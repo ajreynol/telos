@@ -210,6 +210,7 @@ def certNodes {n m : Node} (acc : Array Node) : Certified n m → Array Node
   | .refl _ => acc
   | @Certified.step _ k _ _ _ r => certNodes (NodeOrder.pushCvx (acc.push k) k) r
   | @Certified.static _ k _ _ _ r => certNodes (NodeOrder.pushCvx (acc.push k) k) r
+  | @Certified.prem _ k _ _ _ _ _ _ _ r => certNodes (NodeOrder.pushCvx (acc.push k) k) r
   | @Certified.semantic _ k _ _ _ r => certNodes (acc.push k) r
   | @Certified.tri _ k _ _ _ _ r => certNodes (acc.push k) r
   | @Certified.congrArg op cs _ i c' _ _ _ hc r =>

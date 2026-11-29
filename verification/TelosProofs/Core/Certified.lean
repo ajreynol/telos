@@ -4,6 +4,7 @@ import TelosProofs.Core.Semantic
 import TelosProofs.Core.ChildTyping
 import TelosProofs.Core.Tri
 import TelosProofs.Core.Learn
+import TelosProofs.Core.PremStep
 
 /-!
 # Certified steps are equivalences
@@ -16,7 +17,7 @@ Hence `Certified n m` implies `n.Equiv m` (`Certified.equiv`), with no proof per
 rule. That theorem is `LogosFacts.checker_sound` here (`TelosProofs/Core/LogosFacts.lean`).
 -/
 
-open Eo
+open Eo Smtm
 
 namespace Telos
 
@@ -36,6 +37,13 @@ theorem forall₂_of_getElem {R : Node → Node → Prop} {cs ds : Array Node}
     List.Forall₂ R cs.toList ds.toList := by
   rw [List.forall₂_iff_get]
   exact ⟨by simpa using hsize, fun i h₁ h₂ => by simpa using h i (by simpa using h₁)⟩
+
+/-- The sides of a Boolean equation are well typed, of the same type. -/
+theorem wellTyped_of_eq {a b : Node} (h : (Node.eqNode a b).smtTypeF = .Bool) :
+    a.WellTyped ∧ b.WellTyped := by
+  rw [Node.smtTypeF_eq, show (Node.eqNode a b).smtType = __smtx_typeof (__eo_to_smt (eqFormula a b)) by
+    rw [← Template.toEo_eq]; rfl, Node.typeof_eqFormula, typeof_eq_eq_bool_iff] at h
+  exact ⟨h.1, by unfold Node.WellTyped; rw [← h.2]; exact h.1⟩
 
 section
 variable [LogosFacts]
@@ -75,6 +83,16 @@ theorem Certified.equiv {n m : Node} (h : Certified n m) (hn : n.WellTyped) : n.
   | @tri n k m P h _ _ ihrws ih =>
     obtain ⟨cs, ds, rfl, rfl⟩ := TriPlan.ok_shape h
     have h₁ := tri_equiv P cs ds h (fun r hr hw => ihrws r hr hw) hn
+    exact h₁.trans (ih h₁.wellTyped_right)
+  | @prem n k m r args ps h _ _ _ iha ihb ih =>
+    have hps : ∀ p ∈ ps.map (fun p => (p.1, p.2.1)), p.1.Equiv p.2 := by
+      intro p hp
+      obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hp
+      have hi' : i < ps.length := by simpa using hi
+      have hwt := wellTyped_of_eq (h.2.2 _ hp)
+      simp only [List.getElem_map] at hwt ⊢
+      exact (iha i hi' hwt.1).trans (ihb i hi' hwt.2).symm
+    have h₁ := TRule.premOk_equiv h hps
     exact h₁.trans (ih h₁.wellTyped_right)
   | @congrBody k vs body body' m pats hk hb _ _ ihb ih =>
     have hk' : k = .FORALL ∨ k = .EXISTS := by cases k <;> simp_all [Kind.isQuantifier]

@@ -79,6 +79,15 @@ inductive Certified : Node → Node → Type
   | tri {n k m : Node} (P : TriPlan) : P.Ok n k = true →
       ((r : Nat) → (hr : r < P.rws.size) → Certified P.rws[r].1 P.rws[r].2) →
       Certified k m → Certified n m
+  /-- A step by a rule from premises (`TRule.PremOk`): for each `(a, b, c)` of
+  `ps`, the premise `(= a b)`, proven by certified rewrites of `a` and of `b` to
+  `c`. Logos's soundness of the rule's step from valid premises makes it an
+  equivalence (`TRule.premOk_equiv`); its program is not run. -/
+  | prem {n k m : Node} (r : TRule) (args : List Node) (ps : List (Node × Node × Node)) :
+      r.PremOk args (ps.map fun p => (p.1, p.2.1)) n k →
+      ((i : Nat) → (hi : i < ps.length) → Certified ps[i].1 ps[i].2.2) →
+      ((i : Nat) → (hi : i < ps.length) → Certified ps[i].2.1 ps[i].2.2) →
+      Certified k m → Certified n m
   /-- A rewrite of the well-typed body of a quantifier
   (`Node.Equiv.congr_binder`). -/
   | congrBody {k : Kind} {vs body body' m : Node} {pats : List Node} :
@@ -95,6 +104,7 @@ def Certified.trans {a b c : Node} : Certified a b → Certified b c → Certifi
   | .static p h r, h₂ => .static p h (r.trans h₂)
   | .semantic p h r, h₂ => .semantic p h (r.trans h₂)
   | .tri P h rws r, h₂ => .tri P h rws (r.trans h₂)
+  | .prem r args ps h ca cb rest, h₂ => .prem r args ps h ca cb (rest.trans h₂)
 
 /-- A certified rewrite of `n`: the result, and how it was obtained. -/
 abbrev Rw (n : Node) := (m : Node) × Certified n m

@@ -85,6 +85,12 @@ def mapLeaf : SmtMap → SmtMap
   | SmtMap.cons _ _ m => mapLeaf m
   | SmtMap.default T e => SmtMap.default T e
 
+/-- The checker state whose entries are the facts `Ps`, proven, the first on
+top: the state from which a step takes premises proven otherwise. -/
+def provenState : List Term → CState
+  | [] => CState.nil
+  | P :: Ps => CState.cons (CStateObj.proven P) (provenState Ps)
+
 /-- The Logos theorems telos uses, restated. `TelosFull/Main.lean` proves the
 instance from Logos's proofs; the name of each Logos theorem is in its field's
 documentation. -/
@@ -96,6 +102,13 @@ class LogosFacts : Prop where
     __eo_state_is_closed (__eo_invoke_cmd_list CState.nil cs) = true →
     __eo_state_proven_nth (__eo_invoke_cmd_list CState.nil cs) 0 = P →
     Valid P
+  /-- `cmd_step_proven_facts_of_invariants`: a step from valid premises, which
+meets its translation side condition and whose conclusion is Boolean, has a
+valid conclusion. -/
+  step_sound : ∀ (Ps : List Term) (r : CRule) (args : CArgList) (idx : CIndexList),
+    (∀ P ∈ Ps, Valid P) → cmdTranslationOk (CCmd.step r args idx) →
+    HasBoolType (__eo_cmd_step_proven (provenState Ps) r args idx) →
+    Valid (__eo_cmd_step_proven (provenState Ps) r args idx)
   /-- `CongSupport.cong_spine_valid`: spines with valid pairwise equal arguments
   are validly equal. -/
   cong_spine : ∀ (head : Term) (xs ys : List Term),

@@ -314,13 +314,18 @@ def proveEq (p : Node) : Option (Rw p) := do
         (.cons (.step .true_intro .nil (.cons 0 .nil)) .nil)) m
   | _ => none
 
-/-- The CPC commands proving `(= p true)`, for an arithmetic predicate `p`
+/-- A certified rewrite of `p` to `true`, for an arithmetic predicate `p`
 entailed by `ArithEntail` (`>=`, `<=`, or an equality by `checkEq`). -/
-def premiseProof (p : Node) (v : Node) : Option (List Eo.CCmd) := do
+def premiseRw (p : Node) (v : Node) : Option (Rw p) := do
   if v != .const (.boolean true) then none
   let r ← if p.getKind == .EQUAL then proveEq p else proveGeq p
   if r.1 != .const (.boolean true) then none
-  Proof.cmdsOf r
+  return r
+
+/-- The CPC commands proving `(= p true)`, for an arithmetic predicate `p`
+entailed by `ArithEntail` (`>=`, `<=`, or an equality by `checkEq`). -/
+def premiseProof (p : Node) (v : Node) : Option (List Eo.CCmd) :=
+  premiseRw p v >>= Proof.cmdsOf
 
 end ArithEntail
 

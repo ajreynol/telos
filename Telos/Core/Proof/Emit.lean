@@ -192,6 +192,18 @@ partial def emitChainWith (X : Ext) : {n m : Node} → Certified n m → EmitM (
       facts := facts.push (← closeChain P.rws[r].1 ch)
     let f ← timedE "tri" (X.tri P n k facts)
     return #[f] ++ (← emitChainWith X rest)
+  | _, _, @Certified.prem _ _ _ r args ps _ ca cb rest => do
+    -- each premise `(= a b)`: `(= a c)`, and `(= b c)` reversed by `symm`
+    let mut facts := #[]
+    for h : i in [0:ps.length] do
+      let cha ← emitChainWith X (ca i h.upper)
+      let chb ← emitChainWith X (cb i h.upper)
+      let f ← if chb.isEmpty then closeChain ps[i].1 cha else do
+        let fs ← push ⟨.symm, [], [← closeChain ps[i].2.1 chb], .step⟩
+        if cha.isEmpty then pure fs else push ⟨.trans, [], [← closeChain ps[i].1 cha, fs], .step⟩
+      facts := facts.push f
+    let p ← push ⟨r.rule, args.map .node, facts.toList, .step⟩
+    return #[p] ++ (← emitChainWith X rest)
   | _, _, @Certified.congrBody k vs body _ _ pats _ _ hc rest => do
     let ch ← emitChainWith X hc
     let p ← if ch.isEmpty then pure none

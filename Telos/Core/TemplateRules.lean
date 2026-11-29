@@ -11,10 +11,14 @@ namespace Telos
 inductive TRule where
   | arithDivTotalZeroReal
   | arithDivTotalZeroInt
+  | arithIntDivTotal
   | arithIntDivTotalOne
   | arithIntDivTotalZero
+  | arithIntDivTotalNeg
+  | arithIntModTotal
   | arithIntModTotalOne
   | arithIntModTotalZero
+  | arithIntModTotalNeg
   | arithIntDivTotalOverMod
   | arithElimGt
   | arithElimLt
@@ -31,6 +35,8 @@ inductive TRule where
   | arithIsIntElimToReal
   | arithDivIntToReal
   | arithDivTotalIntToReal
+  | arithModOverMod1
+  | arithDivisibleElim
   | arithAbsEq
   | arithAbsIntGt
   | arithAbsRealGt
@@ -41,10 +47,14 @@ inductive TRule where
   | arithMaxGeq1
   | arithMaxGeq2
   | arrayReadOverWrite
+  | arrayReadOverWrite2
   | arrayStoreOverwrite
   | arrayStoreSelf
   | arrayReadOverWriteSplit
+  | arrayStoreSwap
   | boolDoubleNotElim
+  | boolNotTrue
+  | boolNotFalse
   | boolEqTrue
   | boolEqFalse
   | boolEqNrefl
@@ -64,6 +74,7 @@ inductive TRule where
   | boolNotXorElim
   | boolNotEqElim1
   | boolNotEqElim2
+  | iteNegBranch
   | iteThenTrue
   | iteElseFalse
   | iteThenFalse
@@ -83,6 +94,7 @@ inductive TRule where
   | iteThenNegLookahead
   | iteElseNegLookahead
   | bvCommutativeComp
+  | bvNotNeq
   | bvEqNotSolve
   | bvUgtEliminate
   | bvUgeEliminate
@@ -112,16 +124,43 @@ inductive TRule where
   | setsUnionSelf
   | setsInterSelf
   | setsIsSingletonElim
+  | strEqCtnFullFalse1
+  | strEqCtnFullFalse2
+  | strEqLenFalse
+  | strSubstrEmptyStr
+  | strSubstrZEqEmptyLeq
+  | strSubstrEqEmptyLeqLen
+  | strLenReplaceInv
+  | strLenReplaceAllInv
   | strLenUpdateInv
+  | strUpdateOob
+  | strUpdateRev
+  | strUpdateFit
   | strPrefixofElim
   | strSuffixofElim
+  | strPrefixofEq
+  | strSuffixofEq
+  | strPrefixofOne
+  | strSuffixofOne
+  | strSubstrReplace
+  | strSubstrFull
+  | strSubstrFullEq
   | strContainsRefl
+  | strContainsLeqLenEq
+  | strContainsEmp
   | strAtElim
   | strReplaceSelf
   | strReplaceId
+  | strReplaceNoContains
+  | strReplaceAllNoContains
+  | strReplaceAllEmpty
   | strReplaceAllId
+  | strReplaceAllSelf
   | strReplaceReNone
   | strReplaceReAllNone
+  | strIndexofOob
+  | strIndexofOob2
+  | strIndexofLen
   | strIndexofReNone
   | strToLowerUpper
   | strToLowerIdem
@@ -136,19 +175,41 @@ inductive TRule where
   | strLeqEmptyEq
   | strLeqId
   | strLtElim
+  | strFromIntNoCtnNondigit
+  | strSubstrCtnContra
   | strSubstrCtn
   | strReplaceSelfCtnSimp
+  | strReplaceEmpCtnSrc
+  | strContainsReplChar
+  | strContainsReplSelfTgtChar
+  | strContainsReplSelfTgtLeqOne
   | strContainsReplSelf
   | strContainsReplTgt
+  | strReplReplLenId
+  | strReplReplSrcTgtNoCtn
   | strReplReplTgtSelf
+  | strReplReplTgtNoCtn
   | strReplReplSrcSelf
+  | strReplReplSrcInvNoCtn1
+  | strReplReplSrcInvNoCtn2
   | strReplReplDualSelf
+  | strReplReplDualIte1
   | reOptElim
   | reDiffElim
   | rePlusElim
   | reStarStar
+  | reRangeRefl
+  | reRangeNonSingleton1
+  | reRangeNonSingleton2
+  | strSubstrLenNorm
   | seqLenRev
   | seqRevRev
+  | strEqReplSelfEmp
+  | strEqReplNoChange
+  | strEqReplTgtEqLen
+  | strEqReplLenOneEmpPrefix
+  | strEqReplEmpTgtNemp
+  | strEqReplNempSrcEmp
   | strEqReplSelfSrc
   | seqLenUnit
   | seqNthUnit
@@ -158,9 +219,12 @@ inductive TRule where
   | reInSigmaStar
   | reInCstring
   | reInComp
+  | strInReRangeElim
   | strInReContains
+  | reCharInStrStar
   | eqRefl
   | eqSymm
+  | eqCondDeq
   | eqIteLift
   | ufInt2bvBvultEquiv
   | ufInt2bvBvuleEquiv
@@ -172,10 +236,14 @@ namespace TRule
 def rule : TRule → CRule
   | .arithDivTotalZeroReal => .arith_div_total_zero_real
   | .arithDivTotalZeroInt => .arith_div_total_zero_int
+  | .arithIntDivTotal => .arith_int_div_total
   | .arithIntDivTotalOne => .arith_int_div_total_one
   | .arithIntDivTotalZero => .arith_int_div_total_zero
+  | .arithIntDivTotalNeg => .arith_int_div_total_neg
+  | .arithIntModTotal => .arith_int_mod_total
   | .arithIntModTotalOne => .arith_int_mod_total_one
   | .arithIntModTotalZero => .arith_int_mod_total_zero
+  | .arithIntModTotalNeg => .arith_int_mod_total_neg
   | .arithIntDivTotalOverMod => .arith_int_div_total_over_mod
   | .arithElimGt => .arith_elim_gt
   | .arithElimLt => .arith_elim_lt
@@ -192,6 +260,8 @@ def rule : TRule → CRule
   | .arithIsIntElimToReal => .arith_is_int_elim_to_real
   | .arithDivIntToReal => .arith_div_int_to_real
   | .arithDivTotalIntToReal => .arith_div_total_int_to_real
+  | .arithModOverMod1 => .arith_mod_over_mod_1
+  | .arithDivisibleElim => .arith_divisible_elim
   | .arithAbsEq => .arith_abs_eq
   | .arithAbsIntGt => .arith_abs_int_gt
   | .arithAbsRealGt => .arith_abs_real_gt
@@ -202,10 +272,14 @@ def rule : TRule → CRule
   | .arithMaxGeq1 => .arith_max_geq1
   | .arithMaxGeq2 => .arith_max_geq2
   | .arrayReadOverWrite => .array_read_over_write
+  | .arrayReadOverWrite2 => .array_read_over_write2
   | .arrayStoreOverwrite => .array_store_overwrite
   | .arrayStoreSelf => .array_store_self
   | .arrayReadOverWriteSplit => .array_read_over_write_split
+  | .arrayStoreSwap => .array_store_swap
   | .boolDoubleNotElim => .bool_double_not_elim
+  | .boolNotTrue => .bool_not_true
+  | .boolNotFalse => .bool_not_false
   | .boolEqTrue => .bool_eq_true
   | .boolEqFalse => .bool_eq_false
   | .boolEqNrefl => .bool_eq_nrefl
@@ -225,6 +299,7 @@ def rule : TRule → CRule
   | .boolNotXorElim => .bool_not_xor_elim
   | .boolNotEqElim1 => .bool_not_eq_elim1
   | .boolNotEqElim2 => .bool_not_eq_elim2
+  | .iteNegBranch => .ite_neg_branch
   | .iteThenTrue => .ite_then_true
   | .iteElseFalse => .ite_else_false
   | .iteThenFalse => .ite_then_false
@@ -244,6 +319,7 @@ def rule : TRule → CRule
   | .iteThenNegLookahead => .ite_then_neg_lookahead
   | .iteElseNegLookahead => .ite_else_neg_lookahead
   | .bvCommutativeComp => .bv_commutative_comp
+  | .bvNotNeq => .bv_not_neq
   | .bvEqNotSolve => .bv_eq_not_solve
   | .bvUgtEliminate => .bv_ugt_eliminate
   | .bvUgeEliminate => .bv_uge_eliminate
@@ -273,16 +349,43 @@ def rule : TRule → CRule
   | .setsUnionSelf => .sets_union_self
   | .setsInterSelf => .sets_inter_self
   | .setsIsSingletonElim => .sets_is_singleton_elim
+  | .strEqCtnFullFalse1 => .str_eq_ctn_full_false1
+  | .strEqCtnFullFalse2 => .str_eq_ctn_full_false2
+  | .strEqLenFalse => .str_eq_len_false
+  | .strSubstrEmptyStr => .str_substr_empty_str
+  | .strSubstrZEqEmptyLeq => .str_substr_z_eq_empty_leq
+  | .strSubstrEqEmptyLeqLen => .str_substr_eq_empty_leq_len
+  | .strLenReplaceInv => .str_len_replace_inv
+  | .strLenReplaceAllInv => .str_len_replace_all_inv
   | .strLenUpdateInv => .str_len_update_inv
+  | .strUpdateOob => .str_update_oob
+  | .strUpdateRev => .str_update_rev
+  | .strUpdateFit => .str_update_fit
   | .strPrefixofElim => .str_prefixof_elim
   | .strSuffixofElim => .str_suffixof_elim
+  | .strPrefixofEq => .str_prefixof_eq
+  | .strSuffixofEq => .str_suffixof_eq
+  | .strPrefixofOne => .str_prefixof_one
+  | .strSuffixofOne => .str_suffixof_one
+  | .strSubstrReplace => .str_substr_replace
+  | .strSubstrFull => .str_substr_full
+  | .strSubstrFullEq => .str_substr_full_eq
   | .strContainsRefl => .str_contains_refl
+  | .strContainsLeqLenEq => .str_contains_leq_len_eq
+  | .strContainsEmp => .str_contains_emp
   | .strAtElim => .str_at_elim
   | .strReplaceSelf => .str_replace_self
   | .strReplaceId => .str_replace_id
+  | .strReplaceNoContains => .str_replace_no_contains
+  | .strReplaceAllNoContains => .str_replace_all_no_contains
+  | .strReplaceAllEmpty => .str_replace_all_empty
   | .strReplaceAllId => .str_replace_all_id
+  | .strReplaceAllSelf => .str_replace_all_self
   | .strReplaceReNone => .str_replace_re_none
   | .strReplaceReAllNone => .str_replace_re_all_none
+  | .strIndexofOob => .str_indexof_oob
+  | .strIndexofOob2 => .str_indexof_oob2
+  | .strIndexofLen => .str_indexof_len
   | .strIndexofReNone => .str_indexof_re_none
   | .strToLowerUpper => .str_to_lower_upper
   | .strToLowerIdem => .str_to_lower_idem
@@ -297,19 +400,41 @@ def rule : TRule → CRule
   | .strLeqEmptyEq => .str_leq_empty_eq
   | .strLeqId => .str_leq_id
   | .strLtElim => .str_lt_elim
+  | .strFromIntNoCtnNondigit => .str_from_int_no_ctn_nondigit
+  | .strSubstrCtnContra => .str_substr_ctn_contra
   | .strSubstrCtn => .str_substr_ctn
   | .strReplaceSelfCtnSimp => .str_replace_self_ctn_simp
+  | .strReplaceEmpCtnSrc => .str_replace_emp_ctn_src
+  | .strContainsReplChar => .str_contains_repl_char
+  | .strContainsReplSelfTgtChar => .str_contains_repl_self_tgt_char
+  | .strContainsReplSelfTgtLeqOne => .str_contains_repl_self_tgt_leq_one
   | .strContainsReplSelf => .str_contains_repl_self
   | .strContainsReplTgt => .str_contains_repl_tgt
+  | .strReplReplLenId => .str_repl_repl_len_id
+  | .strReplReplSrcTgtNoCtn => .str_repl_repl_src_tgt_no_ctn
   | .strReplReplTgtSelf => .str_repl_repl_tgt_self
+  | .strReplReplTgtNoCtn => .str_repl_repl_tgt_no_ctn
   | .strReplReplSrcSelf => .str_repl_repl_src_self
+  | .strReplReplSrcInvNoCtn1 => .str_repl_repl_src_inv_no_ctn1
+  | .strReplReplSrcInvNoCtn2 => .str_repl_repl_src_inv_no_ctn2
   | .strReplReplDualSelf => .str_repl_repl_dual_self
+  | .strReplReplDualIte1 => .str_repl_repl_dual_ite1
   | .reOptElim => .re_opt_elim
   | .reDiffElim => .re_diff_elim
   | .rePlusElim => .re_plus_elim
   | .reStarStar => .re_star_star
+  | .reRangeRefl => .re_range_refl
+  | .reRangeNonSingleton1 => .re_range_non_singleton_1
+  | .reRangeNonSingleton2 => .re_range_non_singleton_2
+  | .strSubstrLenNorm => .str_substr_len_norm
   | .seqLenRev => .seq_len_rev
   | .seqRevRev => .seq_rev_rev
+  | .strEqReplSelfEmp => .str_eq_repl_self_emp
+  | .strEqReplNoChange => .str_eq_repl_no_change
+  | .strEqReplTgtEqLen => .str_eq_repl_tgt_eq_len
+  | .strEqReplLenOneEmpPrefix => .str_eq_repl_len_one_emp_prefix
+  | .strEqReplEmpTgtNemp => .str_eq_repl_emp_tgt_nemp
+  | .strEqReplNempSrcEmp => .str_eq_repl_nemp_src_emp
   | .strEqReplSelfSrc => .str_eq_repl_self_src
   | .seqLenUnit => .seq_len_unit
   | .seqNthUnit => .seq_nth_unit
@@ -319,9 +444,12 @@ def rule : TRule → CRule
   | .reInSigmaStar => .re_in_sigma_star
   | .reInCstring => .re_in_cstring
   | .reInComp => .re_in_comp
+  | .strInReRangeElim => .str_in_re_range_elim
   | .strInReContains => .str_in_re_contains
+  | .reCharInStrStar => .re_char_in_str_star
   | .eqRefl => .eq_refl
   | .eqSymm => .eq_symm
+  | .eqCondDeq => .eq_cond_deq
   | .eqIteLift => .eq_ite_lift
   | .ufInt2bvBvultEquiv => .uf_int2bv_bvult_equiv
   | .ufInt2bvBvuleEquiv => .uf_int2bv_bvule_equiv
@@ -330,10 +458,14 @@ def rule : TRule → CRule
 def ofRule : CRule → Option TRule
   | .arith_div_total_zero_real => some .arithDivTotalZeroReal
   | .arith_div_total_zero_int => some .arithDivTotalZeroInt
+  | .arith_int_div_total => some .arithIntDivTotal
   | .arith_int_div_total_one => some .arithIntDivTotalOne
   | .arith_int_div_total_zero => some .arithIntDivTotalZero
+  | .arith_int_div_total_neg => some .arithIntDivTotalNeg
+  | .arith_int_mod_total => some .arithIntModTotal
   | .arith_int_mod_total_one => some .arithIntModTotalOne
   | .arith_int_mod_total_zero => some .arithIntModTotalZero
+  | .arith_int_mod_total_neg => some .arithIntModTotalNeg
   | .arith_int_div_total_over_mod => some .arithIntDivTotalOverMod
   | .arith_elim_gt => some .arithElimGt
   | .arith_elim_lt => some .arithElimLt
@@ -350,6 +482,8 @@ def ofRule : CRule → Option TRule
   | .arith_is_int_elim_to_real => some .arithIsIntElimToReal
   | .arith_div_int_to_real => some .arithDivIntToReal
   | .arith_div_total_int_to_real => some .arithDivTotalIntToReal
+  | .arith_mod_over_mod_1 => some .arithModOverMod1
+  | .arith_divisible_elim => some .arithDivisibleElim
   | .arith_abs_eq => some .arithAbsEq
   | .arith_abs_int_gt => some .arithAbsIntGt
   | .arith_abs_real_gt => some .arithAbsRealGt
@@ -360,10 +494,14 @@ def ofRule : CRule → Option TRule
   | .arith_max_geq1 => some .arithMaxGeq1
   | .arith_max_geq2 => some .arithMaxGeq2
   | .array_read_over_write => some .arrayReadOverWrite
+  | .array_read_over_write2 => some .arrayReadOverWrite2
   | .array_store_overwrite => some .arrayStoreOverwrite
   | .array_store_self => some .arrayStoreSelf
   | .array_read_over_write_split => some .arrayReadOverWriteSplit
+  | .array_store_swap => some .arrayStoreSwap
   | .bool_double_not_elim => some .boolDoubleNotElim
+  | .bool_not_true => some .boolNotTrue
+  | .bool_not_false => some .boolNotFalse
   | .bool_eq_true => some .boolEqTrue
   | .bool_eq_false => some .boolEqFalse
   | .bool_eq_nrefl => some .boolEqNrefl
@@ -383,6 +521,7 @@ def ofRule : CRule → Option TRule
   | .bool_not_xor_elim => some .boolNotXorElim
   | .bool_not_eq_elim1 => some .boolNotEqElim1
   | .bool_not_eq_elim2 => some .boolNotEqElim2
+  | .ite_neg_branch => some .iteNegBranch
   | .ite_then_true => some .iteThenTrue
   | .ite_else_false => some .iteElseFalse
   | .ite_then_false => some .iteThenFalse
@@ -402,6 +541,7 @@ def ofRule : CRule → Option TRule
   | .ite_then_neg_lookahead => some .iteThenNegLookahead
   | .ite_else_neg_lookahead => some .iteElseNegLookahead
   | .bv_commutative_comp => some .bvCommutativeComp
+  | .bv_not_neq => some .bvNotNeq
   | .bv_eq_not_solve => some .bvEqNotSolve
   | .bv_ugt_eliminate => some .bvUgtEliminate
   | .bv_uge_eliminate => some .bvUgeEliminate
@@ -431,16 +571,43 @@ def ofRule : CRule → Option TRule
   | .sets_union_self => some .setsUnionSelf
   | .sets_inter_self => some .setsInterSelf
   | .sets_is_singleton_elim => some .setsIsSingletonElim
+  | .str_eq_ctn_full_false1 => some .strEqCtnFullFalse1
+  | .str_eq_ctn_full_false2 => some .strEqCtnFullFalse2
+  | .str_eq_len_false => some .strEqLenFalse
+  | .str_substr_empty_str => some .strSubstrEmptyStr
+  | .str_substr_z_eq_empty_leq => some .strSubstrZEqEmptyLeq
+  | .str_substr_eq_empty_leq_len => some .strSubstrEqEmptyLeqLen
+  | .str_len_replace_inv => some .strLenReplaceInv
+  | .str_len_replace_all_inv => some .strLenReplaceAllInv
   | .str_len_update_inv => some .strLenUpdateInv
+  | .str_update_oob => some .strUpdateOob
+  | .str_update_rev => some .strUpdateRev
+  | .str_update_fit => some .strUpdateFit
   | .str_prefixof_elim => some .strPrefixofElim
   | .str_suffixof_elim => some .strSuffixofElim
+  | .str_prefixof_eq => some .strPrefixofEq
+  | .str_suffixof_eq => some .strSuffixofEq
+  | .str_prefixof_one => some .strPrefixofOne
+  | .str_suffixof_one => some .strSuffixofOne
+  | .str_substr_replace => some .strSubstrReplace
+  | .str_substr_full => some .strSubstrFull
+  | .str_substr_full_eq => some .strSubstrFullEq
   | .str_contains_refl => some .strContainsRefl
+  | .str_contains_leq_len_eq => some .strContainsLeqLenEq
+  | .str_contains_emp => some .strContainsEmp
   | .str_at_elim => some .strAtElim
   | .str_replace_self => some .strReplaceSelf
   | .str_replace_id => some .strReplaceId
+  | .str_replace_no_contains => some .strReplaceNoContains
+  | .str_replace_all_no_contains => some .strReplaceAllNoContains
+  | .str_replace_all_empty => some .strReplaceAllEmpty
   | .str_replace_all_id => some .strReplaceAllId
+  | .str_replace_all_self => some .strReplaceAllSelf
   | .str_replace_re_none => some .strReplaceReNone
   | .str_replace_re_all_none => some .strReplaceReAllNone
+  | .str_indexof_oob => some .strIndexofOob
+  | .str_indexof_oob2 => some .strIndexofOob2
+  | .str_indexof_len => some .strIndexofLen
   | .str_indexof_re_none => some .strIndexofReNone
   | .str_to_lower_upper => some .strToLowerUpper
   | .str_to_lower_idem => some .strToLowerIdem
@@ -455,19 +622,41 @@ def ofRule : CRule → Option TRule
   | .str_leq_empty_eq => some .strLeqEmptyEq
   | .str_leq_id => some .strLeqId
   | .str_lt_elim => some .strLtElim
+  | .str_from_int_no_ctn_nondigit => some .strFromIntNoCtnNondigit
+  | .str_substr_ctn_contra => some .strSubstrCtnContra
   | .str_substr_ctn => some .strSubstrCtn
   | .str_replace_self_ctn_simp => some .strReplaceSelfCtnSimp
+  | .str_replace_emp_ctn_src => some .strReplaceEmpCtnSrc
+  | .str_contains_repl_char => some .strContainsReplChar
+  | .str_contains_repl_self_tgt_char => some .strContainsReplSelfTgtChar
+  | .str_contains_repl_self_tgt_leq_one => some .strContainsReplSelfTgtLeqOne
   | .str_contains_repl_self => some .strContainsReplSelf
   | .str_contains_repl_tgt => some .strContainsReplTgt
+  | .str_repl_repl_len_id => some .strReplReplLenId
+  | .str_repl_repl_src_tgt_no_ctn => some .strReplReplSrcTgtNoCtn
   | .str_repl_repl_tgt_self => some .strReplReplTgtSelf
+  | .str_repl_repl_tgt_no_ctn => some .strReplReplTgtNoCtn
   | .str_repl_repl_src_self => some .strReplReplSrcSelf
+  | .str_repl_repl_src_inv_no_ctn1 => some .strReplReplSrcInvNoCtn1
+  | .str_repl_repl_src_inv_no_ctn2 => some .strReplReplSrcInvNoCtn2
   | .str_repl_repl_dual_self => some .strReplReplDualSelf
+  | .str_repl_repl_dual_ite1 => some .strReplReplDualIte1
   | .re_opt_elim => some .reOptElim
   | .re_diff_elim => some .reDiffElim
   | .re_plus_elim => some .rePlusElim
   | .re_star_star => some .reStarStar
+  | .re_range_refl => some .reRangeRefl
+  | .re_range_non_singleton_1 => some .reRangeNonSingleton1
+  | .re_range_non_singleton_2 => some .reRangeNonSingleton2
+  | .str_substr_len_norm => some .strSubstrLenNorm
   | .seq_len_rev => some .seqLenRev
   | .seq_rev_rev => some .seqRevRev
+  | .str_eq_repl_self_emp => some .strEqReplSelfEmp
+  | .str_eq_repl_no_change => some .strEqReplNoChange
+  | .str_eq_repl_tgt_eq_len => some .strEqReplTgtEqLen
+  | .str_eq_repl_len_one_emp_prefix => some .strEqReplLenOneEmpPrefix
+  | .str_eq_repl_emp_tgt_nemp => some .strEqReplEmpTgtNemp
+  | .str_eq_repl_nemp_src_emp => some .strEqReplNempSrcEmp
   | .str_eq_repl_self_src => some .strEqReplSelfSrc
   | .seq_len_unit => some .seqLenUnit
   | .seq_nth_unit => some .seqNthUnit
@@ -477,9 +666,12 @@ def ofRule : CRule → Option TRule
   | .re_in_sigma_star => some .reInSigmaStar
   | .re_in_cstring => some .reInCstring
   | .re_in_comp => some .reInComp
+  | .str_in_re_range_elim => some .strInReRangeElim
   | .str_in_re_contains => some .strInReContains
+  | .re_char_in_str_star => some .reCharInStrStar
   | .eq_refl => some .eqRefl
   | .eq_symm => some .eqSymm
+  | .eq_cond_deq => some .eqCondDeq
   | .eq_ite_lift => some .eqIteLift
   | .uf_int2bv_bvult_equiv => some .ufInt2bvBvultEquiv
   | .uf_int2bv_bvule_equiv => some .ufInt2bvBvuleEquiv
@@ -489,10 +681,14 @@ def ofRule : CRule → Option TRule
 def arity : TRule → Nat
   | .arithDivTotalZeroReal => 1
   | .arithDivTotalZeroInt => 1
+  | .arithIntDivTotal => 2
   | .arithIntDivTotalOne => 1
   | .arithIntDivTotalZero => 1
+  | .arithIntDivTotalNeg => 2
+  | .arithIntModTotal => 2
   | .arithIntModTotalOne => 1
   | .arithIntModTotalZero => 1
+  | .arithIntModTotalNeg => 2
   | .arithIntDivTotalOverMod => 2
   | .arithElimGt => 2
   | .arithElimLt => 2
@@ -509,6 +705,8 @@ def arity : TRule → Nat
   | .arithIsIntElimToReal => 1
   | .arithDivIntToReal => 2
   | .arithDivTotalIntToReal => 2
+  | .arithModOverMod1 => 2
+  | .arithDivisibleElim => 2
   | .arithAbsEq => 2
   | .arithAbsIntGt => 2
   | .arithAbsRealGt => 2
@@ -519,10 +717,14 @@ def arity : TRule → Nat
   | .arithMaxGeq1 => 2
   | .arithMaxGeq2 => 2
   | .arrayReadOverWrite => 3
+  | .arrayReadOverWrite2 => 4
   | .arrayStoreOverwrite => 4
   | .arrayStoreSelf => 2
   | .arrayReadOverWriteSplit => 4
+  | .arrayStoreSwap => 5
   | .boolDoubleNotElim => 1
+  | .boolNotTrue => 1
+  | .boolNotFalse => 1
   | .boolEqTrue => 1
   | .boolEqFalse => 1
   | .boolEqNrefl => 1
@@ -542,6 +744,7 @@ def arity : TRule → Nat
   | .boolNotXorElim => 2
   | .boolNotEqElim1 => 2
   | .boolNotEqElim2 => 2
+  | .iteNegBranch => 3
   | .iteThenTrue => 2
   | .iteElseFalse => 2
   | .iteThenFalse => 2
@@ -561,6 +764,7 @@ def arity : TRule → Nat
   | .iteThenNegLookahead => 4
   | .iteElseNegLookahead => 4
   | .bvCommutativeComp => 2
+  | .bvNotNeq => 1
   | .bvEqNotSolve => 2
   | .bvUgtEliminate => 2
   | .bvUgeEliminate => 2
@@ -590,16 +794,43 @@ def arity : TRule → Nat
   | .setsUnionSelf => 1
   | .setsInterSelf => 1
   | .setsIsSingletonElim => 1
+  | .strEqCtnFullFalse1 => 2
+  | .strEqCtnFullFalse2 => 2
+  | .strEqLenFalse => 2
+  | .strSubstrEmptyStr => 3
+  | .strSubstrZEqEmptyLeq => 3
+  | .strSubstrEqEmptyLeqLen => 4
+  | .strLenReplaceInv => 3
+  | .strLenReplaceAllInv => 3
   | .strLenUpdateInv => 3
+  | .strUpdateOob => 3
+  | .strUpdateRev => 3
+  | .strUpdateFit => 3
   | .strPrefixofElim => 2
   | .strSuffixofElim => 2
+  | .strPrefixofEq => 2
+  | .strSuffixofEq => 2
+  | .strPrefixofOne => 2
+  | .strSuffixofOne => 2
+  | .strSubstrReplace => 4
+  | .strSubstrFull => 2
+  | .strSubstrFullEq => 2
   | .strContainsRefl => 1
+  | .strContainsLeqLenEq => 2
+  | .strContainsEmp => 2
   | .strAtElim => 2
   | .strReplaceSelf => 2
   | .strReplaceId => 2
+  | .strReplaceNoContains => 3
+  | .strReplaceAllNoContains => 3
+  | .strReplaceAllEmpty => 3
   | .strReplaceAllId => 2
+  | .strReplaceAllSelf => 2
   | .strReplaceReNone => 2
   | .strReplaceReAllNone => 2
+  | .strIndexofOob => 3
+  | .strIndexofOob2 => 3
+  | .strIndexofLen => 3
   | .strIndexofReNone => 2
   | .strToLowerUpper => 1
   | .strToLowerIdem => 1
@@ -614,19 +845,41 @@ def arity : TRule → Nat
   | .strLeqEmptyEq => 1
   | .strLeqId => 1
   | .strLtElim => 2
+  | .strFromIntNoCtnNondigit => 2
+  | .strSubstrCtnContra => 4
   | .strSubstrCtn => 3
   | .strReplaceSelfCtnSimp => 2
+  | .strReplaceEmpCtnSrc => 3
+  | .strContainsReplChar => 4
+  | .strContainsReplSelfTgtChar => 3
+  | .strContainsReplSelfTgtLeqOne => 3
   | .strContainsReplSelf => 2
   | .strContainsReplTgt => 3
+  | .strReplReplLenId => 2
+  | .strReplReplSrcTgtNoCtn => 4
   | .strReplReplTgtSelf => 2
+  | .strReplReplTgtNoCtn => 4
   | .strReplReplSrcSelf => 3
+  | .strReplReplSrcInvNoCtn1 => 3
+  | .strReplReplSrcInvNoCtn2 => 3
   | .strReplReplDualSelf => 2
+  | .strReplReplDualIte1 => 4
   | .reOptElim => 1
   | .reDiffElim => 2
   | .rePlusElim => 1
   | .reStarStar => 1
+  | .reRangeRefl => 1
+  | .reRangeNonSingleton1 => 2
+  | .reRangeNonSingleton2 => 2
+  | .strSubstrLenNorm => 3
   | .seqLenRev => 1
   | .seqRevRev => 1
+  | .strEqReplSelfEmp => 3
+  | .strEqReplNoChange => 3
+  | .strEqReplTgtEqLen => 3
+  | .strEqReplLenOneEmpPrefix => 3
+  | .strEqReplEmpTgtNemp => 4
+  | .strEqReplNempSrcEmp => 4
   | .strEqReplSelfSrc => 2
   | .seqLenUnit => 1
   | .seqNthUnit => 1
@@ -636,9 +889,12 @@ def arity : TRule → Nat
   | .reInSigmaStar => 1
   | .reInCstring => 2
   | .reInComp => 2
+  | .strInReRangeElim => 3
   | .strInReContains => 2
+  | .reCharInStrStar => 2
   | .eqRefl => 1
   | .eqSymm => 2
+  | .eqCondDeq => 3
   | .eqIteLift => 4
   | .ufInt2bvBvultEquiv => 2
   | .ufInt2bvBvuleEquiv => 2
@@ -647,10 +903,14 @@ def arity : TRule → Nat
 def lhsPat : TRule → TPat
   | .arithDivTotalZeroReal => .app .DIVISION_TOTAL [.var 0, .const (.rational (mkRat (0) 1))]
   | .arithDivTotalZeroInt => .app .DIVISION_TOTAL [.var 0, .const (.integer (0))]
+  | .arithIntDivTotal => .app .INTS_DIVISION [.var 0, .var 1]
   | .arithIntDivTotalOne => .app .INTS_DIVISION_TOTAL [.var 0, .const (.integer (1))]
   | .arithIntDivTotalZero => .app .INTS_DIVISION_TOTAL [.var 0, .const (.integer (0))]
+  | .arithIntDivTotalNeg => .app .INTS_DIVISION_TOTAL [.var 0, .var 1]
+  | .arithIntModTotal => .app .INTS_MODULUS [.var 0, .var 1]
   | .arithIntModTotalOne => .app .INTS_MODULUS_TOTAL [.var 0, .const (.integer (1))]
   | .arithIntModTotalZero => .app .INTS_MODULUS_TOTAL [.var 0, .const (.integer (0))]
+  | .arithIntModTotalNeg => .app .INTS_MODULUS_TOTAL [.var 0, .var 1]
   | .arithIntDivTotalOverMod => .app .INTS_DIVISION_TOTAL [.app .INTS_MODULUS_TOTAL [.var 0, .var 1], .var 1]
   | .arithElimGt => .app .GT [.var 0, .var 1]
   | .arithElimLt => .app .LT [.var 0, .var 1]
@@ -667,6 +927,8 @@ def lhsPat : TRule → TPat
   | .arithIsIntElimToReal => .app .IS_INTEGER [.app .TO_REAL [.var 0]]
   | .arithDivIntToReal => .app .DIVISION [.var 0, .var 1]
   | .arithDivTotalIntToReal => .app .DIVISION_TOTAL [.var 0, .var 1]
+  | .arithModOverMod1 => .app .INTS_MODULUS_TOTAL [.app .INTS_MODULUS_TOTAL [.var 1, .var 0], .var 0]
+  | .arithDivisibleElim => .app .DIVISIBLE [.var 0, .var 1]
   | .arithAbsEq => .app .EQUAL [.app .ABS [.var 0], .app .ABS [.var 1]]
   | .arithAbsIntGt => .app .GT [.app .ABS [.var 0], .app .ABS [.var 1]]
   | .arithAbsRealGt => .app .GT [.app .ABS [.var 0], .app .ABS [.var 1]]
@@ -677,10 +939,14 @@ def lhsPat : TRule → TPat
   | .arithMaxGeq1 => .app .GEQ [.app .ITE [.app .GEQ [.var 0, .var 1], .var 0, .var 1], .var 0]
   | .arithMaxGeq2 => .app .GEQ [.app .ITE [.app .GEQ [.var 0, .var 1], .var 0, .var 1], .var 1]
   | .arrayReadOverWrite => .app .SELECT [.app .STORE [.var 0, .var 1, .var 2], .var 1]
+  | .arrayReadOverWrite2 => .app .SELECT [.app .STORE [.var 0, .var 1, .var 3], .var 2]
   | .arrayStoreOverwrite => .app .STORE [.app .STORE [.var 0, .var 1, .var 2], .var 1, .var 3]
   | .arrayStoreSelf => .app .STORE [.var 0, .var 1, .app .SELECT [.var 0, .var 1]]
   | .arrayReadOverWriteSplit => .app .SELECT [.app .STORE [.var 0, .var 3, .var 2], .var 1]
+  | .arrayStoreSwap => .app .STORE [.app .STORE [.var 0, .var 1, .var 3], .var 2, .var 4]
   | .boolDoubleNotElim => .app .NOT [.app .NOT [.var 0]]
+  | .boolNotTrue => .app .NOT [.var 0]
+  | .boolNotFalse => .app .NOT [.var 0]
   | .boolEqTrue => .app .EQUAL [.var 0, .const (.boolean true)]
   | .boolEqFalse => .app .EQUAL [.var 0, .const (.boolean false)]
   | .boolEqNrefl => .app .EQUAL [.var 0, .app .NOT [.var 0]]
@@ -700,6 +966,7 @@ def lhsPat : TRule → TPat
   | .boolNotXorElim => .app .NOT [.app .XOR [.var 0, .var 1]]
   | .boolNotEqElim1 => .app .NOT [.app .EQUAL [.var 0, .var 1]]
   | .boolNotEqElim2 => .app .NOT [.app .EQUAL [.var 0, .var 1]]
+  | .iteNegBranch => .app .ITE [.var 0, .var 1, .var 2]
   | .iteThenTrue => .app .ITE [.var 0, .const (.boolean true), .var 1]
   | .iteElseFalse => .app .ITE [.var 0, .var 1, .const (.boolean false)]
   | .iteThenFalse => .app .ITE [.var 0, .const (.boolean false), .var 1]
@@ -719,6 +986,7 @@ def lhsPat : TRule → TPat
   | .iteThenNegLookahead => .app .ITE [.var 0, .app .ITE [.app .NOT [.var 0], .var 1, .var 2], .var 3]
   | .iteElseNegLookahead => .app .ITE [.var 0, .var 1, .app .ITE [.app .NOT [.var 0], .var 2, .var 3]]
   | .bvCommutativeComp => .app .BITVECTOR_COMP [.var 0, .var 1]
+  | .bvNotNeq => .app .EQUAL [.var 0, .app .BITVECTOR_NOT [.var 0]]
   | .bvEqNotSolve => .app .EQUAL [.app .EQUAL [.app .BITVECTOR_NOT [.var 0], .var 1], .app .EQUAL [.var 0, .app .BITVECTOR_NOT [.var 1]]]
   | .bvUgtEliminate => .app .BITVECTOR_UGT [.var 0, .var 1]
   | .bvUgeEliminate => .app .BITVECTOR_UGE [.var 0, .var 1]
@@ -748,16 +1016,43 @@ def lhsPat : TRule → TPat
   | .setsUnionSelf => .app .SET_UNION [.var 0, .var 0]
   | .setsInterSelf => .app .SET_INTER [.var 0, .var 0]
   | .setsIsSingletonElim => .app .SET_IS_SINGLETON [.var 0]
+  | .strEqCtnFullFalse1 => .app .EQUAL [.var 0, .var 1]
+  | .strEqCtnFullFalse2 => .app .EQUAL [.var 0, .var 1]
+  | .strEqLenFalse => .app .EQUAL [.var 0, .var 1]
+  | .strSubstrEmptyStr => .app .STRING_SUBSTR [.var 0, .var 1, .var 2]
+  | .strSubstrZEqEmptyLeq => .app .EQUAL [.app .STRING_SUBSTR [.var 0, .const (.integer (0)), .var 2], .var 1]
+  | .strSubstrEqEmptyLeqLen => .app .EQUAL [.app .STRING_SUBSTR [.var 0, .var 2, .var 3], .var 1]
+  | .strLenReplaceInv => .app .STRING_LENGTH [.app .STRING_REPLACE [.var 0, .var 1, .var 2]]
+  | .strLenReplaceAllInv => .app .STRING_LENGTH [.app .STRING_REPLACE_ALL [.var 0, .var 1, .var 2]]
   | .strLenUpdateInv => .app .STRING_LENGTH [.app .STRING_UPDATE [.var 0, .var 1, .var 2]]
+  | .strUpdateOob => .app .STRING_UPDATE [.var 0, .var 1, .var 2]
+  | .strUpdateRev => .app .STRING_UPDATE [.app .STRING_REV [.var 0], .var 1, .var 2]
+  | .strUpdateFit => .app .STRING_UPDATE [.var 0, .var 1, .var 2]
   | .strPrefixofElim => .app .STRING_PREFIX [.var 0, .var 1]
   | .strSuffixofElim => .app .STRING_SUFFIX [.var 0, .var 1]
+  | .strPrefixofEq => .app .STRING_PREFIX [.var 0, .var 1]
+  | .strSuffixofEq => .app .STRING_SUFFIX [.var 0, .var 1]
+  | .strPrefixofOne => .app .STRING_PREFIX [.var 0, .var 1]
+  | .strSuffixofOne => .app .STRING_SUFFIX [.var 0, .var 1]
+  | .strSubstrReplace => .app .STRING_SUBSTR [.app .STRING_REPLACE [.var 0, .var 1, .var 2], .const (.integer (0)), .var 3]
+  | .strSubstrFull => .app .STRING_SUBSTR [.var 0, .const (.integer (0)), .var 1]
+  | .strSubstrFullEq => .app .STRING_SUBSTR [.var 0, .const (.integer (0)), .var 1]
   | .strContainsRefl => .app .STRING_CONTAINS [.var 0, .var 0]
+  | .strContainsLeqLenEq => .app .STRING_CONTAINS [.var 0, .var 1]
+  | .strContainsEmp => .app .STRING_CONTAINS [.var 0, .var 1]
   | .strAtElim => .app .STRING_CHARAT [.var 0, .var 1]
   | .strReplaceSelf => .app .STRING_REPLACE [.var 0, .var 0, .var 1]
   | .strReplaceId => .app .STRING_REPLACE [.var 0, .var 1, .var 1]
+  | .strReplaceNoContains => .app .STRING_REPLACE [.var 0, .var 1, .var 2]
+  | .strReplaceAllNoContains => .app .STRING_REPLACE_ALL [.var 0, .var 1, .var 2]
+  | .strReplaceAllEmpty => .app .STRING_REPLACE_ALL [.var 0, .var 1, .var 2]
   | .strReplaceAllId => .app .STRING_REPLACE_ALL [.var 0, .var 1, .var 1]
+  | .strReplaceAllSelf => .app .STRING_REPLACE_ALL [.var 0, .var 0, .var 1]
   | .strReplaceReNone => .app .STRING_REPLACE_RE [.var 0, .app .REGEXP_NONE [], .var 1]
   | .strReplaceReAllNone => .app .STRING_REPLACE_RE_ALL [.var 0, .app .REGEXP_NONE [], .var 1]
+  | .strIndexofOob => .app .STRING_INDEXOF [.var 0, .var 1, .var 2]
+  | .strIndexofOob2 => .app .STRING_INDEXOF [.var 0, .var 1, .var 2]
+  | .strIndexofLen => .app .STRING_INDEXOF [.var 0, .var 1, .var 2]
   | .strIndexofReNone => .app .STRING_INDEXOF_RE [.var 0, .app .REGEXP_NONE [], .var 1]
   | .strToLowerUpper => .app .STRING_TO_LOWER [.app .STRING_TO_UPPER [.var 0]]
   | .strToLowerIdem => .app .STRING_TO_LOWER [.app .STRING_TO_LOWER [.var 0]]
@@ -772,19 +1067,41 @@ def lhsPat : TRule → TPat
   | .strLeqEmptyEq => .app .STRING_LEQ [.var 0, .const (.string [])]
   | .strLeqId => .app .STRING_LEQ [.var 0, .var 0]
   | .strLtElim => .app .STRING_LT [.var 0, .var 1]
+  | .strFromIntNoCtnNondigit => .app .STRING_CONTAINS [.app .STRING_ITOS [.var 0], .var 1]
+  | .strSubstrCtnContra => .app .STRING_CONTAINS [.app .STRING_SUBSTR [.var 0, .var 2, .var 3], .var 1]
   | .strSubstrCtn => .app .STRING_CONTAINS [.var 0, .app .STRING_SUBSTR [.var 0, .var 1, .var 2]]
   | .strReplaceSelfCtnSimp => .app .STRING_CONTAINS [.var 0, .app .STRING_REPLACE [.var 1, .var 0, .var 1]]
+  | .strReplaceEmpCtnSrc => .app .STRING_CONTAINS [.var 0, .app .STRING_REPLACE [.var 2, .var 0, .var 1]]
+  | .strContainsReplChar => .app .STRING_CONTAINS [.app .STRING_REPLACE [.var 0, .var 1, .var 2], .var 3]
+  | .strContainsReplSelfTgtChar => .app .STRING_CONTAINS [.app .STRING_REPLACE [.var 0, .var 1, .var 0], .var 2]
+  | .strContainsReplSelfTgtLeqOne => .app .STRING_CONTAINS [.app .STRING_REPLACE [.var 0, .var 1, .var 0], .var 2]
   | .strContainsReplSelf => .app .STRING_CONTAINS [.app .STRING_REPLACE [.var 0, .var 1, .var 0], .var 1]
   | .strContainsReplTgt => .app .STRING_CONTAINS [.app .STRING_REPLACE [.var 0, .var 1, .var 2], .var 2]
+  | .strReplReplLenId => .app .STRING_REPLACE [.var 0, .var 1, .var 0]
+  | .strReplReplSrcTgtNoCtn => .app .STRING_REPLACE [.var 0, .var 3, .app .STRING_REPLACE [.var 2, .var 0, .var 1]]
   | .strReplReplTgtSelf => .app .STRING_REPLACE [.var 0, .var 1, .app .STRING_REPLACE [.var 1, .var 0, .var 1]]
+  | .strReplReplTgtNoCtn => .app .STRING_REPLACE [.var 0, .var 1, .app .STRING_REPLACE [.var 1, .var 2, .var 3]]
   | .strReplReplSrcSelf => .app .STRING_REPLACE [.var 0, .app .STRING_REPLACE [.var 1, .var 0, .var 1], .var 2]
+  | .strReplReplSrcInvNoCtn1 => .app .STRING_REPLACE [.var 0, .app .STRING_REPLACE [.var 1, .var 0, .var 2], .var 1]
+  | .strReplReplSrcInvNoCtn2 => .app .STRING_REPLACE [.var 0, .app .STRING_REPLACE [.var 1, .var 0, .var 2], .var 0]
   | .strReplReplDualSelf => .app .STRING_REPLACE [.var 0, .app .STRING_REPLACE [.var 0, .var 1, .var 0], .var 0]
+  | .strReplReplDualIte1 => .app .STRING_REPLACE [.var 0, .app .STRING_REPLACE [.var 0, .var 1, .var 2], .var 3]
   | .reOptElim => .app .REGEXP_OPT [.var 0]
   | .reDiffElim => .app .REGEXP_DIFF [.var 0, .var 1]
   | .rePlusElim => .app .REGEXP_PLUS [.var 0]
   | .reStarStar => .app .REGEXP_STAR [.app .REGEXP_STAR [.var 0]]
+  | .reRangeRefl => .app .REGEXP_RANGE [.var 0, .var 0]
+  | .reRangeNonSingleton1 => .app .REGEXP_RANGE [.var 0, .var 1]
+  | .reRangeNonSingleton2 => .app .REGEXP_RANGE [.var 0, .var 1]
+  | .strSubstrLenNorm => .app .STRING_SUBSTR [.var 0, .var 1, .var 2]
   | .seqLenRev => .app .STRING_LENGTH [.app .STRING_REV [.var 0]]
   | .seqRevRev => .app .STRING_REV [.app .STRING_REV [.var 0]]
+  | .strEqReplSelfEmp => .app .EQUAL [.app .STRING_REPLACE [.var 0, .var 1, .var 0], .var 2]
+  | .strEqReplNoChange => .app .EQUAL [.app .STRING_REPLACE [.var 0, .var 1, .var 2], .var 0]
+  | .strEqReplTgtEqLen => .app .EQUAL [.app .STRING_REPLACE [.var 0, .var 1, .var 2], .var 2]
+  | .strEqReplLenOneEmpPrefix => .app .EQUAL [.app .STRING_REPLACE [.var 0, .var 1, .var 2], .var 2]
+  | .strEqReplEmpTgtNemp => .app .EQUAL [.app .STRING_REPLACE [.var 0, .var 1, .var 2], .var 3]
+  | .strEqReplNempSrcEmp => .app .EQUAL [.app .STRING_REPLACE [.var 3, .var 0, .var 1], .var 2]
   | .strEqReplSelfSrc => .app .EQUAL [.app .STRING_REPLACE [.var 0, .var 1, .var 0], .var 1]
   | .seqLenUnit => .app .STRING_LENGTH [.app .SEQ_UNIT [.var 0]]
   | .seqNthUnit => .app .SEQ_NTH [.app .SEQ_UNIT [.var 0], .const (.integer (0))]
@@ -794,9 +1111,12 @@ def lhsPat : TRule → TPat
   | .reInSigmaStar => .app .STRING_IN_REGEXP [.var 0, .app .REGEXP_STAR [.app .REGEXP_ALLCHAR []]]
   | .reInCstring => .app .STRING_IN_REGEXP [.var 0, .app .STRING_TO_REGEXP [.var 1]]
   | .reInComp => .app .STRING_IN_REGEXP [.var 0, .app .REGEXP_COMPLEMENT [.var 1]]
+  | .strInReRangeElim => .app .STRING_IN_REGEXP [.var 0, .app .REGEXP_RANGE [.var 1, .var 2]]
   | .strInReContains => .app .STRING_IN_REGEXP [.var 0, .app .REGEXP_CONCAT [.app .REGEXP_STAR [.app .REGEXP_ALLCHAR []], .app .STRING_TO_REGEXP [.var 1], .app .REGEXP_STAR [.app .REGEXP_ALLCHAR []]]]
+  | .reCharInStrStar => .app .STRING_IN_REGEXP [.var 0, .app .REGEXP_STAR [.app .STRING_TO_REGEXP [.var 1]]]
   | .eqRefl => .app .EQUAL [.var 0, .var 0]
   | .eqSymm => .app .EQUAL [.var 0, .var 1]
+  | .eqCondDeq => .app .EQUAL [.app .EQUAL [.var 0, .var 1], .app .EQUAL [.var 0, .var 2]]
   | .eqIteLift => .app .EQUAL [.app .ITE [.var 0, .var 1, .var 2], .var 3]
   | .ufInt2bvBvultEquiv => .app .BITVECTOR_ULT [.var 0, .var 1]
   | .ufInt2bvBvuleEquiv => .app .BITVECTOR_ULE [.var 0, .var 1]
@@ -805,10 +1125,14 @@ def lhsPat : TRule → TPat
 def rhsPat : TRule → TPat
   | .arithDivTotalZeroReal => .const (.rational (mkRat (0) 1))
   | .arithDivTotalZeroInt => .const (.rational (mkRat (0) 1))
+  | .arithIntDivTotal => .app .INTS_DIVISION_TOTAL [.var 0, .var 1]
   | .arithIntDivTotalOne => .var 0
   | .arithIntDivTotalZero => .const (.integer (0))
+  | .arithIntDivTotalNeg => .app .NEG [.app .INTS_DIVISION_TOTAL [.var 0, .app .NEG [.var 1]]]
+  | .arithIntModTotal => .app .INTS_MODULUS_TOTAL [.var 0, .var 1]
   | .arithIntModTotalOne => .const (.integer (0))
   | .arithIntModTotalZero => .var 0
+  | .arithIntModTotalNeg => .app .INTS_MODULUS_TOTAL [.var 0, .app .NEG [.var 1]]
   | .arithIntDivTotalOverMod => .const (.integer (0))
   | .arithElimGt => .app .NOT [.app .GEQ [.var 1, .var 0]]
   | .arithElimLt => .app .NOT [.app .GEQ [.var 0, .var 1]]
@@ -825,6 +1149,8 @@ def rhsPat : TRule → TPat
   | .arithIsIntElimToReal => .const (.boolean true)
   | .arithDivIntToReal => .app .DIVISION [.app .TO_REAL [.var 0], .app .TO_REAL [.var 1]]
   | .arithDivTotalIntToReal => .app .DIVISION_TOTAL [.app .TO_REAL [.var 0], .app .TO_REAL [.var 1]]
+  | .arithModOverMod1 => .app .INTS_MODULUS_TOTAL [.var 1, .var 0]
+  | .arithDivisibleElim => .app .EQUAL [.app .INTS_MODULUS_TOTAL [.var 1, .var 0], .const (.integer (0))]
   | .arithAbsEq => .app .OR [.app .EQUAL [.var 0, .var 1], .app .EQUAL [.var 0, .app .NEG [.var 1]]]
   | .arithAbsIntGt => .app .ITE [.app .GEQ [.var 0, .const (.integer (0))], .app .ITE [.app .GEQ [.var 1, .const (.integer (0))], .app .GT [.var 0, .var 1], .app .GT [.var 0, .app .NEG [.var 1]]], .app .ITE [.app .GEQ [.var 1, .const (.integer (0))], .app .GT [.app .NEG [.var 0], .var 1], .app .GT [.app .NEG [.var 0], .app .NEG [.var 1]]]]
   | .arithAbsRealGt => .app .ITE [.app .GEQ [.var 0, .const (.rational (mkRat (0) 1))], .app .ITE [.app .GEQ [.var 1, .const (.rational (mkRat (0) 1))], .app .GT [.var 0, .var 1], .app .GT [.var 0, .app .NEG [.var 1]]], .app .ITE [.app .GEQ [.var 1, .const (.rational (mkRat (0) 1))], .app .GT [.app .NEG [.var 0], .var 1], .app .GT [.app .NEG [.var 0], .app .NEG [.var 1]]]]
@@ -835,10 +1161,14 @@ def rhsPat : TRule → TPat
   | .arithMaxGeq1 => .const (.boolean true)
   | .arithMaxGeq2 => .const (.boolean true)
   | .arrayReadOverWrite => .var 2
+  | .arrayReadOverWrite2 => .app .SELECT [.var 0, .var 2]
   | .arrayStoreOverwrite => .app .STORE [.var 0, .var 1, .var 3]
   | .arrayStoreSelf => .var 0
   | .arrayReadOverWriteSplit => .app .ITE [.app .EQUAL [.var 1, .var 3], .var 2, .app .SELECT [.var 0, .var 1]]
+  | .arrayStoreSwap => .app .STORE [.app .STORE [.var 0, .var 2, .var 4], .var 1, .var 3]
   | .boolDoubleNotElim => .var 0
+  | .boolNotTrue => .const (.boolean true)
+  | .boolNotFalse => .const (.boolean false)
   | .boolEqTrue => .var 0
   | .boolEqFalse => .app .NOT [.var 0]
   | .boolEqNrefl => .const (.boolean false)
@@ -858,6 +1188,7 @@ def rhsPat : TRule → TPat
   | .boolNotXorElim => .app .EQUAL [.var 0, .var 1]
   | .boolNotEqElim1 => .app .EQUAL [.app .NOT [.var 0], .var 1]
   | .boolNotEqElim2 => .app .EQUAL [.var 0, .app .NOT [.var 1]]
+  | .iteNegBranch => .app .EQUAL [.var 0, .var 1]
   | .iteThenTrue => .app .OR [.var 0, .var 1]
   | .iteElseFalse => .app .AND [.var 0, .var 1]
   | .iteThenFalse => .app .AND [.app .NOT [.var 0], .var 1]
@@ -877,6 +1208,7 @@ def rhsPat : TRule → TPat
   | .iteThenNegLookahead => .app .ITE [.var 0, .var 2, .var 3]
   | .iteElseNegLookahead => .app .ITE [.var 0, .var 1, .var 2]
   | .bvCommutativeComp => .app .BITVECTOR_COMP [.var 1, .var 0]
+  | .bvNotNeq => .const (.boolean false)
   | .bvEqNotSolve => .const (.boolean true)
   | .bvUgtEliminate => .app .BITVECTOR_ULT [.var 1, .var 0]
   | .bvUgeEliminate => .app .BITVECTOR_ULE [.var 1, .var 0]
@@ -906,16 +1238,43 @@ def rhsPat : TRule → TPat
   | .setsUnionSelf => .var 0
   | .setsInterSelf => .var 0
   | .setsIsSingletonElim => .app .EQUAL [.var 0, .app .SET_SINGLETON [.app .SET_CHOOSE [.var 0]]]
+  | .strEqCtnFullFalse1 => .const (.boolean false)
+  | .strEqCtnFullFalse2 => .const (.boolean false)
+  | .strEqLenFalse => .const (.boolean false)
+  | .strSubstrEmptyStr => .var 0
+  | .strSubstrZEqEmptyLeq => .app .LEQ [.var 2, .const (.integer (0))]
+  | .strSubstrEqEmptyLeqLen => .app .LEQ [.app .STRING_LENGTH [.var 0], .var 2]
+  | .strLenReplaceInv => .app .STRING_LENGTH [.var 0]
+  | .strLenReplaceAllInv => .app .STRING_LENGTH [.var 0]
   | .strLenUpdateInv => .app .STRING_LENGTH [.var 0]
+  | .strUpdateOob => .var 0
+  | .strUpdateRev => .app .STRING_REV [.app .STRING_UPDATE [.var 0, .app .SUB [.app .STRING_LENGTH [.var 0], .app .ADD [.var 1, .const (.integer (1))]], .var 2]]
+  | .strUpdateFit => .var 2
   | .strPrefixofElim => .app .EQUAL [.var 0, .app .STRING_SUBSTR [.var 1, .const (.integer (0)), .app .STRING_LENGTH [.var 0]]]
   | .strSuffixofElim => .app .EQUAL [.var 0, .app .STRING_SUBSTR [.var 1, .app .SUB [.app .STRING_LENGTH [.var 1], .app .STRING_LENGTH [.var 0]], .app .STRING_LENGTH [.var 0]]]
+  | .strPrefixofEq => .app .EQUAL [.var 0, .var 1]
+  | .strSuffixofEq => .app .EQUAL [.var 0, .var 1]
+  | .strPrefixofOne => .app .STRING_CONTAINS [.var 1, .var 0]
+  | .strSuffixofOne => .app .STRING_CONTAINS [.var 1, .var 0]
+  | .strSubstrReplace => .app .STRING_REPLACE [.app .STRING_SUBSTR [.var 0, .const (.integer (0)), .var 3], .var 1, .var 2]
+  | .strSubstrFull => .var 0
+  | .strSubstrFullEq => .var 0
   | .strContainsRefl => .const (.boolean true)
+  | .strContainsLeqLenEq => .app .EQUAL [.var 0, .var 1]
+  | .strContainsEmp => .const (.boolean true)
   | .strAtElim => .app .STRING_SUBSTR [.var 0, .var 1, .const (.integer (1))]
   | .strReplaceSelf => .var 1
   | .strReplaceId => .var 0
+  | .strReplaceNoContains => .var 0
+  | .strReplaceAllNoContains => .var 0
+  | .strReplaceAllEmpty => .var 0
   | .strReplaceAllId => .var 0
+  | .strReplaceAllSelf => .var 1
   | .strReplaceReNone => .var 0
   | .strReplaceReAllNone => .var 0
+  | .strIndexofOob => .const (.integer (-1))
+  | .strIndexofOob2 => .const (.integer (-1))
+  | .strIndexofLen => .const (.integer (-1))
   | .strIndexofReNone => .const (.integer (-1))
   | .strToLowerUpper => .app .STRING_TO_LOWER [.var 0]
   | .strToLowerIdem => .app .STRING_TO_LOWER [.var 0]
@@ -930,19 +1289,41 @@ def rhsPat : TRule → TPat
   | .strLeqEmptyEq => .app .EQUAL [.var 0, .const (.string [])]
   | .strLeqId => .const (.boolean true)
   | .strLtElim => .app .AND [.app .NOT [.app .EQUAL [.var 0, .var 1]], .app .STRING_LEQ [.var 0, .var 1]]
+  | .strFromIntNoCtnNondigit => .const (.boolean false)
+  | .strSubstrCtnContra => .const (.boolean false)
   | .strSubstrCtn => .const (.boolean true)
   | .strReplaceSelfCtnSimp => .app .STRING_CONTAINS [.var 0, .var 1]
+  | .strReplaceEmpCtnSrc => .app .EQUAL [.var 2, .app .STRING_REPLACE [.var 2, .var 0, .var 1]]
+  | .strContainsReplChar => .app .OR [.app .STRING_CONTAINS [.var 0, .var 3], .app .AND [.app .STRING_CONTAINS [.var 0, .var 1], .app .STRING_CONTAINS [.var 2, .var 3]]]
+  | .strContainsReplSelfTgtChar => .app .STRING_CONTAINS [.var 0, .var 2]
+  | .strContainsReplSelfTgtLeqOne => .app .STRING_CONTAINS [.var 0, .var 2]
   | .strContainsReplSelf => .app .STRING_CONTAINS [.var 0, .var 1]
   | .strContainsReplTgt => .app .OR [.app .STRING_CONTAINS [.var 0, .var 1], .app .STRING_CONTAINS [.var 0, .var 2]]
+  | .strReplReplLenId => .var 0
+  | .strReplReplSrcTgtNoCtn => .app .STRING_REPLACE [.var 0, .var 3, .var 2]
   | .strReplReplTgtSelf => .var 0
+  | .strReplReplTgtNoCtn => .var 0
   | .strReplReplSrcSelf => .app .STRING_REPLACE [.var 0, .var 1, .var 2]
+  | .strReplReplSrcInvNoCtn1 => .app .STRING_REPLACE [.var 0, .var 1, .var 1]
+  | .strReplReplSrcInvNoCtn2 => .app .STRING_REPLACE [.var 0, .var 1, .var 0]
   | .strReplReplDualSelf => .var 0
+  | .strReplReplDualIte1 => .app .ITE [.app .STRING_CONTAINS [.var 0, .var 1], .var 0, .var 3]
   | .reOptElim => .app .REGEXP_UNION [.app .STRING_TO_REGEXP [.const (.string [])], .var 0]
   | .reDiffElim => .app .REGEXP_INTER [.var 0, .app .REGEXP_COMPLEMENT [.var 1]]
   | .rePlusElim => .app .REGEXP_CONCAT [.var 0, .app .REGEXP_STAR [.var 0]]
   | .reStarStar => .app .REGEXP_STAR [.var 0]
+  | .reRangeRefl => .app .STRING_TO_REGEXP [.var 0]
+  | .reRangeNonSingleton1 => .app .REGEXP_NONE []
+  | .reRangeNonSingleton2 => .app .REGEXP_NONE []
+  | .strSubstrLenNorm => .app .STRING_SUBSTR [.var 0, .var 1, .app .STRING_LENGTH [.var 0]]
   | .seqLenRev => .app .STRING_LENGTH [.var 0]
   | .seqRevRev => .var 0
+  | .strEqReplSelfEmp => .app .EQUAL [.var 0, .var 2]
+  | .strEqReplNoChange => .app .NOT [.app .STRING_CONTAINS [.var 0, .var 1]]
+  | .strEqReplTgtEqLen => .app .OR [.app .EQUAL [.var 0, .var 1], .app .EQUAL [.var 0, .var 2]]
+  | .strEqReplLenOneEmpPrefix => .app .STRING_PREFIX [.var 0, .var 1]
+  | .strEqReplEmpTgtNemp => .app .AND [.app .EQUAL [.var 0, .var 3], .app .NOT [.app .EQUAL [.var 1, .var 3]]]
+  | .strEqReplNempSrcEmp => .app .AND [.app .EQUAL [.var 0, .var 3], .app .EQUAL [.var 1, .var 2]]
   | .strEqReplSelfSrc => .app .EQUAL [.var 0, .var 1]
   | .seqLenUnit => .const (.integer (1))
   | .seqNthUnit => .var 0
@@ -952,9 +1333,12 @@ def rhsPat : TRule → TPat
   | .reInSigmaStar => .const (.boolean true)
   | .reInCstring => .app .EQUAL [.var 0, .var 1]
   | .reInComp => .app .NOT [.app .STRING_IN_REGEXP [.var 0, .var 1]]
+  | .strInReRangeElim => .app .AND [.app .LEQ [.app .STRING_TO_CODE [.var 1], .app .STRING_TO_CODE [.var 0]], .app .LEQ [.app .STRING_TO_CODE [.var 0], .app .STRING_TO_CODE [.var 2]]]
   | .strInReContains => .app .STRING_CONTAINS [.var 0, .var 1]
+  | .reCharInStrStar => .app .EQUAL [.var 1, .var 0]
   | .eqRefl => .const (.boolean true)
   | .eqSymm => .app .EQUAL [.var 1, .var 0]
+  | .eqCondDeq => .app .AND [.app .NOT [.app .EQUAL [.var 0, .var 1]], .app .NOT [.app .EQUAL [.var 0, .var 2]]]
   | .eqIteLift => .app .ITE [.var 0, .app .EQUAL [.var 1, .var 3], .app .EQUAL [.var 2, .var 3]]
   | .ufInt2bvBvultEquiv => .app .LT [.app .BITVECTOR_UBV_TO_INT [.var 0], .app .BITVECTOR_UBV_TO_INT [.var 1]]
   | .ufInt2bvBvuleEquiv => .app .LEQ [.app .BITVECTOR_UBV_TO_INT [.var 0], .app .BITVECTOR_UBV_TO_INT [.var 1]]
@@ -965,6 +1349,75 @@ def argTys : TRule → List (Option SmtType)
   | .arithElimIntLt => [some .Int, some .Int]
   | .arithLeqNorm => [some .Int, some .Int]
   | .arithGeqTighten => [some .Int, some .Int]
+  | .strUpdateRev => [none, some .Int, none]
+  | _ => []
+
+/-- The premises `(= a b)`, in order. -/
+def premPats : TRule → List (TPat × TPat)
+  | .arithIntDivTotal => [(.app .EQUAL [.var 1, .const (.integer (0))], .const (.boolean false))]
+  | .arithIntDivTotalNeg => [(.app .LT [.var 1, .const (.integer (0))], .const (.boolean true))]
+  | .arithIntModTotal => [(.app .EQUAL [.var 1, .const (.integer (0))], .const (.boolean false))]
+  | .arithIntModTotalNeg => [(.app .LT [.var 1, .const (.integer (0))], .const (.boolean true))]
+  | .arithModOverMod1 => [(.app .EQUAL [.var 0, .const (.integer (0))], .const (.boolean false))]
+  | .arithDivisibleElim => [(.app .EQUAL [.var 0, .const (.integer (0))], .const (.boolean false))]
+  | .arrayReadOverWrite2 => [(.app .EQUAL [.var 1, .var 2], .const (.boolean false))]
+  | .arrayStoreSwap => [(.app .EQUAL [.var 1, .var 2], .const (.boolean false))]
+  | .boolNotTrue => [(.var 0, .const (.boolean false))]
+  | .boolNotFalse => [(.var 0, .const (.boolean true))]
+  | .iteNegBranch => [(.app .NOT [.var 2], .var 1)]
+  | .bvNotNeq => [(.app .GT [.app .BITVECTOR_SIZE [.var 0], .const (.integer (0))], .const (.boolean true))]
+  | .strEqCtnFullFalse1 => [(.app .STRING_CONTAINS [.var 1, .var 0], .const (.boolean false))]
+  | .strEqCtnFullFalse2 => [(.app .STRING_CONTAINS [.var 0, .var 1], .const (.boolean false))]
+  | .strEqLenFalse => [(.app .EQUAL [.app .STRING_LENGTH [.var 0], .app .STRING_LENGTH [.var 1]], .const (.boolean false))]
+  | .strSubstrEmptyStr => [(.app .STRING_LENGTH [.var 0], .const (.integer (0)))]
+  | .strSubstrZEqEmptyLeq => [(.app .EQUAL [.app .STRING_LENGTH [.var 0], .const (.integer (0))], .const (.boolean false)), (.app .STRING_LENGTH [.var 1], .const (.integer (0)))]
+  | .strSubstrEqEmptyLeqLen => [(.app .GEQ [.var 2, .const (.integer (0))], .const (.boolean true)), (.app .GT [.var 3, .const (.integer (0))], .const (.boolean true)), (.app .STRING_LENGTH [.var 1], .const (.integer (0)))]
+  | .strLenReplaceInv => [(.app .STRING_LENGTH [.var 1], .app .STRING_LENGTH [.var 2])]
+  | .strLenReplaceAllInv => [(.app .STRING_LENGTH [.var 1], .app .STRING_LENGTH [.var 2])]
+  | .strUpdateOob => [(.app .STRING_LENGTH [.app .STRING_SUBSTR [.var 0, .var 1, .const (.integer (1))]], .const (.integer (0)))]
+  | .strUpdateRev => [(.app .LEQ [.app .STRING_LENGTH [.var 2], .const (.integer (1))], .const (.boolean true))]
+  | .strUpdateFit => [(.var 1, .const (.integer (0))), (.app .STRING_LENGTH [.var 0], .app .STRING_LENGTH [.var 2])]
+  | .strPrefixofEq => [(.app .GEQ [.app .STRING_LENGTH [.var 0], .app .STRING_LENGTH [.var 1]], .const (.boolean true))]
+  | .strSuffixofEq => [(.app .GEQ [.app .STRING_LENGTH [.var 0], .app .STRING_LENGTH [.var 1]], .const (.boolean true))]
+  | .strPrefixofOne => [(.app .STRING_LENGTH [.var 1], .const (.integer (1)))]
+  | .strSuffixofOne => [(.app .STRING_LENGTH [.var 1], .const (.integer (1)))]
+  | .strSubstrReplace => [(.app .STRING_LENGTH [.var 1], .app .STRING_LENGTH [.var 2]), (.app .STRING_LENGTH [.var 1], .const (.integer (1)))]
+  | .strSubstrFull => [(.app .GEQ [.var 1, .app .STRING_LENGTH [.var 0]], .const (.boolean true))]
+  | .strSubstrFullEq => [(.app .STRING_LENGTH [.var 0], .var 1)]
+  | .strContainsLeqLenEq => [(.app .GEQ [.app .STRING_LENGTH [.var 1], .app .STRING_LENGTH [.var 0]], .const (.boolean true))]
+  | .strContainsEmp => [(.app .STRING_LENGTH [.var 1], .const (.integer (0)))]
+  | .strReplaceNoContains => [(.app .STRING_CONTAINS [.var 0, .var 1], .const (.boolean false))]
+  | .strReplaceAllNoContains => [(.app .STRING_CONTAINS [.var 0, .var 1], .const (.boolean false))]
+  | .strReplaceAllEmpty => [(.app .STRING_LENGTH [.var 1], .const (.integer (0)))]
+  | .strReplaceAllSelf => [(.app .EQUAL [.app .STRING_LENGTH [.var 0], .const (.integer (0))], .const (.boolean false))]
+  | .strIndexofOob => [(.app .GT [.var 2, .app .STRING_LENGTH [.var 0]], .const (.boolean true))]
+  | .strIndexofOob2 => [(.app .GT [.const (.integer (0)), .var 2], .const (.boolean true))]
+  | .strIndexofLen => [(.app .GT [.app .STRING_LENGTH [.var 1], .app .SUB [.app .STRING_LENGTH [.var 0], .var 2]], .const (.boolean true))]
+  | .strFromIntNoCtnNondigit => [(.app .EQUAL [.var 1, .const (.string [])], .const (.boolean false)), (.app .STRING_STOI [.var 1], .const (.integer (-1)))]
+  | .strSubstrCtnContra => [(.app .STRING_CONTAINS [.var 0, .var 1], .const (.boolean false))]
+  | .strReplaceEmpCtnSrc => [(.app .STRING_LENGTH [.var 2], .const (.integer (0)))]
+  | .strContainsReplChar => [(.app .STRING_LENGTH [.var 3], .const (.integer (1))), (.app .STRING_CONTAINS [.var 1, .var 3], .const (.boolean false))]
+  | .strContainsReplSelfTgtChar => [(.app .STRING_LENGTH [.var 2], .const (.integer (1)))]
+  | .strContainsReplSelfTgtLeqOne => [(.app .LEQ [.app .STRING_LENGTH [.var 2], .const (.integer (1))], .const (.boolean true))]
+  | .strReplReplLenId => [(.app .GEQ [.app .STRING_LENGTH [.var 1], .app .STRING_LENGTH [.var 0]], .const (.boolean true))]
+  | .strReplReplSrcTgtNoCtn => [(.app .STRING_CONTAINS [.var 2, .var 3], .const (.boolean false))]
+  | .strReplReplTgtNoCtn => [(.app .STRING_CONTAINS [.var 0, .var 2], .const (.boolean false))]
+  | .strReplReplSrcInvNoCtn1 => [(.app .STRING_CONTAINS [.var 1, .var 2], .const (.boolean false))]
+  | .strReplReplSrcInvNoCtn2 => [(.app .STRING_CONTAINS [.var 1, .var 2], .const (.boolean false))]
+  | .strReplReplDualIte1 => [(.app .STRING_CONTAINS [.var 0, .var 2], .const (.boolean false))]
+  | .reRangeRefl => [(.app .STRING_LENGTH [.var 0], .const (.integer (1)))]
+  | .reRangeNonSingleton1 => [(.app .EQUAL [.app .STRING_LENGTH [.var 0], .const (.integer (1))], .const (.boolean false))]
+  | .reRangeNonSingleton2 => [(.app .EQUAL [.app .STRING_LENGTH [.var 1], .const (.integer (1))], .const (.boolean false))]
+  | .strSubstrLenNorm => [(.app .GEQ [.var 2, .app .STRING_LENGTH [.var 0]], .const (.boolean true))]
+  | .strEqReplSelfEmp => [(.app .STRING_LENGTH [.var 2], .const (.integer (0)))]
+  | .strEqReplNoChange => [(.app .EQUAL [.var 1, .var 2], .const (.boolean false))]
+  | .strEqReplTgtEqLen => [(.app .STRING_LENGTH [.var 1], .app .STRING_LENGTH [.var 2])]
+  | .strEqReplLenOneEmpPrefix => [(.app .STRING_LENGTH [.var 2], .const (.integer (0))), (.app .STRING_LENGTH [.var 1], .const (.integer (1)))]
+  | .strEqReplEmpTgtNemp => [(.app .STRING_LENGTH [.var 3], .const (.integer (0))), (.app .EQUAL [.var 2, .var 3], .const (.boolean false))]
+  | .strEqReplNempSrcEmp => [(.app .STRING_LENGTH [.var 3], .const (.integer (0))), (.app .EQUAL [.var 2, .var 3], .const (.boolean false))]
+  | .strInReRangeElim => [(.app .STRING_LENGTH [.var 1], .const (.integer (1))), (.app .STRING_LENGTH [.var 2], .const (.integer (1)))]
+  | .reCharInStrStar => [(.app .STRING_LENGTH [.var 0], .const (.integer (1)))]
+  | .eqCondDeq => [(.app .EQUAL [.var 1, .var 2], .const (.boolean false))]
   | _ => []
 
 /-- The arguments Logos's side condition asks to be well typed as elements

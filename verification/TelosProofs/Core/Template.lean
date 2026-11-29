@@ -178,9 +178,12 @@ theorem wfOkT_of : ∀ {ws : List Bool} {args : List Node},
     exact wfOkT_of (ws := ws) (args := as) h
 termination_by ws => ws.length
 
-theorem TRule.step_eq {r : TRule} {args : List Node} {n m : Node} (h : r.Ok args n m) :
-    cmdTranslationOk (.step r.rule (TRule.argList args) .nil) ∧
-      __eo_cmd_step_proven CState.nil r.rule (TRule.argList args) .nil = eqFormula n m := by
+/-- The rule's step, from its premises for the arguments, is the equation of
+its sides. -/
+theorem TRule.sides_step {r : TRule} {args : List Node} {n m : Node} (h : r.SidesOk args n m) :
+    cmdTranslationOk (.step r.rule (TRule.argList args) (idxList r.premPats.length)) ∧
+      __eo_cmd_step_proven (provenState (r.premTerms (args.map Node.toEo))) r.rule (TRule.argList args)
+        (idxList r.premPats.length) = eqFormula n m := by
   obtain ⟨hl, hr, -, ha, hi, hwf⟩ := h
   unfold TRule.lhs at hl
   unfold TRule.rhs at hr
@@ -199,11 +202,34 @@ theorem TRule.step_eq {r : TRule} {args : List Node} {n m : Node} (h : r.Ok args
     rw [TRule.argList, this.2, eqFormula, TPat.toEo_inst hl, TPat.toEo_inst hr]
   · exact absurd hl (by simp)
 
+theorem TRule.step_eq {r : TRule} {args : List Node} {n m : Node} (h : r.Ok args n m) :
+    cmdTranslationOk (.step r.rule (TRule.argList args) .nil) ∧
+      __eo_cmd_step_proven CState.nil r.rule (TRule.argList args) .nil = eqFormula n m := by
+  have := TRule.sides_step h.2
+  simp only [TRule.premTerms, h.1, List.map_nil, List.length_nil] at this
+  exact this
+
 theorem TRule.typeof_of_ok {r : TRule} {args : List Node} {n m : Node} (h : r.Ok args n m) :
     __smtx_typeof (__eo_to_smt (eqFormula n m)) = SmtType.Bool := by
-  have := h.2.2.1
+  have := h.2.2.2.1
   rw [Node.smtTypeF_eq] at this
   rw [← toEo_eq]; exact this
+
+/-- The premises' formulas are the equations of their instances. -/
+theorem TRule.premTerms_of {args : List Node} :
+    ∀ {pats : List (TPat × TPat)} {ps : List (Node × Node)},
+      pats.mapM (fun (a, b) => do return (← a.inst args, ← b.inst args)) = some ps →
+      pats.map (fun (a, b) => eoApp2 UserOp.eq (a.term (args.map Node.toEo)) (b.term (args.map Node.toEo))) =
+        ps.map fun p => eqFormula p.1 p.2
+  | [], ps, h => by
+    simp only [List.mapM_nil, Option.pure_def, Option.some.injEq] at h
+    subst h; rfl
+  | (a, b) :: pats, ps, h => by
+    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at h
+    obtain ⟨p, ⟨x, hx, y, hy, rfl⟩, qs, hqs, rfl⟩ := h
+    simp only [List.map_cons, eqFormula, TPat.toEo_inst hx, TPat.toEo_inst hy,
+      TRule.premTerms_of hqs]
 
 /-- **A template step is a CPC step**, read left to right. -/
 theorem TRule.provesEq [LogosFacts] {r : TRule} {args : List Node} {n m : Node} (h : r.Ok args n m) :

@@ -52,18 +52,18 @@ def inReEval (n : Node) (v : Node) : Option (Rw n) :=
 constants (`str-in-re-eval`), arithmetic predicates (`ArithEntail`), and
 otherwise the full rewriter, when it rewrites the premise to its value (as
 cvc5's `checkContains` does). -/
-def premiseProver (rw : (m : Node) → Rw m) (p v : Node) : Option (List Eo.CCmd) :=
+def premiseProver (rw : (m : Node) → Rw m) (p v : Node) : Option (Rw p) :=
   match inReEval p v with
-  | some r => Proof.cmdsOf r
+  | some r => some r
   | none =>
-    (ArithEntail.premiseProof p v).orElse fun _ =>
+    (ArithEntail.premiseRw p v).orElse fun _ =>
     -- containments that hold by one rule, without the full rewriter
     (if v == .const (.boolean true) then
       (firstOf [fun _ => byRule "str-contains-refl" p, fun _ => byRule "str-substr-ctn" p]).bind
-        fun r => if r.1 == v then Proof.cmdsOf r else none
+        fun r => if r.1 == v then some r else none
     else none).orElse fun _ =>
       let r := rw p
-      if r.1 == v then Proof.cmdsOf r else none
+      if r.1 == v then some r else none
 
 /-- A rule whose premises are proven by `premiseProver` when evaluation does not
 discharge them. -/
@@ -917,7 +917,7 @@ def negOne : Node := .const (.integer (-1))
 def byRuleProving (rw : (m : Node) → Rw m) (r : Eo.CRule) (args : List Node)
     (prems : List (Node × Bool)) (n : Node) : Option (Rw n) := do
   let blocks ← prems.mapM fun (p, isEq) => do
-    let cs ← premiseProver rw p tt
+    let cs ← PremiseProver.cmds (premiseProver rw) p tt
     return if isEq then cs ++ [Eo.CCmd.step .true_elim .nil (.cons 0 .nil)] else cs
   let steps := blocks.flatten
   let ends := (blocks.scanl (fun k b => k + b.length) 0).tail
@@ -1305,7 +1305,7 @@ def rewriteConcatRe (n : Node) : Option (Rw n) :=
     let isStr := fun (c : Node) => c.getKind == .STRING_TO_REGEXP
     let nullable := fun (c : Node) => isConstRe c && c != reAllStar
     let byEval := fun (name : String) =>
-      rewriteByWith (fun p v => (inReEval p v).bind Proof.cmdsOf) name n
+      rewriteByWith (fun p v => inReEval p v) name n
     firstOf [
       fun _ => if pairs.any (fun (a, b) => isStr a && isStr b) then byRule "re-concat-merge" n else none,
       fun _ => if pairs.any (fun (a, b) => a == b && a.getKind == .REGEXP_STAR) then

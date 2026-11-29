@@ -15,6 +15,11 @@ condition `TRule.Ok`, decided without translating to Logos, and
 The rules are generated from the rule specs by `scripts/gen-templates.py`
 (`Telos/Core/TemplateRules.lean`), with a proof for each that its program
 builds the equation of its patterns.
+
+A rule may have premises `(= a b)`, also patterns (`TRule.premPats`). A step by
+such a rule takes certified rewrites that prove the premises (`Certified.prem`):
+Logos's soundness of the rule's step, from valid premises
+(`LogosFacts.step_sound`), makes it an equivalence.
 -/
 
 open Eo
@@ -32,17 +37,43 @@ def lhs (r : TRule) (args : List Node) : Option Node :=
 def rhs (r : TRule) (args : List Node) : Option Node :=
   if args.length = r.arity then r.rhsPat.inst args else none
 
-/-- The side condition of a step from `n` to `m` with the arguments `args`:
-the sides are the rule's, the equation and the arguments are well typed, and
-the arguments have the types the program needs (`argTys`) and are well typed
-as elements where Logos's side condition asks it (`wfArgs`). Decided by
-`smtTypeF`, without translating to Logos. -/
-def Ok (r : TRule) (args : List Node) (n m : Node) : Prop :=
+/-- The sides of the premises `(= a b)`, for the arguments `args`. -/
+def prems (r : TRule) (args : List Node) : Option (List (Node × Node)) :=
+  if args.length = r.arity then
+    r.premPats.mapM fun (a, b) => do return (← a.inst args, ← b.inst args)
+  else none
+
+/-- The premises as CPC formulas, for the argument terms `xs`. -/
+def premTerms (r : TRule) (xs : List Term) : List Term :=
+  r.premPats.map fun (a, b) => eoApp2 UserOp.eq (a.term xs) (b.term xs)
+
+/-- The side condition of a step from `n` to `m` with the arguments `args`,
+premises aside: the sides are the rule's, the equation and the arguments are
+well typed, and the arguments have the types the program needs (`argTys`) and
+are well typed as elements where Logos's side condition asks it (`wfArgs`).
+Decided by `smtTypeF`, without translating to Logos. -/
+def SidesOk (r : TRule) (args : List Node) (n m : Node) : Prop :=
   r.lhs args = some n ∧ r.rhs args = some m ∧ (Node.eqNode n m).smtTypeF = .Bool ∧
     (∀ a ∈ args, a.smtTypeF ≠ .None) ∧ tysOk r.argTys args = true ∧ wfOk r.wfArgs args = true
 
+/-- The side condition of a step by a rule with no premises (`StaticProc.template`). -/
+def Ok (r : TRule) (args : List Node) (n m : Node) : Prop :=
+  r.premPats = [] ∧ r.SidesOk args n m
+
+/-- The side condition of a step by a rule from the premises `ps`
+(`Certified.prem`): `SidesOk`, and `ps` are the rule's premises, well typed. -/
+def PremOk (r : TRule) (args : List Node) (ps : List (Node × Node)) (n m : Node) : Prop :=
+  r.SidesOk args n m ∧ r.prems args = some ps ∧ ∀ p ∈ ps, (Node.eqNode p.1 p.2).smtTypeF = .Bool
+
+instance (r : TRule) (args : List Node) (n m : Node) : Decidable (r.SidesOk args n m) := by
+  unfold SidesOk; infer_instance
+
 instance (r : TRule) (args : List Node) (n m : Node) : Decidable (r.Ok args n m) := by
   unfold Ok; infer_instance
+
+instance (r : TRule) (args : List Node) (ps : List (Node × Node)) (n m : Node) :
+    Decidable (r.PremOk args ps n m) := by
+  unfold PremOk; infer_instance
 
 /-- The arguments as a CPC argument list. -/
 def argList (args : List Node) : CArgList := argListT (args.map Node.toEo)

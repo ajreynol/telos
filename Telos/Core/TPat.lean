@@ -84,6 +84,10 @@ def WfOkT : List Bool → List Term → Prop
   | false :: ws, _ :: xs => WfOkT ws xs
   | _, _ => True
 
+/-- `[0, 1, …, k-1]`: premises `0` to `k-1`, the first on top of the state. -/
+def idxList (k : Nat) : CIndexList :=
+  (List.range k).foldr (fun i acc => .cons (Int.ofNat i) acc) .nil
+
 /-- Argument terms as a CPC argument list. -/
 def argListT : List Term → CArgList
   | [] => .nil

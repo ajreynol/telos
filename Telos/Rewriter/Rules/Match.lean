@@ -1,4 +1,5 @@
 import Telos.Rewriter.Rules.Pattern
+import Telos.Core.Proof.Emit
 
 /-!
 # Matching rule patterns
@@ -175,7 +176,15 @@ def evalNode (a : Node) : Option Node :=
 `p` and a Boolean constant `v`, the CPC commands proving `(= p v)` (their last
 fact). It is used for premises `(= p true)` and `(= p false)`, and for premises
 `(= a b)` between two terms, as `(= (= a b) true)` followed by `true_elim`. -/
-abbrev PremiseProver := Node → Node → Option (List CCmd)
+abbrev PremiseProver := (p : Node) → Node → Option (Rw p)
+
+/-- The prover's certified rewrite of `p` to `v`. -/
+def PremiseProver.cert (f : PremiseProver) (p v : Node) : Option (Certified p v) :=
+  (f p v).bind fun r => if h : r.1 = v then some (h ▸ r.2) else none
+
+/-- The prover's proof of `(= p v)`, as CPC commands. -/
+def PremiseProver.cmds (f : PremiseProver) (p v : Node) : Option (List CCmd) :=
+  (f.cert p v).bind fun c => Proof.cmdsOf ⟨v, c⟩
 
 /-- The Boolean constant of a premise `(= p true)` or `(= p false)`. -/
 def Premise.boolValue? (p : Premise) : Option Node :=
@@ -193,60 +202,80 @@ def unitsLength? : Node → Option Nat
     if cs.all fun c => c.getKind == .SEQ_UNIT then some cs.size else none
   | _ => none
 
+/-- How a premise is proven, found when matching: by CPC commands that prove
+its formula, or by the prover's certified rewrite of `e` to `v` (the premise
+`(= e v)`). -/
+inductive PremProof where
+  | cmds (cs : List CCmd)
+  | cert (e v : Node) (c : Certified e v)
+
+/-- The commands of a premise's proof. -/
+def PremProof.toCmds : PremProof → Option (List CCmd)
+  | .cmds cs => some cs
+  | .cert _ v c => Proof.cmdsOf ⟨v, c⟩
+
 /-- The proof of a premise that evaluation does not discharge: the length of
 units (`seq-eval-op`), else the prover's, when evaluation does not give `true`. -/
-def proverSteps (prove : Option PremiseProver) (σ : Subst) (p : Premise) (a : Node) :
-    Option (List CCmd) :=
+def proverProof (prove : Option PremiseProver) (σ : Subst) (p : Premise) (a : Node) :
+    Option PremProof :=
   let units : Option (List CCmd) := do
     let l ← unitsLength? a
     if p.symm || p.other.isSome then none
     let .const (.integer k) := p.value | none
     if k != l then none
     return [CCmd.step .seq_eval_op (.cons (eqFormula a (.const (.integer l))) .nil) .nil]
-  if let some cs := units then some cs else
+  if let some cs := units then some (.cmds cs) else
   match prove with
   | none => none
   | some f =>
     match p.boolValue? with
-    | some v => if evalNode a == some v then none else f a v
+    | some v => if evalNode a == some v then none else (f.cert a v).map (.cert a v)
     | none => match p.other with
       | some o => do
         let b ← o.instantiate σ (sym := true)
         if (evalNode a).isSome && evalNode a == evalNode b then none
-        else return (← f (Node.mkNode .EQUAL #[a, b]) (.const (.boolean true))) ++
-          [CCmd.step .true_elim .nil (.cons 0 .nil)]
+        else return .cmds ((← f.cmds (Node.mkNode .EQUAL #[a, b]) (.const (.boolean true))) ++
+          [CCmd.step .true_elim .nil (.cons 0 .nil)])
       | none => none
 
+/-- A match of a rule: the assignment, and the proofs of the premises the
+prover proved, by their position in the rule. -/
+abbrev PMatch := Subst × List (Nat × PremProof)
+
 /-- Extend `σ` by one premise: the value of its left-hand side must match its
-right-hand side, or it is proven by `prove`. -/
-def bindPremise (prove : Option PremiseProver) (σ : Subst) (p : Premise) : List Subst :=
+right-hand side, or it is proven by `prove` (with its proof). -/
+def bindPremise (prove : Option PremiseProver) (σ : Subst) (p : Premise) :
+    List (Subst × Option PremProof) :=
   let a? := p.expr.instantiate σ (sym := true)
-  let proven := a?.bind (proverSteps prove σ p) |>.isSome
-  if proven then [σ] else
+  match a?.bind (proverProof prove σ p) with
+  | some pf => [(σ, some pf)]
+  | none =>
   match a? >>= evalNode with
   | some val =>
     match p.other with
     | some o =>
       match o.instantiate σ (sym := true) >>= evalNode with
-      | some val' => if val == val' then [σ] else []
+      | some val' => if val == val' then [(σ, none)] else []
       | none => []
-    | none => matchPat σ p.value val
+    | none => (matchPat σ p.value val).map (·, none)
   | none => []
 
-/-- Extend `σ` by the premises, in order, except that a premise whose left-hand
-side has variables that a later premise binds is taken after it (as in
-`bv-ult-add-one`, whose `(= c (@bv 1 w))` comes before `(= w (@bvsize x))`):
-the first premise whose left-hand side is instantiated is taken first. -/
-partial def bindPremises (prove : Option PremiseProver) (σ : Subst) (ps : List Premise) :
-    List Subst :=
+/-- Extend `σ` by the premises `ps` (with their positions in the rule), in
+order, except that a premise whose left-hand side has variables that a later
+premise binds is taken after it (as in `bv-ult-add-one`, whose
+`(= c (@bv 1 w))` comes before `(= w (@bvsize x))`): the first premise whose
+left-hand side is instantiated is taken first. -/
+partial def bindPremises (prove : Option PremiseProver) (m : PMatch) (ps : List (Nat × Premise)) :
+    List PMatch :=
   match ps with
-  | [] => [σ]
+  | [] => [m]
   | p₀ :: rest =>
-    match ps.findIdx? fun p => (p.expr.instantiate σ (sym := true)).isSome with
-    | some i =>
-      let p := ps[i]?.getD p₀
-      (bindPremise prove σ p).flatMap fun σ' => bindPremises prove σ' (ps.eraseIdx i)
-    | none => (bindPremise prove σ p₀).flatMap fun σ' => bindPremises prove σ' rest
+    let next := fun (p : Nat × Premise) (rest : List (Nat × Premise)) =>
+      (bindPremise prove m.1 p.2).flatMap fun (σ', pf) =>
+        bindPremises prove (σ', match pf with | some pf => (p.1, pf) :: m.2 | none => m.2) rest
+    match ps.findIdx? fun p => (p.2.expr.instantiate m.1 (sym := true)).isSome with
+    | some i => next (ps[i]?.getD p₀) (ps.eraseIdx i)
+    | none => next p₀ rest
 
 /-- Whether a pattern has a bit-vector literal pattern `(@bv v w)`. -/
 partial def Pat.hasBvLit : Pat → Bool
@@ -311,8 +340,9 @@ partial def Pat.fullApps (σ : Subst) : Pat → Bool
 namespace RuleSpec
 
 /-- Every match of the rule's left-hand side against `n`, with its premises. -/
-def allMatches (r : RuleSpec) (n : Node) (prove : Option PremiseProver := none) : List Subst :=
-  (matchPat (Array.replicate r.numVars none) r.lhs n).flatMap (bindPremises prove · r.premises)
+def allMatches (r : RuleSpec) (n : Node) (prove : Option PremiseProver := none) : List PMatch :=
+  (matchPat (Array.replicate r.numVars none) r.lhs n).flatMap fun σ =>
+    bindPremises prove (σ, []) (List.range r.premises.length |>.zip r.premises)
 
 /-- `[k-1, …, 1, 0]`: the positions of `k` premises proven by the last `k` steps,
 the first premise being the oldest. -/
@@ -332,18 +362,19 @@ def premiseSteps (p : Premise) (a : Term) (b : Option Term) : List CCmd :=
       (if p.symm then [CCmd.step .symm .nil (.cons 0 .nil)] else [])
 
 /-- The CPC command list for applying the rule under the assignment `σ`. -/
-def cmds (r : RuleSpec) (σ : Subst) (prove : Option PremiseProver := none) : Option CCmdList := do
+def cmds (r : RuleSpec) (m : PMatch) : Option CCmdList := do
+  let σ := m.1
   let vargs ← r.args.mapM fun i => do (← σ[i]?.join).toEo
   let targs ← r.typeArgs.mapM fun (p, i) => do return (p, __eo_typeof (← (← σ[i]?.join).toEo))
   let args := targs.foldl (fun acc (p, t) => acc.take p ++ [t] ++ acc.drop p) vargs
   -- Premises are written as the rule writes them: `(@bv v w)` as `((_ int_to_bv w) v)`.
-  let prems ← r.premises.mapM fun p => do
+  let prems ← (List.range r.premises.length |>.zip r.premises).mapM fun (i, p) => do
     let b : Option Term ← match p.other with
       | some o => (o.instantiate σ (sym := true)).map fun n => some n.toEo
       | none => some none
     let a ← p.expr.instantiate σ (sym := true)
-    match proverSteps prove σ p a with
-    | some steps => return steps
+    match m.2.lookup i with
+    | some pf => pf.toCmds
     | none => return premiseSteps p a.toEo b
   let steps := prems.flatten
   -- The position of the last step of each premise, and its offset from the rule.
@@ -367,6 +398,70 @@ def staticStep (r : RuleSpec) (n : Node) (σ : Subst) : Option (Rw n) := do
     some ⟨m, .static (.template tr args false) (show tr.Ok args n m from of_decide_eq_true h) (.refl m)⟩
   else none
 
+/-- `t` evaluates to `v`: statically for an operator over constants
+(`StaticProc.evalConst`), else by an `evaluate` step run by Logos's checker. -/
+def evalTo (t v : Node) : Option (Certified t v) :=
+  if h : t = v then some (h ▸ .refl t) else
+  if h : Profile.time "static: side conditions" (fun _ => "evaluate")
+      (fun _ => decide (EvalConst.Ok t v)) = true then
+    some (.static .evalConst (show EvalConst.Ok t v from of_decide_eq_true h) (.refl v))
+  else (applyCmdsTo (.cons (.step .evaluate (.cons t.toEo .nil) .nil) .nil) t v).bind fun r =>
+    if h : r.1 = v then some (h ▸ r.2) else none
+
+/-- A premise `(= a b)` proven: certified rewrites of `a` and of `b` to a
+common term. -/
+structure PremCert where
+  a : Node
+  b : Node
+  c : Node
+  ca : Certified a c
+  cb : Certified b c
+
+/-- The certificate of the premise `p`, `(= a b)` as the rule writes it: the
+prover's certified rewrite, or its commands run by Logos's checker, or else by
+evaluation (statically where `evalTo` can). -/
+def premCert (p : Premise) (pf : Option PremProof) (a b : Node) : Option PremCert := do
+  match pf with
+  | some (.cert e v c) =>
+    if h : e = a ∧ v = b then return ⟨a, b, b, h.1 ▸ h.2 ▸ c, .refl b⟩ else none
+  | some (.cmds steps) =>
+    let r ← applyCmdsTo (steps.foldr .cons .nil) a b
+    if h : r.1 = b then some ⟨a, b, b, h ▸ r.2, .refl b⟩ else none
+  | none =>
+    match p.other with
+    | some _ =>
+      let v ← evalNode a
+      return ⟨a, b, v, ← evalTo a v, ← evalTo b v⟩
+    | none =>
+      -- `(= value expr)` for `symm`, `(= expr value)` otherwise
+      if p.symm then return ⟨a, b, a, .refl a, ← evalTo b a⟩
+      else return ⟨a, b, b, ← evalTo a b, .refl b⟩
+
+/-- The step under the assignment `σ` by a rule with premises, from their
+certificates (`Certified.prem`): the rule's step is not run. -/
+def premStep (r : RuleSpec) (n : Node) (mt : PMatch) : Option (Rw n) := do
+  let σ := mt.1
+  if r.premises.isEmpty || !r.typeArgs.isEmpty || r.lhs.hasBvLit then none
+  let tr ← TRule.ofRule r.rule
+  let args ← r.args.mapM fun i => match (σ[i]? : Option (Option Binding)) with
+    | some (some (Binding.node c)) => some c
+    | _ => none
+  let m ← tr.rhs args
+  let sides ← tr.prems args
+  if r.premises.length != sides.length then none
+  let certs ← (List.range r.premises.length |>.zip (r.premises.zip sides)).mapM fun (i, p, (a, b)) =>
+    premCert p (mt.2.lookup i) a b
+  let ps := certs.map fun c => (c.a, c.b, c.c)
+  have hlen : ps.length = certs.length := by simp [ps]
+  if h : Profile.time "static: side conditions" (fun _ => r.name)
+      (fun _ => decide (tr.PremOk args (ps.map fun p => (p.1, p.2.1)) n m)) = true then
+    some ⟨m, .prem tr args ps (of_decide_eq_true h)
+      (fun i hi => have hi' : i < certs.length := hlen ▸ hi
+        cast (by simp [ps]) (certs[i]'hi').ca)
+      (fun i hi => have hi' : i < certs.length := hlen ▸ hi
+        cast (by simp [ps]) (certs[i]'hi').cb) (.refl m)⟩
+  else none
+
 /-- The rule's right-hand side under the assignment `σ`, as Logos's program writes
 it (`(@bv v w)` as `((_ int_to_bv w) v)`). -/
 def rhsNode (r : RuleSpec) (σ : Subst) : Option Node := do
@@ -375,8 +470,9 @@ def rhsNode (r : RuleSpec) (σ : Subst) : Option Node := do
 
 /-- `apply`, before folding `int_to_bv` applications. -/
 def applyRaw (r : RuleSpec) (n : Node) (prove : Option PremiseProver := none) : Option (Rw n) :=
-  Profile.time "strategy: RARE matching" (fun _ => r.name) (fun _ => r.allMatches n prove) |>.findSome? fun σ =>
-    (r.staticStep n σ).orElse fun _ => r.cmds σ prove >>= fun cs =>
+  Profile.time "strategy: RARE matching" (fun _ => r.name) (fun _ => r.allMatches n prove) |>.findSome? fun mt =>
+    let σ := mt.1
+    (r.staticStep n σ).orElse fun _ => (r.premStep n mt).orElse fun _ => r.cmds mt >>= fun cs =>
       if r.lhs.hasBvLit then
         -- The rule's left-hand side has `(@bv v w)`, which is `((_ int_to_bv w) v)`:
         -- write the matched literals that way first.

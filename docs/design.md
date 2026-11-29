@@ -207,6 +207,10 @@ inductive Certified : Node → Node → Type
       Certified (.app op cs) m
   | congr …       -- rewrite every child of a congruent operator
   | congrBody …   -- rewrite the body of a quantifier
+  | static …      -- a step whose commands Logos accepts by a theorem (`StaticProc`)
+  | semantic …    -- a step proven an equivalence (`SemProc`), with no CPC proof
+  | tri …         -- a triangular substitution step
+  | prem …        -- a rule's step from premises proven by certified rewrites
 
 abbrev Rw (n : Node) := (m : Node) × Certified n m
 ```
@@ -1018,6 +1022,19 @@ The uses at run time now, to replace:
      checker runs there: `evaluate` of `(+ c 1)` (1,680) and
      `arith-int-geq-tighten` (298). The largest Logos cost left is the parser
      (`frontend`, about 90ms).
+   - Generated template rules and premise steps: the template rules are
+     generated from the rule specs (`scripts/gen-templates.py`), each with the
+     proof that its program builds its patterns' equation: 219 rules, 64 of
+     them with premises. A step by a rule with premises takes certified
+     rewrites that prove them (`Certified.prem`); it is an equivalence by
+     Logos's soundness of a step from valid premises (`LogosFacts.step_sound`,
+     from `cmd_step_proven_facts_of_invariants`, `TelosFull/StepSound.lean`),
+     so neither the rule's program nor, for a premise proven by a certified
+     rewrite, the premise's proof is run. The premise provers return
+     certified rewrites, kept with the match (`PMatch`) so each is computed
+     once. Testbed checker runs, over the 1246 benchmarks profiled in each run:
+     232k (after `evalConst`) to 180k (generated templates without premises)
+     to 116k.
    - Conflicts without a CPC proof: when the circuit propagator finds a
      conflict, it records the assignment that found it (`conflictItem`), and
      non-clausal simplification is one `SemProc.learn` step from the

@@ -156,14 +156,19 @@ The interface is `StaticProc` (`Telos/Core/Static.lean`). To add a procedure:
    (`TelosProofs/Core/Static.lean`): the side condition implies
    `ProvesEq (p.cmds n m) n m`, that is, Logos's checker accepts the commands.
 
-For a **template rule**, a RARE rule whose program builds `(= lhs rhs)` from
-its arguments with no condition (`bool-double-not-elim`, `arith-elim-leq`), the
-procedure exists already: `StaticProc.template` (`Telos/Core/Template.lean`).
-Add the rule to `TRule` (`rule`, `ofRule`, `lhs`, `rhs`, and `intArgs` if the
-program writes an integer nil), and its case of `TRule.step_eq`
-(`TelosProofs/Core/Template.lean`), which unfolds the program on the
-translated arguments. The RARE matcher then takes every step by the rule
-statically (`RuleSpec.staticStep`); `byTemplateRev` takes it right to left.
+For a **template rule**, a RARE rule whose sides, and those of its premises,
+are patterns of fixed-arity applications over its arguments
+(`bool-double-not-elim`, `str-contains-emp`), nothing is written by hand:
+`scripts/gen-templates.py` generates the rule (`Telos/Core/TemplateRules.lean`)
+from its spec, and the proof that its program builds the equation of its
+patterns (`TelosProofs/Core/TemplateRules.lean`). A rule whose generated proof
+does not go through is listed in the script's `EXCLUDE`, with the reason. The
+RARE matcher then takes every step by a rule without premises statically
+(`StaticProc.template`, `RuleSpec.staticStep`; `byTemplateRev` right to left),
+and by a rule with premises from the premises' certificates
+(`Certified.prem`, `RuleSpec.premStep`): the premise provers return certified
+rewrites (`PremiseProver`), and premises proven by evaluation are taken
+statically where `evalConst` applies.
 
 For a normalization rule (`= a b` accepted when Logos's normal forms of `a` and
 `b` agree), the proof has the shape of `TelosProofs/Core/PolyNorm.lean`:

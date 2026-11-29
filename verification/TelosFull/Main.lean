@@ -2,6 +2,7 @@ import TelosProofs.Solver.Frontend
 import TelosProofs.Solver.Correct
 import TelosProofs.Axioms
 import TelosFull.ChildArgs
+import TelosFull.StepSound
 import Cpc.Proofs.ProvenFromEmpty
 import Cpc.Proofs.RuleSupport.Cong.Spine
 import Cpc.Proofs.RuleSupport.SpineArgsSupport
@@ -33,25 +34,6 @@ open SmtEval
 
 namespace Telos
 
-/-- Logos's `eo_interprets M t true`, unfolded. -/
-theorem eo_interprets_true_iff (M : SmtModel) (t : Term) :
-    eo_interprets M t true ↔ HasBoolType t ∧ TrueIn M t := by
-  constructor
-  · intro h
-    cases h with
-    | intro_true hTy hEval => exact ⟨hTy, hEval⟩
-  · intro ⟨hTy, hEval⟩
-    exact smt_interprets.intro_true M _ hTy hEval
-
-/-- `Valid` is Logos's notion of a valid formula. -/
-theorem valid_iff (t : Term) :
-    Valid t ↔ RuleProofs.eo_has_bool_type t ∧ ∀ M, model_wf M → eo_interprets M t true := by
-  constructor
-  · intro ⟨hTy, hTrue⟩
-    exact ⟨hTy, fun M hM => (eo_interprets_true_iff M t).2 ⟨hTy, hTrue M hM⟩⟩
-  · intro ⟨hTy, hInt⟩
-    exact ⟨hTy, fun M hM => ((eo_interprets_true_iff M t).1 (hInt M hM)).2⟩
-
 theorem agrees_of {M N : SmtModel} (h : AgreesOnGlobals M N) : model_agrees_on_globals M N :=
   ⟨h.consts, h.funs, h.usortDom⟩
 
@@ -81,6 +63,7 @@ theorem mapLeaf_eq : ∀ m : SmtMap, mapLeaf m = Smtm.smt_map_default_leaf m
 
 instance logosFacts : LogosFacts where
   checker_sound cs P hT hC hP := (valid_iff P).2 (proven_from_empty_valid cs P hT hC hP)
+  step_sound := step_sound_of_logos
   cong_spine head xs ys ht h :=
     (valid_iff _).2 (CongSupport.cong_spine_valid head xs ys ht (h.imp fun _ _ h => (valid_iff _).1 h))
   eq_valid_iff a b := (valid_iff _).trans (RuleProofs.eq_valid_iff a b)
