@@ -1,0 +1,92 @@
+import Cpc.Logos
+import Telos.Core.Node.SmtTypeFast
+
+/-!
+# Patterns of template rules
+
+The two sides of a template rule (`Telos/Core/Template.lean`) are patterns over
+the rule's arguments: `TPat.inst` builds them as nodes, and `TPat.term` builds
+the CPC term that Logos's program writes. The two agree: the translation of
+the node is the term for the translated arguments
+(`TPat.toEo_inst`, `verification/TelosProofs/Core/Template.lean`).
+-/
+
+open Eo Smtm
+
+namespace Telos
+
+/-- A pattern over the arguments of a rule. -/
+inductive TPat where
+  /-- Argument `i`. -/
+  | var (i : Nat)
+  | const (c : Const)
+  /-- An application of the operator kind `k`. -/
+  | app (k : Kind) (args : List TPat)
+  deriving Repr, Inhabited
+
+namespace TPat
+
+mutual
+
+/-- The node of `p` for the arguments `xs`. -/
+def inst (xs : List Node) : TPat → Option Node
+  | .var i => xs[i]?
+  | .const c => some (.const c)
+  | .app k ps => (instList xs ps).map fun cs => .app (.kind k) cs.toArray
+
+def instList (xs : List Node) : List TPat → Option (List Node)
+  | [] => some []
+  | p :: ps => do
+    let n ← inst xs p
+    let ns ← instList xs ps
+    return n :: ns
+
+end
+
+mutual
+
+/-- The CPC term of `p` for the argument terms `xs`, as `Node.toEo` writes it. -/
+def term (xs : List Term) : TPat → Term
+  | .var i => xs.getD i Term.Stuck
+  | .const c => c.toEo
+  | .app k ps => k.eoShape.toEo (termList xs ps)
+
+def termList (xs : List Term) : List TPat → List Term
+  | [] => []
+  | p :: ps => term xs p :: termList xs ps
+
+end
+
+end TPat
+
+/-- Whether the arguments have the SMT types `tys` asks for (`none`: any). -/
+def tysOk : List (Option SmtType) → List Node → Bool
+  | some T :: ts, a :: as => a.smtTypeF == T && tysOk ts as
+  | none :: ts, _ :: as => tysOk ts as
+  | _, _ => true
+
+/-- `tysOk` for the argument terms. -/
+def TysOkT : List (Option SmtType) → List Term → Prop
+  | some T :: ts, x :: xs => __smtx_typeof (__eo_to_smt x) = T ∧ TysOkT ts xs
+  | none :: ts, _ :: xs => TysOkT ts xs
+  | _, _ => True
+
+/-- Whether the arguments `ws` marks are well typed as elements of a set or a
+sequence (Logos's `wfElem` side condition). -/
+def wfOk : List Bool → List Node → Bool
+  | true :: ws, a :: as => __smtx_type_wf_component a.smtTypeF && wfOk ws as
+  | false :: ws, _ :: as => wfOk ws as
+  | _, _ => true
+
+/-- `wfOk` for the argument terms. -/
+def WfOkT : List Bool → List Term → Prop
+  | true :: ws, x :: xs => __smtx_type_wf_component (__smtx_typeof (__eo_to_smt x)) = true ∧ WfOkT ws xs
+  | false :: ws, _ :: xs => WfOkT ws xs
+  | _, _ => True
+
+/-- Argument terms as a CPC argument list. -/
+def argListT : List Term → CArgList
+  | [] => .nil
+  | x :: xs => .cons x (argListT xs)
+
+end Telos
