@@ -14,8 +14,10 @@ are evaluated by running the checker (`byEvaluate`).
 
 The operators: `not` of a Boolean; `=` of two constants of the same kind
 (Booleans, integers, rationals or strings); `>=` of two integers or two
-rationals; `+` of integers or of rationals; `str.++` and `str.len` of strings,
-and `str.contains` of two strings.
+rationals; `=>` of Booleans; `+` of integers or of rationals; `str.++`,
+`str.len`, `str.to_code`, `str.substr`, `str.replace`, `str.indexof` and
+`str.contains` of strings (and integers). Each is written with Logos's own
+native functions, as `__run_evaluate` computes it.
 -/
 
 namespace Telos.EvalConst
@@ -56,6 +58,21 @@ def valueOf : Kind → List Node → Option Node
   | .STRING_LENGTH, [.const (.string s)] => some (.const (.integer s.length))
   | .STRING_CONTAINS, [.const (.string s), .const (.string t)] =>
     some (bool (decide (0 ≤ Eo.native_str_indexof s t 0)))
+  | .IMPLIES, [.const (.boolean a), .const (.boolean b)] => some (bool (!a || b))
+  | .STRING_TO_CODE, [.const (.string s)] =>
+    some (.const (.integer (if Eo.native_str_len s = 1 then SmtEval.native_str_to_code s else -1)))
+  | .STRING_SUBSTR, [.const (.string s), .const (.integer i), .const (.integer k)] =>
+    some (.const (.string (Eo.native_str_substr s i (i + k + -1 + -i + 1))))
+  | .STRING_REPLACE, [.const (.string s), .const (.string t), .const (.string u)] =>
+    let j := Eo.native_str_indexof s t 0
+    let e := j + Eo.native_str_len t
+    some (.const (.string (if j < 0 then s else
+      Eo.native_str_concat (Eo.native_str_concat (Eo.native_str_substr s 0 (j + -1 + -0 + 1)) u)
+        (Eo.native_str_substr s e (Eo.native_str_len s + -e + 1)))))
+  | .STRING_INDEXOF, [.const (.string s), .const (.string t), .const (.integer i)] =>
+    let l := Eo.native_str_len s
+    let j := Eo.native_str_indexof (Eo.native_str_substr s i (l + -i + 1)) t 0
+    some (.const (.integer (if i < 0 then -1 else if l < i then -1 else if j < 0 then j else i + j)))
   | .ADD, cs@(_ :: _ :: _) =>
     match ints cs with
     | some is => some (.const (.integer is.sum))

@@ -1035,6 +1035,13 @@ The uses at run time now, to replace:
      once. Testbed checker runs, over the 1246 benchmarks profiled in each run:
      232k (after `evalConst`) to 180k (generated templates without premises)
      to 116k.
+   - More of `evaluate` statically: `evalConst` also takes `=>`, `str.to_code`,
+     `str.substr`, `str.replace` and `str.indexof` of constants, each written
+     with Logos's own native functions; nested terms are evaluated below the
+     operator first (`RuleSpec.evalStatic`, by `Rw.congrArg`), for `byEvaluate`
+     and premises; and `str.to_re`, which Logos's `evaluate` leaves as it is, is
+     not evaluated (16k wasted runs). `evaluate` runs 25.5k to 2.8k; checker
+     runs 116k to 93k.
    - Conflicts without a CPC proof: when the circuit propagator finds a
      conflict, it records the assignment that found it (`conflictItem`), and
      non-clausal simplification is one `SemProc.learn` step from the

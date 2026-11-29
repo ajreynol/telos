@@ -398,13 +398,27 @@ def staticStep (r : RuleSpec) (n : Node) (σ : Subst) : Option (Rw n) := do
     some ⟨m, .static (.template tr args false) (show tr.Ok args n m from of_decide_eq_true h) (.refl m)⟩
   else none
 
-/-- `t` evaluates to `v`: statically for an operator over constants
-(`StaticProc.evalConst`), else by an `evaluate` step run by Logos's checker. -/
+/-- The value of `t`, statically: its children's values, below the operator
+(`Rw.congrArg`), then `StaticProc.evalConst` for the operator over them. -/
+partial def evalStatic (t : Node) : Option (Rw t) :=
+  if t.isConst then some (Rw.id t) else do
+  let .app (.kind _) cs := t | none
+  let r ← (List.range cs.size).foldlM (init := Rw.id t) fun r i =>
+    r.next? fun m => match m.getChildren[i]? with
+      | some c => if c.isConst then some (Rw.id m) else Rw.congrArg m i evalStatic
+      | none => none
+  let v ← EvalConst.value r.1
+  if h : Profile.time "static: side conditions" (fun _ => "evaluate")
+      (fun _ => decide (EvalConst.Ok r.1 v)) = true then
+    some (r.trans ⟨v, .static .evalConst (show EvalConst.Ok r.1 v from of_decide_eq_true h) (.refl v)⟩)
+  else none
+
+/-- `t` evaluates to `v`: statically (`evalStatic`), else by an `evaluate` step
+run by Logos's checker. -/
 def evalTo (t v : Node) : Option (Certified t v) :=
   if h : t = v then some (h ▸ .refl t) else
-  if h : Profile.time "static: side conditions" (fun _ => "evaluate")
-      (fun _ => decide (EvalConst.Ok t v)) = true then
-    some (.static .evalConst (show EvalConst.Ok t v from of_decide_eq_true h) (.refl v))
+  if let some r := evalStatic t then
+    if h : r.1 = v then some (h ▸ r.2) else none
   else (applyCmdsTo (.cons (.step .evaluate (.cons t.toEo .nil) .nil) .nil) t v).bind fun r =>
     if h : r.1 = v then some (h ▸ r.2) else none
 

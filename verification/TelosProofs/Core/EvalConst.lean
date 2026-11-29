@@ -183,6 +183,12 @@ theorem geq_rat (a b : Rat) : (decide (b < a) || decide ((0 : Rat) = b + -a)) = 
     · right; rw [h]; ring
 
 /-- **Logos's evaluator computes the value.** -/
+theorem toEo_spine3 {k : Kind} {op : UserOp} (hk : k.eoShape = .spine (Term.UOp op) (.exactly 3))
+    (a b c : Node) :
+    (Node.app (.kind k) #[a, b, c]).toEo =
+      Term.Apply (Term.Apply (Term.Apply (Term.UOp op) a.toEo) b.toEo) c.toEo := by
+  rw [Node.toEo_app]; simp [Op.eoShape, hk, AppShape.toEo, Arity.accepts]
+
 theorem value_eval {n m : Node} (hv : value n = some m) (hn : n.smtTypeF ≠ SmtType.None) :
     __run_evaluate n.toEo = m.toEo := by
   match n, hv with
@@ -227,6 +233,37 @@ theorem value_eval {n m : Node} (hv : value n = some m) (hn : n.smtTypeF ≠ Smt
       rw [toEo_spine2 rfl]
       simp [__run_evaluate, __eo_find, __eo_is_neg, __eo_not, native_zlt, native_not, EvalConst.bool,
         Node.toEo, Const.toEo, neg_iff_not]
+    · -- =>
+      subst hv
+      rw [toEo_spine2 rfl]
+      simp [__run_evaluate, run_boolean, __eo_or, __eo_not, native_or, native_not, EvalConst.bool,
+        Node.toEo, Const.toEo]
+    · -- str.to_code
+      subst hv
+      rw [toEo_spine1 rfl]
+      simp only [__run_evaluate, run_string, __eo_len, __eo_eq, __eo_ite, __eo_to_z, __eo_is_z,
+        __eo_is_z_internal, Node.toEo, Const.toEo]
+      split <;> simp_all [native_teq, native_ite, native_zeq, native_and, native_not, eq_comm]
+    · -- str.substr
+      subst hv
+      rw [toEo_spine3 rfl]
+      simp [__run_evaluate, run_string, run_numeral, __eo_extract, __eo_add, native_zplus, native_zneg,
+        Node.toEo, Const.toEo]
+    · -- str.replace
+      subst hv
+      rw [toEo_spine3 rfl]
+      simp only [__run_evaluate, run_string, __eo_find, __eo_to_str, __eo_is_neg, __eo_extract, __eo_add,
+        __eo_len, __eo_concat, native_zplus, native_zneg, native_zlt, Node.toEo, Const.toEo]
+      split <;> simp_all [__eo_ite, native_ite, native_teq]
+    · -- str.indexof
+      rename_i s t i
+      subst hv
+      rw [toEo_spine3 rfl]
+      simp only [__run_evaluate, run_string, run_numeral, __eo_find, __eo_to_str, __eo_is_neg, __eo_extract,
+        __eo_add, __eo_len, __eo_gt, native_zplus, native_zneg, native_zlt, Node.toEo, Const.toEo]
+      by_cases h1 : i < 0 <;> by_cases h2 : native_str_len s < i <;>
+        by_cases h3 : native_str_indexof (native_str_substr s i (native_str_len s + -i + 1)) t 0 < 0 <;>
+        simp [h1, h2, h3, __eo_ite, native_ite, native_teq]
     · -- +
       rename_i x y rest
       split at hv

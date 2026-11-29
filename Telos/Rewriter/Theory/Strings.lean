@@ -1503,10 +1503,11 @@ def rewriteLoop (n : Node) : Option (Rw n) := do
       else mkNode .REGEXP_UNION ((List.range (u - l + 1).toNat).map fun (j : Nat) => cat (copies (l + j))).toArray
     checkBy .re_loop_elim n res
 
-/-- The value of a string operator applied to constants. -/
+/-- The value of a string operator applied to constants. (Logos's `evaluate`
+leaves `str.to_re` as it is.) -/
 def evalConst (n : Node) : Option (Rw n) :=
   let cs := n.getChildren
-  if !cs.isEmpty && cs.all (·.isConst) then
+  if n.getKind != .STRING_TO_REGEXP && !cs.isEmpty && cs.all (·.isConst) then
     (byEvaluate n).filter (·.1.isConst)
   else none
 

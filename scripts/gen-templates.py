@@ -1,0 +1,265 @@
+#!/usr/bin/env python3
+"""Generate the template rules (`TRule`) from the rule specs.
+
+A template rule is a RARE rule whose two sides, and those of its premises, are
+patterns of fixed-arity applications over its arguments (`Telos/Core/Template.lean`). This
+reads the specs of `Telos/Rewriter/Rules/Generated.lean` (written by
+`scripts/gen-rules.py`), and writes
+
+- `Telos/Core/TemplateRules.lean`: the rules, their patterns, and the argument
+  types a rule needs where it builds a sum or a concatenation (whose nil depends
+  on the type);
+- `verification/TelosProofs/Core/TemplateRules.lean`: for each rule, that its
+  step meets Logos's translation side condition and that its program builds the
+  equation of the two patterns.
+
+The rules in `EXCLUDE` are left out: their programs are not the patterns (for
+example, a nil computed by `eo::nil`), or their side condition is not the
+default one.
+
+    scripts/gen-templates.py            # write the two files
+    scripts/gen-templates.py --check    # fail if they are not up to date
+"""
+
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SPECS = ROOT / "Telos/Rewriter/Rules/Generated.lean"
+CORE = ROOT / "Telos/Core/TemplateRules.lean"
+PROOF = ROOT / "verification/TelosProofs/Core/TemplateRules.lean"
+CHECKS = ROOT / ".lake/packages/Cpc/Cpc/TranslationChecks.lean"
+
+# Rules whose generated proof does not go through.
+EXCLUDE: set[str] = {
+    # A bit-vector nil, of the width of the arguments.
+    "bv-commutative-xor", "bv-commutative-add", "bv-sub-eliminate", "bv-eq-xor-solve",
+    "bv-nand-eliminate", "bv-nor-eliminate", "bv-xnor-eliminate", "bv-ite-merge-then-if",
+    "bv-ite-merge-else-if", "bv-ite-merge-then-else", "bv-ite-merge-else-else", "bv-xor-not",
+    # A regular expression constant the program writes otherwise.
+    "re-all-elim", "re-star-none", "re-star-emp",
+    # String literals the program writes by `native_string_lit`.
+    "str-in-re-from-int-dig-range",
+    # Premise programs the generated tactic does not prove (a premise of a
+    # different shape, or a larger term than simp unfolds).
+    "arith-int-eq-conflict", "arith-int-geq-tighten", "str-substr-eq-empty",
+    "str-len-substr-in-range", "str-substr-combine1", "str-substr-combine2",
+    "str-substr-combine3", "str-substr-combine4", "str-replace-find-base", "str-replace-empty",
+    "str-replace-all-find-pre", "str-replace-all-find", "str-indexof-no-contains",
+    "str-indexof-strip-prefix-len", "str-indexof-strip-sym-len", "str-indexof-find-emp",
+    "str-indexof-eq-irr", "str-indexof-re-emp-re", "str-replace-dual-ctn",
+    "str-replace-dual-ctn-false", "str-repl-repl-src-inv-no-ctn3", "str-repl-repl-dual-ite2",
+    "str-repl-repl-lookahead-id-simp", "re-range-emp", "str-in-re-from-int-nemp-dig-range",
+}
+
+# The kinds whose CPC nil depends on the type of the first element.
+TYPED_NIL = {"ADD", "MULT", "STRING_CONCAT"}
+
+SMT_TYPE = {".integer": ".Int", ".real": ".Real", ".boolean": ".Bool", ".string": "(.Seq .Char)"}
+
+
+def camel(name: str) -> str:
+    parts = re.split(r"[-_]", name)
+    return parts[0] + "".join(p[:1].upper() + p[1:] for p in parts[1:])
+
+
+def field(block: str, key: str) -> str | None:
+    """The text of `key := …` in a spec, up to the next top-level comma."""
+    m = re.search(rf"\b{key} := ", block)
+    if not m:
+        return None
+    i, depth, out = m.end(), 0, []
+    while i < len(block):
+        c = block[i]
+        if c in "([{":
+            depth += 1
+        elif c in ")]}":
+            if depth == 0:
+                break
+            depth -= 1
+        elif c == "," and depth == 0:
+            break
+        out.append(c)
+        i += 1
+    return "".join(out).strip()
+
+
+def split_top(s: str) -> list[str]:
+    """The comma-separated items of a list's contents."""
+    items, depth, cur = [], 0, []
+    for c in s:
+        if c in "([{":
+            depth += 1
+        elif c in ")]}":
+            depth -= 1
+        if c == "," and depth == 0:
+            items.append("".join(cur).strip())
+            cur = []
+        else:
+            cur.append(c)
+    if "".join(cur).strip():
+        items.append("".join(cur).strip())
+    return items
+
+
+def specs():
+    src = SPECS.read_text()
+    for m in re.finditer(r'\{ name := "([^"]+)".*?varTypes := \[[^\]]*\] \}', src, re.S):
+        yield m.group(1), m.group(0)
+
+
+def premise_sides(item: str) -> tuple[str, str]:
+    """The sides of a premise's formula `(= a b)`, as the rule writes it."""
+    body = item.strip()[1:-1]
+    e, v = field(body, "expr"), field(body, "value")
+    other = field(body, "other")
+    if other is not None and other.startswith("some "):
+        o = other[len("some "):]
+        return e, (o[1:-1] if o.startswith("(") and o.endswith(")") else o)
+    return (v, e) if field(body, "symm") == "true" else (e, v)
+
+
+def candidate(name: str, b: str):
+    if field(b, "typeArgs") is not None:
+        return None
+    prems = [premise_sides(i) for i in split_top(field(b, "premises")[1:-1])]
+    rhs = field(b, "rhs")
+    if rhs is None or not rhs.startswith("some "):
+        return None
+    lhs = field(b, "lhs")
+    allp = lhs + rhs + "".join(a + b for a, b in prems)
+    if re.search(r"listVar|\.elim|\.indexed|bvLit", allp):
+        return None
+    rhs = rhs[len("some "):]
+    if rhs.startswith("(") and rhs.endswith(")"):
+        rhs = rhs[1:-1]
+    args = [int(a) for a in split_top(field(b, "args")[1:-1])]
+    pos = {v: i for i, v in enumerate(args)}
+    used = {int(v) for v in re.findall(r"\.var (\d+)", allp)}
+    if not used <= set(pos):
+        return None
+    remap = lambda p: re.sub(r"\.var (\d+)", lambda m: f".var {pos[int(m.group(1))]}", p)
+    tys = split_top(field(b, "varTypes")[1:-1])
+    arg_tys = []
+    if set(re.findall(r"\.app \.(\w+)", allp)) & TYPED_NIL:
+        arg_tys = [f"some {SMT_TYPE[t[5:]]}" if t.startswith("some ") and t[5:] in SMT_TYPE else "none"
+                   for t in (tys[v] for v in args)]
+        if all(t == "none" for t in arg_tys):
+            arg_tys = []
+    rule = field(b, "rule")[1:]
+    return dict(name=name, ctor=camel(name), rule=rule, arity=len(args),
+                lhs=remap(lhs), rhs=remap(rhs), tys=arg_tys,
+                prems=[(remap(a), remap(b)) for a, b in prems])
+
+
+def masks() -> dict[str, list[str]]:
+    """The argument masks of Logos's translation side condition, by rule."""
+    src = CHECKS.read_text()
+    return {m.group(1): re.findall(r"ArgTranslationKind\.(\w+)", m.group(2))
+            for m in re.finditer(r"CCmd\.step CRule\.(\w+) args _ =>\s*cArgListTranslationOkMask \[([^\]]*)\]", src)}
+
+
+def main():
+    ms = masks()
+    rules = []
+    for n, b in specs():
+        if n in EXCLUDE or not (r := candidate(n, b)):
+            continue
+        mask = ms.get(r["rule"])
+        if mask is not None and (len(mask) != r["arity"] or set(mask) - {"term", "wfElem"}):
+            continue
+        r["wf"] = [k == "wfElem" for k in mask] if mask else []
+        rules.append(r)
+    hdr = "-- Generated by scripts/gen-templates.py from Telos/Rewriter/Rules/Generated.lean; do not edit.\n"
+    core = [hdr, "import Telos.Core.TPat\n\n",
+            "/-! The template rules (`Telos/Core/Template.lean`). -/\n\n",
+            "open Eo Smtm\n\nnamespace Telos\n\n",
+            "/-- The template rules telos takes statically. -/\n",
+            "inductive TRule where\n"]
+    core += [f"  | {r['ctor']}\n" for r in rules]
+    core += ["  deriving DecidableEq, Repr\n\nnamespace TRule\n\n",
+             "/-- The CPC rule. -/\ndef rule : TRule → CRule\n"]
+    core += [f"  | .{r['ctor']} => .{r['rule']}\n" for r in rules]
+    core += ["\n/-- The template rule of a CPC rule, if it is one. -/\ndef ofRule : CRule → Option TRule\n"]
+    core += [f"  | .{r['rule']} => some .{r['ctor']}\n" for r in rules]
+    core += ["  | _ => none\n\n/-- The number of arguments. -/\ndef arity : TRule → Nat\n"]
+    core += [f"  | .{r['ctor']} => {r['arity']}\n" for r in rules]
+    core += ["\n/-- The left-hand side. -/\ndef lhsPat : TRule → TPat\n"]
+    core += [f"  | .{r['ctor']} => {r['lhs']}\n" for r in rules]
+    core += ["\n/-- The right-hand side. -/\ndef rhsPat : TRule → TPat\n"]
+    core += [f"  | .{r['ctor']} => {r['rhs']}\n" for r in rules]
+    core += ["\n/-- The SMT types the program needs of the arguments (`tysOk`). -/\n",
+             "def argTys : TRule → List (Option SmtType)\n"]
+    core += [f"  | .{r['ctor']} => [{', '.join(r['tys'])}]\n" for r in rules if r["tys"]]
+    core += ["  | _ => []\n\n/-- The premises `(= a b)`, in order. -/\n",
+             "def premPats : TRule → List (TPat × TPat)\n"]
+    core += [f"  | .{r['ctor']} => [{', '.join(f'({a}, {b})' for a, b in r['prems'])}]\n"
+             for r in rules if r["prems"]]
+    core += ["  | _ => []\n\n/-- The arguments Logos's side condition asks to be well typed as elements\n",
+             "(`wfOk`). -/\ndef wfArgs : TRule → List Bool\n"]
+    core += [f"  | .{r['ctor']} => [{', '.join('true' if w else 'false' for w in r['wf'])}]\n"
+             for r in rules if r["wf"]]
+    core += ["  | _ => []\n\nend TRule\n\nend Telos\n"]
+
+    simps = ("TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, "
+             "AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, "
+             "Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, "
+             "__eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, "
+             "__eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg")
+    pf = [hdr, "import TelosProofs.Core.LogosFacts\nimport Telos.Core.Template\n\n",
+          "/-! Each template rule's step is its patterns' equation (`TRule.prog_eq`). -/\n\n",
+          "open Eo Smtm\n\nset_option linter.unusedSimpArgs false\n\nnamespace Telos.TRule\n\n"]
+    for r in rules:
+        k = r["arity"]
+        xs = [f"x{i}" for i in range(k)]
+        lst = "[" + ", ".join(xs) + "]"
+        pf.append(f"""theorem prog_eq_{r['ctor']} (xs : List Term) (hl : xs.length = {k})
+    (hs : ∀ x ∈ xs, x ≠ .Stuck) (ht : TysOkT TRule.{r['ctor']}.argTys xs)
+    (hw : WfOkT TRule.{r['ctor']}.wfArgs xs) (hT : ∀ x ∈ xs, eoHasSmtTranslation x) :
+    cmdTranslationOk (.step .{r['rule']} (argListT xs) (idxList {len(r['prems'])})) ∧
+      __eo_cmd_step_proven (provenState (TRule.{r['ctor']}.premTerms xs)) .{r['rule']} (argListT xs)
+        (idxList {len(r['prems'])}) =
+        eoApp2 UserOp.eq (TRule.{r['ctor']}.lhsPat.term xs) (TRule.{r['ctor']}.rhsPat.term xs) := by
+  match xs, hl with
+  | {lst}, _ =>
+""")
+        for x in xs:
+            pf.append(f"    have h{x} := hs {x} (by simp)\n    have t{x} := hT {x} (by simp)\n")
+        if r["wf"]:
+            pf.append("    simp only [TRule.wfArgs, WfOkT] at hw\n")
+            pf.append("    refine ⟨by simp_all [cmdTranslationOk, cArgListTranslationOkMask, argTranslationOkMasked, "
+                      "argListT], ?_⟩\n")
+        else:
+            pf.append(f"    refine ⟨by exact {('⟨' + ', '.join('t' + x for x in xs) + ', trivial⟩') if xs else 'trivial'}"
+                      f", ?_⟩\n")
+        pf.append(f"    show __eo_prog_{r['rule']} {' '.join(xs + ['(Proof.pf _)'] * len(r['prems']))} = _\n")
+        pf.append(f"    unfold __eo_prog_{r['rule']}\n")
+        pf.append(f"    split <;> simp_all [{simps}]\n\n")
+    pf.append("""/-- **A template rule's step is the equation of its patterns**, for arguments
+that are not stuck, have SMT translations, and have the types `argTys` asks. -/
+theorem prog_eq (r : TRule) (xs : List Term) (hl : xs.length = r.arity)
+    (hs : ∀ x ∈ xs, x ≠ .Stuck) (ht : TysOkT r.argTys xs) (hw : WfOkT r.wfArgs xs)
+    (hT : ∀ x ∈ xs, eoHasSmtTranslation x) :
+    cmdTranslationOk (.step r.rule (argListT xs) (idxList r.premPats.length)) ∧
+      __eo_cmd_step_proven (provenState (r.premTerms xs)) r.rule (argListT xs)
+        (idxList r.premPats.length) =
+        eoApp2 UserOp.eq (r.lhsPat.term xs) (r.rhsPat.term xs) :=
+  match r with
+""")
+    pf += [f"  | .{r['ctor']} => prog_eq_{r['ctor']} xs hl hs ht hw hT\n" for r in rules]
+    pf.append("\nend Telos.TRule\n")
+    out = {CORE: "".join(core), PROOF: "".join(pf)}
+    if "--check" in sys.argv[1:]:
+        stale = [str(p.relative_to(ROOT)) for p, t in out.items() if not p.exists() or p.read_text() != t]
+        if stale:
+            sys.exit("out of date (run scripts/gen-templates.py): " + ", ".join(stale))
+        print(f"{len(rules)} template rules, up to date")
+        return
+    for p, t in out.items():
+        p.write_text(t)
+    print(f"{len(rules)} template rules")
+
+
+if __name__ == "__main__":
+    main()
