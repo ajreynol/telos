@@ -353,6 +353,8 @@ def preprocessExt : Ext where
     | .reorg => reorgE n k
     | .learn L => learnE L n k
     | .strSplit i j => strSplitE i j n k
+    -- (printed by `emitChainWith` itself)
+    | .entail => push ⟨.arith_string_pred_entail, [.node (Node.eqNode n k)], [], .step⟩
   tri P n k facts := triE P n k facts
 
 end Telos.Preprocess

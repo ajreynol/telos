@@ -298,6 +298,10 @@ def proveGeq (p : Node) : Option (Rw p) := do
   -- (>= approxRew 0) = true
   r4.next? fun m =>
     if approxRew.isConst then byEvaluate m
+    -- statically, for an integer sum or product (`SemProc.entail`)
+    else if h : Profile.time "static: side conditions" (fun _ => "arith-string-pred-entail")
+        (fun _ => Entail.ok m (.const (.boolean true))) = true then
+      some ⟨_, .semantic .entail (show SemProc.Ok .entail m (.const (.boolean true)) from h) (.refl _)⟩
     else checkBy .arith_string_pred_entail m (.const (.boolean true))
 
 /-- A certified rewrite of `(= a b)` to `true` for integer terms with the same

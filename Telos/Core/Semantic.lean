@@ -2,6 +2,7 @@ import Std.Data.HashSet
 import Telos.Core.Node.Key
 import Telos.Core.Learn
 import Telos.Core.StrSplit
+import Telos.Core.Entail
 
 /-!
 # Semantically justified steps
@@ -17,7 +18,7 @@ Logos's checker. `p : SemProc` names the procedure, and:
   `p.Ok n m → n.WellTyped → n.Equiv m` (`SemProc.equiv`) once, from Logos's
   semantics, so `Certified.equiv` covers the step.
 
-Unlike CPC steps, these steps have no CPC proof to print.
+Unlike CPC steps, these steps have no CPC proof to print, except `entail`.
 
 Procedures:
 
@@ -26,7 +27,10 @@ Procedures:
 * `learn`: a conjunction with literals added, learned by Boolean propagation
   (`Telos/Core/Learn.lean`), or `false` if propagation finds a conflict;
 * `strSplit`: an equality of concatenations of strings split into those of
-  prefixes of equal lengths and of the suffixes (`Telos/Core/StrSplit.lean`).
+  prefixes of equal lengths and of the suffixes (`Telos/Core/StrSplit.lean`);
+* `entail`: `(>= t 0)` to `true`, for a sum or product of non-negative integer
+  constants and string lengths (`Telos/Core/Entail.lean`). It is printed as
+  CPC's `arith_string_pred_entail`.
 -/
 
 namespace Telos
@@ -66,6 +70,9 @@ inductive SemProc where
   /-- An equality of concatenations split after `i` and `j` components
   (`Telos/Core/StrSplit.lean`). -/
   | strSplit (i j : Nat)
+  /-- `(>= t 0)` to `true` for a sum or product of non-negative integer
+  constants and string lengths (`Telos/Core/Entail.lean`). -/
+  | entail
 
 /-- The side condition of a step from `n` to `m`. -/
 def SemProc.Ok : SemProc → Node → Node → Prop
@@ -74,6 +81,7 @@ def SemProc.Ok : SemProc → Node → Node → Prop
       (∀ c ∈ m.conjuncts, c ∈ n.conjuncts) ∧ (∀ c ∈ n.conjuncts, c ∈ m.conjuncts)
   | .learn L, n, m => L.Ok n m = true
   | .strSplit i j, n, m => StrSplit.ok i j n m = true
+  | .entail, n, m => Entail.ok n m = true
 
 instance (p : SemProc) (n m : Node) : Decidable (p.Ok n m) := by
   cases p <;> unfold SemProc.Ok <;> infer_instance
@@ -99,11 +107,13 @@ def SemProc.check : SemProc → Node → Node → Bool
       (let cn := n.conjuncts; let cm := m.conjuncts; subsetBy cm cn && subsetBy cn cm)
   | .learn L, n, m => L.Ok n m
   | .strSplit i j, n, m => StrSplit.ok i j n m
+  | .entail, n, m => Entail.ok n m
 
 theorem SemProc.check_ok {p : SemProc} {n m : Node} (h : p.check n m = true) : p.Ok n m := by
   cases p
   case learn L => exact h
   case strSplit i j => exact h
+  case entail => exact h
   simp only [SemProc.check, Bool.and_eq_true] at h
   obtain ⟨⟨⟨⟨h₁, h₂⟩, h₃⟩, h₄⟩, h₅, h₆⟩ := h
   exact ⟨h₁, h₂, h₃, h₄, subsetBy_mem h₅, subsetBy_mem h₆⟩

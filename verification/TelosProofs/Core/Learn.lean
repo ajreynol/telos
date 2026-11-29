@@ -1,6 +1,7 @@
 import TelosProofs.Core.Tri
 import Telos.Core.Learn
 import TelosProofs.Core.StrSplit
+import TelosProofs.Core.Entail
 
 /-!
 # Learned literals are implied
@@ -1040,5 +1041,6 @@ theorem SemProc.equiv : ∀ (p : SemProc) (n m : Node), p.Ok n m → n.WellTyped
     · exact conflict_equiv L cs h' hn
     · exact learn_equiv L cs ds h' hn
   | .strSplit i j, n, m, h, hn => StrSplitProof.strSplit_equiv i j n m h hn
+  | .entail, n, m, h, hn => EntailProof.entail_equiv n m h hn
 
 end Telos
