@@ -388,12 +388,15 @@ partial def addTerm (n : Node) : M Unit := do
     if n.getKind != .FORALL && n.getKind != .EXISTS then
       for c in n.getChildren do addTerm c
     return
-  modifySt fun s => { (s.log (.typeTerm n.typeHint)) with
-    typeTerms := s.typeTerms.alter n.typeHint fun l => some ((l.getD #[]).push n) }
+  -- (logged first: `s` used again after `log` would share its trail and maps,
+  -- which the updates would then copy)
+  modifySt fun s =>
+    let s := s.log (.typeTerm n.typeHint)
+    { s with typeTerms := s.typeTerms.alter n.typeHint fun l => some ((l.getD #[]).push n) }
   if let some op ← getMatchOperator n then
     modifySt fun s =>
       let fresh := !s.opTerms.contains ⟨op⟩
-      let s := if fresh then { (s.log .newOp) with ops := s.ops.push op } else s
+      let s := if fresh then (let s := s.log .newOp; { s with ops := s.ops.push op }) else s
       let s := s.log (.opTerm ⟨op⟩)
       { s with opTerms := s.opTerms.alter ⟨op⟩ fun l => some ((l.getD #[]).push n) }
   if n.getKind != .FORALL && n.getKind != .EXISTS then
@@ -413,7 +416,7 @@ def getTermForType (T : Option TypeNode) : M (Option Node) := do
 /-- `setHasTerm`: the term and its subterms are relevant. -/
 partial def setHasTerm (n : Node) : M Unit := do
   if (← getSt).hasMap.contains ⟨n⟩ then return
-  modifySt fun s => { (s.log (.hasTerm ⟨n⟩)) with hasMap := s.hasMap.insert ⟨n⟩ }
+  modifySt fun s => let s := s.log (.hasTerm ⟨n⟩); { s with hasMap := s.hasMap.insert ⟨n⟩ }
   for c in n.getChildren do setHasTerm c
 
 /-- `hasTermCurrent` (`term-db-mode=relevant-all-delay`). -/
@@ -423,7 +426,7 @@ def isTermActive (n : Node) : M Bool := return !(← getSt).inactive.contains �
 
 def setTermInactive (n : Node) : M Unit :=
   modifySt fun s => if s.inactive.contains ⟨n⟩ then s else
-    { (s.log (.inactive ⟨n⟩)) with inactive := s.inactive.insert ⟨n⟩ }
+    let s := s.log (.inactive ⟨n⟩); { s with inactive := s.inactive.insert ⟨n⟩ }
 
 /-- `TermDb::reset` at full effort and last call: the round's data cleared, and
 the terms of the facts relevant. -/

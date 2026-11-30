@@ -780,6 +780,10 @@ def boundsAreEqual (s : State) (x : Nat) : Bool :=
   | some l, some u => (s.constraint l).value == (s.constraint u).value
   | _, _ => false
 
+/-- The Diophantine solver, taken out of the state, so that it is updated in
+place (not copied, as it would be if the state still had it). -/
+def takeDio : ArithM Dio := modifyGet fun s => (s.dio, { s with dio := {} })
+
 /-- `callDioSolver`: the equations of the integer variables whose bounds became
 equal (with the explanations of the bounds), then a conflict of the solver,
 if any. -/
@@ -801,11 +805,15 @@ def callDioSolver : ArithM (Option (Node × Option LinCert)) := do
       let P := Telos.Arith.Poly.add (Telos.Arith.polyOf (s.var v).node) (Telos.Arith.Poly.const (-(s.assignment v).c))
       return some (orig, dioConflictCert s #[(cons, P, 1)])
     | some (monos, k) =>
-      modify fun s => { s with dio := ((Dio.pushInputConstraint monos k orig cons).run s.dio).2 }
-  let (r, d) := Dio.processEquationsForConflict.run (← get).dio
-  modify fun s => { s with dio := d }
+      let dio ← takeDio
+      modify fun s => { s with dio := ((Dio.pushInputConstraint monos k orig cons).run dio).2 }
+  let (r, d) := Dio.processEquationsForConflict.run (← takeDio)
   let s ← get
-  return r.map fun exp => (mkAndOf exp, dioConflictCert s (d.proofInputs d.conflictIndex.get!))
+  let res := r.map fun exp => (mkAndOf exp, dioConflictCert s (d.proofInputs d.conflictIndex.get!))
+  -- (the order, with the nodes numbered during solving, and the ages are not
+  -- kept: they would share those of the solver, which then copies them)
+  modify fun s => { s with dio := { d with ages := {}, order := {} } }
+  return res
 
 /-- The node of a form of the Diophantine solver: its monomials sorted in
 cvc5's order (`toSumPair`), and its constant. -/
@@ -826,10 +834,13 @@ def dioCutting : ArithM (Option Node) := do
     if s.isInteger v && ((s.var v).cmpAssignmentUB == 0 || (s.var v).cmpAssignmentLB == 0) &&
         !boundsAreEqual s v then
       if let some (monos, k) := integerEqualityOf s v then
-        modify fun s => { s with dio := ((Dio.pushInputConstraint monos k Node.mkTrue).run s.dio).2 }
-  let (plane, d) := Dio.processEquationsForCut.run (← get).dio
-  -- (the scope's pop prints its event)
-  modify fun s => { s with dio := d.restore saved, outputs := s.outputs.push .scopePop }
+        let dio ← takeDio
+        modify fun s => { s with dio := ((Dio.pushInputConstraint monos k Node.mkTrue).run dio).2 }
+  let (plane, d) := Dio.processEquationsForCut.run (← takeDio)
+  -- (the scope's pop prints its event; the order and the ages are not kept, as
+  -- in `callDioSolver`)
+  modify fun s => { s with dio := { d.restore saved with ages := {}, order := {} },
+                           outputs := s.outputs.push .scopePop }
   let some f := plane | return none
   if f.isConstant then return none
   let (p, k) := dioPolyNode d f

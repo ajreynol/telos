@@ -1072,6 +1072,49 @@ The uses at run time now, to replace:
      strings timeouts `originalForm` was about 67% of the time and node
      comparison up to 95% (`cmu-dis-0707-3`); both now none. The 153 slowest
      solved benchmarks, 3% faster.
+   - Copies and scans in the solver (solver code; profiled on the time-outs,
+     with a sampling profiler, as `--profile` covers the rewriter only):
+     - shared arrays and maps updated, so copied whole: the simplex tableau's
+       entries (`Tableau.newEntryId`, `rowInsert`, …), the SAT solver's
+       lemmas (`updateLemmas`) and heap (`Heap.insert`, `removeMin`), the
+       quantifiers' term database (`(s.log u)` then `s.field`), arithmetic's
+       sorted constraint maps (`scmEnsure`), the Diophantine solver (run on
+       the state's copy, and keeping the order);
+     - the ids of the terms created during solving (`NodeOrder.fresh`,
+       `freshIds`) are a persistent map (`FreshIds`, a `Std.TreeMap`):
+       lemmas, models and contexts keep orders, which shared the table, so
+       that each new id copied it (`Lean.PersistentHashMap` was tried: its
+       import adds 20ms to every run);
+     - `Array.extract` (always a copy) on backtracking in the decision
+       strategy, the nonlinear extension, CEGQI and the Diophantine solver,
+       as before in the engine;
+     - quadratic scans: `cmp_holds` searched all inferences at each step (now
+       a map of edges), `getAssertions` searched its arrays per fact (now
+       hashed);
+     - the hash of a large integer or rational kept its low 64 bits only
+       (`Hashable Int`), so that the model values of nonlinear arithmetic
+       collided (`issue5471-aext`: 75% of the time comparing them); nodes now
+       hash such constants by their low bits, length and top bits
+       (`Const.hashFull`; small ones as before).
+     In the time-outs these were up to 50% (`dist-big`), 75%
+     (`issue5471-aext`) and 25% (`mix-simp`) of the time; they remain
+     time-outs. Not done: the front end reads a `let`-shared term as a tree
+     (`nameConsts`, `Node.ofEo`: `ss-combine-large-substr`), which needs a
+     cache by identity (unsafe, trusted); `LearnPlan.itemOk` searches a
+     connective's children (verified).
+   - Memory of lazy certificates: a proof thunk keeps what it captures for the
+     rest of the run, and a captured structure that then changes becomes a
+     copy of it. A strings lemma's proof captured the whole equality engine
+     (`EE.lemmaOfStrings ee …`): a copy of the engine per lemma, 440MB/s on
+     `fmf001`, which ran out of memory in 5s. Its premises are now proved
+     when the lemma is sent, from the engine, with holes for the internal
+     facts (`EE.lemmaPremiseProofs`; the facts' proofs run Logos and stay
+     lazy, kept for the holes only); the rest when a refutation uses it
+     (`lemmaOfStringsFrom`). Proving the facts then too was tried: 30s on
+     `bug615` (0.14s). A nonlinear lemma's proof keeps the comparison
+     literals of its terms only, not the whole map. On the strings time-outs:
+     `fmf001` 5.4GB at 15s to 0.5GB at 30s, others halved; still out of memory:
+     `replaceall-replace`, and the front end's `ss-combine-large-substr`.
    - Conflicts without a CPC proof: when the circuit propagator finds a
      conflict, it records the assignment that found it (`conflictItem`), and
      non-clausal simplification is one `SemProc.learn` step from the

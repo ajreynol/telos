@@ -551,7 +551,7 @@ partial def constructBy (sf : SolvedForm) (pv : Node) : CM Bool := do
           let sels := ((DT.consApp? val).map (·.2.2)).getD #[]
           modify fun s => { s with stackVars := s.stackVars ++ sels }
           if ← constructInc pv val {} sf then return true
-          modify fun s => { s with stackVars := s.stackVars.extract 0 (s.stackVars.size - sels.size) }
+          modify fun s => { s with stackVars := s.stackVars.shrink (s.stackVars.size - sels.size) }
       if ← triedInst pv then return false
   -- [2] equalities
   if arith || dt then

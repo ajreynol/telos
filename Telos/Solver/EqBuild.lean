@@ -827,25 +827,64 @@ def conflictOfStrings (ee : EqualityEngine) (lits : Array Node) (id : String) (p
     -- `(false, true)`, as `(true, false)`
     return .symm q
 
+/-- The formulas of the holes of a proof (`BuildCtx.holes`), as `fillHoles`
+finds them. -/
+partial def holesOf : EqProof → List Node → List Node
+  | .valid F [], acc => F :: acc
+  | .symm p, acc | .eqTrue p, acc | .fromTrue p, acc | .andElim _ p, acc => holesOf p acc
+  | .trans p q, acc => holesOf q (holesOf p acc)
+  | .cong _ args, acc | .congAt _ args, acc =>
+    args.foldl (fun a o => match o with | some p => holesOf p a | none => a) acc
+  | .orElim _ p qs, acc => qs.foldl (fun a q => holesOf q a) (holesOf p acc)
+  | _, acc => acc
+
+/-- The proofs of a lemma's premises from its explanation, with holes for the
+internal facts of strings, and the (lazy) proofs of those facts. -/
+abbrev PremiseProofs :=
+  Array Node × Array Node × Array EqProof ×
+    Std.HashMap Key (List (String × Thunk (Option (Node × List Eo.CCmd))))
+
+/-- The part of `lemmaOfStrings` that needs the engine: the proofs of the
+premises (but `true`) from the explanation, with the assumptions they use. It
+is made when the lemma is sent, so that the engine is not kept (a copy of it
+for each lemma, once it changes); it leaves holes for the internal facts, whose
+proofs run Logos's checker, and keeps their (lazy) proofs. The rest
+(`lemmaOfStringsFrom`) is made when a refutation uses the lemma. -/
+def lemmaPremiseProofs (ee : EqualityEngine) (lem : Node) (premises : Array Node) :
+    Except String PremiseProofs := do
+  let .app (.kind .IMPLIES) #[h, _] := lem | throw "a lemma without premises"
+  let E := match h with
+    | .app (.kind .AND) cs => cs
+    | l => #[l]
+  let C := { buildCtx ee E E with holes := true }
+  let premises := premises.filter (· != Node.mkTrue)
+  let (ps, st) ← (premises.mapM (proveLitTrue C)).run { A := E, paths := subtermPaths E }
+  let facts := ee.strings.factProofs
+  let H := (ps.foldl (fun a p => holesOf p a) []).foldl
+    (fun m F => m.insert ⟨F⟩ (facts.getD ⟨F⟩ [])) {}
+  return (st.A, premises, ps, H)
+
+/-- `lemmaOfStrings` from the proofs of its premises (`lemmaPremiseProofs`). -/
+def lemmaOfStringsFrom (lem : Node) (id : String) (pp : PremiseProofs) :
+    Except String EqProof := do
+  let .app (.kind .IMPLIES) #[h, conc] := lem | throw "a lemma without premises"
+  let E := match h with
+    | .app (.kind .AND) cs => cs
+    | l => #[l]
+  let (A, premises, ps, H) := pp
+  let some ps := ps.mapM (fillHoles H) | throw "an internal fact without a proof"
+  let some q := StringsCore.proveFrom id premises ps conc
+    | throw s!"a lemma of {id} without a proof"
+  if A.size != E.size then throw "an assumption that is not a premise"
+  let some cs := StringsCore.discharge E h conc q | throw "a lemma whose proof does not check"
+  return .valid lem cs
+
 /-- A proof of `(lem, true)` for the lemma `lem = (=> h conc)` of the theory of
 strings, from the premises of its inference `id` before their explanation `h`:
 the inference (`StringsCore.prove`), and each premise from `h` in the engine,
 under the assumption of `h`. -/
 def lemmaOfStrings (ee : EqualityEngine) (lem : Node) (id : String) (premises : Array Node) :
     Except String EqProof := do
-  let .app (.kind .IMPLIES) #[h, conc] := lem | throw "a lemma without premises"
-  let E := match h with
-    | .app (.kind .AND) cs => cs
-    | l => #[l]
-  let C := buildCtx ee E E
-  let (A, q) ← build E do
-    let premises := premises.filter (· != Node.mkTrue)
-    let ps ← premises.mapM (proveLitTrue C)
-    let some q := StringsCore.proveFrom id premises ps conc
-      | throw s!"a lemma of {id} without a proof"
-    return q
-  if A.size != E.size then throw "an assumption that is not a premise"
-  let some cs := StringsCore.discharge E h conc q | throw "a lemma whose proof does not check"
-  return .valid lem cs
+  lemmaOfStringsFrom lem id (← lemmaPremiseProofs ee lem premises)
 
 end Telos.Solver.EE

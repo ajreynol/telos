@@ -214,9 +214,9 @@ def mark (d : Dio) : DioMark :=
    d.conflictIndex, d.maxInputLength, d.usedDecompose⟩
 
 def restore (d : Dio) (m : DioMark) : Dio :=
-  { d with inputs := d.inputs.extract 0 m.inputs, nextInput := m.nextInput,
-           trail := d.trail.extract 0 m.trail, subs := d.subs.extract 0 m.subs,
-           savedQueue := d.savedQueue.extract 0 m.savedQueue, savedQueueIndex := m.savedQueueIndex,
+  { d with inputs := d.inputs.shrink m.inputs, nextInput := m.nextInput,
+           trail := d.trail.shrink m.trail, subs := d.subs.shrink m.subs,
+           savedQueue := d.savedQueue.shrink m.savedQueue, savedQueueIndex := m.savedQueueIndex,
            conflictIndex := m.conflictIndex, maxInputLength := m.maxInputLength,
            usedDecompose := m.usedDecompose }
 

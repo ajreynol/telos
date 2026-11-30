@@ -263,7 +263,7 @@ def pop (s : NlState) : NlState := Id.run do
     s := { s with active := s.active.insert ⟨s.inactiveTrail[i]!⟩ true }
   for i in [m.terms:s.terms.size] do
     s := { s with active := s.active.erase ⟨s.terms[i]!⟩ }
-  return { s with terms := s.terms.extract 0 m.terms, inactiveTrail := s.inactiveTrail.extract 0 m.inactive }
+  return { s with terms := s.terms.shrink m.terms, inactiveTrail := s.inactiveTrail.shrink m.inactive }
 
 /-- `NonlinearExtension::preRegisterTerm`: a monomial is registered with the
 extended theory (`ExtTheory::registerTerm`). -/
@@ -640,16 +640,17 @@ def setMonomialFactor (a b : Node) (common : Multiset) : NlM Unit := do
   let d := (← get).mdb.remFactor a common
   modify fun s => { s with monoDiff := s.monoDiff.insert (⟨a⟩, ⟨b⟩) d }
 
-/-- `cmp_holds`. -/
-partial def cmpHolds (m : Array (Node × Node × Node)) (x y : Node) (visited : Std.HashSet Key) :
+/-- `cmp_holds`: `y` is reachable from `x` by the edges `adj` (for each node,
+the nodes it is inferred greater than, in the order of the inferences, as
+cvc5's map of maps). -/
+partial def cmpHolds (adj : Std.HashMap Key (Array Node)) (x y : Node) (visited : Std.HashSet Key) :
     Bool × Std.HashSet Key :=
   if x == y then (true, visited)
   else if visited.contains ⟨x⟩ then (false, visited)
   else Id.run do
     let mut visited := visited.insert ⟨x⟩
-    for (x', z, _) in m do
-      if x' != x then continue
-      let (r, v) := cmpHolds m z y visited
+    for z in adj.getD ⟨x⟩ #[] do
+      let (r, v) := cmpHolds adj z y visited
       visited := v
       if r then return (true, visited)
     return (false, visited)
@@ -710,11 +711,21 @@ def checkMagnitude (mode : MagMode) : NlM Unit := do
     !(kindRank k2 < kindRank k1 || (k2 == k1 && (o.lt a2 a1 || (a2 == a1 && o.lt b2 b1))))
   let byStatus := sorted.toArray
   let mut redundant : Std.HashSet Key := {}
+  -- the inferences of each kind, in order, and their edges (computed once)
+  let mut byKind : Std.HashMap Kind (Array (Node × Node)) := {}
+  for (k, a, b, _) in byStatus do
+    byKind := byKind.alter k fun e => some ((e.getD #[]).push (a, b))
+  let mut adjs : Std.HashMap Kind (Std.HashMap Key (Array Node)) := {}
+  for (k, es) in byKind do
+    let mut adj : Std.HashMap Key (Array Node) := {}
+    for (a, b) in es do adj := adj.alter ⟨a⟩ fun e => some ((e.getD #[]).push b)
+    adjs := adjs.insert k adj
   for (k, oa, ob, lem) in byStatus do
-    let m := (byStatus.filter (·.1 == k)).map fun (_, a, b, l) => (a, b, l)
-    for (oa', ob', _) in m do
+    let m := byKind.getD k #[]
+    let adj := adjs.getD k {}
+    for (oa', ob') in m do
       if oa' != oa || ob' == ob then continue
-      let (r, _) := cmpHolds m ob' ob {}
+      let (r, _) := cmpHolds adj ob' ob {}
       if r then
         redundant := redundant.insert ⟨lem⟩
         break
@@ -1141,12 +1152,16 @@ bounds of their terms (`nlRlvAssertBounds`, in quantifier-free logics). -/
 def getAssertions : NlM (Array Node) := do
   let ctx ← read
   let mut bounds : Array (Node × Bounds) := #[]
+  -- (the position of each term in `bounds`, and the members of `init`: hashed,
+  -- not searched for, as there are as many as facts)
+  let mut boundIdx : Std.HashMap Key Nat := {}
   let mut init : Array Node := #[]
+  let mut initSet : Std.HashSet Key := {}
   let o := ctx.order
   for lit in ctx.facts do
     if !ctx.quantified then
       if let some (lhs, rel, v) ← boundOf lit then
-        let i := bounds.findIdx? (·.1 == lhs)
+        let i := boundIdx.get? ⟨lhs⟩
         let mut b := (i.map fun i => bounds[i]!.2).getD {}
         let mkB := fun (k : Kind) (val : Rat) => do
           return ← rw (Node.mkNode k #[lhs, mkConstOf lhs val])
@@ -1191,22 +1206,32 @@ def getAssertions : NlM (Array Node) := do
               { lower := some (lv, false, eq, lo), upper := some (uv, false, eq, uo) }
             else b
           | _, _ => b
-        bounds := match i with
-          | some i => bounds.set! i (lhs, b)
-          | none => bounds.push (lhs, b)
+        match i with
+        | some i => bounds := bounds.set! i (lhs, b)
+        | none =>
+          boundIdx := boundIdx.insert ⟨lhs⟩ bounds.size
+          bounds := bounds.push (lhs, b)
         continue
-    if !init.contains lit then init := init.push lit
+    if !initSet.contains ⟨lit⟩ then
+      init := init.push lit
+      initSet := initSet.insert ⟨lit⟩
   for (_, b) in bounds do
-    if let some (_, _, bn, _) := b.lower then if !init.contains bn then init := init.push bn
-    if let some (_, _, bn, _) := b.upper then if !init.contains bn then init := init.push bn
-  -- in the order of the facts, then the others
+    if let some (_, _, bn, _) := b.lower then
+      if !initSet.contains ⟨bn⟩ then
+        init := init.push bn
+        initSet := initSet.insert ⟨bn⟩
+    if let some (_, _, bn, _) := b.upper then
+      if !initSet.contains ⟨bn⟩ then
+        init := init.push bn
+        initSet := initSet.insert ⟨bn⟩
+  -- in the order of the facts (each once), then the others, in their order
   let mut out : Array Node := #[]
-  let mut rest := init
+  let mut moved : Std.HashSet Key := {}
   for lit in ctx.facts do
-    if rest.contains lit then
+    if initSet.contains ⟨lit⟩ && !moved.contains ⟨lit⟩ then
       out := out.push lit
-      rest := rest.erase lit
-  return out ++ rest
+      moved := moved.insert ⟨lit⟩
+  return out ++ init.filter fun l => !moved.contains ⟨l⟩
 
 /-- `modelBasedRefinement`: `true` for `sat` (no lemma, the model is
 right), `false` for lemmas or an incomplete model. -/

@@ -363,9 +363,14 @@ def scmFind (m : Array (DeltaRational × ValueCollection)) (v : DeltaRational) :
 
 /-- The value collection of `x` at `v`, inserted if missing; its position. -/
 def scmEnsure (s : State) (x : Nat) (v : DeltaRational) : State × Nat :=
-  let m := s.scm[x]!
-  let (i, found) := scmFind m v
-  if found then (s, i) else ({ s with scm := s.scm.set! x (m.insertIdx! i (v, {})) }, i)
+  let (i, found) := scmFind s.scm[x]! v
+  if found then (s, i) else
+    -- (`x`'s map is taken out of `scm` first, so that the insertion is in place)
+    let scm := s.scm
+    let s := { s with scm := #[] }
+    let m := scm[x]!
+    let scm := scm.set! x #[]
+    ({ s with scm := scm.set! x (m.insertIdx! i (v, {})) }, i)
 
 def scmAt (s : State) (x : Nat) (v : DeltaRational) : Option ValueCollection :=
   let m := s.scm[x]!
@@ -547,15 +552,15 @@ def pop (s : State) : State := Id.run do
     let c := s.assertionOrderW.back!
     s := { s with assertionOrderW := s.assertionOrderW.pop,
                   constraints := s.constraints.modify c fun k => { k with assertionOrder := none, witness := none } }
-  s := { s with antecedents := s.antecedents.extract 0 m.antecedents,
-                toPropagate := s.toPropagate.extract 0 m.toPropagate,
+  s := { s with antecedents := s.antecedents.shrink m.antecedents,
+                toPropagate := s.toPropagate.shrink m.toPropagate,
                 toPropagateHead := m.toPropagateHead,
-                conflicts := s.conflicts.extract 0 m.conflicts,
-                learnedBounds := s.learnedBounds.extract 0 m.learnedBounds,
+                conflicts := s.conflicts.shrink m.conflicts,
+                learnedBounds := s.learnedBounds.shrink m.learnedBounds,
                 learnedBoundsHead := m.learnedBoundsHead,
-                diseqQueue := s.diseqQueue.extract 0 m.diseqQueue,
+                diseqQueue := s.diseqQueue.shrink m.diseqQueue,
                 diseqQueueHead := m.diseqQueueHead,
-                constantIntegers := s.constantIntegers.extract 0 m.constantIntegers,
+                constantIntegers := s.constantIntegers.shrink m.constantIntegers,
                 constantIntegersHead := m.constantIntegersHead,
                 dio := s.dio.restore m.dio, blackBox := m.blackBox }
   return s

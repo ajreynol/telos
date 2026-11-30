@@ -89,41 +89,63 @@ private def newEntryId (m : Tableau) : Tableau × Nat :=
     let m := if m.freedHead + 1 == m.freed.size then { m with freed := #[], freedHead := 0 }
       else { m with freedHead := m.freedHead + 1 }
     (m, id)
-  else ({ m with entries := m.entries.push {} }, m.entries.size)
+  else
+    -- (the id first: `m` is then not used after the push, which is in place)
+    let id := m.entries.size
+    ({ m with entries := m.entries.push {} }, id)
+
+/-! The updates below take the arrays out of the tableau before changing them,
+so that they are not shared with it and are changed in place (a shared array is
+copied by its first change: the whole of `entries`, for each entry). -/
 
 /-- Insert entry `id` at the head of row `r` (`MatrixVector<_, true>::insert`). -/
 private def rowInsert (m : Tableau) (r id : Nat) : Tableau :=
-  let v := m.rows[r]!
-  let entries := m.entries.modify id fun e => { e with nextRow := v.head }
+  let entries := m.entries
+  let rows := m.rows
+  let m := { m with entries := #[], rows := #[] }
+  let v := rows[r]!
+  let entries := entries.modify id fun e => { e with nextRow := v.head }
   let entries := if v.head != noEntry then entries.modify v.head fun e => { e with prevRow := id } else entries
-  { m with entries, rows := m.rows.set! r { head := id, size := v.size + 1 } }
+  { m with entries, rows := rows.set! r { head := id, size := v.size + 1 } }
 
 private def colInsert (m : Tableau) (c id : Nat) : Tableau :=
-  let v := m.cols[c]!
-  let entries := m.entries.modify id fun e => { e with nextCol := v.head }
+  let entries := m.entries
+  let cols := m.cols
+  let m := { m with entries := #[], cols := #[] }
+  let v := cols[c]!
+  let entries := entries.modify id fun e => { e with nextCol := v.head }
   let entries := if v.head != noEntry then entries.modify v.head fun e => { e with prevCol := id } else entries
-  { m with entries, cols := m.cols.set! c { head := id, size := v.size + 1 } }
+  { m with entries, cols := cols.set! c { head := id, size := v.size + 1 } }
 
 private def rowRemove (m : Tableau) (r id : Nat) : Tableau :=
-  let v := m.rows[r]!
-  let e := m.entry id
+  let entries := m.entries
+  let rows := m.rows
+  let m := { m with entries := #[], rows := #[] }
+  let v := rows[r]!
+  let e := entries[id]!
   let head := if v.head == id then e.nextRow else v.head
-  let entries := if e.prevRow != noEntry then m.entries.modify e.prevRow fun x => { x with nextRow := e.nextRow } else m.entries
+  let entries := if e.prevRow != noEntry then entries.modify e.prevRow fun x => { x with nextRow := e.nextRow } else entries
   let entries := if e.nextRow != noEntry then entries.modify e.nextRow fun x => { x with prevRow := e.prevRow } else entries
-  { m with entries, rows := m.rows.set! r { head, size := v.size - 1 } }
+  { m with entries, rows := rows.set! r { head, size := v.size - 1 } }
 
 private def colRemove (m : Tableau) (c id : Nat) : Tableau :=
-  let v := m.cols[c]!
-  let e := m.entry id
+  let entries := m.entries
+  let cols := m.cols
+  let m := { m with entries := #[], cols := #[] }
+  let v := cols[c]!
+  let e := entries[id]!
   let head := if v.head == id then e.nextCol else v.head
-  let entries := if e.prevCol != noEntry then m.entries.modify e.prevCol fun x => { x with nextCol := e.nextCol } else m.entries
+  let entries := if e.prevCol != noEntry then entries.modify e.prevCol fun x => { x with nextCol := e.nextCol } else entries
   let entries := if e.nextCol != noEntry then entries.modify e.nextCol fun x => { x with prevCol := e.prevCol } else entries
-  { m with entries, cols := m.cols.set! c { head, size := v.size - 1 } }
+  { m with entries, cols := cols.set! c { head, size := v.size - 1 } }
 
 /-- `addEntry`: a new entry at the head of its row and of its column. -/
 def addEntry (m : Tableau) (row col : Nat) (coeff : Rat) : Tableau :=
   let (m, id) := m.newEntryId
-  let m := { m with entries := m.entries.set! id { row, col, coeff }, entriesInUse := m.entriesInUse + 1 }
+  let entries := m.entries
+  let n := m.entriesInUse
+  let m := { m with entries := #[] }
+  let m := { m with entries := entries.set! id { row, col, coeff }, entriesInUse := n + 1 }
   let m := m.rowInsert row id
   m.colInsert col id
 
@@ -134,8 +156,11 @@ def removeEntry (m : Tableau) (id : Nat) : Tableau :=
   let m := { m with entriesInUse := m.entriesInUse - 1 }
   let m := m.rowRemove e.row id
   let m := m.colRemove e.col id
-  { m with entries := m.entries.modify id (fun x => { x with row := noEntry, col := noEntry }),
-           freed := m.freed.push id }
+  let entries := m.entries
+  let freed := m.freed
+  let m := { m with entries := #[], freed := #[] }
+  { m with entries := entries.modify id (fun x => { x with row := noEntry, col := noEntry }),
+           freed := freed.push id }
 
 /-- The entries of a row, from its head (`RowIterator`). -/
 def rowEntries (m : Tableau) (r : Nat) : Array Nat := Id.run do

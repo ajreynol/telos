@@ -148,18 +148,22 @@ partial def percolateDown (lt : Nat → Nat → Bool) (h : Heap) (i : Nat) : Hea
 def decrease (lt : Nat → Nat → Bool) (h : Heap) (n : Nat) : Heap :=
   percolateUp lt h h.indices[n]!.toNat
 
+-- (`insert` and `removeMin` take the heap apart first: an array still in `h`
+-- would be shared, and copied by its update)
 def insert (lt : Nat → Nat → Bool) (h : Heap) (n : Nat) : Heap :=
-  let indices := if h.indices.size < n + 1 then
-      h.indices ++ Array.replicate (n + 1 - h.indices.size) (-1) else h.indices
-  let indices := indices.set! n h.heap.size
-  let heap := h.heap.push n
+  let { heap, indices } := h
+  let indices := if indices.size < n + 1 then
+      indices ++ Array.replicate (n + 1 - indices.size) (-1) else indices
+  let indices := indices.set! n heap.size
+  let heap := heap.push n
   percolateUp lt { heap, indices } (heap.size - 1)
 
 def removeMin (lt : Nat → Nat → Bool) (h : Heap) : Nat × Heap :=
-  let x := h.heap[0]!
-  let last := h.heap.back!
-  let heap := h.heap.set! 0 last
-  let indices := (h.indices.set! last 0).set! x (-1)
+  let { heap, indices } := h
+  let x := heap[0]!
+  let last := heap.back!
+  let heap := heap.set! 0 last
+  let indices := (indices.set! last 0).set! x (-1)
   let heap := heap.pop
   let h' : Heap := { heap, indices }
   (x, if heap.size > 1 then percolateDown lt h' 0 else h')

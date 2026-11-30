@@ -264,7 +264,7 @@ structure EqualityEngine where
   evalQueue : Array Nat := #[]
   /-- The nodes built during solving, numbered after those of the context's
   order, as cvc5's node ids (which are not undone on backtracking). -/
-  freshIds : Std.HashMap Key Nat := {}
+  freshIds : FreshIds := {}
   deriving Inhabited
 
 /-- What the engine reads from its owner. -/

@@ -1,4 +1,5 @@
 import Std.Data.HashMap
+import Std.Data.TreeMap
 import Telos.Core.Node.Key
 import Telos.Core.Node.Order
 import Telos.Core.Node.FastType
@@ -25,6 +26,34 @@ builds, and every normal form is certified whatever the order.
 
 namespace Telos
 
+/-- The order of the keys of `FreshIds`: by hash (kept in each node), then,
+for different nodes with the same hash, structurally. -/
+def keyCmp (a b : Key) : Ordering :=
+  match compare a.node.hash b.node.hash with
+  | .eq => a.node.cmp b.node
+  | o => o
+
+/-- The ids of the terms created during solving. A persistent map (a balanced
+tree): orders taken during solving (by lemmas, models, contexts) share it, and
+a later insert copies only a path of it, not the whole table, as a shared
+`Std.HashMap` would be. (Not `Lean.PersistentHashMap`: importing `Lean` adds
+its initialization, about 20ms, to every run.) -/
+structure FreshIds where
+  map : Std.TreeMap Key Nat keyCmp := {}
+  /-- The number of entries: the next id (ids are only added, never changed). -/
+  size : Nat := 0
+  deriving Inhabited
+
+namespace FreshIds
+
+@[inline] def find? (m : FreshIds) (k : Key) : Option Nat := m.map.get? k
+@[inline] def contains (m : FreshIds) (k : Key) : Bool := m.map.contains k
+/-- Add `k` with id `v` (`k` is not in `m`, as at every use). -/
+@[inline] def insert (m : FreshIds) (k : Key) (v : Nat) : FreshIds :=
+  { map := m.map.insert k v, size := m.size + 1 }
+
+end FreshIds
+
 /-- cvc5's node ids, approximated (see the module docstring). The empty order
 is `Node.lt`. -/
 structure NodeOrder where
@@ -40,7 +69,7 @@ structure NodeOrder where
   inputSize : Nat := 0
   /-- Terms created after all those of `ids`, numbered after them (`withLocal`):
   a small table, so that extending the order does not copy `ids`. -/
-  fresh : Std.HashMap Key Nat := {}
+  fresh : FreshIds := {}
   /-- Terms numbered after those of `fresh` by `extend`, for one rewrite: a
   small overlay, so that extending the order does not copy `fresh`, which
   holds every term created during solving. -/
@@ -117,7 +146,7 @@ def nlKey (t : Node) : Node :=
 
 /-- The id of a term created during solving: in `fresh`, then in `overlay`. -/
 def freshId? (o : NodeOrder) (t : Node) : Option Nat :=
-  match o.fresh.get? ⟨t⟩ with
+  match o.fresh.find? ⟨t⟩ with
   | some i => some (i + o.decl.size + o.ids.size)
   | none => (o.overlay.get? ⟨t⟩).map (· + o.decl.size + o.ids.size + o.fresh.size)
 
@@ -194,10 +223,15 @@ def add (o : NodeOrder) (t : Node) : NodeOrder := { o with ids := visit o.ids t 
 /-- `fresh` with the subterms of `t` that neither `o` nor `fresh` numbers, after
 them: the nodes of a term built during solving (a lemma, before its rewrite),
 created after all the others, children first, as cvc5's node ids are. -/
-partial def numberFresh (o : NodeOrder) (fresh : Std.HashMap Key Nat) (t : Node) : Std.HashMap Key Nat :=
+partial def numberFresh (o : NodeOrder) (fresh : FreshIds) (t : Node) : FreshIds :=
   if o.decl.isEmpty && o.ids.isEmpty then fresh else
-  let rec go (m : Std.HashMap Key Nat) (t : Node) : Std.HashMap Key Nat :=
-    if m.contains ⟨t⟩ || (o.ids.contains ⟨t⟩) then numberNl m t o.ids else
+  -- (`numberNl`, on the persistent map)
+  let nl (m : FreshIds) (t : Node) : FreshIds :=
+    if !isProduct t then m else
+    let k := nlKey t
+    if m.contains ⟨k⟩ || o.ids.contains ⟨k⟩ then m else m.insert ⟨k⟩ m.size
+  let rec go (m : FreshIds) (t : Node) : FreshIds :=
+    if m.contains ⟨t⟩ || (o.ids.contains ⟨t⟩) then nl m t else
     let m := match t with
       | .app op cs =>
         let m := match op with
@@ -209,7 +243,7 @@ partial def numberFresh (o : NodeOrder) (fresh : Std.HashMap Key Nat) (t : Node)
     let m := match t with
       | .var name _ => if o.decl.contains name then m else m.insert ⟨t⟩ m.size
       | _ => m.insert ⟨t⟩ m.size
-    numberNl m t o.ids
+    nl m t
   go fresh t
 
 /-- The nodes cvc5's arithmetic rewriter creates on the way to the rewrite of
@@ -229,7 +263,7 @@ partial def rewriteIntermediates (acc : Array Node) (t : Node) : Array Node :=
 
 /-- `numberFresh` of `t`, then of the nodes its rewrite creates
 (`rewriteIntermediates`). -/
-def numberFreshRewrite (o : NodeOrder) (fresh : Std.HashMap Key Nat) (t : Node) : Std.HashMap Key Nat :=
+def numberFreshRewrite (o : NodeOrder) (fresh : FreshIds) (t : Node) : FreshIds :=
   (rewriteIntermediates #[] t).foldl o.numberFresh (o.numberFresh fresh t)
 
 /-- The order with the subterms of `t` that it does not number yet numbered

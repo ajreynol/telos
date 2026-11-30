@@ -718,9 +718,15 @@ def processNotes (notes : Array EE.Note) : EngineM Unit := do
             -- the order in which the theory rewrote the lemma's parts; else
             -- from the inference's premises, as the engine explains them
             match ee.strings.lemmaPremises.get? ⟨lem⟩ with
-            | some ps => pure (Thunk.mk fun _ => match StringsLemma.prove id lem { ord with fresh } with
-              | some p => some p
-              | none => (EE.lemmaOfStrings ee lem id ps).toOption)
+            | some ps =>
+              -- the proofs of the premises from the engine's explanation are
+              -- made now (without Logos): a thunk would keep the engine as it is
+              -- now, a copy of it once it changes, for each lemma (gigabytes
+              -- on strings problems); the rest, when a refutation uses it
+              let pp := EE.lemmaPremiseProofs ee lem ps
+              pure (Thunk.mk fun _ => match StringsLemma.prove id lem { ord with fresh } with
+                | some p => some p
+                | none => (pp >>= EE.lemmaOfStringsFrom lem id).toOption)
             | none => pure (Thunk.mk fun _ => StringsLemma.prove id lem { ord with fresh })
           else if T == .THEORY_SETS then pure (Thunk.mk fun _ => SetsLemma.prove id lem ord)
           else pure (Thunk.mk fun _ => DtLemma.prove id lem)
@@ -2081,7 +2087,22 @@ def nlSend (l : Arith.Nl.Lemma) : EngineM Bool := do
   modify fun s => { s with arith := { s.arith with lemmasSent := s.arith.lemmasSent.insert ⟨r⟩ } }
   emit (.lemma (← level) .THEORY_ARITH l.id l.lem)
   if c.satMode then
+    -- the comparison literals among the lemma's subterms (those its proof
+    -- looks up): the thunk keeps these, not the whole map, which grows, so
+    -- that each lemma would keep a copy of it
     let cl := (← get).nl.compareLits
+    let cl : Std.HashMap Key (Kind × Node × Node) := Id.run do
+      let mut out := {}
+      let mut seen : Std.HashSet Key := {}
+      let mut todo := #[l.lem]
+      while h : todo.size > 0 do
+        let t := todo[todo.size - 1]
+        todo := todo.pop
+        if seen.contains ⟨t⟩ then continue
+        seen := seen.insert ⟨t⟩
+        if let some v := cl.get? ⟨t⟩ then out := out.insert ⟨t⟩ v
+        todo := todo ++ t.getChildren
+      return out
     let pf : Thunk (Option EqProof) := Thunk.mk fun _ => NlLemma.prove (fun n => cl.get? ⟨n⟩) l
     modify fun s => { s with satLemmaQueue := s.satLemmaQueue.push (l.lem, false, none, pf),
                              outputUsed := true, lemmasAdded := true }

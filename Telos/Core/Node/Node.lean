@@ -88,6 +88,26 @@ def kind : Const → Kind
   | .emptySeq _ => .SEQ_EMPTY
   | .dtCons .. | .dtSel .. => .DT_SYMBOL
 
+/-- A hash of an integer that depends on more than its low bits: `Hashable Int`
+keeps the low 64 only, so that large numbers that differ above them collide (as
+the model values of nonlinear arithmetic do). Its low 64 bits, its length, and
+its top 64 bits: linear in its size (one shift), as model values can be huge. -/
+def intHashFull (i : Int) : UInt64 :=
+  let n := i.natAbs
+  let l := n.log2
+  mixHash (mixHash (if i < 0 then 3 else 5) (UInt64.ofNat n))
+    (mixHash (UInt64.ofNat l) (UInt64.ofNat (n >>> (l - 63))))
+
+/-- The hash of a constant in a node: `Hashable.hash c`, but for integers and
+rationals of 62 bits or more, which are hashed by all their bits. -/
+def hashFull (c : Const) : UInt64 :=
+  match c with
+  | .integer i => if i.natAbs < 2 ^ 62 then hash c else mixHash 1 (intHashFull i)
+  | .rational q =>
+    if q.num.natAbs < 2 ^ 62 && q.den < 2 ^ 62 then hash c
+    else mixHash 2 (mixHash (intHashFull q.num) (intHashFull q.den))
+  | _ => hash c
+
 /-- A string constant from a Lean string. -/
 def ofString (s : String) : Const := .string (s.toList.map Char.toNat)
 
@@ -121,7 +141,7 @@ with
   field, stored in the node, as cvc5 keeps an id in each node). So hashing a
   node is constant time, however large the term it shares. -/
   @[computed_field] hash : Node → UInt64
-    | .const c => mixHash 11 (Hashable.hash c)
+    | .const c => mixHash 11 c.hashFull
     | .var n T => mixHash 13 (mixHash (Hashable.hash n) (Hashable.hash T))
     | .boundVar n T => mixHash 17 (mixHash (Hashable.hash n) (Hashable.hash T))
     | .skolem id cs => cs.foldl (fun h c => mixHash h c.hash) (mixHash 19 (Hashable.hash id))

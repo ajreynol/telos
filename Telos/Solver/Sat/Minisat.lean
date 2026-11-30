@@ -594,7 +594,6 @@ def updateLemmas : m CRef := do
     while i < (← st).lemmas.size do
       let s ← st
       let lemma := sort (lemmaLt s) s.lemmas[i]!
-      upd fun s => { s with lemmas := s.lemmas.set! i lemma }
       if lemma.size == 0 then
         conflict := CRef.lazy
         backtrackLevel := 0
@@ -602,6 +601,9 @@ def updateLemmas : m CRef := do
         let cur : Nat := if lemma.size == 1 then 0 else (s.level lemma[1]!.var).toNat
         if s.value lemma[0]! != .tt || s.level lemma[0]!.var > cur then
           if cur < backtrackLevel then backtrackLevel := cur
+      -- (after the last use of `s`, which would share the lemmas: each update
+      -- would copy them all)
+      upd fun s => { s with lemmas := s.lemmas.set! i lemma }
       i := i + 1
     cancelUntil backtrackLevel
   let backtrackIndex := (← st).trail.size

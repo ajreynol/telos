@@ -59,7 +59,7 @@ structure Eng where
   cegIncomplete : Bool := false
   /-- The nodes made while solving, numbered (the equality engine's
   `freshIds`, given and taken back by each call). -/
-  fresh : Std.HashMap Key Nat := {}
+  fresh : FreshIds := {}
   deriving Inhabited
 
 /-- A trigger made (`-o trigger`): its formula, its terms, and its tag

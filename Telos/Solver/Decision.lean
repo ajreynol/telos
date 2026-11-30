@@ -107,8 +107,8 @@ def pop (s : State) : State := Id.run do
   for i in [m.cacheLog:s.cacheLog.size] do
     if let some k := s.cacheLog[i]? then cache := cache.erase k
   return { s with marks := s.marks.pop, assertionIndex := m.assertionIndex,
-                  locals := s.locals.extract 0 m.locals, localIndex := m.localIndex,
-                  cache, cacheLog := s.cacheLog.extract 0 m.cacheLog,
+                  locals := s.locals.shrink m.locals, localIndex := m.localIndex,
+                  cache, cacheLog := s.cacheLog.shrink m.cacheLog,
                   current := m.current, infos := m.infos, size := m.size, lastDecision := m.lastDecision }
 
 /-- `presolve`. -/
