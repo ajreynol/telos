@@ -1907,12 +1907,67 @@ theorem prog_poly_norm_eq {a b : Node}
     native_not, hgn]
   simp [← hgn, hns]
 
+/-! ### The native check of `arith_poly_norm_rel` (`relShapeOk`) -/
+
+theorem toEo_spine2 {k : Kind} {op : UserOp} (hk : k.eoShape = .spine (Term.UOp op) (.exactly 2))
+    (p q : Node) : (Node.app (.kind k) #[p, q]).toEo = eoApp2 op p.toEo q.toEo := by
+  rw [toEo_app]; simp [Op.eoShape, hk, AppShape.toEo, Arity.accepts, eoApp2]
+
+theorem toEo_mult2 (c x : Node) : (Node.app (.kind .MULT) #[c, x]).toEo =
+    eoApp2 .mult c.toEo (eoApp2 .mult x.toEo (typedNil .mult c.toEo)) := by
+  rw [toEo_app]; simp [Op.eoShape, Kind.eoShape, AppShape.toEo, eoRightAssocNil, Nil.eval]
+
+theorem toEo_toReal (d : Node) : (Node.app (.kind .TO_REAL) #[d]).toEo = eoApp1 .to_real d.toEo := by
+  rw [toEo_app]; simp [Op.eoShape, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp1]
+
+theorem relOp_shape {k : Kind} {op : UserOp} (h : relOp? k = some op) :
+    k.eoShape = .spine (Term.UOp op) (.exactly 2) := by
+  unfold relOp? at h; split at h <;> (try cases h) <;> rfl
+
+theorem eo_eq_self {t : Term} (h : t ≠ .Stuck) : __eo_eq t t = .Boolean true := by
+  unfold __eo_eq; split <;> simp_all [native_teq]
+
+/-- What `isDiffOf` decides, as Logos's `__is_eq_maybe_to_real` checks it. -/
+theorem isDiffOf_maybe {x p q : Node} (h : isDiffOf x p q = true) :
+    __is_eq_maybe_to_real x.toEo (eoApp2 .neg p.toEo q.toEo) = .Boolean true := by
+  simp only [isDiffOf, Bool.or_eq_true, decide_eq_true_eq] at h
+  rcases h with rfl | rfl
+  · rw [toEo_spine2 rfl]
+    simp [__is_eq_maybe_to_real, eoApp2, __eo_eq, native_teq, native_ite]
+  · rw [toEo_toReal, toEo_spine2 rfl]
+    simp [__is_eq_maybe_to_real, __eo_l_1___is_eq_maybe_to_real, eoApp1, eoApp2, __eo_eq, native_teq,
+      native_ite, __eo_requires, native_not]
+
+theorem relPartsOk_prog {n m a b : Node} {p : RelParts} (h : relPartsOk n m a b p = true) :
+    __eo_prog_arith_poly_norm_rel (eqFormula n m) (Proof.pf (eqFormula a b)) = eqFormula n m := by
+  simp only [relPartsOk, Bool.and_eq_true, decide_eq_true_eq] at h
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨hop, rfl⟩, rfl⟩, rfl⟩, rfl⟩, hx⟩, hy⟩, hone⟩, hq⟩, hc⟩ := h
+  have hs := relOp_shape hop
+  have hne : typedNil UserOp.mult p.cx.toEo ≠ .Stuck := by
+    intro e; rw [e] at hq; simp [__eo_to_q] at hq
+  have hdx := isDiffOf_maybe hx
+  have hdy := isDiffOf_maybe hy
+  simp only [eqFormula, toEo_spine2 hs, toEo_mult2]
+  simp only [eoApp2] at hdx hdy hc ⊢
+  rw [← hone]
+  simp only [__eo_prog_arith_poly_norm_rel, eo_eq_self hne, __eo_eq, native_teq, __eo_and, native_and,
+    __eo_requires, native_ite, native_not, hq, hc, hdx, hdy]
+  simp
+
+theorem relShapeOk_prog {n m a b : Node} (h : relShapeOk n m a b = true) :
+    __eo_prog_arith_poly_norm_rel (eqFormula n m) (Proof.pf (eqFormula a b)) = eqFormula n m := by
+  unfold relShapeOk at h
+  split at h
+  · exact relPartsOk_prog h
+  · cases h
+
 /-- **The static `arith_poly_norm_rel` steps are CPC steps**, given the Eunoia
 types of the two equations (derived from their SMT types in `ArithNorm.lean`). -/
 theorem arithRel_provesEq_of_typeof {n m a b : Node} (h : ArithRelOk n m a b)
     (htyP : __eo_typeof (eqFormula a b) = .Bool) (htyF : __eo_typeof (eqFormula n m) = .Bool) :
     ProvesEq (StaticProc.arithRelCmds n m a b) n m := by
-  obtain ⟨hty, heq, hp, hF, hrel⟩ := h
+  obtain ⟨hty, heq, hp, hF, hshape⟩ := h
+  have hrel := relShapeOk_prog hshape
   have hP := prog_poly_norm_eq (polyEq_get_norm hty heq hp)
   have hbP := is_bool_type_of_typeof (eqFormula_ne_stuck a b) htyP
   have hbF := is_bool_type_of_typeof (eqFormula_ne_stuck n m) htyF

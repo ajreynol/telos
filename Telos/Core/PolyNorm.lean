@@ -224,26 +224,88 @@ instance (n : Node) (p : Poly) (m : Node) : Decidable (ArithNormOk n p m) :=
       (isReal n = true ∨ p.all (·.2.isInt) = true))
     (by simp only [T, ArithNormOk, Node.typeof_eqFormula, Node.smtTypeF_eq])
 
+/-- The operator of a relation that `arith_poly_norm_rel` relates. -/
+def relOp? : Kind → Option UserOp
+  | .LT => some .lt
+  | .LEQ => some .leq
+  | .EQUAL => some .eq
+  | .GEQ => some .geq
+  | .GT => some .gt
+  | _ => none
+
+/-- `x` is `(- p q)`, or `(to_real (- p q))`. (The nodes are rebuilt from `p` and
+`q`: compared with `x`, whose children they are, in constant time.) -/
+def isDiffOf (x p q : Node) : Bool :=
+  let d := Node.app (.kind .SUB) #[p, q]
+  decide (x = d) || decide (x = .app (.kind .TO_REAL) #[d])
+
+/-- The parts of a step of `arith_poly_norm_rel` from `(= (* cx x) (* cy y))` to
+`(= (r x₁ x₂) (r y₁ y₂))`. -/
+structure RelParts where
+  r : Kind
+  op : UserOp
+  x₁ : Node
+  x₂ : Node
+  y₁ : Node
+  y₂ : Node
+  cx : Node
+  x : Node
+  cy : Node
+  y : Node
+
+/-- The parts of `n`, `m`, `a` and `b`, if they have the shapes of a step of
+`arith_poly_norm_rel` with constants `cx` and `cy` (`relPartsOk` checks them). -/
+def relParts? (n m a b : Node) : Option RelParts := do
+  let .app (.kind r) xs := n | none
+  let op ← relOp? r
+  let #[x₁, x₂] := xs | none
+  let #[y₁, y₂] := m.getChildren | none
+  let .app (.kind .MULT) #[cx@(.const _), x] := a | none
+  let .app (.kind .MULT) #[cy@(.const _), y] := b | none
+  some { r, op, x₁, x₂, y₁, y₂, cx, x, cy, y }
+
+/-- **Logos's `arith_poly_norm_rel` accepts `(= n m)` from `(= a b)`**, by these
+parts: `n` is `(r x₁ x₂)` and `m` is `(r y₁ y₂)` for a relation `r`, `a` is
+`(* cx x)` and `b` is `(* cy y)`, with `x` the difference of `x₁` and `x₂`
+(maybe under `to_real`) and `y` that of `y₁` and `y₂`. What the program checks
+of `cx` and `cy` (their terminators of `*`, and their signs for `r`) is run on
+their terms, with Logos's own functions; nothing else is translated
+(`relPartsOk_prog`, in `TelosProofs/Core/PolyNorm.lean`). -/
+def relPartsOk (n m a b : Node) (p : RelParts) : Bool :=
+  decide (relOp? p.r = some p.op) &&
+    decide (n = .app (.kind p.r) #[p.x₁, p.x₂]) && decide (m = .app (.kind p.r) #[p.y₁, p.y₂]) &&
+    decide (a = .app (.kind .MULT) #[p.cx, p.x]) && decide (b = .app (.kind .MULT) #[p.cy, p.y]) &&
+    isDiffOf p.x p.x₁ p.x₂ && isDiffOf p.y p.y₁ p.y₂ &&
+    decide (typedNil UserOp.mult p.cx.toEo = typedNil UserOp.mult p.cy.toEo) &&
+    decide (__eo_to_q (typedNil UserOp.mult p.cx.toEo) = Term.Rational (SmtEval.native_mk_rational 1 1)) &&
+    decide (__is_poly_norm_rel_consts (eoApp2 p.op p.cx.toEo p.cy.toEo) = Term.Boolean true)
+
+/-- `relPartsOk` of the parts of `n`, `m`, `a` and `b`. -/
+def relShapeOk (n m a b : Node) : Bool :=
+  match relParts? n m a b with
+  | some p => relPartsOk n m a b p
+  | none => false
+
 /-- The conditions under which `(= n m)` follows from the premise `(= a b)` by
 `arith_poly_norm_rel`, with the premise statically known to be an
 `arith_poly_norm` step: `a` has an arithmetic type, both equations are well
 typed, `a` and `b` have the same telos polynomial up to the order of its
-monomials (decided natively, without Logos's normalizer), and Logos's
-`arith_poly_norm_rel` program, which only checks the shapes and the signs of the
-constants, accepts the step. -/
+monomials (decided natively, without Logos's normalizer), and the step has the
+shape that Logos's `arith_poly_norm_rel` program accepts (`relShapeOk`, decided
+on the nodes, without translating them). -/
 def ArithRelOk (n m a b : Node) : Prop :=
   (a.smtType = .Int ∨ a.smtType = .Real) ∧
     __smtx_typeof (__eo_to_smt (eqFormula a b)) = .Bool ∧
     List.Perm (polyOf a) (polyOf b) ∧
     __smtx_typeof (__eo_to_smt (eqFormula n m)) = .Bool ∧
-    __eo_prog_arith_poly_norm_rel (eqFormula n m) (Proof.pf (eqFormula a b)) = eqFormula n m
+    relShapeOk n m a b = true
 
 /-- Decided with `smtTypeF`, without translating to Logos (`smtTypeF_eq`). -/
 instance (n m a b : Node) : Decidable (ArithRelOk n m a b) :=
   let T := a.smtTypeF
   decidable_of_iff ((T = .Int ∨ T = .Real) ∧ __smtx_typeof_eq T b.smtTypeF = .Bool ∧
       List.Perm (polyOf a) (polyOf b) ∧ __smtx_typeof_eq n.smtTypeF m.smtTypeF = .Bool ∧
-      __eo_prog_arith_poly_norm_rel (eqFormula n m) (Proof.pf (eqFormula a b)) = eqFormula n m)
+      relShapeOk n m a b = true)
     (by simp only [T, ArithRelOk, Node.typeof_eqFormula, Node.smtTypeF_eq])
 
 end Telos.Arith

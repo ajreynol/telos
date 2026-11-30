@@ -520,8 +520,8 @@ The uses at run time now, to replace:
    `applyRule`: the RARE rules, `byRule`, `aci`, `byEvaluate`, and the theory
    steps), which translate, run the checker and read the result back
    (`Node.ofEo`);
-2. Logos programs used as side conditions (such as
-   `__eo_prog_arith_poly_norm_rel` in `ArithRelOk`);
+2. Logos programs used as side conditions (`ArithRelOk` no longer runs
+   `__eo_prog_arith_poly_norm_rel`: see `relShapeOk` below);
 3. the solver's certificates: the CPC proofs of lemmas and facts run by
    `EqProof.check` (`EqProof.valid`: datatypes, sets, strings, with
    `StringsCore` reading each rule's conclusion back from Logos), to be
@@ -1049,6 +1049,19 @@ The uses at run time now, to replace:
      non-negative value in every well-formed model). The step is printed as
      CPC's `arith_string_pred_entail` step, so its proofs are still checked.
      Real terms still go to the checker. Checker runs 93k to 78k.
+   - `arith_poly_norm_rel` without its program: `ArithRelOk` decided Logos's
+     `__eo_prog_arith_poly_norm_rel` on the translated equations, which
+     translated their (DAG) terms to trees and compared them; it now checks
+     the shape on the nodes (`relShapeOk`: the relation, the products by
+     constants, the differences, compared as nodes in constant time), running
+     Logos's functions only on the two constants (their terminators of `*`,
+     `__is_poly_norm_rel_consts`). `relShapeOk_prog`
+     (`TelosProofs/Core/PolyNorm.lean`) proves that it implies the program's
+     equation. On 32k steps (rewriter tests, four solver benchmarks), the two
+     agreed on all. `regress1/strings/bug615.smt2`: 4.96s to 0.20s; the 153
+     slowest solved benchmarks of the test bed, 11% faster; in the strings
+     timeouts it was 69% to 87% of the time, now none (the strings solver's
+     `originalForm` is next there).
    - Conflicts without a CPC proof: when the circuit propagator finds a
      conflict, it records the assignment that found it (`conflictItem`), and
      non-clausal simplification is one `SemProc.learn` step from the
