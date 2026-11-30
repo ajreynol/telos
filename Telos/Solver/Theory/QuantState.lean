@@ -304,27 +304,34 @@ def quantVars (q : Node) : Array Node :=
 def quantBody (q : Node) : Node := q.getChildren[1]!
 
 /-- `n` with the variables `vs` replaced by `ts`, simultaneously, but under
-the binders of their variables (`Node::substitute`). Memoized: linear in the
-number of distinct subterms. -/
+the binders of their variables (`Node::substitute`): a binder of some of the
+variables shadows those only, and the others are replaced in its body. The
+terms `ts` are ground, so nothing is captured. Memoized per substitution:
+linear in the number of distinct subterms, but for shadowing binders. -/
 partial def substitute (vs ts : Array Node) (n : Node) : Node :=
   let σ : Std.HashMap Key Node := (vs.zip ts).foldl (fun m (v, t) => m.insert ⟨v⟩ t) {}
-  let rec go (m : Std.HashMap Key Node) (n : Node) : Std.HashMap Key Node × Node :=
+  let rec go (σ : Std.HashMap Key Node) (m : Std.HashMap Key Node) (n : Node) :
+      Std.HashMap Key Node × Node :=
     match m.get? ⟨n⟩ with
     | some r => (m, r)
     | none =>
+      let children (σ : Std.HashMap Key Node) (m : Std.HashMap Key Node) (op) (cs : Array Node) :=
+        let (m, ds) := cs.foldl (fun (acc : Std.HashMap Key Node × Array Node) c =>
+          let (m, d) := go σ acc.1 c; (m, acc.2.push d)) (m, #[])
+        (m, if ds == cs then n else Node.app op ds)
       let (m, r) := match n with
         | .boundVar .. => (m, (σ.get? ⟨n⟩).getD n)
         | .app op cs =>
-          -- a binder of one of the variables shadows it: left as it is
-          let shadows := (n.getKind == Kind.FORALL || n.getKind == Kind.EXISTS) &&
-            (quantVars n).any fun v => σ.contains ⟨v⟩
-          if shadows then (m, n) else
-          let (m, ds) := cs.foldl (fun (acc : Std.HashMap Key Node × Array Node) c =>
-            let (m, d) := go acc.1 c; (m, acc.2.push d)) (m, #[])
-          (m, if ds == cs then n else .app op ds)
+          let bound := if n.getKind == Kind.FORALL || n.getKind == Kind.EXISTS then quantVars n else #[]
+          if bound.any (fun v => σ.contains ⟨v⟩) then
+            -- the binder shadows these: the others are replaced in its body,
+            -- with a memo of their own
+            let σ' := bound.foldl (fun (s : Std.HashMap Key Node) v => s.erase ⟨v⟩) σ
+            if σ'.isEmpty then (m, n) else (m, (children σ' {} op cs).2)
+          else children σ m op cs
         | _ => (m, n)
       (m.insert ⟨n⟩ r, r)
-  (go {} n).2
+  (go σ {} n).2
 
 /-- The internal constants of counterexample-guided instantiation
 (`QuantCegqi.lean`). -/

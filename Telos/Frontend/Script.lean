@@ -662,6 +662,8 @@ structure Annot where
 supported. -/
 partial def readAttrs : List Sexp → Except String (List AnnotElem)
   | [] => pure []
+  -- (cvc5's parser ignores an empty pattern)
+  | .atom ":pattern" :: .expr [] :: rest => readAttrs rest
   | .atom ":pattern" :: .expr ts :: rest => return .pattern ts :: (← readAttrs rest)
   | .atom ":no-pattern" :: t :: rest => return .noPattern t :: (← readAttrs rest)
   | .atom ":qid" :: .atom n :: rest => return .qid n :: (← readAttrs rest)
