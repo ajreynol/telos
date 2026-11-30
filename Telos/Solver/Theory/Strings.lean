@@ -122,36 +122,49 @@ def constantEndpoint (e : Node) (isSuf : Bool) : Option Node :=
     else constantComponent e
   | _ => constantComponent e
 
-/-- `SkolemManager::getOriginalForm`: purification skolems replaced by their
-terms. -/
-partial def originalForm (t : Node) : Node :=
-  match t with
-  | .skolem .PURIFY #[u] => originalForm u
-  | .app op cs => .app op (cs.map originalForm)
-  | _ => t
+/-- `t` without the purification skolems at its top: its original form
+(`SkolemManager::getOriginalForm`, purification skolems replaced by their
+terms) has the operator, or is the constant, of this term's original form.
+Building the original form itself is avoided: on the nested skolems of strings
+it is exponential, as a tree. -/
+partial def purifyRoot : Node → Node
+  | .skolem .PURIFY #[u] => purifyRoot u
+  | t => t
 
-/-- `ArithEntail::getConstantBoundLength`: a constant lower (or upper) bound of
-the length of a string term. -/
+/-- `ArithEntail::getConstantBoundLength` of the original form of `s`: a
+constant lower (or upper) bound of the length of a string term. Through the
+purification skolems, as the original form has their terms; memoized on the
+nodes, as the concatenations are DAGs. -/
 partial def constantBoundLength (s : Node) (isLower : Bool) : Option Int :=
-  let r : Option Int := match s with
-    | .const (.string w) => some w.length
-    | .const (.emptySeq _) => some 0
-    | .app (.kind .SEQ_UNIT) _ => some 1
-    | .app (.kind .STRING_CONCAT) cs => Id.run do
-      let mut sum : Int := 0
-      for c in cs do
-        match constantBoundLength c isLower with
-        | some b => sum := sum + b
-        | none => if isLower then continue else return none
-      return if !isLower || sum != 0 then some sum else none
-    | _ => none
-  if r.isNone && isLower then some 0 else r
+  let rec go (memo : Std.HashMap Key (Option Int)) (s : Node) : Option Int × Std.HashMap Key (Option Int) :=
+    let s := purifyRoot s
+    match memo.get? ⟨s⟩ with
+    | some r => (r, memo)
+    | none =>
+      let (r, memo) : Option Int × Std.HashMap Key (Option Int) := match s with
+        | .const (.string w) => (some w.length, memo)
+        | .const (.emptySeq _) => (some 0, memo)
+        | .app (.kind .SEQ_UNIT) _ => (some 1, memo)
+        | .app (.kind .STRING_CONCAT) cs => Id.run do
+          let mut sum : Int := 0
+          let mut memo := memo
+          for c in cs do
+            let (b, m) := go memo c
+            memo := m
+            match b with
+            | some b => sum := sum + b
+            | none => if isLower then continue else return (none, memo)
+          return (if !isLower || sum != 0 then some sum else none, memo)
+        | _ => (none, memo)
+      let r := if r.isNone && isLower then some 0 else r
+      (r, memo.insert ⟨s⟩ r)
+  (go {} s).1
 
 /-- `getBoundForLength` (a length term; the bounds of regular expressions come
 with them, stage 3). -/
 def boundForLength (t : Node) (isLower : Bool) : Option Int :=
   match t with
-  | .app (.kind .STRING_LENGTH) #[a] => constantBoundLength (originalForm a) isLower
+  | .app (.kind .STRING_LENGTH) #[a] => constantBoundLength a isLower
   | _ => none
 
 /-- `EqcInfo::mkMergeConflict`. -/
@@ -446,7 +459,8 @@ def registerTerm (n : Node) : m Unit := do
       let _ ← ops.run (trustedLemma lem "STRINGS_REGISTER_TERM")
   else
     let doEager := match n with
-      | .app (.kind .STRING_TO_CODE) #[a] => !(originalForm a).isConst
+      -- (the original form of a string is a constant when its top is)
+      | .app (.kind .STRING_TO_CODE) #[a] => !(purifyRoot a).isConst
       | .app (.kind .STRING_CONTAINS) _ => false
       | _ => true
     if doEager then

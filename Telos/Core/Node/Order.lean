@@ -65,14 +65,26 @@ private def rank : Node → Nat
 
 mutual
 
-/-- The structural order on nodes. -/
-partial def cmp : Node → Node → Ordering
+/-- The structural order on nodes. Equal nodes are found first, in constant
+time when they are the same in memory or their hashes differ: a shared subterm
+is not compared again along each path to it (exponential on DAGs). -/
+partial def cmp (a b : Node) : Ordering :=
+  if a == b then .eq else
+  match a, b with
   | .const a, .const b => a.cmp b
   | .var n T, .var m U | .boundVar n T, .boundVar m U => (compare n m).then (compare T U)
-  | .skolem i cs, .skolem j ds => (compare i j).then (listCmp cs.toList ds.toList)
+  | .skolem i cs, .skolem j ds => (compare i j).then (arrCmp cs ds 0)
   | a@(.app op cs), b@(.app op' cs') =>
-    (compare a.rank b.rank).then ((opCmp op op').then (listCmp cs.toList cs'.toList))
+    (compare a.rank b.rank).then ((opCmp op op').then (arrCmp cs cs' 0))
   | a, b => compare a.rank b.rank
+
+/-- The elements of `cs` and `ds` from `i` on, compared lexicographically (a
+prefix first), without making lists. -/
+partial def arrCmp (cs ds : Array Node) (i : Nat) : Ordering :=
+  if h : i < cs.size then
+    if h' : i < ds.size then (cmp cs[i] ds[i]).then (arrCmp cs ds (i + 1))
+    else .gt
+  else if i < ds.size then .lt else .eq
 
 partial def opCmp : Op → Op → Ordering
   | .kind k, .kind k' => compare k k'
@@ -82,12 +94,6 @@ partial def opCmp : Op → Op → Ordering
   | _, .kind _ => .gt
   | .indexed .., _ => .lt
   | _, .indexed .. => .gt
-
-partial def listCmp : List Node → List Node → Ordering
-  | [], [] => .eq
-  | [], _ :: _ => .lt
-  | _ :: _, [] => .gt
-  | a :: as, b :: bs => (cmp a b).then (listCmp as bs)
 
 end
 

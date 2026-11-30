@@ -1060,8 +1060,18 @@ The uses at run time now, to replace:
      equation. On 32k steps (rewriter tests, four solver benchmarks), the two
      agreed on all. `regress1/strings/bug615.smt2`: 4.96s to 0.20s; the 153
      slowest solved benchmarks of the test bed, 11% faster; in the strings
-     timeouts it was 69% to 87% of the time, now none (the strings solver's
-     `originalForm` is next there).
+     timeouts it was 69% to 87% of the time, now none.
+   - DAG-aware strings and node order (solver code, nothing proved changes):
+     the strings solver built `originalForm` (purification skolems replaced by
+     their terms) as a tree, exponential on nested skolems, for two shallow
+     uses; `constantBoundLength` now looks through the skolems itself
+     (memoized) and `str.to_code`'s check only at the top (`purifyRoot`).
+     `Node.cmp`, the structural order where `NodeOrder` has no ids, compares
+     equal nodes in constant time first (a shared subterm was compared along
+     each path to it) and children arrays without making lists. In the
+     strings timeouts `originalForm` was about 67% of the time and node
+     comparison up to 95% (`cmu-dis-0707-3`); both now none. The 153 slowest
+     solved benchmarks, 3% faster.
    - Conflicts without a CPC proof: when the circuit propagator finds a
      conflict, it records the assignment that found it (`conflictItem`), and
      non-clausal simplification is one `SemProc.learn` step from the
