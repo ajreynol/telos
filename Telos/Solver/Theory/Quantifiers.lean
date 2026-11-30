@@ -28,6 +28,79 @@ Instantiation is `QuantInst.lean`.
 
 namespace Telos.Solver.Quant
 
+/-! ## Bounded quantified formulas
+
+The formulas the reductions of strings make (`isBoundedForall`), over integers
+bounded by literals of their bodies: cvc5's `BoundedIntegers`, `checkOwnership`
+(integer ranges only), and its model engine (`FullModelChecker`) with them:
+at last call, an instance that the model does not make true, the first in the
+order of the values. Each non-constant range (the difference of the bounds) has
+a decision strategy that makes it small first (`IntRangeDecisionHeuristic`:
+`(< r 0)`, `(<= r 0)`, `(<= r 1)`, …, decided true in turn,
+`Prop.getNextDecisionRequest`); the ranges with bound variables (cvc5's
+proxies, with `QUANTIFIERS_BINT_MIN_NG`) are not ported. -/
+
+/-- The bounds of the variable `v` by the disjunct `d` of a body, whose
+negation is assumed: a lower (`true`) or an upper bound. -/
+def boundOfDisjunct (v d : Node) : Array (Bool × Node) :=
+  let (atom, pol) := match d with
+    | .app (.kind .NOT) #[a] => (a, true)
+    | a => (a, false)
+  match atom with
+  | .app (.kind .GEQ) #[a, b] =>
+    if a.typeHint != some .integer then #[] else
+    -- `p ≥ 0` (`pol`), or `p ≤ -1`
+    let p := Telos.Arith.polyOf (Node.mkNode .SUB #[a, b])
+    let c := (p.find? (·.1 == [v])).map (·.2)
+    let rest := p.filter (·.1 != [v])
+    if rest.any (·.1.contains v) then #[] else
+    match c with
+    | some c =>
+      if c == 1 then
+        let r := Telos.Arith.Poly.scale rest (-1)
+        if pol then #[(true, r.toNode false)]
+        else #[(false, (Telos.Arith.Poly.add r (Telos.Arith.Poly.const (-1))).toNode false)]
+      else if c == -1 then
+        if pol then #[(false, (Telos.Arith.Poly.scale rest 1).toNode false)]
+        else #[(true, (Telos.Arith.Poly.add rest (Telos.Arith.Poly.const 1)).toNode false)]
+      else #[]
+    | none => #[]
+  | _ => #[]
+
+/-- The variables of `q` in the order they are found bounded, each with its
+bounds; none if one is not. -/
+def boundsOf (q : Node) : Option (Array (Node × Node × Node)) := Id.run do
+  let vs := quantVars q
+  let ds := match quantBody q with
+    | .app (.kind .OR) cs => cs
+    | b => #[b]
+  let mut out : Array (Node × Node × Node) := #[]
+  for _ in vs do
+    for v in vs do
+      if out.any (·.1 == v) then continue
+      let bs := ds.flatMap (boundOfDisjunct v)
+      let ok (t : Node) : Bool := t.vars.all fun x => !vs.contains x || out.any (·.1 == x)
+      -- (a later literal's bound replaces an earlier one's)
+      let lo := (bs.filter fun (l, t) => l && ok t).back?
+      let hi := (bs.filter fun (l, t) => !l && ok t).back?
+      match lo, hi with
+      | some (_, l), some (_, h) => out := out.push (v, l, h)
+      | _, _ => pure ()
+  return if out.size == vs.size then some out else none
+
+/-- `BoundedIntegers::checkOwnership`, for its decision strategies: the
+non-constant ranges `(- u l)` of the variables of a bounded formula, rewritten,
+each registered once (`d_rms`). -/
+def bintRegister (q : Node) : EM Unit := do
+  if !q.isBoundedForall then return
+  let some bs := boundsOf q | return
+  let c ← ectx
+  for (_, l, u) in bs do
+    let r := c.rewrite (Node.mkNode .SUB #[u, l])
+    if r.isConst || hasBoundVar r then continue
+    if (← get).bintRanges.contains r then continue
+    modify fun e => { e with bintRanges := e.bintRanges.push r }
+
 /-- `registerQuantifierInternal`: the conflict-based instantiation's
 information of `q`. -/
 def registerQuantifier (q : Node) : EM Unit := do
@@ -48,6 +121,7 @@ def preRegister (q : Node) : EM Unit := do
   modify fun e => { e with st := { e.st with preregistered := e.st.preregistered.insert ⟨q⟩ } }
   if ← reduceQuantifier q then return
   registerQuantifier q
+  bintRegister q
   cegqiPreRegister q
 
 /-- The skolems of `q` (`getSkolemConstants`). -/
@@ -155,63 +229,6 @@ def qcfCheck (rd : Round) : EM Round := do
       if (← get).st.conflictInst || rd.inConflict then break
     if added > 0 || rd.inConflict then break
   return rd
-
-/-! ## Bounded quantified formulas
-
-The formulas the reductions of strings make (`isBoundedForall`), over integers
-bounded by literals of their bodies: cvc5's `BoundedIntegers`, `checkOwnership`
-(integer ranges only), and its model engine (`FullModelChecker`) with them:
-at last call, an instance that the model does not make true, the first in the
-order of the values. The decision strategy of the ranges
-(`IntRangeDecisionHeuristic`) is not ported. -/
-
-/-- The bounds of the variable `v` by the disjunct `d` of a body, whose
-negation is assumed: a lower (`true`) or an upper bound. -/
-def boundOfDisjunct (v d : Node) : Array (Bool × Node) :=
-  let (atom, pol) := match d with
-    | .app (.kind .NOT) #[a] => (a, true)
-    | a => (a, false)
-  match atom with
-  | .app (.kind .GEQ) #[a, b] =>
-    if a.typeHint != some .integer then #[] else
-    -- `p ≥ 0` (`pol`), or `p ≤ -1`
-    let p := Telos.Arith.polyOf (Node.mkNode .SUB #[a, b])
-    let c := (p.find? (·.1 == [v])).map (·.2)
-    let rest := p.filter (·.1 != [v])
-    if rest.any (·.1.contains v) then #[] else
-    match c with
-    | some c =>
-      if c == 1 then
-        let r := Telos.Arith.Poly.scale rest (-1)
-        if pol then #[(true, r.toNode false)]
-        else #[(false, (Telos.Arith.Poly.add r (Telos.Arith.Poly.const (-1))).toNode false)]
-      else if c == -1 then
-        if pol then #[(false, (Telos.Arith.Poly.scale rest 1).toNode false)]
-        else #[(true, (Telos.Arith.Poly.add rest (Telos.Arith.Poly.const 1)).toNode false)]
-      else #[]
-    | none => #[]
-  | _ => #[]
-
-/-- The variables of `q` in the order they are found bounded, each with its
-bounds; none if one is not. -/
-def boundsOf (q : Node) : Option (Array (Node × Node × Node)) := Id.run do
-  let vs := quantVars q
-  let ds := match quantBody q with
-    | .app (.kind .OR) cs => cs
-    | b => #[b]
-  let mut out : Array (Node × Node × Node) := #[]
-  for _ in vs do
-    for v in vs do
-      if out.any (·.1 == v) then continue
-      let bs := ds.flatMap (boundOfDisjunct v)
-      let ok (t : Node) : Bool := t.vars.all fun x => !vs.contains x || out.any (·.1 == x)
-      -- (a later literal's bound replaces an earlier one's)
-      let lo := (bs.filter fun (l, t) => l && ok t).back?
-      let hi := (bs.filter fun (l, t) => !l && ok t).back?
-      match lo, hi with
-      | some (_, l), some (_, h) => out := out.push (v, l, h)
-      | _, _ => pure ()
-  return if out.size == vs.size then some out else none
 
 /-- The most values of a variable that are enumerated. -/
 def rangeLimit : Int := 100000

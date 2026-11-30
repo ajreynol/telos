@@ -1145,7 +1145,9 @@ terms (`--ite`), where skolem definitions become relevant during the search;
 without their activation, half the benchmarks would differ.
 
 Not yet:
-- decision requests of the theories (none of the ported theories makes any);
+- decision requests of the theories but the counterexample literals of CEGQI
+  and the ranges of bounded integers (a general `DecisionManager` is not
+  ported: these two are asked in its order, `Prop.getNextDecisionRequest`);
 - the relevance order of the heuristic (`--jh-rlv-order`, off by default);
 - the skolem definitions of lemmas (`ppLemmas` of the theory preprocessor) and
   of the theories' `ppRewrite`s other than term formula removal.
@@ -1773,8 +1775,13 @@ the equality engine is its own explanation there.
   the negative `str.contains` (or `STRINGS_CTN_NEG_EQUAL`) and memberships
   (`STRINGS_RE_UNFOLD_NEG`) that the model does not satisfy; and the bounded
   formulas' instances that the model does not make true
-  (`Quant.modelEngineCheck`, cvc5's `BoundedIntegers` and model engine, but for
-  the decision strategy of the ranges).
+  (`Quant.modelEngineCheck`, cvc5's `BoundedIntegers` and model engine); and
+  the decision strategy of the ranges (`IntRangeDecisionHeuristic`,
+  `STRAT_QUANT_BOUND_INT_SIZE`: `(< r 0)`, `(<= r 0)`, `(<= r 1)`, … for each
+  non-constant range `r`, `Quant.bintRegister`, `Prop.bintDecision`), its
+  literals preprocessed as `PropEngine::ensureLiteral` does
+  (`Engine.ensureLiteralPP`). Not yet: ranges with bound variables (proxies and
+  `QUANTIFIERS_BINT_MIN_NG`), and `strings-fmf` (`STRAT_STRINGS_SUM_LENGTHS`).
 - the reductions with skolem functions (`str.to_int`, `str.from_int`,
   `str.replace_all`, `str.replace_re`, `str.replace_re_all`): the skolems
   `@strings_stoi_result` and the others (`SkolemId`), whose applications take

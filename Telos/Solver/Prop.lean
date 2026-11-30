@@ -251,6 +251,39 @@ def noteCeVals : PropM Unit := do
     | none => m) {}
   onEngine (modify fun s => { s with quant := { s.quant with ceVals := vals } })
 
+/-- The decision strategies of the ranges of bounded integers
+(`IntRangeDecisionHeuristic`, a `DecisionStrategyFmf`), in the order of their
+registration: the literal `n` of the range `r` is `(< r 0)` for `n = 0`, else
+`(<= r (n - 1))`, rewritten and given a SAT literal (`getLiteral`, with
+`ensureLiteral`); a strategy asks for its current literal while it has no
+value, moves to the next when it is false, and is done (in this SAT context)
+when it is true (`getNextDecisionRequest`). -/
+partial def bintDecision : PropM (Option Lit) := do
+  let c ← read
+  let ranges := (← getThe PropState).eng.quant.bintRanges
+  for i in [0:ranges.size] do
+    let r := ranges[i]!
+    let (done, cur) := ((← getThe PropState).eng.quant.st.bint[i]?).getD (false, 0)
+    if done then continue
+    let mut cur := cur
+    repeat
+      let eng := (← getThe PropState).eng
+      let ord := { c.arith.order with fresh := eng.ee.freshIds }
+      let lit := Telos.rewrite (if cur == 0 then Node.mkNode .LT #[r, .const (.integer 0)]
+        else Node.mkNode .LEQ #[r, .const (.integer ((cur : Int) - 1))]) ord
+      -- (`getLiteral`'s `ensureLiteral`: the literal is the preprocessed one)
+      let lit ← onEngineF (ensureLiteralPP lit)
+      let l ← satLit lit
+      let set (v : Bool × Nat) : PropM Unit := onEngine (modify fun s =>
+        let b := s.quant.st.bint
+        let b := if b.size ≤ i then b ++ Array.replicate (i + 1 - b.size) (false, 0) else b
+        { s with quant := { s.quant with st := { s.quant.st with bint := b.set! i v } } })
+      match (← getThe PropState).sat.value l with
+      | .undef => set (false, cur); return some l
+      | .ff => cur := cur + 1
+      | .tt => set (true, cur); break
+  return none
+
 instance : TheoryProxy PropM where
   theoryCheck e := do
     if e matches .full then noteCeVals
@@ -285,6 +318,8 @@ instance : TheoryProxy PropM where
     for g in p.eng.quant.ceLits do
       if let some l := Cnf.getLiteral? p.eng.cnf g then
         if p.sat.value l == .undef then return (l, true, false)
+    -- the ranges of bounded integers (`STRAT_QUANT_BOUND_INT_SIZE`)
+    if let some l ← bintDecision then return (l, true, false)
     if (← read).decision == .internal then return (Lit.undef, false, false)
     let (d, stop) ← onDecision Decision.getNext
     match d with

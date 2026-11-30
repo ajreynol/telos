@@ -1144,6 +1144,17 @@ The uses at run time now, to replace:
      `ARITH_NL_TANGENT_PLANE` (cvc5: none). Others use what telos does not port
      (SyGuS instantiation: `issue5471-aext`, `lia-witness-div-pp`; bounded
      integers of strings: the `replace-re-all` ones).
+   - Bounded integers for strings: the decision strategy of the ranges of the
+     bounded formulas of strings reductions (`IntRangeDecisionHeuristic`):
+     the SAT solver is asked to make each range small first, as cvc5's. Its
+     literals are preprocessed as cvc5's `PropEngine::ensureLiteral` does
+     (`Engine.ensureLiteralPP`): a range of `str.indexof_re`'s reduction has an
+     `ite`, which without term formula removal was a term of arithmetic with
+     no definition, valued 0 in the model, so that the model engine took a
+     range for empty and accepted a model that is wrong (caught by the
+     model check: `cert-sat/model-false`). Solved: `issue5610-2-infer-proxy`,
+     `replaceall-len`, `issue6337-replace-re-all`,
+     `issue6057-replace-re-all-simplified`.
    - Conflicts without a CPC proof: when the circuit propagator finds a
      conflict, it records the assignment that found it (`conflictItem`), and
      non-clausal simplification is one `SemProc.learn` step from the

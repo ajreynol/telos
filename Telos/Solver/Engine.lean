@@ -1910,6 +1910,26 @@ end
 /-- The engine as the CNF stream's host. -/
 def cnfHost (c : Config) : Cnf.Host (StateT Cnf.State EngineM) := cnfHostWith notifySatLiteral c
 
+/-- `PropEngine::ensureLiteral`: the literal preprocessed
+(`getPreprocessedTerm`: term formula removal and the theories' preprocessing,
+`lemmaPreprocess`), the lemmas of its skolems asserted
+(`THEORY_PP_SKOLEM_LEM`, as `satLemma` asserts a lemma's), and the preprocessed
+literal given a SAT literal; it is returned. Without the preprocessing, an
+`ite` of the literal would be a term of arithmetic with no definition (and
+any value in the model). -/
+def ensureLiteralPP (n : Node) : EngineM Node := do
+  let c ← read
+  let (f, skLems, _) ← lemmaPreprocess n
+  for (F, q) in skLems do
+    let ssrc ← newSatSource (.lemma (Thunk.pure (q.map (F, ·))))
+    modify fun s => { s with srcLabels := s.srcLabels.insert ssrc "a skolem's lemma of a literal" }
+    withCnf (Cnf.convertAndAssert (cnfHostWith notifySatLiteral c) F false (src := ssrc))
+    match skolemOfDefinition F with
+    | some k => if c.decision != .internal then modify fun s => { s with skDefs := s.skDefs.insert ⟨k⟩ F }
+    | none => modify fun s => { s with decisionQueue := s.decisionQueue.push F }
+  withCnf (Cnf.ensureLiteral (cnfHost c) f)
+  return f
+
 /-- `TheoryPreregistrar::notifyBacktrack`: the atoms preregistered above the
 current level are preregistered again, at it, the latest first. -/
 def satBacktrack : EngineM Unit := do

@@ -51,6 +51,11 @@ structure Eng where
   cegChildren : Std.HashMap Key (Array Node) := {}
   ceLits : Array Node := #[]
   ceBools : Array Node := #[]
+  /-- Bounded integers (`BoundedIntegers`, user context): the ranges of the
+  variables of the bounded formulas (`d_ranges`), each with its decision
+  strategy (`IntRangeDecisionHeuristic`, `STRAT_QUANT_BOUND_INT_SIZE`), in the
+  order of registration. -/
+  bintRanges : Array Node := #[]
   ceVals : Std.HashMap Key Bool := {}
   /-- The round's: the inactive formulas (`isQuantifierActive`), the active
   innermost ones, and whether an instantiator found no instance. -/

@@ -185,6 +185,11 @@ structure State where
   ierCounterLc : Nat := 0
   ierCounterLastLc : Nat := 0
   trail : Array Undo := #[]
+  /-- The state of the decision strategy of each range of bounded integers
+  (`Eng.bintRanges`, `DecisionStrategyFmf`): whether its current literal is
+  true, and its index (SAT context); a range with no entry is at `(false, 0)`. -/
+  bint : Array (Bool × Nat) := #[]
+  bintSaved : Array (Array (Bool × Nat)) := #[]
   /-- The trail and list sizes saved at each push. -/
   saved : Array (Nat × Nat × Nat) := #[]
   deriving Inhabited
@@ -195,7 +200,8 @@ namespace State
 def log (s : State) (u : Undo) : State := { s with trail := s.trail.push u }
 
 def push (s : State) : State :=
-  { s with saved := s.saved.push (s.trail.size, s.ops.size, s.asserted.size) }
+  { s with saved := s.saved.push (s.trail.size, s.ops.size, s.asserted.size),
+           bintSaved := s.bintSaved.push s.bint }
 
 /-- Undo back to the push of level `k`. -/
 def popTo (s : State) (k : Nat) : State := Id.run do
@@ -219,7 +225,8 @@ def popTo (s : State) (k : Nat) : State := Id.run do
     | .asserted => pure ()
     | .conflictInst => conflictInst := false
   return { s with processed, opTerms, typeTerms, inactive, hasMap, conflictInst, trail := trail.shrink tsize,
-                  ops := s.ops.shrink osize, asserted := s.asserted.shrink asize, saved := s.saved.shrink k }
+                  ops := s.ops.shrink osize, asserted := s.asserted.shrink asize, saved := s.saved.shrink k,
+                  bint := (s.bintSaved[k]?).getD s.bint, bintSaved := s.bintSaved.shrink k }
 
 end State
 
