@@ -1115,6 +1115,23 @@ The uses at run time now, to replace:
      literals of its terms only, not the whole map. On the strings time-outs:
      `fmf001` 5.4GB at 15s to 0.5GB at 30s, others halved; still out of memory:
      `replaceall-replace`, and the front end's `ss-combine-large-substr`.
+   - `rewriteClause` (a literal of a lemma as the theory stated it, and its
+     rewrite) checked its certificate when made, running Logos on both
+     rewrites for each such clause, which most refutations do not use: it is
+     checked with the refutation (`SatProof.Cert.check`) only.
+     `replaceall-replace`: out of memory in 8s (5.7GB) to 90MB at 30s. Test
+     bed: 1148 solved (1141 of cvc5's 1251), no certified answer lost.
+   - What the time-outs are: cvc5 solves 25 of the 31 in under 110ms with a
+     few to a few hundred lemmas (`--stats-all`), so they are differences of
+     search, not of speed. telos in 10s (`--trace-events`): `is-int-abs` 14950
+     `ARITH_BB_LEMMA` (cvc5: 2), its first decision differs (cvc5 decides
+     `(= @purify_1 (* -1 i1))`, telos `(not (>= i1 0))`, under which branch and
+     bound descends forever); `mix-simp` 1157 `ARITH_BB_LEMMA` and 465
+     `QUANTIFIERS_INST_CEGQI` (cvc5: one instance); `very-easy-sat`,
+     `issue6547-ran-model`, `arith-rewrite-with-ran` hundreds of
+     `ARITH_NL_TANGENT_PLANE` (cvc5: none). Others use what telos does not port
+     (SyGuS instantiation: `issue5471-aext`, `lia-witness-div-pp`; bounded
+     integers of strings: the `replace-re-all` ones).
    - Conflicts without a CPC proof: when the circuit propagator finds a
      conflict, it records the assignment that found it (`conflictItem`), and
      non-clausal simplification is one `SemProc.learn` step from the

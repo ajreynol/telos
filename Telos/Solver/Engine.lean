@@ -1478,7 +1478,10 @@ def rewriteClause (lit lit₀ : Node) : Option (Array Node × SatProof.Just) :=
   -- (`(a, false)` and `(a₀, true)`, or `(a, true)` and `(a₀, false)`)
   let q : EqProof := if pos then .trans (.symm (.trans same (isTrue 1 a₀))) (.assume 0)
     else .trans (.symm (isTrue 0 a)) (.trans same (.assume 1))
-  if EqProof.checkConflict A q then some (#[lit, negate lit₀], .theory A q) else none
+  -- (not checked here: the certificate is checked with the refutation that
+  -- uses the clause, `SatProof.Cert.check`; checking it now ran Logos on both
+  -- rewrites for every such clause, most of which no refutation uses)
+  some (#[lit, negate lit₀], .theory A q)
 
 /-- The clauses of the steps of an explanation (`explainAllSteps`) whose
 literals of the SAT solver are `out`, with their certificates: for a literal
