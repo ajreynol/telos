@@ -138,7 +138,7 @@ def parseArgs : List String → Options → Except String Options
   | ["--proof-dir"], _ => .error "--proof-dir needs a directory"
   | f :: rest, o =>
     if let some pp := o.pp.parseArg f then parseArgs rest { o with pp }
-    else if f.startsWith "--" && f != "-" then .error s!"unknown option {f}"
+    else if f.startsWith "-" && f != "-" then .error s!"unknown option {f}"
     else if o.file.isSome then .error "only one input file is accepted"
     else parseArgs rest { o with file := some f }
 

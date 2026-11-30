@@ -94,6 +94,14 @@ where
           | v :: more' => do go more' (ss.push { key := s.key, value := ← normalize s v }) rest
           | [] => .error s!"option {a} requires an argument"
       | none => go more ss (a :: rest)
+    else if a.length > 2 && a.startsWith "-" && !a.startsWith "--" then
+      -- grouped Boolean short options, as getopt reads them (`-qm`)
+      let specs := (a.toList.drop 1).map findShort?
+      if specs.all (·.any (·.type == .bool)) then
+        go more (specs.foldl (fun ss s? => match s? with
+          | some s => ss.push { key := s.key, value := "true" }
+          | none => ss) ss) rest
+      else go more ss (a :: rest)
     else go more ss (a :: rest)
 
 /-- `SolverEngine::setOption`'s rules for safe mode, over the options as set
