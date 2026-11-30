@@ -121,7 +121,9 @@ def addInstantiation (rd : Round) (q : Node) (terms : Array Node) (id : String) 
   let lem₀ := Node.mkNode .IMPLIES #[q, body]
   -- the instance's nodes, made by the substitution, numbered (children first),
   -- then the lemma rewritten at that order
-  let fresh := c.order.numberFreshRewrite (← get).fresh lem₀
+  -- (taken out of the state, so that it is updated in place)
+  let fresh ← modifyGet fun e => (e.fresh, { e with fresh := {} })
+  let fresh := c.order.numberFreshRewrite fresh lem₀
   modify fun e => { e with fresh }
   let o := { c.order with fresh }
   let lem := c.rewriteAt o lem₀

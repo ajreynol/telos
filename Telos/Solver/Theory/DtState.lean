@@ -172,8 +172,8 @@ def popTo (s : State) (k : Nat) : State := Id.run do
     | .selApps k old => selApps := match old with
       | some v => selApps.insert k v
       | none => selApps.erase k
-  return { s with eqcInfo := eqc, labels, selApps, trail := trail.take tsize,
-                  functionTerms := s.functionTerms.take fsize, saved := s.saved.take k }
+  return { s with eqcInfo := eqc, labels, selApps, trail := trail.shrink tsize,
+                  functionTerms := s.functionTerms.shrink fsize, saved := s.saved.shrink k }
 
 end State
 

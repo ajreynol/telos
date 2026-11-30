@@ -337,10 +337,10 @@ def popTo (s : State) (k : Nat) : State := Id.run do
       exts := exts.pop
     | .extActive k old => ext := ext.insert k old
     | .extfInfer k => cache := cache.erase k
-  return { s with preregistered := pre, eqcInfo := eqc, pendingConflict := pend, trail := trail.take tsize,
+  return { s with preregistered := pre, eqcInfo := eqc, pendingConflict := pend, trail := trail.shrink tsize,
                   congruent := cong, nfPairs := nfp, extActive := ext, extTerms := exts, extfInferCache := cache,
-                  functionTerms := s.functionTerms.take fsize,
-                  disequalities := s.disequalities.take dsize, saved := s.saved.take k }
+                  functionTerms := s.functionTerms.shrink fsize,
+                  disequalities := s.disequalities.shrink dsize, saved := s.saved.shrink k }
 
 end State
 

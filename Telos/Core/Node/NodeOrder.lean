@@ -41,6 +41,10 @@ structure NodeOrder where
   /-- Terms created after all those of `ids`, numbered after them (`withLocal`):
   a small table, so that extending the order does not copy `ids`. -/
   fresh : Std.HashMap Key Nat := {}
+  /-- Terms numbered after those of `fresh` by `extend`, for one rewrite: a
+  small overlay, so that extending the order does not copy `fresh`, which
+  holds every term created during solving. -/
+  overlay : Std.HashMap Key Nat := {}
   deriving Inhabited
 
 instance : Repr NodeOrder := ⟨fun o _ => s!"<NodeOrder: {o.decl.size} declared, {o.ids.size} terms>"⟩
@@ -111,6 +115,12 @@ the same factors in any order share it), marked by `nlTag`. -/
 def nlKey (t : Node) : Node :=
   .app (.kind .MULT) ((t.getChildren.toList.mergeSort fun a b => !Node.lt b a).toArray.push nlTag)
 
+/-- The id of a term created during solving: in `fresh`, then in `overlay`. -/
+def freshId? (o : NodeOrder) (t : Node) : Option Nat :=
+  match o.fresh.get? ⟨t⟩ with
+  | some i => some (i + o.decl.size + o.ids.size)
+  | none => (o.overlay.get? ⟨t⟩).map (· + o.decl.size + o.ids.size + o.fresh.size)
+
 /-- The approximate id of `t`, if it is in the table: of the node cvc5's
 rewriter builds for it (`cvx`; a node with an integral real constant is not a
 pass's node of the same shape), or else, for a term of the input, its own
@@ -128,7 +138,7 @@ def id? (o : NodeOrder) (t : Node) : Option Nat :=
         let k := nlKey t
         match o.ids.get? ⟨k⟩ with
         | some i => some (i + o.decl.size)
-        | none => (o.fresh.get? ⟨k⟩).map (· + o.decl.size + o.ids.size)
+        | none => o.freshId? k
       else none
     if nl.isSome then nl else
     let r := if hasIntegralRat t then
@@ -136,7 +146,7 @@ def id? (o : NodeOrder) (t : Node) : Option Nat :=
       else o.ids.get? ⟨t⟩
     match r with
     | some i => some (i + o.decl.size)
-    | none => (o.fresh.get? ⟨t⟩).map (· + o.decl.size + o.ids.size)
+    | none => o.freshId? t
 
 /-- `a` has a smaller id than `b` (cvc5: `a.getId() < b.getId()`). -/
 def lt (o : NodeOrder) (a b : Node) : Bool :=
@@ -150,7 +160,7 @@ def lt (o : NodeOrder) (a b : Node) : Bool :=
 /-- `lt`, without the ids of the terms created during solving (`fresh`), which
 change as more are created: for an order that must not change during solving,
 as that of the factors of a product, whose node would otherwise change. -/
-def ltStable (o : NodeOrder) (a b : Node) : Bool := lt { o with fresh := {} } a b
+def ltStable (o : NodeOrder) (a b : Node) : Bool := lt { o with fresh := {}, overlay := {} } a b
 
 /-- `ids` with the `NONLINEAR_MULT` of `t` numbered, if `t` is a product whose
 one is not numbered yet (`nlKey`). -/
@@ -225,11 +235,38 @@ def numberFreshRewrite (o : NodeOrder) (fresh : Std.HashMap Key Nat) (t : Node) 
 /-- The order with the subterms of `t` that it does not number yet numbered
 after the others (`numberFresh`), as nodes a rewrite creates: children first,
 left to right. -/
-def extend (o : NodeOrder) (t : Node) : NodeOrder := { o with fresh := o.numberFresh o.fresh t }
+partial def extend (o : NodeOrder) (t : Node) : NodeOrder :=
+  -- the new terms go to `overlay`, after `fresh`, which is not changed (it is
+  -- shared with the solver, so an insert would copy it); `overlay` is taken
+  -- out of `o` first, as `go` keeps `o`
+  if o.decl.isEmpty && o.ids.isEmpty then o else
+  let ov := o.overlay
+  let o := { o with overlay := {} }
+  let known (k : Node) : Bool := o.ids.contains ⟨k⟩ || o.fresh.contains ⟨k⟩
+  let base := o.fresh.size
+  let nl (m : Std.HashMap Key Nat) (t : Node) : Std.HashMap Key Nat :=
+    if !isProduct t then m else
+    let k := nlKey t
+    if m.contains ⟨k⟩ || known k then m else m.insert ⟨k⟩ (base + m.size)
+  let rec go (m : Std.HashMap Key Nat) (t : Node) : Std.HashMap Key Nat :=
+    if m.contains ⟨t⟩ || known t then nl m t else
+    let m := match t with
+      | .app op cs =>
+        let m := match op with
+          | .node _ f => go m f
+          | _ => m
+        cs.foldl go m
+      | .skolem _ cs => cs.foldl go m
+      | _ => m
+    let m := match t with
+      | .var name _ => if o.decl.contains name then m else m.insert ⟨t⟩ (base + m.size)
+      | _ => m.insert ⟨t⟩ (base + m.size)
+    nl m t
+  { o with overlay := go ov t }
 
 /-- The order with the subterms of `t` numbered after its own (`numberFresh`
 from none). -/
-def withLocal (o : NodeOrder) (t : Node) : NodeOrder := { o with fresh := o.numberFresh {} t }
+def withLocal (o : NodeOrder) (t : Node) : NodeOrder := { o with fresh := o.numberFresh {} t, overlay := {} }
 
 /-- The integer constants cvc5's theories create when they are built, which
 it does when the first assertion is processed (after it is parsed, before the

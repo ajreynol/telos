@@ -218,8 +218,8 @@ def popTo (s : State) (k : Nat) : State := Id.run do
     | .hasTerm k => hasMap := hasMap.erase k
     | .asserted => pure ()
     | .conflictInst => conflictInst := false
-  return { s with processed, opTerms, typeTerms, inactive, hasMap, conflictInst, trail := trail.take tsize,
-                  ops := s.ops.take osize, asserted := s.asserted.take asize, saved := s.saved.take k }
+  return { s with processed, opTerms, typeTerms, inactive, hasMap, conflictInst, trail := trail.shrink tsize,
+                  ops := s.ops.shrink osize, asserted := s.asserted.shrink asize, saved := s.saved.shrink k }
 
 end State
 

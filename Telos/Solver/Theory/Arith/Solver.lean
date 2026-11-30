@@ -124,9 +124,12 @@ def setupAtom (atom : Node) : ArithM Unit := do
   let _ ← ageOf (Node.notNode atom)
   -- the atom and its negation (`addLiteral`), numbered among the nodes built
   -- during solving
+  -- (into `fresh`, which the engine reads back; taken out of the state first,
+  -- so that it is updated in place)
+  let f ← modifyGet fun s =>
+    (s.opts.order.fresh, { s with opts := { s.opts with order := { s.opts.order with fresh := {} } } })
   modify fun s =>
-    let o := s.opts.order
-    { s with opts := { s.opts with order := { o with fresh := o.numberFresh o.fresh (Node.notNode atom) } } }
+    { s with opts := { s.opts with order := { s.opts.order with fresh := s.opts.order.numberFresh f (Node.notNode atom) } } }
   let c ← modifyGet fun s => let (s, c) := s.addLiteral atom natom; (c, s)
   markSetup atom
   let lit := ((← get).constraint c).literal.get!

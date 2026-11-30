@@ -875,9 +875,15 @@ def withArith (x : Arith.ArithM α) : EngineM α := do
   let st ← modifyGet fun s => (s.arith, { s with arith := {} })
   let c ← read
   -- the nodes built during solving are numbered by the equality engine
-  let st := { st with opts := { c.arith with order := { c.arith.order with fresh := (← get).ee.freshIds } } }
+  -- (`freshIds` is moved, not shared: taken out of the engine for the call,
+  -- and the arithmetic state does not keep it after, so that both update it in
+  -- place)
+  let f ← modifyGet fun s => (s.ee.freshIds, { s with ee := { s.ee with freshIds := {} } })
+  let st := { st with opts := { c.arith with order := { c.arith.order with fresh := f } } }
   let (a, st) := x.run st
-  modify fun s => { s with ee := { s.ee with freshIds := st.opts.order.fresh } }
+  let f := st.opts.order.fresh
+  let st := { st with opts := { st.opts with order := { st.opts.order with fresh := {} } } }
+  modify fun s => { s with ee := { s.ee with freshIds := f } }
   let outs := st.outputs
   modify fun s => { s with arith := { st with outputs := #[] } }
   for o in outs do
@@ -1307,37 +1313,37 @@ def popTo (k : Nat) : EngineM Unit := do
     | .sharedArith l => modify fun s => { s with sharedArith := s.sharedArith.erase l }
     | .propagator l => modify fun s => { s with propagator := s.propagator.erase l }
   modify fun s => { s with atomTerms := at₀, termTheories := tt₀, notified := nt₀, markedSat := ms₀,
-                           markedBuiltin := mb₀, sharedLog := log.take sv.sharedLog }
+                           markedBuiltin := mb₀, sharedLog := log.shrink sv.sharedLog }
   -- the atoms registered above level `k`
   let (reg, rlog) ← modifyGet fun s => ((s.registered, s.registerLog), { s with registered := {}, registerLog := #[] })
   let mut reg := reg
   for i in [sv.registerLog:rlog.size] do reg := reg.erase rlog[i]!
-  modify fun s => { s with registered := reg, registerLog := rlog.take sv.registerLog }
+  modify fun s => { s with registered := reg, registerLog := rlog.shrink sv.registerLog }
   -- the skolem definitions activated above level `k`
   modify fun s =>
     let gone := s.skActive.extract sv.skActive s.skActive.size
-    { s with skActive := s.skActive.take sv.skActive,
-             ufFunctionTerms := s.ufFunctionTerms.take sv.ufFunctionTerms,
-             arithShared := s.arithShared.take sv.arithShared,
-             setsShared := s.setsShared.take sv.setsShared,
-             stringsShared := s.stringsShared.take sv.stringsShared,
+    { s with skActive := s.skActive.shrink sv.skActive,
+             ufFunctionTerms := s.ufFunctionTerms.shrink sv.ufFunctionTerms,
+             arithShared := s.arithShared.shrink sv.arithShared,
+             setsShared := s.setsShared.shrink sv.setsShared,
+             stringsShared := s.stringsShared.shrink sv.stringsShared,
              skActiveSet := gone.foldl (·.erase ⟨·⟩) s.skActiveSet }
   modify fun s => { s with
-    assignment := asg, assignTrail := s.assignTrail.take sv.assignTrail,
-    preregVisited := pv, preregLog := s.preregLog.take sv.preregLog,
-    ufFacts := s.ufFacts.take sv.ufFacts, ufHead := sv.ufHead,
-    dtFacts := s.dtFacts.take sv.dtFacts, dtHead := sv.dtHead,
-    setsFacts := s.setsFacts.take sv.setsFacts, setsHead := sv.setsHead,
-    stringsFacts := s.stringsFacts.take sv.stringsFacts, stringsHead := sv.stringsHead,
-    arithFacts := s.arithFacts.take sv.arithFacts, arithHead := sv.arithHead,
+    assignment := asg, assignTrail := s.assignTrail.shrink sv.assignTrail,
+    preregVisited := pv, preregLog := s.preregLog.shrink sv.preregLog,
+    ufFacts := s.ufFacts.shrink sv.ufFacts, ufHead := sv.ufHead,
+    dtFacts := s.dtFacts.shrink sv.dtFacts, dtHead := sv.dtHead,
+    setsFacts := s.setsFacts.shrink sv.setsFacts, setsHead := sv.setsHead,
+    stringsFacts := s.stringsFacts.shrink sv.stringsFacts, stringsHead := sv.stringsHead,
+    arithFacts := s.arithFacts.shrink sv.arithFacts, arithHead := sv.arithHead,
     factsAsserted := sv.factsAsserted, inConflict := sv.inConflict,
-    theoryConflict := sv.theoryConflict, propagated := s.propagated.take sv.propagated,
-    asserted := s.asserted.take sv.asserted,
-    saved := s.saved.take k, level := k, ee, satQueue := #[] }
+    theoryConflict := sv.theoryConflict, propagated := s.propagated.shrink sv.propagated,
+    asserted := s.asserted.shrink sv.asserted,
+    saved := s.saved.shrink k, level := k, ee, satQueue := #[] }
   modify fun s =>
     let (qf, qh) := s.quantSaved[k]?.getD (s.quantFacts.size, s.quantHead)
-    { s with quant := { s.quant with st := s.quant.st.popTo k }, quantFacts := s.quantFacts.take qf,
-             quantHead := qh, quantSaved := s.quantSaved.take k,
+    { s with quant := { s.quant with st := s.quant.st.popTo k }, quantFacts := s.quantFacts.shrink qf,
+             quantHead := qh, quantSaved := s.quantSaved.shrink k,
              modelUnsoundAt := s.modelUnsoundAt.filter (· ≤ k) }
 
 /-- Raise the context level to `k` (pushes are implicit in cvc5's traces). -/
@@ -1744,7 +1750,9 @@ and remembered with the level. -/
 partial def notifySatLiteral (atom : Node) : EngineM Unit := do
   -- the CNF stream creates the atom's negation with its literal (`newLiteral`)
   let o := (← read).order
-  modify fun s => { s with ee := { s.ee with freshIds := o.numberFresh s.ee.freshIds (Node.notNode atom) } }
+  -- (taken out of the state, so that it is updated in place)
+  let f ← modifyGet fun s => (s.ee.freshIds, { s with ee := { s.ee with freshIds := {} } })
+  modify fun s => { s with ee := { s.ee with freshIds := o.numberFresh f (Node.notNode atom) } }
   -- (`TheoryPreregistrar::notifySatLiteral`: preregistered, then cached; the
   -- literals of a lemma its preregistration sends come first)
   tePreRegister atom

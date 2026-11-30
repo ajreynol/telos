@@ -320,7 +320,7 @@ def cancelUntil (lvl : Nat) : m Unit := do
       s := insertVarOrder s x
     let _ := last
     return { s with assigns := a, vardata := vd, polarity := pol, qhead := lim,
-                    trail := tr.take lim, trailLim := s.trailLim.take lvl }
+                    trail := tr.shrink lim, trailLim := s.trailLim.shrink lvl }
   TheoryProxy.notifyBacktrack
 
 /-- `freezePolarity`: the decision heuristic always uses the literal's sign
@@ -437,7 +437,7 @@ partial def litRedundant (p : Lit) (abstractLevels : Nat) : m Bool := do
           upd fun s => Id.run do
             let mut sn := s.seen
             for j in [top:s.analyzeToclear.size] do sn := sn.set! s.analyzeToclear[j]!.var false
-            return { s with seen := sn, analyzeToclear := s.analyzeToclear.take top }
+            return { s with seen := sn, analyzeToclear := s.analyzeToclear.shrink top }
           return false
     loop
   loop
@@ -526,15 +526,18 @@ def propagateBool : m CRef := do
     let mut i := 0
     while i < ws.size do
       let wt := ws[i]!
-      let s ← st
-      if s.value wt.blocker == .tt then
+      -- only the assignment is kept: a reference to the whole state would
+      -- share the clause database, and each update below would copy it
+      let asg := (← st).assigns
+      let value (l : Lit) : LBool := asg[l.var]!.xor l.sign
+      if value wt.blocker == .tt then
         kept := kept.push wt
         i := i + 1
         continue
       let cr := wt.cref
       let falseLit := p.neg
       -- make sure the false literal is second
-      let c0 := s.clauses[cr]!.lits
+      let c0 := (← st).clauses[cr]!.lits
       let c := if c0[0]! == falseLit then (c0.set! 0 c0[1]!).set! 1 falseLit else c0
       i := i + 1
       let first := c[0]!
@@ -543,13 +546,13 @@ def propagateBool : m CRef := do
         let cs := s.clauses
         let s := { s with clauses := #[] }
         { s with clauses := cs.modify cr fun cl => { cl with lits := c } }
-      if first != wt.blocker && s.value first == .tt then
+      if first != wt.blocker && value first == .tt then
         kept := kept.push w
         continue
       -- look for a new watch
       let mut found := false
       for k in [2:c.size] do
-        if s.value c[k]! != .ff then
+        if value c[k]! != .ff then
           let c' := (c.set! 1 c[k]!).set! k falseLit
           upd fun s =>
             let cs := s.clauses
@@ -561,7 +564,7 @@ def propagateBool : m CRef := do
           break
       if found then continue
       kept := kept.push w
-      if s.value first == .ff then
+      if value first == .ff then
         confl := cr
         upd fun s => { s with qhead := s.trail.size }
         while i < ws.size do

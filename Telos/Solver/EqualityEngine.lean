@@ -1157,7 +1157,7 @@ def backtrack (s : EqualityEngine) (c : Counters) : EqualityEngine := Id.run do
     for k in [0:s.assertedEqs.size - c.assertedEqs] do
       let i := s.assertedEqs.size - 1 - k
       if let some (l, r) := s.assertedEqs[i]! then s := undoMerge s l r
-    s := { s with assertedEqs := s.assertedEqs.take c.assertedEqs }
+    s := { s with assertedEqs := s.assertedEqs.shrink c.assertedEqs }
     let keep := 2 * c.assertedEqs
     let mut i := s.edges.size
     while i ≥ keep + 2 do
@@ -1165,31 +1165,31 @@ def backtrack (s : EqualityEngine) (c : Counters) : EqualityEngine := Id.run do
       let e₁ := s.edges[i]!
       let e₂ := s.edges[i + 1]!
       s := { s with graph := (s.graph.set! e₂.node e₁.next).set! e₁.node e₂.next }
-    s := { s with edges := s.edges.take keep }
+    s := { s with edges := s.edges.shrink keep }
   -- the trigger sets of the classes
   if c.tsetLog < s.tsetLog.size then
     for k in [0:s.tsetLog.size - c.tsetLog] do
       let (cls, old) := s.tsetLog[s.tsetLog.size - 1 - k]!
       s := { s with termTriggers := s.termTriggers.set! cls old }
-    s := { s with tsetLog := s.tsetLog.take c.tsetLog }
+    s := { s with tsetLog := s.tsetLog.shrink c.tsetLog }
   if c.triggers < s.triggers.size then
     for k in [0:s.triggers.size - c.triggers] do
       let i := s.triggers.size - 1 - k
       let t := s.triggers[i]!
       s := { s with nodeTriggers := s.nodeTriggers.set! t.classId t.next }
-    s := { s with triggers := s.triggers.take c.triggers,
-                  triggerInfos := s.triggerInfos.take c.triggers }
+    s := { s with triggers := s.triggers.shrink c.triggers,
+                  triggerInfos := s.triggerInfos.shrink c.triggers }
   if c.lookups < s.appLookups.size then
     for k in [0:s.appLookups.size - c.lookups] do
       let i := s.appLookups.size - 1 - k
       s := { s with lookup := s.lookup.erase s.appLookups[i]! }
-    s := { s with appLookups := s.appLookups.take c.lookups }
+    s := { s with appLookups := s.appLookups.shrink c.lookups }
   -- the interpreted applications' counts
   if c.evalLog < s.evalLog.size then
     for k in [0:s.evalLog.size - c.evalLog] do
       let id := s.evalLog[s.evalLog.size - 1 - k]!
       s := { s with toEvaluate := s.toEvaluate.modify id (· + 1) }
-    s := { s with evalLog := s.evalLog.take c.evalLog, evalQueue := #[] }
+    s := { s with evalLog := s.evalLog.shrink c.evalLog, evalQueue := #[] }
   if c.nodes < s.nodes.size then
     for k in [0:s.nodes.size - c.nodes] do
       let i := s.nodes.size - 1 - k
@@ -1201,18 +1201,18 @@ def backtrack (s : EqualityEngine) (c : Counters) : EqualityEngine := Id.run do
           s := { s with enodes := s.enodes.modify x fun n => { n with useList := top.next },
                         useNodes := s.useNodes.pop }
     let n := c.nodes
-    s := { s with toEvaluate := s.toEvaluate.take n }
-    s := { s with nodes := s.nodes.take n, apps := s.apps.take n, nodeTriggers := s.nodeTriggers.take n,
-                  isConstant := s.isConstant.take n, isEquality := s.isEquality.take n,
-                  termTriggers := s.termTriggers.take n,
-                  isInternal := s.isInternal.take n, graph := s.graph.take n, enodes := s.enodes.take n }
+    s := { s with toEvaluate := s.toEvaluate.shrink n }
+    s := { s with nodes := s.nodes.shrink n, apps := s.apps.shrink n, nodeTriggers := s.nodeTriggers.shrink n,
+                  isConstant := s.isConstant.shrink n, isEquality := s.isEquality.shrink n,
+                  termTriggers := s.termTriggers.shrink n,
+                  isInternal := s.isInternal.shrink n, graph := s.graph.shrink n, enodes := s.enodes.shrink n }
   if c.deducedDiseqs < s.deducedDiseqs.size then
     for k in [0:s.deducedDiseqs.size - c.deducedDiseqs] do
       let i := s.deducedDiseqs.size - 1 - k
       let (a, b) := s.deducedDiseqs[i]!
       s := { s with diseqReasons := (s.diseqReasons.erase (a, b)).erase (b, a) }
-    s := { s with deducedReasons := s.deducedReasons.take c.deducedReasons,
-                  deducedDiseqs := s.deducedDiseqs.take c.deducedDiseqs }
+    s := { s with deducedReasons := s.deducedReasons.shrink c.deducedReasons,
+                  deducedDiseqs := s.deducedDiseqs.shrink c.deducedDiseqs }
   s := { s with deducedReasonsSize := c.deducedReasons }
   -- the propagated disequalities, a context-dependent map
   if c.propLog < s.propLog.size then
@@ -1222,7 +1222,7 @@ def backtrack (s : EqualityEngine) (c : Counters) : EqualityEngine := Id.run do
       s := { s with propagatedDiseqs := match old with
         | some v => s.propagatedDiseqs.insert key v
         | none => s.propagatedDiseqs.erase key }
-    s := { s with propLog := s.propLog.take c.propLog }
+    s := { s with propLog := s.propLog.shrink c.propLog }
   return { s with done := c.done }
 
 /-- Return to context level `k`: restore the counters saved when leaving it. -/
@@ -1233,7 +1233,7 @@ def popTo (s : EqualityEngine) (k : Nat) : EqualityEngine :=
     let dt := s.dt
     let sets := s.sets
     let strs := s.strings
-    let s := backtrack { s with saved := s.saved.take k, dt := {}, sets := {}, strings := {} } c
+    let s := backtrack { s with saved := s.saved.shrink k, dt := {}, sets := {}, strings := {} } c
     { s with dt := dt.popTo k, sets := sets.popTo k, strings := strs.popTo k }
   else s
 

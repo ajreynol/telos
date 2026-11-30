@@ -185,8 +185,8 @@ def popTo (s : State) (k : Nat) : State := Id.run do
       if let some (e, _) := deq.back? then deqIndex := deqIndex.erase ⟨e⟩
       deq := deq.pop
     | .deqOff i => deq := deq.modify i fun (e, _) => (e, true)
-  return { s with singleton := sing, members := mems, deq, deqIndex, trail := trail.take tsize,
-                  saved := s.saved.take k }
+  return { s with singleton := sing, members := mems, deq, deqIndex, trail := trail.shrink tsize,
+                  saved := s.saved.shrink k }
 
 end State
 
