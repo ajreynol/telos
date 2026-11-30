@@ -398,10 +398,14 @@ def solveArith (pv atom : Node) : CM (Option (CTT × Option Rat × Node)) := do
     if ires == 0 then return none
     if !reals.isEmpty then
       let realPart := castToReal (MSum.toNode reals)
-      -- (the real part is on the side of the other terms)
+      -- cvc5's `to_int((val + realPart) - to_int(realPart))` for a positive
+      -- coefficient of `pv`, `to_int((val - realPart) + to_int(realPart))`
+      -- otherwise, where its `val` has the real part, and `val ± realPart` is
+      -- the integer part, ours: so the real part is rounded down
+      -- (`to_int(realPart)`), not the sum
       let up := ((MSum.get? scaled (some pv)).map MSum.coeffVal).getD 1 > 0
-      let rp : Node := if up then Node.mkNode .MULT #[.const (.rational (-1)), realPart] else realPart
-      val := Node.mkNode .TO_INTEGER #[Node.mkNode .ADD #[castToReal val, rp]]
+      let tr := castToReal (Node.mkNode .TO_INTEGER #[realPart])
+      val := Node.mkNode .TO_INTEGER #[Node.mkNode (if up then .SUB else .ADD) #[castToReal val, tr]]
     val ← crw val
     if !isIntTerm val then return none
   if subtermOf pv val then return none

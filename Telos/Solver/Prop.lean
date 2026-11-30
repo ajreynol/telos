@@ -300,6 +300,15 @@ instance : TheoryProxy PropM where
     return s.outputUsed || s.lemmasAdded || s.activatedSkDefs
   notifySatClause c := modifyThe PropState fun p => { p with learned := p.learned.push c }
   notifyRestart := pure ()
+  notifyDecision l req := do
+    -- (`--trace-events` only, as cvc5's patched `-o theory-events`: not an
+    -- event of the theories, so not recorded)
+    if (← read).traceEvents then
+      let p ← getThe PropState
+      let lvl ← onEngine (return (← get).level)
+      match Cnf.getNode? p.eng.cnf l with
+      | some n => dbgTrace s!"(decide {lvl} {if req then "theory" else "sat"} {n.toSmtLib})" fun _ => pure ()
+      | none => pure ()
 
 /-! ## Solving -/
 

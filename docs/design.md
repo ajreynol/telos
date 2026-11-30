@@ -1124,9 +1124,21 @@ The uses at run time now, to replace:
    - What the time-outs are: cvc5 solves 25 of the 31 in under 110ms with a
      few to a few hundred lemmas (`--stats-all`), so they are differences of
      search, not of speed. telos in 10s (`--trace-events`): `is-int-abs` 14950
-     `ARITH_BB_LEMMA` (cvc5: 2), its first decision differs (cvc5 decides
-     `(= @purify_1 (* -1 i1))`, telos `(not (>= i1 0))`, under which branch and
-     bound descends forever); `mix-simp` 1157 `ARITH_BB_LEMMA` and 465
+     `ARITH_BB_LEMMA` (cvc5: 2); but cvc5's SAT solver is CaDiCaL by default,
+     and with MiniSat (`--sat-solver=minisat`, which telos ports) cvc5 makes
+     the same decisions as telos (`(decide k sat lit)`, traced by both) and
+     takes 8.9s; it times out on `very-easy-sat`, `issue6547-ran-model`,
+     `arith-rewrite-with-ran` too. Of the 121 benchmarks cvc5 solves and telos
+     did not, cvc5 with MiniSat solves 116: the rest of the gap is not the SAT
+     solver. `mix-simp` diverged at its first CEGQI instance, from the bound
+     of an integer variable in a literal with real terms
+     (`ArithInstantiator::solve_arith`, mixed Int/Real): cvc5 rounds the real
+     part down, `to_int((val + realPart) - to_int(realPart))`, and telos
+     rounded the sum, `to_int(val - realPart)`, which for a positive
+     coefficient gave ⌊x⌋ where cvc5 has ⌈x⌉ (found with temporary prints in
+     cvc5's instantiator). Ported as cvc5's: `mix-simp` is now `sat` at once
+     (not certified: a true `forall` over the reals), and
+     `issue5288-vts-real-int` is solved. Before that, `mix-simp` 1157 `ARITH_BB_LEMMA` and 465
      `QUANTIFIERS_INST_CEGQI` (cvc5: one instance); `very-easy-sat`,
      `issue6547-ran-model`, `arith-rewrite-with-ran` hundreds of
      `ARITH_NL_TANGENT_PLANE` (cvc5: none). Others use what telos does not port

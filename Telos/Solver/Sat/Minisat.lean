@@ -89,6 +89,9 @@ class TheoryProxy (m : Type → Type) where
   theoryNeedCheck : m Bool
   notifySatClause : Array Lit → m Unit
   notifyRestart : m Unit
+  /-- A decision: the literal, and whether it is a request (of the theories or
+  of the decision engine) rather than MiniSat's own (for tracing). -/
+  notifyDecision : Lit → Bool → m Unit
 
 structure Solver where
   /-- Keep level-0 false literals in clauses (proofs on). -/
@@ -780,6 +783,7 @@ def pickBranchLit : m Lit := do
     if !requirePhase && s.polarity[v]! &&& 2 != 0 then next := Lit.mk v (s.polarity[v]! &&& 1 == 1)
     if s.valueVar v == .undef then
       upd fun s => { s with decisions := s.decisions + 1 }
+      TheoryProxy.notifyDecision next true
       return next
     let (l, rp, stop) ← TheoryProxy.getNextDecisionRequest
     if stop then return Lit.undef
@@ -797,7 +801,9 @@ def pickBranchLit : m Lit := do
     let s ← st
     if v < s.nVars && s.valueVar v == .undef && s.decision[v]! then
       upd fun s => { s with decisions := s.decisions + 1 }
-      return Lit.mk v (s.polarity[v]! &&& 1 == 1)
+      let l := Lit.mk v (s.polarity[v]! &&& 1 == 1)
+      TheoryProxy.notifyDecision l false
+      return l
   return Lit.undef
 
 /-- `newDecisionLevel`. -/

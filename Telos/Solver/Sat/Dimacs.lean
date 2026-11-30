@@ -25,6 +25,7 @@ instance : TheoryProxy (StateM Solver) where
   theoryNeedCheck := pure false
   notifySatClause _ := pure ()
   notifyRestart := pure ()
+  notifyDecision _ _ := pure ()
 
 /-- The clauses of a DIMACS file, as lists of nonzero integers. -/
 def parseDimacs (text : String) : Except String (Nat × Array (Array Int)) := do
