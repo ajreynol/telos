@@ -145,7 +145,27 @@ def parseArgs : List String → Options → Except String Options
 def usage : String :=
   "usage: telos [--dump-models] [--dump-proofs] [--produce-models] [--produce-proofs] [--proof] [PREPROCESSING OPTIONS] [--profile] FILE\n       telos --proof-dir DIR FILE\n       telos --post-asserts [PREPROCESSING OPTIONS] [--proof [--check-proof]] [--proof-dir DIR] [--profile] FILE\n       telos --theory-events [--theory-events-ee] [--trigger] [--no-preprocess] [--no-cvc5-order] [--proof] [--proof-dir DIR] [PREPROCESSING OPTIONS] FILE\n       telos --replay TRACE [--theory-events-ee] FILE\n       telos --dimacs FILE"
 
+/-- The cvc5 options of the command line and of the script's `set-option`s
+(an unknown key in a script is not one: cvc5 answers `unsupported`), checked
+by cvc5's rules for safe mode, and applied to the options of the run. -/
+def applyCvc5Options (cli : Array Cvc5Opt.Setting) (sc : Script) (o : Options) : Except String Options := do
+  let mut all := cli
+  for (k, v) in sc.options do
+    let some s := Cvc5Opt.find? k | continue
+    all := all.push { key := s.key, value := ← Cvc5Opt.normalize s v }
+  Cvc5Opt.checkSafe all
+  let a ← Cvc5Opt.apply all { pp := o.pp }
+  return { o with pp := a.pp,
+                  produceModels := a.produceModels.getD o.produceModels,
+                  produceProofs := a.produceProofs.getD o.produceProofs,
+                  dumpModels := a.dumpModels.getD o.dumpModels,
+                  dumpProofs := a.dumpProofs.getD o.dumpProofs }
+
 def main (args : List String) : IO UInt32 := do
+  -- cvc5's options (`Cvc5Opts.lean`), then telos's own
+  let (cvc5Opts, args) ← match Cvc5Opt.parseCli args with
+    | .ok r => pure r
+    | .error e => IO.eprintln s!"telos: option: {e}"; return 2
   let opts ← match parseArgs args {} with
     | .ok o => pure o
     | .error e => IO.eprintln s!"telos: {e}\n{usage}"; return 2
@@ -163,6 +183,9 @@ def main (args : List String) : IO UInt32 := do
   let sc ← match ← Profile.measure "frontend" "parse script" fun _ => readScript input (cvc5Output := opts.noPreprocess) with
     | .ok sc => pure sc
     | .error e => IO.eprintln s!"telos: {e}"; return 1
+  let opts ← match applyCvc5Options cvc5Opts sc opts with
+    | .ok o => pure o
+    | .error e => IO.eprintln s!"telos: option: {e}"; return 1
   if let some t := opts.replay then
     let trace ← IO.FS.readFile t
     match replayScript input trace opts.theoryEventsEE with

@@ -110,6 +110,9 @@ structure Script where
   produceModels : Bool := false
   /-- `(set-option :produce-proofs true)`. -/
   produceProofs : Bool := false
+  /-- Every `(set-option :key value)`, in order (`Cvc5Opts.lean` checks and
+  applies them with the command line's). -/
+  options : Array (String × String) := #[]
 
 def ignored : List String := ["set-option", "set-info", "exit"]
 
@@ -782,6 +785,7 @@ def readScript (input : String) (cvc5Output : Bool := false) : Except String Scr
   let mut cmds : Array (Command ⊕ (Bool × List Nat)) := #[]
   let mut produceModels := false
   let mut produceProofs := false
+  let mut options : Array (String × String) := #[]
   let mut logic : Option String := none
   let mut decision : Option String := none
   let mut symbols : Array Symbol := #[]
@@ -808,6 +812,14 @@ def readScript (input : String) (cvc5Output : Bool := false) : Except String Scr
     | .expr [.atom "set-option", .atom ":decision", .atom m] => decision := some m
     | .expr [.atom "set-option", .atom ":produce-models", .atom v] => produceModels := v == "true"
     | .expr [.atom "set-option", .atom ":produce-proofs", .atom v] => produceProofs := v == "true"
+    | _ => pure ()
+    match s with
+    | .expr [.atom "set-option", .atom k, v] =>
+      if k.startsWith ":" then
+        let v := match v with
+          | .atom a => if a.length ≥ 2 && a.startsWith "\"" && a.endsWith "\"" then ((a.drop 1).dropEnd 1).toString else a
+          | v => v.serialize
+        options := options.push ((k.drop 1).toString, v)
     | _ => pure ()
     match s with
     | .expr (.atom c :: _) =>
@@ -971,6 +983,6 @@ def readScript (input : String) (cvc5Output : Bool := false) : Except String Scr
     | .inr (true, is) => .simplify (byItem.get? (is.headD 0) |>.getD ⟨"", .error "internal error: a lost query"⟩)
     | .inr (false, is) => .getValue (is.map fun i => (byItem.get? i).getD ⟨"", .error "internal error: a lost term"⟩)
   return { decls := decls.toList, names, queries, dtNames, assertions, logic, decision,
-           symbols := symbols.toList, declared, commands, produceModels, produceProofs }
+           symbols := symbols.toList, declared, commands, produceModels, produceProofs, options }
 
 end Telos.Frontend

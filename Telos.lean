@@ -71,3 +71,5 @@ import Telos.Frontend.Replay
 import Telos.Frontend.ModelPrint
 import Telos.Frontend.FullProof
 import Telos.Frontend.Run
+import Telos.Frontend.Cvc5Options
+import Telos.Frontend.Cvc5Opts

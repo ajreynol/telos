@@ -19,12 +19,17 @@ DIR is cvc5's `test/regress/cli` (default: the one recorded in the list).
   an input in `AUFLIA` that has no arrays is kept);
 - run in cvc5's safe mode: are not left out of a safe build by cvc5's
   regression runner (`; REQUIRES: unrestricted-mode`, `no-safe-mode` or
-  `stable-mode`), and `cvc5 --safe-mode=safe FILE` gives an answer
+  `stable-mode`), and `cvc5 --safe-mode=safe OPTIONS FILE` gives an answer
   (`sat`, `unsat`, `unknown`) or reaches the timeout, and no error.
 
-The options of the regression (`COMMAND-LINE`) are not used: cvc5 and telos
-run with their defaults. Each line has cvc5's answer and time, and the
-expected answer (`EXPECT`, or `:status`), `-` if none.
+Each `; COMMAND-LINE:` of a regression is a run of its own (as cvc5's
+`run_regression.py`), with the same options for cvc5 and telos; an entry is the
+file, followed by its options if it has any. cvc5 runs in safe mode with them
+(an entry whose options safe mode refuses is left out), and so does telos,
+which accepts cvc5's safe-mode options (`Telos/Frontend/Cvc5Opts.lean`) and
+refuses one it does not implement (`unsupported/option`). Each line has the
+options, cvc5's answer and time, and the expected answer (`EXPECT`, or
+`:status`), `-` if none.
 
 **The record** (`test/testbed/results.tsv`): telos's result on each, a
 benchmark being *solved* if telos gives cvc5's answer, or the expected one
@@ -38,6 +43,7 @@ import collections
 import os
 import re
 import resource
+import shlex
 import subprocess
 import sys
 import time
@@ -53,9 +59,68 @@ LIST = BED / "list.tsv"
 # are the restricted ones).
 NOT_SAFE = {"unrestricted-mode", "no-safe-mode", "stable-mode"}
 RECORD = BED / "results.tsv"
+INPUTS = ROOT / ".lake" / "testbed-inputs"
 MEMORY = 8 << 30
 
 BAD = ("WRONG", "crash", "cert-sat/model-false", "cert-unsat/broken", "cert-unsat/bad-justification", "internal")
+
+# The options of regressions (`COMMAND-LINE`, and `set-option` in the files)
+# that the test bed does not use, for cvc5 and telos alike: they do not change
+# what is solved on a single query (the declarations' scoping, what is produced
+# or printed for other commands, cvc5's own checks, verbosity, a time limit,
+# which the test bed sets). The value is whether the option takes an argument.
+IGNORED = {
+    "incremental": False, "global-declarations": False, "fresh-declarations": False,
+    "produce-unsat-cores": False, "produce-difficulty": False, "produce-learned-literals": False,
+    "produce-abducts": False, "produce-interpolants": False, "produce-assignments": False,
+    "produce-unsat-assumptions": False, "produce-assertions": False,
+    "dump-instantiations": False, "dump-unsat-cores": False, "dump-difficulty": False,
+    "model-cores": True, "model-u-print": True, "default-function-value-mode": True,
+    "output": True, "output-lang": True, "stats": False, "stats-all": False,
+    "check-models": False, "debug-check-models": False, "check-proofs": False, "check-unsat-cores": False,
+    "proof-check": True, "proof-granularity": True,
+    "quiet": False, "verbose": False, "verbosity": True, "print-success": False,
+    "tlimit": True, "tlimit-per": True, "rlimit": True, "rlimit-per": True,
+}
+# the short forms among them
+IGNORED_SHORT = {"o": "output", "q": "quiet", "v": "verbose"}
+
+
+def used_options(line):
+    """The options of a `COMMAND-LINE` the test bed uses: without `IGNORED`."""
+    toks, out, i = shlex.split(line), [], 0
+    while i < len(toks):
+        t = toks[i]
+        i += 1
+        if t.startswith("--"):
+            name = t[2:].split("=")[0]
+            base = name[3:] if name.startswith("no-") and name[3:] in IGNORED else name
+            if base in IGNORED:
+                if "=" not in t and IGNORED[base] and not name.startswith("no-"):
+                    i += 1
+                continue
+        elif len(t) == 2 and t[0] == "-" and t[1] in IGNORED_SHORT:
+            if IGNORED[IGNORED_SHORT[t[1]]]:
+                i += 1
+            continue
+        out.append(t)
+    return " ".join(shlex.quote(t) for t in out)
+
+
+SET_OPTION = re.compile(r"\(set-option\s+:([A-Za-z0-9_-]+)\s+[^()]*?\)")
+
+
+def input_file(base, f):
+    """The input of the regression `f` the solvers run on: the file, or a copy
+    without the `set-option`s of `IGNORED` (in `test/testbed/inputs`)."""
+    text = (base / f).read_text(errors="replace")
+    if not any(m.group(1) in IGNORED for m in SET_OPTION.finditer(text)):
+        return str(base / f)
+    out = INPUTS / f
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(SET_OPTION.sub(lambda m: "" if m.group(1) in IGNORED else m.group(0), text))
+    return str(out)
+
 
 # commands that a single-query script may have, besides its one check-sat
 COMMANDS = {
@@ -131,6 +196,9 @@ def candidates(base):
             if not f.endswith(".smt2"):
                 why["not smt2"] += 1
                 continue
+            if not (base / f).exists():
+                why["listed but missing"] += 1
+                continue
             text = (base / f).read_text(errors="replace")
             toks = tokens(text)
             cmds = commands(toks)
@@ -141,8 +209,18 @@ def candidates(base):
             elif set(re.findall(r"^; REQUIRES:\s*(\S+)", text, re.M)) & NOT_SAFE:
                 why["not in a safe build (REQUIRES)"] += 1
             else:
-                out.append((f, expected(text)))
+                # one run per `COMMAND-LINE` (as cvc5's run_regression.py), with
+                # its options for cvc5 and telos alike
+                lines = [l.strip() for l in re.findall(r"^[;%]\s*COMMAND-LINE:(.*)$", text, re.M)] or [""]
+                # (without the options the test bed does not use; the same once)
+                for opts in dict.fromkeys(used_options(l) for l in lines):
+                    out.append((f, opts, expected(text)))
     return out, why
+
+
+def key(f, opts):
+    """An entry of the test bed: the file, and its options if it has any."""
+    return f if not opts else f"{f} {opts}"
 
 
 def compile_list(a):
@@ -150,7 +228,7 @@ def compile_list(a):
     cands, why = candidates(base)
 
     def one(c):
-        st, out, err, secs = run([a.cvc5, "--safe-mode=safe", str(base / c[0])], a.timeout)
+        st, out, err, secs = run([a.cvc5, "--safe-mode=safe", *shlex.split(c[1]), input_file(base, c[0])], a.timeout)
         if st is None:
             return c, "timeout", secs, ""
         # (a get-value with no models, for want of the regression's options, is no matter)
@@ -164,7 +242,7 @@ def compile_list(a):
         res = list(ex.map(one, cands))
     errs = collections.Counter()
     rows, conflicts = [], []
-    for (f, exp), ans, secs, msg in res:
+    for (f, opts, exp), ans, secs, msg in res:
         if ans == "error":
             why["not in safe mode (cvc5 gives an error)"] += 1
             errs[re.sub(r'".*?"|of kind \S+', lambda m: m.group(0) if m.group(0).startswith("of kind") else "…",
@@ -172,10 +250,10 @@ def compile_list(a):
             continue
         if ans in ("sat", "unsat") and exp in ("sat", "unsat") and ans != exp:
             conflicts.append((f, exp, ans))
-        rows.append((f, exp, ans, f"{secs:.1f}"))
+        rows.append((f, opts, exp, ans, f"{secs:.1f}"))
     ver = subprocess.run([a.cvc5, "--version"], capture_output=True, text=True).stdout.splitlines()[0]
     BED.mkdir(parents=True, exist_ok=True)
-    LIST.write_text(f"# {ver}\n# timeout {a.timeout}\n# regressions {base}\n# file\texpected\tcvc5 (safe mode)\tseconds\n"
+    LIST.write_text(f"# {ver}\n# timeout {a.timeout}\n# regressions {base}\n# file\toptions\texpected\tcvc5 (safe mode)\tseconds\n"
                     + "".join("\t".join(r) + "\n" for r in sorted(rows)))
     print(f"{len(rows)} benchmarks; left out:")
     for k, n in why.most_common():
@@ -194,12 +272,17 @@ def read_list():
         if l.startswith("# regressions "):
             head["regress"] = l[len("# regressions "):]
         if not l.startswith("#"):
-            rows.append(l.split("\t"))
+            p = l.split("\t")
+            if len(p) == 4:
+                # (the list before options: no options)
+                p = [p[0], ""] + p[1:]
+            f, opts, exp, ans, secs = p[:5]
+            rows.append([key(f, opts), exp, ans, secs, f, opts])
     return head, rows
 
 
-def classify(f, want, timeout):
-    st, out, err, secs = run([str(TELOS), "--solve", f], timeout)
+def classify(f, opts, want, timeout):
+    st, out, err, secs = run([str(TELOS), "--solve", *shlex.split(opts), f], timeout)
     if st is None:
         return "timeout", secs, ""
     ans = [l.strip() for l in out.splitlines() if l.strip() in ("sat", "unsat", "unknown")]
@@ -214,6 +297,8 @@ def classify(f, want, timeout):
     if ans:
         m = re.search(r"\[([a-z\-]+(?:/[a-z\-]+)?)\]", msg)
         return (m.group(1) if m else "unknown"), secs, msg
+    if "telos: option:" in msg:
+        return "unsupported/option", secs, msg
     for k in ("parse", "operator", "command"):
         if k in msg:
             return f"unsupported/{k}", secs, msg
@@ -230,7 +315,7 @@ def do_run(a):
     # regression's options)
     want = lambda r: r[2] if r[2] in ("sat", "unsat") else r[1]
     with ThreadPoolExecutor(a.jobs) as ex:
-        got = list(ex.map(lambda r: classify(str(base / r[0]), want(r), a.timeout), rows))
+        got = list(ex.map(lambda r: classify(input_file(base, r[4]), r[5], want(r), a.timeout), rows))
     new = {r[0]: g for r, g in zip(rows, got)}
     old = read_record()
     if a.update and not a.filter:
