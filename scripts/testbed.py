@@ -17,9 +17,11 @@ DIR is cvc5's `test/regress/cli` (default: the one recorded in the list).
   `get-interpolant`, `get-qe`, SyGuS, …);
 - use no bit-vectors or arrays (by the symbols of the input, not by its logic:
   an input in `AUFLIA` that has no arrays is kept);
+- state their answer, `sat` or `unsat`: a single `; EXPECT:`, else a
+  `(set-info :status …)` (not cvc5's answer: cvc5 should solve all of them);
 - run in cvc5's safe mode: are not left out of a safe build by cvc5's
   regression runner (`; REQUIRES: unrestricted-mode`, `no-safe-mode` or
-  `stable-mode`), and `cvc5 --safe-mode=safe OPTIONS FILE` gives an answer
+  `stable-mode`; nor `poly`, as `--nl-cov` is off in safe mode), and `cvc5 --safe-mode=safe OPTIONS FILE` gives an answer
   (`sat`, `unsat`, `unknown`) or reaches the timeout, and no error.
 
 Each `; COMMAND-LINE:` of a regression is a run of its own (as cvc5's
@@ -28,13 +30,11 @@ file, followed by its options if it has any. cvc5 runs in safe mode with them
 (an entry whose options safe mode refuses is left out), and so does telos,
 which accepts cvc5's safe-mode options (`Telos/Frontend/Cvc5Opts.lean`) and
 refuses one it does not implement (`unsupported/option`). Each line has the
-options, cvc5's answer and time, and the expected answer (`EXPECT`, or
-`:status`), `-` if none.
+options, the expected answer, and cvc5's answer and time.
 
 **The record** (`test/testbed/results.tsv`): telos's result on each, a
-benchmark being *solved* if telos gives cvc5's answer, or the expected one
-where cvc5 gives none (every answer of telos is certified; an expected answer may
-depend on the regression's options). The other results are the codes of telos's `unknown`, `timeout`, `crash`, and
+benchmark being *solved* if telos gives its expected answer (every answer of
+telos is certified). The other results are the codes of telos's `unknown`, `timeout`, `crash`, and
 `unsupported/…` for rejected inputs; `WRONG` if telos contradicts the answer.
 """
 
@@ -57,7 +57,8 @@ LIST = BED / "list.tsv"
 # The features of a `; REQUIRES:` line by which cvc5's regression runner leaves
 # a benchmark out of a safe build (`run_regression.py`: safe and stable builds
 # are the restricted ones).
-NOT_SAFE = {"unrestricted-mode", "no-safe-mode", "stable-mode"}
+# (`poly`: libpoly's algorithms, `--nl-cov`, which safe mode turns off)
+NOT_SAFE = {"unrestricted-mode", "no-safe-mode", "stable-mode", "poly"}
 RECORD = BED / "results.tsv"
 INPUTS = ROOT / ".lake" / "testbed-inputs"
 MEMORY = 8 << 30
@@ -208,6 +209,8 @@ def candidates(base):
                 why["bit-vectors or arrays"] += 1
             elif set(re.findall(r"^; REQUIRES:\s*(\S+)", text, re.M)) & NOT_SAFE:
                 why["not in a safe build (REQUIRES)"] += 1
+            elif expected(text) not in ("sat", "unsat"):
+                why["no expected answer (EXPECT or :status)"] += 1
             else:
                 # one run per `COMMAND-LINE` (as cvc5's run_regression.py), with
                 # its options for cvc5 and telos alike
@@ -261,7 +264,7 @@ def compile_list(a):
     print("errors:")
     for k, n in errs.most_common(a.show):
         print(f"  {n:5}  {k}")
-    print("cvc5:", dict(collections.Counter(r[2] for r in rows)))
+    print("cvc5:", dict(collections.Counter(r[3] for r in rows)))
     for c in conflicts:
         print("  cvc5 does not give the expected answer:", *c)
 
@@ -311,9 +314,8 @@ def do_run(a):
     head, rows = read_list()
     base = Path(a.regress or head["regress"])
     rows = [r for r in rows if not a.filter or re.search(a.filter, r[0])]
-    # the answer to give: cvc5's, else the expected one (which may depend on the
-    # regression's options)
-    want = lambda r: r[2] if r[2] in ("sat", "unsat") else r[1]
+    # the answer to give: the benchmark's (`EXPECT`, or `:status`)
+    want = lambda r: r[1]
     with ThreadPoolExecutor(a.jobs) as ex:
         got = list(ex.map(lambda r: classify(input_file(base, r[4]), r[5], want(r), a.timeout), rows))
     new = {r[0]: g for r, g in zip(rows, got)}
