@@ -157,6 +157,8 @@ def apply (ss : Array Setting) (a : Applied := {}) : Except String Applied := do
       | "static-learning" => pure { a with pp := { a.pp with staticLearning := some b } }
       | "arith-static-learning" => pure { a with pp := { a.pp with arithStaticLearning := some b } }
       | "repeat-simp" => pure { a with pp := { a.pp with repeatSimp := some b } }
+      | "enum-inst" | "full-saturate-quant" => pure { a with pp := { a.pp with enumInst := b } }
+      | "enum-inst-sum" => pure { a with pp := { a.pp with enumInstSum := b } }
       | "produce-models" => pure { a with produceModels := some b }
       | "produce-proofs" => pure { a with produceProofs := some b }
       | "dump-models" => pure { a with dumpModels := some b }

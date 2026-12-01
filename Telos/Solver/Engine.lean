@@ -162,6 +162,10 @@ structure Config where
   arith : Arith.Options := {}
   /-- The logic is pure arithmetic (`LogicInfo::isPure(THEORY_ARITH)`). -/
   pureArith : Bool := false
+  /-- Enumerative instantiation (`--enum-inst`, `--full-saturate-quant`), by
+  the sum of indices (`--enum-inst-sum`). -/
+  enumInst : Bool := false
+  enumInstSum : Bool := false
   /-- The SAT solver's decision mode. -/
   decision : Decision.Mode := .internal
   /-- The declared constants, by their order of declaration (cvc5's node ids). -/
@@ -1202,6 +1206,7 @@ def quantCtx : EngineM Quant.Ctx := do
              #[f] ++ sk.map (·.1)
            cegqi := c.satMode && (c.theories.contains .THEORY_ARITH || c.theories.contains .THEORY_DATATYPES)
            pureArith := c.pureArith
+           enumInst := c.enumInst, enumInstSum := c.enumInstSum
            hasTerm := fun t => ee.nodeIds.contains ⟨t⟩, rep, areEqual, areDisequal, members,
            order := c.order, rewriteAt := fun o t => Telos.rewrite t o,
            lt := fun a b => match ord.id? a, ord.id? b with

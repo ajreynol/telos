@@ -1987,6 +1987,24 @@ it: a skolem is a leaf for `hasBoundVar`. On the test bed: the `unsat`s are
 certified (35 of 35 CPC proofs accepted by Ethos); a `sat` with a universal
 formula over an infinite domain stays `cert-sat/not-evaluated`.
 
+Step 4 (2026-11-30): enumerative instantiation (`--enum-inst`, its alias
+`--full-saturate-quant`, and `--enum-inst-sum`),
+`Telos/Solver/Theory/QuantEnum.lean` (`InstStrategyEnum`, `RelevantDomain`,
+the term tuple enumerator with its `IndexTrie` of failures, and
+`Instantiate::addInstantiationExpFail`). It runs at the last call effort of
+the modules, which the engine now reaches when the model engine is not
+complete (before, it stopped there). cvc5's `@ground_term` of a type with no
+term is a fresh constant `@ground_term.T` (Logos has no such skolem; the
+certificate of an instance takes it as any term, as types are not empty), and
+`getTermForType` gives the first enumerated term of a closed enumerable type
+(the empty string, sequence, set) as cvc5's `TypeEnumerator` (not of
+datatypes). Fidelity: the instances are cvc5's where the two reach the
+strategy in the same state (`inst-ground-term`, `issue6642-em-types`,
+`mix-match`, `cee-os-delta`, `dd.bug812-ieval`); elsewhere they diverge
+earlier (E-matching's multi-triggers on `seq-solved-enum`; cvc5's variable
+expansion of a datatype bound to one constructor, `--dt-var-exp-quant`, on
+`cee-event-wrong-sat`, which telos then solves in 29 s, cvc5 at once).
+
 Steps, each with its fuzz generator, events and certificates:
 1. the engine's skeleton, skolemization, the instantiation manager, the term
    database, conflict-based instantiation (UF);

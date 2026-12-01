@@ -138,6 +138,10 @@ structure UserOptions where
   /-- `--decision=MODE` (`internal`, `justification` or `stoponly`): the SAT
   solver's decision mode, which the logic decides otherwise. -/
   decision : Option String := none
+  /-- `--enum-inst` (or `--full-saturate-quant`), `--enum-inst-sum`:
+  enumerative instantiation (`QuantEnum.lean`). -/
+  enumInst : Bool := false
+  enumInstSum : Bool := false
   /-- `--trace-events`: each theory-engine event printed to standard error as
   it happens (for debugging a run that does not end). -/
   traceEvents : Bool := false

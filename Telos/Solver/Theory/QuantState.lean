@@ -69,6 +69,10 @@ structure Ctx where
   call only. -/
   cegqi : Bool := false
   pureArith : Bool := false
+  /-- Enumerative instantiation (`--enum-inst`, `QuantEnum.lean`), and its
+  enumeration by the sum of the indices (`--enum-inst-sum`). -/
+  enumInst : Bool := false
+  enumInstSum : Bool := false
 
 /-- `TNodeTrie`: its children (or, at a leaf, the term), in cvc5's node order. -/
 inductive Trie where
@@ -409,16 +413,25 @@ partial def addTerm (n : Node) : M Unit := do
   if n.getKind != .FORALL && n.getKind != .EXISTS then
     for c in n.getChildren do addTerm c
 
+/-- The first enumerated term of a closed enumerable type (`TypeEnumerator`):
+`false`, `0`, the empty string, sequence or set (of a closed enumerable
+element type). (Not of a datatype: their enumeration is not ported.) -/
+def firstEnumerated : TypeNode → Option Node
+  | .boolean => some Node.mkFalse
+  | .integer => some (.const (.integer 0))
+  | .real => some (.const (.rational 0))
+  | .string => some (.const (.string []))
+  | .sequence T => (firstEnumerated T).map fun _ => .const (.emptySeq T)
+  | .set T => (firstEnumerated T).map fun _ => .const (.emptySet T)
+  | _ => none
+
 /-- `TermRegistry::getTermForType`: for a closed enumerable type, its first
-enumerated term (`false`, `0`); else the first term of the type
+enumerated term (`firstEnumerated`); else the first term of the type
 (`getOrMakeTypeGroundTerm`); none if there is none (cvc5 makes a fresh
-`@ground_term` skolem, not ported). -/
+`@ground_term` skolem: `QuantEnum.lean` does, as a fresh constant). -/
 def getTermForType (T : Option TypeNode) : M (Option Node) := do
-  match T with
-  | some .boolean => return some Node.mkFalse
-  | some .integer => return some (.const (.integer 0))
-  | some .real => return some (.const (.rational 0))
-  | _ => return ((← getSt).typeTerms.get? T).bind (·[0]?)
+  if let some t := T.bind firstEnumerated then return some t
+  return ((← getSt).typeTerms.get? T).bind (·[0]?)
 
 /-- `setHasTerm`: the term and its subterms are relevant. -/
 partial def setHasTerm (n : Node) : M Unit := do

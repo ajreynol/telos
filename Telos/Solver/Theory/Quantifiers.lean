@@ -1,6 +1,7 @@
 import Telos.Rewriter.Rewrite
 import Telos.Solver.Theory.QuantEMatching
 import Telos.Solver.Theory.QuantCegqi
+import Telos.Solver.Theory.QuantEnum
 import Telos.Solver.Event
 
 /-!
@@ -312,6 +313,7 @@ def check (e : Effort) (needCheck : Bool) (allTerms : Array Node) : EM Unit := d
       if qe == 0 && qcfNeeds then rd ← qcfCheck rd
       if qe == 1 && emNeeds && !rd.inConflict then rd ← ematchCheck rd (e == .lastCall)
       if qe == 1 && e == .lastCall && c.cegqi && !rd.inConflict then rd ← cegqiCheck rd
+      if qe == 3 && e == .lastCall && c.enumInst && !rd.inConflict then rd ← enumCheck rd needCheck
       let mut complete := false
       if qe == 2 && e == .lastCall then
         let (ok, rd') ← modelEngineCheck rd
@@ -330,9 +332,10 @@ def check (e : Effort) (needCheck : Bool) (allTerms : Array Node) : EM Unit := d
         else if e == .lastCall then
           modify fun en => { en with st := { en.st with ierCounterLc := en.st.ierCounterLc + 1 } }
       else if qe == 2 && e == .lastCall then
-        -- no module is complete for an asserted formula, but for the bounded
+        -- no module is complete for an asserted formula, but for the bounded;
+        -- if one is not, the modules of the last call effort run
         unsound := !complete
-        break
+        if complete then break
   else
     if e == .full then
       let st := (← get).st
