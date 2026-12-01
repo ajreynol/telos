@@ -6,6 +6,7 @@ import Telos.Core.Node.NodeOrder
 import Telos.Solver.Event
 import Telos.Solver.Theory.DtState
 import Telos.Solver.Theory.SetsState
+import Telos.Solver.Theory.ArraysState
 import Telos.Solver.Theory.StringsState
 
 /-!
@@ -252,6 +253,9 @@ structure EqualityEngine where
   /-- The state of the theory of sets, likewise
   (`Telos/Solver/Theory/Sets.lean`). -/
   sets : Sets.State := {}
+  /-- The state of the theory of arrays, likewise
+  (`Telos/Solver/Theory/Arrays.lean`). -/
+  arrays : Arrays.State := {}
   /-- The state of the theory of strings, likewise
   (`Telos/Solver/Theory/Strings.lean`). -/
   strings : Strings.State := {}
@@ -329,6 +333,11 @@ def modifyStrings (f : Strings.State → Strings.State) : EEM Unit := do
 def modifySets (f : Sets.State → Sets.State) : EEM Unit := do
   let st ← modifyGet fun s => (s.sets, { s with sets := {} })
   modify fun s => { s with sets := f st }
+
+/-- Update the state of the theory of arrays in place. -/
+def modifyArrays (f : Arrays.State → Arrays.State) : EEM Unit := do
+  let st ← modifyGet fun s => (s.arrays, { s with arrays := {} })
+  modify fun s => { s with arrays := f st }
 
 def find (ee : EqualityEngine) (id : Nat) : Nat := ee.enodes[id]!.find
 
@@ -1085,7 +1094,8 @@ def explainPredicate (p : Node) (polarity : Bool) (out : Array Node) : EEM (Arra
 
 /-- The explanation of a literal as cvc5's proof equality engine computes it
 (`ProofEqEngine::explainWithProof`): its assumptions, without duplicates, in
-order. -/
+order, and without `true` (the reason of an internal fact that has no premise,
+which is no free assumption of its proof: `mkScope` drops it). -/
 def explainLit (lit : Node) : EEM (Array Node) := do
   let (atom, pol) := match lit with
     | .app (.kind .NOT) #[a] => (a, false)
@@ -1097,7 +1107,7 @@ def explainLit (lit : Node) : EEM (Array Node) := do
         if !pol then let _ ← areDisequal l r true
         explainEquality l r pol #[]
     | _ => explainPredicate atom pol #[]
-  return raw.foldl (fun acc a => if acc.contains a then acc else acc.push a) #[]
+  return raw.foldl (fun acc a => if acc.contains a || a == Node.mkTrue then acc else acc.push a) #[]
 
 /-- The conjunction of the assumptions (`NodeManager::mkAnd`). -/
 def mkAnd (as : Array Node) : Node :=
@@ -1119,8 +1129,10 @@ def push (s : EqualityEngine) : EqualityEngine :=
   let dt := s.dt
   let sets := s.sets
   let strs := s.strings
-  let s := { s with dt := {}, sets := {}, strings := {} }
-  { s with saved := s.saved.push (counters s), dt := dt.push, sets := sets.push, strings := strs.push }
+  let arrs := s.arrays
+  let s := { s with dt := {}, sets := {}, strings := {}, arrays := {} }
+  { s with saved := s.saved.push (counters s), dt := dt.push, sets := sets.push, strings := strs.push,
+           arrays := arrs.push }
 
 /-- `undoMerge`: separate the class `c₂` from the class `c₁` it was merged
 into. -/
@@ -1233,8 +1245,9 @@ def popTo (s : EqualityEngine) (k : Nat) : EqualityEngine :=
     let dt := s.dt
     let sets := s.sets
     let strs := s.strings
-    let s := backtrack { s with saved := s.saved.shrink k, dt := {}, sets := {}, strings := {} } c
-    { s with dt := dt.popTo k, sets := sets.popTo k, strings := strs.popTo k }
+    let arrs := s.arrays
+    let s := backtrack { s with saved := s.saved.shrink k, dt := {}, sets := {}, strings := {}, arrays := {} } c
+    { s with dt := dt.popTo k, sets := sets.popTo k, strings := strs.popTo k, arrays := arrs.popTo k }
   else s
 
 end Telos.Solver.EE

@@ -8,6 +8,7 @@ import Telos.Solver.EqualityEngine
 import Telos.Solver.Theory.UF
 import Telos.Solver.Theory.Datatypes
 import Telos.Solver.Theory.Sets
+import Telos.Solver.Theory.Arrays
 import Telos.Solver.Theory.StringsSolver
 import Telos.Solver.Theory.Quantifiers
 import Telos.Solver.EqBuild
@@ -17,6 +18,7 @@ import Telos.Solver.Cnf
 import Telos.Solver.SatProof
 import Telos.Solver.DtLemma
 import Telos.Solver.SetsLemma
+import Telos.Solver.ArraysLemma
 import Telos.Solver.StringsLemma
 import Telos.Solver.QuantLemma
 import Telos.Solver.Theory.Arith.Solver
@@ -85,6 +87,18 @@ def enabledTheories (logic : String) : Except String (List Theory) := do
     | .THEORY_QUANTIFIERS => l.quantified
   return Theory.all.filter on
 
+/-- The options of arrays that the logic decides (`SetDefaults`): whether
+uninterpreted sorts belong to arrays (with arrays, in a logic that is
+quantifier-free or has no UF), whether to split on indices eagerly (not with
+UF and arithmetic, quantifier-free), and whether to optimize linear arrays (not
+when models are produced). -/
+def arraysOptionsOf (logic : String) (models : Bool) : Bool × Bool × Bool :=
+  match Preprocess.Logic.parse logic with
+  | .ok l =>
+    let l := l.widen
+    (l.arrays && (!l.quantified || !l.uf), !(!l.quantified && l.arrays && l.uf && l.arith), !models)
+  | .error _ => (false, true, !models)
+
 /-- The linear solver's options of a logic (`SetDefaults`). -/
 def arithOptionsOf (logic : String) : Arith.Options :=
   match Preprocess.Logic.parse logic with
@@ -127,6 +141,13 @@ structure Config where
   theories : List Theory
   /-- cvc5's `theoryof-mode` is `term` (`PPOptions.termBased`). -/
   termBased : Bool := false
+  /-- Uninterpreted sorts belong to arrays rather than UF
+  (`Env::setUninterpretedSortOwner`, `arraysOptionsOf`). -/
+  usortArrays : Bool := false
+  /-- The theory of arrays' `--arrays-eager-index` and
+  `--arrays-optimize-linear` (`arraysOptionsOf`). -/
+  arraysEagerIndex : Bool := true
+  arraysOptLinear : Bool := true
   /-- Also record the central equality engine's notifications
   (`-o theory-events-ee`). -/
   eeEvents : Bool := false
@@ -183,7 +204,7 @@ def isBooleanTermSkolem (t : Node) : Bool :=
 /-- The theory that owns a term (`Env::theoryOf`): Boolean term skolems belong
 to UF. -/
 def Config.theoryOf (c : Config) (t : Node) : Theory :=
-  let T := Theory.ofTheoryId (Preprocess.ppTheoryOf c.termBased t)
+  let T := Theory.ofTheoryId (Preprocess.ppTheoryOf c.termBased t c.usortArrays)
   if T == .THEORY_BOOL && isBooleanTermSkolem t then .THEORY_UF else T
 
 /-- The theories are solved: they are among UF and datatypes, and the logic is
@@ -209,6 +230,9 @@ def Config.dtSolver (c : Config) : Bool := c.theories.contains .THEORY_DATATYPES
 
 /-- The theory of sets is enabled, and solved (`Telos/Solver/Theory/Sets.lean`). -/
 def Config.setsSolver (c : Config) : Bool := c.theories.contains .THEORY_SETS
+
+/-- The theory of arrays is enabled, and solved (`Telos/Solver/Theory/Arrays.lean`). -/
+def Config.arraysSolver (c : Config) : Bool := c.theories.contains .THEORY_ARRAYS
 
 /-- The theory of strings is enabled (`Telos/Solver/Theory/Strings.lean`, in
 progress). -/
@@ -284,6 +308,8 @@ structure Saved where
   dtHead : Nat
   setsFacts : Nat
   setsHead : Nat
+  arraysFacts : Nat
+  arraysHead : Nat
   stringsFacts : Nat
   stringsHead : Nat
   arithFacts : Nat
@@ -300,6 +326,7 @@ structure Saved where
   arithShared : Nat
   setsShared : Nat
   stringsShared : Nat
+  atomRequests : Nat
   deriving Inhabited
 
 /-- An undo entry of the shared terms database and the propagation marks (cvc5's
@@ -383,6 +410,9 @@ structure State where
   next to process. -/
   setsFacts : Array Node := #[]
   setsHead : Nat := 0
+  /-- The facts asserted to the theory of arrays, and the next to process. -/
+  arraysFacts : Array Node := #[]
+  arraysHead : Nat := 0
   /-- The facts asserted to the theory of strings, and the next to process. -/
   stringsFacts : Array Node := #[]
   stringsHead : Nat := 0
@@ -472,6 +502,10 @@ became active (its local assertions). -/
   setsShared : Array Node := #[]
   /-- The shared terms of the theory of strings (`shared_terms_begin`). -/
   stringsShared : Array Node := #[]
+  /-- The atoms requested for theories (`AtomRequests`, context dependent): when
+the first, a literal of the SAT solver, is asserted, the second is asserted to
+the theory too, with the polarity of the literal (`ensureLemmaAtoms`). -/
+  atomRequests : Array (Node × Node × Theory) := #[]
   /-- The lemmas the builtin theory sent (the combination splits), rewritten
   (its inference manager's cache). -/
   builtinLemmas : Std.HashSet Key := {}
@@ -519,9 +553,11 @@ def eeCtx : EngineM EE.Ctx := do
   let asg := (← get).assignment
   let dt := (← read).dtSolver
   let sets := (← read).setsSolver
+  let arrs := (← read).arraysSolver
   let strs := (← read).stringsSolver
   let ord := (← read).order
-  let base : EE.Ctx := { congruenceKinds := fun k => UF.congruenceKind k || (dt && DT.congruenceKind k) ||
+  let base : EE.Ctx := { congruenceKinds := fun k => UF.congruenceKind k || (arrs && Arrays.congruenceKind k) ||
+                                                     (dt && DT.congruenceKind k) ||
                                                      (sets && Sets.congruenceKind k) ||
                                                      (strs && Strings.congruenceKind k),
                          interpretedKinds := fun k => strs && Strings.interpretedKind k,
@@ -530,10 +566,11 @@ def eeCtx : EngineM EE.Ctx := do
                          declOrder := (← read).declOrder, order := (← read).order }
   -- the theories' handlers, in the order of their ids
   let onNote := fun n ee =>
+    let ee := if arrs then Arrays.onNote base n ee else ee
     let ee := if dt then DT.onNote base n ee else ee
     let ee := if sets then Sets.onNote base n ee else ee
     if strs then Strings.onNote base n ee else ee
-  return if dt || sets || strs then { base with onNote } else base
+  return if arrs || dt || sets || strs then { base with onNote } else base
 
 /-- Run an operation of the equality engine, and take its notes. -/
 def runEE (x : EE.EEM α) : EngineM (α × Array EE.Note) := do
@@ -570,10 +607,14 @@ def propagate (T : Theory) (lit : Node) : EngineM Unit := do
   modify fun s => { s with propagated := s.propagated.push lit }
 
 /-- The key of a literal in the record of the literals given to theories
-(`markPropagation`): the central equality engine's theories share one record;
-arithmetic has its own (its unary-`and` wrapper cannot be a literal). -/
+(`markPropagation`, by `theoryExpPropagation`): the theories that explain by
+the central equality engine share one record; arithmetic and arrays, which
+explain their own (`Theory::expUsingCentralEqualityEngine`), have their own
+(their unary-`and` and unary-`or` wrappers cannot be literals). -/
 def markKey (T : Theory) (lit : Node) : Key :=
-  if T == .THEORY_ARITH then ⟨Node.mkNode .AND #[lit]⟩ else ⟨lit⟩
+  if T == .THEORY_ARITH then ⟨Node.mkNode .AND #[lit]⟩
+  else if T == .THEORY_ARRAYS then ⟨Node.mkNode .OR #[lit]⟩
+  else ⟨lit⟩
 
 /-- An equality literal with its sides swapped. -/
 def flipEq : Node → Node
@@ -618,6 +659,7 @@ def assertShared (T : Theory) (lit : Node) : EngineM Unit := do
                              sharedLog := s.sharedLog.push (.sharedArith ⟨norm⟩) }
   if T == .THEORY_DATATYPES then modify fun s => { s with dtFacts := s.dtFacts.push norm }
   if T == .THEORY_SETS then modify fun s => { s with setsFacts := s.setsFacts.push norm }
+  if T == .THEORY_ARRAYS then modify fun s => { s with arraysFacts := s.arraysFacts.push norm }
   if T == .THEORY_STRINGS then modify fun s => { s with stringsFacts := s.stringsFacts.push norm }
   if T == .THEORY_ARITH then modify fun s => { s with arithFacts := s.arithFacts.push norm }
 
@@ -688,6 +730,7 @@ def processNotes (notes : Array EE.Note) : EngineM Unit := do
                 | none => (pp >>= EE.lemmaOfStringsFrom lem id).toOption)
             | none => pure (Thunk.mk fun _ => StringsLemma.prove id lem { ord with fresh })
           else if T == .THEORY_SETS then pure (Thunk.mk fun _ => SetsLemma.prove id lem ord)
+          else if T == .THEORY_ARRAYS then pure (Thunk.mk fun _ => ArraysLemma.prove id lem)
           else pure (Thunk.mk fun _ => DtLemma.prove id lem)
         modify fun s => { s with satLemmaQueue := s.satLemmaQueue.push (lem, false, none, proof),
                                  outputUsed := true, lemmasAdded := true }
@@ -703,6 +746,8 @@ def processNotes (notes : Array EE.Note) : EngineM Unit := do
         assertShared .THEORY_ARITH lit
       else if tag == Theory.THEORY_STRINGS.tag && (← read).stringsSolver then
         assertShared .THEORY_STRINGS lit
+      else if tag == Theory.THEORY_ARRAYS.tag && (← read).arraysSolver then
+        assertShared .THEORY_ARRAYS lit
     | .conflict T id exp =>
       emit (.conflict (← level) T id exp)
       if (← read).satMode then
@@ -862,7 +907,8 @@ def withArith (x : Arith.ArithM α) : EngineM α := do
   return a
 
 /-- The theory that owns a type (`Theory::theoryOf(TypeNode)`). -/
-def typeTheory (T : TypeNode) : Theory := Theory.ofTheoryId T.theoryId
+def Config.typeTheory (c : Config) (T : TypeNode) : Theory :=
+  Theory.ofTheoryId (Preprocess.typeTheoryOf c.usortArrays T)
 
 /-- Whether a type is finite (`Env::isFiniteType`), for the types telos's
 solvers handle. -/
@@ -881,7 +927,7 @@ def isAlreadyVisited (c : Config) (visited : Nat) (cur parent : Node) : Bool :=
     let pt := c.theoryOf parent
     if !hasTheory visited pt then false
     else match cur.typeHint with
-      | some T => if ct == pt && !isFiniteType T then true else hasTheory visited (typeTheory T)
+      | some T => if ct == pt && !isFiniteType T then true else hasTheory visited (c.typeTheory T)
       | none => ct == pt
 
 /-- `PreRegisterVisitor::alreadyVisited`. -/
@@ -949,7 +995,9 @@ def preNotifySharedFact (atom : Node) : EngineM Unit := do
       if sets then modify fun s => { s with setsShared := s.setsShared.push term }
       let strs := T == .THEORY_STRINGS && (← read).stringsSolver
       if strs then modify fun s => { s with stringsShared := s.stringsShared.push term }
-      if (T == .THEORY_UF || T == .THEORY_DATATYPES || arith || sets || strs) then
+      let arrs := T == .THEORY_ARRAYS && (← read).arraysSolver
+      if arrs then withEE (Arrays.notifySharedTerm term)
+      if (T == .THEORY_UF || T == .THEORY_DATATYPES || arith || sets || strs || arrs) then
         withEE (EE.addTriggerTerm term T.tag)
     -- `SharedTermsDatabase::markNotified`: the trigger terms again
     if newly != 0 then
@@ -973,7 +1021,7 @@ def exCtx : EngineM EE.ExCtx := do
 
 /-- `Theory::assertFact`, via `TheoryEngine::assertFact`: the literal is given
 to the theory of its atom. -/
-def assertFact (lit : Node) (fromSat : Bool := true) (to : Option Theory := none) : EngineM Unit := do
+partial def assertFact (lit : Node) (fromSat : Bool := true) (to : Option Theory := none) : EngineM Unit := do
   let (atom, _) := atomOf lit
   let c ← read
   if !isTheoryAtom c atom then return
@@ -994,19 +1042,41 @@ def assertFact (lit : Node) (fromSat : Bool := true) (to : Option Theory := none
   if T == .THEORY_UF then modify fun s => { s with ufFacts := s.ufFacts.push lit }
   if T == .THEORY_DATATYPES then modify fun s => { s with dtFacts := s.dtFacts.push lit }
   if T == .THEORY_SETS then modify fun s => { s with setsFacts := s.setsFacts.push lit }
+  if T == .THEORY_ARRAYS then modify fun s => { s with arraysFacts := s.arraysFacts.push lit }
   if T == .THEORY_STRINGS then modify fun s => { s with stringsFacts := s.stringsFacts.push lit }
   if T == .THEORY_ARITH then modify fun s => { s with arithFacts := s.arithFacts.push lit }
   if T == .THEORY_QUANTIFIERS then modify fun s => { s with quantFacts := s.quantFacts.push lit }
   -- an equality goes to the shared solver too (`THEORY_BUILTIN`), unless its
-  -- theory uses the central equality engine (it is marked already): asserted
-  -- to the equality engine now (`SharedTermsDatabase::assertShared`)
-  if fromSat && c.sharing && atom.getKind == .EQUAL && T == .THEORY_ARITH then
+  -- theory explains by the central equality engine (it is marked already):
+  -- asserted to the equality engine now (`SharedTermsDatabase::assertShared`)
+  if fromSat && c.sharing && atom.getKind == .EQUAL && (T == .THEORY_ARITH || T == .THEORY_ARRAYS) then
     let k : Key := ⟨lit⟩
     if !(← get).markedBuiltin.contains k then
       modify fun s => { s with markedBuiltin := s.markedBuiltin.insert k,
                                sharedLog := s.sharedLog.push (.markedBuiltin k) }
       let (_, pol) := atomOf lit
       withEE (do let _ ← EE.assertEquality atom pol lit)
+  -- a literal of arrays that is not an equality (a read of Booleans), which
+  -- arrays may assert to the central equality engine, is the SAT solver's for
+  -- `THEORY_BUILTIN` too (its explanation is the literal itself)
+  if fromSat && c.sharing && atom.getKind != .EQUAL && T == .THEORY_ARRAYS then
+    let k : Key := ⟨lit⟩
+    if !(← get).markedBuiltin.contains k then
+      modify fun s => { s with markedBuiltin := s.markedBuiltin.insert k,
+                               sharedLog := s.sharedLog.push (.markedBuiltin k) }
+  -- the atoms requested on this one (`d_atomRequests`): asserted to their
+  -- theories, and to the shared solver (`THEORY_BUILTIN`)
+  if fromSat && c.sharing && atom.getKind == .EQUAL then
+    let (_, pol) := atomOf lit
+    for (trig, a, T') in (← get).atomRequests do
+      if trig != atom then continue
+      let toAssert := if pol then a else Node.notNode a
+      assertFact toAssert (fromSat := false) (to := some T')
+      let k : Key := ⟨toAssert⟩
+      if !(← get).markedBuiltin.contains k && !(← get).inConflict then
+        modify fun s => { s with markedBuiltin := s.markedBuiltin.insert k,
+                                 sharedLog := s.sharedLog.push (.markedBuiltin k) }
+        withEE (do let _ ← EE.assertEquality a pol toAssert)
 
 /-- The SAT solver assigns `lit` and asserts it. -/
 def assign (lit : Node) : EngineM Unit := do
@@ -1024,9 +1094,9 @@ instance : Inhabited Key := ⟨⟨default⟩⟩
 def pushLevel : EngineM Unit :=
   modify fun s =>
     let sv : Saved := ⟨s.assignTrail.size, s.preregLog.size, s.ufFacts.size, s.ufHead,
-      s.dtFacts.size, s.dtHead, s.setsFacts.size, s.setsHead, s.stringsFacts.size, s.stringsHead, s.arithFacts.size, s.arithHead, s.factsAsserted, s.inConflict, s.theoryConflict, s.propagated.size, s.asserted.size,
+      s.dtFacts.size, s.dtHead, s.setsFacts.size, s.setsHead, s.arraysFacts.size, s.arraysHead, s.stringsFacts.size, s.stringsHead, s.arithFacts.size, s.arithHead, s.factsAsserted, s.inConflict, s.theoryConflict, s.propagated.size, s.asserted.size,
       s.sharedLog.size, s.registerLog.size, s.skActive.size, s.ufFunctionTerms.size, s.arithShared.size,
-      s.setsShared.size, s.stringsShared.size⟩
+      s.setsShared.size, s.stringsShared.size, s.atomRequests.size⟩
     { s with saved := s.saved.push sv, level := s.level + 1, ee := EE.push s.ee, arith := s.arith.push,
              nl := s.nl.push,
              quant := { s.quant with st := s.quant.st.push },
@@ -1292,6 +1362,7 @@ def popTo (k : Nat) : EngineM Unit := do
              arithShared := s.arithShared.shrink sv.arithShared,
              setsShared := s.setsShared.shrink sv.setsShared,
              stringsShared := s.stringsShared.shrink sv.stringsShared,
+             atomRequests := s.atomRequests.shrink sv.atomRequests,
              skActiveSet := gone.foldl (·.erase ⟨·⟩) s.skActiveSet }
   modify fun s => { s with
     assignment := asg, assignTrail := s.assignTrail.shrink sv.assignTrail,
@@ -1299,6 +1370,7 @@ def popTo (k : Nat) : EngineM Unit := do
     ufFacts := s.ufFacts.shrink sv.ufFacts, ufHead := sv.ufHead,
     dtFacts := s.dtFacts.shrink sv.dtFacts, dtHead := sv.dtHead,
     setsFacts := s.setsFacts.shrink sv.setsFacts, setsHead := sv.setsHead,
+    arraysFacts := s.arraysFacts.shrink sv.arraysFacts, arraysHead := sv.arraysHead,
     stringsFacts := s.stringsFacts.shrink sv.stringsFacts, stringsHead := sv.stringsHead,
     arithFacts := s.arithFacts.shrink sv.arithFacts, arithHead := sv.arithHead,
     factsAsserted := sv.factsAsserted, inConflict := sv.inConflict,
@@ -1576,6 +1648,9 @@ partial def theoryPreRegister (T : Theory) (t : Node) : EngineM Unit := do
       modify fun s => { s with ufFunctionTerms := s.ufFunctionTerms.push t }
   if T == .THEORY_DATATYPES && (← read).dtSolver then withEE (DT.preRegisterTerm t)
   if T == .THEORY_SETS && (← read).setsSolver then withEE (Sets.preRegisterTerm t)
+  if T == .THEORY_ARRAYS && (← read).arraysSolver then
+    withEE (Arrays.preRegisterTerm t)
+    arraysDecisions
   if T == .THEORY_QUANTIFIERS && (← read).quantSolver && t.getKind == .FORALL then
     quantRun (Quant.preRegister t)
   if T == .THEORY_STRINGS && (← read).stringsSolver then
@@ -1600,7 +1675,7 @@ partial def visitPrereg (cur parent : Node) : EngineM Unit := do
     let pt := c.theoryOf parent
     ths := ths.push pt
     match cur.typeHint with
-    | some T => if ct != pt || isFiniteType T then ths := ths.push (typeTheory T)
+    | some T => if ct != pt || isFiniteType T then ths := ths.push (c.typeTheory T)
     | none => pure ()
   for T in ths do
     if !hasTheory visited T then
@@ -1655,7 +1730,7 @@ partial def sharedVisit (atom : Node) : EngineM Unit := do
         let pt := c.theoryOf parent
         ths := ths.push pt
         match cur.typeHint with
-        | some T => if ct != pt || isFiniteType T then ths := ths.push (typeTheory T)
+        | some T => if ct != pt || isFiniteType T then ths := ths.push (c.typeTheory T)
         | none => pure ()
       for T in ths do
         if !hasTheory vis T then
@@ -1834,9 +1909,50 @@ partial def satLemma (lem : Node) (isConflict : Bool) (kind : Option Pending) (p
       | some k => if c.decision != .internal then modify fun s => { s with skDefs := s.skDefs.insert ⟨k⟩ F }
       | none => modify fun s => { s with decisionQueue := s.decisionQueue.push F }
 
+/-- `PropEngine::ensureLiteral`: the literal preprocessed
+(`getPreprocessedTerm`: term formula removal and the theories' preprocessing,
+`lemmaPreprocess`), the lemmas of its skolems asserted
+(`THEORY_PP_SKOLEM_LEM`, as `satLemma` asserts a lemma's), and the preprocessed
+literal given a SAT literal; it is returned. Without the preprocessing, an
+`ite` of the literal would be a term of arithmetic with no definition (and
+any value in the model). -/
+partial def ensureLiteralPP (n : Node) : EngineM Node := do
+  let c ← read
+  let (f, skLems, _) ← lemmaPreprocess n
+  for (F, q) in skLems do
+    let ssrc ← newSatSource (.lemma (Thunk.pure (q.map (F, ·))))
+    modify fun s => { s with srcLabels := s.srcLabels.insert ssrc "a skolem's lemma of a literal" }
+    withCnf (Cnf.convertAndAssert (cnfHostWith notifySatLiteral c) F false (src := ssrc))
+    match skolemOfDefinition F with
+    | some k => if c.decision != .internal then modify fun s => { s with skDefs := s.skDefs.insert ⟨k⟩ F }
+    | none => modify fun s => { s with decisionQueue := s.decisionQueue.push F }
+  withCnf (Cnf.ensureLiteral (cnfHostWith notifySatLiteral c) f)
+  return f
+
+/-- The decisions the theory of arrays requested (eager index splitting):
+each equality gets a SAT literal, preprocessed (`Valuation::ensureLiteral`),
+with the preferred phase `true` (`preferPhase`), and joins the theory's
+queue of decision requests. -/
+partial def arraysDecisions : EngineM Unit := do
+  let c ← read
+  let q ← modifyGet fun s =>
+    (s.ee.arrays.pendingDecisions, { s with ee := { s.ee with arrays := { s.ee.arrays with pendingDecisions := #[] } } })
+  for eq in q do
+    -- (rewritten, with cvc5's orientation, as `ensureLiteral` preprocesses it)
+    let e := Telos.rewrite eq c.order
+    let ids := (← get).ee.nodeIds
+    let e := if c.cvc5Order then orientEqs ids e c.declOrder else e
+    if c.satMode then
+      let lit ← ensureLiteralPP e
+      emit (.phase (← level) lit true)
+      withCnf (Cnf.preferPhase lit true)
+      modify fun s => { s with ee := { s.ee with arrays := { s.ee.arrays with decisions := s.ee.arrays.decisions.push lit } } }
+    else emit (.phase (← level) e true)
+
 /-- `TheoryEngine::lemma`, after the event: the lemma, preprocessed (rewritten),
 goes to the CNF stream, which preregisters its new atoms. -/
 partial def flushLemmas : EngineM Unit := do
+  arraysDecisions
   if (← read).satMode then
     repeat
       let q ← modifyGet fun s => (s.satLemmaQueue, { s with satLemmaQueue := #[] })
@@ -1868,26 +1984,6 @@ end
 
 /-- The engine as the CNF stream's host. -/
 def cnfHost (c : Config) : Cnf.Host (StateT Cnf.State EngineM) := cnfHostWith notifySatLiteral c
-
-/-- `PropEngine::ensureLiteral`: the literal preprocessed
-(`getPreprocessedTerm`: term formula removal and the theories' preprocessing,
-`lemmaPreprocess`), the lemmas of its skolems asserted
-(`THEORY_PP_SKOLEM_LEM`, as `satLemma` asserts a lemma's), and the preprocessed
-literal given a SAT literal; it is returned. Without the preprocessing, an
-`ite` of the literal would be a term of arithmetic with no definition (and
-any value in the model). -/
-def ensureLiteralPP (n : Node) : EngineM Node := do
-  let c ← read
-  let (f, skLems, _) ← lemmaPreprocess n
-  for (F, q) in skLems do
-    let ssrc ← newSatSource (.lemma (Thunk.pure (q.map (F, ·))))
-    modify fun s => { s with srcLabels := s.srcLabels.insert ssrc "a skolem's lemma of a literal" }
-    withCnf (Cnf.convertAndAssert (cnfHostWith notifySatLiteral c) F false (src := ssrc))
-    match skolemOfDefinition F with
-    | some k => if c.decision != .internal then modify fun s => { s with skDefs := s.skDefs.insert ⟨k⟩ F }
-    | none => modify fun s => { s with decisionQueue := s.decisionQueue.push F }
-  withCnf (Cnf.ensureLiteral (cnfHost c) f)
-  return f
 
 /-- `TheoryPreregistrar::notifyBacktrack`: the atoms preregistered above the
 current level are preregistered again, at it, the latest first. -/
@@ -2173,6 +2269,16 @@ def theoryCheck (T : Theory) (e : Effort) : EngineM Unit := do
       modify fun s => { s with stringsHead := s.stringsHead + 1 }
       withEEF (Strings.assertFact fact)
     if !(← get).inConflict then stringsPostCheck (e == .full)
+  if T == .THEORY_ARRAYS && (← read).arraysSolver then
+    repeat
+      let s ← get
+      if s.inConflict || s.arraysHead ≥ s.arraysFacts.size then break
+      let fact := s.arraysFacts[s.arraysHead]!
+      modify fun s => { s with arraysHead := s.arraysHead + 1 }
+      withEEF (Arrays.assertFact fact)
+    if e == .full && !(← get).inConflict then
+      let ops : Arrays.Ops EngineM := { run := fun x => withEEF x }
+      Arrays.postCheck ops
   if T == .THEORY_SETS && (← read).setsSolver then
     repeat
       let s ← get
@@ -2377,12 +2483,101 @@ def setsCarePairs : EngineM (Array (Node × Node)) := do
     | t@(.app (.kind .SET_CHOOSE) _) => some (Kind.SET_CHOOSE, t.typeHint)
     | _ => none) fun t => t.getKind == .SET_MEMBER
 
+/-- `TheoryArith::getCandidateModelValue`, for the care graph of arrays: the
+value of an arithmetic term in the model the nonlinear extension repaired, or
+in the linear solver's assignment; none for the other terms. -/
+def candidateValue (t : Node) : EngineM (Option Node) := do
+  let isInt := t.typeHint == some .integer
+  if !(isInt || t.typeHint == some .real) || !(← read).arithSolver then return none
+  let mk (q : Rat) : Node := if isInt then .const (.integer q.floor) else .const (.rational q)
+  if let some m := (← get).nlModel then
+    let vals : Std.HashMap Key Rat := m.foldl (fun h (n, q) => h.insert ⟨n⟩ q) {}
+    if let some q := Arith.valueIn vals t then return some (mk q)
+  return (← withArith (Arith.candidateValue t)).map mk
+
+/-- `TheoryArrays::checkPair`: the pair of the indices of two reads, unless
+the reads or their indices are known equal or disequal, their arrays cannot
+become equal, or the indices are disequal in the model. -/
+def arraysCheckPair (r1 r2 : Node) : EngineM (Array (Node × Node)) := do
+  let ee := (← get).ee
+  let tag := Theory.THEORY_ARRAYS.tag
+  let (.app _ #[a1, x], .app _ #[a2, y]) := (r1, r2) | return #[]
+  if ee.nodeIds.contains ⟨x⟩ && ee.nodeIds.contains ⟨y⟩ && ((← eeAreEqual x y) || (← eeAreDisequal x y)) then
+    return #[]
+  if ← eeAreEqual r1 r2 then return #[]
+  if a1 != a2 then
+    if a1.typeHint != a2.typeHint || (← eeAreDisequal a1 a2) then return #[]
+    if ee.arrays.mayRep a1 != ee.arrays.mayRep a2 then return #[]
+  let some ys := eeTriggerRep? ee y tag | return #[]
+  let some xs := eeTriggerRep? ee x tag | return #[]
+  match ← equalityStatus xs ys with
+  | .isFalse | .falseInModel => return #[]
+  | _ => return #[(xs, ys)]
+
+/-- `TheoryArrays::computeCareGraph`: the first pair of shared arrays whose
+equality is unknown; else, with other shared terms, the pairs of reads whose
+indices may be equal: those with the same value in the model (`d_constReads`,
+by the value of a shared index, a scratch copy), or, for an index without a
+value, all. -/
+def arraysCarePairs : EngineM (Array (Node × Node)) := do
+  let a := (← get).ee.arrays
+  let sh := a.sharedArrays
+  for i in [0:sh.size] do
+    for j in [i+1:sh.size] do
+      let (x, y) := (sh[i]!, sh[j]!)
+      if x.typeHint != y.typeHint then continue
+      -- (arrays' `getEqualityStatus`, the default: by the equality engine)
+      if (← eeAreEqual x y) || (← eeAreDisequal x y) then continue
+      return #[(x, y)]
+  if !a.sharedTerms then return #[]
+  let tag := Theory.THEORY_ARRAYS.tag
+  let mut out := #[]
+  let mut constReads := a.constReads
+  for r1 in a.reads do
+    let .app _ #[_, x] := r1 | continue
+    let some xs := eeTriggerRep? (← get).ee x tag | continue
+    let xv ← if xs.isConst then pure (some xs) else candidateValue xs
+    match xv with
+    | some v =>
+      match constReads.get? ⟨v⟩ with
+      | none => constReads := constReads.insert ⟨v⟩ #[r1]
+      | some l =>
+        for r2 in l do out := out ++ (← arraysCheckPair r1 r2)
+        constReads := constReads.insert ⟨v⟩ (l.push r1)
+    | none =>
+      for r2 in a.reads do out := out ++ (← arraysCheckPair r1 r2)
+      for r2 in a.constReadsList do out := out ++ (← arraysCheckPair r1 r2)
+  return out
+
 /-- `TheoryStrings::computeCareGraph`: its function terms, by operator. -/
 def stringsCarePairs : EngineM (Array (Node × Node)) := do
   -- (by operator, and owner type, `getOwnerStringType`)
   carePairsOf .THEORY_STRINGS (← get).ee.strings.functionTerms fun t =>
     let owner := if t.getKind == .SEQ_UNIT then t.typeHint else (t.getChildren[0]?.bind Node.typeHint)
     some (t.getOperator?, owner, t.getChildren.size)
+
+/-- `TheoryEngine::ensureLemmaAtoms` of the equality `eq0` of a split for the
+theory `T`: the equality (with its sides in node order) is asserted to `T` now
+if its rewrite is a constant, or if its rewrite is a SAT literal with a value;
+otherwise, if the theory would not get it (its rewrite is another atom, or it
+belongs to another theory), it is requested on its rewrite. -/
+def ensureLemmaAtoms (eq0 : Node) (T : Theory) : EngineM Unit := do
+  let c ← read
+  let .app (.kind .EQUAL) #[l, r] := eq0 | return
+  let ids := (← get).ee.nodeIds
+  let eq := if idLt c ids r l then Node.eqNode r l else eq0
+  let norm := Telos.rewrite eq0 c.order
+  if norm == Node.mkTrue then return ← assertFact eq (fromSat := false) (to := some T)
+  if norm == Node.mkFalse then return ← assertFact (Node.notNode eq) (fromSat := false) (to := some T)
+  let .app (.kind .EQUAL) #[nl, nr] := norm | return
+  let eq := if nl == eq.getChildren[1]! && nr == eq.getChildren[0]! then norm else eq
+  match (← get).assignment.get? ⟨norm⟩ with
+  | some v =>
+    if (← get).registered.contains ⟨norm⟩ then
+      return ← assertFact (if v then eq else Node.notNode eq) (fromSat := false) (to := some T)
+  | none => pure ()
+  if norm != eq || c.theoryOf eq != T then
+    modify fun s => { s with atomRequests := s.atomRequests.push (norm, eq, T) }
 
 /-- `CombinationCareGraph::combineTheories`: the care pairs of the parametric
 theories (UF and datatypes: arithmetic is not parametric, its model only
@@ -2396,6 +2591,8 @@ def combineTheories : EngineM Unit := do
   for (a, b) in ← ufCarePairs do pairs := pairs.push (Theory.all.idxOf .THEORY_UF, a, b)
   if c.dtSolver then
     for (a, b) in ← dtCarePairs do pairs := pairs.push (Theory.all.idxOf .THEORY_DATATYPES, a, b)
+  if c.arraysSolver then
+    for (a, b) in ← arraysCarePairs do pairs := pairs.push (Theory.all.idxOf .THEORY_ARRAYS, a, b)
   if c.setsSolver then
     for (a, b) in ← setsCarePairs do pairs := pairs.push (Theory.all.idxOf .THEORY_SETS, a, b)
   if c.stringsSolver then
@@ -2411,11 +2608,14 @@ def combineTheories : EngineM Unit := do
   for p in sorted do
     if seen.contains p then continue
     seen := seen.push p
-    let (_, a, b) := p
+    let (ti, a, b) := p
     let eq := Node.eqNode a b
     let lem := Node.mkNode .OR #[eq, Node.notNode eq]
     let r := Telos.rewrite lem c.order
     if (← get).builtinLemmas.contains ⟨r⟩ then continue
+    -- `SharedSolver::sendLemma`: the atoms of the split for the care pair's
+    -- theory (`ensureLemmaAtoms`), then the lemma
+    ensureLemmaAtoms eq (Theory.all[ti]?.getD .THEORY_UF)
     modify fun s => { s with builtinLemmas := s.builtinLemmas.insert ⟨r⟩, outputUsed := true, lemmasAdded := true }
     emit (.lemma (← level) .THEORY_BUILTIN "COMBINATION_SPLIT" lem)
     if c.satMode then
@@ -2509,7 +2709,7 @@ def solve (lits : List Node) : EngineM Answer := do
   modify fun s => { s with registered := (s.registered.insert ⟨Node.mkTrue⟩).insert ⟨Node.mkFalse⟩ }
   let ctx ← eeCtx
   let c ← read
-  modify fun s => { s with ee := { EE.init ctx with dt := { enabled := c.dtSolver }, sets := { enabled := c.setsSolver }, strings := { enabled := c.stringsSolver } } }
+  modify fun s => { s with ee := { EE.init ctx with dt := { enabled := c.dtSolver }, sets := { enabled := c.setsSolver }, strings := { enabled := c.stringsSolver }, arrays := { enabled := c.arraysSolver, eagerIndex := c.arraysEagerIndex, optLinear := c.arraysOptLinear } } }
   if lits.contains Node.mkFalse then
     modify fun s => { s with cert := .ok (#[Node.mkFalse], .symm (.assume 0)) }
     return .unsat
@@ -2658,7 +2858,7 @@ def replay (c : Config) (inputs : List Input) : Array Event × Nat :=
   let c := { c with replaying := true }
   let act : EngineM Unit := do
     let ctx ← eeCtx
-    modify fun s => { s with ee := { EE.init ctx with dt := { enabled := c.dtSolver }, sets := { enabled := c.setsSolver }, strings := { enabled := c.stringsSolver } } }
+    modify fun s => { s with ee := { EE.init ctx with dt := { enabled := c.dtSolver }, sets := { enabled := c.setsSolver }, strings := { enabled := c.stringsSolver }, arrays := { enabled := c.arraysSolver, eagerIndex := c.arraysEagerIndex, optLinear := c.arraysOptLinear } } }
     for i in inputs do replayInput i
   let st := ((act.run c).run {}).2
   (st.events, st.unverifiedExplains)

@@ -65,6 +65,10 @@ inductive SkolemId where
   /-- `@strings_deq_diff`, of two sequences `s` and `t`: a position where they
   differ. -/
   | STRINGS_DEQ_DIFF
+  /-- `(@array_deq_diff a b)`, with cache values `a` and `b`, two arrays: an
+  index at which they differ when they do (the theory of arrays' `ARRAYS_EXT`,
+  `SkolemCache::getExtIndexSkolem`). -/
+  | ARRAY_DEQ_DIFF
   deriving DecidableEq, Repr, Inhabited, Hashable, Ord
 
 namespace SkolemId
@@ -80,7 +84,8 @@ def all : List SkolemId := [.PURIFY, .INT_DIV_BY_ZERO, .MOD_BY_ZERO, .DIV_BY_ZER
   .STRINGS_OCCUR_INDEX_RE,
   .STRINGS_REPLACE_ALL_RESULT,
   .STRINGS_REPLACE_RE_ALL_RESULT,
-  .STRINGS_DEQ_DIFF]
+  .STRINGS_DEQ_DIFF,
+  .ARRAY_DEQ_DIFF]
 
 /-- The number of cache values of a skolem with this identifier. -/
 def numCacheVals : SkolemId → Nat
@@ -88,6 +93,7 @@ def numCacheVals : SkolemId → Nat
   | .INT_DIV_BY_ZERO | .MOD_BY_ZERO | .DIV_BY_ZERO => 0
   | .SETS_DEQ_DIFF => 2
   | .STRINGS_DEQ_DIFF => 2
+  | .ARRAY_DEQ_DIFF => 2
   | .QUANTIFIERS_SKOLEMIZE => 2
   | .RE_UNFOLD_POS_COMPONENT => 3
   | .STRINGS_STOI_RESULT => 1
@@ -115,6 +121,7 @@ def name : SkolemId → String
   | .DIV_BY_ZERO => "@div_by_zero"
   | .SETS_DEQ_DIFF => "@sets_deq_diff"
   | .STRINGS_DEQ_DIFF => "@strings_deq_diff"
+  | .ARRAY_DEQ_DIFF => "@array_deq_diff"
   | .QUANTIFIERS_SKOLEMIZE => "@quantifiers_skolemize"
   | .RE_UNFOLD_POS_COMPONENT => "@re_unfold_pos_component"
   | .STRINGS_STOI_RESULT => "@strings_stoi_result"

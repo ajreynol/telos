@@ -3,6 +3,7 @@ import Telos.Solver.EqualityEngine
 import Telos.Solver.EqProof
 import Telos.Solver.Theory.DtType
 import Telos.Solver.StringsCore
+import Telos.Solver.ArraysLemma
 
 /-!
 # Equality proofs from the equality engine
@@ -204,7 +205,7 @@ mutual
         -- are the edge's reason; else any)
         let derivs := cands.flatMap fun conc =>
           (ee.dt.facts.getD ⟨conc⟩ [] ++ ee.sets.facts.getD ⟨conc⟩ [] ++
-            ee.strings.facts.getD ⟨conc⟩ []).map (conc, ·)
+            ee.arrays.facts.getD ⟨conc⟩ [] ++ ee.strings.facts.getD ⟨conc⟩ []).map (conc, ·)
         let ordered := derivs.filter (·.2.2 == edge.reason) ++ derivs.filter (·.2.2 != edge.reason)
         if let some (conc, id, exp) := ordered.head? then
           let p ← proveFact C conc id exp
@@ -360,7 +361,41 @@ mutual
   partial def proveFact (C : BuildCtx) (conc : Node) (id : String) (exp : Node) : BuildM EqProof := do
     if C.active.contains conc then throw "an internal fact that its own premises need"
     let C := { C with active := conc :: C.active }
+    -- `(c, true)` from the implication `(=> exp c)` that the rule `r` proves
+    -- under the assumption `exp` (`ArraysLemma.underRule`), and the proof of
+    -- `exp` in the engine: the implication with `exp` replaced by `true`,
+    -- rewritten, is the rewrite of `c`
+    let byRule (r : Eo.CRule) (args : List Node) : BuildM EqProof := do
+      let some pL := ArraysLemma.underRule exp conc r args | throw s!"an internal fact of {id} without a proof"
+      let L := Node.mkNode .IMPLIES #[exp, conc]
+      let ph ← proveLitTrue C exp
+      let t := Node.mkNode .IMPLIES #[Node.mkTrue, conc]
+      if Telos.rewrite t != Telos.rewrite conc then throw s!"an internal fact of {id} the rewriter does not decide"
+      -- `(t, true)`, then `(rewrite t, true)`, then `(conc, true)`
+      let tTrue : EqProof := .trans (.symm (.congAt L #[some ph, none])) pL
+      return .fromTrue (.trans (.rw conc) (.trans (.symm (.rw t)) tTrue))
+    -- `(conc, true)` by rewriting (`MACRO_SR_PRED_INTRO`)
+    let byRewrite : BuildM EqProof := do
+      if Telos.rewrite conc != Node.mkTrue then throw s!"an internal fact of {id} the rewriter does not prove"
+      return .fromTrue (.rw conc)
     match id with
+    | "ARRAYS_READ_OVER_WRITE_1" =>
+      -- `(= (select (store a i e) i) e)`
+      let .app (.kind .EQUAL) #[r, _] := conc | throw "a read over a write without an equality"
+      return .valid conc [DT.argStep .arrays_read_over_write_1 r]
+    | "ARRAYS_EQ_TAUTOLOGY" => byRewrite
+    | "ARRAYS_READ_OVER_WRITE" =>
+      -- `(= (select (store a i e) j) (select a j))` from `(not (= i j))`, or by
+      -- rewriting when the indices are distinct constants
+      if exp == Node.mkTrue then byRewrite else
+      let .app (.kind .EQUAL) #[aj, _] := conc | throw "a read over a write without an equality"
+      byRule .arrays_read_over_write [aj]
+    | "ARRAYS_READ_OVER_WRITE_CONTRA" =>
+      -- `(= j i)` from `(not (= (select (store a i e) j) (select a j)))`
+      if exp == Node.mkTrue then byRewrite else byRule .arrays_read_over_write_contra []
+    | "ARRAYS_EXT" =>
+      -- `(not (= (select a k) (select b k)))` from `(not (= a b))`
+      byRule .arrays_ext []
     | "DATATYPES_UNIF" =>
       -- `(= c₁ c₂)` and `dt-cons-eq` give the equalities of the arguments
       let .app (.kind .EQUAL) #[c₁, c₂] := exp | throw "a unification without an equality"
@@ -629,7 +664,8 @@ def conflictOfPropagation (ee : EqualityEngine) (lits : Array Node) (E : Array N
     (holes : Bool := false) : Except String (Array Node × EqProof) :=
   -- the premises of internal facts reach other asserted literals; the
   -- explanation's reasons that are internal facts are not assumptions
-  let noFacts := ee.dt.facts.isEmpty && ee.sets.facts.isEmpty && ee.strings.facts.isEmpty
+  let noFacts := ee.dt.facts.isEmpty && ee.sets.facts.isEmpty && ee.arrays.facts.isEmpty &&
+    ee.strings.facts.isEmpty
   let E := if noFacts then E else E.filter lits.contains
   let A := E.push neg
   let A := if noFacts then A else A ++ lits.filter (fun l => !A.contains l)

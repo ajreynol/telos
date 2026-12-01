@@ -170,6 +170,10 @@ def apply (ss : Array Setting) (a : Applied := {}) : Except String Applied := do
       | "lang" | "output-lang" => if smtLangs.contains st.value then pure a else unimplemented
       | "safe-mode" => pure a
       | "sat-solver" => if st.value == "minisat" then pure a else unimplemented
+      -- (telos's engine is cvc5's with the central equality engine, its target
+      -- configuration, `docs/theory-engine-plan.md`; the answers are the same
+      -- with the distributed one, cvc5's default)
+      | "ee-mode" => pure a
       | _ => if st.value == s.default then pure a else unimplemented
   return a
 

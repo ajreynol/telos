@@ -52,6 +52,9 @@ def satCheck (e : Effort) : EngineM Unit := do
   for lit in q do
     modify fun s => { s with asserted := s.asserted.push lit }
     assertFact lit
+    -- (the decisions arrays requested while the literal was asserted, as cvc5
+    -- requests them then)
+    if (← read).arraysSolver then arraysDecisions
     -- `TheoryProxy::theoryCheck`: the skolem definitions the literal activates
     -- go to the decision engine, and a full check becomes a standard one
     if (← read).decision != .internal then
@@ -320,6 +323,14 @@ instance : TheoryProxy PropM where
         if p.sat.value l == .undef then return (l, true, false)
     -- the ranges of bounded integers (`STRAT_QUANT_BOUND_INT_SIZE`)
     if let some l ← bintDecision then return (l, true, false)
+    -- the theory of arrays' (`STRAT_ARRAYS`): its requests in order, each taken
+    -- off its queue (a pop that backtracking undoes); MiniSat asks again when
+    -- the literal has a value
+    let arr := (← getThe PropState).eng.ee.arrays
+    if arr.decHead < arr.decisions.size then
+      let lit := arr.decisions[arr.decHead]!
+      onEngine (modify fun s => { s with ee := { s.ee with arrays := { s.ee.arrays with decHead := s.ee.arrays.decHead + 1 } } })
+      return (← satLit lit, true, false)
     if (← read).decision == .internal then return (Lit.undef, false, false)
     let (d, stop) ← onDecision Decision.getNext
     match d with
@@ -372,7 +383,7 @@ def propSolve (formulas : List Node) : PropM Sat.Solver.Result := do
   Sat.Solver.init
   onEngine do
     let ctx ← eeCtx
-    modify fun s => { s with ee := { EE.init ctx with dt := { enabled := c.dtSolver }, sets := { enabled := c.setsSolver }, strings := { enabled := c.stringsSolver } } }
+    modify fun s => { s with ee := { EE.init ctx with dt := { enabled := c.dtSolver }, sets := { enabled := c.setsSolver }, strings := { enabled := c.stringsSolver }, arrays := { enabled := c.arraysSolver, eagerIndex := c.arraysEagerIndex, optLinear := c.arraysOptLinear } } }
   -- `PropEngine::finishInit`: `true` and `(not false)`, at level 0
   -- (the inputs of the certificate: these two, then the formulas)
   onEngineTop do
@@ -619,10 +630,11 @@ def runSat (c : Config) (formulas : List Node) : Result :=
     -- arithmetic is solved if its relaxation is satisfiable and it met nothing
     -- unsupported
     let arithOk := c.arithSolver && e.arith.unsupported.isNone && e.arith.qflraStatus == .sat
-    -- (bit-vectors and arrays have no solver: their atoms are opaque, so a
-    -- model that uses them is not one)
+    -- (bit-vectors have no solver: their atoms are opaque, so a model that
+    -- uses them is not one)
     let solved := e.used.isEmpty || (e.used.all fun T =>
         [.THEORY_UF, .THEORY_DATATYPES, .THEORY_SETS].contains T ||
+        (T == .THEORY_ARRAYS && c.arraysSolver) ||
         (T == .THEORY_ARITH && arithOk) ||
         -- strings, unless their last full-effort check was incomplete
         (T == .THEORY_STRINGS && c.stringsSolver && !e.ee.strings.incomplete) ||
@@ -630,6 +642,7 @@ def runSat (c : Config) (formulas : List Node) : Result :=
         (T == .THEORY_QUANTIFIERS && c.quantSolver)) && e.modelUnsoundAt.isNone
     let unsolved := e.used.toList.filter fun T =>
       !([.THEORY_UF, .THEORY_DATATYPES, .THEORY_SETS].contains T ||
+        (T == .THEORY_ARRAYS && c.arraysSolver) ||
         (T == .THEORY_ARITH && arithOk) ||
         (T == .THEORY_STRINGS && c.stringsSolver && !e.ee.strings.incomplete) ||
         (T == .THEORY_QUANTIFIERS && c.quantSolver))

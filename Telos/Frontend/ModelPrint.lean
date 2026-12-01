@@ -126,6 +126,16 @@ partial def valueStr (C : PrintCtx) (T : TypeNode) (v : MVal) : String :=
       else
         "(" ++ " ".intercalate (name :: (fields.zip args).map fun (F, a) => valueStr C F a) ++ ")"
     | _ => "?"
+  | .aconst _ d, T =>
+    let E := match T with
+      | .array _ E => E
+      | _ => .boolean
+    s!"((as const {T.toSmtLibWith C.N}) {valueStr C E d})"
+  | .astore a i e, T =>
+    let (I, E) := match T with
+      | .array I E => (I, E)
+      | _ => (.boolean, .boolean)
+    s!"(store {valueStr C T a} {valueStr C I i} {valueStr C E e})"
   | .fn fid _ _, T =>
     -- a function value, as a lambda of its table
     let (args, R) := funSig T
@@ -161,6 +171,8 @@ partial def uvalsOf (M : Model) (s : Nat) : List Nat :=
     | .uval s' i => if s' == s then [i] else []
     | .app f a => go f ++ go a
     | .sins e r => go e ++ go r
+    | .aconst _ d => go d
+    | .astore a i e => go a ++ go i ++ go e
     | _ => []
   let fromConsts := M.consts.toList.flatMap fun (_, _, v) => go v
   let fromFuns := M.funs.toList.flatMap fun t => go t.default ++ t.entries.flatMap fun (a, b) => go a ++ go b

@@ -61,7 +61,7 @@ def skolemType? : SkolemId → Option TypeNode
     some (.function .integer .integer)
   | .STRINGS_REPLACE_ALL_RESULT | .STRINGS_REPLACE_RE_ALL_RESULT => some (.function .integer .string)
   | .STRINGS_DEQ_DIFF | .STRINGS_STOI_NON_DIGIT | .STRINGS_NUM_OCCUR | .STRINGS_NUM_OCCUR_RE => some .integer
-  | .PURIFY | .SETS_DEQ_DIFF | .QUANTIFIERS_SKOLEMIZE => none
+  | .PURIFY | .SETS_DEQ_DIFF | .ARRAY_DEQ_DIFF | .QUANTIFIERS_SKOLEMIZE => none
 
 /-- The type of `(@quantifiers_skolemize q i)`: that of the `i`-th variable of
 `q`. -/
@@ -100,6 +100,11 @@ def typeHint : Node → Option TypeNode
       have : a ∈ cs := by rw [Array.mem_def, h]; simp
       match typeHint a with
       | some (.set E) => some E
+      | _ => n.getTypeF
+    | .ARRAY_DEQ_DIFF, [a, _] =>
+      have : a ∈ cs := by rw [Array.mem_def, h]; simp
+      match typeHint a with
+      | some (.array I _) => some I
       | _ => n.getTypeF
     | _, _ => (skolemType? id).orElse fun _ => n.getTypeF
   | .app (.kind .ADD) ⟨c :: _⟩ | .app (.kind .MULT) ⟨c :: _⟩ | .app (.kind .SUB) ⟨c :: _⟩

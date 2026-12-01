@@ -1190,6 +1190,13 @@ def deltaValueForTotalOrder (s : State) : Rat := Id.run do
   for i in [1:uniq.size] do min := separatingDelta min uniq[i-1]! uniq[i]!
   return min / 2
 
+/-- `TheoryArithPrivate::getCandidateModelValue`: the value of a term in the
+current assignment, with `δ` for the total order (`ArithVariables::getDelta`,
+recomputed when the assignment changes). -/
+def candidateValue (t : Node) : ArithM (Option Rat) := do
+  let s ← get
+  return (deltaValue s t).map (·.substituteDelta (deltaValueForTotalOrder s))
+
 /-- `collectModelValues`: the values of the variables that are not slacks, with
 `δ` substituted. -/
 def modelValues (s : State) : Array (Node × Rat) :=

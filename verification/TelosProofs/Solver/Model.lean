@@ -35,8 +35,14 @@ map's default). -/
 noncomputable abbrev upd (m : SmtMap) (i e : SmtValue) : SmtMap :=
   __smtx_map_update_aux (__smtx_map_get_default m) m i e
 
+/-- The Logos value of an array that is not well typed: a map of default
+`NotValue` over no type, which no well-typed array, and no other value, has. -/
+def badArr : SmtValue := .Map (SmtMap.default .None .NotValue)
+
 /-- The Logos value of a value. A set is the empty map updated to `true` at
-each of its elements, in order; an ill-typed one is `NotValue`. -/
+each of its elements, in order; an ill-typed one is `NotValue`. An array is the
+map of its default updated at each of its indices, in order; an ill-typed one
+is `badArr`. -/
 noncomputable def toVal : MVal → SmtValue
   | .bool b => .Boolean b
   | .uval s i => .UValue s (i : ℝ)
@@ -66,6 +72,14 @@ noncomputable def toVal : MVal → SmtValue
       | .Seq q => .Seq (.cons (toVal e) q)
       | _ => .Seq (.cons (toVal e) (.empty .None))
     else .Seq (.cons (toVal e) (.empty .None))
+  | .aconst I d =>
+    if (MVal.aconst I d).ty != badArrTy then .Map (SmtMap.default I (toVal d)) else badArr
+  | .astore a i e =>
+    if (MVal.astore a i e).ty != badArrTy then
+      match toVal a with
+      | .Map m => .Map (upd m (toVal i) (toVal e))
+      | _ => badArr
+    else badArr
 
 /-! ### Sequences -/
 
@@ -141,8 +155,8 @@ theorem tailSeq_none {s : MVal} (h : s.isSeqV = true) : s = .qempty .None ↔ ta
 omit [LogosFacts] in
 /-- No value is a character. -/
 theorem toVal_not_char (v : MVal) (c : native_Char) : toVal v ≠ .Char c := by
-  cases v <;> simp only [toVal, ne_eq, reduceCtorEq, not_false_eq_true] <;> repeat' split
-  all_goals simp
+  cases v <;> (try simp only [toVal, ne_eq, reduceCtorEq, not_false_eq_true]) <;> repeat' split
+  all_goals simp [badArr]
 
 /-! ### Strings -/
 
@@ -303,24 +317,136 @@ theorem set_canonical_of {m : SmtMap} (hc : __smtx_map_canonical univ m = true)
     __smtx_value_canonical univ (.Set m) = true := by
   simp [__smtx_value_canonical, hc, hd, native_and, native_veq]
 
-/-- **The values' types and canonicity, and the maps of sets.** -/
-theorem toVal_props : ∀ v : MVal,
+/-- The element of an array at a Logos value (`__smtx_map_lookup` of its
+map). -/
+noncomputable def alookupV : MVal → SmtValue → SmtValue
+  | .astore a i e, w => if toVal i = w then toVal e else alookupV a w
+  | .aconst _ d, _ => toVal d
+  | v, _ => toVal v
+
+/-- **The map of a well-typed array**: canonical, of type `Map I U`, whose leaf
+has the array's default, and whose lookup at `w` is the array's element at `w`
+(`alookupV`). -/
+structure ArrMap (v : MVal) (I U : SmtType) (m : SmtMap) : Prop where
+  val : toVal v = .Map m
+  canon : __smtx_map_canonical univ m = true
+  typed : __smtx_typeof_map_value m = .Map I U
+  leaf : mapLeaf m = .default I (toVal v.adflt)
+  lookup : ∀ w, __smtx_map_lookup m w = alookupV v w
+
+omit [LogosFacts] in
+/-- The sorts of `toSmtModel` are infinite. -/
+theorem usort_not_finite (s : Nat) : native_usort_finite univ s = false := by
+  unfold native_usort_finite
+  simp only [decide_eq_false_iff_not]
+  have : Infinite ℝ := Infinite.of_injective (fun n : ℕ => (n : ℝ)) Nat.cast_injective
+  exact Set.infinite_univ (α := ℝ)
+
+omit [LogosFacts] in
+/-- The index types of arrays but `Bool` are infinite. -/
+theorem idx_not_finite {I : SmtType} (h : arrIdxOk I = true) (hb : I ≠ .Bool) :
+    __smtx_is_finite_type univ I = false := by
+  cases I <;> simp_all [arrIdxOk, __smtx_is_finite_type, __smtx_type_bounded, native_ite, usort_not_finite]
+
+omit [LogosFacts] in
+theorem idx_bool_finite : __smtx_is_finite_type univ .Bool = true := by
+  simp [__smtx_is_finite_type, __smtx_type_bounded, native_not]
+
+omit [LogosFacts] in
+/-- The condition of a well-typed constant array. -/
+theorem aconst_ty {I : SmtType} {d : MVal} (h : (MVal.aconst I d).ty ≠ badArrTy) :
+    (MVal.aconst I d).ty = .Map I d.ty ∧ arrIdxOk I = true ∧ d.ty ≠ .None ∧ d.ty ≠ badArrTy ∧
+      (I ≠ .Bool ∨ d.isTypeDefault = true) := by
+  simp only [MVal.ty] at h ⊢
+  split at h
+  · rename_i hc
+    simp only [hc, ↓reduceIte, true_and]
+    simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, Bool.or_eq_true] at hc
+    exact ⟨hc.1.1.1, hc.1.1.2, hc.1.2, hc.2⟩
+  · exact absurd rfl h
+
+omit [LogosFacts] in
+/-- The conditions of a well-typed store. -/
+theorem astore_ty {a i e : MVal} (h : (MVal.astore a i e).ty ≠ badArrTy) :
+    ∃ I U, (MVal.astore a i e).ty = .Map I U ∧ a.ty = .Map I U ∧ a.isArr = true ∧ I ≠ .None ∧
+      i.isAtom = true ∧ i.ty = I ∧ e.ty = U := by
+  simp only [MVal.ty] at h ⊢
+  split at h
+  · rename_i I U haT
+    split at h
+    · rename_i hc
+      simp only [haT, hc, ↓reduceIte]
+      simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, beq_iff_eq] at hc
+      exact ⟨I, U, rfl, rfl, hc.1.1.1.1, hc.1.1.1.2, hc.1.1.2, hc.1.2, hc.2⟩
+    · exact absurd rfl h
+  · exact absurd rfl h
+
+omit [LogosFacts] in
+/-- A value that is the default of its type translates to Logos's default of
+it (`__smtx_type_default`), which is a value. -/
+theorem isTypeDefault_toVal : ∀ {d : MVal}, d.isTypeDefault = true → d.ty ≠ .None → d.ty ≠ badArrTy →
+    toVal d = __smtx_type_default d.ty ∧ toVal d ≠ .NotValue
+  | .bool b, h, _, _ => by
+    cases b <;> simp_all [MVal.isTypeDefault, toVal, MVal.ty, __smtx_type_default]
+  | .int i, h, _, _ => by
+    simp only [MVal.isTypeDefault, beq_iff_eq] at h
+    subst h; simp [toVal, MVal.ty, __smtx_type_default]
+  | .rat q, h, _, _ => by
+    simp only [MVal.isTypeDefault, beq_iff_eq] at h
+    subst h; simp [toVal, MVal.ty, __smtx_type_default, native_mk_real]
+  | .uval s i, h, _, _ => by
+    simp only [MVal.isTypeDefault, beq_iff_eq] at h
+    subst h; simp [toVal, MVal.ty, __smtx_type_default, native_id_zero]
+  | .aconst I d, h, _, hw => by
+    obtain ⟨hty, -, hd1, hd2, -⟩ := aconst_ty hw
+    have hdd : d.isTypeDefault = true := by simpa [MVal.isTypeDefault] using h
+    obtain ⟨ih1, ih2⟩ := isTypeDefault_toVal hdd hd1 hd2
+    have hv : toVal (.aconst I d) = .Map (SmtMap.default I (toVal d)) := by
+      simp only [toVal, show ((MVal.aconst I d).ty != badArrTy) = true by simpa using hw, ↓reduceIte]
+    rw [hv, hty]
+    refine ⟨?_, by simp⟩
+    simp only [__smtx_type_default, ← ih1, native_ite, native_veq]
+    simp [ih2]
+  | .dtc .., h, _, _ | .app .., h, _, _ | .fn .., h, _, _ | .sempty _, h, _, _ | .sins .., h, _, _
+  | .str _, h, _, _ | .qempty _, h, _, _ | .qcons .., h, _, _ | .re _, h, _, _ | .astore .., h, _, _ => by
+    simp [MVal.isTypeDefault] at h
+
+omit [LogosFacts] in
+theorem toVal_badArr_aconst {I : SmtType} {d : MVal} (hw : (MVal.aconst I d).ty = badArrTy) :
+    toVal (.aconst I d) = badArr := by
+  simp only [toVal, show ((_ : MVal).ty != badArrTy) = false by simpa using hw, ↓reduceIte, Bool.false_eq_true]
+
+omit [LogosFacts] in
+theorem toVal_badArr_astore {a i e : MVal} (hw : (MVal.astore a i e).ty = badArrTy) :
+    toVal (.astore a i e) = badArr := by
+  simp only [toVal, show ((_ : MVal).ty != badArrTy) = false by simpa using hw, ↓reduceIte, Bool.false_eq_true]
+
+omit [LogosFacts] in
+theorem badArr_props :
+    __smtx_typeof_value badArr = badArrTy ∧ __smtx_value_canonical univ badArr = true := by
+  refine ⟨rfl, ?_⟩
+  simp [badArr, __smtx_value_canonical, __smtx_map_canonical, __smtx_map_default_canonical,
+    __smtx_is_finite_type, __smtx_type_bounded, native_ite, native_and]
+
+/-- **The values' types and canonicity, and the maps of sets and arrays.** -/
+theorem toVal_props4 : ∀ v : MVal,
     __smtx_typeof_value (toVal v) = v.ty ∧ __smtx_value_canonical univ (toVal v) = true ∧
-      (∀ T, v.isSet = true → v.ty = .Set T → ∃ m, SetMap v T m)
+      (∀ T, v.isSet = true → v.ty = .Set T → ∃ m, SetMap v T m) ∧
+      (∀ I U, v.isArr = true → v.ty = .Map I U → I ≠ .None → ∃ m, ArrMap v I U m)
   | .bool _ | .int _ | .rat _ | .dtc .. => by
-    refine ⟨?_, ?_, fun _ h => by simp [MVal.isSet] at h⟩ <;> simp [toVal, MVal.ty, __smtx_typeof_value, __smtx_value_canonical] <;> rfl
+    refine ⟨?_, ?_, fun _ h => by simp [MVal.isSet] at h, fun _ _ h _ _ => by simp [MVal.isArr] at h⟩ <;> simp [toVal, MVal.ty, __smtx_typeof_value, __smtx_value_canonical] <;> rfl
   | .str w => by
-    refine ⟨?_, ?_, fun _ h => by simp [MVal.isSet] at h⟩
+    refine ⟨?_, ?_, fun _ h => by simp [MVal.isSet] at h, fun _ _ h _ _ => by simp [MVal.isArr] at h⟩
     · simp only [toVal, MVal.ty, __smtx_typeof_value, native_pack_string]
       exact pack_chars_typeof _ (clamp_all w)
     · simp only [toVal, __smtx_value_canonical, native_pack_string]
       exact pack_chars_canonical _ _ (clamp_all w)
   | .qempty T => by
-    refine ⟨rfl, ?_, fun _ h => by simp [MVal.isSet] at h⟩
+    refine ⟨rfl, ?_, fun _ h => by simp [MVal.isSet] at h, fun _ _ h _ _ => by simp [MVal.isArr] at h⟩
     simp [toVal, __smtx_value_canonical, __smtx_seq_canonical]
   | .qcons e s => by
-    obtain ⟨he1, he2, -⟩ := toVal_props e
-    obtain ⟨hs1, hs2, -⟩ := toVal_props s
+    obtain ⟨he1, he2, -, -⟩ := toVal_props4 e
+    obtain ⟨hs1, hs2, -, -⟩ := toVal_props4 s
     have ht : __smtx_typeof_seq_value (tailSeq s) = (if s.isSeqV then s.ty else .Seq .None) := by
       by_cases h : s.isSeqV = true
       · rw [toVal_tail h] at hs1
@@ -331,23 +457,23 @@ theorem toVal_props : ∀ v : MVal,
       · rw [toVal_tail h] at hs2
         simpa [__smtx_value_canonical] using hs2
       · simp [tailSeq, h, __smtx_seq_canonical]
-    refine ⟨?_, ?_, fun _ h => by simp [MVal.isSet] at h⟩
+    refine ⟨?_, ?_, fun _ h => by simp [MVal.isSet] at h, fun _ _ h _ _ => by simp [MVal.isArr] at h⟩
     · rw [toVal_qcons]
       simp only [__smtx_typeof_value, __smtx_typeof_seq_value, ht, he1, MVal.ty, native_ite, native_Teq,
         beq_iff_eq, decide_eq_true_eq]
     · rw [toVal_qcons]
       simp [__smtx_value_canonical, __smtx_seq_canonical, he2, hc, native_and]
   | .uval .. | .fn .. => by
-    refine ⟨?_, ?_, fun _ h => by simp [MVal.isSet] at h⟩ <;>
+    refine ⟨?_, ?_, fun _ h => by simp [MVal.isSet] at h, fun _ _ h _ _ => by simp [MVal.isArr] at h⟩ <;>
       simp [toVal, MVal.ty, __smtx_typeof_value, __smtx_value_canonical, native_usort_mem]
   | .re r => by
-    refine ⟨?_, ?_, fun _ h => by simp [MVal.isSet] at h⟩
+    refine ⟨?_, ?_, fun _ h => by simp [MVal.isSet] at h, fun _ _ h _ _ => by simp [MVal.isArr] at h⟩
     · rfl
     · simp only [toVal, __smtx_value_canonical]; exact TRe.toS_canonical r
   | .app f a => by
-    obtain ⟨hf1, hf2, -⟩ := toVal_props f
-    obtain ⟨ha1, ha2, -⟩ := toVal_props a
-    refine ⟨?_, ?_, fun _ h => by simp [MVal.isSet] at h⟩
+    obtain ⟨hf1, hf2, -, -⟩ := toVal_props4 f
+    obtain ⟨ha1, ha2, -, -⟩ := toVal_props4 a
+    refine ⟨?_, ?_, fun _ h => by simp [MVal.isSet] at h, fun _ _ h _ _ => by simp [MVal.isArr] at h⟩
     · simp only [toVal, MVal.ty, __smtx_typeof_value, hf1, ha1]
     · simp only [toVal, __smtx_value_canonical, hf2, ha2, native_and, Bool.and_self]
   | .sempty T => by
@@ -355,12 +481,12 @@ theorem toVal_props : ∀ v : MVal,
       ⟨rfl, by simp [__smtx_map_canonical, __smtx_map_default_canonical, __smtx_value_canonical,
           __smtx_typeof_value, __smtx_type_default, native_ite, native_veq, native_and],
         rfl, rfl, rfl, fun w => by simp [__smtx_map_lookup, MVal.elems]⟩
-    refine ⟨?_, set_canonical_of hm.canon hm.dflt, fun U _ hU => ?_⟩
+    refine ⟨?_, set_canonical_of hm.canon hm.dflt, fun U _ hU => ?_, fun _ _ h _ _ => by simp [MVal.isArr] at h⟩
     · simp [toVal, MVal.ty, __smtx_typeof_value, __smtx_typeof_map_value, __smtx_map_to_set_type]
     · simp only [MVal.ty, SmtType.Set.injEq] at hU; subst hU; exact ⟨_, hm⟩
   | .sins e s => by
-    obtain ⟨he1, he2, -⟩ := toVal_props e
-    obtain ⟨-, -, hs3⟩ := toVal_props s
+    obtain ⟨he1, he2, -, -⟩ := toVal_props4 e
+    obtain ⟨-, -, hs3, -⟩ := toVal_props4 s
     -- the well-typed case
     have key : ∀ T, s.isSet = true → s.ty = .Set T → e.ty = T → ∃ m, SetMap (.sins e s) T m := by
       intro T hsSet hsT heT
@@ -383,7 +509,7 @@ theorem toVal_props : ∀ v : MVal,
     · obtain ⟨T, hsSet, hsT, heT⟩ := hw
       obtain ⟨m, hm⟩ := key T hsSet hsT heT
       have hty : (MVal.sins e s).ty = .Set T := by simp [MVal.ty, hsSet, hsT, heT]
-      refine ⟨?_, ?_, fun U _ hU => ?_⟩
+      refine ⟨?_, ?_, fun U _ hU => ?_, fun _ _ h _ _ => by simp [MVal.isArr] at h⟩
       · rw [hm.val, hty]; simp [__smtx_typeof_value, hm.typed, __smtx_map_to_set_type]
       · rw [hm.val]; exact set_canonical_of hm.canon hm.dflt
       · rw [hty] at hU; simp only [SmtType.Set.injEq] at hU; subst hU; exact ⟨m, hm⟩
@@ -409,10 +535,70 @@ theorem toVal_props : ∀ v : MVal,
             · rfl
           · rfl
         · rfl
-      refine ⟨?_, ?_, fun U _ hU => by rw [hty] at hU; cases hU⟩
+      refine ⟨?_, ?_, fun U _ hU => (by rw [hty] at hU; cases hU), fun _ _ h _ _ => by simp [MVal.isArr] at h⟩
       · rw [hnv, hty]; rfl
       · rw [hnv]; rfl
+  | .aconst I d => by
+    obtain ⟨hd1, hd2, -, -⟩ := toVal_props4 d
+    by_cases hw : (MVal.aconst I d).ty = badArrTy
+    · have hv := toVal_badArr_aconst hw
+      refine ⟨?_, ?_, fun _ h => by simp [MVal.isSet] at h, fun I' U' _ hT hI => ?_⟩
+      · rw [hv, hw]; exact badArr_props.1
+      · rw [hv]; exact badArr_props.2
+      · rw [hw] at hT; cases hT; exact absurd rfl hI
+    · obtain ⟨hty, hok, hdN, hdB, hdef⟩ := aconst_ty hw
+      have hm : ArrMap (.aconst I d) I d.ty (SmtMap.default I (toVal d)) := by
+        refine ⟨?_, ?_, ?_, rfl, fun w => rfl⟩
+        · simp only [toVal, show ((MVal.aconst I d).ty != badArrTy) = true by simpa using hw, ↓reduceIte]
+        · simp only [__smtx_map_canonical, __smtx_map_default_canonical, hd2, native_and, Bool.and_true]
+          by_cases hb : I = .Bool
+          · subst hb
+            have hdd : d.isTypeDefault = true := hdef.resolve_left (fun h => h rfl)
+            obtain ⟨h1, -⟩ := isTypeDefault_toVal hdd hdN hdB
+            rw [idx_bool_finite, hd1, ← h1]
+            simp [native_ite, native_veq]
+          · rw [idx_not_finite hok hb]; rfl
+        · simp [__smtx_typeof_map_value, hd1]
+      refine ⟨?_, ?_, fun _ h => by simp [MVal.isSet] at h, fun I' U' _ hT _ => ?_⟩
+      · rw [hm.val, hty]; simp [__smtx_typeof_value, hm.typed]
+      · rw [hm.val]; simp [__smtx_value_canonical, hm.canon]
+      · rw [hty] at hT; simp only [SmtType.Map.injEq] at hT; obtain ⟨rfl, rfl⟩ := hT; exact ⟨_, hm⟩
+  | .astore a i e => by
+    obtain ⟨-, -, -, ha4⟩ := toVal_props4 a
+    obtain ⟨hi1, hi2, -, -⟩ := toVal_props4 i
+    obtain ⟨he1, he2, -, -⟩ := toVal_props4 e
+    by_cases hw : (MVal.astore a i e).ty = badArrTy
+    · have hv := toVal_badArr_astore hw
+      refine ⟨?_, ?_, fun _ h => by simp [MVal.isSet] at h, fun I' U' _ hT hI => ?_⟩
+      · rw [hv, hw]; exact badArr_props.1
+      · rw [hv]; exact badArr_props.2
+      · rw [hw] at hT; cases hT; exact absurd rfl hI
+    · obtain ⟨I, U, hty, haT, haA, hI, -, hiT, heT⟩ := astore_ty hw
+      obtain ⟨ma, hma⟩ := ha4 I U haA haT hI
+      have hm : ArrMap (.astore a i e) I U (upd ma (toVal i) (toVal e)) := by
+        refine ⟨?_, ?_, ?_, ?_, ?_⟩
+        · simp only [toVal, show ((MVal.astore a i e).ty != badArrTy) = true by simpa using hw, ↓reduceIte, hma.val]
+        · exact LogosFacts.map_update_canonical univ ma _ _ hma.canon hi2 he2
+        · exact LogosFacts.map_update_typed ma I U _ _ hma.typed (hi1.trans hiT) (he1.trans heT)
+        · rw [LogosFacts.map_update_leaf, hma.leaf]; rfl
+        · intro w
+          by_cases hw' : toVal i = w
+          · subst hw'
+            rw [LogosFacts.map_lookup_update_same univ ma _ _ hma.canon]
+            simp [alookupV]
+          · rw [LogosFacts.map_lookup_update_other univ ma _ _ _ hma.canon (by simp [native_veq, hw']), hma.lookup w]
+            simp [alookupV, hw']
+      refine ⟨?_, ?_, fun _ h => by simp [MVal.isSet] at h, fun I' U' _ hT _ => ?_⟩
+      · rw [hm.val, hty]; simp [__smtx_typeof_value, hm.typed]
+      · rw [hm.val]; simp [__smtx_value_canonical, hm.canon]
+      · rw [hty] at hT; simp only [SmtType.Map.injEq] at hT; obtain ⟨rfl, rfl⟩ := hT; exact ⟨_, hm⟩
 termination_by v => sizeOf v
+
+/-- **The values' types and canonicity, and the maps of sets.** -/
+theorem toVal_props (v : MVal) :
+    __smtx_typeof_value (toVal v) = v.ty ∧ __smtx_value_canonical univ (toVal v) = true ∧
+      (∀ T, v.isSet = true → v.ty = .Set T → ∃ m, SetMap v T m) :=
+  ⟨(toVal_props4 v).1, (toVal_props4 v).2.1, (toVal_props4 v).2.2.1⟩
 
 /-- The function of a model's identifier. -/
 noncomputable def tableFun (M : Model) (e : ModelId) (A B : SmtType) (i : SmtValue) : SmtValue :=
@@ -669,6 +855,8 @@ theorem toVal_nonset_shape (v : MVal) (h : v.isSet = false) :
     (∀ m, toVal v ≠ .Set m) ∧ toVal v ≠ .NotValue := by
   cases v
   case qcons e s => rw [toVal_qcons]; simp
+  case aconst I d => simp only [toVal]; split <;> simp [badArr]
+  case astore a i e => simp only [toVal]; split <;> (try split) <;> simp [badArr]
   all_goals simp_all [MVal.isSet, toVal]
 
 theorem toVal_not_reglan (v : MVal) (hv : v.isRe = false) (r : SmtRegLan) : toVal v ≠ .RegLan r := by
@@ -676,6 +864,8 @@ theorem toVal_not_reglan (v : MVal) (hv : v.isRe = false) (r : SmtRegLan) : toVa
   · rcases toVal_set_shape v h with ⟨m, hm⟩ | hm <;> rw [hm] <;> simp
   · cases v
     case qcons e s => rw [toVal_qcons]; simp
+    case aconst I d => simp only [toVal]; split <;> simp [badArr]
+    case astore a i e => simp only [toVal]; split <;> (try split) <;> simp [badArr]
     all_goals simp_all [MVal.isSet, MVal.isRe, toVal]
 
 /-- A set's type is a set type, or none. -/
@@ -734,150 +924,335 @@ theorem lookups_iff {a b : MVal} {T U : SmtType} {ma mb : SmtMap} (ha : SetMap a
       obtain ⟨e, he, hfe⟩ := h2 f hf
       exact ⟨e, he, hfe.symm⟩
 
+/-! ### Arrays -/
+
+omit [LogosFacts] in
+theorem arr_shape (v : MVal) (h : v.isArr = true) :
+    v.ty = badArrTy ∨ ∃ I U, v.ty = .Map I U ∧ I ≠ .None := by
+  cases v <;> simp [MVal.isArr] at h
+  · rename_i I d
+    by_cases hw : (MVal.aconst I d).ty = badArrTy
+    · exact .inl hw
+    · obtain ⟨hty, hok, -⟩ := aconst_ty hw
+      exact .inr ⟨I, d.ty, hty, by intro e; subst e; simp [arrIdxOk] at hok⟩
+  · rename_i a i e
+    by_cases hw : (MVal.astore a i e).ty = badArrTy
+    · exact .inl hw
+    · obtain ⟨I, U, hty, -, -, hI, -⟩ := astore_ty hw
+      exact .inr ⟨I, U, hty, hI⟩
+
+omit [LogosFacts] in
+theorem map_ne_badArrTy {I U : SmtType} (hI : I ≠ .None) : SmtType.Map I U ≠ badArrTy := by
+  intro h; simp only [badArrTy, SmtType.Map.injEq] at h; exact hI h.1
+
+omit [LogosFacts] in
+theorem toVal_arr_bad (v : MVal) (h : v.isArr = true) (hw : v.ty = badArrTy) : toVal v = badArr := by
+  cases v <;> simp [MVal.isArr] at h
+  · exact toVal_badArr_aconst hw
+  · exact toVal_badArr_astore hw
+
+omit [LogosFacts] in
+/-- The Logos value of a value that is not an array is not a map. -/
+theorem toVal_nonarr (v : MVal) (h : v.isArr = false) (m : SmtMap) : toVal v ≠ .Map m := by
+  cases v
+  case qcons e s => rw [toVal_qcons]; simp
+  case sins e s => simp only [toVal]; repeat' split
+                   all_goals simp
+  all_goals simp_all [MVal.isArr, toVal]
+
+theorem toVal_arr_map (v : MVal) (h : v.isArr = true) : ∃ m, toVal v = .Map m := by
+  rcases arr_shape v h with hw | ⟨I, U, hT, hI⟩
+  · exact ⟨_, toVal_arr_bad v h hw⟩
+  · obtain ⟨m, hm⟩ := (toVal_props4 v).2.2.2 I U h hT hI
+    exact ⟨m, hm.val⟩
+
+theorem arrMap_ne_bad {v : MVal} {I U : SmtType} {m : SmtMap} (hm : ArrMap v I U m) (hI : I ≠ .None) :
+    toVal v ≠ badArr := by
+  rw [hm.val]
+  intro h
+  simp only [badArr, SmtValue.Map.injEq] at h
+  have := hm.leaf
+  rw [h] at this
+  simp only [mapLeaf, SmtMap.default.injEq] at this
+  exact hI this.1.symm
+
+omit [LogosFacts] in
+/-- The indices of a well-typed array are atoms. -/
+theorem akeys_atoms : ∀ {v : MVal}, v.isArr = true → v.ty ≠ badArrTy → ∀ k ∈ v.akeys, k.isAtom = true
+  | .astore a i e, _, hw, k, hk => by
+    obtain ⟨I, U, -, haT, haA, hI, hiA, -, -⟩ := astore_ty hw
+    simp only [MVal.akeys, List.mem_cons] at hk
+    rcases hk with rfl | hk
+    · exact hiA
+    · exact akeys_atoms haA (by rw [haT]; exact map_ne_badArrTy hI) k hk
+  | .aconst .., _, _, k, hk => by simp [MVal.akeys] at hk
+  | .bool _, h, _, _, _ | .uval .., h, _, _, _ | .fn .., h, _, _, _ | .dtc .., h, _, _, _ | .app .., h, _, _, _
+  | .int _, h, _, _, _ | .rat _, h, _, _, _ | .sempty _, h, _, _, _ | .sins .., h, _, _, _ | .str _, h, _, _, _
+  | .qempty _, h, _, _, _ | .qcons .., h, _, _, _ | .re _, h, _, _, _ => by simp [MVal.isArr] at h
+
+omit [LogosFacts] in
+/-- Atoms are equal exactly when their Logos values are. -/
+theorem atom_toVal_inj {i k : MVal} (hi : i.isAtom = true) (hk : k.isAtom = true) :
+    toVal i = toVal k ↔ i = k := by
+  refine ⟨fun h => ?_, fun h => h ▸ rfl⟩
+  cases i <;> cases k <;> simp_all [MVal.isAtom, toVal]
+
+omit [LogosFacts] in
+/-- The element of a well-typed array at an atom is its lookup there. -/
+theorem alookupV_aget : ∀ {v : MVal}, v.isArr = true → v.ty ≠ badArrTy → ∀ {k : MVal}, k.isAtom = true →
+    alookupV v (toVal k) = toVal (v.aget k)
+  | .astore a i e, _, hw, k, hk => by
+    obtain ⟨I, U, -, haT, haA, hI, hiA, -, -⟩ := astore_ty hw
+    simp only [alookupV, MVal.aget]
+    by_cases h : i = k
+    · subst h; simp
+    · have hne : toVal i ≠ toVal k := fun e => h ((atom_toVal_inj hiA hk).1 e)
+      simp only [hne, ↓reduceIte, beq_iff_eq, h]
+      exact alookupV_aget haA (by rw [haT]; exact map_ne_badArrTy hI) hk
+  | .aconst I d, _, _, k, _ => by simp [alookupV, MVal.aget]
+  | .bool _, h, _, _, _ | .uval .., h, _, _, _ | .fn .., h, _, _, _ | .dtc .., h, _, _, _ | .app .., h, _, _, _
+  | .int _, h, _, _, _ | .rat _, h, _, _, _ | .sempty _, h, _, _, _ | .sins .., h, _, _, _ | .str _, h, _, _, _
+  | .qempty _, h, _, _, _ | .qcons .., h, _, _, _ | .re _, h, _, _, _ => by simp [MVal.isArr] at h
+
+omit [LogosFacts] in
+/-- Away from its indices, an array's element is its default. -/
+theorem alookupV_out : ∀ {v : MVal}, v.isArr = true → ∀ {w : SmtValue}, (∀ k ∈ v.akeys, toVal k ≠ w) →
+    alookupV v w = toVal v.adflt
+  | .astore a i e, _, w, hw => by
+    simp only [alookupV, MVal.adflt]
+    have hne : toVal i ≠ w := hw i (by simp [MVal.akeys])
+    simp only [hne, ↓reduceIte]
+    by_cases ha : a.isArr = true
+    · exact alookupV_out ha (fun k hk => hw k (by simp [MVal.akeys, hk]))
+    · cases a <;> simp_all [MVal.isArr, alookupV, MVal.adflt]
+  | .aconst I d, _, w, _ => by simp [alookupV, MVal.adflt]
+  | .bool _, h, _, _ | .uval .., h, _, _ | .fn .., h, _, _ | .dtc .., h, _, _ | .app .., h, _, _
+  | .int _, h, _, _ | .rat _, h, _, _ | .sempty _, h, _, _ | .sins .., h, _, _ | .str _, h, _, _
+  | .qempty _, h, _, _ | .qcons .., h, _, _ | .re _, h, _, _ => by simp [MVal.isArr] at h
+
 /-- **`veq` is Logos's equality of values.** -/
 theorem veq_iff (a b : MVal) : MVal.veq a b = true ↔ toVal a = toVal b := by
-  by_cases hab : (a.isSet || b.isSet) = true
+  by_cases hA : (a.isArr || b.isArr) = true
   · rw [MVal.veq.eq_def]
-    simp only [hab, ↓reduceIte]
-    by_cases hboth : (a.isSet && b.isSet) = true
-    · simp only [hboth, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-      have ha : a.isSet = true := by simp_all
-      have hb : b.isSet = true := by simp_all
-      by_cases hwa : a.ty = .None <;> by_cases hwb : b.ty = .None
-      · -- both ill typed: both `NotValue`
-        have h1 := (toVal_set_none a hwa).resolve_right (by simp [ha])
-        have h2 := (toVal_set_none b hwb).resolve_right (by simp [hb])
-        simp [hwa, hwb, h1, h2]
-      · rcases set_ty_shape b hb with ⟨U, hU⟩ | hU
-        · obtain ⟨mb, hmb⟩ := (toVal_props b).2.2 U hb hU
-          have h1 := (toVal_set_none a hwa).resolve_right (by simp [ha])
-          simp [hwa, hwb, h1, hmb.val]
-        · exact absurd hU hwb
-      · rcases set_ty_shape a ha with ⟨T, hT⟩ | hT
-        · obtain ⟨ma, hma⟩ := (toVal_props a).2.2 T ha hT
-          have h2 := (toVal_set_none b hwb).resolve_right (by simp [hb])
-          simp [hwa, hwb, h2, hma.val]
-        · exact absurd hT hwa
-      · rcases set_ty_shape a ha with ⟨T, hT⟩ | hT
-        · rcases set_ty_shape b hb with ⟨U, hU⟩ | hU
-          · obtain ⟨ma, hma⟩ := (toVal_props a).2.2 T ha hT
-            obtain ⟨mb, hmb⟩ := (toVal_props b).2.2 U hb hU
-            simp only [hT, hU, hma.val, hmb.val]
-            simp only [show (T.Set != SmtType.None) = true from rfl, show (U.Set != SmtType.None) = true from rfl,
-              Bool.and_self, ↓reduceIte, Bool.and_eq_true, beq_iff_eq, SmtType.Set.injEq, List.all_eq_true,
-              List.any_eq_true, List.mem_attach, true_and, Subtype.forall, Subtype.exists, SmtValue.Set.injEq,
-              forall_const]
-            -- the elements, by `veq_iff` on them
-            have IH1 : ∀ e ∈ a.elems, ∀ f ∈ b.elems, MVal.veq e f = true ↔ toVal e = toVal f :=
-              fun e _ f _ => veq_iff e f
-            have IH2 : ∀ f ∈ b.elems, ∀ e ∈ a.elems, MVal.veq f e = true ↔ toVal f = toVal e :=
-              fun f _ e _ => veq_iff f e
-            constructor
-            · rintro ⟨⟨rfl, h1⟩, h2⟩
-              apply LogosFacts.map_ext univ ma mb hma.canon hmb.canon (by rw [hma.leaf, hmb.leaf])
-              refine (lookups_iff hma hmb).2 ⟨fun e he => ?_, fun f hf => ?_⟩
-              · obtain ⟨f, hf, hv⟩ := h1 e he
-                exact ⟨f, hf, (IH1 e he f hf).1 hv⟩
-              · obtain ⟨e, he, hv⟩ := h2 f hf
-                exact ⟨e, he, (IH2 f hf e he).1 hv⟩
-            · intro hm
-              subst hm
-              have hTU : T = U := by
-                have := hma.typed.symm.trans hmb.typed
-                simpa using this
-              subst hTU
-              obtain ⟨h1, h2⟩ := (lookups_iff hma hmb).1 (fun _ => rfl)
-              refine ⟨⟨rfl, fun e he => ?_⟩, fun f hf => ?_⟩
-              · obtain ⟨f, hf, hv⟩ := h1 e he
-                exact ⟨f, hf, (IH1 e he f hf).2 hv⟩
-              · obtain ⟨e, he, hv⟩ := h2 f hf
-                exact ⟨e, he, (IH2 f hf e he).2 hv⟩
-          · exact absurd hU hwb
-        · exact absurd hT hwa
-    · -- one set, one not
-      simp only [hboth, Bool.not_false, ↓reduceIte, Bool.false_eq_true, false_iff]
+    simp only [hA, ↓reduceDIte]
+    by_cases hboth : (a.isArr && b.isArr) = true
+    · simp only [hboth, ↓reduceDIte]
+      have ha : a.isArr = true := by simp_all
+      have hb : b.isArr = true := by simp_all
+      rcases arr_shape a ha with hwa | ⟨I, U, haT, hI⟩ <;> rcases arr_shape b hb with hwb | ⟨I', U', hbT, hI'⟩
+      · -- both ill typed: both `badArr`
+        have h1 : (a.ty != badArrTy) = false := by simp [hwa]
+        have h2 : (b.ty != badArrTy) = false := by simp [hwb]
+        simp only [h1, h2, Bool.and_self, Bool.false_eq_true, ↓reduceIte, Bool.not_false,
+          toVal_arr_bad a ha hwa, toVal_arr_bad b hb hwb]
+      · obtain ⟨mb, hmb⟩ := (toVal_props4 b).2.2.2 I' U' hb hbT hI'
+        have hne := arrMap_ne_bad hmb hI'
+        have h1 : (a.ty != badArrTy) = false := by simp [hwa]
+        have h2 : (b.ty != badArrTy) = true := by simp [hbT, map_ne_badArrTy hI']
+        simp only [h1, h2, Bool.false_and, Bool.false_eq_true, ↓reduceIte, Bool.not_false, Bool.not_true,
+          Bool.and_false, false_iff, toVal_arr_bad a ha hwa]
+        exact fun h => hne h.symm
+      · obtain ⟨ma, hma⟩ := (toVal_props4 a).2.2.2 I U ha haT hI
+        have hne := arrMap_ne_bad hma hI
+        have h1 : (a.ty != badArrTy) = true := by simp [haT, map_ne_badArrTy hI]
+        have h2 : (b.ty != badArrTy) = false := by simp [hwb]
+        simp only [h1, h2, Bool.and_false, Bool.false_eq_true, ↓reduceIte, Bool.not_false, Bool.not_true,
+          Bool.false_and, false_iff, toVal_arr_bad b hb hwb]
+        exact hne
+      · obtain ⟨ma, hma⟩ := (toVal_props4 a).2.2.2 I U ha haT hI
+        obtain ⟨mb, hmb⟩ := (toVal_props4 b).2.2.2 I' U' hb hbT hI'
+        have hwa : a.ty ≠ badArrTy := by rw [haT]; exact map_ne_badArrTy hI
+        have hwb : b.ty ≠ badArrTy := by rw [hbT]; exact map_ne_badArrTy hI'
+        have h1 : (a.ty != badArrTy) = true := by simp [hwa]
+        have h2 : (b.ty != badArrTy) = true := by simp [hwb]
+        simp only [h1, h2, Bool.and_self, ↓reduceIte, Bool.and_eq_true, beq_iff_eq, List.all_eq_true]
+        rw [veq_iff a.adflt b.adflt, hma.val, hmb.val, SmtValue.Map.injEq]
+        have IH : ∀ k ∈ a.akeys ++ b.akeys,
+            MVal.veq (a.aget k) (b.aget k) = true ↔ toVal (a.aget k) = toVal (b.aget k) :=
+          fun k _ => veq_iff (a.aget k) (b.aget k)
+        have hkA : ∀ k ∈ a.akeys ++ b.akeys, k.isAtom = true := fun k hk =>
+          (List.mem_append.1 hk).elim (akeys_atoms ha hwa k) (akeys_atoms hb hwb k)
+        constructor
+        · rintro ⟨⟨hty, hd⟩, hk⟩
+          rw [haT, hbT, SmtType.Map.injEq] at hty
+          obtain ⟨rfl, rfl⟩ := hty
+          apply LogosFacts.map_ext univ ma mb hma.canon hmb.canon (by rw [hma.leaf, hmb.leaf, hd])
+          intro w
+          rw [hma.lookup, hmb.lookup]
+          by_cases hw : ∃ k ∈ a.akeys ++ b.akeys, toVal k = w
+          · obtain ⟨k, hkm, rfl⟩ := hw
+            rw [alookupV_aget ha hwa (hkA k hkm), alookupV_aget hb hwb (hkA k hkm)]
+            exact (IH k hkm).1 (hk k hkm)
+          · simp only [not_exists, not_and] at hw
+            rw [alookupV_out ha (fun k hk => hw k (List.mem_append_left _ hk)),
+              alookupV_out hb (fun k hk => hw k (List.mem_append_right _ hk)), hd]
+        · intro hm
+          subst hm
+          have hty : I = I' ∧ U = U' := by
+            have := hma.typed.symm.trans hmb.typed
+            simpa using this
+          obtain ⟨rfl, rfl⟩ := hty
+          refine ⟨⟨by rw [haT, hbT], ?_⟩, fun k hkm => ?_⟩
+          · have := hma.leaf.symm.trans hmb.leaf
+            simpa using this
+          · apply (IH k hkm).2
+            rw [← alookupV_aget ha hwa (hkA k hkm), ← alookupV_aget hb hwb (hkA k hkm), ← hma.lookup, ← hmb.lookup]
+    · -- one array, one not
+      simp only [hboth, ↓reduceDIte, Bool.false_eq_true, false_iff]
       intro he
-      by_cases ha : a.isSet = true
-      · have hb : b.isSet = false := by simp_all
-        obtain ⟨h1, h2⟩ := toVal_nonset_shape b hb
-        rcases toVal_set_shape a ha with ⟨m, hm⟩ | hm
-        · exact h1 m (he.symm.trans hm)
-        · exact h2 (he.symm.trans hm)
-      · have ha' : a.isSet = false := by simpa using ha
+      by_cases ha : a.isArr = true
+      · have hb : b.isArr = false := by simp_all
+        obtain ⟨m, hm⟩ := toVal_arr_map a ha
+        exact toVal_nonarr b hb m (he.symm.trans hm)
+      · have ha' : a.isArr = false := by simpa using ha
+        have hb : b.isArr = true := by simp_all
+        obtain ⟨m, hm⟩ := toVal_arr_map b hb
+        exact toVal_nonarr a ha' m (he.trans hm)
+  · have hnA : (a.isArr || b.isArr) = false := by simpa using hA
+    by_cases hab : (a.isSet || b.isSet) = true
+    · rw [MVal.veq.eq_def]
+      simp only [hnA, Bool.false_eq_true, ↓reduceDIte, hab, ↓reduceIte]
+      by_cases hboth : (a.isSet && b.isSet) = true
+      · simp only [hboth, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+        have ha : a.isSet = true := by simp_all
         have hb : b.isSet = true := by simp_all
-        obtain ⟨h1, h2⟩ := toVal_nonset_shape a ha'
-        rcases toVal_set_shape b hb with ⟨m, hm⟩ | hm
-        · exact h1 m (he.trans hm)
-        · exact h2 (he.trans hm)
-  · have ha : a.isSet = false := by simp_all
-    have hb : b.isSet = false := by simp_all
-    cases a <;> cases b <;> simp [MVal.isSet] at ha hb
-    case app.app f x g y =>
-      rw [MVal.veq.eq_def]
-      simp only [MVal.isSet, Bool.or_self, Bool.false_eq_true, ↓reduceIte, Bool.and_eq_true]
-      rw [veq_iff f g, veq_iff x y]
-      simp [toVal]
-    case str.str x y =>
-      rw [MVal.veq.eq_def]
-      simp only [MVal.isSet, Bool.or_self, Bool.false_eq_true, ↓reduceIte, beq_iff_eq, toVal,
-        native_pack_string, SmtValue.Seq.injEq, pack_inj]
-      constructor
-      · intro h; rw [h]
-      · intro h; exact List.map_injective_iff.2 (fun a b e => by cases e; rfl) h
-    case re.re x y =>
-      rw [MVal.veq.eq_def]
-      simp only [MVal.isSet, Bool.or_self, Bool.false_eq_true, ↓reduceIte, toVal, SmtValue.RegLan.injEq]
-      exact TRe.ceq_iff x y
-    case str.qempty w T =>
-      rw [MVal.veq.eq_def]
-      cases w with
-      | nil =>
-        simp only [MVal.isSet, toVal, native_pack_string, native_pack_seq, Bool.or_self, Bool.false_eq_true,
-          ↓reduceIte, List.isEmpty_nil, Bool.true_and, beq_iff_eq, List.map_nil, SmtValue.Seq.injEq, SmtSeq.empty.injEq]
-        exact ⟨fun h => h.symm, fun h => h.symm⟩
-      | cons c w => simp [MVal.isSet, toVal, native_pack_string, native_pack_seq]
-    case qempty.str T w =>
-      rw [MVal.veq.eq_def]
-      cases w <;> simp [MVal.isSet, toVal, native_pack_string, native_pack_seq]
-    case str.qcons w e s =>
-      rw [MVal.veq.eq_def, toVal_qcons]
-      cases w with
-      | nil => simp [MVal.isSet, toVal, native_pack_string, native_pack_seq]
-      | cons c w =>
-        have := toVal_not_char e (MVal.clampChar c)
-        simp [MVal.isSet, toVal, native_pack_string, native_pack_seq, Ne.symm this]
-    case qcons.str e s w =>
-      rw [MVal.veq.eq_def, toVal_qcons]
-      cases w with
-      | nil => simp [MVal.isSet, toVal, native_pack_string, native_pack_seq]
-      | cons c w =>
-        have := toVal_not_char e (MVal.clampChar c)
-        simp [MVal.isSet, toVal, native_pack_string, native_pack_seq, this]
-    case qempty.qcons T e s => rw [MVal.veq.eq_def, toVal_qcons]; simp [MVal.isSet, toVal]
-    case qcons.qempty e s T => rw [MVal.veq.eq_def, toVal_qcons]; simp [MVal.isSet, toVal]
-    case qcons.qcons e s f t =>
-      rw [MVal.veq.eq_def, toVal_qcons, toVal_qcons]
-      simp only [MVal.isSet, Bool.or_self, Bool.false_eq_true, ↓reduceIte, Bool.and_eq_true, SmtValue.Seq.injEq,
-        SmtSeq.cons.injEq]
-      rw [veq_iff e f]
-      refine and_congr Iff.rfl ?_
-      by_cases hs : s.isSeqV = true <;> by_cases ht : t.isSeqV = true
-      · simp only [hs, ht, ↓reduceIte]
-        rw [veq_iff s t, toVal_tail hs, toVal_tail ht, SmtValue.Seq.injEq]
-      · simp only [hs, ht, ↓reduceIte, Bool.false_eq_true, beq_iff_eq]
-        rw [tailSeq_none hs]
-        simp [tailSeq, ht]
-      · simp only [hs, ht, ↓reduceIte, Bool.false_eq_true, beq_iff_eq]
-        rw [eq_comm (a := tailSeq s), tailSeq_none ht]
-        simp [tailSeq, hs]
-      · simp [hs, ht, tailSeq]
-    all_goals first
-      | (rw [MVal.veq.eq_def, toVal_qcons]; simp [MVal.isSet, toVal])
-      | (rw [MVal.veq.eq_def]; simp [MVal.isSet, toVal])
+        by_cases hwa : a.ty = .None <;> by_cases hwb : b.ty = .None
+        · -- both ill typed: both `NotValue`
+          have h1 := (toVal_set_none a hwa).resolve_right (by simp [ha])
+          have h2 := (toVal_set_none b hwb).resolve_right (by simp [hb])
+          simp [hwa, hwb, h1, h2]
+        · rcases set_ty_shape b hb with ⟨U, hU⟩ | hU
+          · obtain ⟨mb, hmb⟩ := (toVal_props b).2.2 U hb hU
+            have h1 := (toVal_set_none a hwa).resolve_right (by simp [ha])
+            simp [hwa, hwb, h1, hmb.val]
+          · exact absurd hU hwb
+        · rcases set_ty_shape a ha with ⟨T, hT⟩ | hT
+          · obtain ⟨ma, hma⟩ := (toVal_props a).2.2 T ha hT
+            have h2 := (toVal_set_none b hwb).resolve_right (by simp [hb])
+            simp [hwa, hwb, h2, hma.val]
+          · exact absurd hT hwa
+        · rcases set_ty_shape a ha with ⟨T, hT⟩ | hT
+          · rcases set_ty_shape b hb with ⟨U, hU⟩ | hU
+            · obtain ⟨ma, hma⟩ := (toVal_props a).2.2 T ha hT
+              obtain ⟨mb, hmb⟩ := (toVal_props b).2.2 U hb hU
+              simp only [hT, hU, hma.val, hmb.val]
+              simp only [show (T.Set != SmtType.None) = true from rfl, show (U.Set != SmtType.None) = true from rfl,
+                Bool.and_self, ↓reduceIte, Bool.and_eq_true, beq_iff_eq, SmtType.Set.injEq, List.all_eq_true,
+                List.any_eq_true, List.mem_attach, true_and, Subtype.forall, Subtype.exists, SmtValue.Set.injEq,
+                forall_const]
+              -- the elements, by `veq_iff` on them
+              have IH1 : ∀ e ∈ a.elems, ∀ f ∈ b.elems, MVal.veq e f = true ↔ toVal e = toVal f :=
+                fun e _ f _ => veq_iff e f
+              have IH2 : ∀ f ∈ b.elems, ∀ e ∈ a.elems, MVal.veq f e = true ↔ toVal f = toVal e :=
+                fun f _ e _ => veq_iff f e
+              constructor
+              · rintro ⟨⟨rfl, h1⟩, h2⟩
+                apply LogosFacts.map_ext univ ma mb hma.canon hmb.canon (by rw [hma.leaf, hmb.leaf])
+                refine (lookups_iff hma hmb).2 ⟨fun e he => ?_, fun f hf => ?_⟩
+                · obtain ⟨f, hf, hv⟩ := h1 e he
+                  exact ⟨f, hf, (IH1 e he f hf).1 hv⟩
+                · obtain ⟨e, he, hv⟩ := h2 f hf
+                  exact ⟨e, he, (IH2 f hf e he).1 hv⟩
+              · intro hm
+                subst hm
+                have hTU : T = U := by
+                  have := hma.typed.symm.trans hmb.typed
+                  simpa using this
+                subst hTU
+                obtain ⟨h1, h2⟩ := (lookups_iff hma hmb).1 (fun _ => rfl)
+                refine ⟨⟨rfl, fun e he => ?_⟩, fun f hf => ?_⟩
+                · obtain ⟨f, hf, hv⟩ := h1 e he
+                  exact ⟨f, hf, (IH1 e he f hf).2 hv⟩
+                · obtain ⟨e, he, hv⟩ := h2 f hf
+                  exact ⟨e, he, (IH2 f hf e he).2 hv⟩
+            · exact absurd hU hwb
+          · exact absurd hT hwa
+      · -- one set, one not
+        simp only [hboth, Bool.not_false, ↓reduceIte, Bool.false_eq_true, false_iff]
+        intro he
+        by_cases ha : a.isSet = true
+        · have hb : b.isSet = false := by simp_all
+          obtain ⟨h1, h2⟩ := toVal_nonset_shape b hb
+          rcases toVal_set_shape a ha with ⟨m, hm⟩ | hm
+          · exact h1 m (he.symm.trans hm)
+          · exact h2 (he.symm.trans hm)
+        · have ha' : a.isSet = false := by simpa using ha
+          have hb : b.isSet = true := by simp_all
+          obtain ⟨h1, h2⟩ := toVal_nonset_shape a ha'
+          rcases toVal_set_shape b hb with ⟨m, hm⟩ | hm
+          · exact h1 m (he.trans hm)
+          · exact h2 (he.trans hm)
+    · have ha : a.isSet = false := by simp_all
+      have hb : b.isSet = false := by simp_all
+      cases a <;> cases b <;> simp [MVal.isSet, MVal.isArr] at ha hb hnA
+      case app.app f x g y =>
+        rw [MVal.veq.eq_def]
+        simp only [MVal.isArr, Bool.or_self, Bool.false_eq_true, ↓reduceDIte, MVal.isSet, Bool.or_self, Bool.false_eq_true, ↓reduceIte, Bool.and_eq_true]
+        rw [veq_iff f g, veq_iff x y]
+        simp [toVal]
+      case str.str x y =>
+        rw [MVal.veq.eq_def]
+        simp only [MVal.isArr, Bool.or_self, Bool.false_eq_true, ↓reduceDIte, MVal.isSet, Bool.or_self, Bool.false_eq_true, ↓reduceIte, beq_iff_eq, toVal,
+          native_pack_string, SmtValue.Seq.injEq, pack_inj]
+        constructor
+        · intro h; rw [h]
+        · intro h; exact List.map_injective_iff.2 (fun a b e => by cases e; rfl) h
+      case re.re x y =>
+        rw [MVal.veq.eq_def]
+        simp only [MVal.isArr, Bool.or_self, Bool.false_eq_true, ↓reduceDIte, MVal.isSet, Bool.or_self, Bool.false_eq_true, ↓reduceIte, toVal, SmtValue.RegLan.injEq]
+        exact TRe.ceq_iff x y
+      case str.qempty w T =>
+        rw [MVal.veq.eq_def]
+        cases w with
+        | nil =>
+          simp only [MVal.isArr, Bool.or_self, Bool.false_eq_true, ↓reduceDIte, MVal.isSet, toVal, native_pack_string, native_pack_seq, Bool.or_self, Bool.false_eq_true,
+            ↓reduceIte, List.isEmpty_nil, Bool.true_and, beq_iff_eq, List.map_nil, SmtValue.Seq.injEq, SmtSeq.empty.injEq]
+          exact ⟨fun h => h.symm, fun h => h.symm⟩
+        | cons c w => simp [MVal.isArr, MVal.isSet, toVal, native_pack_string, native_pack_seq]
+      case qempty.str T w =>
+        rw [MVal.veq.eq_def]
+        cases w <;> simp [MVal.isArr, MVal.isSet, toVal, native_pack_string, native_pack_seq]
+      case str.qcons w e s =>
+        rw [MVal.veq.eq_def, toVal_qcons]
+        cases w with
+        | nil => simp [MVal.isArr, MVal.isSet, toVal, native_pack_string, native_pack_seq]
+        | cons c w =>
+          have := toVal_not_char e (MVal.clampChar c)
+          simp [MVal.isArr, MVal.isSet, toVal, native_pack_string, native_pack_seq, Ne.symm this]
+      case qcons.str e s w =>
+        rw [MVal.veq.eq_def, toVal_qcons]
+        cases w with
+        | nil => simp [MVal.isArr, MVal.isSet, toVal, native_pack_string, native_pack_seq]
+        | cons c w =>
+          have := toVal_not_char e (MVal.clampChar c)
+          simp [MVal.isArr, MVal.isSet, toVal, native_pack_string, native_pack_seq, this]
+      case qempty.qcons T e s => rw [MVal.veq.eq_def, toVal_qcons]; simp [MVal.isArr, MVal.isSet, toVal]
+      case qcons.qempty e s T => rw [MVal.veq.eq_def, toVal_qcons]; simp [MVal.isArr, MVal.isSet, toVal]
+      case qcons.qcons e s f t =>
+        rw [MVal.veq.eq_def, toVal_qcons, toVal_qcons]
+        simp only [MVal.isArr, Bool.or_self, Bool.false_eq_true, ↓reduceDIte, MVal.isSet, Bool.or_self, Bool.false_eq_true, ↓reduceIte, Bool.and_eq_true, SmtValue.Seq.injEq,
+          SmtSeq.cons.injEq]
+        rw [veq_iff e f]
+        refine and_congr Iff.rfl ?_
+        by_cases hs : s.isSeqV = true <;> by_cases ht : t.isSeqV = true
+        · simp only [hs, ht, ↓reduceIte]
+          rw [veq_iff s t, toVal_tail hs, toVal_tail ht, SmtValue.Seq.injEq]
+        · simp only [hs, ht, ↓reduceIte, Bool.false_eq_true, beq_iff_eq]
+          rw [tailSeq_none hs]
+          simp [tailSeq, ht]
+        · simp only [hs, ht, ↓reduceIte, Bool.false_eq_true, beq_iff_eq]
+          rw [eq_comm (a := tailSeq s), tailSeq_none ht]
+          simp [tailSeq, hs]
+        · simp [hs, ht, tailSeq]
+      all_goals first
+        | (rw [MVal.veq.eq_def, toVal_qcons]; simp [MVal.isArr, MVal.isSet, toVal])
+        | (rw [MVal.veq.eq_def]; simp [MVal.isArr, MVal.isSet, toVal])
 termination_by sizeOf a + sizeOf b
 decreasing_by
   all_goals simp_wf
   all_goals first
+    | (have := MVal.sizeOf_adflt_lt ha; have := MVal.sizeOf_adflt_lt hb; omega)
+    | (have := MVal.sizeOf_aget_lt k ha; have := MVal.sizeOf_aget_lt k hb; omega)
     | (have := MVal.sizeOf_lt_of_mem_elems ‹_ ∈ a.elems›; have := MVal.sizeOf_lt_of_mem_elems ‹_ ∈ b.elems›; omega)
     | omega
 
@@ -1536,18 +1911,24 @@ theorem toVal_head (v : MVal) : __smtx_apply_head_value (toVal v) = toVal v.head
   | qempty T => simp [toVal, MVal.head, __smtx_apply_head_value]
   | qcons e s _ _ =>
     rw [show (MVal.qcons e s).head = .qcons e s from rfl, toVal_qcons]; simp [__smtx_apply_head_value]
+  | aconst I d =>
+    obtain ⟨m, hm⟩ := toVal_arr_map (.aconst I d) rfl
+    simp only [MVal.head, hm, __smtx_apply_head_value]
+  | astore a i e =>
+    obtain ⟨m, hm⟩ := toVal_arr_map (.astore a i e) rfl
+    simp only [MVal.head, hm, __smtx_apply_head_value]
   | _ => rfl
 
 omit [LogosFacts] in
 /-- Booleans are compared as Booleans. -/
 @[simp] theorem veq_bool (a b : Bool) : (MVal.bool a).veq (.bool b) = (a == b) := by
-  rw [MVal.veq.eq_def]; simp [MVal.isSet]
+  rw [MVal.veq.eq_def]; simp [MVal.isSet, MVal.isArr]
 
 /-- Comparing with a constructor is structural. -/
 theorem veq_dtc (v : MVal) (s : native_String) (dd : SmtDatatypeDecl) (i : Nat) :
     v.veq (.dtc s dd i) = (v == .dtc s dd i) := by
   rw [MVal.veq.eq_def]
-  cases v <;> simp [MVal.isSet]
+  cases v <;> simp [MVal.isSet, MVal.isArr]
 
 theorem veq_toVal (a b : MVal) : native_veq (toVal a) (toVal b) = a.veq b := by
   by_cases h : a.veq b = true
@@ -1888,6 +2269,42 @@ theorem divisible_eval (k t : Int) :
   simp only [toVal, __smtx_model_eval_divisible, __smtx_model_eval_mod_total, __smtx_model_eval_eq, native_veq]
   by_cases hz : native_mod_total t k = 0 <;> simp [hz]
 
+/-- **A read of an array** is Logos's lookup of its map. -/
+theorem select_sound {a k r : MVal}
+    (h : (match a.ty with
+      | .Map I _ => if a.isArr && I != .None && k.isAtom && k.ty == I then some (a.aget k) else none
+      | _ => none) = some r) :
+    __smtx_model_eval_select (toVal a) (toVal k) = toVal r := by
+  split at h
+  · rename_i I U hT
+    split at h
+    · rename_i hc
+      simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, beq_iff_eq] at hc
+      obtain ⟨⟨⟨ha, hI⟩, hk⟩, -⟩ := hc
+      cases h
+      obtain ⟨m, hm⟩ := (toVal_props4 a).2.2.2 I U ha hT hI
+      have hw : a.ty ≠ badArrTy := by rw [hT]; exact map_ne_badArrTy hI
+      simp only [__smtx_model_eval_select, __smtx_map_select, hm.val, hm.lookup]
+      exact alookupV_aget ha hw hk
+    · cases h
+  · cases h
+
+/-- **A store to an array** is Logos's update of its map. -/
+theorem store_sound {a i e r : MVal}
+    (h : (if (MVal.astore a i e).ty != badArrTy then some (MVal.astore a i e) else none) = some r) :
+    __smtx_model_eval_store (toVal a) (toVal i) (toVal e) = toVal r := by
+  split at h
+  · rename_i hw
+    cases h
+    have hw' : (MVal.astore a i e).ty ≠ badArrTy := by simpa using hw
+    obtain ⟨I, U, -, haT, haA, hI, -⟩ := astore_ty hw'
+    obtain ⟨ma, hma⟩ := (toVal_props4 a).2.2.2 I U haA haT hI
+    have hv : toVal (.astore a i e) = .Map (upd ma (toVal i) (toVal e)) := by
+      simp only [toVal, hw, ↓reduceIte, hma.val]
+    rw [hv]
+    simp only [__smtx_model_eval_store, __smtx_map_store, hma.val]
+  · cases h
+
 /-- **A connective has its value.** -/
 theorem combine_sound_in (N : SmtModel) {k : Kind} {cs : Array Node} {vs : List MVal} {r : MVal}
     (hv : ValsIn N cs.toList vs) (h : Model.combine k cs vs = some r) :
@@ -2039,6 +2456,9 @@ theorem combine_sound_in (N : SmtModel) {k : Kind} {cs : Array Node} {vs : List 
        | (rw [toSmt_bin (op := UserOp.set_member) rfl hs, show ∀ x y, __eo_to_smt (Term.Apply (Term.Apply (Term.UOp UserOp.set_member) x) y)
             = SmtTerm.set_member (__eo_to_smt x) (__eo_to_smt y) from fun _ _ => rfl, __smtx_model_eval.eq_def]
           simp only; rw [← Node.toSmt, ← Node.toSmt, h0, h1]; exact member_sound h)
+       | (rw [toSmt_bin (op := UserOp.select) rfl hs, show ∀ x y, __eo_to_smt (Term.Apply (Term.Apply (Term.UOp UserOp.select) x) y)
+            = SmtTerm.select (__eo_to_smt x) (__eo_to_smt y) from fun _ _ => rfl, __smtx_model_eval.eq_def]
+          simp only; rw [← Node.toSmt, ← Node.toSmt, h0, h1]; exact select_sound h)
        | (rw [toSmt_bin (op := UserOp.tuple) rfl hs, show ∀ x y, __eo_to_smt (Term.Apply (Term.Apply (Term.UOp UserOp.tuple) x) y)
             = __eo_to_smt_tuple_prepend (__eo_to_smt x) (__smtx_typeof (__eo_to_smt x)) (__eo_to_smt y) from fun _ _ => rfl]
           have e0 : (cs[0]?.getD default).smtTypeF = cs[0].smtTypeF := by simp [hs]
@@ -2154,6 +2574,17 @@ theorem combine_sound_in (N : SmtModel) {k : Kind} {cs : Array Node} {vs : List 
        simp only; rw [← Node.toSmt, ← Node.toSmt, ← Node.toSmt, h0, h1, h2]
        obtain rfl := Option.some.inj h
        exact extract_sound _ _ _)
+    | (have hs : cs.size = 3 := by simpa using hlen
+       rw [toList_three hs] at hv
+       obtain ⟨h0, hv⟩ := List.forall₂_cons.1 hv
+       obtain ⟨h1, hv⟩ := List.forall₂_cons.1 hv
+       obtain ⟨h2, -⟩ := List.forall₂_cons.1 hv
+       rw [toSmt_tern (op := UserOp.store) rfl hs, show ∀ x y z,
+           __eo_to_smt (Term.Apply (Term.Apply (Term.Apply (Term.UOp UserOp.store) x) y) z)
+             = SmtTerm.store (__eo_to_smt x) (__eo_to_smt y) (__eo_to_smt z) from fun _ _ _ => rfl,
+         __smtx_model_eval.eq_def]
+       simp only; rw [← Node.toSmt, ← Node.toSmt, ← Node.toSmt, h0, h1, h2]
+       exact store_sound h)
 
 theorem combine_sound (M : Model) {k : Kind} {cs : Array Node} {vs : List MVal} {r : MVal}
     (hv : Vals M env cs.toList vs) (h : Model.combine k cs vs = some r) :

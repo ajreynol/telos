@@ -398,12 +398,16 @@ value) for a real, which Logos's parser reads as constants. -/
 /-- The arithmetic type of a term, as far as `cvc5Numerals` needs it. -/
 inductive NumTy where
   | int | real | other
+  /-- An array, with the types of its indices and elements (a numeral read
+  or stored in it is a real where they are). -/
+  | array (idx elem : NumTy)
   deriving BEq, Inhabited
 
 /-- The arithmetic type named by a sort. -/
 def NumTy.ofSort : Sexp → NumTy
   | .atom "Int" => .int
   | .atom "Real" => .real
+  | .expr [.atom "Array", i, e] => .array (NumTy.ofSort i) (NumTy.ofSort e)
   | _ => .other
 
 /-- An integer numeral, `n` or `(- n)`. -/
@@ -456,6 +460,14 @@ mutual
         | _ => .other
       else if ["+", "-", "*", "abs"].contains h then
         if args.any (numTy env · == .real) then .real else if args.isEmpty then .other else .int
+      else if h == "select" then match args with
+        | a :: _ => match numTy env a with
+          | .array _ e => e
+          | _ => .other
+        | _ => .other
+      else if h == "store" then match args with
+        | a :: _ => numTy env a
+        | _ => .other
       else (env.lookup h).getD .other
     | _ => .other
   /-- The symbols bound by a `let`. -/
@@ -492,6 +504,16 @@ partial def cvc5Numerals (env : List (String × NumTy)) (fold real : Bool) (s : 
         Sexp.expr (Sexp.atom h :: args.map (cvc5Numerals env fold realArgs))
       else if h == "/" then Sexp.expr (Sexp.atom h :: args.map (cvc5Numerals env fold true))
       else if h == "to_real" then Sexp.expr (Sexp.atom h :: args.map (cvc5Numerals env fold false))
+      else if h == "select" || h == "store" then match args with
+        | a :: rest =>
+          -- the index, and the stored element, by the array's type
+          let (it, et) := match numTy env a with
+            | .array i e => (i, e)
+            | _ => (.other, .other)
+          let rest := rest.zipIdx.map fun (t, k) =>
+            cvc5Numerals env fold ((if k == 0 then it else et) == .real) t
+          Sexp.expr (Sexp.atom h :: cvc5Numerals env fold false a :: rest)
+        | [] => Sexp.expr [Sexp.atom h]
       else if (env.lookup (argKey h 0)).isSome then
         Sexp.expr (Sexp.atom h :: args.zipIdx.map fun (t, i) =>
           cvc5Numerals env fold (env.lookup (argKey h i) == some .real) t)

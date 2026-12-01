@@ -260,9 +260,11 @@ else to the SAT solver and the engine (`Solver.runSat`), as do conjunctions
 with `viaSat`. -/
 def solveScript (sc : Script) (u : Preprocess.UserOptions := {}) (eeEvents : Bool := false)
     (preprocess : Bool := true) (wantProof : Bool := false) (cvc5Order : Bool := true)
-    (viaSat : Bool := false) (triggerEvents : Bool := false) (events : Bool := true) :
+    (viaSat : Bool := false) (triggerEvents : Bool := false) (events : Bool := true) (models : Bool := true) :
     Except String (List Node × Solver.Result) := do
   let theories ← enabledTheories (sc.logic.getD "ALL")
+  let (usortArrays, arraysEagerIndex, arraysOptLinear) :=
+    Solver.arraysOptionsOf (sc.logic.getD "ALL") (models || sc.produceModels)
   let (opts, as) ← ppInput sc u
   let order := orderFor cvc5Order sc as
   let pre := preprocessed as opts preprocess order
@@ -272,6 +274,7 @@ def solveScript (sc : Script) (u : Preprocess.UserOptions := {}) (eeEvents : Boo
   let named (n : Node) : String :=
     (substSkolems ((namedSkolems sc.dtNames out).map fun (k, v, _) => (k, v)) n).toSmtLibLet sc.dtNames
   let cfg : Solver.Config := { theories, termBased := opts.termBased, eeEvents, triggerEvents, events, wantProof, cvc5Order,
+                                usortArrays, arraysEagerIndex, arraysOptLinear,
                                 traceEvents := u.traceEvents,
                                 arith := { Solver.arithOptionsOf (sc.logic.getD "ALL") with order := engOrder },
                                 order := engOrder,
@@ -327,7 +330,9 @@ def theoryEvents (sc : Script) (u : Preprocess.UserOptions := {}) (eeEvents : Bo
     (preprocess : Bool := true) (withProof : Bool := false) (cvc5Order : Bool := true)
     (viaSat : Bool := false) (triggerEvents : Bool := false) :
     Except String (String × Option String × Option (Except String String)) := do
-  let (out, r) ← solveScript sc u eeEvents preprocess withProof cvc5Order viaSat triggerEvents
+  -- (models as cvc5 makes them only with `produce-models`, which changes how
+  -- arrays reason, `arraysOptionsOf`: telos makes one for every `sat`)
+  let (out, r) ← solveScript sc u eeEvents preprocess withProof cvc5Order viaSat triggerEvents (models := false)
   -- the skolems of the input, then those that lemmas introduced
   let σ := (namedSkolems sc.dtNames (out ++ r.events.toList.flatMap Event.nodes)).map fun (k, v, _) => (k, v)
   let lines := (r.events.toList.map fun e => (e.map (substSkolems σ)).print sc.dtNames).filter (· != "")

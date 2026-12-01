@@ -482,6 +482,7 @@ def _root_.Telos.SkolemId.eoShape : SkolemId → AppShape
   | .DIV_BY_ZERO => .spine (Term.UOp UserOp._at_div_by_zero) (.exactly 0)
   | .SETS_DEQ_DIFF => .spine (Term.UOp UserOp._at_sets_deq_diff) (.exactly 2)
   | .STRINGS_DEQ_DIFF => .spine (Term.UOp UserOp._at_strings_deq_diff) (.exactly 2)
+  | .ARRAY_DEQ_DIFF => .spine (Term.UOp UserOp._at_array_deq_diff) (.exactly 2)
   -- (a binary operator, `SkolemId.toEo`)
   | .QUANTIFIERS_SKOLEMIZE => .none
   | .RE_UNFOLD_POS_COMPONENT => .none

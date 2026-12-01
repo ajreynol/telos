@@ -108,6 +108,13 @@ inductive MVal where
   (`TRe.ceq`), as Logos's values are, but `=` on them is not evaluated: Logos's
   is the equality of their languages. -/
   | re (r : TRe)
+  /-- The array of index type `I` (a Logos type) whose every element is `d`
+  (Logos's map with default `d`). -/
+  | aconst (I : SmtType) (d : MVal)
+  /-- The array `a` stored to at the index `i` with `e` (Logos's map `a` updated
+  at `i` to `e`). An array is compared with another by its elements, as Logos
+  compares them (`MVal.veq`), not structurally. -/
+  | astore (a i e : MVal)
   deriving DecidableEq, Inhabited
 
 /-- A character as Logos has it: one that is not valid (`native_char_valid`)
@@ -123,6 +130,38 @@ def consType (s : native_String) (dd : SmtDatatypeDecl) (i : Nat) : SmtType :=
 def MVal.isSet : MVal → Bool
   | .sempty _ | .sins .. => true
   | _ => false
+
+/-- Whether a value is an array. -/
+def MVal.isArr : MVal → Bool
+  | .aconst .. | .astore .. => true
+  | _ => false
+
+/-- A value compared structurally: a Boolean, a number or an element of an
+uninterpreted sort (the indices of arrays). -/
+def MVal.isAtom : MVal → Bool
+  | .bool _ | .int _ | .rat _ | .uval .. => true
+  | _ => false
+
+/-- The index types of the arrays of models: those whose values are atoms, of
+which all but `Bool` are infinite (a map over `Bool` is canonical only with the
+default of its element type as default, `MVal.isTypeDefault`). -/
+def arrIdxOk : SmtType → Bool
+  | .Int | .Real | .USort _ | .Bool => true
+  | _ => false
+
+/-- Logos's default value of the value's type (`__smtx_type_default`), for the
+types whose default is an atom, and arrays of them. -/
+def MVal.isTypeDefault : MVal → Bool
+  | .bool b => !b
+  | .int i => i == 0
+  | .rat q => q == 0
+  | .uval _ i => i == 0
+  | .aconst _ d => d.isTypeDefault
+  | _ => false
+
+/-- The type of an array that is not well typed (Logos's map of default
+`NotValue`, which no well-typed array has). -/
+def badArrTy : SmtType := .Map .None .None
 
 /-- Whether a value is a sequence (but a string). -/
 def MVal.isSeqV : MVal → Bool
@@ -152,6 +191,14 @@ def MVal.ty : MVal → SmtType
       | .Set T => if e.ty == T then .Set T else .None
       | _ => .None
     else .None
+  | .aconst I d =>
+    if arrIdxOk I && d.ty != .None && d.ty != badArrTy && (I != .Bool || d.isTypeDefault) then .Map I d.ty
+    else badArrTy
+  | .astore a i e =>
+    match a.ty with
+    | .Map I U =>
+      if a.isArr && I != .None && i.isAtom && i.ty == I && e.ty == U then .Map I U else badArrTy
+    | _ => badArrTy
 
 /-- A Boolean or a number. -/
 def MVal.isPrim : MVal → Bool
@@ -170,14 +217,62 @@ theorem MVal.sizeOf_lt_of_mem_elems : ∀ {s e : MVal}, e ∈ s.elems → sizeOf
     · simp; omega
     · have := MVal.sizeOf_lt_of_mem_elems h; simp; omega
   | .sempty _, _, h | .bool _, _, h | .uval .., _, h | .fn .., _, h | .dtc .., _, h | .app .., _, h
-  | .int _, _, h | .rat _, _, h | .str _, _, h | .re _, _, h | .qempty _, _, h | .qcons .., _, h => by simp [MVal.elems] at h
+  | .int _, _, h | .rat _, _, h | .str _, _, h | .re _, _, h | .qempty _, _, h | .qcons .., _, h
+  | .aconst .., _, h | .astore .., _, h => by simp [MVal.elems] at h
+
+/-- The element of an array at an index (an atom: indices are compared
+structurally). -/
+def MVal.aget : MVal → MVal → MVal
+  | .astore a i e, k => if i == k then e else a.aget k
+  | .aconst _ d, _ => d
+  | v, _ => v
+
+/-- The default element of an array. -/
+def MVal.adflt : MVal → MVal
+  | .astore a _ _ => a.adflt
+  | .aconst _ d => d
+  | v => v
+
+/-- The indices stored to in an array. -/
+def MVal.akeys : MVal → List MVal
+  | .astore a i _ => i :: a.akeys
+  | _ => []
+
+theorem MVal.sizeOf_aget_lt : ∀ {a : MVal} (k : MVal), a.isArr = true → sizeOf (a.aget k) < sizeOf a
+  | .astore a i e, k, _ => by
+    simp only [MVal.aget]
+    split
+    · simp; omega
+    · by_cases h : a.isArr = true
+      · have := MVal.sizeOf_aget_lt k h; simp; omega
+      · cases a <;> simp_all [MVal.isArr, MVal.aget] <;> omega
+  | .aconst _ d, _, _ => by simp [MVal.aget]; omega
+
+theorem MVal.sizeOf_adflt_lt : ∀ {a : MVal}, a.isArr = true → sizeOf a.adflt < sizeOf a
+  | .astore a _ _, _ => by
+    simp only [MVal.adflt]
+    by_cases h : a.isArr = true
+    · have := MVal.sizeOf_adflt_lt h; simp; omega
+    · cases a <;> simp_all [MVal.isArr, MVal.adflt] <;> omega
+  | .aconst _ d, _ => by simp [MVal.adflt]; omega
 
 /-- **Equality of values, as Logos's** (`native_veq` of their Logos values):
 two well-typed sets are equal when they have the same element type and the
 same elements, two ill-typed ones are both `NotValue`; the others are
 compared structurally. -/
 def MVal.veq (a b : MVal) : Bool :=
-  if a.isSet || b.isSet then
+  if hA : a.isArr || b.isArr then
+    if hb : a.isArr && b.isArr then
+      let wa := a.ty != badArrTy
+      let wb := b.ty != badArrTy
+      if wa && wb then
+        have ha : a.isArr = true := by simp_all
+        have hb : b.isArr = true := by simp_all
+        a.ty == b.ty && MVal.veq a.adflt b.adflt &&
+          (a.akeys ++ b.akeys).all (fun k => MVal.veq (a.aget k) (b.aget k))
+      else !wa && !wb
+    else false
+  else if a.isSet || b.isSet then
     if !(a.isSet && b.isSet) then false else
     let wa := a.ty != .None
     let wb := b.ty != .None
@@ -200,6 +295,8 @@ termination_by sizeOf a + sizeOf b
 decreasing_by
   all_goals simp_wf
   all_goals first
+    | (have := MVal.sizeOf_adflt_lt ha; have := MVal.sizeOf_adflt_lt hb; omega)
+    | (have := MVal.sizeOf_aget_lt k ha; have := MVal.sizeOf_aget_lt k hb; omega)
     | (have := MVal.sizeOf_lt_of_mem_elems ‹_ ∈ a.elems›; have := MVal.sizeOf_lt_of_mem_elems ‹_ ∈ b.elems›; omega)
     | omega
 
@@ -675,6 +772,11 @@ def combine (k : Kind) (cs : Array Node) (vs : List MVal) : Option MVal :=
     | [] => none
   | .TUPLE, [a, r] => tupleV (cs[0]?.getD default).smtTypeF (cs[1]?.getD default).smtTypeF a r
   | .TUPLE_UNIT, [] => some (.dtc tupleName (__eo_to_smt_tuple_decl (.sum .unit .null)) 0)
+  | .SELECT, [a, k] =>
+    match a.ty with
+    | .Map I _ => if a.isArr && I != .None && k.isAtom && k.ty == I then some (a.aget k) else none
+    | _ => none
+  | .STORE, [a, i, e] => if (MVal.astore a i e).ty != badArrTy then some (.astore a i e) else none
   -- `(divisible k t)`: `(= (mod_total t k) 0)`, as Logos evaluates it
   | .DIVISIBLE, [.int k, .int t] => some (.bool (native_mod_total t k == 0))
   | _, _ => none
@@ -992,6 +1094,9 @@ def defaultValue (T : SmtType) : Option MVal :=
   | .Set E => some (.sempty E)
   | .Seq .Char => some (.str [])
   | .Seq E => some (.qempty E)
+  | .Map I E => (defaultValue E).bind fun d =>
+    let v := MVal.aconst I d
+    if v.ty != badArrTy then some v else none
   | _ => none
 
 /-- The function and arguments of an application of a declared function. -/
@@ -1313,6 +1418,42 @@ def classValues (ee : EE.EqualityEngine) (arith : Array (Node × Rat) := #[]) : 
         if let (some xr, some sr) := (id? x, id? S) then
           let ms := members.getD sr []
           if !ms.contains xr then members := members.insert sr (ms ++ [xr])
+  -- the reads of each class of arrays: the classes of their indices and of
+  -- the reads, by representative (`TheoryArrays::collectModelValues`)
+  let mut reads : Std.HashMap Nat (List (Nat × Nat)) := {}
+  for h : i in [0:n] do
+    if ee.isInternal[i]! then continue
+    if let .app (.kind .SELECT) #[x, j] := ee.nodes[i] then
+      if let (some xr, some jr) := (id? x, id? j) then
+        let rs := reads.getD xr []
+        if !rs.any (·.1 == jr) then reads := reads.insert xr (rs ++ [(jr, find i)])
+  -- the default of each class of arrays that may become equal
+  -- (`d_mayEqualEqualityEngine`): the next value of the element type that no
+  -- other such class has (`TypeSet::nextTypeEnum`), so that arrays that cannot
+  -- become equal get different values; for an index type whose maps have the
+  -- default of the element type as default (`Bool`), that one
+  let mut mayDefault : Std.HashMap Key MVal := {}
+  let mut usedDefaults : Array MVal := #[]
+  for h : i in [0:n] do
+    if ee.isInternal[i]! || find i != i then continue
+    let some (.Map I E) := ee.nodes[i].typeHint.map fun T => __eo_to_smt_type T.toEo | continue
+    let key : Key := ⟨ee.arrays.mayRep ee.nodes[i]⟩
+    if mayDefault.contains key then continue
+    let mut d := defaultValue E
+    if I != .Bool then
+      for k in [0:64] do
+        let v? : Option MVal := match E with
+          | .Int => some (.int k)
+          | .Real => some (.rat k)
+          | .USort s => some (.uval s (n + 1 + k))
+          | .Bool => if k < 2 then some (.bool (k == 1)) else none
+          | _ => none
+        match v? with
+        | some v => if !usedDefaults.contains v then d := some v; break
+        | none => break
+    if let some v := d then
+      mayDefault := mayDefault.insert key v
+      usedDefaults := usedDefaults.push v
   -- the sequences: an atomic class (its normal form is one component that is
   -- not a unit, or it has none) has a value of its own
   let isSeqTy (T : SmtType) : Bool := match T with
@@ -1363,6 +1504,15 @@ def classValues (ee : EE.EqualityEngine) (arith : Array (Node × Rat) := #[]) : 
         | some (.Set E) =>
           -- a set: the values of its members (`collectModelValues`)
           ((members.getD r []).mapM (value fuel fresh)).map (MVal.sempty E).insAll
+        | some (.Map I E) =>
+          -- an array: the default of its class of arrays that may become equal,
+          -- stored to at the index of each read of the class
+          -- (`TheoryArrays::collectModelValues`)
+          (mayDefault.get? ⟨ee.arrays.mayRep ee.nodes[r]!⟩ <|> defaultValue E).bind fun d =>
+            (reads.getD r []).foldlM (init := MVal.aconst I d) fun acc (jc, rc) => do
+              let iv ← value fuel fresh jc
+              let rv ← value fuel fresh rc
+              pure (MVal.astore acc iv rv)
         | _ => classValue ee r
   let reps := (List.range n).filter fun i => !ee.isInternal[i]! && find i == i
   let dtRep (r : Nat) : Option (native_String × SmtDatatypeDecl) :=

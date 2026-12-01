@@ -15,8 +15,8 @@ DIR is cvc5's `test/regress/cli` (default: the one recorded in the list).
 - have a single query: exactly one `check-sat`, with no `check-sat-assuming`,
   `push`, `pop`, `reset`, nor another command that is a query (`get-abduct`,
   `get-interpolant`, `get-qe`, SyGuS, …);
-- use no bit-vectors or arrays (by the symbols of the input, not by its logic:
-  an input in `AUFLIA` that has no arrays is kept);
+- use no bit-vectors (by the symbols of the input, not by its logic: an input
+  in `QF_AUFBV` that has no bit-vectors is kept);
 - state their answer, `sat` or `unsat`: a single `; EXPECT:`, else a
   `(set-info :status …)` (not cvc5's answer: cvc5 should solve all of them);
 - run in cvc5's safe mode: are not left out of a safe build by cvc5's
@@ -152,9 +152,9 @@ def commands(toks):
     return out
 
 
-def bv_or_array(toks):
+def bv(toks):
     for t in toks:
-        if t in ("BitVec", "Array", "select", "store", "bv2nat", "int2bv", "nat2bv", "ubv_to_int", "sbv_to_int",
+        if t in ("BitVec", "bv2nat", "int2bv", "nat2bv", "ubv_to_int", "sbv_to_int",
                  "int_to_bv", "bv2int") or t.startswith(("#x", "#b")) or re.fullmatch(r"bv\d+", t):
             return True
     return False
@@ -205,8 +205,8 @@ def candidates(base):
             cmds = commands(toks)
             if cmds.count("check-sat") != 1 or any(c not in COMMANDS for c in cmds):
                 why["not a single query"] += 1
-            elif bv_or_array(toks):
-                why["bit-vectors or arrays"] += 1
+            elif bv(toks):
+                why["bit-vectors"] += 1
             elif set(re.findall(r"^; REQUIRES:\s*(\S+)", text, re.M)) & NOT_SAFE:
                 why["not in a safe build (REQUIRES)"] += 1
             elif expected(text) not in ("sat", "unsat"):

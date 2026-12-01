@@ -183,29 +183,52 @@ def _root_.Telos.TheoryId.cvc5Index : TheoryId → Nat
   | .THEORY_STRINGS => 12
   | .THEORY_QUANTIFIERS => 13
 
+/-- `Theory::theoryOf(TypeNode, usortOwner)`: the theory of a type, where
+uninterpreted sorts belong to arrays when `usortArrays`
+(`Env::setUninterpretedSortOwner`), else to UF. -/
+def typeTheoryOf (usortArrays : Bool) (T : TypeNode) : TheoryId :=
+  match T with
+  | .sort _ => if usortArrays then .THEORY_ARRAYS else .THEORY_UF
+  | T => T.theoryId
+
+/-- Type-based `Theory::theoryOf` with the owner of uninterpreted sorts: a
+variable and an equality by their type, as the rewriter's `theoryOf` (whose
+owner is UF), the rest by kind. -/
+def theoryOfOwned (usortArrays : Bool) (n : Node) : TheoryId :=
+  if !usortArrays then theoryOf n else
+  match n with
+  | .var _ T | .boundVar _ T => typeTheoryOf true T
+  | .skolem .. => ((n.typeHint).map (typeTheoryOf true)).getD .THEORY_BUILTIN
+  | .app (.kind .EQUAL) cs =>
+    match cs[0]?.bind Node.typeHint with
+    | some T => typeTheoryOf true T
+    | none => theoryOf n
+  | n => theoryOf n
+
 /-- `Env::theoryOf`: `Theory::theoryOf` in the mode of the options. Type-based,
-it is the rewriter's `theoryOf`. Term-based: a non-Boolean variable (or skolem)
-belongs to UF, and an equality of two terms of the same non-Boolean type to
-the theory of its sides if they agree, else to the one that is not the type's
-(UF for `(= x 0)`), else to the least. -/
-partial def ppTheoryOf (termBased : Bool) (n : Node) : TheoryId :=
-  if !termBased then theoryOf n else
+it is the rewriter's `theoryOf`, but for the owner of uninterpreted sorts
+(`usortArrays`). Term-based: a non-Boolean variable (or skolem) belongs to UF,
+and an equality of two terms of the same non-Boolean type to the theory of its
+sides if they agree, else to the one that is not the type's (UF for
+`(= x 0)`), else to the least. -/
+partial def ppTheoryOf (termBased : Bool) (n : Node) (usortArrays : Bool := false) : TheoryId :=
+  if !termBased then theoryOfOwned usortArrays n else
   match n with
   | .var .. | .skolem .. | .boundVar .. =>
     if theoryOf n == .THEORY_BOOL then .THEORY_BOOL else .THEORY_UF
   | .app (.kind .EQUAL) #[l, r] =>
     let tl := l.typeHint
-    if tl != r.typeHint || tl == some .boolean then theoryOf n
+    if tl != r.typeHint || tl == some .boolean then theoryOfOwned usortArrays n
     else
-      let t₁ := ppTheoryOf true l
-      let t₂ := ppTheoryOf true r
+      let t₁ := ppTheoryOf true l usortArrays
+      let t₂ := ppTheoryOf true r usortArrays
       if t₁ == t₂ then t₁
       else
-        let t₃ := theoryOf n
+        let t₃ := theoryOfOwned usortArrays n
         if t₁ == t₃ then t₂
         else if t₂ == t₃ then t₁
         else if t₁.cvc5Index < t₂.cvc5Index then t₁ else t₂
-  | n => theoryOf n
+  | n => theoryOfOwned usortArrays n
 
 /-- A Boolean option of cvc5's command line (`--name`, `--no-name`,
 `--name=true|false`) with the name `name`, if `arg` is one. -/
