@@ -268,7 +268,10 @@ partial def renameBinders (avoid : List String) (ren : List (String × String)) 
           if scope.contains x || avoid.contains x then
             let mut k := 1
             while (← get).contains s!"{y}" do
-              y := s!"{x}_{k}"
+              -- inside the bars of a quoted symbol: `|a b|_1` would be two tokens
+              y := if x.length ≥ 2 && x.startsWith "|" && x.endsWith "|" then
+                  s!"|{(x.drop 1).dropEnd 1}_{k}|"
+                else s!"{x}_{k}"
               k := k + 1
             modify (·.insert y)
           ren := (x, y) :: ren
@@ -696,7 +699,9 @@ partial def stripAnnots (fs : List Frame) (s : Sexp) : Except String (Sexp × Ar
         return (.expr [.atom q, bs, b'], as)
     else if q == "let" then
       let (bs', as₁) ← stripAnnots fs bs
-      let (b', as₂) ← stripAnnots (Frame.lets bs :: fs) body
+      -- the frame has the bindings without their annotations (`bs'`), since
+      -- the terms read in it go to Logos's parser
+      let (b', as₂) ← stripAnnots (Frame.lets bs' :: fs) body
       return (.expr [.atom q, bs', b'], as₁ ++ as₂)
     else
       let (cs, as) ← stripList fs [bs, body]
@@ -804,9 +809,19 @@ def readScript (input : String) (cvc5Output : Bool := false) : Except String Scr
     let s : Sexp := match s with
       | .expr [.atom "assert", t] => .expr [.atom "assert", cvc5Numerals numEnv cvc5Output false t]
       | .expr [.atom "simplify", t] => .expr [.atom "simplify", cvc5Numerals numEnv cvc5Output false t]
+      | .expr [.atom "define-fun", f, .expr ps, ret, t] =>
+        -- the parameters, with their sorts, shadow the symbols
+        let env := ps.foldl (fun e p => match p with
+          | .expr [.atom x, ty] => (x, NumTy.ofSort ty) :: e
+          | _ => e) numEnv
+        .expr [.atom "define-fun", f, .expr ps, ret,
+          cvc5Numerals env cvc5Output (NumTy.ofSort ret == .real) t]
       | s => s
     match s with
     | .expr [.atom "declare-const", .atom x, ty] => numEnv := (x, NumTy.ofSort ty) :: numEnv
+    | .expr [.atom "define-fun", .atom x, .expr ps, ret, _] =>
+      let args := ps.filterMap fun | .expr [_, ty] => some ty | _ => none
+      numEnv := argEnv x args ++ (x, NumTy.ofSort ret) :: numEnv
     | .expr [.atom "declare-fun", .atom x, args, ret] =>
       let args := match args with | .expr as => as | _ => []
       numEnv := argEnv x args ++ (x, NumTy.ofSort ret) :: numEnv

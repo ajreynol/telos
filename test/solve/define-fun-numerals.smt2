@@ -1,0 +1,12 @@
+; numerals in a `define-fun` body are reals where their place is of type
+; `Real`, as in assertions (here under `and`, and in a parameter of type `Real`)
+(set-logic QF_LRA)
+(declare-fun x () Real)
+(declare-fun y () Real)
+(define-fun c () Real 2)
+(define-fun a () Bool (and (< 0 y) (< y 1)))
+(define-fun g ((z Real)) Bool (and (> z 1) (< (+ c z) 5)))
+(assert a)
+(assert (g x))
+(assert (> (+ x y) 4))
+(check-sat)
