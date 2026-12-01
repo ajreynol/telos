@@ -125,10 +125,6 @@ def decisionModeOf (logic : String) (user : Option String := none) : Decision.Mo
 structure Config where
   /-- The enabled theories, in cvc5's order. -/
   theories : List Theory
-  /-- Enabled theories that the input does not use (bit-vectors and arrays in
-  logic `ALL`, say): their checks do nothing, as in cvc5, so they need no
-  solver (`inertTheories`). -/
-  inert : List Theory := []
   /-- cvc5's `theoryof-mode` is `term` (`PPOptions.termBased`). -/
   termBased : Bool := false
   /-- Also record the central equality engine's notifications
@@ -208,60 +204,19 @@ def Config.arithSolver (c : Config) : Bool := c.theories.contains .THEORY_ARITH
 is enabled in a nonlinear logic. -/
 def Config.nlSolver (c : Config) : Bool := c.arithSolver && c.arith.nonlinear
 
-/-- The engine and the SAT solver handle the enabled theories (some only in
-part: arithmetic answers `unknown` until its solver is complete): they are
-among UF, datatypes, arithmetic, sets, strings and quantifiers, or inert (not
-used by the input, `Config.inert`). -/
-def Config.satSupported (c : Config) : Bool :=
-  c.theories.all fun T => [.THEORY_BUILTIN, .THEORY_BOOL, .THEORY_UF, .THEORY_DATATYPES, .THEORY_ARITH,
-    .THEORY_SETS, .THEORY_STRINGS].contains T ||
-    -- quantifiers (Stage 10; strings enable them, `strings-exp`)
-    T == .THEORY_QUANTIFIERS || c.inert.contains T
-
-/-- The theories among `[THEORY_BV, THEORY_ARRAYS]` enabled but not used by
-the formulas `fs`: no subterm has a kind or a type of theirs. No theory telos
-solves introduces their terms, so they stay unused while solving. -/
-partial def inertTheories (theories : List Theory) (fs : List Node) : List Theory := Id.run do
-  let mut bv := false
-  let mut arr := false
-  let mut seen : Std.HashSet Key := {}
-  let mut work := fs.toArray
-  while !work.isEmpty && !(bv && arr) do
-    let t := work.back!
-    work := work.pop
-    if seen.contains ⟨t⟩ then continue
-    seen := seen.insert ⟨t⟩
-    match t.typeHint with
-    | some (.bitVector _) => bv := true
-    | some (.array ..) => arr := true
-    | _ => pure ()
-    match t with
-    | .app op cs =>
-      match op.getKind.theoryId with
-      | .THEORY_BV => bv := true
-      | .THEORY_ARRAYS => arr := true
-      | _ => pure ()
-      work := work ++ cs
-    | _ => pure ()
-  return theories.filter fun T => (T == .THEORY_BV && !bv) || (T == .THEORY_ARRAYS && !arr)
-
-/-- The central equality engine runs, with UF and datatypes: the theories are
-supported (with arithmetic or not). -/
-def Config.eeSolver (c : Config) : Bool := c.satSupported
-
 /-- The theory of datatypes is enabled, and solved. -/
-def Config.dtSolver (c : Config) : Bool := c.eeSolver && c.theories.contains .THEORY_DATATYPES
+def Config.dtSolver (c : Config) : Bool := c.theories.contains .THEORY_DATATYPES
 
 /-- The theory of sets is enabled, and solved (`Telos/Solver/Theory/Sets.lean`). -/
-def Config.setsSolver (c : Config) : Bool := c.eeSolver && c.theories.contains .THEORY_SETS
+def Config.setsSolver (c : Config) : Bool := c.theories.contains .THEORY_SETS
 
 /-- The theory of strings is enabled (`Telos/Solver/Theory/Strings.lean`, in
 progress). -/
-def Config.stringsSolver (c : Config) : Bool := c.eeSolver && c.theories.contains .THEORY_STRINGS
+def Config.stringsSolver (c : Config) : Bool := c.theories.contains .THEORY_STRINGS
 
 /-- The quantifiers engine is enabled, and solved (in part,
 `Telos/Solver/Theory/Quantifiers.lean`). -/
-def Config.quantSolver (c : Config) : Bool := c.eeSolver && c.theories.contains .THEORY_QUANTIFIERS
+def Config.quantSolver (c : Config) : Bool := c.theories.contains .THEORY_QUANTIFIERS
 
 /-- The answer to `check-sat`. -/
 inductive Answer where
@@ -867,7 +822,7 @@ def arithOutput (o : Arith.Output) : EngineM Unit := do
     -- (`assertToTheory(literal, literal, THEORY_BUILTIN, theory)`)
     let c ← read
     let (atom, pol) := atomOf lit
-    if c.sharing && c.eeSolver && atom.getKind == .EQUAL && !(← get).inConflict then
+    if c.sharing && atom.getKind == .EQUAL && !(← get).inConflict then
       let k : Key := ⟨lit⟩
       if !(← get).markedBuiltin.contains k then
         modify fun s => { s with markedBuiltin := s.markedBuiltin.insert k,
@@ -994,15 +949,14 @@ def preNotifySharedFact (atom : Node) : EngineM Unit := do
       if sets then modify fun s => { s with setsShared := s.setsShared.push term }
       let strs := T == .THEORY_STRINGS && (← read).stringsSolver
       if strs then modify fun s => { s with stringsShared := s.stringsShared.push term }
-      if (← read).eeSolver && (T == .THEORY_UF || T == .THEORY_DATATYPES || arith || sets || strs) then
+      if (T == .THEORY_UF || T == .THEORY_DATATYPES || arith || sets || strs) then
         withEE (EE.addTriggerTerm term T.tag)
     -- `SharedTermsDatabase::markNotified`: the trigger terms again
     if newly != 0 then
       modify fun s => { s with notified := s.notified.insert ⟨term⟩ (newly ||| old.getD 0),
                                sharedLog := s.sharedLog.push (.notified ⟨term⟩ old) }
-      if (← read).eeSolver then
-        for T in Theory.all do
-          if hasTheory newly T then withEE (EE.addTriggerTerm term T.tag)
+      for T in Theory.all do
+        if hasTheory newly T then withEE (EE.addTriggerTerm term T.tag)
 
 /-- Add a registered atom to the roots of the explanations. -/
 def addRoot (atom : Node) : EngineM Unit := do
@@ -1046,7 +1000,7 @@ def assertFact (lit : Node) (fromSat : Bool := true) (to : Option Theory := none
   -- an equality goes to the shared solver too (`THEORY_BUILTIN`), unless its
   -- theory uses the central equality engine (it is marked already): asserted
   -- to the equality engine now (`SharedTermsDatabase::assertShared`)
-  if fromSat && c.sharing && c.eeSolver && atom.getKind == .EQUAL && T == .THEORY_ARITH then
+  if fromSat && c.sharing && atom.getKind == .EQUAL && T == .THEORY_ARITH then
     let k : Key := ⟨lit⟩
     if !(← get).markedBuiltin.contains k then
       modify fun s => { s with markedBuiltin := s.markedBuiltin.insert k,
@@ -1615,7 +1569,7 @@ partial def theoryPreRegister (T : Theory) (t : Node) : EngineM Unit := do
     withArith (Arith.preRegisterTerm t)
     -- `NonlinearExtension::preRegisterTerm`
     if (← read).nlSolver then modify fun s => { s with nl := s.nl.preRegisterTerm t }
-  if T == .THEORY_UF && (← read).eeSolver then
+  if T == .THEORY_UF then
     withEE (UF.preRegisterTerm t)
     -- (`d_functionsTerms`)
     if let .app (.node .APPLY_UF _) _ := t then
@@ -1723,7 +1677,7 @@ partial def preRegisterAtom (atom : Node) : EngineM Unit := do
   if !(← read).sharing then return ← preRegisterVisit atom
   sharedVisit atom
   if let .app (.kind .EQUAL) _ := atom then
-    if (← read).eeSolver && !(← hasSatValue atom) then
+    if !(← hasSatValue atom) then
       withEE (EE.addTriggerPredicate atom)
 
 /-- `TheoryEngine::preRegister`, for an atom met by the CNF stream. -/
@@ -2261,7 +2215,7 @@ def theoryCheck (T : Theory) (e : Effort) : EngineM Unit := do
       let st ← get
       quantRun (Quant.check e (st.outputUsed || st.lemmasAdded) #[]) flushLemmas
       flushLemmas
-  if T == .THEORY_UF && (← read).eeSolver then
+  if T == .THEORY_UF then
     repeat
       let s ← get
       if s.inConflict || s.ufHead ≥ s.ufFacts.size then break
@@ -2439,8 +2393,7 @@ literal gets the preferred phase `true`. -/
 def combineTheories : EngineM Unit := do
   let c ← read
   let mut pairs : Array (Nat × Node × Node) := #[]
-  if c.eeSolver then
-    for (a, b) in ← ufCarePairs do pairs := pairs.push (Theory.all.idxOf .THEORY_UF, a, b)
+  for (a, b) in ← ufCarePairs do pairs := pairs.push (Theory.all.idxOf .THEORY_UF, a, b)
   if c.dtSolver then
     for (a, b) in ← dtCarePairs do pairs := pairs.push (Theory.all.idxOf .THEORY_DATATYPES, a, b)
   if c.setsSolver then
@@ -2521,7 +2474,6 @@ explains it, and then, in turn, each assumption that the SAT solver did not
 assert (the explanation of an internal fact), until all are; conjunctions are
 split, and `true` dropped. -/
 def explain (lit : Node) : EngineM (Array Node) := do
-  if !(← read).eeSolver then return #[]
   explainAll #[lit] false
 
 /-- What the SAT solver does with the propagated literals. -/
@@ -2555,11 +2507,9 @@ def solve (lits : List Node) : EngineM Answer := do
   emit (.prereg 0 Node.mkTrue)
   emit (.prereg 0 Node.mkFalse)
   modify fun s => { s with registered := (s.registered.insert ⟨Node.mkTrue⟩).insert ⟨Node.mkFalse⟩ }
-  -- (the central equality engine runs with quantifiers too: `eeSolver`)
-  if (← read).eeSolver then
-    let ctx ← eeCtx
-    let c ← read
-    modify fun s => { s with ee := { EE.init ctx with dt := { enabled := c.dtSolver }, sets := { enabled := c.setsSolver }, strings := { enabled := c.stringsSolver } } }
+  let ctx ← eeCtx
+  let c ← read
+  modify fun s => { s with ee := { EE.init ctx with dt := { enabled := c.dtSolver }, sets := { enabled := c.setsSolver }, strings := { enabled := c.stringsSolver } } }
   if lits.contains Node.mkFalse then
     modify fun s => { s with cert := .ok (#[Node.mkFalse], .symm (.assume 0)) }
     return .unsat
@@ -2707,9 +2657,8 @@ SAT solver. -/
 def replay (c : Config) (inputs : List Input) : Array Event × Nat :=
   let c := { c with replaying := true }
   let act : EngineM Unit := do
-    if c.eeSolver then
-      let ctx ← eeCtx
-      modify fun s => { s with ee := { EE.init ctx with dt := { enabled := c.dtSolver }, sets := { enabled := c.setsSolver }, strings := { enabled := c.stringsSolver } } }
+    let ctx ← eeCtx
+    modify fun s => { s with ee := { EE.init ctx with dt := { enabled := c.dtSolver }, sets := { enabled := c.setsSolver }, strings := { enabled := c.stringsSolver } } }
     for i in inputs do replayInput i
   let st := ((act.run c).run {}).2
   (st.events, st.unverifiedExplains)

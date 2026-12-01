@@ -90,9 +90,9 @@ of cvc5's theory engine (`Telos/Solver/`) with its MiniSat and justification
 heuristic. Ported so far: the equality engine, UF, datatypes, linear arithmetic
 (simplex, branch and bound, the Diophantine solver; not yet with other
 theories) and, in part, cvc5's nonlinear extension, sets, strings and
-quantifiers. In other logics the answer is `unknown` as soon as a
-theory gets a literal; bit-vectors and arrays a logic enables but the input does
-not use are inert, as in cvc5. `--theory-events` prints the events at the
+quantifiers. Bit-vectors and arrays have no solver: their atoms are opaque
+to the SAT solver, so an input that uses them is `unsat` (certified) or
+`unknown`. `--theory-events` prints the events at the
 theory solvers' interface, as cvc5 does with `-o theory-events` (with the patch
 `cvc5-theory-events.patch`), and `--replay TRACE` feeds the theories a cvc5
 trace, SAT decisions included. See

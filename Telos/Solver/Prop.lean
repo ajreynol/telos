@@ -103,7 +103,7 @@ def satExplainQuiet (lit : Node) : EngineM (Array Node × BaseTag) := do
     | some exp => pure (exp, #[])
     | none =>
       modify fun s => { s with unverifiedExplains := s.unverifiedExplains + 1 }
-      if !c.eeSolver then pure (#[], #[]) else explainAllSteps #[lit] false true
+      explainAllSteps #[lit] false true
   let s ← get
   -- (from the literals of the clause only, and those the linear solver
   -- explained)
@@ -112,7 +112,7 @@ def satExplainQuiet (lit : Node) : EngineM (Array Node × BaseTag) := do
   let r := EE.conflictOfPropagation s.ee (lits.push (negate lit)) lits lit (negate lit) true
   let cert := r.toOption.map
     fun (A, q) => SatProof.Just.theory A q
-  if cert.isNone && c.eeSolver then
+  if cert.isNone then
     if let some (exp', cs) ← derivedClauses #[lit] false
         (fun ee lits => EE.conflictOfPropagation ee (lits.push (negate lit)) lits lit (negate lit) true) then
       if exp' == exp then return (exp, .derived cs)
@@ -371,9 +371,8 @@ def propSolve (formulas : List Node) : PropM Sat.Solver.Result := do
   let c ← read
   Sat.Solver.init
   onEngine do
-    if c.eeSolver then
-      let ctx ← eeCtx
-      modify fun s => { s with ee := { EE.init ctx with dt := { enabled := c.dtSolver }, sets := { enabled := c.setsSolver }, strings := { enabled := c.stringsSolver } } }
+    let ctx ← eeCtx
+    modify fun s => { s with ee := { EE.init ctx with dt := { enabled := c.dtSolver }, sets := { enabled := c.setsSolver }, strings := { enabled := c.stringsSolver } } }
   -- `PropEngine::finishInit`: `true` and `(not false)`, at level 0
   -- (the inputs of the certificate: these two, then the formulas)
   onEngineTop do
@@ -620,15 +619,17 @@ def runSat (c : Config) (formulas : List Node) : Result :=
     -- arithmetic is solved if its relaxation is satisfiable and it met nothing
     -- unsupported
     let arithOk := c.arithSolver && e.arith.unsupported.isNone && e.arith.qflraStatus == .sat
-    let solved := e.used.isEmpty || ((c.eeSolver || arithOk) &&
-      e.used.all fun T => [.THEORY_UF, .THEORY_DATATYPES, .THEORY_SETS].contains T ||
+    -- (bit-vectors and arrays have no solver: their atoms are opaque, so a
+    -- model that uses them is not one)
+    let solved := e.used.isEmpty || (e.used.all fun T =>
+        [.THEORY_UF, .THEORY_DATATYPES, .THEORY_SETS].contains T ||
         (T == .THEORY_ARITH && arithOk) ||
         -- strings, unless their last full-effort check was incomplete
         (T == .THEORY_STRINGS && c.stringsSolver && !e.ee.strings.incomplete) ||
         -- quantifiers, unless the model is unsound
         (T == .THEORY_QUANTIFIERS && c.quantSolver)) && e.modelUnsoundAt.isNone
     let unsolved := e.used.toList.filter fun T =>
-      !([.THEORY_UF, .THEORY_DATATYPES, .THEORY_SETS].contains T && (c.eeSolver || arithOk) ||
+      !([.THEORY_UF, .THEORY_DATATYPES, .THEORY_SETS].contains T ||
         (T == .THEORY_ARITH && arithOk) ||
         (T == .THEORY_STRINGS && c.stringsSolver && !e.ee.strings.incomplete) ||
         (T == .THEORY_QUANTIFIERS && c.quantSolver))

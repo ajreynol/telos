@@ -135,18 +135,13 @@ theorem engineLiterals_ok {named : Node → String} {out lits : List Node}
     · simp only [Except.ok.injEq] at h; subst h; exact hl
   · simp at h
 
-/-- Some atom of the formulas is a `distinct`, which the UF solver does not
-handle. -/
-def hasDistinctAtom (out : List Node) : Bool :=
-  out.any fun f => (formulaAtoms f #[]).any isDistinct
-
 /-- The assertions go to the SAT solver (`Solver.runSat`): they are not a
-conjunction of literals, or `viaSat` asks for it, or arithmetic or sets are
-enabled (whose lemmas need the SAT solver), and the engine handles the
-theories. -/
+conjunction of literals, or `viaSat` asks for it, or arithmetic, sets or
+strings are enabled (whose lemmas need the SAT solver). The atoms of
+bit-vectors and arrays, which have no solver, are opaque there: they make a
+`sat` `unknown`, and an `unsat` stands with its certificate. -/
 def useSat (cfg : Solver.Config) (out : List Node) (viaSat : Bool) : Bool :=
-  cfg.satSupported && !hasDistinctAtom out &&
-    (viaSat || cfg.arithSolver || cfg.setsSolver || cfg.stringsSolver || (literalsOf out matches .error _))
+  viaSat || cfg.arithSolver || cfg.setsSolver || cfg.stringsSolver || (literalsOf out matches .error _)
 
 /-- cvc5's node ids, approximated, for the rewriter (`inputOrder`) when
 imitating cvc5's order; else the structural order. -/
@@ -276,7 +271,7 @@ def solveScript (sc : Script) (u : Preprocess.UserOptions := {}) (eeEvents : Boo
   let engOrder := pre.2
   let named (n : Node) : String :=
     (substSkolems ((namedSkolems sc.dtNames out).map fun (k, v, _) => (k, v)) n).toSmtLibLet sc.dtNames
-  let cfg : Solver.Config := { theories, inert := Solver.inertTheories theories (out ++ as), termBased := opts.termBased, eeEvents, triggerEvents, events, wantProof, cvc5Order,
+  let cfg : Solver.Config := { theories, termBased := opts.termBased, eeEvents, triggerEvents, events, wantProof, cvc5Order,
                                 traceEvents := u.traceEvents,
                                 arith := { Solver.arithOptionsOf (sc.logic.getD "ALL") with order := engOrder },
                                 order := engOrder,
@@ -290,7 +285,7 @@ def solveScript (sc : Script) (u : Preprocess.UserOptions := {}) (eeEvents : Boo
     let r := Solver.run cfg lits
     -- the engine alone stops at a lemma (`unknown`, with nothing uncertified):
     -- the SAT solver is then needed
-    pure (if r.answer == .unknown && !(r.why.any Solver.Unknown.isCertFailure) && cfg.satSupported then
+    pure (if r.answer == .unknown && !(r.why.any Solver.Unknown.isCertFailure) then
       Solver.runSat cfg out else r)
   -- a `sat` stands only if its model satisfies the input assertions
   let r := if r.answer != .sat then r else
