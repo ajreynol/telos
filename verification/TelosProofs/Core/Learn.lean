@@ -2,6 +2,7 @@ import TelosProofs.Core.Tri
 import Telos.Core.Learn
 import TelosProofs.Core.StrSplit
 import TelosProofs.Core.Entail
+import TelosProofs.Core.DistinctElim
 
 /-!
 # Learned literals are implied
@@ -1042,5 +1043,7 @@ theorem SemProc.equiv : ∀ (p : SemProc) (n m : Node), p.Ok n m → n.WellTyped
     · exact learn_equiv L cs ds h' hn
   | .strSplit i j, n, m, h, hn => StrSplitProof.strSplit_equiv i j n m h hn
   | .entail, n, m, h, hn => EntailProof.entail_equiv n m h hn
+  | .absorb, n, m, h, hn => SemProc.absorb_equiv n m h hn
+  | .distinctElim, n, m, h, hn => SemProc.distinctElim_equiv n m h hn
 
 end Telos

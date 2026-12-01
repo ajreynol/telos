@@ -3,6 +3,7 @@ import Telos.Core.Node.Key
 import Telos.Core.Learn
 import Telos.Core.StrSplit
 import Telos.Core.Entail
+import Telos.Core.DistinctElim
 
 /-!
 # Semantically justified steps
@@ -18,7 +19,8 @@ Logos's checker. `p : SemProc` names the procedure, and:
   `p.Ok n m → n.WellTyped → n.Equiv m` (`SemProc.equiv`) once, from Logos's
   semantics, so `Certified.equiv` covers the step.
 
-Unlike CPC steps, these steps have no CPC proof to print, except `entail`.
+Unlike CPC steps, these steps have no CPC proof to print, except `entail`,
+`absorb` and `distinctElim`, which are printed as the CPC steps they stand for.
 
 Procedures:
 
@@ -30,7 +32,15 @@ Procedures:
   prefixes of equal lengths and of the suffixes (`Telos/Core/StrSplit.lean`);
 * `entail`: `(>= t 0)` to `true`, for a sum or product of non-negative integer
   constants and string lengths (`Telos/Core/Entail.lean`). It is printed as
-  CPC's `arith_string_pred_entail`.
+  CPC's `arith_string_pred_entail`;
+* `absorb`: a conjunction with the conjunct `false` to `false`, printed as CPC's
+  `absorb`;
+* `distinctElim`: `(distinct x₁ … xₙ)` to its disequalities
+  (`Telos/Core/DistinctElim.lean`), printed as CPC's `distinct_elim`.
+
+`absorb` and `distinctElim` stand for CPC steps whose side conditions Logos's
+checker decides slowly on large nodes (a conjunction of all the assertions, a
+`distinct` of hundreds of symbols); here they are decided in linear time.
 -/
 
 namespace Telos
@@ -73,6 +83,11 @@ inductive SemProc where
   /-- `(>= t 0)` to `true` for a sum or product of non-negative integer
   constants and string lengths (`Telos/Core/Entail.lean`). -/
   | entail
+  /-- A conjunction with the conjunct `false`, to `false` (CPC's `absorb`). -/
+  | absorb
+  /-- `(distinct x₁ … xₙ)` to its disequalities (CPC's `distinct_elim`,
+  `Telos/Core/DistinctElim.lean`). -/
+  | distinctElim
 
 /-- The side condition of a step from `n` to `m`. -/
 def SemProc.Ok : SemProc → Node → Node → Prop
@@ -82,6 +97,9 @@ def SemProc.Ok : SemProc → Node → Node → Prop
   | .learn L, n, m => L.Ok n m = true
   | .strSplit i j, n, m => StrSplit.ok i j n m = true
   | .entail, n, m => Entail.ok n m = true
+  | .absorb, n, m =>
+    m = Node.mkFalse ∧ n.isAndApp = true ∧ n.andShapeOk = true ∧ Node.mkFalse ∈ n.conjuncts
+  | .distinctElim, n, m => DistinctElimOk n m
 
 instance (p : SemProc) (n m : Node) : Decidable (p.Ok n m) := by
   cases p <;> unfold SemProc.Ok <;> infer_instance
@@ -108,12 +126,16 @@ def SemProc.check : SemProc → Node → Node → Bool
   | .learn L, n, m => L.Ok n m
   | .strSplit i j, n, m => StrSplit.ok i j n m
   | .entail, n, m => Entail.ok n m
+  | .absorb, n, m => decide (SemProc.Ok .absorb n m)
+  | .distinctElim, n, m => decide (DistinctElimOk n m)
 
 theorem SemProc.check_ok {p : SemProc} {n m : Node} (h : p.check n m = true) : p.Ok n m := by
   cases p
   case learn L => exact h
   case strSplit i j => exact h
   case entail => exact h
+  case absorb => exact of_decide_eq_true h
+  case distinctElim => exact of_decide_eq_true h
   simp only [SemProc.check, Bool.and_eq_true] at h
   obtain ⟨⟨⟨⟨h₁, h₂⟩, h₃⟩, h₄⟩, h₅, h₆⟩ := h
   exact ⟨h₁, h₂, h₃, h₄, subsetBy_mem h₅, subsetBy_mem h₆⟩

@@ -31,17 +31,6 @@ namespace Telos.Preprocess
 
 open Node
 
-/-- `blastDistinct`: `(distinct t₁ … tₙ)` is the conjunction of the `(not (= tᵢ tⱼ))`,
-for `i < j` (one disequality for two terms). -/
-def blastDistinct (n : Node) : Option (Rw n) := do
-  let ts := n.getChildren.toList
-  let pairs := (List.range ts.length).flatMap fun i =>
-    ((List.range ts.length).filter (i < ·)).map fun j => notNode (eqNode ts[i]! ts[j]!)
-  let target := match pairs with
-    | [d] => d
-    | ds => mkNode .AND ds.toArray
-  checkBy .distinct_elim n target
-
 /-- `PreprocessRewriteEq::ppRewriteEq` with `--arith-rewrite-equalities`:
 `(= a b)` is `(and (<= a b) (>= a b))`. -/
 def arithEqSplit (n : Node) : Option (Rw n) := do
@@ -65,7 +54,7 @@ def ppStaticRewrite (opts : PPOptions) (n : Node) (o : NodeOrder := {}) : Option
     | .THEORY_BV => bvStaticRewrite n
     | .THEORY_STRINGS => if n.getChildren[0]?.bind (·.typeHint) == some .string then strEqualityExt n else none
     | _ => none
-  | .DISTINCT => blastDistinct n
+  | .DISTINCT => distinctElim n
   | _ => none
 
 /-- `StaticRewrite::rewriteAssertion`: the children first, then the node, whose

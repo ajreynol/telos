@@ -1,0 +1,20 @@
+; a `distinct` of more than 10 terms, which the rewriter leaves, blasted by
+; static-rewrite into its disequalities without Logos's checker
+; (`SemProc.distinctElim`), printed as CPC's `distinct-elim`
+(set-logic QF_UF)
+(declare-sort U 0)
+(declare-const c1 U)
+(declare-const c2 U)
+(declare-const c3 U)
+(declare-const c4 U)
+(declare-const c5 U)
+(declare-const c6 U)
+(declare-const c7 U)
+(declare-const c8 U)
+(declare-const c9 U)
+(declare-const c10 U)
+(declare-const c11 U)
+(declare-const c12 U)
+(assert (distinct c1 c2 c3 c4 c5 c6 c7 c8 c9 c10 c11 c12 ))
+(assert (or (= c1 c2) (= c3 c4)))
+(check-sat)

@@ -41,18 +41,6 @@ open Node
 def tt : Node := .const (.boolean true)
 def ff : Node := .const (.boolean false)
 
-/-- The disequalities `(not (= xᵢ xⱼ))` for `i < j`, in cvc5's order. -/
-def pairwiseDiseqs : List Node → List Node
-  | [] => []
-  | x :: xs => xs.map (fun y => notNode (eqNode x y)) ++ pairwiseDiseqs xs
-
-/-- cvc5's `blastDistinct`: `(distinct x₁ … xₙ)` as a conjunction of
-disequalities, or the disequality itself for two children. -/
-def blastDistinct (cs : Array Node) : Node :=
-  match pairwiseDiseqs cs.toList with
-  | [d] => d
-  | ds => mkNode .AND ds.toArray
-
 /-- Whether the number of values of type `T` is less than `k` (cvc5's
 `isCardinalityLessThan`, for the types `DISTINCT_CARD_CONFLICT` handles). -/
 def cardLessThan (T : TypeNode) (k : Nat) : Bool :=
@@ -71,7 +59,7 @@ def rewriteDistinct (n : Node) (cs : Array Node) : Option (Rw n) :=
   if ((cs[0]? >>= Node.typeHint).map (cardLessThan · cs.size)).getD false then checkBy .distinct_card_conflict n ff
   else if hasDuplicate cs.toList then checkBy .distinct_false n ff
   else if cs.all (·.isConst) then checkBy .distinct_true n tt
-  else if cs.size ≤ 10 then checkBy .distinct_elim n (blastDistinct cs)
+  else if cs.size ≤ 10 then distinctElim n
   else none
 
 /-- The rewrites `preRewrite` and `postRewrite` share. -/

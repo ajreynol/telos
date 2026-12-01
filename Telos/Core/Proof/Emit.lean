@@ -183,11 +183,15 @@ partial def emitChainWith (X : Ext) : {n m : Node} → Certified n m → EmitM (
     let p ← emitCmds (proc.cmds n k)
     return #[p] ++ (← emitChainWith X rest)
   | n, _, @Certified.semantic _ k _ p _ rest => do
-    -- `entail` is CPC's `arith_string_pred_entail`, of the equation
+    -- `entail`, `absorb` and `distinctElim` are the CPC steps
+    -- `arith_string_pred_entail`, `absorb` and `distinct_elim`, of the equation
     let key : String := match p with
       | .reorg => "reorg" | .learn _ => "learn" | .strSplit .. => "strSplit" | .entail => "entail"
+      | .absorb => "absorb" | .distinctElim => "distinctElim"
     let f ← match p with
       | .entail => push ⟨.arith_string_pred_entail, [.node (Node.eqNode n k)], [], .step⟩
+      | .absorb => push ⟨.absorb, [.node (Node.eqNode n k)], [], .step⟩
+      | .distinctElim => push ⟨.distinct_elim, [.node (Node.eqNode n k)], [], .step⟩
       | _ => timedE key (X.semantic p n k)
     return #[f] ++ (← emitChainWith X rest)
   | n, _, @Certified.tri _ k _ P _ rws rest => do

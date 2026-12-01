@@ -40,8 +40,26 @@ def checkBy (r : CRule) (n m : Node) : Option (Rw n) :=
       (fun _ => (match r with | .aci_norm => true | _ => false) && decide (AciConcat.Ok n m)) = true then
     some ⟨m, .static .aciConcat
       (show AciConcat.Ok n m from of_decide_eq_true (Bool.and_eq_true _ _ |>.mp h).2) (.refl m)⟩
+  -- (`absorb` of a conjunction to `false`, semantically: Logos's checker is
+  -- slow on a conjunction of all the assertions)
+  else if h : Profile.time "static: side conditions" (fun _ => "absorb")
+      (fun _ => (match r with | .absorb => true | _ => false) && SemProc.check .absorb n m) = true then
+    some ⟨m, .semantic .absorb (SemProc.check_ok (Bool.and_eq_true _ _ |>.mp h).2) (.refl m)⟩
   else
   applyCmdsTo (.cons (.step r (.cons (eqFormula n m) .nil) .nil) .nil) n m
+
+/-- `(distinct x₁ … xₙ)` to its disequalities (`blastDistinct`), by
+`distinct_elim`, semantically (`SemProc.distinctElim`): no checker runs, as
+the side condition holds by construction. -/
+def distinctElim (n : Node) : Option (Rw n) :=
+  match n with
+  | .app (.kind .DISTINCT) cs =>
+    if h : 2 ≤ cs.size then
+      have hok : SemProc.Ok .distinctElim (.app (.kind .DISTINCT) cs) (blastDistinct cs) :=
+        show 2 ≤ cs.size ∧ blastDistinct cs = blastDistinct cs from ⟨h, rfl⟩
+      some ⟨blastDistinct cs, .semantic .distinctElim hok (.refl _)⟩
+    else none
+  | _ => none
 
 /-- The length of a concatenation, by `str-len-concat-rec`: statically, for strings. -/
 def byLenConcat (n : Node) : Option (Rw n) :=
