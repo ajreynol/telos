@@ -433,7 +433,10 @@ mutual
   partial def numTy (env : List (String × NumTy)) : Sexp → NumTy
     | .atom a =>
       if !a.isEmpty && a.all Char.isDigit then .int
-      else if a.contains '.' || a.contains '/' then .real
+      -- a decimal (`1.5`) or a fraction (`3/2`): digits with one `.` or `/`
+      -- (a symbol may contain `.` or `/`, as Verus's `lib!config.SIZE.?`)
+      else if (a.front.isDigit && a.all (fun c => c.isDigit || c == '.' || c == '/')
+          && (a.toList.filter (fun c => c == '.' || c == '/')).length == 1) then .real
       else (env.lookup a).getD .other
     | s@(.expr (.atom h :: args)) =>
       if (ratLit? s).isSome then (if h == "/" then .real else .int)
