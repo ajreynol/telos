@@ -487,11 +487,11 @@ theorem sound_ite {A : Assign} (hT : ATyped A) {cs : Array Node}
     · rename_i hv
       have hb1 := val_typed hT h
       refine ⟨hPT.trans hb1, fun M _ hH => ?_⟩
-      unfold EvalsTo; rw [hev, val_holds hH hv, val_holds hH h]; try rfl
+      unfold EvalsTo; rw [hev, val_holds hH hv, val_holds hH h]; rfl
     · rename_i hv
       have hb2 := val_typed hT h
       refine ⟨hPT.trans (hte.trans hb2), fun M _ hH => ?_⟩
-      unfold EvalsTo; rw [hev, val_holds hH hv, val_holds hH h]; try rfl
+      unfold EvalsTo; rw [hev, val_holds hH hv, val_holds hH h]; rfl
     · split at h
       · rename_i a b h1 h2
         split at h

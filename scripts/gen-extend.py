@@ -15,6 +15,9 @@ out=[]
 for n,ty in cons:
     args=ty.split(' -> ')[:-1]
     terms=[k for k,a in enumerate(args) if a=='SmtTerm']
+    if n=='bind':
+        out.append('  | .bind bs x => mentionsB c bs || mentions c x')
+        continue
     if not terms: continue
     pat=' '.join(f'x{k}' if k in terms else '_' for k in range(len(args)))
     out.append(f'  | .{n} {pat} => '+' || '.join(f'mentions c x{k}' for k in terms))
@@ -34,7 +37,9 @@ for n,ty in cons:
     nm=n.strip('«»')
     if nm in sp: continue
     pat=' '.join(f'x{k}' if k in terms else '_' for k in range(len(args)))
-    if not terms:
+    if not terms or nm=='lam':
+        # `lam` alone has no value (`NotValue`)
+        if nm=='lam': pat='_ _ _'
         CC.append(f'  | .{n} {pat}, M, _ => by rw [__smtx_model_eval.eq_def, __smtx_model_eval.eq_def]')
         continue
     hh=hs(len(terms))
@@ -92,11 +97,17 @@ CASES="""  | .UConst s T, M, h => by
         else if hTy : ∃ v : SmtValue, __smtx_typeof_value v = T ∧ __smtx_value_canonical M.usortDom v then
           Classical.choose hTy
         else SmtValue.NotValue) (funext hp)
-  | .bind s T x y, M, h => by
+  | .bind bs x, M, h => by
     simp only [mentions, Bool.or_eq_false_iff] at h
+    have hb : ∀ t, BTerm bs t → __smtx_model_eval (setConst M c U w) t = __smtx_model_eval M t :=
+      fun t ht =>
+        have : sizeOf t < sizeOf (SmtTerm.bind bs x) := by
+          have := bterm_sizeOf ht; simp only [SmtTerm.bind.sizeOf_spec]; omega
+        eval_setConst hf t M (mentionsB_bterm h.1 ht)
     rw [__smtx_model_eval.eq_def, __smtx_model_eval.eq_def (M := M)]
-    simp only [eval_setConst hf x M h.1]
-    rw [push_set]; exact eval_setConst hf y _ h.2
+    show __smtx_model_eval (__smtx_model_eval.push_bindings _ (setConst M c U w) bs) x =
+      __smtx_model_eval (__smtx_model_eval.push_bindings M M bs) x
+    rw [pushB_set bs M hb]; exact eval_setConst hf x _ h.2
 """+"\n".join(CC)
 
 (ROOT / 'verification/TelosProofs/Solver/Extend.lean').write_text('''import Telos.Core.Certified
@@ -119,11 +130,41 @@ set_option linter.unusedSimpArgs false
 
 namespace Telos.Extend
 
+mutual
+
 /-- Whether a term mentions the constant named `c` (of any type). -/
 def mentions (c : native_String) : SmtTerm → Bool
   | .UConst s _ => decide (s = c)
 '''+'\n'.join(out)+'''
   | _ => false
+
+/-- Whether a term of the bindings of a `let` mentions the constant named `c`. -/
+def mentionsB (c : native_String) : SmtBindings → Bool
+  | .nil => false
+  | .cons _ _ t bs => mentions c t || mentionsB c bs
+
+end
+
+/-- `t` is a term of the bindings of a `let`. -/
+def BTerm : SmtBindings → SmtTerm → Prop
+  | .nil, _ => False
+  | .cons _ _ u bs, t => t = u ∨ BTerm bs t
+
+theorem bterm_sizeOf : ∀ {bs : SmtBindings} {t : SmtTerm}, BTerm bs t → sizeOf t < sizeOf bs
+  | .cons _ _ u bs, t, h => by
+    simp only [BTerm] at h
+    rcases h with rfl | h
+    · simp; omega
+    · have := bterm_sizeOf h; simp; omega
+
+theorem mentionsB_bterm {c : native_String} :
+    ∀ {bs : SmtBindings} {t : SmtTerm}, mentionsB c bs = false → BTerm bs t → mentions c t = false
+  | .cons _ _ u bs, t, h, ht => by
+    simp only [mentionsB, Bool.or_eq_false_iff] at h
+    simp only [BTerm] at ht
+    rcases ht with rfl | ht
+    · exact h.1
+    · exact mentionsB_bterm h.2 ht
 
 /-- The model with the value `v` for the constant `c` of type `T`. -/
 def setConst (M : SmtModel) (c : native_String) (T : SmtType) (v : SmtValue) : SmtModel :=
@@ -175,6 +216,20 @@ theorem map_diff_set (M : SmtModel) (a b : SmtValue) :
     __smtx_map_diff (setConst M c U w) a b = __smtx_map_diff M a b := by
   unfold __smtx_map_diff
   rfl
+
+/-- Pushing the bindings of a `let` whose terms have the same values in the
+model with `c` set commutes with setting `c`. -/
+theorem pushB_set {M : SmtModel} : ∀ (bs : SmtBindings) (N : SmtModel),
+    (∀ t, BTerm bs t → __smtx_model_eval (setConst M c U w) t = __smtx_model_eval M t) →
+    __smtx_model_eval.push_bindings (setConst M c U w) (setConst N c U w) bs =
+      setConst (__smtx_model_eval.push_bindings M N bs) c U w
+  | .nil, N, _ => by
+    rw [__smtx_model_eval.push_bindings.eq_def, __smtx_model_eval.push_bindings.eq_def]
+  | .cons s T t bs, N, hb => by
+    rw [__smtx_model_eval.push_bindings.eq_def, __smtx_model_eval.push_bindings.eq_def (M := M)]
+    simp only []
+    rw [hb t (Or.inl rfl), push_set]
+    exact pushB_set bs _ fun t' ht' => hb t' (Or.inr ht')
 
 set_option maxHeartbeats 8000000 in
 /-- **A term that does not mention a constant does not depend on it.** -/

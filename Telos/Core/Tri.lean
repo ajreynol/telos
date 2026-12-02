@@ -59,10 +59,11 @@ def Op.childrenTypedOfParent : Op → Bool
   | _ => false
 
 /-- The CPC head of an application is not that of a quantifier, so neither is
-the application (nor any prefix of its spine). -/
+the application (nor any prefix of its spine). Nor is it that of a `lambda`,
+which Logos also treats as a binder (telos builds none). -/
 def headQuantFree : Term → Bool
-  | .UOp .forall | .UOp .exists => false
-  | .Apply (.UOp .forall) _ | .Apply (.UOp .exists) _ => false
+  | .UOp .forall | .UOp .exists | .UOp .lambda => false
+  | .Apply (.UOp .forall) _ | .Apply (.UOp .exists) _ | .Apply (.UOp .lambda) _ => false
   | .Apply (.Apply (.UOp .forall) _) _ | .Apply (.Apply (.UOp .exists) _) _ => false
   | _ => true
 

@@ -213,7 +213,7 @@ their subterms does not traverse them as trees. -/
 mutual
 
 def Node.decEq (a b : Node) : Decidable (a = b) :=
-  withPtrEqDecEq a b fun _ =>
+  withPtrEqDecEq withPtrEq (fun _ _ _ _ => rfl) a b fun _ =>
     if hh : a.hash = b.hash then Node.decEqCore a b
     else isFalse fun e => hh (e ▸ rfl)
 termination_by (sizeOf a, 1)

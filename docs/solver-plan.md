@@ -79,7 +79,7 @@ proof post-processing.
 
 ## 3. Logos facts the agent needs
 
-Toolchain: `leanprover/lean4:v4.34.0` (see `lean-toolchain`); Mathlib `v4.34.0`.
+Toolchain: `leanprover/lean4:v4.36.0` (see `lean-toolchain`); Mathlib `v4.36.0`.
 
 The project is split into two Lake projects, and the split matters:
 

@@ -99,7 +99,7 @@ unsatisfiable input.
 
 ## Tools
 
-- The Lean 4 kernel, compiler and runtime (`leanprover/lean4:v4.34.0`).
+- The Lean 4 kernel, compiler and runtime (`leanprover/lean4:v4.36.0`).
 
 ## `unsafe` / `@[extern]` / `implemented_by` in this repository
 

@@ -36,7 +36,7 @@ structure Pair where
   snd : Term
 
 /-- Equality of terms, in constant time for terms that are the same in memory. -/
-def eqTerm (a b : Term) : Bool := @decide (a = b) (withPtrEqDecEq a b fun _ => inferInstance)
+def eqTerm (a b : Term) : Bool := @decide (a = b) (withPtrEqDecEq withPtrEq (fun _ _ _ _ => rfl) a b fun _ => inferInstance)
 
 instance : BEq Pair := ⟨fun p q => eqTerm p.fst q.fst && eqTerm p.snd q.snd⟩
 instance : Hashable Pair := ⟨fun p => mixHash (hashTerm 14 p.fst) (hashTerm 14 p.snd)⟩

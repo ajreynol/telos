@@ -198,8 +198,8 @@ theorem rec_eq (h : IsOp op u) : ∀ {t : Term}, Good op t →
           (__get_ai_norm_rec (.UOp op) (.Boolean u) x) (__get_ai_norm_rec (.UOp op) (.Boolean u) y)))
           (__eo_l_1___get_ai_norm_rec (.UOp op) (.Boolean u) (.Apply (.Apply (.UOp op) x) y)) := by
       rw [__get_ai_norm_rec] <;> simp
-    rw [this, eo_eq (by simp) (by simp), decide_eq_true rfl, eo_ite_true, ex, ey, __eo_list_concat, is_list h, is_list h,
-      requires_true, requires_true, concat_rec, setof h _ hs]
+    rw [this, eo_eq (by simp) (by simp), decide_eq_true rfl, eo_ite_true, ex, ey, __eo_list_concat, get_nil h, get_nil h,
+      eo_eq (by simp) (by simp), decide_eq_true rfl, requires_true, concat_rec, setof h _ hs]
   | case2 g x y hne =>
     intro hg
     refine ⟨?_, by simp⟩
@@ -346,7 +346,8 @@ theorem meq (h : IsOp op u) {l r : List Term} (hl : ∀ x ∈ l, x ≠ .Stuck) (
   have hr : ∀ x ∈ r, x ≠ Term.Stuck := fun x hx => hl x ((hlr x).mpr hx)
   simp only [__eo_list_meq]
   rw [is_list h, is_list h, requires_true, requires_true, get_elements l hl, get_elements r hr,
-    minclude r l hl nr fun y hy => (hlr y).mpr hy, minclude l r hr nl fun y hy => (hlr y).mp hy]
+    minclude r l hl nr fun y hy => (hlr y).mpr hy, minclude l r hr nl fun y hy => (hlr y).mp hy,
+    get_nil h, get_nil h, eo_eq (by simp) (by simp), decide_eq_true rfl, requires_true]
   rfl
 
 /-- The normal form of an operand list: the unit, the operand, or the list. -/
@@ -598,7 +599,7 @@ theorem mem_N_leaves {k : Kind} (h : KindOp k op u) (z : Term) : ∀ n : Node,
   | .app (.indexed ..) _ | .app (.node ..) _ => by
     rw [Aci.leaves] <;> simp
 termination_by n => sizeOf n
-decreasing_by all_goals (have := Array.sizeOf_lt_of_mem (Array.mem_toList_iff.mp ‹_›); simp_all; omega)
+decreasing_by have := Array.sizeOf_lt_of_mem (Array.mem_toList_iff.mp ‹_›); simp_all; omega
 
 end AciProof
 

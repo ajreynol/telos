@@ -108,11 +108,11 @@ theorem typed_bvite (x y z : Term) (h : Typed (.Apply (.Apply (.Apply (.UOp .bvi
   · cases __smtx_typeof (__eo_to_smt x) <;> cases __smtx_typeof (__eo_to_smt z) <;>
       simp only [native_ite, native_Teq, native_zexp_total, native_mod_total, native_zeq, native_zleq,
         native_int_pow2, native_int_to_nat, __smtx_typeof_eq, __smtx_typeof_guard] <;>
-      (try split_ifs) <;> simp_all [__smtx_typeof_ite, native_ite, native_Teq, native_and]
+      split_ifs <;> simp_all [__smtx_typeof_ite, native_ite, native_Teq, native_and]
   · cases __smtx_typeof (__eo_to_smt x) <;> cases __smtx_typeof (__eo_to_smt y) <;>
       simp only [native_ite, native_Teq, native_zexp_total, native_mod_total, native_zeq, native_zleq,
         native_int_pow2, native_int_to_nat, __smtx_typeof_eq, __smtx_typeof_guard] <;>
-      (try split_ifs) <;> simp_all [__smtx_typeof_ite, native_ite, native_Teq, native_and]
+      split_ifs <;> simp_all [__smtx_typeof_ite, native_ite, native_Teq, native_and]
 
 theorem spine0 {head : Term} :
     ∀ xs : List Term, Typed ((AppShape.spine head (.exactly 0)).toEo xs) → ∀ x ∈ xs, Typed x
@@ -184,8 +184,7 @@ macro "typed3s" : tactic => `(tactic| first | typedN | exact typed_store x y z h
 /-- Children of the applications of an operator kind. -/
 theorem kind_children {k : Kind} (hc : (Op.kind k).childrenTypedOfParent = true) :
     ∀ xs : List Term, Typed (k.eoShape.toEo xs) → ∀ x ∈ xs, Typed x := by
-  cases k <;> simp only [Op.childrenTypedOfParent, Kind.eoShape, Bool.false_eq_true] at hc <;>
-    try simp only [Kind.eoShape]
+  cases k <;> simp only [Op.childrenTypedOfParent, Kind.eoShape, Bool.false_eq_true] at hc
   all_goals first
     | exact none_shape
     | exact distinct_children
