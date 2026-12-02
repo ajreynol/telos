@@ -29,13 +29,17 @@ it, its identifier's operator applied to its cache values (`SkolemId.eoShape`):
   `+`, `*`, the bit-vector operators, `str.++` and `distinct` depends on the type
   of the elements; it is a hand-written table (`typedNilOfType`) over the SMT
   type of the first element, given by `__smtx_typeof`. Datatype types
-  (`TypeNode.datatype`, with its block `DtDecl`) mirror Logos's
+  (`TypeNode.datatype`, with its block `DtDecl`; translated in `TypeToEo.lean`) mirror Logos's
   `Term.DatatypeType` constructor by constructor; constructors and selectors are
   the constants `Const.dtCons` and `Const.dtSel` (`Term.DtCons`, `Term.DtSel`),
   applied as spines (`nodeEoShape`). Their names are only printed, and are not
   part of the specification. `ToEo.lean` does not
   import `Cpc/Logos.lean` (`scripts/check-hygiene.sh` checks this for every
   specification file).
+- `Telos/Core/Node/TypeToEo.lean`: the translation of types (`TypeNode.toEo`, with
+  the datatype blocks), part of the translation of `ToEo.lean`. It comes before
+  `Node` so that the type each node keeps can be that of its type's translation
+  (`smtTyOf`, `Telos/Core/Node/KindTy.lean`).
 - `verification/TelosProofs/Core/Spec.lean`: the definition of `Node.Equiv`.
 - `verification/TelosProofs/Solver/Correct.lean`: the definition of
   `Frontend.Script.satisfiability`, what the solver's theorems state of a
@@ -47,7 +51,9 @@ it, its identifier's operator applied to its cache values (`SkolemId.eoShape`):
   its hash. It is a cache, not part of a node's meaning: `Node.fastTy_sound`
   (`Telos/Core/Node/SmtTypeFast.lean`) proves it is `__smtx_typeof` of the
   node's translation. It sits here only because a computed field is declared
-  with the datatype; `KindTy.lean` imports only Logos's specification.
+  with the datatype; `KindTy.lean` imports only Logos's specification, the
+  operators' typing rules (`Telos/Core/Node/TypeRules.lean`, which also type
+  CPC terms, `Node.termTyF`) and the translation of types (`TypeToEo.lean`).
 
 ## Not trusted
 

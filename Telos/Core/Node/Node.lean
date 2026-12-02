@@ -117,6 +117,13 @@ def ty : Const → Option Smtm.SmtType
   | .integer _ => some .Int
   | .rational _ => some .Real
   | .string w => some (SmtEval.native_ite (SmtEval.native_string_valid w) (.Seq .Char) .None)
+  | .bitVector w v => some (SmtEval.native_ite (SmtEval.native_and (SmtEval.native_zleq 0 w)
+      (SmtEval.native_zeq v (SmtEval.native_mod_total v (SmtEval.native_int_pow2 w))))
+      (.BitVec (SmtEval.native_int_to_nat w)) .None)
+  | .emptySet T => some (setEmptyTy (__eo_to_smt_type (TypeNode.set T).toEo))
+  | .emptySeq T => some (seqEmptyTy (__eo_to_smt_type (TypeNode.sequence T).toEo))
+  | .dtCons (.datatype s d) i => some (dtConsTy (SmtEval.native_string_lit s) d.toEo i)
+  | .dtSel (.datatype _ _) _ _ => some .None
   | _ => none
 
 end Const
@@ -178,7 +185,24 @@ with
         match KeptTy.tys ks with
         | some ts => .ofOption (indexedTy k is.toList ts)
         | none => .none
-      | .node k f => if k == .APPLY_UF then f.kept.apply ks else .none
+      | .node k f =>
+        if k == .APPLY_UF then f.kept.apply ks
+        else
+          -- the datatype operators, by the rules of their applications
+          match k, f, ks with
+          | .APPLY_CONSTRUCTOR, .const (.dtCons (.datatype s d) i), ks =>
+            match KeptTy.tys ks with
+            | some ts => .ty (ts.foldl Smtm.__smtx_typeof_apply (dtConsTy (SmtEval.native_string_lit s) d.toEo i))
+            | none => .none
+          | .APPLY_SELECTOR, .const (.dtSel (.datatype s d) i j), [k₁] =>
+            match k₁.ty? with
+            | some X => .ty (selTy (SmtEval.native_string_lit s) d.toEo i j X)
+            | none => .none
+          | .APPLY_TESTER, .const (.dtCons (.datatype s d) i), [k₁] =>
+            match k₁.ty? with
+            | some X => .ty (testerTy (SmtEval.native_string_lit s) d.toEo i X)
+            | none => .none
+          | _, _, _ => .none
 
 /-- The operator of an application (cvc5's API `Op`). -/
 inductive Op where

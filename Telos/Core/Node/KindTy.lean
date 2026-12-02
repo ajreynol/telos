@@ -2,6 +2,8 @@ import Telos.Core.Node.Kind
 import Telos.Core.Node.TypeNode
 import Telos.Core.Node.SkolemId
 import Cpc.SmtTyping
+import Telos.Core.Node.TypeRules
+import Telos.Core.Node.TypeToEo
 
 /-!
 # Logos's typing rules, on the types of the children
@@ -103,7 +105,7 @@ def kindTy : Kind → List SmtType → Option SmtType
   | .REGEXP_COMPLEMENT, [T] => some (native_ite (native_Teq T .RegLan) .RegLan .None)
   | .REGEXP_CONCAT, ts@(_ :: _ :: _) | .REGEXP_INTER, ts@(_ :: _ :: _) | .REGEXP_UNION, ts@(_ :: _ :: _) =>
     some (ts.foldr reTy2 .RegLan)
-  | _, _ => none
+  | k, ts => kindTyOp k ts
 
 /-- The type a node keeps, and what its parents need to know of it to type
 themselves:
@@ -189,8 +191,8 @@ def indexedTy : Kind → List Int → List SmtType → Option SmtType
   | .REGEXP_LOOP, [i, j], [.RegLan] => if 0 ≤ i ∧ 0 ≤ j then some .RegLan else none
   | _, _, _ => none
 
-/-- The SMT type of a type (`__eo_to_smt_type`), for the types it covers: not
-the datatypes, arrays and bit-vectors. -/
+/-- The SMT type of a type (`__eo_to_smt_type`), when it has one: computed
+structurally for the common types, else by translating the type. -/
 def smtTyOf : TypeNode → Option SmtType
   | .boolean => some .Bool
   | .integer => some .Int
@@ -201,7 +203,8 @@ def smtTyOf : TypeNode → Option SmtType
   | .sequence e => (smtTyOf e).map .Seq
   | .set e => (smtTyOf e).map .Set
   | .function a r => (smtTyOf a).bind fun A => (smtTyOf r).map fun R => .FunType A R
-  | _ => none
+  -- (the others, as arrays and datatypes: the translation of the type)
+  | T => let S := __eo_to_smt_type T.toEo; if S = .None then none else some S
 
 /-- The SMT type of a free constant or a variable of type `T`, if it is well
 formed, for the types `smtTyOf` covers. -/
