@@ -61,13 +61,31 @@ structure SubPath where
   path : List Nat
   deriving Inhabited, Repr
 
+/-- What `EqProof.check` requires of a step `valid F cs`: Logos's checker,
+run on `cs` from the empty state, proves `F`. -/
+def ValidOk (F : Node) (cs : List CCmd) : Prop :=
+  let cmds := cs.foldr CCmdList.cons CCmdList.nil
+  CmdListTranslationOk cmds ∧ __eo_state_is_closed (runFromEmpty cmds) = true ∧
+    __eo_state_proven_nth (runFromEmpty cmds) 0 = F.toEo
+
+/-- The check of `valid F cs`: `true` only if `ValidOk F cs`. -/
+def validCheck (F : Node) (cs : List CCmd) : {b : Bool // b = true → ValidOk F cs} :=
+  let cmds := cs.foldr CCmdList.cons CCmdList.nil
+  ⟨decide (CmdListTranslationOk cmds) && __eo_state_is_closed (runFromEmpty cmds) &&
+      decide (__eo_state_proven_nth (runFromEmpty cmds) 0 = F.toEo), fun h => by
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+    exact ⟨h.1.1, h.1.2, h.2⟩⟩
+
 inductive EqProof where
   | assume (i : Nat)
   | symm (p : EqProof)
   | trans (p q : EqProof)
   | cong (src : SubPath) (args : Array (Option EqProof))
   | eqTrue (p : EqProof)
-  | valid (F : Node) (cs : List CCmd)
+  /-- `valid F cs`, with its check (`validCheck F cs`), which is run at most
+  once however often the proof is checked: a theory lemma's proof is checked
+  when it is made, and again in the certificate of the refutation. -/
+  | validT (F : Node) (cs : List CCmd) (ok : Thunk {b : Bool // b = true → ValidOk F cs})
   | fromTrue (p : EqProof)
   | andElim (i : Nat) (p : EqProof)
   | orElim (k : Nat) (p : EqProof) (qs : List EqProof)
@@ -76,6 +94,25 @@ inductive EqProof where
   /-- `t` and its rewrite in the node order `o` (`Telos.rewrite t o`). -/
   | rwAt (o : NodeOrder) (t : Node)
   deriving Inhabited
+
+namespace EqProof
+
+/-- What `F` gives as an assumption, by the CPC proof `cs` (checked at most once). -/
+def valid (F : Node) (cs : List CCmd) : EqProof := .validT F cs (Thunk.mk fun _ => validCheck F cs)
+
+end EqProof
+
+/-- A formula with a CPC proof that has been checked (`EqProof.validCheck`). -/
+abbrev CheckedValid := {p : Node × List CCmd // ValidOk p.1 p.2}
+
+/-- `(F, cs)`, if `cs` proves `F`. -/
+def CheckedValid.check? (F : Node) (cs : List CCmd) : Option CheckedValid :=
+  let ok := validCheck F cs
+  if h : ok.1 = true then some ⟨(F, cs), ok.2 h⟩ else none
+
+/-- The step `valid F cs`, its check already done. -/
+def CheckedValid.proof (c : CheckedValid) : EqProof :=
+  .validT c.1.1 c.1.2 (Thunk.pure ⟨true, fun _ => c.2⟩)
 
 namespace EqProof
 
@@ -115,12 +152,7 @@ def check (A : Array Node) : EqProof → Option (Node × Node)
     let ds ← checkArgs A cs args.toList 0
     some (t, .app op ds.toArray)
   | .eqTrue p => (check A p).map fun (a, b) => (Node.eqNode a b, Node.mkTrue)
-  | .valid F cs =>
-    let cmds := cs.foldr CCmdList.cons CCmdList.nil
-    if decide (CmdListTranslationOk cmds) && __eo_state_is_closed (runFromEmpty cmds) &&
-        decide (__eo_state_proven_nth (runFromEmpty cmds) 0 = F.toEo) then
-      some (assumptionEq F)
-    else none
+  | .validT F _ ok => if ok.get.1 then some (assumptionEq F) else none
   | .fromTrue p => do
     let (F, t) ← check A p
     if t == Node.mkTrue then some (assumptionEq F) else none

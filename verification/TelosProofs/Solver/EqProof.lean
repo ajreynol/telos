@@ -22,6 +22,8 @@ The cases:
   Then congruence under a stable condition (`shape_condCongr`) relates the
   applications;
 - `eqTrue`: an equation true in a model makes `(= a b)` evaluate to `true`;
+- `validT`: Logos's checker proves the formula from no assumptions (what the
+  step's check, `validCheck`, decides), so it holds in every model;
 - `rw`: the rewriter is correct (`rewrite_correct_of_logos`).
 -/
 
@@ -254,30 +256,16 @@ theorem check_sound (A : Array Node) (hT : ∀ l ∈ A.toList, HasBoolType l.toE
     have hxy := ih _ _ hp
     simp only [toEo_true, Node.eqNode, Node.mkNode, toEo_eqNode]
     exact condEquiv_true hxy.1 hxy.2
-  | case6 F cs _ _ =>
+  | case6 F cs ok hc =>
     intro a b h
-    simp only [EqProof.check] at h
-    split at h
-    · rename_i hc
-      simp only [Option.some.injEq] at h
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
-      obtain ⟨⟨hTr, hCl⟩, hPr⟩ := hc
-      have hV := LogosFacts.checker_sound _ F.toEo hTr hCl hPr
-      have := lit_sound (Φ := Holds A) hV.1 fun M hM _ => hV.2 M hM
-      rw [h] at this; exact this
-    · simp_all (config := { zetaDelta := true })
-  | case7 F cs _ _ =>
+    simp only [EqProof.check, hc, ↓reduceIte, Option.some.injEq] at h
+    obtain ⟨hTr, hCl, hPr⟩ := ok.get.2 hc
+    have hV := LogosFacts.checker_sound _ F.toEo hTr hCl hPr
+    have := lit_sound (Φ := Holds A) hV.1 fun M hM _ => hV.2 M hM
+    rw [h] at this; exact this
+  | case7 F cs ok hc =>
     intro a b h
-    simp only [EqProof.check] at h
-    split at h
-    · rename_i hc
-      simp only [Option.some.injEq] at h
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
-      obtain ⟨⟨hTr, hCl⟩, hPr⟩ := hc
-      have hV := LogosFacts.checker_sound _ F.toEo hTr hCl hPr
-      have := lit_sound (Φ := Holds A) hV.1 fun M hM _ => hV.2 M hM
-      rw [h] at this; exact this
-    · simp_all (config := { zetaDelta := true })
+    simp [EqProof.check, hc] at h
   | case8 p ih =>
     intro a b h
     simp only [EqProof.check, Option.bind_eq_bind, Option.bind_eq_some_iff] at h

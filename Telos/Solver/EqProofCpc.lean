@@ -72,7 +72,7 @@ partial def emitEq (A : Array Node) (pos : Array Nat) : EqProof → EmitM Nat
     let eqs ← emitArgs A pos cs args.toList 0
     congStep t op eqs
   | .eqTrue p => do let q ← emitEq A pos p; push ⟨.true_intro, [], [q], .step⟩
-  | .valid F cs => do let q ← Proof.emitCmds (cs.foldr CCmdList.cons .nil); asEq F q
+  | .validT F cs _ => do let q ← Proof.emitCmds (cs.foldr CCmdList.cons .nil); asEq F q
   | .fromTrue p => do
     let some (F, _) := EqProof.check A p | throw "a step that does not check"
     let q ← emitEq A pos p

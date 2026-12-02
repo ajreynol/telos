@@ -2,6 +2,7 @@ import Std.Data.HashMap
 import Std.Data.HashSet
 import Telos.Core.Node.Key
 import Telos.Core.Certified
+import Telos.Solver.EqProof
 
 /-!
 # The state of the theory of strings
@@ -198,7 +199,7 @@ structure State where
   /-- The CPC proofs of the internal facts (`StringsCore.prove`), by formula (the
   implication of the conclusion by the premises), each by its inferences: made at
   the first use, and then shared by the certificates. -/
-  factProofs : Std.HashMap Key (List (String × Thunk (Option (Node × List Eo.CCmd)))) := {}
+  factProofs : Std.HashMap Key (List (String × Thunk (Option Telos.Solver.CheckedValid))) := {}
   /-- The premises of the lemmas sent, before their explanation, for the
   certificates. -/
   lemmaPremises : Std.HashMap Key (Array Node) := {}

@@ -141,27 +141,42 @@ def skolemHead? (id : SkolemId) : Option UserOp :=
 
 namespace Node
 
-/-- The variables (free and bound) and skolems occurring in a node. A skolem's
-cache values are included: its meaning depends on them. -/
-partial def vars : Node → List Node
-  | n@(.var ..) | n@(.boundVar ..) => [n]
-  | n@(.skolem _ cs) => n :: cs.toList.flatMap vars
-  | .const _ => []
-  | .app op cs =>
-      let opVars := match op with
-        | .node _ f => f.vars
-        | _ => []
-      opVars ++ cs.toList.flatMap vars
+/-- The variables (free and bound) and skolems occurring in a node, each once,
+in order of first occurrence. A skolem's cache values are included: its meaning
+depends on them. Each distinct subterm is visited once (a node is a DAG, and
+skolems nest the terms they purify). -/
+partial def vars (n : Node) : List Node := (go n ({}, #[])).2.toList
+where
+  go (n : Node) (st : Std.HashSet Node × Array Node) : Std.HashSet Node × Array Node :=
+    match n with
+    | .const _ => st
+    | .app _ cs =>
+      if cs.isEmpty then visitOp n st else
+      if st.1.contains n then st else visitOp n (st.1.insert n, st.2)
+    | _ =>
+      if st.1.contains n then st else
+      let st := (st.1.insert n, st.2.push n)
+      match n with
+      | .skolem _ cs => cs.foldl (fun st c => go c st) st
+      | _ => st
+  visitOp (n : Node) (st : Std.HashSet Node × Array Node) : Std.HashSet Node × Array Node :=
+    match n with
+    | .app op cs =>
+      let st := match op with
+        | .node _ f => go f st
+        | _ => st
+      cs.foldl (fun st c => go c st) st
+    | _ => st
 
 /-- The name of the declared constant numbered `n` (the inverse of `constId`). -/
 partial def constName (n : Nat) : String :=
-  go n []
+  go (if n % 2 == 0 then 128 else 0x110000) (n / 2) []
 where
-  go (n : Nat) (acc : List Char) : String :=
+  go (base n : Nat) (acc : List Char) : String :=
     if n == 0 then String.ofList acc
     else
-      let d := (n - 1) % 0x110000 + 1
-      go ((n - d) / 0x110000) (Char.ofNat (d - 1) :: acc)
+      let d := (n - 1) % base + 1
+      go base ((n - d) / base) (Char.ofNat (d - 1) :: acc)
 
 /-- The node a Logos variable stands for: the variable of `env` with this
 translation, or a free variable. -/

@@ -47,7 +47,10 @@ conclusions of rules back as nodes). -/
 structure Known where
   A : Array Node := #[]
   pos : Array Nat := #[]
-  env : List Node := []
+  /-- The variables of the facts, each once, with their translations (what
+  `Node.ofEo` looks up). -/
+  env : Array (Eo.Term × Node) := #[]
+  envSet : Std.HashSet Node := {}
   /-- Substitutions replace the larger terms first (a premise about a term that
   another premise rewrites inside). -/
   largest : Bool := false
@@ -63,7 +66,12 @@ abbrev M := StateT Known EmitM
 
 /-- Record a fact `F` proven at step `p`: its index among the known facts. -/
 def known (F : Node) (p : Nat) : M Nat :=
-  modifyGet fun k => (k.A.size, { k with A := k.A.push F, pos := k.pos.push p, env := k.env ++ F.vars })
+  modifyGet fun k =>
+    let (env, envSet) := F.vars.foldl (init := (k.env, k.envSet)) fun (env, set) v =>
+      match v with
+      | .var .. | .boundVar .. => if set.contains v then (env, set) else (env.push (v.toEo, v), set.insert v)
+      | _ => (env, set)
+    (k.A.size, { k with A := k.A.push F, pos := k.pos.push p, env, envSet })
 
 def posOf (i : Nat) : M Nat := do
   let some p := (← get).pos[i]? | throw "a fact out of range"
@@ -80,7 +88,7 @@ def conclusionOf (r : CRule) (args : List PArg) (prems : List Node) : M Node := 
   | .ok ((), st) =>
     let cmds := (toCmds st.steps).foldr CCmdList.cons CCmdList.nil
     let t := __eo_state_proven_nth (runFromEmpty cmds) 0
-    let some n := Node.ofEo (← get).env t | throw "a conclusion that does not read back"
+    let some n := Node.ofEoIn (← get).env.toList t | throw "a conclusion that does not read back"
     return n
 
 /-- Apply a CPC rule to known facts: its conclusion becomes known. -/
@@ -884,7 +892,7 @@ the first one's string (by the premises' equalities), their intersection by
 `re_inter`: the CPC proof of `(=> (premiseFormula P) C)` for `C` the membership
 in the intersection, with `C`. Its rewrite to the conclusion (`false`) is left to
 the rewriter (`proveFrom`), whose steps Logos does not run. -/
-def proveReInter (P : Array Node) : Option (Node × Node × List CCmd) := do
+def proveReInter (P : Array Node) : Option (Node × CheckedValid) := do
   if P.isEmpty then none
   let h := premiseFormula P
   let act : M Node := do
@@ -940,7 +948,7 @@ def proveReInter (P : Array Node) : Option (Node × Node × List CCmd) := do
   | .ok ((C, _), st) =>
     let cs := toCmds st.steps
     let F := Node.mkNode .IMPLIES #[h, C]
-    if (EqProof.check #[] (.valid F cs)).isSome then some (C, F, cs) else none
+    (CheckedValid.check? F cs).map (C, ·)
   | .error _ => none
 
 /-- A conflict of an equality `(= t c)` between a concatenation `t` and a
@@ -949,7 +957,7 @@ constant `c` that `t`'s constant components do not fit in, in order
 own constant's regular expression (`str-in-re-eval`) or in `(re.* re.allchar)`
 (`re-in-sigma-star`), so `t` in their concatenation (`re_concat`), so `c` (by
 the equality), which evaluates to `false`. -/
-def proveNctn (P : Array Node) : Option (Node × List CCmd) := do
+def proveNctn (P : Array Node) : Option CheckedValid := do
   let #[h] := P | none
   let .app (.kind .EQUAL) #[a, b] := h | none
   let (t, c, flip) := if a.isConst then (b, a, true) else (a, b, false)
@@ -977,7 +985,7 @@ def proveNctn (P : Array Node) : Option (Node × List CCmd) := do
   | .ok (((), _), st) =>
     let cs := toCmds st.steps
     let F := Node.mkNode .IMPLIES #[h, Node.mkFalse]
-    if (EqProof.check #[] (.valid F cs)).isSome then some (F, cs) else none
+    CheckedValid.check? F cs
   | .error _ => none
 
 /-- The inference is one of intersections (`proveReInter`). -/
@@ -990,7 +998,7 @@ def provable (id : String) (P : Array Node) : Bool :=
 
 /-- **A CPC proof of `(=> (premiseFormula P) conc)`** for the core inference
 `id`, which Logos checks. -/
-def prove (id : String) (P : Array Node) (conc : Node) : Option (Node × List CCmd) := do
+def prove (id : String) (P : Array Node) (conc : Node) : Option CheckedValid := do
   -- the injectivity of `seq.unit`
   if id == "STRINGS_UNIT_INJ" then
     let #[h] := P | none
@@ -1002,7 +1010,7 @@ def prove (id : String) (P : Array Node) (conc : Node) : Option (Node × List CC
     | .ok ((), st) =>
       let F := Node.mkNode .IMPLIES #[h, conc]
       let cs := toCmds st.steps
-      return ← if (EqProof.check #[] (.valid F cs)).isSome then some (F, cs) else none
+      return ← CheckedValid.check? F cs
     | .error _ => none
   if (id == "STRINGS_F_NCTN" || id == "STRINGS_N_NCTN") && conc == Node.mkFalse then
     if let some r := proveNctn P then return r
@@ -1063,7 +1071,7 @@ def prove (id : String) (P : Array Node) (conc : Node) : Option (Node × List CC
     match (act.run cfg).run {} with
     | .ok (((), _), st) =>
       let cs := toCmds st.steps
-      if (EqProof.check #[] (.valid F cs)).isSome then some (F, cs) else none
+      CheckedValid.check? F cs
     | .error _ => none
 
 /-! ## Using the proofs -/
@@ -1089,25 +1097,25 @@ def modusPonens (F : Node) (pF pH : EqProof) : Option EqProof := do
 
 /-- A proof of the conclusion of a core inference, from its CPC proof (`prove`)
 and proofs of `(pᵢ, true)` for its premises `P`. -/
-def proveFromProof (proof : Option (Node × List CCmd)) (P : Array Node) (ps : Array EqProof) : Option EqProof := do
-  let (F, cs) ← proof
+def proveFromProof (proof : Option (Node × EqProof)) (P : Array Node) (ps : Array EqProof) : Option EqProof := do
+  let (F, pF) ← proof
   let pH ← andIntro P ps
-  modusPonens F (.valid F cs) pH
+  modusPonens F pF pH
 
 /-- A proof of `(conc, true)` from proofs of `(pᵢ, true)` for the premises `P`
 of the core inference `id`. -/
 def proveFrom (id : String) (P : Array Node) (ps : Array EqProof) (conc : Node) : Option EqProof := do
   if isReInter id then
     if conc != Node.mkFalse then none
-    let (C, F, cs) ← proveReInter P
-    let q ← proveFromProof (some (F, cs)) P ps
+    let (C, c) ← proveReInter P
+    let q ← proveFromProof (some (c.1.1, c.proof)) P ps
     -- `(false, C)`, then `(C, true)`
     return .trans (.symm (.rw C)) q
-  proveFromProof (prove id P conc) P ps
+  proveFromProof ((prove id P conc).map fun c => (c.1.1, c.proof)) P ps
 
 /-- The CPC proof of `(=> h conc)`, for `h` the conjunction of `E`, from a proof
 of `(conc, true)` (`(x, false)` for `conc` the negation of `x`) from `E`. -/
-def discharge (E : Array Node) (h conc : Node) (q : EqProof) : Option (List CCmd) := do
+def discharge (E : Array Node) (h conc : Node) (q : EqProof) : Option CheckedValid := do
   let act : M Unit := do
     let p ← push ⟨.refl, [.node h], [], .assume⟩
     if E.size == 1 then let _ ← known h p
@@ -1121,7 +1129,7 @@ def discharge (E : Array Node) (h conc : Node) (q : EqProof) : Option (List CCmd
   match (act.run {}).run {} with
   | .ok (((), _), st) =>
     let cs := toCmds st.steps
-    if (EqProof.check #[] (.valid (Node.mkNode .IMPLIES #[h, conc]) cs)).isSome then some cs else none
+    CheckedValid.check? (Node.mkNode .IMPLIES #[h, conc]) cs
   | .error _ => none
 
 end Telos.Solver.StringsCore

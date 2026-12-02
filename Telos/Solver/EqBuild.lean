@@ -505,8 +505,8 @@ mutual
         let F := Node.mkNode .IMPLIES #[StringsCore.premiseFormula P, conc]
         let proof := match (C.ee.strings.factProofs.getD ⟨F⟩ []).find? (·.1 == id) with
           -- (a hole, filled if the clause is used: `fillHoles`)
-          | some (_, t) => if C.holes then some (F, []) else t.get
-          | none => StringsCore.prove id P conc
+          | some (_, t) => if C.holes then some (F, .valid F []) else t.get.map fun c => (c.1.1, c.proof)
+          | none => (StringsCore.prove id P conc).map fun c => (c.1.1, c.proof)
         let some q := StringsCore.proveFromProof proof P ps | throw s!"an internal fact of {id} without a proof"
         return .fromTrue q
       throw s!"an internal fact of {id} is not supported"
@@ -630,11 +630,11 @@ def proveTerms (C : BuildCtx) (t₁ t₂ : Node) : BuildM EqProof := do
 mutual
 /-- Fill the holes of a proof (`BuildCtx.holes`) with the CPC proofs of the
 internal facts: none if one has no proof. -/
-def fillHoles (proofs : Std.HashMap Key (List (String × Thunk (Option (Node × List Eo.CCmd))))) :
+def fillHoles (proofs : Std.HashMap Key (List (String × Thunk (Option CheckedValid)))) :
     EqProof → Option EqProof
-  | .valid F [] => do
-    let some (_, cs) := (proofs.getD ⟨F⟩ []).findSome? (·.2.get) | none
-    return .valid F cs
+  | .validT F [] _ => do
+    let some c := (proofs.getD ⟨F⟩ []).findSome? (·.2.get) | none
+    return c.proof
   | .symm p => (fillHoles proofs p).map .symm
   | .trans p q => do return .trans (← fillHoles proofs p) (← fillHoles proofs q)
   | .cong src args => do return .cong src (← fillArgs proofs args.toList).toArray
@@ -645,13 +645,13 @@ def fillHoles (proofs : Std.HashMap Key (List (String × Thunk (Option (Node × 
   | .congAt t args => do return .congAt t (← fillArgs proofs args.toList).toArray
   | p => some p
 
-def fillArgs (proofs : Std.HashMap Key (List (String × Thunk (Option (Node × List Eo.CCmd))))) :
+def fillArgs (proofs : Std.HashMap Key (List (String × Thunk (Option CheckedValid)))) :
     List (Option EqProof) → Option (List (Option EqProof))
   | [] => some []
   | none :: l => do return none :: (← fillArgs proofs l)
   | some p :: l => do return some (← fillHoles proofs p) :: (← fillArgs proofs l)
 
-def fillList (proofs : Std.HashMap Key (List (String × Thunk (Option (Node × List Eo.CCmd))))) :
+def fillList (proofs : Std.HashMap Key (List (String × Thunk (Option CheckedValid)))) :
     List EqProof → Option (List EqProof)
   | [] => some []
   | p :: l => do return (← fillHoles proofs p) :: (← fillList proofs l)
@@ -866,7 +866,7 @@ def conflictOfStrings (ee : EqualityEngine) (lits : Array Node) (id : String) (p
 /-- The formulas of the holes of a proof (`BuildCtx.holes`), as `fillHoles`
 finds them. -/
 partial def holesOf : EqProof → List Node → List Node
-  | .valid F [], acc => F :: acc
+  | .validT F [] _, acc => F :: acc
   | .symm p, acc | .eqTrue p, acc | .fromTrue p, acc | .andElim _ p, acc => holesOf p acc
   | .trans p q, acc => holesOf q (holesOf p acc)
   | .cong _ args, acc | .congAt _ args, acc =>
@@ -878,7 +878,7 @@ partial def holesOf : EqProof → List Node → List Node
 internal facts of strings, and the (lazy) proofs of those facts. -/
 abbrev PremiseProofs :=
   Array Node × Array Node × Array EqProof ×
-    Std.HashMap Key (List (String × Thunk (Option (Node × List Eo.CCmd))))
+    Std.HashMap Key (List (String × Thunk (Option CheckedValid)))
 
 /-- The part of `lemmaOfStrings` that needs the engine: the proofs of the
 premises (but `true`) from the explanation, with the assumptions they use. It
@@ -912,8 +912,8 @@ def lemmaOfStringsFrom (lem : Node) (id : String) (pp : PremiseProofs) :
   let some q := StringsCore.proveFrom id premises ps conc
     | throw s!"a lemma of {id} without a proof"
   if A.size != E.size then throw "an assumption that is not a premise"
-  let some cs := StringsCore.discharge E h conc q | throw "a lemma whose proof does not check"
-  return .valid lem cs
+  let some c := StringsCore.discharge E h conc q | throw "a lemma whose proof does not check"
+  return c.proof
 
 /-- A proof of `(lem, true)` for the lemma `lem = (=> h conc)` of the theory of
 strings, from the premises of its inference `id` before their explanation `h`:

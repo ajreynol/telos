@@ -181,9 +181,9 @@ where
     let P := match h with
       | .app (.kind .AND) cs => cs
       | l => #[l]
-    let (F, cs) ← StringsCore.prove id P conc
-    if F != lem then none
-    -- (`prove` has checked the proof, and the certificate is checked again)
-    some (.valid lem cs)
+    let c ← StringsCore.prove id P conc
+    if c.1.1 != lem then none
+    -- (`prove` has checked the proof, and the step keeps that check)
+    some c.proof
 
 end Telos.Solver.StringsLemma
