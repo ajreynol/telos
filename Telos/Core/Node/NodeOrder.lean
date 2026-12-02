@@ -179,12 +179,14 @@ def id? (o : NodeOrder) (t : Node) : Option Nat :=
 
 /-- `a` has a smaller id than `b` (cvc5: `a.getId() < b.getId()`). -/
 def lt (o : NodeOrder) (a b : Node) : Bool :=
-  if o.decl.isEmpty && o.ids.isEmpty then Node.lt a b else
-  match o.id? a, o.id? b with
-  | some i, some j => i < j
-  | some _, none => true
-  | none, some _ => false
-  | none, none => Node.lt a b
+  if o.decl.isEmpty && o.ids.isEmpty then Node.lt a b else ltIds a b (o.id? a) (o.id? b)
+where
+  /-- `lt`, given the ids of `a` and `b`: for a sort that looks them up once. -/
+  ltIds (a b : Node) : Option Nat → Option Nat → Bool
+    | some i, some j => i < j
+    | some _, none => true
+    | none, some _ => false
+    | none, none => Node.lt a b
 
 /-- `lt`, without the ids of the terms created during solving (`fresh`), which
 change as more are created: for an order that must not change during solving,

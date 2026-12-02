@@ -87,10 +87,10 @@ def isIntegral (p : Poly) : Bool := p.terms.all fun (c, m) => (m == one || monoI
 are (`Telos.Arith.Poly.sorted`). -/
 def sub (p q : Poly) (o : NodeOrder := {}) : Poly :=
   let toPN (p : Poly) : Telos.Arith.Poly :=
-    p.terms.foldl (fun acc (c, m) =>
-      acc.addMono (if m == one then [] else match m with
+    Telos.Arith.Poly.addAll [] (p.terms.toList.map fun (c, m) =>
+      (if m == one then [] else match m with
         | .app (.kind .MULT) cs => cs.toList
-        | m => [m]) c) []
+        | m => [m], c))
   let d := (toPN p).add ((toPN q).scale (-1))
   ⟨(d.sorted o).toArray.map fun (mono, c) => (c, Telos.Arith.monoKey mono)⟩
 

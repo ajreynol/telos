@@ -1452,13 +1452,118 @@ theorem addMono_val (p : Poly) (m : Mono) (c : Rat) (hk : Keys p) :
       exact List.nodup_append.2 ⟨hk, List.nodup_singleton _, fun a ha b hb => by
         rw [List.mem_singleton] at hb; subst hb; rintro rfl; exact hm ha⟩
 
-theorem add_val : ∀ (q p : Poly), Keys p → Keys (p.add q) ∧ embedT (p.add q) = embedT p + embedT q
-  | [], p, hk => ⟨hk, by simp [Poly.add]⟩
-  | e :: q, p, hk => by
+/-! ### `addAll`: the coefficients summed in a hash map -/
+
+/-- The value of a hash map of coefficients (with positions). -/
+noncomputable def embedH (h : Std.HashMap Mono (Rat × Nat)) : P :=
+  (h.toList.map fun e => C e.2.1 * monoV e.1).sum
+
+/-- A list with distinct keys is its entries off the key `m`, and the entry at
+`m` if any. -/
+theorem sum_find_split (m : Mono) : ∀ (L : List (Mono × (Rat × Nat))),
+    L.Pairwise (fun a b => (a.1 == b.1) = false) →
+    (L.map fun e => C e.2.1 * monoV e.1).sum =
+      ((L.filter (fun e => ¬ (m == e.1) = true)).map fun e => C e.2.1 * monoV e.1).sum +
+      (match L.find? (·.1 == m) with | some e => C e.2.1 * monoV m | none => 0)
+  | [], _ => by simp
+  | e :: L, hp => by
+    obtain ⟨hd, hp⟩ := List.pairwise_cons.1 hp
+    have ih := sum_find_split m L hp
+    by_cases he : e.1 = m
+    · subst he
+      have hL : L.filter (fun x => ¬ (e.1 == x.1) = true) = L :=
+        List.filter_eq_self.2 fun x hx => by simp [hd x hx]
+      have hf : (e :: L).filter (fun x => ¬ (e.1 == x.1) = true) = L := by
+        rw [List.filter_cons_of_neg (by simp), hL]
+      have hfind : (e :: L).find? (·.1 == e.1) = some e := List.find?_cons_of_pos (by simp)
+      rw [hf, hfind, List.map_cons, List.sum_cons]
+      exact add_comm _ _
+    · have hf : (e :: L).filter (fun x => ¬ (m == x.1) = true) =
+          e :: L.filter (fun x => ¬ (m == x.1) = true) :=
+        List.filter_cons_of_pos (by simp only [beq_iff_eq, decide_eq_true_eq]; exact fun h => he h.symm)
+      have hfind : (e :: L).find? (·.1 == m) = L.find? (·.1 == m) :=
+        List.find?_cons_of_neg (by simpa using he)
+      rw [hf, hfind, List.map_cons, List.sum_cons, List.map_cons, List.sum_cons, ih, add_assoc]
+
+theorem embedH_insert (h : Std.HashMap Mono (Rat × Nat)) (m : Mono) (c : Rat) (i : Nat) :
+    embedH (h.insert m ((h.getD m (0, 0)).1 + c, i)) = embedH h + C c * monoV m := by
+  unfold embedH
+  rw [(Std.HashMap.toList_insert_perm.map _).sum_eq,
+    sum_find_split m h.toList Std.HashMap.distinct_keys_toList]
+  simp only [List.map_cons, List.sum_cons]
+  rw [Std.HashMap.getD_eq_getD_getElem?]
+  cases hf : h.toList.find? (·.1 == m) with
+  | none =>
+    have hn : h[m]? = none := Std.HashMap.getElem?_eq_none (Std.HashMap.find?_toList_eq_none_iff_not_mem.1 hf)
+    simp [hn]; ring
+  | some e =>
+    obtain ⟨k, v⟩ := e
+    have hs := (Std.HashMap.find?_toList_eq_some_iff_getKey?_eq_some_and_getElem?_eq_some.1 hf).2
+    simp [hs]; ring
+
+theorem addAllMap_val : ∀ (es : List (Mono × Rat)) (h : Std.HashMap Mono (Rat × Nat) × Nat),
+    embedH (Poly.addAllMap es h).1 = embedH h.1 + embedT es
+  | [], h => by simp [Poly.addAllMap]
+  | (m, c) :: es, (h, i) => by
+    have step : Poly.addAllMap ((m, c) :: es) (h, i) =
+        Poly.addAllMap es (if c = 0 then (h, i) else (h.insert m ((h.getD m (0, 0)).1 + c, i), i + 1)) := rfl
+    rw [step]
+    by_cases hc : c = 0
+    · simp only [hc, ↓reduceIte]; rw [addAllMap_val es]; simp
+    · simp only [hc, ↓reduceIte]; rw [addAllMap_val es, embedH_insert]; simp; ring
+
+theorem sum_filter_nonzero : ∀ (L : List (Mono × (Rat × Nat))),
+    (((L.filter (·.2.1 ≠ 0)).map fun e => C e.2.1 * monoV e.1).sum) = (L.map fun e => C e.2.1 * monoV e.1).sum
+  | [] => rfl
+  | e :: L => by
+    by_cases he : e.2.1 = 0
+    · rw [List.filter_cons_of_neg (by simpa using he), sum_filter_nonzero L]; simp [he]
+    · rw [List.filter_cons_of_pos (by simpa using he), List.map_cons, List.sum_cons,
+        sum_filter_nonzero L]; simp
+
+theorem addAllHash_val (p : Poly) (es : List (Mono × Rat)) :
+    Keys (p.addAllHash es) ∧ embedT (p.addAllHash es) = embedT p + embedT es := by
+  unfold Poly.addAllHash
+  generalize hh : (Poly.addAllMap (p ++ es) ({}, 0)).1 = h
+  have hv : embedH h = embedT p + embedT es := by
+    rw [← hh, addAllMap_val]; simp [embedH]
+  have hperm := List.mergeSort_perm (h.toList.filter (·.2.1 ≠ 0)) (fun a b => decide (a.2.2 ≤ b.2.2))
+  refine ⟨?_, ?_⟩
+  · have hd : (h.toList.map Prod.fst).Nodup :=
+      (Std.HashMap.distinct_keys_toList (m := h)).map Prod.fst fun a b hab => by
+        simpa using hab
+    have hf : ((h.toList.filter (·.2.1 ≠ 0)).map Prod.fst).Nodup :=
+      hd.sublist (List.filter_sublist.map _)
+    unfold Keys
+    rw [List.map_map]
+    exact (hperm.map Prod.fst).nodup_iff.2 hf
+  · have hmap : ∀ L : List (Mono × (Rat × Nat)),
+        embedT (L.map fun (m, c, _) => (m, c)) = (L.map fun e => C e.2.1 * monoV e.1).sum := by
+      intro L
+      induction L with
+      | nil => rfl
+      | cons x L ih => obtain ⟨m, c, i⟩ := x; simp only [List.map_cons, embedT_cons, List.sum_cons, ih]
+    rw [hmap, (hperm.map _).sum_eq, sum_filter_nonzero, ← hv]; rfl
+
+theorem addSeq_val : ∀ (es : List (Mono × Rat)) (p : Poly), Keys p →
+    Keys (es.foldl (fun acc (e : Mono × Rat) => acc.addMono e.1 e.2) p) ∧
+    embedT (es.foldl (fun acc (e : Mono × Rat) => acc.addMono e.1 e.2) p) = embedT p + embedT es
+  | [], p, hk => ⟨hk, by simp⟩
+  | e :: es, p, hk => by
     have h1 := addMono_val p e.1 e.2 hk
-    have h2 := add_val q (p.addMono e.1 e.2) h1.1
-    simp only [Poly.add, List.foldl_cons] at h2 ⊢
+    have h2 := addSeq_val es _ h1.1
+    simp only [List.foldl_cons]
     exact ⟨h2.1, by rw [h2.2, h1.2]; simp; ring⟩
+
+theorem addAll_val (p : Poly) (es : List (Mono × Rat)) (hk : Keys p) :
+    Keys (p.addAll es) ∧ embedT (p.addAll es) = embedT p + embedT es := by
+  unfold Poly.addAll
+  split
+  · exact addSeq_val es p hk
+  · exact addAllHash_val p es
+
+theorem add_val (q p : Poly) (hk : Keys p) : Keys (p.add q) ∧ embedT (p.add q) = embedT p + embedT q :=
+  addAll_val p q hk
 
 theorem scale_val (p : Poly) (c : Rat) (hk : Keys p) :
     Keys (p.scale c) ∧ embedT (p.scale c) = C c * embedT p := by
@@ -1495,6 +1600,21 @@ theorem monoV_perm {l l' : List Node} (h : List.Perm l l') : monoV l = monoV l' 
 theorem monoV_append (l l' : List Node) : monoV (l ++ l') = monoV l * monoV l' := by
   simp [monoV]
 
+theorem embedT_products_row (m₁ : Mono) (c₁ : Rat) : ∀ q : Poly,
+    embedT (q.map fun (e : Mono × Rat) => (sortLeaves (m₁ ++ e.1), c₁ * e.2)) =
+      C c₁ * monoV m₁ * embedT q
+  | [] => by simp
+  | e :: q => by
+    simp only [List.map_cons, embedT_cons, embedT_products_row m₁ c₁ q]
+    rw [monoV_perm (sortLeaves_perm _), monoV_append]; simp; ring
+
+theorem embedT_products : ∀ p q : Poly, embedT (Poly.products p q) = embedT p * embedT q
+  | [], q => by simp [Poly.products]
+  | e :: p, q => by
+    have ih := embedT_products p q
+    simp only [Poly.products, List.flatMap_cons, embedT_append] at ih ⊢
+    rw [embedT_products_row, ih]; simp; ring
+
 theorem mul_inner_val (m₁ : Mono) (c₁ : Rat) : ∀ (q acc : Poly), Keys acc →
     Keys (q.foldl (fun acc (e : Mono × Rat) => acc.addMono (sortLeaves (m₁ ++ e.1)) (c₁ * e.2)) acc) ∧
     embedT (q.foldl (fun acc (e : Mono × Rat) => acc.addMono (sortLeaves (m₁ ++ e.1)) (c₁ * e.2)) acc) =
@@ -1507,8 +1627,10 @@ theorem mul_inner_val (m₁ : Mono) (c₁ : Rat) : ∀ (q acc : Poly), Keys acc 
     refine ⟨h2.1, ?_⟩
     rw [h2.2, h1.2, monoV_perm (sortLeaves_perm _), monoV_append]; simp; ring
 
-theorem mul_val (p q : Poly) : Keys (p.mul q) ∧ embedT (p.mul q) = embedT p * embedT q := by
-  unfold Poly.mul
+theorem mul_seq_val (p q : Poly) : Keys (p.foldl (fun acc (e : Mono × Rat) =>
+        q.foldl (fun acc (f : Mono × Rat) => acc.addMono (sortLeaves (e.1 ++ f.1)) (e.2 * f.2)) acc) []) ∧
+    embedT (p.foldl (fun acc (e : Mono × Rat) =>
+        q.foldl (fun acc (f : Mono × Rat) => acc.addMono (sortLeaves (e.1 ++ f.1)) (e.2 * f.2)) acc) []) = embedT p * embedT q := by
   suffices h : ∀ (p acc : Poly), Keys acc →
       Keys (p.foldl (fun acc (e : Mono × Rat) =>
         q.foldl (fun acc (f : Mono × Rat) => acc.addMono (sortLeaves (e.1 ++ f.1)) (e.2 * f.2)) acc) acc) ∧
@@ -1527,23 +1649,27 @@ theorem mul_val (p q : Poly) : Keys (p.mul q) ∧ embedT (p.mul q) = embedT p * 
     refine ⟨h2.1, ?_⟩
     rw [h2.2, h1.2]; simp; ring
 
+theorem mul_val (p q : Poly) : Keys (p.mul q) ∧ embedT (p.mul q) = embedT p * embedT q := by
+  unfold Poly.mul
+  split
+  · exact mul_seq_val p q
+  · have h := addAllHash_val [] (Poly.products p q)
+    exact ⟨h.1, by rw [h.2, embedT_products]; simp⟩
+
 theorem const_val (c : Rat) : Keys (Poly.const c) ∧ embedT (Poly.const c) = C c := by
-  have := addMono_val [] [] c (by simp [Keys])
-  simpa [Poly.const, monoV] using this
+  unfold Poly.const
+  by_cases hc : c = 0
+  · simp [hc, Keys]
+  · simp [hc, Keys, monoV]
 
 end Telos.PolyNorm
 
 namespace Telos.PolyNorm
 open Telos.TermOrder Smtm Telos.Arith
 
-theorem foldl_add_val : ∀ (ps : List Poly) (acc : Poly), Keys acc →
-    Keys (ps.foldl Poly.add acc) ∧ embedT (ps.foldl Poly.add acc) = embedT acc + (ps.map embedT).sum
-  | [], acc, hk => ⟨hk, by simp⟩
-  | p :: ps, acc, hk => by
-    have h1 := add_val p acc hk
-    have h2 := foldl_add_val ps _ h1.1
-    simp only [List.foldl_cons, List.map_cons, List.sum_cons]
-    exact ⟨h2.1, by rw [h2.2, h1.2]; ring⟩
+theorem embedT_flatten : ∀ ps : List Poly, embedT ps.flatten = (ps.map embedT).sum
+  | [] => rfl
+  | p :: ps => by simp [embedT_flatten ps]
 
 theorem foldl_mul_val : ∀ (ps : List Poly) (acc : Poly), Keys acc →
     Keys (ps.foldl Poly.mul acc) ∧ embedT (ps.foldl Poly.mul acc) = embedT acc * (ps.map embedT).prod
@@ -1587,9 +1713,9 @@ theorem polyOf_val : ∀ n : Node, NS n.toEo → Keys (polyOf n) ∧ V n.toEo = 
     by_cases hs : 2 ≤ cs.size
     · simp only [hs, ↓reduceIte] at h ⊢
       obtain ⟨hns, e⟩ := V_chain_plus (fun h' => V_typedNil_plus _ h') _ h
-      have hf := foldl_add_val (cs.toList.map polyOf) [] (by simp [Keys])
+      have hf := addAll_val [] (cs.toList.map polyOf).flatten (by simp [Keys])
       refine ⟨hf.1, ?_⟩
-      rw [e, hf.2, sum_children ih hns]; simp
+      rw [e, hf.2, sum_children ih hns, embedT_flatten]; simp
     · simp only [hs, ↓reduceIte] at h; exact absurd h NS_stuck
   | case4 a b iha ihb =>
     rw [toEo_sub] at h ⊢
@@ -1766,11 +1892,11 @@ theorem V_toNodeAt {real : Bool} {p : Poly} {o : NodeOrder} (hc : real = true �
     (h : NS (p.toNodeAt real o).toEo) : V (p.toNodeAt real o).toEo = embedT p := by
   unfold Poly.toNodeAt at *
   obtain ⟨hns, e⟩ := V_sumNode h
-  rw [e, ← embedT_perm (List.mergeSort_perm p _), embedT, List.map_map]
+  rw [e, ← embedT_perm (Poly.sorted_perm p o), embedT, List.map_map]
   congr 1
   apply List.map_congr_left
   intro t ht
-  have hmem : t ∈ p := (List.mergeSort_perm p _).mem_iff.1 ht
+  have hmem : t ∈ p := (Poly.sorted_perm p o).mem_iff.1 ht
   have hc' : real = true ∨ t.2.isInt = true := by
     rcases hc with hc | hc
     · exact Or.inl hc

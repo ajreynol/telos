@@ -91,22 +91,91 @@ def addMono (p : Poly) (m : Mono) (c : Rat) : Poly :=
       if c + d = 0 then p else p ++ [(m, c + d)]
     | none => p ++ [(m, c)]
 
-def add (p q : Poly) : Poly := q.foldl (fun acc (m, c) => acc.addMono m c) p
+/-- The fold of `addAll`: each monomial's coefficient so far, with the position
+of its last nonzero addition, and the next position. -/
+def addAllMap (es : List (Mono × Rat)) (h : Std.HashMap Mono (Rat × Nat) × Nat) :
+    Std.HashMap Mono (Rat × Nat) × Nat :=
+  es.foldl (init := h) fun (h, i) (m, c) =>
+    if c = 0 then (h, i) else (h.insert m ((h.getD m (0, 0)).1 + c, i), i + 1)
+
+/-- Add the monomials `es` to `p`, in order, in time `O(n log n)`: what
+`addMono` one at a time gives (`TelosTests/PolyAdd.lean`). The coefficients
+are summed in a hash map, with the position of each monomial's last nonzero
+addition, and the monomials with a nonzero sum come in the order of those
+positions, as `addMono` moves a monomial last when it changes. -/
+def addAllHash (p : Poly) (es : List (Mono × Rat)) : Poly :=
+  let h := (addAllMap (p ++ es) ({}, 0)).1
+  ((h.toList.filter (·.2.1 ≠ 0)).mergeSort (fun a b => a.2.2 ≤ b.2.2)).map fun (m, c, _) => (m, c)
+
+/-- Add the monomials `es` to `p`, in order (cvc5's `addToSum`): one at a time
+for few, which is faster, else by `addAllHash`, which is not quadratic. -/
+def addAll (p : Poly) (es : List (Mono × Rat)) : Poly :=
+  if p.length + es.length ≤ 16 then es.foldl (fun acc (m, c) => acc.addMono m c) p
+  else addAllHash p es
+
+def add (p q : Poly) : Poly := p.addAll q
 
 def scale (p : Poly) (c : Rat) : Poly :=
   if c = 0 then [] else p.map fun (m, d) => (m, c * d)
 
-def mul (p q : Poly) : Poly :=
-  p.foldl (fun acc (m₁, c₁) =>
-    q.foldl (fun acc (m₂, c₂) => acc.addMono (sortLeaves (m₁ ++ m₂)) (c₁ * c₂)) acc) []
+/-- The products of the monomials of `p` and `q`, in order. -/
+def products (p q : Poly) : List (Mono × Rat) :=
+  p.flatMap fun (m₁, c₁) => q.map fun (m₂, c₂) => (sortLeaves (m₁ ++ m₂), c₁ * c₂)
 
-def const (c : Rat) : Poly := Poly.addMono [] [] c
+def mul (p q : Poly) : Poly :=
+  if p.length * q.length ≤ 16 then
+    p.foldl (fun acc (m₁, c₁) =>
+      q.foldl (fun acc (m₂, c₂) => acc.addMono (sortLeaves (m₁ ++ m₂)) (c₁ * c₂)) acc) []
+  else Poly.addAllHash [] (products p q)
+
+def const (c : Rat) : Poly := if c = 0 then [] else [([], c)]
 
 def constant (p : Poly) : Rat := ((p.find? (·.1 == [])).map (·.2)).getD 0
 
 def removeConstant (p : Poly) : Poly := p.filter (·.1 != [])
 
-def sorted (p : Poly) (o : NodeOrder := {}) : Poly := p.mergeSort fun a b => !monoLt b.1 a.1 o
+/-- What `monoLt` compares of a monomial: its key, whether its factors are all
+integers, whether its key is a variable, and the key's id in `o` (if `o` has
+ids). -/
+structure MonoInfo where
+  key : Node
+  int : Bool
+  var : Bool
+  id : Option Nat
+
+def monoInfo (o : NodeOrder) (m : Mono) : MonoInfo :=
+  let k := monoKey m
+  { key := k, int := m.all isInt, var := k.isVar,
+    id := if o.decl.isEmpty && o.ids.isEmpty then none else o.id? k }
+
+/-- `monoLt a b o`, from `monoInfo o a` and `monoInfo o b`. -/
+def monoLtInfo (o : NodeOrder) (a b : Mono × MonoInfo) : Bool :=
+  match a.1, b.1 with
+  | [], [] => false
+  | [], _ => true
+  | _, [] => false
+  | _, _ =>
+    let (x, y) := (a.2, b.2)
+    if x.key == y.key then false
+    else if x.int != y.int then !x.int
+    else if x.var != y.var then x.var
+    else if o.decl.isEmpty && o.ids.isEmpty then Node.lt x.key y.key
+    else NodeOrder.lt.ltIds x.key y.key x.id y.id
+
+/-- The monomials in cvc5's order (`monoLt`); for more than a few, what each is
+compared by is computed once. -/
+def sorted (p : Poly) (o : NodeOrder := {}) : Poly :=
+  if p.length ≤ 8 then p.mergeSort fun a b => !monoLt b.1 a.1 o else
+  ((p.map fun e => (e, monoInfo o e.1)).mergeSort fun a b =>
+    !monoLtInfo o (b.1.1, b.2) (a.1.1, a.2)).map (·.1)
+
+theorem sorted_perm (p : Poly) (o : NodeOrder) : (p.sorted o).Perm p := by
+  unfold sorted
+  split
+  · exact List.mergeSort_perm p _
+  have h := (List.mergeSort_perm (p.map fun e => (e, monoInfo o e.1))
+    (fun a b => !monoLtInfo o (b.1.1, b.2) (a.1.1, a.2))).map (·.1)
+  simpa [List.map_map, Function.comp_def] using h
 
 /-- The leading (first non-constant) coefficient, in cvc5's order. -/
 def leadingCoeff? (p : Poly) (o : NodeOrder := {}) : Option Rat := (((p.sorted o).find? (·.1 != [])).map (·.2))
@@ -122,7 +191,7 @@ def polyOf (n : Node) : Poly :=
   match n with
   | .const (.integer i) => .const i
   | .const (.rational q) => .const q
-  | .app (.kind .ADD) cs => (cs.attach.toList.map fun ⟨c, _⟩ => polyOf c).foldl Poly.add []
+  | .app (.kind .ADD) cs => Poly.addAll [] (cs.attach.toList.map fun ⟨c, _⟩ => polyOf c).flatten
   | .app (.kind .SUB) ⟨[a, b]⟩ => (polyOf a).add ((polyOf b).scale (-1))
   | .app (.kind .NEG) ⟨[a]⟩ => (polyOf a).scale (-1)
   | .app (.kind .MULT) cs =>
