@@ -131,11 +131,14 @@ partial def valueStr (C : PrintCtx) (T : TypeNode) (v : MVal) : String :=
       | .array _ E => E
       | _ => .boolean
     s!"((as const {T.toSmtLibWith C.N}) {valueStr C E d})"
-  | .astore a i e, T =>
+  | v@(.astore ..), T =>
+    -- (as its canonical map: the last store at each index, and none of the
+    -- default)
     let (I, E) := match T with
       | .array I E => (I, E)
       | _ => (.boolean, .boolean)
-    s!"(store {valueStr C T a} {valueStr C I i} {valueStr C E e})"
+    v.aentries.foldl (init := valueStr C T (.aconst .None v.adflt)) fun acc (i, e) =>
+      s!"(store {acc} {valueStr C I i} {valueStr C E e})"
   | .fn fid _ _, T =>
     -- a function value, as a lambda of its table
     let (args, R) := funSig T

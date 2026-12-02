@@ -633,7 +633,7 @@ def runSat (c : Config) (formulas : List Node) : Result :=
     -- (bit-vectors have no solver: their atoms are opaque, so a model that
     -- uses them is not one)
     let solved := e.used.isEmpty || (e.used.all fun T =>
-        [.THEORY_UF, .THEORY_DATATYPES, .THEORY_SETS].contains T ||
+        [.THEORY_BOOL, .THEORY_UF, .THEORY_DATATYPES, .THEORY_SETS].contains T ||
         (T == .THEORY_ARRAYS && c.arraysSolver) ||
         (T == .THEORY_ARITH && arithOk) ||
         -- strings, unless their last full-effort check was incomplete
@@ -641,7 +641,7 @@ def runSat (c : Config) (formulas : List Node) : Result :=
         -- quantifiers, unless the model is unsound
         (T == .THEORY_QUANTIFIERS && c.quantSolver)) && e.modelUnsoundAt.isNone
     let unsolved := e.used.toList.filter fun T =>
-      !([.THEORY_UF, .THEORY_DATATYPES, .THEORY_SETS].contains T ||
+      !([.THEORY_BOOL, .THEORY_UF, .THEORY_DATATYPES, .THEORY_SETS].contains T ||
         (T == .THEORY_ARRAYS && c.arraysSolver) ||
         (T == .THEORY_ARITH && arithOk) ||
         (T == .THEORY_STRINGS && c.stringsSolver && !e.ee.strings.incomplete) ||

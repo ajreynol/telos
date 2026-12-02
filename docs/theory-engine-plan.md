@@ -2119,6 +2119,86 @@ which cvc5 times out; none differ.
   `(= (to_real x) c)` that the linear solver does not normalize to `x`, the
   parser, and two timeouts.
 
+## Stage 12: arrays
+
+cvc5's `TheoryArrays` (`src/theory/arrays/theory_arrays.cpp`, `array_info.cpp`,
+`inference_manager.cpp`), with the central equality engine, in safe mode: no
+constant arrays (`store_all`) nor `eqrange` (`--arrays-exp`), no weak
+equivalence (expert). Ported in `Telos/Solver/Theory/Arrays.lean`, its state in
+`ArraysState.lean` (a field of the equality engine, as for datatypes and sets).
+
+### Design
+
+- **Reasoning.** Each class of arrays has its indices, stores and stores of it
+  (`ArrayInfo`); a read, a store or a merge of classes brings stores and indices
+  together and considers a read-over-write lemma (`queueRowLemma`): a fact if
+  the indices are disequal (`propagateRowLemma`) or the reads are, a lemma at
+  once if both reads exist, else queued for the full-effort check
+  (`dischargeLemmas`) with a decision on the indices' equality, `true` first
+  (`--arrays-eager-index`). A disequality of arrays gives the extensionality
+  lemma with the skolem `@array_deq_diff` (`ARRAYS_EXT`). Classes with two
+  stores are non-linear (`--arrays-optimize-linear`); the arrays that may become
+  equal are a union-find (`d_mayEqualEqualityEngine`), for the care graph and
+  the models.
+- **The options cvc5 sets by logic and options** (`arraysOptionsOf`):
+  uninterpreted sorts belong to arrays when the logic has arrays and is
+  quantifier-free or has no UF (`Env::setUninterpretedSortOwner`, which changes
+  `theoryOf`); no eager index splitting with UF and arithmetic,
+  quantifier-free; no linear optimization when models are produced. telos makes
+  a model for every `sat`, so it solves without the linear optimization (as
+  cvc5 with `--produce-models`), but compares events (`--theory-events`) with
+  cvc5's default.
+- **The engine.** Arrays explains its own propagations
+  (`Theory::expUsingCentralEqualityEngine`): an equality asserted to it is
+  marked apart from the central equality engine's theories and also goes to the
+  shared solver (`markKey`); a Boolean read is marked for `THEORY_BUILTIN`. The
+  decisions it requests are made SAT literals by the engine
+  (`arraysDecisions`), and taken by MiniSat before the decision engine's
+  (`STRAT_ARRAYS`). The combination splits of a theory's care pairs register
+  atom requests (`ensureLemmaAtoms`, `AtomRequests`), so that the equality
+  reaches the theory that asked; arrays' care graph is its shared arrays, then
+  the reads whose indices may be equal by the arithmetic model
+  (`computeCareGraph`, `getCandidateModelValue`).
+
+### Certificates
+
+The facts are proven by their rules (`EqBuild.proveFact`): `ARRAYS_READ_OVER_WRITE_1`,
+`ARRAYS_READ_OVER_WRITE` and `ARRAYS_READ_OVER_WRITE_CONTRA` by CPC's rules under
+their premise, from its proof in the engine (or by rewriting for distinct
+constant indices), `ARRAYS_EXT` by `arrays_ext`, `ARRAYS_EQ_TAUTOLOGY` by
+rewriting. The lemmas `(=> (not (= i j)) (= (select (store a i e) j) (select a
+j)))` and the extensionality lemma are CPC proofs closed by `scope`
+(`ArraysLemma.lean`). Ethos accepts the full proofs of the array regressions'
+`unsat` (35 of 35 with a proof).
+
+### Models
+
+An array value is a default stored to (`MVal.aconst`, `MVal.astore`); its Logos
+value is the map of the default updated at each index, canonical by
+construction (`LogosFacts.map_update_canonical`), and two arrays are equal
+when they have the same type, default and elements at their indices
+(`MVal.veq`, proved Logos's equality with `map_ext`). Indices are atoms
+(Booleans, numbers, elements of uninterpreted sorts), compared structurally;
+over `Bool`, a map is canonical only with the default of its element type as
+default. The builder gives each class of arrays the default of its class of
+arrays that may become equal (distinct across those classes, as
+`TypeSet::nextTypeEnum`), stored to at the index of each read of the class
+(`collectModelValues`). `select` and `store` evaluate as Logos's
+(`select_sound`, `store_sound`). Not yet: arrays indexed by datatypes or
+strings (their models are not evaluated: `unknown`).
+
+### Results
+
+The test bed has the 91 array regressions of regress0 to regress2 that use no
+bit-vectors (`scripts/testbed.py`): 71 solved, no wrong answer; the others are
+finite model finding and `--sygus-inst` (options not implemented), CaDiCaL,
+three timeouts, and two models with arrays indexed by datatypes. Events: the
+six `test/theory-events/sat-*arrays*`/`sat-auflia-*` tests are cvc5's; on the
+array regressions, the differences come from preprocessing and quantifiers,
+from the order of explanations, and from lemmas sent while the equality
+engine propagates, whose atoms cvc5 preregisters at once and telos after the
+engine's operation.
+
 ## Order of work (all stages)
 
 1. **Equality engine.** Port `theory/uf/equality_engine.cpp` (about 3k lines)
@@ -2140,7 +2220,7 @@ which cvc5 times out; none differ.
 
    With one EE there is no combination yet among the theories in the central EE.
 4. **A second theory that lives in the central EE:**
-   - *arrays:* small, with read-over-write lemmas;
+   - *arrays:* small, with read-over-write lemmas (done, Stage 12);
    - *datatypes:* splits, which need replay.
 5. **Arithmetic** (linear simplex) and **theory combination** (care graphs,
    `combination_care_graph.cpp`, the shared solver). Arithmetic is not in the

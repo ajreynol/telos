@@ -748,6 +748,10 @@ def processNotes (notes : Array EE.Note) : EngineM Unit := do
         assertShared .THEORY_STRINGS lit
       else if tag == Theory.THEORY_ARRAYS.tag && (← read).arraysSolver then
         assertShared .THEORY_ARRAYS lit
+      else if tag == Theory.THEORY_BOOL.tag then
+        -- (the Boolean theory shares the Boolean terms in term positions, such
+        -- as the indices of arrays of `Bool`; it does nothing with them)
+        assertShared .THEORY_BOOL lit
     | .conflict T id exp =>
       emit (.conflict (← level) T id exp)
       if (← read).satMode then

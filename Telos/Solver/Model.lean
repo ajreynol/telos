@@ -300,6 +300,14 @@ decreasing_by
     | (have := MVal.sizeOf_lt_of_mem_elems ‹_ ∈ a.elems›; have := MVal.sizeOf_lt_of_mem_elems ‹_ ∈ b.elems›; omega)
     | omega
 
+/-- The effective entries of an array, oldest first: the last store at each
+index, and none whose element is the default. -/
+def MVal.aentries (a : MVal) : List (MVal × MVal) :=
+  let rec go : MVal → List (MVal × MVal)
+    | .astore b i e => (go b).filter (·.1 != i) ++ [(i, e)]
+    | _ => []
+  (go a).filter fun (_, e) => !e.veq a.adflt
+
 /-- Whether a value is a regular expression. -/
 def MVal.isRe : MVal → Bool
   | .re _ => true
