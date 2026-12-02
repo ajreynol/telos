@@ -33,8 +33,8 @@ def toS : TRe → SmtRegLan
   | .comp r => .comp (toS r)
 
 theorem clamp_valid (c : Nat) : native_char_valid (reClamp c) = true := by
-  unfold reClamp native_char_valid
-  split <;> simp_all
+  unfold reClamp native_char_valid native_z_max_code_point
+  split <;> simp_all; omega
 
 theorem clamp_clamp (c : Nat) : reClamp (reClamp c) = reClamp c := by
   unfold reClamp; split <;> simp_all

@@ -87,8 +87,8 @@ theorem rec_eq : ∀ {t : Term}, AciProof.Good .str_concat t → __get_a_norm_re
         __eo_ite (__eo_eq f f) (__eo_list_concat f (__get_a_norm_rec f nil x) (__get_a_norm_rec f nil y))
           (__eo_l_1___get_a_norm_rec f nil (.Apply (.Apply f x) y)) := by
       rw [__get_a_norm_rec] <;> simp
-    rw [this, eo_eq (by simp) (by simp), decide_eq_true rfl, eo_ite_true, ihx hx, ihy hy, __eo_list_concat, is_list,
-      is_list, requires_true, requires_true, concat_rec]
+    rw [this, eo_eq (by simp) (by simp), decide_eq_true rfl, eo_ite_true, ihx hx, ihy hy, __eo_list_concat, get_nil,
+      get_nil, eo_eq (by simp) (by simp), decide_eq_true rfl, requires_true, concat_rec]
   | case2 g x y hne =>
     intro hg
     have : __get_a_norm_rec f nil (.Apply (.Apply g x) y) =
@@ -355,7 +355,7 @@ theorem A_leaves : ∀ n : Node, A n.toEo = (AciConcat.leaves n).flatMap fun l =
   | .app (.indexed ..) _ | .app (.node ..) _ => by
     rw [AciConcat.leaves] <;> simp
 termination_by n => sizeOf n
-decreasing_by all_goals (have := Array.sizeOf_lt_of_mem (Array.mem_toList_iff.mp ‹_›); simp_all; omega)
+decreasing_by have := Array.sizeOf_lt_of_mem (Array.mem_toList_iff.mp ‹_›); simp_all; omega
 
 end AciConcatProof
 

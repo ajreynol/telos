@@ -1701,7 +1701,7 @@ theorem V_constNode {real : Bool} {c : Rat} (hc : real = true ∨ c.isInt = true
       · simp_all
       · simpa [Rat.isInt] using hc
     rw [toEo_int, V_numeral]
-    congr 1; exact Rat.coe_int_num_of_den_eq_one hi
+    congr 1; exact Rat.intCast_num_of_den_eq_one hi
 
 theorem V_two_mult {a b : Node} (h : NS (mkNode .MULT #[a, b]).toEo) :
     NS a.toEo ∧ NS b.toEo ∧ V (mkNode .MULT #[a, b]).toEo = V a.toEo * V b.toEo := by

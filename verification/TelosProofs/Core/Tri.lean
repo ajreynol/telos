@@ -43,7 +43,8 @@ theorem eo_and_tt : __eo_and (Term.Boolean true) (Term.Boolean true) = Term.Bool
   decide
 
 theorem closed_apply {f x : Term} (hf1 : ∀ vs, f ≠ Term.Apply (Term.UOp UserOp.forall) vs)
-    (hf2 : ∀ vs, f ≠ Term.Apply (Term.UOp UserOp.exists) vs) (h1 : ClosedT f) (h2 : ClosedT x) :
+    (hf2 : ∀ vs, f ≠ Term.Apply (Term.UOp UserOp.exists) vs)
+    (hf3 : ∀ vs, f ≠ Term.Apply (Term.UOp UserOp.lambda) vs) (h1 : ClosedT f) (h2 : ClosedT x) :
     ClosedT (Term.Apply f x) := by
   unfold ClosedT at *
   rw [__eo_is_closed_rec.eq_def]
@@ -74,18 +75,20 @@ theorem closed_rational (q : native_Rat) : ClosedT (Term.Rational q) := by
 theorem closed_binary (w v : native_Int) : ClosedT (Term.Binary w v) := by
   unfold ClosedT; rw [__eo_is_closed_rec.eq_def]
 
-/-- A closed head of a spine that is not (part of) a quantifier. -/
+/-- A closed head of a spine that is not (part of) a quantifier or a `lambda`. -/
 def SpineHeadOk (h : Term) : Prop :=
-  ClosedT h ∧ h ≠ Term.UOp UserOp.forall ∧ h ≠ Term.UOp UserOp.exists ∧
+  ClosedT h ∧ h ≠ Term.UOp UserOp.forall ∧ h ≠ Term.UOp UserOp.exists ∧ h ≠ Term.UOp UserOp.lambda ∧
     (∀ vs, h ≠ Term.Apply (Term.UOp UserOp.forall) vs) ∧
-    (∀ vs, h ≠ Term.Apply (Term.UOp UserOp.exists) vs)
+    (∀ vs, h ≠ Term.Apply (Term.UOp UserOp.exists) vs) ∧
+    (∀ vs, h ≠ Term.Apply (Term.UOp UserOp.lambda) vs)
 
 theorem spineHeadOk_apply {h x : Term} (hh : SpineHeadOk h) (hx : ClosedT x) :
     SpineHeadOk (Term.Apply h x) := by
-  obtain ⟨hc, h1, h2, h3, h4⟩ := hh
-  refine ⟨closed_apply h3 h4 hc hx, by simp, by simp, fun vs e => ?_, fun vs e => ?_⟩
+  obtain ⟨hc, h1, h2, h5, h3, h4, h6⟩ := hh
+  refine ⟨closed_apply h3 h4 h6 hc hx, by simp, by simp, by simp, fun vs e => ?_, fun vs e => ?_, fun vs e => ?_⟩
   · simp only [Term.Apply.injEq] at e; exact h1 e.1
   · simp only [Term.Apply.injEq] at e; exact h2 e.1
+  · simp only [Term.Apply.injEq] at e; exact h5 e.1
 
 theorem closed_spine : ∀ (xs : List Term) {h : Term}, SpineHeadOk h →
     (∀ x ∈ xs, ClosedT x) → ClosedT (xs.foldl Term.Apply h)
@@ -95,9 +98,11 @@ theorem closed_spine : ∀ (xs : List Term) {h : Term}, SpineHeadOk h →
 
 theorem spineHeadOk_of {h : Term} (hq : headQuantFree h = true)
     (hc : __eo_is_closed h = Term.Boolean true) : SpineHeadOk h := by
-  refine ⟨closed_of_is_closed hc, ?_, ?_, ?_, ?_⟩
+  refine ⟨closed_of_is_closed hc, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro e; subst e; simp [headQuantFree] at hq
   · intro e; subst e; simp [headQuantFree] at hq
+  · intro e; subst e; simp [headQuantFree] at hq
+  · intro vs e; subst e; simp [headQuantFree] at hq
   · intro vs e; subst e; simp [headQuantFree] at hq
   · intro vs e; subst e; simp [headQuantFree] at hq
 
@@ -131,20 +136,22 @@ theorem notTopLevelQuantifier_spine : ∀ (xs : List Term) {h : Term}, QHead h �
   | [], _, hh => ⟨hh.2.2.2.2.1, hh.2.2.2.2.2⟩
   | _ :: xs, _, hh => notTopLevelQuantifier_spine xs (qHead_apply hh)
 
-theorem closed_app2 {op : UserOp} (hf : op ≠ UserOp.forall) (he : op ≠ UserOp.exists) {x r : Term}
+theorem closed_app2 {op : UserOp} (hf : op ≠ UserOp.forall) (he : op ≠ UserOp.exists)
+    (hl : op ≠ UserOp.lambda) {x r : Term}
     (hx : ClosedT x) (hr : ClosedT r) : ClosedT (eoApp2 op x r) := by
   unfold eoApp2
-  refine closed_apply (fun vs e => ?_) (fun vs e => ?_) ?_ hr
+  refine closed_apply (fun vs e => ?_) (fun vs e => ?_) (fun vs e => ?_) ?_ hr
   · simp only [Term.Apply.injEq, Term.UOp.injEq] at e; exact hf e.1
   · simp only [Term.Apply.injEq, Term.UOp.injEq] at e; exact he e.1
-  · exact closed_apply (by simp) (by simp) (closed_uop op) hx
+  · simp only [Term.Apply.injEq, Term.UOp.injEq] at e; exact hl e.1
+  · exact closed_apply (by simp) (by simp) (by simp) (closed_uop op) hx
 
 theorem closed_rightAssocNil {op : UserOp} (hf : op ≠ UserOp.forall) (he : op ≠ UserOp.exists)
-    {nil : Term} (hn : ClosedT nil) : ∀ (xs : List Term), (∀ x ∈ xs, ClosedT x) →
+    (hl : op ≠ UserOp.lambda) {nil : Term} (hn : ClosedT nil) : ∀ (xs : List Term), (∀ x ∈ xs, ClosedT x) →
     ClosedT (eoRightAssocNil op nil xs)
   | [], _ => hn
   | x :: xs, hx =>
-    closed_app2 hf he (hx x (by simp)) (closed_rightAssocNil hf he hn xs fun y hy => hx y (by simp [hy]))
+    closed_app2 hf he hl (hx x (by simp)) (closed_rightAssocNil hf he hl hn xs fun y hy => hx y (by simp [hy]))
 
 /-- The nil of a well-typed chain is well typed. -/
 theorem nil_typed {op : UserOp} (hrest : ∀ {x r : Term}, HasSmtType (eoApp2 op x r) → HasSmtType r)
@@ -191,8 +198,8 @@ theorem children_typed_subst {op : Op} {cs : Array Node} (hc : op.childrenTypedO
 
 theorem substCongruent_ne {op : UserOp} {nil : Nil}
     (h : (AppShape.rightAssocNil op nil).substCongruent = true) :
-    op ≠ UserOp.forall ∧ op ≠ UserOp.exists := by
-  constructor <;> (intro e; subst e; cases nil <;>
+    op ≠ UserOp.forall ∧ op ≠ UserOp.exists ∧ op ≠ UserOp.lambda := by
+  refine ⟨?_, ?_, ?_⟩ <;> (intro e; subst e; cases nil <;>
     simp [AppShape.substCongruent, UserOp.isReNary, UserOp.isTypedNary, UserOp.isBvNary] at h)
 
 /-- **Ground nodes are closed.** Every well-typed node of a well-formed order is
@@ -248,13 +255,13 @@ theorem groundOrder_closed (order : Array GroundItem)
       simp only [AppShape.toEo, List.length_map, Array.length_toList, hsh.1, ite_true] at ht ⊢
       exact closed_spine _ (spineHeadOk_of hsc hsh.2) hcl
     | rightAssocNil op' nil =>
-      obtain ⟨hf, he⟩ := substCongruent_ne hsc
+      obtain ⟨hf, he, hl⟩ := substCongruent_ne hsc
       cases nil with
       | const t =>
         simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hsh
         simp only [AppShape.toEo, List.length_map, Array.length_toList, hsh.1, ite_true,
           Nil.eval] at ht ⊢
-        exact closed_rightAssocNil hf he (closed_of_is_closed hsh.2) _ hcl
+        exact closed_rightAssocNil hf he hl (closed_of_is_closed hsh.2) _ hcl
       | typed =>
         simp only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq] at hsh
         simp only [AppShape.toEo, List.length_map, Array.length_toList, hsh.1, ite_true,
@@ -271,7 +278,7 @@ theorem groundOrder_closed (order : Array GroundItem)
           · exact Or.inr (Or.inl h)
           · simp only [UserOp.isTypedNary, Bool.or_eq_true, beq_iff_eq] at h
             exact Or.inr (Or.inr (h.resolve_right hsh.2))
-        refine closed_rightAssocNil hf he ?_ _ hcl
+        refine closed_rightAssocNil hf he hl ?_ _ hcl
         exact closed_typedNil hop _ (fun e => not_translation_stuck (by unfold typedNil at hnil; rw [e] at hnil; exact hnil))
     | none =>
       simp only [AppShape.toEo] at ht; exact absurd ht ChildTyping.typed_stuck
@@ -444,7 +451,7 @@ theorem shape_condCongr {Φ : SmtModel → Prop} (hΦ : StableCond Φ) (sh : App
           rcases hsh with hsh | hbv
           · exact translation_rest_arith hsh
           · exact fun h => (typed_nary_args hbv h).2
-      exact condEquiv_rightAssocNil hΦ op hf he _ hrest h ht
+      exact condEquiv_rightAssocNil hΦ op hf he.1 _ hrest h ht
     · rw [AppShape.toEo, ite_eq_right hle] at ht
       exact absurd ht not_translation_stuck
   | typedList op =>

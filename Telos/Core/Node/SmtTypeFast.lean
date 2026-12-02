@@ -251,18 +251,25 @@ inductive UHead : Term → Prop
   | uconst (i : native_Nat) (T : Term) : UHead (Term.UConst i T)
   | app {g : Term} (x : Term) : UHead g → UHead (Term.Apply g x)
 
+/-- Past the operators Logos translates specially, an application of an
+application goes through `__eo_to_smt_apply` (which beta-reduces lambdas). -/
+theorem toSmt_apply_apply_uhead {g x : Term} (h : UHead g) (y : Term) :
+    __eo_to_smt (Term.Apply (Term.Apply g x) y) =
+      __eo_to_smt_apply (__eo_to_smt (Term.Apply g x)) (__eo_to_smt y) := by
+  rcases h with _ | ⟨_, h⟩
+  · rfl
+  rcases h with _ | ⟨_, h⟩
+  · rfl
+  rcases h with _ | ⟨_, h⟩
+  · rfl
+  rename_i g _ _
+  cases g <;> first | rfl | cases h
+
 theorem toSmt_apply_uhead {f : Term} (h : UHead f) (y : Term) :
     __eo_to_smt (Term.Apply f y) = SmtTerm.Apply (__eo_to_smt f) (__eo_to_smt y) := by
-  rcases h with _ | ⟨_, h⟩
-  · rfl
-  rcases h with _ | ⟨_, h⟩
-  · rfl
-  rcases h with _ | ⟨_, h⟩
-  · rfl
-  rcases h with _ | ⟨_, h⟩
-  · rfl
-  rename_i g _
-  cases g <;> rfl
+  induction h generalizing y with
+  | uconst => rfl
+  | app x hg ih => rw [toSmt_apply_apply_uhead hg, ih x]; rfl
 
 theorem typeof_apply_uhead {f : Term} (h : UHead f) (y : Term) :
     termTy (Term.Apply f y) = __smtx_typeof_apply (termTy f) (termTy y) := by
@@ -969,7 +976,7 @@ theorem typeof_skolemize {vs : Term} {Ts : List SmtType} (h : BinderOk vs Ts) :
       simp only [__eo_to_smt_quantifiers_skolemize, hT]
       refine ih ?_ hn
       rw [__smtx_typeof.eq_def]
-      simp [hc, hG, __smtx_typeof_guard_wf, hwf, native_ite, native_Teq]
+      simp [hc, hG, __smtx_typeof_bindings, __smtx_typeof_guard_wf, hwf, native_ite, native_Teq]
 
 /-- A component of a concatenation of regular expressions is a string. -/
 theorem compTy_string : ∀ (n : Nat) {R : SmtTerm} {m : Nat}, CatOk R m → n < m →

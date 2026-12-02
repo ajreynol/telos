@@ -162,8 +162,8 @@ theorem toVal_not_char (v : MVal) (c : native_Char) : toVal v ≠ .Char c := by
 
 omit [LogosFacts] in
 theorem clampChar_valid (c : Nat) : native_char_valid (MVal.clampChar c) = true := by
-  unfold MVal.clampChar native_char_valid
-  split <;> simp_all
+  unfold MVal.clampChar native_char_valid native_z_max_code_point
+  split <;> simp_all; omega
 
 omit [LogosFacts] in
 theorem clamp_all (w : List Nat) : ∀ c ∈ w.map MVal.clampChar, native_char_valid c = true := by
@@ -2249,7 +2249,13 @@ theorem combineStr_sound_in (N : SmtModel) {k : Kind} {cs : Array Node} {vs : Li
     simp only; rw [← Node.toSmt, h0]
     rw [validStr_sound h]
     simp only [toVal, __smtx_model_eval_str_from_code, native_str_from_code]
-    rfl
+    congr 2
+    simp [native_char_valid, native_z_max_code_point, native_string_lit]
+    split_ifs with h1 h2 h2
+    · rfl
+    · exact absurd ⟨h1.1, by have h : _ ≤ (196607 : Int) := h1.2; omega⟩ h2
+    · exact absurd ⟨h2.1, by have h : _ < (196608 : Int) := h2.2; show _ ≤ (196607 : Int); omega⟩ h1
+    · rfl
   · rw [toSmt_un (op := UserOp.str_to_int) rfl hs, show ∀ x, __eo_to_smt (Term.Apply (Term.UOp UserOp.str_to_int) x)
             = SmtTerm.str_to_int (__eo_to_smt x) from fun _ => rfl, __smtx_model_eval.eq_def]
     simp only; rw [← Node.toSmt, h0]
@@ -2694,18 +2700,26 @@ inductive UHead : Term → Prop
   | app {g : Term} (x : Term) : UHead g → UHead (Term.Apply g x)
 
 omit [LogosFacts] in
+/-- Past the operators Logos translates specially, an application of an
+application goes through `__eo_to_smt_apply` (which beta-reduces lambdas). -/
+theorem toSmt_apply_apply_uhead {g x : Term} (h : UHead g) (y : Term) :
+    __eo_to_smt (Term.Apply (Term.Apply g x) y) =
+      __eo_to_smt_apply (__eo_to_smt (Term.Apply g x)) (__eo_to_smt y) := by
+  rcases h with _ | ⟨_, h⟩
+  · rfl
+  rcases h with _ | ⟨_, h⟩
+  · rfl
+  rcases h with _ | ⟨_, h⟩
+  · rfl
+  rename_i g _ _
+  cases g <;> first | rfl | cases h
+
+omit [LogosFacts] in
 theorem toSmt_apply_uhead {f : Term} (h : UHead f) (y : Term) :
     __eo_to_smt (Term.Apply f y) = SmtTerm.Apply (__eo_to_smt f) (__eo_to_smt y) := by
-  rcases h with _ | ⟨_, h⟩
-  · rfl
-  rcases h with _ | ⟨_, h⟩
-  · rfl
-  rcases h with _ | ⟨_, h⟩
-  · rfl
-  rcases h with _ | ⟨_, h⟩
-  · rfl
-  rename_i g _
-  cases g <;> rfl
+  induction h generalizing y with
+  | uconst => rfl
+  | app x hg ih => rw [toSmt_apply_apply_uhead hg, ih x]; rfl
 
 omit [LogosFacts] in
 theorem toSmt_foldl_uhead : ∀ (xs : List Term) {f : Term}, UHead f →
@@ -2806,18 +2820,26 @@ inductive DHead : Term → Prop
   | app {g : Term} (x : Term) : DHead g → DHead (Term.Apply g x)
 
 omit [LogosFacts] in
+/-- Past the operators Logos translates specially, an application of an
+application goes through `__eo_to_smt_apply` (which beta-reduces lambdas). -/
+theorem toSmt_apply_apply_dhead {g x : Term} (h : DHead g) (y : Term) :
+    __eo_to_smt (Term.Apply (Term.Apply g x) y) =
+      __eo_to_smt_apply (__eo_to_smt (Term.Apply g x)) (__eo_to_smt y) := by
+  rcases h with _ | ⟨_, h⟩
+  · rfl
+  rcases h with _ | ⟨_, h⟩
+  · rfl
+  rcases h with _ | ⟨_, h⟩
+  · rfl
+  rename_i g _ _
+  cases g <;> first | rfl | cases h
+
+omit [LogosFacts] in
 theorem toSmt_apply_dhead {f : Term} (h : DHead f) (y : Term) :
     __eo_to_smt (Term.Apply f y) = SmtTerm.Apply (__eo_to_smt f) (__eo_to_smt y) := by
-  rcases h with _ | ⟨_, h⟩
-  · rfl
-  rcases h with _ | ⟨_, h⟩
-  · rfl
-  rcases h with _ | ⟨_, h⟩
-  · rfl
-  rcases h with _ | ⟨_, h⟩
-  · rfl
-  rename_i g _
-  cases g <;> rfl
+  induction h generalizing y with
+  | dtcons => rfl
+  | app x hg ih => rw [toSmt_apply_apply_dhead hg, ih x]; rfl
 
 omit [LogosFacts] in
 theorem toSmt_foldl_dhead : ∀ (xs : List Term) {f : Term}, DHead f →

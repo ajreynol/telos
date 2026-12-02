@@ -6,7 +6,7 @@ import Telos.Rewriter.Rules.Pattern
 namespace Telos
 
 /-- The rewrite rules of CPC whose left-hand sides telos can match:
-454 of the signature's 630 rules. -/
+452 of the signature's 628 rules. -/
 def generatedRules : List RuleSpec := [
   { name := "arith-div-total-zero-real", rule := .arith_div_total_zero_real, numVars := 1,
     args := [0],
@@ -1345,18 +1345,6 @@ def generatedRules : List RuleSpec := [
     rhs := some (.app .AND [.app .OR [.app .EQUAL [.indexed .BITVECTOR_EXTRACT [.var 6, .var 5] [.bvLit (.var 2) (.var 3)], .bvLit (.const (.integer (0))) (.var 4)], .app .EQUAL [.indexed .BITVECTOR_EXTRACT [.var 6, .var 5] [.bvLit (.var 2) (.var 3)], .app .BITVECTOR_NOT [.bvLit (.const (.integer (0))) (.var 4)]]], .app .EQUAL [.var 0, .indexed .BITVECTOR_EXTRACT [.var 5, .const (.integer (0))] [.bvLit (.var 2) (.var 3)]]]),
     premises := [{ expr := .app .ADD [.var 1, .const (.integer (1))], value := .var 4, symm := true }, { expr := .app .SUB [.app .BITVECTOR_SIZE [.var 0], .const (.integer (1))], value := .var 5, symm := true }, { expr := .app .SUB [.var 3, .const (.integer (1))], value := .var 6, symm := true }],
     varTypes := [none, some .integer, some .integer, some .integer, some .integer, some .integer, some .integer] },
-  { name := "bv-zero-extend-eq-const-1", rule := .bv_zero_extend_eq_const_1, numVars := 6,
-    args := [0, 1, 2, 3, 4, 5],
-    lhs := .app .EQUAL [.indexed .BITVECTOR_ZERO_EXTEND [.var 1] [.var 0], .bvLit (.var 2) (.var 3)],
-    rhs := some (.app .AND [.app .EQUAL [.indexed .BITVECTOR_EXTRACT [.var 5, .var 4] [.bvLit (.var 2) (.var 3)], .bvLit (.const (.integer (0))) (.var 1)], .app .EQUAL [.var 0, .indexed .BITVECTOR_EXTRACT [.var 4, .const (.integer (0))] [.bvLit (.var 2) (.var 3)]]]),
-    premises := [{ expr := .app .SUB [.app .BITVECTOR_SIZE [.var 0], .const (.integer (1))], value := .var 4, symm := true }, { expr := .app .SUB [.var 3, .const (.integer (1))], value := .var 5, symm := true }],
-    varTypes := [none, some .integer, some .integer, some .integer, some .integer, some .integer] },
-  { name := "bv-zero-extend-eq-const-2", rule := .bv_zero_extend_eq_const_2, numVars := 6,
-    args := [0, 1, 2, 3, 4, 5],
-    lhs := .app .EQUAL [.bvLit (.var 2) (.var 3), .indexed .BITVECTOR_ZERO_EXTEND [.var 1] [.var 0]],
-    rhs := some (.app .AND [.app .EQUAL [.indexed .BITVECTOR_EXTRACT [.var 5, .var 4] [.bvLit (.var 2) (.var 3)], .bvLit (.const (.integer (0))) (.var 1)], .app .EQUAL [.var 0, .indexed .BITVECTOR_EXTRACT [.var 4, .const (.integer (0))] [.bvLit (.var 2) (.var 3)]]]),
-    premises := [{ expr := .app .SUB [.app .BITVECTOR_SIZE [.var 0], .const (.integer (1))], value := .var 4, symm := true }, { expr := .app .SUB [.var 3, .const (.integer (1))], value := .var 5, symm := true }],
-    varTypes := [none, some .integer, some .integer, some .integer, some .integer, some .integer] },
   { name := "bv-zero-extend-ult-const-1", rule := .bv_zero_extend_ult_const_1, numVars := 5,
     args := [0, 1, 2, 3, 4],
     lhs := .app .BITVECTOR_ULT [.indexed .BITVECTOR_ZERO_EXTEND [.var 1] [.var 0], .bvLit (.var 2) (.var 3)],
