@@ -39,9 +39,11 @@ def compTy (T : SmtType) : SmtTerm → Nat → SmtType
       r₂ n
   | _, _ => .None
 
-/-- The term is a declared constant, applied to arguments. -/
+/-- The term is a declared constant or a datatype constructor, applied to
+arguments: its application is typed as that of a function. -/
 def isUHead : Term → Bool
   | .UConst _ _ => true
+  | .DtCons _ _ _ => true
   | .Apply f _ => isUHead f
   | _ => false
 
@@ -61,7 +63,18 @@ def headName : Term → String
   | .Rational _ => "rational"
   | .String _ => "string"
   | .Boolean _ => "Boolean"
-  | _ => "other"
+  | .Binary .. => "binary"
+  | .__eo_List => "list type"
+  | .__eo_List_nil => "list nil"
+  | .__eo_List_cons => "list cons"
+  | .Bool => "type Bool"
+  | .Type => "type Type"
+  | .Stuck => "stuck"
+  | .FunType => "function type"
+  | .DatatypeType .. => "datatype type"
+  | .DatatypeTypeRef .. => "datatype type reference"
+  | .DtcAppType .. => "datatype application type"
+  | .USort .. => "uninterpreted sort"
 
 /-- Logos's typing of a term's translation, for the terms `termTyF` has no rule
 for: a probe names them in a profile (`types: Logos fallback`), as the terms
@@ -235,6 +248,77 @@ def quaTy : UserOp → Option (SmtType → SmtType → SmtType → SmtType → S
   | ._at_strings_replace_re_all_result => some fun T1 T2 T3 T4 => let _v0 := (SmtType.Seq SmtType.Char); (native_ite (native_Teq (((__smtx_typeof_str_substr ((T1)) (((native_ite (native_Teq ((T1)) (SmtType.Seq SmtType.Char)) (native_ite (native_Teq ((T2)) SmtType.RegLan) (native_ite (native_Teq ((T4)) SmtType.Int) SmtType.Int SmtType.None) SmtType.None) SmtType.None))) (((__smtx_typeof_seq_op_1_ret ((T1)) SmtType.Int)))))) _v0) (native_ite (native_Teq ((T2)) SmtType.RegLan) (native_ite (native_Teq ((T3)) _v0) _v0 SmtType.None) SmtType.None) SmtType.None)
   | _ => none
 
+/-! ### Datatypes and binders -/
+
+/-- The type of a datatype constructor's translation (`(Term.DtCons s dd i)`):
+none for a reserved name, else Logos's rule for the constructor of `s` in the
+translated declaration. -/
+def dtConsTy (s : native_String) (dd : DatatypeDecl) (i : native_Nat) : SmtType :=
+  native_ite (__eo_to_smt_reserved_datatype_name s) SmtType.None
+    (let D := __eo_to_smt_datatype_decl dd
+     let T := SmtType.Datatype s D
+     __smtx_typeof_guard_wf T (__smtx_typeof_dt_cons_rec T (__smtx_dt_resolve (__smtx_dd_lookup s D) D) i))
+
+/-- The type of a selector's application to an argument of type `X`. -/
+def selTy (s : native_String) (dd : DatatypeDecl) (i j : native_Nat) (X : SmtType) : SmtType :=
+  native_ite (__eo_to_smt_reserved_datatype_name s) (__smtx_typeof_apply SmtType.None X)
+    (let D := __eo_to_smt_datatype_decl dd
+     let R := __smtx_ret_typeof_sel s D i j
+     __smtx_typeof_guard_wf R (__smtx_typeof_apply (SmtType.FunType (SmtType.Datatype s D) R) X))
+
+/-- The type of a tester's application to an argument of type `X`. -/
+def testerTy (s : native_String) (dd : DatatypeDecl) (i : native_Nat) (X : SmtType) : SmtType :=
+  native_ite (__eo_to_smt_reserved_datatype_name s) (__smtx_typeof_apply SmtType.None X)
+    (let D := __eo_to_smt_datatype_decl dd
+     let T := SmtType.Datatype s D
+     __smtx_typeof_guard (__smtx_typeof_dt_cons_rec T (__smtx_dt_resolve (__smtx_dd_lookup s D) D) i)
+       (__smtx_typeof_apply (SmtType.FunType T SmtType.Bool) X))
+
+/-- The type of `__eo_to_smt_exists vs F`, from the type `T` of `F`: Boolean if
+`T` is and each variable has a well-formed type. -/
+def existsTy : Term → SmtType → SmtType
+  | .__eo_List_nil, T => T
+  | .Apply (.Apply .__eo_List_cons (.Var (.String _) Ty)) vs, T =>
+    native_ite (native_Teq (existsTy vs T) SmtType.Bool)
+      (__smtx_typeof_guard_wf (__eo_to_smt_type Ty) SmtType.Bool) SmtType.None
+  | _, _ => SmtType.None
+
+/-- The type of the empty sequence of the type `S` (`__eo_to_smt_seq_empty`). -/
+def seqEmptyTy : SmtType → SmtType
+  | .Seq E => __smtx_typeof_guard_wf (.Seq E) (.Seq E)
+  | _ => .None
+
+/-- The type of the empty set of the type `S` (`__eo_to_smt_set_empty`). -/
+def setEmptyTy : SmtType → SmtType
+  | .Set E => __smtx_typeof_guard_wf (.Set E) (.Set E)
+  | _ => .None
+
+/-- The type of `(@array_deq_diff a b)` for `a`, `b` of types `A`, `B`: their
+index type, if both are arrays (`map_diff` of two maps). -/
+def arrDeqTy : SmtType → SmtType → SmtType
+  | A@(.Map _ _), B@(.Map _ _) => __smtx_typeof_map_diff A B
+  | _, _ => .None
+
+/-- The type of `(@sets_deq_diff a b)`: their element type, if both are sets. -/
+def setDeqTy : SmtType → SmtType → SmtType
+  | A@(.Set _), B@(.Set _) => __smtx_typeof_map_diff A B
+  | _, _ => .None
+
+/-- The type of the empty set of the elements of a set of type `A`. -/
+def emptyOfTy (A : SmtType) : SmtType :=
+  let E := __eo_to_smt_set_elem_type A
+  __smtx_typeof_guard_wf (.Set E) (.Set E)
+
+/-- `(set.choose a)`, for `a` of type `A`: `map_diff` of `a` and the empty set. -/
+def setChooseTy (A : SmtType) : SmtType := __smtx_typeof_map_diff A (emptyOfTy A)
+
+/-- `(set.is_empty a)`: the equality of `a` and the empty set. -/
+def setIsEmptyTy (A : SmtType) : SmtType := __smtx_typeof_eq A (emptyOfTy A)
+
+/-- `(set.is_singleton a)`: the equality of `a` and the singleton of its choice. -/
+def setIsSingletonTy (A : SmtType) : SmtType :=
+  __smtx_typeof_eq A (let S := SmtType.Set (setChooseTy A); __smtx_typeof_guard_wf S S)
+
 /-- **The type of a term's translation** (`termTyF_eq`), by telos's typing
 rules: the type of each operator's application from the types of its arguments
 (`nullTy`, `unTy`, `binTy`, `terTy`, `quaTy`), and of the component skolems of the
@@ -250,6 +334,24 @@ def termTyF (t : Term) : SmtType :=
   | .Rational _ => .Real
   | .Boolean _ => .Bool
   | .String s => native_ite (native_string_valid s) (.Seq .Char) .None
+  | .Var (.String _) T => __smtx_typeof_guard_wf (__eo_to_smt_type T) (__eo_to_smt_type T)
+  | .DtCons s dd i => dtConsTy s dd i
+  | .DtSel _ _ _ _ => .None
+  | .Apply (.DtSel s dd i j) x => selTy s dd i j (termTyF x)
+  | .Apply (.UOp1 UserOp1.is (.DtCons s dd i)) x => testerTy s dd i (termTyF x)
+  | .Apply (.Apply (.UOp UserOp.forall) .__eo_List_nil) _ => .None
+  | .Apply (.Apply (.UOp UserOp.forall) vs) F => boolTy1 (existsTy vs (boolTy1 (termTyF F)))
+  | .Apply (.Apply (.UOp UserOp.exists) .__eo_List_nil) _ => .None
+  | .Apply (.Apply (.UOp UserOp.exists) vs) F => existsTy vs (termTyF F)
+  | .UOp1 UserOp1.seq_empty T => seqEmptyTy (__eo_to_smt_type T)
+  | .UOp1 UserOp1.set_empty T => setEmptyTy (__eo_to_smt_type T)
+  -- (a list, such as the variables of a binder, has no SMT type)
+  | .Apply (.Apply .__eo_List_cons _) _ => .None
+  | .Apply (.Apply (.UOp UserOp._at_array_deq_diff) a) b => arrDeqTy (termTyF a) (termTyF b)
+  | .Apply (.Apply (.UOp UserOp._at_sets_deq_diff) a) b => setDeqTy (termTyF a) (termTyF b)
+  | .Apply (.UOp UserOp.set_choose) a => setChooseTy (termTyF a)
+  | .Apply (.UOp UserOp.set_is_empty) a => setIsEmptyTy (termTyF a)
+  | .Apply (.UOp UserOp.set_is_singleton) a => setIsSingletonTy (termTyF a)
   | .UOp op =>
     match nullTy op with
     | some T => T

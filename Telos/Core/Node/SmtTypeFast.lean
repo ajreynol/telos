@@ -267,6 +267,7 @@ theorem termTy_str_rev (a : Term) : termTy (Term.Apply (Term.UOp UserOp.str_rev)
 /-- The application of a declared constant (Logos translates it as it is). -/
 inductive UHead : Term → Prop
   | uconst (i : native_Nat) (T : Term) : UHead (Term.UConst i T)
+  | dtcons (s : native_String) (dd : DatatypeDecl) (i : native_Nat) : UHead (Term.DtCons s dd i)
   | app {g : Term} (x : Term) : UHead g → UHead (Term.Apply g x)
 
 /-- Past the operators Logos translates specially, an application of an
@@ -274,11 +275,14 @@ application goes through `__eo_to_smt_apply` (which beta-reduces lambdas). -/
 theorem toSmt_apply_apply_uhead {g x : Term} (h : UHead g) (y : Term) :
     __eo_to_smt (Term.Apply (Term.Apply g x) y) =
       __eo_to_smt_apply (__eo_to_smt (Term.Apply g x)) (__eo_to_smt y) := by
-  rcases h with _ | ⟨_, h⟩
+  rcases h with _ | _ | ⟨_, h⟩
   · rfl
-  rcases h with _ | ⟨_, h⟩
   · rfl
-  rcases h with _ | ⟨_, h⟩
+  rcases h with _ | _ | ⟨_, h⟩
+  · rfl
+  · rfl
+  rcases h with _ | _ | ⟨_, h⟩
+  · rfl
   · rfl
   rename_i g _ _
   cases g <;> first | rfl | cases h
@@ -287,6 +291,7 @@ theorem toSmt_apply_uhead {f : Term} (h : UHead f) (y : Term) :
     __eo_to_smt (Term.Apply f y) = SmtTerm.Apply (__eo_to_smt f) (__eo_to_smt y) := by
   induction h generalizing y with
   | uconst => rfl
+  | dtcons => rfl
   | app x hg ih => rw [toSmt_apply_apply_uhead hg, ih x]; rfl
 
 theorem typeof_apply_uhead {f : Term} (h : UHead f) (y : Term) :
@@ -297,10 +302,16 @@ theorem typeof_apply_uhead {f : Term} (h : UHead f) (y : Term) :
   | uconst i T =>
     rw [show __eo_to_smt (Term.UConst i T) = SmtTerm.UConst (native_uconst_id i) (__eo_to_smt_type T) from rfl,
       __smtx_typeof.eq_def (SmtTerm.Apply _ _)]
+  | dtcons s dd i =>
+    rw [show __eo_to_smt (Term.DtCons s dd i) = native_ite (__eo_to_smt_reserved_datatype_name s) SmtTerm.None
+        (SmtTerm.DtCons s (__eo_to_smt_datatype_decl dd) i) from rfl]
+    cases __eo_to_smt_reserved_datatype_name s <;> simp only [native_ite, Bool.false_eq_true, ↓reduceIte] <;>
+      rw [__smtx_typeof.eq_def (SmtTerm.Apply _ _)]
   | app x hg => rw [toSmt_apply_uhead hg, __smtx_typeof.eq_def (SmtTerm.Apply _ _)]
 
 theorem isUHead_sound : ∀ {f : Term}, isUHead f = true → UHead f
   | .UConst i T, _ => .uconst i T
+  | .DtCons s dd i, _ => .dtcons s dd i
   | .Apply f x, h => .app x (isUHead_sound (f := f) (by simpa [isUHead] using h))
 
 theorem typeof_apply_isUHead {f : Term} (h : isUHead f = true) (x : Term) :
@@ -1377,31 +1388,206 @@ theorem quaTy_sound (op : UserOp) (r : (SmtType → SmtType → SmtType → SmtT
   case _at_strings_replace_re_all_result => cases h; exact termTyG__at_strings_replace_re_all_result x1 x2 x3 x4
   all_goals simp [quaTy] at h
 
+/-! ### Variables, datatypes and binders -/
+
+theorem termTy_var (s : native_String) (T : Term) :
+    termTy (Term.Var (Term.String s) T) = __smtx_typeof_guard_wf (__eo_to_smt_type T) (__eo_to_smt_type T) := by
+  unfold termTy
+  rw [show __eo_to_smt (Term.Var (Term.String s) T) = SmtTerm.Var s (__eo_to_smt_type T) from rfl,
+    __smtx_typeof.eq_def]
+
+theorem termTy_dtcons (s : native_String) (dd : DatatypeDecl) (i : native_Nat) :
+    termTy (Term.DtCons s dd i) = dtConsTy s dd i := by
+  unfold termTy dtConsTy
+  rw [show __eo_to_smt (Term.DtCons s dd i) = native_ite (__eo_to_smt_reserved_datatype_name s) SmtTerm.None
+      (SmtTerm.DtCons s (__eo_to_smt_datatype_decl dd) i) from rfl]
+  cases __eo_to_smt_reserved_datatype_name s <;> simp only [native_ite, Bool.false_eq_true, ↓reduceIte] <;> rw [__smtx_typeof.eq_def]
+
+theorem termTy_dtsel (s : native_String) (dd : DatatypeDecl) (i j : native_Nat) :
+    termTy (Term.DtSel s dd i j) = .None := by
+  unfold termTy
+  rw [show __eo_to_smt (Term.DtSel s dd i j) = native_ite (__eo_to_smt_reserved_datatype_name s) SmtTerm.None
+      (SmtTerm.DtSel s (__eo_to_smt_datatype_decl dd) i j) from rfl]
+  cases __eo_to_smt_reserved_datatype_name s <;> simp only [native_ite, Bool.false_eq_true, ↓reduceIte] <;> rw [__smtx_typeof.eq_def]
+
+theorem termTy_sel (s : native_String) (dd : DatatypeDecl) (i j : native_Nat) (x : Term) :
+    termTy (Term.Apply (Term.DtSel s dd i j) x) = selTy s dd i j (termTy x) := by
+  unfold termTy selTy
+  rw [show __eo_to_smt (Term.Apply (Term.DtSel s dd i j) x) = SmtTerm.Apply (native_ite (__eo_to_smt_reserved_datatype_name s) SmtTerm.None
+      (SmtTerm.DtSel s (__eo_to_smt_datatype_decl dd) i j)) (__eo_to_smt x) from rfl]
+  cases __eo_to_smt_reserved_datatype_name s <;> simp only [native_ite, Bool.false_eq_true, ↓reduceIte]
+  · rw [__smtx_typeof.eq_def]
+  · rw [__smtx_typeof.eq_def]; simp only [typeof_none]
+
+theorem termTy_tester (s : native_String) (dd : DatatypeDecl) (i : native_Nat) (x : Term) :
+    termTy (Term.Apply (Term.UOp1 UserOp1.is (Term.DtCons s dd i)) x) = testerTy s dd i (termTy x) := by
+  unfold termTy testerTy
+  rw [show __eo_to_smt (Term.Apply (Term.UOp1 UserOp1.is (Term.DtCons s dd i)) x) =
+      SmtTerm.Apply (__eo_to_smt_tester (native_ite (__eo_to_smt_reserved_datatype_name s) SmtTerm.None
+        (SmtTerm.DtCons s (__eo_to_smt_datatype_decl dd) i))) (__eo_to_smt x) from rfl]
+  cases __eo_to_smt_reserved_datatype_name s <;> simp only [native_ite, Bool.false_eq_true, ↓reduceIte, __eo_to_smt_tester]
+  · rw [__smtx_typeof.eq_def]
+  · rw [__smtx_typeof.eq_def]; simp only [typeof_none]
+
+theorem existsTy_eq (vs : Term) (F : SmtTerm) :
+    __smtx_typeof (__eo_to_smt_exists vs F) = existsTy vs (__smtx_typeof F) := by
+  fun_induction __eo_to_smt_exists vs F with
+  | case1 F => rfl
+  | case2 s T vs F ih => rw [__smtx_typeof.eq_def]; simp only [existsTy, ih]
+  | case3 vs F h₁ h₂ =>
+    rw [typeof_none]; unfold existsTy; split
+    · exact absurd rfl h₁
+    · rename_i s Ty vs'; exact absurd rfl (h₂ s Ty vs')
+    · rfl
+
+theorem termTy_forall_nil (F : Term) :
+    termTy (Term.Apply (Term.Apply (Term.UOp UserOp.forall) Term.__eo_List_nil) F) = .None := by
+  unfold termTy
+  rw [show __eo_to_smt (Term.Apply (Term.Apply (Term.UOp UserOp.forall) Term.__eo_List_nil) F) = SmtTerm.None from rfl,
+    typeof_none]
+
+theorem termTy_exists_nil (F : Term) :
+    termTy (Term.Apply (Term.Apply (Term.UOp UserOp.exists) Term.__eo_List_nil) F) = .None := by
+  unfold termTy
+  rw [show __eo_to_smt (Term.Apply (Term.Apply (Term.UOp UserOp.exists) Term.__eo_List_nil) F) = SmtTerm.None from rfl,
+    typeof_none]
+
+theorem termTy_forall (vs F : Term) (h : vs ≠ Term.__eo_List_nil) :
+    termTy (Term.Apply (Term.Apply (Term.UOp UserOp.forall) vs) F) = boolTy1 (existsTy vs (boolTy1 (termTy F))) := by
+  unfold termTy
+  have e : __eo_to_smt (Term.Apply (Term.Apply (Term.UOp UserOp.forall) vs) F) =
+      SmtTerm.not (__eo_to_smt_exists vs (SmtTerm.not (__eo_to_smt F))) := by
+    cases vs <;> first | rfl | exact absurd rfl h
+  have hn : ∀ a : SmtTerm, __smtx_typeof (SmtTerm.not a) = boolTy1 (__smtx_typeof a) := fun a => by
+    rw [__smtx_typeof.eq_def]; rfl
+  rw [e, hn, existsTy_eq, hn]
+
+theorem termTy_exists (vs F : Term) (h : vs ≠ Term.__eo_List_nil) :
+    termTy (Term.Apply (Term.Apply (Term.UOp UserOp.exists) vs) F) = existsTy vs (termTy F) := by
+  unfold termTy
+  have e : __eo_to_smt (Term.Apply (Term.Apply (Term.UOp UserOp.exists) vs) F) =
+      __eo_to_smt_exists vs (__eo_to_smt F) := by
+    cases vs <;> first | rfl | exact absurd rfl h
+  rw [e, existsTy_eq]
+
+theorem termTy_seq_empty (T : Term) :
+    termTy (Term.UOp1 UserOp1.seq_empty T) = seqEmptyTy (__eo_to_smt_type T) := by
+  unfold termTy
+  rw [show __eo_to_smt (Term.UOp1 UserOp1.seq_empty T) = __eo_to_smt_seq_empty (__eo_to_smt_type T) from rfl]
+  cases __eo_to_smt_type T <;> simp only [__eo_to_smt_seq_empty, seqEmptyTy] <;> rw [__smtx_typeof.eq_def]
+
+theorem termTy_set_empty (T : Term) :
+    termTy (Term.UOp1 UserOp1.set_empty T) = setEmptyTy (__eo_to_smt_type T) := by
+  unfold termTy
+  rw [show __eo_to_smt (Term.UOp1 UserOp1.set_empty T) = __eo_to_smt_set_empty (__eo_to_smt_type T) from rfl]
+  cases __eo_to_smt_type T <;> simp only [__eo_to_smt_set_empty, setEmptyTy] <;> rw [__smtx_typeof.eq_def]
+
+theorem termTy_list_cons (x y : Term) :
+    termTy (Term.Apply (Term.Apply Term.__eo_List_cons x) y) = .None := by
+  unfold termTy
+  rw [show __eo_to_smt (Term.Apply (Term.Apply Term.__eo_List_cons x) y) =
+      SmtTerm.Apply (SmtTerm.Apply SmtTerm.None (__eo_to_smt x)) (__eo_to_smt y) from rfl]
+  have h : __smtx_typeof (SmtTerm.Apply SmtTerm.None (__eo_to_smt x)) = .None := by
+    rw [__smtx_typeof.eq_def]; simp only [typeof_none]; rfl
+  rw [__smtx_typeof.eq_def]; simp only [h]; rfl
+
+theorem termTy_array_deq_diff (x y : Term) :
+    termTy (Term.Apply (Term.Apply (Term.UOp UserOp._at_array_deq_diff) x) y) = arrDeqTy (termTy x) (termTy y) := by
+  unfold termTy
+  rw [show __eo_to_smt (Term.Apply (Term.Apply (Term.UOp UserOp._at_array_deq_diff) x) y) =
+      __eo_to_smt_array_deq_diff (__eo_to_smt x) (__smtx_typeof (__eo_to_smt x)) (__eo_to_smt y)
+        (__smtx_typeof (__eo_to_smt y)) from rfl]
+  cases hA : __smtx_typeof (__eo_to_smt x) <;> cases hB : __smtx_typeof (__eo_to_smt y) <;>
+    simp only [__eo_to_smt_array_deq_diff, arrDeqTy, typeof_none] <;>
+    rw [__smtx_typeof.eq_def] <;> simp only [hA, hB]
+
+theorem termTy_sets_deq_diff (x y : Term) :
+    termTy (Term.Apply (Term.Apply (Term.UOp UserOp._at_sets_deq_diff) x) y) = setDeqTy (termTy x) (termTy y) := by
+  unfold termTy
+  rw [show __eo_to_smt (Term.Apply (Term.Apply (Term.UOp UserOp._at_sets_deq_diff) x) y) =
+      __eo_to_smt_sets_deq_diff (__eo_to_smt x) (__smtx_typeof (__eo_to_smt x)) (__eo_to_smt y)
+        (__smtx_typeof (__eo_to_smt y)) from rfl]
+  cases hA : __smtx_typeof (__eo_to_smt x) <;> cases hB : __smtx_typeof (__eo_to_smt y) <;>
+    simp only [__eo_to_smt_sets_deq_diff, setDeqTy, typeof_none] <;>
+    rw [__smtx_typeof.eq_def] <;> simp only [hA, hB]
+
+theorem typeof_set_empty (E : SmtType) :
+    __smtx_typeof (SmtTerm.set_empty E) = __smtx_typeof_guard_wf (.Set E) (.Set E) := by
+  rw [__smtx_typeof.eq_def]
+
+theorem typeof_map_diff (a b : SmtTerm) :
+    __smtx_typeof (SmtTerm.map_diff a b) = __smtx_typeof_map_diff (__smtx_typeof a) (__smtx_typeof b) := by
+  rw [__smtx_typeof.eq_def]
+
+theorem termTy_set_choose (x : Term) :
+    termTy (Term.Apply (Term.UOp UserOp.set_choose) x) = setChooseTy (termTy x) := by
+  unfold termTy
+  rw [show __eo_to_smt (Term.Apply (Term.UOp UserOp.set_choose) x) = SmtTerm.map_diff (__eo_to_smt x)
+      (SmtTerm.set_empty (__eo_to_smt_set_elem_type (__smtx_typeof (__eo_to_smt x)))) from rfl,
+    typeof_map_diff, typeof_set_empty]
+  rfl
+
+theorem termTy_set_is_empty (x : Term) :
+    termTy (Term.Apply (Term.UOp UserOp.set_is_empty) x) = setIsEmptyTy (termTy x) := by
+  unfold termTy
+  rw [show __eo_to_smt (Term.Apply (Term.UOp UserOp.set_is_empty) x) = SmtTerm.eq (__eo_to_smt x)
+      (SmtTerm.set_empty (__eo_to_smt_set_elem_type (__smtx_typeof (__eo_to_smt x)))) from rfl]
+  have he : ∀ a b : SmtTerm, __smtx_typeof (SmtTerm.eq a b) = __smtx_typeof_eq (__smtx_typeof a) (__smtx_typeof b) :=
+    fun a b => by rw [__smtx_typeof.eq_def]
+  rw [he, typeof_set_empty]
+  rfl
+
+theorem termTy_set_is_singleton (x : Term) :
+    termTy (Term.Apply (Term.UOp UserOp.set_is_singleton) x) = setIsSingletonTy (termTy x) := by
+  unfold termTy
+  rw [show __eo_to_smt (Term.Apply (Term.UOp UserOp.set_is_singleton) x) = SmtTerm.eq (__eo_to_smt x)
+      (SmtTerm.set_singleton (SmtTerm.map_diff (__eo_to_smt x)
+        (SmtTerm.set_empty (__eo_to_smt_set_elem_type (__smtx_typeof (__eo_to_smt x)))))) from rfl]
+  have hs : ∀ a : SmtTerm, __smtx_typeof (SmtTerm.set_singleton a) =
+      (let S := SmtType.Set (__smtx_typeof a); __smtx_typeof_guard_wf S S) := fun a => by
+    rw [__smtx_typeof.eq_def]
+  have he : ∀ a b : SmtTerm, __smtx_typeof (SmtTerm.eq a b) = __smtx_typeof_eq (__smtx_typeof a) (__smtx_typeof b) :=
+    fun a b => by rw [__smtx_typeof.eq_def]
+  rw [he, hs, typeof_map_diff, typeof_set_empty]
+  rfl
+
 theorem termTyFallback_eq (t : Term) : termTyFallback t = termTy t := rfl
 
 theorem nodeFallback_eq (t : Node) : nodeFallback t = termTyF t.toEo := rfl
 
 theorem termTyF_eq (t : Term) : termTyF t = termTy t := by
-  fun_induction termTyF t with
-  | case1 i T => exact termTy_uconst _ _
-  | case2 x₁ x₂ x₃ ih => rw [ih]; exact (termTy_comp x₁ x₂ x₃).symm
-  | case3 n => exact (termTy_numeral n).symm
-  | case4 q => exact (termTy_rational q).symm
-  | case5 b => exact (termTy_boolean b).symm
-  | case6 s => exact (termTy_string s).symm
-  | case7 op T h => exact (nullTy_sound op T h).symm
-  | case8 => exact termTyFallback_eq _
-  | case9 op a r h ih => rw [ih]; exact (unTy_sound op r a h).symm
-  | case10 => exact termTyFallback_eq _
-  | case11 op a b r h iha ihb => rw [iha, ihb]; exact (binTy_sound op r a b h).symm
-  | case12 => exact termTyFallback_eq _
-  | case13 op a b c r h iha ihb ihc => rw [iha, ihb, ihc]; exact (terTy_sound op r a b c h).symm
-  | case14 => exact termTyFallback_eq _
-  | case15 op a b c d r h iha ihb ihc ihd => rw [iha, ihb, ihc, ihd]; exact (quaTy_sound op r a b c d h).symm
-  | case16 => exact termTyFallback_eq _
-  | case17 => rename_i h ihf ihx; rw [ihf, ihx]; exact typeof_apply_isUHead h _
-  | case18 => exact termTyFallback_eq _
-  | case19 => exact termTyFallback_eq _
+  fun_induction termTyF t
+  all_goals first
+    | exact termTy_uconst _ _
+    | exact termTyFallback_eq _
+    | exact (termTy_numeral _).symm
+    | exact (termTy_rational _).symm
+    | exact (termTy_boolean _).symm
+    | exact (termTy_string _).symm
+    | exact (termTy_var _ _).symm
+    | exact (termTy_dtcons _ _ _).symm
+    | exact (termTy_dtsel _ _ _ _).symm
+    | exact (termTy_forall_nil _).symm
+    | exact (termTy_exists_nil _).symm
+    | exact (termTy_seq_empty _).symm
+    | exact (termTy_set_empty _).symm
+    | exact (termTy_list_cons _ _).symm
+    | (rename_i ih; rw [ih]; exact (termTy_set_choose _).symm)
+    | (rename_i ih; rw [ih]; exact (termTy_set_is_empty _).symm)
+    | (rename_i ih; rw [ih]; exact (termTy_set_is_singleton _).symm)
+    | (rename_i iha ihb; rw [iha, ihb]; exact (termTy_array_deq_diff _ _).symm)
+    | (rename_i iha ihb; rw [iha, ihb]; exact (termTy_sets_deq_diff _ _).symm)
+    | (rename_i ih; rw [ih]; exact (termTy_comp _ _ _).symm)
+    | (rename_i ih; rw [ih]; exact (termTy_sel _ _ _ _ _).symm)
+    | (rename_i ih; rw [ih]; exact (termTy_tester _ _ _ _).symm)
+    | (rename_i h ih; rw [ih]; exact (termTy_forall _ _ h).symm)
+    | (rename_i h ih; rw [ih]; exact (termTy_exists _ _ h).symm)
+    | (rename_i h; exact (nullTy_sound _ _ h).symm)
+    | (rename_i h ih; rw [ih]; exact (unTy_sound _ _ _ h).symm)
+    | (rename_i h iha ihb; rw [iha, ihb]; exact (binTy_sound _ _ _ _ h).symm)
+    | (rename_i h iha ihb ihc; rw [iha, ihb, ihc]; exact (terTy_sound _ _ _ _ _ h).symm)
+    | (rename_i h iha ihb ihc ihd; rw [iha, ihb, ihc, ihd]; exact (quaTy_sound _ _ _ _ _ _ h).symm)
+    | (rename_i h ihf ihx; rw [ihf, ihx]; exact typeof_apply_isUHead h _)
 
 theorem typedNil_eq (op : UserOp) (x : Term) : typedNil op x = typedNilOfType op (termTy x) := rfl
 
