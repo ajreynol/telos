@@ -115,8 +115,10 @@ def probeOverhead (n : Nat := 100000) : IO Nat := do
   return ((t1 - t0) - (t2 - t1)) / n
 
 /-- Print the table to standard error: each category with its total, then its
-`top` most expensive keys. Shares are of the `total` category. -/
+`top` most expensive keys (all of them if the environment variable
+`TELOS_PROFILE_TOP` is a number of keys). Shares are of the `total` category. -/
 def report (top : Nat := 10) : IO Unit := do
+  let top := ((← IO.getEnv "TELOS_PROFILE_TOP").bind String.toNat?).getD top
   let overhead ← probeOverhead
   let entries ← entries
   let probes := (entries.filter (·.1.1 != "total")).foldl (fun acc (_, e) => acc + e.calls) 0
