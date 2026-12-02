@@ -1,5 +1,6 @@
 import Telos.Core.Node.ToEo
 import Telos.Core.Node.SmtTypeFast
+import Std.Data.HashSet
 
 /-!
 # From Logos terms back to nodes
@@ -286,7 +287,11 @@ where
 /-- A partial inverse of `toEo`, for the kinds `toEo` translates. Variables are
 looked up in `env` first (see the module doc). -/
 def ofEo (env : List Node) (t : Term) : Option Node :=
-  ofEoIn (env.map fun v => (v.toEo, v)) t
+  -- (only variables are looked up: translate each once, not the skolems)
+  let vs := (env.foldl (fun (acc : Std.HashSet Node × Array Node) v => match v with
+      | .var .. | .boundVar .. => if acc.1.contains v then acc else (acc.1.insert v, acc.2.push v)
+      | _ => acc) ({}, #[])).2
+  ofEoIn (vs.toList.map fun v => (v.toEo, v)) t
 
 end Node
 
