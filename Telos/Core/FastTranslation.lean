@@ -1,4 +1,5 @@
 import Telos.Core.Node.SmtTypeFast
+import Telos.Core.TranslatableGen
 import Cpc.TranslationChecks
 
 /-!
@@ -96,8 +97,59 @@ def translatableWfElemF (t : Term) : native_Bool := __smtx_type_wf_component (te
 @[csimp] theorem translatableWfElem_csimp : @__eo_translatable_wf_elem = @translatableWfElemF := by
   funext t; rw [translatableWfElemF, termTyF_eq]; rfl
 
+/-! ## A step's side condition, with `termTyF`
+
+Logos compiles `__eo_translatable_cmd` against its own checks, which the
+`@[csimp]` lemmas above do not reach. `cmdF` is it with the fast checks, through
+the generated copy of the match on the rule (`ruleArgsWith`,
+`Telos/Core/TranslatableGen.lean`). -/
+
+/-- `__eo_translatable_list_from`, with `termTyF`. -/
+def listFromF (b : native_Bool) : Term → native_Bool
+  | Term.__eo_List_nil => b
+  | Term.Apply (Term.Apply Term.__eo_List_cons x) xs => listFromF (native_ite b (translatableTermF x) false) xs
+  | _ => false
+
+theorem listFromF_eq : ∀ (b : native_Bool) (t : Term), listFromF b t = __eo_translatable_list_from b t := by
+  intro b t
+  fun_induction listFromF b t <;>
+    simp_all [__eo_translatable_list_from, ← translatableTerm_csimp]
+
+/-- `__eo_translatable_args_from`, with `termTyF`. -/
+def argsFromF (b : native_Bool) : CArgList → native_Bool
+  | CArgList.nil => b
+  | CArgList.cons a as => argsFromF (native_ite b (translatableTermF a) false) as
+
+theorem argsFromF_eq : ∀ (b : native_Bool) (as : CArgList), argsFromF b as = __eo_translatable_args_from b as := by
+  intro b as
+  induction as generalizing b with
+  | nil => rfl
+  | cons a as ih => simp only [argsFromF, __eo_translatable_args_from, ih, ← translatableTerm_csimp]
+
+/-- `__eo_translatable_rule_args`, with `termTyF`. -/
+def ruleArgsF : CRule → CArgList → native_Bool :=
+  ruleArgsWith translatableTermF (listFromF true) __eo_translatable_type translatableWfTermF
+    translatableWfElemF (argsFromF true)
+
+theorem ruleArgsF_eq : ruleArgsF = __eo_translatable_rule_args := by
+  have hl : listFromF true = __eo_translatable_list := by
+    funext t; rw [listFromF_eq]; rfl
+  have ha : argsFromF true = __eo_translatable_args := by
+    funext as; rw [argsFromF_eq]; rfl
+  rw [ruleArgs_eq_with, ruleArgsF, hl, ha, ← translatableTerm_csimp, ← translatableWfTerm_csimp,
+    ← translatableWfElem_csimp]
+
+/-- `__eo_translatable_cmd`, with `termTyF`. -/
+def cmdF : CCmd → native_Bool
+  | CCmd.assume_push F => translatableTermF F
+  | CCmd.step r args _ => ruleArgsF r args
+  | _ => true
+
+theorem cmdF_eq (c : CCmd) : cmdF c = __eo_translatable_cmd c := by
+  cases c <;> simp [cmdF, __eo_translatable_cmd, ruleArgsF_eq, ← translatableTerm_csimp]
+
 instance (priority := high) decCmdF (c : CCmd) : Decidable (cmdTranslationOk c) :=
-  inferInstanceAs (Decidable (__eo_translatable_cmd c = true))
+  decidable_of_iff (cmdF c = true) (by rw [cmdF_eq]; rfl)
 
 instance (priority := high) decCmdListF : (cmds : CCmdList) → Decidable (CmdListTranslationOk cmds)
   | CCmdList.nil => isTrue CmdListTranslationOk.nil

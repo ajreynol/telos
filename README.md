@@ -10,7 +10,7 @@ Four theorems, checked by Lean's kernel, state what telos guarantees:
 - **rewriting preserves meaning** (`Telos.rewrite_correct`);
 - **preprocessing preserves meaning** (`Telos.preprocess_correct`).
 
-Meaning is that of [Logos](https://github.com/ajreynol/logos), the verified
+Meaning is that of [Logos](https://github.com/cvc5/logos), the verified
 checker of cvc5's proof format CPC. The search (the SAT solver, the theory
 solvers, the model builder) is not trusted: an `unsat` stands only if a
 certificate of the refutation passes a checker proved sound, and a `sat` only

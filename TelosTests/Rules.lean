@@ -39,7 +39,7 @@ def firesOnFresh (r : RuleSpec) (listLen : Nat) : Bool :=
       -- It fires, or its left-hand side matches and only a premise does not hold
       -- on fresh variables.
       (r.apply n).isSome ||
-        (!(matchPat (Array.replicate r.numVars none) r.lhs n).isEmpty && (r.allMatches n).isEmpty &&
+        (!(matchPat (Array.replicate r.numVars none) r.lhs n).isEmpty && (r.firstMatch n none some).isNone &&
           !r.premises.isEmpty)
     | none => false
 

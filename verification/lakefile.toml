@@ -25,7 +25,7 @@ rev = "v4.36.0"
 # Same commit as the `Cpc` requirement in ../lakefile.toml.
 [[require]]
 name = "LogosVerification"
-git = "https://github.com/ajreynol/logos"
+git = "https://github.com/cvc5/logos"
 rev = "0302791e3d971e0fe5b69b7747b406a6724f2c02"
 subDir = "verification"
 
