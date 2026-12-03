@@ -11,7 +11,8 @@ The semantic steps that stand for CPC's `absorb` and `distinct_elim`
 
 * `absorb`: a conjunction (with `andShapeOk`) with the conjunct `false` is
   `Bool` and true iff each of its conjuncts is (`conjuncts_sem`), so it is
-  `false` in every model, as `false` is;
+  `false` in every model, as `false` is (its disjunction case,
+  `SemProc.absorb_or_equiv`, is in `Learn.lean`);
 * `distinctElim`: Logos translates `(distinct x₁ … xₙ)` as the disequalities
   `(not (= xᵢ xⱼ))`, `i < j`, nested as `(and (pairs x₁ rest) (distinct rest))`
   (`__eo_to_smt_distinct`), and `blastDistinct` gives the same disequalities
@@ -34,8 +35,9 @@ theorem toSmt_mkFalse : Node.mkFalse.toSmt = SmtTerm.Boolean false := by
 variable [LogosFacts]
 
 /-- **`absorb` is an equivalence.** -/
-theorem SemProc.absorb_equiv (n m : Node) (h : SemProc.Ok .absorb n m) (hn : n.WellTyped) :
-    n.Equiv m := by
+theorem SemProc.absorb_equiv (n m : Node)
+    (h : m = Node.mkFalse ∧ n.isAndApp = true ∧ n.andShapeOk = true ∧ Node.mkFalse ∈ n.conjuncts)
+    (hn : n.WellTyped) : n.Equiv m := by
   obtain ⟨rfl, hkn, hsn, hf⟩ := h
   have hnb : n.smtType = SmtType.Bool := by
     match n, hkn with

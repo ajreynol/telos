@@ -48,6 +48,31 @@ theorem wellTyped_of_eq {a b : Node} (h : (Node.eqNode a b).smtTypeF = .Bool) :
 section
 variable [LogosFacts]
 
+/-- **A conjunct of a valid lemma is valid**: if `true` is equivalent to
+`(and cs)`, it is to each `cs[j]` (CPC's `true_elim` and `and_elim`). -/
+theorem true_conjunct_equiv {cs : Array Node} (j : Nat) (hj : j < cs.size)
+    (h : Node.mkTrue.Equiv (.app (.kind .AND) cs)) : Node.mkTrue.Equiv cs[j] := by
+  have hwa : (Node.app (.kind .AND) cs).WellTyped := h.wellTyped_right
+  have h2 := nary_size (Or.inl rfl) hwa
+  have hab := and_smtType_bool cs hwa
+  have hcb := (and_bool_iff cs h2).1 hab
+  obtain ⟨hwt, -, hev⟩ := (Node.equiv_iff _ _).1 h
+  refine (Node.equiv_iff _ _).2 ⟨hwt, ?_, fun M hM => ?_⟩
+  · rw [toSmt_mkTrue, typeof_true]; exact (hcb j hj).symm
+  · have hr := hev M hM
+    obtain ⟨b, hb⟩ := LogosFacts.eval_bool M _ hM hab
+    rw [toSmt_mkTrue, eval_true] at hr ⊢
+    rw [hb] at hr
+    have hbt : b = true := by
+      cases b
+      · simp [SmtValueRel, __smtx_model_eval_eq, native_veq] at hr
+      · rfl
+    subst hbt
+    have hc := ((and_true_iff cs h2 M hM hcb).1 hb) j hj
+    unfold TrueIn at hc
+    rw [show cs[j].toSmt = __eo_to_smt cs[j].toEo from rfl, hc]
+    exact LogosFacts.value_rel_refl _
+
 theorem ProvesEq.equiv {cs : CCmdList} {n m : Node} (h : ProvesEq cs n m) : n.Equiv m := by
   rw [Node.equiv_iff_termEquiv]
   exact LogosFacts.checker_sound cs _ h.1 h.2.1 h.2.2
@@ -93,6 +118,9 @@ theorem Certified.equiv {n m : Node} (h : Certified n m) (hn : n.WellTyped) : n.
       simp only [List.getElem_map] at hwt ⊢
       exact (iha i hi' hwt.1).trans (ihb i hi' hwt.2).symm
     have h₁ := TRule.premOk_equiv h hps
+    exact h₁.trans (ih h₁.wellTyped_right)
+  | @andElim cs m j hj _ _ ihc ih =>
+    have h₁ := true_conjunct_equiv j hj (ihc hn)
     exact h₁.trans (ih h₁.wellTyped_right)
   | @congrBody k vs body body' m pats hk hb _ _ ihb ih =>
     have hk' : k = .FORALL ∨ k = .EXISTS := by cases k <;> simp_all [Kind.isQuantifier]

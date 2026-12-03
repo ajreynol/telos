@@ -52,19 +52,14 @@ partial def replaceRw (t : Node) (r : Rw t) (n : Node) : Rw n :=
 def andElim (i : Int) : CCmd := .step .and_elim (toArgList [.Numeral i]) prevPremise
 
 /-- The conjuncts of the lemma `l`, flattened, each a certified rewrite of
-`true`: the proof of `l` (`Proof.cmdsOf`), then `true_elim` and `and_elim`. So
-`push_back`'s splitting of a lemma costs a check of small proofs, not a
-reordering of the whole pipeline. A conjunction whose proof cannot be
-rechecked stays whole. -/
+`true` (`Certified.andElim`, CPC's `true_elim` and `and_elim`), so
+`push_back`'s splitting of a lemma runs no checker. -/
 partial def splitLemma (l : Rw mkTrue) : List (Rw mkTrue) :=
-  match l.1 with
-  | .app (.kind .AND) cs =>
-    match Proof.cmdsOf l with
-    | some cmds =>
-      let base := cmds ++ [.step .symm .nil prevPremise, .step .true_elim .nil prevPremise]
-      let parts := (List.range cs.size).map fun j => lemmaBy (base ++ [andElim (Int.ofNat j)])
-      if parts.all Option.isSome then (parts.filterMap id).flatMap splitLemma else [l]
-    | none => [l]
+  match l with
+  | ⟨.app (.kind .AND) cs, c⟩ =>
+    if 2 ≤ cs.size then
+      (List.finRange cs.size).flatMap fun j => splitLemma ⟨cs[j], .andElim j.1 j.2 c (.refl _)⟩
+    else [l]
   | _ => [l]
 
 end Telos.Preprocess

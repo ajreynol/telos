@@ -182,6 +182,9 @@ theorem geq_rat (a b : Rat) : (decide (b < a) || decide ((0 : Rat) = b + -a)) = 
     · left; linarith
     · right; rw [h]; ring
 
+theorem rat_neg_iff (a b : Rat) : (a + -b < 0) ↔ a < b := by
+  constructor <;> intro h <;> linarith
+
 /-- **Logos's evaluator computes the value.** -/
 theorem toEo_spine3 {k : Kind} {op : UserOp} (hk : k.eoShape = .spine (Term.UOp op) (.exactly 3))
     (a b c : Node) :
@@ -189,6 +192,8 @@ theorem toEo_spine3 {k : Kind} {op : UserOp} (hk : k.eoShape = .spine (Term.UOp 
       Term.Apply (Term.Apply (Term.Apply (Term.UOp op) a.toEo) b.toEo) c.toEo := by
   rw [Node.toEo_app]; simp [Op.eoShape, hk, AppShape.toEo, Arity.accepts]
 
+-- (the comparisons share one simp set, whose lemmas each case uses some of)
+set_option linter.unusedSimpArgs false in
 theorem value_eval {n m : Node} (hv : value n = some m) (hn : n.smtTypeF ≠ SmtType.None) :
     __run_evaluate n.toEo = m.toEo := by
   match n, hv with
@@ -224,6 +229,64 @@ theorem value_eval {n m : Node} (hv : value n = some m) (hn : n.smtTypeF ≠ Smt
       simp [__run_evaluate, __eo_add, __eo_neg, __eo_is_neg, __eo_or, __eo_eq, __eo_to_q, native_teq,
         native_qlt, native_qplus, native_qneg, native_or, native_mk_rational, EvalConst.bool, Node.toEo, Const.toEo,
         geq_rat]
+    · -- > of integers
+      subst hv
+      rw [toEo_spine2 rfl]
+      simp [__run_evaluate, __eo_add, __eo_neg, __eo_is_neg, __eo_or, __eo_eq, __eo_to_q, native_teq,
+        native_zlt, native_zplus, native_zneg, native_or, native_to_real, native_mk_rational, EvalConst.bool,
+        Node.toEo, Const.toEo, geq_int]
+    · -- > of rationals
+      subst hv
+      rw [toEo_spine2 rfl]
+      simp [__run_evaluate, __eo_add, __eo_neg, __eo_is_neg, __eo_or, __eo_eq, __eo_to_q, native_teq,
+        native_qlt, native_qplus, native_qneg, native_or, native_mk_rational, EvalConst.bool, Node.toEo, Const.toEo,
+        geq_rat, rat_neg_iff]
+    · -- < of integers
+      subst hv
+      rw [toEo_spine2 rfl]
+      simp [__run_evaluate, __eo_add, __eo_neg, __eo_is_neg, __eo_or, __eo_eq, __eo_to_q, native_teq,
+        native_zlt, native_zplus, native_zneg, native_or, native_to_real, native_mk_rational, EvalConst.bool,
+        Node.toEo, Const.toEo, geq_int]
+    · -- < of rationals
+      subst hv
+      rw [toEo_spine2 rfl]
+      simp [__run_evaluate, __eo_add, __eo_neg, __eo_is_neg, __eo_or, __eo_eq, __eo_to_q, native_teq,
+        native_qlt, native_qplus, native_qneg, native_or, native_mk_rational, EvalConst.bool, Node.toEo, Const.toEo,
+        geq_rat, rat_neg_iff]
+    · -- <= of integers
+      subst hv
+      rw [toEo_spine2 rfl]
+      simp [__run_evaluate, __eo_add, __eo_neg, __eo_is_neg, __eo_or, __eo_eq, __eo_to_q, native_teq,
+        native_zlt, native_zplus, native_zneg, native_or, native_to_real, native_mk_rational, EvalConst.bool,
+        Node.toEo, Const.toEo, geq_int]
+    · -- <= of rationals
+      subst hv
+      rw [toEo_spine2 rfl]
+      simp [__run_evaluate, __eo_add, __eo_neg, __eo_is_neg, __eo_or, __eo_eq, __eo_to_q, native_teq,
+        native_qlt, native_qplus, native_qneg, native_or, native_mk_rational, EvalConst.bool, Node.toEo, Const.toEo,
+        geq_rat, rat_neg_iff]
+    · -- to_real of an integer
+      subst hv
+      rw [toEo_spine1 rfl]
+      simp [__run_evaluate, run_numeral, __eo_to_q, native_to_real, native_mk_rational, Node.toEo, Const.toEo]
+    · -- to_real of a rational
+      subst hv
+      rw [toEo_spine1 rfl]
+      simp [__run_evaluate, run_rational, __eo_to_q, Node.toEo, Const.toEo]
+    · -- abs of an integer
+      rename_i i
+      subst hv
+      rw [toEo_spine1 rfl]
+      by_cases h : i < 0 <;>
+        simp [h, __run_evaluate, run_numeral, __eo_is_neg, __eo_neg, __eo_ite, native_zlt, native_zneg,
+          native_ite, native_teq, Node.toEo, Const.toEo]
+    · -- abs of a rational
+      rename_i q
+      subst hv
+      rw [toEo_spine1 rfl]
+      by_cases h : q < 0 <;>
+        simp [h, __run_evaluate, run_rational, __eo_is_neg, __eo_neg, __eo_ite, native_qlt, native_qneg,
+          native_ite, native_teq, native_mk_rational, Node.toEo, Const.toEo]
     · -- str.len
       subst hv
       rw [toEo_spine1 rfl]

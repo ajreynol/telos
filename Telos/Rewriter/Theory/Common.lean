@@ -40,8 +40,8 @@ def checkBy (r : CRule) (n m : Node) : Option (Rw n) :=
       (fun _ => (match r with | .aci_norm => true | _ => false) && decide (AciConcat.Ok n m)) = true then
     some ⟨m, .static .aciConcat
       (show AciConcat.Ok n m from of_decide_eq_true (Bool.and_eq_true _ _ |>.mp h).2) (.refl m)⟩
-  -- (`absorb` of a conjunction to `false`, semantically: Logos's checker is
-  -- slow on a conjunction of all the assertions)
+  -- (`absorb` of a conjunction to `false`, or of a disjunction to `true`,
+  -- semantically: Logos's checker is slow on a conjunction of all the assertions)
   else if h : Profile.time "static: side conditions" (fun _ => "absorb")
       (fun _ => (match r with | .absorb => true | _ => false) && SemProc.check .absorb n m) = true then
     some ⟨m, .semantic .absorb (SemProc.check_ok (Bool.and_eq_true _ _ |>.mp h).2) (.refl m)⟩

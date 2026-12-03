@@ -13,8 +13,9 @@ proves that `__run_evaluate` returns the translation of `value n`. Other terms
 are evaluated by running the checker (`byEvaluate`).
 
 The operators: `not` of a Boolean; `=` of two constants of the same kind
-(Booleans, integers, rationals or strings); `>=` of two integers or two
-rationals; `=>` of Booleans; `+` of integers or of rationals; `str.++`,
+(Booleans, integers, rationals or strings); `>=`, `>`, `<` and `<=` of two
+integers or two rationals; `to_real` and `abs` of an integer or a rational;
+`=>` of Booleans; `+` of integers or of rationals; `str.++`,
 `str.len`, `str.to_code`, `str.substr`, `str.replace`, `str.indexof` and
 `str.contains` of strings (and integers). Each is written with Logos's own
 native functions, as `__run_evaluate` computes it.
@@ -55,6 +56,16 @@ def valueOf : Kind → List Node → Option Node
   | .EQUAL, [.const a, .const b] => if sameKind a b then some (bool (decide (a = b))) else none
   | .GEQ, [.const (.integer a), .const (.integer b)] => some (bool (decide (b ≤ a)))
   | .GEQ, [.const (.rational a), .const (.rational b)] => some (bool (decide (b ≤ a)))
+  | .GT, [.const (.integer a), .const (.integer b)] => some (bool (decide (b < a)))
+  | .GT, [.const (.rational a), .const (.rational b)] => some (bool (decide (b < a)))
+  | .LT, [.const (.integer a), .const (.integer b)] => some (bool (decide (a < b)))
+  | .LT, [.const (.rational a), .const (.rational b)] => some (bool (decide (a < b)))
+  | .LEQ, [.const (.integer a), .const (.integer b)] => some (bool (decide (a ≤ b)))
+  | .LEQ, [.const (.rational a), .const (.rational b)] => some (bool (decide (a ≤ b)))
+  | .TO_REAL, [.const (.integer i)] => some (.const (.rational (i : Rat)))
+  | .TO_REAL, [.const (.rational q)] => some (.const (.rational q))
+  | .ABS, [.const (.integer i)] => some (.const (.integer (if i < 0 then -i else i)))
+  | .ABS, [.const (.rational q)] => some (.const (.rational (if q < 0 then -q else q)))
   | .STRING_LENGTH, [.const (.string s)] => some (.const (.integer s.length))
   | .STRING_CONTAINS, [.const (.string s), .const (.string t)] =>
     some (bool (decide (0 ≤ Eo.native_str_indexof s t 0)))

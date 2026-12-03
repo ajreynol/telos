@@ -231,6 +231,8 @@ def certNodes {n m : Node} (acc : Array Node) : Certified n m → Array Node
       let acc := certNodes acc (hc j.1 j.2)
       if acc.size == n then (acc, changed) else (NodeOrder.pushCvx acc d, true)) (acc, false)
     certNodes (if connective op || !changed then acc else acc.push (.app op ds)) r
+  | @Certified.andElim cs _ j hj _ r =>
+    certNodes (NodeOrder.pushCvx (acc.push cs[j]) cs[j]) r
   | @Certified.congrBody k vs _ body' _ pats _ _ hc r =>
     certNodes ((certNodes acc hc).push (.app (.kind k) ⟨vs :: body' :: pats⟩)) r
 

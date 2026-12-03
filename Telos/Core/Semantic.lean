@@ -33,8 +33,8 @@ Procedures:
 * `entail`: `(>= t 0)` to `true`, for a sum or product of non-negative integer
   constants and string lengths (`Telos/Core/Entail.lean`). It is printed as
   CPC's `arith_string_pred_entail`;
-* `absorb`: a conjunction with the conjunct `false` to `false`, printed as CPC's
-  `absorb`;
+* `absorb`: a conjunction with the conjunct `false` to `false`, or a
+  disjunction with the operand `true` to `true`, printed as CPC's `absorb`;
 * `distinctElim`: `(distinct x₁ … xₙ)` to its disequalities
   (`Telos/Core/DistinctElim.lean`), printed as CPC's `distinct_elim`.
 
@@ -69,6 +69,11 @@ def isAndApp : Node → Bool
   | .app (.kind .AND) _ => true
   | _ => false
 
+/-- Whether `n` is a disjunction `(or …)`. -/
+def isOrApp : Node → Bool
+  | .app (.kind .OR) _ => true
+  | _ => false
+
 end Node
 
 /-- The semantically justified procedures. -/
@@ -83,7 +88,8 @@ inductive SemProc where
   /-- `(>= t 0)` to `true` for a sum or product of non-negative integer
   constants and string lengths (`Telos/Core/Entail.lean`). -/
   | entail
-  /-- A conjunction with the conjunct `false`, to `false` (CPC's `absorb`). -/
+  /-- A conjunction with the conjunct `false`, to `false`, or a disjunction with
+  the operand `true`, to `true` (CPC's `absorb`). -/
   | absorb
   /-- `(distinct x₁ … xₙ)` to its disequalities (CPC's `distinct_elim`,
   `Telos/Core/DistinctElim.lean`). -/
@@ -98,7 +104,8 @@ def SemProc.Ok : SemProc → Node → Node → Prop
   | .strSplit i j, n, m => StrSplit.ok i j n m = true
   | .entail, n, m => Entail.ok n m = true
   | .absorb, n, m =>
-    m = Node.mkFalse ∧ n.isAndApp = true ∧ n.andShapeOk = true ∧ Node.mkFalse ∈ n.conjuncts
+    (m = Node.mkFalse ∧ n.isAndApp = true ∧ n.andShapeOk = true ∧ Node.mkFalse ∈ n.conjuncts) ∨
+      (m = Node.mkTrue ∧ n.isOrApp = true ∧ Node.mkTrue ∈ n.getChildren)
   | .distinctElim, n, m => DistinctElimOk n m
 
 instance (p : SemProc) (n m : Node) : Decidable (p.Ok n m) := by

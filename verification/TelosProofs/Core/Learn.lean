@@ -1032,6 +1032,41 @@ theorem conflict_equiv (L : LearnPlan) (cs : Array Node)
   erw [hf]
   exact LogosFacts.value_rel_refl _
 
+omit [LogosFacts] in
+theorem toSmt_mkTrue : Node.mkTrue.toSmt = SmtTerm.Boolean true := by
+  simp [Node.mkTrue, Node.toSmt, Node.toEo, Const.toEo]; rfl
+
+/-- **`absorb` of a disjunction is an equivalence**: a disjunction with the
+operand `true` is `Bool`, and not false in any model (`or_false_iff`), so it
+is `true`. -/
+theorem SemProc.absorb_or_equiv (n m : Node)
+    (h : m = Node.mkTrue ∧ n.isOrApp = true ∧ Node.mkTrue ∈ n.getChildren) (hn : n.WellTyped) :
+    n.Equiv m := by
+  obtain ⟨rfl, hk, ht⟩ := h
+  match n, hk, ht, hn with
+  | .app (.kind .OR) cs, _, ht, hn =>
+    have ht : Node.mkTrue ∈ cs := ht
+    have hsz := nary_size (Or.inr rfl) hn
+    have hnb := or_smtType_bool cs hn hsz
+    have hcb := (or_bool_iff cs hsz).1 hnb
+    have htb : Node.mkTrue.smtType = SmtType.Bool := by
+      unfold Node.smtType; rw [toSmt_mkTrue]; exact typeof_true
+    refine (Node.equiv_iff _ _).2 ⟨hn, hnb.trans htb.symm, fun M hM => ?_⟩
+    have hte : __smtx_model_eval M Node.mkTrue.toSmt = SmtValue.Boolean true := by
+      rw [toSmt_mkTrue]; exact eval_true M
+    obtain ⟨b, hb⟩ := LogosFacts.eval_bool M _ hM hnb
+    have hbt : b = true := by
+      cases b
+      · have hall := (or_false_iff cs hsz M hM hcb).1 hb
+        obtain ⟨i, hi, he⟩ := Array.getElem_of_mem ht
+        have := hall i hi
+        unfold EvalsTo at this
+        rw [he, hte] at this
+        cases this
+      · rfl
+    rw [hb, hte, hbt]
+    exact LogosFacts.value_rel_refl _
+
 /-- **Semantically justified steps are equivalences.** -/
 theorem SemProc.equiv : ∀ (p : SemProc) (n m : Node), p.Ok n m → n.WellTyped → n.Equiv m
   | .reorg, n, m, h, hn => SemProc.reorg_equiv n m h hn
@@ -1043,7 +1078,8 @@ theorem SemProc.equiv : ∀ (p : SemProc) (n m : Node), p.Ok n m → n.WellTyped
     · exact learn_equiv L cs ds h' hn
   | .strSplit i j, n, m, h, hn => StrSplitProof.strSplit_equiv i j n m h hn
   | .entail, n, m, h, hn => EntailProof.entail_equiv n m h hn
-  | .absorb, n, m, h, hn => SemProc.absorb_equiv n m h hn
+  | .absorb, n, m, h, hn => h.elim (fun h => SemProc.absorb_equiv n m h hn)
+      (fun h => SemProc.absorb_or_equiv n m h hn)
   | .distinctElim, n, m, h, hn => SemProc.distinctElim_equiv n m h hn
 
 end Telos
