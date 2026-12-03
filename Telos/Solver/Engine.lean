@@ -622,6 +622,34 @@ def flipEq : Node → Node
   | .app (.kind .NOT) #[.app (.kind .EQUAL) #[a, b]] => Node.notNode (Node.eqNode b a)
   | n => n
 
+/-- A context of the quantifiers engine that sees nothing (for the term
+database's operations that do not look at the equality engine). -/
+def Quant.emptyCtx : Quant.Ctx :=
+  { hasTerm := fun _ => false, rep := id, areEqual := (· == ·), areDisequal := fun _ _ => false,
+    lt := Node.lt, reps := Thunk.pure #[], rewrite := id }
+
+/-- Run an operation of the quantifiers' term database that does not look at
+the equality engine. -/
+def quantTermDb (x : Quant.M Unit) : EngineM Unit :=
+  modify fun s =>
+    let q := s.quant
+    let s := { s with quant := {} }
+    -- (its state taken out, so that `x` updates it in place)
+    let st := q.st
+    let q := { q with st := default }
+    let (_, r) := (x.run Quant.emptyCtx).run { st }
+    { s with quant := { q with st := r.st } }
+
+/-- A fact was pushed to a theory's facts (`facts`, which the term database
+reads): its terms are relevant (`setHasTerm`) from now on, at the current
+level. Equivalent to marking all the facts at each reset (`TermDb::reset`,
+cvc5 with `--ee-mode=central`; `cvc5-termdb-central-relevance.md`): at each
+reset, both give the terms of the facts present, and the terms marked by the
+last-call recheck that are still in context. Here a term is not marked again
+after each backtrack. -/
+def markRelevant (lit : Node) : EngineM Unit := do
+  if (← read).quantSolver then quantTermDb (Quant.setHasTerm lit)
+
 /-- `TheoryEngine::assertToTheory` of a shared equality, from the shared
 solver to the theory `T`: normalized, and asserted unless it already was. -/
 def assertShared (T : Theory) (lit : Node) : EngineM Unit := do
@@ -657,26 +685,20 @@ def assertShared (T : Theory) (lit : Node) : EngineM Unit := do
   if T == .THEORY_ARITH then
     modify fun s => { s with sharedArith := s.sharedArith.insert ⟨norm⟩,
                              sharedLog := s.sharedLog.push (.sharedArith ⟨norm⟩) }
-  if T == .THEORY_DATATYPES then modify fun s => { s with dtFacts := s.dtFacts.push norm }
-  if T == .THEORY_SETS then modify fun s => { s with setsFacts := s.setsFacts.push norm }
+  if T == .THEORY_DATATYPES then
+    modify fun s => { s with dtFacts := s.dtFacts.push norm }
+    markRelevant norm
+  if T == .THEORY_SETS then
+    modify fun s => { s with setsFacts := s.setsFacts.push norm }
+    markRelevant norm
   if T == .THEORY_ARRAYS then modify fun s => { s with arraysFacts := s.arraysFacts.push norm }
-  if T == .THEORY_STRINGS then modify fun s => { s with stringsFacts := s.stringsFacts.push norm }
-  if T == .THEORY_ARITH then modify fun s => { s with arithFacts := s.arithFacts.push norm }
+  if T == .THEORY_STRINGS then
+    modify fun s => { s with stringsFacts := s.stringsFacts.push norm }
+    markRelevant norm
+  if T == .THEORY_ARITH then
+    modify fun s => { s with arithFacts := s.arithFacts.push norm }
+    markRelevant norm
 
-/-- A context of the quantifiers engine that sees nothing (for the term
-database's operations that do not look at the equality engine). -/
-def Quant.emptyCtx : Quant.Ctx :=
-  { hasTerm := fun _ => false, rep := id, areEqual := (· == ·), areDisequal := fun _ _ => false,
-    lt := Node.lt, reps := Thunk.pure #[], facts := Thunk.pure #[], rewrite := id }
-
-/-- Run an operation of the quantifiers' term database that does not look at
-the equality engine. -/
-def quantTermDb (x : Quant.M Unit) : EngineM Unit :=
-  modify fun s =>
-    let q := s.quant
-    let s := { s with quant := {} }
-    let (_, r) := (x.run Quant.emptyCtx).run { st := q.st }
-    { s with quant := { q with st := r.st } }
 
 /-- Process the notes of the central equality engine
 (`EqEngineManagerCentral`): its propagations and conflicts are
@@ -1041,13 +1063,25 @@ partial def assertFact (lit : Node) (fromSat : Bool := true) (to : Option Theory
   emit (.assert (← level) T lit)
   modify fun s => { s with factsAsserted := true,
                            used := if s.used.contains T then s.used else s.used.push T }
-  if T == .THEORY_UF then modify fun s => { s with ufFacts := s.ufFacts.push lit }
-  if T == .THEORY_DATATYPES then modify fun s => { s with dtFacts := s.dtFacts.push lit }
-  if T == .THEORY_SETS then modify fun s => { s with setsFacts := s.setsFacts.push lit }
+  if T == .THEORY_UF then
+    modify fun s => { s with ufFacts := s.ufFacts.push lit }
+    markRelevant lit
+  if T == .THEORY_DATATYPES then
+    modify fun s => { s with dtFacts := s.dtFacts.push lit }
+    markRelevant lit
+  if T == .THEORY_SETS then
+    modify fun s => { s with setsFacts := s.setsFacts.push lit }
+    markRelevant lit
   if T == .THEORY_ARRAYS then modify fun s => { s with arraysFacts := s.arraysFacts.push lit }
-  if T == .THEORY_STRINGS then modify fun s => { s with stringsFacts := s.stringsFacts.push lit }
-  if T == .THEORY_ARITH then modify fun s => { s with arithFacts := s.arithFacts.push lit }
-  if T == .THEORY_QUANTIFIERS then modify fun s => { s with quantFacts := s.quantFacts.push lit }
+  if T == .THEORY_STRINGS then
+    modify fun s => { s with stringsFacts := s.stringsFacts.push lit }
+    markRelevant lit
+  if T == .THEORY_ARITH then
+    modify fun s => { s with arithFacts := s.arithFacts.push lit }
+    markRelevant lit
+  if T == .THEORY_QUANTIFIERS then
+    modify fun s => { s with quantFacts := s.quantFacts.push lit }
+    markRelevant lit
   -- an equality goes to the shared solver too (`THEORY_BUILTIN`), unless its
   -- theory explains by the central equality engine (it is marked already):
   -- asserted to the equality engine now (`SharedTermsDatabase::assertShared`)
@@ -1241,7 +1275,6 @@ def quantCtx : EngineM Quant.Ctx := do
              | some i, some j => i < j
              | _, _ => EE.ageLt ee.nodeIds a b c.declOrder c.order,
            reps,
-           facts := Thunk.mk fun _ => s.ufFacts ++ s.arithFacts ++ s.dtFacts ++ s.setsFacts ++ s.stringsFacts ++ s.quantFacts,
            rewrite := fun t => Telos.rewrite t ord }
 
 /-- Run an operation of the quantifiers engine, and act on its outputs: its
@@ -1320,14 +1353,19 @@ def popTo (k : Nat) : EngineM Unit := do
       | some v => pv.insert key v
       | none => pv.erase key
   let ee := EE.popTo ee k
-  modify fun s => { s with arith := Id.run do
-    let mut a := s.arith
+  -- (each taken out of the state before it is popped, so that it is not shared)
+  let a ← modifyGet fun s => (s.arith, { s with arith := default })
+  let a := Id.run do
+    let mut a := a
     while a.marks.size > k do a := a.pop
-    return a }
-  modify fun s => { s with nl := Id.run do
-    let mut n := s.nl
+    return a
+  modify fun s => { s with arith := a }
+  let n ← modifyGet fun s => (s.nl, { s with nl := default })
+  let n := Id.run do
+    let mut n := n
     while n.marks.size > k do n := n.pop
-    return n }
+    return n
+  modify fun s => { s with nl := n }
   -- the shared terms database and the propagation marks
   let (at₀, tt₀, nt₀, ms₀, mb₀, log) ← modifyGet fun s =>
     ((s.atomTerms, s.termTheories, s.notified, s.markedSat, s.markedBuiltin, s.sharedLog),
@@ -1383,9 +1421,11 @@ def popTo (k : Nat) : EngineM Unit := do
     theoryConflict := sv.theoryConflict, propagated := s.propagated.shrink sv.propagated,
     asserted := s.asserted.shrink sv.asserted,
     saved := s.saved.shrink k, level := k, ee, satQueue := #[] }
+  let qst ← modifyGet fun s => (s.quant.st, { s with quant := { s.quant with st := default } })
+  let qst := qst.popTo k
   modify fun s =>
     let (qf, qh) := s.quantSaved[k]?.getD (s.quantFacts.size, s.quantHead)
-    { s with quant := { s.quant with st := s.quant.st.popTo k }, quantFacts := s.quantFacts.shrink qf,
+    { s with quant := { s.quant with st := qst }, quantFacts := s.quantFacts.shrink qf,
              quantHead := qh, quantSaved := s.quantSaved.shrink k,
              modelUnsoundAt := s.modelUnsoundAt.filter (· ≤ k) }
 

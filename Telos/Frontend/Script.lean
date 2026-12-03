@@ -639,13 +639,15 @@ def unsupportedTerm (t : Term) : String :=
   let s := Eunoia.print {} (unreadable t)
   s!"the term uses an operator telos does not support yet: {if s.length ≤ 160 then s else (s.take 160).toString ++ "…"}"
 
-/-- Read a node from a term of the script. -/
-def toNode (name : Nat → Option String) (t : Term) : Except String Node :=
+/-- Read a node from a term of the script, with the nodes of the declared
+constants `consts` (`Node.ofEoIn`). -/
+def toNode (name : Nat → Option String) (t : Term) (consts : Std.HashMap Nat Node := {}) :
+    Except String Node :=
   match eqLhs? t with
   | none => .error "internal error: unexpected assumption"
   | some t =>
     let t := nameConsts name t
-    match Node.ofEo [] t with
+    match Node.ofEo [] t consts with
     | some n => .ok n
     | none => .error (unsupportedTerm t)
 
@@ -887,11 +889,15 @@ def readScript (input : String) (cvc5Output : Bool := false) : Except String Scr
           items := items.push (.value, src)
         cmds := cmds.push (.inr (false, is))
       | .expr [.atom "declare-const", .atom x, ty] =>
-        if ty == .atom "Type" then sorts := sorts.push x else consts := consts.push x
+        -- a sort (Eunoia's `(declare-const x Type)`), unless `Type` is a sort the
+        -- script declared, as Logos's parser reads it then: its constants are
+        -- numbered with the others (`constName`)
+        let isSort := ty == .atom "Type" && !sorts.contains "Type"
+        if isSort then sorts := sorts.push x else consts := consts.push x
         decls := decls.push s.serialize
         eunoia := eunoia.push s.serialize
         symbols := symbols.push ⟨[x], (Sexp.expr [.atom "declare-fun", .atom x, .expr [], ty]).serialize⟩
-        if ty != .atom "Type" then
+        if !isSort then
           eunoia := eunoia.push s!"(assume @s{items.size} (= {Eunoia.symbol x} {Eunoia.symbol x}))"
           items := items.push (.decl, x)
       | .expr [.atom "declare-fun", .atom x, .expr args, ret] =>
@@ -967,31 +973,41 @@ def readScript (input : String) (cvc5Output : Bool := false) : Except String Scr
   let names : Eunoia.Names :=
     { sort := fun i => sorts[i - 1]?, dt := dtNames }
   let read := items.toList.zip assums
+  -- the declared constants, each read once: their occurrences share its node,
+  -- whose type is computed once (`Node.ofEoIn`). By their numbers (`constId`
+  -- of the name), so only when no two declarations have the same name.
+  let distinctNames := (consts.foldl (fun (m : Std.HashSet String) c => m.insert c) {}).size == consts.size
+  let cmap : Std.HashMap Nat Node := if !distinctNames then {} else
+    read.foldl (init := {}) fun m ((k, src), t) =>
+      if k != .decl then m else
+      match toNode constName t with
+      | .ok n@(.var x _) => if x == src then m.insert (constId x) n else m
+      | _ => m
   -- the annotated quantifiers
   let mut aux := assums.drop items.size
   -- (by command: the same quantifier may have other annotations elsewhere)
   let mut σs : Std.HashMap Nat (Std.HashMap Key Node) := {}
   for a in annots do
     let k := a.reads.length
-    let nodes := (aux.take k).filterMap fun t => Node.ofEo [] (nameConsts constName t)
+    let nodes := (aux.take k).filterMap fun t => Node.ofEo [] (nameConsts constName t) cmap
     aux := aux.drop k
     if nodes.length == k then
       if let some (q, q') := a.build nodes then
         σs := σs.insert a.item (((σs.get? a.item).getD {}).insert ⟨q⟩ q')
   let read := read.zipIdx
   let queryOf (i : Nat) (src : String) (t : Term) : Query :=
-    ⟨src, (toNode constName t).map (annotate ((σs.get? i).getD {}))⟩
+    ⟨src, (toNode constName t cmap).map (annotate ((σs.get? i).getD {}))⟩
   let queries := read.filterMap fun (((k, src), t), i) =>
     if k == .simplify then some (queryOf i src t) else none
   let assertions := read.filterMap fun (((k, src), t), i) =>
     if k != .assert then none
     else some ⟨src, let t := nameConsts constName t
-      match Node.ofEo [] t with
+      match Node.ofEo [] t cmap with
       | some n => .ok (annotate ((σs.get? i).getD {}) n)
       | none => .error (unsupportedTerm t)⟩
   let declared := read.filterMap fun (((k, src), t), _) =>
     if k != .decl then none else
-    match toNode constName t with
+    match toNode constName t cmap with
     | .ok n => some (src, n)
     | .error _ => none
   -- the instances of parametric datatypes, as the declarations write them

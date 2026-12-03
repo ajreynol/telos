@@ -189,14 +189,18 @@ def varOfEo (env : List (Term × Node)) (t : Term) (bound : Bool) : Option Node 
       (if bound then Node.boundVar else Node.var) (nativeStringToString s) <$> TypeNode.ofEo T
     | _ => none
 
-/-- `ofEo`, with the translation of each variable of the environment. -/
-partial def ofEoIn (env : List (Term × Node)) (t : Term) : Option Node := do
+/-- `ofEo`, with the translation of each variable of the environment. A
+declared constant whose number is in `consts` is that node (built once, so
+that its occurrences share it and its type is computed once); the numbers
+must name declarations, each with one type. -/
+partial def ofEoIn (env : List (Term × Node)) (t : Term)
+    (consts : Std.HashMap Nat Node := {}) : Option Node := do
   -- A nullary constructor is an `APPLY_CONSTRUCTOR` application, as in cvc5,
   -- not the constructor symbol.
   if let .DtCons s d i := t then return ← dtApp .APPLY_CONSTRUCTOR (← dtCons s d i) []
   if let some c := Const.ofEo t then return .const c
   if let .Var .. := t then return ← varOfEo env t false
-  if let .UConst i T := t then return .var (constName i) (← TypeNode.ofEo T)
+  if let .UConst i T := t then return ← uconst i T
   let (h, xs) := eoSpine t
   if let .UOp op := h then
     if let some id := SkolemId.all.find? (skolemHead? · == some op) then
@@ -236,51 +240,56 @@ partial def ofEoIn (env : List (Term × Node)) (t : Term) : Option Node := do
   | .UOp UserOp.forall, [vs, body] => binder .FORALL vs body
   | .UOp UserOp.exists, [vs, body] => binder .EXISTS vs body
   | .UOp3 UserOp3._at_re_unfold_pos_component s r i, [] =>
-      return .skolem .RE_UNFOLD_POS_COMPONENT #[← ofEoIn env s, ← ofEoIn env r, ← ofEoIn env i]
+      return .skolem .RE_UNFOLD_POS_COMPONENT #[← ofEoIn env (consts := consts) s, ← ofEoIn env (consts := consts) r, ← ofEoIn env (consts := consts) i]
   | .UOp2 UserOp2._at_quantifiers_skolemize q i, [] =>
-      return .skolem .QUANTIFIERS_SKOLEMIZE #[← ofEoIn env q, ← ofEoIn env i]
+      return .skolem .QUANTIFIERS_SKOLEMIZE #[← ofEoIn env (consts := consts) q, ← ofEoIn env (consts := consts) i]
   | .UOp2 UserOp2.re_loop (.Numeral i) (.Numeral j), [x] =>
-      return .app (.indexed .REGEXP_LOOP #[i, j]) #[← ofEoIn env x]
+      return .app (.indexed .REGEXP_LOOP #[i, j]) #[← ofEoIn env (consts := consts) x]
   | .UOp2 UserOp2.extract (.Numeral i) (.Numeral j), [x] =>
-      return .app (.indexed .BITVECTOR_EXTRACT #[i, j]) #[← ofEoIn env x]
+      return .app (.indexed .BITVECTOR_EXTRACT #[i, j]) #[← ofEoIn env (consts := consts) x]
   | .DtCons s d i, _ => dtApp .APPLY_CONSTRUCTOR (← dtCons s d i) xs
   | .DtSel s d i j, [_] => dtApp .APPLY_SELECTOR (← dtSel s d i j) xs
   | .UOp1 UserOp1.is (.DtCons s d i), [_] => dtApp .APPLY_TESTER (← dtCons s d i) xs
   | .UOp1 UserOp1.update (.DtSel s d i j), [_, _] => dtApp .APPLY_UPDATER (← dtSel s d i j) xs
   | .UOp1 op (.Numeral i), [x] =>
     match indexedKindOf op with
-    | some k => return .app (.indexed k #[i]) #[← ofEoIn env x]
+    | some k => return .app (.indexed k #[i]) #[← ofEoIn env (consts := consts) x]
     | none => none
   | .UOp1 UserOp1.tuple_update (.Numeral i), [x, y] =>
-    return .app (.indexed .TUPLE_UPDATE #[i]) #[← ofEoIn env x, ← ofEoIn env y]
+    return .app (.indexed .TUPLE_UPDATE #[i]) #[← ofEoIn env (consts := consts) x, ← ofEoIn env (consts := consts) y]
   | .UOp op, [x, _] =>
     match naryKindOf op with
     | some k => nary k x
     | none => byShape op xs
   | .UOp op, _ => byShape op xs
   | f@(.Var ..), _ :: _ =>
-      return .app (.node .APPLY_UF (← varOfEo env f false)) (← xs.mapM (ofEoIn env)).toArray
+      return .app (.node .APPLY_UF (← varOfEo env f false)) (← xs.mapM (ofEoIn env (consts := consts))).toArray
   | .UConst i T, _ :: _ =>
-      return .app (.node .APPLY_UF (.var (constName i) (← TypeNode.ofEo T))) (← xs.mapM (ofEoIn env)).toArray
+      return .app (.node .APPLY_UF (← uconst i T)) (← xs.mapM (ofEoIn env (consts := consts))).toArray
   | _, _ => none
 where
+  /-- The constant numbered `i`, of type `T`. -/
+  uconst (i : Nat) (T : Term) : Option Node :=
+    match (if i == 0 then none else consts.get? i) with
+    | some n => some n
+    | none => return .var (constName i) (← TypeNode.ofEo T)
   /-- The skolem `id` applied to `xs`: its cache values first, then (for a
   function skolem) the arguments of an `APPLY_UF`. -/
   skolemApp (id : SkolemId) (xs : List Term) : Option Node := do
     let n := id.numCacheVals
     if xs.length < n then none
-    let k := Node.skolem id (← (xs.take n).mapM (ofEoIn env)).toArray
+    let k := Node.skolem id (← (xs.take n).mapM (ofEoIn env (consts := consts))).toArray
     match xs.drop n with
     | [] => return k
-    | args => return .app (.node .APPLY_UF k) (← args.mapM (ofEoIn env)).toArray
+    | args => return .app (.node .APPLY_UF k) (← args.mapM (ofEoIn env (consts := consts))).toArray
   app (k : Kind) (xs : List Term) : Option Node := do
-    return .app (.kind k) (← xs.mapM (ofEoIn env)).toArray
+    return .app (.kind k) (← xs.mapM (ofEoIn env (consts := consts))).toArray
   dtCons (s : native_String) (d : DatatypeDecl) (i : Nat) : Option Node := do
     return .const (.dtCons (.datatype (nativeStr s) (← TypeNode.dtDeclOfEo d)) i)
   dtSel (s : native_String) (d : DatatypeDecl) (i j : Nat) : Option Node := do
     return .const (.dtSel (.datatype (nativeStr s) (← TypeNode.dtDeclOfEo d)) i j)
   dtApp (k : Kind) (f : Node) (xs : List Term) : Option Node := do
-    return .app (.node k f) (← xs.mapM (ofEoIn env)).toArray
+    return .app (.node k f) (← xs.mapM (ofEoIn env (consts := consts))).toArray
   nary (k : Kind) (first : Term) : Option Node := do
     let .rightAssocNil op nil := k.eoShape | none
     let elems ← eoRightAssocNilElems op (nil.eval op first) t
@@ -297,16 +306,16 @@ where
     let bvs ← (← eoListElems vs).mapM (varOfEo env · true)
     -- The body is read with the bound variables in scope, so that their
     -- occurrences are the same `boundVar`s.
-    return .app (.kind k) #[.app (.kind .BOUND_VAR_LIST) bvs.toArray, ← ofEoIn (bvs.map (fun v => (v.toEo, v)) ++ env) body]
+    return .app (.kind k) #[.app (.kind .BOUND_VAR_LIST) bvs.toArray, ← ofEoIn (bvs.map (fun v => (v.toEo, v)) ++ env) body consts]
 
 /-- A partial inverse of `toEo`, for the kinds `toEo` translates. Variables are
 looked up in `env` first (see the module doc). -/
-def ofEo (env : List Node) (t : Term) : Option Node :=
+def ofEo (env : List Node) (t : Term) (consts : Std.HashMap Nat Node := {}) : Option Node :=
   -- (only variables are looked up: translate each once, not the skolems)
   let vs := (env.foldl (fun (acc : Std.HashSet Node × Array Node) v => match v with
       | .var .. | .boundVar .. => if acc.1.contains v then acc else (acc.1.insert v, acc.2.push v)
       | _ => acc) ({}, #[])).2
-  ofEoIn (vs.toList.map fun v => (v.toEo, v)) t
+  ofEoIn (vs.toList.map fun v => (v.toEo, v)) t consts
 
 end Node
 

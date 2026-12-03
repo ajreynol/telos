@@ -42,9 +42,6 @@ structure Ctx where
   /-- The representatives of the equality engine's classes, in its order
   (`EqClassesIterator`). -/
   reps : Thunk (Array Node)
-  /-- The facts asserted to the theories (`factsBegin`), for the relevant
-  terms. -/
-  facts : Thunk (Array Node)
   rewrite : Node → Node
   /-- The terms of the class of a representative, in the equality engine's
   order (`EqClassIterator`). -/
@@ -469,11 +466,12 @@ def setTermInactive (n : Node) : M Unit :=
   modifySt fun s => if s.inactive.contains ⟨n⟩ then s else
     let s := s.log (.inactive ⟨n⟩); { s with inactive := s.inactive.insert ⟨n⟩ }
 
-/-- `TermDb::reset` at full effort and last call: the round's data cleared, and
-the terms of the facts relevant. -/
-def resetTermDb : M Unit := do
+/-- `TermDb::reset` at full effort and last call: the round's data cleared.
+cvc5 also marks the terms of the facts relevant here (`setHasTerm`); telos marks
+them when each fact is asserted, at its level (`Engine.markRelevant`), which
+gives the same relevant terms at each reset. -/
+def resetTermDb : M Unit :=
   modifyRd fun r => { r with funTrie := {}, ufTermsDone := {}, eqcTrie := {}, argReps := {}, relDom := {} }
-  setHasTerms (← read).facts.get
 
 /-- `computeArgReps`. -/
 def argReps (n : Node) : M (Array Node) := do
