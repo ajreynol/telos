@@ -103,7 +103,7 @@ def cgReset (k : CGKind) (eqc : Option Node) : GM CGState := do
         return {}
       return { mode := .ident, eqc := some e }
   | .litDeq .. => return { list := c.members Node.mkFalse }
-  | .all _ => return { list := c.reps, firstTime := true }
+  | .all _ => return { list := c.reps.get, firstTime := true }
 
 /-- `CandidateGenerator::getNextCandidate`. -/
 partial def cgNext (k : CGKind) : StateT CGState GM (Option Node) := do

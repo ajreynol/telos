@@ -41,10 +41,10 @@ structure Ctx where
   lt : Node → Node → Bool
   /-- The representatives of the equality engine's classes, in its order
   (`EqClassesIterator`). -/
-  reps : Array Node
+  reps : Thunk (Array Node)
   /-- The facts asserted to the theories (`factsBegin`), for the relevant
   terms. -/
-  facts : Array Node
+  facts : Thunk (Array Node)
   rewrite : Node → Node
   /-- The terms of the class of a representative, in the equality engine's
   order (`EqClassIterator`). -/
@@ -452,7 +452,7 @@ def setTermInactive (n : Node) : M Unit :=
 the terms of the facts relevant. -/
 def resetTermDb : M Unit := do
   modifyRd fun r => { r with funTrie := {}, ufTermsDone := {}, eqcTrie := {}, argReps := {}, relDom := {} }
-  for f in (← read).facts do setHasTerm f
+  for f in (← read).facts.get do setHasTerm f
 
 /-- `computeArgReps`. -/
 def argReps (n : Node) : M (Array Node) := do

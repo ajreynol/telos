@@ -127,8 +127,11 @@ def withPats (ipl : Node) : Node → Option Node
 the list put back on the result. -/
 def viaStripped (n : Node) (keep : Bool) (f : (m : Node) → Option (Rw m)) : Option (Rw n) := do
   let ipl ← pats? n
-  let c ← castEo n (stripPats n)
-  let r ← c.next? f
+  let s := stripPats n
+  -- (the step first: the cast costs a Logos check, paid only if it applies)
+  let r₀ ← f s
+  let c ← castEo n s
+  let r ← c.next? fun m => if h : s = m then some (h ▸ r₀) else none
   if !keep then return r
   r.next? fun m => match withPats ipl m with
     | some m' => castEo m m'

@@ -211,9 +211,9 @@ def qcfCheck (rd : Round) : EM Round := do
   if (← get).st.conflictInst then return rd
   let c ← (read : ReaderT Ctx Id Ctx)
   -- `reset_round`: the classes, by type, of the relevant terms
-  let (hasTerms, rd) ← runM rd (c.reps.mapM hasTermCurrent)
+  let (hasTerms, rd) ← runM rd (c.reps.get.mapM hasTermCurrent)
   let mut eqcs : Std.HashMap (Option TypeNode) (Array Node) := {}
-  for (r, h) in c.reps.zip hasTerms do
+  for (r, h) in c.reps.get.zip hasTerms do
     if h then eqcs := eqcs.alter r.typeHint fun l => some ((l.getD #[]).push r)
   let mut rd := rd
   let quants ← orderedAsserted

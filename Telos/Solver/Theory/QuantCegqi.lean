@@ -896,7 +896,7 @@ def cegCheck (rd : Round) (q : Node) : EM (Bool × Round) := do
     if c.hasTerm v then
       let r := c.rep v
       if !eqcs.contains ⟨r⟩ then eqcs := eqcs.insert ⟨r⟩ (c.members r)
-  for r in c.reps do
+  for r in c.reps.get do
     if hasTid r.typeHint then
       typeEqcs := typeEqcs.insert r.typeHint ((typeEqcs.getD r.typeHint #[]).push r)
       if !eqcs.contains ⟨r⟩ then eqcs := eqcs.insert ⟨r⟩ (c.members r)

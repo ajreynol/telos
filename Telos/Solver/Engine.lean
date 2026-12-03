@@ -667,7 +667,7 @@ def assertShared (T : Theory) (lit : Node) : EngineM Unit := do
 database's operations that do not look at the equality engine). -/
 def Quant.emptyCtx : Quant.Ctx :=
   { hasTerm := fun _ => false, rep := id, areEqual := (· == ·), areDisequal := fun _ _ => false,
-    lt := Node.lt, reps := #[], facts := #[], rewrite := id }
+    lt := Node.lt, reps := Thunk.pure #[], facts := Thunk.pure #[], rewrite := id }
 
 /-- Run an operation of the quantifiers' term database that does not look at
 the equality engine. -/
@@ -1199,9 +1199,11 @@ def quantCtx : EngineM Quant.Ctx := do
     | some i, some j => EE.find ee i == EE.find ee j
     | _, _ => false
   let areDisequal (a b : Node) : Bool := (((EE.areDisequal a b false).run ectx).run ee).1
-  let mut reps : Array Node := #[]
-  for i in [0:ee.nodes.size] do
-    if !ee.isInternal[i]! && EE.find ee i == i then reps := reps.push ee.nodes[i]!
+  let reps : Thunk (Array Node) := Thunk.mk fun _ => Id.run do
+    let mut reps : Array Node := #[]
+    for i in [0:ee.nodes.size] do
+      if !ee.isInternal[i]! && EE.find ee i == i then reps := reps.push ee.nodes[i]!
+    return reps
   let ord := { c.order with fresh := ee.freshIds }
   let members (r : Node) : Array Node := Id.run do
     let some i := ee.nodeIds.get? ⟨r⟩ | return #[r]
@@ -1239,15 +1241,17 @@ def quantCtx : EngineM Quant.Ctx := do
              | some i, some j => i < j
              | _, _ => EE.ageLt ee.nodeIds a b c.declOrder c.order,
            reps,
-           facts := s.ufFacts ++ s.arithFacts ++ s.dtFacts ++ s.setsFacts ++ s.stringsFacts ++ s.quantFacts,
+           facts := Thunk.mk fun _ => s.ufFacts ++ s.arithFacts ++ s.dtFacts ++ s.setsFacts ++ s.stringsFacts ++ s.quantFacts,
            rewrite := fun t => Telos.rewrite t ord }
 
 /-- Run an operation of the quantifiers engine, and act on its outputs: its
 skolems, and its lemmas, as a theory's (`TheoryEngine::lemma`); a model that
 is unsound (`setModelUnsound`), and a check asked for (`markUsed`). -/
 def quantRun (x : Quant.EM α) (flush : EngineM Unit := pure ()) : EngineM α := do
-  let ctx ← quantCtx
+  -- (the engine's part first: the context captures the state, which must not
+  -- share it)
   let q ← modifyGet fun s => (s.quant, { s with quant := {} })
+  let ctx ← quantCtx
   let q := { q with fresh := (← get).ee.freshIds }
   let ((a, q), out) := ((x.run q).run {}).run ctx
   modify fun s => { s with quant := { q with fresh := {} }, ee := { s.ee with freshIds := q.fresh } }
