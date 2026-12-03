@@ -93,6 +93,11 @@ inductive Certified : Node → Node → Type
 and `and_elim`, `true_conjunct_equiv`), with no run of Logos's checker. -/
   | andElim {cs : Array Node} {m : Node} (j : Nat) (hj : j < cs.size) :
       Certified Node.mkTrue (.app (.kind .AND) cs) → Certified cs[j] m → Certified Node.mkTrue m
+  /-- A rewrite by a lemma: from a rewrite of `true` to the equation `(= a b)`,
+  the rewrite of `a` to `b` (CPC's `symm` and `true_elim`, `true_eq_equiv`),
+  with no run of Logos's checker. -/
+  | ofEq {a b m : Node} :
+      Certified Node.mkTrue (Node.eqNode a b) → Certified b m → Certified a m
   /-- A rewrite of the well-typed body of a quantifier
   (`Node.Equiv.congr_binder`). -/
   | congrBody {k : Kind} {vs body body' m : Node} {pats : List Node} :
@@ -111,6 +116,7 @@ def Certified.trans {a b c : Node} : Certified a b → Certified b c → Certifi
   | .tri P h rws r, h₂ => .tri P h rws (r.trans h₂)
   | .prem r args ps h ca cb rest, h₂ => .prem r args ps h ca cb (rest.trans h₂)
   | .andElim j hj c rest, h₂ => .andElim j hj c (rest.trans h₂)
+  | .ofEq c rest, h₂ => .ofEq c (rest.trans h₂)
 
 /-- A certified rewrite of `n`: the result, and how it was obtained. -/
 abbrev Rw (n : Node) := (m : Node) × Certified n m

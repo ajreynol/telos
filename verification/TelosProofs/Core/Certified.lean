@@ -73,6 +73,25 @@ theorem true_conjunct_equiv {cs : Array Node} (j : Nat) (hj : j < cs.size)
     rw [show cs[j].toSmt = __eo_to_smt cs[j].toEo from rfl, hc]
     exact LogosFacts.value_rel_refl _
 
+/-- **An equation that is a valid lemma is an equivalence**: if `true` is
+equivalent to `(= a b)`, `a` is to `b` (CPC's `symm` and `true_elim`). -/
+theorem true_eq_equiv {a b : Node} (h : Node.mkTrue.Equiv (Node.eqNode a b)) : a.Equiv b := by
+  have hE : (Node.eqNode a b).toSmt = SmtTerm.eq a.toSmt b.toSmt := by
+    unfold Node.toSmt Node.eqNode Node.mkNode; rw [toEo_eqNode]; rfl
+  obtain ⟨-, hty, hev⟩ := (Node.equiv_iff _ _).1 h
+  rw [toSmt_mkTrue, typeof_true, hE, typeof_eq_eq, eq_comm, typeof_eq_eq_bool_iff] at hty
+  refine (Node.equiv_iff _ _).2 ⟨hty.1, hty.2, fun M hM => ?_⟩
+  have hr := hev M hM
+  have hb : __smtx_typeof (SmtTerm.eq a.toSmt b.toSmt) = SmtType.Bool := by
+    rw [typeof_eq_eq, typeof_eq_eq_bool_iff]; exact hty
+  obtain ⟨c, hc⟩ := LogosFacts.eval_bool M _ hM hb
+  rw [toSmt_mkTrue, eval_true, hE, hc] at hr
+  rw [model_eval_eq_eq] at hc
+  unfold SmtValueRel; rw [hc]
+  cases c
+  · simp [SmtValueRel, __smtx_model_eval_eq, native_veq] at hr
+  · rfl
+
 theorem ProvesEq.equiv {cs : CCmdList} {n m : Node} (h : ProvesEq cs n m) : n.Equiv m := by
   rw [Node.equiv_iff_termEquiv]
   exact LogosFacts.checker_sound cs _ h.1 h.2.1 h.2.2
@@ -121,6 +140,12 @@ theorem Certified.equiv {n m : Node} (h : Certified n m) (hn : n.WellTyped) : n.
     exact h₁.trans (ih h₁.wellTyped_right)
   | @andElim cs m j hj _ _ ihc ih =>
     have h₁ := true_conjunct_equiv j hj (ihc hn)
+    exact h₁.trans (ih h₁.wellTyped_right)
+  | @ofEq a b m _ _ ihc ih =>
+    have ht : Node.mkTrue.WellTyped := by
+      show __smtx_typeof Node.mkTrue.toSmt ≠ _
+      rw [toSmt_mkTrue, typeof_true]; simp
+    have h₁ := true_eq_equiv (ihc ht)
     exact h₁.trans (ih h₁.wellTyped_right)
   | @congrBody k vs body body' m pats hk hb _ _ ihb ih =>
     have hk' : k = .FORALL ∨ k = .EXISTS := by cases k <;> simp_all [Kind.isQuantifier]

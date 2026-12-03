@@ -223,6 +223,12 @@ partial def emitChainWith (X : Ext) : {n m : Node} → Certified n m → EmitM (
     let i ← push ⟨.true_intro, [], [a], .step⟩
     let p ← push ⟨.symm, [], [i], .step⟩
     return #[p] ++ (← emitChainWith X rest)
+  | _, _, @Certified.ofEq _ _ _ c rest => do
+    -- `(= true (= a b))`, then `(= (= a b) true)` and `(= a b)`
+    let e ← closeChain Node.mkTrue (← emitChainWith X c)
+    let s ← push ⟨.symm, [], [e], .step⟩
+    let t ← push ⟨.true_elim, [], [s], .step⟩
+    return #[t] ++ (← emitChainWith X rest)
   | _, _, @Certified.congrBody k vs body _ _ pats _ _ hc rest => do
     let ch ← emitChainWith X hc
     let p ← if ch.isEmpty then pure none

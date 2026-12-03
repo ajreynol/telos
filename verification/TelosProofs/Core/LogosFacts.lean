@@ -142,6 +142,12 @@ valid conclusion. -/
   type `Bool` has Eunoia type `Bool`. -/
   eo_typeof_bool : ∀ (t : Term),
     __smtx_typeof (__eo_to_smt t) = SmtType.Bool → __eo_typeof t = Term.Bool
+  /-- `SubstituteSupport.eo_typeof_eq_of_smt_type_eq`: a term whose translation
+  has the translation of a well-formed type `T` as its SMT type has Eunoia type
+  `T`. -/
+  eo_typeof_of_smt : ∀ (t T : Term), __smtx_typeof (__eo_to_smt t) ≠ SmtType.None →
+    __smtx_type_wf (__eo_to_smt_type T) = true →
+    __smtx_typeof (__eo_to_smt t) = __eo_to_smt_type T → __eo_typeof t = T
   /-- `type_preservation`: in a well-formed model, a well-typed term evaluates to
   a value of its type. -/
   eval_typed : ∀ (M : SmtModel) (t : SmtTerm), model_wf M →

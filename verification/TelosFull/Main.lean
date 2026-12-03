@@ -76,6 +76,7 @@ instance logosFacts : LogosFacts where
       exacts [.and, .or]
     exact SpineArgsSupport.spine_args_have_smt_translation _ [x, r] hHead h r (by simp)
   seq_type_wf x _ hNN hTy := smt_term_seq_type_wf_of_non_none x hNN hTy
+  eo_typeof_of_smt t T h hwf hT := SubstituteSupport.eo_typeof_eq_of_smt_type_eq t T h hwf hT
   eo_typeof_bool t h := by
     apply SubstituteSupport.eo_typeof_eq_of_smt_type_eq _ _
     · show __smtx_typeof (__eo_to_smt t) ≠ SmtType.None

@@ -233,6 +233,8 @@ def certNodes {n m : Node} (acc : Array Node) : Certified n m → Array Node
     certNodes (if connective op || !changed then acc else acc.push (.app op ds)) r
   | @Certified.andElim cs _ j hj _ r =>
     certNodes (NodeOrder.pushCvx (acc.push cs[j]) cs[j]) r
+  | @Certified.ofEq _ b _ _ r =>
+    certNodes (NodeOrder.pushCvx (acc.push b) b) r
   | @Certified.congrBody k vs _ body' _ pats _ _ hc r =>
     certNodes ((certNodes acc hc).push (.app (.kind k) ⟨vs :: body' :: pats⟩)) r
 

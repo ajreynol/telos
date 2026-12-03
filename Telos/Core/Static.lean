@@ -4,6 +4,7 @@ import Telos.Core.AciNorm
 import Telos.Core.LenConcat
 import Telos.Core.ReIncl
 import Telos.Core.EvalConst
+import Telos.Core.ArithRed
 
 /-!
 # Statically justified steps
@@ -65,6 +66,10 @@ inductive StaticProc where
   /-- `true` to the lemma `(= (@purify n) n)`, by `skolem_intro`, `true_intro`
   and `symm`. -/
   | purifyLemma (n : Node)
+  /-- `true` to the conclusion `ArithRed.predOf t` of `arith_reduction` for the
+  extended arithmetic operator `t`, by `arith_reduction`, `true_intro` and
+  `symm` (`Telos/Core/ArithRed.lean`). -/
+  | arithRed (t : Node)
 
 /-- `cs`, then `true_intro` and `symm`: the lemma `cs` proves, as a rewrite of `true`. -/
 def StaticProc.lemmaCmds (c : CCmd) : CCmdList :=
@@ -107,6 +112,9 @@ def StaticProc.Ok : StaticProc → Node → Node → Prop
     n = Node.mkTrue ∧ m = StaticProc.iteLemmaOf c t e ∧ (Node.mkNode .ITE #[c, t, e]).smtTypeF ≠ .None
   | .purifyLemma k, n, m =>
     n = Node.mkTrue ∧ m = Node.eqNode (Node.mkPurifySkolem k) k ∧ k.smtTypeF ≠ .None
+  | .arithRed t, n, m =>
+    n = Node.mkTrue ∧ m = ArithRed.predOf t ∧ ArithRed.Ok t = true ∧ t.smtTypeF ≠ .None ∧
+      m.smtTypeF = .Bool
 
 /-- The CPC commands a step from `n` to `m` stands for. -/
 def StaticProc.cmds : StaticProc → Node → Node → CCmdList
@@ -123,5 +131,6 @@ def StaticProc.cmds : StaticProc → Node → Node → CCmdList
     StaticProc.lemmaCmds (.step .ite_eq (.cons (Node.mkNode .ITE #[c, t, e]).toEo .nil) .nil)
   | .purifyLemma k, _, _ =>
     StaticProc.lemmaCmds (.step .skolem_intro (.cons (Node.mkPurifySkolem k).toEo .nil) .nil)
+  | .arithRed t, _, _ => StaticProc.lemmaCmds (.step .arith_reduction (.cons t.toEo .nil) .nil)
 
 end Telos

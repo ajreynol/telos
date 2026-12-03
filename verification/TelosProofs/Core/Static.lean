@@ -4,6 +4,7 @@ import TelosProofs.Core.AciConcat
 import TelosProofs.Core.LenConcat
 import TelosProofs.Core.ReIncl
 import TelosProofs.Core.EvalConst
+import TelosProofs.Core.ArithRed
 
 /-!
 # Statically justified steps are CPC steps
@@ -138,6 +139,25 @@ theorem iteLemma_provesEq [LogosFacts] {c t e n m : Node}
       heq t rfl, heq e hte.1.symm]
     rfl
 
+open Eo Smtm SmtEval Node Template in
+/-- **The native conclusion of `arith_reduction` is a CPC step**
+(`ArithRedProof.predOf_toEo`). -/
+theorem arithRed_provesEq [LogosFacts] {t n m : Node}
+    (h : n = mkTrue ∧ m = ArithRed.predOf t ∧ ArithRed.Ok t = true ∧ t.smtTypeF ≠ .None ∧
+      m.smtTypeF = .Bool) :
+    ProvesEq (StaticProc.cmds (.arithRed t) n m) n m := by
+  obtain ⟨rfl, rfl, hok, ht, hb⟩ := h
+  have hs : t.toEo ≠ .Stuck := toEo_ne_stuck ht
+  refine provesEq_lemma ?_ ?_ ?_
+  · refine Telos.cmdTranslationOk_of_args ⟨?_, trivial⟩
+    show termTy _ ≠ _
+    rw [termTy_toEo, ← smtTypeF_eq]; exact ht
+  · show __eo_prog_arith_reduction t.toEo = _
+    unfold __eo_prog_arith_reduction; split
+    · rename_i h; exact absurd h hs
+    · exact (ArithRedProof.predOf_toEo hok).symm
+  · rw [← smtTypeF_eq]; exact hb
+
 variable [LogosFacts] in
 theorem StaticProc.provesEq : ∀ (p : StaticProc) (n m : Node), p.Ok n m → ProvesEq (p.cmds n m) n m
   | .arithNorm _, n, _, ⟨rfl, h⟩ => arithNorm_provesEq h
@@ -152,5 +172,6 @@ theorem StaticProc.provesEq : ∀ (p : StaticProc) (n m : Node), p.Ok n m → Pr
   | .purify, _, _, h => purify_provesEq h
   | .iteLemma _ _ _, _, _, h => iteLemma_provesEq h
   | .purifyLemma _, _, _, h => purifyLemma_provesEq h
+  | .arithRed _, _, _, h => arithRed_provesEq h
 
 end Telos
