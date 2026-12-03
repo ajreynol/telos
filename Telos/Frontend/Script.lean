@@ -651,6 +651,17 @@ def toNode (name : Nat → Option String) (t : Term) (consts : Std.HashMap Nat N
     | some n => .ok n
     | none => .error (unsupportedTerm t)
 
+/-- `toNode`, with the cache `c` of `Node.ofEoWith`, and the cache after. -/
+def toNodeWith (c : Node.OfEoCache) (name : Nat → Option String) (t : Term) :
+    Except String Node × Node.OfEoCache :=
+  match eqLhs? t with
+  | none => (.error "internal error: unexpected assumption", c)
+  | some t =>
+    let t := nameConsts name t
+    match Node.ofEoWith c [] t with
+    | (some n, c) => (.ok n, c)
+    | (none, c) => (.error (unsupportedTerm t), c)
+
 /-! ### Annotations of quantifiers
 
 Logos's parser has no attributes (`!`: CPC has no patterns). An annotated
@@ -983,33 +994,49 @@ def readScript (input : String) (cvc5Output : Bool := false) : Except String Scr
       match toNode constName t with
       | .ok n@(.var x _) => if x == src then m.insert (constId x) n else m
       | _ => m
+  -- (one cache for all the terms read, so that they share their nodes too)
+  let mut cache : Node.OfEoCache := { consts := cmap }
   -- the annotated quantifiers
   let mut aux := assums.drop items.size
   -- (by command: the same quantifier may have other annotations elsewhere)
   let mut σs : Std.HashMap Nat (Std.HashMap Key Node) := {}
   for a in annots do
     let k := a.reads.length
-    let nodes := (aux.take k).filterMap fun t => Node.ofEo [] (nameConsts constName t) cmap
+    let mut nodes : List Node := []
+    for t in (aux.take k).reverse do
+      let (r, c) := Node.ofEoWith cache [] (nameConsts constName t)
+      cache := c
+      if let some n := r then nodes := n :: nodes
     aux := aux.drop k
     if nodes.length == k then
       if let some (q, q') := a.build nodes then
         σs := σs.insert a.item (((σs.get? a.item).getD {}).insert ⟨q⟩ q')
   let read := read.zipIdx
-  let queryOf (i : Nat) (src : String) (t : Term) : Query :=
-    ⟨src, (toNode constName t cmap).map (annotate ((σs.get? i).getD {}))⟩
-  let queries := read.filterMap fun (((k, src), t), i) =>
-    if k == .simplify then some (queryOf i src t) else none
-  let assertions := read.filterMap fun (((k, src), t), i) =>
-    if k != .assert then none
-    else some ⟨src, let t := nameConsts constName t
-      match Node.ofEo [] t cmap with
-      | some n => .ok (annotate ((σs.get? i).getD {}) n)
-      | none => .error (unsupportedTerm t)⟩
-  let declared := read.filterMap fun (((k, src), t), _) =>
-    if k != .decl then none else
-    match toNode constName t cmap with
-    | .ok n => some (src, n)
-    | .error _ => none
+  let mut queriesR : List Query := []
+  let mut assertionsR : List Assertion := []
+  let mut byItem : Std.HashMap Nat Query := {}
+  let mut declaredR : List (String × Node) := []
+  for (((k, src), t), i) in read do
+    if k == .simplify || k == .value then
+      let (r, c) := toNodeWith cache constName t
+      cache := c
+      let q : Query := ⟨src, r.map (annotate ((σs.get? i).getD {}))⟩
+      byItem := byItem.insert i q
+      if k == .simplify then queriesR := q :: queriesR
+    else if k == .assert then
+      let t := nameConsts constName t
+      let (r, c) := Node.ofEoWith cache [] t
+      cache := c
+      assertionsR := ⟨src, match r with
+        | some n => .ok (annotate ((σs.get? i).getD {}) n)
+        | none => .error (unsupportedTerm t)⟩ :: assertionsR
+    else if k == .decl then
+      let (r, c) := toNodeWith cache constName t
+      cache := c
+      if let .ok n := r then declaredR := (src, n) :: declaredR
+  let queries := queriesR.reverse
+  let assertions := assertionsR.reverse
+  let declared := declaredR.reverse
   -- the instances of parametric datatypes, as the declarations write them
   let declTypes : Std.HashMap String Sexp := ss.foldl (init := {}) fun m s => match s with
     | .expr [.atom "declare-const", .atom x, ty] => m.insert x ty
@@ -1032,8 +1059,6 @@ def readScript (input : String) (cvc5Output : Bool := false) : Except String Scr
     | _, _ => acc
   let dtNames := { dtNames with parType := fun s => (parTypes.find? (·.1 == s)).map (·.2) }
   let names : Eunoia.Names := { names with dt := dtNames }
-  let byItem : Std.HashMap Nat Query := read.foldl (init := {}) fun m (((k, src), t), i) =>
-    if k == .simplify || k == .value then m.insert i (queryOf i src t) else m
   let commands := cmds.toList.map fun
     | .inl c => c
     | .inr (true, is) => .simplify (byItem.get? (is.headD 0) |>.getD ⟨"", .error "internal error: a lost query"⟩)
