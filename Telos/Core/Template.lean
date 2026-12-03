@@ -17,6 +17,12 @@ The rules are generated from the rule specs by `scripts/gen-templates.py`
 (`Telos/Core/TemplateRules.lean`), with a proof for each that its program
 builds the equation of its patterns.
 
+A rule over sequences whose program takes the type `(Seq T)` as an argument is
+taken for strings: its type arguments are `(Seq Char)` (`TRule.tyArgs`), the
+arguments they are the type of are asked to be strings (`TRule.argTys`), and its
+right-hand side is the one for strings, as in `str-substr-empty-range`, whose
+`($seq_empty (Seq @T0))` is `""`.
+
 A rule may have premises `(= a b)`, also patterns (`TRule.premPats`). A step by
 such a rule takes certified rewrites that prove the premises (`Certified.prem`):
 Logos's soundness of the rule's step, from valid premises
@@ -76,12 +82,12 @@ instance (r : TRule) (args : List Node) (ps : List (Node × Node)) (n m : Node) 
     Decidable (r.PremOk args ps n m) := by
   unfold PremOk; infer_instance
 
-/-- The arguments as a CPC argument list. -/
-def argList (args : List Node) : CArgList := argListT (args.map Node.toEo)
+/-- The arguments as a CPC argument list, with the type arguments (`tyArgs`). -/
+def argList (r : TRule) (args : List Node) : CArgList := argListT (insertAt r.tyArgs (args.map Node.toEo))
 
 /-- `[r args]`, then, with `rev`, `symm` of it: `(= rhs lhs)`. -/
 def cmds (r : TRule) (args : List Node) (rev : Bool) : CCmdList :=
-  .cons (.step r.rule (argList args) .nil)
+  .cons (.step r.rule (r.argList args) .nil)
     (if rev then .cons (.step .symm .nil (.cons 0 .nil)) .nil else .nil)
 
 end TRule

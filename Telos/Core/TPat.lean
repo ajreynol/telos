@@ -88,6 +88,14 @@ def WfOkT : List Bool → List Term → Prop
 def idxList (k : Nat) : CIndexList :=
   (List.range k).foldr (fun i acc => .cons (Int.ofNat i) acc) .nil
 
+/-- `xs` with each `(p, t)` of `ts` inserted at position `p`, in order: the type
+arguments of a rule among its term arguments. -/
+def insertAt {α : Type} (ts : List (Nat × α)) (xs : List α) : List α :=
+  ts.foldl (fun acc (p, t) => acc.take p ++ [t] ++ acc.drop p) xs
+
+/-- The Eunoia type `(Seq Char)`, the type argument of a template rule for strings. -/
+def strTy : Term := Term.Apply (Term.UOp UserOp.Seq) (Term.UOp UserOp.Char)
+
 /-- Argument terms as a CPC argument list. -/
 def argListT : List Term → CArgList
   | [] => .nil

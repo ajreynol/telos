@@ -390,9 +390,9 @@ def cmds (r : RuleSpec) (m : PMatch) : Option CCmdList := do
 
 /-- The step under the assignment `σ` by a template rule (`TRule`), taken
 statically (`StaticProc.template`), without running Logos's checker: for rules
-without premises or type arguments. -/
+without premises. -/
 def staticStep (r : RuleSpec) (n : Node) (σ : Subst) : Option (Rw n) := do
-  if !r.premises.isEmpty || !r.typeArgs.isEmpty || r.lhs.hasBvLit then none
+  if !r.premises.isEmpty || r.lhs.hasBvLit then none
   let tr ← TRule.ofRule r.rule
   let args ← r.args.mapM fun i => match (σ[i]? : Option (Option Binding)) with
     | some (some (Binding.node c)) => some c
@@ -460,7 +460,7 @@ def premCert (p : Premise) (pf : Option PremProof) (a b : Node) : Option PremCer
 certificates (`Certified.prem`): the rule's step is not run. -/
 def premStep (r : RuleSpec) (n : Node) (mt : PMatch) : Option (Rw n) := do
   let σ := mt.1
-  if r.premises.isEmpty || !r.typeArgs.isEmpty || r.lhs.hasBvLit then none
+  if r.premises.isEmpty || r.lhs.hasBvLit then none
   let tr ← TRule.ofRule r.rule
   let args ← r.args.mapM fun i => match (σ[i]? : Option (Option Binding)) with
     | some (some (Binding.node c)) => some c

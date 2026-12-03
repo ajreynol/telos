@@ -56,6 +56,11 @@ EXCLUDE: set[str] = {
 # The kinds whose CPC nil depends on the type of the first element.
 TYPED_NIL = {"ADD", "MULT", "STRING_CONCAT"}
 
+# The translation of the type argument `(Seq Char)`.
+TY_SIMPS = (", strTy, __eo_translatable_type, __eo_to_smt_type, __smtx_type_wf, __smtx_typeof_guard, "
+            "__smtx_type_wf_component, __smtx_type_wf_rec, __smtx_inhabited_type, SmtEval.native_ite, "
+            "native_Teq")
+
 SMT_TYPE = {".integer": ".Int", ".real": ".Real", ".boolean": ".Bool", ".string": "(.Seq .Char)"}
 
 
@@ -121,10 +126,12 @@ def premise_sides(item: str) -> tuple[str, str]:
 
 
 def candidate(name: str, b: str):
-    if field(b, "typeArgs") is not None:
-        return None
+    type_args = field(b, "typeArgs")
+    type_args = [tuple(map(int, re.findall(r"\d+", t))) for t in split_top(type_args[1:-1])] if type_args else []
     prems = [premise_sides(i) for i in split_top(field(b, "premises")[1:-1])]
-    rhs = field(b, "rhs")
+    # A rule with type arguments `(Seq @T)` is taken for strings: the type
+    # argument is `(Seq Char)` and the right-hand side is the one for strings.
+    rhs = field(b, "strRhs" if type_args else "rhs")
     if rhs is None or not rhs.startswith("some "):
         return None
     lhs = field(b, "lhs")
@@ -141,16 +148,20 @@ def candidate(name: str, b: str):
         return None
     remap = lambda p: re.sub(r"\.var (\d+)", lambda m: f".var {pos[int(m.group(1))]}", p)
     tys = split_top(field(b, "varTypes")[1:-1])
+    if any(i not in pos for _, i in type_args):
+        return None
+    owners = {pos[i] for _, i in type_args}
     arg_tys = []
-    if set(re.findall(r"\.app \.(\w+)", allp)) & TYPED_NIL:
-        arg_tys = [f"some {SMT_TYPE[t[5:]]}" if t.startswith("some ") and t[5:] in SMT_TYPE else "none"
-                   for t in (tys[v] for v in args)]
+    if owners or set(re.findall(r"\.app \.(\w+)", allp)) & TYPED_NIL:
+        arg_tys = ["some (.Seq .Char)" if j in owners else
+                   f"some {SMT_TYPE[t[5:]]}" if t.startswith("some ") and t[5:] in SMT_TYPE else "none"
+                   for j, t in enumerate(tys[v] for v in args)]
         if all(t == "none" for t in arg_tys):
             arg_tys = []
     rule = field(b, "rule")[1:]
     return dict(name=name, ctor=camel(name), rule=rule, arity=len(args),
                 lhs=remap(lhs), rhs=remap(rhs), tys=arg_tys,
-                prems=[(remap(a), remap(b)) for a, b in prems])
+                prems=[(remap(a), remap(b)) for a, b in prems], ty_args=[p for p, _ in type_args])
 
 
 def masks() -> dict[str, list[str]]:
@@ -173,7 +184,13 @@ def main():
         if n in EXCLUDE or not (r := candidate(n, b)):
             continue
         mask = ms.get(r["rule"])
-        if mask is not None and (len(mask) != r["arity"] or set(mask) - {"term", "wfElem"}):
+        if mask is not None:
+            if len(mask) != r["arity"] + len(r["ty_args"]) or any(mask[p] != "type" for p in r["ty_args"]):
+                continue
+            mask = [k for j, k in enumerate(mask) if j not in r["ty_args"]]
+            if set(mask) - {"term", "wfElem"}:
+                continue
+        elif r["ty_args"]:
             continue
         r["wf"] = [k == "wfElem" for k in mask] if mask else []
         rules.append(r)
@@ -198,6 +215,10 @@ def main():
     core += ["\n/-- The SMT types the program needs of the arguments (`tysOk`). -/\n",
              "def argTys : TRule → List (Option SmtType)\n"]
     core += [f"  | .{r['ctor']} => [{', '.join(r['tys'])}]\n" for r in rules if r["tys"]]
+    core += ["  | _ => []\n\n/-- The type arguments, at their positions in the arguments: `(Seq Char)`. -/\n",
+             "def tyArgs : TRule → List (Nat × Term)\n"]
+    core += [f"  | .{r['ctor']} => [{', '.join(f'({p}, strTy)' for p in r['ty_args'])}]\n"
+             for r in rules if r["ty_args"]]
     core += ["  | _ => []\n\n/-- The premises `(= a b)`, in order. -/\n",
              "def premPats : TRule → List (TPat × TPat)\n"]
     core += [f"  | .{r['ctor']} => [{', '.join(f'({a}, {b})' for a, b in r['prems'])}]\n"
@@ -212,7 +233,8 @@ def main():
              "AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, "
              "Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, "
              "__eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, "
-             "__eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg")
+             "__eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg, "
+             "TRule.tyArgs, insertAt, strTy, __seq_empty")
     pf = [hdr, "import TelosProofs.Core.LogosFacts\nimport Telos.Core.Template\n\n",
           "/-! Each template rule's step is its patterns' equation (`TRule.prog_eq`). -/\n\n",
           "open Eo Smtm\n\nset_option linter.unusedSimpArgs false\n\nnamespace Telos.TRule\n\n"]
@@ -223,8 +245,9 @@ def main():
         pf.append(f"""theorem prog_eq_{r['ctor']} (xs : List Term) (hl : xs.length = {k})
     (hs : ∀ x ∈ xs, x ≠ .Stuck) (ht : TysOkT TRule.{r['ctor']}.argTys xs)
     (hw : WfOkT TRule.{r['ctor']}.wfArgs xs) (hT : ∀ x ∈ xs, eoHasSmtTranslation x) :
-    cmdTranslationOk (.step .{r['rule']} (argListT xs) (idxList {len(r['prems'])})) ∧
-      __eo_cmd_step_proven (provenState (TRule.{r['ctor']}.premTerms xs)) .{r['rule']} (argListT xs)
+    cmdTranslationOk (.step .{r['rule']} (argListT (insertAt TRule.{r['ctor']}.tyArgs xs)) (idxList {len(r['prems'])})) ∧
+      __eo_cmd_step_proven (provenState (TRule.{r['ctor']}.premTerms xs)) .{r['rule']}
+        (argListT (insertAt TRule.{r['ctor']}.tyArgs xs))
         (idxList {len(r['prems'])}) =
         eoApp2 UserOp.eq (TRule.{r['ctor']}.lhsPat.term xs) (TRule.{r['ctor']}.rhsPat.term xs) := by
   match xs, hl with
@@ -232,23 +255,27 @@ def main():
 """)
         for x in xs:
             pf.append(f"    have h{x} := hs {x} (by simp)\n    have t{x} := hT {x} (by simp)\n")
-        if r["wf"]:
+        if r["wf"] or r["ty_args"]:
             pf.append("    simp only [TRule.wfArgs, WfOkT] at hw\n")
             pf.append("    refine ⟨by simp_all [cmdTranslationOk, native_and_eq_true, eoHasSmtTranslation, "
-                      "argListT], ?_⟩\n")
+                      f"argListT, TRule.tyArgs, insertAt{TY_SIMPS if r['ty_args'] else ''}], ?_⟩\n")
         else:
             pf.append(f"    refine ⟨cmdTranslationOk_of_args {('⟨' + ', '.join('t' + x for x in xs) + ', trivial⟩') if xs else 'trivial'}"
                       f", ?_⟩\n")
-        pf.append(f"    show __eo_prog_{r['rule']} {' '.join(xs + ['(Proof.pf _)'] * len(r['prems']))} = _\n")
+        call = list(xs)
+        for p in r["ty_args"]:
+            call.insert(p, "strTy")
+        pf.append(f"    show __eo_prog_{r['rule']} {' '.join(call + ['(Proof.pf _)'] * len(r['prems']))} = _\n")
         pf.append(f"    unfold __eo_prog_{r['rule']}\n")
-        pf.append(f"    split <;> simp_all [{simps}]\n\n")
+        ty = ", eq_comm (a := Term.UOp UserOp.Char), __eo_mk_apply" if r["ty_args"] else ""
+        pf.append(f"    split <;> simp_all [{simps}{ty}]\n\n")
     pf.append("""/-- **A template rule's step is the equation of its patterns**, for arguments
 that are not stuck, have SMT translations, and have the types `argTys` asks. -/
 theorem prog_eq (r : TRule) (xs : List Term) (hl : xs.length = r.arity)
     (hs : ∀ x ∈ xs, x ≠ .Stuck) (ht : TysOkT r.argTys xs) (hw : WfOkT r.wfArgs xs)
     (hT : ∀ x ∈ xs, eoHasSmtTranslation x) :
-    cmdTranslationOk (.step r.rule (argListT xs) (idxList r.premPats.length)) ∧
-      __eo_cmd_step_proven (provenState (r.premTerms xs)) r.rule (argListT xs)
+    cmdTranslationOk (.step r.rule (argListT (insertAt r.tyArgs xs)) (idxList r.premPats.length)) ∧
+      __eo_cmd_step_proven (provenState (r.premTerms xs)) r.rule (argListT (insertAt r.tyArgs xs))
         (idxList r.premPats.length) =
         eoApp2 UserOp.eq (r.lhsPat.term xs) (r.rhsPat.term xs) :=
   match r with

@@ -75,6 +75,10 @@ structure RuleSpec where
   lhs : Pat
   /-- The rule's right-hand side, where telos can write it. -/
   rhs : Option Pat := none
+  /-- For a rule with type arguments `(Seq @T)`, its right-hand side when the
+  sequences are strings, where telos can write it (`($seq_empty (Seq @T))` is
+  then `""`). -/
+  strRhs : Option Pat := none
   /-- The premises, in order. Each is discharged by an `evaluate` step (and a
   `symm` step), and the rule applies when the values match. -/
   premises : List Premise

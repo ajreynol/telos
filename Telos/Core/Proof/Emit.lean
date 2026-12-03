@@ -211,7 +211,7 @@ partial def emitChainWith (X : Ext) : {n m : Node} → Certified n m → EmitM (
         let fs ← push ⟨.symm, [], [← closeChain ps[i].2.1 chb], .step⟩
         if cha.isEmpty then pure fs else push ⟨.trans, [], [← closeChain ps[i].1 cha, fs], .step⟩
       facts := facts.push f
-    let p ← push ⟨r.rule, args.map .node, facts.toList, .step⟩
+    let p ← push ⟨r.rule, insertAt (r.tyArgs.map fun (i, t) => (i, .term t)) (args.map .node), facts.toList, .step⟩
     return #[p] ++ (← emitChainWith X rest)
   | _, _, @Certified.andElim cs _ j _ c rest => do
     -- `(= true (and cs))`, then `(= (and cs) true)`, `(and cs)`, its conjunct

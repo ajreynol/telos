@@ -32,7 +32,7 @@ theorem TRule.premOk_equiv [LogosFacts] {r : TRule} {args : List Node} {ps : Lis
     rintro _ ⟨p, hm, rfl⟩
     exact (Node.equiv_iff_termEquiv _ _).1 (hps p hm)
   have hB : HasBoolType (__eo_cmd_step_proven (provenState (r.premTerms (args.map Node.toEo))) r.rule
-      (TRule.argList args) (idxList r.premPats.length)) := by
+      (r.argList args) (idxList r.premPats.length)) := by
     rw [hstep]
     have := hS.2.2.1
     rw [Node.smtTypeF_eq] at this

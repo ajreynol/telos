@@ -181,8 +181,8 @@ termination_by ws => ws.length
 /-- The rule's step, from its premises for the arguments, is the equation of
 its sides. -/
 theorem TRule.sides_step {r : TRule} {args : List Node} {n m : Node} (h : r.SidesOk args n m) :
-    cmdTranslationOk (.step r.rule (TRule.argList args) (idxList r.premPats.length)) ∧
-      __eo_cmd_step_proven (provenState (r.premTerms (args.map Node.toEo))) r.rule (TRule.argList args)
+    cmdTranslationOk (.step r.rule (r.argList args) (idxList r.premPats.length)) ∧
+      __eo_cmd_step_proven (provenState (r.premTerms (args.map Node.toEo))) r.rule (r.argList args)
         (idxList r.premPats.length) = eqFormula n m := by
   obtain ⟨hl, hr, -, ha, hi, hwf⟩ := h
   unfold TRule.lhs at hl
@@ -203,8 +203,8 @@ theorem TRule.sides_step {r : TRule} {args : List Node} {n m : Node} (h : r.Side
   · exact absurd hl (by simp)
 
 theorem TRule.step_eq {r : TRule} {args : List Node} {n m : Node} (h : r.Ok args n m) :
-    cmdTranslationOk (.step r.rule (TRule.argList args) .nil) ∧
-      __eo_cmd_step_proven CState.nil r.rule (TRule.argList args) .nil = eqFormula n m := by
+    cmdTranslationOk (.step r.rule (r.argList args) .nil) ∧
+      __eo_cmd_step_proven CState.nil r.rule (r.argList args) .nil = eqFormula n m := by
   have := TRule.sides_step h.2
   simp only [TRule.premTerms, h.1, List.map_nil, List.length_nil] at this
   exact this

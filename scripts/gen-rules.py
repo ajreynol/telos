@@ -349,6 +349,21 @@ def spec_of_rule(form, crules):
                 raise Skip("arguments are not plain variables")
             type_args.append((pos, variables[owner]))
     args_form = plain
+    # For type arguments `(Seq @T)`, the right-hand side when the sequences are
+    # strings: `($seq_empty (Seq @T))` is then `""` (`TRule.tyArgs`).
+    str_rhs = None
+    if type_args and rhs is None:
+        seq_tys = [declared[v] for v in variables if variables[v] in {i for _, i in type_args}]
+        if all(isinstance(t, list) and len(t) == 2 and t[0] == "Seq" for t in seq_tys):
+            empties = [["$seq_empty", t] for t in seq_tys]
+            def to_str(t):
+                if t in empties:
+                    return '""'
+                return [to_str(x) for x in t] if isinstance(t, list) else t
+            try:
+                str_rhs = pat(to_str(concl[2]), None, True)
+            except Skip:
+                str_rhs = None
     premises = []
     bound = set(re.findall(r"\.(?:listVar|var) (\d+)", lhs))
     for prem in attrs.get(":premises", []) or []:
@@ -378,6 +393,7 @@ def spec_of_rule(form, crules):
         + (f"    typeArgs := [{', '.join(f'({p}, {i})' for p, i in type_args)}],\n" if type_args else "")
         + f"    lhs := {lhs},\n"
         + (f"    rhs := some ({rhs}),\n" if rhs else "")
+        + (f"    strRhs := some ({str_rhs}),\n" if str_rhs else "")
         + f"    premises := [{', '.join(premises)}],\n"
         f"    varTypes := [{', '.join('some .' + t if t else 'none' for t in var_types)}] }}"
     )
