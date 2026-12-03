@@ -21,7 +21,7 @@ theorem prog_eq_arithDivTotalZeroReal (xs : List Term) (hl : xs.length = 1)
   | [x0], _ =>
     have hx0 := hs x0 (by simp)
     have tx0 := hT x0 (by simp)
-    refine ⟨by exact ⟨tx0, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, trivial⟩, ?_⟩
     show __eo_prog_arith_div_total_zero_real x0 = _
     unfold __eo_prog_arith_div_total_zero_real
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -37,7 +37,7 @@ theorem prog_eq_arithDivTotalZeroInt (xs : List Term) (hl : xs.length = 1)
   | [x0], _ =>
     have hx0 := hs x0 (by simp)
     have tx0 := hT x0 (by simp)
-    refine ⟨by exact ⟨tx0, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, trivial⟩, ?_⟩
     show __eo_prog_arith_div_total_zero_int x0 = _
     unfold __eo_prog_arith_div_total_zero_int
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -55,7 +55,7 @@ theorem prog_eq_arithIntDivTotal (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_arith_int_div_total x0 x1 (Proof.pf _) = _
     unfold __eo_prog_arith_int_div_total
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -71,7 +71,7 @@ theorem prog_eq_arithIntDivTotalOne (xs : List Term) (hl : xs.length = 1)
   | [x0], _ =>
     have hx0 := hs x0 (by simp)
     have tx0 := hT x0 (by simp)
-    refine ⟨by exact ⟨tx0, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, trivial⟩, ?_⟩
     show __eo_prog_arith_int_div_total_one x0 = _
     unfold __eo_prog_arith_int_div_total_one
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -87,7 +87,7 @@ theorem prog_eq_arithIntDivTotalZero (xs : List Term) (hl : xs.length = 1)
   | [x0], _ =>
     have hx0 := hs x0 (by simp)
     have tx0 := hT x0 (by simp)
-    refine ⟨by exact ⟨tx0, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, trivial⟩, ?_⟩
     show __eo_prog_arith_int_div_total_zero x0 = _
     unfold __eo_prog_arith_int_div_total_zero
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -105,7 +105,7 @@ theorem prog_eq_arithIntDivTotalNeg (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_arith_int_div_total_neg x0 x1 (Proof.pf _) = _
     unfold __eo_prog_arith_int_div_total_neg
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -123,7 +123,7 @@ theorem prog_eq_arithIntModTotal (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_arith_int_mod_total x0 x1 (Proof.pf _) = _
     unfold __eo_prog_arith_int_mod_total
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -139,7 +139,7 @@ theorem prog_eq_arithIntModTotalOne (xs : List Term) (hl : xs.length = 1)
   | [x0], _ =>
     have hx0 := hs x0 (by simp)
     have tx0 := hT x0 (by simp)
-    refine ⟨by exact ⟨tx0, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, trivial⟩, ?_⟩
     show __eo_prog_arith_int_mod_total_one x0 = _
     unfold __eo_prog_arith_int_mod_total_one
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -155,7 +155,7 @@ theorem prog_eq_arithIntModTotalZero (xs : List Term) (hl : xs.length = 1)
   | [x0], _ =>
     have hx0 := hs x0 (by simp)
     have tx0 := hT x0 (by simp)
-    refine ⟨by exact ⟨tx0, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, trivial⟩, ?_⟩
     show __eo_prog_arith_int_mod_total_zero x0 = _
     unfold __eo_prog_arith_int_mod_total_zero
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -173,7 +173,7 @@ theorem prog_eq_arithIntModTotalNeg (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_arith_int_mod_total_neg x0 x1 (Proof.pf _) = _
     unfold __eo_prog_arith_int_mod_total_neg
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -191,7 +191,7 @@ theorem prog_eq_arithIntDivTotalOverMod (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_arith_int_div_total_over_mod x0 x1 = _
     unfold __eo_prog_arith_int_div_total_over_mod
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -209,7 +209,7 @@ theorem prog_eq_arithElimGt (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_arith_elim_gt x0 x1 = _
     unfold __eo_prog_arith_elim_gt
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -227,7 +227,7 @@ theorem prog_eq_arithElimLt (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_arith_elim_lt x0 x1 = _
     unfold __eo_prog_arith_elim_lt
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -245,7 +245,7 @@ theorem prog_eq_arithElimIntGt (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_arith_elim_int_gt x0 x1 = _
     unfold __eo_prog_arith_elim_int_gt
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -263,7 +263,7 @@ theorem prog_eq_arithElimIntLt (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_arith_elim_int_lt x0 x1 = _
     unfold __eo_prog_arith_elim_int_lt
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -281,7 +281,7 @@ theorem prog_eq_arithElimLeq (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_arith_elim_leq x0 x1 = _
     unfold __eo_prog_arith_elim_leq
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -299,7 +299,7 @@ theorem prog_eq_arithLeqNorm (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_arith_leq_norm x0 x1 = _
     unfold __eo_prog_arith_leq_norm
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -317,7 +317,7 @@ theorem prog_eq_arithGeqTighten (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_arith_geq_tighten x0 x1 = _
     unfold __eo_prog_arith_geq_tighten
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -335,7 +335,7 @@ theorem prog_eq_arithGeqNorm1Int (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_arith_geq_norm1_int x0 x1 = _
     unfold __eo_prog_arith_geq_norm1_int
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -353,7 +353,7 @@ theorem prog_eq_arithGeqNorm1Real (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_arith_geq_norm1_real x0 x1 = _
     unfold __eo_prog_arith_geq_norm1_real
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -371,7 +371,7 @@ theorem prog_eq_arithEqElimReal (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_arith_eq_elim_real x0 x1 = _
     unfold __eo_prog_arith_eq_elim_real
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -389,7 +389,7 @@ theorem prog_eq_arithEqElimInt (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_arith_eq_elim_int x0 x1 = _
     unfold __eo_prog_arith_eq_elim_int
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -405,7 +405,7 @@ theorem prog_eq_arithToIntElimToReal (xs : List Term) (hl : xs.length = 1)
   | [x0], _ =>
     have hx0 := hs x0 (by simp)
     have tx0 := hT x0 (by simp)
-    refine ⟨by exact ⟨tx0, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, trivial⟩, ?_⟩
     show __eo_prog_arith_to_int_elim_to_real x0 = _
     unfold __eo_prog_arith_to_int_elim_to_real
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -421,7 +421,7 @@ theorem prog_eq_arithIsIntElimToReal (xs : List Term) (hl : xs.length = 1)
   | [x0], _ =>
     have hx0 := hs x0 (by simp)
     have tx0 := hT x0 (by simp)
-    refine ⟨by exact ⟨tx0, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, trivial⟩, ?_⟩
     show __eo_prog_arith_is_int_elim_to_real x0 = _
     unfold __eo_prog_arith_is_int_elim_to_real
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -439,7 +439,7 @@ theorem prog_eq_arithDivIntToReal (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_arith_div_int_to_real x0 x1 = _
     unfold __eo_prog_arith_div_int_to_real
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -457,7 +457,7 @@ theorem prog_eq_arithDivTotalIntToReal (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_arith_div_total_int_to_real x0 x1 = _
     unfold __eo_prog_arith_div_total_int_to_real
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -475,7 +475,7 @@ theorem prog_eq_arithModOverMod1 (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_arith_mod_over_mod_1 x0 x1 (Proof.pf _) = _
     unfold __eo_prog_arith_mod_over_mod_1
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -493,7 +493,7 @@ theorem prog_eq_arithDivisibleElim (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_arith_divisible_elim x0 x1 (Proof.pf _) = _
     unfold __eo_prog_arith_divisible_elim
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -511,7 +511,7 @@ theorem prog_eq_arithAbsEq (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_arith_abs_eq x0 x1 = _
     unfold __eo_prog_arith_abs_eq
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -529,7 +529,7 @@ theorem prog_eq_arithAbsIntGt (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_arith_abs_int_gt x0 x1 = _
     unfold __eo_prog_arith_abs_int_gt
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -547,7 +547,7 @@ theorem prog_eq_arithAbsRealGt (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_arith_abs_real_gt x0 x1 = _
     unfold __eo_prog_arith_abs_real_gt
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -569,7 +569,7 @@ theorem prog_eq_arithGeqIteLift (xs : List Term) (hl : xs.length = 4)
     have tx2 := hT x2 (by simp)
     have hx3 := hs x3 (by simp)
     have tx3 := hT x3 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, tx3, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, tx3, trivial⟩, ?_⟩
     show __eo_prog_arith_geq_ite_lift x0 x1 x2 x3 = _
     unfold __eo_prog_arith_geq_ite_lift
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -591,7 +591,7 @@ theorem prog_eq_arithLeqIteLift (xs : List Term) (hl : xs.length = 4)
     have tx2 := hT x2 (by simp)
     have hx3 := hs x3 (by simp)
     have tx3 := hT x3 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, tx3, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, tx3, trivial⟩, ?_⟩
     show __eo_prog_arith_leq_ite_lift x0 x1 x2 x3 = _
     unfold __eo_prog_arith_leq_ite_lift
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -609,7 +609,7 @@ theorem prog_eq_arithMinLt1 (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_arith_min_lt1 x0 x1 = _
     unfold __eo_prog_arith_min_lt1
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -627,7 +627,7 @@ theorem prog_eq_arithMinLt2 (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_arith_min_lt2 x0 x1 = _
     unfold __eo_prog_arith_min_lt2
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -645,7 +645,7 @@ theorem prog_eq_arithMaxGeq1 (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_arith_max_geq1 x0 x1 = _
     unfold __eo_prog_arith_max_geq1
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -663,7 +663,7 @@ theorem prog_eq_arithMaxGeq2 (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_arith_max_geq2 x0 x1 = _
     unfold __eo_prog_arith_max_geq2
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -683,7 +683,7 @@ theorem prog_eq_arrayReadOverWrite (xs : List Term) (hl : xs.length = 3)
     have tx1 := hT x1 (by simp)
     have hx2 := hs x2 (by simp)
     have tx2 := hT x2 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
     show __eo_prog_array_read_over_write x0 x1 x2 = _
     unfold __eo_prog_array_read_over_write
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -705,7 +705,7 @@ theorem prog_eq_arrayReadOverWrite2 (xs : List Term) (hl : xs.length = 4)
     have tx2 := hT x2 (by simp)
     have hx3 := hs x3 (by simp)
     have tx3 := hT x3 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, tx3, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, tx3, trivial⟩, ?_⟩
     show __eo_prog_array_read_over_write2 x0 x1 x2 x3 (Proof.pf _) = _
     unfold __eo_prog_array_read_over_write2
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -727,7 +727,7 @@ theorem prog_eq_arrayStoreOverwrite (xs : List Term) (hl : xs.length = 4)
     have tx2 := hT x2 (by simp)
     have hx3 := hs x3 (by simp)
     have tx3 := hT x3 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, tx3, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, tx3, trivial⟩, ?_⟩
     show __eo_prog_array_store_overwrite x0 x1 x2 x3 = _
     unfold __eo_prog_array_store_overwrite
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -745,7 +745,7 @@ theorem prog_eq_arrayStoreSelf (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_array_store_self x0 x1 = _
     unfold __eo_prog_array_store_self
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -767,7 +767,7 @@ theorem prog_eq_arrayReadOverWriteSplit (xs : List Term) (hl : xs.length = 4)
     have tx2 := hT x2 (by simp)
     have hx3 := hs x3 (by simp)
     have tx3 := hT x3 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, tx3, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, tx3, trivial⟩, ?_⟩
     show __eo_prog_array_read_over_write_split x0 x1 x2 x3 = _
     unfold __eo_prog_array_read_over_write_split
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -791,7 +791,7 @@ theorem prog_eq_arrayStoreSwap (xs : List Term) (hl : xs.length = 5)
     have tx3 := hT x3 (by simp)
     have hx4 := hs x4 (by simp)
     have tx4 := hT x4 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, tx3, tx4, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, tx3, tx4, trivial⟩, ?_⟩
     show __eo_prog_array_store_swap x0 x1 x2 x3 x4 (Proof.pf _) = _
     unfold __eo_prog_array_store_swap
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -807,7 +807,7 @@ theorem prog_eq_boolDoubleNotElim (xs : List Term) (hl : xs.length = 1)
   | [x0], _ =>
     have hx0 := hs x0 (by simp)
     have tx0 := hT x0 (by simp)
-    refine ⟨by exact ⟨tx0, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, trivial⟩, ?_⟩
     show __eo_prog_bool_double_not_elim x0 = _
     unfold __eo_prog_bool_double_not_elim
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -823,7 +823,7 @@ theorem prog_eq_boolNotTrue (xs : List Term) (hl : xs.length = 1)
   | [x0], _ =>
     have hx0 := hs x0 (by simp)
     have tx0 := hT x0 (by simp)
-    refine ⟨by exact ⟨tx0, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, trivial⟩, ?_⟩
     show __eo_prog_bool_not_true x0 (Proof.pf _) = _
     unfold __eo_prog_bool_not_true
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -839,7 +839,7 @@ theorem prog_eq_boolNotFalse (xs : List Term) (hl : xs.length = 1)
   | [x0], _ =>
     have hx0 := hs x0 (by simp)
     have tx0 := hT x0 (by simp)
-    refine ⟨by exact ⟨tx0, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, trivial⟩, ?_⟩
     show __eo_prog_bool_not_false x0 (Proof.pf _) = _
     unfold __eo_prog_bool_not_false
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -855,7 +855,7 @@ theorem prog_eq_boolEqTrue (xs : List Term) (hl : xs.length = 1)
   | [x0], _ =>
     have hx0 := hs x0 (by simp)
     have tx0 := hT x0 (by simp)
-    refine ⟨by exact ⟨tx0, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, trivial⟩, ?_⟩
     show __eo_prog_bool_eq_true x0 = _
     unfold __eo_prog_bool_eq_true
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -871,7 +871,7 @@ theorem prog_eq_boolEqFalse (xs : List Term) (hl : xs.length = 1)
   | [x0], _ =>
     have hx0 := hs x0 (by simp)
     have tx0 := hT x0 (by simp)
-    refine ⟨by exact ⟨tx0, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, trivial⟩, ?_⟩
     show __eo_prog_bool_eq_false x0 = _
     unfold __eo_prog_bool_eq_false
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -887,7 +887,7 @@ theorem prog_eq_boolEqNrefl (xs : List Term) (hl : xs.length = 1)
   | [x0], _ =>
     have hx0 := hs x0 (by simp)
     have tx0 := hT x0 (by simp)
-    refine ⟨by exact ⟨tx0, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, trivial⟩, ?_⟩
     show __eo_prog_bool_eq_nrefl x0 = _
     unfold __eo_prog_bool_eq_nrefl
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -903,7 +903,7 @@ theorem prog_eq_boolImplFalse1 (xs : List Term) (hl : xs.length = 1)
   | [x0], _ =>
     have hx0 := hs x0 (by simp)
     have tx0 := hT x0 (by simp)
-    refine ⟨by exact ⟨tx0, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, trivial⟩, ?_⟩
     show __eo_prog_bool_impl_false1 x0 = _
     unfold __eo_prog_bool_impl_false1
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -919,7 +919,7 @@ theorem prog_eq_boolImplFalse2 (xs : List Term) (hl : xs.length = 1)
   | [x0], _ =>
     have hx0 := hs x0 (by simp)
     have tx0 := hT x0 (by simp)
-    refine ⟨by exact ⟨tx0, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, trivial⟩, ?_⟩
     show __eo_prog_bool_impl_false2 x0 = _
     unfold __eo_prog_bool_impl_false2
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -935,7 +935,7 @@ theorem prog_eq_boolImplTrue1 (xs : List Term) (hl : xs.length = 1)
   | [x0], _ =>
     have hx0 := hs x0 (by simp)
     have tx0 := hT x0 (by simp)
-    refine ⟨by exact ⟨tx0, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, trivial⟩, ?_⟩
     show __eo_prog_bool_impl_true1 x0 = _
     unfold __eo_prog_bool_impl_true1
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -951,7 +951,7 @@ theorem prog_eq_boolImplTrue2 (xs : List Term) (hl : xs.length = 1)
   | [x0], _ =>
     have hx0 := hs x0 (by simp)
     have tx0 := hT x0 (by simp)
-    refine ⟨by exact ⟨tx0, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, trivial⟩, ?_⟩
     show __eo_prog_bool_impl_true2 x0 = _
     unfold __eo_prog_bool_impl_true2
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -969,7 +969,7 @@ theorem prog_eq_boolImplElim (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_bool_impl_elim x0 x1 = _
     unfold __eo_prog_bool_impl_elim
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -987,7 +987,7 @@ theorem prog_eq_boolDualImplEq (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_bool_dual_impl_eq x0 x1 = _
     unfold __eo_prog_bool_dual_impl_eq
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -1005,7 +1005,7 @@ theorem prog_eq_boolImpliesDeMorgan (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_bool_implies_de_morgan x0 x1 = _
     unfold __eo_prog_bool_implies_de_morgan
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -1021,7 +1021,7 @@ theorem prog_eq_boolXorRefl (xs : List Term) (hl : xs.length = 1)
   | [x0], _ =>
     have hx0 := hs x0 (by simp)
     have tx0 := hT x0 (by simp)
-    refine ⟨by exact ⟨tx0, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, trivial⟩, ?_⟩
     show __eo_prog_bool_xor_refl x0 = _
     unfold __eo_prog_bool_xor_refl
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -1037,7 +1037,7 @@ theorem prog_eq_boolXorNrefl (xs : List Term) (hl : xs.length = 1)
   | [x0], _ =>
     have hx0 := hs x0 (by simp)
     have tx0 := hT x0 (by simp)
-    refine ⟨by exact ⟨tx0, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, trivial⟩, ?_⟩
     show __eo_prog_bool_xor_nrefl x0 = _
     unfold __eo_prog_bool_xor_nrefl
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -1053,7 +1053,7 @@ theorem prog_eq_boolXorFalse (xs : List Term) (hl : xs.length = 1)
   | [x0], _ =>
     have hx0 := hs x0 (by simp)
     have tx0 := hT x0 (by simp)
-    refine ⟨by exact ⟨tx0, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, trivial⟩, ?_⟩
     show __eo_prog_bool_xor_false x0 = _
     unfold __eo_prog_bool_xor_false
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -1069,7 +1069,7 @@ theorem prog_eq_boolXorTrue (xs : List Term) (hl : xs.length = 1)
   | [x0], _ =>
     have hx0 := hs x0 (by simp)
     have tx0 := hT x0 (by simp)
-    refine ⟨by exact ⟨tx0, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, trivial⟩, ?_⟩
     show __eo_prog_bool_xor_true x0 = _
     unfold __eo_prog_bool_xor_true
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -1087,7 +1087,7 @@ theorem prog_eq_boolXorComm (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_bool_xor_comm x0 x1 = _
     unfold __eo_prog_bool_xor_comm
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -1105,7 +1105,7 @@ theorem prog_eq_boolXorElim (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_bool_xor_elim x0 x1 = _
     unfold __eo_prog_bool_xor_elim
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -1123,7 +1123,7 @@ theorem prog_eq_boolNotXorElim (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_bool_not_xor_elim x0 x1 = _
     unfold __eo_prog_bool_not_xor_elim
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -1141,7 +1141,7 @@ theorem prog_eq_boolNotEqElim1 (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_bool_not_eq_elim1 x0 x1 = _
     unfold __eo_prog_bool_not_eq_elim1
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -1159,7 +1159,7 @@ theorem prog_eq_boolNotEqElim2 (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_bool_not_eq_elim2 x0 x1 = _
     unfold __eo_prog_bool_not_eq_elim2
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -1179,7 +1179,7 @@ theorem prog_eq_iteNegBranch (xs : List Term) (hl : xs.length = 3)
     have tx1 := hT x1 (by simp)
     have hx2 := hs x2 (by simp)
     have tx2 := hT x2 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
     show __eo_prog_ite_neg_branch x0 x1 x2 (Proof.pf _) = _
     unfold __eo_prog_ite_neg_branch
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -1197,7 +1197,7 @@ theorem prog_eq_iteThenTrue (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_ite_then_true x0 x1 = _
     unfold __eo_prog_ite_then_true
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -1215,7 +1215,7 @@ theorem prog_eq_iteElseFalse (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_ite_else_false x0 x1 = _
     unfold __eo_prog_ite_else_false
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -1233,7 +1233,7 @@ theorem prog_eq_iteThenFalse (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_ite_then_false x0 x1 = _
     unfold __eo_prog_ite_then_false
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -1251,7 +1251,7 @@ theorem prog_eq_iteElseTrue (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_ite_else_true x0 x1 = _
     unfold __eo_prog_ite_else_true
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -1269,7 +1269,7 @@ theorem prog_eq_iteThenLookaheadSelf (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_ite_then_lookahead_self x0 x1 = _
     unfold __eo_prog_ite_then_lookahead_self
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -1287,7 +1287,7 @@ theorem prog_eq_iteElseLookaheadSelf (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_ite_else_lookahead_self x0 x1 = _
     unfold __eo_prog_ite_else_lookahead_self
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -1305,7 +1305,7 @@ theorem prog_eq_iteThenLookaheadNotSelf (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_ite_then_lookahead_not_self x0 x1 = _
     unfold __eo_prog_ite_then_lookahead_not_self
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -1323,7 +1323,7 @@ theorem prog_eq_iteElseLookaheadNotSelf (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_ite_else_lookahead_not_self x0 x1 = _
     unfold __eo_prog_ite_else_lookahead_not_self
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -1343,7 +1343,7 @@ theorem prog_eq_iteExpand (xs : List Term) (hl : xs.length = 3)
     have tx1 := hT x1 (by simp)
     have hx2 := hs x2 (by simp)
     have tx2 := hT x2 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
     show __eo_prog_ite_expand x0 x1 x2 = _
     unfold __eo_prog_ite_expand
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -1363,7 +1363,7 @@ theorem prog_eq_boolNotIteElim (xs : List Term) (hl : xs.length = 3)
     have tx1 := hT x1 (by simp)
     have hx2 := hs x2 (by simp)
     have tx2 := hT x2 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
     show __eo_prog_bool_not_ite_elim x0 x1 x2 = _
     unfold __eo_prog_bool_not_ite_elim
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -1381,7 +1381,7 @@ theorem prog_eq_iteTrueCond (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_ite_true_cond x0 x1 = _
     unfold __eo_prog_ite_true_cond
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -1399,7 +1399,7 @@ theorem prog_eq_iteFalseCond (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_ite_false_cond x0 x1 = _
     unfold __eo_prog_ite_false_cond
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -1419,7 +1419,7 @@ theorem prog_eq_iteNotCond (xs : List Term) (hl : xs.length = 3)
     have tx1 := hT x1 (by simp)
     have hx2 := hs x2 (by simp)
     have tx2 := hT x2 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
     show __eo_prog_ite_not_cond x0 x1 x2 = _
     unfold __eo_prog_ite_not_cond
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -1437,7 +1437,7 @@ theorem prog_eq_iteEqBranch (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_ite_eq_branch x0 x1 = _
     unfold __eo_prog_ite_eq_branch
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -1459,7 +1459,7 @@ theorem prog_eq_iteThenLookahead (xs : List Term) (hl : xs.length = 4)
     have tx2 := hT x2 (by simp)
     have hx3 := hs x3 (by simp)
     have tx3 := hT x3 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, tx3, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, tx3, trivial⟩, ?_⟩
     show __eo_prog_ite_then_lookahead x0 x1 x2 x3 = _
     unfold __eo_prog_ite_then_lookahead
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -1481,7 +1481,7 @@ theorem prog_eq_iteElseLookahead (xs : List Term) (hl : xs.length = 4)
     have tx2 := hT x2 (by simp)
     have hx3 := hs x3 (by simp)
     have tx3 := hT x3 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, tx3, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, tx3, trivial⟩, ?_⟩
     show __eo_prog_ite_else_lookahead x0 x1 x2 x3 = _
     unfold __eo_prog_ite_else_lookahead
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -1503,7 +1503,7 @@ theorem prog_eq_iteThenNegLookahead (xs : List Term) (hl : xs.length = 4)
     have tx2 := hT x2 (by simp)
     have hx3 := hs x3 (by simp)
     have tx3 := hT x3 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, tx3, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, tx3, trivial⟩, ?_⟩
     show __eo_prog_ite_then_neg_lookahead x0 x1 x2 x3 = _
     unfold __eo_prog_ite_then_neg_lookahead
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -1525,7 +1525,7 @@ theorem prog_eq_iteElseNegLookahead (xs : List Term) (hl : xs.length = 4)
     have tx2 := hT x2 (by simp)
     have hx3 := hs x3 (by simp)
     have tx3 := hT x3 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, tx3, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, tx3, trivial⟩, ?_⟩
     show __eo_prog_ite_else_neg_lookahead x0 x1 x2 x3 = _
     unfold __eo_prog_ite_else_neg_lookahead
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -1543,7 +1543,7 @@ theorem prog_eq_bvCommutativeComp (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_bv_commutative_comp x0 x1 = _
     unfold __eo_prog_bv_commutative_comp
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -1559,7 +1559,7 @@ theorem prog_eq_bvNotNeq (xs : List Term) (hl : xs.length = 1)
   | [x0], _ =>
     have hx0 := hs x0 (by simp)
     have tx0 := hT x0 (by simp)
-    refine ⟨by exact ⟨tx0, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, trivial⟩, ?_⟩
     show __eo_prog_bv_not_neq x0 (Proof.pf _) = _
     unfold __eo_prog_bv_not_neq
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -1577,7 +1577,7 @@ theorem prog_eq_bvEqNotSolve (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_bv_eq_not_solve x0 x1 = _
     unfold __eo_prog_bv_eq_not_solve
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -1595,7 +1595,7 @@ theorem prog_eq_bvUgtEliminate (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_bv_ugt_eliminate x0 x1 = _
     unfold __eo_prog_bv_ugt_eliminate
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -1613,7 +1613,7 @@ theorem prog_eq_bvUgeEliminate (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_bv_uge_eliminate x0 x1 = _
     unfold __eo_prog_bv_uge_eliminate
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -1631,7 +1631,7 @@ theorem prog_eq_bvSgtEliminate (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_bv_sgt_eliminate x0 x1 = _
     unfold __eo_prog_bv_sgt_eliminate
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -1649,7 +1649,7 @@ theorem prog_eq_bvSgeEliminate (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_bv_sge_eliminate x0 x1 = _
     unfold __eo_prog_bv_sge_eliminate
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -1667,7 +1667,7 @@ theorem prog_eq_bvSleEliminate (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_bv_sle_eliminate x0 x1 = _
     unfold __eo_prog_bv_sle_eliminate
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -1685,7 +1685,7 @@ theorem prog_eq_bvUleEliminate (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_bv_ule_eliminate x0 x1 = _
     unfold __eo_prog_bv_ule_eliminate
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -1703,7 +1703,7 @@ theorem prog_eq_bvIteEqualChildren (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_bv_ite_equal_children x0 x1 = _
     unfold __eo_prog_bv_ite_equal_children
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -1725,7 +1725,7 @@ theorem prog_eq_bvIteEqualCond1 (xs : List Term) (hl : xs.length = 4)
     have tx2 := hT x2 (by simp)
     have hx3 := hs x3 (by simp)
     have tx3 := hT x3 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, tx3, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, tx3, trivial⟩, ?_⟩
     show __eo_prog_bv_ite_equal_cond_1 x0 x1 x2 x3 = _
     unfold __eo_prog_bv_ite_equal_cond_1
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -1747,7 +1747,7 @@ theorem prog_eq_bvIteEqualCond2 (xs : List Term) (hl : xs.length = 4)
     have tx2 := hT x2 (by simp)
     have hx3 := hs x3 (by simp)
     have tx3 := hT x3 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, tx3, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, tx3, trivial⟩, ?_⟩
     show __eo_prog_bv_ite_equal_cond_2 x0 x1 x2 x3 = _
     unfold __eo_prog_bv_ite_equal_cond_2
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -1771,7 +1771,7 @@ theorem prog_eq_bvIteEqualCond3 (xs : List Term) (hl : xs.length = 5)
     have tx3 := hT x3 (by simp)
     have hx4 := hs x4 (by simp)
     have tx4 := hT x4 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, tx3, tx4, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, tx3, tx4, trivial⟩, ?_⟩
     show __eo_prog_bv_ite_equal_cond_3 x0 x1 x2 x3 x4 = _
     unfold __eo_prog_bv_ite_equal_cond_3
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -1787,7 +1787,7 @@ theorem prog_eq_bvNotIdemp (xs : List Term) (hl : xs.length = 1)
   | [x0], _ =>
     have hx0 := hs x0 (by simp)
     have tx0 := hT x0 (by simp)
-    refine ⟨by exact ⟨tx0, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, trivial⟩, ?_⟩
     show __eo_prog_bv_not_idemp x0 = _
     unfold __eo_prog_bv_not_idemp
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -1803,7 +1803,7 @@ theorem prog_eq_bvUltSelf (xs : List Term) (hl : xs.length = 1)
   | [x0], _ =>
     have hx0 := hs x0 (by simp)
     have tx0 := hT x0 (by simp)
-    refine ⟨by exact ⟨tx0, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, trivial⟩, ?_⟩
     show __eo_prog_bv_ult_self x0 = _
     unfold __eo_prog_bv_ult_self
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -1819,7 +1819,7 @@ theorem prog_eq_bvLtSelf (xs : List Term) (hl : xs.length = 1)
   | [x0], _ =>
     have hx0 := hs x0 (by simp)
     have tx0 := hT x0 (by simp)
-    refine ⟨by exact ⟨tx0, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, trivial⟩, ?_⟩
     show __eo_prog_bv_lt_self x0 = _
     unfold __eo_prog_bv_lt_self
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -1835,7 +1835,7 @@ theorem prog_eq_bvUleSelf (xs : List Term) (hl : xs.length = 1)
   | [x0], _ =>
     have hx0 := hs x0 (by simp)
     have tx0 := hT x0 (by simp)
-    refine ⟨by exact ⟨tx0, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, trivial⟩, ?_⟩
     show __eo_prog_bv_ule_self x0 = _
     unfold __eo_prog_bv_ule_self
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -1851,7 +1851,7 @@ theorem prog_eq_bvSleSelf (xs : List Term) (hl : xs.length = 1)
   | [x0], _ =>
     have hx0 := hs x0 (by simp)
     have tx0 := hT x0 (by simp)
-    refine ⟨by exact ⟨tx0, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, trivial⟩, ?_⟩
     show __eo_prog_bv_sle_self x0 = _
     unfold __eo_prog_bv_sle_self
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -1869,7 +1869,7 @@ theorem prog_eq_bvNotUlt (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_bv_not_ult x0 x1 = _
     unfold __eo_prog_bv_not_ult
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -1888,7 +1888,7 @@ theorem prog_eq_setsMemberSingleton (xs : List Term) (hl : xs.length = 2)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
     simp only [TRule.wfArgs, WfOkT] at hw
-    refine ⟨by simp_all [cmdTranslationOk, cArgListTranslationOkMask, argTranslationOkMasked, argListT], ?_⟩
+    refine ⟨by simp_all [cmdTranslationOk, native_and_eq_true, eoHasSmtTranslation, argListT], ?_⟩
     show __eo_prog_sets_member_singleton x0 x1 = _
     unfold __eo_prog_sets_member_singleton
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -1906,7 +1906,7 @@ theorem prog_eq_setsSubsetElim (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_sets_subset_elim x0 x1 = _
     unfold __eo_prog_sets_subset_elim
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -1924,7 +1924,7 @@ theorem prog_eq_setsInsertElim (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_sets_insert_elim x0 x1 = _
     unfold __eo_prog_sets_insert_elim
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -1942,7 +1942,7 @@ theorem prog_eq_setsUnionComm (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_sets_union_comm x0 x1 = _
     unfold __eo_prog_sets_union_comm
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -1960,7 +1960,7 @@ theorem prog_eq_setsInterComm (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_sets_inter_comm x0 x1 = _
     unfold __eo_prog_sets_inter_comm
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -1980,7 +1980,7 @@ theorem prog_eq_setsInterMember (xs : List Term) (hl : xs.length = 3)
     have tx1 := hT x1 (by simp)
     have hx2 := hs x2 (by simp)
     have tx2 := hT x2 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
     show __eo_prog_sets_inter_member x0 x1 x2 = _
     unfold __eo_prog_sets_inter_member
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -2000,7 +2000,7 @@ theorem prog_eq_setsMinusMember (xs : List Term) (hl : xs.length = 3)
     have tx1 := hT x1 (by simp)
     have hx2 := hs x2 (by simp)
     have tx2 := hT x2 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
     show __eo_prog_sets_minus_member x0 x1 x2 = _
     unfold __eo_prog_sets_minus_member
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -2020,7 +2020,7 @@ theorem prog_eq_setsUnionMember (xs : List Term) (hl : xs.length = 3)
     have tx1 := hT x1 (by simp)
     have hx2 := hs x2 (by simp)
     have tx2 := hT x2 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
     show __eo_prog_sets_union_member x0 x1 x2 = _
     unfold __eo_prog_sets_union_member
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -2037,7 +2037,7 @@ theorem prog_eq_setsChooseSingleton (xs : List Term) (hl : xs.length = 1)
     have hx0 := hs x0 (by simp)
     have tx0 := hT x0 (by simp)
     simp only [TRule.wfArgs, WfOkT] at hw
-    refine ⟨by simp_all [cmdTranslationOk, cArgListTranslationOkMask, argTranslationOkMasked, argListT], ?_⟩
+    refine ⟨by simp_all [cmdTranslationOk, native_and_eq_true, eoHasSmtTranslation, argListT], ?_⟩
     show __eo_prog_sets_choose_singleton x0 = _
     unfold __eo_prog_sets_choose_singleton
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -2053,7 +2053,7 @@ theorem prog_eq_setsUnionSelf (xs : List Term) (hl : xs.length = 1)
   | [x0], _ =>
     have hx0 := hs x0 (by simp)
     have tx0 := hT x0 (by simp)
-    refine ⟨by exact ⟨tx0, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, trivial⟩, ?_⟩
     show __eo_prog_sets_union_self x0 = _
     unfold __eo_prog_sets_union_self
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -2069,7 +2069,7 @@ theorem prog_eq_setsInterSelf (xs : List Term) (hl : xs.length = 1)
   | [x0], _ =>
     have hx0 := hs x0 (by simp)
     have tx0 := hT x0 (by simp)
-    refine ⟨by exact ⟨tx0, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, trivial⟩, ?_⟩
     show __eo_prog_sets_inter_self x0 = _
     unfold __eo_prog_sets_inter_self
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -2085,7 +2085,7 @@ theorem prog_eq_setsIsSingletonElim (xs : List Term) (hl : xs.length = 1)
   | [x0], _ =>
     have hx0 := hs x0 (by simp)
     have tx0 := hT x0 (by simp)
-    refine ⟨by exact ⟨tx0, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, trivial⟩, ?_⟩
     show __eo_prog_sets_is_singleton_elim x0 = _
     unfold __eo_prog_sets_is_singleton_elim
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -2103,7 +2103,7 @@ theorem prog_eq_strEqCtnFullFalse1 (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_str_eq_ctn_full_false1 x0 x1 (Proof.pf _) = _
     unfold __eo_prog_str_eq_ctn_full_false1
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -2121,7 +2121,7 @@ theorem prog_eq_strEqCtnFullFalse2 (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_str_eq_ctn_full_false2 x0 x1 (Proof.pf _) = _
     unfold __eo_prog_str_eq_ctn_full_false2
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -2139,7 +2139,7 @@ theorem prog_eq_strEqLenFalse (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_str_eq_len_false x0 x1 (Proof.pf _) = _
     unfold __eo_prog_str_eq_len_false
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -2159,7 +2159,7 @@ theorem prog_eq_strSubstrEmptyStr (xs : List Term) (hl : xs.length = 3)
     have tx1 := hT x1 (by simp)
     have hx2 := hs x2 (by simp)
     have tx2 := hT x2 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
     show __eo_prog_str_substr_empty_str x0 x1 x2 (Proof.pf _) = _
     unfold __eo_prog_str_substr_empty_str
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -2179,7 +2179,7 @@ theorem prog_eq_strSubstrZEqEmptyLeq (xs : List Term) (hl : xs.length = 3)
     have tx1 := hT x1 (by simp)
     have hx2 := hs x2 (by simp)
     have tx2 := hT x2 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
     show __eo_prog_str_substr_z_eq_empty_leq x0 x1 x2 (Proof.pf _) (Proof.pf _) = _
     unfold __eo_prog_str_substr_z_eq_empty_leq
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -2201,7 +2201,7 @@ theorem prog_eq_strSubstrEqEmptyLeqLen (xs : List Term) (hl : xs.length = 4)
     have tx2 := hT x2 (by simp)
     have hx3 := hs x3 (by simp)
     have tx3 := hT x3 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, tx3, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, tx3, trivial⟩, ?_⟩
     show __eo_prog_str_substr_eq_empty_leq_len x0 x1 x2 x3 (Proof.pf _) (Proof.pf _) (Proof.pf _) = _
     unfold __eo_prog_str_substr_eq_empty_leq_len
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -2221,7 +2221,7 @@ theorem prog_eq_strLenReplaceInv (xs : List Term) (hl : xs.length = 3)
     have tx1 := hT x1 (by simp)
     have hx2 := hs x2 (by simp)
     have tx2 := hT x2 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
     show __eo_prog_str_len_replace_inv x0 x1 x2 (Proof.pf _) = _
     unfold __eo_prog_str_len_replace_inv
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -2241,7 +2241,7 @@ theorem prog_eq_strLenReplaceAllInv (xs : List Term) (hl : xs.length = 3)
     have tx1 := hT x1 (by simp)
     have hx2 := hs x2 (by simp)
     have tx2 := hT x2 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
     show __eo_prog_str_len_replace_all_inv x0 x1 x2 (Proof.pf _) = _
     unfold __eo_prog_str_len_replace_all_inv
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -2261,7 +2261,7 @@ theorem prog_eq_strLenUpdateInv (xs : List Term) (hl : xs.length = 3)
     have tx1 := hT x1 (by simp)
     have hx2 := hs x2 (by simp)
     have tx2 := hT x2 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
     show __eo_prog_str_len_update_inv x0 x1 x2 = _
     unfold __eo_prog_str_len_update_inv
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -2281,7 +2281,7 @@ theorem prog_eq_strUpdateOob (xs : List Term) (hl : xs.length = 3)
     have tx1 := hT x1 (by simp)
     have hx2 := hs x2 (by simp)
     have tx2 := hT x2 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
     show __eo_prog_str_update_oob x0 x1 x2 (Proof.pf _) = _
     unfold __eo_prog_str_update_oob
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -2301,7 +2301,7 @@ theorem prog_eq_strUpdateRev (xs : List Term) (hl : xs.length = 3)
     have tx1 := hT x1 (by simp)
     have hx2 := hs x2 (by simp)
     have tx2 := hT x2 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
     show __eo_prog_str_update_rev x0 x1 x2 (Proof.pf _) = _
     unfold __eo_prog_str_update_rev
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -2321,7 +2321,7 @@ theorem prog_eq_strUpdateFit (xs : List Term) (hl : xs.length = 3)
     have tx1 := hT x1 (by simp)
     have hx2 := hs x2 (by simp)
     have tx2 := hT x2 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
     show __eo_prog_str_update_fit x0 x1 x2 (Proof.pf _) (Proof.pf _) = _
     unfold __eo_prog_str_update_fit
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -2339,7 +2339,7 @@ theorem prog_eq_strPrefixofElim (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_str_prefixof_elim x0 x1 = _
     unfold __eo_prog_str_prefixof_elim
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -2357,7 +2357,7 @@ theorem prog_eq_strSuffixofElim (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_str_suffixof_elim x0 x1 = _
     unfold __eo_prog_str_suffixof_elim
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -2375,7 +2375,7 @@ theorem prog_eq_strPrefixofEq (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_str_prefixof_eq x0 x1 (Proof.pf _) = _
     unfold __eo_prog_str_prefixof_eq
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -2393,7 +2393,7 @@ theorem prog_eq_strSuffixofEq (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_str_suffixof_eq x0 x1 (Proof.pf _) = _
     unfold __eo_prog_str_suffixof_eq
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -2411,7 +2411,7 @@ theorem prog_eq_strPrefixofOne (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_str_prefixof_one x0 x1 (Proof.pf _) = _
     unfold __eo_prog_str_prefixof_one
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -2429,7 +2429,7 @@ theorem prog_eq_strSuffixofOne (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_str_suffixof_one x0 x1 (Proof.pf _) = _
     unfold __eo_prog_str_suffixof_one
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -2451,7 +2451,7 @@ theorem prog_eq_strSubstrReplace (xs : List Term) (hl : xs.length = 4)
     have tx2 := hT x2 (by simp)
     have hx3 := hs x3 (by simp)
     have tx3 := hT x3 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, tx3, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, tx3, trivial⟩, ?_⟩
     show __eo_prog_str_substr_replace x0 x1 x2 x3 (Proof.pf _) (Proof.pf _) = _
     unfold __eo_prog_str_substr_replace
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -2469,7 +2469,7 @@ theorem prog_eq_strSubstrFull (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_str_substr_full x0 x1 (Proof.pf _) = _
     unfold __eo_prog_str_substr_full
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -2487,7 +2487,7 @@ theorem prog_eq_strSubstrFullEq (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_str_substr_full_eq x0 x1 (Proof.pf _) = _
     unfold __eo_prog_str_substr_full_eq
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -2503,7 +2503,7 @@ theorem prog_eq_strContainsRefl (xs : List Term) (hl : xs.length = 1)
   | [x0], _ =>
     have hx0 := hs x0 (by simp)
     have tx0 := hT x0 (by simp)
-    refine ⟨by exact ⟨tx0, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, trivial⟩, ?_⟩
     show __eo_prog_str_contains_refl x0 = _
     unfold __eo_prog_str_contains_refl
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -2521,7 +2521,7 @@ theorem prog_eq_strContainsLeqLenEq (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_str_contains_leq_len_eq x0 x1 (Proof.pf _) = _
     unfold __eo_prog_str_contains_leq_len_eq
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -2539,7 +2539,7 @@ theorem prog_eq_strContainsEmp (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_str_contains_emp x0 x1 (Proof.pf _) = _
     unfold __eo_prog_str_contains_emp
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -2557,7 +2557,7 @@ theorem prog_eq_strAtElim (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_str_at_elim x0 x1 = _
     unfold __eo_prog_str_at_elim
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -2575,7 +2575,7 @@ theorem prog_eq_strReplaceSelf (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_str_replace_self x0 x1 = _
     unfold __eo_prog_str_replace_self
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -2593,7 +2593,7 @@ theorem prog_eq_strReplaceId (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_str_replace_id x0 x1 = _
     unfold __eo_prog_str_replace_id
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -2613,7 +2613,7 @@ theorem prog_eq_strReplaceNoContains (xs : List Term) (hl : xs.length = 3)
     have tx1 := hT x1 (by simp)
     have hx2 := hs x2 (by simp)
     have tx2 := hT x2 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
     show __eo_prog_str_replace_no_contains x0 x1 x2 (Proof.pf _) = _
     unfold __eo_prog_str_replace_no_contains
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -2633,7 +2633,7 @@ theorem prog_eq_strReplaceAllNoContains (xs : List Term) (hl : xs.length = 3)
     have tx1 := hT x1 (by simp)
     have hx2 := hs x2 (by simp)
     have tx2 := hT x2 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
     show __eo_prog_str_replace_all_no_contains x0 x1 x2 (Proof.pf _) = _
     unfold __eo_prog_str_replace_all_no_contains
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -2653,7 +2653,7 @@ theorem prog_eq_strReplaceAllEmpty (xs : List Term) (hl : xs.length = 3)
     have tx1 := hT x1 (by simp)
     have hx2 := hs x2 (by simp)
     have tx2 := hT x2 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
     show __eo_prog_str_replace_all_empty x0 x1 x2 (Proof.pf _) = _
     unfold __eo_prog_str_replace_all_empty
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -2671,7 +2671,7 @@ theorem prog_eq_strReplaceAllId (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_str_replace_all_id x0 x1 = _
     unfold __eo_prog_str_replace_all_id
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -2689,7 +2689,7 @@ theorem prog_eq_strReplaceAllSelf (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_str_replace_all_self x0 x1 (Proof.pf _) = _
     unfold __eo_prog_str_replace_all_self
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -2707,7 +2707,7 @@ theorem prog_eq_strReplaceReNone (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_str_replace_re_none x0 x1 = _
     unfold __eo_prog_str_replace_re_none
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -2725,7 +2725,7 @@ theorem prog_eq_strReplaceReAllNone (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_str_replace_re_all_none x0 x1 = _
     unfold __eo_prog_str_replace_re_all_none
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -2745,7 +2745,7 @@ theorem prog_eq_strIndexofOob (xs : List Term) (hl : xs.length = 3)
     have tx1 := hT x1 (by simp)
     have hx2 := hs x2 (by simp)
     have tx2 := hT x2 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
     show __eo_prog_str_indexof_oob x0 x1 x2 (Proof.pf _) = _
     unfold __eo_prog_str_indexof_oob
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -2765,7 +2765,7 @@ theorem prog_eq_strIndexofOob2 (xs : List Term) (hl : xs.length = 3)
     have tx1 := hT x1 (by simp)
     have hx2 := hs x2 (by simp)
     have tx2 := hT x2 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
     show __eo_prog_str_indexof_oob2 x0 x1 x2 (Proof.pf _) = _
     unfold __eo_prog_str_indexof_oob2
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -2785,7 +2785,7 @@ theorem prog_eq_strIndexofLen (xs : List Term) (hl : xs.length = 3)
     have tx1 := hT x1 (by simp)
     have hx2 := hs x2 (by simp)
     have tx2 := hT x2 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
     show __eo_prog_str_indexof_len x0 x1 x2 (Proof.pf _) = _
     unfold __eo_prog_str_indexof_len
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -2803,7 +2803,7 @@ theorem prog_eq_strIndexofReNone (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_str_indexof_re_none x0 x1 = _
     unfold __eo_prog_str_indexof_re_none
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -2819,7 +2819,7 @@ theorem prog_eq_strToLowerUpper (xs : List Term) (hl : xs.length = 1)
   | [x0], _ =>
     have hx0 := hs x0 (by simp)
     have tx0 := hT x0 (by simp)
-    refine ⟨by exact ⟨tx0, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, trivial⟩, ?_⟩
     show __eo_prog_str_to_lower_upper x0 = _
     unfold __eo_prog_str_to_lower_upper
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -2835,7 +2835,7 @@ theorem prog_eq_strToLowerIdem (xs : List Term) (hl : xs.length = 1)
   | [x0], _ =>
     have hx0 := hs x0 (by simp)
     have tx0 := hT x0 (by simp)
-    refine ⟨by exact ⟨tx0, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, trivial⟩, ?_⟩
     show __eo_prog_str_to_lower_idem x0 = _
     unfold __eo_prog_str_to_lower_idem
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -2851,7 +2851,7 @@ theorem prog_eq_strToUpperLower (xs : List Term) (hl : xs.length = 1)
   | [x0], _ =>
     have hx0 := hs x0 (by simp)
     have tx0 := hT x0 (by simp)
-    refine ⟨by exact ⟨tx0, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, trivial⟩, ?_⟩
     show __eo_prog_str_to_upper_lower x0 = _
     unfold __eo_prog_str_to_upper_lower
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -2867,7 +2867,7 @@ theorem prog_eq_strToUpperIdem (xs : List Term) (hl : xs.length = 1)
   | [x0], _ =>
     have hx0 := hs x0 (by simp)
     have tx0 := hT x0 (by simp)
-    refine ⟨by exact ⟨tx0, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, trivial⟩, ?_⟩
     show __eo_prog_str_to_upper_idem x0 = _
     unfold __eo_prog_str_to_upper_idem
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -2883,7 +2883,7 @@ theorem prog_eq_strToLowerLen (xs : List Term) (hl : xs.length = 1)
   | [x0], _ =>
     have hx0 := hs x0 (by simp)
     have tx0 := hT x0 (by simp)
-    refine ⟨by exact ⟨tx0, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, trivial⟩, ?_⟩
     show __eo_prog_str_to_lower_len x0 = _
     unfold __eo_prog_str_to_lower_len
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -2899,7 +2899,7 @@ theorem prog_eq_strToUpperLen (xs : List Term) (hl : xs.length = 1)
   | [x0], _ =>
     have hx0 := hs x0 (by simp)
     have tx0 := hT x0 (by simp)
-    refine ⟨by exact ⟨tx0, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, trivial⟩, ?_⟩
     show __eo_prog_str_to_upper_len x0 = _
     unfold __eo_prog_str_to_upper_len
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -2915,7 +2915,7 @@ theorem prog_eq_strToLowerFromInt (xs : List Term) (hl : xs.length = 1)
   | [x0], _ =>
     have hx0 := hs x0 (by simp)
     have tx0 := hT x0 (by simp)
-    refine ⟨by exact ⟨tx0, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, trivial⟩, ?_⟩
     show __eo_prog_str_to_lower_from_int x0 = _
     unfold __eo_prog_str_to_lower_from_int
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -2931,7 +2931,7 @@ theorem prog_eq_strToUpperFromInt (xs : List Term) (hl : xs.length = 1)
   | [x0], _ =>
     have hx0 := hs x0 (by simp)
     have tx0 := hT x0 (by simp)
-    refine ⟨by exact ⟨tx0, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, trivial⟩, ?_⟩
     show __eo_prog_str_to_upper_from_int x0 = _
     unfold __eo_prog_str_to_upper_from_int
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -2947,7 +2947,7 @@ theorem prog_eq_strIsDigitElim (xs : List Term) (hl : xs.length = 1)
   | [x0], _ =>
     have hx0 := hs x0 (by simp)
     have tx0 := hT x0 (by simp)
-    refine ⟨by exact ⟨tx0, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, trivial⟩, ?_⟩
     show __eo_prog_str_is_digit_elim x0 = _
     unfold __eo_prog_str_is_digit_elim
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -2963,7 +2963,7 @@ theorem prog_eq_strLeqEmpty (xs : List Term) (hl : xs.length = 1)
   | [x0], _ =>
     have hx0 := hs x0 (by simp)
     have tx0 := hT x0 (by simp)
-    refine ⟨by exact ⟨tx0, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, trivial⟩, ?_⟩
     show __eo_prog_str_leq_empty x0 = _
     unfold __eo_prog_str_leq_empty
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -2979,7 +2979,7 @@ theorem prog_eq_strLeqEmptyEq (xs : List Term) (hl : xs.length = 1)
   | [x0], _ =>
     have hx0 := hs x0 (by simp)
     have tx0 := hT x0 (by simp)
-    refine ⟨by exact ⟨tx0, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, trivial⟩, ?_⟩
     show __eo_prog_str_leq_empty_eq x0 = _
     unfold __eo_prog_str_leq_empty_eq
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -2995,7 +2995,7 @@ theorem prog_eq_strLeqId (xs : List Term) (hl : xs.length = 1)
   | [x0], _ =>
     have hx0 := hs x0 (by simp)
     have tx0 := hT x0 (by simp)
-    refine ⟨by exact ⟨tx0, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, trivial⟩, ?_⟩
     show __eo_prog_str_leq_id x0 = _
     unfold __eo_prog_str_leq_id
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -3013,7 +3013,7 @@ theorem prog_eq_strLtElim (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_str_lt_elim x0 x1 = _
     unfold __eo_prog_str_lt_elim
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -3031,7 +3031,7 @@ theorem prog_eq_strFromIntNoCtnNondigit (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_str_from_int_no_ctn_nondigit x0 x1 (Proof.pf _) (Proof.pf _) = _
     unfold __eo_prog_str_from_int_no_ctn_nondigit
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -3053,7 +3053,7 @@ theorem prog_eq_strSubstrCtnContra (xs : List Term) (hl : xs.length = 4)
     have tx2 := hT x2 (by simp)
     have hx3 := hs x3 (by simp)
     have tx3 := hT x3 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, tx3, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, tx3, trivial⟩, ?_⟩
     show __eo_prog_str_substr_ctn_contra x0 x1 x2 x3 (Proof.pf _) = _
     unfold __eo_prog_str_substr_ctn_contra
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -3073,7 +3073,7 @@ theorem prog_eq_strSubstrCtn (xs : List Term) (hl : xs.length = 3)
     have tx1 := hT x1 (by simp)
     have hx2 := hs x2 (by simp)
     have tx2 := hT x2 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
     show __eo_prog_str_substr_ctn x0 x1 x2 = _
     unfold __eo_prog_str_substr_ctn
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -3091,7 +3091,7 @@ theorem prog_eq_strReplaceSelfCtnSimp (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_str_replace_self_ctn_simp x0 x1 = _
     unfold __eo_prog_str_replace_self_ctn_simp
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -3111,7 +3111,7 @@ theorem prog_eq_strReplaceEmpCtnSrc (xs : List Term) (hl : xs.length = 3)
     have tx1 := hT x1 (by simp)
     have hx2 := hs x2 (by simp)
     have tx2 := hT x2 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
     show __eo_prog_str_replace_emp_ctn_src x0 x1 x2 (Proof.pf _) = _
     unfold __eo_prog_str_replace_emp_ctn_src
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -3133,7 +3133,7 @@ theorem prog_eq_strContainsReplChar (xs : List Term) (hl : xs.length = 4)
     have tx2 := hT x2 (by simp)
     have hx3 := hs x3 (by simp)
     have tx3 := hT x3 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, tx3, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, tx3, trivial⟩, ?_⟩
     show __eo_prog_str_contains_repl_char x0 x1 x2 x3 (Proof.pf _) (Proof.pf _) = _
     unfold __eo_prog_str_contains_repl_char
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -3153,7 +3153,7 @@ theorem prog_eq_strContainsReplSelfTgtChar (xs : List Term) (hl : xs.length = 3)
     have tx1 := hT x1 (by simp)
     have hx2 := hs x2 (by simp)
     have tx2 := hT x2 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
     show __eo_prog_str_contains_repl_self_tgt_char x0 x1 x2 (Proof.pf _) = _
     unfold __eo_prog_str_contains_repl_self_tgt_char
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -3173,7 +3173,7 @@ theorem prog_eq_strContainsReplSelfTgtLeqOne (xs : List Term) (hl : xs.length = 
     have tx1 := hT x1 (by simp)
     have hx2 := hs x2 (by simp)
     have tx2 := hT x2 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
     show __eo_prog_str_contains_repl_self_tgt_leq_one x0 x1 x2 (Proof.pf _) = _
     unfold __eo_prog_str_contains_repl_self_tgt_leq_one
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -3191,7 +3191,7 @@ theorem prog_eq_strContainsReplSelf (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_str_contains_repl_self x0 x1 = _
     unfold __eo_prog_str_contains_repl_self
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -3211,7 +3211,7 @@ theorem prog_eq_strContainsReplTgt (xs : List Term) (hl : xs.length = 3)
     have tx1 := hT x1 (by simp)
     have hx2 := hs x2 (by simp)
     have tx2 := hT x2 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
     show __eo_prog_str_contains_repl_tgt x0 x1 x2 = _
     unfold __eo_prog_str_contains_repl_tgt
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -3229,7 +3229,7 @@ theorem prog_eq_strReplReplLenId (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_str_repl_repl_len_id x0 x1 (Proof.pf _) = _
     unfold __eo_prog_str_repl_repl_len_id
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -3251,7 +3251,7 @@ theorem prog_eq_strReplReplSrcTgtNoCtn (xs : List Term) (hl : xs.length = 4)
     have tx2 := hT x2 (by simp)
     have hx3 := hs x3 (by simp)
     have tx3 := hT x3 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, tx3, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, tx3, trivial⟩, ?_⟩
     show __eo_prog_str_repl_repl_src_tgt_no_ctn x0 x1 x2 x3 (Proof.pf _) = _
     unfold __eo_prog_str_repl_repl_src_tgt_no_ctn
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -3269,7 +3269,7 @@ theorem prog_eq_strReplReplTgtSelf (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_str_repl_repl_tgt_self x0 x1 = _
     unfold __eo_prog_str_repl_repl_tgt_self
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -3291,7 +3291,7 @@ theorem prog_eq_strReplReplTgtNoCtn (xs : List Term) (hl : xs.length = 4)
     have tx2 := hT x2 (by simp)
     have hx3 := hs x3 (by simp)
     have tx3 := hT x3 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, tx3, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, tx3, trivial⟩, ?_⟩
     show __eo_prog_str_repl_repl_tgt_no_ctn x0 x1 x2 x3 (Proof.pf _) = _
     unfold __eo_prog_str_repl_repl_tgt_no_ctn
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -3311,7 +3311,7 @@ theorem prog_eq_strReplReplSrcSelf (xs : List Term) (hl : xs.length = 3)
     have tx1 := hT x1 (by simp)
     have hx2 := hs x2 (by simp)
     have tx2 := hT x2 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
     show __eo_prog_str_repl_repl_src_self x0 x1 x2 = _
     unfold __eo_prog_str_repl_repl_src_self
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -3331,7 +3331,7 @@ theorem prog_eq_strReplReplSrcInvNoCtn1 (xs : List Term) (hl : xs.length = 3)
     have tx1 := hT x1 (by simp)
     have hx2 := hs x2 (by simp)
     have tx2 := hT x2 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
     show __eo_prog_str_repl_repl_src_inv_no_ctn1 x0 x1 x2 (Proof.pf _) = _
     unfold __eo_prog_str_repl_repl_src_inv_no_ctn1
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -3351,7 +3351,7 @@ theorem prog_eq_strReplReplSrcInvNoCtn2 (xs : List Term) (hl : xs.length = 3)
     have tx1 := hT x1 (by simp)
     have hx2 := hs x2 (by simp)
     have tx2 := hT x2 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
     show __eo_prog_str_repl_repl_src_inv_no_ctn2 x0 x1 x2 (Proof.pf _) = _
     unfold __eo_prog_str_repl_repl_src_inv_no_ctn2
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -3369,7 +3369,7 @@ theorem prog_eq_strReplReplDualSelf (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_str_repl_repl_dual_self x0 x1 = _
     unfold __eo_prog_str_repl_repl_dual_self
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -3391,7 +3391,7 @@ theorem prog_eq_strReplReplDualIte1 (xs : List Term) (hl : xs.length = 4)
     have tx2 := hT x2 (by simp)
     have hx3 := hs x3 (by simp)
     have tx3 := hT x3 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, tx3, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, tx3, trivial⟩, ?_⟩
     show __eo_prog_str_repl_repl_dual_ite1 x0 x1 x2 x3 (Proof.pf _) = _
     unfold __eo_prog_str_repl_repl_dual_ite1
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -3407,7 +3407,7 @@ theorem prog_eq_reOptElim (xs : List Term) (hl : xs.length = 1)
   | [x0], _ =>
     have hx0 := hs x0 (by simp)
     have tx0 := hT x0 (by simp)
-    refine ⟨by exact ⟨tx0, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, trivial⟩, ?_⟩
     show __eo_prog_re_opt_elim x0 = _
     unfold __eo_prog_re_opt_elim
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -3425,7 +3425,7 @@ theorem prog_eq_reDiffElim (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_re_diff_elim x0 x1 = _
     unfold __eo_prog_re_diff_elim
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -3441,7 +3441,7 @@ theorem prog_eq_rePlusElim (xs : List Term) (hl : xs.length = 1)
   | [x0], _ =>
     have hx0 := hs x0 (by simp)
     have tx0 := hT x0 (by simp)
-    refine ⟨by exact ⟨tx0, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, trivial⟩, ?_⟩
     show __eo_prog_re_plus_elim x0 = _
     unfold __eo_prog_re_plus_elim
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -3457,7 +3457,7 @@ theorem prog_eq_reStarStar (xs : List Term) (hl : xs.length = 1)
   | [x0], _ =>
     have hx0 := hs x0 (by simp)
     have tx0 := hT x0 (by simp)
-    refine ⟨by exact ⟨tx0, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, trivial⟩, ?_⟩
     show __eo_prog_re_star_star x0 = _
     unfold __eo_prog_re_star_star
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -3473,7 +3473,7 @@ theorem prog_eq_reRangeRefl (xs : List Term) (hl : xs.length = 1)
   | [x0], _ =>
     have hx0 := hs x0 (by simp)
     have tx0 := hT x0 (by simp)
-    refine ⟨by exact ⟨tx0, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, trivial⟩, ?_⟩
     show __eo_prog_re_range_refl x0 (Proof.pf _) = _
     unfold __eo_prog_re_range_refl
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -3491,7 +3491,7 @@ theorem prog_eq_reRangeNonSingleton1 (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_re_range_non_singleton_1 x0 x1 (Proof.pf _) = _
     unfold __eo_prog_re_range_non_singleton_1
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -3509,7 +3509,7 @@ theorem prog_eq_reRangeNonSingleton2 (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_re_range_non_singleton_2 x0 x1 (Proof.pf _) = _
     unfold __eo_prog_re_range_non_singleton_2
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -3529,7 +3529,7 @@ theorem prog_eq_strSubstrLenNorm (xs : List Term) (hl : xs.length = 3)
     have tx1 := hT x1 (by simp)
     have hx2 := hs x2 (by simp)
     have tx2 := hT x2 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
     show __eo_prog_str_substr_len_norm x0 x1 x2 (Proof.pf _) = _
     unfold __eo_prog_str_substr_len_norm
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -3545,7 +3545,7 @@ theorem prog_eq_seqLenRev (xs : List Term) (hl : xs.length = 1)
   | [x0], _ =>
     have hx0 := hs x0 (by simp)
     have tx0 := hT x0 (by simp)
-    refine ⟨by exact ⟨tx0, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, trivial⟩, ?_⟩
     show __eo_prog_seq_len_rev x0 = _
     unfold __eo_prog_seq_len_rev
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -3561,7 +3561,7 @@ theorem prog_eq_seqRevRev (xs : List Term) (hl : xs.length = 1)
   | [x0], _ =>
     have hx0 := hs x0 (by simp)
     have tx0 := hT x0 (by simp)
-    refine ⟨by exact ⟨tx0, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, trivial⟩, ?_⟩
     show __eo_prog_seq_rev_rev x0 = _
     unfold __eo_prog_seq_rev_rev
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -3581,7 +3581,7 @@ theorem prog_eq_strEqReplSelfEmp (xs : List Term) (hl : xs.length = 3)
     have tx1 := hT x1 (by simp)
     have hx2 := hs x2 (by simp)
     have tx2 := hT x2 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
     show __eo_prog_str_eq_repl_self_emp x0 x1 x2 (Proof.pf _) = _
     unfold __eo_prog_str_eq_repl_self_emp
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -3601,7 +3601,7 @@ theorem prog_eq_strEqReplNoChange (xs : List Term) (hl : xs.length = 3)
     have tx1 := hT x1 (by simp)
     have hx2 := hs x2 (by simp)
     have tx2 := hT x2 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
     show __eo_prog_str_eq_repl_no_change x0 x1 x2 (Proof.pf _) = _
     unfold __eo_prog_str_eq_repl_no_change
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -3621,7 +3621,7 @@ theorem prog_eq_strEqReplTgtEqLen (xs : List Term) (hl : xs.length = 3)
     have tx1 := hT x1 (by simp)
     have hx2 := hs x2 (by simp)
     have tx2 := hT x2 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
     show __eo_prog_str_eq_repl_tgt_eq_len x0 x1 x2 (Proof.pf _) = _
     unfold __eo_prog_str_eq_repl_tgt_eq_len
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -3641,7 +3641,7 @@ theorem prog_eq_strEqReplLenOneEmpPrefix (xs : List Term) (hl : xs.length = 3)
     have tx1 := hT x1 (by simp)
     have hx2 := hs x2 (by simp)
     have tx2 := hT x2 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
     show __eo_prog_str_eq_repl_len_one_emp_prefix x0 x1 x2 (Proof.pf _) (Proof.pf _) = _
     unfold __eo_prog_str_eq_repl_len_one_emp_prefix
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -3663,7 +3663,7 @@ theorem prog_eq_strEqReplEmpTgtNemp (xs : List Term) (hl : xs.length = 4)
     have tx2 := hT x2 (by simp)
     have hx3 := hs x3 (by simp)
     have tx3 := hT x3 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, tx3, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, tx3, trivial⟩, ?_⟩
     show __eo_prog_str_eq_repl_emp_tgt_nemp x0 x1 x2 x3 (Proof.pf _) (Proof.pf _) = _
     unfold __eo_prog_str_eq_repl_emp_tgt_nemp
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -3685,7 +3685,7 @@ theorem prog_eq_strEqReplNempSrcEmp (xs : List Term) (hl : xs.length = 4)
     have tx2 := hT x2 (by simp)
     have hx3 := hs x3 (by simp)
     have tx3 := hT x3 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, tx3, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, tx3, trivial⟩, ?_⟩
     show __eo_prog_str_eq_repl_nemp_src_emp x0 x1 x2 x3 (Proof.pf _) (Proof.pf _) = _
     unfold __eo_prog_str_eq_repl_nemp_src_emp
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -3703,7 +3703,7 @@ theorem prog_eq_strEqReplSelfSrc (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_str_eq_repl_self_src x0 x1 = _
     unfold __eo_prog_str_eq_repl_self_src
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -3720,7 +3720,7 @@ theorem prog_eq_seqLenUnit (xs : List Term) (hl : xs.length = 1)
     have hx0 := hs x0 (by simp)
     have tx0 := hT x0 (by simp)
     simp only [TRule.wfArgs, WfOkT] at hw
-    refine ⟨by simp_all [cmdTranslationOk, cArgListTranslationOkMask, argTranslationOkMasked, argListT], ?_⟩
+    refine ⟨by simp_all [cmdTranslationOk, native_and_eq_true, eoHasSmtTranslation, argListT], ?_⟩
     show __eo_prog_seq_len_unit x0 = _
     unfold __eo_prog_seq_len_unit
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -3737,7 +3737,7 @@ theorem prog_eq_seqNthUnit (xs : List Term) (hl : xs.length = 1)
     have hx0 := hs x0 (by simp)
     have tx0 := hT x0 (by simp)
     simp only [TRule.wfArgs, WfOkT] at hw
-    refine ⟨by simp_all [cmdTranslationOk, cArgListTranslationOkMask, argTranslationOkMasked, argListT], ?_⟩
+    refine ⟨by simp_all [cmdTranslationOk, native_and_eq_true, eoHasSmtTranslation, argListT], ?_⟩
     show __eo_prog_seq_nth_unit x0 = _
     unfold __eo_prog_seq_nth_unit
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -3754,7 +3754,7 @@ theorem prog_eq_seqRevUnit (xs : List Term) (hl : xs.length = 1)
     have hx0 := hs x0 (by simp)
     have tx0 := hT x0 (by simp)
     simp only [TRule.wfArgs, WfOkT] at hw
-    refine ⟨by simp_all [cmdTranslationOk, cArgListTranslationOkMask, argTranslationOkMasked, argListT], ?_⟩
+    refine ⟨by simp_all [cmdTranslationOk, native_and_eq_true, eoHasSmtTranslation, argListT], ?_⟩
     show __eo_prog_seq_rev_unit x0 = _
     unfold __eo_prog_seq_rev_unit
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -3770,7 +3770,7 @@ theorem prog_eq_reInEmpty (xs : List Term) (hl : xs.length = 1)
   | [x0], _ =>
     have hx0 := hs x0 (by simp)
     have tx0 := hT x0 (by simp)
-    refine ⟨by exact ⟨tx0, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, trivial⟩, ?_⟩
     show __eo_prog_re_in_empty x0 = _
     unfold __eo_prog_re_in_empty
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -3786,7 +3786,7 @@ theorem prog_eq_reInSigma (xs : List Term) (hl : xs.length = 1)
   | [x0], _ =>
     have hx0 := hs x0 (by simp)
     have tx0 := hT x0 (by simp)
-    refine ⟨by exact ⟨tx0, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, trivial⟩, ?_⟩
     show __eo_prog_re_in_sigma x0 = _
     unfold __eo_prog_re_in_sigma
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -3802,7 +3802,7 @@ theorem prog_eq_reInSigmaStar (xs : List Term) (hl : xs.length = 1)
   | [x0], _ =>
     have hx0 := hs x0 (by simp)
     have tx0 := hT x0 (by simp)
-    refine ⟨by exact ⟨tx0, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, trivial⟩, ?_⟩
     show __eo_prog_re_in_sigma_star x0 = _
     unfold __eo_prog_re_in_sigma_star
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -3820,7 +3820,7 @@ theorem prog_eq_reInCstring (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_re_in_cstring x0 x1 = _
     unfold __eo_prog_re_in_cstring
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -3838,7 +3838,7 @@ theorem prog_eq_reInComp (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_re_in_comp x0 x1 = _
     unfold __eo_prog_re_in_comp
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -3858,7 +3858,7 @@ theorem prog_eq_strInReRangeElim (xs : List Term) (hl : xs.length = 3)
     have tx1 := hT x1 (by simp)
     have hx2 := hs x2 (by simp)
     have tx2 := hT x2 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
     show __eo_prog_str_in_re_range_elim x0 x1 x2 (Proof.pf _) (Proof.pf _) = _
     unfold __eo_prog_str_in_re_range_elim
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -3876,7 +3876,7 @@ theorem prog_eq_strInReContains (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_str_in_re_contains x0 x1 = _
     unfold __eo_prog_str_in_re_contains
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -3894,7 +3894,7 @@ theorem prog_eq_reCharInStrStar (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_re_char_in_str_star x0 x1 (Proof.pf _) = _
     unfold __eo_prog_re_char_in_str_star
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -3910,7 +3910,7 @@ theorem prog_eq_eqRefl (xs : List Term) (hl : xs.length = 1)
   | [x0], _ =>
     have hx0 := hs x0 (by simp)
     have tx0 := hT x0 (by simp)
-    refine ⟨by exact ⟨tx0, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, trivial⟩, ?_⟩
     show __eo_prog_eq_refl x0 = _
     unfold __eo_prog_eq_refl
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -3928,7 +3928,7 @@ theorem prog_eq_eqSymm (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_eq_symm x0 x1 = _
     unfold __eo_prog_eq_symm
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -3948,7 +3948,7 @@ theorem prog_eq_eqCondDeq (xs : List Term) (hl : xs.length = 3)
     have tx1 := hT x1 (by simp)
     have hx2 := hs x2 (by simp)
     have tx2 := hT x2 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
     show __eo_prog_eq_cond_deq x0 x1 x2 (Proof.pf _) = _
     unfold __eo_prog_eq_cond_deq
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -3970,7 +3970,7 @@ theorem prog_eq_eqIteLift (xs : List Term) (hl : xs.length = 4)
     have tx2 := hT x2 (by simp)
     have hx3 := hs x3 (by simp)
     have tx3 := hT x3 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, tx2, tx3, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, tx3, trivial⟩, ?_⟩
     show __eo_prog_eq_ite_lift x0 x1 x2 x3 = _
     unfold __eo_prog_eq_ite_lift
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -3988,7 +3988,7 @@ theorem prog_eq_ufInt2bvBvultEquiv (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_uf_int2bv_bvult_equiv x0 x1 = _
     unfold __eo_prog_uf_int2bv_bvult_equiv
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]
@@ -4006,7 +4006,7 @@ theorem prog_eq_ufInt2bvBvuleEquiv (xs : List Term) (hl : xs.length = 2)
     have tx0 := hT x0 (by simp)
     have hx1 := hs x1 (by simp)
     have tx1 := hT x1 (by simp)
-    refine ⟨by exact ⟨tx0, tx1, trivial⟩, ?_⟩
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
     show __eo_prog_uf_int2bv_bvule_equiv x0 x1 = _
     unfold __eo_prog_uf_int2bv_bvule_equiv
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg]

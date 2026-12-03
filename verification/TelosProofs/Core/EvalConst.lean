@@ -325,7 +325,7 @@ theorem evalConst_provesEq [LogosFacts] {n m : Node} (h : EvalConst.Ok n m) :
   have hn : n.smtTypeF ≠ SmtType.None := by rw [Node.smtTypeF_eq]; exact hsides.1
   have hm : m.smtTypeF ≠ SmtType.None := by rw [Node.smtTypeF_eq]; exact hsides.2
   have hT : cmdTranslationOk (.step .evaluate (.cons n.toEo .nil) .nil) := by
-    refine ⟨?_, trivial⟩
+    refine Telos.cmdTranslationOk_of_args ⟨?_, trivial⟩
     have := hn; rw [Node.smtTypeF_eq] at this; exact this
   refine provesEq_one hT ?_ hty'
   show __eo_prog_evaluate n.toEo = _

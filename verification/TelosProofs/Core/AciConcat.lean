@@ -386,7 +386,7 @@ theorem aciConcat_provesEq [LogosFacts] {n m : Node} (h : AciConcat.Ok n m) : Pr
       rw [eqFormula, he]
     have hty : __smtx_typeof (__eo_to_smt (eqFormula (Node.app (.kind .STRING_CONCAT) cs) m)) = SmtType.Bool := by
       rw [typeof_eqFormula, hnT, hmT]; rfl
-    refine Template.provesEq_one ⟨by rw [eoHasSmtTranslation, hty]; simp, trivial⟩ ?_ hty
+    refine Template.provesEq_one (Telos.cmdTranslationOk_of_args ⟨by rw [eoHasSmtTranslation, hty]; simp, trivial⟩) ?_ hty
     show __eo_prog_aci_norm (eqFormula (Node.app (.kind .STRING_CONCAT) cs) m) = _
     rw [hf]; exact hstep
   · exact hn.elim

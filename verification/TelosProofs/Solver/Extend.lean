@@ -32,7 +32,6 @@ def mentions (c : native_String) : SmtTerm → Bool
   | .xor x0 x1 => mentions c x0 || mentions c x1
   | .eq x0 x1 => mentions c x0 || mentions c x1
   | .lam _ _ x2 => mentions c x2
-  | .bind bs x => mentionsB c bs || mentions c x
   | ._at_purify x0 => mentions c x0
   | .plus x0 x1 => mentions c x0 || mentions c x1
   | .neg x0 x1 => mentions c x0 || mentions c x1
@@ -153,6 +152,7 @@ def mentions (c : native_String) : SmtTerm → Bool
   | .qdiv_total x0 x1 => mentions c x0 || mentions c x1
   | .forall _ _ x2 => mentions c x2
   | .exists _ _ x2 => mentions c x2
+  | .bind bs x => mentionsB c bs || mentions c x
   | .int_to_bv x0 x1 => mentions c x0 || mentions c x1
   | .ubv_to_int x0 => mentions c x0
   | .sbv_to_int x0 => mentions c x0

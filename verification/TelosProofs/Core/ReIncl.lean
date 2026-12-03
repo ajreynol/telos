@@ -415,11 +415,11 @@ theorem reIncl_provesEq [LogosFacts] {inter : Bool} {r s n m : Node} (h : ReIncl
   have ht : eoHasSmtTranslation (eqFormula (node inter r s) (result inter)) := by
     rw [eoHasSmtTranslation, hty']; simp
   cases inter
-  · refine provesEq_one (r := .re_union_inclusion) ⟨ht, trivial⟩ ?_ hty'
+  · refine provesEq_one (r := .re_union_inclusion) (Telos.cmdTranslationOk_of_args ⟨ht, trivial⟩) ?_ hty'
     show __eo_prog_re_union_inclusion (eqFormula _ _) = _
     rw [eqFormula, toEo_union, toEo_result]
     exact prog_union hi
-  · refine provesEq_one (r := .re_inter_inclusion) ⟨ht, trivial⟩ ?_ hty'
+  · refine provesEq_one (r := .re_inter_inclusion) (Telos.cmdTranslationOk_of_args ⟨ht, trivial⟩) ?_ hty'
     show __eo_prog_re_inter_inclusion (eqFormula _ _) = _
     rw [eqFormula, toEo_inter, toEo_result]
     exact prog_inter hi

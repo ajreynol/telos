@@ -66,7 +66,7 @@ theorem provesEq_one_symm [LogosFacts] {r : CRule} {args : CArgList} {n m : Node
     rw [show __eo_cmd_step_proven (CState.cons (CStateObj.proven (eqFormula m n)) CState.nil) CRule.symm .nil
         (.cons 0 .nil) = eqFormula n m from rfl]
     rw [__eo_push_proven, is_bool_type_of (eqFormula_ne_stuck n m) hty', __eo_push_proven_check]
-  refine ⟨CmdListTranslationOk.cons _ _ hT (CmdListTranslationOk.cons _ _ trivial CmdListTranslationOk.nil), ?_, ?_⟩
+  refine ⟨CmdListTranslationOk.cons _ _ hT (CmdListTranslationOk.cons _ _ rfl CmdListTranslationOk.nil), ?_, ?_⟩
   · rw [hrun]; rfl
   · rw [hrun]; rfl
 

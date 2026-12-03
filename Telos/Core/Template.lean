@@ -1,4 +1,5 @@
 import Telos.Core.TemplateRules
+import Telos.Core.FastTranslation
 
 /-!
 # Template rules

@@ -29,8 +29,7 @@ theorem purify_provesEq [LogosFacts] {n m : Node} (h : m = mkPurifySkolem n ∧ 
     rw [typeof_eqFormula, hkT]
     simp [__smtx_typeof_eq, __smtx_typeof_guard, native_ite, native_Teq, hT]
   refine provesEq_one_symm ?_ ?_ hty
-  · show eoHasSmtTranslation (mkPurifySkolem n).toEo ∧ True
-    refine ⟨?_, trivial⟩
+  · refine Telos.cmdTranslationOk_of_args ⟨?_, trivial⟩
     show termTy _ ≠ _
     rw [termTy_toEo, hkT]; exact hT
   · show __eo_prog_skolem_intro (mkPurifySkolem n).toEo = _
@@ -69,8 +68,8 @@ theorem provesEq_lemma [LogosFacts] {r : CRule} {args : CArgList} {L : Node}
         (CState.cons (CStateObj.proven L.toEo) CState.nil)) CRule.symm .nil
         (.cons 0 .nil) = eqFormula mkTrue L by rw [eqFormula, eqFormula, eoApp2, eoApp2, hT0]; rfl]
     rw [__eo_push_proven, is_bool_type_of (eqFormula_ne_stuck mkTrue L) hty3, __eo_push_proven_check]
-  refine ⟨CmdListTranslationOk.cons _ _ hT (CmdListTranslationOk.cons _ _ trivial
-    (CmdListTranslationOk.cons _ _ trivial CmdListTranslationOk.nil)), ?_, ?_⟩
+  refine ⟨CmdListTranslationOk.cons _ _ hT (CmdListTranslationOk.cons _ _ rfl
+    (CmdListTranslationOk.cons _ _ rfl CmdListTranslationOk.nil)), ?_, ?_⟩
   · rw [hrun]; rfl
   · rw [hrun]; rfl
 
@@ -87,8 +86,7 @@ theorem purifyLemma_provesEq [LogosFacts] {k n m : Node}
   have hE : (eqNode (mkPurifySkolem k) k).toEo = eqFormula (mkPurifySkolem k) k :=
     toEo_spine2 rfl _ _
   refine provesEq_lemma ?_ ?_ ?_
-  · show eoHasSmtTranslation (mkPurifySkolem k).toEo ∧ True
-    refine ⟨?_, trivial⟩
+  · refine Telos.cmdTranslationOk_of_args ⟨?_, trivial⟩
     show termTy _ ≠ _
     rw [termTy_toEo, hkT]; exact hT
   · show __eo_prog_skolem_intro (mkPurifySkolem k).toEo = _
@@ -128,8 +126,7 @@ theorem iteLemma_provesEq [LogosFacts] {c t e n m : Node}
     rw [h2, termTy_eq, termTy_toEo, termTy_toEo, hNt, hx]
     simp [__smtx_typeof_eq, __smtx_typeof_guard, native_ite, native_Teq, hte.2]
   refine provesEq_lemma ?_ ?_ ?_
-  · show eoHasSmtTranslation N.toEo ∧ True
-    refine ⟨?_, trivial⟩
+  · refine Telos.cmdTranslationOk_of_args ⟨?_, trivial⟩
     show termTy _ ≠ _
     rw [termTy_toEo, hNT, hc, hte.1]; simp [__smtx_typeof_ite, native_ite, native_Teq]; rw [← hte.1]; exact hte.2
   · show __eo_prog_ite_eq N.toEo = _

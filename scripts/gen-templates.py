@@ -29,7 +29,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SPECS = ROOT / "Telos/Rewriter/Rules/Generated.lean"
 CORE = ROOT / "Telos/Core/TemplateRules.lean"
 PROOF = ROOT / "verification/TelosProofs/Core/TemplateRules.lean"
-CHECKS = ROOT / ".lake/packages/Cpc/Cpc/TranslationChecks.lean"
+CHECKS = ROOT / ".lake/packages/Cpc/Cpc/CmdTranslation.lean"
 
 # Rules whose generated proof does not go through.
 EXCLUDE: set[str] = {
@@ -154,10 +154,16 @@ def candidate(name: str, b: str):
 
 
 def masks() -> dict[str, list[str]]:
-    """The argument masks of Logos's translation side condition, by rule."""
+    """What Logos's generated translation check (`__eo_translatable_rule_args`)
+    asks of each argument, by rule: `term`, `wfElem`, `wfTerm`, `list` or `type`,
+    for the rules that ask more than a translation of every argument."""
+    kinds = {"term": "term", "wf_elem": "wfElem", "wf_term": "wfTerm", "list": "list", "type": "type"}
     src = CHECKS.read_text()
-    return {m.group(1): re.findall(r"ArgTranslationKind\.(\w+)", m.group(2))
-            for m in re.finditer(r"CCmd\.step CRule\.(\w+) args _ =>\s*cArgListTranslationOkMask \[([^\]]*)\]", src)}
+    out = {}
+    for m in re.finditer(r"^  \| CRule\.(\w+), \(CArgList\.cons .*?=> (.*)$", src, re.M):
+        ks = sorted((int(i), kinds[k]) for k, i in re.findall(r"__eo_translatable_(\w+) a(\d+)", m.group(2)))
+        out[m.group(1)] = [k for _, k in ks]
+    return out
 
 
 def main():
@@ -228,10 +234,10 @@ def main():
             pf.append(f"    have h{x} := hs {x} (by simp)\n    have t{x} := hT {x} (by simp)\n")
         if r["wf"]:
             pf.append("    simp only [TRule.wfArgs, WfOkT] at hw\n")
-            pf.append("    refine ⟨by simp_all [cmdTranslationOk, cArgListTranslationOkMask, argTranslationOkMasked, "
+            pf.append("    refine ⟨by simp_all [cmdTranslationOk, native_and_eq_true, eoHasSmtTranslation, "
                       "argListT], ?_⟩\n")
         else:
-            pf.append(f"    refine ⟨by exact {('⟨' + ', '.join('t' + x for x in xs) + ', trivial⟩') if xs else 'trivial'}"
+            pf.append(f"    refine ⟨cmdTranslationOk_of_args {('⟨' + ', '.join('t' + x for x in xs) + ', trivial⟩') if xs else 'trivial'}"
                       f", ?_⟩\n")
         pf.append(f"    show __eo_prog_{r['rule']} {' '.join(xs + ['(Proof.pf _)'] * len(r['prems']))} = _\n")
         pf.append(f"    unfold __eo_prog_{r['rule']}\n")

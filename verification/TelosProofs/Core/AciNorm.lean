@@ -652,7 +652,7 @@ theorem aci_provesEq [LogosFacts] {n m : Node} (h : Aci.Ok n m) : ProvesEq (Stat
         rw [eqFormula, hn]
       have hty'' : __smtx_typeof (__eo_to_smt (eqFormula (Node.app (.kind k) cs) m)) = SmtType.Bool := by
         rw [typeof_eqFormula]; exact hty'
-      refine Template.provesEq_one ⟨by rw [eoHasSmtTranslation, hty'']; simp, trivial⟩ ?_ hty''
+      refine Template.provesEq_one (Telos.cmdTranslationOk_of_args ⟨by rw [eoHasSmtTranslation, hty'']; simp, trivial⟩) ?_ hty''
       show __eo_prog_aci_norm (eqFormula (Node.app (.kind k) cs) m) = _
       rw [hf]; exact hstep
     · exact hl.elim

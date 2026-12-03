@@ -148,7 +148,7 @@ theorem lenConcat_provesEq [LogosFacts] {a b : Node} {cs : List Node} {n m : Nod
   have tr : ∀ t : Term, termTy t = .Seq .Char → eoHasSmtTranslation t := fun t ht => by
     show termTy t ≠ .None
     rw [ht]; simp
-  refine provesEq_one ⟨tr _ ha, tr _ hb, tr _ (ty_tail hcs), trivial⟩ ?_ hty
+  refine provesEq_one (Telos.cmdTranslationOk_of_args ⟨tr _ ha, tr _ hb, tr _ (ty_tail hcs), trivial⟩) ?_ hty
   show __eo_prog_str_len_concat_rec a.toEo b.toEo (tail cs) = _
   have hT := tail_ne cs
   have hrw : __eo_prog_str_len_concat_rec a.toEo b.toEo (tail cs) =

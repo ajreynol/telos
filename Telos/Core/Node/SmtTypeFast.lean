@@ -275,10 +275,10 @@ inductive UHead : Term → Prop
   | app {g : Term} (x : Term) : UHead g → UHead (Term.Apply g x)
 
 /-- Past the operators Logos translates specially, an application of an
-application goes through `__eo_to_smt_apply` (which beta-reduces lambdas). -/
+application is translated as an SMT application. -/
 theorem toSmt_apply_apply_uhead {g x : Term} (h : UHead g) (y : Term) :
     __eo_to_smt (Term.Apply (Term.Apply g x) y) =
-      __eo_to_smt_apply (__eo_to_smt (Term.Apply g x)) (__eo_to_smt y) := by
+      SmtTerm.Apply (__eo_to_smt (Term.Apply g x)) (__eo_to_smt y) := by
   rcases h with _ | _ | ⟨_, h⟩
   · rfl
   · rfl
@@ -296,7 +296,7 @@ theorem toSmt_apply_uhead {f : Term} (h : UHead f) (y : Term) :
   induction h generalizing y with
   | uconst => rfl
   | dtcons => rfl
-  | app x hg ih => rw [toSmt_apply_apply_uhead hg, ih x]; rfl
+  | app x hg _ => exact toSmt_apply_apply_uhead hg y
 
 theorem typeof_apply_uhead {f : Term} (h : UHead f) (y : Term) :
     termTy (Term.Apply f y) = __smtx_typeof_apply (termTy f) (termTy y) := by

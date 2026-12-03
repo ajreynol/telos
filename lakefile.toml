@@ -4,13 +4,12 @@ defaultTargets = ["Telos", "TelosTests", "telos"]
 
 # Logos, the CPC checker. Only its root package `Cpc` is required here, so the
 # rewriter builds without Mathlib. Keep `rev` in sync with the
-# `LogosVerification` requirement in verification/lakefile.toml. Pinned to the
-# head of cvc5/logos#506 (branch `newRules-1115`), which adds the strings rules
-# telos uses that Logos main does not have yet.
+# `LogosVerification` requirement in verification/lakefile.toml. Pinned to
+# Logos main (cvc5/logos#506, with the strings rules telos uses, is merged).
 [[require]]
 name = "Cpc"
 git = "https://github.com/ajreynol/logos"
-rev = "5560bf51ad96104e79ed42db59f18c830c61d7f1"
+rev = "0302791e3d971e0fe5b69b7747b406a6724f2c02"
 
 # One library per layer, each depending only on the ones above it
 # (`scripts/check-hygiene.sh` checks the imports):

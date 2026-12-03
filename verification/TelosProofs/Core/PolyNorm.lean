@@ -18,12 +18,17 @@ an equation, it is enough to show that the two normal forms have the same
 
 * `polyVal` reads a polynomial term (`@@poly`, `@@mon`, `eo` lists of variables)
   as an element of `MvPolynomial Term ℚ`. Logos's operations `__poly_add`,
-  `__poly_neg`, `__poly_mul_mon`, `__poly_mul`, `__mon_mul_mon` and
-  `__mvar_mul_mvar` are addition, negation and multiplication on values
-  (`polyVal_add`, …). These need no property of the term order.
+  `__poly_neg`, `__mon_mul_mon` and `__mvar_mul_mvar` are addition, negation
+  and multiplication on values (`polyVal_add`, …). These need no property of
+  the term order.
+* Logos sums the normal forms of a `+` chain's summands pairwise, from an `eo`
+  list (`__poly_sum`), and multiplies through lists of runs
+  (`__poly_mul_mon_runs`, `__poly_mul_list`): from well-formed polynomials these
+  compute the well-formed sum or product (`poly_sum_spec`, `poly_mul_spec`).
 * `WfPoly`: monomials in strictly decreasing order (`native_tcmp`), each a list
   of variables in decreasing order, with nonzero rational coefficients.
-  `__get_arith_poly_norm` only produces well-formed polynomials (`get_norm_wf`).
+  `__get_arith_poly_norm` only produces well-formed polynomials (`get_norm_wf`,
+  with its summands, by their mutual induction: `norm_ok`).
 * Well-formed polynomials with the same value are equal
   (`WfPoly.eq_of_polyVal_eq`). This is where the order laws of
   `TelosProofs.Core.TermOrder` are used.
@@ -212,35 +217,6 @@ theorem poly_add_args {p q : Term} (h : __poly_add p q ≠ .Stuck) : p ≠ .Stuc
   constructor <;> rintro rfl
   · simp [__poly_add] at h
   · cases p <;> simp [__poly_add] at h
-
-theorem polyVal_mul_mon : ∀ m p : Term, __poly_mul_mon m p ≠ .Stuck →
-    polyVal (__poly_mul_mon m p) = monVal m * polyVal p := by
-  intro m p h
-  fun_induction __poly_mul_mon m p with
-  | case1 => exact absurd rfl h
-  | case2 m1 m2 p2 hm ih =>
-    obtain ⟨h1, h2⟩ := poly_add_args h
-    rw [polyVal_add _ _ h, ih h2]
-    obtain ⟨h3, -, e1⟩ := mk_apply_of_ne h1
-    obtain ⟨-, h4, e2⟩ := mk_apply_of_ne h3
-    rw [e1, e2, polyVal_cons, polyVal_zero, monVal_mul h4, polyVal_cons]
-    ring
-  | case3 => simp [polyVal]
-  | case4 => exact absurd rfl h
-
-theorem polyVal_mul : ∀ p q : Term, __poly_mul p q ≠ .Stuck →
-    polyVal (__poly_mul p q) = polyVal p * polyVal q := by
-  intro p q h
-  fun_induction __poly_mul p q with
-  | case1 => exact absurd rfl h
-  | case2 => exact absurd rfl h
-  | case3 m p1 p _ ih =>
-    obtain ⟨h1, h2⟩ := poly_add_args h
-    rw [polyVal_add _ _ h, polyVal_mul_mon _ _ h1, ih h2, polyVal_cons]
-    ring
-  | case4 => simp [polyVal]
-  | case5 => simp [polyVal]
-  | case6 => exact absurd rfl h
 
 end Telos.PolyNorm
 namespace Telos.PolyNorm
@@ -700,37 +676,6 @@ theorem WfPoly.of_poly {m p : Term} (h : WfPoly (.Apply (.Apply (.UOp UserOp._at
   · next heq => cases heq
   · exact hi.elim
 
-theorem poly_mul_mon_wf : ∀ m p : Term, WfMon m → WfPoly p → __poly_mul_mon m p ≠ .Stuck →
-    WfPoly (__poly_mul_mon m p) := by
-  intro m p hm hp h
-  fun_induction __poly_mul_mon m p with
-  | case1 => exact absurd rfl h
-  | case2 m1 m2 p2 _ ih =>
-    obtain ⟨hm2, hp2⟩ := WfPoly.of_poly hp
-    obtain ⟨h1, h2⟩ := poly_add_args h
-    obtain ⟨h3, -, e1⟩ := mk_apply_of_ne h1
-    obtain ⟨-, h4, e2⟩ := mk_apply_of_ne h3
-    have hs : WfPoly (__eo_mk_apply (__eo_mk_apply (.UOp UserOp._at__at_poly) (__mon_mul_mon m1 m2))
-        (.UOp UserOp._at__at_poly_zero)) := by
-      rw [e1, e2]; exact WfPoly.single (mon_mul_wf hm hm2 h4)
-    exact (poly_add_wf _ _ hs (ih hm hp2 h2) h).1
-  | case3 => exact WfPoly.zero
-  | case4 => exact absurd rfl h
-
-theorem poly_mul_wf : ∀ p q : Term, WfPoly p → WfPoly q → __poly_mul p q ≠ .Stuck →
-    WfPoly (__poly_mul p q) := by
-  intro p q hp hq h
-  fun_induction __poly_mul p q with
-  | case1 => exact absurd rfl h
-  | case2 => exact absurd rfl h
-  | case3 m p1 p _ ih =>
-    obtain ⟨hm, hp1⟩ := WfPoly.of_poly hp
-    obtain ⟨h1, h2⟩ := poly_add_args h
-    exact (poly_add_wf _ _ (poly_mul_mon_wf _ _ hm hq h1) (ih hp1 hq h2) h).1
-  | case4 => exact WfPoly.zero
-  | case5 => exact WfPoly.zero
-  | case6 => exact absurd rfl h
-
 end Telos.PolyNorm
 
 namespace Telos.PolyNorm
@@ -738,14 +683,6 @@ open Telos.TermOrder
 
 theorem poly_neg_arg {p : Term} (h : __poly_neg p ≠ .Stuck) : p ≠ .Stuck := by
   rintro rfl; simp [__poly_neg] at h
-
-theorem poly_mul_args {p q : Term} (h : __poly_mul p q ≠ .Stuck) : p ≠ .Stuck ∧ q ≠ .Stuck := by
-  constructor <;> rintro rfl
-  · simp [__poly_mul] at h
-  · cases p <;> simp [__poly_mul] at h
-
-theorem poly_mul_mon_arg {m p : Term} (h : __poly_mul_mon m p ≠ .Stuck) : p ≠ .Stuck := by
-  rintro rfl; cases m <;> simp [__poly_mul_mon] at h
 
 theorem is_q_true {v : Term} (h : __eo_is_q v = .Boolean true) : ∃ q, v = .Rational q := by
   cases v <;> simp_all [__eo_is_q, __eo_is_q_internal, native_and, native_not, native_teq]
@@ -792,48 +729,6 @@ theorem wfMon_qdiv {v : Term}
   rw [e]
   refine ⟨_, _, rfl, WfVars.nil, 1 / q, ?_, by simpa using hne⟩
   simp [__eo_qdiv, native_ite, native_qeq, native_qdiv_total, native_mk_rational, hne, Ne.symm hne]
-
-theorem get_norm_wf : ∀ t : Term, __get_arith_poly_norm t ≠ .Stuck → WfPoly (__get_arith_poly_norm t) := by
-  intro t h
-  fun_induction __get_arith_poly_norm t with
-  | case1 => exact absurd rfl h
-  | case2 a ih => exact (poly_neg_wf _ (ih (poly_neg_arg h)) h).1
-  | case3 a b iha ihb =>
-    obtain ⟨h1, h2⟩ := poly_add_args h
-    exact (poly_add_wf _ _ (iha h1) (ihb h2) h).1
-  | case4 a b iha ihb =>
-    obtain ⟨h1, h2⟩ := poly_add_args h
-    exact (poly_add_wf _ _ (iha h1) (poly_neg_wf _ (ihb (poly_neg_arg h2)) h2).1 h).1
-  | case5 a b iha ihb =>
-    obtain ⟨h1, h2⟩ := poly_mul_args h
-    exact poly_mul_wf _ _ (iha h1) (ihb h2) h
-  | case6 a b v0 ih | case7 a b v0 ih =>
-    rcases ite_cases h with ⟨hc, e⟩ | ⟨_, e⟩ <;> rw [e] at h ⊢
-    · have hm := wfMon_qdiv hc (by intro hs; rw [hs] at h; simp [__poly_mul_mon] at h)
-      exact poly_mul_mon_wf _ _ hm (ih (poly_mul_mon_arg h)) h
-    · exact WfPoly.atom (by simp)
-  | case8 a ih => exact ih h
-  | case9 a hs _ _ _ _ _ _ _ v0 =>
-    rcases ite_cases h with ⟨hc, e⟩ | ⟨_, e⟩ <;> rw [e] at h ⊢
-    · obtain ⟨q, hq⟩ := is_q_true hc
-      rcases ite_cases h with ⟨_, e2⟩ | ⟨hz, e2⟩ <;> rw [e2] at h ⊢
-      · exact WfPoly.zero
-      · have hne : v0 ≠ .Rational (native_mk_rational 0 1) := is_eq_false (by rw [hq]; simp) (by simp) hz
-        obtain ⟨h1, -, e3⟩ := mk_apply_of_ne h
-        obtain ⟨-, h2, e4⟩ := mk_apply_of_ne h1
-        obtain ⟨-, -, e5⟩ := mk_apply_of_ne h2
-        rw [e3, e4, e5]
-        refine WfPoly.single ⟨_, _, rfl, WfVars.nil, q, hq, ?_⟩
-        rintro rfl; rw [hq, rat_zero_eq] at hne; exact hne rfl
-    · exact WfPoly.atom hs
-
-/-- **Logos's normal form is canonical**: two terms whose normal forms have the
-same value have the same normal form. -/
-theorem get_norm_eq_of_polyVal_eq {a b : Term} (ha : __get_arith_poly_norm a ≠ .Stuck)
-    (hb : __get_arith_poly_norm b ≠ .Stuck)
-    (h : polyVal (__get_arith_poly_norm a) = polyVal (__get_arith_poly_norm b)) :
-    __get_arith_poly_norm a = __get_arith_poly_norm b :=
-  (get_norm_wf a ha).eq_of_polyVal_eq (get_norm_wf b hb) h
 
 end Telos.PolyNorm
 
@@ -962,38 +857,351 @@ theorem mon_mul_ne_stuck {m₁ m₂ : Term} (h1 : WfMon m₁) (h2 : WfMon m₂) 
   exact mk_apply_ne_stuck (mk_apply_ne_stuck (by simp) (mvar_mul_ne_stuck _ _ hv1 hv2))
     (by simp [__eo_mul])
 
-theorem poly_mul_mon_ne_stuck : ∀ m p : Term, WfMon m → WfPoly p → __poly_mul_mon m p ≠ .Stuck := by
-  intro m p hm hp
-  fun_induction __poly_mul_mon m p with
-  | case1 => obtain ⟨_, _, h, -⟩ := hm; cases h
-  | case2 m1 m2 p2 _ ih =>
-    obtain ⟨hm2, hp2⟩ := WfPoly.of_poly hp
-    have h4 := mon_mul_ne_stuck hm hm2
-    have hs : WfPoly (__eo_mk_apply (__eo_mk_apply (.UOp UserOp._at__at_poly) (__mon_mul_mon m1 m2))
-        (.UOp UserOp._at__at_poly_zero)) := by
-      rw [mk_apply_eq (by simp) h4, mk_apply_eq (by simp) (by simp)]
-      exact WfPoly.single (mon_mul_wf hm hm2 h4)
-    exact poly_add_ne_stuck _ _ hs (poly_mul_mon_wf _ _ hm hp2 (ih hm hp2))
-  | case3 => simp
-  | case4 m p =>
-    exfalso
-    rcases isPoly_cases hp.1 with rfl | ⟨v, c, r, rfl⟩ <;> simp_all
+/-! ## Sums and products through lists of polynomials
 
-theorem poly_mul_ne_stuck : ∀ p q : Term, WfPoly p → WfPoly q → __poly_mul p q ≠ .Stuck := by
-  intro p q hp hq
-  fun_induction __poly_mul p q with
-  | case1 => exact absurd hp.1 (by simp [IsPoly])
-  | case2 => exact absurd hq.1 (by simp [IsPoly])
-  | case3 m p1 p _ ih =>
-    obtain ⟨hm, hp1⟩ := WfPoly.of_poly hp
-    exact poly_add_ne_stuck _ _ (poly_mul_mon_wf _ _ hm hq (poly_mul_mon_ne_stuck _ _ hm hq))
-      (poly_mul_wf _ _ hp1 hq (ih hp1 hq))
-  | case4 => simp
-  | case5 => simp
-  | case6 p q =>
-    exfalso
-    rcases isPoly_cases hp.1 with rfl | ⟨v, c, r, rfl⟩ <;>
-      rcases isPoly_cases hq.1 with rfl | ⟨w, d, t, rfl⟩ <;> simp_all
+Logos sums the polynomials of an `eo` list pairwise (`__poly_sum`), and
+multiplies through lists of runs, each a well-formed polynomial
+(`__poly_runs_cons`, `__poly_mul_mon_runs`, `__poly_mul_list`). As in Logos's
+`PolyNormListSupport`, but keeping the order of the monomials: from
+well-formed polynomials they compute a well-formed polynomial, whose value is
+the sum or the product. -/
+
+/-- A nil-terminated `eo` list of well-formed polynomials. -/
+inductive WL : Term → Prop
+  | nil : WL .__eo_List_nil
+  | cons {q ps : Term} : WfPoly q → WL ps → WL (.Apply (.Apply .__eo_List_cons q) ps)
+
+/-- The sum of the values of a list of polynomials. -/
+noncomputable def lsum : Term → P
+  | .Apply (.Apply .__eo_List_cons q) ps => polyVal q + lsum ps
+  | _ => 0
+
+/-- The length of an `eo` list. -/
+def llen : Term → Nat
+  | .Apply (.Apply .__eo_List_cons _) ps => llen ps + 1
+  | _ => 0
+
+@[simp] theorem lsum_cons (q ps : Term) :
+    lsum (.Apply (.Apply .__eo_List_cons q) ps) = polyVal q + lsum ps := rfl
+@[simp] theorem lsum_nil : lsum .__eo_List_nil = 0 := rfl
+@[simp] theorem llen_cons (q ps : Term) : llen (.Apply (.Apply .__eo_List_cons q) ps) = llen ps + 1 := rfl
+@[simp] theorem llen_nil : llen .__eo_List_nil = 0 := rfl
+
+theorem WfPoly.ne_stuck {p : Term} (h : WfPoly p) : p ≠ .Stuck := by
+  rintro rfl; exact h.1
+
+theorem WL.ne_stuck {ps : Term} (h : WL ps) : ps ≠ .Stuck := by
+  intro hs; cases h <;> cases hs
+
+theorem poly_add_full {p q : Term} (hp : WfPoly p) (hq : WfPoly q) :
+    WfPoly (__poly_add p q) ∧ polyVal (__poly_add p q) = polyVal p + polyVal q :=
+  ⟨(poly_add_wf p q hp hq (poly_add_ne_stuck p q hp hq)).1, polyVal_add p q (poly_add_ne_stuck p q hp hq)⟩
+
+theorem merge_pairs_spec : ∀ {ps : Term}, WL ps →
+    WL (__poly_merge_pairs ps) ∧ lsum (__poly_merge_pairs ps) = lsum ps ∧
+      2 * llen (__poly_merge_pairs ps) ≤ llen ps + 1
+  | _, .nil => by
+      refine ⟨?_, ?_, ?_⟩ <;> simp [__poly_merge_pairs, WL.nil]
+  | _, .cons (q := q) hq .nil => by
+      refine ⟨?_, ?_, ?_⟩ <;> simp [__poly_merge_pairs]
+      exact WL.cons hq WL.nil
+  | _, .cons (q := q1) hq1 (.cons (q := q2) (ps := ps) hq2 hps) => by
+      obtain ⟨ihL, ihS, ihN⟩ := merge_pairs_spec hps
+      obtain ⟨hAdd, hAddV⟩ := poly_add_full hq1 hq2
+      rw [__poly_merge_pairs, mk_apply_eq (mk_apply_ne_stuck (by simp) hAdd.ne_stuck) ihL.ne_stuck,
+        mk_apply_eq (by simp) hAdd.ne_stuck]
+      refine ⟨WL.cons hAdd ihL, ?_, ?_⟩
+      · simp [ihS, hAddV, add_assoc]
+      · simp only [llen]; omega
+
+theorem poly_sum_rec_spec :
+    ∀ {f : Term}, WL f → ∀ {ps : Term}, WL ps → llen ps ≤ llen f + 1 →
+      WfPoly (__poly_sum_rec f ps) ∧ polyVal (__poly_sum_rec f ps) = lsum ps := by
+  intro f hf
+  induction hf with
+  | nil =>
+      intro ps hps hLen
+      cases hps with
+      | nil => exact ⟨by simpa [__poly_sum_rec] using WfPoly.zero, by simp [__poly_sum_rec]⟩
+      | cons hq hps' =>
+          cases hps' with
+          | nil => exact ⟨by simpa [__poly_sum_rec] using hq, by simp [__poly_sum_rec]⟩
+          | cons _ _ => simp at hLen
+  | @cons x f hx hf ih =>
+      intro ps hps hLen
+      have hfNe := hf.ne_stuck
+      cases hps with
+      | nil => exact ⟨by simpa [__poly_sum_rec] using WfPoly.zero, by simp [__poly_sum_rec]⟩
+      | @cons q1 r hq1 hr =>
+          cases hr with
+          | nil => exact ⟨by simpa [__poly_sum_rec] using hq1, by simp [__poly_sum_rec]⟩
+          | @cons q2 r2 hq2 hr2 =>
+              have hps := WL.cons hq1 (WL.cons hq2 hr2)
+              obtain ⟨hL, hS, hN⟩ := merge_pairs_spec hps
+              have hStep :
+                  __poly_sum_rec (.Apply (.Apply .__eo_List_cons x) f)
+                      (.Apply (.Apply .__eo_List_cons q1) (.Apply (.Apply .__eo_List_cons q2) r2)) =
+                    __poly_sum_rec f (__poly_merge_pairs
+                      (.Apply (.Apply .__eo_List_cons q1) (.Apply (.Apply .__eo_List_cons q2) r2))) := by
+                simp [__poly_sum_rec]
+              rw [hStep, ← hS]
+              apply ih hL
+              simp only [llen] at hLen hN ⊢
+              omega
+
+theorem poly_sum_spec {ps : Term} (hps : WL ps) :
+    WfPoly (__poly_sum ps) ∧ polyVal (__poly_sum ps) = lsum ps := by
+  have hNe := hps.ne_stuck
+  have h := poly_sum_rec_spec hps hps (by omega)
+  simpa [__poly_sum, hNe] using h
+
+theorem poly_sum_arg {ps : Term} (h : __poly_sum ps ≠ .Stuck) : ps ≠ .Stuck := by
+  rintro rfl; simp [__poly_sum] at h
+
+/-- Consing a monomial onto the runs: onto the first run if it is above its
+head, else as a run of its own. -/
+theorem runs_cons_spec {m ps : Term} (hm : WfMon m) (hps : WL ps) :
+    WL (__poly_runs_cons m ps) ∧ lsum (__poly_runs_cons m ps) = monVal m + lsum ps := by
+  obtain ⟨a, c, rfl, ha, hc⟩ := hm
+  have haNe := ha.1.ne_stuck
+  have hSingle := WfPoly.single ⟨a, c, rfl, ha, hc⟩
+  cases hps with
+  | nil =>
+      simp only [__poly_runs_cons]
+      exact ⟨WL.cons hSingle WL.nil, by simp⟩
+  | @cons q r hq hr =>
+      rcases isPoly_cases hq.1 with rfl | ⟨b, d, q2, rfl⟩
+      · simp only [__poly_runs_cons]
+        exact ⟨WL.cons hSingle (WL.cons hq hr), by simp⟩
+      · obtain ⟨hb, -, -, hlt⟩ := WfPoly.cons.1 hq
+        simp only [__poly_runs_cons, cmp_eq _ _ hb.1.ne_stuck haNe]
+        cases hcmp : native_tcmp b a
+        · rw [ite_false]
+          exact ⟨WL.cons hSingle (WL.cons hq hr), by simp⟩
+        · rw [ite_true]
+          have hba : b < a := (term_lt_iff b a).2 hcmp
+          refine ⟨WL.cons (WfPoly.cons.2 ⟨ha, hc, hq, ?_⟩) hr, by simp [add_assoc]⟩
+          intro e he
+          simp only [entries_cons, List.mem_cons] at he
+          rcases he with rfl | he
+          · exact hba
+          · exact lt_trans (hlt e he) hba
+
+theorem mul_mon_runs_spec {m : Term} (hm : WfMon m) {p : Term} (hp : WfPoly p) :
+    WL (__poly_mul_mon_runs m p) ∧ lsum (__poly_mul_mon_runs m p) = monVal m * polyVal p := by
+  induction m, p using __poly_mul_mon_runs.induct with
+  | case1 t => obtain ⟨_, _, h, -⟩ := hm; cases h
+  | case2 m1 hne => simp [__poly_mul_mon_runs, hne, WL.nil]
+  | case3 m1 m2 p2 hne ih =>
+      obtain ⟨hm2, hp2⟩ := WfPoly.of_poly hp
+      obtain ⟨hL, hS⟩ := ih hm hp2
+      have hmm := mon_mul_ne_stuck hm hm2
+      have h := runs_cons_spec (mon_mul_wf hm hm2 hmm) hL
+      simp only [__poly_mul_mon_runs, hne]
+      refine ⟨h.1, ?_⟩
+      rw [h.2, hS, monVal_mul hmm, polyVal_cons]; ring
+  | case4 t x hx h0 hc =>
+      exfalso
+      rcases isPoly_cases hp.1 with rfl | ⟨v, c, r, rfl⟩
+      · exact h0 rfl
+      · exact hc _ _ rfl
+
+/-- `__poly_sum (__poly_mul_mon_runs m p)`, which Logos's `$poly_mul_mon` stands for. -/
+theorem poly_mul_mon_spec {m p : Term} (hm : WfMon m) (hp : WfPoly p) :
+    WfPoly (__poly_sum (__poly_mul_mon_runs m p)) ∧
+      polyVal (__poly_sum (__poly_mul_mon_runs m p)) = monVal m * polyVal p := by
+  obtain ⟨hL, hS⟩ := mul_mon_runs_spec hm hp
+  obtain ⟨hW, hD⟩ := poly_sum_spec hL
+  exact ⟨hW, hD.trans hS⟩
+
+theorem mul_mon_runs_arg {m p : Term} (h : __poly_sum (__poly_mul_mon_runs m p) ≠ .Stuck) :
+    m ≠ .Stuck ∧ p ≠ .Stuck := by
+  have h := poly_sum_arg h
+  constructor <;> rintro rfl
+  · simp [__poly_mul_mon_runs] at h
+  · cases m <;> simp [__poly_mul_mon_runs] at h
+
+theorem mul_list_spec {p : Term} (hp : WfPoly p) {p1 : Term} (hp1 : WfPoly p1) :
+    WL (__poly_mul_list p1 p) ∧ lsum (__poly_mul_list p1 p) = polyVal p1 * polyVal p := by
+  induction p1, p using __poly_mul_list.induct with
+  | case1 t => exact absurd rfl hp.ne_stuck
+  | case2 m p1 p hne ih =>
+      obtain ⟨hm, hp1'⟩ := WfPoly.of_poly hp1
+      obtain ⟨hW, hD⟩ := poly_mul_mon_spec hm hp
+      obtain ⟨hL, hS⟩ := ih hp hp1'
+      rw [__poly_mul_list, mk_apply_eq (mk_apply_ne_stuck (by simp) hW.ne_stuck) hL.ne_stuck,
+        mk_apply_eq (by simp) hW.ne_stuck]
+      refine ⟨WL.cons hW hL, ?_⟩
+      · rw [lsum_cons, hD, hS, polyVal_cons]; ring
+      · exact hne
+  | case3 p hne => simp [__poly_mul_list, hne, WL.nil]
+  | case4 t x hx hc h0 =>
+      exfalso
+      rcases isPoly_cases hp1.1 with rfl | ⟨v, c, r, rfl⟩
+      · exact h0 rfl
+      · exact hc _ _ rfl
+
+theorem poly_mul_spec {p1 p : Term} (hp1 : WfPoly p1) (hp : WfPoly p) :
+    WfPoly (__poly_mul p1 p) ∧ polyVal (__poly_mul p1 p) = polyVal p1 * polyVal p := by
+  have hp1Ne := hp1.ne_stuck
+  have hGen : __poly_mul p1 p = __poly_sum (__poly_mul_list p1 p) →
+      WfPoly (__poly_mul p1 p) ∧ polyVal (__poly_mul p1 p) = polyVal p1 * polyVal p := by
+    intro hEq
+    obtain ⟨hL, hS⟩ := mul_list_spec hp hp1
+    obtain ⟨hW, hD⟩ := poly_sum_spec hL
+    rw [hEq]; exact ⟨hW, hD.trans hS⟩
+  rcases isPoly_cases hp.1 with rfl | ⟨v, c, r, rfl⟩
+  · exact hGen (by simp [__poly_mul, hp1Ne])
+  · obtain ⟨hm, hr⟩ := WfPoly.of_poly hp
+    rcases isPoly_cases hr.1 with rfl | ⟨w, d, t, rfl⟩
+    · obtain ⟨hW, hD⟩ := poly_mul_mon_spec hm hp1
+      have hEq : __poly_mul p1 (.Apply (.Apply (.UOp UserOp._at__at_poly)
+          (.Apply (.Apply (.UOp UserOp._at__at_mon) v) c)) (.UOp UserOp._at__at_poly_zero)) =
+          __poly_sum (__poly_mul_mon_runs (.Apply (.Apply (.UOp UserOp._at__at_mon) v) c) p1) := by
+        simp [__poly_mul, hp1Ne]
+      rw [hEq, polyVal_cons, polyVal_zero]
+      exact ⟨hW, by rw [hD]; ring⟩
+    · exact hGen (by simp [__poly_mul, hp1Ne])
+
+theorem poly_mul_args {p q : Term} (h : __poly_mul p q ≠ .Stuck) : p ≠ .Stuck ∧ q ≠ .Stuck := by
+  constructor <;> rintro rfl
+  · simp [__poly_mul] at h
+  · cases p <;> simp [__poly_mul] at h
+
+/-! ## The normal form is well formed
+
+`__get_arith_poly_norm` sums the normal forms of the summands of a `+` chain
+(`__get_arith_poly_norm_summands`): the two are proven together, by their
+mutual induction. -/
+
+/-- The summands of `t`, if not stuck, are well-formed polynomials adding up to
+the value of `t`'s normal form, which is not stuck. -/
+def SummandsOk (t : Term) : Prop :=
+  __get_arith_poly_norm_summands t ≠ .Stuck →
+    WL (__get_arith_poly_norm_summands t) ∧ __get_arith_poly_norm t ≠ .Stuck ∧
+      lsum (__get_arith_poly_norm_summands t) = polyVal (__get_arith_poly_norm t)
+
+/-- `t`'s normal form, if not stuck, is well formed. -/
+def NormOk (t : Term) : Prop := __get_arith_poly_norm t ≠ .Stuck → WfPoly (__get_arith_poly_norm t)
+
+/-- A term that is not a sum is its only summand. -/
+theorem summandsOk_of {t : Term} (hw : NormOk t) (hs : t = .Stuck → False)
+    (hp : ∀ a1 a2, t = .Apply (.Apply (.UOp .plus) a1) a2 → False) : SummandsOk t := by
+  intro h
+  rw [__get_arith_poly_norm_summands.eq_3 t hs hp] at h ⊢
+  obtain ⟨h1, -, -⟩ := mk_apply_of_ne h
+  obtain ⟨-, h2, -⟩ := mk_apply_of_ne h1
+  rw [mk_apply_eq (mk_apply_ne_stuck (by simp) h2) (by simp), mk_apply_eq (by simp) h2]
+  exact ⟨WL.cons (hw h2) WL.nil, h2, by simp⟩
+
+theorem gn_plus (a b : Term) : __get_arith_poly_norm (.Apply (.Apply (.UOp .plus) a) b) =
+    __poly_sum (__get_arith_poly_norm_summands (.Apply (.Apply (.UOp .plus) a) b)) := by
+  rw [__get_arith_poly_norm, __get_arith_poly_norm_summands]
+
+theorem summandsOk_plus {a b : Term} (ha : NormOk a) (hb : SummandsOk b) :
+    SummandsOk (.Apply (.Apply (.UOp .plus) a) b) := by
+  intro h
+  have e : __get_arith_poly_norm_summands (.Apply (.Apply (.UOp .plus) a) b) =
+      __eo_mk_apply (__eo_mk_apply .__eo_List_cons (__get_arith_poly_norm a))
+        (__get_arith_poly_norm_summands b) := by
+    rw [__get_arith_poly_norm_summands]
+  rw [e] at h
+  obtain ⟨h1, h2, -⟩ := mk_apply_of_ne h
+  obtain ⟨-, h3, -⟩ := mk_apply_of_ne h1
+  obtain ⟨hL2, -, -⟩ := hb h2
+  have e' : __get_arith_poly_norm_summands (.Apply (.Apply (.UOp .plus) a) b) =
+      .Apply (.Apply .__eo_List_cons (__get_arith_poly_norm a)) (__get_arith_poly_norm_summands b) := by
+    rw [e, mk_apply_eq (mk_apply_ne_stuck (by simp) h3) h2, mk_apply_eq (by simp) h3]
+  have hL := WL.cons (ha h3) hL2
+  obtain ⟨hW, hV⟩ := poly_sum_spec hL
+  rw [gn_plus, e']
+  exact ⟨hL, hW.ne_stuck, hV.symm⟩
+
+theorem normOk_plus {a b : Term} (h : SummandsOk (.Apply (.Apply (.UOp .plus) a) b)) :
+    NormOk (.Apply (.Apply (.UOp .plus) a) b) := by
+  intro hn
+  rw [gn_plus] at hn ⊢
+  exact (poly_sum_spec (h (poly_sum_arg hn)).1).1
+
+theorem norm_ok : ∀ t : Term, NormOk t ∧ SummandsOk t := by
+  intro t
+  induction t using __get_arith_poly_norm.induct
+    (motive1 := SummandsOk) with
+  | case1 => intro h; simp [__get_arith_poly_norm_summands] at h
+  | case2 a b iha ihb => exact summandsOk_plus iha.1 ihb
+  | case3 a hs hp ih => exact ih.2
+  | case4 =>
+    exact ⟨fun h => by simp [__get_arith_poly_norm] at h,
+      fun h => by simp [__get_arith_poly_norm_summands] at h⟩
+  | case5 a ih =>
+    have hN : NormOk (.Apply (.UOp .__eoo_neg_2) a) := by
+      intro h; rw [__get_arith_poly_norm] at h ⊢
+      exact (poly_neg_wf _ (ih.1 (poly_neg_arg h)) h).1
+    exact ⟨hN, summandsOk_of hN (by simp) (by simp)⟩
+  | case6 a b iha ihb =>
+    have hS := summandsOk_plus iha.1 ihb
+    exact ⟨normOk_plus hS, hS⟩
+  | case7 a b iha ihb =>
+    have hN : NormOk (.Apply (.Apply (.UOp .neg) a) b) := by
+      intro h; rw [__get_arith_poly_norm] at h ⊢
+      obtain ⟨h1, h2⟩ := poly_add_args h
+      exact (poly_add_wf _ _ (iha.1 h1) (poly_neg_wf _ (ihb.1 (poly_neg_arg h2)) h2).1 h).1
+    exact ⟨hN, summandsOk_of hN (by simp) (by simp)⟩
+  | case8 a b iha ihb =>
+    have hN : NormOk (.Apply (.Apply (.UOp .mult) a) b) := by
+      intro h; rw [__get_arith_poly_norm] at h ⊢
+      obtain ⟨h1, h2⟩ := poly_mul_args h
+      exact (poly_mul_spec (iha.1 h1) (ihb.1 h2)).1
+    exact ⟨hN, summandsOk_of hN (by simp) (by simp)⟩
+  | case9 a b ih =>
+    have hN : NormOk (.Apply (.Apply (.UOp .qdiv) a) b) := by
+      intro h; rw [__get_arith_poly_norm] at h ⊢
+      rcases ite_cases h with ⟨hc, e⟩ | ⟨_, e⟩ <;> rw [e] at h ⊢
+      · obtain ⟨hm, hp⟩ := mul_mon_runs_arg h
+        exact (poly_mul_mon_spec (wfMon_qdiv hc hm) (ih.1 hp)).1
+      · exact WfPoly.atom (by simp)
+    exact ⟨hN, summandsOk_of hN (by simp) (by simp)⟩
+  | case10 a b ih =>
+    have hN : NormOk (.Apply (.Apply (.UOp .qdiv_total) a) b) := by
+      intro h; rw [__get_arith_poly_norm] at h ⊢
+      rcases ite_cases h with ⟨hc, e⟩ | ⟨_, e⟩ <;> rw [e] at h ⊢
+      · obtain ⟨hm, hp⟩ := mul_mon_runs_arg h
+        exact (poly_mul_mon_spec (wfMon_qdiv hc hm) (ih.1 hp)).1
+      · exact WfPoly.atom (by simp)
+    exact ⟨hN, summandsOk_of hN (by simp) (by simp)⟩
+  | case11 a ih =>
+    have hN : NormOk (.Apply (.UOp .to_real) a) := by
+      intro h; rw [__get_arith_poly_norm] at h ⊢; exact ih.1 h
+    exact ⟨hN, summandsOk_of hN (by simp) (by simp)⟩
+  | case12 a hs h1 h2 h3 h4 h5 h6 h7 =>
+    have hN : NormOk a := by
+      intro h
+      rw [__get_arith_poly_norm.eq_9 a hs h1 h2 h3 h4 h5 h6 h7] at h ⊢
+      rcases ite_cases h with ⟨hc, e⟩ | ⟨_, e⟩ <;> rw [e] at h ⊢
+      · obtain ⟨q, hq⟩ := is_q_true hc
+        rcases ite_cases h with ⟨_, e2⟩ | ⟨hz, e2⟩ <;> rw [e2] at h ⊢
+        · exact WfPoly.zero
+        · have hne : __eo_to_q a ≠ .Rational (native_mk_rational 0 1) :=
+            is_eq_false (by rw [hq]; simp) (by simp) hz
+          obtain ⟨h1, -, e3⟩ := mk_apply_of_ne h
+          obtain ⟨-, h2, e4⟩ := mk_apply_of_ne h1
+          obtain ⟨-, -, e5⟩ := mk_apply_of_ne h2
+          rw [e3, e4, e5]
+          refine WfPoly.single ⟨_, _, rfl, WfVars.nil, q, hq, ?_⟩
+          rintro rfl; rw [hq, rat_zero_eq] at hne; exact hne rfl
+      · exact WfPoly.atom hs
+    exact ⟨hN, summandsOk_of hN hs h2⟩
+
+theorem get_norm_wf (t : Term) (h : __get_arith_poly_norm t ≠ .Stuck) :
+    WfPoly (__get_arith_poly_norm t) := (norm_ok t).1 h
+
+/-- **Logos's normal form is canonical**: two terms whose normal forms have the
+same value have the same normal form. -/
+theorem get_norm_eq_of_polyVal_eq {a b : Term} (ha : __get_arith_poly_norm a ≠ .Stuck)
+    (hb : __get_arith_poly_norm b ≠ .Stuck)
+    (h : polyVal (__get_arith_poly_norm a) = polyVal (__get_arith_poly_norm b)) :
+    __get_arith_poly_norm a = __get_arith_poly_norm b :=
+  (get_norm_wf a ha).eq_of_polyVal_eq (get_norm_wf b hb) h
 
 end Telos.PolyNorm
 
@@ -1099,52 +1307,80 @@ theorem qdiv_cond_true {v : Term}
 
 /-- **The normal form of an arithmetic term is not stuck.** -/
 theorem get_norm_ne_stuck : ∀ t : Term, ArithTy (smtty t) → __get_arith_poly_norm t ≠ .Stuck := by
-  intro t ht
-  fun_induction __get_arith_poly_norm t with
-  | case1 => rw [smtty_stuck] at ht; rcases ht with h | h <;> cases h
-  | case2 a ih =>
-    rw [smtty_uneg] at ht
-    have h := ih (arith_op_1_inv ht)
-    exact poly_neg_ne_stuck _ (get_norm_wf a h)
-  | case3 a b iha ihb =>
+  intro t
+  induction t using __get_arith_poly_norm.induct
+    (motive1 := fun t => ArithTy (smtty t) → __get_arith_poly_norm_summands t ≠ .Stuck) with
+  | case1 => rename_i ht; rw [smtty_stuck] at ht; rcases ht with h | h <;> cases h
+  | case4 => intro ht; rw [smtty_stuck] at ht; rcases ht with h | h <;> cases h
+  | case2 a b iha ihb =>
+    rename_i ht
     rw [smtty_plus] at ht
     obtain ⟨h1, h2⟩ := arith_op_2_inv ht
-    exact poly_add_ne_stuck _ _ (get_norm_wf a (iha h1)) (get_norm_wf b (ihb h2))
-  | case4 a b iha ihb =>
+    rw [__get_arith_poly_norm_summands]
+    exact mk_apply_ne_stuck (mk_apply_ne_stuck (by simp) (iha h1)) (ihb h2)
+  | case3 a hs hp ih =>
+    rename_i ht
+    rw [__get_arith_poly_norm_summands.eq_3 a hs hp]
+    exact mk_apply_ne_stuck (mk_apply_ne_stuck (by simp) (ih ht)) (by simp)
+  | case5 a ih =>
+    intro ht
+    rw [smtty_uneg] at ht
+    have h := ih (arith_op_1_inv ht)
+    rw [__get_arith_poly_norm]
+    exact poly_neg_ne_stuck _ (get_norm_wf a h)
+  | case6 a b iha ihb =>
+    intro ht
+    have hs : __get_arith_poly_norm_summands (.Apply (.Apply (.UOp .plus) a) b) ≠ .Stuck := by
+      rw [smtty_plus] at ht
+      obtain ⟨h1, h2⟩ := arith_op_2_inv ht
+      rw [__get_arith_poly_norm_summands]
+      exact mk_apply_ne_stuck (mk_apply_ne_stuck (by simp) (iha h1)) (ihb h2)
+    rw [gn_plus]
+    exact (poly_sum_spec ((norm_ok _).2 hs).1).1.ne_stuck
+  | case7 a b iha ihb =>
+    intro ht
     rw [smtty_neg] at ht
     obtain ⟨h1, h2⟩ := arith_op_2_inv ht
     have hb := get_norm_wf b (ihb h2)
+    rw [__get_arith_poly_norm]
     exact poly_add_ne_stuck _ _ (get_norm_wf a (iha h1))
       ((poly_neg_wf _ hb (poly_neg_ne_stuck _ hb)).1)
-  | case5 a b iha ihb =>
+  | case8 a b iha ihb =>
+    intro ht
     rw [smtty_mult] at ht
     obtain ⟨h1, h2⟩ := arith_op_2_inv ht
-    exact poly_mul_ne_stuck _ _ (get_norm_wf a (iha h1)) (get_norm_wf b (ihb h2))
-  | case6 a b v0 ih | case7 a b v0 ih =>
+    rw [__get_arith_poly_norm]
+    exact (poly_mul_spec (get_norm_wf a (iha h1)) (get_norm_wf b (ihb h2))).1.ne_stuck
+  | case9 a b ih | case10 a b ih =>
+    intro ht
     first | rw [smtty_qdiv] at ht | rw [smtty_qdiv_total] at ht
     obtain ⟨h1, -⟩ := arith_op_2_ret_inv ht
-    obtain ⟨c, hc⟩ := qdiv_cond_bool v0
-    rw [hc]; cases c
+    rw [__get_arith_poly_norm]
+    obtain ⟨c, hc⟩ := qdiv_cond_bool (__eo_to_q b)
+    simp only [hc]; cases c
     · rw [ite_false]; simp
     · rw [ite_true]
       have hm : __eo_mk_apply (.Apply (.UOp UserOp._at__at_mon) .__eo_List_nil)
-          (__eo_qdiv (.Rational (native_mk_rational 1 1)) v0) ≠ .Stuck := by
+          (__eo_qdiv (.Rational (native_mk_rational 1 1)) (__eo_to_q b)) ≠ .Stuck := by
         obtain ⟨q, hq, hq0⟩ := qdiv_cond_true hc
         rw [hq]
         refine mk_apply_ne_stuck (by simp) ?_
         simp [__eo_qdiv, native_ite, native_qeq, native_mk_rational, Ne.symm hq0]
-      have hwm := wfMon_qdiv hc hm
-      exact poly_mul_mon_ne_stuck _ _ hwm (get_norm_wf a (ih h1))
-  | case8 a ih =>
+      exact (poly_mul_mon_spec (wfMon_qdiv hc hm) (get_norm_wf a (ih h1))).1.ne_stuck
+  | case11 a ih =>
+    intro ht
     rw [smtty_to_real] at ht
+    rw [__get_arith_poly_norm]
     exact ih (to_real_inv ht)
-  | case9 a hs _ _ _ _ _ _ _ v0 =>
-    obtain ⟨c, hc⟩ := is_q_bool v0
+  | case12 a hs h1 h2 h3 h4 h5 h6 h7 =>
+    intro _
+    rw [__get_arith_poly_norm.eq_9 a hs h1 h2 h3 h4 h5 h6 h7]
+    obtain ⟨c, hc⟩ := is_q_bool (__eo_to_q a)
     rw [hc]; cases c
     · rw [ite_false]; simp
     · rw [ite_true]
       obtain ⟨q, hq⟩ := is_q_true hc
-      obtain ⟨d, hd⟩ := is_eq_bool v0 (.Rational (native_mk_rational 0 1))
+      obtain ⟨d, hd⟩ := is_eq_bool (__eo_to_q a) (.Rational (native_mk_rational 0 1))
       rw [hd]; cases d
       · rw [ite_false]
         exact mk_apply_ne_stuck (mk_apply_ne_stuck (by simp)
@@ -1164,15 +1400,22 @@ noncomputable def V (t : Term) : P := polyVal (__get_arith_poly_norm t)
 /-- `t`'s normal form is not stuck. -/
 def NS (t : Term) : Prop := __get_arith_poly_norm t ≠ .Stuck
 
-theorem gn_plus (a b : Term) : __get_arith_poly_norm (.Apply (.Apply (.UOp .plus) a) b) =
-    __poly_add (__get_arith_poly_norm a) (__get_arith_poly_norm b) := by
-  rw [__get_arith_poly_norm]
-
 theorem V_plus {a b : Term} (h : NS (.Apply (.Apply (.UOp .plus) a) b)) :
     NS a ∧ NS b ∧ V (.Apply (.Apply (.UOp .plus) a) b) = V a + V b := by
   unfold NS at h; rw [gn_plus] at h
-  obtain ⟨h1, h2⟩ := poly_add_args h
-  exact ⟨h1, h2, by unfold V; rw [gn_plus, polyVal_add _ _ h]⟩
+  have hs := poly_sum_arg h
+  obtain ⟨-, -, hS⟩ := (norm_ok _).2 hs
+  have e : __get_arith_poly_norm_summands (.Apply (.Apply (.UOp .plus) a) b) =
+      __eo_mk_apply (__eo_mk_apply .__eo_List_cons (__get_arith_poly_norm a))
+        (__get_arith_poly_norm_summands b) := by
+    rw [__get_arith_poly_norm_summands]
+  rw [e] at hs
+  obtain ⟨h1, h2, -⟩ := mk_apply_of_ne hs
+  obtain ⟨-, h3, -⟩ := mk_apply_of_ne h1
+  obtain ⟨-, hb, hSb⟩ := (norm_ok b).2 h2
+  refine ⟨h3, hb, ?_⟩
+  unfold V
+  rw [← hS, e, mk_apply_eq (mk_apply_ne_stuck (by simp) h3) h2, mk_apply_eq (by simp) h3, lsum_cons, hSb]
 
 theorem V_sub {a b : Term} (h : NS (.Apply (.Apply (.UOp .neg) a) b)) :
     NS a ∧ NS b ∧ V (.Apply (.Apply (.UOp .neg) a) b) = V a - V b := by
@@ -1185,7 +1428,8 @@ theorem V_mult {a b : Term} (h : NS (.Apply (.Apply (.UOp .mult) a) b)) :
     NS a ∧ NS b ∧ V (.Apply (.Apply (.UOp .mult) a) b) = V a * V b := by
   unfold NS at h; rw [__get_arith_poly_norm] at h
   obtain ⟨h1, h2⟩ := poly_mul_args h
-  exact ⟨h1, h2, by unfold V; rw [__get_arith_poly_norm, polyVal_mul _ _ h]⟩
+  exact ⟨h1, h2, by
+    unfold V; rw [__get_arith_poly_norm, (poly_mul_spec (get_norm_wf a h1) (get_norm_wf b h2)).2]⟩
 
 theorem V_uneg {a : Term} (h : NS (.Apply (.UOp .__eoo_neg_2) a)) :
     NS a ∧ V (.Apply (.UOp .__eoo_neg_2) a) = - V a := by
@@ -1210,9 +1454,10 @@ theorem V_qdiv_rat {a : Term} {q : ℚ} (hq : q ≠ 0) (h : NS (.Apply (.Apply (
   unfold NS at h; rw [__get_arith_poly_norm] at h
   simp only [__eo_to_q] at h
   rw [qdiv_cond_rat hq, ite_true] at h
-  refine ⟨poly_mul_mon_arg h, ?_⟩
+  obtain ⟨hm, ha⟩ := mul_mon_runs_arg h
+  refine ⟨ha, ?_⟩
   unfold V; rw [__get_arith_poly_norm]; simp only [__eo_to_q]
-  rw [qdiv_cond_rat hq, ite_true, polyVal_mul_mon _ _ h]
+  rw [qdiv_cond_rat hq, ite_true, (poly_mul_mon_spec (wfMon_qdiv (qdiv_cond_rat hq) hm) (get_norm_wf a ha)).2]
   rw [mk_apply_eq (by simp) (by simp [__eo_qdiv, native_ite, native_qeq, native_mk_rational, Ne.symm hq])]
   simp [__eo_qdiv, native_ite, native_qeq, native_mk_rational, Ne.symm hq, native_qdiv_total, coeffOf]
 
@@ -1222,9 +1467,10 @@ theorem V_qdiv_total_rat {a : Term} {q : ℚ} (hq : q ≠ 0)
   unfold NS at h; rw [__get_arith_poly_norm] at h
   simp only [__eo_to_q] at h
   rw [qdiv_cond_rat hq, ite_true] at h
-  refine ⟨poly_mul_mon_arg h, ?_⟩
+  obtain ⟨hm, ha⟩ := mul_mon_runs_arg h
+  refine ⟨ha, ?_⟩
   unfold V; rw [__get_arith_poly_norm]; simp only [__eo_to_q]
-  rw [qdiv_cond_rat hq, ite_true, polyVal_mul_mon _ _ h]
+  rw [qdiv_cond_rat hq, ite_true, (poly_mul_mon_spec (wfMon_qdiv (qdiv_cond_rat hq) hm) (get_norm_wf a ha)).2]
   rw [mk_apply_eq (by simp) (by simp [__eo_qdiv, native_ite, native_qeq, native_mk_rational, Ne.symm hq])]
   simp [__eo_qdiv, native_ite, native_qeq, native_mk_rational, Ne.symm hq, native_qdiv_total, coeffOf]
 
@@ -1235,8 +1481,11 @@ theorem V_qdiv_num {a : Term} {i : Int} (hi : i ≠ 0) (h : NS (.Apply (.Apply (
     simp [__eo_to_q, native_to_real, native_mk_rational]
   unfold NS at h; rw [__get_arith_poly_norm] at h
   rw [e, qdiv_cond_rat hq, ite_true] at h
-  refine ⟨poly_mul_mon_arg h, ?_⟩
-  unfold V; rw [__get_arith_poly_norm, e, qdiv_cond_rat hq, ite_true, polyVal_mul_mon _ _ h]
+  obtain ⟨hm, ha⟩ := mul_mon_runs_arg h
+  refine ⟨ha, ?_⟩
+  unfold V
+  rw [__get_arith_poly_norm, e, qdiv_cond_rat hq, ite_true,
+    (poly_mul_mon_spec (wfMon_qdiv (qdiv_cond_rat hq) hm) (get_norm_wf a ha)).2]
   rw [mk_apply_eq (by simp) (by simp [__eo_qdiv, native_ite, native_qeq, native_mk_rational, Ne.symm hq])]
   simp [__eo_qdiv, native_ite, native_qeq, native_mk_rational, Ne.symm hq, native_qdiv_total, coeffOf]
 
@@ -1986,8 +2235,7 @@ theorem arithNorm_provesEq_of_typeof {n : Node} {o : NodeOrder} (h : ArithNormOk
     rw [__eo_push_proven, hbool, __eo_push_proven_check]
   refine ⟨?_, ?_, ?_⟩
   · refine CmdListTranslationOk.cons _ _ ?_ CmdListTranslationOk.nil
-    show cArgListTranslationOk (.cons (eqFormula n (arithNorm n o)) .nil)
-    refine ⟨?_, trivial⟩
+    refine Telos.cmdTranslationOk_of_args ⟨?_, trivial⟩
     show __smtx_typeof (__eo_to_smt (eqFormula n (arithNorm n o))) ≠ .None
     rw [h.2.1]; simp
   · rw [hrun]; rfl
@@ -2113,12 +2361,10 @@ theorem arithRel_provesEq_of_typeof {n m a b : Node} (h : ArithRelOk n m a b)
       __eo_push_proven, hbF, __eo_push_proven_check]
   refine ⟨?_, ?_, ?_⟩
   · refine CmdListTranslationOk.cons _ _ ?_ (CmdListTranslationOk.cons _ _ ?_ CmdListTranslationOk.nil)
-    · show cArgListTranslationOk (.cons (eqFormula a b) .nil)
-      refine ⟨?_, trivial⟩
+    · refine Telos.cmdTranslationOk_of_args ⟨?_, trivial⟩
       show __smtx_typeof (__eo_to_smt (eqFormula a b)) ≠ .None
       rw [heq]; simp
-    · show cArgListTranslationOk (.cons (eqFormula n m) .nil)
-      refine ⟨?_, trivial⟩
+    · refine Telos.cmdTranslationOk_of_args ⟨?_, trivial⟩
       show __smtx_typeof (__eo_to_smt (eqFormula n m)) ≠ .None
       rw [hF]; simp
   · rw [hrun]; rfl

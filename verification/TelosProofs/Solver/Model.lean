@@ -2701,10 +2701,10 @@ inductive UHead : Term → Prop
 
 omit [LogosFacts] in
 /-- Past the operators Logos translates specially, an application of an
-application goes through `__eo_to_smt_apply` (which beta-reduces lambdas). -/
+application is translated as an SMT application. -/
 theorem toSmt_apply_apply_uhead {g x : Term} (h : UHead g) (y : Term) :
     __eo_to_smt (Term.Apply (Term.Apply g x) y) =
-      __eo_to_smt_apply (__eo_to_smt (Term.Apply g x)) (__eo_to_smt y) := by
+      SmtTerm.Apply (__eo_to_smt (Term.Apply g x)) (__eo_to_smt y) := by
   rcases h with _ | ⟨_, h⟩
   · rfl
   rcases h with _ | ⟨_, h⟩
@@ -2719,7 +2719,7 @@ theorem toSmt_apply_uhead {f : Term} (h : UHead f) (y : Term) :
     __eo_to_smt (Term.Apply f y) = SmtTerm.Apply (__eo_to_smt f) (__eo_to_smt y) := by
   induction h generalizing y with
   | uconst => rfl
-  | app x hg ih => rw [toSmt_apply_apply_uhead hg, ih x]; rfl
+  | app x hg _ => exact toSmt_apply_apply_uhead hg y
 
 omit [LogosFacts] in
 theorem toSmt_foldl_uhead : ∀ (xs : List Term) {f : Term}, UHead f →
@@ -2821,10 +2821,10 @@ inductive DHead : Term → Prop
 
 omit [LogosFacts] in
 /-- Past the operators Logos translates specially, an application of an
-application goes through `__eo_to_smt_apply` (which beta-reduces lambdas). -/
+application is translated as an SMT application. -/
 theorem toSmt_apply_apply_dhead {g x : Term} (h : DHead g) (y : Term) :
     __eo_to_smt (Term.Apply (Term.Apply g x) y) =
-      __eo_to_smt_apply (__eo_to_smt (Term.Apply g x)) (__eo_to_smt y) := by
+      SmtTerm.Apply (__eo_to_smt (Term.Apply g x)) (__eo_to_smt y) := by
   rcases h with _ | ⟨_, h⟩
   · rfl
   rcases h with _ | ⟨_, h⟩
@@ -2839,7 +2839,7 @@ theorem toSmt_apply_dhead {f : Term} (h : DHead f) (y : Term) :
     __eo_to_smt (Term.Apply f y) = SmtTerm.Apply (__eo_to_smt f) (__eo_to_smt y) := by
   induction h generalizing y with
   | dtcons => rfl
-  | app x hg ih => rw [toSmt_apply_apply_dhead hg, ih x]; rfl
+  | app x hg _ => exact toSmt_apply_apply_dhead hg y
 
 omit [LogosFacts] in
 theorem toSmt_foldl_dhead : ∀ (xs : List Term) {f : Term}, DHead f →
