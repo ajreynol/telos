@@ -22,6 +22,44 @@ open SmtEval
 
 namespace Telos
 
+/-- The type of a selector application `((DtSel s dd i j) t)` for `t` of type `X`
+(Logos's rule of `SmtTerm.Apply (SmtTerm.DtSel …)`). -/
+def selAppTy (s : native_String) (dd : SmtDatatypeDecl) (i j : native_Nat) (X : SmtType) : SmtType :=
+  let R := __smtx_ret_typeof_sel s dd i j
+  __smtx_typeof_guard_wf R (__smtx_typeof_apply (SmtType.FunType (SmtType.Datatype s dd) R) X)
+
+/-- The type of `((_ tuple.select i) t)`, for `t` of type `X` and the index `I`
+(`__eo_to_smt_tuple_select`). -/
+def tupleSelTy : SmtType → SmtTerm → SmtType
+  | X@(.Datatype s (.cons s2 d .nil)), .Numeral n =>
+    native_ite (native_and (native_and (native_streq s (native_string_lit "@Tuple"))
+        (native_streq s2 (native_string_lit "@Tuple"))) (native_zleq 0 n))
+      (selAppTy (native_string_lit "@Tuple") (__eo_to_smt_tuple_decl d) native_nat_zero (native_int_to_nat n) X)
+      .None
+  | _, _ => .None
+
+/-- The type of `__eo_to_smt_tuple_prepend_rec dd d tail n acc` for `tail` of
+type `TT` and `acc` of type `A`: `A` applied to the types of the first `n`
+selectors of `tail`. -/
+def prepTy (dd : SmtDatatypeDecl) (TT : SmtType) : Nat → SmtType → SmtType
+  | 0, A => A
+  | n + 1, A => __smtx_typeof_apply (prepTy dd TT n A) (selAppTy (native_string_lit "@Tuple") dd native_nat_zero n TT)
+
+/-- The type of `(tuple h t)` for `h`, `t` of types `H`, `TT` (`__eo_to_smt_tuple_prepend`). -/
+def tupleTy (H : SmtType) : SmtType → SmtType
+  | .Datatype s (.cons s2 (.sum c .null) .nil) =>
+    let v1 := __eo_to_smt_tuple_decl (.sum (.cons H c) .null)
+    let v3 := SmtDatatype.sum c .null
+    let C := SmtType.Datatype (native_string_lit "@Tuple") v1
+    native_ite (native_and (native_and (native_streq s (native_string_lit "@Tuple"))
+        (native_streq s2 (native_string_lit "@Tuple"))) (__smtx_type_wf C))
+      (prepTy (__eo_to_smt_tuple_decl v3) (.Datatype s (.cons s2 (.sum c .null) .nil)) (__smtx_dt_num_sels v3 native_nat_zero)
+        (__smtx_typeof_apply
+          (__smtx_typeof_guard_wf C (__smtx_typeof_dt_cons_rec C
+            (__smtx_dt_resolve (__smtx_dd_lookup (native_string_lit "@Tuple") v1) v1) native_nat_zero)) H))
+      .None
+  | _ => .None
+
 /-- Logos's typing rule of an operator alone, from the types of the arguments: for
 each operator whose translation is made of SMT operators and of the translations
 of its arguments, the composition of their typing rules. -/
@@ -82,6 +120,7 @@ def binTy : UserOp → Option (SmtType → SmtType → SmtType)
   | .imp => some fun T1 T2 => (native_ite (native_Teq ((T1)) SmtType.Bool) (native_ite (native_Teq ((T2)) SmtType.Bool) SmtType.Bool SmtType.None) SmtType.None)
   | .xor => some fun T1 T2 => (native_ite (native_Teq ((T1)) SmtType.Bool) (native_ite (native_Teq ((T2)) SmtType.Bool) SmtType.Bool SmtType.None) SmtType.None)
   | .eq => some fun T1 T2 => (__smtx_typeof_eq ((T1)) ((T2)))
+  | .tuple => some tupleTy
   | .plus => some fun T1 T2 => (__smtx_typeof_arith_overload_op_2 ((T1)) ((T2)))
   | .neg => some fun T1 T2 => (__smtx_typeof_arith_overload_op_2 ((T1)) ((T2)))
   | .mult => some fun T1 T2 => (__smtx_typeof_arith_overload_op_2 ((T1)) ((T2)))
@@ -217,6 +256,32 @@ def dtConsTy (s : native_String) (dd : DatatypeDecl) (i : native_Nat) : SmtType 
     (let D := __eo_to_smt_datatype_decl dd
      let T := SmtType.Datatype s D
      __smtx_typeof_guard_wf T (__smtx_typeof_dt_cons_rec T (__smtx_dt_resolve (__smtx_dd_lookup s D) D) i))
+
+/-- The type of `(@array_deq_diff a b)` for `a`, `b` of types `A`, `B`: their
+index type, if both are arrays (`map_diff` of two maps). -/
+def arrDeqTy : SmtType → SmtType → SmtType
+  | A@(.Map _ _), B@(.Map _ _) => __smtx_typeof_map_diff A B
+  | _, _ => .None
+
+/-- The type of `(@sets_deq_diff a b)`: their element type, if both are sets. -/
+def setDeqTy : SmtType → SmtType → SmtType
+  | A@(.Set _), B@(.Set _) => __smtx_typeof_map_diff A B
+  | _, _ => .None
+
+/-- The type of the empty set of the elements of a set of type `A`. -/
+def emptyOfTy (A : SmtType) : SmtType :=
+  let E := __eo_to_smt_set_elem_type A
+  __smtx_typeof_guard_wf (.Set E) (.Set E)
+
+/-- `(set.choose a)`, for `a` of type `A`: `map_diff` of `a` and the empty set. -/
+def setChooseTy (A : SmtType) : SmtType := __smtx_typeof_map_diff A (emptyOfTy A)
+
+/-- `(set.is_empty a)`: the equality of `a` and the empty set. -/
+def setIsEmptyTy (A : SmtType) : SmtType := __smtx_typeof_eq A (emptyOfTy A)
+
+/-- `(set.is_singleton a)`: the equality of `a` and the singleton of its choice. -/
+def setIsSingletonTy (A : SmtType) : SmtType :=
+  __smtx_typeof_eq A (let S := SmtType.Set (setChooseTy A); __smtx_typeof_guard_wf S S)
 
 /-- The type of the empty sequence of the type `S` (`__eo_to_smt_seq_empty`). -/
 def seqEmptyTy : SmtType → SmtType

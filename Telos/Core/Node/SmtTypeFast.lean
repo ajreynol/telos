@@ -56,7 +56,11 @@ def smtTypeR (t : Node) : SmtType :=
   | .app (.kind k) cs =>
     match kindTy k (cs.attach.toList.map fun ⟨c, _⟩ => c.fastTy.getD c.smtTypeR) with
     | some T => T
-    | none => nodeFallback t
+    -- (a list of variables, or what has no CPC counterpart, has no SMT type)
+    | none =>
+      match k.eoShape with
+      | .binderList | .none => .None
+      | _ => nodeFallback t
   | _ => nodeFallback t
 
 /-- `smtType`, computed on the node: its kept type (`fastTy`), else `smtTypeR`. -/
@@ -1276,6 +1280,47 @@ theorem unTy_sound (op : UserOp) (r : (SmtType → SmtType)) (x1 : Term) (h : un
   case sbv_to_int => cases h; exact termTyG_sbv_to_int x1
   all_goals simp [unTy] at h
 
+theorem typeof_prep (dd : SmtDatatypeDecl) (d : SmtDatatype) (tail : SmtTerm) :
+    ∀ (n : Nat) (acc : SmtTerm), (∃ f x, acc = SmtTerm.Apply f x) →
+      __smtx_typeof (__eo_to_smt_tuple_prepend_rec dd d tail n acc) =
+        prepTy dd (__smtx_typeof tail) n (__smtx_typeof acc)
+  | 0, acc, _ => by simp [__eo_to_smt_tuple_prepend_rec, prepTy]
+  | n + 1, acc, hacc => by
+    have ih := typeof_prep dd d tail n acc hacc
+    rw [show __eo_to_smt_tuple_prepend_rec dd d tail (n + 1) acc =
+      SmtTerm.Apply (__eo_to_smt_tuple_prepend_rec dd d tail n acc)
+        (SmtTerm.Apply (SmtTerm.DtSel (native_string_lit "@Tuple") dd native_nat_zero n) tail) from rfl]
+    have hf : ∃ f x, __eo_to_smt_tuple_prepend_rec dd d tail n acc = SmtTerm.Apply f x := by
+      cases n with
+      | zero => exact hacc
+      | succ m => exact ⟨_, _, rfl⟩
+    obtain ⟨f, x, hfx⟩ := hf
+    rw [__smtx_typeof.eq_def]
+    simp only [hfx]
+    rw [← hfx, ih]
+    rw [__smtx_typeof.eq_def (SmtTerm.Apply (SmtTerm.DtSel _ _ _ _) _)]
+    rfl
+
+theorem termTy_tuple (x1 x2 : Term) :
+    termTy (Term.Apply (Term.Apply (Term.UOp UserOp.tuple) x1) x2) = tupleTy (termTy x1) (termTy x2) := by
+  unfold termTy
+  rw [show __eo_to_smt (Term.Apply (Term.Apply (Term.UOp UserOp.tuple) x1) x2) =
+    __eo_to_smt_tuple_prepend_of_type (__smtx_typeof (__eo_to_smt x2)) (__eo_to_smt x1)
+      (__smtx_typeof (__eo_to_smt x1)) (__eo_to_smt x2) from rfl]
+  generalize hT : __smtx_typeof (__eo_to_smt x2) = TT
+  rw [__eo_to_smt_tuple_prepend_of_type.eq_def]
+  split
+  · simp only [tupleTy, native_ite]
+    split
+    · rw [typeof_prep _ _ _ _ _ ⟨_, _, rfl⟩, hT]
+      congr 1
+    · exact typeof_none
+  · rename_i hne
+    rw [typeof_none]
+    unfold tupleTy; split
+    · exact (hne _ _ _ rfl).elim
+    · rfl
+
 theorem binTy_sound (op : UserOp) (r : (SmtType → SmtType → SmtType)) (x1 x2 : Term) (h : binTy op = some r) :
     termTy (Term.Apply (Term.Apply (Term.UOp op) x1) x2) = r (termTy x1) (termTy x2) := by
   cases op
@@ -1284,6 +1329,7 @@ theorem binTy_sound (op : UserOp) (r : (SmtType → SmtType → SmtType)) (x1 x2
   case imp => cases h; exact termTyG_imp x1 x2
   case xor => cases h; exact termTyG_xor x1 x2
   case eq => cases h; exact termTyG_eq x1 x2
+  case tuple => cases h; exact termTy_tuple x1 x2
   case plus => cases h; exact termTyG_plus x1 x2
   case neg => cases h; exact termTyG_neg x1 x2
   case mult => cases h; exact termTyG_mult x1 x2
@@ -2124,6 +2170,198 @@ theorem app_REGEXP_UNION (a b : Term) (r : List Term) : termTy (Kind.REGEXP_UNIO
 theorem map_zero {l : List Node} (h : l.map smtType = []) : l = [] := by simpa using h
 
 set_option maxHeartbeats 2000000 in
+/-! ### `distinct`: its typed list, ended by the nil of the first element's type -/
+
+theorem typeof_not (a : SmtTerm) : __smtx_typeof (SmtTerm.not a) =
+    native_ite (native_Teq (__smtx_typeof a) .Bool) .Bool .None := by
+  rw [__smtx_typeof.eq_def]
+
+theorem typeof_eq (a b : SmtTerm) : __smtx_typeof (SmtTerm.eq a b) =
+    __smtx_typeof_eq (__smtx_typeof a) (__smtx_typeof b) := by
+  rw [__smtx_typeof.eq_def]
+
+theorem simpleTy_ne {T : SmtType} (h : simpleTy T = true) : T ≠ .None := by
+  intro e; subst e; simp [simpleTy] at h
+
+theorem simpleTy_rt : ∀ (T : SmtType), simpleTy T = true →
+    ∃ U, TypeNode.ofSmt T = some U ∧ __eo_to_smt_type U.toEo = T
+  | .Bool, _ => ⟨.boolean, by simp [TypeNode.ofSmt], rfl⟩
+  | .Int, _ => ⟨.integer, by simp [TypeNode.ofSmt], rfl⟩
+  | .Real, _ => ⟨.real, by simp [TypeNode.ofSmt], rfl⟩
+  | .RegLan, _ => ⟨.regExp, by simp [TypeNode.ofSmt], rfl⟩
+  | .USort i, _ => ⟨.sort i, by simp [TypeNode.ofSmt], rfl⟩
+  | .BitVec w, _ => ⟨.bitVector w, by simp [TypeNode.ofSmt], by
+      simp [TypeNode.toEo, __eo_to_smt_type, native_ite, native_zleq, native_int_to_nat]⟩
+  | .Seq e, h => by
+    by_cases hc : e = .Char
+    · subst hc; exact ⟨.string, by simp [TypeNode.ofSmt], rfl⟩
+    have he : simpleTy e = true := by cases e <;> simp_all [simpleTy]
+    obtain ⟨U, hU, hT⟩ := simpleTy_rt e he
+    refine ⟨.sequence U, ?_, ?_⟩
+    · rw [TypeNode.ofSmt.eq_def]; split <;> simp_all
+    · simp [TypeNode.toEo, __eo_to_smt_type, hT, __smtx_typeof_guard, native_ite, native_Teq, simpleTy_ne he]
+  | .Set e, h => by
+    have he : simpleTy e = true := by simpa [simpleTy] using h
+    obtain ⟨U, hU, hT⟩ := simpleTy_rt e he
+    refine ⟨.set U, ?_, ?_⟩
+    · rw [TypeNode.ofSmt.eq_def]; simp_all
+    · simp [TypeNode.toEo, __eo_to_smt_type, hT, __smtx_typeof_guard, native_ite, native_Teq, simpleTy_ne he]
+  | .Map i e, h => by
+    have hi : simpleTy i = true := by simp_all [simpleTy]
+    have he : simpleTy e = true := by simp_all [simpleTy]
+    obtain ⟨U, hU, hT⟩ := simpleTy_rt e he
+    obtain ⟨V, hV, hI⟩ := simpleTy_rt i hi
+    refine ⟨.array V U, ?_, ?_⟩
+    · rw [TypeNode.ofSmt.eq_def]; simp_all [Seq.seq]
+    · simp [TypeNode.toEo, __eo_to_smt_type, hT, hI, __smtx_typeof_guard, native_ite, native_Teq, simpleTy_ne he, simpleTy_ne hi]
+  | .FunType i e, h => by
+    have hi : simpleTy i = true := by simp_all [simpleTy]
+    have he : simpleTy e = true := by simp_all [simpleTy]
+    obtain ⟨U, hU, hT⟩ := simpleTy_rt e he
+    obtain ⟨V, hV, hI⟩ := simpleTy_rt i hi
+    refine ⟨.function V U, ?_, ?_⟩
+    · rw [TypeNode.ofSmt.eq_def]; simp_all [Seq.seq]
+    · simp [TypeNode.toEo, __eo_to_smt_type, hT, hI, __smtx_typeof_guard, native_ite, native_Teq, simpleTy_ne he, simpleTy_ne hi]
+
+
+theorem eoOfSmt_simple {T : SmtType} (h : simpleTy T = true) :
+    __eo_to_smt_type (TypeNode.eoOfSmt T) = T := by
+  obtain ⟨U, hU, hT⟩ := simpleTy_rt T h
+  simp [TypeNode.eoOfSmt, hU, hT]
+
+theorem app_SEQ_CONCAT (a b : Term) (r : List Term) {E : SmtType} (h : termTy a = .Seq E)
+    (hc : E ≠ .Char) (hs : simpleTy (.Seq E) = true) :
+    termTy (Kind.STRING_CONCAT.eoShape.toEo (a :: b :: r)) =
+      ((a :: b :: r).map termTy).foldr __smtx_typeof_seq_op_2 (seqEmptyTy (.Seq E)) := by
+  show termTy (eoRightAssocNil .str_concat (typedNil .str_concat a) (a :: b :: r)) = _
+  rw [typedNil_eq, termTy_ra .str_concat _ termTy_str_concat, h]
+  have hn : typedNilOfType .str_concat (.Seq E) = Term.UOp1 UserOp1.seq_empty (TypeNode.eoOfSmt (.Seq E)) := by
+    cases E <;> first | rfl | exact absurd rfl hc
+  rw [hn, termTy_seq_empty, eoOfSmt_simple hs]
+
+theorem seqCatTy_sound {l : List Node} {E T : SmtType} {a b : Node} {rest : List Node}
+    (hl : l = a :: b :: rest) (ha : a.smtType = .Seq E) (h : seqCatTy E (l.map smtType) = some T) :
+    termTy (Kind.STRING_CONCAT.eoShape.toEo (l.map toEo)) = T := by
+  subst hl
+  simp only [seqCatTy] at h
+  split at h
+  · rename_i hcs
+    obtain rfl := Option.some.inj h
+    rw [show ((a :: b :: rest).map toEo) = a.toEo :: b.toEo :: rest.map toEo from rfl,
+      app_SEQ_CONCAT _ _ _ (by rw [termTy_toEo]; exact ha) hcs.1 hcs.2, ← map_toEo_ty]; rfl
+  · cases h
+
+theorem app_SET_CHOOSE (a : Term) : termTy (Kind.SET_CHOOSE.eoShape.toEo [a]) = setChooseTy (termTy a) :=
+  termTy_set_choose a
+theorem app_SET_IS_EMPTY (a : Term) : termTy (Kind.SET_IS_EMPTY.eoShape.toEo [a]) = setIsEmptyTy (termTy a) :=
+  termTy_set_is_empty a
+theorem app_SET_IS_SINGLETON (a : Term) :
+    termTy (Kind.SET_IS_SINGLETON.eoShape.toEo [a]) = setIsSingletonTy (termTy a) :=
+  termTy_set_is_singleton a
+
+/-- The element type of the typed list of `xs`, ended by `nil`. -/
+theorem elem_ra (nil : Term) : ∀ xs : List Term,
+    __eo_to_smt_typed_list_elem_type (eoRightAssocNil UserOp._at__at_TypedList_cons nil xs) =
+      listElemTy (xs.map termTy) (__eo_to_smt_typed_list_elem_type nil)
+  | [] => rfl
+  | x :: xs => by
+    simp only [eoRightAssocNil, eoApp2, List.map, listElemTy, List.foldr]
+    rw [__eo_to_smt_typed_list_elem_type.eq_def]
+    simp only [termTy]
+    rw [elem_ra nil xs]; rfl
+
+theorem typeof_and2 (a b : SmtTerm) : __smtx_typeof (SmtTerm.and a b) =
+    native_ite (native_Teq (__smtx_typeof a) .Bool)
+      (native_ite (native_Teq (__smtx_typeof b) .Bool) .Bool .None) .None := by
+  rw [__smtx_typeof.eq_def]
+
+theorem typeof_true : __smtx_typeof (SmtTerm.Boolean true) = .Bool := by
+  rw [__smtx_typeof.eq_def]
+
+theorem elem_cons {x xs : Term} {E : SmtType} (hE : E ≠ .None)
+    (h : __eo_to_smt_typed_list_elem_type (Term.Apply (Term.Apply (Term.UOp UserOp._at__at_TypedList_cons) x) xs) = E) :
+    __smtx_typeof (__eo_to_smt x) = E ∧ __eo_to_smt_typed_list_elem_type xs = E := by
+  rw [__eo_to_smt_typed_list_elem_type.eq_def] at h
+  simp only [native_ite, native_Teq] at h
+  by_cases hc : __smtx_typeof (__eo_to_smt x) = __eo_to_smt_typed_list_elem_type xs
+  · simp only [hc, decide_true, ↓reduceIte] at h; exact ⟨hc ▸ h, h⟩
+  · simp only [hc, decide_false] at h; exact absurd h.symm hE
+
+theorem elem_shape {xs : Term} {E : SmtType} (hE : E ≠ .None)
+    (h : __eo_to_smt_typed_list_elem_type xs = E) :
+    (∃ x ys, xs = Term.Apply (Term.Apply (Term.UOp UserOp._at__at_TypedList_cons) x) ys) ∨
+      (∃ T, xs = Term.Apply (Term.UOp UserOp._at__at_TypedList_nil) T) := by
+  rw [__eo_to_smt_typed_list_elem_type.eq_def] at h
+  split at h
+  · exact .inr ⟨_, rfl⟩
+  · exact .inl ⟨_, _, rfl⟩
+  · exact absurd h.symm hE
+
+theorem typeof_pairs {s : SmtTerm} {E : SmtType} (hE : E ≠ .None) (hs : __smtx_typeof s = E) (xs : Term)
+    (h : __eo_to_smt_typed_list_elem_type xs = E) :
+    __smtx_typeof (__eo_to_smt_distinct_pairs s xs) = .Bool := by
+  rcases elem_shape hE h with ⟨x, ys, hxs⟩ | ⟨T, rfl⟩
+  · rw [hxs] at h ⊢
+    obtain ⟨hx, hys⟩ := elem_cons hE h
+    have ih := typeof_pairs hE hs ys hys
+    rw [__eo_to_smt_distinct_pairs.eq_def]; simp only
+    rw [typeof_and2, typeof_not, typeof_eq, hs, hx, ih]
+    simp [__smtx_typeof_eq, __smtx_typeof_guard, native_ite, native_Teq, hE]
+  · rw [__eo_to_smt_distinct_pairs.eq_def]; exact typeof_true
+termination_by sizeOf xs
+decreasing_by rw [hxs]; simp; omega
+
+theorem typeof_distinct {E : SmtType} (hE : E ≠ .None) (xs : Term)
+    (h : __eo_to_smt_typed_list_elem_type xs = E) :
+    __smtx_typeof (__eo_to_smt_distinct xs) = .Bool := by
+  rcases elem_shape hE h with ⟨x, ys, hxs⟩ | ⟨T, rfl⟩
+  · rw [hxs] at h ⊢
+    obtain ⟨hx, hys⟩ := elem_cons hE h
+    have ih := typeof_distinct hE ys hys
+    rw [__eo_to_smt_distinct.eq_def]; simp only
+    rw [typeof_and2, typeof_pairs hE hx ys hys, ih]
+    simp [native_ite, native_Teq]
+  · rw [__eo_to_smt_distinct.eq_def]; exact typeof_true
+termination_by sizeOf xs
+decreasing_by rw [hxs]; simp; omega
+
+/-- The type of `distinct` of a typed list. -/
+theorem termTy_distinct (xs : Term) :
+    termTy (Term.Apply (Term.UOp UserOp.distinct) xs) =
+      native_ite (native_Teq (__eo_to_smt_typed_list_elem_type xs) .None) .None .Bool := by
+  unfold termTy
+  rw [show __eo_to_smt (Term.Apply (Term.UOp UserOp.distinct) xs) =
+    native_ite (native_Teq (__eo_to_smt_typed_list_elem_type xs) SmtType.None) SmtTerm.None
+      (__eo_to_smt_distinct xs) from rfl]
+  by_cases hE : __eo_to_smt_typed_list_elem_type xs = .None
+  · simp [hE, native_ite, native_Teq, typeof_none]
+  · simp [hE, native_ite, native_Teq, typeof_distinct hE xs rfl]
+
+
+theorem app_DISTINCT (a b : Term) (r : List Term) {T : SmtType} (hT : termTy a = T) (hs : simpleTy T = true) :
+    termTy (Kind.DISTINCT.eoShape.toEo (a :: b :: r)) =
+      native_ite (native_Teq (listElemTy ((a :: b :: r).map termTy) (native_ite (__smtx_type_wf T) T .None)) .None)
+        .None .Bool := by
+  show termTy (if 2 ≤ (a :: b :: r).length then eoApp1 UserOp.distinct (eoRightAssocNil UserOp._at__at_TypedList_cons
+    (typedNil UserOp._at__at_TypedList_cons a) (a :: b :: r)) else Term.Stuck) = _
+  simp only [show 2 ≤ (a :: b :: r).length from by simp, ↓reduceIte]
+  rw [eoApp1, termTy_distinct, elem_ra, typedNil_eq, hT]
+  simp only [typedNilOfType, simpleTy_ne hs, ↓reduceIte]
+  rw [__eo_to_smt_typed_list_elem_type.eq_def]; simp only [eoOfSmt_simple hs]
+
+theorem distinctTy_sound {l : List Node} {T : SmtType} (h : distinctTy (l.map smtType) = some T) :
+    termTy (Kind.DISTINCT.eoShape.toEo (l.map toEo)) = T := by
+  match l, h with
+  | a :: b :: rest, h =>
+    simp only [List.map, distinctTy] at h
+    split at h
+    · rename_i hs
+      obtain rfl := Option.some.inj h
+      rw [show ((a :: b :: rest).map toEo) = a.toEo :: b.toEo :: rest.map toEo from rfl,
+        app_DISTINCT _ _ _ (termTy_toEo a) hs]
+      simp only [List.map, map_toEo_ty, termTy_toEo]
+    · cases h
+
 /-! ### The kinds typed by the rule of their operator (`kindTyOp`) -/
 
 theorem kindOp_shape {k : Kind} {op : UserOp} {n : Nat} (h : kindOp k = some (op, n)) :
@@ -2173,7 +2411,7 @@ theorem kindTy_sound {k : Kind} {l : List Node} {T : SmtType} (h : kindTy k (l.m
        obtain ⟨a, rfl, rfl⟩ := map_one heq
        obtain rfl := Option.some.inj h
        simp only [List.map_cons, List.map_nil, ← termTy_toEo]
-       first | with_reducible exact app_NOT _ | with_reducible exact app_NEG _ | with_reducible exact app_TO_REAL _ | with_reducible exact app_STRING_LENGTH _ | with_reducible exact app_ABS _ | with_reducible exact app_TO_INTEGER _ | with_reducible exact app_IS_INTEGER _ | with_reducible exact app_STRING_IS_DIGIT _ | with_reducible exact app_STRING_ITOS _ | with_reducible exact app_STRING_STOI _ | with_reducible exact app_STRING_TO_CODE _ | with_reducible exact app_STRING_FROM_CODE _ | with_reducible exact app_STRING_TO_LOWER _ | with_reducible exact app_STRING_TO_UPPER _ | with_reducible exact app_STRING_REV _ | with_reducible exact app_STRING_TO_REGEXP _ | with_reducible exact app_REGEXP_STAR _ | with_reducible exact app_REGEXP_PLUS _ | with_reducible exact app_REGEXP_OPT _ | with_reducible exact app_REGEXP_COMPLEMENT _)
+       first | with_reducible exact app_NOT _ | with_reducible exact app_NEG _ | with_reducible exact app_TO_REAL _ | with_reducible exact app_STRING_LENGTH _ | with_reducible exact app_ABS _ | with_reducible exact app_TO_INTEGER _ | with_reducible exact app_IS_INTEGER _ | with_reducible exact app_STRING_IS_DIGIT _ | with_reducible exact app_STRING_ITOS _ | with_reducible exact app_STRING_STOI _ | with_reducible exact app_STRING_TO_CODE _ | with_reducible exact app_STRING_FROM_CODE _ | with_reducible exact app_STRING_TO_LOWER _ | with_reducible exact app_STRING_TO_UPPER _ | with_reducible exact app_STRING_REV _ | with_reducible exact app_STRING_TO_REGEXP _ | with_reducible exact app_REGEXP_STAR _ | with_reducible exact app_REGEXP_PLUS _ | with_reducible exact app_REGEXP_OPT _ | with_reducible exact app_REGEXP_COMPLEMENT _ | with_reducible exact app_SET_CHOOSE _ | with_reducible exact app_SET_IS_EMPTY _ | with_reducible exact app_SET_IS_SINGLETON _)
     | (rename_i heq
        obtain ⟨a, b, rfl, rfl, rfl⟩ := map_two heq
        obtain rfl := Option.some.inj h
@@ -2207,6 +2445,11 @@ theorem kindTy_sound {k : Kind} {l : List Node} {T : SmtType} (h : kindTy k (l.m
        obtain rfl := Option.some.inj h
        simp only [List.map_nil]
        first | with_reducible exact app_REGEXP_NONE | with_reducible exact app_REGEXP_ALL | with_reducible exact app_REGEXP_ALLCHAR)
+    | (rename_i heq; rw [← heq] at h; exact distinctTy_sound h)
+    | (rename_i heq
+       obtain ⟨a, b, rest, hl, ha⟩ := map_ge2 heq
+       rw [← heq] at h
+       exact seqCatTy_sound hl ha h)
     | exact kindTyOp_sound h
     | (cases h; done)
 
@@ -2416,10 +2659,6 @@ theorem smtType_boundVar {x : String} {T : TypeNode} {S : SmtType} (h : varTy T 
     SmtTerm.Var (native_string_lit x) (__eo_to_smt_type T.toEo) from rfl, h1, __smtx_typeof.eq_def]
   simp [__smtx_typeof_guard_wf, h2, native_ite]
 
-theorem typeof_not (a : SmtTerm) : __smtx_typeof (SmtTerm.not a) =
-    native_ite (native_Teq (__smtx_typeof a) .Bool) .Bool .None := by
-  rw [__smtx_typeof.eq_def]
-
 /-- An existential formula over well-formed variables is a Boolean. -/
 theorem typeof_exists {vs : Term} {Ts : List SmtType} (h : BinderOk vs Ts) {F : SmtTerm}
     (hF : __smtx_typeof F = .Bool) : __smtx_typeof (__eo_to_smt_exists vs F) = .Bool := by
@@ -2571,10 +2810,6 @@ theorem typeof_ite (a b c : SmtTerm) : __smtx_typeof (SmtTerm.ite a b c) =
     __smtx_typeof_ite (__smtx_typeof a) (__smtx_typeof b) (__smtx_typeof c) := by
   rw [__smtx_typeof.eq_def]
 
-theorem typeof_eq (a b : SmtTerm) : __smtx_typeof (SmtTerm.eq a b) =
-    __smtx_typeof_eq (__smtx_typeof a) (__smtx_typeof b) := by
-  rw [__smtx_typeof.eq_def]
-
 theorem typeof_to_int (a : SmtTerm) : __smtx_typeof (SmtTerm.str_to_int a) =
     native_ite (native_Teq (__smtx_typeof a) (.Seq .Char)) .Int .None := by
   rw [__smtx_typeof.eq_def]
@@ -2685,6 +2920,27 @@ theorem skolemTy_sound {id : SkolemId} {cs : Array Node} :
     rw [skolem_toEo]
     show termTy (Term.Apply (Term.Apply (Term.Apply (Term.Apply (Term.UOp UserOp._at_strings_replace_re_all_result) a.toEo) b.toEo) c.toEo) x) = _
     skolem_ty (SmtTerm.str_replace_re_all (SmtTerm.str_substr (__eo_to_smt a.toEo) (SmtTerm._at_strings_occur_index_re (__eo_to_smt a.toEo) (__eo_to_smt b.toEo) (__eo_to_smt x)) (SmtTerm.str_len (__eo_to_smt a.toEo))) (__eo_to_smt b.toEo) (__eo_to_smt c.toEo))
+  · obtain ⟨a, b, rfl, ha, hb⟩ := map_two heq
+    rw [← termTy_toEo] at ha hb
+    subst ha hb
+    show termTy (Node.toEo _) = _
+    rw [skolem_toEo]
+    show termTy (Term.Apply (Term.Apply (Term.UOp UserOp._at_sets_deq_diff) a.toEo) b.toEo) = _
+    exact termTy_sets_deq_diff _ _
+  · obtain ⟨a, b, rfl, ha, hb⟩ := map_two heq
+    rw [← termTy_toEo] at ha hb
+    subst ha hb
+    show termTy (Node.toEo _) = _
+    rw [skolem_toEo]
+    show termTy (Term.Apply (Term.Apply (Term.UOp UserOp._at_strings_deq_diff) a.toEo) b.toEo) = _
+    exact termTyG__at_strings_deq_diff _ _
+  · obtain ⟨a, b, rfl, ha, hb⟩ := map_two heq
+    rw [← termTy_toEo] at ha hb
+    subst ha hb
+    show termTy (Node.toEo _) = _
+    rw [skolem_toEo]
+    show termTy (Term.Apply (Term.Apply (Term.UOp UserOp._at_array_deq_diff) a.toEo) b.toEo) = _
+    exact termTy_array_deq_diff _ _
   · trivial
 
 theorem indexedTy_sound {k : Kind} {is : Array Int} {l : List Node} {T : SmtType}
@@ -2718,6 +2974,11 @@ theorem indexedTy_sound {k : Kind} {is : Array Int} {l : List Node} {T : SmtType
         SmtTerm.re_loop (SmtTerm.Numeral i) (SmtTerm.Numeral j) (__eo_to_smt a.toEo) from rfl, __smtx_typeof.eq_def]
       simp [ha, __smtx_typeof_re_loop, native_ite, native_zleq, hi.1, hi.2]
     · cases h
+  · rename_i i X heq
+    obtain ⟨a, rfl, ha⟩ := map_one heq
+    obtain rfl := Option.some.inj h
+    show termTy (Term.Apply (Term.UOp1 UserOp1.tuple_select (Term.Numeral i)) a.toEo) = _
+    rw [termTy_tuple_select, termTy_toEo, ha]; rfl
   · cases h
 
 theorem ofOption_ok {t : Node} {o : Option SmtType} (h : ∀ T, o = some T → t.smtType = T) :
@@ -2743,6 +3004,20 @@ theorem forall_ok {t : Node} {vs F : Term} {T : SmtType} {Ts : List SmtType}
       SmtTerm.not (__eo_to_smt_exists (Term.Apply (Term.Apply Term.__eo_List_cons (Term.Var (Term.String s) Ty)) vs')
         (SmtTerm.not (__eo_to_smt F))) from rfl, typeof_not, hx]
     decide
+
+theorem exists_ok {t : Node} {vs F : Term} {T : SmtType} {Ts : List SmtType}
+    (he : t.toEo = Term.Apply (Term.Apply (Term.UOp UserOp.exists) vs) F) (hb : BinderOk vs (T :: Ts))
+    (hF : termTy F = .Bool) : KeptOk t (.ty .Bool) := by
+  show termTy t.toEo = _
+  rw [he]
+  unfold termTy
+  have hx : __smtx_typeof (__eo_to_smt_exists vs (__eo_to_smt F)) = .Bool := typeof_exists hb hF
+  cases hb with
+  | @cons s Ty vs' _ _ hT hwf hvs =>
+    rw [show __eo_to_smt (Term.Apply (Term.Apply (Term.UOp UserOp.exists)
+        (Term.Apply (Term.Apply Term.__eo_List_cons (Term.Var (Term.String s) Ty)) vs')) F) =
+      __eo_to_smt_exists (Term.Apply (Term.Apply Term.__eo_List_cons (Term.Var (Term.String s) Ty)) vs')
+        (__eo_to_smt F) from rfl, hx]
 
 theorem skolemKept_sound {id : SkolemId} {cs : Array Node} (hc : ∀ c ∈ cs.toList, KeptOk c c.kept) :
     KeptOk (.skolem id cs) (skolemKept id (cs.toList.map Node.kept)) := by
@@ -2834,7 +3109,31 @@ theorem appKept_sound {k : Kind} {cs : Array Node} (hc : ∀ c ∈ cs.toList, Ke
         rw [toEo_app, hl]; rfl
       exact forall_ok he kv hF
     · trivial
-  · rename_i k ks _ _ _
+  · rename_i T Ts b heq
+    obtain ⟨v, body, hl, hv, hb⟩ := kepts_two heq
+    have kv := hc v (by simp [hl])
+    have kb := hc body (by simp [hl])
+    rw [hv] at kv
+    split
+    · rename_i hB
+      have hF := ty_ok kb (by rw [hb]; exact hB)
+      have he : (Node.app (.kind .EXISTS) cs).toEo = Term.Apply (Term.Apply (Term.UOp UserOp.exists) v.toEo) body.toEo := by
+        rw [toEo_app, hl]; rfl
+      exact exists_ok he kv hF
+    · trivial
+  · rename_i T Ts b p heq
+    obtain ⟨v, body, pat, hl, hv, hb, -⟩ := kepts_three heq
+    have kv := hc v (by simp [hl])
+    have kb := hc body (by simp [hl])
+    rw [hv] at kv
+    split
+    · rename_i hB
+      have hF := ty_ok kb (by rw [hb]; exact hB)
+      have he : (Node.app (.kind .EXISTS) cs).toEo = Term.Apply (Term.Apply (Term.UOp UserOp.exists) v.toEo) body.toEo := by
+        rw [toEo_app, hl]; rfl
+      exact exists_ok he kv hF
+    · trivial
+  · rename_i k ks _ _ _ _ _
     split
     · rename_i ts hts'
       have hts := keptTys_sound hc hts'
@@ -3088,7 +3387,19 @@ theorem smtTypeR_eq (t : Node) : t.smtTypeR = t.smtType := by
       show _ = termTy (Node.app (.kind k) cs).toEo
       rw [toEo_app]
       exact (kindTy_sound hT).symm
-    · exact termTyF_eq _
+    · show _ = termTy (Node.app (.kind k) cs).toEo
+      rw [toEo_app]
+      show _ = termTy (k.eoShape.toEo (cs.toList.map toEo))
+      split
+      · rename_i hk
+        rw [hk]
+        show _ = termTy (eoList (cs.toList.map toEo))
+        cases cs.toList.map toEo with
+        | nil => unfold termTy; rw [show __eo_to_smt (eoList []) = SmtTerm.None from rfl, typeof_none]
+        | cons x xs => exact (termTy_list_cons x (eoList xs)).symm
+      · rename_i hk
+        rw [hk]; exact termTy_stuck.symm
+      · rw [nodeFallback_eq, termTyF_eq, toEo_app]; rfl
 
 theorem smtTypeF_eq (t : Node) : t.smtTypeF = t.smtType := by
   unfold smtTypeF

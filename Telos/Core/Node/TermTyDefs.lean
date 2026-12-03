@@ -93,32 +93,6 @@ def existsTy : Term → SmtType → SmtType
       (__smtx_typeof_guard_wf (__eo_to_smt_type Ty) SmtType.Bool) SmtType.None
   | _, _ => SmtType.None
 
-/-- The type of `(@array_deq_diff a b)` for `a`, `b` of types `A`, `B`: their
-index type, if both are arrays (`map_diff` of two maps). -/
-def arrDeqTy : SmtType → SmtType → SmtType
-  | A@(.Map _ _), B@(.Map _ _) => __smtx_typeof_map_diff A B
-  | _, _ => .None
-
-/-- The type of `(@sets_deq_diff a b)`: their element type, if both are sets. -/
-def setDeqTy : SmtType → SmtType → SmtType
-  | A@(.Set _), B@(.Set _) => __smtx_typeof_map_diff A B
-  | _, _ => .None
-
-/-- The type of the empty set of the elements of a set of type `A`. -/
-def emptyOfTy (A : SmtType) : SmtType :=
-  let E := __eo_to_smt_set_elem_type A
-  __smtx_typeof_guard_wf (.Set E) (.Set E)
-
-/-- `(set.choose a)`, for `a` of type `A`: `map_diff` of `a` and the empty set. -/
-def setChooseTy (A : SmtType) : SmtType := __smtx_typeof_map_diff A (emptyOfTy A)
-
-/-- `(set.is_empty a)`: the equality of `a` and the empty set. -/
-def setIsEmptyTy (A : SmtType) : SmtType := __smtx_typeof_eq A (emptyOfTy A)
-
-/-- `(set.is_singleton a)`: the equality of `a` and the singleton of its choice. -/
-def setIsSingletonTy (A : SmtType) : SmtType :=
-  __smtx_typeof_eq A (let S := SmtType.Set (setChooseTy A); __smtx_typeof_guard_wf S S)
-
 /-- The type of `(choice s T (exists vs G))` for `G` of type `GT`. -/
 def choiceTy (T : SmtType) (vs : Term) (GT : SmtType) : SmtType :=
   native_ite (native_Teq (existsTy vs GT) SmtType.Bool) (__smtx_typeof_guard_wf T T) SmtType.None
@@ -132,22 +106,6 @@ def skTy : Term → SmtType → Nat → SmtType
     let T' := __eo_to_smt_type T
     skTy vs (native_ite (native_Teq (choiceTy T' vs GT) T') (__smtx_typeof_guard_wf T' GT) SmtType.None) n
   | _, _, _ => SmtType.None
-
-/-- The type of a selector application `((DtSel s dd i j) t)` for `t` of type `X`
-(Logos's rule of `SmtTerm.Apply (SmtTerm.DtSel …)`). -/
-def selAppTy (s : native_String) (dd : SmtDatatypeDecl) (i j : native_Nat) (X : SmtType) : SmtType :=
-  let R := __smtx_ret_typeof_sel s dd i j
-  __smtx_typeof_guard_wf R (__smtx_typeof_apply (SmtType.FunType (SmtType.Datatype s dd) R) X)
-
-/-- The type of `((_ tuple.select i) t)`, for `t` of type `X` and the index `I`
-(`__eo_to_smt_tuple_select`). -/
-def tupleSelTy : SmtType → SmtTerm → SmtType
-  | X@(.Datatype s (.cons s2 d .nil)), .Numeral n =>
-    native_ite (native_and (native_and (native_streq s (native_string_lit "@Tuple"))
-        (native_streq s2 (native_string_lit "@Tuple"))) (native_zleq 0 n))
-      (selAppTy (native_string_lit "@Tuple") (__eo_to_smt_tuple_decl d) native_nat_zero (native_int_to_nat n) X)
-      .None
-  | _, _ => .None
 
 /-- **The type of a term's translation** (`termTyF_eq`), by telos's typing
 rules: the type of each operator's application from the types of its arguments

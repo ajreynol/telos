@@ -42,6 +42,37 @@ def arithNilTy : SmtType → SmtType
   | .Real => .Real
   | _ => .None
 
+/-- A type whose CPC term (`TypeNode.eoOfSmt`) translates back to it: the types
+built from the base types by sequences, sets, arrays and functions (`eoOfSmt_simple`). -/
+def simpleTy : SmtType → Bool
+  | .Bool | .Int | .Real | .RegLan | .BitVec _ | .USort _ => true
+  | .Seq .Char => true
+  | .Seq e | .Set e => simpleTy e
+  | .Map i e | .FunType i e => simpleTy i && simpleTy e
+  | _ => false
+
+/-- The element type of a typed list whose elements have types `ts`, ended by
+a nil of element type `N` (`__eo_to_smt_typed_list_elem_type`): the type they
+all have, if they do. -/
+def listElemTy (ts : List SmtType) (N : SmtType) : SmtType :=
+  ts.foldr (fun t acc => native_ite (native_Teq t acc) t .None) N
+
+/-- The type of `(distinct x₁ … xₙ)`, n ≥ 2, for `xᵢ` of types `ts`: Boolean
+if all have the type of `x₁`, the nil's (`typedNilOfType`), when it is simple. -/
+def distinctTy : List SmtType → Option SmtType
+  | ts@(T :: _ :: _) =>
+    if simpleTy T then
+      some (native_ite (native_Teq (listElemTy ts (native_ite (__smtx_type_wf T) T .None)) .None)
+        .None .Bool)
+    else none
+  | _ => none
+
+/-- The type of `(str.++ x₁ … xₙ)`, n ≥ 2, for `xᵢ` of types `ts`, the first a
+sequence of elements of type `E` other than characters: ended by the empty
+sequence of its type (`typedNilOfType`), when that type is simple. -/
+def seqCatTy (E : SmtType) (ts : List SmtType) : Option SmtType :=
+  if E ≠ .Char ∧ simpleTy (.Seq E) then some (ts.foldr __smtx_typeof_seq_op_2 (seqEmptyTy (.Seq E))) else none
+
 /-- The type of an application of the kind `k` to children of types `ts`, by
 Logos's typing rules, for the kinds it covers. -/
 def kindTy : Kind → List SmtType → Option SmtType
@@ -60,9 +91,10 @@ def kindTy : Kind → List SmtType → Option SmtType
   | .TO_REAL, [T] => some (native_ite (native_Teq T .Int) .Real .None)
   | .STRING_LENGTH, [T] => some (__smtx_typeof_seq_op_1_ret T .Int)
   | .STRING_SUBSTR, [S, I, J] => some (__smtx_typeof_str_substr S I J)
-  -- (strings only: the nil of a sequence of another element type is typed
-  -- by its own rule)
+  -- (strings end with the empty string; other sequences with the empty
+  -- sequence of their type, `seqCatTy`)
   | .STRING_CONCAT, ts@(.Seq .Char :: _ :: _) => some (ts.foldr __smtx_typeof_seq_op_2 (.Seq .Char))
+  | .STRING_CONCAT, ts@(.Seq E :: _ :: _) => seqCatTy E ts
   | .ABS, [T] => some (__smtx_typeof_arith_overload_op_1 T)
   | .TO_INTEGER, [T] => some (native_ite (native_Teq T .Real) .Int .None)
   | .IS_INTEGER, [T] => some (native_ite (native_Teq T .Real) .Bool .None)
@@ -105,6 +137,10 @@ def kindTy : Kind → List SmtType → Option SmtType
   | .REGEXP_COMPLEMENT, [T] => some (native_ite (native_Teq T .RegLan) .RegLan .None)
   | .REGEXP_CONCAT, ts@(_ :: _ :: _) | .REGEXP_INTER, ts@(_ :: _ :: _) | .REGEXP_UNION, ts@(_ :: _ :: _) =>
     some (ts.foldr reTy2 .RegLan)
+  | .SET_CHOOSE, [A] => some (setChooseTy A)
+  | .SET_IS_EMPTY, [A] => some (setIsEmptyTy A)
+  | .SET_IS_SINGLETON, [A] => some (setIsSingletonTy A)
+  | .DISTINCT, ts@(_ :: _ :: _) => distinctTy ts
   | k, ts => kindTyOp k ts
 
 /-- The type a node keeps, and what its parents need to know of it to type
@@ -183,12 +219,16 @@ def skolemTy : SkolemId → List SmtType → KeptTy
   | .STRINGS_OCCUR_INDEX_RE, [.Seq .Char, .RegLan] => .fn .Int .Int
   | .STRINGS_REPLACE_ALL_RESULT, [.Seq .Char, .Seq .Char, .Seq .Char] => .fn .Int (.Seq .Char)
   | .STRINGS_REPLACE_RE_ALL_RESULT, [.Seq .Char, .RegLan, .Seq .Char] => .fn .Int (.Seq .Char)
+  | .SETS_DEQ_DIFF, [A, B] => .ty (setDeqTy A B)
+  | .STRINGS_DEQ_DIFF, [A, B] => .ty (__smtx_typeof_seq_diff A B)
+  | .ARRAY_DEQ_DIFF, [A, B] => .ty (arrDeqTy A B)
   | _, _ => .none
 
 /-- The type of an application of an indexed kind. -/
 def indexedTy : Kind → List Int → List SmtType → Option SmtType
   | .REGEXP_REPEAT, [i], [.RegLan] => if 0 ≤ i then some .RegLan else none
   | .REGEXP_LOOP, [i, j], [.RegLan] => if 0 ≤ i ∧ 0 ≤ j then some .RegLan else none
+  | .TUPLE_SELECT, [i], [X] => some (tupleSelTy X (.Numeral i))
   | _, _, _ => none
 
 /-- The SMT type of a type (`__eo_to_smt_type`), when it has one: computed
@@ -240,6 +280,8 @@ def appKept (k : Kind) (ks : List KeptTy) : KeptTy :=
     | none => .none
   | .FORALL, [.binder (T :: Ts), b] | .FORALL, [.binder (T :: Ts), b, _] =>
     if b.ty? = some .Bool then .quant (T :: Ts) else .none
+  | .EXISTS, [.binder (_ :: _), b] | .EXISTS, [.binder (_ :: _), b, _] =>
+    if b.ty? = some .Bool then .ty .Bool else .none
   | k, ks =>
     match KeptTy.tys ks with
     | some ts =>
