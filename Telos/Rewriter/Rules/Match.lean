@@ -4,7 +4,7 @@ import Telos.Core.Proof.Emit
 /-!
 # Matching rule patterns
 
-`RuleSpec.allMatches` finds every way the left-hand side of a rule matches a node,
+`RuleSpec.firstMatch` tries, in turn, each way the left-hand side of a rule matches a node,
 and `RuleSpec.apply` turns a match into a certified rewrite: it builds the CPC
 command list (an `evaluate` step per premise, then the rule) and runs it through
 Logos's checker (`applyCmds`). This file is untrusted (see `Pattern.lean`).
@@ -339,10 +339,15 @@ partial def Pat.fullApps (σ : Subst) : Pat → Bool
 
 namespace RuleSpec
 
-/-- Every match of the rule's left-hand side against `n`, with its premises. -/
-def allMatches (r : RuleSpec) (n : Node) (prove : Option PremiseProver := none) : List PMatch :=
-  (matchPat (Array.replicate r.numVars none) r.lhs n).flatMap fun σ =>
-    bindPremises prove (σ, []) (List.range r.premises.length |>.zip r.premises)
+/-- The first match of the rule's left-hand side against `n`, with its premises,
+for which `f` succeeds. The premises of a match are bound (and proven) only once
+the matches before it have failed: proving a premise may run the rewriter. -/
+def firstMatch (r : RuleSpec) (n : Node) (prove : Option PremiseProver) (f : PMatch → Option α) :
+    Option α :=
+  (Profile.time "strategy: RARE matching" (fun _ => r.name) fun _ =>
+      matchPat (Array.replicate r.numVars none) r.lhs n).findSome? fun σ =>
+    (Profile.time "strategy: RARE premises" (fun _ => r.name) fun _ =>
+      bindPremises prove (σ, []) (List.range r.premises.length |>.zip r.premises)).findSome? f
 
 /-- `[k-1, …, 1, 0]`: the positions of `k` premises proven by the last `k` steps,
 the first premise being the oldest. -/
@@ -484,7 +489,7 @@ def rhsNode (r : RuleSpec) (σ : Subst) : Option Node := do
 
 /-- `apply`, before folding `int_to_bv` applications. -/
 def applyRaw (r : RuleSpec) (n : Node) (prove : Option PremiseProver := none) : Option (Rw n) :=
-  Profile.time "strategy: RARE matching" (fun _ => r.name) (fun _ => r.allMatches n prove) |>.findSome? fun mt =>
+  r.firstMatch n prove fun mt =>
     let σ := mt.1
     (r.staticStep n σ).orElse fun _ => (r.premStep n mt).orElse fun _ => r.cmds mt >>= fun cs =>
       if r.lhs.hasBvLit then

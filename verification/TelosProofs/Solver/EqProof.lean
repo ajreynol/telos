@@ -24,7 +24,9 @@ The cases:
 - `eqTrue`: an equation true in a model makes `(= a b)` evaluate to `true`;
 - `validT`: Logos's checker proves the formula from no assumptions (what the
   step's check, `validCheck`, decides), so it holds in every model;
-- `rw`: the rewriter is correct (`rewrite_correct_of_logos`).
+- `rw`: the rewriter is correct (`rewrite_correct_of_logos`);
+- `staticT`, `cert`: static steps and certified rewrites are sound
+  (`StaticProc.provesEq`, `Certified.equiv`).
 -/
 
 open Eo Smtm SmtEval
@@ -417,23 +419,31 @@ theorem check_sound (A : Array Node) (hT : ∀ l ∈ A.toList, HasBoolType l.toE
   | case18 p n m ok hc =>
     intro a b h
     simp [EqProof.check, hc] at h
-  | case19 =>
+  | case19 n m c hwt =>
+    intro a b h
+    simp only [EqProof.check, hwt, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    exact CondEquiv.of_equiv (Certified.equiv c (of_decide_eq_true hwt))
+  | case20 n m c hwt =>
+    intro a b h
+    simp [EqProof.check, hwt] at h
+  | case21 =>
     rename_i _ l hl; simp at hl
-  | case20 l ls q qs ihq ih =>
+  | case22 l ls q qs ihq ih =>
     rename_i hf x hx
     simp only [EqProof.check.checkFalses, Bool.and_eq_true, beq_iff_eq] at hf
     rcases List.mem_cons.1 hx with rfl | hx
     · have := ihq _ _ hf.1; rwa [toEo_false] at this
     · exact ih hf.2 x hx
-  | case21 t x h₁ h₂ =>
+  | case23 t x h₁ h₂ =>
     rename_i hf _ _
     exfalso
     cases x <;> cases t <;> simp_all [EqProof.check.checkFalses]
-  | case22 cs i =>
+  | case24 cs i =>
     rename_i ds h _
     simp only [EqProof.check.checkArgs, Option.some.injEq] at h
     subst h; simp
-  | case23 cs rest i ih =>
+  | case25 cs rest i ih =>
     rename_i ds h hcs
     simp only [EqProof.check.checkArgs, Option.bind_eq_bind, Option.bind_eq_some_iff,
       Option.some.injEq] at h
@@ -444,7 +454,7 @@ theorem check_sound (A : Array Node) (hT : ∀ l ∈ A.toList, HasBoolType l.toE
     refine List.Forall₂.cons ?_ (ih ds' hds' hcs)
     have hw := hcs _ (Array.mem_toList_iff.2 (Array.getElem_mem hi))
     exact CondEquiv.refl _ hw
-  | case24 cs q rest i ihq ih =>
+  | case26 cs q rest i ihq ih =>
     rename_i ds h hcs
     simp only [EqProof.check.checkArgs, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
     obtain ⟨c, hc, ⟨a, d⟩, hq, h⟩ := h

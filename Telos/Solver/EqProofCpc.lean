@@ -108,6 +108,7 @@ partial def emitEq (A : Array Node) (pos : Array Nat) : EqProof → EmitM Nat
     let r := Telos.rewriteCert t o
     closeChain t (← emitChain r.2)
   | .staticT p n m _ => Proof.emitCmds (p.cmds n m)
+  | .cert n _ c => do closeChain n (← emitChain c)
 where
   emitArgs (A : Array Node) (pos : Array Nat) (cs : Array Node) :
       List (Option EqProof) → Nat → EmitM (List Nat)

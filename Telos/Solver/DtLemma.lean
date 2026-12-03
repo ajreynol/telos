@@ -73,9 +73,7 @@ partial def normEqualities (t : Node) : Node × Option EqProof :=
   match t with
   | .app (.kind .EQUAL) #[_, _] =>
     match Arith.normalizeEquality t with
-    | some r => match Proof.cmdsOf r with
-      | some cs => (r.1, some (.valid (Node.eqNode t r.1) cs))
-      | none => (t, none)
+    | some r => (r.1, some (EqProof.ofRw r))
     | none => below t
   | .app (.kind .NOT) _ | .app (.kind .AND) _ | .app (.kind .OR) _ | .app (.kind .IMPLIES) _
   | .app (.kind .ITE) _ => below t
@@ -112,7 +110,8 @@ def sameCast (a b : Node) : Option EqProof := do
   let x := Arith.toReal (Node.mkNode .SUB #[a₁, a₂])
   let y := Arith.toReal (Node.mkNode .SUB #[b₁, b₂])
   let r ← Arith.polyNormRel a 1 1 x y b
-  some (.valid (Node.eqNode a b) (← Proof.cmdsOf r))
+  if r.1 != b then none
+  some (EqProof.ofRw r)
 
 /-- A proof of `(t, true)`, for `t` with normal form `true` or a disjunction of
 two complementary literals. -/

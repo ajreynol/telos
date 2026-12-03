@@ -821,9 +821,7 @@ def equivAtomProof (o : NodeOrder) (lem : Node) : Option EqProof := do
   let .app (.kind .EQUAL) #[lit, atom] := lem | none
   let side (x : Node) : Option (Node × Option EqProof) :=
     match Telos.Arith.normalizeEquality x o with
-    | some r => do
-      let cs ← Proof.cmdsOf r
-      some (r.1, some (.valid (Node.eqNode x r.1) cs))
+    | some r => some (r.1, some (EqProof.ofRw r))
     | none => some (x, none)
   let (n₁, p₁) ← side lit
   let (n₂, p₂) ← side atom
@@ -1157,16 +1155,16 @@ def hasArithOperator (n : Node) : Bool := Id.run do
 /-- `TheoryPreprocessor::preprocessLemma`: the lemma with its term formulas
 removed (and the theories' `ppRewrite`), certified; the lemmas of the
 skolems it introduced, each with a proof of `(F, true)` (`skolem_intro`,
-`ite_eq`); and the CPC proof of `(= lem lem')`. -/
-def lemmaPreprocess (lem : Node) : EngineM (Node × Array (Node × Option EqProof) × Option (List Eo.CCmd)) := do
+`ite_eq`); and the certificate of `(= lem lem')`. -/
+def lemmaPreprocess (lem : Node) : EngineM (Node × Array (Node × Option EqProof) × Option EqProof) := do
   let st ← modifyGet fun s => (s.tpp, { s with tpp := {} })
   let st := { st with order := (← read).order }
   let (r, st) := (Preprocess.preprocessAssertion lem).run st
   let lems := st.allLemmas
   modify fun s => { s with tpp := { st with allLemmas := #[] } }
   let skl := lems.map fun l =>
-    (l.1, (Proof.cmdsOf l).map fun cs => EqProof.symm (.valid (Node.eqNode Node.mkTrue l.1) cs))
-  return (r.1, skl, if r.1 == lem then none else Proof.cmdsOf r)
+    (l.1, some (EqProof.symm (EqProof.ofRw l)))
+  return (r.1, skl, if r.1 == lem then none else some (EqProof.ofRw r))
 
 /-- The constant of a value, of a type. -/
 partial def constOfValue (T : TypeNode) (v : MVal) : Option Node :=
@@ -1866,7 +1864,7 @@ partial def satLemma (lem : Node) (isConflict : Bool) (kind : Option Pending) (p
     let isArith := match kind with | some (.arith _) => true | _ => false
     -- (the instances of quantifiers may have arithmetic operators to eliminate)
     let isQuant := match kind with | some .quant => true | _ => false
-    let (lemF, skLems, tppCmds) ← if !isArith && (hasTermFormula lem || (isQuant && hasArithOperator lem)) then lemmaPreprocess lem
+    let (lemF, skLems, tppProof) ← if !isArith && (hasTermFormula lem || (isQuant && hasArithOperator lem)) then lemmaPreprocess lem
       else pure (lem, #[], none)
     -- the formula's proof, from the lemma's
     let src ← match kind with
@@ -1893,12 +1891,12 @@ partial def satLemma (lem : Node) (isConflict : Bool) (kind : Option Pending) (p
           let main := (lits₀, some (SatProof.Just.arith (lits₀.map negate) p))
           newSatSource (.derived (#[main] ++ (rel.filterMap id).map fun (d, j) => (d, some j)))
       | _ =>
-        -- through the preprocessing, if any: `(= lem lemF)` by its CPC proof
+        -- through the preprocessing, if any: `(= lem lemF)` by its certified rewrite
         -- (a proof is checked when it is made, but for a quantifier lemma's)
         newSatSource (.lemma (Thunk.mk fun _ =>
           proof.get.bind (DtLemma.forFormula lem₀ lem (checked := !isQuant)) |>.bind fun q =>
             if lemF == lem then some (lem, q)
-            else tppCmds.map fun cs => (lemF, .trans (.symm (.valid (Node.eqNode lem lemF) cs)) q)))
+            else tppProof.map fun p => (lemF, .trans (.symm p) q)))
     let lbl := ((← get).lemmaIds.get? ⟨lem₀⟩).getD "a theory lemma"
     modify fun s => { s with srcLabels := s.srcLabels.insert src lbl }
     withCnf (Cnf.convertAndAssert (cnfHostWith notifySatLiteral c) lemF false (src := src))

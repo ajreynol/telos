@@ -98,6 +98,9 @@ inductive EqProof where
   /-- `(= n m)` by a statically justified step (`StaticProc`): its side
   condition, decided at most once, and no run of Logos's checker. -/
   | staticT (p : StaticProc) (n m : Node) (ok : Thunk {b : Bool // b = true → p.Ok n m})
+  /-- `(= n m)` by a certified rewrite (`Certified.equiv`), for a well-typed `n`:
+  its steps were checked when it was made, and are not run again. -/
+  | cert (n m : Node) (c : Certified n m)
   deriving Inhabited
 
 namespace EqProof
@@ -108,6 +111,9 @@ def valid (F : Node) (cs : List CCmd) : EqProof := .validT F cs (Thunk.mk fun _ 
 /-- `(= n m)` by the static step `p`, whose side condition holds. -/
 def ofStatic (p : StaticProc) (n m : Node) (h : p.Ok n m) : EqProof :=
   .staticT p n m (Thunk.pure ⟨true, fun _ => h⟩)
+
+/-- `(= n m)` by the certified rewrite `r` of `n`. -/
+def ofRw {n : Node} (r : Rw n) : EqProof := .cert n r.1 r.2
 
 /-- `(= (@purify t) t)`: the static `purify` step (`StaticProc.purify`), reversed,
 when `t` is well typed; else `skolem_intro` by Logos's checker. -/
@@ -196,6 +202,7 @@ def check (A : Array Node) : EqProof → Option (Node × Node)
   | .rw t => if decide t.WellTyped then some (t, Telos.rewrite t) else none
   | .rwAt o t => if decide t.WellTyped then some (t, Telos.rewrite t o) else none
   | .staticT _ n m ok => if ok.get.1 then some (n, m) else none
+  | .cert n m _ => if decide n.WellTyped then some (n, m) else none
 where
   /-- Each proof proves its literal false. -/
   checkFalses (A : Array Node) : List Node → List EqProof → Bool

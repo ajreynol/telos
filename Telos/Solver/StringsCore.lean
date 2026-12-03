@@ -474,8 +474,7 @@ def conclude (C : Node) (j : Nat) (conc : Node) (R : Array Nat := #[]) : M Nat :
       else if pol && atom.getKind == .EQUAL then do
         let r ← Preprocess.strEqualityExt atom
         if r.1 != Node.mkFalse then none
-        let cs ← Proof.cmdsOf r
-        some (.valid (Node.eqNode atom Node.mkFalse) cs)
+        some (EqProof.ofRw r)
       else none
     let some v := byRw | throw "a conclusion that is not false"
     -- `(true, false)`, as `(false, true)`
@@ -501,8 +500,7 @@ def conclude (C : Node) (j : Nat) (conc : Node) (R : Array Nat := #[]) : M Nat :
     let some r := Preprocess.strEqualityExt C | throw "a conclusion that does not bridge"
     let C' := r.1
     if C' != conc && Telos.rewrite C' != Telos.rewrite conc then throw "a conclusion that does not bridge"
-    let some cs := Proof.cmdsOf r | throw "a conclusion that does not bridge"
-    let pEq : EqProof := .valid (Node.eqNode C C') cs
+    let pEq : EqProof := EqProof.ofRw r
     -- `(conc, C')`, then `(C', C)`, then `C`
     let toC' : EqProof := if C' == conc then .symm pEq
       else .trans (.rw conc) (.trans (.symm (.rw C')) (.symm pEq))
@@ -716,11 +714,9 @@ def coreSteps (k : Kind) (n : Nat) (m : Nat) (flip rev : Bool) (conc : Node) : M
         -- (or to an equality whose extended rewrite is that value)
         let (r, q) := match r with
           | .app (.kind .EQUAL) _ => match Preprocess.strEqualityExt r with
-            | some e => match Proof.cmdsOf e with
-              | some cs =>
+            | some e =>
                 let (v, qv) := rwProof e.1
-                (v, compose (compose q (some (.valid (Node.eqNode r e.1) cs))) qv)
-              | none => (r, q)
+                (v, compose (compose q (some (EqProof.ofRw e))) qv)
             | none => (r, q)
           | _ => (r, q)
         if r != Node.mkBool (!pol) then continue
@@ -736,8 +732,7 @@ def coreSteps (k : Kind) (n : Nat) (m : Nat) (flip rev : Bool) (conc : Node) : M
       let (c, p) ← match Preprocess.strEqualityExt t with
         | none => pure (t, pt)
         | some r => do
-          let some cs := Proof.cmdsOf r | continue
-          let q : EqProof := .valid (Node.eqNode t r.1) cs
+          let q : EqProof := EqProof.ofRw r
           let (c, q') := rwProof r.1
           let q := match q' with
             | some q' => EqProof.trans q q'
