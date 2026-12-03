@@ -350,7 +350,7 @@ def check (e : Effort) (needCheck : Bool) (allTerms : Array Node) : EM Unit := d
       let (hs, _) ← runM {} (allTerms.mapM hasTermCurrent)
       let recheck := hs.any (!·)
       if recheck then
-        let _ ← runM {} (do for t in allTerms do setHasTerm t)
+        let _ ← runM {} (setHasTerms allTerms)
         modifyThe Out fun o => { o with markUsed := true }
       else modifyThe Out fun o => { o with modelUnsound := true }
 

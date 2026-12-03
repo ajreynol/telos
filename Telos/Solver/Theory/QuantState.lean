@@ -433,11 +433,32 @@ def getTermForType (T : Option TypeNode) : M (Option Node) := do
   if let some t := T.bind firstEnumerated then return some t
   return ((← getSt).typeTerms.get? T).bind (·[0]?)
 
+/-- `setHasTerm` on each of `ns`, in order: each term and its subterms are
+relevant. One pass over the state: the set and the trail are taken out of it
+once (unshared, updated in place), and the terms are visited in the order of
+cvc5's recursion (a term, then its children from the first), with an explicit
+stack; the walk stops at a term already marked. -/
+def setHasTerms (ns : Array Node) : M Unit :=
+  modifySt fun s => Id.run do
+    let mut hasMap := s.hasMap
+    let mut trail := s.trail
+    let s := { s with hasMap := {}, trail := #[] }
+    let mut stack : Array Node := #[]
+    for n in ns do
+      stack := stack.push n
+      while !stack.isEmpty do
+        let cur := stack.back!
+        stack := stack.pop
+        if !hasMap.contains ⟨cur⟩ then
+          hasMap := hasMap.insert ⟨cur⟩
+          trail := trail.push (.hasTerm ⟨cur⟩)
+          -- (children pushed last to first, so the first is visited first)
+          let cs := cur.getChildren
+          for i in [0:cs.size] do stack := stack.push cs[cs.size - 1 - i]!
+    return { s with hasMap, trail }
+
 /-- `setHasTerm`: the term and its subterms are relevant. -/
-partial def setHasTerm (n : Node) : M Unit := do
-  if (← getSt).hasMap.contains ⟨n⟩ then return
-  modifySt fun s => let s := s.log (.hasTerm ⟨n⟩); { s with hasMap := s.hasMap.insert ⟨n⟩ }
-  for c in n.getChildren do setHasTerm c
+def setHasTerm (n : Node) : M Unit := setHasTerms #[n]
 
 /-- `hasTermCurrent` (`term-db-mode=relevant-all-delay`). -/
 def hasTermCurrent (n : Node) : M Bool := return (← getSt).hasMap.contains ⟨n⟩
@@ -452,7 +473,7 @@ def setTermInactive (n : Node) : M Unit :=
 the terms of the facts relevant. -/
 def resetTermDb : M Unit := do
   modifyRd fun r => { r with funTrie := {}, ufTermsDone := {}, eqcTrie := {}, argReps := {}, relDom := {} }
-  for f in (← read).facts.get do setHasTerm f
+  setHasTerms (← read).facts.get
 
 /-- `computeArgReps`. -/
 def argReps (n : Node) : M (Array Node) := do
