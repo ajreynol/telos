@@ -188,12 +188,15 @@ with
       | .node k f =>
         if k == .APPLY_UF then f.kept.apply ks
         else
+          -- (for a constructor, its type, `dtConsTy`, as it keeps it: computed
+          -- once for a shared constructor node)
+          let fk := f.kept
           -- the datatype operators, by the rules of their applications
           match k, f, ks with
-          | .APPLY_CONSTRUCTOR, .const (.dtCons (.datatype s d) i), ks =>
-            match KeptTy.tys ks with
-            | some ts => .ty (ts.foldl Smtm.__smtx_typeof_apply (dtConsTy (SmtEval.native_string_lit s) d.toEo i))
-            | none => .none
+          | .APPLY_CONSTRUCTOR, .const (.dtCons (.datatype _ _) _), ks =>
+            match KeptTy.tys ks, fk with
+            | some ts, .ty C => .ty (ts.foldl Smtm.__smtx_typeof_apply C)
+            | _, _ => .none
           | .APPLY_SELECTOR, .const (.dtSel (.datatype s d) i j), [k₁] =>
             match k₁.ty? with
             | some X => .ty (selTy (SmtEval.native_string_lit s) d.toEo i j X)

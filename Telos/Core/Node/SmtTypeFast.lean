@@ -3229,11 +3229,12 @@ theorem kept_sound : ∀ t : Node, KeptOk t t.kept
       | .node k f =>
         if k == .APPLY_UF then f.kept.apply (keptsOf cs.toList)
         else
+          let fk := f.kept
           match k, f, keptsOf cs.toList with
-          | .APPLY_CONSTRUCTOR, .const (.dtCons (.datatype s d) i), ks =>
-            match KeptTy.tys ks with
-            | some ts => .ty (ts.foldl __smtx_typeof_apply (dtConsTy (native_string_lit s) d.toEo i))
-            | none => .none
+          | .APPLY_CONSTRUCTOR, .const (.dtCons (.datatype _ _) _), ks =>
+            match KeptTy.tys ks, fk with
+            | some ts, .ty C => .ty (ts.foldl __smtx_typeof_apply C)
+            | _, _ => .none
           | .APPLY_SELECTOR, .const (.dtSel (.datatype s d) i j), [k₁] =>
             match k₁.ty? with
             | some X => .ty (selTy (native_string_lit s) d.toEo i j X)
@@ -3298,8 +3299,12 @@ theorem kept_sound : ∀ t : Node, KeptOk t t.kept
         have hc : ∀ c ∈ cs.toList, KeptOk c c.kept := fun c hm => kept_sound c
         split
         · rename_i s d i ks
+          have hk : (Node.const (.dtCons (.datatype s d) i)).kept = .ty (dtConsTy (native_string_lit s) d.toEo i) := by
+            rw [Node.kept.eq_def]; rfl
+          rw [hk]
           split
-          · rename_i ts hts'
+          · rename_i ts C hts' hC
+            cases hC
             have hts := keptTys_sound hc hts'
             subst hts
             show termTy (Node.app (.node .APPLY_CONSTRUCTOR (.const (.dtCons (.datatype s d) i))) cs).toEo = _
