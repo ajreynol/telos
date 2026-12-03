@@ -171,8 +171,10 @@ def eqRhs? : Term → Option Term
   | .Apply (.Apply (.UOp UserOp.eq) _) r => some r
   | _ => none
 
-/-- The name of the rule of the last step of `cs`, for profiling. -/
+/-- The name of the rule of the last step of `cs`, for profiling; a last `symm`
+is named with the step before it (`rule; symm`). -/
 def lastRuleName : CCmdList → String
+  | .cons (.step r _ _) (.cons (.step .symm _ _) .nil) => s!"{ruleName r}; symm"
   | .cons (.step r _ _) .nil | .cons (.step_pop r _ _) .nil => ruleName r
   | .cons _ .nil | .nil => "?"
   | .cons _ cs => lastRuleName cs

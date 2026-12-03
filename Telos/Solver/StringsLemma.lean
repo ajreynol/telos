@@ -36,7 +36,7 @@ open Proof
 /-- `(k, t)` for the purification skolem `k` of `t`. -/
 def purify? (k : Node) : Option (Node × EqProof) :=
   match k with
-  | .skolem .PURIFY #[t] => some (t, .valid (Node.eqNode k t) [DT.argStep .skolem_intro k])
+  | .skolem .PURIFY #[t] => some (t, EqProof.purify t)
   | _ => none
 
 /-- A proof of `(B, true)` from one `p` of `(A, true)`, for `A` and `B` with

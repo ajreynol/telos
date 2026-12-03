@@ -68,9 +68,11 @@ def ValidOk (F : Node) (cs : List CCmd) : Prop :=
   CmdListTranslationOk cmds ∧ __eo_state_is_closed (runFromEmpty cmds) = true ∧
     __eo_state_proven_nth (runFromEmpty cmds) 0 = F.toEo
 
-/-- The check of `valid F cs`: `true` only if `ValidOk F cs`. -/
+/-- The check of `valid F cs`: `true` only if `ValidOk F cs`. Its time is a
+profiling probe (`solver: Logos checker`), keyed by the rule of the last step. -/
 def validCheck (F : Node) (cs : List CCmd) : {b : Bool // b = true → ValidOk F cs} :=
   let cmds := cs.foldr CCmdList.cons CCmdList.nil
+  Profile.time "solver: Logos checker" (fun _ => lastRuleName cmds) fun _ =>
   ⟨decide (CmdListTranslationOk cmds) && __eo_state_is_closed (runFromEmpty cmds) &&
       decide (__eo_state_proven_nth (runFromEmpty cmds) 0 = F.toEo), fun h => by
     simp only [Bool.and_eq_true, decide_eq_true_eq] at h
@@ -93,12 +95,26 @@ inductive EqProof where
   | rw (t : Node)
   /-- `t` and its rewrite in the node order `o` (`Telos.rewrite t o`). -/
   | rwAt (o : NodeOrder) (t : Node)
+  /-- `(= n m)` by a statically justified step (`StaticProc`): its side
+  condition, decided at most once, and no run of Logos's checker. -/
+  | staticT (p : StaticProc) (n m : Node) (ok : Thunk {b : Bool // b = true → p.Ok n m})
   deriving Inhabited
 
 namespace EqProof
 
 /-- What `F` gives as an assumption, by the CPC proof `cs` (checked at most once). -/
 def valid (F : Node) (cs : List CCmd) : EqProof := .validT F cs (Thunk.mk fun _ => validCheck F cs)
+
+/-- `(= n m)` by the static step `p`, whose side condition holds. -/
+def ofStatic (p : StaticProc) (n m : Node) (h : p.Ok n m) : EqProof :=
+  .staticT p n m (Thunk.pure ⟨true, fun _ => h⟩)
+
+/-- `(= (@purify t) t)`: the static `purify` step (`StaticProc.purify`), reversed,
+when `t` is well typed; else `skolem_intro` by Logos's checker. -/
+def purify (t : Node) : EqProof :=
+  let k := Node.mkPurifySkolem t
+  if h : t.smtTypeF ≠ .None then .symm (ofStatic .purify t k ⟨rfl, h⟩)
+  else valid (Node.eqNode k t) [.step .skolem_intro (.cons k.toEo .nil) .nil]
 
 end EqProof
 
@@ -179,6 +195,7 @@ def check (A : Array Node) : EqProof → Option (Node × Node)
     some (t, .app op ds.toArray)
   | .rw t => if decide t.WellTyped then some (t, Telos.rewrite t) else none
   | .rwAt o t => if decide t.WellTyped then some (t, Telos.rewrite t o) else none
+  | .staticT _ n m ok => if ok.get.1 then some (n, m) else none
 where
   /-- Each proof proves its literal false. -/
   checkFalses (A : Array Node) : List Node → List EqProof → Bool

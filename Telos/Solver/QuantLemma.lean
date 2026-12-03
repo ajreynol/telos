@@ -172,8 +172,8 @@ def prove (l : Quant.Lemma) : Option EqProof := do
   -- a purification of a ground term of a trigger, `(= k t)` for the skolem
   -- `k` of `t`: `skolem_intro`
   if l.id == "QUANTIFIERS_GT_PURIFY" then
-    let .app (.kind .EQUAL) #[k@(.skolem .PURIFY #[_]), _] := l.lem | none
-    let p := EqProof.eqTrue (.valid l.lem [DT.argStep .skolem_intro k])
+    let .app (.kind .EQUAL) #[.skolem .PURIFY #[u], _] := l.lem | none
+    let p := EqProof.eqTrue (EqProof.purify u)
     if EqProof.check #[] p == some (l.lem, Node.mkTrue) then return p
     none
   -- two congruent terms the equality engine has disequal

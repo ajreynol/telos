@@ -56,6 +56,28 @@ inductive StaticProc where
   /-- An operator over constants `n` to its value `m`, by `evaluate`
   (`Telos/Core/EvalConst.lean`). -/
   | evalConst
+  /-- A term `n` to its purification skolem `m = (@purify n)`, by
+  `skolem_intro` (`(= (@purify n) n)`) and `symm`. -/
+  | purify
+  /-- `true` to the lemma `(ite c (= n t) (= n e))` of `n = (ite c t e)`, by
+  `ite_eq`, `true_intro` and `symm`. -/
+  | iteLemma (c t e : Node)
+  /-- `true` to the lemma `(= (@purify n) n)`, by `skolem_intro`, `true_intro`
+  and `symm`. -/
+  | purifyLemma (n : Node)
+
+/-- `cs`, then `true_intro` and `symm`: the lemma `cs` proves, as a rewrite of `true`. -/
+def StaticProc.lemmaCmds (c : CCmd) : CCmdList :=
+  .cons c (.cons (.step .true_intro .nil (.cons 0 .nil)) (.cons (.step .symm .nil (.cons 0 .nil)) .nil))
+
+/-- The lemma of `ite_eq` for `(ite c t e)`. -/
+def StaticProc.iteLemmaOf (c t e : Node) : Node :=
+  let n := Node.mkNode .ITE #[c, t, e]
+  Node.mkNode .ITE #[c, Node.eqNode n t, Node.eqNode n e]
+
+/-- `[skolem_intro (@purify n), symm]`. -/
+def StaticProc.purifyCmds (k : Node) : CCmdList :=
+  .cons (.step .skolem_intro (.cons k.toEo .nil) .nil) (.cons (.step .symm .nil (.cons 0 .nil)) .nil)
 
 /-- `[arith_poly_norm (= n (arithNorm n o))]`. -/
 def StaticProc.arithNormCmds (n : Node) (o : NodeOrder := {}) : CCmdList :=
@@ -80,6 +102,11 @@ def StaticProc.Ok : StaticProc → Node → Node → Prop
   | .lenConcat a b cs, n, m => LenConcat.Ok a b cs n m
   | .reIncl inter r s, n, m => ReIncl.Ok inter r s n m
   | .evalConst, n, m => EvalConst.Ok n m
+  | .purify, n, m => m = Node.mkPurifySkolem n ∧ n.smtTypeF ≠ .None
+  | .iteLemma c t e, n, m =>
+    n = Node.mkTrue ∧ m = StaticProc.iteLemmaOf c t e ∧ (Node.mkNode .ITE #[c, t, e]).smtTypeF ≠ .None
+  | .purifyLemma k, n, m =>
+    n = Node.mkTrue ∧ m = Node.eqNode (Node.mkPurifySkolem k) k ∧ k.smtTypeF ≠ .None
 
 /-- The CPC commands a step from `n` to `m` stands for. -/
 def StaticProc.cmds : StaticProc → Node → Node → CCmdList
@@ -91,5 +118,10 @@ def StaticProc.cmds : StaticProc → Node → Node → CCmdList
   | .lenConcat a b cs, _, _ => LenConcat.cmds a b cs
   | .reIncl inter _ _, n, m => .cons (.step (ReIncl.rule inter) (.cons (eqFormula n m) .nil) .nil) .nil
   | .evalConst, n, _ => .cons (.step .evaluate (.cons n.toEo .nil) .nil) .nil
+  | .purify, _, m => StaticProc.purifyCmds m
+  | .iteLemma c t e, _, _ =>
+    StaticProc.lemmaCmds (.step .ite_eq (.cons (Node.mkNode .ITE #[c, t, e]).toEo .nil) .nil)
+  | .purifyLemma k, _, _ =>
+    StaticProc.lemmaCmds (.step .skolem_intro (.cons (Node.mkPurifySkolem k).toEo .nil) .nil)
 
 end Telos

@@ -141,7 +141,7 @@ def prove (id : String) (lem : Node) : Option EqProof := do
     some (.valid lem [DT.argStep .dt_split x])
   | "DATATYPES_PURIFY", .app (.kind .EQUAL) #[k, t] =>
     if k != Node.mkPurifySkolem t then none
-    some (.eqTrue (.valid lem [DT.argStep .skolem_intro k]))
+    some (.eqTrue (EqProof.purify t))
   | "DATATYPES_INST", .app (.kind .EQUAL) #[t, r] =>
     -- a tuple and the tuple of its fields: `dt_inst`, with no tester
     if let some T := DT.dtType? t then
@@ -154,7 +154,7 @@ def prove (id : String) (lem : Node) : Option EqProof := do
     let (T', i', ss) ← DT.consApp? r
     if T != T' || i != i' || as.size != ss.size || as.size == 0 then none
     let k := Node.mkPurifySkolem t
-    let pk : EqProof := .valid (Node.eqNode k t) [DT.argStep .skolem_intro k]
+    let pk : EqProof := EqProof.purify t
     let mut args : Array (Option EqProof) := #[]
     for j in [0:as.size] do
       let s := ss[j]!

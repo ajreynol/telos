@@ -60,6 +60,8 @@ partial def emitEq (A : Array Node) (pos : Array Nat) : EqProof → EmitM Nat
     match rule with
     | none => return p
     | some r => push ⟨r, [], [p], .step⟩
+  -- `(= (@purify t) t)`, the reversed static `purify` step: `skolem_intro`
+  | .symm (.staticT .purify _ m _) => Proof.emitCmds (.cons (.step .skolem_intro (.cons m.toEo .nil) .nil) .nil)
   | .symm p => do let q ← emitEq A pos p; push ⟨.symm, [], [q], .step⟩
   | .trans p q => do
     let a ← emitEq A pos p
@@ -105,6 +107,7 @@ partial def emitEq (A : Array Node) (pos : Array Nat) : EqProof → EmitM Nat
   | .rwAt o t => do
     let r := Telos.rewriteCert t o
     closeChain t (← emitChain r.2)
+  | .staticT p n m _ => Proof.emitCmds (p.cmds n m)
 where
   emitArgs (A : Array Node) (pos : Array Nat) (cs : Array Node) :
       List (Option EqProof) → Nat → EmitM (List Nat)

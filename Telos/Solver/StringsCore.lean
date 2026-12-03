@@ -177,7 +177,7 @@ def sameRw (a b : Node) : Option (Option EqProof) :=
 /-- `(k, t)` for the purification skolem `k` of `t`. -/
 def purifyEq (k : Node) : Option (Node × EqProof) :=
   match k with
-  | .skolem .PURIFY #[t] => some (t, .valid (Node.eqNode k t) [DT.argStep .skolem_intro k])
+  | .skolem .PURIFY #[t] => some (t, EqProof.purify t)
   | _ => none
 
 /-- A proof of `(a, b)`, by the structure of the nodes: purification skolems
@@ -523,7 +523,7 @@ partial def purifyOriginalM (t : Node) : StateM (Std.HashMap Key (Option (EqProo
   if let some r := (← get).get? ⟨t⟩ then return r
   let r ← match t with
     | .skolem .PURIFY #[u] =>
-      let pk : EqProof := .valid (Node.eqNode t u) [.step .skolem_intro (.cons t.toEo .nil) .nil]
+      let pk : EqProof := EqProof.purify u
       match ← purifyOriginalM u with
       | some (q, u') => pure (some (.trans pk q, u'))
       | none => pure (some (pk, u))

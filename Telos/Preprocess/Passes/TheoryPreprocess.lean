@@ -98,6 +98,27 @@ def childContext (n : Node) (val : Nat) : Nat :=
   else if hasNestedTermChildren n then (if val < 2 then val + 2 else val)
   else val
 
+/-- The lemma `(ite c (= n t) (= n e))` of `n = (ite c t e)` (`ite_eq`), statically
+(`StaticProc.iteLemma`) when `n` is well typed, else by Logos's checker. -/
+def iteLemma (n : Node) : Option (Rw mkTrue) :=
+  match n with
+  | .app (.kind .ITE) #[c, t, e] =>
+    if h : (mkNode .ITE #[c, t, e]).smtTypeF ≠ .None then
+      let L := StaticProc.iteLemmaOf c t e
+      some ⟨L, .static (.iteLemma c t e) (show StaticProc.Ok (.iteLemma c t e) mkTrue L from ⟨rfl, rfl, h⟩)
+        (.refl L)⟩
+    else lemmaBy [stepWith .ite_eq [n.toEo]]
+  | _ => lemmaBy [stepWith .ite_eq [n.toEo]]
+
+/-- The lemma `(= (@purify n) n)` (`skolem_intro`), statically
+(`StaticProc.purifyLemma`) when `n` is well typed. -/
+def purifyLemma (n : Node) : Option (Rw mkTrue) :=
+  if h : n.smtTypeF ≠ .None then
+    let L := eqNode (mkPurifySkolem n) n
+    some ⟨L, .static (.purifyLemma n) (show StaticProc.Ok (.purifyLemma n) mkTrue L from ⟨rfl, rfl, h⟩)
+      (.refl L)⟩
+  else lemmaBy [stepWith .skolem_intro [(mkPurifySkolem n).toEo]]
+
 def addLemma (l : Option (Rw mkTrue)) : TppM Unit :=
   if let some l := l then updLemmas (·.push l) else pure ()
 
@@ -114,8 +135,8 @@ def removeTermFormulas (n : Node) (inTerm : Bool) : TppM (Option (Rw n)) := do
     updPurified (·.insert ⟨n⟩)
     addLemma <| Profile.time "tpp" (fun _ => "lemma") fun _ => if isIte then
         -- `ite_eq` proves `(ite c (= n t₁) (= n t₂))`; then `n` is purified
-        (lemmaBy [stepWith .ite_eq [n.toEo]]).map fun l => l.trans (replaceRw n step l.1)
-      else lemmaBy [stepWith .skolem_intro [(mkPurifySkolem n).toEo]]
+        (iteLemma n).map fun l => l.trans (replaceRw n step l.1)
+      else purifyLemma n
   return some step
 
 /-- `TheoryEngine::ppRewrite`, for the ported theories: the theory of `n`

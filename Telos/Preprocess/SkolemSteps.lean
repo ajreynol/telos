@@ -10,7 +10,8 @@ certified rewrites (`Rw`), so the pipeline stays a certified rewrite of the
 input conjunction (`Telos/Preprocess/Pipeline.lean`) and needs no new theorem:
 
 * replacing `t` by its purification skolem is the rewrite `t → (@purify t)`,
-  by `skolem_intro` (`(= (@purify t) t)`) and `symm`;
+  by `skolem_intro` (`(= (@purify t) t)`) and `symm`, a static step
+  (`StaticProc.purify`);
 * a lemma `L` proven by CPC steps is the rewrite `true → L`, by `true_intro`
   (`(= L true)`) and `symm`. It takes the place of a `true` conjunct of the
   pipeline (`Pipeline.pushLemmas`).
@@ -30,10 +31,12 @@ def prevPremise : CIndexList := .cons 0 .nil
 def stepWith (r : CRule) (args : List Term) : CCmd := .step r (toArgList args) .nil
 
 /-- `t` rewritten to its purification skolem `(@purify t)`: `skolem_intro`, then
-`symm`. -/
+`symm`, statically (`StaticProc.purify`), for a well-typed `t`. -/
 def purifyStep (t : Node) : Option (Rw t) :=
-  applyCmds (cmdList [stepWith .skolem_intro [(mkPurifySkolem t).toEo],
-    .step .symm .nil prevPremise]) t
+  if h : t.smtTypeF ≠ .None then
+    some ⟨mkPurifySkolem t, .static .purify (show StaticProc.Ok .purify t (mkPurifySkolem t) from ⟨rfl, h⟩)
+      (.refl _)⟩
+  else none
 
 /-- The lemma proven by `cs` (its last fact), as a rewrite of `true`. -/
 def lemmaBy (cs : List CCmd) : Option (Rw mkTrue) :=

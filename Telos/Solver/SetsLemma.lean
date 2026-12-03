@@ -37,7 +37,7 @@ open Proof
 /-- `(= k t)` for the purification skolem `k` of `t`. -/
 def purifyEq (k : Node) : Option EqProof :=
   match k with
-  | .skolem .PURIFY #[t] => some (.valid (Node.eqNode k t) [DT.argStep .skolem_intro k])
+  | .skolem .PURIFY #[t] => some (EqProof.purify t)
   | _ => none
 
 /-- `(= lhs rhs)` by one step of the rule `r` with the arguments `args`. -/
