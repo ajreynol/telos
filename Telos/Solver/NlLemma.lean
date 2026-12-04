@@ -285,7 +285,8 @@ def proveCompare (cmpLit? : Node → Option (Kind × Node × Node)) (lem : Node)
     let (_, ieq) ← StringsCore.rule r [.node ca, .node cb] []
     let (_, ic) ← StringsCore.litFact (.trans (.symm (.assume ieq)) (StringsCore.atomProof concc icc))
     let _ ← Proof.push ⟨.scope, [], [← StringsCore.posOf ic], .pop⟩
-  match (act.run {}).run {} with
+  -- (a cache of its own: the lemma's proof is made in a thunk)
+  match (act.runC {}).run' {} with
   | .ok (((), _), st) => some (.valid lem (Proof.toCmds st.steps))
   | .error _ => none
 

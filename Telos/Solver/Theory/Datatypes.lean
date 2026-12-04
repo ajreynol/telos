@@ -145,7 +145,7 @@ def prepareDtInference (conc : Node) (id : String) : EEM Unit := do
 /-- `TheoryInferenceManager::trustedLemma`, with the cache of the lemmas sent
 (by rewritten lemma). -/
 def trustedLemma (lem : Node) (id : String) : EEM Bool := do
-  let key : Key := ⟨Telos.rewrite lem⟩
+  let key : Key := ⟨← rewriteC lem⟩
   if (← st).lemmaCache.contains key then return false
   modifyDt fun d => { d with lemmaCache := d.lemmaCache.insert key, sentLemmas := d.sentLemmas + 1,
                              lemmasAdded := true }
@@ -227,7 +227,7 @@ def collapseSelector (s c : Node) : EEM Unit := do
   let some (T, i, j, a) := selApp? s | return
   let some (_, ci, _) := consApp? c | return
   if i != ci then return
-  let rrs := Telos.rewrite (mkSel T i j c)
+  let rrs ← rewriteC (mkSel T i j c)
   if s != rrs then
     let forceLemma := (dtType? s).isNone
     addPendingInference (Node.eqNode s rrs) "DATATYPES_COLLAPSE_SEL" (Node.eqNode a c) forceLemma

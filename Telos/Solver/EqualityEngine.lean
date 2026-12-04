@@ -227,6 +227,10 @@ structure EqualityEngine where
   trueId : Nat := 0
   falseId : Nat := 1
   notes : Array Note := #[]
+  /-- The solver's rewrite cache, lent to the engine while it runs (the
+  solver's `runEE`); empty otherwise, so that copies of the engine do not
+  keep it. -/
+  rwc : RwCache := {}
   /-- The theory engine is in conflict: a propagation failed. -/
   teConflict : Bool := false
   /-- The merges, in order (`d_assertedEqualities`): the class kept and the
@@ -298,6 +302,14 @@ structure Ctx where
   evaluate : Node → Node := id
 
 abbrev EEM := ReaderT Ctx (StateM EqualityEngine)
+
+instance : MonadRwCache EEM where
+  modifyGetRw f := modifyGet fun ee =>
+    -- (the cache taken out first, so that it is updated in place)
+    let c := ee.rwc
+    let ee := { ee with rwc := {} }
+    let (a, c) := f c
+    (a, { ee with rwc := c })
 
 /-- A constant, in cvc5's sense (`Node::isConst`). -/
 def isConstNode (n : Node) : Bool := n.isConst

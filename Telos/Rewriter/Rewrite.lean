@@ -76,4 +76,49 @@ def rewriteCertCached (c : Cache) (t : Node) (o : NodeOrder := {}) : Rw t × Cac
 /-- cvc5's `Rewriter::rewrite`: rewrite a node to its normal form. -/
 def rewrite (t : Node) (o : NodeOrder := {}) : Node := (rewriteCert t o).1
 
+/-- A cache of `rewrite` with the structural order, kept by the solver for the
+whole run, as cvc5's rewriter keeps its cache. Each entry carries the proof
+that it is the rewrite of its node, so that a lookup is `rewrite` (no trust).
+It keeps only nodes, not the certificates of the rewrites. -/
+structure RwCache where
+  map : Std.HashMap Key ((t : Node) × {r : Node // r = rewrite t}) := {}
+
+instance : Inhabited RwCache := ⟨{}⟩
+
+/-- `rewrite t`, from the cache or computed and added to it. -/
+def RwCache.rewrite (c : RwCache) (t : Node) : {r : Node // r = Telos.rewrite t} × RwCache :=
+  match c.map.get? ⟨t⟩ with
+  | some ⟨t', r⟩ => if h : t' = t then (⟨r.1, h ▸ r.2⟩, c) else miss
+  | none => miss
+where
+  miss : {r : Node // r = Telos.rewrite t} × RwCache :=
+    let r := Telos.rewrite t
+    (⟨r, rfl⟩, ⟨c.map.insert ⟨t⟩ ⟨t, r, rfl⟩⟩)
+
+/-- A monad that keeps a rewrite cache (`RwCache`). -/
+class MonadRwCache (m : Type → Type) where
+  modifyGetRw {α : Type} : (RwCache → α × RwCache) → m α
+
+instance (priority := high) {m : Type → Type} [Monad m] : MonadRwCache (StateT RwCache m) where
+  modifyGetRw f := modifyGet f
+
+instance {m : Type → Type} {σ : Type} [Monad m] [MonadRwCache m] : MonadRwCache (StateT σ m) where
+  modifyGetRw f := liftM (MonadRwCache.modifyGetRw (m := m) f)
+
+instance {m : Type → Type} {ρ : Type} [Monad m] [MonadRwCache m] : MonadRwCache (ReaderT ρ m) where
+  modifyGetRw f := liftM (MonadRwCache.modifyGetRw (m := m) f)
+
+instance {m : Type → Type} {ε : Type} [Monad m] [MonadRwCache m] : MonadRwCache (ExceptT ε m) where
+  modifyGetRw f := liftM (MonadRwCache.modifyGetRw (m := m) f)
+
+instance {m : Type → Type} [Monad m] [MonadRwCache m] : MonadRwCache (OptionT m) where
+  modifyGetRw f := liftM (MonadRwCache.modifyGetRw (m := m) f)
+
+/-- `rewrite t` (with the structural order), with the monad's rewrite cache. -/
+def rewriteC {m : Type → Type} [MonadRwCache m] (t : Node) : m Node :=
+  MonadRwCache.modifyGetRw fun c => let (r, c) := c.rewrite t; (r.1, c)
+
+/-- A computation with a rewrite cache. -/
+abbrev RwS := StateM RwCache
+
 end Telos

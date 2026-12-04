@@ -110,35 +110,45 @@ def bySymbolic (lem : Node) : Option EqProof := do
   let p := match acc with | some a => .trans a (.rw cur) | none => .rw cur
   checked lem p
 
+/-- What `prove` does for a lemma: a proof found, or one by a core inference
+(`StringsCore`), or a reduction whose skolems are bridged (both with the
+rewrite cache). -/
+inductive Need where
+  | proof (p : EqProof)
+  | reduction (F : Node) (p : EqProof)
+  | implied
+
+def checkedN (lem : Node) (p : EqProof) : Option Need := (checked lem p).map .proof
+
 /-- **A proof of `(lem, true)`** from no assumptions, for the lemma `lem` sent
 with the identifier `id`. -/
-def prove (id : String) (lem : Node) (o : NodeOrder := {}) : Option EqProof := do
+def proveBase (id : String) (lem : Node) (o : NodeOrder := {}) : Option Need := do
   match id, lem with
   -- an eager reduction (`STRING_EAGER_REDUCTION`)
   | "STRINGS_REGISTER_TERM", l@(.app (.kind .ITE) _) | "STRINGS_REGISTER_TERM", l@(.app (.kind .GEQ) _)
   | "STRINGS_REGISTER_TERM", l@(.app (.kind .AND) #[.app (.kind .OR) _, _]) =>
     let t ← eagerTerm? l
-    checked lem (.valid lem [DT.argStep .string_eager_reduction t])
+    checkedN lem (.valid lem [DT.argStep .string_eager_reduction t])
   | "STRINGS_DEQ_EXTENSIONALITY", .app (.kind .IMPLIES) #[h, c] =>
-    checked lem (← underAssumption h c .string_ext [])
+    checkedN lem (← underAssumption h c .string_ext [])
   | "STRINGS_RE_UNFOLD_POS", .app (.kind .IMPLIES) #[h, c] =>
-    checked lem (← underAssumption h c .re_unfold_pos [])
+    checkedN lem (← underAssumption h c .re_unfold_pos [])
   | "STRINGS_RE_UNFOLD_NEG", .app (.kind .IMPLIES)
       #[h@(.app (.kind .NOT) #[.app (.kind .STRING_IN_REGEXP) #[s, r]]), c] =>
     let (_, fixed) ← Strings.reduceRegExpNeg s r
-    checked lem (← match fixed with
+    checkedN lem (← match fixed with
       | some rev => underAssumption h c .re_unfold_neg_concat_fixed [.node (Node.mkBool rev)]
       | none => underAssumption h c .re_unfold_neg [])
   | "STRINGS_CODE_INJ", .app (.kind .OR) #[.app (.kind .EQUAL) #[.app (.kind .STRING_TO_CODE) #[t], _], _,
       .app (.kind .EQUAL) #[_, s']] =>
-    checked lem (.valid lem [.step .string_code_inj (.cons t.toEo (.cons s'.toEo .nil)) .nil])
+    checkedN lem (.valid lem [.step .string_code_inj (.cons t.toEo (.cons s'.toEo .nil)) .nil])
   -- a reduction (`STRING_REDUCTION`), its skolems those of CPC's, rewritten
   | "STRINGS_REDUCTION", .app (.kind .AND) cs =>
     let .app (.kind .EQUAL) #[t, _] ← cs.back? | none
     let F ← Strings.reduceExtfCpc t
     let p : EqProof := .valid F [DT.argStep .string_reduction t]
-    if F == lem then checked lem p
-    else checked lem (.trans (.symm (← StringsCore.bridgeSkolems F lem)) p)
+    if F == lem then checkedN lem p
+    else some (.reduction F p)
   | "STRINGS_REGISTER_TERM", .app (.kind .AND) #[eq, ceq] =>
     let k ← skolemOfEq? eq
     let (t, pk) ← purify? k
@@ -157,33 +167,42 @@ def prove (id : String) (lem : Node) (o : NodeOrder := {}) : Option EqProof := d
         cur := cur'
         q := .trans q s
       viaRw o (Node.eqNode lk cur) ceq (.eqTrue q)
-    checked lem (← andIntro lem #[p1, p2])
+    checkedN lem (← andIntro lem #[p1, p2])
   | "STRINGS_REGISTER_TERM_ATOMIC", .app (.kind .OR) #[.app (.kind .AND) #[_, .app (.kind .EQUAL) #[n, _]], _] =>
-    checked lem (.valid lem [DT.argStep .string_length_pos n])
+    checkedN lem (.valid lem [DT.argStep .string_length_pos n])
   -- a split on a literal, `(or l (not l))`: `split` (or the rewriter)
   | "STRINGS_LEN_SPLIT", _ | "STRINGS_LEN_SPLIT_EMP", _ | "STRINGS_DEQ_LENGTH_SP", _
   | "STRINGS_DEQ_LENS_EQ", _ | "STRINGS_DEQ_STRINGS_EQ", _ | "STRINGS_DEQ_DISL_EMP_SPLIT", _
   | "STRINGS_DEQ_DISL_FIRST_CHAR_EQ_SPLIT", _ =>
     match lem with
     | .app (.kind .OR) #[l, .app (.kind .NOT) #[l']] =>
-      if l == l' then checked lem (.valid lem [DT.argStep .split l])
-      else if Telos.rewrite lem == Node.mkTrue then checked lem (.rw lem) else none
-    | _ => if Telos.rewrite lem == Node.mkTrue then checked lem (.rw lem) else none
+      if l == l' then checkedN lem (.valid lem [DT.argStep .split l])
+      else if Telos.rewrite lem == Node.mkTrue then checkedN lem (.rw lem) else none
+    | _ => if Telos.rewrite lem == Node.mkTrue then checkedN lem (.rw lem) else none
   -- a core inference, `(=> h conc)`
-  | "STRINGS_EXTF", .app (.kind .IMPLIES) _ | "STRINGS_EXTF_N", .app (.kind .IMPLIES) _ => implied
+  | "STRINGS_EXTF", .app (.kind .IMPLIES) _ | "STRINGS_EXTF_N", .app (.kind .IMPLIES) _ => some .implied
   -- an evaluation without premises
-  | "STRINGS_EXTF", l | "STRINGS_EXTF_N", l => bySymbolic l
-  | _, .app (.kind .IMPLIES) _ => implied
+  | "STRINGS_EXTF", l | "STRINGS_EXTF_N", l => (bySymbolic l).map .proof
+  | _, .app (.kind .IMPLIES) _ => some .implied
   | _, _ => none
-where
-  implied : Option EqProof := do
-    let .app (.kind .IMPLIES) #[h, conc] := lem | none
+
+/-- **A proof of `(lem, true)`** from no assumptions, for the lemma `lem` sent
+with the identifier `id`. -/
+def prove (id : String) (lem : Node) (o : NodeOrder := {}) : RwS (Option EqProof) := do
+  match proveBase id lem o with
+  | none => return none
+  | some (.proof p) => return some p
+  | some (.reduction F p) =>
+    let some q ← StringsCore.bridgeSkolems F lem | return none
+    return checked lem (.trans (.symm q) p)
+  | some .implied =>
+    let .app (.kind .IMPLIES) #[h, conc] := lem | return none
     let P := match h with
       | .app (.kind .AND) cs => cs
       | l => #[l]
-    let c ← StringsCore.prove id P conc
-    if c.1.1 != lem then none
+    let some c ← StringsCore.prove id P conc | return none
+    if c.1.1 != lem then return none
     -- (`prove` has checked the proof, and the step keeps that check)
-    some c.proof
+    return some c.proof
 
 end Telos.Solver.StringsLemma

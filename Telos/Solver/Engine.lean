@@ -285,7 +285,7 @@ inductive SatSource where
   | input (i : Nat)
   /-- A theory lemma, as given to the CNF stream, with a proof of `(F, true)`
   (`Telos/Solver/DtLemma.lean`), if any, made when a refutation uses it. -/
-  | lemma (cert : Thunk (Option (Node × EqProof)))
+  | lemma (cert : EE.PCM (Option (Node × EqProof)))
   /-- The negation of a theory conflict, with its certificate, if any. -/
   | theory (cert : Option (Array Node × EqProof))
   /-- A conflict of linear arithmetic, or a lemma's clause, with its
@@ -479,7 +479,7 @@ structure State where
   satLiterals : Array (Node × Nat) := #[]
   /-- The lemmas and conflicts (`true`, with a certificate) to give to the CNF
   stream. -/
-  satLemmaQueue : Array (Node × Bool × Option Pending × Thunk (Option EqProof)) := #[]
+  satLemmaQueue : Array (Node × Bool × Option Pending × EE.PCM (Option EqProof)) := #[]
   /-- The sources of the formulas given to the CNF stream. -/
   satSources : Array SatSource := #[]
   /-- The formulas given to the decision engine since it last took them (the
@@ -521,8 +521,23 @@ the theory too, with the polarity of the literal (`ensureLemmaAtoms`). -/
   /-- Something the SAT solver cannot be given (a literal with no SAT
   literal): the answer is then `unknown`. -/
   satError : Option Unknown := none
+  /-- The caches of the certificates (the rewrite cache, and the proofs of the
+  internal facts of strings), kept for the whole run, as cvc5 keeps its
+  rewriter's cache. -/
+  pcache : EE.ProofCache := {}
 
 abbrev EngineM := ReaderT Config (StateM State)
+
+/-- Run a computation with the engine's proof cache (taken out of the state
+meanwhile, so that it is updated in place). -/
+def withPCache {α : Type} (x : EE.PCM α) : EngineM α := modifyGet fun s =>
+  let c := s.pcache
+  let s := { s with pcache := {} }
+  let (a, c) := x.run c
+  (a, { s with pcache := c })
+
+instance : MonadRwCache EngineM where
+  modifyGetRw f := withPCache (MonadRwCache.modifyGetRw f)
 
 def emit (e : Event) : EngineM Unit := do
   -- (the lemmas' and conflicts' theories and ids, to name those whose clauses
@@ -577,9 +592,12 @@ def runEE (x : EE.EEM α) : EngineM (α × Array EE.Note) := do
   let ctx ← eeCtx
   -- the engine's conflict flag, which is context dependent, is the source of truth
   let (ee, inConflict) ← modifyGet fun s => ((s.ee, s.inConflict), { s with ee := default })
-  let (a, ee) := (x.run ctx).run { ee with notes := #[], teConflict := inConflict }
+  -- (the rewrite cache lent to the engine meanwhile)
+  let rwc ← modifyGet fun s => (s.pcache.rw, { s with pcache := { s.pcache with rw := {} } })
+  let (a, ee) := (x.run ctx).run { ee with notes := #[], teConflict := inConflict, rwc }
   let notes := ee.notes
-  modify fun s => { s with ee := { ee with notes := #[] } }
+  let rwc := ee.rwc
+  modify fun s => { s with ee := { ee with notes := #[], rwc := {} }, pcache := { s.pcache with rw := rwc } }
   return (a, notes)
 
 /-- `TheoryEngine::propagate` without sharing: the literal goes to the SAT
@@ -656,7 +674,7 @@ def assertShared (T : Theory) (lit : Node) : EngineM Unit := do
   if (← get).inConflict then return
   -- cvc5 asserts the (cvc5-oriented) literal, even if it rewrites to `true`;
   -- one that rewrites to `false` is a conflict (`CONFLICT_REWRITE_LIT`)
-  if Telos.rewrite lit == Node.mkFalse then
+  if (← rewriteC lit) == Node.mkFalse then
     emit (.conflict (← level) T "CONFLICT_REWRITE_LIT" Node.mkFalse)
     let why := "a conflict of a shared literal that rewrites to false, which is not certified yet"
     modify fun s => { s with inConflict := true, theoryConflict := true, cert := .error why }
@@ -667,7 +685,7 @@ def assertShared (T : Theory) (lit : Node) : EngineM Unit := do
       -- (explained by the shared solver, as cvc5 marks it propagated by it:
       -- its receiver may have propagated the literal too)
       let (exp, _) ← runEE (EE.explainLit lit)
-      modify fun s => { s with satLemmaQueue := s.satLemmaQueue.push (EE.mkAnd exp, true, kind, Thunk.pure none),
+      modify fun s => { s with satLemmaQueue := s.satLemmaQueue.push (EE.mkAnd exp, true, kind, pure none),
                                outputUsed := true, lemmasAdded := true }
     return
   let norm := lit
@@ -724,7 +742,7 @@ def processNotes (notes : Array EE.Note) : EngineM Unit := do
         let (exp, _) ← runEE (EE.explainLit (Node.eqNode a b))
         emit (.conflict (← level) .THEORY_BUILTIN "EQ_CONSTANT_MERGE" (EE.mkAnd exp))
         if (← read).satMode then
-          modify fun s => { s with satLemmaQueue := s.satLemmaQueue.push (EE.mkAnd exp, true, some (.constants a b), Thunk.pure none),
+          modify fun s => { s with satLemmaQueue := s.satLemmaQueue.push (EE.mkAnd exp, true, some (.constants a b), pure none),
                                    outputUsed := true, lemmasAdded := true }
       modify fun s => { s with inConflict := true, theoryConflict := true }
     | .fact T id lit exp => emit (.fact (← level) T id lit exp)
@@ -736,7 +754,7 @@ def processNotes (notes : Array EE.Note) : EngineM Unit := do
         let fresh := (← get).ee.freshIds
         let ee := (← get).ee
         -- (made when a refutation uses the lemma)
-        let proof : Thunk (Option EqProof) ←
+        let proof : EE.PCM (Option EqProof) ←
           if T == .THEORY_STRINGS then do
             -- the order in which the theory rewrote the lemma's parts; else
             -- from the inference's premises, as the engine explains them
@@ -746,14 +764,16 @@ def processNotes (notes : Array EE.Note) : EngineM Unit := do
               -- made now (without Logos): a thunk would keep the engine as it is
               -- now, a copy of it once it changes, for each lemma (gigabytes
               -- on strings problems); the rest, when a refutation uses it
-              let pp := EE.lemmaPremiseProofs ee lem ps
-              pure (Thunk.mk fun _ => match StringsLemma.prove id lem { ord with fresh } with
-                | some p => some p
-                | none => (pp >>= EE.lemmaOfStringsFrom lem id).toOption)
-            | none => pure (Thunk.mk fun _ => StringsLemma.prove id lem { ord with fresh })
-          else if T == .THEORY_SETS then pure (Thunk.mk fun _ => SetsLemma.prove id lem ord)
-          else if T == .THEORY_ARRAYS then pure (Thunk.mk fun _ => ArraysLemma.prove id lem)
-          else pure (Thunk.mk fun _ => DtLemma.prove id lem)
+              let pp ← withPCache (EE.lemmaPremiseProofs ee lem ps)
+              pure do
+                if let some p ← (StringsLemma.prove id lem { ord with fresh } : RwS _) then return some p
+                match pp with
+                | .ok pp => return (← EE.lemmaOfStringsFrom lem id pp).toOption
+                | .error _ => return none
+            | none => pure do return ← (StringsLemma.prove id lem { ord with fresh } : RwS _)
+          else if T == .THEORY_SETS then pure fun c => (SetsLemma.prove id lem ord, c)
+          else if T == .THEORY_ARRAYS then pure fun c => (ArraysLemma.prove id lem, c)
+          else pure fun c => (DtLemma.prove id lem, c)
         modify fun s => { s with satLemmaQueue := s.satLemmaQueue.push (lem, false, none, proof),
                                  outputUsed := true, lemmasAdded := true }
       else
@@ -786,7 +806,7 @@ def processNotes (notes : Array EE.Note) : EngineM Unit := do
         let exp := if T == .THEORY_SETS then
             (ee.sets.conflict.map fun (_, _, a) => EE.mkAnd a).getD exp
           else exp
-        modify fun s => { s with satLemmaQueue := s.satLemmaQueue.push (exp, true, kind, Thunk.pure none),
+        modify fun s => { s with satLemmaQueue := s.satLemmaQueue.push (exp, true, kind, pure none),
                                  outputUsed := true, lemmasAdded := true }
       let why := s!"a conflict of {T.name}, which is not certified yet"
       modify fun s => { s with inConflict := true, theoryConflict := true, cert := .error why }
@@ -871,8 +891,8 @@ def arithOutput (o : Arith.Output) : EngineM Unit := do
     if (← read).satMode then
       let ao := (← read).arith.order
       let fr := (← get).ee.freshIds
-      let proof : Thunk (Option EqProof) :=
-        Thunk.mk fun _ => if id == "ARITH_EQUIV_ATOM" then equivAtomProof { ao with fresh := fr } lem else none
+      let proof : EE.PCM (Option EqProof) :=
+        fun c => (if id == "ARITH_EQUIV_ATOM" then equivAtomProof { ao with fresh := fr } lem else none, c)
       modify fun s => { s with satLemmaQueue := s.satLemmaQueue.push (lem, false, cert.map .arith, proof),
                                outputUsed := true, lemmasAdded := true }
     else
@@ -881,7 +901,7 @@ def arithOutput (o : Arith.Output) : EngineM Unit := do
     -- `TheoryEngine::conflict`: each conflict is printed and is a clause
     emit (.conflict (← level) .THEORY_ARITH id exp)
     if (← read).satMode then
-      modify fun s => { s with satLemmaQueue := s.satLemmaQueue.push (exp, true, cert.map .arith, Thunk.pure none),
+      modify fun s => { s with satLemmaQueue := s.satLemmaQueue.push (exp, true, cert.map .arith, pure none),
                                outputUsed := true, lemmasAdded := true }
     let why := s!"a conflict of THEORY_ARITH, which is not certified yet"
     modify fun s => { s with inConflict := true, theoryConflict := true, cert := .error why }
@@ -1302,7 +1322,7 @@ def quantRun (x : Quant.EM α) (flush : EngineM Unit := pure ()) : EngineM α :=
   for l in out.lemmas do
     emit (.lemma (← level) .THEORY_QUANTIFIERS l.id l.lem)
     if (← read).satMode then
-      modify fun s => { s with satLemmaQueue := s.satLemmaQueue.push (l.lem, false, some .quant, Thunk.mk fun _ => QuantLemma.prove l),
+      modify fun s => { s with satLemmaQueue := s.satLemmaQueue.push (l.lem, false, some .quant, fun c => (QuantLemma.prove l, c)),
                                outputUsed := true, lemmasAdded := true }
     else
       modify fun s => { s with lemmaSent := true, lemmaQueue := s.lemmaQueue.push l.lem, lemmasAdded := true }
@@ -1575,13 +1595,13 @@ def stepClauses (out : Array Node) (steps : Array ExplainStep) :
   let ee := (← get).ee
   -- (a literal explained by itself gives a tautology, which is not needed)
   let steps := steps.filter fun st => !st.exp.contains st.lit
-  return steps.mapIdx fun i st =>
+  withPCache <| steps.mapIdxM fun i st => do
     if st.arith then
-      ((st.exp.map negate).push st.lit, st.cert.map (.arith (st.exp.push (negate st.lit))))
+      return ((st.exp.map negate).push st.lit, st.cert.map (.arith (st.exp.push (negate st.lit))))
     else
       let E := (out ++ ints).filter (· != st.lit)
-      match EE.conflictOfPropagation ee (E.push (negate st.lit)) E st.lit (negate st.lit) true with
-      | .ok (A, q) => (A.map negate, some (.theory A q))
+      match ← EE.conflictOfPropagation ee (E.push (negate st.lit)) E st.lit (negate st.lit) true with
+      | .ok (A, q) => return (A.map negate, some (.theory A q))
       | .error _ =>
         -- from the equality engine's own explanation, if later steps explain its
         -- literals (so that no steps explain each other)
@@ -1589,10 +1609,10 @@ def stepClauses (out : Array Node) (steps : Array ExplainStep) :
         let E' := (st.exp.flatMap fun l => match l with
           | .app (.kind .AND) cs => cs
           | l => #[l]).filter (· != Node.mkTrue)
-        if !E'.all known.contains then ((E.map negate).push st.lit, none) else
-        match EE.conflictOfPropagation ee (E'.push (negate st.lit)) E' st.lit (negate st.lit) true with
-        | .ok (A, q) => (A.map negate, some (.theory A q))
-        | .error _ => ((E.map negate).push st.lit, none)
+        if !E'.all known.contains then return ((E.map negate).push st.lit, none)
+        match ← EE.conflictOfPropagation ee (E'.push (negate st.lit)) E' st.lit (negate st.lit) true with
+        | .ok (A, q) => return (A.map negate, some (.theory A q))
+        | .error _ => return ((E.map negate).push st.lit, none)
 
 /-- The conflict of the literals `lits`, refuted by the equality engine from the
 literals that its explanation reached (`explainAllSteps`, each recorded), as
@@ -1600,10 +1620,11 @@ clauses (`BaseTag.derived`): when the literals of the SAT solver alone do not
 give the refutation `refute` (an equality of the graph was asserted for a
 literal that the engine had propagated itself). -/
 def derivedClauses (lits : Array Node) (all : Bool)
-    (refute : EE.EqualityEngine → Array Node → Except String (Array Node × EqProof)) :
+    (refute : EE.EqualityEngine → Array Node → EE.PCM (Except String (Array Node × EqProof))) :
     EngineM (Option (Array Node × Array (Array Node × Option SatProof.Just))) := do
   let (exp, steps) ← explainAllSteps lits all true true
-  match refute (← get).ee (exp ++ steps.map (·.lit)) with
+  let ee := (← get).ee
+  match ← withPCache (refute ee (exp ++ steps.map (·.lit))) with
   | .ok (A, q) =>
     let cs ← stepClauses exp steps
     -- (only if every step has its certificate)
@@ -1851,7 +1872,7 @@ partial def notifySatLiteral (atom : Node) : EngineM Unit := do
 
 /-- Give a lemma (rewritten, as cvc5's `TheoryPreprocessor` does), or the
 negation of a conflict's explanation, to the CNF stream. -/
-partial def satLemma (lem : Node) (isConflict : Bool) (kind : Option Pending) (proof : Thunk (Option EqProof) := Thunk.pure none) :
+partial def satLemma (lem : Node) (isConflict : Bool) (kind : Option Pending) (proof : EE.PCM (Option EqProof) := pure none) :
     EngineM Unit := do
   let c ← read
   if isConflict then
@@ -1864,13 +1885,13 @@ partial def satLemma (lem : Node) (isConflict : Bool) (kind : Option Pending) (p
     let ee := (← get).ee
     let ints := (steps.filter (·.arith)).map (·.lit)
     let lits := exp ++ ints
-    let refute (ee : EE.EqualityEngine) (lits : Array Node) : Except String (Array Node × EqProof) := match kind with
+    let refute (ee : EE.EqualityEngine) (lits : Array Node) : EE.PCM (Except String (Array Node × EqProof)) := match kind with
       | some (.constants a b) => EE.conflictOfConstants ee lits lits a b
       | some (.dt cf) => EE.conflictOfDt ee lits cf
       | some (.sets id conf) => EE.conflictOfSets ee lits id conf
       | some (.strings id ps) => EE.conflictOfStrings ee lits id ps
-      | _ => .error "not a conflict of the equality engine"
-    let cert := (refute ee lits).toOption
+      | _ => pure (.error "not a conflict of the equality engine")
+    let cert := (← withPCache (refute ee lits)).toOption
     let src ← match kind with
       | some (.arith p) =>
         if let some q := complementary exp then newSatSource (.theory (some (exp, q)))
@@ -1939,10 +1960,10 @@ partial def satLemma (lem : Node) (isConflict : Bool) (kind : Option Pending) (p
       | _ =>
         -- through the preprocessing, if any: `(= lem lemF)` by its certified rewrite
         -- (a proof is checked when it is made, but for a quantifier lemma's)
-        newSatSource (.lemma (Thunk.mk fun _ =>
-          proof.get.bind (DtLemma.forFormula lem₀ lem (checked := !isQuant)) |>.bind fun q =>
+        newSatSource (.lemma do
+          return (← proof).bind (DtLemma.forFormula lem₀ lem (checked := !isQuant)) |>.bind fun q =>
             if lemF == lem then some (lem, q)
-            else tppProof.map fun p => (lemF, .trans (.symm p) q)))
+            else tppProof.map fun p => (lemF, .trans (.symm p) q))
     let lbl := ((← get).lemmaIds.get? ⟨lem₀⟩).getD "a theory lemma"
     modify fun s => { s with srcLabels := s.srcLabels.insert src lbl }
     withCnf (Cnf.convertAndAssert (cnfHostWith notifySatLiteral c) lemF false (src := src))
@@ -1950,7 +1971,7 @@ partial def satLemma (lem : Node) (isConflict : Bool) (kind : Option Pending) (p
     -- the skolems' lemmas (`assertLemmasInternal`): skolem definitions of the
     -- decision engine, which waits until they are relevant
     for (F, q) in skLems do
-      let ssrc ← newSatSource (.lemma (Thunk.pure (q.map (F, ·))))
+      let ssrc ← newSatSource (.lemma (pure (q.map (F, ·))))
       modify fun s => { s with srcLabels := s.srcLabels.insert ssrc s!"{lbl} (a skolem's lemma)" }
       withCnf (Cnf.convertAndAssert (cnfHostWith notifySatLiteral c) F false (src := ssrc))
       match skolemOfDefinition F with
@@ -1968,7 +1989,7 @@ partial def ensureLiteralPP (n : Node) : EngineM Node := do
   let c ← read
   let (f, skLems, _) ← lemmaPreprocess n
   for (F, q) in skLems do
-    let ssrc ← newSatSource (.lemma (Thunk.pure (q.map (F, ·))))
+    let ssrc ← newSatSource (.lemma (pure (q.map (F, ·))))
     modify fun s => { s with srcLabels := s.srcLabels.insert ssrc "a skolem's lemma of a literal" }
     withCnf (Cnf.convertAndAssert (cnfHostWith notifySatLiteral c) F false (src := ssrc))
     match skolemOfDefinition F with
@@ -2229,7 +2250,7 @@ def nlSend (l : Arith.Nl.Lemma) : EngineM Bool := do
         if let some v := cl.get? ⟨t⟩ then out := out.insert ⟨t⟩ v
         todo := todo ++ t.getChildren
       return out
-    let pf : Thunk (Option EqProof) := Thunk.mk fun _ => NlLemma.prove (fun n => cl.get? ⟨n⟩) l
+    let pf : EE.PCM (Option EqProof) := fun c => (NlLemma.prove (fun n => cl.get? ⟨n⟩) l, c)
     modify fun s => { s with satLemmaQueue := s.satLemmaQueue.push (l.lem, false, none, pf),
                              outputUsed := true, lemmasAdded := true }
   else
@@ -2668,7 +2689,7 @@ def combineTheories : EngineM Unit := do
     emit (.lemma (← level) .THEORY_BUILTIN "COMBINATION_SPLIT" lem)
     if c.satMode then
       -- (excluded middle: `split`)
-      satLemma lem false none (Thunk.pure (some (.valid lem [DT.argStep .split eq])))
+      satLemma lem false none (pure (some (.valid lem [DT.argStep .split eq])))
       -- `ensureLiteral`, and `PropEngine::preferPhase` (no event)
       let e := Telos.rewrite eq c.order
       let e := if c.cvc5Order then orientEqs ids e c.declOrder else e
@@ -2983,7 +3004,11 @@ def certifyV (lits : List Node) (ee : EE.EqualityEngine) : Pending → Option (A
 explanation (`EE.explainLit`, not verified), and the certificate of the
 conflict (`EqProof`), for when the verified explanation does not apply, and for
 the CPC proof. -/
-def explainPending (s : State) : Pending → Array Node × Except String (Array Node × EqProof)
+def explainPending (s : State) (p : Pending) : Array Node × Except String (Array Node × EqProof) :=
+  let (exp, r) := explainPendingC s p
+  -- (a cache of its own: the state is shared here)
+  (exp, r.run' {})
+where explainPendingC (s : State) : Pending → Array Node × EE.PCM (Except String (Array Node × EqProof))
   | .prop lit =>
     let exp := ((EE.explainLit lit).run { congruenceKinds := UF.congruenceKind, value := fun _ => none }
       |>.run s.ee).1
@@ -2993,10 +3018,10 @@ def explainPending (s : State) : Pending → Array Node × Except String (Array 
       |>.run s.ee).1
     (exp, EE.conflictOfConstants s.ee s.asserted exp a b)
   | .dt cf => (#[], EE.conflictOfDt s.ee s.asserted cf)
-  | .arith _ => (#[], .error "a conflict of linear arithmetic, outside the SAT solver")
+  | .arith _ => (#[], pure (.error "a conflict of linear arithmetic, outside the SAT solver"))
   | .sets id conf => (#[], EE.conflictOfSets s.ee s.asserted id conf)
   | .strings id ps => (#[], EE.conflictOfStrings s.ee s.asserted id ps)
-  | .quant => (#[], .error "a lemma of the quantifiers engine is not a conflict")
+  | .quant => (#[], pure (.error "a lemma of the quantifiers engine is not a conflict"))
 
 /-- The event of a pending conflict, with its explanation. -/
 def Pending.event (k : Nat) (exp : Array Node) : Pending → Event
