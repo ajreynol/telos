@@ -168,6 +168,8 @@ inductive TRule where
   | strIndexofOob
   | strIndexofOob2
   | strIndexofLen
+  | strIndexofReOob
+  | strIndexofReOob2
   | strIndexofReNone
   | strToLowerUpper
   | strToLowerIdem
@@ -401,6 +403,8 @@ def rule : TRule → CRule
   | .strIndexofOob => .str_indexof_oob
   | .strIndexofOob2 => .str_indexof_oob2
   | .strIndexofLen => .str_indexof_len
+  | .strIndexofReOob => .str_indexof_re_oob
+  | .strIndexofReOob2 => .str_indexof_re_oob2
   | .strIndexofReNone => .str_indexof_re_none
   | .strToLowerUpper => .str_to_lower_upper
   | .strToLowerIdem => .str_to_lower_idem
@@ -631,6 +635,8 @@ def ofRule : CRule → Option TRule
   | .str_indexof_oob => some .strIndexofOob
   | .str_indexof_oob2 => some .strIndexofOob2
   | .str_indexof_len => some .strIndexofLen
+  | .str_indexof_re_oob => some .strIndexofReOob
+  | .str_indexof_re_oob2 => some .strIndexofReOob2
   | .str_indexof_re_none => some .strIndexofReNone
   | .str_to_lower_upper => some .strToLowerUpper
   | .str_to_lower_idem => some .strToLowerIdem
@@ -862,6 +868,8 @@ def arity : TRule → Nat
   | .strIndexofOob => 3
   | .strIndexofOob2 => 3
   | .strIndexofLen => 3
+  | .strIndexofReOob => 3
+  | .strIndexofReOob2 => 3
   | .strIndexofReNone => 2
   | .strToLowerUpper => 1
   | .strToLowerIdem => 1
@@ -1092,6 +1100,8 @@ def lhsPat : TRule → TPat
   | .strIndexofOob => .app .STRING_INDEXOF [.var 0, .var 1, .var 2]
   | .strIndexofOob2 => .app .STRING_INDEXOF [.var 0, .var 1, .var 2]
   | .strIndexofLen => .app .STRING_INDEXOF [.var 0, .var 1, .var 2]
+  | .strIndexofReOob => .app .STRING_INDEXOF_RE [.var 0, .var 1, .var 2]
+  | .strIndexofReOob2 => .app .STRING_INDEXOF_RE [.var 0, .var 1, .var 2]
   | .strIndexofReNone => .app .STRING_INDEXOF_RE [.var 0, .app .REGEXP_NONE [], .var 1]
   | .strToLowerUpper => .app .STRING_TO_LOWER [.app .STRING_TO_UPPER [.var 0]]
   | .strToLowerIdem => .app .STRING_TO_LOWER [.app .STRING_TO_LOWER [.var 0]]
@@ -1322,6 +1332,8 @@ def rhsPat : TRule → TPat
   | .strIndexofOob => .const (.integer (-1))
   | .strIndexofOob2 => .const (.integer (-1))
   | .strIndexofLen => .const (.integer (-1))
+  | .strIndexofReOob => .const (.integer (-1))
+  | .strIndexofReOob2 => .const (.integer (-1))
   | .strIndexofReNone => .const (.integer (-1))
   | .strToLowerUpper => .app .STRING_TO_LOWER [.var 0]
   | .strToLowerIdem => .app .STRING_TO_LOWER [.var 0]
@@ -1466,6 +1478,8 @@ def premPats : TRule → List (TPat × TPat)
   | .strIndexofOob => [(.app .GT [.var 2, .app .STRING_LENGTH [.var 0]], .const (.boolean true))]
   | .strIndexofOob2 => [(.app .GT [.const (.integer (0)), .var 2], .const (.boolean true))]
   | .strIndexofLen => [(.app .GT [.app .STRING_LENGTH [.var 1], .app .SUB [.app .STRING_LENGTH [.var 0], .var 2]], .const (.boolean true))]
+  | .strIndexofReOob => [(.app .GT [.var 2, .app .STRING_LENGTH [.var 0]], .const (.boolean true))]
+  | .strIndexofReOob2 => [(.app .GT [.const (.integer (0)), .var 2], .const (.boolean true))]
   | .strFromIntNoCtnNondigit => [(.app .EQUAL [.var 1, .const (.string [])], .const (.boolean false)), (.app .STRING_STOI [.var 1], .const (.integer (-1)))]
   | .strSubstrCtnContra => [(.app .STRING_CONTAINS [.var 0, .var 1], .const (.boolean false))]
   | .strReplaceEmpCtnSrc => [(.app .STRING_LENGTH [.var 2], .const (.integer (0)))]

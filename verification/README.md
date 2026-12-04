@@ -8,13 +8,22 @@ root. For an overview, see the [front page](../README.md).
 The theorems are in `verification/TelosFull/Main.lean`:
 
 ```sh
-lake -d verification build              # proofs, with the Logos theorems they use as a hypothesis (CI)
+scripts/fetch-logos-build.sh            # Logos's proofs, prebuilt (once a Logos pin)
+lake -d verification build              # proofs, with the Logos theorems they use as a hypothesis
 lake -d verification build TelosFull    # also Logos's proofs: the unconditional theorems
 ```
 
-The default build, which CI runs, proves them with the Logos theorems they use
-as a hypothesis (`[LogosFacts]`, `verification/TelosProofs/Core/LogosFacts.lean`);
-`TelosFull` discharges that hypothesis from Logos's proofs.
+The default build proves them with the Logos theorems they use as a hypothesis
+(`[LogosFacts]`, `verification/TelosProofs/Core/LogosFacts.lean`); `TelosFull`
+discharges that hypothesis from Logos's proofs. CI builds both. Logos's proofs
+are hours of Lean, so neither CI nor a local build need build them:
+`scripts/fetch-logos-build.sh` fetches the build that Logos's CI publishes for
+each commit of its main (the pre-release `build-<commit>`), for the pinned
+commit, and Lake takes it as up to date when the Lean toolchain, Mathlib and
+Logos's sources are those it was built with. Lean does not check an imported
+module's proofs again, so a `TelosFull` built this way trusts the Logos CI run
+that built Logos's proofs; building them locally instead (without the script)
+removes that trust.
 
 ## The solver
 

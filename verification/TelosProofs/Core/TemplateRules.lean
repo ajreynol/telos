@@ -3092,6 +3092,48 @@ theorem prog_eq_strIndexofLen (xs : List Term) (hl : xs.length = 3)
     unfold __eo_prog_str_indexof_len
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg, TRule.tyArgs, insertAt, strTy, __seq_empty]
 
+theorem prog_eq_strIndexofReOob (xs : List Term) (hl : xs.length = 3)
+    (hs : ∀ x ∈ xs, x ≠ .Stuck) (ht : TysOkT TRule.strIndexofReOob.argTys xs)
+    (hw : WfOkT TRule.strIndexofReOob.wfArgs xs) (hT : ∀ x ∈ xs, eoHasSmtTranslation x) :
+    cmdTranslationOk (.step .str_indexof_re_oob (argListT (insertAt TRule.strIndexofReOob.tyArgs xs)) (idxList 1)) ∧
+      __eo_cmd_step_proven (provenState (TRule.strIndexofReOob.premTerms xs)) .str_indexof_re_oob
+        (argListT (insertAt TRule.strIndexofReOob.tyArgs xs))
+        (idxList 1) =
+        eoApp2 UserOp.eq (TRule.strIndexofReOob.lhsPat.term xs) (TRule.strIndexofReOob.rhsPat.term xs) := by
+  match xs, hl with
+  | [x0, x1, x2], _ =>
+    have hx0 := hs x0 (by simp)
+    have tx0 := hT x0 (by simp)
+    have hx1 := hs x1 (by simp)
+    have tx1 := hT x1 (by simp)
+    have hx2 := hs x2 (by simp)
+    have tx2 := hT x2 (by simp)
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
+    show __eo_prog_str_indexof_re_oob x0 x1 x2 (Proof.pf _) = _
+    unfold __eo_prog_str_indexof_re_oob
+    split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg, TRule.tyArgs, insertAt, strTy, __seq_empty]
+
+theorem prog_eq_strIndexofReOob2 (xs : List Term) (hl : xs.length = 3)
+    (hs : ∀ x ∈ xs, x ≠ .Stuck) (ht : TysOkT TRule.strIndexofReOob2.argTys xs)
+    (hw : WfOkT TRule.strIndexofReOob2.wfArgs xs) (hT : ∀ x ∈ xs, eoHasSmtTranslation x) :
+    cmdTranslationOk (.step .str_indexof_re_oob2 (argListT (insertAt TRule.strIndexofReOob2.tyArgs xs)) (idxList 1)) ∧
+      __eo_cmd_step_proven (provenState (TRule.strIndexofReOob2.premTerms xs)) .str_indexof_re_oob2
+        (argListT (insertAt TRule.strIndexofReOob2.tyArgs xs))
+        (idxList 1) =
+        eoApp2 UserOp.eq (TRule.strIndexofReOob2.lhsPat.term xs) (TRule.strIndexofReOob2.rhsPat.term xs) := by
+  match xs, hl with
+  | [x0, x1, x2], _ =>
+    have hx0 := hs x0 (by simp)
+    have tx0 := hT x0 (by simp)
+    have hx1 := hs x1 (by simp)
+    have tx1 := hT x1 (by simp)
+    have hx2 := hs x2 (by simp)
+    have tx2 := hT x2 (by simp)
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
+    show __eo_prog_str_indexof_re_oob2 x0 x1 x2 (Proof.pf _) = _
+    unfold __eo_prog_str_indexof_re_oob2
+    split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg, TRule.tyArgs, insertAt, strTy, __seq_empty]
+
 theorem prog_eq_strIndexofReNone (xs : List Term) (hl : xs.length = 2)
     (hs : ∀ x ∈ xs, x ≠ .Stuck) (ht : TysOkT TRule.strIndexofReNone.argTys xs)
     (hw : WfOkT TRule.strIndexofReNone.wfArgs xs) (hT : ∀ x ∈ xs, eoHasSmtTranslation x) :
@@ -4569,6 +4611,8 @@ theorem prog_eq (r : TRule) (xs : List Term) (hl : xs.length = r.arity)
   | .strIndexofOob => prog_eq_strIndexofOob xs hl hs ht hw hT
   | .strIndexofOob2 => prog_eq_strIndexofOob2 xs hl hs ht hw hT
   | .strIndexofLen => prog_eq_strIndexofLen xs hl hs ht hw hT
+  | .strIndexofReOob => prog_eq_strIndexofReOob xs hl hs ht hw hT
+  | .strIndexofReOob2 => prog_eq_strIndexofReOob2 xs hl hs ht hw hT
   | .strIndexofReNone => prog_eq_strIndexofReNone xs hl hs ht hw hT
   | .strToLowerUpper => prog_eq_strToLowerUpper xs hl hs ht hw hT
   | .strToLowerIdem => prog_eq_strToLowerIdem xs hl hs ht hw hT

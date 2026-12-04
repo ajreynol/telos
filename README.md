@@ -139,8 +139,9 @@ plan for a verified solver), and the pages linked above.
 ```sh
 lake build                              # the solver
 lake -d verification exe cache get      # Mathlib binaries (once)
+scripts/fetch-logos-build.sh            # Logos's proofs, as Logos's CI built them (2 GB; once a Logos pin)
 lake -d verification build              # proofs, with the Logos theorems they use as a hypothesis (CI)
-lake -d verification build TelosFull    # also Logos's proofs: the unconditional theorems
+lake -d verification build TelosFull    # also Logos's proofs: the unconditional theorems (CI)
 bash scripts/check-hygiene.sh           # no sorry/axiom; trusted code is listed
 python3 scripts/gen-rules.py            # regenerate Telos/Rewriter/Rules/Generated.lean
 python3 scripts/gen-term-order.py       # regenerate the generated part of TelosProofs/Core/TermOrder.lean

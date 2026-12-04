@@ -6,7 +6,7 @@ import Telos.Rewriter.Rules.Pattern
 namespace Telos
 
 /-- The rewrite rules of CPC whose left-hand sides telos can match:
-452 of the signature's 627 rules. -/
+456 of the signature's 631 rules. -/
 def generatedRules : List RuleSpec := [
   { name := "arith-div-total-zero-real", rule := .arith_div_total_zero_real, numVars := 1,
     args := [0],
@@ -1856,6 +1856,18 @@ def generatedRules : List RuleSpec := [
     rhs := some (.app .STRING_CONCAT [.var 1, .var 0]),
     premises := [{ expr := .app .STRING_LENGTH [.var 2], value := .const (.integer (0)), symm := false }],
     varTypes := [none, none, none] },
+  { name := "str-replace-substr-idx", rule := .str_replace_substr_idx, numVars := 7,
+    args := [0, 1, 2, 3, 4, 5, 6],
+    lhs := .app .STRING_REPLACE [.var 0, .app .STRING_CONCAT [.var 1, .listVar 2, .app .STRING_SUBSTR [.var 3, .var 4, .var 5]], .var 6],
+    rhs := some (.app .STRING_REPLACE [.var 0, .app .STRING_CONCAT [.var 1, .listVar 2, .app .STRING_SUBSTR [.var 3, .var 4, .app .ADD [.app .STRING_LENGTH [.var 0], .const (.integer (1)), .app .NEG [.app .STRING_LENGTH [.elim .STRING_CONCAT [.var 1, .listVar 2]]]]]], .var 6]),
+    premises := [{ expr := .app .GT [.app .ADD [.app .STRING_LENGTH [.app .STRING_CONCAT [.var 1, .var 1, .listVar 2]], .var 5], .app .ADD [.app .STRING_LENGTH [.var 0], .const (.integer (1)), .app .STRING_LENGTH [.var 1]]], value := .const (.boolean true), symm := false }],
+    varTypes := [none, none, none, none, some .integer, some .integer, none] },
+  { name := "str-replace-substr-idx-single", rule := .str_replace_substr_idx_single, numVars := 5,
+    args := [0, 1, 2, 3, 4],
+    lhs := .app .STRING_REPLACE [.var 0, .app .STRING_SUBSTR [.var 1, .var 2, .var 3], .var 4],
+    rhs := some (.app .STRING_REPLACE [.var 0, .app .STRING_SUBSTR [.var 1, .var 2, .app .ADD [.app .STRING_LENGTH [.var 0], .const (.integer (1))]], .var 4]),
+    premises := [{ expr := .app .GT [.var 3, .app .ADD [.app .STRING_LENGTH [.var 0], .const (.integer (1))]], value := .const (.boolean true), symm := false }],
+    varTypes := [none, none, some .integer, some .integer, none] },
   { name := "str-replace-one-pre", rule := .str_replace_one_pre, numVars := 5,
     args := [0, 1, 2, 3, 4],
     lhs := .app .STRING_REPLACE [.app .STRING_CONCAT [.listVar 3, .var 0, .listVar 4, .var 0], .var 1, .var 2],
@@ -2027,6 +2039,18 @@ def generatedRules : List RuleSpec := [
     rhs := some (.const (.boolean true)),
     premises := [{ expr := .app .LEQ [.var 3, .app .STRING_LENGTH [.var 0]], value := .const (.boolean true), symm := false }, { expr := .app .LEQ [.var 3, .app .STRING_LENGTH [.var 2]], value := .const (.boolean true), symm := false }, { expr := .app .STRING_SUBSTR [.var 0, .var 3, .app .STRING_LENGTH [.var 0]], value := .const (.boolean true), symm := false, other := some (.app .STRING_SUBSTR [.var 2, .var 3, .app .STRING_LENGTH [.var 2]]) }],
     varTypes := [none, none, none, some .integer] },
+  { name := "str-indexof-re-oob", rule := .str_indexof_re_oob, numVars := 3,
+    args := [0, 1, 2],
+    lhs := .app .STRING_INDEXOF_RE [.var 0, .var 1, .var 2],
+    rhs := some (.const (.integer (-1))),
+    premises := [{ expr := .app .GT [.var 2, .app .STRING_LENGTH [.var 0]], value := .const (.boolean true), symm := false }],
+    varTypes := [some .string, some .regExp, some .integer] },
+  { name := "str-indexof-re-oob2", rule := .str_indexof_re_oob2, numVars := 3,
+    args := [0, 1, 2],
+    lhs := .app .STRING_INDEXOF_RE [.var 0, .var 1, .var 2],
+    rhs := some (.const (.integer (-1))),
+    premises := [{ expr := .app .GT [.const (.integer (0)), .var 2], value := .const (.boolean true), symm := false }],
+    varTypes := [some .string, some .regExp, some .integer] },
   { name := "str-indexof-re-none", rule := .str_indexof_re_none, numVars := 2,
     args := [0, 1],
     lhs := .app .STRING_INDEXOF_RE [.var 0, .app .REGEXP_NONE [], .var 1],

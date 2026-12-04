@@ -144,8 +144,9 @@ unsatisfiable input.
 ## Axioms
 
 No `sorry` and no declared `axiom`. `Telos.rewrite_correct` is proved in
-`verification/TelosFull/Main.lean` (`lake -d verification build TelosFull`). The
-default build, which CI runs, proves `Telos.rewrite_correct_of_logos`, which
+`verification/TelosFull/Main.lean` (`lake -d verification build TelosFull`,
+which CI builds on Logos's proofs as Logos's CI built them:
+`scripts/fetch-logos-build.sh`). The default build proves `Telos.rewrite_correct_of_logos`, which
 takes the Logos theorems it uses as the hypothesis `[LogosFacts]`
 (`verification/TelosProofs/Core/LogosFacts.lean`); `TelosFull` proves the instance
 from Logos's proofs. Both builds fail if the theorem they prove uses any axiom

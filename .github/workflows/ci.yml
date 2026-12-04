@@ -82,8 +82,11 @@ jobs:
 
 
   # telos's proofs, against the Logos theorems they use as a hypothesis
-  # (`LogosFacts`), so that none of Logos's proofs are built.
-  # `lake build TelosFull` in `verification/` discharges it with Logos's theorem.
+  # (`LogosFacts`), then `TelosFull`, which discharges it with Logos's
+  # theorems: the unconditional theorems. Logos's proofs are not built here
+  # but fetched, the build Logos's CI publishes for the pinned commit
+  # (scripts/fetch-logos-build.sh). Until it is published (some hours after
+  # the commit lands on Logos's main), `TelosFull` is skipped with a warning.
   verification:
     runs-on: ubuntu-latest
     timeout-minutes: 120
@@ -98,14 +101,42 @@ jobs:
           use-github-cache: false
       - uses: actions/cache@v5
         with:
+          # Not Logos's build, which is fetched each time (2 GB) rather than
+          # kept in the repository's 10 GB of cache.
           path: |
             .lake
             verification/.lake
+            !verification/.lake/packages/Cpc/.lake/build
+            !verification/.lake/packages/LogosVerification/verification/.lake/build
           key: verification-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lake-manifest.json', 'verification/lakefile.toml', 'verification/lake-manifest.json') }}-${{ github.sha }}
           restore-keys: verification-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lake-manifest.json', 'verification/lakefile.toml', 'verification/lake-manifest.json') }}-
       - name: Fetch Mathlib's prebuilt cache
         working-directory: verification
         run: lake exe cache get
+      - name: Fetch Logos's published proof build
+        id: logos
+        run: |
+          rc=0
+          scripts/fetch-logos-build.sh || rc=$?
+          if [ "${rc}" -eq 0 ]; then
+            echo "fetched=true" >> "${GITHUB_OUTPUT}"
+          elif [ "${rc}" -eq 2 ]; then
+            echo "::warning::Logos has not published its proof build for the pinned commit yet: TelosFull is skipped. Re-run this job once it is."
+            echo "fetched=false" >> "${GITHUB_OUTPUT}"
+          else
+            exit "${rc}"
+          fi
       - name: Build the proofs and audit their axioms
         working-directory: verification
         run: lake build
+      # If Lake did not take the fetched build as up to date (another Mathlib,
+      # Lean or Logos source than it was built with), say so now rather than
+      # rebuild Logos's proofs for hours.
+      - name: Logos's proofs that TelosFull imports are up to date
+        if: steps.logos.outputs.fetched == 'true'
+        working-directory: verification
+        run: lake build --no-build $(sed -n 's/^import \(Cpc\..*\)/\1/p' TelosFull/*.lean | sort -u)
+      - name: The unconditional theorems (TelosFull), on Logos's proofs
+        if: steps.logos.outputs.fetched == 'true'
+        working-directory: verification
+        run: lake build TelosFull

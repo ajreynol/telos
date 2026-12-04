@@ -51,6 +51,8 @@ EXCLUDE: set[str] = {
     "str-indexof-eq-irr", "str-indexof-re-emp-re", "str-replace-dual-ctn",
     "str-replace-dual-ctn-false", "str-repl-repl-src-inv-no-ctn3", "str-repl-repl-dual-ite2",
     "str-repl-repl-lookahead-id-simp", "re-range-emp", "str-in-re-from-int-nemp-dig-range",
+    # A sum's nil, of the type of `(str.len x)` for an `x` of no fixed type.
+    "str-replace-substr-idx-single",
 }
 
 # The kinds whose CPC nil depends on the type of the first element.
