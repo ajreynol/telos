@@ -1233,7 +1233,9 @@ def quantCtx : EngineM Quant.Ctx := do
     | some i, some j => EE.find ee i == EE.find ee j
     | _, _ => false
   let areDisequal (a b : Node) : Bool := (((EE.areDisequal a b false).run ectx).run ee).1
-  let reps : Thunk (Array Node) := Thunk.mk fun _ => Id.run do
+  -- (computed now: a thunk would keep the equality engine `ee` shared, so that
+  -- updating it after this copies its arrays)
+  let reps : Thunk (Array Node) := Thunk.pure <| Id.run do
     let mut reps : Array Node := #[]
     for i in [0:ee.nodes.size] do
       if !ee.isInternal[i]! && EE.find ee i == i then reps := reps.push ee.nodes[i]!
