@@ -599,8 +599,38 @@ def mkDtNames (dts : Array (String × DtDeclared)) : DtNames where
     else some (dd.params.length,
       dd.cons.toList.map fun (_, ss) => ss.toList.map fun (_, ty) => typeTemplate dd.params ty)
 
+/-- `nameConsts`, visiting each shared subterm once: the parser shares the terms
+of `let`s, which a tree walk unfolds, and computes each constant's number once. -/
+unsafe def nameConstsImpl (name : Nat → Option String) (t : Term) : Term :=
+  (go t).run' ({}, {})
+where
+  go (t : Term) : StateM (Std.HashMap USize Term × Std.HashMap Nat Nat) Term := do
+    let k := ptrAddrUnsafe t
+    if let some r := (← get).1[k]? then return r
+    let r ← match t with
+      | .UConst i T => do
+        let T ← go T
+        match (← get).2[i]? with
+        | some j => pure (.UConst j T)
+        | none =>
+          match name i with
+          | some s =>
+            let j := constId s
+            modify fun (m, ids) => (m, ids.insert i j)
+            pure (.UConst j T)
+          | none => pure (.UConst i T)
+      | .Apply f a => pure (.Apply (← go f) (← go a))
+      | .Var n T => pure (.Var n (← go T))
+      | .UOp1 op i => pure (.UOp1 op (← go i))
+      | .UOp2 op i j => pure (.UOp2 op (← go i) (← go j))
+      | .UOp3 op i j k => pure (.UOp3 op (← go i) (← go j) (← go k))
+      | t => pure t
+    modify fun (m, ids) => (m.insert k r, ids)
+    return r
+
 /-- Renumber the constants the parser numbered in declaration order by their
 names (`constId`), as `Node.toEo` numbers them. -/
+@[implemented_by nameConstsImpl]
 partial def nameConsts (name : Nat → Option String) : Term → Term
   | .UConst i T =>
     let T := nameConsts name T

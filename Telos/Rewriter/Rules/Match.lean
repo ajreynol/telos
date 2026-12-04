@@ -302,10 +302,7 @@ partial def toSymbolic (n target : Node) : Option (Rw n) :=
   | _ => none
 
 /-- Whether a node has an `int_to_bv` application. -/
-partial def hasIntToBv : Node → Bool
-  | .app (.indexed .INT_TO_BITVECTOR _) _ => true
-  | .app _ cs => cs.any hasIntToBv
-  | _ => false
+def hasIntToBv (n : Node) : Bool := n.intToBv
 
 /-- The `int_to_bv` applications of `n` evaluated to literals, under
 congruence: each maximal variable-free subterm that has one and evaluates to a

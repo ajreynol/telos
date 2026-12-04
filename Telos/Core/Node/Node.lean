@@ -158,6 +158,29 @@ with
         | .indexed k is => mixHash (Hashable.hash k) (Hashable.hash is)
         | .node k f => mixHash (Hashable.hash k) f.hash
       cs.foldl (fun h c => mixHash h c.hash) (mixHash 23 ho)
+  /-- Whether the node has an integral rational constant (`(>= s 2.0)`), not as
+  an operator: computed once, when the node is built, so that the term order
+  (`NodeOrder.hasIntegralRat`) asks it in constant time. -/
+  @[computed_field] intRat : Node → Bool
+    | .const c =>
+      match c with
+      | .rational q => q.den == 1
+      | _ => false
+    | .var _ _ => false
+    | .boundVar _ _ => false
+    | .skolem _ _ => false
+    | .app _ cs => cs.any (·.intRat)
+  /-- Whether the node has an `int_to_bv` application (`hasIntToBv`), computed
+  once, when the node is built. -/
+  @[computed_field] intToBv : Node → Bool
+    | .const _ => false
+    | .var _ _ => false
+    | .boundVar _ _ => false
+    | .skolem _ _ => false
+    | .app op cs =>
+      match op with
+      | .indexed .INT_TO_BITVECTOR _ => true
+      | _ => cs.any (·.intToBv)
   /-- The SMT type of a node, computed once, when the node is built, from those
   of its children (`kindTy`), for the nodes whose operators and leaves Logos's
   rules cover here; `none` for the others. It is Logos's type of the node's

@@ -189,54 +189,98 @@ def connective : Op → Bool
   | .kind k => k == .AND || k == .OR || k == .IMPLIES || k == .XOR || k == .ITE
   | _ => false
 
-/-- `acc` with the products of `t` (`NodeOrder.isProduct`), children first, left
+/-- The state of `certNodes`: the nodes, their number, the products visited
+(`pushProducts`) and the certificates visited (`certAddr`), with whether each
+added nodes. (The number is kept apart from the array so that no read of the
+array outlives an update of it, which would copy it.) -/
+structure CertNodesS where
+  acc : Array Node
+  cnt : Nat
+  seen : Std.HashSet Key
+  certs : Std.HashMap USize Bool
+
+/-- `s` with `t`. -/
+@[inline] def CertNodesS.push (s : CertNodesS) (t : Node) : CertNodesS :=
+  let ⟨acc, cnt, seen, certs⟩ := s
+  ⟨acc.push t, cnt + 1, seen, certs⟩
+
+/-- `s` with `cvx t` when the rewriter builds `t` (`NodeOrder.pushCvx`). -/
+@[inline] def CertNodesS.cvx (s : CertNodesS) (t : Node) : CertNodesS :=
+  if NodeOrder.rewriterShape t && NodeOrder.hasIntegralRat t then s.push (NodeOrder.cvx t) else s
+
+/-- `s` with the products of `t` (`NodeOrder.isProduct`), children first, left
 to right: cvc5's rewriter builds a `NONLINEAR_MULT` for each, even for a
-product it leaves unchanged. (Each shared subterm is visited once.) -/
-def pushProducts (acc : Array Node) (t : Node) : Array Node :=
-  (go (acc, {}) t).1
-where
-  go : Array Node × Std.HashSet Key → Node → Array Node × Std.HashSet Key
-  | (acc, seen), t@(.app _ cs) =>
-    if seen.contains ⟨t⟩ then (acc, seen) else
-    let (acc, seen) := cs.attach.foldl (fun s ⟨c, _⟩ => go s c) (acc, seen.insert ⟨t⟩)
-    (if NodeOrder.isProduct t then acc.push t else acc, seen)
-  | s, _ => s
+product it leaves unchanged. The subterms in `seen` are skipped (each shared
+subterm is visited once, in all of `certNodes`). -/
+partial def pushProducts (s : CertNodesS) : Node → CertNodesS
+  | t@(.app _ cs) =>
+    let ⟨acc, cnt, seen, certs⟩ := s
+    if seen.contains ⟨t⟩ then ⟨acc, cnt, seen, certs⟩ else
+    let s := cs.foldl pushProducts ⟨acc, cnt, seen.insert ⟨t⟩, certs⟩
+    if NodeOrder.isProduct t then s.push t else s
+  | _ => s
+
+unsafe def certAddrImpl {n m : Node} (c : Certified n m) : USize := ptrAddrUnsafe c
+
+/-- The address of a certificate in memory: `certNodes` visits a certificate
+shared by the rewriter's cache once. -/
+@[implemented_by certAddrImpl] opaque certAddr {n m : Node} (c : Certified n m) : USize
+
+mutual
 
 /-- The nodes a certified rewrite creates, in order (as cvc5's rewriter would
 create them): the result of each step, and for a rewrite below an operator,
 the children's nodes, then the rebuilt application. They approximate cvc5's
-node ids of the nodes preprocessing creates (`Pipeline.order`). -/
-def certNodes {n m : Node} (acc : Array Node) : Certified n m → Array Node
-  | .refl _ => acc
-  | @Certified.step _ k _ _ _ r => certNodes (NodeOrder.pushCvx (acc.push k) k) r
-  | @Certified.static _ k _ _ _ r => certNodes (NodeOrder.pushCvx (acc.push k) k) r
-  | @Certified.prem _ k _ _ _ _ _ _ _ r => certNodes (NodeOrder.pushCvx (acc.push k) k) r
-  | @Certified.semantic _ k _ _ _ r => certNodes (acc.push k) r
-  | @Certified.tri _ k _ _ _ _ r => certNodes (acc.push k) r
+node ids of the nodes preprocessing creates (`Pipeline.order`). A certificate
+the rewriter shares is visited once: its nodes are numbered at its first
+occurrence (`NodeOrder.add` numbers a node once). With whether it added nodes,
+at its first visit. -/
+partial def certNodesS {n m : Node} (s : CertNodesS) (c : Certified n m) : CertNodesS × Bool :=
+  let k := certAddr c
+  let ⟨acc, cnt, seen, certs⟩ := s
+  match certs[k]? with
+  | some grew => (⟨acc, cnt, seen, certs⟩, grew)
+  | none =>
+    let ⟨acc, cnt', seen, certs⟩ := certNodesBody ⟨acc, cnt, seen, certs⟩ c
+    let grew := cnt' != cnt
+    (⟨acc, cnt', seen, certs.insert k grew⟩, grew)
+
+/-- `certNodesS`, for one certificate. -/
+partial def certNodesBody {n m : Node} (s : CertNodesS) (c : Certified n m) : CertNodesS :=
+  let go {n m : Node} (s : CertNodesS) (c : Certified n m) : CertNodesS := (certNodesS s c).1
+  match c with
+  | .refl _ => s
+  | @Certified.step _ k _ _ _ r => go ((s.push k).cvx k) r
+  | @Certified.static _ k _ _ _ r => go ((s.push k).cvx k) r
+  | @Certified.prem _ k _ _ _ _ _ _ _ r => go ((s.push k).cvx k) r
+  | @Certified.semantic _ k _ _ _ r => go (s.push k) r
+  | @Certified.tri _ k _ _ _ _ r => go (s.push k) r
   | @Certified.congrArg op cs _ i c' _ _ _ hc r =>
-    let acc := NodeOrder.pushCvx (certNodes acc hc) c'
+    let s := (go s hc).cvx c'
     -- a rebuilt conjunction (of the pipeline, say) has no id of interest, and
     -- building it again for each conjunct would be quadratic
-    certNodes (if connective op then acc else acc.push (.app op (cs.set i c'))) r
+    go (if connective op then s else s.push (.app op (cs.set i c'))) r
   | @Certified.congr op cs ds _ hsize _ _ hc r =>
     -- each child rewritten, then the node cvc5's rewriter builds for it
-    -- (`cvx`), if it changed; then the application, if a child changed
-    -- (sizes, not arrays, are kept, so that `acc` is updated in place; an
+    -- (`cvx`), if it changed; then the application, if a child changed (an
     -- unchanged child's certificate is not looked up, only its products are
     -- added, `pushProducts`)
-    let (acc, changed) := (List.finRange cs.size).foldl (fun (acc, changed) j =>
+    let (s, changed) := (List.finRange cs.size).foldl (fun (s, changed) j =>
       let d := ds[j.1]'(hsize ▸ j.2)
-      if cs[j.1] == d then (pushProducts acc d, changed) else
-      let n := acc.size
-      let acc := certNodes acc (hc j.1 j.2)
-      if acc.size == n then (acc, changed) else (NodeOrder.pushCvx acc d, true)) (acc, false)
-    certNodes (if connective op || !changed then acc else acc.push (.app op ds)) r
-  | @Certified.andElim cs _ j hj _ r =>
-    certNodes (NodeOrder.pushCvx (acc.push cs[j]) cs[j]) r
-  | @Certified.ofEq _ b _ _ r =>
-    certNodes (NodeOrder.pushCvx (acc.push b) b) r
+      if cs[j.1] == d then (pushProducts s d, changed) else
+      let (s, grew) := certNodesS s (hc j.1 j.2)
+      if grew then (s.cvx d, true) else (s, changed)) (s, false)
+    go (if connective op || !changed then s else s.push (.app op ds)) r
+  | @Certified.andElim cs _ j hj _ r => go ((s.push cs[j]).cvx cs[j]) r
+  | @Certified.ofEq _ b _ _ r => go ((s.push b).cvx b) r
   | @Certified.congrBody k vs _ body' _ pats _ _ hc r =>
-    certNodes ((certNodes acc hc).push (.app (.kind k) ⟨vs :: body' :: pats⟩)) r
+    go ((go s hc).push (.app (.kind k) ⟨vs :: body' :: pats⟩)) r
+
+end
+
+/-- `certNodesS` from `acc`. -/
+def certNodes {n m : Node} (acc : Array Node) (c : Certified n m) : Array Node :=
+  (certNodesS ⟨acc, acc.size, {}, {}⟩ c).1.acc
 
 /-- The order `o` of the input, with the nodes the pipeline's certificate has
 created so far after its own (`certNodes`): the order a pass sees, as cvc5's

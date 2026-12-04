@@ -81,10 +81,7 @@ instance : Repr NodeOrder := ⟨fun o _ => s!"<NodeOrder: {o.decl.size} declared
 namespace NodeOrder
 
 /-- Whether `t` has an integral real constant (`cvx` changes it). -/
-partial def hasIntegralRat : Node → Bool
-  | .const (.rational q) => q.den == 1
-  | .app _ cs => cs.any hasIntegralRat
-  | _ => false
+def hasIntegralRat (t : Node) : Bool := t.intRat
 
 /-- Whether `op` applies a term (an uninterpreted function, a constructor...),
 whose arguments have the types of its signature: a real argument stays a real
