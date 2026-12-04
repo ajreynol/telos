@@ -54,7 +54,39 @@ structure BuildState where
   A : Array Node
   paths : Std.HashMap Key SubPath
 
-abbrev BuildM := StateT BuildState (Except String)
+/-- The solver's caches for its certificates, kept for the whole run (in the
+engine's state): the rewrite cache, and the CPC proofs of the internal facts of
+strings (`StringsCore.prove`, which runs Logos's checker), by formula and
+inference. -/
+structure ProofCache where
+  rw : RwCache := {}
+  facts : Std.HashMap (Key × String) (Option CheckedValid) := {}
+  deriving Inhabited
+
+/-- A computation with the proof cache. -/
+abbrev PCM := StateM ProofCache
+
+instance : MonadRwCache PCM where
+  modifyGetRw f := modifyGet fun pc =>
+    -- (the cache taken out first, so that it is updated in place)
+    let c := pc.rw
+    let pc := { pc with rw := {} }
+    let (a, c) := f c
+    (a, { pc with rw := c })
+
+instance : MonadLift RwS PCM where
+  monadLift x := MonadRwCache.modifyGetRw x.run
+
+/-- The CPC proof of the internal fact `lit` of strings, by the inference `id`
+from the premises `P` (`StringsCore.prove`), made once. -/
+def factProof (id : String) (P : Array Node) (lit : Node) : PCM (Option CheckedValid) := do
+  let F : Key := ⟨Node.mkNode .IMPLIES #[StringsCore.premiseFormula P, lit]⟩
+  if let some r := (← get).facts.get? (F, id) then return r
+  let r ← StringsCore.prove id P lit
+  modify fun pc => { pc with facts := pc.facts.insert (F, id) r }
+  return r
+
+abbrev BuildM := StateT BuildState (ExceptT String PCM)
 
 /-- Paths to the subterms of the assumptions, below operators whose children
 are well typed when they are (`EqProof.follow`): a traversal of each
@@ -247,7 +279,7 @@ mutual
           ds := ds.push rc
         let .app op _ := t | return none
         let t' := Node.app op ds
-        if Telos.rewrite t' != v then return none
+        if (← rewriteC t') != v then return none
         let p : EqProof := if args.all (·.isNone) then .rw t else .trans (.congAt t args) (.rw t')
         return some (if tFirst then p else .symm p)
       if let some p ← evaluated then return p
@@ -261,7 +293,8 @@ mutual
       let cy := ee.nodes[find ee iy]!
       -- distinct values (strings, numbers): the rewriter evaluates the
       -- equality to `false`
-      let values := cx.isConst && cy.isConst && Telos.rewrite (Node.eqNode cx cy) == Node.mkFalse
+      let values ← if cx.isConst && cy.isConst then
+          pure ((← rewriteC (Node.eqNode cx cy)) == Node.mkFalse) else pure false
       if !values && ((DT.consApp? cx).isNone || (DT.consApp? cy).isNone) then
         throw "merges of evaluated constants are not supported"
       let px ← proveIds C ix (find ee ix)
@@ -295,7 +328,8 @@ mutual
     let t₂ := Node.mkNode .STRING_CONCAT #[pre₂, ds.back!]
     let a := nodeTerm ee cur
     let b := nodeTerm ee next
-    if Telos.rewrite t₁ != Telos.rewrite a || Telos.rewrite t₂ != Telos.rewrite b then return none
+    if (← rewriteC t₁) != (← rewriteC a) then return none
+    if (← rewriteC t₂) != (← rewriteC b) then return none
     let p := EqProof.trans (.rw a) (.symm (.rw t₁))
     let p := EqProof.trans p (.congAt t₁ #[some q, last])
     return some (.trans p (.trans (.rw t₂) (.symm (.rw b))))
@@ -370,13 +404,13 @@ mutual
       let L := Node.mkNode .IMPLIES #[exp, conc]
       let ph ← proveLitTrue C exp
       let t := Node.mkNode .IMPLIES #[Node.mkTrue, conc]
-      if Telos.rewrite t != Telos.rewrite conc then throw s!"an internal fact of {id} the rewriter does not decide"
+      if (← rewriteC t) != (← rewriteC conc) then throw s!"an internal fact of {id} the rewriter does not decide"
       -- `(t, true)`, then `(rewrite t, true)`, then `(conc, true)`
       let tTrue : EqProof := .trans (.symm (.congAt L #[some ph, none])) pL
       return .fromTrue (.trans (.rw conc) (.trans (.symm (.rw t)) tTrue))
     -- `(conc, true)` by rewriting (`MACRO_SR_PRED_INTRO`)
     let byRewrite : BuildM EqProof := do
-      if Telos.rewrite conc != Node.mkTrue then throw s!"an internal fact of {id} the rewriter does not prove"
+      if (← rewriteC conc) != Node.mkTrue then throw s!"an internal fact of {id} the rewriter does not prove"
       return .fromTrue (.rw conc)
     match id with
     | "ARRAYS_READ_OVER_WRITE_1" =>
@@ -468,7 +502,9 @@ mutual
       let some p ← proveT C s₁ s₂ | throw "a singleton equality of identical terms"
       let m₁ := Node.mkNode .SET_MEMBER #[x, s₁]
       let m₂ := Node.mkNode .SET_MEMBER #[x, s₂]
-      if Telos.rewrite m₁ != Node.mkTrue || Telos.rewrite conc != Telos.rewrite m₂ then
+      if (← rewriteC m₁) != Node.mkTrue then
+        throw "a singleton equality the rewriter does not decide"
+      if (← rewriteC conc) != (← rewriteC m₂) then
         throw "a singleton equality the rewriter does not decide"
       let t : EqProof := .trans (.rw conc) (.trans (.symm (.rw m₂)) (.trans (.symm (.congAt m₁ #[none, some p])) (.rw m₁)))
       return .fromTrue t
@@ -487,7 +523,7 @@ mutual
         | throw "a membership fact without its singleton"
       let some pa ← proveT C atom Node.mkTrue | throw "a membership that is true"
       let m' := Node.mkNode .SET_MEMBER #[x, sg]
-      if Telos.rewrite conc != Telos.rewrite m' then throw "a membership fact the rewriter does not decide"
+      if (← rewriteC conc) != (← rewriteC m') then throw "a membership fact the rewriter does not decide"
       let q : EqProof := match ← proveT C s sg with
         | some ps => .trans (.symm (.congAt atom #[none, some ps])) pa
         | none => pa
@@ -503,11 +539,13 @@ mutual
         let ps ← P.mapM (proveLitTrue C)
         if !StringsCore.provable id P then throw s!"an internal fact of {id} without a proof"
         let F := Node.mkNode .IMPLIES #[StringsCore.premiseFormula P, conc]
-        let proof := match (C.ee.strings.factProofs.getD ⟨F⟩ []).find? (·.1 == id) with
+        let proof : Option (Node × EqProof) ← match (C.ee.strings.factProofs.getD ⟨F⟩ []).find? (·.1 == id) with
           -- (a hole, filled if the clause is used: `fillHoles`)
-          | some (_, t) => if C.holes then some (F, .valid F []) else t.get.map fun c => (c.1.1, c.proof)
-          | none => (StringsCore.prove id P conc).map fun c => (c.1.1, c.proof)
-        let some q := StringsCore.proveFromProof proof P ps | throw s!"an internal fact of {id} without a proof"
+          | some (_, P', lit') =>
+            if C.holes then pure (some (F, .valid F []))
+            else do pure ((← factProof id P' lit').map fun c => (c.1.1, c.proof))
+          | none => do pure ((← factProof id P conc).map fun c => (c.1.1, c.proof))
+        let some q ← StringsCore.proveFromProof proof P ps | throw s!"an internal fact of {id} without a proof"
         return .fromTrue q
       throw s!"an internal fact of {id} is not supported"
 
@@ -572,7 +610,7 @@ mutual
           let some (_, ia) := constOf i | throw "a disequality without a merge with false"
           let some (_, ib) := constOf j | throw "a disequality without a merge with false"
           let ec := Node.eqNode C.ee.nodes[ia]! C.ee.nodes[ib]!
-          if Telos.rewrite ec != Node.mkFalse then throw "a disequality of constants the rewriter does not decide"
+          if (← rewriteC ec) != Node.mkFalse then throw "a disequality of constants the rewriter does not decide"
           let pa ← proveIds C i ia
           let pb ← proveIds C j ib
           return .trans (.congAt (Node.eqNode a b) #[pa, pb]) (.rw ec)
@@ -588,7 +626,7 @@ mutual
           let pa ← side a r
           let pb ← side b l
           let e' := Node.eqNode r l
-          if Telos.rewrite e' != Telos.rewrite (Node.eqNode l r) then throw "a disequality reason for the other orientation"
+          if (← rewriteC e') != (← rewriteC (Node.eqNode l r)) then throw "a disequality reason for the other orientation"
           pure (.trans (.congAt e #[pa, pb]) (.trans (.rw e') (.trans (.symm (.rw (Node.eqNode l r))) p)))
     let (x, y) := C.ee.deducedReasons[lo]!
     if y != C.ee.falseId then throw "a disequality reason is not a merge with false"
@@ -597,8 +635,10 @@ mutual
     if C.ee.nodes[x]! == e then return p
     -- the other orientation: the two equalities have the same rewrite
     let e' := C.ee.nodes[x]!
-    if e' == Node.eqNode b a && Telos.rewrite e == Telos.rewrite e' then
-      return .trans (.rw e) (.trans (.symm (.rw e')) p)
+    -- (rewritten only for the other orientation)
+    if e' == Node.eqNode b a then
+      if (← rewriteC e) == (← rewriteC e') then
+        return .trans (.rw e) (.trans (.symm (.rw e')) p)
     throw "a disequality reason for the other orientation"
 
 
@@ -615,9 +655,10 @@ def buildCtx (ee : EqualityEngine) (A : Array Node) (lits : Array Node) : BuildC
     lits, owner := subtermOwners lits }
 
 /-- Run the builder from the assumptions `A`: the assumptions it ends with. -/
-def build (A : Array Node) (x : BuildM EqProof) : Except String (Array Node × EqProof) := do
-  let (p, st) ← x.run { A, paths := subtermPaths A }
-  return (st.A, p)
+def build (A : Array Node) (x : BuildM EqProof) : PCM (Except String (Array Node × EqProof)) := do
+  match ← (x.run { A, paths := subtermPaths A }).run with
+  | .ok (p, st) => return .ok (st.A, p)
+  | .error e => return .error e
 
 /-- A proof of `(t₁, t₂)` for terms of the engine. -/
 def proveTerms (C : BuildCtx) (t₁ t₂ : Node) : BuildM EqProof := do
@@ -630,30 +671,31 @@ def proveTerms (C : BuildCtx) (t₁ t₂ : Node) : BuildM EqProof := do
 mutual
 /-- Fill the holes of a proof (`BuildCtx.holes`) with the CPC proofs of the
 internal facts: none if one has no proof. -/
-def fillHoles (proofs : Std.HashMap Key (List (String × Thunk (Option CheckedValid)))) :
-    EqProof → Option EqProof
+def fillHoles (proofs : Std.HashMap Key (List (String × Array Node × Node))) :
+    EqProof → OptionT PCM EqProof
   | .validT F [] _ => do
-    let some c := (proofs.getD ⟨F⟩ []).findSome? (·.2.get) | none
-    return c.proof
-  | .symm p => (fillHoles proofs p).map .symm
+    for (id, P, lit) in proofs.getD ⟨F⟩ [] do
+      if let some c ← OptionT.lift (factProof id P lit) then return c.proof
+    failure
+  | .symm p => .symm <$> fillHoles proofs p
   | .trans p q => do return .trans (← fillHoles proofs p) (← fillHoles proofs q)
   | .cong src args => do return .cong src (← fillArgs proofs args.toList).toArray
-  | .eqTrue p => (fillHoles proofs p).map .eqTrue
-  | .fromTrue p => (fillHoles proofs p).map .fromTrue
-  | .andElim i p => (fillHoles proofs p).map (.andElim i)
+  | .eqTrue p => .eqTrue <$> fillHoles proofs p
+  | .fromTrue p => .fromTrue <$> fillHoles proofs p
+  | .andElim i p => .andElim i <$> fillHoles proofs p
   | .orElim k p qs => do return .orElim k (← fillHoles proofs p) (← fillList proofs qs)
   | .congAt t args => do return .congAt t (← fillArgs proofs args.toList).toArray
-  | p => some p
+  | p => pure p
 
-def fillArgs (proofs : Std.HashMap Key (List (String × Thunk (Option CheckedValid)))) :
-    List (Option EqProof) → Option (List (Option EqProof))
-  | [] => some []
+def fillArgs (proofs : Std.HashMap Key (List (String × Array Node × Node))) :
+    List (Option EqProof) → OptionT PCM (List (Option EqProof))
+  | [] => pure []
   | none :: l => do return none :: (← fillArgs proofs l)
   | some p :: l => do return some (← fillHoles proofs p) :: (← fillArgs proofs l)
 
-def fillList (proofs : Std.HashMap Key (List (String × Thunk (Option CheckedValid)))) :
-    List EqProof → Option (List EqProof)
-  | [] => some []
+def fillList (proofs : Std.HashMap Key (List (String × Array Node × Node))) :
+    List EqProof → OptionT PCM (List EqProof)
+  | [] => pure []
   | p :: l => do return (← fillHoles proofs p) :: (← fillList proofs l)
 end
 
@@ -661,7 +703,7 @@ end
 `neg` that makes it false are contradictory: assumptions (`E`, `neg`, and the
 literals added by `pathTo`) and a proof of `(true, false)` from them. -/
 def conflictOfPropagation (ee : EqualityEngine) (lits : Array Node) (E : Array Node) (lit neg : Node)
-    (holes : Bool := false) : Except String (Array Node × EqProof) :=
+    (holes : Bool := false) : PCM (Except String (Array Node × EqProof)) :=
   -- the premises of internal facts reach other asserted literals; the
   -- explanation's reasons that are internal facts are not assumptions
   let noFacts := ee.dt.facts.isEmpty && ee.sets.facts.isEmpty && ee.arrays.facts.isEmpty &&
@@ -692,7 +734,7 @@ def conflictOfPropagation (ee : EqualityEngine) (lits : Array Node) (E : Array N
 (`true` and `false`), or of other terms whose equality rewrites to `false`,
 explained by `E`. -/
 def conflictOfConstants (ee : EqualityEngine) (lits : Array Node) (E : Array Node) (t₁ t₂ : Node) :
-    Except String (Array Node × EqProof) :=
+    PCM (Except String (Array Node × EqProof)) :=
   let C := buildCtx ee E lits
   build E do
     let p ← proveTerms C t₁ t₂
@@ -701,7 +743,7 @@ def conflictOfConstants (ee : EqualityEngine) (lits : Array Node) (E : Array Nod
     -- distinct values (strings, numbers): the rewriter evaluates their
     -- equality to `false`
     let e := Node.eqNode t₁ t₂
-    if Telos.rewrite e == Node.mkFalse then
+    if (← rewriteC e) == Node.mkFalse then
       return .trans (.symm (.eqTrue p)) (.rw e)
     throw "a merge of constants that are not distinct values"
 
@@ -713,7 +755,7 @@ def contra (b : Bool) (p q : EqProof) : EqProof :=
 /-- A certificate of a conflict of the theory of datatypes, from the asserted
 literals `lits` (its assumptions). -/
 def conflictOfDt (ee : EqualityEngine) (lits : Array Node) (cf : DT.Conflict) :
-    Except String (Array Node × EqProof) :=
+    PCM (Except String (Array Node × EqProof)) :=
   let C := buildCtx ee lits lits
   build lits do
     let litProof (l : Node) : BuildM (Node × Bool × EqProof) := do
@@ -814,7 +856,7 @@ it false: `{x}` equal to the empty set (`SETS_EQ_CONFLICT`); a member of a set
 equal to the empty set (`SETS_MEM_EQ_CONFLICT`, `SETS_EQ_MEM_CONFLICT`); a
 member of a set whose membership rewrites to `false` (`SETS_DOWN_CLOSURE`). -/
 def conflictOfSets (ee : EqualityEngine) (lits : Array Node) (id : String) (conf : Node) :
-    Except String (Array Node × EqProof) :=
+    PCM (Except String (Array Node × EqProof)) :=
   let C := buildCtx ee lits lits
   build lits do
     let parts := match conf with
@@ -824,7 +866,7 @@ def conflictOfSets (ee : EqualityEngine) (lits : Array Node) (id : String) (conf
     let memberConflict (atom t : Node) (pa : EqProof) : BuildM EqProof := do
       let .app (.kind .SET_MEMBER) #[x, s] := atom | throw "a conflict without a membership"
       let m' := Node.mkNode .SET_MEMBER #[x, t]
-      if Telos.rewrite m' != Node.mkFalse then throw "a conflict the rewriter does not decide"
+      if (← rewriteC m') != Node.mkFalse then throw "a conflict the rewriter does not decide"
       let q : EqProof := match ← proveT C s t with
         | some ps => .trans (.symm (.congAt atom #[none, some ps])) pa
         | none => pa
@@ -837,7 +879,7 @@ def conflictOfSets (ee : EqualityEngine) (lits : Array Node) (id : String) (conf
         | _ => (b, a)
       let .app (.kind .SET_SINGLETON) #[x] := sg | throw "a conflict without a singleton"
       let atom := Node.mkNode .SET_MEMBER #[x, sg]
-      if Telos.rewrite atom != Node.mkTrue then throw "a conflict the rewriter does not decide"
+      if (← rewriteC atom) != Node.mkTrue then throw "a conflict the rewriter does not decide"
       memberConflict atom e (.rw atom)
     | "SETS_MEM_EQ_CONFLICT" | "SETS_EQ_MEM_CONFLICT" | "SETS_DOWN_CLOSURE" =>
       let some atom := parts.find? fun l => match l with | .app (.kind .SET_MEMBER) _ => true | _ => false
@@ -854,11 +896,11 @@ def conflictOfSets (ee : EqualityEngine) (lits : Array Node) (id : String) (conf
 literals `lits` (its assumptions): its premises from the engine, and the CPC
 proof of its inference `id` (`Telos/Solver/StringsCore.lean`). -/
 def conflictOfStrings (ee : EqualityEngine) (lits : Array Node) (id : String) (premises : Array Node) :
-    Except String (Array Node × EqProof) :=
+    PCM (Except String (Array Node × EqProof)) :=
   let C := buildCtx ee lits lits
   build lits do
     let ps ← premises.mapM (proveLitTrue C)
-    let some q := StringsCore.proveFrom id premises ps Node.mkFalse
+    let some q ← StringsCore.proveFrom id premises ps Node.mkFalse
       | throw s!"a conflict of {id} without a proof"
     -- `(false, true)`, as `(true, false)`
     return .symm q
@@ -878,7 +920,7 @@ partial def holesOf : EqProof → List Node → List Node
 internal facts of strings, and the (lazy) proofs of those facts. -/
 abbrev PremiseProofs :=
   Array Node × Array Node × Array EqProof ×
-    Std.HashMap Key (List (String × Thunk (Option CheckedValid)))
+    Std.HashMap Key (List (String × Array Node × Node))
 
 /-- The part of `lemmaOfStrings` that needs the engine: the proofs of the
 premises (but `true`) from the explanation, with the assumptions they use. It
@@ -887,7 +929,7 @@ for each lemma, once it changes); it leaves holes for the internal facts, whose
 proofs run Logos's checker, and keeps their (lazy) proofs. The rest
 (`lemmaOfStringsFrom`) is made when a refutation uses the lemma. -/
 def lemmaPremiseProofs (ee : EqualityEngine) (lem : Node) (premises : Array Node) :
-    Except String PremiseProofs := do
+    PCM (Except String PremiseProofs) := ExceptT.run do
   let .app (.kind .IMPLIES) #[h, _] := lem | throw "a lemma without premises"
   let E := match h with
     | .app (.kind .AND) cs => cs
@@ -902,17 +944,17 @@ def lemmaPremiseProofs (ee : EqualityEngine) (lem : Node) (premises : Array Node
 
 /-- `lemmaOfStrings` from the proofs of its premises (`lemmaPremiseProofs`). -/
 def lemmaOfStringsFrom (lem : Node) (id : String) (pp : PremiseProofs) :
-    Except String EqProof := do
+    PCM (Except String EqProof) := ExceptT.run do
   let .app (.kind .IMPLIES) #[h, conc] := lem | throw "a lemma without premises"
   let E := match h with
     | .app (.kind .AND) cs => cs
     | l => #[l]
   let (A, premises, ps, H) := pp
-  let some ps := ps.mapM (fillHoles H) | throw "an internal fact without a proof"
-  let some q := StringsCore.proveFrom id premises ps conc
+  let some ps ← (ps.mapM (fillHoles H)).run | throw "an internal fact without a proof"
+  let some q ← StringsCore.proveFrom id premises ps conc
     | throw s!"a lemma of {id} without a proof"
   if A.size != E.size then throw "an assumption that is not a premise"
-  let some c := StringsCore.discharge E h conc q | throw "a lemma whose proof does not check"
+  let some c ← StringsCore.discharge E h conc q | throw "a lemma whose proof does not check"
   return c.proof
 
 /-- A proof of `(lem, true)` for the lemma `lem = (=> h conc)` of the theory of
@@ -920,7 +962,9 @@ strings, from the premises of its inference `id` before their explanation `h`:
 the inference (`StringsCore.prove`), and each premise from `h` in the engine,
 under the assumption of `h`. -/
 def lemmaOfStrings (ee : EqualityEngine) (lem : Node) (id : String) (premises : Array Node) :
-    Except String EqProof := do
-  lemmaOfStringsFrom lem id (← lemmaPremiseProofs ee lem premises)
+    PCM (Except String EqProof) := do
+  match ← lemmaPremiseProofs ee lem premises with
+  | .ok pp => lemmaOfStringsFrom lem id pp
+  | .error e => return .error e
 
 end Telos.Solver.EE

@@ -62,7 +62,20 @@ structure Known where
   byReplaced : Bool := false
   deriving Inhabited
 
-abbrev M := StateT Known EmitM
+/-- `EmitM` with the rewrite cache below its errors: the cache is kept when an
+attempt fails. -/
+abbrev EmitCM := StateT EmitState (ExceptT String RwS)
+
+instance : MonadLift EmitM EmitCM where
+  monadLift x := fun s => match x s with
+    | .ok r => pure r
+    | .error e => throw e
+
+abbrev M := StateT Known EmitCM
+
+/-- Run `act` from the known facts `k`, with the cache `c`. -/
+def M.runC {α : Type} (act : M α) (k : Known) : RwS (Except String ((α × Known) × EmitState)) :=
+  ((act.run k).run {}).run
 
 /-- Record a fact `F` proven at step `p`: its index among the known facts. -/
 def known (F : Node) (p : Nat) : M Nat :=
@@ -159,9 +172,9 @@ def replaceHead (t : Node) (hs : Array Node) (rev : Bool) : Node :=
   mkConcat (if rev then cs.pop ++ hs else hs ++ cs.extract 1 cs.size)
 
 /-- `(t, t')` for the rewrite `t'` of `t`, if it differs. -/
-def rwProof (t : Node) : Node × Option EqProof :=
-  let r := Telos.rewrite t
-  if r == t then (t, none) else (r, some (.rw t))
+def rwProof (t : Node) : RwS (Node × Option EqProof) := do
+  let r ← rewriteC t
+  return if r == t then (t, none) else (r, some (.rw t))
 
 def compose : Option EqProof → Option EqProof → Option EqProof
   | none, q => q
@@ -169,10 +182,10 @@ def compose : Option EqProof → Option EqProof → Option EqProof
   | some p, some q => some (.trans p q)
 
 /-- A proof of `(a, b)` for nodes with the same rewrite: by the rewriter. -/
-def sameRw (a b : Node) : Option (Option EqProof) :=
-  if a == b then some none
-  else if Telos.rewrite a == Telos.rewrite b then some (some (.trans (.rw a) (.symm (.rw b))))
-  else none
+def sameRw (a b : Node) : RwS (Option (Option EqProof)) := do
+  if a == b then return some none
+  else if (← rewriteC a) == (← rewriteC b) then return some (some (.trans (.rw a) (.symm (.rw b))))
+  else return none
 
 /-- `(k, t)` for the purification skolem `k` of `t`. -/
 def purifyEq (k : Node) : Option (Node × EqProof) :=
@@ -183,62 +196,67 @@ def purifyEq (k : Node) : Option (Node × EqProof) :=
 /-- A proof of `(a, b)`, by the structure of the nodes: purification skolems
 of terms with the same rewrite are equal, applications by congruence, and the
 rest by the rewriter. -/
-partial def bridge (a b : Node) : Option (Option EqProof) :=
-  if a == b then some none else
+partial def bridge (a b : Node) : RwS (Option (Option EqProof)) := do
+  if a == b then return some none
   match a, b with
-  | .skolem .PURIFY #[_], .skolem .PURIFY #[_] => do
-    let (t, pa) ← purifyEq a
-    let (t', pb) ← purifyEq b
-    let m ← bridge t t'
-    some (compose (some pa) (compose m (some (.symm pb))))
+  | .skolem .PURIFY #[_], .skolem .PURIFY #[_] =>
+    let some (t, pa) := purifyEq a | return none
+    let some (t', pb) := purifyEq b | return none
+    let some m ← bridge t t' | return none
+    return some (compose (some pa) (compose m (some (.symm pb))))
   | .app op cs, .app op' ds =>
     if op == op' && cs.size == ds.size then
-      match (cs.zip ds).mapM fun (c, d) => bridge c d with
-      | some args => some (some (.congAt a args))
-      | none => sameRw a b
+      let mut args : Array (Option EqProof) := #[]
+      for (c, d) in cs.zip ds do
+        let some q ← bridge c d | return ← sameRw a b
+        args := args.push q
+      return some (some (.congAt a args))
     else sameRw a b
   | _, _ => sameRw a b
 
 /-- `t` with its purification skolems replaced by those of the rewrites of their
 terms, in turn (those of constants by the constants), and a proof of `(t, t')`,
 if it differs. -/
-partial def normSkolems (t : Node) : Node × Option EqProof :=
+partial def normSkolems (t : Node) : RwS (Node × Option EqProof) := do
   match t with
   | .skolem .PURIFY #[u] =>
-    let (v, qv) := normSkolems u
-    let (w, qw) := rwProof v
-    if w == u && !w.isConst then (t, none) else
+    let (v, qv) ← normSkolems u
+    let (w, qw) ← rwProof v
+    if w == u && !w.isConst then return (t, none)
     match purifyEq t with
-    | none => (t, none)
+    | none => return (t, none)
     | some (_, pk) =>
       let q := compose (some pk) (compose qv qw)
-      if w.isConst then (w, q) else
+      if w.isConst then return (w, q)
       let k := Node.mkPurifySkolem w
       match purifyEq k with
-      | none => (t, none)
-      | some (_, pk') => (k, compose q (some (.symm pk')))
+      | none => return (t, none)
+      | some (_, pk') => return (k, compose q (some (.symm pk')))
   | .app op cs =>
-    if !op.eoShape.substCongruent then (t, none) else
-    let rs := cs.map normSkolems
-    if rs.all (·.2.isNone) then (t, none)
-    else (.app op (rs.map (·.1)), some (.congAt t (rs.map (·.2))))
-  | _ => (t, none)
+    if !op.eoShape.substCongruent then return (t, none)
+    let rs ← cs.mapM normSkolems
+    if rs.all (·.2.isNone) then return (t, none)
+    else return (.app op (rs.map (·.1)), some (.congAt t (rs.map (·.2))))
+  | _ => return (t, none)
 
 /-- A proof of `(a, b)`, for nodes that differ in their purification skolems,
 up to the rewrites of their terms. -/
-partial def bridgeSkolems (a b : Node) : Option EqProof :=
-  let direct : Option EqProof := do
-    let (a', qa) := normSkolems a
-    let (b', qb) := normSkolems b
-    let m ← sameRw a' b'
-    compose qa (compose m (qb.map .symm))
+partial def bridgeSkolems (a b : Node) : RwS (Option EqProof) := do
+  let direct : RwS (Option EqProof) := do
+    let (a', qa) ← normSkolems a
+    let (b', qb) ← normSkolems b
+    let some m ← sameRw a' b' | return none
+    return compose qa (compose m (qb.map .symm))
   match a, b with
   | .app op cs, .app op' ds =>
     if op == op' && cs.size == ds.size && op.eoShape.substCongruent then
-      let args := (cs.zip ds).map fun (c, d) => if c == d then some none else (bridgeSkolems c d).map some
-      match args.mapM id with
-      | some args => some (.congAt a args)
-      | none => direct
+      let mut args : Array (Option EqProof) := #[]
+      for (c, d) in cs.zip ds do
+        if c == d then args := args.push none
+        else
+          let some q ← bridgeSkolems c d | return ← direct
+          args := args.push (some q)
+      return some (.congAt a args)
     else direct
   | _, _ => direct
 
@@ -332,7 +350,7 @@ def substRw (R : Array Nat) (t : Node) : M (Node × Option EqProof) := do
           changed := false
           break
     if !changed then break
-  let (r, q) := rwProof cur
+  let (r, q) ← rwProof cur
   return (r, compose acc q)
 
 /-! ## The length premises -/
@@ -373,7 +391,7 @@ def lengthFact (R : Array Nat) (L : Node) : M Nat := do
       let (atom, pol) := match L with
         | .app (.kind .NOT) #[a] => (a, false)
         | a => (a, true)
-      if Telos.rewrite atom != Node.mkBool pol then throw "a length premise that does not follow"
+      if (← rewriteC atom) != Node.mkBool pol then throw "a length premise that does not follow"
       pure (EqProof.rw atom)
   let (F, i) ← litFact q
   if F != L then throw "a length premise of another form"
@@ -392,7 +410,7 @@ def nonEmptyLengths : M Unit := do
         -- `(not (= t ""))` first: the two equalities have the same rewrite
         let e := Node.eqNode s t
         let e' := Node.eqNode t s
-        if Telos.rewrite e == Telos.rewrite e' then
+        if (← rewriteC e) == (← rewriteC e') then
           let (_, j) ← litFact (.trans (.rw e') (.trans (.symm (.rw e)) (.assume i)))
           let _ ← rule .string_length_non_empty [] [j]
     | _ => pure ()
@@ -410,7 +428,7 @@ def splice (i : Nat) (n : Nat) (rev : Bool) : M (Node × Nat) := do
   if n == 0 || n ≥ w.length then return (A[i]!, i)
   let (w₁, w₂) := if rev then (w.take (w.length - n), w.drop (w.length - n)) else (w.take n, w.drop n)
   let s' := replaceHead s #[mkWord w₁, mkWord w₂] rev
-  let some q := sameRw s s' | throw "a splice the rewriter does not undo"
+  let some q ← sameRw s s' | throw "a splice the rewriter does not undo"
   let q := match q with
     | some q => EqProof.trans (.assume i) q
     | none => .assume i
@@ -469,8 +487,9 @@ def conclude (C : Node) (j : Nat) (conc : Node) (R : Array Nat := #[]) : M Nat :
     -- (`(atom, ¬pol)`: by the rewriter, or for an equality of strings by
     -- cvc5's extended equality rewriting, `rewriteStrEqualityExt`, whose
     -- CPC proof is checked)
+    let ra ← rewriteC atom
     let byRw : Option EqProof :=
-      if Telos.rewrite atom == Node.mkBool (!pol) then some (.rw atom)
+      if ra == Node.mkBool (!pol) then some (.rw atom)
       else if pol && atom.getKind == .EQUAL then do
         let r ← Preprocess.strEqualityExt atom
         if r.1 != Node.mkFalse then none
@@ -481,7 +500,7 @@ def conclude (C : Node) (j : Nat) (conc : Node) (R : Array Nat := #[]) : M Nat :
     let contra : EqProof := if pol then .trans (.symm pc) v else .trans (.symm v) pc
     let (_, i) ← litFact (.symm contra)
     return i
-  let some q := bridge C conc | do
+  let some q ← bridge C conc | do
     -- by the substitution of the premises `R` in both, then rewriting (cvc5's
     -- `applyPredTransform`): `(conc, D)` and `(C, D)`
     -- (or of one of them: the others may change the terms of the skolems)
@@ -499,7 +518,7 @@ def conclude (C : Node) (j : Nat) (conc : Node) (R : Array Nat := #[]) : M Nat :
     let .app (.kind .EQUAL) #[_, _] := C | throw "a conclusion that does not bridge"
     let some r := Preprocess.strEqualityExt C | throw "a conclusion that does not bridge"
     let C' := r.1
-    if C' != conc && Telos.rewrite C' != Telos.rewrite conc then throw "a conclusion that does not bridge"
+    if C' != conc && (← rewriteC C') != (← rewriteC conc) then throw "a conclusion that does not bridge"
     let pEq : EqProof := EqProof.ofRw r
     -- `(conc, C')`, then `(C', C)`, then `C`
     let toC' : EqProof := if C' == conc then .symm pEq
@@ -563,7 +582,7 @@ def substRwEither (R : Array Nat) (t : Node) : M (Node × Option EqProof) := do
         used := used.push i
         changed := true
     if !changed then break
-  let (r, q) := rwProof cur
+  let (r, q) ← rwProof cur
   return (r, compose acc q)
 
 /-- The largest expanded conclusion (as a tree) that `byOriginalForms` tries:
@@ -661,7 +680,7 @@ def coreSteps (k : Kind) (n : Nat) (m : Nat) (flip rev : Bool) (conc : Node) : M
         return i
       throw "no str.contains that rewrites to true"
     if C == conc then return j
-    let some q := bridgeSkolems C conc | throw "a reduction of another form"
+    let some q ← bridgeSkolems C conc | throw "a reduction of another form"
     let (F, i) ← litFact (.trans (.symm q) (atomProof C j))
     if F != conc then throw "a conclusion of another form"
     return i
@@ -677,7 +696,7 @@ def coreSteps (k : Kind) (n : Nat) (m : Nat) (flip rev : Bool) (conc : Node) : M
           | some (u, pk) => (Node.mkNode .STRING_LENGTH #[u], some (.congAt x #[some pk]))
           | none => (x, none)
         | _ => (x, none)
-      let (r, q₂) := rwProof x'
+      let (r, q₂) ← rwProof x'
       let toC : EqProof := match compose q₁ q₂ with
         | some q => .trans (.symm q) p
         | none => p
@@ -691,7 +710,7 @@ def coreSteps (k : Kind) (n : Nat) (m : Nat) (flip rev : Bool) (conc : Node) : M
         if (EqProof.check A pP).isNone then continue
         let some qd := substOne r c toC P | continue
         let some (_, P') := EqProof.check A qd | continue
-        if Telos.rewrite P' != Node.mkFalse then continue
+        if (← rewriteC P') != Node.mkFalse then continue
         let (_, i) ← litFact (.symm (.trans (.symm pP) (.trans qd (.rw P'))))
         return i
     throw "no length beyond its bound"
@@ -712,13 +731,13 @@ def coreSteps (k : Kind) (n : Nat) (m : Nat) (flip rev : Bool) (conc : Node) : M
           let (r, q) ← substRw R atom
           if r.isConst then pure (r, q) else substRwEither R atom
         -- (or to an equality whose extended rewrite is that value)
-        let (r, q) := match r with
+        let (r, q) ← match r with
           | .app (.kind .EQUAL) _ => match Preprocess.strEqualityExt r with
-            | some e =>
-                let (v, qv) := rwProof e.1
-                (v, compose (compose q (some (EqProof.ofRw e))) qv)
-            | none => (r, q)
-          | _ => (r, q)
+            | some e => do
+                let (v, qv) ← rwProof e.1
+                pure (v, compose (compose q (some (EqProof.ofRw e))) qv)
+            | none => pure (r, q)
+          | _ => pure (r, q)
         if r != Node.mkBool (!pol) then continue
         let some q := q | continue
         let contra : EqProof := .trans (.symm (atomProof l m)) q
@@ -733,7 +752,7 @@ def coreSteps (k : Kind) (n : Nat) (m : Nat) (flip rev : Bool) (conc : Node) : M
         | none => pure (t, pt)
         | some r => do
           let q : EqProof := EqProof.ofRw r
-          let (c, q') := rwProof r.1
+          let (c, q') ← rwProof r.1
           let q := match q' with
             | some q' => EqProof.trans q q'
             | none => q
@@ -746,7 +765,14 @@ def coreSteps (k : Kind) (n : Nat) (m : Nat) (flip rev : Bool) (conc : Node) : M
       let parts := match c with
         | .app (.kind .AND) cs => cs
         | c => #[c]
-      let some k := parts.findIdx? (fun l => l == conc || Telos.rewrite l == Telos.rewrite conc) | continue
+      let rc ← rewriteC conc
+      let mut found : Option Nat := none
+      for h : i in [0:parts.size] do
+        let l := parts[i]
+        if l == conc || (← rewriteC l) == rc then
+          found := some i
+          break
+      let some k := found | continue
       let p : EqProof := if parts.size > 1 then .andElim k p else p
       let (F, i) ← litFact p
       if F == conc then return i
@@ -758,13 +784,13 @@ def coreSteps (k : Kind) (n : Nat) (m : Nat) (flip rev : Bool) (conc : Node) : M
       | _ => throw "no length premise"
     let P := Node.mkNode .GEQ #[l, zero]
     -- (the rewriter, or `arith_string_pred_entail`)
-    let nonneg : EqProof := if Telos.rewrite P == Node.mkTrue then .rw P
+    let nonneg : EqProof := if (← rewriteC P) == Node.mkTrue then .rw P
       else .valid (Node.eqNode P Node.mkTrue) [DT.argStep .arith_string_pred_entail (Node.eqNode P Node.mkTrue)]
     let some _ := EqProof.check A nonneg | throw "a length that is not known to be nonnegative"
     let (_, i) ← litFact nonneg
     let (C, j) ← rule .string_decompose [.node (Node.mkBool false)] [i, 0]
     if C == conc then return j
-    let some q := bridgeSkolems C conc | throw "a decomposition of another form"
+    let some q ← bridgeSkolems C conc | throw "a decomposition of another form"
     let (F, i) ← litFact (.trans (.symm q) (atomProof C j))
     if F != conc then throw "a conclusion of another form"
     return i
@@ -887,8 +913,8 @@ the first one's string (by the premises' equalities), their intersection by
 `re_inter`: the CPC proof of `(=> (premiseFormula P) C)` for `C` the membership
 in the intersection, with `C`. Its rewrite to the conclusion (`false`) is left to
 the rewriter (`proveFrom`), whose steps Logos does not run. -/
-def proveReInter (P : Array Node) : Option (Node × CheckedValid) := do
-  if P.isEmpty then none
+def proveReInter (P : Array Node) : RwS (Option (Node × CheckedValid)) := do
+  if P.isEmpty then return none
   let h := premiseFormula P
   let act : M Node := do
     let p ← push ⟨.refl, [.node h], [], .assume⟩
@@ -919,7 +945,7 @@ def proveReInter (P : Array Node) : Option (Node × CheckedValid) := do
         | .app (.kind .NOT) #[.app (.kind .STRING_IN_REGEXP) #[a, r]] =>
           -- `(str.in_re a (re.comp r))`, which has the rewrite of `(not atom)`
           let tgt := Node.mkNode .STRING_IN_REGEXP #[a, Node.mkNode .REGEXP_COMPLEMENT #[r]]
-          if Telos.rewrite tgt != Telos.rewrite l then throw "a complement that does not rewrite"
+          if (← rewriteC tgt) != (← rewriteC l) then throw "a complement that does not rewrite"
           let notTrue : EqProof := .trans (.congAt l #[some (atomProof l i)]) (.rw (Node.notNode Node.mkFalse))
           let (_, j) ← litFact (.trans (.rw tgt) (.trans (.symm (.rw l)) notTrue))
           pure (a, Node.mkNode .REGEXP_COMPLEMENT #[r], atomProof tgt j)
@@ -936,15 +962,15 @@ def proveReInter (P : Array Node) : Option (Node × CheckedValid) := do
       let (_, jk) := mems[k]!
       let (C, c) ← rule .re_inter [] [cur.2, jk]
       cur := (C, c)
-    if Telos.rewrite cur.1 != Node.mkFalse then throw "an intersection that is not empty"
+    if (← rewriteC cur.1) != Node.mkFalse then throw "an intersection that is not empty"
     let _ ← push ⟨.scope, [], [← posOf cur.2], .pop⟩
     return cur.1
-  match (act.run {}).run {} with
+  match ← act.runC {} with
   | .ok ((C, _), st) =>
     let cs := toCmds st.steps
     let F := Node.mkNode .IMPLIES #[h, C]
-    (CheckedValid.check? F cs).map (C, ·)
-  | .error _ => none
+    return (CheckedValid.check? F cs).map (C, ·)
+  | .error _ => return none
 
 /-- A conflict of an equality `(= t c)` between a concatenation `t` and a
 constant `c` that `t`'s constant components do not fit in, in order
@@ -952,11 +978,11 @@ constant `c` that `t`'s constant components do not fit in, in order
 own constant's regular expression (`str-in-re-eval`) or in `(re.* re.allchar)`
 (`re-in-sigma-star`), so `t` in their concatenation (`re_concat`), so `c` (by
 the equality), which evaluates to `false`. -/
-def proveNctn (P : Array Node) : Option CheckedValid := do
-  let #[h] := P | none
-  let .app (.kind .EQUAL) #[a, b] := h | none
+def proveNctn (P : Array Node) : RwS (Option CheckedValid) := do
+  let #[h] := P | return none
+  let .app (.kind .EQUAL) #[a, b] := h | return none
   let (t, c, flip) := if a.isConst then (b, a, true) else (a, b, false)
-  if !c.isConst || t.getKind != .STRING_CONCAT then none
+  if !c.isConst || t.getKind != .STRING_CONCAT then return none
   let act : M Unit := do
     let p ← push ⟨.refl, [.node h], [], .assume⟩
     let e ← known h p
@@ -976,12 +1002,12 @@ def proveNctn (P : Array Node) : Option CheckedValid := do
     let (_, j) ← litFact (.trans (.congAt Mc #[some ct, none]) (atomProof Mt m))
     let f ← conclude Mc j Node.mkFalse
     let _ ← push ⟨.scope, [], [← posOf f], .pop⟩
-  match (act.run {}).run {} with
+  match ← act.runC {} with
   | .ok (((), _), st) =>
     let cs := toCmds st.steps
     let F := Node.mkNode .IMPLIES #[h, Node.mkFalse]
-    CheckedValid.check? F cs
-  | .error _ => none
+    return CheckedValid.check? F cs
+  | .error _ => return none
 
 /-- The inference is one of intersections (`proveReInter`). -/
 def isReInter (id : String) : Bool :=
@@ -993,10 +1019,10 @@ def provable (id : String) (P : Array Node) : Bool :=
 
 /-- **A CPC proof of `(=> (premiseFormula P) conc)`** for the core inference
 `id`, which Logos checks. -/
-def prove (id : String) (P : Array Node) (conc : Node) : Option CheckedValid := do
+def prove (id : String) (P : Array Node) (conc : Node) : RwS (Option CheckedValid) := do
   -- the injectivity of `seq.unit`
   if id == "STRINGS_UNIT_INJ" then
-    let #[h] := P | none
+    let #[h] := P | return none
     let act : EmitM Unit := do
       let p ← push ⟨.refl, [.node h], [], .assume⟩
       let c ← push ⟨.string_seq_unit_inj, [], [p], .step⟩
@@ -1005,12 +1031,12 @@ def prove (id : String) (P : Array Node) (conc : Node) : Option CheckedValid := 
     | .ok ((), st) =>
       let F := Node.mkNode .IMPLIES #[h, conc]
       let cs := toCmds st.steps
-      return ← CheckedValid.check? F cs
-    | .error _ => none
+      return CheckedValid.check? F cs
+    | .error _ => return none
   if (id == "STRINGS_F_NCTN" || id == "STRINGS_N_NCTN") && conc == Node.mkFalse then
-    if let some r := proveNctn P then return r
-  let k ← kindOf id
-  if P.isEmpty then none
+    if let some r ← proveNctn P then return some r
+  let some k := kindOf id | return none
+  if P.isEmpty then return none
   let h := premiseFormula P
   let F := Node.mkNode .IMPLIES #[h, conc]
   -- a prefix conflict: each membership in a concatenation gives the equality
@@ -1050,7 +1076,8 @@ def prove (id : String) (P : Array Node) (conc : Node) : Option CheckedValid := 
   let orders : List Known := if P.size ≤ 8 then [{}, { largest := true }, { largest := true, byReplaced := true }]
     else [{}]
   let orders := if k == .eq then orders ++ [{ keepVars := true }] else orders
-  orders.findSome? fun cfg => tries.findSome? fun (k, m, rev, flip) =>
+  for cfg in orders do
+   for (k, m, rev, flip) in tries do
     let act : M Unit := do
       let p ← push ⟨.refl, [.node h], [], .assume⟩
       if P.size == 1 then let _ ← known h p
@@ -1063,11 +1090,12 @@ def prove (id : String) (P : Array Node) (conc : Node) : Option CheckedValid := 
         if isAnd then let _ ← rule .and_elim [.term (Term.Numeral 0)] [j]
       let c ← coreSteps k total m flip rev conc
       let _ ← push ⟨.scope, [], [← posOf c], .pop⟩
-    match (act.run cfg).run {} with
+    match ← act.runC cfg with
     | .ok (((), _), st) =>
       let cs := toCmds st.steps
-      CheckedValid.check? F cs
-    | .error _ => none
+      if let some r := CheckedValid.check? F cs then return some r
+    | .error _ => pure ()
+  return none
 
 /-! ## Using the proofs -/
 
@@ -1083,34 +1111,35 @@ def andIntro (P : Array Node) (ps : Array EqProof) : Option EqProof := do
 /-- A proof of `(C, true)` from one of `(F, true)`, for `F = (=> H C)`, and one
 of `(H, true)`: congruence gives `((=> true C), true)`, which has the rewrite
 of `C`. -/
-def modusPonens (F : Node) (pF pH : EqProof) : Option EqProof := do
-  let .app (.kind .IMPLIES) #[_, C] := F | none
+def modusPonens (F : Node) (pF pH : EqProof) : RwS (Option EqProof) := do
+  let .app (.kind .IMPLIES) #[_, C] := F | return none
   let t := Node.mkNode .IMPLIES #[Node.mkTrue, C]
-  if Telos.rewrite t != Telos.rewrite C then none
+  if (← rewriteC t) != (← rewriteC C) then return none
   let q : EqProof := .trans (.symm (.congAt F #[some pH, none])) pF
-  some (.trans (.trans (.rw C) (.symm (.rw t))) q)
+  return some (.trans (.trans (.rw C) (.symm (.rw t))) q)
 
 /-- A proof of the conclusion of a core inference, from its CPC proof (`prove`)
 and proofs of `(pᵢ, true)` for its premises `P`. -/
-def proveFromProof (proof : Option (Node × EqProof)) (P : Array Node) (ps : Array EqProof) : Option EqProof := do
-  let (F, pF) ← proof
-  let pH ← andIntro P ps
+def proveFromProof (proof : Option (Node × EqProof)) (P : Array Node) (ps : Array EqProof) :
+    RwS (Option EqProof) := do
+  let some (F, pF) := proof | return none
+  let some pH := andIntro P ps | return none
   modusPonens F pF pH
 
 /-- A proof of `(conc, true)` from proofs of `(pᵢ, true)` for the premises `P`
 of the core inference `id`. -/
-def proveFrom (id : String) (P : Array Node) (ps : Array EqProof) (conc : Node) : Option EqProof := do
+def proveFrom (id : String) (P : Array Node) (ps : Array EqProof) (conc : Node) : RwS (Option EqProof) := do
   if isReInter id then
-    if conc != Node.mkFalse then none
-    let (C, c) ← proveReInter P
-    let q ← proveFromProof (some (c.1.1, c.proof)) P ps
+    if conc != Node.mkFalse then return none
+    let some (C, c) ← proveReInter P | return none
+    let some q ← proveFromProof (some (c.1.1, c.proof)) P ps | return none
     -- `(false, C)`, then `(C, true)`
-    return .trans (.symm (.rw C)) q
-  proveFromProof ((prove id P conc).map fun c => (c.1.1, c.proof)) P ps
+    return some (.trans (.symm (.rw C)) q)
+  proveFromProof ((← prove id P conc).map fun c => (c.1.1, c.proof)) P ps
 
 /-- The CPC proof of `(=> h conc)`, for `h` the conjunction of `E`, from a proof
 of `(conc, true)` (`(x, false)` for `conc` the negation of `x`) from `E`. -/
-def discharge (E : Array Node) (h conc : Node) (q : EqProof) : Option CheckedValid := do
+def discharge (E : Array Node) (h conc : Node) (q : EqProof) : RwS (Option CheckedValid) := do
   let act : M Unit := do
     let p ← push ⟨.refl, [.node h], [], .assume⟩
     if E.size == 1 then let _ ← known h p
@@ -1121,10 +1150,10 @@ def discharge (E : Array Node) (h conc : Node) (q : EqProof) : Option CheckedVal
     let (F, c) ← litFact q
     if F != conc then throw "a conclusion of another form"
     let _ ← push ⟨.scope, [], [← posOf c], .pop⟩
-  match (act.run {}).run {} with
+  match ← act.runC {} with
   | .ok (((), _), st) =>
     let cs := toCmds st.steps
-    CheckedValid.check? (Node.mkNode .IMPLIES #[h, conc]) cs
-  | .error _ => none
+    return CheckedValid.check? (Node.mkNode .IMPLIES #[h, conc]) cs
+  | .error _ => return none
 
 end Telos.Solver.StringsCore

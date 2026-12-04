@@ -2042,7 +2042,7 @@ def assertInternalFact (ii : Inference) : m Unit := do
       modifyStrings fun s =>
         let F : Key := ⟨Node.mkNode .IMPLIES #[StringsCore.premiseFormula P, lit]⟩
         let old := s.factProofs.getD F []
-        let new := old ++ [(id, Thunk.mk fun _ => StringsCore.prove id P lit)]
+        let new := old ++ [(id, P, lit)]
         if old.any (·.1 == id) then s else { s with factProofs := s.factProofs.insert F new }
     let holds ← match atom with
       | .app (.kind .EQUAL) #[a, b] =>

@@ -1,5 +1,6 @@
 import Telos.Core.Node.ToEo
 import Telos.Core.Node.SmtTypeFast
+import Telos.Core.Node.Key
 import Std.Data.HashSet
 
 /-!
@@ -207,6 +208,20 @@ structure OfEoCache where
   /-- The applications of datatype operators read, by kind, operator (as
   `dtOps`, of a datatype not in `dtBad`) and arguments. -/
   dtApps : Std.HashMap (Kind × String × Nat × Nat × Array Node) Node := {}
+  /-- The nodes of the subterms read outside binders, by address (`termAddr`):
+  the parser shares the terms of `let`s, which a tree walk unfolds. Valid within
+  one read only (the term read keeps its subterms alive), so it is emptied
+  before and after each (`ofEoWith`). -/
+  memo : Std.HashMap USize Node := {}
+  /-- The nodes read, each once: equal nodes read are the same in memory, so
+  comparing them is immediate (`Node.decEq`), where structurally equal copies
+  would be compared through all their (shared) subterms. -/
+  interned : Std.HashMap Key Node := {}
+
+unsafe def termAddrImpl (t : Term) : USize := ptrAddrUnsafe t
+
+/-- The address of a term in memory, for `OfEoCache.memo`. -/
+@[implemented_by termAddrImpl] opaque termAddr (t : Term) : USize
 
 /-- Reading with an `OfEoCache`. -/
 abbrev OfEoM := StateT OfEoCache Option
@@ -216,9 +231,26 @@ def OfEoM.lift {α : Type} : Option α → OfEoM α
   | some a => pure a
   | none => failure
 
+mutual
+
 /-- `ofEo`, with the translation of each variable of the environment, sharing
-the nodes of `OfEoCache`. -/
+the nodes of `OfEoCache`: a subterm read outside binders is read once
+(`OfEoCache.memo`). -/
 partial def ofEoC (env : List (Term × Node)) (t : Term) : OfEoM Node := do
+  if !env.isEmpty then return ← intern (← ofEoCBody env t)
+  let k := termAddr t
+  if let some n := (← get).memo[k]? then return n
+  let n ← intern (← ofEoCBody env t)
+  modify fun c => { c with memo := c.memo.insert k n }
+  return n
+where
+  intern (n : Node) : OfEoM Node := do
+    if let some m := (← get).interned[(⟨n⟩ : Key)]? then return m
+    modify fun c => { c with interned := c.interned.insert ⟨n⟩ n }
+    return n
+
+/-- `ofEoC`, for one term. -/
+partial def ofEoCBody (env : List (Term × Node)) (t : Term) : OfEoM Node := do
   -- A nullary constructor is an `APPLY_CONSTRUCTOR` application, as in cvc5,
   -- not the constructor symbol.
   if let .DtCons s d i := t then return ← dtApp .APPLY_CONSTRUCTOR (← dtCons s d i) []
@@ -369,6 +401,8 @@ where
     -- occurrences are the same `boundVar`s.
     return .app (.kind k) #[.app (.kind .BOUND_VAR_LIST) bvs.toArray, ← ofEoC (bvs.map (fun v => (v.toEo, v)) ++ env) body]
 
+end
+
 /-- `ofEoC` from an empty cache, but for the declared constants `consts`. -/
 def ofEoIn (env : List (Term × Node)) (t : Term) (consts : Std.HashMap Nat Node := {}) : Option Node :=
   (ofEoC env t).run' { consts }
@@ -383,8 +417,8 @@ def ofEoEnv (env : List Node) : List (Term × Node) :=
 
 /-- `ofEo` with the cache `c`, and the cache after (unchanged if it fails). -/
 def ofEoWith (c : OfEoCache) (env : List Node) (t : Term) : Option Node × OfEoCache :=
-  match (ofEoC (ofEoEnv env) t).run c with
-  | some (n, c') => (some n, c')
+  match (ofEoC (ofEoEnv env) t).run { c with memo := {} } with
+  | some (n, c') => (some n, { c' with memo := {} })
   | none => (none, c)
 
 /-- A partial inverse of `toEo`, for the kinds `toEo` translates. Variables are

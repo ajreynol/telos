@@ -5,6 +5,7 @@ import Telos.Core.Node.PrintLet
 import Telos.Preprocess.Preprocess
 import Telos.Preprocess.ProofExt
 import Telos.Core.Proof.Shared
+import Telos.Core.Node.Shared
 
 /-!
 # `-o post-asserts`
@@ -119,10 +120,8 @@ def nameSkolems (N : DtNames) (ns : List Node) : List Node × List String :=
 comparison with a real argument, or a branch of an `ite` with a real one, is
 cast with `to_real` (an integer constant becomes the rational); `to_real` of a
 real is dropped. Untrusted: the theorems are about the result. -/
-partial def castMixedArith (n : Node) : Node :=
-  match n with
-  | .app op cs =>
-    let cs := cs.map castMixedArith
+def castMixedArith (n : Node) : Node :=
+  n.rebuild fun op cs =>
     let k := op.getKind
     let isR := fun (c : Node) => c.typeHint == some .real
     let isI := fun (c : Node) => c.typeHint == some .integer
@@ -136,7 +135,6 @@ partial def castMixedArith (n : Node) : Node :=
     else if k == .ITE && cs.size == 3 && ((isR cs[1]! && isI cs[2]!) || (isI cs[1]! && isR cs[2]!)) then
       .app op #[cs[0]!, toR cs[1]!, toR cs[2]!]
     else .app op cs
-  | n => n
 
 /-- The assertions of the script, as nodes (`define-fun`s expanded): what the
 solver's correctness theorems are about. Each must be a formula: of type

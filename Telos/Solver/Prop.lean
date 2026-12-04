@@ -107,12 +107,12 @@ def satExplainQuiet (lit : Node) : EngineM (Array Node × BaseTag) := do
     | none =>
       modify fun s => { s with unverifiedExplains := s.unverifiedExplains + 1 }
       explainAllSteps #[lit] false true
-  let s ← get
+  let ee := (← get).ee
   -- (from the literals of the clause only, and those the linear solver
   -- explained)
   let ariths := steps.filter (·.arith)
   let lits := exp ++ ariths.map (·.lit)
-  let r := EE.conflictOfPropagation s.ee (lits.push (negate lit)) lits lit (negate lit) true
+  let r ← withPCache (EE.conflictOfPropagation ee (lits.push (negate lit)) lits lit (negate lit) true)
   let cert := r.toOption.map
     fun (A, q) => SatProof.Just.theory A q
   if cert.isNone then
@@ -443,30 +443,30 @@ it follows from by unit propagation instead (`derived`), and what justifies
 it, made when used. -/
 structure BaseClause where
   clause : SatProof.Clause
-  derived : Option (Thunk (Array (Array Node × Option SatProof.Just))) := none
-  just : Thunk (Option SatProof.Just) := Thunk.pure none
+  derived : Option (EE.PCM (Array (Array Node × Option SatProof.Just))) := none
+  just : EE.PCM (Option SatProof.Just) := pure none
 
 /-- The clauses given to the SAT solver. -/
 def baseClauses (p : PropState) : Option (Array BaseClause) :=
   let proofs := p.eng.ee.strings.factProofs
-  let fill (j : Option SatProof.Just) : Option SatProof.Just := match j with
-    | some (.theory A q) => (EE.fillHoles proofs q).map (.theory A ·)
-    | j => j
-  let fillAux (aux : Array (Array Node × Option SatProof.Just)) : Thunk (Array (Array Node × Option SatProof.Just)) :=
-    Thunk.mk fun _ => aux.map fun (d, j) => (d, fill j)
+  let fill (j : Option SatProof.Just) : EE.PCM (Option SatProof.Just) := match j with
+    | some (.theory A q) => do return (← (EE.fillHoles proofs q).run).map (SatProof.Just.theory A ·)
+    | j => pure j
+  let fillAux (aux : Array (Array Node × Option SatProof.Just)) : EE.PCM (Array (Array Node × Option SatProof.Just)) :=
+    aux.mapM fun (d, j) => do return (d, ← fill j)
   let toNodes (c : Array Lit) : Option SatProof.Clause := c.mapM (Cnf.getNode? p.eng.cnf)
   p.base.mapM fun (c, tag) => do
     let clause ← toNodes c
     match tag with
-    | .cnf (.defn n) => some { clause, just := Thunk.pure (some (.defn n)) }
+    | .cnf (.defn n) => some { clause, just := pure (some (.defn n)) }
     | .cnf (.src k) => match p.eng.satSources[k]? with
       | some (.derived aux) => some { clause, derived := some (fillAux aux) }
-      | some (.input i) => some { clause, just := Thunk.pure (some (.input i)) }
-      | some (.theory cert) => some { clause, just := Thunk.pure (cert.map fun (A, q) => .theory A q) }
-      | some (.lemma cert) => some { clause, just := Thunk.mk fun _ => cert.get.map fun (F, q) => .lemma F q }
-      | some (.arith cert) => some { clause, just := Thunk.pure (cert.map fun (A, q) => .arith A q) }
+      | some (.input i) => some { clause, just := pure (some (.input i)) }
+      | some (.theory cert) => some { clause, just := pure (cert.map fun (A, q) => .theory A q) }
+      | some (.lemma cert) => some { clause, just := do return (← cert).map fun (F, q) => .lemma F q }
+      | some (.arith cert) => some { clause, just := pure (cert.map fun (A, q) => .arith A q) }
       | none => some { clause }
-    | .theory j => some { clause, just := Thunk.mk fun _ => fill j }
+    | .theory j => some { clause, just := fill j }
     | .derived aux => some { clause, derived := some (fillAux aux) }
 
 /-- The clauses of `db` (those before `top`) that refute the negations of the
@@ -528,9 +528,12 @@ def usedClauses (base learned : Array SatProof.Clause) : Array Bool := Id.run do
 /-- **The certificate of a refutation**: the clauses it uses, as literals of
 terms, with their justifications; those with none (lemmas with no proof) are
 left out, and the check fails if the refutation needs them. -/
-def buildCert (p : PropState) : Option SatProof.Cert := do
-  let base ← baseClauses p
-  let learned ← p.learned.mapM fun c => c.mapM (Cnf.getNode? p.eng.cnf)
+def buildCert (p : PropState) : Option SatProof.Cert :=
+  (go.run' p.eng.pcache).run
+where
+  go : OptionT EE.PCM SatProof.Cert := do
+  let some base := baseClauses p | failure
+  let some learned := p.learned.mapM fun c => c.mapM (Cnf.getNode? p.eng.cnf) | failure
   let used := usedClauses (base.map (·.clause)) learned
   let mut clauses : Array (SatProof.Clause × SatProof.Just) := #[]
   -- the clauses that follow by unit propagation from the steps of their
@@ -541,17 +544,19 @@ def buildCert (p : PropState) : Option SatProof.Cert := do
     let some b := base[i]? | continue
     match b.derived with
     | some aux =>
-      for (d, j) in aux.get do
+      for (d, j) in ← OptionT.lift aux do
         if let some j := j then clauses := clauses.push (d, j)
       derived := derived.push b.clause
-    | none => if let some j := b.just.get then clauses := clauses.push (b.clause, j)
+    | none => if let some j ← OptionT.lift b.just then clauses := clauses.push (b.clause, j)
   let learned := (learned.zipIdx.filter fun (_, i) => used[base.size + i]!).map (·.1)
   return { clauses, learned := derived ++ learned }
 
 /-- The clauses that `buildCert` leaves out for want of a certificate, with the
 label of their source (the theory and inference of the lemma or conflict):
 for the diagnosis of a certificate that does not check. -/
-def unjustifiedClauses (p : PropState) : Array (SatProof.Clause × String) := Id.run do
+def unjustifiedClauses (p : PropState) : Array (SatProof.Clause × String) := go.run' p.eng.pcache
+where
+  go : EE.PCM (Array (SatProof.Clause × String)) := do
   let some base := baseClauses p | return #[]
   let learned : Array SatProof.Clause :=
     (p.learned.mapM fun (c : Array Lit) => c.mapM (Cnf.getNode? p.eng.cnf)).getD #[]
@@ -564,8 +569,8 @@ def unjustifiedClauses (p : PropState) : Array (SatProof.Clause × String) := Id
       | some (_, .cnf (.src k)) => (p.eng.srcLabels.get? k).getD s!"source {k}"
       | _ => "a propagation's explanation"
     match b.derived with
-    | some aux => for (d, j) in aux.get do if j.isNone then out := out.push (d, label)
-    | none => if b.just.get.isNone then out := out.push (b.clause, label)
+    | some aux => for (d, j) in ← aux do if j.isNone then out := out.push (d, label)
+    | none => if (← b.just).isNone then out := out.push (b.clause, label)
   return out
 
 /-- Why a certificate of a refutation does not check, with its code:

@@ -118,6 +118,29 @@ unsatisfiable input.
   `applyCmds`, the driver, the matcher and the arithmetic strategy), never in
   the specification files above.
 
+- Memoization by address, for inputs that share subterms (the terms of
+  `let`s), which a plain recursion unfolds into an exponentially larger tree.
+  Each function's definition is the plain recursion; the implementation
+  remembers, by the address of a subterm (`ptrAddrUnsafe`), the result it
+  computed for it, and is trusted to return the definition's result. That holds
+  because the function is pure and the addresses are those of subterms of one
+  argument, alive during the call. The cache is not kept across calls, except
+  where noted.
+  - `Telos/Frontend/Script.lean`: `nameConsts`, the renumbering of the declared
+    constants of a parsed term (`nameConstsImpl`).
+  - `Telos/Core/Node/OfEo.lean`: `termAddr`, an opaque function giving a
+    term's address, by which `Node.ofEoC` remembers the node of each subterm
+    read outside binders, within one read (`ofEoWith` empties the cache).
+    `ofEoC` is a `partial def`, about which nothing is proved; what it reads is
+    checked as the frontend's other results are.
+  - `Telos/Core/Node/Shared.lean`: `Node.rebuild`, a bottom-up rebuild of a
+    node (`castMixedArith`), whose implementation also returns equal results
+    as one object in memory (`rebuildImpl`).
+  - `Telos/Preprocess/Pipeline.lean`: `certAddr`, an opaque function giving a
+    certificate's address, by which `certNodes` (the approximation of cvc5's
+    node ids, `Pipeline.order`) visits a certificate the rewriter shares once.
+    It only orders terms; no theorem depends on it.
+
 ## Axioms
 
 No `sorry` and no declared `axiom`. `Telos.rewrite_correct` is proved in
