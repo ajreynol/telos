@@ -626,7 +626,7 @@ def flipEq : Node → Node
 database's operations that do not look at the equality engine). -/
 def Quant.emptyCtx : Quant.Ctx :=
   { hasTerm := fun _ => false, rep := id, areEqual := (· == ·), areDisequal := fun _ _ => false,
-    lt := Node.lt, reps := Thunk.pure #[], rewrite := id }
+    lt := Node.lt, reps := Thunk.pure #[], rewrite := id, rewriteCached := fun c t => (t, c) }
 
 /-- Run an operation of the quantifiers' term database that does not look at
 the equality engine. -/
@@ -1275,7 +1275,8 @@ def quantCtx : EngineM Quant.Ctx := do
              | some i, some j => i < j
              | _, _ => EE.ageLt ee.nodeIds a b c.declOrder c.order,
            reps,
-           rewrite := fun t => Telos.rewrite t ord }
+           rewrite := fun t => Telos.rewrite t ord,
+           rewriteCached := fun cache t => let (r, cache) := rewriteCertCached cache t ord; (r.1, cache) }
 
 /-- Run an operation of the quantifiers engine, and act on its outputs: its
 skolems, and its lemmas, as a theory's (`TheoryEngine::lemma`); a model that

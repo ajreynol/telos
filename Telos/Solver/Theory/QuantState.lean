@@ -4,6 +4,7 @@ import Telos.Core.Node.Key
 import Telos.Core.Node.FastType
 import Telos.Core.Node.NodeOrder
 import Telos.Solver.Event
+import Telos.Rewriter.Rewriter
 
 /-!
 # The state of the quantifiers engine
@@ -43,6 +44,9 @@ structure Ctx where
   (`EqClassesIterator`). -/
   reps : Thunk (Array Node)
   rewrite : Node → Node
+  /-- `rewrite`, with the rewriter's cache (`rewriteCertCached`): the rewrite,
+  and the cache after it. -/
+  rewriteCached : Telos.Cache → Node → Node × Telos.Cache
   /-- The terms of the class of a representative, in the equality engine's
   order (`EqClassIterator`). -/
   members : Node → Array Node := fun n => #[n]
@@ -244,6 +248,10 @@ structure Round where
   pending : Array Lemma := #[]
   /-- The term database found disequal congruent terms (`notifyInConflict`). -/
   inConflict : Bool := false
+  /-- The rewriter's cache (`Ctx.rewriteCached`) for the terms `evaluateTerm`
+  builds, in this round (whose context, and so whose node order, is fixed), as
+  cvc5's rewriter keeps its cache. -/
+  rwCache : Telos.Cache := {}
   deriving Inhabited
 
 structure S where
@@ -659,7 +667,14 @@ partial def evaluateTerm (n : Node) (subs : Subs) (subsRep : Bool) (reqHasTerm :
           if let some nn ← (getCongruentTerm f args : M _) then
             ret := some (c.rep nn); found := true; req := false
         if !found then
-          let r := c.rewrite (.app op args)
+          let t := Node.app op args
+          let r ← modifyGetThe S fun s =>
+            let rd := s.rd
+            let s := { s with rd := default }
+            let m := rd.rwCache
+            let rd := { rd with rwCache := {} }
+            let (r, m) := c.rewriteCached m t
+            (r, { s with rd := { rd with rwCache := m } })
           ret := some (match r with
             | .app (.kind .EQUAL) #[a, b] => if c.areDisequal a b then Node.mkFalse else r
             | _ => r)
