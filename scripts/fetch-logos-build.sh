@@ -85,7 +85,7 @@ done
 
 echo "Downloading ${tag} (${#parts[@]} part(s), about 2 GB)"
 for p in "${parts[@]}"; do
-  curl -fSL --retry 3 -o "${dl}/${p}" "${url}/${p}"
+  curl -fsSL --retry 3 -o "${dl}/${p}" "${url}/${p}"
 done
 (cd "${dl}" && sha256sum --quiet -c SHA256SUMS)
 
