@@ -144,6 +144,10 @@ structure PropState where
   /-- The decision engine (`JustificationStrategy`), unless the mode is
   internal. -/
   dec : Decision.State := {}
+  /-- The total length to minimize and the SAT literals of its bounds, in order.
+  The literals are kept across backtracking. -/
+  stringsFmfSum : Option Node := none
+  stringsFmfLits : Array Lit := #[]
 
 abbrev PropM := ReaderT Config (StateM PropState)
 
@@ -254,6 +258,55 @@ def noteCeVals : PropM Unit := do
     | none => m) {}
   onEngine (modify fun s => { s with quant := { s.quant with ceVals := vals } })
 
+/-- The sum of lengths for `STRAT_STRINGS_SUM_LENGTHS`. The preprocessed
+assertions already use the solved substitutions. Collect free string-like
+variables and string-like applications owned by other theories. -/
+def stringsFmfLengthSum (c : Config) (formulas : List Node) : Option Node := Id.run do
+  let mut seen : Std.HashSet Key := {}
+  let mut lengths := #[]
+  let mut todo := formulas.reverse.toArray
+  while !todo.isEmpty do
+    let t := todo.back!
+    todo := todo.pop
+    if seen.contains ⟨t⟩ || t.getKind.isQuantifier then continue
+    seen := seen.insert ⟨t⟩
+    todo := todo ++ children t
+    let input : Bool := match t with
+      | .var .. => !isPurifySkolem t
+      | .app .. => c.theoryOf t != .THEORY_STRINGS
+      | _ => false
+    if input then
+      match t.typeHint with
+      | some .string | some (.sequence _) => lengths := lengths.push (Strings.mkLen t)
+      | _ => pure ()
+  match lengths with
+  | #[] => return none
+  | #[l] => return some l
+  | _ => return some (Node.mkNode .ADD lengths)
+
+/-- Try successively larger bounds on total input length. SAT backtracking
+restores the current index, and each bound keeps its SAT literal. -/
+partial def stringsFmfDecision : PropM (Option Lit) := do
+  let p ← getThe PropState
+  let some sum := p.stringsFmfSum | return none
+  let start := p.eng.stringsFmfIndex
+  let mut i := start
+  repeat
+    let l ← match (← getThe PropState).stringsFmfLits[i]? with
+      | some l => pure l
+      | none => do
+        let bound := Node.mkNode .LEQ #[sum, Strings.intConst i]
+        let f ← onEngineF (do let bound ← rewriteC bound; ensureLiteralPP bound)
+        let l ← satLit f
+        modifyThe PropState fun p => { p with stringsFmfLits := p.stringsFmfLits.push l }
+        pure l
+    let v := (← getThe Sat.Solver).value l
+    if v != .ff then
+      if i != start then
+        modifyThe PropState fun p => { p with eng := { p.eng with stringsFmfIndex := i } }
+      return if v == .undef then some l else none
+    i := i + 1
+
 /-- The decision strategies of the ranges of bounded integers
 (`IntRangeDecisionHeuristic`, a `DecisionStrategyFmf`), in the order of their
 registration: the literal `n` of the range `r` is `(< r 0)` for `n = 0`, else
@@ -321,6 +374,7 @@ instance : TheoryProxy PropM where
     for g in p.eng.quant.ceLits do
       if let some l := Cnf.getLiteral? p.eng.cnf g then
         if p.sat.value l == .undef then return (l, true, false)
+    if let some l ← stringsFmfDecision then return (l, true, false)
     -- the ranges of bounded integers (`STRAT_QUANT_BOUND_INT_SIZE`)
     if let some l ← bintDecision then return (l, true, false)
     -- the theory of arrays' (`STRAT_ARRAYS`): its requests in order, each taken
@@ -417,6 +471,8 @@ def propSolve (formulas : List Node) : PropM Sat.Solver.Result := do
   modifyThe PropState fun p => { p with dec := p.dec.presolve }
   if c.arithSolver then onEngineTop (withArith Arith.presolve)
   if c.nlSolver then onEngineTop nlPresolve
+  if c.stringsFmf && c.stringsSolver then
+    modifyThe PropState fun p => { p with stringsFmfSum := stringsFmfLengthSum c formulas }
   onEngine (modify fun s => { s with satBusy := true })
   Sat.Solver.solve
 

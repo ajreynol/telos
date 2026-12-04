@@ -142,6 +142,10 @@ structure UserOptions where
   enumerative instantiation (`QuantEnum.lean`). -/
   enumInst : Bool := false
   enumInstSum : Bool := false
+  /-- Override the logic's default for counterexample-guided instantiation. -/
+  cegqi : Option Bool := none
+  /-- Prefer small total lengths for the input strings and sequences. -/
+  stringsFmf : Bool := false
   /-- `--trace-events`: each theory-engine event printed to standard error as
   it happens (for debugging a run that does not end). -/
   traceEvents : Bool := false

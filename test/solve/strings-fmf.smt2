@@ -1,0 +1,13 @@
+; The shortest distinct words of equal length in (a*b)* have length two.
+(set-logic QF_S)
+(set-option :strings-fmf true)
+(set-option :produce-models true)
+(declare-const x String)
+(declare-const y String)
+(define-fun blocks () RegLan (re.* (re.++ (re.* (str.to_re "a")) (str.to_re "b"))))
+(assert (str.in_re x blocks))
+(assert (str.in_re y blocks))
+(assert (distinct x y))
+(assert (= (str.len x) (str.len y)))
+(check-sat)
+(get-value ((str.len x) (str.len y)))

@@ -183,6 +183,10 @@ structure Config where
   the sum of indices (`--enum-inst-sum`). -/
   enumInst : Bool := false
   enumInstSum : Bool := false
+  /-- An explicit `--cegqi` setting overrides the logic's default. -/
+  cegqi : Option Bool := none
+  /-- The string length decision strategy (`--strings-fmf`). -/
+  stringsFmf : Bool := false
   /-- The SAT solver's decision mode. -/
   decision : Decision.Mode := .internal
   /-- The declared constants, by their order of declaration (cvc5's node ids). -/
@@ -327,6 +331,7 @@ structure Saved where
   setsShared : Nat
   stringsShared : Nat
   atomRequests : Nat
+  stringsFmfIndex : Nat
   deriving Inhabited
 
 /-- An undo entry of the shared terms database and the propagation marks (cvc5's
@@ -416,6 +421,8 @@ structure State where
   /-- The facts asserted to the theory of strings, and the next to process. -/
   stringsFacts : Array Node := #[]
   stringsHead : Nat := 0
+  /-- The first string length bound not yet refuted in this SAT context. -/
+  stringsFmfIndex : Nat := 0
   /-- The quantifiers engine (`Telos/Solver/Theory/Quantifiers.lean`), its facts
   and how many it processed, and their sizes saved at each push. -/
   quant : Quant.Eng := {}
@@ -1152,7 +1159,7 @@ def pushLevel : EngineM Unit :=
     let sv : Saved := ⟨s.assignTrail.size, s.preregLog.size, s.ufFacts.size, s.ufHead,
       s.dtFacts.size, s.dtHead, s.setsFacts.size, s.setsHead, s.arraysFacts.size, s.arraysHead, s.stringsFacts.size, s.stringsHead, s.arithFacts.size, s.arithHead, s.factsAsserted, s.inConflict, s.theoryConflict, s.propagated.size, s.asserted.size,
       s.sharedLog.size, s.registerLog.size, s.skActive.size, s.ufFunctionTerms.size, s.arithShared.size,
-      s.setsShared.size, s.stringsShared.size, s.atomRequests.size⟩
+      s.setsShared.size, s.stringsShared.size, s.atomRequests.size, s.stringsFmfIndex⟩
     { s with saved := s.saved.push sv, level := s.level + 1, ee := EE.push s.ee, arith := s.arith.push,
              nl := s.nl.push,
              quant := { s.quant with st := s.quant.st.push },
@@ -1288,7 +1295,8 @@ def quantCtx : EngineM Quant.Ctx := do
              if !(hasTermFormula n || hasArithOperator n) then #[n] else
              let ((f, sk, _), _) := ((lemmaPreprocess n).run c).run s
              #[f] ++ sk.map (·.1)
-           cegqi := c.satMode && (c.theories.contains .THEORY_ARITH || c.theories.contains .THEORY_DATATYPES)
+           cegqi := c.satMode && c.cegqi.getD
+             (c.theories.contains .THEORY_ARITH || c.theories.contains .THEORY_DATATYPES)
            pureArith := c.pureArith
            enumInst := c.enumInst, enumInstSum := c.enumInstSum
            hasTerm := fun t => ee.nodeIds.contains ⟨t⟩, rep, areEqual, areDisequal, members,
@@ -1439,6 +1447,7 @@ def popTo (k : Nat) : EngineM Unit := do
     setsFacts := s.setsFacts.shrink sv.setsFacts, setsHead := sv.setsHead,
     arraysFacts := s.arraysFacts.shrink sv.arraysFacts, arraysHead := sv.arraysHead,
     stringsFacts := s.stringsFacts.shrink sv.stringsFacts, stringsHead := sv.stringsHead,
+    stringsFmfIndex := sv.stringsFmfIndex,
     arithFacts := s.arithFacts.shrink sv.arithFacts, arithHead := sv.arithHead,
     factsAsserted := sv.factsAsserted, inConflict := sv.inConflict,
     theoryConflict := sv.theoryConflict, propagated := s.propagated.shrink sv.propagated,

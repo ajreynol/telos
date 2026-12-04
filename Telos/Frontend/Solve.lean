@@ -136,12 +136,13 @@ theorem engineLiterals_ok {named : Node → String} {out lits : List Node}
   · simp at h
 
 /-- The assertions go to the SAT solver (`Solver.runSat`): they are not a
-conjunction of literals, or `viaSat` asks for it, or arithmetic, sets or
-strings are enabled (whose lemmas need the SAT solver). The atoms of
+conjunction of literals, `viaSat` asks for it, or arithmetic, sets, strings,
+or explicitly enabled CEGQI need it. The atoms of
 bit-vectors and arrays, which have no solver, are opaque there: they make a
 `sat` `unknown`, and an `unsat` stands with its certificate. -/
 def useSat (cfg : Solver.Config) (out : List Node) (viaSat : Bool) : Bool :=
-  viaSat || cfg.arithSolver || cfg.setsSolver || cfg.stringsSolver || (literalsOf out matches .error _)
+  viaSat || cfg.arithSolver || cfg.setsSolver || cfg.stringsSolver ||
+    (cfg.quantSolver && cfg.cegqi == some true) || (literalsOf out matches .error _)
 
 /-- cvc5's node ids, approximated, for the rewriter (`inputOrder`) when
 imitating cvc5's order; else the structural order. -/
@@ -280,6 +281,7 @@ def solveScript (sc : Script) (u : Preprocess.UserOptions := {}) (eeEvents : Boo
                                 order := engOrder,
                                 pureArith := Solver.pureArithOf (sc.logic.getD "ALL"),
                                 enumInst := u.enumInst, enumInstSum := u.enumInstSum,
+                                cegqi := u.cegqi, stringsFmf := u.stringsFmf,
                                 decision := Solver.decisionModeOf (sc.logic.getD "ALL") (u.decision <|> sc.decision),
                                 declOrder := (sc.symbols.flatMap (·.names)).zipIdx.foldl
                                   (fun m (x, i) => m.insert x i) {} }

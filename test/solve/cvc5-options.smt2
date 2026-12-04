@@ -1,6 +1,5 @@
-; telos: -q --sat-solver=minisat --decision=justification --no-produce-models
-; cvc5's options in safe mode, as cvc5 accepts them (`Cvc5Opts.lean`): common
-; ones, and one regular one (`--decision` is common, `--sat-solver` too)
+; telos: -q --sat-solver=cadical --strings-exp --decision=justification --no-produce-models
+; The compatibility no-ops can be used alongside a regular safe-mode option.
 (set-logic QF_LIA)
 (set-option :simplification none)
 (declare-const x Int)

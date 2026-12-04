@@ -1,0 +1,2 @@
+sat
+(((str.len x) 2) ((str.len y) 2))

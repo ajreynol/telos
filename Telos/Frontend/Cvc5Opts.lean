@@ -12,9 +12,9 @@ option that does not support proofs (`no_support`), and at most one regular
 option (on the command line and in `set-option` together). The options are
 cvc5's (`Cvc5Options.lean`, generated from cvc5's option definitions).
 
-An accepted option is applied if telos implements it (`apply`), or if it is set
-to cvc5's default; otherwise it is an error that names it: telos does not solve
-a problem under other options than the ones it is given.
+`apply` handles implemented options and accepts cvc5's default settings.
+`sat-solver` and `strings-exp` are compatibility no-ops. Other settings
+produce an error that names the option.
 -/
 
 namespace Telos.Frontend.Cvc5Opt
@@ -114,6 +114,7 @@ def checkSafe (ss : Array Setting) : Except String Unit := do
     if s.key == "safe-mode" then
       if st.value != "safe" then throw s!"telos runs in safe mode only (--safe-mode={st.value})"
       continue
+    if s.key == "strings-exp" then continue  -- compatibility no-op
     match s.category with
     | .expert =>
       let hint := if st.value == s.default then
@@ -140,9 +141,8 @@ structure Applied where
 /-- The languages of the input and output telos reads and writes. -/
 def smtLangs : List String := ["auto", "smt2", "smt2.6", "smt", "smtlib", "smtlib2", "smtlib2.6", "smt-lib", "smt-lib-2", "smt-lib-2.6"]
 
-/-- The options, applied: those telos implements, and any set to cvc5's
-default (but `sat-solver`, whose default, CaDiCaL, telos does not have);
-another is an error. -/
+/-- Apply the implemented options, accept the compatibility no-ops and cvc5's
+default settings, and report an error for other settings. -/
 def apply (ss : Array Setting) (a : Applied := {}) : Except String Applied := do
   let mut a := a
   for st in ss do
@@ -159,6 +159,8 @@ def apply (ss : Array Setting) (a : Applied := {}) : Except String Applied := do
       | "repeat-simp" => pure { a with pp := { a.pp with repeatSimp := some b } }
       | "enum-inst" | "full-saturate-quant" => pure { a with pp := { a.pp with enumInst := b } }
       | "enum-inst-sum" => pure { a with pp := { a.pp with enumInstSum := b } }
+      | "cegqi" => pure { a with pp := { a.pp with cegqi := some b } }
+      | "strings-fmf" => pure { a with pp := { a.pp with stringsFmf := b } }
       | "produce-models" => pure { a with produceModels := some b }
       | "produce-proofs" => pure { a with produceProofs := some b }
       | "dump-models" => pure { a with dumpModels := some b }
@@ -169,7 +171,7 @@ def apply (ss : Array Setting) (a : Applied := {}) : Except String Applied := do
       | "quiet" | "verbose" | "verbosity" => pure a
       | "lang" | "output-lang" => if smtLangs.contains st.value then pure a else unimplemented
       | "safe-mode" => pure a
-      | "sat-solver" => if st.value == "minisat" then pure a else unimplemented
+      | "sat-solver" | "strings-exp" => pure a
       -- (telos's engine is cvc5's with the central equality engine, its target
       -- configuration, `docs/theory-engine-plan.md`; the answers are the same
       -- with the distributed one, cvc5's default)
