@@ -1018,14 +1018,15 @@ def readScript (input : String) (cvc5Output : Bool := false) : Except String Scr
   -- whose type is computed once (`Node.ofEoIn`). By their numbers (`constId`
   -- of the name), so only when no two declarations have the same name.
   let distinctNames := (consts.foldl (fun (m : Std.HashSet String) c => m.insert c) {}).size == consts.size
-  let cmap : Std.HashMap Nat Node := if !distinctNames then {} else
-    read.foldl (init := {}) fun m ((k, src), t) =>
-      if k != .decl then m else
-      match toNode constName t with
-      | .ok n@(.var x _) => if x == src then m.insert (constId x) n else m
-      | _ => m
+  -- (with one cache, so that the constants of a type share it: `OfEoCache.types`)
+  let (cmap, c₀) : Std.HashMap Nat Node × Node.OfEoCache := if !distinctNames then ({}, {}) else
+    read.foldl (init := ({}, {})) fun (m, c) ((k, src), t) =>
+      if k != .decl then (m, c) else
+      match toNodeWith c constName t with
+      | (.ok n@(.var x _), c) => (if x == src then m.insert (constId x) n else m, c)
+      | (_, c) => (m, c)
   -- (one cache for all the terms read, so that they share their nodes too)
-  let mut cache : Node.OfEoCache := { consts := cmap }
+  let mut cache : Node.OfEoCache := { types := c₀.types, consts := cmap }
   -- the annotated quantifiers
   let mut aux := assums.drop items.size
   -- (by command: the same quantifier may have other annotations elsewhere)

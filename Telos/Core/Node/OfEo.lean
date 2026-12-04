@@ -179,10 +179,23 @@ where
       let d := (n - 1) % base + 1
       go base ((n - d) / base) (Char.ofNat (d - 1) :: acc)
 
+/-- Equality of terms, immediate for terms that are the same in memory
+(`withPtrEqDecEq`, from Lean's core library). -/
+def termEq (a b : Term) : Bool :=
+  @decide (a = b) (withPtrEqDecEq withPtrEq (fun _ _ _ _ => rfl) a b fun _ => inferInstance)
+
+/-- Equality of variables (as `==`): by name, then by type, each immediate when
+it is the same in memory; the parser shares a declared type, whose term for a
+datatype is its whole block. -/
+def varEq (a b : Term) : Bool :=
+  match a, b with
+  | .Var x T, .Var y U => termEq x y && termEq T U
+  | a, b => termEq a b
+
 /-- The node a Logos variable stands for: the variable of `env` with this
 translation, or a free variable. -/
 def varOfEo (env : List (Term × Node)) (t : Term) (bound : Bool) : Option Node :=
-  match env.find? (·.1 == t) with
+  match env.find? (varEq ·.1 t) with
   | some (_, v) => some v
   | none =>
     match t with
@@ -217,6 +230,10 @@ structure OfEoCache where
   comparing them is immediate (`Node.decEq`), where structurally equal copies
   would be compared through all their (shared) subterms. -/
   interned : Std.HashMap Key Node := {}
+  /-- The types read, by the address of their term (`termAddr`), which each
+  keeps alive: a type read again is the same in memory, so its CPC term
+  (`TypeNode.eo`, for a datatype that of its whole block) is built once. -/
+  types : Std.HashMap USize (Term × TypeNode) := {}
 
 unsafe def termAddrImpl (t : Term) : USize := ptrAddrUnsafe t
 
@@ -230,6 +247,14 @@ abbrev OfEoM := StateT OfEoCache Option
 def OfEoM.lift {α : Type} : Option α → OfEoM α
   | some a => pure a
   | none => failure
+
+/-- `TypeNode.ofEo T`, shared by `OfEoCache.types`. -/
+def typeOfEoC (T : Term) : OfEoM TypeNode := do
+  let k := termAddr T
+  if let some (_, n) := (← get).types[k]? then return n
+  let n ← OfEoM.lift (TypeNode.ofEo T)
+  modify fun c => { c with types := c.types.insert k (T, n) }
+  return n
 
 mutual
 
@@ -329,7 +354,7 @@ where
     let consts := (← get).consts
     match (if i == 0 then none else consts.get? i) with
     | some n => return n
-    | none => return .var (constName i) (← OfEoM.lift (TypeNode.ofEo T))
+    | none => return .var (constName i) (← typeOfEoC T)
   /-- The skolem `id` applied to `xs`: its cache values first, then (for a
   function skolem) the arguments of an `APPLY_UF`. -/
   skolemApp (id : SkolemId) (xs : List Term) : OfEoM Node := do
@@ -375,12 +400,12 @@ where
     return n
   /-- The bound variable `v`, shared by `bvars`. -/
   boundVar (v : Term) : OfEoM Node := do
-    if let some (_, n) := env.find? (·.1 == v) then return n
+    if let some (_, n) := env.find? (varEq ·.1 v) then return n
     let .Var (.String s) T := v | failure
     let name := nativeStringToString s
     let vs := ((← get).bvars.get? name).getD #[]
-    if let some (_, n) := vs.find? (·.1 == v) then return n
-    let n := Node.boundVar name (← OfEoM.lift (TypeNode.ofEo T))
+    if let some (_, n) := vs.find? (varEq ·.1 v) then return n
+    let n := Node.boundVar name (← typeOfEoC T)
     modify fun c => { c with bvars := c.bvars.insert name (vs.push (v, n)) }
     return n
   nary (k : Kind) (first : Term) : OfEoM Node := do
@@ -396,10 +421,12 @@ where
       | _ => false
     app k xs
   binder (k : Kind) (vs body : Term) : OfEoM Node := do
-    let bvs ← (← OfEoM.lift (eoListElems vs)).mapM boundVar
+    let xs ← OfEoM.lift (eoListElems vs)
+    let bvs ← xs.mapM boundVar
     -- The body is read with the bound variables in scope, so that their
-    -- occurrences are the same `boundVar`s.
-    return .app (.kind k) #[.app (.kind .BOUND_VAR_LIST) bvs.toArray, ← ofEoC (bvs.map (fun v => (v.toEo, v)) ++ env) body]
+    -- occurrences are the same `boundVar`s. (By the terms read, which share
+    -- their types with the occurrences, so that `varEq` finds them at once.)
+    return .app (.kind k) #[.app (.kind .BOUND_VAR_LIST) bvs.toArray, ← ofEoC (xs.zip bvs ++ env) body]
 
 end
 

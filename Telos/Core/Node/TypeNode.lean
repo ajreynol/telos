@@ -1,4 +1,5 @@
 import Telos.Core.Node.Kind
+import Cpc.SmtTranslate
 
 /-!
 # Types
@@ -15,6 +16,11 @@ the whole block of (mutually recursive) datatypes it was declared in, each a lis
 of constructors, each a list of field types, in which the block's own datatypes
 are `typeRef`s. Constructors and selectors have no names here, as in Logos;
 their names are only for printing (`DtNames`, `Telos/Core/Node/Print.lean`).
+
+A type keeps its CPC term (`eo`): a computed field, built with the type from
+those of its parts, so that translating a datatype does not rebuild the term of
+its whole block at each use. It is what `TypeNode.toEo` computes (`@[csimp]`,
+`Telos/Core/Node/TypeToEo.lean`).
 -/
 
 namespace Telos
@@ -53,21 +59,56 @@ inductive TypeNode where
   `rest` after it, as Eunoia writes `(Tuple T₁ … Tₙ)`: `(Tuple T₁ (Tuple T₂ …
   UnitTuple))` (Logos's `Tuple`, a `:right-assoc-nil` type constructor). -/
   | tuple (head : TypeNode) (rest : TypeNode)
+with
+  /-- The CPC term of the type (`TypeNode.toEo`), computed when the type is built. -/
+  @[computed_field] eo : TypeNode → Eo.Term
+    | .boolean => Eo.Term.Bool
+    | .integer => Eo.Term.UOp Eo.UserOp.Int
+    | .real => Eo.Term.UOp Eo.UserOp.Real
+    | .string => Eo.Term.Apply (Eo.Term.UOp Eo.UserOp.Seq) (Eo.Term.UOp Eo.UserOp.Char)
+    | .regExp => Eo.Term.UOp Eo.UserOp.RegLan
+    | .bitVector w => Eo.Term.Apply (Eo.Term.UOp Eo.UserOp.BitVec) (Eo.Term.Numeral w)
+    | .array i e =>
+      Eo.Term.Apply (Eo.Term.Apply (Eo.Term.UOp Eo.UserOp.Array) i.eo) e.eo
+    | .sequence e => Eo.Term.Apply (Eo.Term.UOp Eo.UserOp.Seq) e.eo
+    | .set e => Eo.Term.Apply (Eo.Term.UOp Eo.UserOp.Set) e.eo
+    | .function a r => Eo.Term.Apply (Eo.Term.Apply Eo.Term.FunType a.eo) r.eo
+    | .sort id => Eo.Term.USort id
+    | .datatype s d => Eo.Term.DatatypeType (SmtEval.native_string_lit s) d.eo
+    | .typeRef s => Eo.Term.DatatypeTypeRef (SmtEval.native_string_lit s)
+    | .unitTuple => Eo.Term.UOp Eo.UserOp.UnitTuple
+    | .tuple h rest =>
+      Eo.Term.Apply (Eo.Term.Apply (Eo.Term.UOp Eo.UserOp.Tuple) h.eo) rest.eo
 
 /-- A block of datatypes, by name (Logos's `DatatypeDecl`). -/
 inductive DtDecl where
   | nil
   | cons (name : String) (dt : Dt) (rest : DtDecl)
+with
+  /-- The CPC declaration (`DtDecl.toEo`), computed when the block is built. -/
+  @[computed_field] eo : DtDecl → Eo.DatatypeDecl
+    | .nil => .nil
+    | .cons s d rest => .cons (SmtEval.native_string_lit s) d.eo rest.eo
 
 /-- The constructors of a datatype (Logos's `Datatype`). -/
 inductive Dt where
   | null
   | sum (c : DtCons) (rest : Dt)
+with
+  /-- The CPC datatype (`Dt.toEo`), computed when it is built. -/
+  @[computed_field] eo : Dt → Eo.Datatype
+    | .null => .null
+    | .sum c rest => .sum c.eo rest.eo
 
 /-- The field types of a constructor (Logos's `DatatypeCons`). -/
 inductive DtCons where
   | unit
   | cons (field : TypeNode) (rest : DtCons)
+with
+  /-- The CPC constructor (`DtCons.toEo`), computed when it is built. -/
+  @[computed_field] eo : DtCons → Eo.DatatypeCons
+    | .unit => .unit
+    | .cons f rest => .cons f.eo rest.eo
 
 end
 

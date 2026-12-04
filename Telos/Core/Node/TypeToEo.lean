@@ -50,6 +50,45 @@ def _root_.Telos.DtCons.toEo : DtCons → DatatypeCons
 
 end
 
+/-! The translations, from the terms the types keep (`eo`): the same
+(`toEo_eq_eo`), computed once per type built. -/
+
+mutual
+
+theorem toEo_eq_eo : (T : TypeNode) → T.toEo = T.eo
+  | .boolean | .integer | .real | .string | .regExp | .bitVector _ | .sort _ | .typeRef _
+  | .unitTuple => by simp [toEo, eo]
+  | .array i e => by simp [toEo, eo, toEo_eq_eo i, toEo_eq_eo e]
+  | .sequence e | .set e => by simp [toEo, eo, toEo_eq_eo e]
+  | .function a r => by simp [toEo, eo, toEo_eq_eo a, toEo_eq_eo r]
+  | .datatype s d => by simp [toEo, eo, dtDecl_toEo_eq_eo d]
+  | .tuple h r => by simp [toEo, eo, toEo_eq_eo h, toEo_eq_eo r]
+
+theorem dtDecl_toEo_eq_eo : (d : DtDecl) → d.toEo = d.eo
+  | .nil => by simp [DtDecl.toEo, DtDecl.eo]
+  | .cons s d rest => by
+    simp [DtDecl.toEo, DtDecl.eo, dt_toEo_eq_eo d, dtDecl_toEo_eq_eo rest]
+
+theorem dt_toEo_eq_eo : (d : Dt) → d.toEo = d.eo
+  | .null => by simp [Dt.toEo, Dt.eo]
+  | .sum c rest => by simp [Dt.toEo, Dt.eo, dtCons_toEo_eq_eo c, dt_toEo_eq_eo rest]
+
+theorem dtCons_toEo_eq_eo : (c : DtCons) → c.toEo = c.eo
+  | .unit => by simp [DtCons.toEo, DtCons.eo]
+  | .cons f rest => by simp [DtCons.toEo, DtCons.eo, toEo_eq_eo f, dtCons_toEo_eq_eo rest]
+
+end
+
+/-- `toEo`, from the term the type keeps. -/
+def toEoK (T : TypeNode) : Term := T.eo
+
+/-- `DtDecl.toEo`, from the declaration the block keeps. -/
+def _root_.Telos.DtDecl.toEoK (d : DtDecl) : DatatypeDecl := d.eo
+
+@[csimp] theorem toEo_csimp : @toEo = @toEoK := funext toEo_eq_eo
+
+@[csimp] theorem dtDecl_toEo_csimp : @DtDecl.toEo = @DtDecl.toEoK := funext dtDecl_toEo_eq_eo
+
 end TypeNode
 
 end Telos
