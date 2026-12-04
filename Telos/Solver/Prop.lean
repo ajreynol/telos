@@ -214,7 +214,7 @@ callback of the SAT solver: it is busy, so a clause is queued as a lemma
 (`addClause_`), which this does without the SAT solver's callbacks. -/
 def flushOps : PropM Unit := do
   let ops ← onEngine (modifyGet fun s =>
-    (s.cnf.ops, { s with cnf := { s.cnf with ops := #[] } }))
+    (s.cnf.ops, { s with cnf := { s.cnf with ops := #[], unitVars := {} } }))
   for op in ops do
     match op with
     | .newVar isT => modifyThe Sat.Solver fun s => (Sat.Solver.addVar s true true isT).2
@@ -362,7 +362,7 @@ instance : TheoryProxy PropM where
 `addClause` adds the clauses (and propagates units). -/
 def flushOpsTop : PropM Unit := do
   let ops ← onEngine (modifyGet fun s =>
-    (s.cnf.ops, { s with cnf := { s.cnf with ops := #[] } }))
+    (s.cnf.ops, { s with cnf := { s.cnf with ops := #[], unitVars := {} } }))
   for op in ops do
     match op with
     | .newVar isT => let _ ← Sat.Solver.newVar true true isT

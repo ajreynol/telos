@@ -56,6 +56,10 @@ structure State where
   nVars : Nat := 2
   /-- The requests to the SAT solver not yet given to it. -/
   ops : Array SatOp := #[]
+  /-- The variables of the unit clauses among `ops` (`Engine.hasSatValue` asks
+  whether an atom has one waiting, which a scan of `ops` made quadratic in the
+  size of a formula). Emptied with `ops`. -/
+  unitVars : Std.HashSet Nat := {}
   /-- The Boolean variables (`d_booleanVariables`), in order. -/
   booleanVariables : Array Node := #[]
   /-- The clauses being added are removable (`d_removable`). -/
@@ -112,6 +116,9 @@ def assertClause (c : Array Lit) (defn : Option Node := none) : m Unit :=
     let tag := match defn with
       | some n => ClauseTag.defn n
       | none => .src s.src
+    let s := if out.size == 1 then
+      (let u := s.unitVars; let s := { s with unitVars := {} }; { s with unitVars := u.insert out[0]!.var })
+      else s
     return { s with ops := ops.push (.clause out s.removable tag) }
 
 section
@@ -320,6 +327,6 @@ def preferPhase (n : Node) (pol : Bool) : m Unit := do
 end
 
 /-- Take the requests to the SAT solver. -/
-def takeOps : m (Array SatOp) := modifyGetThe State fun s => (s.ops, { s with ops := #[] })
+def takeOps : m (Array SatOp) := modifyGetThe State fun s => (s.ops, { s with ops := #[], unitVars := {} })
 
 end Telos.Solver.Cnf

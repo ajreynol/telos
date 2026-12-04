@@ -1652,9 +1652,7 @@ def hasSatValue (atom : Node) : EngineM Bool := do
   if s.assignment.contains ⟨atom⟩ then return true
   if s.satBusy then return false
   let some l := s.cnf.nodeToLit.get? ⟨atom⟩ | return false
-  return s.cnf.ops.any fun
-    | .clause ls _ _ => ls.size == 1 && ls[0]!.var == l.var
-    | _ => false
+  return s.cnf.unitVars.contains l.var
 
 /-- Run an operation of the engine from the CNF stream: the stream goes back
 in the state meanwhile, as the operation may use it (a lemma's atoms). -/
@@ -2387,7 +2385,10 @@ def theoryCheck (T : Theory) (e : Effort) : EngineM Unit := do
       let (atom, pol) := atomOf fact
       quantRun (Quant.assertQuantifier atom pol) flushLemmas
       flushLemmas
-    if !(← get).inConflict then
+    -- (at the standard effort, no module of the quantifiers engine needs a
+    -- check, and `Quant.check` does nothing: not run, since `quantRun` builds
+    -- the context from the whole equality engine)
+    if !(← get).inConflict && e != .standard then
       let st ← get
       quantRun (Quant.check e (st.outputUsed || st.lemmasAdded) #[]) flushLemmas
       flushLemmas
