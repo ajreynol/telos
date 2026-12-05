@@ -22,6 +22,10 @@ abbrev native_Int := Int
 
 abbrev native_Rat := Rat
 
+abbrev native_Char := Nat
+
+abbrev native_String := List native_Char
+
 @[macro_inline] def native_ite {T : Type} (c : native_Bool) (t e : T) : T :=
   if c then t else e
 
@@ -46,8 +50,14 @@ def native_zneg : native_Int -> native_Int
 def native_zeq : native_Int -> native_Int -> native_Bool
   | x, y => decide (x = y)
 
+def native_zleq : native_Int -> native_Int -> native_Bool
+  | x, y => decide (x <= y)
+
 def native_zlt : native_Int -> native_Int -> native_Bool
   | x, y => decide (x < y)
+
+def native_div_total : native_Int -> native_Int -> native_Int
+  | x, y => x/y
 
 def native_mod_total : native_Int -> native_Int -> native_Int
   | x, y => x%y
@@ -94,8 +104,31 @@ def native_binary_or : native_Int -> native_Int -> native_Int -> native_Int
 def native_binary_not : native_Int -> native_Int -> native_Int
   | w, n => (native_zplus (native_int_pow2 w) (native_zneg (native_zplus n 1)))
 
+def native_binary_concat : native_Int -> native_Int -> native_Int -> native_Int -> native_Int
+  | w1, n1, w2, n2 => (native_zplus (native_zmult n1 (native_int_pow2 w2)) n2)
+
+def native_binary_extract : native_Int -> native_Int -> native_Int -> native_Int -> native_Int
+  -- The caller masks this quotient to width x1 - x2 + 1; w and x1 are carried
+  -- here only to match the signature of the operation this stands for.
+  | w, n, x1, x2 => (native_div_total n (native_int_pow2 x2))
+
 def native_qeq : native_Rat -> native_Rat -> native_Bool
   | x, y => decide (x = y)
+
+def native_str_len : native_String -> native_Int
+  | x => Int.ofNat x.length
+
+def native_str_concat : native_String -> native_String -> native_String
+  | x, y => x ++ y
+
+def native_str_substr (s : native_String) (i n : native_Int) : native_String :=
+  let len : Int := (native_str_len s)
+  if i < 0 || n <= 0 || i >= len then
+    []
+  else
+    let start : Nat := Int.toNat i
+    let take  : Nat := Int.toNat (min n (len - i))
+    (s.drop start).take take
 
 @[macro_inline] def __eo_ite (x1 : Term) (x2 : Term) (x3 : Term) : Term :=
   (native_ite (native_teq x1 (Term.Boolean true))
@@ -348,6 +381,9 @@ def __eo_mk_apply : Term -> Term -> Term
   | _ , Term.Stuck  => Term.Stuck
   | x1, x2 => (Term.Apply x1 x2)
 
+def __eo_mk_binary (w : native_Int) (n : native_Int) : Term :=
+  (native_ite (native_zleq 0 w) (Term.Binary w (native_mod_total n (native_int_pow2 w))) Term.Stuck)
+
 def __eo_requires : Term -> Term -> Term -> Term
   | x1, x2, x3 => (native_ite (native_teq x1 x2) (native_ite (native_not (native_teq x1 Term.Stuck)) x3 Term.Stuck) Term.Stuck)
 
@@ -393,6 +429,24 @@ def __eo_neg : Term -> Term
   | (Term.Rational r1) => (Term.Rational (native_qneg r1))
   | (Term.Binary w n1) => (Term.Binary w (native_mod_total (native_zneg n1) (native_int_pow2 w)))
   | _ => Term.Stuck
+
+def __eo_len : Term -> Term
+  | (Term.String s1) => (Term.Numeral (native_str_len s1))
+  | (Term.Binary w n1) => (Term.Numeral w)
+  | _ => Term.Stuck
+
+def __eo_concat : Term -> Term -> Term
+  | (Term.String s1), (Term.String s2) => (Term.String (native_str_concat s1 s2))
+  | (Term.Binary w1 n1), (Term.Binary w2 n2) => (__eo_mk_binary (native_zplus w1 w2) (native_binary_concat w1 n1 w2 n2))
+  | _, _ => Term.Stuck
+
+def __eo_extract : Term -> Term -> Term -> Term
+  | (Term.String s1), (Term.Numeral n2), (Term.Numeral n3) => (Term.String (native_str_substr s1 n2 (native_zplus (native_zplus n3 (native_zneg n2)) 1)))
+  | (Term.Binary w n1), (Term.Numeral n2), (Term.Numeral n3) =>
+    let _v1 := (native_ite (native_zlt n3 w) n3 (native_zplus w (native_zneg 1)))
+    let _v2 := (native_zplus _v1 (native_zneg n2))
+    (native_ite (native_or (native_zlt n2 0) (native_zlt _v2 0)) (Term.Binary 0 0) (__eo_mk_binary (native_zplus _v2 1) (native_binary_extract w n1 _v1 n2)))
+  | _, _, _ => Term.Stuck
 
 def __eo_to_q : Term -> Term
   | (Term.Numeral n1) => (Term.Rational (native_to_real n1))

@@ -1,5 +1,6 @@
 import Telos.Core.Node.TermEq
 import Telos.Core.NativeArithmetic
+import Telos.Core.NativeEval
 import Cpc.Logos
 
 /-!
@@ -255,6 +256,9 @@ def step (s : CState) (r : CRule) (args : CArgList) (ps : CIndexList) :
   | .cong, .cons t .nil, ps => ⟨cong t (facts s ps), by rw [cong_eq, facts_eq]; rfl⟩
   | .nary_cong, .cons t .nil, ps => ⟨nary t (conjunction (facts s ps)), by rw [nary_eq, facts_eq]; rfl⟩
   | .pairwise_cong, .cons t .nil, ps => ⟨pairwise t (conjunction (facts s ps)), by rw [pairwise_eq, facts_eq]; rfl⟩
+  | .evaluate, .cons t .nil, .nil =>
+    let ⟨v, hv⟩ := NativeEval.step t
+    ⟨v, by rw [hv]; rfl⟩
   | .arith_poly_norm, .cons t .nil, .nil =>
     ⟨NativeArithmetic.__eo_prog_arith_poly_norm t, NativeArithmetic.polyNorm_eq t⟩
   | .arith_poly_norm_rel, .cons t .nil, .cons i .nil =>

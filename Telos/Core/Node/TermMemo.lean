@@ -1,8 +1,14 @@
-import Telos.Core.Node.OfEo
+import Std.Data.HashMap
+import Cpc.LogosTerm
 
 open Eo
 
 namespace Telos.Node
+
+private unsafe def termAddrImpl (t : Term) : USize := ptrAddrUnsafe t
+
+/-- The address of a CPC term, for caches that retain the original term. -/
+@[implemented_by termAddrImpl] opaque termAddr (t : Term) : USize
 
 /-- A per-traversal cache of a function of CPC terms. Each entry keeps its
 input alive. The address locates a candidate entry, and equality justifies

@@ -1,4 +1,5 @@
 import Telos.Core.Node.TermMemo
+import Telos.Core.Node.SmtTypeFast
 
 /-!
 # Typing shared CPC terms

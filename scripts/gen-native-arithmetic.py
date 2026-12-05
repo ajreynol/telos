@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Generate the executable arithmetic CPC programs from the pinned signature.
+"""Generate the executable arithmetic CPC programs and evaluation helpers.
 
-The three checker programs and their helpers have local definitions so that
+The checker programs and their helpers have local definitions so that
 Lean can compile them with short-circuiting conditionals and Telos's shared
 term equality. NativeArithmetic.lean proves equality to the reference programs.
 """
@@ -14,9 +14,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 CPC = ROOT / ".lake/packages/Cpc/Cpc"
 OUT = ROOT / "Telos/Core/NativeArithmeticGen.lean"
-RULES = {
+ROOT_DEFINITIONS = {
     "__eo_prog_arith_poly_norm", "__eo_prog_arith_poly_norm_rel",
     "__eo_prog_arith_string_pred_safe_approx",
+    "__eo_concat", "__eo_extract", "__eo_len",
 }
 
 # An explicit decreasing measure for the recursive helpers where neither
@@ -57,7 +58,7 @@ def closure(roots: set[str], defs: dict[str, str]) -> set[str]:
 def render() -> str:
     prefix, body = (CPC / "Logos.lean").read_text().split("\nmutual\n", 1)
     programs = definitions(body.split("\nend\n", 1)[0])
-    used = closure(RULES, programs)
+    used = closure(ROOT_DEFINITIONS, programs)
     for name, measure in MEASURES.items():
         programs[name] += f"\ntermination_by {measure}\ndecreasing_by\n  all_goals simp_wf\n  all_goals omega"
     rule_source = "\n\n".join(text for name, text in programs.items() if name in used)

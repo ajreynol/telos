@@ -1,5 +1,5 @@
 import Telos.Core.Node.ToEo
-import Telos.Core.Node.SmtTypeFast
+import Telos.Core.Node.TermTyCache
 import Telos.Core.Node.Key
 import Std.Data.HashSet
 
@@ -235,10 +235,9 @@ structure OfEoCache where
   (`TypeNode.eo`, for a datatype that of its whole block) is built once. -/
   types : Std.HashMap USize (Term × TypeNode) := {}
 
-unsafe def termAddrImpl (t : Term) : USize := ptrAddrUnsafe t
-
-/-- The address of a term in memory, for `OfEoCache.memo`. -/
-@[implemented_by termAddrImpl] opaque termAddr (t : Term) : USize
+/-- Computing a typed terminator must preserve sharing in its first element. -/
+private def readTypedNil (op : UserOp) (first : Term) : Term :=
+  typedNilOfType op (termTyCached first)
 
 /-- Reading with an `OfEoCache`. -/
 abbrev OfEoM := StateT OfEoCache Option
@@ -315,7 +314,7 @@ partial def ofEoCBody (env : List (Term × Node)) (t : Term) : OfEoM Node := do
   | .UOp UserOp.ite, [_, _, _] => app .ITE xs
   | .UOp UserOp.distinct, [l@(.Apply (.Apply _ first) _)] => do
     let cons := UserOp._at__at_TypedList_cons
-    let elems ← OfEoM.lift (eoRightAssocNilElems cons (typedNil cons first) l)
+    let elems ← OfEoM.lift (eoRightAssocNilElems cons (readTypedNil cons first) l)
     if elems.length < 2 then failure
     app .DISTINCT elems
   | .UOp UserOp.forall, [vs, body] => binder .FORALL vs body
@@ -410,7 +409,10 @@ where
     return n
   nary (k : Kind) (first : Term) : OfEoM Node := do
     let .rightAssocNil op nil := k.eoShape | failure
-    let elems ← OfEoM.lift (eoRightAssocNilElems op (nil.eval op first) t)
+    let terminator := match nil with
+      | .const v => v
+      | .typed => readTypedNil op first
+    let elems ← OfEoM.lift (eoRightAssocNilElems op terminator t)
     if elems.length < 2 then failure
     app k elems
   /-- A kind of `shapeKinds` whose shape is a spine with head `op` taking

@@ -1,5 +1,6 @@
 import Telos.Rewriter.Rules.Pattern
 import Telos.Core.Proof.Emit
+import Telos.Core.NativeEval
 
 /-!
 # Matching rule patterns
@@ -163,12 +164,11 @@ partial def Pat.instantiateList (σ : Subst) (ps : List Pat) (sym : Bool := fals
 
 end
 
-/-- The value of `a`, as the `evaluate` step proving the premise computes it
-(Logos's evaluator, run directly: this only decides whether the rule is tried;
-the certificate still has the `evaluate` step). -/
+/-- The value of `a`, computed with the same evaluator as the CPC step that
+proves the premise. -/
 def evalNode (a : Node) : Option Node :=
   Profile.time "strategy: premise evaluation" (fun _ => "") fun _ =>
-    match __run_evaluate a.toEo with
+    match (NativeEval.run a.toEo).1 with
     | .Stuck => none
     | v => Node.ofEo [] v
 

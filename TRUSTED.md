@@ -128,11 +128,10 @@ unsatisfiable input.
   where noted.
   - `Telos/Frontend/Script.lean`: `nameConsts`, the renumbering of the declared
     constants of a parsed term (`nameConstsImpl`).
-  - `Telos/Core/Node/OfEo.lean`: `termAddr`, an opaque function giving a
-    term's address, by which `Node.ofEoC` remembers the node of each subterm
-    read outside binders, within one read (`ofEoWith` empties the cache).
-    `ofEoC` is a `partial def`, about which nothing is proved; what it reads is
-    checked as the frontend's other results are.
+  - `Telos/Core/Node/TermMemo.lean` provides `termAddr`, an opaque function
+    giving a term's address. `Node.ofEoC` uses it to remember each subterm read
+    outside binders during one read. `TermMemo.find?` checks equality with the
+    retained term before reusing a result.
   - `Telos/Core/Node/Shared.lean`: `Node.rebuild`, a bottom-up rebuild of a
     node (`castMixedArith`), whose implementation also returns equal results
     as one object in memory (`rebuildImpl`).
