@@ -578,11 +578,14 @@ def eeCtx : EngineM EE.Ctx := do
   let sets := (← read).setsSolver
   let arrs := (← read).arraysSolver
   let strs := (← read).stringsSolver
+  let arith := (← read).arithSolver
   let ord := (← read).order
   let base : EE.Ctx := { congruenceKinds := fun k => UF.congruenceKind k || (arrs && Arrays.congruenceKind k) ||
                                                      (dt && DT.congruenceKind k) ||
                                                      (sets && Sets.congruenceKind k) ||
                                                      (strs && Strings.congruenceKind k),
+                         -- Arithmetic's `EqualitySolver::finishInit` registers NONLINEAR_MULT.
+                         congruenceTerm := fun t => arith && Arith.Nl.isNlMult t,
                          interpretedKinds := fun k => strs && Strings.interpretedKind k,
                          evaluate := fun t => Telos.rewrite t ord,
                          value := fun a => asg.get? ⟨a⟩, cvc5Order := (← read).cvc5Order,

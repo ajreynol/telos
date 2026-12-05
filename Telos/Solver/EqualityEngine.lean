@@ -279,6 +279,9 @@ structure EqualityEngine where
 structure Ctx where
   /-- The kinds whose applications are congruence-closed (`addFunctionKind`). -/
   congruenceKinds : Kind → Bool
+  /-- Builtin applications that share a kind in Telos, but have a separate
+  congruence-closed kind in cvc5. -/
+  congruenceTerm : Node → Bool := fun _ => false
   /-- The SAT value of an atom. -/
   value : Node → Option Bool
   /-- The theories' handling of a notification (`.newClass`, `.merge`), called
@@ -791,7 +794,9 @@ def congruenceApp (t : Node) : EEM (Option (Node × Array Node)) := do
     if (← read).congruenceKinds k && cs.size > 0 then return some (operatorNode k f, cs)
     else return none
   | .app (.kind k) cs =>
-    if k != .EQUAL && (← read).congruenceKinds k && cs.size > 0 then return some (kindOperator k, cs)
+    let ctx ← read
+    if k != .EQUAL && cs.size > 0 && (ctx.congruenceKinds k || ctx.congruenceTerm t) then
+      return some (kindOperator k, cs)
     else return none
   | .app (.indexed k is) cs =>
     if (← read).congruenceKinds k && cs.size > 0 then return some (kindOperator k is, cs)

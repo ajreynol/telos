@@ -76,6 +76,26 @@ def proofText : Option String := do
 )
 "
 
+-- The equality of the factors explains the UF propagation at the input level.
+#guard
+  let script := "
+(set-logic QF_UFNIA)
+(declare-const x Int)
+(declare-const y Int)
+(declare-fun f (Int) Int)
+(assert (= x y))
+(assert (distinct (f (* x y)) (f (* x x))))
+(check-sat)
+"
+  match do
+    let sc ← readScript script
+    theoryEvents sc { simplification := some false } (viaSat := true)
+  with
+  | .ok (events, _, _) =>
+    events.endsWith "unsat\n" &&
+      (events.splitOn "\n").contains "(explain 1 (= (f (* x y)) (f (* x x))) (= x y))"
+  | .error _ => false
+
 -- A cached rewrite can be reused inside its scope and must be re-emitted after the pop.
 #guard
   let t := Node.notNode Node.mkTrue
