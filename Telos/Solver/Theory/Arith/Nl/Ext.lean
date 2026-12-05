@@ -226,7 +226,7 @@ def liftModel (x : ModelM α) : NlM α := do
   modify fun s => { s with model := m }
   return a
 
-def rw (t : Node) : NlM Node := return Telos.rewrite t (← read).order
+def rw (t : Node) : NlM Node := do liftModel (NlModel.rwAt t (← read).order)
 def absValue (n : Node) : NlM Node := liftModel (NlModel.abstractValue n)
 def concValue (n : Node) : NlM Node := liftModel (NlModel.concreteValue n)
 
@@ -1280,7 +1280,8 @@ def checkFullEffort (vals : Array (Node × Rat)) (termSet : Std.HashSet Key) :
   let sat ← modelBasedRefinement termSet
   if !sat then return none
   let vals' ← liftModel (NlModel.repair vals)
-  modify fun s => { s with model := NlModel.reset o (vals'.map fun (n, q) => (n, mkConstOf n q)) }
+  let repaired := NlModel.reset o (vals'.map fun (n, q) => (n, mkConstOf n q))
+  modify fun s => { s with model := { repaired with rewrites := s.model.rewrites } }
   -- shared terms that the repair made equal must be split on
   let mut post : Array (Node × Array Node) := #[]
   let mut factorsSplit : Std.HashSet Key := {}

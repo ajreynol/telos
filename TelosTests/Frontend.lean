@@ -76,6 +76,22 @@ def proofText : Option String := do
 )
 "
 
+-- A cached rewrite can be reused inside its scope and must be re-emitted after the pop.
+#guard
+  let t := Node.notNode Node.mkTrue
+  let r := rewriteCert t
+  let emit : Proof.EmitM Bool := do
+    let _ ← Proof.push ⟨.refl, [.node Node.mkTrue], [], .assume⟩
+    let first ← Proof.emitChain r.2
+    let reused ← Proof.emitChain r.2
+    let fact ← Proof.closeChain t first
+    let _ ← Proof.push ⟨.scope, [], [fact], .pop⟩
+    let rebuilt ← Proof.emitChain r.2
+    return !first.isEmpty && first == reused && first != rebuilt
+  match emit.run { rewriteFacts := some {} } with
+  | .ok (reused, st) => reused && (Proof.checkProof st.steps (eqFormula t r.1)).isOk
+  | .error _ => false
+
 -- Each binder's first candidates fail independently. The model evaluator can
 -- reject that partial assignment before trying candidates for later binders.
 private def quantifiedWitness : Node :=

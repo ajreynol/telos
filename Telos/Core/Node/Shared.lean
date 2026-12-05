@@ -23,13 +23,18 @@ partial def rebuild (f : Op → Array Node → Node) (n : Node) : Node :=
   | .app op cs => f op (cs.map (rebuild f))
   | n => n
 
+private unsafe def addrImpl (n : Node) : USize := ptrAddrUnsafe n
+
+/-- The address of a node in memory, for caches that retain the original node. -/
+@[implemented_by addrImpl] opaque addr (n : Node) : USize
+
 unsafe def rebuildImpl (f : Op → Array Node → Node) (n : Node) : Node :=
   (go n).run' ({}, {})
 where
   go (n : Node) : StateM (Std.HashMap USize Node × Std.HashMap Key Node) Node := do
     match n with
     | .app op cs =>
-      let k := ptrAddrUnsafe n
+      let k := n.addr
       if let some r := (← get).1[k]? then return r
       let r := f op (← cs.mapM go)
       let r := match (← get).2[(⟨r⟩ : Key)]? with

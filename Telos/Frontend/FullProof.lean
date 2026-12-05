@@ -492,7 +492,7 @@ def fullSteps (sc : Script) (u : Preprocess.UserOptions) (out : List Node) (r : 
     if st.steps.size == 0 || q + 1 != st.steps.size then
       let _ ← push ⟨.reordering, [.node Node.mkFalse], [q], .step⟩
     return db
-  let (db, st) ← act.run {}
+  let (db, st) ← act.run { rewriteFacts := some {} }
   -- the clauses' conclusions, as telos has them (stated with `conclusions`)
   let concls := db.foldl (fun m d => m.insert d.pos (clauseNode d.lits)) {}
   return (st.steps, as.length, concls)

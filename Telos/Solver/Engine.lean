@@ -2228,7 +2228,8 @@ def withNl (x : Arith.Nl.NlM α) : EngineM α := do
   let ctx ← nlCtx
   let st ← modifyGet fun s => (s.nl, { s with nl := {} })
   let (a, st) := (x.run ctx).run st
-  modify fun s => { s with nl := st }
+  -- The next call can have a different node order after more terms are registered.
+  modify fun s => { s with nl := { st with model := { st.model with rewrites := {} } } }
   return a
 
 /-- `TheoryInferenceManager::lemma` of a lemma of the nonlinear extension:

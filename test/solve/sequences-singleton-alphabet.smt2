@@ -1,0 +1,7 @@
+(set-logic ALL)
+(declare-datatype Atom ((atom)))
+(declare-const d (Seq Atom))
+(assert (= (seq.len d) 3))
+(assert (= (seq.len (seq.extract d 0 1)) 1))
+(assert (= (seq.len (seq.extract d 1 1)) 1))
+(check-sat)

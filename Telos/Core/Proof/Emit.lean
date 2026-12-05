@@ -1,3 +1,4 @@
+import Init.Data.Array.BinSearch
 import Telos.Core.Certified
 import Telos.Core.RuleNames
 import Telos.Core.Proof.Eunoia
@@ -39,8 +40,7 @@ inductive StepKind where
   deriving DecidableEq, Inhabited
 
 /-- An argument of a proof step: a Logos term, or a node, kept as a node so
-that a large shared term is translated (`Node.toEo`, a tree) only when the proof
-is checked, and is printed with its shared subterms defined once
+it can be printed with its shared subterms defined once
 (`Telos/Core/Proof/Shared.lean`). -/
 inductive PArg where
   | term (t : Term)
@@ -65,6 +65,8 @@ structure Step where
 structure EmitState where
   steps : Array Step := #[]
   stack : Array Nat := #[]
+  /-- When enabled, previously emitted chains, keyed by their equation. -/
+  rewriteFacts : Option (Std.HashMap (Key × Key) (Array Nat)) := none
 
 abbrev EmitM := StateT EmitState (Except String)
 
@@ -79,7 +81,7 @@ def push (s : Step) : EmitM Nat := modifyGet fun st =>
       | some k => st.stack.take (st.stack.size - 1 - k)
       | none => st.stack
     | _ => st.stack
-  (i, { steps := st.steps.push s, stack := stack.push i : EmitState })
+  (i, { st with steps := st.steps.push s, stack := stack.push i })
 
 def argList : CArgList → List PArg
   | .nil => []
@@ -154,8 +156,25 @@ def Ext.none : Ext where
 def timedE {α : Type} (key : String) (act : EmitM α) : EmitM α :=
   fun s => Profile.time "emit" (fun _ => key) fun _ => act s
 
-/-- The positions of a chain of facts proving `(= n m)`. -/
+mutual
+
+/-- The positions of a chain of facts proving `(= n m)`. Reuse a chain
+only while every fact in it is still on the proof stack. -/
 partial def emitChainWith (X : Ext) : {n m : Node} → Certified n m → EmitM (Array Nat)
+  | _, _, .refl _ => pure #[]
+  | n, m, c => do
+    let enabled ← modifyGet fun s => (s.rewriteFacts.isSome, s)
+    if !enabled then return ← emitChainSteps X c
+    let key : Key × Key := (⟨n⟩, ⟨m⟩)
+    let cached ← modifyGet fun s =>
+      (s.rewriteFacts.bind fun facts => (facts.get? key).filter
+        (·.all fun i => s.stack.binSearchContains i (· < ·)), s)
+    if let some chain := cached then return chain
+    let chain ← emitChainSteps X c
+    modify fun s => { s with rewriteFacts := s.rewriteFacts.map (·.insert key chain) }
+    return chain
+
+private partial def emitChainSteps (X : Ext) : {n m : Node} → Certified n m → EmitM (Array Nat)
   | _, _, .refl _ => pure #[]
   | _, _, .step cs _ rest => do
     let p ← emitCmds cs
@@ -236,6 +255,8 @@ partial def emitChainWith (X : Ext) : {n m : Node} → Certified n m → EmitM (
         let e ← closeChain body ch
         some <$> congStep (.app (.kind k) ⟨vs :: body :: pats⟩) (.kind k) [e]
     return p.toArray ++ (← emitChainWith X rest)
+
+end
 
 /-- The positions of a chain of facts proving `(= n m)`, for a chain of
 CPC-checked and static steps. -/

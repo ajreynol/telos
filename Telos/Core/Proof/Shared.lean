@@ -2,6 +2,7 @@ import Std.Data.HashMap
 import Std.Data.HashSet
 import Telos.Core.Proof.Emit
 import Telos.Core.Node.OfEo
+import Telos.Core.Node.Shared
 
 /-!
 # Printing large proofs with shared terms
@@ -19,11 +20,9 @@ contains no bound variable (a definition is outside the binders). Its body is
 printed with its defined children as their names: the children are replaced by
 constants `Term.UConst` of the name, which the printer writes as the name.
 
-The arguments that are Logos terms (those of the rewriter's certified steps,
-which `Node.toEo` built as trees) are read back as nodes (`Node.ofEo`) when they
-translate back to the same term, so that they are shared too; every node is
-interned (`intern`), so that equal subterms are the same in memory and compare
-in constant time.
+Arguments that are Logos terms are read back as nodes (`Node.ofEo`) when they
+translate back to the same term. Nodes are interned from the leaves up, so
+equal subterms share a representative before their parents are compared.
 
 The steps are printed without their conclusions, which the checker computes
 (Ethos and Logos accept `(step @p :rule …)`), so printing needs no checking.
@@ -45,21 +44,31 @@ partial def hasBound (n : Node) : StateM (Std.HashMap Key Bool) Bool := do
   modify (·.insert ⟨n⟩ b)
   return b
 
-/-- `n` with equal subterms made the same in memory, by a table of the nodes
-seen so far. -/
-partial def intern (n : Node) : StateM (Std.HashMap Key Node) Node := do
-  if let some m := (← get).get? ⟨n⟩ then return m
-  let n' ← match n with
+structure InternState where
+  nodes : Std.HashMap Key Node := {}
+  /-- Keep the source nodes alive for as long as their addresses are cached. -/
+  seen : Std.HashMap USize (Node × Node) := {}
+
+/-- Intern the children before looking up their parent, and visit each
+original node only once. -/
+partial def intern (n : Node) : StateM InternState Node := do
+  let addr := n.addr
+  if let some (_, m) := (← get).seen.get? addr then return m
+  let rebuilt ← match n with
     | .app op cs => pure (.app op (← cs.mapM intern))
     | .skolem id cs => pure (.skolem id (← cs.mapM intern))
     | _ => pure n
-  match (← get).get? ⟨n'⟩ with
-  | some m => return m
-  | none => modify (·.insert ⟨n'⟩ n'); return n'
+  let m ← modifyGet fun s =>
+    let key : Key := ⟨rebuilt⟩
+    let (m, nodes) := match s.nodes.get? key with
+      | some m => (m, s.nodes)
+      | none => (rebuilt, s.nodes.insert key rebuilt)
+    (m, { nodes, seen := s.seen.insert addr (n, m) })
+  return m
 
 /-- An argument as an interned node when possible: a node, or a Logos term
 that `Node.ofEo` reads back exactly. -/
-def internArg (a : PArg) : StateM (Std.HashMap Key Node) PArg := do
+def internArg (a : PArg) : StateM InternState PArg := do
   match a with
   | .node n => return .node (← intern n)
   | .term t =>
@@ -132,7 +141,7 @@ def renderShared (N : Eunoia.Names) (decls : List String) (steps : Array Step) (
   let ((goal, steps), _) := Profile.time "print" (fun _ => "intern") fun _ => (do
       let g ← intern (Node.mkNode .EQUAL #[t, s])
       let ss ← steps.mapM fun st => do return { st with args := ← st.args.mapM internArg }
-      return (g, ss) : StateM (Std.HashMap Key Node) _).run {}
+      return (g, ss) : StateM InternState _).run {}
   let roots := #[goal] ++ steps.flatMap fun st => st.args.toArray.filterMap fun
     | .node n => some n
     | .term _ => none
@@ -176,7 +185,7 @@ def renderRefutation (N : Eunoia.Names) (decls : List String) (steps : Array Ste
       let ss ← steps.mapM fun st => do return { st with args := ← st.args.mapM internArg }
       let cs ← concls.toList.mapM fun (i, n) => do return (i, ← intern n)
       return (ss, (cs.foldl (fun m (i, n) => m.insert i n) {} : Std.HashMap Nat Node)) :
-      StateM (Std.HashMap Key Node) _).run {}
+      StateM InternState _).run {}
   let roots := steps.flatMap (fun st => st.args.toArray.filterMap fun
     | .node n => some n
     | .term _ => none) ++ concls.toArray.map (·.2)

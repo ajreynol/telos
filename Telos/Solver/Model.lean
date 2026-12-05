@@ -1668,11 +1668,15 @@ def classValues (ee : EE.EqualityEngine) (arith : Array (Node × Rat) := #[]) : 
     match ee.nodes[r]!.typeHint.map fun T => __eo_to_smt_type T.toEo with
     | some (.Datatype s dd) => some (s, dd)
     | _ => none
-  -- the atomic sequences: of their length, of new elements if their type is
-  -- infinite, else the first sequence of elements that no class has
+  -- Atomic sequences of a given length prefer fresh values. With a finite
+  -- alphabet the available words can run out even when the classes may coincide.
   let mut seqFresh : Std.HashMap Nat MVal := {}
   let seqReps := reps.filter fun r => isSeqTy (tyOf r)
-  let mut usedSeq : Array MVal := (seqReps.filterMap (value 64 {})).toArray
+  let mut usedSeq : Array (Nat × MVal) :=
+    (seqReps.filterMap fun r => (value 64 {} r).map fun v => (r, v)).toArray
+  let seqDisequal (r s : Nat) : Bool :=
+    ((EE.areDisequal ee.nodes[r]! ee.nodes[s]! false).run {
+      congruenceKinds := fun _ => false, value := fun _ => none }).run' ee
   let mut counter := 0
   for r in seqReps do
     if !seqAtomic r then continue
@@ -1693,17 +1697,22 @@ def classValues (ee : EE.EqualityEngine) (arith : Array (Node × Rat) := #[]) : 
         if let some x := ev then es := es ++ [x]
       let sv := MVal.mkSeq E es
       seqFresh := seqFresh.insert r sv
-      usedSeq := usedSeq.push sv
+      usedSeq := usedSeq.push (r, sv)
     else
       let base := ((List.range 16).filterMap (valueAt 16 E)).eraseDups
       let m := base.length
       if m == 0 then continue
+      let mut candidate : Option MVal := none
       for k in [0 : min (m ^ (min L 20)) 4096] do
         let v := MVal.mkSeq E ((List.range L).map fun j => base[(k / m ^ j) % m]!)
-        if !usedSeq.contains v then
-          seqFresh := seqFresh.insert r v
-          usedSeq := usedSeq.push v
+        if !usedSeq.any (fun (_, u) => u == v) then
+          candidate := some v
           break
+        if candidate.isNone && !usedSeq.any (fun (s, u) => u == v && seqDisequal r s) then
+          candidate := some v
+      if let some v := candidate then
+        seqFresh := seqFresh.insert r v
+        usedSeq := usedSeq.push (r, v)
   -- the values that do not depend on fresh ones are taken
   let mut used : Array MVal := #[]
   for r in reps do
