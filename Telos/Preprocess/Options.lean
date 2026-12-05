@@ -154,6 +154,8 @@ structure UserOptions where
   cegqi : Option Bool := none
   /-- Prefer small total lengths for the input strings and sequences. -/
   stringsFmf : Bool := false
+  /-- Model-based instantiation over finite domains of uninterpreted sorts. -/
+  finiteModelFind : Bool := false
   /-- `--trace-events`: each theory-engine event printed to standard error as
   it happens (for debugging a run that does not end). -/
   traceEvents : Bool := false

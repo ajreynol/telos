@@ -1,5 +1,5 @@
 import TelosProofs.Solver.Frontend
-import TelosProofs.Solver.Model
+import TelosProofs.Solver.FiniteModel
 
 /-!
 # The solver's answers, in Logos's semantics
@@ -121,18 +121,20 @@ theorem accepts_sound {M : Solver.Model} {as : List Node} {opts : PPOptions} {pp
 /-- The saved conjunction used by the solver is the result of preprocessing
 the input assertions. -/
 theorem acceptsPrepared_sound {M : Solver.Model} {as : List Node} {opts : PPOptions} {pp : Bool} {o : NodeOrder}
-    {keepProof : Bool}
+    {keepProof finiteModelFind : Bool}
     (hb : ∀ a ∈ as, HasBoolType a.toEo)
-    (h : acceptsPrepared M as (prepareAssertions as opts pp o keepProof) = true) :
-    model_wf (Solver.toSmtModel M) ∧ TrueIn (Solver.toSmtModel M) (inputNode as).toEo := by
-  apply accepts_sound (opts := opts) (pp := pp) (o := o) hb
-  unfold acceptsPrepared prepareAssertions at h
-  split at h
-  · have ha : M.satisfies as = true := by simpa using h
-    simp [accepts, ha]
-  · rename_i hpre
-    have hpp : pp = true := by cases pp <;> simp_all
-    simpa [accepts, preprocessCert, hpp] using h
+    (h : acceptsPrepared M as (prepareAssertions as opts pp o keepProof) finiteModelFind = true) :
+    ∃ N, model_wf N ∧ TrueIn N (inputNode as).toEo := by
+  cases finiteModelFind
+  · refine ⟨Solver.toSmtModel M, accepts_sound (opts := opts) (pp := pp) (o := o) hb ?_⟩
+    simp only [acceptsPrepared, Bool.false_eq_true, ↓reduceIte, prepareAssertions] at h
+    split at h
+    · have ha : M.satisfies as = true := by simpa using h
+      simp [accepts, ha]
+    · rename_i hpre
+      have hpp : pp = true := by cases pp <;> simp_all
+      simpa [accepts, preprocessCert, hpp] using h
+  · exact ⟨Solver.finiteSmtModel M, Solver.satisfiesFinite_sound (by simpa [acceptsPrepared] using h)⟩
 
 /-- **`solveScript`'s `sat` answers are correct**: the assertions are
 satisfiable, in the Logos model of the model found. -/
@@ -148,10 +150,9 @@ theorem solveScript_sat (sc : Script) (u : UserOptions) (ee pp wp co vs te ev : 
     -- input
     have key (o : NodeOrder) (r0 : Solver.Result) (w : Solver.Unknown) :
         let pre := prepareAssertions as opts pp o wp
-        let M := Solver.buildModel r0.ee (Solver.relevantTerms r0.asserted) (Solver.freeConsts as)
-          pre.definitions as r0.arithModel r0.asserted
+        let M := answerModel r0 as pre u.finiteModelFind
         (if r0.answer != .sat then r0 else
-          if acceptsPrepared M as pre then { r0 with model := some M } else rejectModel r0 w).answer = .sat →
+          if acceptsPrepared M as pre u.finiteModelFind then { r0 with model := some M } else rejectModel r0 w).answer = .sat →
           ∃ M, model_wf M ∧ TrueIn M (inputNode as).toEo := by
       dsimp only
       intro hs
@@ -160,7 +161,7 @@ theorem solveScript_sat (sc : Script) (u : UserOptions) (ee pp wp co vs te ev : 
         simp [hs] at hne
       · split at hs
         · rename_i hsat
-          exact ⟨_, acceptsPrepared_sound hb hsat⟩
+          exact acceptsPrepared_sound hb hsat
         · rw [rejectModel_answer] at hs
           cases hs
     split at h

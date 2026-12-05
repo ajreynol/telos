@@ -13,7 +13,7 @@ import Telos.Solver.Theory.StringsSolver
 import Telos.Solver.Theory.Quantifiers
 import Telos.Solver.EqBuild
 import Telos.Solver.Explain
-import Telos.Solver.Model
+import Telos.Solver.FiniteModel
 import Telos.Solver.Cnf
 import Telos.Solver.SatProof
 import Telos.Solver.DtLemma
@@ -188,6 +188,8 @@ structure Config where
   cegqi : Option Bool := none
   /-- The string length decision strategy (`--strings-fmf`). -/
   stringsFmf : Bool := false
+  /-- Finite uninterpreted-sort models and last-call instantiation. -/
+  finiteModelFind : Bool := false
   /-- The SAT solver's decision mode. -/
   decision : Decision.Mode := .internal
   /-- The declared constants, by their order of declaration (cvc5's node ids). -/
@@ -1292,12 +1294,22 @@ def quantCtx : EngineM Quant.Ctx := do
     return out
   let model := modelThunk s
   let value (t : Node) : Option MVal := modelEval ee model.get.1 model.get.2 t
+  let finiteModel := if c.finiteModelFind && c.satMode then some <| Thunk.mk fun _ =>
+    let vals := classValues ee #[] true
+    let inputs := s.asserted.toList
+    let model := buildFiniteModel ee vals (freeConsts inputs) [] inputs s.asserted
+    let elements := (List.range ee.nodes.size).filterMap fun i =>
+      if ee.isInternal[i]! || EE.find ee i != i then none else
+        (vals.get? i).map fun v => (ee.nodes[i]!, v)
+    (model, elements.toArray)
+    else none
   return { modelInt := fun t => match value t with
              | some (.int i) => some i
              | _ => none
            modelBool := fun t => match value t with
              | some (.bool b) => some b
              | _ => none
+           finiteModel
            modelConst := fun t => do constOfValue (← t.typeHint) (← value t)
            factsOf := fun
              | .THEORY_ARITH => s.arithFacts

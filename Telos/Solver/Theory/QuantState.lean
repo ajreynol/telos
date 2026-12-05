@@ -6,6 +6,7 @@ import Telos.Core.Node.NodeOrder
 import Telos.Solver.Event
 import Telos.Rewriter.Rewriter
 import Telos.Preprocess.Options
+import Telos.Solver.FiniteModel
 
 /-!
 # The state of the quantifiers engine
@@ -58,6 +59,8 @@ structure Ctx where
   /-- The model at last call: the value of an integer term, and of a formula. -/
   modelInt : Node → Option Int := fun _ => none
   modelBool : Node → Option Bool := fun _ => none
+  /-- The finite candidate model and the ground representatives of its elements. -/
+  finiteModel : Option (Thunk (Model × Array (Node × MVal))) := none
   /-- The value of a term in the model, as a constant. -/
   modelConst : Node → Option Node := fun _ => none
   /-- The facts asserted to a theory. -/

@@ -170,7 +170,8 @@ bit-vectors and arrays, which have no solver, are opaque there: they make a
 `sat` `unknown`, and an `unsat` stands with its certificate. -/
 def useSat (cfg : Solver.Config) (out : List Node) (viaSat : Bool) : Bool :=
   viaSat || cfg.arithSolver || cfg.setsSolver || cfg.stringsSolver ||
-    (cfg.quantSolver && cfg.cegqi == some true) || (literalsOf out matches .error _)
+    (cfg.quantSolver && (cfg.cegqi == some true || cfg.finiteModelFind)) ||
+    (literalsOf out matches .error _)
 
 /-- cvc5's node ids, approximated, for the rewriter (`inputOrder`) when
 imitating cvc5's order; else the structural order. -/
@@ -287,8 +288,18 @@ def accepts (M : Solver.Model) (as : List Node) (opts : Preprocess.PPOptions) (p
   M.satisfies as || (preprocess && M.satisfies [(Preprocess.preprocessCert as opts o).1])
 
 /-- Check the input first, with the saved preprocessing result as a fallback. -/
-def acceptsPrepared (M : Solver.Model) (as : List Node) (pre : PreparedAssertions) : Bool :=
-  M.satisfies as || pre.conjunction.any (fun p => M.satisfies [p])
+def acceptsPrepared (M : Solver.Model) (as : List Node) (pre : PreparedAssertions)
+    (finiteModelFind : Bool := false) : Bool :=
+  if finiteModelFind then M.satisfiesFinite as
+  else M.satisfies as || pre.conjunction.any (fun p => M.satisfies [p])
+
+def answerModel (r : Solver.Result) (as : List Node) (pre : PreparedAssertions)
+    (finiteModelFind : Bool) : Solver.Model :=
+  let syms := freeConsts as
+  if finiteModelFind then
+    buildFiniteModel r.ee (classValues r.ee #[] true) syms pre.definitions as r.asserted
+  else
+    buildModel r.ee (relevantTerms r.asserted) syms pre.definitions as r.arithModel r.asserted
 
 /-- Solve the assertions of `sc` and project the preprocessing outputs and the
 engine's result. A conjunction of literals goes to the engine alone
@@ -318,6 +329,7 @@ def solveScriptWith {α : Type} (finish : PreparedAssertions → Solver.Result �
                                 enumInst := u.enumInst, enumInstSum := u.enumInstSum,
                                 quantDsplit := u.quantDsplit,
                                 cegqi := u.cegqi, stringsFmf := u.stringsFmf,
+                                finiteModelFind := u.finiteModelFind,
                                 decision := Solver.decisionModeOf (sc.logic.getD "ALL") (u.decision <|> sc.decision),
                                 declOrder := (sc.symbols.flatMap (·.names)).zipIdx.foldl
                                   (fun m (x, i) => m.insert x i) {} }
@@ -330,9 +342,8 @@ def solveScriptWith {α : Type} (finish : PreparedAssertions → Solver.Result �
       Solver.runSat cfg out else r)
   -- a `sat` stands only if its model satisfies the input assertions
   let r := if r.answer != .sat then r else
-    let M := buildModel r.ee (relevantTerms r.asserted) (freeConsts as) pre.definitions as
-      r.arithModel r.asserted
-    if acceptsPrepared M as pre then { r with model := some M }
+    let M := answerModel r as pre u.finiteModelFind
+    if acceptsPrepared M as pre u.finiteModelFind then { r with model := some M }
     else rejectModel r (rejectionWhy sc.dtNames r M as out)
   return finish pre r
 

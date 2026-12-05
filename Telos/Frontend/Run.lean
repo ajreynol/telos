@@ -111,7 +111,7 @@ def runScript (sc : Script) (o : RunOptions) : RunOutput := Id.run do
         | some r =>
           match r.answer, r.model with
           | .sat, some M =>
-            match printValues sc M ts with
+            match printValues sc M ts o.pp.finiteModelFind with
             | .ok s => res := res.print s
             | .error e => res := res.error e
           | _, _ => res := res.error "cannot get value unless after a SAT response"

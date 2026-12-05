@@ -1,4 +1,4 @@
-import Telos.Solver.Model
+import Telos.Solver.FiniteModel
 import Telos.Frontend.Script
 
 /-!
@@ -170,6 +170,7 @@ def defaultOf (T : TypeNode) : Option MVal := defaultValue (tyS T)
 
 /-- The values of the uninterpreted sort `s` that occur in the model. -/
 partial def uvalsOf (M : Model) (s : Nat) : List Nat :=
+  if M.usortElements.contains s then M.sortElements s else
   let rec go (v : MVal) : List Nat := match v with
     | .uval s' i => if s' == s then [i] else []
     | .app f a => go f ++ go a
@@ -224,13 +225,15 @@ def printModel (sc : Script) (M : Model) : String := Id.run do
   return "\n".intercalate lines.toList
 
 /-- **The values of terms, as cvc5's `get-value` prints them**: `((t v) …)`. -/
-def printValues (sc : Script) (M : Model) (ts : List Query) : Except String String := do
+def printValues (sc : Script) (M : Model) (ts : List Query)
+    (finiteModelFind : Bool := false) : Except String String := do
   let C := PrintCtx.of sc M
   let mut out : Array String := #[]
   for q in ts do
     let t ← q.node
     let some T := t.getType | throw s!"a term without a type: {q.source}"
-    let some v := M.eval t | throw s!"a term the model does not evaluate: {q.source}"
+    let v := if finiteModelFind then M.evalFinite [] Model.fuel t else M.eval t
+    let some v := v | throw s!"a term the model does not evaluate: {q.source}"
     out := out.push s!"({q.source} {valueStr C T v})"
   return "(" ++ " ".intercalate out.toList ++ ")"
 

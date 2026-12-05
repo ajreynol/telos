@@ -2631,10 +2631,10 @@ theorem typedNil_cons (x : Term) :
   · exact Or.inl rfl
   · exact Or.inr ⟨_, rfl⟩
 
-theorem eval_pairs (M : Model) (T : Term) (s : SmtTerm) (sv : MVal)
-    (hs : __smtx_model_eval (toSmtModelE M env) s = toVal sv) (hsr : sv.isRe = false) : ∀ (xs : List Term) (vs : List MVal),
-    List.Forall₂ (fun x v => __smtx_model_eval (toSmtModelE M env) (__eo_to_smt x) = toVal v) xs vs →
-    __smtx_model_eval (toSmtModelE M env)
+theorem eval_pairs (N : SmtModel) (T : Term) (s : SmtTerm) (sv : MVal)
+    (hs : __smtx_model_eval N s = toVal sv) (hsr : sv.isRe = false) : ∀ (xs : List Term) (vs : List MVal),
+    List.Forall₂ (fun x v => __smtx_model_eval N (__eo_to_smt x) = toVal v) xs vs →
+    __smtx_model_eval N
         (__eo_to_smt_distinct_pairs s (tl (Term.Apply (Term.UOp UserOp._at__at_TypedList_nil) T) xs)) =
       SmtValue.Boolean (vs.all fun w => !(sv.veq w))
   | [], [], .nil => by
@@ -2643,15 +2643,15 @@ theorem eval_pairs (M : Model) (T : Term) (s : SmtTerm) (sv : MVal)
   | x :: xs, v :: vs, .cons hx hr => by
     simp only [tl, eoRightAssocNil, eoApp2, __eo_to_smt_distinct_pairs]
     rw [eval_and, eval_not', eval_eq', hs, hx, eval_eq_toVal _ _ hsr]
-    have := eval_pairs M T s sv hs hsr xs vs hr
+    have := eval_pairs N T s sv hs hsr xs vs hr
     simp only [tl] at this
     rw [this]
     cases hb : (sv.veq v) <;> simp [hb, __smtx_model_eval_not, __smtx_model_eval_and, native_and, native_not]
 
-theorem eval_distinct (M : Model) (T : Term) : ∀ (xs : List Term) (vs : List MVal),
-    List.Forall₂ (fun x v => __smtx_model_eval (toSmtModelE M env) (__eo_to_smt x) = toVal v) xs vs →
+theorem eval_distinct (N : SmtModel) (T : Term) : ∀ (xs : List Term) (vs : List MVal),
+    List.Forall₂ (fun x v => __smtx_model_eval N (__eo_to_smt x) = toVal v) xs vs →
     vs.any (·.isRe) = false →
-    __smtx_model_eval (toSmtModelE M env)
+    __smtx_model_eval N
         (__eo_to_smt_distinct (tl (Term.Apply (Term.UOp UserOp._at__at_TypedList_nil) T) xs)) =
       SmtValue.Boolean (Model.distinctVals vs)
   | [], [], .nil, _ => by
@@ -2660,17 +2660,17 @@ theorem eval_distinct (M : Model) (T : Term) : ∀ (xs : List Term) (vs : List M
   | x :: xs, v :: vs, .cons hx hr, hnr => by
     simp only [List.any_cons, Bool.or_eq_false_iff] at hnr
     simp only [tl, eoRightAssocNil, eoApp2, __eo_to_smt_distinct]
-    have hp := eval_pairs M T _ v hx hnr.1 xs vs hr
-    have hd := eval_distinct M T xs vs hr hnr.2
+    have hp := eval_pairs N T _ v hx hnr.1 xs vs hr
+    have hd := eval_distinct N T xs vs hr hnr.2
     simp only [tl] at hp hd
     rw [eval_and, hp, hd]
     simp [Model.distinctVals, __smtx_model_eval_and, native_and]
 
 /-- **A `distinct` has its value.** -/
-theorem distinct_sound (M : Model) {cs : Array Node} {vs : List MVal}
-    (hv : Vals M env cs.toList vs) (hty : Model.distinctTyped cs = true) (h2 : 2 ≤ vs.length)
+theorem distinct_sound_in (N : SmtModel) {cs : Array Node} {vs : List MVal}
+    (hv : ValsIn N cs.toList vs) (hty : Model.distinctTyped cs = true) (h2 : 2 ≤ vs.length)
     (hnr : vs.any (·.isRe) = false) :
-    __smtx_model_eval (toSmtModelE M env) (Node.app (.kind .DISTINCT) cs).toSmt =
+    __smtx_model_eval N (Node.app (.kind .DISTINCT) cs).toSmt =
       toVal (.bool (Model.distinctVals vs)) := by
   have hs : 2 ≤ cs.size := by have := hv.length_eq; simp at this; omega
   have hte : (Node.app (.kind .DISTINCT) cs).toEo =
@@ -2690,7 +2690,14 @@ theorem distinct_sound (M : Model) {cs : Array Node} {vs : List MVal}
   · rw [hn] at hnl
     exact absurd (by rw [__eo_to_smt_typed_list_elem_type.eq_def]) hnl
   · simp only [hn]
-    exact eval_distinct M T _ _ (vals_map hv) hnr
+    exact eval_distinct N T _ _ (vals_map hv) hnr
+
+theorem distinct_sound (M : Model) {cs : Array Node} {vs : List MVal}
+    (hv : Vals M env cs.toList vs) (hty : Model.distinctTyped cs = true) (h2 : 2 ≤ vs.length)
+    (hnr : vs.any (·.isRe) = false) :
+    __smtx_model_eval (toSmtModelE M env) (Node.app (.kind .DISTINCT) cs).toSmt =
+      toVal (.bool (Model.distinctVals vs)) :=
+  distinct_sound_in _ hv hty h2 hnr
 
 /-! ### Applications of declared functions -/
 
@@ -2751,8 +2758,8 @@ theorem eval_apply_of {g x : SmtTerm} (M : SmtModel)
   rcases hg with ⟨s, T, rfl⟩ | ⟨a, b, rfl⟩ <;> rw [__smtx_model_eval.eq_def]
 
 /-- **An application of a function value has its value.** -/
-theorem apply_sound {M : Model} {f a g : MVal} (h : M.apply f a = some g) :
-    __smtx_model_eval_apply (toSmtModelE M env) (toVal f) (toVal a) = toVal g := by
+theorem apply_sound_withDom (dom : SmtUSortDom) {M : Model} {f a g : MVal} (h : M.apply f a = some g) :
+    __smtx_model_eval_apply ({ toSmtModelE M env with usortDom := dom }) (toVal f) (toVal a) = toVal g := by
   unfold Model.apply at h
   split at h
   · cases h
@@ -2765,8 +2772,8 @@ theorem apply_sound {M : Model} {f a g : MVal} (h : M.apply f a = some g) :
       · rename_i hty
         simp only [Bool.and_eq_true, beq_iff_eq] at hty
         obtain ⟨rfl, rfl⟩ := hty
-        have e1 : __smtx_model_eval_apply (toSmtModelE M env) (toVal (.fn fid t.dom t.rng)) (toVal a) =
-            native_eval_fun_apply (toSmtModelE M env) ((fid : ℝ) + 1) t.dom t.rng (toVal a) := by
+        have e1 : __smtx_model_eval_apply ({ toSmtModelE M env with usortDom := dom }) (toVal (.fn fid t.dom t.rng)) (toVal a) =
+            native_eval_fun_apply ({ toSmtModelE M env with usortDom := dom }) ((fid : ℝ) + 1) t.dom t.rng (toVal a) := by
           have hnv := toVal_ne_notValue a (by simpa using hna)
           simp only [toVal]
           generalize toVal a = w at hnv ⊢
@@ -2795,10 +2802,10 @@ theorem apply_sound {M : Model} {f a g : MVal} (h : M.apply f a = some g) :
     · cases h
   · cases h
 
-theorem applyAll_sound {M : Model} : ∀ (vs : List MVal) (ts : List SmtTerm) (h : SmtTerm) (f r : MVal),
-    List.Forall₂ (fun t v => __smtx_model_eval (toSmtModelE M env) t = toVal v) ts vs →
+theorem applyAll_sound_withDom (dom : SmtUSortDom) {M : Model} : ∀ (vs : List MVal) (ts : List SmtTerm) (h : SmtTerm) (f r : MVal),
+    List.Forall₂ (fun t v => __smtx_model_eval ({ toSmtModelE M env with usortDom := dom }) t = toVal v) ts vs →
     ((∃ s T, h = SmtTerm.UConst s T) ∨ ∃ a b, h = SmtTerm.Apply a b) →
-    __smtx_model_eval (toSmtModelE M env) h = toVal f → M.applyAll f vs = some r → __smtx_model_eval (toSmtModelE M env) (ts.foldl SmtTerm.Apply h) = toVal r
+    __smtx_model_eval ({ toSmtModelE M env with usortDom := dom }) h = toVal f → M.applyAll f vs = some r → __smtx_model_eval ({ toSmtModelE M env with usortDom := dom }) (ts.foldl SmtTerm.Apply h) = toVal r
   | [], [], h, f, r, .nil, _, hh, ha => by
     simp only [Model.applyAll, Option.some.injEq] at ha; subst ha; exact hh
   | v :: vs, t :: ts, h, f, r, .cons ht hr, hs, hh, ha => by
@@ -2806,11 +2813,23 @@ theorem applyAll_sound {M : Model} : ∀ (vs : List MVal) (ts : List SmtTerm) (h
     split at ha
     · rename_i g hg
       simp only [List.foldl]
-      refine applyAll_sound vs ts _ g r hr (Or.inr ⟨_, _, rfl⟩) ?_ ha
+      refine applyAll_sound_withDom dom vs ts _ g r hr (Or.inr ⟨_, _, rfl⟩) ?_ ha
       show __smtx_model_eval _ _ = _
       rw [eval_apply_of _ hs, hh, ht]
-      exact apply_sound hg
+      exact apply_sound_withDom dom hg
     · cases ha
+
+theorem apply_sound {M : Model} {f a g : MVal} (h : M.apply f a = some g) :
+    __smtx_model_eval_apply (toSmtModelE M env) (toVal f) (toVal a) = toVal g :=
+  apply_sound_withDom univ h
+
+theorem applyAll_sound {M : Model} (vs : List MVal) (ts : List SmtTerm) (h : SmtTerm) (f r : MVal)
+    (hv : List.Forall₂ (fun t v => __smtx_model_eval (toSmtModelE M env) t = toVal v) ts vs)
+    (hh : (∃ s T, h = SmtTerm.UConst s T) ∨ ∃ a b, h = SmtTerm.Apply a b)
+    (hf : __smtx_model_eval (toSmtModelE M env) h = toVal f)
+    (ha : M.applyAll f vs = some r) :
+    __smtx_model_eval (toSmtModelE M env) (ts.foldl SmtTerm.Apply h) = toVal r :=
+  applyAll_sound_withDom univ vs ts h f r hv hh hf ha
 
 /-! ### Datatypes -/
 
@@ -3646,13 +3665,19 @@ theorem ev_sound (M : Model) : ∀ n, EvOk M n
       exact ⟨memoOk_insert hS1 hv1, hv1⟩
 
 omit [LogosFacts] in
-theorem eval_andChain_true (M : Model) : ∀ (xs : List Term),
-    (∀ x ∈ xs, __smtx_model_eval (toSmtModel M) (__eo_to_smt x) = SmtValue.Boolean true) →
-    __smtx_model_eval (toSmtModel M) (__eo_to_smt (andChain xs)) = SmtValue.Boolean true
+theorem eval_andChain_true_in (N : SmtModel) : ∀ (xs : List Term),
+    (∀ x ∈ xs, __smtx_model_eval N (__eo_to_smt x) = SmtValue.Boolean true) →
+    __smtx_model_eval N (__eo_to_smt (andChain xs)) = SmtValue.Boolean true
   | [], _ => eval_true _
   | x :: xs, h => by
-    rw [toSmt_andChain_cons, eval_and, h x (by simp), eval_andChain_true M xs (fun y hy => h y (by simp [hy]))]
+    rw [toSmt_andChain_cons, eval_and, h x (by simp), eval_andChain_true_in N xs (fun y hy => h y (by simp [hy]))]
     rfl
+
+omit [LogosFacts] in
+theorem eval_andChain_true (M : Model) (xs : List Term)
+    (h : ∀ x ∈ xs, __smtx_model_eval (toSmtModel M) (__eo_to_smt x) = SmtValue.Boolean true) :
+    __smtx_model_eval (toSmtModel M) (__eo_to_smt (andChain xs)) = SmtValue.Boolean true :=
+  eval_andChain_true_in (toSmtModel M) xs h
 
 omit [LogosFacts] in
 theorem vals_true {M : Model} : ∀ {l : List Node} {vs : List MVal}, Vals M [] l vs →

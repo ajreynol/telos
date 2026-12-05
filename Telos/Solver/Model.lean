@@ -361,6 +361,9 @@ structure Model where
   the values of selectors applied to the wrong constructor
   (`native_wrong_apply_sel_id`). -/
   others : Array (native_String × SmtType × MVal) := #[]
+  /-- In a finite model certificate, the elements of each uninterpreted sort
+  besides its default element `0`. -/
+  usortElements : Std.HashMap Nat (List Nat) := {}
   deriving Inhabited
 
 namespace Model
@@ -865,7 +868,7 @@ private def witnessLevels (vs : Array Node) (body : Node) : WitnessLevels :=
     match v with | .boundVar x _ => m.insert x (i + 1) | _ => m) {}
   ((witnessLevelsM binders body).run {}).2
 
-private def boolValue : Option MVal → Option Bool
+def boolValue : Option MVal → Option Bool
   | some (.bool b) => some b
   | _ => none
 
@@ -1349,10 +1352,20 @@ class of a datatype with a constructor term has the constructor applied to the
 values of its arguments' classes; one with none (the theory did not need to
 split it) a value of its own, distinct from the others', whose constructor is
 not one its testers exclude; the others as `classValue`. -/
-def classValues (ee : EE.EqualityEngine) (arith : Array (Node × Rat) := #[]) : Std.HashMap Nat MVal := Id.run do
+def classValues (ee : EE.EqualityEngine) (arith : Array (Node × Rat) := #[])
+    (finiteSorts : Bool := false) : Std.HashMap Nat MVal := Id.run do
   let n := ee.nodes.size
   let find (i : Nat) := EE.find ee i
   let id? (t : Node) : Option Nat := (ee.nodeIds.get? ⟨t⟩).map find
+  let mut sortValues : Std.HashMap Nat MVal := {}
+  if finiteSorts then
+    let mut sizes : Std.HashMap Nat Nat := {}
+    for i in [0:n] do
+      if ee.isInternal[i]! || find i != i then continue
+      if let some (.sort s) := ee.nodes[i]!.typeHint then
+        let j := sizes.getD s 0
+        sizes := sizes.insert s (j + 1)
+        sortValues := sortValues.insert i (.uval s j)
   -- the value of an arithmetic class: of a numeral in it, or of a term the
   -- arithmetic solver has a value of
   let arithVals : Std.HashMap Key Rat := arith.foldl (fun m (t, q) => m.insert ⟨t⟩ q) {}
@@ -1662,7 +1675,9 @@ def classValues (ee : EE.EqualityEngine) (arith : Array (Node × Rat) := #[]) : 
               let iv ← value fuel fresh jc
               let rv ← value fuel fresh rc
               pure (MVal.astore acc iv rv)
-        | _ => classValue ee r
+        | _ =>
+          if finiteSorts then (sortValues.get? r).orElse fun _ => classValue ee r
+          else classValue ee r
   let reps := (List.range n).filter fun i => !ee.isInternal[i]! && find i == i
   let dtRep (r : Nat) : Option (native_String × SmtDatatypeDecl) :=
     match ee.nodes[r]!.typeHint.map fun T => __eo_to_smt_type T.toEo with
@@ -1809,11 +1824,11 @@ partial def relevantTerms (asserted : Array Node) : Std.HashSet Key :=
 and the definitions `defs` (`x := t`) of the variables solved by
 preprocessing, in order; the Boolean variables the equality engine does not
 have get their values from the literals `asserted` (the SAT solver's). -/
-def buildModel (ee : EE.EqualityEngine) (relevant : Std.HashSet Key) (syms : List Node)
+def buildModelWithValues (ee : EE.EqualityEngine) (vals : Std.HashMap Nat MVal)
+    (relevant : Std.HashSet Key) (syms : List Node)
     (defs : List (Node × Node)) (inputs : List Node)
-    (arith : Array (Node × Rat) := #[]) (asserted : Array Node := #[]) : Model := Id.run do
+    (arith : Array (Node × Rat)) (asserted : Array Node) : Model := Id.run do
   let mut b : Builder := {}
-  let vals := classValues ee arith
   let valOf (t : Node) : Option MVal := (ee.nodeIds.get? ⟨t⟩).bind fun j => vals.get? (EE.find ee j)
   -- the functions of the wrong applications of selectors: their keys
   let mut wrong : Array (String × native_String × SmtType) := #[]
@@ -1906,6 +1921,11 @@ def buildModel (ee : EE.EqualityEngine) (relevant : Std.HashSet Key) (syms : Lis
       if (b.model.const name T).isNone then
         if let some v := defaultValue (tyS T) then b := setConst name T v b
   return b.model
+
+def buildModel (ee : EE.EqualityEngine) (relevant : Std.HashSet Key) (syms : List Node)
+    (defs : List (Node × Node)) (inputs : List Node)
+    (arith : Array (Node × Rat) := #[]) (asserted : Array Node := #[]) : Model :=
+  buildModelWithValues ee (classValues ee arith) relevant syms defs inputs arith asserted
 
 /-- The free constants of nodes. -/
 partial def freeConsts (ns : List Node) : List Node :=

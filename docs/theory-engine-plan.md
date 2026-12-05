@@ -2009,6 +2009,14 @@ earlier (E-matching's multi-triggers on `seq-solved-enum`; cvc5's variable
 expansion of a datatype bound to one constructor, `--dt-var-exp-quant`, on
 `cee-event-wrong-sat`, which telos then solves in 29 s, cvc5 at once).
 
+Step 5: `--finite-model-find` for quantified UF. The model checker enumerates
+the declared domains of uninterpreted sorts and both Boolean values. Its
+soundness theorem interprets those domains through Logos's `SmtModel.usortDom`.
+At last call the quantifier engine tries a model of the current equality
+classes and sends a certified instance for a counterexample tuple. cvc5's
+UF cardinality decisions and bounded quantification (`--fmf-bound`) are
+later steps.
+
 Steps, each with its fuzz generator, events and certificates:
 1. the engine's skeleton, skolemization, the instantiation manager, the term
    database, conflict-based instantiation (UF);

@@ -265,14 +265,50 @@ partial def exhaustiveInstantiate (rd : Round) (q : Node) : EM (Nat × Bool × R
       return (if ok then 1 else 0, true, rd)
   go rd 0 #[]
 
-/-- `ModelEngine::check`: the bounded formulas, in the order of relevance;
-whether every asserted formula is one of them, completely instantiated. -/
+private def finiteCounterexamples (M : Model) (reps : Array (Node × MVal))
+    (body : Node) (vars : List Node) (env : Model.Env) (terms : Array Node)
+    (tryInst : Array Node → StateT Round EM Bool) : StateT Round EM Bool := do
+  match vars with
+  | [] =>
+    if M.evalFinite env Model.fuel body == some (.bool false) then tryInst terms else pure false
+  | .boundVar x T :: tail =>
+    let ty := tyS T
+    let values : Array (Node × MVal) := match ty with
+      | .Bool => #[(Node.mkFalse, .bool false), (Node.mkTrue, .bool true)]
+      | .USort s =>
+        let vals := reps.filter fun (_, v) => v.ty == ty
+        if vals.isEmpty then #[(.var s!"@ground_term.{T.toSmtLib}" T, .uval s 0)] else vals
+      | _ => #[]
+    for (term, v) in values do
+      if ← finiteCounterexamples M reps body tail ((SmtEval.native_string_lit x, ty, v) :: env)
+          (terms.push term) tryInst then return true
+    return false
+  | _ :: _ => return false
+
+/-- `ModelEngine::check`: check candidate finite domains and bounded integer
+ranges, adding a quantifier instance when its body is false in the model. -/
 def modelEngineCheck (rd : Round) : EM (Bool × Round) := do
   let mut rd := rd
   let mut complete := true
   let en ← get
+  let finiteModel := (← ectx).finiteModel
   for q in ← allOrderedAsserted do
     if en.inactiveQuants.contains ⟨q⟩ then continue
+    if let some fmf := finiteModel then
+      let (model, reps) := fmf.get
+      match model.evalFinite [] Model.fuel q with
+      | some (.bool true) => continue
+      | some (.bool false) =>
+        let (added, rd') ← (finiteCounterexamples model reps (quantBody q) (quantVars q).toList [] #[]
+          fun terms => do
+            let (added, rd') ← liftM (addInstantiation (← getThe Round) q terms "QUANTIFIERS_INST_FMF_EXH")
+            set rd'
+            return added).run rd
+        rd := rd'
+        complete := false
+        if added then break
+        continue
+      | _ => pure ()
     -- (complete for those it owns, if each got an instance)
     if en.doCbqi.get? ⟨q⟩ == some true then
       if en.cegIncomplete then complete := false
@@ -301,7 +337,8 @@ def check (e : Effort) (needCheck : Bool) (allTerms : Array Node) : EM Unit := d
   let qcfNeeds := anyAsserted && !st.conflictInst && e == .full && !c.pureArith
   -- E-matching (`getInstWhenNeedsCheck`, `inst-when=full-last-call`, with
   -- `d_instWhenPhase` 3)
-  let emNeeds := anyAsserted && ((e == .full && st.ierCounter % 3 != 0 && !c.pureArith) || e == .lastCall)
+  let emNeeds := c.finiteModel.isNone && anyAsserted &&
+    ((e == .full && st.ierCounter % 3 != 0 && !c.pureArith) || e == .lastCall)
   let splitNeeds := e != .standard && !en.dsplit.candidates.isEmpty
   let needs := anyAsserted && (e == .lastCall || qcfNeeds || emNeeds || splitNeeds)
   if needs then
