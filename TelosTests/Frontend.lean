@@ -54,6 +54,17 @@ def results : Option (List (Except String String × Bool)) := do
 -- Every supported query has a proof that Logos accepts.
 #guard (results.map fun rs => rs.map (·.2)) == some [true, true, true, true, true, true, true, true, true]
 
+-- A failed read can release the derived cache and still reuse the declared constants.
+#guard
+  let x := Node.var "x" .boolean
+  let t := x.toEo
+  let cache : Node.OfEoCache := { consts := ({} : Std.HashMap Nat Node).insert (constId "x") x }
+  let (first, cache) := Node.ofEoWith cache [] t (keepCacheOnError := false)
+  let (failed, cache) := Node.ofEoWith cache [] .Stuck (keepCacheOnError := false)
+  first == some x && failed.isNone && cache.interned.isEmpty &&
+    cache.consts[constId "x"]? == some x &&
+    (Node.ofEoWith cache [] t (keepCacheOnError := false)).1 == some x
+
 /-- A proof, as printed. -/
 def proofText : Option String := do
   let sc ← (readScript script).toOption

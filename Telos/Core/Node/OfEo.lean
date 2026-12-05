@@ -444,11 +444,15 @@ def ofEoEnv (env : List Node) : List (Term × Node) :=
       | _ => acc) ({}, #[])).2
   vs.toList.map fun v => (v.toEo, v)
 
-/-- `ofEo` with the cache `c`, and the cache after (unchanged if it fails). -/
-def ofEoWith (c : OfEoCache) (env : List Node) (t : Term) : Option Node × OfEoCache :=
+/-- `ofEo` with the cache `c`, returning the updated cache.
+With `keepCacheOnError := false`, a failed read retains only the declared
+constants. This lets a script update its cache in place when it owns it. -/
+def ofEoWith (c : OfEoCache) (env : List Node) (t : Term) (keepCacheOnError : Bool := true) :
+    Option Node × OfEoCache :=
+  let fallback : OfEoCache := if keepCacheOnError then c else { consts := c.consts }
   match (ofEoC (ofEoEnv env) t).run { c with memo := {} } with
   | some (n, c') => (some n, { c' with memo := {} })
-  | none => (none, c)
+  | none => (none, fallback)
 
 /-- A partial inverse of `toEo`, for the kinds `toEo` translates. Variables are
 looked up in `env` first (see the module doc). -/

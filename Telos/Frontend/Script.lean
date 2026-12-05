@@ -682,13 +682,14 @@ def toNode (name : Nat → Option String) (t : Term) (consts : Std.HashMap Nat N
     | none => .error (unsupportedTerm t)
 
 /-- `toNode`, with the cache `c` of `Node.ofEoWith`, and the cache after. -/
-def toNodeWith (c : Node.OfEoCache) (name : Nat → Option String) (t : Term) :
+def toNodeWith (c : Node.OfEoCache) (name : Nat → Option String) (t : Term)
+    (keepCacheOnError : Bool := true) :
     Except String Node × Node.OfEoCache :=
   match eqLhs? t with
   | none => (.error "internal error: unexpected assumption", c)
   | some t =>
     let t := nameConsts name t
-    match Node.ofEoWith c [] t with
+    match Node.ofEoWith c [] t keepCacheOnError with
     | (some n, c) => (.ok n, c)
     | (none, c) => (.error (unsupportedTerm t), c)
 
@@ -826,15 +827,22 @@ def Annot.build (a : Annot) (nodes : List Node) : Option (Node × Node) := do
     return (q, .app (.kind .INST_PATTERN_LIST) ps)
 
 /-- Attach the pattern lists in `σ`, looking up each quantifier before its
-children change and attaching its list after visiting the nested quantifiers. -/
+children change and attaching its list after visiting the nested quantifiers.
+Cache each result to preserve sharing of `let` subterms. -/
 partial def annotate (σ : Std.HashMap Key Node) (n : Node) : Node :=
-  if σ.isEmpty then n else
-  match n with
-  | .app op cs =>
-    let patterns := σ.get? ⟨n⟩
-    let cs := cs.map (annotate σ)
-    .app op (patterns.elim cs cs.push)
-  | n => n
+  if σ.isEmpty then n else (visit n).run' {}
+where
+  visit (n : Node) : StateM (Std.HashMap Key Node) Node := do
+    match n with
+    | .app op cs =>
+      let key : Key := ⟨n⟩
+      if let some result := (← get)[key]? then return result
+      let patterns := σ[key]?
+      let cs ← cs.mapM visit
+      let result := Node.app op (patterns.elim cs cs.push)
+      modify (·.insert key result)
+      return result
+    | n => return n
 
 /-- The term has a macro with arguments as a value (not applied), or an element
 `@S_i` of a sort. -/
@@ -1025,10 +1033,10 @@ def readScript (input : String) (cvc5Output : Bool := false) : Except String Scr
   let (cmap, c₀) : Std.HashMap Nat Node × Node.OfEoCache := if !distinctNames then ({}, {}) else
     read.foldl (init := ({}, {})) fun (m, c) ((k, src), t) =>
       if k != .decl then (m, c) else
-      match toNodeWith c constName t with
+      match toNodeWith c constName t (keepCacheOnError := false) with
       | (.ok n@(.var x _), c) => (if x == src then m.insert (constId x) n else m, c)
       | (_, c) => (m, c)
-  -- (one cache for all the terms read, so that they share their nodes too)
+  -- Share nodes across reads, keeping only the declared constants on failure.
   let mut cache : Node.OfEoCache := { types := c₀.types, consts := cmap }
   -- the annotated quantifiers
   let mut aux := assums.drop items.size
@@ -1038,7 +1046,7 @@ def readScript (input : String) (cvc5Output : Bool := false) : Except String Scr
     let k := a.reads.length
     let mut nodes : List Node := []
     for t in (aux.take k).reverse do
-      let (r, c) := Node.ofEoWith cache [] (nameConsts constName t)
+      let (r, c) := Node.ofEoWith cache [] (nameConsts constName t) (keepCacheOnError := false)
       cache := c
       if let some n := r then nodes := n :: nodes
     aux := aux.drop k
@@ -1052,20 +1060,20 @@ def readScript (input : String) (cvc5Output : Bool := false) : Except String Scr
   let mut declaredR : List (String × Node) := []
   for (((k, src), t), i) in read do
     if k == .simplify || k == .value then
-      let (r, c) := toNodeWith cache constName t
+      let (r, c) := toNodeWith cache constName t (keepCacheOnError := false)
       cache := c
       let q : Query := ⟨src, r.map (annotate ((σs.get? i).getD {}))⟩
       byItem := byItem.insert i q
       if k == .simplify then queriesR := q :: queriesR
     else if k == .assert then
       let t := nameConsts constName t
-      let (r, c) := Node.ofEoWith cache [] t
+      let (r, c) := Node.ofEoWith cache [] t (keepCacheOnError := false)
       cache := c
       assertionsR := ⟨src, match r with
         | some n => .ok (annotate ((σs.get? i).getD {}) n)
         | none => .error (unsupportedTerm t)⟩ :: assertionsR
     else if k == .decl then
-      let (r, c) := toNodeWith cache constName t
+      let (r, c) := toNodeWith cache constName t (keepCacheOnError := false)
       cache := c
       if let .ok n := r then declaredR := (src, n) :: declaredR
   let queries := queriesR.reverse
