@@ -3357,6 +3357,15 @@ theorem quant_sound (M : Model) (n : Nat) (IH : EvOk M n) (k : Kind) (cs : Array
     · cases h
   · cases h
 
+omit [LogosFacts] in
+private theorem eval_ite_selected (N : SmtModel) (cs : Array Node) (hlen : cs.size = 3)
+    (p : Bool) (v : SmtValue)
+    (hc : __smtx_model_eval N cs[0].toSmt = .Boolean p)
+    (hv : __smtx_model_eval N (if p then cs[1] else cs[2]).toSmt = v) :
+    __smtx_model_eval N (Node.app (.kind .ITE) cs).toSmt = v := by
+  rw [toSmt_ite hlen, eval_ite', hc]
+  cases p <;> exact hv
+
 theorem evNode_sound (M : Model) (n : Nat) (IH : EvOk M n) (t : Node) (S : Model.Memo) (hS : MemoOk M env S) :
     MemoOk M env (M.evNode env n t S).2 ∧ ∀ v, (M.evNode env n t S).1 = some v → __smtx_model_eval (toSmtModelE M env) t.toSmt = toVal v := by
   unfold Model.evNode
@@ -3431,6 +3440,21 @@ theorem evNode_sound (M : Model) (n : Nat) (IH : EvOk M n) (t : Node) (S : Model
     · exact ⟨hS, fun v h => by cases h⟩
   · rename_i cs
     split
+    · rename_i c a b hcs
+      have hc : cs = #[c, a, b] := by rcases cs with ⟨l⟩; simp only at hcs; subst hcs; rfl
+      subst hc
+      obtain ⟨hS1, hv⟩ := IH env c S hS
+      split
+      · rename_i p S1 e
+        rw [e] at hS1 hv
+        obtain ⟨hS2, hb⟩ := IH env (if p then a else b) S1 hS1
+        exact ⟨hS2, fun v h => eval_ite_selected _ #[c, a, b] rfl p _ (hv _ rfl) (hb v h)⟩
+      · rename_i r S1 _ e
+        rw [e] at hS1
+        exact ⟨hS1, fun v h => by cases h⟩
+    · exact ⟨hS, fun v h => by cases h⟩
+  · rename_i cs
+    split
     · rename_i hty
       obtain ⟨hS1, hv1⟩ := evList_sound M n IH cs.toList S hS
       rcases e1 : M.evList env n cs.toList S with ⟨r1, S1⟩
@@ -3448,7 +3472,7 @@ theorem evNode_sound (M : Model) (n : Nat) (IH : EvOk M n) (t : Node) (S : Model
           exact distinct_sound M (hv1 vs rfl) hty h2.1 h2.2
         · cases h
     · exact ⟨hS, fun v h => by cases h⟩
-  · rename_i k cs _
+  · rename_i k cs _ _
     split
     · rename_i hk
       exact ⟨hS, fun v h => quant_sound M n IH k cs v hk h⟩
@@ -3641,45 +3665,200 @@ theorem vals_true {M : Model} : ∀ {l : List Node} {vs : List MVal}, Vals M [] 
       rw [← toSmtModelE_nil, h, hb]; rfl
     · exact vals_true hr (fun v hv' => hv v (by simp [hv'])) a ha
 
+omit [LogosFacts] in
+private theorem checkGoals_sound (M : Model) (P : Node → Prop) (all : Bool)
+    (check : Node → Model.Memo → Bool × Model.Memo)
+    (hcheck : ∀ t S, MemoOk M [] S →
+      MemoOk M [] (check t S).2 ∧ ((check t S).1 = true → P t)) :
+    ∀ ts S, MemoOk M [] S →
+      MemoOk M [] (Model.checkGoals all check ts S).2 ∧
+        ((Model.checkGoals all check ts S).1 = true →
+          if all then ∀ t ∈ ts, P t else ∃ t ∈ ts, P t) := by
+  intro ts
+  induction ts with
+  | nil =>
+    intro S hS
+    cases all <;> simp [Model.checkGoals, hS]
+  | cons t ts ih =>
+    intro S hS
+    obtain ⟨hS1, ht⟩ := hcheck t S hS
+    rcases e : check t S with ⟨ok, S1⟩
+    rw [e] at hS1 ht
+    obtain ⟨hS2, hts⟩ := ih S1 hS1
+    cases all <;> cases ok <;>
+      simp [Model.checkGoals, e] at *
+    · exact ⟨hS2, fun h => Or.inr (hts h)⟩
+    · exact ⟨hS1, Or.inl ht⟩
+    · exact hS1
+    · exact ⟨hS2, fun h => ⟨ht, hts h⟩⟩
+
+private noncomputable def modelBool (N : SmtModel) (t : Node) : Bool :=
+  match __smtx_model_eval N t.toSmt with
+  | .Boolean b => b
+  | _ => false
+
+private theorem modelBool_eval (N : SmtModel) (hN : model_wf N) (t : Node)
+    (ht : t.smtType = .Bool) :
+    __smtx_model_eval N t.toSmt = .Boolean (modelBool N t) := by
+  obtain ⟨b, hb⟩ := LogosFacts.eval_bool N t.toSmt hN ht
+  simp [modelBool, hb]
+
+private theorem eval_checkedAnd (N : SmtModel) (hN : model_wf N) :
+    ∀ (ts : List Node), (∀ t ∈ ts, t.smtType = .Bool) →
+    __smtx_model_eval N (__eo_to_smt (andChain (ts.map Node.toEo))) =
+      .Boolean (ts.all (modelBool N)) := by
+  intro ts ht
+  induction ts with
+  | nil => exact eval_true _
+  | cons t ts ih =>
+    rw [List.map_cons, toSmt_andChain_cons, eval_and]
+    change __smtx_model_eval_and (__smtx_model_eval N t.toSmt) _ = _
+    rw [modelBool_eval N hN t (ht t (by simp)), ih (fun u hu => ht u (by simp [hu]))]
+    rfl
+
+private theorem eval_checkedOr (N : SmtModel) (hN : model_wf N) :
+    ∀ (ts : List Node), (∀ t ∈ ts, t.smtType = .Bool) →
+    __smtx_model_eval N (__eo_to_smt (orChain (ts.map Node.toEo))) =
+      .Boolean (ts.any (modelBool N)) := by
+  intro ts ht
+  induction ts with
+  | nil => exact eval_false _
+  | cons t ts ih =>
+    rw [List.map_cons, toSmt_orChain_cons, eval_or]
+    change __smtx_model_eval_or (__smtx_model_eval N t.toSmt) _ = _
+    rw [modelBool_eval N hN t (ht t (by simp)), ih (fun u hu => ht u (by simp [hu]))]
+    rfl
+
+omit [LogosFacts] in
+private theorem boolChainOk_sound {cs : Array Node} (h : Model.boolChainOk cs = true) :
+    2 ≤ cs.size ∧ ∀ t ∈ cs.toList, t.smtType = .Bool := by
+  simp only [Model.boolChainOk, Bool.and_eq_true, decide_eq_true_eq,
+    Array.all_eq_true_iff_forall_mem, beq_iff_eq, Node.smtTypeF_eq] at h
+  exact ⟨h.1, fun t ht => h.2 t (by simpa using ht)⟩
+
+private theorem checkGoalNode_sound (M : Model) (hM : model_wf (toSmtModel M)) (n : Nat)
+    (check : Bool → Node → Model.Memo → Bool × Model.Memo)
+    (hcheck : ∀ p t S, MemoOk M [] S → MemoOk M [] (check p t S).2 ∧
+      ((check p t S).1 = true → __smtx_model_eval (toSmtModel M) t.toSmt = .Boolean p))
+    (pol : Bool) (t : Node) (S : Model.Memo) (hS : MemoOk M [] S) :
+    MemoOk M [] (M.checkGoalNode n check pol t S).2 ∧
+      ((M.checkGoalNode n check pol t S).1 = true →
+        __smtx_model_eval (toSmtModel M) t.toSmt = .Boolean pol) := by
+  unfold Model.checkGoalNode
+  split
+  · rename_i cs
+    split
+    · rename_i hok
+      obtain ⟨hsz, hty⟩ := boolChainOk_sound hok
+      obtain ⟨hs, hp⟩ := checkGoals_sound M _ pol (check pol) (hcheck pol) cs.toList S hS
+      refine ⟨hs, fun h => ?_⟩
+      unfold Node.toSmt
+      rw [toEo_and cs hsz, eval_checkedAnd _ hM _ hty]
+      have hb : ∀ t ∈ cs.toList, __smtx_model_eval (toSmtModel M) t.toSmt = .Boolean pol →
+          modelBool (toSmtModel M) t = pol := fun t _ ht => by simp [modelBool, ht]
+      cases pol
+      · obtain ⟨t, ht, he⟩ := hp h
+        exact congrArg SmtValue.Boolean (List.all_eq_false.2 ⟨t, ht, by simp [hb t ht he]⟩)
+      · exact congrArg SmtValue.Boolean (List.all_eq_true.2 (fun t ht => hb t ht (hp h t ht)))
+    · exact ⟨hS, fun h => by cases h⟩
+  · rename_i cs
+    split
+    · rename_i hok
+      obtain ⟨hsz, hty⟩ := boolChainOk_sound hok
+      obtain ⟨hs, hp⟩ := checkGoals_sound M _ (!pol) (check pol) (hcheck pol) cs.toList S hS
+      refine ⟨hs, fun h => ?_⟩
+      unfold Node.toSmt
+      rw [toEo_or cs hsz, eval_checkedOr _ hM _ hty]
+      have hb : ∀ t ∈ cs.toList, __smtx_model_eval (toSmtModel M) t.toSmt = .Boolean pol →
+          modelBool (toSmtModel M) t = pol := fun t _ ht => by simp [modelBool, ht]
+      cases pol
+      · exact congrArg SmtValue.Boolean (List.any_eq_false.2 (fun t ht => by simp [hb t ht (hp h t ht)]))
+      · obtain ⟨t, ht, he⟩ := hp h
+        exact congrArg SmtValue.Boolean (List.any_eq_true.2 ⟨t, ht, hb t ht he⟩)
+    · exact ⟨hS, fun h => by cases h⟩
+  · rename_i cs
+    split
+    · rename_i hlen
+      obtain ⟨hs, hp⟩ := hcheck (!pol) cs[0] S hS
+      refine ⟨hs, fun h => ?_⟩
+      rw [toSmt_not hlen, eval_not', hp h]
+      cases pol <;> rfl
+    · exact ⟨hS, fun h => by cases h⟩
+  · rename_i cs
+    split
+    · rename_i hlen
+      obtain ⟨hs, hc⟩ := ev_sound M n [] cs[0] S hS
+      split
+      · rename_i p S1 e
+        rw [e] at hs hc
+        obtain ⟨hs', hv⟩ := hcheck pol (if p then cs[1] else cs[2]) S1 hs
+        exact ⟨hs', fun h => eval_ite_selected _ cs hlen p _
+          (by simpa only [toSmtModelE_nil, toVal] using hc _ rfl) (hv h)⟩
+      · rename_i r S1 _ e
+        rw [e] at hs
+        exact ⟨hs, fun h => by cases h⟩
+    · exact ⟨hS, fun h => by cases h⟩
+  · split
+    · exact ⟨hS, fun h => by cases h⟩
+    · obtain ⟨hs, hv⟩ := ev_sound M (n + 1) [] t S hS
+      rcases e : M.ev [] (n + 1) t S with ⟨v, S1⟩
+      rw [e] at hs hv
+      exact ⟨hs, fun h => by
+        have hv' := hv _ (Model.boolValue_beq_true h)
+        simpa only [toSmtModelE_nil, toVal] using hv'⟩
+
+private theorem checkGoal_sound (M : Model) (hM : model_wf (toSmtModel M)) :
+    ∀ n pol t S, MemoOk M [] S → MemoOk M [] (M.checkGoal n pol t S).2 ∧
+      ((M.checkGoal n pol t S).1 = true →
+        __smtx_model_eval (toSmtModel M) t.toSmt = .Boolean pol) := by
+  intro n
+  induction n with
+  | zero => intro pol t S hS; exact ⟨hS, fun h => by cases h⟩
+  | succ n ih =>
+    intro pol t S hS
+    rw [Model.checkGoal]
+    split
+    · rename_i v h
+      refine ⟨hS, fun hv => ?_⟩
+      have e := Model.boolValue_beq_true hv
+      cases e
+      simpa only [toSmtModelE_nil, toVal] using hS t _ h
+    · obtain ⟨hs, hp⟩ := checkGoalNode_sound M hM n (M.checkGoal n) ih pol t S hS
+      rcases e : M.checkGoalNode n (M.checkGoal n) pol t S with ⟨ok, S1⟩
+      rw [e] at hs hp
+      cases ok
+      · exact ⟨hs, fun h => by cases h⟩
+      · refine ⟨memoOk_insert hs (t := t) ?_, hp⟩
+        intro v h
+        cases h
+        simpa only [toSmtModelE_nil, toVal] using hp rfl
+
 /-- The assertions that a model satisfies are true in it. -/
 theorem satisfies_mem {M : Model} {as : List Node} (h : M.satisfies as = true) :
     ∀ a ∈ as, __smtx_model_eval (toSmtModel M) a.toSmt = SmtValue.Boolean true := by
   unfold Model.satisfies at h
   simp only [Bool.and_eq_true] at h
-  obtain ⟨-, he⟩ := h
-  obtain ⟨-, hv⟩ := evList_sound M Model.fuel (ev_sound M _) as {} (memoOk_empty M [])
-  rcases e : M.evList [] Model.fuel as {} with ⟨r, S⟩
-  rw [e] at he hv
-  cases r with
-  | none => simp at he
-  | some vs =>
-    simp only [List.all_eq_true, beq_iff_eq] at he
-    exact vals_true (hv vs rfl) he
+  obtain ⟨⟨⟨ht, hc⟩, -⟩, he⟩ := h
+  exact (checkGoals_sound M _ true _ (checkGoal_sound M (toSmtModel_wf hc ht) _ true) _ _
+    (memoOk_empty M [])).2 he
 
 /-- **A model that satisfies the assertions shows that they are
 satisfiable**: its Logos model is well formed, and their conjunction is true
 in it. -/
 theorem satisfies_sound {M : Model} {as : List Node} (h : M.satisfies as = true) :
     model_wf (toSmtModel M) ∧ TrueIn (toSmtModel M) (Preprocess.inputNode as).toEo := by
+  have htrue := satisfies_mem h
   unfold Model.satisfies at h
   simp only [Bool.and_eq_true] at h
-  obtain ⟨⟨⟨ht, hc⟩, -⟩, he⟩ := h
+  obtain ⟨⟨⟨ht, hc⟩, -⟩, -⟩ := h
   refine ⟨toSmtModel_wf hc ht, ?_⟩
-  obtain ⟨-, hv⟩ := evList_sound M Model.fuel (ev_sound M _) as {} (memoOk_empty M [])
-  rcases e : M.evList [] Model.fuel as {} with ⟨r, S⟩
-  rw [e] at he hv
-  cases r with
-  | none => simp at he
-  | some vs =>
-    simp only [List.all_eq_true, beq_iff_eq] at he
-    have htrue := vals_true (hv vs rfl) he
-    unfold TrueIn Preprocess.inputNode Node.mkNode
-    rw [toEo_and _ (by simp)]
-    apply eval_andChain_true
-    intro x hx
-    obtain ⟨a, ha, rfl⟩ := List.mem_map.1 hx
-    rcases (by simpa using ha : a ∈ as ∨ a = Node.mkTrue) with ha | rfl
-    · exact htrue a ha
-    · exact evalsTo_const _ true
+  unfold TrueIn Preprocess.inputNode Node.mkNode
+  rw [toEo_and _ (by simp)]
+  apply eval_andChain_true
+  intro x hx
+  obtain ⟨a, ha, rfl⟩ := List.mem_map.1 hx
+  rcases (by simpa using ha : a ∈ as ∨ a = Node.mkTrue) with ha | rfl
+  · exact htrue a ha
+  · exact evalsTo_const _ true
 
 end Telos.Solver

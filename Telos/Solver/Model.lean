@@ -869,6 +869,12 @@ private def boolValue : Option MVal → Option Bool
   | some (.bool b) => some b
   | _ => none
 
+theorem boolValue_beq_true {v : Option MVal} {p : Bool} (h : (boolValue v == some p) = true) :
+    v = some (.bool p) := by
+  cases v with
+  | none => simp [boolValue] at h
+  | some v => cases v <;> simp_all [boolValue]
+
 /-- Evaluate what is determined by the current assignment for witness search.
 Connectives can settle before all their children are determined. A complete
 candidate is still checked by `ev`. -/
@@ -939,6 +945,13 @@ mutual
     | .skolem .PURIFY cs =>
       match cs.toList with
       | [x] => ev M env n x S
+      | _ => (none, S)
+    | .app (.kind .ITE) cs =>
+      match cs.toList with
+      | [c, a, b] =>
+        match ev M env n c S with
+        | (some (.bool p), S) => ev M env n (if p then a else b) S
+        | (_, S) => (none, S)
       | _ => (none, S)
     | .app (.kind .DISTINCT) cs =>
       if distinctTyped cs then
@@ -1039,6 +1052,50 @@ def witness (M : Model) (env : Env) (n : Nat) (pol : Bool) (body : Node) (vs : L
 /-- The fuel of the evaluation: a bound on the depth of the nodes. -/
 def fuel : Nat := 1 <<< 20
 
+/-- Either every node passes `check` or at least one does, with early exit. -/
+def checkGoals (all : Bool) (check : Node → Memo → Bool × Memo) : List Node → Memo → Bool × Memo
+  | [], S => (all, S)
+  | t :: ts, S =>
+    let (ok, S) := check t S
+    if ok == all then checkGoals all check ts S else (ok, S)
+
+/-- Use a decisive Boolean operand only when every operand has Boolean type.
+This lets model validation discharge an `or` without evaluating its other
+operands, and dually for `and`. -/
+def boolChainOk (cs : Array Node) : Bool := 2 ≤ cs.size && cs.all (·.smtTypeF == .Bool)
+
+/-- Check a Boolean goal using the checker for its immediate subgoals. -/
+def checkGoalNode (M : Model) (n : Nat) (check : Bool → Node → Memo → Bool × Memo)
+    (pol : Bool) (t : Node) (S : Memo) : Bool × Memo :=
+  match t with
+  | .app (.kind .AND) cs =>
+    if boolChainOk cs then checkGoals pol (check pol) cs.toList S else (false, S)
+  | .app (.kind .OR) cs =>
+    if boolChainOk cs then checkGoals (!pol) (check pol) cs.toList S else (false, S)
+  | .app (.kind .NOT) cs =>
+    if h : cs.size = 1 then check (!pol) cs[0] S else (false, S)
+  | .app (.kind .ITE) cs =>
+    if h : cs.size = 3 then
+      match M.ev [] n cs[0] S with
+      | (some (.bool p), S) => check pol (if p then cs[1] else cs[2]) S
+      | (_, S) => (false, S)
+    else (false, S)
+  | t =>
+    if (pol && t.getKind == .FORALL) || (!pol && t.getKind == .EXISTS) then (false, S)
+    else
+      let (v, S) := M.ev [] (n + 1) t S
+      (boolValue v == some pol, S)
+
+/-- Check a Boolean goal in the model, reusing known values across assertions. -/
+def checkGoal (M : Model) : Nat → Bool → Node → Memo → Bool × Memo
+  | 0, _, _, S => (false, S)
+  | n + 1, pol, t, S =>
+    match S.get? ⟨t⟩ with
+    | some (some v) => (boolValue (some v) == some pol, S)
+    | _ =>
+      let (ok, S) := M.checkGoalNode n (M.checkGoal n) pol t S
+      (ok, if ok then S.insert ⟨t⟩ (some (.bool pol)) else S)
+
 /-- Whether the expected polarity is within the evaluator's fragment. A
 universal can only be evaluated to false, and an existential to true. -/
 private partial def canEvaluateAsM (pol : Bool) (t : Node) : StateM (Std.HashMap (Key × Bool) Bool) Bool := do
@@ -1058,9 +1115,7 @@ private partial def canEvaluateAsM (pol : Bool) (t : Node) : StateM (Std.HashMap
 typed, and every assertion evaluates to `true`. -/
 def satisfies (M : Model) (as : List Node) : Bool :=
   M.tablesOk && M.constsOk && ((as.allM (canEvaluateAsM true)).run' {}) &&
-    (match M.evList [] fuel as {} with
-     | (some vs, _) => vs.all (· == .bool true)
-     | (none, _) => false)
+    (checkGoals true (M.checkGoal fuel true) as {}).1
 
 /-- Evaluate one node. -/
 def eval (M : Model) (t : Node) : Option MVal := (M.ev [] fuel t {}).1

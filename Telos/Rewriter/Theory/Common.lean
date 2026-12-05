@@ -46,7 +46,8 @@ def checkBy (r : CRule) (n m : Node) : Option (Rw n) :=
       (fun _ => (match r with | .absorb => true | _ => false) && SemProc.check .absorb n m) = true then
     some ⟨m, .semantic .absorb (SemProc.check_ok (Bool.and_eq_true _ _ |>.mp h).2) (.refl m)⟩
   else
-  applyCmdsTo (.cons (.step r (.cons (eqFormula n m) .nil) .nil) .nil) n m
+    let F := Node.eqFormulaShared n m
+    applyCmdsToFormula (.cons (.step r (.cons F.1 .nil) .nil) .nil) n m (fun _ => F)
 
 /-- `(distinct x₁ … xₙ)` to its disequalities (`blastDistinct`), by
 `distinct_elim`, semantically (`SemProc.distinctElim`): no checker runs, as

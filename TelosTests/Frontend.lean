@@ -87,4 +87,18 @@ private def quantifiedWitness : Node :=
   | some (.bool true) => true
   | _ => false
 
+private def unsupportedUniversal : Node :=
+  Node.mkNode .FORALL #[Node.mkNode .BOUND_VAR_LIST #[Node.boundVar "x" .integer], Node.mkTrue]
+
+#guard ({} : Solver.Model).satisfies [Node.mkNode .OR #[unsupportedUniversal, Node.mkTrue]]
+#guard ({} : Solver.Model).satisfies [Node.mkNode .ITE #[Node.mkTrue, Node.mkTrue, unsupportedUniversal]]
+
+#guard
+  let one := Node.const (.integer 1)
+  let unchosen := Node.mkNode .ITE #[unsupportedUniversal, one, Node.const (.integer 2)]
+  let term := Node.mkNode .ITE #[Node.mkTrue, one, unchosen]
+  match ({} : Solver.Model).eval term with
+  | some (.int 1) => true
+  | _ => false
+
 end TelosTests.Frontend

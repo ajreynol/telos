@@ -216,20 +216,42 @@ def applyCmds (cs : CCmdList) (n : Node) (guess? : Option Node := none) : Option
     else rejected ()
   else rejected ()
 
-/-- `applyCmds` for a result `m` known in advance, which is not read back. -/
-def applyCmdsTo (cs : CCmdList) (n m : Node) : Option (Rw n) :=
+/-- Compare applications without revisiting their identical subterms. -/
+private def proofTermEq (t s : Term) : Decidable (t = s) :=
+  withPtrEqDecEq withPtrEq (fun _ _ _ _ => rfl) t s fun _ =>
+    match t, s with
+    | .Apply f x, .Apply g y =>
+      letI := proofTermEq f g
+      if hfg : f = g then
+        letI := proofTermEq x y
+        if hxy : x = y then isTrue (by rw [hfg, hxy])
+        else isFalse (fun h => hxy (Term.Apply.inj h).2)
+      else isFalse (fun h => hfg (Term.Apply.inj h).1)
+    | t, s => inferInstanceAs (Decidable (t = s))
+termination_by structural t
+
+/-- Check a rewrite against its pretranslated result formula. -/
+def applyCmdsToFormula (cs : CCmdList) (n m : Node)
+    (expected : Unit → { t : Term // t = eqFormula n m }) : Option (Rw n) :=
   let rule := fun (_ : Unit) => lastRuleName cs
   let rejected (_ : Unit) : Option (Rw n) := Profile.time "checker: rejected" rule fun _ => none
   if hT : Profile.time "checker: side conditions" rule
       (fun _ => decide (CmdListTranslationOk cs)) = true then
     let st := Profile.time "checker: run" rule fun _ => runFromEmpty cs
     if hC : __eo_state_is_closed st = true then
-      if hE : Profile.time "checker: compare" rule
-          (fun _ => decide (__eo_state_proven_nth st 0 = eqFormula n m)) = true then
-        some ⟨m, .step cs ⟨of_decide_eq_true hT, hC, of_decide_eq_true hE⟩ (.refl m)⟩
+      let F := expected ()
+      let P := __eo_state_proven_nth st 0
+      letI := proofTermEq P F.1
+      if hE : Profile.time "checker: compare" rule (fun _ => decide (P = F.1)) = true then
+        have hP : P = F.1 := of_decide_eq_true hE
+        some ⟨m, .step cs ⟨of_decide_eq_true hT, hC, F.2 ▸ hP⟩ (.refl m)⟩
       else rejected ()
     else rejected ()
   else rejected ()
+
+/-- Check a rewrite to a known result. -/
+def applyCmdsTo (cs : CCmdList) (n m : Node) : Option (Rw n) :=
+  applyCmdsToFormula cs n m (fun _ => Node.eqFormulaShared n m)
 
 /-- A list of terms as a rule's argument list. -/
 def toArgList : List Term → CArgList

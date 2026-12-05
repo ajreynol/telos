@@ -1,3 +1,4 @@
+import Telos.Core.Node.Key
 import Telos.Core.Node.ToEo
 import Telos.Core.Node.KindTy
 import Telos.Core.Node.TermTyDefs
@@ -3553,15 +3554,76 @@ decreasing_by
     | (have := Array.sizeOf_lt_of_mem hc; omega)
     | omega
 
-@[csimp] theorem toEo_csimp : @toEo = @toEoF := by
-  funext n; exact (toEoF_eq n).symm
+private abbrev EoOf (n : Node) := { t : Term // t = n.toEo }
+private abbrev EoListOf (ns : List Node) := { ts : List Term // ts = ns.map Node.toEo }
+private abbrev EoM := StateM (Std.HashMap Key ((n : Node) × EoOf n))
+
+private instance (n : Node) : Inhabited (EoOf n) := ⟨⟨n.toEo, rfl⟩⟩
+private instance (ns : List Node) : Inhabited (EoListOf ns) := ⟨⟨ns.map Node.toEo, rfl⟩⟩
+
+mutual
+
+private partial def toEoM (n : Node) : EoM (EoOf n) := do
+  if let some ⟨n', t⟩ := (← get).get? ⟨n⟩ then
+    if h : n' = n then return h ▸ t
+  let t ← match h : n with
+    | .skolem id cs => do
+      let ⟨xs, hx⟩ ← toEoListM cs.toList
+      pure ⟨id.toEo xs, by simp [h, hx, Node.toEo]⟩
+    | .app (.node k f) cs => do
+      let ⟨head, hf⟩ ← toEoM f
+      let ⟨xs, hx⟩ ← toEoListM cs.toList
+      pure ⟨(nodeEoShape k head).toEo xs, by rw [h, Node.toEo_app, hx, hf]; rfl⟩
+    | .app (.kind k) cs => do
+      let ⟨xs, hx⟩ ← toEoListM cs.toList
+      let t := match k.eoShape with
+        | .rightAssocNil op .typed =>
+          if 2 ≤ xs.length then eoRightAssocNil op (typedNilOfType op (headTy cs xs)) xs else Term.Stuck
+        | shape => shapeToEoF shape xs
+      have hxs : (cs.attach.toList.map fun c => c.val.toEoF) = xs := by
+        simp [hx, toEoF_eq]
+      pure ⟨t, by rw [h, ← toEoF_eq, toEoF, hxs]⟩
+    | .app op cs => do
+      let ⟨xs, hx⟩ ← toEoListM cs.toList
+      pure ⟨op.eoShape.toEo xs, by rw [h, Node.toEo_app, hx]⟩
+    | _ => pure ⟨n.toEoF, toEoF_eq n⟩
+  modify (·.insert ⟨n⟩ ⟨n, t⟩)
+  return t
+
+private partial def toEoListM : (ns : List Node) → EoM (EoListOf ns)
+  | [] => pure ⟨[], rfl⟩
+  | n :: ns => do
+    let ⟨x, hx⟩ ← toEoM n
+    let ⟨xs, hxs⟩ ← toEoListM ns
+    return ⟨x :: xs, by simp [hx, hxs]⟩
+
+end
+
+/-- Translate a node while visiting each shared subterm only once. -/
+def toEoShared (n : Node) : { t : Term // t = n.toEo } :=
+  let hasSubterms := match n with
+    | .app .. | .skolem .. => true
+    | _ => false
+  if hasSubterms then (toEoM n).run' {} else ⟨n.toEoF, toEoF_eq n⟩
+
+/-- Translate an equation with one cache for both sides. -/
+def eqFormulaShared (n m : Node) : { t : Term // t = eqFormula n m } :=
+  (do
+    let ⟨l, hl⟩ ← toEoM n
+    let ⟨r, hr⟩ ← toEoM m
+    pure ⟨eoApp2 UserOp.eq l r, by rw [hl, hr]; rfl⟩ : EoM _).run' {}
+
+def toEoCached (n : Node) : Term := n.toEoShared.1
+
+@[csimp] theorem toEo_csimp : @toEo = @toEoCached :=
+  funext fun n => n.toEoShared.2.symm
 
 /-- The other definitions of `ToEo.lean` that translate, by the fast copies
 (their callers there are compiled before `toEo_csimp`). -/
-def toSmtF (t : Node) : SmtTerm := __eo_to_smt t.toEoF
+def toSmtF (t : Node) : SmtTerm := __eo_to_smt t.toEoShared.1
 
 @[csimp] theorem toSmt_csimp : @toSmt = @toSmtF := by
-  funext t; simp [toSmt, toSmtF, toEoF_eq]
+  funext t; simp [toSmt, toSmtF, t.toEoShared.2]
 
 def smtTypeFF (t : Node) : SmtType := t.smtTypeF
 
@@ -3573,10 +3635,10 @@ def getTypeFF (t : Node) : Option TypeNode := TypeNode.ofSmt t.smtTypeF
 @[csimp] theorem getType_csimp : @getType = @getTypeFF := by
   funext t; simp [getTypeFF, getType, smtTypeF_eq]
 
-def eqFormulaF (t s : Node) : Term := eoApp2 UserOp.eq t.toEoF s.toEoF
+def eqFormulaF (t s : Node) : Term := (eqFormulaShared t s).1
 
 @[csimp] theorem eqFormula_csimp : @eqFormula = @eqFormulaF := by
-  funext t s; simp [eqFormula, eqFormulaF, toEoF_eq]
+  funext t s; exact (eqFormulaShared t s).2.symm
 
 end Node
 

@@ -224,42 +224,6 @@ where
       let ds ← checkArgs A cs rest (i + 1)
       some (d :: ds)
 
-private abbrev EoOf (n : Node) := { t : Term // t = n.toEo }
-private abbrev EoListOf (ns : List Node) := { ts : List Term // ts = ns.map Node.toEo }
-private abbrev EoM := StateM (Std.HashMap Key ((n : Node) × EoOf n))
-
-private instance (n : Node) : Inhabited (EoOf n) := ⟨⟨n.toEo, rfl⟩⟩
-private instance (ns : List Node) : Inhabited (EoListOf ns) := ⟨⟨ns.map Node.toEo, rfl⟩⟩
-
-mutual
-
-private partial def toEoM (n : Node) : EoM (EoOf n) := do
-  if let some ⟨n', t⟩ := (← get).get? ⟨n⟩ then
-    if h : n' = n then return h ▸ t
-  let t ← match h : n with
-    | .skolem id cs => do
-      let ⟨xs, hx⟩ ← toEoListM cs.toList
-      pure ⟨id.toEo xs, by simp [h, hx, Node.toEo]⟩
-    | .app (.node k f) cs => do
-      let ⟨head, hf⟩ ← toEoM f
-      let ⟨xs, hx⟩ ← toEoListM cs.toList
-      pure ⟨(nodeEoShape k head).toEo xs, by rw [h, Node.toEo_app, hx, hf]; rfl⟩
-    | .app op cs => do
-      let ⟨xs, hx⟩ ← toEoListM cs.toList
-      pure ⟨op.eoShape.toEo xs, by rw [h, Node.toEo_app, hx]⟩
-    | _ => pure ⟨n.toEo, rfl⟩
-  modify (·.insert ⟨n⟩ ⟨n, t⟩)
-  return t
-
-private partial def toEoListM : (ns : List Node) → EoM (EoListOf ns)
-  | [] => pure ⟨[], rfl⟩
-  | n :: ns => do
-    let ⟨x, hx⟩ ← toEoM n
-    let ⟨xs, hxs⟩ ← toEoListM ns
-    return ⟨x :: xs, by simp [hx, hxs]⟩
-
-end
-
 private def isBinderHead : Term → Bool
   | .Apply (.UOp .forall) _ | .Apply (.UOp .exists) _ | .Apply (.UOp .lambda) _ => true
   | _ => false
@@ -316,7 +280,7 @@ private def termClosed (t : Term) : { r : Term // r = __eo_is_closed t } :=
 private abbrev ClosedOf (n : Node) := { b : Bool // b = (__eo_is_closed n.toEo == Term.Boolean true) }
 
 private def closedNode (n : Node) : ClosedOf n :=
-  let ⟨t, ht⟩ := (toEoM n).run' {}
+  let ⟨t, ht⟩ := n.toEoShared
   let ⟨r, hr⟩ := termClosed t
   ⟨r == Term.Boolean true, by rw [hr, ht]⟩
 

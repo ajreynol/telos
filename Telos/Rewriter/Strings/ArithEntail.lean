@@ -49,27 +49,33 @@ partial def concatChildren (n : Node) : List Node :=
   else if wordLen? n == some 0 then []
   else [n]
 
-/-- cvc5's `rewriteLengthIntro`: `(str.len (str.++ x y))` is
-`(+ (str.len x) (str.len y))`, and the length of a constant is a numeral,
-everywhere in the term. -/
-partial def lengthIntro (n : Node) : Node :=
+private partial def lengthIntroM (n : Node) : StateM (Std.HashMap Key Node) Node := do
   match n with
   | .app op cs =>
-    let n' := Node.app op (cs.map lengthIntro)
-    match n'.getKind, n'.getChildren with
-    | .STRING_LENGTH, #[a] =>
-      if a.getKind == .STRING_CONCAT || a.isConst || a.getKind == .SEQ_UNIT then
-        let parts := (concatChildren a).map fun c =>
-          match wordLen? c with
-          | some l => intC l
-          | none => mkNode .STRING_LENGTH #[c]
-        match parts with
-        | [] => zero
-        | [p] => p
-        | ps => mkNode .ADD ps.toArray
-      else n'
-    | _, _ => n'
-  | n => n
+    if let some result := (← get).get? ⟨n⟩ then return result
+    let ds ← cs.mapM lengthIntroM
+    let n' := if ds == cs then n else Node.app op ds
+    let result := match n'.getKind, ds with
+      | .STRING_LENGTH, #[a] =>
+        if a.getKind == .STRING_CONCAT || a.isConst || a.getKind == .SEQ_UNIT then
+          let parts := (concatChildren a).map fun c =>
+            match wordLen? c with
+            | some l => intC l
+            | none => mkNode .STRING_LENGTH #[c]
+          match parts with
+          | [] => zero
+          | [p] => p
+          | ps => mkNode .ADD ps.toArray
+        else n'
+      | _, _ => n'
+    modify (·.insert ⟨n⟩ result)
+    return result
+  | n => return n
+
+/-- cvc5's `rewriteLengthIntro`: `(str.len (str.++ x y))` is
+`(+ (str.len x) (str.len y))`, and the length of a constant is a numeral.
+Reuse the results of shared subterms and the original nodes of unchanged ones. -/
+def lengthIntro (n : Node) : Node := (lengthIntroM n).run' {}
 
 /-- cvc5's `PolyNorm::getPolyNorm` for an integer term: the node of its
 polynomial normal form. -/
@@ -250,21 +256,30 @@ def checkLengthOne (s : Node) (strict : Bool := false) : Bool :=
 
 def geqZero (t : Node) : Node := mkNode .GEQ #[t, zero]
 
-/-- `n` rewritten by length introduction (`str-len-concat-rec`, and `evaluate`
-for the length of a constant), under congruence. -/
-partial def lengthIntroRw (n : Node) : Rw n :=
-  let r := (List.range n.getChildren.size).foldl (init := Rw.id n) fun r i =>
-    r.next fun m => Rw.congrArg m i fun c => some (lengthIntroRw c)
-  r.next fun m =>
-    match m.getKind, m.getChildren with
+private partial def lengthIntroRwM (n : Node) : RwM (Rw n) := do
+  if let some r := (← get).find n then return r
+  let r ← match n with
+    | .app op _ => if op.eoShape.isChildCongruent then rewriteChildren lengthIntroRwM n else pure (.id n)
+    | _ => pure (.id n)
+  let r := if r.1 == n then Rw.id n else r
+  let m := r.1
+  let result ← match m.getKind, m.getChildren with
     | .STRING_LENGTH, #[a] =>
-      if a.getKind == .SEQ_UNIT then byRule "seq-len-unit" m
-      else if a.getKind == .SEQ_EMPTY then checkBy .seq_eval_op m zero
-      else if a.isConst then byEvaluate m
-      else if a.getKind == .STRING_CONCAT then
-        (byLenConcat m).map fun r => r.next fun k => some (lengthIntroRw k)
-      else none
-    | _, _ => none
+      if a.getKind == .STRING_CONCAT then do
+        let some step := byLenConcat m | pure r
+        let tail ← lengthIntroRwM step.1
+        pure (r.trans (step.trans tail))
+      else pure (r.next fun m =>
+        if a.getKind == .SEQ_UNIT then byRule "seq-len-unit" m
+        else if a.getKind == .SEQ_EMPTY then checkBy .seq_eval_op m zero
+        else if a.isConst then byEvaluate m else none)
+    | _, _ => pure r
+  modify (·.insert ⟨n⟩ ⟨n, result⟩)
+  return result
+
+/-- Certified length introduction under congruence, with a cache for shared
+subterms. -/
+def lengthIntroRw (n : Node) : Rw n := (lengthIntroRwM n).run' {}
 
 /-- A certified rewrite of `(>= a b)` (or `(<= b a)`) to `true`, when `a >= b`
 is entailed (cvc5's elaboration of `MACRO_ARITH_STRING_PRED_ENTAIL`). -/

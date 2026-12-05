@@ -208,6 +208,70 @@ decreasing_by
     | (have := Array.sizeOf_lt_of_mem ‹_ ∈ _›; simp_all; omega)
     | (simp_all; omega)
 
+private abbrev PolyOf (n : Node) := { p : Poly // p = polyOf n }
+private abbrev PolysOf (ns : List Node) := { ps : List Poly // ps = ns.map polyOf }
+private abbrev PolyM := StateM (Std.HashMap Key ((n : Node) × PolyOf n))
+
+private instance (n : Node) : Inhabited (PolyOf n) := ⟨⟨polyOf n, rfl⟩⟩
+private instance (ns : List Node) : Inhabited (PolysOf ns) := ⟨⟨ns.map polyOf, rfl⟩⟩
+
+mutual
+
+private partial def polyOfM (n : Node) : PolyM (PolyOf n) := do
+  if let some ⟨m, p⟩ := (← get).get? ⟨n⟩ then
+    if e : m = n then return e ▸ p
+  let result ← match h : n with
+    | .app (.kind .ADD) cs => do
+      let ⟨ps, hp⟩ ← polysOfM cs.toList
+      pure ⟨Poly.addAll [] ps.flatten, by simp [h, polyOf, hp]⟩
+    | .app (.kind .SUB) #[a, b] => do
+      let ⟨p, hp⟩ ← polyOfM a
+      let ⟨q, hq⟩ ← polyOfM b
+      pure ⟨p.add (q.scale (-1)), by simp [h, polyOf, hp, hq]⟩
+    | .app (.kind .NEG) #[a] => do
+      let ⟨p, hp⟩ ← polyOfM a
+      pure ⟨p.scale (-1), by simp [h, polyOf, hp]⟩
+    | .app (.kind .MULT) cs => do
+      let ⟨ps, hp⟩ ← polysOfM cs.toList
+      pure ⟨ps.foldl Poly.mul (.const 1), by simp [h, polyOf, hp]⟩
+    | .app (.kind .TO_REAL) #[a] => do
+      let ⟨p, hp⟩ ← polyOfM a
+      pure ⟨p, by simp [h, polyOf, hp]⟩
+    | .app (.kind .DIVISION) #[a, .const (.rational q)] =>
+      if hq : (q == 0) = false then do
+        let ⟨p, hp⟩ ← polyOfM a
+        pure ⟨p.scale (1 / q), by simp [h, polyOf, hp, hq]⟩
+      else return ⟨polyOf n, rfl⟩
+    | .app (.kind .DIVISION) #[a, .const (.integer i)] =>
+      if hi : (i == 0) = false then do
+        let ⟨p, hp⟩ ← polyOfM a
+        pure ⟨p.scale (1 / (i : Rat)), by simp [h, polyOf, hp, hi]⟩
+      else return ⟨polyOf n, rfl⟩
+    | _ => return ⟨polyOf n, rfl⟩
+  modify (·.insert ⟨n⟩ ⟨n, result⟩)
+  return result
+
+private partial def polysOfM : (ns : List Node) → PolyM (PolysOf ns)
+  | [] => pure ⟨[], rfl⟩
+  | n :: ns => do
+    let ⟨p, hp⟩ ← polyOfM n
+    let ⟨ps, hps⟩ ← polysOfM ns
+    return ⟨p :: ps, by simp [hp, hps]⟩
+
+end
+
+private def polyOfShared (n : Node) : PolyOf n :=
+  match n.getKind with
+  | .ADD | .SUB | .NEG | .MULT | .TO_REAL | .DIVISION => (polyOfM n).run' {}
+  | _ => ⟨polyOf n, rfl⟩
+
+/-- Compute `polyOf` once for each shared arithmetic subterm. The cache
+retains the polynomial in the same monomial order as `polyOf`. -/
+def polyOfCached (n : Node) : Poly := (polyOfShared n).1
+
+@[csimp] theorem polyOf_csimp : @polyOf = @polyOfCached :=
+  funext fun n => (polyOfShared n).2.symm
+
 /-- A constant of the given arithmetic type. -/
 def constNode (real : Bool) (c : Rat) : Node :=
   if real then .const (.rational c) else .const (.integer c.num)
