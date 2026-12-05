@@ -331,7 +331,8 @@ def checkProof (steps : Array Step) (goal : Term) : Except String (Array Term) :
   let mut types : CheckType.Cache := {}
   let mut facts := #[]
   for (c, i) in cmdList.zipIdx do
-    let (st, types') := (FastCheck.invoke S c).run types
+    let (st, types') := Profile.time "proof: replay" (fun _ => lastRuleName (.cons c .nil)) fun _ =>
+      (FastCheck.invoke S c).run types
     S := st.1
     types := types'
     if let .Stuck := S then

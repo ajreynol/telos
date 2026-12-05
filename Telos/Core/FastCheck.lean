@@ -1,4 +1,5 @@
 import Telos.Core.CheckType
+import Telos.Core.NativeRules
 
 /-! Run Logos's commands with one cache for their Eunoia type checks. -/
 
@@ -6,17 +7,39 @@ open Eo
 
 namespace Telos.FastCheck
 
+private def closed : CState → Bool
+  | .cons (.assume_push _) _ => false
+  | .cons _ rest => closed rest
+  | .nil => true
+  | .Stuck => false
+
+private theorem closed_eq (s : CState) : closed s = __eo_state_is_closed s := by
+  induction s with
+  | cons obj rest ih => cases obj <;> first | exact ih | rfl
+  | nil | Stuck => rfl
+
+@[csimp] theorem closed_csimp : @__eo_state_is_closed = @closed :=
+  funext fun s => (closed_eq s).symm
+
+private def pushFact : Term → Term → CState → CState
+  | .Boolean true, t, s => .cons (.proven t) s
+  | _, _, _ => .Stuck
+
+private theorem pushFact_eq (b t : Term) (s : CState) :
+    pushFact b t s = __eo_push_proven_check b t s := rfl
+
 private def pushProven (t : Term) (s : CState) :
     StateM CheckType.Cache { st : CState // st = __eo_push_proven t s } := do
   let ⟨b, hb⟩ ← CheckType.isBool t
-  return ⟨__eo_push_proven_check b t s, by rw [hb]; rfl⟩
+  return ⟨pushFact b t s, by rw [hb, pushFact_eq]; rfl⟩
 
 private def stepPop (s cursor : CState) (r : CRule) (args : CArgList) (ps : CIndexList) :
     StateM CheckType.Cache { st : CState // st = __eo_invoke_cmd_step_pop s cursor r args ps } := do
   match hc : cursor with
   | .cons (.assume_push a) rest =>
-    let ⟨st, h⟩ ← pushProven (__eo_cmd_step_pop_proven s r args a ps) rest
-    return ⟨st, by rw [hc]; exact h⟩
+    let ⟨f, hf⟩ := NativeRules.stepPop s r args a ps
+    let ⟨st, h⟩ ← pushProven f rest
+    return ⟨st, by rw [hc, h, hf]; rfl⟩
   | .cons (.assume _) rest | .cons (.proven _) rest =>
     have h : __eo_invoke_cmd_step_pop s rest r args ps = __eo_invoke_cmd_step_pop s cursor r args ps := by
       rw [hc]; rfl
@@ -31,8 +54,9 @@ def invoke (s : CState) (cmd : CCmd) :
   else
     match c : cmd with
     | .step r args ps =>
-      let ⟨st, hs⟩ ← pushProven (__eo_cmd_step_proven s r args ps) s
-      return ⟨st, by rw [c, hs]; cases s <;> simp_all [__eo_invoke_cmd]⟩
+      let ⟨f, hf⟩ := NativeRules.step s r args ps
+      let ⟨st, hs⟩ ← pushProven f s
+      return ⟨st, by rw [c, hs, hf]; cases s <;> simp_all [__eo_invoke_cmd]⟩
     | .step_pop r args ps =>
       let ⟨st, hs⟩ ← stepPop s s r args ps
       return ⟨st, by rw [c, hs]; cases s <;> simp_all [__eo_invoke_cmd]⟩

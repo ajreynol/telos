@@ -56,8 +56,18 @@ abbrev Cache := Node.TermMemo __eo_typeof
 private abbrev TypeOf (t : Term) := { ty : Term // ty = __eo_typeof t }
 private instance (t : Term) : Inhabited (TypeOf t) := ⟨⟨__eo_typeof t, rfl⟩⟩
 
+private def leafType (t : Term) : TypeOf t :=
+  match t with
+  | .Boolean _ => ⟨.Bool, rfl⟩
+  | .Numeral _ => ⟨.UOp .Int, rfl⟩
+  | .Rational _ => ⟨.UOp .Real, rfl⟩
+  | .String _ => ⟨.Apply (.UOp .Seq) (.UOp .Char), rfl⟩
+  | .Binary w _ => ⟨.Apply (.UOp .BitVec) (.Numeral w), rfl⟩
+  | .Var (.String _) T | .UConst _ T => ⟨T, rfl⟩
+  | t => ⟨__eo_typeof t, rfl⟩
+
 private partial def typeOf (t : Term) : StateM Cache (TypeOf t) := do
-  let .Apply .. := t | return ⟨__eo_typeof t, rfl⟩
+  let .Apply .. := t | return leafType t
   let key := Node.termAddr t
   if let some ty := Node.TermMemo.find? (← get) key t then return ty
   let ty ← match h : t with
@@ -86,12 +96,20 @@ private partial def typeOf (t : Term) : StateM Cache (TypeOf t) := do
   modify (·.insert key ⟨t, ty⟩)
   return ty
 
-/-- The type check used when Logos adds a fact to the checker state. -/
+private def isBoolType : Term → Term
+  | .Stuck => .Stuck
+  | .Bool => .Boolean true
+  | _ => .Boolean false
+
+private theorem isBoolType_eq (t : Term) : isBoolType t = __eo_eq t .Bool := by
+  cases t <;> rfl
+
+/-- The type check used when adding a fact to the checker state. -/
 def isBool (t : Term) : StateM Cache { b : Term // b = __eo_is_bool_type t } := do
   if h : (t matches .Stuck) then
     return ⟨.Stuck, by cases t <;> simp_all [__eo_is_bool_type]⟩
   else
     let ⟨ty, hTy⟩ ← typeOf t
-    return ⟨__eo_eq ty .Bool, by cases t <;> simp_all [__eo_is_bool_type]⟩
+    return ⟨isBoolType ty, by rw [isBoolType_eq]; cases t <;> simp_all [__eo_is_bool_type]⟩
 
 end Telos.CheckType
