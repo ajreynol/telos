@@ -789,10 +789,15 @@ partial def registerCbqiLemma (q : Node) : EM Unit := do
   let g := ceLit id
   let vs := quantVars q
   let ics := vs.mapIdx fun j v => instConst id j (v.typeHint.getD .boolean)
-  modify fun en => { en with cegInsts := en.cegInsts.insert ⟨q⟩ { id, inputVars := ics },
-                             st := { en.st with anyInstConst := true } }
   let body := substitute vs ics (quantBody q)
-  let lem := c.rewrite (Node.orNode (Node.notNode g) (Node.notNode body))
+  let ce := Node.orNode (Node.notNode g) (Node.notNode body)
+  -- QuantifiersRegistry creates the instantiation constants in binder order,
+  -- before the counterexample literal and its formula.
+  let fresh ← modifyGet fun en => (en.fresh, { en with fresh := {} })
+  let fresh := c.order.numberFreshRewrite (ics.foldl c.order.numberFresh fresh) ce
+  modify fun en => { en with cegInsts := en.cegInsts.insert ⟨q⟩ { id, inputVars := ics },
+                             st := { en.st with anyInstConst := true }, fresh }
+  let lem := c.rewriteAt { c.order with fresh } ce
   let _ ← emitLemma { id := "QUANTIFIERS_CEGQI_CEX", lem }
   -- `registerCounterexampleLemma`: the variables, with those of the lemma's
   -- preprocessing, the reals before the integers

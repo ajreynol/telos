@@ -165,7 +165,7 @@ def id? (o : NodeOrder) (t : Node) : Option Nat :=
   match t with
   | .var name _ => match o.decl.get? name with
     | some i => some i
-    | none => (o.ids.get? ⟨t⟩).map (· + o.decl.size)
+    | none => ((o.ids.get? ⟨t⟩).map (· + o.decl.size)) <|> o.freshId? t
   | _ =>
     if let some i := o.declNodes.get? ⟨t⟩ then some i else
     -- a product: of its `NONLINEAR_MULT`, if the rewriter has built it,
