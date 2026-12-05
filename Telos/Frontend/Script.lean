@@ -801,8 +801,8 @@ def peelBinders : Nat → Node → Node
 /-- The string constant of a name. -/
 def strConst (s : String) : Node := .const (.string (s.toList.map Char.toNat))
 
-/-- The annotated quantifier, from the nodes its assumptions read
-(`Annot.reads`): the quantifier, and its pattern list. -/
+/-- The quantifier and its pattern list, from the nodes its assumptions read
+(`Annot.reads`). -/
 def Annot.build (a : Annot) (nodes : List Node) : Option (Node × Node) := do
   let k := Frame.binders a.frames
   let q ← nodes.head?
@@ -821,17 +821,20 @@ def Annot.build (a : Annot) (nodes : List Node) : Option (Node × Node) := do
       rest := rest.tail
       ps := ps.push (.app (.kind .INST_NO_PATTERN) #[term t])
     | .qid n => ps := ps.push (.app (.kind .INST_ATTRIBUTE) #[strConst "qid", strConst n])
-  let .app op cs := q | none
-  return (q, .app op (cs.push (.app (.kind .INST_PATTERN_LIST) ps)))
+  let .app (.kind k) #[_, _] := q | none
+  if !k.isQuantifier then none else
+    return (q, .app (.kind .INST_PATTERN_LIST) ps)
 
-/-- `n` with the quantifiers of `σ` annotated. -/
+/-- Attach the pattern lists in `σ`, looking up each quantifier before its
+children change and attaching its list after visiting the nested quantifiers. -/
 partial def annotate (σ : Std.HashMap Key Node) (n : Node) : Node :=
   if σ.isEmpty then n else
-  match σ.get? ⟨n⟩ with
-  | some m => m
-  | none => match n with
-    | .app op cs => .app op (cs.map (annotate σ))
-    | n => n
+  match n with
+  | .app op cs =>
+    let patterns := σ.get? ⟨n⟩
+    let cs := cs.map (annotate σ)
+    .app op (patterns.elim cs cs.push)
+  | n => n
 
 /-- The term has a macro with arguments as a value (not applied), or an element
 `@S_i` of a sort. -/
@@ -1040,8 +1043,8 @@ def readScript (input : String) (cvc5Output : Bool := false) : Except String Scr
       if let some n := r then nodes := n :: nodes
     aux := aux.drop k
     if nodes.length == k then
-      if let some (q, q') := a.build nodes then
-        σs := σs.insert a.item (((σs.get? a.item).getD {}).insert ⟨q⟩ q')
+      if let some (q, patterns) := a.build nodes then
+        σs := σs.insert a.item (((σs.get? a.item).getD {}).insert ⟨q⟩ patterns)
   let read := read.zipIdx
   let mut queriesR : List Query := []
   let mut assertionsR : List Assertion := []

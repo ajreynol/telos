@@ -46,3 +46,34 @@ private def hasInstance (r : Solver.Result) (id : String) : Bool :=
   (do
     let r ← run "(=> (= x a) (p x))" "p" { cbqi := some false, strictUserPatterns := true }
     return r.answer == Answer.unsat && hasInstance r "QUANTIFIERS_INST_E_MATCHING_SIMPLE").toOption == some true
+
+private def nestedPatterns (innerPattern : String) : String := s!"
+(set-logic UF)
+(declare-sort U 0)
+(declare-const a U)
+(declare-const b U)
+(declare-fun enabled (U) Bool)
+(declare-fun p (U U) Bool)
+(declare-fun f (U U) U)
+(assert (forall ((x U))
+  (! (=> (enabled x)
+         (forall ((y U)) (! (p x y) :pattern (({innerPattern} x y)))))
+     :pattern ((enabled x)))))
+(assert (enabled a))
+(assert (not (p a b)))
+(check-sat)
+"
+
+#guard
+  (do
+    let sc ← readScript (nestedPatterns "f")
+    let (_, r) ← solveScript sc { cbqi := some false, strictUserPatterns := true } (triggerEvents := true)
+    let isUserTrigger : Event → Bool
+      | .trigger _ _ _ true => true
+      | _ => false
+    return r.answer == Answer.unknown && (r.events.filter isUserTrigger).size == 2).toOption == some true
+
+#guard
+  (do
+    let sc ← readScript (nestedPatterns "p")
+    solve sc { cbqi := some false, strictUserPatterns := true }).toOption == some .unsat
