@@ -27,6 +27,16 @@ structure CegInst where
   nested : Bool := false
   deriving Inhabited
 
+/-- Dynamic datatype splitting (user context). -/
+structure DSplitState where
+  candidates : Array (Node × Nat) := #[]
+  owned : Std.HashSet Key := {}
+  added : Std.HashSet Key := {}
+  /-- Constructor field variables, indexed by the body and the variable split. -/
+  vars : Std.HashMap (Key × Key) (Array Node) := {}
+  nextVar : Nat := 0
+  deriving Inhabited
+
 /-- The quantifiers engine's state. -/
 structure Eng where
   st : State := {}
@@ -39,6 +49,7 @@ structure Eng where
   em : EmData := {}
   /-- Alpha-equivalence (`QuantAlpha.lean`). -/
   alpha : AlphaDb := {}
+  dsplit : DSplitState := {}
   /-- Counterexample-guided instantiation (`QuantCegqi.lean`, user context): the
   formulas it handles (`d_do_cbqi`), numbered; their instantiators, and those
   nested in each; the counterexample literals, in the order their decision
@@ -177,6 +188,7 @@ counterexample-guided instantiation does not own (`hasOwnership`). -/
 def orderedAsserted : EM (Array Node) := do
   let en ← get
   return (← allOrderedAsserted).filter fun q =>
-    !en.inactiveQuants.contains ⟨q⟩ && (en.doCbqi.get? ⟨q⟩) != some true
+    !en.inactiveQuants.contains ⟨q⟩ && (en.doCbqi.get? ⟨q⟩) != some true &&
+    !en.dsplit.owned.contains ⟨q⟩
 
 end Telos.Solver.Quant

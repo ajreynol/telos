@@ -2,6 +2,7 @@ import Telos.Rewriter.Rewrite
 import Telos.Solver.Theory.QuantEMatching
 import Telos.Solver.Theory.QuantCegqi
 import Telos.Solver.Theory.QuantEnum
+import Telos.Solver.Theory.QuantSplit
 import Telos.Solver.Event
 
 /-!
@@ -108,6 +109,7 @@ def registerQuantifier (q : Node) : EM Unit := do
   if (← get).st.registered.contains ⟨q⟩ then return
   modify fun e => { e with st := { e.st with registered := e.st.registered.insert ⟨q⟩ } }
   let ((qi, fops), _) ← runM {} (mkQInfo q)
+  dsplitRegister q
   -- (E-matching's registration: the triggers of the user patterns)
   ematchRegister q
   modify fun e => { e with
@@ -275,6 +277,7 @@ def modelEngineCheck (rd : Round) : EM (Bool × Round) := do
     if en.doCbqi.get? ⟨q⟩ == some true then
       if en.cegIncomplete then complete := false
       continue
+    if en.dsplit.added.contains ⟨q⟩ then continue
     if !q.isBoundedForall then
       complete := false
       continue
@@ -289,7 +292,8 @@ def modelEngineCheck (rd : Round) : EM (Bool × Round) := do
 engine's (`Valuation::needCheck`), `allTerms` the terms of the equality
 engine (for `shouldRecheck`). -/
 def check (e : Effort) (needCheck : Bool) (allTerms : Array Node) : EM Unit := do
-  let st := (← get).st
+  let en ← get
+  let st := en.st
   let mut unsound := false
   let anyAsserted := !st.asserted.isEmpty
   -- the modules that need a check: conflict-based instantiation, at full effort
@@ -298,7 +302,8 @@ def check (e : Effort) (needCheck : Bool) (allTerms : Array Node) : EM Unit := d
   -- E-matching (`getInstWhenNeedsCheck`, `inst-when=full-last-call`, with
   -- `d_instWhenPhase` 3)
   let emNeeds := anyAsserted && ((e == .full && st.ierCounter % 3 != 0 && !c.pureArith) || e == .lastCall)
-  let needs := anyAsserted && (e == .lastCall || qcfNeeds || emNeeds)
+  let splitNeeds := e != .standard && !en.dsplit.candidates.isEmpty
+  let needs := anyAsserted && (e == .lastCall || qcfNeeds || emNeeds || splitNeeds)
   if needs then
     -- the utilities' reset (the term database, at full effort and last call)
     let (_, rd) ← runM {} (if e != .standard then resetTermDb else pure ())
@@ -311,6 +316,7 @@ def check (e : Effort) (needCheck : Bool) (allTerms : Array Node) : EM Unit := d
     let lemmasBefore := (← getThe Out).lemmas.size
     for qe in [0, 1, 2, 3] do
       if qe == 0 && qcfNeeds then rd ← qcfCheck rd
+      if qe == 0 && splitNeeds && !rd.inConflict then dsplitCheck
       if qe == 1 && emNeeds && !rd.inConflict then rd ← ematchCheck rd (e == .lastCall)
       if qe == 1 && e == .lastCall && c.cegqi && !rd.inConflict then rd ← cegqiCheck rd
       if qe == 3 && e == .lastCall && c.enumInst && !rd.inConflict then rd ← enumCheck rd needCheck

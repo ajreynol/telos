@@ -159,6 +159,12 @@ def apply (ss : Array Setting) (a : Applied := {}) : Except String Applied := do
       | "repeat-simp" => pure { a with pp := { a.pp with repeatSimp := some b } }
       | "enum-inst" | "full-saturate-quant" => pure { a with pp := { a.pp with enumInst := b } }
       | "enum-inst-sum" => pure { a with pp := { a.pp with enumInstSum := b } }
+      | "quant-dsplit" =>
+        let mode := match st.value with
+          | "none" => Preprocess.QuantDsplitMode.disabled
+          | "agg" => .aggressive
+          | _ => .conservative
+        pure { a with pp := { a.pp with quantDsplit := mode } }
       | "cegqi" => pure { a with pp := { a.pp with cegqi := some b } }
       | "strings-fmf" => pure { a with pp := { a.pp with stringsFmf := b } }
       | "produce-models" => pure { a with produceModels := some b }

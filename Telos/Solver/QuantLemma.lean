@@ -12,6 +12,8 @@ are valid. `prove l` gives an `EqProof` of `(l.lem, true)` from no assumptions:
   the rewrite of the lemma (`DtLemma.forFormula`);
 - a skolemization `(=> (not q) (not body[k]))` for the skolems
   `(@quantifiers_skolemize q i)`: under `(not q)`, `skolemize`, then `scope`;
+- dynamic datatype splitting: move the variable first by
+  `quant_var_reordering`, then apply `quant-dt-split`;
 - a purification `(= k t)` of a ground term of a trigger
   (`QUANTIFIERS_GT_PURIFY`): `skolem_intro`;
 - the congruence of two terms the equality engine has disequal
@@ -185,6 +187,19 @@ def prove (l : Quant.Lemma) : Option EqProof := do
     let o ← l.order
     let r := if l.lem == lem₀ then p else .trans (.rwAt o l.lem) (.trans (.symm (.rwAt o lem₀)) p)
     if EqProof.check #[] r == some (l.lem, Node.mkTrue) then return r
+    none
+  if let some lhs := l.dsplit then
+    let .app (.kind .EQUAL) #[q, rhs] := l.lem | none
+    let act : EmitM Unit := do
+      if lhs == q then
+        let _ ← push ⟨.quant_dt_split, [.node l.lem], [], .step⟩
+      else
+        let first ← push ⟨.quant_var_reordering, [.node (Node.eqNode q lhs)], [], .step⟩
+        let second ← push ⟨.quant_dt_split, [.node (Node.eqNode lhs rhs)], [], .step⟩
+        let _ ← push ⟨.trans, [], [first, second], .step⟩
+    let (_, st) ← (act.run {}).toOption
+    let p := EqProof.eqTrue (.valid l.lem (toCmds st.steps))
+    if EqProof.check #[] p == some (l.lem, Node.mkTrue) then return p
     none
   -- a purification of a ground term of a trigger, `(= k t)` for the skolem
   -- `k` of `t`: `skolem_intro`

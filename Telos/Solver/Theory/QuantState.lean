@@ -5,6 +5,7 @@ import Telos.Core.Node.FastType
 import Telos.Core.Node.NodeOrder
 import Telos.Solver.Event
 import Telos.Rewriter.Rewriter
+import Telos.Preprocess.Options
 
 /-!
 # The state of the quantifiers engine
@@ -74,6 +75,7 @@ structure Ctx where
   enumeration by the sum of the indices (`--enum-inst-sum`). -/
   enumInst : Bool := false
   enumInstSum : Bool := false
+  quantDsplit : Preprocess.QuantDsplitMode := .disabled
 
 /-- `TNodeTrie`: its children (or, at a leaf, the term), in cvc5's node order. -/
 inductive Trie where
@@ -145,6 +147,8 @@ structure Lemma where
   its rewrite, or the formula skolemized. -/
   inst : Option (Node × Array Node × Node) := none
   skolemize : Option Node := none
+  /-- The left side of a dynamic datatype split, with the split variable first. -/
+  dsplit : Option Node := none
   /-- The order the lemma was rewritten at. -/
   order : Option NodeOrder := none
   deriving Inhabited

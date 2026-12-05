@@ -1859,14 +1859,18 @@ To port:
   (prenexing, miniscoping, `var-elim-quant`, `var-ineq-elim-quant`).
 
 Not ported: CEGQI for bit-vectors (`cegqi-bv`, off in safe mode),
-`var-ent-eq-elim-quant` (off in safe mode); finite model finding and its
-dynamic splitting, MBQI, enumerative instantiation (off by default; the last
+`var-ent-eq-elim-quant` (off in safe mode); finite model finding,
+MBQI, enumerative instantiation (off by default; the last
 is a candidate as an option), SyGuS instantiation, macros, `quant-sub-cbqi`
 (off by default); conjecture generation, induction, oracles (expert, off);
 pool instantiation (acts only on the non-standard `:pool`); higher-order
 (outside safe mode). Bounded integers and the model engine, which cvc5 builds
 for the logics of strings (`strings-exp`), belong to strings stage 2 (the
 bounded quantifiers of reductions).
+
+Dynamic datatype splitting (`QuantDSplit`) emits constructor cases for one
+binder at quantifier conflict effort. Its certificate uses
+`quant_var_reordering` when the split binder comes later and `quant-dt-split`.
 
 Certificates: an instance is `instantiate` (with the rewriting of the
 instance, when the instantiation manager rewrites it), a skolemization

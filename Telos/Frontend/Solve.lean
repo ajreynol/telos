@@ -316,6 +316,7 @@ def solveScriptWith {α : Type} (finish : PreparedAssertions → Solver.Result �
                                 order := engOrder,
                                 pureArith := Solver.pureArithOf (sc.logic.getD "ALL"),
                                 enumInst := u.enumInst, enumInstSum := u.enumInstSum,
+                                quantDsplit := u.quantDsplit,
                                 cegqi := u.cegqi, stringsFmf := u.stringsFmf,
                                 decision := Solver.decisionModeOf (sc.logic.getD "ALL") (u.decision <|> sc.decision),
                                 declOrder := (sc.symbols.flatMap (·.names)).zipIdx.foldl

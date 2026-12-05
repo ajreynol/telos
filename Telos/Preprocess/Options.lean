@@ -128,6 +128,12 @@ def Logic.widen (l : Logic) : Logic :=
   if l.arrays || l.datatypes || l.sets || (l.arith && !l.linear) || (l.arith && l.bv)
   then { l with uf := true } else l
 
+inductive QuantDsplitMode where
+  | disabled
+  | conservative
+  | aggressive
+  deriving BEq, Repr
+
 /-- The options as the user set them (`none`: not set). -/
 structure UserOptions where
   simplification : Option Bool := none
@@ -142,6 +148,8 @@ structure UserOptions where
   enumerative instantiation (`QuantEnum.lean`). -/
   enumInst : Bool := false
   enumInstSum : Bool := false
+  /-- Dynamic splitting of quantified datatype variables (`--quant-dsplit`). -/
+  quantDsplit : QuantDsplitMode := .conservative
   /-- Override the logic's default for counterexample-guided instantiation. -/
   cegqi : Option Bool := none
   /-- Prefer small total lengths for the input strings and sequences. -/

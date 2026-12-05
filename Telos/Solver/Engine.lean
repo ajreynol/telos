@@ -183,6 +183,7 @@ structure Config where
   the sum of indices (`--enum-inst-sum`). -/
   enumInst : Bool := false
   enumInstSum : Bool := false
+  quantDsplit : Preprocess.QuantDsplitMode := .conservative
   /-- An explicit `--cegqi` setting overrides the logic's default. -/
   cegqi : Option Bool := none
   /-- The string length decision strategy (`--strings-fmf`). -/
@@ -1299,6 +1300,7 @@ def quantCtx : EngineM Quant.Ctx := do
              (c.theories.contains .THEORY_ARITH || c.theories.contains .THEORY_DATATYPES)
            pureArith := c.pureArith
            enumInst := c.enumInst, enumInstSum := c.enumInstSum
+           quantDsplit := if c.theories.contains .THEORY_DATATYPES then c.quantDsplit else .disabled
            hasTerm := fun t => ee.nodeIds.contains ⟨t⟩, rep, areEqual, areDisequal, members,
            order := c.order, rewriteAt := fun o t => Telos.rewrite t o,
            lt := fun a b => match ord.id? a, ord.id? b with
