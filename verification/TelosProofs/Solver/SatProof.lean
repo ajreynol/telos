@@ -148,20 +148,17 @@ theorem pass_sound {N : SmtModel} {db : Array Clause} (hdb : ∀ d ∈ db.toList
     have hd := hdb d (List.mem_cons_self ..)
     have hrest : ∀ d ∈ L, SatIn N d := fun d h => hdb d (List.mem_cons_of_mem _ h)
     obtain ⟨l, hl, ht⟩ := open_true hS hd
-    split
-    · rename_i hemp
-      exact absurd (Array.isEmpty_iff.1 hemp ▸ (Array.mem_toList_iff.1 hl)) (by simp)
-    · split
-      · rename_i hemp h1
-        -- the open literal is the only one: it is the true one
-        have hS' : Inv N (S.insert ⟨(d.filter fun l => !S.contains ⟨negate l⟩)[0]⟩) := by
-          have hl' := Array.mem_toList_iff.1 hl
-          obtain ⟨i, hi, e⟩ := Array.mem_iff_getElem.1 hl'
-          have : i = 0 := by omega
-          subst this
-          exact inv_insert hS (e ▸ ht)
-        simpa using ih hS' hrest
-      · simpa using ih hS hrest
+    rw [Clause.openLiteral_eq]
+    generalize (d.filter fun l => !S.contains ⟨negate l⟩).toList = ls at hl ⊢
+    cases ls with
+    | nil => simp at hl
+    | cons x xs =>
+      cases xs with
+      | nil =>
+        have e : l = x := by simpa using hl
+        subst x
+        simpa using ih (inv_insert hS ht) hrest
+      | cons y ys => simpa using ih hS hrest
 
 theorem propagates_sound {N : SmtModel} {db : Array Clause} (hdb : ∀ d ∈ db.toList, SatIn N d) :
     ∀ (fuel : Nat) {S : Std.HashSet Key}, Inv N S → propagates db fuel S = true → False
@@ -899,7 +896,7 @@ makes them all true. -/
 theorem Cert.check_sound {inputs : Array Node} {cert : Cert} (h : cert.check inputs = true) :
     ∀ N, model_wf N → (∀ f ∈ inputs.toList, TrueIn N f.toEo) → False := by
   intro N hN hin
-  unfold Cert.check at h
+  rw [Cert.check, Cert.checkClauses_eq] at h
   simp only [Bool.and_eq_true] at h
   refine checkLearned_sound hN _ _ ?_ h.2
   intro d hd

@@ -74,7 +74,9 @@ private def staticRewriteM (opts : PPOptions) (o : NodeOrder) : Nat → (n : Nod
     let r ← rewriteChildren (staticRewriteM opts o fuel) n
     let top := Profile.time "static-rewrite" (fun _ => "rule dispatch") fun _ => ppStaticRewrite opts r.1 o
     let r ← match top with
-      | some s => if s.1 == r.1 then pure r else return (r.trans s).trans (← staticRewriteM opts o fuel s.1)
+      | some s => if s.1 == r.1 then pure r else do
+        let next ← staticRewriteM opts o fuel s.1
+        pure ((r.trans s).trans next)
       | none => pure r
     modify (·.insert key ⟨n, r⟩)
     return r

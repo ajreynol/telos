@@ -177,27 +177,61 @@ termination_by sizeOf n
 decreasing_by have := Array.sizeOf_lt_of_mem ‹_›; simp_wf; omega
 
 /-- The justification of a clause checks, given the input formulas. -/
-def Just.check (inputs : Array Node) (c : Clause) : Just → Bool
+def Just.check (inputs : Array Node) (c : Clause) (j : Just)
+    (conflict : Array Node → EqProof → Bool := EqProof.checkConflict) : Bool :=
+  match j with
   | .input i => match inputs[i]? with
     | some f => boolTree f && (inputClauses f false).any (subsumes · c)
     | none => false
   | .defn n => isConn n && boolTree n && (defClauses n).any (subsumes · c)
-  | .theory A p => EqProof.checkConflict A p && A.all isBool && A.all fun a => c.contains (negate a)
+  | .theory A p => conflict A p && A.all isBool && A.all fun a => c.contains (negate a)
   | .lemma F p => EqProof.check #[] p == some (F, Node.mkTrue) && boolTree F &&
       (inputClauses F false).any (subsumes · c)
   | .arith A p => p.check A && A.all isBool && A.all fun a => c.contains (negate a)
 
 /-! ## Reverse unit propagation -/
 
+private def scanOpen (isOpen : Node → Bool) (found : Option Node) (l : Node) : Option (Option Node) :=
+  if isOpen l then
+    if found.isSome then none else some (some l)
+  else some found
+
+/-- A clause has no open literals (`some none`), one open literal, or at
+least two (`none`). Stop scanning as soon as a second one is found. -/
+@[inline] def Clause.openLiteral (d : Clause) (isOpen : Node → Bool) : Option (Option Node) :=
+  d.foldlM (scanOpen isOpen) none
+
+private def oneOpen : List Node → Option (Option Node)
+  | [] => some none
+  | [l] => some (some l)
+  | _ => none
+
+private theorem scanOpen_eq (p : Node → Bool) (ls : List Node) (found : Option Node) :
+    ls.foldlM (scanOpen p) found = oneOpen (found.toList ++ ls.filter p) := by
+  induction ls generalizing found with
+  | nil => cases found <;> rfl
+  | cons l ls ih =>
+    cases found <;> cases h : p l <;>
+      simp [List.foldlM_cons, scanOpen, h, Option.bind, ih, oneOpen]
+
+theorem Clause.openLiteral_eq (d : Clause) (p : Node → Bool) :
+    d.openLiteral p = match (d.filter p).toList with
+      | [] => some none
+      | [l] => some (some l)
+      | _ => none := by
+  unfold Clause.openLiteral
+  rw [← Array.foldlM_toList, scanOpen_eq, Array.toList_filter]
+  rfl
+
 /-- One pass of unit propagation over the clauses `db`, from the literals `S`
 (true): a conflict (a clause whose literals are all false), or the literals
 added (the last literal not false of a clause). -/
 def propagatePass (db : Array Clause) (S : Std.HashSet Key) : Option (Std.HashSet Key) :=
   db.foldlM (init := S) fun S d =>
-    let open_ := d.filter fun l => !S.contains ⟨negate l⟩
-    if open_.isEmpty then none
-    else if h : open_.size = 1 then some (S.insert ⟨open_[0]⟩)
-    else some S
+    match d.openLiteral (fun l => !S.contains ⟨negate l⟩) with
+    | some none => none
+    | some (some l) => some (S.insert ⟨l⟩)
+    | none => some S
 
 /-- Unit propagation to a conflict, within `fuel` passes. -/
 def propagates (db : Array Clause) : Nat → Std.HashSet Key → Bool
@@ -219,12 +253,33 @@ def checkLearned (db : Array Clause) : List Clause → Bool
   | [] => rup db #[]
   | c :: cs => c.all isBool && rup db c && checkLearned (db.push c) cs
 
+private def checkClause (inputs : Array Node) : (cj : Clause × Just) →
+    StateM EqProof.ClosedCache { b : Bool // b = (cj.1.all isBool && cj.2.check inputs cj.1) }
+  | (c, j) => do
+    if h : c.all isBool then
+      match hj : j with
+      | .theory A p =>
+        let ⟨b, hb⟩ ← EqProof.closedAssumptionsCached A
+        let conflict (as : Array Node) (q : EqProof) := b && EqProof.check as q == some (Node.mkTrue, Node.mkFalse)
+        return ⟨(.theory A p : Just).check inputs c conflict, by
+          simp [h, hj, Just.check, conflict, hb, EqProof.checkConflict]⟩
+      | _ => return ⟨j.check inputs c, by simp [h]⟩
+    else return ⟨false, by simp [h]⟩
+
+/-- Check the clauses, sharing closedness results across their justifications. -/
+def Cert.checkClauses (inputs : Array Node) (cert : Cert) : Bool :=
+  ((EqProof.ClosedCache.all (checkClause inputs) cert.clauses.toList).run' {}).1
+
+theorem Cert.checkClauses_eq (inputs : Array Node) (cert : Cert) :
+    cert.checkClauses inputs = cert.clauses.all (fun (c, j) => c.all isBool && j.check inputs c) := by
+  unfold Cert.checkClauses
+  rw [((EqProof.ClosedCache.all (checkClause inputs) cert.clauses.toList).run' {}).2, Array.all_toList]
+
 /-- **A certificate checks**: its clauses' justifications check, their literals
 are formulas, and the learned clauses and then the empty clause follow by unit
 propagation (`checkLearned`). -/
 def Cert.check (inputs : Array Node) (cert : Cert) : Bool :=
-  cert.clauses.all (fun (c, j) => c.all isBool && j.check inputs c) &&
-    checkLearned (cert.clauses.map (·.1)) cert.learned.toList
+  cert.checkClauses inputs && checkLearned (cert.clauses.map (·.1)) cert.learned.toList
 
 /-- Why a certificate does not check (for diagnosis). -/
 def Cert.why (inputs : Array Node) (cert : Cert) : String := Id.run do

@@ -90,18 +90,28 @@ def appliesTerm : Op → Bool
   | .node _ _ => true
   | _ => false
 
+/-- Conversions of shared subterms within a traversal of the order's nodes. -/
+abbrev CvxCache := Std.HashMap Key Node
+
+/-- The stateful conversion used by `cvx` and by the certificate traversal. -/
+partial def cvxM (t : Node) : StateM CvxCache Node := do
+  if !hasIntegralRat t then return t
+  if let some result := (← get).get? ⟨t⟩ then return result
+  let result ← match t with
+    | .const (.rational q) => pure (if q.den == 1 then .const (.integer q.num) else t)
+    | .app op cs => do
+      let ds ← if appliesTerm op then cs.mapM fun c => if c.isConst then pure c else cvxM c
+        else cs.mapM cvxM
+      pure (if ds == cs then t else .app op ds)
+    | _ => pure t
+  modify (·.insert ⟨t⟩ result)
+  return result
+
 /-- The node cvc5's rewriter builds for the rewritten node `t`: its arithmetic
 is mixed, so an integral constant of a real term is an integer (`(>= s 2)`,
-where the parser's `(>= s 2.0)` is another node). Not a constant argument of
-a function (`appliesTerm`), only the arithmetic of its other arguments. -/
-partial def cvx (t : Node) : Node :=
-  match t with
-  | .const (.rational q) => if q.den == 1 then .const (.integer q.num) else t
-  | .app op cs =>
-    if !hasIntegralRat t then t
-    else if appliesTerm op then .app op (cs.map fun c => if c.isConst then c else cvx c)
-    else .app op (cs.map cvx)
-  | t => t
+where the parser's `(>= s 2.0)` is another node). Constant arguments of
+functions retain their types. Reuse the conversion of shared subterms. -/
+def cvx (t : Node) : Node := (cvxM t).run' {}
 
 /-- Whether the arithmetic rewriter builds nodes of `t`'s shape: an arithmetic
 relation, its negation, or an arithmetic term (decided by the operator, not

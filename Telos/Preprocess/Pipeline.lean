@@ -197,24 +197,28 @@ def connective : Op → Bool
   | .kind k => k == .AND || k == .OR || k == .IMPLIES || k == .XOR || k == .ITE
   | _ => false
 
-/-- The state of `certNodes`: the nodes, their number, the products visited
-(`pushProducts`) and the certificates visited (`certAddr`), with whether each
-added nodes. (The number is kept apart from the array so that no read of the
-array outlives an update of it, which would copy it.) -/
+/-- The state of `certNodes`: the nodes, their number, the products visited,
+the certificates visited, and the shared conversions for ordering. The count
+can be read without keeping an earlier version of the array alive. -/
 structure CertNodesS where
   acc : Array Node
   cnt : Nat
   seen : Std.HashSet Key
   certs : Std.HashMap USize Bool
+  cvxs : NodeOrder.CvxCache
 
 /-- `s` with `t`. -/
 @[inline] def CertNodesS.push (s : CertNodesS) (t : Node) : CertNodesS :=
-  let ⟨acc, cnt, seen, certs⟩ := s
-  ⟨acc.push t, cnt + 1, seen, certs⟩
+  let ⟨acc, cnt, seen, certs, cvxs⟩ := s
+  ⟨acc.push t, cnt + 1, seen, certs, cvxs⟩
 
 /-- `s` with `cvx t` when the rewriter builds `t` (`NodeOrder.pushCvx`). -/
 @[inline] def CertNodesS.cvx (s : CertNodesS) (t : Node) : CertNodesS :=
-  if NodeOrder.rewriterShape t && NodeOrder.hasIntegralRat t then s.push (NodeOrder.cvx t) else s
+  if NodeOrder.rewriterShape t && NodeOrder.hasIntegralRat t then
+    let ⟨acc, cnt, seen, certs, cvxs⟩ := s
+    let (t', cvxs) := (NodeOrder.cvxM t).run cvxs
+    ⟨acc.push t', cnt + 1, seen, certs, cvxs⟩
+  else s
 
 /-- `s` with the products of `t` (`NodeOrder.isProduct`), children first, left
 to right: cvc5's rewriter builds a `NONLINEAR_MULT` for each, even for a
@@ -222,9 +226,9 @@ product it leaves unchanged. The subterms in `seen` are skipped (each shared
 subterm is visited once, in all of `certNodes`). -/
 partial def pushProducts (s : CertNodesS) : Node → CertNodesS
   | t@(.app _ cs) =>
-    let ⟨acc, cnt, seen, certs⟩ := s
-    if seen.contains ⟨t⟩ then ⟨acc, cnt, seen, certs⟩ else
-    let s := cs.foldl pushProducts ⟨acc, cnt, seen.insert ⟨t⟩, certs⟩
+    let ⟨acc, cnt, seen, certs, cvxs⟩ := s
+    if seen.contains ⟨t⟩ then ⟨acc, cnt, seen, certs, cvxs⟩ else
+    let s := cs.foldl pushProducts ⟨acc, cnt, seen.insert ⟨t⟩, certs, cvxs⟩
     if NodeOrder.isProduct t then s.push t else s
   | _ => s
 
@@ -245,13 +249,13 @@ occurrence (`NodeOrder.add` numbers a node once). With whether it added nodes,
 at its first visit. -/
 partial def certNodesS {n m : Node} (s : CertNodesS) (c : Certified n m) : CertNodesS × Bool :=
   let k := certAddr c
-  let ⟨acc, cnt, seen, certs⟩ := s
+  let ⟨acc, cnt, seen, certs, cvxs⟩ := s
   match certs[k]? with
-  | some grew => (⟨acc, cnt, seen, certs⟩, grew)
+  | some grew => (⟨acc, cnt, seen, certs, cvxs⟩, grew)
   | none =>
-    let ⟨acc, cnt', seen, certs⟩ := certNodesBody ⟨acc, cnt, seen, certs⟩ c
+    let ⟨acc, cnt', seen, certs, cvxs⟩ := certNodesBody ⟨acc, cnt, seen, certs, cvxs⟩ c
     let grew := cnt' != cnt
-    (⟨acc, cnt', seen, certs.insert k grew⟩, grew)
+    (⟨acc, cnt', seen, certs.insert k grew, cvxs⟩, grew)
 
 /-- `certNodesS`, for one certificate. -/
 partial def certNodesBody {n m : Node} (s : CertNodesS) (c : Certified n m) : CertNodesS :=
@@ -288,7 +292,7 @@ end
 
 /-- `certNodesS` from `acc`. -/
 def certNodes {n m : Node} (acc : Array Node) (c : Certified n m) : Array Node :=
-  (certNodesS ⟨acc, acc.size, {}, {}⟩ c).1.acc
+  (certNodesS ⟨acc, acc.size, {}, {}, {}⟩ c).1.acc
 
 /-- The order `o` of the input, with the nodes the pipeline's certificate has
 created so far after its own (`certNodes`): the order a pass sees, as cvc5's

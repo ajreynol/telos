@@ -1,5 +1,6 @@
 import Telos.Core.Tri
 import Telos.Core.Node.DecEq
+import Telos.Core.Node.OfEo
 import Telos.Core.Certified
 import Telos.Rewriter.Rewrite
 
@@ -238,14 +239,14 @@ private partial def toEoM (n : Node) : EoM (EoOf n) := do
   let t ← match h : n with
     | .skolem id cs => do
       let ⟨xs, hx⟩ ← toEoListM cs.toList
-      return ⟨id.toEo xs, by simp [h, hx, Node.toEo]⟩
+      pure ⟨id.toEo xs, by simp [h, hx, Node.toEo]⟩
     | .app (.node k f) cs => do
       let ⟨head, hf⟩ ← toEoM f
       let ⟨xs, hx⟩ ← toEoListM cs.toList
-      return ⟨(nodeEoShape k head).toEo xs, by rw [h, Node.toEo_app, hx, hf]; rfl⟩
+      pure ⟨(nodeEoShape k head).toEo xs, by rw [h, Node.toEo_app, hx, hf]; rfl⟩
     | .app op cs => do
       let ⟨xs, hx⟩ ← toEoListM cs.toList
-      return ⟨op.eoShape.toEo xs, by rw [h, Node.toEo_app, hx]⟩
+      pure ⟨op.eoShape.toEo xs, by rw [h, Node.toEo_app, hx]⟩
     | _ => pure ⟨n.toEo, rfl⟩
   modify (·.insert ⟨n⟩ ⟨n, t⟩)
   return t
@@ -259,17 +260,105 @@ private partial def toEoListM : (ns : List Node) → EoM (EoListOf ns)
 
 end
 
+private def isBinderHead : Term → Bool
+  | .Apply (.UOp .forall) _ | .Apply (.UOp .exists) _ | .Apply (.UOp .lambda) _ => true
+  | _ => false
+
+private abbrev closedAtRoot (t : Term) : Term := __eo_is_closed_rec t Term.__eo_List_nil
+
+private theorem closedApply (f x : Term) (h : isBinderHead f = false) :
+    closedAtRoot (.Apply f x) = __eo_and (closedAtRoot f) (closedAtRoot x) := by
+  unfold closedAtRoot
+  rw [__eo_is_closed_rec.eq_def]
+  split <;> simp_all [isBinderHead]
+
+private abbrev TermClosed (t : Term) := { r : Term // r = closedAtRoot t }
+private abbrev TermClosedCache := Std.HashMap USize ((t : Term) × TermClosed t)
+private instance (t : Term) : Inhabited (TermClosed t) := ⟨⟨closedAtRoot t, rfl⟩⟩
+
+private def cachedTermClosed (cache : TermClosedCache) (t : Term) : Option (TermClosed t) := do
+  let ⟨t', r⟩ ← cache.get? (Node.termAddr t)
+  letI : Decidable (t' = t) := withPtrEqDecEq withPtrEq (fun _ _ _ _ => rfl) t' t fun _ => inferInstance
+  if h : t' = t then some (h ▸ r) else none
+
+/-- Evaluate closedness on the shared CPC term in the empty environment.
+Binders use Logos's contextual traversal. Cache hits check term equality. -/
+private partial def termClosedM (t : Term) : StateM TermClosedCache (TermClosed t) := do
+  if let some result := cachedTermClosed (← get) t then return result
+  let result ← match h : t with
+    | .Apply f x =>
+      if hf : isBinderHead f = false then do
+        let ⟨cf, hcf⟩ ← termClosedM f
+        let ⟨cx, hcx⟩ ← termClosedM x
+        pure ⟨__eo_and cf cx, by rw [h, closedApply f x hf, hcf, hcx]⟩
+      else pure ⟨closedAtRoot t, rfl⟩
+    | .UOp1 _ x => do
+      let ⟨cx, hcx⟩ ← termClosedM x
+      pure ⟨cx, by rw [h, hcx]; unfold closedAtRoot; symm; rw [__eo_is_closed_rec.eq_def]⟩
+    | .UOp2 _ x y => do
+      let ⟨cx, hcx⟩ ← termClosedM x
+      let ⟨cy, hcy⟩ ← termClosedM y
+      pure ⟨__eo_and cx cy, by rw [h, hcx, hcy]; unfold closedAtRoot; symm; rw [__eo_is_closed_rec.eq_def]⟩
+    | .UOp3 _ x y z => do
+      let ⟨cx, hcx⟩ ← termClosedM x
+      let ⟨cy, hcy⟩ ← termClosedM y
+      let ⟨cz, hcz⟩ ← termClosedM z
+      pure ⟨__eo_and (__eo_and cx cy) cz, by
+        rw [h, hcx, hcy, hcz]; unfold closedAtRoot; symm; rw [__eo_is_closed_rec.eq_def]⟩
+    | _ => pure ⟨closedAtRoot t, rfl⟩
+  modify (·.insert (Node.termAddr t) ⟨t, result⟩)
+  return result
+
+private def termClosed (t : Term) : { r : Term // r = __eo_is_closed t } :=
+  let ⟨r, hr⟩ := (termClosedM t).run' {}
+  ⟨r, by rw [hr]; cases t <;> first | rfl | simp [closedAtRoot, __eo_is_closed, __eo_is_closed_rec]⟩
+
+private abbrev ClosedOf (n : Node) := { b : Bool // b = (__eo_is_closed n.toEo == Term.Boolean true) }
+
+private def closedNode (n : Node) : ClosedOf n :=
+  let ⟨t, ht⟩ := (toEoM n).run' {}
+  let ⟨r, hr⟩ := termClosed t
+  ⟨r == Term.Boolean true, by rw [hr, ht]⟩
+
 /-- The assumptions are closed. Reuse the CPC translation of shared subterms
-within each assumption. -/
+and their closedness checks within each assumption. -/
 def closedAssumptions (A : Array Node) : Bool :=
-  A.all fun l => __eo_is_closed ((toEoM l).run' {}).1 == Term.Boolean true
+  A.all fun l => (closedNode l).1
 
 theorem closedAssumptions_eq (A : Array Node) :
     closedAssumptions A = (A.all fun l => __eo_is_closed l.toEo == Term.Boolean true) := by
   unfold closedAssumptions
   congr
   funext l
-  rw [((toEoM l).run' {}).2]
+  exact (closedNode l).2
+
+/-- Closedness results for the assumptions of one certificate. -/
+structure ClosedCache where
+  private results : Std.HashMap Key ((n : Node) × ClosedOf n) := {}
+
+private def checkClosed (n : Node) : StateM ClosedCache (ClosedOf n) := do
+  if let some ⟨m, result⟩ := (← get).results.get? ⟨n⟩ then
+    if h : m = n then return h ▸ result
+  let result := closedNode n
+  modify fun cache => { results := cache.results.insert ⟨n⟩ ⟨n, result⟩ }
+  return result
+
+/-- Run cached checks in order, with the same result as the uncached checks. -/
+def ClosedCache.all {α : Type} {p : α → Bool}
+    (check : (a : α) → StateM ClosedCache { b : Bool // b = p a }) :
+    (as : List α) → StateM ClosedCache { b : Bool // b = as.all p }
+  | [] => pure ⟨true, rfl⟩
+  | a :: as => do
+    let ⟨b, hb⟩ ← check a
+    if h : b then
+      let ⟨rest, hrest⟩ ← all check as
+      pure ⟨rest, by simp [← hb, h, hrest]⟩
+    else pure ⟨false, by simp [← hb, h]⟩
+
+/-- Check a conflict's assumptions with the closedness cache of its certificate. -/
+def closedAssumptionsCached (A : Array Node) : StateM ClosedCache { b : Bool // b = closedAssumptions A } := do
+  let ⟨b, hb⟩ ← ClosedCache.all checkClosed A.toList
+  return ⟨b, by rw [hb, Array.all_toList, closedAssumptions_eq]⟩
 
 /-- `p` proves `true = false` from the closed assumptions `A`: they are
 contradictory. -/
