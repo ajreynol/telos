@@ -202,7 +202,7 @@ by Logos. -/
 def ppProof (sc : Script) (as : List Node) (p : Preprocess.Pipeline (Preprocess.inputNode as))
     (check : Bool) : Except String String := do
   let steps ← Profile.time "proof" (fun _ => "emit") fun _ =>
-    Proof.emitProof p (X := Preprocess.preprocessExt)
+    Proof.emitProof p (X := Preprocess.preprocessExt) (reuseFacts := true)
   if steps.isEmpty then throw "preprocessing did not change the assertions"
   if check then
     let _ ← Profile.time "proof" (fun _ => "check") fun _ =>

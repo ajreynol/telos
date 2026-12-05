@@ -2659,6 +2659,102 @@ theorem prog_eq_strSuffixofOne (xs : List Term) (hl : xs.length = 2)
     unfold __eo_prog_str_suffixof_one
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg, TRule.tyArgs, insertAt, strTy, __seq_empty]
 
+theorem prog_eq_strSubstrCombine1 (xs : List Term) (hl : xs.length = 5)
+    (hs : ∀ x ∈ xs, x ≠ .Stuck) (ht : TysOkT TRule.strSubstrCombine1.argTys xs)
+    (hw : WfOkT TRule.strSubstrCombine1.wfArgs xs) (hT : ∀ x ∈ xs, eoHasSmtTranslation x) :
+    cmdTranslationOk (.step .str_substr_combine1 (argListT (insertAt TRule.strSubstrCombine1.tyArgs xs)) (idxList 3)) ∧
+      __eo_cmd_step_proven (provenState (TRule.strSubstrCombine1.premTerms xs)) .str_substr_combine1
+        (argListT (insertAt TRule.strSubstrCombine1.tyArgs xs))
+        (idxList 3) =
+        eoApp2 UserOp.eq (TRule.strSubstrCombine1.lhsPat.term xs) (TRule.strSubstrCombine1.rhsPat.term xs) := by
+  match xs, hl with
+  | [x0, x1, x2, x3, x4], _ =>
+    have hx0 := hs x0 (by simp)
+    have tx0 := hT x0 (by simp)
+    have hx1 := hs x1 (by simp)
+    have tx1 := hT x1 (by simp)
+    have hx2 := hs x2 (by simp)
+    have tx2 := hT x2 (by simp)
+    have hx3 := hs x3 (by simp)
+    have tx3 := hT x3 (by simp)
+    have hx4 := hs x4 (by simp)
+    have tx4 := hT x4 (by simp)
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, tx3, tx4, trivial⟩, ?_⟩
+    show __eo_prog_str_substr_combine1 x0 x1 x2 x3 x4 (Proof.pf _) (Proof.pf _) (Proof.pf _) = _
+    simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg, TRule.tyArgs, insertAt, strTy, __seq_empty, __eo_prog_str_substr_combine1]
+
+theorem prog_eq_strSubstrCombine2 (xs : List Term) (hl : xs.length = 5)
+    (hs : ∀ x ∈ xs, x ≠ .Stuck) (ht : TysOkT TRule.strSubstrCombine2.argTys xs)
+    (hw : WfOkT TRule.strSubstrCombine2.wfArgs xs) (hT : ∀ x ∈ xs, eoHasSmtTranslation x) :
+    cmdTranslationOk (.step .str_substr_combine2 (argListT (insertAt TRule.strSubstrCombine2.tyArgs xs)) (idxList 3)) ∧
+      __eo_cmd_step_proven (provenState (TRule.strSubstrCombine2.premTerms xs)) .str_substr_combine2
+        (argListT (insertAt TRule.strSubstrCombine2.tyArgs xs))
+        (idxList 3) =
+        eoApp2 UserOp.eq (TRule.strSubstrCombine2.lhsPat.term xs) (TRule.strSubstrCombine2.rhsPat.term xs) := by
+  match xs, hl with
+  | [x0, x1, x2, x3, x4], _ =>
+    have hx0 := hs x0 (by simp)
+    have tx0 := hT x0 (by simp)
+    have hx1 := hs x1 (by simp)
+    have tx1 := hT x1 (by simp)
+    have hx2 := hs x2 (by simp)
+    have tx2 := hT x2 (by simp)
+    have hx3 := hs x3 (by simp)
+    have tx3 := hT x3 (by simp)
+    have hx4 := hs x4 (by simp)
+    have tx4 := hT x4 (by simp)
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, tx3, tx4, trivial⟩, ?_⟩
+    show __eo_prog_str_substr_combine2 x0 x1 x2 x3 x4 (Proof.pf _) (Proof.pf _) (Proof.pf _) = _
+    simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg, TRule.tyArgs, insertAt, strTy, __seq_empty, __eo_prog_str_substr_combine2]
+
+theorem prog_eq_strSubstrCombine3 (xs : List Term) (hl : xs.length = 5)
+    (hs : ∀ x ∈ xs, x ≠ .Stuck) (ht : TysOkT TRule.strSubstrCombine3.argTys xs)
+    (hw : WfOkT TRule.strSubstrCombine3.wfArgs xs) (hT : ∀ x ∈ xs, eoHasSmtTranslation x) :
+    cmdTranslationOk (.step .str_substr_combine3 (argListT (insertAt TRule.strSubstrCombine3.tyArgs xs)) (idxList 3)) ∧
+      __eo_cmd_step_proven (provenState (TRule.strSubstrCombine3.premTerms xs)) .str_substr_combine3
+        (argListT (insertAt TRule.strSubstrCombine3.tyArgs xs))
+        (idxList 3) =
+        eoApp2 UserOp.eq (TRule.strSubstrCombine3.lhsPat.term xs) (TRule.strSubstrCombine3.rhsPat.term xs) := by
+  match xs, hl with
+  | [x0, x1, x2, x3, x4], _ =>
+    have hx0 := hs x0 (by simp)
+    have tx0 := hT x0 (by simp)
+    have hx1 := hs x1 (by simp)
+    have tx1 := hT x1 (by simp)
+    have hx2 := hs x2 (by simp)
+    have tx2 := hT x2 (by simp)
+    have hx3 := hs x3 (by simp)
+    have tx3 := hT x3 (by simp)
+    have hx4 := hs x4 (by simp)
+    have tx4 := hT x4 (by simp)
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, tx3, tx4, trivial⟩, ?_⟩
+    show __eo_prog_str_substr_combine3 x0 x1 x2 x3 x4 (Proof.pf _) (Proof.pf _) (Proof.pf _) = _
+    simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg, TRule.tyArgs, insertAt, strTy, __seq_empty, __eo_prog_str_substr_combine3]
+
+theorem prog_eq_strSubstrCombine4 (xs : List Term) (hl : xs.length = 5)
+    (hs : ∀ x ∈ xs, x ≠ .Stuck) (ht : TysOkT TRule.strSubstrCombine4.argTys xs)
+    (hw : WfOkT TRule.strSubstrCombine4.wfArgs xs) (hT : ∀ x ∈ xs, eoHasSmtTranslation x) :
+    cmdTranslationOk (.step .str_substr_combine4 (argListT (insertAt TRule.strSubstrCombine4.tyArgs xs)) (idxList 3)) ∧
+      __eo_cmd_step_proven (provenState (TRule.strSubstrCombine4.premTerms xs)) .str_substr_combine4
+        (argListT (insertAt TRule.strSubstrCombine4.tyArgs xs))
+        (idxList 3) =
+        eoApp2 UserOp.eq (TRule.strSubstrCombine4.lhsPat.term xs) (TRule.strSubstrCombine4.rhsPat.term xs) := by
+  match xs, hl with
+  | [x0, x1, x2, x3, x4], _ =>
+    have hx0 := hs x0 (by simp)
+    have tx0 := hT x0 (by simp)
+    have hx1 := hs x1 (by simp)
+    have tx1 := hT x1 (by simp)
+    have hx2 := hs x2 (by simp)
+    have tx2 := hT x2 (by simp)
+    have hx3 := hs x3 (by simp)
+    have tx3 := hT x3 (by simp)
+    have hx4 := hs x4 (by simp)
+    have tx4 := hT x4 (by simp)
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, tx3, tx4, trivial⟩, ?_⟩
+    show __eo_prog_str_substr_combine4 x0 x1 x2 x3 x4 (Proof.pf _) (Proof.pf _) (Proof.pf _) = _
+    simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg, TRule.tyArgs, insertAt, strTy, __seq_empty, __eo_prog_str_substr_combine4]
+
 theorem prog_eq_strSubstrReplace (xs : List Term) (hl : xs.length = 4)
     (hs : ∀ x ∈ xs, x ≠ .Stuck) (ht : TysOkT TRule.strSubstrReplace.argTys xs)
     (hw : WfOkT TRule.strSubstrReplace.wfArgs xs) (hT : ∀ x ∈ xs, eoHasSmtTranslation x) :
@@ -4589,6 +4685,10 @@ theorem prog_eq (r : TRule) (xs : List Term) (hl : xs.length = r.arity)
   | .strSuffixofEq => prog_eq_strSuffixofEq xs hl hs ht hw hT
   | .strPrefixofOne => prog_eq_strPrefixofOne xs hl hs ht hw hT
   | .strSuffixofOne => prog_eq_strSuffixofOne xs hl hs ht hw hT
+  | .strSubstrCombine1 => prog_eq_strSubstrCombine1 xs hl hs ht hw hT
+  | .strSubstrCombine2 => prog_eq_strSubstrCombine2 xs hl hs ht hw hT
+  | .strSubstrCombine3 => prog_eq_strSubstrCombine3 xs hl hs ht hw hT
+  | .strSubstrCombine4 => prog_eq_strSubstrCombine4 xs hl hs ht hw hT
   | .strSubstrReplace => prog_eq_strSubstrReplace xs hl hs ht hw hT
   | .strSubstrFull => prog_eq_strSubstrFull xs hl hs ht hw hT
   | .strSubstrFullEq => prog_eq_strSubstrFullEq xs hl hs ht hw hT

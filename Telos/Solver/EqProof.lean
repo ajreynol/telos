@@ -75,7 +75,7 @@ def validCheck (F : Node) (cs : List CCmd) : {b : Bool // b = true → ValidOk F
   let cmds := cs.foldr CCmdList.cons CCmdList.nil
   Profile.time "solver: Logos checker" (fun _ => lastRuleName cmds) fun _ =>
   ⟨decide (CmdListTranslationOk cmds) && __eo_state_is_closed (runFromEmpty cmds) &&
-      decide (__eo_state_proven_nth (runFromEmpty cmds) 0 = F.toEo), fun h => by
+      @decide _ (Node.decTermEq (__eo_state_proven_nth (runFromEmpty cmds) 0) F.toEo), fun h => by
     simp only [Bool.and_eq_true, decide_eq_true_eq] at h
     exact ⟨h.1.1, h.1.2, h.2⟩⟩
 

@@ -72,9 +72,8 @@ def internArg (a : PArg) : StateM InternState PArg := do
   match a with
   | .node n => return .node (← intern n)
   | .term t =>
-    match Node.ofEo [] t with
-    | some n => if n.toEo == t then return .node (← intern n) else return a
-    | none => return a
+    let some n := Node.ofEo [] t | return a
+    if @decide _ (Node.decTermEq n.toEo t) then return .node (← intern n) else return a
 
 structure ShareState where
   /-- How many times each node occurs: as a root, or as a child of distinct

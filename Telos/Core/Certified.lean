@@ -1,7 +1,9 @@
 import Telos.Core.Node.OfEo
 import Telos.Core.Node.DecEq
+import Telos.Core.Node.TermEq
 import Cpc.TranslationChecks
 import Telos.Core.FastTranslation
+import Telos.Core.FastCheck
 import Telos.Core.RuleNames
 import Telos.Core.Profile
 import Telos.Core.Static
@@ -34,6 +36,9 @@ namespace Telos
 /-- The checker state after running `cs` from the empty state. -/
 def runFromEmpty (cs : CCmdList) : CState :=
   __eo_invoke_cmd_list CState.nil cs
+
+@[csimp] theorem runFromEmpty_csimp : @runFromEmpty = @FastCheck.runFromEmpty :=
+  funext fun cmds => (FastCheck.runFromEmpty_eq cmds).symm
 
 /-- `cs` proves `(= n m)`: it meets Logos's translation side conditions, its run
 from the empty state is closed (not stuck, no open `assume_push`), and the last
@@ -204,31 +209,19 @@ def applyCmds (cs : CCmdList) (n : Node) (guess? : Option Node := none) : Option
       let P := __eo_state_proven_nth st 0
       let g := guess?.getD n
       if hG : Profile.time "checker: compare" rule
-          (fun _ => guess?.isSome && decide (P = eqFormula n g)) = true then
-        some ⟨g, .step cs ⟨of_decide_eq_true hT, hC, of_decide_eq_true (Bool.and_eq_true _ _ |>.mp hG).2⟩
-          (.refl g)⟩
+          (fun _ => guess?.isSome && @decide _ (Node.decTermEq P (eqFormula n g))) = true then
+        have hP := @of_decide_eq_true _ (Node.decTermEq P (eqFormula n g)) (Bool.and_eq_true _ _ |>.mp hG).2
+        some ⟨g, .step cs ⟨of_decide_eq_true hT, hC, hP⟩ (.refl g)⟩
       else match Profile.time "checker: read back" rule fun _ => eqRhs? P >>= Node.ofEo n.vars with
       | some m =>
-        if hE : Profile.time "checker: compare" rule (fun _ => decide (P = eqFormula n m)) = true then
-          some ⟨m, .step cs ⟨of_decide_eq_true hT, hC, of_decide_eq_true hE⟩ (.refl m)⟩
+        if hE : Profile.time "checker: compare" rule
+            (fun _ => @decide _ (Node.decTermEq P (eqFormula n m))) = true then
+          have hP := @of_decide_eq_true _ (Node.decTermEq P (eqFormula n m)) hE
+          some ⟨m, .step cs ⟨of_decide_eq_true hT, hC, hP⟩ (.refl m)⟩
         else rejected ()
       | none => rejected ()
     else rejected ()
   else rejected ()
-
-/-- Compare applications without revisiting their identical subterms. -/
-private def proofTermEq (t s : Term) : Decidable (t = s) :=
-  withPtrEqDecEq withPtrEq (fun _ _ _ _ => rfl) t s fun _ =>
-    match t, s with
-    | .Apply f x, .Apply g y =>
-      letI := proofTermEq f g
-      if hfg : f = g then
-        letI := proofTermEq x y
-        if hxy : x = y then isTrue (by rw [hfg, hxy])
-        else isFalse (fun h => hxy (Term.Apply.inj h).2)
-      else isFalse (fun h => hfg (Term.Apply.inj h).1)
-    | t, s => inferInstanceAs (Decidable (t = s))
-termination_by structural t
 
 /-- Check a rewrite against its pretranslated result formula. -/
 def applyCmdsToFormula (cs : CCmdList) (n m : Node)
@@ -241,7 +234,7 @@ def applyCmdsToFormula (cs : CCmdList) (n m : Node)
     if hC : __eo_state_is_closed st = true then
       let F := expected ()
       let P := __eo_state_proven_nth st 0
-      letI := proofTermEq P F.1
+      letI := Node.decTermEq P F.1
       if hE : Profile.time "checker: compare" rule (fun _ => decide (P = F.1)) = true then
         have hP : P = F.1 := of_decide_eq_true hE
         some ⟨m, .step cs ⟨of_decide_eq_true hT, hC, F.2 ▸ hP⟩ (.refl m)⟩

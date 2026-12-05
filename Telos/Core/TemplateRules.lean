@@ -146,6 +146,10 @@ inductive TRule where
   | strSuffixofEq
   | strPrefixofOne
   | strSuffixofOne
+  | strSubstrCombine1
+  | strSubstrCombine2
+  | strSubstrCombine3
+  | strSubstrCombine4
   | strSubstrReplace
   | strSubstrFull
   | strSubstrFullEq
@@ -381,6 +385,10 @@ def rule : TRule → CRule
   | .strSuffixofEq => .str_suffixof_eq
   | .strPrefixofOne => .str_prefixof_one
   | .strSuffixofOne => .str_suffixof_one
+  | .strSubstrCombine1 => .str_substr_combine1
+  | .strSubstrCombine2 => .str_substr_combine2
+  | .strSubstrCombine3 => .str_substr_combine3
+  | .strSubstrCombine4 => .str_substr_combine4
   | .strSubstrReplace => .str_substr_replace
   | .strSubstrFull => .str_substr_full
   | .strSubstrFullEq => .str_substr_full_eq
@@ -613,6 +621,10 @@ def ofRule : CRule → Option TRule
   | .str_suffixof_eq => some .strSuffixofEq
   | .str_prefixof_one => some .strPrefixofOne
   | .str_suffixof_one => some .strSuffixofOne
+  | .str_substr_combine1 => some .strSubstrCombine1
+  | .str_substr_combine2 => some .strSubstrCombine2
+  | .str_substr_combine3 => some .strSubstrCombine3
+  | .str_substr_combine4 => some .strSubstrCombine4
   | .str_substr_replace => some .strSubstrReplace
   | .str_substr_full => some .strSubstrFull
   | .str_substr_full_eq => some .strSubstrFullEq
@@ -846,6 +858,10 @@ def arity : TRule → Nat
   | .strSuffixofEq => 2
   | .strPrefixofOne => 2
   | .strSuffixofOne => 2
+  | .strSubstrCombine1 => 5
+  | .strSubstrCombine2 => 5
+  | .strSubstrCombine3 => 5
+  | .strSubstrCombine4 => 5
   | .strSubstrReplace => 4
   | .strSubstrFull => 2
   | .strSubstrFullEq => 2
@@ -1078,6 +1094,10 @@ def lhsPat : TRule → TPat
   | .strSuffixofEq => .app .STRING_SUFFIX [.var 0, .var 1]
   | .strPrefixofOne => .app .STRING_PREFIX [.var 0, .var 1]
   | .strSuffixofOne => .app .STRING_SUFFIX [.var 0, .var 1]
+  | .strSubstrCombine1 => .app .STRING_SUBSTR [.app .STRING_SUBSTR [.var 0, .var 1, .var 2], .var 3, .var 4]
+  | .strSubstrCombine2 => .app .STRING_SUBSTR [.app .STRING_SUBSTR [.var 0, .var 1, .var 2], .var 3, .var 4]
+  | .strSubstrCombine3 => .app .STRING_SUBSTR [.app .STRING_SUBSTR [.var 0, .var 1, .var 2], .var 3, .var 4]
+  | .strSubstrCombine4 => .app .STRING_SUBSTR [.app .STRING_SUBSTR [.var 0, .var 1, .var 2], .var 3, .var 4]
   | .strSubstrReplace => .app .STRING_SUBSTR [.app .STRING_REPLACE [.var 0, .var 1, .var 2], .const (.integer (0)), .var 3]
   | .strSubstrFull => .app .STRING_SUBSTR [.var 0, .const (.integer (0)), .var 1]
   | .strSubstrFullEq => .app .STRING_SUBSTR [.var 0, .const (.integer (0)), .var 1]
@@ -1310,6 +1330,10 @@ def rhsPat : TRule → TPat
   | .strSuffixofEq => .app .EQUAL [.var 0, .var 1]
   | .strPrefixofOne => .app .STRING_CONTAINS [.var 1, .var 0]
   | .strSuffixofOne => .app .STRING_CONTAINS [.var 1, .var 0]
+  | .strSubstrCombine1 => .app .STRING_SUBSTR [.var 0, .app .ADD [.var 1, .var 3], .app .SUB [.var 2, .var 3]]
+  | .strSubstrCombine2 => .app .STRING_SUBSTR [.var 0, .app .ADD [.var 1, .var 3], .var 4]
+  | .strSubstrCombine3 => .app .STRING_SUBSTR [.var 0, .app .ADD [.var 1, .var 3], .var 4]
+  | .strSubstrCombine4 => .app .STRING_SUBSTR [.var 0, .app .ADD [.var 1, .var 3], .app .SUB [.var 2, .var 3]]
   | .strSubstrReplace => .app .STRING_REPLACE [.app .STRING_SUBSTR [.var 0, .const (.integer (0)), .var 3], .var 1, .var 2]
   | .strSubstrFull => .var 0
   | .strSubstrFullEq => .var 0
@@ -1414,6 +1438,10 @@ def argTys : TRule → List (Option SmtType)
   | .strSubstrEmptyStartNeg => [some (.Seq .Char), some .Int, some .Int]
   | .strSubstrSubstrStartGeqLen => [some (.Seq .Char), some .Int, some .Int, some .Int, some .Int]
   | .strUpdateRev => [none, some .Int, none]
+  | .strSubstrCombine1 => [none, some .Int, some .Int, some .Int, some .Int]
+  | .strSubstrCombine2 => [none, some .Int, some .Int, some .Int, some .Int]
+  | .strSubstrCombine3 => [none, some .Int, some .Int, some .Int, some .Int]
+  | .strSubstrCombine4 => [none, some .Int, some .Int, some .Int, some .Int]
   | .strContainsChar => [some (.Seq .Char), none]
   | .strLenEqZeroBase => [some (.Seq .Char)]
   | .strIndexofSelf => [some (.Seq .Char), some .Int]
@@ -1465,6 +1493,10 @@ def premPats : TRule → List (TPat × TPat)
   | .strSuffixofEq => [(.app .GEQ [.app .STRING_LENGTH [.var 0], .app .STRING_LENGTH [.var 1]], .const (.boolean true))]
   | .strPrefixofOne => [(.app .STRING_LENGTH [.var 1], .const (.integer (1)))]
   | .strSuffixofOne => [(.app .STRING_LENGTH [.var 1], .const (.integer (1)))]
+  | .strSubstrCombine1 => [(.app .GEQ [.var 1, .const (.integer (0))], .const (.boolean true)), (.app .GEQ [.var 3, .const (.integer (0))], .const (.boolean true)), (.app .GEQ [.app .SUB [.var 4, .app .SUB [.var 2, .var 3]], .const (.integer (0))], .const (.boolean true))]
+  | .strSubstrCombine2 => [(.app .GEQ [.var 1, .const (.integer (0))], .const (.boolean true)), (.app .GEQ [.var 3, .const (.integer (0))], .const (.boolean true)), (.app .GEQ [.app .SUB [.app .SUB [.var 2, .var 3], .var 4], .const (.integer (0))], .const (.boolean true))]
+  | .strSubstrCombine3 => [(.app .GEQ [.var 1, .const (.integer (0))], .const (.boolean true)), (.app .GEQ [.var 3, .const (.integer (0))], .const (.boolean true)), (.app .GEQ [.app .STRING_LENGTH [.app .STRING_SUBSTR [.var 0, .var 1, .var 2]], .app .ADD [.var 3, .var 4]], .const (.boolean true))]
+  | .strSubstrCombine4 => [(.app .GEQ [.var 1, .const (.integer (0))], .const (.boolean true)), (.app .GEQ [.var 3, .const (.integer (0))], .const (.boolean true)), (.app .GEQ [.app .ADD [.var 3, .var 4], .app .STRING_LENGTH [.app .STRING_SUBSTR [.var 0, .var 1, .var 2]]], .const (.boolean true))]
   | .strSubstrReplace => [(.app .STRING_LENGTH [.var 1], .app .STRING_LENGTH [.var 2]), (.app .STRING_LENGTH [.var 1], .const (.integer (1)))]
   | .strSubstrFull => [(.app .GEQ [.var 1, .app .STRING_LENGTH [.var 0]], .const (.boolean true))]
   | .strSubstrFullEq => [(.app .STRING_LENGTH [.var 0], .var 1)]

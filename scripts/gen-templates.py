@@ -44,8 +44,7 @@ EXCLUDE: set[str] = {
     # Premise programs the generated tactic does not prove (a premise of a
     # different shape, or a larger term than simp unfolds).
     "arith-int-eq-conflict", "arith-int-geq-tighten", "str-substr-eq-empty",
-    "str-len-substr-in-range", "str-substr-combine1", "str-substr-combine2",
-    "str-substr-combine3", "str-substr-combine4", "str-replace-find-base", "str-replace-empty",
+    "str-len-substr-in-range", "str-replace-find-base", "str-replace-empty",
     "str-replace-all-find-pre", "str-replace-all-find", "str-indexof-no-contains",
     "str-indexof-strip-prefix-len", "str-indexof-strip-sym-len", "str-indexof-find-emp",
     "str-indexof-eq-irr", "str-indexof-re-emp-re", "str-replace-dual-ctn",
@@ -268,9 +267,14 @@ def main():
         for p in r["ty_args"]:
             call.insert(p, "strTy")
         pf.append(f"    show __eo_prog_{r['rule']} {' '.join(call + ['(Proof.pf _)'] * len(r['prems']))} = _\n")
-        pf.append(f"    unfold __eo_prog_{r['rule']}\n")
         ty = ", eq_comm (a := Term.UOp UserOp.Char), __eo_mk_apply" if r["ty_args"] else ""
-        pf.append(f"    split <;> simp_all [{simps}{ty}]\n\n")
+        if r["name"].startswith("str-substr-combine"):
+            # Put the nested premise terms in constructor form before the
+            # program matches them.
+            pf.append(f"    simp_all [{simps}, __eo_prog_{r['rule']}]\n\n")
+        else:
+            pf.append(f"    unfold __eo_prog_{r['rule']}\n")
+            pf.append(f"    split <;> simp_all [{simps}{ty}]\n\n")
     pf.append("""/-- **A template rule's step is the equation of its patterns**, for arguments
 that are not stuck, have SMT translations, and have the types `argTys` asks. -/
 theorem prog_eq (r : TRule) (xs : List Term) (hl : xs.length = r.arity)

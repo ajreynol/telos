@@ -262,9 +262,12 @@ end
 CPC-checked and static steps. -/
 def emitChain {n m : Node} (c : Certified n m) : EmitM (Array Nat) := emitChainWith .none c
 
-/-- The steps of a CPC proof of `(= t s)`, for the certified rewrite of `t` to `s`. -/
-def emitProof {t : Node} (r : Rw t) (X : Ext := .none) : Except String (Array Step) := do
-  let ((_ : Nat), st) ← (do closeChain t (← emitChainWith X r.2)).run {}
+/-- The steps of a CPC proof of `(= t s)`, for the certified rewrite of `t` to `s`.
+Reuse live facts when the certificate contains shared rewrites. -/
+def emitProof {t : Node} (r : Rw t) (X : Ext := .none) (reuseFacts : Bool := false) :
+    Except String (Array Step) := do
+  let init : EmitState := { rewriteFacts := if reuseFacts then some {} else none }
+  let ((_ : Nat), st) ← (do closeChain t (← emitChainWith X r.2)).run init
   return st.steps
 
 /-- The checker commands of the steps, with premises relative to the top of the
@@ -325,13 +328,17 @@ def checkProof (steps : Array Step) (goal : Term) : Except String (Array Term) :
   if !decide (CmdListTranslationOk cmds) then
     throw "the proof does not meet Logos's translation side conditions"
   let mut S := CState.nil
+  let mut types : CheckType.Cache := {}
   let mut facts := #[]
   for (c, i) in cmdList.zipIdx do
-    S := __eo_invoke_cmd S c
+    let (st, types') := (FastCheck.invoke S c).run types
+    S := st.1
+    types := types'
     if let .Stuck := S then
       throw s!"step {i} ({ruleName ((steps[i]?.map (·.rule)).getD .refl)}) is rejected by the checker"
     facts := facts.push (__eo_state_proven_nth S 0)
-  if facts.back? != some goal then throw "the proof does not prove the rewrite"
+  let some fact := facts.back? | throw "the proof does not prove the rewrite"
+  if !@decide _ (Node.decTermEq fact goal) then throw "the proof does not prove the rewrite"
   return facts
 
 /-- A checked CPC proof of `(= t s)`. -/

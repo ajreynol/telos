@@ -1,4 +1,4 @@
-import Telos.Core.Node.OfEo
+import Telos.Core.Node.TermMemo
 
 /-!
 # Typing shared CPC terms
@@ -23,18 +23,11 @@ private theorem termTyF_bin {op : UserOp} {f : SmtType → SmtType → SmtType}
   cases op <;> simp_all [binTy, termTyF]
 
 private abbrev TypeOf (t : Term) := { T : SmtType // T = termTyF t }
-private abbrev TypeMemo := Std.HashMap USize ((t : Term) × TypeOf t)
-
 private instance (t : Term) : Inhabited (TypeOf t) := ⟨⟨termTyF t, rfl⟩⟩
 
-private def cachedType (memo : TypeMemo) (key : USize) (t : Term) : Option (TypeOf t) := do
-  let ⟨u, T⟩ ← memo.get? key
-  letI : Decidable (u = t) := withPtrEqDecEq withPtrEq (fun _ _ _ _ => rfl) u t fun _ => inferInstance
-  if h : u = t then some (h ▸ T) else none
-
-private partial def termTyM (t : Term) : StateM TypeMemo (TypeOf t) := do
+private partial def termTyM (t : Term) : StateM (TermMemo termTyF) (TypeOf t) := do
   let key := termAddr t
-  if let some T := cachedType (← get) key t then return T
+  if let some T := TermMemo.find? (← get) key t then return T
   let ty ← match h : t with
     | .Apply (.UOp op) a => do
       match hf : unTy op with
