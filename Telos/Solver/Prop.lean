@@ -144,6 +144,8 @@ structure PropState where
   /-- The decision engine (`JustificationStrategy`), unless the mode is
   internal. -/
   dec : Decision.State := {}
+  /-- The cardinality SAT literals indexed by sort, starting at size one. -/
+  ufCardLits : Std.HashMap Nat (Array Lit) := {}
   /-- The total length to minimize and the SAT literals of its bounds, in order.
   The literals are kept across backtracking. -/
   stringsFmfSum : Option Node := none
@@ -244,6 +246,34 @@ def toEffort : Sat.Effort → Effort
   | .standard => .standard
   | .full => .full
 
+/-- The smallest accepted bound of each sort, from the current SAT trail. -/
+def noteUfCardBounds : PropM Unit := do
+  let p ← getThe PropState
+  if p.ufCardLits.isEmpty then return
+  let bounds := p.eng.ufCardSorts.filterMap fun s => do
+    let lits ← p.ufCardLits.get? s
+    let i ← lits.findIdx? (fun l => p.sat.value l == .tt)
+    let guard ← Cnf.getNode? p.eng.cnf lits[i]!
+    return ({ sort := s, size := i + 1, guard } : UfCardinality.Bound)
+  modifyThe PropState fun p => { p with eng := { p.eng with ufCardBounds := bounds } }
+
+/-- `STRAT_UF_CARD`: try upper bounds in increasing order until a true
+literal is found. The guard is read by the cardinality solver. -/
+def ufCardDecision : PropM (Option Lit) := do
+  let p ← getThe PropState
+  for s in p.eng.ufCardSorts do
+    let lits := p.ufCardLits.getD s #[]
+    if let some l := lits.find? (fun l => p.sat.value l != .ff) then
+      if p.sat.value l == .undef then return some l
+      continue
+    let guard := UfCardinality.guard s (lits.size + 1)
+    let l ← onEngineF do
+      let c ← read
+      withCnf (Cnf.newLiteral (cnfHost c) guard false false)
+    modifyThe PropState fun p => { p with ufCardLits := p.ufCardLits.insert s (lits.push l) }
+    return some l
+  return none
+
 /-- Give the quantifiers engine the SAT solver's values of the Boolean constants
 that it reads. -/
 def noteCeVals : PropM Unit := do
@@ -343,7 +373,9 @@ partial def bintDecision : PropM (Option Lit) := do
 
 instance : TheoryProxy PropM where
   theoryCheck e := do
-    if e matches .full then noteCeVals
+    if e matches .full then
+      noteCeVals
+      if (← read).finiteModelFind then noteUfCardBounds
     onEngineF (satCheck (toEffort e))
   theoryPropagate := do
     let lits ← onEngine (modifyGet fun s => (s.propagated, { s with propagated := #[] }))
@@ -375,6 +407,7 @@ instance : TheoryProxy PropM where
     for g in p.eng.quant.ceLits do
       if let some l := Cnf.getLiteral? p.eng.cnf g then
         if p.sat.value l == .undef then return (l, true, false)
+    if let some l ← ufCardDecision then return (l, true, false)
     if let some l ← stringsFmfDecision then return (l, true, false)
     -- the ranges of bounded integers (`STRAT_QUANT_BOUND_INT_SIZE`)
     if let some l ← bintDecision then return (l, true, false)

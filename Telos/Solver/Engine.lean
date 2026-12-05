@@ -6,6 +6,7 @@ import Telos.Preprocess.Options
 import Telos.Solver.Event
 import Telos.Solver.EqualityEngine
 import Telos.Solver.Theory.UF
+import Telos.Solver.Theory.UfCardinality
 import Telos.Solver.Theory.Datatypes
 import Telos.Solver.Theory.Sets
 import Telos.Solver.Theory.Arrays
@@ -479,6 +480,10 @@ structure State where
   none. -/
   cert : Except String (Array Node × EqProof) := .error "no conflict"
   -- with a SAT solver (`Config.satMode`):
+  /-- Sorts registered for UF cardinality decisions, in discovery order. -/
+  ufCardSorts : Array Nat := #[]
+  /-- Positive cardinality guards read from the current SAT assignment. -/
+  ufCardBounds : Array UfCardinality.Bound := #[]
   /-- The CNF stream. -/
   cnf : Cnf.State := {}
   /-- The literals the SAT solver assigned, to be asserted at the next check
@@ -741,6 +746,10 @@ def processNotes (notes : Array EE.Note) : EngineM Unit := do
     match n with
     | .newClass t =>
       if (← read).eeEvents then emit (.eeNewClass (← level) t)
+      if (← read).finiteModelFind then
+        if let some (.sort s) := t.typeHint then
+          if !(← get).ufCardSorts.contains s then
+            modify fun st => { st with ufCardSorts := st.ufCardSorts.push s }
       -- (`TermRegistry::eqNotifyNewClass`)
       if (← read).quantSolver then quantTermDb (Quant.addTerm t)
     | .merge a b =>
@@ -2473,6 +2482,34 @@ def eeTriggerRep? (ee : EE.EqualityEngine) (t : Node) (tag : Nat) : Option Node 
 def eeAreEqual (a b : Node) : EngineM Bool := return (← runEE (EE.areEqual a b)).1
 def eeAreDisequal (a b : Node) : EngineM Bool := return (← runEE (EE.areDisequal a b false)).1
 
+/-- Install a guarded pigeonhole clause when a candidate has too many
+representatives. The proof is the instance of the guard at those terms. -/
+def ufCardCheck : EngineM Unit := do
+  let st ← get
+  if st.ufCardBounds.isEmpty then return
+  let reps := UfCardinality.representatives st.ee st.ufCardBounds
+  let c ← read
+  for b in st.ufCardBounds do
+    let ts := reps.getD b.sort #[]
+    if ts.size ≤ b.size then continue
+    let eqs := UfCardinality.equalities ts
+    let lemma := Node.mkNode .IMPLIES #[b.guard, UfCardinality.disjunction eqs]
+    if (← get).lemmaIds.contains ⟨lemma⟩ then continue
+    emit (.lemma (← level) .THEORY_UF "UF_CARD_CLIQUE" lemma)
+    let src ← newSatSource (.lemma (pure ((QuantLemma.prove {
+      id := "UF_CARD_CLIQUE", lem := lemma, inst := some (b.guard, ts, lemma) }).map (lemma, ·))))
+    modify fun s => { s with srcLabels := s.srcLabels.insert src "THEORY_UF UF_CARD_CLIQUE",
+                             decisionQueue := s.decisionQueue.push lemma,
+                             outputUsed := true, lemmasAdded := true }
+    withCnf (Cnf.convertAndAssert (cnfHost c) lemma false (src := src))
+    -- Prefer merging representatives when the bound can still hold.
+    for eq in eqs do
+      let .app (.kind .EQUAL) #[a, d] := eq | continue
+      if ← eeAreDisequal a d then continue
+      withCnf (Cnf.preferPhase eq true)
+      break
+    break
+
 /-- `TheoryEngine::getEqualityStatus` (`SharedSolverDistributed`): by the
 shared terms database (the central equality engine), for two shared terms;
 otherwise by the theory of their type (arithmetic's model, or UF's equality
@@ -2778,6 +2815,8 @@ def check (e : Effort) : EngineM Unit := do
   -- last call, if the full check left nothing to do: arithmetic's
   -- `needsCheckLastEffort` sends the nonlinear extension's buffered lemmas,
   -- then the quantifiers engine (`QuantifiersEngine::check`)
+  let st ← get
+  if e == .full && !st.inConflict && !(st.outputUsed || st.lemmasAdded) then ufCardCheck
   let st ← get
   let lastCall := e == .full && !st.inConflict && !(st.outputUsed || st.lemmasAdded)
   if lastCall && (← read).nlSolver then nlFlushPending

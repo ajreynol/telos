@@ -46,3 +46,34 @@ private def twoElements := "
   (do
     let sc ← readScript (twoElements ++ "(assert (not (p b)))\n(check-sat)")
     solve sc { finiteModelFind := true }).toOption == some .unsat
+
+private def modelSize (facts : String) : Option Nat := do
+  let sc ← (readScript ("
+(set-logic QF_UF)
+(declare-sort U 0)
+(declare-const a U)
+(declare-const b U)
+(declare-const c U)
+(declare-fun p (U) Bool)
+(assert (p a))
+(assert (p b))
+(assert (p c))
+" ++ facts ++ "\n(check-sat)")).toOption
+  let (_, r) ← (solveScript sc { finiteModelFind := true }).toOption
+  guard (r.events.any fun
+    | .lemma _ .THEORY_UF "UF_CARD_CLIQUE" _ => true
+    | _ => false)
+  return ((← r.model).sortElements 1).length
+
+#guard modelSize "" == some 1
+#guard modelSize "(assert (distinct a b c))" == some 3
+
+-- The guarded clique clause must check without any cardinality premise.
+#guard [1, 2].all fun size =>
+  let q := UfCardinality.guard 1 size
+  let ts := (Array.range (size + 1)).map fun i => Node.var s!"c{i}" (.sort 1)
+  let d := UfCardinality.disjunction (UfCardinality.equalities ts)
+  let lemma := Node.mkNode .IMPLIES #[q, d]
+  match QuantLemma.prove { id := "UF_CARD_CLIQUE", lem := lemma, inst := some (q, ts, lemma) } with
+  | some p => (SatProof.Just.lemma lemma p).check #[] #[Node.notNode q, d]
+  | none => false

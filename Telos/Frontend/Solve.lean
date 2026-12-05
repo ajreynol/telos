@@ -170,7 +170,7 @@ bit-vectors and arrays, which have no solver, are opaque there: they make a
 `sat` `unknown`, and an `unsat` stands with its certificate. -/
 def useSat (cfg : Solver.Config) (out : List Node) (viaSat : Bool) : Bool :=
   viaSat || cfg.arithSolver || cfg.setsSolver || cfg.stringsSolver ||
-    (cfg.quantSolver && (cfg.cegqi == some true || cfg.finiteModelFind)) ||
+    (cfg.quantSolver && cfg.cegqi == some true) || cfg.finiteModelFind ||
     (literalsOf out matches .error _)
 
 /-- cvc5's node ids, approximated, for the rewriter (`inputOrder`) when
@@ -321,7 +321,8 @@ def solveScriptWith {α : Type} (finish : PreparedAssertions → Solver.Result �
   let named (n : Node) : String :=
     (substSkolems ((namedSkolems sc.dtNames out).map fun (k, v, _) => (k, v)) n).toSmtLibLet sc.dtNames
   let cfg : Solver.Config := { theories, termBased := opts.termBased, eeEvents, triggerEvents, events, wantProof, cvc5Order,
-                                usortArrays, arraysEagerIndex, arraysOptLinear,
+                                usortArrays := usortArrays && !u.finiteModelFind,
+                                arraysEagerIndex, arraysOptLinear,
                                 traceEvents := u.traceEvents,
                                 arith := { Solver.arithOptionsOf (sc.logic.getD "ALL") with order := engOrder },
                                 order := engOrder,

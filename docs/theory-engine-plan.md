@@ -2013,9 +2013,17 @@ Step 5: `--finite-model-find` for quantified UF. The model checker enumerates
 the declared domains of uninterpreted sorts and both Boolean values. Its
 soundness theorem interprets those domains through Logos's `SmtModel.usortDom`.
 At last call the quantifier engine tries a model of the current equality
-classes and sends a certified instance for a counterexample tuple. cvc5's
-UF cardinality decisions and bounded quantification (`--fmf-bound`) are
-later steps.
+classes and sends a certified instance for a counterexample tuple.
+
+UF cardinality search (`STRAT_UF_CARD`) tries increasing upper bounds for
+each uninterpreted sort. The SAT atom for a bound denotes the pigeonhole
+formula for that sort. When there are too many classes, UF asserts a guarded
+instance of that formula and prefers merging representatives. The instance
+uses the existing quantifier proof rule, so rejecting a bound contributes a
+clause to the refutation without adding an input assumption. This uses the
+first overflowing set of representatives. cvc5's region-based selection,
+negative cardinality enforcement, and bounded quantification (`--fmf-bound`)
+are later steps.
 
 Steps, each with its fuzz generator, events and certificates:
 1. the engine's skeleton, skolemization, the instantiation manager, the term
