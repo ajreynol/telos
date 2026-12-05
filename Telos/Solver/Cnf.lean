@@ -44,6 +44,8 @@ inductive SatOp where
   /-- Prefer a phase for the variable of the literal, its sign
   (`preferPhase`: MiniSat's `freezePolarity`). -/
   | phase (lit : Lit)
+  /-- A unit on a fresh SAT-only variable, to force a restart. -/
+  | restartUnit (lit : Lit)
   deriving Inhabited
 
 structure State where
@@ -78,6 +80,12 @@ structure Host (m : Type → Type) where
 
 def trueLit : Lit := Lit.mk 0
 def falseLit : Lit := Lit.mk 1
+
+/-- Enqueue the isolated Boolean unit used by arithmetic's demand restart.
+The variable has no formula or certificate clause and occurs only in this unit. -/
+def State.demandRestart (s : State) : State :=
+  let l := Lit.mk s.nVars
+  { s with nVars := s.nVars + 1, ops := (s.ops.push (.newVar false)).push (.restartUnit l) }
 
 /-- A Boolean connective that the stream translates (rather than an atom). -/
 def isConnective : Node → Bool

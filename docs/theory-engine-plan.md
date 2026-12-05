@@ -925,9 +925,9 @@ one to be complete.
 - **Port cvc5's MiniSat** (`src/prop/minisat`, cvc5's modified MiniSat) and
   the layer around it, faithfully, so that the search, and so the events, are
   cvc5's.
-- **Performance is not a concern yet.** Eventually telos should depend on a
-  *verified* CDCL(T) solver in Lean. The port is the first implementation of a
-  boundary that such a solver replaces.
+- **Future SAT backend.** CaDiCaL integration is deferred until a separately
+  maintained Lean port is available as a dependency. MiniSat implements the
+  boundary that backend will use.
 - **Fidelity configuration.** With proofs, cvc5's default SAT solver is now
   CaDiCaL (through its IPASIR-UP propagator, `src/prop/cadical`). The fuzzer
   will run cvc5 with `--sat-solver=minisat`, a common option, allowed in safe
@@ -977,9 +977,9 @@ external-propagator interface is what a modern CDCL(T) solver offers, and cvc5's
 - `cb_decide` gives the decisions of the theories and of the decision
   engine.
 
-So the theory proxy keeps operations that this adapter can call. A verified
-CDCL(T) solver in Lean (or CaDiCaL) then plugs in through a port of that
-adapter, without touching the theories.
+The theory proxy keeps these operations available for the future Lean
+CaDiCaL dependency. The adapter connects them to the backend, while telos
+continues to check the resulting models and refutations.
 
 ### Certification
 
@@ -1007,8 +1007,8 @@ adapter, without touching the theories.
    decision mode).
 4. The resolution proof and its verified checker: certified `unsat` with
    lemmas.
-5. Later: the IPASIR-UP adapter, and the dependency on a verified CDCL(T)
-   solver.
+5. Later: add a dependency on a separately maintained Lean port of CaDiCaL
+   and connect it to the theory proxy.
 
 ### Status
 

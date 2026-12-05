@@ -157,6 +157,8 @@ structure Options where
   varOrderPivots : Int := 200
   /-- `arithRewriteEq`: for pure linear quantifier-free arithmetic. -/
   rewriteEq : Bool := true
+  /-- `maxCutsInContext`: the cut count at which arithmetic demands a restart. -/
+  maxCutsInContext : Nat := 65535
   /-- The order of node ids of the rewriter (`NodeOrder`). -/
   order : NodeOrder := {}
   /-- The logic is nonlinear: a monomial is a variable of its own, for the

@@ -52,6 +52,7 @@ structure Mark where
   learnedBoundsHead : Nat := 0
   diseqQueueHead : Nat := 0
   constantIntegersHead : Nat := 0
+  cutCount : Nat := 0
   deriving Inhabited
 
 /-- `ErrorInformation`: a variable that violates a bound. -/
@@ -85,6 +86,8 @@ inductive Output where
   | ensureLiteral (n : Node)
   /-- `preferPhase`: the SAT solver is to prefer the literal with a phase. -/
   | phase (n : Node) (pol : Bool)
+  /-- `outputRestart`: backtrack the SAT solver to its root level. -/
+  | demandRestart
   /-- The pop of a speculative scope (`context::Context::ScopedPush`), which
   prints a `pop` event. -/
   | scopePop
@@ -158,6 +161,8 @@ structure State where
   constantIntegersHead : Nat := 0
   /-- `d_nextIntegerCheckVar`: where the round robin of branch and bound is. -/
   nextIntegerCheckVar : Nat := 0
+  /-- `d_cutCount`: the cuts and branch rounds in the current SAT context. -/
+  cutCount : Nat := 0
   /-- `d_hasDoneWorkSinceCut` and `d_dioSolveResources`. -/
   hasDoneWorkSinceCut : Bool := false
   dioSolveResources : Int := 0
@@ -521,7 +526,7 @@ def push (s : State) : State :=
                                    s.conflicts.size, s.learnedBounds.size, s.diseqQueue.size,
                                    s.constantIntegers.size, s.dio.mark, s.blackBox,
                                    s.toPropagateHead, s.learnedBoundsHead, s.diseqQueueHead,
-                                   s.constantIntegersHead⟩ }
+                                   s.constantIntegersHead, s.cutCount⟩ }
 
 /-- Pop one level: the lists back to their sizes at the push, with their
 cleanups from the last element down. -/
@@ -562,6 +567,7 @@ def pop (s : State) : State := Id.run do
                 diseqQueueHead := m.diseqQueueHead,
                 constantIntegers := s.constantIntegers.shrink m.constantIntegers,
                 constantIntegersHead := m.constantIntegersHead,
+                cutCount := m.cutCount,
                 dio := s.dio.restore m.dio, blackBox := m.blackBox }
   return s
 

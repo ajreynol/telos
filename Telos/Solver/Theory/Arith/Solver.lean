@@ -907,7 +907,7 @@ def postCheck (full : Bool) : ArithM Bool := do
     if !emitted && (← get).hasDoneWorkSinceCut then
       if ← getDioCuttingResource then
         if let some lem ← dioCutting then
-          modify fun s => { s with hasDoneWorkSinceCut := false }
+          modify fun s => { s with hasDoneWorkSinceCut := false, cutCount := s.cutCount + 1 }
           if ← sendLemma "ARITH_DIO_CUT" lem (orCert lem) then emitted := true
     -- branch and bound (`roundRobinBranch`), until a lemma that was not sent
     -- before
@@ -916,6 +916,7 @@ def postCheck (full : Bool) : ArithM Bool := do
       if emitted then break
       let mut tryNew := false
       let lems ← roundRobinBranch
+      modify fun s => { s with cutCount := s.cutCount + 1 }
       for lem in lems do
         if tried.contains ⟨lem⟩ then continue
         tried := tried.insert ⟨lem⟩
@@ -925,6 +926,8 @@ def postCheck (full : Bool) : ArithM Bool := do
         let n := (← get).numVars
         modify fun s => { s with nextIntegerCheckVar := if s.nextIntegerCheckVar + 1 == n then 0 else s.nextIntegerCheckVar + 1 }
       if emitted || !tryNew then break
+    if (← get).cutCount ≥ (← get).opts.maxCutsInContext then
+      modify fun s => { s with outputs := s.outputs.push .demandRestart }
   return emitted
 
 /-! ## Row bound propagation (`propagateCandidatesNew`) -/

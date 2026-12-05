@@ -223,6 +223,7 @@ def flushOps : PropM Unit := do
     match op with
     | .newVar isT => modifyThe Sat.Solver fun s => (Sat.Solver.addVar s true true isT).2
     | .phase l => modifyThe Sat.Solver (·.freezePolarity l)
+    | .restartUnit l => Sat.Solver.queueClause #[l] false
     | .clause lits removable tag =>
       modifyThe PropState fun p => { p with base := p.base.push (lits, .cnf tag) }
       modifyThe Sat.Solver fun s =>
@@ -421,6 +422,7 @@ def flushOpsTop : PropM Unit := do
     match op with
     | .newVar isT => let _ ← Sat.Solver.newVar true true isT
     | .phase l => modifyThe Sat.Solver (·.freezePolarity l)
+    | .restartUnit l => Sat.Solver.queueClause #[l] false
     | .clause lits removable tag =>
       modifyThe PropState fun p => { p with base := p.base.push (lits, .cnf tag) }
       let _ ← Sat.Solver.addClause lits removable

@@ -488,6 +488,8 @@ structure State where
   /-- The lemmas and conflicts (`true`, with a certificate) to give to the CNF
   stream. -/
   satLemmaQueue : Array (Node × Bool × Option Pending × EE.PCM (Option EqProof)) := #[]
+  /-- Arithmetic requested a restart after its pending lemmas. -/
+  arithRestart : Bool := false
   /-- The sources of the formulas given to the CNF stream. -/
   satSources : Array SatSource := #[]
   /-- The formulas given to the decision engine since it last took them (the
@@ -929,6 +931,12 @@ def arithOutput (o : Arith.Output) : EngineM Unit := do
                                  sharedLog := s.sharedLog.push (.markedBuiltin k) }
         withEE (do let _ ← EE.assertEquality atom pol lit)
   | .scopePop => emit (.pop (← level))
+  | .demandRestart => do
+    let c ← read
+    let k ← level
+    if c.satMode && k > 1 then
+      if c.traceEvents then dbgTrace s!"(restart {k} THEORY_ARITH ARITH_DEMAND_RESTART)" fun _ => pure ()
+      modify fun s => { s with arithRestart := true, outputUsed := true, lemmasAdded := true }
   | .phase .. | .ensureLiteral _ => pure ()  -- (`flushArithDeferred`)
 
 /-- Run an operation of the linear solver, and act on its outputs in order:
@@ -2406,6 +2414,10 @@ def theoryCheck (T : Theory) (e : Effort) : EngineM Unit := do
     flushArithDeferred
     -- its lemmas go to the CNF stream before the next theory's check
     flushLemmas
+    if (← get).arithRestart then
+      -- As in cvc5, the fresh unit is installed with the branch lemmas.
+      -- Its root assignment also affects MiniSat's heap and simplification.
+      modify fun s => { s with cnf := s.cnf.demandRestart, arithRestart := false }
     if e == .full && (← read).nlSolver && !sentLin && !(← get).inConflict then nlFullCheck
   if T == .THEORY_QUANTIFIERS && (← read).quantSolver then
     repeat
