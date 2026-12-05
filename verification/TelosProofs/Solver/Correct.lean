@@ -121,8 +121,9 @@ theorem accepts_sound {M : Solver.Model} {as : List Node} {opts : PPOptions} {pp
 /-- The saved conjunction used by the solver is the result of preprocessing
 the input assertions. -/
 theorem acceptsPrepared_sound {M : Solver.Model} {as : List Node} {opts : PPOptions} {pp : Bool} {o : NodeOrder}
+    {keepProof : Bool}
     (hb : ∀ a ∈ as, HasBoolType a.toEo)
-    (h : acceptsPrepared M as (prepareAssertions as opts pp o) = true) :
+    (h : acceptsPrepared M as (prepareAssertions as opts pp o keepProof) = true) :
     model_wf (Solver.toSmtModel M) ∧ TrueIn (Solver.toSmtModel M) (inputNode as).toEo := by
   apply accepts_sound (opts := opts) (pp := pp) (o := o) hb
   unfold acceptsPrepared prepareAssertions at h
@@ -140,13 +141,13 @@ theorem solveScript_sat (sc : Script) (u : UserOptions) (ee pp wp co vs te ev : 
     (hs : r.answer = .sat) {opts : PPOptions} {as : List Node}
     (hin : ppInput sc u = .ok (opts, as)) (hb : ∀ a ∈ as, HasBoolType a.toEo) :
     ∃ M, model_wf M ∧ TrueIn M (inputNode as).toEo := by
-  simp only [solveScript, hin, bind, Except.bind, pure, Except.pure] at h
+  simp only [solveScript, solveScriptWith, hin, bind, Except.bind, pure, Except.pure] at h
   split at h
   · simp at h
   · -- whichever solved it, the answer is `sat` only if the model satisfies the
     -- input
     have key (o : NodeOrder) (r0 : Solver.Result) (w : Solver.Unknown) :
-        let pre := prepareAssertions as opts pp o
+        let pre := prepareAssertions as opts pp o wp
         let M := Solver.buildModel r0.ee (Solver.relevantTerms r0.asserted) (Solver.freeConsts as)
           pre.definitions as r0.arithModel r0.asserted
         (if r0.answer != .sat then r0 else
@@ -192,7 +193,7 @@ theorem solve_ok {sc : Script} {u : UserOptions} {vs : Bool} {a : Solver.Answer}
 theorem solveScript_ppInput {sc : Script} {u : UserOptions} {ee pp wp co vs te ev : Bool}
     {out : List Node} {r : Solver.Result} (h : solveScript sc u ee pp wp co vs te ev = .ok (out, r)) :
     ∃ opts as, ppInput sc u = .ok (opts, as) := by
-  simp only [solveScript, bind, Except.bind, pure, Except.pure] at h
+  simp only [solveScript, solveScriptWith, bind, Except.bind, pure, Except.pure] at h
   split at h
   · simp at h
   · split at h

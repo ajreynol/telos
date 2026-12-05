@@ -1,4 +1,4 @@
-import Telos.Core.Node.SmtTypeFast
+import Telos.Core.Node.TermTyCache
 import Telos.Core.TranslatableGen
 import Cpc.TranslationChecks
 
@@ -20,10 +20,10 @@ regular expression's components (`compTy_eq`); a term with such a skolem is
 typed from its children's types by the typing rules of the operators above
 the skolems (`termTy_*`), and a term without one by Logos, as before.
 
-The instances below decide the side conditions with `termTyF` for the typing
+The instances below decide the side conditions with `termTyCached` for the typing
 of a term; their priority makes the checks of the rewriter and of the proofs
 use them. A step's side condition is Logos's generated check, compiled with
-`termTyF` (`@[csimp]`).
+`termTyCached` (`@[csimp]`).
 -/
 
 open Eo Smtm SmtEval
@@ -43,23 +43,23 @@ end Telos
 
 namespace Telos.FastTr
 
-open Telos.Node (termTy termTyF termTyF_eq)
+open Telos.Node (termTy termTyCached termTyCached_eq)
 
-/-! ## The side conditions, decided with `termTyF` -/
+/-! ## The side conditions, decided with `termTyCached` -/
 
 instance (priority := high) decEoHasSmtTranslationF (t : Term) : Decidable (eoHasSmtTranslation t) :=
-  decidable_of_iff (termTyF t ≠ SmtType.None) (by rw [termTyF_eq]; rfl)
+  decidable_of_iff (termTyCached t ≠ SmtType.None) (by rw [termTyCached_eq]; rfl)
 
-/-- `eoListAllHaveSmtTranslationB`, with `termTyF`. -/
+/-- `eoListAllHaveSmtTranslationB`, with `termTyCached`. -/
 def listOkF : Term → Bool
   | Term.__eo_List_nil => true
-  | Term.Apply (Term.Apply Term.__eo_List_cons t) ts => decide (termTyF t ≠ .None) && listOkF ts
+  | Term.Apply (Term.Apply Term.__eo_List_cons t) ts => decide (termTyCached t ≠ .None) && listOkF ts
   | _ => false
 
 theorem listOkF_iff : ∀ t : Term, listOkF t = true ↔ EoListAllHaveSmtTranslation t := by
   intro t
   fun_induction listOkF t <;>
-    simp_all [EoListAllHaveSmtTranslation, eoHasSmtTranslation, termTyF_eq, Node.termTy]
+    simp_all [EoListAllHaveSmtTranslation, eoHasSmtTranslation, termTyCached_eq, Node.termTy]
 
 instance (priority := high) decEoListAllF (t : Term) : Decidable (EoListAllHaveSmtTranslation t) :=
   decidable_of_iff _ (listOkF_iff t)
@@ -70,41 +70,42 @@ instance (priority := high) decCArgListF : (args : CArgList) → Decidable (cArg
     have := decCArgListF args
     inferInstanceAs (Decidable (eoHasSmtTranslation a ∧ cArgListTranslationOk args))
 
-/-! ## The generated checks, with `termTyF`
+/-! ## The generated checks, with `termTyCached`
 
 A step's side condition is Logos's generated check `__eo_translatable_cmd`,
 which types its arguments through `__eo_translatable_term`,
 `__eo_translatable_wf_term` and `__eo_translatable_wf_elem`. The compiler
-replaces those three by their versions with `termTyF` (`@[csimp]`), so the
+replaces those three by their versions with `termTyCached` (`@[csimp]`), so the
 check, and every check built on it, types fast. -/
 
-/-- `__eo_translatable_term`, with `termTyF`. -/
-def translatableTermF (t : Term) : native_Bool := __eo_translatable_smt_type (termTyF t)
+/-- `__eo_translatable_term`, with `termTyCached`. -/
+def translatableTermF (t : Term) : native_Bool := __eo_translatable_smt_type (termTyCached t)
 
 @[csimp] theorem translatableTerm_csimp : @__eo_translatable_term = @translatableTermF := by
-  funext t; rw [translatableTermF, termTyF_eq]; rfl
+  funext t; rw [translatableTermF, termTyCached_eq]; rfl
 
-/-- `__eo_translatable_wf_term`, with `termTyF`. -/
+/-- `__eo_translatable_wf_term`, with `termTyCached`. -/
 def translatableWfTermF (t : Term) : native_Bool :=
-  native_and (__eo_translatable_smt_type (termTyF t)) (__smtx_type_wf (termTyF t))
+  let T := termTyCached t
+  native_and (__eo_translatable_smt_type T) (__smtx_type_wf T)
 
 @[csimp] theorem translatableWfTerm_csimp : @__eo_translatable_wf_term = @translatableWfTermF := by
-  funext t; rw [translatableWfTermF, termTyF_eq]; rfl
+  funext t; rw [translatableWfTermF, termTyCached_eq]; rfl
 
-/-- `__eo_translatable_wf_elem`, with `termTyF`. -/
-def translatableWfElemF (t : Term) : native_Bool := __smtx_type_wf_component (termTyF t)
+/-- `__eo_translatable_wf_elem`, with `termTyCached`. -/
+def translatableWfElemF (t : Term) : native_Bool := __smtx_type_wf_component (termTyCached t)
 
 @[csimp] theorem translatableWfElem_csimp : @__eo_translatable_wf_elem = @translatableWfElemF := by
-  funext t; rw [translatableWfElemF, termTyF_eq]; rfl
+  funext t; rw [translatableWfElemF, termTyCached_eq]; rfl
 
-/-! ## A step's side condition, with `termTyF`
+/-! ## A step's side condition, with `termTyCached`
 
 Logos compiles `__eo_translatable_cmd` against its own checks, which the
 `@[csimp]` lemmas above do not reach. `cmdF` is it with the fast checks, through
 the generated copy of the match on the rule (`ruleArgsWith`,
 `Telos/Core/TranslatableGen.lean`). -/
 
-/-- `__eo_translatable_list_from`, with `termTyF`. -/
+/-- `__eo_translatable_list_from`, with `termTyCached`. -/
 def listFromF (b : native_Bool) : Term → native_Bool
   | Term.__eo_List_nil => b
   | Term.Apply (Term.Apply Term.__eo_List_cons x) xs => listFromF (native_ite b (translatableTermF x) false) xs
@@ -115,7 +116,7 @@ theorem listFromF_eq : ∀ (b : native_Bool) (t : Term), listFromF b t = __eo_tr
   fun_induction listFromF b t <;>
     simp_all [__eo_translatable_list_from, ← translatableTerm_csimp]
 
-/-- `__eo_translatable_args_from`, with `termTyF`. -/
+/-- `__eo_translatable_args_from`, with `termTyCached`. -/
 def argsFromF (b : native_Bool) : CArgList → native_Bool
   | CArgList.nil => b
   | CArgList.cons a as => argsFromF (native_ite b (translatableTermF a) false) as
@@ -126,7 +127,7 @@ theorem argsFromF_eq : ∀ (b : native_Bool) (as : CArgList), argsFromF b as = _
   | nil => rfl
   | cons a as ih => simp only [argsFromF, __eo_translatable_args_from, ih, ← translatableTerm_csimp]
 
-/-- `__eo_translatable_rule_args`, with `termTyF`. -/
+/-- `__eo_translatable_rule_args`, with `termTyCached`. -/
 def ruleArgsF : CRule → CArgList → native_Bool :=
   ruleArgsWith translatableTermF (listFromF true) __eo_translatable_type translatableWfTermF
     translatableWfElemF (argsFromF true)
@@ -139,7 +140,7 @@ theorem ruleArgsF_eq : ruleArgsF = __eo_translatable_rule_args := by
   rw [ruleArgs_eq_with, ruleArgsF, hl, ha, ← translatableTerm_csimp, ← translatableWfTerm_csimp,
     ← translatableWfElem_csimp]
 
-/-- `__eo_translatable_cmd`, with `termTyF`. -/
+/-- `__eo_translatable_cmd`, with `termTyCached`. -/
 def cmdF : CCmd → native_Bool
   | CCmd.assume_push F => translatableTermF F
   | CCmd.step r args _ => ruleArgsF r args

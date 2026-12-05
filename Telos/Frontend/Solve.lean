@@ -79,26 +79,33 @@ private def engineDefsOf {input : Node} (p : Preprocess.Pipeline input) : List (
     | .app (.kind .EQUAL) #[x@(.var ..), t] => some (x, t)
     | _ => none
 
-/-- The outputs of preprocessing used by the engine and by model validation. -/
+/-- The input assertions and the certified rewrite used to preprocess them. -/
+structure PreprocessingProof where
+  input : List Node
+  rewrite : Rw (Preprocess.inputNode input)
+
+/-- The outputs of preprocessing used by the engine, model validation and proof export. -/
 structure PreparedAssertions where
   assertions : List Node
   order : NodeOrder
   definitions : List (Node × Node) := []
   conjunction : Option Node := none
+  proof : Option PreprocessingProof := none
 
-/-- Run preprocessing once and keep its conjunction for the model check, with
-the order and definitions derived from the same pipeline. -/
+/-- Run preprocessing once. Keep its conjunction for model checking and its
+rewrite certificate when proof output is enabled. -/
 def prepareAssertions (as : List Node) (opts : Preprocess.PPOptions) (preprocess : Bool)
-    (o : NodeOrder := {}) : PreparedAssertions :=
+    (o : NodeOrder := {}) (keepProof : Bool := false) : PreparedAssertions :=
   if as.isEmpty || !preprocess then { assertions := as, order := o } else
     let p := Preprocess.preprocessCert as opts o
     let order := if o.decl.isEmpty && o.ids.isEmpty then o else
       Profile.time "order" (fun _ => "certNodes") fun _ => Preprocess.Pipeline.order p o
     { assertions := engineAssertionsOf p.1, order, definitions := engineDefsOf p,
-      conjunction := some p.1 }
+      conjunction := some p.1, proof := if keepProof then some ⟨as, p⟩ else none }
 
-theorem prepareAssertions_assertions (as : List Node) (opts : Preprocess.PPOptions) (pp : Bool) (o : NodeOrder) :
-    (prepareAssertions as opts pp o).assertions = engineAssertions as opts pp o := by
+theorem prepareAssertions_assertions (as : List Node) (opts : Preprocess.PPOptions) (pp : Bool) (o : NodeOrder)
+    (keepProof : Bool := false) :
+    (prepareAssertions as opts pp o keepProof).assertions = engineAssertions as opts pp o := by
   unfold prepareAssertions engineAssertions
   split <;> rfl
 
@@ -283,21 +290,20 @@ def accepts (M : Solver.Model) (as : List Node) (opts : Preprocess.PPOptions) (p
 def acceptsPrepared (M : Solver.Model) (as : List Node) (pre : PreparedAssertions) : Bool :=
   M.satisfies as || pre.conjunction.any (fun p => M.satisfies [p])
 
-/-- Solve the assertions of `sc`: the assertions given to the engine, and the
+/-- Solve the assertions of `sc` and project the preprocessing outputs and the
 engine's result. A conjunction of literals goes to the engine alone
 (`Solver.run`), and to the SAT solver too if a theory sends a lemma; anything
 else to the SAT solver and the engine (`Solver.runSat`), as do conjunctions
 with `viaSat`. -/
-def solveScript (sc : Script) (u : Preprocess.UserOptions := {}) (eeEvents : Bool := false)
-    (preprocess : Bool := true) (wantProof : Bool := false) (cvc5Order : Bool := true)
-    (viaSat : Bool := false) (triggerEvents : Bool := false) (events : Bool := true) (models : Bool := true) :
-    Except String (List Node × Solver.Result) := do
+def solveScriptWith {α : Type} (finish : PreparedAssertions → Solver.Result → α)
+    (sc : Script) (u : Preprocess.UserOptions) (eeEvents preprocess wantProof cvc5Order
+      viaSat triggerEvents events models : Bool) : Except String α := do
   let theories ← enabledTheories (sc.logic.getD "ALL")
   let (usortArrays, arraysEagerIndex, arraysOptLinear) :=
     Solver.arraysOptionsOf (sc.logic.getD "ALL") (models || sc.produceModels)
   let (opts, as) ← ppInput sc u
   let order := orderFor cvc5Order sc as
-  let pre := prepareAssertions as opts preprocess order
+  let pre := prepareAssertions as opts preprocess order wantProof
   let out := pre.assertions
   -- the order of the engine, with the nodes that preprocessing created
   let engOrder := pre.order
@@ -327,7 +333,22 @@ def solveScript (sc : Script) (u : Preprocess.UserOptions := {}) (eeEvents : Boo
       r.arithModel r.asserted
     if acceptsPrepared M as pre then { r with model := some M }
     else rejectModel r (rejectionWhy sc.dtNames r M as out)
-  return (out, r)
+  return finish pre r
+
+/-- Solve a script and keep its preprocessing outputs for proof export. -/
+def solveScriptPrepared (sc : Script) (u : Preprocess.UserOptions := {}) (eeEvents : Bool := false)
+    (preprocess : Bool := true) (wantProof : Bool := false) (cvc5Order : Bool := true)
+    (viaSat : Bool := false) (triggerEvents : Bool := false) (events : Bool := true) (models : Bool := true) :
+    Except String (PreparedAssertions × Solver.Result) :=
+  solveScriptWith Prod.mk sc u eeEvents preprocess wantProof cvc5Order viaSat triggerEvents events models
+
+/-- Solve a script and return the assertions given to the engine with its result. -/
+def solveScript (sc : Script) (u : Preprocess.UserOptions := {}) (eeEvents : Bool := false)
+    (preprocess : Bool := true) (wantProof : Bool := false) (cvc5Order : Bool := true)
+    (viaSat : Bool := false) (triggerEvents : Bool := false) (events : Bool := true) (models : Bool := true) :
+    Except String (List Node × Solver.Result) :=
+  solveScriptWith (fun pre result => (pre.assertions, result)) sc u eeEvents preprocess wantProof cvc5Order
+    viaSat triggerEvents events models
 
 /-- Why the answer is `unknown`, with its code (`[code] detail`): it was not
 certified, or the solver did not decide it. -/

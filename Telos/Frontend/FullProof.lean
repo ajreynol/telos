@@ -14,9 +14,8 @@ the certificates that telos checks, each turned into CPC steps:
 2. **Preprocessing.** The certified pipeline's proof of `(= I O)`
    (`Proof.emitChainWith Preprocess.preprocessExt`, as `--post-asserts
    --proof` prints it), then `eq_resolve` gives `O`, and `and_elim` each
-   preprocessed assertion. The pipeline is recomputed (proofs are post hoc:
-   solving does not depend on them), and must give the assertions the solver
-   was given.
+   preprocessed assertion. The rewrite certificate comes from the pipeline
+   that produced the assertions given to the solver.
 3. **A refutation of the engine alone** (a conjunction of literals): its
    certificate `(A, p)` (`EqProof`), from the literals of `A` (`and_elim`s of
    the preprocessed assertions), as `Telos/Solver/EqProofCpc.lean` does.
@@ -413,17 +412,20 @@ def literalFacts (out : List Node) (qs : List Nat) : EmitM (Std.HashMap Key Nat)
 
 /-- **The steps of the full proof**, and the number of input assumptions at
 their head. -/
-def fullSteps (sc : Script) (u : Preprocess.UserOptions) (out : List Node) (r : Solver.Result) :
+def fullSteps (sc : Script) (u : Preprocess.UserOptions) (out : List Node) (r : Solver.Result)
+    (saved : Option PreprocessingProof := none) :
     Except String (Array Step × Nat × Std.HashMap Nat Node) := do
-  let (opts, as) ← ppInput sc u
+  let proof ← match saved with
+    | some p => pure p
+    | none => do
+      let (opts, as) ← ppInput sc u
+      pure ⟨as, Preprocess.preprocessCert as opts (inputOrder sc as)⟩
+  let as := proof.input
   if as.isEmpty then throw "no assertions"
-  let p := Preprocess.preprocessCert as opts (inputOrder sc as)
+  let p := proof.rewrite
   let I := Preprocess.inputNode as
   let O := p.1
-  let outs := match O with
-    | .app (.kind .AND) cs => if 2 ≤ cs.size then cs.toList.dropLast else [O]
-    | n => [n]
-  if outs != out then throw "the preprocessed assertions are not the solver's"
+  if engineAssertionsOf O != out then throw "the preprocessed assertions are not the solver's"
   let act : EmitM (Array DClause) := do
     -- 1. the input
     let mut aq := #[]
@@ -500,8 +502,8 @@ def fullSteps (sc : Script) (u : Preprocess.UserOptions) (out : List Node) (r : 
 /-- **The CPC proof of an `unsat` answer** `r` of the script `sc`, from its
 input assertions to `false`, printed as cvc5's `get-proof` prints one. -/
 def fullProof (sc : Script) (u : Preprocess.UserOptions) (out : List Node) (r : Solver.Result)
-    (conclusions : Bool := false) : Except String String := do
-  let (steps, n, concls) ← fullSteps sc u out r
+    (conclusions : Bool := false) (saved : Option PreprocessingProof := none) : Except String String := do
+  let (steps, n, concls) ← fullSteps sc u out r saved
   return Proof.renderRefutation sc.names sc.decls steps n (if conclusions then concls else {})
 
 end Telos.Frontend

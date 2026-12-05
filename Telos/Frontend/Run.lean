@@ -74,16 +74,18 @@ def runScript (sc : Script) (o : RunOptions) : RunOutput := Id.run do
   let proofs := o.produceProofs || o.dumpProofs || sc.produceProofs
   let mut res : RunOutput := {}
   -- the result of solving, once
-  let mut solved : Option (Except String (List Node × Solver.Result)) := none
+  let mut solved : Option (Except String (PreparedAssertions × Solver.Result)) := none
   let mut last : Option Solver.Result := none
   for c in sc.commands do
     match c with
     | .checkSat =>
-      let s := solved.getD (solveScript sc o.pp (wantProof := proofs) (viaSat := o.viaSat) (events := false))
+      let s := match solved with
+        | some s => s
+        | none => solveScriptPrepared sc o.pp (wantProof := proofs) (viaSat := o.viaSat) (events := false)
       solved := some s
       match s with
       | .error e => res := res.error e; last := none
-      | .ok (out, r) =>
+      | .ok (pre, r) =>
         last := some r
         res := res.print r.answer.name
         if let some w := unknownReason r then res := res.note s!"telos: {w}"
@@ -92,7 +94,7 @@ def runScript (sc : Script) (o : RunOptions) : RunOutput := Id.run do
           | some M => res := res.print (printModel sc M)
           | none => res := res.error "no model"
         if o.dumpProofs && r.answer == .unsat then
-          match fullProof sc o.pp out r o.proofConclusions with
+          match fullProof sc o.pp pre.assertions r o.proofConclusions pre.proof with
           | .ok p => res := res.print p
           | .error e => res := res.error s!"no proof: {e}"
     | .getModel =>
@@ -117,10 +119,10 @@ def runScript (sc : Script) (o : RunOptions) : RunOutput := Id.run do
     | .getProof =>
       if !proofs then res := res.error "cannot get proof unless proofs are enabled (try --produce-proofs)"
       else match solved, last with
-        | some (.ok (out, _)), some r =>
+        | some (.ok (pre, _)), some r =>
           if r.answer != .unsat then
             res := res.error "cannot get proof unless immediately preceded by UNSAT response"
-          else match fullProof sc o.pp out r o.proofConclusions with
+          else match fullProof sc o.pp pre.assertions r o.proofConclusions pre.proof with
             | .ok p => res := res.print p
             | .error e => res := res.error s!"no proof: {e}"
         | _, _ => res := res.error "cannot get proof unless immediately preceded by UNSAT response"

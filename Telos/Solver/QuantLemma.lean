@@ -103,6 +103,8 @@ partial def sameSorted (a b : Node) : EmitM (Option Nat) := do
         | .kind .AND | .kind .OR => push ⟨.aci_norm, [.node eq], [], .step⟩
         | .kind .EQUAL => push ⟨.eq_symm, cs.toList.map .node, [], .step⟩
         | .kind .ADD | .kind .MULT => push ⟨.arith_poly_norm, [.node eq], [], .step⟩
+        | .kind .BITVECTOR_ADD | .kind .BITVECTOR_MULT =>
+          push ⟨.bv_poly_norm, [.node eq], [], .step⟩
         | .kind .XOR => push ⟨.bool_xor_comm, cs.toList.map .node, [], .step⟩
         | .kind .SET_UNION => push ⟨.sets_union_comm, cs.toList.map .node, [], .step⟩
         | .kind .SET_INTER => push ⟨.sets_inter_comm, cs.toList.map .node, [], .step⟩
@@ -133,18 +135,33 @@ canonical variables, then the orders of children and variables. -/
 def alphaProof (q' q : Node) : EmitM Nat := do
   let q' := dropPatterns q'
   let q := dropPatterns q
-  let rename (r : Node) : EmitM (Node × Nat) := do
+  let canon (r : Node) : List (Key × Node) :=
     let m := ((Quant.canonical Node.lt (Quant.quantBody r)).run ({}, {})).2.1
-    let σ : Std.HashMap Key Node := m.fold (fun σ k v => match k.1 with
-      | .boundVar .. => σ.insert k v
-      | _ => σ) {}
+    m.toList.filter fun (k, _) => k.node matches .boundVar ..
+  let left := canon q'
+  let right := canon q
+  -- Canonical indices start at zero for each type. Choose a single sequence
+  -- of fresh names for the certificate so mixed-type binders print distinctly.
+  let vars := (left.map Prod.snd ++ right.map Prod.snd).eraseDups.toArray.qsort Node.lt
+  let occupied := (q'.vars ++ q.vars).filterMap fun
+    | .boundVar name _ | .var name _ => some name
+    | _ => none
+  let mut i := 0
+  let mut fresh : Std.HashMap Key Node := {}
+  for v in vars do
+    let .boundVar _ T := v | continue
+    while occupied.contains s!"@canon_{i}" do i := i + 1
+    fresh := fresh.insert ⟨v⟩ (Quant.canonVar T i)
+    i := i + 1
+  let rename (r : Node) (bindings : List (Key × Node)) : EmitM (Node × Nat) := do
+    let σ := bindings.foldl (fun σ (k, v) => σ.insert k (fresh.getD ⟨v⟩ v)) ({} : Std.HashMap Key Node)
     let vs := (σ.toList.map (·.1.1)).toArray.qsort Node.lt
     let ts := vs.map fun v => (σ.get? ⟨v⟩).getD v
     let p ← push ⟨.alpha_equiv, [.node r, .term (eoList (vs.toList.map Node.toEo)),
       .term (eoList (ts.toList.map Node.toEo))], [], .step⟩
     return (renameVars σ r, p)
-  let (a, pa) ← rename q'
-  let (b, pb) ← rename q
+  let (a, pa) ← rename q' left
+  let (b, pb) ← rename q right
   let mut chain := #[pa]
   -- the body of `a`, as that of `b`
   let a1 := match a with
@@ -203,20 +220,21 @@ def prove (l : Quant.Lemma) : Option EqProof := do
       if EqProof.check #[] p == some (l.lem, Node.mkTrue) then return p
       none
     | .error _ => none
-  -- an alpha-equivalence, `(= q' q)` (`QUANTIFIERS_REDUCE_ALPHA_EQ`): `refl`
-  -- when their CPC terms are the same (they differ in their annotations), else
-  -- by their canonical variables (`alphaProof`)
+  -- An alpha-equivalence. With aligned binders, prove the equality of the
+  -- bodies directly. This also avoids renaming variables below nested binders.
   if l.id == "QUANTIFIERS_REDUCE_ALPHA_EQ" then
     let .app (.kind .EQUAL) #[q', q] := l.lem | none
-    let cmds : List CCmd ← if q'.toEo == q.toEo then
-        some [.step .refl (.cons q'.toEo .nil) .nil]
-      else
-        match (alphaProof q' q).run {} with
-        | .ok (_, st) => some (toCmds st.steps)
-        | .error _ => none
-    let p := EqProof.eqTrue (.valid l.lem cmds)
-    if EqProof.check #[] p == some (l.lem, Node.mkTrue) then return p
-    none
+    let checked (cmds : List CCmd) : Option EqProof := do
+      let p := EqProof.eqTrue (.valid l.lem cmds)
+      if EqProof.check #[] p == some (l.lem, Node.mkTrue) then return p
+      none
+    if q'.toEo == q.toEo then
+      return ← checked [.step .refl (.cons q'.toEo .nil) .nil]
+    if q'.getChildren[0]? == q.getChildren[0]? then
+      if let .ok (some _, st) := (sameSorted (dropPatterns q') (dropPatterns q)).run {} then
+        if let some p := checked (toCmds st.steps) then return p
+    let (_, st) ← ((alphaProof q' q).run {}).toOption
+    return ← checked (toCmds st.steps)
   if l.skolemize.isSome then
     let .app (.kind .IMPLIES) #[h, c] := l.lem | none
     let p ← underAssumption h c .skolemize []
