@@ -39,3 +39,4 @@ elab "#assert_axioms " id:ident : command => do
 #assert_axioms Telos.Frontend.solveScript_sat
 #assert_axioms Telos.Solver.satisfies_sound
 #assert_axioms Telos.Solver.satisfiesFinite_sound
+#assert_axioms Telos.Solver.Mbqi.satisfiesMbqi_sound

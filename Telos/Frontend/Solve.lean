@@ -170,7 +170,7 @@ bit-vectors and arrays, which have no solver, are opaque there: they make a
 `sat` `unknown`, and an `unsat` stands with its certificate. -/
 def useSat (cfg : Solver.Config) (out : List Node) (viaSat : Bool) : Bool :=
   viaSat || cfg.arithSolver || cfg.setsSolver || cfg.stringsSolver ||
-    (cfg.quantSolver && cfg.cegqi == some true) || cfg.finiteModelFind ||
+    (cfg.quantSolver && (cfg.cegqi == some true || cfg.mbqi.isSome)) || cfg.finiteModelFind ||
     (literalsOf out matches .error _)
 
 /-- cvc5's node ids, approximated, for the rewriter (`inputOrder`) when
@@ -331,6 +331,7 @@ def solveScriptWith {α : Type} (finish : PreparedAssertions → Solver.Result �
                                 quantDsplit := u.quantDsplit,
                                 cegqi := u.cegqi, stringsFmf := u.stringsFmf,
                                 finiteModelFind := u.finiteModelFind,
+                                mbqi := Option.guard (fun _ => u.mbqi) checkMbqiQuery,
                                 decision := Solver.decisionModeOf (sc.logic.getD "ALL") (u.decision <|> sc.decision),
                                 declOrder := (sc.symbols.flatMap (·.names)).zipIdx.foldl
                                   (fun m (x, i) => m.insert x i) {} }
@@ -344,7 +345,8 @@ def solveScriptWith {α : Type} (finish : PreparedAssertions → Solver.Result �
   -- a `sat` stands only if its model satisfies the input assertions
   let r := if r.answer != .sat then r else
     let M := answerModel r as pre u.finiteModelFind
-    if acceptsPrepared M as pre u.finiteModelFind then { r with model := some M }
+    if acceptsPrepared M as pre u.finiteModelFind || (u.mbqi && satisfiesMbqi M as) then
+      { r with model := some M }
     else rejectModel r (rejectionWhy sc.dtNames r M as out)
   return finish pre r
 

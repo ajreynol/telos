@@ -1,6 +1,7 @@
 import Telos.Solver.Engine
 import Telos.Solver.Cnf
 import Telos.Solver.Sat.Minisat
+import Telos.Preprocess.Preprocess
 
 /-!
 # The prop engine: the SAT solver and the theory engine
@@ -793,5 +794,37 @@ theorem runSat_unsat (c : Config) (fs : List Node) (h : (runSat c fs).answer = .
     | (intro h; simp_all)
     | (intro h; exact ⟨_, rfl, by assumption⟩)
     | (intro h; cases h)
+
+/-- The ground counterexample solver uses the same preprocessing as a regular
+query. Include the solved definitions so the resulting model supplies values
+for the original query variables. -/
+def mbqiAssertions (q : Node) : List Node :=
+  [(Preprocess.preprocessCert [q] {}).1]
+
+def mbqiSubsolve (q : Node) : Result :=
+  let c : Config := { theories := [.THEORY_BOOL, .THEORY_ARITH], events := false,
+                      pureArith := true, arith := arithOptionsOf "QF_LIRA",
+                      decision := decisionModeOf "QF_LIRA" }
+  runSat c (mbqiAssertions q)
+
+def checkMbqiQuery (q : Mbqi.Query) : Mbqi.Answer :=
+  let r := mbqiSubsolve q.formula
+  match r.answer with
+  | .unsat => .valid
+  | .sat => Id.run do
+    let M := buildModel r.ee (relevantTerms r.asserted) q.vars.toList [] [q.formula]
+      r.arithModel r.asserted
+    if !M.satisfies [q.formula] then return .unknown
+    let some terms := q.vars.mapM (fun v => do
+      let .var x T := v | none
+      Mbqi.scalarNode (← M.const x T)) | return .unknown
+    return .instanceAt terms
+  | .unknown => .unknown
+
+/-- Check each original assertion, using a refutation of the counterexample
+query for universals that ordinary evaluation does not settle. -/
+def satisfiesMbqi (M : Model) (as : List Node) : Bool :=
+  M.constsOk && M.tablesOk && as.all fun a => M.satisfies [a] ||
+    ((Mbqi.query M a).any fun q => (mbqiSubsolve q.formula).answer == .unsat)
 
 end Telos.Solver

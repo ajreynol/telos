@@ -168,6 +168,7 @@ def apply (ss : Array Setting) (a : Applied := {}) : Except String Applied := do
       | "cegqi" => pure { a with pp := { a.pp with cegqi := some b } }
       | "strings-fmf" => pure { a with pp := { a.pp with stringsFmf := b } }
       | "finite-model-find" => pure { a with pp := { a.pp with finiteModelFind := b } }
+      | "mbqi" => pure { a with pp := { a.pp with mbqi := b } }
       | "produce-models" => pure { a with produceModels := some b }
       | "produce-proofs" => pure { a with produceProofs := some b }
       | "dump-models" => pure { a with dumpModels := some b }

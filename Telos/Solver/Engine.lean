@@ -191,6 +191,8 @@ structure Config where
   stringsFmf : Bool := false
   /-- Finite uninterpreted-sort models and last-call instantiation. -/
   finiteModelFind : Bool := false
+  /-- The ground solver used for model-based instantiation. -/
+  mbqi : Option (Mbqi.Query → Mbqi.Answer) := none
   /-- The SAT solver's decision mode. -/
   decision : Decision.Mode := .internal
   /-- The declared constants, by their order of declaration (cvc5's node ids). -/
@@ -1312,6 +1314,15 @@ def quantCtx : EngineM Quant.Ctx := do
         (vals.get? i).map fun v => (ee.nodes[i]!, v)
     (model, elements.toArray)
     else none
+  let mbqi := if c.satMode then c.mbqi.map fun solve =>
+    let candidate := Thunk.mk fun _ =>
+      let inputs := s.asserted.toList
+      buildModel ee (relevantTerms s.asserted) (freeConsts inputs) [] inputs
+        (Arith.modelValues s.arith) s.asserted
+    fun q => match Mbqi.query candidate.get q with
+      | some query => solve query
+      | none => Mbqi.Answer.unknown
+    else none
   return { modelInt := fun t => match value t with
              | some (.int i) => some i
              | _ => none
@@ -1319,6 +1330,7 @@ def quantCtx : EngineM Quant.Ctx := do
              | some (.bool b) => some b
              | _ => none
            finiteModel
+           mbqi
            modelConst := fun t => do constOfValue (← t.typeHint) (← value t)
            factsOf := fun
              | .THEORY_ARITH => s.arithFacts
@@ -1329,8 +1341,8 @@ def quantCtx : EngineM Quant.Ctx := do
              if !(hasTermFormula n || hasArithOperator n) then #[n] else
              let ((f, sk, _), _) := ((lemmaPreprocess n).run c).run s
              #[f] ++ sk.map (·.1)
-           cegqi := c.satMode && c.cegqi.getD
-             (c.theories.contains .THEORY_ARITH || c.theories.contains .THEORY_DATATYPES)
+           cegqi := c.satMode && c.cegqi.getD (c.mbqi.isNone &&
+             (c.theories.contains .THEORY_ARITH || c.theories.contains .THEORY_DATATYPES))
            pureArith := c.pureArith
            enumInst := c.enumInst, enumInstSum := c.enumInstSum
            quantDsplit := if c.theories.contains .THEORY_DATATYPES then c.quantDsplit else .disabled

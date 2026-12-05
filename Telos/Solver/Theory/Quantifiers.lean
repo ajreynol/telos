@@ -291,10 +291,19 @@ def modelEngineCheck (rd : Round) : EM (Bool × Round) := do
   let mut rd := rd
   let mut complete := true
   let en ← get
-  let finiteModel := (← ectx).finiteModel
+  let c ← ectx
   for q in ← allOrderedAsserted do
     if en.inactiveQuants.contains ⟨q⟩ then continue
-    if let some fmf := finiteModel then
+    if let some check := c.mbqi then
+      match check q with
+      | .valid => continue
+      | .instanceAt terms =>
+        let (added, rd') ← addInstantiation rd q terms "QUANTIFIERS_INST_MBQI"
+        rd := rd'
+        complete := false
+        if added then break
+      | .unknown => pure ()
+    if let some fmf := c.finiteModel then
       let (model, reps) := fmf.get
       match model.evalFinite [] Model.fuel q with
       | some (.bool true) => continue

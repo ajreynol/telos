@@ -1859,9 +1859,7 @@ To port:
   (prenexing, miniscoping, `var-elim-quant`, `var-ineq-elim-quant`).
 
 Not ported: CEGQI for bit-vectors (`cegqi-bv`, off in safe mode),
-`var-ent-eq-elim-quant` (off in safe mode); finite model finding,
-MBQI, enumerative instantiation (off by default; the last
-is a candidate as an option), SyGuS instantiation, macros, `quant-sub-cbqi`
+`var-ent-eq-elim-quant` (off in safe mode); SyGuS instantiation, macros, `quant-sub-cbqi`
 (off by default); conjecture generation, induction, oracles (expert, off);
 pool instantiation (acts only on the non-standard `:pool`); higher-order
 (outside safe mode). Bounded integers and the model engine, which cvc5 builds
@@ -1872,11 +1870,22 @@ Dynamic datatype splitting (`QuantDSplit`) emits constructor cases for one
 binder at quantifier conflict effort. Its certificate uses
 `quant_var_reordering` when the split binder comes later and `quant-dt-split`.
 
+`--mbqi` checks candidate models at the quantifiers engine's model effort
+during last call. For universal formulas with Boolean, integer and real
+binders, it substitutes the candidate's constants and function tables and
+solves the ground counterexample query. The subsolver handles Boolean logic
+and linear integer and real arithmetic. A counterexample produces a certified
+`QUANTIFIERS_INST_MBQI` instance. For `sat`, the model checker can validate a
+universal input assertion with a checked refutation of its counterexample
+query. `TelosProofs/Solver/Mbqi.lean` proves that this refutation validates the
+original assertion in the candidate model. CEGQI defaults off with MBQI and
+can still be set explicitly. MBQI enumeration and nested quantifier bodies
+are outside this port.
+
 Certificates: an instance is `instantiate` (with the rewriting of the
 instance, when the instantiation manager rewrites it), a skolemization
-`skolemize`, alpha-equivalence `alpha_equiv`. A `sat` answer needs a model of
-the quantified formulas, which the model check cannot decide over infinite
-domains. It decides what a witness settles (`Model.quant`, proven in
+`skolemize`, alpha-equivalence `alpha_equiv`. Ordinary model evaluation
+decides what a witness settles (`Model.quant`, proven in
 `TelosProofs/Solver/Model.lean`): an `exists` true, or a `forall` false, by a
 value of the model for each bound variable (`Model.candidates`); a `forall`
 that must be true is not evaluated, so its `sat` is `unknown`. cvc5 answers

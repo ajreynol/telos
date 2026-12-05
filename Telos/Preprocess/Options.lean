@@ -156,6 +156,8 @@ structure UserOptions where
   stringsFmf : Bool := false
   /-- Model-based instantiation over finite domains of uninterpreted sorts. -/
   finiteModelFind : Bool := false
+  /-- Use model-based quantifier instantiation at last call. -/
+  mbqi : Bool := false
   /-- `--trace-events`: each theory-engine event printed to standard error as
   it happens (for debugging a run that does not end). -/
   traceEvents : Bool := false

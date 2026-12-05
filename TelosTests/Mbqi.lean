@@ -1,0 +1,61 @@
+import Telos
+
+open Telos Telos.Frontend Telos.Solver
+
+#guard
+  (do
+    let (settings, _) ← Cvc5Opt.parseCli ["--mbqi"]
+    return (← Cvc5Opt.apply settings).pp.mbqi).toOption == some true
+
+#guard
+  (do
+    let (settings, _) ← Cvc5Opt.parseCli ["--mbqi", "--no-mbqi"]
+    return (← Cvc5Opt.apply settings).pp.mbqi).toOption == some false
+
+private def mixedArithmetic := "
+(set-logic ALL)
+(declare-fun r (Real) Int)
+(assert (forall ((x Real) (i Int)) (= (> x (to_real i)) (= 0 (r x)))))
+(check-sat)
+"
+
+#guard
+  match do
+    let sc ← readScript mixedArithmetic
+    solveScript sc { mbqi := true, enumInst := true } with
+  | .ok (_, r) =>
+    r.answer == .unsat && r.satCert.isSome && r.events.any fun
+      | .lemma _ .THEORY_QUANTIFIERS "QUANTIFIERS_INST_MBQI" _ => true
+      | _ => false
+  | .error _ => false
+
+private def predicates := "
+(set-logic ALL)
+(declare-fun Q (Int) Bool)
+(declare-fun P (Int) Bool)
+(assert (forall ((x Int)) (=> (Q x) (P x))))
+(assert (not (P 1)))
+(assert (not (P 3)))
+(assert (not (P 7)))
+(assert (not (Q 2)))
+(assert (not (Q 5)))
+(check-sat)
+"
+
+#guard
+  (do
+    let sc ← readScript predicates
+    solve sc { mbqi := true }).toOption == some .sat
+
+-- A non-default table entry defeats the candidate model.
+#guard
+  let x := Node.boundVar "x" .integer
+  let p := Node.var "p" (.function .integer .boolean)
+  let q := Node.mkNode .FORALL #[Node.mkNode .BOUND_VAR_LIST #[x], .app (.node .APPLY_UF p) #[x]]
+  let model : Model :=
+    { consts := ({} : Std.HashMap _ _).insert (keyName "p") (.FunType .Int .Bool, .fn 0 .Int .Bool)
+      funs := #[{ dom := .Int, rng := .Bool, entries := [(.int 3, .bool false)], default := .bool true }] }
+  !satisfiesMbqi model [q] &&
+    match (Mbqi.query model q).map checkMbqiQuery with
+    | some (.instanceAt terms) => terms == #[.const (.integer 3)]
+    | _ => false
