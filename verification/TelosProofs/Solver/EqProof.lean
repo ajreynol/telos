@@ -475,7 +475,7 @@ theorem stable_of_closed {A : Array Node} (h : EqProof.closedAssumptions A = tru
     StableCond (Holds A) := by
   intro M N _ _ hAgree hM l hl
   have hc : __eo_is_closed l.toEo = Term.Boolean true := by
-    unfold EqProof.closedAssumptions at h
+    rw [EqProof.closedAssumptions_eq] at h
     rw [Array.all_eq_true_iff_forall_mem] at h
     simpa using h l (Array.mem_toList_iff.1 hl)
   unfold TrueIn

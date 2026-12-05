@@ -139,7 +139,7 @@ the first. -/
 def rewriteChildren {m : Type → Type} [Monad m] (f : (c : Node) → m (Rw c)) (n : Node)
     (reverse : Bool := false) : m (Rw n) :=
   match n with
-  | .app op cs =>
+  | original@(.app op cs) =>
     if hop : op.eoShape.isChildCongruent then
       let typed := op.childrenTypedOfParent = true ∨ Profile.time "types"
         (fun _ => "driver: children well typed") (fun _ => decide (∀ c ∈ cs.toList, c.WellTyped)) = true
@@ -147,7 +147,10 @@ def rewriteChildren {m : Type → Type} [Monad m] (f : (c : Node) → m (Rw c)) 
         let ⟨rs, hrs⟩ ← if reverse then mapChildrenRev f cs.toList else mapChildren f cs.toList
         let hwt' : op.childrenTypedOfParent = true ∨ ∀ c ∈ cs.toList, c.WellTyped :=
           hwt.imp (fun h => h) of_decide_eq_true
-        return Rw.congrList op cs rs hrs hop hwt'
+        let r := Rw.congrList op cs rs hrs hop hwt'
+        -- Keep the original DAG node when the children have the same result.
+        -- The congruence certificate still records their intermediate steps.
+        return if h : r.1 = original then ⟨original, h ▸ r.2⟩ else r
       else return .id _
     else
       match op, cs with

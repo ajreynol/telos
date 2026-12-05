@@ -271,6 +271,7 @@ theorem engineAssertions_sound {M : SmtModel} (hM : model_wf M) (as : List Node)
       unfold TrueIn
       show __smtx_model_eval M (preprocessCert as opts o).1.toSmt = _
       rw [hc', ← this]
+    unfold engineAssertionsOf
     split
     · rename_i cs hcs
       rw [hcs] at hP

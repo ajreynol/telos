@@ -61,16 +61,46 @@ def conjLiterals (n : Node) : Option (List Node) :=
       if 2 ≤ cs.size && cs.all isLiteral then some cs.toList else none
     | _ => if isLiteral n then some [n] else none
 
-/-- The assertions given to the engine: the input assertions `as`, preprocessed
-with the options `opts` unless `preprocess` is false. The preprocessed ones are
-the conjuncts of the pipeline but its last, the definitions slot
-(`Pipeline.assertions`). -/
+/-- The engine's assertions from the pipeline's conjunction, omitting its
+definitions slot. -/
+def engineAssertionsOf (n : Node) : List Node :=
+  match n with
+  | .app (.kind .AND) cs => if 2 ≤ cs.size then cs.toList.dropLast else [.app (.kind .AND) cs]
+  | n => [n]
+
+/-- The assertions given to the engine, with preprocessing applied when requested. -/
 def engineAssertions (as : List Node) (opts : Preprocess.PPOptions) (preprocess : Bool)
     (o : NodeOrder := {}) : List Node :=
   if as.isEmpty || !preprocess then as else
-    match (Preprocess.preprocessCert as opts o).1 with
-    | .app (.kind .AND) cs => if 2 ≤ cs.size then cs.toList.dropLast else [.app (.kind .AND) cs]
-    | n => [n]
+    engineAssertionsOf (Preprocess.preprocessCert as opts o).1
+
+private def engineDefsOf {input : Node} (p : Preprocess.Pipeline input) : List (Node × Node) :=
+  (Preprocess.Pipeline.defs p).filterMap fun
+    | .app (.kind .EQUAL) #[x@(.var ..), t] => some (x, t)
+    | _ => none
+
+/-- The outputs of preprocessing used by the engine and by model validation. -/
+structure PreparedAssertions where
+  assertions : List Node
+  order : NodeOrder
+  definitions : List (Node × Node) := []
+  conjunction : Option Node := none
+
+/-- Run preprocessing once and keep its conjunction for the model check, with
+the order and definitions derived from the same pipeline. -/
+def prepareAssertions (as : List Node) (opts : Preprocess.PPOptions) (preprocess : Bool)
+    (o : NodeOrder := {}) : PreparedAssertions :=
+  if as.isEmpty || !preprocess then { assertions := as, order := o } else
+    let p := Preprocess.preprocessCert as opts o
+    let order := if o.decl.isEmpty && o.ids.isEmpty then o else
+      Profile.time "order" (fun _ => "certNodes") fun _ => Preprocess.Pipeline.order p o
+    { assertions := engineAssertionsOf p.1, order, definitions := engineDefsOf p,
+      conjunction := some p.1 }
+
+theorem prepareAssertions_assertions (as : List Node) (opts : Preprocess.PPOptions) (pp : Bool) (o : NodeOrder) :
+    (prepareAssertions as opts pp o).assertions = engineAssertions as opts pp o := by
+  unfold prepareAssertions engineAssertions
+  split <;> rfl
 
 /-- The assertions given to the engine (`engineAssertions`), and the order of
 the engine: the nodes that preprocessing created come after the input's, in
@@ -78,28 +108,19 @@ the order the pipeline's certificate creates them (`certNodes`). One run of
 the preprocessor gives both. -/
 def preprocessed (as : List Node) (opts : Preprocess.PPOptions) (preprocess : Bool)
     (o : NodeOrder := {}) : List Node × NodeOrder :=
-  if as.isEmpty || !preprocess then (as, o) else
-    let p := Preprocess.preprocessCert as opts o
-    let out := match p.1 with
-      | .app (.kind .AND) cs => if 2 ≤ cs.size then cs.toList.dropLast else [.app (.kind .AND) cs]
-      | n => [n]
-    (out, if o.decl.isEmpty && o.ids.isEmpty then o else
-      Profile.time "order" (fun _ => "certNodes") fun _ => Preprocess.Pipeline.order p o)
+  let pre := prepareAssertions as opts preprocess o
+  (pre.assertions, pre.order)
 
 theorem preprocessed_fst (as : List Node) (opts : Preprocess.PPOptions) (pp : Bool) (o : NodeOrder) :
-    (preprocessed as opts pp o).1 = engineAssertions as opts pp o := by
-  unfold preprocessed engineAssertions
-  split <;> rfl
+    (preprocessed as opts pp o).1 = engineAssertions as opts pp o :=
+  prepareAssertions_assertions as opts pp o
 
 /-- The definitions of the variables that preprocessing solved (`x := t`), from
 the pipeline's definitions slot. -/
 def engineDefs (as : List Node) (opts : Preprocess.PPOptions) (preprocess : Bool)
     (o : NodeOrder := {}) : List (Node × Node) :=
   if as.isEmpty || !preprocess then [] else
-    let p := Preprocess.preprocessCert as opts o
-    (Preprocess.Pipeline.defs p).filterMap fun
-      | .app (.kind .EQUAL) #[x@(.var ..), t] => some (x, t)
-      | _ => none
+    engineDefsOf (Preprocess.preprocessCert as opts o)
 
 /-- The literals of the assertions, or the first that is not a conjunction of
 literals. -/
@@ -254,6 +275,10 @@ def accepts (M : Solver.Model) (as : List Node) (opts : Preprocess.PPOptions) (p
     (o : NodeOrder) : Bool :=
   M.satisfies as || (preprocess && M.satisfies [(Preprocess.preprocessCert as opts o).1])
 
+/-- Check the input first, with the saved preprocessing result as a fallback. -/
+def acceptsPrepared (M : Solver.Model) (as : List Node) (pre : PreparedAssertions) : Bool :=
+  M.satisfies as || pre.conjunction.any (fun p => M.satisfies [p])
+
 /-- Solve the assertions of `sc`: the assertions given to the engine, and the
 engine's result. A conjunction of literals goes to the engine alone
 (`Solver.run`), and to the SAT solver too if a theory sends a lemma; anything
@@ -268,10 +293,10 @@ def solveScript (sc : Script) (u : Preprocess.UserOptions := {}) (eeEvents : Boo
     Solver.arraysOptionsOf (sc.logic.getD "ALL") (models || sc.produceModels)
   let (opts, as) ← ppInput sc u
   let order := orderFor cvc5Order sc as
-  let pre := preprocessed as opts preprocess order
-  let out := pre.1
+  let pre := prepareAssertions as opts preprocess order
+  let out := pre.assertions
   -- the order of the engine, with the nodes that preprocessing created
-  let engOrder := pre.2
+  let engOrder := pre.order
   let named (n : Node) : String :=
     (substSkolems ((namedSkolems sc.dtNames out).map fun (k, v, _) => (k, v)) n).toSmtLibLet sc.dtNames
   let cfg : Solver.Config := { theories, termBased := opts.termBased, eeEvents, triggerEvents, events, wantProof, cvc5Order,
@@ -294,9 +319,9 @@ def solveScript (sc : Script) (u : Preprocess.UserOptions := {}) (eeEvents : Boo
       Solver.runSat cfg out else r)
   -- a `sat` stands only if its model satisfies the input assertions
   let r := if r.answer != .sat then r else
-    let M := buildModel r.ee (relevantTerms r.asserted) (freeConsts as) (engineDefs as opts preprocess order) as
+    let M := buildModel r.ee (relevantTerms r.asserted) (freeConsts as) pre.definitions as
       r.arithModel r.asserted
-    if accepts M as opts preprocess order then { r with model := some M }
+    if acceptsPrepared M as pre then { r with model := some M }
     else rejectModel r (rejectionWhy sc.dtNames r M as out)
   return (out, r)
 

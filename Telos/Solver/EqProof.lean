@@ -223,10 +223,53 @@ where
       let ds ← checkArgs A cs rest (i + 1)
       some (d :: ds)
 
-/-- The assumptions are closed (for the stability of the condition that they
-hold, under which congruence holds). -/
+private abbrev EoOf (n : Node) := { t : Term // t = n.toEo }
+private abbrev EoListOf (ns : List Node) := { ts : List Term // ts = ns.map Node.toEo }
+private abbrev EoM := StateM (Std.HashMap Key ((n : Node) × EoOf n))
+
+private instance (n : Node) : Inhabited (EoOf n) := ⟨⟨n.toEo, rfl⟩⟩
+private instance (ns : List Node) : Inhabited (EoListOf ns) := ⟨⟨ns.map Node.toEo, rfl⟩⟩
+
+mutual
+
+private partial def toEoM (n : Node) : EoM (EoOf n) := do
+  if let some ⟨n', t⟩ := (← get).get? ⟨n⟩ then
+    if h : n' = n then return h ▸ t
+  let t ← match h : n with
+    | .skolem id cs => do
+      let ⟨xs, hx⟩ ← toEoListM cs.toList
+      return ⟨id.toEo xs, by simp [h, hx, Node.toEo]⟩
+    | .app (.node k f) cs => do
+      let ⟨head, hf⟩ ← toEoM f
+      let ⟨xs, hx⟩ ← toEoListM cs.toList
+      return ⟨(nodeEoShape k head).toEo xs, by rw [h, Node.toEo_app, hx, hf]; rfl⟩
+    | .app op cs => do
+      let ⟨xs, hx⟩ ← toEoListM cs.toList
+      return ⟨op.eoShape.toEo xs, by rw [h, Node.toEo_app, hx]⟩
+    | _ => pure ⟨n.toEo, rfl⟩
+  modify (·.insert ⟨n⟩ ⟨n, t⟩)
+  return t
+
+private partial def toEoListM : (ns : List Node) → EoM (EoListOf ns)
+  | [] => pure ⟨[], rfl⟩
+  | n :: ns => do
+    let ⟨x, hx⟩ ← toEoM n
+    let ⟨xs, hxs⟩ ← toEoListM ns
+    return ⟨x :: xs, by simp [hx, hxs]⟩
+
+end
+
+/-- The assumptions are closed. Reuse the CPC translation of shared subterms
+within each assumption. -/
 def closedAssumptions (A : Array Node) : Bool :=
-  A.all fun l => __eo_is_closed l.toEo == Term.Boolean true
+  A.all fun l => __eo_is_closed ((toEoM l).run' {}).1 == Term.Boolean true
+
+theorem closedAssumptions_eq (A : Array Node) :
+    closedAssumptions A = (A.all fun l => __eo_is_closed l.toEo == Term.Boolean true) := by
+  unfold closedAssumptions
+  congr
+  funext l
+  rw [((toEoM l).run' {}).2]
 
 /-- `p` proves `true = false` from the closed assumptions `A`: they are
 contradictory. -/

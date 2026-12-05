@@ -43,10 +43,17 @@ def lemmaBy (cs : List CCmd) : Option (Rw mkTrue) :=
   applyCmds (cmdList (cs ++ [.step .true_intro .nil prevPremise, .step .symm .nil prevPremise]))
     mkTrue
 
-/-- The occurrences of `t` in `n` rewritten by `r`, by congruence. -/
-partial def replaceRw (t : Node) (r : Rw t) (n : Node) : Rw n :=
-  if h : n = t then h ▸ r
-  else rewriteChildren (m := Id) (fun c => replaceRw t r c) n
+private partial def replaceRwM (t : Node) (r : Rw t) (n : Node) : RwM (Rw n) := do
+  if h : n = t then return h ▸ r
+  if let some cached := (← get).find n then return cached
+  let result ← rewriteChildren (replaceRwM t r) n
+  modify (·.insert ⟨n⟩ ⟨n, result⟩)
+  return result
+
+/-- Rewrite the occurrences of `t` in `n` by congruence, visiting shared
+subterms once for this replacement. -/
+def replaceRw (t : Node) (r : Rw t) (n : Node) : Rw n :=
+  (replaceRwM t r n).run' {}
 
 /-- The CPC step `(and_elim i)` on the previous fact. -/
 def andElim (i : Int) : CCmd := .step .and_elim (toArgList [.Numeral i]) prevPremise

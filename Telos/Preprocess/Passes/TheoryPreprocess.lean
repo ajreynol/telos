@@ -241,11 +241,7 @@ def Pipeline.theoryPreprocess {input : Node} (p : Pipeline input) (o : NodeOrder
     let (rs, st) := (as.mapM fun a => do
       let r ← preprocessAssertion a
       pure (⟨a, r⟩ : (c : Node) × Rw c)).run { order := o }
-    let rs := rs.toArray
-    let q := Pipeline.mapConjuncts p fun i c =>
-      match rs[i]? with
-      | some ⟨a, r⟩ => if h : a = c then h ▸ r else Rw.id c
-      | none => Rw.id c
+    let q := p.applyAssertionRewrites rs.toArray
     let lems := Profile.time "tpp" (fun _ => "splitLemma") fun _ => st.allLemmas.toList.flatMap splitLemma
     Pipeline.conflict? (Pipeline.pushLemmas q lems)
 

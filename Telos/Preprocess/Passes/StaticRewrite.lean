@@ -57,19 +57,42 @@ def ppStaticRewrite (opts : PPOptions) (n : Node) (o : NodeOrder := {}) : Option
   | .DISTINCT => distinctElim n
   | _ => none
 
-/-- `StaticRewrite::rewriteAssertion`: the children first, then the node, whose
-static rewrite is traversed again (`fuel` bounds the repetitions). -/
-def staticRewriteWith (opts : PPOptions) (o : NodeOrder := {}) : Nat → (n : Node) → Rw n
-  | 0, n => Rw.id n
-  | fuel + 1, n =>
-    let r := rewriteChildren (m := Id) (fun c => staticRewriteWith opts o fuel c) n
-    match ppStaticRewrite opts r.1 o with
-    | some s => if s.1 == r.1 then r else (r.trans s).trans (staticRewriteWith opts o fuel s.1)
-    | none => r
+/-- The remaining fuel is part of the key so a shared subterm has the same
+rewrite as a fresh visit with the same budget. -/
+private abbrev StaticRewriteM := StateM (Std.HashMap (Key × Nat) ((n : Node) × Rw n))
+
+/-- `StaticRewrite::rewriteAssertion`: rewrite the children first and then the
+node. Traverse any changed result with the remaining fuel. -/
+private def staticRewriteM (opts : PPOptions) (o : NodeOrder) : Nat → (n : Node) → StaticRewriteM (Rw n)
+  | 0, n => return Rw.id n
+  | fuel + 1, n => do
+    let key : Key × Nat := (⟨n⟩, fuel)
+    let cache ← get
+    let cached := Profile.time "static-rewrite" (fun _ => "cache lookup") fun _ => cache[key]?
+    if let some ⟨n', r⟩ := cached then
+      if h : n' = n then return h ▸ r
+    let r ← rewriteChildren (staticRewriteM opts o fuel) n
+    let top := Profile.time "static-rewrite" (fun _ => "rule dispatch") fun _ => ppStaticRewrite opts r.1 o
+    let r ← match top with
+      | some s => if s.1 == r.1 then pure r else return (r.trans s).trans (← staticRewriteM opts o fuel s.1)
+      | none => pure r
+    modify (·.insert key ⟨n, r⟩)
+    return r
+
+/-- The certified static rewrite of a single term. -/
+def staticRewriteWith (opts : PPOptions) (o : NodeOrder := {}) (fuel : Nat) (n : Node) : Rw n :=
+  (staticRewriteM opts o fuel n).run' {}
 
 /-- The `static-rewrite` pass. -/
 def Pipeline.staticRewrite {input : Node} (p : Pipeline input) (opts : PPOptions := {})
     (o : NodeOrder := {}) : Pipeline input :=
-  Pipeline.mapAssertions p (staticRewriteWith opts o 1000)
+  if p.inConflict then p else
+    match p.1 with
+    | .app (.kind .AND) cs =>
+      let visit (n : Node) : StaticRewriteM ((c : Node) × Rw c) := do
+        return ⟨n, ← staticRewriteM opts o 1000 n⟩
+      let rs := (cs.pop.toList.mapM visit).run' {}
+      (p.applyAssertionRewrites rs.toArray).conflict?
+    | _ => p
 
 end Telos.Preprocess

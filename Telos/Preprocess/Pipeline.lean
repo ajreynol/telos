@@ -143,6 +143,14 @@ def mapAssertions {input : Node} (p : Pipeline input) (f : (c : Node) → Rw c) 
     let last := numConjuncts p - 1
     conflict? (mapConjuncts p fun i c => if i < last then f c else Rw.id c)
 
+/-- Apply rewrites computed in assertion order by a stateful pass. -/
+def applyAssertionRewrites {input : Node} (p : Pipeline input) (rs : Array ((a : Node) × Rw a)) :
+    Pipeline input :=
+  p.mapConjuncts fun i c =>
+    match rs[i]? with
+    | some ⟨a, r⟩ => if h : a = c then h ▸ r else Rw.id c
+    | none => Rw.id c
+
 /-- The `true` assertions from position `k` on replaced by the lemmas `lems`,
 certified rewrites of `true`, in one congruence step below the conjunction. -/
 def setLemmas {input : Node} (p : Pipeline input) (k : Nat) (lems : Array (Rw mkTrue)) :
