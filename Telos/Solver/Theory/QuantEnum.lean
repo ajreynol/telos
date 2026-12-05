@@ -569,7 +569,8 @@ domains, then those with no instance by the ground terms. -/
 def enumCheck (rd : Round) (needCheck : Bool) : EM Round := do
   if needCheck then return rd
   -- (not those of counterexample-guided instantiation, nor of bounded integers)
-  let quants := (← orderedAsserted).filter (!·.isBoundedForall)
+  let c ← ectx
+  let quants := (← orderedAsserted).filter fun q => !q.isBoundedForall && !c.userPatternsOwn q
   if quants.isEmpty then return rd
   let (dom, rd) ← runM rd computeRelDom
   let mut rd := rd

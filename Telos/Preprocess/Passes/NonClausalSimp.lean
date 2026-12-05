@@ -198,22 +198,24 @@ def factsOf (es : Array (Node × Nat × Node)) : SubstFacts :=
 
 /-- `applyTrusted(n, rw)` of a substitution: its application to `n`, then the
 rewrite, with the fact `(= n result)`; unchanged when the result is `n`. -/
-def applyRwE (σ : SubstFacts) (n : Node) (o : NodeOrder := {}) : EmitM (Node × Option Nat) := do
+def applyRwE (σ : SubstFacts) (n : Node) (o : NodeOrder := {})
+    (strictUserPatterns : Bool := false) : EmitM (Node × Option Nat) := do
   let (n₁, e₁) ← substFact σ substFuel n
   if e₁.isNone then return (n, none)
-  let r := rewriteCert n₁ o
+  let r := rewriteCert n₁ o strictUserPatterns
   if r.1 == n then return (n, none)
   return (r.1, ← transOpt e₁ (← rwFact r))
 
 /-- `processLearnedLit` (and the simplification of an assertion): the
 substitutions, then the constant propagations to a fixed point, each followed by
 the rewriter; the result and the fact `(= n result)`. -/
-def simplifyE (σn σc : SubstFacts) (n : Node) (o : NodeOrder := {}) : EmitM (Node × Option Nat) := do
-  let (n₁, e₁) ← applyRwE σn n o
+def simplifyE (σn σc : SubstFacts) (n : Node) (o : NodeOrder := {})
+    (strictUserPatterns : Bool := false) : EmitM (Node × Option Nat) := do
+  let (n₁, e₁) ← applyRwE σn n o strictUserPatterns
   let mut cur := n₁
   let mut e := e₁
   for _ in [0:1000] do
-    let (n₂, e₂) ← applyRwE σc cur o
+    let (n₂, e₂) ← applyRwE σc cur o strictUserPatterns
     if e₂.isNone then break
     e ← transOpt e e₂
     cur := n₂
@@ -239,7 +241,8 @@ def conflictE (p : Nat) : EmitM Nat := do falseOfE (← scopeE p)
 definitions slot `true`); its last fact, and the literals given to `solveLit`
 (`TheoryEngine::solve`, whose arithmetic `ppAssert` records bounds for static
 learning). -/
-def ncsProof (termBased : Bool) (C : Node) (o : NodeOrder := {}) : EmitM (Nat × Array Node) := do
+def ncsProof (termBased : Bool) (C : Node) (o : NodeOrder := {})
+    (strictUserPatterns : Bool := false) : EmitM (Nat × Array Node) := do
   let .app (.kind .AND) cs := C | throw "not a conjunction"
   -- Forward: assume C.
   let pC ← assumeE C
@@ -256,7 +259,7 @@ def ncsProof (termBased : Bool) (C : Node) (o : NodeOrder := {}) : EmitM (Nat ×
   let mut kept : Array (Node × Nat) := #[]
   let mut solvedLits : Array Node := #[]
   for (l, pl) in cp.learned do
-    let (l', e) ← simplifyE (factsOf nss) (factsOf cps) l o
+    let (l', e) ← simplifyE (factsOf nss) (factsOf cps) l o strictUserPatterns
     let pl' ← eqResolveE pl e
     if l' == mkTrue then continue
     if l' == mkFalse then return (← conflictE pl', solvedLits)
@@ -273,18 +276,18 @@ def ncsProof (termBased : Bool) (C : Node) (o : NodeOrder := {}) : EmitM (Nat ×
   let mut newA : Array (Node × Nat) := #[]
   let mut seen : Std.HashSet Key := {}
   for (a, p) in asserts do
-    let (a', e) ← simplifyE σn σc a o
+    let (a', e) ← simplifyE σn σc a o strictUserPatterns
     newA := newA.push (a', ← eqResolveE p e)
     seen := seen.insert ⟨a'⟩
   -- 4. the learned literals and constant propagations to conjoin
   let mut extra : Array (Node × Nat) := #[]
   for (l, pl) in kept do
-    let (l', e) ← simplifyE σn σc l o
+    let (l', e) ← simplifyE σn σc l o strictUserPatterns
     if seen.contains ⟨l'⟩ then continue
     seen := seen.insert ⟨l'⟩
     extra := extra.push (l', ← eqResolveE pl e)
   for (t, pc, c) in cps do
-    let (l', e) ← simplifyE σn (fun _ => none) (eqNode t c) o
+    let (l', e) ← simplifyE σn (fun _ => none) (eqNode t c) o strictUserPatterns
     if seen.contains ⟨l'⟩ then continue
     seen := seen.insert ⟨l'⟩
     extra := extra.push (l', ← eqResolveE pc e)
@@ -311,7 +314,7 @@ def ncsProof (termBased : Bool) (C : Node) (o : NodeOrder := {}) : EmitM (Nat ×
   -- the constant propagations, from their conjuncts
   let mut cpsB : Array (Node × Nat × Node) := #[]
   for (t, _, c) in cps do
-    let (l', e) ← simplifyE σF (fun _ => none) (eqNode t c) o
+    let (l', e) ← simplifyE σF (fun _ => none) (eqNode t c) o strictUserPatterns
     let some p := byNode.get? ⟨l'⟩ | throw "constant propagation not found"
     cpsB := cpsB.push (t, ← eqResolveE p (← symmOpt e), c)
   let σcB := factsOf cpsB
@@ -319,7 +322,7 @@ def ncsProof (termBased : Bool) (C : Node) (o : NodeOrder := {}) : EmitM (Nat ×
   let mut olds : Array Nat := #[]
   for h : i in [0:asserts.length] do
     let (a, _) := asserts[i]
-    let (a', e) ← simplifyE σF σcB a o
+    let (a', e) ← simplifyE σF σcB a o strictUserPatterns
     let some (b, p) := conj'[i]? | throw "missing conjunct"
     if b != a' then throw "assertion mismatch"
     olds := olds.push (← eqResolveE p (← symmOpt e))
@@ -464,8 +467,8 @@ inductive LitClass where
 def runTri {α : Type} (m : TriM α) (B : TriB) : Except String (α × TriB) := m.run B
 
 /-- The steps of the pass, without a CPC proof (steps 1 to 5 above). -/
-def ncsSteps {input : Node} (termBased : Bool) (p : Pipeline input) (o : NodeOrder := {}) :
-    Except String (Pipeline input × Array Node) := do
+def ncsSteps {input : Node} (termBased : Bool) (p : Pipeline input) (o : NodeOrder := {})
+    (strictUserPatterns : Bool := false) : Except String (Pipeline input × Array Node) := do
   let .app (.kind .AND) cs := p.1 | throw "not a conjunction"
   let asserts := cs.pop
   let nA := asserts.size
@@ -486,7 +489,7 @@ def ncsSteps {input : Node} (termBased : Bool) (p : Pipeline input) (o : NodeOrd
     | throw "learn: check failed"
   -- 2. the learned literals, then the assertions
   let litPos (h : Nat) : Nat := nA + 1 + (K - 1 - h)
-  let mut B : TriB := { order := o }
+  let mut B : TriB := { order := o, strictUserPatterns }
   let mut σn : TSubst := {}
   let mut σc : TSubst := {}
   let mut cls : Array LitClass := #[]
@@ -561,7 +564,7 @@ def ncsSteps {input : Node} (termBased : Bool) (p : Pipeline input) (o : NodeOrd
   let posK := nA
   let posC := posK + kept.length
   let posD := posC + cprops.length
-  let mut B₂ : TriB := { rwCache := B.rwCache, order := o }
+  let mut B₂ : TriB := { rwCache := B.rwCache, order := o, strictUserPatterns }
   let mut σD : TSubst := {}
   let mut defs : Array (Node × Node × Array ChainStep) := #[]
   for ((x, t), i) in solved.zipIdx.reverse do
@@ -625,11 +628,10 @@ def ncsSteps {input : Node} (termBased : Bool) (p : Pipeline input) (o : NodeOrd
 
 /-- The `non-clausal-simp` pass, and the literals given to `solveLit`. -/
 def Pipeline.nonClausalSimpB {input : Node} (p : Pipeline input) (termBased : Bool := false)
-    (o : NodeOrder := {}) :
-    Pipeline input × Array Node :=
+    (o : NodeOrder := {}) (strictUserPatterns : Bool := false) : Pipeline input × Array Node :=
   if Pipeline.inConflict p then (p, #[])
   else
-    let fast := match ncsSteps termBased p o with
+    let fast := match ncsSteps termBased p o strictUserPatterns with
       | .ok q => some q
       | .error e => Profile.time "ncs" (fun _ => s!"fallback: {e}") fun _ => none
     match fast with
@@ -637,7 +639,7 @@ def Pipeline.nonClausalSimpB {input : Node} (p : Pipeline input) (termBased : Bo
     | none =>
       -- `ncsProof` assumes no earlier definitions: a later run is skipped
       if Pipeline.slot p != mkTrue then (p, #[]) else
-      match (ncsProof termBased p.1 o).run {} with
+      match (ncsProof termBased p.1 o strictUserPatterns).run {} with
       | .ok ((_, lits), st) =>
         match applyCmds (cmdList (toCmds st.steps)) p.1 with
         | some r => (Pipeline.conflictFrom? p (p.trans r), lits)

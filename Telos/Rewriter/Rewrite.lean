@@ -20,7 +20,8 @@ namespace Telos
 
 /-- The rewriters of the theories other than arrays, with `strings` the strings
 rewriter and `o` the order of node ids (`NodeOrder`). -/
-def baseTheoryRewriterWith (strings : TheoryRewriter) (o : NodeOrder := {}) : TheoryId → TheoryRewriter
+def baseTheoryRewriterWith (strings : TheoryRewriter) (o : NodeOrder := {})
+    (strictUserPatterns : Bool := false) : TheoryId → TheoryRewriter
   | .THEORY_BOOL => .bool o
   | .THEORY_ARITH => .arith o
   | .THEORY_UF => .uf o
@@ -28,7 +29,7 @@ def baseTheoryRewriterWith (strings : TheoryRewriter) (o : NodeOrder := {}) : Th
   | .THEORY_STRINGS => strings
   | .THEORY_SETS => .sets o
   | .THEORY_DATATYPES => .datatypes
-  | .THEORY_QUANTIFIERS => .quantifiers Rw.id
+  | .THEORY_QUANTIFIERS => .quantifiers Rw.id strictUserPatterns
   | _ => .trivial
 
 /-- The fuel for the rewrites the theory rewriters do as sub-steps: the
@@ -43,21 +44,25 @@ def stringsDepth : Nat := 3
 /-- The rewriter of each theory, with the strings rewriter at depth `k`. The
 arrays rewriter rewrites equalities of indices (cvc5's `mkEqNode`) with the
 rewriters of the other theories: indices are not arrays here. -/
-def theoryRewriterAt (o : NodeOrder := {}) : Nat → TheoryId → TheoryRewriter
+def theoryRewriterAt (o : NodeOrder := {}) (depth : Nat) (strictUserPatterns : Bool := false) :
+    TheoryId → TheoryRewriter :=
+  match depth with
   | 0 => fun t => match t with
-    | .THEORY_ARRAYS => .arrays (rewriteWith (baseTheoryRewriterWith (.strings Rw.id o) o) indexFuel)
-    | .THEORY_QUANTIFIERS => .quantifiers (rewriteWith (baseTheoryRewriterWith (.strings Rw.id o) o) indexFuel)
-    | t => baseTheoryRewriterWith (.strings Rw.id o) o t
+    | .THEORY_ARRAYS => .arrays (rewriteWith (baseTheoryRewriterWith (.strings Rw.id o) o strictUserPatterns) indexFuel)
+    | .THEORY_QUANTIFIERS => .quantifiers (rewriteWith (baseTheoryRewriterWith (.strings Rw.id o) o strictUserPatterns) indexFuel) strictUserPatterns
+    | t => baseTheoryRewriterWith (.strings Rw.id o) o strictUserPatterns t
   | k + 1 =>
-    let strings := TheoryRewriter.strings (rewriteWith (theoryRewriterAt o k) indexFuel) o
+    let strings := TheoryRewriter.strings (rewriteWith (theoryRewriterAt o k strictUserPatterns) indexFuel) o
     fun t => match t with
-    | .THEORY_ARRAYS => .arrays (rewriteWith (baseTheoryRewriterWith strings o) indexFuel)
-    | .THEORY_QUANTIFIERS => .quantifiers (rewriteWith (baseTheoryRewriterWith strings o) indexFuel)
-    | t => baseTheoryRewriterWith strings o t
+    | .THEORY_ARRAYS => .arrays (rewriteWith (baseTheoryRewriterWith strings o strictUserPatterns) indexFuel)
+    | .THEORY_QUANTIFIERS => .quantifiers (rewriteWith (baseTheoryRewriterWith strings o strictUserPatterns) indexFuel) strictUserPatterns
+    | t => baseTheoryRewriterWith strings o strictUserPatterns t
 
 /-- The rewriter of each theory, with the order of node ids `o`. Theories not
 ported yet leave nodes unchanged. -/
-def theoryRewriterOf (o : NodeOrder) : TheoryId → TheoryRewriter := theoryRewriterAt o stringsDepth
+def theoryRewriterOf (o : NodeOrder) (strictUserPatterns : Bool := false) :
+    TheoryId → TheoryRewriter :=
+  theoryRewriterAt o stringsDepth strictUserPatterns
 
 /-- The rewriter of each theory, with the structural order. -/
 def theoryRewriter : TheoryId → TheoryRewriter := theoryRewriterOf {}
@@ -66,15 +71,18 @@ def theoryRewriter : TheoryId → TheoryRewriter := theoryRewriterOf {}
 def defaultFuel : Nat := 10000
 
 /-- Rewrite a node to its normal form, with the certificate of the rewrite. -/
-def rewriteCert (t : Node) (o : NodeOrder := {}) : Rw t := rewriteWith (theoryRewriterOf o) defaultFuel t
+def rewriteCert (t : Node) (o : NodeOrder := {}) (strictUserPatterns : Bool := false) : Rw t :=
+  rewriteWith (theoryRewriterOf o strictUserPatterns) defaultFuel t
 
 /-- `rewriteCert` with a rewrite cache kept between calls, as cvc5's rewriter
 keeps its cache: the rewrite, and the cache after it. -/
-def rewriteCertCached (c : Cache) (t : Node) (o : NodeOrder := {}) : Rw t × Cache :=
-  (rewriteWithM (theoryRewriterOf o) defaultFuel t).run c
+def rewriteCertCached (c : Cache) (t : Node) (o : NodeOrder := {})
+    (strictUserPatterns : Bool := false) : Rw t × Cache :=
+  (rewriteWithM (theoryRewriterOf o strictUserPatterns) defaultFuel t).run c
 
 /-- cvc5's `Rewriter::rewrite`: rewrite a node to its normal form. -/
-def rewrite (t : Node) (o : NodeOrder := {}) : Node := (rewriteCert t o).1
+def rewrite (t : Node) (o : NodeOrder := {}) (strictUserPatterns : Bool := false) : Node :=
+  (rewriteCert t o strictUserPatterns).1
 
 /-- A cache of `rewrite` with the structural order, kept by the solver for the
 whole run, as cvc5's rewriter keeps its cache. Each entry carries the proof

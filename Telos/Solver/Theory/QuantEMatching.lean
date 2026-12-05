@@ -559,8 +559,8 @@ def generateTriggers (rd : Round) (q : Node) : EM Round := do
 /-- `InstStrategyAutoGenTriggers::process` at the effort `e` of the round:
 true if unfinished. -/
 def processQ (rd : Round) (q : Node) (e : Nat) : EM (Bool × Round) := do
-  -- (`user-pat=trust`: the user patterns only)
-  if !(userPatterns q).isEmpty then return (false, rd)
+  -- Both `trust` and `strict` use only the user patterns when provided.
+  if (← ectx).userPatternsOwn q || !(userPatterns q).isEmpty then return (false, rd)
   if e < 1 then return (true, rd)
   let mut gen := false
   if e == 1 then

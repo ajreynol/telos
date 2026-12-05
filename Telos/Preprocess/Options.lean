@@ -150,6 +150,10 @@ structure UserOptions where
   enumInstSum : Bool := false
   /-- Dynamic splitting of quantified datatype variables (`--quant-dsplit`). -/
   quantDsplit : QuantDsplitMode := .conservative
+  /-- Override the logic's default for conflict-based quantifier instantiation. -/
+  cbqi : Option Bool := none
+  /-- Give E-matching exclusive ownership of quantifiers with user patterns. -/
+  strictUserPatterns : Bool := false
   /-- Override the logic's default for counterexample-guided instantiation. -/
   cegqi : Option Bool := none
   /-- Prefer small total lengths for the input strings and sequences. -/
@@ -172,6 +176,7 @@ structure PPOptions where
   staticLearning : Bool := true
   arithStaticLearning : Bool := true
   repeatSimp : Bool := false
+  strictUserPatterns : Bool := false
   deriving Repr, BEq
 
 /-- `SetDefaults::setDefaults`: the user's options, and the logic's defaults
@@ -184,7 +189,8 @@ def PPOptions.ofLogic (logic : Logic) (u : UserOptions := {}) : PPOptions :=
     arithRewriteEq := u.arithRewriteEq.getD (l.pureArith && l.linear && !l.quantified)
     staticLearning := u.staticLearning.getD true
     arithStaticLearning := u.arithStaticLearning.getD true
-    repeatSimp := u.repeatSimp.getD (!l.quantified && l.arrays && l.uf && l.bv) }
+    repeatSimp := u.repeatSimp.getD (!l.quantified && l.arrays && l.uf && l.bv)
+    strictUserPatterns := u.strictUserPatterns }
 
 /-- The position of a theory in cvc5's `TheoryId`, which orders them. -/
 def _root_.Telos.TheoryId.cvc5Index : TheoryId → Nat

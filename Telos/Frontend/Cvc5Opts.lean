@@ -165,6 +165,11 @@ def apply (ss : Array Setting) (a : Applied := {}) : Except String Applied := do
           | "agg" => .aggressive
           | _ => .conservative
         pure { a with pp := { a.pp with quantDsplit := mode } }
+      | "cbqi" => pure { a with pp := { a.pp with cbqi := some b } }
+      | "user-pat" => match st.value with
+        | "strict" => pure { a with pp := { a.pp with strictUserPatterns := true } }
+        | "trust" => pure { a with pp := { a.pp with strictUserPatterns := false } }
+        | _ => unimplemented
       | "cegqi" => pure { a with pp := { a.pp with cegqi := some b } }
       | "strings-fmf" => pure { a with pp := { a.pp with stringsFmf := b } }
       | "finite-model-find" => pure { a with pp := { a.pp with finiteModelFind := b } }

@@ -738,7 +738,7 @@ def cegId (q : Node) : EM Nat := do
 /-- `doCbqi`. -/
 def doCbqi (q : Node) : EM Bool := do
   let c ← ectx
-  if !c.cegqi then return false
+  if !c.cegqi || c.userPatternsOwn q then return false
   match (← get).doCbqi.get? ⟨q⟩ with
   | some b => return b
   | none =>

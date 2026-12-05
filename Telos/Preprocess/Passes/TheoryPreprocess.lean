@@ -60,6 +60,7 @@ structure TppState where
   allLemmas : Array (Rw mkTrue) := #[]
   /-- The order of node ids of the rewriter (`NodeOrder`). -/
   order : NodeOrder := {}
+  strictUserPatterns : Bool := false
   /-- The integer purification skolems introduced in this pass, in creation order. -/
   newSkolems : Array Node := #[]
 
@@ -178,7 +179,8 @@ def preprocessWithProof (n : Node) (rewrites : Cache) : TppM (Rw n) := do
   | some (r, lem) =>
     numberIntegerSkolems r.1
     addLemma lem
-    let r := r.trans (rewriteCertCached rewrites r.1 (← get).order).1
+    let s ← get
+    let r := r.trans (rewriteCertCached rewrites r.1 s.order s.strictUserPatterns).1
     -- (the nodes of its result are created now, as cvc5's ids number them: the
     -- children of a node are traversed from the last, so the last one's come
     -- first, as of `(@div_by_zero x)`; with the integer form of those with
@@ -211,9 +213,9 @@ partial def theoryPreprocess (n : Node) (val : Nat) (rewrites : Cache) : TppM (R
       -- (`n` is then a subterm of a rewritten term); telos's rewriter has no
       -- cache across calls, so it rewrites only a changed node.
       -- (in the order with the nodes the children's preprocessing created)
-      let o := (← get).order
+      let s ← get
       let r₂ : Rw ret := if traverse && ret != n then
-          Profile.time "tpp" (fun _ => "rewrite") fun _ => (rewriteCertCached rewrites ret o).1
+          Profile.time "tpp" (fun _ => "rewrite") fun _ => (rewriteCertCached rewrites ret s.order s.strictUserPatterns).1
         else Rw.id ret
       let r₂ ← if r₂.1 == ret then preprocessWithProof ret rewrites else pure r₂
       if r₂.1 == ret then pure r₁
@@ -226,7 +228,8 @@ partial def theoryPreprocess (n : Node) (val : Nat) (rewrites : Cache) : TppM (R
 
 /-- `TheoryPreprocessor::preprocessInternal`: rewrite, then traverse. -/
 def preprocessInternal (n : Node) (rewrites : Cache) : TppM (Rw n) := do
-  let ir := (rewriteCertCached rewrites n (← get).order).1
+  let s ← get
+  let ir := (rewriteCertCached rewrites n s.order s.strictUserPatterns).1
   return ir.trans (← theoryPreprocess ir.1 0 rewrites)
 
 /-- `TheoryPreprocessor::preprocess`: the assertion `a` preprocessed; its
@@ -250,15 +253,15 @@ def preprocessAssertion (a : Node) (rewrites : Cache := {}) : TppM (Rw a) := do
 
 /-- The `theory-preprocess` pass: each assertion replaced by its preprocessed
 form, then the lemmas added. It also returns the integer skolems it introduced. -/
-def Pipeline.theoryPreprocess {input : Node} (p : Pipeline input) (o : NodeOrder := {}) :
-    Pipeline input × Array Node :=
+def Pipeline.theoryPreprocess {input : Node} (p : Pipeline input) (o : NodeOrder := {})
+    (strictUserPatterns : Bool := false) : Pipeline input × Array Node :=
   if Pipeline.inConflict p then (p, #[])
   else
     -- the assertions in order (not the definitions slot), with the state threaded
     let as := (Pipeline.assertions p).toList
     let (rs, st) := (as.mapM fun a => do
       let r ← preprocessAssertion a
-      pure (⟨a, r⟩ : (c : Node) × Rw c)).run { order := o }
+      pure (⟨a, r⟩ : (c : Node) × Rw c)).run { order := o, strictUserPatterns }
     let q := p.applyAssertionRewrites rs.toArray
     let lems := Profile.time "tpp" (fun _ => "splitLemma") fun _ => st.allLemmas.toList.flatMap splitLemma
     (Pipeline.conflict? (Pipeline.pushLemmas q lems), st.newSkolems)

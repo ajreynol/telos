@@ -127,7 +127,7 @@ def runScript (sc : Script) (o : RunOptions) : RunOutput := Id.run do
             | .error e => res := res.error s!"no proof: {e}"
         | _, _ => res := res.error "cannot get proof unless immediately preceded by UNSAT response"
     | .simplify q =>
-      let r := simplify sc q o.simplifyProofs
+      let r := simplify sc q o.simplifyProofs o.pp.strictUserPatterns
       match r.output with
       | .ok out => res := res.print out
       | .error e => res := res.error s!"{e}: {q.source}"

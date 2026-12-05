@@ -3,6 +3,7 @@ import Telos.Rewriter.Rewriter
 import Telos.Core.Node.OfEo
 import Telos.Rewriter.Theory.Nnf
 import Telos.Core.Proof.Emit
+import Telos.Core.Proof.Shared
 import Telos.Rewriter.Theory.Arith
 
 /-!
@@ -907,7 +908,8 @@ drop them (variable elimination: `computeOperation` keeps them only if no
 variable goes); no miniscoping or prenexing with a pattern
 (`miniscope-quant-user`, `prenex-quant-user` off), unless the body has no
 variable. -/
-def rewriteForallPats (rw : (m : Node) → Rw m) (n : Node) (ipl : Node) : RewriteResponse n :=
+def rewriteForallPats (rw : (m : Node) → Rw m) (n : Node) (ipl : Node)
+    (strictUserPatterns : Bool := false) : RewriteResponse n :=
   let n0 := stripPats n
   match quant? n0 with
   | none => .done n
@@ -915,21 +917,25 @@ def rewriteForallPats (rw : (m : Node) → Rw m) (n : Node) (ipl : Node) : Rewri
     if body.isConst && body.getKind == .CONST_BOOLEAN then
       respond .REWRITE_DONE ((castEo n n0).bind (·.next? fun m => checkBy .quant_unused_vars m body))
     else
-      let structural := !hasPattern ipl || !vs.any (occursIn · body)
+      let patterned := hasPattern ipl
+      let strict := strictUserPatterns && patterned
+      let structural := if strict then !(Proof.hasBound body).run' {}
+        else !patterned || !vs.any (occursIn · body)
       respond .REWRITE_AGAIN_FULL <| firstOf [
         fun _ => congrBody? n Nnf.nnf,
         -- (the list is kept when only unused variables go, a quantifier the
         -- result: `computeArgVec2`, `mkForAll`; a split drops it)
         fun _ => if structural then viaStripped n true miniscope else none,
-        fun _ => if structural then viaStripped n false prenex else none,
-        fun _ => viaStripped n false (varElim rw),
-        fun _ => if hasPattern ipl then none else viaStripped n false (ineqElim rw),
-        fun _ => viaStripped n true condSplit]
+        fun _ => if structural && !strict then viaStripped n false prenex else none,
+        fun _ => if strict then none else viaStripped n false (varElim rw),
+        fun _ => if patterned then none else viaStripped n false (ineqElim rw),
+        fun _ => if strict then none else viaStripped n true condSplit]
 
-def rewriteForall (rw : (m : Node) → Rw m) (n : Node) : RewriteResponse n :=
+def rewriteForall (rw : (m : Node) → Rw m) (n : Node)
+    (strictUserPatterns : Bool := false) : RewriteResponse n :=
   match quant? n with
   | none => match pats? n with
-    | some ipl => rewriteForallPats rw n ipl
+    | some ipl => rewriteForallPats rw n ipl strictUserPatterns
     | none => .done n
   | some (_, _, body) =>
     -- one the theory of strings made is not standard (`isStandard`)
@@ -970,18 +976,18 @@ def preRewrite (n : Node) : RewriteResponse n :=
   | .FORALL | .EXISTS => respond .REWRITE_AGAIN_FULL (mergePrenex n)
   | _ => .done n
 
-def postRewrite (rw : (m : Node) → Rw m) (n : Node) : RewriteResponse n :=
+def postRewrite (rw : (m : Node) → Rw m) (n : Node) (strictUserPatterns : Bool := false) : RewriteResponse n :=
   match n.getKind with
   | .EXISTS => rewriteExists n
-  | .FORALL => rewriteForall rw n
+  | .FORALL => rewriteForall rw n strictUserPatterns
   | _ => .done n
 
 end QuantifiersRewriter
 
 /-- cvc5's `QuantifiersRewriter`, in part (see the module documentation), with
 `rw` the rewriter for the literals of variable elimination. -/
-def TheoryRewriter.quantifiers (rw : (m : Node) → Rw m) : TheoryRewriter where
+def TheoryRewriter.quantifiers (rw : (m : Node) → Rw m) (strictUserPatterns : Bool := false) : TheoryRewriter where
   preRewrite := QuantifiersRewriter.preRewrite
-  postRewrite := QuantifiersRewriter.postRewrite rw
+  postRewrite := fun n => QuantifiersRewriter.postRewrite rw n strictUserPatterns
 
 end Telos

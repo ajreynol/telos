@@ -180,6 +180,9 @@ structure Config where
   arith : Arith.Options := {}
   /-- The logic is pure arithmetic (`LogicInfo::isPure(THEORY_ARITH)`). -/
   pureArith : Bool := false
+  /-- Override the default for `QuantConflictFind`. -/
+  cbqi : Option Bool := none
+  strictUserPatterns : Bool := false
   /-- Enumerative instantiation (`--enum-inst`, `--full-saturate-quant`), by
   the sum of indices (`--enum-inst-sum`). -/
   enumInst : Bool := false
@@ -591,6 +594,7 @@ def eeCtx : EngineM EE.Ctx := do
   let strs := (← read).stringsSolver
   let arith := (← read).arithSolver
   let ord := (← read).order
+  let strictUserPatterns := (← read).strictUserPatterns
   let base : EE.Ctx := { congruenceKinds := fun k => UF.congruenceKind k || (arrs && Arrays.congruenceKind k) ||
                                                      (dt && DT.congruenceKind k) ||
                                                      (sets && Sets.congruenceKind k) ||
@@ -598,7 +602,7 @@ def eeCtx : EngineM EE.Ctx := do
                          -- Arithmetic's `EqualitySolver::finishInit` registers NONLINEAR_MULT.
                          congruenceTerm := fun t => arith && Arith.Nl.isNlMult t,
                          interpretedKinds := fun k => strs && Strings.interpretedKind k,
-                         evaluate := fun t => Telos.rewrite t ord,
+                         evaluate := fun t => Telos.rewrite t ord strictUserPatterns,
                          value := fun a => asg.get? ⟨a⟩, cvc5Order := (← read).cvc5Order,
                          declOrder := (← read).declOrder, order := (← read).order }
   -- the theories' handlers, in the order of their ids
@@ -1245,7 +1249,8 @@ skolems it introduced, each with a proof of `(F, true)` (`skolem_intro`,
 def lemmaPreprocess (lem : Node) (rewrites : Cache := {}) :
     EngineM (Node × Array (Node × Option EqProof) × Option EqProof) := do
   let st ← modifyGet fun s => (s.tpp, { s with tpp := {} })
-  let st := { st with order := (← read).order }
+  let c ← read
+  let st := { st with order := c.order, strictUserPatterns := c.strictUserPatterns }
   let (r, st) := (Preprocess.preprocessAssertion lem rewrites).run st
   let lems := st.allLemmas
   modify fun s => { s with tpp := { st with allLemmas := #[], newSkolems := #[] } }
@@ -1344,16 +1349,20 @@ def quantCtx : EngineM Quant.Ctx := do
            cegqi := c.satMode && c.cegqi.getD (c.mbqi.isNone &&
              (c.theories.contains .THEORY_ARITH || c.theories.contains .THEORY_DATATYPES))
            pureArith := c.pureArith
+           cbqi := c.cbqi.getD (!c.pureArith)
+           strictUserPatterns := c.strictUserPatterns
            enumInst := c.enumInst, enumInstSum := c.enumInstSum
            quantDsplit := if c.theories.contains .THEORY_DATATYPES then c.quantDsplit else .disabled
            hasTerm := fun t => ee.nodeIds.contains ⟨t⟩, rep, areEqual, areDisequal, members,
-           order := c.order, rewriteAt := fun o t => Telos.rewrite t o,
+           order := c.order, rewriteAt := fun o t => Telos.rewrite t o c.strictUserPatterns,
            lt := fun a b => match ord.id? a, ord.id? b with
              | some i, some j => i < j
              | _, _ => EE.ageLt ee.nodeIds a b c.declOrder c.order,
            reps,
-           rewrite := fun t => Telos.rewrite t ord,
-           rewriteCached := fun cache t => let (r, cache) := rewriteCertCached cache t ord; (r.1, cache) }
+           rewrite := fun t => Telos.rewrite t ord c.strictUserPatterns,
+           rewriteCached := fun cache t =>
+             let (r, cache) := rewriteCertCached cache t ord c.strictUserPatterns
+             (r.1, cache) }
 
 /-- Run an operation of the quantifiers engine, and act on its outputs: its
 skolems, and its lemmas, as a theory's (`TheoryEngine::lemma`); a model that
@@ -1987,9 +1996,9 @@ partial def satLemma (lem : Node) (isConflict : Bool) (kind : Option Pending) (p
       | some (.quant (some q)) => ({} : Cache).insert ⟨q⟩ ⟨q, Rw.id q⟩
       | _ => {}
     let (lem, splitRewrite) :=
-      if rewrites.isEmpty then (Telos.rewrite lem order, none)
+      if rewrites.isEmpty then (Telos.rewrite lem order c.strictUserPatterns, none)
       else
-        let r := (rewriteCertCached rewrites lem order).1
+        let r := (rewriteCertCached rewrites lem order c.strictUserPatterns).1
         (r.1, if r.1 == lem then none else some (EqProof.ofRw r))
     let ids := (← get).ee.nodeIds
     let isQuant := match kind with | some (.quant _) => true | _ => false

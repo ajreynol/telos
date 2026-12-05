@@ -329,6 +329,7 @@ def solveScriptWith {α : Type} (finish : PreparedAssertions → Solver.Result �
                                 pureArith := Solver.pureArithOf (sc.logic.getD "ALL"),
                                 enumInst := u.enumInst, enumInstSum := u.enumInstSum,
                                 quantDsplit := u.quantDsplit,
+                                cbqi := u.cbqi, strictUserPatterns := u.strictUserPatterns,
                                 cegqi := u.cegqi, stringsFmf := u.stringsFmf,
                                 finiteModelFind := u.finiteModelFind,
                                 mbqi := Option.guard (fun _ => u.mbqi) checkMbqiQuery,

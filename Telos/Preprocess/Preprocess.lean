@@ -35,22 +35,24 @@ def preprocessCertWithOrder (as : List Node) (opts : PPOptions := {}) (o : NodeO
   let p := pass "init" fun _ => Pipeline.init as
   -- (each pass after the first sees the nodes the passes before it created,
   -- after the input's: cvc5's node ids, `Pipeline.order`)
-  let p := pass "rewrite" fun _ => Pipeline.rewrite p o
+  let p := pass "rewrite" fun _ => Pipeline.rewrite p o opts.strictUserPatterns
   -- `simplifyAssertions`: non-clausal simplification, twice with `repeat-simp`
   let simplifyAssertions (p : Pipeline (inputNode as)) : Pipeline (inputNode as) × Array Node :=
     if !opts.simplification then (p, #[]) else
-    let (p, lits) := pass "non-clausal-simp" fun _ => Pipeline.nonClausalSimpB p opts.termBased (p.order o)
+    let (p, lits) := pass "non-clausal-simp" fun _ =>
+      Pipeline.nonClausalSimpB p opts.termBased (p.order o) opts.strictUserPatterns
     if !opts.repeatSimp then (p, lits) else
-    let (p, lits') := pass "non-clausal-simp" fun _ => Pipeline.nonClausalSimpB p opts.termBased (p.order o)
+    let (p, lits') := pass "non-clausal-simp" fun _ =>
+      Pipeline.nonClausalSimpB p opts.termBased (p.order o) opts.strictUserPatterns
     (p, lits ++ lits')
   let (p, lits) := simplifyAssertions p
   let p := if opts.staticLearning then
       pass "static-learning" fun _ => Pipeline.staticLearning p opts lits (p.order o) else p
   let p := if opts.repeatSimp then (simplifyAssertions p).1 else p
-  let p := pass "rewrite (2)" fun _ => Pipeline.rewrite p (p.order o)
+  let p := pass "rewrite (2)" fun _ => Pipeline.rewrite p (p.order o) opts.strictUserPatterns
   let p := pass "static-rewrite" fun _ => Pipeline.staticRewrite p opts (p.order o)
   let before := p.order o
-  let (p, skolems) := pass "theory-preprocess" fun _ => Pipeline.theoryPreprocess p before
+  let (p, skolems) := pass "theory-preprocess" fun _ => Pipeline.theoryPreprocess p before opts.strictUserPatterns
   (p, if skolems.isEmpty then o else skolems.foldl NodeOrder.add before)
 
 /-- The certified result of preprocessing. -/

@@ -43,6 +43,7 @@ structure TriB where
   rwCache : Cache := {}
   /-- The order of node ids of the rewriter (`NodeOrder`). -/
   order : NodeOrder := {}
+  strictUserPatterns : Bool := false
 
 abbrev TriM := StateT TriB (Except String)
 
@@ -142,7 +143,7 @@ def applyRwJ (σ : TSubst) (n : Node) : SubstM (Node × Array ChainStep) := do
   let some j ← substJ σ n | return (n, #[])
   let n₁ := (← liftM (TriM.just j)).b
   let r ← liftM (modifyGet fun s : TriB =>
-    let (r, c) := rewriteCertCached s.rwCache n₁ s.order
+    let (r, c) := rewriteCertCached s.rwCache n₁ s.order s.strictUserPatterns
     (r, { s with rwCache := c }) : TriM (Rw n₁))
   if r.1 == n then return (n, #[])
   if r.1 == n₁ then return (n₁, #[.subst j])

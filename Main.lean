@@ -256,7 +256,8 @@ def main (args : List String) : IO UInt32 := do
   if let some d := opts.proofDir then IO.FS.createDirAll d
   let mut status : UInt32 := 0
   for (q, i) in sc.queries.zipIdx do
-    let r ← Profile.measure "total" "simplify" fun _ => simplify sc q (opts.proof || opts.proofDir.isSome)
+    let r ← Profile.measure "total" "simplify" fun _ =>
+      simplify sc q (opts.proof || opts.proofDir.isSome) opts.pp.strictUserPatterns
     match r.output with
     | .ok out => IO.println out
     | .error e =>

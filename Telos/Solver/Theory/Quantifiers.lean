@@ -95,8 +95,9 @@ non-constant ranges `(- u l)` of the variables of a bounded formula, rewritten,
 each registered once (`d_rms`). -/
 def bintRegister (q : Node) : EM Unit := do
   if !q.isBoundedForall then return
-  let some bs := boundsOf q | return
   let c ← ectx
+  if c.userPatternsOwn q then return
+  let some bs := boundsOf q | return
   for (_, l, u) in bs do
     let r := c.rewrite (Node.mkNode .SUB #[u, l])
     if r.isConst || hasBoundVar r then continue
@@ -108,15 +109,17 @@ information of `q`. -/
 def registerQuantifier (q : Node) : EM Unit := do
   if (← get).st.registered.contains ⟨q⟩ then return
   modify fun e => { e with st := { e.st with registered := e.st.registered.insert ⟨q⟩ } }
-  let ((qi, fops), _) ← runM {} (mkQInfo q)
+  let c ← ectx
+  if c.cbqi && !c.userPatternsOwn q then
+    let ((qi, fops), _) ← runM {} (mkQInfo q)
+    modify fun e => { e with
+      qinfo := e.qinfo.insert ⟨q⟩ qi,
+      funcRelDom := fops.foldl (fun m f =>
+        let qs := (m.get? ⟨f⟩).getD #[]
+        if qs.contains q then m else m.insert ⟨f⟩ (qs.push q)) e.funcRelDom }
   dsplitRegister q
   -- (E-matching's registration: the triggers of the user patterns)
   ematchRegister q
-  modify fun e => { e with
-    qinfo := e.qinfo.insert ⟨q⟩ qi,
-    funcRelDom := fops.foldl (fun m f =>
-      let qs := (m.get? ⟨f⟩).getD #[]
-      if qs.contains q then m else m.insert ⟨f⟩ (qs.push q)) e.funcRelDom }
 
 /-- `preRegisterQuantifier`. -/
 def preRegister (q : Node) : EM Unit := do
@@ -294,6 +297,9 @@ def modelEngineCheck (rd : Round) : EM (Bool × Round) := do
   let c ← ectx
   for q in ← allOrderedAsserted do
     if en.inactiveQuants.contains ⟨q⟩ then continue
+    if c.userPatternsOwn q then
+      complete := false
+      continue
     if let some check := c.mbqi then
       match check q with
       | .valid => continue
@@ -343,7 +349,7 @@ def check (e : Effort) (needCheck : Bool) (allTerms : Array Node) : EM Unit := d
   let anyAsserted := !st.asserted.isEmpty
   -- the modules that need a check: conflict-based instantiation, at full effort
   let c ← ectx
-  let qcfNeeds := anyAsserted && !st.conflictInst && e == .full && !c.pureArith
+  let qcfNeeds := anyAsserted && !st.conflictInst && e == .full && c.cbqi
   -- E-matching (`getInstWhenNeedsCheck`, `inst-when=full-last-call`, with
   -- `d_instWhenPhase` 3)
   let emNeeds := c.finiteModel.isNone && anyAsserted &&

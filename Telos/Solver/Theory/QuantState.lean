@@ -5,6 +5,7 @@ import Telos.Core.Node.FastType
 import Telos.Core.Node.NodeOrder
 import Telos.Solver.Event
 import Telos.Rewriter.Rewriter
+import Telos.Rewriter.Theory.Quantifiers
 import Telos.Preprocess.Options
 import Telos.Solver.FiniteModel
 import Telos.Solver.Mbqi
@@ -71,17 +72,23 @@ structure Ctx where
   /-- The formulas of a lemma after `TheoryPreprocessor::preprocessLemma`: it,
   and those of its skolems. -/
   preprocess : Node → Array Node := fun n => #[n]
-  /-- Counterexample-guided instantiation is on (`cegqi`), and the logic is pure
-  arithmetic, which turns off conflict-based instantiation (`cbqi`) and the
-  entailment checks of instances (`inst-no-entail`), and has E-matching at last
-  call only. -/
+  /-- Counterexample-guided instantiation (`cegqi`). -/
   cegqi : Bool := false
+  /-- The arithmetic logic uses E-matching at last call and skips the
+  entailment checks of instances (`inst-no-entail`). -/
   pureArith : Bool := false
+  /-- Conflict-based instantiation (`cbqi`). -/
+  cbqi : Bool := true
+  strictUserPatterns : Bool := false
   /-- Enumerative instantiation (`--enum-inst`, `QuantEnum.lean`), and its
   enumeration by the sum of the indices (`--enum-inst-sum`). -/
   enumInst : Bool := false
   enumInstSum : Bool := false
   quantDsplit : Preprocess.QuantDsplitMode := .disabled
+
+/-- `InstantiationEngine::checkOwnership` for `user-pat=strict`. -/
+def Ctx.userPatternsOwn (c : Ctx) (q : Node) : Bool :=
+  c.strictUserPatterns && (QuantifiersRewriter.pats? q).any QuantifiersRewriter.hasPattern
 
 /-- `TNodeTrie`: its children (or, at a leaf, the term), in cvc5's node order. -/
 inductive Trie where

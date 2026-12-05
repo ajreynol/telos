@@ -26,14 +26,14 @@ as cvc5's `get-proof` prints a proof. -/
   proof : Option (Except String String) := none
 
 /-- Rewrite `t`; with `withProof`, also print its CPC proof, checked by Logos. -/
-def simplify (sc : Script) (q : Query) (withProof : Bool) : Result :=
+def simplify (sc : Script) (q : Query) (withProof : Bool) (strictUserPatterns : Bool := false) : Result :=
   match q.node with
   | .error e => { source := q.source, output := .error e }
   | .ok t =>
     if !decide t.WellTyped then
       { source := q.source, output := .error "the term is not well typed" }
     else
-      let r := rewriteCert t
+      let r := rewriteCert t (strictUserPatterns := strictUserPatterns)
       let proof := if withProof then
         some (do
           let p ← Proof.proofOf r

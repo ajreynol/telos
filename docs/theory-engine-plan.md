@@ -1840,7 +1840,8 @@ default modules, by `SetDefaults::setDefaultsQuantifiers` and
 `QuantifiersModules::initialize`:
 
 To port:
-- **conflict-based instantiation** (`QuantConflictFind`, `cbqi-mode=prop-eq`),
+- **conflict-based instantiation** (`QuantConflictFind`, `cbqi-mode=prop-eq`,
+  configurable with `--cbqi` and `--no-cbqi`),
   on unless the logic is pure arithmetic (where CEGQI replaces it): instances
   that are conflicting or propagating against the equality engine
   (`QUANTIFIERS_INST_CBQI_CONFLICT`, `QUANTIFIERS_INST_CBQI_PROP`);
@@ -1943,7 +1944,8 @@ telos's `--trigger`). Fuzz (`ufq --ieval-off --triggers`, 100 each): seed 1
 and 68; the rest are `sat` answers of vacuous quantifiers, cvc5 timeouts, and
 the differences above. On cvc5's `regress0/quantifiers`, the failures are
 outside step 2: user patterns (`:pattern`, `:qid` attributes, not parsed),
-arrays, quantified arithmetic (step 3), nonlinear arithmetic. User patterns (`user-pat=trust`):
+arrays, quantified arithmetic (step 3), nonlinear arithmetic. User patterns
+(`user-pat=trust` by default):
 - the front end reads `(! body :pattern (…) :no-pattern t :qid n)` (and drops
   `:named`) around Logos's parser, which has no attributes: the quantifier is
   read without them, each term of its annotation as an assumption of its own in
@@ -1962,6 +1964,10 @@ arrays, quantified arithmetic (step 3), nonlinear arithmetic. User patterns (`us
   strategy, which skips formulas with user patterns; `:no-pattern` terms are
   excluded from selection; a `:qid` names the formula in the trigger output;
   a variable no pattern binds gets a term of its type (`getTermForType`).
+
+With `--user-pat=strict`, E-matching owns formulas with `:pattern` or
+`:no-pattern` annotations. The rewriter preserves their binders and patterns
+when a bound variable occurs in the body. Ground bodies can still simplify.
 
 Fidelity fixes with them: a lemma of the quantifiers engine is not oriented
 again when it is given to the SAT solver (`Pending.quant`: it is rewritten at
