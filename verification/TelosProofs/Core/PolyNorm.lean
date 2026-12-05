@@ -2326,7 +2326,7 @@ theorem relPartsOk_prog {n m a b : Node} {p : RelParts} (h : relPartsOk n m a b 
   rw [← hone]
   simp only [__eo_prog_arith_poly_norm_rel, eo_eq_self hne, __eo_eq, native_teq, __eo_and, native_and,
     __eo_requires, native_ite, native_not, hq, hc, hdx, hdy]
-  simp
+  simp <;> rfl
 
 theorem relShapeOk_prog {n m a b : Node} (h : relShapeOk n m a b = true) :
     __eo_prog_arith_poly_norm_rel (eqFormula n m) (Proof.pf (eqFormula a b)) = eqFormula n m := by

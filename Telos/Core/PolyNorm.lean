@@ -5,6 +5,7 @@ import Telos.Core.Node.Order
 import Telos.Core.Node.NodeOrder
 import Telos.Core.Node.DecEq
 import Telos.Core.Profile
+import Telos.Core.NativeArithmetic
 
 /-!
 # Polynomial normal forms of arithmetic terms
@@ -400,17 +401,18 @@ def relParts? (n m a b : Node) : Option RelParts := do
 /-- **Logos's `arith_poly_norm_rel` accepts `(= n m)` from `(= a b)`**, by these
 parts: `n` is `(r x₁ x₂)` and `m` is `(r y₁ y₂)` for a relation `r`, `a` is
 `(* cx x)` and `b` is `(* cy y)`, with `x` the difference of `x₁` and `x₂`
-(maybe under `to_real`) and `y` that of `y₁` and `y₂`. What the program checks
-of `cx` and `cy` (their terminators of `*`, and their signs for `r`) is run on
-their terms, with Logos's own functions; nothing else is translated
+(maybe under `to_real`) and `y` that of `y₁` and `y₂`. Only the two coefficients
+are translated, to check their terminators of `*` and their signs for `r`.
+The compiler uses the native arithmetic helpers for these checks
 (`relPartsOk_prog`, in `TelosProofs/Core/PolyNorm.lean`). -/
 def relPartsOk (n m a b : Node) (p : RelParts) : Bool :=
+  letI : DecidableEq Term := Node.decTermEq
   decide (relOp? p.r = some p.op) &&
     decide (n = .app (.kind p.r) #[p.x₁, p.x₂]) && decide (m = .app (.kind p.r) #[p.y₁, p.y₂]) &&
     decide (a = .app (.kind .MULT) #[p.cx, p.x]) && decide (b = .app (.kind .MULT) #[p.cy, p.y]) &&
     isDiffOf p.x p.x₁ p.x₂ && isDiffOf p.y p.y₁ p.y₂ &&
     decide (typedNil UserOp.mult p.cx.toEo = typedNil UserOp.mult p.cy.toEo) &&
-    decide (__eo_to_q (typedNil UserOp.mult p.cx.toEo) = Term.Rational (SmtEval.native_mk_rational 1 1)) &&
+    decide (__eo_to_q (typedNil UserOp.mult p.cx.toEo) = Term.Rational (NativeArithmetic.native_mk_rational 1 1)) &&
     decide (__is_poly_norm_rel_consts (eoApp2 p.op p.cx.toEo p.cy.toEo) = Term.Boolean true)
 
 /-- `relPartsOk` of the parts of `n`, `m`, `a` and `b`. -/

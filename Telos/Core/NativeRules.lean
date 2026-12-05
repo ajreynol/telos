@@ -1,8 +1,9 @@
 import Telos.Core.Node.TermEq
+import Telos.Core.NativeArithmetic
 import Cpc.Logos
 
 /-!
-Native implementations of CPC's equality rules. The Logos programs in the
+Native implementations of common CPC rules. The Logos programs in the
 proofs specify the results, including rejection of malformed commands.
 -/
 
@@ -244,7 +245,7 @@ private theorem substrCombine₂_eq (s n₁ m₁ n₂ m₂ a b c : Term) :
   unfold substrCombine₂ __eo_prog_str_substr_combine2
   split <;> split <;> simp_all [requires_true, and_is_true, ← equal_is_true, Bool.and_eq_true, app2, substr]
 
-/-- Evaluate the equality rules directly. Delegate the other rules to the reference checker. -/
+/-- Evaluate ported rules directly and delegate the remaining rules to the reference checker. -/
 def step (s : CState) (r : CRule) (args : CArgList) (ps : CIndexList) :
     { result : Term // result = __eo_cmd_step_proven s r args ps } :=
   match r, args, ps with
@@ -254,6 +255,13 @@ def step (s : CState) (r : CRule) (args : CArgList) (ps : CIndexList) :
   | .cong, .cons t .nil, ps => ⟨cong t (facts s ps), by rw [cong_eq, facts_eq]; rfl⟩
   | .nary_cong, .cons t .nil, ps => ⟨nary t (conjunction (facts s ps)), by rw [nary_eq, facts_eq]; rfl⟩
   | .pairwise_cong, .cons t .nil, ps => ⟨pairwise t (conjunction (facts s ps)), by rw [pairwise_eq, facts_eq]; rfl⟩
+  | .arith_poly_norm, .cons t .nil, .nil =>
+    ⟨NativeArithmetic.__eo_prog_arith_poly_norm t, NativeArithmetic.polyNorm_eq t⟩
+  | .arith_poly_norm_rel, .cons t .nil, .cons i .nil =>
+    ⟨NativeArithmetic.__eo_prog_arith_poly_norm_rel t (.pf (factAt s i)), by
+      rw [NativeArithmetic.polyNormRel_eq, factAt_eq]; rfl⟩
+  | .arith_string_pred_safe_approx, .cons t .nil, .nil =>
+    ⟨NativeArithmetic.__eo_prog_arith_string_pred_safe_approx t, NativeArithmetic.safeApprox_eq t⟩
   | .str_substr_combine2, .cons t (.cons n₁ (.cons m₁ (.cons n₂ (.cons m₂ .nil)))),
       .cons i (.cons j (.cons k .nil)) =>
     ⟨substrCombine₂ t n₁ m₁ n₂ m₂ (factAt s i) (factAt s j) (factAt s k), by
