@@ -132,7 +132,7 @@ theorem acceptsPrepared_sound {M : Solver.Model} {as : List Node} {opts : PPOpti
     simp [accepts, ha]
   · rename_i hpre
     have hpp : pp = true := by cases pp <;> simp_all
-    simpa [accepts, hpp] using h
+    simpa [accepts, preprocessCert, hpp] using h
 
 /-- **`solveScript`'s `sat` answers are correct**: the assertions are
 satisfiable, in the Logos model of the model found. -/

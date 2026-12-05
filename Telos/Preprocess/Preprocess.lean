@@ -27,9 +27,10 @@ the conjunction `inputNode as` of the input assertions and `true`
 namespace Telos.Preprocess
 
 /-- cvc5's `ProcessAssertions::apply`, on the assertions `as`, with `o` the
-order of node ids of the rewriter (`NodeOrder`). -/
-def preprocessCert (as : List Node) (opts : PPOptions := {}) (o : NodeOrder := {}) :
-    Pipeline (inputNode as) :=
+order of node ids of the rewriter (`NodeOrder`). Return an order that retains
+the integer purification skolems' creation order when numbering the final certificate. -/
+def preprocessCertWithOrder (as : List Node) (opts : PPOptions := {}) (o : NodeOrder := {}) :
+    Pipeline (inputNode as) × NodeOrder :=
   let pass {α : Type} (name : String) (f : Unit → α) : α := Profile.time "pass" (fun _ => name) f
   let p := pass "init" fun _ => Pipeline.init as
   -- (each pass after the first sees the nodes the passes before it created,
@@ -48,7 +49,14 @@ def preprocessCert (as : List Node) (opts : PPOptions := {}) (o : NodeOrder := {
   let p := if opts.repeatSimp then (simplifyAssertions p).1 else p
   let p := pass "rewrite (2)" fun _ => Pipeline.rewrite p (p.order o)
   let p := pass "static-rewrite" fun _ => Pipeline.staticRewrite p opts (p.order o)
-  pass "theory-preprocess" fun _ => Pipeline.theoryPreprocess p (p.order o)
+  let before := p.order o
+  let (p, skolems) := pass "theory-preprocess" fun _ => Pipeline.theoryPreprocess p before
+  (p, if skolems.isEmpty then o else skolems.foldl NodeOrder.add before)
+
+/-- The certified result of preprocessing. -/
+def preprocessCert (as : List Node) (opts : PPOptions := {}) (o : NodeOrder := {}) :
+    Pipeline (inputNode as) :=
+  (preprocessCertWithOrder as opts o).1
 
 /-- The preprocessed assertions, and the definitions of the solved variables. -/
 def preprocess (as : List Node) (opts : PPOptions := {}) (o : NodeOrder := {}) :

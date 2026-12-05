@@ -97,9 +97,9 @@ rewrite certificate when proof output is enabled. -/
 def prepareAssertions (as : List Node) (opts : Preprocess.PPOptions) (preprocess : Bool)
     (o : NodeOrder := {}) (keepProof : Bool := false) : PreparedAssertions :=
   if as.isEmpty || !preprocess then { assertions := as, order := o } else
-    let p := Preprocess.preprocessCert as opts o
-    let order := if o.decl.isEmpty && o.ids.isEmpty then o else
-      Profile.time "order" (fun _ => "certNodes") fun _ => Preprocess.Pipeline.order p o
+    let (p, order) := Preprocess.preprocessCertWithOrder as opts o
+    let order := if order.decl.isEmpty && order.ids.isEmpty then order else
+      Profile.time "order" (fun _ => "certNodes") fun _ => Preprocess.Pipeline.order p order
     { assertions := engineAssertionsOf p.1, order, definitions := engineDefsOf p,
       conjunction := some p.1, proof := if keepProof then some ⟨as, p⟩ else none }
 

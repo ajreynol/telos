@@ -60,6 +60,8 @@ structure TppState where
   allLemmas : Array (Rw mkTrue) := #[]
   /-- The order of node ids of the rewriter (`NodeOrder`). -/
   order : NodeOrder := {}
+  /-- The integer purification skolems introduced in this pass, in creation order. -/
+  newSkolems : Array Node := #[]
 
 abbrev TppM := StateM TppState
 
@@ -122,6 +124,18 @@ def purifyLemma (n : Node) : Option (Rw mkTrue) :=
 def addLemma (l : Option (Rw mkTrue)) : TppM Unit :=
   if let some l := l then updLemmas (·.push l) else pure ()
 
+/-- Number the integer purification skolems before normalizing arithmetic
+products and bounds that use them. The traversal treats skolems as leaves. -/
+partial def numberIntegerSkolems (n : Node) : TppM Unit := do
+  let order := (← get).order
+  if order.decl.isEmpty && order.ids.isEmpty then return
+  match n with
+  | .skolem .PURIFY _ =>
+    if n.typeHint == some .integer && (order.id? n).isNone then
+      modify fun s => { s with order := s.order.add n, newSkolems := s.newSkolems.push n }
+  | .app _ cs => cs.forM numberIntegerSkolems
+  | _ => pure ()
+
 /-- `RemoveTermFormulas::runCurrent`: `n` replaced by its purification skolem,
 if it is a non-Boolean `ite`, or a Boolean term inside a term (`inTerm`) that is
 not itself a purification skolem; with a lemma, the first time. -/
@@ -132,6 +146,7 @@ def removeTermFormulas (n : Node) (inTerm : Bool) : TppM (Option (Rw n)) := do
   if !isIte && !(isBool && inTerm && !isPurify) then return none
   let some step := Profile.time "tpp" (fun _ => "purifyStep") fun _ => purifyStep n | return none
   if !(← get).purified.contains ⟨n⟩ then
+    numberIntegerSkolems step.1
     updPurified (·.insert ⟨n⟩)
     addLemma <| Profile.time "tpp" (fun _ => "lemma") fun _ => if isIte then
         -- `ite_eq` proves `(ite c (= n t₁) (= n t₂))`; then `n` is purified
@@ -161,13 +176,13 @@ def preprocessWithProof (n : Node) (rewrites : Cache) : TppM (Rw n) := do
   if n.getKind == .EQUAL then return Rw.id n
   match ppRewrite n with
   | some (r, lem) =>
+    numberIntegerSkolems r.1
     addLemma lem
     let r := r.trans (rewriteCertCached rewrites r.1 (← get).order).1
     -- (the nodes of its result are created now, as cvc5's ids number them: the
     -- children of a node are traversed from the last, so the last one's come
     -- first, as of `(@div_by_zero x)`; with the integer form of those with
-    -- integral reals, which the order looks up, `NodeOrder.id?`. Not a result
-    -- with purification skolems, which term formula removal numbers otherwise.)
+    -- integral reals, which the order looks up, `NodeOrder.id?`.)
     let o := (← get).order
     if !(o.decl.isEmpty && o.ids.isEmpty) && !hasPurify r.1 then
       modify fun s => { s with order := (s.order.add r.1).add (NodeOrder.cvx r.1) }
@@ -234,10 +249,10 @@ def preprocessAssertion (a : Node) (rewrites : Cache := {}) : TppM (Rw a) := do
   return r
 
 /-- The `theory-preprocess` pass: each assertion replaced by its preprocessed
-form, then the lemmas added. -/
+form, then the lemmas added. It also returns the integer skolems it introduced. -/
 def Pipeline.theoryPreprocess {input : Node} (p : Pipeline input) (o : NodeOrder := {}) :
-    Pipeline input :=
-  if Pipeline.inConflict p then p
+    Pipeline input × Array Node :=
+  if Pipeline.inConflict p then (p, #[])
   else
     -- the assertions in order (not the definitions slot), with the state threaded
     let as := (Pipeline.assertions p).toList
@@ -246,6 +261,6 @@ def Pipeline.theoryPreprocess {input : Node} (p : Pipeline input) (o : NodeOrder
       pure (⟨a, r⟩ : (c : Node) × Rw c)).run { order := o }
     let q := p.applyAssertionRewrites rs.toArray
     let lems := Profile.time "tpp" (fun _ => "splitLemma") fun _ => st.allLemmas.toList.flatMap splitLemma
-    Pipeline.conflict? (Pipeline.pushLemmas q lems)
+    (Pipeline.conflict? (Pipeline.pushLemmas q lems), st.newSkolems)
 
 end Telos.Preprocess
