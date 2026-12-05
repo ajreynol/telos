@@ -77,6 +77,7 @@ structure Names where
   sort : Nat → Option String := fun _ => none
   /-- The names of datatype constructors and selectors. -/
   dt : DtNames := {}
+  overloaded : Std.HashSet String := {}
 
 def isSimpleSymbolChar (c : Char) : Bool :=
   c.isAlphanum || "~!@$%^&*_-+=<>.?/".contains c
@@ -214,11 +215,17 @@ where
   consSym (s : SmtEval.native_String) (i : Nat) : String :=
     let name := nativeStringToString s
     symbol ((N.dt.cons (DtNames.baseName name) i).getD s!"{name}.c{i}")
-  /-- An index of an indexed operator; the constructor of a tester is bare, as
-  cvc5 writes it (`dt-inst` needs it so in Ethos). -/
+  /-- A tester's constructor is an opaque argument. If it is overloaded,
+  Ethos needs its full type to select the correct monomorphic constructor. -/
   printIndex (t : Term) : String :=
     match t with
-    | .DtCons s _ i => consSym s i
+    | .DtCons s d i => Id.run do
+      let c := consSym s i
+      if !N.overloaded.contains c then return c
+      let some T := TypeNode.ofEo (.DatatypeType s d) | return c
+      if N.dt.isParametric T then return c
+      let some fields := T.dtFields? i | return c
+      return s!"(as {c} {print N (TypeNode.mkFunctionType fields T).toEo})"
     | t => print N t
   headName (info : OpInfo) (h : Term) : String :=
     if info.indexArity == 0 then info.name

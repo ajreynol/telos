@@ -499,11 +499,23 @@ def fullSteps (sc : Script) (u : Preprocess.UserOptions) (out : List Node) (r : 
   let concls := db.foldl (fun m d => m.insert d.pos (clauseNode d.lits)) {}
   return (st.steps, as.length, concls)
 
+/-- Ethos needs type ascriptions to resolve overloaded constructor names
+in testers. These ascriptions are specific to the full proof export. -/
+private def refutationNames (sc : Script) : Eunoia.Names := Id.run do
+  let mut seen : Std.HashSet String := {}
+  let mut overloaded : Std.HashSet String := {}
+  for decl in sc.symbols do
+    for name in decl.names do
+      let name := Eunoia.symbol name
+      if seen.contains name then overloaded := overloaded.insert name
+      seen := seen.insert name
+  return { sc.names with overloaded }
+
 /-- **The CPC proof of an `unsat` answer** `r` of the script `sc`, from its
 input assertions to `false`, printed as cvc5's `get-proof` prints one. -/
 def fullProof (sc : Script) (u : Preprocess.UserOptions) (out : List Node) (r : Solver.Result)
     (conclusions : Bool := false) (saved : Option PreprocessingProof := none) : Except String String := do
   let (steps, n, concls) ← fullSteps sc u out r saved
-  return Proof.renderRefutation sc.names sc.decls steps n (if conclusions then concls else {})
+  return Proof.renderRefutation (refutationNames sc) sc.decls steps n (if conclusions then concls else {})
 
 end Telos.Frontend

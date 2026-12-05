@@ -77,7 +77,7 @@ partial def termOrder (lt : Node → Node → Bool) (a b : Node) : Bool :=
 
 /-- The canonical form of `n` (`getCanonicalTerm`, with the order of children
 of commutative operators), with the canonical variable of each bound variable
-met. -/
+met. Skolem definitions are not children of the skolem in cvc5. -/
 partial def canonical (lt : Node → Node → Bool) (n : Node) :
     StateM (Std.HashMap Key Node × Std.HashMap (Option TypeNode) Nat) Node := do
   if let some r := (← get).1.get? ⟨n⟩ then return r
@@ -92,10 +92,6 @@ partial def canonical (lt : Node → Node → Bool) (n : Node) :
       if let .kind k := op then
         if isCommKind k then ds := ds.qsort (termOrder lt)
       pure (.app op ds)
-    | .skolem id cs =>
-      let mut ds : Array Node := #[]
-      for c in cs do ds := ds.push (← canonical lt c)
-      pure (.skolem id ds)
     | n => pure n
   modify fun (m, c) => (m.insert ⟨n⟩ r, c)
   return r

@@ -157,12 +157,12 @@ partial def hasPurify : Node → Bool
   | _ => false
 
 /-- `preprocessWithProof`: `ppRewrite`, except for equalities, then rewriting. -/
-def preprocessWithProof (n : Node) : TppM (Rw n) := do
+def preprocessWithProof (n : Node) (rewrites : Cache) : TppM (Rw n) := do
   if n.getKind == .EQUAL then return Rw.id n
   match ppRewrite n with
   | some (r, lem) =>
     addLemma lem
-    let r := r.trans (rewriteCert r.1 (← get).order)
+    let r := r.trans (rewriteCertCached rewrites r.1 (← get).order).1
     -- (the nodes of its result are created now, as cvc5's ids number them: the
     -- children of a node are traversed from the last, so the last one's come
     -- first, as of `(@div_by_zero x)`; with the integer form of those with
@@ -181,7 +181,7 @@ def findCache (n : Node) (val : Nat) : TppM (Option (Rw n)) := do
   | none => return none
 
 /-- `TheoryPreprocessor::theoryPreprocess`, for `n` in context `val`. -/
-partial def theoryPreprocess (n : Node) (val : Nat) : TppM (Rw n) := do
+partial def theoryPreprocess (n : Node) (val : Nat) (rewrites : Cache) : TppM (Rw n) := do
   if let some r ← findCache n val then return r
   let res ← do
     if let some r ← removeTermFormulas n (2 ≤ val) then pure r
@@ -189,7 +189,7 @@ partial def theoryPreprocess (n : Node) (val : Nat) : TppM (Rw n) := do
       let traverse := !n.getKind.isQuantifier && n.getNumChildren > 0
       let r₁ ← if traverse then
           -- cvc5 pushes the children on a stack: the last is visited first
-          rewriteChildren (fun c => theoryPreprocess c (childContext n val)) n (reverse := true)
+          rewriteChildren (fun c => theoryPreprocess c (childContext n val) rewrites) n (reverse := true)
         else pure (Rw.id n)
       let ret := r₁.1
       -- cvc5 rewrites `ret` here, a cache hit when the children did not change
@@ -197,30 +197,33 @@ partial def theoryPreprocess (n : Node) (val : Nat) : TppM (Rw n) := do
       -- cache across calls, so it rewrites only a changed node.
       -- (in the order with the nodes the children's preprocessing created)
       let o := (← get).order
-      let r₂ : Rw ret := if traverse && ret != n then Profile.time "tpp" (fun _ => "rewrite") fun _ => rewriteCert ret o else Rw.id ret
-      let r₂ ← if r₂.1 == ret then preprocessWithProof ret else pure r₂
+      let r₂ : Rw ret := if traverse && ret != n then
+          Profile.time "tpp" (fun _ => "rewrite") fun _ => (rewriteCertCached rewrites ret o).1
+        else Rw.id ret
+      let r₂ ← if r₂.1 == ret then preprocessWithProof ret rewrites else pure r₂
       if r₂.1 == ret then pure r₁
       else
         -- changed: traverse the result again
-        let r₃ ← theoryPreprocess r₂.1 val
+        let r₃ ← theoryPreprocess r₂.1 val rewrites
         pure (r₁.trans (r₂.trans r₃))
   updCache (·.insert (⟨n⟩, val) ⟨n, res⟩)
   return res
 
 /-- `TheoryPreprocessor::preprocessInternal`: rewrite, then traverse. -/
-def preprocessInternal (n : Node) : TppM (Rw n) := do
-  let ir := rewriteCert n (← get).order
-  return ir.trans (← theoryPreprocess ir.1 0)
+def preprocessInternal (n : Node) (rewrites : Cache) : TppM (Rw n) := do
+  let ir := (rewriteCertCached rewrites n (← get).order).1
+  return ir.trans (← theoryPreprocess ir.1 0 rewrites)
 
 /-- `TheoryPreprocessor::preprocess`: the assertion `a` preprocessed; its
-lemmas, preprocessed too (with theirs), are added to `allLemmas`. -/
-def preprocessAssertion (a : Node) : TppM (Rw a) := do
+lemmas, preprocessed too (with theirs), are added to `allLemmas`.
+Each rewrite can reuse the supplied normal forms. -/
+def preprocessAssertion (a : Node) (rewrites : Cache := {}) : TppM (Rw a) := do
   modify fun s => { s with lemmas := #[] }
-  let r ← preprocessInternal a
+  let r ← preprocessInternal a rewrites
   let mut i := 0
   while i < (← get).lemmas.size do
     let l := (← get).lemmas[i]!
-    let l' := l.trans (← preprocessInternal l.1)
+    let l' := l.trans (← preprocessInternal l.1 rewrites)
     updLemmas (·.set! i l')
     i := i + 1
   modify fun s =>

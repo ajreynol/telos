@@ -279,8 +279,8 @@ inductive Pending where
   | strings (id : String) (premises : Array Node)
   /-- A lemma of the quantifiers engine, rewritten at cvc5's node order (its
   instance's nodes numbered as the substitution makes them): not oriented
-  again. -/
-  | quant
+  again. A datatype split preserves the normal form of its original atom. -/
+  | quant (splitOf : Option Node)
   deriving Inhabited
 
 /-- The source of a formula given to the CNF stream (`Cnf.ClauseTag.src`), for
@@ -1218,10 +1218,11 @@ def hasArithOperator (n : Node) : Bool := Id.run do
 removed (and the theories' `ppRewrite`), certified; the lemmas of the
 skolems it introduced, each with a proof of `(F, true)` (`skolem_intro`,
 `ite_eq`); and the certificate of `(= lem lem')`. -/
-def lemmaPreprocess (lem : Node) : EngineM (Node × Array (Node × Option EqProof) × Option EqProof) := do
+def lemmaPreprocess (lem : Node) (rewrites : Cache := {}) :
+    EngineM (Node × Array (Node × Option EqProof) × Option EqProof) := do
   let st ← modifyGet fun s => (s.tpp, { s with tpp := {} })
   let st := { st with order := (← read).order }
-  let (r, st) := (Preprocess.preprocessAssertion lem).run st
+  let (r, st) := (Preprocess.preprocessAssertion lem rewrites).run st
   let lems := st.allLemmas
   modify fun s => { s with tpp := { st with allLemmas := #[] } }
   let skl := lems.map fun l =>
@@ -1333,7 +1334,10 @@ def quantRun (x : Quant.EM α) (flush : EngineM Unit := pure ()) : EngineM α :=
   for l in out.lemmas do
     emit (.lemma (← level) .THEORY_QUANTIFIERS l.id l.lem)
     if (← read).satMode then
-      modify fun s => { s with satLemmaQueue := s.satLemmaQueue.push (l.lem, false, some .quant, fun c => (QuantLemma.prove l, c)),
+      -- The proof's split starts with reordered binders. The equality sent
+      -- to SAT starts with the registered quantifier.
+      let splitOf := l.dsplit.bind fun _ => l.lem.getChildren[0]?
+      modify fun s => { s with satLemmaQueue := s.satLemmaQueue.push (l.lem, false, some (.quant splitOf), fun c => (QuantLemma.prove l, c)),
                                outputUsed := true, lemmasAdded := true }
     else
       modify fun s => { s with lemmaSent := true, lemmaQueue := s.lemmaQueue.push l.lem, lemmasAdded := true }
@@ -1932,16 +1936,26 @@ partial def satLemma (lem : Node) (isConflict : Bool) (kind : Option Pending) (p
   else
     let lem₀ := lem
     -- the lemma's nodes are created before its rewrite (cvc5's node ids)
-    let lem := Telos.rewrite lem (← withEE (EE.numbered lem))
+    let order ← withEE (EE.numbered lem)
+    -- cvc5 already has the registered quantifier in its rewrite cache.
+    -- Rewriting it with the current node order can create another SAT atom.
+    let rewrites : Cache := match kind with
+      | some (.quant (some q)) => ({} : Cache).insert ⟨q⟩ ⟨q, Rw.id q⟩
+      | _ => {}
+    let (lem, splitRewrite) :=
+      if rewrites.isEmpty then (Telos.rewrite lem order, none)
+      else
+        let r := (rewriteCertCached rewrites lem order).1
+        (r.1, if r.1 == lem then none else some (EqProof.ofRw r))
     let ids := (← get).ee.nodeIds
-    let lem := if c.cvc5Order && !(match kind with | some .quant => true | _ => false) then
+    let isQuant := match kind with | some (.quant _) => true | _ => false
+    let lem := if c.cvc5Order && !isQuant then
       orientEqs ids lem c.declOrder else lem
     -- `TheoryPreprocessor::preprocessLemma`, when the lemma has term formulas
     -- (not for arithmetic's, which have none)
     let isArith := match kind with | some (.arith _) => true | _ => false
     -- (the instances of quantifiers may have arithmetic operators to eliminate)
-    let isQuant := match kind with | some .quant => true | _ => false
-    let (lemF, skLems, tppProof) ← if !isArith && (hasTermFormula lem || (isQuant && hasArithOperator lem)) then lemmaPreprocess lem
+    let (lemF, skLems, tppProof) ← if !isArith && (hasTermFormula lem || (isQuant && hasArithOperator lem)) then lemmaPreprocess lem rewrites
       else pure (lem, #[], none)
     -- the formula's proof, from the lemma's
     let src ← match kind with
@@ -1971,7 +1985,9 @@ partial def satLemma (lem : Node) (isConflict : Bool) (kind : Option Pending) (p
         -- through the preprocessing, if any: `(= lem lemF)` by its certified rewrite
         -- (a proof is checked when it is made, but for a quantifier lemma's)
         newSatSource (.lemma do
-          return (← proof).bind (DtLemma.forFormula lem₀ lem (checked := !isQuant)) |>.bind fun q =>
+          return (← proof).bind (fun p => match splitRewrite with
+            | some r => some (.trans (.symm r) p)
+            | none => DtLemma.forFormula lem₀ lem p (checked := !isQuant)) |>.bind fun q =>
             if lemF == lem then some (lem, q)
             else tppProof.map fun p => (lemF, .trans (.symm p) q))
     let lbl := ((← get).lemmaIds.get? ⟨lem₀⟩).getD "a theory lemma"
@@ -3012,7 +3028,7 @@ def certifyV (lits : List Node) (ee : EE.EqualityEngine) : Pending → Option (A
       else none
     | _, _ => none
   | .dt _ | .arith _ | .sets .. | .strings .. => none
-  | .quant => none
+  | .quant _ => none
 
 /-- The explanation of a pending conflict by the equality engine's own
 explanation (`EE.explainLit`, not verified), and the certificate of the
@@ -3035,7 +3051,7 @@ where explainPendingC (s : State) : Pending → Array Node × EE.PCM (Except Str
   | .arith _ => (#[], pure (.error "a conflict of linear arithmetic, outside the SAT solver"))
   | .sets id conf => (#[], EE.conflictOfSets s.ee s.asserted id conf)
   | .strings id ps => (#[], EE.conflictOfStrings s.ee s.asserted id ps)
-  | .quant => (#[], pure (.error "a lemma of the quantifiers engine is not a conflict"))
+  | .quant _ => (#[], pure (.error "a lemma of the quantifiers engine is not a conflict"))
 
 /-- The event of a pending conflict, with its explanation. -/
 def Pending.event (k : Nat) (exp : Array Node) : Pending → Event
@@ -3045,7 +3061,7 @@ def Pending.event (k : Nat) (exp : Array Node) : Pending → Event
   | .arith _ => .conflict k .THEORY_ARITH "" (EE.mkAnd exp)
   | .sets id _ => .conflict k .THEORY_SETS id (EE.mkAnd exp)
   | .strings id _ => .conflict k .THEORY_STRINGS id (EE.mkAnd exp)
-  | .quant => .conflict k .THEORY_QUANTIFIERS "" (EE.mkAnd exp)
+  | .quant _ => .conflict k .THEORY_QUANTIFIERS "" (EE.mkAnd exp)
 
 /-- Why the engine alone answered `unknown`, if it did. -/
 def incompleteOf (a : Answer) (s : State) : Option Unknown :=
