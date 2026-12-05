@@ -1,4 +1,5 @@
 import Std.Data.HashSet
+import Std.Data.TreeSet
 import Telos.Solver.EqProof
 import Telos.Solver.LinCert
 import Telos.Core.Node.FastType
@@ -247,11 +248,117 @@ def rup (db : Array Clause) (c : Clause) : Bool :=
   let S : Std.HashSet Key := c.foldl (fun S l => S.insert ⟨negate l⟩) {}
   propagates db (db.foldl (· + ·.size) 0 + c.size + 1) S
 
+/-- An occurrence index for the prefixes of a clause database. Each literal
+stores its own index and the index of its negation. -/
+structure UnitIndex where
+  private literals : Std.HashMap Key Nat := {}
+  private clauses : Array (Array (Nat × Nat)) := #[]
+  private occurs : Array (Array Nat) := #[]
+  private initial : Array Nat := #[]
+
+private def UnitIndex.number (s : UnitIndex) (l : Node) : Nat × UnitIndex :=
+  match s.literals.get? ⟨l⟩ with
+  | some i => (i, s)
+  | none =>
+    let i := s.occurs.size
+    (i, { s with literals := s.literals.insert ⟨l⟩ i, occurs := s.occurs.push #[] })
+
+/-- Add a clause after the current prefix. -/
+def UnitIndex.push (s : UnitIndex) (c : Clause) : UnitIndex := Id.run do
+  let i := s.clauses.size
+  let mut s := s
+  let mut d := #[]
+  for l in c do
+    let (p, s') := s.number l
+    let (q, s') := s'.number (negate l)
+    d := d.push (p, q)
+    s := { s' with occurs := s'.occurs.modify q fun is =>
+      if is.back? == some i then is else is.push i }
+  return { s with
+    clauses := s.clauses.push d
+    initial := if d.size ≤ 1 then s.initial.push i else s.initial }
+
+def UnitIndex.ofClauses (db : Array Clause) : UnitIndex := db.foldl UnitIndex.push {}
+
+-- Reasons are zero for an unassigned literal, one for an assumption, and
+-- the clause index plus two for a propagated literal.
+private def indexedOpen (reasons : Array Nat) (d : Array (Nat × Nat)) : Option (Option Nat) := Id.run do
+  let mut openLit := none
+  for (p, q) in d do
+    if reasons[q]! == 0 then
+      if openLit.isSome then return none
+      openLit := some p
+  return some openLit
+
+-- Visit affected clauses in the same pass and clause order as a full scan.
+-- A clause before the current cursor is revisited on the next pass.
+private def enqueueAffected (index : UnitIndex) (top p start : Nat) (cursor : Option Nat)
+    (todo : Std.TreeSet Nat) : Std.TreeSet Nat := Id.run do
+  let mut todo := todo
+  for i in index.occurs[p]! do
+    if i ≥ top then break
+    let next := if cursor.any (i ≤ ·) then start + top else start
+    todo := todo.insert (next + i)
+  return todo
+
+private def UnitIndex.trace (index : UnitIndex) (top : Nat) (c : Clause) :
+    Option (Nat × Array Nat × Array Nat) := Id.run do
+  let mut reasons := Array.replicate index.occurs.size 0
+  let mut todo : Std.TreeSet Nat := {}
+  for i in index.initial do
+    if i ≥ top then break
+    todo := todo.insert i
+  for l in c do
+    let some p := index.literals.get? ⟨negate l⟩ | continue
+    if reasons[p]! == 0 then
+      reasons := reasons.set! p 1
+      todo := enqueueAffected index top p 0 none todo
+  let mut trail := #[]
+  while let some event := todo.min? do
+    todo := todo.erase event
+    let i := event % top
+    match indexedOpen reasons index.clauses[i]! with
+    | some none => return some (i, trail, reasons)
+    | some (some p) =>
+      if reasons[p]! == 0 then
+        reasons := reasons.set! p (i + 2)
+        trail := trail.push i
+        todo := enqueueAffected index top p (event - i) (some i) todo
+    | none => pure ()
+  return none
+
+/-- The clauses used by propagation from the negations of `c`, in proof
+order, followed by the conflict. Only clauses before `top` are eligible. -/
+def UnitIndex.core (index : UnitIndex) (top : Nat) (c : Clause) : Option (Array Nat) := Id.run do
+  let some (conflict, trail, reasons) := index.trace top c | return none
+  let mut needed : Std.HashSet Nat := {}
+  let mut pending := #[conflict]
+  while !pending.isEmpty do
+    let i := pending.back!
+    pending := pending.pop
+    if needed.contains i then continue
+    needed := needed.insert i
+    for (_, q) in index.clauses[i]! do
+      let j := reasons[q]!
+      if 2 ≤ j then pending := pending.push (j - 2)
+  return some ((trail.filter needed.contains).push conflict)
+
+/-- Check the indexed proof against the original clauses. Full propagation
+also covers cases where the index supplies no usable proof. -/
+def rupIndexed (index : UnitIndex) (db : Array Clause) (c : Clause) : Bool :=
+  match index.core db.size c with
+  | some core => rup (core.filterMap fun i => db[i]?) c || rup db c
+  | none => rup db c
+
+/-- Check learned clauses, extending the index after each accepted clause. -/
+def checkLearnedWith (index : UnitIndex) (db : Array Clause) : List Clause → Bool
+  | [] => rupIndexed index db #[]
+  | c :: cs => c.all isBool && rupIndexed index db c && checkLearnedWith (index.push c) (db.push c) cs
+
 /-- Each learned clause follows from the clauses before it by unit
 propagation, and so does the empty clause, from all of them. -/
-def checkLearned (db : Array Clause) : List Clause → Bool
-  | [] => rup db #[]
-  | c :: cs => c.all isBool && rup db c && checkLearned (db.push c) cs
+def checkLearned (db : Array Clause) (learned : List Clause) : Bool :=
+  checkLearnedWith (UnitIndex.ofClauses db) db learned
 
 private def checkClause (inputs : Array Node) : (cj : Clause × Just) →
     StateM EqProof.ClosedCache { b : Bool // b = (cj.1.all isBool && cj.2.check inputs cj.1) }

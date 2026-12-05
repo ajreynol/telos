@@ -568,29 +568,32 @@ def unitCore (db : Array SatProof.Clause) (top : Nat) (c : SatProof.Clause) : Op
 /-- The clauses of a refutation that it uses, going back from the empty clause
 (`base` first, then `learned`, in order); all of them if a step does not
 follow. -/
-def usedClauses (base learned : Array SatProof.Clause) : Array Bool := Id.run do
+def usedClauses (base learned : Array SatProof.Clause) (indexed : Bool := true) : Array Bool := Id.run do
   let db := base ++ learned
+  let index := if indexed then some (SatProof.UnitIndex.ofClauses db) else none
+  let core (top : Nat) (c : SatProof.Clause) :=
+    (index.bind fun index => index.core top c).orElse fun _ => unitCore db top c
   let all := db.map fun _ => true
   let mut used := db.map fun _ => false
-  let some core := unitCore db db.size #[] | return all
-  for i in core do used := used.set! i true
+  let some conflict := core db.size #[] | return all
+  for i in conflict do used := used.set! i true
   for k in [0:learned.size] do
     let i := db.size - 1 - k
     if used[i]! then
-      let some core := unitCore db i db[i]! | return all
-      for j in core do used := used.set! j true
+      let some trace := core i db[i]! | return all
+      for j in trace do used := used.set! j true
   return used
 
 /-- **The certificate of a refutation**: the clauses it uses, as literals of
 terms, with their justifications; those with none (lemmas with no proof) are
 left out, and the check fails if the refutation needs them. -/
-def buildCert (p : PropState) : Option SatProof.Cert :=
+def buildCert (p : PropState) (indexed : Bool := true) : Option SatProof.Cert :=
   (go.run' p.eng.pcache).run
 where
   go : OptionT EE.PCM SatProof.Cert := do
   let some base := baseClauses p | failure
   let some learned := p.learned.mapM fun c => c.mapM (Cnf.getNode? p.eng.cnf) | failure
-  let used := usedClauses (base.map (·.clause)) learned
+  let used := usedClauses (base.map (·.clause)) learned indexed
   let mut clauses : Array (SatProof.Clause × SatProof.Just) := #[]
   -- the clauses that follow by unit propagation from the steps of their
   -- explanations, which come first among the learned clauses
@@ -616,7 +619,7 @@ where
   let some base := baseClauses p | return #[]
   let learned : Array SatProof.Clause :=
     (p.learned.mapM fun (c : Array Lit) => c.mapM (Cnf.getNode? p.eng.cnf)).getD #[]
-  let used := usedClauses (base.map (·.clause)) learned
+  let used := usedClauses (base.map (·.clause)) learned (indexed := false)
   let mut out := #[]
   for i in [0:base.size] do
     if !used[i]! then continue
@@ -730,8 +733,11 @@ def runSat (c : Config) (formulas : List Node) : Result :=
     match buildCert p with
     | some cert =>
       if cert.check inputs then { answer := .unsat, events := e.events, satCert := some (inputs, cert) }
-      else { answer := .unknown, events := e.events,
-             why := some (diagnoseCert p inputs cert) }
+      else match buildCert p (indexed := false) with
+        | some retry =>
+          if retry.check inputs then { answer := .unsat, events := e.events, satCert := some (inputs, retry) }
+          else { answer := .unknown, events := e.events, why := some (diagnoseCert p inputs retry) }
+        | none => { answer := .unknown, events := e.events, why := some (diagnoseCert p inputs cert) }
     | none => { answer := .unknown, events := e.events,
                 why := some (.internal "a clause of the SAT solver's refutation has no literals of terms") }
   | .unknown => { answer := .unknown, events := e.events, why := some (.internal "the SAT solver stopped") }

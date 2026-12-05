@@ -3261,12 +3261,13 @@ theorem combineSeq_sound (N : SmtModel) {k : Kind} {cs : Array Node} {vs : List 
     rfl
   · cases h
 
-theorem witness_sound (M : Model) (n : Nat) (IH : EvOk M n) (pol : Bool) (body : Node) :
-    ∀ (vs : List Node) (env env' : Model.Env), M.witness env n pol body vs = some env' →
+private theorem witnessWith_sound (M : Model) (n : Nat) (IH : EvOk M n) (pol : Bool) (body : Node)
+    (levels : Model.WitnessLevels) :
+    ∀ (vs : List Node) (env env' : Model.Env) (depth : Nat), M.witnessWith env n pol body levels depth vs = some env' →
       __smtx_model_eval (toSmtModelE M env)
         (__eo_to_smt_exists (eoList (vs.map Node.toEo)) (witnessGoal pol body)) = SmtValue.Boolean true
-  | [], env, env', h => by
-    unfold Model.witness at h
+  | [], env, env', _, h => by
+    unfold Model.witnessWith at h
     obtain ⟨-, hv⟩ := IH env body {} (memoOk_empty M env)
     rcases e : (M.ev env n body {}).1 with _ | r
     · rw [e] at h; cases h
@@ -3289,18 +3290,29 @@ theorem witness_sound (M : Model) (n : Nat) (IH : EvOk M n) (pol : Bool) (body :
             rw [hev]; rfl
         · cases h
       | _ => cases h
-  | .boundVar x T :: rest, env, env', h => by
-    unfold Model.witness at h
+  | .boundVar x T :: rest, env, env', depth, h => by
+    unfold Model.witnessWith at h
+    dsimp only at h
+    split at h
+    · cases h
     obtain ⟨v, hmem, hw⟩ := List.exists_of_findSome?_eq_some h
-    have ih := witness_sound M n IH pol body rest _ _ hw
+    have ih := witnessWith_sound M n IH pol body levels rest _ _ (depth + 1) hw
     rw [← toSmtModelE_push] at ih
     simp only [List.map_cons, eoList]
     rw [show (Node.boundVar x T).toEo = Term.Var (Term.String (native_string_lit x)) T.toEo by rw [Node.toEo]]
     simp only [__eo_to_smt_exists]
     exact eval_exists_cons _ _ _ _ _ (by rw [typeof_toVal]; exact candidates_ty hmem)
       (canonical_toVal v) ih
-  | .const _ :: _, _, _, h | .var .. :: _, _, _, h | .skolem .. :: _, _, _, h | .app .. :: _, _, _, h => by
-    unfold Model.witness at h; cases h
+  | .const _ :: _, _, _, _, h | .var .. :: _, _, _, _, h
+  | .skolem .. :: _, _, _, _, h | .app .. :: _, _, _, _, h => by
+    unfold Model.witnessWith at h; cases h
+
+theorem witness_sound (M : Model) (n : Nat) (IH : EvOk M n) (pol : Bool) (body : Node)
+    (vs : List Node) (env env' : Model.Env) (h : M.witness env n pol body vs = some env') :
+    __smtx_model_eval (toSmtModelE M env)
+      (__eo_to_smt_exists (eoList (vs.map Node.toEo)) (witnessGoal pol body)) = SmtValue.Boolean true := by
+  unfold Model.witness at h
+  exact witnessWith_sound M n IH pol body _ vs env env' 0 h
 
 theorem quant_sound (M : Model) (n : Nat) (IH : EvOk M n) (k : Kind) (cs : Array Node) (v : MVal)
     (hk : (k == .FORALL || k == .EXISTS) = true) (h : M.quant env n (k == .EXISTS) cs = some v) :
@@ -3313,7 +3325,7 @@ theorem quant_sound (M : Model) (n : Nat) (IH : EvOk M n) (k : Kind) (cs : Array
       cases h
       simp only [Bool.and_eq_true, Bool.not_eq_true', Option.isSome_iff_exists] at hif
       obtain ⟨hne, env', hw⟩ := hif
-      have ih := witness_sound M n IH _ body vs.toList env env' hw
+      have ih := witnessWith_sound M n IH _ body _ vs.toList env env' 0 hw
       obtain ⟨a, rest, hvs⟩ : ∃ a rest, vs.toList = a :: rest := by
         cases e : vs.toList with
         | nil =>
@@ -3651,7 +3663,7 @@ theorem satisfies_sound {M : Model} {as : List Node} (h : M.satisfies as = true)
     model_wf (toSmtModel M) ∧ TrueIn (toSmtModel M) (Preprocess.inputNode as).toEo := by
   unfold Model.satisfies at h
   simp only [Bool.and_eq_true] at h
-  obtain ⟨⟨ht, hc⟩, he⟩ := h
+  obtain ⟨⟨⟨ht, hc⟩, -⟩, he⟩ := h
   refine ⟨toSmtModel_wf hc ht, ?_⟩
   obtain ⟨-, hv⟩ := evList_sound M Model.fuel (ev_sound M _) as {} (memoOk_empty M [])
   rcases e : M.evList [] Model.fuel as {} with ⟨r, S⟩

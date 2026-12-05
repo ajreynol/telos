@@ -874,22 +874,40 @@ theorem just_sat {N : SmtModel} (hN : model_wf N) {inputs : Array Node}
     simp only [Just.check, Bool.and_eq_true] at h
     exact arith_sat hN h.1.1 h.1.2 h.2
 
-/-- The learned clauses follow, and then the empty clause: impossible if the
-clauses are true. -/
-theorem checkLearned_sound {N : SmtModel} (hN : model_wf N) :
-    ∀ (L : List Clause) (db : Array Clause), (∀ d ∈ db.toList, SatIn N d) → checkLearned db L = true → False
-  | [], db, hdb, h => by
-    simp only [checkLearned] at h
-    obtain ⟨l, hl, -⟩ := rup_sound hN hdb (by simp) h
+theorem rupIndexed_sound {N : SmtModel} (hN : model_wf N) {index : UnitIndex}
+    {db : Array Clause} (hdb : ∀ d ∈ db.toList, SatIn N d)
+    {c : Clause} (hc : c.all isBool = true) (h : rupIndexed index db c = true) : SatIn N c := by
+  unfold rupIndexed at h
+  split at h
+  · rw [Bool.or_eq_true] at h
+    rcases h with h | h
+    · refine rup_sound hN (fun d hd => hdb d (Array.mem_toList_iff.2 ?_)) hc h
+      obtain ⟨_, _, hi⟩ := Array.mem_filterMap.1 (Array.mem_toList_iff.1 hd)
+      exact Array.mem_of_getElem? hi
+    · exact rup_sound hN hdb hc h
+  · exact rup_sound hN hdb hc h
+
+private theorem checkLearnedWith_sound {N : SmtModel} (hN : model_wf N) :
+    ∀ (L : List Clause) (index : UnitIndex) (db : Array Clause), (∀ d ∈ db.toList, SatIn N d) →
+      checkLearnedWith index db L = true → False
+  | [], _, db, hdb, h => by
+    simp only [checkLearnedWith] at h
+    obtain ⟨l, hl, -⟩ := rupIndexed_sound hN hdb (by simp) h
     simp at hl
-  | c :: L, db, hdb, h => by
-    simp only [checkLearned, Bool.and_eq_true] at h
-    have hc := rup_sound hN hdb h.1.1 h.1.2
-    refine checkLearned_sound hN L (db.push c) ?_ h.2
+  | c :: L, index, db, hdb, h => by
+    simp only [checkLearnedWith, Bool.and_eq_true] at h
+    have hc := rupIndexed_sound hN hdb h.1.1 h.1.2
+    refine checkLearnedWith_sound hN L (index.push c) (db.push c) ?_ h.2
     intro d hd
     rcases (by simpa using hd : d ∈ db ∨ d = c) with hd | hd
     · exact hdb d (Array.mem_toList_iff.2 hd)
     · subst hd; exact hc
+
+/-- The learned clauses follow, and then the empty clause: impossible if the
+clauses are true. -/
+theorem checkLearned_sound {N : SmtModel} (hN : model_wf N) (L : List Clause) (db : Array Clause)
+    (hdb : ∀ d ∈ db.toList, SatIn N d) (h : checkLearned db L = true) : False :=
+  checkLearnedWith_sound hN L (UnitIndex.ofClauses db) db hdb h
 
 /-- **A certificate that checks refutes its inputs**: no well-formed model
 makes them all true. -/

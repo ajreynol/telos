@@ -76,4 +76,15 @@ def proofText : Option String := do
 )
 "
 
+-- Each binder's first candidates fail independently. The model evaluator can
+-- reject that partial assignment before trying candidates for later binders.
+private def quantifiedWitness : Node :=
+  let vs := (List.range 16).toArray.map fun i => Node.boundVar s!"x{i}" .integer
+  let body := Node.mkNode .AND (vs.map fun x => Node.eqNode x (.const (.integer (-1))))
+  Node.mkNode .EXISTS #[Node.mkNode .BOUND_VAR_LIST vs, body]
+
+#guard match ({} : Solver.Model).eval quantifiedWitness with
+  | some (.bool true) => true
+  | _ => false
+
 end TelosTests.Frontend

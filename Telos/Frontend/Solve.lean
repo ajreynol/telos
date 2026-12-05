@@ -173,22 +173,26 @@ def orderFor (cvc5Order : Bool) (sc : Script) (as : List Node) : NodeOrder :=
 /-- Why the model does not satisfy the assertions: the first that is not true,
 and its value. -/
 def modelRejection (N : DtNames) (M : Solver.Model) (as : List Node) : Solver.Unknown :=
+  -- Do not repeat witness search while reporting a failed model check.
+  let blocked (a : Node) : Bool := (Proof.hasBound a).run' {}
+  let eval (a : Node) := if blocked a then none else M.eval a
   -- (into conjunctions: the first conjunct that is not true)
   let rec culprit (fuel : Nat) (a : Node) : Node :=
     match fuel, a with
     | fuel + 1, .app (.kind .AND) cs =>
-      match cs.find? fun c => M.eval c != some (.bool true) with
+      match (cs.find? blocked).orElse (fun _ => cs.find? fun c => eval c != some (.bool true)) with
       | some c => culprit fuel c
       | none => a
     | _, _ => a
-  let why := match as.find? fun a => M.eval a != some (.bool true) with
+  let why := match (as.find? blocked).orElse (fun _ => as.find? fun a => eval a != some (.bool true)) with
     | some a =>
       let a := culprit 1000 a
-      let v := match M.eval a with
+      let cv := eval a
+      let v := match cv with
         | some (.bool false) => "false"
         | some _ => "a non-Boolean value"
         | none => "not evaluated"
-      let isFalse := match M.eval a with
+      let isFalse := match cv with
         | some (.bool false) => true
         | _ => false
       -- the values of its constants
@@ -211,11 +215,11 @@ def modelRejection (N : DtNames) (M : Solver.Model) (as : List Node) : Solver.Un
         match fuel, t with
         | fuel + 1, .app op cs =>
           if op.getKind.isQuantifier then t else
-          match cs.find? fun c => M.eval c == none with
+          match cs.find? fun c => eval c == none with
           | some c => inner fuel c
           | none => t
         | _, _ => t
-      let sub := if M.eval a == none then
+      let sub := if cv == none then
           let t := inner 1000 a
           if t == a then "" else s!" [at {(t.toSmtLibLet N).take 160}]"
         else ""

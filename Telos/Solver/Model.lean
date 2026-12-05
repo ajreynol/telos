@@ -843,6 +843,70 @@ def candidates (M : Model) (T : SmtType) : List MVal :=
     M.funs.toList.flatMap fun t => t.default :: t.entries.flatMap fun (a, b) => [a, b]
   dedupVals (vs.filter (·.ty == T))
 
+/-- The last binder position on which each subterm can depend. Names are used
+conservatively, including names that a nested binder shadows. -/
+abbrev WitnessLevels := Std.HashMap Key Nat
+
+private partial def witnessLevelsM (binders : Std.HashMap String Nat) (t : Node) : StateM WitnessLevels Nat := do
+  if let some level := (← get).get? ⟨t⟩ then return level
+  let level ← match t with
+    | .boundVar x _ => pure (binders.getD x 0)
+    | .app (.node _ f) cs => do
+      let level ← witnessLevelsM binders f
+      cs.foldlM (fun level c => return max level (← witnessLevelsM binders c)) level
+    | .app _ cs | .skolem _ cs =>
+      cs.foldlM (fun level c => return max level (← witnessLevelsM binders c)) 0
+    | _ => pure 0
+  modify (·.insert ⟨t⟩ level)
+  return level
+
+private def witnessLevels (vs : Array Node) (body : Node) : WitnessLevels :=
+  let binders := vs.zipIdx.foldl (fun (m : Std.HashMap String Nat) (v, i) =>
+    match v with | .boundVar x _ => m.insert x (i + 1) | _ => m) {}
+  ((witnessLevelsM binders body).run {}).2
+
+private def boolValue : Option MVal → Option Bool
+  | some (.bool b) => some b
+  | _ => none
+
+/-- Evaluate what is determined by the current assignment for witness search.
+Connectives can settle before all their children are determined. A complete
+candidate is still checked by `ev`. -/
+private partial def witnessValue (levels : WitnessLevels) (depth : Nat)
+    (eval : Node → StateM Memo (Option MVal)) (t : Node) : StateM Memo (Option MVal) := do
+  if levels.getD ⟨t⟩ 0 ≤ depth then return ← eval t
+  match t with
+  | .app (.kind .NOT) #[a] => return (boolValue (← witnessValue levels depth eval a)).map (MVal.bool ∘ not)
+  | .app (.kind .ITE) #[c, a, b] =>
+    match boolValue (← witnessValue levels depth eval c) with
+    | some true => witnessValue levels depth eval a
+    | some false => witnessValue levels depth eval b
+    | none => pure none
+  | .app (.kind .IMPLIES) #[a, b] =>
+    let x := boolValue (← witnessValue levels depth eval a)
+    if x == some false then return some (.bool true)
+    let y := boolValue (← witnessValue levels depth eval b)
+    if y == some true then return some (.bool true)
+    return x.bind fun _ => y.map MVal.bool
+  | .app (.kind k) cs =>
+    if k == .AND || k == .OR then
+      let decisive := k == .OR
+      let mut unknown := false
+      for c in cs do
+        match boolValue (← witnessValue levels depth eval c) with
+        | some b => if b == decisive then return some (.bool b)
+        | none => unknown := true
+      return if unknown || cs.size < 2 then none else some (.bool !decisive)
+    else if k == .EQUAL then
+      match cs with
+      | #[a, b] =>
+        let some x ← witnessValue levels depth eval a | return none
+        let some y ← witnessValue levels depth eval b | return none
+        return combine .EQUAL cs [x, y]
+      | _ => return none
+    else return none
+  | _ => return none
+
 mutual
   /-- Evaluate a node, memoized (the memo is threaded, so it is updated in
   place); `none` outside the fragment evaluated (Booleans, equalities, `ite`,
@@ -935,20 +999,23 @@ mutual
   def quant (M : Model) (env : Env) (n : Nat) (pol : Bool) (cs : Array Node) : Option MVal :=
     match cs.toList with
     | [.app (.kind .BOUND_VAR_LIST) vs, body] =>
-      if !vs.isEmpty && (witness M env n pol body vs.toList).isSome then some (.bool pol) else none
+      if !vs.isEmpty && (witnessWith M env n pol body (witnessLevels vs body) 0 vs.toList).isSome then
+        some (.bool pol) else none
     | _ => none
   termination_by (n, 2, 0)
 
   /-- Values of the bound variables `vs` (pushed on `env`) for which `body`
   evaluates to `pol` (with a memo of its own, as its value depends on them). -/
-  def witness (M : Model) (env : Env) (n : Nat) (pol : Bool) (body : Node) :
+  def witnessWith (M : Model) (env : Env) (n : Nat) (pol : Bool) (body : Node) (levels : WitnessLevels) (depth : Nat) :
       List Node → Option Env
     | [] => match (ev M env n body {}).1 with
       | some (.bool b) => if b == pol then some env else none
       | _ => none
     | .boundVar x T :: rest =>
-      (candidates M (tyS T)).findSome? fun v =>
-        witness M ((native_string_lit x, tyS T, v) :: env) n pol body rest
+      let eval (t : Node) : StateM Memo (Option MVal) := fun memo => ev M env n t memo
+      if boolValue ((witnessValue levels depth eval body).run' {}) == some (!pol) then none else
+        (M.candidates (tyS T)).findSome? fun v =>
+          witnessWith M ((native_string_lit x, tyS T, v) :: env) n pol body levels (depth + 1) rest
     | _ :: _ => none
   termination_by l => (n, 1, l.length)
 
@@ -965,13 +1032,32 @@ mutual
   termination_by l => (n, 1, l.length)
 end
 
+/-- Search for a complete environment that gives the body the requested truth value. -/
+def witness (M : Model) (env : Env) (n : Nat) (pol : Bool) (body : Node) (vs : List Node) : Option Env :=
+  witnessWith M env n pol body (witnessLevels vs.toArray body) 0 vs
+
 /-- The fuel of the evaluation: a bound on the depth of the nodes. -/
 def fuel : Nat := 1 <<< 20
+
+/-- Whether the expected polarity is within the evaluator's fragment. A
+universal can only be evaluated to false, and an existential to true. -/
+private partial def canEvaluateAsM (pol : Bool) (t : Node) : StateM (Std.HashMap (Key × Bool) Bool) Bool := do
+  let key : Key × Bool := (⟨t⟩, pol)
+  if let some answer := (← get).get? key then return answer
+  let answer ← match t with
+    | .app (.kind .FORALL) _ => pure (!pol)
+    | .app (.kind .EXISTS) _ => pure pol
+    | .app (.kind .NOT) #[c] => canEvaluateAsM (!pol) c
+    | .app (.kind .AND) cs => if pol then cs.allM (canEvaluateAsM pol) else cs.anyM (canEvaluateAsM pol)
+    | .app (.kind .OR) cs => if pol then cs.anyM (canEvaluateAsM pol) else cs.allM (canEvaluateAsM pol)
+    | _ => pure true
+  modify (·.insert key answer)
+  return answer
 
 /-- **The model satisfies the assertions**: its tables and constants are well
 typed, and every assertion evaluates to `true`. -/
 def satisfies (M : Model) (as : List Node) : Bool :=
-  M.tablesOk && M.constsOk &&
+  M.tablesOk && M.constsOk && ((as.allM (canEvaluateAsM true)).run' {}) &&
     (match M.evList [] fuel as {} with
      | (some vs, _) => vs.all (· == .bool true)
      | (none, _) => false)

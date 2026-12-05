@@ -475,6 +475,36 @@ def kindOf (id : String) : Option Kind :=
 def len (t : Node) : Node := Node.mkNode .STRING_LENGTH #[t]
 def zero : Node := .const (.integer 0)
 
+private partial def lengthSumLower : Node → Option Int
+  | .const (.integer i) => some i
+  | .app (.kind .STRING_LENGTH) #[_] => some 0
+  | .app (.kind .ADD) cs => cs.foldlM (fun acc t => (acc + ·) <$> lengthSumLower t) 0
+  | _ => none
+
+private partial def addLengthBounds (t : Node) : M (Node × Nat) := do
+  match t with
+  | .app (.kind .ADD) cs =>
+    let bounds ← cs.toList.mapM fun t => (·.2) <$> addLengthBounds t
+    rule .arith_sum_ub [] bounds
+  | .const (.integer _) => rule .refl [.node t] []
+  | _ =>
+    let some p := ArithEntail.proveGeq (Node.mkNode .LEQ #[zero, t]) | throw "a length without a bound"
+    litFact (EqProof.ofRw p)
+
+/-- Refute a constant below the sum of the constant summands and the
+nonnegative string lengths. Sum the individual bounds so the CPC checker
+can establish each length bound without comparing all the length terms. -/
+private def lengthSumConflict (r c : Node) (v : Int) (eq : EqProof) : M Nat := do
+  let some lower := lengthSumLower r | throw "not a length sum"
+  if lower ≤ v then throw "the constant satisfies the length bound"
+  let (F, i) ← addLengthBounds r
+  let some q := substOne r c eq F | throw "a length bound on another sum"
+  let A := (← get).A
+  let some (_, F') := EqProof.check A q | throw "a substitution that does not check"
+  if (← rewriteC F') != Node.mkFalse then throw "a length bound that does not refute the constant"
+  let p := EqProof.trans (.symm (atomProof F i)) (.trans q (.rw F'))
+  return (← litFact (.symm p)).2
+
 /-- The known fact `conc` from the known fact `C` (index `j`): by
 `bridge`, or for `false`, by the rewriter on `C`. -/
 def conclude (C : Node) (j : Nat) (conc : Node) (R : Array Nat := #[]) : M Nat := do
@@ -691,22 +721,31 @@ def coreSteps (k : Kind) (n : Nat) (m : Nat) (flip rev : Bool) (conc : Node) : M
         if b.isConst then (a, b, .assume m) else (b, a, .symm (.assume m))
       let .const (.integer v) := c | continue
       -- the length, of the term its skolem purifies, rewritten: `(x, r)`
-      let (x', q₁) := match x with
+      let (x', q₁) : Node × Option EqProof := match x with
         | .app (.kind .STRING_LENGTH) #[y] => match purifyEq y with
           | some (u, pk) => (Node.mkNode .STRING_LENGTH #[u], some (.congAt x #[some pk]))
           | none => (x, none)
         | _ => (x, none)
-      let (r, q₂) ← rwProof x'
-      let toC : EqProof := match compose q₁ q₂ with
-        | some q => .trans (.symm q) p
+      let introduced := ArithEntail.lengthIntroRw x'
+      let toConst (q₂ : Option EqProof) := match compose q₁ q₂ with
+        | some q => EqProof.trans (.symm q) p
         | none => p
-      -- at least one more, or at most one less, by `arith_string_pred_entail`
+      let bound ← try
+        some <$> lengthSumConflict introduced.1 c v (toConst (some (EqProof.ofRw introduced)))
+        catch _ => pure none
+      if let some i := bound then return i
+      let (r, q₂) ← rwProof x'
+      let toC := toConst q₂
+      -- At least one more, or at most one less, by a certified length bound.
       for lower in [true, false] do
         let d := if lower then Node.mkNode .SUB #[r, .const (.integer (v + 1))]
           else Node.mkNode .SUB #[.const (.integer (v - 1)), r]
         let P := Node.mkNode .GEQ #[d, zero]
-        let eP := Node.eqNode P Node.mkTrue
-        let pP : EqProof := .valid eP [DT.argStep .arith_string_pred_entail eP]
+        let pP : EqProof := match ArithEntail.proveGeq P with
+          | some r => EqProof.ofRw r
+          | none =>
+            let eP := Node.eqNode P Node.mkTrue
+            .valid eP [DT.argStep .arith_string_pred_entail eP]
         if (EqProof.check A pP).isNone then continue
         let some qd := substOne r c toC P | continue
         let some (_, P') := EqProof.check A qd | continue
@@ -783,9 +822,13 @@ def coreSteps (k : Kind) (n : Nat) (m : Nat) (flip rev : Bool) (conc : Node) : M
       | some (Node.app (.kind .GEQ) #[_, l]) => pure l
       | _ => throw "no length premise"
     let P := Node.mkNode .GEQ #[l, zero]
-    -- (the rewriter, or `arith_string_pred_entail`)
+    -- The rewriter, then the certified length-bound procedure.
     let nonneg : EqProof := if (← rewriteC P) == Node.mkTrue then .rw P
-      else .valid (Node.eqNode P Node.mkTrue) [DT.argStep .arith_string_pred_entail (Node.eqNode P Node.mkTrue)]
+      else match ArithEntail.proveGeq P with
+        | some r => EqProof.ofRw r
+        | none =>
+          let eP := Node.eqNode P Node.mkTrue
+          .valid eP [DT.argStep .arith_string_pred_entail eP]
     let some _ := EqProof.check A nonneg | throw "a length that is not known to be nonnegative"
     let (_, i) ← litFact nonneg
     let (C, j) ← rule .string_decompose [.node (Node.mkBool false)] [i, 0]
