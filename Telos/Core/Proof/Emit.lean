@@ -317,7 +317,7 @@ def reverse (a : Node) {b : Node} (r : Rw b) : Option (Rw a) :=
     let p ← closeChain b (← emitChain r.2)
     push ⟨.symm, [], [p], .step⟩
   match run.run {} with
-  | .ok (_, st) => applyCmds ((toCmds st.steps).foldr .cons .nil) a
+  | .ok (_, st) => applyCmds ((toCmds st.steps).foldr .cons .nil) a (some b)
   | .error _ => none
 
 /-- Run the steps through Logos's checker from the empty state. Return the fact

@@ -117,6 +117,39 @@ def Binding.toEo : Binding → Option Term
       some (eoRightAssocNil op (nil.eval op (first.getD Term.Stuck)) xs)
     | _ => none
 
+private def Binding.toEoFast : Binding → Option Term
+  | .node n => some n.toEo
+  | .list k elems seed =>
+    match k.eoShape with
+    | .rightAssocNil op nil =>
+      let endTerm := match nil with
+        | .const t => t
+        | .typed =>
+          let ty := ((elems.head? <|> seed).map Node.smtTypeF).getD .None
+          typedNilOfType op ty
+      some (eoRightAssocNil op endTerm (elems.map Node.toEo))
+    | _ => none
+
+/-- The first node already carries its type, so constructing the nil for a
+list binding does not require retyping its CPC translation. -/
+@[csimp] theorem Binding.toEo_csimp : @Binding.toEo = @Binding.toEoFast := by
+  funext b
+  cases b with
+  | node => rfl
+  | list k elems seed =>
+    simp only [Binding.toEo, Binding.toEoFast]
+    cases k.eoShape <;> try rfl
+    case rightAssocNil op nil =>
+      cases nil with
+      | const => rfl
+      | typed =>
+        cases elems with
+        | nil =>
+          cases seed with
+          | none => rfl
+          | some n => simp [Nil.eval, typedNil, Node.smtTypeF_eq, ← Node.termTy_toEo, Node.termTy]
+        | cons n ns => simp [Nil.eval, typedNil, Node.smtTypeF_eq, ← Node.termTy_toEo, Node.termTy]
+
 mutual
 
 /-- The node a pattern stands for under a complete assignment. With `sym`, a

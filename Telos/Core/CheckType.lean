@@ -104,6 +104,10 @@ private def isBoolType : Term → Term
 private theorem isBoolType_eq (t : Term) : isBoolType t = __eo_eq t .Bool := by
   cases t <;> rfl
 
+/-- Check a CPC term's type, visiting each shared application at most once. -/
+def inferType (t : Term) : TypeOf t :=
+  (typeOf t).run' {}
+
 /-- The type check used when adding a fact to the checker state. -/
 def isBool (t : Term) : StateM Cache { b : Term // b = __eo_is_bool_type t } := do
   if h : (t matches .Stuck) then

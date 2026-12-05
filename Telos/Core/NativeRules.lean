@@ -1,6 +1,7 @@
 import Telos.Core.Node.TermEq
 import Telos.Core.NativeArithmetic
 import Telos.Core.NativeEval
+import Telos.Core.NativeStrings
 import Cpc.Logos
 
 /-!
@@ -266,6 +267,22 @@ def step (s : CState) (r : CRule) (args : CArgList) (ps : CIndexList) :
       rw [NativeArithmetic.polyNormRel_eq, factAt_eq]; rfl⟩
   | .arith_string_pred_safe_approx, .cons t .nil, .nil =>
     ⟨NativeArithmetic.__eo_prog_arith_string_pred_safe_approx t, NativeArithmetic.safeApprox_eq t⟩
+  | .str_ctn_multiset_subset, .cons t .nil, .nil =>
+    ⟨NativeStrings.__eo_prog_str_ctn_multiset_subset t, NativeStrings.ctnMultisetSubset_eq t⟩
+  | .str_overlap_endpoints_ctn, .cons t .nil, .nil =>
+    ⟨NativeStrings.__eo_prog_str_overlap_endpoints_ctn t, NativeStrings.overlapEndpointsCtn_eq t⟩
+  | .str_overlap_endpoints_replace, .cons t .nil, .nil =>
+    ⟨NativeStrings.__eo_prog_str_overlap_endpoints_replace t, NativeStrings.overlapEndpointsReplace_eq t⟩
+  | .str_overlap_split_ctn, .cons t .nil, .nil =>
+    ⟨NativeStrings.__eo_prog_str_overlap_split_ctn t, NativeStrings.overlapSplitCtn_eq t⟩
+  | .aci_norm, .cons t .nil, .nil =>
+    ⟨NativeStrings.__eo_prog_aci_norm t, NativeStrings.aciNorm_eq t⟩
+  | .str_indexof_contains_concat_pre, .cons a (.cons b (.cons c (.cons d .nil))), .nil =>
+    ⟨NativeStrings.__eo_prog_str_indexof_contains_concat_pre a b c d,
+      NativeStrings.indexofContainsConcatPre_eq a b c d⟩
+  | .str_substr_len_include, .cons a (.cons b (.cons c (.cons d .nil))), .cons i .nil =>
+    ⟨NativeStrings.__eo_prog_str_substr_len_include a b c d (.pf (factAt s i)), by
+      rw [NativeStrings.substrLenInclude_eq, factAt_eq]; rfl⟩
   | .str_substr_combine2, .cons t (.cons n₁ (.cons m₁ (.cons n₂ (.cons m₂ .nil)))),
       .cons i (.cons j (.cons k .nil)) =>
     ⟨substrCombine₂ t n₁ m₁ n₂ m₂ (factAt s i) (factAt s j) (factAt s k), by
