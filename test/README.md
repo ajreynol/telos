@@ -1,7 +1,6 @@
 # Tests
 
-Each directory tests one part of telos, with inputs (`.smt2`) and the output
-telos must give (`.expected`), checked by CI:
+The test suite covers the solver, its components and its exported proofs.
 
 | directory | what it tests | how it is run |
 |---|---|---|
@@ -11,10 +10,30 @@ telos must give (`.expected`), checked by CI:
 | `theory-events/` | the theory engine, event by event against cvc5's recorded traces (`.cvc5`) | `telos --theory-events FILE`, `scripts/fuzz-solve.py --recorded --strict` |
 | `replay/` | the theories fed cvc5's own trace (`.trace`) | `telos --replay FILE.trace FILE.smt2` |
 | `solve/` | telos as an SMT solver: answers, models, `get-value`, errors, and full proofs | `telos [OPTIONS] FILE`, `scripts/check-full-proofs.py` |
-| `testbed/` | which of cvc5's regressions (safe mode, single query, no bit-vectors or arrays) telos solves: the list and the recorded results | `scripts/testbed.py run` (needs a cvc5 checkout; not in CI) |
+| `regress/cli/` | bundled cvc5 regressions, organized by level and theory | `scripts/testbed.py check --level 0` on pushes and pull requests |
+| `testbed/` | the full list of cvc5's single-query safe-mode regressions and recorded results | `scripts/testbed.py run` with a cvc5 checkout |
 
-The proofs are checked with Ethos, which CI does not install:
-`scripts/check-proofs.py test/rewriter/*.smt2` for rewrites,
-`scripts/fuzz-pp.py --proofs` for preprocessing, and
-`scripts/check-full-proofs.py test/solve/*.smt2 test/theory-events/*.smt2` for
-the full proofs of `unsat`.
+The bundled fixtures keep their paths from cvc5 revision `a307c0f79e`.
+Their `; COMMAND-LINE:` comments supply the solver options, and
+`; EXPECT:` or `:status` supplies the expected answer.
+[Pinned cvc5 inputs](https://github.com/cvc5/cvc5/tree/a307c0f79e8ffaade9c7d518fc092209e99ab178/test/regress/cli) ·
+[cvc5 authors](https://github.com/cvc5/cvc5/blob/a307c0f79e8ffaade9c7d518fc092209e99ab178/AUTHORS) ·
+[License](regress/cli/COPYING)
+
+Pushes and pull requests run the level 0 answers. Dispatch CI manually for
+all bundled levels, the standalone Logos checks of printed `unsat` proofs,
+the other fixture suites and Lean verification. [CI workflow](../.github/workflows/ci.yml)
+
+Both bundled runs work locally.
+
+```sh
+lake build telos
+python3 scripts/testbed.py check --level 0
+lake build Cpc/logos
+python3 scripts/testbed.py check --proofs
+```
+
+The local Ethos checks cover rewrite proofs with
+`scripts/check-proofs.py test/rewriter/*.smt2`, preprocessing proofs with
+`scripts/fuzz-pp.py --proofs`, and full refutations with
+`scripts/check-full-proofs.py test/solve/*.smt2 test/theory-events/*.smt2`.

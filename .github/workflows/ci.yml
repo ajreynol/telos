@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -36,8 +36,18 @@ jobs:
           path: .lake
           key: build-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lake-manifest.json') }}-${{ github.sha }}
           restore-keys: build-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lake-manifest.json') }}-
-      - run: lake build
+      - run: lake build telos
+      - name: Level 0 solver regressions
+        run: python3 scripts/testbed.py check --level 0
+
+      - name: Build the compiler regressions and the standalone Logos checker
+        if: github.event_name == 'workflow_dispatch'
+        run: lake build TelosTests Cpc/logos
+      - name: All solver regressions and printed proof checks
+        if: github.event_name == 'workflow_dispatch'
+        run: python3 scripts/testbed.py check --proofs
       - name: Runtime inventory and compiler regression checks
+        if: github.event_name == 'workflow_dispatch'
         run: |
           python3 scripts/test-inventory.py
           python3 scripts/logos-runtime.py --no-build
@@ -50,11 +60,13 @@ jobs:
       - name: Native arithmetic programs are in sync with the pinned Logos
         run: python3 scripts/gen-native-arithmetic.py --check
       - name: Example scripts give the expected output
+        if: github.event_name == 'workflow_dispatch'
         run: |
           for f in test/rewriter/*.smt2; do
             .lake/build/bin/telos "$f" | diff - "${f%.smt2}.expected"
           done
       - name: Preprocessing gives the expected output, with proofs that Logos accepts
+        if: github.event_name == 'workflow_dispatch'
         run: |
           for f in test/preprocess/*.smt2; do
             .lake/build/bin/telos --post-asserts "$f" | diff - "${f%.smt2}.expected"
@@ -63,6 +75,7 @@ jobs:
           done
 
       - name: The theory engine gives the expected events
+        if: github.event_name == 'workflow_dispatch'
         run: |
           for f in test/theory-events/*.smt2; do
             (.lake/build/bin/telos --theory-events "$f" 2>&1 || true) | diff - "${f%.smt2}.expected"
@@ -71,17 +84,18 @@ jobs:
           scripts/fuzz-solve.py --recorded --strict test/theory-events/*.smt2
 
       - name: Solving scripts gives the expected answers, models and errors
+        if: github.event_name == 'workflow_dispatch'
         run: |
           for f in test/solve/*.smt2; do
             .lake/build/bin/telos $(sed -n 's/^; telos: //p' "$f") "$f" | diff - "${f%.smt2}.expected"
           done
 
       - name: Replaying cvc5's recorded traces gives the same events
+        if: github.event_name == 'workflow_dispatch'
         run: |
           for t in test/replay/*.trace; do
             .lake/build/bin/telos --replay "$t" --theory-events-ee "${t%.trace}.smt2" | diff - "$t"
           done
-
 
   # telos's proofs, against the Logos theorems they use as a hypothesis
   # (`LogosFacts`), then `TelosFull`, which discharges it with Logos's
@@ -90,6 +104,7 @@ jobs:
   # (scripts/fetch-logos-build.sh). Until it is published (some hours after
   # the commit lands on Logos's main), `TelosFull` is skipped with a warning.
   verification:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:

@@ -4,6 +4,8 @@
     scripts/testbed.py compile --cvc5 PATH --regress DIR     # (re)compile the list
     scripts/testbed.py run --regress DIR                     # run telos on it, compare with the record
     scripts/testbed.py run --regress DIR --update            # ... and record the results
+    scripts/testbed.py check --level 0                      # run the bundled quick regressions
+    scripts/testbed.py check --proofs                       # run all bundled regressions and check printed proofs
     scripts/testbed.py report                                # summarize the record
 
 DIR is cvc5's `test/regress/cli` (default: the one recorded in the list).
@@ -34,6 +36,10 @@ options, the expected answer, and cvc5's answer and time.
 benchmark being *solved* if telos gives its expected answer (every answer of
 telos is certified). The other results are the codes of telos's `unknown`, `timeout`, `crash`, and
 `unsupported/…` for rejected inputs; `WRONG` if telos contradicts the answer.
+
+**The bundled regressions** (`test/regress/cli`): each run must give the expected
+answer. With `--proofs`, each `unsat` proof must also be accepted by the
+standalone Logos checker. Build it with `lake build Cpc/logos`.
 """
 
 import argparse
@@ -44,14 +50,17 @@ import resource
 import shlex
 import subprocess
 import sys
+import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 TELOS = ROOT / ".lake/build/bin/telos"
+LOGOS = ROOT / ".lake/packages/Cpc/.lake/build/bin/logos"
 BED = ROOT / "test/testbed"
 LIST = BED / "list.tsv"
+REGRESSIONS = ROOT / "test/regress/cli"
 # The features of a `; REQUIRES:` line by which cvc5's regression runner leaves
 # a benchmark out of a safe build (`run_regression.py`: safe and stable builds
 # are the restricted ones).
@@ -111,13 +120,13 @@ def used_options(line):
 SET_OPTION = re.compile(r"\(set-option\s+:([A-Za-z0-9_-]+)\s+[^()]*?\)")
 
 
-def input_file(base, f):
+def input_file(base, f, inputs=INPUTS):
     """The input of the regression `f` the solvers run on: the file, or a copy
-    without the `set-option`s of `IGNORED` (in `test/testbed/inputs`)."""
+    without the `set-option`s of `IGNORED`."""
     text = (base / f).read_text(errors="replace")
     if not any(m.group(1) in IGNORED for m in SET_OPTION.finditer(text)):
         return str(base / f)
-    out = INPUTS / f
+    out = inputs / f
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(SET_OPTION.sub(lambda m: "" if m.group(1) in IGNORED else m.group(0), text))
     return str(out)
@@ -163,6 +172,12 @@ def expected(s):
     return "-"
 
 
+def option_variants(s):
+    """One run per distinct command line after removing ignored options."""
+    lines = re.findall(r"^[;%]\s*COMMAND-LINE:(.*)$", s, re.M) or [""]
+    return dict.fromkeys(used_options(line) for line in lines)
+
+
 def limited():
     resource.setrlimit(resource.RLIMIT_AS, (MEMORY, MEMORY))
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
@@ -205,11 +220,7 @@ def candidates(base):
             elif expected(text) not in ("sat", "unsat"):
                 why["no expected answer (EXPECT or :status)"] += 1
             else:
-                # one run per `COMMAND-LINE` (as cvc5's run_regression.py), with
-                # its options for cvc5 and telos alike
-                lines = [l.strip() for l in re.findall(r"^[;%]\s*COMMAND-LINE:(.*)$", text, re.M)] or [""]
-                # (without the options the test bed does not use; the same once)
-                for opts in dict.fromkeys(used_options(l) for l in lines):
+                for opts in option_variants(text):
                     if any(t.startswith("--") and t[2:].split("=", 1)[0].removeprefix("no-") in NOT_SAFE_OPTIONS
                            for t in shlex.split(opts)):
                         why["sets an option outside safe mode"] += 1
@@ -331,6 +342,75 @@ def do_run(a):
         sys.exit(1)
 
 
+def check_proof(args, proof_file, timeout):
+    """Return the failure reason, if the printed proof does not check."""
+    status, out, err, _ = run([str(TELOS), "--dump-proofs", *args], timeout)
+    if status is None:
+        return "proof export timed out"
+    _, start, tail = ("\n" + out).partition("\nunsat\n(\n")
+    proof, end, _ = tail.partition("\n)\n")
+    if status != 0 or not (start and proof and end):
+        detail = (err.strip() or out.strip())[:300]
+        return f"proof export failed (exit {status}): {detail}"
+
+    proof_file.write_text(proof + "\n")
+    status, out, err, _ = run([str(LOGOS), str(proof_file)], timeout)
+    if status is None:
+        return "Logos timed out"
+    if status != 0 or out.strip() != "correct":
+        detail = (err.strip() or out.strip())[:300]
+        return f"Logos did not accept the proof (exit {status}): {detail}"
+    return None
+
+
+def do_check(a):
+    if not TELOS.is_file():
+        sys.exit("error: build telos first: lake build telos")
+    if a.proofs and not LOGOS.is_file():
+        sys.exit("error: build Logos first: lake build Cpc/logos")
+    rows = []
+    for level in range(a.level + 1):
+        for path in sorted((REGRESSIONS / f"regress{level}").rglob("*.smt2")):
+            text = path.read_text()
+            f = str(path.relative_to(REGRESSIONS))
+            want = expected(text)
+            if want == "-":
+                sys.exit(f"{f}: missing expected sat or unsat answer")
+            rows.extend((f, opts, want) for opts in option_variants(text))
+    if not rows:
+        sys.exit("error: no bundled regressions found")
+
+    answers = proofs = failed = 0
+    with tempfile.TemporaryDirectory() as tmp:
+        scratch = Path(tmp)
+        proof_file = scratch / "proof.eo"
+        for f, opts, want in rows:
+            label = key(f, opts)
+            args = [*shlex.split(opts), input_file(REGRESSIONS, f, scratch)]
+            status, out, err, _ = run([str(TELOS), "--solve", *args], a.timeout)
+            if status is None:
+                failure = f"timed out expecting {want}"
+            elif status != 0 or out.strip() != want:
+                failure = f"expected {want}, got {out.strip()!r} (exit {status})"
+                if err.strip():
+                    failure += f": {err.strip()[:300]}"
+            else:
+                answers += 1
+                failure = None
+                if a.proofs and want == "unsat":
+                    failure = check_proof(args, proof_file, a.timeout)
+                    if failure is None:
+                        proofs += 1
+            if failure is not None:
+                print(f"{label}: {failure}", file=sys.stderr)
+                failed += 1
+    print(f"Solver regressions: {answers}/{len(rows)} expected answers")
+    if a.proofs:
+        print(f"Logos accepted {proofs}/{sum(want == 'unsat' for _, _, want in rows)} printed proofs")
+    if failed:
+        sys.exit(1)
+
+
 def read_record():
     if not RECORD.exists():
         return {}
@@ -393,6 +473,10 @@ def main():
     r.add_argument("--regress")
     r.add_argument("--update", action="store_true", help="record the results")
     r.add_argument("--filter", help="only the files that match this regular expression")
+    ck = sub.add_parser("check", help="run the bundled solver regressions")
+    ck.add_argument("--level", type=int, choices=(0, 1, 2), default=2, help="highest regression level to run")
+    ck.add_argument("--proofs", action="store_true", help="check printed unsat proofs with Logos")
+    ck.add_argument("--timeout", type=int, default=20)
     p = sub.add_parser("report")
     for q in (c, r, p):
         q.add_argument("--show", type=int, default=4, help="messages to print per result")
@@ -404,6 +488,8 @@ def main():
         compile_list(a)
     elif a.cmd == "run":
         do_run(a)
+    elif a.cmd == "check":
+        do_check(a)
     else:
         report(read_list()[1], read_record(), a.show)
 
