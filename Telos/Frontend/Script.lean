@@ -247,7 +247,7 @@ partial def binderVars : Sexp → List String
       | _ => []
     here ++ xs.flatMap binderVars
 
-/-- **Binders that do not capture.** Logos's parser expands `let`s and macros by
+/-- **Binders that do not capture.** A CPC macro substitutes its arguments by
 name: in `(forall ((x T)) (let ((y (f x))) (exists ((x T)) (p x y))))`, the `x`
 of `y` would be captured by the inner binder. So a bound variable whose name
 occurs in the value of a `let` around it, or is one of `avoid`, is renamed to a
@@ -384,6 +384,103 @@ partial def unaryOps : Sexp → Sexp
     if ["and", "or", "+", "*"].contains op then unaryOps t else .expr [.atom op, unaryOps t]
   | .expr xs => .expr (xs.map unaryOps)
   | a => a
+
+private structure LetName where
+  name : String
+  isLocal : Bool
+
+private structure LetLowering where
+  used : Std.HashMap String Nat
+  next : Nat := 0
+  definitions : Array Sexp := #[]
+
+private abbrev LetM := StateT LetLowering (Except String)
+
+private def freshLetName : LetM String := do
+  let st ← get
+  let mut i := st.next
+  while st.used.contains s!"@telos.let{i}" do i := i + 1
+  modify fun s => { s with next := i + 1 }
+  return s!"@telos.let{i}"
+
+private def defineLet (name : String) (params : List String) (body : Sexp) : LetM Unit :=
+  -- CPC reads the arguments before substituting them as terms. The declared
+  -- parameter sorts have no effect on a macro.
+  let args := params.map fun p => Sexp.expr [.atom p, .atom "Bool"]
+  modify fun s => { s with definitions := s.definitions.push (.expr [.atom "define", .atom name, .expr args, body]) }
+
+private def inBinder (env : Std.TreeMap String LetName) (bs : List Sexp) : Std.TreeMap String LetName :=
+  bs.foldl (fun env b => match b with
+    | .expr [.atom x, _] => env.insert x ⟨x, true⟩
+    | _ => env) env
+
+/-- Lower SMT-LIB `let` to CPC definitions. Outside binders a right-hand side
+gets a shared definition. Under a binder a macro takes the binding values and
+any enclosing variables its body uses. Each right-hand side is read in the
+outer scope and is passed as a term, so repeated uses share the parsed term. -/
+private partial def lowerLets (env : Std.TreeMap String LetName) (underBinder : Bool) (s : Sexp) : LetM Sexp := do
+  match s with
+  | .atom a => return .atom ((env[a]?).map (·.name) |>.getD a)
+  | .expr [.atom "let", .expr bs, body] =>
+    if bs.isEmpty then return ← lowerLets env underBinder body
+    let mut bodyEnv := env
+    let mut bindings : Array (String × Sexp) := #[]
+    let mut names : Std.HashSet String := {}
+    for b in bs do
+      let .expr [name, t] := b | throw s!"Error: expected a let binding, got {b}"
+      let (x, _) ← (Logos.Parser.parseSymbol (T := Term) name).run {}
+      if names.contains x then throw s!"Error: repeated let binding {x}"
+      names := names.insert x
+      let p ← freshLetName
+      let value ← lowerLets env underBinder t
+      if !underBinder then defineLet p [] value
+      bindings := bindings.push (p, value)
+      bodyEnv := bodyEnv.insert x ⟨p, underBinder⟩
+    if !underBinder then return ← lowerLets bodyEnv false body
+    let mut captures : Array (String × String) := #[]
+    for (x, binding) in env.toList do
+      if !binding.isLocal || names.contains x then continue
+      let p ← freshLetName
+      captures := captures.push (p, binding.name)
+      bodyEnv := bodyEnv.insert x ⟨p, true⟩
+    let body ← lowerLets bodyEnv true body
+    let used := countAtoms {} body
+    captures := captures.filter fun (p, _) => used.contains p
+    let f ← freshLetName
+    defineLet f (bindings.toList.map Prod.fst ++ captures.toList.map Prod.fst) body
+    return .expr (.atom f :: bindings.toList.map Prod.snd ++ captures.toList.map (Sexp.atom ∘ Prod.snd))
+  | .expr [.atom q, .expr bs, body] =>
+    if isBinderHead q then
+      return .expr [.atom q, .expr bs, ← lowerLets (inBinder env bs) true body]
+    if q == "as" || q == "_" then return s
+    return .expr (← [.atom q, .expr bs, body].mapM (lowerLets env underBinder))
+  | .expr xs =>
+    if xs.head? == some (.atom "as") || xs.head? == some (.atom "_") then return s
+    return .expr (← xs.mapM (lowerLets env underBinder))
+
+private def scriptAssume (name : String) (t : Sexp) : Sexp :=
+  .expr [.atom "assume", .atom name, t]
+
+private def scriptQuery (i : Nat) (t : Sexp) : Sexp :=
+  scriptAssume s!"@s{i}" (.expr [.atom "=", t, t])
+
+private def parseScriptTerms (cmds : Array Sexp) : Except String (List Term) := do
+  let used := cmds.foldl countAtoms {}
+  let cmds ← if !used.contains "let" then pure cmds else do
+    let (out, _) ← (do
+      let mut out := #[]
+      for cmd in cmds do
+        let cmd ← match cmd with
+          | .expr [.atom "define", f, .expr ps, t] =>
+            pure (.expr [.atom "define", f, .expr ps, ← lowerLets (inBinder {} ps) (!ps.isEmpty) t])
+          | .expr [.atom "assume", .atom name, t] =>
+            pure (scriptAssume name (← lowerLets {} false t))
+          | _ => pure cmd
+        out := (out ++ (← get).definitions).push cmd
+        modify fun s => { s with definitions := #[] }
+      return out : LetM _).run { used }
+    pure out
+  return (← parseProof ("\n".intercalate (cmds.toList.map Sexp.serialize))).1
 
 /-! ## cvc5's numerals
 
@@ -858,7 +955,7 @@ prints them. -/
 def readScript (input : String) (cvc5Output : Bool := false) : Except String Script := do
   let ss := desugar (← Sexp.Parser.manySexps!.run input)
   let mut decls := #[]
-  let mut eunoia := #[]
+  let mut eunoia : Array Sexp := #[]
   let mut consts : Array String := #[]
   let mut sorts : Array String := #[]
   let mut dts : Array (String × DtDeclared) := #[]
@@ -935,8 +1032,8 @@ def readScript (input : String) (cvc5Output : Bool := false) : Except String Scr
         let mut is := []
         for t in ts do
           let src := t.serialize
-          let t := (cvc5Numerals numEnv cvc5Output false (bvNumerals t)).serialize
-          eunoia := eunoia.push s!"(assume @s{items.size} (= {t} {t}))"
+          let t := cvc5Numerals numEnv cvc5Output false (bvNumerals t)
+          eunoia := eunoia.push (scriptQuery items.size t)
           is := is ++ [items.size]
           items := items.push (.value, src)
         cmds := cmds.push (.inr (false, is))
@@ -947,24 +1044,24 @@ def readScript (input : String) (cvc5Output : Bool := false) : Except String Scr
         let isSort := ty == .atom "Type" && !sorts.contains "Type"
         if isSort then sorts := sorts.push x else consts := consts.push x
         decls := decls.push s.serialize
-        eunoia := eunoia.push s.serialize
+        eunoia := eunoia.push s
         symbols := symbols.push ⟨[x], (Sexp.expr [.atom "declare-fun", .atom x, .expr [], ty]).serialize⟩
         if !isSort then
-          eunoia := eunoia.push s!"(assume @s{items.size} (= {Eunoia.symbol x} {Eunoia.symbol x}))"
+          eunoia := eunoia.push (scriptQuery items.size (.atom (Eunoia.symbol x)))
           items := items.push (.decl, x)
       | .expr [.atom "declare-fun", .atom x, .expr args, ret] =>
         consts := consts.push x
         -- Eunoia has no `declare-fun`; a function is a constant of arrow type.
         let ty := if args.isEmpty then ret else .expr (.atom "->" :: args ++ [ret])
         decls := decls.push (Sexp.expr [.atom "declare-const", .atom x, ty]).serialize
-        eunoia := eunoia.push s.serialize
+        eunoia := eunoia.push s
         symbols := symbols.push ⟨[x], s.serialize⟩
-        eunoia := eunoia.push s!"(assume @s{items.size} (= {Eunoia.symbol x} {Eunoia.symbol x}))"
+        eunoia := eunoia.push (scriptQuery items.size (.atom (Eunoia.symbol x)))
         items := items.push (.decl, x)
       | .expr [.atom "declare-sort", .atom x, _] =>
         sorts := sorts.push x
         decls := decls.push s.serialize
-        eunoia := eunoia.push s.serialize
+        eunoia := eunoia.push s
         symbols := symbols.push ⟨[x], s.serialize⟩
       | .expr [.atom "declare-datatypes", .expr ds, .expr bodies] =>
         if ds.length != bodies.length then throw s!"bad datatype declaration: {s.serialize}"
@@ -977,7 +1074,7 @@ def readScript (input : String) (cvc5Output : Bool := false) : Except String Scr
             names := names ++ name :: dd.consNames
           | _ => throw s!"bad datatype declaration: {s.serialize}"
         decls := decls.push s.serialize
-        eunoia := eunoia.push s.serialize
+        eunoia := eunoia.push s
         symbols := symbols.push ⟨names, s.serialize⟩
       | .expr [.atom "declare-datatype", .atom name, body] =>
         let dd ← readConstructors body
@@ -986,25 +1083,23 @@ def readScript (input : String) (cvc5Output : Bool := false) : Except String Scr
         let arity := Sexp.atom (toString dd.params.length)
         let s' := Sexp.expr [.atom "declare-datatypes", .expr [.expr [.atom name, arity]], .expr [body]]
         decls := decls.push s'.serialize
-        eunoia := eunoia.push s'.serialize
+        eunoia := eunoia.push s'
         symbols := symbols.push ⟨name :: dd.consNames, s'.serialize⟩
       -- A macro, as Eunoia's `define` (without the return type).
       | .expr [.atom "define-fun", .atom f, .expr args, _, body] =>
-        eunoia := eunoia.push (Sexp.expr [.atom "define", .atom f, .expr args, body]).serialize
+        eunoia := eunoia.push (.expr [.atom "define", .atom f, .expr args, body])
       | .expr [.atom "simplify", t] =>
         let (t, as) ← stripAnnots [] t
         annots := annots ++ as.map ({ · with item := items.size })
-        let t := t.serialize
         cmds := cmds.push (.inr (true, [items.size]))
-        eunoia := eunoia.push s!"(assume @s{items.size} (= {t} {t}))"
-        items := items.push (.simplify, t)
+        eunoia := eunoia.push (scriptQuery items.size t)
+        items := items.push (.simplify, t.serialize)
       | .expr [.atom "assert", t] =>
         if checkSat then throw "incremental scripts are not supported: an assertion after check-sat"
         let (t, as) ← stripAnnots [] t
         annots := annots ++ as.map ({ · with item := items.size })
-        let t := t.serialize
-        eunoia := eunoia.push s!"(assume @s{items.size} {t})"
-        items := items.push (.assert, t)
+        eunoia := eunoia.push (scriptAssume s!"@s{items.size}" t)
+        items := items.push (.assert, t.serialize)
       | .expr (.atom c :: _) =>
         -- commands that only produce output are reported when run
         if ["get-assertions", "get-assignment", "get-unsat-core", "get-unsat-assumptions",
@@ -1018,8 +1113,8 @@ def readScript (input : String) (cvc5Output : Bool := false) : Except String Scr
   -- the annotations, read after the assertions
   for a in annots do
     for r in a.reads do
-      eunoia := eunoia.push s!"(assume @a{eunoia.size} {r.serialize})"
-  let (assums, _) ← parseProof ("\n".intercalate eunoia.toList)
+      eunoia := eunoia.push (scriptAssume s!"@a{eunoia.size}" r)
+  let assums ← parseScriptTerms eunoia
   let constName := fun i => consts[i - 1]?
   let dtNames := { mkDtNames dts with sort := fun i => sorts[i - 1]? }
   let names : Eunoia.Names :=

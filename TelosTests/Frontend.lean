@@ -54,6 +54,17 @@ def results : Option (List (Except String String × Bool)) := do
 -- Every supported query has a proof that Logos accepts.
 #guard (results.map fun rs => rs.map (·.2)) == some [true, true, true, true, true, true, true, true, true]
 
+-- Each value in a parallel let sees the outer scope, including inside a
+-- define-fun. A nested let can refer to both of those bindings.
+#guard
+  (do
+    let sc ← readScript "
+      (set-logic QF_LIA)
+      (define-fun f ((x Int)) Int (let ((x 9) (y x)) (let ((z 2)) (+ x y z))))
+      (assert (not (= (f 3) 14)))
+      (check-sat)"
+    solve sc).toOption == some .unsat
+
 -- A failed read can release the derived cache and still reuse the declared constants.
 #guard
   let x := Node.var "x" .boolean
