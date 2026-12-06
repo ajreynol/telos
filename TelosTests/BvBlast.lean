@@ -117,6 +117,30 @@ open Telos Telos.Frontend Telos.Solver
     return r.answer == Answer.sat &&
       r.bvModel.any (fun (t, _) => t == Node.var "x" (TypeNode.bitVector 8))).toOption == some true
 
+-- A shared array-read equality constrains its two word circuits.
+#guard
+  (do
+    let sc ← readScript "
+      (set-logic ALL)
+      (declare-const a (Array (_ BitVec 1) (_ BitVec 4)))
+      (assert (not (= #x0 (select a ((_ extract 2 2) (select a #b0))))))
+      (check-sat)"
+    let (_, r) ← solveScript sc
+    let some m := r.model | return false
+    let inputs ← inputAssertions sc
+    return r.answer == Answer.sat && m.satisfies inputs).toOption == some true
+
+-- Quantifier-free arrays have ordinary model certificates in finite model finding mode.
+#guard
+  (do
+    let sc ← readScript "
+      (set-logic ALL)
+      (declare-const a (Array (_ BitVec 2) (_ BitVec 3)))
+      (assert (= (select a #b01) #b101))
+      (assert (= (store a #b01 #b101) a))
+      (check-sat)"
+    solve sc { finiteModelFind := true }).toOption == some .sat
+
 -- BV care splits must reach congruence closure even when the initial
 -- assertions are all UF literals (cvc5's regress1/bug593.smt2).
 #guard

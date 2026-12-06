@@ -289,7 +289,7 @@ def accepts (M : Solver.Model) (as : List Node) (opts : Preprocess.PPOptions) (p
 /-- Check the input first, with the saved preprocessing result as a fallback. -/
 def acceptsPrepared (M : Solver.Model) (as : List Node) (pre : PreparedAssertions)
     (finiteModelFind : Bool := false) : Bool :=
-  if finiteModelFind then M.satisfiesFinite as
+  if finiteModelFind then M.satisfies as || M.satisfiesFinite as
   else M.satisfies as || pre.conjunction.any (fun p => M.satisfies [p])
 
 def answerModel (r : Solver.Result) (as : List Node) (pre : PreparedAssertions)

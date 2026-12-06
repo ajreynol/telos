@@ -135,7 +135,11 @@ theorem acceptsPrepared_sound {M : Solver.Model} {as : List Node} {opts : PPOpti
     · rename_i hpre
       have hpp : pp = true := by cases pp <;> simp_all
       simpa [accepts, preprocessCert, hpp] using h
-  · exact ⟨Solver.finiteSmtModel M, Solver.satisfiesFinite_sound (by simpa [acceptsPrepared] using h)⟩
+  · have hm : M.satisfies as = true ∨ M.satisfiesFinite as = true := by
+      simpa only [acceptsPrepared, ↓reduceIte, Bool.or_eq_true] using h
+    rcases hm with hm | hm
+    · exact ⟨Solver.toSmtModel M, accepts_sound (opts := opts) (pp := pp) (o := o) hb (by simp [accepts, hm])⟩
+    · exact ⟨Solver.finiteSmtModel M, Solver.satisfiesFinite_sound hm⟩
 
 /-- **`solveScript`'s `sat` answers are correct**: the assertions are
 satisfiable, in the Logos model of the model found. -/

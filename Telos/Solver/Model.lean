@@ -139,17 +139,20 @@ def MVal.isArr : MVal → Bool
   | .aconst .. | .astore .. => true
   | _ => false
 
-/-- A value compared structurally: a Boolean, a number or an element of an
-uninterpreted sort (the indices of arrays). -/
+/-- A value compared structurally, suitable as an array index. -/
 def MVal.isAtom : MVal → Bool
-  | .bool _ | .int _ | .rat _ | .uval .. => true
+  | .bool _ | .int _ | .rat _ | .uval .. | .bv .. => true
   | _ => false
 
-/-- The index types of the arrays of models: those whose values are atoms, of
-which all but `Bool` are infinite (a map over `Bool` is canonical only with the
-default of its element type as default, `MVal.isTypeDefault`). -/
+/-- The index types supported by the array evaluator. -/
 def arrIdxOk : SmtType → Bool
-  | .Int | .Real | .USort _ | .Bool => true
+  | .Int | .Real | .USort _ | .Bool | .BitVec _ => true
+  | _ => false
+
+/-- Canonical arrays over finite index types use the default of the element
+type as their map default. -/
+def finiteArrIdx : SmtType → Bool
+  | .Bool | .BitVec _ => true
   | _ => false
 
 /-- Logos's default value of the value's type (`__smtx_type_default`), for the
@@ -159,6 +162,7 @@ def MVal.isTypeDefault : MVal → Bool
   | .int i => i == 0
   | .rat q => q == 0
   | .uval _ i => i == 0
+  | .bv _ v _ => v == 0
   | .aconst _ d => d.isTypeDefault
   | _ => false
 
@@ -196,7 +200,7 @@ def MVal.ty : MVal → SmtType
       | _ => .None
     else .None
   | .aconst I d =>
-    if arrIdxOk I && d.ty != .None && d.ty != badArrTy && (I != .Bool || d.isTypeDefault) then .Map I d.ty
+    if arrIdxOk I && d.ty != .None && d.ty != badArrTy && (!finiteArrIdx I || d.isTypeDefault) then .Map I d.ty
     else badArrTy
   | .astore a i e =>
     match a.ty with
@@ -204,9 +208,9 @@ def MVal.ty : MVal → SmtType
       if a.isArr && I != .None && i.isAtom && i.ty == I && e.ty == U then .Map I U else badArrTy
     | _ => badArrTy
 
-/-- A Boolean or a number. -/
+/-- Primitive values that are canonical independently of the interpretation. -/
 def MVal.isPrim : MVal → Bool
-  | .bool _ | .int _ | .rat _ => true
+  | .bool _ | .int _ | .rat _ | .bv .. => true
   | _ => false
 
 /-- The elements of a set (of `sins`), in order of insertion, last first. -/
@@ -890,6 +894,12 @@ def combineIdx (k : Kind) (is : List Int) (cs : Array Node) (vs : List MVal) : O
       let word := (BitVec.ofNatLT x hx).extractLsb' lo.toNat v
       some (.bv v word.toNat word.isLt)
     else none
+  | .BITVECTOR_ZERO_EXTEND, [count], [.bv w x hx] =>
+    if 0 ≤ count then
+      have fits : x < 2 ^ (count.toNat + w) :=
+        Nat.lt_of_lt_of_le hx (Nat.pow_le_pow_right (by decide) (by omega))
+      some (.bv (count.toNat + w) x fits)
+    else none
   | .BITVECTOR_SIGN_EXTEND, [count], [.bv w x hx] =>
     if 0 ≤ count then
       let v := count.toNat + w
@@ -930,11 +940,17 @@ def dedupVals : List MVal → List MVal
   | [] => []
   | v :: vs => let r := dedupVals vs; if r.any (v.veq ·) then r else v :: r
 
-/-- The witnesses tried for a bound variable of Logos type `T`: the values of
-that type in the model (of its constants, in its tables, and the Booleans),
-and small defaults of the arithmetic types and strings. -/
+/-- The witnesses tried for a bound variable of Logos type `T`: values from
+the model together with small ground values of that type. -/
 def candidates (M : Model) (T : SmtType) : List MVal :=
+  let bvDefaults := match T with
+    | .BitVec w => [MVal.bvZero w]
+    | .Set (.BitVec w) =>
+      let empty := MVal.sempty (.BitVec w)
+      [empty, .sins (MVal.bvZero w) empty]
+    | _ => []
   let vs := [MVal.bool true, .bool false, .int 0, .int 1, .int (-1), .rat 0, .rat 1, .str []] ++
+    bvDefaults ++
     M.consts.toList.map (·.2.2) ++
     M.funs.toList.flatMap fun t => t.default :: t.entries.flatMap fun (a, b) => [a, b]
   dedupVals (vs.filter (·.ty == T))
@@ -1487,8 +1503,8 @@ def classValues (ee : EE.EqualityEngine) (arith : Array (Node × Rat) := #[])
       if let .const (.bitVector width payload) := t then
         if let some value := MVal.ofBvLiteral width payload then bvValues := bvValues.insert r value
       if let .app op cs := t then
-        if Model.isBvModelKind op.getKind || op.getKind == .BITVECTOR_EXTRACT ||
-            op.getKind == .BITVECTOR_SIGN_EXTEND then
+        if Model.isBvModelKind op.getKind ||
+            [.BITVECTOR_EXTRACT, .BITVECTOR_ZERO_EXTEND, .BITVECTOR_SIGN_EXTEND].contains op.getKind then
           bvApps := bvApps.push (r, op, cs)
       continue
     -- Use a numeral in an arithmetic class or a model value from its solver.
@@ -1738,8 +1754,8 @@ def classValues (ee : EE.EqualityEngine) (arith : Array (Node × Rat) := #[])
   -- the default of each class of arrays that may become equal
   -- (`d_mayEqualEqualityEngine`): the next value of the element type that no
   -- other such class has (`TypeSet::nextTypeEnum`), so that arrays that cannot
-  -- become equal get different values; for an index type whose maps have the
-  -- default of the element type as default (`Bool`), that one
+  -- become equal get different values. Finite index types use the canonical
+  -- element default, with differences represented by stores.
   let mut mayDefault : Std.HashMap Key MVal := {}
   let mut usedDefaults : Array MVal := #[]
   for h : i in [0:n] do
@@ -1748,7 +1764,7 @@ def classValues (ee : EE.EqualityEngine) (arith : Array (Node × Rat) := #[])
     let key : Key := ⟨ee.arrays.mayRep ee.nodes[i]⟩
     if mayDefault.contains key then continue
     let mut d := defaultValue E
-    if I != .Bool then
+    if !finiteArrIdx I then
       for k in [0:64] do
         let v? : Option MVal := match E with
           | .Int => some (.int k)

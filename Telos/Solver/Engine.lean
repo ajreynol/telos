@@ -711,6 +711,13 @@ after each backtrack. -/
 def markRelevant (lit : Node) : EngineM Unit := do
   if (← read).quantSolver then quantTermDb (Quant.setHasTerm lit)
 
+/-- Give a BV atom its circuit link at the next SAT synchronization. -/
+private def queueBvAtom (atom : Node) : EngineM Unit :=
+  modify fun s =>
+    let key : Key := ⟨atom⟩
+    if s.bvSeen.contains key then s
+    else { s with bvSeen := s.bvSeen.insert key, bvPending := s.bvPending.push atom }
+
 /-- `TheoryEngine::assertToTheory` of a shared equality, from the shared
 solver to the theory `T`: normalized, and asserted unless it already was. -/
 def assertShared (T : Theory) (lit : Node) : EngineM Unit := do
@@ -732,6 +739,9 @@ def assertShared (T : Theory) (lit : Node) : EngineM Unit := do
                                outputUsed := true, lemmasAdded := true }
     return
   let norm := lit
+  -- A shared word equality must constrain the bit-blaster even when its
+  -- equality-engine assertion was already recorded by another theory.
+  if T == .THEORY_BV && (← read).satMode then queueBvAtom (atomOf norm).1
   -- (cvc5's record is keyed by the literal itself; the flipped equality is
   -- also taken as given while telos's orientation of equalities between
   -- applications only approximates cvc5's node ids)
@@ -837,6 +847,8 @@ def processNotes (notes : Array EE.Note) : EngineM Unit := do
         assertShared .THEORY_STRINGS lit
       else if tag == Theory.THEORY_ARRAYS.tag && (← read).arraysSolver then
         assertShared .THEORY_ARRAYS lit
+      else if tag == Theory.THEORY_BV.tag && (← read).theories.contains .THEORY_BV then
+        assertShared .THEORY_BV lit
       else if tag == Theory.THEORY_BOOL.tag then
         -- (the Boolean theory shares the Boolean terms in term positions, such
         -- as the indices of arrays of `Bool`; it does nothing with them)
@@ -1094,7 +1106,9 @@ def preNotifySharedFact (atom : Node) : EngineM Unit := do
       if strs then modify fun s => { s with stringsShared := s.stringsShared.push term }
       let arrs := T == .THEORY_ARRAYS && (← read).arraysSolver
       if arrs then withEE (Arrays.notifySharedTerm term)
-      if (T == .THEORY_UF || T == .THEORY_DATATYPES || arith || sets || strs || arrs) then
+      let bv := T == .THEORY_BV && (← read).theories.contains .THEORY_BV &&
+        (BvBlast.width? term).isSome
+      if (T == .THEORY_UF || T == .THEORY_DATATYPES || arith || sets || strs || arrs || bv) then
         withEE (EE.addTriggerTerm term T.tag)
     -- `SharedTermsDatabase::markNotified`: the trigger terms again
     if newly != 0 then
@@ -1155,11 +1169,7 @@ partial def assertFact (lit : Node) (fromSat : Bool := true) (to : Option Theory
   if T == .THEORY_QUANTIFIERS then
     modify fun s => { s with quantFacts := s.quantFacts.push lit }
     markRelevant lit
-  if c.satMode && T == .THEORY_BV then
-    modify fun s =>
-      let key : Key := ⟨atom⟩
-      if s.bvSeen.contains key then s
-      else { s with bvSeen := s.bvSeen.insert key, bvPending := s.bvPending.push atom }
+  if c.satMode && T == .THEORY_BV then queueBvAtom atom
   -- BV uses the equality engine in lazy bit-blasting. Equalities participate
   -- in congruence as well as in the bit-blasted constraints.
   if T == .THEORY_BV && atom.getKind == .EQUAL then

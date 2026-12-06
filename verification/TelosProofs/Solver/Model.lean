@@ -345,26 +345,23 @@ theorem usort_not_finite (s : Nat) : native_usort_finite univ s = false := by
   exact Set.infinite_univ (α := ℝ)
 
 omit [LogosFacts] in
-/-- The index types of arrays but `Bool` are infinite. -/
-theorem idx_not_finite {I : SmtType} (h : arrIdxOk I = true) (hb : I ≠ .Bool) :
-    __smtx_is_finite_type univ I = false := by
-  cases I <;> simp_all [arrIdxOk, __smtx_is_finite_type, __smtx_type_bounded, native_ite, usort_not_finite]
-
-omit [LogosFacts] in
-theorem idx_bool_finite : __smtx_is_finite_type univ .Bool = true := by
-  simp [__smtx_is_finite_type, __smtx_type_bounded, native_not]
+/-- The finiteness test on supported array index types. -/
+theorem idx_finite {I : SmtType} (h : arrIdxOk I = true) :
+    __smtx_is_finite_type univ I = finiteArrIdx I := by
+  cases I <;> simp_all [arrIdxOk, finiteArrIdx, __smtx_is_finite_type,
+    __smtx_type_bounded, native_ite, native_not, native_or, usort_not_finite]
 
 omit [LogosFacts] in
 /-- The condition of a well-typed constant array. -/
 theorem aconst_ty {I : SmtType} {d : MVal} (h : (MVal.aconst I d).ty ≠ badArrTy) :
     (MVal.aconst I d).ty = .Map I d.ty ∧ arrIdxOk I = true ∧ d.ty ≠ .None ∧ d.ty ≠ badArrTy ∧
-      (I ≠ .Bool ∨ d.isTypeDefault = true) := by
+      (finiteArrIdx I = false ∨ d.isTypeDefault = true) := by
   simp only [MVal.ty] at h ⊢
   split at h
   · rename_i hc
     simp only [hc, ↓reduceIte, true_and]
     simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, Bool.or_eq_true] at hc
-    exact ⟨hc.1.1.1, hc.1.1.2, hc.1.2, hc.2⟩
+    exact ⟨hc.1.1.1, hc.1.1.2, hc.1.2, by simpa using hc.2⟩
   · exact absurd rfl h
 
 omit [LogosFacts] in
@@ -399,6 +396,9 @@ theorem isTypeDefault_toVal : ∀ {d : MVal}, d.isTypeDefault = true → d.ty �
   | .uval s i, h, _, _ => by
     simp only [MVal.isTypeDefault, beq_iff_eq] at h
     subst h; simp [toVal, MVal.ty, __smtx_type_default, native_id_zero]
+  | .bv w v _, h, _, _ => by
+    simp only [MVal.isTypeDefault, beq_iff_eq] at h
+    subst v; simp [toVal, MVal.ty, __smtx_type_default, native_nat_to_int]
   | .aconst I d, h, _, hw => by
     obtain ⟨hty, -, hd1, hd2, -⟩ := aconst_ty hw
     have hdd : d.isTypeDefault = true := by simpa [MVal.isTypeDefault] using h
@@ -409,7 +409,7 @@ theorem isTypeDefault_toVal : ∀ {d : MVal}, d.isTypeDefault = true → d.ty �
     refine ⟨?_, by simp⟩
     simp only [__smtx_type_default, ← ih1, native_ite, native_veq]
     simp [ih2]
-  | .dtc .., h, _, _ | .app .., h, _, _ | .fn .., h, _, _ | .bv .., h, _, _ | .sempty _, h, _, _ | .sins .., h, _, _
+  | .dtc .., h, _, _ | .app .., h, _, _ | .fn .., h, _, _ | .sempty _, h, _, _ | .sins .., h, _, _
   | .str _, h, _, _ | .qempty _, h, _, _ | .qcons .., h, _, _ | .re _, h, _, _ | .astore .., h, _, _ => by
     simp [MVal.isTypeDefault] at h
 
@@ -559,13 +559,12 @@ theorem toVal_props4 : ∀ v : MVal,
         refine ⟨?_, ?_, ?_, rfl, fun w => rfl⟩
         · simp only [toVal, show ((MVal.aconst I d).ty != badArrTy) = true by simpa using hw, ↓reduceIte]
         · simp only [__smtx_map_canonical, __smtx_map_default_canonical, hd2, native_and, Bool.and_true]
-          by_cases hb : I = .Bool
-          · subst hb
-            have hdd : d.isTypeDefault = true := hdef.resolve_left (fun h => h rfl)
-            obtain ⟨h1, -⟩ := isTypeDefault_toVal hdd hdN hdB
-            rw [idx_bool_finite, hd1, ← h1]
+          rw [idx_finite hok]
+          rcases hdef with hfalse | hdd
+          · rw [hfalse]; rfl
+          · obtain ⟨h1, -⟩ := isTypeDefault_toVal hdd hdN hdB
+            rw [hd1, ← h1]
             simp [native_ite, native_veq]
-          · rw [idx_not_finite hok hb]; rfl
         · simp [__smtx_typeof_map_value, hd1]
       refine ⟨?_, ?_, fun _ h => by simp [MVal.isSet] at h, fun I' U' _ hT _ => ?_⟩
       · rw [hm.val, hty]; simp [__smtx_typeof_value, hm.typed]
@@ -1470,7 +1469,13 @@ theorem choose_sound (N : SmtModel) {s r : MVal} {T : SmtType} (hs : s.isSet = t
     · rintro ⟨f, hf, rfl⟩; exact (hall f hf).symm
     · rintro rfl; exact ⟨e, by rw [hel]; exact List.mem_cons_self .., rfl⟩
   have hcan : __smtx_value_canonical N.usortDom (toVal e) = true := by
-    cases e <;> simp_all [MVal.isPrim, toVal, __smtx_value_canonical]
+    cases e with
+    | bv w v hv =>
+      have h : (v : Int) % (2 : Int) ^ w = (v : Int) :=
+        Int.emod_eq_of_lt (by omega) (by exact_mod_cast hv)
+      simp [toVal, __smtx_value_canonical, native_ite, native_zleq, native_zeq,
+        native_mod_total, native_int_pow2, native_zexp_total, show ¬ (w : Int) < 0 by omega, h]
+    | _ => simp_all [MVal.isPrim, toVal, __smtx_value_canonical]
   have hex : ∃ i : SmtValue, __smtx_typeof_value i = T ∧ __smtx_value_canonical N.usortDom i = true ∧
       native_veq (__smtx_map_lookup m i) (__smtx_map_lookup (SmtMap.default T (.Boolean false)) i) = false :=
     ⟨toVal e, by rw [(toVal_props e).1, heT], hcan, by simp [hlk, __smtx_map_lookup, native_veq]⟩
@@ -2143,6 +2148,21 @@ theorem combineIdx_sound_in (N : SmtModel) {k : Kind} {is : Array Int} {cs : Arr
       rw [__smtx_model_eval.eq_def]
       simp only [__smtx_model_eval, h0, toVal]
       exact BvBlast.evalBvExtract (BitVec.ofNatLT x hx) hi lo _ hcheck.1.1 (by omega)
+    · cases h
+  · rename_i count w x hx his
+    split at h
+    · rename_i hcount
+      obtain rfl := Option.some.inj h
+      have hs : cs.size = 1 := by simpa using hlen
+      rw [toList_one hs] at hv
+      obtain ⟨h0, -⟩ := List.forall₂_cons.1 hv
+      unfold Node.toSmt
+      rw [Node.toEo_app, toList_one hs]
+      simp [Op.eoShape, his, indexedEoShape, AppShape.toEo, Arity.accepts]
+      change __smtx_model_eval N (.zero_extend (.Numeral count) cs[0].toSmt) = _
+      rw [__smtx_model_eval.eq_def]
+      simp only [__smtx_model_eval, h0, toVal, __smtx_model_eval_zero_extend,
+        native_zplus, Int.natCast_add, Int.toNat_of_nonneg hcount]
     · cases h
   · rename_i count w x hx his
     split at h
