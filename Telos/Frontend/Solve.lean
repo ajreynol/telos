@@ -238,9 +238,8 @@ def modelRejection (N : DtNames) (M : Solver.Model) (as : List Node) : Solver.Un
 /-- A term of the formulas that the engine does not reason about: it treats
 it as an uninterpreted term, so a `sat` answer rests on the model check alone,
 and a model it cannot evaluate is a gap of the solver, not a failure of its
-certificate. The kinds: equalities of regular expressions (the strings solver
-has memberships only), and updates of tuples (the model check does not evaluate
-them). -/
+certificate. This includes equality of regular expressions, tuple updates,
+and conversions between integers and bit-vectors. -/
 partial def unhandledTerm? (fs : List Node) : Option Node := Id.run do
   let mut seen : Std.HashSet Key := {}
   let mut work := fs.toArray
@@ -253,6 +252,8 @@ partial def unhandledTerm? (fs : List Node) : Option Node := Id.run do
     | .app op cs =>
       let k := op.getKind
       if k == .TUPLE_UPDATE then return some t
+      if k == .BITVECTOR_UBV_TO_INT || k == .BITVECTOR_SBV_TO_INT || k == .INT_TO_BITVECTOR then
+        return some t
       if k == .EQUAL && (cs[0]?.bind Node.typeHint) == some .regExp then return some t
       work := work ++ cs
     | _ => pure ()

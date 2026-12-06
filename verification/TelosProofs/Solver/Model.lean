@@ -1,6 +1,7 @@
 import TelosProofs.Solver.Solve
 import Telos.Solver.Model
 import TelosProofs.Solver.Regex
+import TelosProofs.Solver.BvBlast
 
 /-!
 # Models are sound
@@ -2121,6 +2122,22 @@ theorem combineIdx_sound_in (N : SmtModel) {k : Kind} {is : Array Int} {cs : Arr
     by_cases hij : j < i
     · simp [hij, native_re_none, TRe.toS]
     · simp [hij, loopRec_toS, native_zplus, native_zneg, native_int_to_nat]
+  · rename_i hi lo w x hx his
+    split at h
+    · rename_i hcheck
+      obtain rfl := Option.some.inj h
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hcheck
+      have hs : cs.size = 1 := by simpa using hlen
+      rw [toList_one hs] at hv
+      obtain ⟨h0, -⟩ := List.forall₂_cons.1 hv
+      unfold Node.toSmt
+      rw [Node.toEo_app, toList_one hs]
+      simp [Op.eoShape, his, indexedEoShape, AppShape.toEo, Arity.accepts]
+      change __smtx_model_eval N (.extract (.Numeral hi) (.Numeral lo) cs[0].toSmt) = _
+      rw [__smtx_model_eval.eq_def]
+      simp only [__smtx_model_eval, h0, toVal]
+      exact BvBlast.evalBvExtract (BitVec.ofNatLT x hx) hi lo _ hcheck.1.1 (by omega)
+    · cases h
   · cases h
 
 /-! ### The extended functions of strings -/
@@ -2336,6 +2353,14 @@ private theorem bvBin_sound (f : Int → Int → Int) (fe : SmtValue → SmtValu
     exact hp _ _ _
   · cases h
 
+private theorem bvConcatV_sound (a b r : MVal) (h : Model.bvConcatV a b = some r) :
+    __smtx_model_eval_concat (toVal a) (toVal b) = toVal r := by
+  cases a <;> cases b <;> simp only [Model.bvConcatV, reduceCtorEq] at h
+  rename_i w a ha v b hb
+  obtain rfl := Option.some.inj h
+  simpa only [toVal, Int.natCast_add, BitVec.toNat_ofNatLT] using
+    BvBlast.evalBvConcat (BitVec.ofNatLT a ha) (BitVec.ofNatLT b hb)
+
 private theorem bvChain_sound (N : SmtModel) {k : Kind} {op : UserOp}
     (hk : k.eoShape = .rightAssocNil op .typed) (f : Int → Int → Int) (initial : Int)
     (sm : SmtTerm → SmtTerm → SmtTerm) (fe : SmtValue → SmtValue → SmtValue)
@@ -2424,6 +2449,28 @@ private theorem combineBv_sound (N : SmtModel) {k : Kind} {cs : Array Node} {vs 
     · obtain rfl := Option.some.inj h
       simp [toVal, __smtx_model_eval_bvult, __smtx_model_eval_bvugt, native_zlt]
     · cases h
+  · split at h
+    · cases h
+    · rename_i hs
+      split at h
+      · rename_i w hw
+        have hsize : 2 ≤ cs.size := by omega
+        have ht : cs[0].smtType = .BitVec w := by
+          rw [getElem?_pos cs 0 (by omega), Option.getD_some, Node.smtTypeF_eq] at hw
+          exact hw
+        unfold Node.toSmt
+        rw [toEo_typedChain (op := .concat) rfl cs hsize, Node.typedNil_eq,
+          Node.termTy_toEo, ht, typedNilOfType]
+        exact eval_opChain N .concat _ .concat __smtx_model_eval_concat (fun _ _ => rfl)
+          (fun _ _ => rfl) bvConcatV_sound _ (MVal.bvZero 0) rfl _ _ _ (vals_map hv) h
+      · cases h
+  · obtain rfl := Option.some.inj h
+    have hs : cs.size = 1 := by simpa using hlen
+    rw [toList_one hs] at hv
+    rw [toSmt_un (op := .ubv_to_int) rfl hs]
+    change __smtx_model_eval N (.ubv_to_int cs[0].toSmt) = _
+    rw [__smtx_model_eval.eq_def]
+    simp only [(List.forall₂_cons.1 hv).1, toVal, __smtx_model_eval_ubv_to_int]
   · cases h
 
 /-- **A connective has its value.** -/

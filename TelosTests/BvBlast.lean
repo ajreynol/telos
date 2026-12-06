@@ -92,3 +92,30 @@ open Telos Telos.Frontend Telos.Solver
       (check-sat)"
     let (_, r) ← solveScript sc
     return r.answer == Answer.unsat && r.satCert.isSome).toOption == some true
+
+-- A slice of a word-level bitwise operation shares its circuit inputs with
+-- the operation on the sliced words.
+#guard
+  (do
+    let sc ← readScript "
+      (set-logic QF_BV)
+      (declare-const x (_ BitVec 8))
+      (declare-const y (_ BitVec 8))
+      (declare-const z (_ BitVec 8))
+      (assert (not (= ((_ extract 3 0) (bvand x y z))
+        (bvand ((_ extract 3 0) x) ((_ extract 3 0) y) ((_ extract 3 0) z)))))
+      (check-sat)"
+    let (_, r) ← solveScript sc (preprocess := false)
+    let some (inputs, cert) := r.satCert | return false
+    return r.answer == Answer.unsat && cert.check inputs &&
+      cert.clauses.any (fun (_, j) => match j with | .bv _ => true | _ => false)).toOption == some true
+
+#guard
+  (do
+    let sc ← readScript "
+      (set-logic QF_BV)
+      (declare-const x (_ BitVec 4))
+      (assert (= ((_ extract 4 1) (concat #b10 x)) #b0101))
+      (check-sat)"
+    let (_, r) ← solveScript sc (preprocess := false)
+    return r.answer == Answer.sat && r.model.isSome).toOption == some true

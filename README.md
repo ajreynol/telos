@@ -91,12 +91,13 @@ heuristic. Ported so far: the equality engine, UF, datatypes, arrays, linear
 arithmetic (simplex, branch and bound, the Diophantine solver; not yet with other
 theories) and, in part, cvc5's nonlinear extension, sets, strings and
 quantifiers. The BV solver bit-blasts word equality and unsigned less-than
-with Lean Std, sharing one circuit across theory facts and backtracks. It
-lowers binary addition and constants inside those atoms. Other word operations
-are treated as shared inputs to the circuit. BV refutations use the Lean SAT
-certificate. The model checker reconstructs word values from satisfying bit
-assignments and checks supported BV operations against the input. CPC export
-of the circuit clauses is pending. `--theory-events` prints the events at the
+with Lean Std, sharing one circuit across theory facts and backtracks. The
+circuit handles constants, arithmetic with addition, multiplication, negation
+and subtraction, bitwise AND, OR, XOR and NOT, concatenation, and extraction.
+The remaining word operations are represented as shared inputs. BV refutations
+use the Lean SAT certificate. The model checker reconstructs word values from
+satisfying bit assignments and checks supported BV operations against the input.
+CPC export of the circuit clauses is pending. `--theory-events` prints the events at the
 theory solvers' interface, as cvc5 does with `-o theory-events` (with the patch
 `cvc5-theory-events.patch`), and `--replay TRACE` feeds the theories a cvc5
 trace, SAT decisions included. See

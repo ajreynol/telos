@@ -600,8 +600,15 @@ def bvUltV : MVal → MVal → Option MVal
   | .bv w a _, .bv u b _ => if w = u then some (.bool (a < b)) else none
   | _, _ => none
 
+def bvConcatV : MVal → MVal → Option MVal
+  | .bv w a ha, .bv v b hb =>
+    let word := BitVec.ofNatLT a ha ++ BitVec.ofNatLT b hb
+    some (.bv (w + v) word.toNat word.isLt)
+  | _, _ => none
+
 def isBvModelKind : Kind → Bool
-  | .BITVECTOR_ADD | .BITVECTOR_MULT | .BITVECTOR_NEG | .BITVECTOR_SUB | .BITVECTOR_ULT => true
+  | .BITVECTOR_ADD | .BITVECTOR_MULT | .BITVECTOR_NEG | .BITVECTOR_SUB | .BITVECTOR_ULT
+  | .BITVECTOR_CONCAT | .BITVECTOR_UBV_TO_INT => true
   | _ => false
 
 def bvChain (f : Int → Int → Int) (initial : Int) (cs : Array Node) (vs : List MVal) : Option MVal := do
@@ -616,6 +623,11 @@ def combineBv (k : Kind) (cs : Array Node) (vs : List MVal) : Option MVal :=
   | .BITVECTOR_NEG, [.bv w x _] => some (MVal.bvOfInt w (-(x : Int)))
   | .BITVECTOR_SUB, [x, y] => bvBinV (· - ·) x y
   | .BITVECTOR_ULT, [x, y] => bvUltV x y
+  | .BITVECTOR_CONCAT, vs => do
+    if vs.length < 2 then none else
+    let .BitVec _ := (cs[0]?.getD default).smtTypeF | none
+    chainV bvConcatV (MVal.bvZero 0) vs
+  | .BITVECTOR_UBV_TO_INT, [.bv _ x _] => some (.int x)
   | _, _ => none
 
 /-- Whether `k` is an operator of regular expressions, or membership in one
@@ -848,6 +860,12 @@ def combineIdx (k : Kind) (is : List Int) (cs : Array Node) (vs : List MVal) : O
   | .TUPLE_SELECT, [i], [v] => tupleSel (cs[0]?.getD default).smtTypeF i v
   | .REGEXP_REPEAT, [i], [.re r] => some (.re (r.exp i.toNat))
   | .REGEXP_LOOP, [i, j], [.re r] => some (.re (TRe.loop i j r))
+  | .BITVECTOR_EXTRACT, [hi, lo], [.bv w x hx] =>
+    if 0 ≤ lo && lo ≤ hi && hi < w then
+      let v := hi.toNat + 1 - lo.toNat
+      let word := (BitVec.ofNatLT x hx).extractLsb' lo.toNat v
+      some (.bv v word.toNat word.isLt)
+    else none
   | _, _, _ => none
 
 /-- The CPC list of the arguments of a `distinct` (as `Node.toEo` writes it). -/

@@ -191,31 +191,268 @@ private theorem appendGates_sound {M : SmtModel} (hM : model_wf M) (terms : Arra
     have hlen' : (nodes.push n).size + count ≤ aig.decls.size := by simp; omega
     simpa [n, Nat.add_assoc, Nat.add_comm, Nat.add_left_comm] using ih (nodes.push n) hp hlen'
 
-private theorem smt_add (a b : Node) {w : Nat} (h : width? a = some w) :
-    (Node.mkNode .BITVECTOR_ADD #[a, b]).toSmt =
-      .bvadd a.toSmt (.bvadd b.toSmt (.Binary w 0)) := by
-  have ht := width_type h
-  unfold Node.mkNode
-  rw [Node.toSmt, Node.toEo_app]
-  simp [Op.eoShape, Kind.eoShape, AppShape.toEo, Nil.eval, typedNil,
-    show __smtx_typeof (__eo_to_smt a.toEo) = .BitVec w from ht,
-    typedNilOfType, eoRightAssocNil, eoApp2]
+private theorem ofInt_toNat (x : BitVec w) : BitVec.ofInt w x.toNat = x := by
+  apply BitVec.eq_of_toNat_eq
+  have h : (x.toNat : Int) < 2 ^ w := by exact_mod_cast x.isLt
+  exact_mod_cast (toInt_ofInt_mod w x.toNat).trans (Int.emod_eq_of_lt (Int.natCast_nonneg _) h)
+
+private theorem evalBvAdd (x y : BitVec w) :
+    __smtx_model_eval_bvadd (.Binary w x.toNat) (.Binary w y.toNat) =
+      .Binary w (x + y).toNat := by
+  simp [__smtx_model_eval_bvadd, native_zplus, native_mod_total, native_int_pow2,
+    native_zexp_total, BitVec.toNat_add, show ¬ (w : Int) < 0 by omega]
+
+private theorem evalBvMul (x y : BitVec w) :
+    __smtx_model_eval_bvmul (.Binary w x.toNat) (.Binary w y.toNat) =
+      .Binary w (x * y).toNat := by
+  simp [__smtx_model_eval_bvmul, native_zmult, native_mod_total, native_int_pow2,
+    native_zexp_total, BitVec.toNat_mul, show ¬ (w : Int) < 0 by omega]
+
+private theorem evalBvAnd (x y : BitVec w) :
+    __smtx_model_eval_bvand (.Binary w x.toNat) (.Binary w y.toNat) =
+      .Binary w (x &&& y).toNat := by
+  by_cases hw : w = 0
+  · subst w
+    simp [BitVec.of_length_zero (x := x), BitVec.of_length_zero (x := y),
+      __smtx_model_eval_bvand, native_binary_and, native_ite, native_zeq,
+      native_mod_total, native_int_pow2, native_zexp_total]
+  · have h : ¬ (w : Int) = 0 := by omega
+    simp only [__smtx_model_eval_bvand, native_mod_total, native_binary_and, native_ite, native_zeq, h,
+      decide_false, Bool.false_eq_true, ↓reduceIte, native_piand, Int.toNat_natCast, ofInt_toNat,
+      native_int_pow2, native_zexp_total, show ¬ (w : Int) < 0 by omega]
+    rw [BitVec.toInt_emod_two_pow]
+
+private theorem evalBvOr (x y : BitVec w) :
+    __smtx_model_eval_bvor (.Binary w x.toNat) (.Binary w y.toNat) =
+      .Binary w (x ||| y).toNat := by
+  by_cases hw : w = 0
+  · subst w
+    simp [BitVec.of_length_zero (x := x), BitVec.of_length_zero (x := y),
+      __smtx_model_eval_bvor, native_binary_or, native_ite, native_zeq,
+      native_mod_total, native_int_pow2, native_zexp_total]
+  · have h : ¬ (w : Int) = 0 := by omega
+    simp only [__smtx_model_eval_bvor, native_mod_total, native_binary_or, native_ite, native_zeq, h,
+      decide_false, Bool.false_eq_true, ↓reduceIte, impl_native_pior, Int.toNat_natCast, ofInt_toNat,
+      native_int_pow2, native_zexp_total, show ¬ (w : Int) < 0 by omega]
+    rw [BitVec.toInt_emod_two_pow]
+
+private theorem evalBvXor (x y : BitVec w) :
+    __smtx_model_eval_bvxor (.Binary w x.toNat) (.Binary w y.toNat) =
+      .Binary w (x ^^^ y).toNat := by
+  by_cases hw : w = 0
+  · subst w
+    simp [BitVec.of_length_zero (x := x), BitVec.of_length_zero (x := y),
+      __smtx_model_eval_bvxor, native_binary_xor, native_ite, native_zeq,
+      native_mod_total, native_int_pow2, native_zexp_total]
+  · have h : ¬ (w : Int) = 0 := by omega
+    simp only [__smtx_model_eval_bvxor, native_mod_total, native_binary_xor, native_ite, native_zeq, h,
+      decide_false, Bool.false_eq_true, ↓reduceIte, impl_native_pixor, Int.toNat_natCast, ofInt_toNat,
+      native_int_pow2, native_zexp_total, show ¬ (w : Int) < 0 by omega]
+    rw [BitVec.toInt_emod_two_pow]
+
+private theorem evalBvNot (x : BitVec w) :
+    __smtx_model_eval_bvnot (.Binary w x.toNat) = .Binary w (~~~x).toNat := by
+  have hx : (x.toNat : Int) < 2 ^ w := by exact_mod_cast x.isLt
+  simp only [__smtx_model_eval_bvnot, native_mod_total, native_binary_not, native_zplus,
+    native_zneg, native_int_pow2, native_zexp_total, show ¬ (w : Int) < 0 by omega, ↓reduceIte,
+    Int.toNat_natCast, BitVec.toNat_not]
+  rw [Int.ofNat_sub (show x.toNat ≤ 2 ^ w - 1 by omega),
+    Int.ofNat_sub (Nat.one_le_pow w 2 (by decide)), Nat.cast_pow, Nat.cast_ofNat]
+  rw [Int.emod_eq_of_lt (by omega) (by omega)]
+  congr 1
+  change (2 : Int) ^ w + -(x.toNat + 1 : Int) = (2 : Int) ^ w - 1 - x.toNat
+  omega
+
+private theorem evalBvNeg (x : BitVec w) :
+    __smtx_model_eval_bvneg (.Binary w x.toNat) = .Binary w (-x).toNat := by
+  simp only [__smtx_model_eval_bvneg, native_mod_total, native_zneg, native_int_pow2,
+    native_zexp_total, show ¬ (w : Int) < 0 by omega, ↓reduceIte, Int.toNat_natCast,
+    BitVec.toNat_neg, Int.natCast_emod, Int.ofNat_sub (Nat.le_of_lt x.isLt), Nat.cast_pow, Nat.cast_ofNat]
+  congr 1
+  rw [sub_eq_add_neg, Int.add_emod]
+  simp
+
+theorem evalBvConcat (x : BitVec w) (y : BitVec v) :
+    __smtx_model_eval_concat (.Binary w x.toNat) (.Binary v y.toNat) =
+      .Binary (w + v) (x ++ y).toNat := by
+  have h : ((x ++ y).toNat : Int) < 2 ^ (w + v) := by exact_mod_cast (x ++ y).isLt
+  have hm := Int.emod_eq_of_lt (by positivity : (0 : Int) ≤ (x ++ y).toNat) h
+  simp only [__smtx_model_eval_concat, native_zplus, native_mod_total, native_binary_concat,
+    native_zmult, native_int_pow2, native_zexp_total,
+    show ¬ (v : Int) < 0 by omega, ↓reduceIte, Int.toNat_natCast, ← Int.natCast_add]
+  congr 1
+  rw [← hm, BitVec.toNat_append_eq_mul_add]
+  push_cast
+  simp [show ¬ ((w : Int) + v) < 0 by omega]
+
+theorem evalBvExtract (x : BitVec v) (hi lo : Int) (w : Nat)
+    (hlo : 0 ≤ lo) (hwidth : hi + 1 - lo = w) :
+    __smtx_model_eval_extract (.Numeral hi) (.Numeral lo) (.Binary v x.toNat) =
+      .Binary w (x.extractLsb' lo.toNat w).toNat := by
+  simp [__smtx_model_eval_extract, native_mod_total, native_binary_extract, native_div_total,
+    native_zplus, native_zneg, show hi + 1 + -lo = (w : Int) by omega, native_int_pow2, native_zexp_total,
+    show ¬ (w : Int) < 0 by omega, show ¬ lo < 0 by omega,
+    BitVec.extractLsb'_toNat, Nat.shiftRight_eq_div_pow]
+
+private theorem toEo_chain (cs : Array Node) (hs : 2 ≤ cs.size) {k : Kind} {op : UserOp}
+    (h : k.eoShape = .rightAssocNil op .typed) :
+    (Node.app (.kind k) cs).toEo =
+      eoRightAssocNil op (typedNil op cs[0].toEo) (cs.toList.map Node.toEo) := by
+  rw [Node.toEo_app]
+  have hh : (cs.toList.map Node.toEo).headD Term.Stuck = cs[0].toEo := by
+    rcases cs with ⟨l⟩
+    cases l with
+    | nil => simp at hs
+    | cons => rfl
+  simp only [Op.eoShape, h, AppShape.toEo, List.length_map, Array.length_toList, hs, ↓reduceIte,
+    Nil.eval, hh]
+
+private theorem array_one {α : Type} (cs : Array α) (hc : cs.size = 1) : cs = #[cs[0]] := by
+  ext i hi hj
+  · simpa using hc
+  · have : i = 0 := by omega
+    subst i
+    rfl
+
+private theorem array_two {α : Type} (cs : Array α) (hc : cs.size = 2) : cs = #[cs[0], cs[1]] := by
+  ext i hi hj
+  · simpa using hc
+  · have : i = 0 ∨ i = 1 := by omega
+    rcases this with rfl | rfl <;> rfl
+
+private theorem mapM_rel {α β γ : Type} (proj : α → β) {f : α → Option γ} {P : β → γ → Prop}
+    (hf : ∀ a b, f a = some b → P (proj a) b) :
+    ∀ {xs : List α} {ys : List γ}, xs.mapM f = some ys → List.Forall₂ P (xs.map proj) ys
+  | [], _, h => by cases (show some [] = some _ from h); exact .nil
+  | a :: xs, _, h => by
+    cases ha : f a with
+    | none => simp [List.mapM_cons, ha] at h
+    | some b =>
+      cases hx : xs.mapM f with
+      | none => simp [List.mapM_cons, ha, hx] at h
+      | some zs =>
+        simp [List.mapM_cons, ha, hx] at h
+        subst_vars
+        exact .cons (hf _ _ ha) (mapM_rel proj hf hx)
+
+private theorem input_sound {M : SmtModel} (hM : model_wf M) (inputs : Inputs)
+    {n : Node} {w : Nat} (hw : width? n = some w) {e : BVExpr w}
+    (h : inputExpr inputs w n = some e) :
+    __smtx_model_eval M n.toSmt = .Binary w (e.eval (assignment M inputs.terms)).toNat := by
+  unfold inputExpr at h
+  split at h
+  next i hi =>
+    split at h
+    next hterm =>
+      obtain rfl := Option.some.inj h
+      obtain ⟨p, hp, hm⟩ := evalWord hM hw
+      rw [hp, BVExpr.eval_var, assignment_get, hterm]
+      have hpak : packed M n = ⟨BitVec.ofInt w p⟩ := by
+        unfold packed
+        rw [hw]
+        simp [hp]
+      rw [show (some n).getD Node.mkFalse = n from rfl, hpak]
+      rw [BitVec.truncate_eq_setWidth, BitVec.setWidth_eq, toInt_ofInt_mod, ← hm]
+    next => cases h
+  next => cases h
+
+private theorem evalChain {M : SmtModel} (a : BVExpr.Assignment) (u : UserOp) (op : BVBinOp)
+    (nil : Term) (v : BitVec w)
+    (hNil : __smtx_model_eval M (__eo_to_smt nil) = .Binary w v.toNat)
+    (hOp : ∀ (x y : Term) (p q : BitVec w),
+      __smtx_model_eval M (__eo_to_smt x) = .Binary w p.toNat →
+      __smtx_model_eval M (__eo_to_smt y) = .Binary w q.toNat →
+      __smtx_model_eval M (__eo_to_smt (eoApp2 u x y)) = .Binary w (op.eval p q).toNat)
+    {xs : List Node} {es : List (BVExpr w)}
+    (h : List.Forall₂ (fun x e => width? x = some w ∧
+      __smtx_model_eval M x.toSmt = .Binary w (e.eval a).toNat) xs es) :
+    __smtx_model_eval M (__eo_to_smt (eoRightAssocNil u nil (xs.map Node.toEo))) =
+      .Binary w ((es.foldr (fun x y => BVExpr.bin x op y) (.const v)).eval a).toNat := by
+  induction h with
+  | nil => exact hNil
+  | @cons x e xs es hx hr ih =>
+    simp only [List.map_cons, eoRightAssocNil, List.foldr_cons, BVExpr.eval_bin]
+    exact hOp _ _ _ _ hx.2 ih
+
+private theorem chainSpec {k : Kind} {op : BVBinOp} {initial : Int}
+    (h : chainOp k = some (op, initial)) :
+    ∃ u, k.eoShape = .rightAssocNil u .typed ∧
+      (∀ (M : SmtModel) (w : Nat),
+        __smtx_model_eval M (__eo_to_smt (typedNilOfType u (.BitVec w))) =
+          .Binary w (BitVec.ofInt w initial).toNat) ∧
+      (∀ (M : SmtModel) (w : Nat) (x y : Term) (p q : BitVec w),
+        __smtx_model_eval M (__eo_to_smt x) = .Binary w p.toNat →
+        __smtx_model_eval M (__eo_to_smt y) = .Binary w q.toNat →
+        __smtx_model_eval M (__eo_to_smt (eoApp2 u x y)) = .Binary w (op.eval p q).toNat) := by
+  cases k <;> simp only [chainOp, Option.some.injEq, Prod.mk.injEq, reduceCtorEq] at h
+  all_goals
+    obtain ⟨rfl, rfl⟩ := h
+    refine ⟨_, rfl, ?_, ?_⟩
+    · intro M w
+      rw [toInt_ofInt_mod]
+      simp only [typedNilOfType]
+      change __smtx_model_eval M (SmtTerm.Binary _ _) = _
+      rw [evalBin]
+      all_goals
+        have hp : 0 < (2 : Int) ^ w := by positivity
+        have hmax : (-1 : Int) % 2 ^ w = 2 ^ w - 1 :=
+          Int.neg_emod_eq_sub_emod.trans (Int.emod_eq_of_lt (by omega) (by omega))
+        simp only [hmax, Int.zero_emod]
+    · intro M w x y p q hx hy
+      first
+      | change __smtx_model_eval M (.bvadd (__eo_to_smt x) (__eo_to_smt y)) = _
+      | change __smtx_model_eval M (.bvmul (__eo_to_smt x) (__eo_to_smt y)) = _
+      | change __smtx_model_eval M (.bvand (__eo_to_smt x) (__eo_to_smt y)) = _
+      | change __smtx_model_eval M (.bvor (__eo_to_smt x) (__eo_to_smt y)) = _
+      | change __smtx_model_eval M (.bvxor (__eo_to_smt x) (__eo_to_smt y)) = _
+      rw [__smtx_model_eval.eq_def]
+      simp only
+      rw [hx, hy]
+      first | exact evalBvAdd p q | exact evalBvMul p q | exact evalBvAnd p q | exact evalBvOr p q | exact evalBvXor p q
+
+private theorem evalConcatChain {M : SmtModel} (a : BVExpr.Assignment)
+    {xs : List Node} {es : List (Σ w, BVExpr w)}
+    (h : List.Forall₂ (fun x (e : Σ w, BVExpr w) =>
+      width? x = some e.1 ∧ __smtx_model_eval M x.toSmt = .Binary e.1 (e.2.eval a).toNat) xs es) :
+    __smtx_model_eval M (__eo_to_smt (eoRightAssocNil .concat (.Binary 0 0) (xs.map Node.toEo))) =
+      .Binary (concatWords es).1 ((concatWords es).2.eval a).toNat := by
+  induction h with
+  | nil => exact evalBin M 0 0
+  | @cons x e xs es hx hr ih =>
+    simp only [List.map_cons, eoRightAssocNil, concatWords, BVExpr.eval_append]
+    change __smtx_model_eval M (.concat x.toSmt
+      (__eo_to_smt (eoRightAssocNil .concat (.Binary 0 0) (xs.map Node.toEo)))) = _
+    rw [__smtx_model_eval.eq_def]
+    simp only
+    rw [hx.2, ih]
+    exact evalBvConcat _ _
+
+private theorem eval_cast {v w : Nat} (e : BVExpr v) (h : v = w) (a : BVExpr.Assignment) :
+    ((h ▸ e : BVExpr w).eval a).toNat = (e.eval a).toNat := by
+  subst w
   rfl
 
-private theorem evalBvAdd (M : SmtModel) (a b : SmtTerm) :
-    __smtx_model_eval M (.bvadd a b) =
-      __smtx_model_eval_bvadd (__smtx_model_eval M a) (__smtx_model_eval M b) := by
-  rw [__smtx_model_eval.eq_def]
+private theorem eval_negWord (a : BVExpr.Assignment) (e : BVExpr w) :
+    (negWord e).eval a = -(e.eval a) := by
+  simpa only [negWord, BVExpr.eval_bin, BVExpr.eval_const, BVExpr.eval_un, BVBinOp.eval_add,
+    BVUnOp.eval_not] using (BitVec.neg_eq_not_add (e.eval a)).symm
+
+private theorem firstRelated {β : Type} {P : Node → β → Prop} {cs : Array Node} {es : List β}
+    (hs : 2 ≤ cs.size) (h : List.Forall₂ P cs.toList es) : ∃ b, P cs[0] b := by
+  rcases cs with ⟨l⟩
+  cases l with
+  | nil => simp at hs
+  | cons x xs =>
+    cases h with
+    | @cons _ e _ _ hx _ => exact ⟨e, hx⟩
 
 private theorem word_sound {M : SmtModel} (hM : model_wf M) (inputs : Inputs) (w : Nat) (n : Node)
     (expr : BVExpr w) (h : word inputs w n = some expr) :
     width? n = some w ∧ __smtx_model_eval M n.toSmt = .Binary w (expr.eval (assignment M inputs.terms)).toNat := by
-  fun_induction word inputs w n generalizing expr
-  · cases h
-  · rename_i j p hw'
-    have hw : width? (Node.const (.bitVector j p)) = some w := by simpa using hw'
-    simp only [Option.some.injEq] at h
-    subst expr
+  fun_induction word inputs w n
+  case case2 w j p hwidth =>
+    have hw : width? (Node.const (.bitVector j p)) = some w := by simpa using hwidth
+    obtain rfl := Option.some.inj h
     obtain ⟨v, hv, hm⟩ := evalWord hM hw
     have hc : __smtx_model_eval M (Node.const (.bitVector j p)).toSmt = .Binary j p := by
       rw [smt_bin, evalBin]
@@ -223,45 +460,116 @@ private theorem word_sound {M : SmtModel} (hM : model_wf M) (inputs : Inputs) (w
     have hval := (SmtValue.Binary.inj hv).2
     subst v
     exact ⟨hw, by rw [hc, hv, BVExpr.eval_const, toInt_ofInt_mod, ← hm]⟩
-  · rename_i cs hcs hw iha ihb
-    cases ha : word inputs w cs[0] <;> simp [ha] at h
-    cases hb : word inputs w cs[1] <;> simp [hb] at h
-    subst expr
-    obtain ⟨haW, haV⟩ := iha _ ha
-    obtain ⟨_, hbV⟩ := ihb _ hb
-    have hcs' : cs = #[cs[0], cs[1]] := by
-      ext i hi hj
-      · simpa using hcs
-      · have : i = 0 ∨ i = 1 := by omega
-        rcases this with rfl | rfl <;> rfl
-    refine ⟨by simpa using hw, ?_⟩
-    rw [show Node.app (.kind .BITVECTOR_ADD) cs = Node.mkNode .BITVECTOR_ADD #[cs[0], cs[1]] from
-      congrArg (Node.app (.kind .BITVECTOR_ADD)) hcs',
-      smt_add _ _ haW, evalBvAdd, evalBvAdd, haV, hbV, evalBin]
-    simp [BVExpr.eval_bin, __smtx_model_eval_bvadd, native_zplus, native_mod_total, native_int_pow2,
-      native_zexp_total, BitVec.toNat_add, show ¬ (w : Int) < 0 by omega]
-  · cases h
-  · rename_i n _ _ _
-    have hw : width? n = some w := by
-      simpa using (show ¬(width? n != some w) = true from by assumption)
-    unfold inputExpr at h
+  case case3 w is cs hi hc lo high hwidth ih =>
+    obtain ⟨v, hv, h⟩ := Option.bind_eq_some_iff.1 h
     split at h
-    next i hi =>
-      split at h
-      next hterm =>
-        injection h with hExpr
-        subst expr
-        obtain ⟨p, hp, hm⟩ := evalWord hM hw
-        refine ⟨hw, ?_⟩
-        rw [hp, BVExpr.eval_var, assignment_get, hterm]
-        have hpak : packed M n = ⟨BitVec.ofInt w p⟩ := by
-          unfold packed
-          rw [hw]
-          simp [hp]
-        rw [show (some n).getD Node.mkFalse = n from rfl, hpak]
-        rw [BitVec.truncate_eq_setWidth, BitVec.setWidth_eq, toInt_ofInt_mod, ← hm]
-      next => cases h
+    next hcheck =>
+      simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hcheck
+      obtain ⟨e, he, h⟩ := Option.bind_eq_some_iff.1 h
+      obtain rfl := Option.some.inj h
+      refine ⟨by simpa using hwidth, ?_⟩
+      have hto : (Node.app (.indexed .BITVECTOR_EXTRACT is) cs).toSmt =
+          .extract (.Numeral is[0]) (.Numeral is[1]) cs[0].toSmt := by
+        rw [show Node.app (.indexed .BITVECTOR_EXTRACT is) cs =
+          Node.app (.indexed .BITVECTOR_EXTRACT #[is[0], is[1]]) #[cs[0]] from
+            congrArg₂ Node.app (congrArg (Op.indexed .BITVECTOR_EXTRACT) (array_two is hi)) (array_one cs hc)]
+        unfold Node.toSmt
+        rw [Node.toEo_app]
+        simp [Op.eoShape, indexedEoShape, AppShape.toEo, Arity.accepts]
+        rfl
+      rw [hto, __smtx_model_eval.eq_def]
+      simp only [__smtx_model_eval, (ih v e he).2, BVExpr.eval_extract]
+      exact evalBvExtract _ _ _ _ hcheck.1.1.1 (by omega)
     next => cases h
+  case case6 w cs hc hwidth ih =>
+    obtain ⟨e, he, h⟩ := Option.bind_eq_some_iff.1 h
+    obtain rfl := Option.some.inj h
+    refine ⟨by simpa using hwidth, ?_⟩
+    have hto : (Node.app (.kind .BITVECTOR_NOT) cs).toSmt = .bvnot cs[0].toSmt := by
+      rw [congrArg (Node.app (.kind .BITVECTOR_NOT)) (array_one cs hc)]
+      unfold Node.toSmt
+      rw [Node.toEo_app]
+      simp [Op.eoShape, Kind.eoShape, AppShape.toEo, Arity.accepts]
+      rfl
+    rw [hto, __smtx_model_eval.eq_def]
+    simp only [(ih e he).2, BVExpr.eval_un, BVUnOp.eval_not]
+    exact evalBvNot _
+  case case8 w cs hc hwidth ih =>
+    obtain ⟨e, he, h⟩ := Option.bind_eq_some_iff.1 h
+    obtain rfl := Option.some.inj h
+    refine ⟨by simpa using hwidth, ?_⟩
+    have hto : (Node.app (.kind .BITVECTOR_NEG) cs).toSmt = .bvneg cs[0].toSmt := by
+      rw [congrArg (Node.app (.kind .BITVECTOR_NEG)) (array_one cs hc)]
+      unfold Node.toSmt
+      rw [Node.toEo_app]
+      simp [Op.eoShape, Kind.eoShape, AppShape.toEo, Arity.accepts]
+      rfl
+    rw [hto, __smtx_model_eval.eq_def]
+    simp only [(ih e he).2, eval_negWord]
+    exact evalBvNeg _
+  case case10 w cs hc hwidth ihx ihy =>
+    obtain ⟨e, he, h⟩ := Option.bind_eq_some_iff.1 h
+    obtain ⟨f, hf, h⟩ := Option.bind_eq_some_iff.1 h
+    obtain rfl := Option.some.inj h
+    refine ⟨by simpa using hwidth, ?_⟩
+    have hto : (Node.app (.kind .BITVECTOR_SUB) cs).toSmt = .bvsub cs[0].toSmt cs[1].toSmt := by
+      rw [congrArg (Node.app (.kind .BITVECTOR_SUB)) (array_two cs hc)]
+      unfold Node.toSmt
+      rw [Node.toEo_app]
+      simp [Op.eoShape, Kind.eoShape, AppShape.toEo, Arity.accepts]
+      rfl
+    rw [hto, __smtx_model_eval.eq_def]
+    simp only [(ihx e he).2, (ihy f hf).2, __smtx_model_eval_bvsub,
+      BVExpr.eval_bin, BVBinOp.eval_add, eval_negWord, evalBvNeg, evalBvAdd]
+  case case13 w cs hc hwidth ih =>
+    obtain ⟨es, hes, h⟩ := Option.bind_eq_some_iff.1 h
+    have rel := mapM_rel (fun x : {x // x ∈ cs} => x.val)
+      (P := fun x (e : Σ v, BVExpr v) =>
+        width? x = some e.1 ∧
+          __smtx_model_eval M x.toSmt = .Binary e.1 (e.2.eval (assignment M inputs.terms)).toNat)
+      (fun x e (he : (do
+        let v ← width? x.val
+        return ⟨v, ← word inputs v x.val⟩) = some e) => by
+        obtain ⟨v, hv, he⟩ := Option.bind_eq_some_iff.1 he
+        obtain ⟨y, hy, he⟩ := Option.bind_eq_some_iff.1 he
+        obtain rfl := Option.some.inj he
+        exact ih x.val x.property v y hy) hes
+    rw [Array.toList_attach, List.attachWith_map_subtype_val] at rel
+    obtain ⟨first, hfirst⟩ := firstRelated (by omega) rel
+    have he := evalConcatChain (assignment M inputs.terms) rel
+    dsimp only at h
+    split at h
+    next hw =>
+      obtain rfl := Option.some.inj h
+      refine ⟨by simpa using hwidth, ?_⟩
+      unfold Node.toSmt
+      rw [toEo_chain cs (by omega) (op := .concat) rfl, Node.typedNil_eq, Node.termTy_toEo,
+        show cs[0].smtType = .BitVec first.1 from width_type hfirst.1, typedNilOfType, eval_cast, he]
+      exact congrArg (fun v : Nat =>
+        SmtValue.Binary v ((concatWords es).2.eval (assignment M inputs.terms)).toNat) hw
+    next => cases h
+  case case15 w cs k _ _ _ _ op nil hop hc hwidth ih =>
+    obtain ⟨es, hes, h⟩ := Option.bind_eq_some_iff.1 h
+    obtain rfl := Option.some.inj h
+    obtain ⟨u, hu, hnil, hstep⟩ := chainSpec hop
+    have rel := mapM_rel (fun x : {x // x ∈ cs} => x.val)
+      (P := fun x e => width? x = some w ∧ __smtx_model_eval M x.toSmt =
+        .Binary w (BVExpr.eval (assignment M inputs.terms) e).toNat)
+      (fun x e (he : word inputs w x.val = some e) => ih x.val x.property e he) hes
+    rw [Array.toList_attach, List.attachWith_map_subtype_val] at rel
+    refine ⟨by simpa using hwidth, ?_⟩
+    obtain ⟨_, hf⟩ := firstRelated (by omega) rel
+    have hfirst : cs[0].smtType = .BitVec w := width_type hf.1
+    unfold Node.toSmt
+    rw [toEo_chain cs (by omega) hu, Node.typedNil_eq, Node.termTy_toEo, hfirst]
+    exact evalChain (assignment M inputs.terms) u op _ _ (hnil M w) (hstep M w) rel
+  case case16 w cs k _ _ _ _ hop hwidth =>
+    have hw : width? (.app (.kind k) cs) = some w := by simpa using hwidth
+    exact ⟨hw, input_sound hM inputs hw h⟩
+  case case17 w n hwidth _ _ _ =>
+    have hw : width? n = some w := by simpa using hwidth
+    exact ⟨hw, input_sound hM inputs hw h⟩
+  all_goals cases h
 
 private theorem predicate_sound {M : SmtModel} (hM : model_wf M) (inputs : Inputs) (n : Node)
     (e : BVLogicalExpr) (h : predicate inputs n = some e) :

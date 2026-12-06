@@ -38,22 +38,73 @@ def inputExpr (inputs : Inputs) (w : Nat) (n : Node) : Option (BVExpr w) :=
   | some i => if inputs.terms[i]? = some n then some (.var i) else none
   | none => none
 
+/-- The right-associated word operations and the identities at the end of
+their chains. -/
+def chainOp : Kind → Option (BVBinOp × Int)
+  | .BITVECTOR_ADD => some (.add, 0)
+  | .BITVECTOR_MULT => some (.mul, 1)
+  | .BITVECTOR_AND => some (.and, -1)
+  | .BITVECTOR_OR => some (.or, 0)
+  | .BITVECTOR_XOR => some (.xor, 0)
+  | _ => none
+
+def concatWords : List (Σ w, BVExpr w) → Σ w, BVExpr w
+  | [] => ⟨0, .const 0⟩
+  | x :: xs =>
+    let rest := concatWords xs
+    ⟨x.1 + rest.1, .append x.2 rest.2 rfl⟩
+
+def negWord (x : BVExpr w) : BVExpr w := .bin (.un .not x) .add (.const (BitVec.ofNat w 1))
+
 /-- Compile the supported word operations, sharing all other word terms as
 inputs. Their bits denote extracts of the terms themselves. -/
 def word (inputs : Inputs) (w : Nat) (n : Node) : Option (BVExpr w) :=
   if width? n != some w then none else
   match n with
   | .const (.bitVector _ value) => some (.const (BitVec.ofInt w value))
-  | .app (.kind .BITVECTOR_ADD) cs =>
-    if h : cs.size = 2 then
-      return .bin (← word inputs w cs[0]) .add (← word inputs w cs[1])
+  | .app (.indexed .BITVECTOR_EXTRACT is) cs => do
+    if hi : is.size = 2 then
+      if hc : cs.size = 1 then
+        let lo := is[1]
+        let hi := is[0]
+        let v ← width? cs[0]
+        if 0 ≤ lo && lo ≤ hi && hi.toNat < v && w == hi.toNat + 1 - lo.toNat then
+          return .extract lo.toNat w (← word inputs v cs[0])
+        else none
+      else none
     else none
+  | .app (.kind k) cs =>
+    match k with
+    | .BITVECTOR_NOT =>
+      if h : cs.size = 1 then return .un .not (← word inputs w cs[0]) else none
+    | .BITVECTOR_NEG =>
+      if h : cs.size = 1 then return negWord (← word inputs w cs[0]) else none
+    | .BITVECTOR_SUB =>
+      if h : cs.size = 2 then
+        return .bin (← word inputs w cs[0]) .add (negWord (← word inputs w cs[1]))
+      else none
+    | .BITVECTOR_CONCAT => do
+      if cs.size < 2 then none else
+      let es ← cs.attach.toList.mapM fun ⟨x, _⟩ => do
+        let v ← width? x
+        return ⟨v, ← word inputs v x⟩
+      let e := concatWords es
+      if h : e.1 = w then return h ▸ e.2 else none
+    | k =>
+      match chainOp k with
+      | some (op, nil) => do
+        if cs.size < 2 then none else
+        let es ← cs.attach.toList.mapM fun ⟨x, _⟩ => word inputs w x
+        return es.foldr (fun x y => .bin x op y) (.const (BitVec.ofInt w nil))
+      | none => inputExpr inputs w n
   | _ => inputExpr inputs w n
 termination_by sizeOf n
 decreasing_by
   all_goals simp_wf
-  all_goals first | (have := Array.sizeOf_getElem cs 0 (by omega); omega) |
-                    (have := Array.sizeOf_getElem cs 1 (by omega); omega)
+  all_goals first
+    | (have := Array.sizeOf_getElem cs 0 (by omega); omega)
+    | (have := Array.sizeOf_getElem cs 1 (by omega); omega)
+    | (have := Array.sizeOf_lt_of_mem ‹_ ∈ _›; omega)
 
 def comparison (k : Kind) : Option BVBinPred :=
   if k = .EQUAL then some .eq else if k = .BITVECTOR_ULT then some .ult else none
@@ -72,7 +123,13 @@ def predicate (inputs : Inputs) (n : Node) : Option BVLogicalExpr :=
 partial def collect (s : Inputs) (n : Node) : Inputs :=
   match n with
   | .const (.bitVector ..) => s
-  | .app (.kind .BITVECTOR_ADD) #[a, b] => collect (collect s a) b
+  | .app (.indexed .BITVECTOR_EXTRACT #[_, _]) #[x] => collect s x
+  | .app (.kind k) cs =>
+    if (chainOp k).isSome || k == .BITVECTOR_CONCAT ||
+        ((k == .BITVECTOR_NOT || k == .BITVECTOR_NEG) && cs.size == 1) ||
+        (k == .BITVECTOR_SUB && cs.size == 2) then
+      cs.foldl collect s
+    else s.add n
   | _ => s.add n
 
 def collectAtom (s : Inputs) (n : Node) : Inputs :=
