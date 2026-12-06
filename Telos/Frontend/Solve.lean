@@ -349,7 +349,8 @@ def solveScriptWith {α : Type} (finish : PreparedAssertions → Solver.Result �
   -- a `sat` stands only if its model satisfies the input assertions
   let r := if r.answer != .sat then r else
     let M := answerModel r as pre u.finiteModelFind
-    if acceptsPrepared M as pre u.finiteModelFind || ((u.mbqi || u.fmfBound) && satisfiesMbqi M as) then
+    if acceptsPrepared M as pre u.finiteModelFind ||
+        ((u.mbqi || u.fmfBound || Mbqi.hasBvBinder as) && satisfiesMbqi M as) then
       { r with model := some M }
     else rejectModel r (rejectionWhy sc.dtNames r M as out)
   return finish pre r

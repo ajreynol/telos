@@ -376,6 +376,15 @@ def varElim (rw : (m : Node) → Rw m) (n : Node) : Option (Rw n) := do
   let d := disjuncts[i]!
   let rest := disjuncts.eraseIdx! i
   let lit := notNode (eqNode x t)
+  -- NNF moves a negation into a Boolean equality. Reverse that step in
+  -- either orientation before passing the literal to quant-var-elim-eq.
+  let undoBoolNnf (m : Node) : Option (Rw m) :=
+    (byTemplateRev .boolNotEqElim1 [x, t] m).orElse fun _ =>
+      (byTemplateRev .boolNotEqElim2 [x, t] m).orElse fun _ => do
+        let .app (.kind .NOT) #[a] := t | none
+        if m != eqNode x a then none else
+          let r ← Rw.congrArg m 1 (byTemplateRev .boolDoubleNotElim [a])
+          r.next? (byTemplateRev .boolNotEqElim2 [x, t])
   -- the disjunct, written `(not (= x t))`
   let normLit (m : Node) : Option (Rw m) :=
     if m == lit then some (Rw.id m)
@@ -388,6 +397,11 @@ def varElim (rw : (m : Node) → Rw m) (n : Node) : Option (Rw n) := do
         |>.filter fun _ => l.getKind == .EQUAL
       | .bv a r, #[_] =>
         Rw.congrArg m 0 fun l => if h : l = a then some (h ▸ r) else none
+      | .rewrite, _ =>
+        let direct := if m.getKind == .EQUAL && x.typeHint == some .boolean then
+          (undoBoolNnf m).orElse fun _ => (byRule "eq-symm" m).bind (·.next? undoBoolNnf)
+        else none
+        direct.orElse fun _ => Proof.reverse m (rw lit)
       | _, _ => Proof.reverse m (rw lit)
   -- the inner `(forall (x) F)` to `F` without `x`
   let elim (q : Node) : Option (Rw q) := do

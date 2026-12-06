@@ -157,7 +157,8 @@ theorem solveScript_sat (sc : Script) (u : UserOptions) (ee pp wp co vs te ev : 
         let pre := prepareAssertions as opts pp o wp
         let M := answerModel r0 as pre u.finiteModelFind
         (if r0.answer != .sat then r0 else
-          if acceptsPrepared M as pre u.finiteModelFind || ((u.mbqi || u.fmfBound) && Solver.satisfiesMbqi M as) then
+          if acceptsPrepared M as pre u.finiteModelFind ||
+              ((u.mbqi || u.fmfBound || Solver.Mbqi.hasBvBinder as) && Solver.satisfiesMbqi M as) then
             { r0 with model := some M } else rejectModel r0 w).answer = .sat →
           ∃ M, model_wf M ∧ TrueIn M (inputNode as).toEo := by
       dsimp only

@@ -1877,16 +1877,17 @@ binder at quantifier conflict effort. Its certificate uses
 `quant_var_reordering` when the split binder comes later and `quant-dt-split`.
 
 `--mbqi` checks candidate models at the quantifiers engine's model effort
-during last call. For universal formulas with Boolean, integer and real
-binders, it substitutes the candidate's constants and function tables and
-solves the ground counterexample query. The subsolver handles Boolean logic
-and linear integer and real arithmetic. A counterexample produces a certified
-`QUANTIFIERS_INST_MBQI` instance. For `sat`, the model checker can validate a
-universal input assertion with a checked refutation of its counterexample
-query. `TelosProofs/Solver/Mbqi.lean` proves that this refutation validates the
-original assertion in the candidate model. CEGQI defaults off with MBQI and
-can still be set explicitly. MBQI enumeration and nested quantifier bodies
-are outside this port.
+during last call. For universal formulas with Boolean, arithmetic and
+bit-vector binders, it substitutes the candidate's constants and function
+tables and solves the ground counterexample query. The subsolver handles
+Boolean logic, linear integer and real arithmetic, and bit-vectors. A
+counterexample produces a certified `QUANTIFIERS_INST_MBQI` instance. The
+model checker also uses checked refutations of these queries for universal
+conjuncts in a final candidate, including bit-vector candidates from CEGQI.
+`TelosProofs/Solver/Mbqi.lean` proves that each refutation validates its
+conjunct in the candidate model. CEGQI defaults off with MBQI and can still
+be set explicitly. MBQI enumeration and nested quantifier bodies are outside
+this port.
 
 Certificates: an instance is `instantiate` (with the rewriting of the
 instance, when the instantiation manager rewrites it), a skolemization

@@ -13,15 +13,17 @@ namespace Telos.Solver.Mbqi
 open Smtm SmtEval
 
 def scalarType (T : TypeNode) : Bool :=
-  T == .boolean || T == .integer || T == .real
+  T == .boolean || T == .integer || T == .real || T.isBitVector
 
-def scalarSmtType (T : SmtType) : Bool :=
-  T == .Bool || T == .Int || T == .Real
+def scalarSmtType : SmtType → Bool
+  | .Bool | .Int | .Real | .BitVec _ => true
+  | _ => false
 
 def scalarNode : MVal → Option Node
   | .bool b => some (Node.mkBool b)
   | .int i => some (.const (.integer i))
   | .rat q => some (.const (.rational q))
+  | .bv w v _ => some (.const (.bitVector w v))
   | _ => none
 
 def tableCases (compile : MVal → Option Node) (a d : Node) : List (MVal × MVal) → Option Node
@@ -48,7 +50,11 @@ abbrev Binding := (native_String × SmtType) × Node
 def supported (k : Kind) : Bool :=
   match k with
   | .NOT | .AND | .OR | .IMPLIES | .XOR | .ITE | .EQUAL
-  | .ADD | .MULT | .SUB | .NEG | .TO_REAL | .LT | .LEQ | .GT | .GEQ => true
+  | .ADD | .MULT | .SUB | .NEG | .TO_REAL | .LT | .LEQ | .GT | .GEQ
+  | .BITVECTOR_ADD | .BITVECTOR_MULT | .BITVECTOR_SUB | .BITVECTOR_NEG
+  | .BITVECTOR_AND | .BITVECTOR_OR | .BITVECTOR_XOR | .BITVECTOR_NOT | .BITVECTOR_CONCAT
+  | .BITVECTOR_SHL | .BITVECTOR_LSHR | .BITVECTOR_ASHR | .BITVECTOR_UDIV | .BITVECTOR_UREM
+  | .BITVECTOR_ULT | .BITVECTOR_SLT => true
   | _ => false
 
 def scalarPreserving (t : Node) (compiled : Option Node) : Option Node := do
@@ -68,6 +74,7 @@ def specializeStep (M : Model) (bs : List Binding) (visit : Node → Option Node
   | .const (.boolean b) => some (Node.mkBool b)
   | .const (.integer i) => some (.const (.integer i))
   | .const (.rational q) => some (.const (.rational q))
+  | .const (.bitVector w v) => some (.const (.bitVector w v))
   | .boundVar x T => (bs.find? (·.1 == (native_string_lit x, tyS T))).map (·.2)
   | .var x T => (M.const x T).bind scalarNode
   | .app (.node k f) cs =>
@@ -83,6 +90,11 @@ def specializeStep (M : Model) (bs : List Binding) (visit : Node → Option Node
     else if !supported k then none else
       let cs' ← cs.toList.mapM visit
       return Node.mkNode k cs'.toArray
+  | .app (.indexed .BITVECTOR_EXTRACT is) cs => do
+    let [hi, lo] := is.toList | none
+    let [a] := cs.toList | none
+    let a ← visit a
+    return .app (.indexed .BITVECTOR_EXTRACT #[hi, lo]) #[a]
   | _ => none
 
 def specialize (M : Model) (bs : List Binding) : Nat → Node → Option Node
@@ -114,6 +126,31 @@ def query (M : Model) (q : Node) : Option Query := do
       let p ← specialize M bs.reverse Model.fuel body
       if p.smtTypeF != .Bool then none else
         return { vars := (bs.map (·.2)).toArray, formula := Node.notNode p }
+
+/-- A final candidate with bit-vector universal conjuncts can use the ground
+counterexample checker even when MBQI is disabled during search. -/
+def hasBvBinder (as : List Node) : Bool :=
+  as.any fun a => a.conjuncts.any fun
+    | .app (.kind .FORALL) #[.app (.kind .BOUND_VAR_LIST) vs, _] =>
+      vs.any fun v => v.typeHint.any TypeNode.isBitVector
+    | _ => false
+
+/-- The arithmetic and bit-vector theories used by a specialized query. -/
+def groundTheories (q : Node) : Bool × Bool := Id.run do
+  let mut arith := false
+  let mut bv := false
+  let mut pending := #[q]
+  let mut seen : Std.HashSet Key := {}
+  while !pending.isEmpty && !(arith && bv) do
+    let t := pending.back!
+    pending := pending.pop
+    if seen.contains ⟨t⟩ then continue
+    seen := seen.insert ⟨t⟩
+    arith := arith || t.getKind.theoryId == .THEORY_ARITH ||
+      t.typeHint == some .integer || t.typeHint == some .real
+    bv := bv || t.getKind.theoryId == .THEORY_BV || t.typeHint.any TypeNode.isBitVector
+    pending := pending ++ t.getChildren
+  return (arith, bv)
 
 inductive Answer where
   | unknown

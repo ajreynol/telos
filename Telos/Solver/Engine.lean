@@ -949,12 +949,11 @@ def bvModelOfAssignment (e : State) (assignment : Array Sat.LBool) : Array (Node
     if h : v < 2 ^ w then some (t, .bv w v h) else none
 
 /-- The values of the model of the engine's state, made once. -/
-def modelThunk (s : State) (assignment : Array Sat.LBool := #[]) :
+def modelThunk (s : State) (bv : Thunk (Array (Node × MVal)) := Thunk.pure #[]) :
     Thunk (Std.HashMap Nat MVal × Std.HashMap Key Rat) :=
   Thunk.mk fun _ =>
     let arith := Arith.modelValues s.arith
-    let bv := if assignment.isEmpty then #[] else bvModelOfAssignment s assignment
-    (classValues s.ee arith (bv := bv), arith.foldl (fun m (t, q) => m.insert ⟨t⟩ q) {})
+    (classValues s.ee arith (bv := bv.get), arith.foldl (fun m (t, q) => m.insert ⟨t⟩ q) {})
 
 /-- The proof of an `ARITH_EQUIV_ATOM` lemma `(= lit atom)`, two equalities
 with the same normal form (`rewriter::normalizeEquality`, certified by
@@ -1394,7 +1393,8 @@ def quantCtx (assignment : Array Sat.LBool := #[]) : EngineM Quant.Ctx := do
       j := ee.enodes[j]!.next
       if j == i then break
     return out
-  let model := modelThunk s assignment
+  let bv := Thunk.mk fun _ => if assignment.isEmpty then #[] else bvModelOfAssignment s assignment
+  let model := modelThunk s bv
   let value (t : Node) : Option MVal := modelEval ee model.get.1 model.get.2 t
   let finiteModel := if c.finiteModelFind && c.satMode then some <| Thunk.mk fun _ =>
     let vals := classValues ee #[] true
@@ -1408,7 +1408,7 @@ def quantCtx (assignment : Array Sat.LBool := #[]) : EngineM Quant.Ctx := do
   let candidate := if c.satMode && (c.fmfBound || c.mbqi.isSome) then some <| Thunk.mk fun _ =>
     let inputs := s.asserted.toList
     buildModel ee (relevantTerms s.asserted) (freeConsts inputs) [] inputs
-      (Arith.modelValues s.arith) s.asserted
+      (Arith.modelValues s.arith) s.asserted bv.get
     else none
   let mbqi := c.mbqi.bind fun solve => candidate.map fun candidate =>
     fun q => match Mbqi.query candidate.get q with

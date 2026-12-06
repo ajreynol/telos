@@ -26,6 +26,11 @@ private noncomputable abbrev value (N : SmtModel) (t : Node) : SmtValue := __smt
 
 /-! ## Evaluation of specialized function tables -/
 
+private theorem evalBvLiteral (N : SmtModel) (w v : Int) :
+    value N (.const (.bitVector w v)) = .Binary w v := by
+  simp only [value, Node.toSmt, Node.toEo, Const.toEo, __eo_to_smt]
+  rw [__smtx_model_eval.eq_def]
+
 private theorem scalarNode_value (N : SmtModel) {v : MVal} {t : Node}
     (h : scalarNode v = some t) : value N t = toVal v := by
   cases v <;> simp only [scalarNode, Option.some.injEq, reduceCtorEq] at h
@@ -35,6 +40,8 @@ private theorem scalarNode_value (N : SmtModel) {v : MVal} {t : Node}
     simpa [value, Node.toSmt, Node.toEo, Const.toEo, toVal] using eval_numeral_term N _
   · subst t
     simpa [value, Node.toSmt, Node.toEo, Const.toEo, toVal, native_rat_to_real] using eval_rational_term N _
+  · subst t
+    exact evalBvLiteral N _ _
 
 private theorem scalarNode_notRe {v : MVal} {t : Node} (h : scalarNode v = some t) :
     ∀ r, toVal v ≠ .RegLan r := by
@@ -243,6 +250,18 @@ private theorem nilArithmetic (N Q : SmtModel) (op : UserOp) (ho : op = .plus �
   rcases ho with rfl | rfl <;> cases __smtx_typeof (__eo_to_smt y.toEo) <;>
     simp [typedNilOfType, __eo_to_smt, eval_numeral_term, eval_rational_term, __smtx_model_eval.eq_def]
 
+private theorem nilBitVec (N Q : SmtModel) (op : UserOp)
+    (ho : op = .bvadd ∨ op = .bvmul ∨ op = .bvand ∨ op = .bvor ∨ op = .bvxor ∨ op = .concat)
+    (x y : Node) (ht : x.smtTypeF = y.smtTypeF) :
+    __smtx_model_eval N (__eo_to_smt (Nil.typed.eval op x.toEo)) =
+      __smtx_model_eval Q (__eo_to_smt (Nil.typed.eval op y.toEo)) := by
+  rw [Node.smtTypeF_eq, Node.smtTypeF_eq] at ht
+  change __smtx_typeof (__eo_to_smt x.toEo) = __smtx_typeof (__eo_to_smt y.toEo) at ht
+  simp only [Nil.eval, typedNil, ht]
+  rcases ho with rfl | rfl | rfl | rfl | rfl | rfl <;>
+    cases __smtx_typeof (__eo_to_smt y.toEo) <;>
+    simp [typedNilOfType, __eo_to_smt, __smtx_model_eval.eq_def]
+
 private theorem supportedCongr (N Q : SmtModel) {k : Kind} {xs ys : List Node}
     (hk : supported k = true) (h : List.Forall₂ (Related N Q) xs ys) :
     value N (Node.mkNode k xs.toArray) = value Q (Node.mkNode k ys.toArray) := by
@@ -271,10 +290,45 @@ private theorem supportedCongr (N Q : SmtModel) {k : Kind} {xs ys : List Node}
   case' MULT =>
     refine chainKindCongr N Q rfl __smtx_model_eval_mult ?_
       (nilArithmetic N Q _ (Or.inr rfl)) h
+  case' BITVECTOR_NEG => refine unaryCongr N Q rfl __smtx_model_eval_bvneg ?_ h
+  case' BITVECTOR_NOT => refine unaryCongr N Q rfl __smtx_model_eval_bvnot ?_ h
+  case' BITVECTOR_SUB => refine binaryCongr N Q rfl __smtx_model_eval_bvsub ?_ h
+  case' BITVECTOR_SHL => refine binaryCongr N Q rfl __smtx_model_eval_bvshl ?_ h
+  case' BITVECTOR_LSHR => refine binaryCongr N Q rfl __smtx_model_eval_bvlshr ?_ h
+  case' BITVECTOR_ASHR => refine binaryCongr N Q rfl __smtx_model_eval_bvashr ?_ h
+  case' BITVECTOR_UDIV => refine binaryCongr N Q rfl __smtx_model_eval_bvudiv ?_ h
+  case' BITVECTOR_UREM => refine binaryCongr N Q rfl __smtx_model_eval_bvurem ?_ h
+  case' BITVECTOR_ULT => refine binaryCongr N Q rfl __smtx_model_eval_bvult ?_ h
+  case' BITVECTOR_SLT => refine binaryCongr N Q rfl __smtx_model_eval_bvslt ?_ h
+  case' BITVECTOR_ADD =>
+    refine chainKindCongr N Q rfl __smtx_model_eval_bvadd ?_ (nilBitVec N Q _ (by simp)) h
+  case' BITVECTOR_MULT =>
+    refine chainKindCongr N Q rfl __smtx_model_eval_bvmul ?_ (nilBitVec N Q _ (by simp)) h
+  case' BITVECTOR_AND =>
+    refine chainKindCongr N Q rfl __smtx_model_eval_bvand ?_ (nilBitVec N Q _ (by simp)) h
+  case' BITVECTOR_OR =>
+    refine chainKindCongr N Q rfl __smtx_model_eval_bvor ?_ (nilBitVec N Q _ (by simp)) h
+  case' BITVECTOR_XOR =>
+    refine chainKindCongr N Q rfl __smtx_model_eval_bvxor ?_ (nilBitVec N Q _ (by simp)) h
+  case' BITVECTOR_CONCAT =>
+    refine chainKindCongr N Q rfl __smtx_model_eval_concat ?_ (nilBitVec N Q _ (by simp)) h
   all_goals
     intros
     simp only [eoApp1, eoApp2, __eo_to_smt]
     rw [__smtx_model_eval.eq_def] <;> rfl
+
+private theorem extractCongr (N Q : SmtModel) (hi lo : Int) (a b : Node)
+    (h : value N a = value Q b) :
+    value N (.app (.indexed .BITVECTOR_EXTRACT #[hi, lo]) #[a]) =
+      value Q (.app (.indexed .BITVECTOR_EXTRACT #[hi, lo]) #[b]) := by
+  have trans (t : Node) : (Node.app (.indexed .BITVECTOR_EXTRACT #[hi, lo]) #[t]).toSmt =
+      .extract (.Numeral hi) (.Numeral lo) t.toSmt := by
+    rw [Node.toSmt, Node.toEo_app]
+    rfl
+  unfold value at *
+  rw [trans, trans, __smtx_model_eval.eq_def, __smtx_model_eval.eq_def]
+  simp only [__smtx_model_eval]
+  rw [h]
 
 private theorem scalarPreserving_some {t u : Node} {r : Option Node}
     (h : scalarPreserving t r = some u) :
@@ -435,6 +489,7 @@ private theorem specialize_sound [LogosFacts] (M : Model) (N Q : SmtModel) (bs :
           (eval_numeral_term N _).trans (eval_numeral_term Q _).symm
       · simpa [value, Node.toSmt, Node.toEo, Const.toEo] using
           (eval_rational_term N _).trans (eval_rational_term Q _).symm
+      · exact (evalBvLiteral N _ _).trans (evalBvLiteral Q _ _).symm
     | var x T =>
       simp only [specializeStep] at hstep
       obtain ⟨v, hv, hp⟩ := Option.bind_eq_some_iff.1 hstep
@@ -463,7 +518,23 @@ private theorem specialize_sound [LogosFacts] (M : Model) (N Q : SmtModel) (bs :
           have hr := mapM_rel (fun a b h => (visitSound a b h).1) ha
           have hok : supported k = true := by cases e : supported k <;> simp_all
           simpa only [Array.toArray_toList, Node.mkNode] using supportedCongr N Q hok hr
-      | indexed _ _ => cases hstep
+      | indexed k is =>
+        cases k <;> try cases hstep
+        case BITVECTOR_EXTRACT =>
+          simp only [specializeStep] at hstep
+          split at hstep
+          · rename_i hi lo his
+            split at hstep
+            · rename_i a hcs
+              have his' : is = #[hi, lo] := Array.toList_inj.1 his
+              have hcs' : cs = #[a] := Array.toList_inj.1 hcs
+              subst is cs
+              obtain ⟨b, hb', hp⟩ := Option.bind_eq_some_iff.1 hstep
+              change some (Node.app (.indexed .BITVECTOR_EXTRACT #[hi, lo]) #[b]) = some p at hp
+              cases hp
+              exact extractCongr N Q _ _ _ _ (visitSound _ _ hb').1.2
+            · cases hstep
+          · cases hstep
       | node k f =>
         simp only [specializeStep] at hstep
         change (if k != .APPLY_UF || cs.isEmpty then none else _) = some p at hstep
@@ -774,25 +845,20 @@ private theorem query_sound [LogosFacts] {M : Model} {a : Node} {q : Query}
 universal in the same model. -/
 theorem satisfiesMbqi_sound [LogosFacts] {M : Model} {as : List Node} (h : satisfiesMbqi M as = true) :
     model_wf (toSmtModel M) ∧ TrueIn (toSmtModel M) (Preprocess.inputNode as).toEo := by
-  simp only [satisfiesMbqi, Bool.and_eq_true, List.all_eq_true] at h
-  obtain ⟨⟨hc, ht⟩, he⟩ := h
+  simp only [satisfiesMbqi, Bool.and_eq_true, List.all_eq_true, beq_iff_eq] at h
+  obtain ⟨⟨⟨⟨hc, ht⟩, hshape⟩, htype⟩, he⟩ := h
   have hM := toSmtModel_wf hc ht
-  refine ⟨hM, ?_⟩
-  unfold Preprocess.inputNode Node.mkNode
-  rw [toEo_and _ (by simp)]
-  apply eval_andChain_true_in
-  intro x hx
-  obtain ⟨a, ha, rfl⟩ := List.mem_map.1 hx
-  rcases (by simpa using ha : a ∈ as ∨ a = Node.mkTrue) with ha | rfl
-  · have h := he a ha
-    rw [Bool.or_eq_true] at h
-    rcases h with hs | hs
-    · exact satisfies_mem hs _ (by simp)
-    · cases hq : query M a with
-      | none => simp [hq] at hs
-      | some q =>
-        have hu : (mbqiSubsolve q.formula).answer = .unsat := by simpa [hq] using hs
-        exact query_sound hq hu hM
-  · exact evalsTo_const _ true
+  rw [Node.smtTypeF_eq] at htype
+  refine ⟨hM, ((conjuncts_sem _ hshape).2 htype _ hM).2 ?_⟩
+  intro a ha
+  have h := he a ha
+  rw [Bool.or_eq_true] at h
+  rcases h with hs | hs
+  · exact satisfies_mem hs _ (by simp)
+  · cases hq : query M a with
+    | none => simp [hq] at hs
+    | some q =>
+      have hu : (mbqiSubsolve q.formula).answer = .unsat := by simpa [hq] using hs
+      exact query_sound hq hu hM
 
 end Telos.Solver.Mbqi
