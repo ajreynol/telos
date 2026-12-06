@@ -2,6 +2,7 @@ import Telos.Core.PolyNorm
 import Telos.Core.Template
 import Telos.Core.AciNorm
 import Telos.Core.LenConcat
+import Telos.Core.DeMorgan
 import Telos.Core.ReIncl
 import Telos.Core.EvalConst
 import Telos.Core.ArithRed
@@ -51,6 +52,8 @@ inductive StaticProc where
   /-- The length of `(str.++ a b cs…)`, by `str_len_concat_rec`
   (`Telos/Core/LenConcat.lean`). -/
   | lenConcat (a b : Node) (cs : List Node)
+  /-- The first De Morgan step for a negated conjunction or disjunction. -/
+  | deMorgan (conj : Bool) (a b : Node) (cs : List Node)
   /-- `(re.inter r (re.comp s))` to `re.none` by `re_inter_inclusion`, or
   `(re.union r (re.comp s))` to `(re.* re.allchar)` by `re_union_inclusion`
   (`Telos/Core/ReIncl.lean`). -/
@@ -180,6 +183,7 @@ def StaticProc.Ok : StaticProc → Node → Node → Prop
   | .aci, n, m => Aci.Ok n m
   | .aciConcat, n, m => AciConcat.Ok n m
   | .lenConcat a b cs, n, m => LenConcat.Ok a b cs n m
+  | .deMorgan conj a b cs, n, m => DeMorgan.Ok conj a b cs n m
   | .reIncl inter r s, n, m => ReIncl.Ok inter r s n m
   | .evalConst, n, m => EvalConst.Ok n m
   | .purify, n, m => m = Node.mkPurifySkolem n ∧ n.smtTypeF ≠ .None
@@ -217,6 +221,7 @@ def StaticProc.cmds : StaticProc → Node → Node → CCmdList
   | .aci, n, m => StaticProc.aciCmds n m
   | .aciConcat, n, m => StaticProc.aciCmds n m
   | .lenConcat a b cs, _, _ => LenConcat.cmds a b cs
+  | .deMorgan conj a b cs, _, _ => DeMorgan.cmds conj a b cs
   | .reIncl inter _ _, n, m => .cons (.step (ReIncl.rule inter) (.cons (eqFormula n m) .nil) .nil) .nil
   | .evalConst, n, _ => .cons (.step .evaluate (.cons n.toEo .nil) .nil) .nil
   | .purify, _, m => StaticProc.purifyCmds m

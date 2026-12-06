@@ -67,6 +67,18 @@ def post (n : Node) : Option (Rw n) :=
     let target := if ds.size == 1 then ds[0]! else mkNode k ds
     if target == n then none else checkBy .aci_norm n target
 
+private def deMorgan (conj : Bool) (a b : Node) (cs : List Node) : Option (Rw (DeMorgan.lhs conj a b cs)) :=
+  if h : Profile.time "static: side conditions" (fun _ => if conj then "bool-and-de-morgan" else "bool-or-de-morgan")
+      (fun _ => decide (DeMorgan.BoolArgs a b cs)) = true then
+    some ⟨DeMorgan.rhs conj a b cs, .static (.deMorgan conj a b cs) ⟨rfl, rfl, of_decide_eq_true h⟩ (.refl _)⟩
+  else none
+
+private def deMorganStep (n : Node) : Option (Rw n) :=
+  match n with
+  | .app (.kind .NOT) ⟨[.app (.kind .AND) ⟨a :: b :: cs⟩]⟩ => deMorgan true a b cs
+  | .app (.kind .NOT) ⟨[.app (.kind .OR) ⟨a :: b :: cs⟩]⟩ => deMorgan false a b cs
+  | _ => none
+
 mutual
 
 /-- The NNF of `n` (cvc5's `computeNnfNorm`). -/
@@ -77,9 +89,9 @@ partial def nnf (n : Node) : Rw n :=
   | .NOT, #[c] =>
     match c.getKind, c.getChildren with
     | .NOT, #[_] => step "bool-double-not-elim"
-    | .OR, _ => step "bool-or-de-morgan"
+    | .OR, _ => step "bool-or-de-morgan" (deMorganStep n)
     | .IMPLIES, #[_, _] => step "bool-implies-de-morgan"
-    | .AND, _ => step "bool-and-de-morgan"
+    | .AND, _ => step "bool-and-de-morgan" (deMorganStep n)
     | .XOR, #[_, _] => step "bool-not-xor-elim"
     | .EQUAL, #[a, _] => if isBool a then step "bool-not-eq-elim1" else Rw.id n
     | .ITE, #[_, _, _] => step "bool-not-ite-elim"
@@ -91,8 +103,8 @@ partial def nnf (n : Node) : Rw n :=
   | .EQUAL, #[a, _] => if isBool a then children n else Rw.id n
   | _, _ => Rw.id n
 where
-  step (name : String) : Rw n :=
-    match byRule name n with
+  step (name : String) (fast : Option (Rw n) := none) : Rw n :=
+    match fast.orElse (fun _ => byRule name n) with
     | some r => r.next fun m => some (nnf m)
     | none => Rw.id n
 
