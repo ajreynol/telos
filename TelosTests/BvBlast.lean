@@ -138,3 +138,17 @@ open Telos Telos.Frontend Telos.Solver
     let some (inputs, cert) := r.satCert | return false
     return r.answer == Answer.unsat && cert.check inputs &&
       cert.clauses.all (fun (_, j) => match j with | .bv _ => false | _ => true)).toOption == some true
+
+-- Recover a model for the same words used by the signed comparison and the circuit.
+#guard
+  (do
+    let sc ← readScript "
+      (set-logic QF_BV)
+      (declare-const x (_ BitVec 2))
+      (declare-const y (_ BitVec 2))
+      (assert (bvslt x #b00))
+      (assert (= ((_ sign_extend 1) y) #b110))
+      (assert (= (bvor (bvcomp x y) (bvnot #b1)) #b1))
+      (check-sat)"
+    let (_, r) ← solveScript sc (preprocess := false)
+    return r.answer == Answer.sat && r.model.isSome).toOption == some true

@@ -57,6 +57,8 @@ LIST = BED / "list.tsv"
 # are the restricted ones).
 # (`poly`: libpoly's algorithms, `--nl-cov`, which safe mode turns off)
 NOT_SAFE = {"unrestricted-mode", "no-safe-mode", "stable-mode", "poly"}
+# Current cvc5 safe mode rejects these passes even if an older reference accepts them.
+NOT_SAFE_OPTIONS = {"bv-to-bool", "bool-to-bv"}
 RECORD = BED / "results.tsv"
 INPUTS = ROOT / ".lake" / "testbed-inputs"
 MEMORY = 8 << 30
@@ -197,6 +199,9 @@ def candidates(base):
                 why["not a single query"] += 1
             elif set(re.findall(r"^; REQUIRES:\s*(\S+)", text, re.M)) & NOT_SAFE:
                 why["not in a safe build (REQUIRES)"] += 1
+            elif any(a == "(" and b == "set-option" and c.removeprefix(":") in NOT_SAFE_OPTIONS
+                     for a, b, c in zip(toks, toks[1:], toks[2:])):
+                why["sets an option outside safe mode"] += 1
             elif expected(text) not in ("sat", "unsat"):
                 why["no expected answer (EXPECT or :status)"] += 1
             else:
@@ -205,6 +210,10 @@ def candidates(base):
                 lines = [l.strip() for l in re.findall(r"^[;%]\s*COMMAND-LINE:(.*)$", text, re.M)] or [""]
                 # (without the options the test bed does not use; the same once)
                 for opts in dict.fromkeys(used_options(l) for l in lines):
+                    if any(t.startswith("--") and t[2:].split("=", 1)[0].removeprefix("no-") in NOT_SAFE_OPTIONS
+                           for t in shlex.split(opts)):
+                        why["sets an option outside safe mode"] += 1
+                        continue
                     out.append((f, opts, expected(text)))
     return out, why
 

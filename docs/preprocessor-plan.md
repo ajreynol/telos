@@ -31,7 +31,8 @@ Out of scope: unconstrained simplification (QF_AUFBV without models). It
 preserves only satisfiability and has no proofs, so cvc5 disables it with
 proofs. Also out: incremental solving (`push`/`pop`), and the passes that are
 off by default or outside safe mode (`ite-simp`, `miplib-trick`,
-`learned-rewrite`, `bv-to-bool`, `sort-inference`, …).
+`learned-rewrite`, `sort-inference`, …). Current cvc5 excludes both
+`bv-to-bool` and `bool-to-bv` from safe mode because they lack proof support.
 
 `-o post-asserts` prints a benchmark: `set-logic`, then `define-fun`s for the
 top-level substitutions (the solved variables and the defined functions),
@@ -304,7 +305,7 @@ solved). `fuzz-pp.py` now runs cvc5 with
 `--produce-proofs` and static learning, and with `--logics` gives each random
 benchmark its smallest logic, and with `--options` one random option on both
 sides. Not ported: the regular options for passes outside this list
-(`bv-to-bool`, `bool-to-bv`, `solve-real-as-int`, eager bit-blasting,
+(`solve-real-as-int`, eager bit-blasting,
 `strings-exp`), the quantifier rewriter's options, and `--produce-models`
 (which restricts which variables may be eliminated).
 

@@ -85,20 +85,20 @@ regress0/arrays/issue6807-idem-rew.smt2	solved	0.0	sat
 regress0/arrays/issue8241-bad-model.smt2	solved	0.0	unsat
 regress0/arrays/issue8276-arith-getModelValue.smt2	solved	0.0	sat
 regress0/arrays/issue8810-model-success.smt2 --finite-model-find	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (= (store a (select a b) (bvor b b)) (store (store a b b) (select a #b0001000100010001000100010001000100010001000100010001000100010001) (bvadd b #b0001000100010001000100010001000100010001000100010001000100010001))) is not
-regress0/arrays/issue9041.smt2	not-ported	0.0	telos: unknown [not-ported] not solved: THEORY_BV
+regress0/arrays/issue9041.smt2	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (let ((_let_1 (ite (bvult #b0000000000001101 ((_ zero_extend 13) v)) #b1 #b0))) (= (bvsge (select (store a #b00000001 #b0) ((_ sign_extend 7) _let_1)) #b0) (not (bvsge ((_ extract 0 0) (select a ((_ zero_extend 7) _let_1))
 regress0/arrays/issue9043_1.smt2	not-ported	0.0	telos: unknown [not-ported] not solved: THEORY_BV
-regress0/arrays/issue9043_2.smt2	not-ported	0.0	telos: unknown [not-ported] not solved: THEORY_BV
+regress0/arrays/issue9043_2.smt2	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (= #b1 (bvnot (bvcomp #b00000000000000000000000000000001 (bvand #b00000000000000000000000000000001 (bvxor #b00000000000000000000000000000001 (bvsub #b00000000000000000000000000000001 (bvnor (bvmul #b00000000000000000000000
 regress0/arrays/proj-issue391-minisat-elim.smt2	solved	0.0	sat
 regress0/arrays/proj-issue467-cm.smt2	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (= (bvadd #b00000001 (bvneg (select b #b00000000))) x) is not evaluated [at #b00000001] (with )
 regress0/arrays/proj-issue506-ms-var-elim.smt2	solved	0.0	sat
 regress0/arrays/proj-issue545-array-nconst.smt2	solved	0.0	sat
 regress0/aufbv/bug338.smt2	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (let ((_let_1 (select memory_0 #b00000000000000000000000000000001))) (let ((_let_2 (concat #b0000000000000000000000000 ((_ extract 7 1) _let_1)))) (not (= ((_ extract 7 0) (bvor #b00000000000000010000000000000000 _let_2 (c
-regress0/aufbv/bug580.delta.smt2	not-ported	0.0	telos: unknown [not-ported] not solved: THEORY_BV
+regress0/aufbv/bug580.delta.smt2	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (let ((_let_1 (ite (bvult #b1101000100001001 ((_ zero_extend 13) _substvar_43_)) #b1 #b0))) (let ((_let_2 (select (store a2 ((_ zero_extend 5) _substvar_43_) #b0) ((_ sign_extend 5) _substvar_43_)))) (let ((_let_3 (bvslt _
 regress0/aufbv/cee-small-shared-eq.smt2 --ee-mode=central	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (not (= #b0000000000000000 (select a ((_ extract 14 14) (select a #b0))))) is not evaluated [at (select a #b0)] (with a=…)
 regress0/aufbv/cee-small-shared-eq.smt2 --ee-mode=distributed	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (not (= #b0000000000000000 (select a ((_ extract 14 14) (select a #b0))))) is not evaluated [at (select a #b0)] (with a=…)
 regress0/aufbv/dd_644_ph7.smt2	solved	0.0	unsat
 regress0/aufbv/issue3687-check-models-small.smt2	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (distinct #b01 (select (store (store a #b01 (bvor #b01 (select a #b00))) #b10 #b00) b)) is not evaluated [at (select a #b00)] (with a=…, b=…)
-regress0/aufbv/issue3737.smt2	not-ported	0.0	telos: unknown [not-ported] not solved: THEORY_BV
+regress0/aufbv/issue3737.smt2	solved	0.0	sat
 regress0/auflia/bug336.smt2	solved	0.0	unsat
 regress0/bool/issue6717-ite-rewrite.smt2	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (or T (and (str.prefixof v "") (exists ((x Int)) (= "t" (str.substr v 0 x))))) is not evaluated [at (exists ((x Int)) (= "t" (str.substr v 0 x)))] (with T=true, v=…, v=…)
 regress0/boolean-terms-bug-array.smt2	solved	0.0	sat
@@ -131,16 +131,12 @@ regress0/bv/ackermann2.smt2 --bitblast=eager	unsupported/option	0.0	telos: optio
 regress0/bv/ackermann4.smt2 --bitblast=eager	unsupported/option	0.0	telos: option: telos does not implement the option --bitblast=eager
 regress0/bv/bitwise-and-simp.smt2	solved	0.0	unsat
 regress0/bv/bitwise-or-simp.smt2	solved	0.0	unsat
-regress0/bv/bool-to-bv-all-test.smt2 --bool-to-bv=all	unsupported/option	0.0	telos: option: telos does not implement the option --bool-to-bv=all
-regress0/bv/bool-to-bv-all.smt2 --bool-to-bv=all	unsupported/option	0.0	telos: option: telos does not implement the option --bool-to-bv=all
 regress0/bv/bug733.smt2	solved	0.0	sat
 regress0/bv/bv-card-conflict.smt2	solved	0.0	unsat
-regress0/bv/bv-missing-dsl-rew.smt2	not-ported	0.0	telos: unknown [not-ported] not solved: THEORY_BV
+regress0/bv/bv-missing-dsl-rew.smt2	solved	0.0	unsat
 regress0/bv/bv-options4.smt2	solved	0.2	unsat
 regress0/bv/bv-term-small-rw-228.smt2	solved	0.0	unsat
-regress0/bv/bv-to-bool2.smt2 --bv-to-bool	unsupported/option	0.0	telos: option: telos does not implement the option --bv-to-bool=true
 regress0/bv/bv2nat-ground-c.smt2	not-ported	0.0	telos: unknown [not-ported] the engine treats (ubv_to_int a) as uninterpreted (not ported)
-regress0/bv/bv_to_bool_conflict.smt2 --bv-to-bool	unsupported/option	0.0	telos: option: telos does not implement the option --bv-to-bool=true
 regress0/bv/bvmul-pow2-only.smt2	solved	0.0	sat
 regress0/bv/bvproof2.smt2	solved	0.0	unsat
 regress0/bv/bvproof3.smt2 --bitblast=eager	unsupported/option	0.0	telos: option: telos does not implement the option --bitblast=eager
@@ -172,11 +168,11 @@ regress0/bv/holes/ashr-by-const-1.smt2	solved	0.0	unsat
 regress0/bv/holes/ashr-by-const-2.smt2	solved	0.0	unsat
 regress0/bv/holes/ashr-zero.smt2	solved	0.0	unsat
 regress0/bv/holes/bitwise-not-or.smt2	solved	0.0	unsat
-regress0/bv/holes/bv-ite-width-one.smt2	not-ported	0.0	telos: unknown [not-ported] not solved: THEORY_BV
-regress0/bv/holes/bvcomp-hole-qurt.smt2	not-ported	0.0	telos: unknown [not-ported] not solved: THEORY_BV
+regress0/bv/holes/bv-ite-width-one.smt2	solved	0.0	unsat
+regress0/bv/holes/bvcomp-hole-qurt.smt2	solved	0.0	unsat
 regress0/bv/holes/commutative-add.smt2	solved	0.0	unsat
 regress0/bv/holes/commutative-xor.smt2	solved	0.0	unsat
-regress0/bv/holes/comp-eliminate.smt2	not-ported	0.0	telos: unknown [not-ported] not solved: THEORY_BV
+regress0/bv/holes/comp-eliminate.smt2	solved	0.0	unsat
 regress0/bv/holes/concat-extract-merge.smt2	solved	0.0	unsat
 regress0/bv/holes/concat-flatten.smt2	solved	0.0	unsat
 regress0/bv/holes/concat-to-mult.smt2	solved	0.0	unsat
@@ -236,12 +232,12 @@ regress0/bv/holes/shl-by-const-0.smt2	solved	0.0	unsat
 regress0/bv/holes/shl-by-const-1.smt2	solved	0.0	unsat
 regress0/bv/holes/shl-by-const-2.smt2	solved	0.0	unsat
 regress0/bv/holes/shl-zero.smt2	solved	0.0	unsat
-regress0/bv/holes/sign-extend-eliminate.smt2	not-ported	0.0	telos: unknown [not-ported] not solved: THEORY_BV
+regress0/bv/holes/sign-extend-eliminate.smt2	solved	0.0	unsat
 regress0/bv/holes/sign-extend-ult-const-1.smt2	solved	0.0	unsat
 regress0/bv/holes/sign-extend-ult-const-3.smt2	solved	0.0	unsat
 regress0/bv/holes/sle-self.smt2	solved	0.0	unsat
-regress0/bv/holes/slt-eliminate.smt2	not-ported	0.0	telos: unknown [not-ported] not solved: THEORY_BV
-regress0/bv/holes/slt-zero.smt2	not-ported	0.0	telos: unknown [not-ported] not solved: THEORY_BV
+regress0/bv/holes/slt-eliminate.smt2	solved	0.0	unsat
+regress0/bv/holes/slt-zero.smt2	solved	0.0	unsat
 regress0/bv/holes/smod-eliminate-fewer-bitwise-ops.smt2	solved	0.0	unsat
 regress0/bv/holes/srem-eliminate-fewer-bitwise-ops.smt2	not-ported	0.0	telos: unknown [not-ported] not solved: THEORY_BV
 regress0/bv/holes/srem-eliminate.smt2	not-ported	0.0	telos: unknown [not-ported] not solved: THEORY_BV
@@ -291,8 +287,8 @@ regress0/bv/overflow/saddo1.smt2	solved	0.0	unsat
 regress0/bv/overflow/uaddo1.smt2	solved	0.0	unsat
 regress0/bv/pr4993-bvugt-bvurem-a.smt2	solved	0.0	unsat
 regress0/bv/proj-issue438-prerewrite-fixed-point.smt2	solved	0.0	unsat
-regress0/bv/redand.smt2	not-ported	0.0	telos: unknown [not-ported] not solved: THEORY_BV
-regress0/bv/redor.smt2	not-ported	0.0	telos: unknown [not-ported] not solved: THEORY_BV
+regress0/bv/redand.smt2	solved	0.0	sat
+regress0/bv/redor.smt2	solved	0.0	sat
 regress0/bv/sizecheck.cvc.smt2	solved	0.0	sat
 regress0/bv/ubv-to-int-range.smt2	not-ported	0.0	telos: unknown [not-ported] the engine treats (ubv_to_int y) as uninterpreted (not ported)
 regress0/bv/unsound1-reduced.smt2	not-ported	0.0	telos: unknown [not-ported] not solved: THEORY_BV
@@ -391,16 +387,14 @@ regress0/issue1063-overloading-dt-fun.smt2	unsupported/other	0.0	telos: the asse
 regress0/issue1063-overloading-dt-sel.smt2	solved	0.0	sat
 regress0/issue12038-model-get-value.smt2 --produce-models	solved	0.0	sat
 regress0/issue2832-qualId.smt2	solved	0.0	sat
-regress0/issue4707-bv-to-bool-small.smt2 --bv-to-bool	unsupported/option	0.0	telos: option: telos does not implement the option --bv-to-bool=true
 regress0/issue5099-model-1.smt2 -m	solved	0.0	sat
 regress0/issue5099-model-2.smt2 -m	solved	0.0	sat
-regress0/issue5370.smt2 --bv-to-bool	unsupported/option	0.0	telos: option: telos does not implement the option --bv-to-bool=true
 regress0/issue5462.smt2	not-ported	0.7	telos: unknown [not-ported] not solved: THEORY_BV
 regress0/issue5473.smt2	solved	0.0	sat
 regress0/issue5540-2-dump-model.smt2 --dump-models	solved	0.0	sat
 regress0/issue5736.smt2	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (= (= d e) (= (select a c) f)) is not evaluated [at (select a c)] (with d=…, e=…, a=…, c=…, f=…)
 regress0/issue5743.smt2	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (select arr-8324605531633220487_-1461211092162269148-0 (bvlshr bv_22-0 bv_22-0)) is not evaluated [at arr-8324605531633220487_-1461211092162269148-0] (with )
-regress0/issue5947.smt2	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (not (= (f (bvxor x y)) (f (bvxnor x y)))) is not evaluated [at (bvxor x y)] (with f=@table0, x=…, y=…)
+regress0/issue5947.smt2	solved	0.0	sat
 regress0/issue8834-model-core-nconst.smt2	solved	0.0	sat
 regress0/ite.smt2	solved	0.0	unsat
 regress0/ite2.smt2	solved	0.0	sat

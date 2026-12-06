@@ -15,6 +15,8 @@ import Cpc.Proofs.RuleSupport.SetsEvalOpSupport
 import Cpc.Proofs.Canonical.Ops
 import Cpc.Proofs.Canonical.Eval
 import Cpc.Proofs.Canonical.Maps
+import Cpc.Proofs.RuleSupport.BvExtractSignExtendSupport
+import Cpc.Proofs.Rules.Evaluate
 
 /-!
 # The unconditional theorem
@@ -97,6 +99,26 @@ instance logosFacts : LogosFacts where
     have hc := bitvec_payload_canonical (by simpa [hp] using ht)
     exact ⟨p, hp, by simpa [native_zeq, native_mod_total, native_int_pow2, native_zexp_total,
       native_nat_to_int, decide_eq_true_eq, show ¬(w : Int) < 0 by omega] using hc⟩
+  eval_bv_slt {w} x y := by
+    have canonical (v : BitVec w) :
+        native_zeq v.toNat (native_mod_total v.toNat (native_int_pow2 (w : Int))) = true := by
+      have hv : (v.toNat : Int) < (2 : Int) ^ w := by exact_mod_cast v.isLt
+      simp [native_zeq, native_mod_total, native_int_pow2, native_zexp_total,
+        show ¬ (w : Int) < 0 by omega, Int.emod_eq_of_lt (Int.natCast_nonneg _) hv]
+    have signed (v : BitVec w) : native_binary_uts (w : Int) v.toNat = v.toInt := by
+      rw [native_binary_uts_eq_bitvec_toInt w v.toNat (Int.natCast_nonneg _)
+        (by exact_mod_cast v.isLt)]
+      simp [BitVec.ofInt_natCast, BitVec.ofNat_toNat]
+    rw [__smtx_model_eval_bvslt, smtx_model_eval_bvsgt_binary_eq_uts_public
+      (by simp [native_zleq]) (canonical y) (canonical x), signed x, signed y]
+    rfl
+  eval_bv_sign_extend {w} x count := by
+    have hx : BitVec.ofInt w (x.toNat : Int) = x := by
+      rw [BitVec.ofInt_natCast, BitVec.ofNat_toNat, BitVec.setWidth_eq]
+    have h := sign_extend_val_bitvec w count x.toNat (Int.natCast_nonneg _)
+      (by exact_mod_cast x.isLt)
+    rw [hx] at h
+    exact h
   eval_real M t hM h := by
     have hP := type_preservation M hM t (by unfold term_has_non_none_type; rw [h]; simp)
     rw [h] at hP

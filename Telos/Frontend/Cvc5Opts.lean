@@ -122,8 +122,10 @@ def checkSafe (ss : Array Setting) : Except String Unit := do
         else ""
       throw s!"expert option {s.key} cannot be set in safe mode.{hint}"
     | .regular =>
-      if !s.noSupport.isEmpty then
-        throw s!"cannot set option {s.key} in safe mode, as this option does not support {", ".intercalate s.noSupport}"
+      -- Current cvc5 marks both passes as having no proof support.
+      let noSupport := if s.key == "bv-to-bool" || s.key == "bool-to-bv" then ["proofs"] else s.noSupport
+      if !noSupport.isEmpty then
+        throw s!"cannot set option {s.key} in safe mode, as this option does not support {", ".intercalate noSupport}"
       match regular with
       | none => regular := some st
       | some r => throw s!"cannot set two regular options ({r.key} and {s.key}) in safe mode."

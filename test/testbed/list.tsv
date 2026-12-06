@@ -133,16 +133,12 @@ regress0/bv/ackermann2.smt2	--bitblast=eager	unsat	unsat	0.0
 regress0/bv/ackermann4.smt2	--bitblast=eager	sat	sat	0.0
 regress0/bv/bitwise-and-simp.smt2		unsat	unsat	0.0
 regress0/bv/bitwise-or-simp.smt2		unsat	unsat	0.0
-regress0/bv/bool-to-bv-all-test.smt2	--bool-to-bv=all	sat	sat	0.0
-regress0/bv/bool-to-bv-all.smt2	--bool-to-bv=all	sat	sat	0.0
 regress0/bv/bug733.smt2		sat	sat	0.0
 regress0/bv/bv-card-conflict.smt2		unsat	unsat	0.0
 regress0/bv/bv-missing-dsl-rew.smt2		unsat	unsat	0.0
 regress0/bv/bv-options4.smt2		unsat	unsat	0.0
 regress0/bv/bv-term-small-rw-228.smt2		unsat	unsat	0.0
-regress0/bv/bv-to-bool2.smt2	--bv-to-bool	sat	sat	0.0
 regress0/bv/bv2nat-ground-c.smt2		unsat	unsat	0.0
-regress0/bv/bv_to_bool_conflict.smt2	--bv-to-bool	unsat	unsat	0.0
 regress0/bv/bvmul-pow2-only.smt2		sat	sat	0.0
 regress0/bv/bvproof2.smt2		unsat	unsat	0.0
 regress0/bv/bvproof3.smt2	--bitblast=eager	unsat	unsat	0.0
@@ -393,10 +389,8 @@ regress0/issue1063-overloading-dt-fun.smt2		sat	sat	0.0
 regress0/issue1063-overloading-dt-sel.smt2		sat	sat	0.0
 regress0/issue12038-model-get-value.smt2	--produce-models	sat	sat	0.0
 regress0/issue2832-qualId.smt2		sat	sat	0.0
-regress0/issue4707-bv-to-bool-small.smt2	--bv-to-bool	sat	sat	0.0
 regress0/issue5099-model-1.smt2	-m	sat	sat	0.0
 regress0/issue5099-model-2.smt2	-m	sat	sat	0.0
-regress0/issue5370.smt2	--bv-to-bool	sat	sat	0.0
 regress0/issue5462.smt2		sat	sat	0.0
 regress0/issue5473.smt2		sat	sat	0.0
 regress0/issue5540-2-dump-model.smt2	--dump-models	sat	sat	0.0

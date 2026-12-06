@@ -608,7 +608,8 @@ def bvConcatV : MVal → MVal → Option MVal
 
 def isBvModelKind : Kind → Bool
   | .BITVECTOR_ADD | .BITVECTOR_MULT | .BITVECTOR_NEG | .BITVECTOR_SUB | .BITVECTOR_ULT
-  | .BITVECTOR_CONCAT | .BITVECTOR_UBV_TO_INT => true
+  | .BITVECTOR_CONCAT | .BITVECTOR_UBV_TO_INT | .BITVECTOR_SLT | .BITVECTOR_COMP => true
+  | .BITVECTOR_AND | .BITVECTOR_OR | .BITVECTOR_XOR | .BITVECTOR_NOT => true
   | _ => false
 
 def bvChain (f : Int → Int → Int) (initial : Int) (cs : Array Node) (vs : List MVal) : Option MVal := do
@@ -620,9 +621,20 @@ def combineBv (k : Kind) (cs : Array Node) (vs : List MVal) : Option MVal :=
   match k, vs with
   | .BITVECTOR_ADD, vs => bvChain (· + ·) 0 cs vs
   | .BITVECTOR_MULT, vs => bvChain (· * ·) 1 cs vs
+  | .BITVECTOR_AND, vs => bvChain (fun x y => Int.ofNat (x.toNat &&& y.toNat)) (-1) cs vs
+  | .BITVECTOR_OR, vs => bvChain (fun x y => Int.ofNat (x.toNat ||| y.toNat)) 0 cs vs
+  | .BITVECTOR_XOR, vs => bvChain (fun x y => Int.ofNat (x.toNat ^^^ y.toNat)) 0 cs vs
+  | .BITVECTOR_NOT, [.bv w x _] => some (MVal.bvOfInt w (-1 - x))
   | .BITVECTOR_NEG, [.bv w x _] => some (MVal.bvOfInt w (-(x : Int)))
   | .BITVECTOR_SUB, [x, y] => bvBinV (· - ·) x y
   | .BITVECTOR_ULT, [x, y] => bvUltV x y
+  | .BITVECTOR_SLT, [.bv w x hx, .bv v y hy] =>
+    if h : v = w then some (.bool ((BitVec.ofNatLT x hx).slt (h ▸ BitVec.ofNatLT y hy))) else none
+  | .BITVECTOR_COMP, [.bv w x _, .bv v y _] =>
+    if w = v then
+      let value := BitVec.ofBool (x == y)
+      some (.bv 1 value.toNat value.isLt)
+    else none
   | .BITVECTOR_CONCAT, vs => do
     if vs.length < 2 then none else
     let .BitVec _ := (cs[0]?.getD default).smtTypeF | none
@@ -864,6 +876,12 @@ def combineIdx (k : Kind) (is : List Int) (cs : Array Node) (vs : List MVal) : O
     if 0 ≤ lo && lo ≤ hi && hi < w then
       let v := hi.toNat + 1 - lo.toNat
       let word := (BitVec.ofNatLT x hx).extractLsb' lo.toNat v
+      some (.bv v word.toNat word.isLt)
+    else none
+  | .BITVECTOR_SIGN_EXTEND, [count], [.bv w x hx] =>
+    if 0 ≤ count then
+      let v := count.toNat + w
+      let word := (BitVec.ofNatLT x hx).signExtend v
       some (.bv v word.toNat word.isLt)
     else none
   | _, _, _ => none
@@ -1455,7 +1473,8 @@ def classValues (ee : EE.EqualityEngine) (arith : Array (Node × Rat) := #[])
       if let .const (.bitVector width payload) := t then
         if let some value := MVal.ofBvLiteral width payload then bvValues := bvValues.insert r value
       if let .app op cs := t then
-        if Model.isBvModelKind op.getKind || op.getKind == .BITVECTOR_EXTRACT then
+        if Model.isBvModelKind op.getKind || op.getKind == .BITVECTOR_EXTRACT ||
+            op.getKind == .BITVECTOR_SIGN_EXTEND then
           bvApps := bvApps.push (r, op, cs)
       continue
     -- Use a numeral in an arithmetic class or a model value from its solver.

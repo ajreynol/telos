@@ -2138,6 +2138,23 @@ theorem combineIdx_sound_in (N : SmtModel) {k : Kind} {is : Array Int} {cs : Arr
       simp only [__smtx_model_eval, h0, toVal]
       exact BvBlast.evalBvExtract (BitVec.ofNatLT x hx) hi lo _ hcheck.1.1 (by omega)
     · cases h
+  · rename_i count w x hx his
+    split at h
+    · rename_i hcount
+      obtain rfl := Option.some.inj h
+      have hs : cs.size = 1 := by simpa using hlen
+      rw [toList_one hs] at hv
+      obtain ⟨h0, -⟩ := List.forall₂_cons.1 hv
+      unfold Node.toSmt
+      rw [Node.toEo_app, toList_one hs]
+      simp [Op.eoShape, his, indexedEoShape, AppShape.toEo, Arity.accepts]
+      change __smtx_model_eval N (.sign_extend (.Numeral count) cs[0].toSmt) = _
+      rw [__smtx_model_eval.eq_def]
+      simp only [__smtx_model_eval, h0, toVal]
+      rw [show SmtValue.Numeral count = .Numeral (count.toNat : Int) from
+        congrArg SmtValue.Numeral (Int.toNat_of_nonneg hcount).symm]
+      exact LogosFacts.eval_bv_sign_extend (BitVec.ofNatLT x hx) count.toNat
+    · cases h
   · cases h
 
 /-! ### The extended functions of strings -/
@@ -2409,6 +2426,80 @@ private theorem combineBv_sound (N : SmtModel) {k : Kind} {cs : Array Node} {vs 
       simp [__smtx_model_eval_bvmul, native_zmult, native_mod_total, native_int_pow2, native_zexp_total,
         show ¬ (w : Int) < 0 by omega]
     · intro w; rfl
+  · apply bvChain_sound N (op := .bvand) rfl (fun x y => Int.ofNat (x.toNat &&& y.toNat)) (-1)
+      .bvand __smtx_model_eval_bvand _ _ _ _ hv h
+    · intro x y; rfl
+    · intro x y; rfl
+    · intro w a b
+      by_cases hw : w = 0
+      · subst w
+        simp [__smtx_model_eval_bvand, native_mod_total, native_binary_and, native_ite, native_zeq,
+          native_int_pow2, native_zexp_total]
+      · have hn : ¬ (w : Int) = 0 := by omega
+        simp only [__smtx_model_eval_bvand, native_mod_total, native_binary_and, native_ite, native_zeq,
+          hn, decide_false, Bool.false_eq_true, ↓reduceIte, native_piand, Int.toNat_natCast,
+          native_int_pow2, native_zexp_total, show ¬ (w : Int) < 0 by omega]
+        rw [BitVec.toInt_emod_two_pow, BitVec.toNat_and]
+        simp only [BitVec.ofInt_natCast, BitVec.toNat_ofNat]
+        congr 1
+        exact congrArg Int.ofNat (Nat.and_mod_two_pow (a := a) (b := b) (n := w)).symm
+    · intro w
+      have hp : 0 < (2 : Int) ^ w := by positivity
+      have hh : (-1 : Int) % 2 ^ w = 2 ^ w - 1 :=
+        Int.neg_emod_eq_sub_emod.trans (Int.emod_eq_of_lt (by omega) (by omega))
+      simp [typedNilOfType, hh]
+  · apply bvChain_sound N (op := .bvor) rfl (fun x y => Int.ofNat (x.toNat ||| y.toNat)) 0
+      .bvor __smtx_model_eval_bvor _ _ _ _ hv h
+    · intro x y; rfl
+    · intro x y; rfl
+    · intro w a b
+      by_cases hw : w = 0
+      · subst w
+        simp [__smtx_model_eval_bvor, native_mod_total, native_binary_or, native_ite, native_zeq,
+          native_int_pow2, native_zexp_total]
+      · have hn : ¬ (w : Int) = 0 := by omega
+        simp only [__smtx_model_eval_bvor, native_mod_total, native_binary_or, native_ite, native_zeq,
+          hn, decide_false, Bool.false_eq_true, ↓reduceIte, impl_native_pior, Int.toNat_natCast,
+          native_int_pow2, native_zexp_total, show ¬ (w : Int) < 0 by omega]
+        rw [BitVec.toInt_emod_two_pow, BitVec.toNat_or]
+        simp only [BitVec.ofInt_natCast, BitVec.toNat_ofNat]
+        congr 1
+        exact congrArg Int.ofNat (Nat.or_mod_two_pow (a := a) (b := b) (n := w)).symm
+    · intro w; simp [typedNilOfType]
+  · apply bvChain_sound N (op := .bvxor) rfl (fun x y => Int.ofNat (x.toNat ^^^ y.toNat)) 0
+      .bvxor __smtx_model_eval_bvxor _ _ _ _ hv h
+    · intro x y; rfl
+    · intro x y; rfl
+    · intro w a b
+      by_cases hw : w = 0
+      · subst w
+        simp [__smtx_model_eval_bvxor, native_mod_total, native_binary_xor, native_ite, native_zeq,
+          native_int_pow2, native_zexp_total]
+      · have hn : ¬ (w : Int) = 0 := by omega
+        simp only [__smtx_model_eval_bvxor, native_mod_total, native_binary_xor, native_ite, native_zeq,
+          hn, decide_false, Bool.false_eq_true, ↓reduceIte, impl_native_pixor, Int.toNat_natCast,
+          native_int_pow2, native_zexp_total, show ¬ (w : Int) < 0 by omega]
+        rw [BitVec.toInt_emod_two_pow, BitVec.toNat_xor]
+        simp only [BitVec.ofInt_natCast, BitVec.toNat_ofNat]
+        congr 1
+        exact congrArg Int.ofNat (Nat.xor_mod_two_pow (a := a) (b := b) (n := w)).symm
+    · intro w; simp [typedNilOfType]
+  · rename_i w x hx
+    obtain rfl := Option.some.inj h
+    have hs : cs.size = 1 := by simpa using hlen
+    rw [toList_one hs] at hv
+    rw [toSmt_un (op := .bvnot) rfl hs]
+    change __smtx_model_eval N (SmtTerm.bvnot cs[0].toSmt) = _
+    rw [__smtx_model_eval.eq_def]
+    simp only
+    rw [(List.forall₂_cons.1 hv).1, bvOfInt_toVal]
+    simp only [toVal, __smtx_model_eval_bvnot, native_mod_total, native_binary_not, native_zplus,
+      native_zneg, native_int_pow2, native_zexp_total, show ¬ (w : Int) < 0 by omega,
+      ↓reduceIte, Int.toNat_natCast]
+    congr 1
+    rw [Int.add_comm, Int.add_emod_right]
+    congr 1
+    omega
   · rename_i w x hx
     obtain rfl := Option.some.inj h
     have hs : cs.size = 1 := by simpa using hlen
@@ -2448,6 +2539,35 @@ private theorem combineBv_sound (N : SmtModel) {k : Kind} {cs : Array Node} {vs 
     split at h
     · obtain rfl := Option.some.inj h
       simp [toVal, __smtx_model_eval_bvult, __smtx_model_eval_bvugt, native_zlt]
+    · cases h
+  · rename_i w x hx v y hy
+    split at h
+    · rename_i hw
+      subst v
+      obtain rfl := Option.some.inj h
+      have hs : cs.size = 2 := by simpa using hlen
+      rw [toList_two hs] at hv
+      obtain ⟨h0, hrest⟩ := List.forall₂_cons.1 hv
+      rw [toSmt_bin (op := .bvslt) rfl hs]
+      change __smtx_model_eval N (SmtTerm.bvslt cs[0].toSmt cs[1].toSmt) = _
+      rw [__smtx_model_eval.eq_def]
+      simp only [h0, (List.forall₂_cons.1 hrest).1, toVal]
+      exact LogosFacts.eval_bv_slt (BitVec.ofNatLT x hx) (BitVec.ofNatLT y hy)
+    · cases h
+  · rename_i w x hx v y hy
+    split at h
+    · rename_i hw
+      subst v
+      obtain rfl := Option.some.inj h
+      have hs : cs.size = 2 := by simpa using hlen
+      rw [toList_two hs] at hv
+      obtain ⟨h0, hrest⟩ := List.forall₂_cons.1 hv
+      rw [toSmt_bin (op := .bvcomp) rfl hs]
+      change __smtx_model_eval N (SmtTerm.bvcomp cs[0].toSmt cs[1].toSmt) = _
+      rw [__smtx_model_eval.eq_def]
+      simp only [h0, (List.forall₂_cons.1 hrest).1, toVal]
+      simpa [Bool.beq_eq_decide_eq, ← BitVec.toNat_inj] using
+        BvBlast.evalBvComp (BitVec.ofNatLT x hx) (BitVec.ofNatLT y hy)
     · cases h
   · split at h
     · cases h

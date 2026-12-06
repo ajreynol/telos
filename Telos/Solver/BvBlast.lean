@@ -61,6 +61,17 @@ def concatWords : List (Σ w, BVExpr w) → Σ w, BVExpr w
 
 def negWord (x : BVExpr w) : BVExpr w := .bin (.un .not x) .add (.const (BitVec.ofNat w 1))
 
+/-- Extend the word with copies of its most significant bit. -/
+def signExtendWord (count : Nat) (x : BVExpr w) : BVExpr (count + w) :=
+  .append (.replicate count (.extract (w - 1) 1 x) (Nat.one_mul count).symm) x rfl
+
+/-- The bits below `count` agree. The result is a one-bit word. -/
+def compBits (x y : BVExpr w) : Nat → BVExpr 1
+  | 0 => .const 1
+  | i + 1 =>
+    let same := .un .not (.bin (.extract i 1 x) .xor (.extract i 1 y))
+    .bin (compBits x y i) .and same
+
 /-- Compile the supported word operations, sharing all other word terms as
 inputs. Their bits denote extracts of the terms themselves. -/
 def word (inputs : Inputs) (w : Nat) (n : Node) : Option (BVExpr w) :=
@@ -78,6 +89,18 @@ def word (inputs : Inputs) (w : Nat) (n : Node) : Option (BVExpr w) :=
         else none
       else none
     else none
+  | .app (.indexed .BITVECTOR_SIGN_EXTEND is) cs => do
+    if hi : is.size = 1 then
+      if hc : cs.size = 1 then
+        let v ← width? cs[0]
+        let count := is[0]
+        if 0 ≤ count then
+          if h : count.toNat + v = w then
+            return h ▸ signExtendWord count.toNat (← word inputs v cs[0])
+          else none
+        else none
+      else none
+    else none
   | .app (.kind k) cs =>
     match k with
     | .BITVECTOR_NOT =>
@@ -87,6 +110,15 @@ def word (inputs : Inputs) (w : Nat) (n : Node) : Option (BVExpr w) :=
     | .BITVECTOR_SUB =>
       if h : cs.size = 2 then
         return .bin (← word inputs w cs[0]) .add (negWord (← word inputs w cs[1]))
+      else none
+    | .BITVECTOR_COMP => do
+      if hc : cs.size = 2 then
+        if hw : w = 1 then
+          let v ← width? cs[0]
+          let x ← word inputs v cs[0]
+          let y ← word inputs v cs[1]
+          return hw.symm ▸ compBits x y v
+        else none
       else none
     | .BITVECTOR_CONCAT => do
       if cs.size < 2 then none else
@@ -111,16 +143,23 @@ decreasing_by
     | (have := Array.sizeOf_getElem cs 1 (by omega); omega)
     | (have := Array.sizeOf_lt_of_mem ‹_ ∈ _›; omega)
 
-def comparison (k : Kind) : Option BVBinPred :=
-  if k = .EQUAL then some .eq else if k = .BITVECTOR_ULT then some .ult else none
+def comparison (k : Kind) (x y : BVExpr w) : Option BVLogicalExpr :=
+  match k with
+  | .EQUAL => some (.literal (.bin x .eq y))
+  | .BITVECTOR_ULT => some (.literal (.bin x .ult y))
+  | .BITVECTOR_SLT =>
+    let signDiff : BVLogicalExpr :=
+      .gate .xor (.literal (.getLsbD x (w - 1))) (.literal (.getLsbD y (w - 1)))
+    some (.gate .xor signDiff (.literal (.bin x .ult y)))
+  | _ => none
 
 def predicate (inputs : Inputs) (n : Node) : Option BVLogicalExpr :=
   match n with
   | .app (.kind k) cs =>
     if h : cs.size = 2 then do
-      let op ← comparison k
+      if k != .EQUAL && k != .BITVECTOR_ULT && k != .BITVECTOR_SLT then none else
       let w ← width? cs[0]
-      return .literal (.bin (← word inputs w cs[0]) op (← word inputs w cs[1]))
+      comparison k (← word inputs w cs[0]) (← word inputs w cs[1])
     else none
   | _ => none
 
@@ -129,10 +168,11 @@ partial def collect (s : Inputs) (n : Node) : Inputs :=
   match n with
   | .const (.bitVector ..) => s
   | .app (.indexed .BITVECTOR_EXTRACT #[_, _]) #[x] => collect s x
+  | .app (.indexed .BITVECTOR_SIGN_EXTEND #[_]) #[x] => collect s x
   | .app (.kind k) cs =>
     if (chainOp k).isSome || k == .BITVECTOR_CONCAT ||
         ((k == .BITVECTOR_NOT || k == .BITVECTOR_NEG) && cs.size == 1) ||
-        (k == .BITVECTOR_SUB && cs.size == 2) then
+        ((k == .BITVECTOR_SUB || k == .BITVECTOR_COMP) && cs.size == 2) then
       cs.foldl collect s
     else s.add n
   | _ => s.add n
@@ -140,7 +180,9 @@ partial def collect (s : Inputs) (n : Node) : Inputs :=
 def collectAtom (s : Inputs) (n : Node) : Inputs :=
   match n with
   | .app (.kind k) #[a, b] =>
-    if (k == .EQUAL || k == .BITVECTOR_ULT) && (width? a).isSome then collect (collect s a) b else s
+    if (k == .EQUAL || k == .BITVECTOR_ULT || k == .BITVECTOR_SLT) && (width? a).isSome then
+      collect (collect s a) b
+    else s
   | _ => s
 
 def bit (n : Node) (i : Nat) : Node :=
