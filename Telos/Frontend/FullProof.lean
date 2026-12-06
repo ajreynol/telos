@@ -1,5 +1,6 @@
 import Telos.Frontend.Solve
 import Telos.Frontend.BvProof
+import Telos.Frontend.BvCongruence
 import Telos.Core.Proof.Shared
 import Telos.Preprocess.ProofExt
 
@@ -505,6 +506,56 @@ private def productConflict (out : List Node) (qs : List Nat) : EmitM Bool := do
       return true
   return false
 
+private def satSteps (inputs : Array Node) (cert : SatProof.Cert)
+    (inputFacts : Std.HashMap Nat Nat) : EmitM (Array DClause) := do
+  let mut db : Array DClause := #[]
+  let mut doneInputs : Std.HashSet Nat := {}
+  let mut doneDefs : Std.HashSet Key := {}
+  let mut doneBvs : Std.HashSet Nat := {}
+  let mut words : BvProof.Words := {}
+  let links := Thunk.mk fun _ => BvBlast.replay cert.bvTerms cert.bvAtoms
+  for (_, j) in cert.clauses do
+    match j with
+    | .input i =>
+      if doneInputs.contains i then continue
+      doneInputs := doneInputs.insert i
+      let some f := inputs[i]? | throw "an input out of range"
+      let q ← if i == 0 then factTrue else if i == 1 then factNotFalse else
+        match inputFacts.get? i with
+        | some q => pure q
+        | none => throw "an input formula without a fact"
+      db := db ++ (← inputClausesOf f false q).toArray
+    | .defn n =>
+      if doneDefs.contains ⟨n⟩ then continue
+      doneDefs := doneDefs.insert ⟨n⟩
+      db := db ++ (← defClausesOf n).toArray
+    | .theory A ep => db := db.push (← conflictClause A ep)
+    | .lemma F ep =>
+      let c ← emitEq #[] #[] ep
+      let q ← push ⟨.true_elim, [], [c], .step⟩
+      db := db ++ (← inputClausesOf F false q).toArray
+    | .arith A lc => db := db.push (← conflictClauseBy A fun pos => refuteLin A pos lc)
+    | .bv i =>
+      if doneBvs.contains i then continue
+      doneBvs := doneBvs.insert i
+      let some (some (link@(.app (.kind .EQUAL) #[atom, output]))) := links.get[i]?
+        | throw "missing BV circuit link"
+      let ((canonical, bitFact), nextWords) ← timedE "BV word expansion" ((BvProof.atom atom).run words)
+      words := nextWords
+      let q ← if canonical == output then pure bitFact else do
+        let eq ← circuitEq canonical output
+        push ⟨.trans, [], [bitFact, eq], .step⟩
+      db := db ++ (← inputClausesOf link false q).toArray
+  let (base, learned) := if doneBvs.isEmpty then (db, cert.learned)
+    else Profile.time "emit" (fun _ => "share BV clauses") fun _ =>
+      shareCircuitClauses db cert.learned
+  let (refutation, q) ← timedE "SAT resolution" (emitLearned base learned (!doneBvs.isEmpty))
+  -- (the last step concludes `false`)
+  let st ← get
+  if st.steps.size == 0 || q + 1 != st.steps.size then
+    let _ ← push ⟨.reordering, [.node Node.mkFalse], [q], .step⟩
+  return refutation
+
 /-- **The steps of the full proof**, and the number of input assumptions at
 their head. -/
 def fullSteps (sc : Script) (u : Preprocess.UserOptions) (out : List Node) (r : Solver.Result)
@@ -549,60 +600,20 @@ def fullSteps (sc : Script) (u : Preprocess.UserOptions) (out : List Node) (r : 
       return #[]
     -- 4. a refutation of the SAT solver
     let some (inputs, cert) := r.satCert | throw "an unsat answer without a certificate"
-    if cert.clauses.any (fun (_, j) => match j with | .bv _ => true | _ => false) then
+    let usesBv := cert.clauses.any (fun (_, j) => match j with | .bv _ => true | _ => false)
+    if usesBv then
       if ← productConflict out oq.toList then return #[]
     let mut inputFacts : Std.HashMap Nat Nat := {}
-    for (o, q) in out.zip oq.toList do
+    for (_, q) in out.zip oq.toList do
       let i := 2 + inputFacts.size
-      let _ := o
       inputFacts := inputFacts.insert i q
-    let mut db : Array DClause := #[]
-    let mut doneInputs : Std.HashSet Nat := {}
-    let mut doneDefs : Std.HashSet Key := {}
-    let mut doneBvs : Std.HashSet Nat := {}
-    let mut words : BvProof.Words := {}
-    let links := Thunk.mk fun _ => BvBlast.replay cert.bvTerms cert.bvAtoms
-    for (_, j) in cert.clauses do
-      match j with
-      | .input i =>
-        if doneInputs.contains i then continue
-        doneInputs := doneInputs.insert i
-        let some f := inputs[i]? | throw "an input out of range"
-        let q ← if i == 0 then factTrue else if i == 1 then factNotFalse else
-          match inputFacts.get? i with
-          | some q => pure q
-          | none => throw "an input formula without a fact"
-        db := db ++ (← inputClausesOf f false q).toArray
-      | .defn n =>
-        if doneDefs.contains ⟨n⟩ then continue
-        doneDefs := doneDefs.insert ⟨n⟩
-        db := db ++ (← defClausesOf n).toArray
-      | .theory A ep => db := db.push (← conflictClause A ep)
-      | .lemma F ep =>
-        let c ← emitEq #[] #[] ep
-        let q ← push ⟨.true_elim, [], [c], .step⟩
-        db := db ++ (← inputClausesOf F false q).toArray
-      | .arith A lc => db := db.push (← conflictClauseBy A fun pos => refuteLin A pos lc)
-      | .bv i =>
-        if doneBvs.contains i then continue
-        doneBvs := doneBvs.insert i
-        let some (some (link@(.app (.kind .EQUAL) #[atom, output]))) := links.get[i]?
-          | throw "missing BV circuit link"
-        let ((canonical, bitFact), nextWords) ← timedE "BV word expansion" ((BvProof.atom atom).run words)
-        words := nextWords
-        let q ← if canonical == output then pure bitFact else do
-          let eq ← circuitEq canonical output
-          push ⟨.trans, [], [bitFact, eq], .step⟩
-        db := db ++ (← inputClausesOf link false q).toArray
-    let (base, learned) := if doneBvs.isEmpty then (db, cert.learned)
-      else Profile.time "emit" (fun _ => "share BV clauses") fun _ =>
-        shareCircuitClauses db cert.learned
-    let (refutation, q) ← timedE "SAT resolution" (emitLearned base learned (!doneBvs.isEmpty))
-    -- (the last step concludes `false`)
-    let st ← get
-    if st.steps.size == 0 || q + 1 != st.steps.size then
-      let _ ← push ⟨.reordering, [.node Node.mkFalse], [q], .step⟩
-    return refutation
+    if usesBv then
+      let congruence := Profile.time "emit" (fun _ => "BV congruence") fun _ =>
+        BvCongruence.refutation out cert
+      if let some shorter := congruence then
+        try return ← satSteps inputs shorter inputFacts
+        catch _ => pure ()
+    satSteps inputs cert inputFacts
   let (db, st) ← act.run { rewriteFacts := some {} }
   -- the clauses' conclusions, as telos has them (stated with `conclusions`)
   let concls := db.foldl (fun m d => m.insert d.pos (clauseNode d.lits)) {}

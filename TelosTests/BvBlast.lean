@@ -40,6 +40,27 @@ open Telos Telos.Frontend Telos.Solver
       (text.splitOn ":rule bv_bitblast_step").length == 1 &&
       decide (verdict = Eo.Verdict.correct)).toOption == some true
 
+-- Signed remainder can use congruence and sign tests in its exported proof.
+#guard
+  (do
+    let sc ← readScript "
+      (set-logic QF_BV)
+      (declare-const x (_ BitVec 3))
+      (declare-const y (_ BitVec 3))
+      (assert (bvslt #b000 x))
+      (assert (bvslt #b000 y))
+      (assert (not (= (bvsrem x y)
+        (ite (bvuge x #b100) (bvneg (bvurem x y)) (bvurem x y)))))
+      (check-sat)"
+    let (prepared, r) ← solveScriptPrepared sc (wantProof := true)
+    let some (_, original) := r.satCert | return false
+    let some restored := BvCongruence.refutation prepared.assertions original | return false
+    let text ← fullProof sc {} prepared.assertions r (saved := prepared.proof)
+    let verdict ← Eo.logos_check_proof (((text.drop 2).dropEnd 2).toString)
+    return restored.clauses.any (fun (_, j) => match j with | .bv _ => true | _ => false) &&
+      (text.splitOn ":rule bv_bitblast_step :args ((= (bvurem").length == 1 &&
+      decide (verdict = Eo.Verdict.correct)).toOption == some true
+
 -- A fixed-width sum wraps at the maximal value.
 #guard
   (do
