@@ -2,8 +2,8 @@ import Telos.Rewriter.Theory.BVNorm
 
 /-! # Inversion of bit-vector equalities
 
-The equivalence-preserving paths through `bvnot`, binary `bvxor` and
-`bvadd` used by cvc5's `getBvInvertSolve`.
+The equivalence-preserving paths through `bvnot`, binary `bvxor`, `bvadd`,
+`bvneg` and multiplication by an odd constant used by cvc5's `getBvInvertSolve`.
 Each step isolates one child of the left side and applies the inverse
 operation to the right side. The proof is assembled from the CPC inversion
 rules as the path is followed.
@@ -53,6 +53,23 @@ private def addSolve (v : Node) (cs : Array Node) (b : Node) :
     some ⟨m, .semantic p (SemProc.check_ok h) (.refl m)⟩
   else none
 
+private def scaleSolve (s : BvScaleSolve.Scale) (w : Nat) (x r : Node) :
+    Option (Rw (eqNode (s.lhsTerm w x) r)) :=
+  let n := eqNode (s.lhsTerm w x) r
+  let m := eqNode x (s.inverse.lhsTerm w r)
+  let p := SemProc.bvScaleSolve s w x r
+  if h : p.check n m = true then some ⟨m, .semantic p (SemProc.check_ok h) (.refl m)⟩ else none
+
+private def mulSolve (a r : Node) : Option (Rw (eqNode a r)) := do
+  let .app (.kind .BITVECTOR_MULT) #[l, u] := a | none
+  let (x, k, first) := if l.isConst then (u, l, true) else (l, u, false)
+  let .const (.bitVector w c) := k | none
+  if c % 2 != 1 || w <= 0 || w >= 4294967296 then none else
+    let s := BvScaleSolve.Scale.mul c (BvScaleSolve.inverseCandidate w.toNat c) first
+    if h : a = s.lhsTerm w.toNat x then
+      (h ▸ scaleSolve s w.toNat x r)
+    else none
+
 /-- Solve through a path of inverses on the left. Only operators with a
 certified equality inversion are traversed. A skolem is a leaf. -/
 private partial def solveLeft (v : Node) (n : Node) : Option (Rw n) :=
@@ -62,8 +79,13 @@ private partial def solveLeft (v : Node) (n : Node) : Option (Rw n) :=
     match a with
     | .app (.kind .BITVECTOR_NOT) #[x] =>
       (notSolve x b).bind (·.next? (solveLeft v))
+    | .app (.kind .BITVECTOR_NEG) #[x] => do
+      let w ← BvNorm.width? x
+      (scaleSolve .neg w x b).bind (·.next? (solveLeft v))
     | .app (.kind .BITVECTOR_ADD) cs =>
       (addSolve v cs b).bind (·.next? (solveLeft v))
+    | .app (.kind .BITVECTOR_MULT) cs =>
+      (mulSolve (mkNode .BITVECTOR_MULT cs) b).bind (·.next? (solveLeft v))
     | .app (.kind .BITVECTOR_XOR) #[x, y] =>
       if x.vars.contains v then (xorSolve x y b).bind (·.next? (solveLeft v))
       else if y.vars.contains v then do

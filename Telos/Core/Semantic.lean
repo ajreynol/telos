@@ -5,6 +5,7 @@ import Telos.Core.StrSplit
 import Telos.Core.Entail
 import Telos.Core.DistinctElim
 import Telos.Core.BvAddSolve
+import Telos.Core.BvScaleSolve
 
 /-!
 # Semantically justified steps
@@ -20,8 +21,8 @@ Logos's checker. `p : SemProc` names the procedure, and:
   `p.Ok n m → n.WellTyped → n.Equiv m` (`SemProc.equiv`) once, from Logos's
   semantics, so `Certified.equiv` covers the step.
 
-The proof exporter emits CPC steps for `entail`, `absorb`, `distinctElim` and
-`bvAddSolve`.
+The proof exporter emits CPC steps for `entail`, `absorb`, `distinctElim`,
+`bvAddSolve` and `bvScaleSolve`.
 
 Procedures:
 
@@ -39,7 +40,9 @@ Procedures:
 * `distinctElim`: `(distinct x₁ … xₙ)` to its disequalities
   (`Telos/Core/DistinctElim.lean`), printed as CPC's `distinct_elim`;
 * `bvAddSolve`: isolate one summand of a modular equality, printed as
-  `bv_poly_norm` followed by `bv_poly_norm_eq`.
+  `bv_poly_norm` followed by `bv_poly_norm_eq`;
+* `bvScaleSolve`: isolate a negated or scaled term with an inverse modulo its
+  bit width, printed by the same polynomial rules.
 
 `absorb` and `distinctElim` stand for CPC steps whose side conditions Logos's
 checker decides slowly on large nodes (a conjunction of all the assertions, a
@@ -99,6 +102,7 @@ inductive SemProc where
   | distinctElim
   /-- Isolate `x` in an equality between a modular sum and `r`. -/
   | bvAddSolve (w : Nat) (before : List Node) (x : Node) (after : List Node) (r : Node)
+  | bvScaleSolve (s : BvScaleSolve.Scale) (w : Nat) (x r : Node)
 
 /-- The side condition of a step from `n` to `m`. -/
 def SemProc.Ok : SemProc → Node → Node → Prop
@@ -113,6 +117,7 @@ def SemProc.Ok : SemProc → Node → Node → Prop
       (m = Node.mkTrue ∧ n.isOrApp = true ∧ Node.mkTrue ∈ n.getChildren)
   | .distinctElim, n, m => DistinctElimOk n m
   | .bvAddSolve w before x after r, n, m => BvAddSolve.Ok w before x after r n m
+  | .bvScaleSolve s w x r, n, m => BvScaleSolve.Ok s w x r n m
 
 instance (p : SemProc) (n m : Node) : Decidable (p.Ok n m) := by
   cases p <;> unfold SemProc.Ok <;> infer_instance
@@ -142,6 +147,7 @@ def SemProc.check : SemProc → Node → Node → Bool
   | .absorb, n, m => decide (SemProc.Ok .absorb n m)
   | .distinctElim, n, m => decide (DistinctElimOk n m)
   | .bvAddSolve w before x after r, n, m => decide (BvAddSolve.Ok w before x after r n m)
+  | .bvScaleSolve s w x r, n, m => decide (BvScaleSolve.Ok s w x r n m)
 
 theorem SemProc.check_ok {p : SemProc} {n m : Node} (h : p.check n m = true) : p.Ok n m := by
   cases p
@@ -151,6 +157,7 @@ theorem SemProc.check_ok {p : SemProc} {n m : Node} (h : p.check n m = true) : p
   case absorb => exact of_decide_eq_true h
   case distinctElim => exact of_decide_eq_true h
   case bvAddSolve => exact of_decide_eq_true h
+  case bvScaleSolve => exact of_decide_eq_true h
   simp only [SemProc.check, Bool.and_eq_true] at h
   obtain ⟨⟨⟨⟨h₁, h₂⟩, h₃⟩, h₄⟩, h₅, h₆⟩ := h
   exact ⟨h₁, h₂, h₃, h₄, subsetBy_mem h₅, subsetBy_mem h₆⟩

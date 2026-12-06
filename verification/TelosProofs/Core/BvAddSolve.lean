@@ -9,12 +9,12 @@ namespace Telos.BvAddSolve
 
 open Eo Smtm SmtEval Node Template
 
-private noncomputable def payload (M : SmtModel) (t : Node) : Int :=
+noncomputable def payload (M : SmtModel) (t : Node) : Int :=
   match __smtx_model_eval M t.toSmt with
   | .Binary _ i => i
   | _ => 0
 
-private theorem evalPayload [LogosFacts] (M : SmtModel) (hM : model_wf M)
+theorem evalPayload [LogosFacts] (M : SmtModel) (hM : model_wf M)
     {w : Nat} {t : Node} (ht : t.smtType = .BitVec w) :
     __smtx_model_eval M t.toSmt = .Binary w (payload M t) ∧
       payload M t = payload M t % (2 : Int) ^ w := by
@@ -77,7 +77,7 @@ private theorem evalSub (M : SmtModel) (x y : Node) (w : Nat) (a b : Int)
     native_mod_total, native_zplus, native_zneg, native_int_pow2, native_zexp_total,
     show ¬ (w : Int) < 0 by omega, Int.sub_eq_add_neg]
 
-private theorem evalEq (M : SmtModel) (a b : Node) :
+theorem evalEq (M : SmtModel) (a b : Node) :
     __smtx_model_eval M (eqNode a b).toSmt =
       __smtx_model_eval_eq (__smtx_model_eval M a.toSmt) (__smtx_model_eval M b.toSmt) := by
   unfold Node.toSmt
