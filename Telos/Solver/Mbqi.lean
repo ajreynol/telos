@@ -55,6 +55,15 @@ def scalarPreserving (t : Node) (compiled : Option Node) : Option Node := do
   let t' ← compiled
   if scalarSmtType t.smtTypeF && t.smtTypeF == t'.smtTypeF then some t' else none
 
+/-- Substitute the elements of a set constant in the candidate model. -/
+def specializeMember (M : Model) (visit : Node → Option Node) (cs : Array Node) : Option Node := do
+  let [a, .var x T] := cs.toList | none
+  let s ← M.const x T
+  let .Set _ := s.ty | none
+  if !s.isSet then none else
+    let a ← visit a
+    tableCases scalarNode a Node.mkFalse (s.elems.map fun e => (e, .bool true))
+
 def specializeStep (M : Model) (bs : List Binding) (visit : Node → Option Node) : Node → Option Node
   | .const (.boolean b) => some (Node.mkBool b)
   | .const (.integer i) => some (.const (.integer i))
@@ -70,7 +79,8 @@ def specializeStep (M : Model) (bs : List Binding) (visit : Node → Option Node
         tableTerm M args head
       | _ => none
   | .app (.kind k) cs => do
-    if !supported k then none else
+    if k == .SET_MEMBER then specializeMember M visit cs
+    else if !supported k then none else
       let cs' ← cs.toList.mapM visit
       return Node.mkNode k cs'.toArray
   | _ => none

@@ -1400,6 +1400,7 @@ def quantCtx : EngineM Quant.Ctx := do
              | .THEORY_ARITH => s.arithFacts
              | .THEORY_UF => s.ufFacts
              | .THEORY_DATATYPES => s.dtFacts
+             | .THEORY_SETS => s.setsFacts
              | _ => #[]
            preprocess := fun n =>
              if !(hasTermFormula n || hasArithOperator n) then #[n] else

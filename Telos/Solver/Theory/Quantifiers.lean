@@ -33,9 +33,9 @@ namespace Telos.Solver.Quant
 /-! ## Bounded quantified formulas
 
 The formulas the reductions of strings make (`isBoundedForall`) and, with
-`--fmf-bound`, user quantifiers over integers bounded by literals of their
-bodies: cvc5's `BoundedIntegers`, `checkOwnership`
-(integer ranges only), and its model engine (`FullModelChecker`) with them:
+`--fmf-bound`, user quantifiers bounded by integer ranges, scalar set
+membership, or Boolean types: cvc5's `BoundedIntegers`, `checkOwnership`,
+and its model engine (`FullModelChecker`) with them:
 at last call, an instance that the model does not make true, the first in the
 order of the values. Each non-constant range (the difference of the bounds) has
 a decision strategy that makes it small first (`IntRangeDecisionHeuristic`:
@@ -72,23 +72,36 @@ def boundOfDisjunct (v d : Node) : Array (Bool × Node) :=
 
 /-- The variables of `q` in the order they are found bounded, each with its
 bounds; none if one is not. -/
-def boundsOf (q : Node) : Option (Array (Node × Node × Node)) := Id.run do
+def boundsOf (q : Node) : Option (Array (Node × BoundDomain)) := Id.run do
   let vs := quantVars q
-  if vs.isEmpty || !vs.all (·.typeHint == some .integer) then return none
+  if vs.isEmpty || !vs.all (fun v => v.typeHint.any Mbqi.scalarType) then return none
+  let internal := q.isBoundedForall
   let ds := match quantBody q with
     | .app (.kind .OR) cs => cs
     | b => #[b]
-  let mut out : Array (Node × Node × Node) := #[]
+  let mut out : Array (Node × BoundDomain) := #[]
   for _ in vs do
     for v in vs do
       if out.any (·.1 == v) then continue
-      let bs := ds.flatMap (boundOfDisjunct v)
       let ok (t : Node) : Bool := t.vars.all fun x => !vs.contains x || out.any (·.1 == x)
+      if !internal then
+        let sets := ds.filterMap fun
+          | .app (.kind .NOT) #[.app (.kind .SET_MEMBER) #[x, s]] =>
+            if v == x && ok s then some s else none
+          | _ => none
+        if let some s := sets.back? then
+          out := out.push (v, .setMembers s)
+          continue
+        if v.typeHint == some .boolean then
+          out := out.push (v, .boolean)
+          continue
+      if v.typeHint != some .integer then continue
+      let bs := ds.flatMap (boundOfDisjunct v)
       -- (a later literal's bound replaces an earlier one's)
       let lo := (bs.filter fun (l, t) => l && ok t).back?
       let hi := (bs.filter fun (l, t) => !l && ok t).back?
       match lo, hi with
-      | some (_, l), some (_, h) => out := out.push (v, l, h)
+      | some (_, l), some (_, h) => out := out.push (v, .intRange l h)
       | _, _ => pure ()
   return if out.size == vs.size then some out else none
 
@@ -101,7 +114,8 @@ def bintRegister (q : Node) : EM Unit := do
   if c.userPatternsOwn q then return
   let some bs := boundsOf q | return
   modify fun e => { e with bintBounds := e.bintBounds.insert ⟨q⟩ bs }
-  for (_, l, u) in bs do
+  for (_, domain) in bs do
+    let .intRange l u := domain | continue
     let r := c.rewrite (Node.mkNode .SUB #[u, l])
     if r.isConst || hasBoundVar r then continue
     if (← get).bintRanges.contains r then continue
@@ -244,7 +258,7 @@ def rangeLimit : Int := 100000
 
 /-- `FullModelChecker::exhaustiveInstantiate` of a bounded formula: the number
 of instances added (at most one), and whether all were considered. -/
-partial def exhaustiveInstantiate (rd : Round) (q : Node) (bs : Array (Node × Node × Node)) :
+partial def exhaustiveInstantiate (rd : Round) (q : Node) (bs : Array (Node × BoundDomain)) :
     EM (Nat × Bool × Round) := do
   let c ← ectx
   let vs := quantVars q
@@ -262,19 +276,44 @@ partial def exhaustiveInstantiate (rd : Round) (q : Node) (bs : Array (Node × N
   let rec go (rd : Round) (i : Nat) (asg : Array (Node × Node)) : EM (Nat × Bool × Round) := do
     let subst (t : Node) : Node := substitute (asg.map (·.1)) (asg.map (·.2)) t
     if h : i < bs.size then
-      let (v, l, u) := bs[i]
-      let lower := subst l
-      let some lv := valueInt lower | return (0, false, rd)
-      let some uv := valueInt (subst u) | return (0, false, rd)
-      if uv - lv > rangeLimit then return (0, false, rd)
+      let (v, domain) := bs[i]
+      let some (size, termAt) := (do
+        match domain with
+        | .boolean =>
+          some (2, fun j => some (Node.mkBool (j != 0)))
+        | .intRange l u =>
+          let lower := subst l
+          let lv ← valueInt lower
+          let uv ← valueInt (subst u)
+          if uv - lv > rangeLimit then none else
+            -- Use the model to count the values. Symbolic instances continue
+            -- to apply when the model's lower bound changes.
+            some ((uv - lv + 1).toNat, fun j => some <|
+              if candidate.isNone then .const (.integer (lv + (j : Int)))
+              else if j == 0 then c.rewrite lower
+              else c.rewrite (Node.mkNode .ADD #[lower, .const (.integer j)]))
+        | .setMembers s =>
+          let set := subst s
+          let M ← candidate
+          let value ← M.get.eval set
+          let T ← v.typeHint
+          if !value.isSet || value.ty != .Set (tyS T) then none else
+            let elems := (Model.dedupVals value.elems).toArray
+            if elems.size == 1 && elems[0]!.isPrim then
+              some (1, fun _ => some (c.rewrite (Node.mkNode .SET_CHOOSE #[set])))
+            else
+              let members := (c.factsOf .THEORY_SETS).filterMap fun
+                | .app (.kind .SET_MEMBER) #[x, a] => if c.areEqual a set then some x else none
+                | _ => none
+              let terms := members.filterMap fun x => (M.get.eval x).map (x, ·)
+              some (elems.size, fun j => do
+                let e ← elems[j]?
+                ((terms.find? (fun (_, w) => e.veq w)).map (·.1)).orElse (fun _ => Mbqi.scalarNode e))
+        : Option (Nat × (Nat → Option Node))) | return (0, false, rd)
       let mut rd := rd
       let mut complete := true
-      for j in [0:(uv - lv + 1).toNat] do
-        -- Use the model to count the values. The instance itself uses a
-        -- symbolic offset from the lower bound so it also applies in later models.
-        let t := if candidate.isNone then .const (.integer (lv + (j : Int)))
-          else if j == 0 then c.rewrite lower
-          else c.rewrite (Node.mkNode .ADD #[lower, .const (.integer j)])
+      for j in [0:size] do
+        let some t := termAt j | return (0, false, rd)
         let (n, ok, rd') ← go rd (i + 1) (asg.push (v, t))
         rd := rd'
         complete := complete && ok

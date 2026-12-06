@@ -304,6 +304,59 @@ private theorem sourceConst {M : Model} {N : SmtModel} (h : Source M N)
   rw [toSmt_var, __smtx_model_eval.eq_def] at he
   exact he
 
+private theorem evalSetCases [LogosFacts] (Q : SmtModel) (a : Node) {s : MVal} {T : SmtType}
+    (hs : s.isSet = true) (hT : s.ty = .Set T) {p : Node}
+    (h : tableCases scalarNode a Node.mkFalse (s.elems.map fun e => (e, .bool true)) = some p) :
+    value Q p = __smtx_model_eval_set_member (value Q a) (toVal s) := by
+  obtain ⟨m, hm⟩ := (toVal_props s).2.2 T hs hT
+  rw [evalTableCases Q a scalarNode toVal (fun _ _ h => scalarNode_value Q h) _ _ _ h, hm.val]
+  change _ = __smtx_map_lookup m (value Q a)
+  rw [hm.lookup]
+  have hf : ((s.elems.map fun e => (e, MVal.bool true)).find?
+      (fun (k, _) => native_veq (toVal k) (value Q a))).isSome =
+      decide (∃ e ∈ s.elems, toVal e = value Q a) := by
+    rw [Bool.eq_iff_iff, List.find?_isSome, decide_eq_true_eq]
+    simp [native_veq]
+  generalize hfind : ((s.elems.map fun e => (e, MVal.bool true)).find?
+    (fun (k, _) => native_veq (toVal k) (value Q a))) = found at hf ⊢
+  cases found with
+  | none =>
+    rw [← hf]
+    exact evalsTo_const Q false
+  | some pair =>
+    rw [← hf]
+    have hp := List.mem_of_find?_eq_some hfind
+    obtain ⟨_, _, rfl⟩ := List.mem_map.1 hp
+    rfl
+
+private theorem specializeMember_sound [LogosFacts] (M : Model) (N Q : SmtModel)
+    (hs : Source M N) (visit : Node → Option Node)
+    (hv : ∀ a b, visit a = some b → Related N Q a b)
+    (cs : Array Node) (p : Node) (h : specializeMember M visit cs = some p) :
+    value N (.app (.kind .SET_MEMBER) cs) = value Q p := by
+  unfold specializeMember at h
+  split at h
+  · rename_i a x T hcs
+    have hcs' : cs = #[a, .var x T] := Array.toList_inj.mp hcs
+    subst cs
+    obtain ⟨s, hset, h⟩ := Option.bind_eq_some_iff.1 h
+    split at h
+    · rename_i E he
+      split at h
+      · cases h
+      · rename_i hs'
+        obtain ⟨b, hb, hc⟩ := Option.bind_eq_some_iff.1 h
+        have hm : value N (.app (.kind .SET_MEMBER) #[a, .var x T]) =
+            __smtx_model_eval_set_member (value N a) (value N (.var x T)) := by
+          unfold value
+          rw [toSmt_bin (op := UserOp.set_member) rfl (by rfl)]
+          change __smtx_model_eval N (.set_member a.toSmt (.var x T : Node).toSmt) = _
+          rw [__smtx_model_eval.eq_def]
+        rw [hm, (hv _ _ hb).2, sourceConst hs hset]
+        exact (evalSetCases Q b (by simpa using hs') he hc).symm
+    · cases h
+  · cases h
+
 private theorem mapM_rel {α β : Type} {f : α → Option β} {P : α → β → Prop}
     (hp : ∀ a b, f a = some b → P a b) :
     ∀ {l : List α} {out : List β}, l.mapM f = some out → List.Forall₂ P l out
@@ -396,7 +449,11 @@ private theorem specialize_sound [LogosFacts] (M : Model) (N Q : SmtModel) (bs :
     | app o cs =>
       cases o with
       | kind k =>
-        simp only [specializeStep] at hstep
+        by_cases hmember : k == .SET_MEMBER
+        · obtain rfl := beq_iff_eq.1 hmember
+          simp only [specializeStep, beq_self_eq_true, ↓reduceIte] at hstep
+          exact specializeMember_sound M N Q hs _ (fun a b h => (visitSound a b h).1) cs p hstep
+        simp only [specializeStep, hmember, Bool.false_eq_true, ↓reduceIte] at hstep
         change (if !supported k then none else _) = some p at hstep
         split at hstep
         · cases hstep

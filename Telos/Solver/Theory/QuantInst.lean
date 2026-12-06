@@ -37,6 +37,12 @@ structure DSplitState where
   nextVar : Nat := 0
   deriving Inhabited
 
+/-- A domain restriction used by bounded instantiation. -/
+inductive BoundDomain where
+  | intRange (lower upper : Node)
+  | setMembers (set : Node)
+  | boolean
+
 /-- The quantifiers engine's state. -/
 structure Eng where
   st : State := {}
@@ -62,8 +68,8 @@ structure Eng where
   cegChildren : Std.HashMap Key (Array Node) := {}
   ceLits : Array Node := #[]
   ceBools : Array Node := #[]
-  /-- The integer variables of each bounded formula, with their lower and upper bounds. -/
-  bintBounds : Std.HashMap Key (Array (Node × Node × Node)) := {}
+  /-- The variables of each bounded formula and their domains, in dependency order. -/
+  bintBounds : Std.HashMap Key (Array (Node × BoundDomain)) := {}
   /-- Bounded integers (`BoundedIntegers`, user context): the ranges of the
   variables of the bounded formulas (`d_ranges`), each with its decision
   strategy (`IntRangeDecisionHeuristic`, `STRAT_QUANT_BOUND_INT_SIZE`), in the

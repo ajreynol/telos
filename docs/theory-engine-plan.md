@@ -2043,15 +2043,17 @@ clause to the refutation without adding an input assumption. This uses the
 first overflowing set of representatives. cvc5's region-based selection and
 negative cardinality enforcement are later steps.
 
-`--fmf-bound` extends the bounded-integer model engine used by string
-reductions to user quantifiers with lower and upper bounds for every integer
-binder. It orders the binders by their bound dependencies, then enumerates
-each range in the candidate model at last call. Instances use symbolic
-offsets from the lower bound and go through the ordinary instantiation
-certificate. The scalar counterexample checker used by MBQI certifies the
-original universal assertions for `sat`. This check is independent of enabling
-MBQI for search. Set-membership bounds, constructor patterns, dependent-range
-proxies and cvc5's FMF-specific prenex setting are pending.
+`--fmf-bound` extends the model engine used by string reductions to user
+quantifiers bounded by integer ranges, scalar set-membership guards, or
+Boolean types. It orders binders by their bound dependencies and enumerates
+the candidate model's domains at last call. Range instances use symbolic
+offsets from their lower bounds. Set instances use `set.choose` on a singleton
+or matching ground members and scalar values on larger sets. All instances
+go through the ordinary instantiation certificate. The counterexample
+checker used by MBQI checks the original assertions for `sat`, including
+membership in declared scalar sets. This check is independent of enabling
+MBQI for search. Constructor patterns, dependent-range proxies and cvc5's
+FMF-specific prenex setting are pending.
 
 Steps, each with its fuzz generator, events and certificates:
 1. the engine's skeleton, skolemization, the instantiation manager, the term

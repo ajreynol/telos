@@ -1,0 +1,15 @@
+; EXPECT: unsat
+(set-logic ALL)
+(set-option :fmf-bound true)
+(declare-const S (Set Int))
+(declare-const a Int)
+(declare-const b Int)
+(declare-fun P (Int) Bool)
+(declare-fun Q (Int) Int)
+(assert (distinct a b))
+(assert (set.member a S))
+(assert (set.member b S))
+; The unmatched trigger leaves the instance to bounded set enumeration.
+(assert (forall ((x Int)) (! (=> (set.member x S) (P (+ x 1))) :pattern ((Q x)))))
+(assert (not (P (+ a 1))))
+(check-sat)
