@@ -22,6 +22,24 @@ open Telos Telos.Frontend Telos.Solver
       cert.clauses.any (fun (_, j) => match j with | .bv _ => true | _ => false) &&
       decide (verdict = Eo.Verdict.correct)).toOption == some true
 
+-- A unit polynomial contradiction has a short CPC proof even when solving
+-- used a bit-blasted multiplication.
+#guard
+  (do
+    let sc ← readScript "
+      (set-logic QF_BV)
+      (declare-const x (_ BitVec 3))
+      (declare-const y (_ BitVec 3))
+      (assert (not (= (bvneg (bvmul x #b011 y)) (bvmul x #b101 y))))
+      (check-sat)"
+    let (prepared, r) ← solveScriptPrepared sc (wantProof := true)
+    let some (_, cert) := r.satCert | return false
+    let text ← fullProof sc {} prepared.assertions r (saved := prepared.proof)
+    let verdict ← Eo.logos_check_proof (((text.drop 2).dropEnd 2).toString)
+    return cert.clauses.any (fun (_, j) => match j with | .bv _ => true | _ => false) &&
+      (text.splitOn ":rule bv_bitblast_step").length == 1 &&
+      decide (verdict = Eo.Verdict.correct)).toOption == some true
+
 -- A fixed-width sum wraps at the maximal value.
 #guard
   (do

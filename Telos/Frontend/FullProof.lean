@@ -429,6 +429,16 @@ private def emitLearned (base : Array DClause) (learned : Array SatProof.Clause)
     | throw "the empty clause does not follow by unit propagation"
   return (db, q)
 
+/-- The replayed AIG and the SAT certificate can have separately allocated
+copies of the same gates. Intern both sets of literals before propagation.
+Comparing shared representatives avoids unfolding a circuit as a tree. -/
+private def shareCircuitClauses (base : Array DClause) (learned : Array SatProof.Clause) :
+    Array DClause × Array SatProof.Clause :=
+  (do
+    let base ← base.mapM fun d => do return { d with lits := ← d.lits.mapM intern }
+    let learned ← learned.mapM (·.mapM intern)
+    return (base, learned) : StateM InternState _).run' {}
+
 /-- Refute the disagreement between two circuit outputs, treating bit extracts
 as propositional atoms. The same CNF and resolution rules are used for both
 this refutation and the original SAT proof. -/
@@ -444,10 +454,12 @@ private def circuitEq (a b : Node) : EmitM Nat := do
         let src ← newSatSource (.input i)
         withCnf (Cnf.convertAndAssert host n false (src := src))
     Sat.Solver.solve
-  let (r, state) := (solve.run { theories := [.THEORY_BOOL], events := false }).run {}
+  let (r, state) := Profile.time "emit" (fun _ => "BV circuit SAT") fun _ =>
+    (solve.run { theories := [.THEORY_BOOL], events := false }).run {}
   let .unsat := r | throw "CPC and AIG bit-blasting circuits are not propositionally equivalent"
-  let some cert := buildCert state | throw "missing propositional certificate for BV circuit equivalence"
-  let fact ← conflictClauseBy #[bad] fun pos => do
+  let some cert := (Profile.time "emit" (fun _ => "BV circuit certificate") fun _ => buildCert state)
+    | throw "missing propositional certificate for BV circuit equivalence"
+  let fact ← timedE "BV circuit resolution" <| conflictClauseBy #[bad] fun pos => do
     let mut db := #[]
     let mut doneInputs : Std.HashSet Nat := {}
     let mut doneDefs : Std.HashSet Key := {}
@@ -478,6 +490,20 @@ def literalFacts (out : List Node) (qs : List Nat) : EmitM (Std.HashMap Key Nat)
         if !m.contains ⟨cs[j]⟩ then
           m := m.insert ⟨cs[j]⟩ (← push ⟨.and_elim, [numArg j], [q], .step⟩)
   return m
+
+/-- Refute a unit disequality between polynomially equal products before
+emitting the circuitry used for the same contradiction. -/
+private def productConflict (out : List Node) (qs : List Nat) : EmitM Bool := do
+  for (n, q) in out.zip qs do
+    let literals := if n.getKind == .AND then n.getChildren else #[n]
+    for (l, i) in literals.zipIdx do
+      let .app (.kind .NOT) #[eq@(.app (.kind .EQUAL) #[a, b])] := l | continue
+      if !BvProof.equalProducts a b then continue
+      let q ← if n.getKind == .AND then push ⟨.and_elim, [numArg i], [q], .step⟩ else pure q
+      let p ← push ⟨.bv_poly_norm, [.node eq], [], .step⟩
+      let _ ← push ⟨.contra, [], [p, q], .step⟩
+      return true
+  return false
 
 /-- **The steps of the full proof**, and the number of input assumptions at
 their head. -/
@@ -523,6 +549,8 @@ def fullSteps (sc : Script) (u : Preprocess.UserOptions) (out : List Node) (r : 
       return #[]
     -- 4. a refutation of the SAT solver
     let some (inputs, cert) := r.satCert | throw "an unsat answer without a certificate"
+    if cert.clauses.any (fun (_, j) => match j with | .bv _ => true | _ => false) then
+      if ← productConflict out oq.toList then return #[]
     let mut inputFacts : Std.HashMap Nat Nat := {}
     for (o, q) in out.zip oq.toList do
       let i := 2 + inputFacts.size
@@ -560,13 +588,16 @@ def fullSteps (sc : Script) (u : Preprocess.UserOptions) (out : List Node) (r : 
         doneBvs := doneBvs.insert i
         let some (some (link@(.app (.kind .EQUAL) #[atom, output]))) := links.get[i]?
           | throw "missing BV circuit link"
-        let ((canonical, bitFact), nextWords) ← (BvProof.atom atom).run words
+        let ((canonical, bitFact), nextWords) ← timedE "BV word expansion" ((BvProof.atom atom).run words)
         words := nextWords
         let q ← if canonical == output then pure bitFact else do
           let eq ← circuitEq canonical output
           push ⟨.trans, [], [bitFact, eq], .step⟩
         db := db ++ (← inputClausesOf link false q).toArray
-    let (refutation, q) ← emitLearned db cert.learned (!doneBvs.isEmpty)
+    let (base, learned) := if doneBvs.isEmpty then (db, cert.learned)
+      else Profile.time "emit" (fun _ => "share BV clauses") fun _ =>
+        shareCircuitClauses db cert.learned
+    let (refutation, q) ← timedE "SAT resolution" (emitLearned base learned (!doneBvs.isEmpty))
     -- (the last step concludes `false`)
     let st ← get
     if st.steps.size == 0 || q + 1 != st.steps.size then
@@ -594,6 +625,7 @@ input assertions to `false`, printed as cvc5's `get-proof` prints one. -/
 def fullProof (sc : Script) (u : Preprocess.UserOptions) (out : List Node) (r : Solver.Result)
     (conclusions : Bool := false) (saved : Option PreprocessingProof := none) : Except String String := do
   let (steps, n, concls) ← fullSteps sc u out r saved
-  return Proof.renderRefutation (refutationNames sc) sc.decls steps n (if conclusions then concls else {})
+  return Profile.time "emit" (fun _ => "render refutation") fun _ =>
+    Proof.renderRefutation (refutationNames sc) sc.decls steps n (if conclusions then concls else {})
 
 end Telos.Frontend

@@ -15,6 +15,30 @@ namespace Telos.Frontend.BvProof
 
 open Proof Solver
 
+/-- The scalar coefficient and factor multiplicities of a BV product.
+Operations outside multiplication and negation are treated as opaque factors. -/
+private partial def product (n : Node) (coeff : Int) (factors : Std.HashMap Key Nat) :
+    Int × Std.HashMap Key Nat :=
+  match n with
+  | .const (.bitVector _ v) => (coeff * v, factors)
+  | .app (.kind .BITVECTOR_NEG) #[a] => product a (-coeff) factors
+  | .app (.kind .BITVECTOR_MULT) cs =>
+    cs.foldl (fun (c, fs) a => product a c fs) (coeff, factors)
+  | _ => (coeff, factors.insert ⟨n⟩ (factors.getD ⟨n⟩ 0 + 1))
+
+/-- Equality of products modulo the word width, a sufficient condition for a
+single CPC `bv_poly_norm` step. -/
+def equalProducts (a b : Node) : Bool :=
+  match BvBlast.width? a with
+  | some w =>
+    let (x, xs) := product a 1 {}
+    let (y, ys) := product b 1 {}
+    let modulus : Int := (2 ^ w : Nat)
+    let x := x % modulus
+    x == y % modulus && (x == 0 ||
+      (xs.size == ys.size && xs.toArray.all fun (t, k) => ys.get? t == some k))
+  | none => false
+
 private def eqArg (a b : PArg) : PArg := .app (.UOp .eq) [a, b]
 
 private def wordArg (bits : Array PArg) : PArg :=
