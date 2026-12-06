@@ -1,4 +1,7 @@
+# telos 1b0ebbe8c5b65dcaee0617b03cd82d4eed2a297a
+# cvc5 inputs 7ad5bafeb4702c37c24050d214f87e09e398b3ca
 # timeout 20
+# jobs 4
 # file	result	seconds	message
 regress0/arith-bv-conv-ineq-rewrites.smt2	solved	0.0	unsat
 regress0/arith/arith-eq.smt2	solved	0.0	unsat
@@ -18,7 +21,7 @@ regress0/arith/dd_59_static_learn.smt2	solved	0.0	unsat
 regress0/arith/dd_cs_dekker.smt2	solved	0.0	unsat
 regress0/arith/div-chainable.smt2	solved	0.0	sat
 regress0/arith/div.01.smt2	solved	0.0	unsat
-regress0/arith/div.02.smt2	solved	0.1	sat
+regress0/arith/div.02.smt2	solved	0.0	sat
 regress0/arith/div.04.smt2	solved	0.0	unsat
 regress0/arith/div.05.smt2	solved	0.0	sat
 regress0/arith/div.07.smt2	solved	0.0	unsat
@@ -40,7 +43,7 @@ regress0/arith/issue3413.smt2	solved	0.0	sat
 regress0/arith/issue8097-iid.smt2	solved	0.0	sat
 regress0/arith/issue8159-rewrite-intreal.smt2	solved	0.0	sat
 regress0/arith/issue8805-mixed-var-elim.smt2	solved	0.0	sat
-regress0/arith/issue9427-cdiv-neg.smt2	solved	1.6	unsat
+regress0/arith/issue9427-cdiv-neg.smt2	solved	1.2	unsat
 regress0/arith/issue9643.smt2	solved	0.0	sat
 regress0/arith/ite-lift.smt2	solved	0.0	unsat
 regress0/arith/mod-neg-rewrite.smt2	solved	0.0	unsat
@@ -48,7 +51,7 @@ regress0/arith/mod-simp.smt2	solved	0.0	unsat
 regress0/arith/mod.01.smt2	solved	0.0	sat
 regress0/arith/mult.01.smt2	solved	0.0	unsat
 regress0/arith/non-normal.smt2	solved	0.0	sat
-regress0/arith/proj-issue301-is-int-abs.smt2	timeout	20.0	
+regress0/arith/proj-issue301-is-int-abs.smt2	timeout	20.0
 regress0/arith/proj-issue780-arith-mult-pf.smt2	unsupported/operator	0.0	telos: the term uses an operator telos does not support yet: <unprintable>: (let ((?v_2 (<= 0/1 skoY)) (?v_0 (* skoX -1/1))) (let ((?v_4 (<= (* skoZ (+ 0/1 (* skoY skoX))) 0/1))) (let ((?v_1 (not ?v_4))) (let ((?v_6 (* skoY (* skoX (+ -3/1 0/1))))) (and (<= 0 0) (and ?v_1 (and (or ?v_1 ?v_2) (and (<
 regress0/arr1.smt2	solved	0.0	unsat
 regress0/arrays/arrays0.smt2	solved	0.0	unsat
@@ -63,7 +66,7 @@ regress0/arrays/central-ee-bool-select-exp.smt2 --ee-mode=central	solved	0.0	sat
 regress0/arrays/dd_ios_t1_norm_op.smt2	solved	0.0	unsat
 regress0/arrays/dd_storecomm_norm_op.smt2	solved	0.0	unsat
 regress0/arrays/issue10494-2.smt2	solved	0.0	sat
-regress0/arrays/issue10494.smt2	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (= a (store a (bvneg (bvneg #b0001000100010001000100010001000100010001000100010001000100010001)) (bvadd #b0001000100010001000100010001000100010001000100010001000100010001 (select a #b000000000000000000000000000000000000000
+regress0/arrays/issue10494.smt2	solved	0.0	sat
 regress0/arrays/issue11889-eec-unsat.smt2 --ee-mode=central	solved	0.0	unsat
 regress0/arrays/issue11908-eec-ensure-atom.smt2 --ee-mode=central	solved	0.0	sat
 regress0/arrays/issue12026.smt2 --decision=internal	solved	0.0	sat
@@ -74,33 +77,33 @@ regress0/arrays/issue13040-to-real-index-2.smt2	solved	0.0	unsat
 regress0/arrays/issue13040-to-real-index.smt2	solved	0.0	unsat
 regress0/arrays/issue3813-massign-assert.smt2	solved	0.0	sat
 regress0/arrays/issue3814.smt2	solved	0.0	sat
-regress0/arrays/issue4240.smt2	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (= (store arr-414726656414253458_-8019474897564551692-0 (bvadd bv_8-1 bv_8-1) true) arr-414726656414253458_-8019474897564551692-0) is not evaluated [at arr-414726656414253458_-8019474897564551692-0] (with )
-regress0/arrays/issue4546.smt2	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (select arr-7002743857821263698_366759559579120535-0 (bvshl bv_9-0 bv_9-0)) is not evaluated [at arr-7002743857821263698_366759559579120535-0] (with )
-regress0/arrays/issue4780-3.smt2	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (select arr0 (bvnot bv_25-0)) is not evaluated [at arr0] (with )
-regress0/arrays/issue4780.smt2	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (let ((_let_1 (ite (= e (bvshl (concat #b000000000000000000000000 (select d (bvadd ep #b00000000000000000000000000000011))) #b00000000000000000000000000011000)) #b1 #b0))) (= #b1 (bvand (bvashr (bvsdiv #b1 (ite (= #b1 (ite
+regress0/arrays/issue4240.smt2	solved	0.0	sat
+regress0/arrays/issue4546.smt2	solved	0.0	sat
+regress0/arrays/issue4780-3.smt2	solved	0.0	sat
+regress0/arrays/issue4780.smt2	solved	0.0	sat
 regress0/arrays/issue4927-unsat-cores.smt2 --produce-models	solved	0.0	unsat
 regress0/arrays/issue5836-2.smt2	solved	0.0	sat
 regress0/arrays/issue5836.smt2	solved	0.0	sat
 regress0/arrays/issue6807-idem-rew.smt2	solved	0.0	sat
 regress0/arrays/issue8241-bad-model.smt2	solved	0.0	unsat
 regress0/arrays/issue8276-arith-getModelValue.smt2	solved	0.0	sat
-regress0/arrays/issue8810-model-success.smt2 --finite-model-find	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (= (store a (select a b) (bvor b b)) (store (store a b b) (select a #b0001000100010001000100010001000100010001000100010001000100010001) (bvadd b #b0001000100010001000100010001000100010001000100010001000100010001))) is not
-regress0/arrays/issue9041.smt2	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (let ((_let_1 (ite (bvult #b0000000000001101 ((_ zero_extend 13) v)) #b1 #b0))) (= (bvsge (select (store a #b00000001 #b0) ((_ sign_extend 7) _let_1)) #b0) (not (bvsge ((_ extract 0 0) (select a ((_ zero_extend 7) _let_1))
-regress0/arrays/issue9043_1.smt2	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (= #b00000000000000000000000000000001 (select a (bvsmod b #b00000000000000000000000000000000))) is not evaluated [at (bvsmod b #b00000000000000000000000000000000)] (with a=…, b=…)
-regress0/arrays/issue9043_2.smt2	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (= #b1 (bvnot (bvcomp #b00000000000000000000000000000001 (bvand #b00000000000000000000000000000001 (bvxor #b00000000000000000000000000000001 (bvsub #b00000000000000000000000000000001 (bvnor (bvmul #b00000000000000000000000
+regress0/arrays/issue8810-model-success.smt2 --finite-model-find	solved	0.1	sat
+regress0/arrays/issue9041.smt2	solved	0.0	unsat
+regress0/arrays/issue9043_1.smt2	solved	0.0	sat
+regress0/arrays/issue9043_2.smt2	solved	0.0	sat
 regress0/arrays/proj-issue391-minisat-elim.smt2	solved	0.0	sat
-regress0/arrays/proj-issue467-cm.smt2	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (= (bvadd #b00000001 (bvneg (select b #b00000000))) x) is not evaluated [at #b00000001] (with )
+regress0/arrays/proj-issue467-cm.smt2	solved	0.0	sat
 regress0/arrays/proj-issue506-ms-var-elim.smt2	solved	0.0	sat
 regress0/arrays/proj-issue545-array-nconst.smt2	solved	0.0	sat
-regress0/aufbv/bug338.smt2	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (let ((_let_1 (select memory_0 #b00000000000000000000000000000001))) (let ((_let_2 (concat #b0000000000000000000000000 ((_ extract 7 1) _let_1)))) (not (= ((_ extract 7 0) (bvor #b00000000000000010000000000000000 _let_2 (c
-regress0/aufbv/bug580.delta.smt2	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (let ((_let_1 (ite (bvult #b1101000100001001 ((_ zero_extend 13) _substvar_43_)) #b1 #b0))) (let ((_let_2 (select (store a2 ((_ zero_extend 5) _substvar_43_) #b0) ((_ sign_extend 5) _substvar_43_)))) (let ((_let_3 (bvslt _
-regress0/aufbv/cee-small-shared-eq.smt2 --ee-mode=central	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (not (= #b0000000000000000 (select a ((_ extract 14 14) (select a #b0))))) is not evaluated [at (select a #b0)] (with a=…)
-regress0/aufbv/cee-small-shared-eq.smt2 --ee-mode=distributed	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (not (= #b0000000000000000 (select a ((_ extract 14 14) (select a #b0))))) is not evaluated [at (select a #b0)] (with a=…)
+regress0/aufbv/bug338.smt2	solved	0.0	sat
+regress0/aufbv/bug580.delta.smt2	solved	0.0	sat
+regress0/aufbv/cee-small-shared-eq.smt2 --ee-mode=central	solved	0.0	sat
+regress0/aufbv/cee-small-shared-eq.smt2 --ee-mode=distributed	solved	0.0	sat
 regress0/aufbv/dd_644_ph7.smt2	solved	0.0	unsat
-regress0/aufbv/issue3687-check-models-small.smt2	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (distinct #b01 (select (store (store a #b01 (bvor #b01 (select a #b00))) #b10 #b00) b)) is not evaluated [at (select a #b00)] (with a=…, b=…)
+regress0/aufbv/issue3687-check-models-small.smt2	solved	0.0	sat
 regress0/aufbv/issue3737.smt2	solved	0.0	sat
 regress0/auflia/bug336.smt2	solved	0.0	unsat
-regress0/bool/issue6717-ite-rewrite.smt2	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (or T (and (str.prefixof v "") (exists ((x Int)) (= "t" (str.substr v 0 x))))) is not evaluated [at (exists ((x Int)) (= "t" (str.substr v 0 x)))] (with T=true, v=…, v=…)
+regress0/bool/issue6717-ite-rewrite.smt2	solved	0.0	sat
 regress0/boolean-terms-bug-array.smt2	solved	0.0	sat
 regress0/boolean-terms.cvc.smt2	solved	0.0	sat
 regress0/bt-test-00.smt2	solved	0.0	unsat
@@ -134,7 +137,7 @@ regress0/bv/bitwise-or-simp.smt2	solved	0.0	unsat
 regress0/bv/bug733.smt2	solved	0.0	sat
 regress0/bv/bv-card-conflict.smt2	solved	0.0	unsat
 regress0/bv/bv-missing-dsl-rew.smt2	solved	0.0	unsat
-regress0/bv/bv-options4.smt2	solved	0.2	unsat
+regress0/bv/bv-options4.smt2	solved	0.0	unsat
 regress0/bv/bv-term-small-rw-228.smt2	solved	0.0	unsat
 regress0/bv/bv2nat-ground-c.smt2	solved	0.0	unsat
 regress0/bv/bvmul-pow2-only.smt2	solved	0.0	sat
@@ -213,7 +216,7 @@ regress0/bv/holes/mult-slt-mult-1.smt2	solved	0.0	unsat
 regress0/bv/holes/mult-slt-mult-2.smt2	solved	0.0	unsat
 regress0/bv/holes/neg-add.smt2	solved	0.0	unsat
 regress0/bv/holes/neg-idemp.smt2	solved	0.0	unsat
-regress0/bv/holes/neg-mult.smt2	solved	0.8	unsat
+regress0/bv/holes/neg-mult.smt2	solved	0.7	unsat
 regress0/bv/holes/neg-sub.smt2	solved	0.0	unsat
 regress0/bv/holes/not-neq.smt2	solved	0.0	unsat
 regress0/bv/holes/not-sle.smt2	solved	0.0	unsat
@@ -226,7 +229,7 @@ regress0/bv/holes/redor-eliminate.smt2	solved	0.0	unsat
 regress0/bv/holes/repeat-eliminate-1.smt2	solved	0.0	unsat
 regress0/bv/holes/repeat-eliminate-2.smt2	solved	0.0	unsat
 regress0/bv/holes/rotate-left-eliminate-1.smt2	solved	0.0	unsat
-regress0/bv/holes/sdiv-eliminate-fewer-bitwise-ops.smt2	solved	2.1	unsat
+regress0/bv/holes/sdiv-eliminate-fewer-bitwise-ops.smt2	solved	2.8	unsat
 regress0/bv/holes/sgt-eliminate.smt2	solved	0.0	unsat
 regress0/bv/holes/shl-by-const-0.smt2	solved	0.0	unsat
 regress0/bv/holes/shl-by-const-1.smt2	solved	0.0	unsat
@@ -239,8 +242,8 @@ regress0/bv/holes/sle-self.smt2	solved	0.0	unsat
 regress0/bv/holes/slt-eliminate.smt2	solved	0.0	unsat
 regress0/bv/holes/slt-zero.smt2	solved	0.0	unsat
 regress0/bv/holes/smod-eliminate-fewer-bitwise-ops.smt2	solved	0.0	unsat
-regress0/bv/holes/srem-eliminate-fewer-bitwise-ops.smt2	solved	0.6	unsat
-regress0/bv/holes/srem-eliminate.smt2	solved	0.1	unsat
+regress0/bv/holes/srem-eliminate-fewer-bitwise-ops.smt2	solved	0.7	unsat
+regress0/bv/holes/srem-eliminate.smt2	solved	0.2	unsat
 regress0/bv/holes/ssubo-eliminate.smt2	solved	0.0	unsat
 regress0/bv/holes/sub-eliminate.smt2	solved	0.0	unsat
 regress0/bv/holes/udiv-pow2-1p.smt2	solved	0.0	unsat
@@ -262,11 +265,11 @@ regress0/bv/holes/zero-extend-eq-const-2.smt2	solved	0.0	unsat
 regress0/bv/holes/zero-extend-ult-const-1.smt2	solved	0.0	unsat
 regress0/bv/holes/zero-extend-ult-const-2.smt2	solved	0.0	unsat
 regress0/bv/holes/zero-ult.smt2	solved	0.0	unsat
-regress0/bv/inequality00.smt2	solved	0.1	unsat
+regress0/bv/inequality00.smt2	solved	0.0	unsat
 regress0/bv/inequality01.smt2	solved	0.0	sat
-regress0/bv/inequality02.smt2	solved	0.1	unsat
+regress0/bv/inequality02.smt2	solved	0.0	unsat
 regress0/bv/inequality03.smt2	solved	0.0	unsat
-regress0/bv/inequality04.smt2	solved	0.1	unsat
+regress0/bv/inequality04.smt2	solved	0.0	unsat
 regress0/bv/inequality05.smt2	solved	0.0	sat
 regress0/bv/issue12336-xor-simp-s.smt2	solved	0.0	unsat
 regress0/bv/issue12336-xor-simp.smt2	solved	0.0	unsat
@@ -322,7 +325,7 @@ regress0/datatypes/dt-param-2.6-print.smt2	solved	0.0	sat
 regress0/datatypes/dt-param-2.6.smt2	solved	0.0	sat
 regress0/datatypes/dt-param-card4-bool-sat.smt2	solved	0.0	sat
 regress0/datatypes/dt-param-simple-unsat.smt2	solved	0.0	unsat
-regress0/datatypes/dt-regular-nested-param.smt2	solved	0.1	sat
+regress0/datatypes/dt-regular-nested-param.smt2	solved	0.0	sat
 regress0/datatypes/dt-sel-2.6.smt2 --lang=smt2.6	solved	0.0	unsat
 regress0/datatypes/eq-clash-rec-find.smt2	solved	0.0	unsat
 regress0/datatypes/example-dailler-min.smt2	solved	0.0	sat
@@ -332,7 +335,7 @@ regress0/datatypes/issue12930-as-quoted-cons.smt2	solved	0.0	sat
 regress0/datatypes/issue12930-tester-quoted-cons.smt2	solved	0.0	sat
 regress0/datatypes/issue12930-update-quoted-sel.smt2	solved	0.0	unsat
 regress0/datatypes/issue1433.smt2	solved	0.0	sat
-regress0/datatypes/issue2838.cvc.smt2	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (= x (select Ints_0 (i (select (store C_0 0 ((_ update i) (select C_0 0) 2)) 0)))) is not evaluated [at ((_ update i) (select C_0 0) 2)] (with x=0, Ints_0=…, C_0=…, C_0=…)
+regress0/datatypes/issue2838.cvc.smt2	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (= x (select Ints_0 (i (select (store C_0 0 ((_ update i) (select C_0 0) 2)) 0)))) is not evaluated [at ((_ update i) (select C_0 0) 2)] (with x=0, Ints_0=…, C_0=…)
 regress0/datatypes/jsat-2.6.smt2	solved	0.0	sat
 regress0/datatypes/list-bool.smt2	solved	0.0	unsat
 regress0/datatypes/list-update-sat.smt2	solved	0.0	sat
@@ -362,18 +365,18 @@ regress0/dd.bad-conv-rewrite.smt2	solved	0.0	sat
 regress0/dd_arith_bv_conv-rpf.smt2	solved	0.0	unsat
 regress0/decision/quant-ex1.smt2 --decision=justification	solved	0.0	sat
 regress0/define-fun-model.smt2	solved	0.0	sat
-regress0/fmf/array_card.smt2 --finite-model-find	unsupported/option	0.0	telos: option: telos does not implement the option --finite-model-find=true
+regress0/fmf/array_card.smt2 --finite-model-find	intentional	0.0	telos: unknown [intentional] THEORY_QUANTIFIERS declared the model incomplete (QUANTIFIERS), as cvc5 does
 regress0/fmf/bounded_sets.smt2 --fmf-bound	unsupported/option	0.0	telos: option: telos does not implement the option --fmf-bound=true
-regress0/fmf/fmc_unsound_model.smt2 --finite-model-find	unsupported/option	0.0	telos: option: telos does not implement the option --finite-model-find=true
-regress0/fmf/forall_unit_data2.smt2 --finite-model-find	unsupported/option	0.0	telos: option: telos does not implement the option --finite-model-find=true
-regress0/fmf/issue4260-arrays-card-one.smt2 --finite-model-find	unsupported/option	0.0	telos: option: telos does not implement the option --finite-model-find=true
-regress0/fmf/issue5922-fmf-not-x.smt2 --finite-model-find	unsupported/option	0.0	telos: option: telos does not implement the option --finite-model-find=true
-regress0/fmf/krs-sat.smt2 --finite-model-find	unsupported/option	0.0	telos: option: telos does not implement the option --finite-model-find=true
+regress0/fmf/fmc_unsound_model.smt2 --finite-model-find	intentional	0.0	telos: unknown [intentional] THEORY_QUANTIFIERS declared the model incomplete (QUANTIFIERS), as cvc5 does
+regress0/fmf/forall_unit_data2.smt2 --finite-model-find	intentional	0.0	telos: unknown [intentional] THEORY_QUANTIFIERS declared the model incomplete (QUANTIFIERS), as cvc5 does
+regress0/fmf/issue4260-arrays-card-one.smt2 --finite-model-find	solved	0.0	sat
+regress0/fmf/issue5922-fmf-not-x.smt2 --finite-model-find	solved	0.0	unsat
+regress0/fmf/krs-sat.smt2 --finite-model-find	solved	0.0	sat
 regress0/fmf/proj-issue622-fmf-dt-u-orig.smt2	unsupported/parse	0.0	Error: failed to parse command (declare-datatypes ((d 1) (t 2)) ((par (p) ((c (s (t p p))))) (par (p p) ((c (d p)) (_c (s (d p)))))))
-regress0/fmf/proj-issue622-fmf-dt-u.smt2	unsupported/option	0.0	telos: option: telos does not implement the option --finite-model-find=true
-regress0/fmf/sat-logic.smt2 --finite-model-find	unsupported/option	0.0	telos: option: telos does not implement the option --finite-model-find=true
-regress0/fmf/sc_bad_model_1221.smt2 --finite-model-find	unsupported/option	0.0	telos: option: telos does not implement the option --finite-model-find=true
-regress0/fmf/syn002-si-real-int.smt2 --finite-model-find	unsupported/option	0.0	telos: option: telos does not implement the option --finite-model-find=true
+regress0/fmf/proj-issue622-fmf-dt-u.smt2	solved	0.0	sat
+regress0/fmf/sat-logic.smt2 --finite-model-find	solved	0.0	sat
+regress0/fmf/sc_bad_model_1221.smt2 --finite-model-find	intentional	0.0	telos: unknown [intentional] THEORY_QUANTIFIERS declared the model incomplete (QUANTIFIERS), as cvc5 does
+regress0/fmf/syn002-si-real-int.smt2 --finite-model-find	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (forall ((x $$unsorted)) (p x)) is not evaluated (with p=@table2)
 regress0/get-value-div-0.smt2	solved	0.0	sat
 regress0/get-value-ints.smt2	solved	0.0	sat
 regress0/get-value-no-evaluate.smt2	solved	0.0	sat
@@ -389,11 +392,11 @@ regress0/issue12038-model-get-value.smt2 --produce-models	solved	0.0	sat
 regress0/issue2832-qualId.smt2	solved	0.0	sat
 regress0/issue5099-model-1.smt2 -m	solved	0.0	sat
 regress0/issue5099-model-2.smt2 -m	solved	0.0	sat
-regress0/issue5462.smt2	cert-sat/not-evaluated	0.2	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (= #b1 (bvmul (ite (= #b1 (ite (= h #b00000000000000000000000000000000) #b1 #b0)) #b1 #b0) (bvnor (bvcomp o (ite (= l (bvor ((_ zero_extend 28) (select b (bvadd i #b00000000000000000000000000000011))) (bvlshr ((_ zero_exte
+regress0/issue5462.smt2	solved	0.4	sat
 regress0/issue5473.smt2	solved	0.0	sat
 regress0/issue5540-2-dump-model.smt2 --dump-models	solved	0.0	sat
-regress0/issue5736.smt2	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (= (= d e) (= (select a c) f)) is not evaluated [at (select a c)] (with d=…, e=…, a=…, c=…, f=…)
-regress0/issue5743.smt2	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (select arr-8324605531633220487_-1461211092162269148-0 (bvlshr bv_22-0 bv_22-0)) is not evaluated [at arr-8324605531633220487_-1461211092162269148-0] (with )
+regress0/issue5736.smt2	solved	0.0	sat
+regress0/issue5743.smt2	solved	0.0	sat
 regress0/issue5947.smt2	solved	0.0	sat
 regress0/issue8834-model-core-nconst.smt2	solved	0.0	sat
 regress0/ite.smt2	solved	0.0	unsat
@@ -407,13 +410,13 @@ regress0/named-expr-use.smt2	solved	0.0	unsat
 regress0/nl/all-logic.smt2	solved	0.0	unsat
 regress0/nl/coeff-sat.smt2	solved	0.0	sat
 regress0/nl/combined-uf.smt2	solved	0.0	unsat
-regress0/nl/dd_aprove496_nl_ext.smt2	solved	0.3	sat
+regress0/nl/dd_aprove496_nl_ext.smt2	solved	0.2	sat
 regress0/nl/issue10990-subst-model.smt2	solved	0.0	sat
 regress0/nl/issue11080-uf-div-perf.smt2	unsupported/parse	0.0	Error: failed to parse command (assume @s4 (> x 3/1 (g x y) 2/1 (/ 4444/1 (g x y) 444/1 z x) (+ x 4z)))
-regress0/nl/issue11535-mod-mult-factor.smt2	solved	1.8	unsat
+regress0/nl/issue11535-mod-mult-factor.smt2	solved	1.4	unsat
 regress0/nl/issue12239-subtype-elim.smt2	solved	0.0	unsat
 regress0/nl/issue12296.smt2	solved	0.0	sat
-regress0/nl/issue12408-nl-fm.smt2	solved	1.7	sat
+regress0/nl/issue12408-nl-fm.smt2	solved	1.0	sat
 regress0/nl/issue12607-shared-term-factor.smt2	solved	0.0	sat
 regress0/nl/issue3407.smt2	solved	0.0	sat
 regress0/nl/issue4007-rint-uf.smt2 --solve-real-as-int	unsupported/option	0.0	telos: option: telos does not implement the option --solve-real-as-int=true
@@ -422,9 +425,9 @@ regress0/nl/issue8414-ran-rational.smt2	solved	0.1	sat
 regress0/nl/issue8691-3-msum-subtypes.smt2	solved	0.1	sat
 regress0/nl/issue8691-msum-subtypes.smt2	solved	0.0	sat
 regress0/nl/issue8692-idem-flatten.smt2	solved	0.0	sat
-regress0/nl/issue8744-int.smt2	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (forall ((a Int)) (= (< v r) (= (= 0/1 (/ (to_real r) (to_real v))) (distinct x (> (- r) 1))))) is not evaluated (with v=-4, r=-2, r=-2, v=-4, x=true, r=-2)
-regress0/nl/issue8744-real.smt2	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (forall ((a Real)) (= (< v r) (= (= 0/1 (/ r v)) (distinct x (> (- r) 1/1))))) is not evaluated (with v=-3, r=-3/2, r=-3/2, v=-3, x=true, r=-3/2)
-regress0/nl/issue9420-mod-abs.smt2	solved	0.5	unsat
+regress0/nl/issue8744-int.smt2	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (forall ((a Int)) (= (< v r) (= (= 0/1 (/ (to_real r) (to_real v))) (distinct x (> (- r) 1))))) is not evaluated (with v=-4, r=-2, x=true)
+regress0/nl/issue8744-real.smt2	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (forall ((a Real)) (= (< v r) (= (= 0/1 (/ r v)) (distinct x (> (- r) 1/1))))) is not evaluated (with v=-3, r=-3/2, x=true)
+regress0/nl/issue9420-mod-abs.smt2	solved	0.8	unsat
 regress0/nl/magnitude-wrong-1020-m.smt2 --nl-ext=full	solved	0.0	sat
 regress0/nl/mult-po.smt2 --nl-ext=full	solved	0.0	sat
 regress0/nl/nia-wrong-tl.smt2 --nl-ext=full	solved	0.0	sat
@@ -438,7 +441,7 @@ regress0/nl/real-as-int.smt2 --solve-real-as-int	unsupported/option	0.0	telos: o
 regress0/nl/real-div-ufnra.smt2 --nl-ext=full --simplification=none	solved	0.0	sat
 regress0/nl/subs0-unsat-confirm.smt2 --nl-ext=full	solved	0.0	unsat
 regress0/nl/tpp-fail-pf-012921.smt2	solved	0.0	unsat
-regress0/nl/very-easy-sat.smt2 --nl-ext=full	timeout	20.0	
+regress0/nl/very-easy-sat.smt2 --nl-ext=full	timeout	20.0
 regress0/nl/very-simple-unsat.smt2 --nl-ext=full	solved	0.0	unsat
 regress0/opt-abd-no-use.smt2	solved	0.0	sat
 regress0/parallel-let.smt2	solved	0.0	unsat
@@ -538,9 +541,9 @@ regress0/proofs/arith-int-geq-tighten-mixed.smt2	solved	0.0	unsat
 regress0/proofs/arith-is-int-elim-to-real.smt2	solved	0.0	unsat
 regress0/proofs/assume-false-final-step-check.smt2	solved	0.0	unsat
 regress0/proofs/big-rec-len.smt2	solved	0.0	unsat
-regress0/proofs/big-ss-len-include.smt2	solved	0.1	unsat
+regress0/proofs/big-ss-len-include.smt2	solved	0.0	unsat
 regress0/proofs/bv-ite-const-cond.smt2	solved	0.0	unsat
-regress0/proofs/bv-mul-pow2-neg-middle.smt2	solved	0.2	unsat
+regress0/proofs/bv-mul-pow2-neg-middle.smt2	solved	0.0	unsat
 regress0/proofs/bvrewrite-concat-merge.smt2	solved	0.0	unsat
 regress0/proofs/bvrewrite-extract.smt2	solved	0.0	unsat
 regress0/proofs/bvrewrite-ite.smt2	solved	0.0	unsat
@@ -553,12 +556,12 @@ regress0/proofs/dd.fastclose.smt2	solved	0.0	unsat
 regress0/proofs/dd.fastclose2.smt2	solved	0.0	unsat
 regress0/proofs/dd.fastclose3.smt2	solved	0.0	unsat
 regress0/proofs/dd.frd-seek.smt2	unsupported/operator	0.0	telos: the term uses an operator telos does not support yet: <unprintable>: (or (exists ((? Int) (r Int)) (not (=> (and (= S (I r)) (= S (I ?)) (= S (I r A)) (= S (I ? A))) (and (distinct ? N) (distinct r N) (distinct ? r) (distinct N (e F ?)) (distinct N (e F r))) (distinct (e F ?) (e F r))))) (for
-regress0/proofs/dd.read6-cadical.smt2 --sat-solver=cadical	unsupported/option	0.0	telos: option: telos does not implement the option --sat-solver=cadical
+regress0/proofs/dd.read6-cadical.smt2 --sat-solver=cadical	solved	0.0	unsat
 regress0/proofs/dd_BitsTricks-scala-9-xsimp.smt2	solved	0.0	unsat
-regress0/proofs/dd_M301_array_norm_op.smt2	solved	0.1	unsat
+regress0/proofs/dd_M301_array_norm_op.smt2	solved	0.0	unsat
 regress0/proofs/dd_N627_fun_const.smt2	solved	0.0	unsat
 regress0/proofs/dd_RND_6_22-subtypes-msum.smt2	solved	0.0	unsat
-regress0/proofs/dd_ada_open.smt2	timeout	20.0	
+regress0/proofs/dd_ada_open.smt2	solved	0.2	unsat
 regress0/proofs/dd_alpha_eq_qpattern.smt2	solved	0.0	unsat
 regress0/proofs/dd_bug787_beta_reduce.smt2	solved	0.0	unsat
 regress0/proofs/dd_check_cc_bvxor_xsimp.smt2	intentional	0.0	telos: unknown [intentional] THEORY_QUANTIFIERS declared the model incomplete (QUANTIFIERS), as cvc5 does
@@ -591,14 +594,14 @@ regress0/proofs/indexof-eval-rw_155.smt2	solved	0.0	unsat
 regress0/proofs/ios_np_sf.smt2	solved	0.0	unsat
 regress0/proofs/issue10278-pf-clone.smt2 --produce-proofs	solved	0.0	unsat
 regress0/proofs/issue11750.smt2	solved	0.0	unsat
-regress0/proofs/issue12240-cyclic-proof.smt2	solved	1.5	sat
+regress0/proofs/issue12240-cyclic-proof.smt2	solved	1.6	sat
 regress0/proofs/issue12254-pf-arith-cm.smt2 --decision=stoponly --produce-proofs	solved	0.0	sat
 regress0/proofs/issue12255-cyclic-arith-rcons.smt2 --produce-proofs	solved	0.0	sat
 regress0/proofs/issue12355-cm-mixed-arith.smt2	solved	0.1	unsat
 regress0/proofs/issue12574-check-proofs-int-to-bv.smt2	solved	0.0	unsat
 regress0/proofs/issue12631-check-proofs-arith.smt2 --sat-solver=minisat	solved	0.1	sat
 regress0/proofs/issue12632-datatypes-check-proofs.smt2	solved	0.0	unsat
-regress0/proofs/issue12670-dt-ite-check-proofs.smt2	solved	0.1	unsat
+regress0/proofs/issue12670-dt-ite-check-proofs.smt2	solved	0.0	unsat
 regress0/proofs/issue12696-check-proofs-subtype.smt2	solved	0.1	unsat
 regress0/proofs/issue12697-check-proofs-arith.smt2	solved	0.0	unsat
 regress0/proofs/issue12708-check-proofs-arith-cm.smt2	solved	0.0	unsat
@@ -610,8 +613,8 @@ regress0/proofs/issue9156-doublePropProof.smt2	solved	0.0	unsat
 regress0/proofs/issue9172-doublePropProof.smt2	solved	0.0	unsat
 regress0/proofs/issue9200-lfsc-inst-sorts.smt2	solved	0.0	unsat
 regress0/proofs/issue9205-eqProofNary.smt2	solved	0.0	unsat
-regress0/proofs/issue9770-inlined-open-sat-proof.smt2 --sat-solver=minisat	solved	0.1	unsat
-regress0/proofs/issue9770-open-sat-proof.smt2	solved	0.1	unsat
+regress0/proofs/issue9770-inlined-open-sat-proof.smt2 --sat-solver=minisat	solved	0.0	unsat
+regress0/proofs/issue9770-open-sat-proof.smt2	solved	0.0	unsat
 regress0/proofs/issue9927.smt2	solved	0.0	unsat
 regress0/proofs/lfsc-test-1.smt2	solved	0.0	unsat
 regress0/proofs/macro-eq-const-eq.smt2	solved	0.0	unsat
@@ -619,14 +622,14 @@ regress0/proofs/macro-quant-prenex-simple.smt2	solved	0.0	unsat
 regress0/proofs/mod-total-256.smt2	solved	0.0	unsat
 regress0/proofs/mod-total-mult.smt2	solved	0.0	unsat
 regress0/proofs/no-proof-uc.smt2	solved	0.0	unsat
-regress0/proofs/open-pf-datatypes.smt2	solved	0.1	unsat
+regress0/proofs/open-pf-datatypes.smt2	solved	0.0	unsat
 regress0/proofs/pfcheck-ufdt-distro.smt2	solved	0.0	unsat
 regress0/proofs/pfcheck_rw_441.smt2	solved	0.0	unsat
 regress0/proofs/proj-issue326-nl-bounds-check.smt2	solved	0.0	sat
 regress0/proofs/proj-issue342-eager-checking-no-proof-checking.smt2	solved	0.0	unsat
-regress0/proofs/proj-issue492-skolem-lemma-pf.smt2	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (exists ((x (Set (_ BitVec 16)))) (let ((_let_1 (set.inter x x))) (set.member (set.choose _let_1) _let_1))) is not evaluated (with )
+regress0/proofs/proj-issue492-skolem-lemma-pf.smt2	solved	0.0	sat
 regress0/proofs/proj-issue711-open-sat-proof.smt2	solved	0.0	unsat
-regress0/proofs/proj-issue771-brc-dup.smt2	solved	0.1	unsat
+regress0/proofs/proj-issue771-brc-dup.smt2	solved	0.0	unsat
 regress0/proofs/proj-issue773-nnf-double-neg.smt2	solved	0.0	unsat
 regress0/proofs/proj-issue774-mult-sign.smt2	solved	0.0	unsat
 regress0/proofs/proj-issue775-mult-sign.smt2	solved	0.0	unsat
@@ -642,7 +645,7 @@ regress0/proofs/qgu-fuzz-3-chainres-checking.smt2	solved	0.0	unsat
 regress0/proofs/qgu-fuzz-4-bool-chainres-postprocessing-singleton.smt2	solved	0.0	unsat
 regress0/proofs/qgu-fuzz-5-bool-open-sat.smt2	solved	0.0	unsat
 regress0/proofs/re-concat-star-repeat-fixpoint.smt2	solved	0.0	unsat
-regress0/proofs/re-emp-star-eval.smt2 --strings-exp	unsupported/option	0.0	telos: option: telos does not implement the option --strings-exp=true
+regress0/proofs/re-emp-star-eval.smt2 --strings-exp	solved	0.0	unsat
 regress0/proofs/re-range-empty.smt2	solved	0.0	unsat
 regress0/proofs/re-range-refl.smt2	solved	0.0	unsat
 regress0/proofs/shadow_quant.smt2	solved	0.0	unsat
@@ -652,14 +655,14 @@ regress0/proofs/subtype-elim-2.smt2	solved	0.0	unsat
 regress0/proofs/t1-difficulty-filter.smt2 --produce-proofs	solved	0.0	unsat
 regress0/proofs/unused-def1.smt2	solved	0.0	unsat
 regress0/proofs/var-eq-elim-tester-simple.smt2	solved	0.0	unsat
-regress0/prop/cadical_bug8.smt2 --sat-solver=cadical	unsupported/option	0.0	telos: option: telos does not implement the option --sat-solver=cadical
-regress0/prop/red-psyco-134.smt2 --sat-solver=cadical	unsupported/option	0.0	telos: option: telos does not implement the option --sat-solver=cadical
+regress0/prop/cadical_bug8.smt2 --sat-solver=cadical	solved	0.0	sat
+regress0/prop/red-psyco-134.smt2 --sat-solver=cadical	solved	0.0	sat
 regress0/quantifiers/ARI176e1.smt2	solved	0.0	unsat
 regress0/quantifiers/alpha-eq-var-reorder.smt2	solved	0.0	unsat
-regress0/quantifiers/ari056.smt2 --cegqi	unsupported/option	0.0	telos: option: telos does not implement the option --cegqi=true
+regress0/quantifiers/ari056.smt2 --cegqi	solved	0.0	unsat
 regress0/quantifiers/bug269.smt2 --full-saturate-quant	solved	0.0	unsat
 regress0/quantifiers/bug290.smt2	solved	0.0	unsat
-regress0/quantifiers/cbqi-lia-dt-simp.smt2 --cegqi	unsupported/option	0.0	telos: option: telos does not implement the option --cegqi=true
+regress0/quantifiers/cbqi-lia-dt-simp.smt2 --cegqi	solved	0.0	unsat
 regress0/quantifiers/cegqi-needs-justify.smt2	solved	0.0	unsat
 regress0/quantifiers/cegqi-nl-sq.smt2	solved	0.0	unsat
 regress0/quantifiers/cegqi-par-dt-simple.smt2	solved	0.0	unsat
@@ -673,14 +676,14 @@ regress0/quantifiers/dd.sparknacl-stream-bv-var-elim.smt2	unsupported/operator	0
 regress0/quantifiers/dd_O512_prefix_sum_var_elim.smt2	solved	0.0	unsat
 regress0/quantifiers/dd_RND_4_16-ve-subtype.smt2	solved	0.0	unsat
 regress0/quantifiers/dd_RND_6_12_ste.smt2	solved	0.0	unsat
-regress0/quantifiers/dd_SA10-027-dt-ipc.smt2	timeout	20.0	
+regress0/quantifiers/dd_SA10-027-dt-ipc.smt2	solved	0.0	unsat
 regress0/quantifiers/dd_TwoSquares.z3.611901.smt2	solved	0.0	unsat
 regress0/quantifiers/dd_check-cc_bvxor-mpath.smt2	intentional	0.0	telos: unknown [intentional] THEORY_QUANTIFIERS declared the model incomplete (QUANTIFIERS), as cvc5 does
 regress0/quantifiers/dd_check-cc_bvxor.smt2	intentional	0.0	telos: unknown [intentional] THEORY_QUANTIFIERS declared the model incomplete (QUANTIFIERS), as cvc5 does
 regress0/quantifiers/dd_check_cc_bvxor_x_s_4.smt2	intentional	0.0	telos: unknown [intentional] THEORY_QUANTIFIERS declared the model incomplete (QUANTIFIERS), as cvc5 does
 regress0/quantifiers/dd_check_eq_bvnot_32bit.smt2	intentional	0.0	telos: unknown [intentional] THEORY_QUANTIFIERS declared the model incomplete (QUANTIFIERS), as cvc5 does
 regress0/quantifiers/dd_check_ic_sext_4_4.smt2	intentional	0.0	telos: unknown [intentional] THEORY_QUANTIFIERS declared the model incomplete (QUANTIFIERS), as cvc5 does
-regress0/quantifiers/dd_german169_semi_eval.smt2 --finite-model-find	unsupported/option	0.0	telos: option: telos does not implement the option --finite-model-find=true
+regress0/quantifiers/dd_german169_semi_eval.smt2 --finite-model-find	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (not (= T (ite (forall ((n U)) (not (= t (ms (select c n))))) T F))) is not evaluated [at (forall ((n U)) (not (= t (ms (select c n)))))] (with c=…)
 regress0/quantifiers/dd_kmdf_osrubvfx2.smt2	intentional	0.0	telos: unknown [intentional] THEORY_QUANTIFIERS declared the model incomplete (QUANTIFIERS), as cvc5 does
 regress0/quantifiers/dd_nra_key_subtype_ineq.smt2	solved	0.0	unsat
 regress0/quantifiers/dd_p15_dio_lemma.smt2	solved	0.0	unsat
@@ -699,9 +702,9 @@ regress0/quantifiers/floor.smt2	solved	0.0	unsat
 regress0/quantifiers/inst-when-last-call-delay.smt2 --inst-when=last-call-delay	unsupported/option	0.0	telos: option: telos does not implement the option --inst-when=last-call-delay
 regress0/quantifiers/is-int.smt2	solved	0.0	unsat
 regress0/quantifiers/issue10104-gcd-exists-2.smt2	solved	0.0	unsat
-regress0/quantifiers/issue10104-gcd-exists.smt2	solved	0.1	unsat
+regress0/quantifiers/issue10104-gcd-exists.smt2	solved	0.0	unsat
 regress0/quantifiers/issue11066-fresh-binders-err.smt2	solved	0.0	unsat
-regress0/quantifiers/issue11968-rd-typed.smt2 --enum-inst --mbqi	unsupported/option	0.0	telos: option: telos does not implement the option --mbqi=true
+regress0/quantifiers/issue11968-rd-typed.smt2 --enum-inst --mbqi	solved	0.0	unsat
 regress0/quantifiers/issue12252-var-elim-shadow-min.smt2	solved	0.0	unsat
 regress0/quantifiers/issue12252-var-elim-shadow.smt2	solved	0.0	unsat
 regress0/quantifiers/issue13111-debug-check-models.smt2	intentional	0.0	telos: unknown [intentional] THEORY_QUANTIFIERS declared the model incomplete (QUANTIFIERS), as cvc5 does
@@ -718,14 +721,14 @@ regress0/quantifiers/issue6999-deq-elim.smt2	solved	0.0	unsat
 regress0/quantifiers/issue7353-var-elim-par-dt.smt2	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (forall ((x (Option Int))) (=> (and ((_ is some) x) (= (extractSome x) 0)) (= x ((as some (Option Int)) 0)))) is not evaluated (with )
 regress0/quantifiers/issue8227-subs-shadow.smt2	solved	0.0	sat
 regress0/quantifiers/issue8466-syqi-bool.smt2 --sygus-inst	unsupported/option	0.0	telos: option: telos does not implement the option --sygus-inst=true
-regress0/quantifiers/issue8575-bv2nat.smt2	solved	0.7	unsat
+regress0/quantifiers/issue8575-bv2nat.smt2	solved	0.5	unsat
 regress0/quantifiers/issue8609-subtype-assert.smt2	solved	0.0	unsat
 regress0/quantifiers/issue8821-enum-interleave-types.smt2 --enum-inst-interleave	unsupported/option	0.0	telos: option: telos does not implement the option --enum-inst-interleave=true
-regress0/quantifiers/issue8848-dvd-plus.smt2	solved	4.0	unsat
+regress0/quantifiers/issue8848-dvd-plus.smt2	solved	3.7	unsat
 regress0/quantifiers/issue8912-syqi-arr-const.smt2 --sygus-inst	unsupported/option	0.0	telos: option: telos does not implement the option --sygus-inst=true
 regress0/quantifiers/issue9070-syqi-model.smt2 --sygus-inst	unsupported/option	0.0	telos: option: telos does not implement the option --sygus-inst=true
 regress0/quantifiers/issue9640-vts-iff.smt2	solved	0.0	unsat
-regress0/quantifiers/mbqi-simple.smt2 --mbqi	unsupported/option	0.0	telos: option: telos does not implement the option --mbqi=true
+regress0/quantifiers/mbqi-simple.smt2 --mbqi	solved	0.0	sat
 regress0/quantifiers/merge-shadow.smt2	solved	0.0	unsat
 regress0/quantifiers/miniscope-ite.smt2	solved	0.0	unsat
 regress0/quantifiers/mix-match.smt2 --enum-inst	solved	0.0	unsat
@@ -735,13 +738,13 @@ regress0/quantifiers/nested-inf.smt2	solved	0.0	sat
 regress0/quantifiers/proj-issue283-abs-exists.smt2	solved	0.0	sat
 regress0/quantifiers/proj-issue283-abs.smt2	solved	0.0	unsat
 regress0/quantifiers/proj-issue284-ite-alpha-equiv-exists.smt2	solved	0.0	sat
-regress0/quantifiers/proj-issue296-strings-exists-impl.smt2	unsupported/option	0.0	telos: option: telos does not implement the option --strings-exp=true
+regress0/quantifiers/proj-issue296-strings-exists-impl.smt2	solved	0.0	sat
 regress0/quantifiers/proj-issue512-has-skolem.smt2	unsupported/option	0.0	telos: option: telos does not implement the option --fmf-bound=true
 regress0/quantifiers/proj-issue770-msum-subtype.smt2	solved	0.0	unsat
-regress0/quantifiers/pure_dt_cbqi.smt2 --cegqi	unsupported/option	0.0	telos: option: telos does not implement the option --cegqi=true
+regress0/quantifiers/pure_dt_cbqi.smt2 --cegqi	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (forall ((x nat)) (not (= y (Suc x)))) is not evaluated (with y=zero)
 regress0/quantifiers/qarray-sel-over-store.smt2	solved	0.0	unsat
 regress0/quantifiers/qcf-rel-dom-opt.smt2	solved	0.0	unsat
-regress0/quantifiers/quant-model-simplification.smt2 --finite-model-find	unsupported/option	0.0	telos: option: telos does not implement the option --finite-model-find=true
+regress0/quantifiers/quant-model-simplification.smt2 --finite-model-find	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (= b (ite (forall ((x U)) (P x)) 2 3)) is not evaluated [at (forall ((x U)) (P x))] (with b=0, P=@table0)
 regress0/quantifiers/quant-qid-decl.smt2	solved	0.0	unsat
 regress0/quantifiers/rew-to-scala.smt2	solved	0.0	unsat
 regress0/quantifiers/selector-trigger.smt2	solved	0.0	unsat
@@ -760,21 +763,21 @@ regress0/seq/issue5665-invalid-model.smt2	solved	0.0	sat
 regress0/seq/issue6005-no-strings-exp.smt2	solved	0.0	sat
 regress0/seq/issue6337-seq.smt2	solved	0.0	sat
 regress0/seq/issue8133-block-const-elems.smt2	solved	0.0	sat
-regress0/seq/issue9696-unit-type-cmi.smt2	cert-sat/model-false	0.1	telos: unknown [cert-sat/model-false] the model does not satisfy the input: (let ((_let_1 (str.len d))) (let ((_let_2 (str.substr d 1 (- _let_1 1)))) (let ((_let_3 (str.len _let_2))) (let ((_let_4 (seq.unit false))) (let ((_let_5 (ite (= 0 _let_1) (as seq.empty (Seq Bool)) (str.++ _let_4 (ite (= 0 _
+regress0/seq/issue9696-unit-type-cmi.smt2	solved	0.0	sat
 regress0/seq/nested-const-unsat.smt2	solved	0.0	unsat
 regress0/seq/nth-concat-unit-sym-prefix.smt2	solved	0.0	unsat
 regress0/seq/nth-concat-unit-sym-prefix2.smt2	solved	0.0	unsat
 regress0/seq/nth-concat-unit.smt2	solved	0.0	unsat
 regress0/seq/nth-model-semi-eval.smt2 --produce-models	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (= (seq.nth (seq.unit y) 10) 4) is not evaluated [at (seq.nth (seq.unit y) 10)] (with y=101)
-regress0/seq/proj-issue340.smt2	solved	0.1	sat
+regress0/seq/proj-issue340.smt2	solved	0.0	sat
 regress0/seq/proj-issue427-subtypes-value.smt2	solved	0.0	sat
 regress0/seq/proj-issue559-unit-inj.smt2	solved	0.0	unsat
 regress0/seq/proj-issue653.smt2	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (distinct (set.choose x4) (set.choose (set.singleton x1)) (seq.unit (set.minus x (set.singleton false)))) is not evaluated [at (set.choose x4)] (with x4=…, x1=…, x=…)
-regress0/seq/proj-issue665-nested-const.smt2	cert-sat/not-evaluated	0.1	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (not (str.contains x x3)) is not evaluated [at (str.contains x x3)] (with x=…, x3=…)
+regress0/seq/proj-issue665-nested-const.smt2	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (not (str.contains x x3)) is not evaluated [at (str.contains x x3)] (with x=…, x3=…)
 regress0/seq/proj-issue708-explain.smt2	unsupported/option	0.0	telos: option: telos does not implement the option --strings-eager-eval=false
-regress0/seq/proj-issue747-cmi-len-split.smt2	cert-sat/not-evaluated	0.1	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (str.suffixof (str.replace_all x1 x (seq.unit (str.suffixof x1 (str.++ x1 x1)))) x) is not evaluated [at (str.replace_all x1 x (seq.unit (str.suffixof x1 (str.++ x1 x1))))] (with x1=…, x=…, x1=…, x1=…, x1=…, x=…)
+regress0/seq/proj-issue747-cmi-len-split.smt2	cert-sat/not-evaluated	0.1	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (str.suffixof (str.replace_all x1 x (seq.unit (str.suffixof x1 (str.++ x1 x1)))) x) is not evaluated [at (str.replace_all x1 x (seq.unit (str.suffixof x1 (str.++ x1 x1))))] (with x1=…, x=…)
 regress0/seq/quant_len_trigger.smt2	solved	0.0	unsat
-regress0/seq/query0-subtype-skel.smt2	solved	0.3	sat
+regress0/seq/query0-subtype-skel.smt2	solved	0.1	sat
 regress0/seq/query1-subtype.smt2 --simplification=none	solved	0.0	sat
 regress0/seq/seq-2var.smt2	solved	0.0	sat
 regress0/seq/seq-eval-bug.smt2	solved	0.0	unsat
@@ -787,21 +790,21 @@ regress0/seq/seq-ex2.smt2	solved	0.0	unsat
 regress0/seq/seq-ex3.smt2	solved	0.0	unsat
 regress0/seq/seq-ex4.smt2	solved	0.0	unsat
 regress0/seq/seq-ex5-dd.smt2	solved	0.0	sat
-regress0/seq/seq-ex5.smt2	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (not (= (str.replace z (seq.unit i) w) z)) is not evaluated [at (str.replace z (seq.unit i) w)] (with z=…, i=778, w=…, z=…)
+regress0/seq/seq-ex5.smt2	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (not (= (str.replace z (seq.unit i) w) z)) is not evaluated [at (str.replace z (seq.unit i) w)] (with z=…, i=778, w=…)
 regress0/seq/seq-expand-defs.smt2	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (= (seq.nth y 7) 404) is not evaluated [at (seq.nth y 7)] (with y=…)
 regress0/seq/seq-nemp.smt2	solved	0.0	sat
 regress0/seq/seq-nth-uf-z.smt2	solved	0.0	unsat
 regress0/seq/seq-nth-uf.smt2	solved	0.0	unsat
 regress0/seq/seq-nth-undef-unsat.smt2	solved	0.0	unsat
 regress0/seq/seq-nth.smt2	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (= 5 (seq.nth s 5)) is not evaluated [at (seq.nth s 5)] (with s=…)
-regress0/seq/seq-rewrites.smt2	solved	5.3	unsat
+regress0/seq/seq-rewrites.smt2	solved	0.7	unsat
 regress0/seq/seq-types.smt2	solved	0.0	unsat
 regress0/seq/seq-unify-pf.smt2	solved	0.0	unsat
 regress0/seq/update-concat-fit0.smt2	solved	0.0	unsat
 regress0/seq/update-index-oob.smt2	solved	0.0	unsat
-regress0/sets/abt-min.smt2 --finite-model-find	unsupported/option	0.0	telos: option: telos does not implement the option --finite-model-find=true
-regress0/sets/abt-te-exh.smt2 --finite-model-find	unsupported/option	0.0	telos: option: telos does not implement the option --finite-model-find=true
-regress0/sets/abt-te-exh2.smt2 --finite-model-find	unsupported/option	0.0	telos: option: telos does not implement the option --finite-model-find=true
+regress0/sets/abt-min.smt2 --finite-model-find	intentional	0.0	telos: unknown [intentional] THEORY_QUANTIFIERS declared the model incomplete (QUANTIFIERS), as cvc5 does
+regress0/sets/abt-te-exh.smt2 --finite-model-find	intentional	0.0	telos: unknown [intentional] THEORY_QUANTIFIERS declared the model incomplete (QUANTIFIERS), as cvc5 does
+regress0/sets/abt-te-exh2.smt2 --finite-model-find	intentional	0.0	telos: unknown [intentional] THEORY_QUANTIFIERS declared the model incomplete (QUANTIFIERS), as cvc5 does
 regress0/sets/choose-cong-sat.smt2	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (not (= (set.choose A) (set.choose B))) is not evaluated [at (set.choose A)] (with A=…, B=…)
 regress0/sets/choose-cong.smt2	solved	0.0	unsat
 regress0/sets/choose-reduction-pf.smt2	solved	0.0	unsat
@@ -825,7 +828,7 @@ regress0/sets/mar2014/sharing-preregister.smt2	solved	0.0	unsat
 regress0/sets/mar2014/small.smt2 --simplification=none	solved	0.0	unsat
 regress0/sets/mar2014/smaller.smt2 --simplification=none	solved	0.0	sat
 regress0/sets/proj-issue177.smt2	solved	0.0	sat
-regress0/sets/proj-issue720.smt2	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (set.member (set.choose (set.insert _x24 (set.singleton _x13))) (set.singleton _x24)) is not evaluated [at (set.insert _x24 (set.singleton _x13))] (with _x24=@u1_3, _x13=@u1_6, _x24=@u1_3)
+regress0/sets/proj-issue720.smt2	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (set.member (set.choose (set.insert _x24 (set.singleton _x13))) (set.singleton _x24)) is not evaluated [at (set.insert _x24 (set.singleton _x13))] (with _x24=@u1_3, _x13=@u1_6)
 regress0/sets/rec_copy_loop_check_heap_access_43_4.smt2	solved	0.0	unsat
 regress0/sets/set-eval-dup.smt2	solved	0.0	unsat
 regress0/sets/set_is_empty.smt2	solved	0.0	unsat
@@ -854,7 +857,7 @@ regress0/simple-rdl.smt2	solved	0.0	unsat
 regress0/simple-uf.smt2	solved	0.0	unsat
 regress0/smallcnf.cvc.smt2	solved	0.0	sat
 regress0/smt2output.smt2 -qm	solved	0.0	sat
-regress0/strings/652-substr-len-norm.smt2	solved	0.1	unsat
+regress0/strings/652-substr-len-norm.smt2	solved	0.0	unsat
 regress0/strings/bug001.smt2	solved	0.0	sat
 regress0/strings/bug002.smt2	solved	0.0	sat
 regress0/strings/bug612.smt2	solved	0.0	unsat
@@ -869,7 +872,7 @@ regress0/strings/concat-emp-dsl-rew.smt2	solved	0.0	unsat
 regress0/strings/concat-none-dsl-rew.smt2	solved	0.0	unsat
 regress0/strings/cprop-splice.smt2	solved	0.0	unsat
 regress0/strings/ctn-decompose-3-sym-nf.smt2	solved	0.0	unsat
-regress0/strings/ctn-decompose-3-sym.smt2	solved	0.1	unsat
+regress0/strings/ctn-decompose-3-sym.smt2	solved	0.0	unsat
 regress0/strings/ctn-repl-to-ctn.smt2	solved	0.0	unsat
 regress0/strings/ctn-split-no-overlap.smt2	solved	0.0	unsat
 regress0/strings/dd.instance12194.smt2	solved	0.0	unsat
@@ -881,16 +884,16 @@ regress0/strings/dd_67_str_at_eval.smt2	solved	0.0	unsat
 regress0/strings/dd_a1d_static_rewrite.smt2	solved	0.0	unsat
 regress0/strings/dd_a68_pp_static.smt2	solved	0.0	unsat
 regress0/strings/dd_dd_norn_235_f_endpoint_eq.smt2	solved	0.0	unsat
-regress0/strings/dd_issue6913-str-inf.smt2	solved	0.1	unsat
+regress0/strings/dd_issue6913-str-inf.smt2	solved	0.0	unsat
 regress0/strings/dd_norn_235_extf_d.smt2	cert-unsat/missing-proof	0.1	telos: unknown [cert-unsat/missing-proof] the refutation needs clauses with no certificate, of: a propagation's explanation
 regress0/strings/dd_norn_675.smt2	solved	0.0	unsat
 regress0/strings/dd_rw_91.smt2	solved	0.1	unsat
-regress0/strings/dd_rw_984.smt2	solved	9.2	unsat
+regress0/strings/dd_rw_984.smt2	solved	2.9	unsat
 regress0/strings/dd_slog_2087_ctn_split.smt2	solved	0.0	unsat
 regress0/strings/dd_slog_stranger_2020.smt2	solved	0.0	unsat
-regress0/strings/dd_str_term_208.smt2 --decision=internal	solved	0.3	unsat
-regress0/strings/dd_str_term_529.smt2 --decision=internal	solved	0.6	unsat
-regress0/strings/delta-trust-subs.smt2	solved	2.6	unsat
+regress0/strings/dd_str_term_208.smt2 --decision=internal	solved	0.2	unsat
+regress0/strings/dd_str_term_529.smt2 --decision=internal	solved	0.3	unsat
+regress0/strings/delta-trust-subs.smt2	solved	0.6	unsat
 regress0/strings/denghan-instance56567.smt2	solved	0.0	unsat
 regress0/strings/digit-mem-dsl-rew.smt2	solved	0.0	unsat
 regress0/strings/distinct-witness-id.smt2	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] (str.len x) is 999999999999999999999999: a string too long to write down
@@ -915,15 +918,15 @@ regress0/strings/indexof_re.smt2	solved	0.0	unsat
 regress0/strings/instance13131.smt2	solved	0.1	unsat
 regress0/strings/instance15449.smt2	solved	0.0	unsat
 regress0/strings/is_digit_simple.smt2 --lang=smt2.6	solved	0.0	sat
-regress0/strings/issue11164-double-purify.smt2	solved	18.2	unsat
-regress0/strings/issue11197-str-ipc.smt2	solved	18.2	unsat
+regress0/strings/issue11164-double-purify.smt2	solved	0.8	unsat
+regress0/strings/issue11197-str-ipc.smt2	solved	0.8	unsat
 regress0/strings/issue11710-numeric-max.smt2	solved	0.0	sat
 regress0/strings/issue1189.smt2	solved	0.0	unsat
-regress0/strings/issue11890-eec-model.smt2 --ee-mode=central	solved	0.8	sat
+regress0/strings/issue11890-eec-model.smt2 --ee-mode=central	solved	0.7	sat
 regress0/strings/issue12027-str-ae.smt2	solved	0.1	sat
 regress0/strings/issue12241-aci.smt2	solved	0.0	unsat
-regress0/strings/issue12797-re-unfold-proof.smt2	solved	4.1	unsat
-regress0/strings/issue12863-re-inc-neg.smt2 --strings-exp	unsupported/option	0.0	telos: option: telos does not implement the option --strings-exp=true
+regress0/strings/issue12797-re-unfold-proof.smt2	solved	1.9	unsat
+regress0/strings/issue12863-re-inc-neg.smt2 --strings-exp	solved	0.0	unsat
 regress0/strings/issue12905-arith-cm-alias.smt2	cert-sat/not-evaluated	0.1	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (exists ((s String) (t Int)) (and (= 1 (str.len (str.++ (str.substr s 0 1) (str.at s t)))) (not (str.suffixof (ite (str.in_re "/" (str.to_re s)) (str.substr s 0 x) (str.replace "/" s "")) s)))) is not evaluated (with x=0)
 regress0/strings/issue3497.smt2	solved	0.0	sat
 regress0/strings/issue3657-evalLeq.smt2	solved	0.0	sat
@@ -940,7 +943,7 @@ regress0/strings/issue5666-orig-unit-deq.smt2	solved	0.0	sat
 regress0/strings/issue5666-unit-deq.smt2	solved	0.0	sat
 regress0/strings/issue5815-ndet-string-ent.smt2	solved	0.0	sat
 regress0/strings/issue5816-re-kind.smt2	solved	0.0	sat
-regress0/strings/issue5915-repl-ctn-rewrite.smt2	solved	0.1	unsat
+regress0/strings/issue5915-repl-ctn-rewrite.smt2	solved	0.0	unsat
 regress0/strings/issue6203-3-unfold-trivial-true.smt2	solved	0.0	sat
 regress0/strings/issue6510-seq-bool.smt2	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (seq.nth (ite (= 0 (str.len e)) (as seq.empty (Seq Bool)) (seq.unit false)) 0) is not evaluated (with e=…)
 regress0/strings/issue6560-indexof-reduction.smt2	solved	0.0	unsat
@@ -964,8 +967,8 @@ regress0/strings/model001.smt2	solved	0.0	sat
 regress0/strings/more-eval-tests.smt2	solved	0.0	unsat
 regress0/strings/ncontrib-rewrites.smt2	solved	0.0	unsat
 regress0/strings/nctn-concat-eq.smt2	solved	0.0	unsat
-regress0/strings/nctn-concat.smt2	solved	0.1	unsat
-regress0/strings/norn-31.smt2	solved	0.3	unsat
+regress0/strings/nctn-concat.smt2	solved	0.0	unsat
+regress0/strings/norn-31.smt2	solved	0.1	unsat
 regress0/strings/norn-benchmark-489.smt2	solved	0.0	unsat
 regress0/strings/norn-simp-rew.smt2	solved	0.0	unsat
 regress0/strings/nterm-pc-zalig.smt2	solved	0.0	unsat
@@ -975,21 +978,21 @@ regress0/strings/prefix-multi-var-emp.smt2	solved	0.0	unsat
 regress0/strings/prefix-multi-var.smt2	solved	0.0	unsat
 regress0/strings/prefix-simple-no-pf.smt2 --preregister-mode=lazy	unsupported/option	0.0	telos: option: telos does not implement the option --preregister-mode=lazy
 regress0/strings/prefix-suffix-eval.smt2	solved	0.0	unsat
-regress0/strings/proj-issue37-re-loop-perf.smt2	solved	6.2	sat
+regress0/strings/proj-issue37-re-loop-perf.smt2	solved	2.1	sat
 regress0/strings/proj-issue390-update-rev-rewrite.smt2	solved	0.0	sat
 regress0/strings/proj-issue409-re-loop-none.smt2	solved	0.0	unsat
 regress0/strings/proj-issue768-nctn-pf-rcons.smt2	solved	0.0	unsat
-regress0/strings/proj-issue776-core-subs-pf-cyclic.smt2	solved	0.2	unsat
-regress0/strings/proj-issue784-3.smt2	solved	0.1	unsat
+regress0/strings/proj-issue776-core-subs-pf-cyclic.smt2	solved	0.1	unsat
+regress0/strings/proj-issue784-3.smt2	solved	0.0	unsat
 regress0/strings/quad-028-2-2-unsat.smt2	solved	0.0	unsat
 regress0/strings/quad-138-4-2-unsat.smt2	solved	0.0	unsat
 regress0/strings/re-const-elim-rewrite-test.smt2	solved	0.0	unsat
 regress0/strings/re-consume-bi-dir.smt2	solved	0.0	unsat
 regress0/strings/re-consume-inter.smt2	solved	0.0	unsat
-regress0/strings/re-consume-star.smt2	solved	0.1	unsat
+regress0/strings/re-consume-star.smt2	solved	0.0	unsat
 regress0/strings/re-consume-sym-sigma.smt2	solved	0.0	unsat
 regress0/strings/re-consume-sym.smt2	solved	0.0	unsat
-regress0/strings/re-eq-simple-sat.smt2 --mbqi	unsupported/option	0.0	telos: option: telos does not implement the option --mbqi=true
+regress0/strings/re-eq-simple-sat.smt2 --mbqi	not-ported	0.0	telos: unknown [not-ported] the engine treats (let ((_let_1 (str.to_re "A"))) (let ((_let_2 (str.to_re "B"))) (= (re.union _let_1 _let_2) (re.union _let_2 _let_1)))) as uninterpreted (not ported)
 regress0/strings/re-eq-simple.smt2	not-ported	0.0	telos: unknown [not-ported] the engine treats (= (re.union (str.to_re "A") (str.to_re "B")) (str.to_re "C")) as uninterpreted (not ported)
 regress0/strings/re-in-rewrite.smt2	solved	0.0	unsat
 regress0/strings/re-include-union.smt2	solved	0.0	unsat
@@ -1018,7 +1021,7 @@ regress0/strings/repl-all-non-const-range.smt2	solved	0.0	sat
 regress0/strings/repl-rewrites2.smt2	solved	0.0	unsat
 regress0/strings/replace-all-const-find.smt2	solved	0.0	unsat
 regress0/strings/replace-all-find-pre.smt2	solved	0.0	unsat
-regress0/strings/replace-all-rew-more.smt2	solved	0.2	unsat
+regress0/strings/replace-all-rew-more.smt2	solved	0.1	unsat
 regress0/strings/replace-const.smt2	solved	0.0	sat
 regress0/strings/replace-find-base.smt2	solved	0.0	unsat
 regress0/strings/replace-prefix-concat.smt2	solved	0.0	unsat
@@ -1045,13 +1048,13 @@ regress0/strings/str-pred-small-rw_593.smt2	solved	0.0	unsat
 regress0/strings/str-pred-small-rw_831.smt2	solved	0.0	unsat
 regress0/strings/str-repl-find-pre.smt2	solved	0.0	unsat
 regress0/strings/str-rev-simple.smt2	solved	0.0	sat
-regress0/strings/str-term-small-rw_1005.smt2	solved	9.6	unsat
-regress0/strings/str-term-small-rw_593.smt2	solved	0.3	unsat
+regress0/strings/str-term-small-rw_1005.smt2	solved	2.8	unsat
+regress0/strings/str-term-small-rw_593.smt2	solved	0.2	unsat
 regress0/strings/str003.smt2	solved	0.0	unsat
 regress0/strings/str004.smt2	solved	0.0	unsat
 regress0/strings/str005.smt2	solved	0.0	unsat
 regress0/strings/str_unsound_ext_rew_eq.smt2	solved	0.0	unsat
-regress0/strings/string-endpoint-rewrite-test.smt2	solved	0.3	unsat
+regress0/strings/string-endpoint-rewrite-test.smt2	solved	0.2	unsat
 regress0/strings/strings-charat.cvc.smt2	solved	0.0	unsat
 regress0/strings/strings-ext.smt2 --strings-deq-ext --enum-inst	unsupported/option	0.0	telos: option: telos does not implement the option --strings-deq-ext=true
 regress0/strings/strings-native-simple.cvc.smt2	solved	0.0	sat
@@ -1073,23 +1076,23 @@ regress0/strings/update-fit.smt2	solved	0.0	unsat
 regress0/strings/update-index-neg.smt2	solved	0.0	unsat
 regress0/strings/update-index-oob.smt2	solved	0.0	unsat
 regress0/strings/update-rev.smt2	solved	0.0	unsat
-regress0/strings/update-rewrites-simple.smt2	solved	0.1	unsat
+regress0/strings/update-rewrites-simple.smt2	solved	0.0	unsat
 regress0/test11.cvc.smt2	solved	0.0	unsat
-regress0/tptp/KRS018+1.smt2 --finite-model-find	unsupported/option	0.0	telos: option: telos does not implement the option --finite-model-find=true
+regress0/tptp/KRS018+1.smt2 --finite-model-find	solved	0.0	sat
 regress0/tptp/KRS063+1.smt2	solved	0.0	unsat
 regress0/tptp/MGT041-2.smt2	solved	0.0	unsat
-regress0/tptp/SYN000+2.smt2 --finite-model-find	unsupported/option	0.0	telos: option: telos does not implement the option --finite-model-find=true
+regress0/tptp/SYN000+2.smt2 --finite-model-find	cert-sat/not-evaluated	1.4	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (forall ((X $$unsorted)) (let ((_let_1 (tptp.p X))) (not (and (not (or _let_1 (not (tptp.q X tptp.a)))) _let_1)))) is not evaluated (with tptp.p=@table1, tptp.q=@table5, tptp.a=@u1_0)
 regress0/tptp/SYN000-1.smt2	solved	0.0	unsat
-regress0/tptp/SYN000-2.smt2 --finite-model-find	unsupported/option	0.0	telos: option: telos does not implement the option --finite-model-find=true
-regress0/tptp/SYN075-1.smt2 --finite-model-find	unsupported/option	0.0	telos: option: telos does not implement the option --finite-model-find=true
+regress0/tptp/SYN000-2.smt2 --finite-model-find	cert-sat/not-evaluated	1.3	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (forall ((X $$unsorted)) (= (tptp.f tptp.d) (tptp.f X))) is not evaluated (with tptp.f=@table4, tptp.d=@u1_0)
+regress0/tptp/SYN075-1.smt2 --finite-model-find	solved	0.0	unsat
 regress0/tptp/tptp_parser.smt2	solved	0.0	unsat
 regress0/tptp/tptp_parser2.smt2	solved	0.0	unsat
 regress0/tptp/tptp_parser3.smt2	solved	0.0	unsat
-regress0/tptp/tptp_parser4.smt2 --finite-model-find	unsupported/option	0.0	telos: option: telos does not implement the option --finite-model-find=true
-regress0/tptp/tptp_parser5.smt2 --finite-model-find	unsupported/option	0.0	telos: option: telos does not implement the option --finite-model-find=true
-regress0/tptp/tptp_parser6.smt2 --finite-model-find	unsupported/option	0.0	telos: option: telos does not implement the option --finite-model-find=true
-regress0/tptp/tptp_parser7.smt2 --finite-model-find	unsupported/option	0.0	telos: option: telos does not implement the option --finite-model-find=true
-regress0/tptp/tptp_parser8.smt2 --finite-model-find	unsupported/option	0.0	telos: option: telos does not implement the option --finite-model-find=true
+regress0/tptp/tptp_parser4.smt2 --finite-model-find	solved	0.0	unsat
+regress0/tptp/tptp_parser5.smt2 --finite-model-find	solved	0.0	sat
+regress0/tptp/tptp_parser6.smt2 --finite-model-find	solved	0.0	sat
+regress0/tptp/tptp_parser7.smt2 --finite-model-find	solved	0.0	sat
+regress0/tptp/tptp_parser8.smt2 --finite-model-find	solved	0.0	sat
 regress0/ubv-sbv-evals.smt2	solved	0.0	unsat
 regress0/uf-conv-rewrites.smt2 --eager-arith-bv-conv	solved	0.0	unsat
 regress0/uf/bool-pred-nested.smt2	solved	0.0	sat
@@ -1123,15 +1126,15 @@ regress1/arith/issue4985b-model-success.smt2	solved	0.0	sat
 regress1/arith/issue7252-arith-sanity.smt2	solved	0.0	sat
 regress1/arith/issue789.smt2	solved	0.0	sat
 regress1/arith/issue9126-nb-alloc.smt2	solved	0.0	sat
-regress1/arith/issue9427-cdiv-def.smt2	solved	3.5	unsat
+regress1/arith/issue9427-cdiv-def.smt2	solved	5.6	unsat
 regress1/arith/mod.02.smt2	solved	0.0	unsat
 regress1/arith/mod.03.smt2	solved	0.0	sat
-regress1/arith/problem__003.smt2	solved	1.2	sat
-regress1/aufbv/bug580.smt2	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (let ((_let_1 (bvurem ((_ zero_extend 8) #b11100110) #b1101000100001001))) (let ((_let_2 ((_ zero_extend 13) v0))) (let ((_let_3 (ite (bvult #b1101000100001001 _let_2) #b1 #b0))) (let ((_let_4 (store a2 ((_ extract 10 3) _
-regress1/auflia/bug330.smt2	timeout	20.0	
-regress1/bug296.smt2	solved	0.5	unsat
-regress1/bug425.cvc.smt2	solved	2.1	sat
-regress1/bug507.smt2	solved	0.5	sat
+regress1/arith/problem__003.smt2	solved	0.9	sat
+regress1/aufbv/bug580.smt2	solved	0.0	sat
+regress1/auflia/bug330.smt2	solved	0.3	unsat
+regress1/bug296.smt2	solved	0.1	unsat
+regress1/bug425.cvc.smt2	solved	0.8	sat
+regress1/bug507.smt2	solved	0.1	sat
 regress1/bug593.smt2	solved	0.0	unsat
 regress1/bv/bench_38.delta.smt2	solved	0.0	unsat
 regress1/bv/bug787.smt2 --bitblast=eager	unsupported/option	0.0	telos: option: telos does not implement the option --bitblast=eager
@@ -1141,7 +1144,7 @@ regress1/bv/bv2nat-types.smt2	solved	0.0	sat
 regress1/bv/cmu-rdk-3.smt2	solved	0.0	sat
 regress1/bv/dd_bug787_dsl_fixed_pt.smt2	solved	0.0	unsat
 regress1/bv/decision-weight00.smt2	solved	0.0	sat
-regress1/bv/divtest.smt2	solved	0.5	unsat
+regress1/bv/divtest.smt2	solved	0.6	unsat
 regress1/bv/issue3776.smt2	solved	0.0	sat
 regress1/bv/issue3958.smt2	solved	0.0	sat
 regress1/bv/issue9517-conv-arith-deq.smt2	solved	0.0	sat
@@ -1151,11 +1154,11 @@ regress1/bv2int-make-binary.smt2	solved	0.0	sat
 regress1/bvdiv2.smt2	solved	0.0	unsat
 regress1/cee-bug0909-dd-scope.smt2 --ee-mode=central	solved	0.0	sat
 regress1/cee-bug0909-dd-scope.smt2 --ee-mode=distributed	solved	0.0	sat
-regress1/cores/issue5604.smt2	solved	0.1	unsat
-regress1/datatypes/acyclicity-sr-ground096.smt2	solved	0.4	unsat
-regress1/datatypes/dt-param-card4-unsat.smt2	solved	0.1	unsat
+regress1/cores/issue5604.smt2	solved	0.0	unsat
+regress1/datatypes/acyclicity-sr-ground096.smt2	solved	0.0	unsat
+regress1/datatypes/dt-param-card4-unsat.smt2	solved	0.0	unsat
 regress1/datatypes/issue8124-real-int-cg.smt2	solved	0.0	sat
-regress1/datatypes/manos-model.smt2	solved	1.9	unsat
+regress1/datatypes/manos-model.smt2	solved	0.2	unsat
 regress1/datatypes/proj-issue433-tester-merge-pf.smt2	solved	0.0	unsat
 regress1/datatypes/tuple_projection.smt2	unsupported/parse	0.0	Error: failed to parse command (assume @s6 (= u ((_ tuple.project 2 3) t)))
 regress1/decision/issue5454-2.smt2 --decision=justification	solved	0.0	sat
@@ -1163,41 +1166,41 @@ regress1/decision/issue5454-3.smt2 --decision=justification	solved	0.0	sat
 regress1/decision/issue5454.smt2 --decision=justification	solved	0.0	sat
 regress1/decision/jh-test1.smt2 --decision=justification	solved	0.0	sat
 regress1/decision/wishue149-2.smt2 --decision=justification	solved	0.0	sat
-regress1/decision/wishue149-3.smt2 --decision=justification	solved	0.1	sat
+regress1/decision/wishue149-3.smt2 --decision=justification	solved	0.0	sat
 regress1/fmf/LeftistHeap.scala-8-ncm.smt2 --finite-model-find	intentional	0.0	telos: unknown [intentional] THEORY_QUANTIFIERS declared the model incomplete (QUANTIFIERS), as cvc5 does
-regress1/fmf/PUZ001+1.smt2 --finite-model-find	unsupported/option	0.0	telos: option: telos does not implement the option --finite-model-find=true
-regress1/fmf/agree467.smt2 --finite-model-find	unsupported/option	0.0	telos: option: telos does not implement the option --finite-model-find=true
-regress1/fmf/alg202+1.smt2 --finite-model-find	unsupported/option	0.0	telos: option: telos does not implement the option --finite-model-find=true
+regress1/fmf/PUZ001+1.smt2 --finite-model-find	solved	0.0	unsat
+regress1/fmf/agree467.smt2 --finite-model-find	solved	0.0	unsat
+regress1/fmf/alg202+1.smt2 --finite-model-find	solved	0.0	unsat
 regress1/fmf/am-bad-model.cvc.smt2	intentional	0.0	telos: unknown [intentional] THEORY_QUANTIFIERS declared the model incomplete (QUANTIFIERS), as cvc5 does
-regress1/fmf/bug0909.smt2 --finite-model-find	unsupported/option	0.0	telos: option: telos does not implement the option --finite-model-find=true
+regress1/fmf/bug0909.smt2 --finite-model-find	intentional	0.1	telos: unknown [intentional] THEORY_QUANTIFIERS declared the model incomplete (QUANTIFIERS), as cvc5 does
 regress1/fmf/cons-sets-bounds.smt2 --fmf-bound	unsupported/option	0.0	telos: option: telos does not implement the option --fmf-bound=true
-regress1/fmf/datatypes-ufinite-nested.smt2 --finite-model-find	unsupported/option	0.0	telos: option: telos does not implement the option --finite-model-find=true
-regress1/fmf/datatypes-ufinite.smt2 --finite-model-find	unsupported/option	0.0	telos: option: telos does not implement the option --finite-model-find=true
-regress1/fmf/dd_nun-0208-to-nmc.smt2 --finite-model-find	unsupported/option	0.0	telos: option: telos does not implement the option --finite-model-find=true
-regress1/fmf/dt-proper-model.smt2 --finite-model-find	unsupported/option	0.0	telos: option: telos does not implement the option --finite-model-find=true
+regress1/fmf/datatypes-ufinite-nested.smt2 --finite-model-find	intentional	0.0	telos: unknown [intentional] THEORY_QUANTIFIERS declared the model incomplete (QUANTIFIERS), as cvc5 does
+regress1/fmf/datatypes-ufinite.smt2 --finite-model-find	intentional	0.0	telos: unknown [intentional] THEORY_QUANTIFIERS declared the model incomplete (QUANTIFIERS), as cvc5 does
+regress1/fmf/dd_nun-0208-to-nmc.smt2 --finite-model-find	unsupported/operator	0.0	telos: the term uses an operator telos does not support yet: (r (@var "x" @sort1)): (forall ((x r)) (and (exists ((a r)) (= (p a) (s (p x)))) (= (B (p x) (r x)) (ite ((_ is S) (p x)) (C (r x) (B (s (p x)) (r x))) N))))
+regress1/fmf/dt-proper-model.smt2 --finite-model-find	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (forall ((x U) (y U)) (= x y)) is not evaluated (with )
 regress1/fmf/fmf-bound-2dim.smt2 --fmf-bound	unsupported/option	0.0	telos: option: telos does not implement the option --fmf-bound=true
-regress1/fmf/fore19-exp2-core.smt2	solved	0.0	unsat
-regress1/fmf/german169.smt2 --finite-model-find	unsupported/option	0.0	telos: option: telos does not implement the option --finite-model-find=true
-regress1/fmf/german73.smt2 --finite-model-find	unsupported/option	0.0	telos: option: telos does not implement the option --finite-model-find=true
+regress1/fmf/fore19-exp2-core.smt2	solved	0.1	unsat
+regress1/fmf/german169.smt2 --finite-model-find	intentional	0.0	telos: unknown [intentional] THEORY_QUANTIFIERS declared the model incomplete (QUANTIFIERS), as cvc5 does
+regress1/fmf/german73.smt2 --finite-model-find	solved	0.0	unsat
 regress1/fmf/issue3615.smt2 --fmf-bound	unsupported/option	0.0	telos: option: telos does not implement the option --fmf-bound=true
 regress1/fmf/issue3626.smt2	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (forall ((a Int)) (let ((_let_1 (to_real a))) (or (distinct (/ 0/1 0/1) _let_1) (= (/ 0/1 _let_1) 0/1)))) is not evaluated (with )
 regress1/fmf/issue3689.smt2 --fmf-bound	unsupported/option	0.0	telos: option: telos does not implement the option --fmf-bound=true
-regress1/fmf/issue5738-dt-interp-finite.smt2	unsupported/option	0.0	telos: option: telos does not implement the option --finite-model-find=true
-regress1/fmf/issue6690-re-enum.smt2	unsupported/option	0.0	telos: option: telos does not implement the option --finite-model-find=true
-regress1/fmf/issue6744-2-unc-bool-var.smt2	unsupported/option	0.0	telos: option: telos does not implement the option --finite-model-find=true
+regress1/fmf/issue5738-dt-interp-finite.smt2	intentional	0.0	telos: unknown [intentional] THEORY_QUANTIFIERS declared the model incomplete (QUANTIFIERS), as cvc5 does
+regress1/fmf/issue6690-re-enum.smt2	intentional	0.0	telos: unknown [intentional] THEORY_QUANTIFIERS declared the model incomplete (QUANTIFIERS), as cvc5 does
+regress1/fmf/issue6744-2-unc-bool-var.smt2	intentional	0.0	telos: unknown [intentional] THEORY_QUANTIFIERS declared the model incomplete (QUANTIFIERS), as cvc5 does
 regress1/fmf/issue8096-non-const-rep.smt2	solved	0.1	unsat
-regress1/fmf/lst-no-self-rev-exp.smt2 --finite-model-find	unsupported/option	0.0	telos: option: telos does not implement the option --finite-model-find=true
+regress1/fmf/lst-no-self-rev-exp.smt2 --finite-model-find	intentional	0.0	telos: unknown [intentional] THEORY_QUANTIFIERS declared the model incomplete (QUANTIFIERS), as cvc5 does
 regress1/fmf/memory_model-R_cpp-dd.cvc.smt2	unsupported/parse	0.0	Error: failed to parse command (declare-datatypes ((|__cvc5_record_E_(Set ___cvc5_record_O_MOPERATION_T_TEAR_TYPE_R_ORDER_A_ATOM_B_SDBLOCK_TYPE_M_(Set BINT)_V_VALUE_TYPE_)_PO_(Relation ___cvc5_record_O_MOPERATION_T_TEAR_TYPE_R_ORDER_A_ATOM_B_SDBLOCK_TYPE_M_(Set BINT)_V_VALUE_TYPE_ ___cvc5_record_O_M
-regress1/fmf/nlp042+1.smt2 --finite-model-find	unsupported/option	0.0	telos: option: telos does not implement the option --finite-model-find=true
-regress1/fmf/nun-0208-to.smt2 --finite-model-find	unsupported/option	0.0	telos: option: telos does not implement the option --finite-model-find=true
-regress1/fmf/refcount24.cvc.smt2 --finite-model-find	unsupported/option	0.0	telos: option: telos does not implement the option --finite-model-find=true
-regress1/fmf/sc-crash-052316.smt2 --finite-model-find	unsupported/option	0.0	telos: option: telos does not implement the option --finite-model-find=true
-regress1/fmf/with-ind-104-core.smt2	timeout	20.0	
+regress1/fmf/nlp042+1.smt2 --finite-model-find	solved	0.3	sat
+regress1/fmf/nun-0208-to.smt2 --finite-model-find	intentional	0.0	telos: unknown [intentional] THEORY_QUANTIFIERS declared the model incomplete (QUANTIFIERS), as cvc5 does
+regress1/fmf/refcount24.cvc.smt2 --finite-model-find	intentional	0.0	telos: unknown [intentional] THEORY_QUANTIFIERS declared the model incomplete (QUANTIFIERS), as cvc5 does
+regress1/fmf/sc-crash-052316.smt2 --finite-model-find	intentional	0.0	telos: unknown [intentional] THEORY_QUANTIFIERS declared the model incomplete (QUANTIFIERS), as cvc5 does
+regress1/fmf/with-ind-104-core.smt2	solved	0.1	unsat
 regress1/gensys_brn001.smt2	solved	0.1	sat
 regress1/get-learned-literals-types.smt2	solved	0.0	sat
 regress1/get-learned-literals.smt2	solved	0.0	sat
-regress1/hole6.cvc.smt2	solved	0.3	unsat
-regress1/issue10042.smt2	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (= #b1 (bvand (bvand (bvand (bvand (bvand (bvand (bvor ((_ repeat 1) (bvor (bvurem (bvneg t_196) (bvcomp #b0111110111011000010001111 #b0100011111011101001101100)) (bvsrem (bvredor #b1) (bvadd t_183 t_204)))) (bvand (ite (o
+regress1/hole6.cvc.smt2	solved	0.1	unsat
+regress1/issue10042.smt2	solved	0.0	sat
 regress1/issue10750-zll-repeat.smt2	solved	0.0	sat
 regress1/issue11966-get-value-ss.smt2	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (= b (forall ((X1 Int)) (let ((_let_1 (_select_1 A X1))) (or (not (and (<= 0 X1) (< X1 4))) (and (<= 0 _let_1) (<= _let_1 3)))))) is not evaluated [at (forall ((X1 Int)) (let ((_let_1 (_select_1 A X1))) (or (not (and (<= 0
 regress1/issue5101-alira-subtypes.smt2	solved	0.0	sat
@@ -1205,19 +1208,19 @@ regress1/issue7937-difficulty-irr.smt2	solved	0.0	sat
 regress1/issue8958-bv2nat-lazy.smt2	solved	0.0	sat
 regress1/issue9057-block-m-lit.smt2 --produce-models	solved	0.0	sat
 regress1/issue9112-bv2nat-cg.smt2	solved	0.0	sat
-regress1/issue9407-4.smt2	cert-sat/not-evaluated	0.6	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (let ((_let_1 ((_ zero_extend 16) ((_ zero_extend 1) ((_ zero_extend 1) ((_ zero_extend 1) ((_ zero_extend 1) ((_ zero_extend 1) ((_ zero_extend 2) __))))))))) (= #b1 (bvand (ite (= t_190 (ite (= T_32t2_6779_98 (bvsub R_ES
+regress1/issue9407-4.smt2	solved	1.3	sat
 regress1/issue9544-difficulty-refcount.smt2	solved	0.1	unsat
-regress1/ite5.smt2	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (bvult (ite (bvult #b0 ((_ extract 0 0) (select arr1 #b00000000000000000000000000000000))) (concat (select arr0 #b00000000000000000000000000000111) (select arr0 #b00000000000000000000000000000110) (select arr0 #b0000000000
+regress1/ite5.smt2	solved	0.0	sat
 regress1/nl/coeff-unsat-base.smt2 --nl-ext=full	solved	0.0	unsat
 regress1/nl/coeff-unsat.smt2 --nl-ext=full	solved	0.0	unsat
 regress1/nl/combine.smt2 --nl-ext=full	solved	0.0	unsat
 regress1/nl/disj-eval.smt2 --nl-ext=full	solved	0.0	sat
-regress1/nl/dist-big.smt2 --nl-ext=full	timeout	20.0	
-regress1/nl/div-mod-partial.smt2 --nl-ext=full --nl-ext-tplanes	solved	0.0	sat
+regress1/nl/dist-big.smt2 --nl-ext=full	timeout	20.0
+regress1/nl/div-mod-partial.smt2 --nl-ext=full --nl-ext-tplanes	solved	0.1	sat
 regress1/nl/issue10000.smt2	solved	0.1	sat
-regress1/nl/issue11386-2-nl-cov-cyclic.smt2	solved	0.1	sat
+regress1/nl/issue11386-2-nl-cov-cyclic.smt2	solved	0.0	sat
 regress1/nl/issue11386-3-nl-cov-cyclic.smt2	solved	0.0	sat
-regress1/nl/issue12376-nl-comp-pf.smt2	solved	0.5	unsat
+regress1/nl/issue12376-nl-comp-pf.smt2	solved	0.3	unsat
 regress1/nl/issue3441.smt2	solved	0.0	sat
 regress1/nl/issue3617.smt2	solved	0.0	sat
 regress1/nl/issue3955-ee-double-notify.smt2	solved	0.0	sat
@@ -1231,17 +1234,17 @@ regress1/nl/issue9183-1.smt2	solved	0.1	sat
 regress1/nl/issue9183-3.smt2 --decision=stoponly	solved	0.1	sat
 regress1/nl/issue9183-4.smt2 --sygus-inst	unsupported/option	0.0	telos: option: telos does not implement the option --sygus-inst=true
 regress1/nl/issue9183-5.smt2	solved	0.0	sat
-regress1/nl/issue9472-2-cmv.smt2	solved	1.3	sat
-regress1/nl/issue9999.smt2 --sat-solver=minisat	solved	4.5	sat
-regress1/nl/learned-rewrite-int-mod-range.smt2	solved	0.6	unsat
+regress1/nl/issue9472-2-cmv.smt2	solved	0.8	sat
+regress1/nl/issue9999.smt2 --sat-solver=minisat	solved	4.0	sat
+regress1/nl/learned-rewrite-int-mod-range.smt2	solved	0.4	unsat
 regress1/nl/nl-eq-infer.smt2	solved	0.1	unsat
-regress1/nl/nl-help-unsat-quant.smt2 --nl-ext=full	timeout	20.0	
+regress1/nl/nl-help-unsat-quant.smt2 --nl-ext=full	solved	0.1	unsat
 regress1/nl/nl-unk-quant.smt2 --nl-ext=full	solved	0.0	unsat
-regress1/nl/nl_uf_lalt.smt2 --decision=justification	solved	0.4	unsat
+regress1/nl/nl_uf_lalt.smt2 --decision=justification	solved	0.2	unsat
 regress1/nl/ones.smt2 --nl-ext=full	solved	0.1	unsat
 regress1/nl/poly-1025.smt2 --nl-ext=full	solved	0.3	sat
 regress1/nl/proj-issue215.smt2	solved	0.1	sat
-regress1/nl/proj-issue232.smt2	timeout	20.0	
+regress1/nl/proj-issue232.smt2	solved	0.5	sat
 regress1/nl/proj-issue251.smt2	solved	0.0	sat
 regress1/nl/proj-issue253.smt2	solved	0.1	sat
 regress1/nl/proj-issue279.smt2	solved	0.1	sat
@@ -1249,11 +1252,11 @@ regress1/nl/proj-issue280.smt2	solved	0.0	sat
 regress1/nl/proj-issue282.smt2	solved	0.0	sat
 regress1/nl/proj-issue286.smt2	solved	0.0	sat
 regress1/nl/proj-issue290.smt2	solved	0.1	sat
-regress1/nl/proj-issue292.smt2	solved	0.4	sat
+regress1/nl/proj-issue292.smt2	solved	0.8	sat
 regress1/nl/proj-issue294.smt2	solved	0.0	sat
 regress1/nl/proj-issue297.smt2	solved	0.0	sat
 regress1/nl/proj-issue302.smt2	solved	0.0	sat
-regress1/nl/quant-nl.smt2 --nl-ext=full	timeout	20.0	
+regress1/nl/quant-nl.smt2 --nl-ext=full	solved	0.3	unsat
 regress1/nl/red-exp.smt2 --nl-ext=full	solved	0.0	unsat
 regress1/nl/rewriting-sums.smt2 --nl-ext=full	solved	0.1	unsat
 regress1/nl/shifting.smt2 --nl-ext=full --nl-ext-tplanes	solved	0.0	sat
@@ -1262,7 +1265,7 @@ regress1/nl/simple-mono-unsat.smt2 --nl-ext=full	solved	0.0	unsat
 regress1/nl/simple-mono.smt2 --nl-ext=full	solved	0.1	unsat
 regress1/nl/sqrt-problem-1.smt2 --nl-ext-tplanes	solved	0.1	unsat
 regress1/nl/zero-subset.smt2 --nl-ext=full	solved	0.0	unsat
-regress1/proj-issue175.smt2	timeout	20.0	
+regress1/proj-issue175.smt2	solved	0.1	sat
 regress1/proj-issue539-rew-bv2nat.smt2	solved	0.0	unsat
 regress1/proj-issue764-block-model.smt2	solved	0.0	sat
 regress1/proof00.smt2	solved	0.0	unsat
@@ -1270,65 +1273,65 @@ regress1/proofs/add_two_base.smt2	solved	0.0	unsat
 regress1/proofs/alpha-eq-var-shadow-name-only.smt2	solved	0.0	unsat
 regress1/proofs/alpha-eq-var-shadow-name-only2.smt2	solved	0.0	unsat
 regress1/proofs/alpha-eq-var-shadow.smt2	solved	0.0	unsat
-regress1/proofs/base-lfsc-treesize.smt2	timeout	20.0	
-regress1/proofs/dd.SEQ035_size5.smt2 --sat-solver=cadical	unsupported/option	0.0	telos: option: telos does not implement the option --sat-solver=cadical
+regress1/proofs/base-lfsc-treesize.smt2	solved	3.5	unsat
+regress1/proofs/dd.SEQ035_size5.smt2 --sat-solver=cadical	solved	3.9	unsat
 regress1/proofs/dd.sll2c_insert_unequal.i_123.smt2	solved	0.0	unsat
 regress1/proofs/dd.verisec_sendmail__tTflag_arr_one_loop_false-unreach-call_true-termination.i_7.smt2	solved	0.0	unsat
-regress1/proofs/eq-engine-corner-case-constants-disequal.smt2 --produce-proofs	solved	0.3	sat
-regress1/proofs/issue-dt-tester-conflict-cons-eq-clash.smt2 --sat-solver=cadical	unsupported/option	0.0	telos: option: telos does not implement the option --sat-solver=cadical
-regress1/proofs/issue-dt-tester-merge-conflict-neg-order.smt2 --sat-solver=cadical	unsupported/option	0.0	telos: option: telos does not implement the option --sat-solver=cadical
-regress1/proofs/macro-res-exp-crowding-lit-inside-unit.smt2	solved	0.3	unsat
-regress1/proofs/macro-res-exp-singleton-after-elimCrowd.smt2	solved	0.8	unsat
+regress1/proofs/eq-engine-corner-case-constants-disequal.smt2 --produce-proofs	solved	0.2	sat
+regress1/proofs/issue-dt-tester-conflict-cons-eq-clash.smt2 --sat-solver=cadical	solved	0.1	unsat
+regress1/proofs/issue-dt-tester-merge-conflict-neg-order.smt2 --sat-solver=cadical	solved	0.1	unsat
+regress1/proofs/macro-res-exp-crowding-lit-inside-unit.smt2	solved	0.2	unsat
+regress1/proofs/macro-res-exp-singleton-after-elimCrowd.smt2	solved	0.4	unsat
 regress1/proofs/open-pf-tr-conjoin.smt2	solved	0.0	unsat
 regress1/proofs/qgu-fuzz-1-strings-pp.smt2	solved	0.0	unsat
 regress1/proofs/qgu-fuzz-arrays-1-dd-te-auto.smt2	solved	0.0	unsat
-regress1/proofs/qgu-fuzz-arrays-1-dd-te-auto.smt2 --sat-solver=cadical	unsupported/option	0.0	telos: option: telos does not implement the option --sat-solver=cadical
+regress1/proofs/qgu-fuzz-arrays-1-dd-te-auto.smt2 --sat-solver=cadical	solved	0.0	unsat
 regress1/proofs/quant-alpha-eq.smt2	solved	0.0	unsat
 regress1/proofs/sat-trivial-cycle.smt2	solved	0.0	unsat
 regress1/proofs/str-ovf-dd.smt2	solved	0.0	unsat
-regress1/quantifiers/006-cbqi-ite.smt2	solved	2.8	unsat
-regress1/quantifiers/015-psyco-pp.smt2	timeout	20.0	
-regress1/quantifiers/AdditiveMethods_OwnedResults.Mz.smt2	solved	0.5	unsat
+regress1/quantifiers/006-cbqi-ite.smt2	solved	1.8	unsat
+regress1/quantifiers/015-psyco-pp.smt2	cert-sat/not-evaluated	1.6	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (forall ((V4_0 Int) (V5_0 Int) (V2_0 Int) (V3_0 Int) (V1_0 Int) (MW_S1_V4 Bool) (MW_S1_V5 Bool) (MW_S1_V2 Bool) (MW_S1_V3 Bool) (MW_S1_V1 Bool) (MW_S2_V4 Bool) (MW_S2_V5 Bool) (MW_S2_V2 Bool) (MW_S2_V3 Bool) (MW_S2_V1 Bool
+regress1/quantifiers/AdditiveMethods_OwnedResults.Mz.smt2	solved	0.2	unsat
 regress1/quantifiers/Arrays_Q1-noinfer.smt2	solved	0.0	unsat
 regress1/quantifiers/RND-small.smt2	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (forall ((?y1 Real)) (exists ((?y2 Real)) (or (and (>= (+ (+ (* 69/1 ?y2) (* -80/1 ?y1)) (* 48/1 x1)) -77/1) (and (not (= (+ (* -1/1 ?y2) (* -48/1 x1)) 0/1)) (not (= (+ (* 14/1 ?y1) (* -98/1 x1)) 83/1)))) (and (and (<= (+ 
 regress1/quantifiers/RND_4_1-existing-inst.smt2	solved	0.0	unsat
 regress1/quantifiers/RND_4_16.smt2	solved	0.0	unsat
 regress1/quantifiers/array-unsat-simp3.smt2 --full-saturate-quant	solved	0.1	unsat
-regress1/quantifiers/bignum_quant.smt2	solved	0.1	unsat
+regress1/quantifiers/bignum_quant.smt2	solved	0.0	unsat
 regress1/quantifiers/bug802.smt2	timeout	20.0
-regress1/quantifiers/bug822.smt2	solved	7.4	unsat
-regress1/quantifiers/bug_743.smt2 --lang=smt2.6	solved	1.4	unsat
-regress1/quantifiers/burns13.smt2 --full-saturate-quant --decision=internal	solved	0.1	unsat
+regress1/quantifiers/bug822.smt2	solved	0.7	unsat
+regress1/quantifiers/bug_743.smt2 --lang=smt2.6	solved	0.2	unsat
+regress1/quantifiers/burns13.smt2 --full-saturate-quant --decision=internal	solved	0.0	unsat
 regress1/quantifiers/burns4.smt2 --full-saturate-quant	solved	0.0	unsat
-regress1/quantifiers/cbqi-sdlx-fixpoint-3-dd.smt2 --cegqi --decision=internal	unsupported/option	0.0	telos: option: telos does not implement the option --cegqi=true
+regress1/quantifiers/cbqi-sdlx-fixpoint-3-dd.smt2 --cegqi --decision=internal	solved	0.0	unsat
 regress1/quantifiers/cee-os-delta.smt2 --full-saturate-quant --ee-mode=central	solved	0.0	unsat
 regress1/quantifiers/cee-os-delta.smt2 --full-saturate-quant --ee-mode=distributed	solved	0.0	unsat
 regress1/quantifiers/dd.binary_trees.adb_1105_16_loop_invariant_init_1.smt2	solved	0.0	unsat
 regress1/quantifiers/dd.bug812-ieval.smt2 --enum-inst --ieval=use	solved	0.0	unsat
 regress1/quantifiers/dd.prob_00691_024339__38669730.smt2	solved	0.0	unsat
-regress1/quantifiers/dd2.prob_00691_024339__38669730.smt2	cert-unsat/missing-proof	0.0	telos: unknown [cert-unsat/missing-proof] the refutation needs clauses with no certificate, of: THEORY_QUANTIFIERS QUANTIFIERS_REDUCE_ALPHA_EQ
+regress1/quantifiers/dd2.prob_00691_024339__38669730.smt2	solved	0.0	unsat
 regress1/quantifiers/dd_RNDPRE_4_28-subtype-elim.smt2	solved	0.0	unsat
 regress1/quantifiers/dd_full_xor-rcons-open.smt2	solved	0.3	unsat
 regress1/quantifiers/dd_ghc_macro_quant_prenex.smt2	solved	0.0	unsat
 regress1/quantifiers/ddatv-delta2.smt2	solved	0.0	unsat
-regress1/quantifiers/dt-tc-opt-small.smt2 --mbqi	unsupported/option	0.0	telos: option: telos does not implement the option --mbqi=true
+regress1/quantifiers/dt-tc-opt-small.smt2 --mbqi	intentional	0.0	telos: unknown [intentional] THEORY_QUANTIFIERS declared the model incomplete (QUANTIFIERS), as cvc5 does
 regress1/quantifiers/dump-inst-proof.smt2 --produce-proofs --print-inst-full	solved	0.0	unsat
 regress1/quantifiers/dump-inst.smt2 --print-inst-full	solved	0.0	unsat
-regress1/quantifiers/example10714-core-no-miniscope-user.smt2	solved	0.5	unsat
+regress1/quantifiers/example10714-core-no-miniscope-user.smt2	solved	0.0	unsat
 regress1/quantifiers/f993-loss-easy.smt2	solved	0.0	unsat
-regress1/quantifiers/florian-case-ax.smt2	solved	3.8	unsat
-regress1/quantifiers/gauss_init_0030.fof.smt2	solved	0.1	unsat
+regress1/quantifiers/florian-case-ax.smt2	solved	0.1	unsat
+regress1/quantifiers/gauss_init_0030.fof.smt2	solved	0.0	unsat
 regress1/quantifiers/inst-ground-term.smt2 --enum-inst	solved	0.0	unsat
 regress1/quantifiers/inst-prop-simp.smt2	solved	0.0	unsat
 regress1/quantifiers/inv-conds.smt2	intentional	0.0	telos: unknown [intentional] THEORY_QUANTIFIERS declared the model incomplete (QUANTIFIERS), as cvc5 does
-regress1/quantifiers/issue10346-ieval-index-conflict.smt2	solved	0.1	unsat
+regress1/quantifiers/issue10346-ieval-index-conflict.smt2	solved	0.0	unsat
 regress1/quantifiers/issue10373-cegqi-abs.smt2	solved	0.0	unsat
 regress1/quantifiers/issue12323-quant-rewrite-body-min.smt2	solved	0.0	unsat
 regress1/quantifiers/issue12323-quant-rewrite-body.smt2	solved	0.0	unsat
 regress1/quantifiers/issue12388-cegqi-excessive-string.smt2	solved	0.0	unsat
 regress1/quantifiers/issue3250-syg-inf-q.smt2	solved	0.0	unsat
 regress1/quantifiers/issue3628.smt2	solved	0.0	sat
-regress1/quantifiers/issue3765-quant-dd.smt2 --finite-model-find	unsupported/option	0.0	telos: option: telos does not implement the option --finite-model-find=true
+regress1/quantifiers/issue3765-quant-dd.smt2 --finite-model-find	intentional	0.0	telos: unknown [intentional] THEORY_QUANTIFIERS declared the model incomplete (QUANTIFIERS), as cvc5 does
 regress1/quantifiers/issue4290-cegqi-r.smt2	solved	0.0	unsat
 regress1/quantifiers/issue4400-2-already-conf.smt2	solved	0.0	unsat
 regress1/quantifiers/issue4412-cegqi-type.smt2	solved	0.0	unsat
@@ -1338,53 +1341,53 @@ regress1/quantifiers/issue5378-witness.smt2 --sygus-inst	unsupported/option	0.0	
 regress1/quantifiers/issue5470-aext.smt2	solved	0.0	sat
 regress1/quantifiers/issue5471-aext.smt2	unsupported/option	0.0	telos: option: telos does not implement the option --sygus-inst=true
 regress1/quantifiers/issue5482-rtf-no-fv.smt2 --fmf-bound	unsupported/option	0.0	telos: option: telos does not implement the option --fmf-bound=true
-regress1/quantifiers/issue5735-2-subtypes.smt2 --sat-solver=minisat	solved	0.2	unsat
+regress1/quantifiers/issue5735-2-subtypes.smt2 --sat-solver=minisat	solved	0.1	unsat
 regress1/quantifiers/issue5735-subtypes.smt2 --sat-solver=minisat	solved	0.0	unsat
 regress1/quantifiers/issue5766-wrong-sel-trigger.smt2 --sygus-inst	unsupported/option	0.0	telos: option: telos does not implement the option --sygus-inst=true
 regress1/quantifiers/issue6638-sygus-inst.smt2 --sygus-inst	unsupported/option	0.0	telos: option: telos does not implement the option --sygus-inst=true
 regress1/quantifiers/issue6642-em-types.smt2 --full-saturate-quant	solved	0.0	unsat
-regress1/quantifiers/issue7537-cegqi-comp-types.smt2	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (forall ((q102 Int)) (let ((_let_1 (/ r1 r5))) (or (= (to_real q102) _let_1) (= (= 0 q102) (< 1/1 _let_1))))) is not evaluated (with r1=0, r5=0, r1=0, r5=0)
+regress1/quantifiers/issue7537-cegqi-comp-types.smt2	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (forall ((q102 Int)) (let ((_let_1 (/ r1 r5))) (or (= (to_real q102) _let_1) (= (= 0 q102) (< 1/1 _let_1))))) is not evaluated (with r1=0, r5=0)
 regress1/quantifiers/issue8344-cegqi-string-witness.smt2	solved	0.0	unsat
 regress1/quantifiers/issue8456-syqi-ic.smt2 --sygus-inst	unsupported/option	0.0	telos: option: telos does not implement the option --sygus-inst=true
 regress1/quantifiers/issue8497-syqi-str-fmf.smt2 --sygus-inst	unsupported/option	0.0	telos: option: telos does not implement the option --sygus-inst=true
 regress1/quantifiers/issue8572-sygus-inst-ic-purify.smt2 --sygus-inst	unsupported/option	0.0	telos: option: telos does not implement the option --sygus-inst=true
 regress1/quantifiers/issue8881-rd-types.smt2 --produce-models	intentional	0.0	telos: unknown [intentional] THEORY_QUANTIFIERS declared the model incomplete (QUANTIFIERS), as cvc5 does
-regress1/quantifiers/issue9427-cdiv-axiom.smt2	solved	2.3	unsat
-regress1/quantifiers/issue993.smt2	intentional	0.0	telos: unknown [intentional] THEORY_QUANTIFIERS declared the model incomplete (QUANTIFIERS), as cvc5 does
+regress1/quantifiers/issue9427-cdiv-axiom.smt2	solved	2.0	unsat
+regress1/quantifiers/issue993.smt2	solved	0.0	unsat
 regress1/quantifiers/issue9989-syqi-nwf.smt2 --sygus-inst	unsupported/option	0.0	telos: option: telos does not implement the option --sygus-inst=true
-regress1/quantifiers/javafe.ast.StmtVec.009.smt2	solved	0.4	unsat
-regress1/quantifiers/lia-witness-div-pp.smt2 --no-sygus-inst	timeout	20.0	
-regress1/quantifiers/macro-geo-small-3.smt2 --finite-model-find	unsupported/option	0.0	telos: option: telos does not implement the option --finite-model-find=true
+regress1/quantifiers/javafe.ast.StmtVec.009.smt2	solved	0.3	unsat
+regress1/quantifiers/lia-witness-div-pp.smt2 --no-sygus-inst	solved	0.1	unsat
+regress1/quantifiers/macro-geo-small-3.smt2 --finite-model-find	intentional	0.0	telos: unknown [intentional] THEORY_QUANTIFIERS declared the model incomplete (QUANTIFIERS), as cvc5 does
 regress1/quantifiers/min-ppgt-em-incomplete.smt2	solved	0.0	unsat
 regress1/quantifiers/min-ppgt-em-incomplete2.smt2	solved	0.0	unsat
 regress1/quantifiers/mix-coeff.smt2	solved	0.0	unsat
 regress1/quantifiers/opisavailable-12.smt2	solved	0.0	unsat
 regress1/quantifiers/parametric-lists.smt2	solved	0.0	unsat
 regress1/quantifiers/pivc-deq-cong.smt2 --enum-inst	solved	0.0	unsat
-regress1/quantifiers/prenex-scholl-smt08_RNDPRE_RNDPRE_4_6.smt2	solved	1.8	unsat
-regress1/quantifiers/proj-issue214-nia-div-zero-ite.smt2	cert-sat/not-evaluated	1.5	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (forall ((c Bool)) (> (div (div 1 0) (+ 1 (ite c a b))) 1)) is not evaluated (with a=-1, b=-1)
+regress1/quantifiers/prenex-scholl-smt08_RNDPRE_RNDPRE_4_6.smt2	solved	1.6	unsat
+regress1/quantifiers/proj-issue214-nia-div-zero-ite.smt2	cert-sat/not-evaluated	1.6	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (forall ((c Bool)) (> (div (div 1 0) (+ 1 (ite c a b))) 1)) is not evaluated (with a=-1, b=-1)
 regress1/quantifiers/proj-issue295.smt2 --sygus-inst	unsupported/option	0.0	telos: option: telos does not implement the option --sygus-inst=true
 regress1/quantifiers/psyco-001-bv.smt2	intentional	0.0	telos: unknown [intentional] THEORY_QUANTIFIERS declared the model incomplete (QUANTIFIERS), as cvc5 does
-regress1/quantifiers/psyco-196.smt2	timeout	20.0	
+regress1/quantifiers/psyco-196.smt2	cert-sat/not-evaluated	1.2	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (forall ((V2_0 Int) (V6_0 Int) (V4_0 Int) (V5_0 Int) (S1_V3_!5556 Int) (S1_V3_!5562 Int) (S1_V3_!5571 Int) (S1_V3_!5577 Int) (E1_!5552 Int) (E1_!5567 Int) (E1_!5569 Int) (S1_V2_!5555 Int) (S1_V2_!5561 Int) (S1_V2_!5570 Int
 regress1/quantifiers/qbv-subcall.smt2	intentional	0.0	telos: unknown [intentional] THEORY_QUANTIFIERS declared the model incomplete (QUANTIFIERS), as cvc5 does
 regress1/quantifiers/qid-debug-inst.smt2	solved	0.0	unsat
 regress1/quantifiers/qid.smt2 --print-inst=num --no-print-inst-full	unsupported/option	0.0	telos: option: telos does not implement the option --print-inst=num
-regress1/quantifiers/qs-has-term.smt2	solved	0.4	unsat
+regress1/quantifiers/qs-has-term.smt2	solved	0.0	unsat
 regress1/quantifiers/quick-sort-q-rew.smt2	solved	0.0	unsat
 regress1/quantifiers/repair-const-nterm.smt2	solved	0.0	unsat
-regress1/quantifiers/rew-to-0211-dd.smt2	solved	0.1	unsat
+regress1/quantifiers/rew-to-0211-dd.smt2	solved	0.0	unsat
 regress1/quantifiers/ricart-agrawala6.smt2	solved	0.1	unsat
 regress1/quantifiers/seq-solved-enum.smt2 --full-saturate-quant	solved	0.1	unsat
 regress1/quantifiers/seq-unsolved-ematch.smt2 --full-saturate-quant	solved	0.0	unsat
 regress1/quantifiers/set3.smt2 --full-saturate-quant	solved	0.0	unsat
 regress1/quantifiers/set8.smt2 --ieval=use-learn	unsupported/option	0.0	telos: option: telos does not implement the option --ieval=use-learn
-regress1/quantifiers/smtlib384a03.smt2	solved	0.2	unsat
-regress1/quantifiers/smtlib46f14a.smt2	solved	0.3	unsat
-regress1/quantifiers/smtlibe99bbe.smt2 --relevant-triggers	unsupported/option	0.1	telos: option: telos does not implement the option --relevant-triggers=true
-regress1/quantifiers/smtlibf957ea.smt2	solved	0.2	unsat
+regress1/quantifiers/smtlib384a03.smt2	solved	0.1	unsat
+regress1/quantifiers/smtlib46f14a.smt2	solved	0.1	unsat
+regress1/quantifiers/smtlibe99bbe.smt2 --relevant-triggers	unsupported/option	0.0	telos: option: telos does not implement the option --relevant-triggers=true
+regress1/quantifiers/smtlibf957ea.smt2	solved	0.1	unsat
 regress1/quantifiers/sygus-inst-nia-psyco-060.smt2 --sygus-inst	unsupported/option	0.0	telos: option: telos does not implement the option --sygus-inst=true
-regress1/quantifiers/symmetric_unsat_7.smt2	solved	0.6	unsat
-regress1/quantifiers/t3_rw1063_cg_nl.smt2	solved	10.2	unsat
+regress1/quantifiers/symmetric_unsat_7.smt2	solved	0.1	unsat
+regress1/quantifiers/t3_rw1063_cg_nl.smt2	solved	0.6	unsat
 regress1/quantifiers/tpp-unit-fail-qbv.smt2	intentional	0.0	telos: unknown [intentional] THEORY_QUANTIFIERS declared the model incomplete (QUANTIFIERS), as cvc5 does
 regress1/quantifiers/z3.620661-no-fv-trigger.smt2	solved	0.0	unsat
 regress1/quantifiers/z3.855483_dio_nl.smt2	solved	0.1	unsat
@@ -1393,9 +1396,9 @@ regress1/seq/issue8148-2-const-mv.smt2	cert-sat/not-evaluated	0.0	telos: unknown
 regress1/seq/proj-issue733-mbqi-w.smt2	unsupported/option	0.0	telos: option: telos does not implement the option --mbqi-enum=true
 regress1/sets/ListElem.hs.fqout.cvc4.38.smt2	solved	0.0	unsat
 regress1/sets/ListElts.hs.fqout.cvc4.317.smt2	solved	0.0	sat
-regress1/sets/TalkingAboutSets.hs.fqout.cvc4.3577.smt2	solved	0.1	sat
-regress1/sets/UniqueZipper.hs.1030minimized.cvc4.smt2	solved	0.1	sat
-regress1/sets/UniqueZipper.hs.1030minimized2.cvc4.smt2	solved	0.1	sat
+regress1/sets/TalkingAboutSets.hs.fqout.cvc4.3577.smt2	solved	0.0	sat
+regress1/sets/UniqueZipper.hs.1030minimized.cvc4.smt2	solved	0.0	sat
+regress1/sets/UniqueZipper.hs.1030minimized2.cvc4.smt2	solved	0.0	sat
 regress1/sets/UniqueZipper.hs.fqout.cvc4.10.smt2	solved	0.0	unsat
 regress1/sets/UniqueZipper.hs.fqout.cvc4.1832.smt2	solved	0.0	unsat
 regress1/sets/choose.cvc.smt2	solved	0.0	sat
@@ -1408,13 +1411,13 @@ regress1/sets/deepmeas0.hs.fqout.cvc4.41.smt2	solved	0.0	sat
 regress1/sets/fuzz14418.smt2	solved	0.0	sat
 regress1/sets/fuzz15201.smt2	solved	0.0	sat
 regress1/sets/fuzz31811.smt2	solved	0.0	sat
-regress1/sets/insert_invariant_37_2.smt2	solved	0.4	unsat
+regress1/sets/insert_invariant_37_2.smt2	solved	0.1	unsat
 regress1/sets/is_singleton1.smt2	solved	0.0	sat
 regress1/sets/issue5309.smt2	solved	0.0	sat
 regress1/sets/issue5705-cg-subtyping.smt2	solved	0.0	sat
-regress1/sets/issue5942-witness.smt2	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (set.is_singleton (ite (= str2 (str.substr str2 0 (to_int r1))) st9 (as set.empty (Set String)))) is not evaluated (with str2=…, str2=…, r1=0, st9=…)
+regress1/sets/issue5942-witness.smt2	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (set.is_singleton (ite (= str2 (str.substr str2 0 (to_int r1))) st9 (as set.empty (Set String)))) is not evaluated (with str2=…, r1=0, st9=…)
 regress1/sets/lemmabug-ListElts317minimized.smt2	solved	0.0	sat
-regress1/sets/remove_check_free_31_6.smt2	solved	0.6	unsat
+regress1/sets/remove_check_free_31_6.smt2	solved	0.1	unsat
 regress1/sets/sharingbug.smt2	solved	0.0	sat
 regress1/sets/univ-set-uf-elim.smt2	unsupported/parse	0.0	Error: failed to parse command (assume @s5 (= a (f (as set.universe (Set Bool)))))
 regress1/strings/artemis-0512-nonterm.smt2	solved	0.0	unsat
@@ -1424,28 +1427,28 @@ regress1/strings/bug686dd.smt2	solved	0.0	sat
 regress1/strings/bug768.smt2	solved	0.3	sat
 regress1/strings/chapman150408.smt2	solved	0.0	sat
 regress1/strings/cmu-2db2-extf-reg.smt2	solved	0.0	sat
-regress1/strings/cmu-5042-0707-2.smt2	solved	0.3	sat
+regress1/strings/cmu-5042-0707-2.smt2	solved	0.1	sat
 regress1/strings/cmu-inc-nlpp-071516.smt2	solved	0.1	unsat
 regress1/strings/cmu-substr-rw.smt2	solved	0.1	sat
 regress1/strings/complement-test.smt2	solved	0.0	sat
-regress1/strings/crash-1019.smt2	solved	0.6	unsat
+regress1/strings/crash-1019.smt2	solved	0.3	unsat
 regress1/strings/csp-prefix-exp-bug.smt2	solved	0.0	sat
-regress1/strings/double-replace.smt2	unsupported/option	0.0	telos: option: telos does not implement the option --strings-fmf=true
-regress1/strings/fmf001.smt2	unsupported/option	0.0	telos: option: telos does not implement the option --strings-fmf=true
-regress1/strings/fmf002.smt2	unsupported/option	0.0	telos: option: telos does not implement the option --strings-fmf=true
+regress1/strings/double-replace.smt2	solved	0.1	sat
+regress1/strings/fmf001.smt2	solved	0.1	sat
+regress1/strings/fmf002.smt2	solved	0.0	sat
 regress1/strings/gm-inc-071516-2.smt2	solved	0.0	unsat
 regress1/strings/goodAI.smt2	solved	0.0	sat
 regress1/strings/idof-handg.smt2	solved	0.0	sat
-regress1/strings/idof-nconst-index.smt2	solved	0.1	sat
+regress1/strings/idof-nconst-index.smt2	solved	0.0	sat
 regress1/strings/idof-neg-index.smt2	solved	0.0	unsat
 regress1/strings/idof-triv.smt2	solved	0.0	sat
 regress1/strings/ilc-l-nt.smt2	solved	0.0	unsat
 regress1/strings/instance1079-re-loop-cong.smt2	solved	0.0	unsat
 regress1/strings/instance2984-null-term.smt2	solved	0.0	unsat
-regress1/strings/instance3303-delta.smt2	solved	0.2	unsat
+regress1/strings/instance3303-delta.smt2	solved	0.1	unsat
 regress1/strings/instance6561-dd-concat-unify-char.smt2	cert-unsat/missing-proof	0.1	telos: unknown [cert-unsat/missing-proof] the refutation needs clauses with no certificate, of: THEORY_STRINGS STRINGS_N_CONST (conflict)
-regress1/strings/instance7075-delta.smt2	solved	0.2	sat
-regress1/strings/issue10058.smt2	solved	1.3	unsat
+regress1/strings/instance7075-delta.smt2	solved	0.1	sat
+regress1/strings/issue10058.smt2	solved	0.6	unsat
 regress1/strings/issue10195.smt2	solved	0.1	sat
 regress1/strings/issue10196.smt2 --sygus-inst	unsupported/option	0.0	telos: option: telos does not implement the option --sygus-inst=true
 regress1/strings/issue1105.smt2	solved	0.0	sat
@@ -1454,18 +1457,18 @@ regress1/strings/issue1684-regex.smt2	solved	0.0	sat
 regress1/strings/issue2060.smt2	solved	0.0	sat
 regress1/strings/issue2429-code.smt2	solved	0.0	sat
 regress1/strings/issue2981.smt2	solved	0.1	sat
-regress1/strings/issue3090.smt2	solved	1.0	unsat
-regress1/strings/issue3217.smt2	solved	0.2	unsat
-regress1/strings/issue3272.smt2	solved	0.4	sat
-regress1/strings/issue3357.smt2	solved	0.2	unsat
+regress1/strings/issue3090.smt2	solved	0.2	unsat
+regress1/strings/issue3217.smt2	solved	0.1	unsat
+regress1/strings/issue3272.smt2	solved	0.3	sat
+regress1/strings/issue3357.smt2	solved	0.1	unsat
 regress1/strings/issue4379.smt2	solved	0.0	sat
 regress1/strings/issue4608-re-derive.smt2	solved	0.0	sat
 regress1/strings/issue4701_substr_splice.smt2	solved	0.1	sat
-regress1/strings/issue4735.smt2 --strings-fmf	unsupported/option	0.0	telos: option: telos does not implement the option --strings-fmf=true
-regress1/strings/issue4735_2.smt2 --strings-fmf	unsupported/option	0.0	telos: option: telos does not implement the option --strings-fmf=true
+regress1/strings/issue4735.smt2 --strings-fmf	solved	0.4	sat
+regress1/strings/issue4735_2.smt2 --strings-fmf	solved	0.1	sat
 regress1/strings/issue4759-comp-delta.smt2	solved	0.0	unsat
 regress1/strings/issue5330.smt2	solved	0.0	sat
-regress1/strings/issue5330_2.smt2	solved	0.1	sat
+regress1/strings/issue5330_2.smt2	solved	0.0	sat
 regress1/strings/issue5510-re-consume.smt2	solved	0.1	sat
 regress1/strings/issue5520-re-consume.smt2	solved	0.0	sat
 regress1/strings/issue5610-2-infer-proxy.smt2	solved	0.1	sat
@@ -1476,41 +1479,41 @@ regress1/strings/issue5940-skc-len-conc.smt2	solved	0.0	sat
 regress1/strings/issue6057-replace-re-all-jiwonparc.smt2	solved	0.1	unsat
 regress1/strings/issue6057-replace-re.smt2	solved	0.1	sat
 regress1/strings/issue6075-repl-len-one-rr.smt2	solved	0.1	unsat
-regress1/strings/issue6101-2.smt2	solved	0.9	unsat
-regress1/strings/issue6101.smt2	solved	1.0	unsat
+regress1/strings/issue6101-2.smt2	solved	0.8	unsat
+regress1/strings/issue6101.smt2	solved	0.8	unsat
 regress1/strings/issue6132-non-unique-skolem.smt2	solved	0.0	sat
-regress1/strings/issue6142-repl-inv-rew.smt2	solved	0.2	sat
+regress1/strings/issue6142-repl-inv-rew.smt2	solved	0.1	sat
 regress1/strings/issue6180-2-proxy-vars.smt2	solved	0.0	unsat
 regress1/strings/issue6180-proxy-vars.smt2	solved	0.1	unsat
 regress1/strings/issue6203-1-substr-ctn-strip.smt2	solved	0.0	sat
-regress1/strings/issue6203-2-re-ccache.smt2	solved	0.1	sat
+regress1/strings/issue6203-2-re-ccache.smt2	solved	0.0	sat
 regress1/strings/issue6203-6-replace-re.smt2	solved	0.1	sat
 regress1/strings/issue6214-2-sym-re-inc.smt2	solved	0.1	unsat
 regress1/strings/issue6214-3-sym-re-inc.smt2	solved	0.1	unsat
 regress1/strings/issue6214-4-sym-re-inc.smt2	solved	0.1	unsat
 regress1/strings/issue6270.smt2 --nl-ext-tplanes	solved	0.0	unsat
-regress1/strings/issue6271-2-rnf.smt2	solved	0.1	unsat
+regress1/strings/issue6271-2-rnf.smt2	solved	0.0	unsat
 regress1/strings/issue6337-replace-re-all.smt2	solved	0.6	sat
 regress1/strings/issue6337-replace-re.smt2	solved	0.1	sat
 regress1/strings/issue6567-empty-re-range.smt2	solved	0.0	sat
-regress1/strings/issue6654-indexof_re_red.smt2	solved	0.1	sat
-regress1/strings/issue6913.smt2	solved	0.6	unsat
+regress1/strings/issue6654-indexof_re_red.smt2	solved	0.0	sat
+regress1/strings/issue6913.smt2	solved	0.3	unsat
 regress1/strings/issue7677-test-const-rv.smt2	solved	0.0	sat
 regress1/strings/issue8094-witness-model.smt2	solved	0.0	sat
-regress1/strings/issue8434-nterm-str-rw.smt2	solved	0.2	unsat
-regress1/strings/issue8906-oob-exp.smt2 --produce-models	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (forall ((e String)) (exists ((e String)) (or (ite (str.prefixof "-" (str.at e 0)) false (= 1 (str.to_int (str.at e (+ x (str.len e)))))) x1))) is not evaluated (with x=0, x1=true)
+regress1/strings/issue8434-nterm-str-rw.smt2	solved	0.1	unsat
+regress1/strings/issue8906-oob-exp.smt2 --produce-models	solved	0.0	sat
 regress1/strings/issue8915-str-unit-model.smt2	solved	0.0	sat
-regress1/strings/issue8932-cmi-unit.smt2	solved	1.1	sat
+regress1/strings/issue8932-cmi-unit.smt2	solved	0.6	sat
 regress1/strings/issue8944-sygus-inst.smt2 --sygus-inst	unsupported/option	0.0	telos: option: telos does not implement the option --sygus-inst=true
 regress1/strings/issue8970-strip-sym-len.smt2	solved	0.0	sat
 regress1/strings/issue8975-1.smt2	solved	0.1	sat
 regress1/strings/issue8975-2.smt2 --decision=internal	solved	0.1	sat
-regress1/strings/issue8975-3.smt2 --decision=internal	solved	1.8	sat
+regress1/strings/issue8975-3.smt2 --decision=internal	solved	1.5	sat
 regress1/strings/issue8981-2-strings-deq-ext-nth.smt2	solved	0.1	sat
 regress1/strings/issue8981-strings-deq-ext-nth.smt2	solved	0.1	sat
 regress1/strings/issue9003-deq-split.smt2	solved	0.2	sat
 regress1/strings/issue9269-rei-nconst.smt2	solved	0.1	sat
-regress1/strings/issue9287-trivial-deq-disl.smt2	solved	0.4	unsat
+regress1/strings/issue9287-trivial-deq-disl.smt2	solved	0.3	unsat
 regress1/strings/kaluza-fl.smt2	solved	0.1	sat
 regress1/strings/loop002.smt2	solved	0.0	sat
 regress1/strings/loop003.smt2	solved	0.0	sat
@@ -1520,35 +1523,35 @@ regress1/strings/loop006.smt2	solved	0.0	sat
 regress1/strings/loop007.smt2	solved	0.0	sat
 regress1/strings/loop008.smt2	solved	0.0	sat
 regress1/strings/loop009.smt2	solved	0.0	sat
-regress1/strings/nf-ff-contains-abs.smt2	solved	0.2	unsat
+regress1/strings/nf-ff-contains-abs.smt2	solved	0.1	unsat
 regress1/strings/non-terminating-rewrite-aent.smt2	solved	0.1	sat
 regress1/strings/norn-13.smt2	solved	0.0	sat
-regress1/strings/norn-153-consume.smt2	solved	0.6	unsat
+regress1/strings/norn-153-consume.smt2	solved	0.3	unsat
 regress1/strings/norn-360.smt2	solved	0.0	sat
-regress1/strings/norn-ab.smt2	solved	0.8	unsat
+regress1/strings/norn-ab.smt2	solved	0.4	unsat
 regress1/strings/norn-nel-bug-052116.smt2	solved	0.0	sat
 regress1/strings/norn-re-inter-none.smt2	solved	0.1	sat
 regress1/strings/norn-simp-rew-sat.smt2	solved	0.0	sat
 regress1/strings/nterm-re-inter-sigma.smt2	solved	0.0	sat
 regress1/strings/open-pf-merge.smt2	solved	0.1	unsat
-regress1/strings/pattern1.smt2	solved	0.7	sat
+regress1/strings/pattern1.smt2	solved	0.3	sat
 regress1/strings/pierre150331.smt2	solved	0.1	sat
-regress1/strings/pre_ctn_no_skolem_share.smt2	unsupported/option	0.0	telos: option: telos does not implement the option --strings-fmf=true
+regress1/strings/pre_ctn_no_skolem_share.smt2	solved	0.1	sat
 regress1/strings/prefix-min-conflict.smt2	solved	0.1	unsat
 regress1/strings/proj-issue281.smt2	solved	0.0	sat
-regress1/strings/proj-issue779-2-extr.smt2	cert-unsat/missing-proof	14.3	telos: unknown [cert-unsat/missing-proof] the refutation needs clauses with no certificate, of: THEORY_STRINGS STRINGS_EXTF_EQ_REW (conflict), a propagation's explanation, THEORY_BUILTIN EQ_CONSTANT_MERGE (conflict)
-regress1/strings/proj-issue779-2-icycle.smt2	solved	3.7	unsat
-regress1/strings/proj-issue783-inorm-cycle.smt2	timeout	20.0	
-regress1/strings/proj-issue784-cycle-best-content.smt2	solved	0.6	unsat
-regress1/strings/prop-engine-order.smt2	solved	1.1	sat
+regress1/strings/proj-issue779-2-extr.smt2	cert-unsat/missing-proof	7.4	telos: unknown [cert-unsat/missing-proof] the refutation needs clauses with no certificate, of: THEORY_STRINGS STRINGS_EXTF_EQ_REW (conflict), a propagation's explanation, THEORY_BUILTIN EQ_CONSTANT_MERGE (conflict)
+regress1/strings/proj-issue779-2-icycle.smt2	solved	2.6	unsat
+regress1/strings/proj-issue783-inorm-cycle.smt2	solved	8.9	unsat
+regress1/strings/proj-issue784-cycle-best-content.smt2	solved	0.4	unsat
+regress1/strings/prop-engine-order.smt2	solved	0.7	sat
 regress1/strings/re-all-char-hard.smt2	solved	0.1	sat
 regress1/strings/re-inc-range.smt2	solved	0.0	sat
-regress1/strings/re-inter-stack-ovf.smt2	solved	1.0	sat
+regress1/strings/re-inter-stack-ovf.smt2	solved	0.7	sat
 regress1/strings/re-mod-eq.smt2	solved	0.1	unsat
 regress1/strings/re-neg-concat-reduct.smt2	solved	0.0	sat
 regress1/strings/re-neg-unfold-rev-a.smt2	solved	0.0	unsat
 regress1/strings/re-unsound-080718.smt2	solved	0.0	sat
-regress1/strings/regexp-050-multiply-graft-fuzz-dd.smt2	solved	0.1	unsat
+regress1/strings/regexp-050-multiply-graft-fuzz-dd.smt2	solved	0.0	unsat
 regress1/strings/regexp-strat-fix.smt2	solved	0.0	unsat
 regress1/strings/regexp001.smt2	solved	0.0	sat
 regress1/strings/regexp002.smt2	solved	0.1	sat
@@ -1556,44 +1559,44 @@ regress1/strings/regexp003.smt2	solved	0.0	sat
 regress1/strings/reloop.smt2	solved	0.0	sat
 regress1/strings/repl-empty-sem.smt2	solved	0.0	sat
 regress1/strings/repl-soundness-sem.smt2	solved	0.0	unsat
-regress1/strings/replaceall-len.smt2	unsupported/option	0.0	telos: option: telos does not implement the option --strings-fmf=true
-regress1/strings/replaceall-replace.smt2	unsupported/option	0.0	telos: option: telos does not implement the option --strings-fmf=true
-regress1/strings/rev-conv1.smt2	solved	0.3	sat
+regress1/strings/replaceall-len.smt2	solved	0.3	sat
+regress1/strings/replaceall-replace.smt2	solved	0.5	sat
+regress1/strings/rev-conv1.smt2	solved	0.2	sat
 regress1/strings/rev-ex1.smt2	solved	0.0	sat
 regress1/strings/rev-ex2.smt2	solved	0.0	unsat
 regress1/strings/rev-ex3.smt2	solved	0.0	unsat
-regress1/strings/rev-ex4.smt2 --strings-fmf	unsupported/option	0.0	telos: option: telos does not implement the option --strings-fmf=true
+regress1/strings/rev-ex4.smt2 --strings-fmf	solved	0.0	unsat
 regress1/strings/rev-ex5.smt2	solved	0.0	sat
 regress1/strings/rew-020618.smt2	solved	0.0	unsat
 regress1/strings/rew-check1.smt2	solved	0.0	unsat
-regress1/strings/seq-cardinality.smt2	cert-sat/model-false	0.0	telos: unknown [cert-sat/model-false] the model does not satisfy the input: (distinct x y z) is false (with x=…, y=…, z=…)
+regress1/strings/seq-cardinality.smt2	solved	0.0	unsat
 regress1/strings/seq-quant-infinite-branch.smt2	intentional	0.0	telos: unknown [intentional] THEORY_QUANTIFIERS declared the model incomplete (QUANTIFIERS), as cvc5 does
 regress1/strings/simple-re-consume.smt2	solved	0.0	sat
-regress1/strings/ss-combine-large-substr.smt2	crash	11.5	INTERNAL PANIC: out of memory
+regress1/strings/ss-combine-large-substr.smt2	solved	0.0	unsat
 regress1/strings/stoi-solve.smt2	solved	0.2	sat
 regress1/strings/str-code-sat.smt2	solved	0.0	sat
 regress1/strings/str-code-unsat-2.smt2	solved	0.0	unsat
-regress1/strings/str-code-unsat-3.smt2	solved	0.1	unsat
+regress1/strings/str-code-unsat-3.smt2	solved	0.0	unsat
 regress1/strings/str-code-unsat.smt2	solved	0.0	unsat
-regress1/strings/str-pred-small-rw_392.smt2	solved	0.5	unsat
+regress1/strings/str-pred-small-rw_392.smt2	solved	0.2	unsat
 regress1/strings/str-rev-simple-s.smt2	solved	0.0	sat
-regress1/strings/str-term-small-rw_529-arith-subs-ent.smt2	solved	0.5	unsat
+regress1/strings/str-term-small-rw_529-arith-subs-ent.smt2	solved	0.2	unsat
 regress1/strings/str-term-small-rw_545.smt2	solved	0.1	unsat
 regress1/strings/str001.smt2	solved	0.0	unsat
 regress1/strings/str002.smt2	solved	0.0	unsat
 regress1/strings/str006.smt2	solved	0.0	sat
 regress1/strings/str007.smt2	solved	0.0	unsat
-regress1/strings/string-unsound-sem.smt2	solved	0.3	sat
-regress1/strings/strings-code-elim-min.smt2 --decision=internal	solved	0.2	sat
-regress1/strings/strings-leq-trans-unsat.smt2	solved	0.5	unsat
+regress1/strings/string-unsound-sem.smt2	solved	0.2	sat
+regress1/strings/strings-code-elim-min.smt2 --decision=internal	solved	0.1	sat
+regress1/strings/strings-leq-trans-unsat.smt2	solved	0.3	unsat
 regress1/strings/strings-lt-len5.smt2	solved	0.2	sat
-regress1/strings/strings-lt-simple.smt2	solved	0.3	sat
+regress1/strings/strings-lt-simple.smt2	solved	0.2	sat
 regress1/strings/strip-endpt-sound.smt2	solved	0.1	sat
 regress1/strings/substr001.smt2	solved	0.0	sat
-regress1/strings/timeout-no-resp.smt2	solved	0.4	sat
-regress1/strings/tolower-find.smt2	solved	0.8	sat
+regress1/strings/timeout-no-resp.smt2	solved	0.3	sat
+regress1/strings/tolower-find.smt2	solved	0.6	sat
 regress1/strings/type002.smt2	solved	0.1	sat
-regress1/strings/type003.smt2	solved	0.1	sat
+regress1/strings/type003.smt2	solved	0.0	sat
 regress1/strings/update-ex1.smt2	solved	0.0	sat
 regress1/strings/update-ex2.smt2	solved	0.1	unsat
 regress1/strings/username_checker_min.smt2	solved	0.0	unsat
@@ -1606,64 +1609,64 @@ regress1/sym/sym-setAB.smt2	solved	0.0	sat
 regress1/sym/sym1.smt2	solved	0.0	sat
 regress1/sym/sym2.smt2	solved	0.0	sat
 regress1/sym/sym3.smt2	solved	0.0	sat
-regress1/sym/sym4.smt2	solved	0.1	sat
+regress1/sym/sym4.smt2	solved	0.0	sat
 regress1/sym/sym5.smt2	solved	0.0	unsat
 regress1/sym/sym6.smt2	solved	0.0	sat
 regress1/sym/sym7-uf.smt2	solved	0.0	sat
-regress1/trim.cvc.smt2 --finite-model-find	unsupported/option	0.0	telos: option: telos does not implement the option --finite-model-find=true
+regress1/trim.cvc.smt2 --finite-model-find	intentional	0.0	telos: unknown [intentional] THEORY_QUANTIFIERS declared the model incomplete (QUANTIFIERS), as cvc5 does
 regress1/ubv-sbv-sat.smt2	solved	0.0	sat
 regress1/ubv-sbv-unsat.smt2	solved	0.0	unsat
-regress1/uf2.smt2	solved	0.1	unsat
+regress1/uf2.smt2	solved	0.2	unsat
 regress1/uflia/FIREFLY_luke_1b_e2_3049_e7_1173.ec.minimized.smt2	solved	0.1	sat
-regress1/uflia/microwave21.ec.minimized.smt2	solved	0.4	unsat
-regress1/uflia/simple_cyclic2.smt2	solved	0.2	sat
-regress2/DTP_k2_n35_c175_s15.smt2	solved	0.9	sat
-regress2/bug812.smt2	solved	1.1	unsat
-regress2/hash_sat_06_19.smt2	solved	1.5	sat
-regress2/hash_sat_07_17.smt2	solved	4.3	sat
+regress1/uflia/microwave21.ec.minimized.smt2	solved	0.2	unsat
+regress1/uflia/simple_cyclic2.smt2	solved	0.1	sat
+regress2/DTP_k2_n35_c175_s15.smt2	solved	0.6	sat
+regress2/bug812.smt2	solved	0.8	unsat
+regress2/hash_sat_06_19.smt2	solved	1.2	sat
+regress2/hash_sat_07_17.smt2	solved	3.9	sat
 regress2/hash_sat_09_09.smt2	solved	2.7	sat
-regress2/hash_sat_10_09.smt2	solved	6.3	sat
-regress2/hole7.cvc.smt2	solved	2.8	unsat
-regress2/issue3687-check-models.smt2	cert-sat/not-evaluated	3.4	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (let ((_let_1 (bvnand c #b00000000000000000000000000000100))) (let ((_let_2 (bvsub _let_1 #b00000000000000000000000000000100))) (let ((_let_3 (bvnand (bvurem _let_2 #b00000000000000000000000000000100) #b0000000000000000000
-regress2/javafe.ast.StandardPrettyPrint.319_no_forall.smt2	solved	0.9	sat
-regress2/javafe.ast.WhileStmt.447_no_forall.smt2	solved	0.4	sat
+regress2/hash_sat_10_09.smt2	solved	7.0	sat
+regress2/hole7.cvc.smt2	solved	0.4	unsat
+regress2/issue3687-check-models.smt2	solved	9.5	sat
+regress2/javafe.ast.StandardPrettyPrint.319_no_forall.smt2	solved	0.5	sat
+regress2/javafe.ast.WhileStmt.447_no_forall.smt2	solved	0.2	sat
 regress2/large-datatypes-cycle.smt2	unsupported/operator	0.0	telos: the term uses an operator telos does not support yet: x0: (= x0 (next x1))
-regress2/ooo.rf6.smt2	timeout	20.0	
-regress2/ooo.tag10.smt2	timeout	20.0	
-regress2/piVC_5581bd.smt2	solved	0.6	unsat
-regress2/quantifiers/AdditiveMethods_AdditiveMethods..ctor.smt2	solved	0.8	unsat
-regress2/quantifiers/cee-event-wrong-sat.smt2 --full-saturate-quant --ee-mode=central	timeout	20.0	
-regress2/quantifiers/cee-event-wrong-sat.smt2 --full-saturate-quant --ee-mode=distributed	timeout	20.0	
+regress2/ooo.rf6.smt2	solved	0.2	unsat
+regress2/ooo.tag10.smt2	solved	2.0	unsat
+regress2/piVC_5581bd.smt2	solved	0.3	unsat
+regress2/quantifiers/AdditiveMethods_AdditiveMethods..ctor.smt2	solved	0.2	unsat
+regress2/quantifiers/cee-event-wrong-sat.smt2 --full-saturate-quant --ee-mode=central	solved	0.4	unsat
+regress2/quantifiers/cee-event-wrong-sat.smt2 --full-saturate-quant --ee-mode=distributed	solved	0.4	unsat
 regress2/quantifiers/dd10_sdlx-fix-4.smt2	intentional	0.0	telos: unknown [intentional] THEORY_QUANTIFIERS declared the model incomplete (QUANTIFIERS), as cvc5 does
 regress2/quantifiers/dd_net_policy.smt2	unsupported/option	0.0	telos: option: telos does not implement the option --fmf-bound=true
-regress2/quantifiers/issue3481-unsat1.smt2 --full-saturate-quant	solved	3.8	unsat
-regress2/quantifiers/javafe.ast.StandardPrettyPrint.319.smt2	solved	0.5	unsat
-regress2/quantifiers/javafe.ast.WhileStmt.447.smt2	solved	0.3	unsat
-regress2/quantifiers/javafe.tc.CheckCompilationUnit.001.smt2 --ieval=use-learn	unsupported/option	0.2	telos: option: telos does not implement the option --ieval=use-learn
+regress2/quantifiers/issue3481-unsat1.smt2 --full-saturate-quant	solved	4.2	unsat
+regress2/quantifiers/javafe.ast.StandardPrettyPrint.319.smt2	solved	0.4	unsat
+regress2/quantifiers/javafe.ast.WhileStmt.447.smt2	solved	0.2	unsat
+regress2/quantifiers/javafe.tc.CheckCompilationUnit.001.smt2 --ieval=use-learn	unsupported/option	0.0	telos: option: telos does not implement the option --ieval=use-learn
 regress2/quantifiers/javafe.tc.FlowInsensitiveChecks.682.smt2	solved	0.5	unsat
-regress2/quantifiers/nunchaku2309663.nun.min.smt2 --finite-model-find	unsupported/option	0.0	telos: option: telos does not implement the option --finite-model-find=true
-regress2/seq/err-model-soundness.smt2	solved	1.6	unsat
-regress2/simplify.javafe.ast.ArrayInit.35_without_quantification2.smt2	solved	0.5	sat
+regress2/quantifiers/nunchaku2309663.nun.min.smt2 --finite-model-find	intentional	0.1	telos: unknown [intentional] THEORY_QUANTIFIERS declared the model incomplete (QUANTIFIERS), as cvc5 does
+regress2/seq/err-model-soundness.smt2	solved	0.3	unsat
+regress2/simplify.javafe.ast.ArrayInit.35_without_quantification2.smt2	solved	0.2	sat
 regress2/strings/bidir_star.smt2	solved	0.1	unsat
-regress2/strings/cmi-split-cm-fail.smt2	solved	0.7	sat
-regress2/strings/cmu-dis-0707-3.smt2	timeout	20.0	
-regress2/strings/cmu-disagree-0707-dd.smt2	unsupported/option	0.0	telos: option: telos does not implement the option --strings-fmf=true
-regress2/strings/cmu-prereg-fmf.smt2 --strings-fmf	unsupported/option	0.2	telos: option: telos does not implement the option --strings-fmf=true
-regress2/strings/cmu-repl-len-nterm.smt2	solved	0.8	sat
-regress2/strings/dd.trust-subs.smt2	solved	1.4	unsat
+regress2/strings/cmi-split-cm-fail.smt2	solved	0.5	sat
+regress2/strings/cmu-dis-0707-3.smt2	solved	4.1	sat
+regress2/strings/cmu-disagree-0707-dd.smt2	solved	0.1	sat
+regress2/strings/cmu-prereg-fmf.smt2 --strings-fmf	solved	1.0	sat
+regress2/strings/cmu-repl-len-nterm.smt2	solved	0.4	sat
+regress2/strings/dd.trust-subs.smt2	solved	0.9	unsat
 regress2/strings/issue3203.smt2	solved	0.1	unsat
-regress2/strings/issue6057-replace-re-all-simplified.smt2	solved	0.5	sat
-regress2/strings/issue6483.smt2	solved	1.3	unsat
-regress2/strings/issue6636-replace-re-all.smt2	solved	0.4	unsat
-regress2/strings/issue6637-replace-re-all.smt2	solved	0.5	unsat
+regress2/strings/issue6057-replace-re-all-simplified.smt2	solved	0.4	sat
+regress2/strings/issue6483.smt2	solved	0.6	unsat
+regress2/strings/issue6636-replace-re-all.smt2	solved	0.3	unsat
+regress2/strings/issue6637-replace-re-all.smt2	solved	0.3	unsat
 regress2/strings/issue6639-replace-re-all.smt2	solved	0.0	unsat
-regress2/strings/proof-fail-083021-delta.smt2	solved	1.1	unsat
+regress2/strings/proof-fail-083021-delta.smt2	solved	0.7	unsat
 regress2/strings/range-perf.smt2	solved	0.0	sat
 regress2/strings/replace-re-all-unsat.smt2	solved	0.0	unsat
-regress2/strings/replaceall-diffrange.smt2	unsupported/option	0.0	telos: option: telos does not implement the option --strings-fmf=true
-regress2/strings/replaceall-len-c.smt2	unsupported/option	0.0	telos: option: telos does not implement the option --strings-fmf=true
+regress2/strings/replaceall-diffrange.smt2	solved	0.6	sat
+regress2/strings/replaceall-len-c.smt2	solved	1.0	sat
 regress2/strings/sred-cases.smt2	solved	0.1	unsat
 regress2/strings/str-contains-reduction.smt2	solved	0.0	unsat
 regress2/strings/update-ex3.smt2	solved	0.7	sat
-regress2/strings/update-ex4-seq.smt2	solved	0.3	sat
-regress2/uflia-error0.smt2 --decision=justification	solved	2.8	unsat
+regress2/strings/update-ex4-seq.smt2	solved	0.1	sat
+regress2/uflia-error0.smt2 --decision=justification	solved	1.8	unsat

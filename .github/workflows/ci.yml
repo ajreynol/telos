@@ -144,6 +144,7 @@ jobs:
             exit "${rc}"
           fi
       - name: Build the proofs and audit their axioms
+        id: lean_verification
         working-directory: verification
         run: lake build
       # If Lake did not take the fetched build as up to date (another Mathlib,
@@ -154,6 +155,23 @@ jobs:
         working-directory: verification
         run: lake build --no-build $(sed -n 's/^import \(Cpc\..*\)/\1/p' TelosFull/*.lean | sort -u)
       - name: The unconditional theorems (TelosFull), on Logos's proofs
+        id: telos_full
         if: steps.logos.outputs.fetched == 'true'
         working-directory: verification
         run: lake build TelosFull
+      - name: Summarize Lean verification
+        if: always()
+        env:
+          LEAN_VERIFICATION: ${{ steps.lean_verification.outcome }}
+          TELOS_FULL: ${{ steps.telos_full.outcome }}
+          LOGOS_FETCHED: ${{ steps.logos.outputs.fetched }}
+        run: |
+          if [ "$TELOS_FULL" = skipped ] && [ "$LOGOS_FETCHED" = false ]; then
+            TELOS_FULL='skipped (published Logos proof build unavailable for this pin)'
+          fi
+          {
+            printf '### Lean verification\n\n'
+            printf -- '- Telos revision: `%s`\n' "$GITHUB_SHA"
+            printf -- '- Verification against LogosFacts and axiom audit: %s\n' "${LEAN_VERIFICATION:-not run}"
+            printf -- '- TelosFull unconditional theorems: %s\n' "${TELOS_FULL:-not run}"
+          } >> "$GITHUB_STEP_SUMMARY"

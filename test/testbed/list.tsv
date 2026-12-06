@@ -1,4 +1,5 @@
 # cvc5 1.4.3.dev+main@a307c0f79e [git a307c0f79e on branch main]
+# cvc5 inputs 7ad5bafeb4702c37c24050d214f87e09e398b3ca
 # timeout 20
 # regressions /home/andrew-reynolds/ai-dev/cvc5-ai/test/regress/cli
 # file	options	expected	cvc5 (safe mode)	seconds

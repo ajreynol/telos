@@ -33,6 +33,16 @@ lake build Cpc/logos
 python3 scripts/testbed.py check --proofs
 ```
 
+The full testbed record lists the Telos revision, cvc5 input checkout, per-case
+timeout and worker count. The list also records the cvc5 reference binary used
+for comparison. To reproduce the record, build Telos at its recorded revision
+and point `--regress` to the recorded cvc5 input revision. Add `--update` to
+record a fresh full run. [Testbed list](testbed/list.tsv) · [Results](testbed/results.tsv)
+
+```sh
+python3 scripts/testbed.py run --regress /path/to/cvc5/test/regress/cli --timeout 20 --jobs 4
+```
+
 The local Ethos checks cover rewrite proofs with
 `scripts/check-proofs.py test/rewriter/*.smt2`, preprocessing proofs with
 `scripts/fuzz-pp.py --proofs`, and full refutations with

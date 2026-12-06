@@ -145,12 +145,22 @@ plan for a verified solver), and the pages linked above.
 
 ## Building
 
+Push and pull-request CI runs hygiene and generated-file checks, builds the
+solver and runs the bundled level 0 regressions. Manual CI also runs the wider
+fixture suites and checks printed CPC proofs with the standalone Logos
+executable. Its separate Lean verification job builds the soundness theorems
+against `LogosFacts` and builds the unconditional `TelosFull` theorems when
+Logos's proof build is available at the pinned revision. The manual run
+reports these results separately. Dispatch it at a release or downstream
+pin to record the checks for that revision. [CI workflow](.github/workflows/ci.yml) ·
+[Tests and testbed](test/README.md) · [Trust boundary](TRUSTED.md)
+
 ```sh
-lake build                              # the solver
+lake build                              # the solver and build-time Lean tests
 lake -d verification exe cache get      # Mathlib binaries (once)
 scripts/fetch-logos-build.sh            # Logos's proofs, as Logos's CI built them (2 GB; once a Logos pin)
-lake -d verification build              # proofs, with the Logos theorems they use as a hypothesis (CI)
-lake -d verification build TelosFull    # also Logos's proofs: the unconditional theorems (CI)
+lake -d verification build              # proofs against LogosFacts
+lake -d verification build TelosFull    # unconditional theorems using Logos's published proof build
 bash scripts/check-hygiene.sh           # no sorry/axiom; trusted code is listed
 python3 scripts/gen-rules.py            # regenerate Telos/Rewriter/Rules/Generated.lean
 python3 scripts/gen-term-order.py       # regenerate the generated part of TelosProofs/Core/TermOrder.lean
@@ -161,7 +171,8 @@ python3 scripts/fuzz-solve.py --cvc5 PATH                       # compare the th
 python3 scripts/fuzz-lemmas.py --cvc5 PATH [--solver PATH]       # compare the rewriter with cvc5 on its solver's lemmas (-t im)
 python3 scripts/check-proofs.py --fuzz 500                      # proofs, with Ethos
 python3 scripts/check-full-proofs.py test/solve/*.smt2 test/theory-events/*.smt2   # full proofs of unsat, with Ethos
-python3 scripts/testbed.py run                                  # how many cvc5 regressions telos solves (test/testbed)
+python3 scripts/testbed.py check --level 0                       # bundled solver regressions used in quick CI
+python3 scripts/testbed.py run --regress /path/to/cvc5/test/regress/cli  # full cvc5 testbed
 python3 scripts/loc-summary.py                                  # TCB/spec, solver code, verification proofs
 python3 scripts/logos-runtime.py                                # runtime references to Logos
 bash scripts/profile.sh                                         # where rewriting time goes

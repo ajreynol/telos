@@ -142,15 +142,20 @@ unsatisfiable input.
 
 ## Axioms
 
-No `sorry` and no declared `axiom`. `Telos.rewrite_correct` is proved in
-`verification/TelosFull/Main.lean` (`lake -d verification build TelosFull`,
-which CI builds on Logos's proofs as Logos's CI built them:
-`scripts/fetch-logos-build.sh`). The default build proves `Telos.rewrite_correct_of_logos`, which
-takes the Logos theorems it uses as the hypothesis `[LogosFacts]`
-(`verification/TelosProofs/Core/LogosFacts.lean`); `TelosFull` proves the instance
-from Logos's proofs. Both builds fail if the theorem they prove uses any axiom
-other than `propext`, `Classical.choice` and `Quot.sound`
-(`verification/TelosProofs/Axioms.lean`).
+The development contains no `sorry` or declared `axiom`. The default verification
+build proves theorems such as `Telos.rewrite_correct_of_logos` with the Logos
+theorems they need supplied as `[LogosFacts]`. `TelosFull` supplies that instance
+from Logos's published proofs and proves unconditional theorems such as
+`Telos.rewrite_correct`. Both builds audit the resulting theorems for
+`propext`, `Classical.choice` and `Quot.sound` as the only axioms.
+[`LogosFacts`](verification/TelosProofs/Core/LogosFacts.lean) ·
+[`TelosFull`](verification/TelosFull/Main.lean) ·
+[Axiom audit](verification/TelosProofs/Axioms.lean)
+
+Push and pull-request CI checks the level 0 solver answers. Manual CI runs
+Lean verification, reports whether the pinned Logos proof build was available
+for `TelosFull`, and separately checks the bundled printed CPC refutations with
+standalone Logos. [CI workflow](.github/workflows/ci.yml) · [Proof build fetcher](scripts/fetch-logos-build.sh)
 
 In particular, no theorem relies on `native_decide`, whose auxiliary axioms
 would trust the Lean compiler in addition to the kernel. Logos's proofs used it

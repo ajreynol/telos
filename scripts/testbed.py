@@ -32,10 +32,11 @@ which accepts cvc5's safe-mode options (`Telos/Frontend/Cvc5Opts.lean`) and
 refuses one it does not implement (`unsupported/option`). Each line has the
 options, the expected answer, and cvc5's answer and time.
 
-**The record** (`test/testbed/results.tsv`): telos's result on each, a
-benchmark being *solved* if telos gives its expected answer (every answer of
-telos is certified). The other results are the codes of telos's `unknown`, `timeout`, `crash`, and
-`unsupported/…` for rejected inputs; `WRONG` if telos contradicts the answer.
+**The record** (`test/testbed/results.tsv`): the tested Telos revision, cvc5
+input revision, run settings and Telos's result on each benchmark. A benchmark
+is *solved* when Telos gives the expected answer. Every definitive answer is
+certified. Other results include the codes of Telos's `unknown`, `timeout`,
+`crash` and `unsupported/…`. `WRONG` means Telos contradicted the expected answer.
 
 **The bundled regressions** (`test/regress/cli`): each run must give the expected
 answer. With `--proofs`, each `unsat` proof must also be accepted by the
@@ -57,7 +58,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 TELOS = ROOT / ".lake/build/bin/telos"
-LOGOS = ROOT / ".lake/packages/Cpc/.lake/build/bin/logos"
+LOGOS_PACKAGE = ROOT / ".lake/packages/Cpc"
+LOGOS = LOGOS_PACKAGE / ".lake/build/bin/logos"
 BED = ROOT / "test/testbed"
 LIST = BED / "list.tsv"
 REGRESSIONS = ROOT / "test/regress/cli"
@@ -234,6 +236,16 @@ def key(f, opts):
     return f if not opts else f"{f} {opts}"
 
 
+def git_revision(path):
+    """The checkout's revision, when running from a Git checkout."""
+    try:
+        result = subprocess.run(["git", "-C", str(path), "rev-parse", "--verify", "HEAD"],
+                                capture_output=True, text=True)
+    except FileNotFoundError:
+        return "unavailable"
+    return result.stdout.strip() if result.returncode == 0 else "unavailable"
+
+
 def compile_list(a):
     base = Path(a.regress)
     cands, why = candidates(base)
@@ -264,7 +276,8 @@ def compile_list(a):
         rows.append((f, opts, exp, ans, f"{secs:.1f}"))
     ver = subprocess.run([a.cvc5, "--version"], capture_output=True, text=True).stdout.splitlines()[0]
     BED.mkdir(parents=True, exist_ok=True)
-    LIST.write_text(f"# {ver}\n# timeout {a.timeout}\n# regressions {base}\n# file\toptions\texpected\tcvc5 (safe mode)\tseconds\n"
+    LIST.write_text(f"# {ver}\n# cvc5 inputs {git_revision(base)}\n# timeout {a.timeout}\n# regressions {base}\n"
+                    "# file\toptions\texpected\tcvc5 (safe mode)\tseconds\n"
                     + "".join("\t".join(r) + "\n" for r in sorted(rows)))
     print(f"{len(rows)} benchmarks; left out:")
     for k, n in why.most_common():
@@ -329,7 +342,8 @@ def do_run(a):
     new = {r[0]: g for r, g in zip(rows, got)}
     old = read_record()
     if a.update and not a.filter:
-        RECORD.write_text(f"# timeout {a.timeout}\n# file\tresult\tseconds\tmessage\n" + "".join(
+        RECORD.write_text(f"# telos {git_revision(ROOT)}\n# cvc5 inputs {git_revision(base)}\n"
+                          f"# timeout {a.timeout}\n# jobs {a.jobs}\n# file\tresult\tseconds\tmessage\n" + "".join(
             f"{f}\t{g[0]}\t{g[1]:.1f}\t{g[2][:300]}".rstrip("\t") + "\n"
             for f, g in sorted(new.items())))
     report(rows, {f: (g[0], g[1], g[2]) for f, g in new.items()}, a.show)
@@ -404,9 +418,18 @@ def do_check(a):
             if failure is not None:
                 print(f"{label}: {failure}", file=sys.stderr)
                 failed += 1
-    print(f"Solver regressions: {answers}/{len(rows)} expected answers")
+    answers_result = f"Solver regressions: {answers}/{len(rows)} expected answers"
+    print(answers_result)
     if a.proofs:
-        print(f"Logos accepted {proofs}/{sum(want == 'unsat' for _, _, want in rows)} printed proofs")
+        expected_proofs = sum(want == "unsat" for _, _, want in rows)
+        proofs_result = f"Logos accepted {proofs}/{expected_proofs} printed proofs"
+        print(proofs_result)
+        if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
+            with Path(summary).open("a") as f:
+                f.write("### Bundled solver regressions\n\n"
+                        f"- Telos revision: `{git_revision(ROOT)}`\n"
+                        f"- Logos revision: `{git_revision(LOGOS_PACKAGE)}`\n"
+                        f"- {answers_result}\n- {proofs_result}\n")
     if failed:
         sys.exit(1)
 
