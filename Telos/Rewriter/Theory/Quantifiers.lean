@@ -71,7 +71,9 @@ def occursIn (v n : Node) : Bool := n.vars.contains v
 
 /-- `(forall vs F)`, or `F` itself when no variable of `vs` occurs in it. -/
 def mkForall (vs : Array Node) (body : Node) : Node :=
-  let active := vs.filter (occursIn · body)
+  if vs.isEmpty then body else
+  let vars := body.vars
+  let active := vs.filter vars.contains
   if active.isEmpty then body else mkQuant .FORALL active body
 
 /-- Rewrite the body of a quantifier by `f` (`Certified.congrBody`). -/
@@ -181,7 +183,8 @@ def computeSplit (vs : Array Node) (lits : Array Node) :
   -- classes: (id, variables, literals), in order of creation
   let step (st : Array Node × Array (Nat × Array Node × Array Node) × Nat) (l : Node) :=
     let (ground, classes, next) := st
-    let lvs := vs.filter (occursIn · l)
+    let vars := l.vars
+    let lvs := vs.filter vars.contains
     if lvs.isEmpty then (ground.push l, classes, next)
     else
       -- the classes of the literal's variables, in the order of its variables
@@ -222,7 +225,8 @@ def splitOr (n : Node) : Option (Rw n) := do
   let orderedVs := classes.foldl (init := #[]) fun acc (cvs, _) => acc ++ cvs
   -- drop the unused variables, then reorder
   let r := (dropUnused n).getD (Rw.id n)
-  let r ← if orderedVs == vs.filter (occursIn · body) then some r
+  let vars := body.vars
+  let r ← if orderedVs == vs.filter vars.contains then some r
     else r.next? fun m => checkBy .quant_var_reordering m (mkQuant .FORALL orderedVs body)
   -- regroup the disjuncts, as one disjunction per class
   let arranged := if target.size == 1 then group disjuncts else mkNode .OR disjuncts
@@ -701,7 +705,9 @@ def ineqElim (rw : (m : Node) → Rw m) (n : Node) : Option (Rw n) := do
 /-- cvc5's `computeMiniscoping`. -/
 def miniscope (n : Node) : Option (Rw n) := do
   let (_, vs, body) ← quant? n
-  let uses (c : Node) : Bool := vs.any (occursIn · c)
+  let uses (c : Node) : Bool :=
+    let vars := c.vars
+    vs.any vars.contains
   match body.getKind, body.getChildren with
   | .AND, cs =>
     -- `(and (forall vs F₁) …)`, then each conjunct without `vs` unquantified
@@ -815,7 +821,9 @@ renamed variables its `alpha_equiv` renaming. -/
 partial def prenexRev (ys : Array Node) (b₁ b₂ : Node) : Option (Rw (mkQuant .FORALL ys b₂)) := do
   let n := mkQuant .FORALL ys b₂
   if n == b₁ then return Rw.id n
-  let own (c : Node) : Array Node := ys.filter (occursIn · c)
+  let own (c : Node) : Array Node :=
+    let vars := c.vars
+    ys.filter vars.contains
   match quant? b₁ with
   | some (.FORALL, vs, body) =>
     -- a pulled quantifier, its variables renamed (the same quantifier is `Rw.id`)
@@ -920,7 +928,7 @@ def rewriteForallPats (rw : (m : Node) → Rw m) (n : Node) (ipl : Node)
       let patterned := hasPattern ipl
       let strict := strictUserPatterns && patterned
       let structural := if strict then !(Proof.hasBound body).run' {}
-        else !patterned || !vs.any (occursIn · body)
+        else !patterned || (let vars := body.vars; !vs.any vars.contains)
       respond .REWRITE_AGAIN_FULL <| firstOf [
         fun _ => congrBody? n Nnf.nnf,
         -- (the list is kept when only unused variables go, a quantifier the

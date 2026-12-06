@@ -1,6 +1,7 @@
 import Telos.Core.Node.TermEq
 import Telos.Core.NativeArithmetic
 import Telos.Core.NativeEval
+import Telos.Core.NativeQuantifiers
 import Telos.Core.NativeStrings
 import Cpc.Logos
 
@@ -267,6 +268,8 @@ def step (s : CState) (r : CRule) (args : CArgList) (ps : CIndexList) :
       rw [NativeArithmetic.polyNormRel_eq, factAt_eq]; rfl⟩
   | .arith_string_pred_safe_approx, .cons t .nil, .nil =>
     ⟨NativeArithmetic.__eo_prog_arith_string_pred_safe_approx t, NativeArithmetic.safeApprox_eq t⟩
+  | .quant_unused_vars, .cons t .nil, .nil => NativeQuantifiers.unusedVars t
+  | .quant_miniscope_or, .cons t .nil, .nil => NativeQuantifiers.miniscopeOr t
   | .str_ctn_multiset_subset, .cons t .nil, .nil =>
     ⟨NativeStrings.__eo_prog_str_ctn_multiset_subset t, NativeStrings.ctnMultisetSubset_eq t⟩
   | .str_overlap_endpoints_ctn, .cons t .nil, .nil =>

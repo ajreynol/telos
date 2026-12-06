@@ -1559,6 +1559,7 @@ theorem choose_sound (N : SmtModel) {s r : MVal} {T : SmtType} (hs : s.isSet = t
         Int.emod_eq_of_lt (by omega) (by exact_mod_cast hv)
       simp [toVal, __smtx_value_canonical, native_ite, native_zleq, native_zeq,
         native_mod_total, native_int_pow2, native_zexp_total, show ¬ (w : Int) < 0 by omega, h]
+    | str w => exact pack_chars_canonical N.usortDom _ (clamp_all w)
     | _ => simp_all [MVal.isPrim, toVal, __smtx_value_canonical]
   have hex : ∃ i : SmtValue, __smtx_typeof_value i = T ∧ __smtx_value_canonical N.usortDom i = true ∧
       native_veq (__smtx_map_lookup m i) (__smtx_map_lookup (SmtMap.default T (.Boolean false)) i) = false :=
@@ -1573,6 +1574,103 @@ theorem choose_sound (N : SmtModel) {s r : MVal} {T : SmtType} (hs : s.isSet = t
   · exact h4.symm
   · rw [decide_eq_false h4] at h3
     simp [__smtx_map_lookup, native_veq] at h3
+
+private theorem singleton_eq (s : MVal) {T : SmtType} (hs : s.isSet = true) (hT : s.ty = .Set T)
+    {v : SmtValue} (h : toVal s = __smtx_model_eval_set_singleton v) :
+    ∀ i, (∃ e ∈ s.elems, toVal e = i) ↔ v = i := by
+  obtain ⟨m, hm⟩ := (toVal_props s).2.2 T hs hT
+  rw [hm.val, __smtx_model_eval_set_singleton, SmtValue.Set.injEq] at h
+  intro i
+  have hl := hm.lookup i
+  rw [h] at hl
+  simpa [__smtx_map_lookup, native_ite, native_veq] using congrArg (· = SmtValue.Boolean true) hl.symm
+
+theorem isSingleton_sound (N : SmtModel) {s r : MVal} {T : SmtType}
+    (hs : s.isSet = true) (hT : s.ty = .Set T)
+    (h : (match s.elems with
+      | [] => some (MVal.bool false)
+      | e :: es =>
+        let one := es.all (e.veq ·)
+        if one && !e.isPrim then none else some (MVal.bool one)) = some r) :
+    __smtx_model_eval_eq (toVal s) (__smtx_model_eval_set_singleton
+      (__smtx_map_diff N (toVal s) (.Set (.default T (.Boolean false))))) = toVal r := by
+  generalize hd : __smtx_map_diff N (toVal s) (.Set (.default T (.Boolean false))) = d
+  have heq : __smtx_model_eval_eq (toVal s) (__smtx_model_eval_set_singleton d) =
+      .Boolean (native_veq (toVal s) (__smtx_model_eval_set_singleton d)) := by
+    obtain ⟨m, hm⟩ := (toVal_props s).2.2 T hs hT
+    rw [hm.val]; rfl
+  rw [heq]
+  cases hel : s.elems with
+  | nil =>
+    simp only [hel, Option.some.injEq] at h
+    subst r
+    have hn : toVal s ≠ __smtx_model_eval_set_singleton d := by
+      intro hsd
+      have hm := (singleton_eq s hs hT hsd d).2 rfl
+      simp [hel] at hm
+    simp [native_veq, hn, toVal]
+  | cons e es =>
+    by_cases hu : es.all (e.veq ·) = true
+    · have hp : e.isPrim = true := by
+        by_contra hn
+        simp [hel, hu, Bool.eq_false_iff.2 hn] at h
+      simp only [hel, hu, hp, Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte,
+        Option.some.injEq] at h
+      subst r
+      have heT := elems_ty hs hT e (by simp [hel])
+      rw [choose_sound N hs hel hp hu hT heT rfl] at hd
+      obtain ⟨m, hm⟩ := (toVal_props s).2.2 T hs hT
+      have hei : (MVal.sins e (.sempty e.ty)).isSet = true := rfl
+      have het : (MVal.sins e (.sempty e.ty)).ty = .Set T := by simp [MVal.ty, MVal.isSet, heT]
+      obtain ⟨me, hme⟩ := (toVal_props _).2.2 T hei het
+      have hse : toVal s = toVal (.sins e (.sempty e.ty)) := by
+        refine hm.val.trans (set_result hme hm.canon hm.leaf (fun i => ?_))
+        rw [hm.lookup, hme.lookup]
+        congr 1
+        rw [decide_eq_decide]
+        simp only [hel, MVal.elems, List.mem_cons, List.not_mem_nil, or_false]
+        constructor
+        · rintro ⟨f, rfl | hf, rfl⟩
+          · exact ⟨f, rfl, rfl⟩
+          · exact ⟨e, rfl, (veq_iff e f).1 (List.all_eq_true.1 hu f hf)⟩
+        · rintro ⟨f, rfl, h⟩; exact ⟨f, Or.inl rfl, h⟩
+      rw [← hd, singleton_sound (x := e) rfl, hse]
+      simp [native_veq, toVal]
+    · simp only [hel, Bool.eq_false_iff.2 hu, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
+        Option.some.injEq] at h
+      subst r
+      have hn : toVal s ≠ __smtx_model_eval_set_singleton d := by
+        intro hsd
+        apply hu
+        apply List.all_eq_true.2
+        intro f hf
+        apply (veq_iff e f).2
+        have he := (singleton_eq s hs hT hsd (toVal e)).1 ⟨e, by simp [hel], rfl⟩
+        have hf' := (singleton_eq s hs hT hsd (toVal f)).1 ⟨f, by simp [hel, hf], rfl⟩
+        exact he.symm.trans hf'
+      simp [native_veq, hn, toVal]
+
+private theorem eval_set_is_singleton (N : SmtModel) {t : SmtTerm} {s r : MVal} {T : SmtType}
+    (hev : __smtx_model_eval N t = toVal s) (ht : __smtx_typeof t = .Set T)
+    (hs : s.isSet = true) (hT : s.ty = .Set T)
+    (h : (match s.elems with
+      | [] => some (MVal.bool false)
+      | e :: es =>
+        let one := es.all (e.veq ·)
+        if one && !e.isPrim then none else some (MVal.bool one)) = some r) :
+    __smtx_model_eval N (.eq t (.set_singleton (.map_diff t
+      (.set_empty (__eo_to_smt_set_elem_type (__smtx_typeof t)))))) = toVal r := by
+  rw [ht, __eo_to_smt_set_elem_type]
+  rw [__smtx_model_eval.eq_def]
+  simp only
+  rw [show ∀ a, __smtx_model_eval N (.set_singleton a) =
+    __smtx_model_eval_set_singleton (__smtx_model_eval N a) by intro a; rw [__smtx_model_eval.eq_def]]
+  rw [show ∀ a b, __smtx_model_eval N (.map_diff a b) =
+    __smtx_map_diff N (__smtx_model_eval N a) (__smtx_model_eval N b) by intro a b; rw [__smtx_model_eval.eq_def]]
+  rw [show __smtx_model_eval N (.set_empty T) = .Set (.default T (.Boolean false)) by
+    rw [__smtx_model_eval.eq_def]]
+  rw [hev]
+  exact isSingleton_sound N hs hT h
 
 /-- Only an ill-typed set is `NotValue`. -/
 theorem toVal_ne_notValue (v : MVal) (h : v.notValue = false) : toVal v ≠ .NotValue := by
@@ -2893,6 +2991,11 @@ theorem combine_sound_in (N : SmtModel) {k : Kind} {cs : Array Node} {vs : List 
        | (rw [toSmt_bin (op := UserOp.set_union) rfl hs, show ∀ x y, __eo_to_smt (Term.Apply (Term.Apply (Term.UOp UserOp.set_union) x) y)
             = SmtTerm.set_union (__eo_to_smt x) (__eo_to_smt y) from fun _ _ => rfl, __smtx_model_eval.eq_def]
           simp only; rw [← Node.toSmt, ← Node.toSmt, h0, h1]; exact union_sound h)
+       | (rw [toSmt_bin (op := UserOp.set_insert) rfl hs, show ∀ x y, __eo_to_smt (Term.Apply (Term.Apply (Term.UOp UserOp.set_insert) x) y)
+            = SmtTerm.set_union (SmtTerm.set_singleton (__eo_to_smt x)) (__eo_to_smt y) from fun _ _ => rfl, __smtx_model_eval.eq_def]
+          simp only; rw [show ∀ t, __smtx_model_eval N (SmtTerm.set_singleton t) =
+            __smtx_model_eval_set_singleton (__smtx_model_eval N t) by intro t; rw [__smtx_model_eval.eq_def]]
+          rw [← Node.toSmt, ← Node.toSmt, h0, h1, singleton_sound rfl]; exact union_sound h)
        | (rw [toSmt_bin (op := UserOp.set_inter) rfl hs, show ∀ x y, __eo_to_smt (Term.Apply (Term.Apply (Term.UOp UserOp.set_inter) x) y)
             = SmtTerm.set_inter (__eo_to_smt x) (__eo_to_smt y) from fun _ _ => rfl, __smtx_model_eval.eq_def]
           simp only; rw [← Node.toSmt, ← Node.toSmt, h0, h1]; exact inter_sound h)
@@ -2944,6 +3047,21 @@ theorem combine_sound_in (N : SmtModel) {k : Kind} {cs : Array Node} {vs : List 
        | (rw [toSmt_un (op := UserOp.set_singleton) rfl hs, show ∀ x, __eo_to_smt (Term.Apply (Term.UOp UserOp.set_singleton) x)
             = SmtTerm.set_singleton (__eo_to_smt x) from fun _ => rfl, __smtx_model_eval.eq_def]
           simp only; rw [← Node.toSmt, h0]; exact singleton_sound h)
+       | (rw [toSmt_un (op := UserOp.set_is_singleton) rfl hs, show ∀ x, __eo_to_smt (Term.Apply (Term.UOp UserOp.set_is_singleton) x) =
+            SmtTerm.eq (__eo_to_smt x) (SmtTerm.set_singleton (SmtTerm.map_diff (__eo_to_smt x)
+              (SmtTerm.set_empty (__eo_to_smt_set_elem_type (__smtx_typeof (__eo_to_smt x)))))) from fun _ => rfl]
+          split at h
+          · rename_i T hT
+            split at h
+            · rename_i hc
+              obtain ⟨hset, hty⟩ := Bool.and_eq_true_iff.1 hc
+              have hty : __smtx_typeof cs[0].toSmt = .Set T := by
+                have h1 : (cs[0]?.getD default).smtTypeF = cs[0].smtTypeF := by simp [hs]
+                rw [h1, Node.smtTypeF_eq] at hty
+                exact beq_iff_eq.1 hty
+              exact eval_set_is_singleton N h0 hty hset hT h
+            · cases h
+          · cases h)
        | (rw [toSmt_un (op := UserOp.set_choose) rfl hs, show ∀ x, __eo_to_smt (Term.Apply (Term.UOp UserOp.set_choose) x)
             = SmtTerm.map_diff (__eo_to_smt x) (SmtTerm.set_empty (__eo_to_smt_set_elem_type (__smtx_typeof (__eo_to_smt x))))
               from fun _ => rfl, __smtx_model_eval.eq_def]

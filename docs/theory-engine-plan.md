@@ -1483,8 +1483,10 @@ Not yet:
 in safe mode: no cardinality (`setsCardExp`), no relations (`relsExp`), no
 universe or complement (`setsExp`), no proxy lemmas. `set.map`, `set.filter`,
 `set.fold` is not ported. `set.choose` is (`SETS_CHOOSE_MEMBER`, congruence and
-the care graph); the model check evaluates it on singletons of Booleans and
-numbers only, as Logos leaves the element chosen from a larger set open.
+the care graph). Model checking evaluates `set.insert` and can recognize
+singletons of Booleans, numbers, bit-vectors and strings for `set.is_singleton`
+and `set.choose`. Logos evaluates choice through `map_diff` with the empty set.
+It fixes a witness for larger sets and returns the type's default for the empty set.
 
 ### Design
 

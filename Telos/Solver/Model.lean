@@ -210,7 +210,7 @@ def MVal.ty : MVal → SmtType
 
 /-- Primitive values that are canonical independently of the interpretation. -/
 def MVal.isPrim : MVal → Bool
-  | .bool _ | .int _ | .rat _ | .bv .. => true
+  | .bool _ | .int _ | .rat _ | .bv .. | .str _ => true
   | _ => false
 
 /-- The elements of a set (of `sins`), in order of insertion, last first. -/
@@ -866,6 +866,7 @@ def combine (k : Kind) (cs : Array Node) (vs : List MVal) : Option MVal :=
   | .STRING_TO_LOWER, [.str w] => some (.str ((w.map MVal.clampChar).map charToLower))
   | .STRING_TO_UPPER, [.str w] => some (.str ((w.map MVal.clampChar).map charToUpper))
   | .SET_SINGLETON, [x] => some (.sins x (.sempty x.ty))
+  | .SET_INSERT, [x, s] => setOp (.sins x (.sempty x.ty)) s fun _ => some (.sins x s)
   | .SET_UNION, [a, b] => setOp a b fun _ => some (b.insAll a.elems)
   | .SET_INTER, [a, b] => setOp a b fun T =>
     some ((MVal.sempty T).insAll (a.elems.filter fun e => b.elems.any (e.veq ·)))
@@ -875,8 +876,18 @@ def combine (k : Kind) (cs : Array Node) (vs : List MVal) : Option MVal :=
     match s.ty with
     | .Set _ => if s.isSet then some (.bool (s.elems.any (x.veq ·))) else none
     | _ => none
-  -- the element of a singleton, of a type whose values are canonical in any
-  -- model (Logos leaves the element chosen from a larger set open)
+  | .SET_IS_SINGLETON, [s] =>
+    match s.ty with
+    | .Set T =>
+      if s.isSet && (cs[0]?.getD default).smtTypeF == .Set T then
+      match s.elems with
+      | [] => some (.bool false)
+      | e :: es =>
+        let one := es.all (e.veq ·)
+        if one && !e.isPrim then none else some (.bool one)
+      else none
+    | _ => none
+  -- The element of a singleton, when it is canonical in every model.
   | .SET_CHOOSE, [s] =>
     match s.elems with
     | e :: es =>
