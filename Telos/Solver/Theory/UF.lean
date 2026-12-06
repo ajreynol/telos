@@ -39,8 +39,10 @@ def assertFact (fact : Node) : EEM Unit := do
   | .app (.kind .EQUAL) _ => let _ ← assertEquality atom pol fact
   | _ => let _ ← assertPredicate atom pol fact
 
-/-- The kinds UF adds to the equality engine (`TheoryUF::finishInit`; the
-bit-vector conversions are outside telos's scope). -/
-def congruenceKind (k : Kind) : Bool := k == .APPLY_UF
+def conversionKind (k : Kind) : Bool :=
+  k == .BITVECTOR_UBV_TO_INT || k == .INT_TO_BITVECTOR
+
+/-- The kinds UF adds to the equality engine (`TheoryUF::finishInit`). -/
+def congruenceKind (k : Kind) : Bool := k == .APPLY_UF || conversionKind k
 
 end Telos.Solver.UF

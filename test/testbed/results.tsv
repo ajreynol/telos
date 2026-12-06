@@ -1,6 +1,6 @@
 # timeout 20
 # file	result	seconds	message
-regress0/arith-bv-conv-ineq-rewrites.smt2	not-ported	0.0	telos: unknown [not-ported] the engine treats (ubv_to_int x) as uninterpreted (not ported)
+regress0/arith-bv-conv-ineq-rewrites.smt2	solved	0.0	unsat
 regress0/arith/arith-eq.smt2	solved	0.0	unsat
 regress0/arith/arith-min-max-static-learn-real.smt2	solved	0.0	unsat
 regress0/arith/arith-min-max-static-learn.smt2	solved	0.0	unsat
@@ -275,7 +275,7 @@ regress0/bv/issue13039.smt2	solved	0.0	sat
 regress0/bv/issue3621.smt2	solved	0.0	sat
 regress0/bv/issue5396.smt2	not-ported	0.0	telos: unknown [not-ported] not solved: THEORY_BV
 regress0/bv/issue8240-rewrite-bvnot.smt2	solved	0.0	sat
-regress0/bv/issue9415-bv2nat.smt2	not-ported	0.0	telos: unknown [not-ported] the engine treats (ubv_to_int bv) as uninterpreted (not ported)
+regress0/bv/issue9415-bv2nat.smt2	solved	0.0	unsat
 regress0/bv/le-elim-conv.smt2	not-ported	0.0	telos: unknown [not-ported] the engine treats (ubv_to_int a) as uninterpreted (not ported)
 regress0/bv/macro-rewrites.smt2	solved	0.0	unsat
 regress0/bv/mul-neg-unsat.smt2	solved	0.0	unsat
@@ -290,7 +290,7 @@ regress0/bv/proj-issue438-prerewrite-fixed-point.smt2	solved	0.0	unsat
 regress0/bv/redand.smt2	solved	0.0	sat
 regress0/bv/redor.smt2	solved	0.0	sat
 regress0/bv/sizecheck.cvc.smt2	solved	0.0	sat
-regress0/bv/ubv-to-int-range.smt2	not-ported	0.0	telos: unknown [not-ported] the engine treats (ubv_to_int y) as uninterpreted (not ported)
+regress0/bv/ubv-to-int-range.smt2	solved	0.0	unsat
 regress0/bv/unsound1-reduced.smt2	solved	0.0	sat
 regress0/bv2nat-logic.smt2	solved	0.0	sat
 regress0/chained-equality.smt2	solved	0.0	unsat
@@ -1090,7 +1090,7 @@ regress0/tptp/tptp_parser5.smt2 --finite-model-find	unsupported/option	0.0	telos
 regress0/tptp/tptp_parser6.smt2 --finite-model-find	unsupported/option	0.0	telos: option: telos does not implement the option --finite-model-find=true
 regress0/tptp/tptp_parser7.smt2 --finite-model-find	unsupported/option	0.0	telos: option: telos does not implement the option --finite-model-find=true
 regress0/tptp/tptp_parser8.smt2 --finite-model-find	unsupported/option	0.0	telos: option: telos does not implement the option --finite-model-find=true
-regress0/ubv-sbv-evals.smt2	not-ported	0.0	telos: unknown [not-ported] the engine treats (sbv_to_int #b10001000) as uninterpreted (not ported)
+regress0/ubv-sbv-evals.smt2	solved	0.0	unsat
 regress0/uf-conv-rewrites.smt2 --eager-arith-bv-conv	unsupported/option	0.0	telos: option: telos does not implement the option --eager-arith-bv-conv=true
 regress0/uf/bool-pred-nested.smt2	solved	0.0	sat
 regress0/uf/cnf-and-neg.smt2	solved	0.0	unsat
@@ -1204,7 +1204,7 @@ regress1/issue5101-alira-subtypes.smt2	solved	0.0	sat
 regress1/issue7937-difficulty-irr.smt2	solved	0.0	sat
 regress1/issue8958-bv2nat-lazy.smt2	solved	0.0	sat
 regress1/issue9057-block-m-lit.smt2 --produce-models	solved	0.0	sat
-regress1/issue9112-bv2nat-cg.smt2	not-ported	0.0	telos: unknown [not-ported] the engine treats ((_ int_to_bv 1) (+ a (* -8 (@purify (div_total a 8))))) as uninterpreted (not ported)
+regress1/issue9112-bv2nat-cg.smt2	solved	0.0	sat
 regress1/issue9407-4.smt2	cert-sat/not-evaluated	0.6	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (let ((_let_1 ((_ zero_extend 16) ((_ zero_extend 1) ((_ zero_extend 1) ((_ zero_extend 1) ((_ zero_extend 1) ((_ zero_extend 1) ((_ zero_extend 2) __))))))))) (= #b1 (bvand (ite (= t_190 (ite (= T_32t2_6779_98 (bvsub R_ES
 regress1/issue9544-difficulty-refcount.smt2	solved	0.1	unsat
 regress1/ite5.smt2	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (bvult (ite (bvult #b0 ((_ extract 0 0) (select arr1 #b00000000000000000000000000000000))) (concat (select arr0 #b00000000000000000000000000000111) (select arr0 #b00000000000000000000000000000110) (select arr0 #b0000000000
@@ -1263,7 +1263,7 @@ regress1/nl/simple-mono.smt2 --nl-ext=full	solved	0.1	unsat
 regress1/nl/sqrt-problem-1.smt2 --nl-ext-tplanes	solved	0.1	unsat
 regress1/nl/zero-subset.smt2 --nl-ext=full	solved	0.0	unsat
 regress1/proj-issue175.smt2	timeout	20.0	
-regress1/proj-issue539-rew-bv2nat.smt2	not-ported	0.0	telos: unknown [not-ported] the engine treats (ubv_to_int (concat #b0000000000000000000000000000000000000 __)) as uninterpreted (not ported)
+regress1/proj-issue539-rew-bv2nat.smt2	solved	0.0	unsat
 regress1/proj-issue764-block-model.smt2	solved	0.0	sat
 regress1/proof00.smt2	solved	0.0	unsat
 regress1/proofs/add_two_base.smt2	solved	0.0	unsat
@@ -1325,7 +1325,7 @@ regress1/quantifiers/issue10346-ieval-index-conflict.smt2	solved	0.1	unsat
 regress1/quantifiers/issue10373-cegqi-abs.smt2	solved	0.0	unsat
 regress1/quantifiers/issue12323-quant-rewrite-body-min.smt2	solved	0.0	unsat
 regress1/quantifiers/issue12323-quant-rewrite-body.smt2	solved	0.0	unsat
-regress1/quantifiers/issue12388-cegqi-excessive-string.smt2	intentional	0.0	telos: unknown [intentional] THEORY_QUANTIFIERS declared the model incomplete (QUANTIFIERS), as cvc5 does
+regress1/quantifiers/issue12388-cegqi-excessive-string.smt2	solved	0.0	unsat
 regress1/quantifiers/issue3250-syg-inf-q.smt2	solved	0.0	unsat
 regress1/quantifiers/issue3628.smt2	solved	0.0	sat
 regress1/quantifiers/issue3765-quant-dd.smt2 --finite-model-find	unsupported/option	0.0	telos: option: telos does not implement the option --finite-model-find=true

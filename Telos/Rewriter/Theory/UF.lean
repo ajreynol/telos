@@ -23,8 +23,7 @@ functions (by `theoryOf`), and `distinct`.
 Not ported:
 * "uninterpreted constants are all distinct": telos has no uninterpreted
   constants.
-* lambdas, `HO_APPLY`, beta reduction, and the `ubv_to_int`/`int_to_bv`
-  conversions: telos has none of these kinds yet.
+* lambdas, `HO_APPLY`, and beta reduction.
 
 Deviation: the children of a `distinct` with more than 10 children are not
 rewritten, since its shape has no congruence proof yet
@@ -118,6 +117,7 @@ def postRewrite (o : NodeOrder) (n : Node) : RewriteResponse n :=
       again ((rewriteIntToBV n).orElse fun _ =>
         if n.getChildren.any (·.getKind == .BITVECTOR_UBV_TO_INT) then intToBvOfBvToInt n else none)
     | .BITVECTOR_UBV_TO_INT => again (rewriteBVToInt n)
+    | .BITVECTOR_SBV_TO_INT => again (RuleSpec.evalStatic n)
     | _ => .done n
 
 end UfRewriter

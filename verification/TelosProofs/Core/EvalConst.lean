@@ -31,6 +31,41 @@ theorem run_string (s : List Nat) : __run_evaluate (Term.String s) = Term.String
 theorem run_boolean (b : Bool) : __run_evaluate (Term.Boolean b) = Term.Boolean b := by
   simp [__run_evaluate]
 
+private theorem run_binary (w v : Int) : __run_evaluate (.Binary w v) = .Binary w v := by
+  simp [__run_evaluate]
+
+set_option linter.unusedSimpArgs false in
+private theorem run_signed_binary (w v : Int) (hw : 0 ≤ w) (hbound : w < 4294967296) :
+    __run_evaluate (.Apply (.UOp .sbv_to_int) (.Binary w v)) =
+      .Numeral (if w = 0 then 0 else
+        if (v / 2 ^ (w - 1).toNat) % 2 = 0 then v else v - 2 ^ w.toNat) := by
+  have hwidth : __bv_bitwidth (__eo_typeof (.Binary w v)) = .Numeral w := by
+    rw [__eo_typeof]; rfl
+  rw [__run_evaluate, run_binary, hwidth]
+  by_cases hzero : w = 0
+  · simp [hzero, __eo_eq, __eo_ite, native_ite, native_teq]
+  have hn : ¬ w < 0 := by omega
+  have hsmall : ¬ w < 1 := by omega
+  have hzero' : 0 ≠ w := Ne.symm hzero
+  have hextract :
+      __eo_extract (.Binary w v) (.Numeral (w + -1)) (.Numeral (w + -1)) =
+        .Binary 1 ((v / 2 ^ (w - 1).toNat) % 2) := by
+    simp [__eo_extract, __eo_mk_binary, native_ite, native_or, native_zlt, native_zleq,
+      native_zplus, native_zneg, native_binary_extract, native_div_total, native_int_pow2,
+      native_zexp_total, native_mod_total, sub_eq_add_neg, hsmall]
+  have hpow : __eo_pow (.Numeral 2) (.Numeral w) = .Numeral ((2 : Int) ^ w.toNat) := by
+    simp [__eo_pow, native_and, native_zlt, native_zleq, hw, hbound, native_ite, native_zexp_total]
+  have hb : __eo_eq (__eo_extract (.Binary w v) (.Numeral (w + -1)) (.Numeral (w + -1)))
+      (.Binary 1 0) = .Boolean (decide ((v / 2 ^ (w - 1).toNat) % 2 = 0)) := by
+    rw [hextract]
+    simp [__eo_eq, native_teq, eq_comm (a := (0 : Int))]
+  simp only [__eo_add.eq_1, native_zplus, hb]
+  by_cases hsign : (v / 2 ^ (w - 1).toNat) % 2 = 0 <;>
+    simp only [sub_eq_add_neg] at hsign <;>
+    simp [__eo_eq, __eo_ite, native_ite, native_teq, hzero, __eo_to_z, __eo_add, native_zplus,
+      __eo_neg, native_zneg, hpow, __eo_is_z, __eo_is_z_internal, __eo_is_neg, native_not,
+      native_and, native_zlt, hn, hzero', sub_eq_add_neg, hsign]
+
 theorem run_sum : ∀ is : List Int,
     __run_evaluate (eoRightAssocNil .plus (Term.Numeral 0) (is.map Term.Numeral)) = Term.Numeral is.sum
   | [] => by simp [eoRightAssocNil, run_numeral]
@@ -370,6 +405,34 @@ theorem value_eval {n m : Node} (hv : value n = some m) (hn : n.smtTypeF ≠ Smt
           funext s; simp [Node.toEo, Const.toEo]
         rw [this]
         exact (run_cat _).trans (by simp [Node.toEo, Const.toEo])
+    · subst hv
+      rw [toEo_spine1 rfl]
+      simp [Node.toEo, Const.toEo, __run_evaluate, run_binary, __eo_to_z]
+    · split at hv
+      · rename_i hw
+        simp only [Bool.and_eq_true, decide_eq_true_eq] at hw
+        obtain rfl := Option.some.inj hv
+        rw [toEo_spine1 rfl]
+        simpa only [Node.toEo, Const.toEo] using run_signed_binary _ _ hw.1 hw.2
+      · cases hv
+  | .app (.indexed k ⟨is⟩) ⟨cs⟩, hv =>
+    simp only [value] at hv
+    split at hv
+    · rename_i w i
+      split at hv
+      · rename_i hw
+        simp only [Bool.and_eq_true, decide_eq_true_eq] at hw
+        obtain rfl := Option.some.inj hv
+        have ht : (Node.app (.indexed .INT_TO_BITVECTOR #[w]) #[.const (.integer i)]).toEo =
+            .Apply (.UOp1 .int_to_bv (.Numeral w)) (.Numeral i) := by
+          rw [Node.toEo_app]
+          simp [Op.eoShape, indexedEoShape, AppShape.toEo, Arity.accepts, Node.toEo, Const.toEo]
+        rw [ht, __run_evaluate, run_numeral, run_numeral]
+        have hn' : ¬ w < 0 := by omega
+        simp [__eo_to_bin, __eo_mk_binary, native_ite, native_and, native_zleq, native_zlt,
+          hw.1, hw.2, hn', native_int_pow2, native_zexp_total, native_mod_total, Node.toEo, Const.toEo]
+      · cases hv
+    · cases hv
 
 /-! ## The step -/
 

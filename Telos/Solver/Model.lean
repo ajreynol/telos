@@ -609,7 +609,7 @@ def bvConcatV : MVal → MVal → Option MVal
 
 def isBvModelKind : Kind → Bool
   | .BITVECTOR_ADD | .BITVECTOR_MULT | .BITVECTOR_NEG | .BITVECTOR_SUB | .BITVECTOR_ULT
-  | .BITVECTOR_CONCAT | .BITVECTOR_UBV_TO_INT | .BITVECTOR_SLT | .BITVECTOR_COMP => true
+  | .BITVECTOR_CONCAT | .BITVECTOR_UBV_TO_INT | .BITVECTOR_SBV_TO_INT | .BITVECTOR_SLT | .BITVECTOR_COMP => true
   | .BITVECTOR_AND | .BITVECTOR_OR | .BITVECTOR_XOR | .BITVECTOR_NOT => true
   | .BITVECTOR_ITE => true
   | k => (BvBlast.wordBinOp k).isSome
@@ -644,6 +644,8 @@ def combineBv (k : Kind) (cs : Array Node) (vs : List MVal) : Option MVal :=
     let .BitVec _ := (cs[0]?.getD default).smtTypeF | none
     chainV bvConcatV (MVal.bvZero 0) vs
   | .BITVECTOR_UBV_TO_INT, [.bv _ x _] => some (.int x)
+  | .BITVECTOR_SBV_TO_INT, [.bv w x _] =>
+    some (.int (2 * (x % native_int_pow2 ((w : Int) - 1)) - x))
   | k, [.bv w x hx, .bv v y hy] => do
     let op ← BvBlast.wordBinOp k
     if h : v = w then
@@ -894,6 +896,8 @@ def combineIdx (k : Kind) (is : List Int) (cs : Array Node) (vs : List MVal) : O
       let word := (BitVec.ofNatLT x hx).signExtend v
       some (.bv v word.toNat word.isLt)
     else none
+  | .INT_TO_BITVECTOR, [w], [.int x] =>
+    if 0 ≤ w then some (MVal.bvOfInt w.toNat x) else none
   | _, _, _ => none
 
 /-- The CPC list of the arguments of a `distinct` (as `Node.toEo` writes it). -/

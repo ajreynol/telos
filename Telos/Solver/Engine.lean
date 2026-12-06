@@ -524,6 +524,11 @@ became active (its local assertions). -/
   /-- UF's function applications (`d_functionsTerms`, context dependent), for
   its care graph. -/
   ufFunctionTerms : Array Node := #[]
+  /-- Unsigned conversions seen during this solve (`ConversionsSolver`'s
+  user-context preregistration). The range lemmas survive SAT backtracking. -/
+  ufRanges : Array Node := #[]
+  ufRangeSeen : Std.HashSet Key := {}
+  ufRangeHead : Nat := 0
   /-- Arithmetic's shared terms (its `TheoryState::getSharedTerms`, context
   dependent), in order. -/
   arithShared : Array Node := #[]
@@ -1801,6 +1806,11 @@ partial def theoryPreRegister (T : Theory) (t : Node) : EngineM Unit := do
     -- (`d_functionsTerms`)
     if let .app (.node .APPLY_UF _) _ := t then
       modify fun s => { s with ufFunctionTerms := s.ufFunctionTerms.push t }
+    if UF.conversionKind t.getKind then
+      modify fun s => { s with ufFunctionTerms := s.ufFunctionTerms.push t }
+    if let .app (.kind .BITVECTOR_UBV_TO_INT) #[b] := t then
+      modify fun s => if s.ufRangeSeen.contains ⟨b⟩ then s else
+        { s with ufRanges := s.ufRanges.push b, ufRangeSeen := s.ufRangeSeen.insert ⟨b⟩ }
   if T == .THEORY_BV then
     withEE (if t.getKind == .EQUAL then UF.addTriggerPredicate t else EE.addTerm t)
   if T == .THEORY_DATATYPES && (← read).dtSolver then withEE (DT.preRegisterTerm t)
@@ -2441,6 +2451,26 @@ def nlPresolve : EngineM Unit := do
   withNl Arith.Nl.presolve
   nlFlushPending
 
+/-- The first pass of `uf::ConversionsSolver::check` at last effort. -/
+def ufRangeCheck : EngineM Unit := do
+  let st ← get
+  modify fun s => { s with ufRangeHead := st.ufRanges.size }
+  for i in [st.ufRangeHead:st.ufRanges.size] do
+    let some b := st.ufRanges[i]? | continue
+    let .BitVec w := b.smtTypeF | continue
+    if hw : w < 4294967296 then
+      let lem := StaticProc.ubvRangeOf b w
+      if h : b.smtTypeF = .BitVec w ∧ lem.smtTypeF = .Bool then
+        let p := EqProof.symm (EqProof.ofStatic (.ubvRange b w) Node.mkTrue lem
+          ⟨rfl, rfl, h.1, hw, h.2⟩)
+        emit (.lemma (← level) .THEORY_UF "UF_ARITH_BV_CONV_RANGE" lem)
+        if (← read).satMode then
+          modify fun s => { s with satLemmaQueue := s.satLemmaQueue.push (lem, false, none, pure (some p)),
+                                   outputUsed := true, lemmasAdded := true }
+        else
+          modify fun s => { s with lemmaSent := true, lemmaQueue := s.lemmaQueue.push lem, lemmasAdded := true }
+  flushLemmas
+
 /-- `Theory::check` of one theory: for UF, its facts are asserted to the
 equality engine, until the engine is in conflict. -/
 def theoryCheck (T : Theory) (e : Effort) : EngineM Unit := do
@@ -2530,6 +2560,7 @@ def theoryCheck (T : Theory) (e : Effort) : EngineM Unit := do
       let fact := s.ufFacts[s.ufHead]!
       modify fun s => { s with ufHead := s.ufHead + 1 }
       withEEF (UF.assertFact fact)
+    if e == .lastCall && !(← get).inConflict then ufRangeCheck
 
 /-! ## Theory combination (`CombinationCareGraph`) -/
 
@@ -2677,7 +2708,9 @@ def carePairsOf {κ : Type} [BEq κ] [Inhabited κ] (T : Theory) (terms : Array 
 /-- `TheoryUF::computeCareGraph`: its applications (registered), by function. -/
 def ufCarePairs : EngineM (Array (Node × Node)) := do
   carePairsOf .THEORY_UF (← get).ufFunctionTerms fun
-    | .app (.node .APPLY_UF f) _ => some f
+    | .app op@(.node .APPLY_UF _) _ => some (op, none)
+    | .app op@(.kind .BITVECTOR_UBV_TO_INT) #[b] => some (op, b.typeHint)
+    | .app op@(.indexed .INT_TO_BITVECTOR _) _ => some (op, none)
     | _ => none
 
 /-- `TheoryDatatypes::computeCareGraph`: its function terms (`d_functionTerms`,
@@ -2886,6 +2919,9 @@ def check (e : Effort) : EngineM Unit := do
   -- then the quantifiers engine (`QuantifiersEngine::check`)
   let st ← get
   if e == .full && !st.inConflict && !(st.outputUsed || st.lemmasAdded) then ufCardCheck
+  let st ← get
+  if e == .full && !st.inConflict && !(st.outputUsed || st.lemmasAdded) &&
+      st.ufRangeHead < st.ufRanges.size then theoryCheck .THEORY_UF .lastCall
   let st ← get
   let lastCall := e == .full && !st.inConflict && !(st.outputUsed || st.lemmasAdded)
   if lastCall && (← read).nlSolver then nlFlushPending

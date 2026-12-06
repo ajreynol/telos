@@ -2065,6 +2065,12 @@ theorem loopRec_toS (lo : Int) (r : TRe) : ∀ n hi,
     simp only [__smtx_re_loop_rec, loopRec_toS lo r n, __smtx_model_eval_re_exp, exp_toS, native_zplus, native_zneg,
       __smtx_model_eval_re_union, TRe.loopRec, TRe.mkUnion_toS, native_int_to_nat]
 
+private theorem bvOfInt_toVal (w : Nat) (i : Int) :
+    toVal (MVal.bvOfInt w i) = .Binary w (i % (2 : Int) ^ w) := by
+  simp only [MVal.bvOfInt, toVal, BitVec.toNat_ofInt]
+  rw [Int.toNat_of_nonneg (Int.emod_nonneg _ (by positivity))]
+  simp
+
 /-- **An indexed operation has its value.** -/
 theorem combineIdx_sound_in (N : SmtModel) {k : Kind} {is : Array Int} {cs : Array Node} {vs : List MVal} {r : MVal}
     (hv : ValsIn N cs.toList vs) (h : Model.combineIdx k is.toList cs vs = some r) :
@@ -2154,6 +2160,22 @@ theorem combineIdx_sound_in (N : SmtModel) {k : Kind} {is : Array Int} {cs : Arr
       rw [show SmtValue.Numeral count = .Numeral (count.toNat : Int) from
         congrArg SmtValue.Numeral (Int.toNat_of_nonneg hcount).symm]
       exact LogosFacts.eval_bv_sign_extend (BitVec.ofNatLT x hx) count.toNat
+    · cases h
+  · rename_i w x his
+    split at h
+    · rename_i hw
+      obtain rfl := Option.some.inj h
+      have hs : cs.size = 1 := by simpa using hlen
+      rw [toList_one hs] at hv
+      obtain ⟨h0, -⟩ := List.forall₂_cons.1 hv
+      unfold Node.toSmt
+      rw [Node.toEo_app, toList_one hs]
+      simp [Op.eoShape, his, indexedEoShape, AppShape.toEo, Arity.accepts]
+      change __smtx_model_eval N (.int_to_bv (.Numeral w) cs[0].toSmt) = _
+      rw [__smtx_model_eval.eq_def]
+      simp only [__smtx_model_eval, h0, toVal, bvOfInt_toVal, __smtx_model_eval_int_to_bv]
+      rw [Int.toNat_of_nonneg hw]
+      simp [native_int_pow2, native_zexp_total, native_mod_total, not_lt.mpr hw]
     · cases h
   · cases h
 
@@ -2351,12 +2373,6 @@ theorem store_sound {a i e r : MVal}
     rw [hv]
     simp only [__smtx_model_eval_store, __smtx_map_store, hma.val]
   · cases h
-
-private theorem bvOfInt_toVal (w : Nat) (i : Int) :
-    toVal (MVal.bvOfInt w i) = .Binary w (i % (2 : Int) ^ w) := by
-  simp only [MVal.bvOfInt, toVal, BitVec.toNat_ofInt]
-  rw [Int.toNat_of_nonneg (Int.emod_nonneg _ (by positivity))]
-  simp
 
 private theorem bvBin_sound (f : Int → Int → Int) (fe : SmtValue → SmtValue → SmtValue)
     (hp : ∀ (w a b : Nat), fe (.Binary w a) (.Binary w b) = .Binary w (f a b % (2 : Int) ^ w))
@@ -2602,6 +2618,14 @@ private theorem combineBv_sound (N : SmtModel) {k : Kind} {cs : Array Node} {vs 
     change __smtx_model_eval N (.ubv_to_int cs[0].toSmt) = _
     rw [__smtx_model_eval.eq_def]
     simp only [(List.forall₂_cons.1 hv).1, toVal, __smtx_model_eval_ubv_to_int]
+  · obtain rfl := Option.some.inj h
+    have hs : cs.size = 1 := by simpa using hlen
+    rw [toList_one hs] at hv
+    rw [toSmt_un (op := .sbv_to_int) rfl hs]
+    change __smtx_model_eval N (.sbv_to_int cs[0].toSmt) = _
+    rw [__smtx_model_eval.eq_def]
+    simp only [(List.forall₂_cons.1 hv).1, toVal, __smtx_model_eval_sbv_to_int]
+    rfl
   · obtain ⟨op, hop, h⟩ := Option.bind_eq_some_iff.1 h
     split at h
     · rename_i he

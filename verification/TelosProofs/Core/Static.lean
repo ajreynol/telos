@@ -158,6 +158,56 @@ theorem arithRed_provesEq [LogosFacts] {t n m : Node}
     · exact (ArithRedProof.predOf_toEo hok).symm
   · rw [← smtTypeF_eq]; exact hb
 
+open Eo Smtm SmtEval Node ArithRedProof in
+private theorem ubvRange_width [LogosFacts] {b : Node} {w : Nat}
+    (hb : b.smtType = .BitVec w) : __bv_bitwidth (__eo_typeof b.toEo) = .Numeral (w : Int) := by
+  have hbT : termTy b.toEo = .BitVec w := hb
+  let width : Term := .Apply (.UOp .BitVec) (.Numeral (w : Int))
+  have hwidth : __eo_to_smt_type width = .BitVec w := by
+    simp [width, __eo_to_smt_type, native_zleq, SmtEval.native_zleq, native_ite, native_int_to_nat]
+  have hEoTy : __eo_typeof b.toEo = width :=
+    LogosFacts.eo_typeof_of_smt _ _ (by rw [← termTy, hbT]; simp)
+      (by rw [hwidth]; simp [__smtx_type_wf, __smtx_type_wf_component, __smtx_type_wf_rec,
+        SmtEval.native_and]) (by rw [hwidth]; exact hbT)
+  rw [hEoTy]; rfl
+
+open Eo Smtm SmtEval Node ArithRedProof in
+private theorem ubvRange_pow {w : Int} (h0 : 0 ≤ w) (hw : w < 4294967296) :
+    __eo_pow (.Numeral 2) (.Numeral w) = .Numeral ((2 : Int) ^ w.toNat) := by
+  simp [__eo_pow, native_and, native_zlt, native_zleq, h0, hw, native_ite, native_zexp_total,
+    not_lt.mpr h0]
+
+open Eo Smtm SmtEval Node ArithRedProof in
+private theorem ubvRange_program [LogosFacts] {b : Node} {w : Nat}
+    (hb : b.smtType = .BitVec w) (hw : w < 4294967296) :
+    __eo_prog_ubv_to_int_range (mkNode .BITVECTOR_UBV_TO_INT #[b]).toEo =
+      (StaticProc.ubvRangeOf b w).toEo := by
+  have hNeg : __eo_is_neg (.Numeral (w : Int)) = .Boolean false := by
+    simp [__eo_is_neg, native_zlt, SmtEval.native_zlt]
+  have hPow : __eo_pow (.Numeral 2) (.Numeral (w : Int)) = .Numeral ((2 : Int) ^ w) := by
+    rw [ubvRange_pow (Int.natCast_nonneg w) (Int.ofNat_lt.mpr hw), Int.toNat_natCast]
+  rw [StaticProc.ubvRangeOf, toEo_and2, toEo_k2 (op := .leq) rfl, toEo_k2 (op := .lt) rfl,
+    toEo_k1 (op := .ubv_to_int) rfl, toEo_cint, toEo_cint, __eo_prog_ubv_to_int_range.eq_1,
+    ubvRange_width hb]
+  simp only [show __eo_is_z (.Numeral (w : Int)) = .Boolean true from rfl, hNeg,
+    __eo_ite, native_ite, native_teq, hPow]
+  rfl
+
+open Eo Smtm SmtEval Node ArithRedProof in
+theorem ubvRange_provesEq [LogosFacts] {b n m : Node} {w : Nat}
+    (h : (StaticProc.ubvRange b w).Ok n m) :
+    ProvesEq (StaticProc.cmds (.ubvRange b w) n m) n m := by
+  obtain ⟨rfl, rfl, hb, hw, hm⟩ := h
+  rw [smtTypeF_eq] at hb
+  refine provesEq_lemma (r := .ubv_to_int_range)
+    (args := .cons (mkNode .BITVECTOR_UBV_TO_INT #[b]).toEo .nil) ?_ ?_ ?_
+  · refine Telos.cmdTranslationOk_of_args ⟨?_, trivial⟩
+    show termTy _ ≠ _
+    rw [toEo_k1 (op := .ubv_to_int) rfl, termTyG_ubv_to_int, termTy_toEo, hb]
+    simp [__smtx_typeof_bv_op_1_ret]
+  · exact ubvRange_program hb hw
+  · exact (smtTypeF_eq _).symm.trans hm
+
 variable [LogosFacts] in
 theorem StaticProc.provesEq : ∀ (p : StaticProc) (n m : Node), p.Ok n m → ProvesEq (p.cmds n m) n m
   | .arithNorm _, n, _, ⟨rfl, h⟩ => arithNorm_provesEq h
@@ -173,5 +223,6 @@ theorem StaticProc.provesEq : ∀ (p : StaticProc) (n m : Node), p.Ok n m → Pr
   | .iteLemma _ _ _, _, _, h => iteLemma_provesEq h
   | .purifyLemma _, _, _, h => purifyLemma_provesEq h
   | .arithRed _, _, _, h => arithRed_provesEq h
+  | .ubvRange _ _, _, _, h => ubvRange_provesEq h
 
 end Telos

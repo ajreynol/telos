@@ -70,6 +70,14 @@ inductive StaticProc where
   extended arithmetic operator `t`, by `arith_reduction`, `true_intro` and
   `symm` (`Telos/Core/ArithRed.lean`). -/
   | arithRed (t : Node)
+  /-- `true` to the range constraint on `(ubv_to_int b)`, by `ubv_to_int_range`. -/
+  | ubvRange (b : Node) (w : Nat)
+
+def StaticProc.ubvRangeOf (b : Node) (w : Nat) : Node :=
+  let t := Node.mkNode .BITVECTOR_UBV_TO_INT #[b]
+  Node.mkNode .AND #[
+    Node.mkNode .LEQ #[.const (.integer 0), t],
+    Node.mkNode .LT #[t, .const (.integer ((2 : Int) ^ w))]]
 
 /-- `cs`, then `true_intro` and `symm`: the lemma `cs` proves, as a rewrite of `true`. -/
 def StaticProc.lemmaCmds (c : CCmd) : CCmdList :=
@@ -115,6 +123,9 @@ def StaticProc.Ok : StaticProc → Node → Node → Prop
   | .arithRed t, n, m =>
     n = Node.mkTrue ∧ m = ArithRed.predOf t ∧ ArithRed.Ok t = true ∧ t.smtTypeF ≠ .None ∧
       m.smtTypeF = .Bool
+  | .ubvRange b w, n, m =>
+    n = Node.mkTrue ∧ m = StaticProc.ubvRangeOf b w ∧ b.smtTypeF = .BitVec w ∧
+      w < 4294967296 ∧ m.smtTypeF = .Bool
 
 /-- The CPC commands a step from `n` to `m` stands for. -/
 def StaticProc.cmds : StaticProc → Node → Node → CCmdList
@@ -132,5 +143,8 @@ def StaticProc.cmds : StaticProc → Node → Node → CCmdList
   | .purifyLemma k, _, _ =>
     StaticProc.lemmaCmds (.step .skolem_intro (.cons (Node.mkPurifySkolem k).toEo .nil) .nil)
   | .arithRed t, _, _ => StaticProc.lemmaCmds (.step .arith_reduction (.cons t.toEo .nil) .nil)
+  | .ubvRange b _, _, _ =>
+    let t := Node.mkNode .BITVECTOR_UBV_TO_INT #[b]
+    StaticProc.lemmaCmds (.step .ubv_to_int_range (.cons t.toEo .nil) .nil)
 
 end Telos

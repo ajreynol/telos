@@ -17,7 +17,8 @@ The operators: `not` of a Boolean; `=` of two constants of the same kind
 integers or two rationals; `to_real` and `abs` of an integer or a rational;
 `=>` of Booleans; `+` of integers or of rationals; `str.++`,
 `str.len`, `str.to_code`, `str.substr`, `str.replace`, `str.indexof` and
-`str.contains` of strings (and integers). Each is written with Logos's own
+`str.contains` of strings (and integers), and conversions between integers
+and bit-vectors. Each is written with Logos's own
 native functions, as `__run_evaluate` computes it.
 -/
 
@@ -89,11 +90,23 @@ def valueOf : Kind → List Node → Option Node
     | some is => some (.const (.integer is.sum))
     | none => (rats cs).map fun qs => .const (.rational qs.sum)
   | .STRING_CONCAT, cs@(_ :: _ :: _) => (strs cs).map fun ss => .const (.string ss.flatten)
+  | .BITVECTOR_UBV_TO_INT, [.const (.bitVector _ v)] => some (.const (.integer v))
+  | .BITVECTOR_SBV_TO_INT, [.const (.bitVector w v)] =>
+    if 0 ≤ w && w < 4294967296 then
+      let i := if w = 0 then 0 else
+        if (v / 2 ^ (w - 1).toNat) % 2 = 0 then v else v - 2 ^ w.toNat
+      some (.const (.integer i))
+    else none
   | _, _ => none
 
 /-- The value of `n`, an operator over constants. -/
 def value : Node → Option Node
   | .app (.kind k) cs => valueOf k cs.toList
+  | .app (.indexed k is) cs =>
+    match k, is.toList, cs.toList with
+    | .INT_TO_BITVECTOR, [w], [.const (.integer i)] =>
+      if 0 ≤ w && w < 4294967296 then some (.const (.bitVector w (i % 2 ^ w.toNat))) else none
+    | _, _, _ => none
   | _ => none
 
 /-- The side condition of a step from `n` to its value `m`: `m` is the value,
