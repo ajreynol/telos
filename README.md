@@ -90,8 +90,12 @@ of cvc5's theory engine (`Telos/Solver/`) with its MiniSat and justification
 heuristic. Ported so far: the equality engine, UF, datatypes, arrays, linear
 arithmetic (simplex, branch and bound, the Diophantine solver; not yet with other
 theories) and, in part, cvc5's nonlinear extension, sets, strings and
-quantifiers. Bit-vectors have no solver: their atoms are opaque to the SAT
-solver, so an input that uses them is `unsat` (certified) or `unknown`. `--theory-events` prints the events at the
+quantifiers. The BV solver bit-blasts word equality and unsigned less-than
+with Lean Std, sharing one circuit across theory facts and backtracks. It
+lowers binary addition and constants inside those atoms. Other word operations
+are treated as shared inputs to the circuit. BV refutations use the Lean SAT
+certificate. BV model reconstruction and CPC export of the circuit clauses
+are pending. `--theory-events` prints the events at the
 theory solvers' interface, as cvc5 does with `-o theory-events` (with the patch
 `cvc5-theory-events.patch`), and `--replay TRACE` feeds the theories a cvc5
 trace, SAT decisions included. See

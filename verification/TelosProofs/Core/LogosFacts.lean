@@ -160,6 +160,10 @@ valid conclusion. -/
   term of SMT type `Bool` evaluates to a Boolean. -/
   eval_bool : ∀ (M : SmtModel) (t : SmtTerm), model_wf M →
     __smtx_typeof t = SmtType.Bool → ∃ b, __smtx_model_eval M t = SmtValue.Boolean b
+  /-- A term of BV type evaluates to a canonical binary value of that width. -/
+  eval_bv : ∀ (M : SmtModel) (t : SmtTerm) (w : Nat), model_wf M →
+    __smtx_typeof t = SmtType.BitVec w →
+    ∃ p : Int, __smtx_model_eval M t = SmtValue.Binary w p ∧ p = p % (2 : Int) ^ w
   /-- `type_preservation` and `real_value_canonical`: in a well-formed model, a
   term of SMT type `Real` evaluates to a real. -/
   eval_real : ∀ (M : SmtModel) (t : SmtTerm), model_wf M →

@@ -304,6 +304,8 @@ inductive SatSource where
   /-- A conflict of linear arithmetic, or a lemma's clause, with its
   certificate, if any (`SatProof.Just.arith`). -/
   | arith (cert : Option (Array Node × LinCert))
+  /-- The defining clauses of this BV atom's circuit output. -/
+  | bv (i : Nat)
   /-- A clause that follows by unit propagation from these clauses, with their
   certificates (`stepClauses`). -/
   | derived (aux : Array (Array Node × Option SatProof.Just))
@@ -491,6 +493,11 @@ structure State where
   ufCardBounds : Array UfCardinality.Bound := #[]
   /-- The CNF stream. -/
   cnf : Cnf.State := {}
+  bvInputs : BvBlast.Inputs := {}
+  bvCircuit : BvBlast.Circuit := {}
+  bvAtoms : Array Node := #[]
+  bvSeen : Std.HashSet Key := {}
+  bvPending : Array Node := #[]
   /-- The literals the SAT solver assigned, to be asserted at the next check
   (`TheoryProxy::d_queue`). -/
   satQueue : Array Node := #[]
@@ -1138,6 +1145,11 @@ partial def assertFact (lit : Node) (fromSat : Bool := true) (to : Option Theory
   if T == .THEORY_QUANTIFIERS then
     modify fun s => { s with quantFacts := s.quantFacts.push lit }
     markRelevant lit
+  if c.satMode && T == .THEORY_BV then
+    modify fun s =>
+      let key : Key := ⟨atom⟩
+      if s.bvSeen.contains key then s
+      else { s with bvSeen := s.bvSeen.insert key, bvPending := s.bvPending.push atom }
   -- an equality goes to the shared solver too (`THEORY_BUILTIN`), unless its
   -- theory explains by the central equality engine (it is marked already):
   -- asserted to the equality engine now (`SharedTermsDatabase::assertShared`)
@@ -2132,6 +2144,31 @@ end
 
 /-- The engine as the CNF stream's host. -/
 def cnfHost (c : Config) : Cnf.Host (StateT Cnf.State EngineM) := cnfHostWith notifySatLiteral c
+
+/-- Add the circuit links for the facts received by theory BV. A link is a
+definition of its atom and survives backtracking of the fact. -/
+def flushBv : EngineM Unit := do
+  let atoms ← modifyGet fun s => (s.bvPending, { s with bvPending := #[] })
+  for atom in atoms do
+    let link ← modifyGet fun s =>
+      let inputs := BvBlast.collectAtom s.bvInputs atom
+      match BvBlast.extend s.bvCircuit inputs atom with
+      | none => (none, s)
+      | some (link, bvCircuit) =>
+        (some (s.bvAtoms.size, link),
+          { s with bvInputs := inputs, bvCircuit, bvAtoms := s.bvAtoms.push atom })
+    if let some (i, link) := link then
+      let src ← newSatSource (.bv i)
+      -- A circuit input is already a bit of a registered word. It does not
+      -- start a new BV registration when it gets its Boolean literal.
+      let c ← read
+      let .app _ #[_, output] := link | continue
+      withCnf do
+        let bitHost : Cnf.Host (StateT Cnf.State EngineM) :=
+          { notifySatLiteral := fun _ => pure (), isInternalBoolVar := fun _ => true }
+        let _ ← Cnf.toCNF bitHost output
+        Cnf.convertAndAssert (cnfHost c) link false (src := src)
+      modify fun s => { s with decisionQueue := s.decisionQueue.push link, lemmasAdded := true }
 
 /-- `TheoryPreregistrar::notifyBacktrack`: the atoms preregistered above the
 current level are preregistered again, at it, the latest first. -/

@@ -1,5 +1,6 @@
 import TelosProofs.Solver.Model
 import TelosProofs.Solver.LinCert
+import TelosProofs.Solver.BvBlast
 import Telos.Solver.SatProof
 
 /-!
@@ -847,7 +848,8 @@ theorem lemma_true {N : SmtModel} (hN : model_wf N) {F : Node} {p : EqProof}
 
 /-- A clause with a justification that checks is true. -/
 theorem just_sat {N : SmtModel} (hN : model_wf N) {inputs : Array Node}
-    (hin : ∀ f ∈ inputs.toList, TrueIn N f.toEo) {c : Clause} {j : Just} (h : j.check inputs c = true) :
+    (hin : ∀ f ∈ inputs.toList, TrueIn N f.toEo) {c : Clause} {j : Just} {terms atoms : Array Node}
+    (h : j.check inputs c (bvLinks := BvBlast.replay terms atoms) = true) :
     SatIn N c := by
   cases j with
   | input i =>
@@ -873,6 +875,20 @@ theorem just_sat {N : SmtModel} (hN : model_wf N) {inputs : Array Node}
   | arith A p =>
     simp only [Just.check, Bool.and_eq_true] at h
     exact arith_sat hN h.1.1 h.1.2 h.2
+  | bv i =>
+    simp only [Just.check] at h
+    cases he : (BvBlast.replay terms atoms)[i]? with
+    | none => simp [he, Option.join] at h
+    | some link =>
+      cases link with
+      | none => simp [he, Option.join] at h
+      | some f =>
+        simp only [he, Option.join] at h
+        change (boolTree f && (inputClauses f false).any (subsumes · c)) = true at h
+        simp only [Bool.and_eq_true, List.any_eq_true] at h
+        obtain ⟨ht, d, hd, hs⟩ := h
+        have hf := BvBlast.replay_sound hN terms atoms f (Array.mem_of_getElem? he)
+        exact sat_of_subsumes (input_sat hN f false ht (by simpa using hf) d hd) hs
 
 theorem rupIndexed_sound {N : SmtModel} (hN : model_wf N) {index : UnitIndex}
     {db : Array Clause} (hdb : ∀ d ∈ db.toList, SatIn N d)

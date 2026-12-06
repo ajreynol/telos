@@ -164,12 +164,10 @@ theorem engineLiterals_ok {named : Node → String} {out lits : List Node}
   · simp at h
 
 /-- The assertions go to the SAT solver (`Solver.runSat`): they are not a
-conjunction of literals, `viaSat` asks for it, or arithmetic, sets, strings,
-or explicitly enabled CEGQI need it. The atoms of
-bit-vectors and arrays, which have no solver, are opaque there: they make a
-`sat` `unknown`, and an `unsat` stands with its certificate. -/
+conjunction of literals, `viaSat` asks for it, or arithmetic, bit-vectors,
+sets, strings or explicitly enabled CEGQI need it. -/
 def useSat (cfg : Solver.Config) (out : List Node) (viaSat : Bool) : Bool :=
-  viaSat || cfg.arithSolver || cfg.setsSolver || cfg.stringsSolver ||
+  viaSat || cfg.arithSolver || cfg.theories.contains .THEORY_BV || cfg.setsSolver || cfg.stringsSolver ||
     (cfg.quantSolver && (cfg.cegqi == some true || cfg.mbqi.isSome)) || cfg.finiteModelFind ||
     (literalsOf out matches .error _)
 

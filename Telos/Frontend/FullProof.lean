@@ -483,6 +483,7 @@ def fullSteps (sc : Script) (u : Preprocess.UserOptions) (out : List Node) (r : 
         let q ← push ⟨.true_elim, [], [c], .step⟩
         db := db ++ (← inputClausesOf F false q).toArray
       | .arith A lc => db := db.push (← conflictClauseBy A fun pos => refuteLin A pos lc)
+      | .bv _ => throw "CPC export of BV circuit clauses is not implemented"
     for c in cert.learned do
       let some d ← resolveRup db c | throw "a learned clause that does not follow by unit propagation"
       db := db.push d

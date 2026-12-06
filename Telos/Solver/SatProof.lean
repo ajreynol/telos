@@ -2,6 +2,7 @@ import Std.Data.HashSet
 import Std.Data.TreeSet
 import Telos.Solver.EqProof
 import Telos.Solver.LinCert
+import Telos.Solver.BvBlast
 import Telos.Core.Node.FastType
 import Telos.Core.Node.Print
 
@@ -134,6 +135,8 @@ inductive Just where
   clause of a lemma: `p` refutes the literals `A`, whose negations the clause
   contains. -/
   | arith (A : Array Node) (p : LinCert)
+  /-- One of the two clauses linking a BV atom to its circuit output. -/
+  | bv (i : Nat)
   deriving Inhabited
 
 /-- A certificate of a refutation. -/
@@ -142,6 +145,8 @@ structure Cert where
   clauses : Array (Clause × Just)
   /-- The clauses it learned, in order. -/
   learned : Array Clause
+  bvTerms : Array Node := #[]
+  bvAtoms : Array Node := #[]
   deriving Inhabited
 
 /-- A literal is a formula (its Logos translation has type `Bool`). -/
@@ -179,7 +184,8 @@ decreasing_by have := Array.sizeOf_lt_of_mem ‹_›; simp_wf; omega
 
 /-- The justification of a clause checks, given the input formulas. -/
 def Just.check (inputs : Array Node) (c : Clause) (j : Just)
-    (conflict : Array Node → EqProof → Bool := EqProof.checkConflict) : Bool :=
+    (conflict : Array Node → EqProof → Bool := EqProof.checkConflict)
+    (bvLinks : Array (Option Node) := #[]) : Bool :=
   match j with
   | .input i => match inputs[i]? with
     | some f => boolTree f && (inputClauses f false).any (subsumes · c)
@@ -189,6 +195,9 @@ def Just.check (inputs : Array Node) (c : Clause) (j : Just)
   | .lemma F p => EqProof.check #[] p == some (F, Node.mkTrue) && boolTree F &&
       (inputClauses F false).any (subsumes · c)
   | .arith A p => p.check A && A.all isBool && A.all fun a => c.contains (negate a)
+  | .bv i => match bvLinks[i]?.join with
+    | some f => boolTree f && (inputClauses f false).any (subsumes · c)
+    | none => false
 
 /-! ## Reverse unit propagation -/
 
@@ -360,27 +369,29 @@ propagation, and so does the empty clause, from all of them. -/
 def checkLearned (db : Array Clause) (learned : List Clause) : Bool :=
   checkLearnedWith (UnitIndex.ofClauses db) db learned
 
-private def checkClause (inputs : Array Node) : (cj : Clause × Just) →
-    StateM EqProof.ClosedCache { b : Bool // b = (cj.1.all isBool && cj.2.check inputs cj.1) }
+private def checkClause (inputs : Array Node) (links : Array (Option Node)) : (cj : Clause × Just) →
+    StateM EqProof.ClosedCache { b : Bool // b = (cj.1.all isBool && cj.2.check inputs cj.1 (bvLinks := links)) }
   | (c, j) => do
     if h : c.all isBool then
       match hj : j with
       | .theory A p =>
         let ⟨b, hb⟩ ← EqProof.closedAssumptionsCached A
         let conflict (as : Array Node) (q : EqProof) := b && EqProof.check as q == some (Node.mkTrue, Node.mkFalse)
-        return ⟨(.theory A p : Just).check inputs c conflict, by
+        return ⟨(.theory A p : Just).check inputs c conflict links, by
           simp [h, hj, Just.check, conflict, hb, EqProof.checkConflict]⟩
-      | _ => return ⟨j.check inputs c, by simp [h]⟩
+      | _ => return ⟨j.check inputs c (bvLinks := links), by simp [h]⟩
     else return ⟨false, by simp [h]⟩
 
 /-- Check the clauses, sharing closedness results across their justifications. -/
 def Cert.checkClauses (inputs : Array Node) (cert : Cert) : Bool :=
-  ((EqProof.ClosedCache.all (checkClause inputs) cert.clauses.toList).run' {}).1
+  let links := BvBlast.replay cert.bvTerms cert.bvAtoms
+  ((EqProof.ClosedCache.all (checkClause inputs links) cert.clauses.toList).run' {}).1
 
 theorem Cert.checkClauses_eq (inputs : Array Node) (cert : Cert) :
-    cert.checkClauses inputs = cert.clauses.all (fun (c, j) => c.all isBool && j.check inputs c) := by
+    cert.checkClauses inputs = cert.clauses.all (fun (c, j) =>
+      c.all isBool && j.check inputs c (bvLinks := BvBlast.replay cert.bvTerms cert.bvAtoms)) := by
   unfold Cert.checkClauses
-  rw [((EqProof.ClosedCache.all (checkClause inputs) cert.clauses.toList).run' {}).2, Array.all_toList]
+  rw [((EqProof.ClosedCache.all (checkClause inputs _) cert.clauses.toList).run' {}).2, Array.all_toList]
 
 /-- **A certificate checks**: its clauses' justifications check, their literals
 are formulas, and the learned clauses and then the empty clause follow by unit
@@ -390,15 +401,17 @@ def Cert.check (inputs : Array Node) (cert : Cert) : Bool :=
 
 /-- Why a certificate does not check (for diagnosis). -/
 def Cert.why (inputs : Array Node) (cert : Cert) : String := Id.run do
+  let links := BvBlast.replay cert.bvTerms cert.bvAtoms
   for (c, j) in cert.clauses do
     if !c.all isBool then return s!"a clause has a literal that is not a formula: {c.toList.map (Node.toSmtLib ·)}"
-    if !j.check inputs c then
+    if !j.check inputs c (bvLinks := links) then
       let kind := match j with
         | .input i => s!"input {i}"
         | .defn n => s!"definition of {n.toSmtLib}"
         | .theory A _ => s!"theory, assumptions {A.toList.map (Node.toSmtLib ·)}"
         | .lemma F _ => s!"lemma {F.toSmtLib}"
         | .arith A _ => s!"arithmetic, assumptions {A.toList.map (Node.toSmtLib ·)}"
+        | .bv i => s!"bit-vector circuit link {i}"
       return s!"the justification ({kind}) of the clause {c.toList.map (Node.toSmtLib ·)} does not check"
   let mut db := cert.clauses.map (·.1)
   for (c, i) in cert.learned.zipIdx do

@@ -24,8 +24,10 @@ preprocessor.
     mode: it keeps its own reasoning and talks to the others through shared
     terms and theory combination (care graphs).
   - **The BV solver is `bitblast-internal`**: BV atoms are bit-blasted into
-    clauses for the main SAT solver. Without a SAT solver, BV gets no further
-    than what the equality engine does.
+    clauses for the main SAT solver when they are asserted to theory BV.
+    Telos uses Lean Std's incremental bitblaster to construct a shared
+    circuit. The SAT certificate checker replays the links from BV atoms to
+    circuit outputs.
 - **Which theories use the central EE** (`EqEngineManagerCentral::usesCentralEqualityEngine`):
   builtin, UF, datatypes, sets, strings, arrays and BV (bags, fp and sep are
   off). For quantified logics, the master EE is the central EE.

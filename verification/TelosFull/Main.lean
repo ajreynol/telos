@@ -90,6 +90,13 @@ instance logosFacts : LogosFacts where
     have hP := type_preservation M hM t (by unfold term_has_non_none_type; rw [h]; simp)
     rw [h] at hP
     exact bool_value_canonical hP
+  eval_bv M t w hM h := by
+    have ht := type_preservation M hM t (by unfold term_has_non_none_type; rw [h]; simp)
+    rw [h] at ht
+    obtain ⟨p, hp⟩ := bitvec_value_canonical ht
+    have hc := bitvec_payload_canonical (by simpa [hp] using ht)
+    exact ⟨p, hp, by simpa [native_zeq, native_mod_total, native_int_pow2, native_zexp_total,
+      native_nat_to_int, decide_eq_true_eq, show ¬(w : Int) < 0 by omega] using hc⟩
   eval_real M t hM h := by
     have hP := type_preservation M hM t (by unfold term_has_non_none_type; rw [h]; simp)
     rw [h] at hP

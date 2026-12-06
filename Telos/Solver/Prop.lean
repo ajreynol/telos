@@ -239,7 +239,11 @@ def flushOps : PropM Unit := do
 
 /-- Run an operation of the engine, then give the SAT solver what it asks. -/
 def onEngineF (x : EngineM α) : PropM α := do
-  let a ← onEngine (do let a ← x; flushLemmas; return a)
+  let a ← onEngine do
+    let a ← x
+    flushLemmas
+    flushBv
+    return a
   flushOps
   return a
 
@@ -557,6 +561,7 @@ def baseClauses (p : PropState) : Option (Array BaseClause) :=
       | some (.theory cert) => some { clause, just := pure (cert.map fun (A, q) => .theory A q) }
       | some (.lemma cert) => some { clause, just := do return (← cert).map fun (F, q) => .lemma F q }
       | some (.arith cert) => some { clause, just := pure (cert.map fun (A, q) => .arith A q) }
+      | some (.bv i) => some { clause, just := pure (some (.bv i)) }
       | none => some { clause }
     | .theory j => some { clause, just := fill j }
     | .derived aux => some { clause, derived := some (fillAux aux) }
@@ -644,7 +649,7 @@ where
       derived := derived.push b.clause
     | none => if let some j ← OptionT.lift b.just then clauses := clauses.push (b.clause, j)
   let learned := (learned.zipIdx.filter fun (_, i) => used[base.size + i]!).map (·.1)
-  return { clauses, learned := derived ++ learned }
+  return { clauses, learned := derived ++ learned, bvTerms := p.eng.bvInputs.terms, bvAtoms := p.eng.bvAtoms }
 
 /-- The clauses that `buildCert` leaves out for want of a certificate, with the
 label of their source (the theory and inference of the lemma or conflict):
@@ -730,8 +735,7 @@ def runSat (c : Config) (formulas : List Node) : Result :=
     -- arithmetic is solved if its relaxation is satisfiable and it met nothing
     -- unsupported
     let arithOk := c.arithSolver && e.arith.unsupported.isNone && e.arith.qflraStatus == .sat
-    -- (bit-vectors have no solver: their atoms are opaque, so a model that
-    -- uses them is not one)
+    -- BV outputs participate in SAT. A checked BV model still needs word values.
     let solved := e.used.isEmpty || (e.used.all fun T =>
         [.THEORY_BOOL, .THEORY_UF, .THEORY_DATATYPES, .THEORY_SETS].contains T ||
         (T == .THEORY_ARRAYS && c.arraysSolver) ||
