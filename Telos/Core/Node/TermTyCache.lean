@@ -9,7 +9,7 @@ share subterms. Reuse the operator typing rules of `termTyF`, caching a type
 with its equality to `termTyF` at each visit.
 -/
 
-open Eo Smtm
+open Eo Smtm SmtEval
 
 namespace Telos.Node
 
@@ -26,10 +26,19 @@ private theorem termTyF_bin {op : UserOp} {f : SmtType → SmtType → SmtType}
 private abbrev TypeOf (t : Term) := { T : SmtType // T = termTyF t }
 private instance (t : Term) : Inhabited (TypeOf t) := ⟨⟨termTyF t, rfl⟩⟩
 
+private abbrev ElemTypeOf (xs : Term) := { T : SmtType // T = __eo_to_smt_typed_list_elem_type xs }
+private instance (xs : Term) : Inhabited (ElemTypeOf xs) := ⟨⟨__eo_to_smt_typed_list_elem_type xs, rfl⟩⟩
+
+mutual
+
 private partial def termTyM (t : Term) : StateM (TermMemo termTyF) (TypeOf t) := do
   let key := termAddr t
   if let some T := TermMemo.find? (← get) key t then return T
   let ty ← match h : t with
+    | .Apply (.UOp .distinct) xs => do
+      let ⟨T, hT⟩ ← elemTyM xs
+      pure ⟨native_ite (native_Teq T .None) .None .Bool, by
+        rw [h, termTyF_eq, termTy_distinct, hT]⟩
     | .Apply (.UOp op) a => do
       match hf : unTy op with
       | none => pure ⟨termTyF t, rfl⟩
@@ -63,6 +72,19 @@ private partial def termTyM (t : Term) : StateM (TermMemo termTyF) (TypeOf t) :=
     | _ => pure ⟨termTyF t, rfl⟩
   modify (·.insert key ⟨t, ty⟩)
   return ty
+
+/-- Type the list of operands without building the pairwise disequalities. -/
+private partial def elemTyM (xs : Term) : StateM (TermMemo termTyF) (ElemTypeOf xs) := do
+  match h : xs with
+  | .Apply (.Apply (.UOp ._at__at_TypedList_cons) x) rest =>
+    let ⟨X, hX⟩ ← termTyM x
+    let ⟨T, hT⟩ ← elemTyM rest
+    pure ⟨native_ite (native_Teq X T) X .None, by
+      rw [h, __eo_to_smt_typed_list_elem_type.eq_def, hX, termTyF_eq, hT]
+      rfl⟩
+  | _ => pure ⟨__eo_to_smt_typed_list_elem_type xs, rfl⟩
+
+end
 
 private def checkedTermTy (t : Term) : TypeOf t :=
   let app := match t with | .Apply .. => true | _ => false
