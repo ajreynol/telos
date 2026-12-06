@@ -9,8 +9,18 @@ noncomputable def finiteSortDom (M : Model) : SmtUSortDom :=
   fun s => {r | ∃ i ∈ M.sortElements s, (i : ModelId) = r}
 
 noncomputable def finiteSmtModel (M : Model) (env : Model.Env := []) : SmtModel :=
-  { toSmtModelE M env with usortDom := finiteSortDom M }
+  { toSmtModelE { M with oobSeqNth := [] } env with usortDom := finiteSortDom M }
 
+private theorem applyAll_withoutOobSeqNth (M : Model) (f : MVal) (args : List MVal) :
+    ({ M with oobSeqNth := [] } : Model).applyAll f args = M.applyAll f args := by
+  induction args generalizing f with
+  | nil => rfl
+  | cons a args ih =>
+    have hf : ({ M with oobSeqNth := [] } : Model).apply f a = M.apply f a := rfl
+    simp only [Model.applyAll, hf]
+    split
+    · exact ih _
+    · rfl
 
 theorem finiteSortDom_wf (M : Model) : usort_dom_wf (finiteSortDom M) := by
   intro s
@@ -53,7 +63,7 @@ private theorem finiteLookup {M : Model} (h : M.finiteValuesOk = true)
 
 theorem finiteSmtModel_wf [LogosFacts] {M : Model} (hc : M.constsOk = true) (ht : M.tablesOk = true)
     (h : M.finiteValuesOk = true) : model_wf (finiteSmtModel M) := by
-  have hw := toSmtModel_wf hc ht
+  have hw := toSmtModel_wf (M := { M with oobSeqNth := [] }) hc ht
   have default (T : SmtType) (hT : __smtx_type_wf T = true) :=
     LogosFacts.type_default_ok (finiteSortDom M) (finiteSortDom_wf M) T hT
   refine ⟨hw.1, ?_, ?_, finiteSortDom_wf M⟩
@@ -64,7 +74,7 @@ theorem finiteSmtModel_wf [LogosFacts] {M : Model} (hc : M.constsOk = true) (ht 
     · split
       · rename_i v hk
         exact finiteValue_canonical (finiteLookup h hk)
-      · exact (default T hT).2
+      · simpa [defaultSymbol] using (default T hT).2
   · intro fid A B i hAB hi
     refine ⟨(hw.2.2.1 fid A B i hAB hi).1, ?_⟩
     have hB := type_wf_range hAB
@@ -192,7 +202,7 @@ private theorem finiteSmtModel_push (M : Model) (env : Model.Env) (x : native_St
     native_model_push (finiteSmtModel M env) x T (toVal v) =
       finiteSmtModel M ((x, T, v) :: env) := by
   have h := congrArg (fun N : SmtModel => { N with usortDom := finiteSortDom M })
-    (toSmtModelE_push M env x T v)
+    (toSmtModelE_push { M with oobSeqNth := [] } env x T v)
   exact h
 
 private theorem mapM_rel {α β : Type} {f : α → Option β} {P : α → β → Prop}
@@ -370,7 +380,9 @@ theorem evalFinite_sound [LogosFacts] (M : Model) :
     | var x T =>
       rw [toSmt_var, __smtx_model_eval.eq_def]
       simp only [finiteSmtModel, native_model_lookup, model_key, toSmtModelE, Bool.false_eq_true,
-        ↓reduceIte, show M.lookup (keyName x) (tyS T) = some v from heval]
+        ↓reduceIte]
+      change (match M.lookup (keyName x) (tyS T) with | some w => toVal w | none => _) = toVal v
+      rw [show M.lookup (keyName x) (tyS T) = some v from heval]
     | boundVar x T =>
       rw [toSmt_boundVar, __smtx_model_eval.eq_def]
       simp only [finiteSmtModel, native_model_var_lookup, toSmtModelE, ↓reduceIte,
@@ -405,8 +417,10 @@ theorem evalFinite_sound [LogosFacts] (M : Model) :
                   ((List.forall₂_map_left_iff).2 (vals ha)) (Or.inl ⟨_, _, toSmt_var f T⟩)
               · rw [toSmt_var, __smtx_model_eval.eq_def]
                 simp only [native_model_lookup, model_key, toSmtModelE, Bool.false_eq_true, ↓reduceIte]
+                change (match M.lookup (keyName f) (tyS T) with | some w => toVal w | none => _) = toVal head
                 rw [show M.lookup (keyName f) (tyS T) = some head from hf]
-              · simpa [hf, ha] using heval
+              · rw [applyAll_withoutOobSeqNth]
+                simpa [hf, ha] using heval
       | kind k =>
         have op (ho : (do let vs ← cs.toList.mapM (M.evalFinite env n); Model.combine k cs vs) = some v) :
             __smtx_model_eval (finiteSmtModel M env) (Node.app (.kind k) cs).toSmt = toVal v := by

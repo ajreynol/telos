@@ -382,6 +382,8 @@ structure Model where
   the values of selectors applied to the wrong constructor
   (`native_wrong_apply_sel_id`). -/
   others : Array (native_String × SmtType × MVal) := #[]
+  /-- The values of out-of-bounds sequence reads, grouped by sequence value. -/
+  oobSeqNth : List (MVal × List (Int × MVal)) := []
   /-- In a finite model certificate, the elements of each uninterpreted sort
   besides its default element `0`. -/
   usortElements : Std.HashMap Nat (List Nat) := {}
@@ -765,6 +767,24 @@ def combineSeq (k : Kind) (vs : List MVal) : Option MVal :=
       .bool (u.veq (.mkSeq T (seqExtract l (l.length + -(m.length : Int)) m.length)))
   | _, _ => none
 
+/-- The name and type of Logos's map for out-of-bounds `seq.nth` values. -/
+def oobSeqNthName : native_String := native_string_lit "@oob_seq_nth"
+
+def oobSeqNthType (T : SmtType) : SmtType := .Map (.Seq T) (.Map .Int T)
+
+/-- Evaluate an out-of-bounds read using the choices recorded for this model.
+An explicit interpretation of the reserved model symbol takes priority. -/
+def evalOobSeqNth (M : Model) (k : Kind) (vs : List MVal) : Option MVal :=
+  match k, vs with
+  | .SEQ_NTH, [s, .int i] => do
+    let (T, es) ← s.seqElems
+    if (0 ≤ i && i.toNat < es.length) || s.ty != .Seq T ||
+        (M.lookup oobSeqNthName (oobSeqNthType T)).isSome then none
+    else
+      let (_, entries) ← M.oobSeqNth.find? fun (seq, _) => seq.ty == .Seq T && seq.veq s
+      (entries.find? fun (j, v) => j == i && v.ty == T).map (·.2)
+  | _, _ => none
+
 /-! #### Tuples
 
 A tuple is a value of Logos's datatype `@Tuple`, with one constructor. -/
@@ -1079,7 +1099,9 @@ mutual
       | (some vs, S) =>
         match combineSeq k vs with
         | some r => (some r, S)
-        | none => ((M.divMod? k vs).getD (combine k cs vs), S)
+        | none => match M.evalOobSeqNth k vs with
+          | some r => (some r, S)
+          | none => ((M.divMod? k vs).getD (combine k cs vs), S)
     | .app (.indexed k is) cs =>
       match evList M env n cs.toList S with
       | (none, S) => (none, S)
@@ -1995,6 +2017,7 @@ def buildModelWithValues (ee : EE.EqualityEngine) (vals : Std.HashMap Nat MVal)
   let valOf (t : Node) : Option MVal := (ee.nodeIds.get? ⟨t⟩).bind fun j => vals.get? (EE.find ee j)
   -- the functions of the wrong applications of selectors: their keys
   let mut wrong : Array (String × native_String × SmtType) := #[]
+  let mut seqReads : Array (Node × Node × MVal) := #[]
   -- the constants and applications of the engine that are relevant
   for h : i in [0:ee.nodes.size] do
     if ee.isInternal[i]! then continue
@@ -2003,6 +2026,7 @@ def buildModelWithValues (ee : EE.EqualityEngine) (vals : Std.HashMap Nat MVal)
     let some v := vals.get? (EE.find ee i) | continue
     match t with
     | .var x T => b := setConst x T v b
+    | .app (.kind .SEQ_NTH) #[s, j] => seqReads := seqReads.push (s, j, v)
     | .app (.node .APPLY_SELECTOR f) #[x] =>
       -- a selector applied to another constructor: an entry of the function
       -- of its wrong applications
@@ -2071,6 +2095,16 @@ def buildModelWithValues (ee : EE.EqualityEngine) (vals : Std.HashMap Nat MVal)
     if let .var name T := x then
       if (b.model.const name T).isNone && !defined.contains x then
         if let some v := defaultValue (tyS T) then b := setConst name T v b
+  -- Equal sequence values share a table of reads.
+  for (s, j, v) in seqReads do
+    let some seq := b.model.eval s <|> valOf s | continue
+    let some (.int i) := b.model.eval j <|> valOf j | continue
+    let some (T, es) := seq.seqElems | continue
+    if (0 ≤ i && i.toNat < es.length) || seq.ty != .Seq T || v.ty != T then continue
+    let entries := ((b.model.oobSeqNth.find? (·.1.veq seq)).map (·.2)).getD []
+    let rest := b.model.oobSeqNth.filter fun (s', _) => !s'.veq seq
+    let oobSeqNth := (seq, (i, v) :: entries) :: rest
+    b := { b with model := { b.model with oobSeqNth } }
   -- (in passes: a definition may use one that comes later)
   let mut pending := defs
   for _ in [0:defs.length] do

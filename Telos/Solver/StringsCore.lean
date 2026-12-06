@@ -808,14 +808,10 @@ def coreSteps (k : Kind) (n : Nat) (m : Nat) (flip rev : Bool) (conc : Node) : M
       let R := ((List.range n).filter fun i => i != m && match A[i]! with
         | .app (.kind .EQUAL) _ => true
         | _ => false).toArray
-      -- (a predicate, or a negated one, whose atom rewrites to the other value)
-      match A[m]! with
-      | .app (.kind .EQUAL) _ => pure ()
-      | l =>
+      let src := A[m]!
+      -- A negated predicate conflicts when its atom rewrites to true.
+      if let .app (.kind .NOT) #[atom] := src then
         if conc != Node.mkFalse then continue
-        let (atom, pol) := match l with
-          | .app (.kind .NOT) #[a] => (a, false)
-          | a => (a, true)
         let (r, q) ← do
           let (r, q) ← substRw R atom
           if r.isConst then pure (r, q) else substRwEither R atom
@@ -827,45 +823,58 @@ def coreSteps (k : Kind) (n : Nat) (m : Nat) (flip rev : Bool) (conc : Node) : M
                 pure (v, compose (compose q (some (EqProof.ofRw e))) qv)
             | none => pure (r, q)
           | _ => pure (r, q)
-        if r != Node.mkBool (!pol) then continue
+        if r != Node.mkTrue then continue
         let some q := q | continue
-        let contra : EqProof := .trans (.symm (atomProof l m)) q
-        let (_, i) ← litFact (if pol then .symm contra else contra)
+        let (_, i) ← litFact (.trans (.symm (atomProof src m)) q)
         return i
-      let (t, qt) ← substRw R A[m]!
-      let pt : EqProof := match qt with
-        | some q => .trans (.symm q) (.eqTrue (.assume m))
-        | none => .eqTrue (.assume m)
-      -- `(t, true)`, then the extended rewrite of `t`, and its rewrite
-      let (c, p) ← match Preprocess.strEqualityExt t with
-        | none => pure (t, pt)
-        | some r => do
-          let q : EqProof := EqProof.ofRw r
-          let (c, q') ← rwProof r.1
-          let q := match q' with
-            | some q' => EqProof.trans q q'
-            | none => q
-          pure (c, EqProof.trans (.symm q) pt)
-      if c == Node.mkFalse then
-        -- (`(false, true)`)
-        if conc != Node.mkFalse then continue
-        let (_, i) ← litFact p
-        return i
-      let parts := match c with
-        | .app (.kind .AND) cs => cs
-        | c => #[c]
-      let rc ← rewriteC conc
-      let mut found : Option Nat := none
-      for h : i in [0:parts.size] do
-        let l := parts[i]
-        if l == conc || (← rewriteC l) == rc then
-          found := some i
-          break
-      let some k := found | continue
-      let p : EqProof := if parts.size > 1 then .andElim k p else p
-      let (F, i) ← litFact p
-      if F == conc then return i
-      return ← conclude F i conc
+      -- A positive predicate, including regex membership, may rewrite to
+      -- a conjunction. Its conjuncts are facts of the core inference.
+      for useEither in [false, true] do
+        let (t, qt) ← if useEither then substRwEither R src else substRw R src
+        let proof := atomProof src m
+        let pt : EqProof := match qt with
+          | some q => .trans (.symm q) proof
+          | none => proof
+        -- `(t, true)`, then the extended rewrite of `t`, and its rewrite
+        let (c, p) ← match Preprocess.strEqualityExt t with
+          | none => pure (t, pt)
+          | some r => do
+            let q : EqProof := EqProof.ofRw r
+            let (c, q') ← rwProof r.1
+            let q := match q' with
+              | some q' => EqProof.trans q q'
+              | none => q
+            pure (c, EqProof.trans (.symm q) pt)
+        if c == Node.mkFalse then
+          -- (`(false, true)`)
+          if conc != Node.mkFalse then continue
+          let (_, i) ← litFact p
+          return i
+        let parts := match c with
+          | .app (.kind .AND) cs => cs
+          | c => #[c]
+        let rc ← rewriteC conc
+        let mut found : Option Nat := none
+        for h : i in [0:parts.size] do
+          let l := parts[i]
+          if l == conc || (← rewriteC l) == rc then
+            found := some i
+            break
+        if let some k := found then
+          let p : EqProof := if parts.size > 1 then .andElim k p else p
+          let (F, i) ← litFact p
+          if F == conc then return i
+          return ← conclude F i conc
+        if conc == Node.mkFalse then continue
+        -- The inferred fact may use a different representative of a term
+        -- that was replaced while rewriting the premise.
+        let (target, q) ← if useEither then substRwEither R conc else substRw R conc
+        if q.isNone then continue
+        for h : i in [0:parts.size] do
+          let some eq ← sameRw target parts[i] | continue
+          let some toPart := compose q eq | continue
+          let partProof : EqProof := if parts.size > 1 then .andElim i p else p
+          return (← litFact (.trans toPart partProof)).2
     throw "no premise whose extended rewrite is the conclusion"
   if k == .decompose then
     let l ← match (A[0]? : Option Node) with
@@ -994,9 +1003,26 @@ def coreSteps (k : Kind) (n : Nat) (m : Nat) (flip rev : Bool) (conc : Node) : M
     let (C, c) ← rule .concat_lprop [.node (Node.mkBool rev)] [e, li]
     conclude C c conc R
   | .unify =>
-    let li ← lengthFact R (Node.eqNode (len ht) (len hs))
-    let (C, c) ← rule .concat_unify [.node (Node.mkBool rev)] [e, li]
-    conclude C c conc R
+    let unify (ht hs : Node) (e : Nat) : M Nat := do
+      let li ← lengthFact R (Node.eqNode (len ht) (len hs))
+      let (C, c) ← rule .concat_unify [.node (Node.mkBool rev)] [e, li]
+      conclude C c conc R
+    tryCatch (unify ht hs e) fun err => do
+      -- Substitution and rewriting can join the desired constant with the
+      -- adjacent constant. Expose the original boundary before unifying.
+      let .app (.kind .EQUAL) #[x, y] := conc | throw err
+      let some w := word? x <|> word? y | throw err
+      let l := w.length
+      let splitLeft := (word? ht).any (·.length > l)
+      let splitRight := (word? hs).any (·.length > l)
+      if l == 0 || !(splitLeft || splitRight) then throw err
+      let e₁ ← if splitRight then (·.2) <$> splice e l rev else pure e
+      let (_, _, e₂) ← eqFact (.symm (.assume e₁))
+      let (E, e₃) ← if splitLeft then splice e₂ l rev else pure ((← get).A[e₂]!, e₂)
+      let .app (.kind .EQUAL) #[t, s] := E | throw err
+      let some ht := head? t rev | throw err
+      let some hs := head? s rev | throw err
+      unify ht hs e₃
   | .eq | .sr | .extf | .ctn | .decompose | .eqRew | .bound => throw "unreachable"
 
 /-- The premises as a formula: their conjunction, or the one premise. -/

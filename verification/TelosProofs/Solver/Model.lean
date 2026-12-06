@@ -8,9 +8,10 @@ import TelosProofs.Solver.BvBlast
 
 A model (`Telos/Solver/Model.lean`) is a substitution: values for the
 constants, and tables for the functions. Its Logos model (`toSmtModel`)
-interprets a constant by its value, a function by its tables, and every other
-symbol by the default of its type. Each element of an uninterpreted sort is
-the identifier of its number.
+interprets constants and functions by their values and tables, including
+the model's map of out-of-bounds sequence reads. The remaining symbols take
+the default of their type. Each element of an uninterpreted sort is the
+identifier of its number.
 
 1. The Logos model is well formed (`toSmtModel_wf`), if the model's constants
    and tables are well typed (`constsOk`, `tablesOk`, which `satisfies`
@@ -621,13 +622,36 @@ noncomputable def tableFun (M : Model) (e : ModelId) (A B : SmtType) (i : SmtVal
     | none => __smtx_type_default B
   else __smtx_type_default B
 
+private noncomputable def seqNthDefault (T : SmtType) : SmtValue :=
+  if __smtx_type_wf T then __smtx_type_default T else .Boolean false
+
+private noncomputable def seqNthIndexMap (T : SmtType) : List (Int × MVal) → SmtMap
+  | [] => .default .Int (seqNthDefault T)
+  | (i, v) :: rest =>
+    let m := seqNthIndexMap T rest
+    if v.ty == T then upd m (.Numeral i) (toVal v) else m
+
+private noncomputable def seqNthMap (T : SmtType) : List (MVal × List (Int × MVal)) → SmtMap
+  | [] => .default (.Seq T) (.Map (seqNthIndexMap T []))
+  | (s, entries) :: rest =>
+    let m := seqNthMap T rest
+    if s.ty == .Seq T then upd m (toVal s) (.Map (seqNthIndexMap T entries)) else m
+
+noncomputable def defaultSymbol (M : Model) (name : native_String) (ty : SmtType) : SmtValue :=
+  if name == Model.oobSeqNthName && !M.oobSeqNth.isEmpty then
+    match ty with
+    | .Map (.Seq T) (.Map .Int U) =>
+      if T == U then .Map (seqNthMap T M.oobSeqNth) else __smtx_type_default ty
+    | _ => __smtx_type_default ty
+  else __smtx_type_default ty
+
 /-- **The Logos model of a model.** -/
 noncomputable def toSmtModel (M : Model) : SmtModel where
   values k :=
     if k.isVar then __smtx_type_default k.ty else
     match M.lookup k.name k.ty with
     | some v => toVal v
-    | none => __smtx_type_default k.ty
+    | none => defaultSymbol M k.name k.ty
   nativeFuns := tableFun M
   usortDom := fun _ => Set.univ
 
@@ -642,7 +666,7 @@ noncomputable def toSmtModelE (M : Model) (env : Model.Env) : SmtModel where
     else
     match M.lookup k.name k.ty with
     | some v => toVal v
-    | none => __smtx_type_default k.ty
+    | none => defaultSymbol M k.name k.ty
   nativeFuns := tableFun M
   usortDom := fun _ => Set.univ
 
@@ -687,6 +711,66 @@ theorem default_ok {T : SmtType} (h : __smtx_type_wf T = true) :
     __smtx_typeof_value (__smtx_type_default T) = T ∧
       __smtx_value_canonical (fun _ => (Set.univ : Set ModelId)) (__smtx_type_default T) = true :=
   LogosFacts.type_default_ok _ usort_dom_wf_univ T h
+
+private theorem seqNthIndexMap_ok (T : SmtType) : ∀ entries,
+    __smtx_map_canonical univ (seqNthIndexMap T entries) = true ∧
+      (__smtx_type_wf T = true → __smtx_typeof_map_value (seqNthIndexMap T entries) = .Map .Int T)
+  | [] => by
+    have hcan : __smtx_value_canonical univ (seqNthDefault T) = true := by
+      unfold seqNthDefault
+      split
+      · exact (default_ok ‹_›).2
+      · rfl
+    refine ⟨?_, fun hT => ?_⟩
+    · simpa [seqNthIndexMap, __smtx_map_canonical, __smtx_map_default_canonical,
+        __smtx_is_finite_type, __smtx_type_bounded, native_ite, native_and] using hcan
+    · simp [seqNthIndexMap, seqNthDefault, hT, __smtx_typeof_map_value, (default_ok hT).1]
+  | (i, v) :: rest => by
+    obtain ⟨hc, ht⟩ := seqNthIndexMap_ok T rest
+    by_cases hv : v.ty = T
+    · simp only [seqNthIndexMap, beq_iff_eq, hv, ↓reduceIte]
+      exact ⟨LogosFacts.map_update_canonical univ _ _ _ hc rfl (canonical_toVal v),
+        fun hT => LogosFacts.map_update_typed _ _ _ _ _ (ht hT) rfl ((typeof_toVal v).trans hv)⟩
+    · simpa [seqNthIndexMap, hv] using And.intro hc ht
+
+private theorem seqNthMap_ok (T : SmtType) : ∀ entries,
+    __smtx_map_canonical univ (seqNthMap T entries) = true ∧
+      (__smtx_type_wf T = true → __smtx_typeof_map_value (seqNthMap T entries) = Model.oobSeqNthType T)
+  | [] => by
+    obtain ⟨hc, ht⟩ := seqNthIndexMap_ok T []
+    refine ⟨?_, fun hT => ?_⟩
+    · simp [seqNthMap, __smtx_map_canonical, __smtx_map_default_canonical,
+        __smtx_is_finite_type, __smtx_type_bounded, native_ite, native_and, __smtx_value_canonical, hc]
+    · simp [seqNthMap, Model.oobSeqNthType, __smtx_typeof_map_value, __smtx_typeof_value, ht hT]
+  | (s, entries) :: rest => by
+    obtain ⟨hc, ht⟩ := seqNthMap_ok T rest
+    by_cases hs : s.ty = .Seq T
+    · obtain ⟨hc', ht'⟩ := seqNthIndexMap_ok T entries
+      simp only [seqNthMap, beq_iff_eq, hs, ↓reduceIte]
+      exact ⟨LogosFacts.map_update_canonical univ _ _ _ hc (canonical_toVal s) hc',
+        fun hT => LogosFacts.map_update_typed _ _ _ _ _ (ht hT) ((typeof_toVal s).trans hs) (ht' hT)⟩
+    · simpa [seqNthMap, hs] using And.intro hc ht
+
+private theorem defaultSymbol_ok (M : Model) (name : native_String) {T : SmtType}
+    (hT : __smtx_type_wf T = true) :
+    __smtx_typeof_value (defaultSymbol M name T) = T ∧
+      __smtx_value_canonical univ (defaultSymbol M name T) = true := by
+  unfold defaultSymbol
+  split
+  · split
+    · rename_i U V
+      split
+      · rename_i huv
+        have he : U = V := by simpa using huv
+        subst V
+        have hw : __smtx_type_wf U = true := by
+          cases U <;>
+            simp_all [__smtx_type_wf, __smtx_type_wf_component, __smtx_type_wf_rec,
+              __smtx_inhabited_type, native_and]
+        exact ⟨(seqNthMap_ok U _).2 hw, (seqNthMap_ok U _).1⟩
+      · exact default_ok hT
+    all_goals exact default_ok hT
+  · exact default_ok hT
 
 omit [LogosFacts] in
 theorem type_wf_range {A B : SmtType} (h : __smtx_type_wf (SmtType.FunType A B) = true) :
@@ -752,14 +836,14 @@ theorem toSmtModel_wf {M : Model} (hc : M.constsOk = true) (ht : M.tablesOk = tr
     · split
       · rename_i v hk
         rw [typeof_toVal]; exact lookup_ty hc hk
-      · exact (default_ok hT).1
+      · exact (defaultSymbol_ok M s hT).1
   · intro isVar s T hT
     simp only [toSmtModel]
     split
     · exact (default_ok hT).2
     · split
       · exact canonical_toVal _
-      · exact (default_ok hT).2
+      · exact (defaultSymbol_ok M s hT).2
   · intro fid A B i hAB _
     have hB := type_wf_range hAB
     unfold native_eval_fun_apply
@@ -3460,6 +3544,123 @@ theorem seq_nth_eq (T : SmtType) : ∀ (l : List MVal) (i : Int) (d : SmtValue) 
         simpa using h
       · exact hne
 
+omit [LogosFacts] in
+private theorem seq_nth_oob (T : SmtType) (l : List MVal) (i : Int) (d : SmtValue)
+    (h : i < 0 ∨ (l.length : Int) ≤ i) :
+    __smtx_seq_value_nth (native_pack_seq T (l.map toVal)) i d = d := by
+  induction l generalizing i with
+  | nil => rfl
+  | cons a l ih =>
+    have hi : i ≠ 0 := by simp at h; omega
+    simp only [List.map_cons, native_pack_seq]
+    rw [__smtx_seq_value_nth]
+    · apply ih
+      simp [native_zplus, native_zneg] at h ⊢
+      omega
+    · exact hi
+
+private theorem seqNthIndexMap_lookup (T : SmtType) (i : Int) (r : MVal) :
+    ∀ entries : List (Int × MVal),
+      (entries.find? fun (j, v) => j == i && v.ty == T).map (·.2) = some r →
+      __smtx_map_lookup (seqNthIndexMap T entries) (.Numeral i) = toVal r
+  | [], h => by simp at h
+  | (j, v) :: rest, h => by
+    by_cases ht : v.ty = T
+    · simp only [seqNthIndexMap, beq_iff_eq, ht, ↓reduceIte]
+      have hc := (seqNthIndexMap_ok T rest).1
+      by_cases hi : j = i
+      · subst j
+        simp [ht] at h
+        subst r
+        exact LogosFacts.map_lookup_update_same univ _ _ _ hc
+      · rw [LogosFacts.map_lookup_update_other univ _ _ _ _ hc (by simp [native_veq, hi])]
+        exact seqNthIndexMap_lookup T i r rest (by simpa [List.find?_cons, hi] using h)
+    · simp only [seqNthIndexMap, beq_iff_eq, ht, ↓reduceIte]
+      exact seqNthIndexMap_lookup T i r rest (by simpa [List.find?_cons, ht] using h)
+
+private theorem seqNthMap_lookup (T : SmtType) (s : MVal) {p : MVal × List (Int × MVal)} :
+    ∀ entries : List (MVal × List (Int × MVal)),
+      (entries.find? fun (w, _) => w.ty == .Seq T && w.veq s) = some p →
+      __smtx_map_lookup (seqNthMap T entries) (toVal s) = .Map (seqNthIndexMap T p.2)
+  | [], h => by simp at h
+  | (w, indexes) :: rest, h => by
+    by_cases ht : w.ty = .Seq T
+    · simp only [seqNthMap, beq_iff_eq, ht, ↓reduceIte]
+      have hc := (seqNthMap_ok T rest).1
+      by_cases hw : w.veq s = true
+      · simp [ht, hw] at h
+        subst p
+        rw [← (veq_iff _ _).1 hw]
+        exact LogosFacts.map_lookup_update_same univ _ _ _ hc
+      · rw [LogosFacts.map_lookup_update_other univ _ _ _ _ hc (by simp [veq_toVal, hw])]
+        exact seqNthMap_lookup T s rest (by simpa [List.find?_cons, hw] using h)
+    · simp only [seqNthMap, beq_iff_eq, ht, ↓reduceIte]
+      exact seqNthMap_lookup T s rest (by simpa [List.find?_cons, ht] using h)
+
+private theorem evalOobSeqNth_sound (M : Model) {k : Kind} {cs : Array Node} {vs : List MVal} {r : MVal}
+    (hv : Vals M env cs.toList vs) (h : M.evalOobSeqNth k vs = some r) :
+    __smtx_model_eval (toSmtModelE M env) (Node.app (.kind k) cs).toSmt = toVal r := by
+  unfold Model.evalOobSeqNth at h
+  split at h
+  · rename_i s i
+    have hs : cs.size = 2 := by simpa using hv.length_eq
+    rw [toList_two hs] at hv
+    obtain ⟨h0, hv⟩ := List.forall₂_cons.1 hv
+    obtain ⟨h1, -⟩ := List.forall₂_cons.1 hv
+    cases hseq : s.seqElems with
+    | none => simp [hseq] at h
+    | some pair =>
+      rcases pair with ⟨T, es⟩
+      rw [hseq] at h
+      revert h
+      let P := (0 ≤ i && i.toNat < es.length) || s.ty != .Seq T ||
+        (M.lookup Model.oobSeqNthName (Model.oobSeqNthType T)).isSome
+      change (if P then none else _) = some r → _
+      intro h
+      split at h
+      · cases h
+      · rename_i hguards
+        have ht : s.ty = .Seq T := by
+          by_contra hn
+          exact hguards (by simp [P, hn])
+        have hnone : M.lookup Model.oobSeqNthName (Model.oobSeqNthType T) = none := by
+          cases hlookup : M.lookup Model.oobSeqNthName (Model.oobSeqNthType T)
+          · rfl
+          · exact (hguards (by simp [P, hlookup])).elim
+        have hbound : i < 0 ∨ (es.length : Int) ≤ i := by
+          by_cases hi : 0 ≤ i
+          · right
+            by_contra hn
+            have hi' : i.toNat < es.length := by omega
+            exact hguards (by simp [P, hi, hi'])
+          · left; omega
+        change ((M.oobSeqNth.find? fun (w, _) => w.ty == .Seq T && w.veq s).bind fun p =>
+          (p.2.find? fun (j, v) => j == i && v.ty == T).map (·.2)) = some r at h
+        simp only [Option.bind_eq_some_iff, Prod.exists] at h
+        obtain ⟨w, entries, hseqs, hentry⟩ := h
+        have hnotEmpty : M.oobSeqNth.isEmpty = false := by
+          cases he : M.oobSeqNth with
+          | nil => simp [he] at hseqs
+          | cons => rfl
+        have hmap : native_model_lookup (toSmtModelE M env) native_oob_seq_nth_id (Model.oobSeqNthType T)
+            = .Map (seqNthMap T M.oobSeqNth) := by
+          rw [← show Model.oobSeqNthName = native_oob_seq_nth_id from rfl]
+          simp only [native_model_lookup, model_key, toSmtModelE, Bool.false_eq_true, ↓reduceIte, hnone]
+          simp [defaultSymbol, hnotEmpty, Model.oobSeqNthType]
+        have hst : __smtx_typeof_seq_value (native_pack_seq T (es.map toVal)) = .Seq T := by
+          have hh := typeof_toVal s
+          rw [toVal_seqElems hseq] at hh
+          exact hh.trans ht
+        rw [toSmt_bin (op := UserOp.seq_nth) rfl hs, show ∀ x y, __eo_to_smt (Term.Apply (Term.Apply (Term.UOp UserOp.seq_nth) x) y)
+          = SmtTerm.seq_nth (__eo_to_smt x) (__eo_to_smt y) from fun _ _ => rfl, __smtx_model_eval.eq_def]
+        simp only; rw [← Node.toSmt, ← Node.toSmt, h0, h1, toVal_seqElems hseq]
+        simp only [toVal, __smtx_seq_nth, hst, __smtx_seq_nth_wrong]
+        rw [seq_nth_oob _ _ _ _ hbound, ← Model.oobSeqNthType, hmap]
+        simp only [__smtx_map_select]
+        rw [← toVal_seqElems hseq, seqNthMap_lookup T s _ hseqs]
+        exact seqNthIndexMap_lookup T i r entries hentry
+  · cases h
+
 theorem evList_sound (M : Model) (n : Nat) (IH : EvOk M n) : ∀ (l : List Node) (S : Model.Memo),
     MemoOk M env S → MemoOk M env (M.evList env n l S).2 ∧ ∀ vs, (M.evList env n l S).1 = some vs → Vals M env l vs
   | [], S, hS => by
@@ -3875,16 +4076,20 @@ theorem evNode_sound (M : Model) (n : Nat) (IH : EvOk M n) (t : Node) (S : Model
       | some r =>
         exact ⟨hS1, fun v h => by cases h; exact combineSeq_sound _ (hv1 vs rfl) hq⟩
       | none =>
-        refine ⟨hS1, fun v h => ?_⟩
-        dsimp only at h
-        cases hd : M.divMod? k vs with
+        cases hq' : M.evalOobSeqNth k vs with
+        | some r =>
+          exact ⟨hS1, fun v h => by cases h; exact evalOobSeqNth_sound M (hv1 vs rfl) hq'⟩
         | none =>
-          rw [hd] at h
-          exact combine_sound M (hv1 vs rfl) h
-        | some o =>
-          rw [hd] at h
-          simp only [Option.getD_some] at h
-          exact divMod_sound M (hv1 vs rfl) (by rw [hd, h])
+          refine ⟨hS1, fun v h => ?_⟩
+          dsimp only at h
+          cases hd : M.divMod? k vs with
+          | none =>
+            rw [hd] at h
+            exact combine_sound M (hv1 vs rfl) h
+          | some o =>
+            rw [hd] at h
+            simp only [Option.getD_some] at h
+            exact divMod_sound M (hv1 vs rfl) (by rw [hd, h])
   · rename_i k is cs
     obtain ⟨hS1, hv1⟩ := evList_sound M n IH cs.toList S hS
     rcases e1 : M.evList env n cs.toList S with ⟨r1, S1⟩
