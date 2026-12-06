@@ -199,6 +199,8 @@ structure Config where
   mbqi : Option (Mbqi.Query → Mbqi.Answer) := none
   /-- The SAT solver's decision mode. -/
   decision : Decision.Mode := .internal
+  /-- Resources available to this pass (`none` is unlimited). -/
+  resourceLimit : Option Nat := none
   /-- The declared constants, by their order of declaration (cvc5's node ids). -/
   declOrder : Std.HashMap String Nat := {}
   /-- cvc5's node ids, approximated (`NodeOrder`), for the rewriter. -/
@@ -359,6 +361,9 @@ inductive SharedUndo where
   deriving Inhabited
 
 structure State where
+  /-- Solver resources spent, across all SAT levels and restarts. -/
+  resourcesUsed : Nat := 0
+  resourceOut : Bool := false
   /-- The SAT solver is searching (MiniSat's `minisat_busy`): the clauses of a
   lemma are queued, and its unit clauses are not assigned yet. -/
   satBusy : Bool := false
@@ -564,6 +569,15 @@ the theory too, with the polarity of the literal (`ensureLemmaAtoms`). -/
   pcache : EE.ProofCache := {}
 
 abbrev EngineM := ReaderT Config (StateM State)
+
+/-- Charge one SAT search iteration or one round of theory checking. -/
+def spendResource : EngineM Bool := do
+  let some limit := (← read).resourceLimit | return true
+  if (← get).resourcesUsed ≥ limit then
+    modify fun s => { s with resourceOut := true }
+    return false
+  modify fun s => { s with resourcesUsed := s.resourcesUsed + 1 }
+  return true
 
 /-- Run a computation with the engine's proof cache (taken out of the state
 meanwhile, so that it is updated in place). -/
@@ -2987,6 +3001,7 @@ def check (e : Effort) (assignment : Array Sat.LBool := #[]) : EngineM Unit := d
   repeat
     let s ← get
     if !s.factsAsserted || s.inConflict || s.lemmasAdded then break
+    if !(← spendResource) then return
     modify fun s => { s with factsAsserted := false }
     for T in (← read).theories do
       if T.hasCheck then
@@ -3099,6 +3114,7 @@ def solve (lits : List Node) : EngineM Answer := do
   let mut effort := Effort.standard
   repeat
     check effort
+    if (← get).resourceOut then return .unknown
     if (← get).theoryConflict then return .unsat
     match ← satPropagate with
     | .conflict => return .unsat
@@ -3228,6 +3244,8 @@ def replay (c : Config) (inputs : List Input) : Array Event × Nat :=
 structure Result where
   answer : Answer
   events : Array Event
+  /-- Resources spent by the engine-only pass, for a later SAT retry. -/
+  resourcesUsed : Nat := 0
   /-- Why the answer is `unknown` (`Telos/Solver/Unknown.lean`). -/
   why : Option Unknown := none
   /-- Why a `sat` answer rests on the model check alone (a part of cvc5 a
@@ -3330,6 +3348,7 @@ def Pending.event (k : Nat) (exp : Array Node) : Pending → Event
 /-- Why the engine alone answered `unknown`, if it did. -/
 def incompleteOf (a : Answer) (s : State) : Option Unknown :=
   if a != .unknown then none
+  else if s.resourceOut then some .resourceOut
   else if s.lemmaSent then some .needsSat
   else some (.notPorted s!"the engine alone does not solve {", ".intercalate (s.used.toList.map (·.name))}")
 
@@ -3341,7 +3360,7 @@ def run (c : Config) (lits : List Node) : Result :=
   let c := { c with defer := true }
   let (a, s) := ((solve lits).run c).run {}
   if a != .unsat then { answer := a, events := s.events, ee := s.ee, asserted := s.asserted,
-                         why := incompleteOf a s } else
+                         resourcesUsed := s.resourcesUsed, why := incompleteOf a s } else
   match s.pending with
   | some p =>
     match certifyV lits s.ee p with

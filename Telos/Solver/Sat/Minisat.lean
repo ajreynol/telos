@@ -67,6 +67,8 @@ inductive Effort where
 
 /-- What MiniSat asks of the theories (cvc5's `TheoryProxy`). -/
 class TheoryProxy (m : Type → Type) where
+  /-- Reserve one search iteration. False stops the solve. -/
+  spendSearchStep [Pure m] : m Bool := pure true
   /-- Check the literals asserted so far. -/
   theoryCheck : Effort → m Unit
   /-- The literals the theories propagate. -/
@@ -132,6 +134,8 @@ structure Solver where
   lemmasRemovable : Array Bool := #[]
   recheck : Bool := false
   theoryConflict : Bool := false
+  /-- A theory check ran out of resources during propagation. -/
+  resourceOut : Bool := false
   busy : Bool := false
   model : Array LBool := #[]
   -- parameters (cvc5's defaults)
@@ -688,6 +692,7 @@ def propagateCore (type : CheckType) : m CRef := do
     if confl != CRef.undef then return confl
   if type == .final then
     TheoryProxy.theoryCheck .full
+    if (← st).resourceOut then return CRef.undef
     propagateTheory
     if !(← st).lemmas.isEmpty then
       upd fun s => { s with recheck := true }
@@ -700,6 +705,7 @@ def propagateCore (type : CheckType) : m CRef := do
     confl ← propagateBool
     if confl == CRef.undef && type != .withoutTheory then
       TheoryProxy.theoryCheck .standard
+      if (← st).resourceOut then return CRef.undef
       propagateTheory
       if !(← st).lemmas.isEmpty then confl ← updateLemmas
     else if !(← st).lemmas.isEmpty then
@@ -867,6 +873,7 @@ inductive Result where
   | sat
   | unsat
   | unknown
+  | resourceOut
   deriving BEq, Inhabited, Repr
 
 /-- `search`: until a model, a refutation, or `nofConflicts` conflicts (a
@@ -875,7 +882,9 @@ partial def search (nofConflicts : Nat) : m Result := do
   let mut conflictC := 0
   let mut checkType := CheckType.withTheory
   repeat
+    if !(← TheoryProxy.spendSearchStep) then return .resourceOut
     let confl ← propagate checkType
+    if (← st).resourceOut then return .resourceOut
     if confl != CRef.undef then
       upd fun s => { s with conflicts := s.conflicts + 1 }
       conflictC := conflictC + 1
@@ -951,7 +960,7 @@ partial def solve : m Result := do
   upd fun s =>
     let ml := s.clausesPersistent.size.toFloat * s.learntsizeFactor
     { s with maxLearnts := ml, learntsizeAdjustConfl := s.learntsizeAdjustStartConfl.toFloat,
-             learntsizeAdjustCnt := s.learntsizeAdjustStartConfl, model := #[] }
+             learntsizeAdjustCnt := s.learntsizeAdjustStartConfl, model := #[], resourceOut := false }
   let wasBusy := (← st).busy
   upd fun s => { s with busy := true }
   let mut restarts := 0

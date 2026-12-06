@@ -7,6 +7,7 @@ Every `unknown` of the solver carries an `Unknown`, which says whether it is
 not:
 - a part of cvc5 that telos does not port, so that cvc5 would decide the
   benchmark (`notPorted`);
+- a solver run that used its resource budget (`resourceOut`);
 - a certificate that did not check: a `sat` whose model does not satisfy the
   input (`modelFalse`, a bug of the solver or of the model builder;
   `modelNotEvaluated`, a gap of the model evaluator), or an `unsat` whose
@@ -66,6 +67,8 @@ inductive Unknown where
   | notPorted (what : String)
   /-- The engine alone stopped at a lemma: the SAT solver is needed (retried). -/
   | needsSat
+  /-- The next solver step would exceed the resource budget. -/
+  | resourceOut
   /-- A `sat` whose model makes an assertion false. -/
   | modelFalse (detail : String)
   /-- A `sat` whose model the evaluator cannot evaluate. -/
@@ -90,6 +93,7 @@ def code : Unknown → String
   | .intentional .. => "intentional"
   | .notPorted _ => "not-ported"
   | .needsSat => "needs-sat"
+  | .resourceOut => "resource-out"
   | .modelFalse _ => "cert-sat/model-false"
   | .modelNotEvaluated _ => "cert-sat/not-evaluated"
   | .missingProof _ => "cert-unsat/missing-proof"
@@ -102,6 +106,7 @@ def detail : Unknown → String
   | .intentional T id => s!"{T} declared the model incomplete ({id.name}), as cvc5 does"
   | .notPorted w => w
   | .needsSat => "the engine alone stopped at a lemma"
+  | .resourceOut => "Telos ran out of resources"
   | .modelFalse d | .modelNotEvaluated d | .badJustification d | .certBroken d
   | .unsupported d | .internal d => d
   | .missingProof ls => s!"the refutation needs clauses with no certificate, of: {", ".intercalate ls}"
@@ -116,6 +121,10 @@ def isIntentional : Unknown → Bool
 /-- A certificate that did not check (of a `sat` or an `unsat`). -/
 def isCertFailure : Unknown → Bool
   | .modelFalse _ | .modelNotEvaluated _ | .missingProof _ | .badJustification _ | .certBroken _ => true
+  | _ => false
+
+def isResourceOut : Unknown → Bool
+  | .resourceOut => true
   | _ => false
 
 end Unknown

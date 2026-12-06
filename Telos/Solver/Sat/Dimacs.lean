@@ -71,6 +71,6 @@ def solveDimacs (text : String) : Except String String := do
       if s.model[i + 2]! == LBool.tt then v else -v
     return "sat\nv " ++ " ".intercalate (lits.map toString) ++ " 0"
   | .unsat => return "unsat"
-  | .unknown => return "unknown"
+  | .unknown | .resourceOut => return "unknown"
 
 end Telos.Sat

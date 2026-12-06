@@ -114,13 +114,19 @@ Every `unknown` of `telos --solve` says why, with a code (`Telos/Solver/Unknown.
   (cvc5's `IncompleteId`s, such as nonlinear arithmetic's `ARITH_NL`);
 - `not-ported`: a part of cvc5 that telos does not port, on which cvc5 would
   decide;
+- `resource-out`: the solver reached its deterministic search budget;
 - `cert-sat/model-false` (a bug), `cert-sat/not-evaluated` (a gap): the model
   does not make the input true;
 - `cert-unsat/missing-proof` (a lemma the refutation needs has no certificate
   yet), `cert-unsat/bad-justification`, `cert-unsat/broken` (bugs);
 - `unsupported`, `internal`.
 
-The goal is that only `intentional` remains on the inputs telos supports.
+Use `--rlimit=N` or `(set-option :rlimit N)` to cap search in SAT iterations
+and theory rounds. In Lean, pass `{ rlimit := N }` as the `Preprocess.UserOptions`
+argument to `Telos.Frontend.solve` or `solveAnswer`. Zero is unlimited. Telos
+solves one query per script and honors the tighter enabled limit when
+`--rlimit-per` is also set. Preprocessing and certificate checking are outside
+the search budget.
 
 ## Layout
 

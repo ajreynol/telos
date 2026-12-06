@@ -60,12 +60,11 @@ def RunOutput.note (o : RunOutput) (s : String) : RunOutput := { o with err := o
 def RunOutput.error (o : RunOutput) (e : String) : RunOutput :=
   { o with out := o.out.push s!"(error \"{e.replace "\"" "\"\""}\")", failed := true }
 
-/-- The value of `:reason-unknown`, as cvc5's (`incomplete` when a theory
-declared its incompleteness or a part of cvc5 is not ported, `other`
-otherwise). -/
+/-- The SMT-LIB value of `:reason-unknown`. -/
 def reasonUnknown (r : Solver.Result) : String :=
   match r.why with
   | some (.intentional ..) | some (.notPorted _) | some (.unsupported _) => "incomplete"
+  | some .resourceOut => "resourceout"
   | _ => "other"
 
 /-- **Run a script**, as cvc5 runs one. -/

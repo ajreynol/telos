@@ -177,6 +177,12 @@ def apply (ss : Array Setting) (a : Applied := {}) : Except String Applied := do
       | "strings-fmf" => pure { a with pp := { a.pp with stringsFmf := b } }
       | "finite-model-find" => pure { a with pp := { a.pp with finiteModelFind := b } }
       | "mbqi" => pure { a with pp := { a.pp with mbqi := b } }
+      | "rlimit" => match st.value.toNat? with
+        | some n => pure { a with pp := { a.pp with rlimit := n } }
+        | none => .error s!"invalid resource limit: {st.value}"
+      | "rlimit-per" => match st.value.toNat? with
+        | some n => pure { a with pp := { a.pp with rlimitPer := n } }
+        | none => .error s!"invalid per-query resource limit: {st.value}"
       | "produce-models" => pure { a with produceModels := some b }
       | "produce-proofs" => pure { a with produceProofs := some b }
       | "dump-models" => pure { a with dumpModels := some b }

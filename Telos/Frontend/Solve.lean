@@ -334,6 +334,7 @@ def solveScriptWith {α : Type} (finish : PreparedAssertions → Solver.Result �
                                 finiteModelFind := u.finiteModelFind,
                                 mbqi := Option.guard (fun _ => u.mbqi) checkMbqiQuery,
                                 decision := Solver.decisionModeOf (sc.logic.getD "ALL") (u.decision <|> sc.decision),
+                                resourceLimit := u.resourceLimit,
                                 declOrder := (sc.symbols.flatMap (·.names)).zipIdx.foldl
                                   (fun m (x, i) => m.insert x i) {} }
   let r ← if useSat cfg out viaSat then pure (Solver.runSat cfg out) else do
@@ -341,8 +342,8 @@ def solveScriptWith {α : Type} (finish : PreparedAssertions → Solver.Result �
     let r := Solver.run cfg lits
     -- the engine alone stops at a lemma (`unknown`, with nothing uncertified):
     -- the SAT solver is then needed
-    pure (if r.answer == .unknown && !(r.why.any Solver.Unknown.isCertFailure) then
-      Solver.runSat cfg out else r)
+    pure (if r.answer == .unknown && !(r.why.any fun w => w.isCertFailure || w.isResourceOut) then
+      Solver.runSat { cfg with resourceLimit := cfg.resourceLimit.map (· - r.resourcesUsed) } out else r)
   -- a `sat` stands only if its model satisfies the input assertions
   let r := if r.answer != .sat then r else
     let M := answerModel r as pre u.finiteModelFind

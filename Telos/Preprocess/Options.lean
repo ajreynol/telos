@@ -163,10 +163,21 @@ structure UserOptions where
   finiteModelFind : Bool := false
   /-- Use model-based quantifier instantiation at last call. -/
   mbqi : Bool := false
+  /-- Solver resource limit, in SAT search iterations and theory rounds. Zero is unlimited. -/
+  rlimit : Nat := 0
+  /-- Per-query resource limit. Zero is unlimited. -/
+  rlimitPer : Nat := 0
   /-- `--trace-events`: each theory-engine event printed to standard error as
   it happens (for debugging a run that does not end). -/
   traceEvents : Bool := false
   deriving Repr
+
+/-- Use the tighter of the enabled limits for the script's query. -/
+def UserOptions.resourceLimit (u : UserOptions) : Option Nat :=
+  match u.rlimit, u.rlimitPer with
+  | 0, 0 => none
+  | n, 0 | 0, n => some n
+  | n, m => some (min n m)
 
 /-- The options the preprocessor runs with. -/
 structure PPOptions where

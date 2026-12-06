@@ -65,7 +65,7 @@ def satCheck (e : Effort) (assignment : Array LBool) : EngineM Unit := do
         if e == .full then e := .standard
   flushLemmas
   check e assignment
-  flushLemmas
+  if !(← get).resourceOut then flushLemmas
 
 /-- Where a clause given to the SAT solver comes from. -/
 inductive BaseTag where
@@ -241,10 +241,11 @@ def flushOps : PropM Unit := do
 def onEngineF (x : EngineM α) : PropM α := do
   let a ← onEngine do
     let a ← x
-    flushLemmas
-    flushBv
+    unless (← get).resourceOut do
+      flushLemmas
+      flushBv
     return a
-  flushOps
+  unless (← getThe PropState).eng.resourceOut do flushOps
   return a
 
 def toEffort : Sat.Effort → Effort
@@ -377,13 +378,19 @@ partial def bintDecision : PropM (Option Lit) := do
   return none
 
 instance : TheoryProxy PropM where
+  spendSearchStep := do
+    if (← read).resourceLimit.isNone then return true
+    onEngine spendResource
   theoryCheck e := do
     if e matches .full then
       noteCeVals
       if (← read).finiteModelFind then noteUfCardBounds
     let sat ← getThe Sat.Solver
     let assignment := if e matches .full then sat.assigns else #[]
-    onEngineF (satCheck (toEffort e) assignment)
+    let exhausted ← onEngineF do
+      satCheck (toEffort e) assignment
+      return (← get).resourceOut
+    if exhausted then modifyThe Sat.Solver fun s => { s with resourceOut := true }
   theoryPropagate := do
     let lits ← onEngine (modifyGet fun s => (s.propagated, { s with propagated := #[] }))
     lits.mapM satLit
@@ -768,6 +775,7 @@ def runSat (c : Config) (formulas : List Node) : Result :=
     | none => { answer := .unknown, events := e.events,
                 why := some (.internal "a clause of the SAT solver's refutation has no literals of terms") }
   | .unknown => { answer := .unknown, events := e.events, why := some (.internal "the SAT solver stopped") }
+  | .resourceOut => { answer := .unknown, events := e.events, why := some .resourceOut }
 
 end Telos.Solver
 
