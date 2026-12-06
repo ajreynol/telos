@@ -15,8 +15,6 @@ DIR is cvc5's `test/regress/cli` (default: the one recorded in the list).
 - have a single query: exactly one `check-sat`, with no `check-sat-assuming`,
   `push`, `pop`, `reset`, nor another command that is a query (`get-abduct`,
   `get-interpolant`, `get-qe`, SyGuS, …);
-- use no bit-vectors (by the symbols of the input, not by its logic: an input
-  in `QF_AUFBV` that has no bit-vectors is kept);
 - state their answer, `sat` or `unsat`: a single `; EXPECT:`, else a
   `(set-info :status …)` (not cvc5's answer: cvc5 should solve all of them);
 - run in cvc5's safe mode: are not left out of a safe build by cvc5's
@@ -152,14 +150,6 @@ def commands(toks):
     return out
 
 
-def bv(toks):
-    for t in toks:
-        if t in ("BitVec", "bv2nat", "int2bv", "nat2bv", "ubv_to_int", "sbv_to_int",
-                 "int_to_bv", "bv2int") or t.startswith(("#x", "#b")) or re.fullmatch(r"bv\d+", t):
-            return True
-    return False
-
-
 def expected(s):
     """The answer of the single query that the file states: `EXPECT`, else `:status`."""
     exp = [e for e in re.findall(r"^[;%] *EXPECT: *(\S+)", s, re.M) if e in ("sat", "unsat", "unknown")]
@@ -205,8 +195,6 @@ def candidates(base):
             cmds = commands(toks)
             if cmds.count("check-sat") != 1 or any(c not in COMMANDS for c in cmds):
                 why["not a single query"] += 1
-            elif bv(toks):
-                why["bit-vectors"] += 1
             elif set(re.findall(r"^; REQUIRES:\s*(\S+)", text, re.M)) & NOT_SAFE:
                 why["not in a safe build (REQUIRES)"] += 1
             elif expected(text) not in ("sat", "unsat"):
@@ -322,7 +310,8 @@ def do_run(a):
     old = read_record()
     if a.update and not a.filter:
         RECORD.write_text(f"# timeout {a.timeout}\n# file\tresult\tseconds\tmessage\n" + "".join(
-            f"{f}\t{g[0]}\t{g[1]:.1f}\t{g[2][:300]}\n" for f, g in sorted(new.items())))
+            f"{f}\t{g[0]}\t{g[1]:.1f}\t{g[2][:300]}".rstrip("\t") + "\n"
+            for f, g in sorted(new.items())))
     report(rows, {f: (g[0], g[1], g[2]) for f, g in new.items()}, a.show)
     changed = [(f, old[f][0], new[f][0]) for f in new if f in old and old[f][0] != new[f][0]]
     if old:
