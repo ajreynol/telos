@@ -136,7 +136,7 @@ regress0/bv/bv-card-conflict.smt2	solved	0.0	unsat
 regress0/bv/bv-missing-dsl-rew.smt2	solved	0.0	unsat
 regress0/bv/bv-options4.smt2	solved	0.2	unsat
 regress0/bv/bv-term-small-rw-228.smt2	solved	0.0	unsat
-regress0/bv/bv2nat-ground-c.smt2	not-ported	0.0	telos: unknown [not-ported] the engine treats (ubv_to_int a) as uninterpreted (not ported)
+regress0/bv/bv2nat-ground-c.smt2	solved	0.0	unsat
 regress0/bv/bvmul-pow2-only.smt2	solved	0.0	sat
 regress0/bv/bvproof2.smt2	solved	0.0	unsat
 regress0/bv/bvproof3.smt2 --bitblast=eager	unsupported/option	0.0	telos: option: telos does not implement the option --bitblast=eager
@@ -276,7 +276,7 @@ regress0/bv/issue3621.smt2	solved	0.0	sat
 regress0/bv/issue5396.smt2	not-ported	0.0	telos: unknown [not-ported] not solved: THEORY_BV
 regress0/bv/issue8240-rewrite-bvnot.smt2	solved	0.0	sat
 regress0/bv/issue9415-bv2nat.smt2	solved	0.0	unsat
-regress0/bv/le-elim-conv.smt2	not-ported	0.0	telos: unknown [not-ported] the engine treats (ubv_to_int a) as uninterpreted (not ported)
+regress0/bv/le-elim-conv.smt2	solved	0.0	sat
 regress0/bv/macro-rewrites.smt2	solved	0.0	unsat
 regress0/bv/mul-neg-unsat.smt2	solved	0.0	unsat
 regress0/bv/mul-negpow2.smt2	solved	0.0	unsat
@@ -381,7 +381,7 @@ regress0/get-value-reals-ints.smt2	solved	0.0	sat
 regress0/get-value-reals.smt2	solved	0.0	sat
 regress0/incomplete-fun-value-first.smt2 --produce-models	solved	0.0	sat
 regress0/incomplete-fun-value.smt2 --produce-models	solved	0.0	sat
-regress0/int2bv2nat-rew-type.smt2	not-ported	0.0	telos: unknown [not-ported] the engine treats ((_ int_to_bv 10) (ubv_to_int x)) as uninterpreted (not ported)
+regress0/int2bv2nat-rew-type.smt2	solved	0.0	sat
 regress0/issue1063-overloading-dt-cons.smt2	solved	0.0	sat
 regress0/issue1063-overloading-dt-fun.smt2	unsupported/other	0.0	telos: the assertion is not a well-typed formula: (cons (cons 0))
 regress0/issue1063-overloading-dt-sel.smt2	solved	0.0	sat
@@ -1612,7 +1612,7 @@ regress1/sym/sym6.smt2	solved	0.0	sat
 regress1/sym/sym7-uf.smt2	solved	0.0	sat
 regress1/trim.cvc.smt2 --finite-model-find	unsupported/option	0.0	telos: option: telos does not implement the option --finite-model-find=true
 regress1/ubv-sbv-sat.smt2	not-ported	0.0	telos: unknown [not-ported] the engine treats (sbv_to_int y) as uninterpreted (not ported)
-regress1/ubv-sbv-unsat.smt2	not-ported	0.0	telos: unknown [not-ported] not solved: THEORY_BV
+regress1/ubv-sbv-unsat.smt2	solved	0.0	unsat
 regress1/uf2.smt2	solved	0.1	unsat
 regress1/uflia/FIREFLY_luke_1b_e2_3049_e7_1173.ec.minimized.smt2	solved	0.1	sat
 regress1/uflia/microwave21.ec.minimized.smt2	solved	0.4	unsat

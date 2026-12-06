@@ -72,6 +72,61 @@ inductive StaticProc where
   | arithRed (t : Node)
   /-- `true` to the range constraint on `(ubv_to_int b)`, by `ubv_to_int_range`. -/
   | ubvRange (b : Node) (w : Nat)
+  /-- `(sbv_to_int b)` to its sign test, by `uf-sbv-to-int-elim`. -/
+  | sbvElim (b : Node) (w : Nat)
+  /-- A lower bound on `(ubv_to_int b)` as an unsigned BV comparison. -/
+  | ubvGeq (b : Node) (c : Int) (w : Nat)
+
+namespace SbvElim
+
+open Node
+
+def rhs (b : Node) (w : Nat) : Node :=
+  let i : Int := (w : Int) - 1
+  let sign := mkIndexedNode .BITVECTOR_EXTRACT #[i, i] #[b]
+  let zero := mkIndexedNode .INT_TO_BITVECTOR #[1] #[.const (.integer 0)]
+  let unsigned := mkNode .BITVECTOR_UBV_TO_INT #[b]
+  mkNode .ITE #[eqNode sign zero, unsigned, mkNode .SUB #[unsigned, .const (.integer (2 ^ w))]]
+
+def indexExpr (b : Node) : Node :=
+  mkNode .SUB #[mkNode .BITVECTOR_SIZE #[b], .const (.integer 1)]
+
+def boundExpr (b : Node) : Node :=
+  mkNode .POW2 #[mkNode .BITVECTOR_SIZE #[b]]
+
+def cmds (b : Node) (w : Nat) : CCmdList :=
+  .cons (.step .evaluate (.cons (indexExpr b).toEo .nil) .nil) <|
+  .cons (.step .symm .nil (.cons 0 .nil)) <|
+  .cons (.step .evaluate (.cons (boundExpr b).toEo .nil) .nil) <|
+  .cons (.step .symm .nil (.cons 0 .nil)) <|
+  .cons (.step .uf_sbv_to_int_elim
+    (.cons b.toEo (.cons (.Numeral ((w : Int) - 1)) (.cons (.Numeral (2 ^ w)) .nil)))
+    (.cons 2 (.cons 0 .nil))) .nil
+
+end SbvElim
+
+namespace UbvGeq
+
+open Node
+
+def lhs (b : Node) (c : Int) : Node :=
+  mkNode .GEQ #[mkNode .BITVECTOR_UBV_TO_INT #[b], .const (.integer c)]
+
+def rhs (b : Node) (c : Int) (w : Nat) : Node :=
+  let k := Node.const (.integer c)
+  let width := Node.const (.integer w)
+  let high := mkNode .GEQ #[k, mkNode .POW2 #[width]]
+  let low := mkNode .LT #[k, .const (.integer 0)]
+  let bv := mkNode .BITVECTOR_UGE #[b, mkIndexedNode .INT_TO_BITVECTOR #[(w : Int)] #[k]]
+  iteNode high mkFalse (iteNode low mkTrue bv)
+
+def cmds (b : Node) (c : Int) (w : Nat) : CCmdList :=
+  .cons (.step .evaluate (.cons (mkNode .BITVECTOR_SIZE #[b]).toEo .nil) .nil) <|
+  .cons (.step .symm .nil (.cons 0 .nil)) <|
+  .cons (.step .uf_bv2nat_geq_elim (.cons b.toEo (.cons (.Numeral c) (.cons (.Numeral w) .nil)))
+    (.cons 0 .nil)) .nil
+
+end UbvGeq
 
 def StaticProc.ubvRangeOf (b : Node) (w : Nat) : Node :=
   let t := Node.mkNode .BITVECTOR_UBV_TO_INT #[b]
@@ -126,6 +181,11 @@ def StaticProc.Ok : StaticProc → Node → Node → Prop
   | .ubvRange b w, n, m =>
     n = Node.mkTrue ∧ m = StaticProc.ubvRangeOf b w ∧ b.smtTypeF = .BitVec w ∧
       w < 4294967296 ∧ m.smtTypeF = .Bool
+  | .sbvElim b w, n, m =>
+    n = Node.mkNode .BITVECTOR_SBV_TO_INT #[b] ∧ m = SbvElim.rhs b w ∧ b.smtTypeF = .BitVec w ∧
+      w < 4294967296 ∧ (Node.eqNode n m).smtTypeF = .Bool
+  | .ubvGeq b c w, n, m =>
+    n = UbvGeq.lhs b c ∧ m = UbvGeq.rhs b c w ∧ b.smtTypeF = .BitVec w ∧ (Node.eqNode n m).smtTypeF = .Bool
 
 /-- The CPC commands a step from `n` to `m` stands for. -/
 def StaticProc.cmds : StaticProc → Node → Node → CCmdList
@@ -146,5 +206,7 @@ def StaticProc.cmds : StaticProc → Node → Node → CCmdList
   | .ubvRange b _, _, _ =>
     let t := Node.mkNode .BITVECTOR_UBV_TO_INT #[b]
     StaticProc.lemmaCmds (.step .ubv_to_int_range (.cons t.toEo .nil) .nil)
+  | .sbvElim b w, _, _ => SbvElim.cmds b w
+  | .ubvGeq b c w, _, _ => UbvGeq.cmds b c w
 
 end Telos

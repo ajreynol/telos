@@ -94,6 +94,20 @@ def rewriteBVToInt (n : Node) : Option (Rw n) :=
     else none
   | _ => none
 
+/-- cvc5's signed conversion rewrite tests the sign bit, then subtracts the
+range size from the unsigned value when that bit is set. -/
+def rewriteSignedBVToInt : (n : Node) → Option (Rw n)
+  | .app (.kind .BITVECTOR_SBV_TO_INT) #[b] => do
+    let .BitVec w := b.smtTypeF | none
+    if hw : w < 4294967296 then
+      let m := SbvElim.rhs b w
+      let n := mkNode .BITVECTOR_SBV_TO_INT #[b]
+      if h : b.smtTypeF = .BitVec w ∧ (eqNode n m).smtTypeF = .Bool then
+        some ⟨m, .static (.sbvElim b w) ⟨rfl, rfl, h.1, hw, h.2⟩ (.refl m)⟩
+      else none
+    else none
+  | _ => none
+
 /-- cvc5's `TheoryUfRewriter::preRewrite`. -/
 def preRewrite (n : Node) : RewriteResponse n :=
   match rewriteCommon n with
@@ -117,7 +131,7 @@ def postRewrite (o : NodeOrder) (n : Node) : RewriteResponse n :=
       again ((rewriteIntToBV n).orElse fun _ =>
         if n.getChildren.any (·.getKind == .BITVECTOR_UBV_TO_INT) then intToBvOfBvToInt n else none)
     | .BITVECTOR_UBV_TO_INT => again (rewriteBVToInt n)
-    | .BITVECTOR_SBV_TO_INT => again (RuleSpec.evalStatic n)
+    | .BITVECTOR_SBV_TO_INT => again ((RuleSpec.evalStatic n).orElse fun _ => rewriteSignedBVToInt n)
     | _ => .done n
 
 end UfRewriter

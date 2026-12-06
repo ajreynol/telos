@@ -437,7 +437,9 @@ def staticStep (r : RuleSpec) (n : Node) (σ : Subst) : Option (Rw n) := do
 (`Rw.congrArg`), then `StaticProc.evalConst` for the operator over them. -/
 partial def evalStatic (t : Node) : Option (Rw t) :=
   if t.isConst then some (Rw.id t) else do
-  let .app (.kind _) cs := t | none
+  let cs ← match t with
+    | .app (.kind _) cs | .app (.indexed .INT_TO_BITVECTOR _) cs => some cs
+    | _ => none
   let r ← (List.range cs.size).foldlM (init := Rw.id t) fun r i =>
     r.next? fun m => match m.getChildren[i]? with
       | some c => if c.isConst then some (Rw.id m) else Rw.congrArg m i evalStatic

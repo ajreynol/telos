@@ -97,6 +97,8 @@ def valueOf : Kind → List Node → Option Node
         if (v / 2 ^ (w - 1).toNat) % 2 = 0 then v else v - 2 ^ w.toNat
       some (.const (.integer i))
     else none
+  | .POW2, [.const (.integer i)] =>
+    if i < 4294967296 then some (.const (.integer (if i < 0 then 0 else 2 ^ i.toNat))) else none
   | _, _ => none
 
 /-- The value of `n`, an operator over constants. -/

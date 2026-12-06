@@ -415,6 +415,17 @@ theorem value_eval {n m : Node} (hv : value n = some m) (hn : n.smtTypeF ≠ Smt
         rw [toEo_spine1 rfl]
         simpa only [Node.toEo, Const.toEo] using run_signed_binary _ _ hw.1 hw.2
       · cases hv
+    · rename_i i
+      split at hv
+      · rename_i hw
+        obtain rfl := Option.some.inj hv
+        rw [toEo_spine1 rfl]
+        simp only [Node.toEo, Const.toEo]
+        rw [__run_evaluate, run_numeral]
+        by_cases hn : i < 0 <;>
+          simp [__eo_pow, __eo_ite, __eo_is_neg, __eo_is_z, __eo_is_z_internal, native_teq, native_not,
+            native_ite, native_zlt, native_zleq, native_and, native_zexp_total, hn, hw, le_of_not_gt]
+      · cases hv
   | .app (.indexed k ⟨is⟩) ⟨cs⟩, hv =>
     simp only [value] at hv
     split at hv

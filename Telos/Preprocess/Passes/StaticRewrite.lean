@@ -17,6 +17,8 @@ follows rewrites). Ported theory hooks:
   `--arith-rewrite-equalities`, `(= a b)` becomes `(and (<= a b) (>= a b))`
   (`arith-eq-elim-int`/`-real`, then `aci_norm` for the order); otherwise
   normalized (`ArithRewriter::rewriteEqualityExt`; `Arith.normalizeEquality`);
+* bounds on unsigned conversions (`ArithRewriter::rewriteIneqToBv`) as
+  bit-vector comparisons;
 * datatype equalities: `MACRO_DT_CONS_EQ` (`DatatypesRewriter.consEq`);
 * `distinct`: blasted into disequalities (`TheoryBuiltin::ppStaticRewrite`,
   `distinct-elim`);
@@ -44,6 +46,19 @@ def arithEqSplit (n : Node) : Option (Rw n) := do
   if r.1 == target then return r
   return r.trans (← checkBy .aci_norm r.1 target)
 
+/-- The unsigned conversion case of `rewriteIneqToBv`, on a normalized
+integer inequality. -/
+def rewriteUbvGeq : (n : Node) → Option (Rw n)
+  | .app (.kind .GEQ) #[.app (.kind .BITVECTOR_UBV_TO_INT) #[b], .const (.integer c)] => do
+    let .BitVec w := b.smtTypeF | none
+    if w ≥ 4294967296 then none else
+    let n := UbvGeq.lhs b c
+    let m := UbvGeq.rhs b c w
+    if h : b.smtTypeF = .BitVec w ∧ (eqNode n m).smtTypeF = .Bool then
+      some ⟨m, .static (.ubvGeq b c w) ⟨rfl, rfl, h.1, h.2⟩ (.refl m)⟩
+    else none
+  | _ => none
+
 /-- The theory's `ppStaticRewrite` of a node. -/
 def ppStaticRewrite (opts : PPOptions) (n : Node) (o : NodeOrder := {}) : Option (Rw n) :=
   match n.getKind with
@@ -55,6 +70,7 @@ def ppStaticRewrite (opts : PPOptions) (n : Node) (o : NodeOrder := {}) : Option
     | .THEORY_STRINGS => if n.getChildren[0]?.bind (·.typeHint) == some .string then strEqualityExt n else none
     | _ => none
   | .DISTINCT => distinctElim n
+  | .GEQ => rewriteUbvGeq n
   | _ => none
 
 /-- The remaining fuel is part of the key so a shared subterm has the same

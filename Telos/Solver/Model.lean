@@ -2070,6 +2070,12 @@ def buildModelWithValues (ee : EE.EqualityEngine) (vals : Std.HashMap Nat MVal)
     if let .var name T := x then
       if (b.model.const name T).isNone then
         if let some v := defaultValue (tyS T) then b := setConst name T v b
+  -- A solved BV slice can retain an unconstrained slice of the original
+  -- variable under a purification skolem. The default supplies that slice,
+  -- and evaluating the definition then repairs the constrained bits.
+  for (x, t) in pending do
+    if let .var name T := x then
+      if let some v := b.model.eval t then b := setConst name T v b
   return b.model
 
 def buildModel (ee : EE.EqualityEngine) (relevant : Std.HashSet Key) (syms : List Node)

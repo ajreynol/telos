@@ -208,6 +208,211 @@ theorem ubvRange_provesEq [LogosFacts] {b n m : Node} {w : Nat}
   · exact ubvRange_program hb hw
   · exact (smtTypeF_eq _).symm.trans hm
 
+open Eo Smtm SmtEval Node Template ArithRedProof in
+private theorem numeral_translation (i : Int) : eoHasSmtTranslation (.Numeral i) := by
+  unfold eoHasSmtTranslation
+  rw [EvalConstProof.typeof_numeral]
+  simp
+
+open Eo Smtm SmtEval Node Template ArithRedProof in
+theorem sbvElim_provesEq [LogosFacts] {b n m : Node} {w : Nat}
+    (h : (StaticProc.sbvElim b w).Ok n m) :
+    ProvesEq (StaticProc.cmds (.sbvElim b w) n m) n m := by
+  obtain ⟨rfl, rfl, hb, hw, hEq⟩ := h
+  have hbT : b.smtType = .BitVec w := (smtTypeF_eq _).symm.trans hb
+  let n := mkNode .BITVECTOR_SBV_TO_INT #[b]
+  let m := SbvElim.rhs b w
+  let i : Node := .const (.integer ((w : Int) - 1))
+  let z : Node := .const (.integer ((2 : Int) ^ w))
+  let I := SbvElim.indexExpr b
+  let Z := SbvElim.boundExpr b
+  let B : Term := .Apply (.UOp ._at_bvsize) b.toEo
+  have hi : i.toEo = .Numeral ((w : Int) - 1) := by simp [i, Node.toEo, Const.toEo]
+  have hz : z.toEo = .Numeral ((2 : Int) ^ w) := by simp [z, Node.toEo, Const.toEo]
+  have hI : I.toEo = .Apply (.Apply (.UOp .neg) B) (.Numeral 1) := by
+    simp only [I, SbvElim.indexExpr, toEo_k2 (k := .SUB) (op := .neg) rfl,
+      toEo_k1 (k := .BITVECTOR_SIZE) (op := ._at_bvsize) rfl, toEo_cint, B]
+  have hZ : Z.toEo = .Apply (.UOp .int_pow2) B := by
+    simp only [Z, SbvElim.boundExpr, toEo_k1 (k := .POW2) (op := .int_pow2) rfl,
+      toEo_k1 (k := .BITVECTOR_SIZE) (op := ._at_bvsize) rfl, B]
+  have hBT : termTy B = .Int := by
+    rw [show B = .Apply (.UOp ._at_bvsize) b.toEo from rfl, termTy_bvsize, termTy_toEo, hbT]
+    simp [__eo_to_smt_bv_size, native_zleq, native_nat_to_int, native_ite]
+  have hIT : termTy I.toEo = .Int := by
+    rw [hI, termTyG_neg, hBT]
+    rfl
+  have hZT : termTy Z.toEo = .Int := by
+    rw [hZ, termTyG_int_pow2, hBT]
+    rfl
+  have hB : __run_evaluate B = .Numeral (w : Int) := ubvRange_width hbT
+  have hEvalI : __run_evaluate I.toEo = i.toEo := by
+    rw [hI, __run_evaluate, hB, EvalConstProof.run_numeral, hi]
+    rfl
+  have hEvalZ : __run_evaluate Z.toEo = z.toEo := by
+    rw [hZ, __run_evaluate, hB]
+    have hp := ubvRange_pow (Int.natCast_nonneg w) (Int.ofNat_lt.mpr hw)
+    simp [__eo_is_z, __eo_is_z_internal, __eo_is_neg, native_zlt, native_and, native_not,
+      not_lt.mpr (Int.natCast_nonneg w), decide_false, __eo_ite, native_ite, native_teq, hp,
+      Int.toNat_natCast, hz]
+  have hEqT : HasBoolType (eqFormula n m) := by
+    rw [← Template.toEo_eq]
+    exact (smtTypeF_eq _).symm.trans hEq
+  have eqInt {a d : Node} (ha : termTy a.toEo = .Int) (hd : termTy d.toEo = .Int) :
+      HasBoolType (eqFormula a d) := by
+    unfold HasBoolType
+    rw [typeof_eqFormula, ← termTy_toEo a, ← termTy_toEo d, ha, hd]
+    rfl
+  have hIi := eqInt hIT (smtType_int ((w : Int) - 1))
+  have hiI := eqInt (smtType_int ((w : Int) - 1)) hIT
+  have hZz := eqInt hZT (smtType_int ((2 : Int) ^ w))
+  have hzZ := eqInt (smtType_int ((2 : Int) ^ w)) hZT
+  have evalStep {a d : Node} (h : __run_evaluate a.toEo = d.toEo)
+      (ha : termTy a.toEo = .Int) (hd : termTy d.toEo = .Int) :
+      __eo_prog_evaluate a.toEo = eqFormula a d := by
+    have hn : ∀ x : Node, termTy x.toEo = .Int → x.toEo ≠ .Stuck := fun x hx =>
+      toEo_ne_stuck (by rw [smtTypeF_eq, ← termTy_toEo, hx]; simp)
+    unfold __eo_prog_evaluate
+    split
+    next e => exact absurd e (hn a ha)
+    next => rw [h, eqFormula, eoApp2]; simp [__eo_mk_apply, hn d hd]
+  let args : CArgList := .cons b.toEo (.cons (.Numeral ((w : Int) - 1)) (.cons (.Numeral (2 ^ w)) .nil))
+  let sI : CState := .cons (.proven (eqFormula I i)) .nil
+  let si : CState := .cons (.proven (eqFormula i I)) sI
+  let sZ : CState := .cons (.proven (eqFormula Z z)) si
+  let sz : CState := .cons (.proven (eqFormula z Z)) sZ
+  have hprog : __eo_cmd_step_proven sz .uf_sbv_to_int_elim args (.cons 2 (.cons 0 .nil)) =
+      eqFormula n m := by
+    have hbN : b.toEo ≠ .Stuck := toEo_ne_stuck (by rw [hb]; simp)
+    change __eo_prog_uf_sbv_to_int_elim b.toEo (.Numeral ((w : Int) - 1)) (.Numeral (2 ^ w))
+      (.pf (eqFormula i I)) (.pf (eqFormula z Z)) = _
+    rw [eqFormula, eqFormula, eoApp2, eoApp2, hI, hZ, hi, hz]
+    rw [__eo_prog_uf_sbv_to_int_elim.eq_4 _ _ _ _ _ _ _ hbN (by simp) (by simp),
+      __eo_eq.eq_3 _ _ hbN hbN]
+    simp only [__eo_eq, native_teq, decide_true, __eo_and, native_and,
+      __eo_requires, native_not, native_ite]
+    rw [eqFormula, eoApp2]
+    dsimp only [n, m, SbvElim.rhs]
+    rw [toEo_k1 (op := .sbv_to_int) rfl, toEo_k3 (op := .ite) rfl, toEo_eqN, toEo_k1 (op := .ubv_to_int) rfl,
+      toEo_k2 (op := .neg) rfl, toEo_cint]
+    simp [mkIndexedNode, Node.toEo_app, Op.eoShape, indexedEoShape, AppShape.toEo, Arity.accepts,
+      toEo_cint, toEo_k1 (k := .BITVECTOR_UBV_TO_INT) (op := .ubv_to_int) rfl]
+  have hRun : runFromEmpty (SbvElim.cmds b w) = .cons (.proven (eqFormula n m)) sz := by
+    show __eo_invoke_cmd_list .nil _ = _
+    unfold SbvElim.cmds
+    rw [__eo_invoke_cmd_list, __eo_invoke_cmd]
+    change __eo_invoke_cmd_list (__eo_push_proven (__eo_prog_evaluate I.toEo) .nil) _ = _
+    rw [evalStep hEvalI hIT (smtType_int _), __eo_push_proven,
+      is_bool_type_of (eqFormula_ne_stuck _ _) hIi, __eo_push_proven_check]
+    change __eo_invoke_cmd_list sI _ = _
+    rw [__eo_invoke_cmd_list, __eo_invoke_cmd]
+    change __eo_invoke_cmd_list (__eo_push_proven (eqFormula i I) sI) _ = _
+    rw [__eo_push_proven, is_bool_type_of (eqFormula_ne_stuck _ _) hiI, __eo_push_proven_check]
+    change __eo_invoke_cmd_list si _ = _
+    rw [__eo_invoke_cmd_list, __eo_invoke_cmd]
+    change __eo_invoke_cmd_list (__eo_push_proven (__eo_prog_evaluate Z.toEo) si) _ = _
+    rw [evalStep hEvalZ hZT (smtType_int _), __eo_push_proven,
+      is_bool_type_of (eqFormula_ne_stuck _ _) hZz, __eo_push_proven_check]
+    change __eo_invoke_cmd_list sZ _ = _
+    rw [__eo_invoke_cmd_list, __eo_invoke_cmd]
+    change __eo_invoke_cmd_list (__eo_push_proven (eqFormula z Z) sZ) _ = _
+    rw [__eo_push_proven, is_bool_type_of (eqFormula_ne_stuck _ _) hzZ, __eo_push_proven_check]
+    change __eo_invoke_cmd_list sz _ = _
+    rw [__eo_invoke_cmd_list, __eo_invoke_cmd]
+    change __eo_invoke_cmd_list (__eo_push_proven
+      (__eo_cmd_step_proven sz .uf_sbv_to_int_elim args (.cons 2 (.cons 0 .nil))) sz) .nil = _
+    rw [hprog, __eo_push_proven, is_bool_type_of (eqFormula_ne_stuck _ _) hEqT, __eo_push_proven_check]
+    all_goals first | rfl | simp [sz, sZ, si, sI]
+  change ProvesEq (SbvElim.cmds b w) n m
+  refine ⟨?_, ?_, ?_⟩
+  · have translation {t : Term} {T : SmtType} (ht : termTy t = T) (hn : T ≠ .None) :
+        eoHasSmtTranslation t := by
+      show termTy t ≠ .None
+      rw [ht]
+      exact hn
+    exact .cons _ _ (Telos.cmdTranslationOk_of_args ⟨translation hIT (by simp), trivial⟩) (.cons _ _ rfl
+      (.cons _ _ (Telos.cmdTranslationOk_of_args ⟨translation hZT (by simp), trivial⟩) (.cons _ _ rfl
+        (.cons _ _ (Telos.cmdTranslationOk_of_args ⟨translation hbT (by simp),
+          numeral_translation _, numeral_translation _, trivial⟩) .nil))))
+  · rw [hRun]; rfl
+  · rw [hRun]; rfl
+
+open Eo Smtm SmtEval Node Template ArithRedProof in
+theorem ubvGeq_provesEq [LogosFacts] {b n m : Node} {c : Int} {w : Nat}
+    (h : (StaticProc.ubvGeq b c w).Ok n m) :
+    ProvesEq (StaticProc.cmds (.ubvGeq b c w) n m) n m := by
+  obtain ⟨rfl, rfl, hb, hEq⟩ := h
+  have hbT : b.smtType = .BitVec w := (smtTypeF_eq _).symm.trans hb
+  have hbN : b.toEo ≠ .Stuck := toEo_ne_stuck (by rw [hb]; simp)
+  let n := UbvGeq.lhs b c
+  let m := UbvGeq.rhs b c w
+  let B := mkNode .BITVECTOR_SIZE #[b]
+  let W : Node := .const (.integer w)
+  have hB : B.toEo = .Apply (.UOp ._at_bvsize) b.toEo := toEo_k1 rfl b
+  have hW : W.toEo = .Numeral (w : Int) := toEo_cint _
+  have hBT : termTy B.toEo = .Int := by
+    rw [hB, termTy_bvsize, termTy_toEo, hbT]
+    simp [__eo_to_smt_bv_size, native_zleq, native_nat_to_int, native_ite]
+  have hBW : HasBoolType (eqFormula B W) := by
+    unfold HasBoolType
+    rw [typeof_eqFormula, ← termTy_toEo B, hBT, show W.smtType = .Int from smtType_int _]
+    rfl
+  have hWB : HasBoolType (eqFormula W B) := by
+    unfold HasBoolType
+    rw [typeof_eqFormula, ← termTy_toEo B, hBT, show W.smtType = .Int from smtType_int _]
+    rfl
+  have hEqT : HasBoolType (eqFormula n m) := by
+    rw [← Template.toEo_eq]
+    exact (smtTypeF_eq _).symm.trans hEq
+  have hEval : __eo_prog_evaluate B.toEo = eqFormula B W := by
+    rw [eqFormula, eoApp2, hB, hW]
+    show __eo_mk_apply _ (__run_evaluate _) = _
+    rw [show __run_evaluate (.Apply (.UOp ._at_bvsize) b.toEo) = .Numeral (w : Int)
+      from ubvRange_width hbT]
+    rfl
+  let s₁ : CState := .cons (.proven (eqFormula B W)) .nil
+  let s₂ : CState := .cons (.proven (eqFormula W B)) s₁
+  let args : CArgList := .cons b.toEo (.cons (.Numeral c) (.cons (.Numeral w) .nil))
+  have hprog : __eo_cmd_step_proven s₂ .uf_bv2nat_geq_elim args (.cons 0 .nil) = eqFormula n m := by
+    change __eo_prog_uf_bv2nat_geq_elim b.toEo (.Numeral c) (.Numeral w) (.pf (eqFormula W B)) = _
+    rw [eqFormula, eoApp2, hB, hW, __eo_prog_uf_bv2nat_geq_elim.eq_4 _ _ _ _ _ hbN (by simp) (by simp),
+      __eo_eq.eq_3 _ _ hbN hbN]
+    simp only [__eo_eq, native_teq, decide_true, __eo_and, native_and, __eo_requires, native_not, native_ite]
+    rw [eqFormula, eoApp2]
+    dsimp only [n, m, UbvGeq.lhs, UbvGeq.rhs]
+    simp only [toEo_iteN, toEo_geq, toEo_lt, toEo_k1 (k := .BITVECTOR_UBV_TO_INT) (op := .ubv_to_int) rfl,
+      toEo_k1 (k := .POW2) (op := .int_pow2) rfl, toEo_k2 (k := .BITVECTOR_UGE) (op := .bvuge) rfl,
+      toEo_cint]
+    simp [mkIndexedNode, Node.toEo_app, Op.eoShape, indexedEoShape, AppShape.toEo, Arity.accepts,
+      mkFalse, mkTrue, Node.toEo, Const.toEo]
+  have hRun : runFromEmpty (UbvGeq.cmds b c w) = .cons (.proven (eqFormula n m)) s₂ := by
+    show __eo_invoke_cmd_list .nil _ = _
+    unfold UbvGeq.cmds
+    rw [__eo_invoke_cmd_list, __eo_invoke_cmd]
+    change __eo_invoke_cmd_list (__eo_push_proven (__eo_prog_evaluate B.toEo) .nil) _ = _
+    rw [hEval, __eo_push_proven, is_bool_type_of (eqFormula_ne_stuck _ _) hBW, __eo_push_proven_check]
+    change __eo_invoke_cmd_list s₁ _ = _
+    rw [__eo_invoke_cmd_list, __eo_invoke_cmd]
+    change __eo_invoke_cmd_list (__eo_push_proven (eqFormula W B) s₁) _ = _
+    rw [__eo_push_proven, is_bool_type_of (eqFormula_ne_stuck _ _) hWB, __eo_push_proven_check]
+    change __eo_invoke_cmd_list s₂ _ = _
+    rw [__eo_invoke_cmd_list, __eo_invoke_cmd]
+    change __eo_invoke_cmd_list (__eo_push_proven
+      (__eo_cmd_step_proven s₂ .uf_bv2nat_geq_elim args (.cons 0 .nil)) s₂) .nil = _
+    rw [hprog, __eo_push_proven, is_bool_type_of (eqFormula_ne_stuck _ _) hEqT, __eo_push_proven_check]
+    all_goals first | rfl | simp [s₂, s₁]
+  change ProvesEq (UbvGeq.cmds b c w) n m
+  have ht : eoHasSmtTranslation B.toEo := by
+    show termTy B.toEo ≠ _
+    rw [hBT]; simp
+  have htb : eoHasSmtTranslation b.toEo := by
+    show b.smtType ≠ _
+    rw [hbT]; simp
+  refine ⟨.cons _ _ (Telos.cmdTranslationOk_of_args ⟨ht, trivial⟩)
+    (.cons _ _ rfl (.cons _ _ (Telos.cmdTranslationOk_of_args ⟨htb, ?_⟩) .nil)), ?_, ?_⟩
+  · exact ⟨numeral_translation _, numeral_translation _, trivial⟩
+  · rw [hRun]; rfl
+  · rw [hRun]; rfl
+
 variable [LogosFacts] in
 theorem StaticProc.provesEq : ∀ (p : StaticProc) (n m : Node), p.Ok n m → ProvesEq (p.cmds n m) n m
   | .arithNorm _, n, _, ⟨rfl, h⟩ => arithNorm_provesEq h
@@ -224,5 +429,7 @@ theorem StaticProc.provesEq : ∀ (p : StaticProc) (n m : Node), p.Ok n m → Pr
   | .purifyLemma _, _, _, h => purifyLemma_provesEq h
   | .arithRed _, _, _, h => arithRed_provesEq h
   | .ubvRange _ _, _, _, h => ubvRange_provesEq h
+  | .sbvElim _ _, _, _, h => sbvElim_provesEq h
+  | .ubvGeq _ _ _, _, _, h => ubvGeq_provesEq h
 
 end Telos

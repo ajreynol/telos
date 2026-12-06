@@ -615,7 +615,7 @@ def eeCtx : EngineM EE.Ctx := do
                                                      (bv && BvBlast.congruenceKind k),
                          -- Arithmetic's `EqualitySolver::finishInit` registers NONLINEAR_MULT.
                          congruenceTerm := fun t => arith && Arith.Nl.isNlMult t,
-                         interpretedKinds := fun k => strs && Strings.interpretedKind k,
+                         interpretedKinds := fun k => UF.conversionKind k || (strs && Strings.interpretedKind k),
                          evaluate := fun t => Telos.rewrite t ord strictUserPatterns,
                          value := fun a => asg.get? ⟨a⟩, cvc5Order := (← read).cvc5Order,
                          declOrder := (← read).declOrder, order := (← read).order }
