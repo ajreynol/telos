@@ -165,10 +165,10 @@ theorem engineLiterals_ok {named : Node → String} {out lits : List Node}
 
 /-- The assertions go to the SAT solver (`Solver.runSat`): they are not a
 conjunction of literals, `viaSat` asks for it, or arithmetic, bit-vectors,
-sets, strings or explicitly enabled CEGQI need it. -/
+sets, strings or an enabled quantifier strategy needs it. -/
 def useSat (cfg : Solver.Config) (out : List Node) (viaSat : Bool) : Bool :=
   viaSat || cfg.arithSolver || cfg.theories.contains .THEORY_BV || cfg.setsSolver || cfg.stringsSolver ||
-    (cfg.quantSolver && (cfg.cegqi == some true || cfg.mbqi.isSome)) || cfg.finiteModelFind ||
+    (cfg.quantSolver && (cfg.cegqi == some true || cfg.mbqi.isSome || cfg.fmfBound)) || cfg.finiteModelFind ||
     (literalsOf out matches .error _)
 
 /-- cvc5's node ids, approximated, for the rewriter (`inputOrder`) when
@@ -332,6 +332,7 @@ def solveScriptWith {α : Type} (finish : PreparedAssertions → Solver.Result �
                                 eagerArithBvConv := u.eagerArithBvConv,
                                 cegqi := u.cegqi, stringsFmf := u.stringsFmf,
                                 finiteModelFind := u.finiteModelFind,
+                                fmfBound := u.fmfBound,
                                 mbqi := Option.guard (fun _ => u.mbqi) checkMbqiQuery,
                                 decision := Solver.decisionModeOf (sc.logic.getD "ALL") (u.decision <|> sc.decision),
                                 resourceLimit := u.resourceLimit,
@@ -347,7 +348,7 @@ def solveScriptWith {α : Type} (finish : PreparedAssertions → Solver.Result �
   -- a `sat` stands only if its model satisfies the input assertions
   let r := if r.answer != .sat then r else
     let M := answerModel r as pre u.finiteModelFind
-    if acceptsPrepared M as pre u.finiteModelFind || (u.mbqi && satisfiesMbqi M as) then
+    if acceptsPrepared M as pre u.finiteModelFind || ((u.mbqi || u.fmfBound) && satisfiesMbqi M as) then
       { r with model := some M }
     else rejectModel r (rejectionWhy sc.dtNames r M as out)
   return finish pre r

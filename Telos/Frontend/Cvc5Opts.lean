@@ -176,6 +176,7 @@ def apply (ss : Array Setting) (a : Applied := {}) : Except String Applied := do
       | "cegqi" => pure { a with pp := { a.pp with cegqi := some b } }
       | "strings-fmf" => pure { a with pp := { a.pp with stringsFmf := b } }
       | "finite-model-find" => pure { a with pp := { a.pp with finiteModelFind := b } }
+      | "fmf-bound" => pure { a with pp := { a.pp with fmfBound := b } }
       | "mbqi" => pure { a with pp := { a.pp with mbqi := b } }
       | "rlimit" => match st.value.toNat? with
         | some n => pure { a with pp := { a.pp with rlimit := n } }

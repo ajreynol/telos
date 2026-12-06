@@ -32,8 +32,9 @@ namespace Telos.Solver.Quant
 
 /-! ## Bounded quantified formulas
 
-The formulas the reductions of strings make (`isBoundedForall`), over integers
-bounded by literals of their bodies: cvc5's `BoundedIntegers`, `checkOwnership`
+The formulas the reductions of strings make (`isBoundedForall`) and, with
+`--fmf-bound`, user quantifiers over integers bounded by literals of their
+bodies: cvc5's `BoundedIntegers`, `checkOwnership`
 (integer ranges only), and its model engine (`FullModelChecker`) with them:
 at last call, an instance that the model does not make true, the first in the
 order of the values. Each non-constant range (the difference of the bounds) has
@@ -73,6 +74,7 @@ def boundOfDisjunct (v d : Node) : Array (Bool × Node) :=
 bounds; none if one is not. -/
 def boundsOf (q : Node) : Option (Array (Node × Node × Node)) := Id.run do
   let vs := quantVars q
+  if vs.isEmpty || !vs.all (·.typeHint == some .integer) then return none
   let ds := match quantBody q with
     | .app (.kind .OR) cs => cs
     | b => #[b]
@@ -94,10 +96,11 @@ def boundsOf (q : Node) : Option (Array (Node × Node × Node)) := Id.run do
 non-constant ranges `(- u l)` of the variables of a bounded formula, rewritten,
 each registered once (`d_rms`). -/
 def bintRegister (q : Node) : EM Unit := do
-  if !q.isBoundedForall then return
   let c ← ectx
+  if !q.isBoundedForall && c.boundedModel.isNone then return
   if c.userPatternsOwn q then return
   let some bs := boundsOf q | return
+  modify fun e => { e with bintBounds := e.bintBounds.insert ⟨q⟩ bs }
   for (_, l, u) in bs do
     let r := c.rewrite (Node.mkNode .SUB #[u, l])
     if r.isConst || hasBoundVar r then continue
@@ -118,6 +121,7 @@ def registerQuantifier (q : Node) : EM Unit := do
         let qs := (m.get? ⟨f⟩).getD #[]
         if qs.contains q then m else m.insert ⟨f⟩ (qs.push q)) e.funcRelDom }
   dsplitRegister q
+  bintRegister q
   -- (E-matching's registration: the triggers of the user patterns)
   ematchRegister q
 
@@ -127,7 +131,6 @@ def preRegister (q : Node) : EM Unit := do
   modify fun e => { e with st := { e.st with preregistered := e.st.preregistered.insert ⟨q⟩ } }
   if ← reduceQuantifier q then return
   registerQuantifier q
-  bintRegister q
   cegqiPreRegister q
 
 /-- The skolems of `q` (`getSkolemConstants`). -/
@@ -241,31 +244,47 @@ def rangeLimit : Int := 100000
 
 /-- `FullModelChecker::exhaustiveInstantiate` of a bounded formula: the number
 of instances added (at most one), and whether all were considered. -/
-partial def exhaustiveInstantiate (rd : Round) (q : Node) : EM (Nat × Bool × Round) := do
-  let some bs := boundsOf q | return (0, false, rd)
+partial def exhaustiveInstantiate (rd : Round) (q : Node) (bs : Array (Node × Node × Node)) :
+    EM (Nat × Bool × Round) := do
   let c ← ectx
   let vs := quantVars q
+  let candidate := if q.isBoundedForall then none else c.boundedModel
+  let valueInt (t : Node) : Option Int := match candidate with
+    | some M => match M.get.eval t with
+      | some (.int i) => some i
+      | _ => none
+    | none => c.modelInt t
+  let valueBool (t : Node) : Option Bool := match candidate with
+    | some M => match M.get.eval t with
+      | some (.bool b) => some b
+      | _ => none
+    | none => c.modelBool t
   let rec go (rd : Round) (i : Nat) (asg : Array (Node × Node)) : EM (Nat × Bool × Round) := do
     let subst (t : Node) : Node := substitute (asg.map (·.1)) (asg.map (·.2)) t
     if h : i < bs.size then
       let (v, l, u) := bs[i]
-      let some lv := c.modelInt (subst l) | return (0, false, rd)
-      let some uv := c.modelInt (subst u) | return (0, false, rd)
+      let lower := subst l
+      let some lv := valueInt lower | return (0, false, rd)
+      let some uv := valueInt (subst u) | return (0, false, rd)
       if uv - lv > rangeLimit then return (0, false, rd)
       let mut rd := rd
       let mut complete := true
       for j in [0:(uv - lv + 1).toNat] do
-        let k := Node.const (.integer (lv + (j : Int)))
-        let (n, ok, rd') ← go rd (i + 1) (asg.push (v, k))
+        -- Use the model to count the values. The instance itself uses a
+        -- symbolic offset from the lower bound so it also applies in later models.
+        let t := if candidate.isNone then .const (.integer (lv + (j : Int)))
+          else if j == 0 then c.rewrite lower
+          else c.rewrite (Node.mkNode .ADD #[lower, .const (.integer j)])
+        let (n, ok, rd') ← go rd (i + 1) (asg.push (v, t))
         rd := rd'
         complete := complete && ok
         if n > 0 then return (n, complete, rd)
       return (0, complete, rd)
     else
       let terms := vs.map fun v => ((asg.find? (·.1 == v)).map (·.2)).getD v
-      if c.modelBool (substitute vs terms (quantBody q)) == some true then return (0, true, rd)
+      if valueBool (substitute vs terms (quantBody q)) == some true then return (0, true, rd)
       let (ok, rd) ← addInstantiation rd q terms "QUANTIFIERS_INST_FMF_FMC_EXH"
-      return (if ok then 1 else 0, true, rd)
+      return (if ok then 1 else 0, ok || candidate.isNone, rd)
   go rd 0 #[]
 
 private def finiteCounterexamples (M : Model) (reps : Array (Node × MVal))
@@ -329,10 +348,10 @@ def modelEngineCheck (rd : Round) : EM (Bool × Round) := do
       if en.cegIncomplete then complete := false
       continue
     if en.dsplit.added.contains ⟨q⟩ then continue
-    if !q.isBoundedForall then
+    let some bs := en.bintBounds.get? ⟨q⟩ | do
       complete := false
       continue
-    let (_, ok, rd') ← exhaustiveInstantiate rd q
+    let (_, ok, rd') ← exhaustiveInstantiate rd q bs
     rd := rd'
     if !ok then complete := false
   return (complete, rd)

@@ -739,6 +739,7 @@ def cegId (q : Node) : EM Nat := do
 def doCbqi (q : Node) : EM Bool := do
   let c ← ectx
   if !c.cegqi || c.userPatternsOwn q then return false
+  if (← get).bintBounds.contains ⟨q⟩ then return false
   match (← get).doCbqi.get? ⟨q⟩ with
   | some b => return b
   | none =>

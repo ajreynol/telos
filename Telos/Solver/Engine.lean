@@ -195,6 +195,8 @@ structure Config where
   stringsFmf : Bool := false
   /-- Finite uninterpreted-sort models and last-call instantiation. -/
   finiteModelFind : Bool := false
+  /-- User quantifiers with bounded integer variables (`--fmf-bound`). -/
+  fmfBound : Bool := false
   /-- The ground solver used for model-based instantiation. -/
   mbqi : Option (Mbqi.Query → Mbqi.Answer) := none
   /-- The SAT solver's decision mode. -/
@@ -1375,15 +1377,15 @@ def quantCtx : EngineM Quant.Ctx := do
         (vals.get? i).map fun v => (ee.nodes[i]!, v)
     (model, elements.toArray)
     else none
-  let mbqi := if c.satMode then c.mbqi.map fun solve =>
-    let candidate := Thunk.mk fun _ =>
-      let inputs := s.asserted.toList
-      buildModel ee (relevantTerms s.asserted) (freeConsts inputs) [] inputs
-        (Arith.modelValues s.arith) s.asserted
+  let candidate := if c.satMode && (c.fmfBound || c.mbqi.isSome) then some <| Thunk.mk fun _ =>
+    let inputs := s.asserted.toList
+    buildModel ee (relevantTerms s.asserted) (freeConsts inputs) [] inputs
+      (Arith.modelValues s.arith) s.asserted
+    else none
+  let mbqi := c.mbqi.bind fun solve => candidate.map fun candidate =>
     fun q => match Mbqi.query candidate.get q with
       | some query => solve query
       | none => Mbqi.Answer.unknown
-    else none
   return { modelInt := fun t => match value t with
              | some (.int i) => some i
              | _ => none
@@ -1391,6 +1393,7 @@ def quantCtx : EngineM Quant.Ctx := do
              | some (.bool b) => some b
              | _ => none
            finiteModel
+           boundedModel := if c.fmfBound then candidate else none
            mbqi
            modelConst := fun t => do constOfValue (← t.typeHint) (← value t)
            factsOf := fun

@@ -2040,9 +2040,18 @@ formula for that sort. When there are too many classes, UF asserts a guarded
 instance of that formula and prefers merging representatives. The instance
 uses the existing quantifier proof rule, so rejecting a bound contributes a
 clause to the refutation without adding an input assumption. This uses the
-first overflowing set of representatives. cvc5's region-based selection,
-negative cardinality enforcement, and bounded quantification (`--fmf-bound`)
-are later steps.
+first overflowing set of representatives. cvc5's region-based selection and
+negative cardinality enforcement are later steps.
+
+`--fmf-bound` extends the bounded-integer model engine used by string
+reductions to user quantifiers with lower and upper bounds for every integer
+binder. It orders the binders by their bound dependencies, then enumerates
+each range in the candidate model at last call. Instances use symbolic
+offsets from the lower bound and go through the ordinary instantiation
+certificate. The scalar counterexample checker used by MBQI certifies the
+original universal assertions for `sat`. This check is independent of enabling
+MBQI for search. Set-membership bounds, constructor patterns, dependent-range
+proxies and cvc5's FMF-specific prenex setting are pending.
 
 Steps, each with its fuzz generator, events and certificates:
 1. the engine's skeleton, skolemization, the instantiation manager, the term

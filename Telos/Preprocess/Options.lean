@@ -161,6 +161,8 @@ structure UserOptions where
   stringsFmf : Bool := false
   /-- Model-based instantiation over finite domains of uninterpreted sorts. -/
   finiteModelFind : Bool := false
+  /-- Enumerate bounded integer quantifiers at last call. -/
+  fmfBound : Bool := false
   /-- Use model-based quantifier instantiation at last call. -/
   mbqi : Bool := false
   /-- Solver resource limit, in SAT search iterations and theory rounds. Zero is unlimited. -/

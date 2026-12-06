@@ -63,6 +63,8 @@ structure Ctx where
   modelBool : Node → Option Bool := fun _ => none
   /-- The finite candidate model and the ground representatives of its elements. -/
   finiteModel : Option (Thunk (Model × Array (Node × MVal))) := none
+  /-- The ground candidate, including the UF tables, for user bounded quantifiers. -/
+  boundedModel : Option (Thunk Model) := none
   /-- Check a universal formula against the candidate model. -/
   mbqi : Option (Node → Mbqi.Answer) := none
   /-- The value of a term in the model, as a constant. -/

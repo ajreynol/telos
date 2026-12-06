@@ -62,6 +62,8 @@ structure Eng where
   cegChildren : Std.HashMap Key (Array Node) := {}
   ceLits : Array Node := #[]
   ceBools : Array Node := #[]
+  /-- The integer variables of each bounded formula, with their lower and upper bounds. -/
+  bintBounds : Std.HashMap Key (Array (Node × Node × Node)) := {}
   /-- Bounded integers (`BoundedIntegers`, user context): the ranges of the
   variables of the bounded formulas (`d_ranges`), each with its decision
   strategy (`IntRangeDecisionHeuristic`, `STRAT_QUANT_BOUND_INT_SIZE`), in the
