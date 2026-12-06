@@ -104,14 +104,17 @@ def normalAtom (atom : Node) (o : NodeOrder) : Node :=
   | _ => atom
 
 
-/-- `outputTrustedLemma`: a lemma goes out unless it was sent before (the
-inference manager's cache of the rewritten lemmas, `cacheLemma`); whether it
-did. -/
-def sendLemma (id : String) (lem : Node) (cert : Option LinCert := none) : ArithM Bool := do
+/-- `outputTrustedLemma`: use the rewrite both to identify the lemma and to
+build its certificate when the certificate is over the normalized literals. -/
+private def sendLemmaUsing (id : String) (lem : Node) (certify : Node → Option LinCert) : ArithM Bool := do
   let r := Telos.rewrite lem (← get).opts.order
   if (← get).lemmasSent.contains ⟨r⟩ then return false
+  let cert := certify r
   modify fun s => { s with lemmasSent := s.lemmasSent.insert ⟨r⟩, outputs := s.outputs.push (.lemma id lem cert) }
   return true
+
+def sendLemma (id : String) (lem : Node) (cert : Option LinCert := none) : ArithM Bool :=
+  sendLemmaUsing id lem fun _ => cert
 
 /-- `setupAtom`. -/
 def setupAtom (atom : Node) : ArithM Unit := do
@@ -239,7 +242,7 @@ def presolve : ArithM Unit := do
   let mut lemmas := #[]
   for x in [0:n] do lemmas := lemmas ++ (← unateInequalityLemmas x)
   for x in [0:n] do lemmas := lemmas ++ (← unateEqualityLemmas x)
-  for l in lemmas do let _ ← sendLemma "ARITH_UNATE" l (orCert (Telos.rewrite l (← get).opts.order))
+  for l in lemmas do let _ ← sendLemmaUsing "ARITH_UNATE" l orCert
 
 /-! ## Explanations -/
 
@@ -467,7 +470,7 @@ def assertDisequality (c : Nat) : ArithM Bool := do
   let k := s.constraint c
   if !k.split && k.value == s.assignment k.var then
     let lem ← split c
-    let _ ← sendLemma "ARITH_SPLIT_DEQ" lem (orCert (Telos.rewrite lem (← get).opts.order))
+    let _ ← sendLemmaUsing "ARITH_SPLIT_DEQ" lem orCert
     return false
   if s.cmpToLowerBound k.var k.value < 0 || s.cmpToUpperBound k.var k.value > 0 then return false
   if !k.split then modify fun s => { s with diseqQueue := s.diseqQueue.push c, deltaIsSafe := false }
@@ -670,7 +673,7 @@ def splitDisequalities : ArithM Bool := do
     if k.split then continue
     if s.assignment k.var == k.value then
       let lem ← split front
-      let _ ← sendLemma "ARITH_SPLIT_DEQ" lem (orCert (Telos.rewrite lem (← get).opts.order))
+      let _ ← sendLemmaUsing "ARITH_SPLIT_DEQ" lem orCert
       split_ := true
     else if s.cmpToLowerBound k.var k.value < 0 || s.cmpToUpperBound k.var k.value > 0 then pure ()
     else save := save.push front
@@ -921,7 +924,7 @@ def postCheck (full : Bool) : ArithM Bool := do
         if tried.contains ⟨lem⟩ then continue
         tried := tried.insert ⟨lem⟩
         tryNew := true
-        if ← sendLemma "ARITH_BB_LEMMA" lem (orCert (Telos.rewrite lem (← get).opts.order)) then emitted := true
+        if ← sendLemmaUsing "ARITH_BB_LEMMA" lem orCert then emitted := true
       if !emitted then
         let n := (← get).numVars
         modify fun s => { s with nextIntegerCheckVar := if s.nextIntegerCheckVar + 1 == n then 0 else s.nextIntegerCheckVar + 1 }

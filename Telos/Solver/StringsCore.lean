@@ -357,9 +357,9 @@ def substRw (R : Array Nat) (t : Node) : M (Node × Option EqProof) := do
 `StringCoreTermContext` for extended-function evaluation. The cache also
 breaks cycles in the equalities by retaining an in-progress entry. -/
 private partial def extfSubst (eqs : Std.HashMap Key (Node × Nat))
-    (depth : Nat) (t : Node) :
+    (minDepth maxDepth depth : Nat) (t : Node) :
     StateM (Std.HashMap (Key × Nat) (Option (Node × EqProof))) (Option (Node × EqProof)) := do
-  if depth > 1 then return none
+  if depth > maxDepth then return none
   let key : Key × Nat := (⟨t⟩, depth)
   if let some result := (← get)[key]? then return result
   modify (·.insert key none)
@@ -369,35 +369,43 @@ private partial def extfSubst (eqs : Std.HashMap Key (Node × Nat))
       let childDepth := match t.getKind with
         | .NOT | .EQUAL | .STRING_CONCAT => depth
         | _ => depth + 1
-      let args ← cs.mapM (extfSubst eqs childDepth)
+      let args ← cs.mapM (extfSubst eqs minDepth maxDepth childDepth)
       if args.any Option.isSome then
         let ds := (cs.zip args).map fun (c, p) => (p.map (·.1)).getD c
         result := some (.app op ds, .congAt t (args.map (·.map (·.2))))
   let cur := (result.map (·.1)).getD t
-  if let some (rhs, i) := eqs.get? ⟨cur⟩ then
-    if cur != rhs then
-      let step := match result with
-        | some (_, p) => EqProof.trans p (.assume i)
-        | none => .assume i
-      result ← match ← extfSubst eqs depth rhs with
-        | some (rhs', p) => pure (some (rhs', .trans step p))
-        | none => pure (some (rhs, step))
+  if depth ≥ minDepth then
+    if let some (rhs, i) := eqs.get? ⟨cur⟩ then
+      if cur != rhs then
+        let step := match result with
+          | some (_, p) => EqProof.trans p (.assume i)
+          | none => .assume i
+        result ← match ← extfSubst eqs minDepth maxDepth depth rhs with
+          | some (rhs', p) => pure (some (rhs', .trans step p))
+          | none => pure (some (rhs, step))
   modify (·.insert key result)
   return result
 
-private def extfProof (A : Array Node) (n : Nat) (conc : Node) : RwS (Option EqProof) := do
-  let eqs := (List.range n).foldl (init := ({} : Std.HashMap Key (Node × Nat))) fun eqs i =>
+private def extfRewrite (A : Array Node) (indices : List Nat) (minDepth maxDepth : Nat) (t : Node) :
+    RwS (Node × Option EqProof) := do
+  let eqs := indices.foldl (init := ({} : Std.HashMap Key (Node × Nat))) fun eqs i =>
     match A[i]! with
     | .app (.kind .EQUAL) #[lhs, rhs] =>
       if eqs.contains ⟨lhs⟩ then eqs else eqs.insert ⟨lhs⟩ (rhs, i)
     | _ => eqs
+  let result := (extfSubst eqs minDepth maxDepth 0 t).run' {}
+  let (u, q) ← rwProof ((result.map (·.1)).getD t)
+  return (u, compose (result.map (·.2)) q)
+
+private def extfProof (A : Array Node) (n : Nat) (conc : Node) (maxDepth : Nat) : RwS (Option EqProof) := do
   let (atom, pol) := match conc with
     | .app (.kind .NOT) #[a] => (a, false)
     | a => (a, true)
-  let result := (extfSubst eqs 0 atom).run' {}
-  let t := (result.map (·.1)).getD atom
-  if (← rewriteC t) == Node.mkBool pol then
-    return compose (result.map (·.2)) (some (.rw t))
+  let (r, p) ← extfRewrite A (List.range n) 0 maxDepth atom
+  if r == Node.mkBool pol then return p.orElse (fun _ => some (.rw atom))
+  if !pol && r.getKind == .EQUAL then
+    if let some q := StringsRewriter.byRuleE rewriteCert "str-eq-len-false" r then
+      if q.1 == Node.mkFalse then return compose p (some (EqProof.ofRw q))
   return none
 
 /-! ## The length premises -/
@@ -503,12 +511,15 @@ inductive Kind where
   | sr
   /-- Substituting normal forms in the arguments of an extended function. -/
   | extf
+  /-- Substituting normal forms at concatenation components of a cycle. -/
+  | cycle
   deriving BEq, Inhabited
 
 def kindOf (id : String) : Option Kind :=
   match id with
   | "STRINGS_CTN_POS" | "STRINGS_CTN_NEG_EQUAL" | "STRINGS_CTN_DECOMPOSE" => some .ctn
-  | "STRINGS_EXTF" | "STRINGS_EXTF_N" => some .extf
+  | "STRINGS_EXTF" | "STRINGS_EXTF_N" | "STRINGS_EXTF_REW_SAME" => some .extf
+  | "STRINGS_I_CYCLE_CONFLICT" => some .cycle
   | "STRINGS_EXTF_EQ_REW" => some .eqRew
   | "STRINGS_ARITH_BOUND_CONFLICT" => some .bound
   | "STRINGS_DEQ_DISL_STRINGS_SPLIT" | "STRINGS_DEQ_DISL_FIRST_CHAR_STRING_SPLIT" => some .decompose
@@ -829,8 +840,10 @@ def coreSteps (k : Kind) (n : Nat) (m : Nat) (flip rev : Bool) (conc : Node) : M
         return i
       -- A positive predicate, including regex membership, may rewrite to
       -- a conjunction. Its conjuncts are facts of the core inference.
-      for useEither in [false, true] do
-        let (t, qt) ← if useEither then substRwEither R src else substRw R src
+      let substitutions : List (Node → M (Node × Option EqProof)) :=
+        [fun t => liftM (extfRewrite A R.toList 1 1 t), substRw R, substRwEither R]
+      for subst in substitutions do
+        let (t, qt) ← subst src
         let proof := atomProof src m
         let pt : EqProof := match qt with
           | some q => .trans (.symm q) proof
@@ -868,7 +881,7 @@ def coreSteps (k : Kind) (n : Nat) (m : Nat) (flip rev : Bool) (conc : Node) : M
         if conc == Node.mkFalse then continue
         -- The inferred fact may use a different representative of a term
         -- that was replaced while rewriting the premise.
-        let (target, q) ← if useEither then substRwEither R conc else substRw R conc
+        let (target, q) ← subst conc
         if q.isNone then continue
         for h : i in [0:parts.size] do
           let some eq ← sameRw target parts[i] | continue
@@ -896,10 +909,11 @@ def coreSteps (k : Kind) (n : Nat) (m : Nat) (flip rev : Bool) (conc : Node) : M
     let (F, i) ← litFact (.trans (.symm q) (atomProof C j))
     if F != conc then throw "a conclusion of another form"
     return i
-  if k == .extf then
-    if let some q ← extfProof A n conc then
+  if k == .extf || k == .cycle then
+    if let some q ← extfProof A n conc (if k == .cycle then 0 else 1) then
       let (F, i) ← litFact q
       if F == conc then return i
+    if k == .cycle then throw "a cycle whose disequality did not follow by rewriting"
   if (k == .sr || k == .extf) && conc != Node.mkFalse then
     -- the conclusion, with the substitution of the premises, rewrites to `true`
     let R := ((List.range n).filter fun i => match A[i]! with
@@ -1023,7 +1037,7 @@ def coreSteps (k : Kind) (n : Nat) (m : Nat) (flip rev : Bool) (conc : Node) : M
       let some ht := head? t rev | throw err
       let some hs := head? s rev | throw err
       unify ht hs e₃
-  | .eq | .sr | .extf | .ctn | .decompose | .eqRew | .bound => throw "unreachable"
+  | .eq | .sr | .extf | .cycle | .ctn | .decompose | .eqRew | .bound => throw "unreachable"
 
 /-- The premises as a formula: their conjunction, or the one premise. -/
 def premiseFormula (P : Array Node) : Node :=
@@ -1194,6 +1208,7 @@ def prove (id : String) (P : Array Node) (conc : Node) : RwS (Option CheckedVali
   let srTries := if conc == Node.mkFalse then mains.map fun m => (Kind.sr, m, false, false) else [(Kind.sr, 0, false, false)]
   let tries := if k == .sr then srTries
     else if k == .extf then [(k, 0, false, false)]
+    else if k == .cycle then (k, 0, false, false) :: srTries
     else if k == .bound then (k, 0, false, false) :: srTries
     else if k == .ctn || k == .decompose || k == .eqRew then [(k, 0, false, false)] else tries ++ srTries
   -- (the second order only for small inferences: an attempt can be costly)

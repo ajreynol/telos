@@ -224,8 +224,9 @@ mutual
       | some p => return p
       | none =>
         -- an internal fact of a theory (whose explanation may be an assumption)
-        let cands := [Node.eqNode a b, Node.eqNode b a] ++
-          (if b == Node.mkTrue then [a] else []) ++ (if a == Node.mkTrue then [b] else [])
+        let predicates (t v : Node) : List Node :=
+          if v == Node.mkTrue then [t] else if v == Node.mkFalse then [Node.notNode t] else []
+        let cands := [Node.eqNode a b, Node.eqNode b a] ++ predicates a b ++ predicates b a
         -- (the conclusion as an assumption: a fact that is also a literal)
         for conc in cands do
           if let some i := C.index.get? ⟨conc⟩ then

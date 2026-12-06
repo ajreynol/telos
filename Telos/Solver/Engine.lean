@@ -2078,26 +2078,28 @@ partial def satLemma (lem : Node) (isConflict : Bool) (kind : Option Pending) (p
     let src ← match kind with
       | some (.arith p) =>
         -- the clause's literals, whose negations the certificate refutes
-        let lits := match lem with
-          | .app (.kind .OR) cs => cs
-          | l => #[l]
         let litsOf (l : Node) : Array Node := match l with
           | .app (.kind .OR) cs => cs
           | l => #[l]
-        -- the certificate refutes the negations of the lemma's literals: as
-        -- the clause has them, as the theory stated them, or as the theory
-        -- rewrote them (in its order)
-        let arithOrder := { c.arith.order with fresh := (← get).ee.freshIds }
-        let cands := #[lits, litsOf lem₀, litsOf (Telos.rewrite lem₀ arithOrder)]
-        let lits₀ := (cands.find? fun L => p.check (L.map negate)).getD lits
-        if let some q := complementary (lits.map negate) then newSatSource (.theory (some (lits.map negate, q)))
-        else if lits₀.all lits.contains then newSatSource (.arith (some (lits.map negate, p)))
+        let lits := litsOf lem
+        let negated := lits.map negate
+        if let some q := complementary negated then newSatSource (.theory (some (negated, q)))
+        else if p.check negated then newSatSource (.arith (some (negated, p)))
         else
-          -- each relates to one of the clause by its rewrite
-          let rel := (lits₀.filter (!lits.contains ·)).map fun l₀ =>
-            lits.findSome? fun l => rewriteClause l l₀
-          let main := (lits₀, some (SatProof.Just.arith (lits₀.map negate) p))
-          newSatSource (.derived (#[main] ++ (rel.filterMap id).map fun (d, j) => (d, some j)))
+          -- Try the literals as the theory stated them, and only then in the
+          -- theory's rewrite order.
+          let original := litsOf lem₀
+          let arithOrder := { c.arith.order with fresh := (← get).ee.freshIds }
+          let lits₀ := if p.check (original.map negate) then original else
+            let rewritten := litsOf (Telos.rewrite lem₀ arithOrder)
+            if p.check (rewritten.map negate) then rewritten else lits
+          if lits₀.all lits.contains then newSatSource (.arith (some (negated, p)))
+          else
+            -- each relates to one of the clause by its rewrite
+            let rel := (lits₀.filter (!lits.contains ·)).map fun l₀ =>
+              lits.findSome? fun l => rewriteClause l l₀
+            let main := (lits₀, some (SatProof.Just.arith (lits₀.map negate) p))
+            newSatSource (.derived (#[main] ++ (rel.filterMap id).map fun (d, j) => (d, some j)))
       | _ =>
         -- through the preprocessing, if any: `(= lem lemF)` by its certified rewrite
         -- (a proof is checked when it is made, but for a quantifier lemma's)
