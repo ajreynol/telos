@@ -330,6 +330,13 @@ private theorem array_two {α : Type} (cs : Array α) (hc : cs.size = 2) : cs = 
   · have : i = 0 ∨ i = 1 := by omega
     rcases this with rfl | rfl <;> rfl
 
+theorem array_three {α : Type} (cs : Array α) (hc : cs.size = 3) :
+    cs = #[cs[0], cs[1], cs[2]] := by
+  ext i hi hj
+  · simpa using hc
+  · have : i = 0 ∨ i = 1 ∨ i = 2 := by omega
+    rcases this with rfl | rfl | rfl <;> rfl
+
 private theorem mapM_rel {α β γ : Type} (proj : α → β) {f : α → Option γ} {P : β → γ → Prop}
     (hf : ∀ a b, f a = some b → P (proj a) b) :
     ∀ {xs : List α} {ys : List γ}, xs.mapM f = some ys → List.Forall₂ P (xs.map proj) ys
@@ -573,6 +580,31 @@ private theorem eval_mask (a : BVExpr.Assignment) (b : BVExpr 1) (w : Nat) :
     decide_true, Bool.true_and]
   cases h : (b.eval a).getLsbD 0 <;> simp [hi]
 
+private theorem eval_iteWord (a : BVExpr.Assignment) (c : BVExpr 1) (t e : BVExpr w) :
+    (iteWord c t e).eval a = if (c.eval a).toNat = 1 then t.eval a else e.eval a := by
+  simp only [iteWord, BVExpr.eval_bin, BVExpr.eval_un, BVBinOp.eval_and, BVBinOp.eval_or,
+    BVUnOp.eval_not, eval_mask]
+  have hc := (c.eval a).isLt
+  have hb : (c.eval a).getLsbD 0 = decide ((c.eval a).toNat = 1) := by
+    rw [show (0 : Nat) = 1 - 1 by decide, BitVec.getLsbD_last]
+    simp only [Nat.reduceSub, pow_zero, decide_eq_decide]
+    omega
+  rw [hb]
+  split <;> simp_all
+
+theorem wordIte_sound (M : SmtModel) {c t e : Node} {b : Nat} {vt ve : SmtValue}
+    (hc : __smtx_model_eval M c.toSmt = .Binary 1 b)
+    (ht : __smtx_model_eval M t.toSmt = vt) (he : __smtx_model_eval M e.toSmt = ve) :
+    __smtx_model_eval M (Node.app (.kind .BITVECTOR_ITE) #[c, t, e]).toSmt =
+      if b = 1 then vt else ve := by
+  unfold Node.toSmt
+  rw [Node.toEo_app]
+  simp [Op.eoShape, Kind.eoShape, AppShape.toEo, Arity.accepts]
+  change __smtx_model_eval M (.ite (.eq c.toSmt (.Binary 1 1)) t.toSmt e.toSmt) = _
+  rw [__smtx_model_eval.eq_def]
+  simp only [evalEq, evalBin, hc, ht, he, __smtx_model_eval_eq, native_veq]
+  by_cases hb : b = 1 <;> simp [hb, __smtx_model_eval_ite]
+
 private theorem eval_compile (op : WordBinOp) (a : BVExpr.Assignment) (x y : BVExpr w) :
     (op.compile x y).eval a = op.eval (x.eval a) (y.eval a) := by
   cases op
@@ -755,7 +787,16 @@ private theorem word_sound {M : SmtModel} (hM : model_wf M) (inputs : Inputs) (w
     simp only [(ihx v x hx).2, (ihy v y hy).2, evalBvComp, eval_compBits]
     simp only [Bool.beq_eq_decide_eq, BitVec.eq_of_getLsbD_eq_iff]
     rfl
-  case case19 w cs hc hwidth ih =>
+  case case18 w cs hc hwidth ihc iht ihe =>
+    obtain ⟨c, hcond, h⟩ := Option.bind_eq_some_iff.1 h
+    obtain ⟨t, ht, h⟩ := Option.bind_eq_some_iff.1 h
+    obtain ⟨e, he, h⟩ := Option.bind_eq_some_iff.1 h
+    obtain rfl := Option.some.inj h
+    refine ⟨by simpa using hwidth, ?_⟩
+    rw [eval_iteWord, congrArg (Node.app (.kind .BITVECTOR_ITE)) (array_three cs hc),
+      wordIte_sound M (ihc c hcond).2 (iht t ht).2 (ihe e he).2]
+    split <;> rfl
+  case case21 w cs hc hwidth ih =>
     obtain ⟨es, hes, h⟩ := Option.bind_eq_some_iff.1 h
     have rel := mapM_rel (fun x : {x // x ∈ cs} => x.val)
       (P := fun x (e : Σ v, BVExpr v) =>
@@ -782,7 +823,7 @@ private theorem word_sound {M : SmtModel} (hM : model_wf M) (inputs : Inputs) (w
       exact congrArg (fun v : Nat =>
         SmtValue.Binary v ((concatWords es).2.eval (assignment M inputs.terms)).toNat) hw
     next => cases h
-  case case21 w cs k _ _ _ _ _ op nil hop hc hwidth ih =>
+  case case23 w cs k _ _ _ _ _ _ op nil hop hc hwidth ih =>
     obtain ⟨es, hes, h⟩ := Option.bind_eq_some_iff.1 h
     obtain rfl := Option.some.inj h
     obtain ⟨u, hu, hnil, hstep⟩ := chainSpec hop
@@ -797,17 +838,17 @@ private theorem word_sound {M : SmtModel} (hM : model_wf M) (inputs : Inputs) (w
     unfold Node.toSmt
     rw [toEo_chain cs (by omega) hu, Node.typedNil_eq, Node.termTy_toEo, hfirst]
     exact evalChain (assignment M inputs.terms) u op _ _ (hnil M w) (hstep M w) rel
-  case case22 w cs k _ _ _ _ _ _ op hop hc hwidth ihx ihy =>
+  case case24 w cs k _ _ _ _ _ _ _ op hop hc hwidth ihx ihy =>
     obtain ⟨x, hx, h⟩ := Option.bind_eq_some_iff.1 h
     obtain ⟨y, hy, h⟩ := Option.bind_eq_some_iff.1 h
     obtain rfl := Option.some.inj h
     refine ⟨by simpa using hwidth, ?_⟩
     rw [eval_compile, congrArg (Node.app (.kind k)) (array_two cs hc)]
     exact wordBinOp_sound M hop (ihx x hx).2 (ihy y hy).2
-  case case24 w cs k _ _ _ _ _ _ hop hwidth =>
+  case case26 w cs k _ _ _ _ _ _ _ hop hwidth =>
     have hw : width? (.app (.kind k) cs) = some w := by simpa using hwidth
     exact ⟨hw, input_sound hM inputs hw h⟩
-  case case25 w n hwidth _ _ _ _ =>
+  case case27 w n hwidth _ _ _ _ =>
     have hw : width? n = some w := by simpa using hwidth
     exact ⟨hw, input_sound hM inputs hw h⟩
   all_goals cases h

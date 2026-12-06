@@ -192,7 +192,7 @@ regress0/bv/holes/ite-equal-cond-2.smt2	solved	0.0	unsat
 regress0/bv/holes/ite-equal-cond-3.smt2	solved	0.0	unsat
 regress0/bv/holes/ite-merge-else-else.smt2	solved	0.0	unsat
 regress0/bv/holes/ite-merge-else-if.smt2	solved	0.0	unsat
-regress0/bv/holes/ite-merge-then-else.smt2	not-ported	0.0	telos: unknown [not-ported] not solved: THEORY_BV
+regress0/bv/holes/ite-merge-then-else.smt2	solved	0.0	unsat
 regress0/bv/holes/ite-merge-then-if.smt2	solved	0.0	unsat
 regress0/bv/holes/lshr-by-const-0.smt2	solved	0.0	unsat
 regress0/bv/holes/lshr-by-const-1.smt2	solved	0.0	unsat
@@ -226,7 +226,7 @@ regress0/bv/holes/redor-eliminate.smt2	solved	0.0	unsat
 regress0/bv/holes/repeat-eliminate-1.smt2	solved	0.0	unsat
 regress0/bv/holes/repeat-eliminate-2.smt2	solved	0.0	unsat
 regress0/bv/holes/rotate-left-eliminate-1.smt2	solved	0.0	unsat
-regress0/bv/holes/sdiv-eliminate-fewer-bitwise-ops.smt2	timeout	20.0
+regress0/bv/holes/sdiv-eliminate-fewer-bitwise-ops.smt2	solved	2.1	unsat
 regress0/bv/holes/sgt-eliminate.smt2	solved	0.0	unsat
 regress0/bv/holes/shl-by-const-0.smt2	solved	0.0	unsat
 regress0/bv/holes/shl-by-const-1.smt2	solved	0.0	unsat
@@ -239,8 +239,8 @@ regress0/bv/holes/sle-self.smt2	solved	0.0	unsat
 regress0/bv/holes/slt-eliminate.smt2	solved	0.0	unsat
 regress0/bv/holes/slt-zero.smt2	solved	0.0	unsat
 regress0/bv/holes/smod-eliminate-fewer-bitwise-ops.smt2	solved	0.0	unsat
-regress0/bv/holes/srem-eliminate-fewer-bitwise-ops.smt2	timeout	20.0
-regress0/bv/holes/srem-eliminate.smt2	not-ported	0.0	telos: unknown [not-ported] not solved: THEORY_BV
+regress0/bv/holes/srem-eliminate-fewer-bitwise-ops.smt2	solved	0.6	unsat
+regress0/bv/holes/srem-eliminate.smt2	solved	0.1	unsat
 regress0/bv/holes/ssubo-eliminate.smt2	solved	0.0	unsat
 regress0/bv/holes/sub-eliminate.smt2	solved	0.0	unsat
 regress0/bv/holes/udiv-pow2-1p.smt2	solved	0.0	unsat
@@ -1141,7 +1141,7 @@ regress1/bv/bv2nat-types.smt2	solved	0.0	sat
 regress1/bv/cmu-rdk-3.smt2	not-ported	0.0	telos: unknown [not-ported] not solved: THEORY_BV
 regress1/bv/dd_bug787_dsl_fixed_pt.smt2	solved	0.0	unsat
 regress1/bv/decision-weight00.smt2	solved	0.0	sat
-regress1/bv/divtest.smt2	timeout	20.0
+regress1/bv/divtest.smt2	solved	0.5	unsat
 regress1/bv/issue3776.smt2	solved	0.0	sat
 regress1/bv/issue3958.smt2	solved	0.0	sat
 regress1/bv/issue9517-conv-arith-deq.smt2	solved	0.0	sat

@@ -2570,6 +2570,17 @@ private theorem combineBv_sound (N : SmtModel) {k : Kind} {cs : Array Node} {vs 
         BvBlast.evalBvComp (BitVec.ofNatLT x hx) (BitVec.ofNatLT y hy)
     · cases h
   · split at h
+    · obtain rfl := Option.some.inj h
+      have hs : cs.size = 3 := by simpa using hlen
+      rw [toList_three hs] at hv
+      obtain ⟨h0, hrest⟩ := List.forall₂_cons.1 hv
+      obtain ⟨h1, hrest⟩ := List.forall₂_cons.1 hrest
+      have h2 := (List.forall₂_cons.1 hrest).1
+      rw [congrArg (Node.app (.kind .BITVECTOR_ITE)) (BvBlast.array_three cs hs),
+        BvBlast.wordIte_sound N h0 h1 h2]
+      split <;> rfl
+    · cases h
+  · split at h
     · cases h
     · rename_i hs
       split at h

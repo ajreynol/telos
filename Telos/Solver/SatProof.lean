@@ -5,6 +5,7 @@ import Telos.Solver.LinCert
 import Telos.Solver.BvBlast
 import Telos.Core.Node.FastType
 import Telos.Core.Node.Print
+import Telos.Core.Node.Shared
 
 /-!
 # Certificates of the SAT solver's refutations
@@ -118,6 +119,64 @@ decreasing_by
 
 /-- A clause contains another (as sets of literals). -/
 def subsumes (d : List Node) (c : Clause) : Bool := d.all fun l => c.contains l
+
+private abbrev CompareCache := Std.HashMap (USize × USize) ((a : Node) × { b : Node // a = b })
+
+private def cachedComparison (memo : CompareCache) (key : USize × USize)
+    (a b : Node) : Option (PLift (a = b)) := do
+  let ⟨x, y, hxy⟩ ← memo.get? key
+  if hxa : x = a then
+    if hyb : y = b then some ⟨hxa.symm.trans (hxy.trans hyb)⟩ else none
+  else none
+
+private def compareChildren (compare : (a b : Node) → StateM CompareCache (Decidable (a = b))) :
+    (as bs : List Node) → StateM CompareCache (Decidable (as = bs))
+  | [], [] => pure (isTrue rfl)
+  | [], _ :: _ | _ :: _, [] => pure (isFalse fun h => by cases h)
+  | a :: as, b :: bs => do
+    match ← compare a b with
+    | isFalse h => return isFalse fun e => h (List.cons.inj e).1
+    | isTrue h =>
+      match ← compareChildren compare as bs with
+      | isFalse hrest => return isFalse fun e => hrest (List.cons.inj e).2
+      | isTrue hrest => return isTrue (h ▸ hrest ▸ rfl)
+
+/-- The original and replayed circuits can share subterms within each graph
+while allocating them separately. Compare each pair of gates once. -/
+private partial def compareFormula (a b : Node) : StateM CompareCache (Decidable (a = b)) := do
+  let key := (a.addr, b.addr)
+  if key.1 == key.2 || a.hash != b.hash then return Node.decEq a b
+  if let some h := cachedComparison (← get) key a b then return isTrue h.down
+  match ha : a, hb : b with
+  | .app (.kind k) as, .app (.kind l) bs =>
+    if hl : k = l then
+      match ← compareChildren compareFormula as.toList bs.toList with
+      | isFalse hh =>
+        return isFalse fun e => hh (congrArg Array.toList (Node.app.inj (ha ▸ hb ▸ e)).2)
+      | isTrue hh =>
+        have he : as = bs := Array.toList_inj.mp hh
+        have h : a = b := by rw [ha, hb, hl, he]
+        modify (·.insert key ⟨a, b, h⟩)
+        return isTrue h
+    else return isFalse fun e => hl (Op.kind.inj (Node.app.inj (ha ▸ hb ▸ e)).1)
+  | _, _ => return Node.decEq a b
+
+private def formulaEq (a b : Node) : Bool :=
+  if a.addr == b.addr || a.hash != b.hash then a == b
+  else @decide (a = b) ((compareFormula a b).run' {})
+
+private theorem formulaEq_eq (a b : Node) : formulaEq a b = (a == b) := by
+  unfold formulaEq
+  split
+  · rfl
+  · exact congrArg (fun d : Decidable (a = b) => @decide (a = b) d) (Subsingleton.elim _ _)
+
+private def subsumesFast (d : List Node) (c : Clause) : Bool :=
+  d.all fun l => c.any fun m => formulaEq l m
+
+@[csimp] theorem subsumes_csimp : @subsumes = @subsumesFast := by
+  funext d c
+  simp [subsumes, subsumesFast, Array.contains, formulaEq_eq]
 
 /-- The justification of a clause. -/
 inductive Just where

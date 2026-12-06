@@ -95,7 +95,7 @@ with Lean Std, sharing one circuit across theory facts and backtracks. The
 circuit handles constants, arithmetic with addition, multiplication, negation
 and subtraction, unsigned division and remainder, logical and arithmetic
 shifts, bitwise AND, OR, XOR and NOT, concatenation, extraction, sign extension,
-and one-bit comparison (`bvcomp`).
+one-bit comparison (`bvcomp`), and word selection (`bvite`).
 The remaining word operations are represented as shared inputs. BV refutations
 use the Lean SAT certificate. The model checker reconstructs word values from
 satisfying bit assignments and checks supported BV operations against the input.

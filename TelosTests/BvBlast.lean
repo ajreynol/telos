@@ -140,6 +140,21 @@ open Telos Telos.Frontend Telos.Solver
     let (_, r) ← solveScript sc (preprocess := false)
     return r.answer == Answer.sat && r.model.isSome).toOption == some true
 
+#guard
+  (do
+    let sc ← readScript "
+      (set-logic QF_BV)
+      (declare-const c (_ BitVec 1))
+      (declare-const x (_ BitVec 2))
+      (declare-const y (_ BitVec 2))
+      (assert (= x #b11))
+      (assert (= y #b00))
+      (assert (= (bvite c x y) #b11))
+      (assert (= (bvite (bvnot c) x y) #b00))
+      (check-sat)"
+    let (_, r) ← solveScript sc (preprocess := false)
+    return r.answer == Answer.sat && r.model.isSome).toOption == some true
+
 -- Equal word arguments close the n-ary congruence proof in the equality engine.
 #guard
   (do

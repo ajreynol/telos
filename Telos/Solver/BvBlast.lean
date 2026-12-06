@@ -72,6 +72,11 @@ def compBits (x y : BVExpr w) : Nat → BVExpr 1
     let same := .un .not (.bin (.extract i 1 x) .xor (.extract i 1 y))
     .bin (compBits x y i) .and same
 
+/-- Each result bit is constrained to be the selected branch's bit. -/
+def iteWord (c : BVExpr 1) (t e : BVExpr w) : BVExpr w :=
+  let mask : BVExpr w := .replicate w c (Nat.one_mul w).symm
+  .bin (.bin (.un .not mask) .or t) .and (.bin mask .or e)
+
 inductive WordBinOp where
   | udiv | urem | shl | lshr | ashr
 
@@ -151,6 +156,10 @@ def word (inputs : Inputs) (w : Nat) (n : Node) : Option (BVExpr w) :=
           return hw.symm ▸ compBits x y v
         else none
       else none
+    | .BITVECTOR_ITE =>
+      if h : cs.size = 3 then
+        return iteWord (← word inputs 1 cs[0]) (← word inputs w cs[1]) (← word inputs w cs[2])
+      else none
     | .BITVECTOR_CONCAT => do
       if cs.size < 2 then none else
       let es ← cs.attach.toList.mapM fun ⟨x, _⟩ => do
@@ -178,6 +187,7 @@ decreasing_by
   all_goals first
     | (have := Array.sizeOf_getElem cs 0 (by omega); omega)
     | (have := Array.sizeOf_getElem cs 1 (by omega); omega)
+    | (have := Array.sizeOf_getElem cs 2 (by omega); omega)
     | (have := Array.sizeOf_lt_of_mem ‹_ ∈ _›; omega)
 
 def comparison (k : Kind) (x y : BVExpr w) : Option BVLogicalExpr :=
@@ -209,7 +219,8 @@ partial def collect (s : Inputs) (n : Node) : Inputs :=
   | .app (.kind k) cs =>
     if (chainOp k).isSome || k == .BITVECTOR_CONCAT ||
         ((k == .BITVECTOR_NOT || k == .BITVECTOR_NEG) && cs.size == 1) ||
-        ((k == .BITVECTOR_SUB || k == .BITVECTOR_COMP || (wordBinOp k).isSome) && cs.size == 2) then
+        ((k == .BITVECTOR_SUB || k == .BITVECTOR_COMP || (wordBinOp k).isSome) && cs.size == 2) ||
+        (k == .BITVECTOR_ITE && cs.size == 3) then
       cs.foldl collect s
     else s.add n
   | _ => s.add n
