@@ -3,6 +3,7 @@ import Telos.Core.Template
 import Telos.Core.AciNorm
 import Telos.Core.LenConcat
 import Telos.Core.DeMorgan
+import Telos.Core.DtTester
 import Telos.Core.ReIncl
 import Telos.Core.EvalConst
 import Telos.Core.ArithRed
@@ -54,6 +55,8 @@ inductive StaticProc where
   | lenConcat (a b : Node) (cs : List Node)
   /-- The first De Morgan step for a negated conjunction or disjunction. -/
   | deMorgan (conj : Bool) (a b : Node) (cs : List Node)
+  /-- A nullary or single-constructor datatype tester, by its CPC rewrite rule. -/
+  | dtTester (inst : Bool) (s : String) (d : DtDecl) (i : Nat) (t : Node)
   /-- `(re.inter r (re.comp s))` to `re.none` by `re_inter_inclusion`, or
   `(re.union r (re.comp s))` to `(re.* re.allchar)` by `re_union_inclusion`
   (`Telos/Core/ReIncl.lean`). -/
@@ -184,6 +187,7 @@ def StaticProc.Ok : StaticProc → Node → Node → Prop
   | .aciConcat, n, m => AciConcat.Ok n m
   | .lenConcat a b cs, n, m => LenConcat.Ok a b cs n m
   | .deMorgan conj a b cs, n, m => DeMorgan.Ok conj a b cs n m
+  | .dtTester inst s d i t, n, m => DtTester.Ok inst s d i t n m
   | .reIncl inter r s, n, m => ReIncl.Ok inter r s n m
   | .evalConst, n, m => EvalConst.Ok n m
   | .purify, n, m => m = Node.mkPurifySkolem n ∧ n.smtTypeF ≠ .None
@@ -222,6 +226,7 @@ def StaticProc.cmds : StaticProc → Node → Node → CCmdList
   | .aciConcat, n, m => StaticProc.aciCmds n m
   | .lenConcat a b cs, _, _ => LenConcat.cmds a b cs
   | .deMorgan conj a b cs, _, _ => DeMorgan.cmds conj a b cs
+  | .dtTester inst _ _ _ _, n, m => DtTester.cmds inst n m
   | .reIncl inter _ _, n, m => .cons (.step (ReIncl.rule inter) (.cons (eqFormula n m) .nil) .nil) .nil
   | .evalConst, n, _ => .cons (.step .evaluate (.cons n.toEo .nil) .nil) .nil
   | .purify, _, m => StaticProc.purifyCmds m

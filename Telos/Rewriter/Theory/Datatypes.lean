@@ -73,6 +73,18 @@ def isParInstance : TypeNode → Bool
   | .datatype s _ => s.startsWith ".par_"
   | _ => false
 
+private def checkTester (inst : Bool) (n m : Node) : Option (Rw n) :=
+  match n with
+  | .app (.node .APPLY_TESTER (.const (.dtCons (.datatype s d) i))) ⟨[t]⟩ =>
+    let n := DtTester.lhs s d i t
+    if h : Profile.time "static: side conditions"
+        (fun _ => if inst then "dt_inst" else "dt-collapse-tester-singleton")
+        (fun _ => decide (m = DtTester.rhs inst s d i t ∧ DtTester.Check inst s d i t n m)) = true then
+      let hok := of_decide_eq_true h
+      some ⟨m, .static (.dtTester inst s d i t) ⟨rfl, hok.1, hok.2⟩ (.refl _)⟩
+    else checkBy (DtTester.rule inst) n m
+  | n => checkBy (DtTester.rule inst) n m
+
 /-- cvc5's `rewriteTester`. -/
 def rewriteTester (n : Node) : RewriteResponse n :=
   match dtOp? n with
@@ -84,7 +96,7 @@ def rewriteTester (n : Node) : RewriteResponse n :=
       -- `dt-collapse-tester` there: it writes the tester's constructor bare
       -- and the tested one `(as C T)`, which `$dt_eq_cons` finds different.
       if i == k && T.dtFields? i == some [] && isParInstance T then
-        respond .REWRITE_DONE <| (checkBy .dt_inst n (eqNode t t)).bind fun r =>
+        respond .REWRITE_DONE <| (checkTester true n (eqNode t t)).bind fun r =>
           r.next? (byRule "eq-refl")
       else respond .REWRITE_DONE (checkBy .dt_collapse_tester n (mkBool (i == k)))
     | none =>
@@ -92,8 +104,8 @@ def rewriteTester (n : Node) : RewriteResponse n :=
       -- `((_ is nil) x)` is `(= x nil)`.
       | some [], _ =>
         respond .REWRITE_AGAIN_FULL
-          (checkBy .dt_inst n (eqNode t (.app (.node .APPLY_CONSTRUCTOR (.const c)) #[])))
-      | _, some [_] => respond .REWRITE_DONE (checkBy .dt_collapse_tester_singleton n mkTrue)
+          (checkTester true n (eqNode t (.app (.node .APPLY_CONSTRUCTOR (.const c)) #[])))
+      | _, some [_] => respond .REWRITE_DONE (checkTester false n mkTrue)
       | _, _ => .done n
   | _ => .done n
 
