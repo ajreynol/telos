@@ -90,6 +90,8 @@ inductive MVal where
   | int (i : Int)
   /-- A real, rational (Logos's `Real` of a rational). -/
   | rat (q : Rat)
+  /-- A bit-vector's width and unsigned payload. -/
+  | bv (width value : Nat) (fits : value < 2 ^ width)
   /-- The empty set of elements of Logos type `T` (Logos's `Set` of the map
   with default `false`). -/
   | sempty (T : SmtType)
@@ -178,6 +180,7 @@ def MVal.ty : MVal → SmtType
   | .app f a => __smtx_typeof_apply_value f.ty a.ty
   | .int _ => .Int
   | .rat _ => .Real
+  | .bv w .. => .BitVec w
   | .str _ => .Seq .Char
   | .re _ => .RegLan
   | .qempty T => .Seq T
@@ -217,7 +220,7 @@ theorem MVal.sizeOf_lt_of_mem_elems : ∀ {s e : MVal}, e ∈ s.elems → sizeOf
     · simp; omega
     · have := MVal.sizeOf_lt_of_mem_elems h; simp; omega
   | .sempty _, _, h | .bool _, _, h | .uval .., _, h | .fn .., _, h | .dtc .., _, h | .app .., _, h
-  | .int _, _, h | .rat _, _, h | .str _, _, h | .re _, _, h | .qempty _, _, h | .qcons .., _, h
+  | .int _, _, h | .rat _, _, h | .bv .., _, h | .str _, _, h | .re _, _, h | .qempty _, _, h | .qcons .., _, h
   | .aconst .., _, h | .astore .., _, h => by simp [MVal.elems] at h
 
 /-- The element of an array at an index (an atom: indices are compared
@@ -312,6 +315,19 @@ def MVal.aentries (a : MVal) : List (MVal × MVal) :=
 def MVal.isRe : MVal → Bool
   | .re _ => true
   | _ => false
+
+/-- A well-typed bit-vector literal. -/
+def MVal.ofBvLiteral (width value : Int) : Option MVal :=
+  if h : 0 ≤ width ∧ 0 ≤ value ∧ value.toNat < 2 ^ width.toNat then
+    some (.bv width.toNat value.toNat h.2.2)
+  else none
+
+def MVal.bvZero (width : Nat) : MVal :=
+  .bv width 0 (Nat.pow_pos (by decide))
+
+def MVal.bvOfInt (width : Nat) (value : Int) : MVal :=
+  let word := BitVec.ofInt width value
+  .bv width word.toNat word.isLt
 
 /-- An ill-typed set, whose Logos value is `NotValue`: no function or
 constructor applies to it (Logos's application of anything to `NotValue` is
@@ -576,6 +592,32 @@ def chainV (f : MVal → MVal → Option MVal) (nil : MVal) : List MVal → Opti
   | [] => some nil
   | v :: vs => (chainV f nil vs).bind (f v)
 
+def bvBinV (f : Int → Int → Int) : MVal → MVal → Option MVal
+  | .bv w a _, .bv u b _ => if w = u then some (MVal.bvOfInt w (f a b)) else none
+  | _, _ => none
+
+def bvUltV : MVal → MVal → Option MVal
+  | .bv w a _, .bv u b _ => if w = u then some (.bool (a < b)) else none
+  | _, _ => none
+
+def isBvModelKind : Kind → Bool
+  | .BITVECTOR_ADD | .BITVECTOR_MULT | .BITVECTOR_NEG | .BITVECTOR_SUB | .BITVECTOR_ULT => true
+  | _ => false
+
+def bvChain (f : Int → Int → Int) (initial : Int) (cs : Array Node) (vs : List MVal) : Option MVal := do
+  if vs.length < 2 then none else
+  let .BitVec w := (cs[0]?.getD default).smtTypeF | none
+  chainV (bvBinV f) (MVal.bvOfInt w initial) vs
+
+def combineBv (k : Kind) (cs : Array Node) (vs : List MVal) : Option MVal :=
+  match k, vs with
+  | .BITVECTOR_ADD, vs => bvChain (· + ·) 0 cs vs
+  | .BITVECTOR_MULT, vs => bvChain (· * ·) 1 cs vs
+  | .BITVECTOR_NEG, [.bv w x _] => some (MVal.bvOfInt w (-(x : Int)))
+  | .BITVECTOR_SUB, [x, y] => bvBinV (· - ·) x y
+  | .BITVECTOR_ULT, [x, y] => bvUltV x y
+  | _, _ => none
+
 /-- Whether `k` is an operator of regular expressions, or membership in one
 (`combineRe`). -/
 def isReKind : Kind → Bool
@@ -727,6 +769,7 @@ children `cs`. -/
 def combine (k : Kind) (cs : Array Node) (vs : List MVal) : Option MVal :=
   if isReKind k then combineRe k vs else
   if isStrFnKind k then combineStr k vs else
+  if isBvModelKind k then combineBv k cs vs else
   match k, vs with
   | .NOT, [.bool b] => some (.bool !b)
   | .AND, vs => if 2 ≤ vs.length then (bools vs).map fun bs => .bool (bs.all id) else none
@@ -936,6 +979,7 @@ mutual
     | .const (.boolean b) => (some (.bool b), S)
     | .const (.integer i) => (some (.int i), S)
     | .const (.rational q) => (some (.rat q), S)
+    | .const (.bitVector w v) => (MVal.ofBvLiteral w v, S)
     | .const (.string w) => (if w.all (fun c => decide (c < 196608)) then some (.str w) else none, S)
     | .const (.emptySeq _) =>
       match t.toSmt with
@@ -1150,6 +1194,7 @@ mutual
     | _, .USort s => some (.uval s 0)
     | _, .Int => some (.int 0)
     | _, .Real => some (.rat 0)
+    | _, .BitVec w => some (MVal.bvZero w)
     | 0, .Datatype s dd =>
       (consesOf s dd).zipIdx.findSome? fun (fs, i) =>
         if fs.isEmpty then some (MVal.mkDt s dd i []) else none
@@ -1196,6 +1241,7 @@ def valueAt : Nat → SmtType → Nat → Option MVal
   | _ + 1, .USort s, k => some (.uval s k)
   | _ + 1, .Int, k => some (.int k)
   | _ + 1, .Real, k => some (.rat k)
+  | _ + 1, .BitVec w, k => if h : k < 2 ^ w then some (.bv w k h) else none
   | _ + 1, .Seq .Char, k => some (.str (List.replicate k 97))
   | f + 1, .Seq E, k => (valueAt f E 0).map fun v => .mkSeq E (List.replicate k v)
   | f + 1, T@(.Datatype s dd), k =>
@@ -1242,6 +1288,7 @@ def defaultValue (T : SmtType) : Option MVal :=
   | .USort s => some (.uval s 0)
   | .Int => some (.int 0)
   | .Real => some (.rat 0)
+  | .BitVec w => some (MVal.bvZero w)
   | .Datatype .. => groundValue 16 T
   | .Set E => some (.sempty E)
   | .Seq .Char => some (.str [])
@@ -1353,10 +1400,45 @@ values of its arguments' classes; one with none (the theory did not need to
 split it) a value of its own, distinct from the others', whose constructor is
 not one its testers exclude; the others as `classValue`. -/
 def classValues (ee : EE.EqualityEngine) (arith : Array (Node × Rat) := #[])
-    (finiteSorts : Bool := false) : Std.HashMap Nat MVal := Id.run do
+    (finiteSorts : Bool := false) (bv : Array (Node × MVal) := #[]) : Std.HashMap Nat MVal := Id.run do
   let n := ee.nodes.size
   let find (i : Nat) := EE.find ee i
   let id? (t : Node) : Option Nat := (ee.nodeIds.get? ⟨t⟩).map find
+  let mut bvValues : Std.HashMap Nat MVal := bv.foldl (fun values (t, v) =>
+    match id? t with | some r => values.insert r v | none => values) {}
+  let mut bvClasses : Array (Nat × Nat) := #[]
+  let arithVals : Std.HashMap Key Rat := arith.foldl (fun m (t, q) => m.insert ⟨t⟩ q) {}
+  let mut arithOf : Std.HashMap Nat MVal := {}
+  for h : i in [0:n] do
+    if ee.isInternal[i]! then continue
+    let t := ee.nodes[i]
+    let r := find i
+    if let some (.bitVector w) := t.typeHint then
+      if r == i then bvClasses := bvClasses.push (i, w.toNat)
+      if let .const (.bitVector width payload) := t then
+        if let some value := MVal.ofBvLiteral width payload then bvValues := bvValues.insert r value
+      continue
+    -- Use a numeral in an arithmetic class or a model value from its solver.
+    if arithOf.contains r then continue
+    let q? := match t with
+      | .const (.integer k) => some (k : Rat)
+      | .const (.rational q) => some q
+      | _ => arithVals.get? ⟨t⟩
+    if let some q := q? then
+      arithOf := arithOf.insert r (if t.typeHint == some .integer then .int q.floor else .rat q)
+  -- Give unconstrained BV classes unused values while their domain has room.
+  let used : Std.HashMap Nat (Std.HashSet Nat) := bvValues.fold (fun used _ v =>
+    match v with | .bv w k _ => used.insert w ((used.getD w {}).insert k) | _ => used) {}
+  let mut next : Std.HashMap Nat Nat := {}
+  for (i, w) in bvClasses do
+    if bvValues.contains i then continue
+    let taken := used.getD w {}
+    let mut k := next.getD w 0
+    while taken.contains k do k := k + 1
+    if h : k < 2 ^ w then
+      bvValues := bvValues.insert i (.bv w k h)
+      next := next.insert w (k + 1)
+    else bvValues := bvValues.insert i (MVal.bvZero w)
   let mut sortValues : Std.HashMap Nat MVal := {}
   if finiteSorts then
     let mut sizes : Std.HashMap Nat Nat := {}
@@ -1366,21 +1448,6 @@ def classValues (ee : EE.EqualityEngine) (arith : Array (Node × Rat) := #[])
         let j := sizes.getD s 0
         sizes := sizes.insert s (j + 1)
         sortValues := sortValues.insert i (.uval s j)
-  -- the value of an arithmetic class: of a numeral in it, or of a term the
-  -- arithmetic solver has a value of
-  let arithVals : Std.HashMap Key Rat := arith.foldl (fun m (t, q) => m.insert ⟨t⟩ q) {}
-  let mut arithOf : Std.HashMap Nat MVal := {}
-  for h : i in [0:n] do
-    if ee.isInternal[i]! then continue
-    let t := ee.nodes[i]
-    let r := find i
-    if arithOf.contains r then continue
-    let q? := match t with
-      | .const (.integer k) => some (k : Rat)
-      | .const (.rational q) => some q
-      | _ => arithVals.get? ⟨t⟩
-    if let some q := q? then
-      arithOf := arithOf.insert r (if t.typeHint == some .integer then .int q.floor else .rat q)
   -- an arithmetic class with an application of arithmetic (no leaf) takes
   -- its value from those of the arguments' classes, as the model builder
   -- evaluates the terms that are not assignable
@@ -1651,6 +1718,7 @@ def classValues (ee : EE.EqualityEngine) (arith : Array (Node × Rat) := #[])
         match ee.nodes[r]!.typeHint.map fun T => __eo_to_smt_type T.toEo with
         | some (.Datatype ..) => fresh.get? r
         | some .Real | some .Int => arithOf.get? r
+        | some (.BitVec _) => bvValues.get? r
         | some (.Seq .Char) => (strOf.get? r).map .str
         | some (.Seq E) =>
           -- a sequence: the values of the components of its normal form (units,
@@ -1827,7 +1895,7 @@ have get their values from the literals `asserted` (the SAT solver's). -/
 def buildModelWithValues (ee : EE.EqualityEngine) (vals : Std.HashMap Nat MVal)
     (relevant : Std.HashSet Key) (syms : List Node)
     (defs : List (Node × Node)) (inputs : List Node)
-    (arith : Array (Node × Rat)) (asserted : Array Node) : Model := Id.run do
+    (arith : Array (Node × Rat)) (asserted : Array Node) (bv : Array (Node × MVal) := #[]) : Model := Id.run do
   let mut b : Builder := {}
   let valOf (t : Node) : Option MVal := (ee.nodeIds.get? ⟨t⟩).bind fun j => vals.get? (EE.find ee j)
   -- the functions of the wrong applications of selectors: their keys
@@ -1890,6 +1958,9 @@ def buildModelWithValues (ee : EE.EqualityEngine) (vals : Std.HashMap Nat MVal)
   for (x, q) in arith do
     if let .var name T := x then
       b := setConst name T (if T == .integer then .int q.floor else .rat q) b
+  for (t, v) in bv do
+    if let .var x T := t then
+      if (b.model.const x T).isNone then b := setConst x T v b
   -- the Boolean variables the SAT solver assigned (not in the equality engine)
   for l in asserted do
     match l with
@@ -1924,8 +1995,9 @@ def buildModelWithValues (ee : EE.EqualityEngine) (vals : Std.HashMap Nat MVal)
 
 def buildModel (ee : EE.EqualityEngine) (relevant : Std.HashSet Key) (syms : List Node)
     (defs : List (Node × Node)) (inputs : List Node)
-    (arith : Array (Node × Rat) := #[]) (asserted : Array Node := #[]) : Model :=
-  buildModelWithValues ee (classValues ee arith) relevant syms defs inputs arith asserted
+    (arith : Array (Node × Rat) := #[]) (asserted : Array Node := #[])
+    (bv : Array (Node × MVal) := #[]) : Model :=
+  buildModelWithValues ee (classValues ee arith (bv := bv)) relevant syms defs inputs arith asserted bv
 
 /-- The free constants of nodes. -/
 partial def freeConsts (ns : List Node) : List Node :=

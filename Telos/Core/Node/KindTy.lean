@@ -42,6 +42,11 @@ def arithNilTy : SmtType → SmtType
   | .Real => .Real
   | _ => .None
 
+/-- The type of a bit-vector operator's typed nil. -/
+def bvNilTy : SmtType → SmtType
+  | .BitVec w => .BitVec w
+  | _ => .None
+
 /-- A type whose CPC term (`TypeNode.eoOfSmt`) translates back to it: the types
 built from the base types by sequences, sets, arrays and functions (`eoOfSmt_simple`). -/
 def simpleTy : SmtType → Bool
@@ -83,6 +88,10 @@ def kindTy : Kind → List SmtType → Option SmtType
   | .ITE, [C, T, U] => some (__smtx_typeof_ite C T U)
   | .ADD, ts@(T :: _ :: _) | .MULT, ts@(T :: _ :: _) =>
     some (ts.foldr __smtx_typeof_arith_overload_op_2 (arithNilTy T))
+  | .BITVECTOR_ADD, ts@(T :: _ :: _) | .BITVECTOR_MULT, ts@(T :: _ :: _)
+  | .BITVECTOR_AND, ts@(T :: _ :: _) | .BITVECTOR_OR, ts@(T :: _ :: _)
+  | .BITVECTOR_XOR, ts@(T :: _ :: _) =>
+    some (ts.foldr __smtx_typeof_bv_op_2 (bvNilTy T))
   | .SUB, [T, U] => some (__smtx_typeof_arith_overload_op_2 T U)
   | .NEG, [T] => some (__smtx_typeof_arith_overload_op_1 T)
   | .LT, [T, U] | .LEQ, [T, U] | .GT, [T, U] | .GEQ, [T, U] =>

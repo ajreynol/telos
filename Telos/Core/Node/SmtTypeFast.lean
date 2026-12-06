@@ -1866,6 +1866,29 @@ theorem app_MULT (a b : Term) (r : List Term) : termTy (Kind.MULT.eoShape.toEo (
   rw [typedNil_eq]
   rw [termTy_ra .mult _ termTy_mult, termTy_nil_mult]
 
+private theorem termTy_bvNil (op : UserOp) (T : SmtType)
+    (h : op = .bvadd ∨ op = .bvmul ∨ op = .bvand ∨ op = .bvor ∨ op = .bvxor) :
+    termTy (typedNilOfType op T) = bvNilTy T := by
+  rcases h with rfl | rfl | rfl | rfl | rfl <;>
+    cases T <;> simp only [typedNilOfType, bvNilTy, termTy_stuck, termTy_binary]
+  all_goals rename_i w
+  all_goals
+    have hp : 0 < (2 : Int) ^ w := Int.pow_pos (by decide)
+    have hmax := Int.emod_eq_of_lt (show 0 ≤ (2 : Int) ^ w - 1 by omega)
+      (show (2 : Int) ^ w - 1 < (2 : Int) ^ w by omega)
+    simp [native_ite, native_and, native_zeq, native_zleq, native_mod_total, native_int_pow2,
+      native_zexp_total, native_int_to_nat, show ¬ (w : Int) < 0 by omega, hmax]
+
+private theorem app_bvNary (k : Kind) (op : UserOp) (a b : Term) (r : List Term)
+    (shape : k.eoShape = .rightAssocNil op .typed)
+    (hop : ∀ x y, termTy (eoApp2 op x y) = __smtx_typeof_bv_op_2 (termTy x) (termTy y))
+    (nil : op = .bvadd ∨ op = .bvmul ∨ op = .bvand ∨ op = .bvor ∨ op = .bvxor) :
+    termTy (k.eoShape.toEo (a :: b :: r)) =
+      ((a :: b :: r).map termTy).foldr __smtx_typeof_bv_op_2 (bvNilTy (termTy a)) := by
+  rw [shape]
+  change termTy (eoRightAssocNil op (typedNil op a) (a :: b :: r)) = _
+  rw [typedNil_eq, termTy_ra op _ hop, termTy_bvNil op _ nil]
+
 theorem app_STRING_LENGTH (a : Term) : termTy (Kind.STRING_LENGTH.eoShape.toEo [a]) = __smtx_typeof_seq_op_1_ret (termTy a) .Int := by
   show termTy (Term.Apply (Term.UOp UserOp.str_len) a) = _; exact termTy_str_len a
 
@@ -2434,7 +2457,16 @@ theorem kindTy_sound {k : Kind} {l : List Node} {T : SmtType} (h : kindTy k (l.m
          | (rw [show ((a :: b :: rest).map toEo) = a.toEo :: b.toEo :: rest.map toEo from rfl, app_REGEXP_CONCAT, ← map_toEo_ty]; rfl)
          | (rw [show ((a :: b :: rest).map toEo) = a.toEo :: b.toEo :: rest.map toEo from rfl, app_REGEXP_INTER, ← map_toEo_ty]; rfl)
          | (rw [show ((a :: b :: rest).map toEo) = a.toEo :: b.toEo :: rest.map toEo from rfl, app_REGEXP_UNION, ← map_toEo_ty]; rfl)
-         | (rw [show ((a :: b :: rest).map toEo) = a.toEo :: b.toEo :: rest.map toEo from rfl, app_MULT, ← map_toEo_ty]; rfl))
+         | (rw [show ((a :: b :: rest).map toEo) = a.toEo :: b.toEo :: rest.map toEo from rfl, app_MULT, ← map_toEo_ty]; rfl)
+         | (rw [show ((a :: b :: rest).map toEo) = a.toEo :: b.toEo :: rest.map toEo from rfl]
+            first
+            | rw [app_bvNary _ .bvadd _ _ _ rfl termTyG_bvadd (by simp)]
+            | rw [app_bvNary _ .bvmul _ _ _ rfl termTyG_bvmul (by simp)]
+            | rw [app_bvNary _ .bvand _ _ _ rfl termTyG_bvand (by simp)]
+            | rw [app_bvNary _ .bvor _ _ _ rfl termTyG_bvor (by simp)]
+            | rw [app_bvNary _ .bvxor _ _ _ rfl termTyG_bvxor (by simp)]
+            rw [← map_toEo_ty]
+            rfl))
     | (rename_i heq
        obtain ⟨a, b, rest, rfl, ha⟩ := map_ge2 heq
        obtain rfl := Option.some.inj h

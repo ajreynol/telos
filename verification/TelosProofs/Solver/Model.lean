@@ -51,6 +51,7 @@ noncomputable def toVal : MVal → SmtValue
   | .app f a => .Apply (toVal f) (toVal a)
   | .int i => .Numeral i
   | .rat q => .Real (q : ℝ)
+  | .bv w v _ => .Binary w v
   | .sempty T => .Set (SmtMap.default T (.Boolean false))
   | .sins e s =>
     if s.isSet then
@@ -133,7 +134,7 @@ theorem seqElems_eq : ∀ {v : MVal} {T : SmtType} {l : List MVal}, v.seqElems =
     obtain ⟨U, m, hs, rfl, rfl⟩ := h
     rw [seqElems_eq hs]; rfl
   | .bool _, _, _, h | .uval .., _, _, h | .fn .., _, _, h | .dtc .., _, _, h | .app .., _, _, h | .int _, _, _, h
-  | .rat _, _, _, h | .sempty _, _, _, h | .sins .., _, _, h | .str _, _, _, h | .re _, _, _, h => by
+  | .rat _, _, _, h | .bv .., _, _, h | .sempty _, _, _, h | .sins .., _, _, h | .str _, _, _, h | .re _, _, _, h => by
     simp [MVal.seqElems] at h
 
 omit [LogosFacts] in
@@ -407,7 +408,7 @@ theorem isTypeDefault_toVal : ∀ {d : MVal}, d.isTypeDefault = true → d.ty �
     refine ⟨?_, by simp⟩
     simp only [__smtx_type_default, ← ih1, native_ite, native_veq]
     simp [ih2]
-  | .dtc .., h, _, _ | .app .., h, _, _ | .fn .., h, _, _ | .sempty _, h, _, _ | .sins .., h, _, _
+  | .dtc .., h, _, _ | .app .., h, _, _ | .fn .., h, _, _ | .bv .., h, _, _ | .sempty _, h, _, _ | .sins .., h, _, _
   | .str _, h, _, _ | .qempty _, h, _, _ | .qcons .., h, _, _ | .re _, h, _, _ | .astore .., h, _, _ => by
     simp [MVal.isTypeDefault] at h
 
@@ -435,6 +436,12 @@ theorem toVal_props4 : ∀ v : MVal,
       (∀ I U, v.isArr = true → v.ty = .Map I U → I ≠ .None → ∃ m, ArrMap v I U m)
   | .bool _ | .int _ | .rat _ | .dtc .. => by
     refine ⟨?_, ?_, fun _ h => by simp [MVal.isSet] at h, fun _ _ h _ _ => by simp [MVal.isArr] at h⟩ <;> simp [toVal, MVal.ty, __smtx_typeof_value, __smtx_value_canonical] <;> rfl
+  | .bv w v hv => by
+    have h : (v : Int) % (2 : Int) ^ w = (v : Int) := Int.emod_eq_of_lt (by omega) (by exact_mod_cast hv)
+    refine ⟨?_, ?_, fun _ hs => by simp [MVal.isSet] at hs, fun _ _ ha _ _ => by simp [MVal.isArr] at ha⟩ <;>
+      simp [toVal, MVal.ty, __smtx_typeof_value, __smtx_value_canonical, native_ite,
+        native_zleq, native_zeq, native_and, native_mod_total, native_int_pow2, native_zexp_total,
+        native_int_to_nat, show ¬ (w : Int) < 0 by omega, h]
   | .str w => by
     refine ⟨?_, ?_, fun _ h => by simp [MVal.isSet] at h, fun _ _ h _ _ => by simp [MVal.isArr] at h⟩
     · simp only [toVal, MVal.ty, __smtx_typeof_value, native_pack_string]
@@ -2311,6 +2318,114 @@ theorem store_sound {a i e r : MVal}
     simp only [__smtx_model_eval_store, __smtx_map_store, hma.val]
   · cases h
 
+private theorem bvOfInt_toVal (w : Nat) (i : Int) :
+    toVal (MVal.bvOfInt w i) = .Binary w (i % (2 : Int) ^ w) := by
+  simp only [MVal.bvOfInt, toVal, BitVec.toNat_ofInt]
+  rw [Int.toNat_of_nonneg (Int.emod_nonneg _ (by positivity))]
+  simp
+
+private theorem bvBin_sound (f : Int → Int → Int) (fe : SmtValue → SmtValue → SmtValue)
+    (hp : ∀ (w a b : Nat), fe (.Binary w a) (.Binary w b) = .Binary w (f a b % (2 : Int) ^ w))
+    (a b r : MVal) (h : Model.bvBinV f a b = some r) : fe (toVal a) (toVal b) = toVal r := by
+  cases a <;> cases b <;> simp only [Model.bvBinV, reduceCtorEq] at h
+  split at h
+  · rename_i he
+    subst he
+    obtain rfl := Option.some.inj h
+    rw [bvOfInt_toVal]
+    exact hp _ _ _
+  · cases h
+
+private theorem bvChain_sound (N : SmtModel) {k : Kind} {op : UserOp}
+    (hk : k.eoShape = .rightAssocNil op .typed) (f : Int → Int → Int) (initial : Int)
+    (sm : SmtTerm → SmtTerm → SmtTerm) (fe : SmtValue → SmtValue → SmtValue)
+    (htr : ∀ x y, __eo_to_smt (eoApp2 op x y) = sm (__eo_to_smt x) (__eo_to_smt y))
+    (hev : ∀ x y, __smtx_model_eval N (sm x y) = fe (__smtx_model_eval N x) (__smtx_model_eval N y))
+    (hp : ∀ (w a b : Nat), fe (.Binary w a) (.Binary w b) = .Binary w (f a b % (2 : Int) ^ w))
+    (hnil : ∀ w : Nat, typedNilOfType op (.BitVec w) = .Binary w (initial % (2 : Int) ^ w))
+    {cs : Array Node} {vs : List MVal} {r : MVal} (hv : ValsIn N cs.toList vs)
+    (h : Model.bvChain f initial cs vs = some r) :
+    __smtx_model_eval N (Node.app (.kind k) cs).toSmt = toVal r := by
+  unfold Model.bvChain at h
+  split at h
+  · cases h
+  · rename_i hlen
+    split at h
+    · rename_i w hty
+      have hsize : cs.size = vs.length := by simpa using hv.length_eq
+      have hs : 2 ≤ cs.size := by omega
+      have hty' : cs[0].smtType = .BitVec w := by
+        rw [getElem?_pos cs 0 (by omega), Option.getD_some, Node.smtTypeF_eq] at hty
+        exact hty
+      unfold Node.toSmt
+      rw [toEo_typedChain hk cs hs, Node.typedNil_eq, Node.termTy_toEo, hty', hnil]
+      apply eval_opChain N op _ sm fe htr hev (bvBin_sound f fe hp) _ (MVal.bvOfInt w initial) _ _ _ _ (vals_map hv) h
+      rw [bvOfInt_toVal]
+      rfl
+    · cases h
+
+private theorem combineBv_sound (N : SmtModel) {k : Kind} {cs : Array Node} {vs : List MVal} {r : MVal}
+    (hv : ValsIn N cs.toList vs) (h : Model.combineBv k cs vs = some r) :
+    __smtx_model_eval N (Node.app (.kind k) cs).toSmt = toVal r := by
+  have hlen : cs.size = vs.length := by simpa using hv.length_eq
+  unfold Model.combineBv at h
+  split at h
+  · apply bvChain_sound N (op := .bvadd) rfl (· + ·) 0 .bvadd __smtx_model_eval_bvadd _ _ _ _ hv h
+    · intro x y; rfl
+    · intro x y; rfl
+    · intro w a b
+      simp [__smtx_model_eval_bvadd, native_zplus, native_mod_total, native_int_pow2, native_zexp_total,
+        show ¬ (w : Int) < 0 by omega]
+    · intro w; simp [typedNilOfType]
+  · apply bvChain_sound N (op := .bvmul) rfl (· * ·) 1 .bvmul __smtx_model_eval_bvmul _ _ _ _ hv h
+    · intro x y; rfl
+    · intro x y; rfl
+    · intro w a b
+      simp [__smtx_model_eval_bvmul, native_zmult, native_mod_total, native_int_pow2, native_zexp_total,
+        show ¬ (w : Int) < 0 by omega]
+    · intro w; rfl
+  · rename_i w x hx
+    obtain rfl := Option.some.inj h
+    have hs : cs.size = 1 := by simpa using hlen
+    rw [toList_one hs] at hv
+    rw [toSmt_un (op := .bvneg) rfl hs]
+    change __smtx_model_eval N (SmtTerm.bvneg cs[0].toSmt) = _
+    rw [__smtx_model_eval.eq_def]
+    simp only
+    rw [(List.forall₂_cons.1 hv).1, bvOfInt_toVal]
+    simp [toVal, __smtx_model_eval_bvneg, native_zneg, native_mod_total, native_int_pow2, native_zexp_total,
+      show ¬ (w : Int) < 0 by omega]
+  · have hs : cs.size = 2 := by simpa using hlen
+    rw [toList_two hs] at hv
+    obtain ⟨h0, hrest⟩ := List.forall₂_cons.1 hv
+    have h1 := (List.forall₂_cons.1 hrest).1
+    rw [toSmt_bin (op := .bvsub) rfl hs]
+    change __smtx_model_eval N (SmtTerm.bvsub cs[0].toSmt cs[1].toSmt) = _
+    rw [__smtx_model_eval.eq_def]
+    simp only
+    rw [h0, h1]
+    refine bvBin_sound (· - ·) __smtx_model_eval_bvsub ?_ _ _ r h
+    intro w a b
+    simp [__smtx_model_eval_bvsub, __smtx_model_eval_bvadd, __smtx_model_eval_bvneg, native_zplus,
+      native_zneg, native_mod_total, native_int_pow2, native_zexp_total, sub_eq_add_neg,
+      show ¬ (w : Int) < 0 by omega, Int.add_emod_emod]
+  · rename_i a b
+    have hs : cs.size = 2 := by simpa using hlen
+    rw [toList_two hs] at hv
+    obtain ⟨h0, hrest⟩ := List.forall₂_cons.1 hv
+    have h1 := (List.forall₂_cons.1 hrest).1
+    rw [toSmt_bin (op := .bvult) rfl hs]
+    change __smtx_model_eval N (SmtTerm.bvult cs[0].toSmt cs[1].toSmt) = _
+    rw [__smtx_model_eval.eq_def]
+    simp only
+    rw [h0, h1]
+    cases a <;> cases b <;> simp only [Model.bvUltV, reduceCtorEq] at h
+    split at h
+    · obtain rfl := Option.some.inj h
+      simp [toVal, __smtx_model_eval_bvult, __smtx_model_eval_bvugt, native_zlt]
+    · cases h
+  · cases h
+
 /-- **A connective has its value.** -/
 theorem combine_sound_in (N : SmtModel) {k : Kind} {cs : Array Node} {vs : List MVal} {r : MVal}
     (hv : ValsIn N cs.toList vs) (h : Model.combine k cs vs = some r) :
@@ -2323,6 +2438,9 @@ theorem combine_sound_in (N : SmtModel) {k : Kind} {cs : Array Node} {vs : List 
   split at h
   · exact combineStr_sound_in N hv h
   rename_i hnstr
+  split at h
+  · exact combineBv_sound N hv h
+  rename_i hnbv
   split at h
   · rename_i b
     cases h
@@ -3398,6 +3516,18 @@ theorem evNode_sound (M : Model) (n : Nat) (IH : EvOk M n) (t : Node) (S : Model
     exact ⟨hS, fun v h => by
       cases h; simpa [Node.toSmt, Node.toEo, Const.toEo, toVal, native_rat_to_real] using
         eval_rational_term (toSmtModelE M env) q⟩
+  · rename_i w i
+    refine ⟨hS, fun v h => ?_⟩
+    unfold MVal.ofBvLiteral at h
+    split at h
+    · rename_i hw
+      cases h
+      have hs : (Node.const (.bitVector w i)).toSmt = SmtTerm.Binary w i := by
+        unfold Node.toSmt Node.toEo Const.toEo
+        rw [__eo_to_smt.eq_def]
+      rw [hs, __smtx_model_eval.eq_def]
+      simpa [toVal] using And.intro (Int.toNat_of_nonneg hw.1).symm (Int.toNat_of_nonneg hw.2.1).symm
+    · cases h
   · rename_i w
     refine ⟨hS, fun v h => ?_⟩
     dsimp only at h

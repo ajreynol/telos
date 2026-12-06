@@ -62,3 +62,33 @@ open Telos Telos.Frontend Telos.Solver
       (assert (not (bvult (f a) (h a))))
       (check-sat)"
     solve sc { cbqi := some false, strictUserPatterns := true }).toOption == some .unsat
+
+-- The model has to reconstruct the word from the comparison circuit.
+#guard
+  (do
+    let sc ← readScript "
+      (set-logic QF_BV)
+      (declare-const x (_ BitVec 8))
+      (assert (bvult #x03 x))
+      (assert (bvult (bvadd x #x02) #x0a))
+      (check-sat)"
+    let (_, r) ← solveScript sc (preprocess := false)
+    return r.answer == Answer.sat &&
+      r.bvModel.any (fun (t, _) => t == Node.var "x" (TypeNode.bitVector 8))).toOption == some true
+
+-- BV care splits must reach congruence closure even when the initial
+-- assertions are all UF literals (cvc5's regress1/bug593.smt2).
+#guard
+  (do
+    let sc ← readScript "
+      (set-logic QF_UFBV)
+      (declare-sort U 0)
+      (declare-fun f ((_ BitVec 1)) U)
+      (declare-fun g (U) (_ BitVec 1))
+      (declare-const x U)
+      (declare-const y U)
+      (declare-const z U)
+      (assert (distinct (f (g x)) (f (g y)) (f (g z))))
+      (check-sat)"
+    let (_, r) ← solveScript sc
+    return r.answer == Answer.unsat && r.satCert.isSome).toOption == some true

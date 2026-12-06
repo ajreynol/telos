@@ -295,9 +295,9 @@ def answerModel (r : Solver.Result) (as : List Node) (pre : PreparedAssertions)
     (finiteModelFind : Bool) : Solver.Model :=
   let syms := freeConsts as
   if finiteModelFind then
-    buildFiniteModel r.ee (classValues r.ee #[] true) syms pre.definitions as r.asserted
+    buildFiniteModel r.ee (classValues r.ee #[] true r.bvModel) syms pre.definitions as r.asserted r.bvModel
   else
-    buildModel r.ee (relevantTerms r.asserted) syms pre.definitions as r.arithModel r.asserted
+    buildModel r.ee (relevantTerms r.asserted) syms pre.definitions as r.arithModel r.asserted r.bvModel
 
 /-- Solve the assertions of `sc` and project the preprocessing outputs and the
 engine's result. A conjunction of literals goes to the engine alone

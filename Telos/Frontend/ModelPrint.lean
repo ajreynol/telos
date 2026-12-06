@@ -94,6 +94,7 @@ partial def valueStr (C : PrintCtx) (T : TypeNode) (v : MVal) : String :=
   | .int i, .real => ratStr i
   | .int i, _ => intStr i
   | .rat q, _ => ratStr q
+  | .bv w v _, _ => (Node.const (.bitVector w v)).toSmtLib
   | .str w, _ => strLit w
   | .re r, _ => reStr r
   | .uval s i, T => uvalName (T.toSmtLibWith C.N) (C.uIdx s i)

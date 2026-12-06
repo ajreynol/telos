@@ -1150,6 +1150,12 @@ partial def assertFact (lit : Node) (fromSat : Bool := true) (to : Option Theory
       let key : Key := ⟨atom⟩
       if s.bvSeen.contains key then s
       else { s with bvSeen := s.bvSeen.insert key, bvPending := s.bvPending.push atom }
+  -- In a combined logic BV also uses the central equality engine, as
+  -- BVSolverBitblast does for shared terms. A split decided by SAT then
+  -- participates in congruence as well as in the bit-blasted constraints.
+  if c.sharing && T == .THEORY_BV && atom.getKind == .EQUAL then
+    let (_, pol) := atomOf lit
+    withEE (do let _ ← EE.assertEquality atom pol lit)
   -- an equality goes to the shared solver too (`THEORY_BUILTIN`), unless its
   -- theory explains by the central equality engine (it is marked already):
   -- asserted to the equality engine now (`SharedTermsDatabase::assertShared`)
@@ -2587,9 +2593,11 @@ def equalityStatus (a b : Node) : EngineM Arith.EqStatus := do
         if let (some x, some y) := (Arith.valueIn vals a, Arith.valueIn vals b) then
           return if x == y then .trueInModel else .falseInModel
     return ← withArith (Arith.equalityStatus a b)
-  -- (the theories of sets, strings and Booleans do not say)
+  -- Without a value from the bit-blaster, BV equality is unknown. Distinct
+  -- equality-engine classes can denote the same finite bit-vector value.
   match a.typeHint with
-  | some (.set _) | some .string | some (.sequence _) | some .boolean => return .unknown
+  | some (.set _) | some .string | some (.sequence _) | some .boolean | some (.bitVector _) =>
+    return .unknown
   | _ => pure ()
   if ← eeAreEqual a b then return .isTrue
   if ← eeAreDisequal a b then return .isFalse
@@ -3110,6 +3118,8 @@ structure Result where
   /-- For a `sat` answer: the arithmetic solver's values of its variables
   (`collectModelValues`). -/
   arithModel : Array (Node × Rat) := #[]
+  /-- Values of the words whose bits were assigned by SAT. -/
+  bvModel : Array (Node × MVal) := #[]
   /-- The certificate of an `unsat` answer of the SAT solver: the input
   formulas and the refutation (`Telos/Solver/SatProof.lean`). -/
   satCert : Option (Array Node × SatProof.Cert) := none

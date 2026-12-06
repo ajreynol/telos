@@ -709,6 +709,23 @@ def arithModelOf (c : Config) (e : State) : Array (Node × Rat) :=
       | none => s) {}
     lin ++ nl.filter fun (n, _) => termSet.contains ⟨n⟩ && !lin.any (·.1 == n) && !((rep? n).map reps.contains).getD false
 
+/-- Read the values of the word inputs from the literals of their bits. A
+bit outside the SAT assignment defaults to zero. -/
+def bvModelOf (p : PropState) : Array (Node × MVal) := Id.run do
+  let e := p.eng
+  let mut values : Std.HashMap Nat Nat := {}
+  for (d, i) in e.bvCircuit.aig.decls.zipIdx do
+    let .atom v := d | continue
+    let some bit := e.bvCircuit.nodes[i]? | continue
+    let some lit := Cnf.getLiteral? e.cnf bit | continue
+    let wanted := if lit.sign then LBool.ff else LBool.tt
+    if p.sat.model[lit.var]? == some wanted then
+      values := values.insert v.var (values.getD v.var 0 ||| (1 <<< v.idx.val))
+  return e.bvInputs.terms.zipIdx.filterMap fun (t, i) => do
+    let w ← BvBlast.width? t
+    let v := values.getD i 0
+    if h : v < 2 ^ w then some (t, .bv w v h) else none
+
 /-- **Solve formulas** with the SAT solver and the theory engine. A `sat`
 answer comes with the engine's state, from which the caller builds a model
 (and checks it); the SAT solver's Boolean variables are added to the
@@ -735,9 +752,8 @@ def runSat (c : Config) (formulas : List Node) : Result :=
     -- arithmetic is solved if its relaxation is satisfiable and it met nothing
     -- unsupported
     let arithOk := c.arithSolver && e.arith.unsupported.isNone && e.arith.qflraStatus == .sat
-    -- BV outputs participate in SAT. A checked BV model still needs word values.
     let solved := e.used.isEmpty || (e.used.all fun T =>
-        [.THEORY_BOOL, .THEORY_UF, .THEORY_DATATYPES, .THEORY_SETS].contains T ||
+        [.THEORY_BOOL, .THEORY_UF, .THEORY_DATATYPES, .THEORY_SETS, .THEORY_BV].contains T ||
         (T == .THEORY_ARRAYS && c.arraysSolver) ||
         (T == .THEORY_ARITH && arithOk) ||
         -- strings, unless their last full-effort check was incomplete
@@ -745,7 +761,7 @@ def runSat (c : Config) (formulas : List Node) : Result :=
         -- quantifiers, unless the model is unsound
         (T == .THEORY_QUANTIFIERS && c.quantSolver)) && e.modelUnsoundAt.isNone
     let unsolved := e.used.toList.filter fun T =>
-      !([.THEORY_BOOL, .THEORY_UF, .THEORY_DATATYPES, .THEORY_SETS].contains T ||
+      !([.THEORY_BOOL, .THEORY_UF, .THEORY_DATATYPES, .THEORY_SETS, .THEORY_BV].contains T ||
         (T == .THEORY_ARRAYS && c.arraysSolver) ||
         (T == .THEORY_ARITH && arithOk) ||
         (T == .THEORY_STRINGS && c.stringsSolver && !e.ee.strings.incomplete) ||
@@ -762,10 +778,14 @@ def runSat (c : Config) (formulas : List Node) : Result :=
       else some (.notPorted s!"not solved: {", ".intercalate (unsolved.map (·.name))}")
     let restsOnModel : Option Unknown := if e.ee.strings.negMemUnchecked then
         some (.notPorted "strings: negative memberships are not unfolded (STRINGS_RE_UNFOLD_NEG)")
+      else if e.bvSeen.size != e.bvAtoms.size ||
+          e.bvInputs.terms.any (fun t => t.getKind.theoryId == .THEORY_BV && !t.isConst) then
+        some (.notPorted "bit-vectors: an atom or word operation was left abstract")
       else none
     { answer := if solved then .sat else .unknown, events := e.events, ee := e.ee, why, restsOnModel,
       asserted := e.asserted ++ bools,
-      arithModel := if !arithOk then #[] else arithModelOf c e }
+      arithModel := if !arithOk then #[] else arithModelOf c e,
+      bvModel := bvModelOf p }
   | .unsat =>
     -- the certificate, post hoc
     let p := ((explainLevelZero.run c).run p).2

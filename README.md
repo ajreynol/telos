@@ -94,8 +94,9 @@ quantifiers. The BV solver bit-blasts word equality and unsigned less-than
 with Lean Std, sharing one circuit across theory facts and backtracks. It
 lowers binary addition and constants inside those atoms. Other word operations
 are treated as shared inputs to the circuit. BV refutations use the Lean SAT
-certificate. BV model reconstruction and CPC export of the circuit clauses
-are pending. `--theory-events` prints the events at the
+certificate. The model checker reconstructs word values from satisfying bit
+assignments and checks supported BV operations against the input. CPC export
+of the circuit clauses is pending. `--theory-events` prints the events at the
 theory solvers' interface, as cvc5 does with `-o theory-events` (with the patch
 `cvc5-theory-events.patch`), and `--replay TRACE` feeds the theories a cvc5
 trace, SAT decisions included. See
