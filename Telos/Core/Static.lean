@@ -79,6 +79,15 @@ inductive StaticProc where
   | ubvGeq (b : Node) (c : Int) (w : Nat)
   /-- A full symbolic conversion reduction. -/
   | bvConvert (dir : BvConvert.Direction) (arg : Node) (w : Nat)
+  /-- Binary XOR commutativity, by `bv-commutative-xor`. -/
+  | bvXorComm (a b : Node) (w : Nat)
+  /-- The equation for XOR inversion as a rewrite of `true`, by `bv-eq-xor-solve`. -/
+  | bvXorSolve (a b c : Node) (w : Nat)
+
+def StaticProc.bvXor (a b : Node) : Node := Node.mkNode .BITVECTOR_XOR #[a, b]
+
+def StaticProc.bvXorEquation (a b c : Node) : Node :=
+  Node.eqNode (Node.eqNode (bvXor a b) c) (Node.eqNode a (bvXor c b))
 
 namespace SbvElim
 
@@ -192,6 +201,13 @@ def StaticProc.Ok : StaticProc → Node → Node → Prop
   | .bvConvert dir arg w, n, m =>
     n = BvConvert.lhs dir arg w ∧ m = BvConvert.rhs dir arg w ∧ arg.smtTypeF = dir.argType w ∧
       w < 4294967296 ∧ (Node.eqNode n m).smtTypeF = .Bool
+  | .bvXorComm a b w, n, m =>
+    n = bvXor a b ∧ m = bvXor b a ∧ a.smtTypeF = .BitVec w ∧ b.smtTypeF = .BitVec w ∧
+      w < 4294967296 ∧ (Node.eqNode n m).smtTypeF = .Bool
+  | .bvXorSolve a b c w, n, m =>
+    n = Node.mkTrue ∧ m = bvXorEquation a b c ∧
+      a.smtTypeF = .BitVec w ∧ b.smtTypeF = .BitVec w ∧ c.smtTypeF = .BitVec w ∧
+      w < 4294967296 ∧ (Node.eqNode n m).smtTypeF = .Bool
 
 /-- The CPC commands a step from `n` to `m` stands for. -/
 def StaticProc.cmds : StaticProc → Node → Node → CCmdList
@@ -215,5 +231,10 @@ def StaticProc.cmds : StaticProc → Node → Node → CCmdList
   | .sbvElim b w, _, _ => SbvElim.cmds b w
   | .ubvGeq b c w, _, _ => UbvGeq.cmds b c w
   | .bvConvert dir _ _, n, m => .cons (.step dir.rule (.cons (eqFormula n m) .nil) .nil) .nil
+  | .bvXorComm a b _, _, _ =>
+    .cons (.step .bv_commutative_xor (argListT [a.toEo, b.toEo]) .nil) .nil
+  | .bvXorSolve a b c _, _, _ =>
+    .cons (.step .bv_eq_xor_solve (argListT [a.toEo, b.toEo, c.toEo]) .nil)
+      (.cons (.step .symm .nil (.cons 0 .nil)) .nil)
 
 end Telos

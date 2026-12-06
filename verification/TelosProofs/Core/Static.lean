@@ -395,6 +395,79 @@ theorem ubvGeq_provesEq [LogosFacts] {b n m : Node} {c : Int} {w : Nat}
   · rw [hRun]; rfl
   · rw [hRun]; rfl
 
+section BvXor
+open Eo Smtm SmtEval Node Template
+variable [LogosFacts]
+
+omit [LogosFacts] in
+private theorem xorTerm (a b : Node) {w : Nat} (ha : a.smtType = .BitVec w) :
+    (StaticProc.bvXor a b).toEo =
+      eoApp2 .bvxor a.toEo (eoApp2 .bvxor b.toEo (.Binary w 0)) := by
+  change __smtx_typeof (__eo_to_smt a.toEo) = .BitVec w at ha
+  rw [StaticProc.bvXor, mkNode, Node.toEo_app]
+  simp [Op.eoShape, Kind.eoShape, AppShape.toEo, Nil.eval, typedNil,
+    typedNilOfType, eoRightAssocNil, eoApp2, ha]
+
+omit [LogosFacts] in
+private theorem bvWidthGuard {k : Int} (h : k < 4294967296) :
+    native_zlt k 4294967296 = true := decide_eq_true h
+
+private theorem xorNil {a : Node} {w : Nat} (ha : a.smtType = .BitVec w)
+    (hw : w < 4294967296) : __eo_nil (.UOp .bvxor) (__eo_typeof a.toEo) = .Binary w 0 := by
+  have hwidth := BvConvertProof.bitwidth ha
+  generalize __eo_typeof a.toEo = ty at hwidth ⊢
+  unfold __bv_bitwidth at hwidth
+  split at hwidth
+  · rename_i t
+    subst t
+    change __eo_to_bin (.Numeral (w : Int)) (.Numeral 0) = _
+    have hnonneg : native_zleq 0 (w : Int) = true := decide_eq_true (Int.natCast_nonneg w)
+    have hbound := bvWidthGuard (k := (w : Int)) (Int.ofNat_lt.mpr hw)
+    rw [__eo_to_bin, hnonneg, hbound]
+    change __eo_mk_binary (w : Int) 0 = _
+    unfold __eo_mk_binary
+    rw [hnonneg]
+    change Term.Binary (w : Int) (0 % _) = _
+    rw [Int.zero_emod]
+  · cases hwidth
+
+private theorem bvXorComm_provesEq {a b : Node} {w : Nat} {n m : Node}
+    (h : (StaticProc.bvXorComm a b w).Ok n m) :
+    ProvesEq ((StaticProc.bvXorComm a b w).cmds n m) n m := by
+  obtain ⟨rfl, rfl, ha, hb, hw, he⟩ := h
+  rw [smtTypeF_eq] at ha hb he
+  have hA := toEo_ne_stuck (a := a) (by rw [smtTypeF_eq, ha]; simp)
+  have hB := toEo_ne_stuck (a := b) (by rw [smtTypeF_eq, hb]; simp)
+  refine provesEq_one ?_ ?_ (by simpa only [Node.smtType, Node.toSmt, toEo_eq] using he)
+  · exact cmdTranslationOk_of_args ⟨by change a.smtType ≠ _; simp [ha],
+      by change b.smtType ≠ _; simp [hb], trivial⟩
+  · change __eo_prog_bv_commutative_xor a.toEo b.toEo = _
+    rw [eqFormula, xorTerm _ _ ha, xorTerm _ _ hb]
+    unfold __eo_prog_bv_commutative_xor
+    split <;> simp_all [xorNil ha hw, xorNil hb hw, __eo_mk_apply, eoApp2]
+
+private theorem bvXorSolve_provesEq {a b c : Node} {w : Nat} {n m : Node}
+    (h : (StaticProc.bvXorSolve a b c w).Ok n m) :
+    ProvesEq ((StaticProc.bvXorSolve a b c w).cmds n m) n m := by
+  obtain ⟨rfl, rfl, ha, hb, hc, hw, he⟩ := h
+  rw [smtTypeF_eq] at ha hb hc he
+  have hA := toEo_ne_stuck (a := a) (by rw [smtTypeF_eq, ha]; simp)
+  have hB := toEo_ne_stuck (a := b) (by rw [smtTypeF_eq, hb]; simp)
+  have hC := toEo_ne_stuck (a := c) (by rw [smtTypeF_eq, hc]; simp)
+  refine provesEq_one_symm ?_ ?_ ?_
+  · exact cmdTranslationOk_of_args ⟨by change a.smtType ≠ _; simp [ha],
+      by change b.smtType ≠ _; simp [hb], by change c.smtType ≠ _; simp [hc], trivial⟩
+  · change __eo_prog_bv_eq_xor_solve a.toEo b.toEo c.toEo = _
+    simp only [eqFormula, StaticProc.bvXorEquation, toEo_eq, eqFormula, xorTerm _ _ ha,
+      xorTerm _ _ hc, mkTrue, Node.toEo, Const.toEo]
+    unfold __eo_prog_bv_eq_xor_solve
+    split <;> simp_all [xorNil ha hw, xorNil hc hw, __eo_mk_apply, eoApp2]
+  · rw [typeof_eqFormula]
+    apply typeof_eq_comm
+    simpa only [Node.smtType, Node.toSmt, toEo_eq, typeof_eqFormula] using he
+
+end BvXor
+
 variable [LogosFacts] in
 theorem StaticProc.provesEq : ∀ (p : StaticProc) (n m : Node), p.Ok n m → ProvesEq (p.cmds n m) n m
   | .arithNorm _, n, _, ⟨rfl, h⟩ => arithNorm_provesEq h
@@ -414,5 +487,7 @@ theorem StaticProc.provesEq : ∀ (p : StaticProc) (n m : Node), p.Ok n m → Pr
   | .sbvElim _ _, _, _, h => sbvElim_provesEq h
   | .ubvGeq _ _ _, _, _, h => ubvGeq_provesEq h
   | .bvConvert _ _ _, _, _, h => BvConvertProof.provesEq h
+  | .bvXorComm _ _ _, _, _, h => bvXorComm_provesEq h
+  | .bvXorSolve _ _ _ _, _, _, h => bvXorSolve_provesEq h
 
 end Telos

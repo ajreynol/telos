@@ -5,6 +5,7 @@ import Telos.Rewriter.Theory.Nnf
 import Telos.Core.Proof.Emit
 import Telos.Core.Proof.Shared
 import Telos.Rewriter.Theory.Arith
+import Telos.Rewriter.Theory.BVInvert
 
 /-!
 # The quantifiers rewriter
@@ -29,8 +30,8 @@ in stages. Ported so far:
 * before miniscoping, the body is put in negation normal form (cvc5's
   `COMPUTE_ELIM_SYMBOLS`, `Telos/Rewriter/Theory/Nnf.lean`);
 * variable elimination (`computeVarElimination`): by equalities, Boolean
-  variables and solved linear equations (`varElim`), and by bounds of one
-  direction (`getVarElimIneq`, `ineqElim`);
+  variables, solved linear equations and bit-vector inversion (`varElim`),
+  and by bounds of one direction (`getVarElimIneq`, `ineqElim`);
 * conditional splitting (`computeCondSplit`, `condSplit`);
 * prenexing (`computePrenex`, cvc5's default `SIMPLE` mode, `prenex`): the
   quantifiers in positive positions of the body are pulled into the quantifier,
@@ -259,12 +260,16 @@ def negate (t : Node) : Node :=
   | .NOT, #[u] => u
   | _, _ => notNode t
 
+inductive VarElimProof where
+  | rewrite
+  | arith (coeff : Rat)
+  | bv (atom : Node) (inversion : Rw atom)
+
 /-- cvc5's `getVarElimLit`, for equalities and Boolean variables: whether `lit`
 with polarity `pol` (not a negation) eliminates a variable of `vs` in `body`,
-with the variable, its substitution, and for a solved arithmetic equation the
-coefficient of the variable. -/
+with the variable, its substitution, and the proof method for the literal. -/
 def varElimLit (vs : Array Node) (body lit : Node) (pol : Bool) :
-    Option (Node × Node × Option Rat) :=
+    Option (Node × Node × VarElimProof) :=
   let isVar (v : Node) : Bool := vs.contains v
   let safe (s : Node) : Bool := !bindsAny (s.vars.filter (·.getKind == .BOUND_VARIABLE)) body
   match lit.getKind, lit.getChildren with
@@ -282,7 +287,7 @@ def varElimLit (vs : Array Node) (body lit : Node) (pol : Bool) :
         | some (v₀, s₀), some (v₁, s₁) => some (if v₁.lt v₀ then (v₁, s₁) else (v₀, s₀))
         | some r, none | none, some r => some r
         | none, none => none
-      match r.bind fun (v, s) => if safe s then some (v, s, none) else none with
+      match r.bind fun (v, s) => if safe s then some (v, s, .rewrite) else none with
       | some r => some r
       | none =>
         -- cvc5's `getVarElimEqReal`: solve a linear equation for a variable
@@ -297,18 +302,24 @@ def varElimLit (vs : Array Node) (body lit : Node) (pol : Bool) :
           | (v, c) :: _ =>
             let rest := p.filter (·.1 != [v])
             let s := (Arith.Poly.scale rest (-1 / c)).toNode (Arith.isReal v)
-            if safe s && !occursIn v s then some (v, s, some c) else none
+            if safe s && !occursIn v s then some (v, s, .arith c) else none
           | [] => none
+        else if pol && (BvNorm.width? a).isSome then
+          vs.findSome? fun v => do
+            if v.typeHint != a.typeHint then none else
+              let r ← BvInvert.solve v lit
+              let #[_, t] := r.1.getChildren | none
+              if safe t then some (v, t, .bv lit r) else none
         else none
     else none
-  | .BOUND_VARIABLE, _ => if isVar lit then some (lit, mkBool pol, none) else none
+  | .BOUND_VARIABLE, _ => if isVar lit then some (lit, mkBool pol, .rewrite) else none
   | _, _ => none
 
 /-- cvc5's `getVarElimInternal`: a literal of `n` with polarity `pol`, under
 negations, conjunctions (`pol`) and disjunctions (not `pol`), that eliminates a
 variable of `vs` in `body`. -/
 partial def varElimIn (vs : Array Node) (body : Node) (n : Node) (pol : Bool) :
-    Option (Node × Node × Option Rat) :=
+    Option (Node × Node × VarElimProof) :=
   match n.getKind, n.getChildren with
   | .NOT, #[m] => varElimIn vs body m (!pol)
   | .AND, cs => if pol then cs.findSome? (varElimIn vs body · pol) else varElimLit vs body n pol
@@ -317,7 +328,7 @@ partial def varElimIn (vs : Array Node) (body : Node) (n : Node) (pol : Bool) :
 
 /-- The disjunct of the body (in NNF, so that eliminating literals are its
 disjuncts) that eliminates a variable of `vs`, with the elimination. -/
-def findVarElim (vs : Array Node) (body : Node) : Option (Nat × Node × Node × Option Rat) :=
+def findVarElim (vs : Array Node) (body : Node) : Option (Nat × Node × Node × VarElimProof) :=
   let disjuncts := if body.getKind == .OR then body.getChildren else #[body]
   (List.range disjuncts.size).findSome? fun i =>
     let d := disjuncts[i]!
@@ -355,11 +366,11 @@ def condSplit (n : Node) : Option (Rw n) := do
 `(forall vs F)` with a disjunct of `F` giving `x = t` is `(forall vs' F')`, with
 `x` eliminated. Certified as cvc5's proofs do: `x` moved last
 (`quant_var_reordering`) and split off (`quant-merge-prenex`, reversed), the
-disjunct moved first (`aci_norm`) and written `(not (= x t))` (by rewriting that
-literal with `rw` and reversing the proof), then `quant-var-elim-eq`. -/
+disjunct moved first (`aci_norm`) and written `(not (= x t))` using its
+equality certificate, then `quant-var-elim-eq`. -/
 def varElim (rw : (m : Node) → Rw m) (n : Node) : Option (Rw n) := do
   let (_, vs, body) ← quant? n
-  let (i, x, t, coeff) ← findVarElim vs body
+  let (i, x, t, proof) ← findVarElim vs body
   let others := vs.filter (· != x)
   let disjuncts := if body.getKind == .OR then body.getChildren else #[body]
   let d := disjuncts[i]!
@@ -368,13 +379,15 @@ def varElim (rw : (m : Node) → Rw m) (n : Node) : Option (Rw n) := do
   -- the disjunct, written `(not (= x t))`
   let normLit (m : Node) : Option (Rw m) :=
     if m == lit then some (Rw.id m)
-    else match coeff, m.getChildren with
-      | some c, #[l] =>
+    else match proof, m.getChildren with
+      | .arith c, #[l] =>
         -- `(= a b)` is `(= x t)` by `arith_poly_norm_rel`: `c (x - t) = a - b`
         Rw.congrArg m 0 fun l' => match l'.getChildren with
           | #[a, b] => Arith.polyNormRel l' 1 c (mkNode .SUB #[a, b]) (mkNode .SUB #[x, t]) (eqNode x t)
           | _ => none
         |>.filter fun _ => l.getKind == .EQUAL
+      | .bv a r, #[_] =>
+        Rw.congrArg m 0 fun l => if h : l = a then some (h ▸ r) else none
       | _, _ => Proof.reverse m (rw lit)
   -- the inner `(forall (x) F)` to `F` without `x`
   let elim (q : Node) : Option (Rw q) := do
