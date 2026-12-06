@@ -2591,6 +2591,22 @@ private theorem combineBv_sound (N : SmtModel) {k : Kind} {cs : Array Node} {vs 
     change __smtx_model_eval N (.ubv_to_int cs[0].toSmt) = _
     rw [__smtx_model_eval.eq_def]
     simp only [(List.forall₂_cons.1 hv).1, toVal, __smtx_model_eval_ubv_to_int]
+  · obtain ⟨op, hop, h⟩ := Option.bind_eq_some_iff.1 h
+    split at h
+    · rename_i he
+      cases he
+      obtain rfl := Option.some.inj h
+      have hs : cs.size = 2 := by simpa using hlen
+      rw [toList_two hs] at hv
+      obtain ⟨h0, hrest⟩ := List.forall₂_cons.1 hv
+      have hcs : cs = #[cs[0], cs[1]] := by
+        ext i hi hj
+        · simpa using hs
+        · have : i = 0 ∨ i = 1 := by omega
+          rcases this with rfl | rfl <;> rfl
+      rw [congrArg (Node.app (.kind k)) hcs]
+      exact BvBlast.wordBinOp_sound N hop h0 (List.forall₂_cons.1 hrest).1
+    · cases h
   · cases h
 
 /-- **A connective has its value.** -/

@@ -120,6 +120,26 @@ open Telos Telos.Frontend Telos.Solver
     let (_, r) ← solveScript sc (preprocess := false)
     return r.answer == Answer.sat && r.model.isSome).toOption == some true
 
+-- Exercise SMT-LIB division by zero and sign fill on an oversize shift.
+#guard
+  (do
+    let sc ← readScript "
+      (set-logic QF_BV)
+      (declare-const x (_ BitVec 4))
+      (declare-const y (_ BitVec 4))
+      (declare-const s (_ BitVec 4))
+      (assert (= x #b1001))
+      (assert (= y #b0000))
+      (assert (= s #b1111))
+      (assert (= (bvudiv x y) #b1111))
+      (assert (= (bvurem x y) #b1001))
+      (assert (= (bvashr x s) #b1111))
+      (assert (= (bvlshr x s) #b0000))
+      (assert (= (bvshl x s) #b0000))
+      (check-sat)"
+    let (_, r) ← solveScript sc (preprocess := false)
+    return r.answer == Answer.sat && r.model.isSome).toOption == some true
+
 -- Equal word arguments close the n-ary congruence proof in the equality engine.
 #guard
   (do

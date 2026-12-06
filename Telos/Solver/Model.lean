@@ -6,6 +6,7 @@ import Telos.Core.Node.FastType
 import Telos.Core.Node.ToEo
 import Telos.Solver.EqualityEngine
 import Telos.Solver.Regex
+import Telos.Solver.BvBlast
 
 /-!
 # Models and their evaluation
@@ -610,7 +611,7 @@ def isBvModelKind : Kind → Bool
   | .BITVECTOR_ADD | .BITVECTOR_MULT | .BITVECTOR_NEG | .BITVECTOR_SUB | .BITVECTOR_ULT
   | .BITVECTOR_CONCAT | .BITVECTOR_UBV_TO_INT | .BITVECTOR_SLT | .BITVECTOR_COMP => true
   | .BITVECTOR_AND | .BITVECTOR_OR | .BITVECTOR_XOR | .BITVECTOR_NOT => true
-  | _ => false
+  | k => (BvBlast.wordBinOp k).isSome
 
 def bvChain (f : Int → Int → Int) (initial : Int) (cs : Array Node) (vs : List MVal) : Option MVal := do
   if vs.length < 2 then none else
@@ -640,6 +641,12 @@ def combineBv (k : Kind) (cs : Array Node) (vs : List MVal) : Option MVal :=
     let .BitVec _ := (cs[0]?.getD default).smtTypeF | none
     chainV bvConcatV (MVal.bvZero 0) vs
   | .BITVECTOR_UBV_TO_INT, [.bv _ x _] => some (.int x)
+  | k, [.bv w x hx, .bv v y hy] => do
+    let op ← BvBlast.wordBinOp k
+    if h : v = w then
+      let z := op.eval (BitVec.ofNatLT x hx) (h ▸ BitVec.ofNatLT y hy)
+      some (.bv w z.toNat z.isLt)
+    else none
   | _, _ => none
 
 /-- Whether `k` is an operator of regular expressions, or membership in one

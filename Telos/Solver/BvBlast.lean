@@ -72,6 +72,37 @@ def compBits (x y : BVExpr w) : Nat → BVExpr 1
     let same := .un .not (.bin (.extract i 1 x) .xor (.extract i 1 y))
     .bin (compBits x y i) .and same
 
+inductive WordBinOp where
+  | udiv | urem | shl | lshr | ashr
+
+def wordBinOp : Kind → Option WordBinOp
+  | .BITVECTOR_UDIV => some .udiv
+  | .BITVECTOR_UREM => some .urem
+  | .BITVECTOR_SHL => some .shl
+  | .BITVECTOR_LSHR => some .lshr
+  | .BITVECTOR_ASHR => some .ashr
+  | _ => none
+
+def WordBinOp.eval : WordBinOp → BitVec w → BitVec w → BitVec w
+  | .udiv, x, y => x.smtUDiv y
+  | .urem, x, y => x % y
+  | .shl, x, y => if w ≤ y.toNat then 0 else x <<< y.toNat
+  | .lshr, x, y => x >>> y.toNat
+  | .ashr, x, y => x.sshiftRight y.toNat
+
+def WordBinOp.compile : WordBinOp → BVExpr w → BVExpr w → BVExpr w
+  | .udiv, x, y =>
+    -- SMT-LIB division by zero produces all ones. Lean's division produces zero.
+    let zero := compBits y (.const 0) w
+    let mask : BVExpr w := .replicate w zero (Nat.one_mul w).symm
+    -- Identical inputs have quotient one when nonzero.
+    let quotient := if x = y then .const 1 else .bin x .udiv y
+    .bin quotient .or mask
+  | .urem, x, y => .bin x .umod y
+  | .shl, x, y => .shiftLeft x y
+  | .lshr, x, y => .shiftRight x y
+  | .ashr, x, y => .arithShiftRight x y
+
 /-- Compile the supported word operations, sharing all other word terms as
 inputs. Their bits denote extracts of the terms themselves. -/
 def word (inputs : Inputs) (w : Nat) (n : Node) : Option (BVExpr w) :=
@@ -133,7 +164,13 @@ def word (inputs : Inputs) (w : Nat) (n : Node) : Option (BVExpr w) :=
         if cs.size < 2 then none else
         let es ← cs.attach.toList.mapM fun ⟨x, _⟩ => word inputs w x
         return es.foldr (fun x y => .bin x op y) (.const (BitVec.ofInt w nil))
-      | none => inputExpr inputs w n
+      | none =>
+        match wordBinOp k with
+        | some op =>
+          if h : cs.size = 2 then
+            return op.compile (← word inputs w cs[0]) (← word inputs w cs[1])
+          else none
+        | none => inputExpr inputs w n
   | _ => inputExpr inputs w n
 termination_by sizeOf n
 decreasing_by
@@ -172,7 +209,7 @@ partial def collect (s : Inputs) (n : Node) : Inputs :=
   | .app (.kind k) cs =>
     if (chainOp k).isSome || k == .BITVECTOR_CONCAT ||
         ((k == .BITVECTOR_NOT || k == .BITVECTOR_NEG) && cs.size == 1) ||
-        ((k == .BITVECTOR_SUB || k == .BITVECTOR_COMP) && cs.size == 2) then
+        ((k == .BITVECTOR_SUB || k == .BITVECTOR_COMP || (wordBinOp k).isSome) && cs.size == 2) then
       cs.foldl collect s
     else s.add n
   | _ => s.add n
