@@ -124,14 +124,9 @@ def solveEq (n : Node) : Option (Node × Node × Node) := do
 `(= (bvmul 1 (bvsub l r)) (bvmul cy (bvsub a b)))` by `bv_poly_norm`, for
 `cy` `1` or `-1`. -/
 def bvPolyNormEq (n : Node) (w : Nat) (a b : Node) : Option (Rw n) := do
-  let #[l, r] := n.getChildren | none
-  let target := eqNode a b
-  let try1 (cy : Nat) : Option (Rw n) :=
-    let prem := eqNode (mkNode .BITVECTOR_MULT #[mkBv w 1, mkNode .BITVECTOR_SUB #[l, r]])
-      (mkNode .BITVECTOR_MULT #[mkBv w cy, mkNode .BITVECTOR_SUB #[a, b]])
-    applyCmds (cmdList [stepWith .bv_poly_norm [prem.toEo],
-      .step .bv_poly_norm_eq (.cons (eqFormula n target) .nil) prevPremise]) n
-  (try1 1).orElse fun _ => try1 (2 ^ w - 1)
+  let .app (.kind .EQUAL) #[l, r] := n | none
+  let try1 (cy : Int) : Option (Rw n) := applyCmds (BvAddSolve.polyEqCmds w cy l r a b) n
+  (try1 1).orElse fun _ => try1 ((2 ^ w - 1 : Nat) : Int)
 
 /-- `TheoryBV::ppStaticRewrite`, certified. -/
 def bvStaticRewrite (n : Node) : Option (Rw n) := do

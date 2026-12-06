@@ -3,6 +3,7 @@ import Telos.Core.Learn
 import TelosProofs.Core.StrSplit
 import TelosProofs.Core.Entail
 import TelosProofs.Core.DistinctElim
+import TelosProofs.Core.BvAddSolve
 
 /-!
 # Learned literals are implied
@@ -1081,5 +1082,6 @@ theorem SemProc.equiv : ∀ (p : SemProc) (n m : Node), p.Ok n m → n.WellTyped
   | .absorb, n, m, h, hn => h.elim (fun h => SemProc.absorb_equiv n m h hn)
       (fun h => SemProc.absorb_or_equiv n m h hn)
   | .distinctElim, n, m, h, hn => SemProc.distinctElim_equiv n m h hn
+  | .bvAddSolve .., _, _, h, _ => BvAddSolve.equiv h
 
 end Telos

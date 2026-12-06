@@ -2,7 +2,8 @@ import Telos.Rewriter.Theory.BVNorm
 
 /-! # Inversion of bit-vector equalities
 
-The equivalence-preserving paths used by cvc5's `getBvInvertSolve`.
+The equivalence-preserving paths through `bvnot`, binary `bvxor` and
+`bvadd` used by cvc5's `getBvInvertSolve`.
 Each step isolates one child of the left side and applies the inverse
 operation to the right side. The proof is assembled from the CPC inversion
 rules as the path is followed.
@@ -37,6 +38,21 @@ private def notSolve (a b : Node) : Option (Rw (eqNode (mkNode .BITVECTOR_NOT #[
     some ⟨m, .ofEq (h ▸ r.2) (.refl _)⟩
   else none
 
+private def addSolve (v : Node) (cs : Array Node) (b : Node) :
+    Option (Rw (eqNode (mkNode .BITVECTOR_ADD cs) b)) := do
+  if cs.size < 2 then return ← none
+  let i ← cs.findIdx? fun c => c.vars.contains v
+  let a ← cs[i]?
+  let w ← BvNorm.width? a
+  let before := cs.toList.take i
+  let after := cs.toList.drop (i + 1)
+  let n := eqNode (mkNode .BITVECTOR_ADD cs) b
+  let m := BvAddSolve.rhs w before a after b
+  let p := SemProc.bvAddSolve w before a after b
+  if h : p.check n m = true then
+    some ⟨m, .semantic p (SemProc.check_ok h) (.refl m)⟩
+  else none
+
 /-- Solve through a path of inverses on the left. Only operators with a
 certified equality inversion are traversed. A skolem is a leaf. -/
 private partial def solveLeft (v : Node) (n : Node) : Option (Rw n) :=
@@ -46,6 +62,8 @@ private partial def solveLeft (v : Node) (n : Node) : Option (Rw n) :=
     match a with
     | .app (.kind .BITVECTOR_NOT) #[x] =>
       (notSolve x b).bind (·.next? (solveLeft v))
+    | .app (.kind .BITVECTOR_ADD) cs =>
+      (addSolve v cs b).bind (·.next? (solveLeft v))
     | .app (.kind .BITVECTOR_XOR) #[x, y] =>
       if x.vars.contains v then (xorSolve x y b).bind (·.next? (solveLeft v))
       else if y.vars.contains v then do

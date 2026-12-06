@@ -210,10 +210,12 @@ private partial def emitChainSteps (X : Ext) : {n m : Node} → Certified n m �
     let key : String := match p with
       | .reorg => "reorg" | .learn _ => "learn" | .strSplit .. => "strSplit" | .entail => "entail"
       | .absorb => "absorb" | .distinctElim => "distinctElim"
+      | .bvAddSolve .. => "bv_poly_norm_eq"
     let f ← match p with
       | .entail => push ⟨.arith_string_pred_entail, [.node (Node.eqNode n k)], [], .step⟩
       | .absorb => push ⟨.absorb, [.node (Node.eqNode n k)], [], .step⟩
       | .distinctElim => push ⟨.distinct_elim, [.node (Node.eqNode n k)], [], .step⟩
+      | .bvAddSolve w before x after r => emitCmds (BvAddSolve.cmds w before x after r)
       | _ => timedE key (X.semantic p n k)
     return #[f] ++ (← emitChainWith X rest)
   | n, _, @Certified.tri _ k _ P _ rws rest => do

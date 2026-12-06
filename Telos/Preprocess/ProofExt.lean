@@ -357,6 +357,7 @@ def preprocessExt : Ext where
     | .entail => push ⟨.arith_string_pred_entail, [.node (Node.eqNode n k)], [], .step⟩
     | .absorb => push ⟨.absorb, [.node (Node.eqNode n k)], [], .step⟩
     | .distinctElim => push ⟨.distinct_elim, [.node (Node.eqNode n k)], [], .step⟩
+    | .bvAddSolve w before x after r => emitCmds (BvAddSolve.cmds w before x after r)
   tri P n k facts := triE P n k facts
 
 end Telos.Preprocess
