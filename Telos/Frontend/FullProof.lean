@@ -1,4 +1,5 @@
 import Telos.Frontend.Solve
+import Telos.Frontend.BvProof
 import Telos.Core.Proof.Shared
 import Telos.Preprocess.ProofExt
 
@@ -29,6 +30,8 @@ the certificates that telos checks, each turned into CPC steps:
    - a theory conflict `(A, p)` by a refutation of `A` under the scopes of
      its literals, then `process_scope` and `not_and`: `(or (not a₁) …)`;
    - a lemma `F`, from its proof of `(F, true)`, then as an input clause;
+   - a BV circuit clause, from CPC bit-blasting and a propositional proof
+     connecting its result to the solver's AIG output;
    the literals with double negations, which telos's literals take off
    (`SatProof.litOf`), by resolution with `(or (not (not (not l))) l)`-like
    clauses (`not_not_elim` under a scope). Then each learned clause, and the
@@ -36,10 +39,8 @@ the certificates that telos checks, each turned into CPC steps:
    that the certificate's reverse unit propagation (`rup`) finds: trivial
    resolution, from the conflict back through the reasons.
 
-What has no CPC proof yet is reported, and no proof is printed: the
-certificates of linear arithmetic (`LinCert`), and rewrites by semantic steps.
-telos does not check the proof (the answer is certified without it); Ethos
-does.
+The exporter reports missing proofs for unsupported steps. The answer is
+certified independently of export. A CPC checker verifies the resulting proof.
 -/
 
 open Eo
@@ -254,9 +255,12 @@ def farkasFalse (A : Array Node) (pos : Array Nat) (cs : Array (Node × Rat)) : 
       | .ge => (b, a, .LEQ, q * k)
       | .gt => if isInt then (Node.mkNode .ADD #[b, .const (.integer 1)], a, .LEQ, q * k) else (b, a, .LT, q * k)
       | .eq => if q < 0 then (a, b, .EQUAL, -q * k) else (b, a, .EQUAL, q * k)
-    let (lo, hi) := (toR lo, toR hi)
-    let L := Node.mkNode rel #[lo, hi]
-    let qL ← byRewrite l L pos[i]!
+    let (castLo, castHi) := (toR lo, toR hi)
+    let L := Node.mkNode rel #[castLo, castHi]
+    let qL ← if useReal && isInt && rel == .EQUAL then do
+      let q ← byRewrite l (Node.eqNode lo hi) pos[i]!
+      push ⟨.cong, [.node castLo], [q], .step⟩
+    else byRewrite l L pos[i]!
     let mNode : Node := if useReal || !isInt then .const (.rational m) else .const (.integer m.num)
     let zero : Node := if useReal || !isInt then .const (.rational 0) else .const (.integer 0)
     let gt0 := Node.mkNode .GT #[mNode, zero]
@@ -265,7 +269,8 @@ def farkasFalse (A : Array Node) (pos : Array Nat) (cs : Array (Node × Rat)) : 
     let imp ← push ⟨.arith_mult_pos, [.node mNode, .node L], [], .step⟩
     let conj ← push ⟨.and_intro, [], [qm, qL], .step⟩
     let sq ← push ⟨.modus_ponens, [], [conj, imp], .step⟩
-    let scaledRel := Node.mkNode rel #[Node.mkNode .MULT #[mNode, lo], Node.mkNode .MULT #[mNode, hi]]
+    let scaledRel := Node.mkNode rel
+      #[Node.mkNode .MULT #[mNode, castLo], Node.mkNode .MULT #[mNode, castHi]]
     scaled := scaled.push (sq, scaledRel)
   -- the sum, as `arith_sum_ub` forms it: `<` if a bound is, else `<=`
   let (qS, S) ← if h : scaled.size = 1 then pure scaled[0] else do
@@ -355,7 +360,8 @@ the literals of `c` over the clauses `db` (as `rup` does), then
 literals it needs; `none` if propagation finds no conflict. The clause
 derived is the part of `c` that the resolution keeps (a subset: CPC's
 `chain_m_resolution` weakens to a clause of two literals or more only). -/
-def resolveRup (db : Array DClause) (c : Array Node) : EmitM (Option DClause) := do
+def resolveRup (db : Array DClause) (c : Array Node) (sharePivots : Bool := false) :
+    EmitM (Option DClause) := do
   -- the true literals, with the clause that propagated each (`none`: assumed)
   let mut val : Std.HashMap Key (Option Nat) := {}
   for l in c do val := val.insert ⟨negate l⟩ none
@@ -366,14 +372,16 @@ def resolveRup (db : Array DClause) (c : Array Node) : EmitM (Option DClause) :=
     changed := false
     for h : k in [0:db.size] do
       let d := db[k]
-      let open_ := d.lits.filter fun l => !val.contains ⟨negate l⟩
-      if open_.isEmpty then
+      match SatProof.Clause.openLiteral d.lits (fun l => !val.contains ⟨negate l⟩) with
+      | some none =>
         conflict := some k
         break
-      if open_.size == 1 && !val.contains ⟨open_[0]!⟩ then
-        val := val.insert ⟨open_[0]!⟩ (some k)
-        trail := trail.push (open_[0]!, k)
-        changed := true
+      | some (some l) =>
+        if !val.contains ⟨l⟩ then
+          val := val.insert ⟨l⟩ (some k)
+          trail := trail.push (l, k)
+          changed := true
+      | none => pure ()
   let some k := conflict | return none
   -- backwards through the trail: the literals whose negations are needed
   let mut need : Std.HashSet Key := db[k]!.lits.foldl (fun s l => s.insert ⟨l⟩) {}
@@ -395,8 +403,69 @@ def resolveRup (db : Array DClause) (c : Array Node) : EmitM (Option DClause) :=
     -- the conflict clause is in `c`
     return some db[k]!
   let listOf (xs : List Term) : Term := xs.foldr (fun x t => Term.Apply (Term.Apply .__eo_List_cons x) t) .__eo_List_nil
+  let pivots :=
+    if sharePivots then
+      lits.foldr (fun n xs => PArg.app .__eo_List_cons [.node n, xs]) (.term .__eo_List_nil)
+    else .term (listOf (lits.toList.map Node.toEo))
   return some ⟨kept, ← push ⟨.chain_m_resolution,
-    [.node target, .term (listOf pols.toList), .term (listOf (lits.toList.map Node.toEo))], prems.toList, .step⟩⟩
+    [.node target, .term (listOf pols.toList), pivots], prems.toList, .step⟩⟩
+
+private def emitLearned (base : Array DClause) (learned : Array SatProof.Clause)
+    (circuit : Bool) : EmitM (Array DClause × Nat) := do
+  let resolve (db : Array DClause) (index : UnitIndex) (c : SatProof.Clause) := do
+    if circuit then
+      if let some core := index.core db.size c then
+        if let some d ← resolveRup (core.map fun i => db[i]!) c true then return some d
+    resolveRup db c circuit
+  let mut db := base
+  let mut index := if circuit then UnitIndex.ofClauses (base.map (·.lits)) else {}
+  for c in learned do
+    let some d ← resolve db index c
+      | throw "a learned clause that does not follow by unit propagation"
+    db := db.push d
+    if d.lits.isEmpty then return (db, d.pos)
+    if circuit then index := index.push d.lits
+  let some ⟨_, q⟩ ← resolve db index #[]
+    | throw "the empty clause does not follow by unit propagation"
+  return (db, q)
+
+/-- Refute the disagreement between two circuit outputs, treating bit extracts
+as propositional atoms. The same CNF and resolution rules are used for both
+this refutation and the original SAT proof. -/
+private def circuitEq (a b : Node) : EmitM Nat := do
+  let bad := Node.notNode (Node.eqNode a b)
+  let inputs := certInputs [bad]
+  let host : Cnf.Host (StateT Cnf.State EngineM) :=
+    { notifySatLiteral := fun _ => pure (), isInternalBoolVar := fun _ => true }
+  let solve : PropM Sat.Solver.Result := do
+    Sat.Solver.init
+    for (n, i) in inputs.zipIdx do
+      onEngineTop do
+        let src ← newSatSource (.input i)
+        withCnf (Cnf.convertAndAssert host n false (src := src))
+    Sat.Solver.solve
+  let (r, state) := (solve.run { theories := [.THEORY_BOOL], events := false }).run {}
+  let .unsat := r | throw "CPC and AIG bit-blasting circuits are not propositionally equivalent"
+  let some cert := buildCert state | throw "missing propositional certificate for BV circuit equivalence"
+  let fact ← conflictClauseBy #[bad] fun pos => do
+    let mut db := #[]
+    let mut doneInputs : Std.HashSet Nat := {}
+    let mut doneDefs : Std.HashSet Key := {}
+    for (_, j) in cert.clauses do
+      match j with
+      | .input i =>
+        if doneInputs.contains i then continue
+        doneInputs := doneInputs.insert i
+        let some n := inputs[i]? | throw "an input of the BV circuit refutation is out of range"
+        let q ← if i == 0 then factTrue else if i == 1 then factNotFalse else pure pos[0]!
+        db := db ++ (← inputClausesOf n false q).toArray
+      | .defn n =>
+        if doneDefs.contains ⟨n⟩ then continue
+        doneDefs := doneDefs.insert ⟨n⟩
+        db := db ++ (← defClausesOf n).toArray
+      | _ => throw "a non-propositional clause in the BV circuit refutation"
+    return (← emitLearned db cert.learned true).2
+  return fact.pos
 
 /-- The facts of the literals of the conjunction-of-literals assertions `out`
 at `qs`, by `and_elim`. -/
@@ -462,6 +531,9 @@ def fullSteps (sc : Script) (u : Preprocess.UserOptions) (out : List Node) (r : 
     let mut db : Array DClause := #[]
     let mut doneInputs : Std.HashSet Nat := {}
     let mut doneDefs : Std.HashSet Key := {}
+    let mut doneBvs : Std.HashSet Nat := {}
+    let mut words : BvProof.Words := {}
+    let links := Thunk.mk fun _ => BvBlast.replay cert.bvTerms cert.bvAtoms
     for (_, j) in cert.clauses do
       match j with
       | .input i =>
@@ -483,18 +555,23 @@ def fullSteps (sc : Script) (u : Preprocess.UserOptions) (out : List Node) (r : 
         let q ← push ⟨.true_elim, [], [c], .step⟩
         db := db ++ (← inputClausesOf F false q).toArray
       | .arith A lc => db := db.push (← conflictClauseBy A fun pos => refuteLin A pos lc)
-      | .bv _ => throw "CPC export of BV circuit clauses is not implemented"
-    for c in cert.learned do
-      let some d ← resolveRup db c | throw "a learned clause that does not follow by unit propagation"
-      db := db.push d
-      -- (the empty clause already)
-      if d.lits.isEmpty then break
-    let some ⟨_, q⟩ ← resolveRup db #[] | throw "the empty clause does not follow by unit propagation"
+      | .bv i =>
+        if doneBvs.contains i then continue
+        doneBvs := doneBvs.insert i
+        let some (some (link@(.app (.kind .EQUAL) #[atom, output]))) := links.get[i]?
+          | throw "missing BV circuit link"
+        let ((canonical, bitFact), nextWords) ← (BvProof.atom atom).run words
+        words := nextWords
+        let q ← if canonical == output then pure bitFact else do
+          let eq ← circuitEq canonical output
+          push ⟨.trans, [], [bitFact, eq], .step⟩
+        db := db ++ (← inputClausesOf link false q).toArray
+    let (refutation, q) ← emitLearned db cert.learned (!doneBvs.isEmpty)
     -- (the last step concludes `false`)
     let st ← get
     if st.steps.size == 0 || q + 1 != st.steps.size then
       let _ ← push ⟨.reordering, [.node Node.mkFalse], [q], .step⟩
-    return db
+    return refutation
   let (db, st) ← act.run { rewriteFacts := some {} }
   -- the clauses' conclusions, as telos has them (stated with `conclusions`)
   let concls := db.foldl (fun m d => m.insert d.pos (clauseNode d.lits)) {}

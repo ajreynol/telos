@@ -14,11 +14,13 @@ open Telos Telos.Frontend Telos.Solver
       (assert (bvult y z))
       (assert (not (bvult x z)))
       (check-sat)"
-    let result ← solveScript sc
-    let r := result.2
+    let (prepared, r) ← solveScriptPrepared sc (wantProof := true)
     let some (inputs, cert) := r.satCert | return false
+    let text ← fullProof sc {} prepared.assertions r (saved := prepared.proof)
+    let verdict ← Eo.logos_check_proof (((text.drop 2).dropEnd 2).toString)
     return r.answer == Answer.unsat && cert.check inputs && cert.bvTerms.size == 3 &&
-      cert.clauses.any (fun (_, j) => match j with | .bv _ => true | _ => false)).toOption == some true
+      cert.clauses.any (fun (_, j) => match j with | .bv _ => true | _ => false) &&
+      decide (verdict = Eo.Verdict.correct)).toOption == some true
 
 -- A fixed-width sum wraps at the maximal value.
 #guard

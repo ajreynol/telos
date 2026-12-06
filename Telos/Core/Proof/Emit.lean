@@ -45,11 +45,14 @@ it can be printed with its shared subterms defined once
 inductive PArg where
   | term (t : Term)
   | node (n : Node)
+  /-- A CPC application with arguments that can share SMT subterms. -/
+  | app (head : Term) (args : List PArg)
   deriving Inhabited
 
-def PArg.toEo : PArg → Term
+partial def PArg.toEo : PArg → Term
   | .term t => t
   | .node n => n.toEo
+  | .app head args => args.foldl (fun t a => .Apply t a.toEo) head
 
 instance : Coe Term PArg := ⟨.term⟩
 

@@ -68,12 +68,18 @@ partial def intern (n : Node) : StateM InternState Node := do
 
 /-- An argument as an interned node when possible: a node, or a Logos term
 that `Node.ofEo` reads back exactly. -/
-def internArg (a : PArg) : StateM InternState PArg := do
+partial def internArg (a : PArg) : StateM InternState PArg := do
   match a with
   | .node n => return .node (← intern n)
   | .term t =>
     let some n := Node.ofEo [] t | return a
     if @decide _ (Node.decTermEq n.toEo t) then return .node (← intern n) else return a
+  | .app head args => return .app head (← args.mapM internArg)
+
+private partial def argNodes : PArg → List Node
+  | .node n => [n]
+  | .term _ => []
+  | .app _ args => args.flatMap argNodes
 
 structure ShareState where
   /-- How many times each node occurs: as a root, or as a child of distinct
@@ -132,6 +138,12 @@ partial def sharedTerm (N : Eunoia.Names) (refs : Std.HashMap Key Nat)
   modify fun s => { s with terms := s.terms.insert ⟨n⟩ t }
   return t
 
+private partial def sharedArg (N : Eunoia.Names) (refs : Std.HashMap Key Nat)
+    (bound : Std.HashMap Key Bool) : PArg → StateM PrintState Term
+  | .term t => pure t
+  | .node n => sharedTerm N refs bound n
+  | .app head args => return (← args.mapM (sharedArg N refs bound)).foldl Term.Apply head
+
 /-- Print the proof `steps` of `(= t s)` as Eunoia commands: the given
 declarations, the definitions of the shared terms, the assumption
 `(not (= t s))`, the steps (without conclusions), and `false` by `contra`. -/
@@ -141,18 +153,15 @@ def renderShared (N : Eunoia.Names) (decls : List String) (steps : Array Step) (
       let g ← intern (Node.mkNode .EQUAL #[t, s])
       let ss ← steps.mapM fun st => do return { st with args := ← st.args.mapM internArg }
       return (g, ss) : StateM InternState _).run {}
-  let roots := #[goal] ++ steps.flatMap fun st => st.args.toArray.filterMap fun
-    | .node n => some n
-    | .term _ => none
+  let roots := #[goal] ++ steps.flatMap fun st => (st.args.flatMap argNodes).toArray
   let ((), sh) := Profile.time "print" (fun _ => "count") fun _ => (roots.forM countRefs).run {}
   let ((), bound) := Profile.time "print" (fun _ => "bound") fun _ =>
     (roots.forM fun r => do let _ ← hasBound r).run {}
   let mut ps : PrintState := {}
   let mut lines : Array String := #[]
   let pr (a : PArg) (ps : PrintState) : String × PrintState :=
-    match a with
-    | .term x => (Eunoia.print N x, ps)
-    | .node n => let (x, ps) := (sharedTerm N sh.refs bound n).run ps; (Eunoia.print N x, ps)
+    let (x, ps) := (sharedArg N sh.refs bound a).run ps
+    (Eunoia.print N x, ps)
   let name (i : Nat) := s!"@p{i}"
   let (g, ps') := pr (.node goal) ps
   ps := ps'
@@ -185,17 +194,14 @@ def renderRefutation (N : Eunoia.Names) (decls : List String) (steps : Array Ste
       let cs ← concls.toList.mapM fun (i, n) => do return (i, ← intern n)
       return (ss, (cs.foldl (fun m (i, n) => m.insert i n) {} : Std.HashMap Nat Node)) :
       StateM InternState _).run {}
-  let roots := steps.flatMap (fun st => st.args.toArray.filterMap fun
-    | .node n => some n
-    | .term _ => none) ++ concls.toArray.map (·.2)
+  let roots := steps.flatMap (fun st => (st.args.flatMap argNodes).toArray) ++ concls.toArray.map (·.2)
   let ((), sh) := (roots.forM countRefs).run {}
   let ((), bound) := (roots.forM fun r => do let _ ← hasBound r).run {}
   let mut ps : PrintState := {}
   let mut lines : Array String := #[]
   let pr (a : PArg) (ps : PrintState) : String × PrintState :=
-    match a with
-    | .term x => (Eunoia.print N x, ps)
-    | .node n => let (x, ps) := (sharedTerm N sh.refs bound n).run ps; (Eunoia.print N x, ps)
+    let (x, ps) := (sharedArg N sh.refs bound a).run ps
+    (Eunoia.print N x, ps)
   let name (i : Nat) := s!"@p{i}"
   for h : i in [0:steps.size] do
     let st := steps[i]

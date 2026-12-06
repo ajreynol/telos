@@ -99,7 +99,8 @@ one-bit comparison (`bvcomp`), and word selection (`bvite`).
 The remaining word operations are represented as shared inputs. BV refutations
 use the Lean SAT certificate. The model checker reconstructs word values from
 satisfying bit assignments and checks supported BV operations against the input.
-CPC export of the circuit clauses is pending. `--theory-events` prints the events at the
+CPC export proves circuit clauses with word-level bit-blasting steps and
+propositional resolution. `--theory-events` prints the events at the
 theory solvers' interface, as cvc5 does with `-o theory-events` (with the patch
 `cvc5-theory-events.patch`), and `--replay TRACE` feeds the theories a cvc5
 trace, SAT decisions included. See
