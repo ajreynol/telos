@@ -169,7 +169,7 @@ variable {m : Type → Type} [Monad m] [MonadStateOf Solver m] [TheoryProxy m]
 
 def nVars (s : Solver) : Nat := s.vardata.size
 
-def value (s : Solver) (p : Lit) : LBool := s.assigns[p.var]!.xor p.sign
+@[inline] def value (s : Solver) (p : Lit) : LBool := s.assigns[p.var]!.xor p.sign
 
 def valueVar (s : Solver) (v : Var) : LBool := s.assigns[v]!
 
@@ -219,16 +219,17 @@ decision variable, and whether it is a theory atom. -/
 def newVar (sign : Bool := true) (dvar : Bool := true) (isTheoryAtom : Bool := false) : m Var := do
   modifyGetThe Solver (addVar · sign dvar isTheoryAtom)
 
+@[inline] private def assignLiteral (s : Solver) (p : Lit) (from_ : CRef) : Solver :=
+  let a := s.assigns
+  let vd := s.vardata
+  let tr := s.trail
+  let s := { s with assigns := #[], vardata := #[], trail := #[] }
+  let d : VarData := { reason := from_, level := s.decisionLevel, trailIndex := tr.size }
+  { s with assigns := a.set! p.var (LBool.ofBool !p.sign), vardata := vd.set! p.var d, trail := tr.push p }
+
 /-- `uncheckedEnqueue`: assign `p`, with the reason `from`. -/
 def uncheckedEnqueue (p : Lit) (from_ : CRef := CRef.undef) : m Unit := do
-  let isTheory ← modifyGetThe Solver fun s =>
-    let a := s.assigns
-    let vd := s.vardata
-    let tr := s.trail
-    let s := { s with assigns := #[], vardata := #[], trail := #[] }
-    let d : VarData := { reason := from_, level := s.decisionLevel, trailIndex := tr.size }
-    (s.theory[p.var]!,
-     { s with assigns := a.set! p.var (LBool.ofBool !p.sign), vardata := vd.set! p.var d, trail := tr.push p })
+  let isTheory ← modifyGetThe Solver fun s => (s.theory[p.var]!, assignLiteral s p from_)
   if isTheory then TheoryProxy.enqueueTheoryLiteral p
 
 /-- The comparison of `lemma_lt`: unassigned literals first, then true ones,
@@ -466,7 +467,9 @@ def analyze (confl : CRef) : m (Array Lit × Nat) := do
       let q := c.lits[j]!
       let s ← st
       if !s.seen[q.var]! && s.level q.var > 0 then
-        upd fun s => { varBumpActivity s q.var with seen := (varBumpActivity s q.var).seen.set! q.var true }
+        upd fun s =>
+          let s := varBumpActivity s q.var
+          { s with seen := s.seen.set! q.var true }
         if (← st).level q.var ≥ (← st).decisionLevel then pathC := pathC + 1
         else out := out.push q
     -- the next literal of the trail to look at
@@ -512,81 +515,104 @@ def analyze (confl : CRef) : m (Array Lit × Nat) := do
     return { s with seen := sn }
   return (learnt, bt)
 
+private structure WatchScan where
+  lit : Lit
+  watchers : Array Watcher
+  next : Nat
+  kept : Nat
+
+private inductive PropagationStep where
+  | done (conflict : CRef)
+  | enqueue (lit : Lit) (reason : CRef) (resume : WatchScan)
+  deriving Nonempty
+
+@[inline] private def modifyClauseLits (s : Solver) (cr : CRef) (f : Array Lit → Array Lit) : Solver :=
+  let clauses := s.clauses
+  let s := { s with clauses := #[] }
+  { s with clauses := clauses.modify cr fun cl => { cl with lits := f cl.lits } }
+
+@[inline] private def modifyWatchers (s : Solver) (p : Lit)
+    (f : Array Watcher → Array Watcher) : Solver :=
+  let watches := s.watches
+  let s := { s with watches := #[] }
+  { s with watches := watches.modify p.x f }
+
+/-- Scan a detached watch list, retaining its watchers in a compacted prefix.
+At the end of the list, move on to the next trail literal. A theory assignment
+returns a continuation so the caller can notify the theory before resuming. -/
+private partial def scanWatchers (s : Solver) (p : Lit) (ws : Array Watcher)
+    (i kept props : Nat) : (PropagationStep × Nat) × Solver :=
+  if i ≥ ws.size then
+    -- Any watchers added during the theory callback go after the kept prefix.
+    let s := if p == Lit.undef then s else modifyWatchers s p (ws.shrink kept ++ ·)
+    if s.qhead ≥ s.trail.size then ((.done CRef.undef, props), s)
+    else
+      let q := s.trail[s.qhead]!
+      let w := s.watches
+      let s := { s with watches := #[], qhead := s.qhead + 1 }
+      let ws := w[q.x]!
+      scanWatchers { s with watches := w.set! q.x #[] } q ws 0 0 (props + 1)
+  else
+    let wt := ws[i]!
+    if s.value wt.blocker == .tt then
+      let ws := if kept == i then ws else ws.set! kept wt
+      scanWatchers s p ws (i + 1) (kept + 1) props
+    else
+      let falseLit := p.neg
+      let cr := wt.cref
+      let c := s.clauses[cr]!.lits
+      -- The falsified watch belongs in position 1, and its partner in 0.
+      let swap := c[0]! == falseLit
+      let first := if swap then c[1]! else c[0]!
+      let firstValue := s.value first
+      let w := if first == wt.blocker then wt else ⟨cr, first⟩
+      let replacement := if firstValue == .tt then none else Id.run do
+        for k in [2:c.size] do
+          let l := c[k]!
+          if s.value l != .ff then return some (k, l)
+        return none
+      match replacement with
+      | some (k, l) =>
+        let s := modifyClauseLits s cr fun c =>
+          let c := if swap then c.set! 0 first else c
+          (c.set! 1 l).set! k falseLit
+        scanWatchers (modifyWatchers s l.neg (·.push w)) p ws (i + 1) kept props
+      | none =>
+        let s := if swap then modifyClauseLits s cr (fun c => (c.set! 0 first).set! 1 falseLit) else s
+        let ws := if kept != i || first != wt.blocker then ws.set! kept w else ws
+        if firstValue == .tt then scanWatchers s p ws (i + 1) (kept + 1) props
+        else if firstValue == .ff then
+          let ws := if kept == i then ws else Id.run do
+            let mut ws := ws
+            for j in [i + 1:ws.size] do
+              ws := ws.set! (j - (i - kept)) ws[j]!
+            return ws.shrink (ws.size - (i - kept))
+          let s := modifyWatchers s p (ws ++ ·)
+          ((.done cr, props), { s with qhead := s.trail.size })
+        else if s.theory[first.var]! then
+          ((.enqueue first cr ⟨p, ws, i + 1, kept + 1⟩, props), s)
+        else scanWatchers (assignLiteral s first cr) p ws (i + 1) (kept + 1) props
+
 /-- `propagateBool`: two-watched-literal propagation; a conflicting clause, or
 `undef`. -/
 def propagateBool : m CRef := do
   upd cleanAll
-  let mut confl := CRef.undef
-  let mut numProps := 0
+  let mut resume : Option WatchScan := none
+  let mut numProps : Nat := 0
   repeat
-    let s ← st
-    if s.qhead ≥ s.trail.size then break
-    let p := s.trail[s.qhead]!
-    upd fun s => { s with qhead := s.qhead + 1 }
-    numProps := numProps + 1
-    -- take the watchers of p out
-    let ws ← modifyGetThe Solver fun s =>
-      let w := s.watches
-      let s := { s with watches := #[] }
-      (w[p.x]!, { s with watches := w.set! p.x #[] })
-    let mut kept : Array Watcher := #[]
-    let mut i := 0
-    while i < ws.size do
-      let wt := ws[i]!
-      -- only the assignment is kept: a reference to the whole state would
-      -- share the clause database, and each update below would copy it
-      let asg := (← st).assigns
-      let value (l : Lit) : LBool := asg[l.var]!.xor l.sign
-      if value wt.blocker == .tt then
-        kept := kept.push wt
-        i := i + 1
-        continue
-      let cr := wt.cref
-      let falseLit := p.neg
-      -- make sure the false literal is second
-      let c0 := (← st).clauses[cr]!.lits
-      let c := if c0[0]! == falseLit then (c0.set! 0 c0[1]!).set! 1 falseLit else c0
-      i := i + 1
-      let first := c[0]!
-      let w : Watcher := ⟨cr, first⟩
-      upd fun s =>
-        let cs := s.clauses
-        let s := { s with clauses := #[] }
-        { s with clauses := cs.modify cr fun cl => { cl with lits := c } }
-      if first != wt.blocker && value first == .tt then
-        kept := kept.push w
-        continue
-      -- look for a new watch
-      let mut found := false
-      for k in [2:c.size] do
-        if value c[k]! != .ff then
-          let c' := (c.set! 1 c[k]!).set! k falseLit
-          upd fun s =>
-            let cs := s.clauses
-            let wts := s.watches
-            let s := { s with clauses := #[], watches := #[] }
-            { s with clauses := cs.modify cr fun cl => { cl with lits := c' },
-                     watches := wts.modify c'[1]!.neg.x (·.push w) }
-          found := true
-          break
-      if found then continue
-      kept := kept.push w
-      if value first == .ff then
-        confl := cr
-        upd fun s => { s with qhead := s.trail.size }
-        while i < ws.size do
-          kept := kept.push ws[i]!
-          i := i + 1
-      else
-        uncheckedEnqueue first cr
-    -- the watchers kept, then those added meanwhile
-    upd fun s =>
-      let w := s.watches
-      let s := { s with watches := #[] }
-      { s with watches := w.modify p.x fun added => kept ++ added }
-  upd fun s => { s with propagations := s.propagations + numProps,
-                        simpDBProps := s.simpDBProps - numProps }
-  return confl
+    let (step, props) ← modifyGetThe Solver fun s =>
+      match resume with
+      | none => scanWatchers s Lit.undef #[] 0 0 0
+      | some scan => scanWatchers s scan.lit scan.watchers scan.next scan.kept 0
+    numProps := numProps + props
+    match step with
+    | .done cr =>
+      upd fun s => { s with propagations := s.propagations + numProps,
+                            simpDBProps := s.simpDBProps - numProps }
+      return cr
+    | .enqueue lit reason scan =>
+      uncheckedEnqueue lit reason
+      resume := some scan
 
 /-- `updateLemmas`: add the lemmas the theories sent, backtracking if needed;
 a conflict, or `undef`. -/

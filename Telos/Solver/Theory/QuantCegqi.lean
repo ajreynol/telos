@@ -801,7 +801,7 @@ partial def registerCbqiLemma (q : Node) : EM Unit := do
   modify fun en => { en with cegInsts := en.cegInsts.insert ⟨q⟩ { id, inputVars := ics },
                              st := { en.st with anyInstConst := true }, fresh }
   let lem := c.rewriteAt { c.order with fresh } ce
-  let _ ← emitLemma { id := "QUANTIFIERS_CEGQI_CEX", lem }
+  let _ ← emitLemma { id := "QUANTIFIERS_CEGQI_CEX", lem, ceGuard := some g }
   -- `registerCounterexampleLemma`: the variables, with those of the lemma's
   -- preprocessing, the reals before the integers
   let pp := c.preprocess lem

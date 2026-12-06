@@ -300,7 +300,7 @@ inductive Pending where
   /-- A lemma of the quantifiers engine, rewritten at cvc5's node order (its
   instance's nodes numbered as the substitution makes them): not oriented
   again. A datatype split preserves the normal form of its original atom. -/
-  | quant (splitOf : Option Node)
+  | quant (splitOf ceGuard : Option Node)
   deriving Inhabited
 
 /-- The source of a formula given to the CNF stream (`Cnf.ClauseTag.src`), for
@@ -1481,7 +1481,8 @@ def quantRun (x : Quant.EM α) (flush : EngineM Unit := pure ()) (assignment : A
       -- The proof's split starts with reordered binders. The equality sent
       -- to SAT starts with the registered quantifier.
       let splitOf := l.dsplit.bind fun _ => l.lem.getChildren[0]?
-      modify fun s => { s with satLemmaQueue := s.satLemmaQueue.push (l.lem, false, some (.quant splitOf), fun c => (QuantLemma.prove l, c)),
+      modify fun s => { s with satLemmaQueue := s.satLemmaQueue.push (l.lem, false,
+                               some (.quant splitOf l.ceGuard), fun c => (QuantLemma.prove l, c)),
                                outputUsed := true, lemmasAdded := true }
     else
       modify fun s => { s with lemmaSent := true, lemmaQueue := s.lemmaQueue.push l.lem, lemmasAdded := true }
@@ -2085,12 +2086,15 @@ partial def satLemma (lem : Node) (isConflict : Bool) (kind : Option Pending) (p
     modify fun s => { s with decisionQueue := s.decisionQueue.push (Node.notNode (EE.mkAnd exp)) }
   else
     let lem₀ := lem
+    let ceGuard := match kind with | some (.quant _ g) => g | _ => none
+    -- The guard gets a SAT literal before the counterexample body is sent.
+    if let some g := ceGuard then withCnf (Cnf.ensureLiteral (cnfHostWith notifySatLiteral c) g)
     -- the lemma's nodes are created before its rewrite (cvc5's node ids)
     let order ← withEE (EE.numbered lem)
     -- cvc5 already has the registered quantifier in its rewrite cache.
     -- Rewriting it with the current node order can create another SAT atom.
     let rewrites : Cache := match kind with
-      | some (.quant (some q)) => ({} : Cache).insert ⟨q⟩ ⟨q, Rw.id q⟩
+      | some (.quant (some q) _) => ({} : Cache).insert ⟨q⟩ ⟨q, Rw.id q⟩
       | _ => {}
     let (lem, splitRewrite) :=
       if rewrites.isEmpty then (Telos.rewrite lem order c.strictUserPatterns, none)
@@ -2098,7 +2102,7 @@ partial def satLemma (lem : Node) (isConflict : Bool) (kind : Option Pending) (p
         let r := (rewriteCertCached rewrites lem order c.strictUserPatterns).1
         (r.1, if r.1 == lem then none else some (EqProof.ofRw r))
     let ids := (← get).ee.nodeIds
-    let isQuant := match kind with | some (.quant _) => true | _ => false
+    let isQuant := match kind with | some (.quant ..) => true | _ => false
     let lem := if c.cvc5Order && !isQuant then
       orientEqs ids lem c.declOrder else lem
     -- `TheoryPreprocessor::preprocessLemma`, when the lemma has term formulas
@@ -2157,6 +2161,9 @@ partial def satLemma (lem : Node) (isConflict : Bool) (kind : Option Pending) (p
       match skolemOfDefinition F with
       | some k => if c.decision != .internal then modify fun s => { s with skDefs := s.skDefs.insert ⟨k⟩ F }
       | none => modify fun s => { s with decisionQueue := s.decisionQueue.push F }
+    if let some g := ceGuard then
+      emit (.phase (← level) g true)
+      withCnf (Cnf.preferPhase g true)
 
 /-- `PropEngine::ensureLiteral`: the literal preprocessed
 (`getPreprocessedTerm`: term formula removal and the theories' preprocessing,
@@ -3331,7 +3338,7 @@ def certifyV (lits : List Node) (ee : EE.EqualityEngine) : Pending → Option (A
       else none
     | _, _ => none
   | .dt _ | .arith _ | .sets .. | .strings .. => none
-  | .quant _ => none
+  | .quant .. => none
 
 /-- The explanation of a pending conflict by the equality engine's own
 explanation (`EE.explainLit`, not verified), and the certificate of the
@@ -3354,7 +3361,7 @@ where explainPendingC (s : State) : Pending → Array Node × EE.PCM (Except Str
   | .arith _ => (#[], pure (.error "a conflict of linear arithmetic, outside the SAT solver"))
   | .sets id conf => (#[], EE.conflictOfSets s.ee s.asserted id conf)
   | .strings id ps => (#[], EE.conflictOfStrings s.ee s.asserted id ps)
-  | .quant _ => (#[], pure (.error "a lemma of the quantifiers engine is not a conflict"))
+  | .quant .. => (#[], pure (.error "a lemma of the quantifiers engine is not a conflict"))
 
 /-- The event of a pending conflict, with its explanation. -/
 def Pending.event (k : Nat) (exp : Array Node) : Pending → Event
@@ -3364,7 +3371,7 @@ def Pending.event (k : Nat) (exp : Array Node) : Pending → Event
   | .arith _ => .conflict k .THEORY_ARITH "" (EE.mkAnd exp)
   | .sets id _ => .conflict k .THEORY_SETS id (EE.mkAnd exp)
   | .strings id _ => .conflict k .THEORY_STRINGS id (EE.mkAnd exp)
-  | .quant _ => .conflict k .THEORY_QUANTIFIERS "" (EE.mkAnd exp)
+  | .quant .. => .conflict k .THEORY_QUANTIFIERS "" (EE.mkAnd exp)
 
 /-- Why the engine alone answered `unknown`, if it did. -/
 def incompleteOf (a : Answer) (s : State) : Option Unknown :=

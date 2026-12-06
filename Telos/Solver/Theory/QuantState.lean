@@ -166,6 +166,8 @@ structure Lemma where
   skolemize : Option Node := none
   /-- The left side of a dynamic datatype split, with the split variable first. -/
   dsplit : Option Node := none
+  /-- The counterexample literal whose SAT phase this lemma registers. -/
+  ceGuard : Option Node := none
   /-- The order the lemma was rewritten at. -/
   order : Option NodeOrder := none
   deriving Inhabited

@@ -29,12 +29,12 @@ def undef : Lit := ⟨1 <<< 62⟩
 
 def mk (v : Var) (sign : Bool := false) : Lit := ⟨2 * v + (if sign then 1 else 0)⟩
 
-def var (p : Lit) : Var := p.x / 2
+@[inline] def var (p : Lit) : Var := p.x / 2
 
-def sign (p : Lit) : Bool := p.x % 2 == 1
+@[inline] def sign (p : Lit) : Bool := p.x % 2 == 1
 
 /-- `~p`. -/
-def neg (p : Lit) : Lit := ⟨p.x ^^^ 1⟩
+@[inline] def neg (p : Lit) : Lit := ⟨p.x ^^^ 1⟩
 
 instance : LT Lit := ⟨fun a b => a.x < b.x⟩
 instance (a b : Lit) : Decidable (a < b) := inferInstanceAs (Decidable (a.x < b.x))
@@ -53,7 +53,7 @@ namespace LBool
 def ofBool (b : Bool) : LBool := if b then .tt else .ff
 
 /-- `v ^ sign`. -/
-def xor (v : LBool) (sign : Bool) : LBool :=
+@[inline] def xor (v : LBool) (sign : Bool) : LBool :=
   match v, sign with
   | .tt, true => .ff
   | .ff, true => .tt

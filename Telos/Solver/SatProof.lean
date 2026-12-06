@@ -401,11 +401,13 @@ def UnitIndex.ofClauses (db : Array Clause) : UnitIndex := db.foldl UnitIndex.pu
 
 -- Reasons are zero for an unassigned literal, one for an assumption, and
 -- the clause index plus two for a propagated literal.
+-- A satisfied clause does not propagate. Test falsity first, since the
+-- negation of a tautological learned clause can assume both signs.
 private def indexedOpen (reasons : Array Nat) (d : Array (Nat × Nat)) : Option (Option Nat) := Id.run do
   let mut openLit := none
   for (p, q) in d do
     if reasons[q]! == 0 then
-      if openLit.isSome then return none
+      if reasons[p]! != 0 || openLit.isSome then return none
       openLit := some p
   return some openLit
 
@@ -420,7 +422,7 @@ private def enqueueAffected (index : UnitIndex) (top p start : Nat) (cursor : Op
     todo := todo.insert (next + i)
   return todo
 
-private def UnitIndex.trace (index : UnitIndex) (top : Nat) (c : Clause) :
+private def UnitIndex.orderedTrace (index : UnitIndex) (top : Nat) (c : Clause) :
     Option (Nat × Array Nat × Array Nat) := Id.run do
   let mut reasons := Array.replicate index.occurs.size 0
   let mut todo : Std.TreeSet Nat := {}
@@ -441,15 +443,50 @@ private def UnitIndex.trace (index : UnitIndex) (top : Nat) (c : Clause) :
     | some (some p) =>
       if reasons[p]! == 0 then
         reasons := reasons.set! p (i + 2)
-        trail := trail.push i
+        trail := trail.push p
         todo := enqueueAffected index top p (event - i) (some i) todo
     | none => pure ()
   return none
 
+/-- Propagate from the assumptions and the prefix's unit clauses. Scan the
+clauses affected by each assignment once it reaches the head of the queue. -/
+private def UnitIndex.trace (index : UnitIndex) (top : Nat) (c : Clause) :
+    Option (Nat × Array Nat × Array Nat) := Id.run do
+  let mut reasons := Array.replicate index.occurs.size 0
+  let mut queue := #[]
+  for l in c do
+    let some p := index.literals.get? ⟨negate l⟩ | continue
+    if reasons[p]! == 0 then
+      reasons := reasons.set! p 1
+      queue := queue.push p
+  for i in index.initial do
+    if i ≥ top then break
+    match indexedOpen reasons index.clauses[i]! with
+    | some none => return some (i, queue, reasons)
+    | some (some p) =>
+      reasons := reasons.set! p (i + 2)
+      queue := queue.push p
+    | none => pure ()
+  let mut head := 0
+  while head < queue.size do
+    let p := queue[head]!
+    head := head + 1
+    for i in index.occurs[p]! do
+      if i ≥ top then break
+      match indexedOpen reasons index.clauses[i]! with
+      | some none => return some (i, queue, reasons)
+      | some (some q) =>
+        reasons := reasons.set! q (i + 2)
+        queue := queue.push q
+      | none => pure ()
+  return none
+
 /-- The clauses used by propagation from the negations of `c`, in proof
 order, followed by the conflict. Only clauses before `top` are eligible. -/
-def UnitIndex.core (index : UnitIndex) (top : Nat) (c : Clause) : Option (Array Nat) := Id.run do
-  let some (conflict, trail, reasons) := index.trace top c | return none
+def UnitIndex.core (index : UnitIndex) (top : Nat) (c : Clause)
+    (ordered : Bool := true) : Option (Array Nat) := Id.run do
+  let trace := if ordered then index.orderedTrace top c else index.trace top c
+  let some (conflict, trail, reasons) := trace | return none
   let mut needed : Std.HashSet Nat := {}
   let mut pending := #[conflict]
   while !pending.isEmpty do
@@ -460,12 +497,15 @@ def UnitIndex.core (index : UnitIndex) (top : Nat) (c : Clause) : Option (Array 
     for (_, q) in index.clauses[i]! do
       let j := reasons[q]!
       if 2 ≤ j then pending := pending.push (j - 2)
-  return some ((trail.filter needed.contains).push conflict)
+  let core := trail.filterMap fun p =>
+    let j := reasons[p]!
+    if j ≥ 2 && needed.contains (j - 2) then some (j - 2) else none
+  return some (core.push conflict)
 
 /-- Check the indexed proof against the original clauses. Full propagation
 also covers cases where the index supplies no usable proof. -/
 def rupIndexed (index : UnitIndex) (db : Array Clause) (c : Clause) : Bool :=
-  match index.core db.size c with
+  match index.core db.size c (ordered := false) with
   | some core => rup (core.filterMap fun i => db[i]?) c || rup db c
   | none => rup db c
 
