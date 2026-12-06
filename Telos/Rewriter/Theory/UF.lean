@@ -108,6 +108,27 @@ def rewriteSignedBVToInt : (n : Node) → Option (Rw n)
     else none
   | _ => none
 
+/-- Build the full expansion and its certificate, for preprocessing or a
+conversion lemma at last effort. -/
+def reduceConversion (dir : BvConvert.Direction) (arg : Node) (w : Nat) : Option (Rw (BvConvert.lhs dir arg w)) := do
+  if hw : w < 4294967296 then
+    let n := BvConvert.lhs dir arg w
+    let m := BvConvert.rhs dir arg w
+    if h : arg.smtTypeF = dir.argType w ∧ (eqNode n m).smtTypeF = .Bool then
+      some ⟨m, .static (.bvConvert dir arg w) ⟨rfl, rfl, h.1, hw, h.2⟩ (.refl m)⟩
+    else none
+  else none
+
+def expandConversion : (n : Node) → Option (Rw n)
+  | .app (.kind .BITVECTOR_UBV_TO_INT) #[b] => do
+    let .BitVec w := b.smtTypeF | none
+    reduceConversion .toInt b w
+  | .app (.indexed .INT_TO_BITVECTOR #[w]) #[n] =>
+    if hw : 0 ≤ w then
+      (Int.toNat_of_nonneg hw) ▸ reduceConversion .toBv n w.toNat
+    else none
+  | _ => none
+
 /-- cvc5's `TheoryUfRewriter::preRewrite`. -/
 def preRewrite (n : Node) : RewriteResponse n :=
   match rewriteCommon n with

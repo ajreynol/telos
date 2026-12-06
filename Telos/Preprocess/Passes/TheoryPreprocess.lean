@@ -35,8 +35,9 @@ cvc5's last for the whole run, so a term already purified in an earlier
 assertion gets no second lemma. Quantifier bodies are not traversed.
 
 Ported theory hooks: arithmetic (`TheoryArith::ppRewrite`), bit-vectors
-(`TheoryBV::ppRewrite`), datatypes (`TheoryDatatypes::ppRewrite`) and strings (`TheoryStrings::ppRewrite`). Sets and UF have
-nothing to do on the input telos supports. Not ported: arrays (`select` over
+(`TheoryBV::ppRewrite`), datatypes (`TheoryDatatypes::ppRewrite`), strings
+(`TheoryStrings::ppRewrite`), and UF's optional eager integer–BV expansions
+(`TheoryUF::ppRewrite`). Not ported: arrays (`select` over
 `store` and store reordering at indices known disequal), which the rewriter
 already does in the cases that arise without non-clausal simplification.
 
@@ -61,6 +62,7 @@ structure TppState where
   /-- The order of node ids of the rewriter (`NodeOrder`). -/
   order : NodeOrder := {}
   strictUserPatterns : Bool := false
+  eagerArithBvConv : Bool := false
   /-- The integer purification skolems introduced in this pass, in creation order. -/
   newSkolems : Array Node := #[]
 
@@ -157,12 +159,13 @@ def removeTermFormulas (n : Node) (inTerm : Bool) : TppM (Option (Rw n)) := do
 
 /-- `TheoryEngine::ppRewrite`, for the ported theories: the theory of `n`
 eliminates it, with a lemma. -/
-def ppRewrite (n : Node) : Option (Rw n × Option (Rw mkTrue)) :=
+def ppRewrite (n : Node) (eagerArithBvConv : Bool := false) : Option (Rw n × Option (Rw mkTrue)) :=
   match theoryOf n with
   | .THEORY_ARITH => arithPpRewrite n
   | .THEORY_BV => (bvPpRewrite n).map (·, none)
   | .THEORY_DATATYPES => (dtPpRewrite n).map (·, none)
   | .THEORY_STRINGS => stringsPpRewrite n
+  | .THEORY_UF => if eagerArithBvConv then (UfRewriter.expandConversion n).map (·, none) else none
   | _ => none
 
 /-- Whether `n` has a purification skolem. -/
@@ -175,7 +178,7 @@ partial def hasPurify : Node → Bool
 /-- `preprocessWithProof`: `ppRewrite`, except for equalities, then rewriting. -/
 def preprocessWithProof (n : Node) (rewrites : Cache) : TppM (Rw n) := do
   if n.getKind == .EQUAL then return Rw.id n
-  match ppRewrite n with
+  match ppRewrite n (← get).eagerArithBvConv with
   | some (r, lem) =>
     numberIntegerSkolems r.1
     addLemma lem
@@ -254,14 +257,14 @@ def preprocessAssertion (a : Node) (rewrites : Cache := {}) : TppM (Rw a) := do
 /-- The `theory-preprocess` pass: each assertion replaced by its preprocessed
 form, then the lemmas added. It also returns the integer skolems it introduced. -/
 def Pipeline.theoryPreprocess {input : Node} (p : Pipeline input) (o : NodeOrder := {})
-    (strictUserPatterns : Bool := false) : Pipeline input × Array Node :=
+    (strictUserPatterns eagerArithBvConv : Bool := false) : Pipeline input × Array Node :=
   if Pipeline.inConflict p then (p, #[])
   else
     -- the assertions in order (not the definitions slot), with the state threaded
     let as := (Pipeline.assertions p).toList
     let (rs, st) := (as.mapM fun a => do
       let r ← preprocessAssertion a
-      pure (⟨a, r⟩ : (c : Node) × Rw c)).run { order := o, strictUserPatterns }
+      pure (⟨a, r⟩ : (c : Node) × Rw c)).run { order := o, strictUserPatterns, eagerArithBvConv }
     let q := p.applyAssertionRewrites rs.toArray
     let lems := Profile.time "tpp" (fun _ => "splitLemma") fun _ => st.allLemmas.toList.flatMap splitLemma
     (Pipeline.conflict? (Pipeline.pushLemmas q lems), st.newSkolems)

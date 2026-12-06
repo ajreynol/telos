@@ -47,7 +47,7 @@ def enqueueSat (lit : Node) : EngineM Unit := do
 
 /-- `TheoryProxy::theoryCheck`: the queued literals are asserted, then the
 theories are checked. -/
-def satCheck (e : Effort) : EngineM Unit := do
+def satCheck (e : Effort) (assignment : Array LBool) : EngineM Unit := do
   let q ← modifyGet fun s => (s.satQueue, { s with satQueue := #[], activatedSkDefs := false })
   let mut e := e
   for lit in q do
@@ -64,7 +64,7 @@ def satCheck (e : Effort) : EngineM Unit := do
         modify fun s => { s with decisionLocalQueue := s.decisionLocalQueue ++ defs, activatedSkDefs := true }
         if e == .full then e := .standard
   flushLemmas
-  check e
+  check e assignment
   flushLemmas
 
 /-- Where a clause given to the SAT solver comes from. -/
@@ -381,7 +381,9 @@ instance : TheoryProxy PropM where
     if e matches .full then
       noteCeVals
       if (← read).finiteModelFind then noteUfCardBounds
-    onEngineF (satCheck (toEffort e))
+    let sat ← getThe Sat.Solver
+    let assignment := if e matches .full then sat.assigns else #[]
+    onEngineF (satCheck (toEffort e) assignment)
   theoryPropagate := do
     let lits ← onEngine (modifyGet fun s => (s.propagated, { s with propagated := #[] }))
     lits.mapM satLit
@@ -688,43 +690,8 @@ def diagnoseCert (p : PropState) (inputs : Array Node) (cert : SatProof.Cert) : 
       .missingProof labels.toList
     else .certBroken why
 
-/-- The arithmetic solver's values (`collectModelValues`) of the terms of its
-facts and of its shared terms (a variable of an atom that is not asserted to it
-may belong to another theory's facts only), with the nonlinear extension's
-repaired values, the monomials dropped. -/
-def arithModelOf (c : Config) (e : State) : Array (Node × Rat) :=
-  let termSet := ((arithTermSet.run c).run e).1
-  let lin := (Arith.modelValues e.arith).filter fun (n, _) => termSet.contains ⟨n⟩
-  match e.nlModel with
-  | none => lin
-  | some nl =>
-    let lin := (lin.filter fun (n, _) => !Arith.Nl.isNlMult n).map fun (n, q) =>
-      ((nl.find? (·.1 == n)).map (·)).getD (n, q)
-    -- (a value the extension made up, for a term with none, stands only if the
-    -- term is one of the set, and its
-    -- class has no other)
-    let rep? := fun (n : Node) => (e.ee.nodeIds.get? ⟨n⟩).map (EE.find e.ee)
-    let reps : Std.HashSet Nat := lin.foldl (fun s (n, _) => match rep? n with
-      | some r => s.insert r
-      | none => s) {}
-    lin ++ nl.filter fun (n, _) => termSet.contains ⟨n⟩ && !lin.any (·.1 == n) && !((rep? n).map reps.contains).getD false
-
-/-- Read the values of the word inputs from the literals of their bits. A
-bit outside the SAT assignment defaults to zero. -/
-def bvModelOf (p : PropState) : Array (Node × MVal) := Id.run do
-  let e := p.eng
-  let mut values : Std.HashMap Nat Nat := {}
-  for (d, i) in e.bvCircuit.aig.decls.zipIdx do
-    let .atom v := d | continue
-    let some bit := e.bvCircuit.nodes[i]? | continue
-    let some lit := Cnf.getLiteral? e.cnf bit | continue
-    let wanted := if lit.sign then LBool.ff else LBool.tt
-    if p.sat.model[lit.var]? == some wanted then
-      values := values.insert v.var (values.getD v.var 0 ||| (1 <<< v.idx.val))
-  return e.bvInputs.terms.zipIdx.filterMap fun (t, i) => do
-    let w ← BvBlast.width? t
-    let v := values.getD i 0
-    if h : v < 2 ^ w then some (t, .bv w v h) else none
+def bvModelOf (p : PropState) : Array (Node × MVal) :=
+  bvModelOfAssignment p.eng p.sat.model
 
 /-- **Solve formulas** with the SAT solver and the theory engine. A `sat`
 answer comes with the engine's state, from which the caller builds a model

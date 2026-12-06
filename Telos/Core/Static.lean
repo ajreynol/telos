@@ -5,6 +5,7 @@ import Telos.Core.LenConcat
 import Telos.Core.ReIncl
 import Telos.Core.EvalConst
 import Telos.Core.ArithRed
+import Telos.Core.BvConvert
 
 /-!
 # Statically justified steps
@@ -76,6 +77,8 @@ inductive StaticProc where
   | sbvElim (b : Node) (w : Nat)
   /-- A lower bound on `(ubv_to_int b)` as an unsigned BV comparison. -/
   | ubvGeq (b : Node) (c : Int) (w : Nat)
+  /-- A full symbolic conversion reduction. -/
+  | bvConvert (dir : BvConvert.Direction) (arg : Node) (w : Nat)
 
 namespace SbvElim
 
@@ -186,6 +189,9 @@ def StaticProc.Ok : StaticProc → Node → Node → Prop
       w < 4294967296 ∧ (Node.eqNode n m).smtTypeF = .Bool
   | .ubvGeq b c w, n, m =>
     n = UbvGeq.lhs b c ∧ m = UbvGeq.rhs b c w ∧ b.smtTypeF = .BitVec w ∧ (Node.eqNode n m).smtTypeF = .Bool
+  | .bvConvert dir arg w, n, m =>
+    n = BvConvert.lhs dir arg w ∧ m = BvConvert.rhs dir arg w ∧ arg.smtTypeF = dir.argType w ∧
+      w < 4294967296 ∧ (Node.eqNode n m).smtTypeF = .Bool
 
 /-- The CPC commands a step from `n` to `m` stands for. -/
 def StaticProc.cmds : StaticProc → Node → Node → CCmdList
@@ -208,5 +214,6 @@ def StaticProc.cmds : StaticProc → Node → Node → CCmdList
     StaticProc.lemmaCmds (.step .ubv_to_int_range (.cons t.toEo .nil) .nil)
   | .sbvElim b w, _, _ => SbvElim.cmds b w
   | .ubvGeq b c w, _, _ => UbvGeq.cmds b c w
+  | .bvConvert dir _ _, n, m => .cons (.step dir.rule (.cons (eqFormula n m) .nil) .nil) .nil
 
 end Telos

@@ -52,7 +52,8 @@ def preprocessCertWithOrder (as : List Node) (opts : PPOptions := {}) (o : NodeO
   let p := pass "rewrite (2)" fun _ => Pipeline.rewrite p (p.order o) opts.strictUserPatterns
   let p := pass "static-rewrite" fun _ => Pipeline.staticRewrite p opts (p.order o)
   let before := p.order o
-  let (p, skolems) := pass "theory-preprocess" fun _ => Pipeline.theoryPreprocess p before opts.strictUserPatterns
+  let (p, skolems) := pass "theory-preprocess" fun _ =>
+    Pipeline.theoryPreprocess p before opts.strictUserPatterns opts.eagerArithBvConv
   (p, if skolems.isEmpty then o else skolems.foldl NodeOrder.add before)
 
 /-- The certified result of preprocessing. -/

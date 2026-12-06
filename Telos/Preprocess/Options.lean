@@ -141,6 +141,7 @@ structure UserOptions where
   staticLearning : Option Bool := none
   arithStaticLearning : Option Bool := none
   repeatSimp : Option Bool := none
+  eagerArithBvConv : Bool := false
   /-- `--decision=MODE` (`internal`, `justification` or `stoponly`): the SAT
   solver's decision mode, which the logic decides otherwise. -/
   decision : Option String := none
@@ -176,6 +177,7 @@ structure PPOptions where
   staticLearning : Bool := true
   arithStaticLearning : Bool := true
   repeatSimp : Bool := false
+  eagerArithBvConv : Bool := false
   strictUserPatterns : Bool := false
   deriving Repr, BEq
 
@@ -190,6 +192,7 @@ def PPOptions.ofLogic (logic : Logic) (u : UserOptions := {}) : PPOptions :=
     staticLearning := u.staticLearning.getD true
     arithStaticLearning := u.arithStaticLearning.getD true
     repeatSimp := u.repeatSimp.getD (!l.quantified && l.arrays && l.uf && l.bv)
+    eagerArithBvConv := u.eagerArithBvConv
     strictUserPatterns := u.strictUserPatterns }
 
 /-- The position of a theory in cvc5's `TheoryId`, which orders them. -/

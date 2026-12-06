@@ -273,7 +273,7 @@ regress0/bv/issue12336-xor-simp.smt2	solved	0.0	unsat
 regress0/bv/issue13039-2-concat.smt2	solved	0.0	sat
 regress0/bv/issue13039.smt2	solved	0.0	sat
 regress0/bv/issue3621.smt2	solved	0.0	sat
-regress0/bv/issue5396.smt2	not-ported	0.0	telos: unknown [not-ported] not solved: THEORY_BV
+regress0/bv/issue5396.smt2	solved	0.0	unsat
 regress0/bv/issue8240-rewrite-bvnot.smt2	solved	0.0	sat
 regress0/bv/issue9415-bv2nat.smt2	solved	0.0	unsat
 regress0/bv/le-elim-conv.smt2	solved	0.0	sat
@@ -358,7 +358,7 @@ regress0/datatypes/tuple_update.smt2	solved	0.0	sat
 regress0/datatypes/tuples-empty.smt2	solved	0.0	sat
 regress0/datatypes/tuples-multitype.smt2	solved	0.0	sat
 regress0/datatypes/yoni-cyclic.smt2	solved	0.0	unsat
-regress0/dd.bad-conv-rewrite.smt2	not-ported	0.0	telos: unknown [not-ported] the engine treats (ubv_to_int o1) as uninterpreted (not ported)
+regress0/dd.bad-conv-rewrite.smt2	solved	0.0	sat
 regress0/dd_arith_bv_conv-rpf.smt2	solved	0.0	unsat
 regress0/decision/quant-ex1.smt2 --decision=justification	solved	0.0	sat
 regress0/define-fun-model.smt2	solved	0.0	sat
@@ -599,7 +599,7 @@ regress0/proofs/issue12574-check-proofs-int-to-bv.smt2	solved	0.0	unsat
 regress0/proofs/issue12631-check-proofs-arith.smt2 --sat-solver=minisat	solved	0.1	sat
 regress0/proofs/issue12632-datatypes-check-proofs.smt2	solved	0.0	unsat
 regress0/proofs/issue12670-dt-ite-check-proofs.smt2	solved	0.1	unsat
-regress0/proofs/issue12696-check-proofs-subtype.smt2	not-ported	0.1	telos: unknown [not-ported] not solved: THEORY_BV
+regress0/proofs/issue12696-check-proofs-subtype.smt2	solved	0.1	unsat
 regress0/proofs/issue12697-check-proofs-arith.smt2	solved	0.0	unsat
 regress0/proofs/issue12708-check-proofs-arith-cm.smt2	solved	0.0	unsat
 regress0/proofs/issue12709-open-sat-proof.smt2	solved	0.0	unsat
@@ -917,7 +917,7 @@ regress0/strings/instance15449.smt2	solved	0.0	unsat
 regress0/strings/is_digit_simple.smt2 --lang=smt2.6	solved	0.0	sat
 regress0/strings/issue11164-double-purify.smt2	solved	18.2	unsat
 regress0/strings/issue11197-str-ipc.smt2	solved	18.2	unsat
-regress0/strings/issue11710-numeric-max.smt2	not-ported	0.0	telos: unknown [not-ported] the engine treats (ubv_to_int m) as uninterpreted (not ported)
+regress0/strings/issue11710-numeric-max.smt2	solved	0.0	sat
 regress0/strings/issue1189.smt2	solved	0.0	unsat
 regress0/strings/issue11890-eec-model.smt2 --ee-mode=central	solved	0.8	sat
 regress0/strings/issue12027-str-ae.smt2	solved	0.1	sat
@@ -1091,7 +1091,7 @@ regress0/tptp/tptp_parser6.smt2 --finite-model-find	unsupported/option	0.0	telos
 regress0/tptp/tptp_parser7.smt2 --finite-model-find	unsupported/option	0.0	telos: option: telos does not implement the option --finite-model-find=true
 regress0/tptp/tptp_parser8.smt2 --finite-model-find	unsupported/option	0.0	telos: option: telos does not implement the option --finite-model-find=true
 regress0/ubv-sbv-evals.smt2	solved	0.0	unsat
-regress0/uf-conv-rewrites.smt2 --eager-arith-bv-conv	unsupported/option	0.0	telos: option: telos does not implement the option --eager-arith-bv-conv=true
+regress0/uf-conv-rewrites.smt2 --eager-arith-bv-conv	solved	0.0	unsat
 regress0/uf/bool-pred-nested.smt2	solved	0.0	sat
 regress0/uf/cnf-and-neg.smt2	solved	0.0	unsat
 regress0/uf/cnf-iff-base.smt2	solved	0.0	unsat
@@ -1138,7 +1138,7 @@ regress1/bv/bug787.smt2 --bitblast=eager	unsupported/option	0.0	telos: option: t
 regress1/bv/bug_extract_mult_leading_bit.smt2	solved	0.0	sat
 regress1/bv/bv-int-collapse2-sat.smt2	solved	0.0	sat
 regress1/bv/bv2nat-types.smt2	solved	0.0	sat
-regress1/bv/cmu-rdk-3.smt2	not-ported	0.0	telos: unknown [not-ported] not solved: THEORY_BV
+regress1/bv/cmu-rdk-3.smt2	solved	0.0	sat
 regress1/bv/dd_bug787_dsl_fixed_pt.smt2	solved	0.0	unsat
 regress1/bv/decision-weight00.smt2	solved	0.0	sat
 regress1/bv/divtest.smt2	solved	0.5	unsat
@@ -1611,7 +1611,7 @@ regress1/sym/sym5.smt2	solved	0.0	unsat
 regress1/sym/sym6.smt2	solved	0.0	sat
 regress1/sym/sym7-uf.smt2	solved	0.0	sat
 regress1/trim.cvc.smt2 --finite-model-find	unsupported/option	0.0	telos: option: telos does not implement the option --finite-model-find=true
-regress1/ubv-sbv-sat.smt2	not-ported	0.0	telos: unknown [not-ported] the engine treats (sbv_to_int y) as uninterpreted (not ported)
+regress1/ubv-sbv-sat.smt2	solved	0.0	sat
 regress1/ubv-sbv-unsat.smt2	solved	0.0	unsat
 regress1/uf2.smt2	solved	0.1	unsat
 regress1/uflia/FIREFLY_luke_1b_e2_3049_e7_1173.ec.minimized.smt2	solved	0.1	sat

@@ -183,6 +183,7 @@ structure Config where
   /-- Override the default for `QuantConflictFind`. -/
   cbqi : Option Bool := none
   strictUserPatterns : Bool := false
+  eagerArithBvConv : Bool := false
   /-- Enumerative instantiation (`--enum-inst`, `--full-saturate-quant`), by
   the sum of indices (`--enum-inst-sum`). -/
   enumInst : Bool := false
@@ -524,11 +525,13 @@ became active (its local assertions). -/
   /-- UF's function applications (`d_functionsTerms`, context dependent), for
   its care graph. -/
   ufFunctionTerms : Array Node := #[]
-  /-- Unsigned conversions seen during this solve (`ConversionsSolver`'s
-  user-context preregistration). The range lemmas survive SAT backtracking. -/
-  ufRanges : Array Node := #[]
-  ufRangeSeen : Std.HashSet Key := {}
+  /-- The prefix of registered conversions checked for unsigned range lemmas.
+  The lemmas survive SAT backtracking. -/
   ufRangeHead : Nat := 0
+  /-- The conversions registered in this solve and the ones already expanded. -/
+  ufConversions : Array Node := #[]
+  ufConversionSeen : Std.HashSet Key := {}
+  ufReduced : Std.HashSet Key := {}
   /-- Arithmetic's shared terms (its `TheoryState::getSharedTerms`, context
   dependent), in order. -/
   arithShared : Array Node := #[]
@@ -1266,6 +1269,10 @@ def hasArithOperator (n : Node) : Bool := Id.run do
     | _ => pure ()
   return false
 
+/-- Conversions that UF's eager preprocessing expands. -/
+partial def hasBvConversion (n : Node) : Bool :=
+  UF.conversionKind n.getKind || (!n.getKind.isQuantifier && n.getChildren.any hasBvConversion)
+
 /-- `TheoryPreprocessor::preprocessLemma`: the lemma with its term formulas
 removed (and the theories' `ppRewrite`), certified; the lemmas of the
 skolems it introduced, each with a proof of `(F, true)` (`skolem_intro`,
@@ -1274,7 +1281,8 @@ def lemmaPreprocess (lem : Node) (rewrites : Cache := {}) :
     EngineM (Node × Array (Node × Option EqProof) × Option EqProof) := do
   let st ← modifyGet fun s => (s.tpp, { s with tpp := {} })
   let c ← read
-  let st := { st with order := c.order, strictUserPatterns := c.strictUserPatterns }
+  let st := { st with order := c.order, strictUserPatterns := c.strictUserPatterns,
+                      eagerArithBvConv := c.eagerArithBvConv }
   let (r, st) := (Preprocess.preprocessAssertion lem rewrites).run st
   let lems := st.allLemmas
   modify fun s => { s with tpp := { st with allLemmas := #[], newSkolems := #[] } }
@@ -1808,9 +1816,8 @@ partial def theoryPreRegister (T : Theory) (t : Node) : EngineM Unit := do
       modify fun s => { s with ufFunctionTerms := s.ufFunctionTerms.push t }
     if UF.conversionKind t.getKind then
       modify fun s => { s with ufFunctionTerms := s.ufFunctionTerms.push t }
-    if let .app (.kind .BITVECTOR_UBV_TO_INT) #[b] := t then
-      modify fun s => if s.ufRangeSeen.contains ⟨b⟩ then s else
-        { s with ufRanges := s.ufRanges.push b, ufRangeSeen := s.ufRangeSeen.insert ⟨b⟩ }
+      modify fun s => if s.ufConversionSeen.contains ⟨t⟩ then s else
+        { s with ufConversions := s.ufConversions.push t, ufConversionSeen := s.ufConversionSeen.insert ⟨t⟩ }
   if T == .THEORY_BV then
     withEE (if t.getKind == .EQUAL then UF.addTriggerPredicate t else EE.addTerm t)
   if T == .THEORY_DATATYPES && (← read).dtSolver then withEE (DT.preRegisterTerm t)
@@ -2039,7 +2046,9 @@ partial def satLemma (lem : Node) (isConflict : Bool) (kind : Option Pending) (p
     -- (not for arithmetic's, which have none)
     let isArith := match kind with | some (.arith _) => true | _ => false
     -- (the instances of quantifiers may have arithmetic operators to eliminate)
-    let (lemF, skLems, tppProof) ← if !isArith && (hasTermFormula lem || (isQuant && hasArithOperator lem)) then lemmaPreprocess lem rewrites
+    let (lemF, skLems, tppProof) ← if !isArith && (hasTermFormula lem ||
+        (isQuant && hasArithOperator lem) || (c.eagerArithBvConv && hasBvConversion lem)) then
+      lemmaPreprocess lem rewrites
       else pure (lem, #[], none)
     -- the formula's proof, from the lemma's
     let src ← match kind with
@@ -2451,24 +2460,27 @@ def nlPresolve : EngineM Unit := do
   withNl Arith.Nl.presolve
   nlFlushPending
 
+def ufConversionLemma (id : String) (lem : Node) (p : EqProof) : EngineM Unit := do
+  emit (.lemma (← level) .THEORY_UF id lem)
+  if (← read).satMode then
+    modify fun s => { s with satLemmaQueue := s.satLemmaQueue.push (lem, false, none, pure (some p)),
+                             outputUsed := true, lemmasAdded := true }
+  else
+    modify fun s => { s with lemmaSent := true, lemmaQueue := s.lemmaQueue.push lem, lemmasAdded := true }
+
 /-- The first pass of `uf::ConversionsSolver::check` at last effort. -/
 def ufRangeCheck : EngineM Unit := do
   let st ← get
-  modify fun s => { s with ufRangeHead := st.ufRanges.size }
-  for i in [st.ufRangeHead:st.ufRanges.size] do
-    let some b := st.ufRanges[i]? | continue
+  modify fun s => { s with ufRangeHead := st.ufConversions.size }
+  for i in [st.ufRangeHead:st.ufConversions.size] do
+    let some (.app (.kind .BITVECTOR_UBV_TO_INT) #[b]) := st.ufConversions[i]? | continue
     let .BitVec w := b.smtTypeF | continue
     if hw : w < 4294967296 then
       let lem := StaticProc.ubvRangeOf b w
       if h : b.smtTypeF = .BitVec w ∧ lem.smtTypeF = .Bool then
         let p := EqProof.symm (EqProof.ofStatic (.ubvRange b w) Node.mkTrue lem
           ⟨rfl, rfl, h.1, hw, h.2⟩)
-        emit (.lemma (← level) .THEORY_UF "UF_ARITH_BV_CONV_RANGE" lem)
-        if (← read).satMode then
-          modify fun s => { s with satLemmaQueue := s.satLemmaQueue.push (lem, false, none, pure (some p)),
-                                   outputUsed := true, lemmasAdded := true }
-        else
-          modify fun s => { s with lemmaSent := true, lemmaQueue := s.lemmaQueue.push lem, lemmasAdded := true }
+        ufConversionLemma "UF_ARITH_BV_CONV_RANGE" lem p
   flushLemmas
 
 /-- `Theory::check` of one theory: for UF, its facts are asserted to the
@@ -2892,10 +2904,74 @@ def combineTheories : EngineM Unit := do
       withCnf (Cnf.ensureLiteral (cnfHost c) e)
       withCnf (Cnf.preferPhase e true)
 
+/-- The arithmetic solver's values (`collectModelValues`) of the terms of its
+facts and of its shared terms (a variable of an atom that is not asserted to it
+may belong to another theory's facts only), with the nonlinear extension's
+repaired values, the monomials dropped. -/
+def arithModelOf (c : Config) (e : State) : Array (Node × Rat) :=
+  let termSet := ((arithTermSet.run c).run e).1
+  let lin := (Arith.modelValues e.arith).filter fun (n, _) => termSet.contains ⟨n⟩
+  match e.nlModel with
+  | none => lin
+  | some nl =>
+    let lin := (lin.filter fun (n, _) => !Arith.Nl.isNlMult n).map fun (n, q) =>
+      ((nl.find? (·.1 == n)).map (·)).getD (n, q)
+    -- (a value the extension made up, for a term with none, stands only if the
+    -- term is one of the set, and its
+    -- class has no other)
+    let rep? := fun (n : Node) => (e.ee.nodeIds.get? ⟨n⟩).map (EE.find e.ee)
+    let reps : Std.HashSet Nat := lin.foldl (fun s (n, _) => match rep? n with
+      | some r => s.insert r
+      | none => s) {}
+    lin ++ nl.filter fun (n, _) => termSet.contains ⟨n⟩ && !lin.any (·.1 == n) && !((rep? n).map reps.contains).getD false
+
+/-- Read the values of the word inputs from the literals of their bits. A
+bit outside the SAT assignment defaults to zero. -/
+def bvModelOfAssignment (e : State) (assignment : Array Sat.LBool) : Array (Node × MVal) := Id.run do
+  let mut values : Std.HashMap Nat Nat := {}
+  for (d, i) in e.bvCircuit.aig.decls.zipIdx do
+    let .atom v := d | continue
+    let some bit := e.bvCircuit.nodes[i]? | continue
+    let some lit := Cnf.getLiteral? e.cnf bit | continue
+    let wanted : Sat.LBool := if lit.sign then .ff else .tt
+    if assignment[lit.var]? == some wanted then
+      values := values.insert v.var (values.getD v.var 0 ||| (1 <<< v.idx.val))
+  return e.bvInputs.terms.zipIdx.filterMap fun (t, i) => do
+    let w ← BvBlast.width? t
+    let v := values.getD i 0
+    if h : v < 2 ^ w then some (t, .bv w v h) else none
+
+/-- The second pass of `uf::ConversionsSolver::check`. A symbolic equality
+engine representative differs from the concrete model value. Only conversions
+with a constant representative need the candidate model to compare values. -/
+def ufReductionCheck (assignment : Array Sat.LBool) : EngineM Unit := do
+  let s ← get
+  let c ← read
+  let pending := s.ufConversions.filter fun t => !s.ufReduced.contains ⟨t⟩
+  let values := if pending.any (fun t => (eeRep s.ee t).isConst) then
+      classValues s.ee (arithModelOf c s) c.finiteModelFind (bvModelOfAssignment s assignment)
+    else {}
+  for t in pending do
+    if (← get).inConflict then break
+    let rep := eeRep s.ee t
+    if rep.isConst then
+      let argValue := t.getChildren[0]?.bind fun a =>
+        (s.ee.nodeIds.get? ⟨a⟩).bind fun i => values.get? (EE.find s.ee i)
+      let agrees := match t, rep, argValue with
+        | .app (.kind .BITVECTOR_UBV_TO_INT) _, .const (.integer p), some (.bv _ a _) => p == (a : Int)
+        | .app (.indexed .INT_TO_BITVECTOR _) _, .const (.bitVector w p), some (.int a) =>
+          p == a % (2 ^ w.toNat)
+        | _, _, _ => false
+      if agrees then continue
+    let some r := UfRewriter.expandConversion t | continue
+    modify fun s => { s with ufReduced := s.ufReduced.insert ⟨t⟩ }
+    ufConversionLemma "UF_ARITH_BV_CONV_REDUCTION" (Node.eqNode t r.1) (EqProof.eqTrue (EqProof.ofRw r))
+  flushLemmas
+
 /-- `TheoryEngine::check`: rounds of checks of every enabled theory, while new
 facts are asserted and there is no conflict. At full effort the first round
 always runs. -/
-def check (e : Effort) : EngineM Unit := do
+def check (e : Effort) (assignment : Array Sat.LBool := #[]) : EngineM Unit := do
   modify fun s => { s with outputUsed := false, lemmasAdded := false }
   if e == .full then modify fun s => { s with factsAsserted := true }
   repeat
@@ -2921,7 +2997,12 @@ def check (e : Effort) : EngineM Unit := do
   if e == .full && !st.inConflict && !(st.outputUsed || st.lemmasAdded) then ufCardCheck
   let st ← get
   if e == .full && !st.inConflict && !(st.outputUsed || st.lemmasAdded) &&
-      st.ufRangeHead < st.ufRanges.size then theoryCheck .THEORY_UF .lastCall
+      st.ufReduced.size < st.ufConversions.size then
+    theoryCheck .THEORY_UF .lastCall
+    let st ← get
+    if !st.inConflict && !(st.outputUsed || st.lemmasAdded) &&
+        st.ufReduced.size < st.ufConversions.size then
+      ufReductionCheck assignment
   let st ← get
   let lastCall := e == .full && !st.inConflict && !(st.outputUsed || st.lemmasAdded)
   if lastCall && (← read).nlSolver then nlFlushPending
