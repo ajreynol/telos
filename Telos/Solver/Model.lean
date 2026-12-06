@@ -1411,6 +1411,24 @@ def consTerm? : Node → Option (native_String × SmtDatatypeDecl × Nat × Arra
     | _ => none
   | _ => none
 
+/-- Give unconstrained BV classes unused values while their domain has room. -/
+private def fillBvClasses (classes : Array (Nat × Nat)) (values : Std.HashMap Nat MVal) :
+    Std.HashMap Nat MVal := Id.run do
+  let used : Std.HashMap Nat (Std.HashSet Nat) := values.fold (fun used _ v =>
+    match v with | .bv w k _ => used.insert w ((used.getD w {}).insert k) | _ => used) {}
+  let mut values := values
+  let mut next : Std.HashMap Nat Nat := {}
+  for (i, w) in classes do
+    if values.contains i then continue
+    let taken := used.getD w {}
+    let mut k := next.getD w 0
+    while taken.contains k do k := k + 1
+    if h : k < 2 ^ w then
+      values := values.insert i (.bv w k h)
+      next := next.insert w (k + 1)
+    else values := values.insert i (MVal.bvZero w)
+  return values
+
 /-- **The values of the classes** of the equality engine, by representative,
 as cvc5's model builder gives them (`TheoryDatatypes::collectModelInfo`): a
 class of a datatype with a constructor term has the constructor applied to the
@@ -1425,6 +1443,7 @@ def classValues (ee : EE.EqualityEngine) (arith : Array (Node × Rat) := #[])
   let mut bvValues : Std.HashMap Nat MVal := bv.foldl (fun values (t, v) =>
     match id? t with | some r => values.insert r v | none => values) {}
   let mut bvClasses : Array (Nat × Nat) := #[]
+  let mut bvApps : Array (Nat × Op × Array Node) := #[]
   let arithVals : Std.HashMap Key Rat := arith.foldl (fun m (t, q) => m.insert ⟨t⟩ q) {}
   let mut arithOf : Std.HashMap Nat MVal := {}
   for h : i in [0:n] do
@@ -1435,6 +1454,9 @@ def classValues (ee : EE.EqualityEngine) (arith : Array (Node × Rat) := #[])
       if r == i then bvClasses := bvClasses.push (i, w.toNat)
       if let .const (.bitVector width payload) := t then
         if let some value := MVal.ofBvLiteral width payload then bvValues := bvValues.insert r value
+      if let .app op cs := t then
+        if Model.isBvModelKind op.getKind || op.getKind == .BITVECTOR_EXTRACT then
+          bvApps := bvApps.push (r, op, cs)
       continue
     -- Use a numeral in an arithmetic class or a model value from its solver.
     if arithOf.contains r then continue
@@ -1444,19 +1466,25 @@ def classValues (ee : EE.EqualityEngine) (arith : Array (Node × Rat) := #[])
       | _ => arithVals.get? ⟨t⟩
     if let some q := q? then
       arithOf := arithOf.insert r (if t.typeHint == some .integer then .int q.floor else .rat q)
-  -- Give unconstrained BV classes unused values while their domain has room.
-  let used : Std.HashMap Nat (Std.HashSet Nat) := bvValues.fold (fun used _ v =>
-    match v with | .bv w k _ => used.insert w ((used.getD w {}).insert k) | _ => used) {}
-  let mut next : Std.HashMap Nat Nat := {}
-  for (i, w) in bvClasses do
-    if bvValues.contains i then continue
-    let taken := used.getD w {}
-    let mut k := next.getD w 0
-    while taken.contains k do k := k + 1
-    if h : k < 2 ^ w then
-      bvValues := bvValues.insert i (.bv w k h)
-      next := next.insert w (k + 1)
-    else bvValues := bvValues.insert i (MVal.bvZero w)
+  -- An unassigned class with a word operation takes its value from the
+  -- arguments' classes, including when the result is a read of an array.
+  if !bvApps.isEmpty then
+    let defined : Std.HashSet Nat := bvApps.foldl (fun rs (r, _, _) => rs.insert r) {}
+    bvValues := fillBvClasses (bvClasses.filter fun (r, _) => !defined.contains r) bvValues
+    let mut changed := true
+    while changed do
+      changed := false
+      for (r, op, cs) in bvApps do
+        if bvValues.contains r then continue
+        let some vs := cs.toList.mapM (fun c => (id? c).bind bvValues.get?) | continue
+        let v := match op with
+          | .kind k => Model.combineBv k cs vs
+          | .indexed k is => Model.combineIdx k is.toList cs vs
+          | _ => none
+        if let some value@(.bv ..) := v then
+          bvValues := bvValues.insert r value
+          changed := true
+  bvValues := fillBvClasses bvClasses bvValues
   let mut sortValues : Std.HashMap Nat MVal := {}
   if finiteSorts then
     let mut sizes : Std.HashMap Nat Nat := {}

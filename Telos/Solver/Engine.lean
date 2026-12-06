@@ -599,13 +599,15 @@ def eeCtx : EngineM EE.Ctx := do
   let sets := (← read).setsSolver
   let arrs := (← read).arraysSolver
   let strs := (← read).stringsSolver
+  let bv := (← read).theories.contains .THEORY_BV
   let arith := (← read).arithSolver
   let ord := (← read).order
   let strictUserPatterns := (← read).strictUserPatterns
   let base : EE.Ctx := { congruenceKinds := fun k => UF.congruenceKind k || (arrs && Arrays.congruenceKind k) ||
                                                      (dt && DT.congruenceKind k) ||
                                                      (sets && Sets.congruenceKind k) ||
-                                                     (strs && Strings.congruenceKind k),
+                                                     (strs && Strings.congruenceKind k) ||
+                                                     (bv && BvBlast.congruenceKind k),
                          -- Arithmetic's `EqualitySolver::finishInit` registers NONLINEAR_MULT.
                          congruenceTerm := fun t => arith && Arith.Nl.isNlMult t,
                          interpretedKinds := fun k => strs && Strings.interpretedKind k,
@@ -1150,10 +1152,9 @@ partial def assertFact (lit : Node) (fromSat : Bool := true) (to : Option Theory
       let key : Key := ⟨atom⟩
       if s.bvSeen.contains key then s
       else { s with bvSeen := s.bvSeen.insert key, bvPending := s.bvPending.push atom }
-  -- In a combined logic BV also uses the central equality engine, as
-  -- BVSolverBitblast does for shared terms. A split decided by SAT then
-  -- participates in congruence as well as in the bit-blasted constraints.
-  if c.sharing && T == .THEORY_BV && atom.getKind == .EQUAL then
+  -- BV uses the equality engine in lazy bit-blasting. Equalities participate
+  -- in congruence as well as in the bit-blasted constraints.
+  if T == .THEORY_BV && atom.getKind == .EQUAL then
     let (_, pol) := atomOf lit
     withEE (do let _ ← EE.assertEquality atom pol lit)
   -- an equality goes to the shared solver too (`THEORY_BUILTIN`), unless its
@@ -1800,6 +1801,8 @@ partial def theoryPreRegister (T : Theory) (t : Node) : EngineM Unit := do
     -- (`d_functionsTerms`)
     if let .app (.node .APPLY_UF _) _ := t then
       modify fun s => { s with ufFunctionTerms := s.ufFunctionTerms.push t }
+  if T == .THEORY_BV then
+    withEE (if t.getKind == .EQUAL then UF.addTriggerPredicate t else EE.addTerm t)
   if T == .THEORY_DATATYPES && (← read).dtSolver then withEE (DT.preRegisterTerm t)
   if T == .THEORY_SETS && (← read).setsSolver then withEE (Sets.preRegisterTerm t)
   if T == .THEORY_ARRAYS && (← read).arraysSolver then

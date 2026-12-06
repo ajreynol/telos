@@ -182,6 +182,57 @@ def boolTree (n : Node) : Bool :=
 termination_by sizeOf n
 decreasing_by have := Array.sizeOf_lt_of_mem ‹_›; simp_wf; omega
 
+private def boolTreeRoot (n : Node) : Bool × List Node :=
+  match n with
+  | .app (.kind _) cs =>
+    if isConnOrNot n then (isBool n && arityOk n, cs.toList) else (isBool n, [])
+  | _ => (isBool n, [])
+
+private theorem boolTree_eq_root (n : Node) :
+    boolTree n = ((boolTreeRoot n).1 && (boolTreeRoot n).2.all boolTree) := by
+  rw [boolTree.eq_def]
+  cases n with
+  | app op cs =>
+    cases op with
+    | kind k =>
+      by_cases hc : isConnOrNot (.app (.kind k) cs) = true
+      · simp [boolTreeRoot, hc, Bool.and_assoc]
+      · simp [boolTreeRoot, hc]
+    | _ => simp [boolTreeRoot]
+  | _ => simp [boolTreeRoot]
+
+private abbrev BoolTreeOf (n : Node) := { b : Bool // b = boolTree n }
+private abbrev BoolTreeCache := Std.HashMap Key ((n : Node) × BoolTreeOf n)
+
+private instance (n : Node) : Inhabited (BoolTreeOf n) := ⟨⟨boolTree n, rfl⟩⟩
+
+private def boolTreeAll (check : (n : Node) → StateM BoolTreeCache (BoolTreeOf n)) :
+    (ns : List Node) → StateM BoolTreeCache { b : Bool // b = ns.all boolTree }
+  | [] => pure ⟨true, rfl⟩
+  | n :: ns => do
+    let ⟨b, hb⟩ ← check n
+    if h : b then
+      let ⟨r, hr⟩ ← boolTreeAll check ns
+      pure ⟨r, by simp [← hb, h, hr]⟩
+    else pure ⟨false, by simp [← hb, h]⟩
+
+/-- Tseitin definitions can contain the same circuit gate through many
+paths. Check each distinct subformula once per root. -/
+private partial def boolTreeM (n : Node) : StateM BoolTreeCache (BoolTreeOf n) := do
+  if let some ⟨m, result⟩ := (← get).get? ⟨n⟩ then
+    if h : m = n then return h ▸ result
+  let result ← if h : (boolTreeRoot n).1 then do
+    let ⟨b, hb⟩ ← boolTreeAll boolTreeM (boolTreeRoot n).2
+    pure ⟨b, by rw [hb, boolTree_eq_root n, h, Bool.true_and]⟩
+  else pure ⟨false, by rw [boolTree_eq_root n, Bool.eq_false_iff.mpr h, Bool.false_and]⟩
+  modify (·.insert ⟨n⟩ ⟨n, result⟩)
+  return result
+
+private def boolTreeFast (n : Node) : Bool := ((boolTreeM n).run' {}).1
+
+@[csimp] theorem boolTree_csimp : @boolTree = @boolTreeFast :=
+  funext fun n => ((boolTreeM n).run' {}).2.symm
+
 /-- The justification of a clause checks, given the input formulas. -/
 def Just.check (inputs : Array Node) (c : Clause) (j : Just)
     (conflict : Array Node → EqProof → Bool := EqProof.checkConflict)

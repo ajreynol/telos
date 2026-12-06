@@ -217,7 +217,7 @@ regress0/bv/holes/mult-slt-mult-1.smt2	solved	0.0	unsat
 regress0/bv/holes/mult-slt-mult-2.smt2	solved	0.0	unsat
 regress0/bv/holes/neg-add.smt2	solved	0.0	unsat
 regress0/bv/holes/neg-idemp.smt2	solved	0.0	unsat
-regress0/bv/holes/neg-mult.smt2	timeout	20.0
+regress0/bv/holes/neg-mult.smt2	solved	0.8	unsat
 regress0/bv/holes/neg-sub.smt2	solved	0.0	unsat
 regress0/bv/holes/not-neq.smt2	solved	0.0	unsat
 regress0/bv/holes/not-sle.smt2	solved	0.0	unsat
@@ -615,7 +615,7 @@ regress0/proofs/issue8983-trust-subs.smt2	solved	0.0	unsat
 regress0/proofs/issue9156-doublePropProof.smt2	solved	0.0	unsat
 regress0/proofs/issue9172-doublePropProof.smt2	solved	0.0	unsat
 regress0/proofs/issue9200-lfsc-inst-sorts.smt2	solved	0.0	unsat
-regress0/proofs/issue9205-eqProofNary.smt2	timeout	20.0
+regress0/proofs/issue9205-eqProofNary.smt2	solved	0.0	unsat
 regress0/proofs/issue9770-inlined-open-sat-proof.smt2 --sat-solver=minisat	solved	0.1	unsat
 regress0/proofs/issue9770-open-sat-proof.smt2	solved	0.1	unsat
 regress0/proofs/issue9927.smt2	solved	0.0	unsat

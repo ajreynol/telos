@@ -15,6 +15,11 @@ open Std.Tactic.BVDecide Std.Sat
 
 namespace Telos.Solver.BvBlast
 
+/-- The function kinds registered by `TheoryBV::finishInit`. -/
+def congruenceKind : Kind → Bool
+  | .BITVECTOR_CONCAT | .BITVECTOR_ADD | .BITVECTOR_MULT | .BITVECTOR_EXTRACT => true
+  | _ => false
+
 structure Inputs where
   terms : Array Node := #[]
   ids : Std.HashMap Key Nat := {}

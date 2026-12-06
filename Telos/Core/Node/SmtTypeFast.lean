@@ -3012,6 +3012,15 @@ theorem indexedTy_sound {k : Kind} {is : Array Int} {l : List Node} {T : SmtType
     obtain rfl := Option.some.inj h
     show termTy (Term.Apply (Term.UOp1 UserOp1.tuple_select (Term.Numeral i)) a.toEo) = _
     rw [termTy_tuple_select, termTy_toEo, ha]; rfl
+  · rename_i hi lo X heq
+    obtain ⟨a, rfl, ha⟩ := map_one heq
+    obtain rfl := Option.some.inj h
+    show termTy (Term.Apply (Term.UOp2 UserOp2.extract (Term.Numeral hi) (Term.Numeral lo)) a.toEo) = _
+    rw [← termTy_toEo] at ha
+    unfold termTy at ha ⊢
+    rw [show __eo_to_smt (Term.Apply (Term.UOp2 UserOp2.extract (Term.Numeral hi) (Term.Numeral lo)) a.toEo) =
+      SmtTerm.extract (.Numeral hi) (.Numeral lo) (__eo_to_smt a.toEo) from rfl, __smtx_typeof.eq_def]
+    exact congrArg (__smtx_typeof_extract (.Numeral hi) (.Numeral lo)) ha
   · cases h
 
 theorem ofOption_ok {t : Node} {o : Option SmtType} (h : ∀ T, o = some T → t.smtType = T) :

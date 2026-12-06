@@ -238,6 +238,7 @@ def indexedTy : Kind → List Int → List SmtType → Option SmtType
   | .REGEXP_REPEAT, [i], [.RegLan] => if 0 ≤ i then some .RegLan else none
   | .REGEXP_LOOP, [i, j], [.RegLan] => if 0 ≤ i ∧ 0 ≤ j then some .RegLan else none
   | .TUPLE_SELECT, [i], [X] => some (tupleSelTy X (.Numeral i))
+  | .BITVECTOR_EXTRACT, [hi, lo], [X] => some (__smtx_typeof_extract (.Numeral hi) (.Numeral lo) X)
   | _, _, _ => none
 
 /-- The SMT type of a type (`__eo_to_smt_type`), when it has one: computed
