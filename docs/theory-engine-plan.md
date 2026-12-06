@@ -1846,15 +1846,16 @@ default modules, by `SetDefaults::setDefaultsQuantifiers` and
 To port:
 - **conflict-based instantiation** (`QuantConflictFind`, `cbqi-mode=prop-eq`,
   configurable with `--cbqi` and `--no-cbqi`),
-  on unless the logic is pure arithmetic (where CEGQI replaces it): instances
+  on unless CEGQI is enabled in pure arithmetic or pure bit-vector logic: instances
   that are conflicting or propagating against the equality engine
   (`QUANTIFIERS_INST_CBQI_CONFLICT`, `QUANTIFIERS_INST_CBQI_PROP`);
 - **E-matching** (`InstantiationEngine`): trigger selection, the term
   database, single and multi-trigger matching, user patterns;
 - **counterexample-guided instantiation** (`InstStrategyCegqi`) for quantified
-  logics with arithmetic or datatypes: linear arithmetic (with
+  logics with arithmetic, datatypes or bit-vectors: linear arithmetic (with
   `cegqi-midpoint` and no infinitesimals or infinities, which full-strict
-  proofs force), then datatypes (constructor terms of the model);
+  proofs force), datatypes (constructor terms of the model), and bit-vectors
+  (values decoded from the SAT assignment at last call);
 - the infrastructure: the engine's efforts (instantiation at full effort and
   last call, `inst-when=full-last-call`), the quantifier registry and
   attributes, the term database (relevant terms, signatures modulo the
@@ -1863,7 +1864,7 @@ To port:
   alpha-equivalence (`quant-alpha-equiv`), and the preprocessing that is on
   (prenexing, miniscoping, `var-elim-quant`, `var-ineq-elim-quant`).
 
-Not ported: CEGQI for bit-vectors (`cegqi-bv`, off in safe mode),
+Not ported: word-level inversion in CEGQI (`cegqi-bv`, off in safe mode),
 `var-ent-eq-elim-quant` (off in safe mode); SyGuS instantiation, macros, `quant-sub-cbqi`
 (off by default); conjecture generation, induction, oracles (expert, off);
 pool instantiation (acts only on the non-standard `:pool`); higher-order

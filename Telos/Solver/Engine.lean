@@ -112,6 +112,12 @@ def pureArithOf (logic : String) : Bool :=
   | .ok l => l.widen.pureArith
   | .error _ => false
 
+/-- The logic enables only the bit-vector theory. -/
+def pureBvOf (logic : String) : Bool :=
+  match Preprocess.Logic.parse logic with
+  | .ok l => let l := l.widen; l.bv && l.numTheories == 1
+  | .error _ => false
+
 /-- `SetDefaults::setDefaultDecisionMode`: justification for `ALL`,
 quantifiers, strings, QF_LRA, the logics of bit-vectors with UF or arrays,
 QF_BV, and QF_AUFLIA; stop-only for QF_LRA and QF_AUFLIA; internal (MiniSat's
@@ -180,6 +186,7 @@ structure Config where
   arith : Arith.Options := {}
   /-- The logic is pure arithmetic (`LogicInfo::isPure(THEORY_ARITH)`). -/
   pureArith : Bool := false
+  pureBv : Bool := false
   /-- Override the default for `QuantConflictFind`. -/
   cbqi : Option Bool := none
   strictUserPatterns : Bool := false
@@ -914,6 +921,7 @@ partial def modelEval (ee : EE.EqualityEngine) (vals : Std.HashMap Nat MVal) (ar
     | .const (.boolean b) => some (.bool b)
     | .const (.integer i) => some (.int i)
     | .const (.rational q) => some (.rat q)
+    | .const (.bitVector w v) => MVal.ofBvLiteral w v
     | .const (.string w) => some (.str w)
     | .skolem .PURIFY #[u] => modelEval ee vals arith u
     | .app (.kind k) cs => do
@@ -924,11 +932,29 @@ partial def modelEval (ee : EE.EqualityEngine) (vals : Std.HashMap Nat MVal) (ar
       Model.combineIdx k is.toList cs vs.toList
     | _ => none
 
+/-- Decode the input words of the bit-blasted circuit from the SAT assignment.
+A bit outside the assignment defaults to zero. -/
+def bvModelOfAssignment (e : State) (assignment : Array Sat.LBool) : Array (Node × MVal) := Id.run do
+  let mut values : Std.HashMap Nat Nat := {}
+  for (d, i) in e.bvCircuit.aig.decls.zipIdx do
+    let .atom v := d | continue
+    let some bit := e.bvCircuit.nodes[i]? | continue
+    let some lit := Cnf.getLiteral? e.cnf bit | continue
+    let wanted : Sat.LBool := if lit.sign then .ff else .tt
+    if assignment[lit.var]? == some wanted then
+      values := values.insert v.var (values.getD v.var 0 ||| (1 <<< v.idx.val))
+  return e.bvInputs.terms.zipIdx.filterMap fun (t, i) => do
+    let w ← BvBlast.width? t
+    let v := values.getD i 0
+    if h : v < 2 ^ w then some (t, .bv w v h) else none
+
 /-- The values of the model of the engine's state, made once. -/
-def modelThunk (s : State) : Thunk (Std.HashMap Nat MVal × Std.HashMap Key Rat) :=
+def modelThunk (s : State) (assignment : Array Sat.LBool := #[]) :
+    Thunk (Std.HashMap Nat MVal × Std.HashMap Key Rat) :=
   Thunk.mk fun _ =>
     let arith := Arith.modelValues s.arith
-    (classValues s.ee arith, arith.foldl (fun m (t, q) => m.insert ⟨t⟩ q) {})
+    let bv := if assignment.isEmpty then #[] else bvModelOfAssignment s assignment
+    (classValues s.ee arith (bv := bv), arith.foldl (fun m (t, q) => m.insert ⟨t⟩ q) {})
 
 /-- The proof of an `ARITH_EQUIV_ATOM` lemma `(= lit atom)`, two equalities
 with the same normal form (`rewriter::normalizeEquality`, certified by
@@ -1322,6 +1348,8 @@ partial def constOfValue (T : TypeNode) (v : MVal) : Option Node :=
   | .boolean, .bool b => some (Node.mkBool b)
   | .integer, .int i => some (.const (.integer i))
   | .real, .rat q => some (.const (.rational q))
+  | .bitVector width, .bv w v _ =>
+    if width == (w : Int) then some (.const (.bitVector width v)) else none
   | .string, .str w => some (.const (.string w))
   | T, v => do
     let .dtc _ _ i := v.head | none
@@ -1337,7 +1365,7 @@ partial def constOfValue (T : TypeNode) (v : MVal) : Option Node :=
 /-- What the quantifiers engine sees of the rest: the equality engine (its
 terms, representatives, (dis)equalities and classes, in its order), cvc5's
 node order, the facts asserted to the theories, and the rewriter. -/
-def quantCtx : EngineM Quant.Ctx := do
+def quantCtx (assignment : Array Sat.LBool := #[]) : EngineM Quant.Ctx := do
   let s ← get
   let c ← read
   let ee := s.ee
@@ -1366,7 +1394,7 @@ def quantCtx : EngineM Quant.Ctx := do
       j := ee.enodes[j]!.next
       if j == i then break
     return out
-  let model := modelThunk s
+  let model := modelThunk s assignment
   let value (t : Node) : Option MVal := modelEval ee model.get.1 model.get.2 t
   let finiteModel := if c.finiteModelFind && c.satMode then some <| Thunk.mk fun _ =>
     let vals := classValues ee #[] true
@@ -1386,6 +1414,10 @@ def quantCtx : EngineM Quant.Ctx := do
     fun q => match Mbqi.query candidate.get q with
       | some query => solve query
       | none => Mbqi.Answer.unknown
+  let cegqi := c.satMode && c.cegqi.getD (c.mbqi.isNone &&
+    (c.theories.contains .THEORY_ARITH || c.theories.contains .THEORY_DATATYPES ||
+     c.theories.contains .THEORY_BV))
+  let instLastCallOnly := c.pureArith || (cegqi && c.pureBv)
   return { modelInt := fun t => match value t with
              | some (.int i) => some i
              | _ => none
@@ -1406,10 +1438,8 @@ def quantCtx : EngineM Quant.Ctx := do
              if !(hasTermFormula n || hasArithOperator n) then #[n] else
              let ((f, sk, _), _) := ((lemmaPreprocess n).run c).run s
              #[f] ++ sk.map (·.1)
-           cegqi := c.satMode && c.cegqi.getD (c.mbqi.isNone &&
-             (c.theories.contains .THEORY_ARITH || c.theories.contains .THEORY_DATATYPES))
-           pureArith := c.pureArith
-           cbqi := c.cbqi.getD (!c.pureArith)
+           cegqi, pureBv := c.pureBv, instLastCallOnly
+           cbqi := c.cbqi.getD (!instLastCallOnly)
            strictUserPatterns := c.strictUserPatterns
            enumInst := c.enumInst, enumInstSum := c.enumInstSum
            quantDsplit := if c.theories.contains .THEORY_DATATYPES then c.quantDsplit else .disabled
@@ -1427,11 +1457,12 @@ def quantCtx : EngineM Quant.Ctx := do
 /-- Run an operation of the quantifiers engine, and act on its outputs: its
 skolems, and its lemmas, as a theory's (`TheoryEngine::lemma`); a model that
 is unsound (`setModelUnsound`), and a check asked for (`markUsed`). -/
-def quantRun (x : Quant.EM α) (flush : EngineM Unit := pure ()) : EngineM α := do
+def quantRun (x : Quant.EM α) (flush : EngineM Unit := pure ()) (assignment : Array Sat.LBool := #[]) :
+    EngineM α := do
   -- (the engine's part first: the context captures the state, which must not
   -- share it)
   let q ← modifyGet fun s => (s.quant, { s with quant := {} })
-  let ctx ← quantCtx
+  let ctx ← quantCtx assignment
   let q := { q with fresh := (← get).ee.freshIds }
   let ((a, q), out) := ((x.run q).run {}).run ctx
   modify fun s => { s with quant := { q with fresh := {} }, ee := { s.ee with freshIds := q.fresh } }
@@ -2955,22 +2986,6 @@ def arithModelOf (c : Config) (e : State) : Array (Node × Rat) :=
       | none => s) {}
     lin ++ nl.filter fun (n, _) => termSet.contains ⟨n⟩ && !lin.any (·.1 == n) && !((rep? n).map reps.contains).getD false
 
-/-- Read the values of the word inputs from the literals of their bits. A
-bit outside the SAT assignment defaults to zero. -/
-def bvModelOfAssignment (e : State) (assignment : Array Sat.LBool) : Array (Node × MVal) := Id.run do
-  let mut values : Std.HashMap Nat Nat := {}
-  for (d, i) in e.bvCircuit.aig.decls.zipIdx do
-    let .atom v := d | continue
-    let some bit := e.bvCircuit.nodes[i]? | continue
-    let some lit := Cnf.getLiteral? e.cnf bit | continue
-    let wanted : Sat.LBool := if lit.sign then .ff else .tt
-    if assignment[lit.var]? == some wanted then
-      values := values.insert v.var (values.getD v.var 0 ||| (1 <<< v.idx.val))
-  return e.bvInputs.terms.zipIdx.filterMap fun (t, i) => do
-    let w ← BvBlast.width? t
-    let v := values.getD i 0
-    if h : v < 2 ^ w then some (t, .bv w v h) else none
-
 /-- The second pass of `uf::ConversionsSolver::check`. A symbolic equality
 engine representative differs from the concrete model value. Only conversions
 with a constant representative need the candidate model to compare values. -/
@@ -3047,7 +3062,7 @@ def check (e : Effort) (assignment : Array Sat.LBool := #[]) : EngineM Unit := d
     for i in [0:ee.nodes.size] do
       if !ee.isInternal[i]! then all := all.push ee.nodes[i]!
     let all' := all
-    quantRun (Quant.check .lastCall false all') flushLemmas
+    quantRun (Quant.check .lastCall false all') flushLemmas assignment
     flushLemmas
 
 /-- The explanation of a propagated literal (`TheoryEngine::getExplanation`,

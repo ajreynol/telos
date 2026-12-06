@@ -134,7 +134,7 @@ def addInstantiation (rd : Round) (q : Node) (terms : Array Node) (id : String) 
   let vs := quantVars q
   let subs : Subs := (vs.zip terms).foldl (fun m (v, t) => m.insert ⟨v⟩ t) {}
   -- (`inst-no-entail`)
-  let (ent, rd) ← if (← ectx).pureArith then pure (false, rd)
+  let (ent, rd) ← if (← ectx).instLastCallOnly then pure (false, rd)
     else runM rd (isEntailed (quantBody q) subs false true)
   if ent then return (false, rd)
   let key : Key := ⟨Node.mkNode .AND (#[q] ++ terms)⟩

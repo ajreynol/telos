@@ -411,7 +411,7 @@ def check (e : Effort) (needCheck : Bool) (allTerms : Array Node) : EM Unit := d
   -- E-matching (`getInstWhenNeedsCheck`, `inst-when=full-last-call`, with
   -- `d_instWhenPhase` 3)
   let emNeeds := c.finiteModel.isNone && anyAsserted &&
-    ((e == .full && st.ierCounter % 3 != 0 && !c.pureArith) || e == .lastCall)
+    ((e == .full && st.ierCounter % 3 != 0 && !c.instLastCallOnly) || e == .lastCall)
   let splitNeeds := e != .standard && !en.dsplit.candidates.isEmpty
   let needs := anyAsserted && (e == .lastCall || qcfNeeds || emNeeds || splitNeeds)
   if needs then

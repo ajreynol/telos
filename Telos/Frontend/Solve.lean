@@ -326,6 +326,7 @@ def solveScriptWith {α : Type} (finish : PreparedAssertions → Solver.Result �
                                 arith := { Solver.arithOptionsOf (sc.logic.getD "ALL") with order := engOrder },
                                 order := engOrder,
                                 pureArith := Solver.pureArithOf (sc.logic.getD "ALL"),
+                                pureBv := Solver.pureBvOf (sc.logic.getD "ALL"),
                                 enumInst := u.enumInst, enumInstSum := u.enumInstSum,
                                 quantDsplit := u.quantDsplit,
                                 cbqi := u.cbqi, strictUserPatterns := u.strictUserPatterns,

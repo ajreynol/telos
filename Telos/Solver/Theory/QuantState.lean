@@ -76,9 +76,11 @@ structure Ctx where
   preprocess : Node → Array Node := fun n => #[n]
   /-- Counterexample-guided instantiation (`cegqi`). -/
   cegqi : Bool := false
-  /-- The arithmetic logic uses E-matching at last call and skips the
-  entailment checks of instances (`inst-no-entail`). -/
-  pureArith : Bool := false
+  /-- Pure bit-vector logic allows model values at full CEGQI effort. -/
+  pureBv : Bool := false
+  /-- In pure arithmetic and pure bit-vector logics with CEGQI, cvc5 runs
+  E-matching at last call and disables `inst-no-entail`. -/
+  instLastCallOnly : Bool := false
   /-- Conflict-based instantiation (`cbqi`). -/
   cbqi : Bool := true
   strictUserPatterns : Bool := false

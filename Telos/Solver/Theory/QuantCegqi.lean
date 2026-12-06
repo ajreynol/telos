@@ -11,7 +11,7 @@ A port of cvc5's `InstStrategyCegqi` and `CegInstantiator`
 (`ArithInstantiator`) and datatypes (`DtInstantiator`), in the configuration of
 safe mode with full-strict proofs: `cegqi-midpoint`, no infinities, so that no
 virtual terms (deltas, infinities) are ever made; no nested quantifier
-elimination; bit-vectors and witness terms are outside safe mode.
+elimination. The bit-vector instantiator uses values from the SAT model.
 
 A formula `q` that the strategy handles (`isCbqiQuant`) is owned by it. When `q`
 is preregistered, the counterexample lemma `(or (not G) (not body[e]))` is sent
@@ -43,7 +43,7 @@ def isCbqiKind (k : Kind) : Bool :=
     k == .MULT || k == .DIVISION || k == .DIVISION_TOTAL || k == .INTS_DIVISION || k == .INTS_DIVISION_TOTAL ||
     k == .INTS_MODULUS || k == .INTS_MODULUS_TOTAL || k == .TO_INTEGER || k == .IS_INTEGER || k == .TO_REAL ||
     k == .ABS || k == .ITE || k == .FORALL ||
-    k.theoryId == .THEORY_DATATYPES || k.theoryId == .THEORY_BOOL
+    k.theoryId == .THEORY_DATATYPES || k.theoryId == .THEORY_BOOL || k.theoryId == .THEORY_BV
 
 /-- `CegInstantiator::isCbqiTerm`. -/
 def isCbqiTerm (n : Node) : Bool := Id.run do
@@ -71,7 +71,7 @@ def isCbqiTerm (n : Node) : Bool := Id.run do
 partial def isCbqiSort (T : TypeNode) (seen : List TypeNode := []) : Bool :=
   if seen.contains T then true else
   match T with
-  | .integer | .real | .boolean => true
+  | .integer | .real | .boolean | .bitVector _ => true
   | .datatype .. | .tuple .. | .unitTuple =>
     (List.range (DT.numConstructors T)).all fun i =>
       ((DT.fieldTypes? T i).getD []).all fun F => isCbqiSort F (T :: seen)
@@ -517,7 +517,9 @@ partial def construct (sf : SolvedForm) (i : Nat) : CM Bool := do
   if i + 1 < vars.size || (← get).effort != 3 then
     if ← constructBy sf pv then return true
   let effort := (← get).effort
-  let useMv := effort > 1 || pv.typeHint == some .boolean
+  let useMv := match pv.typeHint with
+    | some (.bitVector _) => effort < 3 || e.ctx.pureBv
+    | T => effort > 1 || T == some .boolean
   if !(← triedInst pv) && (useMv || isSv) then
     if let some mv ← modelValue pv then
       if effort < 2 then modify fun s => { s with effort := 2 }
@@ -866,6 +868,7 @@ def cegValue (c : Ctx) (ceVals : Std.HashMap Key Bool) (n : Node) : Option Node 
         | some .integer => some (.const (.integer 0))
         | some .real => some (.const (.rational 0))
         | some .boolean => some Node.mkFalse
+        | some (.bitVector w) => some (.const (.bitVector w 0))
         | _ => none
   match n with
   | .var .. | .skolem .. => return leafVal n

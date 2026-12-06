@@ -163,6 +163,8 @@ private def unsignedDivRem (dividend divisor : Array Node) : Array Node × Array
   for i in [:width] do
     let shift := width - i - 1
     let highBits := dividend.extract shift width ++ Array.replicate shift Node.mkFalse
+    -- CPC's recursion returns a zero quotient and remainder for a zero prefix.
+    if highBits == zero then continue
     let carry := ite (Node.eqNode highBits[0]! Node.mkTrue) Node.mkTrue Node.mkFalse
     let trial := add (#[Node.mkFalse] ++ remainder.extract 0 (width - 1)) zero carry
     let (diff, enough) := addWithCarry trial inv Node.mkTrue

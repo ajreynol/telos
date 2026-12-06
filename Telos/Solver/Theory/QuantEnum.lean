@@ -501,7 +501,7 @@ def addInstantiationExpFail (rd : Round) (q : Node) (terms : Array Node) (id : S
     subs := subs.erase ⟨vs[ii]!⟩
     if subs.isEmpty then break
     let mut success := false
-    if !c.pureArith then
+    if !c.instLastCallOnly then
       let (ent, rd') ← runM rd (isEntailed body subs false true)
       rd := rd'
       success := ent

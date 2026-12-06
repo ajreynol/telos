@@ -16,7 +16,7 @@ written as its name.
 
 A node is defined when it occurs more than once (counting each distinct parent
 once, and each occurrence as a step argument), has children, has a type, and
-contains no bound variable (a definition is outside the binders). Its body is
+has no variable bound outside it. Its body is
 printed with its defined children as their names: the children are replaced by
 constants `Term.UConst` of the name, which the printer writes as the name.
 
@@ -43,6 +43,29 @@ partial def hasBound (n : Node) : StateM (Std.HashMap Key Bool) Bool := do
     | _ => pure false
   modify (·.insert ⟨n⟩ b)
   return b
+
+/-- Bound variables whose binders are outside the node, memoized. -/
+private partial def openVars (n : Node) : StateM (Std.HashMap Key (Std.HashSet Key)) (Std.HashSet Key) := do
+  if let some vs := (← get).get? ⟨n⟩ then return vs
+  let merge (acc : Std.HashSet Key) (child : Node) := do
+    return (← openVars child).fold (fun vs v => vs.insert v) acc
+  let vs : Std.HashSet Key ← match n with
+    | .boundVar .. => pure (({} : Std.HashSet Key).insert ⟨n⟩)
+    | .skolem _ cs => cs.foldlM merge {}
+    | .app (.kind k) cs => do
+      if k == .FORALL || k == .EXISTS then
+        if let (some (Node.app (.kind .BOUND_VAR_LIST) bound), some body) := (cs[0]?, cs[1]?) then
+          return bound.foldl (fun vs v => vs.erase ⟨v⟩) (← openVars body)
+      cs.foldlM merge {}
+    | .app (.node _ f) cs => cs.foldlM merge (← openVars f)
+    | .app _ cs => cs.foldlM merge {}
+    | _ => pure {}
+  modify (·.insert ⟨n⟩ vs)
+  return vs
+
+private def closedNodes (roots : Array Node) : Std.HashSet Key :=
+  let (_, vars) := (roots.forM fun r => do let _ ← openVars r).run {}
+  vars.fold (fun closed n vs => if vs.isEmpty then closed.insert n else closed) {}
 
 structure InternState where
   nodes : Std.HashMap Key Node := {}
@@ -104,7 +127,7 @@ structure PrintState where
 /-- The term of `n` for printing, with the defined subterms as their names;
 the definitions are added to the state, children first. -/
 partial def sharedTerm (N : Eunoia.Names) (refs : Std.HashMap Key Nat)
-    (bound : Std.HashMap Key Bool) (n : Node) :
+    (closed : Std.HashSet Key) (n : Node) :
     StateM PrintState Term := do
   if let some t := (← get).terms.get? ⟨n⟩ then return t
   let (cs, rebuild) : Array Node × (List Term → Term) := match n with
@@ -123,12 +146,11 @@ partial def sharedTerm (N : Eunoia.Names) (refs : Std.HashMap Key Nat)
       | sh => sh.toEo ts)
     | _ => (#[], fun _ => n.toEo)
   let body ← if cs.isEmpty then pure n.toEo else do
-    let ts ← cs.toList.mapM (sharedTerm N refs bound)
+    let ts ← cs.toList.mapM (sharedTerm N refs closed)
     pure (rebuild ts)
-  let bnd := bound.getD ⟨n⟩ true
   let t ← match n.typeHint with
     | some T =>
-      if !cs.isEmpty && refs.getD ⟨n⟩ 0 ≥ 2 && !bnd then do
+      if !cs.isEmpty && refs.getD ⟨n⟩ 0 ≥ 2 && closed.contains ⟨n⟩ then do
         let name := s!"@t{(← get).defs.size + 1}"
         let line := s!"(define {name} () {Eunoia.print N body})"
         modify fun s => { s with defs := s.defs.push line }
@@ -139,10 +161,10 @@ partial def sharedTerm (N : Eunoia.Names) (refs : Std.HashMap Key Nat)
   return t
 
 private partial def sharedArg (N : Eunoia.Names) (refs : Std.HashMap Key Nat)
-    (bound : Std.HashMap Key Bool) : PArg → StateM PrintState Term
+    (closed : Std.HashSet Key) : PArg → StateM PrintState Term
   | .term t => pure t
-  | .node n => sharedTerm N refs bound n
-  | .app head args => return (← args.mapM (sharedArg N refs bound)).foldl Term.Apply head
+  | .node n => sharedTerm N refs closed n
+  | .app head args => return (← args.mapM (sharedArg N refs closed)).foldl Term.Apply head
 
 /-- Print the proof `steps` of `(= t s)` as Eunoia commands: the given
 declarations, the definitions of the shared terms, the assumption
@@ -155,12 +177,11 @@ def renderShared (N : Eunoia.Names) (decls : List String) (steps : Array Step) (
       return (g, ss) : StateM InternState _).run {}
   let roots := #[goal] ++ steps.flatMap fun st => (st.args.flatMap argNodes).toArray
   let ((), sh) := Profile.time "print" (fun _ => "count") fun _ => (roots.forM countRefs).run {}
-  let ((), bound) := Profile.time "print" (fun _ => "bound") fun _ =>
-    (roots.forM fun r => do let _ ← hasBound r).run {}
+  let closed := Profile.time "print" (fun _ => "closed") fun _ => closedNodes roots
   let mut ps : PrintState := {}
   let mut lines : Array String := #[]
   let pr (a : PArg) (ps : PrintState) : String × PrintState :=
-    let (x, ps) := (sharedArg N sh.refs bound a).run ps
+    let (x, ps) := (sharedArg N sh.refs closed a).run ps
     (Eunoia.print N x, ps)
   let name (i : Nat) := s!"@p{i}"
   let (g, ps') := pr (.node goal) ps
@@ -189,18 +210,18 @@ of the shared terms, the first `inputs` steps (whose one argument is a formula)
 as `assume`s, the others as steps, the last stating its conclusion, `false`. -/
 def renderRefutation (N : Eunoia.Names) (decls : List String) (steps : Array Step) (inputs : Nat)
     (concls : Std.HashMap Nat Node := {}) : String := Id.run do
-  let ((steps, concls), _) := (do
+  let ((steps, concls), _) := Profile.time "print" (fun _ => "intern") fun _ => (do
       let ss ← steps.mapM fun st => do return { st with args := ← st.args.mapM internArg }
       let cs ← concls.toList.mapM fun (i, n) => do return (i, ← intern n)
       return (ss, (cs.foldl (fun m (i, n) => m.insert i n) {} : Std.HashMap Nat Node)) :
       StateM InternState _).run {}
   let roots := steps.flatMap (fun st => (st.args.flatMap argNodes).toArray) ++ concls.toArray.map (·.2)
-  let ((), sh) := (roots.forM countRefs).run {}
-  let ((), bound) := (roots.forM fun r => do let _ ← hasBound r).run {}
+  let ((), sh) := Profile.time "print" (fun _ => "count") fun _ => (roots.forM countRefs).run {}
+  let closed := Profile.time "print" (fun _ => "closed") fun _ => closedNodes roots
   let mut ps : PrintState := {}
   let mut lines : Array String := #[]
   let pr (a : PArg) (ps : PrintState) : String × PrintState :=
-    let (x, ps) := (sharedArg N sh.refs bound a).run ps
+    let (x, ps) := (sharedArg N sh.refs closed a).run ps
     (Eunoia.print N x, ps)
   let name (i : Nat) := s!"@p{i}"
   for h : i in [0:steps.size] do
