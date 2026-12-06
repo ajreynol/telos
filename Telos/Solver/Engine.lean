@@ -1364,7 +1364,7 @@ partial def constOfValue (T : TypeNode) (v : MVal) : Option Node :=
 /-- What the quantifiers engine sees of the rest: the equality engine (its
 terms, representatives, (dis)equalities and classes, in its order), cvc5's
 node order, the facts asserted to the theories, and the rewriter. -/
-def quantCtx (assignment : Array Sat.LBool := #[]) : EngineM Quant.Ctx := do
+def quantCtx (assignment : Array Sat.LBool := #[]) (includeReps : Bool := true) : EngineM Quant.Ctx := do
   let s ← get
   let c ← read
   let ee := s.ee
@@ -1379,6 +1379,7 @@ def quantCtx (assignment : Array Sat.LBool := #[]) : EngineM Quant.Ctx := do
   -- (computed now: a thunk would keep the equality engine `ee` shared, so that
   -- updating it after this copies its arrays)
   let reps : Thunk (Array Node) := Thunk.pure <| Id.run do
+    if !includeReps then return #[]
     let mut reps : Array Node := #[]
     for i in [0:ee.nodes.size] do
       if !ee.isInternal[i]! && EE.find ee i == i then reps := reps.push ee.nodes[i]!
@@ -1457,12 +1458,13 @@ def quantCtx (assignment : Array Sat.LBool := #[]) : EngineM Quant.Ctx := do
 /-- Run an operation of the quantifiers engine, and act on its outputs: its
 skolems, and its lemmas, as a theory's (`TheoryEngine::lemma`); a model that
 is unsound (`setModelUnsound`), and a check asked for (`markUsed`). -/
-def quantRun (x : Quant.EM α) (flush : EngineM Unit := pure ()) (assignment : Array Sat.LBool := #[]) :
+def quantRun (x : Quant.EM α) (flush : EngineM Unit := pure ()) (assignment : Array Sat.LBool := #[])
+    (includeReps : Bool := true) :
     EngineM α := do
   -- (the engine's part first: the context captures the state, which must not
   -- share it)
   let q ← modifyGet fun s => (s.quant, { s with quant := {} })
-  let ctx ← quantCtx assignment
+  let ctx ← quantCtx assignment includeReps
   let q := { q with fresh := (← get).ee.freshIds }
   let ((a, q), out) := ((x.run q).run {}).run ctx
   modify fun s => { s with quant := { q with fresh := {} }, ee := { s.ee with freshIds := q.fresh } }
@@ -1886,7 +1888,7 @@ partial def theoryPreRegister (T : Theory) (t : Node) : EngineM Unit := do
     withEE (Arrays.preRegisterTerm t)
     arraysDecisions
   if T == .THEORY_QUANTIFIERS && (← read).quantSolver && t.getKind == .FORALL then
-    quantRun (Quant.preRegister t)
+    quantRun (Quant.preRegister t) (includeReps := false)
   if T == .THEORY_STRINGS && (← read).stringsSolver then
     -- each lemma's atoms are preregistered as it is sent
     let c ← read
@@ -2624,7 +2626,7 @@ def theoryCheck (T : Theory) (e : Effort) : EngineM Unit := do
       let fact := s.quantFacts[s.quantHead]!
       modify fun s => { s with quantHead := s.quantHead + 1 }
       let (atom, pol) := atomOf fact
-      quantRun (Quant.assertQuantifier atom pol) flushLemmas
+      quantRun (Quant.assertQuantifier atom pol) flushLemmas (includeReps := false)
       flushLemmas
     -- (at the standard effort, no module of the quantifiers engine needs a
     -- check, and `Quant.check` does nothing: not run, since `quantRun` builds

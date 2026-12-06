@@ -30,40 +30,57 @@ def nativeStr (s : native_String) : String := String.ofList (s.map Char.ofNat)
 
 namespace TypeNode
 
+private structure TypeReader (m : Type → Type) where
+  type : Term → (Unit → m TypeNode) → m TypeNode
+  decl : DatatypeDecl → (Unit → m DtDecl) → m DtDecl
+
+private def TypeReader.uncached : TypeReader Option :=
+  ⟨fun _ read => read (), fun _ read => read ()⟩
+
 mutual
 
-/-- The inverse of `TypeNode.toEo`. -/
-def ofEo : Term → Option TypeNode
-  | .Bool => some .boolean
-  | .UOp UserOp.Int => some .integer
-  | .UOp UserOp.Real => some .real
-  | .UOp UserOp.RegLan => some .regExp
-  | .Apply (.UOp UserOp.Seq) (.UOp UserOp.Char) => some .string
-  | .Apply (.UOp UserOp.BitVec) (.Numeral w) => some (.bitVector w)
-  | .Apply (.Apply (.UOp UserOp.Array) i) e => .array <$> ofEo i <*> ofEo e
-  | .Apply (.UOp UserOp.Seq) e => .sequence <$> ofEo e
-  | .Apply (.UOp UserOp.Set) e => .set <$> ofEo e
-  | .Apply (.Apply .FunType a) r => .function <$> ofEo a <*> ofEo r
-  | .USort i => some (.sort i)
-  | .DatatypeType s d => .datatype (nativeStr s) <$> dtDeclOfEo d
-  | .DatatypeTypeRef s => some (.typeRef (nativeStr s))
-  | .UOp UserOp.UnitTuple => some .unitTuple
-  | .Apply (.Apply (.UOp UserOp.Tuple) h) rest => .tuple <$> ofEo h <*> ofEo rest
-  | _ => none
+private partial def readType [Monad m] [Alternative m] (r : TypeReader m) (t : Term) : m TypeNode :=
+  r.type t fun _ => match t with
+    | .Bool => pure .boolean
+    | .UOp UserOp.Int => pure .integer
+    | .UOp UserOp.Real => pure .real
+    | .UOp UserOp.RegLan => pure .regExp
+    | .Apply (.UOp UserOp.Seq) (.UOp UserOp.Char) => pure .string
+    | .Apply (.UOp UserOp.BitVec) (.Numeral w) => pure (.bitVector w)
+    | .Apply (.Apply (.UOp UserOp.Array) i) e => .array <$> readType r i <*> readType r e
+    | .Apply (.UOp UserOp.Seq) e => .sequence <$> readType r e
+    | .Apply (.UOp UserOp.Set) e => .set <$> readType r e
+    | .Apply (.Apply .FunType a) b => .function <$> readType r a <*> readType r b
+    | .USort i => pure (.sort i)
+    | .DatatypeType s d => .datatype (nativeStr s) <$> readDecl r d
+    | .DatatypeTypeRef s => pure (.typeRef (nativeStr s))
+    | .UOp UserOp.UnitTuple => pure .unitTuple
+    | .Apply (.Apply (.UOp UserOp.Tuple) h) t => .tuple <$> readType r h <*> readType r t
+    | _ => failure
 
-def dtDeclOfEo : DatatypeDecl → Option DtDecl
-  | .nil => some .nil
-  | .cons s d rest => .cons (nativeStr s) <$> dtOfEo d <*> dtDeclOfEo rest
+private partial def readDecl [Monad m] [Alternative m] (r : TypeReader m) (d : DatatypeDecl) : m DtDecl :=
+  r.decl d fun _ => match d with
+    | .nil => pure .nil
+    | .cons s d rest => .cons (nativeStr s) <$> readDt r d <*> readDecl r rest
 
-def dtOfEo : Datatype → Option Dt
-  | .null => some .null
-  | .sum c rest => .sum <$> dtConsOfEo c <*> dtOfEo rest
+private partial def readDt [Monad m] [Alternative m] (r : TypeReader m) : Datatype → m Dt
+  | .null => pure .null
+  | .sum c rest => .sum <$> readCons r c <*> readDt r rest
 
-def dtConsOfEo : DatatypeCons → Option DtCons
-  | .unit => some .unit
-  | .cons f rest => .cons <$> ofEo f <*> dtConsOfEo rest
+private partial def readCons [Monad m] [Alternative m] (r : TypeReader m) : DatatypeCons → m DtCons
+  | .unit => pure .unit
+  | .cons f rest => .cons <$> readType r f <*> readCons r rest
 
 end
+
+/-- The inverse of `TypeNode.toEo`. -/
+def ofEo (T : Term) : Option TypeNode := readType .uncached T
+
+def dtDeclOfEo (d : DatatypeDecl) : Option DtDecl := readDecl .uncached d
+
+def dtOfEo (d : Datatype) : Option Dt := readDt .uncached d
+
+def dtConsOfEo (c : DatatypeCons) : Option DtCons := readCons .uncached c
 
 end TypeNode
 
@@ -234,6 +251,8 @@ structure OfEoCache where
   keeps alive: a type read again is the same in memory, so its CPC term
   (`TypeNode.eo`, for a datatype that of its whole block) is built once. -/
   types : Std.HashMap USize (Term × TypeNode) := {}
+  /-- Shared datatype blocks, with their parser objects kept alive. -/
+  dtDecls : Std.HashMap USize (DatatypeDecl × DtDecl) := {}
 
 /-- Computing a typed terminator must preserve sharing in its first element. -/
 private def readTypedNil (op : UserOp) (first : Term) : Term :=
@@ -247,13 +266,26 @@ def OfEoM.lift {α : Type} : Option α → OfEoM α
   | some a => pure a
   | none => failure
 
-/-- `TypeNode.ofEo T`, shared by `OfEoCache.types`. -/
-def typeOfEoC (T : Term) : OfEoM TypeNode := do
-  let k := termAddr T
-  if let some (_, n) := (← get).types[k]? then return n
-  let n ← OfEoM.lift (TypeNode.ofEo T)
-  modify fun c => { c with types := c.types.insert k (T, n) }
-  return n
+private unsafe def declAddrImpl (d : DatatypeDecl) : USize := ptrAddrUnsafe d
+
+@[implemented_by declAddrImpl] private opaque declAddr (d : DatatypeDecl) : USize
+
+private def cachedTypeReader : TypeNode.TypeReader OfEoM where
+  type T read := do
+    let k := termAddr T
+    if let some (_, n) := (← get).types[k]? then return n
+    let n ← read ()
+    modify fun c => { c with types := c.types.insert k (T, n) }
+    return n
+  decl d read := do
+    let k := declAddr d
+    if let some (_, block) := (← get).dtDecls[k]? then return block
+    let block ← read ()
+    modify fun c => { c with dtDecls := c.dtDecls.insert k (d, block) }
+    return block
+
+/-- Read a type, sharing its components and datatype blocks across the script. -/
+def typeOfEoC (T : Term) : OfEoM TypeNode := TypeNode.readType cachedTypeReader T
 
 mutual
 
@@ -373,8 +405,8 @@ where
     if let some (d', n) := c.dtOps.get? (name, i, j) then
       if d' == d then return n
       modify fun c => { c with dtBad := c.dtBad.insert name }
-      return .const (mk (← OfEoM.lift (TypeNode.dtDeclOfEo d)))
-    let n := Node.const (mk (← OfEoM.lift (TypeNode.dtDeclOfEo d)))
+      return .const (mk (← TypeNode.readDecl cachedTypeReader d))
+    let n := Node.const (mk (← TypeNode.readDecl cachedTypeReader d))
     if !c.dtBad.contains name then
       modify fun c => { c with dtOps := c.dtOps.insert (name, i, j) (d, n) }
     return n

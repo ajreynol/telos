@@ -27,7 +27,7 @@ done < <(LC_ALL=C grep -nHE "(^|[^[:alnum:]_'])(unsafe|implemented_by)([^[:alnum
 spec_files=(Telos/Core/Node/Kind.lean Telos/Core/Node/TypeNode.lean Telos/Core/Node/SkolemId.lean
   Telos/Core/Node/TypeRules.lean Telos/Core/Node/TypeToEo.lean Telos/Core/Node/KindTy.lean Telos/Core/Node/Node.lean
   Telos/Core/Node/ToEo.lean verification/TelosProofs/Core/Spec.lean)
-spec_imports='^(Telos\.Core\.Node\.(Kind|TypeNode|SkolemId|TypeRules|TypeToEo|KindTy|Node|ToEo)|Cpc\.(LogosTerm|SmtEval|SmtSyntax|SmtTyping|SmtTranslate|SmtModel|Spec))$'
+spec_imports='^(Telos\.Core\.Node\.(Kind|TypeNode|SkolemId|TypeRules|TypeToEo|KindTy|Node|ToEo)|Std\.Data\.HashMap|Cpc\.(LogosTerm|SmtEval|SmtSyntax|SmtTyping|SmtTranslate|SmtModel|Spec))$'
 while IFS=: read -r file line text; do
   mod=$(sed -E 's/^[[:space:]]*(public[[:space:]]+)?import[[:space:]]+(all[[:space:]]+)?//; s/[[:space:]]+$//' <<<"${text}")
   if ! LC_ALL=C grep -qE "${spec_imports}" <<<"${mod}"; then

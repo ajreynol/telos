@@ -532,9 +532,20 @@ def realAtom (q : Rat) : Sexp := .atom s!"{q.num}/{q.den}"
 /-- The operators whose arguments have one arithmetic type. -/
 def arithOps : List String := ["+", "-", "*", "<", "<=", ">", ">=", "=", "distinct", "abs"]
 
+/-- Numerical types of script declarations and the current binder scope. -/
+structure NumEnv where
+  globals : Std.HashMap String NumTy := {}
+  locals : List (String × NumTy) := []
+
+def NumEnv.lookup (e : NumEnv) (x : String) : Option NumTy :=
+  (e.locals.lookup x).orElse fun _ => e.globals[x]?
+
+def NumEnv.bindLocal (e : NumEnv) (x : String) (T : NumTy) : NumEnv :=
+  { e with locals := (x, T) :: e.locals }
+
 mutual
   /-- The arithmetic type of `s`, for the types `env` of the symbols. -/
-  partial def numTy (env : List (String × NumTy)) : Sexp → NumTy
+  partial def numTy (env : NumEnv) : Sexp → NumTy
     | .atom a =>
       if !a.isEmpty && a.all Char.isDigit then .int
       -- a decimal (`1.5`) or a fraction (`3/2`): digits with one `.` or `/`
@@ -568,9 +579,9 @@ mutual
       else (env.lookup h).getD .other
     | _ => .other
   /-- The symbols bound by a `let`. -/
-  partial def letEnv (env : List (String × NumTy)) (bs : List Sexp) : List (String × NumTy) :=
+  partial def letEnv (env : NumEnv) (bs : List Sexp) : NumEnv :=
     bs.foldl (fun e b => match b with
-      | .expr [.atom x, t] => (x, numTy env t) :: e
+      | .expr [.atom x, t] => e.bindLocal x (numTy env t)
       | _ => e) env
 end
 
@@ -581,12 +592,16 @@ def argKey (f : String) (i : Nat) : String := s!"{f} {i}"
 def argEnv (f : String) (args : List Sexp) : List (String × NumTy) :=
   if args.any (· == .atom "Real") then args.zipIdx.map fun (T, i) => (argKey f i, NumTy.ofSort T) else []
 
+private def NumEnv.declare (e : NumEnv) (name : String) (args : List Sexp) (ret : Sexp) : NumEnv :=
+  let globals := e.globals.insert name (NumTy.ofSort ret)
+  { e with globals := (argEnv name args).foldr (fun (key, T) m => m.insert key T) globals }
+
 /-- `s` with its numerals in positions of type `Real` written as real
 literals (SMT-LIB reads a numeral there as a real; CPC as an integer); `real`
 when `s` is in such a position. With `fold` (cvc5's output), its integer
 constants `(- n)` and rational constants `(/ a b)` are written as the literals
 they denote too. -/
-partial def cvc5Numerals (env : List (String × NumTy)) (fold real : Bool) (s : Sexp) : Sexp :=
+partial def cvc5Numerals (env : NumEnv) (fold real : Bool) (s : Sexp) : Sexp :=
   let lit? : Option Rat := if fold then ratLit? s else (intLit? s).map (fun i => (i : Rat))
   match lit? with
   | some q =>
@@ -641,7 +656,7 @@ partial def cvc5Numerals (env : List (String × NumTy)) (fold real : Bool) (s : 
         | Sexp.expr vs :: rest =>
           -- the bound variables, with their sorts
           let env' := vs.foldl (fun e v => match v with
-            | Sexp.expr [Sexp.atom x, ty] => (x, NumTy.ofSort ty) :: e
+            | Sexp.expr [Sexp.atom x, ty] => e.bindLocal x (NumTy.ofSort ty)
             | _ => e) env
           Sexp.expr (Sexp.atom h :: Sexp.expr vs :: rest.map (cvc5Numerals env' fold false))
         | _ => Sexp.expr (Sexp.atom h :: args.map (cvc5Numerals env fold false))
@@ -972,7 +987,7 @@ def readScript (input : String) (cvc5Output : Bool := false) : Except String Scr
   let mut symbols : Array Symbol := #[]
   let mut checkSat := false
   -- the arithmetic types of the symbols (of the return types of functions)
-  let mut numEnv : List (String × NumTy) := []
+  let mut numEnv : NumEnv := {}
   let mut annots : Array Annot := #[]
   let macros := ss.filterMap fun
     | .expr [.atom "define-fun", .atom f, .expr (_ :: _), _, _] => some f
@@ -985,19 +1000,19 @@ def readScript (input : String) (cvc5Output : Bool := false) : Except String Scr
       | .expr [.atom "define-fun", f, .expr ps, ret, t] =>
         -- the parameters, with their sorts, shadow the symbols
         let env := ps.foldl (fun e p => match p with
-          | .expr [.atom x, ty] => (x, NumTy.ofSort ty) :: e
+          | .expr [.atom x, ty] => e.bindLocal x (NumTy.ofSort ty)
           | _ => e) numEnv
         .expr [.atom "define-fun", f, .expr ps, ret,
           cvc5Numerals env cvc5Output (NumTy.ofSort ret == .real) t]
       | s => s
     match s with
-    | .expr [.atom "declare-const", .atom x, ty] => numEnv := (x, NumTy.ofSort ty) :: numEnv
+    | .expr [.atom "declare-const", .atom x, ty] => numEnv := numEnv.declare x [] ty
     | .expr [.atom "define-fun", .atom x, .expr ps, ret, _] =>
       let args := ps.filterMap fun | .expr [_, ty] => some ty | _ => none
-      numEnv := argEnv x args ++ (x, NumTy.ofSort ret) :: numEnv
+      numEnv := numEnv.declare x args ret
     | .expr [.atom "declare-fun", .atom x, args, ret] =>
       let args := match args with | .expr as => as | _ => []
-      numEnv := argEnv x args ++ (x, NumTy.ofSort ret) :: numEnv
+      numEnv := numEnv.declare x args ret
     | _ => pure ()
     match s with
     | .expr [.atom "set-option", .atom ":decision", .atom m] => decision := some m
@@ -1132,7 +1147,7 @@ def readScript (input : String) (cvc5Output : Bool := false) : Except String Scr
       | (.ok n@(.var x _), c) => (if x == src then m.insert (constId x) n else m, c)
       | (_, c) => (m, c)
   -- Share nodes across reads, keeping only the declared constants on failure.
-  let mut cache : Node.OfEoCache := { types := c₀.types, consts := cmap }
+  let mut cache : Node.OfEoCache := { types := c₀.types, dtDecls := c₀.dtDecls, consts := cmap }
   -- the annotated quantifiers
   let mut aux := assums.drop items.size
   -- (by command: the same quantifier may have other annotations elsewhere)

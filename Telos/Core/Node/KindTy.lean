@@ -22,6 +22,43 @@ open SmtEval
 
 namespace Telos
 
+private def typeEqFields (A B : SmtType) : Decidable (A = B) :=
+  match A, B with
+  | .Datatype a d, .Datatype b e =>
+    letI : Decidable (a = b) :=
+      withPtrEqDecEq withPtrEq (fun _ _ _ _ => rfl) a b (fun _ => inferInstance)
+    letI : Decidable (d = e) :=
+      withPtrEqDecEq withPtrEq (fun _ _ _ _ => rfl) d e (fun _ => inferInstance)
+    decidable_of_iff (a = b ∧ d = e) (by simp)
+  | A, B => inferInstanceAs (Decidable (A = B))
+
+def smtTypeEq (A B : SmtType) : Bool :=
+  @decide (A = B) (withPtrEqDecEq withPtrEq (fun _ _ _ _ => rfl) A B (fun _ => typeEqFields A B))
+
+@[csimp] theorem native_Teq_csimp : @native_Teq = @smtTypeEq := by
+  funext A B
+  rw [native_Teq, smtTypeEq]
+  congr
+
+def smtTypeApply : SmtType → SmtType → SmtType
+  | .FunType A R, B | .DtcAppType A R, B =>
+    if smtTypeEq A B && !smtTypeEq A .None then R else .None
+  | _, _ => .None
+
+@[csimp] theorem smtTypeApply_csimp : @__smtx_typeof_apply = @smtTypeApply := by
+  funext F B
+  cases F <;> simp only [__smtx_typeof_apply, smtTypeApply]
+  all_goals simp [__smtx_typeof_guard, ← native_Teq_csimp, native_ite]
+  all_goals split <;> simp_all
+
+def smtEqualityTy (A B : SmtType) : SmtType :=
+  if smtTypeEq A B && !smtTypeEq A .None then .Bool else .None
+
+@[csimp] theorem smtEqualityTy_csimp : @__smtx_typeof_eq = @smtEqualityTy := by
+  funext A B
+  simp [__smtx_typeof_eq, __smtx_typeof_guard, smtEqualityTy, ← native_Teq_csimp, native_ite]
+  split <;> simp_all
+
 /-- `T` is `Bool`, and then `Bool`. -/
 def boolTy1 (T : SmtType) : SmtType :=
   native_ite (native_Teq T SmtType.Bool) SmtType.Bool SmtType.None
@@ -262,6 +299,89 @@ def varTy (T : TypeNode) : Option SmtType :=
   match smtTyOf T with
   | some S => if __smtx_type_wf S then some S else none
   | none => none
+
+private theorem smtTyOf_eq (T : TypeNode) :
+    smtTyOf T = let S := __eo_to_smt_type T.toEo; if S = .None then none else some S := by
+  cases T with
+  | sequence e | set e =>
+    simp only [smtTyOf, smtTyOf_eq e, TypeNode.toEo, __eo_to_smt_type, __smtx_typeof_guard]
+    split <;> simp_all [native_Teq, native_ite]
+  | function a r =>
+    simp only [smtTyOf, smtTyOf_eq a, smtTyOf_eq r, TypeNode.toEo, __eo_to_smt_type,
+      __smtx_typeof_guard]
+    split <;> split <;> simp_all [native_Teq, native_ite]
+  | boolean | integer | real | string | regExp | sort => rfl
+  | _ => rfl
+
+/-- Reuse the validation of a shared sort for free and bound variables. -/
+def varTyCached (T : TypeNode) : Option SmtType :=
+  let s := T.sortTyping.get
+  if s.wellFormed then some s.type else none
+
+@[csimp] theorem varTy_csimp : @varTy = @varTyCached := by
+  funext T
+  simp only [varTy, smtTyOf_eq, varTyCached, TypeNode.sortTyping_eq, SortTyping.atomic]
+  split <;> simp_all [__smtx_type_wf, __smtx_type_wf_component, __smtx_inhabited_type, native_and]
+
+/-- Type the constructor using its declaration as a shared block. -/
+def constructorTy (s : String) (d : DtDecl) (i : Nat) : SmtType :=
+  dtConsTy (native_string_lit s) d.toEo i
+
+def constructorTyCached (s : String) (d : DtDecl) (i : Nat) : SmtType :=
+  let name := native_string_lit s
+  let block := d.smtLayout.get
+  let T := SortTyping.datatype name block
+  if T.wellFormed then
+    __smtx_typeof_dt_cons_rec T.type (__smtx_dt_resolve (__smtx_dd_lookup name block.smt) block.smt) i
+  else .None
+
+@[csimp] theorem constructorTy_csimp : @constructorTy = @constructorTyCached := by
+  funext s d i
+  simp only [constructorTy, constructorTyCached, dtConsTy, TypeNode.datatypeTyping_eq,
+    TypeNode.smtBlock_translation]
+  by_cases h : __eo_to_smt_reserved_datatype_name (native_string_lit s) = true <;>
+    simp [h, native_ite, __eo_to_smt_type, SortTyping.atomic, __smtx_typeof_guard_wf, __smtx_type_wf,
+      __smtx_type_wf_component, __smtx_type_wf_rec, __smtx_inhabited_type, native_and]
+
+private def selectorRangeWf (d : DtDecl) (R : SmtType) : Bool :=
+  let b := d.smtLayout.get
+  match R with
+  | .Datatype s D =>
+    letI : Decidable (D = b.smt) :=
+      withPtrEqDecEq withPtrEq (fun _ _ _ _ => rfl) D b.smt (fun _ => inferInstance)
+    if D = b.smt then b.valid.get && b.names.contains s else __smtx_type_wf R
+  | _ => __smtx_type_wf R
+
+private theorem selectorRangeWf_eq (d : DtDecl) (R : SmtType) :
+    selectorRangeWf d R = __smtx_type_wf R := by
+  unfold selectorRangeWf
+  split <;> try rfl
+  dsimp only
+  split
+  · rename_i s D h
+    subst D
+    exact TypeNode.smtBlock_name_wf d s
+  · rfl
+
+/-- Type a selector using the translated block and its cached validation. -/
+def selectorTy (s : String) (d : DtDecl) (i j : Nat) (X : SmtType) : SmtType :=
+  selTy (native_string_lit s) d.toEo i j X
+
+def selectorTyCached (s : String) (d : DtDecl) (i j : Nat) (X : SmtType) : SmtType :=
+  let name := native_string_lit s
+  let D := d.smtLayout.get.smt
+  if __eo_to_smt_reserved_datatype_name name || !smtTypeEq (.Datatype name D) X then .None
+  else
+    let R := __smtx_ret_typeof_sel name D i j
+    if selectorRangeWf d R then R else .None
+
+@[csimp] theorem selectorTy_csimp : @selectorTy = @selectorTyCached := by
+  funext s d i j X
+  simp only [selectorTy, selectorTyCached, selTy, TypeNode.smtBlock_translation,
+    selectorRangeWf_eq, ← native_Teq_csimp]
+  by_cases h : __eo_to_smt_reserved_datatype_name (native_string_lit s) = true <;>
+    simp [h, native_ite, __smtx_typeof_guard_wf, __smtx_typeof_apply, __smtx_typeof_guard, native_Teq]
+  split <;> simp_all
 
 /-- What a skolem keeps, from what its cache values keep. -/
 def skolemKept (id : SkolemId) (ks : List KeptTy) : KeptTy :=

@@ -122,7 +122,7 @@ def ty : Const → Option Smtm.SmtType
       (.BitVec (SmtEval.native_int_to_nat w)) .None)
   | .emptySet T => some (setEmptyTy (__eo_to_smt_type (TypeNode.set T).toEo))
   | .emptySeq T => some (seqEmptyTy (__eo_to_smt_type (TypeNode.sequence T).toEo))
-  | .dtCons (.datatype s d) i => some (dtConsTy (SmtEval.native_string_lit s) d.toEo i)
+  | .dtCons (.datatype s d) i => some (constructorTy s d i)
   | .dtSel (.datatype _ _) _ _ => some .None
   | _ => none
 
@@ -222,7 +222,7 @@ with
             | _, _ => .none
           | .APPLY_SELECTOR, .const (.dtSel (.datatype s d) i j), [k₁] =>
             match k₁.ty? with
-            | some X => .ty (selTy (SmtEval.native_string_lit s) d.toEo i j X)
+            | some X => .ty (selectorTy s d i j X)
             | none => .none
           | .APPLY_TESTER, .const (.dtCons (.datatype s d) i), [k₁] =>
             match k₁.ty? with
