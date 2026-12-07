@@ -372,6 +372,16 @@ mutual
   /-- A proof of `(t₁, t₂)` for terms of the engine. -/
   partial def proveT (C : BuildCtx) (t₁ t₂ : Node) : BuildM (Option EqProof) := do
     if t₁ == t₂ then return none
+    -- an assumption that states it (the premise of an internal fact, which the
+    -- explanation has as a literal, as it was asserted: the path in the engine
+    -- may have reasons that are not assumptions)
+    let preds (t v : Node) : List Node :=
+      if v == Node.mkTrue then [t] else if v == Node.mkFalse then [Node.notNode t] else []
+    for L in [Node.eqNode t₁ t₂, Node.eqNode t₂ t₁] ++ preds t₁ t₂ ++ preds t₂ t₁ do
+      if let some i := C.index.get? ⟨L⟩ then
+        let (x, y) := EqProof.assumptionEq L
+        if x == t₁ && y == t₂ then return some (.assume i)
+        if x == t₂ && y == t₁ then return some (.symm (.assume i))
     let ids := (C.ee.nodeIds.get? ⟨t₁⟩).bind fun i₁ => (C.ee.nodeIds.get? ⟨t₂⟩).map (i₁, ·)
     match ids with
     | some (i₁, i₂) =>
