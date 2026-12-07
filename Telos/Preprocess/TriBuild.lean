@@ -64,11 +64,12 @@ def refl (n : Node) : TriM Nat := do
   modify fun s => { s with reflIdx := s.reflIdx.insert ⟨n⟩ j }
   return j
 
-/-- `n` and its subterms in the ground order, children first. -/
+/-- Add `n` to the ground order, recursing into children for locally ground nodes. -/
 partial def ground (n : Node) : TriM Nat := do
   if let some g := (← get).groundIdx.get? ⟨n⟩ then return g
-  if !n.groundLocal then throw s!"tri: not ground ({repr n.getKind})"
-  let kids ← n.getChildren.mapM ground
+  let kids ← if n.getKind.isQuantifier then pure #[] else do
+    if !n.groundLocal then throw s!"tri: not ground ({repr n.getKind})"
+    n.getChildren.mapM ground
   modifyGet fun s =>
     (s.ground.size, { s with ground := s.ground.push ⟨n, kids⟩,
                              groundIdx := s.groundIdx.insert ⟨n⟩ s.ground.size })

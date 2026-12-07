@@ -1,5 +1,5 @@
 import Telos.Core.Node.DecEq
-import Telos.Core.Node.ToEo
+import Telos.Core.Node.SmtTypeFast
 import Cpc.Logos
 
 /-!
@@ -18,12 +18,13 @@ conjunct of the result, `n` holds in a model iff `k` does: by induction from the
 last conjunct down, each `dⱼ` with `j > i` holds, so the entries for `cᵢ` hold,
 so `cᵢ` and `dᵢ` are equal (`verification/TelosProofs/Core/Tri.lean`).
 
-Everything is checked in time linear in the size of the terms as DAGs: the
-substitutions are given as an array of **justifications** (`Just`), each a pair
+The certificate shares substitutions and ground checks across the term DAG.
+Substitutions are given as an array of **justifications** (`Just`), each a pair
 `(a, b)` related by reflexivity, an entry, or congruence, whose premises are
 earlier justifications given by index; and the conjuncts the entries come from
 are shown closed (`Ground`) by an array of nodes, children first, with the
-indices of their children.
+indices of their children. Quantified nodes use a closure check on the entire
+quantifier.
 
 Congruence is used below the operators whose congruence holds model by model,
 and whose children are well typed when they are (`Op.substOk`): all but binders.
@@ -107,23 +108,27 @@ def Node.groundLocal : Node → Bool
       | .rightAssocNil o .typed => 2 ≤ cs.size && o != UserOp.str_concat
       | _ => false
 
-/-- A node with the indices of its children in a `GroundOrder`. -/
+/-- A node with the indices of its children in a `GroundOrder`. A quantifier
+is represented without child indices and checked for closure as a whole. -/
 structure GroundItem where
   node : Node
   kids : Array Nat
 
-/-- The item at `g` is well formed: its node is `groundLocal`, and its children
-are the nodes of earlier items, given by `kids`. -/
+/-- Check a quantifier for closure, or check that a locally ground node's
+children are the nodes of earlier items, given by `kids`. -/
 def groundItemOk (order : Array GroundItem) (g : Nat) : Bool :=
   match order[g]? with
   | none => false
   | some it =>
-    it.node.groundLocal &&
-      it.kids.size == it.node.getChildren.size &&
-      (List.range it.kids.size).all fun t =>
-        match it.kids[t]?, it.node.getChildren[t]? with
-        | some k, some c => k < g && (order[k]?.map (·.node == c)).getD false
-        | _, _ => false
+    if it.node.getKind.isQuantifier then
+      it.kids.isEmpty && __eo_is_closed it.node.toEo == Term.Boolean true
+    else
+      it.node.groundLocal &&
+        it.kids.size == it.node.getChildren.size &&
+        (List.range it.kids.size).all fun t =>
+          match it.kids[t]?, it.node.getChildren[t]? with
+          | some k, some c => k < g && (order[k]?.map (·.node == c)).getD false
+          | _, _ => false
 
 /-! ## Justifications -/
 

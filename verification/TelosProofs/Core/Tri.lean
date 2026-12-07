@@ -212,8 +212,11 @@ theorem groundOrder_closed (order : Array GroundItem)
   | _ g ih =>
   intro hg ht
   have hg' := hok g hg
-  simp only [groundItemOk, Array.getElem?_eq_getElem hg, Bool.and_eq_true, beq_iff_eq,
-    List.all_eq_true, List.mem_range] at hg'
+  simp only [groundItemOk, Array.getElem?_eq_getElem hg] at hg'
+  split at hg'
+  · simp only [Bool.and_eq_true, beq_iff_eq] at hg'
+    exact closed_of_is_closed hg'.2
+  simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true, List.mem_range] at hg'
   obtain ⟨⟨hloc, hsz⟩, hkids⟩ := hg'
   -- the children are closed, when well typed
   have hch : ∀ c ∈ order[g].node.getChildren.toList, HasSmtType c.toEo → ClosedT c.toEo := by
