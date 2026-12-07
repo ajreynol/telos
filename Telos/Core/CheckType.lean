@@ -1,12 +1,13 @@
-import Telos.Core.Node.TermMemo
+import Telos.Core.Node.TermEq
+import Telos.Core.Node.SortTyCache
 import Cpc.Logos
 
 /-!
-CPC's checker tests the Eunoia type of each fact it pushes. Cache these types
-across one proof run, reusing Logos's typing rules for common applications.
+CPC's checker tests the Eunoia type of each fact it pushes. Cache types and
+datatype declaration comparisons across one proof run.
 -/
 
-open Eo
+open Eo SmtEval
 
 namespace Telos.CheckType
 
@@ -22,6 +23,7 @@ private def unary : UserOp → Option (Term → Term)
 
 private def binary : UserOp → Option (Term → Term → Term)
   | .and | .or | .imp | .xor => some __eo_typeof_or
+  | .forall | .exists => some __eo_typeof_forall
   | .eq => some __eo_typeof_eq
   | .plus | .neg | .mult => some __eo_typeof_plus
   | .lt | .leq | .gt | .geq => some __eo_typeof_lt
@@ -52,7 +54,77 @@ private theorem ternary_eq {op : UserOp} {f : Term → Term → Term → Term}
       f (__eo_typeof a) (__eo_typeof b) (__eo_typeof c) := by
   cases op <;> simp_all only [ternary, reduceCtorEq, Option.some.injEq] <;> subst f <;> rfl
 
-abbrev Cache := Node.TermMemo __eo_typeof
+private def applicationHead : Term → Bool
+  | .Apply f _ => applicationHead f
+  | .UConst .. | .Var .. | .DtCons .. | .DtSel .. => true
+  | _ => false
+
+private theorem typeof_application (f a : Term) (hf : applicationHead f = true) :
+    __eo_typeof (.Apply f a) = __eo_typeof_apply (__eo_typeof f) (__eo_typeof a) := by
+  -- The specialized application cases in CPC inspect at most four arguments.
+  cases f <;> simp only [applicationHead, Bool.false_eq_true] at hf <;> try rfl
+  iterate 3
+    rename_i f _
+    cases f <;> simp only [applicationHead, Bool.false_eq_true] at hf <;> try rfl
+
+private abbrev DeclComparison := (d : DatatypeDecl) × (e : DatatypeDecl) × Decidable (d = e)
+
+structure Cache where
+  private types : Node.TermMemo __eo_typeof := {}
+  private declComparisons : Std.HashMap (USize × USize) DeclComparison := {}
+
+private def declEqPtr (d e : DatatypeDecl) : Decidable (d = e) :=
+  withPtrEqDecEq withPtrEq (fun _ _ _ _ => rfl) d e fun _ => inferInstance
+
+private def declEq (d e : DatatypeDecl) : StateM Cache (Decidable (d = e)) := do
+  let key := (Node.SortTyCache.declAddr d, Node.SortTyCache.declAddr e)
+  if key.1 == key.2 then return declEqPtr d e
+  -- Retain both declarations and check them before reusing the decision.
+  let hit := (← get).declComparisons[key]?.bind fun ⟨d', e', result⟩ =>
+    letI := declEqPtr d' d
+    letI := declEqPtr e' e
+    if h : d' = d ∧ e' = e then some (h.1 ▸ h.2 ▸ result) else none
+  if let some result := hit then return result
+  let result := declEqPtr d e
+  modify fun c => { c with declComparisons := c.declComparisons.insert key ⟨d, e, result⟩ }
+  return result
+
+private def typeEq (A B : Term) : StateM Cache (Decidable (A = B)) := do
+  if Node.termAddr A == Node.termAddr B then return Node.decTermEq A B
+  match hA : A, hB : B with
+  | .DatatypeType s d, .DatatypeType t e =>
+    if hn : s = t then
+      match ← declEq d e with
+      | isTrue h => return isTrue (by rw [hA, hB, hn, h])
+      | isFalse h => return isFalse (fun he => h (Term.DatatypeType.inj (hA.symm.trans (he.trans hB))).2)
+    else return isFalse fun he => hn (Term.DatatypeType.inj (hA.symm.trans (he.trans hB))).1
+  | _, _ => return Node.decTermEq A B
+
+private def domainRange : Term → Option (Term × Term)
+  | .Apply (.Apply .FunType A) B | .DtcAppType A B => some (A, B)
+  | _ => none
+
+private theorem typeof_apply_eq (F A : Term) :
+    __eo_typeof_apply F A = match domainRange F with
+      | some (D, R) => __eo_requires D A R
+      | none => .Stuck := by
+  rw [__eo_typeof_apply.eq_def]
+  split <;> simp_all [domainRange]
+  all_goals split <;> simp_all [__eo_requires, native_teq, native_ite, native_not]
+
+private def applyType (F A : Term) : StateM Cache { T : Term // T = __eo_typeof_apply F A } := do
+  match h : domainRange F with
+  | none => return ⟨.Stuck, by rw [typeof_apply_eq, h]⟩
+  | some (D, R) =>
+    let decision ← typeEq D A
+    letI := decision
+    if he : D = A then
+      if hs : A = .Stuck then
+        return ⟨.Stuck, by simp [typeof_apply_eq, h, __eo_requires, native_teq, native_ite, native_not, he, hs]⟩
+      else
+        return ⟨R, by simp [typeof_apply_eq, h, __eo_requires, native_teq, native_ite, native_not, he, hs]⟩
+    else return ⟨.Stuck, by simp [typeof_apply_eq, h, __eo_requires, native_teq, native_ite, he]⟩
+
 private abbrev TypeOf (t : Term) := { ty : Term // ty = __eo_typeof t }
 private instance (t : Term) : Inhabited (TypeOf t) := ⟨⟨__eo_typeof t, rfl⟩⟩
 
@@ -67,9 +139,9 @@ private def leafType (t : Term) : TypeOf t :=
   | t => ⟨__eo_typeof t, rfl⟩
 
 private partial def typeOf (t : Term) : StateM Cache (TypeOf t) := do
-  let .Apply .. := t | return leafType t
+  unless t matches .Apply .. | .DtCons .. | .DtSel .. do return leafType t
   let key := Node.termAddr t
-  if let some ty := Node.TermMemo.find? (← get) key t then return ty
+  if let some ty := Node.TermMemo.find? (← get).types key t then return ty
   let ty ← match h : t with
     | .Apply (.UOp op) a => do
       match hf : unary op with
@@ -92,8 +164,19 @@ private partial def typeOf (t : Term) : StateM Cache (TypeOf t) := do
         let ⟨B, hB⟩ ← typeOf b
         let ⟨C, hC⟩ ← typeOf c
         pure ⟨f A B C, by rw [h, ternary_eq hf, hA, hB, hC]⟩
-    | _ => pure ⟨__eo_typeof t, rfl⟩
-  modify (·.insert key ⟨t, ty⟩)
+    | .Apply (.UOp1 .is c) a => do
+      let ⟨C, hC⟩ ← typeOf c
+      let ⟨A, hA⟩ ← typeOf a
+      pure ⟨__eo_typeof_is C A, by rw [h, hC, hA]; rfl⟩
+    | .Apply f a => do
+      if hf : applicationHead f = true then
+        let ⟨F, hF⟩ ← typeOf f
+        let ⟨A, hA⟩ ← typeOf a
+        let ⟨T, hT⟩ ← applyType F A
+        pure ⟨T, by rw [hT, hF, hA, h, typeof_application f a hf]⟩
+      else pure ⟨__eo_typeof t, rfl⟩
+    | _ => pure (leafType t)
+  modify fun c => { c with types := c.types.insert key ⟨t, ty⟩ }
   return ty
 
 private def isBoolType : Term → Term

@@ -13,7 +13,8 @@ def blockOf (d : DatatypeDecl) : DatatypeBlock :=
 
 private unsafe def declAddrImpl (d : DatatypeDecl) : USize := ptrAddrUnsafe d
 
-@[implemented_by declAddrImpl] private opaque declAddr (d : DatatypeDecl) : USize
+/-- The address of a CPC declaration, for caches that retain the declaration. -/
+@[implemented_by declAddrImpl] opaque declAddr (d : DatatypeDecl) : USize
 
 private abbrev BlockOf (d : DatatypeDecl) := { b : DatatypeBlock // b = blockOf d }
 private instance (d : DatatypeDecl) : Inhabited (BlockOf d) := ⟨⟨blockOf d, rfl⟩⟩
