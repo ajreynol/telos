@@ -90,9 +90,8 @@ def posOf (i : Nat) : M Nat := do
   let some p := (← get).pos[i]? | throw "a fact out of range"
   return p
 
-/-- The conclusion of a rule from the premises `prems`, read back from Logos,
-which runs the rule alone (its premises assumed), not the proof so far. -/
-def conclusionOf (r : CRule) (args : List PArg) (prems : List Node) : M Node := do
+/-- `conclusionOf`, as Logos reads it back. -/
+def conclusionOfRaw (r : CRule) (args : List PArg) (prems : List Node) : M Node := do
   let act : EmitM Unit := do
     let ps ← prems.mapM fun F => push ⟨.refl, [.node F], [], .assume⟩
     let _ ← push ⟨r, args, ps, .step⟩
@@ -103,6 +102,56 @@ def conclusionOf (r : CRule) (args : List PArg) (prems : List Node) : M Node := 
     let t := __eo_state_proven_nth (runFromEmpty cmds) 0
     let some n := Node.ofEoIn (← get).env.toList t | throw "a conclusion that does not read back"
     return n
+
+/-- `n` has a quantifier with a pattern list, possibly inside a skolem's cache
+values. -/
+partial def hasPats : Node → Bool
+  | .app (.kind k) cs => ((k == .FORALL || k == .EXISTS) && cs.size > 2) || cs.any hasPats
+  | .app _ cs => cs.any hasPats
+  | .skolem _ cs => cs.any hasPats
+  | _ => false
+
+/-- The skolems and quantifiers of `n` that have a pattern list, with their
+CPC terms, added to `acc`. -/
+partial def patTerms (n : Node) (acc : Array (Node × Eo.Term)) : Array (Node × Eo.Term) :=
+  match n with
+  | .skolem .. => if hasPats n && !acc.any (·.1 == n) then acc.push (n, n.toEo) else acc
+  | .app (.kind k) cs =>
+    let acc := if (k == .FORALL || k == .EXISTS) && cs.size > 2 && !acc.any (·.1 == n)
+      then acc.push (n, n.toEo) else acc
+    cs.foldl (fun a c => patTerms c a) acc
+  | .app _ cs => cs.foldl (fun a c => patTerms c a) acc
+  | _ => acc
+
+/-- `n` with each skolem or quantifier whose CPC term is that of one of `refs`
+replaced by it: the pattern lists, which CPC terms do not have, put back. -/
+partial def restorePats (refs : Array (Node × Eo.Term)) (n : Node) : Node :=
+  let found := match n with
+    | .skolem .. | .app (.kind .FORALL) _ | .app (.kind .EXISTS) _ =>
+      let t := n.toEo
+      (refs.find? (·.2 == t)).map (·.1)
+    | _ => none
+  match found, n with
+  | some r, _ => r
+  | none, .app op cs => .app op (cs.map (restorePats refs))
+  | none, _ => n
+
+/-- The nodes of a rule's argument. -/
+partial def PArg.nodes : PArg → List Node
+  | .node n => [n]
+  | .app _ as => as.flatMap PArg.nodes
+  | .term _ => []
+
+/-- The conclusion of a rule from the premises `prems`, read back from Logos,
+which runs the rule alone (its premises assumed), not the proof so far.
+The CPC term of a quantifier has no pattern list, so the quantifiers (and the
+skolems of quantifiers) of the premises and arguments are put back in it. -/
+def conclusionOf (r : CRule) (args : List PArg) (prems : List Node) : M Node := do
+  let n ← conclusionOfRaw r args prems
+  let ins := prems ++ args.flatMap PArg.nodes
+  if !ins.any hasPats then return n
+  let refs := ins.foldl (fun a m => patTerms m a) #[]
+  return restorePats refs n
 
 /-- Apply a CPC rule to known facts: its conclusion becomes known. -/
 def rule (r : CRule) (args : List PArg) (prems : List Nat) : M (Node × Nat) := do

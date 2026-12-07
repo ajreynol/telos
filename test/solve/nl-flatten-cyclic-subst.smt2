@@ -1,0 +1,11 @@
+; ARITH_NL_FLATTEN_MON whose explanation has a cyclic equality (= s (f s)): the
+; two sides agree after different numbers of substitution rounds (NlLemma.bySubst)
+(set-logic QF_UFNIA)
+(declare-fun f (Int) Int)
+(declare-const s Int)
+(declare-const i Int)
+(declare-const j Int)
+(assert (= s (f s)))
+(assert (= i j))
+(assert (not (= (* i (f s)) (* s j))))
+(check-sat)

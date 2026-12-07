@@ -80,28 +80,32 @@ def eqSubst (as : Array (Node × EqProof)) (t : Node) : Option EqProof × Option
   | some (.app (.kind .EQUAL) #[_, s], p) => (some p, some s)
   | _ => (none, none)
 
-/-- A proof of `(t, rewrite t*)`, for `t*` the fixed point of the
-substitution of the assumptions' equalities in `t`. -/
-def normalize (as : Array (Node × EqProof)) (t : Node) : EqProof × Node := Id.run do
+/-- The stages of substituting the assumptions' equalities in `t`, to a fixed
+point or `as.size + 1` rounds: for each, a proof of `(t, rewrite tᵢ)` and
+`rewrite tᵢ`, for `tᵢ` the term after `i` rounds. (An equality whose right side
+contains its left side, such as `(= x (f x))`, has no fixed point.) -/
+def stages (as : Array (Node × EqProof)) (t : Node) : Array (EqProof × Node) := Id.run do
   let mut p : Option EqProof := none
   let mut cur := t
-  for _ in [0:as.size + 1] do
+  let mut out : Array (EqProof × Node) := #[]
+  for _ in [0:as.size + 2] do
+    let q : EqProof := .rw cur
+    out := out.push (match p with | some p => .trans p q | none => q, Telos.rewrite cur)
     match substProof (eqSubst as) cur with
     | some (q, c') =>
       p := some (match p with | some p => .trans p q | none => q)
       cur := c'
     | none => break
-  let r := Telos.rewrite cur
-  let q : EqProof := .rw cur
-  return (match p with | some p => .trans p q | none => q, r)
+  return out
 
-/-- `(=> h (= a b))`, by substituting the equalities of `h` and rewriting
-both sides. -/
+/-- `(=> h (= a b))`, by substituting the equalities of `h` in both sides and
+rewriting them, until two stages of the sides agree. -/
 def bySubst (h a b : Node) : Option EqProof := do
   let as := assumptions h
-  let (pa, ra) := normalize as a
-  let (pb, rb) := normalize as b
-  if ra != rb then none
+  let sa := stages as a
+  let sb := stages as b
+  let some (pa, pb) := sa.findSome? fun (pa, ra) =>
+      (sb.find? (·.2 == ra)).map fun (pb, _) => (pa, pb) | none
   DtLemma.implies h (Node.eqNode a b) (.trans pa (.symm pb))
 
 /-! ## Comparisons (`ArithNlCompareProofGenerator`) -/
