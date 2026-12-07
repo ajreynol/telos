@@ -132,6 +132,10 @@ unsatisfiable input.
     giving a term's address. `Node.ofEoC` uses it to remember each subterm read
     outside binders during one read. `TermMemo.find?` checks equality with the
     retained term before reusing a result.
+  - `Telos/Core/Node/SortTyCache.lean` indexes translated datatype blocks by
+    the address of the retained CPC declaration. It checks equality against
+    the full declaration before reusing a block. The translation checker
+    shares the cache across the commands of one proof.
   - `Telos/Core/Node/Shared.lean`: `Node.rebuild`, a bottom-up rebuild of a
     node (`castMixedArith`), whose implementation also returns equal results
     as one object in memory (`rebuildImpl`).

@@ -129,7 +129,7 @@ theorem argsFromF_eq : ∀ (b : native_Bool) (as : CArgList), argsFromF b as = _
 
 /-- `__eo_translatable_rule_args`, with `termTyCached`. -/
 def ruleArgsF : CRule → CArgList → native_Bool :=
-  ruleArgsWith translatableTermF (listFromF true) __eo_translatable_type translatableWfTermF
+  ruleArgsWith native_and false translatableTermF (listFromF true) __eo_translatable_type translatableWfTermF
     translatableWfElemF (argsFromF true)
 
 theorem ruleArgsF_eq : ruleArgsF = __eo_translatable_rule_args := by
@@ -152,13 +152,121 @@ theorem cmdF_eq (c : CCmd) : cmdF c = __eo_translatable_cmd c := by
 instance (priority := high) decCmdF (c : CCmd) : Decidable (cmdTranslationOk c) :=
   decidable_of_iff (cmdF c = true) (by rw [cmdF_eq]; rfl)
 
-instance (priority := high) decCmdListF : (cmds : CCmdList) → Decidable (CmdListTranslationOk cmds)
-  | CCmdList.nil => isTrue CmdListTranslationOk.nil
-  | CCmdList.cons c cmds =>
-    if hc : cmdTranslationOk c then
-      match decCmdListF cmds with
-      | isTrue hcs => isTrue (CmdListTranslationOk.cons c cmds hc hcs)
-      | isFalse hcs => isFalse fun h => hcs (by cases h; assumption)
-    else isFalse fun h => hc (by cases h; assumption)
+/-! ## A translation cache shared by the commands in one proof -/
+
+private abbrev Check := StateM Node.TermTyCache Bool
+
+private def Runs (m : Check) (b : Bool) : Prop := ∀ s, (m.run s).1 = b
+
+private def both (a b : Check) : Check := fun s =>
+  let result := a.run s
+  if result.1 then b.run result.2 else (false, result.2)
+
+private theorem both_runs {a b : Check} {x y : Bool} (ha : Runs a x) (hb : Runs b y) :
+    Runs (both a b) (native_and x y) := by
+  intro s
+  change (if (a.run s).1 then b.run (a.run s).2 else (false, (a.run s).2)).1 = native_and x y
+  rw [ha s]
+  cases x
+  · rfl
+  · exact hb (a.run s).2
+
+private def testTerm (test : SmtType → Bool) (t : Term) : Check := do
+  let ty ← Node.termTyM t
+  pure (test ty.1)
+
+private theorem testTerm_runs (test : SmtType → Bool) (t : Term) :
+    Runs (testTerm test t) (test (termTy t)) := by
+  intro s
+  let ty := ((Node.termTyM t).run s).1
+  exact congrArg test (ty.2.trans (Node.termTyF_eq t))
+
+private def termCheck (t : Term) : Check := testTerm __eo_translatable_smt_type t
+
+private theorem termCheck_runs (t : Term) : Runs (termCheck t) (__eo_translatable_term t) :=
+  testTerm_runs _ t
+
+private def listCheck : Term → Check
+  | Term.__eo_List_nil => pure true
+  | Term.Apply (Term.Apply Term.__eo_List_cons x) xs => both (termCheck x) (listCheck xs)
+  | _ => pure false
+
+private theorem listCheck_runs (ts : Term) : Runs (listCheck ts) (__eo_translatable_list ts) := by
+  change Runs (listCheck ts) (__eo_translatable_list_from true ts)
+  fun_induction listCheck ts with
+  | case1 => intro s; rfl
+  | case2 x xs ih =>
+    have h := both_runs (termCheck_runs x) ih
+    intro s
+    rw [h s, __eo_translatable_list_from]
+    have eqFalse : ∀ ys, __eo_translatable_list_from false ys = false := by
+      intro ys
+      fun_induction listCheck ys <;> simp_all [__eo_translatable_list_from, native_ite]
+    cases __eo_translatable_term x
+    · exact (eqFalse xs).symm
+    · rfl
+  | case3 ts h₁ h₂ => simp_all [__eo_translatable_list_from, Runs] <;> intros <;> rfl
+
+private def argsCheck : CArgList → Check
+  | .nil => pure true
+  | .cons x xs => both (termCheck x) (argsCheck xs)
+
+private theorem argsCheck_runs (args : CArgList) : Runs (argsCheck args) (__eo_translatable_args args) := by
+  have eqFalse : ∀ xs, __eo_translatable_args_from false xs = false := by
+    intro xs
+    induction xs <;> simp_all [__eo_translatable_args_from, native_ite]
+  change Runs (argsCheck args) (__eo_translatable_args_from true args)
+  induction args with
+  | nil => intro s; rfl
+  | cons x xs ih =>
+    have h := both_runs (termCheck_runs x) ih
+    intro s
+    change ((both (termCheck x) (argsCheck xs)).run s).1 = _
+    rw [h s, __eo_translatable_args_from]
+    cases __eo_translatable_term x
+    · exact (eqFalse xs).symm
+    · rfl
+
+private def sortCheck (t : Term) : Check := do
+  let ty ← Node.sortTyM t
+  return ty.1.wellFormed
+
+private theorem sortCheck_runs (t : Term) : Runs (sortCheck t) (__eo_translatable_type t) := by
+  intro s
+  exact congrArg SortTyping.wellFormed ((Node.sortTyM t).run s).1.2
+
+private def cmdCheck : CCmd → Check
+  | .assume_push F => termCheck F
+  | .step r args _ => ruleArgsWith both (pure false) termCheck listCheck sortCheck
+      (testTerm fun T => native_and (__eo_translatable_smt_type T) (__smtx_type_wf T))
+      (testTerm __smtx_type_wf_component) argsCheck r args
+  | _ => pure true
+
+private theorem cmdCheck_runs (cmd : CCmd) : Runs (cmdCheck cmd) (__eo_translatable_cmd cmd) := by
+  cases cmd with
+  | assume_push t => exact termCheck_runs t
+  | step r args ps =>
+    change Runs (cmdCheck (.step r args ps)) (__eo_translatable_rule_args r args)
+    rw [ruleArgs_eq_with]
+    exact ruleArgsWith_rel Runs both_runs (fun _ => rfl) termCheck_runs listCheck_runs
+      sortCheck_runs (testTerm_runs _) (testTerm_runs _) argsCheck_runs r args
+  | _ => intro s; rfl
+
+private def decideCmdList (cmds : CCmdList) : StateM Node.TermTyCache (Decidable (CmdListTranslationOk cmds)) :=
+  match cmds with
+  | .nil => pure (isTrue CmdListTranslationOk.nil)
+  | .cons c cmds => fun s =>
+    let result := (cmdCheck c).run s
+    if h : result.1 = true then
+      have hc : cmdTranslationOk c := (cmdCheck_runs c s).symm.trans h
+      match (decideCmdList cmds).run result.2 with
+      | (isTrue hcs, cache) => (isTrue (CmdListTranslationOk.cons c cmds hc hcs), cache)
+      | (isFalse hcs, cache) => (isFalse fun h => hcs (by cases h; assumption), cache)
+    else
+      have hc : ¬cmdTranslationOk c := fun hc => h ((cmdCheck_runs c s).trans hc)
+      (isFalse fun h => hc (by cases h; assumption), result.2)
+
+instance (priority := high) decCmdListF (cmds : CCmdList) : Decidable (CmdListTranslationOk cmds) :=
+  (decideCmdList cmds).run' {}
 
 end Telos.FastTr

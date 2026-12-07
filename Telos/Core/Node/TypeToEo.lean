@@ -89,7 +89,7 @@ def _root_.Telos.DtDecl.toEoK (d : DtDecl) : DatatypeDecl := d.eo
 
 @[csimp] theorem dtDecl_toEo_csimp : @DtDecl.toEo = @DtDecl.toEoK := funext dtDecl_toEo_eq_eo
 
-private theorem containerTyping_eq (wrap : SmtType → SmtType) (T : SmtType)
+theorem containerTyping_eq (wrap : SmtType → SmtType) (T : SmtType)
     (h : wrap = .Seq ∨ wrap = .Set) :
     SortTyping.container wrap (.atomic T) = .atomic (__smtx_typeof_guard T (wrap T)) := by
   rcases h with rfl | rfl <;>
@@ -98,7 +98,7 @@ private theorem containerTyping_eq (wrap : SmtType → SmtType) (T : SmtType)
         __smtx_type_wf, __smtx_type_wf_component, __smtx_type_wf_rec, __smtx_inhabited_type,
         native_Teq, native_ite, native_and]
 
-private theorem mapTyping_eq (I E : SmtType) :
+theorem mapTyping_eq (I E : SmtType) :
     SortTyping.map (.atomic I) (.atomic E) =
       .atomic (__smtx_typeof_guard I (__smtx_typeof_guard E (.Map I E))) := by
   by_cases hI : I = .None <;> by_cases hE : E = .None <;>
@@ -107,7 +107,7 @@ private theorem mapTyping_eq (I E : SmtType) :
       native_Teq, native_ite, native_and]
   cases __smtx_inhabited_type E <;> simp
 
-private theorem functionTyping_eq (A R : SmtType) :
+theorem functionTyping_eq (A R : SmtType) :
     SortTyping.function (.atomic A) (.atomic R) =
       .atomic (__smtx_typeof_guard A (__smtx_typeof_guard R (.FunType A R))) := by
   by_cases hA : A = .None <;> by_cases hR : R = .None <;>
@@ -271,21 +271,95 @@ private theorem dtCons_layout_matches : (c : DtCons) →
 
 end
 
+/-- Summarize a declaration already in SMT form, using the same layout as native nodes. -/
+def datatypeBlockOfSmt : SmtDatatypeDecl → DatatypeBlock
+  | .nil => ⟨.nil, {}, fun _ => true, Thunk.pure true⟩
+  | .cons s d rest => DatatypeBlock.cons s (layout d) (datatypeBlockOfSmt rest)
+where
+  layout : SmtDatatype → DatatypeLayout SmtDatatype
+    | .null => ⟨.null, fun _ => true, fun _ => false⟩
+    | .sum c rest =>
+      let a := fields c
+      let b := layout rest
+      ⟨.sum a.smt b.smt, fun full => a.check full && b.check full,
+        fun suffix => a.inhabited suffix || b.inhabited suffix⟩
+  fields : SmtDatatypeCons → DatatypeLayout SmtDatatypeCons
+    | .unit => ⟨.unit, fun _ => true, fun _ => true⟩
+    | .cons T rest => DatatypeLayout.field (.atomic T) (fields rest)
+
+private theorem smtFields_match : ∀ c,
+    LayoutMatches (datatypeBlockOfSmt.fields c) c (fun D => __smtx_dt_cons_wf_rec D c) (__smtx_dt_cons_inhabited c)
+  | .unit => ⟨rfl, fun _ _ _ => rfl, fun _ _ _ => by simp [datatypeBlockOfSmt.fields, __smtx_dt_cons_inhabited]⟩
+  | .cons T rest => fieldLayout_matches T (smtFields_match rest)
+
+private theorem smtLayout_matches : ∀ d,
+    LayoutMatches (datatypeBlockOfSmt.layout d) d (fun D => __smtx_dt_wf_rec D d) (__smtx_dt_inhabited d)
+  | .null => ⟨rfl, fun _ _ _ => rfl, fun _ _ _ => by simp [datatypeBlockOfSmt.layout, __smtx_dt_inhabited]⟩
+  | .sum c rest => by
+    have hc := smtFields_match c
+    have hr := smtLayout_matches rest
+    constructor
+    · simp [datatypeBlockOfSmt.layout, hc.translated, hr.translated]
+    · intro names D h
+      simp [datatypeBlockOfSmt.layout, hc.check_eq names D h, hr.check_eq names D h, __smtx_dt_wf_rec, native_and]
+    · intro names D h
+      simp [datatypeBlockOfSmt.layout, hc.inhabited_eq names D h, hr.inhabited_eq names D h,
+        __smtx_dt_inhabited, native_or]
+
+private theorem smtBlock_matches : ∀ D, BlockMatches (datatypeBlockOfSmt D) D
+  | .nil => by
+    exact ⟨rfl, fun _ => by simp [datatypeBlockOfSmt, __smtx_dd_has_dt, __smtx_decl_inhabited],
+      fun _ _ _ => rfl, rfl⟩
+  | .cons s d rest => blockCons_matches (smtLayout_matches d) (smtBlock_matches rest)
+
+theorem datatypeBlockOfSmt_typing (s : native_String) (D : SmtDatatypeDecl) :
+    SortTyping.datatype s (datatypeBlockOfSmt D) =
+      .atomic (native_ite (__eo_to_smt_reserved_datatype_name s) .None (.Datatype s D)) :=
+  datatype_matches _ (smtBlock_matches D)
+
+theorem datatypeBlockOfSmt_smt (D : SmtDatatypeDecl) : (datatypeBlockOfSmt D).smt = D :=
+  (smtBlock_matches D).translated
+
 theorem smtBlock_translation (d : DtDecl) : d.smtLayout.get.smt = __eo_to_smt_datatype_decl d.toEo :=
   (dtDecl_layout_matches d).translated
 
-theorem smtBlock_name_wf (d : DtDecl) (s : native_String) :
-    let b := d.smtLayout.get
+private theorem block_name_wf {b : DatatypeBlock} {D : SmtDatatypeDecl} (h : BlockMatches b D)
+    (s : native_String) :
     (b.valid.get && b.names.contains s) = __smtx_type_wf (.Datatype s b.smt) := by
-  have h := dtDecl_layout_matches d
   simp [h.translated, h.valid_eq, (h.names_eq s).1, __smtx_type_wf, __smtx_type_wf_component,
     __smtx_type_wf_rec, __smtx_inhabited_type, native_and]
-  let D := __eo_to_smt_datatype_decl d.toEo
   change (__smtx_decl_wf_rec D D && __smtx_dd_has_dt s D) =
     (__smtx_decl_inhabited s D && (__smtx_dd_has_dt s D && __smtx_decl_wf_rec D D))
   by_cases hwf : __smtx_decl_wf_rec D D = true <;> by_cases hhas : __smtx_dd_has_dt s D = true <;>
     simp [hwf, hhas]
   exact inhabited_of_decl_wf s D D hwf hhas
+
+/-- Validate a selector's range with the layout when it refers to the same block. -/
+def blockRangeWf (b : DatatypeBlock) (R : SmtType) : Bool :=
+  match R with
+  | .Datatype s D =>
+    letI : Decidable (D = b.smt) :=
+      withPtrEqDecEq withPtrEq (fun _ _ _ _ => rfl) D b.smt (fun _ => inferInstance)
+    if D = b.smt then b.valid.get && b.names.contains s else __smtx_type_wf R
+  | _ => __smtx_type_wf R
+
+private theorem blockRangeWf_eq {b : DatatypeBlock} {D : SmtDatatypeDecl} (h : BlockMatches b D)
+    (R : SmtType) : blockRangeWf b R = __smtx_type_wf R := by
+  unfold blockRangeWf
+  split <;> try rfl
+  split
+  · rename_i s D' heq
+    subst D'
+    exact block_name_wf h s
+  · rfl
+
+theorem datatypeBlockOfSmt_rangeWf (D : SmtDatatypeDecl) (R : SmtType) :
+    blockRangeWf (datatypeBlockOfSmt D) R = __smtx_type_wf R :=
+  blockRangeWf_eq (smtBlock_matches D) R
+
+theorem smtBlock_rangeWf (d : DtDecl) (R : SmtType) :
+    blockRangeWf d.smtLayout.get R = __smtx_type_wf R :=
+  blockRangeWf_eq (dtDecl_layout_matches d) R
 
 theorem datatypeTyping_eq (s : String) (d : DtDecl) :
     SortTyping.datatype (native_string_lit s) d.smtLayout.get =

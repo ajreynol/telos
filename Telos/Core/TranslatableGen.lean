@@ -17,76 +17,99 @@ set_option linter.unusedVariables false
 namespace Telos.FastTr
 
 /-- `__eo_translatable_rule_args`, over the checks of the kinds of arguments. -/
-def ruleArgsWith (termC listC typeC wf_termC wf_elemC : Term → native_Bool) (argsC : CArgList → native_Bool) :
-    CRule → CArgList → native_Bool
-  | CRule.chain_resolution, (CArgList.cons a1 (CArgList.cons a2 CArgList.nil)) => (native_and (listC a1) (listC a2))
-  | CRule.chain_resolution, args => false
-  | CRule.chain_m_resolution, (CArgList.cons a1 (CArgList.cons a2 (CArgList.cons a3 CArgList.nil))) => (native_and (termC a1) (native_and (listC a2) (listC a3)))
-  | CRule.chain_m_resolution, args => false
-  | CRule.exists_string_length, (CArgList.cons a1 (CArgList.cons a2 (CArgList.cons a3 CArgList.nil))) => (native_and (typeC a1) (native_and (termC a2) (termC a3)))
-  | CRule.exists_string_length, args => false
+def ruleArgsWith {α : Type} (combine : α → α → α) (reject : α)
+    (termC listC typeC wf_termC wf_elemC : Term → α) (argsC : CArgList → α) :
+    CRule → CArgList → α
+  | CRule.chain_resolution, (CArgList.cons a1 (CArgList.cons a2 CArgList.nil)) => (combine (listC a1) (listC a2))
+  | CRule.chain_resolution, args => reject
+  | CRule.chain_m_resolution, (CArgList.cons a1 (CArgList.cons a2 (CArgList.cons a3 CArgList.nil))) => (combine (termC a1) (combine (listC a2) (listC a3)))
+  | CRule.chain_m_resolution, args => reject
+  | CRule.exists_string_length, (CArgList.cons a1 (CArgList.cons a2 (CArgList.cons a3 CArgList.nil))) => (combine (typeC a1) (combine (termC a2) (termC a3)))
+  | CRule.exists_string_length, args => reject
   | CRule.instantiate, (CArgList.cons a1 CArgList.nil) => (listC a1)
-  | CRule.instantiate, args => false
-  | CRule.alpha_equiv, (CArgList.cons a1 (CArgList.cons a2 (CArgList.cons a3 CArgList.nil))) => (native_and (termC a1) (native_and (listC a2) (listC a3)))
-  | CRule.alpha_equiv, args => false
-  | CRule.sets_eq_singleton_emp, (CArgList.cons a1 (CArgList.cons a2 (CArgList.cons a3 CArgList.nil))) => (native_and (termC a1) (native_and (termC a2) (typeC a3)))
-  | CRule.sets_eq_singleton_emp, args => false
-  | CRule.sets_member_singleton, (CArgList.cons a1 (CArgList.cons a2 CArgList.nil)) => (native_and (termC a1) (wf_elemC a2))
-  | CRule.sets_member_singleton, args => false
-  | CRule.sets_member_emp, (CArgList.cons a1 (CArgList.cons a2 (CArgList.cons a3 CArgList.nil))) => (native_and (termC a1) (native_and (termC a2) (typeC a3)))
-  | CRule.sets_member_emp, args => false
-  | CRule.sets_inter_emp1, (CArgList.cons a1 (CArgList.cons a2 (CArgList.cons a3 CArgList.nil))) => (native_and (termC a1) (native_and (termC a2) (typeC a3)))
-  | CRule.sets_inter_emp1, args => false
-  | CRule.sets_inter_emp2, (CArgList.cons a1 (CArgList.cons a2 (CArgList.cons a3 CArgList.nil))) => (native_and (termC a1) (native_and (termC a2) (typeC a3)))
-  | CRule.sets_inter_emp2, args => false
-  | CRule.sets_minus_emp1, (CArgList.cons a1 (CArgList.cons a2 (CArgList.cons a3 CArgList.nil))) => (native_and (termC a1) (native_and (termC a2) (typeC a3)))
-  | CRule.sets_minus_emp1, args => false
-  | CRule.sets_minus_emp2, (CArgList.cons a1 (CArgList.cons a2 (CArgList.cons a3 CArgList.nil))) => (native_and (termC a1) (native_and (termC a2) (typeC a3)))
-  | CRule.sets_minus_emp2, args => false
-  | CRule.sets_union_emp1, (CArgList.cons a1 (CArgList.cons a2 (CArgList.cons a3 CArgList.nil))) => (native_and (termC a1) (native_and (termC a2) (typeC a3)))
-  | CRule.sets_union_emp1, args => false
-  | CRule.sets_union_emp2, (CArgList.cons a1 (CArgList.cons a2 (CArgList.cons a3 CArgList.nil))) => (native_and (termC a1) (native_and (termC a2) (typeC a3)))
-  | CRule.sets_union_emp2, args => false
+  | CRule.instantiate, args => reject
+  | CRule.alpha_equiv, (CArgList.cons a1 (CArgList.cons a2 (CArgList.cons a3 CArgList.nil))) => (combine (termC a1) (combine (listC a2) (listC a3)))
+  | CRule.alpha_equiv, args => reject
+  | CRule.sets_eq_singleton_emp, (CArgList.cons a1 (CArgList.cons a2 (CArgList.cons a3 CArgList.nil))) => (combine (termC a1) (combine (termC a2) (typeC a3)))
+  | CRule.sets_eq_singleton_emp, args => reject
+  | CRule.sets_member_singleton, (CArgList.cons a1 (CArgList.cons a2 CArgList.nil)) => (combine (termC a1) (wf_elemC a2))
+  | CRule.sets_member_singleton, args => reject
+  | CRule.sets_member_emp, (CArgList.cons a1 (CArgList.cons a2 (CArgList.cons a3 CArgList.nil))) => (combine (termC a1) (combine (termC a2) (typeC a3)))
+  | CRule.sets_member_emp, args => reject
+  | CRule.sets_inter_emp1, (CArgList.cons a1 (CArgList.cons a2 (CArgList.cons a3 CArgList.nil))) => (combine (termC a1) (combine (termC a2) (typeC a3)))
+  | CRule.sets_inter_emp1, args => reject
+  | CRule.sets_inter_emp2, (CArgList.cons a1 (CArgList.cons a2 (CArgList.cons a3 CArgList.nil))) => (combine (termC a1) (combine (termC a2) (typeC a3)))
+  | CRule.sets_inter_emp2, args => reject
+  | CRule.sets_minus_emp1, (CArgList.cons a1 (CArgList.cons a2 (CArgList.cons a3 CArgList.nil))) => (combine (termC a1) (combine (termC a2) (typeC a3)))
+  | CRule.sets_minus_emp1, args => reject
+  | CRule.sets_minus_emp2, (CArgList.cons a1 (CArgList.cons a2 (CArgList.cons a3 CArgList.nil))) => (combine (termC a1) (combine (termC a2) (typeC a3)))
+  | CRule.sets_minus_emp2, args => reject
+  | CRule.sets_union_emp1, (CArgList.cons a1 (CArgList.cons a2 (CArgList.cons a3 CArgList.nil))) => (combine (termC a1) (combine (termC a2) (typeC a3)))
+  | CRule.sets_union_emp1, args => reject
+  | CRule.sets_union_emp2, (CArgList.cons a1 (CArgList.cons a2 (CArgList.cons a3 CArgList.nil))) => (combine (termC a1) (combine (termC a2) (typeC a3)))
+  | CRule.sets_union_emp2, args => reject
   | CRule.sets_choose_singleton, (CArgList.cons a1 CArgList.nil) => (wf_elemC a1)
-  | CRule.sets_choose_singleton, args => false
-  | CRule.sets_minus_self, (CArgList.cons a1 (CArgList.cons a2 CArgList.nil)) => (native_and (termC a1) (typeC a2))
-  | CRule.sets_minus_self, args => false
-  | CRule.sets_is_empty_elim, (CArgList.cons a1 (CArgList.cons a2 CArgList.nil)) => (native_and (termC a1) (typeC a2))
-  | CRule.sets_is_empty_elim, args => false
-  | CRule.str_substr_empty_range, (CArgList.cons a1 (CArgList.cons a2 (CArgList.cons a3 (CArgList.cons a4 CArgList.nil)))) => (native_and (termC a1) (native_and (termC a2) (native_and (termC a3) (typeC a4))))
-  | CRule.str_substr_empty_range, args => false
-  | CRule.str_substr_empty_start, (CArgList.cons a1 (CArgList.cons a2 (CArgList.cons a3 (CArgList.cons a4 CArgList.nil)))) => (native_and (termC a1) (native_and (termC a2) (native_and (termC a3) (typeC a4))))
-  | CRule.str_substr_empty_start, args => false
-  | CRule.str_substr_empty_start_neg, (CArgList.cons a1 (CArgList.cons a2 (CArgList.cons a3 (CArgList.cons a4 CArgList.nil)))) => (native_and (termC a1) (native_and (termC a2) (native_and (termC a3) (typeC a4))))
-  | CRule.str_substr_empty_start_neg, args => false
-  | CRule.str_substr_substr_start_geq_len, (CArgList.cons a1 (CArgList.cons a2 (CArgList.cons a3 (CArgList.cons a4 (CArgList.cons a5 (CArgList.cons a6 CArgList.nil)))))) => (native_and (termC a1) (native_and (termC a2) (native_and (termC a3) (native_and (termC a4) (native_and (termC a5) (typeC a6))))))
-  | CRule.str_substr_substr_start_geq_len, args => false
-  | CRule.str_concat_unify_base, (CArgList.cons a1 (CArgList.cons a2 (CArgList.cons a3 (CArgList.cons a4 CArgList.nil)))) => (native_and (termC a1) (native_and (termC a2) (native_and (termC a3) (typeC a4))))
-  | CRule.str_concat_unify_base, args => false
-  | CRule.str_concat_unify_base_rev, (CArgList.cons a1 (CArgList.cons a2 (CArgList.cons a3 (CArgList.cons a4 CArgList.nil)))) => (native_and (termC a1) (native_and (termC a2) (native_and (termC a3) (typeC a4))))
-  | CRule.str_concat_unify_base_rev, args => false
-  | CRule.str_contains_char, (CArgList.cons a1 (CArgList.cons a2 (CArgList.cons a3 CArgList.nil))) => (native_and (termC a1) (native_and (termC a2) (typeC a3)))
-  | CRule.str_contains_char, args => false
-  | CRule.str_len_eq_zero_concat_rec, (CArgList.cons a1 (CArgList.cons a2 (CArgList.cons a3 (CArgList.cons a4 CArgList.nil)))) => (native_and (termC a1) (native_and (termC a2) (native_and (termC a3) (typeC a4))))
-  | CRule.str_len_eq_zero_concat_rec, args => false
-  | CRule.str_len_eq_zero_base, (CArgList.cons a1 (CArgList.cons a2 CArgList.nil)) => (native_and (termC a1) (typeC a2))
-  | CRule.str_len_eq_zero_base, args => false
-  | CRule.str_indexof_self, (CArgList.cons a1 (CArgList.cons a2 (CArgList.cons a3 CArgList.nil))) => (native_and (termC a1) (native_and (termC a2) (typeC a3)))
-  | CRule.str_indexof_self, args => false
-  | CRule.str_substr_char_start_eq_len, (CArgList.cons a1 (CArgList.cons a2 (CArgList.cons a3 CArgList.nil))) => (native_and (termC a1) (native_and (termC a2) (typeC a3)))
-  | CRule.str_substr_char_start_eq_len, args => false
+  | CRule.sets_choose_singleton, args => reject
+  | CRule.sets_minus_self, (CArgList.cons a1 (CArgList.cons a2 CArgList.nil)) => (combine (termC a1) (typeC a2))
+  | CRule.sets_minus_self, args => reject
+  | CRule.sets_is_empty_elim, (CArgList.cons a1 (CArgList.cons a2 CArgList.nil)) => (combine (termC a1) (typeC a2))
+  | CRule.sets_is_empty_elim, args => reject
+  | CRule.str_substr_empty_range, (CArgList.cons a1 (CArgList.cons a2 (CArgList.cons a3 (CArgList.cons a4 CArgList.nil)))) => (combine (termC a1) (combine (termC a2) (combine (termC a3) (typeC a4))))
+  | CRule.str_substr_empty_range, args => reject
+  | CRule.str_substr_empty_start, (CArgList.cons a1 (CArgList.cons a2 (CArgList.cons a3 (CArgList.cons a4 CArgList.nil)))) => (combine (termC a1) (combine (termC a2) (combine (termC a3) (typeC a4))))
+  | CRule.str_substr_empty_start, args => reject
+  | CRule.str_substr_empty_start_neg, (CArgList.cons a1 (CArgList.cons a2 (CArgList.cons a3 (CArgList.cons a4 CArgList.nil)))) => (combine (termC a1) (combine (termC a2) (combine (termC a3) (typeC a4))))
+  | CRule.str_substr_empty_start_neg, args => reject
+  | CRule.str_substr_substr_start_geq_len, (CArgList.cons a1 (CArgList.cons a2 (CArgList.cons a3 (CArgList.cons a4 (CArgList.cons a5 (CArgList.cons a6 CArgList.nil)))))) => (combine (termC a1) (combine (termC a2) (combine (termC a3) (combine (termC a4) (combine (termC a5) (typeC a6))))))
+  | CRule.str_substr_substr_start_geq_len, args => reject
+  | CRule.str_concat_unify_base, (CArgList.cons a1 (CArgList.cons a2 (CArgList.cons a3 (CArgList.cons a4 CArgList.nil)))) => (combine (termC a1) (combine (termC a2) (combine (termC a3) (typeC a4))))
+  | CRule.str_concat_unify_base, args => reject
+  | CRule.str_concat_unify_base_rev, (CArgList.cons a1 (CArgList.cons a2 (CArgList.cons a3 (CArgList.cons a4 CArgList.nil)))) => (combine (termC a1) (combine (termC a2) (combine (termC a3) (typeC a4))))
+  | CRule.str_concat_unify_base_rev, args => reject
+  | CRule.str_contains_char, (CArgList.cons a1 (CArgList.cons a2 (CArgList.cons a3 CArgList.nil))) => (combine (termC a1) (combine (termC a2) (typeC a3)))
+  | CRule.str_contains_char, args => reject
+  | CRule.str_len_eq_zero_concat_rec, (CArgList.cons a1 (CArgList.cons a2 (CArgList.cons a3 (CArgList.cons a4 CArgList.nil)))) => (combine (termC a1) (combine (termC a2) (combine (termC a3) (typeC a4))))
+  | CRule.str_len_eq_zero_concat_rec, args => reject
+  | CRule.str_len_eq_zero_base, (CArgList.cons a1 (CArgList.cons a2 CArgList.nil)) => (combine (termC a1) (typeC a2))
+  | CRule.str_len_eq_zero_base, args => reject
+  | CRule.str_indexof_self, (CArgList.cons a1 (CArgList.cons a2 (CArgList.cons a3 CArgList.nil))) => (combine (termC a1) (combine (termC a2) (typeC a3)))
+  | CRule.str_indexof_self, args => reject
+  | CRule.str_substr_char_start_eq_len, (CArgList.cons a1 (CArgList.cons a2 (CArgList.cons a3 CArgList.nil))) => (combine (termC a1) (combine (termC a2) (typeC a3)))
+  | CRule.str_substr_char_start_eq_len, args => reject
   | CRule.seq_len_unit, (CArgList.cons a1 CArgList.nil) => (wf_elemC a1)
-  | CRule.seq_len_unit, args => false
+  | CRule.seq_len_unit, args => reject
   | CRule.seq_nth_unit, (CArgList.cons a1 CArgList.nil) => (wf_elemC a1)
-  | CRule.seq_nth_unit, args => false
+  | CRule.seq_nth_unit, args => reject
   | CRule.seq_rev_unit, (CArgList.cons a1 CArgList.nil) => (wf_elemC a1)
-  | CRule.seq_rev_unit, args => false
-  | CRule.distinct_binary_elim, (CArgList.cons a1 (CArgList.cons a2 CArgList.nil)) => (native_and (wf_termC a1) (termC a2))
-  | CRule.distinct_binary_elim, args => false
+  | CRule.seq_rev_unit, args => reject
+  | CRule.distinct_binary_elim, (CArgList.cons a1 (CArgList.cons a2 CArgList.nil)) => (combine (wf_termC a1) (termC a2))
+  | CRule.distinct_binary_elim, args => reject
   | r, as => argsC as
 
 theorem ruleArgs_eq_with :
-    __eo_translatable_rule_args = ruleArgsWith __eo_translatable_term __eo_translatable_list __eo_translatable_type __eo_translatable_wf_term __eo_translatable_wf_elem __eo_translatable_args := by
+    __eo_translatable_rule_args = ruleArgsWith native_and false __eo_translatable_term __eo_translatable_list __eo_translatable_type __eo_translatable_wf_term __eo_translatable_wf_elem __eo_translatable_args := by
   funext r as; rfl
+
+/-- Changing how the checks are evaluated preserves their result. -/
+theorem ruleArgsWith_rel {α β : Type} (R : α → β → Prop)
+    {combineA : α → α → α} {combineB : β → β → β} {rejectA : α} {rejectB : β}
+    {termA listA typeA wf_termA wf_elemA : Term → α}
+    {termB listB typeB wf_termB wf_elemB : Term → β}
+    {argsA : CArgList → α} {argsB : CArgList → β}
+    (combine : ∀ {a a' b b'}, R a a' → R b b' → R (combineA a b) (combineB a' b'))
+    (reject : R rejectA rejectB)
+    (h_term : ∀ t, R (termA t) (termB t))
+    (h_list : ∀ t, R (listA t) (listB t))
+    (h_type : ∀ t, R (typeA t) (typeB t))
+    (h_wf_term : ∀ t, R (wf_termA t) (wf_termB t))
+    (h_wf_elem : ∀ t, R (wf_elemA t) (wf_elemB t))
+    (h_args : ∀ args, R (argsA args) (argsB args)) (r : CRule) (args : CArgList) :
+    R (ruleArgsWith combineA rejectA termA listA typeA wf_termA wf_elemA argsA r args)
+      (ruleArgsWith combineB rejectB termB listB typeB wf_termB wf_elemB argsB r args) := by
+  unfold ruleArgsWith
+  split <;> solve
+    | exact reject
+    | apply h_args
+    | repeat first | apply combine | apply h_term | apply h_list | apply h_type | apply h_wf_term | apply h_wf_elem
 
 end Telos.FastTr
