@@ -22,18 +22,74 @@ open SmtEval
 
 namespace Telos
 
-private def typeEqFields (A B : SmtType) : Decidable (A = B) :=
-  match A, B with
-  | .Datatype a d, .Datatype b e =>
-    letI : Decidable (a = b) :=
-      withPtrEqDecEq withPtrEq (fun _ _ _ _ => rfl) a b (fun _ => inferInstance)
-    letI : Decidable (d = e) :=
-      withPtrEqDecEq withPtrEq (fun _ _ _ _ => rfl) d e (fun _ => inferInstance)
-    decidable_of_iff (a = b ∧ d = e) (by simp)
-  | A, B => inferInstanceAs (Decidable (A = B))
+/-- Compare the code points of a CPC name directly while borrowing both lists. -/
+private def smtNameDecEq (a b : @& native_String) : Decidable (a = b) :=
+  withPtrEqDecEq withPtrEq (fun _ _ _ _ => rfl) a b fun _ =>
+    match a, b with
+    | c :: cs, d :: ds =>
+      letI := smtNameDecEq cs ds
+      decidable_of_iff (c = d ∧ cs = ds) (by simp)
+    | a, b => inferInstanceAs (Decidable (a = b))
+
+mutual
+
+/-- Type wrappers and datatype declarations often have shared children even
+when rebuilt as distinct objects. Check pointer equality at each level. -/
+private def smtTypeDecEq (A B : @& SmtType) : Decidable (A = B) :=
+  withPtrEqDecEq withPtrEq (fun _ _ _ _ => rfl) A B fun _ =>
+    match A, B with
+    | .Datatype a d, .Datatype b e =>
+      letI := smtNameDecEq a b
+      letI := smtDeclDecEq d e
+      decidable_of_iff (a = b ∧ d = e) (by simp)
+    | .TypeRef a, .TypeRef b =>
+      letI := smtNameDecEq a b
+      decidable_of_iff (a = b) (by simp)
+    | .Map a r, .Map b s | .FunType a r, .FunType b s | .DtcAppType a r, .DtcAppType b s =>
+      letI := smtTypeDecEq a b
+      letI := smtTypeDecEq r s
+      decidable_of_iff (a = b ∧ r = s) (by simp)
+    | .Seq a, .Seq b | .Set a, .Set b =>
+      letI := smtTypeDecEq a b
+      decidable_of_iff (a = b) (by simp)
+    | A, B => inferInstanceAs (Decidable (A = B))
+termination_by structural A
+
+private def smtDeclDecEq (D E : @& SmtDatatypeDecl) : Decidable (D = E) :=
+  withPtrEqDecEq withPtrEq (fun _ _ _ _ => rfl) D E fun _ =>
+    match D, E with
+    | .cons a d ds, .cons b e es =>
+      letI := smtNameDecEq a b
+      letI := smtDatatypeDecEq d e
+      letI := smtDeclDecEq ds es
+      decidable_of_iff (a = b ∧ d = e ∧ ds = es) (by simp)
+    | D, E => inferInstanceAs (Decidable (D = E))
+termination_by structural D
+
+private def smtDatatypeDecEq (D E : @& SmtDatatype) : Decidable (D = E) :=
+  withPtrEqDecEq withPtrEq (fun _ _ _ _ => rfl) D E fun _ =>
+    match D, E with
+    | .sum c d, .sum k e =>
+      letI := smtFieldsDecEq c k
+      letI := smtDatatypeDecEq d e
+      decidable_of_iff (c = k ∧ d = e) (by simp)
+    | D, E => inferInstanceAs (Decidable (D = E))
+termination_by structural D
+
+private def smtFieldsDecEq (C K : @& SmtDatatypeCons) : Decidable (C = K) :=
+  withPtrEqDecEq withPtrEq (fun _ _ _ _ => rfl) C K fun _ =>
+    match C, K with
+    | .cons a c, .cons b k =>
+      letI := smtTypeDecEq a b
+      letI := smtFieldsDecEq c k
+      decidable_of_iff (a = b ∧ c = k) (by simp)
+    | C, K => inferInstanceAs (Decidable (C = K))
+termination_by structural C
+
+end
 
 def smtTypeEq (A B : SmtType) : Bool :=
-  @decide (A = B) (withPtrEqDecEq withPtrEq (fun _ _ _ _ => rfl) A B (fun _ => typeEqFields A B))
+  @decide (A = B) (smtTypeDecEq A B)
 
 @[csimp] theorem native_Teq_csimp : @native_Teq = @smtTypeEq := by
   funext A B
