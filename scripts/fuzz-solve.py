@@ -850,11 +850,11 @@ def check_proof(ethos, cmd, path):
         subprocess.run(cmd + ["--proof-dir", str(d), str(path)], capture_output=True, text=True, timeout=120)
     except subprocess.TimeoutExpired:
         return ("missing", "timeout")
-    f = d / "proof.eo"
+    f = d / "proof.cpc"
     if not f.exists():
         return ("missing", "no proof")
     text = f.read_text().strip()
-    body = d / "body.eo"
+    body = d / "body.cpc"
     body.write_text(text[1:-1] if text.startswith("(") else text)
     try:
         e = subprocess.run([ethos, f"--include={SIGNATURE}", str(body)], capture_output=True, text=True, timeout=120)

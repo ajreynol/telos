@@ -218,14 +218,14 @@ def check_proof(ethos, cmd, path, output, tmp):
         return ("missing", "timeout")
     if r.stdout != output:
         return ("rejected", "the output differs with a proof")
-    f = d / "proof.eo"
+    f = d / "proof.cpc"
     if r.returncode != 0 or not f.exists():
         return ("missing", (r.stderr.strip().splitlines() or ["no proof"])[0])
     text = f.read_text().strip()
-    eo = d / "proof-body.eo"
-    eo.write_text(text[1:-1] if text.startswith("(") else text)
+    body = d / "proof-body.cpc"
+    body.write_text(text[1:-1] if text.startswith("(") else text)
     try:
-        e = subprocess.run([ethos, f"--include={SIGNATURE}", str(eo)], capture_output=True, text=True, timeout=300)
+        e = subprocess.run([ethos, f"--include={SIGNATURE}", str(body)], capture_output=True, text=True, timeout=300)
     except subprocess.TimeoutExpired:
         return ("rejected", "ethos timeout")
     # Ethos prints its verdict on standard output (warnings go to standard error)

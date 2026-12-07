@@ -397,7 +397,7 @@ def do_check(a):
     answers = proofs = failed = 0
     with tempfile.TemporaryDirectory() as tmp:
         scratch = Path(tmp)
-        proof_file = scratch / "proof.eo"
+        proof_file = scratch / "proof.cpc"
         for f, opts, want in rows:
             label = key(f, opts)
             args = [*shlex.split(opts), input_file(REGRESSIONS, f, scratch)]

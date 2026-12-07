@@ -62,11 +62,12 @@ and linear arithmetic's Farkas combinations, splits and cuts), and resolution
 ([`Telos/Frontend/FullProof.lean`](Telos/Frontend/FullProof.lean)).
 `python3 scripts/check-full-proofs.py FILE…` checks them with Ethos.
 
-`--proof` (or `--proof-dir DIR`, one file per query) prints CPC proofs for
-external auditing; the theorems do not rely on them. To check one with Ethos,
-drop the outer parentheses and run
-`ethos --include=.lake/packages/Cpc/install/defs/Cpc.cached.eo FILE`, or run
-`python3 scripts/check-proofs.py --fuzz 500`.
+`--proof` prints CPC proofs for external auditing. `--proof-dir DIR` saves a
+`.cpc` file per query. The correctness theorems apply independently of proof
+export. To check one with Ethos, drop the outer parentheses and run
+`ethos --include=.lake/packages/Cpc/install/defs/Cpc.cached.eo PROOF.cpc`, or run
+`python3 scripts/check-proofs.py --fuzz 500`. Ethos uses the `.eo` suffix for
+signature files.
 
 **The rewriter.** For each `(simplify t)` in an SMT-LIB script, telos prints
 the rewrite of `t`, as cvc5 does. Ported so far, in part: Booleans,

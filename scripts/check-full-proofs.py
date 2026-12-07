@@ -66,10 +66,10 @@ def check(path, ethos, timeout, tmp):
         return "other", (lines[0] if lines else "")
     if proof is None:
         return "no-proof", err
-    eo = Path(tmp) / (path.name + ".eo")
-    eo.write_text(proof)
+    proof_file = Path(tmp) / (path.name + ".cpc")
+    proof_file.write_text(proof)
     try:
-        e = subprocess.run([ethos, f"--include={SIGNATURE}", str(eo)], capture_output=True, text=True,
+        e = subprocess.run([ethos, f"--include={SIGNATURE}", str(proof_file)], capture_output=True, text=True,
                            timeout=timeout * 3)
     except subprocess.TimeoutExpired:
         return "timeout", "ethos"

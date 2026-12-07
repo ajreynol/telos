@@ -76,7 +76,7 @@ def check(ethos, script_path, tmp):
                          capture_output=True, text=True)
     if run.stderr:
         print(run.stderr, end="", file=sys.stderr)
-    proofs = sorted(proof_dir.glob("proof-*.eo"), key=lambda p: int(p.stem.split("-")[1]))
+    proofs = sorted(proof_dir.glob("proof-*.cpc"), key=lambda p: int(p.stem.split("-")[1]))
     # A supported query whose proof telos could not print (it says so on stderr).
     missing = sum(1 for line in run.stderr.splitlines() if "no proof for" in line)
     failed = []
@@ -87,9 +87,9 @@ def check(ethos, script_path, tmp):
         if not (text.startswith("(\n") and text.endswith("\n)")):
             failed.append((p, "not a parenthesized list of commands"))
             continue
-        eo = p.with_suffix(".cmds.eo")
-        eo.write_text(text[2:-2] + "\n")
-        r = subprocess.run([ethos, f"--include={SIGNATURE}", str(eo)], capture_output=True, text=True)
+        body = p.with_name(f"commands-{p.name}")
+        body.write_text(text[2:-2] + "\n")
+        r = subprocess.run([ethos, f"--include={SIGNATURE}", str(body)], capture_output=True, text=True)
         if r.returncode != 0 or r.stdout.strip().splitlines()[-1:] != ["correct"]:
             failed.append((p, (r.stdout + r.stderr).strip()))
     return len(proofs), failed, missing

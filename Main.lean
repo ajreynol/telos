@@ -25,7 +25,7 @@ checker then reports the first that differs). `-o post-asserts` and `-o theory-e
 
 For `(simplify t)`, telos prints the rewrite of `t`, as cvc5 does. With `--proof`,
 each result is followed by a CPC proof of `(= t result)` in Eunoia syntax; with
-`--proof-dir DIR`, the proof of the `i`-th query is written to `DIR/proof-i.eo`
+`--proof-dir DIR`, the proof of the `i`-th query is written to `DIR/proof-i.cpc`
 instead. A proof is a refutation of `(not (= t result))`, in parentheses as
 cvc5's `get-proof` prints it; without the outer parentheses it is a Eunoia
 file, which Ethos and the `logos` executable check. telos prints only proofs that Logos's checker accepts.
@@ -48,7 +48,7 @@ logic (`Telos/Preprocess/Options.lean`): `--simplification=none|batch`,
 output is followed by a CPC proof that the conjunction of the input assertions
 (and `true`, twice) equals that of the output assertions and definitions, with
 skolems as their CPC terms; with `--proof-dir DIR`, it is written to
-`DIR/proof.eo`. Shared terms are `define`d once. The proof is not checked by
+`DIR/proof.cpc`. Shared terms are `define`d once. The proof is not checked by
 telos unless `--check-proof` is given (by Logos's checker, which is slow on
 large proofs); Ethos checks it. The output is the same with or without a proof
 (`postAssertsFull_output`; for `simplify`, `simplify_output`).
@@ -68,7 +68,7 @@ standard error as it happens, for a run that does not end. With
 nodes, which only decides the form of what it produces (the orientation of
 equalities), so its events may differ from cvc5's. An `unsat` answer is certified: the input assertions are
 unsatisfiable (`Telos.solve_unsat_correct`); with `--proof` (or `--proof-dir
-DIR`, writing `DIR/proof.eo`), its CPC refutation of the literals follows.
+DIR`, writing `DIR/proof.cpc`), its CPC refutation of the literals follows.
 
 With `--replay TRACE`, `FILE` is cvc5's preprocessed form of a benchmark
 (`-o post-asserts`) and `TRACE` cvc5's theory events on it (`-o
@@ -204,7 +204,7 @@ def main (args : List String) : IO UInt32 := do
       match proof with
       | some (.ok text) =>
         match opts.proofDir with
-        | some d => IO.FS.createDirAll d; IO.FS.writeFile s!"{d}/proof.eo" text
+        | some d => IO.FS.createDirAll d; IO.FS.writeFile s!"{d}/proof.cpc" text
         | none => IO.print text
       | some (.error e) => IO.eprintln s!"telos: no proof: {e}"; return 1
       | none => pure ()
@@ -247,7 +247,7 @@ def main (args : List String) : IO UInt32 := do
     match ← Profile.measure "total" "proof" fun _ => r.proof with
     | some (.ok text) =>
       match opts.proofDir with
-      | some d => IO.FS.createDirAll d; IO.FS.writeFile s!"{d}/proof.eo" text
+      | some d => IO.FS.createDirAll d; IO.FS.writeFile s!"{d}/proof.cpc" text
       | none => IO.print text
     | some (.error e) => IO.eprintln s!"telos: no proof: {e}"; status := 1
     | none => pure ()
@@ -266,7 +266,7 @@ def main (args : List String) : IO UInt32 := do
     match r.proof with
     | some (.ok text) =>
       match opts.proofDir with
-      | some d => IO.FS.writeFile s!"{d}/proof-{i}.eo" text
+      | some d => IO.FS.writeFile s!"{d}/proof-{i}.cpc" text
       | none => IO.print text
     | some (.error e) =>
       IO.eprintln s!"telos: no proof for {q.source}: {e}"
