@@ -16,10 +16,9 @@ third round (`incrementTriggers`); every active trigger adds its instances,
 once a round. A trigger first purifies its ground terms that the equality
 engine does not have (`QUANTIFIERS_GT_PURIFY`).
 
-Not ported yet: user patterns, the regeneration of multi-triggers with their
-relational and arithmetic triggers, the
-candidate generators of datatypes (selectors, constructors of a datatype with
-one constructor), terms for a type when there is no candidate.
+Not ported yet: the regeneration of multi-triggers with their relational and
+arithmetic triggers, the candidate generator of selectors (shared selectors),
+terms for a type when there is no candidate.
 -/
 
 namespace Telos.Solver.Quant
@@ -102,6 +101,11 @@ def cgReset (k : CGKind) (eqc : Option Node) : GM CGState := do
         if (tat.find? c.lt e).isSome then return { mode := .eqc, list := c.members (c.rep e) }
         return {}
       return { mode := .ident, eqc := some e }
+  | .consExpand .. =>
+    -- (none at the top level: `consExpandTriggers` is off)
+    match eqc with
+    | none => return {}
+    | some e => return { mode := .ident, eqc := some e }
   | .litDeq .. => return { list := c.members Node.mkFalse }
   | .all _ => return { list := c.reps.get, firstTime := true }
 
@@ -131,6 +135,15 @@ partial def cgNext (k : CGKind) : StateT CGState GM (Option Node) := do
       if ← (isLegalOp op e : GM _) then return some e
       return none
     | .none => return none
+  | .consExpand op T =>
+    -- `CandidateGeneratorConsExpand::getNextCandidate`: the class itself, if
+    -- active (any operator), expanded unless it is an application of `op`
+    if st.mode != .ident then return none
+    let some e := st.eqc | return none
+    set { st with eqc := none }
+    if !(← (isLegal e : GM _)) then return none
+    if (← (tdb (getMatchOperator e) : GM _)) == some op then return some e
+    return some (DT.getInstCons e T 0)
   | .litDeq kd typ =>
     if st.idx ≥ st.list.size then return none
     let n := st.list[st.idx]!

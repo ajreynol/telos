@@ -1,4 +1,5 @@
 import Telos.Solver.Theory.QuantState
+import Telos.Solver.Theory.DtType
 import Telos.Solver.Rand
 
 /-!
@@ -376,11 +377,14 @@ def isSimpleTrigger (n : Node) : SelM Bool := do
 /-! ## Match generators -/
 
 /-- A candidate generator (`candidate_generator.cpp`): of the terms of an
-operator (`QE`), with the classes excluded; of the disequalities (`litDeq`:
-the equalities in the class of `false`, of the type of `typ`); of the classes
-of a type (`all`). -/
+operator (`QE`), with the classes excluded; of the constructor applications of
+a datatype `T` with one constructor (`consExpand`: the class's representative
+`r`, as `C(sel₁(r), …, selₙ(r))` unless it is an application of `C`); of the
+disequalities (`litDeq`: the equalities in the class of `false`, of the type of
+`typ`); of the classes of a type (`all`). -/
 inductive CGKind where
   | qe (op : Node) (exclude : Array Node)
+  | consExpand (op : Node) (T : TypeNode)
   | litDeq (k : Kind) (typ : Option TypeNode)
   | all (typ : Option TypeNode)
   deriving Inhabited
@@ -511,6 +515,14 @@ def newGen (g : Gen) : TBM Nat := modifyGet fun gs => (gs.size, gs.push g)
 /-- `getInstMatchGenerator` (no purified or relational generators). -/
 def mkGen (pat : Node) : TBM Nat := newGen { pattern := some pat, matchPattern := some pat }
 
+/-- The type of a constructor application whose datatype has one constructor,
+for which `InstMatchGenerator::initialize` uses `CandidateGeneratorConsExpand`. -/
+def consExpandType? (mp : Node) : Option TypeNode :=
+  if mp.getKind != .APPLY_CONSTRUCTOR then none else
+  match mp.typeHint with
+  | some T => if DT.numConstructors T == 1 then some T else none
+  | none => none
+
 /-- `InstMatchGenerator::initialize`: the generator's match pattern, its
 children and its candidate generator; its children are added to `gens`. -/
 def initGen (g : Nat) (gens : Array Nat) : TBM (Array Nat) := do
@@ -557,7 +569,9 @@ def initGen (g : Nat) (gens : Array Nat) : TBM (Array Nat) := do
   let mut cg : Option CGKind := none
   if isAtomicTriggerKind mp.getKind then
     if let some op := op then
-      if pattern.getKind == .NOT && pattern.getChildren[0]!.getKind == .EQUAL then
+      -- (a datatype with one constructor: `CandidateGeneratorConsExpand`)
+      if let some T := consExpandType? mp then cg := some (.consExpand op T)
+      else if pattern.getKind == .NOT && pattern.getChildren[0]!.getKind == .EQUAL then
         cg := some (.qe op (eqRel.toList.toArray))
         eqRel := none
       else cg := some (.qe op #[])
