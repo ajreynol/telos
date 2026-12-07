@@ -316,6 +316,33 @@ def __iota_rec : Term -> Term -> Term
   | (Term.Apply (Term.Apply (Term.UOp UserOp._at__at_TypedList_cons) (Term.Numeral 0)) ns), n => (__eo_mk_apply (Term.Apply (Term.UOp UserOp._at__at_TypedList_cons) n) (__iota_rec ns (__eo_add n (Term.Numeral 1))))
   | _, _ => Term.Stuck
 
+def __to_clause : Term -> Term
+  | Term.Stuck  => Term.Stuck
+  | (Term.Apply (Term.Apply (Term.UOp UserOp.or) F1) F2) => (Term.Apply (Term.Apply (Term.UOp UserOp.or) F1) F2)
+  | (Term.Boolean false) => (Term.Boolean false)
+  | F1 => (Term.Apply (Term.Apply (Term.UOp UserOp.or) F1) (Term.Boolean false))
+
+def __from_clause : Term -> Term
+  | Term.Stuck  => Term.Stuck
+  | (Term.Apply (Term.Apply (Term.UOp UserOp.or) F1) F2) => (__eo_ite (__eo_eq F2 (Term.Boolean false)) F1 (Term.Apply (Term.Apply (Term.UOp UserOp.or) F1) F2))
+  | F1 => F1
+
+def __eo_prog_resolution : Term -> Term -> Proof -> Proof -> Term
+  | Term.Stuck , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _  => Term.Stuck
+  | pol, L, (Proof.pf C1), (Proof.pf C2) =>
+    let _v0 := (Term.Apply (Term.UOp UserOp.not) L)
+    let _v1 := (__eo_ite pol _v0 L)
+    let _v2 := (__to_clause C2)
+    let _v3 := (__eo_ite pol L _v0)
+    let _v4 := (__to_clause C1)
+    (__from_clause (__eo_list_concat (Term.UOp UserOp.or) (__eo_ite (__eo_eq _v3 _v4) (Term.Boolean false) (__eo_list_erase (Term.UOp UserOp.or) _v4 _v3)) (__eo_ite (__eo_eq _v1 _v2) (Term.Boolean false) (__eo_list_erase (Term.UOp UserOp.or) _v2 _v1))))
+  | _, _, _, _ => Term.Stuck
+
+def __eo_prog_factoring : Proof -> Term
+  | (Proof.pf C) => (__from_clause (__eo_list_setof (Term.UOp UserOp.or) C))
+  | _ => Term.Stuck
+
 def __seq_empty : Term -> Term
   | Term.Stuck  => Term.Stuck
   | (Term.Apply (Term.UOp UserOp.Seq) (Term.UOp UserOp.Char)) => (Term.String [])

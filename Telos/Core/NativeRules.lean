@@ -258,6 +258,12 @@ def step (s : CState) (r : CRule) (args : CArgList) (ps : CIndexList) :
   | .cong, .cons t .nil, ps => ⟨cong t (facts s ps), by rw [cong_eq, facts_eq]; rfl⟩
   | .nary_cong, .cons t .nil, ps => ⟨nary t (conjunction (facts s ps)), by rw [nary_eq, facts_eq]; rfl⟩
   | .pairwise_cong, .cons t .nil, ps => ⟨pairwise t (conjunction (facts s ps)), by rw [pairwise_eq, facts_eq]; rfl⟩
+  | .resolution, .cons pol (.cons pivot .nil), .cons i (.cons j .nil) =>
+    ⟨NativeStrings.__eo_prog_resolution pol pivot (.pf (factAt s i)) (.pf (factAt s j)), by
+      rw [NativeStrings.resolution_eq, factAt_eq, factAt_eq]; rfl⟩
+  | .factoring, .nil, .cons i .nil =>
+    ⟨NativeStrings.__eo_prog_factoring (.pf (factAt s i)), by
+      rw [NativeStrings.factoring_eq, factAt_eq]; rfl⟩
   | .evaluate, .cons t .nil, .nil =>
     let ⟨v, hv⟩ := NativeEval.step t
     ⟨v, by rw [hv]; rfl⟩

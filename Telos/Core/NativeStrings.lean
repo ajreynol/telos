@@ -1,6 +1,6 @@
 import Telos.Core.NativeStringsGen
 
-/-! Equivalence of the executable string and ACI rules and the CPC specification. -/
+/-! Equivalence of the executable string, ACI, and clause rules and the CPC specification. -/
 
 open Eo SmtEval
 
@@ -383,6 +383,23 @@ theorem aciNorm_eq (a : Term) :
   (try split) <;>
   (try split) <;> simp_all (config := { zetaDelta := true }) <;>
   first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl)
+
+@[local simp] private theorem toClause_eq (t : Term) : __to_clause t = Eo.__to_clause t := rfl
+
+@[local simp] private theorem __eo_ite_same (c t e : Term) :
+    __eo_ite c t e = Eo.__eo_ite c t e := rfl
+
+@[local simp] private theorem fromClause_eq (t : Term) : __from_clause t = Eo.__from_clause t := by
+  rw [__from_clause.eq_def, Eo.__from_clause.eq_def]
+  split <;> split <;> simp_all
+
+theorem resolution_eq (pol pivot : Term) (p q : Proof) :
+    __eo_prog_resolution pol pivot p q = Eo.__eo_prog_resolution pol pivot p q := by
+  rw [__eo_prog_resolution.eq_def, Eo.__eo_prog_resolution.eq_def]
+  split <;> split <;> simp_all (config := { zetaDelta := true })
+
+theorem factoring_eq (p : Proof) : __eo_prog_factoring p = Eo.__eo_prog_factoring p := by
+  cases p <;> simp [__eo_prog_factoring, Eo.__eo_prog_factoring]
 
 theorem indexofContainsConcatPre_eq (a b c d : Term) :
     __eo_prog_str_indexof_contains_concat_pre a b c d =
