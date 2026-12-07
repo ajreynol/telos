@@ -1,11 +1,30 @@
 import Telos.Core.CheckType
+import Telos.Core.NativeAndElim
 import Telos.Core.NativeRules
 
-/-! Run Logos's commands with one cache for their Eunoia type checks. -/
+/-! Run Logos's commands with shared caches for types and conjunction views. -/
 
 open Eo
 
 namespace Telos.FastCheck
+
+structure Cache where
+  types : CheckType.Cache := {}
+  conjuncts : NativeAndElim.Cache := {}
+
+private def isBool (t : Term) : StateM Cache { b : Term // b = __eo_is_bool_type t } :=
+  fun ⟨types, conjuncts⟩ =>
+    let (b, types) := (CheckType.isBool t).run types
+    (b, ⟨types, conjuncts⟩)
+
+private def step (s : CState) (r : CRule) (args : CArgList) (ps : CIndexList) :
+    StateM Cache { result : Term // result = __eo_cmd_step_proven s r args ps } :=
+  match r, args, ps with
+  | .and_elim, .cons (.Numeral (.ofNat i)) .nil, .cons j .nil =>
+    fun ⟨types, conjuncts⟩ =>
+      let (⟨result, h⟩, conjuncts) := (NativeAndElim.get (NativeRules.factAt s j) i).run conjuncts
+      (⟨result, by rw [h, NativeRules.factAt_eq]; rfl⟩, ⟨types, conjuncts⟩)
+  | r, args, ps => pure (NativeRules.step s r args ps)
 
 private def closed : CState → Bool
   | .cons (.assume_push _) _ => false
@@ -29,12 +48,12 @@ private theorem pushFact_eq (b t : Term) (s : CState) :
     pushFact b t s = __eo_push_proven_check b t s := rfl
 
 private def pushProven (t : Term) (s : CState) :
-    StateM CheckType.Cache { st : CState // st = __eo_push_proven t s } := do
-  let ⟨b, hb⟩ ← CheckType.isBool t
+    StateM Cache { st : CState // st = __eo_push_proven t s } := do
+  let ⟨b, hb⟩ ← isBool t
   return ⟨pushFact b t s, by rw [hb, pushFact_eq]; rfl⟩
 
 private def stepPop (s cursor : CState) (r : CRule) (args : CArgList) (ps : CIndexList) :
-    StateM CheckType.Cache { st : CState // st = __eo_invoke_cmd_step_pop s cursor r args ps } := do
+    StateM Cache { st : CState // st = __eo_invoke_cmd_step_pop s cursor r args ps } := do
   match hc : cursor with
   | .cons (.assume_push a) rest =>
     let ⟨f, hf⟩ := NativeRules.stepPop s r args a ps
@@ -43,38 +62,38 @@ private def stepPop (s cursor : CState) (r : CRule) (args : CArgList) (ps : CInd
   | .cons (.assume _) rest | .cons (.proven _) rest =>
     have h : __eo_invoke_cmd_step_pop s rest r args ps = __eo_invoke_cmd_step_pop s cursor r args ps := by
       rw [hc]; rfl
-    cast (congrArg (fun v => StateM CheckType.Cache { st : CState // st = v }) h) (stepPop s rest r args ps)
+    cast (congrArg (fun v => StateM Cache { st : CState // st = v }) h) (stepPop s rest r args ps)
   | .nil | .Stuck => return ⟨.Stuck, by rw [hc]; rfl⟩
 
-/-- Invoke one command, reusing the types computed by earlier commands. -/
+/-- Invoke one command, reusing types and conjunction views from earlier commands. -/
 def invoke (s : CState) (cmd : CCmd) :
-    StateM CheckType.Cache { st : CState // st = __eo_invoke_cmd s cmd } := do
+    StateM Cache { st : CState // st = __eo_invoke_cmd s cmd } := do
   if h : (s matches .Stuck) then
     return ⟨.Stuck, by cases s <;> simp_all [__eo_invoke_cmd]⟩
   else
     match c : cmd with
     | .step r args ps =>
-      let ⟨f, hf⟩ := NativeRules.step s r args ps
+      let ⟨f, hf⟩ ← step s r args ps
       let ⟨st, hs⟩ ← pushProven f s
       return ⟨st, by rw [c, hs, hf]; cases s <;> simp_all [__eo_invoke_cmd]⟩
     | .step_pop r args ps =>
       let ⟨st, hs⟩ ← stepPop s s r args ps
       return ⟨st, by rw [c, hs]; cases s <;> simp_all [__eo_invoke_cmd]⟩
     | .assume_push t =>
-      let ⟨b, hb⟩ ← CheckType.isBool t
+      let ⟨b, hb⟩ ← isBool t
       return ⟨__eo_push_assume_check (__eo_and b (__eo_is_closed t)) t s, by
         rw [c, hb]; cases s <;> simp_all [__eo_invoke_cmd]⟩
     | .check_proven _ => return ⟨__eo_invoke_cmd s cmd, rfl⟩
 
 private def run (s : CState) (cmds : CCmdList) :
-    StateM CheckType.Cache { st : CState // st = __eo_invoke_cmd_list s cmds } := do
+    StateM Cache { st : CState // st = __eo_invoke_cmd_list s cmds } := do
   match hCmds : cmds with
   | .nil => return ⟨s, by rw [hCmds]; rfl⟩
   | .cons cmd rest =>
     let ⟨st, h⟩ ← invoke s cmd
     have hRun : __eo_invoke_cmd_list st rest = __eo_invoke_cmd_list s cmds := by
       rw [hCmds, __eo_invoke_cmd_list, h]
-    cast (congrArg (fun v => StateM CheckType.Cache { out : CState // out = v }) hRun) (run st rest)
+    cast (congrArg (fun v => StateM Cache { out : CState // out = v }) hRun) (run st rest)
 
 def runFromEmpty (cmds : CCmdList) : CState := ((run .nil cmds).run' {}).1
 

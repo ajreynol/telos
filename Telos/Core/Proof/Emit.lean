@@ -335,13 +335,13 @@ def checkProof (steps : Array Step) (goal : Term) : Except String (Array Term) :
   if !decide (CmdListTranslationOk cmds) then
     throw "the proof does not meet Logos's translation side conditions"
   let mut S := CState.nil
-  let mut types : CheckType.Cache := {}
+  let mut cache : FastCheck.Cache := {}
   let mut facts := #[]
   for (c, i) in cmdList.zipIdx do
-    let (st, types') := Profile.time "proof: replay" (fun _ => lastRuleName (.cons c .nil)) fun _ =>
-      (FastCheck.invoke S c).run types
+    let (st, cache') := Profile.time "proof: replay" (fun _ => lastRuleName (.cons c .nil)) fun _ =>
+      (FastCheck.invoke S c).run cache
     S := st.1
-    types := types'
+    cache := cache'
     if let .Stuck := S then
       throw s!"step {i} ({ruleName ((steps[i]?.map (·.rule)).getD .refl)}) is rejected by the checker"
     facts := facts.push (__eo_state_proven_nth S 0)
