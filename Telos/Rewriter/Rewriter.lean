@@ -138,8 +138,8 @@ preprocessor's), from the first to the last, or with `reverse` from the last to
 the first. -/
 def rewriteChildren {m : Type → Type} [Monad m] (f : (c : Node) → m (Rw c)) (n : Node)
     (reverse : Bool := false) : m (Rw n) :=
-  match n with
-  | original@(.app op cs) =>
+  match hn : n with
+  | .app op cs =>
     if hop : op.eoShape.isChildCongruent then
       let typed := op.childrenTypedOfParent = true ∨ Profile.time "types"
         (fun _ => "driver: children well typed") (fun _ => decide (∀ c ∈ cs.toList, c.WellTyped)) = true
@@ -147,19 +147,25 @@ def rewriteChildren {m : Type → Type} [Monad m] (f : (c : Node) → m (Rw c)) 
         let ⟨rs, hrs⟩ ← if reverse then mapChildrenRev f cs.toList else mapChildren f cs.toList
         let hwt' : op.childrenTypedOfParent = true ∨ ∀ c ∈ cs.toList, c.WellTyped :=
           hwt.imp (fun h => h) of_decide_eq_true
-        let r := Rw.congrList op cs rs hrs hop hwt'
         -- Keep the original DAG node when the children have the same result.
         -- The congruence certificate still records their intermediate steps.
-        return if h : r.1 = original then ⟨original, h ▸ r.2⟩ else r
+        return Rw.congrList op cs rs hrs hop hwt' (original := some ⟨n, hn⟩)
       else return .id _
     else
-      match op, cs with
+      match hop' : op, hcs : cs with
       | .kind k, ⟨vs :: body :: pats⟩ =>
         if hq : Profile.time "types" (fun _ => "driver: quantifier body well typed")
             (fun _ => decide (k.isQuantifier = true ∧ body.WellTyped)) = true then do
           let b ← f body
           have hq := of_decide_eq_true hq
-          return ⟨.app (.kind k) ⟨vs :: b.1 :: pats⟩, .congrBody hq.1 hq.2 b.2 (.refl _)⟩
+          if h : b.1 = body then
+            have hn' : n = .app (.kind k) ⟨vs :: body :: pats⟩ := by
+              simpa only [hop', hcs] using hn
+            let tail := cast (congrArg (fun src => Certified src n) hn') (.refl n)
+            let cert := cast (congrArg (Certified body) h) b.2
+            return ⟨n, .congrBody hq.1 hq.2 cert tail⟩
+          let result := Node.app (.kind k) ⟨vs :: b.1 :: pats⟩
+          return ⟨result, .congrBody hq.1 hq.2 b.2 (.refl result)⟩
         else return .id _
       | _, _ => return .id _
   | _ => return .id _

@@ -123,6 +123,20 @@ def Certified.trans {a b c : Node} : Certified a b → Certified b c → Certifi
   | .andElim j hj c rest, h₂ => .andElim j hj c (rest.trans h₂)
   | .ofEq c rest, h₂ => .ofEq c (rest.trans h₂)
 
+private theorem Certified.trans_refl {a b : Node} (h : Certified a b) :
+    h.trans (.refl b) = h := by
+  induction h <;> simp_all only [Certified.trans]
+
+/-- Appending reflexivity can reuse the whole certificate, including its nodes. -/
+private def Certified.transFast {a b c : Node} (h₁ : Certified a b) :
+    Certified b c → Certified a c
+  | .refl _ => h₁
+  | h₂ => h₁.trans h₂
+
+@[csimp] theorem Certified.trans_csimp : @Certified.trans = @Certified.transFast := by
+  funext a b c h₁ h₂
+  cases h₂ <;> simp only [Certified.transFast, Certified.trans_refl]
+
 /-- A certified rewrite of `n`: the result, and how it was obtained. -/
 abbrev Rw (n : Node) := (m : Node) × Certified n m
 
@@ -157,29 +171,50 @@ def congr (op : Op) (cs : Array Node) (f : (c : Node) → Rw c)
         simp only [ds, Array.getElem_map]; exact (congrArg (fun x => x.2.1) h).symm
       cast (by rw [e₁, e₂]) cert) (.refl _)⟩
 
-/-- `congr` with the rewrites of the children given in order, as a list. -/
+private def sameChildResults (rs : List ((c : Node) × Rw c)) :
+    Decidable (rs.map (·.1) = rs.map (·.2.1)) :=
+  match rs with
+  | [] => isTrue rfl
+  | ⟨c, r⟩ :: rs =>
+    letI := sameChildResults rs
+    decidable_of_iff (c = r.1 ∧ rs.map (·.1) = rs.map (·.2.1)) (by simp)
+
+/-- `congr` with the rewrites of the children given in order, as a list.
+Reuse a supplied application if the child results match its children. -/
 def congrList (op : Op) (cs : Array Node) (rs : List ((c : Node) × Rw c))
     (hrs : rs.map (·.1) = cs.toList) (hop : op.eoShape.isChildCongruent = true)
-    (hwt : op.childrenTypedOfParent = true ∨ ∀ c ∈ cs.toList, c.WellTyped) :
-    Rw (.app op cs) :=
-  let ds : Array Node := (rs.map (·.2.1)).toArray
-  have hlen : rs.length = cs.size := by
-    have := congrArg List.length hrs; simpa using this
-  have hsize : cs.size = ds.size := by simp [ds, hlen]
-  ⟨.app op ds, .congr hsize hop hwt (fun i hi =>
-    have hr : i < rs.length := by omega
-    have e₀ : rs[i].1 = cs[i] := by
-      have := congrArg (·[i]?) hrs
-      simp only [List.getElem?_map, List.getElem?_eq_getElem hr, Option.map_some,
-        Array.getElem?_toList] at this
-      rw [Array.getElem?_eq_getElem hi] at this
-      exact Option.some.inj this
-    have e₃ : rs[i].2.1 = ds[i]'(hsize ▸ hi) := by simp [ds]
-    match h : rs[i] with
-    | ⟨c, m, cert⟩ =>
-      have e₁ : c = cs[i] := by rw [h] at e₀; exact e₀
-      have e₂ : m = ds[i]'(hsize ▸ hi) := by rw [h] at e₃; exact e₃
-      cast (by rw [e₁, e₂]) cert) (.refl _)⟩
+    (hwt : op.childrenTypedOfParent = true ∨ ∀ c ∈ cs.toList, c.WellTyped)
+    (original : Option {n : Node // n = .app op cs} := none) : Rw (.app op cs) :=
+  let build (ds : Array Node) (hds : ds = (rs.map (·.2.1)).toArray)
+      (target : Node) (ht : target = .app op ds) : Rw (.app op cs) :=
+    have hlen : rs.length = cs.size := by
+      have := congrArg List.length hrs; simpa using this
+    have hsize : cs.size = ds.size := by simp [hds, hlen]
+    let tail := cast (congrArg (fun src => Certified src target) ht) (.refl target)
+    ⟨target, .congr hsize hop hwt (fun i hi =>
+      have hr : i < rs.length := by omega
+      have e₀ : rs[i].1 = cs[i] := by
+        have := congrArg (·[i]?) hrs
+        simp only [List.getElem?_map, List.getElem?_eq_getElem hr, Option.map_some,
+          Array.getElem?_toList] at this
+        rw [Array.getElem?_eq_getElem hi] at this
+        exact Option.some.inj this
+      have e₃ : rs[i].2.1 = ds[i]'(hsize ▸ hi) := by simp [hds]
+      match h : rs[i] with
+      | ⟨c, m, cert⟩ =>
+        have e₁ : c = cs[i] := by rw [h] at e₀; exact e₀
+        have e₂ : m = ds[i]'(hsize ▸ hi) := by rw [h] at e₃; exact e₃
+        cast (by rw [e₁, e₂]) cert) tail⟩
+  let rebuild (_ : Unit) :=
+    let ds := (rs.map (·.2.1)).toArray
+    build ds rfl (.app op ds) rfl
+  match original with
+  | none => rebuild ()
+  | some ⟨original, ho⟩ =>
+    letI := sameChildResults rs
+    if same : rs.map (·.1) = rs.map (·.2.1) then
+      build cs (by rw [← same, hrs]) original ho
+    else rebuild ()
 
 end Rw
 
