@@ -71,7 +71,11 @@ rewrite or differ from cvc5, but not return a non-equivalent node:
 The theorem is about `Node`s. The following turn text into nodes and nodes into
 text, and are not covered by it:
 
-- the SMT-LIB front end (`Telos/Frontend/Simplify.lean`) and Logos's parser, which is
+- the SMT-LIB front end (`Telos/Frontend/Script.lean`, `Simplify.lean`), its reader
+  of terms (`Telos/Frontend/Elab.lean`, with the table of CPC's symbols
+  `SmtOpsGen.lean`, generated from Logos's parser by `scripts/gen-smt-ops.py`),
+  and Logos's parser, which reads the scripts that reader does not (`--reader=logos`
+  reads all through it, `--reader=compare` checks that the two agree). Both are
   unverified. A parsing bug can make telos rewrite a different term than the one
   written; the result is still equivalent to the term telos read.
 - proof output (`Telos/Core/Proof/`, `Telos/Core/RuleNames.lean`,

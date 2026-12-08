@@ -4,6 +4,8 @@ import Telos.Core.Node.Print
 import Telos.Core.Node.Key
 import Telos.Core.Proof.Eunoia
 import Telos.Core.Node.SmtTypeFast
+import Telos.Frontend.Elab
+import Telos.Core.Profile
 
 /-!
 # SMT-LIB scripts
@@ -12,13 +14,18 @@ Reads an SMT-LIB script of declarations, `(simplify t)` and `(assert t)` command
 as cvc5 accepts. `Telos/Frontend/Simplify.lean` rewrites each simplified `t`;
 `Telos/Frontend/PostAsserts.lean` preprocesses the assertions.
 
-Terms are read by Logos's parser, so they mean exactly what they mean in a CPC
-proof. The script is rewritten into a Eunoia input that Logos's parser accepts:
-declarations are kept, and `(simplify t)` becomes the assumption
-`(assume @sN (= t t))`, from which `t` is taken back. Logos numbers declared
-constants and sorts (`UConst i`, `USort i`) in declaration order; the front end
-replays that numbering to map constants back to their names, so that they become
-`Node.var`s (which `Node.toEo` numbers by name, `constId`).
+Terms are read into nodes directly (`Telos/Frontend/Elab.lean`, `Reader.direct`),
+as Logos's parser reads them: the symbols of CPC are those of its table, so a
+term means what it means in a CPC proof. A script that reader does not read (a
+parametric datatype or sort) is read through Logos's parser, as
+`--reader=logos` reads every script, and `--reader=compare` checks that the two
+read each term alike. Through Logos's parser, the script is rewritten into a
+Eunoia input that it accepts: declarations are kept, and `(simplify t)` becomes
+the assumption `(assume @sN (= t t))`, from which `t` is taken back. Logos
+numbers declared constants and sorts (`UConst i`, `USort i`) in declaration
+order; the front end replays that numbering to map constants back to their
+names, so that they become `Node.var`s (which `Node.toEo` numbers by name,
+`constId`).
 
 Supported commands: `declare-const`, `declare-fun`, `declare-sort`,
 `declare-datatypes` and `declare-datatype`, `define-fun`, `simplify`, `assert`,
@@ -963,12 +970,57 @@ partial def hasFnValue (macros : List String) : Sexp → Bool
   | .expr (.atom _ :: args) => args.any (hasFnValue macros)
   | .expr xs => xs.any (hasFnValue macros)
 
+/-- How the terms of a script are read into nodes. -/
+inductive Reader where
+  /-- By Logos's parser, then `Node.ofEo`. -/
+  | logos
+  /-- Directly (`Elab.lean`); a script it does not read, through Logos's parser. -/
+  | direct
+  /-- Both, failing on the first term they read differently. -/
+  | compare
+  deriving BEq, Inhabited
+
+/-- The smallest subterms where two nodes differ. -/
+partial def firstDiff (a b : Node) : Node × Node :=
+  match a, b with
+  | .app f cs, .app g ds =>
+    if f == g && cs.size == ds.size then
+      match (cs.zip ds).find? (fun (c, d) => c != d) with
+      | some (c, d) => firstDiff c d
+      | none => (a, b)
+    else
+      match f, g with
+      | .node _ x, .node _ y => if x != y then firstDiff x y else (a, b)
+      | _, _ => (a, b)
+  | _, _ => (a, b)
+
+/-- The first item read differently by the two readers, as an error. -/
+def compareReads (items : Array (ItemKind × String)) (old new : Array (Except String Node)) :
+    Except String Unit := do
+  for i in [0:items.size] do
+    let src := (items[i]!).2
+    let src := if src.length ≤ 200 then src else (src.take 200).toString ++ "…"
+    match old[i]?, new[i]? with
+    | some (.ok a), some (.ok b) =>
+      if a != b then
+        let (x, y) := firstDiff a b
+        let shw (n : Node) : String := ((toString (repr n)).take 1500).toString
+        throw s!"reader mismatch on item {i} ({src}):\n logos:  {a}\n direct: {b}\n at logos:  {shw x}\n at direct: {shw y}"
+    | some (.error _), some (.error _) => pure ()
+    | some (.ok a), some (.error e) =>
+      throw s!"reader mismatch on item {i} ({src}): logos reads {a}, direct fails: {e}"
+    | some (.error e), some (.ok b) =>
+      throw s!"reader mismatch on item {i} ({src}): direct reads {b}, logos fails: {e}"
+    | _, _ => throw s!"reader mismatch: item {i} ({src}) is missing"
+
 /-- Read a script. Numerals in positions of type `Real` are reals
 (`cvc5Numerals`). With `cvc5Output`, the script is cvc5's output (its
 preprocessed assertions, a replayed trace), whose constants are read as cvc5
 prints them. -/
-def readScript (input : String) (cvc5Output : Bool := false) : Except String Script := do
-  let ss := desugar (← Sexp.Parser.manySexps!.run input)
+def readScript (input : String) (cvc5Output : Bool := false) (reader : Reader := .direct) :
+    Except String Script := do
+  let ss ← Profile.time "frontend" (fun _ => "read s-expressions") fun _ => Sexp.Parser.manySexps!.run input
+  let ss := Profile.time "frontend" (fun _ => "desugar") fun _ => desugar ss
   let mut decls := #[]
   let mut eunoia : Array Sexp := #[]
   let mut consts : Array String := #[]
@@ -989,6 +1041,8 @@ def readScript (input : String) (cvc5Output : Bool := false) : Except String Scr
   -- the arithmetic types of the symbols (of the return types of functions)
   let mut numEnv : NumEnv := {}
   let mut annots : Array Annot := #[]
+  -- the inputs of the direct reader: the declarations, and the items' terms
+  let mut direct : Array Elab.Input := #[]
   let macros := ss.filterMap fun
     | .expr [.atom "define-fun", .atom f, .expr (_ :: _), _, _] => some f
     | _ => none
@@ -1049,6 +1103,7 @@ def readScript (input : String) (cvc5Output : Bool := false) : Except String Scr
           let src := t.serialize
           let t := cvc5Numerals numEnv cvc5Output false (bvNumerals t)
           eunoia := eunoia.push (scriptQuery items.size t)
+          direct := direct.push (.term t)
           is := is ++ [items.size]
           items := items.push (.value, src)
         cmds := cmds.push (.inr (false, is))
@@ -1057,6 +1112,7 @@ def readScript (input : String) (cvc5Output : Bool := false) : Except String Scr
         -- script declared, as Logos's parser reads it then: its constants are
         -- numbered with the others (`constName`)
         let isSort := ty == .atom "Type" && !sorts.contains "Type"
+        direct := direct.push (.cmd s)
         if isSort then sorts := sorts.push x else consts := consts.push x
         decls := decls.push s.serialize
         eunoia := eunoia.push s
@@ -1066,6 +1122,7 @@ def readScript (input : String) (cvc5Output : Bool := false) : Except String Scr
           items := items.push (.decl, x)
       | .expr [.atom "declare-fun", .atom x, .expr args, ret] =>
         consts := consts.push x
+        direct := direct.push (.cmd s)
         -- Eunoia has no `declare-fun`; a function is a constant of arrow type.
         let ty := if args.isEmpty then ret else .expr (.atom "->" :: args ++ [ret])
         decls := decls.push (Sexp.expr [.atom "declare-const", .atom x, ty]).serialize
@@ -1074,12 +1131,14 @@ def readScript (input : String) (cvc5Output : Bool := false) : Except String Scr
         eunoia := eunoia.push (scriptQuery items.size (.atom (Eunoia.symbol x)))
         items := items.push (.decl, x)
       | .expr [.atom "declare-sort", .atom x, _] =>
+        direct := direct.push (.cmd s)
         sorts := sorts.push x
         decls := decls.push s.serialize
         eunoia := eunoia.push s
         symbols := symbols.push ⟨[x], s.serialize⟩
       | .expr [.atom "declare-datatypes", .expr ds, .expr bodies] =>
         if ds.length != bodies.length then throw s!"bad datatype declaration: {s.serialize}"
+        direct := direct.push (.cmd s)
         let mut names : List String := []
         for (d, body) in ds.zip bodies do
           match d with
@@ -1094,6 +1153,7 @@ def readScript (input : String) (cvc5Output : Bool := false) : Except String Scr
       | .expr [.atom "declare-datatype", .atom name, body] =>
         let dd ← readConstructors body
         dts := dts.push (name, dd)
+        direct := direct.push (.cmd s)
         -- As `declare-datatypes`, which Logos's parser reads.
         let arity := Sexp.atom (toString dd.params.length)
         let s' := Sexp.expr [.atom "declare-datatypes", .expr [.expr [.atom name, arity]], .expr [body]]
@@ -1102,8 +1162,10 @@ def readScript (input : String) (cvc5Output : Bool := false) : Except String Scr
         symbols := symbols.push ⟨name :: dd.consNames, s'.serialize⟩
       -- A macro, as Eunoia's `define` (without the return type).
       | .expr [.atom "define-fun", .atom f, .expr args, _, body] =>
+        direct := direct.push (.cmd s)
         eunoia := eunoia.push (.expr [.atom "define", .atom f, .expr args, body])
       | .expr [.atom "simplify", t] =>
+        direct := direct.push (.term t)
         let (t, as) ← stripAnnots [] t
         annots := annots ++ as.map ({ · with item := items.size })
         cmds := cmds.push (.inr (true, [items.size]))
@@ -1111,6 +1173,7 @@ def readScript (input : String) (cvc5Output : Bool := false) : Except String Scr
         items := items.push (.simplify, t.serialize)
       | .expr [.atom "assert", t] =>
         if checkSat then throw "incremental scripts are not supported: an assertion after check-sat"
+        direct := direct.push (.term t)
         let (t, as) ← stripAnnots [] t
         annots := annots ++ as.map ({ · with item := items.size })
         eunoia := eunoia.push (scriptAssume s!"@s{items.size}" t)
@@ -1125,15 +1188,42 @@ def readScript (input : String) (cvc5Output : Bool := false) : Except String Scr
         else throw s!"unsupported command: {s.serialize}"
       | _ => throw s!"unsupported command: {s.serialize}"
     | _ => throw s!"unsupported command: {s.serialize}"
-  -- the annotations, read after the assertions
-  for a in annots do
-    for r in a.reads do
-      eunoia := eunoia.push (scriptAssume s!"@a{eunoia.size}" r)
-  let assums ← parseScriptTerms eunoia
   let constName := fun i => consts[i - 1]?
   let dtNames := { mkDtNames dts with sort := fun i => sorts[i - 1]? }
   let names : Eunoia.Names :=
     { sort := fun i => sorts[i - 1]?, dt := dtNames }
+  -- the terms read directly, unless the script is one the direct reader does not read
+  let directReads : Option (Array (Except String Node)) :=
+    if reader == .logos then none else
+      Profile.time "frontend" (fun _ => "read terms directly") fun _ => (Elab.run direct).toOption
+  let build (reads : Array (Except String Node)) (dtNames : DtNames) : Script := Id.run do
+    let mut queriesR : List Query := []
+    let mut assertionsR : List Assertion := []
+    let mut byItem : Std.HashMap Nat Query := {}
+    let mut declaredR : List (String × Node) := []
+    for ((k, src), i) in items.toList.zipIdx do
+      let r := reads[i]?.getD (.error "internal error: a lost item")
+      match k with
+      | .simplify | .value =>
+        let q : Query := ⟨src, r⟩
+        byItem := byItem.insert i q
+        if k == .simplify then queriesR := q :: queriesR
+      | .assert => assertionsR := ⟨src, r⟩ :: assertionsR
+      | .decl => if let .ok n := r then declaredR := (src, n) :: declaredR
+    let commands := cmds.toList.map fun
+      | .inl c => c
+      | .inr (true, is) => .simplify (byItem.get? (is.headD 0) |>.getD ⟨"", .error "internal error: a lost query"⟩)
+      | .inr (false, is) => .getValue (is.map fun i => (byItem.get? i).getD ⟨"", .error "internal error: a lost term"⟩)
+    { decls := decls.toList, names := { names with dt := dtNames }, queries := queriesR.reverse,
+      dtNames, assertions := assertionsR.reverse, logic, decision, symbols := symbols.toList,
+      declared := declaredR.reverse, commands, produceModels, produceProofs, options }
+  if reader == .direct then
+    if let some reads := directReads then return build reads dtNames
+  -- the annotations, read after the assertions
+  for a in annots do
+    for r in a.reads do
+      eunoia := eunoia.push (scriptAssume s!"@a{eunoia.size}" r)
+  let assums ← Profile.time "frontend" (fun _ => "Logos's parser") fun _ => parseScriptTerms eunoia
   let read := items.toList.zip assums
   -- the declared constants, each read once: their occurrences share its node,
   -- whose type is computed once (`Node.ofEoIn`). By their numbers (`constId`
@@ -1215,6 +1305,33 @@ def readScript (input : String) (cvc5Output : Bool := false) : Except String Scr
     | .inl c => c
     | .inr (true, is) => .simplify (byItem.get? (is.headD 0) |>.getD ⟨"", .error "internal error: a lost query"⟩)
     | .inr (false, is) => .getValue (is.map fun i => (byItem.get? i).getD ⟨"", .error "internal error: a lost term"⟩)
+  if reader == .compare then
+    if let some reads := directReads then
+      -- the items as Logos's parser read them, in order
+      let old : Array (Except String Node) := read.toArray.map fun (((k, _), _), i) =>
+        match k with
+        | .simplify | .value => (byItem.get? i).map (·.node) |>.getD (.error "lost")
+        | .assert => .error "assert"
+        | .decl => .error "decl"
+      let old := Id.run do
+        let mut old := old
+        let mut j := 0
+        for (((k, _), _), i) in read do
+          if k == .assert then
+            old := old.set! i ((assertions[j]?).map (·.node) |>.getD (.error "lost"))
+            j := j + 1
+        let mut decl := declared
+        for (((k, src), _), i) in read do
+          if k == .decl then
+            match decl with
+            | (x, n) :: rest => if x == src then old := old.set! i (.ok n); decl := rest
+            | [] => pure ()
+        return old
+      -- (a declared constant Logos's path does not keep is not compared)
+      let reads := reads.mapIdx fun i r =>
+        let o := old[i]?.getD (.error "lost")
+        if (items[i]?.map (·.1)) == some ItemKind.decl && o.toOption.isNone then o else r
+      compareReads items old reads
   return { decls := decls.toList, names, queries, dtNames, assertions, logic, decision,
            symbols := symbols.toList, declared, commands, produceModels, produceProofs, options }
 

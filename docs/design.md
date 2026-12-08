@@ -348,12 +348,18 @@ work. Porting a theory rewriter is pure programming.
 
 `telos FILE` reads an SMT-LIB script of declarations (`declare-const`,
 `declare-fun`, `declare-sort`) and `(simplify t)` commands, and prints the
-rewrite of each `t`. Terms are read by Logos's own parser: the script is turned
-into Eunoia input in which `(simplify t)` becomes `(assume @sN (= t t))`, and `t`
-is taken back from the parsed assumption. Declared constants come back as
-Logos's numbered `UConst`s; the front end replays the numbering to make them
-named `Node.var`s, and `Node.ofEo` reads the rest. A term with an operator that
-has no `Kind` yet is reported as unsupported.
+rewrite of each `t`. Terms are read into nodes directly
+(`Telos/Frontend/Elab.lean`), as Logos's own parser reads them: its table of
+CPC's symbols, with their arities and overloads, is generated from Logos's
+(`scripts/gen-smt-ops.py`), each symbol paired with the kind whose CPC shape
+(`Kind.eoShape`) it builds. A script it does not read (parametric datatypes and
+sorts) goes through Logos's parser: the script is turned into Eunoia input in
+which `(simplify t)` becomes `(assume @sN (= t t))`, and `t` is taken back from
+the parsed assumption. Declared constants come back as Logos's numbered
+`UConst`s; the front end replays the numbering to make them named `Node.var`s,
+and `Node.ofEo` reads the rest. `--reader=logos` reads every script that way,
+and `--reader=compare` checks that both read each term alike. A term with an
+operator that has no `Kind` yet is reported as unsupported.
 
 ### Proof output (`Telos/Core/Proof/`)
 

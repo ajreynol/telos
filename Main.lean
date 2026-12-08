@@ -92,6 +92,8 @@ structure Options where
   triggers : Bool := false
   solve : Bool := false
   noPreprocess : Bool := false
+  /-- How the script's terms are read (`--reader=logos|direct|compare`). -/
+  reader : Telos.Frontend.Reader := .direct
   /-- Do not imitate cvc5's order of nodes (`Solver.Config.cvc5Order`). -/
   noCvc5Order : Bool := false
   replay : Option String := none
@@ -129,6 +131,9 @@ def parseArgs : List String → Options → Except String Options
   | "--trigger" :: rest, o => parseArgs rest { o with triggers := true }
   | "--solve" :: rest, o => parseArgs rest { o with solve := true }
   | "--no-preprocess" :: rest, o => parseArgs rest { o with noPreprocess := true }
+  | "--reader=logos" :: rest, o => parseArgs rest { o with reader := .logos }
+  | "--reader=direct" :: rest, o => parseArgs rest { o with reader := .direct }
+  | "--reader=compare" :: rest, o => parseArgs rest { o with reader := .compare }
   | "--via-sat" :: rest, o => parseArgs rest { o with viaSat := true }
   | "--dimacs" :: rest, o => parseArgs rest { o with dimacs := true }
   | "--no-cvc5-order" :: rest, o => parseArgs rest { o with noCvc5Order := true }
@@ -143,7 +148,7 @@ def parseArgs : List String → Options → Except String Options
     else parseArgs rest { o with file := some f }
 
 def usage : String :=
-  "usage: telos [--dump-models] [--dump-proofs] [--produce-models] [--produce-proofs] [--proof] [PREPROCESSING OPTIONS] [--profile] FILE\n       telos --proof-dir DIR FILE\n       telos --post-asserts [PREPROCESSING OPTIONS] [--proof [--check-proof]] [--proof-dir DIR] [--profile] FILE\n       telos --theory-events [--theory-events-ee] [--trigger] [--no-preprocess] [--no-cvc5-order] [--proof] [--proof-dir DIR] [PREPROCESSING OPTIONS] FILE\n       telos --replay TRACE [--theory-events-ee] FILE\n       telos --dimacs FILE"
+  "usage: telos [--dump-models] [--dump-proofs] [--produce-models] [--produce-proofs] [--proof] [PREPROCESSING OPTIONS] [--profile] FILE\n       telos --proof-dir DIR FILE\n       telos --post-asserts [PREPROCESSING OPTIONS] [--proof [--check-proof]] [--proof-dir DIR] [--profile] FILE\n       telos --theory-events [--theory-events-ee] [--trigger] [--no-preprocess] [--no-cvc5-order] [--proof] [--proof-dir DIR] [PREPROCESSING OPTIONS] FILE\n       telos --replay TRACE [--theory-events-ee] FILE\n       telos --dimacs FILE\n       telos --reader=compare FILE   (check the direct reader of terms against Logos's parser; --reader=logos reads through Logos's parser)"
 
 /-- The cvc5 options of the command line and of the script's `set-option`s
 (an unknown key in a script is not one: cvc5 answers `unsupported`), checked
@@ -180,9 +185,11 @@ def main (args : List String) : IO UInt32 := do
     match Sat.solveDimacs input with
     | .ok out => IO.println out; return 0
     | .error e => IO.eprintln s!"telos: {e}"; return 1
-  let sc ← match ← Profile.measure "frontend" "parse script" fun _ => readScript input (cvc5Output := opts.noPreprocess) with
+  let sc ← match ← Profile.measure "frontend" "parse script" fun _ => readScript input (cvc5Output := opts.noPreprocess) (reader := opts.reader) with
     | .ok sc => pure sc
     | .error e => IO.eprintln s!"telos: {e}"; return 1
+  -- (a check of the direct reader against Logos's parser, which only reads)
+  if opts.reader == .compare then IO.println "reader: agree"; return 0
   let opts ← match applyCvc5Options cvc5Opts sc opts with
     | .ok o => pure o
     | .error e => IO.eprintln s!"telos: option: {e}"; return 1
