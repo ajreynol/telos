@@ -9,7 +9,7 @@ defaultTargets = ["Telos", "TelosTests", "telos"]
 [[require]]
 name = "Cpc"
 git = "https://github.com/cvc5/logos"
-rev = "c88e4c2d16e9e5da9c5a234552a259092a669219"
+rev = "1400f582080044a1807380422c6c03e6ebfd01c3"
 
 # One library per layer, each depending only on the ones above it
 # (`scripts/check-hygiene.sh` checks the imports):
