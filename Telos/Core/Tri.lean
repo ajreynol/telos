@@ -28,7 +28,8 @@ quantifier.
 
 Congruence is used below the operators whose congruence holds model by model,
 and whose children are well typed when they are (`Op.substOk`): all but binders.
-Below a quantifier, only the body is substituted (`JustKind.body`):
+Below a quantifier, the body is substituted (`JustKind.body`), and the
+instantiation patterns, which CPC terms do not have, may change with it:
 its congruence holds model by model too, since the entries are closed, so they
 hold whatever the values of the bound variables.
 -/
@@ -177,13 +178,14 @@ structure TriPlan where
   /-- The chain of each conjunct. -/
   chains : Array (Array ChainStep)
 
-/-- `a` and `b` are the same quantifier, with the same variables and
-instantiation patterns, and bodies the sides of `K` (`JustKind.body`). -/
+/-- `a` and `b` are the same quantifier, with the same variables, and bodies
+the sides of `K` (`JustKind.body`). Their instantiation patterns may differ
+(substitution reaches them too): CPC terms have none. -/
 def Just.bodyOk (a b : Node) (K : Just) : Bool :=
   match a, b with
   | .app (.kind q) cs, .app (.kind q') ds =>
     (q == .FORALL || q == .EXISTS) && q == q' && cs.size == ds.size && cs[0]? == ds[0]? &&
-      cs.extract 2 == ds.extract 2 && cs[1]? == some K.a && ds[1]? == some K.b
+      cs[1]? == some K.a && ds[1]? == some K.b
   | _, _ => false
 
 namespace TriPlan

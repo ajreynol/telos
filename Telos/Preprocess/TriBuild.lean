@@ -93,6 +93,18 @@ abbrev SubstCache := Std.HashMap Key (Option Nat)
 
 abbrev SubstM := StateT SubstCache TriM
 
+/-- `SubstitutionMap::apply` of `σ` to a pattern of a quantifier (a term of `σ`
+is replaced by its value, substituted again), which needs no justification:
+CPC terms have no patterns. -/
+partial def substPatsT (σ : TSubst) (n : Node) : TriM Node := do
+  match σ.get? ⟨n⟩ with
+  | some e =>
+    let some E := (← get).entries[e]? | throw "tri: no entry"
+    substPatsT σ E.rhs
+  | none => match n with
+    | .app op cs => return .app op (← cs.mapM (substPatsT σ))
+    | _ => return n
+
 /-- `SubstitutionMap::apply` of `σ` to `n`: the justification relating `n` to
 the result, or `none` if `n` is unchanged. -/
 partial def substJ (σ : TSubst) (n : Node) : SubstM (Option Nat) := do
@@ -115,11 +127,18 @@ partial def substJ (σ : TSubst) (n : Node) : SubstM (Option Nat) := do
             let minPos := Js.foldl (fun m J => min m J.minPos) noPos
             some <$> liftM (TriM.addJust ⟨n, n', minPos, .congr kids⟩)
         else if op == .kind .FORALL || op == .kind .EXISTS then do
-          -- only the body: the variables and patterns are left as they are
+          -- the body, and the patterns (which CPC terms do not have, so
+          -- their substitution needs no justification); the variables are
+          -- left as they are
           let some body := cs[1]? | pure none
-          let some j ← substJ σ body | pure none
+          let pats ← liftM ((cs.extract 2).mapM (substPatsT σ))
+          let jb ← substJ σ body
+          if jb.isNone && pats == cs.extract 2 then pure none else do
+          let j ← match jb with
+            | some j => pure j
+            | none => liftM (TriM.refl body)
           let J ← liftM (TriM.just j)
-          let n' : Node := .app op (cs.set! 1 J.b)
+          let n' : Node := .app op (#[cs[0]!, J.b] ++ pats)
           if σ.contains ⟨n'⟩ then throw "tri: rebuilt term of the substitution"
           some <$> liftM (TriM.addJust ⟨n, n', J.minPos, .body j⟩)
         else do

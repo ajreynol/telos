@@ -472,7 +472,7 @@ theorem bodyOk_inv {a b : Node} {K : Just} (h : Just.bodyOk a b K = true) :
   unfold Just.bodyOk at h
   split at h
   · simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq, and_assoc] at h
-    obtain ⟨hq, rfl, hsz, h0, -, h1, h1'⟩ := h
+    obtain ⟨hq, rfl, hsz, h0, h1, h1'⟩ := h
     exact ⟨_, _, _, rfl, rfl, hq, hsz, h0, h1, h1'⟩
   · simp at h
 

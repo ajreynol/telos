@@ -69,12 +69,27 @@ def transOpt (p q : Option Nat) : EmitM (Option Nat) :=
 `(= t s)` and `s`. -/
 abbrev SubstFacts := Node → Option (Nat × Node)
 
+/-- `SubstitutionMap::apply` of `σ` without proof, for the patterns of a
+quantifier, which CPC terms do not have. -/
+partial def substPats (σ : SubstFacts) (fuel : Nat) (n : Node) : Node :=
+  if fuel == 0 then n else
+  match σ n with
+  | some (_, s) => substPats σ (fuel - 1) s
+  | none => match n with
+    | .app op cs =>
+      let n' : Node := .app op (cs.map (substPats σ (fuel - 1)))
+      match σ n' with
+      | some (_, s) => substPats σ (fuel - 1) s
+      | none => n'
+    | _ => n
+
 /-- `SubstitutionMap::apply` of the substitution `σ` to `n`, with its proof: the
 result and the fact `(= n result)` (`none` if unchanged). A term of `σ` is
 replaced by its value, which is substituted again (fixed point); otherwise the
 children are, by congruence (`cong`, `nary_cong`), and a rebuilt term of `σ` is
 replaced too. Skolems and variables are atomic; binders are entered through
-their body. `fuel` bounds the depth. -/
+their body, and their patterns are substituted too (`substPats`), which needs
+no proof: CPC terms have no patterns. `fuel` bounds the depth. -/
 partial def substFact (σ : SubstFacts) (fuel : Nat) (n : Node) : EmitM (Node × Option Nat) := do
   if fuel == 0 then return (n, none)
   if let some (p, s) := σ n then
@@ -87,10 +102,14 @@ partial def substFact (σ : SubstFacts) (fuel : Nat) (n : Node) : EmitM (Node ×
         match cs[1]? with
         | some body => do
           let r ← substFact σ (fuel - 1) body
-          pure (cs.toList.zipIdx.map fun (c, i) => if i == 1 then r else (c, none))
+          pure (cs.toList.zipIdx.map fun (c, i) =>
+            if i == 1 then r else if i ≥ 2 then (substPats σ (fuel - 1) c, none) else (c, none))
         | none => pure (cs.toList.map fun c => (c, none))
       else cs.toList.mapM (substFact σ (fuel - 1))
-    if rs.all (·.2.isNone) then return (n, none)
+    if rs.all (·.2.isNone) then
+      -- (only the patterns changed, if any: the same CPC term)
+      if !isBinder || (rs.map (·.1)).toArray == cs then return (n, none)
+      return (.app op (rs.map (·.1)).toArray, some (← stepE .refl [n.toEo] []))
     let n' : Node := .app op (rs.map (·.1)).toArray
     let eqs ← if isBinder then
         match rs[1]? with
