@@ -141,10 +141,10 @@ def varName (a : String) : String :=
   else v
 
 /-- A name a declaration, a definition or a binder introduces: a symbol, not a
-literal, a keyword or one of Ethos's keywords (Logos's `parseSymbol`). -/
+literal, a keyword or one of Ethos's keywords (Logos's `keywords`, `parseSymbol`). -/
 def symbol (a : String) : M String := do
   if (Logos.Parser.Literal.ofString a).isSome || a.startsWith ":" || a.startsWith "\"" ||
-      Logos.Parser.proofKeywords.contains a then
+      Logos.Parser.keywords.contains a then
     throw s!"expected a symbol, got {a}"
   return a
 
