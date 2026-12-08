@@ -640,9 +640,11 @@ def withParTypes (ss : List Sexp) (declared : List (String × Node)) (dtNames : 
     | .datatype s _, ty => if (parInstanceOf s).isSome then (s, ty.serialize) :: acc else acc
     | _, _ => acc
   termination_by sizeOf T
+  -- (the type of a declared constant is the one in its node: `getType` would
+  -- type it through Logos, which walks a datatype's whole declaration)
   let parTypes : List (String × String) := declared.foldl (init := []) fun acc (x, n) =>
-    match n.getType, declTypes.get? x with
-    | some T, some ty => instTypes T ty acc
+    match n, declTypes.get? x with
+    | .var _ T, some ty => instTypes T ty acc
     | _, _ => acc
   { dtNames with parType := fun s => (parTypes.find? (·.1 == s)).map (·.2) }
 

@@ -62,6 +62,10 @@ def smtTypeR (t : Node) : SmtType :=
       match k.eoShape with
       | .binderList | .none => .None
       | _ => nodeFallback t
+  | .app (.indexed k is) cs =>
+    match indexedTy k is.toList (cs.attach.toList.map fun ⟨c, _⟩ => c.fastTy.getD c.smtTypeR) with
+    | some T => T
+    | none => nodeFallback t
   | _ => nodeFallback t
 
 /-- `smtType`, computed on the node: its kept type (`fastTy`), else `smtTypeR`. -/
@@ -1979,6 +1983,22 @@ theorem app_STRING_UPDATE (a b c : Term) : termTy (Kind.STRING_UPDATE.eoShape.to
     __smtx_typeof_str_update (termTy a) (termTy b) (termTy c) := by
   show termTy (Term.Apply (Term.Apply (Term.Apply (Term.UOp UserOp.str_update) a) b) c) = _; exact termTy_str_update a b c
 
+theorem termTy_select (a b : Term) : termTy (Term.Apply (Term.Apply (Term.UOp UserOp.select) a) b) =
+    __smtx_typeof_select (termTy a) (termTy b) := by
+  unfold termTy; rw [show __eo_to_smt (Term.Apply (Term.Apply (Term.UOp UserOp.select) a) b) = (SmtTerm.select (__eo_to_smt a) (__eo_to_smt b)) from rfl, __smtx_typeof.eq_def]
+
+theorem termTy_store (a b c : Term) : termTy (Term.Apply (Term.Apply (Term.Apply (Term.UOp UserOp.store) a) b) c) =
+    __smtx_typeof_store (termTy a) (termTy b) (termTy c) := by
+  unfold termTy; rw [show __eo_to_smt (Term.Apply (Term.Apply (Term.Apply (Term.UOp UserOp.store) a) b) c) = (SmtTerm.store (__eo_to_smt a) (__eo_to_smt b) (__eo_to_smt c)) from rfl, __smtx_typeof.eq_def]
+
+theorem app_SELECT (a b : Term) : termTy (Kind.SELECT.eoShape.toEo [a, b]) =
+    __smtx_typeof_select (termTy a) (termTy b) := by
+  show termTy (Term.Apply (Term.Apply (Term.UOp UserOp.select) a) b) = _; exact termTy_select a b
+
+theorem app_STORE (a b c : Term) : termTy (Kind.STORE.eoShape.toEo [a, b, c]) =
+    __smtx_typeof_store (termTy a) (termTy b) (termTy c) := by
+  show termTy (Term.Apply (Term.Apply (Term.Apply (Term.UOp UserOp.store) a) b) c) = _; exact termTy_store a b c
+
 theorem app_STRING_CHARAT (a b : Term) : termTy (Kind.STRING_CHARAT.eoShape.toEo [a, b]) =
     __smtx_typeof_str_at (termTy a) (termTy b) := by
   show termTy (Term.Apply (Term.Apply (Term.UOp UserOp.str_at) a) b) = _; exact termTy_str_at a b
@@ -2440,12 +2460,12 @@ theorem kindTy_sound {k : Kind} {l : List Node} {T : SmtType} (h : kindTy k (l.m
        obtain ⟨a, b, rfl, rfl, rfl⟩ := map_two heq
        obtain rfl := Option.some.inj h
        simp only [List.map_cons, List.map_nil, ← termTy_toEo]
-       first | with_reducible exact app_IMPLIES _ _ | with_reducible exact app_XOR _ _ | with_reducible exact app_EQUAL _ _ | with_reducible exact app_SUB _ _ | with_reducible exact app_LT _ _ | with_reducible exact app_LEQ _ _ | with_reducible exact app_GT _ _ | with_reducible exact app_GEQ _ _ | with_reducible exact app_DIVISION _ _ | with_reducible exact app_DIVISION_TOTAL _ _ | with_reducible exact app_INTS_DIVISION _ _ | with_reducible exact app_INTS_MODULUS _ _ | with_reducible exact app_INTS_DIVISION_TOTAL _ _ | with_reducible exact app_INTS_MODULUS_TOTAL _ _ | with_reducible exact app_DIVISIBLE _ _ | with_reducible exact app_STRING_CHARAT _ _ | with_reducible exact app_STRING_CONTAINS _ _ | with_reducible exact app_STRING_PREFIX _ _ | with_reducible exact app_STRING_SUFFIX _ _ | with_reducible exact app_STRING_LT _ _ | with_reducible exact app_STRING_LEQ _ _ | with_reducible exact app_STRING_IN_REGEXP _ _ | with_reducible exact app_REGEXP_DIFF _ _ | with_reducible exact app_REGEXP_RANGE _ _)
+       first | with_reducible exact app_IMPLIES _ _ | with_reducible exact app_XOR _ _ | with_reducible exact app_EQUAL _ _ | with_reducible exact app_SUB _ _ | with_reducible exact app_LT _ _ | with_reducible exact app_LEQ _ _ | with_reducible exact app_GT _ _ | with_reducible exact app_GEQ _ _ | with_reducible exact app_DIVISION _ _ | with_reducible exact app_DIVISION_TOTAL _ _ | with_reducible exact app_INTS_DIVISION _ _ | with_reducible exact app_INTS_MODULUS _ _ | with_reducible exact app_INTS_DIVISION_TOTAL _ _ | with_reducible exact app_INTS_MODULUS_TOTAL _ _ | with_reducible exact app_DIVISIBLE _ _ | with_reducible exact app_STRING_CHARAT _ _ | with_reducible exact app_STRING_CONTAINS _ _ | with_reducible exact app_STRING_PREFIX _ _ | with_reducible exact app_STRING_SUFFIX _ _ | with_reducible exact app_STRING_LT _ _ | with_reducible exact app_STRING_LEQ _ _ | with_reducible exact app_STRING_IN_REGEXP _ _ | with_reducible exact app_REGEXP_DIFF _ _ | with_reducible exact app_REGEXP_RANGE _ _ | with_reducible exact app_SELECT _ _)
     | (rename_i heq
        obtain ⟨a, b, c, rfl, rfl, rfl, rfl⟩ := map_three heq
        obtain rfl := Option.some.inj h
        simp only [List.map_cons, List.map_nil, ← termTy_toEo]
-       first | with_reducible exact app_ITE _ _ _ | with_reducible exact app_STRING_SUBSTR _ _ _ | with_reducible exact app_STRING_UPDATE _ _ _ | with_reducible exact app_STRING_INDEXOF _ _ _ | with_reducible exact app_STRING_INDEXOF_RE _ _ _ | with_reducible exact app_STRING_REPLACE _ _ _ | with_reducible exact app_STRING_REPLACE_ALL _ _ _ | with_reducible exact app_STRING_REPLACE_RE _ _ _ | with_reducible exact app_STRING_REPLACE_RE_ALL _ _ _)
+       first | with_reducible exact app_ITE _ _ _ | with_reducible exact app_STRING_SUBSTR _ _ _ | with_reducible exact app_STRING_UPDATE _ _ _ | with_reducible exact app_STRING_INDEXOF _ _ _ | with_reducible exact app_STRING_INDEXOF_RE _ _ _ | with_reducible exact app_STRING_REPLACE _ _ _ | with_reducible exact app_STRING_REPLACE_ALL _ _ _ | with_reducible exact app_STRING_REPLACE_RE _ _ _ | with_reducible exact app_STRING_REPLACE_RE_ALL _ _ _ | with_reducible exact app_STORE _ _ _)
     | (rename_i heq
        obtain ⟨a, b, rest, rfl, rfl⟩ := map_ge2 heq
        obtain rfl := Option.some.inj h
@@ -3021,6 +3041,60 @@ theorem indexedTy_sound {k : Kind} {is : Array Int} {l : List Node} {T : SmtType
     rw [show __eo_to_smt (Term.Apply (Term.UOp2 UserOp2.extract (Term.Numeral hi) (Term.Numeral lo)) a.toEo) =
       SmtTerm.extract (.Numeral hi) (.Numeral lo) (__eo_to_smt a.toEo) from rfl, __smtx_typeof.eq_def]
     exact congrArg (__smtx_typeof_extract (.Numeral hi) (.Numeral lo)) ha
+  · rename_i i X heq
+    obtain ⟨a, rfl, ha⟩ := map_one heq
+    obtain rfl := Option.some.inj h
+    show termTy (Term.Apply (Term.UOp1 UserOp1.repeat (Term.Numeral i)) a.toEo) = _
+    rw [← termTy_toEo] at ha
+    unfold termTy at ha ⊢
+    rw [show __eo_to_smt (Term.Apply (Term.UOp1 UserOp1.repeat (Term.Numeral i)) a.toEo) =
+      SmtTerm.repeat (.Numeral i) (__eo_to_smt a.toEo) from rfl, __smtx_typeof.eq_def]
+    exact congrArg (__smtx_typeof_repeat (.Numeral i)) ha
+  · rename_i i X heq
+    obtain ⟨a, rfl, ha⟩ := map_one heq
+    obtain rfl := Option.some.inj h
+    show termTy (Term.Apply (Term.UOp1 UserOp1.zero_extend (Term.Numeral i)) a.toEo) = _
+    rw [← termTy_toEo] at ha
+    unfold termTy at ha ⊢
+    rw [show __eo_to_smt (Term.Apply (Term.UOp1 UserOp1.zero_extend (Term.Numeral i)) a.toEo) =
+      SmtTerm.zero_extend (.Numeral i) (__eo_to_smt a.toEo) from rfl, __smtx_typeof.eq_def]
+    exact congrArg (__smtx_typeof_zero_extend (.Numeral i)) ha
+  · rename_i i X heq
+    obtain ⟨a, rfl, ha⟩ := map_one heq
+    obtain rfl := Option.some.inj h
+    show termTy (Term.Apply (Term.UOp1 UserOp1.sign_extend (Term.Numeral i)) a.toEo) = _
+    rw [← termTy_toEo] at ha
+    unfold termTy at ha ⊢
+    rw [show __eo_to_smt (Term.Apply (Term.UOp1 UserOp1.sign_extend (Term.Numeral i)) a.toEo) =
+      SmtTerm.sign_extend (.Numeral i) (__eo_to_smt a.toEo) from rfl, __smtx_typeof.eq_def]
+    exact congrArg (__smtx_typeof_sign_extend (.Numeral i)) ha
+  · rename_i i X heq
+    obtain ⟨a, rfl, ha⟩ := map_one heq
+    obtain rfl := Option.some.inj h
+    show termTy (Term.Apply (Term.UOp1 UserOp1.rotate_left (Term.Numeral i)) a.toEo) = _
+    rw [← termTy_toEo] at ha
+    unfold termTy at ha ⊢
+    rw [show __eo_to_smt (Term.Apply (Term.UOp1 UserOp1.rotate_left (Term.Numeral i)) a.toEo) =
+      SmtTerm.rotate_left (.Numeral i) (__eo_to_smt a.toEo) from rfl, __smtx_typeof.eq_def]
+    exact congrArg (__smtx_typeof_rotate_left (.Numeral i)) ha
+  · rename_i i X heq
+    obtain ⟨a, rfl, ha⟩ := map_one heq
+    obtain rfl := Option.some.inj h
+    show termTy (Term.Apply (Term.UOp1 UserOp1.rotate_right (Term.Numeral i)) a.toEo) = _
+    rw [← termTy_toEo] at ha
+    unfold termTy at ha ⊢
+    rw [show __eo_to_smt (Term.Apply (Term.UOp1 UserOp1.rotate_right (Term.Numeral i)) a.toEo) =
+      SmtTerm.rotate_right (.Numeral i) (__eo_to_smt a.toEo) from rfl, __smtx_typeof.eq_def]
+    exact congrArg (__smtx_typeof_rotate_right (.Numeral i)) ha
+  · rename_i i X heq
+    obtain ⟨a, rfl, ha⟩ := map_one heq
+    obtain rfl := Option.some.inj h
+    show termTy (Term.Apply (Term.UOp1 UserOp1.int_to_bv (Term.Numeral i)) a.toEo) = _
+    rw [← termTy_toEo] at ha
+    unfold termTy at ha ⊢
+    rw [show __eo_to_smt (Term.Apply (Term.UOp1 UserOp1.int_to_bv (Term.Numeral i)) a.toEo) =
+      SmtTerm.int_to_bv (.Numeral i) (__eo_to_smt a.toEo) from rfl, __smtx_typeof.eq_def]
+    exact congrArg (__smtx_typeof_int_to_bv (.Numeral i)) ha
   · cases h
 
 theorem ofOption_ok {t : Node} {o : Option SmtType} (h : ∀ T, o = some T → t.smtType = T) :
@@ -3409,7 +3483,33 @@ theorem smtTypeR_eq (t : Node) : t.smtTypeR = t.smtType := by
     case integer => rw [smtType_var_integer, smtTypeR]
     case real => rw [smtType_var_real, smtTypeR]
     all_goals (rw [smtTypeR] <;> first | exact termTyF_eq _ | (intros; simp_all))
-  | .boundVar _ _ | .skolem _ _ | .app (.indexed _ _) _ | .app (.node _ _) _ => rw [smtTypeR] <;> first | exact termTyF_eq _ | (intros; simp_all)
+  | .boundVar _ _ | .skolem _ _ | .app (.node _ _) _ => rw [smtTypeR] <;> first | exact termTyF_eq _ | (intros; simp_all)
+  | .app (.indexed k is) cs =>
+    have ih : cs.attach.toList.map (fun ⟨c, _⟩ => c.fastTy.getD c.smtTypeR) = cs.toList.map smtType := by
+      have hc : ∀ c ∈ cs, c.fastTy.getD c.smtTypeR = c.smtType := fun c _ => by
+        cases hf : c.fastTy with
+        | none => exact smtTypeR_eq c
+        | some T => exact (fastTy_sound c T hf).symm
+      have key : ∀ (l : List Node) (H : ∀ x ∈ l, x ∈ cs),
+          (l.attachWith (· ∈ cs) H).map (fun ⟨c, _⟩ => c.fastTy.getD c.smtTypeR) = l.map smtType := by
+        intro l
+        induction l with
+        | nil => intro; rfl
+        | cons a l ih =>
+          intro H
+          simp only [List.attachWith_cons, List.map_cons]
+          rw [hc a (H a (by simp)), ih]
+      rw [Array.toList_attach]
+      exact key _ _
+    rw [smtTypeR]
+    rw [ih]
+    split
+    · rename_i T hT
+      show _ = termTy (Node.app (.indexed k is) cs).toEo
+      rw [toEo_app]
+      exact (indexedTy_sound hT).symm
+    · show _ = termTy (Node.app (.indexed k is) cs).toEo
+      rw [nodeFallback_eq, termTyF_eq]
   | .app (.kind k) cs =>
     have ih : cs.attach.toList.map (fun ⟨c, _⟩ => c.fastTy.getD c.smtTypeR) = cs.toList.map smtType := by
       have hc : ∀ c ∈ cs, c.fastTy.getD c.smtTypeR = c.smtType := fun c _ => by

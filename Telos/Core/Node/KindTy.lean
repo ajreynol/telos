@@ -243,6 +243,8 @@ def kindTy : Kind → List SmtType → Option SmtType
   | .SET_IS_EMPTY, [A] => some (setIsEmptyTy A)
   | .SET_IS_SINGLETON, [A] => some (setIsSingletonTy A)
   | .DISTINCT, ts@(_ :: _ :: _) => distinctTy ts
+  | .SELECT, [A, I] => some (__smtx_typeof_select A I)
+  | .STORE, [A, I, E] => some (__smtx_typeof_store A I E)
   | k, ts => kindTyOp k ts
 
 /-- The type a node keeps, and what its parents need to know of it to type
@@ -332,6 +334,12 @@ def indexedTy : Kind → List Int → List SmtType → Option SmtType
   | .REGEXP_LOOP, [i, j], [.RegLan] => if 0 ≤ i ∧ 0 ≤ j then some .RegLan else none
   | .TUPLE_SELECT, [i], [X] => some (tupleSelTy X (.Numeral i))
   | .BITVECTOR_EXTRACT, [hi, lo], [X] => some (__smtx_typeof_extract (.Numeral hi) (.Numeral lo) X)
+  | .BITVECTOR_REPEAT, [i], [X] => some (__smtx_typeof_repeat (.Numeral i) X)
+  | .BITVECTOR_ZERO_EXTEND, [i], [X] => some (__smtx_typeof_zero_extend (.Numeral i) X)
+  | .BITVECTOR_SIGN_EXTEND, [i], [X] => some (__smtx_typeof_sign_extend (.Numeral i) X)
+  | .BITVECTOR_ROTATE_LEFT, [i], [X] => some (__smtx_typeof_rotate_left (.Numeral i) X)
+  | .BITVECTOR_ROTATE_RIGHT, [i], [X] => some (__smtx_typeof_rotate_right (.Numeral i) X)
+  | .INT_TO_BITVECTOR, [i], [X] => some (__smtx_typeof_int_to_bv (.Numeral i) X)
   | _, _, _ => none
 
 /-- The SMT type of a type (`__eo_to_smt_type`), when it has one: computed

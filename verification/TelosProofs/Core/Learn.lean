@@ -605,7 +605,7 @@ theorem eval3_sound {A : Assign} (hT : ATyped A) {P : Node} (hP : P.WellTyped) {
   unfold eval3 at h
   split at h
   · rename_i k cs
-    unfold eval3K at h
+    unfold eval3K eval3V at h
     split at h
     · exact sound_and hP h
     · exact sound_or hP h
@@ -667,6 +667,24 @@ theorem val_insert_ne (A : Assign) {x c : Node} (u : Bool) (h : x ≠ c) :
   · rw [get?_insert]; simp [h]
 
 omit [LogosFacts] in
+theorem valWith_eq (A : Assign) (x : Node) (v : Bool) (c : Node) :
+    A.valWith x v c = Assign.val (A.insert ⟨x⟩ v) c := by
+  unfold Assign.valWith Assign.val
+  split
+  · rfl
+  · rw [get?_insert]
+    by_cases h : x = c
+    · subst h; simp
+    · simp [h]
+
+omit [LogosFacts] in
+theorem eval3With_eq (A : Assign) (x : Node) (v : Bool) (P : Node) :
+    eval3With A x v P = eval3 (A.insert ⟨x⟩ v) P := by
+  have hf : A.valWith x v = Assign.val (A.insert ⟨x⟩ v) := funext (valWith_eq A x v)
+  unfold eval3With eval3
+  split <;> simp only [eval3K, hf]
+
+omit [LogosFacts] in
 theorem boolT_wellTyped {t : Node} (h : BoolT t) : t.WellTyped := by
   unfold Node.WellTyped; unfold BoolT at h; rw [h]; simp
 
@@ -719,7 +737,7 @@ theorem child_bool {A : Assign} (hT : ATyped A) {P x : Node} (hc : isBoolConn P 
   · have h2 := nary_size (Or.inr rfl) (boolT_wellTyped hP)
     obtain ⟨i, hi, rfl⟩ := Array.mem_iff_getElem.1 hx
     exact (or_bool_iff cs h2).1 hP i hi
-  · simp only [eval3, eval3K] at h
+  · simp only [eval3, eval3K, eval3V] at h
     split at h
     · rename_i hs
       rw [mem_one hs hx]
@@ -730,7 +748,7 @@ theorem child_bool {A : Assign} (hT : ATyped A) {P x : Node} (hc : isBoolConn P 
       · exact e
       · simp [e] at hP
     · simp at h
-  · simp only [eval3, eval3K] at h
+  · simp only [eval3, eval3K, eval3V] at h
     split at h
     · rename_i hs
       have hw := boolT_wellTyped hP
@@ -744,7 +762,7 @@ theorem child_bool {A : Assign} (hT : ATyped A) {P x : Node} (hc : isBoolConn P 
       · exact h1
       · exact hte.symm.trans h1
     · simp at h
-  · simp only [eval3, eval3K] at h
+  · simp only [eval3, eval3K, eval3V] at h
     split at h
     · rename_i hs
       split at h
@@ -771,11 +789,11 @@ theorem child_bool {A : Assign} (hT : ATyped A) {P x : Node} (hc : isBoolConn P 
           · exact hb.2
         · simp at h
     · simp at h
-  · simp only [eval3, eval3K] at h
+  · simp only [eval3, eval3K, eval3V] at h
     split at h
     · rename_i hs; exact bin_children_bool hs (Or.inl (toSmt_xor hs)) hP hx
     · simp at h
-  · simp only [eval3, eval3K] at h
+  · simp only [eval3, eval3K, eval3V] at h
     split at h
     · rename_i hs; exact bin_children_bool hs (Or.inr (toSmt_imp hs)) hP hx
     · simp at h
@@ -825,7 +843,7 @@ theorem item_sound (L : LearnPlan) (cs : Array Node)
     have hpl : p < L.trace.size := by omega
     rw [Array.getElem?_eq_getElem hpl] at h
     simp only [Option.map_some, Option.getD_some, Bool.and_eq_true, beq_iff_eq,
-      Array.contains_iff_mem] at h
+      Array.contains_iff_mem, eval3With_eq] at h
     obtain ⟨⟨hconn, hmem⟩, h3⟩ := h
     have hPb := hTy p hpl hpk
     have hxb := child_bool hT hconn hPb hmem h3

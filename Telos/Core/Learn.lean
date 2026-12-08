@@ -72,44 +72,51 @@ def Assign.val (A : Assign) (c : Node) : Option Bool :=
   | .const (.boolean b) => some b
   | c => A.get? ⟨c⟩
 
+/-- The value of `c` in `A` with `x` given the value `v` (`Assign.val` of
+`A.insert ⟨x⟩ v`, without building it: `A` is still needed). -/
+def Assign.valWith (A : Assign) (x : Node) (v : Bool) (c : Node) : Option Bool :=
+  match c with
+  | .const (.boolean b) => some b
+  | c => if x == c then some v else A.get? ⟨c⟩
+
 /-- The three-valued value of the connective `k` with children `cs`, from the
-values of the children. -/
-def eval3K (A : Assign) (k : Kind) (cs : Array Node) : Option Bool :=
+values of the children, `val`. -/
+def eval3V (val : Node → Option Bool) (k : Kind) (cs : Array Node) : Option Bool :=
   match k with
   | .AND =>
-    if cs.any (fun c => A.val c == some false) then some false
-    else if cs.all (fun c => A.val c == some true) then some true else none
+    if cs.any (fun c => val c == some false) then some false
+    else if cs.all (fun c => val c == some true) then some true else none
   | .OR =>
-    if cs.any (fun c => A.val c == some true) then some true
-    else if cs.all (fun c => A.val c == some false) then some false else none
-  | .NOT => if h : cs.size = 1 then (A.val cs[0]).map (!·) else none
+    if cs.any (fun c => val c == some true) then some true
+    else if cs.all (fun c => val c == some false) then some false else none
+  | .NOT => if h : cs.size = 1 then (val cs[0]).map (!·) else none
   | .ITE =>
     if h : cs.size = 3 then
-      match A.val cs[0] with
-      | some true => A.val cs[1]
-      | some false => A.val cs[2]
+      match val cs[0] with
+      | some true => val cs[1]
+      | some false => val cs[2]
       | none =>
-        match A.val cs[1], A.val cs[2] with
+        match val cs[1], val cs[2] with
         | some a, some b => if a == b then some a else none
         | _, _ => none
     else none
   | .EQUAL =>
     if h : cs.size = 2 then
       if cs[0] == cs[1] then none else
-      match A.val cs[0], A.val cs[1] with
+      match val cs[0], val cs[1] with
       | some a, some b => some (a == b)
       | _, _ => none
     else none
   | .XOR =>
     if h : cs.size = 2 then
       if cs[0] == cs[1] then none else
-      match A.val cs[0], A.val cs[1] with
+      match val cs[0], val cs[1] with
       | some a, some b => some (a != b)
       | _, _ => none
     else none
   | .IMPLIES =>
     if h : cs.size = 2 then
-      match A.val cs[0], A.val cs[1] with
+      match val cs[0], val cs[1] with
       | some false, _ => some true
       | _, some true => some true
       | some true, some false => some false
@@ -117,9 +124,19 @@ def eval3K (A : Assign) (k : Kind) (cs : Array Node) : Option Bool :=
     else none
   | _ => none
 
+/-- `eval3V` with the values of `A`. -/
+def eval3K (A : Assign) (k : Kind) (cs : Array Node) : Option Bool := eval3V A.val k cs
+
 /-- The three-valued value of a connective, from the values of its children. -/
 def eval3 (A : Assign) : Node → Option Bool
   | .app (.kind k) cs => eval3K A k cs
+  | _ => none
+
+/-- `eval3` of the values `A` with `x` given the value `v`: `eval3 (A.insert
+⟨x⟩ v)`, without building that map, which would copy `A` while it is still
+needed (`Assign.valWith`). -/
+def eval3With (A : Assign) (x : Node) (v : Bool) : Node → Option Bool
+  | .app (.kind k) cs => eval3V (A.valWith x v) k cs
   | _ => none
 
 namespace LearnPlan
@@ -144,7 +161,7 @@ def itemOk (L : LearnPlan) (cs : Array Node) (A : Assign) (idx : Nat) (it : LIte
   | .bwd p =>
     p < idx && (L.trace[p]?.map fun P =>
       isBoolConn P.node && P.node.getChildren.contains it.node &&
-        eval3 (A.insert ⟨it.node⟩ (!it.value)) P.node == some (!P.value)).getD false
+        eval3With A it.node (!it.value) P.node == some (!P.value)).getD false
 
 /-- The values after the trace item `idx`, checked. -/
 def replayStep (L : LearnPlan) (cs : Array Node) (A : Assign) (idx : Nat) : Option Assign :=
