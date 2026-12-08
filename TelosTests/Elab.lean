@@ -1,8 +1,8 @@
 import Telos
+import ReaderCheck.Logos
 
-/-! The direct reader of terms (`Telos/Frontend/Elab.lean`) reads them as
-Logos's parser does (`Reader.compare` fails on the first term read otherwise),
-and reads the scripts it does not read through Logos's parser. -/
+/-! The reader of terms (`Telos/Frontend/Elab.lean`) reads them as Logos's
+parser does (`ReaderCheck.check` fails on the first term read otherwise). -/
 
 open Telos Telos.Frontend
 
@@ -21,12 +21,12 @@ private def readsAll (script : String) : Bool :=
 
 private def agree (script : String) : Bool :=
   readsAll script &&
-  match readScript script (reader := .compare) with
-  | .ok _ => true
+  match ReaderCheck.check script with
+  | .ok r => r == "agree"
   | .error _ => false
 
-private def nodes (script : String) (reader : Reader) : List Node :=
-  match readScript script (reader := reader) with
+private def nodes (script : String) : List Node :=
+  match readScript script with
   | .ok sc => sc.assertions.filterMap (·.node.toOption)
   | .error _ => []
 
@@ -69,15 +69,31 @@ private def nodes (script : String) (reader : Reader) : List Node :=
 (assert (forall ((x U)) (! (p x) :pattern ((p x)) :qid a)))
 (assert (forall ((x U)) (! (p x) :pattern ((q x)) :qid b)))
 "
-  match nodes s .direct with
+  match nodes s with
   | [a, b] => a != b && a.getChildren.size == 3 && b.getChildren.size == 3
   | _ => false
 
--- a parametric datatype is read through Logos's parser
-#guard
-  let s := "
+-- parametric datatypes: instances, nested and mutually recursive ones
+-- (numbered as Logos numbers them), inferred and ascribed constructors,
+-- generic selectors, testers and updaters; sort constructors
+#guard agree "
+(declare-datatype Option (par (X) ((none) (some (val X)))))
+(declare-datatypes ((P 2) (Q 1)) (
+  (par (X Y) ((p0) (p1 (p1a (P Y X)) (p1b (Q X)))))
+  (par (Z) ((q0) (q1 (q1a (Q Z)) (q1b (Option Z)) (q1c (P Z Int)))))
+))
 (declare-datatype Box (par (X) ((box (unbox X)))))
+(declare-sort F 2)
+(declare-const x (P Bool Int))
 (declare-const b (Box Int))
+(declare-const f (F Int Bool))
+(declare-const g (F Int Bool))
+(assert ((_ is p1) x))
+(assert ((_ is q1) (p1b x)))
 (assert (= (unbox b) 1))
+(assert (= b (box 1)))
+(assert (= ((_ update unbox) b 2) (box (unbox b))))
+(assert (= (val (some 1)) (val (as none (Option Int)))))
+(assert ((_ is some) ((as some (Option Bool)) true)))
+(assert (= f g))
 "
-  (nodes s .direct).length == 1 && nodes s .direct == nodes s .logos

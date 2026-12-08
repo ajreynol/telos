@@ -73,10 +73,9 @@ text, and are not covered by it:
 
 - the SMT-LIB front end (`Telos/Frontend/Script.lean`, `Simplify.lean`), its reader
   of terms (`Telos/Frontend/Elab.lean`, with the table of CPC's symbols
-  `SmtOpsGen.lean`, generated from Logos's parser by `scripts/gen-smt-ops.py`),
-  and Logos's parser, which reads the scripts that reader does not (`--reader=logos`
-  reads all through it, `--reader=compare` checks that the two agree). Both are
-  unverified. A parsing bug can make telos rewrite a different term than the one
+  `SmtOpsGen.lean`, generated from Logos's parser by `scripts/gen-smt-ops.py`).
+  It is unverified; `telos-reader-check` (`ReaderCheck/`, not part of telos)
+  tests it against Logos's parser. A parsing bug can make telos rewrite a different term than the one
   written; the result is still equivalent to the term telos read.
 - proof output (`Telos/Core/Proof/`, `Telos/Core/RuleNames.lean`,
   `Telos/Preprocess/ProofExt.lean`, `Telos/Solver/EqProofCpc.lean`). A rewriter
@@ -130,8 +129,10 @@ unsatisfiable input.
   because the function is pure and the addresses are those of subterms of one
   argument, alive during the call. The cache is not kept across calls, except
   where noted.
-  - `Telos/Frontend/Script.lean`: `nameConsts`, the renumbering of the declared
-    constants of a parsed term (`nameConstsImpl`).
+  - `ReaderCheck/Logos.lean` (`telos-reader-check`, not part of telos):
+    `nameConsts`, the renumbering of the declared constants of a parsed term
+    (`nameConstsImpl`), and `nodeEq`, the equality of nodes that compares each
+    pair of shared subterms once (`nodeEqImpl`).
   - `Telos/Core/Node/TermMemo.lean` provides `termAddr`, an opaque function
     giving a term's address. `Node.ofEoC` uses it to remember each subterm read
     outside binders during one read. `TermMemo.find?` checks equality with the

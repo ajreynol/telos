@@ -5,7 +5,7 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-mapfile -d '' files < <(find Telos TelosTests verification/TelosProofs verification/TelosFull Main.lean FuzzMain.lean Telos.lean -name '*.lean' -print0)
+mapfile -d '' files < <(find Telos TelosTests ReaderCheck verification/TelosProofs verification/TelosFull Main.lean FuzzMain.lean ReaderCheckMain.lean Telos.lean -name '*.lean' -print0)
 status=0
 
 if LC_ALL=C grep -nHE "(^|[^[:alnum:]_'])(sorry|admit|axiom)([^[:alnum:]_']|$)" "${files[@]}"; then
@@ -55,6 +55,15 @@ layer_check Telos/Solver 'Telos\.Frontend\b'
 # that another CDCL(T) solver can replace it (docs/theory-engine-plan.md,
 # Stage 6).
 layer_check Telos/Solver/Sat 'Telos\.(Core|Rewriter|Frontend|Preprocess)\b|Telos\.Solver\.([^S]|S[^a]|Sa[^t]|Sat[^.])'
+# telos reads terms without Logos's parser (only its lexical rules,
+# `Logos.Parser.Core`); `ReaderCheck/` compares the two and is not part of telos.
+layer_check Telos 'ReaderCheck\b'
+for f in Telos/Frontend/Script.lean Telos/Frontend/Elab.lean Telos/Frontend/SmtOpsGen.lean; do
+  if LC_ALL=C grep -nHE "^[[:space:]]*(public[[:space:]]+)?import[[:space:]]+(all[[:space:]]+)?(Cpc\.(Api|Parser)|Logos\.Parser(\.Datatypes)?)[[:space:]]*$" "$f"; then
+    echo "error: ${f} imports Logos's parser: telos reads terms itself (Telos/Frontend/Elab.lean)" >&2
+    status=1
+  fi
+done
 layer_check verification/TelosProofs/Core '(Telos\.(Rewriter|Frontend|Preprocess)|TelosProofs\.(Rewriter|Preprocess))\b|Telos$'
 
 [ "${status}" -eq 0 ] && echo "Hygiene check passed (${#files[@]} Lean files)."

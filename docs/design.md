@@ -352,14 +352,20 @@ rewrite of each `t`. Terms are read into nodes directly
 (`Telos/Frontend/Elab.lean`), as Logos's own parser reads them: its table of
 CPC's symbols, with their arities and overloads, is generated from Logos's
 (`scripts/gen-smt-ops.py`), each symbol paired with the kind whose CPC shape
-(`Kind.eoShape`) it builds. A script it does not read (parametric datatypes and
-sorts) goes through Logos's parser: the script is turned into Eunoia input in
-which `(simplify t)` becomes `(assume @sN (= t t))`, and `t` is taken back from
-the parsed assumption. Declared constants come back as Logos's numbered
-`UConst`s; the front end replays the numbering to make them named `Node.var`s,
-and `Node.ofEo` reads the rest. `--reader=logos` reads every script that way,
-and `--reader=compare` checks that both read each term alike. A term with an
-operator that has no `Kind` yet is reported as unsupported.
+(`Kind.eoShape`) it builds. Parametric datatypes are instantiated as Logos
+instantiates them (`Elab.instanceOf`: the instances a use needs, the cyclic
+ones as one block in `productiveOrder`, named `.par_N_D` in the order Logos
+numbers them), and sort constructors give a fresh sort per application. A term
+with an operator that has no `Kind` yet is reported as unsupported.
+
+telos does not read terms through Logos's parser. `telos-reader-check FILE…`
+(`ReaderCheck/`, a separate executable) does both: the script is turned into
+Eunoia input in which `(simplify t)` becomes `(assume @sN (= t t))`, `t` is
+taken back from the parsed assumption, declared constants come back as
+Logos's numbered `UConst`s renamed to `Node.var`s, and `Node.ofEo` reads the
+rest; each term must be the node the direct reader builds.
+`scripts/reader-check.sh` runs it over the test files, and over any other
+files given.
 
 ### Proof output (`Telos/Core/Proof/`)
 

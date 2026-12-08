@@ -14,15 +14,20 @@ the symbols of CPC are those of Logos's parser table (`SmtOps.decls`, generated
 from it), with the same arities and overloads (`resolveOp`), a declared symbol
 shadows an operator, a `define` is a macro read in the scope of its definition,
 and a datatype block is ordered as Logos orders it (`productiveOrder`).
+A parametric datatype is a template (`Template`): each use at closed sorts is
+instantiated as Logos instantiates it (`instanceOf`), with the instances it
+needs, those in a cycle as one block, named `.par_N_D` in the order Logos
+numbers them; a generic constructor takes its instance from its arguments'
+sorts or an ascription, and a generic selector, tester or updater from its
+argument's. A sort constructor gives a sort per application.
+`telos-reader-check` (`ReaderCheck/`) checks the reader against Logos's parser.
 
 Annotations of quantifiers (`:pattern`, `:no-pattern`, `:qid`) are read here
 too, into the quantifier's pattern list; Logos's parser has none (CPC terms
 have no patterns).
 
-Not read here: parametric datatypes and sorts, `lambda`, and the CPC symbols
-whose nodes telos does not have. A script declaring a parametric datatype or
-sort is refused as a whole (`Unsupported`), and read through Logos's parser
-instead (`Script.readScript`).
+Not read: `lambda`, and the CPC symbols whose nodes telos does not have (an
+error of the term).
 -/
 
 namespace Telos.Frontend.Elab
@@ -43,6 +48,28 @@ inductive Entry where
   | sel (T : TypeNode) (i j : Nat) (op : Node)
   /-- A `define` with parameters, read where it is used. -/
   | macro (params : List String) (body : Sexp)
+  /-- Datatype `k` (of positive arity) of the parametric block `tpl`
+  (`State.templates`), and its constructors and selectors: generic, each use
+  is of the instance its arguments or an ascription determine. -/
+  | ptype (tpl k : Nat)
+  | pcons (tpl k i : Nat)
+  | psel (tpl k i j : Nat)
+  /-- A sort constructor of positive arity, numbered as a sort (`USort`). -/
+  | sortCons (id arity : Nat)
+  deriving Inhabited
+
+/-- A datatype of a parametric block: its name, parameters, and constructors
+with their selectors' sorts as written. -/
+structure Member where
+  name : String
+  params : List String
+  ctors : List (String × List (String × Sexp))
+  deriving Inhabited
+
+/-- A parametric block (Logos's `Template`): its datatypes in the order
+`productiveOrder` puts them in. -/
+structure Template where
+  members : Array Member
   deriving Inhabited
 
 /-- The symbols bound in a term, in their canonical spelling (`canonicalAtom`). -/
@@ -67,17 +94,29 @@ structure State where
   /-- The bound variables built, by name and sort as written (built once, as
   `Entry.cons`). -/
   bvars : Std.HashMap (String × String) Node := {}
+  /-- The parametric blocks. -/
+  templates : Array Template := #[]
+  /-- The instances of parametric datatypes built, by block, datatype and
+  arguments; and the same by the instance's name. -/
+  instances : Std.HashMap (Nat × Nat × List TypeNode) TypeNode := {}
+  instOf : Std.HashMap String (Nat × Nat × List TypeNode) := {}
+  /-- The number of instances named (`.par_{n}_D`, Logos's
+  `datatypeInstanceCount`). -/
+  instCount : Nat := 0
+  /-- The sorts of the applications of sort constructors, by constructor and
+  arguments. -/
+  sortInsts : Std.HashMap (Nat × List TypeNode) TypeNode := {}
+  /-- The constructors (`j = 0`) and selectors (`j = k + 1`) of instances, by
+  instance name, built once. -/
+  dtOps : Std.HashMap (String × Nat × Nat) Node := {}
 
 /-- The reader's monad. An `EStateM` keeps no copy of the state to restore on
 an error (no `Backtrackable` instance), so the maps of the state are updated
 in place: an error leaves only nodes built and cached. -/
 abbrev M := EStateM String State
 
-/-- The marker of a script this reader does not read: the caller reads it
-through Logos's parser. -/
-def unsupportedPrefix : String := "unsupported by the direct reader: "
-
-def unsupported {α} (msg : String) : M α := throw (unsupportedPrefix ++ msg)
+/-- An error for what Logos's parser may read but this reader does not. -/
+def unsupported {α} (msg : String) : M α := throw s!"unsupported: {msg}"
 
 def intern (n : Node) : M Node := do
   -- (the map taken out of the state, so that it is updated in place)
@@ -136,6 +175,90 @@ def literal (a : String) : Option Node :=
 
 /-! ## Sorts -/
 
+/-- Logos's `productiveOrder`: the datatypes of a block by decreasing rank of
+witnessability, ties in the order written. -/
+def productiveOrder (dts : List (String × List (List String))) : List Nat :=
+  go dts.length [] dts.zipIdx []
+where
+  witnessableBy (placed : List String) (ctors : List (List String)) : Bool :=
+    ctors.any fun refs => refs.all placed.contains
+  go : Nat → List String → List ((String × List (List String)) × Nat) → List Nat → List Nat
+    | 0, _, remaining, order => remaining.map (·.2) ++ order
+    | fuel + 1, placed, remaining, order =>
+      let (ready, rest) := remaining.partition fun d => witnessableBy placed d.1.2
+      if ready.isEmpty then remaining.map (·.2) ++ order
+      else go fuel (placed ++ ready.map (·.1.1)) rest (ready.map (·.2) ++ order)
+
+/-- The datatype of the fields of its constructors. -/
+def mkDt (fs : List (List TypeNode)) : Dt :=
+  fs.foldr (fun c rest => .sum (c.foldr .cons .unit) rest) .null
+
+/-- The meaning of a sort name: the bound one, or the latest declared (sorts
+have a namespace of their own: a bound variable does not hide one). -/
+def sortEntry (locals : Scope) (a : String) : M (Option Entry) := do
+  let isSort : Entry → Bool := fun
+    | .sort _ | .ptype .. | .sortCons .. => true
+    | _ => false
+  let k := canon a
+  return (locals.find? k).filter isSort <|> (((← get).globals.find? k).getD []).find? isSort
+
+/-- `T` with the datatype reference `q` replaced by `U`. -/
+partial def substRef (q : String) (U : TypeNode) : TypeNode → TypeNode
+  | .typeRef r => if r == q then U else .typeRef r
+  | .array i e => .array (substRef q U i) (substRef q U e)
+  | .sequence e => .sequence (substRef q U e)
+  | .set e => .set (substRef q U e)
+  | .function a r => .function (substRef q U a) (substRef q U r)
+  | .tuple h r => .tuple (substRef q U h) (substRef q U r)
+  | T => T
+
+/-- The positions reachable from `i` along `edges`, `i` included (Logos's `reachable`). -/
+def reachable (edges : Array (List Nat)) (i : Nat) : List Nat :=
+  go (edges.size + 1) [i] [i]
+where
+  go : Nat → List Nat → List Nat → List Nat
+    | 0, _, seen => seen
+    | fuel + 1, frontier, seen =>
+      let next := (frontier.flatMap (edges.getD · [])).eraseDups.filter (!seen.contains ·)
+      if next.isEmpty then seen else go fuel next (seen ++ next)
+
+/-- The instances one instantiation discovers, in the order found: each one's
+datatype and arguments, its name, and the instances its fields refer to. -/
+structure Explore where
+  keys : Array (Nat × List TypeNode) := #[]
+  names : Array String := #[]
+  edges : Array (List Nat) := #[]
+
+/-- The bound on the instances one instantiation may discover. -/
+def maxInstances : Nat := 10000
+
+/-- The sort of the application of the sort constructor `id` to `args`. -/
+def sortInstance (id : Nat) (args : List TypeNode) : M TypeNode := do
+  if let some T := (← get).sortInsts[(id, args)]? then return T
+  let i := (← get).sortCount + 1
+  modify fun st => { st with sortCount := i, sortInsts := st.sortInsts.insert (id, args) (.sort i) }
+  return .sort i
+
+/-- What a field of instance `src` refers to with datatype `k` of block `t`
+applied to `args` (Logos's `refInstance`): the instance, if built, and
+otherwise a reference to the instance being discovered, numbered if new. -/
+def refInstance (t : Nat) (tpl : Template) (ex : Explore) (src : Option Nat) (k : Nat)
+    (args : List TypeNode) : M (Explore × TypeNode) := do
+  if let some T := (← get).instances[(t, k, args)]? then return (ex, T)
+  let (ex, idx) ← match ex.keys.findIdx? (· == (k, args)) with
+    | some idx => pure (ex, idx)
+    | none => do
+      let id ← modifyGet fun st => (st.instCount + 1, { st with instCount := st.instCount + 1 })
+      let name := s!".par_{id}_" ++ ((tpl.members[k]?).map (·.name)).getD ""
+      pure ({ keys := ex.keys.push (k, args), names := ex.names.push name,
+              edges := ex.edges.push [] }, ex.keys.size)
+  let ex := match src with
+    | some s => { ex with edges := ex.edges.modify s (idx :: ·) }
+    | none => ex
+  return (ex, .typeRef (ex.names[idx]?.getD ""))
+
+mutual
+
 partial def readSort (locals : Scope) (s : Sexp) : M TypeNode := do
   match s with
   | .atom a =>
@@ -147,14 +270,10 @@ partial def readSort (locals : Scope) (s : Sexp) : M TypeNode := do
     | "RegLan" => return .regExp
     | "UnitTuple" => return .unitTuple
     | _ =>
-      -- (sorts have a namespace of their own: a bound variable does not hide one)
-      let isSort : Entry → Bool := fun | .sort _ => true | _ => false
-      let k := canon a
-      let e := (locals.find? k).filter isSort <|>
-        (((← get).globals.find? k).getD []).find? isSort
-      match e with
+      match ← sortEntry locals a with
       | some (.sort T) => return T
-      | _ => throw s!"unknown sort {a}"
+      | some _ => throw s!"the sort {a} is used without arguments"
+      | none => throw s!"unknown sort {a}"
   | .expr [.atom "_", .atom "BitVec", .atom w] =>
     match Logos.Parser.Literal.ofString w with
     | some (.numeral n) => return .bitVector n
@@ -169,7 +288,124 @@ partial def readSort (locals : Scope) (s : Sexp) : M TypeNode := do
   | .expr (.atom "Tuple" :: args) =>
     let ts ← args.mapM (readSort locals)
     return ts.foldr .tuple .unitTuple
+  | .expr (.atom h :: args@(_ :: _)) =>
+    match ← sortEntry locals h with
+    | some (.ptype t k) =>
+      let arity := (((← get).templates[t]?).bind (·.members[k]?)).map (·.params.length)
+      if arity != some args.length then
+        throw s!"{h} is applied to {args.length} sorts"
+      instanceOf t k (← args.mapM (readSort locals))
+    | some (.sortCons id n) =>
+      if n != args.length then throw s!"{h} is applied to {args.length} sorts"
+      sortInstance id (← args.mapM (readSort locals))
+    | _ => unsupported s!"the sort {s.serialize}"
   | _ => unsupported s!"the sort {s.serialize}"
+
+/-- The instance of datatype `k` of the parametric block `t` at the sorts
+`args` (Logos's `instanceOf`). The instances it needs are discovered first;
+those that refer to each other in a cycle are built together as one block,
+ordered by `productiveOrder`, and blocks after the blocks they refer to. -/
+partial def instanceOf (t k : Nat) (args : List TypeNode) : M TypeNode := do
+  if let some T := (← get).instances[(t, k, args)]? then return T
+  let some tpl := (← get).templates[t]? | throw "internal error: no such datatype"
+  let (ex₀, _) ← refInstance t tpl {} none k args
+  let mut ex := ex₀
+  let mut fields : Array (List (List TypeNode)) := #[]
+  let mut i := 0
+  while i < ex.keys.size do
+    if i ≥ maxInstances then throw "a parametric datatype needs too many instances"
+    let (k', as) := ex.keys[i]!
+    let m := tpl.members[k']!
+    let env : Scope := (m.params.zip as).foldl (fun e (p, T) => e.insert (canon p) (.sort T)) {}
+    let mut cs : List (List TypeNode) := []
+    for (_, sels) in m.ctors do
+      let mut fs : List TypeNode := []
+      for (_, ty) in sels do
+        let (ex', T) ← fieldSort t tpl env ex i ty
+        ex := ex'
+        fs := fs ++ [T]
+      cs := cs ++ [fs]
+    fields := fields.push cs
+    i := i + 1
+  let n := ex.keys.size
+  let reach := (Array.range n).map (reachable ex.edges)
+  let component (i : Nat) : List Nat :=
+    (List.range n).filter fun k => (reach.getD i []).contains k && (reach.getD k []).contains i
+  let name (i : Nat) : String := ex.names.getD i ""
+  let mut built : Array (Option TypeNode) := Array.replicate n none
+  for _ in [0:n] do
+    for i' in [0:n] do
+      let c := component i'
+      let deps := (c.flatMap (ex.edges.getD · [])).filter (!c.contains ·)
+      if c.all (built.getD · none |>.isNone) && deps.all (built.getD · none |>.isSome) then
+        -- references to the instances of other blocks become their types
+        let close (T : TypeNode) : TypeNode := deps.eraseDups.foldl (fun T d =>
+          match built.getD d none with
+          | some U => substRef (name d) U T
+          | none => T) T
+        let members := c.map fun m => (name m, (fields.getD m []).map (·.map close))
+        let refs := members.map fun (m, cs) => (m, cs.map (·.filterMap fun
+          | .typeRef q => if c.any (name · == q) then some q else none
+          | _ => none))
+        let block : DtDecl := (productiveOrder refs).foldr (fun j rest =>
+          match members[j]? with
+          | some (nm, cs) => .cons nm (mkDt cs) rest
+          | none => rest) .nil
+        for m in c do
+          built := built.set! m (some (.datatype (name m) block))
+  for j in [0:n] do
+    let (k', as) := ex.keys[j]!
+    if let some T := built.getD j none then
+      modify fun st => { st with
+        instances := st.instances.insert (t, k', as) T,
+        instOf := st.instOf.insert (name j) (t, k', as) }
+  let some T := built.getD 0 none | throw "internal error: an instance was not built"
+  return T
+
+/-- A field type of instance `src` of the block `t`, the parameters bound in
+`env`: first each application of a datatype of the block becomes its instance
+or a reference to it (Logos's `replaceRefs`), then the rest is read. -/
+partial def fieldSort (t : Nat) (tpl : Template) (env : Scope) (ex : Explore) (src : Nat)
+    (ty : Sexp) : M (Explore × TypeNode) := do
+  let member (a : String) : Option Nat :=
+    if (env.find? (canon a)).isSome then none
+    else tpl.members.findIdx? (canon ·.name == canon a)
+  -- (each instance is put in place of its application as a fresh name, which
+  -- no symbol can be: it has a space)
+  let rec go (st : Explore × Scope × Nat) (s : Sexp) : M ((Explore × Scope × Nat) × Sexp) := do
+    let (ex, env, n) := st
+    let place (k : Nat) (args : List TypeNode) : M ((Explore × Scope × Nat) × Sexp) := do
+      let (ex, T) ← refInstance t tpl ex (some src) k args
+      let x := s!" ref{n}"
+      return ((ex, env.insert x (.sort T), n + 1), .atom x)
+    match s with
+    | .atom a =>
+      match member a with
+      | some k => place k []
+      | none => return (st, s)
+    | .expr (.atom h :: args) =>
+      match member h with
+      | some k => place k (← args.mapM (readSort env))
+      | none =>
+        let mut st := st
+        let mut out := #[Sexp.atom h]
+        for a in args do
+          let (st', a') ← go st a
+          st := st'
+          out := out.push a'
+        return (st, .expr out.toList)
+    | .expr xs =>
+      let mut st := st
+      let mut out := #[]
+      for a in xs do
+        let (st', a') ← go st a
+        st := st'
+        out := out.push a'
+      return (st, .expr out.toList)
+  let ((ex, env, _), ty) ← go (ex, env, 0) ty
+  return (ex, ← readSort env ty)
+
+end
 
 /-- The type of a function with arguments `args` and result `ret` (curried). -/
 def funType (args : List TypeNode) (ret : TypeNode) : TypeNode := args.foldr .function ret
@@ -217,6 +453,81 @@ def skolemApp (id : SkolemId) (args : Array Node) : M Node := do
   if args.size == n then return k
   mkApp (.node .APPLY_UF k) (args.extract n)
 
+/-- Constructor `i` (`j = none`) or selector `j` of constructor `i` of an
+instance of a parametric datatype, built once. -/
+def instOp (T : TypeNode) (i : Nat) (j : Option Nat) : M Node := do
+  let .datatype nm _ := T | throw "internal error: not a datatype"
+  let key := (nm, i, j.elim 0 (· + 1))
+  if let some n := (← get).dtOps[key]? then return n
+  let n ← intern (.const (match j with
+    | none => .dtCons T i
+    | some j => .dtSel T i j))
+  modify fun st => { st with dtOps := st.dtOps.insert key n }
+  return n
+
+/-- The instance of datatype `k` of block `t` that is the type of `a`. -/
+def instanceOfArg (t k : Nat) (a : Node) : M TypeNode := do
+  match a.getTypeF with
+  | some T@(.datatype nm _) =>
+    match (← get).instOf[nm]? with
+    | some (t', k', _) => if t' == t && k' == k then return T else throw "an argument of another datatype"
+    | none => throw "an argument of another datatype"
+  | _ => throw "an argument of another sort"
+
+/-- Match the field sort `s` of a datatype of block `t`, over its parameters
+`params`, with the sort `A` (Logos's `matchFields`): the parameters bound. -/
+partial def matchSort (t : Nat) (params : List String) (σ : Array (Option TypeNode)) (s : Sexp)
+    (A : TypeNode) : M (Array (Option TypeNode)) := do
+  let some tpl := (← get).templates[t]? | throw "internal error: no such datatype"
+  let member (a : String) : Option Nat :=
+    if params.any (canon · == canon a) then none
+    else tpl.members.findIdx? (canon ·.name == canon a)
+  -- the arguments of `A`, an instance of datatype `k'` of block `t'`
+  let instArgs (t' k' : Nat) : M (List TypeNode) := do
+    let .datatype nm _ := A | throw "a field of another sort"
+    match (← get).instOf[nm]? with
+    | some (t'', k'', as) => if t'' == t' && k'' == k' then return as else throw "a field of another datatype"
+    | none => throw "a field of another datatype"
+  let matchAll (σ : Array (Option TypeNode)) (ss : List Sexp) (As : List TypeNode) :
+      M (Array (Option TypeNode)) := do
+    if ss.length != As.length then throw "a field of another sort"
+    (ss.zip As).foldlM (fun σ (s, A) => matchSort t params σ s A) σ
+  match s with
+  | .atom a =>
+    if let some j := params.findIdx? (canon · == canon a) then
+      match σ[j]?.join with
+      | none => return σ.set! j (some A)
+      | some B => if A == B then return σ else throw "a field of another sort"
+    if let some k' := member a then
+      let _ ← instArgs t k'
+      return σ
+    if (← readSort {} s) == A then return σ else throw "a field of another sort"
+  | .expr (.atom h :: args) =>
+    if let some k' := member h then return ← matchAll σ args (← instArgs t k')
+    match h, A with
+    | "Array", .array i e => matchAll σ args [i, e]
+    | "Seq", .sequence e => matchAll σ args [e]
+    | "Set", .set e => matchAll σ args [e]
+    | _, _ =>
+      match ← sortEntry {} h with
+      | some (.ptype t' k') => matchAll σ args (← instArgs t' k')
+      | _ => if (← readSort {} s) == A then return σ else throw "a field of another sort"
+  | _ => if (← readSort {} s) == A then return σ else throw "a field of another sort"
+
+/-- The instance of datatype `k` of block `t` whose constructor `i` takes
+`args` (Logos's `elaborateHead`): its parameters from the arguments' sorts. -/
+def inferInstance (t k i : Nat) (args : Array Node) : M TypeNode := do
+  let some m := ((← get).templates[t]?).bind (·.members[k]?) | throw "internal error: no such datatype"
+  let some (c, sels) := m.ctors[i]? | throw "internal error: no such constructor"
+  if sels.length != args.size then throw s!"{c} is applied to {args.size} arguments"
+  let mut σ : Array (Option TypeNode) := Array.replicate m.params.length none
+  for ((_, ty), a) in sels.zip args.toList do
+    let some A := a.getTypeF | throw s!"an ill-typed argument of {c}"
+    σ ← matchSort t m.params σ ty A
+  let some as := σ.toList.mapM id
+    | throw s!"the sort of {c} is not determined by its arguments; ascribe it with as"
+  instanceOf t k as
+
 /-- The application of a declared symbol (or a `let`, a bound variable). -/
 def applyEntry (name : String) (e : Entry) (args : Array Node) : M Node := do
   match e with
@@ -225,7 +536,14 @@ def applyEntry (name : String) (e : Entry) (args : Array Node) : M Node := do
   | .sel _ _ _ op =>
     if args.size != 1 then throw s!"selector {name} applied to {args.size} arguments"
     mkApp (.node .APPLY_SELECTOR op) args
-  | .sort _ => throw s!"the sort {name} used as a term"
+  | .pcons t k i =>
+    let T ← inferInstance t k i args
+    mkApp (.node .APPLY_CONSTRUCTOR (← instOp T i none)) args
+  | .psel t k i j =>
+    let #[a] := args | throw s!"selector {name} applied to {args.size} arguments"
+    let T ← instanceOfArg t k a
+    mkApp (.node .APPLY_SELECTOR (← instOp T i (some j))) args
+  | .sort _ | .ptype .. | .sortCons .. => throw s!"the sort {name} used as a term"
   | .macro .. => throw "internal error: a macro"
 
 /-- Logos's `resolveOp`: among the declarations with `numIdx` indices, one of
@@ -274,7 +592,7 @@ partial def atom (locals : Scope) (a : String) : M Node := do
     throw s!"{a} takes {ps.length} arguments and cannot be used unapplied"
   let bound ← es.filterMapM fun e => do
     match e with
-    | .sort _ | .macro .. => pure none
+    | .sort _ | .macro .. | .ptype .. | .sortCons .. => pure none
     | e => some <$> applyEntry a e #[]
   let op ← try
       match opTable[canon a]? with
@@ -289,15 +607,25 @@ partial def atom (locals : Scope) (a : String) : M Node := do
   if let some n := literal a then return ← intern n
   throw s!"unknown identifier {a}"
 
+/-- `(as C S)` for a constructor `C`: the constructor of the datatype `S`
+(for a generic constructor, of the instance `S`). -/
+partial def ascribeCons (locals : Scope) (name : String) (ty : Sexp) : M Node := do
+  let es ← lookup locals name
+  let T ← readSort locals ty
+  for e in es do
+    match e, T with
+    | .cons T' _ op, _ => if T' == T then return op
+    | .pcons t k i, .datatype nm _ =>
+      if let some (t', k', _) := (← get).instOf[nm]? then
+        if t' == t && k' == k then return ← instOp T i none
+    | _, _ => pure ()
+  throw s!"{name} cannot be ascribed the sort {ty.serialize}"
+
 /-- `(as name ty)`: an empty sequence or set, or a constructor. -/
 partial def ascribe (locals : Scope) (name : String) (ty : Sexp) : M Node := do
   let es ← lookup locals name
   if !es.isEmpty then
-    let T ← readSort locals ty
-    for e in es do
-      if let .cons T' _ _ := e then
-        if T' == T then return ← applyEntry name e #[]
-    throw s!"{name} cannot be ascribed the sort {ty.serialize}"
+    return ← mkApp (.node .APPLY_CONSTRUCTOR (← ascribeCons locals name ty)) #[]
   match canon name with
   | "seq.empty" =>
     match ← readSort locals ty with
@@ -326,7 +654,7 @@ partial def app (locals : Scope) (s : Sexp) : M Node := do
     let args ← argsS.toArray.mapM (readTerm locals)
     let bound ← es.filterMapM fun e => do
       match e with
-      | .sort _ | .macro .. => pure none
+      | .sort _ | .macro .. | .ptype .. | .sortCons .. => pure none
       | e =>
         -- (an overload that does not take these arguments is no reading)
         try some <$> applyEntry name e args
@@ -358,6 +686,10 @@ partial def app (locals : Scope) (s : Sexp) : M Node := do
     let some d := resolveOp ds idxs.length args.size
       | throw s!"no declaration of {name} takes {idxs.length} indices and {args.size} arguments"
     opApp name d idxs.toArray args
+  | .expr [.atom "as", .atom name, ty] =>
+    -- `((as C S) a …)`
+    let op ← ascribeCons locals name ty
+    mkApp (.node .APPLY_CONSTRUCTOR op) (← argsS.toArray.mapM (readTerm locals))
   | _ => unsupported s!"the application {s.serialize}"
 
 /-- The application of the CPC symbol `d` with indices `idxs` to `args`. -/
@@ -379,10 +711,13 @@ partial def opApp (name : String) (d : Decl) (idxs : Array Sexp) (args : Array N
   | .tester =>
     let #[.atom c] := idxs | throw s!"bad tester {name}"
     let cs := ((← get).globals.find? (canon c)).getD []
+    if args.size != 1 then throw s!"tester applied to {args.size} arguments"
     let cands ← cs.filterMapM fun
       | .cons _ _ op => some <$> mkApp (.node .APPLY_TESTER op) args
+      | .pcons t k i => do
+        let T ← instanceOfArg t k args[0]!
+        some <$> mkApp (.node .APPLY_TESTER (← instOp T i none)) args
       | _ => pure none
-    if args.size != 1 then throw s!"tester applied to {args.size} arguments"
     let some n := resolve cands | throw s!"{c} is not a constructor"
     return n
   | .updater =>
@@ -391,6 +726,9 @@ partial def opApp (name : String) (d : Decl) (idxs : Array Sexp) (args : Array N
     let cs := ((← get).globals.find? (canon c)).getD []
     let cands ← cs.filterMapM fun
       | .sel _ _ _ op => some <$> mkApp (.node .APPLY_UPDATER op) args
+      | .psel t k i j => do
+        let T ← instanceOfArg t k args[0]!
+        some <$> mkApp (.node .APPLY_UPDATER (← instOp T i (some j))) args
       | _ => pure none
     let some n := resolve cands | throw s!"{c} is not a selector"
     return n
@@ -456,55 +794,90 @@ def bind (name : String) (e : Entry) : M Unit := do
 /-- The name a datatype has in CPC (Logos's `sourceName`). -/
 def sourceName (s : String) : String := if s.startsWith "." then "." ++ s else s
 
-/-- Logos's `productiveOrder`: the datatypes of a block by decreasing rank of
-witnessability, ties in the order written. -/
-def productiveOrder (dts : List (String × List (List String))) : List Nat :=
-  go dts.length [] dts.zipIdx []
-where
-  witnessableBy (placed : List String) (ctors : List (List String)) : Bool :=
-    ctors.any fun refs => refs.all placed.contains
-  go : Nat → List String → List ((String × List (List String)) × Nat) → List Nat → List Nat
-    | 0, _, remaining, order => remaining.map (·.2) ++ order
-    | fuel + 1, placed, remaining, order =>
-      let (ready, rest) := remaining.partition fun d => witnessableBy placed d.1.2
-      if ready.isEmpty then remaining.map (·.2) ++ order
-      else go fuel (placed ++ ready.map (·.1.1)) rest (ready.map (·.2) ++ order)
-
-/-- The constructors of a body: names, and selectors with their sorts. -/
-def constructors (body : Sexp) : M (List (String × List (String × Sexp))) := do
+/-- The parameters and constructors of a body: names, and selectors with
+their sorts. -/
+def constructors (body : Sexp) : M (List String × List (String × List (String × Sexp))) := do
   let .expr cs := body | throw s!"bad datatype body {body.serialize}"
-  if let .atom "par" :: _ := cs then unsupported "parametric datatypes"
-  cs.mapM fun
+  let (params, cs) ← match cs with
+    | [.atom "par", .expr ps, .expr cs] =>
+      pure (← ps.mapM fun | .atom p => symbol p | p => throw s!"bad parameter {p.serialize}", cs)
+    | .atom "par" :: _ => throw s!"bad parametric datatype {body.serialize}"
+    | cs => pure ([], cs)
+  if params.eraseDups.length != params.length then throw "the parameters of a datatype are not distinct"
+  return (params, ← cs.mapM fun
     | .atom c => pure (c, [])
     | .expr (.atom c :: sels) => do
       let sels ← sels.mapM fun
         | .expr [.atom s, ty] => pure (s, ty)
         | s => throw s!"bad selector {s.serialize}"
       pure (c, sels)
-    | c => throw s!"bad constructor {c.serialize}"
+    | c => throw s!"bad constructor {c.serialize}")
 
-/-- A block of (non-parametric) datatypes. -/
-def declareDatatypes (heads : List String) (bodies : List Sexp) : M Unit := do
-  let ctors ← bodies.mapM constructors
-  -- in the block, its datatypes are references
-  let refs : Scope := heads.foldl (fun m n => m.insert (canon n) (.sort (.typeRef (sourceName n)))) {}
-  let fields ← ctors.mapM fun cs => cs.mapM fun (_, sels) => sels.mapM fun (_, ty) => readSort refs ty
+/-- A block of datatypes, with their arities. -/
+def declareDatatypes (heads : List (String × Nat)) (bodies : List Sexp) : M Unit := do
+  let names := heads.map (·.1)
+  let bodies ← bodies.mapM constructors
+  for ((name, arity), (params, _)) in heads.zip bodies do
+    if params.length != arity then
+      throw s!"datatype {name} is declared with arity {arity} but has {params.length} parameters"
+  let ctors := bodies.map (·.2)
   let refsOf (cs : List (String × List (String × Sexp))) : List (List String) :=
     cs.map fun (_, sels) => sels.filterMap fun
-      | (_, .atom ty) => if heads.contains ty then some ty else none
+      | (_, .atom ty) => if names.contains ty then some ty else none
       | _ => none
-  let order := productiveOrder (heads.zip (ctors.map refsOf))
-  let mkDt (fs : List (List TypeNode)) : Dt :=
-    fs.foldr (fun c rest => .sum (c.foldr .cons .unit) rest) .null
-  let block : DtDecl := order.foldr (fun i rest =>
-    .cons (sourceName (heads.getD i "")) (mkDt (fields.getD i [])) rest) .nil
-  for (name, cs) in heads.zip ctors do
-    let T : TypeNode := .datatype (sourceName name) block
+  -- the block is in an order that witnesses its datatypes (Logos's)
+  let order := productiveOrder (names.zip (ctors.map refsOf))
+  let bindOps (name : String) (cs : List (String × List (String × Sexp))) (T : TypeNode) : M Unit := do
     bind name (.sort T)
     for ((c, sels), i) in cs.zipIdx do
       bind c (.cons T i (← intern (.const (.dtCons T i))))
       for ((sel, _), j) in sels.zipIdx do
         bind sel (.sel T i j (← intern (.const (.dtSel T i j))))
+  if heads.all (·.2 == 0) then
+    -- in the block, its datatypes are references
+    let refs : Scope := names.foldl (fun m n => m.insert (canon n) (.sort (.typeRef (sourceName n)))) {}
+    let fields ← ctors.mapM fun cs => cs.mapM fun (_, sels) => sels.mapM fun (_, ty) => readSort refs ty
+    let block : DtDecl := order.foldr (fun i rest =>
+      .cons (sourceName (names.getD i "")) (mkDt (fields.getD i [])) rest) .nil
+    for i in order do
+      let name := names.getD i ""
+      bindOps name (ctors.getD i []) (.datatype (sourceName name) block)
+    return
+  -- (Logos reads the fields first, as sorts: the closed applications in them
+  -- of datatypes declared before, and of sort constructors, are instantiated
+  -- then, in the order written)
+  let local_ := (names ++ bodies.flatMap (·.1)).map canon
+  let rec closed : Sexp → Bool
+    | .atom x => !local_.contains (canon x)
+    | .expr xs => xs.attach.all fun ⟨x, _⟩ => closed x
+  let rec instantiate : Sexp → M Unit
+    | .atom _ => pure ()
+    | e@(.expr xs) => do
+      for ⟨x, _⟩ in xs.attach do instantiate x
+      if let .atom h :: args@(_ :: _) := xs then
+        if !local_.contains (canon h) && args.all closed then
+          match ← sortEntry {} h with
+          | some (.ptype ..) | some (.sortCons ..) => let _ ← readSort {} e
+          | _ => pure ()
+  for (_, cs) in bodies do
+    for (_, sels) in cs do
+      for (_, ty) in sels do instantiate ty
+  -- a parametric block is a template; each datatype of arity zero has one
+  -- instance, built here
+  let members : Array Member := (order.filterMap fun i => do
+    let (params, cs) ← bodies[i]?
+    return { name := ← names[i]?, params, ctors := cs }).toArray
+  let t := (← get).templates.size
+  modify fun st => { st with templates := st.templates.push ⟨members⟩ }
+  for (m, k) in members.toList.zipIdx do
+    if m.params.isEmpty then
+      bindOps m.name m.ctors (← instanceOf t k [])
+    else
+      bind m.name (.ptype t k)
+      for ((c, sels), i) in m.ctors.zipIdx do
+        bind c (.pcons t k i)
+        for ((sel, _), j) in sels.zipIdx do
+          bind sel (.psel t k i j)
 
 /-- An input of the reader: a command, or a term to read. -/
 inductive Input where
@@ -529,21 +902,25 @@ def command (s : Sexp) : M (Option Node) := do
     bind x (.term n)
     return some n
   | .expr [.atom "declare-sort", .atom x, .atom k] =>
-    if k != "0" then unsupported "sorts of positive arity"
+    let some k := k.toNat? | throw s!"bad sort arity {k}"
     let i := (← get).sortCount + 1
     modify fun st => { st with sortCount := i }
-    bind x (.sort (.sort i))
+    bind x (if k == 0 then .sort (.sort i) else .sortCons i k)
     return none
   | .expr [.atom "declare-datatypes", .expr ds, .expr bodies] =>
     let heads ← ds.mapM fun
-      | .expr [.atom n, .atom "0"] => pure n
-      | .expr [.atom _, _] => unsupported "parametric datatypes"
+      | .expr [.atom n, .atom k] => match k.toNat? with
+        | some k => pure (n, k)
+        | none => throw s!"bad datatype arity {k}"
       | d => throw s!"bad datatype {d.serialize}"
     if heads.length != bodies.length then throw s!"bad datatype declaration {s.serialize}"
     declareDatatypes heads bodies
     return none
   | .expr [.atom "declare-datatype", .atom name, body] =>
-    declareDatatypes [name] [body]
+    let arity := match body with
+      | .expr [.atom "par", .expr ps, _] => ps.length
+      | _ => 0
+    declareDatatypes [(name, arity)] [body]
     return none
   | .expr [.atom "define-fun", .atom f, .expr [], _, body] =>
     bind f (.term (← readTerm {} body))
@@ -557,8 +934,8 @@ def command (s : Sexp) : M (Option Node) := do
   | _ => return none
 
 /-- Read the inputs in order: the node of each term, and of each declared
-constant, in order. The error of a term is its own; an unsupported
-declaration fails the whole (`unsupportedPrefix`). -/
+constant, in order. The error of a term is its own; the error of a
+declaration fails the whole script. -/
 def run (inputs : Array Input) : Except String (Array (Except String Node)) := do
   let go : M (Array (Except String Node)) := do
     let mut out := #[]
@@ -567,13 +944,17 @@ def run (inputs : Array Input) : Except String (Array (Except String Node)) := d
       if let .error e := Logos.Parser.checkSexp (match i with | .cmd s | .term s => s) then
         throw e
       match i with
-      | .cmd s => if let some n ← command s then out := out.push (.ok n)
+      | .cmd s =>
+        let n ← tryCatch (command s) fun e =>
+          let src := s.serialize
+          let src := if src.length ≤ 200 then src else (src.take 200).toString ++ "…"
+          throw s!"failed to parse command {src}: {e}"
+        if let some n := n then out := out.push (.ok n)
       | .term t =>
         try
           let n ← readTerm {} t
           out := out.push (.ok n)
         catch e =>
-          if e.startsWith unsupportedPrefix then throw e
           out := out.push (.error e)
     return out
   match go.run {} with

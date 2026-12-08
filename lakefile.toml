@@ -65,6 +65,18 @@ moreLeanArgs = ["-DwarningAsError=true"]
 name = "telos"
 root = "Main"
 
+# Logos's parser, off telos: the check that telos's reader of terms agrees
+# with it (`telos-reader-check`, `ReaderCheckMain.lean`).
+[[lean_lib]]
+name = "TelosReaderCheck"
+roots = []
+globs = ["ReaderCheck.+"]
+moreLeanArgs = ["-DwarningAsError=true"]
+
+[[lean_exe]]
+name = "telos-reader-check"
+root = "ReaderCheckMain"
+
 # Random terms and their rewrites, for differential testing (`scripts/fuzz.py`).
 [[lean_exe]]
 name = "telos-fuzz"

@@ -172,6 +172,8 @@ bash scripts/check-hygiene.sh           # no sorry/axiom; trusted code is listed
 python3 scripts/gen-rules.py            # regenerate Telos/Rewriter/Rules/Generated.lean
 python3 scripts/gen-term-order.py       # regenerate the generated part of TelosProofs/Core/TermOrder.lean
 python3 scripts/gen-options.py --cvc5-src ~/cvc5   # regenerate Telos/Frontend/Cvc5Options.lean (cvc5's options) from a cvc5 checkout
+python3 scripts/gen-smt-ops.py          # regenerate Telos/Frontend/SmtOpsGen.lean (the SMT-LIB symbols of CPC) from Logos's parser
+scripts/reader-check.sh [FILE...]        # telos's reader of terms against Logos's parser (test/ by default)
 lake build telos-fuzz && python3 scripts/fuzz.py --cvc5 PATH   # compare the rewriter with cvc5
 python3 scripts/fuzz-pp.py --cvc5 PATH [--proofs]               # compare the preprocessor with cvc5 (and check its proofs)
 python3 scripts/fuzz-solve.py --cvc5 PATH                       # compare the theory events with cvc5
