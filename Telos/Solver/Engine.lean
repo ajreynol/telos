@@ -1723,20 +1723,37 @@ def explainAllSteps (lits : Array Node) (all : Bool) (record : Bool) (recordAll 
 def explainAll (lits : Array Node) (all : Bool) : EngineM (Array Node) :=
   return (← explainAllSteps lits all false).1
 
-/-- The clause `[lit, ¬lit₀]`, for literals with the same polarity whose atoms
-have the same rewrite, with its certificate: the refutation of `¬lit` and
-`lit₀`. It relates a literal of a lemma as a theory stated it (`lit₀`) to the
-literal of its rewrite (`lit`). -/
+/-- The clause `[lit, ¬lit₀]`, for literals whose atoms have the same rewrite
+(with the same polarity), or where the negation of one atom has the rewrite of
+the other (with opposite polarities: the arithmetic rewriter turns
+`(not (>= t c))` over the integers into an atom), with its certificate: the
+refutation of `¬lit` and `lit₀`. It relates a literal of a lemma as a theory
+stated it (`lit₀`) to the literal of its rewrite (`lit`). -/
 def rewriteClause (lit lit₀ : Node) : Option (Array Node × SatProof.Just) :=
   let (a, pos) := atomOf lit
   let (a₀, pos₀) := atomOf lit₀
-  if pos != pos₀ || Telos.rewrite a != Telos.rewrite a₀ then none else
   -- `(l, true)` from the assumption `i`, the literal `l`
   let isTrue (i : Nat) (l : Node) : EqProof := match l with
     | .app (.kind .EQUAL) #[_, _] => .eqTrue (.assume i)
     | _ => .assume i
-  let same : EqProof := .trans (.rw a) (.symm (.rw a₀))
   let A := #[negate lit, lit₀]
+  if pos != pos₀ then
+    -- `(not a)` and `a₀` have the same rewrite
+    let na := Node.notNode a
+    if Telos.rewrite na != Telos.rewrite a₀ then none else
+    let same : EqProof := .trans (.rw na) (.symm (.rw a₀))
+    -- `(not a)` is `true` (`a` is `false`, assumption 0) or `false` (`a` is
+    -- `true`); `a₀` the opposite (assumption 1)
+    let q : EqProof := if pos then
+        let naTrue : EqProof := .trans (.congAt na #[some (.assume 0)]) (.rw (Node.notNode Node.mkFalse))
+        .trans (.symm naTrue) (.trans same (.assume 1))
+      else
+        let naFalse : EqProof := .trans (.congAt na #[some (isTrue 0 a)]) (.rw (Node.notNode Node.mkTrue))
+        .trans (.symm (isTrue 1 a₀)) (.trans (.symm same) naFalse)
+    some (#[lit, negate lit₀], .theory A q)
+  else
+  if Telos.rewrite a != Telos.rewrite a₀ then none else
+  let same : EqProof := .trans (.rw a) (.symm (.rw a₀))
   -- (`(a, false)` and `(a₀, true)`, or `(a, true)` and `(a₀, false)`)
   let q : EqProof := if pos then .trans (.symm (.trans same (isTrue 1 a₀))) (.assume 0)
     else .trans (.symm (isTrue 0 a)) (.trans same (.assume 1))
