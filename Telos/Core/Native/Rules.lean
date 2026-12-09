@@ -3,6 +3,7 @@ import Telos.Core.Native.Arithmetic
 import Telos.Core.Native.Eval
 import Telos.Core.Native.Quantifiers
 import Telos.Core.Native.Strings
+import Telos.Core.Native.AciNormFast
 import Cpc.Logos
 
 /-!

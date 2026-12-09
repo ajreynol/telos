@@ -28,8 +28,9 @@ namespace Telos.Preprocess
 
 open Node
 
-/-- The `minPos` of a justification that uses no entry. -/
-def noPos : Nat := 1 <<< 60
+/-- The `minPos` of a justification that uses no entry. (`@[noinline]`: the
+compiler would put the literal back, parsed from a string at each use.) -/
+@[noinline] def noPos : Nat := 1 <<< 60
 
 /-- The data of a `TriPlan` being built. -/
 structure TriB where

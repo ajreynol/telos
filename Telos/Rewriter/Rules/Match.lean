@@ -72,6 +72,9 @@ def Subst.bind (σ : Subst) (i : Nat) (b : Binding) : List Subst :=
   | some (some b') => if b'.same b then [σ] else []
   | none => []
 
+/-- Each pattern matches one child: none is a list variable. -/
+def fixedArity (ps : List Pat) : Bool := ps.all fun p => !(p matches .listVar _)
+
 mutual
 
 /-- All extensions of `σ` under which `p` matches `n`. -/
@@ -98,10 +101,59 @@ partial def matchList (k : Kind) (seed : Option Node) (σ : Subst) :
     List Pat → List Node → List Subst
   | [], [] => [σ]
   | .listVar i :: ps, cs =>
+      if fixedArity ps then
+        -- (the other patterns take one child each: one run is possible)
+        if ps.length ≤ cs.length then
+          let j := cs.length - ps.length
+          (σ.bind i (.list k (cs.take j) seed)).flatMap fun σ' => matchList k seed σ' ps (cs.drop j)
+        else []
+      else
       (List.range (cs.length + 1)).flatMap fun j =>
         (σ.bind i (.list k (cs.take j) seed)).flatMap fun σ' => matchList k seed σ' ps (cs.drop j)
   | p :: ps, c :: cs => (matchPat σ p c).flatMap fun σ' => matchList k seed σ' ps cs
   | _ :: _, [] | [], _ :: _ => []
+
+end
+
+mutual
+
+/-- The first extension of `σ` under which `p` matches `n` and `f` succeeds:
+`(matchPat σ p n).findSome? f`, in the same order, without building the
+matches after it. (A list variable over the `n` children of an application has
+up to `n + 1` runs, so building them all is quadratic, and a rule with two is
+cubic.) -/
+partial def matchPatFirst (σ : Subst) (p : Pat) (n : Node) (f : Subst → Option α) : Option α :=
+  match p, n with
+  | .var i, n => (σ.bind i (.node n)).findSome? f
+  | .listVar _, _ => none
+  | .const c, n => if n == .const c then f σ else none
+  | .app k ps, .app (.kind k') cs => if k == k' then matchListFirst k cs[0]? σ ps cs.toList f else none
+  | .app _ _, _ => none
+  | .indexed k ips ps, .app (.indexed k' is) cs =>
+    if k == k' then
+      matchListFirst k none σ ips (is.toList.map fun i => .const (.integer i)) fun σ' =>
+        matchListFirst k cs[0]? σ' ps cs.toList f
+    else none
+  | .indexed .., _ => none
+  | .bvLit vp wp, .const (.bitVector w v) =>
+    matchPatFirst σ wp (.const (.integer w)) fun σ' => matchPatFirst σ' vp (.const (.integer v)) f
+  | .bvLit .., _ => none
+  | .elim .., _ => none
+
+/-- `(matchList k seed σ ps cs).findSome? f`, in the same order. -/
+partial def matchListFirst (k : Kind) (seed : Option Node) (σ : Subst) (ps : List Pat)
+    (cs : List Node) (f : Subst → Option α) : Option α :=
+  match ps, cs with
+  | [], [] => f σ
+  | .listVar i :: ps, cs =>
+    let tryRun (j : Nat) : Option α :=
+      (σ.bind i (.list k (cs.take j) seed)).findSome? fun σ' =>
+        matchListFirst k seed σ' ps (cs.drop j) f
+    if fixedArity ps then
+      if ps.length ≤ cs.length then tryRun (cs.length - ps.length) else none
+    else (List.range (cs.length + 1)).findSome? tryRun
+  | p :: ps, c :: cs => matchPatFirst σ p c fun σ' => matchListFirst k seed σ' ps cs f
+  | _ :: _, [] | [], _ :: _ => none
 
 end
 
@@ -392,10 +444,10 @@ for which `f` succeeds. The premises of a match are bound (and proven) only once
 the matches before it have failed: proving a premise may run the rewriter. -/
 def firstMatch (r : RuleSpec) (n : Node) (prove : Option PremiseProver) (f : PMatch → Option α) :
     Option α :=
-  (Profile.time "strategy: RARE matching" (fun _ => r.name) fun _ =>
-      matchPat (Array.replicate r.numVars none) r.lhs n).findSome? fun σ =>
-    (Profile.time "strategy: RARE premises" (fun _ => r.name) fun _ =>
-      bindPremises prove (σ, []) (List.range r.premises.length |>.zip r.premises)).findSome? f
+  Profile.time "strategy: RARE matching" (fun _ => r.name) fun _ =>
+    matchPatFirst (Array.replicate r.numVars none) r.lhs n fun σ =>
+      (Profile.time "strategy: RARE premises" (fun _ => r.name) fun _ =>
+        bindPremises prove (σ, []) (List.range r.premises.length |>.zip r.premises)).findSome? f
 
 /-- `[k-1, …, 1, 0]`: the positions of `k` premises proven by the last `k` steps,
 the first premise being the oldest. -/

@@ -180,10 +180,17 @@ def _root_.Telos.Solver.Theory.tag : Theory → Nat
   | .THEORY_STRINGS => 12
   | .THEORY_QUANTIFIERS => 13
 
+/-- `1 <<< t` for the tags `t` (64 of them, `lastTag` included), from a table:
+a `Nat` shift goes through GMP even when it is small. -/
+@[noinline] def tagBits : Array Nat := (Array.range 64).map (1 <<< ·)
+
+/-- `1 <<< t`. -/
+@[inline] def tagBit (t : Nat) : Nat := tagBits[t]?.getD (1 <<< t)
+
 /-- The tags of a trigger set, as a bit set. -/
 def TSet.tags (t : Option TSet) : Nat :=
   match t with
-  | some ts => ts.foldl (fun m (tag, _) => m ||| (1 <<< tag)) 0
+  | some ts => ts.foldl (fun m (tag, _) => m ||| tagBit tag) 0
   | none => 0
 
 def TSet.get (ts : TSet) (tag : Nat) : Nat := ((ts.find? (·.1 == tag)).map (·.2)).getD 0
@@ -442,7 +449,7 @@ if any. -/
 def storePropagatedDiseq (tag l r : Nat) : EEM Unit := do
   -- take the maps and the log out of the state, so that they are updated in place
   let (pd, log) ← modifyGet fun s => ((s.propagatedDiseqs, s.propLog), { s with propagatedDiseqs := {}, propLog := #[] })
-  let tags := (pd.getD (l, r) 0) ||| (1 <<< tag)
+  let tags := (pd.getD (l, r) 0) ||| (tagBit tag)
   let log := (log.push ((l, r), pd.get? (l, r))).push ((r, l), pd.get? (r, l))
   let pd := (pd.insert (l, r) tags).insert (r, l) tags
   modify fun s =>
@@ -1020,13 +1027,13 @@ def addTriggerTerm (t : Node) (tag : Nat) : EEM Unit := do
       if !(← notifyTriggerTermEquality tag t s.nodes[trig]! true) then
         modify fun s => { s with done := true }
   else
-    let diseqs ← getDisequalities (!s.isConstant[c]!) c (1 <<< tag)
+    let diseqs ← getDisequalities (!s.isConstant[c]!) c (tagBit tag)
     let old := ts.getD #[]
     let mut new : TSet := #[]
-    for tg in tagList (TSet.tags ts ||| (1 <<< tag)) do
+    for tg in tagList (TSet.tags ts ||| (tagBit tag)) do
       new := new.push (tg, if tg == tag then id else old.get tg)
     setTermTriggers c (some new)
-    let _ ← propagateTriggerTermDiseqs (1 <<< tag) (some new) diseqs
+    let _ ← propagateTriggerTermDiseqs (tagBit tag) (some new) diseqs
 
 /-- `getExplanation`: the reasons of the merge of `t₁` and `t₂`, appended in
 cvc5's order. The cache of pairs explained is not symmetric, as in cvc5 with

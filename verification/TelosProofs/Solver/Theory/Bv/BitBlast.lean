@@ -909,39 +909,44 @@ private theorem emptyInv (M : SmtModel) (inputs : Inputs) : CircuitInv M inputs 
   ⟨⟨Nat.zero_le _, fun _ h => by cases h⟩, BVExpr.Cache.Inv_empty _⟩
 
 private theorem extend_sound {M : SmtModel} (hM : model_wf M) (inputs : Inputs) (s : Circuit)
-    (h : CircuitInv M inputs s) (atom link : Node) (next : Circuit)
-    (he : extend s inputs atom = some (link, next)) :
-    TrueIn M link.toEo ∧ CircuitInv M inputs next := by
+    (h : CircuitInv M inputs s) (atom : Node) (r : Option Node) (next : Circuit)
+    (he : extend s inputs atom = (r, next)) :
+    (∀ link, r = some link → TrueIn M link.toEo) ∧ CircuitInv M inputs next := by
+  obtain ⟨aig, cache, nodes0⟩ := s
   unfold extend at he
   cases hp : predicate inputs atom with
-  | none => simp [hp] at he
+  | none =>
+    simp only [hp, Prod.mk.injEq] at he
+    obtain ⟨rfl, rfl⟩ := he
+    exact ⟨fun _ h => (by cases h), h⟩
   | some expr =>
     simp only [hp] at he
-    let blasted := expr.bitblastWithCache s.aig s.cache
+    let blasted := expr.bitblastWithCache aig cache
     let entry := blasted.result.val
-    let nodes := addGates inputs.terms entry.aig (entry.aig.decls.size - s.nodes.size) s.nodes
-    change (nodes[entry.ref.gate]?.map fun n =>
-      (Node.eqNode atom (invert n entry.ref.invert), { aig := entry.aig, cache := blasted.cache, nodes := nodes })) =
-        some (link, next) at he
-    have hle : s.nodes.size ≤ entry.aig.decls.size := h.1.1.trans blasted.result.property
-    have hprefix : GateInv M inputs.terms entry.aig s.nodes := by
+    let nodes := addGates inputs.terms entry.aig (entry.aig.decls.size - nodes0.size) nodes0
+    change ((nodes[entry.ref.gate]?.map fun n => Node.eqNode atom (invert n entry.ref.invert)),
+      ({ aig := entry.aig, cache := blasted.cache, nodes := nodes } : Circuit)) = (r, next) at he
+    have hle : nodes0.size ≤ entry.aig.decls.size := h.1.1.trans blasted.result.property
+    have hprefix : GateInv M inputs.terms entry.aig nodes0 := by
       refine ⟨hle, fun i hi hg => ?_⟩
-      have hi' : i < s.aig.decls.size := Nat.lt_of_lt_of_le hi h.1.1
+      have hi' : i < aig.decls.size := Nat.lt_of_lt_of_le hi h.1.1
       have hd := BVLogicalExpr.bitblastWithCache.go_denote_mem_prefix
         (expr := expr) (inv := false) (assign := (assignment M inputs.terms).toAIGAssignment)
-        s.aig s.cache hi'
+        aig cache hi'
       simp only [AIG.denote, Bool.xor_false] at hd
       exact (h.1.2 i hi hi').trans (congrArg SmtValue.Boolean hd.symm)
     have ⟨hn, hlen⟩ := appendGates_sound hM inputs.terms entry.aig
-      (entry.aig.decls.size - s.nodes.size) s.nodes hprefix (by omega)
+      (entry.aig.decls.size - nodes0.size) nodes0 hprefix (by omega)
     have hsize : nodes.size = entry.aig.decls.size := by
-      change nodes.size = s.nodes.size + (entry.aig.decls.size - s.nodes.size) at hlen
+      change nodes.size = nodes0.size + (entry.aig.decls.size - nodes0.size) at hlen
       omega
     have hi : entry.ref.gate < nodes.size := by rw [hsize]; exact entry.ref.hgate
     rw [getElem?_pos nodes entry.ref.gate hi] at he
-    simp at he
+    simp only [Option.map_some, Prod.mk.injEq] at he
     obtain ⟨rfl, rfl⟩ := he
     refine ⟨?_, hn, BVLogicalExpr.bitblastWithCache.go_Inv_of_Inv expr _ _ _ h.2⟩
+    intro link hl
+    cases hl
     have hlink := evalInvert (hn.2 entry.ref.gate hi entry.ref.hgate) entry.ref.invert
     have hout := BVLogicalExpr.bitblastWithCache.go_eval_eq_eval expr _ _ _ h.2
     have hatom := predicate_sound hM inputs atom expr hp
@@ -959,15 +964,10 @@ private theorem replayFrom_sound {M : SmtModel} (hM : model_wf M) (inputs : Inpu
   | [], _, _, _, h => by simp [replayFrom] at h
   | atom :: atoms, s, h, n, hm => by
     simp only [replayFrom] at hm
-    cases he : extend s inputs atom with
-    | none => simp [he] at hm; exact replayFrom_sound hM inputs atoms s h n hm
-    | some out =>
-      obtain ⟨link, next⟩ := out
-      obtain ⟨hl, hn⟩ := extend_sound hM inputs s h atom link next he
-      simp [he] at hm
-      rcases hm with rfl | hm
-      · exact hl
-      · exact replayFrom_sound hM inputs atoms next hn n hm
+    obtain ⟨hl, hn⟩ := extend_sound hM inputs s h atom _ _ rfl
+    rcases List.mem_cons.1 hm with he | hm
+    · exact hl n he.symm
+    · exact replayFrom_sound hM inputs atoms _ hn n hm
 
 theorem replay_sound {M : SmtModel} (hM : model_wf M) (terms atoms : Array Node) (n : Node)
     (h : some n ∈ replay terms atoms) : TrueIn M n.toEo := by

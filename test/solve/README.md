@@ -19,7 +19,7 @@ script's first comment, when it has one, says what it tests.
   `set-choose-string`, `tuples`.
 - Theories: arrays (`arrays-row-unsat`), bit-vectors (`opaque-bv-arrays`,
   `distinct-blast`, `bv-shared-sum`), nonlinear arithmetic (`nl-compare-pattern-skolem`,
-  `nl-flatten-cyclic-subst`), sets (`set-choose-unsat`), sequences
+  `nl-flatten-cyclic-subst`, `nl-cong-product-prefix`), sets (`set-choose-unsat`), sequences
   (`sequences`, `sequences-singleton-alphabet`), strings (`strings-*`,
   `proj-issue779-2-extr`), tuples (`tuples-unsat`).
 - Quantifiers: `alpha-equiv`, `alpha-equiv-mixed-bv`, `cegqi-*`, `enum-inst`,

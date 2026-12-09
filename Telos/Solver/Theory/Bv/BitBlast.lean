@@ -32,6 +32,13 @@ def Inputs.add (s : Inputs) (n : Node) : Inputs :=
   if s.ids.contains ⟨n⟩ then s
   else { terms := s.terms.push n, ids := s.ids.insert ⟨n⟩ s.terms.size }
 
+/-- `s` without the inputs added after its first `n`, as if they had not been
+added. -/
+def Inputs.truncate (s : Inputs) (n : Nat) : Inputs :=
+  let ⟨terms, ids⟩ := s
+  let ids := (terms.extract n terms.size).foldl (fun ids t => ids.erase ⟨t⟩) ids
+  { terms := terms.shrink n, ids }
+
 def Inputs.ofTerms (terms : Array Node) : Inputs :=
   { terms, ids := terms.zipIdx.foldl (fun ids (n, i) => ids.insert ⟨n⟩ i) {} }
 
@@ -266,21 +273,28 @@ structure Circuit where
   deriving Inhabited
 
 /-- The supplied input indices must remain stable for the lifetime of the
-circuit. The returned formula is the value of this atom's output gate. -/
-def extend (s : Circuit) (inputs : Inputs) (atom : Node) : Option (Node × Circuit) := do
-  let p ← predicate inputs atom
-  let blasted := p.bitblastWithCache s.aig s.cache
-  let e := blasted.result.val
-  let nodes := addGates inputs.terms e.aig (e.aig.decls.size - s.nodes.size) s.nodes
-  nodes[e.ref.gate]?.map fun n =>
-    (Node.eqNode atom (invert n e.ref.invert), { aig := e.aig, cache := blasted.cache, nodes })
+circuit. The returned formula is the value of this atom's output gate, with
+the circuit extended by it; or none, with the circuit unchanged, for an atom
+that is not bit-blasted. The circuit is returned in both cases, and taken
+apart first, so that its arrays are extended in place. (The output gate is
+always among the lowered nodes; were it not, the extended circuit would be
+returned without a link.) -/
+def extend (s : Circuit) (inputs : Inputs) (atom : Node) : Option Node × Circuit :=
+  let ⟨aig, cache, nodes⟩ := s
+  match predicate inputs atom with
+  | none => (none, ⟨aig, cache, nodes⟩)
+  | some p =>
+    let blasted := p.bitblastWithCache aig cache
+    let e := blasted.result.val
+    let nodes := addGates inputs.terms e.aig (e.aig.decls.size - nodes.size) nodes
+    let link := nodes[e.ref.gate]?.map fun n => Node.eqNode atom (invert n e.ref.invert)
+    (link, { aig := e.aig, cache := blasted.cache, nodes })
 
 def replayFrom (inputs : Inputs) (circuit : Circuit) : List Node → List (Option Node)
   | [] => []
   | atom :: rest =>
-    match extend circuit inputs atom with
-    | some (link, next) => some link :: replayFrom inputs next rest
-    | none => none :: replayFrom inputs circuit rest
+    let (link, next) := extend circuit inputs atom
+    link :: replayFrom inputs next rest
 
 /-- Replay the output links with one variable indexing for the whole solve. -/
 def replay (terms atoms : Array Node) : Array (Option Node) :=
