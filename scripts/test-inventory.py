@@ -60,6 +60,7 @@ def raw := r#"a " /- literal -/ -- literal"# -- comment
         self.assertEqual(category_of("Telos/Solver/Theory/Model.lean"), "solver")
         self.assertEqual(category_of("verification/TelosProofs/Solver/Theory/Model.lean"), "proofs")
         self.assertEqual(category_of("TelosTests/Bool.lean"), "support")
+        self.assertEqual(category_of("ReaderCheck/Logos.lean"), "support")
         self.assertIsNone(category_of("NewUnclassified.lean"))
 
     def test_transitive_spec_dependency_and_cycle(self):

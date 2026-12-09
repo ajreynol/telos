@@ -36,14 +36,27 @@ jobs:
           path: .lake
           key: build-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lake-manifest.json') }}-${{ github.sha }}
           restore-keys: build-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lake-manifest.json') }}-
-      - run: lake build telos
-      - name: Level 0 solver regressions
-        run: python3 scripts/testbed.py check --level 0
+      # the solver, the build-time tests (`#guard`) and the fuzzer
+      - run: lake build telos TelosTests telos-fuzz
+      # Ethos, at the commit the pinned Logos pins, checks the proofs telos
+      # prints, independently of telos's own checking (scripts/build-ethos.sh;
+      # the build is kept in .lake, so the cache above carries it).
+      - name: Build Ethos
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y libgmp-dev
+          echo "ETHOS=$(scripts/build-ethos.sh)" >> "$GITHUB_ENV"
+      - name: Solver regressions, and their unsat proofs checked by Ethos
+        run: python3 scripts/testbed.py check --ethos "$ETHOS"
+      - name: Full unsat proofs of the solving scripts are accepted by Ethos
+        run: python3 scripts/check-full-proofs.py --ethos "$ETHOS" test/solve/*.smt2
+      - name: Rewriter proofs are accepted by Ethos
+        run: python3 scripts/check-proofs.py --ethos "$ETHOS" test/rewriter/*.smt2 test/rewriter/*/*.smt2
 
-      - name: Build the compiler regressions and the standalone Logos checker
+      - name: Build the standalone Logos checker
         if: github.event_name == 'workflow_dispatch'
-        run: lake build TelosTests Cpc/logos
-      - name: All solver regressions and printed proof checks
+        run: lake build Cpc/logos
+      - name: Solver regressions' unsat proofs checked by Logos's checker
         if: github.event_name == 'workflow_dispatch'
         run: python3 scripts/testbed.py check --proofs
       - name: Runtime inventory and compiler regression checks
@@ -59,6 +72,8 @@ jobs:
         run: python3 scripts/gen-translatable.py --check
       - name: Native arithmetic programs are in sync with the pinned Logos
         run: python3 scripts/gen-native-arithmetic.py --check
+      - name: The term order's generated proof cases are up to date
+        run: python3 scripts/gen-term-order.py --check
       - name: The SMT-LIB symbol table is in sync with the pinned Logos parser
         run: python3 scripts/gen-smt-ops.py --check
       - name: telos reads terms as Logos's parser does

@@ -6,6 +6,7 @@
     scripts/testbed.py run --regress DIR --update            # ... and record the results
     scripts/testbed.py check --level 0                      # run the bundled quick regressions
     scripts/testbed.py check --proofs                       # run all bundled regressions and check printed proofs
+    scripts/testbed.py check --ethos PATH                   # run all bundled regressions, printed proofs checked by Ethos
     scripts/testbed.py report                                # summarize the record
 
 DIR is cvc5's `test/regress/cli` (default: the one recorded in the list).
@@ -49,6 +50,7 @@ import os
 import re
 import resource
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -60,6 +62,8 @@ ROOT = Path(__file__).resolve().parent.parent
 TELOS = ROOT / ".lake/build/bin/telos"
 LOGOS_PACKAGE = ROOT / ".lake/packages/Cpc"
 LOGOS = LOGOS_PACKAGE / ".lake/build/bin/logos"
+# The CPC signature, for Ethos (`check --ethos`), as Logos's pin has it.
+SIGNATURE = LOGOS_PACKAGE / "install/defs/Cpc.cached.eo"
 BED = ROOT / "test/testbed"
 LIST = BED / "list.tsv"
 REGRESSIONS = ROOT / "test/regress/cli"
@@ -356,8 +360,9 @@ def do_run(a):
         sys.exit(1)
 
 
-def check_proof(args, proof_file, timeout):
-    """Return the failure reason, if the printed proof does not check."""
+def check_proof(args, proof_file, timeout, logos, ethos):
+    """Return the failure reason, if the printed proof does not check: with
+    Logos's checker if `logos`, and with Ethos if `ethos` (its path)."""
     status, out, err, _ = run([str(TELOS), "--dump-proofs", *args], timeout)
     if status is None:
         return "proof export timed out"
@@ -368,12 +373,18 @@ def check_proof(args, proof_file, timeout):
         return f"proof export failed (exit {status}): {detail}"
 
     proof_file.write_text(proof + "\n")
-    status, out, err, _ = run([str(LOGOS), str(proof_file)], timeout)
-    if status is None:
-        return "Logos timed out"
-    if status != 0 or out.strip() != "correct":
-        detail = (err.strip() or out.strip())[:300]
-        return f"Logos did not accept the proof (exit {status}): {detail}"
+    checkers = []
+    if logos:
+        checkers.append(("Logos", [str(LOGOS), str(proof_file)]))
+    if ethos:
+        checkers.append(("Ethos", [ethos, f"--include={SIGNATURE}", str(proof_file)]))
+    for name, cmd in checkers:
+        status, out, err, _ = run(cmd, timeout)
+        if status is None:
+            return f"{name} timed out"
+        if status != 0 or out.strip().split("\n")[-1:] != ["correct"]:
+            detail = (err.strip() or out.strip())[-300:]
+            return f"{name} did not accept the proof (exit {status}): {detail}"
     return None
 
 
@@ -382,6 +393,8 @@ def do_check(a):
         sys.exit("error: build telos first: lake build telos")
     if a.proofs and not LOGOS.is_file():
         sys.exit("error: build Logos first: lake build Cpc/logos")
+    if a.ethos and not (shutil.which(a.ethos) and SIGNATURE.is_file()):
+        sys.exit(f"error: no Ethos at {a.ethos}, or no CPC signature at {SIGNATURE}")
     rows = []
     for level in range(a.level + 1):
         for path in sorted((REGRESSIONS / f"regress{level}").rglob("*.smt2")):
@@ -411,8 +424,8 @@ def do_check(a):
             else:
                 answers += 1
                 failure = None
-                if a.proofs and want == "unsat":
-                    failure = check_proof(args, proof_file, a.timeout)
+                if (a.proofs or a.ethos) and want == "unsat":
+                    failure = check_proof(args, proof_file, a.timeout, a.proofs, a.ethos)
                     if failure is None:
                         proofs += 1
             if failure is not None:
@@ -420,9 +433,10 @@ def do_check(a):
                 failed += 1
     answers_result = f"Solver regressions: {answers}/{len(rows)} expected answers"
     print(answers_result)
-    if a.proofs:
+    if a.proofs or a.ethos:
         expected_proofs = sum(want == "unsat" for _, _, want in rows)
-        proofs_result = f"Logos accepted {proofs}/{expected_proofs} printed proofs"
+        checkers = " and ".join(n for n, on in (("Logos", a.proofs), ("Ethos", a.ethos)) if on)
+        proofs_result = f"{checkers} accepted {proofs}/{expected_proofs} printed proofs"
         print(proofs_result)
         if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
             with Path(summary).open("a") as f:
@@ -499,6 +513,7 @@ def main():
     ck = sub.add_parser("check", help="run the bundled solver regressions")
     ck.add_argument("--level", type=int, choices=(0, 1, 2), default=2, help="highest regression level to run")
     ck.add_argument("--proofs", action="store_true", help="check printed unsat proofs with Logos")
+    ck.add_argument("--ethos", metavar="PATH", help="check printed unsat proofs with this Ethos too")
     ck.add_argument("--timeout", type=int, default=20)
     p = sub.add_parser("report")
     for q in (c, r, p):

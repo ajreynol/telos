@@ -173,6 +173,8 @@ scripts/fetch-logos-build.sh            # Logos's proofs, as Logos's CI built th
 lake -d verification build              # proofs against LogosFacts
 lake -d verification build TelosFull    # unconditional theorems using Logos's published proof build
 bash scripts/check-hygiene.sh           # no sorry/axiom; trusted code is listed
+scripts/build-ethos.sh                  # Ethos at the pinned Logos's commit; prints its path
+python3 scripts/testbed.py check --ethos "$(scripts/build-ethos.sh)"   # bundled regressions, unsat proofs checked by Ethos
 python3 scripts/gen-rules.py            # regenerate Telos/Rewriter/Rules/Generated.lean
 python3 scripts/gen-term-order.py       # regenerate the generated part of TelosProofs/Core/TermOrder.lean
 python3 scripts/gen-options.py --cvc5-src ~/cvc5   # regenerate Telos/Frontend/Cvc5Options.lean (cvc5's options) from a cvc5 checkout
@@ -209,7 +211,7 @@ not commit that change.
 ## How this repository is maintained
 
 This repository is part of the **Eunoia ecosystem** and follows its
-[shared repository policy](https://github.com/ajreynol/kanon/blob/main/docs/policy.md).
+shared repository policy.
 CI checks it against policy contract `1`.
 
 The work is written by a human maintainer together with AI coding agents working
