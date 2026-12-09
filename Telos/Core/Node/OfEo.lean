@@ -228,6 +228,9 @@ structure OfEoCache where
   /-- The declared constants, by number (`constId`); the numbers must name
   declarations, each with one type. -/
   consts : Std.HashMap Nat Node := {}
+  /-- The other constants read, by number: the type term of each and its node
+  (decoding a long name is a division by `128` per character). -/
+  uconsts : Std.HashMap Nat (Term × Node) := {}
   /-- The bound variables read, by name: the term of each and its node. -/
   bvars : Std.HashMap String (Array (Term × Node)) := {}
   /-- The constructors (`j = 0`) and selectors (`j = k + 1`, of field `k`)
@@ -385,7 +388,12 @@ where
     let consts := (← get).consts
     match (if i == 0 then none else consts.get? i) with
     | some n => return n
-    | none => return .var (constName i) (← typeOfEoC T)
+    | none =>
+      if let some (U, n) := (← get).uconsts.get? i then
+        if termEq U T then return n
+      let n := Node.var (constName i) (← typeOfEoC T)
+      modify fun c => { c with uconsts := c.uconsts.insert i (T, n) }
+      return n
   /-- The skolem `id` applied to `xs`: its cache values first, then (for a
   function skolem) the arguments of an `APPLY_UF`. -/
   skolemApp (id : SkolemId) (xs : List Term) : OfEoM Node := do

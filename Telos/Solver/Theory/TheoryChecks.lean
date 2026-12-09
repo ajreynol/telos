@@ -17,11 +17,22 @@ definition of its atom and survives backtracking of the fact. -/
 def flushBv : EngineM Unit := do
   let atoms ← modifyGet fun s => (s.bvPending, { s with bvPending := #[] })
   for atom in atoms do
+    -- (the inputs and the circuit are taken out of the state while they grow,
+    -- so that they are extended in place, not copied for each atom)
+    let (inputs, circuit) ← modifyGet fun s =>
+      ((s.bvInputs, s.bvCircuit), { s with bvInputs := {}, bvCircuit := {} })
+    let n0 := inputs.terms.size
+    let g0 := circuit.nodes.size
+    let inputs := Bv.BitBlast.collectAtom inputs atom
+    let (link, bvCircuit) := Bv.BitBlast.extend circuit inputs atom
     let link ← modifyGet fun s =>
-      let inputs := Bv.BitBlast.collectAtom s.bvInputs atom
-      match Bv.BitBlast.extend s.bvCircuit inputs atom with
-      | none => (none, s)
-      | some (link, bvCircuit) =>
+      match link with
+      | none =>
+        -- (an atom not bit-blasted leaves the circuit and the inputs as they
+        -- were; the inputs stay if gates were added for them)
+        let bvInputs := if bvCircuit.nodes.size == g0 then inputs.truncate n0 else inputs
+        (none, { s with bvInputs, bvCircuit })
+      | some link =>
         (some (s.bvAtoms.size, link),
           { s with bvInputs := inputs, bvCircuit, bvAtoms := s.bvAtoms.push atom })
     if let some (i, link) := link then

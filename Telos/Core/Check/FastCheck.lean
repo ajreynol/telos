@@ -1,4 +1,6 @@
 import Telos.Core.Check.CheckType
+import Telos.Core.Check.BvPolyNorm
+import Telos.Core.Native.BvRules
 import Telos.Core.Native.AndElim
 import Telos.Core.Native.Rules
 
@@ -24,7 +26,14 @@ private def step (s : CState) (r : CRule) (args : CArgList) (ps : CIndexList) :
     fun ⟨types, conjuncts⟩ =>
       let (⟨result, h⟩, conjuncts) := (NativeAndElim.get (NativeRules.factAt s j) i).run conjuncts
       (⟨result, by rw [h, NativeRules.factAt_eq]; rfl⟩, ⟨types, conjuncts⟩)
-  | r, args, ps => pure (NativeRules.step s r args ps)
+  | .bv_poly_norm, .cons t .nil, .nil =>
+    fun ⟨types, conjuncts⟩ =>
+      let (⟨result, h⟩, types) := (BvPolyNorm.prog t).run types
+      (⟨result, by rw [h]; rfl⟩, ⟨types, conjuncts⟩)
+  | r, args, ps =>
+    match NativeStrings.bvStep s r args ps with
+    | some result => pure result
+    | none => pure (NativeRules.step s r args ps)
 
 private def closed : CState → Bool
   | .cons (.assume_push _) _ => false

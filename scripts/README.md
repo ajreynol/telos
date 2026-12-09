@@ -10,8 +10,12 @@ Run them from anywhere; each finds the repository from its own path.
   - `proofs.py`, `full-proofs.py`: telos's CPC proofs, checked by Ethos (and
     Logos).
   - `reader.sh`: telos's reader of terms against Logos's parser.
+  - `cvc5-pin.py`: the cvc5 pin (`cvc5.toml`) against the Logos pin, and what
+    was recorded from another cvc5.
+- `cvc5pin.py`: reads the cvc5 pin, for the scripts that run cvc5.
 - `gen/`: the generators of the generated modules. Each has `--check`, which
-  CI runs, except `extend.py` and `options.py` (which needs a cvc5 checkout).
+  CI runs, except `extend.py` and `options.py` (which needs a cvc5 checkout;
+  `check/cvc5-pin.py` checks that its table is from the pinned cvc5).
 - `fuzz/`: differential testing against cvc5: the rewriter (`fuzz.py`,
   `lemmas.py`), the preprocessor (`pp.py`), the SAT solver (`sat.py`), the
   theory engine (`solve.py`), and rewrites cvc5 cannot prove (`find-holes.py`).

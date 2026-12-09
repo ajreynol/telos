@@ -59,6 +59,42 @@ def nullable : TRe → Bool
   | .star _ => true
   | .comp r => !(nullable r)
 
+/-- `r` is not nullable at a glance: a character, a range, `re.allchar` or
+`re.none`. -/
+def quickNonNull : TRe → Bool
+  | .empty | .char _ | .range _ _ | .allchar => true
+  | _ => false
+
+theorem nullable_of_quickNonNull {r : TRe} (h : quickNonNull r = true) : nullable r = false := by
+  cases r <;> simp_all [quickNonNull, nullable]
+
+/-- `nullable`, deciding a concatenation or an intersection by a side that is
+not nullable at a glance first: `exp` (so `re.loop`) nests concatenations to
+the left and `ofList` to the right, so going down one side first is quadratic
+in the derivatives of the other. -/
+def nullableFast : TRe → Bool
+  | .concat r₁ r₂ =>
+    if quickNonNull r₁ || quickNonNull r₂ then false else nullableFast r₁ && nullableFast r₂
+  | .inter r₁ r₂ =>
+    if quickNonNull r₁ || quickNonNull r₂ then false else nullableFast r₁ && nullableFast r₂
+  | .union r₁ r₂ => nullableFast r₁ || nullableFast r₂
+  | .comp r => !(nullableFast r)
+  | r => nullable r
+
+@[csimp] theorem nullable_csimp : @nullable = @nullableFast := by
+  funext r
+  induction r with
+  | concat r₁ r₂ ih₁ ih₂ | inter r₁ r₂ ih₁ ih₂ =>
+    simp only [nullable, nullableFast, ih₁, ih₂]
+    split
+    · rename_i h
+      rcases Bool.or_eq_true _ _ |>.mp h with h | h <;>
+        simp [← ih₁, ← ih₂, nullable_of_quickNonNull h]
+    · rfl
+  | union r₁ r₂ ih₁ ih₂ => simp only [nullable, nullableFast, ih₁, ih₂]
+  | comp r ih => simp only [nullable, nullableFast, ih]
+  | _ => rfl
+
 /-- `native_re_concat`. -/
 def mkConcat (r₁ r₂ : TRe) : TRe :=
   match r₁, r₂ with

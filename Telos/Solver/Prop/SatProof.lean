@@ -261,7 +261,11 @@ private theorem boolTree_eq_root (n : Node) :
   | _ => simp [boolTreeRoot]
 
 private abbrev BoolTreeOf (n : Node) := { b : Bool // b = boolTree n }
-private abbrev BoolTreeCache := Std.HashMap Key ((n : Node) × BoolTreeOf n)
+/-- Keyed by address: a hit is confirmed in constant time (`Node.decEq` of a
+node with itself), where a key compared by structure would compare equal copies
+of a DAG as trees (the bit-blaster's replayed circuits are such copies). The
+cache keeps its nodes alive, so an address is not reused while it is cached. -/
+private abbrev BoolTreeCache := Std.HashMap USize ((n : Node) × BoolTreeOf n)
 
 private instance (n : Node) : Inhabited (BoolTreeOf n) := ⟨⟨boolTree n, rfl⟩⟩
 
@@ -278,13 +282,13 @@ private def boolTreeAll (check : (n : Node) → StateM BoolTreeCache (BoolTreeOf
 /-- Tseitin definitions can contain the same circuit gate through many
 paths. Check each distinct subformula once per root. -/
 private partial def boolTreeM (n : Node) : StateM BoolTreeCache (BoolTreeOf n) := do
-  if let some ⟨m, result⟩ := (← get).get? ⟨n⟩ then
+  if let some ⟨m, result⟩ := (← get).get? n.addr then
     if h : m = n then return h ▸ result
   let result ← if h : (boolTreeRoot n).1 then do
     let ⟨b, hb⟩ ← boolTreeAll boolTreeM (boolTreeRoot n).2
     pure ⟨b, by rw [hb, boolTree_eq_root n, h, Bool.true_and]⟩
   else pure ⟨false, by rw [boolTree_eq_root n, Bool.eq_false_iff.mpr h, Bool.false_and]⟩
-  modify (·.insert ⟨n⟩ ⟨n, result⟩)
+  modify (·.insert n.addr ⟨n, result⟩)
   return result
 
 private def boolTreeFast (n : Node) : Bool := ((boolTreeM n).run' {}).1
@@ -502,46 +506,307 @@ def UnitIndex.core (index : UnitIndex) (top : Nat) (c : Clause)
     if j ≥ 2 && needed.contains (j - 2) then some (j - 2) else none
   return some (core.push conflict)
 
-/-- Check the indexed proof against the original clauses. Full propagation
-also covers cases where the index supplies no usable proof. -/
-def rupIndexed (index : UnitIndex) (db : Array Clause) (c : Clause) : Bool :=
-  match index.core db.size c (ordered := false) with
+/-! ## Hints by watched literals
+
+The clauses each learned clause follows from, found by unit propagation with two
+watched literals per clause, as MiniSat propagates. Only a hint: `rup` checks
+the clause from the clauses found (`rupWith`). The watcher is threaded from one
+learned clause to the next: the watches stay valid when every literal is
+unassigned again, so each check undoes only its own assignments, and costs the
+propagation it needs rather than a pass over every clause. -/
+
+/-- The state of the watched-literal propagation. Literals are numbered; a
+literal and its negation (`negate`) have separate numbers, related by `neg`. -/
+structure Watcher where
+  private literals : Std.HashMap Key Nat := {}
+  private neg : Array Nat := #[]
+  /-- The literals of each clause; the first two are watched. -/
+  private clauses : Array (Array Nat) := #[]
+  /-- The clauses watching each literal, visited when it becomes false. -/
+  private watches : Array (Array Nat) := #[]
+  /-- For each literal: 0 if unassigned, 1 if true by assumption, `i + 2` if
+  true by the propagation of clause `i`, and 1 if false (its negation is true). -/
+  private reason : Array Nat := #[]
+  private value : Array UInt8 := #[]
+  /-- The clauses of at most one literal. -/
+  private units : Array Nat := #[]
+
+namespace Watcher
+
+private def number (w : Watcher) (l : Node) : Nat × Watcher :=
+  match w.literals.get? ⟨l⟩ with
+  | some i => (i, w)
+  | none =>
+    let i := w.neg.size
+    let j := i + 1
+    let { literals, neg, clauses, watches, reason, value, units } := w
+    let literals := (literals.insert ⟨l⟩ i).insert ⟨negate l⟩ j
+    (i, { literals, clauses, units
+          neg := (neg.push j).push i
+          watches := (watches.push #[]).push #[]
+          reason := (reason.push 0).push 0
+          value := (value.push 0).push 0 })
+
+/-- Add a clause, as the next one. -/
+def add (w : Watcher) (c : Clause) : Watcher := Id.run do
+  let mut w := w
+  let mut d : Array Nat := #[]
+  for l in c do
+    let (p, w') := w.number l
+    w := w'
+    d := d.push p
+  let i := w.clauses.size
+  let { literals, neg, clauses, watches, reason, value, units } := w
+  let mut watches := watches
+  let mut units := units
+  if d.size ≤ 1 then units := units.push i
+  else
+    watches := watches.modify d[0]! (·.push i)
+    watches := watches.modify d[1]! (·.push i)
+  return { literals, neg, reason, value, units, watches, clauses := clauses.push d }
+
+def ofClauses (db : Array Clause) : Watcher := db.foldl add {}
+
+/-- Value codes: 0 unassigned, 1 true, 2 false. -/
+@[inline] private def valTrue : UInt8 := 1
+@[inline] private def valFalse : UInt8 := 2
+
+/-- The clauses that unit propagation from the negations of `c` uses, in proof
+order, followed by the conflict; only clauses before `top`. The watcher comes
+back with every literal unassigned. -/
+def trace (w : Watcher) (top : Nat) (c : Clause) : Option (Array Nat) × Watcher := Id.run do
+  let { literals, neg, clauses, watches, reason, value, units } := w
+  let mut clauses := clauses
+  let mut watches := watches
+  let mut reason := reason
+  let mut value := value
+  -- the literals made true, in order
+  let mut trail : Array Nat := #[]
+  let mut conflict : Option Nat := none
+  let mut failed := false
+  for l in c do
+    let some p := literals.get? ⟨negate l⟩ | continue
+    if value[p]! == valFalse then failed := true; break
+    if value[p]! == 0 then
+      value := (value.set! p valTrue).set! neg[p]! valFalse
+      reason := reason.set! p 1
+      trail := trail.push p
+  if !failed then
+    for i in units do
+      if i ≥ top then continue
+      match clauses[i]![0]? with
+      | none => conflict := some i; break
+      | some p =>
+        if value[p]! == valFalse then conflict := some i; break
+        if value[p]! == 0 then
+          value := (value.set! p valTrue).set! neg[p]! valFalse
+          reason := reason.set! p (i + 2)
+          trail := trail.push p
+  let mut head := 0
+  while !failed && conflict.isNone && head < trail.size do
+    let f := neg[trail[head]!]!
+    head := head + 1
+    -- visit the clauses watching `f`, now false
+    let ws := watches[f]!
+    watches := watches.set! f #[]
+    let mut kept : Array Nat := Array.mkEmpty ws.size
+    let mut k := 0
+    while k < ws.size do
+      let i := ws[k]!
+      k := k + 1
+      if conflict.isSome || i ≥ top then kept := kept.push i; continue
+      let mut d := clauses[i]!
+      clauses := clauses.set! i #[]
+      if d[0]! == f then d := (d.set! 0 d[1]!).set! 1 f
+      let first := d[0]!
+      if value[first]! == valTrue then
+        clauses := clauses.set! i d
+        kept := kept.push i
+        continue
+      -- a new literal to watch, not false
+      let mut found := false
+      let mut j := 2
+      while j < d.size do
+        let q := d[j]!
+        if value[q]! != valFalse then
+          d := (d.set! 1 q).set! j f
+          watches := watches.modify q (·.push i)
+          found := true
+          break
+        j := j + 1
+      clauses := clauses.set! i d
+      if found then continue
+      kept := kept.push i
+      if value[first]! == valFalse then conflict := some i
+      else
+        value := (value.set! first valTrue).set! neg[first]! valFalse
+        reason := reason.set! first (i + 2)
+        trail := trail.push first
+    watches := watches.set! f kept
+  -- the clauses the conflict needs, back through the reasons
+  let core : Option (Array Nat) := Id.run do
+    let some i0 := conflict | return none
+    let mut needed : Std.HashSet Nat := {}
+    let mut pending := #[i0]
+    while !pending.isEmpty do
+      let i := pending.back!
+      pending := pending.pop
+      if needed.contains i then continue
+      needed := needed.insert i
+      for x in clauses[i]! do
+        let r := reason[neg[x]!]!
+        if 2 ≤ r then pending := pending.push (r - 2)
+    let core := trail.filterMap fun p =>
+      let r := reason[p]!
+      if r ≥ 2 && needed.contains (r - 2) then some (r - 2) else none
+    return some (core.push i0)
+  -- unassign
+  for p in trail do
+    value := (value.set! p 0).set! neg[p]! 0
+    reason := reason.set! p 0
+  return (core, { literals, neg, clauses, watches, reason, value, units })
+
+end Watcher
+
+/-- Check `c` from the clauses of `db` that a hint names, and from all of
+`db` if they do not suffice. -/
+def rupWith (hint : Option (Array Nat)) (db : Array Clause) (c : Clause) : Bool :=
+  match hint with
   | some core => rup (core.filterMap fun i => db[i]?) c || rup db c
   | none => rup db c
 
-/-- Check learned clauses, extending the index after each accepted clause. -/
-def checkLearnedWith (index : UnitIndex) (db : Array Clause) : List Clause → Bool
-  | [] => rupIndexed index db #[]
-  | c :: cs => c.all isBool && rupIndexed index db c && checkLearnedWith (index.push c) (db.push c) cs
+/-- Check learned clauses, adding each accepted one to the watcher. -/
+def checkLearnedWith (w : Watcher) (db : Array Clause) : List Clause → Bool
+  | [] => rupWith (w.trace db.size #[]).1 db #[]
+  | c :: cs =>
+    let (hint, w) := w.trace db.size c
+    c.all isBool && rupWith hint db c && checkLearnedWith (w.add c) (db.push c) cs
 
 /-- Each learned clause follows from the clauses before it by unit
 propagation, and so does the empty clause, from all of them. -/
 def checkLearned (db : Array Clause) (learned : List Clause) : Bool :=
-  checkLearnedWith (UnitIndex.ofClauses db) db learned
+  checkLearnedWith (Watcher.ofClauses db) db learned
+
+/-- The clauses of a formula, and an index of them by the addresses of their
+literals. -/
+private abbrev FormClauses (f : Node) :=
+  { p : Array (List Node) × Std.HashMap (List USize) Nat // p.1.toList = inputClauses f false }
+
+/-- What the check of a certificate's clauses keeps from one clause to the
+next: the closedness of theory assumptions, which formulas are Boolean trees
+(`boolTree`, shared by every formula that contains a subformula), and the
+clauses of each justifying formula (`inputClauses`), with an index of them, so
+that a clause given as one of them is found at once. -/
+private structure CheckCache where
+  closed : EqProof.ClosedCache := {}
+  trees : BoolTreeCache := {}
+  forms : Std.HashMap USize ((f : Node) × FormClauses f) := {}
+
+private def treeOf (n : Node) : StateM CheckCache (BoolTreeOf n) :=
+  modifyGet fun s =>
+    let t := s.trees
+    let s := { s with trees := {} }
+    let (r, t) := (boolTreeM n).run t
+    (r, { s with trees := t })
+
+private def clausesOf (f : Node) : StateM CheckCache (FormClauses f) := do
+  if let some ⟨g, r⟩ := (← get).forms.get? f.addr then
+    if h : g = f then return h ▸ r
+  let cs := (inputClauses f false).toArray
+  let idx := cs.zipIdx.foldl (fun m (d, i) => m.insert (d.map Node.addr) i) {}
+  let r : FormClauses f := ⟨(cs, idx), List.toList_toArray⟩
+  modify fun s =>
+    let fs := s.forms
+    let s := { s with forms := {} }
+    { s with forms := fs.insert f.addr ⟨f, r⟩ }
+  return r
+
+/-- `boolTree f && (inputClauses f false).any (subsumes · c)`, with the caches:
+a clause given as one of `f`'s (the same literals in memory) is found by the
+index, and otherwise by a scan. -/
+private def formCheck (f : Node) (c : Clause) :
+    StateM CheckCache { b : Bool // b = (boolTree f && (inputClauses f false).any (subsumes · c)) } := do
+  let ⟨t, ht⟩ ← treeOf f
+  if h : t then
+    let ⟨(cs, idx), hcs⟩ ← clausesOf f
+    let scan : { b : Bool // b = (boolTree f && (inputClauses f false).any (subsumes · c)) } :=
+      ⟨cs.toList.any (subsumes · c), by rw [← ht, h, Bool.true_and, hcs]⟩
+    match hi : idx[c.toList.map Node.addr]? with
+    | some i =>
+      match hd : cs[i]? with
+      | some d =>
+        if hs : subsumes d c then
+          return ⟨true, by
+            rw [← ht, h, Bool.true_and, ← hcs, eq_comm, List.any_eq_true]
+            exact ⟨d, Array.mem_toList_iff.mpr (Array.mem_of_getElem? hd), hs⟩⟩
+        else return scan
+      | none => return scan
+    | none => return scan
+  else return ⟨false, by rw [← ht, Bool.eq_false_iff.mpr h, Bool.false_and]⟩
 
 private def checkClause (inputs : Array Node) (links : Array (Option Node)) : (cj : Clause × Just) →
-    StateM EqProof.ClosedCache { b : Bool // b = (cj.1.all isBool && cj.2.check inputs cj.1 (bvLinks := links)) }
+    StateM CheckCache { b : Bool // b = (cj.1.all isBool && cj.2.check inputs cj.1 (bvLinks := links)) }
   | (c, j) => do
     if h : c.all isBool then
       match hj : j with
       | .theory A p =>
-        let ⟨b, hb⟩ ← EqProof.closedAssumptionsCached A
+        let ⟨b, hb⟩ ← modifyGet fun (s : CheckCache) =>
+          let cc := s.closed
+          let s := { s with closed := {} }
+          let (r, cc) := (EqProof.closedAssumptionsCached A).run cc
+          (r, { s with closed := cc })
         let conflict (as : Array Node) (q : EqProof) := b && EqProof.check as q == some (Node.mkTrue, Node.mkFalse)
         return ⟨(.theory A p : Just).check inputs c conflict links, by
           simp [h, hj, Just.check, conflict, hb, EqProof.checkConflict]⟩
-      | _ => return ⟨j.check inputs c (bvLinks := links), by simp [h]⟩
+      | .input i =>
+        match hi : inputs[i]? with
+        | some f =>
+          let ⟨b, hb⟩ ← formCheck f c
+          return ⟨b, by simp [h, hj, Just.check, hi, hb]⟩
+        | none => return ⟨false, by simp [h, hj, Just.check, hi]⟩
+      | .bv i =>
+        match hi : links[i]?.join with
+        | some f =>
+          let ⟨b, hb⟩ ← formCheck f c
+          return ⟨b, by simp [h, hj, Just.check, hi, hb]⟩
+        | none => return ⟨false, by simp [h, hj, Just.check, hi]⟩
+      | .lemma F p =>
+        if hp : EqProof.check #[] p == some (F, Node.mkTrue) then
+          let ⟨b, hb⟩ ← formCheck F c
+          return ⟨b, by simp only [h, hj, Just.check, hp, hb, Bool.true_and]⟩
+        else return ⟨false, by simp only [h, hj, Just.check, Bool.eq_false_iff.mpr hp, Bool.true_and, Bool.false_and]⟩
+      | .defn n =>
+        if hc : isConn n then
+          let ⟨t, ht⟩ ← treeOf n
+          return ⟨t && (defClauses n).any (subsumes · c), by
+            simp only [h, hj, Just.check, hc, ← ht, Bool.true_and]⟩
+        else return ⟨false, by simp only [h, hj, Just.check, Bool.eq_false_iff.mpr hc, Bool.true_and, Bool.false_and]⟩
+      | _ => return ⟨j.check inputs c (bvLinks := links), by simp [h, hj]⟩
     else return ⟨false, by simp [h]⟩
 
-/-- Check the clauses, sharing closedness results across their justifications. -/
+/-- Run cached checks in order, with the same result as the uncached checks. -/
+private def allCached {α : Type} {p : α → Bool}
+    (check : (a : α) → StateM CheckCache { b : Bool // b = p a }) :
+    (as : List α) → StateM CheckCache { b : Bool // b = as.all p }
+  | [] => pure ⟨true, rfl⟩
+  | a :: as => do
+    let ⟨b, hb⟩ ← check a
+    if h : b then
+      let ⟨rest, hrest⟩ ← allCached check as
+      pure ⟨rest, by simp [← hb, h, hrest]⟩
+    else pure ⟨false, by simp [← hb, h]⟩
+
+/-- Check the clauses, sharing what their justifications have in common
+(`CheckCache`). -/
 def Cert.checkClauses (inputs : Array Node) (cert : Cert) : Bool :=
   let links := Bv.BitBlast.replay cert.bvTerms cert.bvAtoms
-  ((EqProof.ClosedCache.all (checkClause inputs links) cert.clauses.toList).run' {}).1
+  ((allCached (checkClause inputs links) cert.clauses.toList).run' {}).1
 
 theorem Cert.checkClauses_eq (inputs : Array Node) (cert : Cert) :
     cert.checkClauses inputs = cert.clauses.all (fun (c, j) =>
       c.all isBool && j.check inputs c (bvLinks := Bv.BitBlast.replay cert.bvTerms cert.bvAtoms)) := by
   unfold Cert.checkClauses
-  rw [((EqProof.ClosedCache.all (checkClause inputs _) cert.clauses.toList).run' {}).2, Array.all_toList]
+  rw [((allCached (checkClause inputs _) cert.clauses.toList).run' {}).2, Array.all_toList]
 
 /-- **A certificate checks**: its clauses' justifications check, their literals
 are formulas, and the learned clauses and then the empty clause follow by unit

@@ -17,6 +17,17 @@ private theorem termTyF_un {op : UserOp} {f : SmtType → SmtType}
     (h : unTy op = some f) (a : Term) :
     termTyF (.Apply (.UOp op) a) = f (termTyF a) := by
   cases op <;> simp_all [unTy, termTyF]
+  subst h; rfl
+
+private theorem termTyF_idx1 {op : UserOp1} {f : SmtTerm → SmtType → SmtType}
+    (h : idx1Ty op = some f) (i a : Term) :
+    termTyF (.Apply (.UOp1 op i) a) = f (__eo_to_smt i) (termTyF a) := by
+  cases op <;> simp_all [idx1Ty, termTyF]
+
+private theorem termTyF_idx2 {op : UserOp2} {f : SmtTerm → SmtTerm → SmtType → SmtType}
+    (h : idx2Ty op = some f) (i j a : Term) :
+    termTyF (.Apply (.UOp2 op i j) a) = f (__eo_to_smt i) (__eo_to_smt j) (termTyF a) := by
+  cases op <;> simp_all [idx2Ty, termTyF]
 
 private theorem termTyF_bin {op : UserOp} {f : SmtType → SmtType → SmtType}
     (h : binTy op = some f) (a b : Term) :
@@ -134,6 +145,18 @@ partial def termTyM (t : Term) : StateM TermTyCache (TypeOf t) := do
       let ⟨X, hX⟩ ← termTyM x
       let ⟨block, hb⟩ ← withSortCache (SortTyCache.readBlock d)
       pure ⟨testerType s block i X, by rw [h, hb, hX, testerType_eq]; rfl⟩
+    | .Apply (.UOp1 op i) a => do
+      match hf : idx1Ty op with
+      | none => pure ⟨termTyF t, rfl⟩
+      | some f => do
+        let ⟨A, hA⟩ ← termTyM a
+        pure ⟨f (__eo_to_smt i) A, by rw [h, termTyF_idx1 hf, hA]⟩
+    | .Apply (.UOp2 op i j) a => do
+      match hf : idx2Ty op with
+      | none => pure ⟨termTyF t, rfl⟩
+      | some f => do
+        let ⟨A, hA⟩ ← termTyM a
+        pure ⟨f (__eo_to_smt i) (__eo_to_smt j) A, by rw [h, termTyF_idx2 hf, hA]⟩
     | .Apply (.Apply (.UOp .forall) vs) F => do
       if hn : vs = .__eo_List_nil then pure ⟨.None, by rw [h, hn]; rfl⟩ else
         let ⟨B, hb⟩ ← termTyM F
@@ -212,5 +235,21 @@ def termTyCached (t : Term) : SmtType := (checkedTermTy t).1
 
 theorem termTyCached_eq (t : Term) : termTyCached t = termTy t :=
   (checkedTermTy t).2.trans (termTyF_eq t)
+
+end Telos.Node
+
+namespace Telos.Node
+
+/-- `c` knowing the type of `t`, the translation of `n`, if `n` keeps its type
+(`fastTy`): a check that starts from it does not type `t` again. -/
+def TermTyCache.seed (c : TermTyCache) (n : Node) (t : Term) (h : t = n.toEo) : TermTyCache :=
+  match hf : n.fastTy with
+  | some T =>
+    have hT : T = termTyF t := by
+      have := smtTypeF_eq n
+      simp only [smtTypeF, hf, Option.getD_some] at this
+      rw [termTyF_eq, h, termTy_toEo, this]
+    { c with terms := c.terms.insert (termAddr t) ⟨t, ⟨T, hT⟩⟩ }
+  | none => c
 
 end Telos.Node

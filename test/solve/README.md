@@ -2,21 +2,29 @@
 
 Each `NAME.smt2` is a script that `telos NAME.smt2` runs as cvc5 would
 (`Telos/Frontend/Run.lean`); `NAME.expected` is its standard output. A line
-`; telos: OPTIONS` gives the options to run it with (`--dump-models`).
+`; telos: OPTIONS` gives the options to run it with (`--dump-models`). A
+script's first comment, when it has one, says what it tests.
 
-- `models`, `dump-models`: models and values, printed as cvc5 prints them;
-- `proof-strings-skolems`: a reduction whose skolem is a function;
-- `strings-bounded`: reductions with bounded quantified formulas;
-- `strings-extended`, `proof-strings-extended`: extended functions of strings
-  (reductions, a model, a full proof);
-- `notations`, `notations-binder`: SMT-LIB notations read as cvc5 reads them
-  (`define-sort`, `define-const`, `:named`, quoted symbols, legacy testers,
-  `divisible`, numerals bound by `let` or quantifiers);
-- `commands`: the errors cvc5 gives without model or proof generation, `echo`,
-  `get-info`;
-- `unknown-reason`: an `unknown`, with `:reason-unknown` (telos says why on
-  standard error);
+- The front end: `commands` (the errors cvc5 gives without model or proof
+  generation, `echo`, `get-info`), `cvc5-options`, `resource-limit`,
+  `unknown-reason` (an `unknown`, with `:reason-unknown`; telos says why on
+  standard error), and the SMT-LIB notations read as cvc5 reads them:
+  `notations`, `notations-binder`, `define-fun-numerals`, `dotted-symbols`,
+  `binders`, `quoted-binder-rename`, `let-pattern`, `empty-pattern`; and a `let`
+  that binds a name twice, refused (`let-repeated-numeral`).
+- Models (printed as cvc5 prints them, and checked against the input):
+  `models`, `dump-models`, `model-preprocessed`, `arrays-models`,
+  `arrays-bool-index`, `arrays-distinct-classes`, `bv-purify-slice-model`,
+  `opaque-bv-unknown`, `seq-nth-out-of-bounds`, `set-choose`,
+  `set-choose-string`, `tuples`.
+- Theories: arrays (`arrays-row-unsat`), bit-vectors (`opaque-bv-arrays`,
+  `distinct-blast`, `bv-shared-sum`), nonlinear arithmetic (`nl-compare-pattern-skolem`,
+  `nl-flatten-cyclic-subst`, `nl-cong-product-prefix`), sets (`set-choose-unsat`), sequences
+  (`sequences`, `sequences-singleton-alphabet`), strings (`strings-*`,
+  `proj-issue779-2-extr`), tuples (`tuples-unsat`).
+- Quantifiers: `alpha-equiv`, `alpha-equiv-mixed-bv`, `cegqi-*`, `enum-inst`,
+  `quant-alpha-skolem`, `quant-dt-split`, `quant-subst-patterns`.
 - `proof-*`: `unsat` answers whose full CPC proofs (`--dump-proofs`) go through
   preprocessing, the CNF translation, a theory (Boolean, UF, LRA, LIA,
-  datatypes, strings) and resolution. `scripts/check/full-proofs.py
+  datatypes, sequences, strings) and resolution. `scripts/check/full-proofs.py
   test/solve/*.smt2` checks them with Ethos.

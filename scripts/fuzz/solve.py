@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Differential testing of telos's theory engine against cvc5's, by events.
 
-Runs `telos --theory-events` and cvc5 with `-o theory-events` (a cvc5 built
-with `cvc5-theory-events.patch`) on benchmarks whose preprocessed assertions
+Runs `telos --theory-events` and cvc5 with `-o theory-events` (the reference
+build of the cvc5 pin, `cvc5.toml`) on benchmarks whose preprocessed assertions
 are conjunctions of literals, and compares the two traces of events
 (`docs/theory-engine-plan.md`, "Differential testing by events").
 
@@ -86,6 +86,8 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fuzz  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import cvc5pin  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 SIGNATURE = ROOT / ".lake" / "packages" / "Cpc" / "install" / "defs" / "Cpc.cached.eo"
@@ -907,6 +909,8 @@ def main():
                          "(the traces are otherwise the same)")
     ap.add_argument("files", nargs="*")
     a = ap.parse_args()
+    if not a.recorded:
+        cvc5pin.warn_unless_pinned(a.cvc5, need_reference=True)
     global ITE_TERMS
     ITE_TERMS = a.ite
     if not TELOS.exists():

@@ -111,7 +111,7 @@ def bySymbolic (lem : Node) : Option EqProof := do
   checked lem p
 
 /-- What `prove` does for a lemma: a proof found, or one by a core inference
-(`StringsCore`), or a reduction whose skolems are bridged (both with the
+(`Strings.InferProofCons`), or a reduction whose skolems are bridged (both with the
 rewrite cache). -/
 inductive Need where
   | proof (p : EqProof)

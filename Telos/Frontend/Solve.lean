@@ -212,6 +212,8 @@ def modelRejection (N : DtNames) (M : Solver.Model) (as : List Node) : Solver.Un
           let s := String.ofList (s.map Char.ofNat)
           (N.cons (DtNames.baseName s) i).getD s!"{s}.c{i}"
         | .app f a => s!"({showV f} {showV a})"
+        | .aconst _ d => s!"(const {showV d})"
+        | .astore a i e => s!"(store {showV a} {showV i} {showV e})"
         | _ => "…"
       let vars := (a.vars.take 12).filterMap fun (x : Node) => match x with
         | .var name T => (M.const name T).map fun v => s!"{name}={showV v}"

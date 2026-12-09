@@ -61,11 +61,15 @@ partial def dropPatterns (n : Node) : Node :=
   | .app op cs => .app op (cs.map dropPatterns)
   | n => n
 
-/-- `n` with its variables renamed, binders included (as `$rename_simul`). -/
+/-- `n` with its variables renamed, binders included (as `$rename_simul`). A
+skolem whose CPC arguments are `:opaque` (`@quantifiers_skolemize`,
+`@re_unfold_pos_component`) is an atom there, which `$rename_simul` keeps: its
+formula's own binders are not renamed. -/
 partial def renameVars (σ : Std.HashMap Key Node) (n : Node) : Node :=
   match n with
   | .boundVar .. => (σ.get? ⟨n⟩).getD n
   | .app op cs => .app op (cs.map (renameVars σ))
+  | .skolem .QUANTIFIERS_SKOLEMIZE _ | .skolem .RE_UNFOLD_POS_COMPONENT _ => n
   | .skolem id cs => .skolem id (cs.map (renameVars σ))
   | n => n
 

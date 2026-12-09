@@ -1,7 +1,7 @@
 # Writing a theory rewriter
 
-This is the guide for porting another of cvc5's theory rewriters to telos (strings,
-bit-vectors, …). It covers what a rewriter must provide, which parts are
+This is the guide for porting another of cvc5's theory rewriters to telos, or
+extending a ported one. It covers what a rewriter must provide, which parts are
 trusted, how to test it, and how to make a hot part of it faster without running
 Logos's checker. `docs/design.md` explains why the design is this way; this
 document says what to do.
@@ -41,7 +41,8 @@ differential fuzzing, not proved.
    code. Each shape's congruence is proved once (`TelosProofs/Core/Congruence.lean`),
    so a new kind with an existing shape needs no proof. One exception: a
    `rightAssocNil` operator with a typed nil (like `bvand` or `bvadd`) must also
-   be listed in `AppShape.isChildCongruent` (only `+` and `*` are now), with its
+   be listed in `AppShape.isChildCongruent` (now `+`, `*`, the n-ary bit-vector
+   operators and `str.++`: `UserOp.isTypedNary`), with its
    case in `Congruence.lean`. A new shape also needs its case in
    `Congruence.lean` (trivial if it is not child-congruent), and the proof
    printer (`Telos/Core/Proof/Eunoia.lean`) must print it so that Logos's parser
@@ -57,13 +58,12 @@ differential fuzzing, not proved.
    Rules whose left-hand sides have integer parameters (indices, widths, `@bv`
    literals) are not covered by the fresh-variable self-test
    (`TelosTests/Rules.lean`), so test them on concrete terms.
-4. Optionally add the kind to `Op.childrenTypedOfParent`
-   (`Telos/Core/Step/Certified.lean`). Then the driver skips the run-time check
-   that its children are well typed. This needs the kind's case in
-   `verification/TelosProofs/Core/ChildTyping.lean`: an application with an SMT type
-   has arguments with SMT types. That is short for most operators, using the
-   kind's typing rule. Leave the kind out for operators where it fails, such as
-   partial applications or user functions.
+4. `Op.childrenTypedOfParent` (`Telos/Core/Step/Tri.lean`) covers every kind
+   but binders, so the driver does not check at run time that a new kind's
+   children are well typed. The new kind needs its case in
+   `verification/TelosProofs/Core/ChildTyping.lean`: an application with an SMT
+   type has arguments with SMT types. That is short for most operators, using
+   the kind's typing rule.
 
 ## Writing the rewriter
 
@@ -96,7 +96,7 @@ rejects it:
 - A premise that cvc5 decides by rewriting (like `mkEqNode` for array
   indices) can be proven the same way: give the theory rewriter a rewriter
   (`TheoryRewriter.arrays` takes one), rewrite the premise's term, and put the
-  CPC proof of that rewrite (`Proof.emitProof`, `Step.toCmd`) before the rule
+  CPC proof of that rewrite (`Proof.cmdsOf`) before the rule
   step, which cites its last fact (`ArraysRewriter.byRuleAfter`).
 - A macro rewrite of cvc5 (a normalization proven by several CPC steps) can be
   certified by a short search over the steps its elaborator uses, from the input
@@ -118,9 +118,9 @@ Rules of thumb:
 
 - `test/rewriter/<theory>.smt2` with `.expected`: examples, run in CI. Use
   `(simplify t)` queries.
-- Compare with a recent build of cvc5's main branch, not a release: cvc5's
-  rewriter changes, and telos ports the current one. `fuzz.py` prints the
-  version it compared with.
+- Compare with the pinned cvc5 (`cvc5.toml`'s reference build), not a
+  release: cvc5's rewriter changes, and telos ports the pinned one. `fuzz.py`
+  prints the version it compared with, and warns when it is not the pin.
 - `FuzzMain.lean` generates random terms. Add the theory's operators to it, and
   to the declarations in `scripts/fuzz/fuzz.py`. Then
   `python3 scripts/fuzz/fuzz.py --cvc5 PATH` (or `CVC5=PATH`) reports the agreement
@@ -210,7 +210,7 @@ Lessons from the arithmetic port:
 - [ ] `TheoryRewriter` porting cvc5's, registered in `theoryRewriter`.
 - [ ] Examples with expected output; fuzzer generators; agreement with cvc5 and
       no semantic disagreements; Ethos accepts the printed proofs.
-- [ ] Optional: `childrenTypedOfParent` and `ChildTyping` cases for the new kinds.
+- [ ] `ChildTyping` cases for the new kinds.
 - [ ] Optional: `StaticProc` cases for hot normalization steps, with their proofs.
 - [ ] `docs/design.md` updated: what is ported, deviations from cvc5, fuzzing
       results, timings.

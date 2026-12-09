@@ -2901,15 +2901,24 @@ theorem combine_sound_in (N : SmtModel) {k : Kind} {cs : Array Node} {vs : List 
     cases a <;> cases b <;>
       simp [toVal, __smtx_model_eval_xor, __smtx_model_eval_eq, __smtx_model_eval_not, native_veq, native_not]
   · rename_i a b
-    split at h
-    · cases h
-    rename_i hre
-    cases h
     have hs : cs.size = 2 := by simpa using hlen
     rw [toList_two hs] at hv
     obtain ⟨h0, hv⟩ := List.forall₂_cons.1 hv
     obtain ⟨h1, -⟩ := List.forall₂_cons.1 hv
-    rw [toSmt_eq hs, eval_eq', h0, h1, eval_eq_toVal a b (by simpa using hre)]
+    rw [toSmt_eq hs, eval_eq', h0, h1]
+    split at h
+    · split at h
+      · cases h
+        rename_i hre hveq
+        rw [← (veq_iff a b).1 hveq]
+        cases a <;> simp [MVal.isRe] at hre
+        rename_i r
+        change SmtValue.Boolean (native_re_ext_eq r.toS r.toS) = SmtValue.Boolean true
+        simp
+      · cases h
+    rename_i hre
+    cases h
+    rw [eval_eq_toVal a b (by simpa using hre)]
     rfl
   · rename_i c a b
     cases h

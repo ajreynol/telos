@@ -72,6 +72,9 @@ def Subst.bind (σ : Subst) (i : Nat) (b : Binding) : List Subst :=
   | some (some b') => if b'.same b then [σ] else []
   | none => []
 
+/-- Each pattern matches one child: none is a list variable. -/
+def fixedArity (ps : List Pat) : Bool := ps.all fun p => !(p matches .listVar _)
+
 mutual
 
 /-- All extensions of `σ` under which `p` matches `n`. -/
@@ -98,10 +101,59 @@ partial def matchList (k : Kind) (seed : Option Node) (σ : Subst) :
     List Pat → List Node → List Subst
   | [], [] => [σ]
   | .listVar i :: ps, cs =>
+      if fixedArity ps then
+        -- (the other patterns take one child each: one run is possible)
+        if ps.length ≤ cs.length then
+          let j := cs.length - ps.length
+          (σ.bind i (.list k (cs.take j) seed)).flatMap fun σ' => matchList k seed σ' ps (cs.drop j)
+        else []
+      else
       (List.range (cs.length + 1)).flatMap fun j =>
         (σ.bind i (.list k (cs.take j) seed)).flatMap fun σ' => matchList k seed σ' ps (cs.drop j)
   | p :: ps, c :: cs => (matchPat σ p c).flatMap fun σ' => matchList k seed σ' ps cs
   | _ :: _, [] | [], _ :: _ => []
+
+end
+
+mutual
+
+/-- The first extension of `σ` under which `p` matches `n` and `f` succeeds:
+`(matchPat σ p n).findSome? f`, in the same order, without building the
+matches after it. (A list variable over the `n` children of an application has
+up to `n + 1` runs, so building them all is quadratic, and a rule with two is
+cubic.) -/
+partial def matchPatFirst (σ : Subst) (p : Pat) (n : Node) (f : Subst → Option α) : Option α :=
+  match p, n with
+  | .var i, n => (σ.bind i (.node n)).findSome? f
+  | .listVar _, _ => none
+  | .const c, n => if n == .const c then f σ else none
+  | .app k ps, .app (.kind k') cs => if k == k' then matchListFirst k cs[0]? σ ps cs.toList f else none
+  | .app _ _, _ => none
+  | .indexed k ips ps, .app (.indexed k' is) cs =>
+    if k == k' then
+      matchListFirst k none σ ips (is.toList.map fun i => .const (.integer i)) fun σ' =>
+        matchListFirst k cs[0]? σ' ps cs.toList f
+    else none
+  | .indexed .., _ => none
+  | .bvLit vp wp, .const (.bitVector w v) =>
+    matchPatFirst σ wp (.const (.integer w)) fun σ' => matchPatFirst σ' vp (.const (.integer v)) f
+  | .bvLit .., _ => none
+  | .elim .., _ => none
+
+/-- `(matchList k seed σ ps cs).findSome? f`, in the same order. -/
+partial def matchListFirst (k : Kind) (seed : Option Node) (σ : Subst) (ps : List Pat)
+    (cs : List Node) (f : Subst → Option α) : Option α :=
+  match ps, cs with
+  | [], [] => f σ
+  | .listVar i :: ps, cs =>
+    let tryRun (j : Nat) : Option α :=
+      (σ.bind i (.list k (cs.take j) seed)).findSome? fun σ' =>
+        matchListFirst k seed σ' ps (cs.drop j) f
+    if fixedArity ps then
+      if ps.length ≤ cs.length then tryRun (cs.length - ps.length) else none
+    else (List.range (cs.length + 1)).findSome? tryRun
+  | p :: ps, c :: cs => matchPatFirst σ p c fun σ' => matchListFirst k seed σ' ps cs f
+  | _ :: _, [] | [], _ :: _ => none
 
 end
 
@@ -197,11 +249,29 @@ partial def Pat.instantiateList (σ : Subst) (ps : List Pat) (sym : Bool := fals
 
 end
 
+/-- `a` with each `(@bvsize x)` in its integer and Boolean layer written as
+`x`'s width, from `x`'s kept type: evaluating the premises of a rule then
+does not type its bit-vector arguments again. (Only a guess is made from it:
+the checker checks the premise.) -/
+partial def foldBvSize (a : Node) : Node :=
+  match a with
+  | .app (.kind .BITVECTOR_SIZE) #[x] =>
+    match x.fastTy with
+    | some (.BitVec w) => .const (.integer w)
+    | _ => a
+  | .app (.kind k) cs =>
+    match k with
+    | .ADD | .SUB | .MULT | .NEG | .LT | .LEQ | .GT | .GEQ | .EQUAL | .NOT | .AND | .OR
+    | .ITE | .INTS_DIVISION | .INTS_MODULUS | .ABS =>
+      .app (.kind k) (cs.map foldBvSize)
+    | _ => a
+  | _ => a
+
 /-- The value of `a`, computed with the same evaluator as the CPC step that
-proves the premise. -/
+proves the premise (after `foldBvSize`). -/
 def evalNode (a : Node) : Option Node :=
   Profile.time "strategy: premise evaluation" (fun _ => "") fun _ =>
-    match (NativeEval.run a.toEo).1 with
+    match (NativeEval.run (foldBvSize a).toEo).1 with
     | .Stuck => none
     | v => Node.ofEo [] v
 
@@ -374,10 +444,10 @@ for which `f` succeeds. The premises of a match are bound (and proven) only once
 the matches before it have failed: proving a premise may run the rewriter. -/
 def firstMatch (r : RuleSpec) (n : Node) (prove : Option PremiseProver) (f : PMatch → Option α) :
     Option α :=
-  (Profile.time "strategy: RARE matching" (fun _ => r.name) fun _ =>
-      matchPat (Array.replicate r.numVars none) r.lhs n).findSome? fun σ =>
-    (Profile.time "strategy: RARE premises" (fun _ => r.name) fun _ =>
-      bindPremises prove (σ, []) (List.range r.premises.length |>.zip r.premises)).findSome? f
+  Profile.time "strategy: RARE matching" (fun _ => r.name) fun _ =>
+    matchPatFirst (Array.replicate r.numVars none) r.lhs n fun σ =>
+      (Profile.time "strategy: RARE premises" (fun _ => r.name) fun _ =>
+        bindPremises prove (σ, []) (List.range r.premises.length |>.zip r.premises)).findSome? f
 
 /-- `[k-1, …, 1, 0]`: the positions of `k` premises proven by the last `k` steps,
 the first premise being the oldest. -/
@@ -396,27 +466,56 @@ def premiseSteps (p : Premise) (a : Term) (b : Option Term) : List CCmd :=
     [CCmd.step .evaluate (.cons a .nil) .nil] ++
       (if p.symm then [CCmd.step .symm .nil (.cons 0 .nil)] else [])
 
-/-- The CPC command list for applying the rule under the assignment `σ`. -/
-def cmds (r : RuleSpec) (m : PMatch) : Option CCmdList := do
+/-- The translation of `n`, and `c` knowing its type. -/
+private def seeded (c : Node.TermTyCache) (n : Node) : Term × Node.TermTyCache :=
+  let t := n.toEoShared
+  (t.1, c.seed n t.1 t.2)
+
+/-- `Binding.toEo`, and `c` knowing the types of the nodes in it. -/
+private def _root_.Telos.Binding.toEoSeeded (c : Node.TermTyCache) : Binding → Option (Term × Node.TermTyCache)
+  | .node n => some (seeded c n)
+  | .list k elems seed =>
+    match k.eoShape with
+    | .rightAssocNil op nil =>
+      let (xs, c) := elems.foldl (fun (xs, c) e => let (t, c) := seeded c e; (xs.push t, c)) (#[], c)
+      let endTerm := match nil with
+        | .const t => t
+        | .typed =>
+          let ty := ((elems.head? <|> seed).map Node.smtTypeF).getD .None
+          typedNilOfType op ty
+      some (eoRightAssocNil op endTerm xs.toList, c)
+    | _ => none
+
+/-- The CPC command list for applying the rule under the assignment `σ`, and
+a typing cache that knows the types of its arguments (their nodes keep them),
+so that checking its side conditions does not type them again. -/
+def cmds (r : RuleSpec) (m : PMatch) : Option (CCmdList × Node.TermTyCache) := do
   let σ := m.1
-  let vargs ← r.args.mapM fun i => do (← σ[i]?.join).toEo
-  let targs ← r.typeArgs.mapM fun (p, i) => do return (p, __eo_typeof (← (← σ[i]?.join).toEo))
+  let (vargs, c) ← r.args.foldlM (init := (#[], ({} : Node.TermTyCache))) fun (ts, c) i => do
+    let (t, c) ← (← σ[i]?.join).toEoSeeded c
+    return (ts.push t, c)
+  let vargs := vargs.toList
+  let targs ← r.typeArgs.mapM fun (p, i) => do
+    return (p, (CheckType.inferType (← (← σ[i]?.join).toEo)).1)
   let args := targs.foldl (fun acc (p, t) => acc.take p ++ [t] ++ acc.drop p) vargs
   -- Premises are written as the rule writes them: `(@bv v w)` as `((_ int_to_bv w) v)`.
-  let prems ← (List.range r.premises.length |>.zip r.premises).mapM fun (i, p) => do
+  let (prems, c) ← (List.range r.premises.length |>.zip r.premises).foldlM (init := ([], c))
+    fun (acc, c) (i, p) => do
     let b : Option Term ← match p.other with
       | some o => (o.instantiate σ (sym := true)).map fun n => some n.toEo
       | none => some none
     let a ← p.expr.instantiate σ (sym := true)
     match m.2.lookup i with
-    | some pf => pf.toCmds
-    | none => return premiseSteps p a.toEo b
+    | some pf => return (acc ++ [← pf.toCmds], c)
+    | none =>
+      let (ta, c) := seeded c a
+      return (acc ++ [premiseSteps p ta b], c)
   let steps := prems.flatten
   -- The position of the last step of each premise, and its offset from the rule.
   let ends := (prems.scanl (fun n s => n + s.length) 0).tail
   let indices := ends.foldr (fun e acc => .cons (Int.ofNat (steps.length - e)) acc) .nil
   let ruleStep := CCmd.step r.rule (toArgList args) indices
-  return (steps ++ [ruleStep]).foldr .cons .nil
+  return ((steps ++ [ruleStep]).foldr .cons .nil, c)
 
 /-- The step under the assignment `σ` by a template rule (`TRule`), taken
 statically (`StaticProc.template`), without running Logos's checker: for rules
@@ -523,13 +622,13 @@ def rhsNode (r : RuleSpec) (σ : Subst) : Option Node := do
 def applyRaw (r : RuleSpec) (n : Node) (prove : Option PremiseProver := none) : Option (Rw n) :=
   r.firstMatch n prove fun mt =>
     let σ := mt.1
-    (r.staticStep n σ).orElse fun _ => (r.premStep n mt).orElse fun _ => r.cmds mt >>= fun cs =>
+    (r.staticStep n σ).orElse fun _ => (r.premStep n mt).orElse fun _ => r.cmds mt >>= fun (cs, types) =>
       if r.lhs.hasBvLit then
         -- The rule's left-hand side has `(@bv v w)`, which is `((_ int_to_bv w) v)`:
         -- write the matched literals that way first.
         r.lhs.instantiate σ (sym := true) >>= fun n' =>
-          toSymbolic n n' >>= fun rw => rw.next? (applyCmds cs · (r.rhsNode σ))
-      else applyCmds cs n (r.rhsNode σ)
+          toSymbolic n n' >>= fun rw => rw.next? (applyCmds cs · (r.rhsNode σ) types)
+      else applyCmds cs n (r.rhsNode σ) types
 
 /-- Apply the rule to `n`: the first match whose command list Logos's checker
 accepts. -/

@@ -4,9 +4,11 @@ Each `NAME.smt2` is a benchmark for `telos --theory-events`:
 
 - `NAME.expected` is telos's output (the events, then the answer, or the error),
   checked by CI;
-- `NAME.cvc5` is cvc5's trace, recorded with a cvc5 built with
-  `cvc5-theory-events.patch`:
+- `NAME.cvc5` is cvc5's trace, recorded with the reference build of the cvc5
+  pin (`cvc5.toml`, `[reference]`):
   `cvc5 --safe-mode=safe --ee-mode=central --produce-proofs -o theory-events NAME.smt2`.
+  The traces recorded before the pin are of a cvc5 built from `7ad5bafeb4`
+  with the theory-events patch, so record them again when they disagree.
 
 `scripts/fuzz/solve.py --recorded --strict test/theory-events/*.smt2` compares the two
 without cvc5, as CI does: every supported case has the same events as cvc5.

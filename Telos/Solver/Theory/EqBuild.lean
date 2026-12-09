@@ -126,15 +126,18 @@ def spineDepth (ee : EqualityEngine) (i : Nat) : Nat := Id.run do
     | none => break
   return d
 
-/-- The term of a node: its label, but for a partial application of a
-concatenation (which the engine labels by the whole) to two arguments or more,
-the concatenation of those. -/
+/-- The term of a node: its label, but for a partial application of an
+operator (which the engine labels by the whole) to two arguments or more, the
+application to those. An n-ary operator has it as a term: `(* a b)` is the
+prefix of `(* a b c)`, and the engine merges the two nodes by congruence. -/
 def nodeTerm (ee : EqualityEngine) (i : Nat) : Node :=
   let t := ee.nodes[i]!
   match t with
-  | .app (.kind .STRING_CONCAT) cs =>
+  | .app (.kind k) cs =>
+    -- (the spine of an equality is its sides', not its own)
+    if k == .EQUAL || cs.size ≤ 2 then t else
     let d := spineDepth ee i
-    if 2 ≤ d && d < cs.size then Node.mkNode .STRING_CONCAT (cs.extract 0 d) else t
+    if 2 ≤ d && d < cs.size then Node.mkNode k (cs.extract 0 d) else t
   | _ => t
 
 mutual
@@ -196,7 +199,9 @@ mutual
           let (x, y) := EqProof.assumptionEq conc
           if x == a && y == b then return p
           if x == b && y == a then return .symm p
-        throw s!"a reason is not an assumption: {edge.reason.toSmtLib}"
+        -- (not printing the reason: the message is mostly dropped, and a printed
+        -- term grows with its tree size)
+        throw "a reason is not an assumption"
     | .congruence =>
       -- a concatenation, whose prefix (a partial application, which the engine
       -- has as the concatenation of the prefix) was merged as a term
@@ -298,7 +303,7 @@ mutual
       return #[first, last]
     | _ =>
       let k := match nodeTerm ee cur with
-        | .app (.kind .STRING_CONCAT) cs => cs.size
+        | .app (.kind _) cs => cs.size
         | _ => (children ee.nodes[cur]!).size
       let prefixArgs ← congArgs C f₁.a f₂.a (k - 1)
       return prefixArgs.push last

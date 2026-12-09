@@ -86,11 +86,22 @@ handle `skolem` explicitly: `toEo`, `vars` (for the solved-form condition, a
 symbol occurs in a skolem's cache values), `typeHint`, and printing. The preprocessed assertions then mean,
 in every model, what the input means, given the definitions:
 
+(The original target, as first planned:)
+
 ```lean
 theorem Telos.preprocess_correct (s : Script) (h : s.WellTyped) :
     let r := preprocess s
     ∀ M, (∀ a ∈ s.assertions, M ⊨ a) ↔
          (∀ b ∈ r.assertions, M ⊨ b) ∧ (∀ (x, t) ∈ r.defs, M ⊨ (= x t))
+```
+
+The theorem as proved (`verification/TelosFull/Main.lean`) states it on the
+conjunction, whose conjuncts include the definitions:
+
+```lean
+theorem preprocess_correct (as : List Node) (h : (Preprocess.inputNode as).WellTyped)
+    (opts : PPOptions) :
+    (Preprocess.inputNode as).Equiv (Preprocess.preprocessCert as opts).1
 ```
 
 `r.defs` is in solved form: no defined symbol occurs in `r.assertions` or in a
@@ -142,7 +153,7 @@ at the level of assertion lists.
   learned literals by replaying the propagator's trace with the clausal rules,
   substitutions by deriving the result's conjuncts from the last one down), and
   printed with shared terms `define`d once (`Telos/Core/Proof/Shared.lean`).
-  Congruence below `distinct` is `pairwise_cong`. `fuzz/pp.py --proofs` checks every proof
+  Congruence below `distinct` is `pairwise_cong`. `scripts/fuzz/pp.py --proofs` checks every proof
   with Ethos: 3000 of 3000 accepted (150 benchmarks per mode, seeds 1 and 7).
 
 ## Status
@@ -165,7 +176,7 @@ three quarters differ, by the passes cvc5 always runs: `theory-preprocess`
 constructor equalities split into conjunctions) and `static-rewrite` (arith
 normalizes equalities, `rewriteEqualityExt`). These are phase 2.
 
-Phase 2 is under way. `static-rewrite` is ported for arithmetic and datatype
+Phase 2 (status: see *Phases*). `static-rewrite` is ported for arithmetic and datatype
 equalities and `distinct`. `theory-preprocess` is ported with term formula
 removal (non-Boolean `ite`s and Boolean terms inside terms purified, with
 their lemmas) and arithmetic's `ppRewrite` (`OperatorElim`: `div`, `mod`, `/`,
@@ -195,13 +206,14 @@ that bind its variables (`bv-ult-add-one`). Strings: `ppRewrite` purifies
 `EQ_NFIX` and `STR_EQ_UNIFY` (constants split at the ends with `regroup`, then
 `str-concat-unify`/`-clash`), and the `str.replace` cases (`str-eq-repl-*`);
 cvc5 trusts this step and elaborates it, telos certifies each case. Not ported:
-the `str.substr` cases and the length-based unifications. Sets and UF have no
+the stripping cases of `rewriteViaStrEqLenUnify` (its split, `SPLIT_EQ`, and
+`rewriteViaStrEqLenUnifyPrefix` are ported) and `RE_EQ_ELIM`. Sets and UF have no
 `ppRewrite` on telos's input; arrays' (`select` over `store` and store
 reordering at disequal indices) is what the rewriter does without
 non-clausal simplification's facts. On 150 benchmarks, strings went from 28 to
 9 differences.
 
-`fuzz/pp.py` compares up to the numbering of skolems and up to Int/Real casts
+`scripts/fuzz/pp.py` compares up to the numbering of skolems and up to Int/Real casts
 (cvc5's post-asserts prints its mixed arithmetic without `to_real`, where its
 `simplify`, which the rewriter matches, prints them). On 150 benchmarks per
 mode: UF all agree up to orientation; arith 146 agree (64 only up to casts),
@@ -211,7 +223,8 @@ from cvc5's node ids, which order skolems by creation: the order of two
 skolems in a sum or an equality, and of terms built during preprocessing
 against skolems, and so of the lemmas that follow from them.
 
-Against cvc5 main `eb203989c3` (2026-11-19, with Logos `f2001ba0`), with
+As of cvc5 main `eb203989c3` (2026-11-19, with Logos `f2001ba0`; before the
+cvc5 pin, so to be measured again against `cvc5.toml`'s reference build), with
 `define-fun` bodies compared as the assertions are: on 150 benchmarks per
 mode, the default, UF and bit-vector modes agree on all; arith 147 (3 differ),
 arrays 147, sets 149, datatypes 147, quantifiers 150 (with prenexing), mixed
@@ -227,7 +240,8 @@ constants in normal form are constants for constant propagation. What
 differs: the order of skolems, lemmas and children of stores and `or`s (node
 ids), the solved monomial of an arithmetic equality between two terms with
 the same coefficient (node ids), `IDOF_NORM_PREFIX` (no CPC rule), the
-length-based unifications of strings and a few other string equalities, and
+stripping cases of strings' length-based unification and a few other string
+equalities, and
 copies of quantifiers that cvc5 keeps apart with fresh variables.
 
 Performance: the pipeline's reorganizations of the whole conjunction
@@ -244,7 +258,7 @@ growing about linearly, mostly in the rewriter's type checks (Logos's
 translation and typing of every node checked) and the checking of the two
 `andReorg` steps.
 
-Phase 3 is under way: non-clausal simplification
+Phase 3 (status: see *Phases*): non-clausal simplification
 (`Telos/Preprocess/Passes/NonClausalSimp.lean`) with the circuit propagator
 (`CircuitPropagator.lean`), learned literals solved by the theories'
 `ppAssert` (Booleans, the default one, arithmetic) into substitutions, constant
@@ -259,7 +273,7 @@ assignment a fact (the parent's clause, `not_and`, `ite_elim1`, `equiv_elim2`,
 literal its equation, and each assertion its simplification (congruence with
 the equations at the leaves, then rewriting); assuming `C'`, the old conjuncts
 follow from the new ones and the definitions; resolution gives the equality.
-With cvc5's simplification on (`fuzz/pp.py` no longer passes
+With cvc5's simplification on (`scripts/fuzz/pp.py` no longer passes
 `--simplification=none`), on 150 benchmarks per mode: the default and UF modes
 agree on all, arith on 144, bit-vectors 142, arrays 145, sets 145, strings 135.
 Bit-vector extract solving (`BvPpAssert`) is ported: `(= ((_ extract h l) x) c)`
@@ -296,17 +310,17 @@ proofs on (`Telos/Preprocess/Options.lean`): `--simplification`,
 `--static-learning`, `--arith-static-learning` and `--repeat-simp` (on for
 quantifier-free logics with arrays, UF and bit-vectors), and the term-based
 `--theoryof-mode` of logics whose theories share terms without bit-vectors,
-strings or sets. `static-learning` is
+strings or sets, and `--eager-arith-bv-conv`. `static-learning` is
 ported (`Passes/StaticLearning.lean`: UF's diamonds and arithmetic's `ite`
 lemmas, each proven in CPC; not bit-vectors' power-of-two lemma, which cvc5
 does not prove), and so is `repeat-simp` (non-clausal simplification again, with
 the earlier definitions kept; with proofs, cvc5 keeps every definition as
-solved). `fuzz/pp.py` now runs cvc5 with
+solved). `scripts/fuzz/pp.py` now runs cvc5 with
 `--produce-proofs` and static learning, and with `--logics` gives each random
 benchmark its smallest logic, and with `--options` one random option on both
-sides. Not ported: the regular options for passes outside this list
-(`solve-real-as-int`, eager bit-blasting,
-`strings-exp`), the quantifier rewriter's options, and `--produce-models`
+sides. `strings-exp` is accepted and has no effect. Not ported: the regular options
+for passes outside this list (`solve-real-as-int`, eager bit-blasting), the
+quantifier rewriter's options, and `--produce-models`
 (which restricts which variables may be eliminated).
 
 ## Phases
@@ -319,19 +333,21 @@ preprocessing.
 1. **Pipeline, theorem, front end, printer.** `Pipeline`, the certified step
    forms and their soundness theorems, `preprocess_correct` for a pipeline of
    `apply-substs` and `rewrite`, scripts in, post-asserts out. Target: cvc5 with
-   every optional pass off.
+   every optional pass off. (Done.)
 2. **Theory preprocessing.** `TheoryPreprocessor` and term formula removal
    (`ite` purification and its lemmas; their order and placement after the
    last assertion), arith `OperatorElim` (`div`, `mod`, `to_int`, `is_int`,
    division by zero), then the other theories' `ppRewrite`, and `static-rewrite`.
-   Skolem printing as `@purify_k`, compared up to renaming.
+   Skolem printing as `@purify_k`, compared up to renaming. (Done, but for
+   the string cases listed above.)
 3. **Non-clausal simplification.** `CircuitPropagator` (top-level Boolean
    propagation, learned literals), theory solving (`ppAssert`: Boolean
    variables, arith's linear equations and its choice of variable, BV, arrays,
    sets), the substitution map (composition, application, re-rewriting), and
    learned literals added back. This is the largest phase and the one most
-   sensitive to order. Then `repeat-simp` for QF_AUFBV.
-4. **Static learning.** `ppStaticLearn` for arith, UF and BV.
+   sensitive to order. Then `repeat-simp` for QF_AUFBV. (Done.)
+4. **Static learning.** `ppStaticLearn` for arith, UF and BV. (Done, but for
+   BV's power-of-two lemma, which cvc5 does not prove.)
 5. **Quantifiers preprocessing.** `QuantifiersRewriter::preprocess` for
    quantified logics. With cvc5's defaults and proofs it does nothing:
    pre-skolemization is off (and not supported with proofs), and its prenexing
@@ -349,8 +365,8 @@ preprocessing.
   map), and the orientation of equalities, as the rewriter's fuzzing is.
 - **Semantic.** cvc5 checks that the two outputs, with their definitions, are
   equivalent, as the rewriter's fuzzing does for terms.
-- **Benchmarks.** The SMT-LIB benchmarks in `~/benchmarks/smt-lib-2026`, by
-  logic, as a match rate per logic.
+- **Benchmarks.** The test bed (`scripts/testbed.py`): cvc5's safe-mode,
+  single-query regressions at the pin.
 - **Proofs.** Ethos checks the printed preprocessing proofs.
 
 ## Decisions to make

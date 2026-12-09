@@ -479,7 +479,9 @@ def combine (k : Kind) (cs : Array Node) (vs : List MVal) : Option MVal :=
   | .OR, vs => if 2 ≤ vs.length then (bools vs).map fun bs => .bool (bs.any id) else none
   | .IMPLIES, [.bool a, .bool b] => some (.bool (!a || b))
   | .XOR, [.bool a, .bool b] => some (.bool (a != b))
-  | .EQUAL, [a, b] => if a.isRe then none else some (.bool (a.veq b))
+  -- (regular expressions are equal when their languages are: so when they are the
+  -- same value, else not evaluated)
+  | .EQUAL, [a, b] => if a.isRe then (if a.veq b then some (.bool true) else none) else some (.bool (a.veq b))
   | .ITE, [.bool c, a, b] => some (if c then a else b)
   | .ADD, vs => if 2 ≤ vs.length then
       (chainNil .ADD (cs[0]?.getD default).smtTypeF).bind fun nil => chainV plusV nil vs

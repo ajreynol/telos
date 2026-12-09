@@ -13,7 +13,9 @@ The test suite covers the solver, its components and its exported proofs.
 | `regress/cli/` | bundled cvc5 regressions, organized by level and theory | `scripts/testbed.py check --ethos ETHOS` on pushes and pull requests |
 | `testbed/` | the full list of cvc5's single-query safe-mode regressions and recorded results | `scripts/testbed.py run` with a cvc5 checkout |
 
-The bundled fixtures keep their paths from cvc5 revision `a307c0f79e`.
+The bundled fixtures keep their paths from cvc5 revision `a307c0f79e`, which
+predates the cvc5 pin (`cvc5.toml`); `scripts/check/cvc5-pin.py` lists what is
+recorded from another cvc5 than the pin.
 Their `; COMMAND-LINE:` comments supply the solver options, and
 `; EXPECT:` or `:status` supplies the expected answer.
 [Pinned cvc5 inputs](https://github.com/cvc5/cvc5/tree/a307c0f79e8ffaade9c7d518fc092209e99ab178/test/regress/cli) ·

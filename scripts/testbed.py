@@ -11,6 +11,9 @@
 
 DIR is cvc5's `test/regress/cli` (default: the one recorded in the list).
 
+The regressions and the cvc5 that compiles the list are those of the cvc5 pin
+(`cvc5.toml`); `compile` and `run` warn when they are not.
+
 **The list** (`test/testbed/list.tsv`) has the benchmarks that
 
 - are SMT-LIB 2 files of cvc5's regress0, regress1 or regress2
@@ -59,6 +62,9 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(ROOT / "scripts"))
+import cvc5pin  # noqa: E402
 TELOS = ROOT / ".lake/build/bin/telos"
 LOGOS_PACKAGE = ROOT / ".lake/packages/Cpc"
 LOGOS = LOGOS_PACKAGE / ".lake/build/bin/logos"
@@ -250,8 +256,19 @@ def git_revision(path):
     return result.stdout.strip() if result.returncode == 0 else "unavailable"
 
 
+def warn_unless_pinned_inputs(base):
+    """Say on stderr when the regressions in `base` are not those of the pinned cvc5."""
+    pin = cvc5pin.load()
+    rev = git_revision(base)
+    if rev != pin.commit:
+        print(f"warning: the regressions in {base} are from cvc5 {rev[:12]}, not {pin.commit[:12]} "
+              "(cvc5.toml)", file=sys.stderr)
+
+
 def compile_list(a):
     base = Path(a.regress)
+    cvc5pin.warn_unless_pinned(a.cvc5)
+    warn_unless_pinned_inputs(base)
     cands, why = candidates(base)
 
     def one(c):
@@ -338,6 +355,7 @@ def do_run(a):
         sys.exit("error: build telos first: lake build telos")
     head, rows = read_list()
     base = Path(a.regress or head["regress"])
+    warn_unless_pinned_inputs(base)
     rows = [r for r in rows if not a.filter or re.search(a.filter, r[0])]
     # the answer to give: the benchmark's (`EXPECT`, or `:status`)
     want = lambda r: r[1]

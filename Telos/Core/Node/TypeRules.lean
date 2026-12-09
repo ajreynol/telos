@@ -109,6 +109,7 @@ def unTy : UserOp → Option (SmtType → SmtType)
   | ._at_div_by_zero => some fun T1 => (__smtx_typeof_arith_overload_op_2_ret ((T1)) ((SmtType.Real)) SmtType.Real)
   | .ubv_to_int => some fun T1 => (__smtx_typeof_bv_op_1_ret ((T1)) SmtType.Int)
   | .sbv_to_int => some fun T1 => (__smtx_typeof_bv_op_1_ret ((T1)) SmtType.Int)
+  | ._at_bvsize => some fun T1 => native_ite (native_zleq 0 (__eo_to_smt_bv_size T1)) SmtType.Int SmtType.None
   | _ => none
 
 /-- Logos's typing rule of an operator applied to two arguments, from the types of the arguments: for

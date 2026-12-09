@@ -98,13 +98,17 @@ def intHashFull (i : Int) : UInt64 :=
   mixHash (mixHash (if i < 0 then 3 else 5) (UInt64.ofNat n))
     (mixHash (UInt64.ofNat l) (UInt64.ofNat (n >>> (l - 63))))
 
+/-- `2 ^ 62`, as a constant: a literal of 2^32 or more is parsed from a string
+at each evaluation. -/
+@[noinline] def pow62 : Nat := 2 ^ 62
+
 /-- The hash of a constant in a node: `Hashable.hash c`, but for integers and
 rationals of 62 bits or more, which are hashed by all their bits. -/
 def hashFull (c : Const) : UInt64 :=
   match c with
-  | .integer i => if i.natAbs < 2 ^ 62 then hash c else mixHash 1 (intHashFull i)
+  | .integer i => if i.natAbs < pow62 then hash c else mixHash 1 (intHashFull i)
   | .rational q =>
-    if q.num.natAbs < 2 ^ 62 && q.den < 2 ^ 62 then hash c
+    if q.num.natAbs < pow62 && q.den < pow62 then hash c
     else mixHash 2 (mixHash (intHashFull q.num) (intHashFull q.den))
   | _ => hash c
 

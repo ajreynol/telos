@@ -269,4 +269,9 @@ private def decideCmdList (cmds : CCmdList) : StateM Node.TermTyCache (Decidable
 instance (priority := high) decCmdListF (cmds : CCmdList) : Decidable (CmdListTranslationOk cmds) :=
   (decideCmdList cmds).run' {}
 
+/-- The side conditions of `cmds`, starting from the types that `types` knows. -/
+def decCmdListWith (types : Node.TermTyCache) (cmds : CCmdList) :
+    Decidable (CmdListTranslationOk cmds) :=
+  (decideCmdList cmds).run' types
+
 end Telos.FastTr

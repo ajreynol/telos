@@ -4,6 +4,7 @@ import Telos.Rewriter.Rewriter
 import Telos.Rewriter.Strings.ArithEntail
 import Telos.Rewriter.Strings.StringsEntail
 import Telos.Core.Proof.Emit
+import Telos.Rewriter.Strings.ReConcatMerge
 
 /-!
 # The strings rewriter (stage 1)
@@ -1286,7 +1287,7 @@ def rewriteAndOr (rw : (m : Node) → Rw m) (n : Node) : Option (Rw n) :=
 /-- cvc5's `rewriteConcatRegExp`. `RE_CONCAT_EMPTY` is `absorb` and
 `RE_CONCAT_FLATTEN` is `aci_norm`. The combinations of `RE_CONCAT` are taken one
 rule at a time (the result is rewritten again): `re-concat-merge` for adjacent
-strings, `re-concat-star-repeat` for adjacent equal stars, and
+strings (a long run of them at once, `mergeStrRuns`), `re-concat-star-repeat` for adjacent equal stars, and
 `re-concat-star-nullable1/2` for a constant nullable expression next to
 `(re.* re.allchar)` (its premise by `str-in-re-eval` only, so only for constant
 ones, as in cvc5). Then `re-concat-star-swap` (`RE_CONCAT_OPT`). -/
@@ -1304,9 +1305,8 @@ def rewriteConcatRe (n : Node) : Option (Rw n) :=
     let pairs := cs.zip cs.tail
     let isStr := fun (c : Node) => c.getKind == .STRING_TO_REGEXP
     let nullable := fun (c : Node) => isConstRe c && c != reAllStar
-    let byEval := fun (name : String) =>
-      rewriteByWith (fun p v => inReEval p v) name n
-    firstOf [
+    let byEval := fun (name : String) => rewriteByWith (fun p v => inReEval p v) name n
+    firstOf [fun _ => mergeStrRuns n,
       fun _ => if pairs.any (fun (a, b) => isStr a && isStr b) then byRule "re-concat-merge" n else none,
       fun _ => if pairs.any (fun (a, b) => a == b && a.getKind == .REGEXP_STAR) then
         byRule "re-concat-star-repeat" n else none,
