@@ -19,6 +19,10 @@ private def unary : UserOp → Option (Term → Term)
   | .str_to_code | .str_to_int => some __eo_typeof_str_to_code
   | .str_from_code | .str_from_int => some __eo_typeof_str_from_code
   | .str_to_re => some __eo_typeof_str_to_re
+  | .bvnot | .bvneg => some __eo_typeof_bvnot
+  | .bvnego => some __eo_typeof_bvnego
+  | .bvredand | .bvredor => some __eo_typeof_bvredand
+  | ._at_bvsize | .ubv_to_int | .sbv_to_int => some __eo_typeof__at_bvsize
   | _ => none
 
 private def binary : UserOp → Option (Term → Term → Term)
@@ -31,6 +35,12 @@ private def binary : UserOp → Option (Term → Term → Term)
   | .str_contains | .str_prefixof | .str_suffixof => some __eo_typeof_str_contains
   | .str_at => some __eo_typeof_str_at
   | .str_in_re => some __eo_typeof_str_in_re
+  | .concat => some __eo_typeof_concat
+  | .bvand | .bvor | .bvnand | .bvnor | .bvxor | .bvxnor | .bvadd | .bvmul | .bvudiv | .bvurem
+  | .bvsub | .bvsdiv | .bvsrem | .bvsmod | .bvshl | .bvlshr | .bvashr => some __eo_typeof_bvand
+  | .bvcomp | .bvultbv | .bvsltbv => some __eo_typeof_bvcomp
+  | .bvult | .bvule | .bvugt | .bvuge | .bvslt | .bvsle | .bvsgt | .bvsge
+  | .bvuaddo | .bvsaddo | .bvumulo | .bvsmulo | .bvusubo | .bvssubo | .bvsdivo => some __eo_typeof_bvult
   | _ => none
 
 private def ternary : UserOp → Option (Term → Term → Term → Term)
@@ -38,6 +48,23 @@ private def ternary : UserOp → Option (Term → Term → Term → Term)
   | .str_substr => some __eo_typeof_str_substr
   | .str_replace | .str_replace_all => some __eo_typeof_str_replace
   | .str_indexof | ._at_strings_occur_index => some __eo_typeof_str_indexof
+  | .bvite => some __eo_typeof_bvite
+  | _ => none
+
+/-- The typing of an operator with one index `i` applied to `a`, from the types
+of `i` and `a`. -/
+private def indexed1 : UserOp1 → Option (Term → Term → Term → Term)
+  | .repeat => some __eo_typeof_repeat
+  | .zero_extend | .sign_extend => some __eo_typeof_zero_extend
+  | .rotate_left | .rotate_right => some __eo_typeof_rotate_left
+  | .int_to_bv => some __eo_typeof_int_to_bv
+  | .re_exp => some __eo_typeof_re_exp
+  | _ => none
+
+/-- The typing of an operator with two indices. -/
+private def indexed2 : UserOp2 → Option (Term → Term → Term → Term → Term → Term)
+  | .extract => some __eo_typeof_extract
+  | .re_loop => some __eo_typeof_re_loop
   | _ => none
 
 private theorem unary_eq {op : UserOp} {f : Term → Term} (h : unary op = some f) (a : Term) :
@@ -53,6 +80,17 @@ private theorem ternary_eq {op : UserOp} {f : Term → Term → Term → Term}
     __eo_typeof (.Apply (.Apply (.Apply (.UOp op) a) b) c) =
       f (__eo_typeof a) (__eo_typeof b) (__eo_typeof c) := by
   cases op <;> simp_all only [ternary, reduceCtorEq, Option.some.injEq] <;> subst f <;> rfl
+
+private theorem indexed1_eq {op : UserOp1} {f : Term → Term → Term → Term}
+    (h : indexed1 op = some f) (i a : Term) :
+    __eo_typeof (.Apply (.UOp1 op i) a) = f (__eo_typeof i) i (__eo_typeof a) := by
+  cases op <;> simp_all only [indexed1, reduceCtorEq, Option.some.injEq] <;> subst f <;> rfl
+
+private theorem indexed2_eq {op : UserOp2} {f : Term → Term → Term → Term → Term → Term}
+    (h : indexed2 op = some f) (i j a : Term) :
+    __eo_typeof (.Apply (.UOp2 op i j) a) =
+      f (__eo_typeof i) i (__eo_typeof j) j (__eo_typeof a) := by
+  cases op <;> simp_all only [indexed2, reduceCtorEq, Option.some.injEq] <;> subst f <;> rfl
 
 private def applicationHead : Term → Bool
   | .Apply f _ => applicationHead f
@@ -164,10 +202,26 @@ private partial def typeOf (t : Term) : StateM Cache (TypeOf t) := do
         let ⟨B, hB⟩ ← typeOf b
         let ⟨C, hC⟩ ← typeOf c
         pure ⟨f A B C, by rw [h, ternary_eq hf, hA, hB, hC]⟩
-    | .Apply (.UOp1 .is c) a => do
-      let ⟨C, hC⟩ ← typeOf c
-      let ⟨A, hA⟩ ← typeOf a
-      pure ⟨__eo_typeof_is C A, by rw [h, hC, hA]; rfl⟩
+    | .Apply (.UOp1 op i) a => do
+      match hf : indexed1 op with
+      | none =>
+        if hop : op = .is then
+          let ⟨C, hC⟩ ← typeOf i
+          let ⟨A, hA⟩ ← typeOf a
+          pure ⟨__eo_typeof_is C A, by rw [h, hop, hC, hA]; rfl⟩
+        else pure ⟨__eo_typeof t, rfl⟩
+      | some f => do
+        let ⟨I, hI⟩ ← typeOf i
+        let ⟨A, hA⟩ ← typeOf a
+        pure ⟨f I i A, by rw [h, indexed1_eq hf, hI, hA]⟩
+    | .Apply (.UOp2 op i j) a => do
+      match hf : indexed2 op with
+      | none => pure ⟨__eo_typeof t, rfl⟩
+      | some f => do
+        let ⟨I, hI⟩ ← typeOf i
+        let ⟨J, hJ⟩ ← typeOf j
+        let ⟨A, hA⟩ ← typeOf a
+        pure ⟨f I i J j A, by rw [h, indexed2_eq hf, hI, hJ, hA]⟩
     | .Apply f a => do
       if hf : applicationHead f = true then
         let ⟨F, hF⟩ ← typeOf f
@@ -186,6 +240,9 @@ private def isBoolType : Term → Term
 
 private theorem isBoolType_eq (t : Term) : isBoolType t = __eo_eq t .Bool := by
   cases t <;> rfl
+
+/-- A CPC term's type, reusing the cache's types of shared applications. -/
+def typeOfCached (t : Term) : StateM Cache { ty : Term // ty = __eo_typeof t } := typeOf t
 
 /-- Check a CPC term's type, visiting each shared application at most once. -/
 def inferType (t : Term) : TypeOf t :=

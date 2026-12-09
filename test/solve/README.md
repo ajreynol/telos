@@ -18,7 +18,7 @@ script's first comment, when it has one, says what it tests.
   `opaque-bv-unknown`, `seq-nth-out-of-bounds`, `set-choose`,
   `set-choose-string`, `tuples`.
 - Theories: arrays (`arrays-row-unsat`), bit-vectors (`opaque-bv-arrays`,
-  `distinct-blast`), nonlinear arithmetic (`nl-compare-pattern-skolem`,
+  `distinct-blast`, `bv-shared-sum`), nonlinear arithmetic (`nl-compare-pattern-skolem`,
   `nl-flatten-cyclic-subst`), sets (`set-choose-unsat`), sequences
   (`sequences`, `sequences-singleton-alphabet`), strings (`strings-*`,
   `proj-issue779-2-extr`), tuples (`tuples-unsat`).

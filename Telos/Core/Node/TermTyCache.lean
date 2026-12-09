@@ -18,6 +18,16 @@ private theorem termTyF_un {op : UserOp} {f : SmtType → SmtType}
     termTyF (.Apply (.UOp op) a) = f (termTyF a) := by
   cases op <;> simp_all [unTy, termTyF]
 
+private theorem termTyF_idx1 {op : UserOp1} {f : SmtTerm → SmtType → SmtType}
+    (h : idx1Ty op = some f) (i a : Term) :
+    termTyF (.Apply (.UOp1 op i) a) = f (__eo_to_smt i) (termTyF a) := by
+  cases op <;> simp_all [idx1Ty, termTyF]
+
+private theorem termTyF_idx2 {op : UserOp2} {f : SmtTerm → SmtTerm → SmtType → SmtType}
+    (h : idx2Ty op = some f) (i j a : Term) :
+    termTyF (.Apply (.UOp2 op i j) a) = f (__eo_to_smt i) (__eo_to_smt j) (termTyF a) := by
+  cases op <;> simp_all [idx2Ty, termTyF]
+
 private theorem termTyF_bin {op : UserOp} {f : SmtType → SmtType → SmtType}
     (h : binTy op = some f) (a b : Term) :
     termTyF (.Apply (.Apply (.UOp op) a) b) = f (termTyF a) (termTyF b) := by
@@ -134,6 +144,18 @@ partial def termTyM (t : Term) : StateM TermTyCache (TypeOf t) := do
       let ⟨X, hX⟩ ← termTyM x
       let ⟨block, hb⟩ ← withSortCache (SortTyCache.readBlock d)
       pure ⟨testerType s block i X, by rw [h, hb, hX, testerType_eq]; rfl⟩
+    | .Apply (.UOp1 op i) a => do
+      match hf : idx1Ty op with
+      | none => pure ⟨termTyF t, rfl⟩
+      | some f => do
+        let ⟨A, hA⟩ ← termTyM a
+        pure ⟨f (__eo_to_smt i) A, by rw [h, termTyF_idx1 hf, hA]⟩
+    | .Apply (.UOp2 op i j) a => do
+      match hf : idx2Ty op with
+      | none => pure ⟨termTyF t, rfl⟩
+      | some f => do
+        let ⟨A, hA⟩ ← termTyM a
+        pure ⟨f (__eo_to_smt i) (__eo_to_smt j) A, by rw [h, termTyF_idx2 hf, hA]⟩
     | .Apply (.Apply (.UOp .forall) vs) F => do
       if hn : vs = .__eo_List_nil then pure ⟨.None, by rw [h, hn]; rfl⟩ else
         let ⟨B, hb⟩ ← termTyM F

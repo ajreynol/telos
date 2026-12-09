@@ -1,5 +1,6 @@
 import Telos.Core.Native.ArithmeticGen
 import Telos.Core.Node.TermMemo
+import Telos.Core.Check.CheckType
 
 /-! Evaluate common CPC operations with one cache for their shared arguments. -/
 
@@ -21,6 +22,8 @@ private def unary : UserOp → Option (Term → Term)
   | .not => some NativeArithmetic.__eo_not
   | .to_real => some NativeArithmetic.__eo_to_q
   | .str_len => some NativeArithmetic.__eo_len
+  | .bvnot => some __eo_not
+  | .bvneg => some __eo_neg
   | _ => none
 
 private def binary : UserOp → Option (Term → Term → Term)
@@ -34,6 +37,17 @@ private def binary : UserOp → Option (Term → Term → Term)
   | .and => some NativeArithmetic.__eo_and
   | .or => some NativeArithmetic.__eo_or
   | .str_concat => some NativeArithmetic.__eo_concat
+  | .bvadd => some __eo_add
+  | .bvmul => some __eo_mul
+  | .bvand => some __eo_and
+  | .bvor => some __eo_or
+  | .bvxor => some __eo_xor
+  | .concat => some __eo_concat
+  | .bvsub => some fun a b => __eo_add a (__eo_neg b)
+  | .bvult => some fun a b => __eo_gt (__eo_to_z b) (__eo_to_z a)
+  | .bvugt => some fun a b => __eo_gt (__eo_to_z a) (__eo_to_z b)
+  | .bvule => some fun a b => __eo_or (__eo_gt b a) (__eo_eq a b)
+  | .bvuge => some fun a b => __eo_or (__eo_gt a b) (__eo_eq a b)
   | _ => none
 
 private theorem unary_eq {op : UserOp} {f : Term → Term} (h : unary op = some f) (a : Term) :
@@ -48,7 +62,25 @@ private theorem binary_eq {op : UserOp} {f : Term → Term → Term}
     subst f <;> rw [__run_evaluate] <;> rfl
 
 private abbrev Value (t : Term) := { v : Term // v = __run_evaluate t }
-private abbrev Cache := Node.TermMemo __run_evaluate
+/-- The values of shared subterms, and the checker's types of those that
+`__run_evaluate` types (the width of a shift's or a division's operand). -/
+private structure Cache where
+  values : Node.TermMemo __run_evaluate := {}
+  types : CheckType.Cache := {}
+
+private def typeOf (t : Term) : StateM Cache { T : Term // T = __eo_typeof t } :=
+  fun c => let (T, types) := (CheckType.typeOfCached t).run c.types; (T, { c with types })
+
+/-- `2 ^ w` as CPC writes it. -/
+private abbrev pow2 (w : Term) : Term :=
+  __eo_ite (__eo_is_z w) (__eo_ite (__eo_is_neg w) (.Numeral 0) (__eo_pow (.Numeral 2) w))
+    (__eo_mk_apply (.UOp .int_pow2) w)
+
+/-- The signed value of a bit-vector value `v` of width `w`, as CPC writes it. -/
+private abbrev signed (v w : Term) : Term :=
+  let low := __eo_to_z (__eo_extract v (.Numeral 0) (__eo_add w (.Numeral (-2))))
+  let top := __eo_add w (.Numeral (-1))
+  __eo_ite (__eo_eq (__eo_extract v top top) (.Binary 1 1)) (__eo_add (__eo_neg (pow2 top)) low) low
 private instance (t : Term) : Inhabited (Value t) := ⟨⟨__run_evaluate t, rfl⟩⟩
 
 private def isApp : Term → Bool
@@ -61,8 +93,63 @@ private theorem leaf_eq (t : Term) (h : ¬ isApp t) : t = __run_evaluate t := by
 private partial def eval (t : Term) : StateM Cache (Value t) := do
   if h : ¬ isApp t then return ⟨t, leaf_eq t h⟩
   let key := Node.termAddr t
-  if let some v := Node.TermMemo.find? (← get) key t then return v
+  if let some v := Node.TermMemo.find? (← get).values key t then return v
   let v : Value t ← match ht : t with
+    | .Apply (.Apply (.UOp .bvudiv) a) b => do
+      let ⟨x, hx⟩ ← eval a
+      let ⟨y, hy⟩ ← eval b
+      let ⟨T, hT⟩ ← typeOf a
+      let w := __bv_bitwidth T
+      pure ⟨__eo_ite (__eo_eq (__eo_to_z y) (.Numeral 0))
+          (__eo_to_bin w (__eo_add (pow2 w) (.Numeral (-1)))) (__eo_zdiv x y), by
+        subst hx hy hT; rw [ht, __run_evaluate]⟩
+    | .Apply (.Apply (.UOp .bvurem) a) b => do
+      let ⟨x, hx⟩ ← eval a
+      let ⟨y, hy⟩ ← eval b
+      pure ⟨__eo_ite (__eo_eq (__eo_to_z y) (.Numeral 0)) x (__eo_zmod x y), by
+        subst hx hy; rw [ht, __run_evaluate]⟩
+    | .Apply (.Apply (.UOp .bvshl) a) b => do
+      let ⟨x, hx⟩ ← eval a
+      let ⟨y, hy⟩ ← eval b
+      let ⟨T, hT⟩ ← typeOf a
+      let k := __eo_to_z y
+      let w := __bv_bitwidth T
+      pure ⟨__eo_ite (__eo_gt k w) (__eo_to_bin w (.Numeral 0))
+          (__eo_to_bin w (__eo_mul (__eo_to_z x) (pow2 k))), by
+        subst hx hy hT; rw [ht, __run_evaluate]⟩
+    | .Apply (.Apply (.UOp .bvlshr) a) b => do
+      let ⟨x, hx⟩ ← eval a
+      let ⟨y, hy⟩ ← eval b
+      let ⟨T, hT⟩ ← typeOf a
+      let k := __eo_to_z y
+      let w := __bv_bitwidth T
+      pure ⟨__eo_ite (__eo_gt k w) (__eo_to_bin w (.Numeral 0))
+          (__eo_to_bin w (__eo_zdiv (__eo_to_z x) (pow2 k))), by
+        subst hx hy hT; rw [ht, __run_evaluate]⟩
+    | .Apply (.Apply (.UOp .bvashr) a) b => do
+      let ⟨x, hx⟩ ← eval a
+      let ⟨y, hy⟩ ← eval b
+      let ⟨T, hT⟩ ← typeOf a
+      pure ⟨__eo_to_bin (__bv_bitwidth T)
+          (__eo_zdiv (signed x (__bv_bitwidth (__eo_typeof x))) (pow2 (__eo_to_z y))), by
+        subst hx hy hT; rw [ht, __run_evaluate]⟩
+    | .Apply (.UOp1 .zero_extend n) a => do
+      let ⟨x, hx⟩ ← eval a
+      let ⟨k, hk⟩ ← eval n
+      pure ⟨__eo_to_bin (__eo_add (__bv_bitwidth (__eo_typeof x)) k) (__eo_to_z x), by
+        subst hx hk; rw [ht, __run_evaluate]⟩
+    | .Apply (.UOp1 .sign_extend n) a => do
+      let ⟨x, hx⟩ ← eval a
+      let ⟨k, hk⟩ ← eval n
+      let w := __bv_bitwidth (__eo_typeof x)
+      pure ⟨__eo_to_bin (__eo_add w k) (signed x w), by
+        subst hx hk; rw [ht, __run_evaluate]⟩
+    | .Apply (.UOp ._at_bvsize) a => do
+      let ⟨T, hT⟩ ← typeOf a
+      pure ⟨__bv_bitwidth T, by subst hT; rw [ht, __run_evaluate]⟩
+    | .Apply (.UOp .ubv_to_int) a => do
+      let ⟨x, hx⟩ ← eval a
+      pure ⟨__eo_to_z x, by subst hx; rw [ht, __run_evaluate]⟩
     | .Apply (.UOp op) a => do
       match hf : unary op with
       | none => pure ⟨__run_evaluate t, rfl⟩
@@ -76,6 +163,9 @@ private partial def eval (t : Term) : StateM Cache (Value t) := do
         let ⟨x, hx⟩ ← eval a
         let ⟨y, hy⟩ ← eval b
         pure ⟨f x y, by rw [ht, binary_eq hf, hx, hy]⟩
+    | .Apply (.UOp2 .extract i j) a => do
+      let ⟨x, hx⟩ ← eval a
+      pure ⟨__eo_extract x j i, by rw [ht, __run_evaluate, hx]⟩
     | .Apply (.Apply (.Apply (.UOp .str_substr) a) b) c => do
       let ⟨s, hs⟩ ← eval a
       let ⟨i, hi⟩ ← eval b
@@ -85,7 +175,7 @@ private partial def eval (t : Term) : StateM Cache (Value t) := do
         rw [ht, __run_evaluate, ← hs, ← hi, ← hn]
         rfl⟩
     | _ => pure ⟨__run_evaluate t, rfl⟩
-  modify (·.insert key ⟨t, v⟩)
+  modify fun c => { c with values := c.values.insert key ⟨t, v⟩ }
   return v
 
 /-- Evaluate a CPC term, reusing results of the native cases on the same subterm. -/

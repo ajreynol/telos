@@ -287,7 +287,8 @@ partial def renameBinders (avoid : List String) (ren : List (String × String)) 
         | .expr [.atom x, t] => return Sexp.expr [.atom x, ← renameBinders avoid ren scope t]
         | b => return b
       let bound := vs.filterMap fun | .expr (.atom x :: _) => some x | _ => none
-      let ren := bound.map (fun x => (x, x)) ++ ren
+      -- (only a name that a binder renames needs shadowing)
+      let ren := (bound.filter fun x => (ren.lookup x).isSome).map (fun x => (x, x)) ++ ren
       let scope := bs.foldl (fun acc b => match b with
         | .expr [_, t] => (countAtoms {} t).fold (fun acc a _ => a :: acc) acc
         | _ => acc) scope
@@ -361,13 +362,17 @@ def desugar (ss : List Sexp) : List Sexp := Id.run do
       out := out.push (.expr [.atom "define-fun", .atom n, .expr [], .atom "Bool", stripAttrs t])
   -- binders that do not capture: in a macro with arguments, whose binders would
   -- capture the variables of its uses, those bound anywhere else
-  let bound := out.toList.map binderVars
+  let bound := out.map binderVars
   let mut used : Std.HashSet String := atoms.fold (fun u a _ => u.insert a) {}
   let mut res : Array Sexp := #[]
   for h : i in [0:out.size] do
+    -- (a command without binders has nothing to rename)
+    if (bound[i]?.getD []).isEmpty then
+      res := res.push out[i]
+      continue
     match out[i] with
     | .expr [.atom "define-fun", f, .expr args, ty, t] =>
-      let avoid := if args.isEmpty then [] else (bound.zipIdx.filter (·.2 != i)).flatMap (·.1)
+      let avoid := if args.isEmpty then [] else (bound.toList.zipIdx.filter (·.2 != i)).flatMap (·.1)
       let params := args.filterMap fun | .expr (.atom x :: _) => some x | _ => none
       let (t, u) := (renameBinders (avoid ++ params) [] [] t).run used
       used := u

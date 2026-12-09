@@ -117,11 +117,11 @@ private theorem cmp_eq (a b : Term) : __eo_cmp a b = Eo.__eo_cmp a b := by
   rw [__eo_cmp.eq_def, Eo.__eo_cmp.eq_def]
   (try split) <;> (try split) <;> simp_all [native_tcmp, Eo.native_tcmp, termCmp_eq] <;> rfl
 
-private theorem polyNeg_eq (a : Term) : __poly_neg a = Eo.__poly_neg a := by
+theorem polyNeg_eq (a : Term) : __poly_neg a = Eo.__poly_neg a := by
   fun_induction Eo.__poly_neg a <;> rw [__poly_neg.eq_def] <;>
     (try split) <;> (try split) <;> simp_all <;> rfl
 
-private theorem polyAdd_eq (a b : Term) : __poly_add a b = Eo.__poly_add a b := by
+theorem polyAdd_eq (a b : Term) : __poly_add a b = Eo.__poly_add a b := by
   fun_induction Eo.__poly_add a b <;> rw [__poly_add.eq_def] <;>
     (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) [cmp_eq] <;>
     first
@@ -147,7 +147,7 @@ private theorem polySumRec_eq (f ps : Term) : __poly_sum_rec f ps = Eo.__poly_su
   fun_induction Eo.__poly_sum_rec f ps <;> rw [__poly_sum_rec.eq_def] <;>
     (try split) <;> (try split) <;> simp_all [mergePairs_eq] <;> rfl
 
-private theorem polySum_eq (ps : Term) : __poly_sum ps = Eo.__poly_sum ps := by
+theorem polySum_eq (ps : Term) : __poly_sum ps = Eo.__poly_sum ps := by
   rw [__poly_sum.eq_def, Eo.__poly_sum.eq_def]
   (try split) <;> (try split) <;> simp_all [polySumRec_eq] <;> rfl
 
@@ -164,7 +164,7 @@ private theorem mulList_eq (a b : Term) : __poly_mul_list a b = Eo.__poly_mul_li
   fun_induction Eo.__poly_mul_list a b <;> rw [__poly_mul_list.eq_def] <;>
     (try split) <;> (try split) <;> simp_all [polySum_eq, mulMonRuns_eq] <;> rfl
 
-private theorem polyMul_eq (a b : Term) : __poly_mul a b = Eo.__poly_mul a b := by
+theorem polyMul_eq (a b : Term) : __poly_mul a b = Eo.__poly_mul a b := by
   rw [__poly_mul.eq_def, Eo.__poly_mul.eq_def]
   (try split) <;> (try split) <;> simp_all [polySum_eq, mulMonRuns_eq, mulList_eq] <;> rfl
 
