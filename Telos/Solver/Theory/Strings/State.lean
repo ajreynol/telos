@@ -196,7 +196,7 @@ structure State where
   /-- The internal facts asserted, with their inference and explanation, for the
   certificates. -/
   facts : Std.HashMap Key (List (String × Node)) := {}
-  /-- The CPC proofs of the internal facts (`StringsCore.prove`), by formula (the
+  /-- The CPC proofs of the internal facts (`InferProofCons.prove`), by formula (the
   implication of the conclusion by the premises), each by its inference, with
   its premises and conclusion: made at the first use, with the solver's proof
   cache (`Uf.EE.ProofCache`), and then shared by the certificates. -/

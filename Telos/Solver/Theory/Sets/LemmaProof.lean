@@ -33,7 +33,7 @@ these certificates are telos's own, by the same CPC rules.
 
 open Eo
 
-namespace Telos.Solver.SetsLemma
+namespace Telos.Solver.Sets.LemmaProof
 
 open Proof
 
@@ -174,4 +174,4 @@ def prove (id : String) (lem : Node) (o : NodeOrder := {}) : Option EqProof := d
     checked lem p
   | _, _ => none
 
-end Telos.Solver.SetsLemma
+end Telos.Solver.Sets.LemmaProof

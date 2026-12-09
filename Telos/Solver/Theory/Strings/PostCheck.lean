@@ -66,9 +66,9 @@ def assertInternalFact (ii : Inference) : m Unit := do
     let P := (match expn with
       | .app (.kind .AND) ps => ps
       | e => #[e]).filter (· != Node.mkTrue)
-    if StringsCore.provable id P then
+    if InferProofCons.provable id P then
       modifyStrings fun s =>
-        let F : Key := ⟨Node.mkNode .IMPLIES #[StringsCore.premiseFormula P, lit]⟩
+        let F : Key := ⟨Node.mkNode .IMPLIES #[InferProofCons.premiseFormula P, lit]⟩
         let old := s.factProofs.getD F []
         let new := old ++ [(id, P, lit)]
         if old.any (·.1 == id) then s else { s with factProofs := s.factProofs.insert F new }

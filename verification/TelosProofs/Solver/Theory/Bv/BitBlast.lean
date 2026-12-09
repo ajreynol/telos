@@ -7,7 +7,7 @@ import Lean.Data.RArray
 open Eo Smtm SmtEval
 open Std.Sat Std.Tactic.BVDecide
 
-namespace Telos.Solver.BvBlast
+namespace Telos.Solver.Bv.BitBlast
 
 set_option linter.unusedSectionVars false
 
@@ -974,4 +974,4 @@ theorem replay_sound {M : SmtModel} (hM : model_wf M) (terms atoms : Array Node)
   apply replayFrom_sound hM (Inputs.ofTerms terms) atoms.toList {} (emptyInv M _) n
   simpa [replay] using h
 
-end Telos.Solver.BvBlast
+end Telos.Solver.Bv.BitBlast

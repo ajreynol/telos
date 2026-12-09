@@ -39,7 +39,7 @@ does not check has none.
 
 open Eo
 
-namespace Telos.Solver.NlLemma
+namespace Telos.Solver.Arith.Nl.LemmaProof
 
 open Arith.Nl
 
@@ -330,4 +330,4 @@ def prove (cmpLit? : Node → Option (Kind × Node × Node)) (l : Lemma) : Optio
   let p ← proveRaw cmpLit? l
   if EqProof.check #[] p == some (l.lem, Node.mkTrue) then some p else none
 
-end Telos.Solver.NlLemma
+end Telos.Solver.Arith.Nl.LemmaProof

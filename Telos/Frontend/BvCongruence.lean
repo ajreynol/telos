@@ -58,7 +58,7 @@ private partial def formula (n : Node) : StateM Projection Node := do
     else match n with
       | .const (.boolean _) => pure n
       | .app (.kind .EQUAL) #[x, y] => do
-        if let some w := BvBlast.width? x then
+        if let some w := Bv.BitBlast.width? x then
           return Node.eqNode (← word x w) (← word y w)
         opaqueTerm n .boolean
       | _ => opaqueTerm n .boolean
@@ -148,7 +148,7 @@ private def signLinks (cert : SatProof.Cert) : Array Nat :=
       let some a := cert.bvAtoms[i]? | continue
       let .app (.kind k) #[x, _] := a | continue
       let signTest := k == .BITVECTOR_SLT || k == .BITVECTOR_ULT ||
-        (k == .EQUAL && BvBlast.width? x == some 1)
+        (k == .EQUAL && Bv.BitBlast.width? x == some 1)
       if signTest && !(← containsDivision a) then
         out := out.push i
     return out
@@ -166,7 +166,7 @@ def refutation (formulas : List Node) (original : SatProof.Cert) : Option SatPro
     return cert
   let links := signLinks original
   guard !links.isEmpty
-  let replay := BvBlast.replay original.bvTerms original.bvAtoms
+  let replay := Bv.BitBlast.replay original.bvTerms original.bvAtoms
   let terms ← links.toList.mapM (fun i => replay[i]?.join)
   let (aux, proj) := (terms.mapM formula).run proj
   let cert ← solve (abstract ++ aux)

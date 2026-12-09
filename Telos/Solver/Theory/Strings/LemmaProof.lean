@@ -29,7 +29,7 @@ that needs it leaves the answer `unknown`.
 
 open Eo
 
-namespace Telos.Solver.StringsLemma
+namespace Telos.Solver.Strings.LemmaProof
 
 open Proof
 
@@ -102,7 +102,7 @@ def bySymbolic (lem : Node) : Option EqProof := do
   let mut acc : Option EqProof := none
   for k in constPurifies lem do
     let (t, pk) ← purify? k
-    let some q := StringsCore.substOne k t pk cur | continue
+    let some q := InferProofCons.substOne k t pk cur | continue
     let some (_, cur') := EqProof.check #[] q | none
     cur := cur'
     acc := some (match acc with | some a => .trans a q | none => q)
@@ -162,7 +162,7 @@ def proveBase (id : String) (lem : Node) (o : NodeOrder := {}) : Option Need := 
       let mut cur := lt
       for c in constPurifies lt do
         let (v, pc) ← purify? c
-        let some s := StringsCore.substOne c v pc cur | continue
+        let some s := InferProofCons.substOne c v pc cur | continue
         let some (_, cur') := EqProof.check #[] s | none
         cur := cur'
         q := .trans q s
@@ -193,16 +193,16 @@ def prove (id : String) (lem : Node) (o : NodeOrder := {}) : RwS (Option EqProof
   | none => return none
   | some (.proof p) => return some p
   | some (.reduction F p) =>
-    let some q ← StringsCore.bridgeSkolems F lem | return none
+    let some q ← InferProofCons.bridgeSkolems F lem | return none
     return checked lem (.trans (.symm q) p)
   | some .implied =>
     let .app (.kind .IMPLIES) #[h, conc] := lem | return none
     let P := match h with
       | .app (.kind .AND) cs => cs
       | l => #[l]
-    let some c ← StringsCore.prove id P conc | return none
+    let some c ← InferProofCons.prove id P conc | return none
     if c.1.1 != lem then return none
     -- (`prove` has checked the proof, and the step keeps that check)
     return some c.proof
 
-end Telos.Solver.StringsLemma
+end Telos.Solver.Strings.LemmaProof

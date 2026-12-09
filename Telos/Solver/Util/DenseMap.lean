@@ -8,7 +8,7 @@ which `remove` changes (it swaps the key with the last one), so the port
 keeps that order exactly.
 -/
 
-namespace Telos.Solver.Arith
+namespace Telos.Solver
 
 /-- A map from small naturals to `α`, with its keys in a list. -/
 structure DenseMap (α : Type) [Inhabited α] where
@@ -110,4 +110,4 @@ def removeOne (s : DenseMultiset) (x : Nat) : DenseMultiset :=
   | c => s.set x (c - 1)
 end DenseMultiset
 
-end Telos.Solver.Arith
+end Telos.Solver

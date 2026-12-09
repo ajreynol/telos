@@ -104,7 +104,7 @@ def preNotifySharedFact (atom : Node) : EngineM Unit := do
       let arrs := T == .THEORY_ARRAYS && (← read).arraysSolver
       if arrs then withEE (Arrays.notifySharedTerm term)
       let bv := T == .THEORY_BV && (← read).theories.contains .THEORY_BV &&
-        (BvBlast.width? term).isSome
+        (Bv.BitBlast.width? term).isSome
       if (T == .THEORY_UF || T == .THEORY_DATATYPES || arith || sets || strs || arrs || bv) then
         withEE (Uf.EE.addTriggerTerm term T.tag)
     -- `SharedTermsDatabase::markNotified`: the trigger terms again

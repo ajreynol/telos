@@ -200,13 +200,13 @@ def processNotes (notes : Array Uf.EE.Note) : EngineM Unit := do
               -- on strings problems); the rest, when a refutation uses it
               let pp ← withPCache (Uf.EE.lemmaPremiseProofs ee lem ps)
               pure do
-                if let some p ← (StringsLemma.prove id lem { ord with fresh } : RwS _) then return some p
+                if let some p ← (Strings.LemmaProof.prove id lem { ord with fresh } : RwS _) then return some p
                 match pp with
                 | .ok pp => return (← Uf.EE.lemmaOfStringsFrom lem id pp).toOption
                 | .error _ => return none
-            | none => pure do return ← (StringsLemma.prove id lem { ord with fresh } : RwS _)
-          else if T == .THEORY_SETS then pure fun c => (SetsLemma.prove id lem ord, c)
-          else if T == .THEORY_ARRAYS then pure fun c => (ArraysLemma.prove id lem, c)
+            | none => pure do return ← (Strings.LemmaProof.prove id lem { ord with fresh } : RwS _)
+          else if T == .THEORY_SETS then pure fun c => (Sets.LemmaProof.prove id lem ord, c)
+          else if T == .THEORY_ARRAYS then pure fun c => (Arrays.LemmaProof.prove id lem, c)
           else pure fun c => (Datatypes.LemmaProof.prove id lem, c)
         modify fun s => { s with satLemmaQueue := s.satLemmaQueue.push (lem, false, none, proof),
                                  outputUsed := true, lemmasAdded := true }
@@ -298,7 +298,7 @@ def bvModelOfAssignment (e : State) (assignment : Array Minisat.LBool) : Array (
     if assignment[lit.var]? == some wanted then
       values := values.insert v.var (values.getD v.var 0 ||| (1 <<< v.idx.val))
   return e.bvInputs.terms.zipIdx.filterMap fun (t, i) => do
-    let w ← BvBlast.width? t
+    let w ← Bv.BitBlast.width? t
     let v := values.getD i 0
     if h : v < 2 ^ w then some (t, .bv w v h) else none
 

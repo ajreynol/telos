@@ -37,7 +37,7 @@ direction) are tried in turn; the first proof that checks is kept.
 
 open Eo
 
-namespace Telos.Solver.StringsCore
+namespace Telos.Solver.Strings.InferProofCons
 
 open Proof ProofStepBuffer
 
@@ -1196,4 +1196,4 @@ def discharge (E : Array Node) (h conc : Node) (q : EqProof) : RwS (Option Check
     return CheckedValid.check? (Node.mkNode .IMPLIES #[h, conc]) cs
   | .error _ => return none
 
-end Telos.Solver.StringsCore
+end Telos.Solver.Strings.InferProofCons

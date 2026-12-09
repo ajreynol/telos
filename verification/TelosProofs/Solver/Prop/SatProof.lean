@@ -306,7 +306,7 @@ theorem and_sem {N : SmtModel} {cs : Array Node} (hc : ∀ c ∈ cs.toList, Bool
   have e : Model.combine .AND cs (cs.toList.map fun c => MVal.bool (bval N c)) =
       some (.bool ((cs.toList.map (bval N)).all id)) := by
     rw [hm]
-    simp only [Model.combine, Model.isReKind, Model.isStrFnKind, Model.isBvModelKind, BvBlast.wordBinOp,
+    simp only [Model.combine, Model.isReKind, Model.isStrFnKind, Model.isBvModelKind, Bv.BitBlast.wordBinOp,
       Option.isSome, Bool.false_eq_true, List.length_map, Array.length_toList, h2, ↓reduceIte, bools_map, Option.map_some]
   obtain ⟨hb, hiff⟩ := conn_sem hc e
   refine ⟨hb, hiff.trans ?_⟩
@@ -321,7 +321,7 @@ theorem or_sem {N : SmtModel} {cs : Array Node} (hc : ∀ c ∈ cs.toList, BoolV
   have e : Model.combine .OR cs (cs.toList.map fun c => MVal.bool (bval N c)) =
       some (.bool ((cs.toList.map (bval N)).any id)) := by
     rw [hm]
-    simp only [Model.combine, Model.isReKind, Model.isStrFnKind, Model.isBvModelKind, BvBlast.wordBinOp,
+    simp only [Model.combine, Model.isReKind, Model.isStrFnKind, Model.isBvModelKind, Bv.BitBlast.wordBinOp,
       Option.isSome, Bool.false_eq_true, List.length_map, Array.length_toList, h2, ↓reduceIte, bools_map, Option.map_some]
   obtain ⟨hb, hiff⟩ := conn_sem hc e
   refine ⟨hb, hiff.trans ?_⟩
@@ -348,7 +348,7 @@ theorem ite_sem {N : SmtModel} {cs : Array Node} (hc : ∀ c ∈ cs.toList, Bool
   have e : Model.combine .ITE cs (cs.toList.map fun c => MVal.bool (bval N c)) =
       some (.bool (if bval N cs[0] then bval N cs[1] else bval N cs[2])) := by
     rw [hm]
-    simp only [Model.combine, Model.isReKind, Model.isStrFnKind, Model.isBvModelKind, BvBlast.wordBinOp,
+    simp only [Model.combine, Model.isReKind, Model.isStrFnKind, Model.isBvModelKind, Bv.BitBlast.wordBinOp,
       Option.isSome, Bool.false_eq_true, ↓reduceIte]
     split <;> rfl
   obtain ⟨hb, hiff⟩ := conn_sem hc e
@@ -463,7 +463,7 @@ theorem defClauses_sat {N : SmtModel} (hN : model_wf N) {n : Node} (hconn : isCo
           have hs := (bin_sem (k := .EQUAL) hbv h2 (f := fun a b => a == b)
             (fun a b => by
               cases a <;> cases b <;>
-                simp [Model.combine, Model.isReKind, Model.isStrFnKind, Model.isBvModelKind, BvBlast.wordBinOp, MVal.isRe])).2
+                simp [Model.combine, Model.isReKind, Model.isStrFnKind, Model.isBvModelKind, Bv.BitBlast.wordBinOp, MVal.isRe])).2
           have l0 := L cs[0] (by simp); have l1 := L cs[1] (by simp)
           simp only [List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at hd
           have e0 := bval_of_iff l0.2.1; have e0' := bval_of_iff_not l0.2.2.1
@@ -825,7 +825,7 @@ theorem input_sat {N : SmtModel} (hN : model_wf N) (f : Node) (neg : Bool) (ht :
                   have hs := bval_of_iff_eq (bin_sem (k := .EQUAL) hbv h2 (f := fun a b => a == b)
                     (fun a b => by
                       cases a <;> cases b <;>
-                        simp [Model.combine, Model.isReKind, Model.isStrFnKind, Model.isBvModelKind, BvBlast.wordBinOp, MVal.isRe])).2
+                        simp [Model.combine, Model.isReKind, Model.isStrFnKind, Model.isBvModelKind, Bv.BitBlast.wordBinOp, MVal.isRe])).2
                   have hfb := bval_not_of hf
                   have l0 := child_lits hN (hch cs[0] (by simp)); have l1 := child_lits hN (hch cs[1] (by simp))
                   have e0 := bval_of_iff l0.2.1; have e0' := bval_of_iff_not l0.2.2.2
@@ -860,7 +860,7 @@ theorem lemma_true {N : SmtModel} (hN : model_wf N) {F : Node} {p : EqProof}
 /-- A clause with a justification that checks is true. -/
 theorem just_sat {N : SmtModel} (hN : model_wf N) {inputs : Array Node}
     (hin : ∀ f ∈ inputs.toList, TrueIn N f.toEo) {c : Clause} {j : Just} {terms atoms : Array Node}
-    (h : j.check inputs c (bvLinks := BvBlast.replay terms atoms) = true) :
+    (h : j.check inputs c (bvLinks := Bv.BitBlast.replay terms atoms) = true) :
     SatIn N c := by
   cases j with
   | input i =>
@@ -888,7 +888,7 @@ theorem just_sat {N : SmtModel} (hN : model_wf N) {inputs : Array Node}
     exact arith_sat hN h.1.1 h.1.2 h.2
   | bv i =>
     simp only [Just.check] at h
-    cases he : (BvBlast.replay terms atoms)[i]? with
+    cases he : (Bv.BitBlast.replay terms atoms)[i]? with
     | none => simp [he, Option.join] at h
     | some link =>
       cases link with
@@ -898,7 +898,7 @@ theorem just_sat {N : SmtModel} (hN : model_wf N) {inputs : Array Node}
         change (boolTree f && (inputClauses f false).any (subsumes · c)) = true at h
         simp only [Bool.and_eq_true, List.any_eq_true] at h
         obtain ⟨ht, d, hd, hs⟩ := h
-        have hf := BvBlast.replay_sound hN terms atoms f (Array.mem_of_getElem? he)
+        have hf := Bv.BitBlast.replay_sound hN terms atoms f (Array.mem_of_getElem? he)
         exact sat_of_subsumes (input_sat hN f false ht (by simpa using hf) d hd) hs
 
 theorem rupIndexed_sound {N : SmtModel} (hN : model_wf N) {index : UnitIndex}

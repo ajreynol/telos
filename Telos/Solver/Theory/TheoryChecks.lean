@@ -18,8 +18,8 @@ def flushBv : EngineM Unit := do
   let atoms ← modifyGet fun s => (s.bvPending, { s with bvPending := #[] })
   for atom in atoms do
     let link ← modifyGet fun s =>
-      let inputs := BvBlast.collectAtom s.bvInputs atom
-      match BvBlast.extend s.bvCircuit inputs atom with
+      let inputs := Bv.BitBlast.collectAtom s.bvInputs atom
+      match Bv.BitBlast.extend s.bvCircuit inputs atom with
       | none => (none, s)
       | some (link, bvCircuit) =>
         (some (s.bvAtoms.size, link),
@@ -209,7 +209,7 @@ def withNl (x : Arith.Nl.NlM α) : EngineM α := do
 
 /-- `TheoryInferenceManager::lemma` of a lemma of the nonlinear extension:
 unless it was sent before (arithmetic's cache of rewritten lemmas), the event,
-and the clauses, with the lemma's certificate (`NlLemma.prove`); whether it
+and the clauses, with the lemma's certificate (`Arith.Nl.LemmaProof.prove`); whether it
 was sent. -/
 def nlSend (l : Arith.Nl.Lemma) : EngineM Bool := do
   let c ← read
@@ -234,7 +234,7 @@ def nlSend (l : Arith.Nl.Lemma) : EngineM Bool := do
         if let some v := cl.get? ⟨t⟩ then out := out.insert ⟨t⟩ v
         todo := todo ++ t.getChildren
       return out
-    let pf : Uf.EE.PCM (Option EqProof) := fun c => (NlLemma.prove (fun n => cl.get? ⟨n⟩) l, c)
+    let pf : Uf.EE.PCM (Option EqProof) := fun c => (Arith.Nl.LemmaProof.prove (fun n => cl.get? ⟨n⟩) l, c)
     modify fun s => { s with satLemmaQueue := s.satLemmaQueue.push (l.lem, false, none, pf),
                              outputUsed := true, lemmasAdded := true }
   else

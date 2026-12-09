@@ -2329,7 +2329,7 @@ theorem combineIdx_sound_in (N : SmtModel) {k : Kind} {is : Array Int} {cs : Arr
       change __smtx_model_eval N (.extract (.Numeral hi) (.Numeral lo) cs[0].toSmt) = _
       rw [__smtx_model_eval.eq_def]
       simp only [__smtx_model_eval, h0, toVal]
-      exact BvBlast.evalBvExtract (BitVec.ofNatLT x hx) hi lo _ hcheck.1.1 (by omega)
+      exact Bv.BitBlast.evalBvExtract (BitVec.ofNatLT x hx) hi lo _ hcheck.1.1 (by omega)
     · cases h
   · rename_i count w x hx his
     split at h
@@ -2594,7 +2594,7 @@ private theorem bvConcatV_sound (a b r : MVal) (h : Model.bvConcatV a b = some r
   rename_i w a ha v b hb
   obtain rfl := Option.some.inj h
   simpa only [toVal, Int.natCast_add, BitVec.toNat_ofNatLT] using
-    BvBlast.evalBvConcat (BitVec.ofNatLT a ha) (BitVec.ofNatLT b hb)
+    Bv.BitBlast.evalBvConcat (BitVec.ofNatLT a ha) (BitVec.ofNatLT b hb)
 
 private theorem bvChain_sound (N : SmtModel) {k : Kind} {op : UserOp}
     (hk : k.eoShape = .rightAssocNil op .typed) (f : Int → Int → Int) (initial : Int)
@@ -2785,7 +2785,7 @@ private theorem combineBv_sound (N : SmtModel) {k : Kind} {cs : Array Node} {vs 
       rw [__smtx_model_eval.eq_def]
       simp only [h0, (List.forall₂_cons.1 hrest).1, toVal]
       simpa [Bool.beq_eq_decide_eq, ← BitVec.toNat_inj] using
-        BvBlast.evalBvComp (BitVec.ofNatLT x hx) (BitVec.ofNatLT y hy)
+        Bv.BitBlast.evalBvComp (BitVec.ofNatLT x hx) (BitVec.ofNatLT y hy)
     · cases h
   · split at h
     · obtain rfl := Option.some.inj h
@@ -2794,8 +2794,8 @@ private theorem combineBv_sound (N : SmtModel) {k : Kind} {cs : Array Node} {vs 
       obtain ⟨h0, hrest⟩ := List.forall₂_cons.1 hv
       obtain ⟨h1, hrest⟩ := List.forall₂_cons.1 hrest
       have h2 := (List.forall₂_cons.1 hrest).1
-      rw [congrArg (Node.app (.kind .BITVECTOR_ITE)) (BvBlast.array_three cs hs),
-        BvBlast.wordIte_sound N h0 h1 h2]
+      rw [congrArg (Node.app (.kind .BITVECTOR_ITE)) (Bv.BitBlast.array_three cs hs),
+        Bv.BitBlast.wordIte_sound N h0 h1 h2]
       split <;> rfl
     · cases h
   · split at h
@@ -2842,7 +2842,7 @@ private theorem combineBv_sound (N : SmtModel) {k : Kind} {cs : Array Node} {vs 
         · have : i = 0 ∨ i = 1 := by omega
           rcases this with rfl | rfl <;> rfl
       rw [congrArg (Node.app (.kind k)) hcs]
-      exact BvBlast.wordBinOp_sound N hop h0 (List.forall₂_cons.1 hrest).1
+      exact Bv.BitBlast.wordBinOp_sound N hop h0 (List.forall₂_cons.1 hrest).1
     · cases h
   · cases h
 

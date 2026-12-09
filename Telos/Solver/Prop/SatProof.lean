@@ -534,12 +534,12 @@ private def checkClause (inputs : Array Node) (links : Array (Option Node)) : (c
 
 /-- Check the clauses, sharing closedness results across their justifications. -/
 def Cert.checkClauses (inputs : Array Node) (cert : Cert) : Bool :=
-  let links := BvBlast.replay cert.bvTerms cert.bvAtoms
+  let links := Bv.BitBlast.replay cert.bvTerms cert.bvAtoms
   ((EqProof.ClosedCache.all (checkClause inputs links) cert.clauses.toList).run' {}).1
 
 theorem Cert.checkClauses_eq (inputs : Array Node) (cert : Cert) :
     cert.checkClauses inputs = cert.clauses.all (fun (c, j) =>
-      c.all isBool && j.check inputs c (bvLinks := BvBlast.replay cert.bvTerms cert.bvAtoms)) := by
+      c.all isBool && j.check inputs c (bvLinks := Bv.BitBlast.replay cert.bvTerms cert.bvAtoms)) := by
   unfold Cert.checkClauses
   rw [((EqProof.ClosedCache.all (checkClause inputs _) cert.clauses.toList).run' {}).2, Array.all_toList]
 
@@ -551,7 +551,7 @@ def Cert.check (inputs : Array Node) (cert : Cert) : Bool :=
 
 /-- Why a certificate does not check (for diagnosis). -/
 def Cert.why (inputs : Array Node) (cert : Cert) : String := Id.run do
-  let links := BvBlast.replay cert.bvTerms cert.bvAtoms
+  let links := Bv.BitBlast.replay cert.bvTerms cert.bvAtoms
   for (c, j) in cert.clauses do
     if !c.all isBool then return s!"a clause has a literal that is not a formula: {c.toList.map (Node.toSmtLib ·)}"
     if !j.check inputs c (bvLinks := links) then

@@ -60,7 +60,7 @@ structure BuildState where
 
 /-- The solver's caches for its certificates, kept for the whole run (in the
 engine's state): the rewrite cache, and the CPC proofs of the internal facts of
-strings (`StringsCore.prove`, which runs Logos's checker), by formula and
+strings (`Strings.InferProofCons.prove`, which runs Logos's checker), by formula and
 inference. -/
 structure ProofCache where
   rw : RwCache := {}
@@ -82,11 +82,11 @@ instance : MonadLift RwS PCM where
   monadLift x := MonadRwCache.modifyGetRw x.run
 
 /-- The CPC proof of the internal fact `lit` of strings, by the inference `id`
-from the premises `P` (`StringsCore.prove`), made once. -/
+from the premises `P` (`Strings.InferProofCons.prove`), made once. -/
 def factProof (id : String) (P : Array Node) (lit : Node) : PCM (Option CheckedValid) := do
-  let F : Key := ⟨Node.mkNode .IMPLIES #[StringsCore.premiseFormula P, lit]⟩
+  let F : Key := ⟨Node.mkNode .IMPLIES #[Strings.InferProofCons.premiseFormula P, lit]⟩
   if let some r := (← get).facts.get? (F, id) then return r
-  let r ← StringsCore.prove id P lit
+  let r ← Strings.InferProofCons.prove id P lit
   modify fun pc => { pc with facts := pc.facts.insert (F, id) r }
   return r
 
@@ -358,11 +358,11 @@ mutual
     if C.active.contains conc then throw "an internal fact that its own premises need"
     let C := { C with active := conc :: C.active }
     -- `(c, true)` from the implication `(=> exp c)` that the rule `r` proves
-    -- under the assumption `exp` (`ArraysLemma.underRule`), and the proof of
+    -- under the assumption `exp` (`Arrays.LemmaProof.underRule`), and the proof of
     -- `exp` in the engine: the implication with `exp` replaced by `true`,
     -- rewritten, is the rewrite of `c`
     let byRule (r : Eo.CRule) (args : List Node) : BuildM EqProof := do
-      let some pL := ArraysLemma.underRule exp conc r args | throw s!"an internal fact of {id} without a proof"
+      let some pL := Arrays.LemmaProof.underRule exp conc r args | throw s!"an internal fact of {id} without a proof"
       let L := Node.mkNode .IMPLIES #[exp, conc]
       let ph ← proveLitTrue C exp
       let t := Node.mkNode .IMPLIES #[Node.mkTrue, conc]
@@ -499,15 +499,15 @@ mutual
           | e => if e == Node.mkTrue then #[] else #[e]
         let P := P.filter (· != Node.mkTrue)
         let ps ← P.mapM (proveLitTrue C)
-        if !StringsCore.provable id P then throw s!"an internal fact of {id} without a proof"
-        let F := Node.mkNode .IMPLIES #[StringsCore.premiseFormula P, conc]
+        if !Strings.InferProofCons.provable id P then throw s!"an internal fact of {id} without a proof"
+        let F := Node.mkNode .IMPLIES #[Strings.InferProofCons.premiseFormula P, conc]
         let proof : Option (Node × EqProof) ← match (C.ee.strings.factProofs.getD ⟨F⟩ []).find? (·.1 == id) with
           -- (a hole, filled if the clause is used: `fillHoles`)
           | some (_, P', lit') =>
             if C.holes then pure (some (F, .valid F []))
             else do pure ((← factProof id P' lit').map fun c => (c.1.1, c.proof))
           | none => do pure ((← factProof id P conc).map fun c => (c.1.1, c.proof))
-        let some q ← StringsCore.proveFromProof proof P ps | throw s!"an internal fact of {id} without a proof"
+        let some q ← Strings.InferProofCons.proveFromProof proof P ps | throw s!"an internal fact of {id} without a proof"
         return .fromTrue q
       throw s!"an internal fact of {id} is not supported"
 
@@ -862,7 +862,7 @@ def conflictOfStrings (ee : EqualityEngine) (lits : Array Node) (id : String) (p
   let C := buildCtx ee lits lits
   build lits do
     let ps ← premises.mapM (proveLitTrue C)
-    let some q ← StringsCore.proveFrom id premises ps Node.mkFalse
+    let some q ← Strings.InferProofCons.proveFrom id premises ps Node.mkFalse
       | throw s!"a conflict of {id} without a proof"
     -- `(false, true)`, as `(true, false)`
     return .symm q
@@ -913,15 +913,15 @@ def lemmaOfStringsFrom (lem : Node) (id : String) (pp : PremiseProofs) :
     | l => #[l]
   let (A, premises, ps, H) := pp
   let some ps ← (ps.mapM (fillHoles H)).run | throw "an internal fact without a proof"
-  let some q ← StringsCore.proveFrom id premises ps conc
+  let some q ← Strings.InferProofCons.proveFrom id premises ps conc
     | throw s!"a lemma of {id} without a proof"
   if A.size != E.size then throw "an assumption that is not a premise"
-  let some c ← StringsCore.discharge E h conc q | throw "a lemma whose proof does not check"
+  let some c ← Strings.InferProofCons.discharge E h conc q | throw "a lemma whose proof does not check"
   return c.proof
 
 /-- A proof of `(lem, true)` for the lemma `lem = (=> h conc)` of the theory of
 strings, from the premises of its inference `id` before their explanation `h`:
-the inference (`StringsCore.prove`), and each premise from `h` in the engine,
+the inference (`Strings.InferProofCons.prove`), and each premise from `h` in the engine,
 under the assumption of `h`. -/
 def lemmaOfStrings (ee : EqualityEngine) (lem : Node) (id : String) (premises : Array Node) :
     PCM (Except String EqProof) := do

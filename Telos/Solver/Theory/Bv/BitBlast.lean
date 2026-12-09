@@ -16,7 +16,7 @@ which blasts into its SAT solver; this circuit is telos's own.
 open Eo Smtm
 open Std.Tactic.BVDecide Std.Sat
 
-namespace Telos.Solver.BvBlast
+namespace Telos.Solver.Bv.BitBlast
 
 /-- The function kinds registered by `TheoryBV::finishInit`. -/
 def congruenceKind : Kind → Bool
@@ -286,4 +286,4 @@ def replayFrom (inputs : Inputs) (circuit : Circuit) : List Node → List (Optio
 def replay (terms atoms : Array Node) : Array (Option Node) :=
   (replayFrom (Inputs.ofTerms terms) {} atoms.toList).toArray
 
-end Telos.Solver.BvBlast
+end Telos.Solver.Bv.BitBlast

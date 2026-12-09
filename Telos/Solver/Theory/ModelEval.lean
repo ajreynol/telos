@@ -261,7 +261,7 @@ def isBvModelKind : Kind → Bool
   | .BITVECTOR_CONCAT | .BITVECTOR_UBV_TO_INT | .BITVECTOR_SBV_TO_INT | .BITVECTOR_SLT | .BITVECTOR_COMP => true
   | .BITVECTOR_AND | .BITVECTOR_OR | .BITVECTOR_XOR | .BITVECTOR_NOT => true
   | .BITVECTOR_ITE => true
-  | k => (BvBlast.wordBinOp k).isSome
+  | k => (Bv.BitBlast.wordBinOp k).isSome
 
 def bvChain (f : Int → Int → Int) (initial : Int) (cs : Array Node) (vs : List MVal) : Option MVal := do
   if vs.length < 2 then none else
@@ -296,7 +296,7 @@ def combineBv (k : Kind) (cs : Array Node) (vs : List MVal) : Option MVal :=
   | .BITVECTOR_SBV_TO_INT, [.bv w x _] =>
     some (.int (2 * (x % native_int_pow2 ((w : Int) - 1)) - x))
   | k, [.bv w x hx, .bv v y hy] => do
-    let op ← BvBlast.wordBinOp k
+    let op ← Bv.BitBlast.wordBinOp k
     if h : v = w then
       let z := op.eval (BitVec.ofNatLT x hx) (h ▸ BitVec.ofNatLT y hy)
       some (.bv w z.toNat z.isLt)

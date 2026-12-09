@@ -275,8 +275,8 @@ structure State where
   ufCardBounds : Array Uf.Cardinality.Bound := #[]
   /-- The CNF stream. -/
   cnf : Cnf.State := {}
-  bvInputs : BvBlast.Inputs := {}
-  bvCircuit : BvBlast.Circuit := {}
+  bvInputs : Bv.BitBlast.Inputs := {}
+  bvCircuit : Bv.BitBlast.Circuit := {}
   bvAtoms : Array Node := #[]
   bvSeen : Std.HashSet Key := {}
   bvPending : Array Node := #[]
@@ -405,7 +405,7 @@ def eeCtx : EngineM Uf.EE.Ctx := do
                                                         (dt && Datatypes.congruenceKind k) ||
                                                         (sets && Sets.congruenceKind k) ||
                                                         (strs && Strings.congruenceKind k) ||
-                                                        (bv && BvBlast.congruenceKind k),
+                                                        (bv && Bv.BitBlast.congruenceKind k),
                             -- Arithmetic's `EqualitySolver::finishInit` registers NONLINEAR_MULT.
                             congruenceTerm := fun t => arith && Arith.Nl.isNlMult t,
                             interpretedKinds := fun k => Uf.conversionKind k || (strs && Strings.interpretedKind k),

@@ -499,7 +499,7 @@ private def productConflict (out : List Node) (qs : List Nat) : EmitM Bool := do
     let literals := if n.getKind == .AND then n.getChildren else #[n]
     for (l, i) in literals.zipIdx do
       let .app (.kind .NOT) #[eq@(.app (.kind .EQUAL) #[a, b])] := l | continue
-      if !BvProof.equalProducts a b then continue
+      if !Bv.BitBlastProof.equalProducts a b then continue
       let q ← if n.getKind == .AND then push ⟨.and_elim, [numArg i], [q], .step⟩ else pure q
       let p ← push ⟨.bv_poly_norm, [.node eq], [], .step⟩
       let _ ← push ⟨.contra, [], [p, q], .step⟩
@@ -512,8 +512,8 @@ private def satSteps (inputs : Array Node) (cert : SatProof.Cert)
   let mut doneInputs : Std.HashSet Nat := {}
   let mut doneDefs : Std.HashSet Key := {}
   let mut doneBvs : Std.HashSet Nat := {}
-  let mut words : BvProof.Words := {}
-  let links := Thunk.mk fun _ => BvBlast.replay cert.bvTerms cert.bvAtoms
+  let mut words : Bv.BitBlastProof.Words := {}
+  let links := Thunk.mk fun _ => Bv.BitBlast.replay cert.bvTerms cert.bvAtoms
   for (_, j) in cert.clauses do
     match j with
     | .input i =>
@@ -540,7 +540,7 @@ private def satSteps (inputs : Array Node) (cert : SatProof.Cert)
       doneBvs := doneBvs.insert i
       let some (some (link@(.app (.kind .EQUAL) #[atom, output]))) := links.get[i]?
         | throw "missing BV circuit link"
-      let ((canonical, bitFact), nextWords) ← timedE "BV word expansion" ((BvProof.atom atom).run words)
+      let ((canonical, bitFact), nextWords) ← timedE "BV word expansion" ((Bv.BitBlastProof.atom atom).run words)
       words := nextWords
       let q ← if canonical == output then pure bitFact else do
         let eq ← circuitEq canonical output

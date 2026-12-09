@@ -23,7 +23,7 @@ these certificates are telos's own, by the same CPC rules.
 
 open Eo
 
-namespace Telos.Solver.ArraysLemma
+namespace Telos.Solver.Arrays.LemmaProof
 
 open Proof
 
@@ -52,4 +52,4 @@ def prove (id : String) (lem : Node) : Option EqProof := do
   | "ARRAYS_EXT", _ => checked lem (← underRule h conc .arrays_ext [])
   | _, _ => none
 
-end Telos.Solver.ArraysLemma
+end Telos.Solver.Arrays.LemmaProof

@@ -15,7 +15,7 @@ AIG without proofs, and builds them at export, from the words of the atoms.
 
 open Eo
 
-namespace Telos.Frontend.BvProof
+namespace Telos.Solver.Bv.BitBlastProof
 
 open Proof Solver
 
@@ -33,7 +33,7 @@ private partial def product (n : Node) (coeff : Int) (factors : Std.HashMap Key 
 /-- Equality of products modulo the word width, a sufficient condition for a
 single CPC `bv_poly_norm` step. -/
 def equalProducts (a b : Node) : Bool :=
-  match BvBlast.width? a with
+  match BitBlast.width? a with
   | some w =>
     let (x, xs) := product a 1 {}
     let (y, ys) := product b 1 {}
@@ -87,7 +87,7 @@ private def leaf (n : Node) (width : Nat) : EmitM Word := do
     let exCong ← push ⟨.cong, [.node ex], [rawFact], .step⟩
     let exBlast ← blast rawExtract packedBit
     let exFact ← join exCong exBlast
-    let bit := BvBlast.bit n i
+    let bit := BitBlast.bit n i
     let bitCong ← push ⟨.cong, [.node bit], [exFact, oneFact], .step⟩
     let bitBlast ← blast (eqArg packedBit packedOne) (eqArg b (.node Node.mkTrue))
     let elim ← push ⟨.bool_eq_true, [b], [], .step⟩
@@ -239,14 +239,14 @@ private def appArg (op : Op) (args : Array Word) : EmitM PArg := do
 
 private def hasWordStep : Op → Bool
   | .indexed .BITVECTOR_EXTRACT _ | .indexed .BITVECTOR_SIGN_EXTEND _ => true
-  | .kind k => (BvBlast.chainOp k).isSome || (BvBlast.wordBinOp k).isSome ||
+  | .kind k => (BitBlast.chainOp k).isSome || (BitBlast.wordBinOp k).isSome ||
     [.BITVECTOR_CONCAT, .BITVECTOR_NEG, .BITVECTOR_NOT, .BITVECTOR_SUB,
       .BITVECTOR_COMP, .BITVECTOR_ITE].contains k
   | _ => false
 
 private partial def word (n : Node) : BlastM Word := do
   if let some w := (← get).get? ⟨n⟩ then return w
-  let some width := BvBlast.width? n | throw "CPC bit-blast expected a bit-vector word"
+  let some width := BitBlast.width? n | throw "CPC bit-blast expected a bit-vector word"
   let w ← match n with
     | .const (.bitVector _ value) => do
       let bits := constBits width value
@@ -284,4 +284,4 @@ def atom (n : Node) : BlastM (Node × Nat) := do
     let step ← blast lhs (.node result)
     return (result, ← join cong step)
 
-end Telos.Frontend.BvProof
+end Telos.Solver.Bv.BitBlastProof
