@@ -252,7 +252,7 @@ all literals.
 
 ### Components
 
-- **`Telos/Solver/Event.lean`:** the events, printed exactly as cvc5 prints them
+- **`Telos/Solver/Theory/Event.lean`:** the events, printed exactly as cvc5 prints them
   (the `let` printer of `-o post-asserts`), plus `TheoryId`, `InferenceId` (the
   ones used so far) and `Effort`.
 - **`Telos/Solver/Assignment.lean`, a stand-in for the SAT solver:** the values
@@ -260,7 +260,7 @@ all literals.
   literal is false, which triggers `explain`. On units it behaves like minisat.
   It is also where lemmas will go: a lemma that is a unit is asserted, and on a
   lemma that is not, the engine stops with `unknown`.
-- **`Telos/Solver/EqualityEngine.lean`:** a faithful port of
+- **`Telos/Solver/Theory/Uf/EqualityEngine.lean`:** a faithful port of
   `uf/equality_engine.cpp`:
   - node ids and curried applications;
   - use lists and the lookup table;
@@ -272,7 +272,7 @@ all literals.
   - `explain`.
 
   It keeps a trail from the start, but undo comes later.
-- **`Telos/Solver/Theory/UF.lean`:** `TheoryUF` in central mode. It registers
+- **`Telos/Solver/Theory/Uf/TheoryUf.lean`:** `TheoryUF` in central mode. It registers
   terms and triggers, takes facts, and propagates and reports conflicts from the
   EE's notifications (including merges of constants, such as `true` with
   `false`).
@@ -347,7 +347,7 @@ condition for fidelity, not for soundness:
    - a trivial engine with no theories, which reproduces cvc5's event skeleton
      on pure Boolean inputs.
 
-   Status: `Telos/Solver/Event.lean`, `Telos/Solver/Engine.lean`,
+   Status: `Telos/Solver/Theory/Event.lean`, `Telos/Solver/Theory/TheoryEngine.lean`,
    `Telos/Frontend/Solve.lean`, `telos --theory-events`,
    `scripts/fuzz-solve.py` (with `--recorded`) and `test/theory-events/`.
    - On the fuzzer's random QF_UF conjunctions (300, seed 3), the input events
@@ -374,8 +374,8 @@ condition for fidelity, not for soundness:
      representative, and the order of the literals in explanations.
 
    *Done (2026-11-20).*
-   - Files: `Telos/Solver/EqualityEngine.lean` (the port of
-     `uf/equality_engine.cpp`), `Telos/Solver/Theory/UF.lean`, and the engine,
+   - Files: `Telos/Solver/Theory/Uf/EqualityEngine.lean` (the port of
+     `uf/equality_engine.cpp`), `Telos/Solver/Theory/Uf/TheoryUf.lean`, and the engine,
      which now has:
      - the preregistration visitor (`PreRegisterVisitor`: post-order,
        children last first, with the theories of each term, its parent and
@@ -413,7 +413,7 @@ condition for fidelity, not for soundness:
    and CPC proof output for `unsat`.
 
    *Done (2026-11-20).*
-   - **Certificate** (`Telos/Solver/EqProof.lean`): `assume`, `symm`, `trans`,
+   - **Certificate** (`Telos/Solver/Theory/Uf/EqProof.lean`): `assume`, `symm`, `trans`,
      n-ary `cong`, and `eqTrue`.
      - The congruence rule carries a path from an assumption to the
        application, which makes the application well typed
@@ -421,7 +421,7 @@ condition for fidelity, not for soundness:
      - The checker is linear on nodes. Its only call into Logos is
        `__eo_is_closed` on the conflict's assumptions, which makes the
        condition stable for congruence.
-   - **Builder** (`Telos/Solver/EqBuild.lean`):
+   - **Builder** (`Telos/Solver/Theory/Uf/EqBuild.lean`):
      - It follows the equality graph.
      - Curried congruence is reassembled argument by argument along the path
        between the internal nodes.
@@ -439,7 +439,7 @@ condition for fidelity, not for soundness:
      among the literals and it checks (`certifies`), and `unknown` otherwise,
      with a warning on standard error.
    - **Theorems:**
-     - `verification/TelosProofs/Solver/EqProof.lean`: `check_sound` and
+     - `verification/TelosProofs/Solver/Theory/Uf/EqProof.lean`: `check_sound` and
        `checkConflict_sound`.
      - `verification/TelosProofs/Solver/Solve.lean`: `run_unsat_sound`, and
        `Frontend.solveScript_unsat`. If the engine answers `unsat` on a script
@@ -450,7 +450,7 @@ condition for fidelity, not for soundness:
        `TelosFull` states the unconditional `Telos.solve_unsat_correct`.
      - To make this provable, the engine now works on the skolems themselves,
        which are renamed `@purify_k` only when printing.
-   - **Proofs** (`Telos/Solver/EqProofCpc.lean`): with `--proof` or
+   - **Proofs** (`Telos/Solver/Theory/Uf/EqProofCpc.lean`): with `--proof` or
      `--proof-dir`, the CPC refutation of the literals.
      - It uses `false_intro`, `true_intro`, `symm`, `trans`, `cong` with
        `refl`, and finally `symm` and `true_elim`.
@@ -486,7 +486,7 @@ condition for fidelity, not for soundness:
 ### Backtracking
 
 The equality engine is context dependent, as cvc5's is
-(`Telos/Solver/EqualityEngine.lean`, "Context levels"):
+(`Telos/Solver/Theory/Uf/EqualityEngine.lean`, "Context levels"):
 - **Push** saves its counters, which are cvc5's `CDO`s: nodes, merges, lookups,
   triggers, deduced disequalities and their reasons, the log of the propagated
   disequalities, and `done`.
@@ -568,8 +568,8 @@ With `telos --replay TRACE FILE` (`Telos/Frontend/Replay.lean`, `Solver.replay`)
 *Done (2026-11-20).*
 
 The equality engine's explanations are proven sound, so conflicts need no
-separate certificate (`Telos/Solver/Explain.lean`, and its proofs in
-`verification/TelosProofs/Solver/Explain.lean`).
+separate certificate (`Telos/Solver/Theory/Uf/Explain.lean`, and its proofs in
+`verification/TelosProofs/Solver/Theory/Uf/Explain.lean`).
 
 ### The explanation
 
@@ -663,7 +663,7 @@ it is cheap and simple to prove; the rewriter would add nothing.
 
 ### The model
 
-`Telos/Solver/Model.lean`:
+`Telos/Solver/Theory/Model.lean`:
 - **Values** (`MVal`): Booleans, the elements of uninterpreted sorts
   (numbered), and functions, given by tables with a default, curried as in
   Logos.
@@ -687,7 +687,7 @@ it is cheap and simple to prove; the rewriter would add nothing.
 
 ### The theorem
 
-`verification/TelosProofs/Solver/Model.lean`:
+`verification/TelosProofs/Solver/Theory/Model.lean`:
 - `toSmtModel M`, the Logos model of a model, interprets the constants by
   their values, the function identifiers by the tables, and every other
   symbol by the default of its type.
@@ -732,11 +732,11 @@ uninterpreted sort counts, being "interpreted one").
 
 ### Design
 
-- `Telos/Solver/Theory/DtType.lean`: cardinality classes, and the terms the
+- `Telos/Solver/Theory/Datatypes/Utils.lean`: cardinality classes, and the terms the
   theory builds (`getInstCons`, testers, splits, `checkClash`).
-- `Telos/Solver/Theory/DtState.lean`: the theory's state as data, with a trail
+- `Telos/Solver/Theory/Datatypes/State.lean`: the theory's state as data, with a trail
   for its context-dependent parts.
-- `Telos/Solver/Theory/Datatypes.lean`: the port of `theory_datatypes.cpp` and
+- `Telos/Solver/Theory/Datatypes/TheoryDatatypes.lean`: the port of `theory_datatypes.cpp` and
   its inference manager.
 - **Synchronous notifications.** The theory reacts to the central engine's
   new classes and merges while the engine propagates, reading representatives
@@ -1016,18 +1016,18 @@ continues to check the resulting models and refutations.
 
 **Milestones 1 and 2 are done.**
 
-- `Telos/Solver/Sat/` is the SAT layer, term-free (the hygiene check enforces
-  that it imports only itself): MiniSat's types, sort and heap (`Basic.lean`),
+- `Telos/Solver/Prop/Minisat/` is the SAT layer, term-free (the hygiene check enforces
+  that it imports only itself): MiniSat's types, sort and heap (`Telos/Solver/Prop/Minisat/SolverTypes.lean`),
   and the solver (`Minisat.lean`), generic in its host's monad, which it reaches
   through `TheoryProxy`, the swap point. `--dimacs FILE` runs it alone with no
   theories (`Dimacs.lean`), for `scripts/fuzz-sat.py`, until the SAT path is
   fuzzed through SMT-LIB only.
-- `Telos/Solver/Cnf.lean` is the CNF stream (the proof CNF stream's clause
+- `Telos/Solver/Prop/CnfStream.lean` is the CNF stream (the proof CNF stream's clause
   order). It knows terms and SAT literals, not the SAT solver: it queues its
   requests (`SatOp`, new variables and clauses) for the host to apply in order,
   predicting the variables' indices. That is exact, because it never reads the
   assignment, and during the search MiniSat only queues clauses as lemmas.
-- `Telos/Solver/Prop.lean` is the prop engine and the theory proxy:
+- `Telos/Solver/Prop/PropEngine.lean` is the prop engine and the theory proxy:
   - eager preregistration, repeated after a backtrack (`TheoryPreregistrar`);
   - the assigned literals queued until the next check;
   - lemmas and explained conflicts as clauses;
@@ -1057,7 +1057,7 @@ Results, with `scripts/fuzz-solve.py --sat` (cvc5 with
   - a few preregistrations of lemma atoms.
 
   Datatypes `sat` answers are certified: the model builder builds datatype
-  values (cvc5's `TheoryDatatypes::collectModelInfo`, `Telos/Solver/Model.lean`),
+  values (cvc5's `TheoryDatatypes::collectModelInfo`, `Telos/Solver/Theory/Model.lean`),
   and the evaluator, whose soundness is proved, evaluates constructors, testers
   and selectors (with Logos's functions for selectors applied to the wrong
   constructor). On 816 random QF_UFDT benchmarks, every one of the 522 that
@@ -1069,8 +1069,8 @@ Results, with `scripts/fuzz-solve.py --sat` (cvc5 with
 
 **Milestone 4 (certified `unsat`) is done.** An
 `unsat` of the SAT solver comes with a certificate
-(`Telos/Solver/SatProof.lean`), checked, and proved to refute the input
-(`verification/TelosProofs/Solver/SatProof.lean`, `Cert.check_sound`; the
+(`Telos/Solver/Prop/SatProof.lean`), checked, and proved to refute the input
+(`verification/TelosProofs/Solver/Prop/SatProof.lean`, `Cert.check_sound`; the
 front end's `solveScript_unsat`, `TelosProofs/Solver/Frontend.lean`). The
 certificate is a clausal proof over literals of terms, not SAT variables:
 - **input clauses**: they contain a clause of the CNF translation of an input
@@ -1092,7 +1092,7 @@ checks. Theory propagations at level 0 that MiniSat never asked to explain are
 explained after the search (post hoc: nothing is printed), as their reasons
 still hold at level 0.
 
-The datatypes lemmas are proved by `Telos/Solver/DtLemma.lean`, by their CPC
+The datatypes lemmas are proved by `Telos/Solver/Theory/Datatypes/LemmaProof.lean`, by their CPC
 rules: `dt_split` for splits, `skolem_intro` for purification, `dt-inst` for an
 instantiation from a tester, and `skolem_intro`, congruence and
 `dt-collapse-selector` for the instantiation of a constructor term. An
@@ -1116,7 +1116,7 @@ several reasons. Next: a CPC proof of the refutation for Ethos (`rw` is printed
 as the rewriter's CPC proof, `Proof.emitChain`, which fails on its semantic
 steps).
 
-**The decision engine (milestone 3) is done** (`Telos/Solver/Decision.lean`):
+**The decision engine (milestone 3) is done** (`Telos/Solver/Decision/JustificationStrategy.lean`):
 a port of cvc5's `JustificationStrategy`, with its assertion lists, justify
 cache and stack, their context-dependent parts restored at the SAT solver's
 pops. The mode is the logic's (`decisionModeOf`, `setDefaultDecisionMode`):
@@ -1312,27 +1312,27 @@ bounds:
 
 `Telos/Solver/Theory/Arith/`:
 - `DeltaRational.lean`: `c + k·δ` (`delta_rational.h`);
-- `DenseMap.lean`: `DenseMap`, `DenseSet`, `DenseMultiset`
+- `Telos/Solver/Util/DenseMap.lean`: `DenseMap`, `DenseSet`, `DenseMultiset`
   (`util/dense_map.h`), whose key order, which `remove` changes, decides
   iteration orders;
-- `Matrix.lean`: the sparse matrix and the tableau (`matrix.h`,
+- `Telos/Solver/Theory/Arith/Linear/Matrix.lean`: the sparse matrix and the tableau (`matrix.h`,
   `tableau.cpp`), its entries in one array with doubly linked rows and columns,
   new entries at the heads, freed ones reused first in, first out, so that
   traversals are in cvc5's order. `TelosTests/ArithTableau.lean` checks random
   pivots against the original equations.
 
-- `Basic.lean`, `State.lean`: bound counts, constraints, value collections,
+- `Telos/Solver/Theory/Arith/Linear/Basic.lean`, `Telos/Solver/Theory/Arith/Linear/State.lean`: bound counts, constraints, value collections,
   constraint rules, the variables' information; the solver's state as one
   structure (the partial model, the tableau, the constraint database, the
   error set, the simplex's and `TheoryArithPrivate`'s fields), its
   context-dependent lists truncated at a pop with cvc5's cleanups;
-- `Poly.lean`: what the solver reads of a normal-form atom (`Comparison`):
+- `Telos/Solver/Theory/Arith/Linear/NormalForm.lean`: what the solver reads of a normal-form atom (`Comparison`):
   its constraint type, its normalized variable part (which keys its arith
   variable) and its delta-rational bound;
-- `Simplex.lean`: the error set, the linear equality module (updates,
+- `Telos/Solver/Theory/Arith/Linear/Simplex.lean`: the error set, the linear equality module (updates,
   pivots, the rows' bound counts), the Farkas conflict builder
   (`minimallyWeakConflict`), the dual simplex;
-- `Solver.lean`: preregistration (`setupAtom`, `setupPolynomial`), the unate
+- `Telos/Solver/Theory/Arith/Linear/TheoryArithPrivate.lean`: preregistration (`setupAtom`, `setupPolynomial`), the unate
   lemmas of `presolve`, the assertion of facts (`assertionCases`,
   `Assert*`), `postCheck` (learned bounds, the simplex, unate propagation,
   disequality splits), row bound propagation (`propagateCandidatesNew`, its
@@ -1355,12 +1355,12 @@ of its variables (`modelValues`: `collectModelValues`, with `δ` from
 and evaluates `+`, `*` (with their typed neutral elements, as `Node.toEo`
 translates them), `-`, unary `-`, the comparisons and `to_real` as Logos
 does; its soundness proof covers them (`combine_sound_in`, `ev_sound`,
-`verification/TelosProofs/Solver/Model.lean`).
+`verification/TelosProofs/Solver/Theory/Model.lean`).
 
 **`unsat` is certified** (milestone 2) by the certificate of the SAT solver's
 refutation, in which a conflict of arithmetic, the clause of one of its
 lemmas, and the explanation of one of its propagations are justified by a
-refutation of literals (`SatProof.Just.arith`, `Telos/Solver/LinCert.lean`):
+refutation of literals (`SatProof.Just.arith`, `Telos/Solver/Theory/Arith/Linear/LinCert.lean`):
 the conflict's literals, or the negations of the clause's. A refutation is a
 Farkas combination of the literals (each bounds the difference of its sides,
 by `≥ 0`, `> 0` or `= 0`), checked by summing the scaled differences and
@@ -1368,12 +1368,12 @@ letting the verified rewriter rewrite the sum's comparison with `0` to
 `false`; a split of a disequality `(not (= a b))` into `(< a b)` and
 `(> a b)`; or a cut on a literal. The solver builds the certificates from
 its constraints' proofs, as cvc5's proof production reads them
-(`Telos/Solver/Theory/Arith/Cert.lean`): an explanation's assumptions are
+(`Telos/Solver/Theory/Arith/Linear/Cert.lean`): an explanation's assumptions are
 its leaves, a Farkas rule is a combination with cvc5's coefficients (scaled
 to each literal's sides), a trichotomy rule a split, and a derived
 antecedent a cut on its literal whose other side refutes the constraint's
 negation. Nothing there is trusted. `LinCert.check` is proved sound
-(`verification/TelosProofs/Solver/LinCert.lean`, `linCert_sound` and
+(`verification/TelosProofs/Solver/Theory/Arith/Linear/LinCert.lean`, `linCert_sound` and
 `arith_sat` in `.../SatProof.lean`), from the rewriter's correctness and one
 more Logos fact (a real term evaluates to a real, `LogosFacts.eval_real`).
 The CPC proof for Ethos is not done (as for the SAT solver's refutations in
@@ -1406,7 +1406,7 @@ yet: they come with the logics that combine arithmetic with other theories
 `arithRewriteEq`. At full effort, when an integer input variable has a value
 that is not integral (`hasIntegerModel`, round robin from
 `d_nextIntegerCheckVar`):
-- the **Diophantine solver** (`Telos/Solver/Theory/Arith/Dio.lean`, a port of
+- the **Diophantine solver** (`Telos/Solver/Theory/Arith/Linear/DioSolver.lean`, a port of
   `dio_solver.cpp` and its `DioLinearForm`s, with GMP's `mpz_gcdext` choice of
   Bézout coefficients, which the cuts depend on) gets the equations of the
   integer variables whose bounds became equal (`callDioSolver`), and a
@@ -1478,7 +1478,7 @@ Not yet:
 
 ## Stage 8: sets (in progress)
 
-`Telos/Solver/Theory/Sets.lean` and `SetsState.lean` port cvc5's
+`Telos/Solver/Theory/Sets/TheorySetsPrivate.lean` and `Telos/Solver/Theory/Sets/State.lean` port cvc5's
 `TheorySetsPrivate` with its `SolverState`, `TermRegistry` and inference manager,
 in safe mode: no cardinality (`setsCardExp`), no relations (`relsExp`), no
 universe or complement (`setsExp`), no proxy lemmas. `set.map`, `set.filter`,
@@ -1550,7 +1550,7 @@ on the standard axioms only.
 
 ### Certificates
 
-- **Lemmas** (`Telos/Solver/SetsLemma.lean`, `SetsLemma.prove`, an `EqProof` of
+- **Lemmas** (`Telos/Solver/Theory/Sets/LemmaProof.lean`, `SetsLemma.prove`, an `EqProof` of
   `(lem, true)` per inference): the proxies by `skolem_intro` (and, for a
   singleton, congruence, `sets-member-singleton` and the rewriter); the upward
   closure by congruence with the proxy's definition, one step of
@@ -1634,9 +1634,9 @@ Stages, each with its fuzz generator, events, models and certificates:
    (`checkCardinality`), and in the model evaluator `seq.nth` out of bounds,
    `seq.contains`, `seq.indexof` and `seq.replace(_all)`.
 
-**Status of stage 1.** Ported (`Telos/Solver/Theory/Strings.lean`, the term
-registry and the eager solver; `StringsSolver.lean`, the full-effort check;
-`StringsState.lean`):
+**Status of stage 1.** Ported (`Telos/Solver/Theory/Strings/TheoryStrings.lean`, the term
+registry and the eager solver; `Telos/Solver/Theory/Strings/PostCheck.lean`, the full-effort check;
+`Telos/Solver/Theory/Strings/State.lean`):
 - preregistration and registration, with phases, the trigger predicates of
   atoms without a SAT value, and the preregistration queue of the theory
   engine (a lemma sent during a preregistration has its atoms preregistered
@@ -1664,7 +1664,7 @@ registry and the eager solver; `StringsSolver.lean`, the full-effort check;
   one non-constant component), a string of the arithmetic value of its length
   of its own, or else the concatenation of its normal form's components'
   values; `MVal.str`, with `str.++` and `str.len`, in the model evaluator and
-  its soundness proof (`verification/TelosProofs/Solver/Model.lean`; invalid
+  its soundness proof (`verification/TelosProofs/Solver/Theory/Model.lean`; invalid
   characters are clamped in the Logos value, and a literal with one is not
   evaluated).
 
@@ -1675,7 +1675,7 @@ rewriter only); the cardinality of the alphabet is not checked (it only
 matters for more than 196608 classes of one length).
 
 Certificates (an `unsat` that needs an uncertified step is `unknown`):
-- the lemmas (`Telos/Solver/StringsLemma.lean`): `STRINGS_REGISTER_TERM`
+- the lemmas (`Telos/Solver/Theory/Strings/LemmaProof.lean`): `STRINGS_REGISTER_TERM`
   (`skolem_intro`, congruence and the rewriter, as cvc5's
   `MACRO_SR_PRED_INTRO`), `STRINGS_REGISTER_TERM_ATOMIC` (`string_length_pos`;
   the lemmas of the skolems of length at least one, or one, have no proof, as
@@ -1683,7 +1683,7 @@ Certificates (an `unsat` that needs an uncertified step is `unknown`):
   sent as lemmas;
 - the core inferences, as lemmas, internal facts (on the paths of the proof
   builder, `EqBuild.proveFact`) and conflicts (`EE.conflictOfStrings`, from
-  the premises before their explanation): `Telos/Solver/StringsCore.lean`, a
+  the premises before their explanation): `Telos/Solver/Theory/Strings/InferProofCons.lean`, a
   port of `InferProofCons` for them. The main equality, with the other
   equalities substituted and rewritten, then `concat_eq`, the constants at the
   heads split as the rule needs, and the rule (`concat_csplit`,
@@ -1758,7 +1758,7 @@ benchmark that the certificate rejected). One that the SAT solver asserted to
 the equality engine is its own explanation there.
 
 **Status of stages 2 and 3, in part: memberships.** Ported
-(`Telos/Solver/Theory/StringsSolver.lean`, `StringsRegexOps.lean`):
+(`Telos/Solver/Theory/Strings/PostCheck.lean`, `Telos/Solver/Theory/Strings/RegexpOperation.lean`):
 - the extended terms (`ExtTheory`): registered at preregistration, active or
   inactive in the SAT context, reduced in the user context (`StringsState`);
 - their evaluation (`checkExtfEval`, efforts 0 and 1): the substitution of the
@@ -1768,7 +1768,7 @@ the equality engine is its own explanation there.
   `str.contains` (`STRINGS_CTN_DECOMPOSE`, `STRINGS_CTN_TRANS`) and the extended
   rewriting of equalities (`STRINGS_EXTF_EQ_REW`);
 - the reductions without quantified formulas (`checkExtfReductions`,
-  `StringsReduce.lean`): `STRINGS_REDUCTION` of `str.substr`, `str.update`,
+  `Telos/Solver/Theory/Strings/Reduce.lean`): `STRINGS_REDUCTION` of `str.substr`, `str.update`,
   `str.indexof` and `str.replace`, certified by CPC's `string_reduction` (whose
   skolems are of terms not rewritten: related by `skolem_intro` and the
   rewriter); `STRINGS_CTN_POS`, by `string_eager_reduction`;
@@ -1802,7 +1802,7 @@ the equality engine is its own explanation there.
   (`EE.lemmaOfStrings`), as conflicts are; `STRINGS_EXTF_EQ_REW` by the extended
   rewriting of equalities, as cvc5's proof;
 - the evaluator of models (`Model.combineStr`) has every extended function, as
-  Logos evaluates it (proved in `TelosProofs/Solver/Model.lean`);
+  Logos evaluates it (proved in `TelosProofs/Solver/Theory/Model.lean`);
 - codes (`CodePointSolver`): the eager reduction of `str.to_code` (and of
   `str.indexof`, `str.to_int`), `STRINGS_CODE_INJ`, and the model's strings of
   length one by the values of their codes;
@@ -1884,7 +1884,7 @@ Boolean logic, linear integer and real arithmetic, and bit-vectors. A
 counterexample produces a certified `QUANTIFIERS_INST_MBQI` instance. The
 model checker also uses checked refutations of these queries for universal
 conjuncts in a final candidate, including bit-vector candidates from CEGQI.
-`TelosProofs/Solver/Mbqi.lean` proves that each refutation validates its
+`TelosProofs/Solver/Theory/Quantifiers/Mbqi.lean` proves that each refutation validates its
 conjunct in the candidate model. CEGQI defaults off with MBQI and can still
 be set explicitly. MBQI enumeration and nested quantifier bodies are outside
 this port.
@@ -1893,7 +1893,7 @@ Certificates: an instance is `instantiate` (with the rewriting of the
 instance, when the instantiation manager rewrites it), a skolemization
 `skolemize`, alpha-equivalence `alpha_equiv`. Ordinary model evaluation
 decides what a witness settles (`Model.quant`, proven in
-`TelosProofs/Solver/Model.lean`): an `exists` true, or a `forall` false, by a
+`TelosProofs/Solver/Theory/Model.lean`): an `exists` true, or a `forall` false, by a
 value of the model for each bound variable (`Model.candidates`); a `forall`
 that must be true is not evaluated, so its `sat` is `unknown`. cvc5 answers
 `unknown` itself when a quantified formula is asserted and instantiation is
@@ -1909,11 +1909,11 @@ evaluator is not ported); safe mode allows one non-default option, so cvc5 then
 runs without `--safe-mode=safe`, which leaves its traces otherwise the same
 (96 of 100 identical, the 4 others its timeouts).
 
-Step 1 (done; 2026-11-22): `Telos/Solver/Theory/QuantState.lean` (term
-database, entailment), `QuantConflictFind.lean`, `Quantifiers.lean` (the
+Step 1 (done; 2026-11-22): `Telos/Solver/Theory/Quantifiers/State.lean` (term
+database, entailment), `Telos/Solver/Theory/Quantifiers/QuantConflictFind.lean`, `Telos/Solver/Theory/Quantifiers/QuantifiersEngine.lean` (the
 engine: registration, skolemization, instantiation, efforts and last call,
-`shouldRecheck`), `Telos/Solver/QuantLemma.lean` (certificates); hooked into
-`Engine.lean` (with the central equality engine, the quantifiers engine is
+`shouldRecheck`), `Telos/Solver/Theory/Quantifiers/LemmaProof.lean` (certificates); hooked into
+`Telos/Solver/Theory/TheoryEngine.lean` (with the central equality engine, the quantifiers engine is
 notified of new classes only, not merges). The SAT solver explains, with
 events, the theory propagations of a clause in conflict at level 0
 (`finalizeExplain`, cvc5's `SatProofManager::finalizeProof`). Fuzz (`ufq`,
@@ -1921,18 +1921,18 @@ seed 1, 100): 50 the same events as cvc5 (42 with `--clauses`); the rest are
 E-matching (step 2), vacuous quantifiers in `sat` answers, and cvc5 timeouts;
 every `unsat` is certified.
 
-Step 2 (in progress; 2026-11-22): E-matching for UF, `QuantTrigger.lean`
+Step 2 (in progress; 2026-11-22): E-matching for UF, `Telos/Solver/Theory/Quantifiers/Ematching/Trigger.lean`
 (trigger selection with `trigger-sel=min` and the filtering of instances,
-`literal-match=use`; the match generators' construction), `QuantInst.lean`
-(the instantiation manager, moved out of `Quantifiers.lean`),
-`QuantEMatching.lean` (candidate generators, the generic, simple and linear
+`literal-match=use`; the match generators' construction), `Telos/Solver/Theory/Quantifiers/Instantiate.lean`
+(the instantiation manager, moved out of `Telos/Solver/Theory/Quantifiers/QuantifiersEngine.lean`),
+`Telos/Solver/Theory/Quantifiers/Ematching/InstantiationEngine.lean` (candidate generators, the generic, simple and linear
 multi-trigger match generators, the strategy of automatic triggers with its
 regeneration every third round, ground-term purification `GT_PURIFY`,
 certified by `skolem_intro`). Fidelity notes:
 - the instantiation constants are the formula's bound variables; trigger terms
   are ordered by the post-order of the body's substitution (cvc5's node ids);
 - regeneration shuffles the multi-trigger terms with cvc5's `Random`
-  (`Telos/Solver/Rand.lean`: `mt19937_64` seeded with `~0`, libstdc++'s
+  (`Telos/Solver/Util/Random.lean`: `mt19937_64` seeded with `~0`, libstdc++'s
   `std::shuffle`, checked against the C++);
 - an instance's nodes are numbered as the substitution creates them before its
   rewrite (the equality engine's `freshIds`), for the orientation of its
@@ -1986,7 +1986,7 @@ are cvc5's fresh variables of miniscoping (an alpha lemma telos does not
 have) and an explanation of cvc5's SAT proof manager (the explanations of the
 leaves of its proof of `false`, `finalizeProof`'s fixed point, not ported).
 
-Holes filled: alpha-equivalence (`QuantAlpha.lean`: cvc5's `TermCanonize`
+Holes filled: alpha-equivalence (`Telos/Solver/Theory/Quantifiers/AlphaEquivalence.lean`: cvc5's `TermCanonize`
 and `AlphaEquivalenceDb`; the lemma `(= q' q)`, `QUANTIFIERS_REDUCE_ALPHA_EQ`,
 and `q` neither registered nor skolemized; certified by `refl` when only the
 annotations differ, else `alpha_equiv`), the certificate of
@@ -1998,7 +1998,7 @@ variables of miniscoping (telos keeps the names, so where cvc5 has two
 alpha-equivalent formulas, telos has one, and no alpha lemma).
 
 Step 3 (2026-11-24): counterexample-guided instantiation,
-`Telos/Solver/Theory/QuantCegqi.lean` (`InstStrategyCegqi`, `CegInstantiator`,
+`Telos/Solver/Theory/Quantifiers/Cegqi/InstStrategyCegqi.lean` (`InstStrategyCegqi`, `CegInstantiator`,
 the instantiators of arithmetic and datatypes). With full-strict proofs
 (`cegqi-midpoint`, no infinities) no virtual terms are made, so they are not
 ported. Counterexample lemmas `(or (not G) (not body[e]))` have no certificate,
@@ -2014,7 +2014,7 @@ formula over an infinite domain stays `cert-sat/not-evaluated`.
 
 Step 4 (2026-11-30): enumerative instantiation (`--enum-inst`, its alias
 `--full-saturate-quant`, and `--enum-inst-sum`),
-`Telos/Solver/Theory/QuantEnum.lean` (`InstStrategyEnum`, `RelevantDomain`,
+`Telos/Solver/Theory/Quantifiers/InstStrategyEnum.lean` (`InstStrategyEnum`, `RelevantDomain`,
 the term tuple enumerator with its `IndexTrie` of failures, and
 `Instantiate::addInstantiationExpFail`). It runs at the last call effort of
 the modules, which the engine now reaches when the model engine is not
@@ -2078,18 +2078,18 @@ tangent plane, factoring and flattening checks), `ext_theory.cpp`,
 ### Design
 
 `Telos/Solver/Theory/Arith/Nl/`:
-- `Basic.lean`: monomial sums (`ArithMSum`, a `std::map` keyed by monomial in
+- `Telos/Solver/Theory/Arith/Nl/Basic.lean`: monomial sums (`ArithMSum`, a `std::map` keyed by monomial in
   node order, the constant first), substitutions below arithmetic
   (`ArithSubs`), the monomial database (`MonomialDb` and its index of
   divisibility, `MonomialIndex`). A monomial is cvc5's `NONLINEAR_MULT`, which
   telos writes as `MULT` without a constant (`isNlMult`);
-- `Model.lean`: `NlModel`, the abstract (linear) and concrete (computed from
+- `Telos/Solver/Theory/Arith/Nl/NlModel.lean`: `NlModel`, the abstract (linear) and concrete (computed from
   the factors) values, and the model check that solves equalities for a
   variable and fixes the other variables to their values
   (`solveEqualitySimple`, `simpleCheckModelLit`), whose values then override
   the linear model's (`getModelValueRepair`). Approximate bounds come only from
   transcendental functions, so there are none;
-- `Ext.lean`: the extension: `ExtTheory`'s simplification of monomials by the
+- `Telos/Solver/Theory/Arith/Nl/NonlinearExtension.lean`: the extension: `ExtTheory`'s simplification of monomials by the
   constants of the equality engine (`nl-ext-rewrites`, `EXTT_SIMPLIFY`, sent at
   once), the assertions with the bound inference (`nlRlvAssertBounds`, in
   quantifier-free logics), the strategy (`Strategy::initializeStrategy`: init,
@@ -2121,7 +2121,7 @@ The flattening check shuffles with a generator of its own, seeded as cvc5's
 
 ### Certificates
 
-`Telos/Solver/NlLemma.lean` gives each lemma an `EqProof` of `(lem, true)`,
+`Telos/Solver/Theory/Arith/Nl/LemmaProof.lean` gives each lemma an `EqProof` of `(lem, true)`,
 checked when the lemma is sent:
 - the sign lemmas: `arith_mult_sign`; a factor equal to zero by substitution
   and the rewriter under the assumption, then `scope`;
@@ -2176,8 +2176,8 @@ which cvc5 times out; none differ.
 cvc5's `TheoryArrays` (`src/theory/arrays/theory_arrays.cpp`, `array_info.cpp`,
 `inference_manager.cpp`), with the central equality engine, in safe mode: no
 constant arrays (`store_all`) nor `eqrange` (`--arrays-exp`), no weak
-equivalence (expert). Ported in `Telos/Solver/Theory/Arrays.lean`, its state in
-`ArraysState.lean` (a field of the equality engine, as for datatypes and sets).
+equivalence (expert). Ported in `Telos/Solver/Theory/Arrays/TheoryArrays.lean`, its state in
+`Telos/Solver/Theory/Arrays/State.lean` (a field of the equality engine, as for datatypes and sets).
 
 ### Design
 
@@ -2220,7 +2220,7 @@ their premise, from its proof in the engine (or by rewriting for distinct
 constant indices), `ARRAYS_EXT` by `arrays_ext`, `ARRAYS_EQ_TAUTOLOGY` by
 rewriting. The lemmas `(=> (not (= i j)) (= (select (store a i e) j) (select a
 j)))` and the extensionality lemma are CPC proofs closed by `scope`
-(`ArraysLemma.lean`). Ethos accepts the full proofs of the array regressions'
+(`Telos/Solver/Theory/Arrays/LemmaProof.lean`). Ethos accepts the full proofs of the array regressions'
 `unsat` (35 of 35 with a proof).
 
 ### Models
@@ -2286,9 +2286,9 @@ engine's operation.
       (`cvc5-theory-events.patch`; see [Events](#events)).
 - [x] A generator of **conjunctions of literals** that survive preprocessing
       (QF_UF, in `scripts/fuzz-solve.py`).
-- [x] `Telos/Solver/Event.lean`: the event type and its printer. The parser of
+- [x] `Telos/Solver/Theory/Event.lean`: the event type and its printer. The parser of
       cvc5's traces is in `scripts/fuzz-solve.py`.
-- [x] `Telos/Solver/EqualityEngine.lean`: the EE port (backtracking still to do).
+- [x] `Telos/Solver/Theory/Uf/EqualityEngine.lean`: the EE port (backtracking still to do).
 - [x] `scripts/fuzz-solve.py`: run both sides and compare by rounds, with
       "exact" and "same literals" agreement.
 - [x] CI: a small corpus of recorded cvc5 traces, replayed by telos and compared,

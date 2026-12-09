@@ -1,5 +1,5 @@
-import TelosProofs.Solver.EqProof
-import TelosProofs.Solver.Explain
+import TelosProofs.Solver.Theory.Uf.EqProof
+import TelosProofs.Solver.Theory.Uf.Explain
 import TelosProofs.Preprocess.Preprocess
 import Telos.Frontend.Solve
 

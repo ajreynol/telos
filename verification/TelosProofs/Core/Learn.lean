@@ -1,10 +1,10 @@
 import TelosProofs.Core.Tri
 import Telos.Core.Learn
-import TelosProofs.Core.StrSplit
-import TelosProofs.Core.Entail
-import TelosProofs.Core.DistinctElim
-import TelosProofs.Core.BvAddSolve
-import TelosProofs.Core.BvScaleSolve
+import TelosProofs.Core.Theory.Strings.StrSplit
+import TelosProofs.Core.Theory.Strings.Entail
+import TelosProofs.Core.Theory.Builtin.DistinctElim
+import TelosProofs.Core.Theory.Bv.BvAddSolve
+import TelosProofs.Core.Theory.Bv.BvScaleSolve
 
 /-!
 # Learned literals are implied

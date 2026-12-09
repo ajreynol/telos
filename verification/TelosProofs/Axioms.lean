@@ -1,6 +1,6 @@
 import TelosProofs.Rewriter.Rewriter
 import TelosProofs.Preprocess.Preprocess
-import TelosProofs.Solver.Model
+import TelosProofs.Solver.Theory.Model
 import TelosProofs.Solver.Frontend
 import TelosProofs.Solver.Correct
 

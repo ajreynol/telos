@@ -1,4 +1,4 @@
-import Telos.Core.Regex
+import Telos.Core.Theory.Strings.Regex
 import Telos.Rewriter.Theory.Common
 import Telos.Rewriter.Rewriter
 import Telos.Rewriter.Strings.ArithEntail
@@ -1255,7 +1255,7 @@ intersection with members `R₂` and `(re.comp R₁)`, where `R₁` includes `R�
 (`aci_norm`), then `re-inter-inclusion` (resp. `re-union-inclusion`) on the
 group; the other members are kept, and the result is rewritten again.
 Inclusion (cvc5's `RegExpEntail::regExpIncludes`) is CPC's `$str_re_includes`,
-with a cache (`Telos/Core/ReIncl.lean`). -/
+with a cache (`Telos/Core/Theory/Strings/ReIncl.lean`). -/
 def reInterUnionInclusion (n : Node) : Option (Rw n) := do
   let nk := n.getKind
   if nk != .REGEXP_INTER && nk != .REGEXP_UNION then none

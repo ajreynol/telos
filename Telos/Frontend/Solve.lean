@@ -1,13 +1,13 @@
 import Telos.Frontend.PostAsserts
-import Telos.Solver.Engine
-import Telos.Solver.Prop
-import Telos.Solver.EqProofCpc
+import Telos.Solver.Theory.TheoryEngine
+import Telos.Solver.Prop.PropEngine
+import Telos.Solver.Theory.Uf.EqProofCpc
 
 /-!
 # `--theory-events`: solving conjunctions of literals
 
 Preprocesses a benchmark as `--post-asserts` does, then gives the result to
-the theory engine (`Telos/Solver/Engine.lean`) if it is a conjunction of
+the theory engine (`Telos/Solver/Theory/TheoryEngine.lean`) if it is a conjunction of
 literals, and prints the engine's events as cvc5 prints them with
 `-o theory-events` (`cvc5-theory-events.patch`), then the answer.
 
@@ -396,7 +396,7 @@ def solve (sc : Script) (u : Preprocess.UserOptions := {}) (viaSat : Bool := fal
 print the events and the answer; also why an `unsat` of the engine was not
 certified, if it was not (the answer is then `unknown`), and with `withProof`
 the CPC refutation of the literals of a certified `unsat`
-(`Telos/Solver/EqProofCpc.lean`), whose skolems are their CPC terms. Skolems
+(`Telos/Solver/Theory/Uf/EqProofCpc.lean`), whose skolems are their CPC terms. Skolems
 are printed as `--post-asserts` names them in the events. -/
 def theoryEvents (sc : Script) (u : Preprocess.UserOptions := {}) (eeEvents : Bool := false)
     (preprocess : Bool := true) (withProof : Bool := false) (cvc5Order : Bool := true)

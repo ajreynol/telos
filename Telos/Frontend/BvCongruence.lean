@@ -1,4 +1,4 @@
-import Telos.Solver.Prop
+import Telos.Solver.Prop.PropEngine
 
 /-!
 # Congruence proofs of bit-vector divisions

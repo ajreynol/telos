@@ -109,7 +109,7 @@ trace, SAT decisions included. See
 
 ### When telos answers `unknown`
 
-Every `unknown` of `telos --solve` says why, with a code (`Telos/Solver/Unknown.lean`):
+Every `unknown` of `telos --solve` says why, with a code (`Telos/Solver/Theory/Unknown.lean`):
 
 - `intentional`: a theory declared the model incomplete where cvc5 does
   (cvc5's `IncompleteId`s, such as nonlinear arithmetic's `ARITH_NL`);
@@ -136,10 +136,14 @@ Two Lake projects, so the solver builds without Mathlib:
 - `.` (package `Telos`, requiring Logos's `Cpc`), in layers that each import
   only the ones above (`scripts/check-hygiene.sh` checks this):
   `Telos/Core/` (terms, their translation to Logos, certified steps, proof
-  output), `Telos/Rewriter/`, `Telos/Preprocess/`, `Telos/Solver/` (the theory
-  engine, the theories, the CNF stream and the SAT solver), `Telos/Frontend/`,
-  and `Main.lean`, the `telos` executable. `TelosTests/` holds tests checked at
-  build time.
+  output), `Telos/Rewriter/`, `Telos/Preprocess/`, `Telos/Solver/`,
+  `Telos/Frontend/`, and `Main.lean`, the `telos` executable. `TelosTests/`
+  holds tests checked at build time. `Telos/Solver/` follows cvc5's `src/`:
+  `Prop/` (the prop engine, the CNF stream, MiniSat), `Decision/`, `Theory/`
+  (the theory engine, split along cvc5's classes, and one folder per theory:
+  `Uf/`, `Arith/`, `Arrays/`, `Datatypes/`, `Sets/`, `Strings/`,
+  `Quantifiers/`, `Bv/`) and `Util/`. [`docs/cvc5-map.md`](docs/cvc5-map.md)
+  says where each of cvc5's files is ported.
 - `test/`: inputs and expected outputs, by part: `rewriter/`, `preprocess/`,
   `theory-events/`, `replay/`, `solve/` ([`test/README.md`](test/README.md)).
 - `verification/` (package `TelosVerification`): the specification and the
@@ -147,7 +151,7 @@ Two Lake projects, so the solver builds without Mathlib:
   `LogosVerification` and Mathlib.
 
 Further documentation: [`docs/design.md`](docs/design.md) (architecture and
-roadmap), [`docs/solver-plan.md`](docs/solver-plan.md) (the original, broader
+roadmap), [`docs/cvc5-map.md`](docs/cvc5-map.md) (cvc5's files in telos), [`docs/solver-plan.md`](docs/solver-plan.md) (the original, broader
 plan for a verified solver), and the pages linked above.
 
 ## Building

@@ -1,4 +1,4 @@
-import TelosProofs.Core.AciNorm
+import TelosProofs.Core.Theory.Booleans.AciNorm
 
 /-!
 # `aci_norm` steps on concatenations of strings are CPC steps

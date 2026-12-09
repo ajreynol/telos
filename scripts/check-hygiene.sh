@@ -51,10 +51,16 @@ layer_check Telos/Core 'Telos\.(Rewriter|Frontend|Preprocess|Solver)\b'
 layer_check Telos/Rewriter 'Telos\.(Frontend|Preprocess|Solver)\b'
 layer_check Telos/Preprocess 'Telos\.(Frontend|Solver)\b'
 layer_check Telos/Solver 'Telos\.Frontend\b'
-# The SAT layer (Telos/Solver/Sat) knows no terms: it imports only itself, so
-# that another CDCL(T) solver can replace it (docs/theory-engine-plan.md,
-# Stage 6).
-layer_check Telos/Solver/Sat 'Telos\.(Core|Rewriter|Frontend|Preprocess)\b|Telos\.Solver\.([^S]|S[^a]|Sa[^t]|Sat[^.])'
+# The SAT layer (Telos/Solver/Prop/Minisat) knows no terms: it imports only
+# itself, so that another CDCL(T) solver can replace it
+# (docs/theory-engine-plan.md, Stage 6).
+layer_check Telos/Solver/Prop/Minisat 'Telos\.(Core|Rewriter|Frontend|Preprocess)\b'
+while IFS=: read -r file line text; do
+  echo "error: ${file}:${line}: ${text} leaves the SAT layer (Telos/Solver/Prop/Minisat)" >&2
+  status=1
+done < <(find Telos/Solver/Prop/Minisat -name '*.lean' -print0 |
+  xargs -0 grep -nHE '^[[:space:]]*(public[[:space:]]+)?import[[:space:]]+(all[[:space:]]+)?Telos\.Solver\.' |
+  grep -vE ':[[:space:]]*(public[[:space:]]+)?import[[:space:]]+(all[[:space:]]+)?Telos\.Solver\.Prop\.Minisat\.' || true)
 # telos reads terms without Logos's parser (only its lexical rules,
 # `Logos.Parser.Core`); `ReaderCheck/` compares the two and is not part of telos.
 layer_check Telos 'ReaderCheck\b'

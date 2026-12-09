@@ -1,4 +1,4 @@
-import TelosProofs.Solver.SatProof
+import TelosProofs.Solver.Prop.SatProof
 import TelosProofs.Solver.Solve
 
 /-!

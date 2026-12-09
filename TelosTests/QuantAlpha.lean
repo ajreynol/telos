@@ -1,4 +1,4 @@
-import Telos.Solver.Theory.QuantAlpha
+import Telos.Solver.Theory.Quantifiers.AlphaEquivalence
 import Telos.Rewriter.Theory.Quantifiers
 
 open Telos Telos.Solver

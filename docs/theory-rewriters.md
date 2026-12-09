@@ -145,7 +145,7 @@ Do this only for hot steps: it costs a proof.
 The interface is `StaticProc` (`Telos/Core/Static.lean`). To add a procedure:
 
 1. Its code, in a module below `Telos.Core.Certified` (like
-   `Telos/Core/PolyNorm.lean`), and a decidable side condition. Keep the side
+   `Telos/Core/Theory/Arith/PolyNorm.lean`), and a decidable side condition. Keep the side
    condition cheap and decide it at run time. Typical parts: the terms have the
    expected types, and a fast native check such as two polynomials being equal.
 2. A `StaticProc` constructor, its `Ok` case (the side condition) and its `cmds`
@@ -171,7 +171,7 @@ rewrites (`PremiseProver`), and premises proven by evaluation are taken
 statically where `evalConst` applies.
 
 For a normalization rule (`= a b` accepted when Logos's normal forms of `a` and
-`b` agree), the proof has the shape of `TelosProofs/Core/PolyNorm.lean`:
+`b` agree), the proof has the shape of `TelosProofs/Core/Theory/Arith/PolyNorm.lean`:
 
 - **Logos side, once per rule:** read Logos's normal-form terms as values in a
   mathematical structure (polynomials, for arithmetic). Show that its operations

@@ -1,4 +1,4 @@
-import TelosProofs.Core.PolyNorm
+import TelosProofs.Core.Theory.Arith.PolyNorm
 import TelosProofs.Core.LogosFacts
 
 /-!

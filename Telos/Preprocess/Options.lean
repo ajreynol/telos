@@ -146,7 +146,7 @@ structure UserOptions where
   solver's decision mode, which the logic decides otherwise. -/
   decision : Option String := none
   /-- `--enum-inst` (or `--full-saturate-quant`), `--enum-inst-sum`:
-  enumerative instantiation (`QuantEnum.lean`). -/
+  enumerative instantiation (`Telos/Solver/Theory/Quantifiers/InstStrategyEnum.lean`). -/
   enumInst : Bool := false
   enumInstSum : Bool := false
   /-- Dynamic splitting of quantified datatype variables (`--quant-dsplit`). -/

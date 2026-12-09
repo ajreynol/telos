@@ -31,7 +31,7 @@ TITLES = {
 def detail(rel: str) -> str:
     if rel in {"Telos/Rewriter/Rules/Generated.lean", "Telos/Core/RuleNames.lean"}:
         return "generated rule tables"
-    if rel.startswith("Telos/Core/Proof/") or rel == "Telos/Solver/EqProofCpc.lean":
+    if rel.startswith("Telos/Core/Proof/") or rel == "Telos/Solver/Theory/Uf/EqProofCpc.lean":
         return "front end and proof output"
     if rel.startswith("Telos/Core/") or rel == "Telos.lean":
         return "shared core"

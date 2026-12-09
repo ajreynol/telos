@@ -78,19 +78,19 @@ text, and are not covered by it:
   tests it against Logos's parser. A parsing bug can make telos rewrite a different term than the one
   written; the result is still equivalent to the term telos read.
 - proof output (`Telos/Core/Proof/`, `Telos/Core/RuleNames.lean`,
-  `Telos/Preprocess/ProofExt.lean`, `Telos/Solver/EqProofCpc.lean`). A rewriter
+  `Telos/Preprocess/ProofExt.lean`, `Telos/Solver/Theory/Uf/EqProofCpc.lean`). A rewriter
   proof is checked by Logos's checker before it is printed; a preprocessing
   proof only with `--check-proof`; a refutation of the theory engine never.
   Each is meant to be checked by its reader (Ethos or Logos).
 
 The theory engine (`Telos/Solver/`: the equality engine, UF, the engine, and
-the builder of certificates `EqBuild.lean`) is not trusted either. An `unsat`
+the builder of certificates `Telos/Solver/Theory/Uf/EqBuild.lean`) is not trusted either. An `unsat`
 answer stands only if its conflict is certified:
-- by the verified explanation (`Telos/Solver/Explain.lean`), whose reasons
+- by the verified explanation (`Telos/Solver/Theory/Uf/Explain.lean`), whose reasons
   must be closed input literals. Its soundness is proven
   (`EE.explainLitV_sound`) whatever the state of the equality engine, since it
   checks what it uses as it goes;
-- or else by a certificate (`Telos/Solver/EqProof.lean`) whose assumptions are
+- or else by a certificate (`Telos/Solver/Theory/Uf/EqProof.lean`) whose assumptions are
   input literals and which the proven checker accepts. The certificate's
   theory reasoning (the theory of datatypes') is by CPC rule instances run
   through Logos's checker, as the rewriter's steps are (`EqProof.valid`).
@@ -98,7 +98,7 @@ answer stands only if its conflict is certified:
 Either way the answer is correct (`Telos.solve_unsat_correct`). A bug in the engine can make it answer `unknown`,
 or differ from cvc5, but not answer `unsat` on a satisfiable input.
 
-A `sat` answer stands only if its model (`Telos/Solver/Model.lean`), built
+A `sat` answer stands only if its model (`Telos/Solver/Theory/Model.lean`), built
 from the equality engine, satisfies the input assertions: telos evaluates them
 in it. The model builder is not trusted; the evaluation is proven to be
 Logos's, in a well-formed Logos model of the model (`Solver.satisfies_sound`),

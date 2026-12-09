@@ -1,4 +1,4 @@
-import Telos.Core.PolyNorm
+import Telos.Core.Theory.Arith.PolyNorm
 open Telos Telos.Arith
 
 /-! `Poly.addAllHash` (and so `Poly.addAll`) gives the list, in order, that

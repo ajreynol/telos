@@ -1,5 +1,5 @@
 import Telos.Rewriter.Theory.Common
-import Telos.Core.PolyNorm
+import Telos.Core.Theory.Arith.PolyNorm
 import Telos.Rewriter.Rewriter
 
 /-!

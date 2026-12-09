@@ -1,4 +1,4 @@
-import Telos.Solver.Sat.Basic
+import Telos.Solver.Prop.Minisat.SolverTypes
 open Telos.Sat
 def lcg (s : Nat) : Nat := (s * 1103515245 + 12345) % 2147483648
 -- random inserts, decreases and removals against a reference

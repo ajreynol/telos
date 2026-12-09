@@ -1,0 +1,834 @@
+import Telos.Solver.Theory.TheoryEngine
+import Telos.Solver.Prop.CnfStream
+import Telos.Solver.Prop.Minisat.Minisat
+import Telos.Preprocess.Preprocess
+
+/-!
+# The prop engine: the SAT solver and the theory engine
+
+A port of cvc5's `PropEngine` and `TheoryProxy` (`src/prop/prop_engine.cpp`,
+`src/prop/theory_proxy.cpp`), with MiniSat (`Telos/Solver/Prop/Minisat/Minisat.lean`)
+as the SAT solver and the CNF stream (`Telos/Solver/Prop/CnfStream.lean`) between the two:
+- the input formulas are translated by the CNF stream; their atoms get SAT
+  literals and are preregistered (eagerly, `TheoryPreregistrar`), and again
+  after a backtrack above the level they were preregistered at;
+- the literals the SAT solver assigns are queued, and asserted to the theory
+  engine at its next check (`theoryCheck`), whose propagations the SAT solver
+  takes (`theoryPropagate`), and explains when it needs to
+  (`explainPropagation`);
+- the theories' lemmas, and their conflicts (negated, explained by literals of
+  the SAT solver), go through the CNF stream to the SAT solver, which queues
+  them, as it is busy;
+- the SAT solver's decision levels are context levels of the engine, above
+  the level of `check-sat` (1), at which the input is asserted.
+
+The decisions are MiniSat's own (`--decision=internal`, cvc5's default for
+QF_UF and QF_UFDT): no theory asks for one, and there is no decision engine.
+
+`TheoryProxy` is all the SAT solver sees of the rest, and `Cnf.SatOp` all the
+CNF stream asks of the SAT solver: that is where another CDCL(T) solver goes
+(`docs/theory-engine-plan.md`, Stage 6).
+-/
+
+namespace Telos.Solver
+
+open Telos.Sat
+
+/-! ## The engine's side -/
+
+/-- `TheoryProxy::enqueueTheoryLiteral`: the SAT solver assigned a theory
+literal; it is asserted at the next check. The engine's view of the SAT
+assignment has it at once (`PropEngine::hasValue`). -/
+def enqueueSat (lit : Node) : EngineM Unit := do
+  let (atom, pol) := atomOf lit
+  modify fun s => { s with assignment := s.assignment.insert ⟨atom⟩ pol,
+                           assignTrail := s.assignTrail.push ⟨atom⟩,
+                           satQueue := s.satQueue.push lit }
+
+/-- `TheoryProxy::theoryCheck`: the queued literals are asserted, then the
+theories are checked. -/
+def satCheck (e : Effort) (assignment : Array LBool) : EngineM Unit := do
+  let q ← modifyGet fun s => (s.satQueue, { s with satQueue := #[], activatedSkDefs := false })
+  let mut e := e
+  for lit in q do
+    modify fun s => { s with asserted := s.asserted.push lit }
+    assertFact lit
+    -- (the decisions arrays requested while the literal was asserted, as cvc5
+    -- requests them then)
+    if (← read).arraysSolver then arraysDecisions
+    -- `TheoryProxy::theoryCheck`: the skolem definitions the literal activates
+    -- go to the decision engine, and a full check becomes a standard one
+    if (← read).decision != .internal then
+      let defs ← activateSkolems lit
+      if !defs.isEmpty then
+        modify fun s => { s with decisionLocalQueue := s.decisionLocalQueue ++ defs, activatedSkDefs := true }
+        if e == .full then e := .standard
+  flushLemmas
+  check e assignment
+  if !(← get).resourceOut then flushLemmas
+
+/-- Where a clause given to the SAT solver comes from. -/
+inductive BaseTag where
+  /-- The CNF stream. -/
+  | cnf (tag : Cnf.ClauseTag)
+  /-- An explanation of a theory propagation, with its certificate. -/
+  | theory (cert : Option SatProof.Just)
+  /-- A clause that follows by unit propagation from these clauses, with their
+  certificates (`stepClauses`). -/
+  | derived (aux : Array (Array Node × Option SatProof.Just))
+  deriving Inhabited
+
+/-- The explanation of a propagated literal: the verified explanation
+(`EE.explainLitV`), or else the equality engine's; and the certificate of the
+clause it makes (the literal, or the negation of a reason), which refutes the
+reasons with the literal's negation. -/
+def satExplainQuiet (lit : Node) : EngineM (Array Node × BaseTag) := do
+  let c ← read
+  -- (the theory that propagated it explains it)
+  let byArith := match (← get).propagator.get? ⟨lit⟩ with
+    | some T => T == .THEORY_ARITH
+    | none => c.theoryOf (atomOf lit).1 == .THEORY_ARITH
+  if c.arithSolver && byArith then
+    -- the linear solver's explanation, and its certificate
+    let (exp, steps) ← explainAllSteps #[lit] false true
+    let cert ← withArith (Arith.explainCert lit)
+    if steps.isEmpty then return (exp, .theory (cert.map (.arith (exp.push (negate lit)) ·)))
+    -- the certificate is over the linear solver's own explanation, which the
+    -- steps give from the literals of the clause
+    let e₀ ← withArith (Arith.explain lit)
+    let main := ((e₀.map negate).push lit, cert.map (.arith (e₀.push (negate lit)) ·))
+    return (exp, .derived (#[main] ++ (← stepClauses exp steps)))
+  -- (the verified explanation, if its literals are all the SAT solver's: one
+  -- that another theory propagated, such as a shared equality of arithmetic,
+  -- is explained in turn)
+  let asg := (← get).assignment
+  let fromSat (l : Node) : Bool := let (a, p) := atomOf l; asg.get? ⟨a⟩ == some p
+  let (exp, steps) ← match (EE.explainLitV (← exCtx) lit).filter (·.all fromSat) with
+    | some exp => pure (exp, #[])
+    | none =>
+      modify fun s => { s with unverifiedExplains := s.unverifiedExplains + 1 }
+      explainAllSteps #[lit] false true
+  let ee := (← get).ee
+  -- (from the literals of the clause only, and those the linear solver
+  -- explained)
+  let ariths := steps.filter (·.arith)
+  let lits := exp ++ ariths.map (·.lit)
+  let r ← withPCache (EE.conflictOfPropagation ee (lits.push (negate lit)) lits lit (negate lit) true)
+  let cert := r.toOption.map
+    fun (A, q) => SatProof.Just.theory A q
+  if cert.isNone then
+    if let some (exp', cs) ← derivedClauses #[lit] false
+        (fun ee lits => EE.conflictOfPropagation ee (lits.push (negate lit)) lits lit (negate lit) true) then
+      if exp' == exp then return (exp, .derived cs)
+  if ariths.isEmpty then return (exp, .theory cert)
+  let main := match cert with
+    | some j@(.theory A _) => (A.map negate, some j)
+    | _ => ((lits.map negate).push lit, none)
+  return (exp, .derived (#[main] ++ (← stepClauses exp ariths)))
+
+/-- `TheoryEngine::getExplanation`, as the SAT solver asks for it. -/
+def satExplain (lit : Node) : EngineM (Array Node × BaseTag) := do
+  let (exp, cert) ← satExplainQuiet lit
+  emit (.explain (← level) lit (EE.mkAnd exp))
+  return (exp, cert)
+
+/-! ## The SAT solver's side -/
+
+
+structure PropState where
+  sat : Sat.Solver := {}
+  eng : State := {}
+  /-- The clauses given to the SAT solver, and those it learned, for the
+  certificate of a refutation. -/
+  base : Array (Array Lit × BaseTag) := #[]
+  learned : Array (Array Lit) := #[]
+  /-- The decision engine (`JustificationStrategy`), unless the mode is
+  internal. -/
+  dec : Decision.State := {}
+  /-- The cardinality SAT literals indexed by sort, starting at size one. -/
+  ufCardLits : Std.HashMap Nat (Array Lit) := {}
+  /-- The total length to minimize and the SAT literals of its bounds, in order.
+  The literals are kept across backtracking. -/
+  stringsFmfSum : Option Node := none
+  stringsFmfLits : Array Lit := #[]
+
+abbrev PropM := ReaderT Config (StateM PropState)
+
+instance : MonadStateOf Sat.Solver PropM where
+  get := do return (← getThe PropState).sat
+  set s := modifyThe PropState fun p => { p with sat := s }
+  modifyGet f := modifyGetThe PropState fun p =>
+    let sat := p.sat
+    let p := { p with sat := {} }
+    let (a, sat) := f sat
+    (a, { p with sat })
+
+/-- Run an operation of the engine; the formulas it gave the decision engine
+are added to it (`TheoryProxy::notifyAssertion`). -/
+def onEngine (x : EngineM α) : PropM α := do
+  let c ← read
+  let e ← modifyGetThe PropState fun p => (p.eng, { p with eng := {} })
+  let (a, e) := (x.run c).run e
+  let q := e.decisionQueue
+  let ql := e.decisionLocalQueue
+  let e := { e with decisionQueue := #[], decisionLocalQueue := #[] }
+  modifyThe PropState fun p =>
+    let dec := if c.decision == .internal || q.isEmpty then p.dec else p.dec.addAssertions q
+    let dec := if c.decision == .internal || ql.isEmpty then dec else dec.addAssertions ql (isLocal := true)
+    { p with eng := e, dec := dec }
+  return a
+
+/-- Run an operation of the decision engine, with the SAT solver's values of
+the theory atoms. -/
+def onDecision (x : Decision.DecM α) : PropM α := do
+  let p ← getThe PropState
+  let oracle : Decision.Oracle := fun atom =>
+    match Cnf.getLiteral? p.eng.cnf atom with
+    | some l => match p.sat.value l with
+      | .tt => some true
+      | .ff => some false
+      | _ => none
+    | none => none
+  let d ← modifyGetThe PropState fun p => (p.dec, { p with dec := {} })
+  let (a, d) := (x.run oracle).run d
+  modifyThe PropState fun p => { p with dec := d }
+  return a
+
+def cnfState : PropM Cnf.State := do return (← getThe PropState).eng.cnf
+
+/-- A failure: the answer will be `unknown`. -/
+def satFail (why : String) : PropM Unit :=
+  onEngine (modify fun s => { s with satError := s.satError <|> some (.internal why) })
+
+/-- The SAT literal of a node. -/
+def satLit (n : Node) : PropM Lit := do
+  match Cnf.getLiteral? (← cnfState) n with
+  | some l => return l
+  | none =>
+    satFail s!"{n.toSmtLibLet {}} has no SAT literal"
+    return Cnf.trueLit
+
+/-- The node of a SAT literal. -/
+def satNode (l : Lit) : PropM Node := do
+  match Cnf.getNode? (← cnfState) l with
+  | some n => return n
+  | none =>
+    satFail s!"the SAT literal {l.x} has no node"
+    return Node.mkTrue
+
+/-- Give the CNF stream's requests to the SAT solver, in order, from a
+callback of the SAT solver: it is busy, so a clause is queued as a lemma
+(`addClause_`), which this does without the SAT solver's callbacks. -/
+def flushOps : PropM Unit := do
+  let ops ← onEngine (modifyGet fun s =>
+    (s.cnf.ops, { s with cnf := { s.cnf with ops := #[], unitVars := {} } }))
+  for op in ops do
+    match op with
+    | .newVar isT => modifyThe Sat.Solver fun s => (Sat.Solver.addVar s true true isT).2
+    | .phase l => modifyThe Sat.Solver (·.freezePolarity l)
+    | .restartUnit l => Sat.Solver.queueClause #[l] false
+    | .clause lits removable tag =>
+      modifyThe PropState fun p => { p with base := p.base.push (lits, .cnf tag) }
+      modifyThe Sat.Solver fun s =>
+        if !s.ok then s else
+        match Sat.Solver.filterClause s lits with
+        | none => s
+        | some (out, _) =>
+          if s.busy then { s with lemmas := s.lemmas.push out, lemmasRemovable := s.lemmasRemovable.push removable }
+          else { s with ok := false }
+
+/-- Run an operation of the engine, then give the SAT solver what it asks. -/
+def onEngineF (x : EngineM α) : PropM α := do
+  let a ← onEngine do
+    let a ← x
+    unless (← get).resourceOut do
+      flushLemmas
+      flushBv
+    return a
+  unless (← getThe PropState).eng.resourceOut do flushOps
+  return a
+
+def toEffort : Sat.Effort → Effort
+  | .standard => .standard
+  | .full => .full
+
+/-- The smallest accepted bound of each sort, from the current SAT trail. -/
+def noteUfCardBounds : PropM Unit := do
+  let p ← getThe PropState
+  if p.ufCardLits.isEmpty then return
+  let bounds := p.eng.ufCardSorts.filterMap fun s => do
+    let lits ← p.ufCardLits.get? s
+    let i ← lits.findIdx? (fun l => p.sat.value l == .tt)
+    let guard ← Cnf.getNode? p.eng.cnf lits[i]!
+    return ({ sort := s, size := i + 1, guard } : UfCardinality.Bound)
+  modifyThe PropState fun p => { p with eng := { p.eng with ufCardBounds := bounds } }
+
+/-- `STRAT_UF_CARD`: try upper bounds in increasing order until a true
+literal is found. The guard is read by the cardinality solver. -/
+def ufCardDecision : PropM (Option Lit) := do
+  let p ← getThe PropState
+  for s in p.eng.ufCardSorts do
+    let lits := p.ufCardLits.getD s #[]
+    if let some l := lits.find? (fun l => p.sat.value l != .ff) then
+      if p.sat.value l == .undef then return some l
+      continue
+    let guard := UfCardinality.guard s (lits.size + 1)
+    let l ← onEngineF do
+      let c ← read
+      withCnf (Cnf.newLiteral (cnfHost c) guard false false)
+    modifyThe PropState fun p => { p with ufCardLits := p.ufCardLits.insert s (lits.push l) }
+    return some l
+  return none
+
+/-- Give the quantifiers engine the SAT solver's values of the Boolean constants
+that it reads. -/
+def noteCeVals : PropM Unit := do
+  let p ← getThe PropState
+  let bs := p.eng.quant.ceBools
+  if bs.isEmpty then return
+  let vals : Std.HashMap Key Bool := bs.foldl (fun m g =>
+    match Cnf.getLiteral? p.eng.cnf g with
+    | some l => match p.sat.value l with
+      | .tt => m.insert ⟨g⟩ true
+      | .ff => m.insert ⟨g⟩ false
+      | _ => m
+    | none => m) {}
+  onEngine (modify fun s => { s with quant := { s.quant with ceVals := vals } })
+
+/-- The sum of lengths for `STRAT_STRINGS_SUM_LENGTHS`. The preprocessed
+assertions already use the solved substitutions. Collect free string-like
+variables and string-like applications owned by other theories. -/
+def stringsFmfLengthSum (c : Config) (formulas : List Node) : Option Node := Id.run do
+  let mut seen : Std.HashSet Key := {}
+  let mut lengths := #[]
+  let mut todo := formulas.reverse.toArray
+  while !todo.isEmpty do
+    let t := todo.back!
+    todo := todo.pop
+    if seen.contains ⟨t⟩ || t.getKind.isQuantifier then continue
+    seen := seen.insert ⟨t⟩
+    todo := todo ++ children t
+    let input : Bool := match t with
+      | .var .. => !isPurifySkolem t
+      | .app .. => c.theoryOf t != .THEORY_STRINGS
+      | _ => false
+    if input then
+      match t.typeHint with
+      | some .string | some (.sequence _) => lengths := lengths.push (Strings.mkLen t)
+      | _ => pure ()
+  match lengths with
+  | #[] => return none
+  | #[l] => return some l
+  | _ => return some (Node.mkNode .ADD lengths)
+
+/-- Try successively larger bounds on total input length. SAT backtracking
+restores the current index, and each bound keeps its SAT literal. -/
+partial def stringsFmfDecision : PropM (Option Lit) := do
+  let p ← getThe PropState
+  let some sum := p.stringsFmfSum | return none
+  let start := p.eng.stringsFmfIndex
+  let mut i := start
+  repeat
+    let l ← match (← getThe PropState).stringsFmfLits[i]? with
+      | some l => pure l
+      | none => do
+        let bound := Node.mkNode .LEQ #[sum, Strings.intConst i]
+        let f ← onEngineF (do let bound ← rewriteC bound; ensureLiteralPP bound)
+        let l ← satLit f
+        modifyThe PropState fun p => { p with stringsFmfLits := p.stringsFmfLits.push l }
+        pure l
+    let v := (← getThe Sat.Solver).value l
+    if v != .ff then
+      if i != start then
+        modifyThe PropState fun p => { p with eng := { p.eng with stringsFmfIndex := i } }
+      return if v == .undef then some l else none
+    i := i + 1
+
+/-- The decision strategies of the ranges of bounded integers
+(`IntRangeDecisionHeuristic`, a `DecisionStrategyFmf`), in the order of their
+registration: the literal `n` of the range `r` is `(< r 0)` for `n = 0`, else
+`(<= r (n - 1))`, rewritten and given a SAT literal (`getLiteral`, with
+`ensureLiteral`); a strategy asks for its current literal while it has no
+value, moves to the next when it is false, and is done (in this SAT context)
+when it is true (`getNextDecisionRequest`). -/
+partial def bintDecision : PropM (Option Lit) := do
+  let c ← read
+  let ranges := (← getThe PropState).eng.quant.bintRanges
+  for i in [0:ranges.size] do
+    let r := ranges[i]!
+    let (done, cur) := ((← getThe PropState).eng.quant.st.bint[i]?).getD (false, 0)
+    if done then continue
+    let mut cur := cur
+    repeat
+      let eng := (← getThe PropState).eng
+      let ord := { c.arith.order with fresh := eng.ee.freshIds }
+      let lit := Telos.rewrite (if cur == 0 then Node.mkNode .LT #[r, .const (.integer 0)]
+        else Node.mkNode .LEQ #[r, .const (.integer ((cur : Int) - 1))]) ord
+      -- (`getLiteral`'s `ensureLiteral`: the literal is the preprocessed one)
+      let lit ← onEngineF (ensureLiteralPP lit)
+      let l ← satLit lit
+      let set (v : Bool × Nat) : PropM Unit := onEngine (modify fun s =>
+        let b := s.quant.st.bint
+        let b := if b.size ≤ i then b ++ Array.replicate (i + 1 - b.size) (false, 0) else b
+        { s with quant := { s.quant with st := { s.quant.st with bint := b.set! i v } } })
+      match (← getThe PropState).sat.value l with
+      | .undef => set (false, cur); return some l
+      | .ff => cur := cur + 1
+      | .tt => set (true, cur); break
+  return none
+
+instance : TheoryProxy PropM where
+  spendSearchStep := do
+    if (← read).resourceLimit.isNone then return true
+    onEngine spendResource
+  theoryCheck e := do
+    if e matches .full then
+      noteCeVals
+      if (← read).finiteModelFind then noteUfCardBounds
+    let sat ← getThe Sat.Solver
+    let assignment := if e matches .full then sat.assigns else #[]
+    let exhausted ← onEngineF do
+      satCheck (toEffort e) assignment
+      return (← get).resourceOut
+    if exhausted then modifyThe Sat.Solver fun s => { s with resourceOut := true }
+  theoryPropagate := do
+    let lits ← onEngine (modifyGet fun s => (s.propagated, { s with propagated := #[] }))
+    lits.mapM satLit
+  explainPropagation l := do
+    let n ← satNode l
+    let (exp, tag) ← onEngineF (satExplain n)
+    let mut out := #[l]
+    for e in (if exp.isEmpty then #[Node.mkTrue] else exp) do out := out.push (← satLit e).neg
+    modifyThe PropState fun p => { p with base := p.base.push (out, tag) }
+    return out
+  enqueueTheoryLiteral l := do
+    let n ← satNode l
+    onEngine (enqueueSat n)
+  contextPush := do
+    onEngine pushLevel
+    modifyThe PropState fun p => { p with dec := p.dec.push }
+  contextPop := do
+    onEngine do
+      let k := (← get).level - 1
+      popTo k
+      emit (.pop k)
+    modifyThe PropState fun p => { p with dec := p.dec.pop }
+  notifyBacktrack := onEngineF satBacktrack
+  getNextDecisionRequest := do
+    -- the decision strategies of the counterexample literals (`DecisionManager`),
+    -- then the decision engine's
+    let p ← getThe PropState
+    for g in p.eng.quant.ceLits do
+      if let some l := Cnf.getLiteral? p.eng.cnf g then
+        if p.sat.value l == .undef then return (l, true, false)
+    if let some l ← ufCardDecision then return (l, true, false)
+    if let some l ← stringsFmfDecision then return (l, true, false)
+    -- the ranges of bounded integers (`STRAT_QUANT_BOUND_INT_SIZE`)
+    if let some l ← bintDecision then return (l, true, false)
+    -- the theory of arrays' (`STRAT_ARRAYS`): its requests in order, each taken
+    -- off its queue (a pop that backtracking undoes); MiniSat asks again when
+    -- the literal has a value
+    let arr := (← getThe PropState).eng.ee.arrays
+    if arr.decHead < arr.decisions.size then
+      let lit := arr.decisions[arr.decHead]!
+      onEngine (modify fun s => { s with ee := { s.ee with arrays := { s.ee.arrays with decHead := s.ee.arrays.decHead + 1 } } })
+      return (← satLit lit, true, false)
+    if (← read).decision == .internal then return (Lit.undef, false, false)
+    let (d, stop) ← onDecision Decision.getNext
+    match d with
+    | some (atom, v) =>
+      let l ← satLit atom
+      return (if v then l else l.neg, false, stop)
+    | none => return (Lit.undef, false, stop)
+  isDecisionEngineDone := do
+    if (← read).decision == .internal then return false
+    onDecision Decision.isDone
+  theoryNeedCheck := onEngine do
+    let s ← get
+    return s.outputUsed || s.lemmasAdded || s.activatedSkDefs
+  notifySatClause c := modifyThe PropState fun p => { p with learned := p.learned.push c }
+  notifyRestart := pure ()
+  notifyDecision l req := do
+    -- (`--trace-events` only, as cvc5's patched `-o theory-events`: not an
+    -- event of the theories, so not recorded)
+    if (← read).traceEvents then
+      let p ← getThe PropState
+      let lvl ← onEngine (return (← get).level)
+      match Cnf.getNode? p.eng.cnf l with
+      | some n => dbgTrace s!"(decide {lvl} {if req then "theory" else "sat"} {n.toSmtLib})" fun _ => pure ()
+      | none => pure ()
+
+/-! ## Solving -/
+
+/-- Give the CNF stream's requests to the SAT solver, which is not busy:
+`addClause` adds the clauses (and propagates units). -/
+def flushOpsTop : PropM Unit := do
+  let ops ← onEngine (modifyGet fun s =>
+    (s.cnf.ops, { s with cnf := { s.cnf with ops := #[], unitVars := {} } }))
+  for op in ops do
+    match op with
+    | .newVar isT => let _ ← Sat.Solver.newVar true true isT
+    | .phase l => modifyThe Sat.Solver (·.freezePolarity l)
+    | .restartUnit l => Sat.Solver.queueClause #[l] false
+    | .clause lits removable tag =>
+      modifyThe PropState fun p => { p with base := p.base.push (lits, .cnf tag) }
+      let _ ← Sat.Solver.addClause lits removable
+
+/-- Run an operation of the engine outside the search. -/
+def onEngineTop (x : EngineM α) : PropM α := do
+  let a ← onEngine (do let a ← x; flushLemmas; return a)
+  flushOpsTop
+  return a
+
+/-- `PropEngine`: assert the formulas, and solve. -/
+def propSolve (formulas : List Node) : PropM Sat.Solver.Result := do
+  let c ← read
+  Sat.Solver.init
+  onEngine do
+    let ctx ← eeCtx
+    modify fun s => { s with ee := { EE.init ctx with dt := { enabled := c.dtSolver }, sets := { enabled := c.setsSolver }, strings := { enabled := c.stringsSolver }, arrays := { enabled := c.arraysSolver, eagerIndex := c.arraysEagerIndex, optLinear := c.arraysOptLinear } } }
+  -- `PropEngine::finishInit`: `true` and `(not false)`, at level 0
+  -- (the inputs of the certificate: these two, then the formulas)
+  onEngineTop do
+    let s0 ← newSatSource (.input 0)
+    withCnf (Cnf.convertAndAssert (cnfHost c) Node.mkTrue false (src := s0))
+    let s1 ← newSatSource (.input 1)
+    withCnf (Cnf.convertAndAssert (cnfHost c) (Node.notNode Node.mkFalse) false (src := s1))
+  -- the context level of `check-sat`
+  onEngine pushLevel
+  -- the node ids that the arithmetic solver approximates (by first occurrence)
+  onEngine (modify fun s => { s with arith := formulas.foldl Arith.State.noteAges s.arith })
+  -- `notifyInputFormulas`: the formulas go to the decision engine first, before
+  -- the lemmas that their conversion may give
+  -- (skolem definitions wait until they become relevant, `jh-skolem-rlv=ASSERT`)
+  if c.decision != .internal then
+    let mut defs : Std.HashMap Key Node := {}
+    let mut plain := #[]
+    for f in formulas do
+      match skolemOfDefinition f with
+      | some k => defs := defs.insert ⟨k⟩ f
+      | none => plain := plain.push f
+    let defs' := defs
+    onEngine (modify fun s => { s with skDefs := defs' })
+    let plain' := plain
+    modifyThe PropState fun p => { p with dec := { p.dec.addAssertions plain' with mode := c.decision } }
+  for (f, i) in formulas.zipIdx do
+    onEngineTop do
+      let src ← newSatSource (.input (i + 2))
+      withCnf (Cnf.convertAndAssert (cnfHost c) f false (src := src))
+  -- `TheoryProxy::presolve`: the decision engine's, then the theories'
+  modifyThe PropState fun p => { p with dec := p.dec.presolve }
+  if c.arithSolver then onEngineTop (withArith Arith.presolve)
+  if c.nlSolver then onEngineTop nlPresolve
+  if c.stringsFmf && c.stringsSolver then
+    modifyThe PropState fun p => { p with stringsFmfSum := stringsFmfLengthSum c formulas }
+  onEngine (modify fun s => { s with satBusy := true })
+  Sat.Solver.solve
+
+/-- The inputs of the certificate of a refutation of `formulas`. -/
+def certInputs (formulas : List Node) : Array Node :=
+  #[Node.mkTrue, Node.notNode Node.mkFalse] ++ formulas.toArray
+
+/-- After a refutation: the theory propagations at level 0 that the SAT solver
+did not ask to explain are explained now (their reasons still hold), so that
+the certificate has their clauses. Post hoc: nothing is printed. -/
+def explainLevelZero : PropM Unit := do
+  let s ← getThe Sat.Solver
+  for p in s.trail do
+    let d := s.vardata[p.var]!
+    if d.level == 0 && d.reason == Sat.CRef.lazy then
+      let n ← satNode p
+      let (exp, tag) ← onEngine (satExplainQuiet n)
+      let mut out := #[p]
+      for e in (if exp.isEmpty then #[Node.mkTrue] else exp) do out := out.push (← satLit e).neg
+      modifyThe PropState fun q => { q with base := q.base.push (out, tag) }
+
+/-- A clause of a refutation before its certificate: its literals, the clauses
+it follows from by unit propagation instead (`derived`), and what justifies
+it, made when used. -/
+structure BaseClause where
+  clause : SatProof.Clause
+  derived : Option (EE.PCM (Array (Array Node × Option SatProof.Just))) := none
+  just : EE.PCM (Option SatProof.Just) := pure none
+
+/-- The clauses given to the SAT solver. -/
+def baseClauses (p : PropState) : Option (Array BaseClause) :=
+  let proofs := p.eng.ee.strings.factProofs
+  let fill (j : Option SatProof.Just) : EE.PCM (Option SatProof.Just) := match j with
+    | some (.theory A q) => do return (← (EE.fillHoles proofs q).run).map (SatProof.Just.theory A ·)
+    | j => pure j
+  let fillAux (aux : Array (Array Node × Option SatProof.Just)) : EE.PCM (Array (Array Node × Option SatProof.Just)) :=
+    aux.mapM fun (d, j) => do return (d, ← fill j)
+  let toNodes (c : Array Lit) : Option SatProof.Clause := c.mapM (Cnf.getNode? p.eng.cnf)
+  p.base.mapM fun (c, tag) => do
+    let clause ← toNodes c
+    match tag with
+    | .cnf (.defn n) => some { clause, just := pure (some (.defn n)) }
+    | .cnf (.src k) => match p.eng.satSources[k]? with
+      | some (.derived aux) => some { clause, derived := some (fillAux aux) }
+      | some (.input i) => some { clause, just := pure (some (.input i)) }
+      | some (.theory cert) => some { clause, just := pure (cert.map fun (A, q) => .theory A q) }
+      | some (.lemma cert) => some { clause, just := do return (← cert).map fun (F, q) => .lemma F q }
+      | some (.arith cert) => some { clause, just := pure (cert.map fun (A, q) => .arith A q) }
+      | some (.bv i) => some { clause, just := pure (some (.bv i)) }
+      | none => some { clause }
+    | .theory j => some { clause, just := fill j }
+    | .derived aux => some { clause, derived := some (fillAux aux) }
+
+/-- The clauses of `db` (those before `top`) that refute the negations of the
+literals of `c` by unit propagation, as indices; none if it finds no conflict. -/
+def unitCore (db : Array SatProof.Clause) (top : Nat) (c : SatProof.Clause) : Option (Array Nat) := Id.run do
+  -- each true literal, with the clause it is propagated by
+  let mut reason : Std.HashMap Key (Option Nat) := c.foldl (fun m l => m.insert ⟨negate l⟩ none) {}
+  let mut conflict : Option Nat := none
+  let mut changed := true
+  while changed && conflict.isNone do
+    changed := false
+    for i in [0:top] do
+      let d := db[i]!
+      let mut open_ : Option Node := none
+      let mut many := false
+      for l in d do
+        if !reason.contains ⟨negate l⟩ then
+          if open_.isSome then many := true; break
+          else open_ := some l
+      if many then continue
+      match open_ with
+      | none =>
+        conflict := some i
+        break
+      | some l =>
+        if !reason.contains ⟨l⟩ then
+          reason := reason.insert ⟨l⟩ (some i)
+          changed := true
+  let some k := conflict | return none
+  let mut out : Array Nat := #[]
+  let mut seen : Std.HashSet Nat := {}
+  let mut todo := #[k]
+  while !todo.isEmpty do
+    let i := todo.back!
+    todo := todo.pop
+    if seen.contains i then continue
+    seen := seen.insert i
+    out := out.push i
+    for l in db[i]! do
+      if let some (some j) := reason.get? ⟨negate l⟩ then todo := todo.push j
+  return some out
+
+/-- The clauses of a refutation that it uses, going back from the empty clause
+(`base` first, then `learned`, in order); all of them if a step does not
+follow. -/
+def usedClauses (base learned : Array SatProof.Clause) (indexed ordered : Bool := true) : Array Bool := Id.run do
+  let db := base ++ learned
+  let index := if indexed then some (SatProof.UnitIndex.ofClauses db) else none
+  let core (top : Nat) (c : SatProof.Clause) :=
+    (index.bind fun index => index.core top c ordered).orElse fun _ => unitCore db top c
+  let all := db.map fun _ => true
+  let mut used := db.map fun _ => false
+  let some conflict := core db.size #[] | return all
+  for i in conflict do used := used.set! i true
+  for k in [0:learned.size] do
+    let i := db.size - 1 - k
+    if used[i]! then
+      let some trace := core i db[i]! | return all
+      for j in trace do used := used.set! j true
+  return used
+
+/-- **The certificate of a refutation**: the clauses it uses, as literals of
+terms, with their justifications; those with none (lemmas with no proof) are
+left out, and the check fails if the refutation needs them. -/
+def buildCert (p : PropState) (indexed ordered : Bool := true) : Option SatProof.Cert :=
+  (go.run' p.eng.pcache).run
+where
+  go : OptionT EE.PCM SatProof.Cert := do
+  let some base := baseClauses p | failure
+  let some learned := p.learned.mapM fun c => c.mapM (Cnf.getNode? p.eng.cnf) | failure
+  let used := usedClauses (base.map (·.clause)) learned indexed ordered
+  let mut clauses : Array (SatProof.Clause × SatProof.Just) := #[]
+  -- the clauses that follow by unit propagation from the steps of their
+  -- explanations, which come first among the learned clauses
+  let mut derived : Array SatProof.Clause := #[]
+  for i in [0:base.size] do
+    if !used[i]! then continue
+    let some b := base[i]? | continue
+    match b.derived with
+    | some aux =>
+      for (d, j) in ← OptionT.lift aux do
+        if let some j := j then clauses := clauses.push (d, j)
+      derived := derived.push b.clause
+    | none => if let some j ← OptionT.lift b.just then clauses := clauses.push (b.clause, j)
+  let learned := (learned.zipIdx.filter fun (_, i) => used[base.size + i]!).map (·.1)
+  return { clauses, learned := derived ++ learned, bvTerms := p.eng.bvInputs.terms, bvAtoms := p.eng.bvAtoms }
+
+/-- The clauses that `buildCert` leaves out for want of a certificate, with the
+label of their source (the theory and inference of the lemma or conflict):
+for the diagnosis of a certificate that does not check. -/
+def unjustifiedClauses (p : PropState) : Array (SatProof.Clause × String) := go.run' p.eng.pcache
+where
+  go : EE.PCM (Array (SatProof.Clause × String)) := do
+  let some base := baseClauses p | return #[]
+  let learned : Array SatProof.Clause :=
+    (p.learned.mapM fun (c : Array Lit) => c.mapM (Cnf.getNode? p.eng.cnf)).getD #[]
+  let used := usedClauses (base.map (·.clause)) learned (indexed := false)
+  let mut out := #[]
+  for i in [0:base.size] do
+    if !used[i]! then continue
+    let some b := base[i]? | continue
+    let label := match p.base[i]? with
+      | some (_, .cnf (.src k)) => (p.eng.srcLabels.get? k).getD s!"source {k}"
+      | _ => "a propagation's explanation"
+    match b.derived with
+    | some aux => for (d, j) in ← aux do if j.isNone then out := out.push (d, label)
+    | none => if (← b.just).isNone then out := out.push (b.clause, label)
+  return out
+
+/-- Why a certificate of a refutation does not check, with its code:
+`cert-unsat/bad-justification` (a clause's certificate does not check),
+`cert-unsat/missing-proof` (the refutation follows once the clauses with no
+certificate are added: their lemmas need proofs), else `cert-unsat/broken`. -/
+def diagnoseCert (p : PropState) (inputs : Array Node) (cert : SatProof.Cert) : Unknown :=
+  let why := cert.why inputs
+  if why.startsWith "the justification" || why.startsWith "a clause has" then .badJustification why
+  else
+    let un := unjustifiedClauses p
+    let db := cert.clauses.map (·.1) ++ un.map (·.1)
+    if SatProof.checkLearned db cert.learned.toList then
+      let labels := un.foldl (fun (acc : Array String) (_, l) => if acc.contains l then acc else acc.push l) #[]
+      .missingProof labels.toList
+    else .certBroken why
+
+def bvModelOf (p : PropState) : Array (Node × MVal) :=
+  bvModelOfAssignment p.eng p.sat.model
+
+/-- **Solve formulas** with the SAT solver and the theory engine. A `sat`
+answer comes with the engine's state, from which the caller builds a model
+(and checks it); the SAT solver's Boolean variables are added to the
+literals asserted, with their values. An `unsat` answer is not certified yet
+(that needs the SAT solver's refutation, `docs/theory-engine-plan.md`,
+Stage 6), and so is `unknown`. -/
+def runSat (c : Config) (formulas : List Node) : Result :=
+  let c := { c with satMode := true, defer := false }
+  let (r, p) := ((propSolve formulas).run c).run {}
+  let e := p.eng
+  if let some why := e.satError then
+    { answer := .unknown, events := e.events, why := some why }
+  else match r with
+  | .sat =>
+    -- the values of the SAT solver's own Boolean variables
+    let bools := e.cnf.booleanVariables.filterMap fun v =>
+      match e.cnf.nodeToLit.get? ⟨v⟩ with
+      | some l =>
+        match p.sat.model[l.var]? with
+        | some .tt => some v
+        | some .ff => some (Node.notNode v)
+        | _ => none
+      | none => none
+    -- arithmetic is solved if its relaxation is satisfiable and it met nothing
+    -- unsupported
+    let arithOk := c.arithSolver && e.arith.unsupported.isNone && e.arith.qflraStatus == .sat
+    let solved := e.used.isEmpty || (e.used.all fun T =>
+        [.THEORY_BOOL, .THEORY_UF, .THEORY_DATATYPES, .THEORY_SETS, .THEORY_BV].contains T ||
+        (T == .THEORY_ARRAYS && c.arraysSolver) ||
+        (T == .THEORY_ARITH && arithOk) ||
+        -- strings, unless their last full-effort check was incomplete
+        (T == .THEORY_STRINGS && c.stringsSolver && !e.ee.strings.incomplete) ||
+        -- quantifiers, unless the model is unsound
+        (T == .THEORY_QUANTIFIERS && c.quantSolver)) && e.modelUnsoundAt.isNone
+    let unsolved := e.used.toList.filter fun T =>
+      !([.THEORY_BOOL, .THEORY_UF, .THEORY_DATATYPES, .THEORY_SETS, .THEORY_BV].contains T ||
+        (T == .THEORY_ARRAYS && c.arraysSolver) ||
+        (T == .THEORY_ARITH && arithOk) ||
+        (T == .THEORY_STRINGS && c.stringsSolver && !e.ee.strings.incomplete) ||
+        (T == .THEORY_QUANTIFIERS && c.quantSolver))
+    let why : Option Unknown := if solved then none
+      else if e.modelUnsoundAt.isSome then
+        match e.modelUnsoundWhy with
+        | some (T, id) => match IncompleteId.ofName? id with
+          | some i => some (.intentional T i)
+          | none => some (.notPorted s!"{T} set the model unsound ({id}), which cvc5 does not")
+        | none => some (.internal "the model is unsound, and no theory said so")
+      else if e.ee.strings.incomplete && unsolved.contains .THEORY_STRINGS then
+        some (.notPorted "strings: the last full check met a part not ported (a looping word equation, an unfolding)")
+      else some (.notPorted s!"not solved: {", ".intercalate (unsolved.map (·.name))}")
+    let restsOnModel : Option Unknown := if e.ee.strings.negMemUnchecked then
+        some (.notPorted "strings: negative memberships are not unfolded (STRINGS_RE_UNFOLD_NEG)")
+      else if e.bvSeen.size != e.bvAtoms.size ||
+          e.bvInputs.terms.any (fun t => t.getKind.theoryId == .THEORY_BV && !t.isConst) then
+        some (.notPorted "bit-vectors: an atom or word operation was left abstract")
+      else none
+    { answer := if solved then .sat else .unknown, events := e.events, ee := e.ee, why, restsOnModel,
+      asserted := e.asserted ++ bools,
+      arithModel := if !arithOk then #[] else arithModelOf c e,
+      bvModel := bvModelOf p }
+  | .unsat =>
+    -- the certificate, post hoc
+    let p := ((explainLevelZero.run c).run p).2
+    let inputs := certInputs formulas
+    -- Preserve the clause order of printed proofs.
+    match buildCert p (ordered := c.wantProof) with
+    | some cert =>
+      if cert.check inputs then { answer := .unsat, events := e.events, satCert := some (inputs, cert) }
+      else match buildCert p (indexed := false) with
+        | some retry =>
+          if retry.check inputs then { answer := .unsat, events := e.events, satCert := some (inputs, retry) }
+          else { answer := .unknown, events := e.events, why := some (diagnoseCert p inputs retry) }
+        | none => { answer := .unknown, events := e.events, why := some (diagnoseCert p inputs cert) }
+    | none => { answer := .unknown, events := e.events,
+                why := some (.internal "a clause of the SAT solver's refutation has no literals of terms") }
+  | .unknown => { answer := .unknown, events := e.events, why := some (.internal "the SAT solver stopped") }
+  | .resourceOut => { answer := .unknown, events := e.events, why := some .resourceOut }
+
+end Telos.Solver
+
+namespace Telos.Solver
+
+/-- **An `unsat` of the SAT solver is certified**: it comes with a certificate
+of a refutation of the formulas that checks. -/
+theorem runSat_unsat (c : Config) (fs : List Node) (h : (runSat c fs).answer = .unsat) :
+    ∃ cert, (runSat c fs).satCert = some (certInputs fs, cert) ∧ cert.check (certInputs fs) = true := by
+  revert h
+  unfold runSat
+  dsimp only
+  repeat' split
+  all_goals first
+    | (intro h; simp_all)
+    | (intro h; exact ⟨_, rfl, by assumption⟩)
+    | (intro h; cases h)
+
+/-- The ground counterexample solver uses the same preprocessing as a regular
+query. Include the solved definitions so the resulting model supplies values
+for the original query variables. -/
+def mbqiAssertions (q : Node) : List Node :=
+  [(Preprocess.preprocessCert [q] {}).1]
+
+def mbqiSubsolve (q : Node) : Result :=
+  let (arith, bv) := Mbqi.groundTheories q
+  let logic := if bv then (if arith then "QF_BVLIRA" else "QF_BV") else "QF_LIRA"
+  let theories := if bv then (enabledTheories logic).toOption.getD [] else [.THEORY_BOOL, .THEORY_ARITH]
+  let c : Config := { theories, events := false, pureArith := !bv, pureBv := bv && !arith,
+                      arith := arithOptionsOf logic, decision := decisionModeOf logic }
+  runSat c (mbqiAssertions q)
+
+def checkMbqiQuery (q : Mbqi.Query) : Mbqi.Answer :=
+  let r := mbqiSubsolve q.formula
+  match r.answer with
+  | .unsat => .valid
+  | .sat => Id.run do
+    let M := buildModel r.ee (relevantTerms r.asserted) q.vars.toList [] [q.formula]
+      r.arithModel r.asserted r.bvModel
+    if !M.satisfies [q.formula] then return .unknown
+    let some terms := q.vars.mapM (fun v => do
+      let .var x T := v | none
+      Mbqi.scalarNode (← M.const x T)) | return .unknown
+    return .instanceAt terms
+  | .unknown => .unknown
+
+/-- Check each original assertion, using a refutation of the counterexample
+query for universals that ordinary evaluation does not settle. -/
+def satisfiesMbqi (M : Model) (as : List Node) : Bool :=
+  let input := Preprocess.inputNode as
+  M.constsOk && M.tablesOk && input.andShapeOk && input.smtTypeF == .Bool &&
+    input.conjuncts.all fun a => M.satisfies [a] ||
+    ((Mbqi.query M a).any fun q => (mbqiSubsolve q.formula).answer == .unsat)
+
+end Telos.Solver

@@ -1,11 +1,11 @@
 import Std.Data.HashSet
 import Telos.Core.Node.Key
 import Telos.Core.Learn
-import Telos.Core.StrSplit
-import Telos.Core.Entail
-import Telos.Core.DistinctElim
-import Telos.Core.BvAddSolve
-import Telos.Core.BvScaleSolve
+import Telos.Core.Theory.Strings.StrSplit
+import Telos.Core.Theory.Strings.Entail
+import Telos.Core.Theory.Builtin.DistinctElim
+import Telos.Core.Theory.Bv.BvAddSolve
+import Telos.Core.Theory.Bv.BvScaleSolve
 
 /-!
 # Semantically justified steps
@@ -31,14 +31,14 @@ Procedures:
 * `learn`: a conjunction with literals added, learned by Boolean propagation
   (`Telos/Core/Learn.lean`), or `false` if propagation finds a conflict;
 * `strSplit`: an equality of concatenations of strings split into those of
-  prefixes of equal lengths and of the suffixes (`Telos/Core/StrSplit.lean`);
+  prefixes of equal lengths and of the suffixes (`Telos/Core/Theory/Strings/StrSplit.lean`);
 * `entail`: `(>= t 0)` to `true`, for a sum or product of non-negative integer
-  constants and string lengths (`Telos/Core/Entail.lean`). It is printed as
+  constants and string lengths (`Telos/Core/Theory/Strings/Entail.lean`). It is printed as
   CPC's `arith_string_pred_entail`;
 * `absorb`: a conjunction with the conjunct `false` to `false`, or a
   disjunction with the operand `true` to `true`, printed as CPC's `absorb`;
 * `distinctElim`: `(distinct x₁ … xₙ)` to its disequalities
-  (`Telos/Core/DistinctElim.lean`), printed as CPC's `distinct_elim`;
+  (`Telos/Core/Theory/Builtin/DistinctElim.lean`), printed as CPC's `distinct_elim`;
 * `bvAddSolve`: isolate one summand of a modular equality, printed as
   `bv_poly_norm` followed by `bv_poly_norm_eq`;
 * `bvScaleSolve`: isolate a negated or scaled term with an inverse modulo its
@@ -89,16 +89,16 @@ inductive SemProc where
   /-- Literals learned by Boolean propagation, added (`Telos/Core/Learn.lean`). -/
   | learn (L : LearnPlan)
   /-- An equality of concatenations split after `i` and `j` components
-  (`Telos/Core/StrSplit.lean`). -/
+  (`Telos/Core/Theory/Strings/StrSplit.lean`). -/
   | strSplit (i j : Nat)
   /-- `(>= t 0)` to `true` for a sum or product of non-negative integer
-  constants and string lengths (`Telos/Core/Entail.lean`). -/
+  constants and string lengths (`Telos/Core/Theory/Strings/Entail.lean`). -/
   | entail
   /-- A conjunction with the conjunct `false`, to `false`, or a disjunction with
   the operand `true`, to `true` (CPC's `absorb`). -/
   | absorb
   /-- `(distinct x₁ … xₙ)` to its disequalities (CPC's `distinct_elim`,
-  `Telos/Core/DistinctElim.lean`). -/
+  `Telos/Core/Theory/Builtin/DistinctElim.lean`). -/
   | distinctElim
   /-- Isolate `x` in an equality between a modular sum and `r`. -/
   | bvAddSolve (w : Nat) (before : List Node) (x : Node) (after : List Node) (r : Node)

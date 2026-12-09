@@ -1,0 +1,117 @@
+# Where cvc5's code is in telos
+
+telos is built in layers (`lakefile.toml`): `Telos/Core/`, `Telos/Rewriter/`,
+`Telos/Preprocess/`, `Telos/Solver/`, `Telos/Frontend/`. Each layer imports
+only the ones before it. So a theory's code is spread over the layers: its
+rewriter in `Telos/Rewriter/Theory/`, its preprocessing in
+`Telos/Preprocess/Theory/`, and its solver in `Telos/Solver/Theory/<theory>/`.
+Below `Telos/Solver/`, the folders follow cvc5's `src/`. Each module's header
+names the cvc5 files it ports.
+
+## `src/theory/`: the theory engine (`Telos/Solver/Theory/`)
+
+cvc5's `TheoryEngine` is one module chain in telos, split along cvc5's
+classes. Each module imports the one before it:
+
+| cvc5 | telos (`Telos/Solver/Theory/`) |
+| --- | --- |
+| `LogicInfo`, `SetDefaults::widenLogic`, `Theory::theoryOf` | `Config.lean` |
+| `TheoryEngine`'s members, `ResourceManager` | `EngineState.lean` (`State`, `EngineM`) |
+| `OutputChannel`, `TheoryEngine::propagate` | `OutputChannel.lean` |
+| `SharedTermsDatabase` | `SharedTermsDatabase.lean` |
+| `TheoryEngine::assertFact`, `assertToTheory` | `AssertFact.lean` |
+| `TheoryPreprocessor` (lemmas) | `TheoryPreprocessor.lean` |
+| `QuantifiersEngine`, as the engine calls it | `QuantifiersCalls.lean` |
+| `Context::pop` | `Backtrack.lean` |
+| `TheoryEngine::getExplanation` | `EngineExplain.lean` |
+| `TheoryProxy`, `PreRegisterVisitor`, `TheoryEngine::lemma` | `TermRegistration.lean` |
+| `Theory::check`, each theory's `postCheck` | `TheoryChecks.lean` |
+| `CombinationCareGraph`, `computeCareGraph` | `CombinationEngine.lean` |
+| `TheoryEngine::check`, `solve` | `TheoryEngine.lean` |
+| `-o theory-events` (a cvc5 patch) | `Event.lean` |
+| `IncompleteId`, `UnknownExplanation` | `Unknown.lean` |
+| `TheoryModel`, the model builder, `smt/check_models.cpp` | `Model.lean` |
+
+## The theories (`Telos/Solver/Theory/<theory>/`)
+
+| cvc5 `src/theory/` | telos |
+| --- | --- |
+| `uf/equality_engine.cpp` | `Uf/EqualityEngine.lean`, `Uf/Explain.lean` (verified explanations) |
+| `uf/eq_proof.cpp`, `uf/proof_equality_engine.cpp` | `Uf/EqProof.lean`, `Uf/EqBuild.lean`, `Uf/EqProofCpc.lean` |
+| `uf/theory_uf.cpp` | `Uf/TheoryUf.lean` |
+| `uf/cardinality_extension.cpp` | `Uf/CardinalityExtension.lean` |
+| `bv/bitblast/` (incremental, over one AIG) | `Bv/BitBlast.lean` |
+| `arith/delta_rational.h` | `Arith/DeltaRational.lean` |
+| `arith/linear/theory_arith_private.cpp` | `Arith/Linear/TheoryArithPrivate.lean`, `Arith/Linear/State.lean` |
+| `arith/linear/{constraint,partial_model,bound_counts}` | `Arith/Linear/Basic.lean` |
+| `arith/linear/{matrix,tableau}` | `Arith/Linear/Matrix.lean` |
+| `arith/linear/{simplex,dual_simplex,linear_equality,error_set}` | `Arith/Linear/Simplex.lean` |
+| `arith/linear/dio_solver.cpp` | `Arith/Linear/DioSolver.lean` |
+| `arith/linear/normal_form.cpp` | `Arith/Linear/NormalForm.lean` |
+| proofs of the linear solver | `Arith/Linear/Cert.lean`, `Arith/Linear/LinCert.lean` |
+| `arith/nl/nonlinear_extension.cpp`, `arith/nl/ext/` | `Arith/Nl/NonlinearExtension.lean` |
+| `arith/nl/nl_model.cpp` | `Arith/Nl/NlModel.lean` |
+| `arith/arith_msum.cpp`, `arith/nl/nl_monomial.cpp` | `Arith/Nl/Basic.lean` |
+| `arrays/theory_arrays.cpp`, `arrays/array_info.cpp` | `Arrays/TheoryArrays.lean`, `Arrays/State.lean` |
+| `datatypes/theory_datatypes.cpp` | `Datatypes/TheoryDatatypes.lean`, `Datatypes/State.lean` |
+| `datatypes/theory_datatypes_utils.cpp`, `expr/dtype.cpp` | `Datatypes/Utils.lean` |
+| `sets/theory_sets_private.cpp`, `sets/solver_state.cpp` | `Sets/TheorySetsPrivate.lean`, `Sets/State.lean` |
+| `strings/theory_strings.cpp` | `Strings/TheoryStrings.lean`, `Strings/State.lean` |
+| `strings/{base,core,extf}_solver.cpp`, `strings/inference_manager.cpp`, `strings/strategy.cpp` | `Strings/PostCheck.lean` |
+| `strings/theory_strings_preprocess.cpp` (`reduce`) | `Strings/Reduce.lean` |
+| `strings/regexp_operation.cpp`, `strings/regexp_entail.cpp` | `Strings/RegexpOperation.lean` |
+| `strings/infer_proof_cons.cpp` | `Strings/InferProofCons.lean` |
+| `quantifiers_engine.cpp`, `quantifiers/theory_quantifiers.cpp` | `Quantifiers/QuantifiersEngine.lean`, `Quantifiers/State.lean` |
+| `quantifiers/instantiate.cpp` | `Quantifiers/Instantiate.lean` |
+| `quantifiers/alpha_equivalence.cpp` | `Quantifiers/AlphaEquivalence.lean` |
+| `quantifiers/quant_conflict_find.cpp` | `Quantifiers/QuantConflictFind.lean` |
+| `quantifiers/ematching/instantiation_engine.cpp`, `inst_match_generator*.cpp` | `Quantifiers/Ematching/InstantiationEngine.lean` |
+| `quantifiers/ematching/{trigger,pattern_term_selector,trigger_database}.cpp` | `Quantifiers/Ematching/Trigger.lean` |
+| `quantifiers/cegqi/` | `Quantifiers/Cegqi/InstStrategyCegqi.lean` |
+| `quantifiers/inst_strategy_enumerative.cpp` | `Quantifiers/InstStrategyEnum.lean` |
+| `quantifiers/quant_split.cpp` | `Quantifiers/QuantSplit.lean` |
+| `quantifiers/inst_strategy_mbqi.cpp` | `Quantifiers/Mbqi.lean` |
+| finite models of quantified UF (certificates) | `Quantifiers/FiniteModel.lean` |
+
+Each theory's `LemmaProof.lean` (`Arrays/`, `Datatypes/`, `Sets/`, `Strings/`,
+`Quantifiers/`, `Arith/Nl/`) proves the lemmas that the theory sends.
+cvc5 does this in each theory's proof generator.
+
+## `src/prop/`, `src/decision/`, `src/util/` (`Telos/Solver/`)
+
+| cvc5 | telos |
+| --- | --- |
+| `prop/prop_engine.cpp`, `prop/theory_proxy.cpp` | `Prop/PropEngine.lean` |
+| `prop/cnf_stream.cpp`, `prop/proof_cnf_stream.cpp` | `Prop/CnfStream.lean` |
+| the SAT refutation's proof (`prop/sat_proof_manager.cpp`'s role) | `Prop/SatProof.lean` |
+| `prop/minisat/core/Solver.cc` | `Prop/Minisat/Minisat.lean` |
+| `prop/minisat/core/SolverTypes.h`, `mtl/` | `Prop/Minisat/SolverTypes.lean` |
+| `decision/justification_strategy.cpp` | `Decision/JustificationStrategy.lean` |
+| `util/random.cpp` | `Util/Random.lean` |
+| `util/dense_map.h` | `Util/DenseMap.lean` |
+
+The SAT layer (`Prop/Minisat/`) imports nothing else of telos
+(`scripts/check-hygiene.sh`).
+
+## Rewriting (`Telos/Rewriter/`)
+
+| cvc5 | telos |
+| --- | --- |
+| `theory/rewriter.cpp`, `theory/theory_rewriter.h` | `Rewriter.lean` |
+| `theory/<theory>/*_rewriter.cpp` | `Theory/<theory>.lean` |
+| `theory/strings/arith_entail.cpp`, `strings_entail.cpp` | `Strings/ArithEntail.lean`, `Strings/StringsEntail.lean` |
+| RARE rewrites (`theory/*/rewrites`) | `Rules/` (`Generated.lean` is generated from Logos) |
+
+Helpers of one theory that the proof steps also need are in
+`Telos/Core/Theory/<theory>/`, for example `Arith/PolyNorm.lean` (`rewriter::Sum`, `addition.cpp`).
+
+## Preprocessing (`Telos/Preprocess/`)
+
+| cvc5 | telos |
+| --- | --- |
+| `smt/process_assertions.cpp` | `Preprocess.lean` |
+| `preprocessing/assertion_pipeline.cpp` | `Pipeline.lean` |
+| `preprocessing/passes/<pass>.cpp` | `Passes/<Pass>.lean` |
+| `theory/booleans/circuit_propagator.cpp` | `CircuitPropagator.lean` |
+| `theory/<theory>/` (`ppRewrite`, `ppStaticRewrite`) | `Theory/<Theory>Preprocess.lean`, `Theory/<Theory>StaticRewrite.lean` |
+| `smt/set_defaults.cpp`, `theory/logic_info.cpp` | `Options.lean` |

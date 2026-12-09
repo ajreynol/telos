@@ -1,6 +1,6 @@
 import TelosProofs.Solver.Frontend
-import TelosProofs.Solver.FiniteModel
-import TelosProofs.Solver.Mbqi
+import TelosProofs.Solver.Theory.Quantifiers.FiniteModel
+import TelosProofs.Solver.Theory.Quantifiers.Mbqi
 
 /-!
 # The solver's answers, in Logos's semantics

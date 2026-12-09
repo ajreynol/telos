@@ -1,10 +1,10 @@
-import Telos.Solver.FiniteModel
+import Telos.Solver.Theory.Quantifiers.FiniteModel
 import Telos.Frontend.Script
 
 /-!
 # Printing models, as cvc5 does
 
-The model of a `sat` answer (`Telos/Solver/Model.lean`), printed as cvc5's
+The model of a `sat` answer (`Telos/Solver/Theory/Model.lean`), printed as cvc5's
 `get-model` and `--dump-models` print it:
 
 ```

@@ -1,4 +1,4 @@
-import Telos.Solver.Prop
+import Telos.Solver.Prop.PropEngine
 
 open Telos Telos.Solver
 

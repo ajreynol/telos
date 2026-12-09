@@ -20,8 +20,8 @@ the certificates that telos checks, each turned into CPC steps:
    that produced the assertions given to the solver.
 3. **A refutation of the engine alone** (a conjunction of literals): its
    certificate `(A, p)` (`EqProof`), from the literals of `A` (`and_elim`s of
-   the preprocessed assertions), as `Telos/Solver/EqProofCpc.lean` does.
-4. **A refutation of the SAT solver** (`Telos/Solver/SatProof.lean`): each
+   the preprocessed assertions), as `Telos/Solver/Theory/Uf/EqProofCpc.lean` does.
+4. **A refutation of the SAT solver** (`Telos/Solver/Prop/SatProof.lean`): each
    clause of the certificate by its justification,
    - an input clause by the elimination rules of the connectives above it
      (`and_elim`, `not_or_elim`, `implies_elim`, `xor_elim1`, `ite_elim2`, …,

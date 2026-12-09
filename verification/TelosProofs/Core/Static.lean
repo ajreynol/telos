@@ -1,13 +1,13 @@
 import TelosProofs.Core.ArithNorm
 import TelosProofs.Core.Template
 import TelosProofs.Core.AciConcat
-import TelosProofs.Core.LenConcat
-import TelosProofs.Core.DeMorgan
-import TelosProofs.Core.DtTester
-import TelosProofs.Core.ReIncl
+import TelosProofs.Core.Theory.Strings.LenConcat
+import TelosProofs.Core.Theory.Booleans.DeMorgan
+import TelosProofs.Core.Theory.Datatypes.DtTester
+import TelosProofs.Core.Theory.Strings.ReIncl
 import TelosProofs.Core.EvalConst
-import TelosProofs.Core.ArithRed
-import TelosProofs.Core.BvConvert
+import TelosProofs.Core.Theory.Arith.ArithRed
+import TelosProofs.Core.Theory.Bv.BvConvert
 
 /-!
 # Statically justified steps are CPC steps

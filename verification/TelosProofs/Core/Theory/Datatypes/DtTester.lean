@@ -1,0 +1,234 @@
+import Telos.Core.Theory.Datatypes.DtTester
+import TelosProofs.Core.Theory.Booleans.AciNorm
+import TelosProofs.Core.Template
+
+open Eo Smtm SmtEval
+
+namespace Telos.DtTester
+
+open Node Template
+open AciProof (eo_eq eo_ite_true eo_ite_false requires_true)
+
+private theorem lookup_eq (s : String) (d : DtDecl) :
+    __eo_dd_lookup (native_string_lit s) d.toEo = ((d.lookup? s).map Dt.toEo).getD .null := by
+  cases d with
+  | nil => rfl
+  | cons n dt rest =>
+    by_cases h : s = n
+    · subst n
+      simp [DtDecl.toEo, __eo_dd_lookup, native_streq, native_ite, DtDecl.lookup?]
+    · have hname : native_string_lit s ≠ native_string_lit n := by
+        intro he
+        apply h
+        apply String.toList_injective
+        simpa [native_string_lit, List.map_map, Function.comp_def] using congrArg (List.map Char.ofNat) he
+      simp only [DtDecl.toEo, __eo_dd_lookup, native_streq, decide_eq_false hname, native_ite, Bool.false_eq_true,
+        ↓reduceIte, DtDecl.lookup?, beq_iff_eq, Ne.symm h, lookup_eq s rest]
+termination_by structural d
+
+private def ctorTerms (s : native_String) (d : DatatypeDecl) : List DtCons → Nat → List Term
+  | [], _ => []
+  | _ :: cs, i => .DtCons s d i :: ctorTerms s d cs (i + 1)
+
+private theorem constructor_list (s : native_String) (d : DatatypeDecl) (dt : Dt) (i : Nat) :
+    __eo_datatype_constructors_rec s d dt.toEo i = eoList (ctorTerms s d dt.toList i) := by
+  cases dt with
+  | null => rfl
+  | sum c rest =>
+    change __eo_mk_apply (.Apply .__eo_List_cons (.DtCons s d i))
+      (__eo_datatype_constructors_rec s d rest.toEo (i + 1)) = _
+    rw [constructor_list s d rest (i + 1), AciProof.mk_apply (by simp) (AciProof.eoList_ne _)]
+    rfl
+termination_by structural dt
+
+private theorem list_ok (xs : List Term) :
+    __eo_is_list .__eo_List_cons (eoList xs) = .Boolean true := by
+  have hnil : __eo_get_nil_rec .__eo_List_cons (eoList xs) = .__eo_List_nil := by
+    induction xs with
+    | nil => rfl
+    | cons x xs ih =>
+      change __eo_requires .__eo_List_cons .__eo_List_cons (__eo_get_nil_rec .__eo_List_cons (eoList xs)) = _
+      rw [ih]
+      rfl
+  cases xs with
+  | nil => rfl
+  | cons x xs =>
+    change __eo_is_ok (__eo_get_nil_rec .__eo_List_cons (eoList (x :: xs))) = _
+    rw [hnil]
+    rfl
+
+private theorem find_ctor (s : native_String) (d : DatatypeDecl) (cs : List DtCons)
+    (k i : Nat) (n : Int) (h : i < cs.length) :
+    __eo_list_find_rec (eoList (ctorTerms s d cs k)) (.DtCons s d (k + i)) (.Numeral n) =
+      .Numeral (n + i) := by
+  induction cs generalizing k i n with
+  | nil => simp at h
+  | cons c cs ih =>
+    rw [show eoList (ctorTerms s d (c :: cs) k) =
+      .Apply (.Apply .__eo_List_cons (.DtCons s d k)) (eoList (ctorTerms s d cs (k + 1))) from rfl]
+    rw [__eo_list_find_rec.eq_4 _ _ _ _ _ (by simp) (by simp), eo_eq (by simp) (by simp)]
+    cases i with
+    | zero => simp only [Nat.add_zero, decide_true, eo_ite_true, Nat.cast_zero, Int.add_zero]
+    | succ i =>
+      have hne : Term.DtCons s d (k + (i + 1)) ≠ .DtCons s d k := by
+        intro h
+        have h' := (Term.DtCons.inj h).2.2
+        change k + (i + 1) = k at h'
+        omega
+      rw [decide_eq_false hne, eo_ite_false]
+      change __eo_list_find_rec (eoList (ctorTerms s d cs (k + 1))) (.DtCons s d (k + (i + 1)))
+        (.Numeral (n + 1)) = _
+      rw [show k + (i + 1) = k + 1 + i by omega, ih _ i _ (by simp at h; omega)]
+      rw [show (n + 1 + (i : Int)) = n + (↑(i + 1) : Int) by omega]
+
+private theorem nth_ctor (s : native_String) (d : DatatypeDecl) (cs : List DtCons)
+    (k i : Nat) (h : i < cs.length) :
+    __assoc_nil_nth .__eo_List_cons (eoList (ctorTerms s d cs k)) (.Numeral (i : Int)) =
+      .DtCons s d (k + i) := by
+  induction cs generalizing k i with
+  | nil => simp at h
+  | cons c cs ih =>
+    rw [show eoList (ctorTerms s d (c :: cs) k) =
+      .Apply (.Apply .__eo_List_cons (.DtCons s d k)) (eoList (ctorTerms s d cs (k + 1))) from rfl]
+    cases i with
+    | zero =>
+      change __assoc_nil_nth .__eo_List_cons (.Apply (.Apply .__eo_List_cons (.DtCons s d k)) _)
+        (.Numeral 0) = .DtCons s d k
+      rw [__assoc_nil_nth.eq_4 _ _ _ _ (by simp), eo_eq (by simp) (by simp), decide_eq_true rfl, eo_ite_true]
+    | succ i =>
+      have hn : (↑(i + 1) : Int) ≠ 0 := by omega
+      rw [__assoc_nil_nth.eq_5 _ _ _ (by simp) (by simp) (by simp)
+          (fun _ _ _ _ hz => hn (Term.Numeral.inj hz)),
+        __eo_l_1___assoc_nil_nth.eq_3 _ _ _ _ _ (by simp) (by simp),
+        eo_eq (by simp) (by simp), decide_eq_true rfl]
+      change __eo_requires (.Boolean true) (.Boolean true) (__assoc_nil_nth .__eo_List_cons
+        (eoList (ctorTerms s d cs (k + 1))) (.Numeral ((i + 1 : Nat) - 1 : Int))) = _
+      rw [requires_true, show ((i + 1 : Nat) - 1 : Int) = (i : Int) by omega, ih _ i (by simp at h; omega)]
+      rw [Nat.add_assoc, Nat.add_comm 1 i]
+
+private theorem no_selectors (s : native_String) (d : DatatypeDecl) (i : Nat) (dt : Dt) (j : Nat)
+    (h : dt.toList[j]? = some .unit) :
+    __eo_datatype_cons_selectors_rec s d i (__eo_dt_resolve dt.toEo d) j 0 = .__eo_List_nil := by
+  cases dt with
+  | null => simp [Dt.toList] at h
+  | sum c rest =>
+    cases j with
+    | zero =>
+      have hc : c = .unit := by simpa [Dt.toList] using h
+      subst c
+      change __eo_datatype_cons_selectors_rec s d i (.sum .unit (__eo_dt_resolve rest.toEo d)) 0 0 = _
+      rw [__eo_datatype_cons_selectors_rec.eq_1]
+    | succ j =>
+      change __eo_datatype_cons_selectors_rec s d i
+        (.sum (__eo_dtc_resolve c.toEo d) (__eo_dt_resolve rest.toEo d)) (j + 1) 0 = _
+      rw [__eo_datatype_cons_selectors_rec.eq_3]
+      exact no_selectors s d i rest j (by simpa [Dt.toList] using h)
+termination_by structural dt
+
+private theorem inst_nullary (s : native_String) (d : DatatypeDecl) (dt : Dt) (i : Nat) (x : Term)
+    (hx : x ≠ .Stuck) (hlookup : __eo_dd_lookup s d = dt.toEo) (hi : dt.toList[i]? = some .unit) :
+    __mk_dt_inst (.DatatypeType s d) (.DtCons s d i) x = .DtCons s d i := by
+  have hlt : i < dt.toList.length := by
+    by_contra hn
+    rw [List.getElem?_eq_none (by omega)] at hi
+    cases hi
+  have hs : __dt_get_selectors (.DatatypeType s d) (.DtCons s d i) = .__eo_List_nil := by
+    change __eo_datatype_cons_selectors_rec s d i (__eo_dt_resolve (__eo_dd_lookup s d) d) i 0 = _
+    rw [hlookup]
+    exact no_selectors s d i dt i hi
+  have hc : __eo_dt_constructors (.DatatypeType s d) = eoList (ctorTerms s d dt.toList 0) := by
+    change __eo_datatype_constructors_rec s d (__eo_dd_lookup s d) 0 = _
+    rw [hlookup, constructor_list]
+  rw [__mk_dt_inst] <;> (try solve | exact hx | simp)
+  rw [hs, show __dt_get_constructors (.DatatypeType s d) = __eo_dt_constructors (.DatatypeType s d) from rfl,
+    hc, __eo_list_find, list_ok, requires_true]
+  rw [show __eo_list_find_rec (eoList (ctorTerms s d dt.toList 0)) (.DtCons s d i) (.Numeral 0) =
+      .Numeral (i : Int) by simpa only [Nat.zero_add, Int.zero_add] using find_ctor s d dt.toList 0 i 0 hlt]
+  rw [show __assoc_nil_nth .__eo_List_cons (eoList (ctorTerms s d dt.toList 0)) (.Numeral (i : Int)) =
+      .DtCons s d i by simpa only [Nat.zero_add] using nth_ctor s d dt.toList 0 i hlt]
+  exact __mk_dt_inst_rec.eq_3 _ _ hx (by simp)
+
+private theorem type_of [LogosFacts] {s : String} {d : DtDecl} {t : Node}
+    (h : varTy (.datatype s d) = some t.smtTypeF) :
+    __eo_typeof t.toEo = .DatatypeType (native_string_lit s) d.toEo := by
+  let T : Term := .DatatypeType (native_string_lit s) d.toEo
+  rw [smtTypeF_eq, varTy_csimp, varTyCached, TypeNode.sortTyping_eq] at h
+  change (if __smtx_type_wf (__eo_to_smt_type T) = true then some (__eo_to_smt_type T) else none) =
+    some t.smtType at h
+  split at h
+  · rename_i hwf
+    have hty := Option.some.inj h
+    refine LogosFacts.eo_typeof_of_smt _ T ?_ hwf hty.symm
+    intro hnone
+    change t.smtType = .None at hnone
+    have hnone_wf : __smtx_type_wf SmtType.None = false := by
+      simp [__smtx_type_wf, __smtx_type_wf_component, __smtx_inhabited_type, native_and]
+    rw [hty, hnone, hnone_wf] at hwf
+    cases hwf
+  · cases h
+
+private theorem lhs_toEo (s : String) (d : DtDecl) (i : Nat) (t : Node) :
+    (lhs s d i t).toEo = .Apply (.UOp1 .is (.DtCons (native_string_lit s) d.toEo i)) t.toEo := by
+  rw [lhs, Node.toEo_app]
+  simp [Op.eoShape, nodeEoShape, AppShape.toEo, Arity.accepts, ctor, Node.toEo, Const.toEo]
+
+private theorem inst_rhs_toEo (s : String) (d : DtDecl) (i : Nat) (t : Node) :
+    (rhs true s d i t).toEo = eoApp2 .eq t.toEo (.DtCons (native_string_lit s) d.toEo i) := by
+  rw [show rhs true s d i t = Node.eqNode t (.app (.node .APPLY_CONSTRUCTOR (ctor s d i)) #[]) from rfl,
+    toEo_eq, eqFormula, Node.toEo_app]
+  simp [Op.eoShape, nodeEoShape, AppShape.toEo, Arity.accepts, ctor, Node.toEo, Const.toEo]
+
+theorem provesEq [LogosFacts] {inst : Bool} {s : String} {d : DtDecl} {i : Nat} {t n m : Node}
+    (h : Ok inst s d i t n m) : ProvesEq (cmds inst n m) n m := by
+  obtain ⟨rfl, rfl, hshape, htype, hl, hr⟩ := h
+  have ht := type_of htype
+  have hx : t.toEo ≠ .Stuck := by
+    intro h
+    rw [h] at ht
+    cases ht
+  have heq : termTy (eqFormula (lhs s d i t) (rhs inst s d i t)) = .Bool := by
+    rw [smtTypeF_eq] at hl hr
+    rw [termTy, typeof_eqFormula, hl, hr]
+    rfl
+  cases hd : d.lookup? s with
+  | none => cases inst <;> simp [ShapeOk, hd] at hshape
+  | some dt =>
+    have hlookup : __eo_dd_lookup (native_string_lit s) d.toEo = dt.toEo := by
+      rw [lookup_eq, hd]
+      rfl
+    unfold cmds
+    refine provesEq_one ?_ ?_ heq
+    · cases inst <;> exact cmdTranslationOk_of_args ⟨by change termTy _ ≠ _; rw [heq]; simp, trivial⟩
+    · cases inst with
+      | false =>
+        have hcount : dt.toList.length = 1 := by simpa [ShapeOk, hd, Dt.numConstructors] using hshape
+        have hlen : __eo_list_len .__eo_List_cons
+            (__dt_get_constructors (.DatatypeType (native_string_lit s) d.toEo)) = .Numeral 1 := by
+          change __eo_list_len .__eo_List_cons (__eo_datatype_constructors_rec _ _ (__eo_dd_lookup _ _) 0) = _
+          rw [hlookup]
+          cases dt with
+          | null => simp [Dt.toList] at hcount
+          | sum c rest =>
+            cases rest with
+            | null => rfl
+            | sum c' rest => simp [Dt.toList] at hcount
+        change __eo_prog_dt_collapse_tester_singleton (eqFormula _ _) = _
+        rw [eqFormula, lhs_toEo, show (rhs false s d i t).toEo = .Boolean true by
+          simp [rhs, mkTrue, Node.toEo, Const.toEo]]
+        change __eo_requires (__eo_list_len .__eo_List_cons (__dt_get_constructors (__eo_typeof t.toEo)))
+          (.Numeral 1) _ = _
+        rw [ht, hlen]
+        rfl
+      | true =>
+        have hi : dt.toList[i]? = some .unit := by simpa [ShapeOk, hd] using hshape
+        change __eo_prog_dt_inst (eqFormula _ _) = _
+        rw [eqFormula, lhs_toEo, inst_rhs_toEo]
+        rw [show __eo_prog_dt_inst (eoApp2 .eq (.Apply (.UOp1 .is (.DtCons (native_string_lit s) d.toEo i))
+          t.toEo) (eoApp2 .eq t.toEo (.DtCons (native_string_lit s) d.toEo i))) =
+          __eo_requires (__mk_dt_inst_prem (.Apply (.UOp1 .is (.DtCons (native_string_lit s) d.toEo i)) t.toEo)
+            t.toEo) (.DtCons (native_string_lit s) d.toEo i) _ by rfl]
+        rw [__mk_dt_inst_prem] <;> try assumption
+        rw [eo_eq hx hx, decide_eq_true rfl, requires_true, ht, inst_nullary _ _ _ _ _ hx hlookup hi]
+        simp [__eo_requires, native_ite, native_teq, native_not, eoApp2]
+
+end Telos.DtTester

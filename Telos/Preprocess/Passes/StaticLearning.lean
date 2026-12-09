@@ -3,7 +3,7 @@ import Std.Data.HashSet
 import Telos.Preprocess.Pipeline
 import Telos.Preprocess.ConjProof
 import Telos.Preprocess.Options
-import Telos.Core.PolyNorm
+import Telos.Core.Theory.Arith.PolyNorm
 import Telos.Rewriter.Rewrite
 
 /-!

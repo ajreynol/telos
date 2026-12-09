@@ -112,18 +112,18 @@ is not trusted.
 **`unsat`.** An `unsat` stands only if a certificate of the refutation checks,
 and the checkers are proved sound:
 
-- with the SAT solver (`Telos/Solver/SatProof.lean`, `SatProof.Cert.check_sound`),
+- with the SAT solver (`Telos/Solver/Prop/SatProof.lean`, `SatProof.Cert.check_sound`),
   the clauses the solver used, each with its justification:
   - a clause of the CNF of an input formula, or a definition of a connective's
     literal (Tseitin);
   - a theory conflict, certified by an equality proof (`EqProof.check_sound`,
-    `Telos/Solver/EqProof.lean`) whose theory steps are CPC rules run through
+    `Telos/Solver/Theory/Uf/EqProof.lean`) whose theory steps are CPC rules run through
     Logos's checker;
   - an arithmetic conflict, certified by a Farkas combination
-    (`Telos/Solver/LinCert.lean`);
+    (`Telos/Solver/Theory/Arith/Linear/LinCert.lean`);
   - a theory lemma, with a proof by CPC rules that it is valid (the datatypes,
     sets, strings, quantifiers and nonlinear arithmetic lemmas,
-    `Telos/Solver/NlLemma.lean`). A lemma whose proof telos lacks (some of the
+    `Telos/Solver/Theory/Arith/Nl/LemmaProof.lean`). A lemma whose proof telos lacks (some of the
     strings lemmas, so far) is left out of the certificate, so a refutation
     that needs it is `unknown`, never an unchecked `unsat`.
 
@@ -132,10 +132,10 @@ and the checkers are proved sound:
   taken from the solver;
 - for a conjunction of literals without the SAT solver, the equality engine's
   explanation of the conflict, recomputed by a proved explanation
-  (`EE.explainLitV_sound`, `Telos/Solver/Explain.lean`), or an equality proof.
+  (`EE.explainLitV_sound`, `Telos/Solver/Theory/Uf/Explain.lean`), or an equality proof.
 
 **`sat`.** telos builds a model from the equality engine and the theories'
-values (`Telos/Solver/Model.lean`), and evaluates the input assertions in it.
+values (`Telos/Solver/Theory/Model.lean`), and evaluates the input assertions in it.
 The model builder is not trusted; the evaluator is proved to compute Logos's
 evaluation, in a well-formed Logos model built from the model
 (`Solver.satisfies_sound`). So a `sat` holds whatever the solver did.

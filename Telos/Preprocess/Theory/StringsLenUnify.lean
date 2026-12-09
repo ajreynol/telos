@@ -23,7 +23,7 @@ telos proves it in CPC, both ways, then `bool-dual-impl-eq`:
 - under the conjunction, the same replacement gives the equality back.
 
 Also `rewriteViaStrEqLenUnify`'s split (`SPLIT_EQ`, `strEqLenUnify`): a semantic
-step (`SemProc.strSplit`, `Telos/Core/StrSplit.lean`), proven an equivalence
+step (`SemProc.strSplit`, `Telos/Core/Theory/Strings/StrSplit.lean`), proven an equivalence
 once, so no checker runs; `strSplitE` prints its CPC proof, as cvc5 elaborates
 `MACRO_STR_EQ_LEN_UNIFY`.
 -/
@@ -185,7 +185,7 @@ def lenUnifySplit (v₀ v₁ : List Node) : Option (Nat × Nat) := Id.run do
 /-- `rewriteViaStrEqLenUnify` (`SPLIT_EQ`): `(= (str.++ x₁ … xₙ) (str.++ y₁ … yₘ))`
 is `(and (= P₀ P₁) (= S₀ S₁))` for the prefixes `P₀ = x₁ … xᵢ`, `P₁ = y₁ … yⱼ`
 of lengths entailed equal and the suffixes `S₀`, `S₁`: a semantic step
-(`SemProc.strSplit`, `Telos/Core/StrSplit.lean`), whose side condition asks
+(`SemProc.strSplit`, `Telos/Core/Theory/Strings/StrSplit.lean`), whose side condition asks
 for the lengths' equality for a reason read off the components
 (`StrSplit.lenEq`); a split that cvc5 finds by more arithmetic is not taken.
 (Only the splits with non-empty prefixes and suffixes.) -/

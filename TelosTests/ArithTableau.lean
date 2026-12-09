@@ -1,4 +1,4 @@
-import Telos.Solver.Theory.Arith.Matrix
+import Telos.Solver.Theory.Arith.Linear.Matrix
 open Telos.Solver.Arith
 
 def lcg (s : Nat) : Nat := (s * 1103515245 + 12345) % 2147483648

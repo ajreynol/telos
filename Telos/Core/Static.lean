@@ -1,13 +1,13 @@
-import Telos.Core.PolyNorm
+import Telos.Core.Theory.Arith.PolyNorm
 import Telos.Core.Template
-import Telos.Core.AciNorm
-import Telos.Core.LenConcat
-import Telos.Core.DeMorgan
-import Telos.Core.DtTester
-import Telos.Core.ReIncl
+import Telos.Core.Theory.Booleans.AciNorm
+import Telos.Core.Theory.Strings.LenConcat
+import Telos.Core.Theory.Booleans.DeMorgan
+import Telos.Core.Theory.Datatypes.DtTester
+import Telos.Core.Theory.Strings.ReIncl
 import Telos.Core.EvalConst
-import Telos.Core.ArithRed
-import Telos.Core.BvConvert
+import Telos.Core.Theory.Arith.ArithRed
+import Telos.Core.Theory.Bv.BvConvert
 
 /-!
 # Statically justified steps
@@ -24,7 +24,7 @@ A `Certified.static p` step rewrites `n` to `m` without running Logos's checker.
   `Certified.equiv` covers the step, and the printed commands are accepted.
 
 To add a procedure: a constructor here with its `Ok` and `cmds` cases, its code
-in a module below `Telos.Core.Certified` (as `Telos/Core/PolyNorm.lean`),
+in a module below `Telos.Core.Certified` (as `Telos/Core/Theory/Arith/PolyNorm.lean`),
 and its case of `StaticProc.provesEq`. Nothing else changes: the driver, the
 proof printer and `Certified.equiv` handle every procedure alike.
 -/
@@ -45,13 +45,13 @@ inductive StaticProc where
   (`Telos/Core/Template.lean`), read right to left with `rev`. -/
   | template (r : TRule) (args : List Node) (rev : Bool)
   /-- A conjunction or disjunction `n` to `m`, with the same operands, by
-  `aci_norm` (`Telos/Core/AciNorm.lean`). -/
+  `aci_norm` (`Telos/Core/Theory/Booleans/AciNorm.lean`). -/
   | aci
   /-- A concatenation of strings `n` to `m`, with the same components in order, by
-  `aci_norm` (`Telos/Core/AciNorm.lean`). -/
+  `aci_norm` (`Telos/Core/Theory/Booleans/AciNorm.lean`). -/
   | aciConcat
   /-- The length of `(str.++ a b cs…)`, by `str_len_concat_rec`
-  (`Telos/Core/LenConcat.lean`). -/
+  (`Telos/Core/Theory/Strings/LenConcat.lean`). -/
   | lenConcat (a b : Node) (cs : List Node)
   /-- The first De Morgan step for a negated conjunction or disjunction. -/
   | deMorgan (conj : Bool) (a b : Node) (cs : List Node)
@@ -59,7 +59,7 @@ inductive StaticProc where
   | dtTester (inst : Bool) (s : String) (d : DtDecl) (i : Nat) (t : Node)
   /-- `(re.inter r (re.comp s))` to `re.none` by `re_inter_inclusion`, or
   `(re.union r (re.comp s))` to `(re.* re.allchar)` by `re_union_inclusion`
-  (`Telos/Core/ReIncl.lean`). -/
+  (`Telos/Core/Theory/Strings/ReIncl.lean`). -/
   | reIncl (inter : Bool) (r s : Node)
   /-- An operator over constants `n` to its value `m`, by `evaluate`
   (`Telos/Core/EvalConst.lean`). -/
@@ -75,7 +75,7 @@ inductive StaticProc where
   | purifyLemma (n : Node)
   /-- `true` to the conclusion `ArithRed.predOf t` of `arith_reduction` for the
   extended arithmetic operator `t`, by `arith_reduction`, `true_intro` and
-  `symm` (`Telos/Core/ArithRed.lean`). -/
+  `symm` (`Telos/Core/Theory/Arith/ArithRed.lean`). -/
   | arithRed (t : Node)
   /-- `true` to the range constraint on `(ubv_to_int b)`, by `ubv_to_int_range`. -/
   | ubvRange (b : Node) (w : Nat)

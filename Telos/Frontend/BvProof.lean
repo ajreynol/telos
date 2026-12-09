@@ -1,5 +1,5 @@
 import Telos.Core.Proof.Emit
-import Telos.Solver.BvBlast
+import Telos.Solver.Theory.Bv.BitBlast
 
 /-!
 # CPC export of bit-blasting

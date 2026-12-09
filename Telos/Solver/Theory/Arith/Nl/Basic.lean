@@ -1,6 +1,6 @@
 import Telos.Rewriter.Rewrite
 import Telos.Core.Node.Print
-import Telos.Solver.Theory.Arith.Poly
+import Telos.Solver.Theory.Arith.Linear.NormalForm
 
 /-!
 # Nonlinear arithmetic: monomial sums and the monomial database
@@ -24,7 +24,7 @@ Where cvc5 iterates over a `std::map<Node, _>` or sorts nodes with
 `operator<`, it goes by node id, which telos approximates (`NodeOrder`).
 
 Untrusted: these decide which lemmas the extension sends, and each lemma is
-certified when it is sent (`Telos/Solver/NlLemma.lean`).
+certified when it is sent (`Telos/Solver/Theory/Arith/Nl/LemmaProof.lean`).
 -/
 
 namespace Telos.Solver.Arith.Nl

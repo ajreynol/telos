@@ -25,7 +25,7 @@ An error is printed as `(error "…")`, as cvc5 prints one, and the script goes
 on; the exit status is then `1`. The script is solved once, at its first
 `check-sat` (incremental scripts are not supported: no assertion follows a
 `check-sat`). Why an answer is `unknown` is printed on standard error
-(`Telos/Solver/Unknown.lean`).
+(`Telos/Solver/Theory/Unknown.lean`).
 
 Only the answer is verified (`Telos.Frontend.solve_unsat`, `solve_sat`); the
 output around it shows the certificates: the model, which the input

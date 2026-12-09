@@ -1,5 +1,5 @@
 import Telos.Frontend.PostAsserts
-import Telos.Solver.Engine
+import Telos.Solver.Theory.TheoryEngine
 
 /-!
 # `--replay`: the theories on cvc5's SAT search
