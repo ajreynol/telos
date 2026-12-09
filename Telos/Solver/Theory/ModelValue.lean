@@ -1,4 +1,4 @@
-import Telos.Solver.Theory.Datatypes.Utils
+import Telos.Solver.Expr.DType
 import Std.Data.HashMap
 import Std.Data.HashSet
 import Telos.Core.Node.Key

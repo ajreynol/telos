@@ -1,4 +1,4 @@
-import Telos.Solver.Theory.Datatypes.LemmaProof
+import Telos.Solver.Theory.LemmaProof
 
 /-!
 # Certificates of the sets lemmas
@@ -135,7 +135,7 @@ def prove (id : String) (lem : Node) (o : NodeOrder := {}) : Option EqProof := d
     let p2 := ruleEq .sets_member_singleton [e, e] (Node.mkNode .SET_MEMBER #[e, s]) (Node.eqNode e e)
     checked lem (.trans p1 (.trans p2 (.rw (Node.eqNode e e))))
   | "SETS_CHOOSE_MEMBER", .app (.kind .OR) #[_, .app (.kind .SET_MEMBER) #[c, _]] =>
-    checked lem (.valid lem [DT.argStep .sets_choose_member c])
+    checked lem (.valid lem [LemmaProof.argStep .sets_choose_member c])
   | "SETS_DEQ", .app (.kind .IMPLIES) #[h, conc] =>
     let act : EmitM Unit := do
       let p ← push ⟨.refl, [.node h], [], .assume⟩
@@ -170,7 +170,7 @@ def prove (id : String) (lem : Node) (o : NodeOrder := {}) : Option EqProof := d
             some (.trans (.symm (.rwAt o mem)) p)
           | _ => none
       | _, _ => none
-    let p ← DtLemma.implies h conc (.fromTrue q)
+    let p ← LemmaProof.implies h conc (.fromTrue q)
     checked lem p
   | _, _ => none
 

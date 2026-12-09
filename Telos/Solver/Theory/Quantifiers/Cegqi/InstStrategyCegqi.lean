@@ -1,5 +1,5 @@
 import Telos.Solver.Theory.Quantifiers.Instantiate
-import Telos.Solver.Theory.Datatypes.Utils
+import Telos.Solver.Expr.DType
 import Telos.Solver.Theory.Arith.Nl.Basic
 import Telos.Solver.Util.Random
 

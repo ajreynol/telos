@@ -1,4 +1,4 @@
-import Telos.Solver.Theory.Datatypes.LemmaProof
+import Telos.Solver.Theory.LemmaProof
 
 /-!
 # Certificates of the arrays lemmas

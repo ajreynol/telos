@@ -84,7 +84,7 @@ text, and are not covered by it:
   Each is meant to be checked by its reader (Ethos or Logos).
 
 The theory engine (`Telos/Solver/`: the equality engine, UF, the engine, and
-the builder of certificates `Telos/Solver/Theory/Uf/EqBuild.lean`) is not trusted either. An `unsat`
+the builder of certificates `Telos/Solver/Theory/EqBuild.lean`) is not trusted either. An `unsat`
 answer stands only if its conflict is certified:
 - by the verified explanation (`Telos/Solver/Theory/Uf/Explain.lean`), whose reasons
   must be closed input literals. Its soundness is proven

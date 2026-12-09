@@ -1,9 +1,10 @@
 import Std.Data.HashMap
 import Telos.Solver.Theory.Uf.EqualityEngine
-import Telos.Solver.Theory.Uf.EqProof
-import Telos.Solver.Theory.Datatypes.Utils
+import Telos.Solver.Theory.Uf.EqPath
+import Telos.Solver.Expr.DType
 import Telos.Solver.Theory.Strings.InferProofCons
 import Telos.Solver.Theory.Arrays.LemmaProof
+import Telos.Solver.Theory.Datatypes.LemmaProof
 
 /-!
 # Equality proofs from the equality engine
@@ -90,59 +91,6 @@ def factProof (id : String) (P : Array Node) (lit : Node) : PCM (Option CheckedV
   return r
 
 abbrev BuildM := StateT BuildState (ExceptT String PCM)
-
-/-- Paths to the subterms of the assumptions, below operators whose children
-are well typed when they are (`EqProof.follow`): a traversal of each
-assumption as a DAG, the first path found to each subterm. -/
-def subtermPaths (A : Array Node) (m : Std.HashMap Key SubPath := {}) (start : Nat := 0) :
-    Std.HashMap Key SubPath := Id.run do
-  let mut m := m
-  for h : i in [start:A.size] do
-    -- (node, reversed path)
-    let mut stack : Array (Node × List Nat) := #[(A[i], [])]
-    while h' : stack.size > 0 do
-      let (t, rp) := stack[stack.size - 1]
-      stack := stack.pop
-      if m.contains ⟨t⟩ then continue
-      m := m.insert ⟨t⟩ { root := i, path := rp.reverse }
-      if let .app op cs := t then
-        if op.childrenTypedOfParent then
-          for j in [0:cs.size] do
-            stack := stack.push (cs[j]!, j :: rp)
-  return m
-
-/-- The edges of a path from `t₁` to `t₂` in the equality graph, in order, as
-(source, target, edge), by the breadth-first search of `getExplanation`. -/
-def findPath (ee : EqualityEngine) (t₁ t₂ : Nat) : Option (Array (Nat × Nat × Edge)) := Id.run do
-  let mut queue : Array (Nat × Option Nat × Nat) := #[(t₁, none, 0)]
-  let mut idx := 0
-  while idx < queue.size do
-    let (cur, curEdge, _) := queue[idx]!
-    let mut e := ee.graph[cur]!
-    while h : e.isSome do
-      let eid := e.get h
-      let edge := ee.edges[eid]!
-      let backward := match curEdge with
-        | some ce => (eid ||| 1) == (ce ||| 1)
-        | none => false
-      if !backward then
-        if edge.node == t₂ then
-          let mut out : Array (Nat × Nat × Edge) := #[(cur, t₂, edge)]
-          let mut ci := idx
-          let mut fuel := queue.size
-          while fuel > 0 do
-            fuel := fuel - 1
-            let (n, reach, prev) := queue[ci]!
-            match reach with
-            | some r =>
-              out := out.push ((queue[prev]!).1, n, ee.edges[r]!)
-              ci := prev
-            | none => break
-          return some out.reverse
-        queue := queue.push (edge.node, some eid, idx)
-      e := edge.next
-    idx := idx + 1
-  return none
 
 /-- Compose two argument proofs: `none` is the identity. -/
 def composeArg : Option EqProof → Option EqProof → Option EqProof
@@ -305,7 +253,7 @@ mutual
       let py ← proveIds C iy (find ee iy)
       let lem := Node.eqNode (Node.eqNode cx cy) Node.mkFalse
       let v := if values then EqProof.rw (Node.eqNode cx cy)
-        else EqProof.valid lem [DT.ruleStep .dt_cons_eq_clash lem]
+        else EqProof.valid lem [LemmaProof.ruleStep .dt_cons_eq_clash lem]
       let p := if px.isNone && py.isNone then v else .trans (.congAt e #[px, py]) v
       return if eFirst then p else .symm p
 
@@ -430,7 +378,7 @@ mutual
     | "ARRAYS_READ_OVER_WRITE_1" =>
       -- `(= (select (store a i e) i) e)`
       let .app (.kind .EQUAL) #[r, _] := conc | throw "a read over a write without an equality"
-      return .valid conc [DT.argStep .arrays_read_over_write_1 r]
+      return .valid conc [LemmaProof.argStep .arrays_read_over_write_1 r]
     | "ARRAYS_EQ_TAUTOLOGY" => byRewrite
     | "ARRAYS_READ_OVER_WRITE" =>
       -- `(= (select (store a i e) j) (select a j))` from `(not (= i j))`, or by
@@ -452,7 +400,7 @@ mutual
       let eqs := (as.zip bs).map fun (a, b) => Node.eqNode a b
       let B := if eqs.size == 1 then eqs[0]! else .app (.kind .AND) eqs
       let lem := Node.eqNode exp B
-      let v := EqProof.valid lem [DT.ruleStep .dt_cons_eq lem]
+      let v := EqProof.valid lem [LemmaProof.ruleStep .dt_cons_eq lem]
       let some p ← proveT C c₁ c₂ | throw "a unification of identical terms"
       let q := EqProof.trans (.symm v) (.eqTrue p)
       if eqs.size == 1 then return .fromTrue q
@@ -467,7 +415,7 @@ mutual
       if cs[j]? != some r then throw "a collapse to another term"
       let selc := DT.mkSel T i j c
       let lem := Node.eqNode selc r
-      let v := EqProof.valid lem [DT.ruleStep .dt_collapse_selector lem]
+      let v := EqProof.valid lem [LemmaProof.ruleStep .dt_collapse_selector lem]
       match ← proveT C s₀ c with
       | some p => return .trans (.congAt s #[some p]) v
       | none => return v
@@ -478,13 +426,13 @@ mutual
         let some p := DtLemma.prove id conc | throw "an instantiation of a constructor term is not supported"
         return .fromTrue p
       let lem := Node.eqNode exp conc
-      let v := EqProof.valid lem [DT.ruleStep .dt_inst lem]
+      let v := EqProof.valid lem [LemmaProof.ruleStep .dt_inst lem]
       let some p ← proveT C exp Node.mkTrue | throw "a tester that is true"
       return .fromTrue (.trans (.symm v) p)
     | "DATATYPES_SPLIT" =>
       -- the tester of the only constructor
       let lem := Node.eqNode conc Node.mkTrue
-      return .valid lem [DT.ruleStep .dt_collapse_tester_singleton lem]
+      return .valid lem [LemmaProof.ruleStep .dt_collapse_tester_singleton lem]
     | "DATATYPES_LABEL_EXH" =>
       -- the split of the term, and the other testers false
       let some (k, targ) := DT.isTester? conc | throw "an exhaustion without a tester"
@@ -494,7 +442,7 @@ mutual
         | e => #[e]
       let split := DT.mkSplit targ T
       let .app (.kind .OR) ls := split | throw "an exhaustion of one constructor"
-      let v := EqProof.valid split [DT.argStep .dt_split targ]
+      let v := EqProof.valid split [LemmaProof.argStep .dt_split targ]
       let mut qs : Array EqProof := #[]
       for i in [0:ls.size] do
         if i == k then continue
@@ -784,7 +732,7 @@ def conflictOfDt (ee : EqualityEngine) (lits : Array Node) (cf : DT.Conflict) :
       let .app (.kind .EQUAL) #[c₁, c₂] := e | throw "a clash without an equality"
       let some p ← proveT C c₁ c₂ | throw "a clash of identical terms"
       let lem := Node.eqNode e Node.mkFalse
-      let v := EqProof.valid lem [DT.ruleStep .dt_cons_eq_clash lem]
+      let v := EqProof.valid lem [LemmaProof.ruleStep .dt_cons_eq_clash lem]
       return .trans (.symm (.eqTrue p)) v
     | "DATATYPES_TESTER_CONFLICT" =>
       -- a tester of a term equal to a constructor term
@@ -797,7 +745,7 @@ def conflictOfDt (ee : EqualityEngine) (lits : Array Node) (cf : DT.Conflict) :
       let b := ci == idx
       if b == pol then throw "a tester conflict that is not one"
       let tc := DT.mkTester c T idx
-      let v := EqProof.valid (Node.eqNode tc (Node.mkBool b)) [DT.ruleStep .dt_collapse_tester (Node.eqNode tc (Node.mkBool b))]
+      let v := EqProof.valid (Node.eqNode tc (Node.mkBool b)) [LemmaProof.ruleStep .dt_collapse_tester (Node.eqNode tc (Node.mkBool b))]
       let q := match ← proveT C x c with
         | some e => EqProof.trans (.congAt atom #[some e]) v
         | none => v
@@ -825,13 +773,13 @@ def conflictOfDt (ee : EqualityEngine) (lits : Array Node) (cf : DT.Conflict) :
       let some T := DT.dtType? x₁ | throw "a tester of a non-datatype"
       let I := DT.getInstCons x₁ T i₁
       let lemI := Node.eqNode a₁ (Node.eqNode x₁ I)
-      let xI := EqProof.fromTrue (.trans (.symm (.valid lemI [DT.ruleStep .dt_inst lemI])) q₁)
+      let xI := EqProof.fromTrue (.trans (.symm (.valid lemI [LemmaProof.ruleStep .dt_inst lemI])) q₁)
       let e₂ := match e with
         | some e => EqProof.trans e xI
         | none => xI
       let tI := DT.mkTester I T i₂
       let lemC := Node.eqNode tI Node.mkFalse
-      let vC := EqProof.valid lemC [DT.ruleStep .dt_collapse_tester lemC]
+      let vC := EqProof.valid lemC [LemmaProof.ruleStep .dt_collapse_tester lemC]
       return contra true q₂ (.trans (.congAt a₂ #[some e₂]) vC)
     | "DATATYPES_CYCLE" =>
       -- the term equal to a constructor term in which it occurs
@@ -859,7 +807,7 @@ def conflictOfDt (ee : EqualityEngine) (lits : Array Node) (cf : DT.Conflict) :
         T := T'
       let some P0 := P | throw "a cycle of a term with itself"
       let lem := Node.eqNode (Node.eqNode on T) Node.mkFalse
-      let v := EqProof.valid lem [DT.ruleStep .dt_cycle lem]
+      let v := EqProof.valid lem [LemmaProof.ruleStep .dt_cycle lem]
       return .trans (.symm (.eqTrue P0)) v
     | id => throw s!"a conflict of {id} is not supported"
 

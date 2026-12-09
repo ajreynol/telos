@@ -56,7 +56,7 @@ import Telos.Solver.Theory.Event
 import Telos.Solver.Theory.Uf.EqualityEngine
 import Telos.Solver.Theory.Uf.TheoryUf
 import Telos.Solver.Theory.Uf.EqProof
-import Telos.Solver.Theory.Uf.EqBuild
+import Telos.Solver.Theory.EqBuild
 import Telos.Solver.Theory.Model
 import Telos.Solver.Theory.TheoryEngine
 import Telos.Solver.Theory.Uf.EqProofCpc

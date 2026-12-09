@@ -1,5 +1,5 @@
-import Telos.Solver.Theory.Datatypes.LemmaProof
-import Telos.Solver.Theory.Strings.InferProofCons
+import Telos.Solver.Theory.LemmaProof
+import Telos.Solver.Theory.ProofStepBuffer
 import Telos.Solver.Theory.Arith.Nl.NonlinearExtension
 
 /-!
@@ -106,7 +106,7 @@ def bySubst (h a b : Node) : Option EqProof := do
   let sb := stages as b
   let some (pa, pb) := sa.findSome? fun (pa, ra) =>
       (sb.find? (·.2 == ra)).map fun (pb, _) => (pa, pb) | none
-  DtLemma.implies h (Node.eqNode a b) (.trans pa (.symm pb))
+  LemmaProof.implies h (Node.eqNode a b) (.trans pa (.symm pb))
 
 /-! ## Comparisons (`ArithNlCompareProofGenerator`) -/
 
@@ -230,16 +230,16 @@ def proveCompare (cmpLit? : Node → Option (Kind × Node × Node)) (lem : Node)
     | none => pure ()
     if items[0]?.map CItem.kind != some .GT then none
   -- the CPC proof
-  let act : StringsCore.M Unit := do
+  let act : ProofStepBuffer.M Unit := do
     let p ← Proof.push ⟨.refl, [.node h], [], .assume⟩
-    let ih ← StringsCore.known h p
+    let ih ← ProofStepBuffer.known h p
     -- the explanation's literals
     let mut lits : Array (Node × Nat) := #[]
     if exp.size == 1 then lits := #[(h, ih)]
     else
       for i in [0:exp.size] do
         let q ← Proof.push ⟨.and_elim, [.term (Term.Numeral i)], [p], .step⟩
-        lits := lits.push (exp[i]!, ← StringsCore.known exp[i]! q)
+        lits := lits.push (exp[i]!, ← ProofStepBuffer.known exp[i]! q)
     let litIdx := fun (l : Node) => (lits.find? (·.1 == l)).map (·.2)
     -- each premise's fact, guarded if needed
     let mut facts : Array Nat := #[]
@@ -248,18 +248,18 @@ def proveCompare (cmpLit? : Node → Option (Kind × Node × Node)) (lem : Node)
         | .cmp e k a b =>
           let some r := absRule k a | throw "a comparison of another kind"
           let some ie := litIdx e | throw "a literal not in the explanation"
-          let (_, ieq) ← StringsCore.rule r [.node a, .node b] []
+          let (_, ieq) ← ProofStepBuffer.rule r [.node a, .node b] []
           -- `(k |a| |b|)` from `(= (k |a| |b|) e)` and `e`
-          StringsCore.litFact (.trans (.assume ieq) (StringsCore.atomProof e ie))
+          ProofStepBuffer.litFact (.trans (.assume ieq) (ProofStepBuffer.atomProof e ie))
         | .refl v =>
-          let (_, i) ← StringsCore.rule .refl [.node (Node.mkNode .ABS #[v])] []
+          let (_, i) ← ProofStepBuffer.rule .refl [.node (Node.mkNode .ABS #[v])] []
           pure (Node.eqNode (Node.mkNode .ABS #[v]) (Node.mkNode .ABS #[v]), i)
       if ck == .GT && it.kind != .GT then
         let t := it.left
         let z := zeroOf t
         let tgt := Node.notNode (Node.eqNode t z)
         let jd ← if t.isConst then
-            let (_, j) ← StringsCore.litFact (.rw tgt)
+            let (_, j) ← ProofStepBuffer.litFact (.rw tgt)
             pure j
           else
             let some (_, e) := deq.find? fun (v, _) => v == t || stripToReal v == stripToReal t
@@ -269,10 +269,10 @@ def proveCompare (cmpLit? : Node → Option (Kind × Node × Node)) (lem : Node)
             else
               -- `(not (= v 0))` as `(not (= (to_real v) 0.0))`, by `arith_poly_norm_rel`
               let .app (.kind .NOT) #[ea] := e | throw "not a disequality"
-              let some q := DtLemma.sameCast (Node.eqNode t z) ea | throw "not a disequality to zero"
-              let (_, j) ← StringsCore.litFact (.trans q (StringsCore.atomProof e ie))
+              let some q := LemmaProof.sameCast (Node.eqNode t z) ea | throw "not a disequality to zero"
+              let (_, j) ← ProofStepBuffer.litFact (.trans q (ProofStepBuffer.atomProof e ie))
               pure j
-        let (_, g) ← StringsCore.rule .and_intro [] [i, jd]
+        let (_, g) ← ProofStepBuffer.rule .and_intro [] [i, jd]
         let _ := lit
         facts := facts.push g
       else facts := facts.push i
@@ -280,15 +280,15 @@ def proveCompare (cmpLit? : Node → Option (Kind × Node × Node)) (lem : Node)
     let mut prems : Array Nat := #[]
     for k in [0:facts.size] do
       for _ in [0:eexp[k]!] do prems := prems.push facts[k]!
-    let (newConc, inc) ← StringsCore.rule .arith_mult_abs_comparison [] prems.toList
+    let (newConc, inc) ← ProofStepBuffer.rule .arith_mult_abs_comparison [] prems.toList
     -- the comparison of the conclusion, by rewriting
     let concc := absLit ck ca cb
-    let (_, icc) ← StringsCore.litFact (.trans (.rw concc) (.trans (.symm (.rw newConc)) (StringsCore.atomProof newConc inc)))
+    let (_, icc) ← ProofStepBuffer.litFact (.trans (.rw concc) (.trans (.symm (.rw newConc)) (ProofStepBuffer.atomProof newConc inc)))
     -- the conclusion's form
     let some r := absRule ck ca | throw "a comparison of another kind"
-    let (_, ieq) ← StringsCore.rule r [.node ca, .node cb] []
-    let (_, ic) ← StringsCore.litFact (.trans (.symm (.assume ieq)) (StringsCore.atomProof concc icc))
-    let _ ← Proof.push ⟨.scope, [], [← StringsCore.posOf ic], .pop⟩
+    let (_, ieq) ← ProofStepBuffer.rule r [.node ca, .node cb] []
+    let (_, ic) ← ProofStepBuffer.litFact (.trans (.symm (.assume ieq)) (ProofStepBuffer.atomProof concc icc))
+    let _ ← Proof.push ⟨.scope, [], [← ProofStepBuffer.posOf ic], .pop⟩
   -- (a cache of its own: the lemma's proof is made in a thunk)
   match (act.runC {}).run' {} with
   | .ok (((), _), st) => some (.valid lem (Proof.toCmds st.steps))
@@ -302,7 +302,7 @@ def proveRaw (cmpLit? : Node → Option (Kind × Node × Node)) (l : Lemma) : Op
     -- `m[v := 0]` rewrites to `0`
     let (p, m') ← substProof (fun t => if t == v then (some (.assume 0), some (zeroOf v)) else (none, none)) m
     if Telos.rewrite m' != z then none
-    DtLemma.implies h conc (.trans p (.rw m'))
+    LemmaProof.implies h conc (.trans p (.rw m'))
   | .sign antec m, lem =>
     some (.valid lem [stepArgs .arith_mult_sign [antec, m]])
   | .tangent a b av bv geq, lem =>
@@ -311,14 +311,14 @@ def proveRaw (cmpLit? : Node → Option (Kind × Node × Node)) (l : Lemma) : Op
     let tmp := Node.mkNode .IMPLIES #[Node.mkNode .AND #[guard, simple], infer]
     let r := if pos then CRule.arith_mult_pos else .arith_mult_neg
     let p : EqProof := .valid tmp [stepArgs r [mult, simple]]
-    if lem == tmp then some p else some (.trans (← DtLemma.sameForm lem tmp) p)
-  | .split eq, lem => some (.valid lem [DT.argStep .split eq])
+    if lem == tmp then some p else some (.trans (← LemmaProof.sameForm lem tmp) p)
+  | .split eq, lem => some (.valid lem [LemmaProof.argStep .split eq])
   | .factorDef, lem@(.app (.kind .EQUAL) #[k, _]) =>
-    some (.eqTrue (.valid lem [DT.argStep .skolem_intro k]))
+    some (.eqTrue (.valid lem [LemmaProof.argStep .skolem_intro k]))
   | .factor _ k sum, lem =>
-    let pk : EqProof := .valid (Node.eqNode k sum) [DT.argStep .skolem_intro k]
+    let pk : EqProof := .valid (Node.eqNode k sum) [LemmaProof.argStep .skolem_intro k]
     let (p, lem') ← substProof (fun t => if t == k then (some pk, some sum) else (none, none)) lem
-    some (.trans p (← DtLemma.byNormalForm lem'))
+    some (.trans p (← LemmaProof.byNormalForm lem'))
   | .flatten, .app (.kind .IMPLIES) #[h, .app (.kind .EQUAL) #[a, b]] => bySubst h a b
   | .extt, .app (.kind .IMPLIES) #[h, .app (.kind .EQUAL) #[a, b]] => bySubst h a b
   | .extt, .app (.kind .EQUAL) #[a, b] =>

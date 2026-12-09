@@ -29,6 +29,9 @@ classes. Each module imports the one before it:
 | `CombinationCareGraph`, `computeCareGraph` | `CombinationEngine.lean` |
 | `TheoryEngine::check`, `solve` | `TheoryEngine.lean` |
 | `-o theory-events` (a cvc5 patch) | `Event.lean` |
+| proofs of the equality engine's equalities, with each theory's inferences (`ProofEqEngine`) | `EqBuild.lean` |
+| `theory_proof_step_buffer.cpp` | `ProofStepBuffer.lean` |
+| what the theories' lemma proofs share | `LemmaProof.lean` |
 | `IncompleteId`, `UnknownExplanation` | `Unknown.lean` |
 | model values (`TheoryModel` holds nodes; these are telos's own) | `ModelValue.lean` |
 | `smt/check_models.cpp` (evaluating the input in the model) | `ModelEval.lean` |
@@ -39,7 +42,7 @@ classes. Each module imports the one before it:
 | cvc5 `src/theory/` | telos |
 | --- | --- |
 | `uf/equality_engine.cpp` | `Uf/EqualityEngine.lean`, `Uf/Explain.lean` (verified explanations) |
-| `uf/eq_proof.cpp`, `uf/proof_equality_engine.cpp` | `Uf/EqProof.lean`, `Uf/EqBuild.lean`, `Uf/EqProofCpc.lean` |
+| `uf/eq_proof.cpp`, `uf/proof_equality_engine.cpp` | `Uf/EqProof.lean`, `Uf/EqPath.lean`, `Uf/EqProofCpc.lean`, and `EqBuild.lean` (above) |
 | `uf/theory_uf.cpp` | `Uf/TheoryUf.lean` |
 | `uf/cardinality_extension.cpp` | `Uf/CardinalityExtension.lean` |
 | `bv/bitblast/` (incremental, over one AIG) | `Bv/BitBlast.lean` |
@@ -56,7 +59,6 @@ classes. Each module imports the one before it:
 | `arith/arith_msum.cpp`, `arith/nl/nl_monomial.cpp` | `Arith/Nl/Basic.lean` |
 | `arrays/theory_arrays.cpp`, `arrays/array_info.cpp` | `Arrays/TheoryArrays.lean`, `Arrays/State.lean` |
 | `datatypes/theory_datatypes.cpp` | `Datatypes/TheoryDatatypes.lean`, `Datatypes/State.lean` |
-| `datatypes/theory_datatypes_utils.cpp`, `expr/dtype.cpp` | `Datatypes/Utils.lean` |
 | `sets/theory_sets_private.cpp`, `sets/solver_state.cpp` | `Sets/TheorySetsPrivate.lean`, `Sets/State.lean` |
 | `strings/theory_strings.cpp` | `Strings/TheoryStrings.lean`, `Strings/State.lean` |
 | `strings/inference_manager.cpp`, `strings/skolem_cache.cpp`, `strings/theory_strings_utils.cpp` | `Strings/InferenceManager.lean` |
@@ -81,10 +83,11 @@ classes. Each module imports the one before it:
 | finite models of quantified UF (certificates) | `Quantifiers/FiniteModel.lean` |
 
 Each theory's `LemmaProof.lean` (`Arrays/`, `Datatypes/`, `Sets/`, `Strings/`,
-`Quantifiers/`, `Arith/Nl/`) proves the lemmas that the theory sends.
+`Quantifiers/`, `Arith/Nl/`) proves the lemmas that the theory sends, with
+what they share in `Theory/LemmaProof.lean` and `Theory/ProofStepBuffer.lean`.
 cvc5 does this in each theory's proof generator.
 
-## `src/prop/`, `src/decision/`, `src/util/` (`Telos/Solver/`)
+## `src/prop/`, `src/decision/`, `src/expr/`, `src/util/` (`Telos/Solver/`)
 
 | cvc5 | telos |
 | --- | --- |
@@ -96,6 +99,7 @@ cvc5 does this in each theory's proof generator.
 | `decision/justification_strategy.cpp` | `Decision/JustificationStrategy.lean` |
 | `util/random.cpp` | `Util/Random.lean` |
 | `util/dense_map.h` | `Util/DenseMap.lean` |
+| `expr/dtype.cpp`, `theory/datatypes/theory_datatypes_utils.cpp` | `Expr/DType.lean` |
 
 The SAT layer (`Prop/Minisat/`) imports nothing else of telos
 (`scripts/check-hygiene.sh`).

@@ -128,7 +128,7 @@ def proveBase (id : String) (lem : Node) (o : NodeOrder := {}) : Option Need := 
   | "STRINGS_REGISTER_TERM", l@(.app (.kind .ITE) _) | "STRINGS_REGISTER_TERM", l@(.app (.kind .GEQ) _)
   | "STRINGS_REGISTER_TERM", l@(.app (.kind .AND) #[.app (.kind .OR) _, _]) =>
     let t ← eagerTerm? l
-    checkedN lem (.valid lem [DT.argStep .string_eager_reduction t])
+    checkedN lem (.valid lem [LemmaProof.argStep .string_eager_reduction t])
   | "STRINGS_DEQ_EXTENSIONALITY", .app (.kind .IMPLIES) #[h, c] =>
     checkedN lem (← underAssumption h c .string_ext [])
   | "STRINGS_RE_UNFOLD_POS", .app (.kind .IMPLIES) #[h, c] =>
@@ -146,7 +146,7 @@ def proveBase (id : String) (lem : Node) (o : NodeOrder := {}) : Option Need := 
   | "STRINGS_REDUCTION", .app (.kind .AND) cs =>
     let .app (.kind .EQUAL) #[t, _] ← cs.back? | none
     let F ← Strings.reduceExtfCpc t
-    let p : EqProof := .valid F [DT.argStep .string_reduction t]
+    let p : EqProof := .valid F [LemmaProof.argStep .string_reduction t]
     if F == lem then checkedN lem p
     else some (.reduction F p)
   | "STRINGS_REGISTER_TERM", .app (.kind .AND) #[eq, ceq] =>
@@ -169,14 +169,14 @@ def proveBase (id : String) (lem : Node) (o : NodeOrder := {}) : Option Need := 
       viaRw o (Node.eqNode lk cur) ceq (.eqTrue q)
     checkedN lem (← andIntro lem #[p1, p2])
   | "STRINGS_REGISTER_TERM_ATOMIC", .app (.kind .OR) #[.app (.kind .AND) #[_, .app (.kind .EQUAL) #[n, _]], _] =>
-    checkedN lem (.valid lem [DT.argStep .string_length_pos n])
+    checkedN lem (.valid lem [LemmaProof.argStep .string_length_pos n])
   -- a split on a literal, `(or l (not l))`: `split` (or the rewriter)
   | "STRINGS_LEN_SPLIT", _ | "STRINGS_LEN_SPLIT_EMP", _ | "STRINGS_DEQ_LENGTH_SP", _
   | "STRINGS_DEQ_LENS_EQ", _ | "STRINGS_DEQ_STRINGS_EQ", _ | "STRINGS_DEQ_DISL_EMP_SPLIT", _
   | "STRINGS_DEQ_DISL_FIRST_CHAR_EQ_SPLIT", _ =>
     match lem with
     | .app (.kind .OR) #[l, .app (.kind .NOT) #[l']] =>
-      if l == l' then checkedN lem (.valid lem [DT.argStep .split l])
+      if l == l' then checkedN lem (.valid lem [LemmaProof.argStep .split l])
       else if Telos.rewrite lem == Node.mkTrue then checkedN lem (.rw lem) else none
     | _ => if Telos.rewrite lem == Node.mkTrue then checkedN lem (.rw lem) else none
   -- a core inference, `(=> h conc)`

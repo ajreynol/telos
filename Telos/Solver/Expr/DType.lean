@@ -5,11 +5,13 @@ import Telos.Rewriter.Theory.Datatypes
 import Cpc.Logos
 
 /-!
-# Datatype types and terms, for the theory of datatypes
+# Datatype types and terms
 
-What cvc5's theory of datatypes (`src/theory/datatypes/`) asks of a datatype
-type (`DType`, `src/expr/dtype.cpp`) and the terms it builds
-(`theory_datatypes_utils.cpp`):
+What the solver asks of a datatype type (`DType`, `src/expr/dtype.cpp`) and the
+terms built from it (`src/theory/datatypes/theory_datatypes_utils.cpp`). It is
+shared: the theory of datatypes, the quantifiers (counterexample-guided
+instantiation, triggers) and the model builder use it, so it is not in
+`Telos/Solver/Theory/Datatypes/`, as cvc5's `DType` is in `src/expr/`:
 - cardinality classes (`CardinalityClass`, `TypeNode::getCardinalityClass`,
   `DType::getCardinalityClass`, `DTypeConstructor::computeCardinalityInfo`),
   without finite model finding;
@@ -166,13 +168,6 @@ def selApp? : Node → Option (TypeNode × Nat × Nat × Node)
 
 /-- The arguments of a constructor term. -/
 def consArgs (n : Node) : Option (Array Node) := (consApp? n).map (·.2.2)
-
-/-- A CPC proof of one step of rule `r` with argument `F` (the datatypes rules
-take their conclusion as their argument), from no premises. -/
-def ruleStep (r : CRule) (F : Node) : CCmd := .step r (.cons F.toEo .nil) .nil
-
-/-- A CPC proof of one step of rule `r` with the term argument `x`. -/
-def argStep (r : CRule) (x : Node) : CCmd := .step r (.cons x.toEo .nil) .nil
 
 /-- The datatype type of a term, if it has one. -/
 def dtType? (n : Node) : Option TypeNode :=

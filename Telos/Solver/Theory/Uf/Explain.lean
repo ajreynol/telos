@@ -2,7 +2,7 @@ import Std.Data.HashMap
 import Std.Data.HashSet
 import Telos.Solver.Theory.Uf.EqualityEngine
 import Telos.Solver.Theory.Uf.EqProof
-import Telos.Solver.Theory.Uf.EqBuild
+import Telos.Solver.Theory.Uf.EqPath
 
 /-!
 # Verified explanations

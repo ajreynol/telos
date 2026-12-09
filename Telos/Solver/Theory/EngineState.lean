@@ -12,7 +12,7 @@ import Telos.Solver.Theory.Sets.TheorySetsPrivate
 import Telos.Solver.Theory.Arrays.TheoryArrays
 import Telos.Solver.Theory.Strings.PostCheck
 import Telos.Solver.Theory.Quantifiers.QuantifiersEngine
-import Telos.Solver.Theory.Uf.EqBuild
+import Telos.Solver.Theory.EqBuild
 import Telos.Solver.Theory.Uf.Explain
 import Telos.Solver.Prop.CnfStream
 import Telos.Solver.Prop.SatProof

@@ -421,7 +421,7 @@ condition for fidelity, not for soundness:
      - The checker is linear on nodes. Its only call into Logos is
        `__eo_is_closed` on the conflict's assumptions, which makes the
        condition stable for congruence.
-   - **Builder** (`Telos/Solver/Theory/Uf/EqBuild.lean`):
+   - **Builder** (`Telos/Solver/Theory/EqBuild.lean`):
      - It follows the equality graph.
      - Curried congruence is reassembled argument by argument along the path
        between the internal nodes.
@@ -732,7 +732,7 @@ uninterpreted sort counts, being "interpreted one").
 
 ### Design
 
-- `Telos/Solver/Theory/Datatypes/Utils.lean`: cardinality classes, and the terms the
+- `Telos/Solver/Expr/DType.lean`: cardinality classes, and the terms the
   theory builds (`getInstCons`, testers, splits, `checkClash`).
 - `Telos/Solver/Theory/Datatypes/State.lean`: the theory's state as data, with a trail
   for its context-dependent parts.

@@ -362,7 +362,7 @@ partial def satLemma (lem : Node) (isConflict : Bool) (kind : Option Pending) (p
         newSatSource (.lemma do
           return (← proof).bind (fun p => match splitRewrite with
             | some r => some (.trans (.symm r) p)
-            | none => DtLemma.forFormula lem₀ lem p (checked := !isQuant)) |>.bind fun q =>
+            | none => LemmaProof.forFormula lem₀ lem p (checked := !isQuant)) |>.bind fun q =>
             if lemF == lem then some (lem, q)
             else tppProof.map fun p => (lemF, .trans (.symm p) q))
     let lbl := ((← get).lemmaIds.get? ⟨lem₀⟩).getD "a theory lemma"

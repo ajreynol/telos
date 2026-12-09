@@ -1,5 +1,5 @@
 import Telos.Solver.Theory.Quantifiers.State
-import Telos.Solver.Theory.Datatypes.Utils
+import Telos.Solver.Expr.DType
 import Telos.Solver.Util.Random
 
 /-!

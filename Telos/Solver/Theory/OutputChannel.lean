@@ -323,7 +323,7 @@ def equivAtomProof (o : NodeOrder) (lem : Node) : Option EqProof := do
   let (n₂, p₂) ← side atom
   -- (an equality of integers and its copy between reals, `sameCast`)
   if n₁ != n₂ then
-    let m ← DtLemma.sameCast n₁ n₂
+    let m ← LemmaProof.sameCast n₁ n₂
     let q := match p₁ with | some a => EqProof.trans a m | none => m
     let q := match p₂ with | some b => EqProof.trans q (.symm b) | none => q
     let p := EqProof.eqTrue q

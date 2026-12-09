@@ -1,5 +1,5 @@
 import Telos.Solver.Theory.Uf.EqualityEngine
-import Telos.Solver.Theory.Datatypes.Utils
+import Telos.Solver.Expr.DType
 import Telos.Solver.Theory.Uf.TheoryUf
 import Telos.Rewriter.Rewrite
 

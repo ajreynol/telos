@@ -332,7 +332,7 @@ def combineTheories : EngineM Unit := do
     emit (.lemma (← level) .THEORY_BUILTIN "COMBINATION_SPLIT" lem)
     if c.satMode then
       -- (excluded middle: `split`)
-      satLemma lem false none (pure (some (.valid lem [DT.argStep .split eq])))
+      satLemma lem false none (pure (some (.valid lem [LemmaProof.argStep .split eq])))
       -- `ensureLiteral`, and `PropEngine::preferPhase` (no event)
       let e := Telos.rewrite eq c.order
       let e := if c.cvc5Order then orientEqs ids e c.declOrder else e

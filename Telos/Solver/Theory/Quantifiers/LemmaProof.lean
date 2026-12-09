@@ -1,4 +1,4 @@
-import Telos.Solver.Theory.Datatypes.LemmaProof
+import Telos.Solver.Theory.LemmaProof
 import Telos.Solver.Theory.Quantifiers.State
 import Telos.Solver.Theory.Quantifiers.AlphaEquivalence
 
@@ -9,7 +9,7 @@ The lemmas of the quantifiers engine (`Telos/Solver/Theory/Quantifiers/Quantifie
 are valid. `prove l` gives an `EqProof` of `(l.lem, true)` from no assumptions:
 - an instance `(=> q body)`, `body` the body of `q` with its variables replaced
   by the terms: under `q`, `instantiate` with the terms, then `scope`; then
-  the rewrite of the lemma (`DtLemma.forFormula`);
+  the rewrite of the lemma (`LemmaProof.forFormula`);
 - a skolemization `(=> (not q) (not body[k]))` for the skolems
   `(@quantifiers_skolemize q i)`: under `(not q)`, `skolemize`, then `scope`;
 - dynamic datatype splitting: move the variable first by
@@ -185,7 +185,7 @@ def prove (l : Quant.Lemma) : Option EqProof := do
   if let some (q, ts, lem₀) := l.inst then
     let .app (.kind .IMPLIES) #[_, body] := lem₀ | none
     let p ← underAssumption q body .instantiate [.term (eoList (ts.toList.map Node.toEo))]
-    if let some r := DtLemma.forFormula lem₀ l.lem p then return r
+    if let some r := LemmaProof.forFormula lem₀ l.lem p then return r
     -- the lemma rewritten at its order
     let o ← l.order
     let r := if l.lem == lem₀ then p else .trans (.rwAt o l.lem) (.trans (.symm (.rwAt o lem₀)) p)
@@ -256,7 +256,7 @@ def prove (l : Quant.Lemma) : Option EqProof := do
   if l.skolemize.isSome then
     let .app (.kind .IMPLIES) #[h, c] := l.lem | none
     let p ← underAssumption h c .skolemize []
-    return ← DtLemma.forFormula l.lem l.lem p
+    return ← LemmaProof.forFormula l.lem l.lem p
   none
 
 end Telos.Solver.QuantLemma

@@ -102,11 +102,13 @@ done < <(find Telos/Solver -name '*.lean' -print0)
 
 # A theory's solver (Telos/Solver/Theory/<theory>/) imports, of the other
 # theories, only the equality engine's (Uf/) and those listed here, as
-# "importer:imported". The Uf entries are the theory states the equality
-# engine holds; the Datatypes entries are mostly the lemma proofs' shared
-# helpers, which live in Datatypes/LemmaProof.lean.
-theory_imports_ok=" Arith:Datatypes Arith:Strings Arrays:Datatypes Quantifiers:Arith
-  Quantifiers:Datatypes Sets:Datatypes Strings:Datatypes Uf:Arrays Uf:Datatypes Uf:Sets Uf:Strings "
+# "importer:imported". What theories share goes in Telos/Solver/Theory/ (the
+# engine, the lemma proofs' helpers) or Telos/Solver/Expr/ (datatype types).
+# - Quantifiers:Arith: counterexample-guided and enumerative instantiation use
+#   arithmetic's monomial sums (`ArithMSum`), as cvc5's do;
+# - Uf:*: the theory states the equality engine holds (Uf/EqualityEngine.lean),
+#   because the theories react to its notifications.
+theory_imports_ok=" Quantifiers:Arith Uf:Arrays Uf:Datatypes Uf:Sets Uf:Strings "
 for dir in Telos/Solver/Theory/*/; do
   from=$(basename "${dir}")
   while IFS=: read -r file line text; do
