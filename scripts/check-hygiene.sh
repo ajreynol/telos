@@ -120,5 +120,29 @@ for dir in Telos/Solver/Theory/*/; do
   done < <(grep -rnHE '^[[:space:]]*(public[[:space:]]+)?import[[:space:]]+(all[[:space:]]+)?Telos\.Solver\.Theory\.[A-Za-z]+\.' "${dir}" || true)
 done
 
+# Namespaces follow folders, as cvc5's do (`theory::strings`): a module of
+# Telos/Solver/Theory/<theory>/ is in Telos.Solver.<theory> (or below it), and
+# one of Telos/Solver/Prop/Minisat/ in Telos.Solver.Minisat. (`Theory` and
+# `Prop` are not in the names: `Theory` is a type of Telos.Solver, and `Prop` a
+# keyword.) The modules below extend a namespace that all the theories share:
+# the equality proofs (`EqProof`), the linear certificates the SAT proofs use
+# (`LinCert`), and the model (`Model`).
+namespace_ok=" Telos/Solver/Theory/Uf/EqProof.lean Telos/Solver/Theory/Uf/EqProofCpc.lean
+  Telos/Solver/Theory/Arith/Linear/LinCert.lean Telos/Solver/Theory/Quantifiers/FiniteModel.lean "
+while IFS= read -r -d '' f; do
+  case "${namespace_ok}" in *" ${f} "*|*" ${f}"$'\n'*) continue ;; esac
+  case "${f}" in
+    Telos/Solver/Theory/*/*) want="Telos.Solver.$(cut -d/ -f4 <<<"${f}")" ;;
+    Telos/Solver/Prop/Minisat/*) want="Telos.Solver.Minisat" ;;
+    *) continue ;;
+  esac
+  ns=$(grep -m1 -oE '^namespace [A-Za-z_.]+' "${f}" | cut -d' ' -f2 || true)
+  [ -z "${ns}" ] && continue
+  case "${ns}" in "${want}"|"${want}".*) ;; *)
+    echo "error: ${f}: in namespace ${ns}, not ${want} as its folder" >&2
+    status=1 ;;
+  esac
+done < <(find Telos/Solver -name '*.lean' -print0)
+
 [ "${status}" -eq 0 ] && echo "Hygiene check passed (${#files[@]} Lean files)."
 exit "${status}"

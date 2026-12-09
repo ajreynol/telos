@@ -121,6 +121,12 @@ The SAT layer (`Prop/Minisat/`) imports nothing else of telos
   that it has no cvc5 counterpart;
 - a theory's folder imports, of the other theories, only `Uf/` (the equality
   engine) and the pairs the script lists.
+- a module of a theory's folder is in that theory's namespace, as cvc5's
+  `theory::strings`: `Telos/Solver/Theory/Strings/` is `Telos.Solver.Strings`
+  (and below it: `Strings.InferProofCons`, `Strings.LemmaProof`). `Theory` and
+  `Prop` are left out of the names (a type and a keyword); MiniSat is
+  `Telos.Solver.Minisat`, the equality engine `Telos.Solver.Uf.EE`, the
+  datatype utilities of `Expr/DType.lean` `Telos.Solver.DType`.
 
 ## telos's own layer (`Telos/Core/`)
 
