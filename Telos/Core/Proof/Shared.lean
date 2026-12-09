@@ -122,6 +122,9 @@ partial def countRefs (n : Node) : StateM ShareState Unit := do
 structure PrintState where
   /-- The term of each node printed so far: its name, if defined. -/
   terms : Std.HashMap Key Term := {}
+  /-- The body of each node printed so far, even if it is defined: the
+  term written in full, its children as their names. -/
+  bodies : Std.HashMap Key Term := {}
   defs : Array String := #[]
 
 /-- The term of `n` for printing, with the defined subterms as their names;
@@ -147,6 +150,19 @@ partial def sharedTerm (N : Eunoia.Names) (refs : Std.HashMap Key Nat)
     | _ => (#[], fun _ => n.toEo)
   let body ← if cs.isEmpty then pure n.toEo else do
     let ts ← cs.toList.mapM (sharedTerm N refs closed)
+    -- The rest of a tuple is written in full, never as its name: CPC's
+    -- `tuple` is right-associative (nil `tuple.unit`), so `(tuple a b)` is a
+    -- tuple applied to `a` and the rest `(tuple b)`, and with the rest as a
+    -- name the printer could only write the application with `_`, which
+    -- Ethos and Logos read differently (found by anoieu: 0c0a69772d0bcbc3).
+    let ts ← match n, ts.reverse with
+      | .app (.kind .TUPLE) cs, _ :: front =>
+        match cs.back? with
+        | some tail =>
+          let some b := (← get).bodies.get? ⟨tail⟩ | pure ts
+          pure (front.reverse ++ [b])
+        | none => pure ts
+      | _, _ => pure ts
     pure (rebuild ts)
   let t ← match n.typeHint with
     | some T =>
@@ -157,7 +173,7 @@ partial def sharedTerm (N : Eunoia.Names) (refs : Std.HashMap Key Nat)
         pure (Term.UConst (constId name) T.toEo)
       else pure body
     | none => pure body
-  modify fun s => { s with terms := s.terms.insert ⟨n⟩ t }
+  modify fun s => { s with terms := s.terms.insert ⟨n⟩ t, bodies := s.bodies.insert ⟨n⟩ body }
   return t
 
 private partial def sharedArg (N : Eunoia.Names) (refs : Std.HashMap Key Nat)

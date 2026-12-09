@@ -544,6 +544,13 @@ partial def cvc5Numerals (env : NumEnv) (fold real : Bool) (s : Sexp) : Sexp :=
         | _ => Sexp.expr (Sexp.atom h :: args.map (cvc5Numerals env fold false))
       else if h == "let" then match args with
         | [Sexp.expr bs, body] =>
+          -- (a `let` that binds a name twice is left as it is, for the
+          -- elaborator to refuse: substituting would take one of the bindings)
+          let names := bs.filterMap fun b => match b with
+            | Sexp.expr [Sexp.atom x, _] => some x
+            | _ => none
+          if names.eraseDups.length != names.length then
+            Sexp.expr (Sexp.atom h :: args.map (cvc5Numerals env fold false)) else
           -- a numeral bound by the `let` is put in its places, where its type
           -- (`Int` or `Real`) is that of the place
           let nums := bs.filterMap fun b => match b with

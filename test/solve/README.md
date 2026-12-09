@@ -10,7 +10,8 @@ script's first comment, when it has one, says what it tests.
   `unknown-reason` (an `unknown`, with `:reason-unknown`; telos says why on
   standard error), and the SMT-LIB notations read as cvc5 reads them:
   `notations`, `notations-binder`, `define-fun-numerals`, `dotted-symbols`,
-  `binders`, `quoted-binder-rename`, `let-pattern`, `empty-pattern`.
+  `binders`, `quoted-binder-rename`, `let-pattern`, `empty-pattern`; and a `let`
+  that binds a name twice, refused (`let-repeated-numeral`).
 - Models (printed as cvc5 prints them, and checked against the input):
   `models`, `dump-models`, `model-preprocessed`, `arrays-models`,
   `arrays-bool-index`, `arrays-distinct-classes`, `bv-purify-slice-model`,
