@@ -11,7 +11,7 @@ the same order and with the same results, but without building facts. Each
 assignment records why it was made (`Reason`): an assertion, a parent whose
 value forces it (backward), or the values of its children (forward). Non-clausal
 simplification justifies the learned literals by replaying this trace
-(`SemProc.learn`, `Telos/Core/Learn.lean`), with one check for every case: the
+(`SemProc.learn`, `Telos/Core/Step/Learn.lean`), with one check for every case: the
 three-valued value of the connective. A conflict is justified the same way,
 by the assignment that found it (`conflictItem`).
 -/

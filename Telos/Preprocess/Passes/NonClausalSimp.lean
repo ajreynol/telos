@@ -336,7 +336,7 @@ The same pass as `ncsProof`, as semantic and triangular steps, each checked in
 time linear in the size of the terms as DAGs:
 
 1. `SemProc.learn`: the learned literals are added after the conjuncts, last
-   learned first (`Telos/Core/Learn.lean`), justified by the propagator's trace
+   learned first (`Telos/Core/Step/Learn.lean`), justified by the propagator's trace
    (`runCircuitPure`); or, if the propagator finds a conflict, the conjunction
    becomes `false`.
 2. `Certified.tri`: each learned literal is simplified by the substitutions of

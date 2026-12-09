@@ -1,4 +1,4 @@
-import TelosProofs.Core.EvalConst
+import TelosProofs.Core.Native.EvalConst
 import Telos.Core.Theory.Arith.ArithRed
 
 /-!

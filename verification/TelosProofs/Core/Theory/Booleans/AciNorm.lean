@@ -1,5 +1,5 @@
 import TelosProofs.Core.Template
-import Telos.Core.Static
+import Telos.Core.Step.Static
 
 /-!
 # `aci_norm` steps on conjunctions and disjunctions are CPC steps

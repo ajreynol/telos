@@ -7,7 +7,7 @@ cvc5's `blastDistinct`: `(distinct x₁ … xₙ)` as the conjunction of the
 disequalities `(not (= xᵢ xⱼ))` for `i < j`, in cvc5's order, or the disequality
 itself for two children. CPC's `distinct_elim` gives the same conjunction.
 
-`SemProc.distinctElim` (`Telos/Core/Semantic.lean`) takes the step without
+`SemProc.distinctElim` (`Telos/Core/Step/Semantic.lean`) takes the step without
 Logos's checker, whose side condition is quadratic in the children and slow on
 the `distinct` of hundreds of symbols that Verus asserts (its fuel constants):
 `verification/TelosProofs/Core/Theory/Builtin/DistinctElim.lean` proves the step an

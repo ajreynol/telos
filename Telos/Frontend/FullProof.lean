@@ -1,5 +1,5 @@
 import Telos.Frontend.Solve
-import Telos.Frontend.BvProof
+import Telos.Solver.Theory.Bv.BitBlastProof
 import Telos.Frontend.BvCongruence
 import Telos.Core.Proof.Shared
 import Telos.Preprocess.ProofExt

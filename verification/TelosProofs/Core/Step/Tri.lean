@@ -1,12 +1,12 @@
 import TelosProofs.Core.CondEquiv
 import TelosProofs.Core.QuantCong
 import TelosProofs.Core.ChildTyping
-import TelosProofs.Core.Semantic
+import TelosProofs.Core.Step.Semantic
 
 /-!
 # Triangular substitution steps are equivalences
 
-`Certified.tri` (`Telos/Core/Tri.lean`): under `TriPlan.Ok n k`, and with its
+`Certified.tri` (`Telos/Core/Step/Tri.lean`): under `TriPlan.Ok n k`, and with its
 certified rewrites, `n` is equivalent to `k` (`tri_equiv`).
 
 1. *Closed terms.* The conjuncts the entries come from are closed

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate Telos/Core/TranslatableGen.lean from Logos's Cpc/CmdTranslation.lean.
+"""Generate Telos/Core/Check/TranslatableGen.lean from Logos's Cpc/CmdTranslation.lean.
 
 Logos's translation side condition of a step, `__eo_translatable_rule_args`,
 is a match on the rule whose cases check each argument by its kind
@@ -8,7 +8,7 @@ checks translate and type each argument as a tree, and Logos compiles the
 match against them, so telos cannot swap in its fast typing (`termTyF`) by
 `@[csimp]`. This script copies the match with each kind's check as a
 parameter (`ruleArgsWith`) and proves that Logos's is the copy at Logos's
-checks (`ruleArgs_eq_with`, by `rfl`). Telos/Core/FastTranslation.lean
+checks (`ruleArgs_eq_with`, by `rfl`). Telos/Core/Check/FastTranslation.lean
 instantiates it with the fast checks.
 
 Usage:
@@ -21,7 +21,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / ".lake/packages/Cpc/Cpc/CmdTranslation.lean"
-OUT = ROOT / "Telos/Core/TranslatableGen.lean"
+OUT = ROOT / "Telos/Core/Check/TranslatableGen.lean"
 KINDS = ["term", "list", "type", "wf_term", "wf_elem"]
 
 
@@ -65,7 +65,7 @@ import Cpc.CmdTranslation
 
 `ruleArgsWith` is Logos's `__eo_translatable_rule_args` with the check of each
 kind of argument a parameter; Logos's is it at Logos's checks
-(`ruleArgs_eq_with`). See `Telos/Core/FastTranslation.lean`.
+(`ruleArgs_eq_with`). See `Telos/Core/Check/FastTranslation.lean`.
 -/
 
 open Eo Smtm SmtEval

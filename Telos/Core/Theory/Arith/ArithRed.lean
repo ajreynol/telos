@@ -7,7 +7,7 @@ CPC's `arith_reduction` concludes `($arith_reduction_pred t)` for an extended
 arithmetic operator `t`: `(= t m)` for a partial operator or `abs`, eliminated
 into `m`, and `(and (= t k) L)` for a total one, purified into the skolem `k`
 with the lemma `L` bounding it. `predOf t` builds that conclusion as a node, and
-`StaticProc.arithRed` (`Telos/Core/Static.lean`) takes the step without running
+`StaticProc.arithRed` (`Telos/Core/Step/Static.lean`) takes the step without running
 Logos: `verification/TelosProofs/Core/Theory/Arith/ArithRed.lean` proves that the translation
 of `predOf t` is Logos's conclusion, when `Ok t` holds.
 

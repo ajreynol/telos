@@ -6,7 +6,7 @@ import TelosProofs.Core.Congruence
 `CondEquiv Φ a b`: `(= a b)` is well typed, and true in every well-formed model
 that satisfies `Φ`. Substituting the sides of equations that hold in a model
 (non-clausal simplification) gives terms that are equal in that model, not
-equivalent: the conjunction step that does it (`Telos/Core/Certified.lean`,
+equivalent: the conjunction step that does it (`Telos/Core/Step/Certified.lean`,
 `Certified.tri`) relates conjuncts by `CondEquiv`.
 
 A condition used for congruence must be *stable*: preserved by changing the

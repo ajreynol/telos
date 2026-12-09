@@ -30,7 +30,7 @@ differential fuzzing, not proved.
 | Rule table | `scripts/gen-rules.py` → `Telos/Rewriter/Rules/Generated.lean` | no |
 | The rewriter | `Telos/Rewriter/Theory/<Theory>.lean` | no |
 | Registration | `Telos/Rewriter/Rewrite.lean` (`theoryRewriter`) | no |
-| Static steps (optional) | `Telos/Core/…` below `Telos.Core.Certified` | no; proved in `verification/` |
+| Static steps (optional) | `Telos/Core/…` below `Telos.Core.Step.Certified` | no; proved in `verification/` |
 
 ### New kinds
 
@@ -58,7 +58,7 @@ differential fuzzing, not proved.
    literals) are not covered by the fresh-variable self-test
    (`TelosTests/Rules.lean`), so test them on concrete terms.
 4. Optionally add the kind to `Op.childrenTypedOfParent`
-   (`Telos/Core/Certified.lean`). Then the driver skips the run-time check
+   (`Telos/Core/Step/Certified.lean`). Then the driver skips the run-time check
    that its children are well typed. This needs the kind's case in
    `verification/TelosProofs/Core/ChildTyping.lean`: an application with an SMT type
    has arguments with SMT types. That is short for most operators, using the
@@ -142,9 +142,9 @@ When the profile shows one rule dominating, usually a normalization rule like
 run. The procedure is then computed natively, and the CPC step is only printed.
 Do this only for hot steps: it costs a proof.
 
-The interface is `StaticProc` (`Telos/Core/Static.lean`). To add a procedure:
+The interface is `StaticProc` (`Telos/Core/Step/Static.lean`). To add a procedure:
 
-1. Its code, in a module below `Telos.Core.Certified` (like
+1. Its code, in a module below `Telos.Core.Step.Certified` (like
    `Telos/Core/Theory/Arith/PolyNorm.lean`), and a decidable side condition. Keep the side
    condition cheap and decide it at run time. Typical parts: the terms have the
    expected types, and a fast native check such as two polynomials being equal.
@@ -153,15 +153,15 @@ The interface is `StaticProc` (`Telos/Core/Static.lean`). To add a procedure:
 3. In the theory rewriter: `if h : decide (…) then some ⟨m, .static p h (.refl m)⟩`
    `else` the checked step, as a fallback.
 4. In `verification/`, the case of `StaticProc.provesEq`
-   (`TelosProofs/Core/Static.lean`): the side condition implies
+   (`TelosProofs/Core/Step/Static.lean`): the side condition implies
    `ProvesEq (p.cmds n m) n m`, that is, Logos's checker accepts the commands.
 
 For a **template rule**, a RARE rule whose sides, and those of its premises,
 are patterns of fixed-arity applications over its arguments
 (`bool-double-not-elim`, `str-contains-emp`), nothing is written by hand:
-`scripts/gen-templates.py` generates the rule (`Telos/Core/TemplateRules.lean`)
+`scripts/gen-templates.py` generates the rule (`Telos/Core/Template/Rules.lean`)
 from its spec, and the proof that its program builds the equation of its
-patterns (`TelosProofs/Core/TemplateRules.lean`). A rule whose generated proof
+patterns (`TelosProofs/Core/Template/Rules.lean`). A rule whose generated proof
 does not go through is listed in the script's `EXCLUDE`, with the reason. The
 RARE matcher then takes every step by a rule without premises statically
 (`StaticProc.template`, `RuleSpec.staticStep`; `byTemplateRev` right to left),

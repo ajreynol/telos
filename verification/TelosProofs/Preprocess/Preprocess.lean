@@ -1,4 +1,4 @@
-import TelosProofs.Core.Certified
+import TelosProofs.Core.Step.Certified
 import Telos.Preprocess.Preprocess
 
 /-!

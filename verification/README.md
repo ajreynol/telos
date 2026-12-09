@@ -175,9 +175,9 @@ on large or highly shared terms it is far too slow. So the rewriter and the
 preprocessor use faster methods where it matters, each with a Lean proof, done
 once, that it establishes what a checked proof would:
 
-- *static* steps (`Telos/Core/Static.lean`): a cheap side condition, with a
+- *static* steps (`Telos/Core/Step/Static.lean`): a cheap side condition, with a
   theorem that the checker would accept the step (arithmetic normalization);
-- *semantic* steps (`Telos/Core/Semantic.lean`): a side condition decided on
+- *semantic* steps (`Telos/Core/Step/Semantic.lean`): a side condition decided on
   telos's own terms, with a theorem that it implies equivalence (reorganizing
   the pipeline's conjunction, substitution, Boolean propagation).
 

@@ -1,11 +1,11 @@
 import TelosProofs.Core.Template
 import TelosProofs.Core.AciConcat
-import Telos.Core.EvalConst
+import Telos.Core.Native.EvalConst
 
 /-!
 # Evaluation of an operator over constants is a CPC step
 
-`evalConst_provesEq`: under `EvalConst.Ok n m` (`Telos/Core/EvalConst.lean`),
+`evalConst_provesEq`: under `EvalConst.Ok n m` (`Telos/Core/Native/EvalConst.lean`),
 the step `(evaluate n)` is accepted by Logos's checker and proves `(= n m)`.
 The core is `value_eval`: Logos's evaluator `__run_evaluate` takes the
 translation of `n` to that of its value `m`, one case per operator.

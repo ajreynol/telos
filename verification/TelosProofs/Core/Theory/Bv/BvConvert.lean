@@ -1,6 +1,6 @@
 import TelosProofs.Core.Theory.Arith.ArithRed
-import TelosProofs.Core.EvalConst
-import Telos.Core.Static
+import TelosProofs.Core.Native.EvalConst
+import Telos.Core.Step.Static
 
 /-! The conversion rules compute the translations of the native expansions. -/
 

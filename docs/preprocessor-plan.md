@@ -265,13 +265,13 @@ agree on all, arith on 144, bit-vectors 142, arrays 145, sets 145, strings 135.
 Bit-vector extract solving (`BvPpAssert`) is ported: `(= ((_ extract h l) x) c)`
 is `x := (concat sk₁ c sk₂)`, by `bv-eq-extract-elim*` and `skolem_intro`. Performance: the pass is now semantic and triangular steps, each
 checked in time linear in the size of the terms as DAGs (`ncsSteps`): the
-learned literals are added by `SemProc.learn` (`Telos/Core/Learn.lean`), whose
+learned literals are added by `SemProc.learn` (`Telos/Core/Step/Learn.lean`), whose
 side condition replays the trace of the propagator (`CircuitPure.lean`), and
-the substitutions are applied by two `Certified.tri` steps (`Telos/Core/Tri.lean`;
+the substitutions are applied by two `Certified.tri` steps (`Telos/Core/Step/Tri.lean`;
 two, since learned literals are simplified by the substitutions found before
 them, and the definitions by those found after them), with `SemProc.reorg`
-steps between. Both are proven sound (`verification/TelosProofs/Core/Learn.lean`,
-`Tri.lean`). On Goel's hardware QF_UF benchmarks of about 115KB the pass went
+steps between. Both are proven sound (`verification/TelosProofs/Core/Step/Learn.lean`,
+`Step/Tri.lean`). On Goel's hardware QF_UF benchmarks of about 115KB the pass went
 from 8–11s to under a second (the same output), and on the largest (`collision`)
 from over 60s to 7.7s; what remains is the rewriter's CPC checks of steps on the
 substituted terms, whose translations are trees. The rewriter's cache is kept

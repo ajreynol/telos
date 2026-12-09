@@ -1,5 +1,5 @@
 import TelosProofs.Core.Template
-import Telos.Core.Static
+import Telos.Core.Step.Static
 
 /-!
 # `str-len-concat-rec` steps on strings are CPC steps

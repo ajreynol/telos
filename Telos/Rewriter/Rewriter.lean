@@ -1,5 +1,5 @@
 import Std.Data.HashMap
-import Telos.Core.Certified
+import Telos.Core.Step.Certified
 import Telos.Core.Node.Key
 
 /-!

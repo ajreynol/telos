@@ -1,4 +1,4 @@
-import Telos.Core.NativeStringsGen
+import Telos.Core.Native.StringsGen
 
 /-! Equivalence of the executable string, ACI, and clause rules and the CPC specification. -/
 

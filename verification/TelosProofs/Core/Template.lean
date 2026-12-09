@@ -1,6 +1,6 @@
 import TelosProofs.Core.LogosFacts
-import Telos.Core.Certified
-import TelosProofs.Core.TemplateRules
+import Telos.Core.Step.Certified
+import TelosProofs.Core.Template.Rules
 
 /-!
 # Template rule steps are CPC steps

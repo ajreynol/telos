@@ -1,5 +1,5 @@
 import Telos.Rewriter.Rewrite
-import TelosProofs.Core.Certified
+import TelosProofs.Core.Step.Certified
 
 /-!
 # Correctness of the rewriting driver

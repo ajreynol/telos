@@ -9,7 +9,7 @@ cvc5's `rewriteViaStrEqLenUnify` (`SPLIT_EQ`, a case of
 have equal lengths is the conjunction of the equality of the prefixes and that
 of the suffixes, `(and (= P₀ P₁) (= S₀ S₁))`.
 
-It is a semantic step (`SemProc.strSplit`, `Telos/Core/Semantic.lean`), whose
+It is a semantic step (`SemProc.strSplit`, `Telos/Core/Step/Semantic.lean`), whose
 side condition `ok` asks that the lengths be equal in every model for a reason
 read off the components (`lenEq`): the prefixes have the same non-constant
 components, up to their order, and constants of the same total length.

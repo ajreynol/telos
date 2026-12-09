@@ -1,5 +1,5 @@
 import TelosProofs.Core.AciConcat
-import TelosProofs.Core.Semantic
+import TelosProofs.Core.Step.Semantic
 
 /-!
 # Length-based splits of string equalities are equivalences

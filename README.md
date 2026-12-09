@@ -135,8 +135,11 @@ Two Lake projects, so the solver builds without Mathlib:
 
 - `.` (package `Telos`, requiring Logos's `Cpc`), in layers that each import
   only the ones above (`scripts/check-hygiene.sh` checks this):
-  `Telos/Core/` (terms, their translation to Logos, certified steps, proof
-  output), `Telos/Rewriter/`, `Telos/Preprocess/`, `Telos/Solver/`,
+  `Telos/Core/` (`Node/`: terms and their translation to Logos; `Step/`:
+  certified steps; `Native/`: fast versions of Logos's programs, proven equal;
+  `Template/`: template rules; `Check/`: running Logos's checker fast;
+  `Proof/`: proof output; `Theory/`: theory helpers the steps share),
+  `Telos/Rewriter/`, `Telos/Preprocess/`, `Telos/Solver/`,
   `Telos/Frontend/`, and `Main.lean`, the `telos` executable. `TelosTests/`
   holds tests checked at build time. `Telos/Solver/` follows cvc5's `src/`:
   `Prop/` (the prop engine, the CNF stream, MiniSat), `Decision/`, `Theory/`
@@ -177,7 +180,7 @@ scripts/build-ethos.sh                  # Ethos at the pinned Logos's commit; pr
 python3 scripts/testbed.py check --ethos "$(scripts/build-ethos.sh)"   # bundled regressions, unsat proofs checked by Ethos
 python3 scripts/gen-rules.py            # regenerate Telos/Rewriter/Rules/Generated.lean
 python3 scripts/gen-term-order.py       # regenerate the generated part of TelosProofs/Core/TermOrder.lean
-python3 scripts/gen-options.py --cvc5-src ~/cvc5   # regenerate Telos/Frontend/Cvc5Options.lean (cvc5's options) from a cvc5 checkout
+python3 scripts/gen-options.py --cvc5-src ~/cvc5   # regenerate Telos/Frontend/Cvc5OptionsGen.lean (cvc5's options) from a cvc5 checkout
 python3 scripts/gen-smt-ops.py          # regenerate Telos/Frontend/SmtOpsGen.lean (the SMT-LIB symbols of CPC) from Logos's parser
 scripts/reader-check.sh [FILE...]        # telos's reader of terms against Logos's parser (test/ by default)
 lake build telos-fuzz && python3 scripts/fuzz.py --cvc5 PATH   # compare the rewriter with cvc5

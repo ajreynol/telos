@@ -1,18 +1,18 @@
-import TelosProofs.Core.Semantic
+import TelosProofs.Core.Step.Semantic
 import TelosProofs.Core.DistinctCong
-import TelosProofs.Core.Tri
-import Telos.Core.Semantic
+import TelosProofs.Core.Step.Tri
+import Telos.Core.Step.Semantic
 
 /-!
 # `absorb` and `distinctElim` are equivalences
 
 The semantic steps that stand for CPC's `absorb` and `distinct_elim`
-(`Telos/Core/Semantic.lean`):
+(`Telos/Core/Step/Semantic.lean`):
 
 * `absorb`: a conjunction (with `andShapeOk`) with the conjunct `false` is
   `Bool` and true iff each of its conjuncts is (`conjuncts_sem`), so it is
   `false` in every model, as `false` is (its disjunction case,
-  `SemProc.absorb_or_equiv`, is in `Learn.lean`);
+  `SemProc.absorb_or_equiv`, is in `Core/Step/Learn.lean`);
 * `distinctElim`: Logos translates `(distinct x₁ … xₙ)` as the disequalities
   `(not (= xᵢ xⱼ))`, `i < j`, nested as `(and (pairs x₁ rest) (distinct rest))`
   (`__eo_to_smt_distinct`), and `blastDistinct` gives the same disequalities

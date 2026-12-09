@@ -1,6 +1,6 @@
 import TelosProofs.Core.Template
 import TelosProofs.Core.Theory.Strings.LenConcat
-import Telos.Core.Static
+import Telos.Core.Step.Static
 
 /-!
 # Inclusions of regular expressions are CPC steps

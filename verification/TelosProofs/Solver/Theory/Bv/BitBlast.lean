@@ -1,4 +1,4 @@
-import TelosProofs.Core.Semantic
+import TelosProofs.Core.Step.Semantic
 import Telos.Solver.Theory.Bv.BitBlast
 import Lean.Data.RArray
 

@@ -5,7 +5,7 @@ import Telos.Core.Theory.Strings.LenConcat
 import Telos.Core.Theory.Booleans.DeMorgan
 import Telos.Core.Theory.Datatypes.DtTester
 import Telos.Core.Theory.Strings.ReIncl
-import Telos.Core.EvalConst
+import Telos.Core.Native.EvalConst
 import Telos.Core.Theory.Arith.ArithRed
 import Telos.Core.Theory.Bv.BvConvert
 
@@ -19,12 +19,12 @@ A `Certified.static p` step rewrites `n` to `m` without running Logos's checker.
   it (or builds it by construction) before taking the step;
 * `p.cmds n m` is the CPC command list the step stands for. It is not run; proof
   output prints it;
-* `verification/TelosProofs/Core/Static.lean` proves
+* `verification/TelosProofs/Core/Step/Static.lean` proves
   `p.Ok n m → ProvesEq (p.cmds n m) n m` (`StaticProc.provesEq`), so
   `Certified.equiv` covers the step, and the printed commands are accepted.
 
 To add a procedure: a constructor here with its `Ok` and `cmds` cases, its code
-in a module below `Telos.Core.Certified` (as `Telos/Core/Theory/Arith/PolyNorm.lean`),
+in a module below `Telos.Core.Step.Certified` (as `Telos/Core/Theory/Arith/PolyNorm.lean`),
 and its case of `StaticProc.provesEq`. Nothing else changes: the driver, the
 proof printer and `Certified.equiv` handle every procedure alike.
 -/
@@ -62,7 +62,7 @@ inductive StaticProc where
   (`Telos/Core/Theory/Strings/ReIncl.lean`). -/
   | reIncl (inter : Bool) (r s : Node)
   /-- An operator over constants `n` to its value `m`, by `evaluate`
-  (`Telos/Core/EvalConst.lean`). -/
+  (`Telos/Core/Native/EvalConst.lean`). -/
   | evalConst
   /-- A term `n` to its purification skolem `m = (@purify n)`, by
   `skolem_intro` (`(= (@purify n) n)`) and `symm`. -/

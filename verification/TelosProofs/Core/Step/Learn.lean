@@ -1,5 +1,5 @@
-import TelosProofs.Core.Tri
-import Telos.Core.Learn
+import TelosProofs.Core.Step.Tri
+import Telos.Core.Step.Learn
 import TelosProofs.Core.Theory.Strings.StrSplit
 import TelosProofs.Core.Theory.Strings.Entail
 import TelosProofs.Core.Theory.Builtin.DistinctElim
@@ -9,7 +9,7 @@ import TelosProofs.Core.Theory.Bv.BvScaleSolve
 /-!
 # Learned literals are implied
 
-`SemProc.learn` (`Telos/Core/Learn.lean`): under `LearnPlan.Ok n m`, `n` is
+`SemProc.learn` (`Telos/Core/Step/Learn.lean`): under `LearnPlan.Ok n m`, `n` is
 equivalent to `m`, the conjunction `n` with the learned literals added
 (`learn_equiv`), or `false` after a conflict (`conflict_equiv`). With the case of `reorg` (`Semantic.lean`), this gives
 `SemProc.equiv`.

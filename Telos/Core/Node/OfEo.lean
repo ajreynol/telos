@@ -11,7 +11,7 @@ CPC rule's conclusion back as a node.
 
 It is **not** part of the specification and needs no proof. Every use is checked:
 a rewrite step only accepts `m := ofEo r` after checking that `m.toEo = r`
-(`Telos/Core/Certified.lean`). So a gap here (a term it cannot read back)
+(`Telos/Core/Step/Certified.lean`). So a gap here (a term it cannot read back)
 only means that a rewrite does not apply.
 
 Variables are read back as the matching variable of the node being rewritten,

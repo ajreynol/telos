@@ -110,7 +110,7 @@ CASES="""  | .UConst s T, M, h => by
     rw [pushB_set bs M hb]; exact eval_setConst hf x _ h.2
 """+"\n".join(CC)
 
-(ROOT / 'verification/TelosProofs/Solver/Extend.lean').write_text('''import Telos.Core.Certified
+(ROOT / 'verification/TelosProofs/Solver/Extend.lean').write_text('''import Telos.Core.Step.Certified
 import TelosProofs.Core.LogosFacts
 
 /-!

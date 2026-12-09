@@ -1,6 +1,6 @@
 import Telos.Rewriter.Rules.Pattern
 import Telos.Core.Proof.Emit
-import Telos.Core.NativeEval
+import Telos.Core.Native.Eval
 
 /-!
 # Matching rule patterns

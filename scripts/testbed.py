@@ -29,7 +29,7 @@ Each `; COMMAND-LINE:` of a regression is a run of its own (as cvc5's
 `run_regression.py`), with the same options for cvc5 and telos; an entry is the
 file, followed by its options if it has any. cvc5 runs in safe mode with them
 (an entry whose options safe mode refuses is left out), and so does telos,
-which accepts cvc5's safe-mode options (`Telos/Frontend/Cvc5Opts.lean`) and
+which accepts cvc5's safe-mode options (`Telos/Frontend/Cvc5Options.lean`) and
 refuses one it does not implement (`unsupported/option`). Each line has the
 options, the expected answer, and cvc5's answer and time.
 

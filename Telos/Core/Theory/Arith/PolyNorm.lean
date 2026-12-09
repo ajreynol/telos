@@ -5,7 +5,7 @@ import Telos.Core.Node.Order
 import Telos.Core.Node.NodeOrder
 import Telos.Core.Node.DecEq
 import Telos.Core.Profile
-import Telos.Core.NativeArithmetic
+import Telos.Core.Native.Arithmetic
 
 /-!
 # Polynomial normal forms of arithmetic terms
@@ -18,7 +18,7 @@ This code is not trusted, and its results need no run-time check:
 `verification/TelosProofs/Core/ArithNorm.lean` proves that `arithNorm n` has the
 same polynomial value as `n`, so that CPC's `arith_poly_norm` accepts
 `(= n (arithNorm n))` (given the conditions of `ArithNormOk`). It stays below
-`Telos.Core.Certified` so that certified rewrites can name it.
+`Telos.Core.Step.Certified` so that certified rewrites can name it.
 -/
 
 open Eo Smtm

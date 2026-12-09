@@ -1,7 +1,7 @@
 import Std.Data.HashMap
 import Std.Data.HashSet
 import Telos.Core.Node.Key
-import Telos.Core.Certified
+import Telos.Core.Step.Certified
 import Telos.Solver.Theory.Uf.EqProof
 
 /-!

@@ -1,4 +1,4 @@
-import Telos.Core.Certified
+import Telos.Core.Step.Certified
 import TelosProofs.Core.LogosFacts
 import TelosProofs.Core.DistinctCong
 

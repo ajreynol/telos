@@ -162,7 +162,7 @@ def applyCvc5Options (cli : Array Cvc5Opt.Setting) (sc : Script) (o : Options) :
                   dumpProofs := a.dumpProofs.getD o.dumpProofs }
 
 def main (args : List String) : IO UInt32 := do
-  -- cvc5's options (`Cvc5Opts.lean`), then telos's own
+  -- cvc5's options (`Cvc5Options.lean`), then telos's own
   let (cvc5Opts, args) ← match Cvc5Opt.parseCli args with
     | .ok r => pure r
     | .error e => IO.eprintln s!"telos: option: {e}"; return 2

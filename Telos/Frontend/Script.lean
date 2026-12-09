@@ -111,7 +111,7 @@ structure Script where
   produceModels : Bool := false
   /-- `(set-option :produce-proofs true)`. -/
   produceProofs : Bool := false
-  /-- Every `(set-option :key value)`, in order (`Cvc5Opts.lean` checks and
+  /-- Every `(set-option :key value)`, in order (`Cvc5Options.lean` checks and
   applies them with the command line's). -/
   options : Array (String × String) := #[]
 

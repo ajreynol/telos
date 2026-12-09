@@ -1,15 +1,15 @@
 import TelosProofs.Core.Congruence
-import TelosProofs.Core.Static
-import TelosProofs.Core.Semantic
+import TelosProofs.Core.Step.Static
+import TelosProofs.Core.Step.Semantic
 import TelosProofs.Core.ChildTyping
-import TelosProofs.Core.Tri
-import TelosProofs.Core.Learn
+import TelosProofs.Core.Step.Tri
+import TelosProofs.Core.Step.Learn
 import TelosProofs.Core.PremStep
 
 /-!
 # Certified steps are equivalences
 
-`Certified n m` (`Telos/Core/Certified.lean`) chains CPC command lists, each
+`Certified n m` (`Telos/Core/Step/Certified.lean`) chains CPC command lists, each
 accepted by Logos's checker from the empty state with last proven fact `(= n m)`.
 Logos proves that such a fact is well typed and true in every well-formed model
 (`proven_from_empty_valid`, from its checker soundness proof for every CPC rule).

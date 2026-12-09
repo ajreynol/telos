@@ -1827,7 +1827,7 @@ The translation of a component skolem is exponential as a tree (its `i`-th
 component nests `str.substr` and `str.indexof_re_split` `i` times), and Logos
 types it without sharing: `termTyF` (`Telos/Core/Node/TermTyDefs.lean`, proven
 `termTyF_eq`) types it from the string and the regular expression, and the
-translation's side conditions (`Telos/Core/FastTranslation.lean`) and nils
+translation's side conditions (`Telos/Core/Check/FastTranslation.lean`) and nils
 (`Node.toEoF` and the other `@[csimp]` copies in `SmtTypeFast.lean`) use it.
 On the 35 regular expression benchmarks of the SMT-LIB sample that telos
 answered `unknown`, 21 are now answered as cvc5 does, all certified.

@@ -73,7 +73,7 @@ Five layers, from the bottom:
 | Layer | Where | Trusted? | Proof cost per rule |
 |---|---|---|---|
 | `Node` and its semantics (`toEo`) | `Telos/Core/Node/` | specification | — |
-| Certified rule step | `Telos/Core/Certified.lean` | verified once | none |
+| Certified rule step | `Telos/Core/Step/Certified.lean` | verified once | none |
 | Rule database | `Telos/Rewriter/Rules/` (generated) | untrusted | none |
 | Theory strategies | `Telos/Rewriter/Theory/` (hand-written) | untrusted | none |
 | Driver (`rewriteWith`) | `Telos/Rewriter/` | verified once | none |
@@ -166,7 +166,7 @@ incomplete.
   Logos evaluates `=` to a Boolean even on ill-typed arguments, so without it
   two ill-typed nodes would be "equivalent".
 
-### Certified rule steps (`Telos/Core/Certified.lean`)
+### Certified rule steps (`Telos/Core/Step/Certified.lean`)
 
 A rule step rewrites a node `n` to `m` by one CPC rule. Logos compiles every
 CPC rule into Lean (`Cpc/Logos.lean`). `__eo_prog_ite_true_cond x y` computes
@@ -226,7 +226,7 @@ checked at run time, and are justified by `Node.Equiv.congr` and
 `Node.Equiv.congr_binder`.
 
 `ProvesEq` is decidable, and is decided by running Logos's checker. In
-`verification/` (`TelosProofs/Core/Certified.lean`):
+`verification/` (`TelosProofs/Core/Step/Certified.lean`):
 
 ```lean
 theorem Certified.equiv : Certified n m → n.WellTyped → n.Equiv m
@@ -406,15 +406,15 @@ theorem Telos.rewrite_correct (t : Node) (h : t.WellTyped) : t.Equiv (rewrite t)
   spines, so there is one case per `AppShape` and new kinds need no new proof.
 - `LogosFacts.lean`: the class `LogosFacts`, the Logos theorems telos uses,
   restated over Logos's definitions.
-- `Semantic.lean`, `Learn.lean`: `SemProc.equiv`, the semantic steps
+- `Step/Semantic.lean`, `Step/Learn.lean`: `SemProc.equiv`, the semantic steps
   (`reorg`, conjuncts reorganized; `learn`, literals learned by Boolean
   propagation added, from the replayed trace of the propagator).
 - `ChildTyping.lean`: `children_wellTyped`, the children of a well-typed
   application are well typed, for the operators of `Op.childrenTypedOfParent`.
-- `Tri.lean`: `tri_equiv`, triangular substitution steps on a conjunction, with
+- `Step/Tri.lean`: `tri_equiv`, triangular substitution steps on a conjunction, with
   congruence under a condition for quantifiers, in their body (`QuantCong.lean`),
   and for `distinct` (`DistinctCong.lean`).
-- `Certified.lean`: `Certified.equiv`, from Logos's checker soundness and the
+- `Step/Certified.lean`: `Certified.equiv`, from Logos's checker soundness and the
   above.
 - `Driver.lean`: `rewriteWith_sound`, for any theory rewriters: the driver's
   result is certified, so this is an instance of `Certified.equiv`.
@@ -933,8 +933,8 @@ The uses at run time now, to replace:
    program-equals-template lemmas for hot rules; normalizers (first
    `arith_poly_norm`) proven to produce steps the checker accepts, so that
    their steps need no run-time check.
-   - Static steps share one interface, `StaticProc` (`Telos/Core/Static.lean`,
-     `Certified.static`, `TelosProofs/Core/Static.lean`); `docs/theory-rewriters.md`
+   - Static steps share one interface, `StaticProc` (`Telos/Core/Step/Static.lean`,
+     `Certified.static`, `TelosProofs/Core/Step/Static.lean`); `docs/theory-rewriters.md`
      says how to add one.
    - Static `arith_poly_norm`: done. `normalizeTerm` rewrites `n` to
      `arithNorm n` (`Telos/Core/Theory/Arith/PolyNorm.lean`) by `StaticProc.arithNorm`,

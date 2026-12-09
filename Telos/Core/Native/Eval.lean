@@ -1,4 +1,4 @@
-import Telos.Core.NativeArithmeticGen
+import Telos.Core.Native.ArithmeticGen
 import Telos.Core.Node.TermMemo
 
 /-! Evaluate common CPC operations with one cache for their shared arguments. -/

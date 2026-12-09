@@ -7,7 +7,7 @@ import Telos.Core.Node.SmtTypeFast
 `str-len-concat-rec` takes `(str.len (str.++ a b c …))` to
 `(+ (str.len a) (str.len (str.++ b c …)))`. The RARE matcher binds its list
 variable to a list term, so it is not a template rule (`TRule`), and the step is
-its own static procedure, `StaticProc.lenConcat` (`Telos/Core/Static.lean`), for
+its own static procedure, `StaticProc.lenConcat` (`Telos/Core/Step/Static.lean`), for
 strings; `verification/TelosProofs/Core/Theory/Strings/LenConcat.lean` proves that Logos accepts
 it.
 -/

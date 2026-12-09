@@ -1,5 +1,5 @@
-import Telos.Core.TemplateRules
-import Telos.Core.FastTranslation
+import Telos.Core.Template.Rules
+import Telos.Core.Check.FastTranslation
 
 /-!
 # Template rules
@@ -7,14 +7,14 @@ import Telos.Core.FastTranslation
 A template rule is a RARE rule whose Logos program builds its conclusion
 `(= lhs rhs)` from its arguments, with no condition: `bool-double-not-elim`
 takes `x` to `(= (not (not x)) x)`. Its two sides are patterns over the
-arguments (`TRule.lhsPat`, `TRule.rhsPat`, `Telos/Core/TPat.lean`), which telos
+arguments (`TRule.lhsPat`, `TRule.rhsPat`, `Telos/Core/Template/Pattern.lean`), which telos
 builds as nodes, so a step by such a rule needs no run of Logos's checker:
-`StaticProc.template` (`Telos/Core/Static.lean`) takes it under the side
+`StaticProc.template` (`Telos/Core/Step/Static.lean`) takes it under the side
 condition `TRule.Ok`, decided without translating to Logos, and
 `verification/TelosProofs/Core/Template.lean` proves the step is accepted.
 
 The rules are generated from the rule specs by `scripts/gen-templates.py`
-(`Telos/Core/TemplateRules.lean`), with a proof for each that its program
+(`Telos/Core/Template/Rules.lean`), with a proof for each that its program
 builds the equation of its patterns.
 
 A rule over sequences whose program takes the type `(Seq T)` as an argument is

@@ -5,7 +5,7 @@ import TelosProofs.Core.Theory.Strings.LenConcat
 import TelosProofs.Core.Theory.Booleans.DeMorgan
 import TelosProofs.Core.Theory.Datatypes.DtTester
 import TelosProofs.Core.Theory.Strings.ReIncl
-import TelosProofs.Core.EvalConst
+import TelosProofs.Core.Native.EvalConst
 import TelosProofs.Core.Theory.Arith.ArithRed
 import TelosProofs.Core.Theory.Bv.BvConvert
 
@@ -13,7 +13,7 @@ import TelosProofs.Core.Theory.Bv.BvConvert
 # Statically justified steps are CPC steps
 
 `StaticProc.provesEq`: under its side condition, the commands a static step
-stands for are accepted by Logos's checker (`Telos/Core/Static.lean`). One
+stands for are accepted by Logos's checker (`Telos/Core/Step/Static.lean`). One
 case per procedure; `Certified.equiv` uses it for every `Certified.static` step.
 -/
 

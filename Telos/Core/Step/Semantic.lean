@@ -1,6 +1,6 @@
 import Std.Data.HashSet
 import Telos.Core.Node.Key
-import Telos.Core.Learn
+import Telos.Core.Step.Learn
 import Telos.Core.Theory.Strings.StrSplit
 import Telos.Core.Theory.Strings.Entail
 import Telos.Core.Theory.Builtin.DistinctElim
@@ -17,7 +17,7 @@ Logos's checker. `p : SemProc` names the procedure, and:
   `p.check n m`, in linear time (`SemProc.check_ok`): hash sets of nodes, which
   hash and compare in constant time on shared subterms, so nothing is traversed
   as a tree;
-* `verification/TelosProofs/Core/Semantic.lean` proves
+* `verification/TelosProofs/Core/Step/Semantic.lean` proves
   `p.Ok n m → n.WellTyped → n.Equiv m` (`SemProc.equiv`) once, from Logos's
   semantics, so `Certified.equiv` covers the step.
 
@@ -29,7 +29,7 @@ Procedures:
 * `reorg`: two conjunctions with the same conjuncts, up to nesting, `true` and
   repetition (splitting the pipeline's conjuncts, adding `true` for lemmas);
 * `learn`: a conjunction with literals added, learned by Boolean propagation
-  (`Telos/Core/Learn.lean`), or `false` if propagation finds a conflict;
+  (`Telos/Core/Step/Learn.lean`), or `false` if propagation finds a conflict;
 * `strSplit`: an equality of concatenations of strings split into those of
   prefixes of equal lengths and of the suffixes (`Telos/Core/Theory/Strings/StrSplit.lean`);
 * `entail`: `(>= t 0)` to `true`, for a sum or product of non-negative integer
@@ -86,7 +86,7 @@ end Node
 inductive SemProc where
   /-- Same conjuncts, up to nesting, `true` and repetition. -/
   | reorg
-  /-- Literals learned by Boolean propagation, added (`Telos/Core/Learn.lean`). -/
+  /-- Literals learned by Boolean propagation, added (`Telos/Core/Step/Learn.lean`). -/
   | learn (L : LearnPlan)
   /-- An equality of concatenations split after `i` and `j` components
   (`Telos/Core/Theory/Strings/StrSplit.lean`). -/

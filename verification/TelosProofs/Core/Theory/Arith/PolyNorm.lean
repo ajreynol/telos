@@ -5,7 +5,7 @@ import Mathlib.Tactic.LinearCombination
 import Cpc.Logos
 import Cpc.SmtTranslate
 import Telos.Core.Theory.Arith.PolyNorm
-import Telos.Core.Certified
+import Telos.Core.Step.Certified
 import TelosProofs.Core.TermOrder
 
 /-!

@@ -5,7 +5,7 @@ import Telos.Core.Node.Node
 
 cvc5's `ArithEntail::checkSimple` (`arith-string-pred-entail`): `(>= t 0)` is
 `true` when `t` is a sum or product of non-negative constants and string
-lengths. `SemProc.entail` (`Telos/Core/Semantic.lean`) takes the step for an
+lengths. `SemProc.entail` (`Telos/Core/Step/Semantic.lean`) takes the step for an
 integer `t` (`ok`) without Logos's checker:
 `verification/TelosProofs/Core/Theory/Strings/Entail.lean` proves that such a `t` has a
 non-negative value in every model. The step is printed as CPC's

@@ -1,6 +1,6 @@
-import Telos.Core.CheckType
-import Telos.Core.NativeAndElim
-import Telos.Core.NativeRules
+import Telos.Core.Check.CheckType
+import Telos.Core.Native.AndElim
+import Telos.Core.Native.Rules
 
 /-! Run Logos's commands with shared caches for types and conjunction views. -/
 

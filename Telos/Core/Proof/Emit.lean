@@ -1,5 +1,5 @@
 import Init.Data.Array.BinSearch
-import Telos.Core.Certified
+import Telos.Core.Step.Certified
 import Telos.Core.RuleNames
 import Telos.Core.Proof.Eunoia
 import Telos.Core.Profile

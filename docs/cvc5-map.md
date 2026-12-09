@@ -46,6 +46,7 @@ classes. Each module imports the one before it:
 | `uf/theory_uf.cpp` | `Uf/TheoryUf.lean` |
 | `uf/cardinality_extension.cpp` | `Uf/CardinalityExtension.lean` |
 | `bv/bitblast/` (incremental, over one AIG) | `Bv/BitBlast.lean` |
+| `bv/bitblast/bitblast_proof_generator.cpp` (at proof export) | `Bv/BitBlastProof.lean` |
 | `arith/delta_rational.h` | `Arith/DeltaRational.lean` |
 | `arith/linear/theory_arith_private.cpp` | `Arith/Linear/TheoryArithPrivate.lean`, `Arith/Linear/State.lean` |
 | `arith/linear/{constraint,partial_model,bound_counts}` | `Arith/Linear/Basic.lean` |
@@ -120,6 +121,16 @@ The SAT layer (`Prop/Minisat/`) imports nothing else of telos
   that it has no cvc5 counterpart;
 - a theory's folder imports, of the other theories, only `Uf/` (the equality
   engine) and the pairs the script lists.
+
+## telos's own layer (`Telos/Core/`)
+
+`Telos/Core/` is what telos adds to cvc5: terms and their translation to
+Logos's (`Node/`, cvc5's `src/expr/node.h` in part), the steps it certifies
+by Logos's checker (`Step/`: `Certified`, and the static, semantic,
+triangular and learned steps), fast native versions of Logos's programs,
+proven equal to them (`Native/`), the template rules (`Template.lean`,
+`Template/`), running Logos's checker fast (`Check/`), proof output
+(`Proof/`), and the helpers of one theory that the steps share (`Theory/`).
 
 ## Rewriting (`Telos/Rewriter/`)
 

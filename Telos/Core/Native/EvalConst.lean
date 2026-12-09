@@ -7,8 +7,8 @@ import Telos.Core.Node.SmtTypeFast
 The `evaluate` rule takes a term to its value, computed by Logos's program
 `__run_evaluate`. Most of telos's uses of it are one operator applied to
 constants, such as `(str.len "abc")` or `(+ 1 2)`. `value` computes those
-natively, and `StaticProc.evalConst` (`Telos/Core/Static.lean`) takes the step
-without running Logos's checker: `verification/TelosProofs/Core/EvalConst.lean`
+natively, and `StaticProc.evalConst` (`Telos/Core/Step/Static.lean`) takes the step
+without running Logos's checker: `verification/TelosProofs/Core/Native/EvalConst.lean`
 proves that `__run_evaluate` returns the translation of `value n`. Other terms
 are evaluated by running the checker (`byEvaluate`).
 

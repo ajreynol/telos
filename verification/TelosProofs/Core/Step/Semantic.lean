@@ -1,11 +1,11 @@
 import TelosProofs.Core.Equiv
-import Telos.Core.Semantic
+import Telos.Core.Step.Semantic
 
 /-!
 # Semantically justified steps are equivalences
 
 Under its side condition, a `Certified.semantic` step relates equivalent nodes
-(`Telos/Core/Semantic.lean`). This file proves the case of `reorg`
+(`Telos/Core/Step/Semantic.lean`). This file proves the case of `reorg`
 (`SemProc.reorg_equiv`); `Learn.lean` proves that of `learn` and puts them
 together (`SemProc.equiv`).
 

@@ -4,7 +4,7 @@ import Telos.Core.Node.Key
 /-!
 # Learned literals
 
-The side condition of `SemProc.learn` (`Telos/Core/Semantic.lean`): the
+The side condition of `SemProc.learn` (`Telos/Core/Step/Semantic.lean`): the
 conjunction `m` is the conjunction `n` with literals added, each learned by
 Boolean propagation from the conjuncts of `n` (the circuit propagator of
 non-clausal simplification, `Telos/Preprocess/CircuitPure.lean`).
@@ -18,7 +18,7 @@ reason, and is checked against the values of the earlier items (`Assign`):
 * `bwd p`: the node is a child of the node of the item `p`, and giving it the
   other value would make that node's three-valued value the opposite of its own.
 
-So in a model of `n`, every item holds (`verification/TelosProofs/Core/Learn.lean`).
+So in a model of `n`, every item holds (`verification/TelosProofs/Core/Step/Learn.lean`).
 If the last item gives its node the value opposite to the one it has (a
 **conflict**), `n` has no model, and `m` may be `false`.
 For the values to be Booleans, the nodes must be well typed; the **skeleton**

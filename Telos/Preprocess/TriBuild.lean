@@ -1,11 +1,11 @@
 import Std.Data.HashMap
-import Telos.Core.Certified
+import Telos.Core.Step.Certified
 import Telos.Rewriter.Rewrite
 
 /-!
 # Building triangular substitution steps
 
-The data of a `Certified.tri` step (`Telos/Core/Tri.lean`), built by
+The data of a `Certified.tri` step (`Telos/Core/Step/Tri.lean`), built by
 non-clausal simplification: entries read off conjuncts of the result, the
 justifications of substitutions, the ground order of the conjuncts the entries
 come from, the certified rewrites, and the chain of each conjunct.

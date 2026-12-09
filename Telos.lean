@@ -12,9 +12,9 @@ import Telos.Core.Node.SmtTypeFast
 import Telos.Core.Node.OfEo
 import Telos.Core.Node.FastType
 import Telos.Core.Template
-import Telos.Core.Static
-import Telos.Core.Semantic
-import Telos.Core.Certified
+import Telos.Core.Step.Static
+import Telos.Core.Step.Semantic
+import Telos.Core.Step.Certified
 import Telos.Rewriter.Rewriter
 import Telos.Rewriter.Rules.Rules
 import Telos.Rewriter.Theory.Common
@@ -71,5 +71,5 @@ import Telos.Frontend.Replay
 import Telos.Frontend.ModelPrint
 import Telos.Frontend.FullProof
 import Telos.Frontend.Run
+import Telos.Frontend.Cvc5OptionsGen
 import Telos.Frontend.Cvc5Options
-import Telos.Frontend.Cvc5Opts

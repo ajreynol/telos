@@ -1,4 +1,4 @@
-import Telos.Core.Certified
+import Telos.Core.Step.Certified
 
 /-!
 # Rule patterns
@@ -8,7 +8,7 @@ pattern of its left-hand side, which pattern variables are the rule's `:args`,
 and the terms its premises evaluate. The table of all of them is generated from
 the Eunoia signature (`Telos/Rewriter/Rules/Generated.lean`, by `scripts/gen-rules.py`).
 
-Logos's checker validates each step (`Telos/Core/Certified.lean`). A spec may
+Logos's checker validates each step (`Telos/Core/Step/Certified.lean`). A spec may
 also describe the right-hand side, so that the result need not be read back from
 the term Logos's program computes; where it does not, or where that is another
 term, the result is read back. So the specs, the generator and the matcher (`Telos/Rewriter/Rules/Match.lean`) are

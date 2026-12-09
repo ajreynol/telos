@@ -5,7 +5,7 @@ import Cpc.Logos
 /-!
 # Triangular substitution steps
 
-The data and side conditions of `Certified.tri` (`Telos/Core/Certified.lean`),
+The data and side conditions of `Certified.tri` (`Telos/Core/Step/Certified.lean`),
 the step of non-clausal simplification that substitutes the sides of equations
 in the conjuncts of a conjunction.
 
@@ -16,7 +16,7 @@ substitution justified by the **entries**: equations `l ↦ r` read off conjunct
 `(not l)` for `l ↦ false`). Because an entry used for `cᵢ` comes from a later
 conjunct of the result, `n` holds in a model iff `k` does: by induction from the
 last conjunct down, each `dⱼ` with `j > i` holds, so the entries for `cᵢ` hold,
-so `cᵢ` and `dᵢ` are equal (`verification/TelosProofs/Core/Tri.lean`).
+so `cᵢ` and `dᵢ` are equal (`verification/TelosProofs/Core/Step/Tri.lean`).
 
 The certificate shares substitutions and ground checks across the term DAG.
 Substitutions are given as an array of **justifications** (`Just`), each a pair

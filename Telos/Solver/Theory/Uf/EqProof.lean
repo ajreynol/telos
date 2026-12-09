@@ -1,7 +1,7 @@
-import Telos.Core.Tri
+import Telos.Core.Step.Tri
 import Telos.Core.Node.DecEq
 import Telos.Core.Node.OfEo
-import Telos.Core.Certified
+import Telos.Core.Step.Certified
 import Telos.Rewriter.Rewrite
 
 /-!

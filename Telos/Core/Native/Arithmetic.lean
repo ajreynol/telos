@@ -1,4 +1,4 @@
-import Telos.Core.NativeArithmeticGen
+import Telos.Core.Native.ArithmeticGen
 
 /-! Equivalence of the executable arithmetic rules and the CPC specification. -/
 

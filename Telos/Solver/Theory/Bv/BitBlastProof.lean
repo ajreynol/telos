@@ -7,6 +7,10 @@ import Telos.Solver.Theory.Bv.BitBlast
 CPC's word rules prescribe a particular expansion into low-to-high Boolean
 bits. Reconstruct those steps during export. The full proof connects the
 result to the solver's AIG using a propositional refutation.
+
+cvc5 proves its bit-blasting as it goes (`BitblastProofGenerator`,
+`src/theory/bv/bitblast/bitblast_proof_generator.cpp`); telos bit-blasts to an
+AIG without proofs, and builds them at export, from the words of the atoms.
 -/
 
 open Eo

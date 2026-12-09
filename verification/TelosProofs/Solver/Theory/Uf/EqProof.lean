@@ -1,4 +1,4 @@
-import TelosProofs.Core.Learn
+import TelosProofs.Core.Step.Learn
 import TelosProofs.Rewriter.Rewriter
 import Telos.Solver.Theory.Uf.EqProof
 

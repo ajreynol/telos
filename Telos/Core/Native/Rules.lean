@@ -1,8 +1,8 @@
 import Telos.Core.Node.TermEq
-import Telos.Core.NativeArithmetic
-import Telos.Core.NativeEval
-import Telos.Core.NativeQuantifiers
-import Telos.Core.NativeStrings
+import Telos.Core.Native.Arithmetic
+import Telos.Core.Native.Eval
+import Telos.Core.Native.Quantifiers
+import Telos.Core.Native.Strings
 import Cpc.Logos
 
 /-!

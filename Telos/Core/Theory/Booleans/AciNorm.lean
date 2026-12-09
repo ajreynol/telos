@@ -11,7 +11,7 @@ to associativity, commutativity, idempotence and the unit. For `and` and `or`,
 telos decides a condition that implies it on its own nodes, without
 translating them: the two have the same leaves (`Aci.leaves`: the operands,
 flattened, without the unit), as sets. The step is then `StaticProc.aci`
-(`Telos/Core/Static.lean`), and `verification/TelosProofs/Core/Theory/Booleans/AciNorm.lean`
+(`Telos/Core/Step/Static.lean`), and `verification/TelosProofs/Core/Theory/Booleans/AciNorm.lean`
 proves that Logos accepts the command.
 -/
 

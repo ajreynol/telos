@@ -10,7 +10,7 @@ expression includes another by `$str_re_includes`, a search over the components
 of the two, which is exponential for Logos: a pair is searched each time it is
 reached. `ReIncl.rec` is the same search with a cache of the pairs decided, as
 cvc5's `RegExpEntail::regExpIncludes` has. The step is then `StaticProc.reIncl`
-(`Telos/Core/Static.lean`), and `verification/TelosProofs/Core/Theory/Strings/ReIncl.lean`
+(`Telos/Core/Step/Static.lean`), and `verification/TelosProofs/Core/Theory/Strings/ReIncl.lean`
 proves that a result `some b` is the value Logos computes.
 
 The terms searched are flattened (`$re_flatten`), and the leaves (a constant

@@ -2,13 +2,13 @@ import Telos.Core.Node.OfEo
 import Telos.Core.Node.DecEq
 import Telos.Core.Node.TermEq
 import Cpc.TranslationChecks
-import Telos.Core.FastTranslation
-import Telos.Core.FastCheck
+import Telos.Core.Check.FastTranslation
+import Telos.Core.Check.FastCheck
 import Telos.Core.RuleNames
 import Telos.Core.Profile
-import Telos.Core.Static
-import Telos.Core.Semantic
-import Telos.Core.Tri
+import Telos.Core.Step.Static
+import Telos.Core.Step.Semantic
+import Telos.Core.Step.Tri
 
 /-!
 # Certified rewrite steps
@@ -21,7 +21,7 @@ steps.
 The certificate is checked by running Logos's own checker
 (`__eo_invoke_cmd_list`), which Logos proves sound for every CPC rule. So
 `Certified n m` implies that `n` and `m` are equivalent
-(`Certified.equiv`, `verification/TelosProofs/Core/Certified.lean`), with no proof per
+(`Certified.equiv`, `verification/TelosProofs/Core/Step/Certified.lean`), with no proof per
 rule. Code that produces certified results, such as the theory rewriters, needs
 no proof at all.
 
@@ -73,13 +73,13 @@ inductive Certified : Node → Node → Type
       Certified (.app op ds) m → Certified (.app op cs) m
   /-- A statically justified step: `p.Ok n k` holds, and the CPC commands
   `p.cmds n k` are accepted by Logos's checker by a theorem
-  (`StaticProc.provesEq`), so they are not run (`Telos/Core/Static.lean`). -/
+  (`StaticProc.provesEq`), so they are not run (`Telos/Core/Step/Static.lean`). -/
   | static {n k m : Node} (p : StaticProc) : p.Ok n k → Certified k m → Certified n m
   /-- A semantically justified step: `p.Ok n k` holds, which implies that `n`
   and `k` are equivalent by a theorem (`SemProc.equiv`,
-  `Telos/Core/Semantic.lean`); no CPC proof is run, nor printed. -/
+  `Telos/Core/Step/Semantic.lean`); no CPC proof is run, nor printed. -/
   | semantic {n k m : Node} (p : SemProc) : p.Ok n k → Certified k m → Certified n m
-  /-- A triangular substitution step on a conjunction (`Telos/Core/Tri.lean`):
+  /-- A triangular substitution step on a conjunction (`Telos/Core/Step/Tri.lean`):
   `P.Ok n k` holds, with the certified rewrites its chains use. -/
   | tri {n k m : Node} (P : TriPlan) : P.Ok n k = true →
       ((r : Nat) → (hr : r < P.rws.size) → Certified P.rws[r].1 P.rws[r].2) →
