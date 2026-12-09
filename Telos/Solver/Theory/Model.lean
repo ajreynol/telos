@@ -891,6 +891,21 @@ def buildModelWithValues (ee : Uf.EE.EqualityEngine) (vals : Std.HashMap Nat MVa
         | some v => b := setConst name T v b
         | none => rest := rest ++ [(x, t)]
     pending := rest
+  -- A purification skolem of a slice of `x` (`@purify ((_ extract hi lo) x)`,
+  -- from a solved BV slice) evaluates as that slice of `x`. So `x`'s definition
+  -- can't be evaluated before `x` has a value, and the default would lose the
+  -- bit-blaster's value of the skolem. Seed `x` with those values instead.
+  -- Evaluating the definition below then gives `x` a value that agrees with them.
+  for (x, _) in pending do
+    let .var name T := x | continue
+    if (b.model.const name T).isSome then continue
+    let .BitVec w := tyS T | continue
+    let seed := bv.foldl (fun acc (t, v) => match t, v with
+      | .skolem .PURIFY #[.app (.indexed .BITVECTOR_EXTRACT #[_, lo]) #[y]], .bv _ n _ =>
+        if y == x then acc ||| (n <<< lo.toNat) else acc
+      | _, _ => acc) 0
+    if seed != 0 then
+      b := setConst name T (.bv w (seed % 2 ^ w) (Nat.mod_lt _ (Nat.two_pow_pos w))) b
   for x in syms do
     if let .var name T := x then
       if (b.model.const name T).isNone then
