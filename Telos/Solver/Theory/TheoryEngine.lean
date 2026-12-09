@@ -142,7 +142,7 @@ def check (e : Effort) (assignment : Array Minisat.LBool := #[]) : EngineM Unit 
     for i in [0:ee.nodes.size] do
       if !ee.isInternal[i]! then all := all.push ee.nodes[i]!
     let all' := all
-    quantRun (Quant.check .lastCall false all') flushLemmas assignment
+    quantRun (Quantifiers.check .lastCall false all') flushLemmas assignment
     flushLemmas
 
 /-- The explanation of a propagated literal (`TheoryEngine::getExplanation`,

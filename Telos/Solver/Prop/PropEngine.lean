@@ -802,14 +802,14 @@ def mbqiAssertions (q : Node) : List Node :=
   [(Preprocess.preprocessCert [q] {}).1]
 
 def mbqiSubsolve (q : Node) : Result :=
-  let (arith, bv) := Mbqi.groundTheories q
+  let (arith, bv) := Quantifiers.Mbqi.groundTheories q
   let logic := if bv then (if arith then "QF_BVLIRA" else "QF_BV") else "QF_LIRA"
   let theories := if bv then (enabledTheories logic).toOption.getD [] else [.THEORY_BOOL, .THEORY_ARITH]
   let c : Config := { theories, events := false, pureArith := !bv, pureBv := bv && !arith,
                       arith := arithOptionsOf logic, decision := decisionModeOf logic }
   runSat c (mbqiAssertions q)
 
-def checkMbqiQuery (q : Mbqi.Query) : Mbqi.Answer :=
+def checkMbqiQuery (q : Quantifiers.Mbqi.Query) : Quantifiers.Mbqi.Answer :=
   let r := mbqiSubsolve q.formula
   match r.answer with
   | .unsat => .valid
@@ -819,7 +819,7 @@ def checkMbqiQuery (q : Mbqi.Query) : Mbqi.Answer :=
     if !M.satisfies [q.formula] then return .unknown
     let some terms := q.vars.mapM (fun v => do
       let .var x T := v | none
-      Mbqi.scalarNode (← M.const x T)) | return .unknown
+      Quantifiers.Mbqi.scalarNode (← M.const x T)) | return .unknown
     return .instanceAt terms
   | .unknown => .unknown
 
@@ -829,6 +829,6 @@ def satisfiesMbqi (M : Model) (as : List Node) : Bool :=
   let input := Preprocess.inputNode as
   M.constsOk && M.tablesOk && input.andShapeOk && input.smtTypeF == .Bool &&
     input.conjuncts.all fun a => M.satisfies [a] ||
-    ((Mbqi.query M a).any fun q => (mbqiSubsolve q.formula).answer == .unsat)
+    ((Quantifiers.Mbqi.query M a).any fun q => (mbqiSubsolve q.formula).answer == .unsat)
 
 end Telos.Solver

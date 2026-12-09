@@ -18,7 +18,7 @@ the solver returns.
 
 open Eo Smtm SmtEval
 
-namespace Telos.Solver.Mbqi
+namespace Telos.Solver.Quantifiers.Mbqi
 
 set_option linter.unusedSimpArgs false
 
@@ -861,4 +861,4 @@ theorem satisfiesMbqi_sound [LogosFacts] {M : Model} {as : List Node} (h : satis
       have hu : (mbqiSubsolve q.formula).answer = .unsat := by simpa [hq] using hs
       exact query_sound hq hu hM
 
-end Telos.Solver.Mbqi
+end Telos.Solver.Quantifiers.Mbqi

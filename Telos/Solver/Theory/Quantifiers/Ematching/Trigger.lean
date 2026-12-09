@@ -23,7 +23,7 @@ terms are new nodes in cvc5, numbered in the order the substitution makes them
 (`Sel.ord`), and the nodes it makes after them.
 -/
 
-namespace Telos.Solver.Quant
+namespace Telos.Solver.Quantifiers
 
 /-- `TriggerTermInfo`: the variables of the formula in the term (a set), the
 polarity it is required to have (`1`, `-1`, `0` for none) and the term it is
@@ -731,4 +731,4 @@ def mkTriggerTerms (nodes : Array Node) (nvars : Nat) : SelM (Option (Array Node
     else k := k + 1
   return some (tr.map (nodes[·]!))
 
-end Telos.Solver.Quant
+end Telos.Solver.Quantifiers

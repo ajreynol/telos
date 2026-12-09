@@ -34,7 +34,7 @@ The equality engine is seen through `Ctx`: its terms, representatives,
 id), which orders the term index as cvc5's `std::map`s do.
 -/
 
-namespace Telos.Solver.Quant
+namespace Telos.Solver.Quantifiers
 
 /-- What the quantifiers engine sees of the rest of the engine. -/
 structure Ctx where
@@ -710,4 +710,4 @@ partial def evaluateTerm (n : Node) (subs : Subs) (subsRep : Bool) (reqHasTerm :
     return ret
   (go n reqHasTerm).run' {}
 
-end Telos.Solver.Quant
+end Telos.Solver.Quantifiers

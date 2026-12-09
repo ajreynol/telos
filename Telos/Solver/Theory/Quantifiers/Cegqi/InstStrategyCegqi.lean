@@ -30,7 +30,7 @@ has `(not G)`, which nothing resolves. An `unsat` rests on the instances
 (`instantiate`).
 -/
 
-namespace Telos.Solver.Quant
+namespace Telos.Solver.Quantifiers
 
 open _root_.Telos.Solver.Arith.Nl (MSum mkConstOf isRealTerm castToReal)
 open _root_.Telos.Solver.Arith (constVal?)
@@ -941,4 +941,4 @@ def cegqiCheck (rd : Round) : EM Round := do
     if rd.inConflict then break
   return rd
 
-end Telos.Solver.Quant
+end Telos.Solver.Quantifiers

@@ -15,7 +15,7 @@ namespace Telos.Solver
 /-- What the quantifiers engine sees of the rest: the equality engine (its
 terms, representatives, (dis)equalities and classes, in its order), cvc5's
 node order, the facts asserted to the theories, and the rewriter. -/
-def quantCtx (assignment : Array Minisat.LBool := #[]) (includeReps : Bool := true) : EngineM Quant.Ctx := do
+def quantCtx (assignment : Array Minisat.LBool := #[]) (includeReps : Bool := true) : EngineM Quantifiers.Ctx := do
   let s ← get
   let c ← read
   let ee := s.ee
@@ -63,9 +63,9 @@ def quantCtx (assignment : Array Minisat.LBool := #[]) (includeReps : Bool := tr
       (Arith.modelValues s.arith) s.asserted bv.get
     else none
   let mbqi := c.mbqi.bind fun solve => candidate.map fun candidate =>
-    fun q => match Mbqi.query candidate.get q with
+    fun q => match Quantifiers.Mbqi.query candidate.get q with
       | some query => solve query
-      | none => Mbqi.Answer.unknown
+      | none => Quantifiers.Mbqi.Answer.unknown
   let cegqi := c.satMode && c.cegqi.getD (c.mbqi.isNone &&
     (c.theories.contains .THEORY_ARITH || c.theories.contains .THEORY_DATATYPES ||
      c.theories.contains .THEORY_BV))
@@ -109,7 +109,7 @@ def quantCtx (assignment : Array Minisat.LBool := #[]) (includeReps : Bool := tr
 /-- Run an operation of the quantifiers engine, and act on its outputs: its
 skolems, and its lemmas, as a theory's (`TheoryEngine::lemma`); a model that
 is unsound (`setModelUnsound`), and a check asked for (`markUsed`). -/
-def quantRun (x : Quant.EM α) (flush : EngineM Unit := pure ()) (assignment : Array Minisat.LBool := #[])
+def quantRun (x : Quantifiers.EM α) (flush : EngineM Unit := pure ()) (assignment : Array Minisat.LBool := #[])
     (includeReps : Bool := true) :
     EngineM α := do
   -- (the engine's part first: the context captures the state, which must not
@@ -135,7 +135,7 @@ def quantRun (x : Quant.EM α) (flush : EngineM Unit := pure ()) (assignment : A
       -- to SAT starts with the registered quantifier.
       let splitOf := l.dsplit.bind fun _ => l.lem.getChildren[0]?
       modify fun s => { s with satLemmaQueue := s.satLemmaQueue.push (l.lem, false,
-                               some (.quant splitOf l.ceGuard), fun c => (QuantLemma.prove l, c)),
+                               some (.quant splitOf l.ceGuard), fun c => (Quantifiers.LemmaProof.prove l, c)),
                                outputUsed := true, lemmasAdded := true }
     else
       modify fun s => { s with lemmaSent := true, lemmaQueue := s.lemmaQueue.push l.lem, lemmasAdded := true }

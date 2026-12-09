@@ -74,6 +74,6 @@ private def modelSize (facts : String) : Option Nat := do
   let ts := (Array.range (size + 1)).map fun i => Node.var s!"c{i}" (.sort 1)
   let d := Uf.Cardinality.disjunction (Uf.Cardinality.equalities ts)
   let lemma := Node.mkNode .IMPLIES #[q, d]
-  match QuantLemma.prove { id := "UF_CARD_CLIQUE", lem := lemma, inst := some (q, ts, lemma) } with
+  match Quantifiers.LemmaProof.prove { id := "UF_CARD_CLIQUE", lem := lemma, inst := some (q, ts, lemma) } with
   | some p => (SatProof.Just.lemma lemma p).check #[] #[Node.notNode q, d]
   | none => false

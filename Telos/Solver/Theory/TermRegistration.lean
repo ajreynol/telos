@@ -103,7 +103,7 @@ partial def theoryPreRegister (T : Theory) (t : Node) : EngineM Unit := do
     withEE (Arrays.preRegisterTerm t)
     arraysDecisions
   if T == .THEORY_QUANTIFIERS && (← read).quantSolver && t.getKind == .FORALL then
-    quantRun (Quant.preRegister t) (includeReps := false)
+    quantRun (Quantifiers.preRegister t) (includeReps := false)
   if T == .THEORY_STRINGS && (← read).stringsSolver then
     -- each lemma's atoms are preregistered as it is sent
     let c ← read

@@ -158,7 +158,7 @@ theorem solveScript_sat (sc : Script) (u : UserOptions) (ee pp wp co vs te ev : 
         let M := answerModel r0 as pre u.finiteModelFind
         (if r0.answer != .sat then r0 else
           if acceptsPrepared M as pre u.finiteModelFind ||
-              ((u.mbqi || u.fmfBound || Solver.Mbqi.hasBvBinder as) && Solver.satisfiesMbqi M as) then
+              ((u.mbqi || u.fmfBound || Solver.Quantifiers.Mbqi.hasBvBinder as) && Solver.satisfiesMbqi M as) then
             { r0 with model := some M } else rejectModel r0 w).answer = .sat →
           ∃ M, model_wf M ∧ TrueIn M (inputNode as).toEo := by
       dsimp only
@@ -171,7 +171,7 @@ theorem solveScript_sat (sc : Script) (u : UserOptions) (ee pp wp co vs te ev : 
           rw [Bool.or_eq_true, Bool.and_eq_true] at hsat
           rcases hsat with hsat | ⟨_, hsat⟩
           · exact acceptsPrepared_sound hb hsat
-          · exact ⟨_, Solver.Mbqi.satisfiesMbqi_sound hsat⟩
+          · exact ⟨_, Solver.Quantifiers.Mbqi.satisfiesMbqi_sound hsat⟩
         · rw [rejectModel_answer] at hs
           cases hs
     split at h

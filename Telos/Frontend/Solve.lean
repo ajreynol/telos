@@ -350,7 +350,7 @@ def solveScriptWith {α : Type} (finish : PreparedAssertions → Solver.Result �
   let r := if r.answer != .sat then r else
     let M := answerModel r as pre u.finiteModelFind
     if acceptsPrepared M as pre u.finiteModelFind ||
-        ((u.mbqi || u.fmfBound || Mbqi.hasBvBinder as) && satisfiesMbqi M as) then
+        ((u.mbqi || u.fmfBound || Quantifiers.Mbqi.hasBvBinder as) && satisfiesMbqi M as) then
       { r with model := some M }
     else rejectModel r (rejectionWhy sc.dtNames r M as out)
   return finish pre r

@@ -12,5 +12,5 @@ open Telos Telos.Solver
   let skolem : Node := .skolem .QUANTIFIERS_SKOLEMIZE #[inner, zero]
   let a := Node.eqNode x skolem
   let b := Node.mkNode .GEQ #[skolem, zero]
-  Quant.alphaKey Node.lt #[x] (Node.eqNode a b) ==
-    Quant.alphaKey Node.lt #[x] (Node.eqNode b a)
+  Quantifiers.alphaKey Node.lt #[x] (Node.eqNode a b) ==
+    Quantifiers.alphaKey Node.lt #[x] (Node.eqNode b a)

@@ -56,6 +56,6 @@ private def predicates := "
     { consts := ({} : Std.HashMap _ _).insert (keyName "p") (.FunType .Int .Bool, .fn 0 .Int .Bool)
       funs := #[{ dom := .Int, rng := .Bool, entries := [(.int 3, .bool false)], default := .bool true }] }
   !satisfiesMbqi model [q] &&
-    match (Mbqi.query model q).map checkMbqiQuery with
+    match (Quantifiers.Mbqi.query model q).map checkMbqiQuery with
     | some (.instanceAt terms) => terms == #[.const (.integer 3)]
     | _ => false

@@ -62,20 +62,20 @@ def flipEq : Node → Node
 
 /-- A context of the quantifiers engine that sees nothing (for the term
 database's operations that do not look at the equality engine). -/
-def Quant.emptyCtx : Quant.Ctx :=
+def Quantifiers.emptyCtx : Quantifiers.Ctx :=
   { hasTerm := fun _ => false, rep := id, areEqual := (· == ·), areDisequal := fun _ _ => false,
     lt := Node.lt, reps := Thunk.pure #[], rewrite := id, rewriteCached := fun c t => (t, c) }
 
 /-- Run an operation of the quantifiers' term database that does not look at
 the equality engine. -/
-def quantTermDb (x : Quant.M Unit) : EngineM Unit :=
+def quantTermDb (x : Quantifiers.M Unit) : EngineM Unit :=
   modify fun s =>
     let q := s.quant
     let s := { s with quant := {} }
     -- (its state taken out, so that `x` updates it in place)
     let st := q.st
     let q := { q with st := default }
-    let (_, r) := (x.run Quant.emptyCtx).run { st }
+    let (_, r) := (x.run Quantifiers.emptyCtx).run { st }
     { s with quant := { q with st := r.st } }
 
 /-- A fact was pushed to a theory's facts (`facts`, which the term database
@@ -86,7 +86,7 @@ reset, both give the terms of the facts present, and the terms marked by the
 last-call recheck that are still in context. Here a term is not marked again
 after each backtrack. -/
 def markRelevant (lit : Node) : EngineM Unit := do
-  if (← read).quantSolver then quantTermDb (Quant.setHasTerm lit)
+  if (← read).quantSolver then quantTermDb (Quantifiers.setHasTerm lit)
 
 /-- Give a BV atom its circuit link at the next SAT synchronization. -/
 def queueBvAtom (atom : Node) : EngineM Unit :=
@@ -161,7 +161,7 @@ def processNotes (notes : Array Uf.EE.Note) : EngineM Unit := do
           if !(← get).ufCardSorts.contains s then
             modify fun st => { st with ufCardSorts := st.ufCardSorts.push s }
       -- (`TermRegistry::eqNotifyNewClass`)
-      if (← read).quantSolver then quantTermDb (Quant.addTerm t)
+      if (← read).quantSolver then quantTermDb (Quantifiers.addTerm t)
     | .merge a b =>
       -- (with the central equality engine, the quantifiers engine is notified of
       -- new classes only, not of merges: `EqEngineManagerCentral`)

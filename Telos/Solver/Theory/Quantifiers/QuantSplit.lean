@@ -3,7 +3,7 @@ import Telos.Rewriter.Theory.Quantifiers
 
 /-! cvc5's dynamic datatype splitting at quantifier conflict effort. -/
 
-namespace Telos.Solver.Quant
+namespace Telos.Solver.Quantifiers
 
 open Telos.QuantifiersRewriter (hasPattern mkQuant pats?)
 
@@ -120,4 +120,4 @@ def dsplitCheck : EM Unit := do
     modify fun e => { e with fresh, dsplit := { e.dsplit with added := e.dsplit.added.insert ⟨q⟩ } }
     let _ ← emitLemma l
 
-end Telos.Solver.Quant
+end Telos.Solver.Quantifiers

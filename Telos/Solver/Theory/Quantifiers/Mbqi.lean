@@ -10,7 +10,7 @@ binder becomes a fresh constant of the counterexample query.
 After cvc5's `InstStrategyMbqi` (`src/theory/quantifiers/inst_strategy_mbqi.cpp`).
 -/
 
-namespace Telos.Solver.Mbqi
+namespace Telos.Solver.Quantifiers.Mbqi
 
 open Smtm SmtEval
 
@@ -160,4 +160,4 @@ inductive Answer where
   | instanceAt (terms : Array Node)
   deriving Inhabited
 
-end Telos.Solver.Mbqi
+end Telos.Solver.Quantifiers.Mbqi

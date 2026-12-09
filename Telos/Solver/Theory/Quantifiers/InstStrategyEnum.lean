@@ -34,7 +34,7 @@ type, one per type (`getOrMakeTypeFreshVariable`: cvc5's skolem
 of an instance takes as any other term: a type is not empty).
 -/
 
-namespace Telos.Solver.Quant
+namespace Telos.Solver.Quantifiers
 
 open _root_.Telos.Solver.Arith.Nl (MSum)
 
@@ -585,4 +585,4 @@ def enumCheck (rd : Round) (needCheck : Bool) : EM Round := do
     if rd.inConflict then break
   return rd
 
-end Telos.Solver.Quant
+end Telos.Solver.Quantifiers

@@ -25,7 +25,7 @@ so two of them may be distinct, alpha-equivalent nodes where telos's (which
 keep their names) are one node: telos has no lemma then.
 -/
 
-namespace Telos.Solver.Quant
+namespace Telos.Solver.Quantifiers
 
 /-- The canonical variable `i` of type `T`. -/
 def canonVar (T : TypeNode) (i : Nat) : Node := .boundVar s!"@canon_{i}" T
@@ -114,4 +114,4 @@ structure AlphaDb where
   red : Std.HashMap Key Bool := {}
   deriving Inhabited
 
-end Telos.Solver.Quant
+end Telos.Solver.Quantifiers

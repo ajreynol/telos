@@ -35,7 +35,7 @@ these certificates are telos's own, by the same CPC rules.
 
 open Eo
 
-namespace Telos.Solver.QuantLemma
+namespace Telos.Solver.Quantifiers.LemmaProof
 
 open Proof
 
@@ -76,7 +76,7 @@ partial def sortComm (n : Node) : Node :=
   | .app op cs =>
     let ds := cs.map sortComm
     match op with
-    | .kind k => if Quant.isCommKind k then .app op (ds.qsort (Quant.termOrder Node.lt)) else .app op ds
+    | .kind k => if Quantifiers.isCommKind k then .app op (ds.qsort (Quantifiers.termOrder Node.lt)) else .app op ds
     | _ => .app op ds
   | n => n
 
@@ -90,7 +90,7 @@ partial def sameSorted (a b : Node) : EmitM (Option Nat) := do
     -- the children of `a` in the order of `b`
     let mut mid := cs
     let comm := match op with
-      | .kind k => Quant.isCommKind k
+      | .kind k => Quantifiers.isCommKind k
       | _ => false
     if comm then
       mid := #[]
@@ -141,7 +141,7 @@ def alphaProof (q' q : Node) : EmitM Nat := do
   let q' := dropPatterns q'
   let q := dropPatterns q
   let canon (r : Node) : List (Key × Node) :=
-    let m := ((Quant.canonical Node.lt (Quant.quantBody r)).run ({}, {})).2.1
+    let m := ((Quantifiers.canonical Node.lt (Quantifiers.quantBody r)).run ({}, {})).2.1
     m.toList.filter fun (k, _) => k.node matches .boundVar ..
   let left := canon q'
   let right := canon q
@@ -156,7 +156,7 @@ def alphaProof (q' q : Node) : EmitM Nat := do
   for v in vars do
     let .boundVar _ T := v | continue
     while occupied.contains s!"@canon_{i}" do i := i + 1
-    fresh := fresh.insert ⟨v⟩ (Quant.canonVar T i)
+    fresh := fresh.insert ⟨v⟩ (Quantifiers.canonVar T i)
     i := i + 1
   let rename (r : Node) (bindings : List (Key × Node)) : EmitM (Node × Nat) := do
     let σ := bindings.foldl (fun σ (k, v) => σ.insert k (fresh.getD ⟨v⟩ v)) ({} : Std.HashMap Key Node)
@@ -170,10 +170,10 @@ def alphaProof (q' q : Node) : EmitM Nat := do
   let mut chain := #[pa]
   -- the body of `a`, as that of `b`
   let a1 := match a with
-    | .app op cs => Node.app op (cs.set! 1 (Quant.quantBody b))
+    | .app op cs => Node.app op (cs.set! 1 (Quantifiers.quantBody b))
     | a => a
   if a1 != a then
-    if let some e ← sameSorted (Quant.quantBody a) (Quant.quantBody b) then
+    if let some e ← sameSorted (Quantifiers.quantBody a) (Quantifiers.quantBody b) then
       chain := chain.push (← congStep a (.kind .FORALL) [e])
   if a1 != b then chain := chain.push (← push ⟨.quant_var_reordering, [.node (Node.eqNode a1 b)], [], .step⟩)
   chain := chain.push (← push ⟨.symm, [], [pb], .step⟩)
@@ -181,7 +181,7 @@ def alphaProof (q' q : Node) : EmitM Nat := do
 
 /-- **A proof of `(l.lem, true)`** from no assumptions, for a lemma of the
 quantifiers engine. -/
-def prove (l : Quant.Lemma) : Option EqProof := do
+def prove (l : Quantifiers.Lemma) : Option EqProof := do
   if let some (q, ts, lem₀) := l.inst then
     let .app (.kind .IMPLIES) #[_, body] := lem₀ | none
     let p ← underAssumption q body .instantiate [.term (eoList (ts.toList.map Node.toEo))]
@@ -259,4 +259,4 @@ def prove (l : Quant.Lemma) : Option EqProof := do
     return ← LemmaProof.forFormula l.lem l.lem p
   none
 
-end Telos.Solver.QuantLemma
+end Telos.Solver.Quantifiers.LemmaProof

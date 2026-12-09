@@ -19,7 +19,7 @@ This is the procedure with instantiation evaluation off (`ieval=off`): the
 match is checked by the entailment checks of `isTConstraintSpurious`.
 -/
 
-namespace Telos.Solver.Quant
+namespace Telos.Solver.Quantifiers
 
 /-! ## Sorted maps -/
 
@@ -976,4 +976,4 @@ def isTConstraintSpurious (terms : Array Node) : QM Bool := do
     | some e => if e == Node.mkTrue then return true
   return (← get).d.match_.isEmpty && false
 
-end Telos.Solver.Quant
+end Telos.Solver.Quantifiers

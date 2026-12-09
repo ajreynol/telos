@@ -28,7 +28,7 @@ E-matching (`Telos/Solver/Theory/Quantifiers/Ematching/InstantiationEngine.lean`
 Instantiation is `Telos/Solver/Theory/Quantifiers/Instantiate.lean`.
 -/
 
-namespace Telos.Solver.Quant
+namespace Telos.Solver.Quantifiers
 
 /-! ## Bounded quantified formulas
 
@@ -470,4 +470,4 @@ def check (e : Effort) (needCheck : Bool) (allTerms : Array Node) : EM Unit := d
         modifyThe Out fun o => { o with markUsed := true }
       else modifyThe Out fun o => { o with modelUnsound := true }
 
-end Telos.Solver.Quant
+end Telos.Solver.Quantifiers

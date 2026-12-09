@@ -157,7 +157,7 @@ structure Config where
   /-- User quantifiers with bounded integer variables (`--fmf-bound`). -/
   fmfBound : Bool := false
   /-- The ground solver used for model-based instantiation. -/
-  mbqi : Option (Mbqi.Query → Mbqi.Answer) := none
+  mbqi : Option (Quantifiers.Mbqi.Query → Quantifiers.Mbqi.Answer) := none
   /-- The SAT solver's decision mode. -/
   decision : Decision.Mode := .internal
   /-- Resources available to this pass (`none` is unlimited). -/

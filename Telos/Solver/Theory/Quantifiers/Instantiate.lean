@@ -13,7 +13,7 @@ instance is entailed (`inst-no-entail`) or recorded, and the lemma
 `(=> q body)` is rewritten and sent once (the inference manager's cache).
 -/
 
-namespace Telos.Solver.Quant
+namespace Telos.Solver.Quantifiers
 
 /-- The instantiator of a formula (`CegInstantiator`, `Telos/Solver/Theory/Quantifiers/Cegqi/InstStrategyCegqi.lean`), as
 registered with its counterexample lemma: its number, its instantiation
@@ -199,4 +199,4 @@ def orderedAsserted : EM (Array Node) := do
     !en.inactiveQuants.contains ⟨q⟩ && (en.doCbqi.get? ⟨q⟩) != some true &&
     !en.dsplit.owned.contains ⟨q⟩
 
-end Telos.Solver.Quant
+end Telos.Solver.Quantifiers

@@ -21,7 +21,7 @@ arithmetic triggers, the candidate generator of selectors (shared selectors),
 terms for a type when there is no candidate.
 -/
 
-namespace Telos.Solver.Quant
+namespace Telos.Solver.Quantifiers
 
 /-- The state of matching a trigger: its generators, the match (`InstMatch`),
 and the round's data. -/
@@ -640,4 +640,4 @@ def ematchCheck (rd : Round) (lastCall : Bool) : EM Round := do
     e := e + 1
   return rd
 
-end Telos.Solver.Quant
+end Telos.Solver.Quantifiers

@@ -218,7 +218,7 @@ structure State where
   stringsFmfIndex : Nat := 0
   /-- The quantifiers engine (`Telos/Solver/Theory/Quantifiers/QuantifiersEngine.lean`), its facts
   and how many it processed, and their sizes saved at each push. -/
-  quant : Quant.Eng := {}
+  quant : Quantifiers.Eng := {}
   quantFacts : Array Node := #[]
   quantHead : Nat := 0
   quantSaved : Array (Nat × Nat) := #[]

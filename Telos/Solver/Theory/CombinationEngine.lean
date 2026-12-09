@@ -41,7 +41,7 @@ def ufCardCheck : EngineM Unit := do
     let lemma := Node.mkNode .IMPLIES #[b.guard, Uf.Cardinality.disjunction eqs]
     if (← get).lemmaIds.contains ⟨lemma⟩ then continue
     emit (.lemma (← level) .THEORY_UF "UF_CARD_CLIQUE" lemma)
-    let src ← newSatSource (.lemma (pure ((QuantLemma.prove {
+    let src ← newSatSource (.lemma (pure ((Quantifiers.LemmaProof.prove {
       id := "UF_CARD_CLIQUE", lem := lemma, inst := some (b.guard, ts, lemma) }).map (lemma, ·))))
     modify fun s => { s with srcLabels := s.srcLabels.insert src "THEORY_UF UF_CARD_CLIQUE",
                              decisionQueue := s.decisionQueue.push lemma,

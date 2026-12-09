@@ -395,14 +395,14 @@ def theoryCheck (T : Theory) (e : Effort) : EngineM Unit := do
       let fact := s.quantFacts[s.quantHead]!
       modify fun s => { s with quantHead := s.quantHead + 1 }
       let (atom, pol) := atomOf fact
-      quantRun (Quant.assertQuantifier atom pol) flushLemmas (includeReps := false)
+      quantRun (Quantifiers.assertQuantifier atom pol) flushLemmas (includeReps := false)
       flushLemmas
     -- (at the standard effort, no module of the quantifiers engine needs a
-    -- check, and `Quant.check` does nothing: not run, since `quantRun` builds
+    -- check, and `Quantifiers.check` does nothing: not run, since `quantRun` builds
     -- the context from the whole equality engine)
     if !(← get).inConflict && e != .standard then
       let st ← get
-      quantRun (Quant.check e (st.outputUsed || st.lemmasAdded) #[]) flushLemmas
+      quantRun (Quantifiers.check e (st.outputUsed || st.lemmasAdded) #[]) flushLemmas
       flushLemmas
   if T == .THEORY_UF then
     repeat
