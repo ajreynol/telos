@@ -69,7 +69,7 @@ def arithModelOf (c : Config) (e : State) : Array (Node × Rat) :=
 /-- The second pass of `uf::ConversionsSolver::check`. A symbolic equality
 engine representative differs from the concrete model value. Only conversions
 with a constant representative need the candidate model to compare values. -/
-def ufReductionCheck (assignment : Array Sat.LBool) : EngineM Unit := do
+def ufReductionCheck (assignment : Array Minisat.LBool) : EngineM Unit := do
   let s ← get
   let c ← read
   let pending := s.ufConversions.filter fun t => !s.ufReduced.contains ⟨t⟩
@@ -96,7 +96,7 @@ def ufReductionCheck (assignment : Array Sat.LBool) : EngineM Unit := do
 /-- `TheoryEngine::check`: rounds of checks of every enabled theory, while new
 facts are asserted and there is no conflict. At full effort the first round
 always runs. -/
-def check (e : Effort) (assignment : Array Sat.LBool := #[]) : EngineM Unit := do
+def check (e : Effort) (assignment : Array Minisat.LBool := #[]) : EngineM Unit := do
   modify fun s => { s with outputUsed := false, lemmasAdded := false }
   if e == .full then modify fun s => { s with factsAsserted := true }
   repeat

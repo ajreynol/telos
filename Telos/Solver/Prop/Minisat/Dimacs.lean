@@ -11,7 +11,7 @@ clauses) or `unsat`. For testing the SAT layer alone
 A test tool, with no cvc5 counterpart.
 -/
 
-namespace Telos.Sat
+namespace Telos.Solver.Minisat
 
 /-- No theories. -/
 instance : TheoryProxy (StateM Solver) where
@@ -75,4 +75,4 @@ def solveDimacs (text : String) : Except String String := do
   | .unsat => return "unsat"
   | .unknown | .resourceOut => return "unknown"
 
-end Telos.Sat
+end Telos.Solver.Minisat

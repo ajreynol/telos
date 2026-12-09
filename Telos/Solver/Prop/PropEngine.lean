@@ -32,7 +32,7 @@ CNF stream asks of the SAT solver: that is where another CDCL(T) solver goes
 
 namespace Telos.Solver
 
-open Telos.Sat
+open Telos.Solver.Minisat
 
 /-! ## The engine's side -/
 
@@ -136,7 +136,7 @@ def satExplain (lit : Node) : EngineM (Array Node × BaseTag) := do
 
 
 structure PropState where
-  sat : Sat.Solver := {}
+  sat : Minisat.Solver := {}
   eng : State := {}
   /-- The clauses given to the SAT solver, and those it learned, for the
   certificate of a refutation. -/
@@ -154,7 +154,7 @@ structure PropState where
 
 abbrev PropM := ReaderT Config (StateM PropState)
 
-instance : MonadStateOf Sat.Solver PropM where
+instance : MonadStateOf Minisat.Solver PropM where
   get := do return (← getThe PropState).sat
   set s := modifyThe PropState fun p => { p with sat := s }
   modifyGet f := modifyGetThe PropState fun p =>
@@ -224,14 +224,14 @@ def flushOps : PropM Unit := do
     (s.cnf.ops, { s with cnf := { s.cnf with ops := #[], unitVars := {} } }))
   for op in ops do
     match op with
-    | .newVar isT => modifyThe Sat.Solver fun s => (Sat.Solver.addVar s true true isT).2
-    | .phase l => modifyThe Sat.Solver (·.freezePolarity l)
-    | .restartUnit l => Sat.Solver.queueClause #[l] false
+    | .newVar isT => modifyThe Minisat.Solver fun s => (Minisat.Solver.addVar s true true isT).2
+    | .phase l => modifyThe Minisat.Solver (·.freezePolarity l)
+    | .restartUnit l => Minisat.Solver.queueClause #[l] false
     | .clause lits removable tag =>
       modifyThe PropState fun p => { p with base := p.base.push (lits, .cnf tag) }
-      modifyThe Sat.Solver fun s =>
+      modifyThe Minisat.Solver fun s =>
         if !s.ok then s else
-        match Sat.Solver.filterClause s lits with
+        match Minisat.Solver.filterClause s lits with
         | none => s
         | some (out, _) =>
           if s.busy then { s with lemmas := s.lemmas.push out, lemmasRemovable := s.lemmasRemovable.push removable }
@@ -248,7 +248,7 @@ def onEngineF (x : EngineM α) : PropM α := do
   unless (← getThe PropState).eng.resourceOut do flushOps
   return a
 
-def toEffort : Sat.Effort → Effort
+def toEffort : Minisat.Effort → Effort
   | .standard => .standard
   | .full => .full
 
@@ -337,7 +337,7 @@ partial def stringsFmfDecision : PropM (Option Lit) := do
         let l ← satLit f
         modifyThe PropState fun p => { p with stringsFmfLits := p.stringsFmfLits.push l }
         pure l
-    let v := (← getThe Sat.Solver).value l
+    let v := (← getThe Minisat.Solver).value l
     if v != .ff then
       if i != start then
         modifyThe PropState fun p => { p with eng := { p.eng with stringsFmfIndex := i } }
@@ -385,12 +385,12 @@ instance : TheoryProxy PropM where
     if e matches .full then
       noteCeVals
       if (← read).finiteModelFind then noteUfCardBounds
-    let sat ← getThe Sat.Solver
+    let sat ← getThe Minisat.Solver
     let assignment := if e matches .full then sat.assigns else #[]
     let exhausted ← onEngineF do
       satCheck (toEffort e) assignment
       return (← get).resourceOut
-    if exhausted then modifyThe Sat.Solver fun s => { s with resourceOut := true }
+    if exhausted then modifyThe Minisat.Solver fun s => { s with resourceOut := true }
   theoryPropagate := do
     let lits ← onEngine (modifyGet fun s => (s.propagated, { s with propagated := #[] }))
     lits.mapM satLit
@@ -467,12 +467,12 @@ def flushOpsTop : PropM Unit := do
     (s.cnf.ops, { s with cnf := { s.cnf with ops := #[], unitVars := {} } }))
   for op in ops do
     match op with
-    | .newVar isT => let _ ← Sat.Solver.newVar true true isT
-    | .phase l => modifyThe Sat.Solver (·.freezePolarity l)
-    | .restartUnit l => Sat.Solver.queueClause #[l] false
+    | .newVar isT => let _ ← Minisat.Solver.newVar true true isT
+    | .phase l => modifyThe Minisat.Solver (·.freezePolarity l)
+    | .restartUnit l => Minisat.Solver.queueClause #[l] false
     | .clause lits removable tag =>
       modifyThe PropState fun p => { p with base := p.base.push (lits, .cnf tag) }
-      let _ ← Sat.Solver.addClause lits removable
+      let _ ← Minisat.Solver.addClause lits removable
 
 /-- Run an operation of the engine outside the search. -/
 def onEngineTop (x : EngineM α) : PropM α := do
@@ -481,9 +481,9 @@ def onEngineTop (x : EngineM α) : PropM α := do
   return a
 
 /-- `PropEngine`: assert the formulas, and solve. -/
-def propSolve (formulas : List Node) : PropM Sat.Solver.Result := do
+def propSolve (formulas : List Node) : PropM Minisat.Solver.Result := do
   let c ← read
-  Sat.Solver.init
+  Minisat.Solver.init
   onEngine do
     let ctx ← eeCtx
     modify fun s => { s with ee := { EE.init ctx with dt := { enabled := c.dtSolver }, sets := { enabled := c.setsSolver }, strings := { enabled := c.stringsSolver }, arrays := { enabled := c.arraysSolver, eagerIndex := c.arraysEagerIndex, optLinear := c.arraysOptLinear } } }
@@ -523,7 +523,7 @@ def propSolve (formulas : List Node) : PropM Sat.Solver.Result := do
   if c.stringsFmf && c.stringsSolver then
     modifyThe PropState fun p => { p with stringsFmfSum := stringsFmfLengthSum c formulas }
   onEngine (modify fun s => { s with satBusy := true })
-  Sat.Solver.solve
+  Minisat.Solver.solve
 
 /-- The inputs of the certificate of a refutation of `formulas`. -/
 def certInputs (formulas : List Node) : Array Node :=
@@ -533,10 +533,10 @@ def certInputs (formulas : List Node) : Array Node :=
 did not ask to explain are explained now (their reasons still hold), so that
 the certificate has their clauses. Post hoc: nothing is printed. -/
 def explainLevelZero : PropM Unit := do
-  let s ← getThe Sat.Solver
+  let s ← getThe Minisat.Solver
   for p in s.trail do
     let d := s.vardata[p.var]!
-    if d.level == 0 && d.reason == Sat.CRef.lazy then
+    if d.level == 0 && d.reason == Minisat.CRef.lazy then
       let n ← satNode p
       let (exp, tag) ← onEngine (satExplainQuiet n)
       let mut out := #[p]

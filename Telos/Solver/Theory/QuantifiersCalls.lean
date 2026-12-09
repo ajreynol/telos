@@ -15,7 +15,7 @@ namespace Telos.Solver
 /-- What the quantifiers engine sees of the rest: the equality engine (its
 terms, representatives, (dis)equalities and classes, in its order), cvc5's
 node order, the facts asserted to the theories, and the rewriter. -/
-def quantCtx (assignment : Array Sat.LBool := #[]) (includeReps : Bool := true) : EngineM Quant.Ctx := do
+def quantCtx (assignment : Array Minisat.LBool := #[]) (includeReps : Bool := true) : EngineM Quant.Ctx := do
   let s ← get
   let c ← read
   let ee := s.ee
@@ -109,7 +109,7 @@ def quantCtx (assignment : Array Sat.LBool := #[]) (includeReps : Bool := true) 
 /-- Run an operation of the quantifiers engine, and act on its outputs: its
 skolems, and its lemmas, as a theory's (`TheoryEngine::lemma`); a model that
 is unsound (`setModelUnsound`), and a check asked for (`markUsed`). -/
-def quantRun (x : Quant.EM α) (flush : EngineM Unit := pure ()) (assignment : Array Sat.LBool := #[])
+def quantRun (x : Quant.EM α) (flush : EngineM Unit := pure ()) (assignment : Array Minisat.LBool := #[])
     (includeReps : Bool := true) :
     EngineM α := do
   -- (the engine's part first: the context captures the state, which must not

@@ -10,7 +10,7 @@ part of the engine that a verified CDCL(T) solver will replace
 (`docs/theory-engine-plan.md`, Stage 6).
 -/
 
-namespace Telos.Sat
+namespace Telos.Solver.Minisat
 
 /-- A variable: its index. -/
 abbrev Var := Nat
@@ -184,4 +184,4 @@ def build (lt : Nat → Nat → Bool) (h : Heap) (ns : Array Nat) : Heap := Id.r
 
 end Heap
 
-end Telos.Sat
+end Telos.Solver.Minisat

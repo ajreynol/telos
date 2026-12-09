@@ -177,7 +177,7 @@ def main (args : List String) : IO UInt32 := do
       IO.sleep (k * 1000).toUInt32
       Profile.report
   if opts.dimacs then
-    match Sat.solveDimacs input with
+    match Solver.Minisat.solveDimacs input with
     | .ok out => IO.println out; return 0
     | .error e => IO.eprintln s!"telos: {e}"; return 1
   let sc ← match ← Profile.measure "frontend" "parse script" fun _ => readScript input (cvc5Output := opts.noPreprocess) with

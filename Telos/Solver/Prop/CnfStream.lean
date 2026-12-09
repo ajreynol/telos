@@ -24,7 +24,7 @@ clauses a theory adds during the search are lemmas, which MiniSat only queues.
 
 namespace Telos.Solver.Cnf
 
-open Telos.Sat
+open Telos.Solver.Minisat
 
 /-- Where a clause comes from, for the certificate of a refutation
 (`Telos/Solver/Prop/SatProof.lean`). -/

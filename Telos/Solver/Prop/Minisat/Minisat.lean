@@ -30,7 +30,7 @@ garbage collection only relocates, without changing any order, so the search
 is the same.
 -/
 
-namespace Telos.Sat
+namespace Telos.Solver.Minisat
 
 /-- A clause reference: an index in the clause store, or `undef`, or `lazy`
 (the reason of a theory propagation, computed when it is needed). -/
@@ -1010,4 +1010,4 @@ def init : m Unit := do
 
 end Solver
 
-end Telos.Sat
+end Telos.Solver.Minisat

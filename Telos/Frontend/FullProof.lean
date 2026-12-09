@@ -448,13 +448,13 @@ private def circuitEq (a b : Node) : EmitM Nat := do
   let inputs := certInputs [bad]
   let host : Cnf.Host (StateT Cnf.State EngineM) :=
     { notifySatLiteral := fun _ => pure (), isInternalBoolVar := fun _ => true }
-  let solve : PropM Sat.Solver.Result := do
-    Sat.Solver.init
+  let solve : PropM Solver.Minisat.Solver.Result := do
+    Solver.Minisat.Solver.init
     for (n, i) in inputs.zipIdx do
       onEngineTop do
         let src ← newSatSource (.input i)
         withCnf (Cnf.convertAndAssert host n false (src := src))
-    Sat.Solver.solve
+    Solver.Minisat.Solver.solve
   let (r, state) := Profile.time "emit" (fun _ => "BV circuit SAT") fun _ =>
     (solve.run { theories := [.THEORY_BOOL], events := false }).run {}
   let .unsat := r | throw "CPC and AIG bit-blasting circuits are not propositionally equivalent"

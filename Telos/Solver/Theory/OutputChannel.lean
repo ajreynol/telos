@@ -288,13 +288,13 @@ partial def modelEval (ee : EE.EqualityEngine) (vals : Std.HashMap Nat MVal) (ar
 
 /-- Decode the input words of the bit-blasted circuit from the SAT assignment.
 A bit outside the assignment defaults to zero. -/
-def bvModelOfAssignment (e : State) (assignment : Array Sat.LBool) : Array (Node × MVal) := Id.run do
+def bvModelOfAssignment (e : State) (assignment : Array Minisat.LBool) : Array (Node × MVal) := Id.run do
   let mut values : Std.HashMap Nat Nat := {}
   for (d, i) in e.bvCircuit.aig.decls.zipIdx do
     let .atom v := d | continue
     let some bit := e.bvCircuit.nodes[i]? | continue
     let some lit := Cnf.getLiteral? e.cnf bit | continue
-    let wanted : Sat.LBool := if lit.sign then .ff else .tt
+    let wanted : Minisat.LBool := if lit.sign then .ff else .tt
     if assignment[lit.var]? == some wanted then
       values := values.insert v.var (values.getD v.var 0 ||| (1 <<< v.idx.val))
   return e.bvInputs.terms.zipIdx.filterMap fun (t, i) => do
