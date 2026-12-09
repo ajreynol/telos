@@ -639,6 +639,52 @@ partial def stripConstants (E : Node) (e : Nat) (rev : Bool) (fuel : Nat) : M (N
   let (E', e') ← rule .concat_eq [.node (Node.mkBool rev)] [e₃]
   stripConstants E' e' rev (fuel - 1)
 
+/-- The known fact `conc` as a part of the known literal `m`, with the
+substitution of the known equalities `R` and rewritten (cvc5's `applyPredElim`,
+then `convertAndElim`): the rewrite is a conjunction one of whose conjuncts is
+`conc` (`and_elim`), or the negation of a disjunction one of whose disjuncts
+is the negation of `conc` (`not_or_elim`). The solver sends each part as a
+fact of its own (`sendInternalInference`): a `STRINGS_EXTF_D` whose last
+premise rewrites to `(not (or (= x "") (str.in_re x R)))` infers
+`(not (str.in_re x R))`. -/
+def partOfPremise (R : Array Nat) (m : Nat) (conc : Node) : M (Option Nat) := do
+  let some src := (← get).A[m]? | return none
+  let (atom, pol) := match src with
+    | .app (.kind .NOT) #[a] => (a, false)
+    | a => (a, true)
+  let rc ← rewriteC conc
+  let isConc (l : Node) : M Bool := do return l == conc || (← rewriteC l) == rc
+  let finish (F : Node) (i : Nat) : M Nat := if F == conc then pure i else conclude F i conc
+  for subst in [substRw R, substRwEither R] do
+    let (t, qt) ← subst atom
+    -- `(t, pol)`, which gives the literal `L`
+    let pa : EqProof := match qt with
+      | some q => .trans (.symm q) (atomProof src m)
+      | none => atomProof src m
+    let L := if pol then t else Node.notNode t
+    match L with
+    | .app (.kind .AND) cs =>
+      for h : k in [0:cs.size] do
+        if ← isConc cs[k] then
+          let (_, j) ← litFact pa
+          let (F, i) ← rule .and_elim [.term (Term.Numeral k)] [j]
+          return some (← finish F i)
+    | .app (.kind .NOT) #[.app (.kind .OR) ds] =>
+      for h : k in [0:ds.size] do
+        let nd := match ds[k] with
+          | .app (.kind .NOT) #[a] => a
+          | d => Node.notNode d
+        if ← isConc nd then
+          let (_, j) ← litFact pa
+          let (F, i) ← rule .not_or_elim [.term (Term.Numeral k)] [j]
+          -- (`(not (not d))`, for a disjunct that is a negation)
+          let (F, i) ← match F with
+            | .app (.kind .NOT) #[.app (.kind .NOT) #[_]] => rule .not_not_elim [] [i]
+            | _ => pure (F, i)
+          return some (← finish F i)
+    | _ => pure ()
+  return none
+
 /-- The steps of the inference from the known premises: the main equality
 `m` (oriented by `flip`), in the direction `rev`. The index of `conc`. -/
 def coreSteps (k : Kind) (n : Nat) (m : Nat) (flip rev : Bool) (conc : Node) : M Nat := do
@@ -828,8 +874,14 @@ def coreSteps (k : Kind) (n : Nat) (m : Nat) (flip rev : Bool) (conc : Node) : M
       let (r, q) ← do
         let (r, q) ← substRw R atom
         if r == Node.mkBool pol then pure (r, q) else substRwEither R atom
-      if r != Node.mkBool pol then return ← byOriginalForms R conc
-      let some q := q | return ← byOriginalForms R conc
+      -- else a part of the last premise, the main one (cvc5's proof of
+      -- `STRINGS_EXTF_D`), or by the original forms of the skolems
+      let other : M Nat := do
+        if 0 < n then
+          if let some i ← partOfPremise (R.filter (· != n - 1)) (n - 1) conc then return i
+        byOriginalForms R conc
+      if r != Node.mkBool pol then return ← other
+      let some q := q | return ← other
       let (F, i) ← litFact q
       if F != conc then throw "a conclusion of another form"
       return i
