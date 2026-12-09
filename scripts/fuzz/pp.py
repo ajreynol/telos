@@ -37,9 +37,9 @@ With `--proofs`, each benchmark is also run with `--proof-dir`: the output must
 be the same, and Ethos must accept the proof.
 
 Usage:
-  scripts/fuzz-pp.py [--cvc5 PATH] [--seed N] [--count N] [--depth N] [--show N]
+  scripts/fuzz/pp.py [--cvc5 PATH] [--seed N] [--count N] [--depth N] [--show N]
                      [--logics] [--options] [--proofs] [MODE]
-  scripts/fuzz-pp.py [--cvc5 PATH] [--show N] FILE.smt2 ...
+  scripts/fuzz/pp.py [--cvc5 PATH] [--show N] FILE.smt2 ...
 
 MODE is one of `fuzz.py`'s term modes (`--arith`, `--uf`, …). Build first:
 `lake build telos telos-fuzz`.
@@ -58,7 +58,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fuzz  # noqa: E402
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 TELOS = ROOT / ".lake" / "build" / "bin" / "telos"
 # cvc5's passes that telos does not port yet, switched off. `theory-preprocess`
 # and `static-rewrite` cannot be: benchmarks they change differ.

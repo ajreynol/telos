@@ -18,5 +18,5 @@ Each `NAME.smt2` is a script that `telos NAME.smt2` runs as cvc5 would
   standard error);
 - `proof-*`: `unsat` answers whose full CPC proofs (`--dump-proofs`) go through
   preprocessing, the CNF translation, a theory (Boolean, UF, LRA, LIA,
-  datatypes, strings) and resolution. `scripts/check-full-proofs.py
+  datatypes, strings) and resolution. `scripts/check/full-proofs.py
   test/solve/*.smt2` checks them with Ethos.

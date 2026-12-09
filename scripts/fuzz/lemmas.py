@@ -28,12 +28,12 @@ The report also counts the inferences by identifier and the skolems by kind,
 and lists the formulas that telos or cvc5 cannot read.
 
 Usage:
-  scripts/fuzz-lemmas.py [--cvc5 PATH] [--solver PATH] [--seed N] [--count N] [--depth N]
+  scripts/fuzz/lemmas.py [--cvc5 PATH] [--solver PATH] [--seed N] [--count N] [--depth N]
                          [--size N] [--show N] [--save DIR] [MODE]
 
 MODE is one of `fuzz.py`'s term modes (`--arith`, `--strings`, ...). With
 `--save DIR`, the formulas are also written to `DIR`, one benchmark each (an
-assertion), for `fuzz-pp.py`. Build first: `lake build telos telos-fuzz`.
+assertion), for `fuzz/pp.py`. Build first: `lake build telos telos-fuzz`.
 """
 import argparse
 import collections
@@ -50,7 +50,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fuzz  # noqa: E402
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 TELOS = ROOT / ".lake" / "build" / "bin" / "telos"
 MODES = ["arith", "uf", "bv", "arrays", "mixed", "strings", "sets", "datatypes", "quantifiers"]
 # The solver's trace: skolems printed as their definitions, so that they can be
@@ -452,7 +452,7 @@ def main():
     ap.add_argument("--show", type=int, default=10, help="mismatches to print")
     ap.add_argument("--max", type=int, default=2000, help="most formulas compared (a random sample)")
     ap.add_argument("--per", type=int, default=200, help="most inferences kept from one benchmark")
-    ap.add_argument("--save", help="directory to write the formulas to, for fuzz-pp.py")
+    ap.add_argument("--save", help="directory to write the formulas to, for fuzz/pp.py")
     for m in MODES:
         ap.add_argument(f"--{m}", action="store_true")
     a = ap.parse_args()

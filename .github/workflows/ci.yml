@@ -15,7 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - run: bash scripts/check-hygiene.sh
+      - run: bash scripts/check/hygiene.sh
       - run: python3 scripts/test-inventory.py
       - run: python3 scripts/loc-summary.py
 
@@ -49,13 +49,13 @@ jobs:
       - name: Solver regressions, and their unsat proofs checked by Ethos
         run: python3 scripts/testbed.py check --verbose --ethos "$ETHOS"
       - name: Full unsat proofs of the solving scripts are accepted by Ethos
-        run: python3 scripts/check-full-proofs.py --verbose --ethos "$ETHOS" test/solve/*.smt2
+        run: python3 scripts/check/full-proofs.py --verbose --ethos "$ETHOS" test/solve/*.smt2
       - name: Rewriter proofs are accepted by Ethos
-        run: python3 scripts/check-proofs.py --verbose --ethos "$ETHOS" test/rewriter/*.smt2
+        run: python3 scripts/check/proofs.py --verbose --ethos "$ETHOS" test/rewriter/*.smt2
       # check-sat scripts, each refuting one rewrite cvc5 has no proof of
       - name: Full proofs of the cvc5-hole rewrites are accepted by Ethos
         run: >-
-          python3 scripts/check-full-proofs.py --verbose --ethos "$ETHOS"
+          python3 scripts/check/full-proofs.py --verbose --ethos "$ETHOS"
           test/rewriter/cvc5-holes/*.smt2 test/rewriter/cvc5-trust/*.smt2
 
       - name: Build the standalone Logos checker
@@ -70,20 +70,20 @@ jobs:
           python3 scripts/test-inventory.py
           python3 scripts/logos-runtime.py --no-build
       - name: Rule table is in sync with the pinned Logos signature
-        run: python3 scripts/gen-rules.py --check
+        run: python3 scripts/gen/rules.py --check
       - name: Template rules are in sync with the rule table
-        run: python3 scripts/gen-templates.py --check
+        run: python3 scripts/gen/templates.py --check
       - name: The fast translation checks are in sync with the pinned Logos
-        run: python3 scripts/gen-translatable.py --check
+        run: python3 scripts/gen/translatable.py --check
       - name: Native arithmetic programs are in sync with the pinned Logos
-        run: python3 scripts/gen-native-arithmetic.py --check
+        run: python3 scripts/gen/native-arithmetic.py --check
       - name: The term order's generated proof cases are up to date
-        run: python3 scripts/gen-term-order.py --check
+        run: python3 scripts/gen/term-order.py --check
       - name: The SMT-LIB symbol table is in sync with the pinned Logos parser
-        run: python3 scripts/gen-smt-ops.py --check
+        run: python3 scripts/gen/smt-ops.py --check
       - name: telos reads terms as Logos's parser does
         if: github.event_name == 'workflow_dispatch'
-        run: scripts/reader-check.sh
+        run: scripts/check/reader.sh
       - name: Example scripts give the expected output
         if: github.event_name == 'workflow_dispatch'
         run: |
@@ -106,7 +106,7 @@ jobs:
             (.lake/build/bin/telos --theory-events "$f" 2>&1 || true) | diff - "${f%.smt2}.expected"
           done
           # the same events as cvc5's recorded traces
-          scripts/fuzz-solve.py --recorded --strict test/theory-events/*.smt2
+          scripts/fuzz/solve.py --recorded --strict test/theory-events/*.smt2
 
       - name: Solving scripts gives the expected answers, models and errors
         if: github.event_name == 'workflow_dispatch'

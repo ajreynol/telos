@@ -66,7 +66,7 @@ With `--recorded`, cvc5 is not run: each FILE.smt2 is compared with the trace
 recorded next to it, FILE.cvc5 (as in `test/theory-events/`).
 
 Usage:
-  scripts/fuzz-solve.py [--cvc5 PATH] [--seed N] [--count N] [--size N] [--show N] [--ee] [--cvc5-pp]
+  scripts/fuzz/solve.py [--cvc5 PATH] [--seed N] [--count N] [--size N] [--show N] [--ee] [--cvc5-pp]
                         [--proofs] [--replay] [--clauses] [--strict]
                         [--recorded] [FILE.smt2 ...]
 
@@ -87,7 +87,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fuzz  # noqa: E402
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 SIGNATURE = ROOT / ".lake" / "packages" / "Cpc" / "install" / "defs" / "Cpc.cached.eo"
 TELOS = ROOT / ".lake" / "build" / "bin" / "telos"
 CVC5_OPTS = ["--safe-mode=safe", "--ee-mode=central", "--produce-proofs", "-o", "theory-events"]

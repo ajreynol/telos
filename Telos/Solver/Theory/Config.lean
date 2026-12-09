@@ -22,7 +22,7 @@ namespace Telos.Solver
 among those of safe mode. For `ALL`, cvc5 also enables finite fields, floating
 point, separation logic and bags, which telos does not model: their checks do
 nothing on inputs that do not use them (an input that does is not read), and
-`scripts/fuzz-solve.py` drops them from cvc5's traces. -/
+`scripts/fuzz/solve.py` drops them from cvc5's traces. -/
 def enabledTheories (logic : String) : Except String (List Theory) := do
   let l ← Preprocess.Logic.parse logic
   let l := l.widen

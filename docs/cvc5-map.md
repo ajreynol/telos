@@ -110,11 +110,11 @@ cvc5 does this in each theory's proof generator.
 | `expr/dtype.cpp`, `theory/datatypes/theory_datatypes_utils.cpp` | `Expr/DType.lean` |
 
 The SAT layer (`Prop/Minisat/`) imports nothing else of telos
-(`scripts/check-hygiene.sh`).
+(`scripts/check/hygiene.sh`).
 
 ## Keeping it this way
 
-`scripts/check-hygiene.sh` checks that:
+`scripts/check/hygiene.sh` checks that:
 - a hand-written module has at most 1500 lines (a few older ones are capped at
   their size); split a larger one along cvc5's classes;
 - each module of `Telos/Solver/` says in its header what of cvc5 it ports, or

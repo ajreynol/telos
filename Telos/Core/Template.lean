@@ -13,7 +13,7 @@ builds as nodes, so a step by such a rule needs no run of Logos's checker:
 condition `TRule.Ok`, decided without translating to Logos, and
 `verification/TelosProofs/Core/Template.lean` proves the step is accepted.
 
-The rules are generated from the rule specs by `scripts/gen-templates.py`
+The rules are generated from the rule specs by `scripts/gen/templates.py`
 (`Telos/Core/Template/Rules.lean`), with a proof for each that its program
 builds the equation of its patterns.
 

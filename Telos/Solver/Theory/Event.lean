@@ -6,7 +6,7 @@ import Telos.Core.Node.PrintLet
 The events at the interface of the theory solvers, as cvc5 prints them with
 `-o theory-events` (the patch `cvc5-theory-events.patch`; the format is in
 `docs/theory-engine-plan.md`). telos prints the same events, so that the two
-traces can be compared (`scripts/fuzz-solve.py`).
+traces can be compared (`scripts/fuzz/solve.py`).
 
 Each event carries the SAT context level at which it happens. The terms are
 printed as cvc5 prints them, with `let`s (`Node.toSmtLibLet`).

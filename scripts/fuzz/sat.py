@@ -7,7 +7,7 @@ clauses (given as an SMT-LIB problem over Boolean constants), and its model,
 which telos itself checks against the clauses, must exist for `sat`.
 
 Usage:
-  scripts/fuzz-sat.py [--cvc5 PATH] [--seed N] [--count N] [--vars N] [FILE.cnf ...]
+  scripts/fuzz/sat.py [--cvc5 PATH] [--seed N] [--count N] [--vars N] [FILE.cnf ...]
 """
 import argparse
 import os
@@ -18,7 +18,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 TELOS = ROOT / ".lake" / "build" / "bin" / "telos"
 
 

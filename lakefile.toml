@@ -12,7 +12,7 @@ git = "https://github.com/cvc5/logos"
 rev = "1400f582080044a1807380422c6c03e6ebfd01c3"
 
 # One library per layer, each depending only on the ones above it
-# (`scripts/check-hygiene.sh` checks the imports):
+# (`scripts/check/hygiene.sh` checks the imports):
 # - `TelosCore` (`Telos/Core/`): nodes, their translation to Logos terms,
 #   certified rewrites (`Rw`) and CPC proof output;
 # - `TelosRewriter` (`Telos/Rewriter/`): the rewriter;
@@ -77,7 +77,7 @@ moreLeanArgs = ["-DwarningAsError=true"]
 name = "telos-reader-check"
 root = "ReaderCheckMain"
 
-# Random terms and their rewrites, for differential testing (`scripts/fuzz.py`).
+# Random terms and their rewrites, for differential testing (`scripts/fuzz/fuzz.py`).
 [[lean_exe]]
 name = "telos-fuzz"
 root = "FuzzMain"

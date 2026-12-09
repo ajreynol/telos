@@ -27,7 +27,7 @@ differential fuzzing, not proved.
 | CPC form of each kind | `Telos/Core/Node/ToEo.lean` (`Kind.eoShape`) | **yes, specification** |
 | Reading CPC terms back | `Telos/Core/Node/OfEo.lean` | no |
 | Printing | `Telos/Core/Node/Print.lean` | no (not covered by the theorem) |
-| Rule table | `scripts/gen-rules.py` → `Telos/Rewriter/Rules/Generated.lean` | no |
+| Rule table | `scripts/gen/rules.py` → `Telos/Rewriter/Rules/Generated.lean` | no |
 | The rewriter | `Telos/Rewriter/Theory/<Theory>.lean` | no |
 | Registration | `Telos/Rewriter/Rewrite.lean` (`theoryRewriter`) | no |
 | Static steps (optional) | `Telos/Core/…` below `Telos.Core.Step.Certified` | no; proved in `verification/` |
@@ -45,15 +45,15 @@ differential fuzzing, not proved.
    case in `Congruence.lean`. A new shape also needs its case in
    `Congruence.lean` (trivial if it is not child-congruent), and the proof
    printer (`Telos/Core/Proof/Eunoia.lean`) must print it so that Logos's parser
-   reads it back as the same term: check with `scripts/check-proofs.py`, which
+   reads it back as the same term: check with `scripts/check/proofs.py`, which
    fails when proofs are missing. `distinct`, an operator applied to a list
    built from its arguments, is the example.
 3. Read it back in `Node.ofEo`, print it in `Print.lean`, and map its Eunoia
-   operator in `scripts/gen-rules.py` (`KINDS`). Then regenerate the rule table
-   (`python3 scripts/gen-rules.py`), which picks up every RARE rule whose
+   operator in `scripts/gen/rules.py` (`KINDS`). Then regenerate the rule table
+   (`python3 scripts/gen/rules.py`), which picks up every RARE rule whose
    left-hand side now uses only known kinds. An indexed operator goes in
    `INDEXED`, with its number of indices, and an n-ary one in `NARY`.
-   `python3 scripts/gen-rules.py --report` lists the rules skipped, and why.
+   `python3 scripts/gen/rules.py --report` lists the rules skipped, and why.
    Rules whose left-hand sides have integer parameters (indices, widths, `@bv`
    literals) are not covered by the fresh-variable self-test
    (`TelosTests/Rules.lean`), so test them on concrete terms.
@@ -122,17 +122,17 @@ Rules of thumb:
   rewriter changes, and telos ports the current one. `fuzz.py` prints the
   version it compared with.
 - `FuzzMain.lean` generates random terms. Add the theory's operators to it, and
-  to the declarations in `scripts/fuzz.py`. Then
-  `python3 scripts/fuzz.py --cvc5 PATH` (or `CVC5=PATH`) reports the agreement
+  to the declarations in `scripts/fuzz/fuzz.py`. Then
+  `python3 scripts/fuzz/fuzz.py --cvc5 PATH` (or `CVC5=PATH`) reports the agreement
   with cvc5 and any
   semantic disagreement (which would be a bug in Logos or cvc5). Run it with a
   few thousand terms before and after each change; report the rates in
   `docs/design.md`.
-- `python3 scripts/check-proofs.py --fuzz 500` checks printed proofs with Ethos.
+- `python3 scripts/check/proofs.py --fuzz 500` checks printed proofs with Ethos.
 - `bash scripts/profile.sh` and `--profile` show where the time goes, per checker
   phase and per rule (`Telos/Core/Profile.lean`). Add probes (`Profile.time`) only in
   untrusted code.
-- `bash scripts/check-hygiene.sh`, `lake build`, and `lake -d verification build`
+- `bash scripts/check/hygiene.sh`, `lake build`, and `lake -d verification build`
   (`lake -d verification build TelosFull` after changing the Logos pin).
 
 ## Making a hot step static
@@ -159,7 +159,7 @@ The interface is `StaticProc` (`Telos/Core/Step/Static.lean`). To add a procedur
 For a **template rule**, a RARE rule whose sides, and those of its premises,
 are patterns of fixed-arity applications over its arguments
 (`bool-double-not-elim`, `str-contains-emp`), nothing is written by hand:
-`scripts/gen-templates.py` generates the rule (`Telos/Core/Template/Rules.lean`)
+`scripts/gen/templates.py` generates the rule (`Telos/Core/Template/Rules.lean`)
 from its spec, and the proof that its program builds the equation of its
 patterns (`TelosProofs/Core/Template/Rules.lean`). A rule whose generated proof
 does not go through is listed in the script's `EXCLUDE`, with the reason. The
@@ -206,7 +206,7 @@ Lessons from the arithmetic port:
 ## Checklist for a new theory
 
 - [ ] Kinds, `eoShape` (reviewed as specification), `ofEo`, printing,
-      `gen-rules.py` mapping; rule table regenerated.
+      `gen/rules.py` mapping; rule table regenerated.
 - [ ] `TheoryRewriter` porting cvc5's, registered in `theoryRewriter`.
 - [ ] Examples with expected output; fuzzer generators; agreement with cvc5 and
       no semantic disagreements; Ethos accepts the printed proofs.

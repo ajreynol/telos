@@ -9,14 +9,14 @@ The constructor table `TYPES` below must match Logos's block; when Logos adds
 or changes a constructor, update it and regenerate.
 
 Usage:
-  scripts/gen-term-order.py           regenerate the block
-  scripts/gen-term-order.py --check   exit 1 if it is out of date
+  scripts/gen/term-order.py           regenerate the block
+  scripts/gen/term-order.py --check   exit 1 if it is out of date
 """
 import sys
 from pathlib import Path
 
-TARGET = Path(__file__).resolve().parent.parent / "verification" / "TelosProofs" / "Core" / "TermOrder.lean"
-BEGIN = "-- BEGIN GENERATED (scripts/gen-term-order.py)\n"
+TARGET = Path(__file__).resolve().parents[2] / "verification" / "TelosProofs" / "Core" / "TermOrder.lean"
+BEGIN = "-- BEGIN GENERATED (scripts/gen/term-order.py)\n"
 END = "-- END GENERATED\n"
 
 # Field kinds: (cmp, lawful-or-None, Lean type)
@@ -197,7 +197,7 @@ _, tail = rest.split(END, 1)
 new = head + BEGIN + "\n" + generated + "\n" + END + tail
 if "--check" in sys.argv[1:]:
     if new != text:
-        sys.exit(f"error: {TARGET} is out of date; run scripts/gen-term-order.py")
+        sys.exit(f"error: {TARGET} is out of date; run scripts/gen/term-order.py")
     print("TermOrder.lean is up to date")
 else:
     TARGET.write_text(new)

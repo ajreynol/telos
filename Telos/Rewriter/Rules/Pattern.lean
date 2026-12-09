@@ -6,7 +6,7 @@ import Telos.Core.Step.Certified
 A `RuleSpec` describes how to *find* an application of one CPC rewrite rule: the
 pattern of its left-hand side, which pattern variables are the rule's `:args`,
 and the terms its premises evaluate. The table of all of them is generated from
-the Eunoia signature (`Telos/Rewriter/Rules/Generated.lean`, by `scripts/gen-rules.py`).
+the Eunoia signature (`Telos/Rewriter/Rules/Generated.lean`, by `scripts/gen/rules.py`).
 
 Logos's checker validates each step (`Telos/Core/Step/Certified.lean`). A spec may
 also describe the right-hand side, so that the result need not be read back from

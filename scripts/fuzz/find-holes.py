@@ -10,7 +10,7 @@ operators at the top of `l` and `r`, and one reproducer per group, the smallest,
 is written to `OUT/<theory>-<op>-<n>.smt2`.
 
 Usage:
-  CVC5=PATH scripts/find-holes.py [--seed N] [--count N] [--depth N] [--jobs N]
+  CVC5=PATH scripts/fuzz/find-holes.py [--seed N] [--count N] [--depth N] [--jobs N]
                                   [--out DIR] [MODE ...]
 
 MODE is one of telos-fuzz's modes (bool, arith, uf, bv, arrays, mixed, strings);

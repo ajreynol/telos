@@ -1,7 +1,7 @@
 # Trusted base
 
 Everything the rewriter's correctness theorem relies on without a proof. Keep this
-list current: `scripts/check-hygiene.sh` fails on any `unsafe`, `@[extern]` or
+list current: `scripts/check/hygiene.sh` fails on any `unsafe`, `@[extern]` or
 `implemented_by` in a file not named below.
 
 ## The specification
@@ -34,7 +34,7 @@ it, its identifier's operator applied to its cache values (`SkolemId.eoShape`):
   the constants `Const.dtCons` and `Const.dtSel` (`Term.DtCons`, `Term.DtSel`),
   applied as spines (`nodeEoShape`). Their names are only printed, and are not
   part of the specification. `ToEo.lean` does not
-  import `Cpc/Logos.lean` (`scripts/check-hygiene.sh` checks this for every
+  import `Cpc/Logos.lean` (`scripts/check/hygiene.sh` checks this for every
   specification file).
 - `Telos/Core/Node/TypeToEo.lean`: the translation of types (`TypeNode.toEo`, with
   the datatype blocks), part of the translation of `ToEo.lean`. It comes before
@@ -64,7 +64,7 @@ rewrite or differ from cvc5, but not return a non-equivalent node:
 
 - the theory strategies (`Telos/Rewriter/Theory/`) and the driver's control flow;
 - the generated rule table (`Telos/Rewriter/Rules/Generated.lean`), its generator
-  (`scripts/gen-rules.py`) and the matcher (`Telos/Rewriter/Rules/Match.lean`);
+  (`scripts/gen/rules.py`) and the matcher (`Telos/Rewriter/Rules/Match.lean`);
 - `Node.ofEo` (`Telos/Core/Node/OfEo.lean`), the term order (`Telos/Core/Node/Order.lean`)
   and the printer (`Telos/Core/Node/Print.lean`).
 
@@ -73,7 +73,7 @@ text, and are not covered by it:
 
 - the SMT-LIB front end (`Telos/Frontend/Script.lean`, `Simplify.lean`), its reader
   of terms (`Telos/Frontend/Elab.lean`, with the table of CPC's symbols
-  `SmtOpsGen.lean`, generated from Logos's parser by `scripts/gen-smt-ops.py`).
+  `SmtOpsGen.lean`, generated from Logos's parser by `scripts/gen/smt-ops.py`).
   It is unverified; `telos-reader-check` (`ReaderCheck/`, not part of telos)
   tests it against Logos's parser. A parsing bug can make telos rewrite a different term than the one
   written; the result is still equivalent to the term telos read.

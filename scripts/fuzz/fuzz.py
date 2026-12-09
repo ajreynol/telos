@@ -15,7 +15,7 @@ cvc5 to rewrite the same terms with `(simplify t)`, and reports:
   cvc5's, which is a bug in one of them.
 
 Usage:
-  CVC5=PATH scripts/fuzz.py ...  or  scripts/fuzz.py [--cvc5 PATH] [--seed N] [--count N] [--depth N] [--show N] [--arith | --uf | --bv | --arrays | --mixed | --strings | --sets | --datatypes | --quantifiers]
+  CVC5=PATH scripts/fuzz/fuzz.py ...  or  scripts/fuzz/fuzz.py [--cvc5 PATH] [--seed N] [--count N] [--depth N] [--show N] [--arith | --uf | --bv | --arrays | --mixed | --strings | --sets | --datatypes | --quantifiers]
 
 Build the fuzzer first: `lake build telos-fuzz`.
 """
@@ -27,7 +27,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 FUZZ = ROOT / ".lake" / "build" / "bin" / "telos-fuzz"
 PRELUDE = """(set-logic ALL)
 (declare-const a Bool)

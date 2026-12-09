@@ -12,7 +12,7 @@ or run with `--check-proofs-complete`, which fails on the trusted step. Each fil
 first lines name the rewrite in `SequencesRewriter`/`ArithRewriter` and say what
 is missing.
 
-They were found with `scripts/find-holes.py`, against cvc5 `bab27e4f17`. Logos
+They were found with `scripts/fuzz/find-holes.py`, against cvc5 `bab27e4f17`. Logos
 `512983a8` (the pinned commit) adds rules for all of them but `idof-norm-prefix`,
 and telos proves those, with the same result as cvc5 up to the orientation of
 equalities. cvc5 PR #13167 fills these holes in cvc5, and moves

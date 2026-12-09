@@ -16,7 +16,7 @@ order (`Solver.replay`):
 - `(explain k lit exp)`: explain the propagated literal (the explanation is
   telos's own).
 
-It prints telos's events, which `scripts/fuzz-solve.py --replay` compares with
+It prints telos's events, which `scripts/fuzz/solve.py --replay` compares with
 the trace. So the theories are compared with cvc5's on inputs with SAT
 structure, decisions and backtracking, without a SAT solver: the SAT
 solver's choices are cvc5's.

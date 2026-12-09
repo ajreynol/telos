@@ -2,7 +2,7 @@
 ; terms inside terms) and arithmetic operator elimination (div, mod, /,
 ; to_int, is_int, abs), with skolem lemmas after the (assert true). Matches
 ; cvc5 -o post-asserts --no-static-learning up to the
-; numbering of skolems and Int/Real casts (see scripts/fuzz-pp.py). Lemmas of
+; numbering of skolems and Int/Real casts (see scripts/fuzz/pp.py). Lemmas of
 ; skolems compared with each other are not: telos's order on skolems is not
 ; cvc5's (node ids, i.e. creation order).
 (set-logic ALL)

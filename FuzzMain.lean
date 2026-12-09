@@ -10,7 +10,7 @@ integer and real terms over `x`, `y`, `r` and `s`. With `uf`, they also contain
 equalities and `distinct` of terms of an uninterpreted sort `U` over `u`, `v`,
 `w` and `f`, and `distinct` of Booleans and integers. With `bv`, they also
 contain comparisons of terms of sort `(_ BitVec 4)` over `bx`, `by` and `bz`.
-`scripts/fuzz.py` compares them against cvc5's rewriter. With `--profile`, a table
+`scripts/fuzz/fuzz.py` compares them against cvc5's rewriter. With `--profile`, a table
 of where the rewriting time went is printed to standard error
 (`Telos/Core/Profile.lean`); `scripts/profile.sh` runs a standard benchmark.
 -/

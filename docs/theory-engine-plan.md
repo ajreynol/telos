@@ -114,7 +114,7 @@ The patch was checked as follows:
 - **An output tag, not `Trace`.** Release builds have tracing off. Output tags
   work there and cost one bit test per hook when off, like `-o lemmas`.
 - **Terms use the default printer,** the same one as `-o post-asserts`, so the
-  comparator can reuse `fuzz-pp.py`'s normalization: alpha-renaming,
+  comparator can reuse `fuzz/pp.py`'s normalization: alpha-renaming,
   definitions and skolem names.
 - **It could go upstream as a debugging aid** (see `upstream-requests.md`).
 
@@ -283,7 +283,7 @@ all literals.
   - the central EE manager.
 - **The `--theory-events` command-line mode:** it prints the events, then the
   answer.
-- **`scripts/fuzz-solve.py`:** runs cvc5 with the patch and telos on the same
+- **`scripts/fuzz/solve.py`:** runs cvc5 with the patch and telos on the same
   input, and compares the events by rounds. It reports agreement at two
   levels: exact, and same literals.
 - **`test/theory-events/`:** inputs with expected traces, run by CI.
@@ -349,7 +349,7 @@ condition for fidelity, not for soundness:
 
    Status: `Telos/Solver/Theory/Event.lean`, `Telos/Solver/Theory/TheoryEngine.lean`,
    `Telos/Frontend/Solve.lean`, `telos --theory-events`,
-   `scripts/fuzz-solve.py` (with `--recorded`) and `test/theory-events/`.
+   `scripts/fuzz/solve.py` (with `--recorded`) and `test/theory-events/`.
    - On the fuzzer's random QF_UF conjunctions (300, seed 3), the input events
      (`prereg`, `assert`, `check`) agree with cvc5's on 299. The remaining one
      differs only after a conflict that cvc5 finds by propagation.
@@ -388,7 +388,7 @@ condition for fidelity, not for soundness:
    - New options: `--theory-events-ee` prints the central EE's notifications;
      `--no-preprocess` gives the assertions to the engine as they are.
    - Results:
-     - On cvc5's own preprocessed assertions (`fuzz-solve.py --cvc5-pp --ee`),
+     - On cvc5's own preprocessed assertions (`fuzz/solve.py --cvc5-pp --ee`),
        the traces are identical as text, EE notifications included. That
        holds for 1500 random QF_UF conjunctions of up to 25 literals over
        `f`, `g`, `h`, `P` and `Q` (seeds 11, 12, 21–23), about half of them
@@ -456,7 +456,7 @@ condition for fidelity, not for soundness:
        `refl`, and finally `symm` and `true_elim`.
      - The last step states `false`, so that a checker that accepts the proof
        has checked a refutation.
-     - Telos does not check it itself; `fuzz-solve.py --proofs` has Ethos
+     - Telos does not check it itself; `fuzz/solve.py --proofs` has Ethos
        check it.
    - **Results:**
      - Every `unsat` of the fuzzing is certified: about 1,000 over seeds 31–35,
@@ -525,7 +525,7 @@ With `telos --replay TRACE FILE` (`Telos/Frontend/Replay.lean`, `Solver.replay`)
 - **Terms:** the trace's terms are read as `simplify` queries of `FILE`, which
   is cvc5's `-o post-asserts` output, so the skolems are its `@purify_k`
   symbols.
-- **Comparison:** `fuzz-solve.py --replay` runs cvc5, splits its output into
+- **Comparison:** `fuzz/solve.py --replay` runs cvc5, splits its output into
   the preprocessed benchmark and the trace, replays it, and compares. The
   random benchmarks then have disjunctions.
 
@@ -860,12 +860,12 @@ relate two terms through a common normal form. It costs a pass over the input
 and one over the preprocessing certificate (35 ms on 2,500-assertion inputs,
 of 350 ms), and a hash lookup per comparison.
 
-On the fuzz sets (`fuzz-solve.py --sat`), the events agree with cvc5's on: uf
+On the fuzz sets (`fuzz/solve.py --sat`), the events agree with cvc5's on: uf
 150/150, lra 149/150, lia 150/150 (from 134), uflra 197/200 (from 166), uflia
 199/200 and 195/200 (seeds 1 and 9, from 164 and 165), dtlia 198/200 and
 192/200 (seed 9 with size 8, from 186 and 184); dt 141/150 and dt `--bool`
 77/100 are unchanged (their differences are not arithmetic). The preprocessor
-agrees with cvc5's on 8 more of 300 `fuzz-pp.py --mixed` benchmarks.
+agrees with cvc5's on 8 more of 300 `fuzz/pp.py --mixed` benchmarks.
 
 ### Certified `unsat`
 
@@ -1020,7 +1020,7 @@ continues to check the resulting models and refutations.
   that it imports only itself): MiniSat's types, sort and heap (`Telos/Solver/Prop/Minisat/SolverTypes.lean`),
   and the solver (`Minisat.lean`), generic in its host's monad, which it reaches
   through `TheoryProxy`, the swap point. `--dimacs FILE` runs it alone with no
-  theories (`Dimacs.lean`), for `scripts/fuzz-sat.py`, until the SAT path is
+  theories (`Dimacs.lean`), for `scripts/fuzz/sat.py`, until the SAT path is
   fuzzed through SMT-LIB only.
 - `Telos/Solver/Prop/CnfStream.lean` is the CNF stream (the proof CNF stream's clause
   order). It knows terms and SAT literals, not the SAT solver: it queues its
@@ -1044,7 +1044,7 @@ continues to check the resulting models and refutations.
   Boolean variables. An `unsat` answers `unknown` until milestone 4
   (`runSat_ne_unsat`, used by `solveScript_unsat`).
 
-Results, with `scripts/fuzz-solve.py --sat` (cvc5 with
+Results, with `scripts/fuzz/solve.py --sat` (cvc5 with
 `--sat-solver=minisat`), on cvc5's preprocessed assertions (`--cvc5-pp`):
 - **QF_UF:** the same events as cvc5 on all of 300 benchmarks with nested
   connectives (`--bool`), 287 of them identical as text, and on all of 100
@@ -1207,7 +1207,7 @@ core is about 13k lines of C++: `theory_arith_private.cpp` (6k),
    the trigger terms twice, as cvc5 does; combined models (an arithmetic
    class has the value of a numeral or term in it, or a fresh one). cvc5's
    node ids for the declared constants are their order of declaration
-   (`declOrder`). On QF_UFLRA (`fuzz-solve.py --theory uflra`) every answer
+   (`declOrder`). On QF_UFLRA (`fuzz/solve.py --theory uflra`) every answer
    agrees with cvc5's, and the events of 98% of the benchmarks.
    There is no congruence manager: with the central equality engine cvc5
    turns on `arith-eq-solver` (`set_defaults.cpp`, also in safe mode, since
@@ -1379,7 +1379,7 @@ more Logos fact (a real term evaluates to a real, `LogosFacts.eval_real`).
 The CPC proof for Ethos is not done (as for the SAT solver's refutations in
 general).
 
-Results (`scripts/fuzz-solve.py --theory lra --sat --cvc5-pp`, cvc5 with
+Results (`scripts/fuzz/solve.py --theory lra --sat --cvc5-pp`, cvc5 with
 `--decision=internal` then, before the decision engine of Stage 6): the input events agree on all of 300
 random conjunctions and 300 with clauses. All the events (lemmas, conflicts,
 propagations, backtracking) and the answer agree on 283 of 300 larger
@@ -1524,8 +1524,8 @@ Changes outside the theory:
   arithmetic rewriter does; set equalities in lemmas are not re-oriented by
   `orientEqs`. A lemma's own nodes are numbered before its rewrite
   (`NodeOrder.withLocal`, created before the nodes the rewrite makes). Fuzzing
-  the preprocessor (`fuzz-pp.py`, 200 each, identical to cvc5): uf 176 to 193,
-  mixed 81 to 93, sets 96 to 121, datatypes 156 to 158; `fuzz-solve.py`: dt
+  the preprocessor (`fuzz/pp.py`, 200 each, identical to cvc5): uf 176 to 193,
+  mixed 81 to 93, sets 96 to 121, datatypes 156 to 158; `fuzz/solve.py`: dt
   141 to 143, dt `--bool` 77 to 84, the others unchanged.
 - Sets go to the SAT solver (`useSat`), and empty sets print their sort names.
 
@@ -1576,7 +1576,7 @@ only.
 
 ### Results
 
-`fuzz-solve.py --sat --theory sets`, events and answers both as cvc5's: seed 1
+`fuzz/solve.py --sat --theory sets`, events and answers both as cvc5's: seed 1
 (100) 78, seed 2 (200) 158, seed 3 with clauses (200) 129, seed 4 with nested
 connectives (100) 46, with no answer that differs. On 300 more random
 benchmarks, telos answers all 213 `sat` and all 87 `unsat`, as cvc5. The event
@@ -1728,7 +1728,7 @@ clause of an arithmetic lemma that the engine rewrites (oriented equalities)
 follows from the lemma's literals as the certificate has them, by their
 rewrites.
 
-Testing: `fuzz-solve.py --theory strings` (QF_SLIA word equations with
+Testing: `fuzz/solve.py --theory strings` (QF_SLIA word equations with
 lengths). With the SAT solver, 100 benchmarks: 93 the same events as cvc5
 (seed 1; 94 with seed 2). The others: nodes cvc5 creates in its entailment
 checks during preprocessing (such as the length of a variable, which then
@@ -1903,7 +1903,7 @@ vacuous quantifiers, such as `(forall ((x U)) (or (not (P w)) …))` with
 body with its variables masked (true for every value) and short-circuit `or`
 and `and` (`LogosFacts.eval_bool` for the other children).
 
-Comparisons with cvc5 use `fuzz-solve.py --theory ufq --ieval-off`: telos
+Comparisons with cvc5 use `fuzz/solve.py --theory ufq --ieval-off`: telos
 ports conflict-based instantiation with `--ieval=off` (the instantiation
 evaluator is not ported); safe mode allows one non-default option, so cvc5 then
 runs without `--safe-mode=safe`, which leaves its traces otherwise the same
@@ -1944,7 +1944,7 @@ certified by `skolem_intro`). Fidelity notes:
   reproduce; it uses their creation order (the better of the two orders on
   the fuzz runs). This, and preprocessing's orientation of an equality, are
   the remaining differences of events.
-`fuzz-solve.py --triggers` also compares the triggers (cvc5's `-o trigger`,
+`fuzz/solve.py --triggers` also compares the triggers (cvc5's `-o trigger`,
 telos's `--trigger`). Fuzz (`ufq --ieval-off --triggers`, 100 each): seed 1
 71 the same events (77 with `--clauses`), seeds 2 and 3 with `--clauses` 66
 and 68; the rest are `sat` answers of vacuous quantifiers, cvc5 timeouts, and
@@ -2149,7 +2149,7 @@ with every lemma (comparisons included) certified. On cvc5's `regress0`
 (the 442 benchmarks of the earlier survey that cvc5's safe mode solves), four
 more answers than before (`nl/issue12296`, `nl/issue10990-subst-model`,
 `nl/dd.polypaver-bench-exp-3d-chunk-0067`, `proofs/proj-issue775-mult-sign`),
-none lost, no wrong answer. `scripts/fuzz-solve.py --theory nra|nia` generates
+none lost, no wrong answer. `scripts/fuzz/solve.py --theory nra|nia` generates
 random benchmarks of monomials of degree up to three. With `--sat --size 4`,
 seed 1, 30 each: QF_NIA 11 the same events as cvc5, QF_NRA 7 (14 cvc5
 timeouts); the first differences are mostly before the extension (the order
@@ -2285,11 +2285,11 @@ engine's operation.
 - [x] cvc5 patch with `-o theory-events` and `-o theory-events-ee`
       (`cvc5-theory-events.patch`; see [Events](#events)).
 - [x] A generator of **conjunctions of literals** that survive preprocessing
-      (QF_UF, in `scripts/fuzz-solve.py`).
+      (QF_UF, in `scripts/fuzz/solve.py`).
 - [x] `Telos/Solver/Theory/Event.lean`: the event type and its printer. The parser of
-      cvc5's traces is in `scripts/fuzz-solve.py`.
+      cvc5's traces is in `scripts/fuzz/solve.py`.
 - [x] `Telos/Solver/Theory/Uf/EqualityEngine.lean`: the EE port (backtracking still to do).
-- [x] `scripts/fuzz-solve.py`: run both sides and compare by rounds, with
+- [x] `scripts/fuzz/solve.py`: run both sides and compare by rounds, with
       "exact" and "same literals" agreement.
 - [x] CI: a small corpus of recorded cvc5 traces, replayed by telos and compared,
       so that CI doesn't need cvc5.

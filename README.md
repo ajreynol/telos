@@ -60,13 +60,13 @@ rules), the theory conflicts and lemmas (the equality engine's certificates,
 and linear arithmetic's Farkas combinations, splits and cuts), and resolution
 (`chain_m_resolution`, from the SAT certificate's unit propagation)
 ([`Telos/Frontend/FullProof.lean`](Telos/Frontend/FullProof.lean)).
-`python3 scripts/check-full-proofs.py FILE…` checks them with Ethos.
+`python3 scripts/check/full-proofs.py FILE…` checks them with Ethos.
 
 `--proof` prints CPC proofs for external auditing. `--proof-dir DIR` saves a
 `.cpc` file per query. The correctness theorems apply independently of proof
 export. To check one with Ethos, drop the outer parentheses and run
 `ethos --include=.lake/packages/Cpc/install/defs/Cpc.cached.eo PROOF.cpc`, or run
-`python3 scripts/check-proofs.py --fuzz 500`. Ethos uses the `.eo` suffix for
+`python3 scripts/check/proofs.py --fuzz 500`. Ethos uses the `.eo` suffix for
 signature files.
 
 **The rewriter.** For each `(simplify t)` in an SMT-LIB script, telos prints
@@ -134,7 +134,7 @@ the search budget.
 Two Lake projects, so the solver builds without Mathlib:
 
 - `.` (package `Telos`, requiring Logos's `Cpc`), in layers that each import
-  only the ones above (`scripts/check-hygiene.sh` checks this):
+  only the ones above (`scripts/check/hygiene.sh` checks this):
   `Telos/Core/` (`Node/`: terms and their translation to Logos; `Step/`:
   certified steps; `Native/`: fast versions of Logos's programs, proven equal;
   `Template/`: template rules; `Check/`: running Logos's checker fast;
@@ -146,7 +146,9 @@ Two Lake projects, so the solver builds without Mathlib:
   (the theory engine, split along cvc5's classes, and one folder per theory:
   `Uf/`, `Arith/`, `Arrays/`, `Datatypes/`, `Sets/`, `Strings/`,
   `Quantifiers/`, `Bv/`) and `Util/`. [`docs/cvc5-map.md`](docs/cvc5-map.md)
-  says where each of cvc5's files is ported.
+  says where each of cvc5's files is ported. Each layer's folder has a `README.md`
+  saying what it holds and in what order to read it; `scripts/README.md`
+  lists the scripts.
 - `test/`: inputs and expected outputs, by part: `rewriter/`, `preprocess/`,
   `theory-events/`, `replay/`, `solve/` ([`test/README.md`](test/README.md)).
 - `verification/` (package `TelosVerification`): the specification and the
@@ -175,20 +177,20 @@ lake -d verification exe cache get      # Mathlib binaries (once)
 scripts/fetch-logos-build.sh            # Logos's proofs, as Logos's CI built them (2 GB; once a Logos pin)
 lake -d verification build              # proofs against LogosFacts
 lake -d verification build TelosFull    # unconditional theorems using Logos's published proof build
-bash scripts/check-hygiene.sh           # no sorry/axiom; trusted code is listed
+bash scripts/check/hygiene.sh           # no sorry/axiom; trusted code is listed
 scripts/build-ethos.sh                  # Ethos at the pinned Logos's commit; prints its path
 python3 scripts/testbed.py check --ethos "$(scripts/build-ethos.sh)"   # bundled regressions, unsat proofs checked by Ethos
-python3 scripts/gen-rules.py            # regenerate Telos/Rewriter/Rules/Generated.lean
-python3 scripts/gen-term-order.py       # regenerate the generated part of TelosProofs/Core/TermOrder.lean
-python3 scripts/gen-options.py --cvc5-src ~/cvc5   # regenerate Telos/Frontend/Cvc5OptionsGen.lean (cvc5's options) from a cvc5 checkout
-python3 scripts/gen-smt-ops.py          # regenerate Telos/Frontend/SmtOpsGen.lean (the SMT-LIB symbols of CPC) from Logos's parser
-scripts/reader-check.sh [FILE...]        # telos's reader of terms against Logos's parser (test/ by default)
-lake build telos-fuzz && python3 scripts/fuzz.py --cvc5 PATH   # compare the rewriter with cvc5
-python3 scripts/fuzz-pp.py --cvc5 PATH [--proofs]               # compare the preprocessor with cvc5 (and check its proofs)
-python3 scripts/fuzz-solve.py --cvc5 PATH                       # compare the theory events with cvc5
-python3 scripts/fuzz-lemmas.py --cvc5 PATH [--solver PATH]       # compare the rewriter with cvc5 on its solver's lemmas (-t im)
-python3 scripts/check-proofs.py --fuzz 500                      # proofs, with Ethos
-python3 scripts/check-full-proofs.py test/solve/*.smt2 test/theory-events/*.smt2   # full proofs of unsat, with Ethos
+python3 scripts/gen/rules.py            # regenerate Telos/Rewriter/Rules/Generated.lean
+python3 scripts/gen/term-order.py       # regenerate the generated part of TelosProofs/Core/TermOrder.lean
+python3 scripts/gen/options.py --cvc5-src ~/cvc5   # regenerate Telos/Frontend/Cvc5OptionsGen.lean (cvc5's options) from a cvc5 checkout
+python3 scripts/gen/smt-ops.py          # regenerate Telos/Frontend/SmtOpsGen.lean (the SMT-LIB symbols of CPC) from Logos's parser
+scripts/check/reader.sh [FILE...]        # telos's reader of terms against Logos's parser (test/ by default)
+lake build telos-fuzz && python3 scripts/fuzz/fuzz.py --cvc5 PATH   # compare the rewriter with cvc5
+python3 scripts/fuzz/pp.py --cvc5 PATH [--proofs]               # compare the preprocessor with cvc5 (and check its proofs)
+python3 scripts/fuzz/solve.py --cvc5 PATH                       # compare the theory events with cvc5
+python3 scripts/fuzz/lemmas.py --cvc5 PATH [--solver PATH]       # compare the rewriter with cvc5 on its solver's lemmas (-t im)
+python3 scripts/check/proofs.py --fuzz 500                      # proofs, with Ethos
+python3 scripts/check/full-proofs.py test/solve/*.smt2 test/theory-events/*.smt2   # full proofs of unsat, with Ethos
 python3 scripts/testbed.py check --level 0                       # bundled solver regressions used in quick CI
 python3 scripts/testbed.py run --regress /path/to/cvc5/test/regress/cli  # full cvc5 testbed
 python3 scripts/loc-summary.py                                  # TCB/spec, solver code, verification proofs

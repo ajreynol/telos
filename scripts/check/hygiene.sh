@@ -3,7 +3,7 @@
 # trusted-code markers (unsafe/@[extern]/implemented_by) that are not listed in
 # TRUSTED.md. Textual, so it needs no toolchain. Comments are scanned too.
 set -euo pipefail
-cd "$(dirname "${BASH_SOURCE[0]}")/.."
+cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
 mapfile -d '' files < <(find Telos TelosTests ReaderCheck verification/TelosProofs verification/TelosFull Main.lean FuzzMain.lean ReaderCheckMain.lean Telos.lean -name '*.lean' -print0)
 status=0
@@ -115,7 +115,7 @@ for dir in Telos/Solver/Theory/*/; do
     to=$(sed -E 's/.*import[[:space:]]+(all[[:space:]]+)?Telos\.Solver\.Theory\.([A-Za-z]+)\..*/\2/' <<<"${text}")
     [ "${to}" = "${from}" ] || [ "${to}" = Uf ] && continue
     case "${theory_imports_ok}" in *" ${from}:${to} "*|*" ${from}:${to}"$'\n'*) continue ;; esac
-    echo "error: ${file}:${line}: ${text}: the theory ${from} imports the theory ${to} (allow it in check-hygiene.sh, or move what is shared)" >&2
+    echo "error: ${file}:${line}: ${text}: the theory ${from} imports the theory ${to} (allow it in check/hygiene.sh, or move what is shared)" >&2
     status=1
   done < <(grep -rnHE '^[[:space:]]*(public[[:space:]]+)?import[[:space:]]+(all[[:space:]]+)?Telos\.Solver\.Theory\.[A-Za-z]+\.' "${dir}" || true)
 done

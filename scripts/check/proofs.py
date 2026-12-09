@@ -9,8 +9,8 @@ this checks the printed text independently.
 With `--fuzz N`, the queries are N random terms from `telos-fuzz` instead.
 
 Usage:
-  scripts/check-proofs.py [--ethos PATH] FILE.smt2 ...
-  scripts/check-proofs.py [--ethos PATH] --fuzz N [--seed S] [--depth D] [--arith | --uf | --bv | --arrays | --mixed | --strings | --sets | --datatypes | --quantifiers]
+  scripts/check/proofs.py [--ethos PATH] FILE.smt2 ...
+  scripts/check/proofs.py [--ethos PATH] --fuzz N [--seed S] [--depth D] [--arith | --uf | --bv | --arrays | --mixed | --strings | --sets | --datatypes | --quantifiers]
 
 Build first: `lake build telos telos-fuzz`.
 """
@@ -23,7 +23,7 @@ import tempfile
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 BIN = ROOT / ".lake" / "build" / "bin"
 SIGNATURE = ROOT / ".lake" / "packages" / "Cpc" / "install" / "defs" / "Cpc.cached.eo"
 FUZZ_PRELUDE = """(declare-const a Bool)
@@ -149,7 +149,7 @@ def main():
           f"{missing} missing")
     if empty:
         # A script with no `simplify` query, such as a `check-sat` script, which
-        # scripts/check-full-proofs.py checks instead.
+        # scripts/check/full-proofs.py checks instead.
         print(f"note: no proofs printed for {len(empty)} script(s): " + ", ".join(str(f) for f in empty))
     sys.exit(1 if failures or missing else 0)
 

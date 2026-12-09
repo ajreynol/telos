@@ -6,7 +6,7 @@ import re
 ROOT = Path(__file__).resolve().parent.parent
 LOGOS = ROOT / ".lake/packages/Cpc"
 
-# Keep the specification in sync with TRUSTED.md and check-hygiene.sh.
+# Keep the specification in sync with TRUSTED.md and check/hygiene.sh.
 SPEC = {
     "Telos/Core/Node/Kind.lean",
     "Telos/Core/Node/TypeNode.lean",

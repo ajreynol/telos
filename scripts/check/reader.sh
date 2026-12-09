@@ -3,10 +3,10 @@
 # parser: `telos-reader-check` (ReaderCheck/) on each file, by default the
 # SMT-LIB files of test/. Prints the files that do not agree and fails if a
 # file mismatches. Any other files may be given, e.g. a benchmark set:
-#   scripts/reader-check.sh $(find DIR -name '*.smt2')
+#   scripts/check/reader.sh $(find DIR -name '*.smt2')
 # Environment: JOBS (default 8), TIMEOUT per file in seconds (default 120).
 set -uo pipefail
-cd "$(dirname "${BASH_SOURCE[0]}")/.."
+cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 lake build telos-reader-check >/dev/null || exit 1
 bin=.lake/build/bin/telos-reader-check
 if [ "$#" -eq 0 ]; then

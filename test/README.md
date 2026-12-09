@@ -5,11 +5,11 @@ The test suite covers the solver, its components and its exported proofs.
 | directory | what it tests | how it is run |
 |---|---|---|
 | `rewriter/` | the rewriter: `(simplify t)` queries, one theory per file | `telos FILE` |
-| `rewriter/cvc5-holes/`, `rewriter/cvc5-trust/` | rewrites that cvc5 has no proof of (see their READMEs) | `telos FILE`, `scripts/check-full-proofs.py` |
+| `rewriter/cvc5-holes/`, `rewriter/cvc5-trust/` | rewrites that cvc5 has no proof of (see their READMEs) | `telos FILE`, `scripts/check/full-proofs.py` |
 | `preprocess/` | the preprocessor, as cvc5's `-o post-asserts` | `telos --post-asserts FILE` (and with `--proof --check-proof`) |
-| `theory-events/` | the theory engine, event by event against cvc5's recorded traces (`.cvc5`) | `telos --theory-events FILE`, `scripts/fuzz-solve.py --recorded --strict` |
+| `theory-events/` | the theory engine, event by event against cvc5's recorded traces (`.cvc5`) | `telos --theory-events FILE`, `scripts/fuzz/solve.py --recorded --strict` |
 | `replay/` | the theories fed cvc5's own trace (`.trace`) | `telos --replay FILE.trace FILE.smt2` |
-| `solve/` | telos as an SMT solver: answers, models, `get-value`, errors, and full proofs | `telos [OPTIONS] FILE`, `scripts/check-full-proofs.py` |
+| `solve/` | telos as an SMT solver: answers, models, `get-value`, errors, and full proofs | `telos [OPTIONS] FILE`, `scripts/check/full-proofs.py` |
 | `regress/cli/` | bundled cvc5 regressions, organized by level and theory | `scripts/testbed.py check --ethos ETHOS` on pushes and pull requests |
 | `testbed/` | the full list of cvc5's single-query safe-mode regressions and recorded results | `scripts/testbed.py run` with a cvc5 checkout |
 
@@ -50,6 +50,6 @@ python3 scripts/testbed.py run --regress /path/to/cvc5/test/regress/cli --timeou
 ```
 
 The local Ethos checks cover rewrite proofs with
-`scripts/check-proofs.py test/rewriter/*.smt2`, preprocessing proofs with
-`scripts/fuzz-pp.py --proofs`, and full refutations with
-`scripts/check-full-proofs.py test/solve/*.smt2 test/theory-events/*.smt2`.
+`scripts/check/proofs.py test/rewriter/*.smt2`, preprocessing proofs with
+`scripts/fuzz/pp.py --proofs`, and full refutations with
+`scripts/check/full-proofs.py test/solve/*.smt2 test/theory-events/*.smt2`.

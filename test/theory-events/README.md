@@ -8,7 +8,7 @@ Each `NAME.smt2` is a benchmark for `telos --theory-events`:
   `cvc5-theory-events.patch`:
   `cvc5 --safe-mode=safe --ee-mode=central --produce-proofs -o theory-events NAME.smt2`.
 
-`scripts/fuzz-solve.py --recorded --strict test/theory-events/*.smt2` compares the two
+`scripts/fuzz/solve.py --recorded --strict test/theory-events/*.smt2` compares the two
 without cvc5, as CI does: every supported case has the same events as cvc5.
 The `sat-*` cases have SAT structure, which telos's SAT solver (a port of
 cvc5's MiniSat) solves: their traces are recorded with `--sat-solver=minisat`

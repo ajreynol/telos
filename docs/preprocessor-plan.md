@@ -142,7 +142,7 @@ at the level of assertion lists.
   learned literals by replaying the propagator's trace with the clausal rules,
   substitutions by deriving the result's conjuncts from the last one down), and
   printed with shared terms `define`d once (`Telos/Core/Proof/Shared.lean`).
-  Congruence below `distinct` is `pairwise_cong`. `fuzz-pp.py --proofs` checks every proof
+  Congruence below `distinct` is `pairwise_cong`. `fuzz/pp.py --proofs` checks every proof
   with Ethos: 3000 of 3000 accepted (150 benchmarks per mode, seeds 1 and 7).
 
 ## Status
@@ -156,7 +156,7 @@ new proof, and so far the step forms are those of rewrites: `aci_norm` (splittin
 conjunctions, `push_back`), congruence below `and` (the `rewrite` pass) and
 `absorb` (conflicts). Scripts are read with `assert` and `check-sat`
 (`Telos/Frontend/Script.lean`, non-incremental), and printed as cvc5 does
-(`Telos/Frontend/PostAsserts.lean`, `telos --post-asserts`). `scripts/fuzz-pp.py`
+(`Telos/Frontend/PostAsserts.lean`, `telos --post-asserts`). `scripts/fuzz/pp.py`
 compares with `cvc5 -o post-asserts --simplification=none --no-static-learning`:
 on 150 random benchmarks of 1 to 4 assertions, the Boolean and UF ones are all
 identical up to the orientation of equalities. In the other modes a third to
@@ -201,7 +201,7 @@ reordering at disequal indices) is what the rewriter does without
 non-clausal simplification's facts. On 150 benchmarks, strings went from 28 to
 9 differences.
 
-`fuzz-pp.py` compares up to the numbering of skolems and up to Int/Real casts
+`fuzz/pp.py` compares up to the numbering of skolems and up to Int/Real casts
 (cvc5's post-asserts prints its mixed arithmetic without `to_real`, where its
 `simplify`, which the rewriter matches, prints them). On 150 benchmarks per
 mode: UF all agree up to orientation; arith 146 agree (64 only up to casts),
@@ -259,7 +259,7 @@ assignment a fact (the parent's clause, `not_and`, `ite_elim1`, `equiv_elim2`,
 literal its equation, and each assertion its simplification (congruence with
 the equations at the leaves, then rewriting); assuming `C'`, the old conjuncts
 follow from the new ones and the definitions; resolution gives the equality.
-With cvc5's simplification on (`fuzz-pp.py` no longer passes
+With cvc5's simplification on (`fuzz/pp.py` no longer passes
 `--simplification=none`), on 150 benchmarks per mode: the default and UF modes
 agree on all, arith on 144, bit-vectors 142, arrays 145, sets 145, strings 135.
 Bit-vector extract solving (`BvPpAssert`) is ported: `(= ((_ extract h l) x) c)`
@@ -301,7 +301,7 @@ ported (`Passes/StaticLearning.lean`: UF's diamonds and arithmetic's `ite`
 lemmas, each proven in CPC; not bit-vectors' power-of-two lemma, which cvc5
 does not prove), and so is `repeat-simp` (non-clausal simplification again, with
 the earlier definitions kept; with proofs, cvc5 keeps every definition as
-solved). `fuzz-pp.py` now runs cvc5 with
+solved). `fuzz/pp.py` now runs cvc5 with
 `--produce-proofs` and static learning, and with `--logics` gives each random
 benchmark its smallest logic, and with `--options` one random option on both
 sides. Not ported: the regular options for passes outside this list
@@ -341,7 +341,7 @@ preprocessing.
 
 ## Testing
 
-- **Differential, by pass.** `scripts/fuzz-pp.py`: random scripts (several
+- **Differential, by pass.** `scripts/fuzz/pp.py`: random scripts (several
   assertions over the existing term generators, with equalities that invite
   solving, `define-fun`s, and `ite`, `div` and `mod` terms), through telos and
   through `cvc5 -o post-asserts` with the same passes on. Compared up to the

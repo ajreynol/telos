@@ -16,7 +16,7 @@ Each benchmark is classified as:
   timeout     telos or Ethos ran out of time.
 
 Usage:
-  scripts/check-full-proofs.py [--ethos PATH] [--timeout S] [--jobs N] [-v] FILE.smt2 ...
+  scripts/check/full-proofs.py [--ethos PATH] [--timeout S] [--jobs N] [-v] FILE.smt2 ...
 
 The exit status is 1 if a proof is rejected or missing. Build first: `lake build`.
 """
@@ -33,7 +33,7 @@ import tempfile
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 TELOS = ROOT / ".lake" / "build" / "bin" / "telos"
 SIGNATURE = ROOT / ".lake" / "packages" / "Cpc" / "install" / "defs" / "Cpc.cached.eo"
 
