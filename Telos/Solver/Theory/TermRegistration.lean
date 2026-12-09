@@ -51,7 +51,7 @@ partial def orientEqs (ids : Std.HashMap Key Nat) (n : Node) (decl : Std.HashMap
     -- equality by node order, by the rewriter)
     else if l.typeHint == some .integer || l.typeHint == some .real then n
     else if (match l.typeHint with | some (.set _) | some .string => true | _ => false) then n
-    else if EE.ageLt ids r l decl then Node.eqNode r l else n
+    else if Uf.EE.ageLt ids r l decl then Node.eqNode r l else n
   | .app (.kind k) cs =>
     if Cnf.isConnective n || k == .NOT then .app (.kind k) (cs.map (orientEqs ids · decl)) else n
   | _ => n
@@ -87,16 +87,16 @@ partial def theoryPreRegister (T : Theory) (t : Node) : EngineM Unit := do
     -- `NonlinearExtension::preRegisterTerm`
     if (← read).nlSolver then modify fun s => { s with nl := s.nl.preRegisterTerm t }
   if T == .THEORY_UF then
-    withEE (UF.preRegisterTerm t)
+    withEE (Uf.preRegisterTerm t)
     -- (`d_functionsTerms`)
     if let .app (.node .APPLY_UF _) _ := t then
       modify fun s => { s with ufFunctionTerms := s.ufFunctionTerms.push t }
-    if UF.conversionKind t.getKind then
+    if Uf.conversionKind t.getKind then
       modify fun s => { s with ufFunctionTerms := s.ufFunctionTerms.push t }
       modify fun s => if s.ufConversionSeen.contains ⟨t⟩ then s else
         { s with ufConversions := s.ufConversions.push t, ufConversionSeen := s.ufConversionSeen.insert ⟨t⟩ }
   if T == .THEORY_BV then
-    withEE (if t.getKind == .EQUAL then UF.addTriggerPredicate t else EE.addTerm t)
+    withEE (if t.getKind == .EQUAL then Uf.addTriggerPredicate t else Uf.EE.addTerm t)
   if T == .THEORY_DATATYPES && (← read).dtSolver then withEE (DT.preRegisterTerm t)
   if T == .THEORY_SETS && (← read).setsSolver then withEE (Sets.preRegisterTerm t)
   if T == .THEORY_ARRAYS && (← read).arraysSolver then
@@ -204,7 +204,7 @@ partial def preRegisterAtom (atom : Node) : EngineM Unit := do
   sharedVisit atom
   if let .app (.kind .EQUAL) _ := atom then
     if !(← hasSatValue atom) then
-      withEE (EE.addTriggerPredicate atom)
+      withEE (Uf.EE.addTriggerPredicate atom)
 
 /-- `TheoryEngine::preRegister`, for an atom met by the CNF stream. -/
 partial def preRegister (atom : Node) : EngineM Unit := do
@@ -254,7 +254,7 @@ partial def notifySatLiteral (atom : Node) : EngineM Unit := do
 
 /-- Give a lemma (rewritten, as cvc5's `TheoryPreprocessor` does), or the
 negation of a conflict's explanation, to the CNF stream. -/
-partial def satLemma (lem : Node) (isConflict : Bool) (kind : Option Pending) (proof : EE.PCM (Option EqProof) := pure none) :
+partial def satLemma (lem : Node) (isConflict : Bool) (kind : Option Pending) (proof : Uf.EE.PCM (Option EqProof) := pure none) :
     EngineM Unit := do
   let c ← read
   if isConflict then
@@ -267,11 +267,11 @@ partial def satLemma (lem : Node) (isConflict : Bool) (kind : Option Pending) (p
     let ee := (← get).ee
     let ints := (steps.filter (·.arith)).map (·.lit)
     let lits := exp ++ ints
-    let refute (ee : EE.EqualityEngine) (lits : Array Node) : EE.PCM (Except String (Array Node × EqProof)) := match kind with
-      | some (.constants a b) => EE.conflictOfConstants ee lits lits a b
-      | some (.dt cf) => EE.conflictOfDt ee lits cf
-      | some (.sets id conf) => EE.conflictOfSets ee lits id conf
-      | some (.strings id ps) => EE.conflictOfStrings ee lits id ps
+    let refute (ee : Uf.EE.EqualityEngine) (lits : Array Node) : Uf.EE.PCM (Except String (Array Node × EqProof)) := match kind with
+      | some (.constants a b) => Uf.EE.conflictOfConstants ee lits lits a b
+      | some (.dt cf) => Uf.EE.conflictOfDt ee lits cf
+      | some (.sets id conf) => Uf.EE.conflictOfSets ee lits id conf
+      | some (.strings id ps) => Uf.EE.conflictOfStrings ee lits id ps
       | _ => pure (.error "not a conflict of the equality engine")
     let cert := (← withPCache (refute ee lits)).toOption
     let src ← match kind with
@@ -298,16 +298,16 @@ partial def satLemma (lem : Node) (isConflict : Bool) (kind : Option Pending) (p
           newSatSource (.derived (#[main] ++ (← stepClauses exp (steps.filter (·.arith)))))
     let lbl := ((← get).lemmaIds.get? ⟨lem⟩).getD "a theory conflict"
     modify fun s => { s with srcLabels := s.srcLabels.insert src lbl }
-    withCnf (Cnf.convertAndAssert (cnfHostWith notifySatLiteral c) (EE.mkAnd exp) false (negated := true) src)
+    withCnf (Cnf.convertAndAssert (cnfHostWith notifySatLiteral c) (Uf.EE.mkAnd exp) false (negated := true) src)
     -- (`PropEngine::assertLemmasInternal` notifies the decision engine)
-    modify fun s => { s with decisionQueue := s.decisionQueue.push (Node.notNode (EE.mkAnd exp)) }
+    modify fun s => { s with decisionQueue := s.decisionQueue.push (Node.notNode (Uf.EE.mkAnd exp)) }
   else
     let lem₀ := lem
     let ceGuard := match kind with | some (.quant _ g) => g | _ => none
     -- The guard gets a SAT literal before the counterexample body is sent.
     if let some g := ceGuard then withCnf (Cnf.ensureLiteral (cnfHostWith notifySatLiteral c) g)
     -- the lemma's nodes are created before its rewrite (cvc5's node ids)
-    let order ← withEE (EE.numbered lem)
+    let order ← withEE (Uf.EE.numbered lem)
     -- cvc5 already has the registered quantifier in its rewrite cache.
     -- Rewriting it with the current node order can create another SAT atom.
     let rewrites : Cache := match kind with
@@ -449,7 +449,7 @@ partial def flushLemmas : EngineM Unit := do
         let atom := match atom with
           | .app (.kind .EQUAL) #[l, r] =>
             if l.typeHint == some .integer || l.typeHint == some .real then Telos.rewrite atom ord
-            else if EE.ageLt ids r l decl then Node.eqNode r l else atom
+            else if Uf.EE.ageLt ids r l decl then Node.eqNode r l else atom
           | _ => Telos.rewrite atom ord
         preRegister atom
 

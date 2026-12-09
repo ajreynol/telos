@@ -12,7 +12,7 @@ it: the engine's propagations and conflicts are those of the central engine,
 which cvc5 reports as `THEORY_BUILTIN`'s (`EqEngineManagerCentral`).
 -/
 
-namespace Telos.Solver.UF
+namespace Telos.Solver.Uf
 
 open EE
 
@@ -45,4 +45,4 @@ def conversionKind (k : Kind) : Bool :=
 /-- The kinds UF adds to the equality engine (`TheoryUF::finishInit`). -/
 def congruenceKind (k : Kind) : Bool := k == .APPLY_UF || conversionKind k
 
-end Telos.Solver.UF
+end Telos.Solver.Uf

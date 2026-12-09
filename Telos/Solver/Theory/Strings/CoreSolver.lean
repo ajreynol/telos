@@ -13,7 +13,7 @@ regular expressions, makes the check incomplete (`State.incomplete`).
 
 namespace Telos.Solver.Strings
 
-open EE
+open Uf.EE
 
 /-! ## Normal forms (`NormalForm`) -/
 

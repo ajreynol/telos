@@ -106,24 +106,24 @@ def preNotifySharedFact (atom : Node) : EngineM Unit := do
       let bv := T == .THEORY_BV && (← read).theories.contains .THEORY_BV &&
         (BvBlast.width? term).isSome
       if (T == .THEORY_UF || T == .THEORY_DATATYPES || arith || sets || strs || arrs || bv) then
-        withEE (EE.addTriggerTerm term T.tag)
+        withEE (Uf.EE.addTriggerTerm term T.tag)
     -- `SharedTermsDatabase::markNotified`: the trigger terms again
     if newly != 0 then
       modify fun s => { s with notified := s.notified.insert ⟨term⟩ (newly ||| old.getD 0),
                                sharedLog := s.sharedLog.push (.notified ⟨term⟩ old) }
       for T in Theory.all do
-        if hasTheory newly T then withEE (EE.addTriggerTerm term T.tag)
+        if hasTheory newly T then withEE (Uf.EE.addTriggerTerm term T.tag)
 
 /-- Add a registered atom to the roots of the explanations. -/
 def addRoot (atom : Node) : EngineM Unit := do
   -- take the array and the map out of the state, so that they are updated in place
   let (atoms, paths) ← modifyGet fun s => ((s.atoms, s.atomPaths), { s with atoms := #[], atomPaths := {} })
   let atoms := atoms.push atom
-  let paths := EE.subtermPaths atoms paths (atoms.size - 1)
+  let paths := Uf.EE.subtermPaths atoms paths (atoms.size - 1)
   modify fun s => { s with atoms, atomPaths := paths }
 
 /-- The context of the verified explanations. -/
-def exCtx : EngineM EE.ExCtx := do
+def exCtx : EngineM Uf.EE.ExCtx := do
   let s ← get
   return { ee := s.ee, roots := s.atoms, paths := s.atomPaths }
 

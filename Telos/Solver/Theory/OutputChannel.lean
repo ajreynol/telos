@@ -111,8 +111,8 @@ def assertShared (T : Theory) (lit : Node) : EngineM Unit := do
         | _ => none
       -- (explained by the shared solver, as cvc5 marks it propagated by it:
       -- its receiver may have propagated the literal too)
-      let (exp, _) ← runEE (EE.explainLit lit)
-      modify fun s => { s with satLemmaQueue := s.satLemmaQueue.push (EE.mkAnd exp, true, kind, pure none),
+      let (exp, _) ← runEE (Uf.EE.explainLit lit)
+      modify fun s => { s with satLemmaQueue := s.satLemmaQueue.push (Uf.EE.mkAnd exp, true, kind, pure none),
                                outputUsed := true, lemmasAdded := true }
     return
   let norm := lit
@@ -151,7 +151,7 @@ def assertShared (T : Theory) (lit : Node) : EngineM Unit := do
 /-- Process the notes of the central equality engine
 (`EqEngineManagerCentral`): its propagations and conflicts are
 `THEORY_BUILTIN`'s. -/
-def processNotes (notes : Array EE.Note) : EngineM Unit := do
+def processNotes (notes : Array Uf.EE.Note) : EngineM Unit := do
   for n in notes do
     match n with
     | .newClass t =>
@@ -173,10 +173,10 @@ def processNotes (notes : Array EE.Note) : EngineM Unit := do
       if (← read).defer then
         modify fun s => { s with pending := some (.constants a b) }
       else
-        let (exp, _) ← runEE (EE.explainLit (Node.eqNode a b))
-        emit (.conflict (← level) .THEORY_BUILTIN "EQ_CONSTANT_MERGE" (EE.mkAnd exp))
+        let (exp, _) ← runEE (Uf.EE.explainLit (Node.eqNode a b))
+        emit (.conflict (← level) .THEORY_BUILTIN "EQ_CONSTANT_MERGE" (Uf.EE.mkAnd exp))
         if (← read).satMode then
-          modify fun s => { s with satLemmaQueue := s.satLemmaQueue.push (EE.mkAnd exp, true, some (.constants a b), pure none),
+          modify fun s => { s with satLemmaQueue := s.satLemmaQueue.push (Uf.EE.mkAnd exp, true, some (.constants a b), pure none),
                                    outputUsed := true, lemmasAdded := true }
       modify fun s => { s with inConflict := true, theoryConflict := true }
     | .fact T id lit exp => emit (.fact (← level) T id lit exp)
@@ -188,7 +188,7 @@ def processNotes (notes : Array EE.Note) : EngineM Unit := do
         let fresh := (← get).ee.freshIds
         let ee := (← get).ee
         -- (made when a refutation uses the lemma)
-        let proof : EE.PCM (Option EqProof) ←
+        let proof : Uf.EE.PCM (Option EqProof) ←
           if T == .THEORY_STRINGS then do
             -- the order in which the theory rewrote the lemma's parts; else
             -- from the inference's premises, as the engine explains them
@@ -198,11 +198,11 @@ def processNotes (notes : Array EE.Note) : EngineM Unit := do
               -- made now (without Logos): a thunk would keep the engine as it is
               -- now, a copy of it once it changes, for each lemma (gigabytes
               -- on strings problems); the rest, when a refutation uses it
-              let pp ← withPCache (EE.lemmaPremiseProofs ee lem ps)
+              let pp ← withPCache (Uf.EE.lemmaPremiseProofs ee lem ps)
               pure do
                 if let some p ← (StringsLemma.prove id lem { ord with fresh } : RwS _) then return some p
                 match pp with
-                | .ok pp => return (← EE.lemmaOfStringsFrom lem id pp).toOption
+                | .ok pp => return (← Uf.EE.lemmaOfStringsFrom lem id pp).toOption
                 | .error _ => return none
             | none => pure do return ← (StringsLemma.prove id lem { ord with fresh } : RwS _)
           else if T == .THEORY_SETS then pure fun c => (SetsLemma.prove id lem ord, c)
@@ -240,7 +240,7 @@ def processNotes (notes : Array EE.Note) : EngineM Unit := do
           else none
         -- sets' conflict, as the theory engine explains it (`getExplanation`)
         let exp := if T == .THEORY_SETS then
-            (ee.sets.conflict.map fun (_, _, a) => EE.mkAnd a).getD exp
+            (ee.sets.conflict.map fun (_, _, a) => Uf.EE.mkAnd a).getD exp
           else exp
         modify fun s => { s with satLemmaQueue := s.satLemmaQueue.push (exp, true, kind, pure none),
                                  outputUsed := true, lemmasAdded := true }
@@ -251,7 +251,7 @@ def processNotes (notes : Array EE.Note) : EngineM Unit := do
           modify fun s => { s with pending := some (.dt cf) }
 
 /-- Run an operation of the equality engine and process its notes. -/
-def withEE (x : EE.EEM α) : EngineM α := do
+def withEE (x : Uf.EE.EEM α) : EngineM α := do
   let (a, notes) ← runEE x
   processNotes notes
   return a
@@ -259,15 +259,15 @@ def withEE (x : EE.EEM α) : EngineM α := do
 /-- The value of a term in the model of the engine's state (cvc5's
 `TheoryModel`, at last call): that of its class (a Boolean's, if constant) or
 of the linear solver, else its operator's on its children's. -/
-partial def modelEval (ee : EE.EqualityEngine) (vals : Std.HashMap Nat MVal) (arith : Std.HashMap Key Rat)
+partial def modelEval (ee : Uf.EE.EqualityEngine) (vals : Std.HashMap Nat MVal) (arith : Std.HashMap Key Rat)
     (t : Node) (top : Bool := false) : Option MVal :=
   let own : Option MVal := if top then none else
     match t.typeHint with
-    | some .boolean => (ee.nodeIds.get? ⟨t⟩).bind fun i => match ee.nodes[EE.find ee i]! with
+    | some .boolean => (ee.nodeIds.get? ⟨t⟩).bind fun i => match ee.nodes[Uf.EE.find ee i]! with
       | .const (.boolean b) => some (.bool b)
       | _ => none
     | T =>
-      let byClass := (ee.nodeIds.get? ⟨t⟩).bind fun i => vals.get? (EE.find ee i)
+      let byClass := (ee.nodeIds.get? ⟨t⟩).bind fun i => vals.get? (Uf.EE.find ee i)
       byClass <|> (arith.get? ⟨t⟩).map fun q => if T == some .integer then .int q.floor else .rat q
   match own with
   | some v => some v
@@ -345,7 +345,7 @@ def arithOutput (o : Arith.Output) : EngineM Unit := do
     if (← read).satMode then
       let ao := (← read).arith.order
       let fr := (← get).ee.freshIds
-      let proof : EE.PCM (Option EqProof) :=
+      let proof : Uf.EE.PCM (Option EqProof) :=
         fun c => (if id == "ARITH_EQUIV_ATOM" then equivAtomProof { ao with fresh := fr } lem else none, c)
       modify fun s => { s with satLemmaQueue := s.satLemmaQueue.push (lem, false, cert.map .arith, proof),
                                outputUsed := true, lemmasAdded := true }
@@ -370,7 +370,7 @@ def arithOutput (o : Arith.Output) : EngineM Unit := do
       if !(← get).markedBuiltin.contains k then
         modify fun s => { s with markedBuiltin := s.markedBuiltin.insert k,
                                  sharedLog := s.sharedLog.push (.markedBuiltin k) }
-        withEE (do let _ ← EE.assertEquality atom pol lit)
+        withEE (do let _ ← Uf.EE.assertEquality atom pol lit)
   | .scopePop => emit (.pop (← level))
   | .demandRestart => do
     let c ← read

@@ -199,7 +199,7 @@ structure State where
   /-- The CPC proofs of the internal facts (`StringsCore.prove`), by formula (the
   implication of the conclusion by the premises), each by its inference, with
   its premises and conclusion: made at the first use, with the solver's proof
-  cache (`EE.ProofCache`), and then shared by the certificates. -/
+  cache (`Uf.EE.ProofCache`), and then shared by the certificates. -/
   factProofs : Std.HashMap Key (List (String × Array Node × Node)) := {}
   /-- The premises of the lemmas sent, before their explanation, for the
   certificates. -/

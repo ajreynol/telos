@@ -81,7 +81,7 @@ def explainAllSteps (lits : Array Node) (all : Bool) (record : Bool) (recordAll 
           steps := steps.push { lit := l, exp := e, arith := true, cert := ← withArith (Arith.explainCert l) }
         todo := todo ++ e.map (·, true)
       else
-        let (exp, _) ← runEE (EE.explainLit l)
+        let (exp, _) ← runEE (Uf.EE.explainLit l)
         -- (a shared literal that the SAT solver asserted to the equality
         -- engine is its own explanation there: the SAT solver's literal)
         if shared && exp.contains l && fromSat l then
@@ -160,7 +160,7 @@ def stepClauses (out : Array Node) (steps : Array ExplainStep) :
       return ((st.exp.map negate).push st.lit, st.cert.map (.arith (st.exp.push (negate st.lit))))
     else
       let E := (out ++ ints).filter (· != st.lit)
-      match ← EE.conflictOfPropagation ee (E.push (negate st.lit)) E st.lit (negate st.lit) true with
+      match ← Uf.EE.conflictOfPropagation ee (E.push (negate st.lit)) E st.lit (negate st.lit) true with
       | .ok (A, q) => return (A.map negate, some (.theory A q))
       | .error _ =>
         -- from the equality engine's own explanation, if later steps explain its
@@ -170,7 +170,7 @@ def stepClauses (out : Array Node) (steps : Array ExplainStep) :
           | .app (.kind .AND) cs => cs
           | l => #[l]).filter (· != Node.mkTrue)
         if !E'.all known.contains then return ((E.map negate).push st.lit, none)
-        match ← EE.conflictOfPropagation ee (E'.push (negate st.lit)) E' st.lit (negate st.lit) true with
+        match ← Uf.EE.conflictOfPropagation ee (E'.push (negate st.lit)) E' st.lit (negate st.lit) true with
         | .ok (A, q) => return (A.map negate, some (.theory A q))
         | .error _ => return ((E.map negate).push st.lit, none)
 
@@ -180,7 +180,7 @@ clauses (`BaseTag.derived`): when the literals of the SAT solver alone do not
 give the refutation `refute` (an equality of the graph was asserted for a
 literal that the engine had propagated itself). -/
 def derivedClauses (lits : Array Node) (all : Bool)
-    (refute : EE.EqualityEngine → Array Node → EE.PCM (Except String (Array Node × EqProof))) :
+    (refute : Uf.EE.EqualityEngine → Array Node → Uf.EE.PCM (Except String (Array Node × EqProof))) :
     EngineM (Option (Array Node × Array (Array Node × Option SatProof.Just))) := do
   let (exp, steps) ← explainAllSteps lits all true true
   let ee := (← get).ee

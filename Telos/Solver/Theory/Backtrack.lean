@@ -28,7 +28,7 @@ def popTo (k : Nat) : EngineM Unit := do
     pv := match old with
       | some v => pv.insert key v
       | none => pv.erase key
-  let ee := EE.popTo ee k
+  let ee := Uf.EE.popTo ee k
   -- (each taken out of the state before it is popped, so that it is not shared)
   let a ← modifyGet fun s => (s.arith, { s with arith := default })
   let a := Id.run do

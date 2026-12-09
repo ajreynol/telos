@@ -21,19 +21,19 @@ def quantCtx (assignment : Array Minisat.LBool := #[]) (includeReps : Bool := tr
   let ee := s.ee
   let ectx ← eeCtx
   let rep (t : Node) : Node := match ee.nodeIds.get? ⟨t⟩ with
-    | some i => ee.nodes[EE.find ee i]!
+    | some i => ee.nodes[Uf.EE.find ee i]!
     | none => t
   let areEqual (a b : Node) : Bool := a == b || match ee.nodeIds.get? ⟨a⟩, ee.nodeIds.get? ⟨b⟩ with
-    | some i, some j => EE.find ee i == EE.find ee j
+    | some i, some j => Uf.EE.find ee i == Uf.EE.find ee j
     | _, _ => false
-  let areDisequal (a b : Node) : Bool := (((EE.areDisequal a b false).run ectx).run ee).1
+  let areDisequal (a b : Node) : Bool := (((Uf.EE.areDisequal a b false).run ectx).run ee).1
   -- (computed now: a thunk would keep the equality engine `ee` shared, so that
   -- updating it after this copies its arrays)
   let reps : Thunk (Array Node) := Thunk.pure <| Id.run do
     if !includeReps then return #[]
     let mut reps : Array Node := #[]
     for i in [0:ee.nodes.size] do
-      if !ee.isInternal[i]! && EE.find ee i == i then reps := reps.push ee.nodes[i]!
+      if !ee.isInternal[i]! && Uf.EE.find ee i == i then reps := reps.push ee.nodes[i]!
     return reps
   let ord := { c.order with fresh := ee.freshIds }
   let members (r : Node) : Array Node := Id.run do
@@ -53,7 +53,7 @@ def quantCtx (assignment : Array Minisat.LBool := #[]) (includeReps : Bool := tr
     let inputs := s.asserted.toList
     let model := buildFiniteModel ee vals (freeConsts inputs) [] inputs s.asserted
     let elements := (List.range ee.nodes.size).filterMap fun i =>
-      if ee.isInternal[i]! || EE.find ee i != i then none else
+      if ee.isInternal[i]! || Uf.EE.find ee i != i then none else
         (vals.get? i).map fun v => (ee.nodes[i]!, v)
     (model, elements.toArray)
     else none
@@ -99,7 +99,7 @@ def quantCtx (assignment : Array Minisat.LBool := #[]) (includeReps : Bool := tr
            order := c.order, rewriteAt := fun o t => Telos.rewrite t o c.strictUserPatterns,
            lt := fun a b => match ord.id? a, ord.id? b with
              | some i, some j => i < j
-             | _, _ => EE.ageLt ee.nodeIds a b c.declOrder c.order,
+             | _, _ => Uf.EE.ageLt ee.nodeIds a b c.declOrder c.order,
            reps,
            rewrite := fun t => Telos.rewrite t ord c.strictUserPatterns,
            rewriteCached := fun cache t =>
@@ -119,7 +119,7 @@ def quantRun (x : Quant.EM α) (flush : EngineM Unit := pure ()) (assignment : A
   let q := { q with fresh := (← get).ee.freshIds }
   let ((a, q), out) := ((x.run q).run {}).run ctx
   modify fun s => { s with quant := { q with fresh := {} }, ee := { s.ee with freshIds := q.fresh } }
-  processNotes (out.skolems.map EE.Note.skolem)
+  processNotes (out.skolems.map Uf.EE.Note.skolem)
   -- the triggers made (`-o trigger`), printed when made, before the lemmas
   -- pending (`doPending`)
   if (← read).triggerEvents then

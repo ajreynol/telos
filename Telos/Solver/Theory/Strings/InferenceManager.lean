@@ -17,7 +17,7 @@ up to `PostCheck.lean`), from cvc5's `src/theory/strings/`:
 
 namespace Telos.Solver.Strings
 
-open EE
+open Uf.EE
 
 /-! ## Helpers -/
 

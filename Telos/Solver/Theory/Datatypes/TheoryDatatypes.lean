@@ -31,7 +31,7 @@ the explanations of internal facts.
 
 namespace Telos.Solver.DT
 
-open EE
+open Uf.EE
 
 /-! ## The engine and the state -/
 
@@ -383,7 +383,7 @@ def handle : Note → EEM Unit
   | .merge t₁ t₂ => if (dtType? t₁).isSome then merge t₁ t₂ else pure ()
   | _ => pure ()
 
-/-- The hook of the central equality engine (`EE.Ctx.onNote`): the
+/-- The hook of the central equality engine (`Uf.EE.Ctx.onNote`): the
 notification handled with the context `c` (whose own hook is not used, as the
 handlers do not assert to the engine). -/
 def onNote (c : Ctx) (n : Note) (ee : EqualityEngine) : EqualityEngine :=
@@ -459,8 +459,8 @@ end
 /-- `preRegisterTerm`. -/
 def preRegisterTerm (n : Node) : EEM Unit := do
   match n with
-  | .app (.kind .EQUAL) _ => UF.addTriggerPredicate n
-  | _ => if (isTester? n).isSome then UF.addTriggerPredicate n else addTerm n
+  | .app (.kind .EQUAL) _ => Uf.addTriggerPredicate n
+  | _ => if (isTester? n).isSome then Uf.addTriggerPredicate n else addTerm n
   process
 
 /-- The classes of the engine, in the order of their representatives' ids

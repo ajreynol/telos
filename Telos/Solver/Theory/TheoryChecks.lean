@@ -64,7 +64,7 @@ def flushArithDeferred : EngineM Unit := do
 
 /-- Run an operation of the equality engine, process its notes, and register
 the atoms of the lemmas sent. -/
-def withEEF (x : EE.EEM α) : EngineM α := do
+def withEEF (x : Uf.EE.EEM α) : EngineM α := do
   let a ← withEE x
   flushLemmas
   return a
@@ -88,7 +88,7 @@ def dtPostCheck (full : Bool) : EngineM Unit := do
       let classes ← withEEF DT.classes
       for n in classes do
         if ← withEEF (DT.splitStep n) then break
-      if (← dt).sentLemmas > 0 then withEEF (EE.modifyDt fun d => { d with pendingFacts := #[] })
+      if (← dt).sentLemmas > 0 then withEEF (Uf.EE.modifyDt fun d => { d with pendingFacts := #[] })
       else withEEF DT.process
     let d ← dt
     if (← conflict) || d.sentLemmas > 0 || d.sentFacts == 0 then break
@@ -170,10 +170,10 @@ def stringsLastCall : EngineM Unit := do
 
 /-- The classes of the equality engine (`EqClassesIterator`), each with its
 terms from the representative (`EqClassIterator`). -/
-def eeClasses (ee : EE.EqualityEngine) : Array (Array Node) := Id.run do
+def eeClasses (ee : Uf.EE.EqualityEngine) : Array (Array Node) := Id.run do
   let mut out := #[]
   for i in [0:ee.nodes.size] do
-    if EE.find ee i != i || ee.isInternal[i]! then continue
+    if Uf.EE.find ee i != i || ee.isInternal[i]! then continue
     let mut cls := #[]
     let mut j := i
     for _ in [0:ee.nodes.size] do
@@ -188,7 +188,7 @@ def nlCtx : EngineM Arith.Nl.Ctx := do
   let s ← get
   let c ← read
   let ee := s.ee
-  let rep? := fun (t : Node) => (ee.nodeIds.get? ⟨t⟩).map fun i => ee.nodes[EE.find ee i]!
+  let rep? := fun (t : Node) => (ee.nodeIds.get? ⟨t⟩).map fun i => ee.nodes[Uf.EE.find ee i]!
   return { order := { c.arith.order with fresh := ee.freshIds }, facts := s.arithFacts, shared := s.arithShared,
            rep?, areEqual := fun a b => a == b || (match rep? a, rep? b with
              | some x, some y => x == y
@@ -234,7 +234,7 @@ def nlSend (l : Arith.Nl.Lemma) : EngineM Bool := do
         if let some v := cl.get? ⟨t⟩ then out := out.insert ⟨t⟩ v
         todo := todo ++ t.getChildren
       return out
-    let pf : EE.PCM (Option EqProof) := fun c => (NlLemma.prove (fun n => cl.get? ⟨n⟩) l, c)
+    let pf : Uf.EE.PCM (Option EqProof) := fun c => (NlLemma.prove (fun n => cl.get? ⟨n⟩) l, c)
     modify fun s => { s with satLemmaQueue := s.satLemmaQueue.push (l.lem, false, none, pf),
                              outputUsed := true, lemmasAdded := true }
   else
@@ -327,7 +327,7 @@ equality engine, until the engine is in conflict. -/
 def theoryCheck (T : Theory) (e : Effort) : EngineM Unit := do
   emit (.check (← level) T e)
   -- UF's check is the first of a round of checks: no lemma was sent in it yet
-  if T == .THEORY_UF then withEEF (EE.modifyDt fun d => { d with lemmasAdded := false })
+  if T == .THEORY_UF then withEEF (Uf.EE.modifyDt fun d => { d with lemmasAdded := false })
   if T == .THEORY_DATATYPES && (← read).dtSolver then
     withEEF DT.preCheck
     repeat
@@ -410,7 +410,7 @@ def theoryCheck (T : Theory) (e : Effort) : EngineM Unit := do
       if s.inConflict || s.ufHead ≥ s.ufFacts.size then break
       let fact := s.ufFacts[s.ufHead]!
       modify fun s => { s with ufHead := s.ufHead + 1 }
-      withEEF (UF.assertFact fact)
+      withEEF (Uf.assertFact fact)
     if e == .lastCall && !(← get).inConflict then ufRangeCheck
 
 /-! ## Theory combination (`CombinationCareGraph`) -/

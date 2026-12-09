@@ -91,7 +91,7 @@ end Telos.Solver.Model
 namespace Telos.Solver
 
 /-- The finite interpretation of the equality engine's classes and function tables. -/
-def buildFiniteModel (ee : EE.EqualityEngine) (vals : Std.HashMap Nat MVal) (syms : List Node)
+def buildFiniteModel (ee : Uf.EE.EqualityEngine) (vals : Std.HashMap Nat MVal) (syms : List Node)
     (defs : List (Node × Node)) (inputs : List Node) (asserted : Array Node)
     (bv : Array (Node × MVal) := #[]) : Model :=
   let model := buildModelWithValues ee vals (relevantTerms asserted) syms defs inputs #[] asserted bv

@@ -77,7 +77,7 @@ inductive SatSource where
   | input (i : Nat)
   /-- A theory lemma, as given to the CNF stream, with a proof of `(F, true)`
   (`Telos/Solver/Theory/Datatypes/LemmaProof.lean`), if any, made when a refutation uses it. -/
-  | lemma (cert : EE.PCM (Option (Node × EqProof)))
+  | lemma (cert : Uf.EE.PCM (Option (Node × EqProof)))
   /-- The negation of a theory conflict, with its certificate, if any. -/
   | theory (cert : Option (Array Node × EqProof))
   /-- A conflict of linear arithmetic, or a lemma's clause, with its
@@ -195,7 +195,7 @@ structure State where
   /-- The conflict left to `run`. -/
   pending : Option Pending := none
   /-- The atoms registered, in order: the roots of the verified explanations
-  (`EE.explainLitV`), with a path below them to each of their subterms. -/
+  (`Uf.EE.explainLitV`), with a path below them to each of their subterms. -/
   atoms : Array Node := #[]
   atomPaths : Std.HashMap Key SubPath := {}
   /-- UF's facts, and how many it has processed. -/
@@ -256,7 +256,7 @@ structure State where
   /-- In a replay: the literals propagated in the last call of the checks, that
   the SAT solver is to assert, in order. -/
   pendingProps : Array Node := #[]
-  ee : EE.EqualityEngine := default
+  ee : Uf.EE.EqualityEngine := default
   /-- The atoms assigned, in order, for backtracking the assignment. -/
   assignTrail : Array Key := #[]
   /-- The previous values of the entries of `preregVisited` set, in order. -/
@@ -272,7 +272,7 @@ structure State where
   /-- Sorts registered for UF cardinality decisions, in discovery order. -/
   ufCardSorts : Array Nat := #[]
   /-- Positive cardinality guards read from the current SAT assignment. -/
-  ufCardBounds : Array UfCardinality.Bound := #[]
+  ufCardBounds : Array Uf.Cardinality.Bound := #[]
   /-- The CNF stream. -/
   cnf : Cnf.State := {}
   bvInputs : BvBlast.Inputs := {}
@@ -288,7 +288,7 @@ structure State where
   satLiterals : Array (Node × Nat) := #[]
   /-- The lemmas and conflicts (`true`, with a certificate) to give to the CNF
   stream. -/
-  satLemmaQueue : Array (Node × Bool × Option Pending × EE.PCM (Option EqProof)) := #[]
+  satLemmaQueue : Array (Node × Bool × Option Pending × Uf.EE.PCM (Option EqProof)) := #[]
   /-- Arithmetic requested a restart after its pending lemmas. -/
   arithRestart : Bool := false
   /-- The sources of the formulas given to the CNF stream. -/
@@ -342,7 +342,7 @@ the theory too, with the polarity of the literal (`ensureLemmaAtoms`). -/
   /-- The caches of the certificates (the rewrite cache, and the proofs of the
   internal facts of strings), kept for the whole run, as cvc5 keeps its
   rewriter's cache. -/
-  pcache : EE.ProofCache := {}
+  pcache : Uf.EE.ProofCache := {}
 
 abbrev EngineM := ReaderT Config (StateM State)
 
@@ -357,7 +357,7 @@ def spendResource : EngineM Bool := do
 
 /-- Run a computation with the engine's proof cache (taken out of the state
 meanwhile, so that it is updated in place). -/
-def withPCache {α : Type} (x : EE.PCM α) : EngineM α := modifyGet fun s =>
+def withPCache {α : Type} (x : Uf.EE.PCM α) : EngineM α := modifyGet fun s =>
   let c := s.pcache
   let s := { s with pcache := {} }
   let (a, c) := x.run c
@@ -391,7 +391,7 @@ def isTheoryAtom (c : Config) (atom : Node) : Bool :=
   c.theoryOf atom != .THEORY_BOOL
 
 /-- The equality engine's view of the engine. -/
-def eeCtx : EngineM EE.Ctx := do
+def eeCtx : EngineM Uf.EE.Ctx := do
   let asg := (← get).assignment
   let dt := (← read).dtSolver
   let sets := (← read).setsSolver
@@ -401,17 +401,17 @@ def eeCtx : EngineM EE.Ctx := do
   let arith := (← read).arithSolver
   let ord := (← read).order
   let strictUserPatterns := (← read).strictUserPatterns
-  let base : EE.Ctx := { congruenceKinds := fun k => UF.congruenceKind k || (arrs && Arrays.congruenceKind k) ||
-                                                     (dt && DT.congruenceKind k) ||
-                                                     (sets && Sets.congruenceKind k) ||
-                                                     (strs && Strings.congruenceKind k) ||
-                                                     (bv && BvBlast.congruenceKind k),
-                         -- Arithmetic's `EqualitySolver::finishInit` registers NONLINEAR_MULT.
-                         congruenceTerm := fun t => arith && Arith.Nl.isNlMult t,
-                         interpretedKinds := fun k => UF.conversionKind k || (strs && Strings.interpretedKind k),
-                         evaluate := fun t => Telos.rewrite t ord strictUserPatterns,
-                         value := fun a => asg.get? ⟨a⟩, cvc5Order := (← read).cvc5Order,
-                         declOrder := (← read).declOrder, order := (← read).order }
+  let base : Uf.EE.Ctx := { congruenceKinds := fun k => Uf.congruenceKind k || (arrs && Arrays.congruenceKind k) ||
+                                                        (dt && DT.congruenceKind k) ||
+                                                        (sets && Sets.congruenceKind k) ||
+                                                        (strs && Strings.congruenceKind k) ||
+                                                        (bv && BvBlast.congruenceKind k),
+                            -- Arithmetic's `EqualitySolver::finishInit` registers NONLINEAR_MULT.
+                            congruenceTerm := fun t => arith && Arith.Nl.isNlMult t,
+                            interpretedKinds := fun k => Uf.conversionKind k || (strs && Strings.interpretedKind k),
+                            evaluate := fun t => Telos.rewrite t ord strictUserPatterns,
+                            value := fun a => asg.get? ⟨a⟩, cvc5Order := (← read).cvc5Order,
+                            declOrder := (← read).declOrder, order := (← read).order }
   -- the theories' handlers, in the order of their ids
   let onNote := fun n ee =>
     let ee := if arrs then Arrays.onNote base n ee else ee
@@ -421,7 +421,7 @@ def eeCtx : EngineM EE.Ctx := do
   return if arrs || dt || sets || strs then { base with onNote } else base
 
 /-- Run an operation of the equality engine, and take its notes. -/
-def runEE (x : EE.EEM α) : EngineM (α × Array EE.Note) := do
+def runEE (x : Uf.EE.EEM α) : EngineM (α × Array Uf.EE.Note) := do
   let ctx ← eeCtx
   -- the engine's conflict flag, which is context dependent, is the source of truth
   let (ee, inConflict) ← modifyGet fun s => ((s.ee, s.inConflict), { s with ee := default })

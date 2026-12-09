@@ -37,7 +37,7 @@ them; cvc5 also caches the queries in progress, which differs only on cyclic
 queries, which cannot happen since cvc5's equality graph is a forest.
 -/
 
-namespace Telos.Solver.EE
+namespace Telos.Solver.Uf.EE
 
 open Telos.Solver
 
@@ -286,4 +286,4 @@ def explainLitV (C : ExCtx) (lit : Node) : Option (Array Node) :=
     else explainPredV C atom pol
   | _ => explainPredV C atom pol
 
-end Telos.Solver.EE
+end Telos.Solver.Uf.EE

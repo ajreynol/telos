@@ -10,7 +10,7 @@ entailed to be equal to (`checkConstantEquivalenceClasses`).
 
 namespace Telos.Solver.Strings
 
-open EE
+open Uf.EE
 
 /-! ## The base solver (`BaseSolver`) -/
 

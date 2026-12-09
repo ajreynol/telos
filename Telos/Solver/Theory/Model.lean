@@ -235,7 +235,7 @@ where
 
 /-- The value of a class of the equality engine that is not a datatype's,
 given by its representative. -/
-def classValue (ee : EE.EqualityEngine) (rep : Nat) : Option MVal :=
+def classValue (ee : Uf.EE.EqualityEngine) (rep : Nat) : Option MVal :=
   let t := ee.nodes[rep]!
   match t with
   | .const (.boolean b) => some (.bool b)
@@ -280,10 +280,10 @@ class of a datatype with a constructor term has the constructor applied to the
 values of its arguments' classes; one with none (the theory did not need to
 split it) a value of its own, distinct from the others', whose constructor is
 not one its testers exclude; the others as `classValue`. -/
-def classValues (ee : EE.EqualityEngine) (arith : Array (Node × Rat) := #[])
+def classValues (ee : Uf.EE.EqualityEngine) (arith : Array (Node × Rat) := #[])
     (finiteSorts : Bool := false) (bv : Array (Node × MVal) := #[]) : Std.HashMap Nat MVal := Id.run do
   let n := ee.nodes.size
-  let find (i : Nat) := EE.find ee i
+  let find (i : Nat) := Uf.EE.find ee i
   let id? (t : Node) : Option Nat := (ee.nodeIds.get? ⟨t⟩).map find
   let mut bvValues : Std.HashMap Nat MVal := bv.foldl (fun values (t, v) =>
     match id? t with | some r => values.insert r v | none => values) {}
@@ -650,7 +650,7 @@ def classValues (ee : EE.EqualityEngine) (arith : Array (Node × Rat) := #[])
   let mut usedSeq : Array (Nat × MVal) :=
     (seqReps.filterMap fun r => (value 64 {} r).map fun v => (r, v)).toArray
   let seqDisequal (r s : Nat) : Bool :=
-    ((EE.areDisequal ee.nodes[r]! ee.nodes[s]! false).run {
+    ((Uf.EE.areDisequal ee.nodes[r]! ee.nodes[s]! false).run {
       congruenceKinds := fun _ => false, value := fun _ => none }).run' ee
   let mut counter := 0
   for r in seqReps do
@@ -784,12 +784,12 @@ partial def relevantTerms (asserted : Array Node) : Std.HashSet Key :=
 and the definitions `defs` (`x := t`) of the variables solved by
 preprocessing, in order; the Boolean variables the equality engine does not
 have get their values from the literals `asserted` (the SAT solver's). -/
-def buildModelWithValues (ee : EE.EqualityEngine) (vals : Std.HashMap Nat MVal)
+def buildModelWithValues (ee : Uf.EE.EqualityEngine) (vals : Std.HashMap Nat MVal)
     (relevant : Std.HashSet Key) (syms : List Node)
     (defs : List (Node × Node)) (inputs : List Node)
     (arith : Array (Node × Rat)) (asserted : Array Node) (bv : Array (Node × MVal) := #[]) : Model := Id.run do
   let mut b : Builder := {}
-  let valOf (t : Node) : Option MVal := (ee.nodeIds.get? ⟨t⟩).bind fun j => vals.get? (EE.find ee j)
+  let valOf (t : Node) : Option MVal := (ee.nodeIds.get? ⟨t⟩).bind fun j => vals.get? (Uf.EE.find ee j)
   -- the functions of the wrong applications of selectors: their keys
   let mut wrong : Array (String × native_String × SmtType) := #[]
   let mut seqReads : Array (Node × Node × MVal) := #[]
@@ -798,7 +798,7 @@ def buildModelWithValues (ee : EE.EqualityEngine) (vals : Std.HashMap Nat MVal)
     if ee.isInternal[i]! then continue
     let t := ee.nodes[i]
     if !relevant.contains ⟨t⟩ then continue
-    let some v := vals.get? (EE.find ee i) | continue
+    let some v := vals.get? (Uf.EE.find ee i) | continue
     match t with
     | .var x T => b := setConst x T v b
     | .app (.kind .SEQ_NTH) #[s, j] => seqReads := seqReads.push (s, j, v)
@@ -903,7 +903,7 @@ def buildModelWithValues (ee : EE.EqualityEngine) (vals : Std.HashMap Nat MVal)
       if let some v := b.model.eval t then b := setConst name T v b
   return b.model
 
-def buildModel (ee : EE.EqualityEngine) (relevant : Std.HashSet Key) (syms : List Node)
+def buildModel (ee : Uf.EE.EqualityEngine) (relevant : Std.HashSet Key) (syms : List Node)
     (defs : List (Node × Node)) (inputs : List Node)
     (arith : Array (Node × Rat) := #[]) (asserted : Array Node := #[])
     (bv : Array (Node × MVal) := #[]) : Model :=

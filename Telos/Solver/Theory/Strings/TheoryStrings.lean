@@ -21,7 +21,7 @@ term, and the lemma's atoms are preregistered then, before the next term.
 
 namespace Telos.Solver.Strings
 
-open EE
+open Uf.EE
 
 def stringsTheory : Theory := .THEORY_STRINGS
 
@@ -303,7 +303,7 @@ def handle : Note → EEM Unit
   | .merge t₁ t₂ => notifyMerge t₁ t₂
   | _ => pure ()
 
-/-- The hook of the central equality engine (`EE.Ctx.onNote`). -/
+/-- The hook of the central equality engine (`Uf.EE.Ctx.onNote`). -/
 def onNote (c : Ctx) (n : Note) (ee : EqualityEngine) : EqualityEngine :=
   if ee.strings.enabled then (((handle n).run c).run ee).2 else ee
 
@@ -339,7 +339,7 @@ def processPendingConflict : EEM Unit := do
   for p in premises do
     for a in ← explainLit p do
       exp := flattenAnd a exp
-  let conf := EE.mkAnd exp
+  let conf := Uf.EE.mkAnd exp
   modifyStrings fun s => { s with conflict := some (id, conf, premises) }
   note (.conflict stringsTheory id conf)
   modify fun s => { s with teConflict := true }
@@ -501,7 +501,7 @@ mutual
     | .app (.kind k) _ =>
       if k == .EQUAL || k == .STRING_CONTAINS || k == .STRING_LEQ ||
           (k == .SEQ_NTH && n.typeHint == some .boolean) then
-        if ← ops.hasSatValue n then ops.run (addTerm n) else ops.run (UF.addTriggerPredicate n)
+        if ← ops.hasSatValue n then ops.run (addTerm n) else ops.run (Uf.addTriggerPredicate n)
       else if n.typeHint != some .boolean then ops.run (addTerm n)
     | _ => ops.run (addTerm n)
     -- the function terms, for the care graph

@@ -60,7 +60,7 @@ def arithModelOf (c : Config) (e : State) : Array (Node × Rat) :=
     -- (a value the extension made up, for a term with none, stands only if the
     -- term is one of the set, and its
     -- class has no other)
-    let rep? := fun (n : Node) => (e.ee.nodeIds.get? ⟨n⟩).map (EE.find e.ee)
+    let rep? := fun (n : Node) => (e.ee.nodeIds.get? ⟨n⟩).map (Uf.EE.find e.ee)
     let reps : Std.HashSet Nat := lin.foldl (fun s (n, _) => match rep? n with
       | some r => s.insert r
       | none => s) {}
@@ -81,7 +81,7 @@ def ufReductionCheck (assignment : Array Minisat.LBool) : EngineM Unit := do
     let rep := eeRep s.ee t
     if rep.isConst then
       let argValue := t.getChildren[0]?.bind fun a =>
-        (s.ee.nodeIds.get? ⟨a⟩).bind fun i => values.get? (EE.find s.ee i)
+        (s.ee.nodeIds.get? ⟨a⟩).bind fun i => values.get? (Uf.EE.find s.ee i)
       let agrees := match t, rep, argValue with
         | .app (.kind .BITVECTOR_UBV_TO_INT) _, .const (.integer p), some (.bv _ a _) => p == (a : Int)
         | .app (.indexed .INT_TO_BITVECTOR _) _, .const (.bitVector w p), some (.int a) =>
@@ -186,7 +186,7 @@ def solve (lits : List Node) : EngineM Answer := do
   modify fun s => { s with registered := (s.registered.insert ⟨Node.mkTrue⟩).insert ⟨Node.mkFalse⟩ }
   let ctx ← eeCtx
   let c ← read
-  modify fun s => { s with ee := { EE.init ctx with dt := { enabled := c.dtSolver }, sets := { enabled := c.setsSolver }, strings := { enabled := c.stringsSolver }, arrays := { enabled := c.arraysSolver, eagerIndex := c.arraysEagerIndex, optLinear := c.arraysOptLinear } } }
+  modify fun s => { s with ee := { Uf.EE.init ctx with dt := { enabled := c.dtSolver }, sets := { enabled := c.setsSolver }, strings := { enabled := c.stringsSolver }, arrays := { enabled := c.arraysSolver, eagerIndex := c.arraysEagerIndex, optLinear := c.arraysOptLinear } } }
   if lits.contains Node.mkFalse then
     modify fun s => { s with cert := .ok (#[Node.mkFalse], .symm (.assume 0)) }
     return .unsat
@@ -321,11 +321,11 @@ def replayInput : Input → EngineM Unit
     endCheckCall false
     raiseTo k
     -- the verified explanation, with the roots the asserted literals
-    match EE.explainLitV (← exCtx) lit with
-    | some exp => emit (.explain k lit (EE.mkAnd exp))
+    match Uf.EE.explainLitV (← exCtx) lit with
+    | some exp => emit (.explain k lit (Uf.EE.mkAnd exp))
     | none =>
       modify fun s => { s with unverifiedExplains := s.unverifiedExplains + 1 }
-      emit (.explain k lit (EE.mkAnd (← explain lit)))
+      emit (.explain k lit (Uf.EE.mkAnd (← explain lit)))
 
 /-- **Replay** a cvc5 trace: give the theories the inputs that cvc5's SAT
 solver and theory engine gave its theories, in order, and record telos's
@@ -336,7 +336,7 @@ def replay (c : Config) (inputs : List Input) : Array Event × Nat :=
   let c := { c with replaying := true }
   let act : EngineM Unit := do
     let ctx ← eeCtx
-    modify fun s => { s with ee := { EE.init ctx with dt := { enabled := c.dtSolver }, sets := { enabled := c.setsSolver }, strings := { enabled := c.stringsSolver }, arrays := { enabled := c.arraysSolver, eagerIndex := c.arraysEagerIndex, optLinear := c.arraysOptLinear } } }
+    modify fun s => { s with ee := { Uf.EE.init ctx with dt := { enabled := c.dtSolver }, sets := { enabled := c.setsSolver }, strings := { enabled := c.stringsSolver }, arrays := { enabled := c.arraysSolver, eagerIndex := c.arraysEagerIndex, optLinear := c.arraysOptLinear } } }
     for i in inputs do replayInput i
   let st := ((act.run c).run {}).2
   (st.events, st.unverifiedExplains)
@@ -360,7 +360,7 @@ structure Result where
   byCertificate : Bool := false
   /-- For a `sat` answer: the equality engine and the literals asserted, from
   which the model is built (`buildModel`). -/
-  ee : EE.EqualityEngine := default
+  ee : Uf.EE.EqualityEngine := default
   asserted : Array Node := #[]
   /-- The model of a certified `sat` answer. -/
   model : Option Model := none
@@ -385,11 +385,11 @@ literals `lits` (which are the roots, for the typing of applications) and
 closed, and, for a propagation, the negation of the literal is among them too.
 (`verification/TelosProofs/Solver/Solve.lean`: then no well-formed model
 satisfies `lits`.) -/
-def certifyV (lits : List Node) (ee : EE.EqualityEngine) : Pending → Option (Array Node)
+def certifyV (lits : List Node) (ee : Uf.EE.EqualityEngine) : Pending → Option (Array Node)
   | .prop lit =>
     let roots := lits.toArray
-    let C : EE.ExCtx := { ee, roots, paths := EE.subtermPaths roots }
-    match EE.explainLitV C lit with
+    let C : Uf.EE.ExCtx := { ee, roots, paths := Uf.EE.subtermPaths roots }
+    match Uf.EE.explainLitV C lit with
     | some exp =>
       if exp.all (fun l => lits.any (fun x => decide (x = l))) &&
           lits.any (fun x => decide (x = negate lit)) && EqProof.closedAssumptions exp then some exp
@@ -397,12 +397,12 @@ def certifyV (lits : List Node) (ee : EE.EqualityEngine) : Pending → Option (A
     | none => none
   | .constants a b =>
     let roots := lits.toArray
-    let C : EE.ExCtx := { ee, roots, paths := EE.subtermPaths roots }
+    let C : Uf.EE.ExCtx := { ee, roots, paths := Uf.EE.subtermPaths roots }
     match ee.nodeIds.get? ⟨a⟩, ee.nodeIds.get? ⟨b⟩ with
     | some i, some j =>
       if C.node i == a && C.node j == b &&
           ((a == Node.mkTrue && b == Node.mkFalse) || (a == Node.mkFalse && b == Node.mkTrue)) then
-        match EE.runFull C i j with
+        match Uf.EE.runFull C i j with
         | some exp =>
           if exp.all (fun l => lits.any (fun x => decide (x = l))) && EqProof.closedAssumptions exp then
             some exp
@@ -414,37 +414,37 @@ def certifyV (lits : List Node) (ee : EE.EqualityEngine) : Pending → Option (A
   | .quant .. => none
 
 /-- The explanation of a pending conflict by the equality engine's own
-explanation (`EE.explainLit`, not verified), and the certificate of the
+explanation (`Uf.EE.explainLit`, not verified), and the certificate of the
 conflict (`EqProof`), for when the verified explanation does not apply, and for
 the CPC proof. -/
 def explainPending (s : State) (p : Pending) : Array Node × Except String (Array Node × EqProof) :=
   let (exp, r) := explainPendingC s p
   -- (a cache of its own: the state is shared here)
   (exp, r.run' {})
-where explainPendingC (s : State) : Pending → Array Node × EE.PCM (Except String (Array Node × EqProof))
+where explainPendingC (s : State) : Pending → Array Node × Uf.EE.PCM (Except String (Array Node × EqProof))
   | .prop lit =>
-    let exp := ((EE.explainLit lit).run { congruenceKinds := UF.congruenceKind, value := fun _ => none }
+    let exp := ((Uf.EE.explainLit lit).run { congruenceKinds := Uf.congruenceKind, value := fun _ => none }
       |>.run s.ee).1
-    (exp, EE.conflictOfPropagation s.ee s.asserted exp lit (negate lit))
+    (exp, Uf.EE.conflictOfPropagation s.ee s.asserted exp lit (negate lit))
   | .constants a b =>
-    let exp := ((EE.explainLit (Node.eqNode a b)).run { congruenceKinds := UF.congruenceKind, value := fun _ => none }
+    let exp := ((Uf.EE.explainLit (Node.eqNode a b)).run { congruenceKinds := Uf.congruenceKind, value := fun _ => none }
       |>.run s.ee).1
-    (exp, EE.conflictOfConstants s.ee s.asserted exp a b)
-  | .dt cf => (#[], EE.conflictOfDt s.ee s.asserted cf)
+    (exp, Uf.EE.conflictOfConstants s.ee s.asserted exp a b)
+  | .dt cf => (#[], Uf.EE.conflictOfDt s.ee s.asserted cf)
   | .arith _ => (#[], pure (.error "a conflict of linear arithmetic, outside the SAT solver"))
-  | .sets id conf => (#[], EE.conflictOfSets s.ee s.asserted id conf)
-  | .strings id ps => (#[], EE.conflictOfStrings s.ee s.asserted id ps)
+  | .sets id conf => (#[], Uf.EE.conflictOfSets s.ee s.asserted id conf)
+  | .strings id ps => (#[], Uf.EE.conflictOfStrings s.ee s.asserted id ps)
   | .quant .. => (#[], pure (.error "a lemma of the quantifiers engine is not a conflict"))
 
 /-- The event of a pending conflict, with its explanation. -/
 def Pending.event (k : Nat) (exp : Array Node) : Pending → Event
-  | .prop lit => .explain k lit (EE.mkAnd exp)
-  | .constants _ _ => .conflict k .THEORY_BUILTIN "EQ_CONSTANT_MERGE" (EE.mkAnd exp)
-  | .dt cf => .conflict k .THEORY_DATATYPES cf.id (EE.mkAnd exp)
-  | .arith _ => .conflict k .THEORY_ARITH "" (EE.mkAnd exp)
-  | .sets id _ => .conflict k .THEORY_SETS id (EE.mkAnd exp)
-  | .strings id _ => .conflict k .THEORY_STRINGS id (EE.mkAnd exp)
-  | .quant .. => .conflict k .THEORY_QUANTIFIERS "" (EE.mkAnd exp)
+  | .prop lit => .explain k lit (Uf.EE.mkAnd exp)
+  | .constants _ _ => .conflict k .THEORY_BUILTIN "EQ_CONSTANT_MERGE" (Uf.EE.mkAnd exp)
+  | .dt cf => .conflict k .THEORY_DATATYPES cf.id (Uf.EE.mkAnd exp)
+  | .arith _ => .conflict k .THEORY_ARITH "" (Uf.EE.mkAnd exp)
+  | .sets id _ => .conflict k .THEORY_SETS id (Uf.EE.mkAnd exp)
+  | .strings id _ => .conflict k .THEORY_STRINGS id (Uf.EE.mkAnd exp)
+  | .quant .. => .conflict k .THEORY_QUANTIFIERS "" (Uf.EE.mkAnd exp)
 
 /-- Why the engine alone answered `unknown`, if it did. -/
 def incompleteOf (a : Answer) (s : State) : Option Unknown :=

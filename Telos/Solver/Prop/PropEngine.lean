@@ -79,7 +79,7 @@ inductive BaseTag where
   deriving Inhabited
 
 /-- The explanation of a propagated literal: the verified explanation
-(`EE.explainLitV`), or else the equality engine's; and the certificate of the
+(`Uf.EE.explainLitV`), or else the equality engine's; and the certificate of the
 clause it makes (the literal, or the negation of a reason), which refutes the
 reasons with the literal's negation. -/
 def satExplainQuiet (lit : Node) : EngineM (Array Node × BaseTag) := do
@@ -103,7 +103,7 @@ def satExplainQuiet (lit : Node) : EngineM (Array Node × BaseTag) := do
   -- is explained in turn)
   let asg := (← get).assignment
   let fromSat (l : Node) : Bool := let (a, p) := atomOf l; asg.get? ⟨a⟩ == some p
-  let (exp, steps) ← match (EE.explainLitV (← exCtx) lit).filter (·.all fromSat) with
+  let (exp, steps) ← match (Uf.EE.explainLitV (← exCtx) lit).filter (·.all fromSat) with
     | some exp => pure (exp, #[])
     | none =>
       modify fun s => { s with unverifiedExplains := s.unverifiedExplains + 1 }
@@ -113,12 +113,12 @@ def satExplainQuiet (lit : Node) : EngineM (Array Node × BaseTag) := do
   -- explained)
   let ariths := steps.filter (·.arith)
   let lits := exp ++ ariths.map (·.lit)
-  let r ← withPCache (EE.conflictOfPropagation ee (lits.push (negate lit)) lits lit (negate lit) true)
+  let r ← withPCache (Uf.EE.conflictOfPropagation ee (lits.push (negate lit)) lits lit (negate lit) true)
   let cert := r.toOption.map
     fun (A, q) => SatProof.Just.theory A q
   if cert.isNone then
     if let some (exp', cs) ← derivedClauses #[lit] false
-        (fun ee lits => EE.conflictOfPropagation ee (lits.push (negate lit)) lits lit (negate lit) true) then
+        (fun ee lits => Uf.EE.conflictOfPropagation ee (lits.push (negate lit)) lits lit (negate lit) true) then
       if exp' == exp then return (exp, .derived cs)
   if ariths.isEmpty then return (exp, .theory cert)
   let main := match cert with
@@ -129,7 +129,7 @@ def satExplainQuiet (lit : Node) : EngineM (Array Node × BaseTag) := do
 /-- `TheoryEngine::getExplanation`, as the SAT solver asks for it. -/
 def satExplain (lit : Node) : EngineM (Array Node × BaseTag) := do
   let (exp, cert) ← satExplainQuiet lit
-  emit (.explain (← level) lit (EE.mkAnd exp))
+  emit (.explain (← level) lit (Uf.EE.mkAnd exp))
   return (exp, cert)
 
 /-! ## The SAT solver's side -/
@@ -260,7 +260,7 @@ def noteUfCardBounds : PropM Unit := do
     let lits ← p.ufCardLits.get? s
     let i ← lits.findIdx? (fun l => p.sat.value l == .tt)
     let guard ← Cnf.getNode? p.eng.cnf lits[i]!
-    return ({ sort := s, size := i + 1, guard } : UfCardinality.Bound)
+    return ({ sort := s, size := i + 1, guard } : Uf.Cardinality.Bound)
   modifyThe PropState fun p => { p with eng := { p.eng with ufCardBounds := bounds } }
 
 /-- `STRAT_UF_CARD`: try upper bounds in increasing order until a true
@@ -272,7 +272,7 @@ def ufCardDecision : PropM (Option Lit) := do
     if let some l := lits.find? (fun l => p.sat.value l != .ff) then
       if p.sat.value l == .undef then return some l
       continue
-    let guard := UfCardinality.guard s (lits.size + 1)
+    let guard := Uf.Cardinality.guard s (lits.size + 1)
     let l ← onEngineF do
       let c ← read
       withCnf (Cnf.newLiteral (cnfHost c) guard false false)
@@ -486,7 +486,7 @@ def propSolve (formulas : List Node) : PropM Minisat.Solver.Result := do
   Minisat.Solver.init
   onEngine do
     let ctx ← eeCtx
-    modify fun s => { s with ee := { EE.init ctx with dt := { enabled := c.dtSolver }, sets := { enabled := c.setsSolver }, strings := { enabled := c.stringsSolver }, arrays := { enabled := c.arraysSolver, eagerIndex := c.arraysEagerIndex, optLinear := c.arraysOptLinear } } }
+    modify fun s => { s with ee := { Uf.EE.init ctx with dt := { enabled := c.dtSolver }, sets := { enabled := c.setsSolver }, strings := { enabled := c.stringsSolver }, arrays := { enabled := c.arraysSolver, eagerIndex := c.arraysEagerIndex, optLinear := c.arraysOptLinear } } }
   -- `PropEngine::finishInit`: `true` and `(not false)`, at level 0
   -- (the inputs of the certificate: these two, then the formulas)
   onEngineTop do
@@ -548,16 +548,16 @@ it follows from by unit propagation instead (`derived`), and what justifies
 it, made when used. -/
 structure BaseClause where
   clause : SatProof.Clause
-  derived : Option (EE.PCM (Array (Array Node × Option SatProof.Just))) := none
-  just : EE.PCM (Option SatProof.Just) := pure none
+  derived : Option (Uf.EE.PCM (Array (Array Node × Option SatProof.Just))) := none
+  just : Uf.EE.PCM (Option SatProof.Just) := pure none
 
 /-- The clauses given to the SAT solver. -/
 def baseClauses (p : PropState) : Option (Array BaseClause) :=
   let proofs := p.eng.ee.strings.factProofs
-  let fill (j : Option SatProof.Just) : EE.PCM (Option SatProof.Just) := match j with
-    | some (.theory A q) => do return (← (EE.fillHoles proofs q).run).map (SatProof.Just.theory A ·)
+  let fill (j : Option SatProof.Just) : Uf.EE.PCM (Option SatProof.Just) := match j with
+    | some (.theory A q) => do return (← (Uf.EE.fillHoles proofs q).run).map (SatProof.Just.theory A ·)
     | j => pure j
-  let fillAux (aux : Array (Array Node × Option SatProof.Just)) : EE.PCM (Array (Array Node × Option SatProof.Just)) :=
+  let fillAux (aux : Array (Array Node × Option SatProof.Just)) : Uf.EE.PCM (Array (Array Node × Option SatProof.Just)) :=
     aux.mapM fun (d, j) => do return (d, ← fill j)
   let toNodes (c : Array Lit) : Option SatProof.Clause := c.mapM (Cnf.getNode? p.eng.cnf)
   p.base.mapM fun (c, tag) => do
@@ -640,7 +640,7 @@ left out, and the check fails if the refutation needs them. -/
 def buildCert (p : PropState) (indexed ordered : Bool := true) : Option SatProof.Cert :=
   (go.run' p.eng.pcache).run
 where
-  go : OptionT EE.PCM SatProof.Cert := do
+  go : OptionT Uf.EE.PCM SatProof.Cert := do
   let some base := baseClauses p | failure
   let some learned := p.learned.mapM fun c => c.mapM (Cnf.getNode? p.eng.cnf) | failure
   let used := usedClauses (base.map (·.clause)) learned indexed ordered
@@ -665,7 +665,7 @@ label of their source (the theory and inference of the lemma or conflict):
 for the diagnosis of a certificate that does not check. -/
 def unjustifiedClauses (p : PropState) : Array (SatProof.Clause × String) := go.run' p.eng.pcache
 where
-  go : EE.PCM (Array (SatProof.Clause × String)) := do
+  go : Uf.EE.PCM (Array (SatProof.Clause × String)) := do
   let some base := baseClauses p | return #[]
   let learned : Array SatProof.Clause :=
     (p.learned.mapM fun (c : Array Lit) => c.mapM (Cnf.getNode? p.eng.cnf)).getD #[]

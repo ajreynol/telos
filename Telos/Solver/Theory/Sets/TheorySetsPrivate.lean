@@ -28,7 +28,7 @@ Every inference of the check is a lemma (`assertInference` with `inferType`
 
 namespace Telos.Solver.Sets
 
-open EE
+open Uf.EE
 
 def setsTheory : Theory := .THEORY_SETS
 
@@ -52,14 +52,14 @@ def setElem? (n : Node) : Option TypeNode :=
 
 def isSet (n : Node) : Bool := (setElem? n).isSome
 
-/-- cvc5's node order, approximated by the engine (`EE.ageLt`). -/
-def idLt (a b : Node) : EEM Bool := return EE.ageLt (← get).nodeIds a b (← read).declOrder
+/-- cvc5's node order, approximated by the engine (`Uf.EE.ageLt`). -/
+def idLt (a b : Node) : EEM Bool := return Uf.EE.ageLt (← get).nodeIds a b (← read).declOrder
 
 /-- Sort pairs by their keys, in node order (a `std::map<Node, _>`). -/
 def sortByKey {α : Type} (xs : Array (Node × α)) : EEM (Array (Node × α)) := do
   let ids := (← get).nodeIds
   let decl := (← read).declOrder
-  return (xs.toList.mergeSort fun a b => !EE.ageLt ids b.1 a.1 decl).toArray
+  return (xs.toList.mergeSort fun a b => !Uf.EE.ageLt ids b.1 a.1 decl).toArray
 
 /-- `TheoryState::areEqual`. -/
 def areEq (a b : Node) : EEM Bool := do
@@ -303,7 +303,7 @@ def handle : Note → EEM Unit
   | .disequal t₁ t₂ _ => notifyDisequal t₁ t₂
   | _ => pure ()
 
-/-- The hook of the central equality engine (`EE.Ctx.onNote`): the
+/-- The hook of the central equality engine (`Uf.EE.Ctx.onNote`): the
 notification handled with the context `c`. The facts the handlers assert are
 merged by the propagation that notified them, with the theories' hook. -/
 def onNote (c : Ctx) (n : Note) (ee : EqualityEngine) : EqualityEngine :=
@@ -331,7 +331,7 @@ def mkChooseMemberAxiom (n A : Node) (E : TypeNode) : Node :=
 membership lemma of a `set.choose` is sent (`SETS_CHOOSE_MEMBER`). -/
 def preRegisterTerm (n : Node) : EEM Unit := do
   match n with
-  | .app (.kind .EQUAL) _ | .app (.kind .SET_MEMBER) _ => UF.addTriggerPredicate n
+  | .app (.kind .EQUAL) _ | .app (.kind .SET_MEMBER) _ => Uf.addTriggerPredicate n
   | .app (.kind .SET_CHOOSE) #[A] =>
     addTerm n
     if let some (.set E) := A.typeHint then

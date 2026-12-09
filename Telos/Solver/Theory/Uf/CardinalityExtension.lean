@@ -11,7 +11,7 @@ The search is cvc5's `CardinalityExtension` (`src/theory/uf/cardinality_extensio
 the meaning of its atoms in proofs is telos's own.
 -/
 
-namespace Telos.Solver.UfCardinality
+namespace Telos.Solver.Uf.Cardinality
 
 structure Bound where
   sort : Nat
@@ -50,4 +50,4 @@ def representatives (ee : EE.EqualityEngine) (bounds : Array Bound) :
       reps := reps.insert s (ts.push t)
   return reps
 
-end Telos.Solver.UfCardinality
+end Telos.Solver.Uf.Cardinality

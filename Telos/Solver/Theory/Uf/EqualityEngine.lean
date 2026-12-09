@@ -52,7 +52,7 @@ propagation fails exactly when the literal is false in the SAT assignment, or
 the engine is already in conflict (`notifyTriggerPredicate`).
 -/
 
-namespace Telos.Solver.EE
+namespace Telos.Solver.Uf.EE
 
 /-- The kind of an application node (`FunctionApplicationType`). -/
 inductive AppType where
@@ -1267,4 +1267,4 @@ def popTo (s : EqualityEngine) (k : Nat) : EqualityEngine :=
     { s with dt := dt.popTo k, sets := sets.popTo k, strings := strs.popTo k, arrays := arrs.popTo k }
   else s
 
-end Telos.Solver.EE
+end Telos.Solver.Uf.EE

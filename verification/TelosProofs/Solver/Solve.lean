@@ -8,7 +8,7 @@ import Telos.Frontend.Solve
 
 - **The engine** (`run_unsat_sound`): an `unsat` answer is certified
   (`Solver.run_unsat`) by the verified explanation of its conflict
-  (`certifyV_sound`, from `EE.explainLitV_sound` and `EE.runFull_sound`), or
+  (`certifyV_sound`, from `Uf.EE.explainLitV_sound` and `Uf.EE.runFull_sound`), or
   else by a certificate whose assumptions are among the literals and whose
   proof checks (`checkConflict_sound`). Either way no well-formed model
   satisfies the literals.
@@ -80,18 +80,18 @@ theorem mem_of_any {lits : List Node} {l : Node} (h : lits.any (fun x => decide 
   exact hx
 
 /-- The context of `certifyV` is good for reasons among the literals, closed. -/
-theorem good_of_lits {lits : List Node} {exp : Array Node} (ee : EE.EqualityEngine)
+theorem good_of_lits {lits : List Node} {exp : Array Node} (ee : Uf.EE.EqualityEngine)
     (hT : ∀ l ∈ lits, HasBoolType l.toEo)
     (hsub : exp.all (fun l => lits.any (fun x => decide (x = l))) = true)
     (hcl : EqProof.closedAssumptions exp = true) :
-    EE.Good { ee, roots := lits.toArray, paths := EE.subtermPaths lits.toArray } exp := by
+    Uf.EE.Good { ee, roots := lits.toArray, paths := Uf.EE.subtermPaths lits.toArray } exp := by
   have hs : ∀ l ∈ exp.toList, l ∈ lits := fun l hl =>
     mem_of_any ((Array.all_eq_true_iff_forall_mem.1 hsub) l (Array.mem_toList_iff.1 hl))
   exact ⟨fun l hl => hT l (hs l hl), stable_of_closed hcl,
     fun r hr => wellTyped_of_bool (hT r (by simpa using hr))⟩
 
 /-- **A conflict certified by the verified explanation refutes the literals.** -/
-theorem certifyV_sound {lits : List Node} {ee : EE.EqualityEngine} {p : Pending} {exp : Array Node}
+theorem certifyV_sound {lits : List Node} {ee : Uf.EE.EqualityEngine} {p : Pending} {exp : Array Node}
     (h : certifyV lits ee p = some exp) (hT : ∀ l ∈ lits, HasBoolType l.toEo) (M : SmtModel)
     (hM : model_wf M) (hall : ∀ l ∈ lits, TrueIn M l.toEo) : False := by
   cases p with
@@ -108,7 +108,7 @@ theorem certifyV_sound {lits : List Node} {ee : EE.EqualityEngine} {p : Pending}
         have hG := good_of_lits ee hT hsub hcl
         have hH : Holds exp' M := fun l hl =>
           hall l (mem_of_any ((Array.all_eq_true_iff_forall_mem.1 hsub) l (Array.mem_toList_iff.1 hl)))
-        exact not_both M lit (EE.explainLitV_sound hexp hG M hM hH) (hall _ (mem_of_any hneg))
+        exact not_both M lit (Uf.EE.explainLitV_sound hexp hG M hM hH) (hall _ (mem_of_any hneg))
       · simp at h
     · simp at h
   | constants a b =>
@@ -130,7 +130,7 @@ theorem certifyV_sound {lits : List Node} {ee : EE.EqualityEngine} {p : Pending}
             have hG := good_of_lits ee hT hsub hcl
             have hH : Holds exp' M := fun l hl =>
               hall l (mem_of_any ((Array.all_eq_true_iff_forall_mem.1 hsub) l (Array.mem_toList_iff.1 hl)))
-            rcases EE.runFull_sound hexp hG with he | hc
+            rcases Uf.EE.runFull_sound hexp hG with he | hc
             · subst he
               rw [hi] at hj
               rcases hab with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> simp [Node.mkTrue, Node.mkFalse] at hj

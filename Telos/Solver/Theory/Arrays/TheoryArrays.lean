@@ -48,7 +48,7 @@ SAT solver. Its full-effort check runs in the theory engine's monad, through
 
 namespace Telos.Solver.Arrays
 
-open EE
+open Uf.EE
 
 def arraysTheory : Theory := .THEORY_ARRAYS
 
@@ -143,7 +143,7 @@ mutual
   partial def preRegisterTermInternal (node : Node) : EEM Unit := do
     if ← inConflict then return
     if let .app (.kind .EQUAL) _ := node then
-      UF.addTriggerPredicate node
+      Uf.addTriggerPredicate node
       return
     if ← hasTerm node then return
     addTerm node
@@ -385,7 +385,7 @@ def assertFact (fact : Node) : EEM Unit := do
 def preRegisterTerm (n : Node) : EEM Unit := do
   preRegisterTermInternal n
   if let .app (.kind .SELECT) _ := n then
-    if n.typeHint == some .boolean then UF.addTriggerPredicate n
+    if n.typeHint == some .boolean then Uf.addTriggerPredicate n
 
 /-- `notifySharedTerm`. -/
 def notifySharedTerm (t : Node) : EEM Unit :=
@@ -403,7 +403,7 @@ def handle : Note → EEM Unit
   | .merge t₁ t₂ => if isArray t₁ then mergeArrays t₁ t₂ else pure ()
   | _ => pure ()
 
-/-- The hook of the central equality engine (`EE.Ctx.onNote`). -/
+/-- The hook of the central equality engine (`Uf.EE.Ctx.onNote`). -/
 def onNote (c : Ctx) (n : Note) (ee : EqualityEngine) : EqualityEngine :=
   if ee.arrays.enabled then (((handle n).run c).run ee).2 else ee
 

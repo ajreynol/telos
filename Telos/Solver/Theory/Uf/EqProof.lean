@@ -11,7 +11,7 @@ A certificate for the equality engine's reasoning: a proof tree whose
 conclusions are equations `(a, b)` between nodes, from assumptions that are
 literals. It plays the role of cvc5's `eq::EqProof`, and is built from the
 equality engine's graph after the fact (`Telos/Solver/Theory/Uf/EqualityEngine.lean`,
-`EE.proveEq`).
+`Uf.EE.proveEq`).
 
 `EqProof.check A p` computes the conclusion of `p` from the assumptions `A`, or
 fails. It is a small function on nodes, linear in the proof: it never calls

@@ -55,7 +55,7 @@ partial def assertFact (lit : Node) (fromSat : Bool := true) (to : Option Theory
   -- in congruence as well as in the bit-blasted constraints.
   if T == .THEORY_BV && atom.getKind == .EQUAL then
     let (_, pol) := atomOf lit
-    withEE (do let _ ← EE.assertEquality atom pol lit)
+    withEE (do let _ ← Uf.EE.assertEquality atom pol lit)
   -- an equality goes to the shared solver too (`THEORY_BUILTIN`), unless its
   -- theory explains by the central equality engine (it is marked already):
   -- asserted to the equality engine now (`SharedTermsDatabase::assertShared`)
@@ -65,7 +65,7 @@ partial def assertFact (lit : Node) (fromSat : Bool := true) (to : Option Theory
       modify fun s => { s with markedBuiltin := s.markedBuiltin.insert k,
                                sharedLog := s.sharedLog.push (.markedBuiltin k) }
       let (_, pol) := atomOf lit
-      withEE (do let _ ← EE.assertEquality atom pol lit)
+      withEE (do let _ ← Uf.EE.assertEquality atom pol lit)
   -- a literal of arrays that is not an equality (a read of Booleans), which
   -- arrays may assert to the central equality engine, is the SAT solver's for
   -- `THEORY_BUILTIN` too (its explanation is the literal itself)
@@ -86,7 +86,7 @@ partial def assertFact (lit : Node) (fromSat : Bool := true) (to : Option Theory
       if !(← get).markedBuiltin.contains k && !(← get).inConflict then
         modify fun s => { s with markedBuiltin := s.markedBuiltin.insert k,
                                  sharedLog := s.sharedLog.push (.markedBuiltin k) }
-        withEE (do let _ ← EE.assertEquality a pol toAssert)
+        withEE (do let _ ← Uf.EE.assertEquality a pol toAssert)
 
 /-- The SAT solver assigns `lit` and asserts it. -/
 def assign (lit : Node) : EngineM Unit := do
@@ -107,7 +107,7 @@ def pushLevel : EngineM Unit :=
       s.dtFacts.size, s.dtHead, s.setsFacts.size, s.setsHead, s.arraysFacts.size, s.arraysHead, s.stringsFacts.size, s.stringsHead, s.arithFacts.size, s.arithHead, s.factsAsserted, s.inConflict, s.theoryConflict, s.propagated.size, s.asserted.size,
       s.sharedLog.size, s.registerLog.size, s.skActive.size, s.ufFunctionTerms.size, s.arithShared.size,
       s.setsShared.size, s.stringsShared.size, s.atomRequests.size, s.stringsFmfIndex⟩
-    { s with saved := s.saved.push sv, level := s.level + 1, ee := EE.push s.ee, arith := s.arith.push,
+    { s with saved := s.saved.push sv, level := s.level + 1, ee := Uf.EE.push s.ee, arith := s.arith.push,
              nl := s.nl.push,
              quant := { s.quant with st := s.quant.st.push },
              quantSaved := s.quantSaved.push (s.quantFacts.size, s.quantHead) }

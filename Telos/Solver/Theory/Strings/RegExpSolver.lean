@@ -11,7 +11,7 @@ unfolding of the ones that hold (`checkMemberships`).
 
 namespace Telos.Solver.Strings
 
-open EE
+open Uf.EE
 
 /-! ## Regular expressions (`RegExpSolver`), stage 3 in part
 

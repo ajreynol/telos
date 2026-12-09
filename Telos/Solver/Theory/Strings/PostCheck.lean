@@ -26,7 +26,7 @@ only decide which inference is made, as do the orders of iteration.
 
 namespace Telos.Solver.Strings
 
-open EE
+open Uf.EE
 
 /-- `runStrategy` at full effort: the steps, until one has something to process.
 -/

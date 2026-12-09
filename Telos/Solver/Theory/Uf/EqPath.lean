@@ -13,7 +13,7 @@ to the subterms of the assumptions (`subtermPaths`). The verified explanation
 (`Telos/Solver/Theory/EqBuild.lean`) use them.
 -/
 
-namespace Telos.Solver.EE
+namespace Telos.Solver.Uf.EE
 
 /-- Paths to the subterms of the assumptions, below operators whose children
 are well typed when they are (`EqProof.follow`): a traversal of each
@@ -68,4 +68,4 @@ def findPath (ee : EqualityEngine) (t₁ t₂ : Nat) : Option (Array (Nat × Nat
     idx := idx + 1
   return none
 
-end Telos.Solver.EE
+end Telos.Solver.Uf.EE

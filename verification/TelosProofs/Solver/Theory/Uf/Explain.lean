@@ -30,7 +30,7 @@ output, which grows.
 
 open Eo Smtm SmtEval
 
-namespace Telos.Solver.EE
+namespace Telos.Solver.Uf.EE
 
 open Telos.Solver
 
@@ -857,4 +857,4 @@ theorem explainLitV_sound {C : ExCtx} {lit : Node} {exp : Array Node}
     · exact pred _ _ h hpos hneg
   · exact pred _ _ h hpos hneg
 
-end Telos.Solver.EE
+end Telos.Solver.Uf.EE

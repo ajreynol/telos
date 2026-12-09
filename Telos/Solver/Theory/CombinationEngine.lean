@@ -12,33 +12,33 @@ cardinality check (`ufCardCheck`).
 namespace Telos.Solver
 
 /-- The equality engine's representative of a term. -/
-def eeRep (ee : EE.EqualityEngine) (t : Node) : Node :=
+def eeRep (ee : Uf.EE.EqualityEngine) (t : Node) : Node :=
   match ee.nodeIds.get? ⟨t⟩ with
-  | some i => ee.nodes[EE.find ee i]!
+  | some i => ee.nodes[Uf.EE.find ee i]!
   | none => t
 
 /-- `getTriggerTermRepresentative`: the trigger term of the tag in the class
 of `t`, if it is a trigger term of it (`isTriggerTerm`). -/
-def eeTriggerRep? (ee : EE.EqualityEngine) (t : Node) (tag : Nat) : Option Node := do
+def eeTriggerRep? (ee : Uf.EE.EqualityEngine) (t : Node) (tag : Nat) : Option Node := do
   let i ← ee.nodeIds.get? ⟨t⟩
-  let ts ← (ee.termTriggers[EE.find ee i]?).join
-  if (EE.TSet.tags (some ts) >>> tag) % 2 == 1 then some ee.nodes[EE.TSet.get ts tag]! else none
+  let ts ← (ee.termTriggers[Uf.EE.find ee i]?).join
+  if (Uf.EE.TSet.tags (some ts) >>> tag) % 2 == 1 then some ee.nodes[Uf.EE.TSet.get ts tag]! else none
 
-def eeAreEqual (a b : Node) : EngineM Bool := return (← runEE (EE.areEqual a b)).1
-def eeAreDisequal (a b : Node) : EngineM Bool := return (← runEE (EE.areDisequal a b false)).1
+def eeAreEqual (a b : Node) : EngineM Bool := return (← runEE (Uf.EE.areEqual a b)).1
+def eeAreDisequal (a b : Node) : EngineM Bool := return (← runEE (Uf.EE.areDisequal a b false)).1
 
 /-- Install a guarded pigeonhole clause when a candidate has too many
 representatives. The proof is the instance of the guard at those terms. -/
 def ufCardCheck : EngineM Unit := do
   let st ← get
   if st.ufCardBounds.isEmpty then return
-  let reps := UfCardinality.representatives st.ee st.ufCardBounds
+  let reps := Uf.Cardinality.representatives st.ee st.ufCardBounds
   let c ← read
   for b in st.ufCardBounds do
     let ts := reps.getD b.sort #[]
     if ts.size ≤ b.size then continue
-    let eqs := UfCardinality.equalities ts
-    let lemma := Node.mkNode .IMPLIES #[b.guard, UfCardinality.disjunction eqs]
+    let eqs := Uf.Cardinality.equalities ts
+    let lemma := Node.mkNode .IMPLIES #[b.guard, Uf.Cardinality.disjunction eqs]
     if (← get).lemmaIds.contains ⟨lemma⟩ then continue
     emit (.lemma (← level) .THEORY_UF "UF_CARD_CLIQUE" lemma)
     let src ← newSatSource (.lemma (pure ((QuantLemma.prove {
@@ -182,9 +182,9 @@ def dtCarePairs : EngineM (Array (Node × Node)) := do
     | .app op@(.indexed .TUPLE_SELECT _) #[x] => some (op, x.typeHint)
     | _ => none
 
-/-- cvc5's node order, for the care pairs (`EE.ageLt`, with the order of the
+/-- cvc5's node order, for the care pairs (`Uf.EE.ageLt`, with the order of the
 declarations). -/
-def idLt (c : Config) (ids : Std.HashMap Key Nat) (a b : Node) : Bool := EE.ageLt ids a b c.declOrder
+def idLt (c : Config) (ids : Std.HashMap Key Nat) (a b : Node) : Bool := Uf.EE.ageLt ids a b c.declOrder
 
 /-- `TheorySetsPrivate::computeCareGraph`: the memberships and singletons of
 the last full-effort check (`d_op_list`), by operator and element type. -/

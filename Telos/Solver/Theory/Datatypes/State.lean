@@ -98,7 +98,7 @@ structure State where
   /-- `d_lemmasSent`, by rewritten lemma (user context). -/
   lemmaCache : Std.HashSet Key := {}
   /-- The internal facts asserted, with their inference and explanation, for the
-  certificates (`EE.proveFact`). -/
+  certificates (`Uf.EE.proveFact`). -/
   facts : Std.HashMap Key (List (String × Node)) := {}
   /-- The last conflict of the theory. -/
   conflict : Option Conflict := none

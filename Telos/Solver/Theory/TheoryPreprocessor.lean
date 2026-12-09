@@ -61,7 +61,7 @@ def hasArithOperator (n : Node) : Bool := Id.run do
 
 /-- Conversions that UF's eager preprocessing expands. -/
 partial def hasBvConversion (n : Node) : Bool :=
-  UF.conversionKind n.getKind || (!n.getKind.isQuantifier && n.getChildren.any hasBvConversion)
+  Uf.conversionKind n.getKind || (!n.getKind.isQuantifier && n.getChildren.any hasBvConversion)
 
 /-- `TheoryPreprocessor::preprocessLemma`: the lemma with its term formulas
 removed (and the theories' `ppRewrite`), certified; the lemmas of the

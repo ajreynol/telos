@@ -34,7 +34,7 @@ cvc5's counterpart is its `eq::EqProof` and `ProofEqEngine`
 (`src/theory/uf/eq_proof.cpp`, `src/theory/uf/proof_equality_engine.cpp`).
 -/
 
-namespace Telos.Solver.EE
+namespace Telos.Solver.Uf.EE
 
 open Telos.Solver
 
@@ -929,4 +929,4 @@ def lemmaOfStrings (ee : EqualityEngine) (lem : Node) (id : String) (premises : 
   | .ok pp => lemmaOfStringsFrom lem id pp
   | .error e => return .error e
 
-end Telos.Solver.EE
+end Telos.Solver.Uf.EE

@@ -13,7 +13,7 @@ reductions (`checkExtfReductions`). Also cvc5's `CodePointSolver`
 
 namespace Telos.Solver.Strings
 
-open EE
+open Uf.EE
 
 /-! ## Extended functions (`ExtfSolver`), stage 2 in part
 

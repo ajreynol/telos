@@ -34,7 +34,7 @@ elab "#assert_axioms " id:ident : command => do
 #assert_axioms Telos.Frontend.solveScript_unsat
 #assert_axioms Telos.Frontend.solve_unsat
 #assert_axioms Telos.Frontend.solve_sat
-#assert_axioms Telos.Solver.EE.explainLitV_sound
+#assert_axioms Telos.Solver.Uf.EE.explainLitV_sound
 #assert_axioms Telos.Solver.run_unsat_sound
 #assert_axioms Telos.Frontend.solveScript_sat
 #assert_axioms Telos.Solver.satisfies_sound
