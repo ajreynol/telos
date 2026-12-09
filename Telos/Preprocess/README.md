@@ -1,0 +1,16 @@
+# `Telos/Preprocess/`: preprocessing
+
+cvc5's preprocessing passes (`src/preprocessing/`), in safe mode's order
+(`Pipeline.lean`, `Preprocess.lean`).
+
+- `Passes/`: one module per pass (`rewrite`, `static-rewrite`,
+  `non-clausal-simp`, `static-learning`, `theory-preprocess`).
+- `Theory/`: what the passes do per theory (cvc5's theory preprocessors and
+  static rewrites).
+- `CircuitPropagator.lean`, `CircuitPure.lean`: the circuit propagator of
+  `non-clausal-simp`.
+- `Conjunctions.lean`, `ConjProof.lean`, `TriBuild.lean`, `SkolemSteps.lean`,
+  `ProofExt.lean`: the certified steps of the pipeline, on the conjunction of
+  the assertions.
+
+`docs/preprocessor-plan.md` describes it.
