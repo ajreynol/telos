@@ -54,7 +54,14 @@ classes. Each module imports the one before it:
 | `arith/linear/dio_solver.cpp` | `Arith/Linear/DioSolver.lean` |
 | `arith/linear/normal_form.cpp` | `Arith/Linear/NormalForm.lean` |
 | proofs of the linear solver | `Arith/Linear/Cert.lean`, `Arith/Linear/LinCert.lean` |
-| `arith/nl/nonlinear_extension.cpp`, `arith/nl/ext/` | `Arith/Nl/NonlinearExtension.lean` |
+| `arith/nl/nonlinear_extension.cpp`, `arith/nl/strategy.cpp` | `Arith/Nl/NonlinearExtension.lean` |
+| `arith/nl/ext/ext_state.cpp` | `Arith/Nl/Ext/ExtState.lean` |
+| `arith/nl/ext/monomial_check.cpp` | `Arith/Nl/Ext/MonomialCheck.lean` |
+| `arith/nl/ext/monomial_bounds_check.cpp` | `Arith/Nl/Ext/MonomialBoundsCheck.lean` |
+| `arith/nl/ext/tangent_plane_check.cpp` | `Arith/Nl/Ext/TangentPlaneCheck.lean` |
+| `arith/nl/ext/factoring_check.cpp` | `Arith/Nl/Ext/FactoringCheck.lean` |
+| `arith/nl/ext/flatten_monomial_check.cpp` | `Arith/Nl/Ext/FlattenMonomialCheck.lean` |
+| `ext_theory.cpp` (as the nonlinear extension uses it) | `Arith/Nl/ExtTheory.lean` |
 | `arith/nl/nl_model.cpp` | `Arith/Nl/NlModel.lean` |
 | `arith/arith_msum.cpp`, `arith/nl/nl_monomial.cpp` | `Arith/Nl/Basic.lean` |
 | `arrays/theory_arrays.cpp`, `arrays/array_info.cpp` | `Arrays/TheoryArrays.lean`, `Arrays/State.lean` |
