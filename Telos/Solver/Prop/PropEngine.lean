@@ -620,17 +620,24 @@ def unitCore (db : Array SatProof.Clause) (top : Nat) (c : SatProof.Clause) : Op
 follow. -/
 def usedClauses (base learned : Array SatProof.Clause) (indexed ordered : Bool := true) : Array Bool := Id.run do
   let db := base ++ learned
-  let index := if indexed then some (SatProof.UnitIndex.ofClauses db) else none
-  let core (top : Nat) (c : SatProof.Clause) :=
-    (index.bind fun index => index.core top c ordered).orElse fun _ => unitCore db top c
+  -- (the ordered trace, for proofs, by `UnitIndex`; otherwise by watched
+  -- literals, `Watcher`, threaded through the steps)
+  let index := if indexed && ordered then some (SatProof.UnitIndex.ofClauses db) else none
+  let mut watcher : Option SatProof.Watcher :=
+    if indexed && !ordered then some (SatProof.Watcher.ofClauses db) else none
   let all := db.map fun _ => true
   let mut used := db.map fun _ => false
-  let some conflict := core db.size #[] | return all
-  for i in conflict do used := used.set! i true
-  for k in [0:learned.size] do
-    let i := db.size - 1 - k
-    if used[i]! then
-      let some trace := core i db[i]! | return all
+  for k in [0:learned.size + 1] do
+    let top := db.size - k
+    let c : SatProof.Clause := if k == 0 then #[] else db[top]!
+    if k == 0 || used[top]! then
+      let mut hint := index.bind fun index => index.core top c ordered
+      if let some w := watcher then
+        watcher := none
+        let (h, w) := w.trace top c
+        watcher := some w
+        hint := h
+      let some trace := hint.orElse fun _ => unitCore db top c | return all
       for j in trace do used := used.set! j true
   return used
 

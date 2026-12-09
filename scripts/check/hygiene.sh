@@ -78,7 +78,7 @@ layer_check verification/TelosProofs/Core '(Telos\.(Rewriter|Frontend|Preprocess
 # not grow past the size they had when the rule came in.
 max_lines=1500
 declare -A long_ok=(
-  [Telos/Core/Node/SmtTypeFast.lean]=3786
+  [Telos/Core/Node/SmtTypeFast.lean]=2913
   [Telos/Rewriter/Theory/Strings.lean]=1680
 )
 while IFS= read -r -d '' f; do

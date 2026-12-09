@@ -22,7 +22,7 @@ script's first comment, when it has one, says what it tests.
   (`sequences`, `sequences-singleton-alphabet`), strings (`strings-*`,
   `proj-issue779-2-extr`), tuples (`tuples-unsat`).
 - Quantifiers: `alpha-equiv`, `alpha-equiv-mixed-bv`, `cegqi-*`, `enum-inst`,
-  `quant-dt-split`, `quant-subst-patterns`.
+  `quant-alpha-skolem`, `quant-dt-split`, `quant-subst-patterns`.
 - `proof-*`: `unsat` answers whose full CPC proofs (`--dump-proofs`) go through
   preprocessing, the CNF translation, a theory (Boolean, UF, LRA, LIA,
   datatypes, sequences, strings) and resolution. `scripts/check/full-proofs.py

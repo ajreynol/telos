@@ -24,8 +24,11 @@ structure Lit where
 
 namespace Lit
 
-/-- `lit_Undef`. -/
-def undef : Lit := ⟨1 <<< 62⟩
+/-- `lit_Undef`. Below `2 ^ 32`, so that it compiles to a scalar: a larger
+literal is parsed from a string (`lean_cstr_to_nat`) each time it is
+evaluated. No literal reaches it (`2 * v + 1` for fewer than `2 ^ 31 - 1`
+variables). -/
+def undef : Lit := ⟨4294967295⟩
 
 def mk (v : Var) (sign : Bool := false) : Lit := ⟨2 * v + (if sign then 1 else 0)⟩
 

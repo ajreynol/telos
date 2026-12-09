@@ -999,9 +999,13 @@ The uses at run time now, to replace:
      substitutes below every operator.
    - Types without translating to Logos: `Node.smtTypeF`
      (`Telos/Core/Node/SmtTypeFast.lean`) computes `smtType` on the node, by
-     Logos's typing rule of each operator applied to the children's types, for
-     constants, `Bool`/`Int`/`Real` variables and the Boolean, equality, `ite`
-     and arithmetic kinds (`kindTy`); any other node falls back to `smtType`.
+     Logos's typing rule of each operator applied to the children's types
+     (`Telos/Core/Node/OpTermTy.lean`), for constants, `Bool`/`Int`/`Real`
+     variables and the kinds of `kindTy` (Boolean, equality, `ite`, arithmetic,
+     bit-vector, string, regular expression, array and set operators); any
+     other node falls back to `smtType`. A node missing from `kindTy` costs its
+     parents too: they keep no type either (`concat` was one, and all of QF_BV
+     above it).
      `smtTypeF_eq` proves the two equal, in `Telos` itself, since decisions
      that carry their proof at run time need it. Run time uses it for
      `WellTyped` (a higher-priority `Decidable` instance), the static steps'

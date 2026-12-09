@@ -29,11 +29,11 @@ open Node
 
 /-! ## Polynomials, as cvc5's `rewriter::Sum` -/
 
-def isInt (n : Node) : Bool :=
-  Profile.time "types" (fun _ => "arith: isInt/isReal") fun _ => n.typeHint == some .integer
+-- (no profiling probe: these are asked at each comparison of monomials, where
+-- a probe's two closures cost more than the test)
+def isInt (n : Node) : Bool := n.typeHint == some .integer
 
-def isReal (n : Node) : Bool :=
-  Profile.time "types" (fun _ => "arith: isInt/isReal") fun _ => n.typeHint == some .real
+def isReal (n : Node) : Bool := n.typeHint == some .real
 
 /-- cvc5's `LeafNodeComparator`, for non-constant leaves: real terms before
 integer terms, variables before other terms, then the term order. -/

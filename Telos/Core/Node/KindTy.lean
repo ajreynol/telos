@@ -195,6 +195,7 @@ def kindTy : Kind → List SmtType → Option SmtType
   | .STRING_SUBSTR, [S, I, J] => some (__smtx_typeof_str_substr S I J)
   -- (strings end with the empty string; other sequences with the empty
   -- sequence of their type, `seqCatTy`)
+  | .BITVECTOR_CONCAT, ts@(.BitVec _ :: _ :: _) => some (ts.foldr __smtx_typeof_concat (.BitVec 0))
   | .STRING_CONCAT, ts@(.Seq .Char :: _ :: _) => some (ts.foldr __smtx_typeof_seq_op_2 (.Seq .Char))
   | .STRING_CONCAT, ts@(.Seq E :: _ :: _) => seqCatTy E ts
   | .ABS, [T] => some (__smtx_typeof_arith_overload_op_1 T)

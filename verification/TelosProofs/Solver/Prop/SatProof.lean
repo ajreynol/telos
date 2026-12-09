@@ -901,10 +901,10 @@ theorem just_sat {N : SmtModel} (hN : model_wf N) {inputs : Array Node}
         have hf := Bv.BitBlast.replay_sound hN terms atoms f (Array.mem_of_getElem? he)
         exact sat_of_subsumes (input_sat hN f false ht (by simpa using hf) d hd) hs
 
-theorem rupIndexed_sound {N : SmtModel} (hN : model_wf N) {index : UnitIndex}
+theorem rupWith_sound {N : SmtModel} (hN : model_wf N) {hint : Option (Array Nat)}
     {db : Array Clause} (hdb : ∀ d ∈ db.toList, SatIn N d)
-    {c : Clause} (hc : c.all isBool = true) (h : rupIndexed index db c = true) : SatIn N c := by
-  unfold rupIndexed at h
+    {c : Clause} (hc : c.all isBool = true) (h : rupWith hint db c = true) : SatIn N c := by
+  unfold rupWith at h
   split at h
   · rw [Bool.or_eq_true] at h
     rcases h with h | h
@@ -915,16 +915,16 @@ theorem rupIndexed_sound {N : SmtModel} (hN : model_wf N) {index : UnitIndex}
   · exact rup_sound hN hdb hc h
 
 private theorem checkLearnedWith_sound {N : SmtModel} (hN : model_wf N) :
-    ∀ (L : List Clause) (index : UnitIndex) (db : Array Clause), (∀ d ∈ db.toList, SatIn N d) →
-      checkLearnedWith index db L = true → False
+    ∀ (L : List Clause) (w : Watcher) (db : Array Clause), (∀ d ∈ db.toList, SatIn N d) →
+      checkLearnedWith w db L = true → False
   | [], _, db, hdb, h => by
     simp only [checkLearnedWith] at h
-    obtain ⟨l, hl, -⟩ := rupIndexed_sound hN hdb (by simp) h
+    obtain ⟨l, hl, -⟩ := rupWith_sound hN hdb (by simp) h
     simp at hl
-  | c :: L, index, db, hdb, h => by
+  | c :: L, w, db, hdb, h => by
     simp only [checkLearnedWith, Bool.and_eq_true] at h
-    have hc := rupIndexed_sound hN hdb h.1.1 h.1.2
-    refine checkLearnedWith_sound hN L (index.push c) (db.push c) ?_ h.2
+    have hc := rupWith_sound hN hdb h.1.1 h.1.2
+    refine checkLearnedWith_sound hN L ((w.trace db.size c).2.add c) (db.push c) ?_ h.2
     intro d hd
     rcases (by simpa using hd : d ∈ db ∨ d = c) with hd | hd
     · exact hdb d (Array.mem_toList_iff.2 hd)
@@ -934,7 +934,7 @@ private theorem checkLearnedWith_sound {N : SmtModel} (hN : model_wf N) :
 clauses are true. -/
 theorem checkLearned_sound {N : SmtModel} (hN : model_wf N) (L : List Clause) (db : Array Clause)
     (hdb : ∀ d ∈ db.toList, SatIn N d) (h : checkLearned db L = true) : False :=
-  checkLearnedWith_sound hN L (UnitIndex.ofClauses db) db hdb h
+  checkLearnedWith_sound hN L (Watcher.ofClauses db) db hdb h
 
 /-- **A certificate that checks refutes its inputs**: no well-formed model
 makes them all true. -/

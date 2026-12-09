@@ -486,7 +486,8 @@ def setTermTriggers (c : Nat) (v : Option TSet) : EEM Unit := do
 orients equalities: constants (and nullary constructors) first, as they are
 created with their declarations, then declared symbols, then the other terms
 (skolems included) by the order in which the engine met them (a term it does
-not have is the newest). -/
+not have is the newest: `2 ^ 32 - 1`, which compiles to a scalar where a larger
+literal is parsed from a string at each use). -/
 def ageKey (ids : Std.HashMap Key Nat) (t : Node) (decl : Std.HashMap String Nat := {}) : Nat × Nat :=
   let rank := if t.isConst then 0 else match t with
     | .var name _ => if name.startsWith "@" then 2 else 1
@@ -494,8 +495,8 @@ def ageKey (ids : Std.HashMap Key Nat) (t : Node) (decl : Std.HashMap String Nat
   match t with
   | .var name _ => match decl.get? name with
     | some i => (1, i)
-    | none => (rank, ids.getD ⟨t⟩ (1 <<< 62))
-  | _ => (rank, ids.getD ⟨t⟩ (1 <<< 62))
+    | none => (rank, ids.getD ⟨t⟩ 4294967295)
+  | _ => (rank, ids.getD ⟨t⟩ 4294967295)
 
 def ageLt (ids : Std.HashMap Key Nat) (a b : Node) (decl : Std.HashMap String Nat := {})
     (o : NodeOrder := {}) : Bool :=

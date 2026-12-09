@@ -36,8 +36,10 @@ namespace Telos.Solver.Minisat
 (the reason of a theory propagation, computed when it is needed). -/
 abbrev CRef := Nat
 
-def CRef.undef : CRef := 1 <<< 62
-def CRef.lazy : CRef := (1 <<< 62) + 1
+-- (below `2 ^ 32`, as `Lit.undef`, so that they compile to scalars; no clause
+-- store reaches that size)
+def CRef.undef : CRef := 4294967294
+def CRef.lazy : CRef := 4294967295
 
 structure Clause where
   lits : Array Lit
@@ -826,10 +828,15 @@ def pickBranchLit : m Lit := do
   upd fun s => { s with randomSeed := seed }
   let _ := r
   repeat
-    let s ← st
-    if s.orderHeap.empty then return Lit.undef
-    let (v, h) := s.orderHeap.removeMin (heapLt s)
-    upd fun s => { s with orderHeap := h }
+    if (← st).orderHeap.empty then return Lit.undef
+    -- Take the heap out of the state before changing it: otherwise its
+    -- arrays are shared (with the state, and with `heapLt`'s copy of it), and
+    -- `removeMin` copies them on every decision.
+    let v ← modifyGetThe Solver fun s =>
+      let h := s.orderHeap
+      let s := { s with orderHeap := {} }
+      let (v, h) := h.removeMin (heapLt s)
+      (v, { s with orderHeap := h })
     let s ← st
     if v < s.nVars && s.valueVar v == .undef && s.decision[v]! then
       upd fun s => { s with decisions := s.decisions + 1 }
