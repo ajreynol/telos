@@ -7,8 +7,16 @@ The SAT atom for a sort's upper bound denotes a pigeonhole formula. This
 lets the SAT proof refer to its quantified meaning even though the atom is
 handled by UF's cardinality search.
 
-The search is cvc5's `CardinalityExtension` (`src/theory/uf/cardinality_extension.cpp`);
-the meaning of its atoms in proofs is telos's own.
+This is a small part of cvc5's `CardinalityExtension`
+(`src/theory/uf/cardinality_extension.cpp`). It has the bound literals, tried
+in increasing order (`STRAT_UF_CARD`, `ufCardDecision` in `Prop/PropEngine.lean`).
+When a sort has more representatives than its bound, it adds the pigeonhole
+lemma for the first `k + 1` of them (`ufCardCheck` in `CombinationEngine.lean`).
+Not ported: regions and their cliques of disequal terms, cardinality
+conflicts, splits, combined cardinality, symmetry breaking and negative
+cardinality. So the search, and its events, differ from cvc5's under
+`--finite-model-find`. The meaning of the atoms in proofs is telos's own, and
+`sat` is certified independently of the search (`Quantifiers/FiniteModel.lean`).
 -/
 
 namespace Telos.Solver.Uf.Cardinality

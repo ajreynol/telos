@@ -44,7 +44,7 @@ classes. Each module imports the one before it:
 | `uf/equality_engine.cpp` | `Uf/EqualityEngine.lean`, `Uf/Explain.lean` (verified explanations) |
 | `uf/eq_proof.cpp`, `uf/proof_equality_engine.cpp` | `Uf/EqProof.lean`, `Uf/EqPath.lean`, `Uf/EqProofCpc.lean`, and `EqBuild.lean` (above) |
 | `uf/theory_uf.cpp` | `Uf/TheoryUf.lean` |
-| `uf/cardinality_extension.cpp` | `Uf/CardinalityExtension.lean` |
+| `uf/cardinality_extension.cpp`, in small part: the bound literals (`STRAT_UF_CARD`) and a pigeonhole lemma on the first overflowing representatives, not regions, cliques, cardinality conflicts, splits, combined cardinality or symmetry breaking | `Uf/CardinalityExtension.lean`, with `ufCardCheck` (`CombinationEngine.lean`) and `ufCardDecision` (`Prop/PropEngine.lean`) |
 | `bv/bitblast/` (incremental, over one AIG) | `Bv/BitBlast.lean` |
 | `bv/bitblast/bitblast_proof_generator.cpp` (at proof export) | `Bv/BitBlastProof.lean` |
 | `arith/delta_rational.h` | `Arith/DeltaRational.lean` |

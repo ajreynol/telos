@@ -2044,8 +2044,13 @@ formula for that sort. When there are too many classes, UF asserts a guarded
 instance of that formula and prefers merging representatives. The instance
 uses the existing quantifier proof rule, so rejecting a bound contributes a
 clause to the refutation without adding an input assumption. This uses the
-first overflowing set of representatives. cvc5's region-based selection and
-negative cardinality enforcement are later steps.
+first overflowing set of representatives. **To do: port cvc5's
+`CardinalityExtension` (`src/theory/uf/cardinality_extension.cpp`).** That means
+its regions, the cliques of disequal terms they give, cardinality conflicts
+explained by those disequalities, splits within regions, combined cardinality,
+symmetry breaking and negative cardinality. Only then are the search and its
+events cvc5's (fidelity mode). The lemma and the bound atoms are certified
+already, so the port changes the search, not what is trusted.
 
 `--fmf-bound` extends the model engine used by string reductions to user
 quantifiers bounded by integer ranges, scalar set-membership guards, or
