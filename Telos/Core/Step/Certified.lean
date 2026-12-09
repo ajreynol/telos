@@ -233,12 +233,14 @@ def lastRuleName : CCmdList → String
 
 /-- Run `cs`. If it proves `(= n r)` and `r` reads back as a node `m`, return `m`,
 certified. Each phase is a profiling probe, keyed by the rule of the last step.
-`r` is read back only if it is not the translation of `guess?`. -/
-def applyCmds (cs : CCmdList) (n : Node) (guess? : Option Node := none) : Option (Rw n) :=
+`r` is read back only if it is not the translation of `guess?`. `types` may know
+the types of some of the terms of `cs` (`Node.TermTyCache.seed`). -/
+def applyCmds (cs : CCmdList) (n : Node) (guess? : Option Node := none)
+    (types : Node.TermTyCache := {}) : Option (Rw n) :=
   let rule := fun (_ : Unit) => lastRuleName cs
   let rejected (_ : Unit) : Option (Rw n) := Profile.time "checker: rejected" rule fun _ => none
   if hT : Profile.time "checker: side conditions" rule
-      (fun _ => decide (CmdListTranslationOk cs)) = true then
+      (fun _ => @decide _ (FastTr.decCmdListWith types cs)) = true then
     let st := Profile.time "checker: run" rule fun _ => runFromEmpty cs
     if hC : __eo_state_is_closed st = true then
       let P := __eo_state_proven_nth st 0
@@ -246,13 +248,13 @@ def applyCmds (cs : CCmdList) (n : Node) (guess? : Option Node := none) : Option
       if hG : Profile.time "checker: compare" rule
           (fun _ => guess?.isSome && @decide _ (Node.decTermEq P (eqFormula n g))) = true then
         have hP := @of_decide_eq_true _ (Node.decTermEq P (eqFormula n g)) (Bool.and_eq_true _ _ |>.mp hG).2
-        some ⟨g, .step cs ⟨of_decide_eq_true hT, hC, hP⟩ (.refl g)⟩
+        some ⟨g, .step cs ⟨@of_decide_eq_true _ (FastTr.decCmdListWith types cs) hT, hC, hP⟩ (.refl g)⟩
       else match Profile.time "checker: read back" rule fun _ => eqRhs? P >>= Node.ofEo n.vars with
       | some m =>
         if hE : Profile.time "checker: compare" rule
             (fun _ => @decide _ (Node.decTermEq P (eqFormula n m))) = true then
           have hP := @of_decide_eq_true _ (Node.decTermEq P (eqFormula n m)) hE
-          some ⟨m, .step cs ⟨of_decide_eq_true hT, hC, hP⟩ (.refl m)⟩
+          some ⟨m, .step cs ⟨@of_decide_eq_true _ (FastTr.decCmdListWith types cs) hT, hC, hP⟩ (.refl m)⟩
         else rejected ()
       | none => rejected ()
     else rejected ()

@@ -468,6 +468,711 @@ def __eo_prog_str_overlap_endpoints_replace : Term -> Term
     (__eo_requires (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_eq emp __eo_lv_emp_2) (__eo_eq c1 __eo_lv_c1_2)) (__eo_eq s __eo_lv_s_2)) (__eo_eq d1 __eo_lv_d1_2)) (__eo_eq t __eo_lv_t_2)) (__eo_eq d2 __eo_lv_d2_2)) (__eo_eq emp __eo_lv_emp_3)) (__eo_eq r __eo_lv_r_2)) (__eo_eq c2 __eo_lv_c2_2)) (__eo_eq emp __eo_lv_emp_4)) (Term.Boolean true) (__eo_requires (__str_is_empty emp) (Term.Boolean true) (__eo_requires (__eo_is_z (__str_value_len d1)) (Term.Boolean true) (__eo_requires (__eo_is_z (__str_value_len d2)) (Term.Boolean true) (__eo_requires (__eo_gt (__str_value_len c1) (__str_overlap_rec (__str_flatten (__eo_list_singleton_intro (Term.UOp UserOp.str_concat) c1)) (__str_flatten (__eo_list_singleton_intro (Term.UOp UserOp.str_concat) d1)))) (Term.Boolean false) (__eo_requires (__eo_gt (__str_value_len c2) (__str_overlap_rec (__eo_list_rev (Term.UOp UserOp.str_concat) (__str_flatten (__eo_list_singleton_intro (Term.UOp UserOp.str_concat) c2))) (__eo_list_rev (Term.UOp UserOp.str_concat) (__str_flatten (__eo_list_singleton_intro (Term.UOp UserOp.str_concat) d2))))) (Term.Boolean false) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.Apply (Term.UOp UserOp.str_replace) (Term.Apply _v2 (Term.Apply (Term.Apply (Term.UOp UserOp.str_concat) s) _v0))) _v1) r)) (Term.Apply _v2 (Term.Apply (Term.Apply (Term.UOp UserOp.str_concat) (Term.Apply (Term.Apply (Term.Apply (Term.UOp UserOp.str_replace) s) _v1) r)) _v0)))))))))
   | _ => Term.Stuck
 
+def __eo_prog_bv_concat_extract_merge : Term -> Term -> Term -> Term -> Term -> Term -> Term -> Proof -> Term
+  | Term.Stuck , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , Term.Stuck , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , Term.Stuck , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , _ , Term.Stuck , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , _ , _ , Term.Stuck , _  => Term.Stuck
+  | xs1, s1, ys1, i1, j1, j2, k1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_j2_2) (Term.Apply (Term.Apply (Term.UOp UserOp.plus) __eo_lv_j1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.plus) (Term.Numeral 1)) (Term.Numeral 0))))) => (__eo_requires (__eo_and (__eo_eq j2 __eo_lv_j2_2) (__eo_eq j1 __eo_lv_j1_2)) (Term.Boolean true) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.eq) (__eo_list_concat (Term.UOp UserOp.concat) xs1 (Term.Apply (Term.Apply (Term.UOp UserOp.concat) (Term.Apply (Term.UOp2 UserOp2.extract k1 j2) s1)) (Term.Apply (Term.Apply (Term.UOp UserOp.concat) (Term.Apply (Term.UOp2 UserOp2.extract j1 i1) s1)) ys1)))) (__eo_list_singleton_elim (Term.UOp UserOp.concat) (__eo_list_concat (Term.UOp UserOp.concat) xs1 (Term.Apply (Term.Apply (Term.UOp UserOp.concat) (Term.Apply (Term.UOp2 UserOp2.extract k1 i1) s1)) ys1)))))
+  | _, _, _, _, _, _, _, _ => Term.Stuck
+
+def __eo_prog_bv_extract_extract : Term -> Term -> Term -> Term -> Term -> Term -> Term -> Proof -> Proof -> Term
+  | Term.Stuck , _ , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , Term.Stuck , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , Term.Stuck , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , _ , Term.Stuck , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , _ , _ , Term.Stuck , _ , _  => Term.Stuck
+  | x1, i1, j1, k1, l1, ll1, kk1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_ll1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.plus) __eo_lv_i1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.plus) __eo_lv_l1_2) (Term.Numeral 0))))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_kk1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.plus) __eo_lv_i1_3) (Term.Apply (Term.Apply (Term.UOp UserOp.plus) __eo_lv_k1_2) (Term.Numeral 0))))) => (__eo_requires (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_eq ll1 __eo_lv_ll1_2) (__eo_eq i1 __eo_lv_i1_2)) (__eo_eq l1 __eo_lv_l1_2)) (__eo_eq kk1 __eo_lv_kk1_2)) (__eo_eq i1 __eo_lv_i1_3)) (__eo_eq k1 __eo_lv_k1_2)) (Term.Boolean true) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.UOp2 UserOp2.extract l1 k1) (Term.Apply (Term.UOp2 UserOp2.extract j1 i1) x1))) (Term.Apply (Term.UOp2 UserOp2.extract ll1 kk1) x1)))
+  | _, _, _, _, _, _, _, _, _ => Term.Stuck
+
+def __eo_prog_bv_extract_whole : Term -> Term -> Proof -> Term
+  | Term.Stuck , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _  => Term.Stuck
+  | x1, n1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.geq) __eo_lv_n1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_2)) (Term.Numeral 1)))) (Term.Boolean true))) => (__eo_requires (__eo_and (__eo_eq n1 __eo_lv_n1_2) (__eo_eq x1 __eo_lv_x1_2)) (Term.Boolean true) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.UOp2 UserOp2.extract n1 (Term.Numeral 0)) x1)) x1))
+  | _, _, _ => Term.Stuck
+
+def __eo_prog_bv_extract_concat_1 : Term -> Term -> Term -> Term -> Term -> Proof -> Term
+  | Term.Stuck , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , Term.Stuck , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , Term.Stuck , _  => Term.Stuck
+  | x1, xs1, y1, i1, j1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.leq) __eo_lv_j1_2) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_2))) (Term.Boolean true))) =>
+    let _v0 := (Term.UOp2 UserOp2.extract j1 i1)
+    (__eo_requires (__eo_and (__eo_eq j1 __eo_lv_j1_2) (__eo_eq x1 __eo_lv_x1_2)) (Term.Boolean true) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.eq) (__eo_mk_apply _v0 (__eo_list_concat (Term.UOp UserOp.concat) xs1 (Term.Apply (Term.Apply (Term.UOp UserOp.concat) y1) (Term.Apply (Term.Apply (Term.UOp UserOp.concat) x1) (Term.Binary 0 0)))))) (Term.Apply _v0 x1)))
+  | _, _, _, _, _, _ => Term.Stuck
+
+def __eo_prog_bv_extract_concat_2 : Term -> Term -> Term -> Term -> Term -> Term -> Term -> Proof -> Proof -> Proof -> Proof -> Term
+  | Term.Stuck , _ , _ , _ , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _ , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _ , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , Term.Stuck , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , Term.Stuck , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , _ , Term.Stuck , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , _ , _ , Term.Stuck , _ , _ , _ , _  => Term.Stuck
+  | x1, xs1, y1, i1, j1, u1, u2, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.lt) __eo_lv_i1_2) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_2))) (Term.Boolean true))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.geq) __eo_lv_j1_2) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_3))) (Term.Boolean true))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_u1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) __eo_lv_j1_3) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_4)))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_u2_2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_5)) (Term.Numeral 1)))) =>
+    let _v0 := (Term.Apply (Term.UOp UserOp.concat) y1)
+    (__eo_requires (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_eq i1 __eo_lv_i1_2) (__eo_eq x1 __eo_lv_x1_2)) (__eo_eq j1 __eo_lv_j1_2)) (__eo_eq x1 __eo_lv_x1_3)) (__eo_eq u1 __eo_lv_u1_2)) (__eo_eq j1 __eo_lv_j1_3)) (__eo_eq x1 __eo_lv_x1_4)) (__eo_eq u2 __eo_lv_u2_2)) (__eo_eq x1 __eo_lv_x1_5)) (Term.Boolean true) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.eq) (__eo_mk_apply (Term.UOp2 UserOp2.extract j1 i1) (__eo_list_concat (Term.UOp UserOp.concat) xs1 (Term.Apply _v0 (Term.Apply (Term.Apply (Term.UOp UserOp.concat) x1) (Term.Binary 0 0)))))) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.concat) (__eo_mk_apply (Term.UOp2 UserOp2.extract u1 (Term.Numeral 0)) (__eo_list_singleton_elim (Term.UOp UserOp.concat) (__eo_list_concat (Term.UOp UserOp.concat) xs1 (Term.Apply _v0 (Term.Binary 0 0)))))) (Term.Apply (Term.Apply (Term.UOp UserOp.concat) (Term.Apply (Term.UOp2 UserOp2.extract u2 i1) x1)) (Term.Binary 0 0)))))
+  | _, _, _, _, _, _, _, _, _, _, _ => Term.Stuck
+
+def __eo_prog_bv_extract_concat_3 : Term -> Term -> Term -> Term -> Term -> Term -> Term -> Proof -> Proof -> Proof -> Term
+  | Term.Stuck , _ , _ , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , Term.Stuck , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , Term.Stuck , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , _ , Term.Stuck , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , _ , _ , Term.Stuck , _ , _ , _  => Term.Stuck
+  | x1, y1, xs1, i1, j1, u1, l1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.geq) __eo_lv_i1_2) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_2))) (Term.Boolean true))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_u1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) __eo_lv_j1_2) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_3)))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_l1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) __eo_lv_i1_3) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_4)))) =>
+    let _v0 := (Term.Apply (Term.UOp UserOp.concat) y1)
+    (__eo_requires (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_eq i1 __eo_lv_i1_2) (__eo_eq x1 __eo_lv_x1_2)) (__eo_eq u1 __eo_lv_u1_2)) (__eo_eq j1 __eo_lv_j1_2)) (__eo_eq x1 __eo_lv_x1_3)) (__eo_eq l1 __eo_lv_l1_2)) (__eo_eq i1 __eo_lv_i1_3)) (__eo_eq x1 __eo_lv_x1_4)) (Term.Boolean true) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.eq) (__eo_mk_apply (Term.UOp2 UserOp2.extract j1 i1) (__eo_list_concat (Term.UOp UserOp.concat) xs1 (Term.Apply _v0 (Term.Apply (Term.Apply (Term.UOp UserOp.concat) x1) (Term.Binary 0 0)))))) (__eo_mk_apply (Term.UOp2 UserOp2.extract u1 l1) (__eo_list_singleton_elim (Term.UOp UserOp.concat) (__eo_list_concat (Term.UOp UserOp.concat) xs1 (Term.Apply _v0 (Term.Binary 0 0)))))))
+  | _, _, _, _, _, _, _, _, _, _ => Term.Stuck
+
+def __eo_prog_bv_extract_concat_4 : Term -> Term -> Term -> Term -> Term -> Proof -> Term
+  | Term.Stuck , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , Term.Stuck , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , Term.Stuck , _  => Term.Stuck
+  | x1, y1, xs1, i1, j1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.lt) __eo_lv_j1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) (Term.Apply (Term.Apply (Term.UOp UserOp.concat) __eo_lv_x1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.concat) __eo_lv_y1_2) __eo_lv_xs1_2)))) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_3)))) (Term.Boolean true))) =>
+    let _v0 := (__eo_list_concat (Term.UOp UserOp.concat) xs1 (Term.Apply (Term.Apply (Term.UOp UserOp.concat) y1) (Term.Binary 0 0)))
+    let _v1 := (Term.UOp2 UserOp2.extract j1 i1)
+    (__eo_requires (__eo_and (__eo_and (__eo_and (__eo_and (__eo_eq j1 __eo_lv_j1_2) (__eo_eq x1 __eo_lv_x1_2)) (__eo_eq y1 __eo_lv_y1_2)) (__eo_eq xs1 __eo_lv_xs1_2)) (__eo_eq x1 __eo_lv_x1_3)) (Term.Boolean true) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.eq) (__eo_mk_apply _v1 (__eo_mk_apply (Term.Apply (Term.UOp UserOp.concat) x1) _v0))) (__eo_mk_apply _v1 (__eo_list_singleton_elim (Term.UOp UserOp.concat) _v0))))
+  | _, _, _, _, _, _ => Term.Stuck
+
+def __eo_prog_bv_eq_extract_elim1 : Term -> Term -> Term -> Term -> Term -> Term -> Term -> Proof -> Proof -> Proof -> Proof -> Proof -> Term
+  | Term.Stuck , _ , _ , _ , _ , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _ , _ , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _ , _ , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , Term.Stuck , _ , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , Term.Stuck , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , _ , Term.Stuck , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , _ , _ , Term.Stuck , _ , _ , _ , _ , _  => Term.Stuck
+  | x1, y1, i1, j1, wm1, jp1, im1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_wm1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_2)) (Term.Numeral 1)))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_jp1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.plus) __eo_lv_j1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.plus) (Term.Numeral 1)) (Term.Numeral 0))))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_im1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) __eo_lv_i1_2) (Term.Numeral 1)))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.gt) __eo_lv_wm1_3) __eo_lv_j1_3)) (Term.Boolean true))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.gt) __eo_lv_i1_3) (Term.Numeral 0))) (Term.Boolean true))) => (__eo_requires (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_eq wm1 __eo_lv_wm1_2) (__eo_eq x1 __eo_lv_x1_2)) (__eo_eq jp1 __eo_lv_jp1_2)) (__eo_eq j1 __eo_lv_j1_2)) (__eo_eq im1 __eo_lv_im1_2)) (__eo_eq i1 __eo_lv_i1_2)) (__eo_eq wm1 __eo_lv_wm1_3)) (__eo_eq j1 __eo_lv_j1_3)) (__eo_eq i1 __eo_lv_i1_3)) (Term.Boolean true) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.UOp2 UserOp2.extract j1 i1) x1)) y1)) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) x1) (Term.Apply (Term.Apply (Term.UOp UserOp.concat) (Term.Apply (Term.UOp2 UserOp2.extract wm1 jp1) x1)) (Term.Apply (Term.Apply (Term.UOp UserOp.concat) y1) (Term.Apply (Term.Apply (Term.UOp UserOp.concat) (Term.Apply (Term.UOp2 UserOp2.extract im1 (Term.Numeral 0)) x1)) (Term.Binary 0 0)))))))
+  | _, _, _, _, _, _, _, _, _, _, _, _ => Term.Stuck
+
+def __eo_prog_bv_eq_extract_elim2 : Term -> Term -> Term -> Term -> Term -> Proof -> Proof -> Proof -> Term
+  | Term.Stuck , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , Term.Stuck , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , Term.Stuck , _ , _ , _  => Term.Stuck
+  | x1, y1, j1, wm1, jp1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_wm1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_2)) (Term.Numeral 1)))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_jp1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.plus) __eo_lv_j1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.plus) (Term.Numeral 1)) (Term.Numeral 0))))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.gt) __eo_lv_wm1_3) __eo_lv_j1_3)) (Term.Boolean true))) => (__eo_requires (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_eq wm1 __eo_lv_wm1_2) (__eo_eq x1 __eo_lv_x1_2)) (__eo_eq jp1 __eo_lv_jp1_2)) (__eo_eq j1 __eo_lv_j1_2)) (__eo_eq wm1 __eo_lv_wm1_3)) (__eo_eq j1 __eo_lv_j1_3)) (Term.Boolean true) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.UOp2 UserOp2.extract j1 (Term.Numeral 0)) x1)) y1)) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) x1) (Term.Apply (Term.Apply (Term.UOp UserOp.concat) (Term.Apply (Term.UOp2 UserOp2.extract wm1 jp1) x1)) (Term.Apply (Term.Apply (Term.UOp UserOp.concat) y1) (Term.Binary 0 0))))))
+  | _, _, _, _, _, _, _, _ => Term.Stuck
+
+def __eo_prog_bv_eq_extract_elim3 : Term -> Term -> Term -> Term -> Term -> Proof -> Proof -> Proof -> Term
+  | Term.Stuck , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , Term.Stuck , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , Term.Stuck , _ , _ , _  => Term.Stuck
+  | x1, y1, i1, j1, im1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_j1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_2)) (Term.Numeral 1)))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_im1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) __eo_lv_i1_2) (Term.Numeral 1)))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.gt) __eo_lv_i1_3) (Term.Numeral 0))) (Term.Boolean true))) => (__eo_requires (__eo_and (__eo_and (__eo_and (__eo_and (__eo_eq j1 __eo_lv_j1_2) (__eo_eq x1 __eo_lv_x1_2)) (__eo_eq im1 __eo_lv_im1_2)) (__eo_eq i1 __eo_lv_i1_2)) (__eo_eq i1 __eo_lv_i1_3)) (Term.Boolean true) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.UOp2 UserOp2.extract j1 i1) x1)) y1)) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) x1) (Term.Apply (Term.Apply (Term.UOp UserOp.concat) y1) (Term.Apply (Term.Apply (Term.UOp UserOp.concat) (Term.Apply (Term.UOp2 UserOp2.extract im1 (Term.Numeral 0)) x1)) (Term.Binary 0 0))))))
+  | _, _, _, _, _, _, _, _ => Term.Stuck
+
+def __eo_prog_bv_extract_sign_extend_1 : Term -> Term -> Term -> Term -> Proof -> Term
+  | Term.Stuck , _ , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _ , _  => Term.Stuck
+  | _ , _ , _ , Term.Stuck , _  => Term.Stuck
+  | x1, low1, high1, k1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.lt) __eo_lv_high1_2) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_2))) (Term.Boolean true))) =>
+    let _v0 := (Term.UOp2 UserOp2.extract high1 low1)
+    (__eo_requires (__eo_and (__eo_eq high1 __eo_lv_high1_2) (__eo_eq x1 __eo_lv_x1_2)) (Term.Boolean true) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply _v0 (Term.Apply (Term.UOp1 UserOp1.sign_extend k1) x1))) (Term.Apply _v0 x1)))
+  | _, _, _, _, _ => Term.Stuck
+
+def __eo_prog_bv_extract_sign_extend_2 : Term -> Term -> Term -> Term -> Term -> Term -> Proof -> Proof -> Proof -> Proof -> Term
+  | Term.Stuck , _ , _ , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , Term.Stuck , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , Term.Stuck , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , _ , Term.Stuck , _ , _ , _ , _  => Term.Stuck
+  | x1, low1, high1, k1, nm1, sn1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.lt) __eo_lv_low1_2) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_2))) (Term.Boolean true))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.geq) __eo_lv_high1_2) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_3))) (Term.Boolean true))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_nm1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_4)) (Term.Numeral 1)))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_sn1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.plus) (Term.Numeral 1)) (Term.Apply (Term.Apply (Term.UOp UserOp.plus) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) __eo_lv_high1_3) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_5))) (Term.Numeral 0))))) => (__eo_requires (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_eq low1 __eo_lv_low1_2) (__eo_eq x1 __eo_lv_x1_2)) (__eo_eq high1 __eo_lv_high1_2)) (__eo_eq x1 __eo_lv_x1_3)) (__eo_eq nm1 __eo_lv_nm1_2)) (__eo_eq x1 __eo_lv_x1_4)) (__eo_eq sn1 __eo_lv_sn1_2)) (__eo_eq high1 __eo_lv_high1_3)) (__eo_eq x1 __eo_lv_x1_5)) (Term.Boolean true) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.UOp2 UserOp2.extract high1 low1) (Term.Apply (Term.UOp1 UserOp1.sign_extend k1) x1))) (Term.Apply (Term.UOp1 UserOp1.sign_extend sn1) (Term.Apply (Term.UOp2 UserOp2.extract nm1 low1) x1))))
+  | _, _, _, _, _, _, _, _, _, _ => Term.Stuck
+
+def __eo_prog_bv_extract_sign_extend_3 : Term -> Term -> Term -> Term -> Term -> Term -> Proof -> Proof -> Proof -> Term
+  | Term.Stuck , _ , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , Term.Stuck , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , Term.Stuck , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , _ , Term.Stuck , _ , _ , _  => Term.Stuck
+  | x1, low1, high1, k1, rn1, nm1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.geq) __eo_lv_low1_2) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_2))) (Term.Boolean true))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_rn1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.plus) (Term.Numeral 1)) (Term.Apply (Term.Apply (Term.UOp UserOp.plus) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) __eo_lv_high1_2) __eo_lv_low1_3)) (Term.Numeral 0))))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_nm1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_3)) (Term.Numeral 1)))) => (__eo_requires (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_eq low1 __eo_lv_low1_2) (__eo_eq x1 __eo_lv_x1_2)) (__eo_eq rn1 __eo_lv_rn1_2)) (__eo_eq high1 __eo_lv_high1_2)) (__eo_eq low1 __eo_lv_low1_3)) (__eo_eq nm1 __eo_lv_nm1_2)) (__eo_eq x1 __eo_lv_x1_3)) (Term.Boolean true) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.UOp2 UserOp2.extract high1 low1) (Term.Apply (Term.UOp1 UserOp1.sign_extend k1) x1))) (Term.Apply (Term.UOp1 UserOp1.repeat rn1) (Term.Apply (Term.UOp2 UserOp2.extract nm1 nm1) x1))))
+  | _, _, _, _, _, _, _, _, _ => Term.Stuck
+
+def __eo_prog_bv_and_simplify_1 : Term -> Term -> Term -> Term -> Term -> Proof -> Term
+  | Term.Stuck , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , Term.Stuck , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , Term.Stuck , _  => Term.Stuck
+  | xs1, ys1, zs1, x1, w1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_w1_2) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_2))) => (__eo_requires (__eo_and (__eo_eq w1 __eo_lv_w1_2) (__eo_eq x1 __eo_lv_x1_2)) (Term.Boolean true) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.eq) (__eo_list_concat (Term.UOp UserOp.bvand) xs1 (__eo_mk_apply (Term.Apply (Term.UOp UserOp.bvand) (Term.Apply (Term.UOp UserOp.bvnot) x1)) (__eo_list_concat (Term.UOp UserOp.bvand) ys1 (Term.Apply (Term.Apply (Term.UOp UserOp.bvand) x1) zs1))))) (Term.Apply (Term.UOp1 UserOp1.int_to_bv w1) (Term.Numeral 0))))
+  | _, _, _, _, _, _ => Term.Stuck
+
+def __eo_prog_bv_and_simplify_2 : Term -> Term -> Term -> Term -> Term -> Proof -> Term
+  | Term.Stuck , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , Term.Stuck , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , Term.Stuck , _  => Term.Stuck
+  | xs1, ys1, zs1, x1, w1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_w1_2) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_2))) => (__eo_requires (__eo_and (__eo_eq w1 __eo_lv_w1_2) (__eo_eq x1 __eo_lv_x1_2)) (Term.Boolean true) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.eq) (__eo_list_concat (Term.UOp UserOp.bvand) xs1 (__eo_mk_apply (Term.Apply (Term.UOp UserOp.bvand) x1) (__eo_list_concat (Term.UOp UserOp.bvand) ys1 (Term.Apply (Term.Apply (Term.UOp UserOp.bvand) (Term.Apply (Term.UOp UserOp.bvnot) x1)) zs1))))) (Term.Apply (Term.UOp1 UserOp1.int_to_bv w1) (Term.Numeral 0))))
+  | _, _, _, _, _, _ => Term.Stuck
+
+def __eo_prog_bv_or_simplify_1 : Term -> Term -> Term -> Term -> Term -> Proof -> Term
+  | Term.Stuck , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , Term.Stuck , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , Term.Stuck , _  => Term.Stuck
+  | xs1, ys1, zs1, x1, w1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_w1_2) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_2))) => (__eo_requires (__eo_and (__eo_eq w1 __eo_lv_w1_2) (__eo_eq x1 __eo_lv_x1_2)) (Term.Boolean true) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.eq) (__eo_list_concat (Term.UOp UserOp.bvor) xs1 (__eo_mk_apply (Term.Apply (Term.UOp UserOp.bvor) (Term.Apply (Term.UOp UserOp.bvnot) x1)) (__eo_list_concat (Term.UOp UserOp.bvor) ys1 (Term.Apply (Term.Apply (Term.UOp UserOp.bvor) x1) zs1))))) (Term.Apply (Term.UOp UserOp.bvnot) (Term.Apply (Term.UOp1 UserOp1.int_to_bv w1) (Term.Numeral 0)))))
+  | _, _, _, _, _, _ => Term.Stuck
+
+def __eo_prog_bv_or_simplify_2 : Term -> Term -> Term -> Term -> Term -> Proof -> Term
+  | Term.Stuck , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , Term.Stuck , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , Term.Stuck , _  => Term.Stuck
+  | xs1, ys1, zs1, x1, w1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_w1_2) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_2))) => (__eo_requires (__eo_and (__eo_eq w1 __eo_lv_w1_2) (__eo_eq x1 __eo_lv_x1_2)) (Term.Boolean true) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.eq) (__eo_list_concat (Term.UOp UserOp.bvor) xs1 (__eo_mk_apply (Term.Apply (Term.UOp UserOp.bvor) x1) (__eo_list_concat (Term.UOp UserOp.bvor) ys1 (Term.Apply (Term.Apply (Term.UOp UserOp.bvor) (Term.Apply (Term.UOp UserOp.bvnot) x1)) zs1))))) (Term.Apply (Term.UOp UserOp.bvnot) (Term.Apply (Term.UOp1 UserOp1.int_to_bv w1) (Term.Numeral 0)))))
+  | _, _, _, _, _, _ => Term.Stuck
+
+def __eo_prog_bv_ult_add_one : Term -> Term -> Term -> Term -> Term -> Proof -> Proof -> Term
+  | Term.Stuck , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , Term.Stuck , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , Term.Stuck , _ , _  => Term.Stuck
+  | x1, ys1, zs1, c1, w1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_c1_2) (Term.Apply (Term.UOp1 UserOp1.int_to_bv __eo_lv_w1_2) (Term.Numeral 1)))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_w1_3) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_2))) =>
+    let _v0 := (__eo_list_singleton_elim (Term.UOp UserOp.bvadd) (__eo_list_concat (Term.UOp UserOp.bvadd) ys1 zs1))
+    (__eo_requires (__eo_and (__eo_and (__eo_and (__eo_eq c1 __eo_lv_c1_2) (__eo_eq w1 __eo_lv_w1_2)) (__eo_eq w1 __eo_lv_w1_3)) (__eo_eq x1 __eo_lv_x1_2)) (Term.Boolean true) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.eq) (__eo_mk_apply (Term.Apply (Term.UOp UserOp.bvult) x1) (__eo_list_concat (Term.UOp UserOp.bvadd) ys1 (Term.Apply (Term.Apply (Term.UOp UserOp.bvadd) c1) zs1)))) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.and) (__eo_mk_apply (Term.UOp UserOp.not) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.eq) _v0) (Term.Apply (Term.UOp UserOp.bvnot) (Term.Apply (Term.UOp1 UserOp1.int_to_bv w1) (Term.Numeral 0)))))) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.and) (__eo_mk_apply (Term.UOp UserOp.not) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.bvult) _v0) x1))) (Term.Boolean true)))))
+  | _, _, _, _, _, _, _ => Term.Stuck
+
+def __eo_prog_bv_mult_slt_mult_1 : Term -> Term -> Term -> Term -> Term -> Term -> Term -> Proof -> Proof -> Proof -> Proof -> Term
+  | Term.Stuck , _ , _ , _ , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _ , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _ , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , Term.Stuck , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , Term.Stuck , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , _ , Term.Stuck , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , _ , _ , Term.Stuck , _ , _ , _ , _  => Term.Stuck
+  | x1, y1, a1, n1, m1, tn1, an1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_tn1_2) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_2))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_an1_2) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_a1_2))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.geq) __eo_lv_n1_2) __eo_lv_tn1_3)) (Term.Boolean true))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.geq) __eo_lv_m1_2) __eo_lv_an1_3)) (Term.Boolean true))) =>
+    let _v0 := (Term.Apply (Term.UOp1 UserOp1.int_to_bv an1) (Term.Numeral 0))
+    let _v1 := (Term.UOp1 UserOp1.sign_extend n1)
+    let _v2 := (Term.Apply _v1 x1)
+    let _v3 := (Term.Apply (Term.UOp UserOp.bvmul) (Term.Apply (Term.UOp1 UserOp1.sign_extend m1) a1))
+    let _v4 := (Term.Apply _v1 y1)
+    (__eo_requires (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_eq tn1 __eo_lv_tn1_2) (__eo_eq x1 __eo_lv_x1_2)) (__eo_eq an1 __eo_lv_an1_2)) (__eo_eq a1 __eo_lv_a1_2)) (__eo_eq n1 __eo_lv_n1_2)) (__eo_eq tn1 __eo_lv_tn1_3)) (__eo_eq m1 __eo_lv_m1_2)) (__eo_eq an1 __eo_lv_an1_3)) (Term.Boolean true) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.eq) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.bvslt) (__eo_mk_apply (Term.Apply (Term.UOp UserOp.bvmul) _v4) (__eo_mk_apply _v3 (__eo_nil (Term.UOp UserOp.bvmul) (__eo_typeof _v4))))) (__eo_mk_apply (Term.Apply (Term.UOp UserOp.bvmul) _v2) (__eo_mk_apply _v3 (__eo_nil (Term.UOp UserOp.bvmul) (__eo_typeof _v2)))))) (Term.Apply (Term.Apply (Term.UOp UserOp.and) (Term.Apply (Term.UOp UserOp.not) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.bvsub) y1) x1)) (Term.Apply (Term.UOp1 UserOp1.int_to_bv tn1) (Term.Numeral 0))))) (Term.Apply (Term.Apply (Term.UOp UserOp.and) (Term.Apply (Term.UOp UserOp.not) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) a1) _v0))) (Term.Apply (Term.Apply (Term.UOp UserOp.and) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.bvslt) y1) x1)) (Term.Apply (Term.Apply (Term.UOp UserOp.bvsgt) a1) _v0))) (Term.Boolean true))))))
+  | _, _, _, _, _, _, _, _, _, _, _ => Term.Stuck
+
+def __eo_prog_bv_mult_slt_mult_2 : Term -> Term -> Term -> Term -> Term -> Term -> Term -> Proof -> Proof -> Proof -> Proof -> Term
+  | Term.Stuck , _ , _ , _ , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _ , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _ , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , Term.Stuck , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , Term.Stuck , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , _ , Term.Stuck , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , _ , _ , Term.Stuck , _ , _ , _ , _  => Term.Stuck
+  | x1, y1, a1, n1, m1, tn1, an1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_tn1_2) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_2))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_an1_2) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_a1_2))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.geq) __eo_lv_n1_2) __eo_lv_tn1_3)) (Term.Boolean true))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.geq) __eo_lv_m1_2) __eo_lv_an1_3)) (Term.Boolean true))) =>
+    let _v0 := (Term.Apply (Term.UOp1 UserOp1.int_to_bv an1) (Term.Numeral 0))
+    let _v1 := (Term.UOp1 UserOp1.zero_extend n1)
+    let _v2 := (Term.Apply _v1 x1)
+    let _v3 := (Term.Apply (Term.UOp UserOp.bvmul) (Term.Apply (Term.UOp1 UserOp1.sign_extend m1) a1))
+    let _v4 := (Term.Apply _v1 y1)
+    (__eo_requires (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_eq tn1 __eo_lv_tn1_2) (__eo_eq x1 __eo_lv_x1_2)) (__eo_eq an1 __eo_lv_an1_2)) (__eo_eq a1 __eo_lv_a1_2)) (__eo_eq n1 __eo_lv_n1_2)) (__eo_eq tn1 __eo_lv_tn1_3)) (__eo_eq m1 __eo_lv_m1_2)) (__eo_eq an1 __eo_lv_an1_3)) (Term.Boolean true) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.eq) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.bvslt) (__eo_mk_apply (Term.Apply (Term.UOp UserOp.bvmul) _v4) (__eo_mk_apply _v3 (__eo_nil (Term.UOp UserOp.bvmul) (__eo_typeof _v4))))) (__eo_mk_apply (Term.Apply (Term.UOp UserOp.bvmul) _v2) (__eo_mk_apply _v3 (__eo_nil (Term.UOp UserOp.bvmul) (__eo_typeof _v2)))))) (Term.Apply (Term.Apply (Term.UOp UserOp.and) (Term.Apply (Term.UOp UserOp.not) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.bvsub) y1) x1)) (Term.Apply (Term.UOp1 UserOp1.int_to_bv tn1) (Term.Numeral 0))))) (Term.Apply (Term.Apply (Term.UOp UserOp.and) (Term.Apply (Term.UOp UserOp.not) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) a1) _v0))) (Term.Apply (Term.Apply (Term.UOp UserOp.and) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.bvult) y1) x1)) (Term.Apply (Term.Apply (Term.UOp UserOp.bvsgt) a1) _v0))) (Term.Boolean true))))))
+  | _, _, _, _, _, _, _, _, _, _, _ => Term.Stuck
+
+def __eo_prog_bv_not_neq : Term -> Proof -> Term
+  | Term.Stuck , _  => Term.Stuck
+  | x1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.gt) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_2)) (Term.Numeral 0))) (Term.Boolean true))) => (__eo_requires (__eo_eq x1 __eo_lv_x1_2) (Term.Boolean true) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) x1) (Term.Apply (Term.UOp UserOp.bvnot) x1))) (Term.Boolean false)))
+  | _, _ => Term.Stuck
+
+def __eo_prog_bv_ult_ones : Term -> Term -> Term -> Proof -> Term
+  | Term.Stuck , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _  => Term.Stuck
+  | x1, n1, w1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_n1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp.int_pow2) __eo_lv_w1_2)) (Term.Numeral 1)))) =>
+    let _v0 := (Term.Apply (Term.UOp1 UserOp1.int_to_bv w1) n1)
+    (__eo_requires (__eo_and (__eo_eq n1 __eo_lv_n1_2) (__eo_eq w1 __eo_lv_w1_2)) (Term.Boolean true) (__eo_mk_apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.bvult) x1) _v0)) (__eo_mk_apply (Term.UOp UserOp.distinct) (__eo_mk_apply (Term.Apply (Term.UOp UserOp._at__at_TypedList_cons) x1) (__eo_mk_apply (Term.Apply (Term.UOp UserOp._at__at_TypedList_cons) _v0) (__eo_nil (Term.UOp UserOp._at__at_TypedList_cons) (__eo_typeof x1)))))))
+  | _, _, _, _ => Term.Stuck
+
+def __eo_prog_bv_concat_merge_const : Term -> Term -> Term -> Term -> Term -> Term -> Term -> Proof -> Term
+  | Term.Stuck , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , Term.Stuck , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , Term.Stuck , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , _ , Term.Stuck , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , _ , _ , Term.Stuck , _  => Term.Stuck
+  | xs1, n1, w1, n2, w2, ww1, zs1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_ww1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.plus) __eo_lv_w1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.plus) __eo_lv_w2_2) (Term.Numeral 0))))) =>
+    let _v0 := (Term.Apply (Term.UOp UserOp.int_pow2) w2)
+    (__eo_requires (__eo_and (__eo_and (__eo_eq ww1 __eo_lv_ww1_2) (__eo_eq w1 __eo_lv_w1_2)) (__eo_eq w2 __eo_lv_w2_2)) (Term.Boolean true) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.eq) (__eo_list_concat (Term.UOp UserOp.concat) xs1 (Term.Apply (Term.Apply (Term.UOp UserOp.concat) (Term.Apply (Term.UOp1 UserOp1.int_to_bv w1) n1)) (Term.Apply (Term.Apply (Term.UOp UserOp.concat) (Term.Apply (Term.UOp1 UserOp1.int_to_bv w2) n2)) zs1)))) (__eo_list_singleton_elim (Term.UOp UserOp.concat) (__eo_list_concat (Term.UOp UserOp.concat) xs1 (Term.Apply (Term.Apply (Term.UOp UserOp.concat) (Term.Apply (Term.UOp1 UserOp1.int_to_bv ww1) (Term.Apply (Term.Apply (Term.UOp UserOp.plus) (Term.Apply (Term.Apply (Term.UOp UserOp.mult) n1) (Term.Apply (Term.Apply (Term.UOp UserOp.mult) _v0) (Term.Numeral 1)))) (Term.Apply (Term.Apply (Term.UOp UserOp.plus) (Term.Apply (Term.Apply (Term.UOp UserOp.mod) n2) _v0)) (Term.Numeral 0))))) zs1)))))
+  | _, _, _, _, _, _, _, _ => Term.Stuck
+
+def __eo_prog_bv_redor_eliminate : Term -> Term -> Proof -> Term
+  | Term.Stuck , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _  => Term.Stuck
+  | x1, w1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_w1_2) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_2))) => (__eo_requires (__eo_and (__eo_eq w1 __eo_lv_w1_2) (__eo_eq x1 __eo_lv_x1_2)) (Term.Boolean true) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.UOp UserOp.bvredor) x1)) (Term.Apply (Term.UOp UserOp.bvnot) (Term.Apply (Term.Apply (Term.UOp UserOp.bvcomp) x1) (Term.Apply (Term.UOp1 UserOp1.int_to_bv w1) (Term.Numeral 0))))))
+  | _, _, _ => Term.Stuck
+
+def __eo_prog_bv_redand_eliminate : Term -> Term -> Proof -> Term
+  | Term.Stuck , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _  => Term.Stuck
+  | x1, w1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_w1_2) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_2))) => (__eo_requires (__eo_and (__eo_eq w1 __eo_lv_w1_2) (__eo_eq x1 __eo_lv_x1_2)) (Term.Boolean true) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.UOp UserOp.bvredand) x1)) (Term.Apply (Term.Apply (Term.UOp UserOp.bvcomp) x1) (Term.Apply (Term.UOp UserOp.bvnot) (Term.Apply (Term.UOp1 UserOp1.int_to_bv w1) (Term.Numeral 0))))))
+  | _, _, _ => Term.Stuck
+
+def __eo_prog_bv_rotate_left_eliminate_1 : Term -> Term -> Term -> Term -> Term -> Proof -> Proof -> Proof -> Proof -> Term
+  | Term.Stuck , _ , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , Term.Stuck , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , Term.Stuck , _ , _ , _ , _  => Term.Stuck
+  | x1, amount1, u1, u2, l1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.mod) __eo_lv_amount1_2) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_2))) (Term.Numeral 0))) (Term.Boolean false))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_u1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_3)) (Term.Apply (Term.Apply (Term.UOp UserOp.plus) (Term.Numeral 1)) (Term.Apply (Term.Apply (Term.UOp UserOp.plus) (Term.Apply (Term.Apply (Term.UOp UserOp.mod) __eo_lv_amount1_3) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_4))) (Term.Numeral 0)))))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_u2_2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_5)) (Term.Numeral 1)))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_l1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_6)) (Term.Apply (Term.Apply (Term.UOp UserOp.mod) __eo_lv_amount1_4) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_7))))) => (__eo_requires (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_eq amount1 __eo_lv_amount1_2) (__eo_eq x1 __eo_lv_x1_2)) (__eo_eq u1 __eo_lv_u1_2)) (__eo_eq x1 __eo_lv_x1_3)) (__eo_eq amount1 __eo_lv_amount1_3)) (__eo_eq x1 __eo_lv_x1_4)) (__eo_eq u2 __eo_lv_u2_2)) (__eo_eq x1 __eo_lv_x1_5)) (__eo_eq l1 __eo_lv_l1_2)) (__eo_eq x1 __eo_lv_x1_6)) (__eo_eq amount1 __eo_lv_amount1_4)) (__eo_eq x1 __eo_lv_x1_7)) (Term.Boolean true) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.UOp1 UserOp1.rotate_left amount1) x1)) (Term.Apply (Term.Apply (Term.UOp UserOp.concat) (Term.Apply (Term.UOp2 UserOp2.extract u1 (Term.Numeral 0)) x1)) (Term.Apply (Term.Apply (Term.UOp UserOp.concat) (Term.Apply (Term.UOp2 UserOp2.extract u2 l1) x1)) (Term.Binary 0 0)))))
+  | _, _, _, _, _, _, _, _, _ => Term.Stuck
+
+def __eo_prog_bv_rotate_left_eliminate_2 : Term -> Term -> Proof -> Term
+  | Term.Stuck , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _  => Term.Stuck
+  | x1, amount1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.mod) __eo_lv_amount1_2) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_2))) (Term.Numeral 0))) => (__eo_requires (__eo_and (__eo_eq amount1 __eo_lv_amount1_2) (__eo_eq x1 __eo_lv_x1_2)) (Term.Boolean true) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.UOp1 UserOp1.rotate_left amount1) x1)) x1))
+  | _, _, _ => Term.Stuck
+
+def __eo_prog_bv_rotate_right_eliminate_1 : Term -> Term -> Term -> Term -> Term -> Proof -> Proof -> Proof -> Proof -> Term
+  | Term.Stuck , _ , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , Term.Stuck , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , Term.Stuck , _ , _ , _ , _  => Term.Stuck
+  | x1, amount1, u1, u2, l1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.mod) __eo_lv_amount1_2) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_2))) (Term.Numeral 0))) (Term.Boolean false))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_u1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.Apply (Term.UOp UserOp.mod) __eo_lv_amount1_3) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_3))) (Term.Numeral 1)))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_u2_2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_4)) (Term.Numeral 1)))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_l1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.mod) __eo_lv_amount1_4) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_5)))) => (__eo_requires (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_eq amount1 __eo_lv_amount1_2) (__eo_eq x1 __eo_lv_x1_2)) (__eo_eq u1 __eo_lv_u1_2)) (__eo_eq amount1 __eo_lv_amount1_3)) (__eo_eq x1 __eo_lv_x1_3)) (__eo_eq u2 __eo_lv_u2_2)) (__eo_eq x1 __eo_lv_x1_4)) (__eo_eq l1 __eo_lv_l1_2)) (__eo_eq amount1 __eo_lv_amount1_4)) (__eo_eq x1 __eo_lv_x1_5)) (Term.Boolean true) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.UOp1 UserOp1.rotate_right amount1) x1)) (Term.Apply (Term.Apply (Term.UOp UserOp.concat) (Term.Apply (Term.UOp2 UserOp2.extract u1 (Term.Numeral 0)) x1)) (Term.Apply (Term.Apply (Term.UOp UserOp.concat) (Term.Apply (Term.UOp2 UserOp2.extract u2 l1) x1)) (Term.Binary 0 0)))))
+  | _, _, _, _, _, _, _, _, _ => Term.Stuck
+
+def __eo_prog_bv_rotate_right_eliminate_2 : Term -> Term -> Proof -> Term
+  | Term.Stuck , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _  => Term.Stuck
+  | x1, amount1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.mod) __eo_lv_amount1_2) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_2))) (Term.Numeral 0))) => (__eo_requires (__eo_and (__eo_eq amount1 __eo_lv_amount1_2) (__eo_eq x1 __eo_lv_x1_2)) (Term.Boolean true) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.UOp1 UserOp1.rotate_right amount1) x1)) x1))
+  | _, _, _ => Term.Stuck
+
+def __eo_prog_bv_sdiv_eliminate : Term -> Term -> Term -> Proof -> Term
+  | Term.Stuck , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _  => Term.Stuck
+  | x1, y1, nm1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_nm1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_2)) (Term.Numeral 1)))) =>
+    let _v0 := (Term.Apply (Term.UOp1 UserOp1.int_to_bv (Term.Numeral 1)) (Term.Numeral 1))
+    let _v1 := (Term.UOp2 UserOp2.extract nm1 nm1)
+    let _v2 := (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply _v1 y1)) _v0)
+    let _v3 := (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply _v1 x1)) _v0)
+    let _v4 := (Term.Apply (Term.Apply (Term.UOp UserOp.bvudiv) (Term.Apply (Term.Apply (Term.Apply (Term.UOp UserOp.ite) _v3) (Term.Apply (Term.UOp UserOp.bvneg) x1)) x1)) (Term.Apply (Term.Apply (Term.Apply (Term.UOp UserOp.ite) _v2) (Term.Apply (Term.UOp UserOp.bvneg) y1)) y1))
+    (__eo_requires (__eo_and (__eo_eq nm1 __eo_lv_nm1_2) (__eo_eq x1 __eo_lv_x1_2)) (Term.Boolean true) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.bvsdiv) x1) y1)) (Term.Apply (Term.Apply (Term.Apply (Term.UOp UserOp.ite) (Term.Apply (Term.Apply (Term.UOp UserOp.xor) _v3) _v2)) (Term.Apply (Term.UOp UserOp.bvneg) _v4)) _v4)))
+  | _, _, _, _ => Term.Stuck
+
+def __eo_prog_bv_uaddo_eliminate : Term -> Term -> Term -> Proof -> Term
+  | Term.Stuck , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _  => Term.Stuck
+  | x1, y1, w1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_w1_2) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_2))) =>
+    let _v0 := (Term.UOp1 UserOp1.int_to_bv (Term.Numeral 1))
+    let _v1 := (Term.Apply (Term.UOp UserOp.concat) (Term.Apply _v0 (Term.Numeral 0)))
+    let _v2 := (Term.Apply _v1 (Term.Apply (Term.Apply (Term.UOp UserOp.concat) x1) (Term.Binary 0 0)))
+    (__eo_requires (__eo_and (__eo_eq w1 __eo_lv_w1_2) (__eo_eq x1 __eo_lv_x1_2)) (Term.Boolean true) (__eo_mk_apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.bvuaddo) x1) y1)) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.eq) (__eo_mk_apply (Term.UOp2 UserOp2.extract w1 w1) (__eo_mk_apply (Term.Apply (Term.UOp UserOp.bvadd) _v2) (__eo_mk_apply (Term.Apply (Term.UOp UserOp.bvadd) (Term.Apply _v1 (Term.Apply (Term.Apply (Term.UOp UserOp.concat) y1) (Term.Binary 0 0)))) (__eo_nil (Term.UOp UserOp.bvadd) (__eo_typeof _v2)))))) (Term.Apply _v0 (Term.Numeral 1)))))
+  | _, _, _, _ => Term.Stuck
+
+def __eo_prog_bv_saddo_eliminate : Term -> Term -> Term -> Proof -> Term
+  | Term.Stuck , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _  => Term.Stuck
+  | x1, y1, wm1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_wm1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_2)) (Term.Numeral 1)))) =>
+    let _v0 := (Term.UOp1 UserOp1.int_to_bv (Term.Numeral 1))
+    let _v1 := (Term.Apply _v0 (Term.Numeral 1))
+    let _v2 := (Term.UOp2 UserOp2.extract wm1 wm1)
+    let _v3 := (__eo_mk_apply (Term.UOp UserOp.eq) (__eo_mk_apply _v2 (__eo_mk_apply (Term.Apply (Term.UOp UserOp.bvadd) x1) (__eo_mk_apply (Term.Apply (Term.UOp UserOp.bvadd) y1) (__eo_nil (Term.UOp UserOp.bvadd) (__eo_typeof x1))))))
+    let _v4 := (Term.Apply _v0 (Term.Numeral 0))
+    let _v5 := (Term.Apply (Term.UOp UserOp.eq) (Term.Apply _v2 y1))
+    let _v6 := (Term.Apply (Term.UOp UserOp.eq) (Term.Apply _v2 x1))
+    (__eo_requires (__eo_and (__eo_eq wm1 __eo_lv_wm1_2) (__eo_eq x1 __eo_lv_x1_2)) (Term.Boolean true) (__eo_mk_apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.bvsaddo) x1) y1)) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.or) (__eo_mk_apply (Term.Apply (Term.UOp UserOp.and) (Term.Apply (Term.Apply (Term.UOp UserOp.and) (Term.Apply _v6 _v1)) (Term.Apply (Term.Apply (Term.UOp UserOp.and) (Term.Apply _v5 _v1)) (Term.Boolean true)))) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.and) (__eo_mk_apply _v3 _v4)) (Term.Boolean true)))) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.or) (__eo_mk_apply (Term.Apply (Term.UOp UserOp.and) (Term.Apply (Term.Apply (Term.UOp UserOp.and) (Term.Apply _v6 _v4)) (Term.Apply (Term.Apply (Term.UOp UserOp.and) (Term.Apply _v5 _v4)) (Term.Boolean true)))) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.and) (__eo_mk_apply _v3 _v1)) (Term.Boolean true)))) (Term.Boolean false)))))
+  | _, _, _, _ => Term.Stuck
+
+def __eo_prog_bv_sdivo_eliminate : Term -> Term -> Term -> Term -> Proof -> Proof -> Term
+  | Term.Stuck , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , Term.Stuck , _ , _  => Term.Stuck
+  | x1, y1, w1, wm1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_wm1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_2)) (Term.Numeral 1)))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_w1_2) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_y1_2))) => (__eo_requires (__eo_and (__eo_and (__eo_and (__eo_eq wm1 __eo_lv_wm1_2) (__eo_eq x1 __eo_lv_x1_2)) (__eo_eq w1 __eo_lv_w1_2)) (__eo_eq y1 __eo_lv_y1_2)) (Term.Boolean true) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.bvsdivo) x1) y1)) (Term.Apply (Term.Apply (Term.UOp UserOp.and) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) x1) (Term.Apply (Term.Apply (Term.UOp UserOp.concat) (Term.Apply (Term.UOp1 UserOp1.int_to_bv (Term.Numeral 1)) (Term.Numeral 1))) (Term.Apply (Term.Apply (Term.UOp UserOp.concat) (Term.Apply (Term.UOp1 UserOp1.int_to_bv wm1) (Term.Numeral 0))) (Term.Binary 0 0))))) (Term.Apply (Term.Apply (Term.UOp UserOp.and) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) y1) (Term.Apply (Term.UOp UserOp.bvnot) (Term.Apply (Term.UOp1 UserOp1.int_to_bv w1) (Term.Numeral 0))))) (Term.Boolean true)))))
+  | _, _, _, _, _, _ => Term.Stuck
+
+def __eo_prog_bv_smod_eliminate : Term -> Term -> Term -> Term -> Proof -> Proof -> Term
+  | Term.Stuck , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , Term.Stuck , _ , _  => Term.Stuck
+  | x1, y1, w1, wm1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_w1_2) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_2))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_wm1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_3)) (Term.Numeral 1)))) =>
+    let _v0 := (Term.UOp1 UserOp1.int_to_bv (Term.Numeral 1))
+    let _v1 := (Term.Apply _v0 (Term.Numeral 0))
+    let _v2 := (Term.UOp2 UserOp2.extract wm1 wm1)
+    let _v3 := (Term.Apply (Term.UOp UserOp.eq) (Term.Apply _v2 y1))
+    let _v4 := (Term.Apply _v3 _v1)
+    let _v5 := (Term.Apply (Term.UOp UserOp.eq) (Term.Apply _v2 x1))
+    let _v6 := (Term.Apply _v5 _v1)
+    let _v7 := (Term.Apply (Term.Apply (Term.UOp UserOp.bvurem) (Term.Apply (Term.Apply (Term.Apply (Term.UOp UserOp.ite) _v6) x1) (Term.Apply (Term.UOp UserOp.bvneg) x1))) (Term.Apply (Term.Apply (Term.Apply (Term.UOp UserOp.ite) _v4) y1) (Term.Apply (Term.UOp UserOp.bvneg) y1)))
+    let _v8 := (Term.Apply (Term.UOp UserOp.bvneg) _v7)
+    let _v9 := (Term.Apply (Term.UOp UserOp.bvadd) y1)
+    let _v10 := (Term.Apply _v0 (Term.Numeral 1))
+    let _v11 := (Term.Apply (Term.UOp UserOp.and) _v6)
+    let _v12 := (Term.Apply (Term.Apply (Term.UOp UserOp.and) _v4) (Term.Boolean true))
+    (__eo_requires (__eo_and (__eo_and (__eo_and (__eo_eq w1 __eo_lv_w1_2) (__eo_eq x1 __eo_lv_x1_2)) (__eo_eq wm1 __eo_lv_wm1_2)) (__eo_eq x1 __eo_lv_x1_3)) (Term.Boolean true) (__eo_mk_apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.bvsmod) x1) y1)) (__eo_mk_apply (Term.Apply (Term.Apply (Term.UOp UserOp.ite) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) _v7) (Term.Apply (Term.UOp1 UserOp1.int_to_bv w1) (Term.Numeral 0)))) _v7) (__eo_mk_apply (Term.Apply (Term.Apply (Term.UOp UserOp.ite) (Term.Apply _v11 _v12)) _v7) (__eo_mk_apply (__eo_mk_apply (Term.Apply (Term.UOp UserOp.ite) (Term.Apply (Term.Apply (Term.UOp UserOp.and) (Term.Apply _v5 _v10)) _v12)) (__eo_mk_apply (Term.Apply (Term.UOp UserOp.bvadd) _v8) (__eo_mk_apply _v9 (__eo_nil (Term.UOp UserOp.bvadd) (__eo_typeof _v8))))) (__eo_mk_apply (__eo_mk_apply (Term.Apply (Term.UOp UserOp.ite) (Term.Apply _v11 (Term.Apply (Term.Apply (Term.UOp UserOp.and) (Term.Apply _v3 _v10)) (Term.Boolean true)))) (__eo_mk_apply (Term.Apply (Term.UOp UserOp.bvadd) _v7) (__eo_mk_apply _v9 (__eo_nil (Term.UOp UserOp.bvadd) (__eo_typeof _v7))))) _v8))))))
+  | _, _, _, _, _, _ => Term.Stuck
+
+def __eo_prog_bv_srem_eliminate : Term -> Term -> Term -> Proof -> Term
+  | Term.Stuck , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _  => Term.Stuck
+  | x1, y1, nm1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_nm1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_2)) (Term.Numeral 1)))) =>
+    let _v0 := (Term.Apply (Term.UOp1 UserOp1.int_to_bv (Term.Numeral 1)) (Term.Numeral 1))
+    let _v1 := (Term.UOp2 UserOp2.extract nm1 nm1)
+    let _v2 := (Term.Apply (Term.UOp UserOp.ite) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply _v1 x1)) _v0))
+    let _v3 := (Term.Apply (Term.Apply (Term.UOp UserOp.bvurem) (Term.Apply (Term.Apply _v2 (Term.Apply (Term.UOp UserOp.bvneg) x1)) x1)) (Term.Apply (Term.Apply (Term.Apply (Term.UOp UserOp.ite) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply _v1 y1)) _v0)) (Term.Apply (Term.UOp UserOp.bvneg) y1)) y1))
+    (__eo_requires (__eo_and (__eo_eq nm1 __eo_lv_nm1_2) (__eo_eq x1 __eo_lv_x1_2)) (Term.Boolean true) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.bvsrem) x1) y1)) (Term.Apply (Term.Apply _v2 (Term.Apply (Term.UOp UserOp.bvneg) _v3)) _v3)))
+  | _, _, _, _ => Term.Stuck
+
+def __eo_prog_bv_usubo_eliminate : Term -> Term -> Term -> Proof -> Term
+  | Term.Stuck , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _  => Term.Stuck
+  | x1, y1, n1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_n1_2) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_2))) =>
+    let _v0 := (Term.UOp1 UserOp1.zero_extend (Term.Numeral 1))
+    (__eo_requires (__eo_and (__eo_eq n1 __eo_lv_n1_2) (__eo_eq x1 __eo_lv_x1_2)) (Term.Boolean true) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.bvusubo) x1) y1)) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.UOp2 UserOp2.extract n1 n1) (Term.Apply (Term.Apply (Term.UOp UserOp.bvsub) (Term.Apply _v0 x1)) (Term.Apply _v0 y1)))) (Term.Apply (Term.UOp1 UserOp1.int_to_bv (Term.Numeral 1)) (Term.Numeral 1)))))
+  | _, _, _, _ => Term.Stuck
+
+def __eo_prog_bv_ssubo_eliminate : Term -> Term -> Term -> Proof -> Term
+  | Term.Stuck , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _  => Term.Stuck
+  | x1, y1, nm1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_nm1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_2)) (Term.Numeral 1)))) =>
+    let _v0 := (Term.UOp1 UserOp1.int_to_bv (Term.Numeral 1))
+    let _v1 := (Term.Apply _v0 (Term.Numeral 1))
+    let _v2 := (Term.UOp2 UserOp2.extract nm1 nm1)
+    let _v3 := (Term.Apply (Term.UOp UserOp.eq) (Term.Apply _v2 (Term.Apply (Term.Apply (Term.UOp UserOp.bvsub) x1) y1)))
+    let _v4 := (Term.Apply (Term.UOp UserOp.eq) (Term.Apply _v2 y1))
+    let _v5 := (Term.Apply _v0 (Term.Numeral 0))
+    let _v6 := (Term.Apply (Term.UOp UserOp.eq) (Term.Apply _v2 x1))
+    (__eo_requires (__eo_and (__eo_eq nm1 __eo_lv_nm1_2) (__eo_eq x1 __eo_lv_x1_2)) (Term.Boolean true) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.bvssubo) x1) y1)) (Term.Apply (Term.Apply (Term.UOp UserOp.or) (Term.Apply (Term.Apply (Term.UOp UserOp.and) (Term.Apply (Term.Apply (Term.UOp UserOp.and) (Term.Apply _v6 _v1)) (Term.Apply (Term.Apply (Term.UOp UserOp.and) (Term.Apply _v4 _v5)) (Term.Boolean true)))) (Term.Apply (Term.Apply (Term.UOp UserOp.and) (Term.Apply _v3 _v5)) (Term.Boolean true)))) (Term.Apply (Term.Apply (Term.UOp UserOp.or) (Term.Apply (Term.Apply (Term.UOp UserOp.and) (Term.Apply (Term.Apply (Term.UOp UserOp.and) (Term.Apply _v6 _v5)) (Term.Apply (Term.Apply (Term.UOp UserOp.and) (Term.Apply _v4 _v1)) (Term.Boolean true)))) (Term.Apply (Term.Apply (Term.UOp UserOp.and) (Term.Apply _v3 _v1)) (Term.Boolean true)))) (Term.Boolean false)))))
+  | _, _, _, _ => Term.Stuck
+
+def __eo_prog_bv_nego_eliminate : Term -> Term -> Proof -> Term
+  | Term.Stuck , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _  => Term.Stuck
+  | x1, n1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_n1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_2)) (Term.Numeral 1)))) => (__eo_requires (__eo_and (__eo_eq n1 __eo_lv_n1_2) (__eo_eq x1 __eo_lv_x1_2)) (Term.Boolean true) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.UOp UserOp.bvnego) x1)) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) x1) (Term.Apply (Term.Apply (Term.UOp UserOp.concat) (Term.Apply (Term.UOp1 UserOp1.int_to_bv (Term.Numeral 1)) (Term.Numeral 1))) (Term.Apply (Term.Apply (Term.UOp UserOp.concat) (Term.Apply (Term.UOp1 UserOp1.int_to_bv n1) (Term.Numeral 0))) (Term.Binary 0 0))))))
+  | _, _, _ => Term.Stuck
+
+def __eo_prog_bv_shl_by_const_1 : Term -> Term -> Term -> Term -> Proof -> Proof -> Term
+  | Term.Stuck , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , Term.Stuck , _ , _  => Term.Stuck
+  | x1, amount1, sz1, en1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.lt) __eo_lv_amount1_2) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_2))) (Term.Boolean true))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_en1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_3)) (Term.Apply (Term.Apply (Term.UOp UserOp.plus) (Term.Numeral 1)) (Term.Apply (Term.Apply (Term.UOp UserOp.plus) __eo_lv_amount1_3) (Term.Numeral 0)))))) => (__eo_requires (__eo_and (__eo_and (__eo_and (__eo_and (__eo_eq amount1 __eo_lv_amount1_2) (__eo_eq x1 __eo_lv_x1_2)) (__eo_eq en1 __eo_lv_en1_2)) (__eo_eq x1 __eo_lv_x1_3)) (__eo_eq amount1 __eo_lv_amount1_3)) (Term.Boolean true) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.bvshl) x1) (Term.Apply (Term.UOp1 UserOp1.int_to_bv sz1) amount1))) (Term.Apply (Term.Apply (Term.UOp UserOp.concat) (Term.Apply (Term.UOp2 UserOp2.extract en1 (Term.Numeral 0)) x1)) (Term.Apply (Term.Apply (Term.UOp UserOp.concat) (Term.Apply (Term.UOp1 UserOp1.int_to_bv amount1) (Term.Numeral 0))) (Term.Binary 0 0)))))
+  | _, _, _, _, _, _ => Term.Stuck
+
+def __eo_prog_bv_shl_by_const_2 : Term -> Term -> Term -> Term -> Proof -> Proof -> Proof -> Term
+  | Term.Stuck , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , Term.Stuck , _ , _ , _  => Term.Stuck
+  | x1, amount1, sz1, w1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.geq) __eo_lv_amount1_2) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_2))) (Term.Boolean true))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.lt) __eo_lv_amount1_3) (Term.Apply (Term.UOp UserOp.int_pow2) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_3)))) (Term.Boolean true))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_w1_2) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_4))) => (__eo_requires (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_eq amount1 __eo_lv_amount1_2) (__eo_eq x1 __eo_lv_x1_2)) (__eo_eq amount1 __eo_lv_amount1_3)) (__eo_eq x1 __eo_lv_x1_3)) (__eo_eq w1 __eo_lv_w1_2)) (__eo_eq x1 __eo_lv_x1_4)) (Term.Boolean true) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.bvshl) x1) (Term.Apply (Term.UOp1 UserOp1.int_to_bv sz1) amount1))) (Term.Apply (Term.UOp1 UserOp1.int_to_bv w1) (Term.Numeral 0))))
+  | _, _, _, _, _, _, _ => Term.Stuck
+
+def __eo_prog_bv_lshr_by_const_1 : Term -> Term -> Term -> Term -> Proof -> Proof -> Term
+  | Term.Stuck , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , Term.Stuck , _ , _  => Term.Stuck
+  | x1, amount1, sz1, nm1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.lt) __eo_lv_amount1_2) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_2))) (Term.Boolean true))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_nm1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_3)) (Term.Numeral 1)))) => (__eo_requires (__eo_and (__eo_and (__eo_and (__eo_eq amount1 __eo_lv_amount1_2) (__eo_eq x1 __eo_lv_x1_2)) (__eo_eq nm1 __eo_lv_nm1_2)) (__eo_eq x1 __eo_lv_x1_3)) (Term.Boolean true) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.bvlshr) x1) (Term.Apply (Term.UOp1 UserOp1.int_to_bv sz1) amount1))) (Term.Apply (Term.Apply (Term.UOp UserOp.concat) (Term.Apply (Term.UOp1 UserOp1.int_to_bv amount1) (Term.Numeral 0))) (Term.Apply (Term.Apply (Term.UOp UserOp.concat) (Term.Apply (Term.UOp2 UserOp2.extract nm1 amount1) x1)) (Term.Binary 0 0)))))
+  | _, _, _, _, _, _ => Term.Stuck
+
+def __eo_prog_bv_lshr_by_const_2 : Term -> Term -> Term -> Proof -> Proof -> Term
+  | Term.Stuck , _ , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _ , _  => Term.Stuck
+  | x1, amount1, sz1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.geq) __eo_lv_amount1_2) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_2))) (Term.Boolean true))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.lt) __eo_lv_amount1_3) (Term.Apply (Term.UOp UserOp.int_pow2) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_3)))) (Term.Boolean true))) =>
+    let _v0 := (Term.UOp1 UserOp1.int_to_bv sz1)
+    (__eo_requires (__eo_and (__eo_and (__eo_and (__eo_eq amount1 __eo_lv_amount1_2) (__eo_eq x1 __eo_lv_x1_2)) (__eo_eq amount1 __eo_lv_amount1_3)) (__eo_eq x1 __eo_lv_x1_3)) (Term.Boolean true) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.bvlshr) x1) (Term.Apply _v0 amount1))) (Term.Apply _v0 (Term.Numeral 0))))
+  | _, _, _, _, _ => Term.Stuck
+
+def __eo_prog_bv_ashr_by_const_1 : Term -> Term -> Term -> Term -> Proof -> Proof -> Term
+  | Term.Stuck , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , Term.Stuck , _ , _  => Term.Stuck
+  | x1, amount1, sz1, nm1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.lt) __eo_lv_amount1_2) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_2))) (Term.Boolean true))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_nm1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_3)) (Term.Numeral 1)))) => (__eo_requires (__eo_and (__eo_and (__eo_and (__eo_eq amount1 __eo_lv_amount1_2) (__eo_eq x1 __eo_lv_x1_2)) (__eo_eq nm1 __eo_lv_nm1_2)) (__eo_eq x1 __eo_lv_x1_3)) (Term.Boolean true) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.bvashr) x1) (Term.Apply (Term.UOp1 UserOp1.int_to_bv sz1) amount1))) (Term.Apply (Term.Apply (Term.UOp UserOp.concat) (Term.Apply (Term.UOp1 UserOp1.repeat amount1) (Term.Apply (Term.UOp2 UserOp2.extract nm1 nm1) x1))) (Term.Apply (Term.Apply (Term.UOp UserOp.concat) (Term.Apply (Term.UOp2 UserOp2.extract nm1 amount1) x1)) (Term.Binary 0 0)))))
+  | _, _, _, _, _, _ => Term.Stuck
+
+def __eo_prog_bv_ashr_by_const_2 : Term -> Term -> Term -> Term -> Term -> Proof -> Proof -> Proof -> Proof -> Term
+  | Term.Stuck , _ , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , Term.Stuck , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , Term.Stuck , _ , _ , _ , _  => Term.Stuck
+  | x1, amount1, sz1, nm1, rn1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.geq) __eo_lv_amount1_2) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_2))) (Term.Boolean true))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.lt) __eo_lv_amount1_3) (Term.Apply (Term.UOp UserOp.int_pow2) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_3)))) (Term.Boolean true))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_nm1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_4)) (Term.Numeral 1)))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_rn1_2) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_5))) => (__eo_requires (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_eq amount1 __eo_lv_amount1_2) (__eo_eq x1 __eo_lv_x1_2)) (__eo_eq amount1 __eo_lv_amount1_3)) (__eo_eq x1 __eo_lv_x1_3)) (__eo_eq nm1 __eo_lv_nm1_2)) (__eo_eq x1 __eo_lv_x1_4)) (__eo_eq rn1 __eo_lv_rn1_2)) (__eo_eq x1 __eo_lv_x1_5)) (Term.Boolean true) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.bvashr) x1) (Term.Apply (Term.UOp1 UserOp1.int_to_bv sz1) amount1))) (Term.Apply (Term.UOp1 UserOp1.repeat rn1) (Term.Apply (Term.UOp2 UserOp2.extract nm1 nm1) x1))))
+  | _, _, _, _, _, _, _, _, _ => Term.Stuck
+
+def __eo_prog_bv_and_concat_pullup : Term -> Term -> Term -> Term -> Term -> Term -> Term -> Term -> Proof -> Proof -> Proof -> Term
+  | Term.Stuck , _ , _ , _ , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _ , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _ , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , Term.Stuck , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , Term.Stuck , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , _ , Term.Stuck , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , _ , _ , Term.Stuck , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , _ , _ , _ , Term.Stuck , _ , _ , _  => Term.Stuck
+  | xs1, ws1, y1, z1, ys1, nxm1, ny1, nym1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_ny1_2) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_y1_2))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_nxm1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) (Term.Apply (Term.Apply (Term.UOp UserOp.concat) __eo_lv_z1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.concat) __eo_lv_y1_3) __eo_lv_ys1_2)))) (Term.Numeral 1)))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_nym1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_y1_4)) (Term.Numeral 1)))) =>
+    let _v0 := (__eo_list_singleton_elim (Term.UOp UserOp.bvand) (__eo_list_concat (Term.UOp UserOp.bvand) xs1 ws1))
+    let _v1 := (__eo_mk_apply (Term.UOp2 UserOp2.extract nym1 (Term.Numeral 0)) _v0)
+    let _v2 := (__eo_mk_apply (Term.UOp2 UserOp2.extract nxm1 ny1) _v0)
+    let _v3 := (Term.Apply (Term.UOp UserOp.concat) z1)
+    (__eo_requires (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_eq ny1 __eo_lv_ny1_2) (__eo_eq y1 __eo_lv_y1_2)) (__eo_eq nxm1 __eo_lv_nxm1_2)) (__eo_eq z1 __eo_lv_z1_2)) (__eo_eq y1 __eo_lv_y1_3)) (__eo_eq ys1 __eo_lv_ys1_2)) (__eo_eq nym1 __eo_lv_nym1_2)) (__eo_eq y1 __eo_lv_y1_4)) (Term.Boolean true) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.eq) (__eo_list_concat (Term.UOp UserOp.bvand) xs1 (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.bvand) (__eo_list_concat (Term.UOp UserOp.concat) ys1 (Term.Apply _v3 (Term.Apply (Term.Apply (Term.UOp UserOp.concat) y1) (Term.Binary 0 0))))) ws1))) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.concat) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.bvand) _v2) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.bvand) (__eo_list_singleton_elim (Term.UOp UserOp.concat) (__eo_list_concat (Term.UOp UserOp.concat) ys1 (Term.Apply _v3 (Term.Binary 0 0))))) (__eo_nil (Term.UOp UserOp.bvand) (__eo_typeof _v2))))) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.concat) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.bvand) _v1) (__eo_mk_apply (Term.Apply (Term.UOp UserOp.bvand) y1) (__eo_nil (Term.UOp UserOp.bvand) (__eo_typeof _v1))))) (Term.Binary 0 0)))))
+  | _, _, _, _, _, _, _, _, _, _, _ => Term.Stuck
+
+def __eo_prog_bv_or_concat_pullup : Term -> Term -> Term -> Term -> Term -> Term -> Term -> Term -> Proof -> Proof -> Proof -> Term
+  | Term.Stuck , _ , _ , _ , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _ , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _ , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , Term.Stuck , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , Term.Stuck , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , _ , Term.Stuck , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , _ , _ , Term.Stuck , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , _ , _ , _ , Term.Stuck , _ , _ , _  => Term.Stuck
+  | xs1, ws1, y1, z1, ys1, nxm1, ny1, nym1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_ny1_2) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_y1_2))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_nxm1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) (Term.Apply (Term.Apply (Term.UOp UserOp.concat) __eo_lv_z1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.concat) __eo_lv_y1_3) __eo_lv_ys1_2)))) (Term.Numeral 1)))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_nym1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_y1_4)) (Term.Numeral 1)))) =>
+    let _v0 := (__eo_list_singleton_elim (Term.UOp UserOp.bvor) (__eo_list_concat (Term.UOp UserOp.bvor) xs1 ws1))
+    let _v1 := (__eo_mk_apply (Term.UOp2 UserOp2.extract nym1 (Term.Numeral 0)) _v0)
+    let _v2 := (__eo_mk_apply (Term.UOp2 UserOp2.extract nxm1 ny1) _v0)
+    let _v3 := (Term.Apply (Term.UOp UserOp.concat) z1)
+    (__eo_requires (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_eq ny1 __eo_lv_ny1_2) (__eo_eq y1 __eo_lv_y1_2)) (__eo_eq nxm1 __eo_lv_nxm1_2)) (__eo_eq z1 __eo_lv_z1_2)) (__eo_eq y1 __eo_lv_y1_3)) (__eo_eq ys1 __eo_lv_ys1_2)) (__eo_eq nym1 __eo_lv_nym1_2)) (__eo_eq y1 __eo_lv_y1_4)) (Term.Boolean true) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.eq) (__eo_list_concat (Term.UOp UserOp.bvor) xs1 (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.bvor) (__eo_list_concat (Term.UOp UserOp.concat) ys1 (Term.Apply _v3 (Term.Apply (Term.Apply (Term.UOp UserOp.concat) y1) (Term.Binary 0 0))))) ws1))) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.concat) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.bvor) _v2) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.bvor) (__eo_list_singleton_elim (Term.UOp UserOp.concat) (__eo_list_concat (Term.UOp UserOp.concat) ys1 (Term.Apply _v3 (Term.Binary 0 0))))) (__eo_nil (Term.UOp UserOp.bvor) (__eo_typeof _v2))))) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.concat) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.bvor) _v1) (__eo_mk_apply (Term.Apply (Term.UOp UserOp.bvor) y1) (__eo_nil (Term.UOp UserOp.bvor) (__eo_typeof _v1))))) (Term.Binary 0 0)))))
+  | _, _, _, _, _, _, _, _, _, _, _ => Term.Stuck
+
+def __eo_prog_bv_xor_concat_pullup : Term -> Term -> Term -> Term -> Term -> Term -> Term -> Term -> Proof -> Proof -> Proof -> Term
+  | Term.Stuck , _ , _ , _ , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _ , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _ , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , Term.Stuck , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , Term.Stuck , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , _ , Term.Stuck , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , _ , _ , Term.Stuck , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , _ , _ , _ , Term.Stuck , _ , _ , _  => Term.Stuck
+  | xs1, ws1, y1, z1, ys1, nxm1, ny1, nym1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_ny1_2) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_y1_2))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_nxm1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) (Term.Apply (Term.Apply (Term.UOp UserOp.concat) __eo_lv_z1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.concat) __eo_lv_y1_3) __eo_lv_ys1_2)))) (Term.Numeral 1)))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_nym1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_y1_4)) (Term.Numeral 1)))) =>
+    let _v0 := (__eo_list_singleton_elim (Term.UOp UserOp.bvxor) (__eo_list_concat (Term.UOp UserOp.bvxor) xs1 ws1))
+    let _v1 := (__eo_mk_apply (Term.UOp2 UserOp2.extract nym1 (Term.Numeral 0)) _v0)
+    let _v2 := (__eo_mk_apply (Term.UOp2 UserOp2.extract nxm1 ny1) _v0)
+    let _v3 := (Term.Apply (Term.UOp UserOp.concat) z1)
+    (__eo_requires (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_eq ny1 __eo_lv_ny1_2) (__eo_eq y1 __eo_lv_y1_2)) (__eo_eq nxm1 __eo_lv_nxm1_2)) (__eo_eq z1 __eo_lv_z1_2)) (__eo_eq y1 __eo_lv_y1_3)) (__eo_eq ys1 __eo_lv_ys1_2)) (__eo_eq nym1 __eo_lv_nym1_2)) (__eo_eq y1 __eo_lv_y1_4)) (Term.Boolean true) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.eq) (__eo_list_concat (Term.UOp UserOp.bvxor) xs1 (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.bvxor) (__eo_list_concat (Term.UOp UserOp.concat) ys1 (Term.Apply _v3 (Term.Apply (Term.Apply (Term.UOp UserOp.concat) y1) (Term.Binary 0 0))))) ws1))) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.concat) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.bvxor) _v2) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.bvxor) (__eo_list_singleton_elim (Term.UOp UserOp.concat) (__eo_list_concat (Term.UOp UserOp.concat) ys1 (Term.Apply _v3 (Term.Binary 0 0))))) (__eo_nil (Term.UOp UserOp.bvxor) (__eo_typeof _v2))))) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.concat) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.bvxor) _v1) (__eo_mk_apply (Term.Apply (Term.UOp UserOp.bvxor) y1) (__eo_nil (Term.UOp UserOp.bvxor) (__eo_typeof _v1))))) (Term.Binary 0 0)))))
+  | _, _, _, _, _, _, _, _, _, _, _ => Term.Stuck
+
+def __eo_prog_bv_xor_duplicate : Term -> Term -> Proof -> Term
+  | Term.Stuck , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _  => Term.Stuck
+  | x1, w1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_w1_2) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_2))) =>
+    let _v0 := (Term.Apply (Term.UOp UserOp.bvxor) x1)
+    (__eo_requires (__eo_and (__eo_eq w1 __eo_lv_w1_2) (__eo_eq x1 __eo_lv_x1_2)) (Term.Boolean true) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.eq) (__eo_mk_apply _v0 (__eo_mk_apply _v0 (__eo_nil (Term.UOp UserOp.bvxor) (__eo_typeof x1))))) (Term.Apply (Term.UOp1 UserOp1.int_to_bv w1) (Term.Numeral 0))))
+  | _, _, _ => Term.Stuck
+
+def __eo_prog_bv_xor_ones : Term -> Term -> Term -> Term -> Proof -> Term
+  | Term.Stuck , _ , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _ , _  => Term.Stuck
+  | _ , _ , _ , Term.Stuck , _  => Term.Stuck
+  | xs1, zs1, n1, w1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_n1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp.int_pow2) __eo_lv_w1_2)) (Term.Numeral 1)))) => (__eo_requires (__eo_and (__eo_eq n1 __eo_lv_n1_2) (__eo_eq w1 __eo_lv_w1_2)) (Term.Boolean true) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.eq) (__eo_list_concat (Term.UOp UserOp.bvxor) xs1 (Term.Apply (Term.Apply (Term.UOp UserOp.bvxor) (Term.Apply (Term.UOp1 UserOp1.int_to_bv w1) n1)) zs1))) (__eo_mk_apply (Term.UOp UserOp.bvnot) (__eo_list_singleton_elim (Term.UOp UserOp.bvxor) (__eo_list_concat (Term.UOp UserOp.bvxor) xs1 zs1)))))
+  | _, _, _, _, _ => Term.Stuck
+
+def __eo_prog_bv_ule_max : Term -> Term -> Term -> Proof -> Proof -> Term
+  | Term.Stuck , _ , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _ , _  => Term.Stuck
+  | x1, n1, w1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_w1_2) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_2))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_n1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp.int_pow2) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_3))) (Term.Numeral 1)))) => (__eo_requires (__eo_and (__eo_and (__eo_and (__eo_eq w1 __eo_lv_w1_2) (__eo_eq x1 __eo_lv_x1_2)) (__eo_eq n1 __eo_lv_n1_2)) (__eo_eq x1 __eo_lv_x1_3)) (Term.Boolean true) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.bvule) x1) (Term.Apply (Term.UOp1 UserOp1.int_to_bv w1) n1))) (Term.Boolean true)))
+  | _, _, _, _, _ => Term.Stuck
+
+def __eo_prog_bv_mult_pow2_1 : Term -> Term -> Term -> Term -> Term -> Term -> Term -> Proof -> Proof -> Proof -> Term
+  | Term.Stuck , _ , _ , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , Term.Stuck , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , Term.Stuck , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , _ , Term.Stuck , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , _ , _ , Term.Stuck , _ , _ , _  => Term.Stuck
+  | xs1, ys1, z1, size1, n1, exponent1, u1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.UOp UserOp.int_ispow2) __eo_lv_n1_2)) (Term.Boolean true))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_exponent1_2) (Term.Apply (Term.UOp UserOp.int_log2) __eo_lv_n1_3))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_u1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) __eo_lv_size1_2) (Term.Apply (Term.UOp UserOp.int_log2) __eo_lv_n1_4))) (Term.Numeral 1)))) =>
+    let _v0 := (Term.Apply (Term.UOp UserOp.bvmul) z1)
+    (__eo_requires (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_eq n1 __eo_lv_n1_2) (__eo_eq exponent1 __eo_lv_exponent1_2)) (__eo_eq n1 __eo_lv_n1_3)) (__eo_eq u1 __eo_lv_u1_2)) (__eo_eq size1 __eo_lv_size1_2)) (__eo_eq n1 __eo_lv_n1_4)) (Term.Boolean true) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.eq) (__eo_list_concat (Term.UOp UserOp.bvmul) xs1 (Term.Apply _v0 (Term.Apply (Term.Apply (Term.UOp UserOp.bvmul) (Term.Apply (Term.UOp1 UserOp1.int_to_bv size1) n1)) ys1)))) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.concat) (__eo_mk_apply (Term.UOp2 UserOp2.extract u1 (Term.Numeral 0)) (__eo_list_singleton_elim (Term.UOp UserOp.bvmul) (__eo_list_concat (Term.UOp UserOp.bvmul) xs1 (Term.Apply _v0 ys1))))) (Term.Apply (Term.Apply (Term.UOp UserOp.concat) (Term.Apply (Term.UOp1 UserOp1.int_to_bv exponent1) (Term.Numeral 0))) (Term.Binary 0 0)))))
+  | _, _, _, _, _, _, _, _, _, _ => Term.Stuck
+
+def __eo_prog_bv_mult_pow2_2 : Term -> Term -> Term -> Term -> Term -> Term -> Term -> Proof -> Proof -> Proof -> Term
+  | Term.Stuck , _ , _ , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , Term.Stuck , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , Term.Stuck , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , _ , Term.Stuck , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , _ , _ , Term.Stuck , _ , _ , _  => Term.Stuck
+  | xs1, ys1, z1, size1, n1, exponent1, u1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.UOp UserOp.int_ispow2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp.int_pow2) __eo_lv_size1_2)) __eo_lv_n1_2))) (Term.Boolean true))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_exponent1_2) (Term.Apply (Term.UOp UserOp.int_log2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp.int_pow2) __eo_lv_size1_3)) __eo_lv_n1_3)))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_u1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) __eo_lv_size1_4) (Term.Apply (Term.UOp UserOp.int_log2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp.int_pow2) __eo_lv_size1_5)) __eo_lv_n1_4)))) (Term.Numeral 1)))) =>
+    let _v0 := (Term.Apply (Term.UOp UserOp.bvmul) z1)
+    (__eo_requires (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_eq size1 __eo_lv_size1_2) (__eo_eq n1 __eo_lv_n1_2)) (__eo_eq exponent1 __eo_lv_exponent1_2)) (__eo_eq size1 __eo_lv_size1_3)) (__eo_eq n1 __eo_lv_n1_3)) (__eo_eq u1 __eo_lv_u1_2)) (__eo_eq size1 __eo_lv_size1_4)) (__eo_eq size1 __eo_lv_size1_5)) (__eo_eq n1 __eo_lv_n1_4)) (Term.Boolean true) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.eq) (__eo_list_concat (Term.UOp UserOp.bvmul) xs1 (Term.Apply _v0 (Term.Apply (Term.Apply (Term.UOp UserOp.bvmul) (Term.Apply (Term.UOp1 UserOp1.int_to_bv size1) n1)) ys1)))) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.concat) (__eo_mk_apply (Term.UOp2 UserOp2.extract u1 (Term.Numeral 0)) (__eo_mk_apply (Term.UOp UserOp.bvneg) (__eo_list_singleton_elim (Term.UOp UserOp.bvmul) (__eo_list_concat (Term.UOp UserOp.bvmul) xs1 (Term.Apply _v0 ys1)))))) (Term.Apply (Term.Apply (Term.UOp UserOp.concat) (Term.Apply (Term.UOp1 UserOp1.int_to_bv exponent1) (Term.Numeral 0))) (Term.Binary 0 0)))))
+  | _, _, _, _, _, _, _, _, _, _ => Term.Stuck
+
+def __eo_prog_bv_mult_pow2_2b : Term -> Term -> Term -> Term -> Term -> Proof -> Proof -> Proof -> Term
+  | Term.Stuck , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , Term.Stuck , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , Term.Stuck , _ , _ , _  => Term.Stuck
+  | z1, size1, n1, exponent1, u1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.UOp UserOp.int_ispow2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp.int_pow2) __eo_lv_size1_2)) __eo_lv_n1_2))) (Term.Boolean true))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_exponent1_2) (Term.Apply (Term.UOp UserOp.int_log2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp.int_pow2) __eo_lv_size1_3)) __eo_lv_n1_3)))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_u1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) __eo_lv_size1_4) (Term.Apply (Term.UOp UserOp.int_log2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp.int_pow2) __eo_lv_size1_5)) __eo_lv_n1_4)))) (Term.Numeral 1)))) => (__eo_requires (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_eq size1 __eo_lv_size1_2) (__eo_eq n1 __eo_lv_n1_2)) (__eo_eq exponent1 __eo_lv_exponent1_2)) (__eo_eq size1 __eo_lv_size1_3)) (__eo_eq n1 __eo_lv_n1_3)) (__eo_eq u1 __eo_lv_u1_2)) (__eo_eq size1 __eo_lv_size1_4)) (__eo_eq size1 __eo_lv_size1_5)) (__eo_eq n1 __eo_lv_n1_4)) (Term.Boolean true) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.eq) (__eo_mk_apply (Term.Apply (Term.UOp UserOp.bvmul) z1) (__eo_mk_apply (Term.Apply (Term.UOp UserOp.bvmul) (Term.Apply (Term.UOp1 UserOp1.int_to_bv size1) n1)) (__eo_nil (Term.UOp UserOp.bvmul) (__eo_typeof z1))))) (Term.Apply (Term.Apply (Term.UOp UserOp.concat) (Term.Apply (Term.UOp2 UserOp2.extract u1 (Term.Numeral 0)) (Term.Apply (Term.UOp UserOp.bvneg) z1))) (Term.Apply (Term.Apply (Term.UOp UserOp.concat) (Term.Apply (Term.UOp1 UserOp1.int_to_bv exponent1) (Term.Numeral 0))) (Term.Binary 0 0)))))
+  | _, _, _, _, _, _, _, _ => Term.Stuck
+
+def __eo_prog_bv_udiv_pow2_not_one : Term -> Term -> Term -> Term -> Term -> Proof -> Proof -> Proof -> Proof -> Term
+  | Term.Stuck , _ , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , Term.Stuck , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , Term.Stuck , _ , _ , _ , _  => Term.Stuck
+  | x1, v1, n1, power1, nm1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.UOp UserOp.int_ispow2) __eo_lv_v1_2)) (Term.Boolean true))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.gt) __eo_lv_v1_3) (Term.Numeral 1))) (Term.Boolean true))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_power1_2) (Term.Apply (Term.UOp UserOp.int_log2) __eo_lv_v1_4))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_nm1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) __eo_lv_n1_2) (Term.Numeral 1)))) => (__eo_requires (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_eq v1 __eo_lv_v1_2) (__eo_eq v1 __eo_lv_v1_3)) (__eo_eq power1 __eo_lv_power1_2)) (__eo_eq v1 __eo_lv_v1_4)) (__eo_eq nm1 __eo_lv_nm1_2)) (__eo_eq n1 __eo_lv_n1_2)) (Term.Boolean true) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.bvudiv) x1) (Term.Apply (Term.UOp1 UserOp1.int_to_bv n1) v1))) (Term.Apply (Term.Apply (Term.UOp UserOp.concat) (Term.Apply (Term.UOp1 UserOp1.int_to_bv power1) (Term.Numeral 0))) (Term.Apply (Term.Apply (Term.UOp UserOp.concat) (Term.Apply (Term.UOp2 UserOp2.extract nm1 power1) x1)) (Term.Binary 0 0)))))
+  | _, _, _, _, _, _, _, _, _ => Term.Stuck
+
+def __eo_prog_bv_urem_pow2_not_one : Term -> Term -> Term -> Term -> Term -> Proof -> Proof -> Proof -> Proof -> Term
+  | Term.Stuck , _ , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , Term.Stuck , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , Term.Stuck , _ , _ , _ , _  => Term.Stuck
+  | x1, v1, n1, nmp1, pm1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.UOp UserOp.int_ispow2) __eo_lv_v1_2)) (Term.Boolean true))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.gt) __eo_lv_v1_3) (Term.Numeral 1))) (Term.Boolean true))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_nmp1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) __eo_lv_n1_2) (Term.Apply (Term.UOp UserOp.int_log2) __eo_lv_v1_4)))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_pm1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp.int_log2) __eo_lv_v1_5)) (Term.Numeral 1)))) => (__eo_requires (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_eq v1 __eo_lv_v1_2) (__eo_eq v1 __eo_lv_v1_3)) (__eo_eq nmp1 __eo_lv_nmp1_2)) (__eo_eq n1 __eo_lv_n1_2)) (__eo_eq v1 __eo_lv_v1_4)) (__eo_eq pm1 __eo_lv_pm1_2)) (__eo_eq v1 __eo_lv_v1_5)) (Term.Boolean true) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.bvurem) x1) (Term.Apply (Term.UOp1 UserOp1.int_to_bv n1) v1))) (Term.Apply (Term.Apply (Term.UOp UserOp.concat) (Term.Apply (Term.UOp1 UserOp1.int_to_bv nmp1) (Term.Numeral 0))) (Term.Apply (Term.Apply (Term.UOp UserOp.concat) (Term.Apply (Term.UOp2 UserOp2.extract pm1 (Term.Numeral 0)) x1)) (Term.Binary 0 0)))))
+  | _, _, _, _, _, _, _, _, _ => Term.Stuck
+
+def __eo_prog_bv_urem_self : Term -> Term -> Proof -> Term
+  | Term.Stuck , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _  => Term.Stuck
+  | x1, w1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_w1_2) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_2))) => (__eo_requires (__eo_and (__eo_eq w1 __eo_lv_w1_2) (__eo_eq x1 __eo_lv_x1_2)) (Term.Boolean true) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.bvurem) x1) x1)) (Term.Apply (Term.UOp1 UserOp1.int_to_bv w1) (Term.Numeral 0))))
+  | _, _, _ => Term.Stuck
+
+def __eo_prog_bv_ugt_urem : Term -> Term -> Term -> Proof -> Term
+  | Term.Stuck , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _  => Term.Stuck
+  | y1, x1, w1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_w1_2) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_y1_2))) =>
+    let _v0 := (Term.Apply (Term.UOp1 UserOp1.int_to_bv w1) (Term.Numeral 0))
+    (__eo_requires (__eo_and (__eo_eq w1 __eo_lv_w1_2) (__eo_eq y1 __eo_lv_y1_2)) (Term.Boolean true) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.bvugt) (Term.Apply (Term.Apply (Term.UOp UserOp.bvurem) y1) x1)) x1)) (Term.Apply (Term.Apply (Term.UOp UserOp.and) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) x1) _v0)) (Term.Apply (Term.Apply (Term.UOp UserOp.and) (Term.Apply (Term.Apply (Term.UOp UserOp.bvugt) y1) _v0)) (Term.Boolean true)))))
+  | _, _, _, _ => Term.Stuck
+
+def __eo_prog_bv_ult_one : Term -> Term -> Proof -> Term
+  | Term.Stuck , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _  => Term.Stuck
+  | x1, n1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.gt) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_2)) (Term.Numeral 0))) (Term.Boolean true))) =>
+    let _v0 := (Term.UOp1 UserOp1.int_to_bv n1)
+    (__eo_requires (__eo_eq x1 __eo_lv_x1_2) (Term.Boolean true) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.bvult) x1) (Term.Apply _v0 (Term.Numeral 1)))) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) x1) (Term.Apply _v0 (Term.Numeral 0)))))
+  | _, _, _ => Term.Stuck
+
+def __eo_prog_bv_merge_sign_extend_1 : Term -> Term -> Term -> Term -> Proof -> Term
+  | Term.Stuck , _ , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _ , _  => Term.Stuck
+  | _ , _ , _ , Term.Stuck , _  => Term.Stuck
+  | x1, i1, j1, k1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_k1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.plus) __eo_lv_i1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.plus) __eo_lv_j1_2) (Term.Numeral 0))))) => (__eo_requires (__eo_and (__eo_and (__eo_eq k1 __eo_lv_k1_2) (__eo_eq i1 __eo_lv_i1_2)) (__eo_eq j1 __eo_lv_j1_2)) (Term.Boolean true) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.UOp1 UserOp1.sign_extend i1) (Term.Apply (Term.UOp1 UserOp1.sign_extend j1) x1))) (Term.Apply (Term.UOp1 UserOp1.sign_extend k1) x1)))
+  | _, _, _, _, _ => Term.Stuck
+
+def __eo_prog_bv_merge_sign_extend_2 : Term -> Term -> Term -> Term -> Proof -> Proof -> Term
+  | Term.Stuck , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , Term.Stuck , _ , _  => Term.Stuck
+  | x1, i1, j1, k1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.gt) __eo_lv_j1_2) (Term.Numeral 0))) (Term.Boolean true))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_k1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.plus) __eo_lv_i1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.plus) __eo_lv_j1_3) (Term.Numeral 0))))) => (__eo_requires (__eo_and (__eo_and (__eo_and (__eo_eq j1 __eo_lv_j1_2) (__eo_eq k1 __eo_lv_k1_2)) (__eo_eq i1 __eo_lv_i1_2)) (__eo_eq j1 __eo_lv_j1_3)) (Term.Boolean true) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.UOp1 UserOp1.sign_extend i1) (Term.Apply (Term.UOp1 UserOp1.zero_extend j1) x1))) (Term.Apply (Term.UOp1 UserOp1.zero_extend k1) x1)))
+  | _, _, _, _, _, _ => Term.Stuck
+
+def __eo_prog_bv_sign_extend_eq_const_1 : Term -> Term -> Term -> Term -> Term -> Term -> Term -> Proof -> Proof -> Proof -> Term
+  | Term.Stuck , _ , _ , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , Term.Stuck , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , Term.Stuck , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , _ , Term.Stuck , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , _ , _ , Term.Stuck , _ , _ , _  => Term.Stuck
+  | x1, m1, c1, nm1, mp1, nm2, nmm1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_mp1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.plus) __eo_lv_m1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.plus) (Term.Numeral 1)) (Term.Numeral 0))))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_nm2_2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_2)) (Term.Numeral 1)))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_nmm1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) __eo_lv_nm1_2) (Term.Numeral 1)))) =>
+    let _v0 := (Term.Apply (Term.UOp1 UserOp1.int_to_bv nm1) c1)
+    let _v1 := (Term.Apply (Term.UOp1 UserOp1.int_to_bv mp1) (Term.Numeral 0))
+    let _v2 := (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.UOp2 UserOp2.extract nmm1 nm2) _v0))
+    (__eo_requires (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_eq mp1 __eo_lv_mp1_2) (__eo_eq m1 __eo_lv_m1_2)) (__eo_eq nm2 __eo_lv_nm2_2)) (__eo_eq x1 __eo_lv_x1_2)) (__eo_eq nmm1 __eo_lv_nmm1_2)) (__eo_eq nm1 __eo_lv_nm1_2)) (Term.Boolean true) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.UOp1 UserOp1.sign_extend m1) x1)) _v0)) (Term.Apply (Term.Apply (Term.UOp UserOp.and) (Term.Apply (Term.Apply (Term.UOp UserOp.or) (Term.Apply _v2 _v1)) (Term.Apply (Term.Apply (Term.UOp UserOp.or) (Term.Apply _v2 (Term.Apply (Term.UOp UserOp.bvnot) _v1))) (Term.Boolean false)))) (Term.Apply (Term.Apply (Term.UOp UserOp.and) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) x1) (Term.Apply (Term.UOp2 UserOp2.extract nm2 (Term.Numeral 0)) _v0))) (Term.Boolean true)))))
+  | _, _, _, _, _, _, _, _, _, _ => Term.Stuck
+
+def __eo_prog_bv_sign_extend_eq_const_2 : Term -> Term -> Term -> Term -> Term -> Term -> Term -> Proof -> Proof -> Proof -> Term
+  | Term.Stuck , _ , _ , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , Term.Stuck , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , Term.Stuck , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , _ , Term.Stuck , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , _ , _ , Term.Stuck , _ , _ , _  => Term.Stuck
+  | x1, m1, c1, nm1, mp1, nm2, nmm1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_mp1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.plus) __eo_lv_m1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.plus) (Term.Numeral 1)) (Term.Numeral 0))))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_nm2_2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_2)) (Term.Numeral 1)))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_nmm1_2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) __eo_lv_nm1_2) (Term.Numeral 1)))) =>
+    let _v0 := (Term.Apply (Term.UOp1 UserOp1.int_to_bv nm1) c1)
+    let _v1 := (Term.Apply (Term.UOp1 UserOp1.int_to_bv mp1) (Term.Numeral 0))
+    let _v2 := (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.UOp2 UserOp2.extract nmm1 nm2) _v0))
+    (__eo_requires (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_eq mp1 __eo_lv_mp1_2) (__eo_eq m1 __eo_lv_m1_2)) (__eo_eq nm2 __eo_lv_nm2_2)) (__eo_eq x1 __eo_lv_x1_2)) (__eo_eq nmm1 __eo_lv_nmm1_2)) (__eo_eq nm1 __eo_lv_nm1_2)) (Term.Boolean true) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) _v0) (Term.Apply (Term.UOp1 UserOp1.sign_extend m1) x1))) (Term.Apply (Term.Apply (Term.UOp UserOp.and) (Term.Apply (Term.Apply (Term.UOp UserOp.or) (Term.Apply _v2 _v1)) (Term.Apply (Term.Apply (Term.UOp UserOp.or) (Term.Apply _v2 (Term.Apply (Term.UOp UserOp.bvnot) _v1))) (Term.Boolean false)))) (Term.Apply (Term.Apply (Term.UOp UserOp.and) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) x1) (Term.Apply (Term.UOp2 UserOp2.extract nm2 (Term.Numeral 0)) _v0))) (Term.Boolean true)))))
+  | _, _, _, _, _, _, _, _, _, _ => Term.Stuck
+
+def __eo_prog_bv_zero_extend_ult_const_1 : Term -> Term -> Term -> Term -> Term -> Proof -> Proof -> Term
+  | Term.Stuck , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , Term.Stuck , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , Term.Stuck , _ , _  => Term.Stuck
+  | x1, m1, c1, nm1, nm2, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_nm2_2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_2)) (Term.Numeral 1)))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.UOp1 UserOp1.int_to_bv __eo_lv_nm1_2) __eo_lv_c1_2)) (Term.Apply (Term.UOp1 UserOp1.zero_extend __eo_lv_m1_2) (Term.Apply (Term.UOp2 UserOp2.extract __eo_lv_nm2_3 (Term.Numeral 0)) (Term.Apply (Term.UOp1 UserOp1.int_to_bv __eo_lv_nm1_3) __eo_lv_c1_3))))) =>
+    let _v0 := (Term.Apply (Term.UOp1 UserOp1.int_to_bv nm1) c1)
+    (__eo_requires (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_eq nm2 __eo_lv_nm2_2) (__eo_eq x1 __eo_lv_x1_2)) (__eo_eq nm1 __eo_lv_nm1_2)) (__eo_eq c1 __eo_lv_c1_2)) (__eo_eq m1 __eo_lv_m1_2)) (__eo_eq nm2 __eo_lv_nm2_3)) (__eo_eq nm1 __eo_lv_nm1_3)) (__eo_eq c1 __eo_lv_c1_3)) (Term.Boolean true) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.bvult) (Term.Apply (Term.UOp1 UserOp1.zero_extend m1) x1)) _v0)) (Term.Apply (Term.Apply (Term.UOp UserOp.bvult) x1) (Term.Apply (Term.UOp2 UserOp2.extract nm2 (Term.Numeral 0)) _v0))))
+  | _, _, _, _, _, _, _ => Term.Stuck
+
+def __eo_prog_bv_zero_extend_ult_const_2 : Term -> Term -> Term -> Term -> Term -> Proof -> Proof -> Term
+  | Term.Stuck , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , Term.Stuck , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , Term.Stuck , _ , _  => Term.Stuck
+  | x1, m1, c1, nm1, nm2, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_nm2_2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_2)) (Term.Numeral 1)))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.UOp1 UserOp1.int_to_bv __eo_lv_nm1_2) __eo_lv_c1_2)) (Term.Apply (Term.UOp1 UserOp1.zero_extend __eo_lv_m1_2) (Term.Apply (Term.UOp2 UserOp2.extract __eo_lv_nm2_3 (Term.Numeral 0)) (Term.Apply (Term.UOp1 UserOp1.int_to_bv __eo_lv_nm1_3) __eo_lv_c1_3))))) =>
+    let _v0 := (Term.Apply (Term.UOp1 UserOp1.int_to_bv nm1) c1)
+    (__eo_requires (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_eq nm2 __eo_lv_nm2_2) (__eo_eq x1 __eo_lv_x1_2)) (__eo_eq nm1 __eo_lv_nm1_2)) (__eo_eq c1 __eo_lv_c1_2)) (__eo_eq m1 __eo_lv_m1_2)) (__eo_eq nm2 __eo_lv_nm2_3)) (__eo_eq nm1 __eo_lv_nm1_3)) (__eo_eq c1 __eo_lv_c1_3)) (Term.Boolean true) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.bvult) _v0) (Term.Apply (Term.UOp1 UserOp1.zero_extend m1) x1))) (Term.Apply (Term.Apply (Term.UOp UserOp.bvult) (Term.Apply (Term.UOp2 UserOp2.extract nm2 (Term.Numeral 0)) _v0)) x1)))
+  | _, _, _, _, _, _, _ => Term.Stuck
+
+def __eo_prog_bv_sign_extend_ult_const_1 : Term -> Term -> Term -> Term -> Term -> Proof -> Proof -> Term
+  | Term.Stuck , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , Term.Stuck , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , Term.Stuck , _ , _  => Term.Stuck
+  | x1, m1, c1, nm1, nm2, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.or) (Term.Apply (Term.Apply (Term.UOp UserOp.bvule) (Term.Apply (Term.UOp1 UserOp1.int_to_bv __eo_lv_nm1_2) __eo_lv_c1_2)) (Term.Apply (Term.Apply (Term.UOp UserOp.bvshl) (Term.Apply (Term.UOp1 UserOp1.int_to_bv __eo_lv_nm1_3) (Term.Numeral 1))) (Term.Apply (Term.UOp1 UserOp1.int_to_bv __eo_lv_nm1_4) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_2)) (Term.Numeral 1)))))) (Term.Apply (Term.Apply (Term.UOp UserOp.or) (Term.Apply (Term.Apply (Term.UOp UserOp.bvuge) (Term.Apply (Term.UOp1 UserOp1.int_to_bv __eo_lv_nm1_5) __eo_lv_c1_3)) (Term.Apply (Term.Apply (Term.UOp UserOp.bvshl) (Term.Apply (Term.UOp UserOp.bvnot) (Term.Apply (Term.UOp1 UserOp1.int_to_bv __eo_lv_nm1_6) (Term.Numeral 0)))) (Term.Apply (Term.UOp1 UserOp1.int_to_bv __eo_lv_nm1_7) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_3)) (Term.Numeral 1)))))) (Term.Boolean false)))) (Term.Boolean true))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_nm2_2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_4)) (Term.Numeral 1)))) =>
+    let _v0 := (Term.Apply (Term.UOp1 UserOp1.int_to_bv nm1) c1)
+    (__eo_requires (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_eq nm1 __eo_lv_nm1_2) (__eo_eq c1 __eo_lv_c1_2)) (__eo_eq nm1 __eo_lv_nm1_3)) (__eo_eq nm1 __eo_lv_nm1_4)) (__eo_eq x1 __eo_lv_x1_2)) (__eo_eq nm1 __eo_lv_nm1_5)) (__eo_eq c1 __eo_lv_c1_3)) (__eo_eq nm1 __eo_lv_nm1_6)) (__eo_eq nm1 __eo_lv_nm1_7)) (__eo_eq x1 __eo_lv_x1_3)) (__eo_eq nm2 __eo_lv_nm2_2)) (__eo_eq x1 __eo_lv_x1_4)) (Term.Boolean true) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.bvult) (Term.Apply (Term.UOp1 UserOp1.sign_extend m1) x1)) _v0)) (Term.Apply (Term.Apply (Term.UOp UserOp.bvult) x1) (Term.Apply (Term.UOp2 UserOp2.extract nm2 (Term.Numeral 0)) _v0))))
+  | _, _, _, _, _, _, _ => Term.Stuck
+
+def __eo_prog_bv_sign_extend_ult_const_2 : Term -> Term -> Term -> Term -> Term -> Proof -> Proof -> Proof -> Term
+  | Term.Stuck , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , Term.Stuck , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , Term.Stuck , _ , _ , _  => Term.Stuck
+  | x1, m1, c1, nm1, nm2, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.bvult) (Term.Apply (Term.Apply (Term.UOp UserOp.bvshl) (Term.Apply (Term.UOp1 UserOp1.int_to_bv __eo_lv_nm1_2) (Term.Numeral 1))) (Term.Apply (Term.UOp1 UserOp1.int_to_bv __eo_lv_nm1_3) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_2)) (Term.Numeral 1))))) (Term.Apply (Term.UOp1 UserOp1.int_to_bv __eo_lv_nm1_4) __eo_lv_c1_2))) (Term.Boolean true))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.bvule) (Term.Apply (Term.UOp1 UserOp1.int_to_bv __eo_lv_nm1_5) __eo_lv_c1_3)) (Term.Apply (Term.Apply (Term.UOp UserOp.bvshl) (Term.Apply (Term.UOp UserOp.bvnot) (Term.Apply (Term.UOp1 UserOp1.int_to_bv __eo_lv_nm1_6) (Term.Numeral 0)))) (Term.Apply (Term.UOp1 UserOp1.int_to_bv __eo_lv_nm1_7) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_3)) (Term.Numeral 1)))))) (Term.Boolean true))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_nm2_2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_4)) (Term.Numeral 1)))) => (__eo_requires (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_eq nm1 __eo_lv_nm1_2) (__eo_eq nm1 __eo_lv_nm1_3)) (__eo_eq x1 __eo_lv_x1_2)) (__eo_eq nm1 __eo_lv_nm1_4)) (__eo_eq c1 __eo_lv_c1_2)) (__eo_eq nm1 __eo_lv_nm1_5)) (__eo_eq c1 __eo_lv_c1_3)) (__eo_eq nm1 __eo_lv_nm1_6)) (__eo_eq nm1 __eo_lv_nm1_7)) (__eo_eq x1 __eo_lv_x1_3)) (__eo_eq nm2 __eo_lv_nm2_2)) (__eo_eq x1 __eo_lv_x1_4)) (Term.Boolean true) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.bvult) (Term.Apply (Term.UOp1 UserOp1.sign_extend m1) x1)) (Term.Apply (Term.UOp1 UserOp1.int_to_bv nm1) c1))) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.UOp2 UserOp2.extract nm2 nm2) x1)) (Term.Apply (Term.UOp1 UserOp1.int_to_bv (Term.Numeral 1)) (Term.Numeral 0)))))
+  | _, _, _, _, _, _, _, _ => Term.Stuck
+
+def __eo_prog_bv_sign_extend_ult_const_3 : Term -> Term -> Term -> Term -> Term -> Proof -> Proof -> Term
+  | Term.Stuck , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , Term.Stuck , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , Term.Stuck , _ , _  => Term.Stuck
+  | x1, m1, c1, nm1, nm2, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.or) (Term.Apply (Term.Apply (Term.UOp UserOp.bvult) (Term.Apply (Term.UOp1 UserOp1.int_to_bv __eo_lv_nm1_2) __eo_lv_c1_2)) (Term.Apply (Term.Apply (Term.UOp UserOp.bvshl) (Term.Apply (Term.UOp1 UserOp1.int_to_bv __eo_lv_nm1_3) (Term.Numeral 1))) (Term.Apply (Term.UOp1 UserOp1.int_to_bv __eo_lv_nm1_4) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_2)) (Term.Numeral 1)))))) (Term.Apply (Term.Apply (Term.UOp UserOp.or) (Term.Apply (Term.Apply (Term.UOp UserOp.bvuge) (Term.Apply (Term.UOp1 UserOp1.int_to_bv __eo_lv_nm1_5) __eo_lv_c1_3)) (Term.Apply (Term.UOp UserOp.bvnot) (Term.Apply (Term.Apply (Term.UOp UserOp.bvshl) (Term.Apply (Term.UOp1 UserOp1.int_to_bv __eo_lv_nm1_6) (Term.Numeral 1))) (Term.Apply (Term.UOp1 UserOp1.int_to_bv __eo_lv_nm1_7) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_3)) (Term.Numeral 1))))))) (Term.Boolean false)))) (Term.Boolean true))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_nm2_2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_4)) (Term.Numeral 1)))) =>
+    let _v0 := (Term.Apply (Term.UOp1 UserOp1.int_to_bv nm1) c1)
+    (__eo_requires (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_eq nm1 __eo_lv_nm1_2) (__eo_eq c1 __eo_lv_c1_2)) (__eo_eq nm1 __eo_lv_nm1_3)) (__eo_eq nm1 __eo_lv_nm1_4)) (__eo_eq x1 __eo_lv_x1_2)) (__eo_eq nm1 __eo_lv_nm1_5)) (__eo_eq c1 __eo_lv_c1_3)) (__eo_eq nm1 __eo_lv_nm1_6)) (__eo_eq nm1 __eo_lv_nm1_7)) (__eo_eq x1 __eo_lv_x1_3)) (__eo_eq nm2 __eo_lv_nm2_2)) (__eo_eq x1 __eo_lv_x1_4)) (Term.Boolean true) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.bvult) _v0) (Term.Apply (Term.UOp1 UserOp1.sign_extend m1) x1))) (Term.Apply (Term.Apply (Term.UOp UserOp.bvult) (Term.Apply (Term.UOp2 UserOp2.extract nm2 (Term.Numeral 0)) _v0)) x1)))
+  | _, _, _, _, _, _, _ => Term.Stuck
+
+def __eo_prog_bv_sign_extend_ult_const_4 : Term -> Term -> Term -> Term -> Term -> Proof -> Proof -> Proof -> Term
+  | Term.Stuck , _ , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _ , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , Term.Stuck , _ , _ , _ , _  => Term.Stuck
+  | _ , _ , _ , _ , Term.Stuck , _ , _ , _  => Term.Stuck
+  | x1, m1, c1, nm1, nm2, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.bvule) (Term.Apply (Term.UOp UserOp.bvnot) (Term.Apply (Term.Apply (Term.UOp UserOp.bvshl) (Term.Apply (Term.UOp UserOp.bvnot) (Term.Apply (Term.UOp1 UserOp1.int_to_bv __eo_lv_nm1_2) (Term.Numeral 0)))) (Term.Apply (Term.UOp1 UserOp1.int_to_bv __eo_lv_nm1_3) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_2)) (Term.Numeral 1)))))) (Term.Apply (Term.UOp1 UserOp1.int_to_bv __eo_lv_nm1_4) __eo_lv_c1_2))) (Term.Boolean true))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.bvule) (Term.Apply (Term.UOp1 UserOp1.int_to_bv __eo_lv_nm1_5) __eo_lv_c1_3)) (Term.Apply (Term.UOp UserOp.bvnot) (Term.Apply (Term.Apply (Term.UOp UserOp.bvshl) (Term.Apply (Term.UOp1 UserOp1.int_to_bv __eo_lv_nm1_6) (Term.Numeral 1))) (Term.Apply (Term.UOp1 UserOp1.int_to_bv __eo_lv_nm1_7) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_3)) (Term.Numeral 1))))))) (Term.Boolean true))), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_nm2_2) (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) __eo_lv_x1_4)) (Term.Numeral 1)))) => (__eo_requires (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_and (__eo_eq nm1 __eo_lv_nm1_2) (__eo_eq nm1 __eo_lv_nm1_3)) (__eo_eq x1 __eo_lv_x1_2)) (__eo_eq nm1 __eo_lv_nm1_4)) (__eo_eq c1 __eo_lv_c1_2)) (__eo_eq nm1 __eo_lv_nm1_5)) (__eo_eq c1 __eo_lv_c1_3)) (__eo_eq nm1 __eo_lv_nm1_6)) (__eo_eq nm1 __eo_lv_nm1_7)) (__eo_eq x1 __eo_lv_x1_3)) (__eo_eq nm2 __eo_lv_nm2_2)) (__eo_eq x1 __eo_lv_x1_4)) (Term.Boolean true) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.bvult) (Term.Apply (Term.UOp1 UserOp1.int_to_bv nm1) c1)) (Term.Apply (Term.UOp1 UserOp1.sign_extend m1) x1))) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.UOp2 UserOp2.extract nm2 nm2) x1)) (Term.Apply (Term.UOp1 UserOp1.int_to_bv (Term.Numeral 1)) (Term.Numeral 1)))))
+  | _, _, _, _, _, _, _, _ => Term.Stuck
+
 def __eo_prog_str_indexof_contains_concat_pre : Term -> Term -> Term -> Term -> Term
   | Term.Stuck , _ , _ , _  => Term.Stuck
   | _ , Term.Stuck , _ , _  => Term.Stuck

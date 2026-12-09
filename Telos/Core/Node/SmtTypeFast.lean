@@ -359,6 +359,17 @@ theorem nullTy_sound (op : UserOp) (r : SmtType) (h : nullTy op = some r) :
   case tuple_unit => cases h; exact termTyG_tuple_unit
   all_goals simp [nullTy] at h
 
+theorem termTy_bvsize (x : Term) :
+    termTy (Term.Apply (Term.UOp UserOp._at_bvsize) x) =
+      native_ite (native_zleq 0 (__eo_to_smt_bv_size (termTy x))) .Int .None := by
+  unfold termTy
+  rw [show __eo_to_smt (Term.Apply (Term.UOp UserOp._at_bvsize) x) =
+      (let n := __eo_to_smt_bv_size (__smtx_typeof (__eo_to_smt x))
+       native_ite (native_zleq 0 n) (SmtTerm._at_purify (SmtTerm.Numeral n)) SmtTerm.None) from rfl]; simp only
+  cases native_zleq 0 (__eo_to_smt_bv_size (__smtx_typeof (__eo_to_smt x))) <;>
+    simp only [native_ite, Bool.false_eq_true, ↓reduceIte, typeof_none]
+  rw [__smtx_typeof.eq_def]; simp only [typeof_numeral]
+
 theorem unTy_sound (op : UserOp) (r : (SmtType → SmtType)) (x1 : Term) (h : unTy op = some r) :
     termTy (Term.Apply (Term.UOp op) x1) = r (termTy x1) := by
   cases op
@@ -397,6 +408,7 @@ theorem unTy_sound (op : UserOp) (r : (SmtType → SmtType)) (x1 : Term) (h : un
   case _at_div_by_zero => cases h; exact termTyG__at_div_by_zero x1
   case ubv_to_int => cases h; exact termTyG_ubv_to_int x1
   case sbv_to_int => cases h; exact termTyG_sbv_to_int x1
+  case _at_bvsize => cases h; exact termTy_bvsize x1
   all_goals simp [unTy] at h
 
 theorem typeof_prep (dd : SmtDatatypeDecl) (d : SmtDatatype) (tail : SmtTerm) :
@@ -753,18 +765,6 @@ theorem termTy_binary (w n : native_Int) :
 
 theorem termTy_stuck : termTy Term.Stuck = .None := by
   unfold termTy; rw [show __eo_to_smt Term.Stuck = SmtTerm.None from rfl, typeof_none]
-
-theorem termTy_bvsize (x : Term) :
-    termTy (Term.Apply (Term.UOp UserOp._at_bvsize) x) =
-      native_ite (native_zleq 0 (__eo_to_smt_bv_size (termTy x))) .Int .None := by
-  unfold termTy
-  rw [show __eo_to_smt (Term.Apply (Term.UOp UserOp._at_bvsize) x) =
-      (let n := __eo_to_smt_bv_size (__smtx_typeof (__eo_to_smt x))
-       native_ite (native_zleq 0 n) (SmtTerm._at_purify (SmtTerm.Numeral n)) SmtTerm.None) from rfl]
-  simp only
-  cases native_zleq 0 (__eo_to_smt_bv_size (__smtx_typeof (__eo_to_smt x))) <;>
-    simp only [native_ite, Bool.false_eq_true, ↓reduceIte, typeof_none]
-  rw [__smtx_typeof.eq_def]; simp only [typeof_numeral]
 
 theorem termTyI_repeat (i x : Term) :
     termTy (Term.Apply (Term.UOp1 UserOp1.repeat i) x) = __smtx_typeof_repeat (__eo_to_smt i) (termTy x) := by
