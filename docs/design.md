@@ -1,9 +1,14 @@
-# Design: a verified SMT rewriter
+# Design
 
-telos is a port of cvc5's rewriter to Lean 4, with a proof that every rewrite
-preserves equivalence. Each rewrite step is an instance of a CPC proof rule,
-checked by Logos's verified rule programs. This document describes the
-architecture and the plan. `solver-plan.md` holds the earlier, broader plan for a
+telos is a port of cvc5's rewriter, preprocessor and theory engine to Lean 4,
+for the single-query scripts of cvc5's safe mode (README, "Scope"). Four
+theorems state its guarantees: `solve_unsat_correct`, `solve_sat_correct`,
+`rewrite_correct` and `preprocess_correct`. Each rewrite step is an instance of
+a CPC proof rule, checked by Logos's verified rule programs. This document
+began as the design of the rewriter, and its sections on the rewriter are the
+most detailed. The theory engine is in `theory-engine-plan.md`, the
+preprocessor in `preprocessor-plan.md`, and `cvc5-map.md` says where each of
+cvc5's files is ported. `solver-plan.md` holds the earlier, broader plan for a
 full solver; its notes on Logos still apply.
 
 ## Goals
@@ -25,8 +30,9 @@ Non-goals for now: matching cvc5's speed, and termination proofs (fuel is used).
 
 ## Scope: cvc5's safe mode
 
-telos ports only what cvc5 supports in safe mode (`--safe-mode=safe`,
-`SetDefaults::setDefaultsPre` and `IllegalChecker` in cvc5). Out of scope, so
+telos ports only what cvc5 supports in safe mode, and only single-query
+scripts (README, "Scope"). Safe mode is cvc5's `--safe-mode=safe`
+(`SetDefaults::setDefaultsPre` and `IllegalChecker` in cvc5). Out of scope, so
 not to be ported:
 
 - the theories safe mode disables: floating-point, bags, separation logic,
@@ -54,12 +60,10 @@ is `--no-var-ent-eq-elim-quant`, which the fuzzer passes (`--safe-mode=safe`
 itself rejects the expert options the fuzzer needs, such as
 `--print-arith-lit-token`).
 
-The arithmetic normal form is the one of cvc5 PR #13170 (division has real
-arguments, `to_real` removed from the monomials of sums), not cvc5 `main`'s.
-telos also assumes cvc5 PR #13167 is merged as written: its string rewrites
-(proven by the rules of Logos `newRules-1115`), and `IDOF_NORM_PREFIX` moved
-to the extended rewriter, so that differences from cvc5 `main` on it are
-expected.
+The arithmetic normal form and the string rewrites are those of the pinned
+cvc5 (`cvc5.toml`), which includes PRs #13170 (division has real arguments,
+`to_real` removed from the monomials of sums) and #13167 (string rewrites, and
+`IDOF_NORM_PREFIX` moved to the extended rewriter).
 
 ## Architecture
 
@@ -83,12 +87,11 @@ cannot make telos unsound.
 
 The code is in Lake libraries by layer (`lakefile.toml`): `TelosCore`
 (`Telos/Core/`: nodes, their semantics, certified steps, proof output),
-`TelosRewriter` (`Telos/Rewriter/`: rule database, strategies, driver) and
+`TelosRewriter` (`Telos/Rewriter/`: rule database, strategies, driver),
+`TelosPreprocess` (`Telos/Preprocess/`), `TelosSolver` (`Telos/Solver/`) and
 `TelosFrontend` (`Telos/Frontend/`). Each imports only the ones before it, and
-the proofs (`verification/TelosProofs/Core/`, `…/Rewriter/`) follow the same
-split; `scripts/check/hygiene.sh` checks both. The preprocessor
-(`preprocessor-plan.md`) is to be `Telos/Preprocess/`, using Core and the
-rewriter.
+the proofs (`verification/TelosProofs/`) follow the same split;
+`scripts/check/hygiene.sh` checks both.
 
 ### `Node` (`Telos/Core/Node/`)
 
@@ -125,8 +128,8 @@ node id, so ported code that creates fresh variables must choose fresh names.
 
 `Node` is a plain tree with structural equality, not hash-consed through a
 `NodeManager`. Hash-consing would tie every theorem to invariants of a global
-table. Speed will come from a cached hash, physical sharing (`ShareCommon`) and a
-rewrite cache keyed on the node. A table-backed `NodeManager` can be added
+table. Speed comes instead from a hash each node keeps (computed when it is
+built), the reader sharing equal nodes, and a rewrite cache. A table-backed `NodeManager` can be added
 underneath later without changing the specification.
 
 Equality is structural (`Telos/Core/Node/DecEq.lean`, written by hand because Lean
@@ -251,21 +254,23 @@ over those definitions as the fields of the class `LogosFacts`
 `lake -d verification build TelosFull` imports Logos's proofs, proves the
 instance field by field from the Logos theorem each restates (so the
 restatements cannot drift from the pinned Logos), and derives the unconditional
-`Telos.rewrite_correct`. Run it after changing the Logos pin.
+`Telos.rewrite_correct`. Run `scripts/fetch-logos-build.sh` first, or the build
+rebuilds Logos's proofs (hours); CI does both.
 
 The cost is speed. Every step translates to `Eo.Term` and runs a Logos program.
-That is acceptable to start. Later, generated lemmas of the form "for
-non-stuck arguments, the program returns the instantiated template" (the shape
-Logos's own `prog_eq_of_nonstuck` lemmas take, proved by `cases <;> rfl`) can
-replace the run-time check for hot rules.
+Template rules (`Telos/Core/Template/`, generated by
+`scripts/gen/templates.py`: "for non-stuck arguments, the program returns the
+instantiated template", proved as Logos's own `prog_eq_of_nonstuck` lemmas are)
+are taken without running the checker; see *Performance*.
 
 ### Rule database (`Telos/Rewriter/Rules/`, generated)
 
 For each rewrite rule, the database holds what is needed to *find* an
 application. That is the rule's `CRule` constructor, its `:args` variables, the
-pattern of its left-hand side, and its premise templates. It does not hold the
-right-hand side, which Logos's program computes, including list operations such
-as `eo::list_singleton_elim`.
+pattern of its left-hand side, its premise templates, and, where the rule has
+one, its right-hand side (`RuleSpec.rhs`), which is compared with the fact
+Logos proves. For the other rules the right-hand side is read back from
+Logos's program (list operations such as `eo::list_singleton_elim`).
 
 It is generated from `install/defs/Cpc.cached.eo` in the pinned Logos checkout,
 the same file Logos compiled. So bumping the Logos revision and regenerating
@@ -313,13 +318,14 @@ knowledge. Each is a port of the control flow of a cvc5 theory rewriter
 - orientation and ordering, through a term order.
 
 **Term order.** cvc5 orders by node id, which depends on creation order and is
-not reproducible outside one cvc5 run. telos uses a fixed total order on `Node`
-(`Telos/Core/Node/Order.lean`). Its first version is structural: kind, then
-operator, then children lexicographically. It is used wherever cvc5 compares
-ids: orienting equalities, sorting the children of commutative operators
-(`aci_norm`), and choosing between symmetric rewrites. telos's normal forms will
-therefore differ from cvc5's up to this order. Fuzzing compares them modulo it
-(below).
+not reproducible outside one cvc5 run. telos approximates cvc5's node ids by
+`NodeOrder` (`Telos/Core/Node/NodeOrder.lean`: declaration order, then first
+occurrence in the input), falling back to the structural order `Node.lt`
+(`Telos/Core/Node/Order.lean`) for terms created later. It is used wherever cvc5
+compares ids: orienting equalities, sorting the children of commutative
+operators (`aci_norm`), and choosing between symmetric rewrites. Where the
+approximation differs from cvc5's ids, so do the normal forms; fuzzing
+compares them modulo the order (below).
 
 Strategies are untrusted, so they can follow the C++ line by line with no proof
 work. Porting a theory rewriter is pure programming.
@@ -331,24 +337,24 @@ work. Porting a theory rewriter is pure programming.
 - `theoryOf`: cvc5's type-based `Theory::theoryOf`. Variables go to the theory of
   their type, `EQUAL` to the theory of its arguments' type, anything else to the
   theory of its kind. `theoryRewriter` (`Telos/Rewriter/Rewrite.lean`) maps each theory
-  to its rewriter: `THEORY_BOOL` to the port of `TheoryBoolRewriter`
-  (`Telos/Rewriter/Theory/Bool.lean`), the others to the identity so far.
+  to the port of its cvc5 rewriter (`Telos/Rewriter/Theory/`).
 - `rewriteWith`: cvc5's `Rewriter::rewriteTo`, returning a certified rewrite
   (`Rw n`). Pre-rewrite until done and in the
   same theory, rewrite the children, post-rewrite. `REWRITE_AGAIN` post-rewrites
   again, while `REWRITE_AGAIN_FULL` or a change of theory rewrites the result from
   the start. It takes fuel and returns its input when the fuel runs out, which
   is sound because the identity is an equivalence. Fuel bounds recursion depth,
-  not work. There is no rewrite cache yet.
+  not work. Results are cached (`Cache`), and the solver keeps the cache for
+  the whole run (`RwCache`), as cvc5 does.
 - Children are rewritten only when each is well typed, a runtime check
   (`decide c.WellTyped`) that stands in for a proof that the children of a
   well-typed node are well typed. Under a quantifier only the body is rewritten.
 
 ### Front end (`Telos/Frontend/Simplify.lean`, `Main.lean`)
 
-`telos FILE` reads an SMT-LIB script of declarations (`declare-const`,
-`declare-fun`, `declare-sort`) and `(simplify t)` commands, and prints the
-rewrite of each `t`. Terms are read into nodes directly
+`telos FILE` runs an SMT-LIB script's commands in order and prints what cvc5
+prints (`Telos/Frontend/Run.lean`); `(simplify t)`, which prints the rewrite of
+`t`, is one of them (`Simplify.lean`). Terms are read into nodes directly
 (`Telos/Frontend/Elab.lean`), as Logos's own parser reads them: its table of
 CPC's symbols, with their arities and overloads, is generated from Logos's
 (`scripts/gen/smt-ops.py`), each symbol paired with the kind whose CPC shape
@@ -372,7 +378,7 @@ files given.
 With `--proof` (or `--proof-dir DIR`), each result comes with a CPC proof of
 `(= t result)`. `Proof.emitProof` flattens the certificate into one list of
 steps: each step's command list as is, `trans` between consecutive steps, and
-`cong` (`nary_cong` for `and`/`or`) below an operator, with `refl` for the
+`cong` (`nary_cong` for the `:right-assoc-nil` operators) below an operator, with `refl` for the
 children that do not change. The list is run through Logos's checker from the
 empty state and must prove `(= t result)`, so telos only prints proofs Logos
 accepts. `Eunoia.print` prints terms by inverting the operator table of Logos's
@@ -420,8 +426,12 @@ theorem Telos.rewrite_correct (t : Node) (h : t.WellTyped) : t.Equiv (rewrite t)
   result is certified, so this is an instance of `Certified.equiv`.
 - `Rewriter.lean`: `Telos.rewrite_correct_of_logos`, the theorem given
   `LogosFacts`.
+- `Preprocess/Preprocess.lean`: `preprocess_correct_of_logos`.
+- `Solver/Correct.lean`: `solve_unsat`, `solve_sat` (with `Solver/Prop/`,
+  `Solver/Theory/`, `Frontend.lean`).
 - `Axioms.lean`: the axiom audit (`TRUSTED.md`).
-- `TelosFull/Main.lean` (`lake build TelosFull`, not a default target): proves
+- `TelosFull/Main.lean` (`lake -d verification build TelosFull`, after
+  `scripts/fetch-logos-build.sh`; not a default target): proves
   the `LogosFacts` instance from Logos's theorems, and so `Telos.rewrite_correct`,
   and audits its axioms. `TelosFull/ChildArgs.lean` proves the fields about the
   arguments of well-typed applications, from Logos's type preservation and
@@ -474,9 +484,9 @@ What needs care:
 
 1. **Symbol mapping.** The extractor maps Eunoia symbols to telos `Kind`s (or to
    the `Eo.Term` constructors eoc emits). This is the same table as
-   `Kind.eoShape`, read in the other direction. To avoid keeping two copies, the
-   extractor reads the symbol names from a single table that `Telos/Core/Node/ToEo.lean`
-   also uses (generated, or checked by a test).
+   `Kind.eoShape`, read in the other direction. The extractor keeps its own copy
+   (`KINDS` in `scripts/gen/rules.py`), kept in line with `Kind.eoShape` by hand;
+   the rule self-test catches mismatches.
 2. **Patterns on `Node` or on `Eo.Term`.** Matching on `Eo.Term` is closest to
    the source: patterns are the conclusion's left-hand side as written, and
    right-assoc-nil lists are already in Eunoia's encoding. Matching on `Node`
@@ -513,6 +523,12 @@ tested:
 
 ## Roadmap
 
+Each item records the state when it was written: its counts and rates are of
+that time. For the current state, run the tools: `scripts/gen/rules.py`
+(456 rules, 442 with a right-hand side, as of 2026-12-09) and
+`scripts/testbed.py report` (1495 of 1667 solved in the test bed's record
+of 2026-12-06).
+
 **End goal: no Logos at run time** (set 2026-11-22). telos is an
 independent implementation: while it rewrites, preprocesses and solves, it
 never translates nodes to Logos terms, nor runs Logos's checker or its Eunoia
@@ -536,7 +552,7 @@ The uses at run time now, to replace:
    `__eo_prog_arith_poly_norm_rel`: see `relShapeOk` below);
 3. the solver's certificates: the CPC proofs of lemmas and facts run by
    `EqProof.check` (`EqProof.valid`: datatypes, sets, strings, with
-   `StringsCore` reading each rule's conclusion back from Logos), to be
+   `Strings.InferProofCons` reading each rule's conclusion back from Logos), to be
    replaced by native rules proven sound;
 4. typing: `Node.smtType` for the kinds `Node.fastTy` (each node's type, kept
    when it is built) does not cover yet, and the nil terminators that
@@ -563,18 +579,16 @@ The uses at run time now, to replace:
      `U` terms over `u`, `v`, `w`, `f` and `distinct` over `U`, Booleans and
      integers): 78.9% identical to cvc5, all others identical up to the
      orientation of equalities (cvc5 orients by node id), no semantic
-     disagreements. Ethos accepts all proofs (`check/proofs.py --uf`).
+     disagreements. Ethos accepts all proofs (`scripts/check/proofs.py --fuzz N --uf`).
    - Deviations: equalities are oriented by telos's term order; the children of
      a `distinct` with more than 10 children are not rewritten (see `typedList`).
-   - Open: equality rewriting of the theories not ported yet (strings, bit-vectors,
-     arrays, sets), which cvc5 does in their own rewriters.
 5. **Front end and fuzzing.** The `telos` executable reads SMT-LIB scripts of
-   `(simplify t)` queries through Logos's parser (`Telos/Frontend/Simplify.lean`).
+   `(simplify t)` queries, read directly (`Telos/Frontend/Elab.lean`).
    `telos-fuzz` (random Boolean terms over three Booleans and two integer
    equalities) and `scripts/fuzz/fuzz.py` compare with cvc5's `(simplify t)`. On 6000
    terms of depth 4: about 94% identical to cvc5, every other result identical up
    to (or caused by) the orientation of equalities, and no semantic
-   disagreements. To do: `define-fun`, and fuzzing in CI.
+   disagreements. To do: fuzzing in CI.
    - The reference is a recent build of cvc5 (the rates in this document are
      against `bab27e4f17`, 2026-10-06, and, where they say so, against the
      branch of cvc5 PR #13167, `f155e68cee`, which fills the proof holes of
@@ -630,13 +644,13 @@ The uses at run time now, to replace:
      order, where cvc5 uses node ids, which also decides the leading term of a
      normalized inequality. cvc5 also removes `to_real` from one side of `/`,
      as in `(/ (to_real x) r)` to `(/ x r)`, a mixed division Logos rejects.
-   - To do: the extended operators (`int.log2`, `iand`, transcendentals;
-     `int.pow2`, `int.log2` and `int.ispow2` have kinds, for the premises of
-     bit-vector rules, but are not rewritten).
+   - Out of scope (safe mode): `iand`, `int.pow2`, `int.log2`, transcendentals.
+     `int.pow2`, `int.log2` and `int.ispow2` have kinds only for the premises of
+     bit-vector rules.
    - **Bit-vectors.** Kinds for all of cvc5's bit-vector operators,
      `int_to_bv`, `ubv_to_int` and `sbv_to_int`. The n-ary ones (`concat`,
      `bvand`, `bvor`, `bvxor`, `bvadd`, `bvmul`) have a typed nil, and their
-     congruence is proved (`bv_nary_args`, `typedNil_congr_bv`: equivalent
+     congruence is proved (`bv_nary_args`, `typedNil_congr`: equivalent
      bit-vector terms have the same Eunoia type, by Logos's
      `eo_typeof_eq_of_smt_type_eq`). The rule table has 141 of the 145
      bit-vector and conversion rules (233 rules in all). `Telos/Rewriter/Theory/BV.lean`
@@ -673,7 +687,7 @@ The uses at run time now, to replace:
      `concat` among the (id-ordered) children. (Before Logos had `bv-ite-const-cond`, a
      constant-condition `bvite` was left as it was, and only 50.1% were
      identical.) Ethos accepts all
-     proofs (`check/proofs.py --bv`, depths 3 and 4).
+     proofs (`scripts/check/proofs.py --fuzz N --bv`, depths 3 and 4).
    - Deviations: cvc5 orders the children of `bvand`, `bvor`, `bvxor` and
      `bvmul`, and the terms of a combined sum, by node id; telos uses its term
      order, which accounts for most of the remaining differences. A bitwise
@@ -694,8 +708,7 @@ The uses at run time now, to replace:
      2.36s after `childrenTypedOfParent` for the non-indexed bit-vector kinds.
      Outputs are unchanged throughout. The rest is spread out: checker runs,
      comparisons and read-backs about 35%, RARE matching 18%.
-   - cvc5 bug found while porting: `RewriteRule<NegMult>::applies` never holds
-     (`cvc5-negmult-bug.md`).
+   - cvc5 bug found while porting: `RewriteRule<NegMult>::applies` never holds.
 7. **Arrays.** `TheoryArraysRewriter` is ported (`Telos/Rewriter/Theory/Arrays.lean`,
    `test/rewriter/arrays.smt2`) for `select`, `store` and array equalities,
    with the six RARE rules for arrays (`array-read-over-write`,
@@ -715,12 +728,10 @@ The uses at run time now, to replace:
      `(Array Int Int)` constants, with indices `x`, `y`, `0`, `1`, `2` and
      `(+ x 1)`): 69.0% identical to cvc5, all others identical up to the
      orientation of equalities, no semantic disagreements. Ethos accepts all
-     proofs (`check/proofs.py --arrays`).
+     proofs (`scripts/check/proofs.py --fuzz N --arrays`).
    - Not ported: constant arrays (`store_all`, which has no counterpart in
      Logos), `eqrange`, an index equality that rewrites to `true` for distinct
-     indices, and child typing for `select` and `store` (`Op.childrenTypedOfParent`:
-     its proof needs well-formedness of array types, so the driver checks the
-     children at run time).
+     indices.
    - **Mixed theories** (`scripts/fuzz/fuzz.py --mixed`, 3000 terms of depth 3):
      atoms that mix theories (arrays from bit-vectors to integers and over an
      uninterpreted sort, `ite` with branches of each theory, UF applied to
@@ -917,7 +928,7 @@ The uses at run time now, to replace:
      depth 4 (seed 2): 63.6%, 92.1% and 96.6%. Of the 47 other terms at depth
      3, 45 are `IDOF_NORM_PREFIX`, still in cvc5's rewriter at this commit, one
      is a duplicate disjunct that cvc5 keeps, and one is the inclusion gap
-     above. Ethos accepts all proofs (`check/proofs.py --fuzz 1000 --strings`,
+     above. Ethos accepts all proofs (`scripts/check/proofs.py --fuzz 1000 --strings`,
      and 400 at depth 4).
    - Next: `CTN_LEN_INEQ` by contradiction as cvc5 proves it (now possible;
      the results are already the same). `CTN_NCONST_CTN_CONCAT`
@@ -929,11 +940,10 @@ The uses at run time now, to replace:
 9. **Performance.** ~~Rewrite cache~~ (done: `Cache` in
    `Telos/Rewriter/Rewriter.lean`, for one call of `rewriteWith`, as cvc5 caches
    `rewriteTo`; children are rewritten in order and assembled by
-   `Rw.congrList`). Sharing, cached hashes; a proof that children
-   of well-typed nodes are well typed (removing the runtime check); generated
-   program-equals-template lemmas for hot rules; normalizers (first
-   `arith_poly_norm`) proven to produce steps the checker accepts, so that
-   their steps need no run-time check.
+   `Rw.congrList`; the solver keeps it for the whole run, `RwCache`). Also
+   done, below: sharing and cached hashes, the proof that children of
+   well-typed nodes are well typed, generated template rules, and normalizers
+   (first `arith_poly_norm`) proven to produce steps the checker accepts.
    - Static steps share one interface, `StaticProc` (`Telos/Core/Step/Static.lean`,
      `Certified.static`, `TelosProofs/Core/Step/Static.lean`); `docs/theory-rewriters.md`
      says how to add one.
@@ -961,15 +971,16 @@ The uses at run time now, to replace:
      checker runs removed. Versus cvc5 on the same 3000-query script: telos
      1.15s, cvc5 0.30s (Booleans: 0.42s, 0.14s). Now the largest costs are
      translations and type queries (`types` 15%, checker read back and compare
-     15%) rather than checking. To do: prove the typing side conditions
-     statically, cache types and translations, template lemmas for RARE rules.
+     15%) rather than checking. To do (at the time; types are now
+     computed natively, `smtTypeF`, and template rules are generated): prove
+     the typing side conditions statically, cache translations.
    - Congruence without type checks: under the built-in Boolean, equality and
      arithmetic operators (`Op.childrenTypedOfParent`), the driver no longer
      checks at run time that the children are well typed. `Certified.congr` and
      `congrArg` accept that condition instead, and `Certified.equiv` derives
      the children's typing from the parent's
-     (`TelosProofs/Core/ChildTyping.lean`, `children_wellTyped`). Other operators
-     (`APPLY_UF`, `extract`) keep the check. Strategies' type queries (`isInt`,
+     (`TelosProofs/Core/ChildTyping.lean`, `children_wellTyped`). (Since extended: `Op.childrenTypedOfParent`,
+     `Telos/Core/Step/Tri.lean`, now covers every kind but binders.) Strategies' type queries (`isInt`,
      `theoryOf`) use `Node.typeHint`, a structural type that falls back to
      Logos's type checker; nothing proved depends on it. Arithmetic benchmark:
      0.89s to 0.76s; Booleans 0.27s to 0.22s. Remaining: checking the
@@ -998,8 +1009,8 @@ The uses at run time now, to replace:
      unchanged), the solver's `isBool`, `isRealTerm` and `isIntTerm`, the
      model's typed nils, and `typeHint`'s fallback (`getTypeF`). `big_lia`
      (2,500 assertions): static side conditions 12.5ms to 3.6ms, the rewrite
-     pass 316ms to 280ms, about 7% end to end. To do: more kinds in `kindTy`
-     (`APPLY_UF`, purification skolems, arrays, bit-vectors, strings).
+     pass 316ms to 280ms, about 7% end to end. `kindTy` has since been extended to
+     bit-vectors, strings, sets, arrays, tuples and skolems (`@purify`).
    - `aci_norm` on conjunctions, disjunctions and concatenations of strings
      (`StaticProc.aci`, `aciConcat`, `Telos/Core/Theory/Booleans/AciNorm.lean`), and
      `str-len-concat-rec` (`lenConcat`): the side condition compares the
@@ -1018,7 +1029,7 @@ The uses at run time now, to replace:
      `$str_re_includes` with a cache of the pairs decided; Logos's search is
      exponential. Only the flattening and the leaves run Logos's programs. The
      intersection conflicts of strings end with this rewrite, which their CPC
-     proof leaves to the rewriter (`StringsCore.proveFrom`), so it is not run by
+     proof leaves to the rewriter (`Strings.InferProofCons.proveFrom`), so it is not run by
      Logos (`regexp_inclusion`, whose proof Logos does not check in 600s, 0.0s;
      `re-inter-stack-ovf` 1.0s, `bug615` 8s).
    - Template rules: a RARE rule whose program builds `(= lhs rhs)` from its
@@ -1111,10 +1122,9 @@ The uses at run time now, to replace:
        (`Const.hashFull`; small ones as before).
      In the time-outs these were up to 50% (`dist-big`), 75%
      (`issue5471-aext`) and 25% (`mix-simp`) of the time; they remain
-     time-outs. Not done: the front end reads a `let`-shared term as a tree
-     (`nameConsts`, `Node.ofEo`: `ss-combine-large-substr`), which needs a
-     cache by identity (unsafe, trusted); `LearnPlan.itemOk` searches a
-     connective's children (verified).
+     time-outs. Not done: `LearnPlan.itemOk` searches a connective's children
+     (verified). (The front end now reads each `let` binding once,
+     `Elab.lean`, and `ss-combine-large-substr` is solved.)
    - Memory of lazy certificates: a proof thunk keeps what it captures for the
      rest of the run, and a captured structure that then changes becomes a
      copy of it. A strings lemma's proof captured the whole equality engine
@@ -1126,8 +1136,8 @@ The uses at run time now, to replace:
      (`lemmaOfStringsFrom`). Proving the facts then too was tried: 30s on
      `bug615` (0.14s). A nonlinear lemma's proof keeps the comparison
      literals of its terms only, not the whole map. On the strings time-outs:
-     `fmf001` 5.4GB at 15s to 0.5GB at 30s, others halved; still out of memory:
-     `replaceall-replace`, and the front end's `ss-combine-large-substr`.
+     `fmf001` 5.4GB at 15s to 0.5GB at 30s, others halved (`replaceall-replace` and
+     `ss-combine-large-substr` are now solved).
    - `rewriteClause` (a literal of a lemma as the theory stated it, and its
      rewrite) checked its certificate when made, running Logos on both
      rewrites for each such clause, which most refutations do not use: it is
@@ -1262,7 +1272,7 @@ The uses at run time now, to replace:
       orientation of equalities, 60.9% also up to the order of commutative
       arguments, no semantic disagreements. Most of the other differences are
       the order of set arguments, which cvc5 decides by node id, and the holes
-      above. Ethos accepts all proofs (`check/proofs.py --fuzz 500 --sets`).
+      above. Ethos accepts all proofs (`scripts/check/proofs.py --fuzz 500 --sets`).
       The other modes are unchanged.
 
 12. **Datatypes.** Inductive datatypes, parametric datatypes and tuples, as in
@@ -1321,7 +1331,7 @@ The uses at run time now, to replace:
       datatype and an enumeration), against cvc5 main `9d7d9ee04b`: 79.4%
       identical, all others identical up to the orientation of equalities (node
       ids of compound terms), no semantic disagreements. Ethos accepts all
-      proofs (`check/proofs.py --fuzz 500 --datatypes`). The other modes are
+      proofs (`scripts/check/proofs.py --fuzz 500 --datatypes`). The other modes are
       unchanged. With a parametric pair `(Pair Int Color)`, a parametric list
       `(PL Int)` and tuples `(Tuple Int Color)`, `(Tuple Int Int)` added, against
       `~/bin/cvc5` (main `a307c0f79e`), on 1500 terms of depth 2 and 3: 80.7%
@@ -1398,7 +1408,8 @@ The uses at run time now, to replace:
       same name, with the same translation).
     - Deviations: cvc5 gives the quantifiers created by miniscoping fresh
       bound variables; telos, like Logos, identifies bound variables by name and
-      type, so it keeps them. Instantiation patterns are dropped.
+      type, so it keeps them. Instantiation patterns are kept or dropped as cvc5's
+      steps do (`rewriteForallPats`).
     - Fuzzing (`scripts/fuzz/fuzz.py --quantifiers`), against cvc5 main
       `9d7d9ee04b`: on 1000 terms of depth 2, 86.7% identical, 95.7% up to the
       names of bound variables, 96.8% also up to the orientation of equalities
@@ -1407,16 +1418,21 @@ The uses at run time now, to replace:
       depth 3: 79.2%, 95.0% and 99.5%, 10 differ (cvc5's fresh variables keep
       copies of quantifiers apart that telos identifies). No semantic
       disagreements. `fuzz.py` compares up to the names of
-      bound variables. Ethos accepts all proofs (`check/proofs.py --fuzz 400
+      bound variables. Ethos accepts all proofs (`scripts/check/proofs.py --fuzz 400
       --quantifiers`). The examples match cvc5 up to bound variable names and
       orientation. The other modes are unchanged.
 
 14. **Preprocessing.** A port of cvc5's `ProcessAssertions`, in stages
     (`docs/preprocessor-plan.md`, `Telos/Preprocess/`, `test/preprocess/`). The
     assertion pipeline is the conjunction of the assertions, certified equivalent
-    to the input conjunction (`Telos.preprocess_correct`). Ported: splitting
-    top-level conjunctions (`push_back`), the `rewrite` pass, conflicts;
-    `define-fun`s are macros. Benchmarks in, `-o post-asserts` out
+    to the input conjunction (`Telos.preprocess_correct`). Ported: the passes of
+    `Telos/Preprocess/Passes/` (`rewrite`, `static-rewrite`, `non-clausal-simp`
+    with the circuit propagator, `static-learning`, `theory-preprocess`) and the
+    theories' `ppRewrite`s; `define-fun`s are macros. See
+    `preprocessor-plan.md`.
+15. **The theory engine and SAT solver**, models, and full proofs of `unsat`
+    (`get-proof`): `theory-engine-plan.md`, and `cvc5-map.md` for where each of
+    cvc5's files is ported. Benchmarks in, `-o post-asserts` out
     (`telos --post-asserts`), compared with cvc5 by `scripts/fuzz/pp.py`.
 
 ## Working conventions

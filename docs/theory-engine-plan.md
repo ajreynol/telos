@@ -1,6 +1,6 @@
 # Porting cvc5's theory engine: notes
 
-Status: sketch (2026-11-20). This replaces the solver part of
+Status: in progress; each stage records its own state (begun 2026-11-20). This replaces the solver part of
 [`solver-plan.md`](solver-plan.md), which planned a separate repository. The
 work now happens in telos and reuses its certificates, its rewriter and its
 preprocessor.
@@ -31,12 +31,11 @@ preprocessor.
 - **Which theories use the central EE** (`EqEngineManagerCentral::usesCentralEqualityEngine`):
   builtin, UF, datatypes, sets, strings, arrays and BV (bags, fp and sep are
   off). For quantified logics, the master EE is the central EE.
-- **No SAT solver yet; inputs are conjunctions of literals.** All the literals
-  are asserted at decision level 0, and the theories run `check` to a fixpoint.
-  This reaches only part of the problem, because theory lemmas are often
-  disjunctions: splits, datatype and string case splits, arithmetic branching.
-  See [Replay](#replay-decoupling-the-sat-solver) for how to get past that
-  without writing a SAT solver.
+- **The search is a port of cvc5's MiniSat and justification heuristic**
+  (Stage 6). The first stages took only
+  conjunctions of literals, asserted at decision level 0, and
+  [Replay](#replay-decoupling-the-sat-solver), which feeds the theories a cvc5
+  trace; both remain as tests.
 
 ## Differential testing by events
 
@@ -126,7 +125,8 @@ The patch was checked as follows:
   only way a theory changes global state, and each appends an event.
 - **The log is not on the proof path.** Like proof output, it is post-hoc and
   must not change results; the
-  proof output policy (`README.md`, "The preprocessor") carries over.
+  proof output policy carries over: proofs are built post hoc, and cost
+  nothing when they are off.
 
 ### Comparing
 
@@ -256,7 +256,8 @@ all literals.
 - **`Telos/Solver/Theory/Event.lean`:** the events, printed exactly as cvc5 prints them
   (the `let` printer of `-o post-asserts`), plus `TheoryId`, `InferenceId` (the
   ones used so far) and `Effort`.
-- **`Telos/Solver/Assignment.lean`, a stand-in for the SAT solver:** the values
+- **`Telos/Solver/Assignment.lean`, a stand-in for the SAT solver** (since
+  replaced by MiniSat and `Telos/Solver/Prop/PropEngine.lean`): the values
   of the literals, the queue of propagations, and a conflict when a propagated
   literal is false, which triggers `explain`. On units it behaves like minisat.
   It is also where lemmas will go: a lemma that is a unit is asserted, and on a
@@ -277,7 +278,7 @@ all literals.
   terms and triggers, takes facts, and propagates and reports conflicts from the
   EE's notifications (including merges of constants, such as `true` with
   `false`).
-- **`Telos/Solver/TheoryEngine.lean`:**
+- **`Telos/Solver/Theory/TheoryEngine.lean`:**
   - `theoryOf` (ported from `Theory::theoryOf`, with the default `theoryof-mode`);
   - `preRegister`, `assertToTheory` and the `check` loop;
   - `propagate`, `getExplanation`, `lemma` and `conflict`;
@@ -400,9 +401,10 @@ condition for fidelity, not for soundness:
        orientation of equalities, which is the preprocessor's known
        difference (cvc5 orients by node id). That changes which class becomes
        the representative, and so the order of later events.
-   - Not ported yet: trigger terms and the trigger-term sets of constants (for
-     sharing), interpreted kinds, and backtracking.
-   - UF runs only when it is the only theory (no sharing, quantifier-free).
+   - Not ported yet, at the time (all since done, in Stages 2 and 5): trigger
+     terms and the trigger-term sets of constants (for sharing), interpreted
+     kinds, and backtracking.
+   - UF ran only when it was the only theory (no sharing, quantifier-free).
    - Observed and ported:
      - Two contradictory unit literals give `unsat` after preregistration,
        with no `assert`.
@@ -473,12 +475,10 @@ condition for fidelity, not for soundness:
        and the answer is `unknown`).
      - The subset check of `certifies` is quadratic, which is fine at these
        sizes.
-4. **A second theory in the central EE:** arrays, then datatypes. These bring
-   the first lemmas. The unit ones go through the stand-in; the first lemma
-   that is not a unit ends the run with `unknown`, and also ends the
-   comparison.
-5. **Arithmetic and theory combination,** and with them, replay or the SAT
-   solver.
+4. **A second theory in the central EE (done):** arrays, then datatypes
+   (Stages 5 and 12). These brought the first lemmas.
+5. **Arithmetic and theory combination (done),** and with them, replay and
+   the SAT solver (Stages 6 and 7).
 
 ## Stage 2: backtracking and replay
 
@@ -664,7 +664,8 @@ it is cheap and simple to prove; the rewriter would add nothing.
 
 ### The model
 
-`Telos/Solver/Theory/Model.lean`:
+`Telos/Solver/Theory/ModelValue.lean` (the values), `ModelEval.lean` (the
+evaluator and the check) and `Model.lean` (the builder):
 - **Values** (`MVal`): Booleans, the elements of uninterpreted sorts
   (numbered), and functions, given by tables with a default, curried as in
   Logos.
@@ -754,8 +755,7 @@ uninterpreted sort counts, being "interpreted one").
 - **Soundness is unchanged.** A conflict of the theory, or one whose
   explanation uses an inferred edge (which the verified explanation's checks
   reject), stands only if its certificate checks (see "Certified `unsat`"
-  below). In `solve`, a lemma (a split, say) needs the SAT solver, so the
-  answer is `unknown`. Replay is the main test.
+  below). A lemma (a split, say) goes to the SAT solver (Stage 6).
 
 ### Sharing
 
@@ -1015,7 +1015,7 @@ continues to check the resulting models and refutations.
 
 ### Status
 
-**Milestones 1 and 2 are done.**
+**Milestones 1 to 4 are done; 5 (CaDiCaL) remains.**
 
 - `Telos/Solver/Prop/Minisat/` is the SAT layer, term-free (the hygiene check enforces
   that it imports only itself): MiniSat's types, sort and heap (`Telos/Solver/Prop/Minisat/SolverTypes.lean`),
@@ -1042,8 +1042,8 @@ continues to check the resulting models and refutations.
 - The front end sends anything that is not a conjunction of literals to the SAT
   solver (`--via-sat` forces it, for fuzzing conjunctions too). A `sat` is
   certified by the model check, as before, with the SAT model's values of the
-  Boolean variables. An `unsat` answers `unknown` until milestone 4
-  (`runSat_ne_unsat`, used by `solveScript_unsat`).
+  Boolean variables. An `unsat` is certified by the SAT certificate
+  (milestone 4).
 
 Results, with `scripts/fuzz/solve.py --sat` (cvc5 with
 `--sat-solver=minisat`), on cvc5's preprocessed assertions (`--cvc5-pp`):
@@ -1114,9 +1114,9 @@ these refutations did not need: about 60 conflicts whose explanation goes
 through a literal that the SAT solver got by theory propagation, which
 `explainAll` replaces by its own explanation, so it is not among the clause's
 literals ("a reason is not an assumption"), and a few disequalities with
-several reasons. Next: a CPC proof of the refutation for Ethos (`rw` is printed
-as the rewriter's CPC proof, `Proof.emitChain`, which fails on its semantic
-steps).
+several reasons. The full CPC proof of the refutation (`--dump-proofs`,
+`Telos/Frontend/FullProof.lean`) is checked by Ethos
+(`scripts/check/full-proofs.py`).
 
 **The decision engine (milestone 3) is done** (`Telos/Solver/Decision/JustificationStrategy.lean`):
 a port of cvc5's `JustificationStrategy`, with its assertion lists, justify
@@ -1149,9 +1149,10 @@ terms (`--ite`), where skolem definitions become relevant during the search;
 without their activation, half the benchmarks would differ.
 
 Not yet:
-- decision requests of the theories but the counterexample literals of CEGQI
-  and the ranges of bounded integers (a general `DecisionManager` is not
-  ported: these two are asked in its order, `Prop.getNextDecisionRequest`);
+- a general `DecisionManager`: the decision requests ported are asked in its
+  order (`Prop.getNextDecisionRequest`): the counterexample literals of CEGQI,
+  UF cardinality (`ufCardDecision`), `strings-fmf` (`stringsFmfDecision`), the
+  ranges of bounded integers (`bintDecision`), then arrays (`STRAT_ARRAYS`);
 - the relevance order of the heuristic (`--jh-rlv-order`, off by default);
 - the skolem definitions of lemmas (`ppLemmas` of the theory preprocessor) and
   of the theories' `ppRewrite`s other than term formula removal.
@@ -1171,8 +1172,8 @@ solver (`src/theory/arith/linear/`) with its defaults: the dual simplex only
 (`arithPropagationMode=BOTH_PROP`), the congruence manager (arithmetic's own
 equality engine: `--arith-eq-solver` is an expert option), and for integers
 the Diophantine solver, branch and bound and cuts. Static learning is
-preprocessing, already ported. Nonlinear arithmetic (`nl-ext`) comes later;
-`nl-cov` is off in safe mode.
+preprocessing, already ported. Nonlinear arithmetic (`nl-ext`) is ported in
+part (Stage 11); `nl-cov` is off in safe mode.
 
 The port is faithful, as MiniSat's: the events are compared with cvc5's. The
 core is about 13k lines of C++: `theory_arith_private.cpp` (6k),
@@ -1240,7 +1241,7 @@ core is about 13k lines of C++: `theory_arith_private.cpp` (6k),
    although they are disequal, and the model check answered `unknown`. cvc5's record of the literals given to the theories
    (`markPropagation`) is keyed by the literal; telos also takes the flipped
    equality as given, while the orientation is approximate.
-5. Later: nonlinear arithmetic (`nl-ext`).
+5. Nonlinear arithmetic (`nl-ext`): in part, see Stage 11.
 
 ### Port notes (cvc5's linear solver, `src/theory/arith/linear/`)
 
@@ -1378,8 +1379,8 @@ negation. Nothing there is trusted. `LinCert.check` is proved sound
 (`verification/TelosProofs/Solver/Theory/Arith/Linear/LinCert.lean`, `linCert_sound` and
 `arith_sat` in `.../SatProof.lean`), from the rewriter's correctness and one
 more Logos fact (a real term evaluates to a real, `LogosFacts.eval_real`).
-The CPC proof for Ethos is not done (as for the SAT solver's refutations in
-general).
+The full CPC proof (`Telos/Frontend/FullProof.lean`) prints these as Farkas
+combinations, splits and cuts, checked by Ethos.
 
 Results (`scripts/fuzz/solve.py --theory lra --sat --cvc5-pp`, cvc5 with
 `--decision=internal` then, before the decision engine of Stage 6): the input events agree on all of 300
@@ -1527,7 +1528,7 @@ Changes outside the theory:
   `orientEqs`. A lemma's own nodes are numbered before its rewrite
   (`NodeOrder.withLocal`, created before the nodes the rewrite makes). Fuzzing
   the preprocessor (`fuzz/pp.py`, 200 each, identical to cvc5): uf 176 to 193,
-  mixed 81 to 93, sets 96 to 121, datatypes 156 to 158; `fuzz/solve.py`: dt
+  mixed 81 to 93, sets 96 to 121, datatypes 156 to 158; `scripts/fuzz/solve.py`: dt
   141 to 143, dt `--bool` 77 to 84, the others unchanged.
 - Sets go to the SAT solver (`useSat`), and empty sets print their sort names.
 
@@ -1590,7 +1591,7 @@ preprocessed equalities (the node order of preprocessing). Recorded tests:
 
 - The remaining event differences.
 
-## Stage 9: strings (in progress: stage 1, word equations with lengths)
+## Stage 9: strings (in progress: stages 1 and 4 done, much of 2 and 3)
 
 cvc5's theory of strings (`src/theory/strings/`, about 29k lines with its
 rewriter, of which telos has the rewriter and the preprocessing reductions) in
@@ -1633,8 +1634,9 @@ Stages, each with its fuzz generator, events, models and certificates:
    `STRINGS_UNIT_INJ` (`string_seq_unit_inj`), the reduction of `seq.nth`, and
    disequalities by extensionality (`STRINGS_DEQ_EXTENSIONALITY`, `string_ext`).
    Models: `MVal.qempty`/`qcons`. Not yet: the cardinality of finite element types
-   (`checkCardinality`), and in the model evaluator `seq.nth` out of bounds,
-   `seq.contains`, `seq.indexof` and `seq.replace(_all)`.
+   (`checkCardinality`), and in the model evaluator `seq.contains`,
+   `seq.indexof` and `seq.replace(_all)` (`seq.nth` out of bounds is evaluated:
+   `evalOobSeqNth`).
 
 **Status of stage 1.** Ported (`Telos/Solver/Theory/Strings/TheoryStrings.lean`, the term
 registry and the eager solver; `Telos/Solver/Theory/Strings/PostCheck.lean`, the full-effort check;
@@ -1738,8 +1740,8 @@ orders a sum of lengths), the orientation of some inequalities, a few
 `explain` events; cvc5 times out on 1 (a looping word equation, on which
 telos answers `unknown`). The length-based unification
 `rewriteViaStrEqLenUnifyPrefix` is ported and certified
-(`Telos/Preprocess/Theory/StringsLenUnify.lean`); `rewriteViaStrEqLenUnify` is
-not. cvc5's node ids, as the engine approximates them (`NodeOrder`): each
+(`Telos/Preprocess/Theory/StringsLenUnify.lean`); of `rewriteViaStrEqLenUnify`,
+the split (`SPLIT_EQ`) is ported, not the stripping cases. cvc5's node ids, as the engine approximates them (`NodeOrder`): each
 preprocessing pass sees the nodes the passes before it created
 (`Pipeline.order`); the arithmetic rewriter numbers the nodes of the term it
 rewrites that the order lacks, in their order of occurrence
@@ -1786,8 +1788,9 @@ the equality engine is its own explanation there.
   `STRAT_QUANT_BOUND_INT_SIZE`: `(< r 0)`, `(<= r 0)`, `(<= r 1)`, … for each
   non-constant range `r`, `Quant.bintRegister`, `Prop.bintDecision`), its
   literals preprocessed as `PropEngine::ensureLiteral` does
-  (`Engine.ensureLiteralPP`). Not yet: ranges with bound variables (proxies and
-  `QUANTIFIERS_BINT_MIN_NG`), and `strings-fmf` (`STRAT_STRINGS_SUM_LENGTHS`).
+  (`Engine.ensureLiteralPP`), and `strings-fmf` (`STRAT_STRINGS_SUM_LENGTHS`,
+  `stringsFmfLengthSum`). Not yet: ranges with bound variables (proxies and
+  `QUANTIFIERS_BINT_MIN_NG`).
 - the reductions with skolem functions (`str.to_int`, `str.from_int`,
   `str.replace_all`, `str.replace_re`, `str.replace_re_all`): the skolems
   `@strings_stoi_result` and the others (`SkolemId`), whose applications take
@@ -1819,9 +1822,10 @@ the equality engine is its own explanation there.
   conflicts of memberships by the equality of their unfolding, as cvc5's
   `InferProofCons`.
 
-Not yet: the negative unfolding (`STRINGS_RE_UNFOLD_NEG`, at last call, which
-strings does not have yet: a `sat` answer with a negative membership rests on
-the model check); the length bounds of memberships
+The negative unfolding (`STRINGS_RE_UNFOLD_NEG`) runs at last call
+(`checkNegUnfold`); when a negative membership cannot be reduced, the `sat`
+answer rests on the model check (`negMemUnchecked`). Not yet: the length
+bounds of memberships
 (`stringsEagerLenEntRegexp` is off) and the arithmetic entailment the
 certificate of `STRINGS_ARITH_BOUND_CONFLICT` needs over them.
 
@@ -1838,14 +1842,14 @@ Not yet: the deep chains of skolems of some splits are slow (a benchmark that
 cvc5 solves in a second times out; the terms are trees whose size doubles with
 each skolem, though shared in memory).
 
-## Stage 10: quantifiers (in progress: step 2)
+## Stage 10: quantifiers (in progress: steps 1 to 5)
 
 cvc5's quantifiers engine (`src/theory/quantifiers/`) in the configuration of
 safe mode with full-strict proofs and the central equality engine. Its
 default modules, by `SetDefaults::setDefaultsQuantifiers` and
-`QuantifiersModules::initialize`:
+`QuantifiersModules::initialize` (ported unless noted below):
 
-To port:
+Modules:
 - **conflict-based instantiation** (`QuantConflictFind`, `cbqi-mode=prop-eq`,
   configurable with `--cbqi` and `--no-cbqi`),
   on unless CEGQI is enabled in pure arithmetic or pure bit-vector logic: instances
@@ -1872,7 +1876,8 @@ Not ported: word-level inversion in CEGQI (`cegqi-bv`, off in safe mode),
 pool instantiation (acts only on the non-standard `:pool`); higher-order
 (outside safe mode). Bounded integers and the model engine, which cvc5 builds
 for the logics of strings (`strings-exp`), belong to strings stage 2 (the
-bounded quantifiers of reductions).
+bounded quantifiers of reductions), and apply to user quantifiers with
+`--fmf-bound` (Step 5).
 
 Dynamic datatype splitting (`QuantDSplit`) emits constructor cases for one
 binder at quantifier conflict effort. Its certificate uses
@@ -1923,7 +1928,7 @@ seed 1, 100): 50 the same events as cvc5 (42 with `--clauses`); the rest are
 E-matching (step 2), vacuous quantifiers in `sat` answers, and cvc5 timeouts;
 every `unsat` is certified.
 
-Step 2 (in progress; 2026-11-22): E-matching for UF, `Telos/Solver/Theory/Quantifiers/Ematching/Trigger.lean`
+Step 2 (2026-11-22): E-matching for UF, `Telos/Solver/Theory/Quantifiers/Ematching/Trigger.lean`
 (trigger selection with `trigger-sel=min` and the filtering of instances,
 `literal-match=use`; the match generators' construction), `Telos/Solver/Theory/Quantifiers/Instantiate.lean`
 (the instantiation manager, moved out of `Telos/Solver/Theory/Quantifiers/QuantifiersEngine.lean`),
@@ -1951,8 +1956,8 @@ telos's `--trigger`). Fuzz (`ufq --ieval-off --triggers`, 100 each): seed 1
 71 the same events (77 with `--clauses`), seeds 2 and 3 with `--clauses` 66
 and 68; the rest are `sat` answers of vacuous quantifiers, cvc5 timeouts, and
 the differences above. On cvc5's `regress0/quantifiers`, the failures are
-outside step 2: user patterns (`:pattern`, `:qid` attributes, not parsed),
-arrays, quantified arithmetic (step 3), nonlinear arithmetic. User patterns
+outside step 2 (at the time): user patterns (`:pattern`, `:qid` attributes,
+not parsed then; now read, below), arrays, quantified arithmetic (step 3), nonlinear arithmetic. User patterns
 (`user-pat=trust` by default):
 - the front end reads `(! body :pattern (…) :no-pattern t :qid n)` (and drops
   `:named`) around Logos's parser, which has no attributes: the quantifier is
@@ -2069,7 +2074,9 @@ Steps, each with its fuzz generator, events and certificates:
    database, conflict-based instantiation (UF);
 2. E-matching;
 3. CEGQI for linear arithmetic, then datatypes (done, 2026-11-24);
-4. alpha-equivalence and the remaining preprocessing.
+4. enumerative instantiation;
+5. finite model finding and `--fmf-bound`;
+6. alpha-equivalence and the remaining preprocessing.
 
 ## Stage 11: nonlinear arithmetic (in progress: milestone 1)
 
@@ -2173,10 +2180,11 @@ which cvc5 times out; none differ.
   `unordered_set` order, which telos cannot reproduce (it uses the order of
   their terms); the arithmetic model cache of `getEqualityStatus` after a
   repair (telos uses the linear assignment).
-- The remaining failures of `regress0/nl` are outside the extension: models
-  with division by zero (`(div x 0)`, `(/ x 0)`, `(mod 0 0)`), atoms
-  `(= (to_real x) c)` that the linear solver does not normalize to `x`, the
-  parser, and two timeouts.
+- The remaining failures of `regress0/nl` (test bed record of 2026-12-06) are
+  outside the extension: a parse error (`issue11080`), two runs with
+  `--solve-real-as-int` (not implemented), two models with quantifiers that
+  are not evaluated (`issue8744-int`, `-real`), and a timeout
+  (`very-easy-sat`).
 
 ## Stage 12: arrays
 
@@ -2248,10 +2256,10 @@ strings (their models are not evaluated: `unknown`).
 
 ### Results
 
-The test bed has the 91 array regressions of regress0 to regress2 that use no
-bit-vectors (`scripts/testbed.py`): 71 solved, no wrong answer; the others are
-finite model finding and `--sygus-inst` (options not implemented), CaDiCaL,
-three timeouts, and two models with arrays indexed by datatypes. Events: the
+The test bed has 41 array regressions (`arrays/`, `scripts/testbed.py`), all
+solved in its record of 2026-12-06. (Earlier, with 91 that used no
+bit-vectors: 71 solved; the others were options then not implemented, CaDiCaL,
+timeouts and two models with arrays indexed by datatypes.) Events: the
 six `test/theory-events/sat-*arrays*`/`sat-auflia-*` tests are cvc5's; on the
 array regressions, the differences come from preprocessing and quantifiers,
 from the order of explanations, and from lemmas sent while the equality
@@ -2270,8 +2278,9 @@ engine's operation.
 
    It is fidelity here that makes conflicts "exact" rather than "same literals".
    Test it in replay on QF_UF conjunctions.
-2. **UF** (`theory_uf.cpp`, about 740 lines). It is mostly the EE. Cardinality
-   and higher order are disabled by safe mode.
+2. **UF** (`theory_uf.cpp`, about 740 lines). It is mostly the EE. Higher order is
+   disabled by safe mode; cardinality is on with `--finite-model-find` (Stage 10,
+   Step 5), ported in small part.
 3. **The theory engine skeleton:**
    - `TheoryEngine` dispatch (`assertToTheory`, `check` order by theory id);
    - `TheoryInferenceManager` (about 600 lines);
@@ -2295,7 +2304,7 @@ engine's operation.
       (QF_UF, in `scripts/fuzz/solve.py`).
 - [x] `Telos/Solver/Theory/Event.lean`: the event type and its printer. The parser of
       cvc5's traces is in `scripts/fuzz/solve.py`.
-- [x] `Telos/Solver/Theory/Uf/EqualityEngine.lean`: the EE port (backtracking still to do).
+- [x] `Telos/Solver/Theory/Uf/EqualityEngine.lean`: the EE port, with backtracking.
 - [x] `scripts/fuzz/solve.py`: run both sides and compare by rounds, with
       "exact" and "same literals" agreement.
 - [x] CI: a small corpus of recorded cvc5 traces, replayed by telos and compared,

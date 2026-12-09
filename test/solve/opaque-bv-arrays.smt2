@@ -1,7 +1,6 @@
-; bit-vectors and arrays have no solver: their atoms are opaque to the SAT
-; solver, with Boolean structure around them (no longer sent to the engine
-; alone, which took only conjunctions of literals). A refutation that needs
-; no bit-vector or array reasoning is `unsat`; else the answer is `unknown`.
+; bit-vector and array atoms with Boolean structure around them go to the SAT
+; solver (not to the engine alone, which takes only conjunctions of literals).
+; (Written when the two theories had no solver; both have one now.)
 (set-logic ALL)
 (declare-const p Bool)
 (declare-const q Bool)

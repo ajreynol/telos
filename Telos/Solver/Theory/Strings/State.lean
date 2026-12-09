@@ -180,8 +180,8 @@ structure State where
   a `sat` answer is not justified. -/
   incomplete : Bool := false
   /-- The last full-effort check left a negative membership unprocessed
-  (`STRINGS_RE_UNFOLD_NEG`, at last call, is not ported): a `sat` answer rests
-  on the model check. -/
+  (one that `checkNegUnfold`, `STRINGS_RE_UNFOLD_NEG` at last call, could not
+  reduce): a `sat` answer rests on the model check. -/
   negMemUnchecked : Bool := false
   /-- `ExtfSolver::d_hasExtf`: the last evaluation left an extended term. -/
   hasExtf : Bool := false

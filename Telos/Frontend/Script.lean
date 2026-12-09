@@ -22,12 +22,15 @@ read (`items`) are collected with the declarations as the reader's inputs.
 parser and checks that the two agree; telos itself does not link that parser.
 
 Supported commands: `declare-const`, `declare-fun`, `declare-sort`,
-`declare-datatypes` and `declare-datatype`, `define-fun`, `simplify`, `assert`,
-`check-sat` and `set-logic`; of `set-option`, only `:decision`; `set-info`
-and `exit` are ignored.
-Scripts of `simplify` queries have no assertions; a benchmark for the
-preprocessor has assertions and one `check-sat` after them (incremental scripts
-are not supported).
+`define-sort`, `declare-datatypes` and `declare-datatype`, `define-fun`,
+`simplify`, `assert`, `check-sat`, `set-logic` and `set-option` (cvc5's options,
+with safe mode's rules: `Cvc5Options.lean`). After the `check-sat`, `get-model`,
+`get-value`, `get-proof`, `echo` and `get-info` are also supported (`Run.lean`).
+`set-info` and `exit` are ignored.
+Scripts of `simplify` queries have no assertions. Otherwise a script has one
+query: its assertions, then `check-sat`. Incremental scripts are not supported
+(no assertion after a `check-sat`, no `push`, `pop`, `check-sat-assuming` or
+`reset`).
 Bit-vector numerals `(_ bvN w)` are read as `#b…` literals (`bvNumerals`).
 A `define-fun` is a macro, as Eunoia's `define`: its uses are expanded when the
 script is read, and it is not recorded.

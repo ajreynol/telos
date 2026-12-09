@@ -3,6 +3,8 @@
 A **verified SMT solver in progress**, written in Lean 4: a port of
 [cvc5](https://github.com/cvc5/cvc5)'s rewriter, preprocessing passes and
 theory engine (with its SAT solver) in which every answer is machine-checked.
+It covers the single-query scripts that cvc5 accepts in its safe mode (see
+*Scope*).
 Four theorems, checked by Lean's kernel, state what telos guarantees:
 
 - **`unsat` is correct**: the input assertions have no model (`Telos.solve_unsat_correct`);
@@ -26,6 +28,39 @@ Logos's, and Lean ([`TRUSTED.md`](TRUSTED.md)); parsing and printing are not
 verified. See [`verification/README.md`](verification/README.md) for the
 precise statements, how answers are certified, and what the theorems do and
 do not cover.
+
+## Scope
+
+telos covers what cvc5 accepts in its **safe mode** (`--safe-mode=safe`), and
+only **single-query scripts**. Outside that scope it gives an error, not an
+answer.
+
+- **Safe mode** is the fragment in which cvc5 has full proof and model
+  support. It covers:
+  - Booleans, uninterpreted functions and sorts;
+  - integer and real arithmetic, linear and nonlinear (no transcendentals);
+  - bit-vectors and arrays;
+  - inductive datatypes and tuples;
+  - strings and sequences;
+  - finite sets, without `set.card` or relations;
+  - quantifiers.
+
+  Safe mode excludes floating point, finite fields, bags, separation logic,
+  codatatypes, higher-order terms and the other theories cvc5's safe mode
+  rejects. telos does not model them. Options follow safe mode's rules too,
+  on the pinned cvc5's option table (`Telos/Frontend/Cvc5Options.lean`): no
+  expert options, at most one regular option, and none lacking proof support.
+  An option telos does not implement is an error.
+- **A single query**: the declarations and assertions, then `check-sat`.
+  There are no assertions after a `check-sat`, and no `push`/`pop`,
+  `check-sat-assuming` or `reset`. Other queries (`get-unsat-core`,
+  `get-abduct`, `get-interpolant`, `get-qe`, SyGuS) are not supported. After
+  the `check-sat`, telos answers the model and proof commands (*Usage*).
+
+Within this scope, telos aims to answer what cvc5 answers, by the same
+reasoning. [`cvc5.toml`](cvc5.toml) pins the cvc5 commit it follows (see
+[cvc5](#cvc5)). Its yardstick is the safe-mode, single-query part of cvc5's
+regressions (the test bed, [`test/README.md`](test/README.md)).
 
 ## The name
 
@@ -89,8 +124,8 @@ updaters, bit-vector overflow predicates). See
 **The theory engine (in progress).** `--solve` runs preprocessing, then a port
 of cvc5's theory engine (`Telos/Solver/`) with its MiniSat and justification
 heuristic. Ported so far: the equality engine, UF, datatypes, arrays, linear
-arithmetic (simplex, branch and bound, the Diophantine solver; not yet with other
-theories) and, in part, cvc5's nonlinear extension, sets, strings and
+arithmetic (simplex, branch and bound, the Diophantine solver), theory
+combination (cvc5's care graph: UF and datatypes with arithmetic) and, in part, cvc5's nonlinear extension, sets, strings and
 quantifiers. The BV solver bit-blasts word equality and signed and unsigned less-than
 with Lean Std, sharing one circuit across theory facts and backtracks. The
 circuit handles constants, arithmetic with addition, multiplication, negation
@@ -124,9 +159,9 @@ Every `unknown` of `telos --solve` says why, with a code (`Telos/Solver/Theory/U
 
 Use `--rlimit=N` or `(set-option :rlimit N)` to cap search in SAT iterations
 and theory rounds. In Lean, pass `{ rlimit := N }` as the `Preprocess.UserOptions`
-argument to `Telos.Frontend.solve` or `solveAnswer`. Zero is unlimited. Telos
-solves one query per script and honors the tighter enabled limit when
-`--rlimit-per` is also set. Preprocessing and certificate checking are outside
+argument to `Telos.Frontend.solve` or `solveAnswer`. Zero is unlimited. With
+`--rlimit-per` as well, telos honors the tighter of the two limits (a script
+has one query; see *Scope*). Preprocessing and certificate checking are outside
 the search budget.
 
 ## Layout
@@ -150,7 +185,8 @@ Two Lake projects, so the solver builds without Mathlib:
   saying what it holds and in what order to read it; `scripts/README.md`
   lists the scripts.
 - `test/`: inputs and expected outputs, by part: `rewriter/`, `preprocess/`,
-  `theory-events/`, `replay/`, `solve/` ([`test/README.md`](test/README.md)).
+  `theory-events/`, `replay/`, `solve/`, with the bundled cvc5 regressions
+  (`regress/`) and the test bed (`testbed/`) ([`test/README.md`](test/README.md)).
 - `verification/` (package `TelosVerification`): the specification and the
   correctness proofs, in the same layers. Requires `Telos`, Logos's
   `LogosVerification` and Mathlib.

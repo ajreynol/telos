@@ -10,7 +10,8 @@ with its `SolverState`, `TermRegistry` and `InferenceManager`, with the central
 equality engine, in the configuration of safe mode: no cardinality
 (`setsCardExp`), no relations (`relsExp`), no universe or complement
 (`setsExp`), no proxy lemmas (`setsProxyLemmas`). The higher-order operators
-(`set.map`, `set.filter`, `set.fold`) and `set.choose` are not ported.
+(`set.map`, `set.filter`, `set.fold`) are not ported; `set.choose` is
+(`SETS_CHOOSE_MEMBER`, below).
 
 The theory reacts to the central equality engine's notifications while it
 propagates (`eqNotifyNewClass`, `eqNotifyMerge`, `eqNotifyDisequal`), through
