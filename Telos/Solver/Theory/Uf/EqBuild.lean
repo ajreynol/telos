@@ -28,6 +28,9 @@ by its reason.
 
 The builder is not trusted: the checker checks what it builds, and the
 engine answers `unsat` only if the check succeeds.
+
+cvc5's counterpart is its `eq::EqProof` and `ProofEqEngine`
+(`src/theory/uf/eq_proof.cpp`, `src/theory/uf/proof_equality_engine.cpp`).
 -/
 
 namespace Telos.Solver.EE

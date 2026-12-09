@@ -6,6 +6,8 @@ import Telos.Solver.Theory.Model
 Specialize the body of a universal formula to a candidate model. Each
 first-order function table becomes a tree of if-then-else terms, and each
 binder becomes a fresh constant of the counterexample query.
+
+After cvc5's `InstStrategyMbqi` (`src/theory/quantifiers/inst_strategy_mbqi.cpp`).
 -/
 
 namespace Telos.Solver.Mbqi

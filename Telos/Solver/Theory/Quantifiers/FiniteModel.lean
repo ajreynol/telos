@@ -6,6 +6,9 @@ import Telos.Solver.Theory.Model
 The certificate lists the elements of each uninterpreted sort, with zero
 implicit. Evaluation checks every value of a quantified variable. Function
 tables already provide a default for arguments absent from the table.
+
+cvc5's finite model finding (`src/theory/quantifiers/fmf/`) finds such models;
+the certificate is telos's own.
 -/
 
 namespace Telos.Solver.Model

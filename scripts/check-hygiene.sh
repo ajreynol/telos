@@ -72,5 +72,51 @@ for f in Telos/Frontend/Script.lean Telos/Frontend/Elab.lean Telos/Frontend/SmtO
 done
 layer_check verification/TelosProofs/Core '(Telos\.(Rewriter|Frontend|Preprocess)|TelosProofs\.(Rewriter|Preprocess))\b|Telos$'
 
+# Structure (docs/cvc5-map.md). A hand-written module stays under 1500 lines;
+# split a larger one along cvc5's classes, as the theory engine is. Generated
+# files (a "do not edit" line near the top) are exempt, and the files below may
+# not grow past the size they had when the rule came in.
+max_lines=1500
+declare -A long_ok=(
+  [Telos/Core/Node/SmtTypeFast.lean]=3786
+  [Telos/Rewriter/Theory/Strings.lean]=1680
+)
+while IFS= read -r -d '' f; do
+  head -5 "$f" | grep -qi 'do not edit' && continue
+  n=$(wc -l < "$f")
+  cap=${long_ok[$f]:-${max_lines}}
+  if [ "${n}" -gt "${cap}" ]; then
+    echo "error: ${f} has ${n} lines, more than ${cap}: split it (docs/cvc5-map.md)" >&2
+    status=1
+  fi
+done < <(find Telos -name '*.lean' -print0)
+
+# Each module of the solver says, in its header, what of cvc5 it ports, or that
+# it has no cvc5 counterpart (a certificate, a test tool).
+while IFS= read -r -d '' f; do
+  if ! awk '/^\/-!/{p=1} p{print} p&&/-\//{exit}' "$f" | grep -q 'cvc5'; then
+    echo "error: ${f}: its header (/-! ... -/) names no cvc5 counterpart, nor says it has none" >&2
+    status=1
+  fi
+done < <(find Telos/Solver -name '*.lean' -print0)
+
+# A theory's solver (Telos/Solver/Theory/<theory>/) imports, of the other
+# theories, only the equality engine's (Uf/) and those listed here, as
+# "importer:imported". The Uf entries are the theory states the equality
+# engine holds; the Datatypes entries are mostly the lemma proofs' shared
+# helpers, which live in Datatypes/LemmaProof.lean.
+theory_imports_ok=" Arith:Datatypes Arith:Strings Arrays:Datatypes Quantifiers:Arith
+  Quantifiers:Datatypes Sets:Datatypes Strings:Datatypes Uf:Arrays Uf:Datatypes Uf:Sets Uf:Strings "
+for dir in Telos/Solver/Theory/*/; do
+  from=$(basename "${dir}")
+  while IFS=: read -r file line text; do
+    to=$(sed -E 's/.*import[[:space:]]+(all[[:space:]]+)?Telos\.Solver\.Theory\.([A-Za-z]+)\..*/\2/' <<<"${text}")
+    [ "${to}" = "${from}" ] || [ "${to}" = Uf ] && continue
+    case "${theory_imports_ok}" in *" ${from}:${to} "*|*" ${from}:${to}"$'\n'*) continue ;; esac
+    echo "error: ${file}:${line}: ${text}: the theory ${from} imports the theory ${to} (allow it in check-hygiene.sh, or move what is shared)" >&2
+    status=1
+  done < <(grep -rnHE '^[[:space:]]*(public[[:space:]]+)?import[[:space:]]+(all[[:space:]]+)?Telos\.Solver\.Theory\.[A-Za-z]+\.' "${dir}" || true)
+done
+
 [ "${status}" -eq 0 ] && echo "Hygiene check passed (${#files[@]} Lean files)."
 exit "${status}"

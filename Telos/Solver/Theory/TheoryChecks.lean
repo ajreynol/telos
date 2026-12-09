@@ -4,7 +4,7 @@ import Telos.Solver.Theory.Arith.Nl.LemmaProof
 /-!
 # The theories' checks
 
-Each theory's `check`, as the engine runs it (`Theory::check`, `postCheck`),
+Each theory's `check`, as cvc5's engine runs it (`Theory::check`, `postCheck`),
 dispatched by `theoryCheck`: the theory takes its queued facts, then runs its
 checks for the effort. Also the bit-blaster's and the linear solver's deferred
 work, and the SAT solver's backtracking as the theories see it.

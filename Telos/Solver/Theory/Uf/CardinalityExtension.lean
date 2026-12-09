@@ -6,6 +6,9 @@ import Telos.Solver.Theory.Uf.EqualityEngine
 The SAT atom for a sort's upper bound denotes a pigeonhole formula. This
 lets the SAT proof refer to its quantified meaning even though the atom is
 handled by UF's cardinality search.
+
+The search is cvc5's `CardinalityExtension` (`src/theory/uf/cardinality_extension.cpp`);
+the meaning of its atoms in proofs is telos's own.
 -/
 
 namespace Telos.Solver.UfCardinality

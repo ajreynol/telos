@@ -14,6 +14,8 @@ engine's notes (`processNotes`), the facts of shared terms
 (`TheoryEngine::assertToTheory` for `THEORY_BUILTIN`), the linear arithmetic
 solver's output (`arithOutput`), and the evaluation of terms in the
 equality engine's model.
+
+cvc5's `src/theory/output_channel.h` and `src/theory/theory_inference_manager.cpp`.
 -/
 
 namespace Telos.Solver

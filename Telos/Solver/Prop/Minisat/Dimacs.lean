@@ -7,6 +7,8 @@ MiniSat with no theories: the theory proxy does nothing. `telos --dimacs FILE`
 solves a DIMACS CNF file and prints `sat` (with a model, checked against the
 clauses) or `unsat`. For testing the SAT layer alone
 (`scripts/fuzz-sat.py`).
+
+A test tool, with no cvc5 counterpart.
 -/
 
 namespace Telos.Sat

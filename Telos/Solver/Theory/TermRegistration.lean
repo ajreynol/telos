@@ -3,7 +3,7 @@ import Telos.Solver.Theory.EngineExplain
 /-!
 # Registering terms, and lemmas
 
-The engine's side of the CNF stream (`TheoryProxy`, `src/prop/theory_proxy.cpp`),
+The engine's side of cvc5's CNF stream (`TheoryProxy`, `src/prop/theory_proxy.cpp`),
 and preregistration (`TheoryEngine::preRegister`, `PreRegisterVisitor` and
 `SharedTermsVisitor`, `src/theory/term_registration_visitor.cpp`), which is
 mutually recursive with sending lemmas (`TheoryEngine::lemma`, `satLemma`): a

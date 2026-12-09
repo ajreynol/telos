@@ -30,7 +30,9 @@ classes. Each module imports the one before it:
 | `TheoryEngine::check`, `solve` | `TheoryEngine.lean` |
 | `-o theory-events` (a cvc5 patch) | `Event.lean` |
 | `IncompleteId`, `UnknownExplanation` | `Unknown.lean` |
-| `TheoryModel`, the model builder, `smt/check_models.cpp` | `Model.lean` |
+| model values (`TheoryModel` holds nodes; these are telos's own) | `ModelValue.lean` |
+| `smt/check_models.cpp` (evaluating the input in the model) | `ModelEval.lean` |
+| `TheoryEngineModelBuilder`, each theory's `collectModelInfo` | `Model.lean` |
 
 ## The theories (`Telos/Solver/Theory/<theory>/`)
 
@@ -57,7 +59,12 @@ classes. Each module imports the one before it:
 | `datatypes/theory_datatypes_utils.cpp`, `expr/dtype.cpp` | `Datatypes/Utils.lean` |
 | `sets/theory_sets_private.cpp`, `sets/solver_state.cpp` | `Sets/TheorySetsPrivate.lean`, `Sets/State.lean` |
 | `strings/theory_strings.cpp` | `Strings/TheoryStrings.lean`, `Strings/State.lean` |
-| `strings/{base,core,extf}_solver.cpp`, `strings/inference_manager.cpp`, `strings/strategy.cpp` | `Strings/PostCheck.lean` |
+| `strings/inference_manager.cpp`, `strings/skolem_cache.cpp`, `strings/theory_strings_utils.cpp` | `Strings/InferenceManager.lean` |
+| `strings/base_solver.cpp` | `Strings/BaseSolver.lean` |
+| `strings/core_solver.cpp`, `strings/normal_form.cpp` | `Strings/CoreSolver.lean` |
+| `strings/extf_solver.cpp`, `strings/code_point_solver.cpp` | `Strings/ExtfSolver.lean` |
+| `strings/regexp_solver.cpp` | `Strings/RegExpSolver.lean` |
+| `TheoryStrings::postCheck`, `strings/strategy.cpp` | `Strings/PostCheck.lean` |
 | `strings/theory_strings_preprocess.cpp` (`reduce`) | `Strings/Reduce.lean` |
 | `strings/regexp_operation.cpp`, `strings/regexp_entail.cpp` | `Strings/RegexpOperation.lean` |
 | `strings/infer_proof_cons.cpp` | `Strings/InferProofCons.lean` |
@@ -92,6 +99,16 @@ cvc5 does this in each theory's proof generator.
 
 The SAT layer (`Prop/Minisat/`) imports nothing else of telos
 (`scripts/check-hygiene.sh`).
+
+## Keeping it this way
+
+`scripts/check-hygiene.sh` checks that:
+- a hand-written module has at most 1500 lines (a few older ones are capped at
+  their size); split a larger one along cvc5's classes;
+- each module of `Telos/Solver/` says in its header what of cvc5 it ports, or
+  that it has no cvc5 counterpart;
+- a theory's folder imports, of the other theories, only `Uf/` (the equality
+  engine) and the pairs the script lists.
 
 ## Rewriting (`Telos/Rewriter/`)
 

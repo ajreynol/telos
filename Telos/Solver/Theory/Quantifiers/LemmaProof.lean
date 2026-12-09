@@ -28,6 +28,9 @@ are valid. `prove l` gives an `EqProof` of `(l.lem, true)` from no assumptions:
 
 The proofs are checked when they are made (`EqProof.check`, and Logos's checker
 for their CPC steps).
+
+cvc5 proves these lemmas as its quantifiers engine sends them, with proofs on;
+these certificates are telos's own, by the same CPC rules.
 -/
 
 open Eo

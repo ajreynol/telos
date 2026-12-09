@@ -8,6 +8,9 @@ import Std.Tactic.BVDecide.Bitblast
 Each BV atom gets an output in one shared Std AIG. The SAT stream sees the
 gates as Boolean nodes over bit extracts of the original terms, so the existing
 CNF definitions and learned-clause checker can be used for the circuit.
+
+cvc5's counterpart is its bit-blasting solver (`src/theory/bv/bv_solver_bitblast.cpp`),
+which blasts into its SAT solver; this circuit is telos's own.
 -/
 
 open Eo Smtm

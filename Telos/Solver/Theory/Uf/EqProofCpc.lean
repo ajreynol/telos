@@ -29,6 +29,9 @@ that accepts the proof has checked a refutation.
 The proof is printed with its terms as trees, which is fine for the
 explanations of conflicts. telos does not check it: Ethos does
 (`scripts/fuzz-solve.py --proofs`).
+
+cvc5 turns its `EqProof` into proof steps likewise (`EqProof::addToProof`,
+`src/theory/uf/eq_proof.cpp`).
 -/
 
 open Eo

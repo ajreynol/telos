@@ -16,6 +16,9 @@ A lemma of the theory of arrays is valid. `prove id lem` gives an `EqProof` of
 The proofs are checked when they are made (`EqProof.check`, and Logos's checker
 for their CPC steps); a lemma without one is not certified, and a refutation
 that needs it leaves the answer `unknown`.
+
+cvc5 proves these lemmas as its inference manager sends them, with proofs on;
+these certificates are telos's own, by the same CPC rules.
 -/
 
 open Eo
