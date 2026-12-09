@@ -20,6 +20,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -70,16 +71,21 @@ def fuzz_script(n, seed, depth, arith, uf=False, bv=False, arrays=False, mixed=F
     return FUZZ_PRELUDE + "".join(f"(simplify {t})\n" for t in terms)
 
 
-def check(ethos, script_path, tmp):
+def check(ethos, script_path, tmp, times=None):
+    """(proofs, failures, missing); appends to `times` telos's time and
+    Ethos's total time on this file's proofs."""
     proof_dir = Path(tmp) / script_path.stem
+    t0 = time.monotonic()
     run = subprocess.run([str(BIN / "telos"), "--proof-dir", str(proof_dir), str(script_path)],
                          capture_output=True, text=True)
+    telos_secs = time.monotonic() - t0
     if run.stderr:
         print(run.stderr, end="", file=sys.stderr)
     proofs = sorted(proof_dir.glob("proof-*.cpc"), key=lambda p: int(p.stem.split("-")[1]))
     # A supported query whose proof telos could not print (it says so on stderr).
     missing = sum(1 for line in run.stderr.splitlines() if "no proof for" in line)
     failed = []
+    t1 = time.monotonic()
     for p in proofs:
         # telos prints a proof in parentheses, as cvc5's `get-proof` does; Ethos
         # reads the commands inside.
@@ -92,6 +98,8 @@ def check(ethos, script_path, tmp):
         r = subprocess.run([ethos, f"--include={SIGNATURE}", str(body)], capture_output=True, text=True)
         if r.returncode != 0 or r.stdout.strip().splitlines()[-1:] != ["correct"]:
             failed.append((p, (r.stdout + r.stderr).strip()))
+    if times is not None:
+        times += [telos_secs, time.monotonic() - t1]
     return len(proofs), failed, missing
 
 
@@ -99,6 +107,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("files", nargs="*", type=Path)
     ap.add_argument("--ethos", default=shutil.which("ethos") or "ethos")
+    ap.add_argument("-v", "--verbose", action="store_true",
+                    help="print each file: its proofs, how many Ethos accepted, and times")
     ap.add_argument("--fuzz", type=int, default=0)
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--depth", type=int, default=3)
@@ -114,15 +124,22 @@ def main():
     a = ap.parse_args()
     if not (BIN / "telos").exists():
         sys.exit("error: build telos first: lake build telos telos-fuzz")
-    total, failures, missing = 0, [], 0
+    total, failures, missing, empty = 0, [], 0, []
     with tempfile.TemporaryDirectory() as tmp:
         files = list(a.files)
         if a.fuzz:
             f = Path(tmp) / "fuzz.smt2"
             f.write_text(fuzz_script(a.fuzz, a.seed, a.depth, a.arith, a.uf, a.bv, a.arrays, a.mixed, a.strings, a.sets, a.datatypes, a.quantifiers))
             files.append(f)
+        if a.verbose:
+            print(f"{'proofs':>6} {'accepted':>8} {'missing':>7} {'telos':>7} {'Ethos':>7}  script")
         for f in files:
-            n, failed, m = check(a.ethos, f, tmp)
+            times = []
+            n, failed, m = check(a.ethos, f, tmp, times)
+            if a.verbose:
+                print(f"{n:6} {n - len(failed):8} {m:7} {times[0]:6.2f}s {times[1]:6.2f}s  {f}", flush=True)
+            if n == 0 and m == 0:
+                empty.append(f)
             total += n
             failures += failed
             missing += m
@@ -130,6 +147,10 @@ def main():
             print(f"\nREJECTED {p.name}:\n{p.read_text()}{msg}")
     print(f"{total} proofs, {total - len(failures)} accepted by Ethos, {len(failures)} rejected, "
           f"{missing} missing")
+    if empty:
+        # A script with no `simplify` query, such as a `check-sat` script, which
+        # scripts/check-full-proofs.py checks instead.
+        print(f"note: no proofs printed for {len(empty)} script(s): " + ", ".join(str(f) for f in empty))
     sys.exit(1 if failures or missing else 0)
 
 

@@ -30,6 +30,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -55,28 +56,39 @@ def first_proof(lines):
 
 
 def check(path, ethos, timeout, tmp):
+    """(kind, message, telos seconds, Ethos seconds or None)"""
+    times = []
+    kind, msg, ethos_secs = check_timed(path, ethos, timeout, tmp, times)
+    return kind, msg, times[0] if times else timeout, ethos_secs
+
+
+def check_timed(path, ethos, timeout, tmp, times):
+    t0 = time.monotonic()
     try:
         r = subprocess.run([str(TELOS), "--dump-proofs", str(path)], capture_output=True, text=True,
                            timeout=timeout)
     except subprocess.TimeoutExpired:
-        return "timeout", "telos"
+        return "timeout", "telos", None
+    times.append(time.monotonic() - t0)
     lines = r.stdout.split("\n")
     proof, err = first_proof(lines)
     if proof is None and err is None:
-        return "other", (lines[0] if lines else "")
+        return "other", (lines[0] if lines else ""), None
     if proof is None:
-        return "no-proof", err
+        return "no-proof", err, None
     proof_file = Path(tmp) / (path.name + ".cpc")
     proof_file.write_text(proof)
+    t1 = time.monotonic()
     try:
         e = subprocess.run([ethos, f"--include={SIGNATURE}", str(proof_file)], capture_output=True, text=True,
                            timeout=timeout * 3)
     except subprocess.TimeoutExpired:
-        return "timeout", "ethos"
+        return "timeout", "ethos", None
+    secs = time.monotonic() - t1
     if e.stdout.strip().split("\n")[-1:] == ["correct"]:
-        return "ok", ""
+        return "ok", "", secs
     msg = [l for l in (e.stdout + e.stderr).strip().split("\n") if "associative application" not in l]
-    return "rejected", (msg[-1] if msg else "")[:200]
+    return "rejected", (msg[-1] if msg else "")[:200], secs
 
 
 def main():
@@ -85,21 +97,24 @@ def main():
     ap.add_argument("--ethos", default=shutil.which("ethos") or "ethos")
     ap.add_argument("--timeout", type=int, default=20)
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 4)
-    ap.add_argument("-v", "--verbose", action="store_true", help="list every benchmark that is not ok")
+    ap.add_argument("-v", "--verbose", action="store_true",
+                    help="list every benchmark: its result, answer and times")
     a = ap.parse_args()
     with tempfile.TemporaryDirectory() as tmp:
         with cf.ThreadPoolExecutor(a.jobs) as ex:
             res = list(ex.map(lambda f: (f, *check(f, a.ethos, a.timeout, tmp)), a.files))
+    if a.verbose:
+        print(f"{'result':9} {'telos':>7} {'Ethos':>7}  benchmark")
+        for f, k, m, ts, es in res:
+            e = f"{es:6.2f}s" if es is not None else "      -"
+            print(f"{k:9} {ts:6.2f}s {e}  {f}" + (f"  ({m})" if m else ""))
+    res = [(f, k, m) for f, k, m, _, _ in res]
     counts = collections.Counter(k for _, k, _ in res)
     print(f"{len(res)} benchmarks: " + ", ".join(f"{counts[k]} {k}" for k in
           ["ok", "rejected", "no-proof", "other", "timeout"] if counts[k]))
     reasons = collections.Counter((k, m) for _, k, m in res if k in ("rejected", "no-proof"))
     for (k, m), n in reasons.most_common(20):
         print(f"  {n:4} {k:9} {m}")
-    if a.verbose:
-        for f, k, m in res:
-            if k not in ("ok", "other"):
-                print(f"  {k:9} {f} {m}")
     return 1 if counts["rejected"] or counts["no-proof"] else 0
 
 

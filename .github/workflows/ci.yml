@@ -47,18 +47,23 @@ jobs:
           sudo apt-get install --no-install-recommends -y libgmp-dev
           echo "ETHOS=$(scripts/build-ethos.sh)" >> "$GITHUB_ENV"
       - name: Solver regressions, and their unsat proofs checked by Ethos
-        run: python3 scripts/testbed.py check --ethos "$ETHOS"
+        run: python3 scripts/testbed.py check --verbose --ethos "$ETHOS"
       - name: Full unsat proofs of the solving scripts are accepted by Ethos
-        run: python3 scripts/check-full-proofs.py --ethos "$ETHOS" test/solve/*.smt2
+        run: python3 scripts/check-full-proofs.py --verbose --ethos "$ETHOS" test/solve/*.smt2
       - name: Rewriter proofs are accepted by Ethos
-        run: python3 scripts/check-proofs.py --ethos "$ETHOS" test/rewriter/*.smt2 test/rewriter/*/*.smt2
+        run: python3 scripts/check-proofs.py --verbose --ethos "$ETHOS" test/rewriter/*.smt2
+      # check-sat scripts, each refuting one rewrite cvc5 has no proof of
+      - name: Full proofs of the cvc5-hole rewrites are accepted by Ethos
+        run: >-
+          python3 scripts/check-full-proofs.py --verbose --ethos "$ETHOS"
+          test/rewriter/cvc5-holes/*.smt2 test/rewriter/cvc5-trust/*.smt2
 
       - name: Build the standalone Logos checker
         if: github.event_name == 'workflow_dispatch'
         run: lake build Cpc/logos
       - name: Solver regressions' unsat proofs checked by Logos's checker
         if: github.event_name == 'workflow_dispatch'
-        run: python3 scripts/testbed.py check --proofs
+        run: python3 scripts/testbed.py check --verbose --proofs
       - name: Runtime inventory and compiler regression checks
         if: github.event_name == 'workflow_dispatch'
         run: |

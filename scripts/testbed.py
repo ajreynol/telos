@@ -360,10 +360,12 @@ def do_run(a):
         sys.exit(1)
 
 
-def check_proof(args, proof_file, timeout, logos, ethos):
+def check_proof(args, proof_file, timeout, logos, ethos, times):
     """Return the failure reason, if the printed proof does not check: with
-    Logos's checker if `logos`, and with Ethos if `ethos` (its path)."""
-    status, out, err, _ = run([str(TELOS), "--dump-proofs", *args], timeout)
+    Logos's checker if `logos`, and with Ethos if `ethos` (its path). Appends
+    to `times` the time of each step, as (name, seconds)."""
+    status, out, err, secs = run([str(TELOS), "--dump-proofs", *args], timeout)
+    times.append(("proof", secs))
     if status is None:
         return "proof export timed out"
     _, start, tail = ("\n" + out).partition("\nunsat\n(\n")
@@ -379,7 +381,8 @@ def check_proof(args, proof_file, timeout, logos, ethos):
     if ethos:
         checkers.append(("Ethos", [ethos, f"--include={SIGNATURE}", str(proof_file)]))
     for name, cmd in checkers:
-        status, out, err, _ = run(cmd, timeout)
+        status, out, err, secs = run(cmd, timeout)
+        times.append((name, secs))
         if status is None:
             return f"{name} timed out"
         if status != 0 or out.strip().split("\n")[-1:] != ["correct"]:
@@ -408,13 +411,18 @@ def do_check(a):
         sys.exit("error: no bundled regressions found")
 
     answers = proofs = failed = 0
+    table = []  # (label, result, answer, telos seconds, [(step, seconds)])
+    if a.verbose:
+        print(f"{len(rows)} runs of telos {git_revision(ROOT)[:12]} (timeout {a.timeout} s)")
+        print(f"{'result':6} {'answer':7} {'telos':>7}  regression  [proof steps]", flush=True)
     with tempfile.TemporaryDirectory() as tmp:
         scratch = Path(tmp)
         proof_file = scratch / "proof.cpc"
         for f, opts, want in rows:
             label = key(f, opts)
             args = [*shlex.split(opts), input_file(REGRESSIONS, f, scratch)]
-            status, out, err, _ = run([str(TELOS), "--solve", *args], a.timeout)
+            status, out, err, secs = run([str(TELOS), "--solve", *args], a.timeout)
+            times = []
             if status is None:
                 failure = f"timed out expecting {want}"
             elif status != 0 or out.strip() != want:
@@ -425,25 +433,46 @@ def do_check(a):
                 answers += 1
                 failure = None
                 if (a.proofs or a.ethos) and want == "unsat":
-                    failure = check_proof(args, proof_file, a.timeout, a.proofs, a.ethos)
+                    failure = check_proof(args, proof_file, a.timeout, a.proofs, a.ethos, times)
                     if failure is None:
                         proofs += 1
+            answer = "timeout" if status is None else (out.strip().split("\n")[0] or f"exit {status}")
+            result = "ok" if failure is None else "FAIL"
+            table.append((label, result, answer, secs, times))
+            if a.verbose:
+                steps = " ".join(f"{n} {s:.2f}s" for n, s in times)
+                print(f"{result:6} {answer[:7]:7} {secs:6.2f}s  {label}" + (f"  [{steps}]" if steps else ""),
+                      flush=True)
             if failure is not None:
-                print(f"{label}: {failure}", file=sys.stderr)
+                print(f"{label}: {failure}", file=sys.stderr, flush=True)
                 failed += 1
     answers_result = f"Solver regressions: {answers}/{len(rows)} expected answers"
-    print(answers_result)
+    results = [answers_result]
     if a.proofs or a.ethos:
         expected_proofs = sum(want == "unsat" for _, _, want in rows)
         checkers = " and ".join(n for n, on in (("Logos", a.proofs), ("Ethos", a.ethos)) if on)
-        proofs_result = f"{checkers} accepted {proofs}/{expected_proofs} printed proofs"
-        print(proofs_result)
-        if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
-            with Path(summary).open("a") as f:
-                f.write("### Bundled solver regressions\n\n"
-                        f"- Telos revision: `{git_revision(ROOT)}`\n"
-                        f"- Logos revision: `{git_revision(LOGOS_PACKAGE)}`\n"
-                        f"- {answers_result}\n- {proofs_result}\n")
+        results.append(f"{checkers} accepted {proofs}/{expected_proofs} printed proofs")
+    total = sum(r[3] for r in table)
+    results.append(f"telos solving time: {total:.1f} s in all")
+    if a.verbose:
+        slowest = sorted(table, key=lambda r: -r[3])[:5]
+        print("slowest: " + ", ".join(f"{r[0]} {r[3]:.2f}s" for r in slowest))
+    print("\n".join(results))
+    if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
+        with Path(summary).open("a") as f:
+            f.write("### Bundled solver regressions\n\n"
+                    f"- Telos revision: `{git_revision(ROOT)}`\n"
+                    f"- Logos revision: `{git_revision(LOGOS_PACKAGE)}`\n"
+                    + "".join(f"- {r}\n" for r in results))
+            if a.verbose:
+                f.write("\n<details><summary>Every run</summary>\n\n"
+                        "| result | answer | telos | regression | proof steps |\n"
+                        "|---|---|---:|---|---|\n")
+                for label, result, answer, secs, times in table:
+                    steps = ", ".join(f"{n} {s:.2f} s" for n, s in times)
+                    f.write(f"| {'✅' if result == 'ok' else '❌'} | {answer} | {secs:.2f} s | "
+                            f"`{label}` | {steps} |\n")
+                f.write("\n</details>\n\n")
     if failed:
         sys.exit(1)
 
@@ -514,6 +543,8 @@ def main():
     ck.add_argument("--level", type=int, choices=(0, 1, 2), default=2, help="highest regression level to run")
     ck.add_argument("--proofs", action="store_true", help="check printed unsat proofs with Logos")
     ck.add_argument("--ethos", metavar="PATH", help="check printed unsat proofs with this Ethos too")
+    ck.add_argument("-v", "--verbose", action="store_true",
+                    help="print each run: its result, answer and times")
     ck.add_argument("--timeout", type=int, default=20)
     p = sub.add_parser("report")
     for q in (c, r, p):

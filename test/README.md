@@ -5,7 +5,7 @@ The test suite covers the solver, its components and its exported proofs.
 | directory | what it tests | how it is run |
 |---|---|---|
 | `rewriter/` | the rewriter: `(simplify t)` queries, one theory per file | `telos FILE` |
-| `rewriter/cvc5-holes/`, `rewriter/cvc5-trust/` | rewrites that cvc5 has no proof of (see their READMEs) | `telos FILE`, `scripts/check-proofs.py` |
+| `rewriter/cvc5-holes/`, `rewriter/cvc5-trust/` | rewrites that cvc5 has no proof of (see their READMEs) | `telos FILE`, `scripts/check-full-proofs.py` |
 | `preprocess/` | the preprocessor, as cvc5's `-o post-asserts` | `telos --post-asserts FILE` (and with `--proof --check-proof`) |
 | `theory-events/` | the theory engine, event by event against cvc5's recorded traces (`.cvc5`) | `telos --theory-events FILE`, `scripts/fuzz-solve.py --recorded --strict` |
 | `replay/` | the theories fed cvc5's own trace (`.trace`) | `telos --replay FILE.trace FILE.smt2` |
@@ -22,7 +22,9 @@ Their `; COMMAND-LINE:` comments supply the solver options, and
 
 Pushes and pull requests run the bundled regressions, and check with Ethos
 the printed proofs of their `unsat` answers, the full proofs of `solve/` and
-the rewriter's proofs (`rewriter/` and its subdirectories). Ethos is built at
+of `rewriter/cvc5-holes/` and `rewriter/cvc5-trust/`, and the rewriter's proofs
+of `rewriter/`. Each step lists every run, with its result and times
+(`--verbose`). Ethos is built at
 the commit the pinned Logos pins (`scripts/build-ethos.sh`). Dispatch CI
 manually for the standalone Logos checks of printed `unsat` proofs, the other
 fixture suites and Lean verification. [CI workflow](../.github/workflows/ci.yml)
