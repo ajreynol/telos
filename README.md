@@ -213,6 +213,11 @@ To develop against a local Logos checkout, temporarily replace the `git`/`rev`
 lines with `path = "../logos"` (and `path = "../../logos/verification"`), and do
 not commit that change.
 
+## Licence
+
+Modified BSD, as cvc5; see [LICENSE](LICENSE). telos is derived from cvc5,
+whose notice and authors are in [licenses/](licenses/).
+
 ## How this repository is maintained
 
 This repository is part of the **Eunoia ecosystem** and follows its
