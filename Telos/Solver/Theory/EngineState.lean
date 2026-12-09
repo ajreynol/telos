@@ -56,7 +56,7 @@ inductive Pending where
   /-- A merge of the constants `a` and `b` in the equality engine. -/
   | constants (a b : Node)
   /-- A conflict of the theory of datatypes (its event is already emitted). -/
-  | dt (cf : DT.Conflict)
+  | dt (cf : Datatypes.Conflict)
   /-- A conflict or a lemma of linear arithmetic, with its certificate. -/
   | arith (cert : LinCert)
   /-- A conflict of the theory of sets: its inference and the conflict sent. -/
@@ -402,7 +402,7 @@ def eeCtx : EngineM Uf.EE.Ctx := do
   let ord := (← read).order
   let strictUserPatterns := (← read).strictUserPatterns
   let base : Uf.EE.Ctx := { congruenceKinds := fun k => Uf.congruenceKind k || (arrs && Arrays.congruenceKind k) ||
-                                                        (dt && DT.congruenceKind k) ||
+                                                        (dt && Datatypes.congruenceKind k) ||
                                                         (sets && Sets.congruenceKind k) ||
                                                         (strs && Strings.congruenceKind k) ||
                                                         (bv && BvBlast.congruenceKind k),
@@ -415,7 +415,7 @@ def eeCtx : EngineM Uf.EE.Ctx := do
   -- the theories' handlers, in the order of their ids
   let onNote := fun n ee =>
     let ee := if arrs then Arrays.onNote base n ee else ee
-    let ee := if dt then DT.onNote base n ee else ee
+    let ee := if dt then Datatypes.onNote base n ee else ee
     let ee := if sets then Sets.onNote base n ee else ee
     if strs then Strings.onNote base n ee else ee
   return if arrs || dt || sets || strs then { base with onNote } else base

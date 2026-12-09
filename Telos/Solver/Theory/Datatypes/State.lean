@@ -18,7 +18,7 @@ context-dependent sizes say how much of them is valid; the pending
 inferences) are not.
 -/
 
-namespace Telos.Solver.DT
+namespace Telos.Solver.Datatypes
 
 /-- `TheoryDatatypes::EqcInfo`: its fields are context dependent. -/
 structure EqcInfo where
@@ -180,4 +180,4 @@ def popTo (s : State) (k : Nat) : State := Id.run do
 
 end State
 
-end Telos.Solver.DT
+end Telos.Solver.Datatypes

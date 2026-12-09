@@ -29,7 +29,9 @@ fact is asserted with its explanation as its reason, so explanations stop at
 the explanations of internal facts.
 -/
 
-namespace Telos.Solver.DT
+namespace Telos.Solver.Datatypes
+
+open DType
 
 open Uf.EE
 
@@ -588,4 +590,4 @@ def assertFact (fact : Node) : EEM Unit := do
 def congruenceKind (k : Kind) : Bool :=
   k == .APPLY_CONSTRUCTOR || k == .APPLY_SELECTOR || k == .APPLY_TESTER || k == .TUPLE || k == .TUPLE_SELECT
 
-end Telos.Solver.DT
+end Telos.Solver.Datatypes

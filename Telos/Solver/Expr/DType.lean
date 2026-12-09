@@ -30,7 +30,7 @@ Codatatypes and sygus datatypes are outside safe mode, so recursive singletons
 
 open Eo
 
-namespace Telos.Solver.DT
+namespace Telos.Solver.DType
 
 /-- A tuple type. -/
 def isTupleType : TypeNode → Bool
@@ -185,4 +185,4 @@ partial def checkClash (a b : Node) : Bool :=
     else (List.range as.size).any fun k => checkClash as[k]! bs[k]!
   | _, _ => a != b && a.isConst && b.isConst
 
-end Telos.Solver.DT
+end Telos.Solver.DType

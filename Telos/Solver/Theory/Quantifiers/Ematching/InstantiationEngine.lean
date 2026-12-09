@@ -143,7 +143,7 @@ partial def cgNext (k : CGKind) : StateT CGState GM (Option Node) := do
     set { st with eqc := none }
     if !(← (isLegal e : GM _)) then return none
     if (← (tdb (getMatchOperator e) : GM _)) == some op then return some e
-    return some (DT.getInstCons e T 0)
+    return some (DType.getInstCons e T 0)
   | .litDeq kd typ =>
     if st.idx ≥ st.list.size then return none
     let n := st.list[st.idx]!

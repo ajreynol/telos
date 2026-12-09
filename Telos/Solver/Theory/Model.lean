@@ -250,7 +250,7 @@ def consTerm? : Node → Option (native_String × SmtDatatypeDecl × Nat × Arra
   | .app (.node .APPLY_CONSTRUCTOR f) cs => (Model.consOf? f).map fun (s, dd, i) => (s, dd, i, cs)
   | t@(.const (.dtCons ..)) => (Model.consOf? t).map fun (s, dd, i) => (s, dd, i, #[])
   | t@(.app (.kind .TUPLE) _) | t@(.app (.kind .TUPLE_UNIT) _) => do
-    let (T, _, es) ← DT.consApp? t
+    let (T, _, es) ← DType.consApp? t
     match tyS T with
     | .Datatype s dd => some (s, dd, 0, es)
     | _ => none

@@ -520,7 +520,7 @@ for which `InstMatchGenerator::initialize` uses `CandidateGeneratorConsExpand`. 
 def consExpandType? (mp : Node) : Option TypeNode :=
   if mp.getKind != .APPLY_CONSTRUCTOR then none else
   match mp.typeHint with
-  | some T => if DT.numConstructors T == 1 then some T else none
+  | some T => if DType.numConstructors T == 1 then some T else none
   | none => none
 
 /-- `InstMatchGenerator::initialize`: the generator's match pattern, its

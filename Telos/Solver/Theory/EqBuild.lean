@@ -247,7 +247,7 @@ mutual
       -- equality to `false`
       let values ← if cx.isConst && cy.isConst then
           pure ((← rewriteC (Node.eqNode cx cy)) == Node.mkFalse) else pure false
-      if !values && ((DT.consApp? cx).isNone || (DT.consApp? cy).isNone) then
+      if !values && ((DType.consApp? cx).isNone || (DType.consApp? cy).isNone) then
         throw "merges of evaluated constants are not supported"
       let px ← proveIds C ix (find ee ix)
       let py ← proveIds C iy (find ee iy)
@@ -395,8 +395,8 @@ mutual
     | "DATATYPES_UNIF" =>
       -- `(= c₁ c₂)` and `dt-cons-eq` give the equalities of the arguments
       let .app (.kind .EQUAL) #[c₁, c₂] := exp | throw "a unification without an equality"
-      let some (_, _, as) := DT.consApp? c₁ | throw "a unification of a non-constructor"
-      let some (_, _, bs) := DT.consApp? c₂ | throw "a unification of a non-constructor"
+      let some (_, _, as) := DType.consApp? c₁ | throw "a unification of a non-constructor"
+      let some (_, _, bs) := DType.consApp? c₂ | throw "a unification of a non-constructor"
       let eqs := (as.zip bs).map fun (a, b) => Node.eqNode a b
       let B := if eqs.size == 1 then eqs[0]! else .app (.kind .AND) eqs
       let lem := Node.eqNode exp B
@@ -409,11 +409,11 @@ mutual
     | "DATATYPES_COLLAPSE_SEL" =>
       -- the selector of a term equal to a constructor term is its argument
       let .app (.kind .EQUAL) #[s, r] := conc | throw "a collapse without an equality"
-      let some (T, i, j, s₀) := DT.selApp? s | throw "a collapse of a non-selector"
+      let some (T, i, j, s₀) := DType.selApp? s | throw "a collapse of a non-selector"
       let .app (.kind .EQUAL) #[_, c] := exp | throw "a collapse without its explanation"
-      let some (_, _, cs) := DT.consApp? c | throw "a collapse without a constructor"
+      let some (_, _, cs) := DType.consApp? c | throw "a collapse without a constructor"
       if cs[j]? != some r then throw "a collapse to another term"
-      let selc := DT.mkSel T i j c
+      let selc := DType.mkSel T i j c
       let lem := Node.eqNode selc r
       let v := EqProof.valid lem [LemmaProof.ruleStep .dt_collapse_selector lem]
       match ← proveT C s₀ c with
@@ -423,7 +423,7 @@ mutual
       -- a tester and `dt-inst`
       if exp == Node.mkTrue then
         -- a constructor term and the instantiation of its skolem
-        let some p := DtLemma.prove id conc | throw "an instantiation of a constructor term is not supported"
+        let some p := Datatypes.LemmaProof.prove id conc | throw "an instantiation of a constructor term is not supported"
         return .fromTrue p
       let lem := Node.eqNode exp conc
       let v := EqProof.valid lem [LemmaProof.ruleStep .dt_inst lem]
@@ -435,12 +435,12 @@ mutual
       return .valid lem [LemmaProof.ruleStep .dt_collapse_tester_singleton lem]
     | "DATATYPES_LABEL_EXH" =>
       -- the split of the term, and the other testers false
-      let some (k, targ) := DT.isTester? conc | throw "an exhaustion without a tester"
-      let some T := DT.dtType? targ | throw "an exhaustion of a non-datatype"
+      let some (k, targ) := DType.isTester? conc | throw "an exhaustion without a tester"
+      let some T := DType.dtType? targ | throw "an exhaustion of a non-datatype"
       let parts := match exp with
         | .app (.kind .AND) ps => ps
         | e => #[e]
-      let split := DT.mkSplit targ T
+      let split := DType.mkSplit targ T
       let .app (.kind .OR) ls := split | throw "an exhaustion of one constructor"
       let v := EqProof.valid split [LemmaProof.argStep .dt_split targ]
       let mut qs : Array EqProof := #[]
@@ -448,10 +448,10 @@ mutual
         if i == k then continue
         -- the label `(not (is-Cᵢ x))`, with `x` equal to `targ`
         let lab? := parts.find? fun l => match l with
-          | .app (.kind .NOT) #[a] => (DT.isTester? a).map (·.1) == some i
+          | .app (.kind .NOT) #[a] => (DType.isTester? a).map (·.1) == some i
           | _ => false
         let some (.app (.kind .NOT) #[a]) := lab? | throw "an exhaustion without a label"
-        let some (_, x) := DT.isTester? a | throw "a label without a tester"
+        let some (_, x) := DType.isTester? a | throw "a label without a tester"
         let some pa ← proveT C a Node.mkFalse | throw "a label that is false"
         match ← proveT C x targ with
         | some e => qs := qs.push (.trans (.symm (.congAt a #[some e])) pa)
@@ -716,7 +716,7 @@ def contra (b : Bool) (p q : EqProof) : EqProof :=
 
 /-- A certificate of a conflict of the theory of datatypes, from the asserted
 literals `lits` (its assumptions). -/
-def conflictOfDt (ee : EqualityEngine) (lits : Array Node) (cf : DT.Conflict) :
+def conflictOfDt (ee : EqualityEngine) (lits : Array Node) (cf : Datatypes.Conflict) :
     PCM (Except String (Array Node × EqProof)) :=
   let C := buildCtx ee lits lits
   build lits do
@@ -740,11 +740,11 @@ def conflictOfDt (ee : EqualityEngine) (lits : Array Node) (cf : DT.Conflict) :
       let some eq := cf.conf[1]? | throw "a tester conflict without an equality"
       let .app (.kind .EQUAL) #[x, c] := eq | throw "a tester conflict without an equality"
       let (atom, pol, p) ← litProof t
-      let some (idx, _) := DT.isTester? atom | throw "a tester conflict without a tester"
-      let some (T, ci, _) := DT.consApp? c | throw "a tester conflict without a constructor"
+      let some (idx, _) := DType.isTester? atom | throw "a tester conflict without a tester"
+      let some (T, ci, _) := DType.consApp? c | throw "a tester conflict without a constructor"
       let b := ci == idx
       if b == pol then throw "a tester conflict that is not one"
-      let tc := DT.mkTester c T idx
+      let tc := DType.mkTester c T idx
       let v := EqProof.valid (Node.eqNode tc (Node.mkBool b)) [LemmaProof.ruleStep .dt_collapse_tester (Node.eqNode tc (Node.mkBool b))]
       let q := match ← proveT C x c with
         | some e => EqProof.trans (.congAt atom #[some e]) v
@@ -755,8 +755,8 @@ def conflictOfDt (ee : EqualityEngine) (lits : Array Node) (cf : DT.Conflict) :
       let some l₂ := cf.conf[1]? | throw "a tester conflict without testers"
       let (a₁, p₁, q₁) ← litProof l₁
       let (a₂, p₂, q₂) ← litProof l₂
-      let some (i₁, x₁) := DT.isTester? a₁ | throw "a tester conflict without testers"
-      let some (i₂, x₂) := DT.isTester? a₂ | throw "a tester conflict without testers"
+      let some (i₁, x₁) := DType.isTester? a₁ | throw "a tester conflict without testers"
+      let some (i₂, x₂) := DType.isTester? a₂ | throw "a tester conflict without testers"
       let e ← proveT C x₂ x₁
       if i₁ == i₂ then
         -- the same tester, with both values
@@ -770,14 +770,14 @@ def conflictOfDt (ee : EqualityEngine) (lits : Array Node) (cf : DT.Conflict) :
         return contra p₁ q₁ q₂'
       -- two testers of different constructors, both true: instantiate the first
       if !p₁ || !p₂ then throw "a tester conflict that is not one"
-      let some T := DT.dtType? x₁ | throw "a tester of a non-datatype"
-      let I := DT.getInstCons x₁ T i₁
+      let some T := DType.dtType? x₁ | throw "a tester of a non-datatype"
+      let I := DType.getInstCons x₁ T i₁
       let lemI := Node.eqNode a₁ (Node.eqNode x₁ I)
       let xI := EqProof.fromTrue (.trans (.symm (.valid lemI [LemmaProof.ruleStep .dt_inst lemI])) q₁)
       let e₂ := match e with
         | some e => EqProof.trans e xI
         | none => xI
-      let tI := DT.mkTester I T i₂
+      let tI := DType.mkTester I T i₂
       let lemC := Node.eqNode tI Node.mkFalse
       let vC := EqProof.valid lemC [LemmaProof.ruleStep .dt_collapse_tester lemC]
       return contra true q₂ (.trans (.congAt a₂ #[some e₂]) vC)
@@ -787,13 +787,13 @@ def conflictOfDt (ee : EqualityEngine) (lits : Array Node) (cf : DT.Conflict) :
       let outer := cf.cycle.reverse
       let some (on, _, _) := outer[0]? | throw "a cycle without its path"
       let some (_, consIn, iIn) := outer.back? | throw "a cycle without its path"
-      let some cIn := DT.consArgs consIn |>.bind (·[iIn]?) | throw "a cycle without its child"
+      let some cIn := DType.consArgs consIn |>.bind (·[iIn]?) | throw "a cycle without its child"
       -- from the inside: a proof of `(child, Tⱼ)`
       let mut T := on
       let mut P : Option EqProof ← proveT C cIn on
       for k in [0:outer.size] do
         let (n, cons, i) := outer[outer.size - 1 - k]!
-        let some cs := DT.consArgs cons | throw "a cycle without a constructor term"
+        let some cs := DType.consArgs cons | throw "a cycle without a constructor term"
         let args : Array (Option EqProof) := (Array.range cs.size).map fun j => if j == i then P else none
         let T' := match cons with
           | .app op _ => Node.app op (cs.set! i T)

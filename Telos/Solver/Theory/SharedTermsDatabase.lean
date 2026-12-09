@@ -18,7 +18,7 @@ def Config.typeTheory (c : Config) (T : TypeNode) : Theory :=
 
 /-- Whether a type is finite (`Env::isFiniteType`), for the types telos's
 solvers handle. -/
-def isFiniteType (T : TypeNode) : Bool := DT.isFiniteType T
+def isFiniteType (T : TypeNode) : Bool := DType.isFiniteType T
 
 def theoryBit (T : Theory) : Nat := 1 <<< (Theory.all.idxOf T)
 

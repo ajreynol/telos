@@ -207,7 +207,7 @@ def processNotes (notes : Array Uf.EE.Note) : EngineM Unit := do
             | none => pure do return ← (StringsLemma.prove id lem { ord with fresh } : RwS _)
           else if T == .THEORY_SETS then pure fun c => (SetsLemma.prove id lem ord, c)
           else if T == .THEORY_ARRAYS then pure fun c => (ArraysLemma.prove id lem, c)
-          else pure fun c => (DtLemma.prove id lem, c)
+          else pure fun c => (Datatypes.LemmaProof.prove id lem, c)
         modify fun s => { s with satLemmaQueue := s.satLemmaQueue.push (lem, false, none, proof),
                                  outputUsed := true, lemmasAdded := true }
       else

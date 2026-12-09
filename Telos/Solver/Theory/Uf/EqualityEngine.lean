@@ -253,7 +253,7 @@ structure EqualityEngine where
   tsetLog : Array (Nat × Option TSet) := #[]
   /-- The state of the theory of datatypes, which reacts to the engine's
   notifications (`Telos/Solver/Theory/Datatypes/TheoryDatatypes.lean`). -/
-  dt : DT.State := {}
+  dt : Datatypes.State := {}
   /-- The state of the theory of sets, likewise
   (`Telos/Solver/Theory/Sets/TheorySetsPrivate.lean`). -/
   sets : Sets.State := {}
@@ -326,7 +326,7 @@ def notify (n : Note) : EEM Unit := do
   modify (f n)
 
 /-- Update the state of the theory of datatypes in place. -/
-def modifyDt (f : DT.State → DT.State) : EEM Unit := do
+def modifyDt (f : Datatypes.State → Datatypes.State) : EEM Unit := do
   let dt ← modifyGet fun s => (s.dt, { s with dt := {} })
   modify fun s => { s with dt := f dt }
 

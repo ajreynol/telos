@@ -91,13 +91,13 @@ partial def constOfValue (T : TypeNode) (v : MVal) : Option Node :=
   | .string, .str w => some (.const (.string w))
   | T, v => do
     let .dtc _ _ i := v.head | none
-    let fs ← DT.fieldTypes? T i
+    let fs ← DType.fieldTypes? T i
     let rec args (v : MVal) (acc : List MVal) : List MVal := match v with
       | .app f a => args f (a :: acc)
       | _ => acc
     let vs := args v []
     if vs.length != fs.length then none
     let cs ← (fs.zip vs).mapM fun (F, w) => constOfValue F w
-    some (DT.mkCons T i cs.toArray)
+    some (DType.mkCons T i cs.toArray)
 
 end Telos.Solver

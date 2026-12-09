@@ -97,7 +97,7 @@ partial def theoryPreRegister (T : Theory) (t : Node) : EngineM Unit := do
         { s with ufConversions := s.ufConversions.push t, ufConversionSeen := s.ufConversionSeen.insert ⟨t⟩ }
   if T == .THEORY_BV then
     withEE (if t.getKind == .EQUAL then Uf.addTriggerPredicate t else Uf.EE.addTerm t)
-  if T == .THEORY_DATATYPES && (← read).dtSolver then withEE (DT.preRegisterTerm t)
+  if T == .THEORY_DATATYPES && (← read).dtSolver then withEE (Datatypes.preRegisterTerm t)
   if T == .THEORY_SETS && (← read).setsSolver then withEE (Sets.preRegisterTerm t)
   if T == .THEORY_ARRAYS && (← read).arraysSolver then
     withEE (Arrays.preRegisterTerm t)

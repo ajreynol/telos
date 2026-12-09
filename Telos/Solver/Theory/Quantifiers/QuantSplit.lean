@@ -20,9 +20,9 @@ private partial def smallCardinality (T : TypeNode) (seen : List TypeNode := [])
   | .set E => smallPow2 (← smallCardinality E seen)
   | .datatype .. | .tuple .. | .unitTuple =>
     let mut total := 0
-    for i in [0:DT.numConstructors T] do
+    for i in [0:DType.numConstructors T] do
       let mut product := 1
-      for F in ← DT.fieldTypes? T i do
+      for F in ← DType.fieldTypes? T i do
         product := product * (← smallCardinality F (T :: seen))
         if product ≥ completionThreshold then none
       total := total + product
@@ -38,12 +38,12 @@ def dsplitRegister (q : Node) : EM Unit := do
   if mode == .disabled || ((pats? q).any hasPattern) then return
   for (v, i) in (quantVars q).toList.zipIdx do
     let some T := v.typeHint | continue
-    if !T.isDatatype && !DT.isTupleType T then continue
-    let finite := DT.isFiniteType T
+    if !T.isDatatype && !DType.isTupleType T then continue
+    let finite := DType.isFiniteType T
     let eligible := match mode with
       | .disabled => false
       | .aggressive => finite
-      | .conservative => (smallCardinality T).isNone && (finite || DT.numConstructors T == 1)
+      | .conservative => (smallCardinality T).isNone && (finite || DType.numConstructors T == 1)
     if eligible then
       -- CPC represents tuple constructors as binary chains. Its split rule
       -- cannot certify cvc5's flat tuple expansion.
@@ -84,7 +84,7 @@ private def splitLemma (q : Node) (i : Nat) : EM (Option Lemma) := do
   let vs := quantVars q
   let some x := vs[i]? | return none
   let some T := x.typeHint | return none
-  let some fields := (List.range (DT.numConstructors T)).mapM (DT.fieldTypes? T ·) | return none
+  let some fields := (List.range (DType.numConstructors T)).mapM (DType.fieldTypes? T ·) | return none
   if fields.isEmpty then return none
   let others := vs.eraseIdx! i
   let body := quantBody q
@@ -101,7 +101,7 @@ private def splitLemma (q : Node) (i : Nat) : EM (Option Lemma) := do
   let mut start := 0
   for (fs, j) in fields.zipIdx do
     let args := vars.extract start (start + fs.length)
-    branches := branches.push (branch (DT.mkCons T j args) (others ++ args))
+    branches := branches.push (branch (DType.mkCons T j args) (others ++ args))
     start := start + fs.length
   let rhs := if branches.size == 1 then branches[0]! else Node.mkNode .AND branches
   let lhs := if i == 0 then q else mkQuant .FORALL (#[x] ++ others) body

@@ -73,23 +73,23 @@ def withEEF (x : Uf.EE.EEM α) : EngineM α := do
 of `checkSplit` is sent, and its atoms preregistered (which may process the
 theory's pending facts), before the checks go on, as in cvc5. -/
 def dtPostCheck (full : Bool) : EngineM Unit := do
-  withEEF DT.process
+  withEEF Datatypes.process
   let conflict : EngineM Bool := do return (← get).inConflict || (← get).ee.teConflict
-  let dt : EngineM DT.State := do return (← get).ee.dt
+  let dt : EngineM Datatypes.State := do return (← get).ee.dt
   -- (`Valuation::needCheck`: the output channel was used, or a lemma added, in
   -- this call of `check`)
   if !full || (← conflict) || (← dt).sentLemmas > 0 || (← get).outputUsed || (← get).lemmasAdded then
     return
   repeat
-    withEEF (do DT.reset; DT.checkCycles; DT.process)
+    withEEF (do Datatypes.reset; Datatypes.checkCycles; Datatypes.process)
     if (← conflict) || (← dt).sentLemmas > 0 then return
     if (← dt).sentFacts == 0 then
-      withEEF DT.reset
-      let classes ← withEEF DT.classes
+      withEEF Datatypes.reset
+      let classes ← withEEF Datatypes.classes
       for n in classes do
-        if ← withEEF (DT.splitStep n) then break
+        if ← withEEF (Datatypes.splitStep n) then break
       if (← dt).sentLemmas > 0 then withEEF (Uf.EE.modifyDt fun d => { d with pendingFacts := #[] })
-      else withEEF DT.process
+      else withEEF Datatypes.process
     let d ← dt
     if (← conflict) || d.sentLemmas > 0 || d.sentFacts == 0 then break
 
@@ -329,13 +329,13 @@ def theoryCheck (T : Theory) (e : Effort) : EngineM Unit := do
   -- UF's check is the first of a round of checks: no lemma was sent in it yet
   if T == .THEORY_UF then withEEF (Uf.EE.modifyDt fun d => { d with lemmasAdded := false })
   if T == .THEORY_DATATYPES && (← read).dtSolver then
-    withEEF DT.preCheck
+    withEEF Datatypes.preCheck
     repeat
       let s ← get
       if s.inConflict || s.dtHead ≥ s.dtFacts.size then break
       let fact := s.dtFacts[s.dtHead]!
       modify fun s => { s with dtHead := s.dtHead + 1 }
-      withEEF (DT.assertFact fact)
+      withEEF (Datatypes.assertFact fact)
     dtPostCheck (e == .full)
   if T == .THEORY_STRINGS && (← read).stringsSolver then
     repeat

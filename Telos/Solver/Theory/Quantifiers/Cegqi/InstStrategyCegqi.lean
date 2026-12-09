@@ -73,8 +73,8 @@ partial def isCbqiSort (T : TypeNode) (seen : List TypeNode := []) : Bool :=
   match T with
   | .integer | .real | .boolean | .bitVector _ => true
   | .datatype .. | .tuple .. | .unitTuple =>
-    (List.range (DT.numConstructors T)).all fun i =>
-      ((DT.fieldTypes? T i).getD []).all fun F => isCbqiSort F (T :: seen)
+    (List.range (DType.numConstructors T)).all fun i =>
+      ((DType.fieldTypes? T i).getD []).all fun F => isCbqiSort F (T :: seen)
   | _ => false
 
 /-- `CegInstantiator::isCbqiQuant`. -/
@@ -268,7 +268,7 @@ partial def progVars (n : Node) : CM (Array Node × Bool) := do
           for w in ws do if !vs.contains w then vs := vs.push w
           inelig := inelig || i
         -- selectors applied to variables are variables
-        if (DT.selApp? n).isSome && vs.contains cs[0]! then vs := vs.push n
+        if (DType.selApp? n).isSome && vs.contains cs[0]! then vs := vs.push n
         pure (vs, inelig)
       | _ => pure (#[], false)
   modify fun s => { s with progVars := s.progVars.insert ⟨n⟩ r }
@@ -470,25 +470,25 @@ def doAdd (sf : SolvedForm) : CM Bool := do
 
 /-- The kinds of instantiators. -/
 def isArithVar (v : Node) : Bool := isArithType v.typeHint
-def isDtVar (v : Node) : Bool := (DT.dtType? v).isSome
+def isDtVar (v : Node) : Bool := (DType.dtType? v).isSome
 
 /-- `solve_dt`. -/
 partial def solveDt (v : Node) (a b : Option Node) (sa sb : Node) : Option Node :=
   let ok (r : Node) : Option Node := if subtermOf v r then none else some r
   if a == some v then ok sb
   else if b == some v then ok sa
-  else match a.bind DT.consApp?, b.bind DT.consApp? with
+  else match a.bind DType.consApp?, b.bind DType.consApp? with
     | some (_, i, as), some (_, j, bs) =>
       if i != j then none else
-      let sas := ((DT.consApp? sa).map (·.2.2)).getD #[]
-      let sbs := ((DT.consApp? sb).map (·.2.2)).getD #[]
+      let sas := ((DType.consApp? sa).map (·.2.2)).getD #[]
+      let sbs := ((DType.consApp? sb).map (·.2.2)).getD #[]
       (List.range as.size).findSome? fun k => solveDt v (some as[k]!) (some bs[k]!) sas[k]! sbs[k]!
     | some (T, i, as), none =>
-      let sas := ((DT.consApp? sa).map (·.2.2)).getD as
-      (List.range as.size).findSome? fun k => solveDt v (some as[k]!) none sas[k]! (DT.mkSel T i k sb)
+      let sas := ((DType.consApp? sa).map (·.2.2)).getD as
+      (List.range as.size).findSome? fun k => solveDt v (some as[k]!) none sas[k]! (DType.mkSel T i k sb)
     | none, some (T, i, bs) =>
-      let sbs := ((DT.consApp? sb).map (·.2.2)).getD bs
-      (List.range bs.size).findSome? fun k => solveDt v (some bs[k]!) none sbs[k]! (DT.mkSel T i k sa)
+      let sbs := ((DType.consApp? sb).map (·.2.2)).getD bs
+      (List.range bs.size).findSome? fun k => solveDt v (some bs[k]!) none sbs[k]! (DType.mkSel T i k sa)
     | none, none => none
 
 def triedInst (pv : Node) : CM Bool := return !((← get).subsProc.getD ⟨pv⟩ #[]).isEmpty
@@ -551,10 +551,10 @@ partial def constructBy (sf : SolvedForm) (pv : Node) : CM Bool := do
           if ← triedInst pv then return false
           break
       -- `processEqualTerms`: a constructor term
-      if let some c := ts.find? fun n => (DT.consApp? n).isSome then
-        if let some (T, i, _) := DT.consApp? c then
-          let val := DT.getInstCons pv T i
-          let sels := ((DT.consApp? val).map (·.2.2)).getD #[]
+      if let some c := ts.find? fun n => (DType.consApp? n).isSome then
+        if let some (T, i, _) := DType.consApp? c then
+          let val := DType.getInstCons pv T i
+          let sels := ((DType.consApp? val).map (·.2.2)).getD #[]
           modify fun s => { s with stackVars := s.stackVars ++ sels }
           if ← constructInc pv val {} sf then return true
           modify fun s => { s with stackVars := s.stackVars.shrink (s.stackVars.size - sels.size) }

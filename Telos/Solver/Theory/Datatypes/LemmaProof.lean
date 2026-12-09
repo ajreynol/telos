@@ -29,14 +29,14 @@ these certificates are telos's own, by the same CPC rules.
 
 open Eo
 
-namespace Telos.Solver.DtLemma
+namespace Telos.Solver.Datatypes.LemmaProof
 
-open Proof LemmaProof
+open Proof _root_.Telos.Solver.LemmaProof
 
 /-- A proof of `(= (sⱼ t) aⱼ)`, for `sⱼ` the selector of the argument `j` of the
 constructor term `t = (C a₁ … aₙ)`. -/
 def collapse (T : TypeNode) (i j : Nat) (t a : Node) : EqProof :=
-  let lem := Node.eqNode (DT.mkSel T i j t) a
+  let lem := Node.eqNode (DType.mkSel T i j t) a
   .valid lem [LemmaProof.ruleStep .dt_collapse_selector lem]
 
 /-- **A proof of `(lem, true)`** from no assumptions, for the lemma `lem` sent
@@ -44,21 +44,21 @@ with the identifier `id`. -/
 def prove (id : String) (lem : Node) : Option EqProof := do
   match id, lem with
   | "DATATYPES_SPLIT", .app (.kind .OR) ls =>
-    let (_, x) ← DT.isTester? (← ls[0]?)
+    let (_, x) ← DType.isTester? (← ls[0]?)
     some (.valid lem [LemmaProof.argStep .dt_split x])
   | "DATATYPES_PURIFY", .app (.kind .EQUAL) #[k, t] =>
     if k != Node.mkPurifySkolem t then none
     some (.eqTrue (EqProof.purify t))
   | "DATATYPES_INST", .app (.kind .EQUAL) #[t, r] =>
     -- a tuple and the tuple of its fields: `dt_inst`, with no tester
-    if let some T := DT.dtType? t then
-      if DT.isTupleType T && (DT.consApp? t).isNone then
-        if r != DT.getInstCons t T 0 then none
+    if let some T := DType.dtType? t then
+      if DType.isTupleType T && (DType.consApp? t).isNone then
+        if r != DType.getInstCons t T 0 then none
         let eq := Node.eqNode Node.mkTrue lem
         return .symm (.valid eq [LemmaProof.ruleStep .dt_inst eq])
     -- `t` is a constructor term, `r` its instantiation with its skolem
-    let (T, i, as) ← DT.consApp? t
-    let (T', i', ss) ← DT.consApp? r
+    let (T, i, as) ← DType.consApp? t
+    let (T', i', ss) ← DType.consApp? r
     if T != T' || i != i' || as.size != ss.size || as.size == 0 then none
     let k := Node.mkPurifySkolem t
     let pk : EqProof := EqProof.purify t
@@ -66,13 +66,13 @@ def prove (id : String) (lem : Node) : Option EqProof := do
     for j in [0:as.size] do
       let s := ss[j]!
       -- (an internal fact may have the selectors of the term itself)
-      if s == DT.mkSel T i j t then
+      if s == DType.mkSel T i j t then
         args := args.push (some (collapse T i j t as[j]!))
         continue
       if s == as[j]! then
         args := args.push none
         continue
-      if s != DT.mkSel T i j k then none
+      if s != DType.mkSel T i j k then none
       -- `(sⱼ k) = (sⱼ t) = aⱼ`
       args := args.push (some (.trans (.congAt s #[some pk]) (collapse T i j t as[j]!)))
     some (.eqTrue (.symm (.congAt r args)))
@@ -82,10 +82,10 @@ def prove (id : String) (lem : Node) : Option EqProof := do
     let v : EqProof := .valid eq [LemmaProof.ruleStep .dt_inst eq]
     implies h conc (.fromTrue (.trans (.symm v) (.assume 0)))
   | "DATATYPES_COLLAPSE_SEL", .app (.kind .IMPLIES) #[h@(.app (.kind .EQUAL) #[_, c]), conc@(.app (.kind .EQUAL) #[s, r])] =>
-    let (T, i, j, _) ← DT.selApp? s
-    let (_, ci, cs) ← DT.consApp? c
+    let (T, i, j, _) ← DType.selApp? s
+    let (_, ci, cs) ← DType.consApp? c
     if ci != i || cs[j]? != some r then none
     implies h conc (.trans (.congAt s #[some (.assume 0)]) (collapse T i j c r))
   | _, _ => none
 
-end Telos.Solver.DtLemma
+end Telos.Solver.Datatypes.LemmaProof
