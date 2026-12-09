@@ -1,0 +1,29 @@
+# The cvc5 that telos is a port of and is tested against. `scripts/cvc5pin.py`
+# reads this file, and `scripts/check/cvc5-pin.py` checks it (README, "cvc5").
+#
+# To move the pin: set `commit` to a newer commit of cvc5 main and `logos` to
+# the Logos commit it pins, rebase the reference branch onto it, then
+# regenerate what was recorded from cvc5 (`scripts/check/cvc5-pin.py` lists
+# what is stale).
+
+# A commit of cvc5 main. Its code is what telos's port follows. Its options are
+# the ones telos accepts (`Telos/Frontend/Cvc5OptionsGen.lean`), and its
+# regressions are what the test bed runs (`test/testbed/`).
+commit = "e77d6770c89172e4df26187e169e803414a87ead"
+
+# The Logos commit that `commit` pins (`LOGOS_VERSION` in cvc5's
+# `contrib/get-logos-checker`). cvc5 pins Logos, not the other way round: Logos
+# is updated first, and a cvc5 pull request merges once Logos's CI has passed on
+# the commit it pins. Telos's own Logos pin (`lakefile.toml`) is this commit, or
+# a descendant of it with the same CPC signature (`install/defs/Cpc.cached.eo`).
+logos = "926cb3a112b288b417981f1ae2f8a4a64ef3d8d0"
+
+# The cvc5 build telos is compared with: `commit` plus the output tags for
+# theory events (`-o theory-events`, `-o theory-events-ee`), until those are in
+# cvc5 main (`cvc5-theory-events.md`). The fuzzers (`scripts/fuzz/`) and the
+# recorded traces (`test/theory-events/*.cvc5`) use this build. Its `commit` is
+# a descendant of the `commit` above, and only adds output.
+[reference]
+repository = "https://github.com/ajreynol/cvc5"
+branch = "theoryEvents-1"
+commit = "e3d9c1adc91aa2c61684ff83c943d0fba76f35d0"

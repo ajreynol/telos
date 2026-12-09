@@ -29,6 +29,8 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fuzz import FUZZ, PRELUDE, parse_sexpr  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import cvc5pin  # noqa: E402
 
 MODES = ["bool", "arith", "uf", "bv", "arrays", "mixed", "strings"]
 PROOF_OPTS = ["--dump-proofs", "--proof-granularity=dsl-rewrite", "--proof-format=cpc",
@@ -98,6 +100,7 @@ def main():
     ap.add_argument("--out", default="holes")
     ap.add_argument("modes", nargs="*", default=MODES)
     a = ap.parse_args()
+    cvc5pin.warn_unless_pinned(a.cvc5)
     if not FUZZ.exists():
         sys.exit("error: build the fuzzer first: lake build telos telos-fuzz")
 

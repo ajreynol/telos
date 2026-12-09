@@ -102,8 +102,8 @@ use the Lean SAT certificate. The model checker reconstructs word values from
 satisfying bit assignments and checks supported BV operations against the input.
 CPC export proves circuit clauses with word-level bit-blasting steps and
 propositional resolution. `--theory-events` prints the events at the
-theory solvers' interface, as cvc5 does with `-o theory-events` (with the patch
-`cvc5-theory-events.patch`), and `--replay TRACE` feeds the theories a cvc5
+theory solvers' interface, as cvc5 does with `-o theory-events` (in the reference build of the cvc5
+pin; see [cvc5](#cvc5)), and `--replay TRACE` feeds the theories a cvc5
 trace, SAT decisions included. See
 [`docs/theory-engine-plan.md`](docs/theory-engine-plan.md).
 
@@ -182,7 +182,8 @@ scripts/build-ethos.sh                  # Ethos at the pinned Logos's commit; pr
 python3 scripts/testbed.py check --ethos "$(scripts/build-ethos.sh)"   # bundled regressions, unsat proofs checked by Ethos
 python3 scripts/gen/rules.py            # regenerate Telos/Rewriter/Rules/Generated.lean
 python3 scripts/gen/term-order.py       # regenerate the generated part of TelosProofs/Core/TermOrder.lean
-python3 scripts/gen/options.py --cvc5-src ~/cvc5   # regenerate Telos/Frontend/Cvc5OptionsGen.lean (cvc5's options) from a cvc5 checkout
+python3 scripts/check/cvc5-pin.py [--cvc5-src ~/cvc5]   # the cvc5 pin agrees with Logos's; what is recorded from another cvc5
+python3 scripts/gen/options.py --cvc5-src ~/cvc5   # regenerate Telos/Frontend/Cvc5OptionsGen.lean (the pinned cvc5's options) from a cvc5 checkout
 python3 scripts/gen/smt-ops.py          # regenerate Telos/Frontend/SmtOpsGen.lean (the SMT-LIB symbols of CPC) from Logos's parser
 scripts/check/reader.sh [FILE...]        # telos's reader of terms against Logos's parser (test/ by default)
 lake build telos-fuzz && python3 scripts/fuzz/fuzz.py --cvc5 PATH   # compare the rewriter with cvc5
@@ -212,6 +213,35 @@ then run `lake update Cpc` and `lake -d verification update`.
 To develop against a local Logos checkout, temporarily replace the `git`/`rev`
 lines with `path = "../logos"` (and `path = "../../logos/verification"`), and do
 not commit that change.
+
+## cvc5
+
+[`cvc5.toml`](cvc5.toml) pins the cvc5 that telos ports and is tested against:
+
+- `commit`, a commit of cvc5 main. telos's port follows its code, accepts its
+  options (`Telos/Frontend/Cvc5OptionsGen.lean`), and its regressions make up
+  the test bed (`test/testbed/`). Read cvc5 at this commit to see what telos
+  reimplements.
+- `logos`, the Logos commit that this cvc5 commit pins (`LOGOS_VERSION` in its
+  `contrib/get-logos-checker`). cvc5 pins Logos, not the reverse: Logos is
+  updated first, and a cvc5 pull request merges once its Logos commit passes
+  Logos's CI. telos's Logos pin (`lakefile.toml`) must be this commit, or a
+  descendant of it with the same CPC signature.
+- `[reference]`, the cvc5 build the fuzzers (`scripts/fuzz/`) compare with and
+  that recorded `test/theory-events/*.cvc5`. It is `commit` plus the output tags
+  for theory events (`-o theory-events`), on a branch until those are in cvc5
+  main ([`cvc5-theory-events.md`](cvc5-theory-events.md)).
+
+`scripts/check/cvc5-pin.py` checks this (CI runs it), and lists what was
+recorded from another cvc5 commit. The fuzzers and the test bed warn when the
+cvc5 they run is not the pinned build. To move the pin:
+
+1. Set `commit` and `logos`, and rebase the reference branch onto `commit`.
+2. Build the reference branch, and run the fuzzers with it.
+3. Regenerate the options (`scripts/gen/options.py`), the test bed's list and
+   record (`scripts/testbed.py compile`, then `run --update`), and the traces of
+   `test/theory-events/` (see its README).
+4. Fix what moved, until `scripts/check/cvc5-pin.py --strict` passes.
 
 ## How this repository is maintained
 

@@ -10,14 +10,16 @@ its default (as cvc5 compares values: `true`/`false`, a mode's name, a number),
 what it does not support (`no_support`, which safe mode refuses), and whether a
 Boolean option has a `--no-` form.
 
+The options are those of the pinned cvc5 commit (`cvc5.toml`), read with git
+from a cvc5 checkout that has it fetched, whatever the checkout's branch.
+
 Usage:
   scripts/gen/options.py [--cvc5-src DIR] [--check]
 
-`--cvc5-src` is a cvc5 checkout (default `~/cvc5`, the source of `~/bin/cvc5`);
+`--cvc5-src` is a cvc5 checkout (default `~/cvc5`);
 `--check` fails if the generated file is not up to date.
 """
 import argparse
-import glob
 import os
 import subprocess
 import sys
@@ -25,6 +27,9 @@ import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(ROOT / "scripts"))
+import cvc5pin  # noqa: E402
 OUT = ROOT / "Telos" / "Frontend" / "Cvc5OptionsGen.lean"
 
 
@@ -82,14 +87,18 @@ def spec(o):
 
 
 def generate(src):
-    rev = subprocess.run(["git", "-C", src, "log", "-1", "--format=%h"],
-                         capture_output=True, text=True).stdout.strip() or "?"
+    rev = cvc5pin.load().commit
+    files = subprocess.run(["git", "-C", src, "ls-tree", "--name-only", rev, "src/options/"],
+                           capture_output=True, text=True)
+    if files.returncode != 0:
+        sys.exit(f"cvc5 {rev[:12]} (cvc5.toml) is not in {src}: fetch it there")
     rows = []
-    for f in sorted(glob.glob(os.path.join(src, "src", "options", "*_options.toml"))):
-        for o in tomllib.load(open(f, "rb")).get("option", []):
+    for f in sorted(n for n in files.stdout.split() if n.endswith("_options.toml")):
+        for o in tomllib.loads(cvc5pin.git_show(src, rev, f)).get("option", []):
             s = spec(o)
             if s:
                 rows.append(s)
+    rev = rev[:10]
     body = ",\n".join(rows)
     return f"""/-!
 # cvc5's options

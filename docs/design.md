@@ -580,7 +580,8 @@ The uses at run time now, to replace:
      branch of cvc5 PR #13167, `f155e68cee`, which fills the proof holes of
      `test/rewriter/cvc5-holes/`), passed as `--cvc5 PATH`
      or `CVC5=PATH`; `fuzz.py` prints the version it used. A release is not
-     enough: cvc5's rewriter changes, and telos ports the current one.
+     enough: cvc5's rewriter changes, and telos ports the current one. The
+     cvc5 to compare with is now pinned (`cvc5.toml`, README "cvc5").
 6. **Arithmetic, then bit-vectors.** Arithmetic is started.
    - Kinds `ADD`, `SUB`, `NEG`, `MULT`, `DIVISION`, `INTS_DIVISION`,
      `INTS_MODULUS`, their total versions, `ABS`, `LT`, `LEQ`, `GT`, `GEQ`,

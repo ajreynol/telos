@@ -28,6 +28,9 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import cvc5pin  # noqa: E402
 FUZZ = ROOT / ".lake" / "build" / "bin" / "telos-fuzz"
 PRELUDE = """(set-logic ALL)
 (declare-const a Bool)
@@ -217,8 +220,8 @@ def run_cvc5(cvc5, script, extra=()):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    # The reference cvc5: `--cvc5`, else `$CVC5`, else `cvc5` on the path. Use a
-    # recent build of cvc5's main branch: the rewriter changes (for example,
+    # The reference cvc5: `--cvc5`, else `$CVC5`, else `cvc5` on the path. Use
+    # the pinned build (`cvc5.toml`): the rewriter changes (for example,
     # arithmetic equalities are not solved since cvc5 PR #12833).
     ap.add_argument("--cvc5", default=os.environ.get("CVC5") or shutil.which("cvc5") or "cvc5")
     ap.add_argument("--seed", type=int, default=1)
@@ -235,6 +238,7 @@ def main():
     ap.add_argument("--datatypes", action="store_true", help="include datatype predicates")
     ap.add_argument("--quantifiers", action="store_true", help="include quantified formulas")
     a = ap.parse_args()
+    cvc5pin.warn_unless_pinned(a.cvc5)
     if not FUZZ.exists():
         sys.exit("error: build the fuzzer first: lake build telos-fuzz")
 

@@ -118,9 +118,9 @@ Rules of thumb:
 
 - `test/rewriter/<theory>.smt2` with `.expected`: examples, run in CI. Use
   `(simplify t)` queries.
-- Compare with a recent build of cvc5's main branch, not a release: cvc5's
-  rewriter changes, and telos ports the current one. `fuzz.py` prints the
-  version it compared with.
+- Compare with the pinned cvc5 (`cvc5.toml`'s reference build), not a
+  release: cvc5's rewriter changes, and telos ports the pinned one. `fuzz.py`
+  prints the version it compared with, and warns when it is not the pin.
 - `FuzzMain.lean` generates random terms. Add the theory's operators to it, and
   to the declarations in `scripts/fuzz/fuzz.py`. Then
   `python3 scripts/fuzz/fuzz.py --cvc5 PATH` (or `CVC5=PATH`) reports the agreement

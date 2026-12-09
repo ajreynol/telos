@@ -46,7 +46,8 @@ events** at the boundary of each theory solver.
 
 ### Events
 
-Implemented as a cvc5 patch, `cvc5-theory-events.patch` (2026-11-20), which
+Implemented in cvc5 on a branch, the reference build of the cvc5 pin
+(`cvc5.toml`; proposed for cvc5 main in `cvc5-theory-events.md`), which
 adds two output tags. Every event is one line, an s-expression whose first
 argument `k` is the **SAT context level** when the event happens. Pushes are
 implicit, in the level going up; pops are explicit. `T` is a `TheoryId`
@@ -1053,7 +1054,8 @@ Results, with `scripts/fuzz/solve.py --sat` (cvc5 with
 - **QF_UFDT:** the same events on about a third. The first differences are
   the datatypes solver's order:
   - which term `checkSplit` splits on first (the node-id order that
-    `cvc5-deterministic-order.patch` addresses);
+    PR 3 of `cvc5-theory-events.md` addresses; the reference build does not
+    have it);
   - a few preregistrations of lemma atoms.
 
   Datatypes `sat` answers are certified: the model builder builds datatype
@@ -2283,7 +2285,7 @@ engine's operation.
 ## Setup checklist
 
 - [x] cvc5 patch with `-o theory-events` and `-o theory-events-ee`
-      (`cvc5-theory-events.patch`; see [Events](#events)).
+      (the reference build of `cvc5.toml`; see [Events](#events)).
 - [x] A generator of **conjunctions of literals** that survive preprocessing
       (QF_UF, in `scripts/fuzz/solve.py`).
 - [x] `Telos/Solver/Theory/Event.lean`: the event type and its printer. The parser of

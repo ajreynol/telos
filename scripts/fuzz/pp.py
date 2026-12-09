@@ -57,6 +57,8 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fuzz  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import cvc5pin  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 TELOS = ROOT / ".lake" / "build" / "bin" / "telos"
@@ -266,6 +268,7 @@ def main():
         ap.add_argument(f"--{m}", action="store_true")
     ap.add_argument("files", nargs="*")
     a = ap.parse_args()
+    cvc5pin.warn_unless_pinned(a.cvc5)
     if not TELOS.exists():
         sys.exit("error: build telos first: lake build telos telos-fuzz")
     cvc5 = [a.cvc5, "-o", "post-asserts", "--print-arith-lit-token", "--produce-proofs",
