@@ -215,8 +215,9 @@ not commit that change.
 
 ## Licence
 
-Modified BSD, as cvc5; see [LICENSE](LICENSE). telos is derived from cvc5,
-whose notice and authors are in [licenses/](licenses/).
+telos is distributed under the BSD 3-clause license, as cvc5 and Logos; see
+[COPYING](COPYING) and [AUTHORS](AUTHORS). telos is derived from cvc5, whose
+notice and authors are in [licenses/](licenses/).
 
 ## How this repository is maintained
 

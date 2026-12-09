@@ -1,5 +1,5 @@
-telos is copyright (C) 2026 by its authors and contributors and their
-institutional affiliations.
+telos is copyright (C) 2026 by its authors and contributors (see the file
+AUTHORS) and their institutional affiliations.
 
 telos ports parts of cvc5 to Lean (among them its rewriters, preprocessing
 passes and theory solvers), and is derived from it. cvc5 is copyright
