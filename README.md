@@ -279,6 +279,12 @@ cvc5 they run is not the pinned build. To move the pin:
    `test/theory-events/` (see its README).
 4. Fix what moved, until `scripts/check/cvc5-pin.py --strict` passes.
 
+## Licence
+
+telos is distributed under the BSD 3-clause license, as cvc5 and Logos; see
+[COPYING](COPYING) and [AUTHORS](AUTHORS). telos is derived from cvc5, whose
+notice and authors are in [licenses/](licenses/).
+
 ## How this repository is maintained
 
 This repository is part of the **Eunoia ecosystem** and follows its
