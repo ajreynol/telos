@@ -191,10 +191,10 @@ def solveLit (termBased : Bool) (l : Node) (o : NodeOrder := {}) : Option Solved
   | .THEORY_BV => bvPpAssert l
   | _ => defaultPpAssert l
 
-/-- Substitution facts from an array of `(term, fact, value)`. -/
+/-- Substitution facts from an array of `(term, fact, value)`; of a term given
+twice, the last. -/
 def factsOf (es : Array (Node × Nat × Node)) : SubstFacts :=
-  let m : Std.HashMap Key (Nat × Node) := es.foldl (fun m (t, p, v) => m.insert ⟨t⟩ (p, v)) {}
-  fun n => m.get? ⟨n⟩
+  es.foldl (fun m (t, p, v) => m.insert ⟨t⟩ (p, v)) {}
 
 /-- `applyTrusted(n, rw)` of a substitution: its application to `n`, then the
 rewrite, with the fact `(= n result)`; unchanged when the result is `n`. -/
@@ -258,20 +258,27 @@ def ncsProof (termBased : Bool) (C : Node) (o : NodeOrder := {})
   let mut cps : Array (Node × Nat × Node) := #[]
   let mut kept : Array (Node × Nat) := #[]
   let mut solvedLits : Array Node := #[]
+  -- `factsOf nss` and `factsOf cps`, as they grow
+  let mut σn : SubstFacts := {}
+  let mut σc : SubstFacts := {}
   for (l, pl) in cp.learned do
-    let (l', e) ← simplifyE (factsOf nss) (factsOf cps) l o strictUserPatterns
+    let (l', e) ← simplifyE σn σc l o strictUserPatterns
     let pl' ← eqResolveE pl e
     if l' == mkTrue then continue
     if l' == mkFalse then return (← conflictE pl', solvedLits)
     solvedLits := solvedLits.push l'
     match solveLit termBased l' o with
-    | some (x, t, der) => nss := nss.push (x, ← der pl', t)
+    | some (x, t, der) =>
+      let p ← der pl'
+      nss := nss.push (x, p, t)
+      σn := σn.insert ⟨x⟩ (p, t)
     | none =>
       match constProp? l' with
-      | some (t, c, der) => cps := cps.push (t, ← der pl', c)
+      | some (t, c, der) =>
+        let p ← der pl'
+        cps := cps.push (t, p, c)
+        σc := σc.insert ⟨t⟩ (p, c)
       | none => kept := kept.push (l, pl)
-  let σn := factsOf nss
-  let σc := factsOf cps
   -- 3. the assertions
   let mut newA : Array (Node × Nat) := #[]
   let mut seen : Std.HashSet Key := {}
@@ -287,7 +294,7 @@ def ncsProof (termBased : Bool) (C : Node) (o : NodeOrder := {})
     seen := seen.insert ⟨l'⟩
     extra := extra.push (l', ← eqResolveE pl e)
   for (t, pc, c) in cps do
-    let (l', e) ← simplifyE σn (fun _ => none) (eqNode t c) o strictUserPatterns
+    let (l', e) ← simplifyE σn {} (eqNode t c) o strictUserPatterns
     if seen.contains ⟨l'⟩ then continue
     seen := seen.insert ⟨l'⟩
     extra := extra.push (l', ← eqResolveE pc e)
@@ -314,7 +321,7 @@ def ncsProof (termBased : Bool) (C : Node) (o : NodeOrder := {})
   -- the constant propagations, from their conjuncts
   let mut cpsB : Array (Node × Nat × Node) := #[]
   for (t, _, c) in cps do
-    let (l', e) ← simplifyE σF (fun _ => none) (eqNode t c) o strictUserPatterns
+    let (l', e) ← simplifyE σF {} (eqNode t c) o strictUserPatterns
     let some p := byNode.get? ⟨l'⟩ | throw "constant propagation not found"
     cpsB := cpsB.push (t, ← eqResolveE p (← symmOpt e), c)
   let σcB := factsOf cpsB

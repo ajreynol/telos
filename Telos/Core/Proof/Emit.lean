@@ -336,17 +336,17 @@ def checkProof (steps : Array Step) (goal : Term) : Except String (Array Term) :
   let cmds := cmdList.foldr .cons .nil
   if !decide (CmdListTranslationOk cmds) then
     throw "the proof does not meet Logos's translation side conditions"
-  let mut S := CState.nil
+  let mut S := FastCheck.St.empty
   let mut cache : FastCheck.Cache := {}
   let mut facts := #[]
   for (c, i) in cmdList.zipIdx do
     let (st, cache') := Profile.time "proof: replay" (fun _ => lastRuleName (.cons c .nil)) fun _ =>
-      (FastCheck.invoke S c).run cache
+      (FastCheck.invoke S.state S.facts S.mirror c).run cache
     S := st.1
     cache := cache'
-    if let .Stuck := S then
+    if let .Stuck := S.state then
       throw s!"step {i} ({ruleName ((steps[i]?.map (·.rule)).getD .refl)}) is rejected by the checker"
-    facts := facts.push (__eo_state_proven_nth S 0)
+    facts := facts.push (FastCheck.lookup S.facts 0)
   let some fact := facts.back? | throw "the proof does not prove the rewrite"
   if !@decide _ (Node.decTermEq fact goal) then throw "the proof does not prove the rewrite"
   return facts

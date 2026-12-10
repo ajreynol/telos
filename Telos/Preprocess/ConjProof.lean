@@ -66,19 +66,21 @@ def transOpt (p q : Option Nat) : EmitM (Option Nat) :=
   | some p, some q => some <$> stepE .trans [] [p, q]
 
 /-- A substitution, as facts: for a term `t`, the position of the fact
-`(= t s)` and `s`. -/
-abbrev SubstFacts := Node → Option (Nat × Node)
+`(= t s)` and `s`. A map rather than a function: a definition that returns
+a lookup function is compiled with the lookup's argument, so it rebuilt the
+map at each lookup. -/
+abbrev SubstFacts := Std.HashMap Key (Nat × Node)
 
 /-- `SubstitutionMap::apply` of `σ` without proof, for the patterns of a
 quantifier, which CPC terms do not have. -/
 partial def substPats (σ : SubstFacts) (fuel : Nat) (n : Node) : Node :=
   if fuel == 0 then n else
-  match σ n with
+  match σ.get? ⟨n⟩ with
   | some (_, s) => substPats σ (fuel - 1) s
   | none => match n with
     | .app op cs =>
       let n' : Node := .app op (cs.map (substPats σ (fuel - 1)))
-      match σ n' with
+      match σ.get? ⟨n'⟩ with
       | some (_, s) => substPats σ (fuel - 1) s
       | none => n'
     | _ => n
@@ -92,7 +94,7 @@ their body, and their patterns are substituted too (`substPats`), which needs
 no proof: CPC terms have no patterns. `fuel` bounds the depth. -/
 partial def substFact (σ : SubstFacts) (fuel : Nat) (n : Node) : EmitM (Node × Option Nat) := do
   if fuel == 0 then return (n, none)
-  if let some (p, s) := σ n then
+  if let some (p, s) := σ.get? ⟨n⟩ then
     let (s', q) ← substFact σ (fuel - 1) s
     return (s', ← transOpt (some p) q)
   match n with
@@ -121,7 +123,7 @@ partial def substFact (σ : SubstFacts) (fuel : Nat) (n : Node) : EmitM (Node ×
         | none => closeChain c #[]
     let p ← congStep n op eqs
     -- a rebuilt term of `σ`
-    if let some (q, s) := σ n' then
+    if let some (q, s) := σ.get? ⟨n'⟩ then
       let (s', r) ← substFact σ (fuel - 1) s
       return (s', ← transOpt (← transOpt (some p) (some q)) r)
     return (n', some p)

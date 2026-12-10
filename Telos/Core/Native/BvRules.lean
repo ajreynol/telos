@@ -419,145 +419,215 @@ theorem bv_sign_extend_ult_const_4_eq (a0 : Term) (a1 : Term) (a2 : Term) (a3 : 
   (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
   first | rfl | (exfalso; rename_i h; apply h <;> rfl)
 
-/-- The step of a bit-vector rule with premises, by its executable program. -/
-def bvStep (s : CState) : (r : CRule) → (args : CArgList) → (ps : CIndexList) →
+/-- The step of a bit-vector rule with premises, by its executable program;
+premises are read through `look`, which agrees with the state `s`. -/
+def bvStep (s : CState) (look : Int → Term) (hl : ∀ i, look i = __eo_state_proven_nth s i) :
+    (r : CRule) → (args : CArgList) → (ps : CIndexList) →
     Option { result : Term // result = __eo_cmd_step_proven s r args ps }
   | .bv_concat_extract_merge, (.cons a1 (.cons a2 (.cons a3 (.cons a4 (.cons a5 (.cons a6 (.cons a7 .nil))))))), (.cons n1 .nil) =>
-    some ⟨__eo_prog_bv_concat_extract_merge a1 a2 a3 a4 a5 a6 a7 (Proof.pf (__eo_state_proven_nth s n1)), by rw [bv_concat_extract_merge_eq]; rfl⟩
+    some ⟨__eo_prog_bv_concat_extract_merge a1 a2 a3 a4 a5 a6 a7 (Proof.pf (look n1)), by
+      rw [bv_concat_extract_merge_eq]; simp only [hl] <;> rfl⟩
   | .bv_extract_extract, (.cons a1 (.cons a2 (.cons a3 (.cons a4 (.cons a5 (.cons a6 (.cons a7 .nil))))))), (.cons n1 (.cons n2 .nil)) =>
-    some ⟨__eo_prog_bv_extract_extract a1 a2 a3 a4 a5 a6 a7 (Proof.pf (__eo_state_proven_nth s n1)) (Proof.pf (__eo_state_proven_nth s n2)), by rw [bv_extract_extract_eq]; rfl⟩
+    some ⟨__eo_prog_bv_extract_extract a1 a2 a3 a4 a5 a6 a7 (Proof.pf (look n1)) (Proof.pf (look n2)), by
+      rw [bv_extract_extract_eq]; simp only [hl] <;> rfl⟩
   | .bv_extract_whole, (.cons a1 (.cons a2 .nil)), (.cons n1 .nil) =>
-    some ⟨__eo_prog_bv_extract_whole a1 a2 (Proof.pf (__eo_state_proven_nth s n1)), by rw [bv_extract_whole_eq]; rfl⟩
+    some ⟨__eo_prog_bv_extract_whole a1 a2 (Proof.pf (look n1)), by
+      rw [bv_extract_whole_eq]; simp only [hl] <;> rfl⟩
   | .bv_extract_concat_1, (.cons a1 (.cons a2 (.cons a3 (.cons a4 (.cons a5 .nil))))), (.cons n1 .nil) =>
-    some ⟨__eo_prog_bv_extract_concat_1 a1 a2 a3 a4 a5 (Proof.pf (__eo_state_proven_nth s n1)), by rw [bv_extract_concat_1_eq]; rfl⟩
+    some ⟨__eo_prog_bv_extract_concat_1 a1 a2 a3 a4 a5 (Proof.pf (look n1)), by
+      rw [bv_extract_concat_1_eq]; simp only [hl] <;> rfl⟩
   | .bv_extract_concat_2, (.cons a1 (.cons a2 (.cons a3 (.cons a4 (.cons a5 (.cons a6 (.cons a7 .nil))))))), (.cons n1 (.cons n2 (.cons n3 (.cons n4 .nil)))) =>
-    some ⟨__eo_prog_bv_extract_concat_2 a1 a2 a3 a4 a5 a6 a7 (Proof.pf (__eo_state_proven_nth s n1)) (Proof.pf (__eo_state_proven_nth s n2)) (Proof.pf (__eo_state_proven_nth s n3)) (Proof.pf (__eo_state_proven_nth s n4)), by rw [bv_extract_concat_2_eq]; rfl⟩
+    some ⟨__eo_prog_bv_extract_concat_2 a1 a2 a3 a4 a5 a6 a7 (Proof.pf (look n1)) (Proof.pf (look n2)) (Proof.pf (look n3)) (Proof.pf (look n4)), by
+      rw [bv_extract_concat_2_eq]; simp only [hl] <;> rfl⟩
   | .bv_extract_concat_3, (.cons a1 (.cons a2 (.cons a3 (.cons a4 (.cons a5 (.cons a6 (.cons a7 .nil))))))), (.cons n1 (.cons n2 (.cons n3 .nil))) =>
-    some ⟨__eo_prog_bv_extract_concat_3 a1 a2 a3 a4 a5 a6 a7 (Proof.pf (__eo_state_proven_nth s n1)) (Proof.pf (__eo_state_proven_nth s n2)) (Proof.pf (__eo_state_proven_nth s n3)), by rw [bv_extract_concat_3_eq]; rfl⟩
+    some ⟨__eo_prog_bv_extract_concat_3 a1 a2 a3 a4 a5 a6 a7 (Proof.pf (look n1)) (Proof.pf (look n2)) (Proof.pf (look n3)), by
+      rw [bv_extract_concat_3_eq]; simp only [hl] <;> rfl⟩
   | .bv_extract_concat_4, (.cons a1 (.cons a2 (.cons a3 (.cons a4 (.cons a5 .nil))))), (.cons n1 .nil) =>
-    some ⟨__eo_prog_bv_extract_concat_4 a1 a2 a3 a4 a5 (Proof.pf (__eo_state_proven_nth s n1)), by rw [bv_extract_concat_4_eq]; rfl⟩
+    some ⟨__eo_prog_bv_extract_concat_4 a1 a2 a3 a4 a5 (Proof.pf (look n1)), by
+      rw [bv_extract_concat_4_eq]; simp only [hl] <;> rfl⟩
   | .bv_eq_extract_elim1, (.cons a1 (.cons a2 (.cons a3 (.cons a4 (.cons a5 (.cons a6 (.cons a7 .nil))))))), (.cons n1 (.cons n2 (.cons n3 (.cons n4 (.cons n5 .nil))))) =>
-    some ⟨__eo_prog_bv_eq_extract_elim1 a1 a2 a3 a4 a5 a6 a7 (Proof.pf (__eo_state_proven_nth s n1)) (Proof.pf (__eo_state_proven_nth s n2)) (Proof.pf (__eo_state_proven_nth s n3)) (Proof.pf (__eo_state_proven_nth s n4)) (Proof.pf (__eo_state_proven_nth s n5)), by rw [bv_eq_extract_elim1_eq]; rfl⟩
+    some ⟨__eo_prog_bv_eq_extract_elim1 a1 a2 a3 a4 a5 a6 a7 (Proof.pf (look n1)) (Proof.pf (look n2)) (Proof.pf (look n3)) (Proof.pf (look n4)) (Proof.pf (look n5)), by
+      rw [bv_eq_extract_elim1_eq]; simp only [hl] <;> rfl⟩
   | .bv_eq_extract_elim2, (.cons a1 (.cons a2 (.cons a3 (.cons a4 (.cons a5 .nil))))), (.cons n1 (.cons n2 (.cons n3 .nil))) =>
-    some ⟨__eo_prog_bv_eq_extract_elim2 a1 a2 a3 a4 a5 (Proof.pf (__eo_state_proven_nth s n1)) (Proof.pf (__eo_state_proven_nth s n2)) (Proof.pf (__eo_state_proven_nth s n3)), by rw [bv_eq_extract_elim2_eq]; rfl⟩
+    some ⟨__eo_prog_bv_eq_extract_elim2 a1 a2 a3 a4 a5 (Proof.pf (look n1)) (Proof.pf (look n2)) (Proof.pf (look n3)), by
+      rw [bv_eq_extract_elim2_eq]; simp only [hl] <;> rfl⟩
   | .bv_eq_extract_elim3, (.cons a1 (.cons a2 (.cons a3 (.cons a4 (.cons a5 .nil))))), (.cons n1 (.cons n2 (.cons n3 .nil))) =>
-    some ⟨__eo_prog_bv_eq_extract_elim3 a1 a2 a3 a4 a5 (Proof.pf (__eo_state_proven_nth s n1)) (Proof.pf (__eo_state_proven_nth s n2)) (Proof.pf (__eo_state_proven_nth s n3)), by rw [bv_eq_extract_elim3_eq]; rfl⟩
+    some ⟨__eo_prog_bv_eq_extract_elim3 a1 a2 a3 a4 a5 (Proof.pf (look n1)) (Proof.pf (look n2)) (Proof.pf (look n3)), by
+      rw [bv_eq_extract_elim3_eq]; simp only [hl] <;> rfl⟩
   | .bv_extract_sign_extend_1, (.cons a1 (.cons a2 (.cons a3 (.cons a4 .nil)))), (.cons n1 .nil) =>
-    some ⟨__eo_prog_bv_extract_sign_extend_1 a1 a2 a3 a4 (Proof.pf (__eo_state_proven_nth s n1)), by rw [bv_extract_sign_extend_1_eq]; rfl⟩
+    some ⟨__eo_prog_bv_extract_sign_extend_1 a1 a2 a3 a4 (Proof.pf (look n1)), by
+      rw [bv_extract_sign_extend_1_eq]; simp only [hl] <;> rfl⟩
   | .bv_extract_sign_extend_2, (.cons a1 (.cons a2 (.cons a3 (.cons a4 (.cons a5 (.cons a6 .nil)))))), (.cons n1 (.cons n2 (.cons n3 (.cons n4 .nil)))) =>
-    some ⟨__eo_prog_bv_extract_sign_extend_2 a1 a2 a3 a4 a5 a6 (Proof.pf (__eo_state_proven_nth s n1)) (Proof.pf (__eo_state_proven_nth s n2)) (Proof.pf (__eo_state_proven_nth s n3)) (Proof.pf (__eo_state_proven_nth s n4)), by rw [bv_extract_sign_extend_2_eq]; rfl⟩
+    some ⟨__eo_prog_bv_extract_sign_extend_2 a1 a2 a3 a4 a5 a6 (Proof.pf (look n1)) (Proof.pf (look n2)) (Proof.pf (look n3)) (Proof.pf (look n4)), by
+      rw [bv_extract_sign_extend_2_eq]; simp only [hl] <;> rfl⟩
   | .bv_extract_sign_extend_3, (.cons a1 (.cons a2 (.cons a3 (.cons a4 (.cons a5 (.cons a6 .nil)))))), (.cons n1 (.cons n2 (.cons n3 .nil))) =>
-    some ⟨__eo_prog_bv_extract_sign_extend_3 a1 a2 a3 a4 a5 a6 (Proof.pf (__eo_state_proven_nth s n1)) (Proof.pf (__eo_state_proven_nth s n2)) (Proof.pf (__eo_state_proven_nth s n3)), by rw [bv_extract_sign_extend_3_eq]; rfl⟩
+    some ⟨__eo_prog_bv_extract_sign_extend_3 a1 a2 a3 a4 a5 a6 (Proof.pf (look n1)) (Proof.pf (look n2)) (Proof.pf (look n3)), by
+      rw [bv_extract_sign_extend_3_eq]; simp only [hl] <;> rfl⟩
   | .bv_and_simplify_1, (.cons a1 (.cons a2 (.cons a3 (.cons a4 (.cons a5 .nil))))), (.cons n1 .nil) =>
-    some ⟨__eo_prog_bv_and_simplify_1 a1 a2 a3 a4 a5 (Proof.pf (__eo_state_proven_nth s n1)), by rw [bv_and_simplify_1_eq]; rfl⟩
+    some ⟨__eo_prog_bv_and_simplify_1 a1 a2 a3 a4 a5 (Proof.pf (look n1)), by
+      rw [bv_and_simplify_1_eq]; simp only [hl] <;> rfl⟩
   | .bv_and_simplify_2, (.cons a1 (.cons a2 (.cons a3 (.cons a4 (.cons a5 .nil))))), (.cons n1 .nil) =>
-    some ⟨__eo_prog_bv_and_simplify_2 a1 a2 a3 a4 a5 (Proof.pf (__eo_state_proven_nth s n1)), by rw [bv_and_simplify_2_eq]; rfl⟩
+    some ⟨__eo_prog_bv_and_simplify_2 a1 a2 a3 a4 a5 (Proof.pf (look n1)), by
+      rw [bv_and_simplify_2_eq]; simp only [hl] <;> rfl⟩
   | .bv_or_simplify_1, (.cons a1 (.cons a2 (.cons a3 (.cons a4 (.cons a5 .nil))))), (.cons n1 .nil) =>
-    some ⟨__eo_prog_bv_or_simplify_1 a1 a2 a3 a4 a5 (Proof.pf (__eo_state_proven_nth s n1)), by rw [bv_or_simplify_1_eq]; rfl⟩
+    some ⟨__eo_prog_bv_or_simplify_1 a1 a2 a3 a4 a5 (Proof.pf (look n1)), by
+      rw [bv_or_simplify_1_eq]; simp only [hl] <;> rfl⟩
   | .bv_or_simplify_2, (.cons a1 (.cons a2 (.cons a3 (.cons a4 (.cons a5 .nil))))), (.cons n1 .nil) =>
-    some ⟨__eo_prog_bv_or_simplify_2 a1 a2 a3 a4 a5 (Proof.pf (__eo_state_proven_nth s n1)), by rw [bv_or_simplify_2_eq]; rfl⟩
+    some ⟨__eo_prog_bv_or_simplify_2 a1 a2 a3 a4 a5 (Proof.pf (look n1)), by
+      rw [bv_or_simplify_2_eq]; simp only [hl] <;> rfl⟩
   | .bv_ult_add_one, (.cons a1 (.cons a2 (.cons a3 (.cons a4 (.cons a5 .nil))))), (.cons n1 (.cons n2 .nil)) =>
-    some ⟨__eo_prog_bv_ult_add_one a1 a2 a3 a4 a5 (Proof.pf (__eo_state_proven_nth s n1)) (Proof.pf (__eo_state_proven_nth s n2)), by rw [bv_ult_add_one_eq]; rfl⟩
+    some ⟨__eo_prog_bv_ult_add_one a1 a2 a3 a4 a5 (Proof.pf (look n1)) (Proof.pf (look n2)), by
+      rw [bv_ult_add_one_eq]; simp only [hl] <;> rfl⟩
   | .bv_mult_slt_mult_1, (.cons a1 (.cons a2 (.cons a3 (.cons a4 (.cons a5 (.cons a6 (.cons a7 .nil))))))), (.cons n1 (.cons n2 (.cons n3 (.cons n4 .nil)))) =>
-    some ⟨__eo_prog_bv_mult_slt_mult_1 a1 a2 a3 a4 a5 a6 a7 (Proof.pf (__eo_state_proven_nth s n1)) (Proof.pf (__eo_state_proven_nth s n2)) (Proof.pf (__eo_state_proven_nth s n3)) (Proof.pf (__eo_state_proven_nth s n4)), by rw [bv_mult_slt_mult_1_eq]; rfl⟩
+    some ⟨__eo_prog_bv_mult_slt_mult_1 a1 a2 a3 a4 a5 a6 a7 (Proof.pf (look n1)) (Proof.pf (look n2)) (Proof.pf (look n3)) (Proof.pf (look n4)), by
+      rw [bv_mult_slt_mult_1_eq]; simp only [hl] <;> rfl⟩
   | .bv_mult_slt_mult_2, (.cons a1 (.cons a2 (.cons a3 (.cons a4 (.cons a5 (.cons a6 (.cons a7 .nil))))))), (.cons n1 (.cons n2 (.cons n3 (.cons n4 .nil)))) =>
-    some ⟨__eo_prog_bv_mult_slt_mult_2 a1 a2 a3 a4 a5 a6 a7 (Proof.pf (__eo_state_proven_nth s n1)) (Proof.pf (__eo_state_proven_nth s n2)) (Proof.pf (__eo_state_proven_nth s n3)) (Proof.pf (__eo_state_proven_nth s n4)), by rw [bv_mult_slt_mult_2_eq]; rfl⟩
+    some ⟨__eo_prog_bv_mult_slt_mult_2 a1 a2 a3 a4 a5 a6 a7 (Proof.pf (look n1)) (Proof.pf (look n2)) (Proof.pf (look n3)) (Proof.pf (look n4)), by
+      rw [bv_mult_slt_mult_2_eq]; simp only [hl] <;> rfl⟩
   | .bv_not_neq, (.cons a1 .nil), (.cons n1 .nil) =>
-    some ⟨__eo_prog_bv_not_neq a1 (Proof.pf (__eo_state_proven_nth s n1)), by rw [bv_not_neq_eq]; rfl⟩
+    some ⟨__eo_prog_bv_not_neq a1 (Proof.pf (look n1)), by
+      rw [bv_not_neq_eq]; simp only [hl] <;> rfl⟩
   | .bv_ult_ones, (.cons a1 (.cons a2 (.cons a3 .nil))), (.cons n1 .nil) =>
-    some ⟨__eo_prog_bv_ult_ones a1 a2 a3 (Proof.pf (__eo_state_proven_nth s n1)), by rw [bv_ult_ones_eq]; rfl⟩
+    some ⟨__eo_prog_bv_ult_ones a1 a2 a3 (Proof.pf (look n1)), by
+      rw [bv_ult_ones_eq]; simp only [hl] <;> rfl⟩
   | .bv_concat_merge_const, (.cons a1 (.cons a2 (.cons a3 (.cons a4 (.cons a5 (.cons a6 (.cons a7 .nil))))))), (.cons n1 .nil) =>
-    some ⟨__eo_prog_bv_concat_merge_const a1 a2 a3 a4 a5 a6 a7 (Proof.pf (__eo_state_proven_nth s n1)), by rw [bv_concat_merge_const_eq]; rfl⟩
+    some ⟨__eo_prog_bv_concat_merge_const a1 a2 a3 a4 a5 a6 a7 (Proof.pf (look n1)), by
+      rw [bv_concat_merge_const_eq]; simp only [hl] <;> rfl⟩
   | .bv_redor_eliminate, (.cons a1 (.cons a2 .nil)), (.cons n1 .nil) =>
-    some ⟨__eo_prog_bv_redor_eliminate a1 a2 (Proof.pf (__eo_state_proven_nth s n1)), by rw [bv_redor_eliminate_eq]; rfl⟩
+    some ⟨__eo_prog_bv_redor_eliminate a1 a2 (Proof.pf (look n1)), by
+      rw [bv_redor_eliminate_eq]; simp only [hl] <;> rfl⟩
   | .bv_redand_eliminate, (.cons a1 (.cons a2 .nil)), (.cons n1 .nil) =>
-    some ⟨__eo_prog_bv_redand_eliminate a1 a2 (Proof.pf (__eo_state_proven_nth s n1)), by rw [bv_redand_eliminate_eq]; rfl⟩
+    some ⟨__eo_prog_bv_redand_eliminate a1 a2 (Proof.pf (look n1)), by
+      rw [bv_redand_eliminate_eq]; simp only [hl] <;> rfl⟩
   | .bv_rotate_left_eliminate_1, (.cons a1 (.cons a2 (.cons a3 (.cons a4 (.cons a5 .nil))))), (.cons n1 (.cons n2 (.cons n3 (.cons n4 .nil)))) =>
-    some ⟨__eo_prog_bv_rotate_left_eliminate_1 a1 a2 a3 a4 a5 (Proof.pf (__eo_state_proven_nth s n1)) (Proof.pf (__eo_state_proven_nth s n2)) (Proof.pf (__eo_state_proven_nth s n3)) (Proof.pf (__eo_state_proven_nth s n4)), by rw [bv_rotate_left_eliminate_1_eq]; rfl⟩
+    some ⟨__eo_prog_bv_rotate_left_eliminate_1 a1 a2 a3 a4 a5 (Proof.pf (look n1)) (Proof.pf (look n2)) (Proof.pf (look n3)) (Proof.pf (look n4)), by
+      rw [bv_rotate_left_eliminate_1_eq]; simp only [hl] <;> rfl⟩
   | .bv_rotate_left_eliminate_2, (.cons a1 (.cons a2 .nil)), (.cons n1 .nil) =>
-    some ⟨__eo_prog_bv_rotate_left_eliminate_2 a1 a2 (Proof.pf (__eo_state_proven_nth s n1)), by rw [bv_rotate_left_eliminate_2_eq]; rfl⟩
+    some ⟨__eo_prog_bv_rotate_left_eliminate_2 a1 a2 (Proof.pf (look n1)), by
+      rw [bv_rotate_left_eliminate_2_eq]; simp only [hl] <;> rfl⟩
   | .bv_rotate_right_eliminate_1, (.cons a1 (.cons a2 (.cons a3 (.cons a4 (.cons a5 .nil))))), (.cons n1 (.cons n2 (.cons n3 (.cons n4 .nil)))) =>
-    some ⟨__eo_prog_bv_rotate_right_eliminate_1 a1 a2 a3 a4 a5 (Proof.pf (__eo_state_proven_nth s n1)) (Proof.pf (__eo_state_proven_nth s n2)) (Proof.pf (__eo_state_proven_nth s n3)) (Proof.pf (__eo_state_proven_nth s n4)), by rw [bv_rotate_right_eliminate_1_eq]; rfl⟩
+    some ⟨__eo_prog_bv_rotate_right_eliminate_1 a1 a2 a3 a4 a5 (Proof.pf (look n1)) (Proof.pf (look n2)) (Proof.pf (look n3)) (Proof.pf (look n4)), by
+      rw [bv_rotate_right_eliminate_1_eq]; simp only [hl] <;> rfl⟩
   | .bv_rotate_right_eliminate_2, (.cons a1 (.cons a2 .nil)), (.cons n1 .nil) =>
-    some ⟨__eo_prog_bv_rotate_right_eliminate_2 a1 a2 (Proof.pf (__eo_state_proven_nth s n1)), by rw [bv_rotate_right_eliminate_2_eq]; rfl⟩
+    some ⟨__eo_prog_bv_rotate_right_eliminate_2 a1 a2 (Proof.pf (look n1)), by
+      rw [bv_rotate_right_eliminate_2_eq]; simp only [hl] <;> rfl⟩
   | .bv_sdiv_eliminate, (.cons a1 (.cons a2 (.cons a3 .nil))), (.cons n1 .nil) =>
-    some ⟨__eo_prog_bv_sdiv_eliminate a1 a2 a3 (Proof.pf (__eo_state_proven_nth s n1)), by rw [bv_sdiv_eliminate_eq]; rfl⟩
+    some ⟨__eo_prog_bv_sdiv_eliminate a1 a2 a3 (Proof.pf (look n1)), by
+      rw [bv_sdiv_eliminate_eq]; simp only [hl] <;> rfl⟩
   | .bv_uaddo_eliminate, (.cons a1 (.cons a2 (.cons a3 .nil))), (.cons n1 .nil) =>
-    some ⟨__eo_prog_bv_uaddo_eliminate a1 a2 a3 (Proof.pf (__eo_state_proven_nth s n1)), by rw [bv_uaddo_eliminate_eq]; rfl⟩
+    some ⟨__eo_prog_bv_uaddo_eliminate a1 a2 a3 (Proof.pf (look n1)), by
+      rw [bv_uaddo_eliminate_eq]; simp only [hl] <;> rfl⟩
   | .bv_saddo_eliminate, (.cons a1 (.cons a2 (.cons a3 .nil))), (.cons n1 .nil) =>
-    some ⟨__eo_prog_bv_saddo_eliminate a1 a2 a3 (Proof.pf (__eo_state_proven_nth s n1)), by rw [bv_saddo_eliminate_eq]; rfl⟩
+    some ⟨__eo_prog_bv_saddo_eliminate a1 a2 a3 (Proof.pf (look n1)), by
+      rw [bv_saddo_eliminate_eq]; simp only [hl] <;> rfl⟩
   | .bv_sdivo_eliminate, (.cons a1 (.cons a2 (.cons a3 (.cons a4 .nil)))), (.cons n1 (.cons n2 .nil)) =>
-    some ⟨__eo_prog_bv_sdivo_eliminate a1 a2 a3 a4 (Proof.pf (__eo_state_proven_nth s n1)) (Proof.pf (__eo_state_proven_nth s n2)), by rw [bv_sdivo_eliminate_eq]; rfl⟩
+    some ⟨__eo_prog_bv_sdivo_eliminate a1 a2 a3 a4 (Proof.pf (look n1)) (Proof.pf (look n2)), by
+      rw [bv_sdivo_eliminate_eq]; simp only [hl] <;> rfl⟩
   | .bv_smod_eliminate, (.cons a1 (.cons a2 (.cons a3 (.cons a4 .nil)))), (.cons n1 (.cons n2 .nil)) =>
-    some ⟨__eo_prog_bv_smod_eliminate a1 a2 a3 a4 (Proof.pf (__eo_state_proven_nth s n1)) (Proof.pf (__eo_state_proven_nth s n2)), by rw [bv_smod_eliminate_eq]; rfl⟩
+    some ⟨__eo_prog_bv_smod_eliminate a1 a2 a3 a4 (Proof.pf (look n1)) (Proof.pf (look n2)), by
+      rw [bv_smod_eliminate_eq]; simp only [hl] <;> rfl⟩
   | .bv_srem_eliminate, (.cons a1 (.cons a2 (.cons a3 .nil))), (.cons n1 .nil) =>
-    some ⟨__eo_prog_bv_srem_eliminate a1 a2 a3 (Proof.pf (__eo_state_proven_nth s n1)), by rw [bv_srem_eliminate_eq]; rfl⟩
+    some ⟨__eo_prog_bv_srem_eliminate a1 a2 a3 (Proof.pf (look n1)), by
+      rw [bv_srem_eliminate_eq]; simp only [hl] <;> rfl⟩
   | .bv_usubo_eliminate, (.cons a1 (.cons a2 (.cons a3 .nil))), (.cons n1 .nil) =>
-    some ⟨__eo_prog_bv_usubo_eliminate a1 a2 a3 (Proof.pf (__eo_state_proven_nth s n1)), by rw [bv_usubo_eliminate_eq]; rfl⟩
+    some ⟨__eo_prog_bv_usubo_eliminate a1 a2 a3 (Proof.pf (look n1)), by
+      rw [bv_usubo_eliminate_eq]; simp only [hl] <;> rfl⟩
   | .bv_ssubo_eliminate, (.cons a1 (.cons a2 (.cons a3 .nil))), (.cons n1 .nil) =>
-    some ⟨__eo_prog_bv_ssubo_eliminate a1 a2 a3 (Proof.pf (__eo_state_proven_nth s n1)), by rw [bv_ssubo_eliminate_eq]; rfl⟩
+    some ⟨__eo_prog_bv_ssubo_eliminate a1 a2 a3 (Proof.pf (look n1)), by
+      rw [bv_ssubo_eliminate_eq]; simp only [hl] <;> rfl⟩
   | .bv_nego_eliminate, (.cons a1 (.cons a2 .nil)), (.cons n1 .nil) =>
-    some ⟨__eo_prog_bv_nego_eliminate a1 a2 (Proof.pf (__eo_state_proven_nth s n1)), by rw [bv_nego_eliminate_eq]; rfl⟩
+    some ⟨__eo_prog_bv_nego_eliminate a1 a2 (Proof.pf (look n1)), by
+      rw [bv_nego_eliminate_eq]; simp only [hl] <;> rfl⟩
   | .bv_shl_by_const_1, (.cons a1 (.cons a2 (.cons a3 (.cons a4 .nil)))), (.cons n1 (.cons n2 .nil)) =>
-    some ⟨__eo_prog_bv_shl_by_const_1 a1 a2 a3 a4 (Proof.pf (__eo_state_proven_nth s n1)) (Proof.pf (__eo_state_proven_nth s n2)), by rw [bv_shl_by_const_1_eq]; rfl⟩
+    some ⟨__eo_prog_bv_shl_by_const_1 a1 a2 a3 a4 (Proof.pf (look n1)) (Proof.pf (look n2)), by
+      rw [bv_shl_by_const_1_eq]; simp only [hl] <;> rfl⟩
   | .bv_shl_by_const_2, (.cons a1 (.cons a2 (.cons a3 (.cons a4 .nil)))), (.cons n1 (.cons n2 (.cons n3 .nil))) =>
-    some ⟨__eo_prog_bv_shl_by_const_2 a1 a2 a3 a4 (Proof.pf (__eo_state_proven_nth s n1)) (Proof.pf (__eo_state_proven_nth s n2)) (Proof.pf (__eo_state_proven_nth s n3)), by rw [bv_shl_by_const_2_eq]; rfl⟩
+    some ⟨__eo_prog_bv_shl_by_const_2 a1 a2 a3 a4 (Proof.pf (look n1)) (Proof.pf (look n2)) (Proof.pf (look n3)), by
+      rw [bv_shl_by_const_2_eq]; simp only [hl] <;> rfl⟩
   | .bv_lshr_by_const_1, (.cons a1 (.cons a2 (.cons a3 (.cons a4 .nil)))), (.cons n1 (.cons n2 .nil)) =>
-    some ⟨__eo_prog_bv_lshr_by_const_1 a1 a2 a3 a4 (Proof.pf (__eo_state_proven_nth s n1)) (Proof.pf (__eo_state_proven_nth s n2)), by rw [bv_lshr_by_const_1_eq]; rfl⟩
+    some ⟨__eo_prog_bv_lshr_by_const_1 a1 a2 a3 a4 (Proof.pf (look n1)) (Proof.pf (look n2)), by
+      rw [bv_lshr_by_const_1_eq]; simp only [hl] <;> rfl⟩
   | .bv_lshr_by_const_2, (.cons a1 (.cons a2 (.cons a3 .nil))), (.cons n1 (.cons n2 .nil)) =>
-    some ⟨__eo_prog_bv_lshr_by_const_2 a1 a2 a3 (Proof.pf (__eo_state_proven_nth s n1)) (Proof.pf (__eo_state_proven_nth s n2)), by rw [bv_lshr_by_const_2_eq]; rfl⟩
+    some ⟨__eo_prog_bv_lshr_by_const_2 a1 a2 a3 (Proof.pf (look n1)) (Proof.pf (look n2)), by
+      rw [bv_lshr_by_const_2_eq]; simp only [hl] <;> rfl⟩
   | .bv_ashr_by_const_1, (.cons a1 (.cons a2 (.cons a3 (.cons a4 .nil)))), (.cons n1 (.cons n2 .nil)) =>
-    some ⟨__eo_prog_bv_ashr_by_const_1 a1 a2 a3 a4 (Proof.pf (__eo_state_proven_nth s n1)) (Proof.pf (__eo_state_proven_nth s n2)), by rw [bv_ashr_by_const_1_eq]; rfl⟩
+    some ⟨__eo_prog_bv_ashr_by_const_1 a1 a2 a3 a4 (Proof.pf (look n1)) (Proof.pf (look n2)), by
+      rw [bv_ashr_by_const_1_eq]; simp only [hl] <;> rfl⟩
   | .bv_ashr_by_const_2, (.cons a1 (.cons a2 (.cons a3 (.cons a4 (.cons a5 .nil))))), (.cons n1 (.cons n2 (.cons n3 (.cons n4 .nil)))) =>
-    some ⟨__eo_prog_bv_ashr_by_const_2 a1 a2 a3 a4 a5 (Proof.pf (__eo_state_proven_nth s n1)) (Proof.pf (__eo_state_proven_nth s n2)) (Proof.pf (__eo_state_proven_nth s n3)) (Proof.pf (__eo_state_proven_nth s n4)), by rw [bv_ashr_by_const_2_eq]; rfl⟩
+    some ⟨__eo_prog_bv_ashr_by_const_2 a1 a2 a3 a4 a5 (Proof.pf (look n1)) (Proof.pf (look n2)) (Proof.pf (look n3)) (Proof.pf (look n4)), by
+      rw [bv_ashr_by_const_2_eq]; simp only [hl] <;> rfl⟩
   | .bv_and_concat_pullup, (.cons a1 (.cons a2 (.cons a3 (.cons a4 (.cons a5 (.cons a6 (.cons a7 (.cons a8 .nil)))))))), (.cons n1 (.cons n2 (.cons n3 .nil))) =>
-    some ⟨__eo_prog_bv_and_concat_pullup a1 a2 a3 a4 a5 a6 a7 a8 (Proof.pf (__eo_state_proven_nth s n1)) (Proof.pf (__eo_state_proven_nth s n2)) (Proof.pf (__eo_state_proven_nth s n3)), by rw [bv_and_concat_pullup_eq]; rfl⟩
+    some ⟨__eo_prog_bv_and_concat_pullup a1 a2 a3 a4 a5 a6 a7 a8 (Proof.pf (look n1)) (Proof.pf (look n2)) (Proof.pf (look n3)), by
+      rw [bv_and_concat_pullup_eq]; simp only [hl] <;> rfl⟩
   | .bv_or_concat_pullup, (.cons a1 (.cons a2 (.cons a3 (.cons a4 (.cons a5 (.cons a6 (.cons a7 (.cons a8 .nil)))))))), (.cons n1 (.cons n2 (.cons n3 .nil))) =>
-    some ⟨__eo_prog_bv_or_concat_pullup a1 a2 a3 a4 a5 a6 a7 a8 (Proof.pf (__eo_state_proven_nth s n1)) (Proof.pf (__eo_state_proven_nth s n2)) (Proof.pf (__eo_state_proven_nth s n3)), by rw [bv_or_concat_pullup_eq]; rfl⟩
+    some ⟨__eo_prog_bv_or_concat_pullup a1 a2 a3 a4 a5 a6 a7 a8 (Proof.pf (look n1)) (Proof.pf (look n2)) (Proof.pf (look n3)), by
+      rw [bv_or_concat_pullup_eq]; simp only [hl] <;> rfl⟩
   | .bv_xor_concat_pullup, (.cons a1 (.cons a2 (.cons a3 (.cons a4 (.cons a5 (.cons a6 (.cons a7 (.cons a8 .nil)))))))), (.cons n1 (.cons n2 (.cons n3 .nil))) =>
-    some ⟨__eo_prog_bv_xor_concat_pullup a1 a2 a3 a4 a5 a6 a7 a8 (Proof.pf (__eo_state_proven_nth s n1)) (Proof.pf (__eo_state_proven_nth s n2)) (Proof.pf (__eo_state_proven_nth s n3)), by rw [bv_xor_concat_pullup_eq]; rfl⟩
+    some ⟨__eo_prog_bv_xor_concat_pullup a1 a2 a3 a4 a5 a6 a7 a8 (Proof.pf (look n1)) (Proof.pf (look n2)) (Proof.pf (look n3)), by
+      rw [bv_xor_concat_pullup_eq]; simp only [hl] <;> rfl⟩
   | .bv_xor_duplicate, (.cons a1 (.cons a2 .nil)), (.cons n1 .nil) =>
-    some ⟨__eo_prog_bv_xor_duplicate a1 a2 (Proof.pf (__eo_state_proven_nth s n1)), by rw [bv_xor_duplicate_eq]; rfl⟩
+    some ⟨__eo_prog_bv_xor_duplicate a1 a2 (Proof.pf (look n1)), by
+      rw [bv_xor_duplicate_eq]; simp only [hl] <;> rfl⟩
   | .bv_xor_ones, (.cons a1 (.cons a2 (.cons a3 (.cons a4 .nil)))), (.cons n1 .nil) =>
-    some ⟨__eo_prog_bv_xor_ones a1 a2 a3 a4 (Proof.pf (__eo_state_proven_nth s n1)), by rw [bv_xor_ones_eq]; rfl⟩
+    some ⟨__eo_prog_bv_xor_ones a1 a2 a3 a4 (Proof.pf (look n1)), by
+      rw [bv_xor_ones_eq]; simp only [hl] <;> rfl⟩
   | .bv_ule_max, (.cons a1 (.cons a2 (.cons a3 .nil))), (.cons n1 (.cons n2 .nil)) =>
-    some ⟨__eo_prog_bv_ule_max a1 a2 a3 (Proof.pf (__eo_state_proven_nth s n1)) (Proof.pf (__eo_state_proven_nth s n2)), by rw [bv_ule_max_eq]; rfl⟩
+    some ⟨__eo_prog_bv_ule_max a1 a2 a3 (Proof.pf (look n1)) (Proof.pf (look n2)), by
+      rw [bv_ule_max_eq]; simp only [hl] <;> rfl⟩
   | .bv_mult_pow2_1, (.cons a1 (.cons a2 (.cons a3 (.cons a4 (.cons a5 (.cons a6 (.cons a7 .nil))))))), (.cons n1 (.cons n2 (.cons n3 .nil))) =>
-    some ⟨__eo_prog_bv_mult_pow2_1 a1 a2 a3 a4 a5 a6 a7 (Proof.pf (__eo_state_proven_nth s n1)) (Proof.pf (__eo_state_proven_nth s n2)) (Proof.pf (__eo_state_proven_nth s n3)), by rw [bv_mult_pow2_1_eq]; rfl⟩
+    some ⟨__eo_prog_bv_mult_pow2_1 a1 a2 a3 a4 a5 a6 a7 (Proof.pf (look n1)) (Proof.pf (look n2)) (Proof.pf (look n3)), by
+      rw [bv_mult_pow2_1_eq]; simp only [hl] <;> rfl⟩
   | .bv_mult_pow2_2, (.cons a1 (.cons a2 (.cons a3 (.cons a4 (.cons a5 (.cons a6 (.cons a7 .nil))))))), (.cons n1 (.cons n2 (.cons n3 .nil))) =>
-    some ⟨__eo_prog_bv_mult_pow2_2 a1 a2 a3 a4 a5 a6 a7 (Proof.pf (__eo_state_proven_nth s n1)) (Proof.pf (__eo_state_proven_nth s n2)) (Proof.pf (__eo_state_proven_nth s n3)), by rw [bv_mult_pow2_2_eq]; rfl⟩
+    some ⟨__eo_prog_bv_mult_pow2_2 a1 a2 a3 a4 a5 a6 a7 (Proof.pf (look n1)) (Proof.pf (look n2)) (Proof.pf (look n3)), by
+      rw [bv_mult_pow2_2_eq]; simp only [hl] <;> rfl⟩
   | .bv_mult_pow2_2b, (.cons a1 (.cons a2 (.cons a3 (.cons a4 (.cons a5 .nil))))), (.cons n1 (.cons n2 (.cons n3 .nil))) =>
-    some ⟨__eo_prog_bv_mult_pow2_2b a1 a2 a3 a4 a5 (Proof.pf (__eo_state_proven_nth s n1)) (Proof.pf (__eo_state_proven_nth s n2)) (Proof.pf (__eo_state_proven_nth s n3)), by rw [bv_mult_pow2_2b_eq]; rfl⟩
+    some ⟨__eo_prog_bv_mult_pow2_2b a1 a2 a3 a4 a5 (Proof.pf (look n1)) (Proof.pf (look n2)) (Proof.pf (look n3)), by
+      rw [bv_mult_pow2_2b_eq]; simp only [hl] <;> rfl⟩
   | .bv_udiv_pow2_not_one, (.cons a1 (.cons a2 (.cons a3 (.cons a4 (.cons a5 .nil))))), (.cons n1 (.cons n2 (.cons n3 (.cons n4 .nil)))) =>
-    some ⟨__eo_prog_bv_udiv_pow2_not_one a1 a2 a3 a4 a5 (Proof.pf (__eo_state_proven_nth s n1)) (Proof.pf (__eo_state_proven_nth s n2)) (Proof.pf (__eo_state_proven_nth s n3)) (Proof.pf (__eo_state_proven_nth s n4)), by rw [bv_udiv_pow2_not_one_eq]; rfl⟩
+    some ⟨__eo_prog_bv_udiv_pow2_not_one a1 a2 a3 a4 a5 (Proof.pf (look n1)) (Proof.pf (look n2)) (Proof.pf (look n3)) (Proof.pf (look n4)), by
+      rw [bv_udiv_pow2_not_one_eq]; simp only [hl] <;> rfl⟩
   | .bv_urem_pow2_not_one, (.cons a1 (.cons a2 (.cons a3 (.cons a4 (.cons a5 .nil))))), (.cons n1 (.cons n2 (.cons n3 (.cons n4 .nil)))) =>
-    some ⟨__eo_prog_bv_urem_pow2_not_one a1 a2 a3 a4 a5 (Proof.pf (__eo_state_proven_nth s n1)) (Proof.pf (__eo_state_proven_nth s n2)) (Proof.pf (__eo_state_proven_nth s n3)) (Proof.pf (__eo_state_proven_nth s n4)), by rw [bv_urem_pow2_not_one_eq]; rfl⟩
+    some ⟨__eo_prog_bv_urem_pow2_not_one a1 a2 a3 a4 a5 (Proof.pf (look n1)) (Proof.pf (look n2)) (Proof.pf (look n3)) (Proof.pf (look n4)), by
+      rw [bv_urem_pow2_not_one_eq]; simp only [hl] <;> rfl⟩
   | .bv_urem_self, (.cons a1 (.cons a2 .nil)), (.cons n1 .nil) =>
-    some ⟨__eo_prog_bv_urem_self a1 a2 (Proof.pf (__eo_state_proven_nth s n1)), by rw [bv_urem_self_eq]; rfl⟩
+    some ⟨__eo_prog_bv_urem_self a1 a2 (Proof.pf (look n1)), by
+      rw [bv_urem_self_eq]; simp only [hl] <;> rfl⟩
   | .bv_ugt_urem, (.cons a1 (.cons a2 (.cons a3 .nil))), (.cons n1 .nil) =>
-    some ⟨__eo_prog_bv_ugt_urem a1 a2 a3 (Proof.pf (__eo_state_proven_nth s n1)), by rw [bv_ugt_urem_eq]; rfl⟩
+    some ⟨__eo_prog_bv_ugt_urem a1 a2 a3 (Proof.pf (look n1)), by
+      rw [bv_ugt_urem_eq]; simp only [hl] <;> rfl⟩
   | .bv_ult_one, (.cons a1 (.cons a2 .nil)), (.cons n1 .nil) =>
-    some ⟨__eo_prog_bv_ult_one a1 a2 (Proof.pf (__eo_state_proven_nth s n1)), by rw [bv_ult_one_eq]; rfl⟩
+    some ⟨__eo_prog_bv_ult_one a1 a2 (Proof.pf (look n1)), by
+      rw [bv_ult_one_eq]; simp only [hl] <;> rfl⟩
   | .bv_merge_sign_extend_1, (.cons a1 (.cons a2 (.cons a3 (.cons a4 .nil)))), (.cons n1 .nil) =>
-    some ⟨__eo_prog_bv_merge_sign_extend_1 a1 a2 a3 a4 (Proof.pf (__eo_state_proven_nth s n1)), by rw [bv_merge_sign_extend_1_eq]; rfl⟩
+    some ⟨__eo_prog_bv_merge_sign_extend_1 a1 a2 a3 a4 (Proof.pf (look n1)), by
+      rw [bv_merge_sign_extend_1_eq]; simp only [hl] <;> rfl⟩
   | .bv_merge_sign_extend_2, (.cons a1 (.cons a2 (.cons a3 (.cons a4 .nil)))), (.cons n1 (.cons n2 .nil)) =>
-    some ⟨__eo_prog_bv_merge_sign_extend_2 a1 a2 a3 a4 (Proof.pf (__eo_state_proven_nth s n1)) (Proof.pf (__eo_state_proven_nth s n2)), by rw [bv_merge_sign_extend_2_eq]; rfl⟩
+    some ⟨__eo_prog_bv_merge_sign_extend_2 a1 a2 a3 a4 (Proof.pf (look n1)) (Proof.pf (look n2)), by
+      rw [bv_merge_sign_extend_2_eq]; simp only [hl] <;> rfl⟩
   | .bv_sign_extend_eq_const_1, (.cons a1 (.cons a2 (.cons a3 (.cons a4 (.cons a5 (.cons a6 (.cons a7 .nil))))))), (.cons n1 (.cons n2 (.cons n3 .nil))) =>
-    some ⟨__eo_prog_bv_sign_extend_eq_const_1 a1 a2 a3 a4 a5 a6 a7 (Proof.pf (__eo_state_proven_nth s n1)) (Proof.pf (__eo_state_proven_nth s n2)) (Proof.pf (__eo_state_proven_nth s n3)), by rw [bv_sign_extend_eq_const_1_eq]; rfl⟩
+    some ⟨__eo_prog_bv_sign_extend_eq_const_1 a1 a2 a3 a4 a5 a6 a7 (Proof.pf (look n1)) (Proof.pf (look n2)) (Proof.pf (look n3)), by
+      rw [bv_sign_extend_eq_const_1_eq]; simp only [hl] <;> rfl⟩
   | .bv_sign_extend_eq_const_2, (.cons a1 (.cons a2 (.cons a3 (.cons a4 (.cons a5 (.cons a6 (.cons a7 .nil))))))), (.cons n1 (.cons n2 (.cons n3 .nil))) =>
-    some ⟨__eo_prog_bv_sign_extend_eq_const_2 a1 a2 a3 a4 a5 a6 a7 (Proof.pf (__eo_state_proven_nth s n1)) (Proof.pf (__eo_state_proven_nth s n2)) (Proof.pf (__eo_state_proven_nth s n3)), by rw [bv_sign_extend_eq_const_2_eq]; rfl⟩
+    some ⟨__eo_prog_bv_sign_extend_eq_const_2 a1 a2 a3 a4 a5 a6 a7 (Proof.pf (look n1)) (Proof.pf (look n2)) (Proof.pf (look n3)), by
+      rw [bv_sign_extend_eq_const_2_eq]; simp only [hl] <;> rfl⟩
   | .bv_zero_extend_ult_const_1, (.cons a1 (.cons a2 (.cons a3 (.cons a4 (.cons a5 .nil))))), (.cons n1 (.cons n2 .nil)) =>
-    some ⟨__eo_prog_bv_zero_extend_ult_const_1 a1 a2 a3 a4 a5 (Proof.pf (__eo_state_proven_nth s n1)) (Proof.pf (__eo_state_proven_nth s n2)), by rw [bv_zero_extend_ult_const_1_eq]; rfl⟩
+    some ⟨__eo_prog_bv_zero_extend_ult_const_1 a1 a2 a3 a4 a5 (Proof.pf (look n1)) (Proof.pf (look n2)), by
+      rw [bv_zero_extend_ult_const_1_eq]; simp only [hl] <;> rfl⟩
   | .bv_zero_extend_ult_const_2, (.cons a1 (.cons a2 (.cons a3 (.cons a4 (.cons a5 .nil))))), (.cons n1 (.cons n2 .nil)) =>
-    some ⟨__eo_prog_bv_zero_extend_ult_const_2 a1 a2 a3 a4 a5 (Proof.pf (__eo_state_proven_nth s n1)) (Proof.pf (__eo_state_proven_nth s n2)), by rw [bv_zero_extend_ult_const_2_eq]; rfl⟩
+    some ⟨__eo_prog_bv_zero_extend_ult_const_2 a1 a2 a3 a4 a5 (Proof.pf (look n1)) (Proof.pf (look n2)), by
+      rw [bv_zero_extend_ult_const_2_eq]; simp only [hl] <;> rfl⟩
   | .bv_sign_extend_ult_const_1, (.cons a1 (.cons a2 (.cons a3 (.cons a4 (.cons a5 .nil))))), (.cons n1 (.cons n2 .nil)) =>
-    some ⟨__eo_prog_bv_sign_extend_ult_const_1 a1 a2 a3 a4 a5 (Proof.pf (__eo_state_proven_nth s n1)) (Proof.pf (__eo_state_proven_nth s n2)), by rw [bv_sign_extend_ult_const_1_eq]; rfl⟩
+    some ⟨__eo_prog_bv_sign_extend_ult_const_1 a1 a2 a3 a4 a5 (Proof.pf (look n1)) (Proof.pf (look n2)), by
+      rw [bv_sign_extend_ult_const_1_eq]; simp only [hl] <;> rfl⟩
   | .bv_sign_extend_ult_const_2, (.cons a1 (.cons a2 (.cons a3 (.cons a4 (.cons a5 .nil))))), (.cons n1 (.cons n2 (.cons n3 .nil))) =>
-    some ⟨__eo_prog_bv_sign_extend_ult_const_2 a1 a2 a3 a4 a5 (Proof.pf (__eo_state_proven_nth s n1)) (Proof.pf (__eo_state_proven_nth s n2)) (Proof.pf (__eo_state_proven_nth s n3)), by rw [bv_sign_extend_ult_const_2_eq]; rfl⟩
+    some ⟨__eo_prog_bv_sign_extend_ult_const_2 a1 a2 a3 a4 a5 (Proof.pf (look n1)) (Proof.pf (look n2)) (Proof.pf (look n3)), by
+      rw [bv_sign_extend_ult_const_2_eq]; simp only [hl] <;> rfl⟩
   | .bv_sign_extend_ult_const_3, (.cons a1 (.cons a2 (.cons a3 (.cons a4 (.cons a5 .nil))))), (.cons n1 (.cons n2 .nil)) =>
-    some ⟨__eo_prog_bv_sign_extend_ult_const_3 a1 a2 a3 a4 a5 (Proof.pf (__eo_state_proven_nth s n1)) (Proof.pf (__eo_state_proven_nth s n2)), by rw [bv_sign_extend_ult_const_3_eq]; rfl⟩
+    some ⟨__eo_prog_bv_sign_extend_ult_const_3 a1 a2 a3 a4 a5 (Proof.pf (look n1)) (Proof.pf (look n2)), by
+      rw [bv_sign_extend_ult_const_3_eq]; simp only [hl] <;> rfl⟩
   | .bv_sign_extend_ult_const_4, (.cons a1 (.cons a2 (.cons a3 (.cons a4 (.cons a5 .nil))))), (.cons n1 (.cons n2 (.cons n3 .nil))) =>
-    some ⟨__eo_prog_bv_sign_extend_ult_const_4 a1 a2 a3 a4 a5 (Proof.pf (__eo_state_proven_nth s n1)) (Proof.pf (__eo_state_proven_nth s n2)) (Proof.pf (__eo_state_proven_nth s n3)), by rw [bv_sign_extend_ult_const_4_eq]; rfl⟩
+    some ⟨__eo_prog_bv_sign_extend_ult_const_4 a1 a2 a3 a4 a5 (Proof.pf (look n1)) (Proof.pf (look n2)) (Proof.pf (look n3)), by
+      rw [bv_sign_extend_ult_const_4_eq]; simp only [hl] <;> rfl⟩
   | _, _, _ => none
 
 end Telos.NativeStrings

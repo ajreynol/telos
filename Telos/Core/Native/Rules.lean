@@ -113,9 +113,11 @@ theorem factAt_eq (s : CState) (i : Int) : factAt s i = __eo_state_proven_nth s 
 @[csimp] theorem factAt_csimp : @__eo_state_proven_nth = @factAt :=
   funext fun s => funext fun i => (factAt_eq s i).symm
 
-private def facts (s : CState) : CIndexList → List Term
+/-- The premises at `ps`, read through `look` (`factAt` of a state, or an
+array that mirrors it). -/
+private def facts (look : Int → Term) : CIndexList → List Term
   | .nil => []
-  | .cons i rest => factAt s i :: facts s rest
+  | .cons i rest => look i :: facts look rest
 
 private def conjunction : List Term → Term
   | [] => .Boolean true
@@ -131,13 +133,14 @@ private theorem nil_of_conjunction (ts : List Term) :
   | cons t ts ih =>
     rw [conjunction, __eo_get_nil_rec.eq_3, ih] <;> first | rfl | decide
 
-private theorem facts_eq (s : CState) (ps : CIndexList) :
-    conjunction (facts s ps) = __eo_mk_premise_list (.UOp .and) ps s := by
+private theorem facts_eq {s : CState} {look : Int → Term}
+    (hl : ∀ i, look i = __eo_state_proven_nth s i) (ps : CIndexList) :
+    conjunction (facts look ps) = __eo_mk_premise_list (.UOp .and) ps s := by
   induction ps with
   | nil => rfl
   | cons i ps ih =>
-    rw [facts, conjunction, factAt_eq, __eo_mk_premise_list, ← ih, __eo_cons]
-    have h : __eo_is_list (.UOp .and) (conjunction (facts s ps)) = .Boolean true := by
+    rw [facts, conjunction, hl, __eo_mk_premise_list, ← ih, __eo_cons]
+    have h : __eo_is_list (.UOp .and) (conjunction (facts look ps)) = .Boolean true := by
       rw [__eo_is_list.eq_3 _ _ (by decide) (conjunction_ne_stuck _), nil_of_conjunction]
       rfl
     rw [h]; rfl
@@ -249,30 +252,33 @@ private theorem substrCombine₂_eq (s n₁ m₁ n₂ m₂ a b c : Term) :
   unfold substrCombine₂ __eo_prog_str_substr_combine2
   split <;> split <;> simp_all [requires_true, and_is_true, ← equal_is_true, Bool.and_eq_true, app2, substr]
 
-/-- Evaluate ported rules directly and delegate the remaining rules to the reference checker. -/
-def step (s : CState) (r : CRule) (args : CArgList) (ps : CIndexList) :
+/-- Evaluate ported rules directly and delegate the remaining rules to the
+reference checker. Premises are read through `look`, which agrees with the
+state `s`. -/
+def step (s : CState) (look : Int → Term) (hl : ∀ i, look i = __eo_state_proven_nth s i)
+    (r : CRule) (args : CArgList) (ps : CIndexList) :
     { result : Term // result = __eo_cmd_step_proven s r args ps } :=
   match r, args, ps with
   | .refl, .cons t .nil, .nil => ⟨refl t, refl_eq t⟩
-  | .symm, .nil, .cons i .nil => ⟨symm (factAt s i), by rw [symm_eq, factAt_eq]; rfl⟩
-  | .trans, .nil, ps => ⟨trans (conjunction (facts s ps)), by rw [trans_eq, facts_eq]; rfl⟩
-  | .cong, .cons t .nil, ps => ⟨cong t (facts s ps), by rw [cong_eq, facts_eq]; rfl⟩
-  | .nary_cong, .cons t .nil, ps => ⟨nary t (conjunction (facts s ps)), by rw [nary_eq, facts_eq]; rfl⟩
-  | .pairwise_cong, .cons t .nil, ps => ⟨pairwise t (conjunction (facts s ps)), by rw [pairwise_eq, facts_eq]; rfl⟩
+  | .symm, .nil, .cons i .nil => ⟨symm (look i), by rw [symm_eq, hl]; rfl⟩
+  | .trans, .nil, ps => ⟨trans (conjunction (facts look ps)), by rw [trans_eq, facts_eq hl]; rfl⟩
+  | .cong, .cons t .nil, ps => ⟨cong t (facts look ps), by rw [cong_eq, facts_eq hl]; rfl⟩
+  | .nary_cong, .cons t .nil, ps => ⟨nary t (conjunction (facts look ps)), by rw [nary_eq, facts_eq hl]; rfl⟩
+  | .pairwise_cong, .cons t .nil, ps => ⟨pairwise t (conjunction (facts look ps)), by rw [pairwise_eq, facts_eq hl]; rfl⟩
   | .resolution, .cons pol (.cons pivot .nil), .cons i (.cons j .nil) =>
-    ⟨NativeStrings.__eo_prog_resolution pol pivot (.pf (factAt s i)) (.pf (factAt s j)), by
-      rw [NativeStrings.resolution_eq, factAt_eq, factAt_eq]; rfl⟩
+    ⟨NativeStrings.__eo_prog_resolution pol pivot (.pf (look i)) (.pf (look j)), by
+      rw [NativeStrings.resolution_eq, hl, hl]; rfl⟩
   | .factoring, .nil, .cons i .nil =>
-    ⟨NativeStrings.__eo_prog_factoring (.pf (factAt s i)), by
-      rw [NativeStrings.factoring_eq, factAt_eq]; rfl⟩
+    ⟨NativeStrings.__eo_prog_factoring (.pf (look i)), by
+      rw [NativeStrings.factoring_eq, hl]; rfl⟩
   | .evaluate, .cons t .nil, .nil =>
     let ⟨v, hv⟩ := NativeEval.step t
     ⟨v, by rw [hv]; rfl⟩
   | .arith_poly_norm, .cons t .nil, .nil =>
     ⟨NativeArithmetic.__eo_prog_arith_poly_norm t, NativeArithmetic.polyNorm_eq t⟩
   | .arith_poly_norm_rel, .cons t .nil, .cons i .nil =>
-    ⟨NativeArithmetic.__eo_prog_arith_poly_norm_rel t (.pf (factAt s i)), by
-      rw [NativeArithmetic.polyNormRel_eq, factAt_eq]; rfl⟩
+    ⟨NativeArithmetic.__eo_prog_arith_poly_norm_rel t (.pf (look i)), by
+      rw [NativeArithmetic.polyNormRel_eq, hl]; rfl⟩
   | .arith_string_pred_safe_approx, .cons t .nil, .nil =>
     ⟨NativeArithmetic.__eo_prog_arith_string_pred_safe_approx t, NativeArithmetic.safeApprox_eq t⟩
   | .quant_unused_vars, .cons t .nil, .nil => NativeQuantifiers.unusedVars t
@@ -295,20 +301,20 @@ def step (s : CState) (r : CRule) (args : CArgList) (ps : CIndexList) :
     ⟨NativeStrings.__eo_prog_seq_eval_op t, NativeStrings.seqEvalOp_eq t⟩
   -- rules whose side conditions compare large shared terms (`CoreRules.lean`)
   | .eq_resolve, .nil, .cons n1 (.cons n2 .nil) =>
-    ⟨NativeStrings.__eo_prog_eq_resolve (.pf (factAt s n1)) (.pf (factAt s n2)), by
-      rw [NativeStrings.__eo_prog_eq_resolve_same, factAt_eq, factAt_eq]; rfl⟩
+    ⟨NativeStrings.__eo_prog_eq_resolve (.pf (look n1)) (.pf (look n2)), by
+      rw [NativeStrings.__eo_prog_eq_resolve_same, hl, hl]; rfl⟩
   | .and_intro, .nil, premises =>
-    ⟨NativeStrings.__eo_prog_and_intro (.pf (conjunction (facts s premises))), by
-      rw [NativeStrings.__eo_prog_and_intro_same, facts_eq]; rfl⟩
+    ⟨NativeStrings.__eo_prog_and_intro (.pf (conjunction (facts look premises))), by
+      rw [NativeStrings.__eo_prog_and_intro_same, facts_eq hl]; rfl⟩
   | .arith_sum_ub, .nil, premises =>
-    ⟨NativeStrings.__eo_prog_arith_sum_ub (.pf (conjunction (facts s premises))), by
-      rw [NativeStrings.__eo_prog_arith_sum_ub_same, facts_eq]; rfl⟩
+    ⟨NativeStrings.__eo_prog_arith_sum_ub (.pf (conjunction (facts look premises))), by
+      rw [NativeStrings.__eo_prog_arith_sum_ub_same, facts_eq hl]; rfl⟩
   | .instantiate, .cons a1 .nil, .cons n1 .nil =>
-    ⟨NativeStrings.__eo_prog_instantiate a1 (.pf (factAt s n1)), by
-      rw [NativeStrings.__eo_prog_instantiate_same, factAt_eq]; rfl⟩
+    ⟨NativeStrings.__eo_prog_instantiate a1 (.pf (look n1)), by
+      rw [NativeStrings.__eo_prog_instantiate_same, hl]; rfl⟩
   | .skolemize, .nil, .cons n1 .nil =>
-    ⟨NativeStrings.__eo_prog_skolemize (.pf (factAt s n1)), by
-      rw [NativeStrings.__eo_prog_skolemize_same, factAt_eq]; rfl⟩
+    ⟨NativeStrings.__eo_prog_skolemize (.pf (look n1)), by
+      rw [NativeStrings.__eo_prog_skolemize_same, hl]; rfl⟩
   | .dt_cons_eq, .cons a1 .nil, .nil =>
     ⟨NativeStrings.__eo_prog_dt_cons_eq a1, by
       rw [NativeStrings.__eo_prog_dt_cons_eq_same]; rfl⟩
@@ -322,8 +328,8 @@ def step (s : CState) (r : CRule) (args : CArgList) (ps : CIndexList) :
     ⟨NativeStrings.__eo_prog_bv_sub_eliminate a1 a2, by
       rw [NativeStrings.__eo_prog_bv_sub_eliminate_same]; rfl⟩
   | .bv_poly_norm_eq, .cons a1 .nil, .cons n1 .nil =>
-    ⟨NativeStrings.__eo_prog_bv_poly_norm_eq a1 (.pf (factAt s n1)), by
-      rw [NativeStrings.__eo_prog_bv_poly_norm_eq_same, factAt_eq]; rfl⟩
+    ⟨NativeStrings.__eo_prog_bv_poly_norm_eq a1 (.pf (look n1)), by
+      rw [NativeStrings.__eo_prog_bv_poly_norm_eq_same, hl]; rfl⟩
   -- bit-vector rules computed by programs (`BvPrograms.lean`)
   | .bv_bitwise_slicing, .cons a1 .nil, .nil =>
     ⟨NativeStrings.__eo_prog_bv_bitwise_slicing a1, by
@@ -339,50 +345,50 @@ def step (s : CState) (r : CRule) (args : CArgList) (ps : CIndexList) :
     ⟨NativeStrings.__eo_prog_string_length_pos a1, by
       rw [NativeStrings.__eo_prog_string_length_pos_same]; rfl⟩
   | .string_length_non_empty, .nil, .cons n1 .nil =>
-    ⟨NativeStrings.__eo_prog_string_length_non_empty (.pf (factAt s n1)), by
-      rw [NativeStrings.__eo_prog_string_length_non_empty_same, factAt_eq]; rfl⟩
+    ⟨NativeStrings.__eo_prog_string_length_non_empty (.pf (look n1)), by
+      rw [NativeStrings.__eo_prog_string_length_non_empty_same, hl]; rfl⟩
   | .concat_eq, .cons a1 .nil, .cons n1 .nil =>
-    ⟨NativeStrings.__eo_prog_concat_eq a1 (.pf (factAt s n1)), by
-      rw [NativeStrings.__eo_prog_concat_eq_same, factAt_eq]; rfl⟩
+    ⟨NativeStrings.__eo_prog_concat_eq a1 (.pf (look n1)), by
+      rw [NativeStrings.__eo_prog_concat_eq_same, hl]; rfl⟩
   | .concat_unify, .cons a1 .nil, .cons n1 (.cons n2 .nil) =>
-    ⟨NativeStrings.__eo_prog_concat_unify a1 (.pf (factAt s n1)) (.pf (factAt s n2)), by
-      rw [NativeStrings.__eo_prog_concat_unify_same, factAt_eq, factAt_eq]; rfl⟩
+    ⟨NativeStrings.__eo_prog_concat_unify a1 (.pf (look n1)) (.pf (look n2)), by
+      rw [NativeStrings.__eo_prog_concat_unify_same, hl, hl]; rfl⟩
   | .concat_csplit, .cons a1 .nil, .cons n1 (.cons n2 .nil) =>
-    ⟨NativeStrings.__eo_prog_concat_csplit a1 (.pf (factAt s n1)) (.pf (factAt s n2)), by
-      rw [NativeStrings.__eo_prog_concat_csplit_same, factAt_eq, factAt_eq]; rfl⟩
+    ⟨NativeStrings.__eo_prog_concat_csplit a1 (.pf (look n1)) (.pf (look n2)), by
+      rw [NativeStrings.__eo_prog_concat_csplit_same, hl, hl]; rfl⟩
   | .concat_split, .cons a1 .nil, .cons n1 (.cons n2 .nil) =>
-    ⟨NativeStrings.__eo_prog_concat_split a1 (.pf (factAt s n1)) (.pf (factAt s n2)), by
-      rw [NativeStrings.__eo_prog_concat_split_same, factAt_eq, factAt_eq]; rfl⟩
+    ⟨NativeStrings.__eo_prog_concat_split a1 (.pf (look n1)) (.pf (look n2)), by
+      rw [NativeStrings.__eo_prog_concat_split_same, hl, hl]; rfl⟩
   | .concat_lprop, .cons a1 .nil, .cons n1 (.cons n2 .nil) =>
-    ⟨NativeStrings.__eo_prog_concat_lprop a1 (.pf (factAt s n1)) (.pf (factAt s n2)), by
-      rw [NativeStrings.__eo_prog_concat_lprop_same, factAt_eq, factAt_eq]; rfl⟩
+    ⟨NativeStrings.__eo_prog_concat_lprop a1 (.pf (look n1)) (.pf (look n2)), by
+      rw [NativeStrings.__eo_prog_concat_lprop_same, hl, hl]; rfl⟩
   | .concat_cprop, .cons a1 .nil, .cons n1 (.cons n2 .nil) =>
-    ⟨NativeStrings.__eo_prog_concat_cprop a1 (.pf (factAt s n1)) (.pf (factAt s n2)), by
-      rw [NativeStrings.__eo_prog_concat_cprop_same, factAt_eq, factAt_eq]; rfl⟩
+    ⟨NativeStrings.__eo_prog_concat_cprop a1 (.pf (look n1)) (.pf (look n2)), by
+      rw [NativeStrings.__eo_prog_concat_cprop_same, hl, hl]; rfl⟩
   | .string_decompose, .cons a1 .nil, .cons n1 (.cons n2 .nil) =>
-    ⟨NativeStrings.__eo_prog_string_decompose a1 (.pf (factAt s n1)) (.pf (factAt s n2)), by
-      rw [NativeStrings.__eo_prog_string_decompose_same, factAt_eq, factAt_eq]; rfl⟩
+    ⟨NativeStrings.__eo_prog_string_decompose a1 (.pf (look n1)) (.pf (look n2)), by
+      rw [NativeStrings.__eo_prog_string_decompose_same, hl, hl]; rfl⟩
   | .string_code_inj, .cons a1 (.cons a2 .nil), .nil =>
     ⟨NativeStrings.__eo_prog_string_code_inj a1 a2, by
       rw [NativeStrings.__eo_prog_string_code_inj_same]; rfl⟩
   | .string_seq_unit_inj, .nil, .cons n1 .nil =>
-    ⟨NativeStrings.__eo_prog_string_seq_unit_inj (.pf (factAt s n1)), by
-      rw [NativeStrings.__eo_prog_string_seq_unit_inj_same, factAt_eq]; rfl⟩
+    ⟨NativeStrings.__eo_prog_string_seq_unit_inj (.pf (look n1)), by
+      rw [NativeStrings.__eo_prog_string_seq_unit_inj_same, hl]; rfl⟩
   | .re_inter, .nil, .cons n1 (.cons n2 .nil) =>
-    ⟨NativeStrings.__eo_prog_re_inter (.pf (factAt s n1)) (.pf (factAt s n2)), by
-      rw [NativeStrings.__eo_prog_re_inter_same, factAt_eq, factAt_eq]; rfl⟩
+    ⟨NativeStrings.__eo_prog_re_inter (.pf (look n1)) (.pf (look n2)), by
+      rw [NativeStrings.__eo_prog_re_inter_same, hl, hl]; rfl⟩
   | .re_unfold_pos, .nil, .cons n1 .nil =>
-    ⟨NativeStrings.__eo_prog_re_unfold_pos (.pf (factAt s n1)), by
-      rw [NativeStrings.__eo_prog_re_unfold_pos_same, factAt_eq]; rfl⟩
+    ⟨NativeStrings.__eo_prog_re_unfold_pos (.pf (look n1)), by
+      rw [NativeStrings.__eo_prog_re_unfold_pos_same, hl]; rfl⟩
   | .re_unfold_neg_concat_fixed, .cons a1 .nil, .cons n1 .nil =>
-    ⟨NativeStrings.__eo_prog_re_unfold_neg_concat_fixed a1 (.pf (factAt s n1)), by
-      rw [NativeStrings.__eo_prog_re_unfold_neg_concat_fixed_same, factAt_eq]; rfl⟩
+    ⟨NativeStrings.__eo_prog_re_unfold_neg_concat_fixed a1 (.pf (look n1)), by
+      rw [NativeStrings.__eo_prog_re_unfold_neg_concat_fixed_same, hl]; rfl⟩
   | .re_unfold_neg, .nil, .cons n1 .nil =>
-    ⟨NativeStrings.__eo_prog_re_unfold_neg (.pf (factAt s n1)), by
-      rw [NativeStrings.__eo_prog_re_unfold_neg_same, factAt_eq]; rfl⟩
+    ⟨NativeStrings.__eo_prog_re_unfold_neg (.pf (look n1)), by
+      rw [NativeStrings.__eo_prog_re_unfold_neg_same, hl]; rfl⟩
   | .string_ext, .nil, .cons n1 .nil =>
-    ⟨NativeStrings.__eo_prog_string_ext (.pf (factAt s n1)), by
-      rw [NativeStrings.__eo_prog_string_ext_same, factAt_eq]; rfl⟩
+    ⟨NativeStrings.__eo_prog_string_ext (.pf (look n1)), by
+      rw [NativeStrings.__eo_prog_string_ext_same, hl]; rfl⟩
   | .string_eager_reduction, .cons a1 .nil, .nil =>
     ⟨NativeStrings.__eo_prog_string_eager_reduction a1, by
       rw [NativeStrings.__eo_prog_string_eager_reduction_same]; rfl⟩
@@ -405,12 +411,12 @@ def step (s : CState) (r : CRule) (args : CArgList) (ps : CIndexList) :
     ⟨NativeStrings.__eo_prog_str_indexof_contains_concat_pre a b c d,
       NativeStrings.indexofContainsConcatPre_eq a b c d⟩
   | .str_substr_len_include, .cons a (.cons b (.cons c (.cons d .nil))), .cons i .nil =>
-    ⟨NativeStrings.__eo_prog_str_substr_len_include a b c d (.pf (factAt s i)), by
-      rw [NativeStrings.substrLenInclude_eq, factAt_eq]; rfl⟩
+    ⟨NativeStrings.__eo_prog_str_substr_len_include a b c d (.pf (look i)), by
+      rw [NativeStrings.substrLenInclude_eq, hl]; rfl⟩
   | .str_substr_combine2, .cons t (.cons n₁ (.cons m₁ (.cons n₂ (.cons m₂ .nil)))),
       .cons i (.cons j (.cons k .nil)) =>
-    ⟨substrCombine₂ t n₁ m₁ n₂ m₂ (factAt s i) (factAt s j) (factAt s k), by
-      rw [substrCombine₂_eq, factAt_eq, factAt_eq, factAt_eq]; rfl⟩
+    ⟨substrCombine₂ t n₁ m₁ n₂ m₂ (look i) (look j) (look k), by
+      rw [substrCombine₂_eq, hl, hl, hl]; rfl⟩
   | r, args, ps => ⟨__eo_cmd_step_proven s r args ps, rfl⟩
 
 private def scope : Term → Term → Term
@@ -420,18 +426,21 @@ private def scope : Term → Term → Term
 private theorem scope_eq (a b : Term) : scope a b = __eo_prog_scope a (.pf b) := by
   cases a <;> rfl
 
-private def scopeStep (s : CState) (a : Term) : CRule → CArgList → CIndexList → Term
-  | .scope, .nil, .cons i .nil => scope a (factAt s i)
+private def scopeStep (look : Int → Term) (a : Term) : CRule → CArgList → CIndexList → Term
+  | .scope, .nil, .cons i .nil => scope a (look i)
   | _, _, _ => .Stuck
 
-private theorem scopeStep_eq (s : CState) (a : Term) (r : CRule) (args : CArgList) (ps : CIndexList) :
-    scopeStep s a r args ps = __eo_cmd_step_pop_proven s r args a ps := by
+private theorem scopeStep_eq {s : CState} {look : Int → Term}
+    (hl : ∀ i, look i = __eo_state_proven_nth s i) (a : Term) (r : CRule) (args : CArgList)
+    (ps : CIndexList) : scopeStep look a r args ps = __eo_cmd_step_pop_proven s r args a ps := by
   unfold scopeStep __eo_cmd_step_pop_proven
-  split <;> split <;> simp_all [scope_eq, factAt_eq]
+  split <;> split <;> simp_all [scope_eq]
 
-/-- Compute the fact that discharges a pushed assumption. -/
-def stepPop (s : CState) (r : CRule) (args : CArgList) (a : Term) (ps : CIndexList) :
+/-- Compute the fact that discharges a pushed assumption, reading premises
+through `look`. -/
+def stepPop (s : CState) (look : Int → Term) (hl : ∀ i, look i = __eo_state_proven_nth s i)
+    (r : CRule) (args : CArgList) (a : Term) (ps : CIndexList) :
     { result : Term // result = __eo_cmd_step_pop_proven s r args a ps } :=
-  ⟨scopeStep s a r args ps, scopeStep_eq s a r args ps⟩
+  ⟨scopeStep look a r args ps, scopeStep_eq hl a r args ps⟩
 
 end Telos.NativeRules
