@@ -2,7 +2,7 @@ import Cpc.Api
 import Telos.Frontend.Script
 import Telos.Core.Node.PrintLet
 import Telos.Rewriter.Rewrite
-import Telos.Core.Proof.Emit
+import Telos.Rewriter.Theory.BVExtractProof
 
 /-!
 # `simplify` queries
@@ -37,7 +37,7 @@ def simplify (sc : Script) (q : Query) (withProof : Bool) (strictUserPatterns : 
       let r := rewriteCert t (strictUserPatterns := strictUserPatterns)
       let proof := if withProof then
         some (do
-          let p ← Proof.proofOf r
+          let p ← Proof.proofOf r rewriterExt
           let text := p.render sc.names sc.decls t r.1
           -- Check that Logos reads the printed proof back and accepts it.
           match logos_check_proof text with

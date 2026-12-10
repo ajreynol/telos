@@ -146,8 +146,9 @@ def congStep (n : Node) (op : Op) (eqs : List Nat) : EmitM Nat :=
 
 /-- How to emit the steps that have no CPC commands: a semantic step from `n`
 to `k` (its fact `(= n k)`), and a substitution step, given the facts of its
-certified rewrites (`TriPlan.rws`). The rewriter has none; the preprocessor's
-are in `Telos/Preprocess/ProofExt.lean`. -/
+certified rewrites (`TriPlan.rws`). The rewriter's are in
+`Telos/Rewriter/Theory/BVExtractProof.lean` (`rewriterExt`), and the
+preprocessor's in `Telos/Preprocess/ProofExt.lean` (`preprocessExt`). -/
 structure Ext where
   semantic : SemProc → Node → Node → EmitM Nat
   tri : TriPlan → Node → Node → Array Nat → EmitM Nat
@@ -317,17 +318,17 @@ def toCmds (steps : Array Step) : List CCmd := Id.run do
 
 /-- The checker commands of the CPC proof of `(= t s)` for a certified rewrite
 of `t` to `s`. Its last fact is `(= t s)`. -/
-def cmdsOf {t : Node} (r : Rw t) : Option (List CCmd) :=
-  match emitProof r with
+def cmdsOf {t : Node} (r : Rw t) (X : Ext := .none) : Option (List CCmd) :=
+  match emitProof r X with
   | .ok steps => some (toCmds steps)
   | .error _ => none
 
 /-- A certified rewrite of `a` to `b`, from one of `b` to `a`: its proof, then
 `symm`. -/
-def reverse (a : Node) {b : Node} (r : Rw b) : Option (Rw a) :=
+def reverse (a : Node) {b : Node} (r : Rw b) (X : Ext := .none) : Option (Rw a) :=
   if r.1 != a then none else
   let run : EmitM Nat := do
-    let p ← closeChain b (← emitChain r.2)
+    let p ← closeChain b (← emitChainWith X r.2)
     push ⟨.symm, [], [p], .step⟩
   match run.run {} with
   | .ok (_, st) => applyCmds ((toCmds st.steps).foldr .cons .nil) a (some b)
@@ -361,8 +362,8 @@ structure CheckedProof where
   facts : Array Term
 
 /-- The CPC proof of a certified rewrite, checked by Logos. -/
-def proofOf {t : Node} (r : Rw t) : Except String CheckedProof := do
-  let steps ← emitProof r
+def proofOf {t : Node} (r : Rw t) (X : Ext := .none) : Except String CheckedProof := do
+  let steps ← emitProof r X
   let facts ← checkProof steps (eqFormula t r.1)
   return ⟨steps, facts⟩
 

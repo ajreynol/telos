@@ -24,4 +24,5 @@ private def checkRestart : PropM Bool := do
     p.sat.nVars == p.eng.cnf.nVars && p.sat.clausesPersistent.size == 1 &&
     p.base.isEmpty && p.learned.isEmpty && p.eng.arith.cutCount == 2
 
-#guard ((checkRestart.run { theories := [] }).run {}).1
+-- (with arithmetic on: a theory that is off saves nothing at a new level)
+#guard ((checkRestart.run { theories := [.THEORY_BUILTIN, .THEORY_BOOL, .THEORY_ARITH] }).run {}).1

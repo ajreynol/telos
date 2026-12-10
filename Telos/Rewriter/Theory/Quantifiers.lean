@@ -402,8 +402,8 @@ def varElim (rw : (m : Node) → Rw m) (n : Node) : Option (Rw n) := do
         let direct := if m.getKind == .EQUAL && x.typeHint == some .boolean then
           (undoBoolNnf m).orElse fun _ => (byRule "eq-symm" m).bind (·.next? undoBoolNnf)
         else none
-        direct.orElse fun _ => Proof.reverse m (rw lit)
-      | _, _ => Proof.reverse m (rw lit)
+        direct.orElse fun _ => Proof.reverse m (rw lit) rewriterExt
+      | _, _ => Proof.reverse m (rw lit) rewriterExt
   -- the inner `(forall (x) F)` to `F` without `x`
   let elim (q : Node) : Option (Rw q) := do
     let r ← if rest.isEmpty then
