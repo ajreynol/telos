@@ -7,6 +7,8 @@ import TelosProofs.Core.Theory.Bv.BvAddSolve
 import TelosProofs.Core.Theory.Bv.BvScaleSolve
 import TelosProofs.Core.Theory.Bv.ConcatMerge
 import TelosProofs.Core.Theory.Bv.XorNorm
+import TelosProofs.Core.Theory.Bv.BitNorm
+import TelosProofs.Core.Theory.Bv.WordRule
 
 /-!
 # Learned literals are implied
@@ -1109,5 +1111,7 @@ theorem SemProc.equiv : ∀ (p : SemProc) (n m : Node), p.Ok n m → n.WellTyped
   | .bvConcatMerge _, _, _, h, hn => ConcatMerge.equiv h hn
   | .bvExtractWhole, _, _, h, hn => ConcatMerge.wholeEquiv h hn
   | .bvXorNorm, _, _, h, hn => XorNorm.equiv h hn
+  | .bvBitNorm _, _, _, h, hn => BitNorm.equiv h hn
+  | .bvWord _, _, _, h, hn => WordRule.equiv h hn
 
 end Telos

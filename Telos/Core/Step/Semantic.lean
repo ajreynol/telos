@@ -8,6 +8,7 @@ import Telos.Core.Theory.Bv.BvAddSolve
 import Telos.Core.Theory.Bv.BvScaleSolve
 import Telos.Core.Theory.Bv.ConcatMerge
 import Telos.Core.Theory.Bv.XorNorm
+import Telos.Core.Theory.Bv.WordRule
 
 /-!
 # Semantically justified steps
@@ -55,7 +56,12 @@ Procedures:
   `bv-extract-whole`;
 * `bvXorNorm`: two exclusive ors of the same terms and constants
   (`Telos/Core/Theory/Bv/XorNorm.lean`), printed as `aci_norm`, `evaluate` and
-  the rules `bv-xor-*`.
+  the rules `bv-xor-*`;
+* `bvBitNorm`: two `bvand`s or `bvor`s of the same terms and constants
+  (`Telos/Core/Theory/Bv/BitNorm.lean`), printed as `aci_norm`, `evaluate`,
+  `absorb` and the rules `bv-and-simplify-*` and `bv-or-simplify-*`;
+* `bvWord`: a rule of a bit-vector operator (`Telos/Core/Theory/Bv/WordRule.lean`),
+  printed as the CPC rule of the same name.
 
 `absorb` and `distinctElim` stand for CPC steps whose side conditions Logos's
 checker decides slowly on large nodes (a conjunction of all the assertions, a
@@ -124,6 +130,10 @@ inductive SemProc where
   | bvExtractWhole
   /-- Equal `bvxor`s, as sums of terms that cancel in pairs. -/
   | bvXorNorm
+  /-- Equal `bvand`s or `bvor`s, as sets of literals. -/
+  | bvBitNorm (op : BitOp)
+  /-- A rule of a bit-vector operator. -/
+  | bvWord (r : WordRule)
 
 /-- The side condition of a step from `n` to `m`. -/
 def SemProc.Ok : SemProc → Node → Node → Prop
@@ -143,6 +153,8 @@ def SemProc.Ok : SemProc → Node → Node → Prop
   | .bvConcatMerge cs, n, m => ConcatMerge.Ok cs n m
   | .bvExtractWhole, n, m => ConcatMerge.WholeOk n m
   | .bvXorNorm, n, m => XorNorm.Ok n m
+  | .bvBitNorm op, n, m => BitNorm.Ok op n m
+  | .bvWord r, n, m => r.Ok n m
 
 instance (p : SemProc) (n m : Node) : Decidable (p.Ok n m) := by
   cases p <;> unfold SemProc.Ok <;> infer_instance
@@ -177,6 +189,8 @@ def SemProc.check : SemProc → Node → Node → Bool
   | .bvConcatMerge cs, n, m => decide (ConcatMerge.Ok cs n m)
   | .bvExtractWhole, n, m => decide (ConcatMerge.WholeOk n m)
   | .bvXorNorm, n, m => XorNorm.check n m
+  | .bvBitNorm op, n, m => BitNorm.check op n m
+  | .bvWord r, n, m => decide (r.Ok n m)
 
 theorem SemProc.check_ok {p : SemProc} {n m : Node} (h : p.check n m = true) : p.Ok n m := by
   cases p
@@ -191,6 +205,8 @@ theorem SemProc.check_ok {p : SemProc} {n m : Node} (h : p.check n m = true) : p
   case bvConcatMerge => exact of_decide_eq_true h
   case bvExtractWhole => exact of_decide_eq_true h
   case bvXorNorm => exact h
+  case bvBitNorm => exact h
+  case bvWord => exact of_decide_eq_true h
   simp only [SemProc.check, Bool.and_eq_true] at h
   obtain ⟨⟨⟨⟨h₁, h₂⟩, h₃⟩, h₄⟩, h₅, h₆⟩ := h
   exact ⟨h₁, h₂, h₃, h₄, subsetBy_mem h₅, subsetBy_mem h₆⟩

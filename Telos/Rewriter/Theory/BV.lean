@@ -101,7 +101,7 @@ def concatFlatten : Step := fun m =>
     checkBy .aci_norm m r
 
 /-- A rule whose argument is the equation `(= n m)` and whose `:requires` computes
-`m` with a Logos program (`bv-repeat-elim`, `bv-bitwise-slicing`): `m` is
+`m` with a Logos program (`bv-umulo-elim`, `bv-smulo-elim`): `m` is
 computed by that program, read back, and validated by the rule. -/
 def byProgram (r : Eo.CRule) (compute : Eo.Term → Eo.Term) : Step := fun m =>
   Node.ofEo m.vars (compute m.toEo) >>= fun k => if k == m then none else checkBy r m k
@@ -128,18 +128,58 @@ def repeatEliminate : Step := fun m =>
     | _ => none
   result.bind (checkBy .bv_repeat_elim m)
 
-/-- cvc5's `BitwiseSlicing`, by `bv-bitwise-slicing`: it applies when the first
+/-- A step by a rule of a bit-vector operator. -/
+def wordStep (f : Node → Option WordRule) : Step := fun m => do
+  let r ← f m
+  let (_, k) ← r.sides
+  if h : (SemProc.bvWord r).check m k = true then
+    some ⟨k, .semantic (.bvWord r) (SemProc.check_ok h) (.refl k)⟩
+  else none
+
+/-- cvc5's `BitwiseSlicing` (`bv-bitwise-slicing`): it applies when the first
 constant child is neither zero nor all ones, and the width is not 1. -/
-def bitwiseSlicing : Step := fun m =>
-  let first := m.getChildren.findSome? fun c => match c with
-    | .const (.bitVector w v) => some (w, v)
-    | _ => none
-  match first with
-  | some (w, v) =>
+def bitwiseSlicing (op : BitOp) : Step := wordStep fun m =>
+  let cs := m.getChildren.toList
+  match cs.dropWhile fun c => match c with | .const (.bitVector ..) => false | _ => true with
+  | .const (.bitVector w v) :: after =>
     if w > 1 && v != 0 && v != 2 ^ w.toNat - 1 then
-      byProgram .bv_bitwise_slicing NativeStrings.__bv_mk_bitwise_slicing m
+      some (.slicing op w.toNat v.toNat (cs.take (cs.length - after.length - 1)) after)
     else none
-  | none => none
+  | _ => none
+
+/-- cvc5's `ExtractNot` (`bv-extract-not`). -/
+def extractNot : Step := wordStep fun m => match m with
+  | .app (.indexed .BITVECTOR_EXTRACT #[hi, lo]) #[.app (.kind .BITVECTOR_NOT) #[x]] =>
+    some (.extractNot hi.toNat lo.toNat x)
+  | _ => none
+
+/-- cvc5's `ExtractExtract` (`bv-extract-extract`). -/
+def extractExtract : Step := wordStep fun m => match m with
+  | .app (.indexed .BITVECTOR_EXTRACT #[l, k]) #[.app (.indexed .BITVECTOR_EXTRACT #[j, i]) #[x]] =>
+    some (.extractExtract l.toNat k.toNat j.toNat i.toNat x)
+  | _ => none
+
+/-- cvc5's `SubEliminate` (`bv-sub-eliminate`). -/
+def subEliminate : Step := wordStep fun m => match m with
+  | .app (.kind .BITVECTOR_SUB) #[x, y] => some (.subEliminate x y)
+  | _ => none
+
+/-- cvc5's `ZeroExtendEliminate` (`bv-zero-extend-eliminate`). -/
+def zeroExtendEliminate : Step := wordStep fun m => match m with
+  | .app (.indexed .BITVECTOR_ZERO_EXTEND #[k]) #[x] => if k ≤ 0 then none else some (.zeroExtend k.toNat x)
+  | _ => none
+
+/-- cvc5's `ShlByConst`, `LshrByConst` and `AshrByConst`, for a constant between
+zero and the width (`bv-shl-by-const-1`, …). -/
+def shiftByConst : Step := wordStep fun m => match m with
+  | .app (.kind k) #[x, .const (.bitVector _ a)] =>
+    if a ≤ 0 then none else
+    match k with
+    | .BITVECTOR_SHL => some (.shlConst x a.toNat)
+    | .BITVECTOR_LSHR => some (.lshrConst x a.toNat)
+    | .BITVECTOR_ASHR => some (.ashrConst x a.toNat)
+    | _ => none
+  | _ => none
 
 /-- cvc5's `IneqElimConversion`: a comparison of `int_to_bv` terms and constants
 is a comparison of integers, by `uf-int2bv-bvult-equiv` (`bvule`: `-bvule-`).
@@ -233,8 +273,8 @@ def extractWhole : Step := fun n =>
 def extractFirst (pre : Bool) (n : Node) : Option (RewriteResponse n) :=
   (tryRewrite n [extractConcat,
     rules ["bv-extract-sign-extend-1", "bv-extract-sign-extend-2", "bv-extract-sign-extend-3"],
-    rules ["bv-extract-not"]]).orElse fun _ =>
-  if pre then none else tryRewrite n [rules ["bv-extract-extract"]]
+    extractNot]).orElse fun _ =>
+  if pre then none else tryRewrite n [extractExtract]
 
 /-- cvc5's `BvIteConstCond`: `(bvite #b1 t e)` is `t` and `(bvite #b0 t e)` is
 `e` (`bv-ite-const-cond-1/2`; cvc5 itself proves this step with a trust step). -/
@@ -254,7 +294,7 @@ def rewriteIte (n : Node) : RewriteResponse n :=
 def rewriteXor (pre : Bool) (n : Node) : RewriteResponse n :=
   orDone <| (tryRewrite n [evalConst, xorStep xorSimplify, xorStep xorZero,
       concatPullUp "xor"]).orElse
-    fun _ => if pre then none else tryRewrite n [xorStep xorOnes, bitwiseSlicing]
+    fun _ => if pre then none else tryRewrite n [xorStep xorOnes, bitwiseSlicing .xor]
 
 /-- The rewrite of `n` by cvc5's rewrite table, in pre- or post-rewriting. -/
 def rewriteNode (pre : Bool) (n : Node) : RewriteResponse n :=
@@ -296,13 +336,13 @@ def rewriteNode (pre : Bool) (n : Node) : RewriteResponse n :=
     orDone <| (tryRewrite n [concatFlatten, concatExtractMerge]).orElse fun _ =>
       some (respond (linear n [rules ["bv-concat-merge-const"], evalConst]) .REWRITE_AGAIN)
   | .BITVECTOR_AND =>
-    orDone <| tryRewrite n ([evalConst, bitwiseStep (andOrSimplify true),
+    orDone <| tryRewrite n ([evalConst, bitwiseStep .and (andOrSimplify true),
       concatPullUp "and"] ++
-      if pre then [] else [bitwiseSlicing])
+      if pre then [] else [bitwiseSlicing .and])
   | .BITVECTOR_OR =>
-    orDone <| tryRewrite n ([evalConst, bitwiseStep (andOrSimplify false),
+    orDone <| tryRewrite n ([evalConst, bitwiseStep .or (andOrSimplify false),
       concatPullUp "or"] ++
-      if pre then [] else [bitwiseSlicing])
+      if pre then [] else [bitwiseSlicing .or])
   | .BITVECTOR_XOR => rewriteXor pre n
   | .BITVECTOR_XNOR =>
     respond (linear n [rules ["bv-xnor-eliminate"]]) .REWRITE_AGAIN_FULL .REWRITE_AGAIN_FULL
@@ -326,7 +366,7 @@ def rewriteNode (pre : Bool) (n : Node) : RewriteResponse n :=
     else respond (linear n [polyStep flattenAssocCommut, polyStep addCombineLikeTerms])
       .REWRITE_AGAIN_FULL
   | .BITVECTOR_SUB =>
-    respond (linear n [rules ["bv-sub-eliminate"]]) .REWRITE_AGAIN_FULL .REWRITE_AGAIN_FULL
+    respond (linear n [subEliminate]) .REWRITE_AGAIN_FULL .REWRITE_AGAIN_FULL
   | .BITVECTOR_NEG =>
     -- As in cvc5, `NegAdd` is tested on the original node.
     match polyStep negAdd n with
@@ -350,7 +390,8 @@ def rewriteNode (pre : Bool) (n : Node) : RewriteResponse n :=
   | .BITVECTOR_REPEAT =>
     respond (linear n [repeatEliminate]) .REWRITE_AGAIN_FULL .REWRITE_AGAIN_FULL
   | .BITVECTOR_ZERO_EXTEND =>
-    respond (linear n [rules ["bv-zero-extend-eliminate-0", "bv-zero-extend-eliminate"]])
+    respond (linear n [fun m => firstOf [fun _ => rules ["bv-zero-extend-eliminate-0"] m,
+        fun _ => zeroExtendEliminate m]])
       .REWRITE_AGAIN .REWRITE_AGAIN
   | .BITVECTOR_SIGN_EXTEND =>
     respond (linear n [rules ["bv-merge-sign-extend-1", "bv-merge-sign-extend-2"],
@@ -378,8 +419,7 @@ def rewriteNode (pre : Bool) (n : Node) : RewriteResponse n :=
 where
   /-- cvc5's `RewriteShl`, `RewriteLshr` and `RewriteAshr`. -/
   shift (n : Node) (op : String) : RewriteResponse n :=
-    orDone <| (tryRewrite n [rules [s!"bv-{op}-by-const-0", s!"bv-{op}-by-const-1",
-        s!"bv-{op}-by-const-2"]]).orElse fun _ =>
+    orDone <| (tryRewrite n [rules [s!"bv-{op}-by-const-0"], shiftByConst, rules [s!"bv-{op}-by-const-2"]]).orElse fun _ =>
       some (respond (linear n [evalConst, rules [s!"bv-{op}-zero"]]) .REWRITE_DONE)
 
 end BvRewriter

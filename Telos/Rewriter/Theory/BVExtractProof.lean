@@ -9,8 +9,9 @@ Its CPC proof, made only when a proof is asked for, has a step by
 `bv-extract-concat-1`, `-2` or `-3` for each child from the last, and an
 `aci_norm` step that flattens the nested concatenations of `-2`. That of
 `SemProc.bvConcatMerge` has one by `bv-concat-extract-merge` for each pair.
-That of `SemProc.bvXorNorm` is found by the search cvc5's
-`MacroRewriteElaborator` does (`BvNorm.reach`).
+Those of `SemProc.bvXorNorm` and `SemProc.bvBitNorm` are found by the search
+cvc5's `MacroRewriteElaborator` does (`BvNorm.reach`). That of `SemProc.bvWord` is the
+CPC rule of the same name.
 -/
 
 namespace Telos.BvExtractProof
@@ -68,6 +69,29 @@ partial def emitXor (n k : Node) : EmitM Nat := do
   let p₂ ← push ⟨.symm, [], [← closeChain m (← emitChain s.2)], .step⟩
   push ⟨.trans, [], [p₁, p₂, ← emitXor m k], .step⟩
 
+def emitBits (n k : Node) : EmitM Nat := do
+  let some r := BvNorm.reach k (n.getChildren.size + 2) n | throw "bvBitNorm: no proof"
+  closeChain n (← emitChain r.2)
+
+/-- The CPC rule of a `WordRule`. `byRule` evaluates a result without variables;
+then `k` evaluates to the same constant. -/
+def emitWord (w : WordRule) (n k : Node) : EmitM Nat := do
+  let r := match w with
+    | .slicing .. => checkBy .bv_bitwise_slicing n k
+    | .extractNot .. => byRule "bv-extract-not" n
+    | .extractExtract .. => byRule "bv-extract-extract" n
+    | .subEliminate .. => byRule "bv-sub-eliminate" n
+    | .zeroExtend .. => byRule "bv-zero-extend-eliminate" n
+    | .shlConst .. => byRule "bv-shl-by-const-1" n
+    | .lshrConst .. => byRule "bv-lshr-by-const-1" n
+    | .ashrConst .. => byRule "bv-ashr-by-const-1" n
+  let some r := r | throw "bvWord: no proof"
+  let p ← closeChain n (← emitChain r.2)
+  if r.1 == k then return p
+  let some s := (byEvaluate k).filter (·.1 == r.1) | throw "bvWord: the proof has another result"
+  let q ← push ⟨.symm, [], [← closeChain k (← emitChain s.2)], .step⟩
+  push ⟨.trans, [], [p, q], .step⟩
+
 end Telos.BvExtractProof
 
 namespace Telos
@@ -79,6 +103,8 @@ def rewriterExt : Proof.Ext where
     | .bvConcatMerge cs => BvExtractProof.emitMerge cs n k
     | .bvExtractWhole => BvExtractProof.emitWhole n k
     | .bvXorNorm => BvExtractProof.emitXor n k
+    | .bvBitNorm _ => BvExtractProof.emitBits n k
+    | .bvWord w => BvExtractProof.emitWord w n k
     | _ => throw "a semantically justified step has no CPC proof"
   tri := Proof.Ext.none.tri
 

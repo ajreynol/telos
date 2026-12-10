@@ -13,8 +13,9 @@ computes cvc5's result natively, and the result is certified by a CPC step:
   results are equal polynomials modulo `2^w`;
 * the rules on `bvxor` (`XorSimplify`, `XorZero`, `XorOnes`) by one semantic
   step each, `SemProc.bvXorNorm`;
-* the bitwise rules (`AndSimplify`, `OrSimplify`), and the CPC proofs of those
-  on `bvxor`, as cvc5's `MacroRewriteElaborator` proves them: `aci_norm` (flattening, order,
+* the bitwise rules (`AndSimplify`, `OrSimplify`) by one semantic step each,
+  `SemProc.bvBitNorm`. `reach` finds the CPC proofs of these and of those on
+  `bvxor`, as cvc5's `MacroRewriteElaborator` does: `aci_norm` (flattening, order,
   duplicates of `bvand`/`bvor`, the nil), the constants grouped by `aci_norm` and
   evaluated, `absorb` (the zero element), and the RARE rules `bv-and-simplify-*`,
   `bv-or-simplify-*` and `bv-xor-simplify-*` (`x` with `(bvnot x)`, pairs in a
@@ -312,10 +313,13 @@ partial def reach (target : Node) : Nat → (cur : Node) → Option (Rw cur)
       fun _ => (firstOf ((bitwiseRules cur.getKind).map fun r _ => byRule r cur)).bind
         (·.next? (reach target fuel))]
 
-/-- A bitwise rule: its result, certified by `reach`. -/
-def bitwiseStep (f : Node → Option Node) : (m : Node) → Option (Rw m) := fun m => do
+/-- A rule on `bvand` or `bvor`: its result, of the same literals as the term. -/
+def bitwiseStep (op : BitOp) (f : Node → Option Node) : (m : Node) → Option (Rw m) := fun m => do
   let r ← f m
-  if r == m then none else reach r (m.getChildren.size + 2) m
+  if r == m then none else
+  if h : (SemProc.bvBitNorm op).check m r = true then
+    some ⟨r, .semantic (.bvBitNorm op) (SemProc.check_ok h) (.refl r)⟩
+  else none
 
 end BvNorm
 

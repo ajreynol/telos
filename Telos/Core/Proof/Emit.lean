@@ -219,6 +219,8 @@ private partial def emitChainSteps (X : Ext) : {n m : Node} → Certified n m �
       | .bvConcatMerge _ => "bvConcatMerge"
       | .bvExtractWhole => "bv-extract-whole"
       | .bvXorNorm => "bvXorNorm"
+      | .bvBitNorm _ => "bvBitNorm"
+      | .bvWord _ => "bvWord"
     let f ← match p with
       | .entail => push ⟨.arith_string_pred_entail, [.node (Node.eqNode n k)], [], .step⟩
       | .absorb => push ⟨.absorb, [.node (Node.eqNode n k)], [], .step⟩

@@ -74,6 +74,102 @@ theorem evalBvNot (x : BitVec w) :
   change (2 : Int) ^ w + -(x.toNat + 1 : Int) = (2 : Int) ^ w - 1 - x.toNat
   omega
 
+theorem evalBvAdd (x y : BitVec w) :
+    __smtx_model_eval_bvadd (.Binary w x.toNat) (.Binary w y.toNat) =
+      .Binary w (x + y).toNat := by
+  simp [__smtx_model_eval_bvadd, native_zplus, native_mod_total, native_int_pow2,
+    native_zexp_total, BitVec.toNat_add, show ¬ (w : Int) < 0 by omega]
+
+theorem evalBvAnd (x y : BitVec w) :
+    __smtx_model_eval_bvand (.Binary w x.toNat) (.Binary w y.toNat) =
+      .Binary w (x &&& y).toNat := by
+  by_cases hw : w = 0
+  · subst w
+    simp [BitVec.of_length_zero (x := x), BitVec.of_length_zero (x := y),
+      __smtx_model_eval_bvand, native_binary_and, native_ite, native_zeq,
+      native_mod_total, native_int_pow2, native_zexp_total]
+  · have h : ¬ (w : Int) = 0 := by omega
+    simp only [__smtx_model_eval_bvand, native_mod_total, native_binary_and, native_ite, native_zeq, h,
+      decide_false, Bool.false_eq_true, ↓reduceIte, native_piand, Int.toNat_natCast, ofInt_toNat,
+      native_int_pow2, native_zexp_total, show ¬ (w : Int) < 0 by omega]
+    rw [BitVec.toInt_emod_two_pow]
+
+theorem evalBvOr (x y : BitVec w) :
+    __smtx_model_eval_bvor (.Binary w x.toNat) (.Binary w y.toNat) =
+      .Binary w (x ||| y).toNat := by
+  by_cases hw : w = 0
+  · subst w
+    simp [BitVec.of_length_zero (x := x), BitVec.of_length_zero (x := y),
+      __smtx_model_eval_bvor, native_binary_or, native_ite, native_zeq,
+      native_mod_total, native_int_pow2, native_zexp_total]
+  · have h : ¬ (w : Int) = 0 := by omega
+    simp only [__smtx_model_eval_bvor, native_mod_total, native_binary_or, native_ite, native_zeq, h,
+      decide_false, Bool.false_eq_true, ↓reduceIte, impl_native_pior, Int.toNat_natCast, ofInt_toNat,
+      native_int_pow2, native_zexp_total, show ¬ (w : Int) < 0 by omega]
+    rw [BitVec.toInt_emod_two_pow]
+
+theorem evalBvNeg (x : BitVec w) :
+    __smtx_model_eval_bvneg (.Binary w x.toNat) = .Binary w (-x).toNat := by
+  simp only [__smtx_model_eval_bvneg, native_mod_total, native_zneg, native_int_pow2,
+    native_zexp_total, show ¬ (w : Int) < 0 by omega, ↓reduceIte, Int.toNat_natCast,
+    BitVec.toNat_neg, Int.natCast_emod, Int.ofNat_sub (Nat.le_of_lt x.isLt), Nat.cast_pow, Nat.cast_ofNat]
+  congr 1
+  rw [sub_eq_add_neg, Int.add_emod]
+  simp
+
+theorem extract_one (x : BitVec w) (i : Nat) :
+    x.extractLsb' i 1 = BitVec.ofBool (x.getLsbD i) := by
+  apply BitVec.eq_of_getElem_eq
+  intro bit hb
+  have : bit = 0 := by omega
+  subst bit
+  simp [BitVec.getElem_extractLsb', BitVec.getElem_ofBool]
+
+theorem native_pow2 (w : Nat) : native_int_pow2 (w : Int) = (2 : Int) ^ w := by
+  simp [native_int_pow2, native_zexp_total, show ¬ (w : Int) < 0 by omega]
+
+theorem modWord {w n : Nat} (h : n < 2 ^ w) : ((n : Int) % (2 : Int) ^ w) = n :=
+  Int.emod_eq_of_lt (Int.natCast_nonneg _) (by exact_mod_cast h)
+
+theorem evalBvShl (x y : BitVec w) :
+    __smtx_model_eval_bvshl (.Binary w x.toNat) (.Binary w y.toNat) =
+      .Binary w (x <<< y.toNat).toNat := by
+  simp only [__smtx_model_eval_bvshl, native_mod_total, native_zmult, native_pow2,
+    BitVec.toNat_shiftLeft, Nat.shiftLeft_eq]
+  norm_cast
+
+theorem evalBvLshr (x y : BitVec w) :
+    __smtx_model_eval_bvlshr (.Binary w x.toNat) (.Binary w y.toNat) =
+      .Binary w (x >>> y.toNat).toNat := by
+  simp only [__smtx_model_eval_bvlshr, native_mod_total, native_div_total, native_pow2,
+    BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow]
+  rw [show (2 : Int) ^ y.toNat = (↑(2 ^ y.toNat : Nat) : Int) from (Int.natCast_pow 2 y.toNat).symm,
+    ← Int.natCast_ediv, modWord (Nat.lt_of_le_of_lt (Nat.div_le_self ..) x.isLt)]
+
+theorem evalBvAshr (x y : BitVec w) :
+    __smtx_model_eval_bvashr (.Binary w x.toNat) (.Binary w y.toNat) =
+      .Binary w (x.sshiftRight y.toNat).toNat := by
+  by_cases hw : w = 0
+  · subst w
+    rw [BitVec.eq_nil x, BitVec.eq_nil y]
+    rfl
+  · simp only [__smtx_model_eval_bvashr, __smtx_bv_sizeof_value, __smtx_model_eval__, native_zplus,
+      native_zneg]
+    have hExtract := evalBvExtract x ((w : Int) + -1) ((w : Int) + -1) 1
+      (by omega) (by omega)
+    rw [hExtract, extract_one,
+      show ((w : Int) + -1).toNat = w - 1 by omega, ← BitVec.msb_eq_getLsbD_last]
+    cases h : x.msb
+    · rw [BitVec.sshiftRight_eq_of_msb_false h]
+      simpa [__smtx_model_eval_eq, native_veq, __smtx_model_eval_ite] using evalBvLshr x y
+    · rw [BitVec.sshiftRight_eq_of_msb_true h]
+      have hd : __smtx_model_eval_eq (.Binary (↑(1 : Nat)) (BitVec.ofBool true).toNat) (.Binary 1 0) =
+          .Boolean false := rfl
+      rw [hd]
+      change __smtx_model_eval_bvnot
+        (__smtx_model_eval_bvlshr (__smtx_model_eval_bvnot (.Binary w x.toNat)) (.Binary w y.toNat)) = _
+      rw [evalBvNot, evalBvLshr, evalBvNot]
+
 theorem toEo_chain (cs : Array Node) (hs : 2 ≤ cs.size) {k : Kind} {op : UserOp}
     (h : k.eoShape = .rightAssocNil op .typed) :
     (Node.app (.kind k) cs).toEo =
