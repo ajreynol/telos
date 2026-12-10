@@ -88,6 +88,8 @@ STRING_AND_CLAUSE_RULES = {
     "__eo_prog_dt_inst",
     "__eo_prog_bv_sub_eliminate",
     "__eo_prog_bv_poly_norm_eq",
+    # The type of a bit-vector argument gives the zero of `bvor` and `bvand`.
+    "__eo_prog_absorb",
 }
 
 

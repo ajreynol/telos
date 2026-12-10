@@ -3,7 +3,7 @@ import Telos.Core.Native.BvPrograms
 /-! Equivalence of the executable programs of rules whose side conditions
 compare large shared terms (`eq_resolve`, `and_intro`, `arith_sum_ub`,
 `instantiate`, `skolemize`, `dt-cons-eq`, `dt-collapse-selector`, `dt_inst`,
-`bv-sub-eliminate`, `bv_poly_norm_eq`; `StringsGen.lean`) and the CPC
+`bv-sub-eliminate`, `bv_poly_norm_eq`, `absorb`; `StringsGen.lean`) and the CPC
 specification. Logos compares terms as trees. -/
 
 open Eo SmtEval
@@ -277,5 +277,37 @@ theorem __eo_prog_skolemize_same (a0 : Proof) :
   (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
   first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
 
+/-! ### `absorb` -/
+
+theorem is_absorb_same :
+    (∀ f b zero, __eo_l_1___is_absorb_rec f b zero = Eo.__eo_l_1___is_absorb_rec f b zero) ∧
+    (∀ f b zero, __is_absorb_rec f b zero = Eo.__is_absorb_rec f b zero) := by
+  apply Eo.__eo_l_1___is_absorb_rec.mutual_induct
+    (fun f b zero => __eo_l_1___is_absorb_rec f b zero = Eo.__eo_l_1___is_absorb_rec f b zero)
+    (fun f b zero => __is_absorb_rec f b zero = Eo.__is_absorb_rec f b zero) <;> intros <;>
+  (first
+    | rw [__eo_l_1___is_absorb_rec.eq_def, Eo.__eo_l_1___is_absorb_rec.eq_def]
+    | rw [__is_absorb_rec.eq_def, Eo.__is_absorb_rec.eq_def]) <;>
+  (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
+  first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
+
+@[scoped simp] theorem __is_absorb_rec_same (a0 a1 a2 : Term) :
+    __is_absorb_rec a0 a1 a2 = Eo.__is_absorb_rec a0 a1 a2 := is_absorb_same.2 a0 a1 a2
+
+@[scoped simp] theorem __is_absorb_same (a0 a1 : Term) :
+    __is_absorb a0 a1 = Eo.__is_absorb a0 a1 := by
+  rw [__is_absorb.eq_def, Eo.__is_absorb.eq_def]
+  (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
+  first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
+
+@[scoped simp] theorem __get_zero_same (a0 : Term) : __get_zero a0 = Eo.__get_zero a0 := by
+  rw [__get_zero.eq_def, Eo.__get_zero.eq_def]
+  (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
+  first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
+
+theorem __eo_prog_absorb_same (a0 : Term) : __eo_prog_absorb a0 = Eo.__eo_prog_absorb a0 := by
+  rw [__eo_prog_absorb.eq_def, Eo.__eo_prog_absorb.eq_def]
+  (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
+  first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
 
 end Telos.NativeStrings

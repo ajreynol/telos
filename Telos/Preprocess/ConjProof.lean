@@ -1,4 +1,5 @@
 import Telos.Core.Proof.Emit
+import Telos.Rewriter.Theory.BVExtractProof
 import Telos.Preprocess.SkolemSteps
 
 /-!
@@ -54,7 +55,7 @@ def conjunctsE (pos : Nat) (n : Node) : EmitM (List (Node × Nat)) := do
 embedded), or `none` when it does not change `a`. -/
 def rwFact {a : Node} (r : Rw a) : EmitM (Option Nat) := do
   if r.1 == a then return none
-  let ch ← emitChain r.2
+  let ch ← emitChainWith rewriterExt r.2
   return some (← closeChain a ch)
 
 /-- `(= a c)` from `(= a b)` and `(= b c)`, each optional (`none` for no

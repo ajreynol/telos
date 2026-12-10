@@ -2329,7 +2329,7 @@ theorem combineIdx_sound_in (N : SmtModel) {k : Kind} {is : Array Int} {cs : Arr
       change __smtx_model_eval N (.extract (.Numeral hi) (.Numeral lo) cs[0].toSmt) = _
       rw [__smtx_model_eval.eq_def]
       simp only [__smtx_model_eval, h0, toVal]
-      exact Bv.BitBlast.evalBvExtract (BitVec.ofNatLT x hx) hi lo _ hcheck.1.1 (by omega)
+      exact BvEval.evalBvExtract (BitVec.ofNatLT x hx) hi lo _ hcheck.1.1 (by omega)
     · cases h
   · rename_i count w x hx his
     split at h
@@ -2594,7 +2594,7 @@ private theorem bvConcatV_sound (a b r : MVal) (h : Model.bvConcatV a b = some r
   rename_i w a ha v b hb
   obtain rfl := Option.some.inj h
   simpa only [toVal, Int.natCast_add, BitVec.toNat_ofNatLT] using
-    Bv.BitBlast.evalBvConcat (BitVec.ofNatLT a ha) (BitVec.ofNatLT b hb)
+    BvEval.evalBvConcat (BitVec.ofNatLT a ha) (BitVec.ofNatLT b hb)
 
 private theorem bvChain_sound (N : SmtModel) {k : Kind} {op : UserOp}
     (hk : k.eoShape = .rightAssocNil op .typed) (f : Int → Int → Int) (initial : Int)

@@ -120,11 +120,13 @@ def eliminateOverflows : Step := fun m =>
       | _ => .Stuck) m]
 
 /-- cvc5's `RepeatEliminate`, by `bv-repeat-elim`. -/
-def repeatEliminate : Step :=
-  byProgram .bv_repeat_elim fun
-    | .Apply (.UOp1 .repeat n) a =>
-      Eo.__eo_list_singleton_elim (.UOp .concat) (Eo.__eo_list_repeat (.UOp .concat) a n)
-    | _ => .Stuck
+def repeatEliminate : Step := fun m =>
+  let result := match m with
+    | .app (.indexed .BITVECTOR_REPEAT #[n]) #[a] =>
+      if n ≤ 0 then none
+      else some (if n == 1 then a else mkNode .BITVECTOR_CONCAT (Array.replicate n.toNat a))
+    | _ => none
+  result.bind (checkBy .bv_repeat_elim m)
 
 /-- cvc5's `BitwiseSlicing`, by `bv-bitwise-slicing`: it applies when the first
 constant child is neither zero nor all ones, and the width is not 1. -/
@@ -200,10 +202,36 @@ def concatPullUp (op : String) : Step := fun m =>
 
 /-! ## The rewrite table -/
 
+/-- cvc5's `ExtractConcat`. -/
+def extractConcat : Step := fun n =>
+  match n with
+  | .app (.indexed .BITVECTOR_EXTRACT #[hi, lo]) #[.app (.kind .BITVECTOR_CONCAT) cs] => do
+    let m ← ExtractConcat.rhs? hi lo cs
+    let p := SemProc.bvExtractConcat hi lo cs
+    if h : p.check _ m = true then some ⟨m, .semantic p (SemProc.check_ok h) (.refl m)⟩ else none
+  | _ => none
+
+/-- cvc5's `ConcatExtractMerge`. -/
+def concatExtractMerge : Step := fun n =>
+  match n with
+  | .app (.kind .BITVECTOR_CONCAT) cs => do
+    let m ← ConcatMerge.rhs? cs
+    let p := SemProc.bvConcatMerge cs
+    if h : p.check _ m = true then some ⟨m, .semantic p (SemProc.check_ok h) (.refl m)⟩ else none
+  | _ => none
+
+/-- cvc5's `ExtractWhole`. -/
+def extractWhole : Step := fun n =>
+  match n with
+  | .app (.indexed .BITVECTOR_EXTRACT _) #[m] =>
+    if h : SemProc.bvExtractWhole.check _ m = true then
+      some ⟨m, .semantic .bvExtractWhole (SemProc.check_ok h) (.refl m)⟩
+    else none
+  | _ => none
+
 /-- The rules cvc5's `RewriteExtract` applies, before the final linear strategy. -/
 def extractFirst (pre : Bool) (n : Node) : Option (RewriteResponse n) :=
-  (tryRewrite n [rules ["bv-extract-concat-1", "bv-extract-concat-2", "bv-extract-concat-3",
-      "bv-extract-concat-4"],
+  (tryRewrite n [extractConcat,
     rules ["bv-extract-sign-extend-1", "bv-extract-sign-extend-2", "bv-extract-sign-extend-3"],
     rules ["bv-extract-not"]]).orElse fun _ =>
   if pre then none else tryRewrite n [rules ["bv-extract-extract"]]
@@ -262,10 +290,10 @@ def rewriteNode (pre : Bool) (n : Node) : RewriteResponse n :=
     match extractFirst pre n with
     | some r => r
     | none =>
-      respond (linear n [rules ["bv-extract-whole"], rules ["bv-extract-mult-leading-bit"],
+      respond (linear n [extractWhole, rules ["bv-extract-mult-leading-bit"],
         evalConst]) .REWRITE_AGAIN
   | .BITVECTOR_CONCAT =>
-    orDone <| (tryRewrite n [concatFlatten, rules ["bv-concat-extract-merge"]]).orElse fun _ =>
+    orDone <| (tryRewrite n [concatFlatten, concatExtractMerge]).orElse fun _ =>
       some (respond (linear n [rules ["bv-concat-merge-const"], evalConst]) .REWRITE_AGAIN)
   | .BITVECTOR_AND =>
     orDone <| tryRewrite n ([evalConst, bitwiseStep (andOrSimplify true),

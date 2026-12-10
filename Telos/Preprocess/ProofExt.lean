@@ -359,6 +359,7 @@ def preprocessExt : Ext where
     | .distinctElim => push ⟨.distinct_elim, [.node (Node.eqNode n k)], [], .step⟩
     | .bvAddSolve w before x after r => emitCmds (BvAddSolve.cmds w before x after r)
     | .bvScaleSolve s w x r => emitCmds (BvScaleSolve.cmds s w x r)
+    | .bvExtractConcat .. | .bvConcatMerge _ | .bvExtractWhole => rewriterExt.semantic p n k
   tri P n k facts := triE P n k facts
 
 end Telos.Preprocess

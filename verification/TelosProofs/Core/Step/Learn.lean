@@ -5,6 +5,7 @@ import TelosProofs.Core.Theory.Strings.Entail
 import TelosProofs.Core.Theory.Builtin.DistinctElim
 import TelosProofs.Core.Theory.Bv.BvAddSolve
 import TelosProofs.Core.Theory.Bv.BvScaleSolve
+import TelosProofs.Core.Theory.Bv.ConcatMerge
 
 /-!
 # Learned literals are implied
@@ -1103,5 +1104,8 @@ theorem SemProc.equiv : ∀ (p : SemProc) (n m : Node), p.Ok n m → n.WellTyped
   | .distinctElim, n, m, h, hn => SemProc.distinctElim_equiv n m h hn
   | .bvAddSolve .., _, _, h, _ => BvAddSolve.equiv h
   | .bvScaleSolve .., _, _, h, _ => BvScaleSolve.equiv h
+  | .bvExtractConcat .., _, _, h, hn => ExtractConcat.equiv h hn
+  | .bvConcatMerge _, _, _, h, hn => ConcatMerge.equiv h hn
+  | .bvExtractWhole, _, _, h, hn => ConcatMerge.wholeEquiv h hn
 
 end Telos

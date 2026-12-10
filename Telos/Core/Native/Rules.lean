@@ -291,6 +291,8 @@ def step (s : CState) (look : Int → Term) (hl : ∀ i, look i = __eo_state_pro
     ⟨NativeStrings.__eo_prog_str_overlap_endpoints_replace t, NativeStrings.overlapEndpointsReplace_eq t⟩
   | .str_overlap_split_ctn, .cons t .nil, .nil =>
     ⟨NativeStrings.__eo_prog_str_overlap_split_ctn t, NativeStrings.overlapSplitCtn_eq t⟩
+  | .absorb, .cons t .nil, .nil =>
+    ⟨NativeStrings.__eo_prog_absorb t, NativeStrings.__eo_prog_absorb_same t⟩
   | .aci_norm, .cons t .nil, .nil =>
     ⟨NativeStrings.__eo_prog_aci_norm t, NativeStrings.aciNorm_eq t⟩
   | .str_in_re_consume, .cons t .nil, .nil =>

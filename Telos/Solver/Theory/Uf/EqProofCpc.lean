@@ -1,5 +1,6 @@
 import Telos.Core.Proof.Emit
 import Telos.Core.Proof.Eunoia
+import Telos.Rewriter.Theory.BVExtractProof
 import Telos.Solver.Theory.Uf.EqProof
 
 /-!
@@ -106,12 +107,12 @@ partial def emitEq (A : Array Node) (pos : Array Nat) : EqProof → EmitM Nat
     congStep t op eqs
   | .rw t => do
     let r := Telos.rewriteCert t
-    closeChain t (← emitChain r.2)
+    closeChain t (← emitChainWith rewriterExt r.2)
   | .rwAt o t => do
     let r := Telos.rewriteCert t o
-    closeChain t (← emitChain r.2)
+    closeChain t (← emitChainWith rewriterExt r.2)
   | .staticT p n m _ => Proof.emitCmds (p.cmds n m)
-  | .cert n _ c => do closeChain n (← emitChain c)
+  | .cert n _ c => do closeChain n (← emitChainWith rewriterExt c)
 where
   emitArgs (A : Array Node) (pos : Array Nat) (cs : Array Node) :
       List (Option EqProof) → Nat → EmitM (List Nat)

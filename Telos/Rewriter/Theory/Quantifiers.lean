@@ -1,3 +1,4 @@
+import Telos.Rewriter.Theory.BVExtractProof
 import Telos.Rewriter.Theory.Common
 import Telos.Rewriter.Rewriter
 import Telos.Core.Node.OfEo
@@ -639,7 +640,7 @@ def ineqChain (v : Node) (small : Bool) (bds : List IneqBound) : Option IneqChai
       let rLit ← match bd.neg with
         | true => (Rw.congrArg litT 0 normAtom).elim (throw "norm") pure
         | false => (normAtom litT).elim (throw "norm") pure
-      let e₁ ← Proof.closeChain litT (← Proof.emitChain rLit.2)
+      let e₁ ← Proof.closeChain litT (← Proof.emitChainWith rewriterExt rLit.2)
       -- `(= (>= x y) false)` from `(< x y)`
       let geqFalse (lt : Nat) : Proof.EmitM Nat := do
         let e ← st .arith_elim_lt [x, y] []

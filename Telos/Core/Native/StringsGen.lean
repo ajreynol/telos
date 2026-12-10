@@ -130,6 +130,9 @@ def native_binary_extract : native_Int -> native_Int -> native_Int -> native_Int
 def native_int_to_nat (x : native_Int) : native_Nat :=
   (Int.toNat x)
 
+def native_qexp_total (x : native_Rat) (y : native_Int) : native_Rat :=
+  if y < 0 then (native_mk_rational 0 1) else (x ^ (Int.toNat y))
+
 def native_str_len : native_String -> native_Int
   | x => Int.ofNat x.length
 
@@ -197,6 +200,11 @@ def __eo_add : Term -> Term -> Term
   | (Term.Binary w1 n1), (Term.Binary w2 n2) => (__eo_requires (Term.Numeral w1) (Term.Numeral w2) (Term.Binary w1 (native_mod_total (native_zplus n1 n2) (native_int_pow2 w1))))
   | _, _ => Term.Stuck
 
+def __eo_pow : Term -> Term -> Term
+  | (Term.Numeral n1), (Term.Numeral n2) => (native_ite (native_and (native_zleq 0 n2) (native_zlt n2 4294967296)) (Term.Numeral (native_zexp_total n1 n2)) Term.Stuck)
+  | (Term.Rational r1), (Term.Numeral n2) => (native_ite (native_and (native_zleq 0 n2) (native_zlt n2 4294967296)) (Term.Rational (native_qexp_total r1 n2)) Term.Stuck)
+  | _, _ => Term.Stuck
+
 def __eo_zmod : Term -> Term -> Term
   | (Term.Numeral n1), (Term.Numeral n2) => (native_ite (native_zeq 0 n2) Term.Stuck (Term.Numeral (native_mod_total n1 n2)))
   | (Term.Binary w1 n1), (Term.Binary w2 n2) => (__eo_requires (Term.Numeral w1) (Term.Numeral w2) (native_ite (native_zeq 0 n2) (Term.Binary w1 n1) (Term.Binary w1 (native_mod_total (native_mod_total n1 n2) (native_int_pow2 w1)))))
@@ -237,6 +245,11 @@ def __eo_to_z : Term -> Term
   | (Term.String s1) => (native_ite (native_zeq 1 (native_str_len s1)) (Term.Numeral (native_str_to_code s1)) Term.Stuck)
   | (Term.Binary w n1) => (Term.Numeral n1)
   | _ => Term.Stuck
+
+def __eo_to_bin : Term -> Term -> Term
+  | (Term.Numeral w), (Term.Numeral n1) => (native_ite (native_and (native_zleq 0 w) (native_zlt w 4294967296)) (__eo_mk_binary w n1) Term.Stuck)
+  | (Term.Numeral w), (Term.Binary w1 n1) => (native_ite (native_and (native_zleq 0 w) (native_zlt w 4294967296)) (__eo_mk_binary w n1) Term.Stuck)
+  | _, _ => Term.Stuck
 
 def __eo_eq : Term -> Term -> Term
   | Term.Stuck , _  => Term.Stuck
@@ -2499,6 +2512,46 @@ def __eo_prog_aci_norm : Term -> Term
     let _v0 := (__get_aci_normal_form b)
     let _v1 := (__get_aci_normal_form a)
     (__eo_requires (__eo_ite (__aci_norm_eq _v1 b) (Term.Boolean true) (__eo_ite (__aci_norm_eq _v0 a) (Term.Boolean true) (__aci_norm_eq _v1 _v0))) (Term.Boolean true) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) a) b))
+  | _ => Term.Stuck
+
+def __eo_l_2___is_absorb_rec : Term -> Term -> Term -> Term
+  | Term.Stuck , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _  => Term.Stuck
+  | _ , _ , Term.Stuck  => Term.Stuck
+  | f, b, zero => (Term.Boolean false)
+
+def __eo_l_1___is_absorb_rec : Term -> Term -> Term -> Term
+  | Term.Stuck , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _  => Term.Stuck
+  | _ , _ , Term.Stuck  => Term.Stuck
+  | f, (Term.Apply (Term.Apply __eo_lv_f_2 a) b), zero => (__eo_ite (__eo_eq f __eo_lv_f_2) (__eo_ite (__is_absorb_rec f a zero) (Term.Boolean true) (__is_absorb_rec f b zero)) (__eo_l_2___is_absorb_rec f (Term.Apply (Term.Apply __eo_lv_f_2 a) b) zero))
+  | __eo_dv_1, __eo_dv_2, __eo_dv_3 => (__eo_l_2___is_absorb_rec __eo_dv_1 __eo_dv_2 __eo_dv_3)
+
+def __is_absorb_rec : Term -> Term -> Term -> Term
+  | Term.Stuck , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _  => Term.Stuck
+  | _ , _ , Term.Stuck  => Term.Stuck
+  | f, zero, __eo_lv_zero_2 => (__eo_ite (__eo_eq zero __eo_lv_zero_2) (Term.Boolean true) (__eo_l_1___is_absorb_rec f zero __eo_lv_zero_2))
+
+def __get_zero : Term -> Term
+  | (Term.Apply (Term.Apply (Term.UOp UserOp.or) b1) b2) => (Term.Boolean true)
+  | (Term.Apply (Term.Apply (Term.UOp UserOp.and) b1) b2) => (Term.Boolean false)
+  | (Term.Apply (Term.Apply (Term.UOp UserOp.re_union) r1) r2) => (Term.UOp UserOp.re_all)
+  | (Term.Apply (Term.Apply (Term.UOp UserOp.re_inter) r1) r2) => (Term.UOp UserOp.re_none)
+  | (Term.Apply (Term.Apply (Term.UOp UserOp.re_concat) r1) r2) => (Term.UOp UserOp.re_none)
+  | (Term.Apply (Term.Apply (Term.UOp UserOp.bvor) xb1) xb2) =>
+    let _v0 := (__bv_bitwidth (__eo_typeof xb1))
+    (__eo_to_bin _v0 (__eo_add (__eo_ite (__eo_is_z _v0) (__eo_ite (__eo_is_neg _v0) (Term.Numeral 0) (__eo_pow (Term.Numeral 2) _v0)) (__eo_mk_apply (Term.UOp UserOp.int_pow2) _v0)) (Term.Numeral (-1 : native_Int))))
+  | (Term.Apply (Term.Apply (Term.UOp UserOp.bvand) xb1) xb2) => (__eo_to_bin (__bv_bitwidth (__eo_typeof xb1)) (Term.Numeral 0))
+  | _ => Term.Stuck
+
+def __is_absorb : Term -> Term -> Term
+  | _ , Term.Stuck  => Term.Stuck
+  | (Term.Apply (Term.Apply f t1) t2), zero => (__is_absorb_rec f (Term.Apply (Term.Apply f t1) t2) zero)
+  | _, _ => Term.Stuck
+
+def __eo_prog_absorb : Term -> Term
+  | (Term.Apply (Term.Apply (Term.UOp UserOp.eq) t) zero) => (__eo_requires (__get_zero t) zero (__eo_requires (__is_absorb t zero) (Term.Boolean true) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) t) zero)))
   | _ => Term.Stuck
 
 def __eo_dt_constructors_main : Term -> Term

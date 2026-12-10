@@ -26,16 +26,21 @@ def congruenceKind : Kind → Bool
 structure Inputs where
   terms : Array Node := #[]
   ids : Std.HashMap Key Nat := {}
+  /-- The operations whose leaves are registered (`collect`): terms are DAGs,
+  within an atom and between atoms. -/
+  seen : Std.HashSet Key := {}
   deriving Inhabited
 
 def Inputs.add (s : Inputs) (n : Node) : Inputs :=
   if s.ids.contains ⟨n⟩ then s
-  else { terms := s.terms.push n, ids := s.ids.insert ⟨n⟩ s.terms.size }
+  else { s with terms := s.terms.push n, ids := s.ids.insert ⟨n⟩ s.terms.size }
+
+def Inputs.visit (s : Inputs) (n : Node) : Inputs := { s with seen := s.seen.insert ⟨n⟩ }
 
 /-- `s` without the inputs added after its first `n`, as if they had not been
 added. -/
 def Inputs.truncate (s : Inputs) (n : Nat) : Inputs :=
-  let ⟨terms, ids⟩ := s
+  let ⟨terms, ids, _⟩ := s
   let ids := (terms.extract n terms.size).foldl (fun ids t => ids.erase ⟨t⟩) ids
   { terms := terms.shrink n, ids }
 
@@ -222,16 +227,17 @@ def predicate (inputs : Inputs) (n : Node) : Option BVLogicalExpr :=
 
 /-- Register the leaves before compiling an atom. -/
 partial def collect (s : Inputs) (n : Node) : Inputs :=
+  if s.seen.contains ⟨n⟩ then s else
   match n with
   | .const (.bitVector ..) => s
-  | .app (.indexed .BITVECTOR_EXTRACT #[_, _]) #[x] => collect s x
-  | .app (.indexed .BITVECTOR_SIGN_EXTEND #[_]) #[x] => collect s x
+  | .app (.indexed .BITVECTOR_EXTRACT #[_, _]) #[x] => collect (s.visit n) x
+  | .app (.indexed .BITVECTOR_SIGN_EXTEND #[_]) #[x] => collect (s.visit n) x
   | .app (.kind k) cs =>
     if (chainOp k).isSome || k == .BITVECTOR_CONCAT ||
         ((k == .BITVECTOR_NOT || k == .BITVECTOR_NEG) && cs.size == 1) ||
         ((k == .BITVECTOR_SUB || k == .BITVECTOR_COMP || (wordBinOp k).isSome) && cs.size == 2) ||
         (k == .BITVECTOR_ITE && cs.size == 3) then
-      cs.foldl collect s
+      cs.foldl collect (s.visit n)
     else s.add n
   | _ => s.add n
 

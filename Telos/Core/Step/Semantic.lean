@@ -6,6 +6,7 @@ import Telos.Core.Theory.Strings.Entail
 import Telos.Core.Theory.Builtin.DistinctElim
 import Telos.Core.Theory.Bv.BvAddSolve
 import Telos.Core.Theory.Bv.BvScaleSolve
+import Telos.Core.Theory.Bv.ConcatMerge
 
 /-!
 # Semantically justified steps
@@ -42,7 +43,15 @@ Procedures:
 * `bvAddSolve`: isolate one summand of a modular equality, printed as
   `bv_poly_norm` followed by `bv_poly_norm_eq`;
 * `bvScaleSolve`: isolate a negated or scaled term with an inverse modulo its
-  bit width, printed by the same polynomial rules.
+  bit width, printed by the same polynomial rules;
+* `bvExtractConcat`: an extract of a concatenation to the extracts of its
+  children (`Telos/Core/Theory/Bv/ExtractConcat.lean`), printed as the steps by
+  `bv-extract-concat-1` to `-3`, one child each;
+* `bvConcatMerge`: the adjacent extracts of a concatenation to one
+  (`Telos/Core/Theory/Bv/ConcatMerge.lean`), printed as steps by
+  `bv-concat-extract-merge`, one pair each;
+* `bvExtractWhole`: an extract of all the bits of a term to the term, printed as
+  `bv-extract-whole`.
 
 `absorb` and `distinctElim` stand for CPC steps whose side conditions Logos's
 checker decides slowly on large nodes (a conjunction of all the assertions, a
@@ -103,6 +112,12 @@ inductive SemProc where
   /-- Isolate `x` in an equality between a modular sum and `r`. -/
   | bvAddSolve (w : Nat) (before : List Node) (x : Node) (after : List Node) (r : Node)
   | bvScaleSolve (s : BvScaleSolve.Scale) (w : Nat) (x r : Node)
+  /-- `((_ extract hi lo) (concat cs…))` to the extracts of the children. -/
+  | bvExtractConcat (hi lo : Int) (cs : Array Node)
+  /-- `(concat cs…)` with its adjacent extracts merged. -/
+  | bvConcatMerge (cs : Array Node)
+  /-- `((_ extract w-1 0) m)` to `m`, of width `w`. -/
+  | bvExtractWhole
 
 /-- The side condition of a step from `n` to `m`. -/
 def SemProc.Ok : SemProc → Node → Node → Prop
@@ -118,6 +133,9 @@ def SemProc.Ok : SemProc → Node → Node → Prop
   | .distinctElim, n, m => DistinctElimOk n m
   | .bvAddSolve w before x after r, n, m => BvAddSolve.Ok w before x after r n m
   | .bvScaleSolve s w x r, n, m => BvScaleSolve.Ok s w x r n m
+  | .bvExtractConcat hi lo cs, n, m => ExtractConcat.Ok hi lo cs n m
+  | .bvConcatMerge cs, n, m => ConcatMerge.Ok cs n m
+  | .bvExtractWhole, n, m => ConcatMerge.WholeOk n m
 
 instance (p : SemProc) (n m : Node) : Decidable (p.Ok n m) := by
   cases p <;> unfold SemProc.Ok <;> infer_instance
@@ -148,6 +166,9 @@ def SemProc.check : SemProc → Node → Node → Bool
   | .distinctElim, n, m => decide (DistinctElimOk n m)
   | .bvAddSolve w before x after r, n, m => decide (BvAddSolve.Ok w before x after r n m)
   | .bvScaleSolve s w x r, n, m => decide (BvScaleSolve.Ok s w x r n m)
+  | .bvExtractConcat hi lo cs, n, m => decide (ExtractConcat.Ok hi lo cs n m)
+  | .bvConcatMerge cs, n, m => decide (ConcatMerge.Ok cs n m)
+  | .bvExtractWhole, n, m => decide (ConcatMerge.WholeOk n m)
 
 theorem SemProc.check_ok {p : SemProc} {n m : Node} (h : p.check n m = true) : p.Ok n m := by
   cases p
@@ -158,6 +179,9 @@ theorem SemProc.check_ok {p : SemProc} {n m : Node} (h : p.check n m = true) : p
   case distinctElim => exact of_decide_eq_true h
   case bvAddSolve => exact of_decide_eq_true h
   case bvScaleSolve => exact of_decide_eq_true h
+  case bvExtractConcat => exact of_decide_eq_true h
+  case bvConcatMerge => exact of_decide_eq_true h
+  case bvExtractWhole => exact of_decide_eq_true h
   simp only [SemProc.check, Bool.and_eq_true] at h
   obtain ⟨⟨⟨⟨h₁, h₂⟩, h₃⟩, h₄⟩, h₅, h₆⟩ := h
   exact ⟨h₁, h₂, h₃, h₄, subsetBy_mem h₅, subsetBy_mem h₆⟩
