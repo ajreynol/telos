@@ -924,7 +924,7 @@ private theorem checkLearnedWith_sound {N : SmtModel} (hN : model_wf N) :
   | c :: L, w, db, hdb, h => by
     simp only [checkLearnedWith, Bool.and_eq_true] at h
     have hc := rupWith_sound hN hdb h.1.1 h.1.2
-    refine checkLearnedWith_sound hN L ((w.trace db.size c).2.add c) (db.push c) ?_ h.2
+    refine checkLearnedWith_sound hN L ((w.trace c).2.add c) (db.push c) ?_ h.2
     intro d hd
     rcases (by simpa using hd : d ∈ db ∨ d = c) with hd | hd
     · exact hdb d (Array.mem_toList_iff.2 hd)

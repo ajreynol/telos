@@ -100,7 +100,8 @@ partial def sortRange {α : Type} [Inhabited α] (lt : α → α → Bool) (a : 
 def sort {α : Type} [Inhabited α] (lt : α → α → Bool) (a : Array α) : Array α :=
   sortRange lt a 0 a.size
 
-/-- MiniSat's binary heap of variables (`mtl/Heap.h`), a minimum-heap for `lt`. -/
+/-- MiniSat's binary heap of variables (`mtl/Heap.h`), ordered by activity:
+the most active first (`VarOrderLt`). -/
 structure Heap where
   heap : Array Nat := #[]
   /-- The position of each variable in `heap`, `-1` if it is not there. -/
@@ -118,50 +119,56 @@ def empty (h : Heap) : Bool := h.heap.isEmpty
 
 def inHeap (h : Heap) (n : Nat) : Bool := n < h.indices.size && h.indices[n]! ≥ 0
 
-partial def percolateUp (lt : Nat → Nat → Bool) (h : Heap) (i : Nat) : Heap := Id.run do
-  let x := h.heap[i]!
-  let mut heap := h.heap
-  let mut indices := h.indices
-  let mut i := i
-  let mut p := parent i
-  while i != 0 && lt x heap[p]! do
-    heap := heap.set! i heap[p]!
-    indices := indices.set! heap[p]! i
-    i := p
-    p := parent p
-  heap := heap.set! i x
-  indices := indices.set! x i
-  return { heap, indices }
+/-- The order: `x` before `y` if it is more active. -/
+@[inline] def lt (act : FloatArray) (x y : Nat) : Bool := act[x]! > act[y]!
 
-partial def percolateDown (lt : Nat → Nat → Bool) (h : Heap) (i : Nat) : Heap := Id.run do
-  let x := h.heap[i]!
-  let mut heap := h.heap
-  let mut indices := h.indices
-  let mut i := i
-  while left i < heap.size do
-    let child := if right i < heap.size && lt heap[right i]! heap[left i]! then right i else left i
-    if !lt heap[child]! x then break
-    heap := heap.set! i heap[child]!
-    indices := indices.set! heap[i]! i
-    i := child
-  heap := heap.set! i x
-  indices := indices.set! x i
-  return { heap, indices }
+-- (the loops are tail calls with the arrays as arguments: a `while` loop
+-- allocates its state at each iteration)
 
-def decrease (lt : Nat → Nat → Bool) (h : Heap) (n : Nat) : Heap :=
-  percolateUp lt h h.indices[n]!.toNat
+/-- `percolateUp`'s loop: `x` moves up from `i`. -/
+partial def upLoop (act : FloatArray) (x : Nat) (heap : Array Nat) (indices : Array Int)
+    (i : Nat) : Heap :=
+  let p := parent i
+  if i != 0 && lt act x heap[p]! then
+    let hp := heap[p]!
+    upLoop act x (heap.set! i hp) (indices.set! hp i) p
+  else { heap := heap.set! i x, indices := indices.set! x i }
+
+def percolateUp (act : FloatArray) (h : Heap) (i : Nat) : Heap :=
+  let { heap, indices } := h
+  upLoop act heap[i]! heap indices i
+
+/-- `percolateDown`'s loop: `x` moves down from `i`. -/
+partial def downLoop (act : FloatArray) (x : Nat) (heap : Array Nat) (indices : Array Int)
+    (i : Nat) : Heap :=
+  if left i < heap.size then
+    let child := if right i < heap.size && lt act heap[right i]! heap[left i]! then right i
+      else left i
+    if !lt act heap[child]! x then { heap := heap.set! i x, indices := indices.set! x i }
+    else
+      let hc := heap[child]!
+      downLoop act x (heap.set! i hc) (indices.set! hc i) child
+  else { heap := heap.set! i x, indices := indices.set! x i }
+
+def percolateDown (act : FloatArray) (h : Heap) (i : Nat) : Heap :=
+  let { heap, indices } := h
+  downLoop act heap[i]! heap indices i
+
+def decrease (act : FloatArray) (h : Heap) (n : Nat) : Heap :=
+  let i := h.indices[n]!.toNat
+  percolateUp act h i
 
 -- (`insert` and `removeMin` take the heap apart first: an array still in `h`
 -- would be shared, and copied by its update)
-def insert (lt : Nat → Nat → Bool) (h : Heap) (n : Nat) : Heap :=
+def insert (act : FloatArray) (h : Heap) (n : Nat) : Heap :=
   let { heap, indices } := h
   let indices := if indices.size < n + 1 then
       indices ++ Array.replicate (n + 1 - indices.size) (-1) else indices
   let indices := indices.set! n heap.size
   let heap := heap.push n
-  percolateUp lt { heap, indices } (heap.size - 1)
+  percolateUp act { heap, indices } (heap.size - 1)
 
-def removeMin (lt : Nat → Nat → Bool) (h : Heap) : Nat × Heap :=
+def removeMin (act : FloatArray) (h : Heap) : Nat × Heap :=
   let { heap, indices } := h
   let x := heap[0]!
   let last := heap.back!
@@ -169,9 +176,9 @@ def removeMin (lt : Nat → Nat → Bool) (h : Heap) : Nat × Heap :=
   let indices := (indices.set! last 0).set! x (-1)
   let heap := heap.pop
   let h' : Heap := { heap, indices }
-  (x, if heap.size > 1 then percolateDown lt h' 0 else h')
+  (x, if heap.size > 1 then percolateDown act h' 0 else h')
 
-def build (lt : Nat → Nat → Bool) (h : Heap) (ns : Array Nat) : Heap := Id.run do
+def build (act : FloatArray) (h : Heap) (ns : Array Nat) : Heap := Id.run do
   let mut indices := h.indices
   for v in h.heap do indices := indices.set! v (-1)
   let mut heap : Array Nat := #[]
@@ -181,7 +188,7 @@ def build (lt : Nat → Nat → Bool) (h : Heap) (ns : Array Nat) : Heap := Id.r
   let mut h : Heap := { heap, indices }
   let mut i : Int := heap.size / 2 - 1
   while i ≥ 0 do
-    h := percolateDown lt h i.toNat
+    h := percolateDown act h i.toNat
     i := i - 1
   return h
 

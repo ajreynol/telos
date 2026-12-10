@@ -108,7 +108,7 @@ structure Solver where
   clausesPersistent : Array CRef := #[]
   clausesRemovable : Array CRef := #[]
   claInc : Float := 1
-  activity : Array Float := #[]
+  activity : FloatArray := {}
   varInc : Float := 1
   watches : Array (Array Watcher) := #[]
   dirty : Array Bool := #[]
@@ -181,15 +181,12 @@ def decisionLevel (s : Solver) : Nat := s.trailLim.size
 
 def trailIndex (s : Solver) (v : Var) : Int := s.vardata[v]!.trailIndex
 
-/-- The order of the heap: higher activity first. -/
-def heapLt (s : Solver) (x y : Nat) : Bool := s.activity[x]! > s.activity[y]!
-
 /-- `insertVarOrder`. -/
 def insertVarOrder (s : Solver) (x : Var) : Solver :=
   if !s.orderHeap.inHeap x && s.decision[x]! then
     let h := s.orderHeap
     let s := { s with orderHeap := {} }
-    { s with orderHeap := h.insert (heapLt s) x }
+    { s with orderHeap := h.insert s.activity x }
   else s
 
 /-- `setDecisionVar`. -/
@@ -306,31 +303,43 @@ def cleanAll (s : Solver) : Solver := Id.run do
       d := d.set! l.x false
   return { s with watches := w, dirty := d }
 
+private structure Unassigned where
+  assigns : Array LBool
+  vardata : Array VarData
+  polarity : Array Nat
+  heap : Heap
+
+/-- `cancelUntil`'s loop: unassign the literals of `trail` below `c` and from
+`lim` on, the last first, saving their phases and putting their variables back
+in the heap. -/
+private def unassign (activity : FloatArray) (decision : Array Bool) (trail : Array Lit)
+    (lim : Nat) (assigns : Array LBool) (vardata : Array VarData) (polarity : Array Nat)
+    (heap : Heap) : Nat → Unassigned
+  | 0 => ⟨assigns, vardata, polarity, heap⟩
+  | c + 1 =>
+    if c + 1 ≤ lim then ⟨assigns, vardata, polarity, heap⟩
+    else
+      let l := trail[c]!
+      let x := l.var
+      -- phase saving (full)
+      let polarity := if polarity[x]! &&& 2 == 0 then polarity.set! x (if l.sign then 1 else 0)
+        else polarity
+      let heap := if !heap.inHeap x && decision[x]! then heap.insert activity x else heap
+      unassign activity decision trail lim (assigns.set! x .undef)
+        (vardata.modify x fun d => { d with trailIndex := -1 }) polarity heap c
+
 /-- `cancelUntil`: backtrack to decision level `lvl`. -/
 def cancelUntil (lvl : Nat) : m Unit := do
   let s ← st
   if s.decisionLevel ≤ lvl then return
   for _ in [0:s.trailLim.size - lvl] do TheoryProxy.contextPop
-  upd fun s => Id.run do
+  upd fun s =>
     let lim := s.trailLim[lvl]!
-    let last := s.trailLim.back!
-    let mut a := s.assigns
-    let mut vd := s.vardata
-    let mut pol := s.polarity
-    let tr := s.trail
-    let mut s := { s with assigns := #[], vardata := #[], polarity := #[], trail := #[] }
-    let mut c := tr.size
-    while c > lim do
-      c := c - 1
-      let x := tr[c]!.var
-      a := a.set! x .undef
-      vd := vd.modify x fun d => { d with trailIndex := -1 }
-      -- phase saving (full)
-      if pol[x]! &&& 2 == 0 then pol := pol.set! x (if tr[c]!.sign then 1 else 0)
-      s := insertVarOrder s x
-    let _ := last
-    return { s with assigns := a, vardata := vd, polarity := pol, qhead := lim,
-                    trail := tr.shrink lim, trailLim := s.trailLim.shrink lvl }
+    let { assigns, vardata, polarity, trail, orderHeap, .. } := s
+    let s := { s with assigns := #[], vardata := #[], polarity := #[], trail := #[], orderHeap := {} }
+    let r := unassign s.activity s.decision trail lim assigns vardata polarity orderHeap trail.size
+    { s with assigns := r.assigns, vardata := r.vardata, polarity := r.polarity, orderHeap := r.heap,
+             qhead := lim, trail := trail.shrink lim, trailLim := s.trailLim.shrink lvl }
   TheoryProxy.notifyBacktrack
 
 /-- `freezePolarity`: the decision heuristic always uses the literal's sign
@@ -338,30 +347,64 @@ for its variable (`MinisatSatSolver::preferPhase`). -/
 def freezePolarity (s : Solver) (l : Lit) : Solver :=
   { s with polarity := s.polarity.set! l.var ((if l.sign then 1 else 0) ||| 2) }
 
-/-- `varBumpActivity`. -/
-def varBumpActivity (s : Solver) (v : Var) : Solver := Id.run do
-  let act := s.activity
-  let mut s := { s with activity := #[] }
-  let mut act := act.modify v (· + s.varInc)
-  if act[v]! > 1e100 then
-    act := act.map (· * 1e-100)
-    s := { s with varInc := s.varInc * 1e-100 }
-  s := { s with activity := act }
-  if s.orderHeap.inHeap v then
-    let h := s.orderHeap
-    s := { s with orderHeap := {} }
-    s := { s with orderHeap := h.decrease (heapLt s) v }
-  return s
+-- (constants: a scientific literal inside a function can be evaluated at each
+-- call, by the software model of floats)
+private def actLimit : Float := 1e100
+private def actScale : Float := 1e-100
+private def claLimit : Float := 1e20
+private def claScale : Float := 1e-20
+
+/-- `varBumpActivity`, on the activities, the heap and the increment. -/
+@[inline] private def bumpVar (act : FloatArray) (heap : Heap) (varInc : Float) (v : Var) :
+    FloatArray × Heap × Float := Id.run do
+  let mut act := act.set! v (act[v]! + varInc)
+  let mut varInc := varInc
+  if act[v]! > actLimit then
+    for i in [0:act.size] do act := act.set! i (act[i]! * actScale)
+    varInc := varInc * actScale
+  let heap := if heap.inHeap v then heap.decrease act v else heap
+  return (act, heap, varInc)
+
+private structure Bumped where
+  seen : Array Bool
+  activity : FloatArray
+  heap : Heap
+  varInc : Float
+  pathC : Nat
+  out : Array Lit
+
+/-- `analyze`'s loop over the literals of a clause `c` from `j` on: each one
+not seen yet and of a level above 0 is seen and bumped, then counted if it is
+of the current level `level`, else added to `out`. -/
+private def bumpLits (vardata : Array VarData) (level : Nat) (c : Array Lit) (seen : Array Bool)
+    (activity : FloatArray) (heap : Heap) (varInc : Float) (pathC : Nat) (out : Array Lit)
+    (j : Nat) : Bumped :=
+  if h : j < c.size then
+    let q := c[j]
+    let lv := vardata[q.var]!.level
+    if !seen[q.var]! && lv > 0 then
+      let (activity, heap, varInc) := bumpVar activity heap varInc q.var
+      let seen := seen.set! q.var true
+      if lv ≥ level then bumpLits vardata level c seen activity heap varInc (pathC + 1) out (j + 1)
+      else bumpLits vardata level c seen activity heap varInc pathC (out.push q) (j + 1)
+    else bumpLits vardata level c seen activity heap varInc pathC out (j + 1)
+  else ⟨seen, activity, heap, varInc, pathC, out⟩
+termination_by c.size - j
+
+/-- The last position at or below `i` of a seen variable on the trail. -/
+private def lastSeen (seen : Array Bool) (trail : Array Lit) (i : Nat) : Nat :=
+  if seen[trail[i]!.var]! then i else if i = 0 then 0 else lastSeen seen trail (i - 1)
+termination_by i
 
 /-- `claBumpActivity`. -/
 def claBumpActivity (s : Solver) (cr : CRef) : Solver := Id.run do
   let cs := s.clauses
   let mut s := { s with clauses := #[] }
   let mut cs := cs.modify cr fun c => { c with activity := c.activity + s.claInc }
-  if cs[cr]!.activity > 1e20 then
+  if cs[cr]!.activity > claLimit then
     for r in s.clausesRemovable do
-      cs := cs.modify r fun c => { c with activity := c.activity * 1e-20 }
-    s := { s with claInc := s.claInc * 1e-20 }
+      cs := cs.modify r fun c => { c with activity := c.activity * claScale }
+    s := { s with claInc := s.claInc * claScale }
   return { s with clauses := cs }
 
 /-- `abstractLevel`. -/
@@ -465,20 +508,18 @@ def analyze (confl : CRef) : m (Array Lit × Nat) := do
     let c := (← st).clauses[confl]!
     if c.removable then upd fun s => claBumpActivity s confl
     let start := if p == Lit.undef then 0 else 1
-    for j in [start:c.lits.size] do
-      let q := c.lits[j]!
-      let s ← st
-      if !s.seen[q.var]! && s.level q.var > 0 then
-        upd fun s =>
-          let s := varBumpActivity s q.var
-          { s with seen := s.seen.set! q.var true }
-        if (← st).level q.var ≥ (← st).decisionLevel then pathC := pathC + 1
-        else out := out.push q
-    -- the next literal of the trail to look at
-    let s ← st
-    while !s.seen[s.trail[index.toNat]!.var]! do index := index - 1
-    index := index - 1
-    p := s.trail[(index + 1).toNat]!
+    let (pc, o, found) ← modifyGetThe Solver fun s =>
+      let { seen, activity, orderHeap, .. } := s
+      let s := { s with seen := #[], activity := {}, orderHeap := {} }
+      let r := bumpLits s.vardata s.decisionLevel c.lits seen activity orderHeap s.varInc pathC out start
+      -- the next literal of the trail to look at
+      let found := lastSeen r.seen s.trail index.toNat
+      let s := { s with seen := r.seen, activity := r.activity, orderHeap := r.heap, varInc := r.varInc }
+      ((r.pathC, r.out, found), s)
+    pathC := pc
+    out := o
+    index := (found : Int) - 1
+    p := (← st).trail[found]!
     confl ← reason p.var
     upd fun s => { s with seen := s.seen.set! p.var false }
     pathC := pathC - 1
@@ -528,72 +569,112 @@ private inductive PropagationStep where
   | enqueue (lit : Lit) (reason : CRef) (resume : WatchScan)
   deriving Nonempty
 
-@[inline] private def modifyClauseLits (s : Solver) (cr : CRef) (f : Array Lit → Array Lit) : Solver :=
-  let clauses := s.clauses
-  let s := { s with clauses := #[] }
-  { s with clauses := clauses.modify cr fun cl => { cl with lits := f cl.lits } }
+/-- The state that propagation changes, taken out of the solver while it scans:
+the scan passes it as arguments, since each update of the solver rebuilds all
+its fields. -/
+private structure Props where
+  clauses : Array Clause
+  watches : Array (Array Watcher)
+  assigns : Array LBool
+  vardata : Array VarData
+  trail : Array Lit
+  qhead : Nat
+  /-- The trail literals whose watchers were scanned. -/
+  props : Nat
+  step : PropagationStep
+  deriving Nonempty
 
-@[inline] private def modifyWatchers (s : Solver) (p : Lit)
-    (f : Array Watcher → Array Watcher) : Solver :=
-  let watches := s.watches
-  let s := { s with watches := #[] }
-  { s with watches := watches.modify p.x f }
+@[inline] private def valueIn (assigns : Array LBool) (p : Lit) : LBool :=
+  assigns[p.var]!.xor p.sign
 
-/-- Scan a detached watch list, retaining its watchers in a compacted prefix.
-At the end of the list, move on to the next trail literal. A theory assignment
-returns a continuation so the caller can notify the theory before resuming. -/
-private partial def scanWatchers (s : Solver) (p : Lit) (ws : Array Watcher)
-    (i kept props : Nat) : (PropagationStep × Nat) × Solver :=
+/-- The position of the first literal of `c` from `k` on that is not false, or
+`c.size`. -/
+private def findWatch (assigns : Array LBool) (c : Array Lit) (k : Nat) : Nat :=
+  if h : k < c.size then
+    if valueIn assigns c[k] != .ff then k else findWatch assigns c (k + 1)
+  else c.size
+termination_by c.size - k
+
+/-- `ws` with its watchers from `src` on moved to `dst` on, and cut after them. -/
+private def closeGap (ws : Array Watcher) (src dst : Nat) : Array Watcher :=
+  if h : src < ws.size then closeGap (ws.set! dst ws[src]) (src + 1) (dst + 1)
+  else ws.shrink dst
+termination_by ws.size - src
+decreasing_by simp; omega
+
+/-- Scan the detached watch list `ws` of the true literal `p` from `i` on, its
+kept watchers in a compacted prefix of length `kept`. At the end of the list,
+move on to the next trail literal. A theory literal to assign stops the scan,
+so that the caller can notify the theory before resuming it. -/
+private partial def scan (theory : Array Bool) (level : Nat) (clauses : Array Clause)
+    (watches : Array (Array Watcher)) (assigns : Array LBool) (vardata : Array VarData)
+    (trail : Array Lit) (qhead : Nat) (p : Lit) (ws : Array Watcher) (i kept props : Nat) :
+    Props :=
   if i ≥ ws.size then
     -- Any watchers added during the theory callback go after the kept prefix.
-    let s := if p == Lit.undef then s else modifyWatchers s p (ws.shrink kept ++ ·)
-    if s.qhead ≥ s.trail.size then ((.done CRef.undef, props), s)
+    let watches := if p == Lit.undef then watches else watches.modify p.x (ws.shrink kept ++ ·)
+    if qhead ≥ trail.size then ⟨clauses, watches, assigns, vardata, trail, qhead, props, .done CRef.undef⟩
     else
-      let q := s.trail[s.qhead]!
-      let w := s.watches
-      let s := { s with watches := #[], qhead := s.qhead + 1 }
-      let ws := w[q.x]!
-      scanWatchers { s with watches := w.set! q.x #[] } q ws 0 0 (props + 1)
+      let q := trail[qhead]!
+      let ws := watches[q.x]!
+      scan theory level clauses (watches.set! q.x #[]) assigns vardata trail (qhead + 1) q ws 0 0
+        (props + 1)
   else
     let wt := ws[i]!
-    if s.value wt.blocker == .tt then
+    if valueIn assigns wt.blocker == .tt then
       let ws := if kept == i then ws else ws.set! kept wt
-      scanWatchers s p ws (i + 1) (kept + 1) props
+      scan theory level clauses watches assigns vardata trail qhead p ws (i + 1) (kept + 1) props
     else
       let falseLit := p.neg
       let cr := wt.cref
-      let c := s.clauses[cr]!.lits
+      let c := clauses[cr]!.lits
       -- The falsified watch belongs in position 1, and its partner in 0.
       let swap := c[0]! == falseLit
       let first := if swap then c[1]! else c[0]!
-      let firstValue := s.value first
+      let firstValue := valueIn assigns first
       let w := if first == wt.blocker then wt else ⟨cr, first⟩
-      let replacement := if firstValue == .tt then none else Id.run do
-        for k in [2:c.size] do
-          let l := c[k]!
-          if s.value l != .ff then return some (k, l)
-        return none
-      match replacement with
-      | some (k, l) =>
-        let s := modifyClauseLits s cr fun c =>
-          let c := if swap then c.set! 0 first else c
-          (c.set! 1 l).set! k falseLit
-        scanWatchers (modifyWatchers s l.neg (·.push w)) p ws (i + 1) kept props
-      | none =>
-        let s := if swap then modifyClauseLits s cr (fun c => (c.set! 0 first).set! 1 falseLit) else s
+      let k := if firstValue == .tt then c.size else findWatch assigns c 2
+      if k < c.size then
+        let l := c[k]!
+        let clauses := clauses.modify cr fun cl =>
+          let lits := cl.lits
+          let cl := { cl with lits := #[] }
+          let lits := if swap then lits.set! 0 first else lits
+          { cl with lits := (lits.set! 1 l).set! k falseLit }
+        scan theory level clauses (watches.modify l.neg.x (·.push w)) assigns vardata trail qhead p
+          ws (i + 1) kept props
+      else
+        let clauses := if swap then
+            clauses.modify cr fun cl =>
+              let lits := cl.lits
+              let cl := { cl with lits := #[] }
+              { cl with lits := (lits.set! 0 first).set! 1 falseLit }
+          else clauses
         let ws := if kept != i || first != wt.blocker then ws.set! kept w else ws
-        if firstValue == .tt then scanWatchers s p ws (i + 1) (kept + 1) props
+        if firstValue == .tt then
+          scan theory level clauses watches assigns vardata trail qhead p ws (i + 1) (kept + 1) props
         else if firstValue == .ff then
-          let ws := if kept == i then ws else Id.run do
-            let mut ws := ws
-            for j in [i + 1:ws.size] do
-              ws := ws.set! (j - (i - kept)) ws[j]!
-            return ws.shrink (ws.size - (i - kept))
-          let s := modifyWatchers s p (ws ++ ·)
-          ((.done cr, props), { s with qhead := s.trail.size })
-        else if s.theory[first.var]! then
-          ((.enqueue first cr ⟨p, ws, i + 1, kept + 1⟩, props), s)
-        else scanWatchers (assignLiteral s first cr) p ws (i + 1) (kept + 1) props
+          let ws := if kept == i then ws else closeGap ws (i + 1) (kept + 1)
+          let watches := watches.modify p.x (ws ++ ·)
+          ⟨clauses, watches, assigns, vardata, trail, trail.size, props, .done cr⟩
+        else if theory[first.var]! then
+          ⟨clauses, watches, assigns, vardata, trail, qhead, props,
+            .enqueue first cr ⟨p, ws, i + 1, kept + 1⟩⟩
+        else
+          let d : VarData := { reason := cr, level, trailIndex := trail.size }
+          scan theory level clauses watches (assigns.set! first.var (LBool.ofBool !first.sign))
+            (vardata.set! first.var d) (trail.push first) qhead p ws (i + 1) (kept + 1) props
+
+/-- Run `scan` on the solver's state, from `resume` (or the next trail literal). -/
+private def scanSolver (s : Solver) (resume : Option WatchScan) : PropagationStep × Nat × Solver :=
+  let { clauses, watches, assigns, vardata, trail, qhead, .. } := s
+  let s := { s with clauses := #[], watches := #[], assigns := #[], vardata := #[], trail := #[] }
+  let r := match resume with
+    | none => scan s.theory s.decisionLevel clauses watches assigns vardata trail qhead Lit.undef #[] 0 0 0
+    | some sc => scan s.theory s.decisionLevel clauses watches assigns vardata trail qhead sc.lit
+      sc.watchers sc.next sc.kept 0
+  let { clauses, watches, assigns, vardata, trail, qhead, props, step } := r
+  (step, props, { s with clauses, watches, assigns, vardata, trail, qhead })
 
 /-- `propagateBool`: two-watched-literal propagation; a conflicting clause, or
 `undef`. -/
@@ -603,9 +684,8 @@ def propagateBool : m CRef := do
   let mut numProps : Nat := 0
   repeat
     let (step, props) ← modifyGetThe Solver fun s =>
-      match resume with
-      | none => scanWatchers s Lit.undef #[] 0 0 0
-      | some scan => scanWatchers s scan.lit scan.watchers scan.next scan.kept 0
+      let (step, props, s) := scanSolver s resume
+      ((step, props), s)
     numProps := numProps + props
     match step with
     | .done cr =>
@@ -830,12 +910,12 @@ def pickBranchLit : m Lit := do
   repeat
     if (← st).orderHeap.empty then return Lit.undef
     -- Take the heap out of the state before changing it: otherwise its
-    -- arrays are shared (with the state, and with `heapLt`'s copy of it), and
+    -- arrays are shared with the state, and
     -- `removeMin` copies them on every decision.
     let v ← modifyGetThe Solver fun s =>
       let h := s.orderHeap
       let s := { s with orderHeap := {} }
-      let (v, h) := h.removeMin (heapLt s)
+      let (v, h) := h.removeMin s.activity
       (v, { s with orderHeap := h })
     let s ← st
     if v < s.nVars && s.valueVar v == .undef && s.decision[v]! then
@@ -876,7 +956,7 @@ def rebuildOrderHeap (s : Solver) : Solver :=
   let vs := (List.range s.nVars).filter (fun v => s.decision[v]! && s.valueVar v == .undef)
   let h := s.orderHeap
   let s := { s with orderHeap := {} }
-  { s with orderHeap := h.build (heapLt s) vs.toArray }
+  { s with orderHeap := h.build s.activity vs.toArray }
 
 /-- `simplify`: at level 0, remove the satisfied learned clauses (and not the
 others: MiniSat keeps them when it is incremental, which cvc5's is not, so

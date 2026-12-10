@@ -453,9 +453,11 @@ def UnitIndex.core (index : UnitIndex) (top : Nat) (c : Clause)
 The clauses each learned clause follows from, found by unit propagation with two
 watched literals per clause, as MiniSat propagates. Only a hint: `rup` checks
 the clause from the clauses found (`rupWith`). The watcher is threaded from one
-learned clause to the next: the watches stay valid when every literal is
-unassigned again, so each check undoes only its own assignments, and costs the
-propagation it needs rather than a pass over every clause. -/
+learned clause to the next, adding each clause after its check. It keeps the
+literals that the clauses so far propagate with no assumption (level 0, the
+*base*) assigned: each check assumes the negation of its clause on top of them,
+propagates, and undoes only its own assignments, so that it costs the
+propagation it needs rather than the base's again. -/
 
 /-- The state of the watched-literal propagation. Literals are numbered; a
 literal and its negation (`negate`) have separate numbers, related by `neg`. -/
@@ -466,14 +468,22 @@ structure Watcher where
   private clauses : Array (Array Nat) := #[]
   /-- The clauses watching each literal, visited when it becomes false. -/
   private watches : Array (Array Nat) := #[]
-  /-- For each literal: 0 if unassigned, 1 if true by assumption, `i + 2` if
-  true by the propagation of clause `i`, and 1 if false (its negation is true). -/
+  /-- For each true literal: 1 if it is assumed, `i + 2` if clause `i`
+  propagates it; 0 otherwise. -/
   private reason : Array Nat := #[]
   private value : Array UInt8 := #[]
-  /-- The clauses of at most one literal. -/
-  private units : Array Nat := #[]
+  /-- The base literals, in the order they were propagated. -/
+  private base : Array Nat := #[]
+  /-- For each literal: its position in `base` plus one, or 0. -/
+  private basePos : Array Nat := #[]
+  /-- A clause that the base falsifies, if any: it refutes everything. -/
+  private baseConflict : Option Nat := none
 
 namespace Watcher
+
+/-- Value codes: 0 unassigned, 1 true, 2 false. -/
+@[inline] private def valTrue : UInt8 := 1
+@[inline] private def valFalse : UInt8 := 2
 
 private def number (w : Watcher) (l : Node) : Nat × Watcher :=
   match w.literals.get? ⟨l⟩ with
@@ -481,132 +491,226 @@ private def number (w : Watcher) (l : Node) : Nat × Watcher :=
   | none =>
     let i := w.neg.size
     let j := i + 1
-    let { literals, neg, clauses, watches, reason, value, units } := w
+    let { literals, neg, clauses, watches, reason, value, base, basePos, baseConflict } := w
     let literals := (literals.insert ⟨l⟩ i).insert ⟨negate l⟩ j
-    (i, { literals, clauses, units
+    (i, { literals, clauses, base, baseConflict
           neg := (neg.push j).push i
           watches := (watches.push #[]).push #[]
           reason := (reason.push 0).push 0
-          value := (value.push 0).push 0 })
+          value := (value.push 0).push 0
+          basePos := (basePos.push 0).push 0 })
 
-/-- Add a clause, as the next one. -/
+/-- The arrays that propagation changes. -/
+private structure Props where
+  clauses : Array (Array Nat)
+  watches : Array (Array Nat)
+  reason : Array Nat
+  value : Array UInt8
+  trail : Array Nat
+  conflict : Option Nat
+  deriving Inhabited
+
+/-- The position of the first literal of `d` from `j` on that is not false, or
+`d.size`. -/
+private def findOpen (value : Array UInt8) (d : Array Nat) (j : Nat) : Nat :=
+  if h : j < d.size then
+    if value[d[j]]! != valFalse then j else findOpen value d (j + 1)
+  else d.size
+termination_by d.size - j
+
+/-- `ws` with its entries from `src` on moved to `dst` on, and cut after them. -/
+private def closeGap (ws : Array Nat) (src dst : Nat) : Array Nat :=
+  if h : src < ws.size then closeGap (ws.set! dst ws[src]) (src + 1) (dst + 1)
+  else ws.shrink dst
+termination_by ws.size - src
+decreasing_by simp; omega
+
+/-- Visit the clauses of `ws` from `k` on, which watch `f`, now false: each
+watches another literal not false, or stays (in `ws`'s prefix of length `kept`)
+and propagates its other watched literal, or is a conflict. -/
+private partial def visit (neg : Array Nat) (f : Nat) (ws : Array Nat) (k kept : Nat)
+    (clauses : Array (Array Nat)) (watches : Array (Array Nat)) (reason : Array Nat)
+    (value : Array UInt8) (trail : Array Nat) : Array Nat × Props :=
+  if h : k < ws.size then
+    let i := ws[k]
+    let d := clauses[i]!
+    let clauses := clauses.set! i #[]
+    let d := if d[0]! == f then (d.set! 0 d[1]!).set! 1 f else d
+    let first := d[0]!
+    if value[first]! == valTrue then
+      visit neg f (ws.set! kept i) (k + 1) (kept + 1) (clauses.set! i d) watches reason value trail
+    else
+      let j := findOpen value d 2
+      if j < d.size then
+        let q := d[j]!
+        visit neg f ws (k + 1) kept (clauses.set! i ((d.set! 1 q).set! j f))
+          (watches.modify q (·.push i)) reason value trail
+      else
+        let ws := ws.set! kept i
+        if value[first]! == valFalse then
+          (closeGap ws (k + 1) (kept + 1), ⟨clauses.set! i d, watches, reason, value, trail, some i⟩)
+        else
+          visit neg f ws (k + 1) (kept + 1) (clauses.set! i d) watches (reason.set! first (i + 2))
+            ((value.set! first valTrue).set! neg[first]! valFalse) (trail.push first)
+  else (ws.shrink kept, ⟨clauses, watches, reason, value, trail, none⟩)
+
+/-- Propagate the literals of `trail` from `head` on, to a conflict or a
+fixpoint. -/
+private partial def propagate (neg : Array Nat) (head : Nat) (clauses : Array (Array Nat))
+    (watches : Array (Array Nat)) (reason : Array Nat) (value : Array UInt8) (trail : Array Nat) :
+    Props :=
+  if h : head < trail.size then
+    let f := neg[trail[head]]!
+    let ws := watches[f]!
+    let (ws, r) := visit neg f ws 0 0 clauses (watches.set! f #[]) reason value trail
+    let watches := r.watches.set! f ws
+    if r.conflict.isSome then { r with watches }
+    else propagate neg (head + 1) r.clauses watches r.reason r.value r.trail
+  else ⟨clauses, watches, reason, value, trail, none⟩
+
+/-- Add a clause, as the next one. The literals not false come first, so that
+they are watched; a clause the base makes unit propagates there, and one it
+falsifies is the base's conflict. -/
 def add (w : Watcher) (c : Clause) : Watcher := Id.run do
   let mut w := w
-  let mut d : Array Nat := #[]
+  let mut lits : Array Nat := #[]
   for l in c do
     let (p, w') := w.number l
     w := w'
-    d := d.push p
+    lits := lits.push p
   let i := w.clauses.size
-  let { literals, neg, clauses, watches, reason, value, units } := w
+  let { literals, neg, clauses, watches, reason, value, base, basePos, baseConflict } := w
+  let opens := lits.filter (value[·]! != valFalse)
+  let d := opens ++ lits.filter (value[·]! == valFalse)
   let mut watches := watches
-  let mut units := units
-  if d.size ≤ 1 then units := units.push i
-  else
+  if d.size ≥ 2 then
     watches := watches.modify d[0]! (·.push i)
     watches := watches.modify d[1]! (·.push i)
-  return { literals, neg, reason, value, units, watches, clauses := clauses.push d }
+  let clauses := clauses.push d
+  if baseConflict.isSome then
+    return { literals, neg, clauses, watches, reason, value, base, basePos, baseConflict }
+  if opens.isEmpty then
+    return { literals, neg, clauses, watches, reason, value, base, basePos, baseConflict := some i }
+  let p := d[0]!
+  if opens.any (· != p) || value[p]! == valTrue then
+    return { literals, neg, clauses, watches, reason, value, base, basePos, baseConflict }
+  -- a unit: propagate it into the base
+  let start := base.size
+  let r := propagate neg start clauses watches (reason.set! p (i + 2))
+    ((value.set! p valTrue).set! neg[p]! valFalse) (base.push p)
+  let mut basePos := basePos
+  for k in [start:r.trail.size] do basePos := basePos.set! r.trail[k]! (k + 1)
+  return { literals, neg, basePos, clauses := r.clauses, watches := r.watches, reason := r.reason,
+           value := r.value, base := r.trail, baseConflict := r.conflict }
 
 def ofClauses (db : Array Clause) : Watcher := db.foldl add {}
 
-/-- Value codes: 0 unassigned, 1 true, 2 false. -/
-@[inline] private def valTrue : UInt8 := 1
-@[inline] private def valFalse : UInt8 := 2
+/-- The clauses that a conflict (`start`: the conflict, or the reason of a base
+literal at `startPos`) needs, back through the reasons. With `full`, the
+base's propagations it needs, in their order, then those of `trail`, then the
+conflict, if there is one (`conflict`). Without, the clauses it needs except
+the base's propagations, and the base literals that those use. -/
+private def needs (clauses : Array (Array Nat)) (neg reason basePos : Array Nat)
+    (trail : Array Nat) (start startPos : Nat) (conflict full : Bool) : Array Nat × Array Nat :=
+  Id.run do
+  let mut needed : Std.HashSet Nat := {}
+  let mut baseNeeded : Array (Nat × Nat) := #[]
+  let mut touched : Std.HashSet Nat := {}
+  let mut touchedList : Array Nat := #[]
+  let mut pending : Array (Nat × Nat) := #[(start, startPos)]
+  while !pending.isEmpty do
+    let (i, pos) := pending.back!
+    pending := pending.pop
+    if needed.contains i then continue
+    needed := needed.insert i
+    if pos > 0 then baseNeeded := baseNeeded.push (pos, i)
+    for x in clauses[i]! do
+      let p := neg[x]!
+      let r := reason[p]!
+      if r < 2 then continue
+      let bp := basePos[p]!
+      if bp > 0 && !full then
+        if !touched.contains p then
+          touched := touched.insert p
+          touchedList := touchedList.push p
+      else pending := pending.push (r - 2, bp)
+  let baseCore := (baseNeeded.qsort (fun a b => a.1 < b.1)).map (·.2)
+  let localCore := trail.filterMap fun p =>
+    let r := reason[p]!
+    if r ≥ 2 && needed.contains (r - 2) then some (r - 2) else none
+  let core := baseCore ++ localCore
+  return (if conflict then core.push start else core, touchedList)
 
 /-- The clauses that unit propagation from the negations of `c` uses, in proof
-order, followed by the conflict; only clauses before `top`. The watcher comes
-back with every literal unassigned. -/
-def trace (w : Watcher) (top : Nat) (c : Clause) : Option (Array Nat) × Watcher := Id.run do
-  let { literals, neg, clauses, watches, reason, value, units } := w
-  let mut clauses := clauses
-  let mut watches := watches
+order, followed by the conflict (`needs`, with `full`); with the base literals
+that they use, without. The watcher comes back with the base, and only it,
+assigned. -/
+def traceCore (w : Watcher) (c : Clause) (full : Bool := true) :
+    Option (Array Nat × Array Nat) × Watcher := Id.run do
+  let { literals, neg, clauses, watches, reason, value, base, basePos, baseConflict } := w
+  if let some i := baseConflict then
+    return (some (needs clauses neg reason basePos #[] i 0 true full),
+      { literals, neg, clauses, watches, reason, value, base, basePos, baseConflict })
   let mut reason := reason
   let mut value := value
-  -- the literals made true, in order
+  -- the literals assumed true
   let mut trail : Array Nat := #[]
-  let mut conflict : Option Nat := none
+  -- a literal of `c` true in the base, or `c` a tautology
+  let mut baseTrue : Option Nat := none
   let mut failed := false
   for l in c do
     let some p := literals.get? ⟨negate l⟩ | continue
-    if value[p]! == valFalse then failed := true; break
+    if value[p]! == valFalse then
+      let q := neg[p]!
+      if basePos[q]! > 0 then baseTrue := some q else failed := true
+      break
     if value[p]! == 0 then
       value := (value.set! p valTrue).set! neg[p]! valFalse
       reason := reason.set! p 1
       trail := trail.push p
-  if !failed then
-    for i in units do
-      if i ≥ top then continue
-      match clauses[i]![0]? with
-      | none => conflict := some i; break
-      | some p =>
-        if value[p]! == valFalse then conflict := some i; break
-        if value[p]! == 0 then
-          value := (value.set! p valTrue).set! neg[p]! valFalse
-          reason := reason.set! p (i + 2)
-          trail := trail.push p
-  let mut head := 0
-  while !failed && conflict.isNone && head < trail.size do
-    let f := neg[trail[head]!]!
-    head := head + 1
-    -- visit the clauses watching `f`, now false
-    let ws := watches[f]!
-    watches := watches.set! f #[]
-    let mut kept : Array Nat := Array.mkEmpty ws.size
-    let mut k := 0
-    while k < ws.size do
-      let i := ws[k]!
-      k := k + 1
-      if conflict.isSome || i ≥ top then kept := kept.push i; continue
-      let mut d := clauses[i]!
-      clauses := clauses.set! i #[]
-      if d[0]! == f then d := (d.set! 0 d[1]!).set! 1 f
-      let first := d[0]!
-      if value[first]! == valTrue then
-        clauses := clauses.set! i d
-        kept := kept.push i
-        continue
-      -- a new literal to watch, not false
-      let mut found := false
-      let mut j := 2
-      while j < d.size do
-        let q := d[j]!
-        if value[q]! != valFalse then
-          d := (d.set! 1 q).set! j f
-          watches := watches.modify q (·.push i)
-          found := true
-          break
-        j := j + 1
-      clauses := clauses.set! i d
-      if found then continue
-      kept := kept.push i
-      if value[first]! == valFalse then conflict := some i
-      else
-        value := (value.set! first valTrue).set! neg[first]! valFalse
-        reason := reason.set! first (i + 2)
-        trail := trail.push first
-    watches := watches.set! f kept
-  -- the clauses the conflict needs, back through the reasons
-  let core : Option (Array Nat) := Id.run do
-    let some i0 := conflict | return none
-    let mut needed : Std.HashSet Nat := {}
-    let mut pending := #[i0]
-    while !pending.isEmpty do
-      let i := pending.back!
-      pending := pending.pop
-      if needed.contains i then continue
-      needed := needed.insert i
-      for x in clauses[i]! do
-        let r := reason[neg[x]!]!
-        if 2 ≤ r then pending := pending.push (r - 2)
-    let core := trail.filterMap fun p =>
-      let r := reason[p]!
-      if r ≥ 2 && needed.contains (r - 2) then some (r - 2) else none
-    return some (core.push i0)
+  let (core, clauses, watches, reason', value', trail') :=
+    if let some q := baseTrue then
+      -- `c` follows from the derivation of `q`
+      (some (if full then needs clauses neg reason basePos #[] (reason[q]! - 2) basePos[q]! false true
+          else (#[], #[q])), clauses, watches, reason, value, trail)
+    else if failed then (none, clauses, watches, reason, value, trail)
+    else
+      let r := propagate neg 0 clauses watches reason value trail
+      let core := r.conflict.map fun i => needs r.clauses neg r.reason basePos r.trail i 0 true full
+      (core, r.clauses, r.watches, r.reason, r.value, r.trail)
   -- unassign
-  for p in trail do
+  reason := reason'
+  value := value'
+  for p in trail' do
     value := (value.set! p 0).set! neg[p]! 0
     reason := reason.set! p 0
-  return (core, { literals, neg, clauses, watches, reason, value, units })
+  return (core, { literals, neg, clauses, watches, reason, value, base, basePos, baseConflict })
+
+/-- `traceCore` with `full`: the hint of `c`. -/
+def trace (w : Watcher) (c : Clause) : Option (Array Nat) × Watcher :=
+  let (core, w) := w.traceCore c
+  (core.map (·.1), w)
+
+/-- The clauses that propagate the base literals `ps`, back through their
+reasons, except the derivations of the literals already `done`. -/
+def baseReasons (w : Watcher) (ps : Array Nat) (done : Array Bool) : Array Nat × Array Bool :=
+  Id.run do
+  let mut done := if done.size < w.neg.size then done ++ Array.replicate (w.neg.size - done.size) false
+    else done
+  let mut out : Array Nat := #[]
+  let mut pending := ps
+  while !pending.isEmpty do
+    let p := pending.back!
+    pending := pending.pop
+    if done[p]! then continue
+    done := done.set! p true
+    let r := w.reason[p]!
+    if r < 2 then continue
+    out := out.push (r - 2)
+    for x in w.clauses[r - 2]! do
+      let q := w.neg[x]!
+      if w.reason[q]! ≥ 2 && !done[q]! then pending := pending.push q
+  return (out, done)
 
 end Watcher
 
@@ -619,9 +723,9 @@ def rupWith (hint : Option (Array Nat)) (db : Array Clause) (c : Clause) : Bool 
 
 /-- Check learned clauses, adding each accepted one to the watcher. -/
 def checkLearnedWith (w : Watcher) (db : Array Clause) : List Clause → Bool
-  | [] => rupWith (w.trace db.size #[]).1 db #[]
+  | [] => rupWith (w.trace #[]).1 db #[]
   | c :: cs =>
-    let (hint, w) := w.trace db.size c
+    let (hint, w) := w.trace c
     c.all isBool && rupWith hint db c && checkLearnedWith (w.add c) (db.push c) cs
 
 /-- Each learned clause follows from the clauses before it by unit

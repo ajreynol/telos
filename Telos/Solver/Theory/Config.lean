@@ -71,9 +71,11 @@ def pureBvOf (logic : String) : Bool :=
   | .error _ => false
 
 /-- `SetDefaults::setDefaultDecisionMode`: justification for `ALL`,
-quantifiers, strings, QF_LRA, the logics of bit-vectors with UF or arrays,
-QF_BV, and QF_AUFLIA; stop-only for QF_LRA and QF_AUFLIA; internal (MiniSat's
-own decisions) otherwise. `--decision=MODE` overrides it. -/
+quantifiers, strings, QF_LRA, the logics of bit-vectors with UF or arrays, and
+QF_AUFLIA; stop-only for QF_LRA and QF_AUFLIA; internal (MiniSat's own
+decisions) otherwise. QF_BV is internal: cvc5 gives it justification only
+without `--bv-solver=bitblast-internal`, which safe mode sets. `--decision=MODE`
+overrides it. -/
 def decisionModeOf (logic : String) (user : Option String := none) : Decision.Mode :=
   match user with
   | some "internal" => .internal
@@ -88,7 +90,6 @@ def decisionModeOf (logic : String) (user : Option String := none) : Decision.Mo
       let qfLra := !l.quantified && l.pureArith && l.linear && !l.difference && !l.integers
       let qfAuflia := !l.quantified && l.arrays && l.uf && l.arith
       let justification := all ||
-        (!l.quantified && l.bv && l.numTheories == 1) ||
         (!l.quantified && (l.arrays || l.uf) && l.bv) ||
         qfAuflia || qfLra || l.quantified || l.strings
       let stopOnly := !(all || l.strings) && (qfAuflia || qfLra)
