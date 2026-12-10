@@ -34,17 +34,22 @@ namespace Telos.Preprocess
 open Node
 
 /-- `PreprocessRewriteEq::ppRewriteEq` with `--arith-rewrite-equalities`:
-`(= a b)` is `(and (<= a b) (>= a b))`. -/
-def arithEqSplit (n : Node) : Option (Rw n) := do
-  let #[a, b] := n.getChildren | none
-  let rule ← match a.typeHint, b.typeHint with
-    | some .integer, some .integer => some Eo.CRule.arith_eq_elim_int
-    | some .real, some .real => some Eo.CRule.arith_eq_elim_real
-    | _, _ => none
-  let r ← byRuleWithPremises rule [a, b] [] n
-  let target := mkNode .AND #[mkNode .LEQ #[a, b], mkNode .GEQ #[a, b]]
-  if r.1 == target then return r
-  return r.trans (← checkBy .aci_norm r.1 target)
+`(= a b)` is `(and (<= a b) (>= a b))`, by `arith_eq_elim_int` (or `_real`),
+statically, then `aci_norm` for the order. Both steps are built over the nodes
+`a` and `b`: no check reads them. -/
+def arithEqSplit : (n : Node) → Option (Rw n)
+  | .app (.kind .EQUAL) #[a, b] => do
+    let int ← match a.typeHint, b.typeHint with
+      | some .integer, some .integer => some true
+      | some .real, some .real => some false
+      | _, _ => none
+    let m := StaticProc.arithEqElimOf a b
+    if h : a.smtTypeF ≠ .None ∧ b.smtTypeF ≠ .None ∧ (eqNode (eqNode a b) m).smtTypeF = .Bool then
+      let r : Rw (.app (.kind .EQUAL) #[a, b]) :=
+        ⟨m, .static (.arithEqElim int a b) ⟨rfl, rfl, h.1, h.2.1, h.2.2⟩ (.refl m)⟩
+      return r.trans (← checkBy .aci_norm m (mkNode .AND #[mkNode .LEQ #[a, b], mkNode .GEQ #[a, b]]))
+    else none
+  | _ => none
 
 /-- The unsigned conversion case of `rewriteIneqToBv`, on a normalized
 integer inequality. -/
@@ -73,20 +78,23 @@ def ppStaticRewrite (opts : PPOptions) (n : Node) (o : NodeOrder := {}) : Option
   | .GEQ => rewriteUbvGeq n
   | _ => none
 
-/-- The remaining fuel is part of the key so a shared subterm has the same
-rewrite as a fresh visit with the same budget. -/
-private abbrev StaticRewriteM := StateM (Std.HashMap (Key × Nat) ((n : Node) × Rw n))
+/-- The rewrites of the nodes visited, by node (as cvc5's), with the fuel they
+were computed with. A rewrite computed with at least the remaining fuel is
+reused: a result is traversed again with one less, so a key with the fuel would
+traverse its subterms once per level. -/
+private abbrev StaticRewriteM := StateM (Std.HashMap Key (Nat × (n : Node) × Rw n))
 
 /-- `StaticRewrite::rewriteAssertion`: rewrite the children first and then the
 node. Traverse any changed result with the remaining fuel. -/
 private def staticRewriteM (opts : PPOptions) (o : NodeOrder) : Nat → (n : Node) → StaticRewriteM (Rw n)
   | 0, n => return Rw.id n
   | fuel + 1, n => do
-    let key : Key × Nat := (⟨n⟩, fuel)
+    let key : Key := ⟨n⟩
     let cache ← get
     let cached := Profile.time "static-rewrite" (fun _ => "cache lookup") fun _ => cache[key]?
-    if let some ⟨n', r⟩ := cached then
-      if h : n' = n then return h ▸ r
+    if let some ⟨f, n', r⟩ := cached then
+      if fuel ≤ f then
+        if h : n' = n then return h ▸ r
     let r ← rewriteChildren (staticRewriteM opts o fuel) n
     let top := Profile.time "static-rewrite" (fun _ => "rule dispatch") fun _ => ppStaticRewrite opts r.1 o
     let r ← match top with
@@ -94,7 +102,7 @@ private def staticRewriteM (opts : PPOptions) (o : NodeOrder) : Nat → (n : Nod
         let next ← staticRewriteM opts o fuel s.1
         pure ((r.trans s).trans next)
       | none => pure r
-    modify (·.insert key ⟨n, r⟩)
+    modify (·.insert key ⟨fuel, n, r⟩)
     return r
 
 /-- The certified static rewrite of a single term. -/

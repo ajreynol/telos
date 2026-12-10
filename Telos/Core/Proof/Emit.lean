@@ -68,8 +68,10 @@ structure Step where
 structure EmitState where
   steps : Array Step := #[]
   stack : Array Nat := #[]
-  /-- When enabled, previously emitted chains, keyed by their equation. -/
-  rewriteFacts : Option (Std.HashMap (Key × Key) (Array Nat)) := none
+  /-- When enabled, previously emitted chains, keyed by their equation. A
+certificate shares the certificates of shared subterms: emitted without reuse,
+it is walked as a tree. -/
+  rewriteFacts : Option (Std.HashMap (Key × Key) (Array Nat)) := some {}
 
 abbrev EmitM := StateT EmitState (Except String)
 
@@ -271,7 +273,7 @@ def emitChain {n m : Node} (c : Certified n m) : EmitM (Array Nat) := emitChainW
 
 /-- The steps of a CPC proof of `(= t s)`, for the certified rewrite of `t` to `s`.
 Reuse live facts when the certificate contains shared rewrites. -/
-def emitProof {t : Node} (r : Rw t) (X : Ext := .none) (reuseFacts : Bool := false) :
+def emitProof {t : Node} (r : Rw t) (X : Ext := .none) (reuseFacts : Bool := true) :
     Except String (Array Step) := do
   let init : EmitState := { rewriteFacts := if reuseFacts then some {} else none }
   let ((_ : Nat), st) ← (do closeChain t (← emitChainWith X r.2)).run init

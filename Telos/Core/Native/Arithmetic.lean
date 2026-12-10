@@ -82,37 +82,6 @@ attribute [local simp]
   __eo_is_q_internal_same __eo_is_q_same __eo_l_1___is_eq_maybe_to_real_same
   __is_poly_norm_rel_consts_rel_same __is_eq_maybe_to_real_same __is_poly_norm_rel_consts_same
 
-private theorem stringCmp_eq (a b : native_String) : stringCmp a b = Eo.stringCmp a b := by
-  induction a generalizing b <;> cases b <;> simp only [stringCmp, Eo.stringCmp]
-  case cons.cons c cs ih d ds =>
-    rw [ih, show natCmp c d = Eo.natCmp c d from rfl]
-    generalize Eo.natCmp c d = o
-    cases o <;> rfl
-
-mutual
-
-private theorem termCmp_eq (a b : Term) : termCmp a b = Eo.termCmp a b := by
-  rw [termCmp.eq_def, Eo.termCmp.eq_def]
-  cases a <;> cases b <;> simp only [termCmp_eq, declCmp_eq, dtCmp_eq, consCmp_eq, stringCmp_eq] <;> rfl
-termination_by structural a
-
-private theorem declCmp_eq (a b : DatatypeDecl) : datatypeDeclCmp a b = Eo.datatypeDeclCmp a b := by
-  rw [datatypeDeclCmp.eq_def, Eo.datatypeDeclCmp.eq_def]
-  cases a <;> cases b <;> simp only [declCmp_eq, dtCmp_eq, stringCmp_eq] <;> rfl
-termination_by structural a
-
-private theorem dtCmp_eq (a b : Datatype) : datatypeCmp a b = Eo.datatypeCmp a b := by
-  rw [datatypeCmp.eq_def, Eo.datatypeCmp.eq_def]
-  cases a <;> cases b <;> simp only [dtCmp_eq, consCmp_eq] <;> rfl
-termination_by structural a
-
-private theorem consCmp_eq (a b : DatatypeCons) : datatypeConsCmp a b = Eo.datatypeConsCmp a b := by
-  rw [datatypeConsCmp.eq_def, Eo.datatypeConsCmp.eq_def]
-  cases a <;> cases b <;> simp only [termCmp_eq, consCmp_eq] <;> rfl
-termination_by structural a
-
-end
-
 private theorem cmp_eq (a b : Term) : __eo_cmp a b = Eo.__eo_cmp a b := by
   rw [__eo_cmp.eq_def, Eo.__eo_cmp.eq_def]
   (try split) <;> (try split) <;> simp_all [native_tcmp, Eo.native_tcmp, termCmp_eq] <;> rfl

@@ -2,7 +2,7 @@ import Telos.Core.Node.TermEq
 import Telos.Core.Native.Arithmetic
 import Telos.Core.Native.Eval
 import Telos.Core.Native.Quantifiers
-import Telos.Core.Native.BvPrograms
+import Telos.Core.Native.CoreRules
 import Telos.Core.Native.AciNormFast
 import Cpc.Logos
 
@@ -293,6 +293,37 @@ def step (s : CState) (r : CRule) (args : CArgList) (ps : CIndexList) :
     ⟨NativeStrings.__eo_prog_str_in_re_concat_star_char t, NativeStrings.strInReConcatStarChar_eq t⟩
   | .seq_eval_op, .cons t .nil, .nil =>
     ⟨NativeStrings.__eo_prog_seq_eval_op t, NativeStrings.seqEvalOp_eq t⟩
+  -- rules whose side conditions compare large shared terms (`CoreRules.lean`)
+  | .eq_resolve, .nil, .cons n1 (.cons n2 .nil) =>
+    ⟨NativeStrings.__eo_prog_eq_resolve (.pf (factAt s n1)) (.pf (factAt s n2)), by
+      rw [NativeStrings.__eo_prog_eq_resolve_same, factAt_eq, factAt_eq]; rfl⟩
+  | .and_intro, .nil, premises =>
+    ⟨NativeStrings.__eo_prog_and_intro (.pf (conjunction (facts s premises))), by
+      rw [NativeStrings.__eo_prog_and_intro_same, facts_eq]; rfl⟩
+  | .arith_sum_ub, .nil, premises =>
+    ⟨NativeStrings.__eo_prog_arith_sum_ub (.pf (conjunction (facts s premises))), by
+      rw [NativeStrings.__eo_prog_arith_sum_ub_same, facts_eq]; rfl⟩
+  | .instantiate, .cons a1 .nil, .cons n1 .nil =>
+    ⟨NativeStrings.__eo_prog_instantiate a1 (.pf (factAt s n1)), by
+      rw [NativeStrings.__eo_prog_instantiate_same, factAt_eq]; rfl⟩
+  | .skolemize, .nil, .cons n1 .nil =>
+    ⟨NativeStrings.__eo_prog_skolemize (.pf (factAt s n1)), by
+      rw [NativeStrings.__eo_prog_skolemize_same, factAt_eq]; rfl⟩
+  | .dt_cons_eq, .cons a1 .nil, .nil =>
+    ⟨NativeStrings.__eo_prog_dt_cons_eq a1, by
+      rw [NativeStrings.__eo_prog_dt_cons_eq_same]; rfl⟩
+  | .dt_collapse_selector, .cons a1 .nil, .nil =>
+    ⟨NativeStrings.__eo_prog_dt_collapse_selector a1, by
+      rw [NativeStrings.__eo_prog_dt_collapse_selector_same]; rfl⟩
+  | .dt_inst, .cons a1 .nil, .nil =>
+    ⟨NativeStrings.__eo_prog_dt_inst a1, by
+      rw [NativeStrings.__eo_prog_dt_inst_same]; rfl⟩
+  | .bv_sub_eliminate, .cons a1 (.cons a2 .nil), .nil =>
+    ⟨NativeStrings.__eo_prog_bv_sub_eliminate a1 a2, by
+      rw [NativeStrings.__eo_prog_bv_sub_eliminate_same]; rfl⟩
+  | .bv_poly_norm_eq, .cons a1 .nil, .cons n1 .nil =>
+    ⟨NativeStrings.__eo_prog_bv_poly_norm_eq a1 (.pf (factAt s n1)), by
+      rw [NativeStrings.__eo_prog_bv_poly_norm_eq_same, factAt_eq]; rfl⟩
   -- bit-vector rules computed by programs (`BvPrograms.lean`)
   | .bv_bitwise_slicing, .cons a1 .nil, .nil =>
     ⟨NativeStrings.__eo_prog_bv_bitwise_slicing a1, by

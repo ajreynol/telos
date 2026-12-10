@@ -65,6 +65,9 @@ structure TppState where
   eagerArithBvConv : Bool := false
   /-- The integer purification skolems introduced in this pass, in creation order. -/
   newSkolems : Array Node := #[]
+  /-- The rewriter's cache, across the assertions and lemmas (cvc5's rewriter
+  keeps its cache for the whole run): a subterm they share is rewritten once. -/
+  rwCache : Cache := {}
 
 abbrev TppM := StateM TppState
 
@@ -78,6 +81,14 @@ def updCache (f : Std.HashMap (Key × Nat) ((n : Node) × Rw n) →
     let c := s.cache
     let s := { s with cache := {} }
     { s with cache := f c }
+
+/-- `rewriteCertCached` with the state's cache, which it updates. -/
+def rewriteT (n : Node) : TppM (Rw n) := modifyGet fun s =>
+  let c := s.rwCache
+  let s := { s with rwCache := {} }
+  let (r, c) := Profile.time "tpp" (fun _ => "rewrite") fun _ =>
+    rewriteCertCached c n s.order s.strictUserPatterns
+  (r, { s with rwCache := c })
 
 def updPurified (f : Std.HashSet Key → Std.HashSet Key) : TppM Unit :=
   modify fun s =>
@@ -176,14 +187,13 @@ partial def hasPurify : Node → Bool
   | _ => false
 
 /-- `preprocessWithProof`: `ppRewrite`, except for equalities, then rewriting. -/
-def preprocessWithProof (n : Node) (rewrites : Cache) : TppM (Rw n) := do
+def preprocessWithProof (n : Node) : TppM (Rw n) := do
   if n.getKind == .EQUAL then return Rw.id n
   match ppRewrite n (← get).eagerArithBvConv with
   | some (r, lem) =>
     numberIntegerSkolems r.1
     addLemma lem
-    let s ← get
-    let r := r.trans (rewriteCertCached rewrites r.1 s.order s.strictUserPatterns).1
+    let r := r.trans (← rewriteT r.1)
     -- (the nodes of its result are created now, as cvc5's ids number them: the
     -- children of a node are traversed from the last, so the last one's come
     -- first, as of `(@div_by_zero x)`; with the integer form of those with
@@ -201,7 +211,7 @@ def findCache (n : Node) (val : Nat) : TppM (Option (Rw n)) := do
   | none => return none
 
 /-- `TheoryPreprocessor::theoryPreprocess`, for `n` in context `val`. -/
-partial def theoryPreprocess (n : Node) (val : Nat) (rewrites : Cache) : TppM (Rw n) := do
+partial def theoryPreprocess (n : Node) (val : Nat) : TppM (Rw n) := do
   if let some r ← findCache n val then return r
   let res ← do
     if let some r ← removeTermFormulas n (2 ≤ val) then pure r
@@ -209,42 +219,38 @@ partial def theoryPreprocess (n : Node) (val : Nat) (rewrites : Cache) : TppM (R
       let traverse := !n.getKind.isQuantifier && n.getNumChildren > 0
       let r₁ ← if traverse then
           -- cvc5 pushes the children on a stack: the last is visited first
-          rewriteChildren (fun c => theoryPreprocess c (childContext n val) rewrites) n (reverse := true)
+          rewriteChildren (fun c => theoryPreprocess c (childContext n val)) n (reverse := true)
         else pure (Rw.id n)
       let ret := r₁.1
       -- cvc5 rewrites `ret` here, a cache hit when the children did not change
-      -- (`n` is then a subterm of a rewritten term); telos's rewriter has no
-      -- cache across calls, so it rewrites only a changed node.
-      -- (in the order with the nodes the children's preprocessing created)
-      let s ← get
-      let r₂ : Rw ret := if traverse && ret != n then
-          Profile.time "tpp" (fun _ => "rewrite") fun _ => (rewriteCertCached rewrites ret s.order s.strictUserPatterns).1
-        else Rw.id ret
-      let r₂ ← if r₂.1 == ret then preprocessWithProof ret rewrites else pure r₂
+      -- (`n` is then a subterm of a rewritten term); telos rewrites only a
+      -- changed node (in the order with the nodes the children's preprocessing
+      -- created)
+      let r₂ : Rw ret ← if traverse && ret != n then rewriteT ret else pure (Rw.id ret)
+      let r₂ ← if r₂.1 == ret then preprocessWithProof ret else pure r₂
       if r₂.1 == ret then pure r₁
       else
         -- changed: traverse the result again
-        let r₃ ← theoryPreprocess r₂.1 val rewrites
+        let r₃ ← theoryPreprocess r₂.1 val
         pure (r₁.trans (r₂.trans r₃))
   updCache (·.insert (⟨n⟩, val) ⟨n, res⟩)
   return res
 
 /-- `TheoryPreprocessor::preprocessInternal`: rewrite, then traverse. -/
-def preprocessInternal (n : Node) (rewrites : Cache) : TppM (Rw n) := do
-  let s ← get
-  let ir := (rewriteCertCached rewrites n s.order s.strictUserPatterns).1
-  return ir.trans (← theoryPreprocess ir.1 0 rewrites)
+def preprocessInternal (n : Node) : TppM (Rw n) := do
+  let ir ← rewriteT n
+  return ir.trans (← theoryPreprocess ir.1 0)
 
 /-- `TheoryPreprocessor::preprocess`: the assertion `a` preprocessed; its
 lemmas, preprocessed too (with theirs), are added to `allLemmas`.
-Each rewrite can reuse the supplied normal forms. -/
-def preprocessAssertion (a : Node) (rewrites : Cache := {}) : TppM (Rw a) := do
+Each rewrite can reuse the normal forms of the state's `rwCache`. -/
+def preprocessAssertion (a : Node) : TppM (Rw a) := do
   modify fun s => { s with lemmas := #[] }
-  let r ← preprocessInternal a rewrites
+  let r ← preprocessInternal a
   let mut i := 0
   while i < (← get).lemmas.size do
     let l := (← get).lemmas[i]!
-    let l' := l.trans (← preprocessInternal l.1 rewrites)
+    let l' := l.trans (← preprocessInternal l.1)
     updLemmas (·.set! i l')
     i := i + 1
   modify fun s =>

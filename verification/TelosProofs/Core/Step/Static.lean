@@ -470,6 +470,37 @@ private theorem bvXorSolve_provesEq {a b c : Node} {w : Nat} {n m : Node}
 
 end BvXor
 
+open Eo Smtm SmtEval Node Template in
+/-- **An arithmetic equality split is a CPC step**: `arith_eq_elim_int` (or
+`_real`) of `a` and `b` is `(= (= a b) (and (>= a b) (<= a b)))`. -/
+private theorem arithEqElim_provesEq [LogosFacts] {int : Bool} {a b n m : Node}
+    (h : (StaticProc.arithEqElim int a b).Ok n m) :
+    ProvesEq ((StaticProc.arithEqElim int a b).cmds n m) n m := by
+  obtain ⟨rfl, rfl, ha, hb, he⟩ := h
+  have hA := toEo_ne_stuck (a := a) ha
+  have hB := toEo_ne_stuck (a := b) hb
+  rw [smtTypeF_eq] at ha hb he
+  have hty := by simpa only [Node.smtType, Node.toSmt, toEo_eq] using he
+  have hc : __eo_prog_arith_eq_elim_int a.toEo b.toEo =
+      eqFormula (eqNode a b) (StaticProc.arithEqElimOf a b) := by
+    rw [eqFormula, toEo_eq, StaticProc.arithEqElimOf, ArithRedProof.toEo_and2, toEo_geq,
+      toEo_leq, eqFormula]
+    unfold __eo_prog_arith_eq_elim_int
+    split <;> simp_all [eoApp2]
+  cases int
+  · show ProvesEq (.cons (.step .arith_eq_elim_real (argListT [a.toEo, b.toEo]) .nil) .nil) _ _
+    refine provesEq_one ?_ ?_ hty
+    · exact cmdTranslationOk_of_args ⟨by change a.smtType ≠ _; exact ha,
+        by change b.smtType ≠ _; exact hb, trivial⟩
+    · change __eo_prog_arith_eq_elim_real a.toEo b.toEo = _
+      rw [← hc]
+      unfold __eo_prog_arith_eq_elim_real __eo_prog_arith_eq_elim_int
+      split <;> simp_all
+  · show ProvesEq (.cons (.step .arith_eq_elim_int (argListT [a.toEo, b.toEo]) .nil) .nil) _ _
+    refine provesEq_one ?_ hc hty
+    exact cmdTranslationOk_of_args ⟨by change a.smtType ≠ _; exact ha,
+      by change b.smtType ≠ _; exact hb, trivial⟩
+
 variable [LogosFacts] in
 theorem StaticProc.provesEq : ∀ (p : StaticProc) (n m : Node), p.Ok n m → ProvesEq (p.cmds n m) n m
   | .arithNorm _, n, _, ⟨rfl, h⟩ => arithNorm_provesEq h
@@ -493,5 +524,6 @@ theorem StaticProc.provesEq : ∀ (p : StaticProc) (n m : Node), p.Ok n m → Pr
   | .bvConvert _ _ _, _, _, h => BvConvertProof.provesEq h
   | .bvXorComm _ _ _, _, _, h => bvXorComm_provesEq h
   | .bvXorSolve _ _ _ _, _, _, h => bvXorSolve_provesEq h
+  | .arithEqElim _ _ _, _, _, h => arithEqElim_provesEq h
 
 end Telos

@@ -89,8 +89,19 @@ inductive StaticProc where
   | bvXorComm (a b : Node) (w : Nat)
   /-- The equation for XOR inversion as a rewrite of `true`, by `bv-eq-xor-solve`. -/
   | bvXorSolve (a b c : Node) (w : Nat)
+  /-- An arithmetic equality `(= a b)` to `(and (>= a b) (<= a b))`, by
+  `arith_eq_elim_int` (`int`) or `arith_eq_elim_real`. -/
+  | arithEqElim (int : Bool) (a b : Node)
 
 def StaticProc.bvXor (a b : Node) : Node := Node.mkNode .BITVECTOR_XOR #[a, b]
+
+/-- The conclusion of `arith_eq_elim_int` for `(= a b)`: `(and (>= a b) (<= a b))`. -/
+def StaticProc.arithEqElimOf (a b : Node) : Node :=
+  Node.mkNode .AND #[Node.mkNode .GEQ #[a, b], Node.mkNode .LEQ #[a, b]]
+
+/-- `arith_eq_elim_int` for integers, `arith_eq_elim_real` for reals. -/
+def StaticProc.arithEqElimRule (int : Bool) : CRule :=
+  if int then .arith_eq_elim_int else .arith_eq_elim_real
 
 def StaticProc.bvXorEquation (a b c : Node) : Node :=
   Node.eqNode (Node.eqNode (bvXor a b) c) (Node.eqNode a (bvXor c b))
@@ -216,6 +227,9 @@ def StaticProc.Ok : StaticProc → Node → Node → Prop
     n = Node.mkTrue ∧ m = bvXorEquation a b c ∧
       a.smtTypeF = .BitVec w ∧ b.smtTypeF = .BitVec w ∧ c.smtTypeF = .BitVec w ∧
       w < 4294967296 ∧ (Node.eqNode n m).smtTypeF = .Bool
+  | .arithEqElim _ a b, n, m =>
+    n = Node.eqNode a b ∧ m = StaticProc.arithEqElimOf a b ∧ a.smtTypeF ≠ .None ∧
+      b.smtTypeF ≠ .None ∧ (Node.eqNode n m).smtTypeF = .Bool
 
 /-- The CPC commands a step from `n` to `m` stands for. -/
 def StaticProc.cmds : StaticProc → Node → Node → CCmdList
@@ -246,5 +260,7 @@ def StaticProc.cmds : StaticProc → Node → Node → CCmdList
   | .bvXorSolve a b c _, _, _ =>
     .cons (.step .bv_eq_xor_solve (argListT [a.toEo, b.toEo, c.toEo]) .nil)
       (.cons (.step .symm .nil (.cons 0 .nil)) .nil)
+  | .arithEqElim int a b, _, _ =>
+    .cons (.step (StaticProc.arithEqElimRule int) (argListT [a.toEo, b.toEo]) .nil) .nil
 
 end Telos
