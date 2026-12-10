@@ -100,16 +100,23 @@ def assign (lit : Node) : EngineM Unit := do
 
 instance : Inhabited Key := ⟨⟨default⟩⟩
 
-/-- Enter a new SAT context level (`Context::push`). -/
-def pushLevel : EngineM Unit :=
+/-- Enter a new SAT context level (`Context::push`). A theory that is off saves
+nothing, so that `popTo` leaves it as it is (the equality engine's are skipped
+by their own `push`). -/
+def pushLevel : EngineM Unit := do
+  let c ← read
+  let arith := c.arithSolver
+  let nl := c.nlSolver
+  let quant := c.quantSolver
   modify fun s =>
     let sv : Saved := ⟨s.assignTrail.size, s.preregLog.size, s.ufFacts.size, s.ufHead,
       s.dtFacts.size, s.dtHead, s.setsFacts.size, s.setsHead, s.arraysFacts.size, s.arraysHead, s.stringsFacts.size, s.stringsHead, s.arithFacts.size, s.arithHead, s.factsAsserted, s.inConflict, s.theoryConflict, s.propagated.size, s.asserted.size,
       s.sharedLog.size, s.registerLog.size, s.skActive.size, s.ufFunctionTerms.size, s.arithShared.size,
       s.setsShared.size, s.stringsShared.size, s.atomRequests.size, s.stringsFmfIndex⟩
-    { s with saved := s.saved.push sv, level := s.level + 1, ee := Uf.EE.push s.ee, arith := s.arith.push,
-             nl := s.nl.push,
-             quant := { s.quant with st := s.quant.st.push },
+    { s with saved := s.saved.push sv, level := s.level + 1, ee := Uf.EE.push s.ee,
+             arith := if arith then s.arith.push else s.arith,
+             nl := if nl then s.nl.push else s.nl,
+             quant := if quant then { s.quant with st := s.quant.st.push } else s.quant,
              quantSaved := s.quantSaved.push (s.quantFacts.size, s.quantHead) }
 
 end Telos.Solver

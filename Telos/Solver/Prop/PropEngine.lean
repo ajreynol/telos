@@ -413,13 +413,16 @@ instance : TheoryProxy PropM where
     onEngine (enqueueSat n)
   contextPush := do
     onEngine pushLevel
-    modifyThe PropState fun p => { p with dec := p.dec.push }
-  contextPop := do
+    if (← read).decision != .internal then
+      modifyThe PropState fun p => { p with dec := p.dec.push }
+  contextPop n := do
     onEngine do
-      let k := (← get).level - 1
-      popTo k
-      emit (.pop k)
-    modifyThe PropState fun p => { p with dec := p.dec.pop }
+      let lvl := (← get).level
+      popTo (lvl - n)
+      -- (cvc5 pops one level at a time)
+      if (← read).events then for i in [0:n] do emit (.pop (lvl - 1 - i))
+    if (← read).decision != .internal then
+      modifyThe PropState fun p => { p with dec := p.dec.pop n }
   notifyBacktrack := onEngineF satBacktrack
   getNextDecisionRequest := do
     -- the decision strategies of the counterexample literals (`DecisionManager`),

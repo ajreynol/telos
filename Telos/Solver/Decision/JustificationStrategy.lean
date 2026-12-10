@@ -101,12 +101,15 @@ def push (s : State) : State :=
   { s with marks := s.marks.push ⟨s.assertionIndex, s.locals.size, s.localIndex, s.cacheLog.size, s.current,
                                    s.infos, s.size, s.lastDecision⟩ }
 
-def pop (s : State) : State := Id.run do
-  let some m := s.marks.back? | return s
+/-- Undo the last `n` pushes. -/
+def pop (s : State) (n : Nat) : State := Id.run do
+  if n == 0 then return s
+  let k := s.marks.size - n
+  let some m := s.marks[k]? | return s
   let mut cache := s.cache
   for i in [m.cacheLog:s.cacheLog.size] do
     if let some k := s.cacheLog[i]? then cache := cache.erase k
-  return { s with marks := s.marks.pop, assertionIndex := m.assertionIndex,
+  return { s with marks := s.marks.shrink k, assertionIndex := m.assertionIndex,
                   locals := s.locals.shrink m.locals, localIndex := m.localIndex,
                   cache, cacheLog := s.cacheLog.shrink m.cacheLog,
                   current := m.current, infos := m.infos, size := m.size, lastDecision := m.lastDecision }

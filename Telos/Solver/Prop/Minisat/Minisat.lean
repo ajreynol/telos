@@ -89,9 +89,10 @@ class TheoryProxy (m : Type → Type) where
   explainPropagation : Lit → m (Array Lit × Nat)
   /-- A theory literal was assigned. -/
   enqueueTheoryLiteral : Lit → m Unit
-  /-- The SAT context: a new decision level, and leaving one. -/
+  /-- The SAT context: a new decision level, and leaving the last `n` at once
+  (a backjump often leaves hundreds). -/
   contextPush : m Unit
-  contextPop : m Unit
+  contextPop (n : Nat) : m Unit
   /-- Backtracking happened (`notifyBacktrack`). -/
   notifyBacktrack : m Unit
   /-- A decision requested by the theories or the decision engine
@@ -404,7 +405,7 @@ private def unassign (activity : FloatArray) (decision : Array Bool) (trail : Ar
 def cancelUntil (lvl : Nat) : m Unit := do
   let s ← st
   if s.decisionLevel ≤ lvl then return
-  for _ in [0:s.trailLim.size - lvl] do TheoryProxy.contextPop
+  TheoryProxy.contextPop (s.trailLim.size - lvl)
   upd fun s =>
     let lim := s.trailLim[lvl]!
     let { assigns, vardata, polarity, trail, orderHeap, .. } := s
@@ -1031,6 +1032,16 @@ def drand (seed : Float) : Float × Float :=
   let seed := seed - q * 2147483647
   (seed / 2147483647, seed)
 
+/-- `pickBranchLit`'s loop: the most active variable of the heap that is an
+unassigned decision variable, taken off with those before it. -/
+private partial def nextVar (activity : FloatArray) (decision : Array Bool) (assigns : Array LBool)
+    (h : Heap) : Option Var × Heap :=
+  if h.empty then (none, h)
+  else
+    let (v, h) := h.removeMin activity
+    if v < assigns.size && assigns[v]! == .undef && decision[v]! then (some v, h)
+    else nextVar activity decision assigns h
+
 /-- `pickBranchLit`: the next decision, asked of the theories first; `undef`
 if every decision variable is assigned. -/
 def pickBranchLit : m Lit := do
@@ -1054,23 +1065,18 @@ def pickBranchLit : m Lit := do
   let (r, seed) := drand (← st).randomSeed
   upd fun s => { s with randomSeed := seed }
   let _ := r
-  repeat
-    if (← st).orderHeap.empty then return Lit.undef
-    -- Take the heap out of the state before changing it: otherwise its
-    -- arrays are shared with the state, and
-    -- `removeMin` copies them on every decision.
-    let v ← modifyGetThe Solver fun s =>
-      let h := s.orderHeap
-      let s := { s with orderHeap := {} }
-      let (v, h) := h.removeMin s.activity
-      (v, { s with orderHeap := h })
-    let s ← st
-    if v < s.nVars && s.valueVar v == .undef && s.decision[v]! then
-      upd fun s => { s with decisions := s.decisions + 1 }
-      let l := Lit.mk v (s.polarity[v]! &&& 1 == 1)
-      TheoryProxy.notifyDecision l false
-      return l
-  return Lit.undef
+  -- Take the heap out of the state before changing it: otherwise its arrays
+  -- are shared with the state, and `removeMin` copies them on every decision.
+  let v? ← modifyGetThe Solver fun s =>
+    let h := s.orderHeap
+    let s := { s with orderHeap := {} }
+    let (v?, h) := nextVar s.activity s.decision s.assigns h
+    (v?, { s with orderHeap := h })
+  let some v := v? | return Lit.undef
+  upd fun s => { s with decisions := s.decisions + 1 }
+  let l := Lit.mk v ((← st).polarity[v]! &&& 1 == 1)
+  TheoryProxy.notifyDecision l false
+  return l
 
 /-- `newDecisionLevel`. -/
 def newDecisionLevel : m Unit := do

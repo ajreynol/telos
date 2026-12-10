@@ -306,7 +306,9 @@ def setPendingConflict (s : State) (id : String) (premises : Array Node) : State
   if s.pendingConflict.isSome then s else
   { s with pendingConflict := some (id, premises), trail := s.trail.push .pendingConflict }
 
+/-- A new level (nothing to save if the theory is off: `popTo` then does nothing). -/
 def push (s : State) : State :=
+  if !s.enabled then s else
   { s with saved := s.saved.push (s.trail.size, s.functionTerms.size, s.disequalities.size) }
 
 /-- Undo back to the push of level `k`. -/

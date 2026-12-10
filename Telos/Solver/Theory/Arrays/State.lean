@@ -207,7 +207,9 @@ def pushConstRead (s : State) (c r : Node) : State :=
 def setSharedTerms (s : State) : State :=
   if s.sharedTerms then s else { s with sharedTerms := true, trail := s.trail.push .sharedTerms }
 
+/-- A new level (nothing to save if the theory is off: `popTo` then does nothing). -/
 def push (s : State) : State :=
+  if !s.enabled then s else
   { s with saved := s.saved.push ⟨s.trail.size, s.rowQueue.size, s.rowHead, s.decisions.size, s.decHead,
     s.reads.size, s.constReadsList.size, s.sharedArrays.size⟩ }
 

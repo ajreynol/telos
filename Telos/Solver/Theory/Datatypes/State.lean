@@ -153,7 +153,9 @@ def setSelAppData (s : State) (n : Node) (i : Nat) (t : Node) : State :=
   let a := if i < a.size then a.set! i t else a.push t
   { s with selAppsData := m.insert ⟨n⟩ a }
 
-def push (s : State) : State := { s with saved := s.saved.push (s.trail.size, s.functionTerms.size) }
+/-- A new level (nothing to save if the theory is off: `popTo` then does nothing). -/
+def push (s : State) : State :=
+  if !s.enabled then s else { s with saved := s.saved.push (s.trail.size, s.functionTerms.size) }
 
 /-- Undo back to the push of level `k`. -/
 def popTo (s : State) (k : Nat) : State := Id.run do

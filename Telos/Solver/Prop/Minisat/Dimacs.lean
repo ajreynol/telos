@@ -20,7 +20,7 @@ instance : TheoryProxy (StateM Solver) where
   explainPropagation l := pure (#[l], noId)
   enqueueTheoryLiteral _ := pure ()
   contextPush := pure ()
-  contextPop := pure ()
+  contextPop _ := pure ()
   notifyBacktrack := pure ()
   getNextDecisionRequest := pure (Lit.undef, false, false)
   isDecisionEngineDone := pure false
