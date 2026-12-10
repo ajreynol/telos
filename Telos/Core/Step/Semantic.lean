@@ -7,6 +7,7 @@ import Telos.Core.Theory.Builtin.DistinctElim
 import Telos.Core.Theory.Bv.BvAddSolve
 import Telos.Core.Theory.Bv.BvScaleSolve
 import Telos.Core.Theory.Bv.ConcatMerge
+import Telos.Core.Theory.Bv.XorNorm
 
 /-!
 # Semantically justified steps
@@ -51,7 +52,10 @@ Procedures:
   (`Telos/Core/Theory/Bv/ConcatMerge.lean`), printed as steps by
   `bv-concat-extract-merge`, one pair each;
 * `bvExtractWhole`: an extract of all the bits of a term to the term, printed as
-  `bv-extract-whole`.
+  `bv-extract-whole`;
+* `bvXorNorm`: two exclusive ors of the same terms and constants
+  (`Telos/Core/Theory/Bv/XorNorm.lean`), printed as `aci_norm`, `evaluate` and
+  the rules `bv-xor-*`.
 
 `absorb` and `distinctElim` stand for CPC steps whose side conditions Logos's
 checker decides slowly on large nodes (a conjunction of all the assertions, a
@@ -118,6 +122,8 @@ inductive SemProc where
   | bvConcatMerge (cs : Array Node)
   /-- `((_ extract w-1 0) m)` to `m`, of width `w`. -/
   | bvExtractWhole
+  /-- Equal `bvxor`s, as sums of terms that cancel in pairs. -/
+  | bvXorNorm
 
 /-- The side condition of a step from `n` to `m`. -/
 def SemProc.Ok : SemProc → Node → Node → Prop
@@ -136,6 +142,7 @@ def SemProc.Ok : SemProc → Node → Node → Prop
   | .bvExtractConcat hi lo cs, n, m => ExtractConcat.Ok hi lo cs n m
   | .bvConcatMerge cs, n, m => ConcatMerge.Ok cs n m
   | .bvExtractWhole, n, m => ConcatMerge.WholeOk n m
+  | .bvXorNorm, n, m => XorNorm.Ok n m
 
 instance (p : SemProc) (n m : Node) : Decidable (p.Ok n m) := by
   cases p <;> unfold SemProc.Ok <;> infer_instance
@@ -169,6 +176,7 @@ def SemProc.check : SemProc → Node → Node → Bool
   | .bvExtractConcat hi lo cs, n, m => decide (ExtractConcat.Ok hi lo cs n m)
   | .bvConcatMerge cs, n, m => decide (ConcatMerge.Ok cs n m)
   | .bvExtractWhole, n, m => decide (ConcatMerge.WholeOk n m)
+  | .bvXorNorm, n, m => XorNorm.check n m
 
 theorem SemProc.check_ok {p : SemProc} {n m : Node} (h : p.check n m = true) : p.Ok n m := by
   cases p
@@ -182,6 +190,7 @@ theorem SemProc.check_ok {p : SemProc} {n m : Node} (h : p.check n m = true) : p
   case bvExtractConcat => exact of_decide_eq_true h
   case bvConcatMerge => exact of_decide_eq_true h
   case bvExtractWhole => exact of_decide_eq_true h
+  case bvXorNorm => exact h
   simp only [SemProc.check, Bool.and_eq_true] at h
   obtain ⟨⟨⟨⟨h₁, h₂⟩, h₃⟩, h₄⟩, h₅, h₆⟩ := h
   exact ⟨h₁, h₂, h₃, h₄, subsetBy_mem h₅, subsetBy_mem h₆⟩

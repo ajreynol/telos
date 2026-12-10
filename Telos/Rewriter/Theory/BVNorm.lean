@@ -11,8 +11,10 @@ computes cvc5's result natively, and the result is certified by a CPC step:
   `AddCombineLikeTerms`, `MultSimplify`, `MultDistribConst`, `MultDistrib`,
   `NegIdemp`, `NegSub`, `NegAdd`) by one `bv_poly_norm` step, since their
   results are equal polynomials modulo `2^w`;
-* the bitwise rules (`AndSimplify`, `OrSimplify`, `XorSimplify`, `XorZero`) as
-  cvc5's `MacroRewriteElaborator` proves them: `aci_norm` (flattening, order,
+* the rules on `bvxor` (`XorSimplify`, `XorZero`, `XorOnes`) by one semantic
+  step each, `SemProc.bvXorNorm`;
+* the bitwise rules (`AndSimplify`, `OrSimplify`), and the CPC proofs of those
+  on `bvxor`, as cvc5's `MacroRewriteElaborator` proves them: `aci_norm` (flattening, order,
   duplicates of `bvand`/`bvor`, the nil), the constants grouped by `aci_norm` and
   evaluated, `absorb` (the zero element), and the RARE rules `bv-and-simplify-*`,
   `bv-or-simplify-*` and `bv-xor-simplify-*` (`x` with `(bvnot x)`, pairs in a
@@ -258,6 +260,23 @@ def xorZero (n : Node) : Option Node := do
   if !cs.any (· == mkBv w 0) then none
   let rest := cs.filter (· != mkBv w 0)
   return if rest.isEmpty then mkBv w 0 else naryNode .BITVECTOR_XOR rest
+
+/-- cvc5's `XorOnes`: the first child with all bits set, taken as a negation of
+the others. -/
+def xorOnes (n : Node) : Option Node := do
+  let w ← width? n
+  let cs := n.getChildren.toList
+  let ones := mkBv w (-1)
+  if cs.length < 2 || !cs.contains ones then none
+  return mkNode .BITVECTOR_NOT #[naryNode .BITVECTOR_XOR (cs.erase ones)]
+
+/-- A rule on `bvxor`: its result, the same sum as the term. -/
+def xorStep (f : Node → Option Node) : (m : Node) → Option (Rw m) := fun m => do
+  let r ← f m
+  if r == m then none else
+  if h : SemProc.bvXorNorm.check m r = true then
+    some ⟨r, .semantic .bvXorNorm (SemProc.check_ok h) (.refl r)⟩
+  else none
 
 /-- The constants of a bitwise application grouped into one child, by
 `aci_norm`, and evaluated (as cvc5's `ensureProofForSimplify` does). -/

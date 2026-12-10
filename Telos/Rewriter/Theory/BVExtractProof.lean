@@ -1,14 +1,16 @@
-import Telos.Rewriter.Theory.Common
+import Telos.Rewriter.Theory.BVNorm
 import Telos.Core.Proof.Emit
 
 /-!
-# The CPC proofs of the steps on extracts and concatenations
+# The CPC proofs of the rewriter's semantic bit-vector steps
 
 `SemProc.bvExtractConcat` is one step (`Telos/Core/Theory/Bv/ExtractConcat.lean`).
 Its CPC proof, made only when a proof is asked for, has a step by
 `bv-extract-concat-1`, `-2` or `-3` for each child from the last, and an
 `aci_norm` step that flattens the nested concatenations of `-2`. That of
 `SemProc.bvConcatMerge` has one by `bv-concat-extract-merge` for each pair.
+That of `SemProc.bvXorNorm` is found by the search cvc5's
+`MacroRewriteElaborator` does (`BvNorm.reach`).
 -/
 
 namespace Telos.BvExtractProof
@@ -47,6 +49,25 @@ def emitWhole (n k : Node) : EmitM Nat := do
   if r.1 != k then throw "bvExtractWhole: the proof has another result"
   closeChain n (← emitChain r.2)
 
+/-- A proof of `(= n k)` for two exclusive ors of the same sum. A term and its
+negation cancel to a constant in `k`, as in cvc5's `XorSimplify`, but to a
+negation by CPC's rules: `n` is `(bvnot x)`, which `(bvxor 1…1 x)` is too, by
+`bv-xor-ones`; the proof goes on from there, with a pair less. -/
+partial def emitXor (n k : Node) : EmitM Nat := do
+  if let some r := BvNorm.reach k (n.getChildren.size + 2) n then
+    if r.1 == k then return ← closeChain n (← emitChain r.2)
+  let some r := ["bv-xor-simplify-2", "bv-xor-simplify-3"].findSome? (byRule · n)
+    | throw "bvXorNorm: no proof"
+  let .app (.kind .BITVECTOR_NOT) #[x] := r.1 | throw "bvXorNorm: not a negation"
+  let some w := BvNorm.width? n | throw "bvXorNorm: not a bit-vector"
+  let xs := if x.getKind == .BITVECTOR_XOR then x.getChildren else #[x]
+  let m := Node.mkNode .BITVECTOR_XOR (#[BvNorm.mkBv w (-1)] ++ xs)
+  let some s := byRule "bv-xor-ones" m | throw "bvXorNorm: no ones"
+  if s.1 != r.1 then throw "bvXorNorm: another negation"
+  let p₁ ← closeChain n (← emitChain r.2)
+  let p₂ ← push ⟨.symm, [], [← closeChain m (← emitChain s.2)], .step⟩
+  push ⟨.trans, [], [p₁, p₂, ← emitXor m k], .step⟩
+
 end Telos.BvExtractProof
 
 namespace Telos
@@ -57,6 +78,7 @@ def rewriterExt : Proof.Ext where
     | .bvExtractConcat _ _ cs => BvExtractProof.emit cs n k
     | .bvConcatMerge cs => BvExtractProof.emitMerge cs n k
     | .bvExtractWhole => BvExtractProof.emitWhole n k
+    | .bvXorNorm => BvExtractProof.emitXor n k
     | _ => throw "a semantically justified step has no CPC proof"
   tri := Proof.Ext.none.tri
 

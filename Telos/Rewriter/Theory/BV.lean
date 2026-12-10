@@ -252,9 +252,9 @@ def rewriteIte (n : Node) : RewriteResponse n :=
 
 /-- cvc5's `RewriteXor`. -/
 def rewriteXor (pre : Bool) (n : Node) : RewriteResponse n :=
-  orDone <| (tryRewrite n [evalConst, bitwiseStep xorSimplify, bitwiseStep xorZero,
+  orDone <| (tryRewrite n [evalConst, xorStep xorSimplify, xorStep xorZero,
       concatPullUp "xor"]).orElse
-    fun _ => if pre then none else tryRewrite n [rules ["bv-xor-ones"], bitwiseSlicing]
+    fun _ => if pre then none else tryRewrite n [xorStep xorOnes, bitwiseSlicing]
 
 /-- The rewrite of `n` by cvc5's rewrite table, in pre- or post-rewriting. -/
 def rewriteNode (pre : Bool) (n : Node) : RewriteResponse n :=
