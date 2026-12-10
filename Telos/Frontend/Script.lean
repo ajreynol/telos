@@ -45,6 +45,16 @@ open SmtEval
 
 namespace Telos.Frontend
 
+/-- `s` as text, as `Sexp.serialize` writes it, in linear time: `serialize`
+copies the text of a term into that of its parent, which is quadratic in the
+depth of nested `let`s. -/
+partial def sexpText (s : Sexp) : String := go "" s
+where
+  go (out : String) : Sexp → String
+    | .atom a => out ++ a
+    | .expr [] => out ++ "()"
+    | .expr (s :: ss) => (ss.foldl (fun out s => go (out.push ' ') s) (go (out.push '(') s)).push ')'
+
 /-- One `(simplify t)` of a script, read back. -/
 structure Query where
   /-- The term as written. -/
@@ -444,16 +454,19 @@ def realAtom (q : Rat) : Sexp := .atom s!"{q.num}/{q.den}"
 /-- The operators whose arguments have one arithmetic type. -/
 def arithOps : List String := ["+", "-", "*", "<", "<=", ">", ">=", "=", "distinct", "abs"]
 
-/-- Numerical types of script declarations and the current binder scope. -/
+/-- Numerical types of script declarations and the current binder scope. The
+scope is a persistent map: an input may nest thousands of `let`s (QF_BV/sage),
+whose scopes share all but their own bindings. -/
 structure NumEnv where
   globals : Std.HashMap String NumTy := {}
-  locals : List (String × NumTy) := []
+  locals : Lean.PersistentHashMap String NumTy := {}
 
 def NumEnv.lookup (e : NumEnv) (x : String) : Option NumTy :=
-  (e.locals.lookup x).orElse fun _ => e.globals[x]?
+  (e.locals.find? x).orElse fun _ => e.globals[x]?
 
+/-- Bind `x`, hiding an outer binding of it. -/
 def NumEnv.bindLocal (e : NumEnv) (x : String) (T : NumTy) : NumEnv :=
-  { e with locals := (x, T) :: e.locals }
+  { e with locals := e.locals.insert x T }
 
 mutual
   /-- The arithmetic type of `s`, for the types `env` of the symbols. -/
@@ -771,7 +784,7 @@ def prepareScript (input : String) (cvc5Output : Bool := false) : Except String 
           continue
         let mut is := []
         for t in ts do
-          let src := t.serialize
+          let src := sexpText t
           let t := cvc5Numerals numEnv cvc5Output false (bvNumerals t)
           direct := direct.push (.term t)
           is := is ++ [items.size]
@@ -829,11 +842,11 @@ def prepareScript (input : String) (cvc5Output : Bool := false) : Except String 
       | .expr [.atom "simplify", t] =>
         direct := direct.push (.term t)
         cmds := cmds.push (.inr (true, [items.size]))
-        items := items.push (.simplify, t.serialize)
+        items := items.push (.simplify, sexpText t)
       | .expr [.atom "assert", t] =>
         if checkSat then throw "incremental scripts are not supported: an assertion after check-sat"
         direct := direct.push (.term t)
-        items := items.push (.assert, t.serialize)
+        items := items.push (.assert, sexpText t)
       | .expr (.atom c :: _) =>
         -- commands that only produce output are reported when run
         if ["get-assertions", "get-assignment", "get-unsat-core", "get-unsat-assumptions",
