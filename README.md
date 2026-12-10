@@ -171,6 +171,22 @@ argument to `Telos.Frontend.solve` or `solveAnswer`. Zero is unlimited. With
 has one query; see *Scope*). Preprocessing and certificate checking are outside
 the search budget.
 
+## Using telos from Lean
+
+A Lean project can run telos inside Lean and use its answer as a theorem, as the
+`telos` tactic of [Hermeneia](https://github.com/ajreynol/hermeneia) does:
+require `verification/`, build a `Frontend.Script` from the goal, decide
+`Frontend.solve sc = .ok .unsat` by `native_decide`, and conclude with
+`Telos.solve_unsat_correct` (`verification/TelosFull/Main.lean`).
+
+telos is precompiled (`precompileLibrary` in `lakefile.toml`): a file that
+imports `Telos` or a module of `Telos/Frontend/` runs the solver as compiled code
+rather than in Lean's interpreter, with nothing to set in the importing project.
+The first build that imports it compiles that code. The project must use the
+Logos commit that telos pins. As always with `native_decide`, Lean's compiler is
+trusted, and here also the C compiler it comes with; telos's own theorems do not
+use `native_decide`.
+
 ## Layout
 
 Two Lake projects, so the solver builds without Mathlib:

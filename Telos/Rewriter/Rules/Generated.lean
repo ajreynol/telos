@@ -6,7 +6,7 @@ import Telos.Rewriter.Rules.Pattern
 namespace Telos
 
 /-- The rewrite rules of CPC whose left-hand sides telos can match:
-456 of the signature's 631 rules. -/
+460 of the signature's 635 rules. -/
 def generatedRules : List RuleSpec := [
   { name := "arith-div-total-zero-real", rule := .arith_div_total_zero_real, numVars := 1,
     args := [0],
@@ -1795,6 +1795,24 @@ def generatedRules : List RuleSpec := [
     rhs := some (.app .STRING_CONTAINS [.elim .STRING_CONCAT [.listVar 0, .var 1], .var 3]),
     premises := [{ expr := .app .STRING_IS_DIGIT [.app .STRING_SUBSTR [.var 3, .app .SUB [.app .STRING_LENGTH [.var 3], .const (.integer (1))], .const (.integer (1))]], value := .const (.boolean false), symm := false }],
     varTypes := [some .string, some .string, some .integer, some .string] },
+  { name := "str-contains-strip-from-int-post-char", rule := .str_contains_strip_from_int_post_char, numVars := 5,
+    args := [0, 1, 2, 3, 4],
+    lhs := .app .STRING_CONTAINS [.app .STRING_CONCAT [.listVar 0, .var 1, .app .STRING_ITOS [.var 2]], .app .STRING_CONCAT [.listVar 3, .var 4]],
+    rhs := some (.app .STRING_CONTAINS [.elim .STRING_CONCAT [.listVar 0, .var 1], .elim .STRING_CONCAT [.listVar 3, .var 4]]),
+    premises := [{ expr := .app .STRING_LENGTH [.var 4], value := .const (.integer (1)), symm := false }, { expr := .app .STRING_IS_DIGIT [.var 4], value := .const (.boolean false), symm := false }],
+    varTypes := [some .string, some .string, some .integer, some .string, some .string] },
+  { name := "str-contains-strip-char-pre", rule := .str_contains_strip_char_pre, numVars := 4,
+    args := [0, 1, 2, 3],
+    lhs := .app .STRING_CONTAINS [.app .STRING_CONCAT [.var 0, .var 1, .listVar 2], .var 3],
+    rhs := some (.app .STRING_CONTAINS [.elim .STRING_CONCAT [.var 1, .listVar 2], .var 3]),
+    premises := [{ expr := .app .STRING_LENGTH [.var 0], value := .const (.integer (1)), symm := false }, { expr := .app .STRING_PREFIX [.var 3, .app .STRING_CONCAT [.var 0, .var 1, .listVar 2]], value := .const (.boolean false), symm := false }],
+    varTypes := [none, none, none, none] },
+  { name := "str-contains-strip-char-post", rule := .str_contains_strip_char_post, numVars := 3,
+    args := [0, 1, 2],
+    lhs := .app .STRING_CONTAINS [.app .STRING_CONCAT [.var 0, .var 1], .var 2],
+    rhs := some (.app .STRING_CONTAINS [.var 0, .var 2]),
+    premises := [{ expr := .app .STRING_LENGTH [.var 1], value := .const (.integer (1)), symm := false }, { expr := .app .STRING_SUFFIX [.var 2, .app .STRING_CONCAT [.var 0, .var 1]], value := .const (.boolean false), symm := false }],
+    varTypes := [some .string, some .string, some .string] },
   { name := "str-contains-char", rule := .str_contains_char, numVars := 2,
     args := [0, 1],
     typeArgs := [(2, 0)],
@@ -1832,6 +1850,12 @@ def generatedRules : List RuleSpec := [
     rhs := some (.elim .STRING_CONCAT [.var 3, .listVar 2]),
     premises := [],
     varTypes := [none, none, none, none] },
+  { name := "str-replace-strip-char-pre", rule := .str_replace_strip_char_pre, numVars := 5,
+    args := [0, 1, 2, 3, 4],
+    lhs := .app .STRING_REPLACE [.app .STRING_CONCAT [.var 0, .var 1, .listVar 2], .var 3, .var 4],
+    rhs := some (.app .STRING_CONCAT [.var 0, .app .STRING_REPLACE [.elim .STRING_CONCAT [.var 1, .listVar 2], .var 3, .var 4]]),
+    premises := [{ expr := .app .STRING_LENGTH [.var 0], value := .const (.integer (1)), symm := false }, { expr := .app .STRING_PREFIX [.var 3, .app .STRING_CONCAT [.var 0, .var 1, .listVar 2]], value := .const (.boolean false), symm := false }],
+    varTypes := [none, none, none, none, none] },
   { name := "str-replace-no-contains", rule := .str_replace_no_contains, numVars := 3,
     args := [0, 1, 2],
     lhs := .app .STRING_REPLACE [.var 0, .var 1, .var 2],

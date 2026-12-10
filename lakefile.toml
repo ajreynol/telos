@@ -9,7 +9,7 @@ defaultTargets = ["Telos", "TelosTests", "telos"]
 [[require]]
 name = "Cpc"
 git = "https://github.com/cvc5/logos"
-rev = "1400f582080044a1807380422c6c03e6ebfd01c3"
+rev = "7d6ace3cf9d21769b302b3ceb912ef097b3fadad"
 
 # One library per layer, each depending only on the ones above it
 # (`scripts/check/hygiene.sh` checks the imports):
@@ -19,7 +19,13 @@ rev = "1400f582080044a1807380422c6c03e6ebfd01c3"
 # - `TelosPreprocess` (`Telos/Preprocess/`): the preprocessor;
 # - `TelosSolver` (`Telos/Solver/`): the theory engine;
 # - `TelosFrontend` (`Telos/Frontend/`): SMT-LIB scripts in, results out.
-# `Telos` is the root module, importing them all.
+# `Telos` is the root module, importing them all. It comes first because Lake
+# gives an imported module to the last library that matches it, and `Telos`
+# matches every module of the layers.
+[[lean_lib]]
+name = "Telos"
+moreLeanArgs = ["-DwarningAsError=true"]
+
 [[lean_lib]]
 name = "TelosCore"
 roots = []
@@ -49,10 +55,12 @@ name = "TelosFrontend"
 roots = []
 globs = ["Telos.Frontend.+"]
 moreLeanArgs = ["-DwarningAsError=true"]
-
-[[lean_lib]]
-name = "Telos"
-moreLeanArgs = ["-DwarningAsError=true"]
+# Lean files outside the layers that import the front end run telos as compiled
+# code, not in Lean's interpreter: `native_decide` on `Frontend.solve` (the
+# `telos` tactic of Hermeneia) is 15 to 20 times faster where solving dominates.
+# They build and load the shared libraries of the layers and of Logos's checker.
+# This needs Logos 7d6ace3 or later, whose libraries load in dependency order.
+precompileLibrary = true
 
 # Tests, checked at build time (`#guard`).
 [[lean_lib]]
