@@ -249,29 +249,28 @@ partial def Pat.instantiateList (σ : Subst) (ps : List Pat) (sym : Bool := fals
 
 end
 
-/-- `a` with each `(@bvsize x)` in its integer and Boolean layer written as
-`x`'s width, from `x`'s kept type: evaluating the premises of a rule then
-does not type its bit-vector arguments again. (Only a guess is made from it:
-the checker checks the premise.) -/
-partial def foldBvSize (a : Node) : Node :=
-  match a with
-  | .app (.kind .BITVECTOR_SIZE) #[x] =>
-    match x.fastTy with
+/-- `p` with each `(@bvsize x)` in it written as the width of `x` under `σ`,
+from its kept type: evaluating a premise then does not type its bit-vector
+arguments again, which are DAGs. (Only a guess is made from it: the checker
+checks the premise.) It follows the pattern, not the term: the premises have
+`@bvsize` below arithmetic, comparisons and bit-vector operations. -/
+partial def Pat.foldBvSize (σ : Subst) (p : Pat) : Pat :=
+  match p with
+  | .app .BITVECTOR_SIZE [q] =>
+    match (q.instantiate σ (sym := true)).bind Node.fastTy with
     | some (.BitVec w) => .const (.integer w)
-    | _ => a
-  | .app (.kind k) cs =>
-    match k with
-    | .ADD | .SUB | .MULT | .NEG | .LT | .LEQ | .GT | .GEQ | .EQUAL | .NOT | .AND | .OR
-    | .ITE | .INTS_DIVISION | .INTS_MODULUS | .ABS =>
-      .app (.kind k) (cs.map foldBvSize)
-    | _ => a
-  | _ => a
+    | _ => p
+  | .app k ps => .app k (ps.map (Pat.foldBvSize σ))
+  | .elim k ps => .elim k (ps.map (Pat.foldBvSize σ))
+  | .indexed k is ps => .indexed k (is.map (Pat.foldBvSize σ)) (ps.map (Pat.foldBvSize σ))
+  | .bvLit v w => .bvLit (v.foldBvSize σ) (w.foldBvSize σ)
+  | .var _ | .listVar _ | .const _ => p
 
-/-- The value of `a`, computed with the same evaluator as the CPC step that
-proves the premise (after `foldBvSize`). -/
-def evalNode (a : Node) : Option Node :=
-  Profile.time "strategy: premise evaluation" (fun _ => "") fun _ =>
-    match (NativeEval.run (foldBvSize a).toEo).1 with
+/-- The value of the side `p` of a premise under `σ`, computed with the same
+evaluator as the CPC step that proves the premise. -/
+def Pat.eval (σ : Subst) (p : Pat) : Option Node :=
+  Profile.time "strategy: premise evaluation" (fun _ => "") fun _ => do
+    match (NativeEval.run (← (p.foldBvSize σ).instantiate σ (sym := true)).toEo).1 with
     | .Stuck => none
     | v => Node.ofEo [] v
 
@@ -332,11 +331,12 @@ def proverProof (prove : Option PremiseProver) (σ : Subst) (p : Premise) (a : N
   | none => none
   | some f =>
     match p.boolValue? with
-    | some v => if evalNode a == some v then none else (f.cert a v).map (.cert a v)
+    | some v => if p.expr.eval σ == some v then none else (f.cert a v).map (.cert a v)
     | none => match p.other with
       | some o => do
         let b ← o.instantiate σ (sym := true)
-        if (evalNode a).isSome && evalNode a == evalNode b then none
+        let va := p.expr.eval σ
+        if va.isSome && va == o.eval σ then none
         else return .cmds ((← f.cmds (Node.mkNode .EQUAL #[a, b]) (.const (.boolean true))) ++
           [CCmd.step .true_elim .nil (.cons 0 .nil)])
       | none => none
@@ -353,11 +353,11 @@ def bindPremise (prove : Option PremiseProver) (σ : Subst) (p : Premise) :
   match a?.bind (proverProof prove σ p) with
   | some pf => [(σ, some pf)]
   | none =>
-  match a? >>= evalNode with
+  match p.expr.eval σ with
   | some val =>
     match p.other with
     | some o =>
-      match o.instantiate σ (sym := true) >>= evalNode with
+      match o.eval σ with
       | some val' => if val == val' then [(σ, none)] else []
       | none => []
     | none => (matchPat σ p.value val).map (·, none)
@@ -570,7 +570,7 @@ structure PremCert where
 /-- The certificate of the premise `p`, `(= a b)` as the rule writes it: the
 prover's certified rewrite, or its commands run by Logos's checker, or else by
 evaluation (statically where `evalTo` can). -/
-def premCert (p : Premise) (pf : Option PremProof) (a b : Node) : Option PremCert := do
+def premCert (σ : Subst) (p : Premise) (pf : Option PremProof) (a b : Node) : Option PremCert := do
   match pf with
   | some (.cert e v c) =>
     if h : e = a ∧ v = b then return ⟨a, b, b, h.1 ▸ h.2 ▸ c, .refl b⟩ else none
@@ -580,7 +580,7 @@ def premCert (p : Premise) (pf : Option PremProof) (a b : Node) : Option PremCer
   | none =>
     match p.other with
     | some _ =>
-      let v ← evalNode a
+      let v ← p.expr.eval σ
       return ⟨a, b, v, ← evalTo a v, ← evalTo b v⟩
     | none =>
       -- `(= value expr)` for `symm`, `(= expr value)` otherwise
@@ -600,7 +600,7 @@ def premStep (r : RuleSpec) (n : Node) (mt : PMatch) : Option (Rw n) := do
   let sides ← tr.prems args
   if r.premises.length != sides.length then none
   let certs ← (List.range r.premises.length |>.zip (r.premises.zip sides)).mapM fun (i, p, (a, b)) =>
-    premCert p (mt.2.lookup i) a b
+    premCert σ p (mt.2.lookup i) a b
   let ps := certs.map fun c => (c.a, c.b, c.c)
   have hlen : ps.length = certs.length := by simp [ps]
   if h : Profile.time "static: side conditions" (fun _ => r.name)

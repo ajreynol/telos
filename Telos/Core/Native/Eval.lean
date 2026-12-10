@@ -17,6 +17,28 @@ private def nonpositive (t : Term) : Term :=
     (NativeArithmetic.__eo_eq (NativeArithmetic.__eo_to_q t)
       (.Rational (NativeArithmetic.native_mk_rational 0 1)))
 
+/-- `2 ^ w` as CPC writes it. -/
+private abbrev pow2 (w : Term) : Term :=
+  __eo_ite (__eo_is_z w) (__eo_ite (__eo_is_neg w) (.Numeral 0) (__eo_pow (.Numeral 2) w))
+    (__eo_mk_apply (.UOp .int_pow2) w)
+
+/-- The base-2 logarithm of `v` as CPC writes it. -/
+private abbrev log2 (v : Term) : Term :=
+  __eo_ite (__eo_is_z v) (__eo_ite (__eo_is_neg v) (.Numeral 0) (__eo_log (.Numeral 2) v))
+    (__eo_mk_apply (.UOp .int_log2) v)
+
+private def zeroQ : Term := .Rational (SmtEval.native_mk_rational 0 1)
+
+/-- An equation of values: decided between two literals of one sort. -/
+private def equal (a b : Term) : Term :=
+  let e := __eo_eq a b
+  __eo_ite (__eo_and (__eo_is_q a) (__eo_is_q b)) e
+    (__eo_ite (__eo_and (__eo_is_z a) (__eo_is_z b)) e
+      (__eo_ite (__eo_and (__eo_is_bin a) (__eo_is_bin b)) e
+        (__eo_ite (__eo_and (__eo_is_str a) (__eo_is_str b)) e
+          (__eo_ite (__eo_and (__eo_is_bool a) (__eo_is_bool b)) e
+            (__eo_mk_apply (__eo_mk_apply (.UOp .eq) a) b)))))
+
 private def unary : UserOp → Option (Term → Term)
   | .__eoo_neg_2 => some neg
   | .not => some NativeArithmetic.__eo_not
@@ -24,6 +46,15 @@ private def unary : UserOp → Option (Term → Term)
   | .str_len => some NativeArithmetic.__eo_len
   | .bvnot => some __eo_not
   | .bvneg => some __eo_neg
+  | .to_int => some __eo_to_z
+  | .is_int => some fun a => __eo_eq (__eo_to_q (__eo_to_z a)) (__eo_to_q a)
+  | .abs => some fun a => __eo_ite (__eo_is_neg a) (__eo_neg a) a
+  | .int_pow2 => some pow2
+  | .int_log2 => some log2
+  | .int_ispow2 => some fun a =>
+    __eo_ite (__eo_is_z a)
+      (__eo_ite (__eo_is_neg a) (.Boolean false) (__eo_eq a (__eo_pow (.Numeral 2) (log2 a))))
+      (__eo_mk_apply (.UOp .int_ispow2) a)
   | _ => none
 
 private def binary : UserOp → Option (Term → Term → Term)
@@ -48,6 +79,16 @@ private def binary : UserOp → Option (Term → Term → Term)
   | .bvugt => some fun a b => __eo_gt (__eo_to_z a) (__eo_to_z b)
   | .bvule => some fun a b => __eo_or (__eo_gt b a) (__eo_eq a b)
   | .bvuge => some fun a b => __eo_or (__eo_gt a b) (__eo_eq a b)
+  | .eq => some equal
+  | .imp => some fun a b => __eo_or (__eo_not a) b
+  | .xor => some __eo_xor
+  | .div => some __eo_zdiv
+  | .mod => some __eo_zmod
+  | .div_total => some fun a b => __eo_ite (__eo_eq b (.Numeral 0)) (.Numeral 0) (__eo_zdiv a b)
+  | .mod_total => some fun a b => __eo_ite (__eo_eq b (.Numeral 0)) a (__eo_zmod a b)
+  | .qdiv => some fun a b => __eo_qdiv (__eo_to_q a) (__eo_to_q b)
+  | .qdiv_total => some fun a b =>
+    __eo_ite (__eo_eq (__eo_to_q b) zeroQ) zeroQ (__eo_qdiv (__eo_to_q a) (__eo_to_q b))
   | _ => none
 
 private theorem unary_eq {op : UserOp} {f : Term → Term} (h : unary op = some f) (a : Term) :
@@ -70,11 +111,6 @@ private structure Cache where
 
 private def typeOf (t : Term) : StateM Cache { T : Term // T = __eo_typeof t } :=
   fun c => let (T, types) := (CheckType.typeOfCached t).run c.types; (T, { c with types })
-
-/-- `2 ^ w` as CPC writes it. -/
-private abbrev pow2 (w : Term) : Term :=
-  __eo_ite (__eo_is_z w) (__eo_ite (__eo_is_neg w) (.Numeral 0) (__eo_pow (.Numeral 2) w))
-    (__eo_mk_apply (.UOp .int_pow2) w)
 
 /-- The signed value of a bit-vector value `v` of width `w`, as CPC writes it. -/
 private abbrev signed (v w : Term) : Term :=
@@ -166,6 +202,11 @@ private partial def eval (t : Term) : StateM Cache (Value t) := do
     | .Apply (.UOp2 .extract i j) a => do
       let ⟨x, hx⟩ ← eval a
       pure ⟨__eo_extract x j i, by rw [ht, __run_evaluate, hx]⟩
+    | .Apply (.Apply (.Apply (.UOp .ite) a) b) c => do
+      let ⟨x, hx⟩ ← eval a
+      let ⟨y, hy⟩ ← eval b
+      let ⟨z, hz⟩ ← eval c
+      pure ⟨__eo_ite x y z, by subst hx hy hz; rw [ht, __run_evaluate]⟩
     | .Apply (.Apply (.Apply (.UOp .str_substr) a) b) c => do
       let ⟨s, hs⟩ ← eval a
       let ⟨i, hi⟩ ← eval b
