@@ -1,91 +1,83 @@
 # cvc5: theory-event traces in main
 
-Three pull requests to cvc5, staged from the patches telos keeps for its
-differential testing of the theory engine (`docs/theory-engine-plan.md`,
-"Differential testing by events"; `scripts/fuzz/solve.py`;
-`test/theory-events/`). Once they are merged, the cvc5 that telos's traces are
-recorded with is a commit of cvc5 main, so telos can pin a single cvc5 commit,
-with no fork and no patches on top.
+The changes to cvc5 that telos's differential testing of the theory engine
+uses (`docs/theory-engine-plan.md`, "Differential testing by events";
+`scripts/fuzz/solve.py`; `test/theory-events/`). Once they are in cvc5 main,
+telos can pin a single cvc5 commit, with no fork and no patches on top.
 
-| PR | Patch in telos | Depends on | Changes cvc5's behaviour |
+## Status (2026-12-10)
+
+**Merged:** `-o theory-events` and `-o theory-events-ee`, as cvc5 #13308
+(`6fa7acce2b`, "Add theory events tracing for Telos"). It is the reference
+build's commit (`e3d9c1adc9`, `cvc5.toml`) with these changes from review:
+
+- a new event, `(conflict-clause k T id cl)`: the clause sent to the SAT
+  solver for a conflict, printed by `TheoryEngine::lemma` (the reference build
+  printed nothing there for conflicts). `scripts/fuzz/solve.py` reads only the
+  kinds in its `INPUTS` and `OUTPUTS`, so it skips these lines;
+- `(lemma …)` is printed after conflict processing (`--conflict-process`, off
+  by default) instead of before;
+- `Theory::assertFact` is inline again, with the tag's state cached in the
+  theory (`d_outputTheoryEvents`);
+- a second regression, `regress0/printer/theory-events-ee.smt2`.
+
+The branch `theoryEvents-1` of `ajreynol/cvc5` is deleted. The commit is
+still in `~/cvc5-pr-ajr`.
+
+**Not in main**, as patches on cvc5 main `99e5f3e066` (`git format-patch`,
+apply with `git am`, in this order or each on its own):
+
+| PR | Patch in telos | Changes cvc5's behaviour | Used by telos |
 |---|---|---|---|
-| 1. `-o theory-events`, `-o theory-events-ee` | `cvc5-theory-events.patch` (= branch `telos-tevents` of `ajreynol/cvc5`) | none | no: output only |
-| 2. `-o theory-events-ids` | `cvc5-theory-events-ids.patch` | PR 1 | no: output only |
-| 3. Order of `checkSplit` and `getExplanation` | `cvc5-deterministic-order.patch` | none | yes |
+| 1. `(decide …)` in `-o theory-events` | `cvc5-theory-events-decide.patch` | no: output only | for reading traces side by side: telos prints the same with `--trace-events` (`PropEngine`, `notifyDecision`); `solve.py` skips them. From commit `6858d49669` (`/local/ajreynol/cvc5-tevents-wt`) |
+| 2. `-o theory-events-ids` | `cvc5-theory-events-ids.patch` | no: output only | not yet |
+| 3. Order of `checkSplit` and `getExplanation` | `cvc5-deterministic-order.patch` | yes | not yet |
 
-Status: PR 1 is staged as branch `theoryEvents-1` of `ajreynol/cvc5`
-(`e3d9c1adc9`, one commit on cvc5 main `e77d6770c8`), and is the reference build
-of telos's cvc5 pin (`cvc5.toml`). PRs 2 and 3 apply to `e77d6770c8` but are
-not staged; telos's recorded traces use neither the `node-id` events nor the
-order of PR 3. None of them has been built or run against that commit yet.
+`cvc5-theory-events.patch` (on cvc5 `eb203989c3`) is superseded by #13308.
 
-Staging:
+Checked on `99e5f3e066` (unrestricted build), on the 53 benchmarks of
+`test/theory-events/`, against the fork's build (`6858d49669`):
+
+- With PRs 1 and 2, every trace is the same, decisions included, except for the
+  new `(conflict-clause …)` lines. The regressions of #13308 and PR 1's pass.
+- PR 3 changes 7 traces: the order of explanations in 3, and facts or the
+  datatypes search in 4 (`sat-dt-lemmas`, `sat-dt-lemmas-2`,
+  `sat-dtlia-needcheck`, `sat-dtlia-fresh-dependent`). cvc5's regressions and
+  its performance with PR 3 have not been run.
 
 ```bash
 git -C ~/cvc5-pr-ajr fetch cvcm main
-git -C ~/cvc5-pr-ajr switch -c theory-events cvcm/main
-git -C ~/cvc5-pr-ajr apply -3 <telos>/cvc5-theory-events.patch      # PR 1
-# build, run regress0/printer/theory-events.smt2, ./contrib/run-clang-format
-git -C ~/cvc5-pr-ajr switch -c theory-events-ids theory-events
-git -C ~/cvc5-pr-ajr apply <telos>/cvc5-theory-events-ids.patch       # PR 2
+git -C ~/cvc5-pr-ajr switch -c theory-events-decide cvcm/main
+git -C ~/cvc5-pr-ajr am <telos>/cvc5-theory-events-decide.patch      # PR 1
+git -C ~/cvc5-pr-ajr switch -c theory-events-ids cvcm/main
+git -C ~/cvc5-pr-ajr am <telos>/cvc5-theory-events-ids.patch         # PR 2
 git -C ~/cvc5-pr-ajr switch -c deterministic-order cvcm/main
-git -C ~/cvc5-pr-ajr apply <telos>/cvc5-deterministic-order.patch     # PR 3
+git -C ~/cvc5-pr-ajr am <telos>/cvc5-deterministic-order.patch       # PR 3
 ```
 
 ---
 
-## PR 1: Output tags for the events at the interface of the theory solvers
+## PR 1: SAT decisions in `-o theory-events`
 
-**Title:** Add output tags `theory-events` and `theory-events-ee`
+**Title:** Print SAT decisions with `-o theory-events`
 
 **Body:**
 
-> Adds two output tags that print the events at the boundary of the theory
-> solvers, one line each, as an s-expression whose first argument is the SAT
-> context level when the event happens.
->
-> `-o theory-events`:
->
-> - inputs to a theory: `(prereg k t)` (`TheoryEngine::preRegister`),
->   `(assert k T lit)` (`Theory::assertFact`), `(check k T effort)` (on entry to
->   `Theory::check`, before the early exit), `(pop k)` (a `ContextNotifyObj` on
->   the SAT context, printing the level after the pop);
-> - outputs of a theory: `(fact k T id lit exp)`
->   (`TheoryInferenceManager::processInternalFact`), `(lemma k T id lem)`,
->   `(conflict k T id conf)`, `(propagate k T lit)`, `(explain k lit exp)`
->   (`TheoryEngine::lemma`, `conflict`, `propagate`, `getExplanation`),
->   `(phase k lit pol)` (`OutputChannel::preferPhase`), `(model-unsound k T id)`
->   and `(refutation-unsound k T id)`.
->
-> `-o theory-events-ee`, with `--ee-mode=central`: the central equality engine's
-> notifications to the theories: `(ee-new-class k t)`, `(ee-merge k t1 t2)` and
-> `(ee-diseq k t1 t2 reason)`.
->
-> The purpose is differential testing: a reimplementation of cvc5's theory
-> engine, or a change to it, can be compared event by event with cvc5, which is
-> far more precise than comparing answers. It is how telos (a Lean port of
-> parts of cvc5) tests its theory engine against cvc5's.
->
-> When the tags are off, the cost is one `isOutputOn` check at each site, and
-> one `ContextNotifyObj`, created only when `theory-events` is on.
-> `Theory::assertFact` moves from `theory.h` to `theory.cpp` so that
-> `theory.h` does not include `base_options.h`.
->
-> Includes the regression `regress0/printer/theory-events.smt2`, which is also
-> the option's `example-file`.
+> Adds `(decide k sat lit)` and `(decide k theory lit)` to `-o theory-events`,
+> printed in MiniSat's `pickBranchLit`: a decision of the SAT solver, or one
+> requested by a theory or the decision engine. With them, a replay of the
+> trace can follow cvc5's decisions, not only the theories' events.
 
-**Files:** `src/options/base_options.toml`,
-`src/theory/{theory.h,theory.cpp,theory_engine.h,theory_engine.cpp,theory_inference_manager.cpp,output_channel.cpp,ee_manager_central.cpp}`,
+**Files:** `src/options/base_options.toml`, `src/prop/minisat/core/Solver.cc`,
 `test/regress/cli/CMakeLists.txt`,
-`test/regress/cli/regress0/printer/theory-events.smt2`.
+`test/regress/cli/regress0/printer/theory-events-decide.smt2`.
 
 **Points reviewers are likely to raise:**
 
-- *Is the format stable?* No, and it shouldn't be promised. Like
-  `-o post-asserts` or `-o lemmas`, it is for debugging and testing. Say so in
-  the option's `description`.
-- *Should it be a `Trace` rather than an output tag?* No: a `Trace` exists
-  only in debug builds, while telos records its traces with production builds.
+- *Cost when off?* One `isOutputOn` check per decision, much less often than
+  `assertFact`, whose check #13308 cached.
+- *Other SAT solvers?* Only MiniSat (`--sat-solver=minisat`) prints them; the
+  option's description says so.
 
 ---
 
@@ -109,8 +101,8 @@ git -C ~/cvc5-pr-ajr apply <telos>/cvc5-deterministic-order.patch     # PR 3
 `src/theory/theory_engine.cpp`.
 
 **Likely objection:** node ids are internal. That is the argument for keeping
-this tag apart from PR 1. If PR 2 is declined, telos keeps it as its only
-patch, applied to the pinned commit, and PR 1 still removes the fork.
+this tag apart from `-o theory-events`. If PR 2 is declined, telos keeps it as a
+patch on the pinned commit; it has no use for it yet.
 
 ---
 
@@ -150,8 +142,19 @@ patch, applied to the pinned commit, and PR 1 still removes the fork.
 
 ---
 
-## After merging: telos's cvc5 pin
+## Telos's cvc5 pin
 
-Telos pins cvc5 in `cvc5.toml` (README, "cvc5"). Its `[reference]` is the
-branch of PR 1. Once PR 1 is merged, `[reference]` becomes the merge commit of
-cvc5 main, and the fork is no longer needed.
+Telos pins cvc5 in `cvc5.toml` (README, "cvc5"). Its `[reference]` is still
+the deleted branch `theoryEvents-1` (`e3d9c1adc9`). With #13308 merged, both
+`commit` and `[reference]` can be one commit of cvc5 main, at or after
+`6fa7acce2b`; none of the PRs above is needed for that.
+
+Moving the pin means regenerating what `scripts/check/cvc5-pin.py` lists as
+stale, and `test/theory-events/*.cvc5`. Most of these traces were recorded with
+cvc5 `7ad5bafeb4`. Against the fork's build, and equally against main, telos
+differs on 8 of 52 (`dt-clash`, `dt-cycle`, `dt-tester`, `sat-dt-lemmas`,
+`sat-dt-lemmas-2`, `sat-dtlia-constant-fact`, `sat-dtlia-fresh-dependent`,
+`sat-dtlia-needcheck`), all with datatypes. In `dt-clash`, `dt-cycle` and
+`dt-tester`, cvc5 now asserts an equality to datatypes that the recorded trace
+does not have; the cause has not been looked into. (`ematch-cons-expand` also
+differs unless cvc5 is run with `--no-cbqi`, as it was recorded.)
