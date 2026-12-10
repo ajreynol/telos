@@ -17,7 +17,7 @@ namespace Telos.Solver.Minisat
 instance : TheoryProxy (StateM Solver) where
   theoryCheck _ := pure ()
   theoryPropagate := pure #[]
-  explainPropagation l := pure #[l]
+  explainPropagation l := pure (#[l], noId)
   enqueueTheoryLiteral _ := pure ()
   contextPush := pure ()
   contextPop := pure ()
@@ -25,7 +25,7 @@ instance : TheoryProxy (StateM Solver) where
   getNextDecisionRequest := pure (Lit.undef, false, false)
   isDecisionEngineDone := pure false
   theoryNeedCheck := pure false
-  notifySatClause _ := pure ()
+  notifySatClause _ _ := pure ()
   notifyRestart := pure ()
   notifyDecision _ _ := pure ()
 

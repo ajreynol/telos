@@ -25,8 +25,10 @@ depend on the CNF stream's variables), each with its justification:
 
 and the clauses the SAT solver learned, each a consequence of the clauses
 before it by unit propagation (reverse unit propagation, `rup`), as is the
-empty clause at the end. The functions here recompute what they check: the CNF
-stream and the SAT solver are not trusted.
+empty clause at the end; with hints (`Cert.hints`, LRAT-style), a consequence
+of the clauses its hint names (`checkHinted`). The functions here recompute
+what they check: the CNF stream and the SAT solver are not trusted, nor are
+the hints.
 
 `verification/TelosProofs/Solver/Prop/SatProof.lean`: a certificate that checks
 refutes the input formulas.
@@ -146,6 +148,10 @@ structure Cert where
   clauses : Array (Clause × Just)
   /-- The clauses it learned, in order. -/
   learned : Array Clause
+  /-- Empty, or for each learned clause and then the empty clause, the
+  clauses before it that it follows from by unit propagation (`checkHinted`),
+  as indices (the clauses of `clauses`, then the learned ones). -/
+  hints : Array (Array Nat) := #[]
   bvTerms : Array Node := #[]
   bvAtoms : Array Node := #[]
   deriving Inhabited
@@ -733,6 +739,17 @@ propagation, and so does the empty clause, from all of them. -/
 def checkLearned (db : Array Clause) (learned : List Clause) : Bool :=
   checkLearnedWith (Watcher.ofClauses db) db learned
 
+/-- `c` follows by unit propagation from the clauses of `db` that `hint` names. -/
+def rupIn (hint : Array Nat) (db : Array Clause) (c : Clause) : Bool :=
+  rup (hint.filterMap fun i => db[i]?) c
+
+/-- Each learned clause follows by unit propagation from the clauses before it
+that its hint names, and so does the empty clause, by the last hint. -/
+def checkHinted (db : Array Clause) : List Clause → List (Array Nat) → Bool
+  | [], [h] => rupIn h db #[]
+  | c :: cs, h :: hs => c.all isBool && rupIn h db c && checkHinted (db.push c) cs hs
+  | _, _ => false
+
 /-- The clauses of a formula, and an index of them by the addresses of their
 literals. -/
 private abbrev FormClauses (f : Node) :=
@@ -856,9 +873,11 @@ theorem Cert.checkClauses_eq (inputs : Array Node) (cert : Cert) :
 
 /-- **A certificate checks**: its clauses' justifications check, their literals
 are formulas, and the learned clauses and then the empty clause follow by unit
-propagation (`checkLearned`). -/
+propagation (`checkLearned`, or `checkHinted` by the hints). -/
 def Cert.check (inputs : Array Node) (cert : Cert) : Bool :=
-  cert.checkClauses inputs && checkLearned (cert.clauses.map (·.1)) cert.learned.toList
+  cert.checkClauses inputs &&
+    if cert.hints.isEmpty then checkLearned (cert.clauses.map (·.1)) cert.learned.toList
+    else checkHinted (cert.clauses.map (·.1)) cert.learned.toList cert.hints.toList
 
 /-- Why a certificate does not check (for diagnosis). -/
 def Cert.why (inputs : Array Node) (cert : Cert) : String := Id.run do

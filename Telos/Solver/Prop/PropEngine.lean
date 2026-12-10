@@ -142,6 +142,10 @@ structure PropState where
   certificate of a refutation. -/
   base : Array (Array Lit × BaseTag) := #[]
   learned : Array (Array Lit) := #[]
+  /-- The hint of each learned clause (`Minisat.TheoryProxy.notifySatClause`). -/
+  learnedHints : Array (Array Nat) := #[]
+  /-- The id of the clause that `explainLevelZero` gave each variable. -/
+  zeroExpl : Std.HashMap Nat Nat := {}
   /-- The decision engine (`JustificationStrategy`), unless the mode is
   internal. -/
   dec : Decision.State := {}
@@ -228,13 +232,15 @@ def flushOps : PropM Unit := do
     | .phase l => modifyThe Minisat.Solver (·.freezePolarity l)
     | .restartUnit l => Minisat.Solver.queueClause #[l] false
     | .clause lits removable tag =>
-      modifyThe PropState fun p => { p with base := p.base.push (lits, .cnf tag) }
+      let id ← modifyGetThe PropState fun p => (2 * p.base.size, { p with base := p.base.push (lits, .cnf tag) })
       modifyThe Minisat.Solver fun s =>
         if !s.ok then s else
         match Minisat.Solver.filterClause s lits with
         | none => s
         | some (out, _) =>
-          if s.busy then { s with lemmas := s.lemmas.push out, lemmasRemovable := s.lemmasRemovable.push removable }
+          if s.busy then
+            let s := s.modifyCert fun c => { c with lemmasId := c.lemmasId.push id }
+            { s with lemmas := s.lemmas.push out, lemmasRemovable := s.lemmasRemovable.push removable }
           else { s with ok := false }
 
 /-- Run an operation of the engine, then give the SAT solver what it asks. -/
@@ -399,8 +405,9 @@ instance : TheoryProxy PropM where
     let (exp, tag) ← onEngineF (satExplain n)
     let mut out := #[l]
     for e in (if exp.isEmpty then #[Node.mkTrue] else exp) do out := out.push (← satLit e).neg
-    modifyThe PropState fun p => { p with base := p.base.push (out, tag) }
-    return out
+    let clause := out
+    let id ← modifyGetThe PropState fun p => (2 * p.base.size, { p with base := p.base.push (clause, tag) })
+    return (clause, id)
   enqueueTheoryLiteral l := do
     let n ← satNode l
     onEngine (enqueueSat n)
@@ -446,7 +453,8 @@ instance : TheoryProxy PropM where
   theoryNeedCheck := onEngine do
     let s ← get
     return s.outputUsed || s.lemmasAdded || s.activatedSkDefs
-  notifySatClause c := modifyThe PropState fun p => { p with learned := p.learned.push c }
+  notifySatClause c hint := modifyThe PropState fun p =>
+    { p with learned := p.learned.push c, learnedHints := p.learnedHints.push hint }
   notifyRestart := pure ()
   notifyDecision l req := do
     -- (`--trace-events` only, as cvc5's patched `-o theory-events`: not an
@@ -471,8 +479,8 @@ def flushOpsTop : PropM Unit := do
     | .phase l => modifyThe Minisat.Solver (·.freezePolarity l)
     | .restartUnit l => Minisat.Solver.queueClause #[l] false
     | .clause lits removable tag =>
-      modifyThe PropState fun p => { p with base := p.base.push (lits, .cnf tag) }
-      let _ ← Minisat.Solver.addClause lits removable
+      let id ← modifyGetThe PropState fun p => (2 * p.base.size, { p with base := p.base.push (lits, .cnf tag) })
+      let _ ← Minisat.Solver.addClause lits removable id
 
 /-- Run an operation of the engine outside the search. -/
 def onEngineTop (x : EngineM α) : PropM α := do
@@ -541,7 +549,9 @@ def explainLevelZero : PropM Unit := do
       let (exp, tag) ← onEngine (satExplainQuiet n)
       let mut out := #[p]
       for e in (if exp.isEmpty then #[Node.mkTrue] else exp) do out := out.push (← satLit e).neg
-      modifyThe PropState fun q => { q with base := q.base.push (out, tag) }
+      let clause := out
+      modifyThe PropState fun q =>
+        { q with base := q.base.push (clause, tag), zeroExpl := q.zeroExpl.insert p.var (2 * q.base.size) }
 
 /-- A clause of a refutation before its certificate: its literals, the clauses
 it follows from by unit propagation instead (`derived`), and what justifies
@@ -659,31 +669,289 @@ def usedClauses (base learned : Array SatProof.Clause) (indexed ordered : Bool :
       for j in trace do used := used.set! j true
   return used
 
+/-- The certificate's clauses for the base clauses used: those of their
+justifications, and the clauses derived from them (`BaseClause.derived`),
+which come first among the learned ones; with the index of each base clause
+among them (in `clauses`, then in `derived`), if it has one, and the indices
+of the clauses that each derived one follows from. -/
+private structure CertClauses where
+  clauses : Array (SatProof.Clause × SatProof.Just) := #[]
+  derived : Array SatProof.Clause := #[]
+  index : Array (Option Nat) := #[]
+  derivedHints : Array (Array Nat) := #[]
+
+private def certClauses (base : Array BaseClause) (used : Array Bool) :
+    OptionT Uf.EE.PCM CertClauses := do
+  let mut clauses : Array (SatProof.Clause × SatProof.Just) := #[]
+  let mut derived : Array SatProof.Clause := #[]
+  let mut derivedHints : Array (Array Nat) := #[]
+  -- the index in `clauses`, or `k` for the derived clause `k`
+  let mut index : Array (Option (Bool × Nat)) := Array.replicate base.size none
+  for i in [0:base.size] do
+    if !used[i]! then continue
+    let some b := base[i]? | continue
+    match b.derived with
+    | some aux =>
+      let mut hint := #[]
+      for (d, j) in ← OptionT.lift aux do
+        if let some j := j then
+          hint := hint.push clauses.size
+          clauses := clauses.push (d, j)
+      index := index.set! i (some (false, derived.size))
+      derived := derived.push b.clause
+      derivedHints := derivedHints.push hint
+    | none =>
+      if let some j ← OptionT.lift b.just then
+        index := index.set! i (some (true, clauses.size))
+        clauses := clauses.push (b.clause, j)
+  let n := clauses.size
+  return { clauses, derived, derivedHints
+           index := index.map (·.map fun (inClauses, k) => if inClauses then k else n + k) }
+
+/-! ### Hints from the SAT solver
+
+A refutation with the hints of MiniSat's conflict analysis
+(`Minisat.Solver.analyze`): each learned clause with the clauses that it
+follows from by unit propagation, and a unit clause for each literal assigned
+at level 0 (LRAT-style), so that a hint names the units of the level-0
+literals it needs rather than their derivations. A reference in a hint (a
+*ref*): `4 * i` for the clause `i` of `base`, `4 * j + 1` for the learned
+clause `j`, `4 * z + 2` for the unit of the level-0 literal `z`
+(`Minisat.CertInfo.zeros`). Nothing here is trusted: the certificate's hints are
+checked (`SatProof.checkHinted`). -/
+
+/-- A step of a hinted refutation: a learned clause, or the unit of a level-0
+literal. -/
+private inductive Step where
+  | learned (j : Nat)
+  | zero (z : Nat)
+  deriving Inhabited
+
+private structure HintedTrim where
+  /-- The base clauses used. -/
+  usedBase : Array Bool
+  /-- The steps used, in order, with their hints. -/
+  steps : Array (Step × Array Nat)
+  /-- The hint of the empty clause. -/
+  final : Array Nat
+  zeros : Array Minisat.Zero
+
+/-- The ref of a clause id of MiniSat (`Minisat.noId`). -/
+@[inline] private def refOfId (x : Nat) : Option Nat :=
+  if x == Minisat.noId then none else if x % 2 == 0 then some (2 * x) else some (2 * x - 1)
+
+/-- The value of a literal under `val` (by variable: 0 none, 1 true, 2 false):
+0 none, 1 true, 2 false. -/
+@[inline] private def litValue (val : ByteArray) (l : Lit) : UInt8 :=
+  let b := val[l.var]!
+  if b == 0 then 0 else if (b == 1) != l.sign then 1 else 2
+
+@[inline] private def setTrue (val : ByteArray) (l : Lit) : ByteArray :=
+  val.set! l.var (if l.sign then 2 else 1)
+
+/-- Unit propagation from the negations of the literals of `c` through the
+clauses `hint`, in passes, as `SatProof.rup` does on their terms: whether it
+reaches a conflict. `val` comes back as it was. -/
+private def rupLits (val : ByteArray) (c : Array Lit) (hint : Array (Array Lit)) : Bool × ByteArray :=
+  Id.run do
+  let mut val := val
+  let mut set : Array Lit := #[]
+  let mut ok := true
+  for l in c do
+    let v := litValue val l
+    if v == 1 then ok := false; break
+    if v == 0 then
+      val := setTrue val l.neg
+      set := set.push l
+  let mut found := false
+  if ok then
+    let mut changed := true
+    while changed && !found do
+      changed := false
+      for d in hint do
+        let mut open_ := Lit.undef
+        let mut count := 0
+        for l in d do
+          if litValue val l != 2 then
+            count := count + 1
+            open_ := l
+            if count > 1 then break
+        if count == 0 then
+          found := true
+          break
+        if count == 1 && litValue val open_ == 0 then
+          val := setTrue val open_
+          set := set.push open_
+          changed := true
+  for l in set do val := val.set! l.var 0
+  return (found, val)
+
+/-- The hinted trimming: back from the empty clause through the hints, each
+step checked on the SAT solver's literals; none if a hint is missing or does
+not check. -/
+private def hintedTrim (p : PropState) : Option HintedTrim := Id.run do
+  let s := Minisat.Solver.noteZeros p.sat
+  let J := p.learned.size
+  if p.learnedHints.size != J || s.cert.finalConflict == Minisat.noId then return none
+  -- the level-0 literals, their reasons explained since resolved
+  let zs := s.cert.zeros.map fun z =>
+    if !z.lazy then z else
+      let r := s.vardata[z.lit.var]!.reason
+      let reason := if r != Minisat.CRef.lazy && r != Minisat.CRef.undef then s.clauseId r
+        else p.zeroExpl.getD z.lit.var Minisat.noId
+      { z with reason, lazy := false }
+  -- the level-0 literal of each variable, plus one (0 if none)
+  let zeroOf : Array Nat := zs.zipIdx.foldl (init := Array.replicate s.vardata.size 0)
+    fun a (z, k) => a.set! z.lit.var (k + 1)
+  let unitRef (k : Nat) : Option Nat :=
+    let z := zs[k]!
+    if z.unit != Minisat.noId then refOfId z.unit
+    else if z.reason != Minisat.noId then some (4 * k + 2) else none
+  let litsOf (r : Nat) : Array Lit := match r % 4 with
+    | 0 => (p.base[r / 4]?.map (·.1)).getD #[]
+    | 1 => p.learned[r / 4]?.getD #[]
+    | _ => #[(zs[r / 4]?.map (·.lit)).getD Lit.undef]
+  -- the steps in order: before the learned clause `j`, the units derived of
+  -- the level-0 literals noted after the learned clauses before it
+  let mut seq : Array Step := #[]
+  let mut zp := 0
+  for j in [0:J] do
+    while zp < zs.size && zs[zp]!.learned ≤ j do
+      if zs[zp]!.unit == Minisat.noId then seq := seq.push (.zero zp)
+      zp := zp + 1
+    seq := seq.push (.learned j)
+  while zp < zs.size do
+    if zs[zp]!.unit == Minisat.noId then seq := seq.push (.zero zp)
+    zp := zp + 1
+  let mut usedB := Array.replicate p.base.size false
+  let mut usedL := Array.replicate J false
+  let mut usedZ := Array.replicate zs.size false
+  -- (the units added to the current hint, by the step's number)
+  let mut stamp : Array Nat := Array.replicate zs.size 0
+  let mut val := ByteArray.mk (Array.replicate s.vardata.size 0)
+  -- the empty clause: the units of the conflict's literals, then the conflict
+  let some rF := refOfId s.cert.finalConflict | return none
+  let mut final := #[]
+  for l in litsOf rF do
+    let k := zeroOf[l.var]!
+    if k == 0 then return none
+    if stamp[k - 1]! == 1 then continue
+    stamp := stamp.set! (k - 1) 1
+    let some u := unitRef (k - 1) | return none
+    final := final.push u
+  final := final.push rF
+  let (ok, val') := rupLits val #[] (final.map litsOf)
+  val := val'
+  if !ok then return none
+  let mark (r : Nat) (usedB usedL usedZ : Array Bool) : Array Bool × Array Bool × Array Bool :=
+    match r % 4 with
+    | 0 => (usedB.set! (r / 4) true, usedL, usedZ)
+    | 1 => (usedB, usedL.set! (r / 4) true, usedZ)
+    | _ => (usedB, usedL, usedZ.set! (r / 4) true)
+  for r in final do (usedB, usedL, usedZ) := mark r usedB usedL usedZ
+  let mut steps : Array (Step × Array Nat) := #[]
+  for t in [0:seq.size] do
+    let step := seq[seq.size - 1 - t]!
+    let tag := t + 2
+    let used := match step with
+      | Step.learned j => usedL[j]!
+      | Step.zero z => usedZ[z]!
+    if !used then continue
+    let mut c : Array Lit := #[]
+    let mut refs : Array Nat := #[]
+    -- (the level-0 literals it can use: those noted before the learned
+    -- clause, or before the level-0 literal)
+    let mut isZero := false
+    let mut before := 0
+    match step with
+    | Step.learned j =>
+      let some rs := p.learnedHints[j]!.mapM refOfId | return none
+      c := p.learned[j]!
+      refs := rs
+      before := j
+    | Step.zero z =>
+      let some r := refOfId zs[z]!.reason | return none
+      -- (its reason, before it)
+      if r % 4 == 1 && r / 4 ≥ zs[z]!.learned then return none
+      c := #[zs[z]!.lit]
+      refs := #[r]
+      isZero := true
+      before := z
+    -- the units of the level-0 literals of the clauses of the hint
+    let mut hint := #[]
+    for r in refs do
+      for l in litsOf r do
+        let k := zeroOf[l.var]!
+        if k == 0 then continue
+        if isZero then
+          if k - 1 == before then continue
+          if k - 1 > before then return none
+        else if zs[k - 1]!.learned > before then continue
+        if stamp[k - 1]! == tag then continue
+        stamp := stamp.set! (k - 1) tag
+        let some u := unitRef (k - 1) | return none
+        hint := hint.push u
+    hint := hint ++ refs
+    let (ok, val') := rupLits val c (hint.map litsOf)
+    val := val'
+    if !ok then return none
+    for r in hint do (usedB, usedL, usedZ) := mark r usedB usedL usedZ
+    steps := steps.push (step, hint)
+  return some { usedBase := usedB, steps := steps.reverse, final, zeros := zs }
+
+/-- The certificate of a hinted trimming (`hintedTrim`). A clause it uses that
+has no certificate is left out, with its references: the check then fails,
+as another trimming would, since the refutation needs the clause. -/
+private def hintedCert (p : PropState) (base : Array BaseClause) (learned : Array SatProof.Clause)
+    (t : HintedTrim) : OptionT Uf.EE.PCM SatProof.Cert := do
+  -- (the literals of the level-0 units first, before the justifications)
+  let some units := t.steps.mapM (fun (step, _) => match step with
+      | Step.zero z => Cnf.getNode? p.eng.cnf t.zeros[z]!.lit
+      | Step.learned _ => some Node.mkTrue) | failure
+  let cc ← certClauses base t.usedBase
+  let n := cc.clauses.size
+  -- the index of each step, by learned clause and by level-0 literal
+  let mut ofL : Array (Option Nat) := Array.replicate learned.size none
+  let mut ofZ : Array (Option Nat) := Array.replicate t.zeros.size none
+  let mut ls := cc.derived
+  let mut hs := cc.derivedHints
+  for ((step, h), u) in t.steps.zip units do
+    hs := hs.push (h.filterMap fun r => match r % 4 with
+      | 0 => cc.index[r / 4]!
+      | 1 => ofL[r / 4]!
+      | _ => ofZ[r / 4]!)
+    match step with
+    | Step.learned j =>
+      ofL := ofL.set! j (some (n + ls.size))
+      ls := ls.push learned[j]!
+    | Step.zero z =>
+      ofZ := ofZ.set! z (some (n + ls.size))
+      ls := ls.push #[u]
+  let final := t.final.filterMap fun r => match r % 4 with
+    | 0 => cc.index[r / 4]!
+    | 1 => ofL[r / 4]!
+    | _ => ofZ[r / 4]!
+  return { clauses := cc.clauses, learned := ls, hints := hs.push final,
+           bvTerms := p.eng.bvInputs.terms, bvAtoms := p.eng.bvAtoms }
+
 /-- **The certificate of a refutation**: the clauses it uses, as literals of
 terms, with their justifications; those with none (lemmas with no proof) are
-left out, and the check fails if the refutation needs them. -/
+left out, and the check fails if the refutation needs them. Unordered, it
+uses the SAT solver's hints if they hold (`hintedTrim`). -/
 def buildCert (p : PropState) (indexed ordered : Bool := true) : Option SatProof.Cert :=
   (go.run' p.eng.pcache).run
 where
   go : OptionT Uf.EE.PCM SatProof.Cert := do
   let some base := baseClauses p | failure
   let some learned := p.learned.mapM fun c => c.mapM (Cnf.getNode? p.eng.cnf) | failure
+  if indexed && !ordered then
+    if let some t := hintedTrim p then
+      if let some cert ← OptionT.lift (hintedCert p base learned t).run then return cert
   let used := usedClauses (base.map (·.clause)) learned indexed ordered
-  let mut clauses : Array (SatProof.Clause × SatProof.Just) := #[]
-  -- the clauses that follow by unit propagation from the steps of their
-  -- explanations, which come first among the learned clauses
-  let mut derived : Array SatProof.Clause := #[]
-  for i in [0:base.size] do
-    if !used[i]! then continue
-    let some b := base[i]? | continue
-    match b.derived with
-    | some aux =>
-      for (d, j) in ← OptionT.lift aux do
-        if let some j := j then clauses := clauses.push (d, j)
-      derived := derived.push b.clause
-    | none => if let some j ← OptionT.lift b.just then clauses := clauses.push (b.clause, j)
+  let cc ← certClauses base used
   let learned := (learned.zipIdx.filter fun (_, i) => used[base.size + i]!).map (·.1)
-  return { clauses, learned := derived ++ learned, bvTerms := p.eng.bvInputs.terms, bvAtoms := p.eng.bvAtoms }
+  return { clauses := cc.clauses, learned := cc.derived ++ learned, bvTerms := p.eng.bvInputs.terms,
+           bvAtoms := p.eng.bvAtoms }
 
 /-- The clauses that `buildCert` leaves out for want of a certificate, with the
 label of their source (the theory and inference of the lemma or conflict):

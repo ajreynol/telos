@@ -936,6 +936,34 @@ theorem checkLearned_sound {N : SmtModel} (hN : model_wf N) (L : List Clause) (d
     (hdb : ∀ d ∈ db.toList, SatIn N d) (h : checkLearned db L = true) : False :=
   checkLearnedWith_sound hN L (Watcher.ofClauses db) db hdb h
 
+theorem rupIn_sound {N : SmtModel} (hN : model_wf N) {hint : Array Nat}
+    {db : Array Clause} (hdb : ∀ d ∈ db.toList, SatIn N d)
+    {c : Clause} (hc : c.all isBool = true) (h : rupIn hint db c = true) : SatIn N c := by
+  refine rup_sound hN (fun d hd => hdb d (Array.mem_toList_iff.2 ?_)) hc h
+  obtain ⟨_, _, hi⟩ := Array.mem_filterMap.1 (Array.mem_toList_iff.1 hd)
+  exact Array.mem_of_getElem? hi
+
+/-- The learned clauses follow by their hints, and then the empty clause:
+impossible if the clauses are true. -/
+theorem checkHinted_sound {N : SmtModel} (hN : model_wf N) :
+    ∀ (L : List Clause) (H : List (Array Nat)) (db : Array Clause), (∀ d ∈ db.toList, SatIn N d) →
+      checkHinted db L H = true → False
+  | [], [], _, _, h => by simp [checkHinted] at h
+  | [], [_], db, hdb, h => by
+    simp only [checkHinted] at h
+    obtain ⟨l, hl, -⟩ := rupIn_sound hN hdb (by simp) h
+    simp at hl
+  | [], _ :: _ :: _, _, _, h => by simp [checkHinted] at h
+  | _ :: _, [], _, _, h => by simp [checkHinted] at h
+  | c :: L, _ :: H, db, hdb, h => by
+    simp only [checkHinted, Bool.and_eq_true] at h
+    have hc := rupIn_sound hN hdb h.1.1 h.1.2
+    refine checkHinted_sound hN L H (db.push c) ?_ h.2
+    intro d hd
+    rcases (by simpa using hd : d ∈ db ∨ d = c) with hd | hd
+    · exact hdb d (Array.mem_toList_iff.2 hd)
+    · subst hd; exact hc
+
 /-- **A certificate that checks refutes its inputs**: no well-formed model
 makes them all true. -/
 theorem Cert.check_sound {inputs : Array Node} {cert : Cert} (h : cert.check inputs = true) :
@@ -943,13 +971,16 @@ theorem Cert.check_sound {inputs : Array Node} {cert : Cert} (h : cert.check inp
   intro N hN hin
   rw [Cert.check, Cert.checkClauses_eq] at h
   simp only [Bool.and_eq_true] at h
-  refine checkLearned_sound hN _ _ ?_ h.2
-  intro d hd
-  rw [Array.toList_map] at hd
-  obtain ⟨⟨c, j⟩, hm, rfl⟩ := List.mem_map.1 hd
-  have := (Array.all_eq_true_iff_forall_mem.1 h.1) (c, j) (Array.mem_toList_iff.1 hm)
-  simp only [Bool.and_eq_true] at this
-  exact just_sat hN hin this.2
+  have hdb : ∀ d ∈ (cert.clauses.map (·.1)).toList, SatIn N d := by
+    intro d hd
+    rw [Array.toList_map] at hd
+    obtain ⟨⟨c, j⟩, hm, rfl⟩ := List.mem_map.1 hd
+    have := (Array.all_eq_true_iff_forall_mem.1 h.1) (c, j) (Array.mem_toList_iff.1 hm)
+    simp only [Bool.and_eq_true] at this
+    exact just_sat hN hin this.2
+  split at h
+  · exact checkLearned_sound hN _ _ hdb h.2
+  · exact checkHinted_sound hN _ _ _ hdb h.2
 
 end SatProof
 

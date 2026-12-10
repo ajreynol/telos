@@ -16,7 +16,11 @@ one assertion level; MiniSat's simplifications off, as with proofs):
   `litRedundant`), VSIDS (`activity`, the heap), phase saving, Luby restarts,
   and the reduction of learned clauses (`reduceDB`);
 - decisions asked of the theories and the decision engine first
-  (`pickBranchLit`, `getNextDecisionRequest`).
+  (`pickBranchLit`, `getNextDecisionRequest`);
+- (telos's own) for the certificate of a refutation, each learned clause's
+  hint, the ids of the clauses that conflict analysis resolved and
+  minimization used (`analyze`), and the literals assigned at level 0 with
+  their reasons (`zeros`), which the hints leave out.
 
 The solver is generic in its host's monad `m`: it reaches its state through
 `MonadStateOf Solver m`, and the theories through `TheoryProxy m`, cvc5's
@@ -40,6 +44,11 @@ abbrev CRef := Nat
 -- store reaches that size)
 def CRef.undef : CRef := 4294967294
 def CRef.lazy : CRef := 4294967295
+
+/-- The id of a clause for the certificate of a refutation: `2 * i` for the
+host's clause `i` (in the order the host gives them), `2 * j + 1` for the
+learned clause `j` (in the order of `notifySatClause`), or `noId`. -/
+def noId : Nat := 4294967294
 
 structure Clause where
   lits : Array Lit
@@ -75,8 +84,9 @@ class TheoryProxy (m : Type → Type) where
   theoryCheck : Effort → m Unit
   /-- The literals the theories propagate. -/
   theoryPropagate : m (Array Lit)
-  /-- The explanation of a propagated literal `l`: a clause with `l` first. -/
-  explainPropagation : Lit → m (Array Lit)
+  /-- The explanation of a propagated literal `l`: a clause with `l` first,
+  and its id (`noId`). -/
+  explainPropagation : Lit → m (Array Lit × Nat)
   /-- A theory literal was assigned. -/
   enqueueTheoryLiteral : Lit → m Unit
   /-- The SAT context: a new decision level, and leaving one. -/
@@ -91,11 +101,48 @@ class TheoryProxy (m : Type → Type) where
   isDecisionEngineDone : m Bool
   /-- The theories need another check (`theoryNeedCheck`). -/
   theoryNeedCheck : m Bool
-  notifySatClause : Array Lit → m Unit
+  /-- A learned clause, with its hint: the ids of the clauses that it follows
+  from by unit propagation, in order, except the units of the literals
+  assigned at level 0 (`CertInfo.zeros`). -/
+  notifySatClause : Array Lit → Array Nat → m Unit
   notifyRestart : m Unit
   /-- A decision: the literal, and whether it is a request (of the theories or
   of the decision engine) rather than MiniSat's own (for tracing). -/
   notifyDecision : Lit → Bool → m Unit
+
+/-- A literal assigned at level 0, for the certificate of a refutation. -/
+structure Zero where
+  lit : Lit
+  /-- The number of learned clauses when it was noted (`nLearned`). -/
+  learned : Nat
+  /-- The id of a unit clause of `lit`, or `noId`. -/
+  unit : Nat := noId
+  /-- The id of the clause that propagated it, or `noId`. -/
+  reason : Nat := noId
+  /-- Its reason is a theory's, not explained when it was noted. -/
+  lazy : Bool := false
+  deriving Inhabited
+
+/-- What the certificate of a refutation needs of the solver (telos's own),
+apart from it: each update of the solver rebuilds all its fields. -/
+structure CertInfo where
+  /-- The id of each lemma of `Solver.lemmas`. -/
+  lemmasId : Array Nat := #[]
+  /-- The id of each clause, by `CRef` (apart from the clauses, which
+  propagation rebuilds). -/
+  clauseIds : Array Nat := #[]
+  /-- For each variable assigned at level 0 by a unit clause, its id (or
+  `noId`, or out of range). -/
+  unitIds : Array Nat := #[]
+  /-- The level-0 literals, in trail order, noted up to `zerosDone`. -/
+  zeros : Array Zero := #[]
+  zerosDone : Nat := 0
+  nLearned : Nat := 0
+  /-- The id of the clause in conflict at level 0, or `noId`. -/
+  finalConflict : Nat := noId
+  /-- The id of the lemma of a conflict `CRef.lazy`. -/
+  lazyConflict : Nat := noId
+  deriving Inhabited
 
 structure Solver where
   /-- Keep level-0 false literals in clauses (proofs on). -/
@@ -134,6 +181,7 @@ structure Solver where
   learntsizeAdjustCnt : Int := 0
   lemmas : Array (Array Lit) := #[]
   lemmasRemovable : Array Bool := #[]
+  cert : CertInfo := {}
   recheck : Bool := false
   theoryConflict : Bool := false
   /-- A theory check ran out of resources during propagation. -/
@@ -168,6 +216,28 @@ variable {m : Type → Type} [Monad m] [MonadStateOf Solver m] [TheoryProxy m]
 @[inline] def upd (f : Solver → Solver) : m Unit := modifyThe Solver f
 
 @[inline] def st : m Solver := getThe Solver
+
+/-- Update the certificate's part of the solver. -/
+@[inline] def modifyCert (s : Solver) (f : CertInfo → CertInfo) : Solver :=
+  let c := s.cert
+  let s := { s with cert := {} }
+  { s with cert := f c }
+
+@[inline] def setOk (s : Solver) (ok : Bool) : Solver := { s with ok }
+
+/-- The id of a clause. -/
+@[inline] def clauseId (s : Solver) (cr : CRef) : Nat := s.cert.clauseIds.getD cr noId
+
+/-- The unit id of a variable. -/
+@[inline] def unitId (s : Solver) (v : Var) : Nat := s.cert.unitIds.getD v noId
+
+/-- Set the unit id of a variable (rare: `unitIds` grows when it is set). -/
+def setUnitId (s : Solver) (v : Var) (id : Nat) : Solver :=
+  s.modifyCert fun c =>
+    let u := c.unitIds
+    let c := { c with unitIds := #[] }
+    let u := if v < u.size then u else u ++ Array.replicate (max (v + 1) (2 * u.size) - u.size) noId
+    { c with unitIds := u.set! v id }
 
 def nVars (s : Solver) : Nat := s.vardata.size
 
@@ -252,11 +322,13 @@ def attachClause (s : Solver) (cr : CRef) : Solver :=
   if c.removable then { s with watches := w, learntsLiterals := s.learntsLiterals + c.lits.size }
   else { s with watches := w, clausesLiterals := s.clausesLiterals + c.lits.size }
 
-/-- Allocate a clause. -/
-def alloc (s : Solver) (lits : Array Lit) (removable : Bool) : CRef × Solver :=
+/-- Allocate a clause, with its id. -/
+def alloc (s : Solver) (lits : Array Lit) (removable : Bool) (id : Nat := noId) : CRef × Solver :=
   let cs := s.clauses
+  let cr := cs.size
   let s := { s with clauses := #[] }
-  (cs.size, { s with clauses := cs.push { lits, removable } })
+  let s := { s with clauses := cs.push { lits, removable } }
+  (cr, s.modifyCert fun c => { c with clauseIds := c.clauseIds.push id })
 
 /-- `isPropagatedBy`, for `locked`. -/
 def locked (s : Solver) (cr : CRef) : Bool :=
@@ -407,8 +479,10 @@ def claBumpActivity (s : Solver) (cr : CRef) : Solver := Id.run do
     s := { s with claInc := s.claInc * claScale }
   return { s with clauses := cs }
 
-/-- `abstractLevel`. -/
-def abstractLevel (s : Solver) (v : Var) : Nat := 1 <<< ((s.level v).toNat % 32)
+/-- `abstractLevel`. (A shift of a `Nat` goes through GMP; one of a `UInt32`
+does not.) -/
+def abstractLevel (s : Solver) (v : Var) : Nat :=
+  ((1 : UInt32) <<< ((s.level v).toNat % 32).toUInt32).toNat
 
 /-- `reason`: the reason of `x`, explaining a theory propagation (a lazy
 reason) as a clause, which is added. -/
@@ -417,7 +491,7 @@ def reason (x : Var) : m CRef := do
   let r := s.vardata[x]!.reason
   if r != CRef.lazy then return r
   let l := Lit.mk x (s.valueVar x != .tt)
-  let expl ← TheoryProxy.explainPropagation l
+  let (expl, id) ← TheoryProxy.explainPropagation l
   modifyGetThe Solver fun s => Id.run do
     let expl := sort (lemmaLt s) expl
     -- drop duplicates and level-0 literals, after the first
@@ -434,7 +508,7 @@ def reason (x : Var) : m CRef := do
       out := out.push e
       prev := e
     if out.size == 1 then out := out.push (Lit.mk 0 true)
-    let (cr, s) := alloc s out true
+    let (cr, s) := alloc s out true id
     let vd := s.vardata
     let s := { s with vardata := #[] }
     let s := { s with vardata := vd.modify x fun d => { d with reason := cr },
@@ -464,6 +538,16 @@ def finalizeExplain (c : Array Lit) : m Unit := do
   if !(← st).needProof then return
   let mut seen : Std.HashSet Var := {}
   for q in c do seen ← explainLitPf q.neg seen
+
+-- (the keys of the minimization hint: a trail index times this, plus an id,
+-- below it, as `noId` is. Below `2 ^ 32`, so that it compiles to a scalar: a
+-- larger literal is parsed from a string each time it is evaluated, even as a
+-- definition, which is inlined.)
+private def keyBase : Nat := 4294967295
+
+/-- The key of the reason of a literal of minimization: by its trail index. -/
+@[inline] private def hintKey (s : Solver) (q : Lit) : Nat :=
+  (s.trailIndex q.var).toNat * keyBase + s.clauseId s.vardata[q.var]!.reason
 
 /-- `litRedundant`. -/
 partial def litRedundant (p : Lit) (abstractLevels : Nat) : m Bool := do
@@ -496,16 +580,20 @@ partial def litRedundant (p : Lit) (abstractLevels : Nat) : m Bool := do
   loop
 
 /-- `analyze`: the learned clause of the conflict `confl` (its asserting
-literal first, a literal of the next highest level second), and the level to
-backtrack to. -/
-def analyze (confl : CRef) : m (Array Lit × Nat) := do
+literal first, a literal of the next highest level second), the level to
+backtrack to, and its hint (`notifySatClause`): the reasons that minimization
+uses, then those of the resolved literals, in trail order, then the conflict. -/
+def analyze (confl : CRef) : m (Array Lit × Nat × Array Nat) := do
   let mut pathC := 0
   let mut p := Lit.undef
   let mut out : Array Lit := #[Lit.undef]
   let mut index : Int := (← st).trail.size - 1
   let mut confl := confl
+  -- the ids of the clauses resolved, the conflict first
+  let mut used : Array Nat := #[]
   repeat
     let c := (← st).clauses[confl]!
+    used := used.push ((← st).clauseId confl)
     if c.removable then upd fun s => claBumpActivity s confl
     let start := if p == Lit.undef then 0 else 1
     let (pc, o, found) ← modifyGetThe Solver fun s =>
@@ -532,6 +620,8 @@ def analyze (confl : CRef) : m (Array Lit × Nat) := do
   for i in [1:out.size] do absLevel := absLevel ||| abstractLevel s out[i]!.var
   let mut j := 1
   let mut out' := out
+  -- (the literals removed)
+  let mut removed : Array Lit := #[]
   for i in [1:out.size] do
     let l := out[i]!
     let r ← reason l.var
@@ -541,6 +631,7 @@ def analyze (confl : CRef) : m (Array Lit × Nat) := do
     else if !(← litRedundant l absLevel) then
       out' := out'.set! j l
       j := j + 1
+    else removed := removed.push l
   let mut learnt := out'.take j
   -- the backtrack level
   let s ← st
@@ -556,7 +647,15 @@ def analyze (confl : CRef) : m (Array Lit × Nat) := do
     let mut sn := s.seen
     for l in s.analyzeToclear do sn := sn.set! l.var false
     return { s with seen := sn }
-  return (learnt, bt)
+  -- the hint: the reasons of the literals that minimization removed and of
+  -- those it explored when it succeeded (after `out` in `analyzeToclear`), in
+  -- trail order, then those of the resolved literals, then the conflict
+  let s ← st
+  let mut keys : Array Nat := removed.map (hintKey s)
+  for k in [out.size:s.analyzeToclear.size] do keys := keys.push (hintKey s s.analyzeToclear[k]!)
+  let mut hint := (keys.qsort (· < ·)).map (· % keyBase)
+  for k in [1:used.size] do hint := hint.push used[used.size - k]!
+  return (learnt, bt, hint.push used[0]!)
 
 private structure WatchScan where
   lit : Lit
@@ -712,6 +811,8 @@ def updateLemmas : m CRef := do
       if lemma.size == 0 then
         conflict := CRef.lazy
         backtrackLevel := 0
+        let id := s.cert.lemmasId[i]!
+        upd (·.modifyCert fun c => { c with lazyConflict := id })
       else if lemma.size == 1 || s.value lemma[1]! == .ff then
         let cur : Nat := if lemma.size == 1 then 0 else (s.level lemma[1]!.var).toNat
         if s.value lemma[0]! != .tt || s.level lemma[0]!.var > cur then
@@ -724,13 +825,15 @@ def updateLemmas : m CRef := do
   let backtrackIndex := (← st).trail.size
   let lemmas := (← st).lemmas
   let removables := (← st).lemmasRemovable
+  let ids := (← st).cert.lemmasId
   for j in [0:lemmas.size] do
     let lemma := lemmas[j]!
     let removable := removables[j]!
+    let id := ids[j]!
     let mut lemmaRef := CRef.undef
     if lemma.size > 1 then
       let cr ← modifyGetThe Solver fun s =>
-        let (cr, s) := alloc s lemma removable
+        let (cr, s) := alloc s lemma removable id
         let s := if removable then { s with clausesRemovable := s.clausesRemovable.push cr }
           else { s with clausesPersistent := s.clausesPersistent.push cr }
         (cr, attachClause s cr)
@@ -741,9 +844,13 @@ def updateLemmas : m CRef := do
           (s.value lemma[1]! == .ff && s.trailIndex lemma[1]!.var < backtrackIndex) then
         if s.value lemma[0]! == .ff then
           conflict := if lemma.size > 1 then lemmaRef else CRef.lazy
+          if lemma.size == 1 then upd (·.modifyCert fun c => { c with lazyConflict := id })
         else
+          if lemma.size == 1 then upd (·.setUnitId lemma[0]!.var id)
           uncheckedEnqueue lemma[0]! lemmaRef
-  upd fun s => { s with lemmas := #[], lemmasRemovable := #[],
+  upd fun s =>
+    let s := s.modifyCert fun c => { c with lemmasId := #[] }
+    { s with lemmas := #[], lemmasRemovable := #[],
                         theoryConflict := s.theoryConflict || conflict != CRef.undef }
   return conflict
 
@@ -773,14 +880,17 @@ def filterClause (s : Solver) (ps : Array Lit) : Option (Array Lit × Nat) := Id
     p := q
   return some (out, falseCount)
 
-/-- `addClause_` while MiniSat is busy: the clause is queued as a lemma. -/
-def queueClause (ps : Array Lit) (removable : Bool) : m Unit := do
+/-- `addClause_` while MiniSat is busy: the clause is queued as a lemma, with
+its id. -/
+def queueClause (ps : Array Lit) (removable : Bool) (id : Nat := noId) : m Unit := do
   let s ← st
   if !s.ok then return
   match filterClause s ps with
   | none => pure ()
   | some (out, _) =>
-    upd fun s => { s with lemmas := s.lemmas.push out, lemmasRemovable := s.lemmasRemovable.push removable }
+    upd fun s =>
+      let s := s.modifyCert fun c => { c with lemmasId := c.lemmasId.push id }
+      { s with lemmas := s.lemmas.push out, lemmasRemovable := s.lemmasRemovable.push removable }
 
 /-- `propagateTheory`: assign the theories' propagations; a false one is
 explained, and its explanation added as a clause. -/
@@ -790,8 +900,8 @@ def propagateTheory : m Unit := do
     let s ← st
     if s.value p == .undef then uncheckedEnqueue p CRef.lazy
     else if s.value p == .ff then
-      let expl ← TheoryProxy.explainPropagation p
-      queueClause expl true
+      let (expl, id) ← TheoryProxy.explainPropagation p
+      queueClause expl true id
 
 /-- The body of `propagate`. -/
 def propagateCore (type : CheckType) : m CRef := do
@@ -835,22 +945,57 @@ def propagate (type : CheckType) : m CRef := do
   upd fun s => { s with busy := wasBusy }
   return result
 
+/-- Note the clause in conflict at level 0, for the certificate. -/
+def noteConflict (confl : CRef) : m Unit :=
+  upd fun s =>
+    let id := if confl == CRef.lazy then s.cert.lazyConflict else s.clauseId confl
+    s.modifyCert fun c => { c with finalConflict := id }
+
+/-- Give a learned clause and its hint to the host; its id. -/
+def notifyLearned (c : Array Lit) (hint : Array Nat) : m Nat := do
+  TheoryProxy.notifySatClause c hint
+  modifyGetThe Solver fun s =>
+    (2 * s.cert.nLearned + 1, s.modifyCert fun c => { c with nLearned := c.nLearned + 1 })
+
+/-- Note the literals assigned at level 0 since the last time (`zeros`), with
+their reasons, which `simplify` can remove. -/
+def noteZeros (s : Solver) : Solver := Id.run do
+  let top := if s.trailLim.isEmpty then s.trail.size else s.trailLim[0]!
+  if s.cert.zerosDone ≥ top then return s
+  let c := s.cert
+  let s := { s with cert := {} }
+  let mut zs := c.zeros
+  let c := { c with zeros := #[] }
+  for k in [c.zerosDone:top] do
+    let l := s.trail[k]!
+    let r := s.vardata[l.var]!.reason
+    let reason := if r == CRef.undef || r == CRef.lazy then noId else c.clauseIds.getD r noId
+    zs := zs.push { lit := l, learned := c.nLearned, unit := c.unitIds.getD l.var noId, reason,
+                    lazy := r == CRef.lazy }
+  return { s with cert := { c with zeros := zs, zerosDone := top } }
+
 /-- `addClause_`: while busy, the clause is queued as a lemma. Otherwise, at
 level 0, it is added, and a unit propagated. Returns false if the clauses are
-then unsatisfiable. -/
-def addClause (ps : Array Lit) (removable : Bool) : m Bool := do
+then unsatisfiable. `id` is its id for the certificate. -/
+def addClause (ps : Array Lit) (removable : Bool) (id : Nat := noId) : m Bool := do
   let s ← st
   if !s.ok then return false
   if s.busy then
-    queueClause ps removable
+    queueClause ps removable id
     return true
-  let some (out, falseCount) := filterClause s ps | return true
+  let some (out, falseCount) := filterClause s ps
+    | -- (a unit true at level 0 is the unit of its variable, if it has none)
+      if h : ps.size = 1 then
+        let v := ps[0].var
+        if s.unitId v == noId && s.value ps[0] == .tt then
+          upd (·.setUnitId v id)
+      return true
   let mut out := out
   if out.size == falseCount then
     if s.needProof then
       if falseCount == 1 then
         finalizeExplain out
-        upd fun s => { s with ok := false }
+        upd fun s => (s.modifyCert fun c => { c with finalConflict := id }).setOk false
         return false
     else
       upd fun s => { s with ok := false }
@@ -860,18 +1005,20 @@ def addClause (ps : Array Lit) (removable : Bool) : m Bool := do
     let sorted := sort (lemmaLt s) out
     out := sorted
     let r ← modifyGetThe Solver fun s =>
-      let (cr, s) := alloc s sorted false
+      let (cr, s) := alloc s sorted false id
       (cr, attachClause { s with clausesPersistent := s.clausesPersistent.push cr } cr)
     cr := r
     if s.needProof && out.size == falseCount then
       finalizeExplain out
-      upd fun s => { s with ok := false }
+      upd fun s => (s.modifyCert fun c => { c with finalConflict := id }).setOk false
       return false
   if out.size == falseCount + 1 && (← st).valueVar out[0]!.var == .undef then
+    if out.size == 1 then upd (·.setUnitId out[0]!.var id)
     uncheckedEnqueue out[0]! cr
-    if out.size == 1 then TheoryProxy.notifySatClause #[out[0]!]
+    if out.size == 1 then let _ ← notifyLearned #[out[0]!] #[id]
     let confl ← propagate .withoutTheory
     let ok := confl == CRef.undef
+    if !ok then noteConflict confl
     if !ok && confl != CRef.lazy then finalizeExplain (← st).clauses[confl]!.lits
     upd fun s => { s with ok }
     return ok
@@ -963,9 +1110,12 @@ others: MiniSat keeps them when it is incremental, which cvc5's is not, so
 they are removed too). -/
 def simplify : m Bool := do
   if !(← st).ok then return false
-  if (← propagate .withoutTheory) != CRef.undef then
+  let confl ← propagate .withoutTheory
+  if confl != CRef.undef then
+    noteConflict confl
     upd fun s => { s with ok := false }
     return false
+  upd noteZeros
   let s ← st
   if s.trail.size == s.simpDBAssigns || s.simpDBProps > 0 then return true
   upd fun s => Id.run do
@@ -1002,19 +1152,19 @@ partial def search (nofConflicts : Nat) : m Result := do
       upd fun s => { s with conflicts := s.conflicts + 1 }
       conflictC := conflictC + 1
       if (← st).decisionLevel == 0 then
+        noteConflict confl
         if confl != CRef.lazy then finalizeExplain (← st).clauses[confl]!.lits
         return .unsat
-      let confl ← if confl == CRef.lazy then pure confl else pure confl
-      let (learnt, bt) ← analyze confl
+      let (learnt, bt, hint) ← analyze confl
       cancelUntil bt
+      let id ← notifyLearned learnt hint
       if learnt.size == 1 then
+        upd (·.setUnitId learnt[0]!.var id)
         uncheckedEnqueue learnt[0]!
-        TheoryProxy.notifySatClause learnt
       else
         let cr ← modifyGetThe Solver fun s =>
-          let (cr, s) := alloc s learnt true
+          let (cr, s) := alloc s learnt true id
           (cr, s)
-        TheoryProxy.notifySatClause learnt
         upd fun s => claBumpActivity (attachClause { s with clausesRemovable := s.clausesRemovable.push cr } cr) cr
         uncheckedEnqueue learnt[0]! cr
       upd fun s => { s with varInc := s.varInc * (1 / s.varDecay),
