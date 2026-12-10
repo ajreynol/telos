@@ -114,7 +114,7 @@ def seqEval (n : Node) : Option (Rw n) :=
       isUnits c && (n.getChildren[1]?.map isUnits).getD false
     | _ => false
   if !units then none else
-  match Node.ofEo [] (Eo.__seq_eval n.toEo) with
+  match Node.ofEo [] (NativeStrings.__seq_eval n.toEo) with
   | some v => if v == n then none else checkBy .seq_eval_op n v
   | none => none
 
@@ -1337,7 +1337,7 @@ result is computed by CPC's own `$str_re_consume`. -/
 def inReConsume (n : Node) : Option (Rw n) :=
   match n.getChildren with
   | #[x, r] => do
-    let b ← Node.ofEo n.vars (Eo.__str_re_consume x.toEo r.toEo)
+    let b ← Node.ofEo n.vars (NativeStrings.__str_re_consume x.toEo r.toEo)
     if b == n then none
     checkBy .str_in_re_consume n b
   | _ => none
@@ -1445,7 +1445,7 @@ def rewriteMembership (n : Node) : Option (Rw n) :=
           -- `(str.in_re (str.++ x₁ … xₙ) (re.* body))` is the conjunction of
           -- the `(str.in_re xᵢ (re.* body))` (`str-in-re-concat-star-char`;
           -- the length by CPC's own `$str_fixed_len_re`)
-          if x.getKind == .STRING_CONCAT && Eo.__str_fixed_len_re body.toEo == .Numeral 1 then
+          if x.getKind == .STRING_CONCAT && NativeStrings.__str_fixed_len_re body.toEo == .Numeral 1 then
             some (checkBy .str_in_re_concat_star_char n
               (mkNode .AND (x.getChildren.map fun c => mkNode .STRING_IN_REGEXP #[c, r])))
           else if allchar body then some (byRule "re-in-sigma-star" n)

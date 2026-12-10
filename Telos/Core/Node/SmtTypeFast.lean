@@ -1,4 +1,5 @@
-import Telos.Core.Node.Key
+import Telos.Core.Node.Shared
+import Telos.Core.Node.ConstId
 import Telos.Core.Node.ToEo
 import Telos.Core.Node.KindTy
 import Telos.Core.Node.TermTyDefs
@@ -161,7 +162,6 @@ theorem termTy_ra (op : UserOp) (f : SmtType → SmtType → SmtType)
     ∀ xs : List Term, termTy (eoRightAssocNil op nil xs) = (xs.map termTy).foldr f (termTy nil)
   | [] => rfl
   | x :: xs => by simp only [eoRightAssocNil, hop, termTy_ra op f hop nil xs, List.map, List.foldr]
-
 
 theorem typeof_none : __smtx_typeof SmtTerm.None = .None := by
   rw [__smtx_typeof.eq_def]
@@ -348,7 +348,6 @@ theorem termTy_boolean (b : native_Bool) : termTy (Term.Boolean b) = .Bool := by
   unfold termTy; rw [show __eo_to_smt (Term.Boolean b) = SmtTerm.Boolean b from rfl, __smtx_typeof.eq_def]
 
 -- (each operator's rule on terms: `termTyG_*`, in `Telos/Core/Node/OpTermTy.lean`)
-
 
 theorem nullTy_sound (op : UserOp) (r : SmtType) (h : nullTy op = some r) :
     termTy (Term.UOp op) = r := by
@@ -2824,7 +2823,8 @@ decreasing_by
 
 private abbrev EoOf (n : Node) := { t : Term // t = n.toEo }
 private abbrev EoListOf (ns : List Node) := { ts : List Term // ts = ns.map Node.toEo }
-private abbrev EoM := StateM (Std.HashMap Key ((n : Node) × EoOf n))
+/-- Keyed by `Node.addr`, the node kept: a structural key compares copies as trees. -/
+private abbrev EoM := StateM (Std.HashMap USize ((n : Node) × EoOf n))
 
 private instance (n : Node) : Inhabited (EoOf n) := ⟨⟨n.toEo, rfl⟩⟩
 private instance (ns : List Node) : Inhabited (EoListOf ns) := ⟨⟨ns.map Node.toEo, rfl⟩⟩
@@ -2832,7 +2832,7 @@ private instance (ns : List Node) : Inhabited (EoListOf ns) := ⟨⟨ns.map Node
 mutual
 
 private partial def toEoM (n : Node) : EoM (EoOf n) := do
-  if let some ⟨n', t⟩ := (← get).get? ⟨n⟩ then
+  if let some ⟨n', t⟩ := (← get).get? n.addr then
     if h : n' = n then return h ▸ t
   let t ← match h : n with
     | .skolem id cs => do
@@ -2855,7 +2855,7 @@ private partial def toEoM (n : Node) : EoM (EoOf n) := do
       let ⟨xs, hx⟩ ← toEoListM cs.toList
       pure ⟨op.eoShape.toEo xs, by rw [h, Node.toEo_app, hx]⟩
     | _ => pure ⟨n.toEoF, toEoF_eq n⟩
-  modify (·.insert ⟨n⟩ ⟨n, t⟩)
+  modify (·.insert n.addr ⟨n, t⟩)
   return t
 
 private partial def toEoListM : (ns : List Node) → EoM (EoListOf ns)

@@ -2,7 +2,7 @@ import Telos.Core.Node.TermEq
 import Telos.Core.Native.Arithmetic
 import Telos.Core.Native.Eval
 import Telos.Core.Native.Quantifiers
-import Telos.Core.Native.Strings
+import Telos.Core.Native.BvPrograms
 import Telos.Core.Native.AciNormFast
 import Cpc.Logos
 
@@ -287,6 +287,89 @@ def step (s : CState) (r : CRule) (args : CArgList) (ps : CIndexList) :
     ⟨NativeStrings.__eo_prog_str_overlap_split_ctn t, NativeStrings.overlapSplitCtn_eq t⟩
   | .aci_norm, .cons t .nil, .nil =>
     ⟨NativeStrings.__eo_prog_aci_norm t, NativeStrings.aciNorm_eq t⟩
+  | .str_in_re_consume, .cons t .nil, .nil =>
+    ⟨NativeStrings.__eo_prog_str_in_re_consume t, NativeStrings.strInReConsume_eq t⟩
+  | .str_in_re_concat_star_char, .cons t .nil, .nil =>
+    ⟨NativeStrings.__eo_prog_str_in_re_concat_star_char t, NativeStrings.strInReConcatStarChar_eq t⟩
+  | .seq_eval_op, .cons t .nil, .nil =>
+    ⟨NativeStrings.__eo_prog_seq_eval_op t, NativeStrings.seqEvalOp_eq t⟩
+  -- bit-vector rules computed by programs (`BvPrograms.lean`)
+  | .bv_bitwise_slicing, .cons a1 .nil, .nil =>
+    ⟨NativeStrings.__eo_prog_bv_bitwise_slicing a1, by
+      rw [NativeStrings.__eo_prog_bv_bitwise_slicing_same]; rfl⟩
+  | .bv_repeat_elim, .cons a1 .nil, .nil =>
+    ⟨NativeStrings.__eo_prog_bv_repeat_elim a1, by
+      rw [NativeStrings.__eo_prog_bv_repeat_elim_same]; rfl⟩
+  | .bv_smulo_elim, .cons a1 .nil, .nil =>
+    ⟨NativeStrings.__eo_prog_bv_smulo_elim a1, by
+      rw [NativeStrings.__eo_prog_bv_smulo_elim_same]; rfl⟩
+  -- the core rules of the strings solver (`StringsCore.lean`)
+  | .string_length_pos, .cons a1 .nil, .nil =>
+    ⟨NativeStrings.__eo_prog_string_length_pos a1, by
+      rw [NativeStrings.__eo_prog_string_length_pos_same]; rfl⟩
+  | .string_length_non_empty, .nil, .cons n1 .nil =>
+    ⟨NativeStrings.__eo_prog_string_length_non_empty (.pf (factAt s n1)), by
+      rw [NativeStrings.__eo_prog_string_length_non_empty_same, factAt_eq]; rfl⟩
+  | .concat_eq, .cons a1 .nil, .cons n1 .nil =>
+    ⟨NativeStrings.__eo_prog_concat_eq a1 (.pf (factAt s n1)), by
+      rw [NativeStrings.__eo_prog_concat_eq_same, factAt_eq]; rfl⟩
+  | .concat_unify, .cons a1 .nil, .cons n1 (.cons n2 .nil) =>
+    ⟨NativeStrings.__eo_prog_concat_unify a1 (.pf (factAt s n1)) (.pf (factAt s n2)), by
+      rw [NativeStrings.__eo_prog_concat_unify_same, factAt_eq, factAt_eq]; rfl⟩
+  | .concat_csplit, .cons a1 .nil, .cons n1 (.cons n2 .nil) =>
+    ⟨NativeStrings.__eo_prog_concat_csplit a1 (.pf (factAt s n1)) (.pf (factAt s n2)), by
+      rw [NativeStrings.__eo_prog_concat_csplit_same, factAt_eq, factAt_eq]; rfl⟩
+  | .concat_split, .cons a1 .nil, .cons n1 (.cons n2 .nil) =>
+    ⟨NativeStrings.__eo_prog_concat_split a1 (.pf (factAt s n1)) (.pf (factAt s n2)), by
+      rw [NativeStrings.__eo_prog_concat_split_same, factAt_eq, factAt_eq]; rfl⟩
+  | .concat_lprop, .cons a1 .nil, .cons n1 (.cons n2 .nil) =>
+    ⟨NativeStrings.__eo_prog_concat_lprop a1 (.pf (factAt s n1)) (.pf (factAt s n2)), by
+      rw [NativeStrings.__eo_prog_concat_lprop_same, factAt_eq, factAt_eq]; rfl⟩
+  | .concat_cprop, .cons a1 .nil, .cons n1 (.cons n2 .nil) =>
+    ⟨NativeStrings.__eo_prog_concat_cprop a1 (.pf (factAt s n1)) (.pf (factAt s n2)), by
+      rw [NativeStrings.__eo_prog_concat_cprop_same, factAt_eq, factAt_eq]; rfl⟩
+  | .string_decompose, .cons a1 .nil, .cons n1 (.cons n2 .nil) =>
+    ⟨NativeStrings.__eo_prog_string_decompose a1 (.pf (factAt s n1)) (.pf (factAt s n2)), by
+      rw [NativeStrings.__eo_prog_string_decompose_same, factAt_eq, factAt_eq]; rfl⟩
+  | .string_code_inj, .cons a1 (.cons a2 .nil), .nil =>
+    ⟨NativeStrings.__eo_prog_string_code_inj a1 a2, by
+      rw [NativeStrings.__eo_prog_string_code_inj_same]; rfl⟩
+  | .string_seq_unit_inj, .nil, .cons n1 .nil =>
+    ⟨NativeStrings.__eo_prog_string_seq_unit_inj (.pf (factAt s n1)), by
+      rw [NativeStrings.__eo_prog_string_seq_unit_inj_same, factAt_eq]; rfl⟩
+  | .re_inter, .nil, .cons n1 (.cons n2 .nil) =>
+    ⟨NativeStrings.__eo_prog_re_inter (.pf (factAt s n1)) (.pf (factAt s n2)), by
+      rw [NativeStrings.__eo_prog_re_inter_same, factAt_eq, factAt_eq]; rfl⟩
+  | .re_unfold_pos, .nil, .cons n1 .nil =>
+    ⟨NativeStrings.__eo_prog_re_unfold_pos (.pf (factAt s n1)), by
+      rw [NativeStrings.__eo_prog_re_unfold_pos_same, factAt_eq]; rfl⟩
+  | .re_unfold_neg_concat_fixed, .cons a1 .nil, .cons n1 .nil =>
+    ⟨NativeStrings.__eo_prog_re_unfold_neg_concat_fixed a1 (.pf (factAt s n1)), by
+      rw [NativeStrings.__eo_prog_re_unfold_neg_concat_fixed_same, factAt_eq]; rfl⟩
+  | .re_unfold_neg, .nil, .cons n1 .nil =>
+    ⟨NativeStrings.__eo_prog_re_unfold_neg (.pf (factAt s n1)), by
+      rw [NativeStrings.__eo_prog_re_unfold_neg_same, factAt_eq]; rfl⟩
+  | .string_ext, .nil, .cons n1 .nil =>
+    ⟨NativeStrings.__eo_prog_string_ext (.pf (factAt s n1)), by
+      rw [NativeStrings.__eo_prog_string_ext_same, factAt_eq]; rfl⟩
+  | .string_eager_reduction, .cons a1 .nil, .nil =>
+    ⟨NativeStrings.__eo_prog_string_eager_reduction a1, by
+      rw [NativeStrings.__eo_prog_string_eager_reduction_same]; rfl⟩
+  | .str_in_re_eval, .cons a1 .nil, .nil =>
+    ⟨NativeStrings.__eo_prog_str_in_re_eval a1, by
+      rw [NativeStrings.__eo_prog_str_in_re_eval_same]; rfl⟩
+  | .re_loop_elim, .cons a1 .nil, .nil =>
+    ⟨NativeStrings.__eo_prog_re_loop_elim a1, by
+      rw [NativeStrings.__eo_prog_re_loop_elim_same]; rfl⟩
+  | .re_eq_elim, .cons a1 .nil, .nil =>
+    ⟨NativeStrings.__eo_prog_re_eq_elim a1, by
+      rw [NativeStrings.__eo_prog_re_eq_elim_same]; rfl⟩
+  | .re_inter_inclusion, .cons a1 .nil, .nil =>
+    ⟨NativeStrings.__eo_prog_re_inter_inclusion a1, by
+      rw [NativeStrings.__eo_prog_re_inter_inclusion_same]; rfl⟩
+  | .re_union_inclusion, .cons a1 .nil, .nil =>
+    ⟨NativeStrings.__eo_prog_re_union_inclusion a1, by
+      rw [NativeStrings.__eo_prog_re_union_inclusion_same]; rfl⟩
   | .str_indexof_contains_concat_pre, .cons a (.cons b (.cons c (.cons d .nil))), .nil =>
     ⟨NativeStrings.__eo_prog_str_indexof_contains_concat_pre a b c d,
       NativeStrings.indexofContainsConcatPre_eq a b c d⟩

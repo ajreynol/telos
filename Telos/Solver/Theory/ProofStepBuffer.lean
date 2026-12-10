@@ -81,38 +81,69 @@ def conclusionOfRaw (r : CRule) (args : List PArg) (prems : List Node) : M Node 
     let some n := Node.ofEoIn (← get).env.toList t | throw "a conclusion that does not read back"
     return n
 
+/-- Whether each subterm visited has a quantifier with a pattern list, by
+address: a node shares its subterms (the cache values of nested skolems), and
+the root of a walk keeps them alive, so a shared subterm is visited once. -/
+private abbrev PatsMemo := Std.HashMap USize Bool
+
+private partial def hasPatsM (n : Node) : StateM PatsMemo Bool := do
+  let a := n.addr
+  if let some b := (← get)[a]? then return b
+  let b ← match n with
+    | .app (.kind k) cs =>
+      if (k == .FORALL || k == .EXISTS) && cs.size > 2 then pure true else cs.anyM hasPatsM
+    | .app _ cs | .skolem _ cs => cs.anyM hasPatsM
+    | _ => pure false
+  modify (·.insert a b)
+  return b
+
 /-- `n` has a quantifier with a pattern list, possibly inside a skolem's cache
 values. -/
-partial def hasPats : Node → Bool
-  | .app (.kind k) cs => ((k == .FORALL || k == .EXISTS) && cs.size > 2) || cs.any hasPats
-  | .app _ cs => cs.any hasPats
-  | .skolem _ cs => cs.any hasPats
-  | _ => false
+def hasPats (n : Node) : Bool := (hasPatsM n).run' {}
 
 /-- The skolems and quantifiers of `n` that have a pattern list, with their
-CPC terms, added to `acc`. -/
+CPC terms, added to `acc`. Each shared subterm is visited once. -/
 partial def patTerms (n : Node) (acc : Array (Node × Eo.Term)) : Array (Node × Eo.Term) :=
-  match n with
-  | .skolem .. => if hasPats n && !acc.any (·.1 == n) then acc.push (n, n.toEo) else acc
-  | .app (.kind k) cs =>
-    let acc := if (k == .FORALL || k == .EXISTS) && cs.size > 2 && !acc.any (·.1 == n)
-      then acc.push (n, n.toEo) else acc
-    cs.foldl (fun a c => patTerms c a) acc
-  | .app _ cs => cs.foldl (fun a c => patTerms c a) acc
-  | _ => acc
+  ((go n).run (({}, {}), acc)).2.2
+where
+  go (n : Node) : StateM ((Std.HashSet USize × PatsMemo) × Array (Node × Eo.Term)) Unit := do
+    let ((seen, memo), acc) ← get
+    if seen.contains n.addr then return
+    set ((seen.insert n.addr, memo), acc)
+    let add (_ : Unit) : StateM ((Std.HashSet USize × PatsMemo) × Array (Node × Eo.Term)) Unit :=
+      modify fun (v, a) => (v, if a.any (·.1 == n) then a else a.push (n, n.toEo))
+    match n with
+    | .skolem .. =>
+      let ((seen, memo), acc) ← get
+      let (b, memo) := (hasPatsM n).run memo
+      set ((seen, memo), acc)
+      if b then add ()
+    | .app (.kind k) cs =>
+      if (k == .FORALL || k == .EXISTS) && cs.size > 2 then add ()
+      cs.forM go
+    | .app _ cs => cs.forM go
+    | _ => pure ()
 
 /-- `n` with each skolem or quantifier whose CPC term is that of one of `refs`
-replaced by it: the pattern lists, which CPC terms do not have, put back. -/
+replaced by it: the pattern lists, which CPC terms do not have, put back. Each
+shared subterm is rebuilt once. -/
 partial def restorePats (refs : Array (Node × Eo.Term)) (n : Node) : Node :=
-  let found := match n with
-    | .skolem .. | .app (.kind .FORALL) _ | .app (.kind .EXISTS) _ =>
-      let t := n.toEo
-      (refs.find? (·.2 == t)).map (·.1)
-    | _ => none
-  match found, n with
-  | some r, _ => r
-  | none, .app op cs => .app op (cs.map (restorePats refs))
-  | none, _ => n
+  (go n).run' {}
+where
+  go (n : Node) : StateM (Std.HashMap USize Node) Node := do
+    let a := n.addr
+    if let some r := (← get)[a]? then return r
+    let found := match n with
+      | .skolem .. | .app (.kind .FORALL) _ | .app (.kind .EXISTS) _ =>
+        let t := n.toEo
+        (refs.find? fun r => @decide _ (Node.decTermEq r.2 t)).map (·.1)
+      | _ => none
+    let r ← match found, n with
+      | some r, _ => pure r
+      | none, .app op cs => do pure (.app op (← cs.mapM go))
+      | none, _ => pure n
+    modify (·.insert a r)
+    return r
 
 /-- The nodes of a rule's argument. -/
 partial def PArg.nodes : PArg → List Node

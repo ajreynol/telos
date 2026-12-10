@@ -1,12 +1,13 @@
 import Std.Data.HashMap
-import Telos.Core.Node.Node
+import Telos.Core.Node.NodeEq
 
 /-!
 # Nodes as hash-map keys
 
 `Key` wraps a node for the maps and sets of the rewriter and the preprocessor:
 it hashes by the node's stored hash (`Node.hash`) and compares with
-`Node.decEq`, both constant time on shared subterms.
+`Node.decEq`, both constant time on shared subterms (compiled as
+`Node.decEqShared`, which compares each pair of subterms of two copies once).
 -/
 
 namespace Telos

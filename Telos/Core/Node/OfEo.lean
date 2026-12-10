@@ -246,6 +246,11 @@ structure OfEoCache where
   one read only (the term read keeps its subterms alive), so it is emptied
   before and after each (`ofEoWith`). -/
   memo : Std.HashMap USize Node := {}
+  /-- The number of binders whose body is being read: their variables extend
+  the environment, so a subterm read there is not memoized. Outside binders the
+  environment (the free variables of the term read) is the same for the whole
+  read, so a shared subterm is read once, not once per path to it. -/
+  binders : Nat := 0
   /-- The nodes read, each once: equal nodes read are the same in memory, so
   comparing them is immediate (`Node.decEq`), where structurally equal copies
   would be compared through all their (shared) subterms. -/
@@ -296,7 +301,7 @@ mutual
 the nodes of `OfEoCache`: a subterm read outside binders is read once
 (`OfEoCache.memo`). -/
 partial def ofEoC (env : List (Term × Node)) (t : Term) : OfEoM Node := do
-  if !env.isEmpty then return ← intern (← ofEoCBody env t)
+  if (← get).binders != 0 then return ← intern (← ofEoCBody env t)
   let k := termAddr t
   if let some n := (← get).memo[k]? then return n
   let n ← intern (← ofEoCBody env t)
@@ -468,7 +473,10 @@ where
     -- The body is read with the bound variables in scope, so that their
     -- occurrences are the same `boundVar`s. (By the terms read, which share
     -- their types with the occurrences, so that `varEq` finds them at once.)
-    return .app (.kind k) #[.app (.kind .BOUND_VAR_LIST) bvs.toArray, ← ofEoC (xs.zip bvs ++ env) body]
+    modify fun c => { c with binders := c.binders + 1 }
+    let b ← ofEoC (xs.zip bvs ++ env) body
+    modify fun c => { c with binders := c.binders - 1 }
+    return .app (.kind k) #[.app (.kind .BOUND_VAR_LIST) bvs.toArray, b]
 
 end
 

@@ -137,6 +137,12 @@ unsatisfiable input.
     giving a term's address. `Node.ofEoC` uses it to remember each subterm read
     outside binders during one read. `TermMemo.find?` checks equality with the
     retained term before reusing a result.
+  - `Telos/Core/Node/NodeEq.lean` provides `Node.addr`, an opaque function
+    giving a node's address. Caches of nodes that retain each node they index
+    use it, as does `Node.decEqShared`, the compiled equality of nodes (by
+    `@[csimp]`), which remembers the pairs of subterms found equal during one
+    comparison. Both check equality with the retained nodes before reusing a
+    result, so a wrong address costs time, not correctness.
   - `Telos/Core/Node/SortTyCache.lean` indexes translated datatype blocks by
     the address of the retained CPC declaration. It checks equality against
     the full declaration before reusing a block. The translation checker

@@ -135,7 +135,7 @@ def bitwiseSlicing : Step := fun m =>
   match first with
   | some (w, v) =>
     if w > 1 && v != 0 && v != 2 ^ w.toNat - 1 then
-      byProgram .bv_bitwise_slicing Eo.__bv_mk_bitwise_slicing m
+      byProgram .bv_bitwise_slicing NativeStrings.__bv_mk_bitwise_slicing m
     else none
   | none => none
 

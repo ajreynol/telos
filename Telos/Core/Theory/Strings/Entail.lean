@@ -1,4 +1,4 @@
-import Telos.Core.Node.Node
+import Telos.Core.Node.NodeEq
 
 /-!
 # Entailed non-negativity of string lengths

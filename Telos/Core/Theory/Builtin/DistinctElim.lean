@@ -1,4 +1,4 @@
-import Telos.Core.Node.Node
+import Telos.Core.Node.NodeEq
 
 /-!
 # `distinct` blasted into disequalities

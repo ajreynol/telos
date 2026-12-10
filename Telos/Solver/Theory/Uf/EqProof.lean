@@ -1,4 +1,5 @@
 import Telos.Core.Step.Tri
+import Telos.Core.Check.Closed
 import Telos.Core.Node.DecEq
 import Telos.Core.Node.OfEo
 import Telos.Core.Step.Certified
@@ -224,64 +225,11 @@ where
       let ds ← checkArgs A cs rest (i + 1)
       some (d :: ds)
 
-private def isBinderHead : Term → Bool
-  | .Apply (.UOp .forall) _ | .Apply (.UOp .exists) _ | .Apply (.UOp .lambda) _ => true
-  | _ => false
-
-private abbrev closedAtRoot (t : Term) : Term := __eo_is_closed_rec t Term.__eo_List_nil
-
-private theorem closedApply (f x : Term) (h : isBinderHead f = false) :
-    closedAtRoot (.Apply f x) = __eo_and (closedAtRoot f) (closedAtRoot x) := by
-  unfold closedAtRoot
-  rw [__eo_is_closed_rec.eq_def]
-  split <;> simp_all [isBinderHead]
-
-private abbrev TermClosed (t : Term) := { r : Term // r = closedAtRoot t }
-private abbrev TermClosedCache := Std.HashMap USize ((t : Term) × TermClosed t)
-private instance (t : Term) : Inhabited (TermClosed t) := ⟨⟨closedAtRoot t, rfl⟩⟩
-
-private def cachedTermClosed (cache : TermClosedCache) (t : Term) : Option (TermClosed t) := do
-  let ⟨t', r⟩ ← cache.get? (Node.termAddr t)
-  letI : Decidable (t' = t) := withPtrEqDecEq withPtrEq (fun _ _ _ _ => rfl) t' t fun _ => inferInstance
-  if h : t' = t then some (h ▸ r) else none
-
-/-- Evaluate closedness on the shared CPC term in the empty environment.
-Binders use Logos's contextual traversal. Cache hits check term equality. -/
-private partial def termClosedM (t : Term) : StateM TermClosedCache (TermClosed t) := do
-  if let some result := cachedTermClosed (← get) t then return result
-  let result ← match h : t with
-    | .Apply f x =>
-      if hf : isBinderHead f = false then do
-        let ⟨cf, hcf⟩ ← termClosedM f
-        let ⟨cx, hcx⟩ ← termClosedM x
-        pure ⟨__eo_and cf cx, by rw [h, closedApply f x hf, hcf, hcx]⟩
-      else pure ⟨closedAtRoot t, rfl⟩
-    | .UOp1 _ x => do
-      let ⟨cx, hcx⟩ ← termClosedM x
-      pure ⟨cx, by rw [h, hcx]; unfold closedAtRoot; symm; rw [__eo_is_closed_rec.eq_def]⟩
-    | .UOp2 _ x y => do
-      let ⟨cx, hcx⟩ ← termClosedM x
-      let ⟨cy, hcy⟩ ← termClosedM y
-      pure ⟨__eo_and cx cy, by rw [h, hcx, hcy]; unfold closedAtRoot; symm; rw [__eo_is_closed_rec.eq_def]⟩
-    | .UOp3 _ x y z => do
-      let ⟨cx, hcx⟩ ← termClosedM x
-      let ⟨cy, hcy⟩ ← termClosedM y
-      let ⟨cz, hcz⟩ ← termClosedM z
-      pure ⟨__eo_and (__eo_and cx cy) cz, by
-        rw [h, hcx, hcy, hcz]; unfold closedAtRoot; symm; rw [__eo_is_closed_rec.eq_def]⟩
-    | _ => pure ⟨closedAtRoot t, rfl⟩
-  modify (·.insert (Node.termAddr t) ⟨t, result⟩)
-  return result
-
-private def termClosed (t : Term) : { r : Term // r = __eo_is_closed t } :=
-  let ⟨r, hr⟩ := (termClosedM t).run' {}
-  ⟨r, by rw [hr]; cases t <;> first | rfl | simp [closedAtRoot, __eo_is_closed, __eo_is_closed_rec]⟩
-
 private abbrev ClosedOf (n : Node) := { b : Bool // b = (__eo_is_closed n.toEo == Term.Boolean true) }
 
 private def closedNode (n : Node) : ClosedOf n :=
   let ⟨t, ht⟩ := n.toEoShared
-  let ⟨r, hr⟩ := termClosed t
+  let ⟨r, hr⟩ := Closed.termClosed t
   ⟨r == Term.Boolean true, by rw [hr, ht]⟩
 
 /-- The assumptions are closed. Reuse the CPC translation of shared subterms

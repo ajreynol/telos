@@ -23,11 +23,6 @@ partial def rebuild (f : Op → Array Node → Node) (n : Node) : Node :=
   | .app op cs => f op (cs.map (rebuild f))
   | n => n
 
-private unsafe def addrImpl (n : Node) : USize := ptrAddrUnsafe n
-
-/-- The address of a node in memory, for caches that retain the original node. -/
-@[implemented_by addrImpl] opaque addr (n : Node) : USize
-
 unsafe def rebuildImpl (f : Op → Array Node → Node) (n : Node) : Node :=
   (go n).run' ({}, {})
 where

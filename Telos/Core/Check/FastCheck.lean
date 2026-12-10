@@ -1,10 +1,12 @@
 import Telos.Core.Check.CheckType
+import Telos.Core.Check.Closed
 import Telos.Core.Check.BvPolyNorm
 import Telos.Core.Native.BvRules
 import Telos.Core.Native.AndElim
 import Telos.Core.Native.Rules
 
-/-! Run Logos's commands with shared caches for types and conjunction views. -/
+/-! Run Logos's commands with shared caches for types and conjunction views,
+and the closedness of assumptions checked on shared terms (`Closed.termClosed`). -/
 
 open Eo
 
@@ -90,8 +92,9 @@ def invoke (s : CState) (cmd : CCmd) :
       return ⟨st, by rw [c, hs]; cases s <;> simp_all [__eo_invoke_cmd]⟩
     | .assume_push t =>
       let ⟨b, hb⟩ ← isBool t
-      return ⟨__eo_push_assume_check (__eo_and b (__eo_is_closed t)) t s, by
-        rw [c, hb]; cases s <;> simp_all [__eo_invoke_cmd]⟩
+      let ⟨k, hk⟩ := Closed.termClosed t
+      return ⟨__eo_push_assume_check (__eo_and b k) t s, by
+        rw [c, hb, hk]; cases s <;> simp_all [__eo_invoke_cmd]⟩
     | .check_proven _ => return ⟨__eo_invoke_cmd s cmd, rfl⟩
 
 private def run (s : CState) (cmds : CCmdList) :
