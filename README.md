@@ -1,10 +1,16 @@
 # telos
 
-A **verified SMT solver in progress**, written in Lean 4: a port of
-[cvc5](https://github.com/cvc5/cvc5)'s rewriter, preprocessing passes and
-theory engine (with its SAT solver) in which every answer is machine-checked.
+An **experimental port** of [cvc5](https://github.com/cvc5/cvc5) to Lean 4:
+its rewriter, preprocessing passes and theory engine (with its SAT solver). It
+is an SMT solver whose `sat` and `unsat` answers are proven correct with
+respect to a specification, the semantics of
+[Logos](https://github.com/cvc5/logos).
 It covers the single-query scripts that cvc5 accepts in its safe mode (see
 *Scope*).
+
+> **telos is not the successor of cvc5.** It is currently an experimental port,
+> and covers only a part of cvc5.
+
 Four theorems, checked by Lean's kernel, state what telos guarantees:
 
 - **`unsat` is correct**: the input assertions have no model (`Telos.solve_unsat_correct`);
@@ -12,16 +18,16 @@ Four theorems, checked by Lean's kernel, state what telos guarantees:
 - **rewriting preserves meaning** (`Telos.rewrite_correct`);
 - **preprocessing preserves meaning** (`Telos.preprocess_correct`).
 
-Meaning is that of [Logos](https://github.com/cvc5/logos), the verified
-checker of cvc5's proof format CPC. The search (the SAT solver, the theory
-solvers, the model builder) is not trusted: an `unsat` stands only if a
-certificate of the refutation passes a checker proved sound, and a `sat` only
-if the input assertions evaluate to true in the model, by an evaluator proved
-to compute Logos's evaluation. A bug in the search can make telos answer
-`unknown`, never wrongly. telos does not claim to be complete, and every
-`unknown` says why (see *When telos answers `unknown`*). Which inference to
-make, and when, follows cvc5's code and is tested against cvc5 by differential
-fuzzing; that part needs no proof.
+Meaning is that of Logos, the verified checker of cvc5's proof format CPC. The
+search (the SAT solver, the theory solvers, the model builder) is not trusted:
+an `unsat` stands only if a certificate of the refutation passes a checker
+proved sound, and a `sat` only if the input assertions evaluate to true in the
+model, by an evaluator proved to compute Logos's evaluation. So a bug in the
+search can make telos answer `unknown`, but not give an answer that is wrong by
+this specification. telos does not claim to be complete, and every `unknown`
+says why (see *When telos answers `unknown`*). Which inference to make, and
+when, follows cvc5's code and is tested against cvc5 by differential fuzzing;
+that part needs no proof.
 
 The theorems rely on Logos's semantics, telos's translation of its terms into
 Logos's, and Lean ([`TRUSTED.md`](TRUSTED.md)); parsing and printing are not
@@ -64,8 +70,9 @@ regressions (the test bed, [`test/README.md`](test/README.md)).
 
 ## The name
 
-*Telos* is Greek for "end" or "goal". A verified SMT solver is the end goal of
-the verification and Eunoia efforts this project builds on.
+*Telos* is Greek for "end" or "goal". An SMT solver proven correct with respect
+to a specification is the end goal of the verification and Eunoia efforts this
+project builds on.
 
 ## Usage
 
@@ -193,7 +200,7 @@ Two Lake projects, so the solver builds without Mathlib:
 
 Further documentation: [`docs/design.md`](docs/design.md) (architecture and
 roadmap), [`docs/cvc5-map.md`](docs/cvc5-map.md) (cvc5's files in telos), [`docs/solver-plan.md`](docs/solver-plan.md) (the original, broader
-plan for a verified solver), and the pages linked above.
+plan for a solver), and the pages linked above.
 
 ## Building
 
@@ -287,9 +294,7 @@ notice and authors are in [licenses/](licenses/).
 
 ## How this repository is maintained
 
-This repository is part of the **Eunoia ecosystem** and follows its
-shared repository policy.
-CI checks it against policy contract `1`.
+This repository is part of the **Eunoia ecosystem**.
 
 The work is written by a human maintainer together with AI coding agents working
 under the maintainer's direction; the maintainer reviews changes before they are

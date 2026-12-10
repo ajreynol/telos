@@ -1,12 +1,12 @@
-> **Note (2026-11-12):** this is the original, broader plan for a verified SMT
-> *solver*. telos now contains the solver (README, and
+> **Note (2026-11-12):** this is the original, broader plan for an SMT
+> *solver* proven correct with respect to a specification. telos now contains the solver (README, and
 > [`theory-engine-plan.md`](theory-engine-plan.md)); this plan is kept for its
 > notes on Logos.
 >
 > **Update (2026-11-20):** the solver work now happens inside telos; see
 > [`theory-engine-plan.md`](theory-engine-plan.md).
 
-# Setting up a statically verified, proof-producing SMT solver
+# Setting up a proof-producing SMT solver, proven correct with respect to a specification
 
 This document briefs an agent on setting up a new SMT solver in a **new, separate
 repository**. The solver is written in Lean 4 and depends on Logos

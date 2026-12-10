@@ -1,7 +1,7 @@
 import Telos
 
 /-!
-# `telos`: a verified SMT solver, rewriter and preprocessor
+# `telos`: an SMT solver, rewriter and preprocessor, proven correct with respect to a specification
 
 ```
 telos [--dump-models] [--dump-proofs] [--produce-models] [--produce-proofs] [--proof] [PREPROCESSING OPTIONS] FILE

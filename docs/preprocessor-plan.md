@@ -1,8 +1,8 @@
-# Plan: a verified preprocessor
+# Plan: a preprocessor proven correct with respect to a specification
 
-telos's rewriter is verified (`Telos.rewrite_correct`) and matches cvc5's
-rewriter by differential testing. The next step is a **verified preprocessor**
-that matches cvc5's: given an SMT-LIB script, produce the assertions cvc5
+telos's rewriter is proven correct with respect to Logos's semantics
+(`Telos.rewrite_correct`) and matches cvc5's rewriter by differential testing.
+The next step is a **preprocessor** with the same guarantee that matches cvc5's: given an SMT-LIB script, produce the assertions cvc5
 prints with `-o post-asserts`, with a machine-checked proof that they mean the
 same as the input. It builds on the rewriter, which keeps its interface: the
 preprocessor calls `rewrite` and its `Rw` certificates, and adds passes around it.

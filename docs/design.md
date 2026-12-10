@@ -1,20 +1,22 @@
 # Design
 
-telos is a port of cvc5's rewriter, preprocessor and theory engine to Lean 4,
-for the single-query scripts of cvc5's safe mode (README, "Scope"). Four
-theorems state its guarantees: `solve_unsat_correct`, `solve_sat_correct`,
-`rewrite_correct` and `preprocess_correct`. Each rewrite step is an instance of
-a CPC proof rule, checked by Logos's verified rule programs. This document
-began as the design of the rewriter, and its sections on the rewriter are the
-most detailed. The theory engine is in `theory-engine-plan.md`, the
+telos is an experimental port of cvc5's rewriter, preprocessor and theory
+engine to Lean 4, for the single-query scripts of cvc5's safe mode (README,
+"Scope"). It is not the successor of cvc5. Four theorems state what is proven
+of it, with respect to Logos's semantics: `solve_unsat_correct`,
+`solve_sat_correct`, `rewrite_correct` and `preprocess_correct`. Each rewrite
+step is an instance of a CPC proof rule, checked by Logos's verified rule
+programs. This document began as the design of the rewriter, and its sections
+on the rewriter are the most detailed. The theory engine is in `theory-engine-plan.md`, the
 preprocessor in `preprocessor-plan.md`, and `cvc5-map.md` says where each of
 cvc5's files is ported. `solver-plan.md` holds the earlier, broader plan for a
 full solver; its notes on Logos still apply.
 
 ## Goals
 
-1. **Verified.** `Telos.rewrite_correct` proves that the rewriter preserves
-   equivalence. No `sorry`, no new axioms (`TRUSTED.md`).
+1. **Proven correct with respect to a specification.** `Telos.rewrite_correct`
+   proves that the rewriter preserves equivalence in Logos's semantics. No
+   `sorry`, no new axioms (`TRUSTED.md`).
 2. **In sync with CPC by construction.** The rewrites are the CPC rules (RARE
    rewrites and theory rewrites) that Logos compiles from the Eunoia signature and
    proves sound. telos adds no rewrite of its own, so every rewrite telos
