@@ -37,6 +37,43 @@ theorem evalBvExtract (x : BitVec v) (hi lo : Int) (w : Nat)
     show ¬ (w : Int) < 0 by omega, show ¬ lo < 0 by omega,
     BitVec.extractLsb'_toNat, Nat.shiftRight_eq_div_pow]
 
+theorem toInt_ofInt_mod (w : Nat) (x : Int) :
+    ((BitVec.ofInt w x).toNat : Int) = x % (2 : Int) ^ w := by
+  rw [BitVec.toNat_ofInt, Int.toNat_of_nonneg (Int.emod_nonneg x (by positivity))]
+  simp
+
+theorem ofInt_toNat (x : BitVec w) : BitVec.ofInt w x.toNat = x := by
+  apply BitVec.eq_of_toNat_eq
+  have h : (x.toNat : Int) < 2 ^ w := by exact_mod_cast x.isLt
+  exact_mod_cast (toInt_ofInt_mod w x.toNat).trans (Int.emod_eq_of_lt (Int.natCast_nonneg _) h)
+
+theorem evalBvXor (x y : BitVec w) :
+    __smtx_model_eval_bvxor (.Binary w x.toNat) (.Binary w y.toNat) =
+      .Binary w (x ^^^ y).toNat := by
+  by_cases hw : w = 0
+  · subst w
+    simp [BitVec.of_length_zero (x := x), BitVec.of_length_zero (x := y),
+      __smtx_model_eval_bvxor, native_binary_xor, native_ite, native_zeq,
+      native_mod_total, native_int_pow2, native_zexp_total]
+  · have h : ¬ (w : Int) = 0 := by omega
+    simp only [__smtx_model_eval_bvxor, native_mod_total, native_binary_xor, native_ite, native_zeq, h,
+      decide_false, Bool.false_eq_true, ↓reduceIte, impl_native_pixor, Int.toNat_natCast, ofInt_toNat,
+      native_int_pow2, native_zexp_total, show ¬ (w : Int) < 0 by omega]
+    rw [BitVec.toInt_emod_two_pow]
+
+theorem evalBvNot (x : BitVec w) :
+    __smtx_model_eval_bvnot (.Binary w x.toNat) = .Binary w (~~~x).toNat := by
+  have hx : (x.toNat : Int) < 2 ^ w := by exact_mod_cast x.isLt
+  simp only [__smtx_model_eval_bvnot, native_mod_total, native_binary_not, native_zplus,
+    native_zneg, native_int_pow2, native_zexp_total, show ¬ (w : Int) < 0 by omega, ↓reduceIte,
+    Int.toNat_natCast, BitVec.toNat_not]
+  rw [Int.ofNat_sub (show x.toNat ≤ 2 ^ w - 1 by omega),
+    Int.ofNat_sub (Nat.one_le_pow w 2 (by decide)), Nat.cast_pow, Nat.cast_ofNat]
+  rw [Int.emod_eq_of_lt (by omega) (by omega)]
+  congr 1
+  change (2 : Int) ^ w + -(x.toNat + 1 : Int) = (2 : Int) ^ w - 1 - x.toNat
+  omega
+
 theorem toEo_chain (cs : Array Node) (hs : 2 ≤ cs.size) {k : Kind} {op : UserOp}
     (h : k.eoShape = .rightAssocNil op .typed) :
     (Node.app (.kind k) cs).toEo =

@@ -123,9 +123,11 @@ def WordBinOp.compile : WordBinOp → BVExpr w → BVExpr w → BVExpr w
   | .lshr, x, y => .shiftRight x y
   | .ashr, x, y => .arithShiftRight x y
 
-/-- Compile the supported word operations, sharing all other word terms as
-inputs. Their bits denote extracts of the terms themselves. -/
-def word (inputs : Inputs) (w : Nat) (n : Node) : Option (BVExpr w) :=
+/-- Compile a supported word operation from the words `child` of its children,
+sharing all other word terms as inputs. Their bits denote extracts of the terms
+themselves. -/
+def word (inputs : Inputs) (child : (v : Nat) → Node → Option (BVExpr v)) (w : Nat) (n : Node) :
+    Option (BVExpr w) :=
   if width? n != some w then none else
   match n with
   | .const (.bitVector _ value) => some (.const (BitVec.ofInt w value))
@@ -136,7 +138,7 @@ def word (inputs : Inputs) (w : Nat) (n : Node) : Option (BVExpr w) :=
         let hi := is[0]
         let v ← width? cs[0]
         if 0 ≤ lo && lo ≤ hi && hi.toNat < v && w == hi.toNat + 1 - lo.toNat then
-          return .extract lo.toNat w (← word inputs v cs[0])
+          return .extract lo.toNat w (← child v cs[0])
         else none
       else none
     else none
@@ -147,7 +149,7 @@ def word (inputs : Inputs) (w : Nat) (n : Node) : Option (BVExpr w) :=
         let count := is[0]
         if 0 ≤ count then
           if h : count.toNat + v = w then
-            return h ▸ signExtendWord count.toNat (← word inputs v cs[0])
+            return h ▸ signExtendWord count.toNat (← child v cs[0])
           else none
         else none
       else none
@@ -155,55 +157,89 @@ def word (inputs : Inputs) (w : Nat) (n : Node) : Option (BVExpr w) :=
   | .app (.kind k) cs =>
     match k with
     | .BITVECTOR_NOT =>
-      if h : cs.size = 1 then return .un .not (← word inputs w cs[0]) else none
+      if h : cs.size = 1 then return .un .not (← child w cs[0]) else none
     | .BITVECTOR_NEG =>
-      if h : cs.size = 1 then return negWord (← word inputs w cs[0]) else none
+      if h : cs.size = 1 then return negWord (← child w cs[0]) else none
     | .BITVECTOR_SUB =>
       if h : cs.size = 2 then
-        return .bin (← word inputs w cs[0]) .add (negWord (← word inputs w cs[1]))
+        return .bin (← child w cs[0]) .add (negWord (← child w cs[1]))
       else none
     | .BITVECTOR_COMP => do
       if hc : cs.size = 2 then
         if hw : w = 1 then
           let v ← width? cs[0]
-          let x ← word inputs v cs[0]
-          let y ← word inputs v cs[1]
+          let x ← child v cs[0]
+          let y ← child v cs[1]
           return hw.symm ▸ compBits x y v
         else none
       else none
     | .BITVECTOR_ITE =>
       if h : cs.size = 3 then
-        return iteWord (← word inputs 1 cs[0]) (← word inputs w cs[1]) (← word inputs w cs[2])
+        return iteWord (← child 1 cs[0]) (← child w cs[1]) (← child w cs[2])
       else none
     | .BITVECTOR_CONCAT => do
       if cs.size < 2 then none else
-      let es ← cs.attach.toList.mapM fun ⟨x, _⟩ => do
+      let es ← cs.toList.mapM fun x => do
         let v ← width? x
-        return ⟨v, ← word inputs v x⟩
+        return ⟨v, ← child v x⟩
       let e := concatWords es
       if h : e.1 = w then return h ▸ e.2 else none
     | k =>
       match chainOp k with
       | some (op, nil) => do
         if cs.size < 2 then none else
-        let es ← cs.attach.toList.mapM fun ⟨x, _⟩ => word inputs w x
+        let es ← cs.toList.mapM (child w)
         return es.foldr (fun x y => .bin x op y) (.const (BitVec.ofInt w nil))
       | none =>
         match wordBinOp k with
         | some op =>
           if h : cs.size = 2 then
-            return op.compile (← word inputs w cs[0]) (← word inputs w cs[1])
+            return op.compile (← child w cs[0]) (← child w cs[1])
           else none
         | none => inputExpr inputs w n
   | _ => inputExpr inputs w n
+
+/-- Whether `word` compiles `n` from the words of its children. -/
+def isCompiled (n : Node) : Bool :=
+  match n with
+  | .app (.indexed .BITVECTOR_EXTRACT is) cs => is.size == 2 && cs.size == 1
+  | .app (.indexed .BITVECTOR_SIGN_EXTEND is) cs => is.size == 1 && cs.size == 1
+  | .app (.kind k) cs =>
+    (chainOp k).isSome || k == .BITVECTOR_CONCAT ||
+      ((k == .BITVECTOR_NOT || k == .BITVECTOR_NEG) && cs.size == 1) ||
+      ((k == .BITVECTOR_SUB || k == .BITVECTOR_COMP || (wordBinOp k).isSome) && cs.size == 2) ||
+      (k == .BITVECTOR_ITE && cs.size == 3)
+  | _ => false
+
+/-- The words of the terms compiled so far. Terms are DAGs: each is compiled
+once, and its word is one object, which is what makes the lookups in the cache
+of the circuit (`BVExpr.Cache`) constant time. -/
+abbrev Words := Std.HashMap Key (Σ w, BVExpr w)
+
+def Words.find? (s : Words) (w : Nat) (n : Node) : Option (BVExpr w) :=
+  match s.get? ⟨n⟩ with
+  | some e => if h : e.1 = w then some (h ▸ e.2) else none
+  | none => none
+
+/-- `s` with the word of `n`, whose children have theirs. -/
+def Words.compile (inputs : Inputs) (s : Words) (n : Node) : Option Words := do
+  let w ← width? n
+  let e ← word inputs s.find? w n
+  return s.insert ⟨n⟩ ⟨w, e⟩
+
+/-- `s` with the words of `n` and of the terms it is compiled from, or none if
+one of them is not compiled. -/
+def Words.add (inputs : Inputs) (s : Words) (n : Node) : Option Words :=
+  if s.contains ⟨n⟩ then some s else
+  match n with
+  | .app op cs =>
+    if isCompiled (.app op cs) then
+      let words : Option Words := cs.attach.toList.foldlM (fun s ⟨c, _⟩ => Words.add inputs s c) s
+      words.bind (·.compile inputs (.app op cs))
+    else s.compile inputs (.app op cs)
+  | n => s.compile inputs n
 termination_by sizeOf n
-decreasing_by
-  all_goals simp_wf
-  all_goals first
-    | (have := Array.sizeOf_getElem cs 0 (by omega); omega)
-    | (have := Array.sizeOf_getElem cs 1 (by omega); omega)
-    | (have := Array.sizeOf_getElem cs 2 (by omega); omega)
-    | (have := Array.sizeOf_lt_of_mem ‹_ ∈ _›; omega)
+decreasing_by simp_wf; have := Array.sizeOf_lt_of_mem ‹_ ∈ _›; omega
 
 def comparison (k : Kind) (x y : BVExpr w) : Option BVLogicalExpr :=
   match k with
@@ -215,30 +251,32 @@ def comparison (k : Kind) (x y : BVExpr w) : Option BVLogicalExpr :=
     some (.gate .xor signDiff (.literal (.bin x .ult y)))
   | _ => none
 
-def predicate (inputs : Inputs) (n : Node) : Option BVLogicalExpr :=
+/-- The formula of an atom, and the words with those compiled for it. They are
+dropped if the atom is not compiled after all: its inputs may be taken back
+(`Inputs.truncate`). -/
+def predicate (inputs : Inputs) (words : Words) (n : Node) : Option BVLogicalExpr × Words :=
   match n with
   | .app (.kind k) cs =>
-    if h : cs.size = 2 then do
-      if k != .EQUAL && k != .BITVECTOR_ULT && k != .BITVECTOR_SLT then none else
-      let w ← width? cs[0]
-      comparison k (← word inputs w cs[0]) (← word inputs w cs[1])
-    else none
-  | _ => none
+    if h : cs.size = 2 then
+      if k != .EQUAL && k != .BITVECTOR_ULT && k != .BITVECTOR_SLT then (none, words) else
+      match width? cs[0] with
+      | none => (none, words)
+      | some w =>
+        match (words.add inputs cs[0]).bind (·.add inputs cs[1]) with
+        | none => (none, {})
+        | some words =>
+          match (do comparison k (← words.find? w cs[0]) (← words.find? w cs[1])) with
+          | none => (none, {})
+          | some e => (some e, words)
+    else (none, words)
+  | _ => (none, words)
 
 /-- Register the leaves before compiling an atom. -/
 partial def collect (s : Inputs) (n : Node) : Inputs :=
   if s.seen.contains ⟨n⟩ then s else
   match n with
   | .const (.bitVector ..) => s
-  | .app (.indexed .BITVECTOR_EXTRACT #[_, _]) #[x] => collect (s.visit n) x
-  | .app (.indexed .BITVECTOR_SIGN_EXTEND #[_]) #[x] => collect (s.visit n) x
-  | .app (.kind k) cs =>
-    if (chainOp k).isSome || k == .BITVECTOR_CONCAT ||
-        ((k == .BITVECTOR_NOT || k == .BITVECTOR_NEG) && cs.size == 1) ||
-        ((k == .BITVECTOR_SUB || k == .BITVECTOR_COMP || (wordBinOp k).isSome) && cs.size == 2) ||
-        (k == .BITVECTOR_ITE && cs.size == 3) then
-      cs.foldl collect (s.visit n)
-    else s.add n
+  | .app _ cs => if isCompiled n then cs.foldl collect (s.visit n) else s.add n
   | _ => s.add n
 
 def collectAtom (s : Inputs) (n : Node) : Inputs :=
@@ -276,25 +314,26 @@ structure Circuit where
   aig : AIG BVBit := AIG.empty
   cache : BVExpr.Cache aig := .empty
   nodes : Array Node := #[]
+  words : Words := {}
   deriving Inhabited
 
 /-- The supplied input indices must remain stable for the lifetime of the
 circuit. The returned formula is the value of this atom's output gate, with
-the circuit extended by it; or none, with the circuit unchanged, for an atom
+the circuit extended by it; or none, with the gates unchanged, for an atom
 that is not bit-blasted. The circuit is returned in both cases, and taken
 apart first, so that its arrays are extended in place. (The output gate is
 always among the lowered nodes; were it not, the extended circuit would be
 returned without a link.) -/
 def extend (s : Circuit) (inputs : Inputs) (atom : Node) : Option Node × Circuit :=
-  let ⟨aig, cache, nodes⟩ := s
-  match predicate inputs atom with
-  | none => (none, ⟨aig, cache, nodes⟩)
-  | some p =>
+  let ⟨aig, cache, nodes, words⟩ := s
+  match predicate inputs words atom with
+  | (none, words) => (none, ⟨aig, cache, nodes, words⟩)
+  | (some p, words) =>
     let blasted := p.bitblastWithCache aig cache
     let e := blasted.result.val
     let nodes := addGates inputs.terms e.aig (e.aig.decls.size - nodes.size) nodes
     let link := nodes[e.ref.gate]?.map fun n => Node.eqNode atom (invert n e.ref.invert)
-    (link, { aig := e.aig, cache := blasted.cache, nodes })
+    (link, { aig := e.aig, cache := blasted.cache, nodes, words })
 
 def replayFrom (inputs : Inputs) (circuit : Circuit) : List Node → List (Option Node)
   | [] => []
