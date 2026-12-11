@@ -27,34 +27,48 @@ the conjunction `inputNode as` of the input assertions and `true`
 namespace Telos.Preprocess
 
 /-- cvc5's `ProcessAssertions::apply`, on the assertions `as`, with `o` the
-order of node ids of the rewriter (`NodeOrder`). Return an order that retains
-the integer purification skolems' creation order when numbering the final certificate. -/
+order of node ids of the rewriter (`NodeOrder`). Also the order of the last pass
+(`PassOrder`), with the integer purification skolems it introduced, in the order
+of their creation: the caller updates it with the result, if it needs it. -/
 def preprocessCertWithOrder (as : List Node) (opts : PPOptions := {}) (o : NodeOrder := {}) :
-    Pipeline (inputNode as) × NodeOrder :=
+    Pipeline (inputNode as) × PassOrder :=
   let pass {α : Type} (name : String) (f : Unit → α) : α := Profile.time "pass" (fun _ => name) f
   let p := pass "init" fun _ => Pipeline.init as
-  -- (each pass after the first sees the nodes the passes before it created,
-  -- after the input's: cvc5's node ids, `Pipeline.order`)
   let p := pass "rewrite" fun _ => Pipeline.rewrite p o opts.strictUserPatterns
+  -- (each pass after the first sees the nodes the passes before it created,
+  -- after the input's: cvc5's node ids)
+  let po : PassOrder := { order := o }
   -- `simplifyAssertions`: non-clausal simplification, twice with `repeat-simp`
-  let simplifyAssertions (p : Pipeline (inputNode as)) : Pipeline (inputNode as) × Array Node :=
-    if !opts.simplification then (p, #[]) else
+  let simplify (p : Pipeline (inputNode as)) (po : PassOrder) :
+      Pipeline (inputNode as) × PassOrder × Array Node :=
+    let po := po.update p
     let (p, lits) := pass "non-clausal-simp" fun _ =>
-      Pipeline.nonClausalSimpB p opts.termBased (p.order o) opts.strictUserPatterns
-    if !opts.repeatSimp then (p, lits) else
-    let (p, lits') := pass "non-clausal-simp" fun _ =>
-      Pipeline.nonClausalSimpB p opts.termBased (p.order o) opts.strictUserPatterns
-    (p, lits ++ lits')
-  let (p, lits) := simplifyAssertions p
-  let p := if opts.staticLearning then
-      pass "static-learning" fun _ => Pipeline.staticLearning p opts lits (p.order o) else p
-  let p := if opts.repeatSimp then (simplifyAssertions p).1 else p
-  let p := pass "rewrite (2)" fun _ => Pipeline.rewrite p (p.order o) opts.strictUserPatterns
-  let p := pass "static-rewrite" fun _ => Pipeline.staticRewrite p opts (p.order o)
-  let before := p.order o
+      Pipeline.nonClausalSimpB p opts.termBased po.order opts.strictUserPatterns
+    (p, po, lits)
+  let simplifyAssertions (p : Pipeline (inputNode as)) (po : PassOrder) :
+      Pipeline (inputNode as) × PassOrder × Array Node :=
+    if !opts.simplification then (p, po, #[]) else
+    let (p, po, lits) := simplify p po
+    if !opts.repeatSimp then (p, po, lits) else
+    let (p, po, lits') := simplify p po
+    (p, po, lits ++ lits')
+  let (p, po, lits) := simplifyAssertions p po
+  let (p, po) := if opts.staticLearning then
+      let po := po.update p
+      (pass "static-learning" fun _ => Pipeline.staticLearning p opts lits po.order, po)
+    else (p, po)
+  let (p, po) := if opts.repeatSimp then
+      let (p, po, _) := simplifyAssertions p po
+      (p, po)
+    else (p, po)
+  let po := po.update p
+  let p := pass "rewrite (2)" fun _ => Pipeline.rewrite p po.order opts.strictUserPatterns
+  let po := po.update p
+  let p := pass "static-rewrite" fun _ => Pipeline.staticRewrite p opts po.order
+  let po := po.update p
   let (p, skolems) := pass "theory-preprocess" fun _ =>
-    Pipeline.theoryPreprocess p before opts.strictUserPatterns opts.eagerArithBvConv
-  (p, if skolems.isEmpty then o else skolems.foldl NodeOrder.add before)
+    Pipeline.theoryPreprocess p po.order opts.strictUserPatterns opts.eagerArithBvConv
+  (p, po.add skolems)
 
 /-- The certified result of preprocessing. -/
 def preprocessCert (as : List Node) (opts : PPOptions := {}) (o : NodeOrder := {}) :

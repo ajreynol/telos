@@ -162,7 +162,7 @@ def ppInput (sc : Script) (u : Preprocess.UserOptions) :
 /-- cvc5's node ids for the script `sc` with the assertions `as`,
 approximated (`NodeOrder`): the declared symbols, then the terms of the
 assertions in the order cvc5's parser creates them. The nodes that
-preprocessing creates are added from its certificate (`certNodes`,
+preprocessing creates are added from its certificate (`PassOrder`,
 `Frontend.preprocessed`). -/
 def inputOrder (sc : Script) (as : List Node) : NodeOrder :=
   NodeOrder.ofInput (sc.symbols.flatMap (·.names)) as fun

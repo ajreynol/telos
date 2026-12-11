@@ -81,6 +81,37 @@ def conjuncts : Node → List Node
 termination_by n => sizeOf n
 decreasing_by have := Array.sizeOf_lt_of_mem ‹_›; simp_all; omega
 
+/-- The conjuncts of `n`, then `acc`. -/
+private def conjunctsInto : Node → List Node → List Node
+  | .app (.kind .AND) cs, acc => cs.attach.foldr (fun ⟨c, _⟩ acc => conjunctsInto c acc) acc
+  | .const (.boolean true), acc => acc
+  | n, acc => n :: acc
+termination_by n => sizeOf n
+decreasing_by have := Array.sizeOf_lt_of_mem ‹_›; simp_all; omega
+
+private theorem conjunctsInto_eq (n : Node) (acc : List Node) :
+    conjunctsInto n acc = conjuncts n ++ acc := by
+  fun_induction conjuncts n generalizing acc with
+  | case1 cs ih =>
+    rw [conjunctsInto, ← Array.foldr_toList]
+    have key : ∀ (l : List {c // c ∈ cs}) (acc : List Node),
+        l.foldr (fun ⟨c, _⟩ acc => conjunctsInto c acc) acc =
+          (l.flatMap fun ⟨c, _⟩ => conjuncts c) ++ acc := by
+      intro l acc
+      induction l with
+      | nil => rfl
+      | cons c l hl => simp [hl, ih c.1 c.2]
+    exact key _ _
+  | case2 => simp [conjunctsInto]
+  | case3 n h₁ h₂ => simp [conjunctsInto]
+
+private def conjunctsFast (n : Node) : List Node := conjunctsInto n []
+
+/-- Compiled code collects the conjuncts in one list: `flatMap` copies them once
+for each conjunction they are below, which is quadratic in deep ones. -/
+@[csimp] private theorem conjuncts_eq_fast : @conjuncts = @conjunctsFast := by
+  funext n; simp [conjunctsFast, conjunctsInto_eq]
+
 /-- Every conjunction of `n`, at the conjunction levels, has at least two
 conjuncts (as a conjunction must, to translate). -/
 def andShapeOk : Node → Bool

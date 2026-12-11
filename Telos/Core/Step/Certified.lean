@@ -185,6 +185,8 @@ def congrList (op : Op) (cs : Array Node) (rs : List ((c : Node) × Rw c))
     (hrs : rs.map (·.1) = cs.toList) (hop : op.eoShape.isChildCongruent = true)
     (hwt : op.childrenTypedOfParent = true ∨ ∀ c ∈ cs.toList, c.WellTyped)
     (original : Option {n : Node // n = .app op cs} := none) : Rw (.app op cs) :=
+  -- (in an array: the certificate's readers look up each child by its index)
+  let arr := rs.toArray
   let build (ds : Array Node) (hds : ds = (rs.map (·.2.1)).toArray)
       (target : Node) (ht : target = .app op ds) : Rw (.app op cs) :=
     have hlen : rs.length = cs.size := by
@@ -193,14 +195,15 @@ def congrList (op : Op) (cs : Array Node) (rs : List ((c : Node) × Rw c))
     let tail := cast (congrArg (fun src => Certified src target) ht) (.refl target)
     ⟨target, .congr hsize hop hwt (fun i hi =>
       have hr : i < rs.length := by omega
-      have e₀ : rs[i].1 = cs[i] := by
+      have ha : i < arr.size := by simpa [arr] using hr
+      have e₀ : arr[i].1 = cs[i] := by
         have := congrArg (·[i]?) hrs
         simp only [List.getElem?_map, List.getElem?_eq_getElem hr, Option.map_some,
           Array.getElem?_toList] at this
         rw [Array.getElem?_eq_getElem hi] at this
-        exact Option.some.inj this
-      have e₃ : rs[i].2.1 = ds[i]'(hsize ▸ hi) := by simp [hds]
-      match h : rs[i] with
+        simpa [arr] using Option.some.inj this
+      have e₃ : arr[i].2.1 = ds[i]'(hsize ▸ hi) := by simp [hds, arr]
+      match h : arr[i] with
       | ⟨c, m, cert⟩ =>
         have e₁ : c = cs[i] := by rw [h] at e₀; exact e₀
         have e₂ : m = ds[i]'(hsize ▸ hi) := by rw [h] at e₃; exact e₃

@@ -97,10 +97,8 @@ rewrite certificate when proof output is enabled. -/
 def prepareAssertions (as : List Node) (opts : Preprocess.PPOptions) (preprocess : Bool)
     (o : NodeOrder := {}) (keepProof : Bool := false) : PreparedAssertions :=
   if as.isEmpty || !preprocess then { assertions := as, order := o } else
-    let (p, order) := Preprocess.preprocessCertWithOrder as opts o
-    let order := if order.decl.isEmpty && order.ids.isEmpty then order else
-      Profile.time "order" (fun _ => "certNodes") fun _ => Preprocess.Pipeline.order p order
-    { assertions := engineAssertionsOf p.1, order, definitions := engineDefsOf p,
+    let (p, po) := Preprocess.preprocessCertWithOrder as opts o
+    { assertions := engineAssertionsOf p.1, order := (po.update p).order, definitions := engineDefsOf p,
       conjunction := some p.1, proof := if keepProof then some ⟨as, p⟩ else none }
 
 theorem prepareAssertions_assertions (as : List Node) (opts : Preprocess.PPOptions) (pp : Bool) (o : NodeOrder)
@@ -111,7 +109,7 @@ theorem prepareAssertions_assertions (as : List Node) (opts : Preprocess.PPOptio
 
 /-- The assertions given to the engine (`engineAssertions`), and the order of
 the engine: the nodes that preprocessing created come after the input's, in
-the order the pipeline's certificate creates them (`certNodes`). One run of
+the order the pipeline's certificate creates them (`PassOrder`). One run of
 the preprocessor gives both. -/
 def preprocessed (as : List Node) (opts : Preprocess.PPOptions) (preprocess : Bool)
     (o : NodeOrder := {}) : List Node × NodeOrder :=

@@ -47,9 +47,12 @@ abbrev Pipeline (input : Node) := Rw input
 
 /-- The assertions that `AssertionPipeline::push_back` adds for `n`: its
 conjuncts, flattened, in order. -/
-partial def flattenAnd : Node → List Node
-  | .app (.kind .AND) cs => cs.toList.flatMap flattenAnd
-  | n => [n]
+partial def flattenAnd (n : Node) : List Node := go n []
+where
+  /-- The conjuncts of `n`, then `acc`. -/
+  go : Node → List Node → List Node
+    | .app (.kind .AND) cs, acc => cs.foldr go acc
+    | n, acc => n :: acc
 
 namespace Pipeline
 
@@ -197,7 +200,7 @@ def connective : Op → Bool
   | .kind k => k == .AND || k == .OR || k == .IMPLIES || k == .XOR || k == .ITE
   | _ => false
 
-/-- The state of `certNodes`: the nodes, their number, the products visited,
+/-- The state of `certNodesS`: the nodes, their number, the products visited,
 the rewrites visited, and the shared conversions for ordering. The count
 can be read without keeping an earlier version of the array alive. -/
 structure CertNodesS where
@@ -223,7 +226,7 @@ structure CertNodesS where
 /-- `s` with the products of `t` (`NodeOrder.isProduct`), children first, left
 to right: cvc5's rewriter builds a `NONLINEAR_MULT` for each, even for a
 product it leaves unchanged. The subterms in `seen` are skipped (each shared
-subterm is visited once, in all of `certNodes`). -/
+subterm is visited once, in all of `certNodesS`). -/
 partial def pushProducts (s : CertNodesS) : Node → CertNodesS
   | t@(.app _ cs) =>
     let ⟨acc, cnt, seen, certs, cvxs⟩ := s
@@ -237,7 +240,7 @@ mutual
 /-- The nodes a certified rewrite creates, in order (as cvc5's rewriter would
 create them): the result of each step, and for a rewrite below an operator,
 the children's nodes, then the rebuilt application. They approximate cvc5's
-node ids of the nodes preprocessing creates (`Pipeline.order`). The rewriter
+node ids of the nodes preprocessing creates (`PassOrder`). The rewriter
 shares certificates, and has one for a given rewrite: each rewrite `(n, m)` is
 visited once, its nodes numbered at its first occurrence (`NodeOrder.add`
 numbers a node once). With whether it added nodes, at its first visit. -/
@@ -284,14 +287,27 @@ partial def certNodesBody {n m : Node} (s : CertNodesS) (c : Certified n m) : Ce
 
 end
 
-/-- `certNodesS` from `acc`. -/
-def certNodes {n m : Node} (acc : Array Node) (c : Certified n m) : Array Node :=
-  (certNodesS ⟨acc, acc.size, {}, {}, {}⟩ c).1.acc
+/-- The order of node ids between passes: the order of the input, with the
+nodes that the pipeline's certificate has created so far after its own, as
+cvc5's node ids of the nodes the passes before created. With the state of the
+walk of the certificate (`certNodesS`), whose `acc` is empty: a pass only
+extends the certificate, so the walk after it goes through what the pass added. -/
+structure PassOrder where
+  order : NodeOrder
+  walk : CertNodesS := ⟨#[], 0, {}, {}, {}⟩
 
-/-- The order `o` of the input, with the nodes the pipeline's certificate has
-created so far after its own (`certNodes`): the order a pass sees, as cvc5's
-node ids of the nodes the passes before it created. -/
-def Pipeline.order {input : Node} (p : Pipeline input) (o : NodeOrder) : NodeOrder :=
-  if o.decl.isEmpty && o.ids.isEmpty then o else (certNodes #[] p.2).foldl NodeOrder.add o
+/-- `s` with the nodes created since: those of `p`'s certificate. -/
+def PassOrder.update {input : Node} (s : PassOrder) (p : Pipeline input) : PassOrder :=
+  if s.order.isStructural then s else
+  Profile.time "order" (fun _ => "certNodes") fun _ =>
+    let ⟨order, walk⟩ := s
+    let ⟨acc, cnt, seen, certs, cvxs⟩ := (certNodesS walk p.2).1
+    ⟨acc.foldl NodeOrder.add order, ⟨#[], cnt, seen, certs, cvxs⟩⟩
+
+/-- `s` with the nodes `ts` numbered after its own. -/
+def PassOrder.add (s : PassOrder) (ts : Array Node) : PassOrder :=
+  if ts.isEmpty then s else
+  let ⟨order, walk⟩ := s
+  ⟨ts.foldl NodeOrder.add order, walk⟩
 
 end Telos.Preprocess
