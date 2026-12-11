@@ -91,12 +91,15 @@ def kind : Const → Kind
 /-- A hash of an integer that depends on more than its low bits: `Hashable Int`
 keeps the low 64 only, so that large numbers that differ above them collide (as
 the model values of nonlinear arithmetic do). Its low 64 bits, its length, and
-its top 64 bits: linear in its size (one shift), as model values can be huge. -/
+its top 64 bits: linear in its size (one shift), as model values can be huge.
+(Lean's runtime panics on a shift by 2^32 or more, so a number of that many bits
+is hashed without its top ones.) -/
 def intHashFull (i : Int) : UInt64 :=
   let n := i.natAbs
   let l := n.log2
+  let top := if l ≤ 4294967295 then n >>> (l - 63) else 0
   mixHash (mixHash (if i < 0 then 3 else 5) (UInt64.ofNat n))
-    (mixHash (UInt64.ofNat l) (UInt64.ofNat (n >>> (l - 63))))
+    (mixHash (UInt64.ofNat l) (UInt64.ofNat top))
 
 /-- `2 ^ 62`, as a constant: a literal of 2^32 or more is parsed from a string
 at each evaluation. -/

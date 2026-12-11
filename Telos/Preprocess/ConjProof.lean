@@ -142,6 +142,12 @@ def symmOpt (p : Option Nat) : EmitM (Option Nat) :=
   | none => pure none
   | some p => some <$> stepE .symm [] [p]
 
+/-- `(not (not c))` from the fact `c` at `p`: by the one rule, as the rewriter
+may also rewrite `c` itself. -/
+def notNotIntroE (c : Node) (p : Nat) : EmitM Nat := do
+  let e ← stepN .bool_double_not_elim [.node c] []
+  eqResolveE p (← symmOpt (some e))
+
 /-- The fact `true`: `refl`, then `true_elim`. -/
 def trueE : EmitM Nat := do
   let p ← stepE .refl [mkTrue.toEo] []

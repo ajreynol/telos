@@ -108,8 +108,14 @@ def rightAssocElems (h : Term) : Term → List Term × Term
     if h' == h then let (xs, t) := rightAssocElems h rest; (x :: xs, t) else ([], .Apply (.Apply h' x) rest)
   | t => ([], t)
 
+/-- The variable `t` named `s` can be written by its name: the nearest binder
+of that name binds `t`. Distinct variables may have one name (two quantifiers
+that prenexing merges, for example), and then the others are hidden. -/
+def isVisible (bound : List Term) (s : SmtEval.native_String) (t : Term) : Bool :=
+  (bound.find? fun | .Var (.String s') _ => s' == s | _ => false) == some t
+
 /-- Print a term in Eunoia syntax. `bound` are the variables of the enclosing
-binders. -/
+binders, the nearest first. -/
 partial def printIn (N : Names) (bound : List Term) (t : Term) : String :=
   let print := fun (_ : Names) => printIn N bound
   match t with
@@ -122,7 +128,7 @@ partial def printIn (N : Names) (bound : List Term) (t : Term) : String :=
   | .Var (.String s) T =>
     let x := nativeStringToString s
     -- Declared constants are `UConst`s, so a variable is bound.
-    if bound.contains t then symbol x
+    if isVisible bound s t then symbol x
     else s!"(@var {stringLit s} {print N T})"
   | .Bool => "Bool"
   | .Type => "Type"
@@ -176,7 +182,7 @@ partial def printIn (N : Names) (bound : List Term) (t : Term) : String :=
             let decls := bvs.map fun v => match v with
               | .Var (.String s) T => s!"({symbol (nativeStringToString s)} {print N T})"
               | v => s!"({print N v} ?)"
-            s!"({info.name} ({" ".intercalate decls}) {printIn N (bvs ++ bound) body})"
+            s!"({info.name} ({" ".intercalate decls}) {printIn N (bvs.reverse ++ bound) body})"
           | none => curried h xs
         | _ => curried h xs
       else if let some mk := info.argList then

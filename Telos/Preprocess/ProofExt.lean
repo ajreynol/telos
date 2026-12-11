@@ -158,11 +158,8 @@ def fwdFact (P : Node) (v : Bool) : CPM (Option Nat) := do
     let #[c] := cs | return none
     if v then factPos c
     else
-      -- `(not (not c))` from `c`, by rewriting it to `c`
       let some q ← factPos c | return none
-      let r := rewriteCert (notNode P)
-      if r.1 != c then return none
-      some <$> CPM.lift (eqResolveE q (← symmOpt (← rwFact r)))
+      some <$> CPM.lift (notNotIntroE c q)
   | .ITE =>
     let #[cn, t, e] := cs | return none
     match ← valOf cn with

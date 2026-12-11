@@ -298,12 +298,9 @@ def propagateForward (child : Node) (cv : Bool) : CPM Unit := do
               orHoldout parent pp h
     | .NOT =>
       if cv then
-        -- `(not (not c))` from `c`, by rewriting it to `c`
         assignE parent false do
           let some q ← factPos child | return none
-          let r := rewriteCert (notNode parent)
-          if r.1 != child then return none
-          some <$> CPM.lift (eqResolveE q (← CPM.lift (symmOpt (← CPM.lift (rwFact r)))))
+          some <$> CPM.lift (notNotIntroE child q)
       else assignE parent true (factPos child)
     | .ITE =>
       let #[c, t, e] := cs | pure ()

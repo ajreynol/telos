@@ -108,7 +108,9 @@ def assertShared (T : Theory) (lit : Node) : EngineM Unit := do
     if (← read).satMode then
       let kind := match lit with
         | .app (.kind .EQUAL) #[a, b] => some (.constants a b)
-        | _ => none
+        -- (the engine has the atom with one value, the rewriter the other)
+        | .app (.kind .NOT) #[a] => some (.constants a Node.mkFalse)
+        | a => some (.constants a Node.mkTrue)
       -- (explained by the shared solver, as cvc5 marks it propagated by it:
       -- its receiver may have propagated the literal too)
       let (exp, _) ← runEE (Uf.EE.explainLit lit)

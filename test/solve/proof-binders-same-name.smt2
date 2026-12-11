@@ -1,0 +1,10 @@
+; prenexing merges two quantifiers whose variables have one name and two
+; sorts: the hidden one is printed as (@var "x" Bool)
+(set-logic UFLIA)
+(declare-fun P (Int Bool) Bool)
+(declare-fun Q (Int Int) Bool)
+(declare-fun c () Int)
+(assert (forall ((a Int)) (or (forall ((x Bool)) (P a x)) (forall ((x Int)) (Q a x)))))
+(assert (not (P c true)))
+(assert (not (Q c 0)))
+(check-sat)

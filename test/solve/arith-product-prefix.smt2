@@ -1,0 +1,12 @@
+; a prefix of a product equal to another term: the certificate needs associativity
+(set-logic QF_UFNIA)
+(declare-fun a () Int)
+(declare-fun b () Int)
+(declare-fun c () Int)
+(declare-fun d () Int)
+(declare-fun e () Int)
+(declare-fun f () Int)
+(declare-fun g (Int) Int)
+(assert (= (* a b) (* c d)))
+(assert (or (< (* a b e) (* c d e)) (> (* a b e) (* c d e))))
+(check-sat)

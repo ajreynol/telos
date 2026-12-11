@@ -377,7 +377,9 @@ def classValues (ee : Uf.EE.EqualityEngine) (arith : Array (Node × Rat) := #[])
           | .ABS, [a] => some (if a < 0 then -a else a)
           | .DIVISION, [a, b] => if b == 0 then none else some (a / b)
           | _, _ => none
-        | _ => none
+        -- another leaf (a skolem of preprocessing, as `(div t 2)` purified):
+        -- its value in the arithmetic solver
+        | _ => arithVals.get? ⟨t⟩
   let mut changed := true
   while changed do
     changed := false

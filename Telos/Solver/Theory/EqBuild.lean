@@ -140,6 +140,12 @@ def nodeTerm (ee : EqualityEngine) (i : Nat) : Node :=
     if 2 ≤ d && d < cs.size then Node.mkNode k (cs.extract 0 d) else t
   | _ => t
 
+/-- The associative operators that the engine curries: a prefix of their
+arguments is a term, which may be merged with others. -/
+def assocKind : Kind → Bool
+  | .STRING_CONCAT | .MULT | .BITVECTOR_ADD | .BITVECTOR_MULT | .BITVECTOR_CONCAT => true
+  | _ => false
+
 mutual
   /-- A proof of `(nodes[t₁], nodes[t₂])`, or `none` if they are the same node;
   fails if the builder cannot justify an edge. -/
@@ -203,11 +209,20 @@ mutual
         -- term grows with its tree size)
         throw "a reason is not an assumption"
     | .congruence =>
-      -- a concatenation, whose prefix (a partial application, which the engine
-      -- has as the concatenation of the prefix) was merged as a term
-      if let (.app (.kind .STRING_CONCAT) cs, .app (.kind .STRING_CONCAT) ds) := (a, b) then
-        if let some p ← concatPrefix C cur next cs ds then return p
-      let args ← appArgs C cur next
+      -- a concatenation or a product, whose prefix (a partial application, which
+      -- the engine has as the application to the prefix) was merged as a term
+      let byPrefix (always : Bool) : BuildM (Option EqProof) :=
+        match a, b with
+        | .app (.kind k) cs, .app (.kind k') ds =>
+          if k == k' && assocKind k then assocPrefix C cur next k cs ds always else pure none
+        | _, _ => pure none
+      if let some p ← byPrefix false then return p
+      -- (a shorter prefix may be the one merged as a term: then the arguments
+      -- are not equal in turn)
+      let args ← try appArgs C cur next
+        catch e => match ← byPrefix true with
+          | some p => return p
+          | none => throw e
       -- a term no asserted literal has (a theory's): its typing is checked
       match ← (try (some <$> pathTo C a) catch _ => pure none) with
       | some src => return .cong src args
@@ -262,17 +277,19 @@ mutual
       let p := if px.isNone && py.isNone then v else .trans (.congAt e #[px, py]) v
       return if eFirst then p else .symm p
 
-  /-- A proof of `(nodes[cur], nodes[next])` for two concatenations merged by
-  congruence, when their prefixes are not merged argument by argument: the
-  prefixes as terms, by associativity (the rewriter). -/
-  partial def concatPrefix (C : BuildCtx) (cur next : Nat) (cs ds : Array Node) : BuildM (Option EqProof) := do
+  /-- A proof of `(nodes[cur], nodes[next])` for two applications of the
+  associative operator `k` merged by congruence, when their prefixes are not
+  merged argument by argument (or `always`): the prefixes as terms, by
+  associativity (the rewriter). -/
+  partial def assocPrefix (C : BuildCtx) (cur next : Nat) (k : Kind) (cs ds : Array Node)
+      (always : Bool) : BuildM (Option EqProof) := do
     let ee := C.ee
     let some (f₁, _) := ee.apps[cur]! | return none
     let some (f₂, _) := ee.apps[next]! | return none
     if f₁.a == f₂.a || cs.size < 2 || ds.size < 2 then return none
     if cs.size < 3 && ds.size < 3 then return none
     -- (both prefixes congruent argument by argument: the usual case)
-    let byArgs ← if cs.size != ds.size then pure false else do
+    let byArgs ← if always || cs.size != ds.size then pure false else do
       let some path := findPath ee f₁.a f₂.a | pure false
       pure (path.all fun (_, _, e) => match e.type with | .congruence => true | _ => false)
     if byArgs then return none
@@ -281,8 +298,8 @@ mutual
     let pre₂ := nodeTerm ee f₂.a
     let some q ← proveIds C f₁.a f₂.a | return none
     let last ← proveIds C f₁.b f₂.b
-    let t₁ := Node.mkNode .STRING_CONCAT #[pre₁, cs.back!]
-    let t₂ := Node.mkNode .STRING_CONCAT #[pre₂, ds.back!]
+    let t₁ := Node.mkNode k #[pre₁, cs.back!]
+    let t₂ := Node.mkNode k #[pre₂, ds.back!]
     let a := nodeTerm ee cur
     let b := nodeTerm ee next
     if (← rewriteC t₁) != (← rewriteC a) then return none
@@ -704,7 +721,13 @@ def conflictOfConstants (ee : EqualityEngine) (lits : Array Node) (E : Array Nod
     PCM (Except String (Array Node × EqProof)) :=
   let C := buildCtx ee E lits
   build E do
-    let p ← proveTerms C t₁ t₂
+    let p ← match t₁ with
+      -- (an equality that is false: from a disequality of terms equal to its sides)
+      | .app (.kind .EQUAL) #[a, b] =>
+        if t₂ == Node.mkFalse then
+          try proveTerms C t₁ t₂ catch _ => proveDiseq C a b
+        else proveTerms C t₁ t₂
+      | _ => proveTerms C t₁ t₂
     if t₁ == Node.mkTrue && t₂ == Node.mkFalse then return p
     if t₁ == Node.mkFalse && t₂ == Node.mkTrue then return .symm p
     -- distinct values (strings, numbers): the rewriter evaluates their
