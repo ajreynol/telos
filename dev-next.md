@@ -1,6 +1,6 @@
 # What to do next for telos performance
 
-December 11, 2026, at commit `d8de6bb`.
+December 11, 2026: written at commit `d8de6bb`, measured again at `6b47016`.
 
 Recommended order:
 
@@ -8,42 +8,83 @@ Recommended order:
 2. ~~The small arithmetic refutation step~~ (done)
 3. ~~E-matching~~ (done)
 4. ~~Simplex row updates~~ (done: not the broad cost)
-5. One rewrite cache for all preprocessing passes
+5. ~~One rewrite cache for all preprocessing passes~~ (done: not worth it now)
 
 E-matching is third because quantified files are a small part of the gap to
 cvc5, and the first two steps look like smaller changes with larger gains.
 
 ## Where telos stands
 
-The sample has 492 non-BV benchmarks that cvc5 solves within 5 s. telos solves
-476 of them within 20 s, with no contradicting answers. cvc5 is run as
-`cvc5 --safe-mode=safe --sat-solver=minisat --ee-mode=central`.
+Measured again on December 11, 2026, at commit `6b47016` (after items 1 to 5).
+The first sample (492 non-BV files that cvc5 solves within 5 s) is not on this
+machine, so this is a new one, drawn the same way and reproducible: up to 24
+files from each of the 36 non-BV logics (no `BV`, no `FP`), at random with
+seed 1 (Python's `random.sample` on the sorted paths). Each logic is taken
+from `smt-lib-2024/non-incremental`, else `smt-lib-2025/non-incremental`, else
+`smt-lib-old` (QF_LRA, QF_UFLIA, UF and NRA). That is 864 files, of which cvc5
+(`/space/ajreynol/bin/cvc5`, main `eb203989c3`, run as
+`cvc5 --safe-mode=safe --sat-solver=minisat --ee-mode=central`) solves 628
+within 5 s. telos solves 596 of them within 20 s, with no contradicting
+answers.
 
-On the files both solve:
+User times on the files both solve, with other jobs loading the machine (a
+load of about 20 during the telos run, so telos's times are high):
 
 | | Files | cvc5 | telos | Gap |
 |---|---|---|---|---|
-| Quantified | 167 | 36 s | 73 s | 37 s |
-| Quantifier-free | 309 | 79 s | 335 s | 256 s |
+| Quantified | 291 | 59 s | 171 s | 112 s |
+| Quantifier-free | 305 | 64 s | 398 s | 334 s |
 
-The logics with the largest gaps:
+The logics with the largest gaps (24 files drawn from each, fewer that cvc5
+solves):
 
-| Logic | Files | cvc5 | telos |
+| Logic | Both solve | cvc5 | telos |
 |---|---|---|---|
-| QF_IDL | 18 | 12.3 s | 78.7 s |
-| QF_NRA | 19 | 11.2 s | 48.5 s |
-| QF_LIA | 44 | 14.0 s | 40.8 s |
-| QF_NIA | 22 | 3.5 s | 29.7 s |
-| QF_UF | 21 | 7.3 s | 28.2 s |
-| QF_LRA | 17 | 7.1 s | 26.5 s |
-| QF_LIRA | 1 | 2.0 s | 18.9 s |
+| QF_UF | 23 | 8.5 s | 55.7 s |
+| QF_ANIA | 12 | 2.6 s | 45.9 s |
+| QF_UFIDL | 11 | 5.7 s | 48.1 s |
+| QF_AX | 24 | 2.1 s | 43.8 s |
+| QF_LRA | 16 | 9.2 s | 43.2 s |
+| QF_IDL | 10 | 4.4 s | 29.5 s |
+| UFDTLIA | 17 | 20.0 s | 43.6 s |
+| AUFDTLIRA | 23 | 1.0 s | 22.3 s |
 
-These are wall times from before the preprocessing speedup (`d8de6bb`), and
-builds were running during part of the telos run. They are good enough to
-choose what to work on, not to quote as results.
+The gap is concentrated: the 50 files with the largest gaps make 342 of its
+446 s. The 24 largest, timed again one at a time (cvc5 35.5 s, telos 238.4 s
+in all), fall in a few families: `QF_UF/qg5` (`gensys_*`, 4 files, about 1 s
+in cvc5 and 4.7 to 11.5 s in telos), `QF_AX` and `QF_AUFLIA` `storecomm` and
+`swap` (4; `storecomm_t1_np_nf_ai_00060_006` 0.05 s and 10.8 s), `QF_UFIDL`
+`pete` and `pete2` (3; `fxs-bp-ex-safety` 2.1 s and 14.7 s), `QF_ANIA` (3;
+`same/4` 2.5 s and 16.2 s), `QF_LRA` (`uart-36.induction` 3.1 s and 16.6 s,
+`blending/13` 1.8 s and 12.5 s), and
+`AUFDTLIRA/spark2014bench/S531-010__loop_frame_condition__do_loops.adb_69_31_index_check___00`
+(0.2 s and 11.9 s).
 
-The causes below come from 40 stack samples per file, on one file each. How
-many other files share a cause has not been measured.
+**Not solved (32):**
+- 16 answer `unknown` (`cert-sat/not-evaluated`), all `sat` in cvc5 within
+  1 s: 9 in `LIA/psyco`, 7 in `NIA/20190429-UltimateAutomizerSvcomp2019`. The
+  model check cannot evaluate a quantified assertion over the integers, so the
+  `sat` is not certified. This is a gap in certifying models, not in speed;
+  it is the single largest class.
+- 16 time out: 5 `QF_ANIA/*UltimateAutomizerSvcomp*` (cvc5 0.03 to 0.8 s),
+  3 in QF_NIA, 2 `QF_AUFLIA/storecomm_invalid_*` (cvc5 0.4 s), and
+  `AUFLIRA/peter/symmetric_unsat_42`, `QF_ALIA/qlock2/qlock.induction.6`,
+  `QF_ANIA/diff/6`, `QF_IDL/parity/04.600.graph`,
+  `QF_NRA/weak/sin-problem-8-weak-chunk-0049`, `QF_UFIDL/pete2/g7idw`.
+
+**The test bed** (`scripts/testbed.py run --jobs 10`, cvc5's regressions at
+the list's `7ad5bafeb4`): telos solves 1534 of 1667 (92.0%); the record, from
+December 6 (`1b0ebbe8`), has 1495. Two that the record solves are not solved,
+and were not before item 1 either (the build of `d8de6bb` gives the same):
+`regress1/nl/issue10000` answers `unknown` ("THEORY_ARITH declared the model
+incomplete (ARITH_NL), as cvc5 does") where cvc5 in safe mode answers `sat`,
+and `regress1/nl/issue9999 --sat-solver=minisat` takes more than 20 s (4.0 s in
+the record). The record was not updated.
+
+The first sample's figures, before the five items: quantified 167 files,
+cvc5 36 s, telos 73 s; quantifier-free 309 files, cvc5 79 s, telos 335 s; the
+largest gaps in QF_IDL, QF_NRA, QF_LIA, QF_NIA, QF_UF and QF_LRA. The two
+samples are not the same files, so the totals are not comparable.
 
 ## 1. Node numbering in preprocessing (done)
 
@@ -217,26 +258,51 @@ of the samples. On `sc-17`, telos spends about 7 s outside pivots and cvc5
 fidelity (fuzzing), not speed, though Pine would likely gain; and the spread
 costs of the arithmetic solver outside pivots.
 
-## 5. One rewrite cache for all preprocessing passes
+## 5. One rewrite cache for all preprocessing passes (done: not worth it now)
 
-cvc5 keeps its rewrites for the whole run. telos starts with an empty cache in
-each pass. A patch that shares it is at
-`~/ai-dev/tmp/telos-notes/shared-rewrite-cache.patch`. It builds, but it changes
-the preprocessed assertions of 24 of 473 files.
+The patch named here was not on the machine, so this was measured with a new
+prototype: the cache of the first `rewrite` pass kept for `rewrite (2)` and
+`theory-preprocess`, without the numbers of the nodes it created (each pass
+numbers those in its own order). It was not kept.
 
-**Before using it:** compare those 24 files with cvc5 (`scripts/fuzz/pp.py`),
-and measure the speedup, which has not been done.
+**The gain is small.** On 303 sampled files (the quantifier-free, arithmetic
+and quantified samples of items 2 and 3), the 266 that both builds solve in
+20 s take 167.9 s, from 169.4 s (0.9%, within the noise of a loaded machine).
+The profiling build (`scripts/build-profile.sh`, `--profile`) shows why: on
+the 268 files that finish, the passes take 18.2 s in all, and the rewriting
+that a shared cache could save is a part of `rewrite (2)` (0.9 s) and of
+theory preprocessing's rewrites (3.5 s). The largest passes are
+`theory-preprocess` (5.9 s) and `non-clausal-simp` (5.1 s).
 
-## No single cause found
+**It changes the preprocessed assertions** of 8 of the 290 files that finish
+in 30 s, and moves one away from cvc5: on
+`QF_ANIA/20230321-UltimateAutomizerSvcomp2023/lcm2.c_AllErrorsAtOnce_Iteration3_0`
+(identical to cvc5 before, `scripts/fuzz/pp.py`), theory preprocessing makes
+two more purification skolems, and the file is no longer solved in 20 s (from
+1.5 s). A rewrite cached in one pass depends on the order of the nodes that pass
+created, and the next pass numbers those nodes again, by its certificate
+(`PassOrder.update`), not in their order of creation. So the same term can
+reach a pass in two normal forms. cvc5's node ids never change, so its cache
+has no such problem. A faithful shared cache needs the passes to keep the
+creation order of the nodes the rewriter made.
+
+**Seen on the way:** the side conditions of certified rewrite steps
+(`static: side conditions`, 7.6 s of the profile, 5.8 s of it
+`arith_poly_norm_rel`) are checked mostly while solving, not in the passes:
+about 4.5% of the sample's time, spread over many files.
+
+## No single cause found (first sample)
 
 `QF_NRA/LassoRanker/CooperatingT2/heidy8.t2.c_Iteration1_Loop_4-pieceTemplate.smt2`
 (cvc5 4.0 s, telos 19.1 s): the samples are spread over the SAT solver, equality
 reasoning and arithmetic.
 
-## Not solved by telos
+## Not solved by telos (first sample)
 
-There are 16 such files in the sample: 14 ran into the 20 s limit and 2 answered
-`unknown`.
+There are 16 such files in the first sample: 14 ran into the 20 s limit and 2
+answered `unknown`. Rerun at `6b47016`: `piVC_5cee0c` is solved (10.1 s);
+`sll_to_dll_rev-1.i_69` answers `unknown` at once, as cvc5 (`eb203989c3`) now
+does too (its status is `unknown`); the others are as below.
 
 Five of the 14 are very fast in cvc5. They are probably search divergence, which
 has lower priority, but this has not been confirmed:
