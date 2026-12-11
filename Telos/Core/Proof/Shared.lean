@@ -3,6 +3,7 @@ import Std.Data.HashSet
 import Telos.Core.Proof.Emit
 import Telos.Core.Node.OfEo
 import Telos.Core.Node.Shared
+import Telos.Core.Node.Intern
 
 /-!
 # Printing large proofs with shared terms
@@ -66,59 +67,6 @@ private partial def openVars (n : Node) : StateM (Std.HashMap Key (Std.HashSet K
 private def closedNodes (roots : Array Node) : Std.HashSet Key :=
   let (_, vars) := (roots.forM fun r => do let _ ← openVars r).run {}
   vars.fold (fun closed n vs => if vs.isEmpty then closed.insert n else closed) {}
-
-/-- The nodes interned, and the interned form of each node visited. Nothing
-can depend on which there are (`PtrMemo`): an interned node is equal to the
-node it stands for, and only its place in memory differs. -/
-structure InternState where
-  private nodes : Squash (Std.HashMap Key Node) := Squash.mk {}
-  private seen : PtrMemo (fun n : Node => n) := {}
-
-private instance : Subsingleton InternState :=
-  ⟨fun ⟨a, b⟩ ⟨c, d⟩ => by rw [Subsingleton.elim a c, Subsingleton.elim b d]⟩
-
-private abbrev Interned (n : Node) := { m : Node // m = n }
-private instance (n : Node) : Inhabited (Interned n) := ⟨⟨n, rfl⟩⟩
-private instance (n : Node) : Subsingleton (Interned n × InternState) :=
-  ⟨fun ⟨a, s⟩ ⟨b, t⟩ => Prod.ext (Subtype.ext (a.2.trans b.2.symm)) (Subsingleton.elim s t)⟩
-private instance (ns : List Node) : Inhabited { ms : List Node // ms = ns } := ⟨⟨ns, rfl⟩⟩
-
-/-- The one copy kept of `n`, whose children are interned. -/
-private def keepOne (n : Node) : StateM InternState (Interned n) := fun ⟨nodes, seen⟩ =>
-  Squash.lift (β := Interned n × InternState) nodes fun nodes =>
-    let fresh (_ : Unit) : Interned n × InternState := (⟨n, rfl⟩, ⟨Squash.mk (nodes.insert ⟨n⟩ n), seen⟩)
-    match nodes.get? ⟨n⟩ with
-    | some m => if h : m = n then (⟨m, h⟩, ⟨Squash.mk nodes, seen⟩) else fresh ()
-    | none => fresh ()
-
-mutual
-
-/-- Intern the children before looking up their parent, and visit each
-original node only once. -/
-private partial def internM (n : Node) : StateM InternState (Interned n) :=
-  PtrMemo.memo (·.seen) (fun s g => { s with seen := g s.seen }) n (Node.same n) fun _ => do
-    match h : n with
-    | .app op cs =>
-      let ⟨xs, hx⟩ ← internListM cs.toList
-      let ⟨m, hm⟩ ← keepOne (.app op xs.toArray)
-      return ⟨m, by rw [hm, hx, h]⟩
-    | .skolem id cs =>
-      let ⟨xs, hx⟩ ← internListM cs.toList
-      let ⟨m, hm⟩ ← keepOne (.skolem id xs.toArray)
-      return ⟨m, by rw [hm, hx, h]⟩
-    | _ => keepOne n
-
-private partial def internListM : (ns : List Node) → StateM InternState { ms : List Node // ms = ns }
-  | [] => return ⟨[], rfl⟩
-  | n :: ns => do
-    let ⟨m, hm⟩ ← internM n
-    let ⟨ms, hms⟩ ← internListM ns
-    return ⟨m :: ms, by rw [hm, hms]⟩
-
-end
-
-/-- `n`, sharing in memory its subterms equal to ones interned before. -/
-def intern (n : Node) : StateM InternState Node := return (← internM n).1
 
 /-- An argument as an interned node when possible: a node, or a Logos term
 that `Node.ofEo` reads back exactly. -/

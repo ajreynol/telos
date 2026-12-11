@@ -3,6 +3,7 @@ import Telos.Solver.Theory.Unknown
 import Std.Data.HashMap
 import Std.Data.HashSet
 import Telos.Core.Node.Key
+import Telos.Core.Node.Intern
 import Telos.Core.Node.FastType
 import Telos.Solver.Theory.Uf.EqualityEngine
 import Telos.Solver.Theory.Uf.TheoryUf
@@ -137,6 +138,9 @@ inductive SharedUndo where
   deriving Inhabited
 
 structure State where
+  /-- The one copy of each node of the formulas sent to the SAT solver
+  (`internC`). -/
+  nodes : Proof.InternState := {}
   /-- Solver resources spent, across all SAT levels and restarts. -/
   resourcesUsed : Nat := 0
   resourceOut : Bool := false
@@ -345,6 +349,17 @@ the theory too, with the polarity of the literal (`ensureLemmaAtoms`). -/
   pcache : Uf.EE.ProofCache := {}
 
 abbrev EngineM := ReaderT Config (StateM State)
+
+/-- The one copy kept of `n`, for a formula on its way to the SAT solver. The
+theories look terms up by node, in the equality engine, the term database and
+the rewriter's caches. Lemmas are built anew, and a lookup by another copy of a
+term than the one stored compares the two in full. -/
+def internC (n : Node) : EngineM Node :=
+  modifyGet fun s =>
+    let nodes := s.nodes
+    let s := { s with nodes := {} }
+    let (n, nodes) := (Proof.intern n).run nodes
+    (n, { s with nodes })
 
 /-- Charge one SAT search iteration or one round of theory checking. -/
 def spendResource : EngineM Bool := do

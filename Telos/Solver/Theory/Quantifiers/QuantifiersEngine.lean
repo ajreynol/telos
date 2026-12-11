@@ -165,7 +165,13 @@ def assertQuantifier (q : Node) (pol : Bool) : EM Unit := do
     let _ ← emitLemma { id := "QUANTIFIERS_SKOLEMIZE", lem, skolemize := some q }
     return
   registerQuantifier q
-  modify fun e => { e with st := { (e.st.log .asserted) with asserted := e.st.asserted.push q } }
+  -- (logged first, as in `addTerm`: `e.st` used again after `log` would share
+  -- the trail and the formulas asserted, which the updates would then copy)
+  modify fun e =>
+    let st := e.st
+    let e := { e with st := default }
+    let st := st.log .asserted
+    { e with st := { st with asserted := st.asserted.push q } }
 
 /-! ## Conflict-based instantiation -/
 

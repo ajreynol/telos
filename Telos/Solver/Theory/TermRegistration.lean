@@ -302,6 +302,9 @@ partial def satLemma (lem : Node) (isConflict : Bool) (kind : Option Pending) (p
     -- (`PropEngine::assertLemmasInternal` notifies the decision engine)
     modify fun s => { s with decisionQueue := s.decisionQueue.push (Node.notNode (Uf.EE.mkAnd exp)) }
   else
+    -- (before its nodes are numbered, so that the numbers are found by the copies
+    -- that the engine has)
+    let lem ← internC lem
     let lem₀ := lem
     let ceGuard := match kind with | some (.quant _ g) => g | _ => none
     -- The guard gets a SAT literal before the counterexample body is sent.
@@ -330,6 +333,8 @@ partial def satLemma (lem : Node) (isConflict : Bool) (kind : Option Pending) (p
         (isQuant && hasArithOperator lem) || (c.eagerArithBvConv && hasBvConversion lem)) then
       lemmaPreprocess lem rewrites
       else pure (lem, #[], none)
+    let lemF ← internC lemF
+    let skLems ← skLems.mapM fun (F, q) => return (← internC F, q)
     -- the formula's proof, from the lemma's
     let src ← match kind with
       | some (.arith p) =>
@@ -392,6 +397,8 @@ any value in the model). -/
 partial def ensureLiteralPP (n : Node) : EngineM Node := do
   let c ← read
   let (f, skLems, _) ← lemmaPreprocess n
+  let f ← internC f
+  let skLems ← skLems.mapM fun (F, q) => return (← internC F, q)
   for (F, q) in skLems do
     let ssrc ← newSatSource (.lemma (pure (q.map (F, ·))))
     modify fun s => { s with srcLabels := s.srcLabels.insert ssrc "a skolem's lemma of a literal" }

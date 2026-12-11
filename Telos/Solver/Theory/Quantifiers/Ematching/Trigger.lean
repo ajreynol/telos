@@ -428,7 +428,7 @@ structure Gen where
   eqClass : Option Node := none
   firstCand : Option Node := none
   currMatched : Option Node := none
-  exclude : Array Node := #[]
+  exclude : Std.HashSet Key := {}
   cgs : CGState := {}
   deriving Inhabited
 

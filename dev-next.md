@@ -6,7 +6,7 @@ Recommended order:
 
 1. ~~Node numbering in preprocessing~~ (done)
 2. ~~The small arithmetic refutation step~~ (done)
-3. E-matching
+3. ~~E-matching~~ (done)
 4. Simplex row updates
 5. One rewrite cache for all preprocessing passes
 
@@ -96,21 +96,71 @@ Of 80 sampled arithmetic files, the 52 that both solve in 20 s take 39.7 s, from
 `checkFarkas`. On the 80 files, 265,333 of the pairs tried were contradictions
 and only 2,796 failed in the check, so there is almost nothing to reject.
 
-## 3. E-matching
+## 3. E-matching (done)
 
-**File:** `AUFLIRA/why/smtlib547570.smt2`, cvc5 1.1 s, telos 8.3 s. It is 7 of
-the 37 s gap on quantified files.
+There was no single cause. On `rsa-exponentiation`, telos does as much
+matching as cvc5 with `--ieval=off` (the same instances, and the same 788,813
+rejected as entailed), so the steps cost more. There were four reasons:
 
-**Cause:** 19 of 40 samples are in matching (`emGetMatch` and `emNextMatch`,
-`Telos/Solver/Theory/Quantifiers/Ematching/InstantiationEngine.lean`). Hash table
-lookups and comparisons of equal terms are among the most frequent innermost
-frames, so step 1 may help here too.
+- **Copies of equal terms.** Lemmas are built anew, so the equality engine, the
+  term database and the node order held other copies of a term than the ones
+  looked up, and every such lookup compared the two in full. Now the formulas
+  sent to the SAT solver (the inputs, each lemma before its nodes are numbered,
+  and its preprocessed form) keep one copy of each node (`internC`,
+  `Telos/Core/Node/Intern.lean`, moved out of the proof printer). A node whose
+  children are already the kept ones is kept itself, so the node order of the
+  inputs still finds it at once.
+- **The node order in the term index.** The trie's binary search looked up the
+  number of both nodes at each comparison. Levels of up to 256 children (almost
+  all) are now searched by equality, and conflict-based matching no longer looks
+  for the position of a child that is not there (`Trie.index?`).
+- **State operations.** The small operations of matching (`gen`, `modGen`,
+  `mgD`, `modD`, `runM`, …) were calls through three state monads, each
+  allocating. They are inlined; candidates are skipped by plain reads of the
+  term database (`nextLegal`); a candidate that cannot match an argument already
+  bound is rejected before `emGetMatch` (`mismatch`); the excluded matches are a
+  hash set, not a list.
+- **Shared state, copied.** `assertQuantifier` read the state again after
+  logging, so the whole trail and the asserted formulas were copied at each
+  asserted quantifier; `runM`, `tdb` and `sendInst` kept the old state while the
+  operation ran, so each write in it copied. `computeUfTerms` now builds its
+  index and relevant domains (now sets) locally.
 
-**First:** find out what the other quantifier samples are doing, and sample a
-few more files:
-- `UFNIA/spec_sharp/specsharp-WindowsCard.36…` (4.0 and 9.0 s)
-- `UFDTLIA/20241211-verus/anvil/splinterdb-smt-betree__LinkedBetree_v.39` (1.6 and 5.5 s)
-- `UFDTNIA/2019-Gleiss/non-interference/10-ni-rsa-exponentiation.spec` (0.3 and 3.9 s)
+User times (cvc5 with the options above):
+
+| File | Before | After | cvc5 |
+|---|---|---|---|
+| `AUFLIRA/why/smtlib547570` | 11.5 s | 4.2 s | 1.4 s |
+| `UFNIA/spec_sharp/specsharp-WindowsCard.36…` | 11.6 s | 7.6 s | 5.2 s |
+| `UFDTLIA/…/splinterdb-smt-betree__LinkedBetree_v.39` | 6.9 s | 4.9 s | 1.1 s |
+| `UFDTNIA/…/10-ni-rsa-exponentiation.spec` | 5.3 s | 2.6 s | 0.3 s |
+| `UFDTNIA/…/verismo/tspec__security__sectype.20` | 40.1 s | 29.8 s | 8.8 s |
+| `UFDTNIA/…/verismo/addr_e__addr_interface.16` | 21.8 s | 15.2 s | 3.9 s |
+
+On 130 sampled quantified files (12 from each quantified non-BV logic), the
+119 that both builds solve in 20 s take 29.3 s, from 34.6 s, and two more are
+solved. On 93 quantifier-free files the time is the same (58.0 and 57.8 s);
+the most slowed down is `QF_UFNIA/…/int_check_bvsge_bvlshr0_ltr_inv_r`, 2.2 to
+2.5 s. The theory-event traces are the same on the 244 of 289 files that finish
+in 30 s with both builds. Peak memory is 1 to 11% higher (the copies kept).
+
+**Not ported: the instantiation evaluator** (`--ieval=use`, cvc5's default,
+`theory/quantifiers/ieval/`). It drops a match as soon as its partial
+assignment makes the instance entailed. On `rsa-exponentiation` that is all of
+cvc5's lead: with `--ieval=off`, cvc5 also rejects 788,813 entailed instances
+and takes 0.8 s instead of 0.3 s. On the quantified sample, though, cvc5 is not
+faster with it (134 files in 84.6 s, against 78.6 s without), and it solves two
+more files, both near 18 s. Port it for fidelity, not for speed.
+
+**Remaining:** telos takes 3.6, 1.3 and 4.1 times as long as cvc5 with
+`--ieval=off` (1.2, 5.9 and 1.2 s) on the first three files. On the Verus
+files most of the time is outside matching: preprocessing, CNF conversion, the
+equality engine and the datatypes' `classes`, spread thin.
+`agree252` (fmf) does not finish in 60 s; cvc5 takes 0.0 s.
+
+The proof of `Mbqi.checkQuery` unfolded the solver to see the sub-solver as
+`runSat`, which with these changes exhausted memory; it now uses a lemma
+(`mbqiSubsolve_eq`).
 
 ## 4. Simplex row updates
 

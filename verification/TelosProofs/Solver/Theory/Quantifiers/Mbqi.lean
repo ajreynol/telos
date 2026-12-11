@@ -714,6 +714,14 @@ private theorem queryBinding {bs : List Binding} (hn : (bs.map bindingKey).Nodup
   rw [he, toSmt_var, __smtx_model_eval.eq_def]
   simp [native_model_lookup, queryModel, model_key, hfind, hkey]
 
+/-- The sub-solver is a run of the solver on the query's assertions. (A lemma, as
+the elaborator would unfold the solver to see it.) -/
+private theorem mbqiSubsolve_eq (q : Node) : ∃ c, mbqiSubsolve q = runSat c (mbqiAssertions q) := by
+  unfold mbqiSubsolve
+  generalize Quantifiers.Mbqi.groundTheories q = g
+  obtain ⟨arith, bv⟩ := g
+  exact ⟨_, rfl⟩
+
 private theorem checkQuery [LogosFacts] (N : SmtModel) (hN : model_wf N) (p : Node)
     (ht : HasBoolType p.toEo) (h : (mbqiSubsolve (Node.notNode p)).answer = .unsat) :
     value N p = .Boolean true := by
@@ -767,6 +775,8 @@ private theorem checkQuery [LogosFacts] (N : SmtModel) (hN : model_wf N) (p : No
     change SmtValueRel (value N input) (value N out) at hr
     rw [hiv, hc] at hr
     have hov : TrueIn N out.toEo := hc.trans (congrArg SmtValue.Boolean (valueRel_bool hr).symm)
+    obtain ⟨c', hc'⟩ := mbqiSubsolve_eq f
+    rw [hc'] at h
     apply runSat_refutes _ _ h N hN
     intro t hm
     change t ∈ [out] at hm

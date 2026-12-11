@@ -106,8 +106,8 @@ def data : Trie → Array (Node × Trie)
 
 def empty : Trie := .mk #[]
 
-/-- The position of `k` in `d` (sorted by `lt`), or where it goes. -/
-def search (lt : Node → Node → Bool) (d : Array (Node × Trie)) (k : Node) : Nat × Bool := Id.run do
+/-- `search` by `lt` alone. -/
+def searchLt (lt : Node → Node → Bool) (d : Array (Node × Trie)) (k : Node) : Nat × Bool := Id.run do
   let mut lo := 0
   let mut hi := d.size
   while lo < hi do
@@ -117,9 +117,23 @@ def search (lt : Node → Node → Bool) (d : Array (Node × Trie)) (k : Node) :
     if lt km k then lo := mid + 1 else hi := mid
   return (lo, false)
 
+/-- The position of `k` in `d` (sorted by `lt`), or where it goes. Two nodes are
+told apart at once, where `lt` looks up the numbers of both, so a short `d` is
+looked through; almost all are short. -/
+def search (lt : Node → Node → Bool) (d : Array (Node × Trie)) (k : Node) : Nat × Bool :=
+  match if d.size ≤ 256 then d.findIdx? (·.1 == k) else none with
+  | some i => (i, true)
+  | none => searchLt lt d k
+
+/-- The position of `k` in `d`, if it is there. -/
+def index? (lt : Node → Node → Bool) (d : Array (Node × Trie)) (k : Node) : Option Nat :=
+  if d.size ≤ 256 then d.findIdx? (·.1 == k) else
+  let (i, found) := searchLt lt d k
+  if found then some i else none
+
+/-- The child at `k`. -/
 def find? (lt : Node → Node → Bool) (t : Trie) (k : Node) : Option Trie :=
-  let (i, found) := search lt t.data k
-  if found then some t.data[i]!.2 else none
+  (index? lt t.data k).map (t.data[·]!.2)
 
 /-- `addOrGetTerm`: the term indexed by `reps`, or `n`, added. -/
 partial def addOrGetTerm (lt : Node → Node → Bool) (t : Trie) (n : Node) (reps : List Node) : Trie × Node :=
@@ -131,7 +145,11 @@ partial def addOrGetTerm (lt : Node → Node → Bool) (t : Trie) (n : Node) (re
   | r :: rs =>
     let d := t.data
     let (i, found) := search lt d r
-    let child := if found then d[i]!.2 else empty
+    -- (the child is taken out of `d`, so that it is updated in place)
+    let (child, d) := if found then
+        let ((_, child), d) := d.swapAt! i (r, empty)
+        (child, d)
+      else (empty, d)
     let (child, m) := addOrGetTerm lt child n rs
     let d := if found then d.set! i (r, child) else d.insertIdx! i (r, child)
     (.mk d, m)
@@ -267,7 +285,7 @@ structure Round where
   ufTermsDone : Std.HashSet Key := {}
   eqcTrie : Std.HashMap Key Trie := {}
   argReps : Std.HashMap Key (Array Node) := {}
-  relDom : Std.HashMap Key (Array (Array Node)) := {}
+  relDom : Std.HashMap Key (Array (Std.HashSet Key)) := {}
   pending : Array Lemma := #[]
   /-- The term database found disequal congruent terms (`notifyInConflict`). -/
   inConflict : Bool := false
@@ -284,13 +302,13 @@ structure S where
 
 abbrev M := ReaderT Ctx (StateM S)
 
-def getSt : M State := return (← get).st
-def modifySt (f : State → State) : M Unit :=
+@[inline] def getSt : M State := return (← get).st
+@[inline] def modifySt (f : State → State) : M Unit :=
   modify fun s =>
     let st := s.st
     let s := { s with st := default }
     { s with st := f st }
-def modifyRd (f : Round → Round) : M Unit :=
+@[inline] def modifyRd (f : Round → Round) : M Unit :=
   modify fun s =>
     let rd := s.rd
     let s := { s with rd := default }
@@ -489,9 +507,9 @@ def setHasTerms (ns : Array Node) : M Unit :=
 def setHasTerm (n : Node) : M Unit := setHasTerms #[n]
 
 /-- `hasTermCurrent` (`term-db-mode=relevant-all-delay`). -/
-def hasTermCurrent (n : Node) : M Bool := return (← getSt).hasMap.contains ⟨n⟩
+@[inline] def hasTermCurrent (n : Node) : M Bool := return (← getSt).hasMap.contains ⟨n⟩
 
-def isTermActive (n : Node) : M Bool := return !(← getSt).inactive.contains ⟨n⟩
+@[inline] def isTermActive (n : Node) : M Bool := return !(← getSt).inactive.contains ⟨n⟩
 
 def setTermInactive (n : Node) : M Unit :=
   modifySt fun s => if s.inactive.contains ⟨n⟩ then s else
@@ -519,14 +537,16 @@ def computeUfTerms (f : Node) : M Unit := do
   if (← get).rd.ufTermsDone.contains ⟨f⟩ then return
   modifyRd fun rd => { rd with ufTermsDone := rd.ufTermsDone.insert ⟨f⟩ }
   let c ← read
-  let terms := ((← getSt).opTerms.get? ⟨f⟩).getD #[]
-  for n in terms do
+  -- (the round gets the index and the domains when they are complete, so that
+  -- they are updated in place)
+  let mut trie : Trie := .empty
+  let mut doms : Array (Std.HashSet Key) := #[]
+  for n in ((← getSt).opTerms.get? ⟨f⟩).getD #[] do
     if !(← hasTermCurrent n) || !c.hasTerm n then continue
     if !(← isTermActive n) then continue
     let reps ← argReps n
-    let trie := ((← get).rd.funTrie.get? ⟨f⟩).getD .empty
-    let (trie, a0) := trie.addOrGetTerm c.lt n reps.toList
-    modifyRd fun rd => { rd with funTrie := rd.funTrie.insert ⟨f⟩ trie }
+    let (trie', a0) := trie.addOrGetTerm c.lt n reps.toList
+    trie := trie'
     if a0 != n && c.areEqual a0 n then
       setTermInactive n
       continue
@@ -538,14 +558,14 @@ def computeUfTerms (f : Node) : M Unit := do
       let lem := Node.mkNode .IMPLIES #[ante, Node.eqNode a0 n]
       modifyRd fun rd => { rd with pending := rd.pending.push { id := "QUANTIFIERS_TDB_DEQ_CONG", lem },
                                    inConflict := true }
-      return
-    modifyRd fun rd =>
-      let frds := (rd.relDom.get? ⟨f⟩).getD #[]
-      let frds := if frds.size < reps.size then frds ++ Array.replicate (reps.size - frds.size) #[] else frds
-      let frds := (List.range reps.size).foldl (fun frds i =>
-        let r := reps[i]!
-        if frds[i]!.contains r then frds else frds.modify i (·.push r)) frds
-      { rd with relDom := rd.relDom.insert ⟨f⟩ frds }
+      break
+    while doms.size < reps.size do doms := doms.push {}
+    for h : i in [0:reps.size] do doms := doms.modify i (·.insert ⟨reps[i]'h.2.1⟩)
+  let (trie', doms') := (trie, doms)
+  unless trie'.data.isEmpty do
+    modifyRd fun rd => { rd with funTrie := rd.funTrie.insert ⟨f⟩ trie' }
+  unless doms'.isEmpty do
+    modifyRd fun rd => { rd with relDom := rd.relDom.insert ⟨f⟩ doms' }
 
 /-- `computeUfEqcTerms`: the index of the terms of `f` by their class, then
 the representatives of their arguments. -/
@@ -565,7 +585,7 @@ def computeUfEqcTerms (f : Node) : M Trie := do
 def inRelevantDomain (f : Node) (i : Nat) (r : Node) : M Bool := do
   computeUfTerms f
   match (← get).rd.relDom.get? ⟨f⟩ with
-  | some rd => return (rd[i]?.map (·.contains r)).getD false
+  | some rd => return (rd[i]?.map (·.contains ⟨r⟩)).getD false
   | none => return false
 
 /-- `getCongruentTerm` for the representatives `args`. -/

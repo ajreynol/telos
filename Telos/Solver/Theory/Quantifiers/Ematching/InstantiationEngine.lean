@@ -36,28 +36,28 @@ structure GSt where
 
 abbrev GM := StateT GSt EM
 
-def gctx : GM Ctx := (ectx : EM Ctx)
+@[inline] def gctx : GM Ctx := (ectx : EM Ctx)
 
-def tdb (x : M α) : GM α := do
-  let rd := (← get).rd
+@[inline] def tdb (x : M α) : GM α := do
+  let rd ← modifyGet fun s => (s.rd, { s with rd := default })
   let (a, rd) ← (runM rd x : EM _)
   modify fun s => { s with rd }
   return a
 
-def inConflict : GM Bool := return (← get).rd.inConflict
+@[inline] def inConflict : GM Bool := return (← get).rd.inConflict
 
-def gen (g : Nat) : GM Gen := return (← get).gens[g]!
-def modGen (g : Nat) (f : Gen → Gen) : GM Unit := modify fun s => { s with gens := s.gens.modify g f }
+@[inline] def gen (g : Nat) : GM Gen := return (← get).gens[g]!
+@[inline] def modGen (g : Nat) (f : Gen → Gen) : GM Unit := modify fun s => { s with gens := s.gens.modify g f }
 
 /-- `InstMatch::set`: a variable already set must be equal. -/
-def imSet (i : Nat) (n : Node) : GM Bool := do
+@[inline] def imSet (i : Nat) (n : Node) : GM Bool := do
   match (← get).m[i]! with
   | some v => return (← gctx).areEqual v n
   | none =>
     modify fun s => { s with m := s.m.set! i (some n) }
     return true
 
-def imReset (i : Nat) : GM Unit := modify fun s => { s with m := s.m.set! i none }
+@[inline] def imReset (i : Nat) : GM Unit := modify fun s => { s with m := s.m.set! i none }
 def imResetAll : GM Unit := modify fun s => { s with m := s.m.map fun _ => none }
 
 /-- `Trigger::sendInstantiation`, then `Instantiate::addInstantiation`. (A
@@ -72,16 +72,17 @@ def sendInst (terms : Array (Option Node)) : GM Bool := do
     | none =>
       let some t ← tdb (getTermForType (vs[i]?.bind (·.typeHint))) | return false
       ts := ts.push t
+  let rd ← modifyGet fun s => (s.rd, { s with rd := default })
   let s ← get
-  let (ok, rd) ← (addInstantiation s.rd s.q ts s.id : EM _)
+  let (ok, rd) ← (addInstantiation rd s.q ts s.id : EM _)
   modify fun s => { s with rd }
   return ok
 
 /-! ## Candidate generators -/
 
-def isLegal (n : Node) : GM Bool := tdb (isTermActive n)
+@[inline] def isLegal (n : Node) : GM Bool := tdb (isTermActive n)
 
-def isLegalOp (op n : Node) : GM Bool := do
+@[inline] def isLegalOp (op n : Node) : GM Bool := do
   let opm ← tdb (getMatchOperator n)
   if opm == some op then isLegal n else return false
 
@@ -109,6 +110,13 @@ def cgReset (k : CGKind) (eqc : Option Node) : GM CGState := do
   | .litDeq .. => return { list := c.members Node.mkFalse }
   | .all _ => return { list := c.reps.get, firstTime := true }
 
+/-- The position, from `i` on, of the first candidate of `l` that is active and
+relevant (`isLegal` and `hasTermCurrent`, which only read the term database). -/
+partial def nextLegal (st : State) (l : Array Node) (i : Nat) : Nat :=
+  if h : i < l.size then
+    if !st.inactive.contains ⟨l[i]⟩ && st.hasMap.contains ⟨l[i]⟩ then i else nextLegal st l (i + 1)
+  else i
+
 /-- `CandidateGenerator::getNextCandidate`. -/
 partial def cgNext (k : CGKind) : StateT CGState GM (Option Node) := do
   let c ← (gctx : GM _)
@@ -117,10 +125,9 @@ partial def cgNext (k : CGKind) : StateT CGState GM (Option Node) := do
   | .qe op exclude =>
     match st.mode with
     | .db =>
-      if st.idx ≥ st.list.size then return none
-      let n := st.list[st.idx]!
-      set { st with idx := st.idx + 1 }
-      if !(← (isLegal n : GM _)) || !(← (tdb (hasTermCurrent n) : GM _)) then return ← cgNext k
+      let i := nextLegal (← getThe Eng).st st.list st.idx
+      set { st with idx := i + 1 }
+      let some n := st.list[i]? | return none
       if exclude.isEmpty || !exclude.contains (c.rep n) then return some n
       cgNext k
     | .eqc =>
@@ -163,7 +170,7 @@ partial def cgNext (k : CGKind) : StateT CGState GM (Option Node) := do
       return some n
     cgNext k
 
-def nextCand (g : Nat) : GM (Option Node) := do
+@[inline] def nextCand (g : Nat) : GM (Option Node) := do
   let gn ← gen g
   let some k := gn.cg | return none
   let (n, cgs) ← (cgNext k).run gn.cgs
@@ -171,6 +178,22 @@ def nextCand (g : Nat) : GM (Option Node) := do
   return n
 
 /-! ## Match generators -/
+
+/-- Whether a candidate's arguments `tcs`, from `i` on, cannot match those of the
+pattern, `mcs`, by what is known before: an argument whose variable is set to
+(or whose ground term is) a term that is not equal. `emGetMatch` then fails, and
+leaves nothing changed; most candidates fail so. -/
+partial def mismatch (c : Ctx) (m : Array (Option Node)) (types : Array Int) (mcs tcs : Array Node)
+    (i : Nat) : Bool :=
+  if i < mcs.size then
+    let ct := types[i]!
+    let bad := if ct ≥ 0 then
+        match m[ct.toNat]! with
+        | some v => !c.areEqual v tcs[i]!
+        | none => false
+      else ct == -1 && !c.areEqual mcs[i]! tcs[i]!
+    bad || mismatch c m types mcs tcs (i + 1)
+  else false
 
 mutual
   /-- `InstMatchGenerator::reset`. -/
@@ -195,7 +218,7 @@ mutual
       match t with
       | none => break
       | some t =>
-        if !(← gen g).exclude.contains t then
+        if !(← gen g).exclude.contains ⟨t⟩ then
           modGen g fun gn => { gn with firstCand := some t }
           break
     return (← gen g).firstCand.isSome
@@ -277,21 +300,24 @@ mutual
       if ret > 0 then
         for ch in gn.children do
           if let some mi := (← gen ch).currMatched then
-            modGen ch fun gn => { gn with exclude := gn.exclude.push mi }
+            modGen ch fun gn => { gn with exclude := gn.exclude.insert ⟨mi⟩ }
       return ret
     if gn.needsReset then
       let _ ← emResetGen g gn.eqClass
     modGen g fun gn => { gn with currMatched := none }
     let mut success : Int := -1
+    let c ← gctx
+    let types := gn.childTypes
+    let mcs := (gn.matchPattern.map (·.getChildren)).getD #[]
     let mut t := (← gen g).firstCand
     repeat
       match t with
       | none => break
       | some tn =>
-        if !(← gen g).exclude.contains tn then
-          success ← emGetMatch g tn
+        if !(← gen g).exclude.contains ⟨tn⟩ then
+          success ← if mismatch c (← get).m types mcs tn.getChildren 0 then pure (-1) else emGetMatch g tn
           if (← gen g).independent && success < 0 then
-            modGen g fun gn => { gn with exclude := gn.exclude.push tn }
+            modGen g fun gn => { gn with exclude := gn.exclude.insert ⟨tn⟩ }
         if success < 0 then
           t ← if ← inConflict then pure none else nextCand g
         else
@@ -309,7 +335,7 @@ end
 partial def resetRoundGen (gens : Array Gen) (g : Nat) : Array Gen :=
   let gn := gens[g]!
   let gens := gens.modify g fun gn =>
-    { gn with needsReset := if gn.matchPattern.isSome then true else gn.needsReset, exclude := #[] }
+    { gn with needsReset := if gn.matchPattern.isSome then true else gn.needsReset, exclude := {} }
   match gn.next with
   | some n => resetRoundGen gens n
   | none => gens

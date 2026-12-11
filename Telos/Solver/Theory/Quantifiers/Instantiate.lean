@@ -108,14 +108,15 @@ structure Out where
 
 abbrev EM := StateT Eng (StateT Out (ReaderT Ctx Id))
 
-def ectx : EM Ctx := (read : ReaderT Ctx Id Ctx)
+@[inline] def ectx : EM Ctx := (read : ReaderT Ctx Id Ctx)
 
 /-- Run an operation of the term database and the round's data. -/
-def runM (rd : Round) (x : M α) : EM (α × Round) := do
+@[inline] def runM (rd : Round) (x : M α) : EM (α × Round) := do
   let c ← ectx
-  let e ← get
-  let (a, s) := (x.run c).run { st := e.st, rd }
-  set { e with st := s.st }
+  -- (the state taken out, so that `x` updates it in place)
+  let st ← modifyGet fun e => (e.st, { e with st := default })
+  let (a, s) := (x.run c).run { st, rd }
+  modify fun e => { e with st := s.st }
   return (a, s.rd)
 
 /-- Send a lemma, unless it was sent (up to rewriting: the lemmas are

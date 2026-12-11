@@ -505,6 +505,7 @@ def propSolve (formulas : List Node) : PropM Minisat.Solver.Result := do
     withCnf (Cnf.convertAndAssert (cnfHost c) Node.mkTrue false (src := s0))
     let s1 ← newSatSource (.input 1)
     withCnf (Cnf.convertAndAssert (cnfHost c) (Node.notNode Node.mkFalse) false (src := s1))
+  let formulas ← onEngine (formulas.mapM internC)
   -- the context level of `check-sat`
   onEngine pushLevel
   -- the node ids that the arithmetic solver approximates (by first occurrence)

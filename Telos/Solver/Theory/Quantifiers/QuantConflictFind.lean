@@ -355,16 +355,16 @@ structure QSt where
 
 abbrev QM := ReaderT QEnv (StateT QSt M)
 
-def qi : QM QInfo := return (← read).qi
-def dyn : QM QDyn := return (← get).d
-def modD (f : QDyn → QDyn) : QM Unit := modify fun s => { s with d := f s.d }
-def mgS (g : Nat) : QM MGStatic := return (← qi).mgs[g]!
-def mgD (g : Nat) : QM MGDyn := return (← dyn).mg[g]!
-def modMg (g : Nat) (f : MGDyn → MGDyn) : QM Unit := modD fun d => { d with mg := d.mg.modify g f }
-def ctx : QM Ctx := liftM (read : M Ctx)
-def lt : QM (Node → Node → Bool) := return (← ctx).lt
+@[inline] def qi : QM QInfo := return (← read).qi
+@[inline] def dyn : QM QDyn := return (← get).d
+@[inline] def modD (f : QDyn → QDyn) : QM Unit := modify fun s => { s with d := f s.d }
+@[inline] def mgS (g : Nat) : QM MGStatic := return (← qi).mgs[g]!
+@[inline] def mgD (g : Nat) : QM MGDyn := return (← dyn).mg[g]!
+@[inline] def modMg (g : Nat) (f : MGDyn → MGDyn) : QM Unit := modD fun d => { d with mg := d.mg.modify g f }
+@[inline] def ctx : QM Ctx := liftM (read : M Ctx)
+@[inline] def lt : QM (Node → Node → Bool) := return (← ctx).lt
 
-def getVar (v : Nat) : QM Node := return (← qi).vars[v]!
+@[inline] def getVar (v : Nat) : QM Node := return (← qi).vars[v]!
 
 /-- `getCurrentRepVar`. -/
 partial def getCurrentRepVar (v : Nat) : QM Nat := do
@@ -407,7 +407,7 @@ def getCurrentCanBeEqual (v : Nat) (n : Node) (chDiseq : Bool := false) : QM Boo
   return true
 
 /-- `InstMatch::set`, without instantiation evaluation. -/
-def instMatchSet (i : Nat) (n : Node) : QM Bool := do
+@[inline] def instMatchSet (i : Nat) (n : Node) : QM Bool := do
   match (← dyn).instMatch[i]! with
   | some m => return (← ctx).areEqual m n
   | none =>
@@ -666,8 +666,7 @@ mutual
         if let some v := val then
           let vr := c.rep v
           let tr := m.qn[index]!.get!
-          let (i, found) := Trie.search c.lt tr.data vr
-          if found then
+          if let some i := Trie.index? c.lt tr.data vr then
             modMg g fun m => { m with qni := m.qni.push i }
             if (← mgD g).qn.size < s.qniSize then
               modMg g fun m => { m with qn := m.qn.push (some tr.data[i]!.2) }

@@ -5,6 +5,7 @@ import Telos.Core.Node.Node
 import Telos.Core.Node.DecEq
 import Telos.Core.Node.Order
 import Telos.Core.Node.Key
+import Telos.Core.Node.Intern
 import Telos.Core.Node.Print
 import Telos.Core.Node.PrintLet
 import Telos.Core.Node.ToEo
