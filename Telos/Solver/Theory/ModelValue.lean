@@ -111,11 +111,13 @@ def MVal.isArr : MVal → Bool
 /-- A value compared structurally, suitable as an array index. -/
 def MVal.isAtom : MVal → Bool
   | .bool _ | .int _ | .rat _ | .uval .. | .bv .. => true
+  | .str w => w.all (fun c => decide (c < 196608))
   | _ => false
 
 /-- The index types supported by the array evaluator. -/
 def arrIdxOk : SmtType → Bool
   | .Int | .Real | .USort _ | .Bool | .BitVec _ => true
+  | .Seq .Char => true
   | _ => false
 
 /-- Canonical arrays over finite index types use the default of the element

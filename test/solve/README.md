@@ -14,16 +14,17 @@ script's first comment, when it has one, says what it tests.
   that binds a name twice, refused (`let-repeated-numeral`).
 - Models (printed as cvc5 prints them, and checked against the input):
   `models`, `dump-models`, `model-preprocessed`, `arrays-models`,
-  `arrays-bool-index`, `arrays-distinct-classes`, `bv-purify-slice-model`,
+  `arrays-bool-index`, `arrays-string-index`, `arrays-distinct-classes`, `bv-purify-slice-model`,
   `opaque-bv-unknown`, `seq-nth-out-of-bounds`, `set-choose`,
-  `set-choose-string`, `tuples`.
+  `set-choose-string`, `sequence-pattern-values`, `tuples`.
 - Theories: arrays (`arrays-row-unsat`), bit-vectors (`opaque-bv-arrays`,
   `distinct-blast`, `bv-shared-sum`), nonlinear arithmetic (`nl-compare-pattern-skolem`,
   `nl-flatten-cyclic-subst`, `nl-cong-product-prefix`), sets (`set-choose-unsat`), sequences
   (`sequences`, `sequences-singleton-alphabet`), strings (`strings-*`,
   `proj-issue779-2-extr`), tuples (`tuples-unsat`).
 - Quantifiers: `alpha-equiv`, `alpha-equiv-mixed-bv`, `cegqi-*`, `enum-inst`,
-  `quant-alpha-skolem`, `quant-dt-split`, `quant-subst-patterns`.
+  `quant-alpha-skolem`, `quant-dt-split`, `quant-datatype-expand-*`,
+  `quant-subst-patterns`.
 - `proof-*`: `unsat` answers whose full CPC proofs (`--dump-proofs`) go through
   preprocessing, the CNF translation, a theory (Boolean, UF, LRA, LIA,
   datatypes, sequences, strings) and resolution. `scripts/check/full-proofs.py

@@ -33,14 +33,15 @@ in stages. Ported so far:
 * variable elimination (`computeVarElimination`): by equalities, Boolean
   variables, solved linear equations and bit-vector inversion (`varElim`),
   and by bounds of one direction (`getVarElimIneq`, `ineqElim`);
+* datatype variable expansion (`computeDtVarExpand`): split a variable with a
+  negated constructor tester among the body's disjuncts (`quant-dt-split`);
 * conditional splitting (`computeCondSplit`, `condSplit`);
 * prenexing (`computePrenex`, cvc5's default `SIMPLE` mode, `prenex`): the
   quantifiers in positive positions of the body are pulled into the quantifier,
   certified by miniscoping backwards (`prenexRev`) and `quant-merge-prenex`.
 
 cvc5's steps run in order, the first that changes the quantifier winning
-(`computeOperation`). Not ported yet, and so skipped: eliminating shadowed
-variables and datatype variable expansion.
+(`computeOperation`). Eliminating shadowed variables is not ported yet.
 
 Deviations from cvc5: cvc5 gives the quantifiers created by miniscoping fresh
 bound variables (`BoundVarManager`), printed with the same names, and the
@@ -245,6 +246,51 @@ partial def substitute (x t : Node) : Node → Node
     | some (_, vs, _) => if vs.contains x then n else .app op (cs.map (substitute x t))
     | none => .app op (cs.map (substitute x t))
   | n => n
+
+/-- cvc5's `computeDtVarExpand`: a negated constructor tester in the body's
+disjunction selects its quantified variable for constructor splitting. Each
+branch quantifies the remaining binders and fresh constructor fields. -/
+def dtVarExpand (n : Node) : Option (Rw n) := do
+  let (_, vs, body) ← quant? (stripPats n)
+  let lits := if body.getKind == .OR then body.getChildren else #[body]
+  let i ← lits.toList.findSome? fun
+    | .app (.kind .NOT) #[.app (.node .APPLY_TESTER (.const (.dtCons _ _))) #[x@(.boundVar ..)]] =>
+      (List.range vs.size).find? fun j => vs[j]! == x
+    | _ => none
+  let x := vs[i]!
+  let T ← x.typeHint
+  let constructors ← T.dtConstructors?
+  if constructors.isEmpty then none
+  let fields ← (List.range constructors.length).mapM (T.dtFields? ·)
+  let names := n.vars.foldl (fun (ns : Std.HashSet String) v => match v with
+    | .var name _ | .boundVar name _ => ns.insert name
+    | _ => ns) {}
+  let mut next := 0
+  let mut fresh : Array Node := #[]
+  for F in fields.flatten do
+    while names.contains s!"@dtexpand.{next}" do next := next + 1
+    fresh := fresh.push (mkBoundVar s!"@dtexpand.{next}" F)
+    next := next + 1
+  let others := vs.eraseIdx! i
+  let mut branches := #[]
+  let mut start := 0
+  for (fs, c) in fields.zipIdx do
+    let args := fresh.extract start (start + fs.length)
+    let term := Node.app (.node .APPLY_CONSTRUCTOR (.const (.dtCons T c))) args
+    let b := substitute x term body
+    let binders := others ++ args
+    let branch := if binders.isEmpty then b else
+      match pats? n with
+      | some p => mkNode .FORALL #[mkNode .BOUND_VAR_LIST binders, b, substitute x term p]
+      | none => mkQuant .FORALL binders b
+    branches := branches.push branch
+    start := start + fs.length
+  let rhs := if branches.size == 1 then branches[0]! else mkNode .AND branches
+  if i == 0 then checkBy .quant_dt_split n rhs
+  else do
+    let reordered := mkQuant .FORALL (#[x] ++ others) body
+    let r ← checkBy .quant_var_reordering n reordered
+    r.next? fun m => checkBy .quant_dt_split m rhs
 
 /-- Whether `s` can replace a variable in `body` without capture: none of its
 bound variables is bound in `body` (cvc5's `isSafeSubsTerm`). -/
@@ -965,6 +1011,7 @@ def rewriteForallPats (rw : (m : Node) → Rw m) (n : Node) (ipl : Node)
         fun _ => if structural && !strict then viaStripped n false prenex else none,
         fun _ => if strict then none else viaStripped n false (varElim rw),
         fun _ => if patterned then none else viaStripped n false (ineqElim rw),
+        fun _ => if strict then none else dtVarExpand n,
         fun _ => if strict then none else viaStripped n true condSplit]
 
 def rewriteForall (rw : (m : Node) → Rw m) (n : Node)
@@ -991,6 +1038,7 @@ def rewriteForall (rw : (m : Node) → Rw m) (n : Node)
           fun _ => prenex n,              -- COMPUTE_PRENEX
           fun _ => varElim rw n,          -- COMPUTE_VAR_ELIMINATION
           fun _ => ineqElim rw n,         -- (its inequality part)
+          fun _ => dtVarExpand n,         -- COMPUTE_DT_VAR_EXPAND
           fun _ => condSplit n]           -- COMPUTE_COND_SPLIT
 
 /-- `(exists vs F)` is `(not (forall vs (not F)))` (`exists-elim`). -/

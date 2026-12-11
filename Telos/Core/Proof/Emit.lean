@@ -2,6 +2,7 @@ import Init.Data.Array.BinSearch
 import Telos.Core.Step.Certified
 import Telos.Core.RuleNames
 import Telos.Core.Proof.Eunoia
+import Telos.Core.Proof.DatatypePrelude
 import Telos.Core.Profile
 
 /-!
@@ -373,6 +374,9 @@ def proofOf {t : Node} (r : Rw t) (X : Ext := .none) : Except String CheckedProo
 `(not (= t s))`, the steps, and `false` by `contra`. -/
 def CheckedProof.render (p : CheckedProof) (N : Eunoia.Names) (decls : List String)
     (t s : Node) : String :=
+  let (N, decls) := DatatypePrelude.prepare N decls
+    (fun _ => eqFormula t s :: p.steps.toList.flatMap (fun st => st.args.map PArg.toEo))
+    (p.steps.any (fun st => match st.rule with | .quant_dt_split => true | _ => false))
   let pr := Eunoia.print N
   let name (i : Nat) := s!"@p{i}"
   let lines := p.steps.toList.zipIdx.map fun (st, i) =>

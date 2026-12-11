@@ -35,6 +35,7 @@ classes. Each module imports the one before it:
 | `IncompleteId`, `UnknownExplanation` | `Unknown.lean` |
 | model values (`TheoryModel` holds nodes; these are telos's own) | `ModelValue.lean` |
 | `smt/check_models.cpp` (evaluating the input in the model) | `ModelEval.lean` |
+| sequence pattern evaluation in models | `ModelSeq.lean` (Logos's derivative matcher over model values) |
 | `TheoryEngineModelBuilder`, each theory's `collectModelInfo` | `Model.lean` |
 
 ## The theories (`Telos/Solver/Theory/<theory>/`)

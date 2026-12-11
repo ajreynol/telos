@@ -1,0 +1,5 @@
+(forall ((@dtexpand.0 Int)) (p @dtexpand.0))
+(forall ((k Int) (@dtexpand.0 Int)) (pred k @dtexpand.0))
+(forall ((@dtexpand.0 Int) (@dtexpand.1 Int)) (pred @dtexpand.0 @dtexpand.1))
+(forall ((@dtexpand.0 Int)) (p @dtexpand.0))
+(forall ((@dtexpand.0 |A B|)) (quotedPred @dtexpand.0))

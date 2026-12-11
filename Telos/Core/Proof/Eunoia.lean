@@ -78,6 +78,10 @@ structure Names where
   /-- The names of datatype constructors and selectors. -/
   dt : DtNames := {}
   overloaded : Std.HashSet String := {}
+  /-- Print the concrete datatype blocks used by the checker, including its
+  instances of parametric declarations. Used by datatype split proofs. -/
+  monomorphicDatatypes : Bool := false
+  monomorphicPrefix : String := "@telos.dt."
 
 def isSimpleSymbolChar (c : Char) : Bool :=
   c.isAlphanum || "~!@$%^&*_-+=<>.?/".contains c
@@ -88,6 +92,14 @@ def symbol (s : String) : String :=
   -- (a name read as written, quoted already)
   else if 2 ≤ s.length && s.front == '|' && s.back == '|' then s
   else "|" ++ s ++ "|"
+
+/-- Concrete constructor names contain only simple symbol characters, even
+when the datatype's source name contains spaces or quotation bars. -/
+def monomorphicConsName (N : Names) (name : String) (i : Nat) : String :=
+  s!"{N.monomorphicPrefix}{constId name}.c{i}"
+
+def monomorphicSelName (N : Names) (name : String) (i j : Nat) : String :=
+  s!"{monomorphicConsName N name i}.s{j}"
 
 /-- An SMT-LIB string literal for a list of code points. -/
 def stringLit (cs : List Nat) : String :=
@@ -140,13 +152,14 @@ partial def printIn (N : Names) (bound : List Term) (t : Term) : String :=
   -- An instance of a parametric datatype (`.par_k_D`) is written `(D T₁ … Tₙ)`.
   | .DatatypeType s _ =>
     let d := nativeStringToString s
-    match parInstanceOf d with
+    match if N.monomorphicDatatypes then none else parInstanceOf d with
     | some base =>
       match TypeNode.ofEo t >>= N.dt.instArgs 8 with
       | some (a :: as) => "(" ++ " ".intercalate (symbol base :: (a :: as).map (print N ∘ TypeNode.toEo)) ++ ")"
       | _ => (N.dt.parType d).getD (symbol base)
     | none => symbol d
-  | .DatatypeTypeRef s => symbol (DtNames.baseName (nativeStringToString s))
+  | .DatatypeTypeRef s =>
+    symbol (if N.monomorphicDatatypes then nativeStringToString s else DtNames.baseName (nativeStringToString s))
   -- A nullary constructor of a parametric datatype is written with its type,
   -- `(as C (D T₁ … Tₙ))`, as cvc5 does, so that the parser can pick the
   -- instance; applied, or as the argument of a tester, it is bare (`consSym`,
@@ -154,11 +167,12 @@ partial def printIn (N : Names) (bound : List Term) (t : Term) : String :=
   | .DtCons s d i =>
     let c := consSym s i
     match TypeNode.ofEo (.DatatypeType s d) with
-    | some T => if N.dt.isParametric T then s!"(as {c} {print N (.DatatypeType s d)})" else c
+    | some T => if !N.monomorphicDatatypes && N.dt.isParametric T then s!"(as {c} {print N (.DatatypeType s d)})" else c
     | none => c
   | .DtSel s _ i j =>
     let d := nativeStringToString s
-    symbol ((N.dt.sel (DtNames.baseName d) i j).getD s!"{d}.c{i}.s{j}")
+    symbol (if N.monomorphicDatatypes then monomorphicSelName N d i j
+      else (N.dt.sel (DtNames.baseName d) i j).getD s!"{d}.c{i}.s{j}")
   -- Constants whose (implicit) parameter is their type are written with `as`,
   -- as the signature does: `(as set.empty (Set Int))`.
   | .UOp1 UserOp1.set_empty T => s!"(as set.empty {print N T})"
@@ -220,7 +234,8 @@ where
   /-- The name of a constructor, without its type. -/
   consSym (s : SmtEval.native_String) (i : Nat) : String :=
     let name := nativeStringToString s
-    symbol ((N.dt.cons (DtNames.baseName name) i).getD s!"{name}.c{i}")
+    symbol (if N.monomorphicDatatypes then monomorphicConsName N name i
+      else (N.dt.cons (DtNames.baseName name) i).getD s!"{name}.c{i}")
   /-- A tester's constructor is an opaque argument. If it is overloaded,
   Ethos needs its full type to select the correct monomorphic constructor. -/
   printIndex (t : Term) : String :=

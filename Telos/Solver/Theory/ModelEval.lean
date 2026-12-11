@@ -1,4 +1,4 @@
-import Telos.Solver.Theory.ModelValue
+import Telos.Solver.Theory.ModelSeq
 import Telos.Solver.Theory.Bv.BitBlast
 
 /-!
@@ -408,6 +408,14 @@ def combineSeq (k : Kind) (vs : List MVal) : Option MVal :=
       .bool (u.veq (.mkSeq T (seqExtract l 0 m.length)))
   | .STRING_SUFFIX, [u, w] => u.seqElems.bind fun (_, m) => w.seqElems.map fun (T, l) =>
       .bool (u.veq (.mkSeq T (seqExtract l (l.length + -(m.length : Int)) m.length)))
+  | .STRING_CONTAINS, [s, p] => s.seqElems.bind fun (_, xs) => p.seqElems.map fun (_, pat) =>
+      .bool (decide (0 ≤ SequencePattern.indexOf xs pat 0))
+  | .STRING_INDEXOF, [s, p, .int i] => s.seqElems.bind fun (_, xs) => p.seqElems.map fun (_, pat) =>
+      .int (SequencePattern.indexOf xs pat i)
+  | .STRING_REPLACE, [s, p, r] => s.seqElems.bind fun (T, xs) => p.seqElems.bind fun (_, pat) =>
+      r.seqElems.map fun (_, repl) => .mkSeq T (SequencePattern.replace xs pat repl)
+  | .STRING_REPLACE_ALL, [s, p, r] => s.seqElems.bind fun (T, xs) => p.seqElems.bind fun (_, pat) =>
+      r.seqElems.map fun (_, repl) => .mkSeq T (SequencePattern.replaceAll xs pat repl)
   | _, _ => none
 
 /-- The name and type of Logos's map for out-of-bounds `seq.nth` values. -/

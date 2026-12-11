@@ -2,6 +2,7 @@ import TelosProofs.Solver.Solve
 import Telos.Solver.Theory.Model
 import TelosProofs.Solver.Theory.Strings.Regex
 import TelosProofs.Solver.Theory.Bv.BitBlast
+import TelosProofs.Solver.Theory.ModelSeq
 
 /-!
 # Models are sound
@@ -1087,6 +1088,18 @@ theorem atom_toVal_inj {i k : MVal} (hi : i.isAtom = true) (hk : k.isAtom = true
     toVal i = toVal k ↔ i = k := by
   refine ⟨fun h => ?_, fun h => h ▸ rfl⟩
   cases i <;> cases k <;> simp_all [MVal.isAtom, toVal]
+  rename_i xs ys
+  have hx : xs.map MVal.clampChar = xs := by
+    calc
+      _ = xs.map (fun c => c) := List.map_congr_left fun c hc => by simp [MVal.clampChar, hi c hc]
+      _ = xs := List.map_id' xs
+  have hy : ys.map MVal.clampChar = ys := by
+    calc
+      _ = ys.map (fun c => c) := List.map_congr_left fun c hc => by simp [MVal.clampChar, hk c hc]
+      _ = ys := List.map_id' ys
+  apply (List.map_inj_right (f := SmtValue.Char) (fun _ _ h => SmtValue.Char.inj h)).1
+  apply (pack_inj .Char _ _).1
+  simpa [native_pack_string, hx, hy] using h
 
 omit [LogosFacts] in
 /-- The element of a well-typed array at an atom is its lookup there. -/
@@ -3962,6 +3975,68 @@ theorem combineSeq_sound (N : SmtModel) {k : Kind} {cs : Array Node} {vs : List 
       seq_extract_eq hm]
     rw [eval_eq_toVal _ _ (by simp [isRe_seqElems hl])]
     rfl
+  · -- `seq.contains`
+    simp only [Option.bind_eq_some_iff, Option.map_eq_some_iff, Prod.exists] at h
+    obtain ⟨T, l, hl, U, m, hm, rfl⟩ := h
+    have hs : cs.size = 2 := by simpa using hlen
+    rw [toList_two hs] at hv
+    obtain ⟨h0, hv⟩ := List.forall₂_cons.1 hv
+    obtain ⟨h1, -⟩ := List.forall₂_cons.1 hv
+    rw [toSmt_bin (op := UserOp.str_contains) rfl hs, show ∀ x y,
+      __eo_to_smt (Term.Apply (Term.Apply (Term.UOp UserOp.str_contains) x) y) =
+        SmtTerm.str_contains (__eo_to_smt x) (__eo_to_smt y) from fun _ _ => rfl,
+      __smtx_model_eval.eq_def]
+    simp only; rw [← Node.toSmt, ← Node.toSmt, h0, h1,
+      toVal_seqElems hl, toVal_seqElems hm]
+    simp only [__smtx_model_eval_str_contains, unpack_pack, native_seq_contains,
+      SequencePattern.indexOf_toS toVal veq_iff, toVal]
+  · -- `seq.indexof`
+    simp only [Option.bind_eq_some_iff, Option.map_eq_some_iff, Prod.exists] at h
+    obtain ⟨T, l, hl, U, m, hm, rfl⟩ := h
+    have hs : cs.size = 3 := by simpa using hlen
+    rw [toList_three hs] at hv
+    obtain ⟨h0, hv⟩ := List.forall₂_cons.1 hv
+    obtain ⟨h1, hv⟩ := List.forall₂_cons.1 hv
+    obtain ⟨h2, -⟩ := List.forall₂_cons.1 hv
+    rw [toSmt_tern (op := UserOp.str_indexof) rfl hs, show ∀ x y z,
+      __eo_to_smt (Term.Apply (Term.Apply (Term.Apply (Term.UOp UserOp.str_indexof) x) y) z) =
+        SmtTerm.str_indexof (__eo_to_smt x) (__eo_to_smt y) (__eo_to_smt z) from fun _ _ _ => rfl,
+      __smtx_model_eval.eq_def]
+    simp only; rw [← Node.toSmt, ← Node.toSmt, ← Node.toSmt, h0, h1, h2,
+      toVal_seqElems hl, toVal_seqElems hm]
+    simp only [toVal, __smtx_model_eval_str_indexof, unpack_pack, SequencePattern.indexOf_toS toVal veq_iff]
+  · -- `seq.replace`
+    simp only [Option.bind_eq_some_iff, Option.map_eq_some_iff, Prod.exists] at h
+    obtain ⟨T, l, hl, U, m, hm, V, ns, hn, rfl⟩ := h
+    have hs : cs.size = 3 := by simpa using hlen
+    rw [toList_three hs] at hv
+    obtain ⟨h0, hv⟩ := List.forall₂_cons.1 hv
+    obtain ⟨h1, hv⟩ := List.forall₂_cons.1 hv
+    obtain ⟨h2, -⟩ := List.forall₂_cons.1 hv
+    rw [toSmt_tern (op := UserOp.str_replace) rfl hs, show ∀ x y z,
+      __eo_to_smt (Term.Apply (Term.Apply (Term.Apply (Term.UOp UserOp.str_replace) x) y) z) =
+        SmtTerm.str_replace (__eo_to_smt x) (__eo_to_smt y) (__eo_to_smt z) from fun _ _ _ => rfl,
+      __smtx_model_eval.eq_def]
+    simp only; rw [← Node.toSmt, ← Node.toSmt, ← Node.toSmt, h0, h1, h2,
+      toVal_seqElems hl, toVal_seqElems hm, toVal_seqElems hn, (toVal_mkSeq _ _).1]
+    simp only [__smtx_model_eval_str_replace, unpack_pack, elem_pack,
+      SequencePattern.replace_toS toVal veq_iff]
+  · -- `seq.replace_all`
+    simp only [Option.bind_eq_some_iff, Option.map_eq_some_iff, Prod.exists] at h
+    obtain ⟨T, l, hl, U, m, hm, V, ns, hn, rfl⟩ := h
+    have hs : cs.size = 3 := by simpa using hlen
+    rw [toList_three hs] at hv
+    obtain ⟨h0, hv⟩ := List.forall₂_cons.1 hv
+    obtain ⟨h1, hv⟩ := List.forall₂_cons.1 hv
+    obtain ⟨h2, -⟩ := List.forall₂_cons.1 hv
+    rw [toSmt_tern (op := UserOp.str_replace_all) rfl hs, show ∀ x y z,
+      __eo_to_smt (Term.Apply (Term.Apply (Term.Apply (Term.UOp UserOp.str_replace_all) x) y) z) =
+        SmtTerm.str_replace_all (__eo_to_smt x) (__eo_to_smt y) (__eo_to_smt z) from fun _ _ _ => rfl,
+      __smtx_model_eval.eq_def]
+    simp only; rw [← Node.toSmt, ← Node.toSmt, ← Node.toSmt, h0, h1, h2,
+      toVal_seqElems hl, toVal_seqElems hm, toVal_seqElems hn, (toVal_mkSeq _ _).1]
+    simp only [__smtx_model_eval_str_replace_all, unpack_pack, elem_pack,
+      SequencePattern.replaceAll_toS toVal veq_iff]
   · cases h
 
 private theorem witnessWith_sound (M : Model) (n : Nat) (IH : EvOk M n) (pol : Bool) (body : Node)

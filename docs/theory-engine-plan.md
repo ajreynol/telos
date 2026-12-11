@@ -1633,10 +1633,13 @@ Stages, each with its fuzz generator, events, models and certificates:
    (`Const.emptySeq`). So events differ from cvc5's on such inputs.
    `STRINGS_UNIT_INJ` (`string_seq_unit_inj`), the reduction of `seq.nth`, and
    disequalities by extensionality (`STRINGS_DEQ_EXTENSIONALITY`, `string_ext`).
-   Models: `MVal.qempty`/`qcons`. Not yet: the cardinality of finite element types
-   (`checkCardinality`), and in the model evaluator `seq.contains`,
-   `seq.indexof` and `seq.replace(_all)` (`seq.nth` out of bounds is evaluated:
-   `evalOobSeqNth`).
+   Models: `MVal.qempty`/`qcons`, including `seq.contains`, `seq.indexof`,
+   `seq.replace` and `seq.replace_all`. `ModelSeq.lean` implements Logos's
+   derivative matcher with semantic equality of elements, including nested
+   sequences, sets and arrays; its correspondence to Logos is proved in the
+   verification project. `seq.nth` out of bounds is evaluated by
+   `evalOobSeqNth`. Not yet: the cardinality of finite element types
+   (`checkCardinality`).
 
 **Status of stage 1.** Ported (`Telos/Solver/Theory/Strings/TheoryStrings.lean`, the term
 registry and the eager solver; `Telos/Solver/Theory/Strings/PostCheck.lean`, the full-effort check;
@@ -2245,14 +2248,17 @@ value is the map of the default updated at each index, canonical by
 construction (`LogosFacts.map_update_canonical`), and two arrays are equal
 when they have the same type, default and elements at their indices
 (`MVal.veq`, proved Logos's equality with `map_ext`). Indices are atoms
-(Booleans, numbers, elements of uninterpreted sorts), compared structurally;
-over `Bool`, a map is canonical only with the default of its element type as
+(Booleans, numbers, elements of uninterpreted sorts, bit-vectors and strings),
+compared structurally; string codepoints must be in Logos's alphabet so that
+structural equality agrees with semantic equality.
+Over `Bool`, a map is canonical only with the default of its element type as
 default. The builder gives each class of arrays the default of its class of
 arrays that may become equal (distinct across those classes, as
 `TypeSet::nextTypeEnum`), stored to at the index of each read of the class
 (`collectModelValues`). `select` and `store` evaluate as Logos's
-(`select_sound`, `store_sound`). Not yet: arrays indexed by datatypes or
-strings (their models are not evaluated: `unknown`).
+(`select_sound`, `store_sound`). Arrays indexed by strings are supported.
+Not yet: arrays indexed by datatypes (their models are not evaluated:
+`unknown`).
 
 ### Results
 

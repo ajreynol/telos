@@ -1,0 +1,2 @@
+sat
+(((select a "key") 7) ((select a "") 2) ((select (store a "key" 9) "key") 9) ((select (store a "key" 9) "") 2))

@@ -1409,8 +1409,15 @@ The uses at run time now, to replace:
       `quant-unused-vars`, and `alpha_equiv` for a renamed quantifier
       (`prenexRev`). A quantifier pulled from below a negation is not
       certified, and nothing is pulled then.
-    - Not ported: eliminating shadowed variables and datatype variable
-      expansion.
+    - Datatype variable expansion (`computeDtVarExpand`): a negated constructor
+      tester among the body's disjuncts selects a bound variable for splitting.
+      Each constructor branch binds fresh fields and the remaining variables,
+      with its patterns substituted too; certified by `quant-dt-split` and,
+      when necessary, `quant-var-reordering`. Strict user patterns block this
+      expansion, as in cvc5. Split proofs that use parametric datatypes print
+      the checker's concrete datatype instances, so Ethos can type nullary
+      constructors too (`Core/Proof/DatatypePrelude.lean`).
+    - Not ported: eliminating shadowed variables.
     - `Node.ofEo` reads a binder's body with its variables in scope, so that
       they are the same `boundVar`s (they were read as free variables of the
       same name, with the same translation).
