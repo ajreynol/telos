@@ -144,10 +144,11 @@ patch on the pinned commit; it has no use for it yet.
 
 ## Telos's cvc5 pin
 
-Telos pins cvc5 in `cvc5.toml` (README, "cvc5"). Its `[reference]` is still
-the deleted branch `theoryEvents-1` (`e3d9c1adc9`). With #13308 merged, both
-`commit` and `[reference]` can be one commit of cvc5 main, at or after
-`6fa7acce2b`; none of the PRs above is needed for that.
+Telos pins cvc5 in `cvc5.toml` (README, "cvc5"). Since 2026-12-11, `commit`
+and `[reference]` are one commit of cvc5 main, `7499df5118` (after #13308,
+`6fa7acce2b`), which pins Logos `82b5d70`; before, `[reference]` was the
+deleted branch `theoryEvents-1` (`e3d9c1adc9`). None of the PRs above was
+needed for that. What was recorded from cvc5 has not been recorded again.
 
 Moving the pin means regenerating what `scripts/check/cvc5-pin.py` lists as
 stale, and `test/theory-events/*.cvc5`. Most of these traces were recorded with

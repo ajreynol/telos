@@ -287,16 +287,17 @@ not commit that change.
   Logos's CI. telos's Logos pin (`lakefile.toml`) must be this commit, or a
   descendant of it with the same CPC signature.
 - `[reference]`, the cvc5 build the fuzzers (`scripts/fuzz/`) compare with and
-  that recorded `test/theory-events/*.cvc5`. It is `commit` plus the output tags
-  for theory events (`-o theory-events`), on a branch until those are in cvc5
-  main ([`cvc5-theory-events.md`](cvc5-theory-events.md)).
+  that recorded `test/theory-events/*.cvc5`: one that prints the theory events
+  (`-o theory-events`). Those output tags are in cvc5 main, so it is `commit`
+  itself; a branch with more output would descend from it
+  ([`cvc5-theory-events.md`](cvc5-theory-events.md)).
 
 `scripts/check/cvc5-pin.py` checks this (CI runs it), and lists what was
 recorded from another cvc5 commit. The fuzzers and the test bed warn when the
 cvc5 they run is not the pinned build. To move the pin:
 
-1. Set `commit` and `logos`, and rebase the reference branch onto `commit`.
-2. Build the reference branch, and run the fuzzers with it.
+1. Set `commit` and `logos`, and `[reference]` to `commit`.
+2. Build cvc5 at `[reference]`, and run the fuzzers with it.
 3. Regenerate the options (`scripts/gen/options.py`), the test bed's list and
    record (`scripts/testbed.py compile`, then `run --update`), and the traces of
    `test/theory-events/` (see its README).
