@@ -1,4 +1,5 @@
 import Telos.Solver.Util.DenseMap
+import Telos.Core.RatFast
 
 /-!
 # The sparse matrix and the tableau
@@ -193,13 +194,19 @@ def increaseSizeTo (m : Tableau) (s : Nat) : Tableau :=
 
 /-- `requestRowIndex`. -/
 private def requestRowIndex (m : Tableau) : Tableau × Nat :=
-  if m.pool.isEmpty then ({ m with rows := m.rows.push {} }, m.rows.size)
-  else ({ m with pool := m.pool.pop }, m.pool.back!)
+  if m.pool.isEmpty then
+    let r := m.rows.size
+    ({ m with rows := m.rows.push {} }, r)
+  else
+    let r := m.pool.back!
+    ({ m with pool := m.pool.pop }, r)
 
 /-- `loadRowIntoBuffer`. -/
 def loadRowIntoBuffer (m : Tableau) (r : Nat) : Tableau :=
-  let mb := (m.rowEntries r).foldl (fun mb id => mb.set (m.entry id).col (id, false)) m.mergeBuffer
-  { m with mergeBuffer := mb, rowInMergeBuffer := r }
+  let mb := m.mergeBuffer
+  let m := { m with mergeBuffer := {}, rowInMergeBuffer := r }
+  let mb := (m.rowEntries r).foldl (fun mb id => mb.set (m.entry id).col (id, false)) mb
+  { m with mergeBuffer := mb }
 
 def clearBuffer (m : Tableau) : Tableau :=
   { m with rowInMergeBuffer := noEntry, mergeBuffer := m.mergeBuffer.purge }

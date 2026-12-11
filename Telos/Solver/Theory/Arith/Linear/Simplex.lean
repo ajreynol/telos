@@ -169,15 +169,16 @@ def trackRowIndex (r : Nat) : ArithM Unit :=
   modify fun s => { s with btracking := s.btracking.set r (computeRowBoundInfo s r true) }
 
 /-- `includeBoundUpdate` (`UpdateTrackingCallback`): a change of a variable's
-bound information is added to the counts of its rows. -/
-def includeBoundUpdate (v : Nat) (prev : BoundsInfo) : ArithM Unit := do
-  let s ← get
+bound information is added to the counts of its rows. (The counts are taken out
+of the state while they change, so that they change in place.) -/
+def includeBoundUpdate (v : Nat) (prev : BoundsInfo) : ArithM Unit := modify fun s =>
   let curr := s.boundsInfo v
-  let mut bt := s.btracking
-  for id in s.tableau.colEntries v do
+  let bt := s.btracking
+  let s := { s with btracking := {} }
+  let bt := (s.tableau.colEntries v).foldl (fun bt id =>
     let e := s.tableau.entry id
-    bt := bt.modify e.row fun bi => bi.addInChange (ratSgn e.coeff) prev curr
-  modify fun s => { s with btracking := bt }
+    bt.modify e.row fun bi => bi.addInChange (ratSgn e.coeff) prev curr) bt
+  { s with btracking := bt }
 
 /-- `processBoundsQueue` with `UpdateTrackingCallback`. -/
 def processBoundsQueueTracking : ArithM Unit := do
@@ -229,15 +230,19 @@ def trackingCallback (s : State) : CoeffCallback (DenseMap BoundsInfo) where
   canUseRow bt r := bt.isKey r
 
 /-- `pivotAndUpdate`: `x_j` replaces the basic `x_i`, whose new value is
-`val`. -/
+`val`. (The tableau and the counts are taken out of the state while they change,
+so that they change in place; the callback reads only the variables.) -/
 def pivotAndUpdate (xi xj : Nat) (val : DeltaRational) : ArithM Unit := do
   let s ← get
   let a := s.tableau.basicFindCoeff xi xj
   let theta := (val - s.assignment xi) / a
   updateTracked xj (s.assignment xj + theta)
-  let s ← get
-  let (t, bt) := s.tableau.pivot (trackingCallback s) s.btracking xi xj
-  modify fun s => { s with tableau := t, btracking := bt }
+  modify fun s =>
+    let t := s.tableau
+    let bt := s.btracking
+    let s := { s with tableau := {}, btracking := {} }
+    let (t, bt) := t.pivot (trackingCallback s) bt xi xj
+    { s with tableau := t, btracking := bt }
   signalVariable xj
 
 /-- `nonbasicsAtLowerBounds`. -/

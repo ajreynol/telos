@@ -652,8 +652,7 @@ def classValues (ee : Uf.EE.EqualityEngine) (arith : Array (Node × Rat) := #[])
   let mut usedSeq : Array (Nat × MVal) :=
     (seqReps.filterMap fun r => (value 64 {} r).map fun v => (r, v)).toArray
   let seqDisequal (r s : Nat) : Bool :=
-    ((Uf.EE.areDisequal ee.nodes[r]! ee.nodes[s]! false).run {
-      congruenceKinds := fun _ => false, value := fun _ => none }).run' ee
+    ee.knownDisequal ee.nodes[r]! ee.nodes[s]!
   let mut counter := 0
   for r in seqReps do
     if !seqAtomic r then continue

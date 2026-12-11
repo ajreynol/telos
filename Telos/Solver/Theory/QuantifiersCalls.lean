@@ -19,14 +19,13 @@ def quantCtx (assignment : Array Minisat.LBool := #[]) (includeReps : Bool := tr
   let s ← get
   let c ← read
   let ee := s.ee
-  let ectx ← eeCtx
   let rep (t : Node) : Node := match ee.nodeIds.get? ⟨t⟩ with
     | some i => ee.nodes[Uf.EE.find ee i]!
     | none => t
   let areEqual (a b : Node) : Bool := a == b || match ee.nodeIds.get? ⟨a⟩, ee.nodeIds.get? ⟨b⟩ with
     | some i, some j => Uf.EE.find ee i == Uf.EE.find ee j
     | _, _ => false
-  let areDisequal (a b : Node) : Bool := (((Uf.EE.areDisequal a b false).run ectx).run ee).1
+  let areDisequal (a b : Node) : Bool := ee.knownDisequal a b
   -- (computed now: a thunk would keep the equality engine `ee` shared, so that
   -- updating it after this copies its arrays)
   let reps : Thunk (Array Node) := Thunk.pure <| Id.run do

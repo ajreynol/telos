@@ -252,6 +252,65 @@ private theorem substrCombine₂_eq (s n₁ m₁ n₂ m₂ a b c : Term) :
   unfold substrCombine₂ __eo_prog_str_substr_combine2
   split <;> split <;> simp_all [requires_true, and_is_true, ← equal_is_true, Bool.and_eq_true, app2, substr]
 
+/-! The array rules, which compare indices: Logos compares them as trees. -/
+
+private theorem requires_same (a b t : Term) :
+    __eo_requires (__eo_eq a b) (.Boolean true) t = if same a b then t else .Stuck := by
+  rw [requires_true]; simp only [equal_is_true]
+
+private theorem requires_same₂ (a b c d t : Term) :
+    __eo_requires (__eo_and (__eo_eq a b) (__eo_eq c d)) (.Boolean true) t =
+      if same a b && same c d then t else .Stuck := by
+  rw [requires_true]; simp only [and_is_true, Bool.and_eq_true, equal_is_true]
+
+private def selectT (a i : Term) : Term := .Apply (.Apply (.UOp .select) a) i
+private def storeT (a i e : Term) : Term := .Apply (.Apply (.Apply (.UOp .store) a) i) e
+
+private def readWrite₁ : Term → Term
+  | .Apply (.Apply (.UOp .select) (.Apply (.Apply (.Apply (.UOp .store) a) i) e)) j =>
+    if same i j then .Apply (eqLeft (selectT (storeT a i e) i)) e else .Stuck
+  | _ => .Stuck
+
+private theorem readWrite₁_eq (t : Term) : readWrite₁ t = __eo_prog_arrays_read_over_write_1 t := by
+  unfold readWrite₁ __eo_prog_arrays_read_over_write_1
+  split
+  · dsimp only; rw [requires_same]; rfl
+  · split <;> simp_all
+    rename_i h; exact (h _ _ _ _ rfl rfl rfl rfl).elim
+
+private def readWrite : Term → Term → Term
+  | .Apply (.Apply (.UOp .select) (.Apply (.Apply (.Apply (.UOp .store) a) i) e)) j,
+      .Apply (.UOp .not) (.Apply (.Apply (.UOp .eq) i') j') =>
+    if same i i' && same j j' then .Apply (eqLeft (selectT (storeT a i e) j)) (selectT a j) else .Stuck
+  | _, _ => .Stuck
+
+private theorem readWrite_eq (t p : Term) : readWrite t p = __eo_prog_arrays_read_over_write t (.pf p) := by
+  unfold readWrite __eo_prog_arrays_read_over_write
+  split
+  · dsimp only; rw [requires_same₂]; rfl
+  · split <;> simp_all
+    rename_i h; exact (h _ _ _ _ _ _ rfl rfl rfl rfl rfl rfl).elim
+
+private def readWrite₂ : Term → Term → Term → Term → Term → Term
+  | .Stuck, _, _, _, _ => .Stuck
+  | _, .Stuck, _, _, _ => .Stuck
+  | _, _, .Stuck, _, _ => .Stuck
+  | _, _, _, .Stuck, _ => .Stuck
+  | a, i, j, e, .Apply (.Apply (.UOp .eq) (.Apply (.Apply (.UOp .eq) i') j')) (.Boolean false) =>
+    if same i i' && same j j' then .Apply (eqLeft (selectT (storeT a i e) j)) (selectT a j) else .Stuck
+  | _, _, _, _, _ => .Stuck
+
+private theorem readWrite₂_eq (a i j e p : Term) :
+    readWrite₂ a i j e p = __eo_prog_array_read_over_write2 a i j e (.pf p) := by
+  unfold readWrite₂ __eo_prog_array_read_over_write2
+  split
+  · rfl
+  · split <;> simp_all
+  · split <;> simp_all
+  · split <;> simp_all
+  · split <;> simp_all [requires_same₂, eqLeft, selectT, storeT]
+  · split <;> simp_all
+
 /-- Evaluate ported rules directly and delegate the remaining rules to the
 reference checker. Premises are read through `look`, which agrees with the
 state `s`. -/
@@ -419,6 +478,11 @@ def step (s : CState) (look : Int → Term) (hl : ∀ i, look i = __eo_state_pro
       .cons i (.cons j (.cons k .nil)) =>
     ⟨substrCombine₂ t n₁ m₁ n₂ m₂ (look i) (look j) (look k), by
       rw [substrCombine₂_eq, hl, hl, hl]; rfl⟩
+  | .arrays_read_over_write_1, .cons t .nil, .nil => ⟨readWrite₁ t, readWrite₁_eq t⟩
+  | .arrays_read_over_write, .cons t .nil, .cons i .nil =>
+    ⟨readWrite t (look i), by rw [readWrite_eq, hl]; rfl⟩
+  | .array_read_over_write2, .cons a (.cons i (.cons j (.cons e .nil))), .cons k .nil =>
+    ⟨readWrite₂ a i j e (look k), by rw [readWrite₂_eq, hl]; rfl⟩
   | r, args, ps => ⟨__eo_cmd_step_proven s r args ps, rfl⟩
 
 private def scope : Term → Term → Term

@@ -1,5 +1,6 @@
 import Cpc.Logos
 import Telos.Core.Node.SmtTypeFast
+import Telos.Core.RatFast
 
 /-!
 # Evaluation of an operator over constants

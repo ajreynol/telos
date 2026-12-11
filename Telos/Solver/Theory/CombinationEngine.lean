@@ -24,8 +24,8 @@ def eeTriggerRep? (ee : Uf.EE.EqualityEngine) (t : Node) (tag : Nat) : Option No
   let ts ← (ee.termTriggers[Uf.EE.find ee i]?).join
   if (Uf.EE.TSet.tags (some ts) >>> tag) % 2 == 1 then some ee.nodes[Uf.EE.TSet.get ts tag]! else none
 
-def eeAreEqual (a b : Node) : EngineM Bool := return (← runEE (Uf.EE.areEqual a b)).1
-def eeAreDisequal (a b : Node) : EngineM Bool := return (← runEE (Uf.EE.areDisequal a b false)).1
+def eeAreEqual (a b : Node) : EngineM Bool := return (← get).ee.sameClass a b
+def eeAreDisequal (a b : Node) : EngineM Bool := return (← get).ee.knownDisequal a b
 
 /-- Install a guarded pigeonhole clause when a candidate has too many
 representatives. The proof is the instance of the guard at those terms. -/

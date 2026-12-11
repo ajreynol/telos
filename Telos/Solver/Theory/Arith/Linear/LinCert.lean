@@ -1,5 +1,6 @@
 import Telos.Solver.Theory.Uf.EqProof
 import Telos.Core.Node.FastType
+import Telos.Core.RatFast
 
 /-!
 # Linear-arithmetic refutations

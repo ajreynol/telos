@@ -911,6 +911,26 @@ def areDisequal (t₁ t₂ : Node) (ensureProof : Bool) : EEM Bool := do
   if ← check c₁ c₂ i₁ i₂ then return true
   check c₂ c₁ i₂ i₁
 
+/-- `areEqual`, read off the state. -/
+def EqualityEngine.sameClass (s : EqualityEngine) (t₁ t₂ : Node) : Bool :=
+  find s (s.nodeIds.getD ⟨t₁⟩ 0) == find s (s.nodeIds.getD ⟨t₂⟩ 0)
+
+/-- `areDisequal` without `ensureProof`, which changes nothing: read off the
+state. -/
+def EqualityEngine.knownDisequal (s : EqualityEngine) (t₁ t₂ : Node) : Bool :=
+  let i₁ := s.nodeIds.getD ⟨t₁⟩ 0
+  let i₂ := s.nodeIds.getD ⟨t₂⟩ 0
+  if s.propagatedDiseqs.contains (i₁, i₂) then true else
+  let c₁ := find s i₁
+  let c₂ := find s i₂
+  if s.isConstant[c₁]! && s.isConstant[c₂]! && c₁ != c₂ then true else
+  let falseClass := find s s.falseId
+  let check (a b : Nat) : Bool :=
+    match s.lookup.get? { type := .equality, a, b } with
+    | some e => find s e == falseClass
+    | none => false
+  check c₁ c₂ || check c₂ c₁
+
 /-- `addTriggerEqualityInternal`. -/
 def addTriggerEqualityInternal (t₁ t₂ trigger : Node) (polarity : Bool) : EEM Unit := do
   if (← get).done then return

@@ -1,3 +1,5 @@
+import Telos.Core.RatFast
+
 /-!
 # Delta-rationals
 

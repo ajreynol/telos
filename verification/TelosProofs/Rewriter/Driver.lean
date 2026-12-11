@@ -16,10 +16,11 @@ namespace Telos
 section
 variable [LogosFacts]
 
-/-- **Correctness of the driver**, for any theory rewriters. -/
-theorem rewriteWith_sound (R : TheoryId → TheoryRewriter) (fuel : Nat) (n : Node)
-    (h : n.WellTyped) : n.Equiv (rewriteWith R fuel n).1 :=
-  (rewriteWith R fuel n).2.equiv h
+/-- **Correctness of the driver**, for any theory rewriters and any tables of
+rewrites done before. -/
+theorem rewriteWith_sound (R : List CacheMap → TheoryId → TheoryRewriter) (fuel : Nat)
+    (known : List CacheMap) (n : Node) (h : n.WellTyped) : n.Equiv (rewriteWith R fuel known n).1 :=
+  (rewriteWith R fuel known n).2.equiv h
 
 /-- Every theory rewriter returns equivalent nodes: its responses are certified. -/
 theorem TheoryRewriter.correct (R : TheoryRewriter) (n : Node) (h : n.WellTyped) :

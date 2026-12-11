@@ -43,26 +43,33 @@ def stringsDepth : Nat := 3
 
 /-- The rewriter of each theory, with the strings rewriter at depth `k`. The
 arrays rewriter rewrites equalities of indices (cvc5's `mkEqNode`) with the
-rewriters of the other theories: indices are not arrays here. -/
-def theoryRewriterAt (o : NodeOrder := {}) (depth : Nat) (strictUserPatterns : Bool := false) :
-    TheoryId → TheoryRewriter :=
+rewriters of the other theories: indices are not arrays here. `known` has the
+rewrites done so far. -/
+def theoryRewriterAt (o : NodeOrder := {}) (depth : Nat) (strictUserPatterns : Bool := false)
+    (known : List CacheMap := []) : TheoryId → TheoryRewriter :=
   match depth with
   | 0 => fun t => match t with
-    | .THEORY_ARRAYS => .arrays (rewriteWith (baseTheoryRewriterWith (.strings Rw.id o) o strictUserPatterns) indexFuel)
-    | .THEORY_QUANTIFIERS => .quantifiers (rewriteWith (baseTheoryRewriterWith (.strings Rw.id o) o strictUserPatterns) indexFuel) strictUserPatterns
+    | .THEORY_ARRAYS =>
+      .arrays (rewriteWith (fun _ => baseTheoryRewriterWith (.strings Rw.id o) o strictUserPatterns) indexFuel known)
+    | .THEORY_QUANTIFIERS =>
+      .quantifiers (rewriteWith (fun _ => baseTheoryRewriterWith (.strings Rw.id o) o strictUserPatterns)
+        indexFuel known) strictUserPatterns
     | t => baseTheoryRewriterWith (.strings Rw.id o) o strictUserPatterns t
   | k + 1 =>
-    let strings := TheoryRewriter.strings (rewriteWith (theoryRewriterAt o k strictUserPatterns) indexFuel) o
+    let strings := TheoryRewriter.strings
+      (rewriteWith (fun known => theoryRewriterAt o k strictUserPatterns known) indexFuel known) o
     fun t => match t with
-    | .THEORY_ARRAYS => .arrays (rewriteWith (baseTheoryRewriterWith strings o strictUserPatterns) indexFuel)
-    | .THEORY_QUANTIFIERS => .quantifiers (rewriteWith (baseTheoryRewriterWith strings o strictUserPatterns) indexFuel) strictUserPatterns
+    | .THEORY_ARRAYS => .arrays (rewriteWith (fun _ => baseTheoryRewriterWith strings o strictUserPatterns) indexFuel known)
+    | .THEORY_QUANTIFIERS =>
+      .quantifiers (rewriteWith (fun _ => baseTheoryRewriterWith strings o strictUserPatterns) indexFuel known)
+        strictUserPatterns
     | t => baseTheoryRewriterWith strings o strictUserPatterns t
 
 /-- The rewriter of each theory, with the order of node ids `o`. Theories not
 ported yet leave nodes unchanged. -/
-def theoryRewriterOf (o : NodeOrder) (strictUserPatterns : Bool := false) :
+def theoryRewriterOf (o : NodeOrder) (strictUserPatterns : Bool := false) (known : List CacheMap := []) :
     TheoryId → TheoryRewriter :=
-  theoryRewriterAt o stringsDepth strictUserPatterns
+  theoryRewriterAt o stringsDepth strictUserPatterns known
 
 /-- The rewriter of each theory, with the structural order. -/
 def theoryRewriter : TheoryId → TheoryRewriter := theoryRewriterOf {}
@@ -76,7 +83,7 @@ rewrite, and the cache after it. The nodes of `t` exist before its rewrite, so
 they are numbered first. -/
 def rewriteCertCached (c : Cache) (t : Node) (o : NodeOrder := {})
     (strictUserPatterns : Bool := false) : Rw t × Cache :=
-  (rewriteWithM (fun o => theoryRewriterOf o strictUserPatterns) o defaultFuel t).run (c.number o t)
+  (rewriteWithM (fun o known => theoryRewriterOf o strictUserPatterns known) o defaultFuel t).run (c.number o t)
 
 /-- Rewrite a node to its normal form, with the certificate of the rewrite. -/
 def rewriteCert (t : Node) (o : NodeOrder := {}) (strictUserPatterns : Bool := false) : Rw t :=
