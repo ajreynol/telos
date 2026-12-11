@@ -1,0 +1,8 @@
+;; post-asserts start
+(set-logic ALL)
+(declare-fun s () String)
+(declare-fun t () String)
+(assert (forall ((@var.re_eq String)) (= (str.in_re @var.re_eq (re.* (str.to_re s))) (str.in_re @var.re_eq (re.* (str.to_re t))))))
+(assert true)
+(check-sat)
+;; post-asserts end

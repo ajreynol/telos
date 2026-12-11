@@ -17,9 +17,9 @@ returns the first rule that applies with `REWRITE_AGAIN_FULL`.
 
 The normalizations over whole n-ary terms are in `Telos/Rewriter/Theory/BVNorm.lean`.
 
-Not ported yet (the node is left as it is where cvc5 would apply them):
-
-* `NegMult` (see `BVNorm.lean`) and `BvComp`.
+`BvComp` on one-bit operands is derived by `bv-comp-eliminate`, followed by
+`bv-ite-width-one` or `bv-ite-width-one-not`. `NegMult` never applies in cvc5
+(see `BVNorm.lean`).
 -/
 
 namespace Telos
@@ -242,6 +242,17 @@ def concatPullUp (op : String) : Step := fun m =>
 
 /-! ## The rewrite table -/
 
+/-- cvc5's `BvComp`: comparing a one-bit word with `#b1` is the word,
+and comparing it with `#b0` is its bitwise negation. Eliminate the comparison
+to an `ite`, orient its equality with the constant on the right, then use the
+one-bit `ite` rule. -/
+def bvComp : Step := fun n => do
+  let .app (.kind .BITVECTOR_COMP) #[a, b] := n | none
+  if width? a != some 1 || !(a.isConst || b.isConst) then none
+  let r ← byRule "bv-comp-eliminate" n
+  let r ← if a.isConst then r.next? fun m => Rw.congrArg m 0 (byRule "eq-symm") else some r
+  r.next? (rules ["bv-ite-width-one", "bv-ite-width-one-not"])
+
 /-- cvc5's `ExtractConcat`. -/
 def extractConcat : Step := fun n =>
   match n with
@@ -356,7 +367,7 @@ def rewriteNode (pre : Bool) (n : Node) : RewriteResponse n :=
     -- `(ite (= a b) #b1 #b0)`, which the equality and Boolean rewriters reduce.
     if n.getChildren.all (·.isConst) then
       respond (linear n [rules ["bv-comp-eliminate"]]) .REWRITE_AGAIN_FULL
-    else .done n
+    else respond (linear n [bvComp]) .REWRITE_AGAIN
   | .BITVECTOR_MULT =>
     orDone <| tryRewrite n ([polyStep flattenAssocCommut, polyStep multSimplify] ++
       if pre then [] else [rules ["bv-mult-pow2-1", "bv-mult-pow2-2", "bv-mult-pow2-2b"],

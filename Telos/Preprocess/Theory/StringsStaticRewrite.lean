@@ -25,10 +25,13 @@ telos certifies each case by CPC rules:
   (`str-substr-eq-empty`, `str-substr-eq-empty-leq-len`,
   `str-substr-z-eq-empty-leq`).
 
+Regular expression equalities are eliminated by `RE_EQ_ELIM` (`re_eq_elim`)
+to a universal equality of memberships. The CPC rule requires the original
+equality to be closed and fixes the new variable's name, preventing capture.
+
 The length-based unification `rewriteViaStrEqLenUnifyPrefix`
 and its split `rewriteViaStrEqLenUnify` (`SPLIT_EQ`; not its stripping cases)
-(`Telos/Preprocess/Theory/StringsLenUnify.lean`). Regular expression equalities (`RE_EQ_ELIM`) are
-not ported either.
+(`Telos/Preprocess/Theory/StringsLenUnify.lean`).
 -/
 
 namespace Telos.Preprocess
@@ -37,6 +40,17 @@ open Node StringsRewriter
 
 /-- The full rewriter, which cvc5's entailment checks use. -/
 def strRw : (m : Node) → Rw m := rewriteCert
+
+/-- `rewriteViaReEqElim`: two regular expressions denote the same language
+exactly when every string belongs to both or neither. The binder is the one
+required by CPC's `re_eq_elim`, which checks that the equality is closed. -/
+def reEqualityElim (n : Node) : Option (Rw n) := do
+  let .app (.kind .EQUAL) #[a, b] := n | none
+  if a.typeHint != some .regExp || b.typeHint != some .regExp then none
+  let v := mkBoundVar "@var.re_eq" .string
+  let body := eqNode (mkNode .STRING_IN_REGEXP #[v, a]) (mkNode .STRING_IN_REGEXP #[v, b])
+  let m := forallNode #[v] body
+  checkBy .re_eq_elim n m
 
 /-- `EQ_NCTN`, in the direction `r`: `(str.contains node[r] node[1-r])`,
 rewritten by `rewriteContains` (twice if it stays a containment), is `false`. -/

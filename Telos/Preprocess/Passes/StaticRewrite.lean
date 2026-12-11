@@ -24,9 +24,8 @@ follows rewrites). Ported theory hooks:
   `distinct-elim`);
 * string equalities: `rewriteStrEqualityExt`, in part
   (`Telos/Preprocess/Theory/StringsStaticRewrite.lean`);
+* regular expression equalities: `RE_EQ_ELIM` (`re_eq_elim`);
 * bit-vector equalities: `SolveEq` (`Telos/Preprocess/Theory/BVStaticRewrite.lean`).
-
-Not ported: regular expression equalities (`RE_EQ_ELIM`).
 -/
 
 namespace Telos.Preprocess
@@ -72,7 +71,11 @@ def ppStaticRewrite (opts : PPOptions) (n : Node) (o : NodeOrder := {}) : Option
     | .THEORY_ARITH => if opts.arithRewriteEq then arithEqSplit n else Arith.normalizeEquality n o
     | .THEORY_DATATYPES => DatatypesRewriter.consEq n
     | .THEORY_BV => bvStaticRewrite n
-    | .THEORY_STRINGS => if n.getChildren[0]?.bind (·.typeHint) == some .string then strEqualityExt n else none
+    | .THEORY_STRINGS =>
+      match (n.getChildren[0]?).bind Node.typeHint with
+      | some .string => strEqualityExt n
+      | some .regExp => reEqualityElim n
+      | _ => none
     | _ => none
   | .DISTINCT => distinctElim n
   | .GEQ => rewriteUbvGeq n

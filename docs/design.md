@@ -698,7 +698,9 @@ The uses at run time now, to replace:
      ported.
    - `BvIteConstCond` uses `bv-ite-const-cond-1/2` (added to Logos at our
      request, Logos PR #503; cvc5 itself proves this step with a
-     trust step). Not ported: `BvComp`. `IneqElimConversion` (comparisons of `int_to_bv` terms and
+     trust step). `BvComp` on one-bit operands is derived by `bv-comp-eliminate`
+     and the `bv-ite-width-one` rules, with `eq-symm` for a constant left operand.
+     `IneqElimConversion` (comparisons of `int_to_bv` terms and
      constants as integer comparisons, `uf-int2bv-bvult-equiv`) is ported,
      with the UF rewriter's `rewriteBVToInt` (`uf-int2bv-bv2nat`) and the
      `int_to_bv` of `ubv_to_int` cases of `rewriteIntToBV`, and the evaluation

@@ -207,7 +207,9 @@ that bind its variables (`bv-ult-add-one`). Strings: `ppRewrite` purifies
 `str-concat-unify`/`-clash`), and the `str.replace` cases (`str-eq-repl-*`);
 cvc5 trusts this step and elaborates it, telos certifies each case. Not ported:
 the stripping cases of `rewriteViaStrEqLenUnify` (its split, `SPLIT_EQ`, and
-`rewriteViaStrEqLenUnifyPrefix` are ported) and `RE_EQ_ELIM`. Sets and UF have no
+`rewriteViaStrEqLenUnifyPrefix` are ported). `RE_EQ_ELIM` is ported by CPC's
+`re_eq_elim`: a closed regular expression equality becomes a universal equality
+of memberships, with the binder required by the rule. Sets and UF have no
 `ppRewrite` on telos's input; arrays' (`select` over `store` and store
 reordering at disequal indices) is what the rewriter does without
 non-clausal simplification's facts. On 150 benchmarks, strings went from 28 to

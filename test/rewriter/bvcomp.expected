@@ -1,0 +1,11 @@
+x
+x
+(bvnot x)
+(bvnot x)
+x
+x
+#b0
+#b1
+(bvcomp x y)
+(bvcomp wide #b0001)
+(bvcomp #b0000 wide)
