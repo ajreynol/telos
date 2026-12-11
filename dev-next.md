@@ -7,7 +7,7 @@ Recommended order:
 1. ~~Node numbering in preprocessing~~ (done)
 2. ~~The small arithmetic refutation step~~ (done)
 3. ~~E-matching~~ (done)
-4. Simplex row updates
+4. ~~Simplex row updates~~ (done: not the broad cost)
 5. One rewrite cache for all preprocessing passes
 
 E-matching is third because quantified files are a small part of the gap to
@@ -162,20 +162,60 @@ The proof of `Mbqi.checkQuery` unfolded the solver to see the sub-solver as
 `runSat`, which with these changes exhausted memory; it now uses a lemma
 (`mbqiSubsolve_eq`).
 
-## 4. Simplex row updates
+## 4. Simplex row updates (done: not the broad cost)
 
-**Files:**
-- `QF_NRA/20200911-Pine/1599122161528074000.smt2`, cvc5 0.7 s, telos 9.3 s:
-  29 of 40 samples are in row updates, 15 of them adding large fractions.
-- `QF_LRA/sc/sc-17.base.cvc.smt2`, cvc5 2.1 s, telos 11.0 s: 20 of 40.
+**The simplex is a faithful port.** On four arithmetic files whose theory
+events are the same as cvc5's, telos makes exactly cvc5's pivots (20, 29, 52
+and 0). cvc5's counts are from breakpoints on `Tableau::pivot` and
+`rowPlusBufferTimesConstant` (`gdb`, `ignore`, `info breakpoints`), with the
+options of `scripts/fuzz/solve.py`.
 
-**Cause:** adding a multiple of one row to another
-(`rowPlusBufferTimesConstant`, `Telos/Solver/Theory/Arith/Linear/Matrix.lean:218`).
-This probably affects the most files, but it is real work and the hardest to
-make faster.
+**On the two files, the searches differ:**
 
-**First:** compare the number of pivots with cvc5, which does 13,457 on
-`sc-17`. If telos does many more, the cause is the search, not the row updates.
+| File | Pivots, cvc5 / telos | Row additions, cvc5 / telos | First difference |
+|---|---|---|---|
+| `QF_NRA/20200911-Pine/1599122161528074000` | 677 / 2,337 | 41,396 / 264,301 | round 16 of 14,729 |
+| `QF_LRA/sc/sc-17.base.cvc` | 13,457 / 18,021 | 624,955 / 891,292 | round 1 |
+
+- Pine: cvc5 sends the first nonlinear lemmas, and so creates their SAT
+  variables, in node-id order of the monomials (`u·v` before `v·v`), telos in
+  another; the SAT solver then decides another literal. The preprocessed
+  assertions are the same up to that order (`scripts/fuzz/pp.py`).
+- `sc-17`: cvc5 sends 34 splits `(or (<= x p) (>= x p))` of equalities
+  (`outputUnateEqualityLemmas`) that telos drops as sent. The split rewrites to
+  the disjunction of the equality's two bounds. cvc5 had sent that disjunction
+  with the other bound first (in node-id order, `proveOr`), so it is new to
+  cvc5's cache of lemmas; telos had sent it in the split's order. The clauses
+  are the same, but the SAT solver's watches differ from then on.
+
+Both are differences in imitating cvc5's node ids (`cvc5Order`). Telos's
+search is about as good on `sc-17` (2,380 conflicts, cvc5 2,203), and worse on
+Pine (282 and 173; 2.3 times cvc5's pivots per check).
+
+**Each row addition** costs 1.8 times cvc5's on `sc-17` and 4.4 times on Pine,
+where most of the time is GMP's gcd in `Rat.mul` and `Rat.add`: the fractions
+in telos's tableau come from another pivot history. Done: the merge buffer is
+flat arrays by column, rows and columns are walked by their links instead of
+copied into arrays, an entry's fields are read before it is changed (so it is
+changed in place), and `DenseMap`'s small operations are inlined:
+
+| File | Before | After | cvc5 |
+|---|---|---|---|
+| `QF_LRA/sc/sc-17.base.cvc` | 13.8 s | 11.8 s | 2.5 s |
+| `QF_NRA/20200911-Pine/1599122161528074000` | 11.4 s | 11.2 s | 0.5 s |
+
+These were timed with a load of about 10 on the machine. On the 80 arithmetic
+files of item 2, the 53 that both builds solve take 51.4 s, from 52.3 s; the
+traces are the same on the 54 that finish in 30 s.
+
+**Not the broad cost.** On the six slowest of those files, pivoting is 0 to 20%
+of the samples. On `sc-17`, telos spends about 7 s outside pivots and cvc5
+0.8 s. That time is spread: the bounds queue (10%), other theory-engine work
+(10%), propagation candidates (7%), SAT propagation (7%) and signals (5%).
+
+**Next, if pursued:** the two node-order differences above, which belong to
+fidelity (fuzzing), not speed, though Pine would likely gain; and the spread
+costs of the arithmetic solver outside pivots.
 
 ## 5. One rewrite cache for all preprocessing passes
 

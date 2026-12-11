@@ -61,9 +61,8 @@ def setupVariableList (m : Node) : ArithM Unit := do
 
 /-- `LinearEqualityModule::computeRowValue`. -/
 def computeRowValue (s : State) (x : Nat) (useSafe : Bool) : DeltaRational :=
-  (s.tableau.basicRowEntries x).foldl (fun sum id =>
-    let e := s.tableau.entry id
-    if e.col == x then sum else sum + s.getAssignmentSafe e.col useSafe * e.coeff) 0
+  s.tableau.foldRow (s.tableau.basicToRowIndex x) 0 (fun sum _ e =>
+    if e.col == x then sum else sum + s.getAssignmentSafe e.col useSafe * e.coeff)
 
 /-- `setupBasicValue`. -/
 def setupBasicValue (x : Nat) : ArithM Unit :=
@@ -970,12 +969,11 @@ def propagateMightSucceed (s : State) (v : Nat) (ub : Bool) : Bool :=
 /-- `computeRowBound`: the row's sum with each variable at the bound in the
 direction `rowUb`, but `skip`. -/
 def computeRowBound (s : State) (r : Nat) (rowUb : Bool) (skip : Option Nat) : DeltaRational :=
-  (s.tableau.rowEntries r).foldl (fun sum id =>
-    let e := s.tableau.entry id
+  s.tableau.foldRow r 0 (fun sum _ e =>
     if some e.col == skip then sum
     else
       let vUb := rowUb == (ratSgn e.coeff > 0)
-      sum + (if vUb then s.getUpperBound e.col else s.getLowerBound e.col) * e.coeff) 0
+      sum + (if vUb then s.getUpperBound e.col else s.getLowerBound e.col) * e.coeff)
 
 /-- `propagateRow`: the bounds of the row's other variables, and the Farkas
 coefficients (the implied constraint's first). -/

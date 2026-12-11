@@ -24,19 +24,19 @@ namespace DenseMap
 
 variable {α : Type} [Inhabited α]
 
-def size (m : DenseMap α) : Nat := m.list.size
-def isEmpty (m : DenseMap α) : Bool := m.list.isEmpty
+@[inline] def size (m : DenseMap α) : Nat := m.list.size
+@[inline] def isEmpty (m : DenseMap α) : Bool := m.list.isEmpty
 
-def isKey (m : DenseMap α) (x : Nat) : Bool :=
+@[inline] def isKey (m : DenseMap α) (x : Nat) : Bool :=
   match m.pos[x]? with
   | some (some _) => true
   | _ => false
 
 /-- The value of `x` (the default value if `x` is not a key, as cvc5's image
 holds `T()` there). -/
-def get (m : DenseMap α) (x : Nat) : α := m.image[x]?.getD default
+@[inline] def get (m : DenseMap α) (x : Nat) : α := m.image[x]?.getD default
 
-def get? (m : DenseMap α) (x : Nat) : Option α := if m.isKey x then some (m.get x) else none
+@[inline] def get? (m : DenseMap α) (x : Nat) : Option α := if m.isKey x then some (m.get x) else none
 
 /-- `increaseSize`: room for the key `x`. -/
 private def grow (m : DenseMap α) (x : Nat) : DenseMap α :=
@@ -45,20 +45,20 @@ private def grow (m : DenseMap α) (x : Nat) : DenseMap α :=
                 image := m.image ++ Array.replicate (x + 1 - m.image.size) default }
 
 /-- `set`: a new key goes at the end of the list. -/
-def set (m : DenseMap α) (x : Nat) (v : α) : DenseMap α :=
+@[inline] def set (m : DenseMap α) (x : Nat) (v : α) : DenseMap α :=
   let m := m.grow x
   let m := if m.isKey x then m
     else { m with pos := m.pos.set! x (some m.list.size), list := m.list.push x }
   { m with image := m.image.set! x v }
 
 /-- Update the value of the key `x`. -/
-def modify (m : DenseMap α) (x : Nat) (f : α → α) : DenseMap α :=
+@[inline] def modify (m : DenseMap α) (x : Nat) (f : α → α) : DenseMap α :=
   { m with image := m.image.modify x f }
 
-def back (m : DenseMap α) : Nat := m.list.back!
+@[inline] def back (m : DenseMap α) : Nat := m.list.back!
 
 /-- `pop_back`: remove the last key. -/
-def popBack (m : DenseMap α) : DenseMap α :=
+@[inline] def popBack (m : DenseMap α) : DenseMap α :=
   let k := m.back
   { m with pos := m.pos.set! k none, image := m.image.set! k default, list := m.list.pop }
 
@@ -84,7 +84,7 @@ def purge (m : DenseMap α) : DenseMap α := Id.run do
   return m
 
 /-- The keys, in order. -/
-def keys (m : DenseMap α) : Array Nat := m.list
+@[inline] def keys (m : DenseMap α) : Array Nat := m.list
 
 end DenseMap
 
@@ -92,16 +92,16 @@ end DenseMap
 abbrev DenseSet := DenseMap Bool
 
 namespace DenseSet
-def isMember (s : DenseSet) (x : Nat) : Bool := s.isKey x
-def add (s : DenseSet) (x : Nat) : DenseSet := s.set x true
+@[inline] def isMember (s : DenseSet) (x : Nat) : Bool := s.isKey x
+@[inline] def add (s : DenseSet) (x : Nat) : DenseSet := s.set x true
 end DenseSet
 
 /-- `DenseMultiset`. -/
 abbrev DenseMultiset := DenseMap Nat
 
 namespace DenseMultiset
-def count (s : DenseMultiset) (x : Nat) : Nat := if s.isKey x then s.get x else 0
-def add (s : DenseMultiset) (x : Nat) (c : Nat := 1) : DenseMultiset := s.set x (s.count x + c)
+@[inline] def count (s : DenseMultiset) (x : Nat) : Nat := if s.isKey x then s.get x else 0
+@[inline] def add (s : DenseMultiset) (x : Nat) (c : Nat := 1) : DenseMultiset := s.set x (s.count x + c)
 def removeAll (s : DenseMultiset) (x : Nat) : DenseMultiset := s.remove x
 def removeOne (s : DenseMultiset) (x : Nat) : DenseMultiset :=
   match s.count x with

@@ -67,9 +67,12 @@ structure Tableau where
   from `freedHead` on. -/
   freed : Array Nat := #[]
   freedHead : Nat := 0
-  /-- `d_mergeBuffer`: for each column, its entry in the buffered row, and
-  whether it was used. -/
-  mergeBuffer : DenseMap (Nat × Bool) := {}
+  /-- `d_mergeBuffer`: for each column, its entry in the buffered row
+  (`noEntry` if none), and whether it was used. Flat arrays, indexed by
+  column, and the columns loaded, to clear them. -/
+  bufEntry : Array Nat := #[]
+  bufUsed : Array Bool := #[]
+  bufCols : Array Nat := #[]
   rowInMergeBuffer : Nat := noEntry
   entriesInUse : Nat := 0
   /-- The released row indices (`d_pool`, a stack). -/
@@ -163,6 +166,27 @@ def removeEntry (m : Tableau) (id : Nat) : Tableau :=
   { m with entries := entries.modify id (fun x => { x with row := noEntry, col := noEntry }),
            freed := freed.push id }
 
+/-- A fold over the entries of row `r`, from its head (`RowIterator`), by
+their links. -/
+@[inline] def foldRow {β : Type} (m : Tableau) (r : Nat) (init : β) (f : β → Nat → Entry → β) : β := Id.run do
+  let mut b := init
+  let mut cur := m.rows[r]!.head
+  while cur != noEntry do
+    let e := m.entries[cur]!
+    b := f b cur e
+    cur := e.nextRow
+  return b
+
+/-- A fold over the entries of column `c`, from its head (`ColIterator`). -/
+@[inline] def foldCol {β : Type} (m : Tableau) (c : Nat) (init : β) (f : β → Nat → Entry → β) : β := Id.run do
+  let mut b := init
+  let mut cur := m.cols[c]!.head
+  while cur != noEntry do
+    let e := m.entries[cur]!
+    b := f b cur e
+    cur := e.nextCol
+  return b
+
 /-- The entries of a row, from its head (`RowIterator`). -/
 def rowEntries (m : Tableau) (r : Nat) : Array Nat := Id.run do
   let mut out := #[]
@@ -203,13 +227,27 @@ private def requestRowIndex (m : Tableau) : Tableau × Nat :=
 
 /-- `loadRowIntoBuffer`. -/
 def loadRowIntoBuffer (m : Tableau) (r : Nat) : Tableau :=
-  let mb := m.mergeBuffer
-  let m := { m with mergeBuffer := {}, rowInMergeBuffer := r }
-  let mb := (m.rowEntries r).foldl (fun mb id => mb.set (m.entry id).col (id, false)) mb
-  { m with mergeBuffer := mb }
+  let buf := m.bufEntry
+  let used := m.bufUsed
+  let cols := m.bufCols
+  let m := { m with bufEntry := #[], bufUsed := #[], bufCols := #[], rowInMergeBuffer := r }
+  let n := m.cols.size
+  let buf := if buf.size < n then buf ++ Array.replicate (n - buf.size) noEntry else buf
+  let used := if used.size < n then used ++ Array.replicate (n - used.size) false else used
+  let (buf, cols) := m.foldRow r (buf, cols) fun (buf, cols) id e => (buf.set! e.col id, cols.push e.col)
+  { m with bufEntry := buf, bufUsed := used, bufCols := cols }
 
-def clearBuffer (m : Tableau) : Tableau :=
-  { m with rowInMergeBuffer := noEntry, mergeBuffer := m.mergeBuffer.purge }
+def clearBuffer (m : Tableau) : Tableau := Id.run do
+  let mut buf := m.bufEntry
+  let mut cols := m.bufCols
+  let m := { m with bufEntry := #[], bufCols := #[], rowInMergeBuffer := noEntry }
+  while !cols.isEmpty do
+    buf := buf.set! cols.back! noEntry
+    cols := cols.pop
+  return { m with bufEntry := buf, bufCols := cols }
+
+/-- The entry of the buffered row in column `c`, if any. -/
+@[inline] private def bufferedAt (m : Tableau) (c : Nat) : Nat := m.bufEntry[c]?.getD noEntry
 
 /-- `rowPlusBufferTimesConstant`: `to += mult · buffered row`, with the
 callback when one is given (cvc5 has two versions; without a callback, an
@@ -217,29 +255,45 @@ entry is removed whenever its coefficient becomes zero, with one, when its
 sign changes to zero, which is the same). -/
 def rowPlusBufferTimesConstant {σ : Type} (cb : Option (CoeffCallback σ)) (m : Tableau) (s : σ)
     (to : Nat) (mult : Rat) : Tableau × σ := Id.run do
-  let mut m := m
+  -- the flags, out of the tableau, so that they are changed in place
+  let mut used := m.bufUsed
+  let mut m := { m with bufUsed := #[] }
   let mut s := s
-  for id in m.rowEntries to do
-    let e := m.entry id
-    if m.mergeBuffer.isKey e.col then
-      let (bid, _) := m.mergeBuffer.get e.col
-      m := { m with mergeBuffer := m.mergeBuffer.modify e.col fun (b, _) => (b, true) }
-      let old := ratSgn e.coeff
-      let c := e.coeff + mult * (m.entry bid).coeff
+  -- the rows are walked by their links, each next entry read before the
+  -- current one changes (as cvc5's iterators: a removed entry keeps its links,
+  -- and no entry is added to `to` during the first walk, nor to the buffered
+  -- row during the second); each entry's fields are read before it is changed,
+  -- so that it is changed in place
+  let mut cur := m.rows[to]!.head
+  while cur != noEntry do
+    let id := cur
+    let e := m.entries[id]!
+    let col := e.col
+    let coeff := e.coeff
+    cur := e.nextRow
+    let bid := m.bufferedAt col
+    if bid != noEntry then
+      used := used.set! col true
+      let old := ratSgn coeff
+      let c := coeff + mult * m.entries[bid]!.coeff
       m := { m with entries := m.entries.modify id fun x => { x with coeff := c } }
       let new := ratSgn c
       if let some cb := cb then
-        if old != new then s := cb.update s to e.col old new
+        if old != new then s := cb.update s to col old new
       if new == 0 then m := m.removeEntry id
-  for id in m.rowEntries m.rowInMergeBuffer do
-    let e := m.entry id
-    if (m.mergeBuffer.get e.col).2 then
-      m := { m with mergeBuffer := m.mergeBuffer.modify e.col fun (b, _) => (b, false) }
+  cur := m.rows[m.rowInMergeBuffer]!.head
+  while cur != noEntry do
+    let e := m.entries[cur]!
+    let col := e.col
+    let coeff := e.coeff
+    cur := e.nextRow
+    if used[col]! then
+      used := used.set! col false
     else
-      let c := mult * e.coeff
-      m := m.addEntry to e.col c
-      if let some cb := cb then s := cb.update s to e.col 0 (ratSgn c)
-  return (m, s)
+      let c := mult * coeff
+      m := m.addEntry to col c
+      if let some cb := cb then s := cb.update s to col 0 (ratSgn c)
+  return ({ m with bufUsed := used }, s)
 
 /-- `findOnRow`. -/
 def findOnRow (m : Tableau) (r col : Nat) : Nat :=

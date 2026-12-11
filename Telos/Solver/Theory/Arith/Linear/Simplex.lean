@@ -159,10 +159,9 @@ def clearErrorSet : ArithM Unit :=
 
 /-- `computeRowBoundInfo`. -/
 def computeRowBoundInfo (s : State) (r : Nat) (inQueue : Bool) : BoundsInfo :=
-  (s.tableau.rowEntries r).foldl (fun bi id =>
-    let e := s.tableau.entry id
+  s.tableau.foldRow r {} (fun bi _ e =>
     let b := if inQueue && s.boundsQueue.isKey e.col then s.boundsQueue.get e.col else s.boundsInfo e.col
-    bi + b.multiplyBySgn (ratSgn e.coeff)) {}
+    bi + b.multiplyBySgn (ratSgn e.coeff))
 
 /-- `trackRowIndex`. -/
 def trackRowIndex (r : Nat) : ArithM Unit :=
@@ -175,9 +174,8 @@ def includeBoundUpdate (v : Nat) (prev : BoundsInfo) : ArithM Unit := modify fun
   let curr := s.boundsInfo v
   let bt := s.btracking
   let s := { s with btracking := {} }
-  let bt := (s.tableau.colEntries v).foldl (fun bt id =>
-    let e := s.tableau.entry id
-    bt.modify e.row fun bi => bi.addInChange (ratSgn e.coeff) prev curr) bt
+  let bt := s.tableau.foldCol v bt (fun bt _ e =>
+    bt.modify e.row fun bi => bi.addInChange (ratSgn e.coeff) prev curr)
   { s with btracking := bt }
 
 /-- `processBoundsQueue` with `UpdateTrackingCallback`. -/
@@ -286,12 +284,11 @@ def isAcceptableSlack (s : State) (above : Bool) (sgn : Int) (nb : Nat) : Bool :
 in the row's order. `above` is `selectSlackLowerBound` (the basic variable is
 above its upper bound). -/
 def selectSlack (s : State) (above : Bool) (xi : Nat) (pref : Pref) : Option Nat :=
-  (s.tableau.basicRowEntries xi).foldl (fun slack id =>
-    let e := s.tableau.entry id
+  s.tableau.foldRow (s.tableau.basicToRowIndex xi) none (fun slack _ e =>
     if e.col == xi || !isAcceptableSlack s above (ratSgn e.coeff) e.col then slack
     else match slack with
       | none => some e.col
-      | some sl => some (pref.apply s sl e.col)) none
+      | some sl => some (pref.apply s sl e.col))
 
 /-- `weakestExplanation`: the bound of `v` that explains the conflict, weakened
 along the asserted bounds with literals while the surplus allows. -/
