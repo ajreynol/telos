@@ -83,7 +83,7 @@ rewrite, and the cache after it. The nodes of `t` exist before its rewrite, so
 they are numbered first. -/
 def rewriteCertCached (c : Cache) (t : Node) (o : NodeOrder := {})
     (strictUserPatterns : Bool := false) : Rw t × Cache :=
-  (rewriteWithM (fun o known => theoryRewriterOf o strictUserPatterns known) o defaultFuel t).run (c.number o t)
+  (rewriteWithM (fun o known => theoryRewriterOf o strictUserPatterns known) o defaultFuel t).run (c.number o t).2
 
 /-- Rewrite a node to its normal form, with the certificate of the rewrite. -/
 def rewriteCert (t : Node) (o : NodeOrder := {}) (strictUserPatterns : Bool := false) : Rw t :=

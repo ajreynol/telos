@@ -40,6 +40,8 @@ structure TriB where
   groundIdx : Std.HashMap Key Nat := {}
   rws : Array ((a : Node) × Rw a) := #[]
   reflIdx : Std.HashMap Key Nat := {}
+  /-- The nodes substitution built, one copy of each (`TriM.share`). -/
+  nodes : Std.HashMap Key Node := {}
   /-- The rewriter's cache, kept between the rewrites of a pass. -/
   rwCache : Cache := {}
   /-- The order of node ids of the rewriter (`NodeOrder`). -/
@@ -57,6 +59,16 @@ def just (j : Nat) : TriM Just := do
   match (← get).justs[j]? with
   | some J => return J
   | none => throw "tri: no justification"
+
+/-- `n`, or the node equal to it that substitution built before. Each literal is
+substituted from the start, as the substitution grows, so the same large terms
+are built again for each; another copy of a term is equal to the first only by
+a comparison in full, at each lookup of the rewriter (its cache, the numbers of
+the nodes). The children of `n` are shared already, so this compares only them. -/
+def share (n : Node) : TriM Node :=
+  modifyGet fun s => match s.nodes.get? ⟨n⟩ with
+    | some m => (m, s)
+    | none => (n, { s with nodes := s.nodes.insert ⟨n⟩ n })
 
 /-- The reflexive justification of `n`. -/
 def refl (n : Node) : TriM Nat := do
@@ -123,7 +135,7 @@ partial def substJ (σ : TSubst) (n : Node) : SubstM (Option Nat) := do
               | some j => pure j
               | none => liftM (TriM.refl c)
             let Js ← kids.mapM fun j => liftM (TriM.just j)
-            let n' : Node := .app op (Js.map (·.b))
+            let n' ← liftM (TriM.share (.app op (Js.map (·.b))))
             if σ.contains ⟨n'⟩ then throw "tri: rebuilt term of the substitution"
             let minPos := Js.foldl (fun m J => min m J.minPos) noPos
             some <$> liftM (TriM.addJust ⟨n, n', minPos, .congr kids⟩)
@@ -139,7 +151,7 @@ partial def substJ (σ : TSubst) (n : Node) : SubstM (Option Nat) := do
             | some j => pure j
             | none => liftM (TriM.refl body)
           let J ← liftM (TriM.just j)
-          let n' : Node := .app op (#[cs[0]!, J.b] ++ pats)
+          let n' ← liftM (TriM.share (.app op (#[cs[0]!, J.b] ++ pats)))
           if σ.contains ⟨n'⟩ then throw "tri: rebuilt term of the substitution"
           some <$> liftM (TriM.addJust ⟨n, n', J.minPos, .body j⟩)
         else do

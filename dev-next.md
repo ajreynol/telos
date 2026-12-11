@@ -4,7 +4,7 @@ December 11, 2026, at commit `d8de6bb`.
 
 Recommended order:
 
-1. Node numbering in preprocessing
+1. ~~Node numbering in preprocessing~~ (done)
 2. The small arithmetic refutation step
 3. E-matching
 4. Simplex row updates
@@ -45,25 +45,30 @@ choose what to work on, not to quote as results.
 The causes below come from 40 stack samples per file, on one file each. How
 many other files share a cause has not been measured.
 
-## 1. Node numbering in preprocessing
+## 1. Node numbering in preprocessing (done)
 
-**File:** `QF_IDL/Averest/insertion_sort/InsertionSort_live_blmc006.smt2`,
-cvc5 0.7 s, telos 19.9 s. This is the largest gap in the sample.
+Non-clausal simplification substitutes each learned literal from the start, so
+it built the same large terms again for each one. The copies were then compared
+in full, by the numbering (28 of 60 samples) and by the lookups of the rewrite
+cache (20 of 60). Now substitution keeps one copy of each node it builds
+(`TriM.share`), the rewriter goes on with the copy that was numbered first
+(`Cache.number`), and a hit in the rewrite cache compares once, not twice.
 
-**Cause:** all 40 samples are in non-clausal simplification, and 34 of them are
-in `Cache.number` (`Telos/Rewriter/Rewriter.lean:146`), which numbers the nodes
-of each term before it is rewritten. It looks each node up in a tree keyed by
-hash (`FreshIds`, `Telos/Core/Node/NodeOrder.lean`). When the node found is
-equal but is another copy in memory, the two are compared in full
-(`decEqCopies`, `Telos/Core/Node/NodeEq.lean:81`). Substitution makes such
-copies of large terms, and the comparison is repeated at each level of the term.
+User times, with other jobs running on the machine:
 
-**Ideas:**
-- Do not number again a term whose nodes are already numbered.
-- Have substitution return the copy that already exists.
-- Keep the results of comparisons for a whole numbering, not for one lookup.
+| `QF_IDL/Averest` file | Before | After | cvc5 |
+|---|---|---|---|
+| `InsertionSort_live_blmc006` | 25.5 s | 3.0 s | 0.8 s |
+| `InsertionSort_live_blmc004` | 10.8 s | 1.3 s | 0.3 s |
+| `InsertionSort_live_blmc009` | 59.6 s | 8.4 s | 2.0 s |
+| `BubbleSort_live_blmc008` | 36.2 s | 1.8 s | 0.5 s |
+| `SelectionSort_live_blmc005` | 13.1 s | 0.8 s | 0.3 s |
 
-**Check:** the preprocessed assertions should not change.
+Only files with large substitutions gain: preprocessing a random sample of 574
+files takes the same time as before, with the same preprocessed assertions.
+
+**Left:** `--post-asserts` does not finish in 140 s on `live` files of this family, even
+the smallest (`InsertionSort_live_blmc000`), before or after this change.
 
 ## 2. The small arithmetic refutation step
 

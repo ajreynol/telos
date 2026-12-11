@@ -1,3 +1,4 @@
+import Std.Data.DHashMap
 import Std.Data.HashMap
 import Telos.Core.Step.Certified
 import Telos.Core.Node.Key
@@ -103,18 +104,24 @@ def preRewriteLoop (R : TheoryId → TheoryRewriter) : Nat → (n : Node) → Rw
       else r.toRw.trans (preRewriteLoop R fuel r.node)
     | _ => r.toRw.trans (preRewriteLoop R fuel r.node)
 
-/-- The rewrites of some nodes. -/
-abbrev CacheMap := Std.HashMap Key ((n : Node) × Rw n)
+/-- The rewrites of some nodes. (Dependent, so that a lookup compares its node
+with the one in the table once, not again for the type of the rewrite.) -/
+abbrev CacheMap := Std.DHashMap Key fun k => Rw k.node
+
+/-- One copy in memory of each of some nodes. -/
+abbrev SharedNodes := Std.DHashMap Key fun k => {m : Node // m = k.node}
 
 /-- The rewrite cache: the rewrite of each node rewritten so far, as cvc5's
 rewriter caches the result of `rewriteTo`; the numbers of the nodes these
 rewrites created, in the order of their creation, as cvc5 numbers them
-(`NodeOrder.overlay`); and, in a rewrite that is a sub-step of others, the
+(`NodeOrder.overlay`), with the copy of each that was numbered (`Cache.number`);
+and, in a rewrite that is a sub-step of others, the
 tables of those, from the innermost, which are only read (so that they are not
 copied). -/
 structure Cache where
   map : CacheMap := {}
   created : FreshIds := {}
+  nodes : SharedNodes := {}
   known : List CacheMap := []
   deriving Inhabited
 
@@ -124,14 +131,11 @@ def isEmpty (c : Cache) : Bool := c.map.isEmpty
 
 /-- `c` with the rewrite `r` of `n`. -/
 @[inline] def insert (c : Cache) (n : Node) (r : Rw n) : Cache :=
-  let ⟨map, created, known⟩ := c
-  ⟨map.insert ⟨n⟩ ⟨n, r⟩, created, known⟩
+  let ⟨map, created, nodes, known⟩ := c
+  ⟨map.insert ⟨n⟩ r, created, nodes, known⟩
 
 /-- The rewrite of `n` in a table, if any. -/
-def findIn (m : CacheMap) (n : Node) : Option (Rw n) :=
-  match m.get? ⟨n⟩ with
-  | some ⟨n', r⟩ => if h : n' = n then some (h ▸ r) else none
-  | none => none
+@[inline] def findIn (m : CacheMap) (n : Node) : Option (Rw n) := m.get? ⟨n⟩
 
 /-- The cached rewrite of `n`, if any. -/
 def find (c : Cache) (n : Node) : Option (Rw n) :=
@@ -142,11 +146,18 @@ def find (c : Cache) (n : Node) : Option (Rw n) :=
 /-- Number the subterms of `t` that neither the order `o` nor `c` numbers, as
 nodes created now. The order of the monomials of a sum must not change once the
 sum is built: a node compared before it has a number could get another place
-when it gets one, and the same sum would then be two terms. -/
-def number (c : Cache) (o : NodeOrder) (t : Node) : Cache :=
-  if o.isStructural then c else
-  let ⟨map, created, known⟩ := c
-  ⟨map, ({ o with overlay := created }.extend t).overlay, known⟩
+when it gets one, and the same sum would then be two terms.
+
+The result is `t`, as the copy in memory that was numbered first. The rewriter
+goes on with that one: it builds the same node from many terms, and two copies
+are equal only by a comparison in full, at each lookup of a node above them. -/
+def number (c : Cache) (o : NodeOrder) (t : Node) : {m : Node // m = t} × Cache :=
+  if o.isStructural then (⟨t, rfl⟩, c) else
+  let ⟨map, created, nodes, known⟩ := c
+  match nodes.get? ⟨t⟩ with
+  | some m => (m, ⟨map, created, nodes, known⟩)
+  | none => (⟨t, rfl⟩,
+      ⟨map, ({ o with overlay := created }.extend t).overlay, nodes.insert ⟨t⟩ ⟨t, rfl⟩, known⟩)
 
 /-- The order `o`, with the nodes created so far after its own. -/
 def order (c : Cache) (o : NodeOrder) : NodeOrder :=
@@ -156,6 +167,13 @@ end Cache
 
 /-- The rewriter's monad: a computation with the rewrite cache. -/
 abbrev RwM := StateM Cache
+
+/-- The rewrite `r` of `n`, whose result is numbered (`Cache.number`) unless it
+is `n`, which is numbered already. -/
+def numberRw (o : NodeOrder) {n : Node} (r : Rw n) : RwM (Rw n) := do
+  if h : r.1 = n then return ⟨n, cast (congrArg (Certified n) h) r.2⟩
+  let ⟨m, h⟩ ← modifyGet (·.number o r.1)
+  return ⟨m, cast (congrArg (Certified n) h.symm) r.2⟩
 
 /-- The rewrites of `cs` by `f`, in order. -/
 def mapChildren {m : Type → Type} [Monad m] (f : (c : Node) → m (Rw c)) :
@@ -223,7 +241,8 @@ def postRewriteLoop (R : NodeOrder → List CacheMap → TheoryId → TheoryRewr
     let r ← do
       let c ← get
       pure ((R (c.order o) (c.map :: c.known) tid).postRewrite n)
-    if r.node != n then modify (·.number o r.node)
+    let ⟨node, cert⟩ ← numberRw o r.toRw
+    let r : RewriteResponse n := ⟨r.status, node, cert⟩
     match r.status with
     | .REWRITE_DONE =>
       if theoryOf r.node == tid then return r.toRw else return r.toRw.trans (← full r.node)
@@ -246,9 +265,8 @@ def rewriteWithM (R : NodeOrder → List CacheMap → TheoryId → TheoryRewrite
     let pre ← do
       let c ← get
       pure (preRewriteLoop (R o (c.map :: c.known)) fuel n)
-    if pre.1 != n then modify (·.number o pre.1)
-    let mid ← rewriteChildren full pre.1
-    if mid.1 != pre.1 then modify (·.number o mid.1)
+    let pre ← numberRw o pre
+    let mid ← numberRw o (← rewriteChildren full pre.1)
     let post ← postRewriteLoop R o full fuel mid.1
     let r := pre.trans (mid.trans post)
     modify (·.insert n r)

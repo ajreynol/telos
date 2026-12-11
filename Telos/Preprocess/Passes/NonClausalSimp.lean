@@ -571,7 +571,7 @@ def ncsSteps {input : Node} (termBased : Bool) (p : Pipeline input) (o : NodeOrd
   let posK := nA
   let posC := posK + kept.length
   let posD := posC + cprops.length
-  let mut B₂ : TriB := { rwCache := B.rwCache, order := o, strictUserPatterns }
+  let mut B₂ : TriB := { rwCache := B.rwCache, nodes := B.nodes, order := o, strictUserPatterns }
   let mut σD : TSubst := {}
   let mut defs : Array (Node × Node × Array ChainStep) := #[]
   for ((x, t), i) in solved.zipIdx.reverse do
