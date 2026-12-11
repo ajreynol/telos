@@ -25,7 +25,8 @@ The regressions and the cvc5 that compiles the list are those of the cvc5 pin
   `(set-info :status …)` (not cvc5's answer: cvc5 should solve all of them);
 - run in cvc5's safe mode: are not left out of a safe build by cvc5's
   regression runner (`; REQUIRES: unrestricted-mode`, `no-safe-mode` or
-  `stable-mode`; nor `poly`, as `--nl-cov` is off in safe mode), and `cvc5 --safe-mode=safe OPTIONS FILE` gives an answer
+  `stable-mode`; nor `poly`, as `--nl-cov` is off in safe mode), and `cvc5 --safe-mode=safe
+  --sat-solver=minisat --ee-mode=central OPTIONS FILE` (what telos ports) gives an answer
   (`sat`, `unsat`, `unknown`) or reaches the timeout, and no error.
 
 Each `; COMMAND-LINE:` of a regression is a run of its own (as cvc5's
@@ -66,6 +67,9 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / "scripts"))
 import cvc5pin  # noqa: E402
 TELOS = ROOT / ".lake/build/bin/telos"
+# What telos ports: cvc5's MiniSat and its central equality engine (cvc5's
+# defaults are CaDiCaL and the distributed engine).
+CVC5_OPTS = ["--safe-mode=safe", "--sat-solver=minisat", "--ee-mode=central"]
 LOGOS_PACKAGE = ROOT / ".lake/packages/Cpc"
 LOGOS = LOGOS_PACKAGE / ".lake/build/bin/logos"
 # The CPC signature, for Ethos (`check --ethos`), as Logos's pin has it.
@@ -272,7 +276,7 @@ def compile_list(a):
     cands, why = candidates(base)
 
     def one(c):
-        st, out, err, secs = run([a.cvc5, "--safe-mode=safe", *shlex.split(c[1]), input_file(base, c[0])], a.timeout)
+        st, out, err, secs = run([a.cvc5, *CVC5_OPTS, *shlex.split(c[1]), input_file(base, c[0])], a.timeout)
         if st is None:
             return c, "timeout", secs, ""
         # (a get-value with no models, for want of the regression's options, is no matter)

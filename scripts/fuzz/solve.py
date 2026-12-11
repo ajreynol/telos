@@ -7,7 +7,7 @@ are conjunctions of literals, and compares the two traces of events
 (`docs/theory-engine-plan.md`, "Differential testing by events").
 
 cvc5 runs in the configuration telos targets: `--safe-mode=safe
---ee-mode=central --produce-proofs`.
+--ee-mode=central --sat-solver=minisat --produce-proofs`.
 
 Comparing:
 - the trace is cut into rounds at the input events (`prereg`, `assert`, `check`,
@@ -92,7 +92,8 @@ import cvc5pin  # noqa: E402
 ROOT = Path(__file__).resolve().parents[2]
 SIGNATURE = ROOT / ".lake" / "packages" / "Cpc" / "install" / "defs" / "Cpc.cached.eo"
 TELOS = ROOT / ".lake" / "build" / "bin" / "telos"
-CVC5_OPTS = ["--safe-mode=safe", "--ee-mode=central", "--produce-proofs", "-o", "theory-events"]
+# (cvc5's defaults are CaDiCaL and the distributed engine, which telos does not port)
+CVC5_OPTS = ["--safe-mode=safe", "--ee-mode=central", "--sat-solver=minisat", "--produce-proofs", "-o", "theory-events"]
 INPUTS = {"prereg", "assert", "check", "pop"}
 # Theories outside safe mode, which telos does not model; cvc5 enables them for
 # `ALL` (their checks do nothing): their events are dropped from cvc5's traces.
@@ -895,7 +896,7 @@ def main():
     ap.add_argument("--clauses", action="store_true", help="random benchmarks with disjunctions")
     ap.add_argument("--bool", action="store_true", help="random benchmarks with nested Boolean connectives")
     ap.add_argument("--sat", action="store_true",
-                    help="solve with telos's SAT solver (--via-sat), cvc5 with --sat-solver=minisat")
+                    help="solve with telos's SAT solver (--via-sat)")
     ap.add_argument("--size", type=int, default=6, help="the most literals of a random benchmark")
     ap.add_argument("--theory", choices=["uf", "dt", "lra", "lia", "uflra", "uflia", "dtlia", "sets", "strings", "ufq", "nra", "nia"], default="uf", help="the theory of the random benchmarks")
     ap.add_argument("--decision", choices=["internal", "justification", "stoponly"],
@@ -1000,7 +1001,6 @@ def main():
             opts = [o for o in CVC5_OPTS if o != "--safe-mode=safe"] + ["--ieval=off"] if a.ieval_off else CVC5_OPTS
             theirs, cerr = run([a.cvc5, *opts] + (["-o", "theory-events-ee"] if a.ee else []) +
                                (["-o", "trigger"] if a.triggers else []) +
-                               (["--sat-solver=minisat"] if a.sat else []) +
                                ([f"--decision={a.decision}"] if a.decision else []), path)
         if theirs is None or "(error" in theirs:
             failures.append((path, cerr or theirs))
