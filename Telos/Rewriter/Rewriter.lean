@@ -1,6 +1,7 @@
 import Std.Data.HashMap
 import Telos.Core.Step.Certified
 import Telos.Core.Node.Key
+import Telos.Core.Node.NodeOrder
 
 /-!
 # Rewriter
@@ -102,17 +103,46 @@ def preRewriteLoop (R : TheoryId → TheoryRewriter) : Nat → (n : Node) → Rw
     | _ => r.toRw.trans (preRewriteLoop R fuel r.node)
 
 /-- The rewrite cache: the rewrite of each node rewritten so far, as cvc5's
-rewriter caches the result of `rewriteTo`. -/
-abbrev Cache := Std.HashMap Key ((n : Node) × Rw n)
+rewriter caches the result of `rewriteTo`; and the numbers of the nodes these
+rewrites created, in the order of their creation, as cvc5 numbers them
+(`NodeOrder.overlay`). -/
+structure Cache where
+  map : Std.HashMap Key ((n : Node) × Rw n) := {}
+  created : FreshIds := {}
+  deriving Inhabited
+
+namespace Cache
+
+def isEmpty (c : Cache) : Bool := c.map.isEmpty
+
+/-- `c` with the rewrite `r` of `n`. -/
+@[inline] def insert (c : Cache) (n : Node) (r : Rw n) : Cache :=
+  let ⟨map, created⟩ := c
+  ⟨map.insert ⟨n⟩ ⟨n, r⟩, created⟩
+
+/-- The cached rewrite of `n`, if any. -/
+def find (c : Cache) (n : Node) : Option (Rw n) :=
+  match c.map.get? ⟨n⟩ with
+  | some ⟨n', r⟩ => if h : n' = n then some (h ▸ r) else none
+  | none => none
+
+/-- Number the subterms of `t` that neither the order `o` nor `c` numbers, as
+nodes created now. The order of the monomials of a sum must not change once the
+sum is built: a node compared before it has a number could get another place
+when it gets one, and the same sum would then be two terms. -/
+def number (c : Cache) (o : NodeOrder) (t : Node) : Cache :=
+  if o.isStructural then c else
+  let ⟨map, created⟩ := c
+  ⟨map, ({ o with overlay := created }.extend t).overlay⟩
+
+/-- The order `o`, with the nodes created so far after its own. -/
+def order (c : Cache) (o : NodeOrder) : NodeOrder :=
+  if o.isStructural then o else { o with overlay := c.created }
+
+end Cache
 
 /-- The rewriter's monad: a computation with the rewrite cache. -/
 abbrev RwM := StateM Cache
-
-/-- The cached rewrite of `n`, if any. -/
-def Cache.find (c : Cache) (n : Node) : Option (Rw n) :=
-  match c.get? ⟨n⟩ with
-  | some ⟨n', r⟩ => if h : n' = n then some (h ▸ r) else none
-  | none => none
 
 /-- The rewrites of `cs` by `f`, in order. -/
 def mapChildren {m : Type → Type} [Monad m] (f : (c : Node) → m (Rw c)) :
@@ -172,37 +202,43 @@ def rewriteChildren {m : Type → Type} [Monad m] (f : (c : Node) → m (Rw c)) 
 
 /-- Post-rewrite at the top. `full` rewrites a node from the start, for
 `REWRITE_AGAIN_FULL` and for results that belong to another theory. -/
-def postRewriteLoop (R : TheoryId → TheoryRewriter) (full : (n : Node) → RwM (Rw n)) :
-    Nat → (n : Node) → RwM (Rw n)
+def postRewriteLoop (R : NodeOrder → TheoryId → TheoryRewriter) (o : NodeOrder)
+    (full : (n : Node) → RwM (Rw n)) : Nat → (n : Node) → RwM (Rw n)
   | 0, n => return .id n
   | fuel + 1, n => do
     let tid := theoryOf n
-    let r := (R tid).postRewrite n
+    let r := (R ((← get).order o) tid).postRewrite n
+    if r.node != n then modify (·.number o r.node)
     match r.status with
     | .REWRITE_DONE =>
       if theoryOf r.node == tid then return r.toRw else return r.toRw.trans (← full r.node)
     | .REWRITE_AGAIN =>
-      if theoryOf r.node == tid then return r.toRw.trans (← postRewriteLoop R full fuel r.node)
+      if theoryOf r.node == tid then return r.toRw.trans (← postRewriteLoop R o full fuel r.node)
       else return r.toRw.trans (← full r.node)
     | .REWRITE_AGAIN_FULL => return r.toRw.trans (← full r.node)
 
-/-- cvc5's `Rewriter::rewriteTo`, with the given theory rewriters and fuel, and
-the rewrite cache. -/
-def rewriteWithM (R : TheoryId → TheoryRewriter) : Nat → (n : Node) → RwM (Rw n)
+/-- cvc5's `Rewriter::rewriteTo`, with the theory rewriters `R` for an order of
+node ids, the order `o` of the nodes that exist, and fuel, and the rewrite
+cache. Each node is numbered when cvc5 creates it: the result of a pre-rewrite,
+the node with its children rewritten, the result of a post-rewrite. -/
+def rewriteWithM (R : NodeOrder → TheoryId → TheoryRewriter) (o : NodeOrder) :
+    Nat → (n : Node) → RwM (Rw n)
   | 0, n => return .id n
   | fuel + 1, n => do
     if let some r := (← get).find n then return r
-    let full := fun m => rewriteWithM R fuel m
-    let pre := preRewriteLoop R fuel n
+    let full := fun m => rewriteWithM R o fuel m
+    let pre := preRewriteLoop (R o) fuel n
+    if pre.1 != n then modify (·.number o pre.1)
     let mid ← rewriteChildren full pre.1
-    let post ← postRewriteLoop R full fuel mid.1
+    if mid.1 != pre.1 then modify (·.number o mid.1)
+    let post ← postRewriteLoop R o full fuel mid.1
     let r := pre.trans (mid.trans post)
-    modify (·.insert ⟨n⟩ ⟨n, r⟩)
+    modify (·.insert n r)
     return r
 
 /-- cvc5's `Rewriter::rewriteTo`, with the given theory rewriters and fuel. The
 result is certified, so it is correct by construction (`Certified.equiv`). -/
 def rewriteWith (R : TheoryId → TheoryRewriter) (fuel : Nat) (n : Node) : Rw n :=
-  (rewriteWithM R fuel n).run' {}
+  (rewriteWithM (fun _ => R) {} fuel n).run' {}
 
 end Telos

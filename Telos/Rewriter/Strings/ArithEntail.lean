@@ -274,7 +274,7 @@ private partial def lengthIntroRwM (n : Node) : RwM (Rw n) := do
         else if a.getKind == .SEQ_EMPTY then checkBy .seq_eval_op m zero
         else if a.isConst then byEvaluate m else none)
     | _, _ => pure r
-  modify (·.insert ⟨n⟩ ⟨n, result⟩)
+  modify (·.insert n result)
   return result
 
 /-- Certified length introduction under congruence, with a cache for shared

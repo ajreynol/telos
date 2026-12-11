@@ -19,6 +19,6 @@ namespace Telos
 (`LogosFacts`). Rewriting a well-typed node gives an equivalent node. -/
 theorem rewrite_correct_of_logos [LogosFacts] (t : Node) (h : t.WellTyped) :
     t.Equiv (rewrite t) :=
-  rewriteWith_sound theoryRewriter defaultFuel t h
+  (rewriteCert t).2.equiv h
 
 end Telos

@@ -407,7 +407,7 @@ theorem check_sound (A : Array Node) (hT : ∀ l ∈ A.toList, HasBoolType l.toE
     intro a b h
     simp only [EqProof.check, hwt, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl⟩ := h
-    exact CondEquiv.of_equiv (rewriteWith_sound (theoryRewriterOf o) defaultFuel t (of_decide_eq_true hwt))
+    exact CondEquiv.of_equiv ((rewriteCert t o).2.equiv (of_decide_eq_true hwt))
   | case16 o t hwt =>
     intro a b h
     simp [EqProof.check, hwt] at h

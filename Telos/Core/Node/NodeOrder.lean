@@ -70,15 +70,19 @@ structure NodeOrder where
   /-- Terms created after all those of `ids`, numbered after them (`withLocal`):
   a small table, so that extending the order does not copy `ids`. -/
   fresh : FreshIds := {}
-  /-- Terms numbered after those of `fresh` by `extend`, for one rewrite: a
-  small overlay, so that extending the order does not copy `fresh`, which
-  holds every term created during solving. -/
-  overlay : Std.HashMap Key Nat := {}
+  /-- Terms numbered after those of `fresh` by `extend`: those the rewriter
+  created (`Cache.created`). Persistent, as `fresh`: the certificates of
+  arithmetic keep the order they were made with (`StaticProc.arithNorm`), so a
+  hash table would be copied whole at the next insertion. -/
+  overlay : FreshIds := {}
   deriving Inhabited
 
 instance : Repr NodeOrder := ⟨fun o _ => s!"<NodeOrder: {o.decl.size} declared, {o.ids.size} terms>"⟩
 
 namespace NodeOrder
+
+/-- The order without ids: `Node.lt`. -/
+@[inline] def isStructural (o : NodeOrder) : Bool := o.decl.isEmpty && o.ids.isEmpty
 
 /-- Whether `t` has an integral real constant (`cvx` changes it). -/
 def hasIntegralRat (t : Node) : Bool := t.intRat
@@ -155,7 +159,7 @@ def nlKey (t : Node) : Node :=
 def freshId? (o : NodeOrder) (t : Node) : Option Nat :=
   match o.fresh.find? ⟨t⟩ with
   | some i => some (i + o.decl.size + o.ids.size)
-  | none => (o.overlay.get? ⟨t⟩).map (· + o.decl.size + o.ids.size + o.fresh.size)
+  | none => (o.overlay.find? ⟨t⟩).map (· + o.decl.size + o.ids.size + o.fresh.size)
 
 /-- The approximate id of `t`, if it is in the table: of the node cvc5's
 rewriter builds for it (`cvx`; a node with an integral real constant is not a
@@ -197,8 +201,15 @@ where
 
 /-- `lt`, without the ids of the terms created during solving (`fresh`), which
 change as more are created: for an order that must not change during solving,
-as that of the factors of a product, whose node would otherwise change. -/
-def ltStable (o : NodeOrder) (a b : Node) : Bool := lt { o with fresh := {}, overlay := {} } a b
+as that of the factors of a product, whose node would otherwise change. A
+skolem keeps its id: it is numbered when it is introduced, before any term has
+it (`Preprocess.numberIntegerSkolems`). -/
+def ltStable (o : NodeOrder) (a b : Node) : Bool :=
+  if o.isStructural then Node.lt a b else
+  let id (t : Node) : Option Nat := match t with
+    | .skolem .. => o.id? t
+    | _ => { o with fresh := {}, overlay := {} }.id? t
+  lt.ltIds a b (id a) (id b)
 
 /-- `ids` with the `NONLINEAR_MULT` of `t` numbered, if `t` is a product whose
 one is not numbered yet (`nlKey`). -/
@@ -287,11 +298,11 @@ partial def extend (o : NodeOrder) (t : Node) : NodeOrder :=
   let o := { o with overlay := {} }
   let known (k : Node) : Bool := o.ids.contains ⟨k⟩ || o.fresh.contains ⟨k⟩
   let base := o.fresh.size
-  let nl (m : Std.HashMap Key Nat) (t : Node) : Std.HashMap Key Nat :=
+  let nl (m : FreshIds) (t : Node) : FreshIds :=
     if !isProduct t then m else
     let k := nlKey t
     if m.contains ⟨k⟩ || known k then m else m.insert ⟨k⟩ (base + m.size)
-  let rec go (m : Std.HashMap Key Nat) (t : Node) : Std.HashMap Key Nat :=
+  let rec go (m : FreshIds) (t : Node) : FreshIds :=
     if m.contains ⟨t⟩ || known t then nl m t else
     let m := match t with
       | .app op cs =>

@@ -366,6 +366,10 @@ def withPCache {α : Type} (x : Uf.EE.PCM α) : EngineM α := modifyGet fun s =>
 instance : MonadRwCache EngineM where
   modifyGetRw f := withPCache (MonadRwCache.modifyGetRw f)
 
+/-- The order of node ids, with the nodes created so far during solving. -/
+def engineOrder : EngineM NodeOrder :=
+  return { (← read).order with fresh := (← get).ee.freshIds }
+
 def emit (e : Event) : EngineM Unit := do
   -- (the lemmas' and conflicts' theories and ids, to name those whose clauses
   -- lack a certificate, `SatSource` labels)

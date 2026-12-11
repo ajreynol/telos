@@ -61,6 +61,11 @@ structure TppState where
   allLemmas : Array (Rw mkTrue) := #[]
   /-- The order of node ids of the rewriter (`NodeOrder`). -/
   order : NodeOrder := {}
+  /-- A lemma of solving is preprocessed: new nodes are numbered in the order's
+  `fresh`, which the engine takes back (`Solver.lemmaPreprocess`). If it did not
+  know their numbers, it would write a product of new terms with its factors in
+  another order: one product would then be two terms. -/
+  solving : Bool := false
   strictUserPatterns : Bool := false
   eagerArithBvConv : Bool := false
   /-- The integer purification skolems introduced in this pass, in creation order. -/
@@ -70,6 +75,14 @@ structure TppState where
   rwCache : Cache := {}
 
 abbrev TppM := StateM TppState
+
+/-- Number the nodes of `n` that have no number, as nodes created now. -/
+def TppState.number (s : TppState) (n : Node) : TppState :=
+  if s.solving then
+    let o := s.order
+    let s := { s with order := {} }
+    { s with order := { o with fresh := o.numberFresh o.fresh n } }
+  else { s with order := s.order.add n }
 
 /-! Updates of the state's fields take the field out before changing it, so
 that it is not shared and is updated in place (`{ s with f := s.f.insert … }`
@@ -142,11 +155,11 @@ def addLemma (l : Option (Rw mkTrue)) : TppM Unit :=
 products and bounds that use them. The traversal treats skolems as leaves. -/
 partial def numberIntegerSkolems (n : Node) : TppM Unit := do
   let order := (← get).order
-  if order.decl.isEmpty && order.ids.isEmpty then return
+  if order.isStructural then return
   match n with
   | .skolem .PURIFY _ =>
     if n.typeHint == some .integer && (order.id? n).isNone then
-      modify fun s => { s with order := s.order.add n, newSkolems := s.newSkolems.push n }
+      modify fun s => { s.number n with newSkolems := s.newSkolems.push n }
   | .app _ cs => cs.forM numberIntegerSkolems
   | _ => pure ()
 
@@ -199,8 +212,8 @@ def preprocessWithProof (n : Node) : TppM (Rw n) := do
     -- first, as of `(@div_by_zero x)`; with the integer form of those with
     -- integral reals, which the order looks up, `NodeOrder.id?`.)
     let o := (← get).order
-    if !(o.decl.isEmpty && o.ids.isEmpty) && !hasPurify r.1 then
-      modify fun s => { s with order := (s.order.add r.1).add (NodeOrder.cvx r.1) }
+    if !o.isStructural && !hasPurify r.1 then
+      modify fun s => (s.number r.1).number (NodeOrder.cvx r.1)
     return r
   | none => return Rw.id n
 

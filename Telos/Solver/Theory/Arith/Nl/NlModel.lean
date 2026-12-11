@@ -109,7 +109,10 @@ def reset (o : NodeOrder) (vals : Array (Node × Node)) : NlModel :=
 def resetCheck (m : NlModel) : NlModel := { m with usedApprox := false, solved := {}, subs := {} }
 
 def rwAt (t : Node) (o : NodeOrder) : ModelM Node := modifyGet fun m =>
-  let (r, rewrites) := rewriteCertCached m.rewrites t o
+  -- (the cache is taken out of the state, so that it is updated in place)
+  let c := m.rewrites
+  let m := { m with rewrites := {} }
+  let (r, rewrites) := rewriteCertCached c t o
   (r.1, { m with rewrites })
 
 def rw (t : Node) : ModelM Node := do rwAt t (← get).order

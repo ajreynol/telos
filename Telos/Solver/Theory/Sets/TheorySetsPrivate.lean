@@ -142,7 +142,7 @@ def holds (atom : Node) (pol : Bool) : EEM Bool := do
 /-- `TheoryInferenceManager::trustedLemma`, with the cache of the lemmas sent
 (by rewritten lemma). -/
 def trustedLemma (lem : Node) (id : String) : EEM Bool := do
-  let key : Key := ⟨Telos.rewrite lem (← read).order⟩
+  let key : Key := ⟨Telos.rewrite lem { (← read).order with fresh := (← get).freshIds }⟩
   if (← st).lemmaCache.contains key then return false
   modifySets fun s => { s with lemmaCache := s.lemmaCache.insert key, sentLemmas := s.sentLemmas + 1 }
   note (.lemma setsTheory id lem)

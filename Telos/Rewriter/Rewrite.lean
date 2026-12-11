@@ -70,15 +70,17 @@ def theoryRewriter : TheoryId → TheoryRewriter := theoryRewriterOf {}
 /-- The fuel `rewrite` uses. It bounds the recursion depth of the driver. -/
 def defaultFuel : Nat := 10000
 
-/-- Rewrite a node to its normal form, with the certificate of the rewrite. -/
-def rewriteCert (t : Node) (o : NodeOrder := {}) (strictUserPatterns : Bool := false) : Rw t :=
-  rewriteWith (theoryRewriterOf o strictUserPatterns) defaultFuel t
-
-/-- `rewriteCert` with a rewrite cache kept between calls, as cvc5's rewriter
-keeps its cache: the rewrite, and the cache after it. -/
+/-- Rewrite a node to its normal form, with the certificate of the rewrite and a
+rewrite cache kept between calls, as cvc5's rewriter keeps its cache: the
+rewrite, and the cache after it. The nodes of `t` exist before its rewrite, so
+they are numbered first. -/
 def rewriteCertCached (c : Cache) (t : Node) (o : NodeOrder := {})
     (strictUserPatterns : Bool := false) : Rw t × Cache :=
-  (rewriteWithM (theoryRewriterOf o strictUserPatterns) defaultFuel t).run c
+  (rewriteWithM (fun o => theoryRewriterOf o strictUserPatterns) o defaultFuel t).run (c.number o t)
+
+/-- Rewrite a node to its normal form, with the certificate of the rewrite. -/
+def rewriteCert (t : Node) (o : NodeOrder := {}) (strictUserPatterns : Bool := false) : Rw t :=
+  (rewriteCertCached {} t o strictUserPatterns).1
 
 /-- cvc5's `Rewriter::rewrite`: rewrite a node to its normal form. -/
 def rewrite (t : Node) (o : NodeOrder := {}) (strictUserPatterns : Bool := false) : Node :=

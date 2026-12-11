@@ -278,7 +278,7 @@ def ensureLemmaAtoms (eq0 : Node) (T : Theory) : EngineM Unit := do
   let .app (.kind .EQUAL) #[l, r] := eq0 | return
   let ids := (← get).ee.nodeIds
   let eq := if idLt c ids r l then Node.eqNode r l else eq0
-  let norm := Telos.rewrite eq0 c.order
+  let norm := Telos.rewrite eq0 (← engineOrder)
   if norm == Node.mkTrue then return ← assertFact eq (fromSat := false) (to := some T)
   if norm == Node.mkFalse then return ← assertFact (Node.notNode eq) (fromSat := false) (to := some T)
   let .app (.kind .EQUAL) #[nl, nr] := norm | return
@@ -323,7 +323,7 @@ def combineTheories : EngineM Unit := do
     let (ti, a, b) := p
     let eq := Node.eqNode a b
     let lem := Node.mkNode .OR #[eq, Node.notNode eq]
-    let r := Telos.rewrite lem c.order
+    let r := Telos.rewrite lem (← engineOrder)
     if (← get).builtinLemmas.contains ⟨r⟩ then continue
     -- `SharedSolver::sendLemma`: the atoms of the split for the care pair's
     -- theory (`ensureLemmaAtoms`), then the lemma
@@ -334,7 +334,7 @@ def combineTheories : EngineM Unit := do
       -- (excluded middle: `split`)
       satLemma lem false none (pure (some (.valid lem [LemmaProof.argStep .split eq])))
       -- `ensureLiteral`, and `PropEngine::preferPhase` (no event)
-      let e := Telos.rewrite eq c.order
+      let e := Telos.rewrite eq (← engineOrder)
       let e := if c.cvc5Order then orientEqs ids e c.declOrder else e
       withCnf (Cnf.ensureLiteral (cnfHost c) e)
       withCnf (Cnf.preferPhase e true)

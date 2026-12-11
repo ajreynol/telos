@@ -311,7 +311,7 @@ partial def satLemma (lem : Node) (isConflict : Bool) (kind : Option Pending) (p
     -- cvc5 already has the registered quantifier in its rewrite cache.
     -- Rewriting it with the current node order can create another SAT atom.
     let rewrites : Cache := match kind with
-      | some (.quant (some q) _) => ({} : Cache).insert ⟨q⟩ ⟨q, Rw.id q⟩
+      | some (.quant (some q) _) => ({} : Cache).insert q (Rw.id q)
       | _ => {}
     let (lem, splitRewrite) :=
       if rewrites.isEmpty then (Telos.rewrite lem order c.strictUserPatterns, none)
@@ -412,7 +412,7 @@ partial def arraysDecisions : EngineM Unit := do
     (s.ee.arrays.pendingDecisions, { s with ee := { s.ee with arrays := { s.ee.arrays with pendingDecisions := #[] } } })
   for eq in q do
     -- (rewritten, with cvc5's orientation, as `ensureLiteral` preprocesses it)
-    let e := Telos.rewrite eq c.order
+    let e := Telos.rewrite eq (← engineOrder)
     let ids := (← get).ee.nodeIds
     let e := if c.cvc5Order then orientEqs ids e c.declOrder else e
     if c.satMode then

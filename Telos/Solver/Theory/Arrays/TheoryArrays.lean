@@ -83,7 +83,8 @@ def areDiseq (a b : Node) (ensureProof : Bool := false) : EEM Bool := do
   if (← hasTerm a) && (← hasTerm b) then areDisequal a b ensureProof else return false
 
 /-- The rewrite of a term built during solving. -/
-def rw (t : Node) : EEM Node := do return Telos.rewrite t (← read).order
+def rw (t : Node) : EEM Node := do
+  return Telos.rewrite t { (← read).order with fresh := (← get).freshIds }
 
 /-! ## The inference manager -/
 

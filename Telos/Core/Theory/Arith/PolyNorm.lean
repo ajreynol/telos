@@ -302,7 +302,7 @@ def termNodeRaw (real : Bool) : Mono × Rat → Node
 
 /-- cvc5's `LeafNodeComparator` on the factors of a monomial: real terms before
 integer terms, variables before other terms, then by node id (`o`, without the
-ids of terms created during solving: `NodeOrder.ltStable`). -/
+ids of terms created during solving, but for skolems: `NodeOrder.ltStable`). -/
 def leafLtAt (o : NodeOrder) (a b : Node) : Bool :=
   if a == b then false
   else if isInt a != isInt b then !isInt a

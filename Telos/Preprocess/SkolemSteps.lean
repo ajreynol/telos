@@ -47,7 +47,7 @@ private partial def replaceRwM (t : Node) (r : Rw t) (n : Node) : RwM (Rw n) := 
   if h : n = t then return h ▸ r
   if let some cached := (← get).find n then return cached
   let result ← rewriteChildren (replaceRwM t r) n
-  modify (·.insert ⟨n⟩ ⟨n, result⟩)
+  modify (·.insert n result)
   return result
 
 /-- Rewrite the occurrences of `t` in `n` by congruence, visiting shared

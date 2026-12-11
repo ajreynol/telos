@@ -71,11 +71,12 @@ def lemmaPreprocess (lem : Node) (rewrites : Cache := {}) :
     EngineM (Node × Array (Node × Option EqProof) × Option EqProof) := do
   let st ← modifyGet fun s => (s.tpp, { s with tpp := {} })
   let c ← read
-  let st := { st with order := c.order, strictUserPatterns := c.strictUserPatterns,
+  let st := { st with order := ← engineOrder, solving := true, strictUserPatterns := c.strictUserPatterns,
                       eagerArithBvConv := c.eagerArithBvConv, rwCache := rewrites }
   let (r, st) := (Preprocess.preprocessAssertion lem).run st
   let lems := st.allLemmas
-  modify fun s => { s with tpp := { st with allLemmas := #[], newSkolems := #[], rwCache := {} } }
+  modify fun s => { s with ee := { s.ee with freshIds := st.order.fresh }
+                           tpp := { st with order := {}, allLemmas := #[], newSkolems := #[], rwCache := {} } }
   let skl := lems.map fun l =>
     (l.1, some (EqProof.symm (EqProof.ofRw l)))
   return (r.1, skl, if r.1 == lem then none else some (EqProof.ofRw r))

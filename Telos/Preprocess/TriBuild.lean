@@ -164,7 +164,10 @@ def applyRwJ (σ : TSubst) (n : Node) : SubstM (Node × Array ChainStep) := do
   let some j ← substJ σ n | return (n, #[])
   let n₁ := (← liftM (TriM.just j)).b
   let r ← liftM (modifyGet fun s : TriB =>
-    let (r, c) := rewriteCertCached s.rwCache n₁ s.order s.strictUserPatterns
+    -- (the cache is taken out of the state, so that it is updated in place)
+    let c := s.rwCache
+    let s := { s with rwCache := {} }
+    let (r, c) := rewriteCertCached c n₁ s.order s.strictUserPatterns
     (r, { s with rwCache := c }) : TriM (Rw n₁))
   if r.1 == n then return (n, #[])
   if r.1 == n₁ then return (n₁, #[.subst j])
