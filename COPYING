@@ -1,11 +1,25 @@
 telos is copyright (C) 2026 by its authors and contributors (see the file
 AUTHORS) and their institutional affiliations.
 
-telos ports parts of cvc5 to Lean (among them its rewriters, preprocessing
-passes and theory solvers), and is derived from it. cvc5 is copyright
-(C) 2009-2026 by its authors and contributors and their institutional
-affiliations; its notice and licence are in licenses/cvc5-COPYING, and its
-authors in licenses/cvc5-AUTHORS.
+telos is derived from cvc5 (https://github.com/cvc5/cvc5). It reimplements
+parts of cvc5 in Lean, among them its rewriters, preprocessing passes and
+theory solvers. It does not copy cvc5's C++ code verbatim: it is written to
+match cvc5's behaviour, and is tested against it. To that end it follows
+cvc5's algorithms and, in many places, the structure of its code and the
+names of its functions. The table of options
+(Telos/Frontend/Cvc5OptionsGen.lean) is generated from cvc5's, and the
+benchmarks in test/regress are cvc5's. cvc5 is copyright (C) 2009-2026 by its
+authors and contributors and their institutional affiliations. Its notice and
+licence are in licenses/cvc5-COPYING; see the cvc5 repository for its authors.
+
+Some files are generated from the sources of Logos
+(https://github.com/cvc5/logos), and say so at the top: those of its checker's
+programs in Telos/Core/Native, Telos/Core/Check/TranslatableGen.lean, the rule
+tables in Telos/Rewriter/Rules, Telos/Core/Template/Rules.lean and
+Telos/Core/RuleNames.lean, and Telos/Frontend/SmtOpsGen.lean. Logos is
+copyright (C) 2026 by its authors and contributors and their institutional
+affiliations, and is distributed under the licence below; see its repository
+for its authors.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are

@@ -305,8 +305,16 @@ cvc5 they run is not the pinned build. To move the pin:
 ## Licence
 
 telos is distributed under the BSD 3-clause license, as cvc5 and Logos; see
-[COPYING](COPYING) and [AUTHORS](AUTHORS). telos is derived from cvc5, whose
-notice and authors are in [licenses/](licenses/).
+[COPYING](COPYING) and [AUTHORS](AUTHORS).
+
+telos is derived from [cvc5](https://github.com/cvc5/cvc5). It is not a verbatim
+copy of cvc5's C++ code: it is written in Lean to match cvc5's behaviour, which
+is tested by comparing the two (rewrites, preprocessed assertions, and the theory
+engine event by event). Many modules follow the structure of the cvc5 code that
+they reimplement, and name it at the top. cvc5's notice is in
+[licenses/cvc5-COPYING](licenses/cvc5-COPYING), and its authors are listed in its
+repository. Some files are generated from [Logos](https://github.com/cvc5/logos);
+`COPYING` lists them.
 
 ## How this repository is maintained
 
