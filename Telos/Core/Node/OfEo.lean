@@ -1,6 +1,7 @@
 import Telos.Core.Node.ToEo
 import Telos.Core.Node.TermTyCache
 import Telos.Core.Node.Key
+import Telos.Core.Node.TermHash
 import Std.Data.HashSet
 
 /-!
@@ -241,11 +242,12 @@ structure OfEoCache where
   /-- The applications of datatype operators read, by kind, operator (as
   `dtOps`, of a datatype not in `dtBad`) and arguments. -/
   dtApps : Std.HashMap (Kind × String × Nat × Nat × Array Node) Node := {}
-  /-- The nodes of the subterms read outside binders, by address (`termAddr`):
-  the parser shares the terms of `let`s, which a tree walk unfolds. Valid within
-  one read only (the term read keeps its subterms alive), so it is emptied
-  before and after each (`ofEoWith`). -/
-  memo : Std.HashMap USize Node := {}
+  /-- The nodes of the applications read outside binders: the parser shares the
+  terms of `let`s, which a tree walk unfolds. Valid within one read only, with
+  its environment, so it is emptied before and after each (`ofEoWith`). -/
+  memo : Std.HashMap TermKey Node := {}
+  /-- The hashes of the terms read, emptied with `memo`. -/
+  hashes : TermHashes := {}
   /-- The number of binders whose body is being read: their variables extend
   the environment, so a subterm read there is not memoized. Outside binders the
   environment (the free variables of the term read) is the same for the whole
@@ -255,12 +257,11 @@ structure OfEoCache where
   comparing them is immediate (`Node.decEq`), where structurally equal copies
   would be compared through all their (shared) subterms. -/
   interned : Std.HashMap Key Node := {}
-  /-- The types read, by the address of their term (`termAddr`), which each
-  keeps alive: a type read again is the same in memory, so its CPC term
+  /-- The types read: a type read again is the same in memory, so its CPC term
   (`TypeNode.eo`, for a datatype that of its whole block) is built once. -/
-  types : Std.HashMap USize (Term × TypeNode) := {}
-  /-- Shared datatype blocks, with their parser objects kept alive. -/
-  dtDecls : Std.HashMap USize (DatatypeDecl × DtDecl) := {}
+  types : Std.HashMap TermKey TypeNode := {}
+  /-- The datatype blocks read, by the names of their datatypes. -/
+  dtDecls : Std.HashMap (List native_String) (Array (DatatypeDecl × DtDecl)) := {}
 
 /-- Computing a typed terminator must preserve sharing in its first element. -/
 private def readTypedNil (op : UserOp) (first : Term) : Term :=
@@ -274,22 +275,34 @@ def OfEoM.lift {α : Type} : Option α → OfEoM α
   | some a => pure a
   | none => failure
 
-private unsafe def declAddrImpl (d : DatatypeDecl) : USize := ptrAddrUnsafe d
+/-- The key of `t` in the caches of terms read. -/
+private def OfEoM.key (t : Term) : OfEoM TermKey :=
+  modifyGet fun c =>
+    let hashes := c.hashes
+    let c := { c with hashes := {} }
+    let (k, hashes) := (termKey t).run hashes
+    (k, { c with hashes })
 
-@[implemented_by declAddrImpl] private opaque declAddr (d : DatatypeDecl) : USize
+private def declNames : DatatypeDecl → List native_String
+  | .nil => []
+  | .cons s _ d => s :: declNames d
+
+/-- Equality of datatype blocks, immediate for those that are the same in memory. -/
+private def declEq (d e : DatatypeDecl) : Bool :=
+  @decide (d = e) (withPtrEqDecEq withPtrEq (fun _ _ _ _ => rfl) d e fun _ => inferInstance)
 
 private def cachedTypeReader : TypeNode.TypeReader OfEoM where
   type T read := do
-    let k := termAddr T
-    if let some (_, n) := (← get).types[k]? then return n
+    let k ← OfEoM.key T
+    if let some n := (← get).types[k]? then return n
     let n ← read ()
-    modify fun c => { c with types := c.types.insert k (T, n) }
+    modify fun c => { c with types := c.types.insert k n }
     return n
   decl d read := do
-    let k := declAddr d
-    if let some (_, block) := (← get).dtDecls[k]? then return block
+    let k := declNames d
+    if let some (_, block) := ((← get).dtDecls.getD k #[]).find? (declEq ·.1 d) then return block
     let block ← read ()
-    modify fun c => { c with dtDecls := c.dtDecls.insert k (d, block) }
+    modify fun c => { c with dtDecls := c.dtDecls.insert k ((c.dtDecls.getD k #[]).push (d, block)) }
     return block
 
 /-- Read a type, sharing its components and datatype blocks across the script. -/
@@ -302,7 +315,9 @@ the nodes of `OfEoCache`: a subterm read outside binders is read once
 (`OfEoCache.memo`). -/
 partial def ofEoC (env : List (Term × Node)) (t : Term) : OfEoM Node := do
   if (← get).binders != 0 then return ← intern (← ofEoCBody env t)
-  let k := termAddr t
+  -- (the rest is read at once, or has its own cache)
+  unless t matches .Apply .. do return ← intern (← ofEoCBody env t)
+  let k ← OfEoM.key t
   if let some n := (← get).memo[k]? then return n
   let n ← intern (← ofEoCBody env t)
   modify fun c => { c with memo := c.memo.insert k n }
@@ -498,8 +513,8 @@ constants. This lets a script update its cache in place when it owns it. -/
 def ofEoWith (c : OfEoCache) (env : List Node) (t : Term) (keepCacheOnError : Bool := true) :
     Option Node × OfEoCache :=
   let fallback : OfEoCache := if keepCacheOnError then c else { consts := c.consts }
-  match (ofEoC (ofEoEnv env) t).run { c with memo := {} } with
-  | some (n, c') => (some n, { c' with memo := {} })
+  match (ofEoC (ofEoEnv env) t).run { c with memo := {}, hashes := {} } with
+  | some (n, c') => (some n, { c' with memo := {}, hashes := {} })
   | none => (none, fallback)
 
 /-- A partial inverse of `toEo`, for the kinds `toEo` translates. Variables are

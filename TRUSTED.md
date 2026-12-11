@@ -1,8 +1,8 @@
 # Trusted base
 
 Everything the rewriter's correctness theorem relies on without a proof. Keep this
-list current: `scripts/check/hygiene.sh` fails on any `unsafe`, `@[extern]` or
-`implemented_by` in a file not named below.
+list current. telos has no `unsafe`, `@[extern]` or `implemented_by`:
+`scripts/check/hygiene.sh` fails on any.
 
 ## The specification
 
@@ -108,52 +108,44 @@ unsatisfiable input.
 
 ## Tools
 
-- The Lean 4 kernel, compiler and runtime (`leanprover/lean4:v4.36.0`).
+- The Lean 4 kernel, compiler, runtime and core library
+  (`leanprover/lean4:v4.36.0`). See the next section for what running compiled code adds.
 
-## `unsafe` / `@[extern]` / `implemented_by` in this repository
+## From the theorems to the executable
 
-- `Telos/Core/Profile.lean`: the profiling probe `Profile.time cat key f`, whose
-  definition is `f ()`, is `implemented_by` an `unsafe` function that also reads
-  the clock and records the time in a global table (`unsafeBaseIO`). The
-  theorem is about the definition; the compiled rewriter runs the
-  implementation, so this is trusted to return `f ()` on every path, which it
-  does in four lines. Probes sit in untrusted code only (the checker call
-  `applyCmds`, the driver, the matcher and the arithmetic strategy), never in
-  the specification files above.
+The theorems are about Lean definitions; what runs is their compiled code. A
+definition with an `unsafe` implementation (`implemented_by`, `@[extern]`) can run
+code that differs from what the theorems are about, even if the Lean compiler is
+correct. telos declares no such implementation. The executable still uses some of
+Lean's own:
 
-- Memoization by address, for inputs that share subterms (the terms of
-  `let`s), which a plain recursion unfolds into an exponentially larger tree.
-  Each function's definition is the plain recursion; the implementation
-  remembers, by the address of a subterm (`ptrAddrUnsafe`), the result it
-  computed for it, and is trusted to return the definition's result. That holds
-  because the function is pure and the addresses are those of subterms of one
-  argument, alive during the call. The cache is not kept across calls, except
-  where noted.
-  - `ReaderCheck/Logos.lean` (`telos-reader-check`, not part of telos):
-    `nameConsts`, the renumbering of the declared constants of a parsed term
-    (`nameConstsImpl`), and `nodeEq`, the equality of nodes that compares each
-    pair of shared subterms once (`nodeEqImpl`).
-  - `Telos/Core/Node/TermMemo.lean` provides `termAddr`, an opaque function
-    giving a term's address. `Node.ofEoC` uses it to remember each subterm read
-    outside binders during one read. `TermMemo.find?` checks equality with the
-    retained term before reusing a result.
-  - `Telos/Core/Node/NodeEq.lean` provides `Node.addr`, an opaque function
-    giving a node's address. Caches of nodes that retain each node they index
-    use it, as does `Node.decEqShared`, the compiled equality of nodes (by
-    `@[csimp]`), which remembers the pairs of subterms found equal during one
-    comparison. Both check equality with the retained nodes before reusing a
-    result, so a wrong address costs time, not correctness.
-  - `Telos/Core/Node/SortTyCache.lean` indexes translated datatype blocks by
-    the address of the retained CPC declaration. It checks equality against
-    the full declaration before reusing a block. The translation checker
-    shares the cache across the commands of one proof.
-  - `Telos/Core/Node/Shared.lean`: `Node.rebuild`, a bottom-up rebuild of a
-    node (`castMixedArith`), whose implementation also returns equal results
-    as one object in memory (`rebuildImpl`).
-  - `Telos/Preprocess/Pipeline.lean`: `certAddr`, an opaque function giving a
-    certificate's address, by which `certNodes` (the approximation of cvc5's
-    node ids, `Pipeline.order`) visits a certificate the rewriter shares once.
-    It only orders terms; no theorem depends on it.
+- **Addresses of objects.** Terms share subterms in memory, and caches by address
+  avoid visiting a shared subterm once per path to it. telos uses addresses only
+  through two functions of Lean's core library, each of which demands a proof that
+  the result does not depend on the address:
+  - `withPtrEq` (through `withPtrEqDecEq`): equality that is immediate for objects
+    that are the same in memory;
+  - `withPtrAddr`: the address of an object, given to a function proven to have one
+    result whatever the address is. It is used only in `Telos/Core/PtrMemo.lean`,
+    whose caches keep each result with the proof that it is the function's, and
+    hide their contents (`Squash`). A wrong address could cost time, not change a
+    result.
+
+  Caches of functions whose results carry no such proof (`Node.ofEo`,
+  `Node.rebuild`, the order of created nodes) use hashes instead: the hash each
+  node stores, or `Node.termHash` for CPC terms, followed by equality.
+- **Computed fields** (`Telos/Core/Node/Node.lean`, `TypeNode.lean`): the hash and
+  the type that each node keeps. Lean generates their implementation, which stores
+  the value in the object, as `implemented_by`.
+- **Lean's data structures and numbers** (arrays, hash maps, `Nat` and `Int` by
+  GMP), which its runtime implements.
+
+Whoever checks with `native_decide` that telos answers `unsat`, as Hermeneia does,
+trusts all of the above inside a Lean proof.
+
+`Profile.time` (`Telos/Core/Profile.lean`) does nothing in telos. Timing pure code
+takes `unsafe` code, which is in `profiling/Profile.lean` and is built only by
+`scripts/build-profile.sh`, into a separate executable for measurements.
 
 ## Axioms
 

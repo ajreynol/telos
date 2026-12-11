@@ -23,5 +23,6 @@ Run them from anywhere; each finds the repository from its own path.
 - `lean_inventory.py`, `loc-summary.py`, `logos-runtime.py`,
   `test-inventory.py`: lines of code, the trusted base, and where the solver
   runs Logos.
+- `build-profile.sh`: telos with the profiling probes, in `.lake/profile`.
 - `type-coverage.py`, `profile.sh`: what telos types by its own rules, and the
   rewriter's speed.

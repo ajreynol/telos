@@ -81,13 +81,13 @@ def conclusionOfRaw (r : CRule) (args : List PArg) (prems : List Node) : M Node 
     let some n := Node.ofEoIn (← get).env.toList t | throw "a conclusion that does not read back"
     return n
 
-/-- Whether each subterm visited has a quantifier with a pattern list, by
-address: a node shares its subterms (the cache values of nested skolems), and
-the root of a walk keeps them alive, so a shared subterm is visited once. -/
-private abbrev PatsMemo := Std.HashMap USize Bool
+/-- Whether each subterm visited has a quantifier with a pattern list: a node
+shares its subterms (the cache values of nested skolems), and a shared subterm
+is visited once. -/
+private abbrev PatsMemo := Std.HashMap Key Bool
 
 private partial def hasPatsM (n : Node) : StateM PatsMemo Bool := do
-  let a := n.addr
+  let a : Key := ⟨n⟩
   if let some b := (← get)[a]? then return b
   let b ← match n with
     | .app (.kind k) cs =>
@@ -106,11 +106,11 @@ CPC terms, added to `acc`. Each shared subterm is visited once. -/
 partial def patTerms (n : Node) (acc : Array (Node × Eo.Term)) : Array (Node × Eo.Term) :=
   ((go n).run (({}, {}), acc)).2.2
 where
-  go (n : Node) : StateM ((Std.HashSet USize × PatsMemo) × Array (Node × Eo.Term)) Unit := do
+  go (n : Node) : StateM ((Std.HashSet Key × PatsMemo) × Array (Node × Eo.Term)) Unit := do
     let ((seen, memo), acc) ← get
-    if seen.contains n.addr then return
-    set ((seen.insert n.addr, memo), acc)
-    let add (_ : Unit) : StateM ((Std.HashSet USize × PatsMemo) × Array (Node × Eo.Term)) Unit :=
+    if seen.contains ⟨n⟩ then return
+    set ((seen.insert ⟨n⟩, memo), acc)
+    let add (_ : Unit) : StateM ((Std.HashSet Key × PatsMemo) × Array (Node × Eo.Term)) Unit :=
       modify fun (v, a) => (v, if a.any (·.1 == n) then a else a.push (n, n.toEo))
     match n with
     | .skolem .. =>
@@ -130,8 +130,8 @@ shared subterm is rebuilt once. -/
 partial def restorePats (refs : Array (Node × Eo.Term)) (n : Node) : Node :=
   (go n).run' {}
 where
-  go (n : Node) : StateM (Std.HashMap USize Node) Node := do
-    let a := n.addr
+  go (n : Node) : StateM (Std.HashMap Key Node) Node := do
+    let a : Key := ⟨n⟩
     if let some r := (← get)[a]? then return r
     let found := match n with
       | .skolem .. | .app (.kind .FORALL) _ | .app (.kind .EXISTS) _ =>

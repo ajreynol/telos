@@ -1,25 +1,34 @@
-import Std.Data.HashMap
+import Telos.Core.PtrMemo
 import Cpc.LogosTerm
+
+/-!
+# Caches of functions of CPC terms
+
+`PtrMemo` and `PtrPairs` at Logos's terms, which have no stored hash: the
+address of a term is the only key that does not walk it.
+-/
 
 open Eo
 
 namespace Telos.Node
 
-private unsafe def termAddrImpl (t : Term) : USize := ptrAddrUnsafe t
+/-- Equality of CPC terms, immediate for terms that are the same in memory
+(`withPtrEqDecEq`, from Lean's core library). -/
+@[inline] def sameTerm (t u : Term) : Decidable (u = t) :=
+  withPtrEqDecEq withPtrEq (fun _ _ _ _ => rfl) u t fun _ => inferInstance
 
-/-- The address of a CPC term, for caches that retain the original term. -/
-@[implemented_by termAddrImpl] opaque termAddr (t : Term) : USize
+/-- A cache of a function of CPC terms, by address (`PtrMemo`). -/
+abbrev TermMemo {α : Type} (f : Term → α) := PtrMemo f
 
-/-- A per-traversal cache of a function of CPC terms. Each entry keeps its
-input alive. The address locates a candidate entry, and equality justifies
-reusing its result. -/
-abbrev TermMemo {α : Type} (f : Term → α) :=
-  Std.HashMap USize ((t : Term) × { x : α // x = f t })
+/-- `compute ()`, remembered for `t` in the state's cache `table`. -/
+@[inline] def TermMemo.memoIn {α σ : Type} {f : Term → α} [Subsingleton σ] (table : σ → TermMemo f)
+    (update : σ → (TermMemo f → TermMemo f) → σ) (t : Term)
+    (compute : Unit → StateM σ { x : α // x = f t }) : StateM σ { x : α // x = f t } :=
+  PtrMemo.memo table update t (sameTerm t) compute
 
-def TermMemo.find? {α : Type} {f : Term → α} (memo : TermMemo f) (key : USize) (t : Term) :
-    Option { x : α // x = f t } := do
-  let ⟨u, x⟩ ← memo.get? key
-  letI : Decidable (u = t) := withPtrEqDecEq withPtrEq (fun _ _ _ _ => rfl) u t fun _ => inferInstance
-  if h : u = t then some (h ▸ x) else none
+/-- `TermMemo.memoIn`, where the state is the cache. -/
+@[inline] def TermMemo.memo {α : Type} {f : Term → α} (t : Term)
+    (compute : Unit → StateM (TermMemo f) { x : α // x = f t }) : StateM (TermMemo f) { x : α // x = f t } :=
+  TermMemo.memoIn id (fun m g => g m) t compute
 
 end Telos.Node

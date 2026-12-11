@@ -11,8 +11,8 @@ equalities and `distinct` of terms of an uninterpreted sort `U` over `u`, `v`,
 `w` and `f`, and `distinct` of Booleans and integers. With `bv`, they also
 contain comparisons of terms of sort `(_ BitVec 4)` over `bx`, `by` and `bz`.
 `scripts/fuzz/fuzz.py` compares them against cvc5's rewriter. With `--profile`, a table
-of where the rewriting time went is printed to standard error
-(`Telos/Core/Profile.lean`); `scripts/profile.sh` runs a standard benchmark.
+of where the rewriting time went is printed to standard error, in a profiling
+build (`scripts/build-profile.sh`); `scripts/profile.sh` runs a standard benchmark.
 -/
 
 open Telos Telos.Node
@@ -585,6 +585,8 @@ def genBool (arith : Bool) (uf : Bool := false) (bv : Bool := false) (arr : Bool
 def main (args : List String) : IO Unit := do
   let profile := args.contains "--profile"
   let args := args.filter (· != "--profile")
+  if profile && !Profile.available then
+    throw <| IO.userError "--profile needs a profiling build (scripts/build-profile.sh)"
   if profile then Profile.enable
   let seed := (args[0]? >>= String.toNat?).getD 1
   let count := (args[1]? >>= String.toNat?).getD 100

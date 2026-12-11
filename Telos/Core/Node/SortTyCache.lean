@@ -11,10 +11,9 @@ namespace Telos.Node.SortTyCache
 def blockOf (d : DatatypeDecl) : DatatypeBlock :=
   TypeNode.datatypeBlockOfSmt (__eo_to_smt_datatype_decl d)
 
-private unsafe def declAddrImpl (d : DatatypeDecl) : USize := ptrAddrUnsafe d
-
-/-- The address of a CPC declaration, for caches that retain the declaration. -/
-@[implemented_by declAddrImpl] opaque declAddr (d : DatatypeDecl) : USize
+/-- Equality of CPC declarations, immediate for those that are the same in memory. -/
+@[inline] def sameDecl (d e : DatatypeDecl) : Decidable (e = d) :=
+  withPtrEqDecEq withPtrEq (fun _ _ _ _ => rfl) e d fun _ => inferInstance
 
 private abbrev BlockOf (d : DatatypeDecl) := { b : DatatypeBlock // b = blockOf d }
 private instance (d : DatatypeDecl) : Inhabited (BlockOf d) := ⟨⟨blockOf d, rfl⟩⟩
@@ -22,29 +21,24 @@ private instance (d : DatatypeDecl) : Inhabited (BlockOf d) := ⟨⟨blockOf d, 
 def sortOf (T : Term) : SortTyping := .atomic (__eo_to_smt_type T)
 
 structure Cache where
-  private decls : Std.HashMap USize ((d : DatatypeDecl) × BlockOf d) := {}
+  private decls : PtrMemo blockOf := {}
   private sorts : TermMemo sortOf := {}
 
+instance : Subsingleton Cache :=
+  ⟨fun ⟨a, b⟩ ⟨c, d⟩ => by rw [Subsingleton.elim a c, Subsingleton.elim b d]⟩
+
 /-- Get the layout of a declaration, sharing it between the sorts and operators that use it. -/
-def readBlock (d : DatatypeDecl) : StateM Cache (BlockOf d) := do
-  let key := declAddr d
-  let hit : Option (BlockOf d) := (← get).decls[key]?.bind fun ⟨other, b⟩ =>
-    letI : Decidable (other = d) := withPtrEqDecEq withPtrEq (fun _ _ _ _ => rfl) other d fun _ => inferInstance
-    if h : other = d then some (h ▸ b) else none
-  if let some b := hit then return b
-  let b : BlockOf d := Profile.time "types: CPC cache miss" (fun _ => "datatype declaration") fun _ =>
-    ⟨blockOf d, rfl⟩
-  modify fun s => { s with decls := s.decls.insert key ⟨d, b⟩ }
-  return b
+def readBlock (d : DatatypeDecl) : StateM Cache (BlockOf d) :=
+  PtrMemo.memo (·.decls) (fun s g => { s with decls := g s.decls }) d (sameDecl d) fun _ =>
+    return Profile.time "types: CPC cache miss" (fun _ => "datatype declaration") fun _ => ⟨blockOf d, rfl⟩
 
 private abbrev SortOf (T : Term) := { ty : SortTyping // ty = sortOf T }
 private instance (T : Term) : Inhabited (SortOf T) := ⟨⟨sortOf T, rfl⟩⟩
 
 /-- Translate and check a sort, keeping the result for uses of this sort and its datatype block. -/
-partial def readSort (T : Term) : StateM Cache (SortOf T) := do
-  let key := termAddr T
-  if let some ty := TermMemo.find? (← get).sorts key T then return ty
-  let ty ← match h : T with
+partial def readSort (T : Term) : StateM Cache (SortOf T) :=
+  TermMemo.memoIn (·.sorts) (fun s g => { s with sorts := g s.sorts }) T fun _ => do
+    match h : T with
     | .DatatypeType s d => do
       let ⟨block, hb⟩ ← readBlock d
       pure ⟨SortTyping.datatype s block, by
@@ -68,7 +62,5 @@ partial def readSort (T : Term) : StateM Cache (SortOf T) := do
       pure ⟨SortTyping.container .Set e, by
         rw [he, h, sortOf, sortOf, TypeNode.containerTyping_eq .Set _ (.inr rfl), __eo_to_smt_type]⟩
     | _ => pure ⟨sortOf T, rfl⟩
-  modify fun s => { s with sorts := s.sorts.insert key ⟨T, ty⟩ }
-  return ty
 
 end Telos.Node.SortTyCache

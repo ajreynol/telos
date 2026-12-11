@@ -1,4 +1,4 @@
-import Std.Data.HashMap
+import Telos.Core.PtrMemo
 import Telos.Core.Node.Node
 
 /-!
@@ -15,9 +15,8 @@ comparisons when the copies share subterms within themselves, as the arguments
 of nested skolems do.
 
 `Node.decEqShared` compares each pair of subterms once: it remembers the pairs
-found equal by their addresses (`Node.addr`), during one comparison. An address
-only locates a remembered pair, which is reused after checking that it holds the
-same objects, so the result is proved, not trusted. The `@[csimp]` lemmas make
+found equal by their addresses, during one comparison (`PtrPairs`, whose results
+are proven not to depend on the addresses). The `@[csimp]` lemmas make
 it the compiled equality of nodes in each module that imports this one.
 -/
 
@@ -25,56 +24,36 @@ namespace Telos
 
 namespace Node
 
-private unsafe def addrImpl (n : Node) : USize := ptrAddrUnsafe n
-
-/-- The address of a node in memory, for caches that retain the original node. -/
-@[implemented_by addrImpl] opaque addr (n : Node) : USize
-
 /-- Equality, immediate for nodes that are the same in memory. -/
 private def decEqPtr (a b : Node) : Decidable (a = b) :=
   withPtrEqDecEq withPtrEq (fun _ _ _ _ => rfl) a b fun _ => Node.decEq a b
 
-/-- The pairs of nodes found equal, by address; each entry keeps its nodes
-alive, so their addresses are not reused during the comparison. -/
-private abbrev EqMemo := Std.HashMap (USize × USize) ((a : Node) × { b : Node // a = b })
-
-private def remembered (memo : EqMemo) (key : USize × USize) (a b : Node) :
-    Option (PLift (a = b)) := do
-  let ⟨u, v, huv⟩ ← memo.get? key
-  letI := decEqPtr u a
-  if hua : u = a then
-    letI := decEqPtr v b
-    if hvb : v = b then some ⟨hua.symm.trans (huv.trans hvb)⟩ else none
-  else none
+/-- The nodes found equal, by address (`PtrPairs`). -/
+private abbrev EqMemo := PtrPairs (α := Node) (· = ·)
 
 mutual
 
-private partial def eqM (a b : Node) : StateM EqMemo (Decidable (a = b)) := do
-  let key := (addr a, addr b)
-  if key.1 == key.2 || a.hash != b.hash then return Node.decEq a b
-  if let some h := remembered (← get) key a b then return isTrue h.down
-  match ha : a, hb : b with
-  | .app o cs, .app p ds =>
-    match ← opEqM o p with
-    | isFalse h => return isFalse fun e => h (Node.app.inj (ha ▸ hb ▸ e)).1
-    | isTrue ho =>
-      match ← listEqM cs.toList ds.toList with
-      | isFalse h => return isFalse fun e => h (congrArg Array.toList (Node.app.inj (ha ▸ hb ▸ e)).2)
-      | isTrue hl =>
-        have h : a = b := by rw [ha, hb, ho, Array.toList_inj.mp hl]
-        modify (·.insert key ⟨a, b, h⟩)
-        return isTrue h
-  | .skolem i cs, .skolem j ds =>
-    if hi : i = j then
-      match ← listEqM cs.toList ds.toList with
-      | isFalse h =>
-        return isFalse fun e => h (congrArg Array.toList (Node.skolem.inj (ha ▸ hb ▸ e)).2)
-      | isTrue hl =>
-        have h : a = b := by rw [ha, hb, hi, Array.toList_inj.mp hl]
-        modify (·.insert key ⟨a, b, h⟩)
-        return isTrue h
-    else return isFalse fun e => hi (Node.skolem.inj (ha ▸ hb ▸ e)).1
-  | _, _ => return Node.decEq a b
+private partial def eqM (a b : Node) : StateM EqMemo (Decidable (a = b)) :=
+  if a.hash != b.hash then return Node.decEq a b else
+  PtrPairs.memo id (fun m g => g m) a b (decEqPtr · a) (decEqPtr · b) (fun _ => Node.decEq a b) isTrue
+    (fun _ => do
+      match ha : a, hb : b with
+      | .app o cs, .app p ds =>
+        match ← opEqM o p with
+        | isFalse h => return isFalse fun e => h (Node.app.inj (ha ▸ hb ▸ e)).1
+        | isTrue ho =>
+          match ← listEqM cs.toList ds.toList with
+          | isFalse h => return isFalse fun e => h (congrArg Array.toList (Node.app.inj (ha ▸ hb ▸ e)).2)
+          | isTrue hl => return isTrue (by rw [ha, hb, ho, Array.toList_inj.mp hl])
+      | .skolem i cs, .skolem j ds =>
+        if hi : i = j then
+          match ← listEqM cs.toList ds.toList with
+          | isFalse h =>
+            return isFalse fun e => h (congrArg Array.toList (Node.skolem.inj (ha ▸ hb ▸ e)).2)
+          | isTrue hl => return isTrue (by rw [ha, hb, hi, Array.toList_inj.mp hl])
+        else return isFalse fun e => hi (Node.skolem.inj (ha ▸ hb ▸ e)).1
+      | _, _ => return Node.decEq a b)
+    (fun | isTrue h => some ⟨h⟩ | isFalse _ => none)
 
 private partial def opEqM (o p : Op) : StateM EqMemo (Decidable (o = p)) := do
   match ho : o, hp : p with
@@ -99,16 +78,23 @@ private partial def listEqM : (l m : List Node) → StateM EqMemo (Decidable (l 
 
 end
 
+@[noinline] private def decEqCopies (a b : Node) : Decidable (a = b) := (eqM a b).run' {}
+
 /-- `Node.decEq`, comparing each pair of shared subterms once. The memo is
 made only for nodes that are not the same in memory and have equal hashes. -/
 def decEqShared (a b : Node) : Decidable (a = b) :=
-  if addr a == addr b || a.hash != b.hash then Node.decEq a b else (eqM a b).run' {}
+  withPtrEqDecEq withPtrEq (fun _ _ _ _ => rfl) a b fun _ =>
+    if h : a.hash = b.hash then decEqCopies a b else isFalse fun e => h (congrArg Node.hash e)
 
 @[csimp] theorem decEq_csimp : @Node.decEq = @decEqShared :=
   funext fun _ => funext fun _ => Subsingleton.elim _ _
 
 @[csimp] theorem instDecidableEq_csimp : @instDecidableEqNode = @decEqShared :=
   funext fun _ => funext fun _ => Subsingleton.elim _ _
+
+/-- `u = a`, immediate for nodes that are the same in memory, for caches by
+address (`PtrMemo`). -/
+def same (a u : Node) : Decidable (u = a) := decEqShared u a
 
 /-- `==` on nodes, by `decEqShared`. -/
 def beqShared (a b : Node) : Bool := @decide (a = b) (decEqShared a b)

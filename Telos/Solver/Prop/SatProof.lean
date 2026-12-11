@@ -209,11 +209,10 @@ private theorem boolTree_eq_root (n : Node) :
   | _ => simp [boolTreeRoot]
 
 private abbrev BoolTreeOf (n : Node) := { b : Bool // b = boolTree n }
-/-- Keyed by address: a hit is confirmed in constant time (`Node.decEq` of a
-node with itself), where a key compared by structure would compare equal copies
-of a DAG as trees (the bit-blaster's replayed circuits are such copies). The
-cache keeps its nodes alive, so an address is not reused while it is cached. -/
-private abbrev BoolTreeCache := Std.HashMap USize ((n : Node) × BoolTreeOf n)
+/-- By address (`PtrMemo`): a hit is confirmed in constant time, where a key
+compared by structure would walk each equal copy of a DAG (the bit-blaster's
+replayed circuits are such copies). -/
+private abbrev BoolTreeCache := PtrMemo boolTree
 
 private instance (n : Node) : Inhabited (BoolTreeOf n) := ⟨⟨boolTree n, rfl⟩⟩
 
@@ -229,15 +228,12 @@ private def boolTreeAll (check : (n : Node) → StateM BoolTreeCache (BoolTreeOf
 
 /-- Tseitin definitions can contain the same circuit gate through many
 paths. Check each distinct subformula once per root. -/
-private partial def boolTreeM (n : Node) : StateM BoolTreeCache (BoolTreeOf n) := do
-  if let some ⟨m, result⟩ := (← get).get? n.addr then
-    if h : m = n then return h ▸ result
-  let result ← if h : (boolTreeRoot n).1 then do
-    let ⟨b, hb⟩ ← boolTreeAll boolTreeM (boolTreeRoot n).2
-    pure ⟨b, by rw [hb, boolTree_eq_root n, h, Bool.true_and]⟩
-  else pure ⟨false, by rw [boolTree_eq_root n, Bool.eq_false_iff.mpr h, Bool.false_and]⟩
-  modify (·.insert n.addr ⟨n, result⟩)
-  return result
+private partial def boolTreeM (n : Node) : StateM BoolTreeCache (BoolTreeOf n) :=
+  PtrMemo.memo id (fun m g => g m) n (Node.same n) fun _ => do
+    if h : (boolTreeRoot n).1 then
+      let ⟨b, hb⟩ ← boolTreeAll boolTreeM (boolTreeRoot n).2
+      return ⟨b, by rw [hb, boolTree_eq_root n, h, Bool.true_and]⟩
+    else return ⟨false, by rw [boolTree_eq_root n, Bool.eq_false_iff.mpr h, Bool.false_and]⟩
 
 private def boolTreeFast (n : Node) : Bool := ((boolTreeM n).run' {}).1
 
@@ -750,20 +746,24 @@ def checkHinted (db : Array Clause) : List Clause → List (Array Nat) → Bool
   | c :: cs, h :: hs => c.all isBool && rupIn h db c && checkHinted (db.push c) cs hs
   | _, _ => false
 
-/-- The clauses of a formula, and an index of them by the addresses of their
-literals. -/
-private abbrev FormClauses (f : Node) :=
-  { p : Array (List Node) × Std.HashMap (List USize) Nat // p.1.toList = inputClauses f false }
+/-- The clauses of the formula `f` (`inputClauses`), with the place of each by
+the hashes of its literals. -/
+private def indexedClauses (f : Node) : Array (List Node) × Std.HashMap (List UInt64) Nat :=
+  let cs := (inputClauses f false).toArray
+  (cs, cs.zipIdx.foldl (fun m (d, i) => m.insert (d.map Node.hash) i) {})
+
+private theorem indexedClauses_toList (f : Node) : (indexedClauses f).1.toList = inputClauses f false :=
+  List.toList_toArray
 
 /-- What the check of a certificate's clauses keeps from one clause to the
 next: the closedness of theory assumptions, which formulas are Boolean trees
 (`boolTree`, shared by every formula that contains a subformula), and the
-clauses of each justifying formula (`inputClauses`), with an index of them, so
-that a clause given as one of them is found at once. -/
+clauses of each justifying formula, with an index of them, so that a clause
+given as one of them is found at once (`indexedClauses`). -/
 private structure CheckCache where
   closed : EqProof.ClosedCache := {}
   trees : BoolTreeCache := {}
-  forms : Std.HashMap USize ((f : Node) × FormClauses f) := {}
+  forms : PtrMemo indexedClauses := {}
 
 private def treeOf (n : Node) : StateM CheckCache (BoolTreeOf n) :=
   modifyGet fun s =>
@@ -772,29 +772,26 @@ private def treeOf (n : Node) : StateM CheckCache (BoolTreeOf n) :=
     let (r, t) := (boolTreeM n).run t
     (r, { s with trees := t })
 
-private def clausesOf (f : Node) : StateM CheckCache (FormClauses f) := do
-  if let some ⟨g, r⟩ := (← get).forms.get? f.addr then
-    if h : g = f then return h ▸ r
-  let cs := (inputClauses f false).toArray
-  let idx := cs.zipIdx.foldl (fun m (d, i) => m.insert (d.map Node.addr) i) {}
-  let r : FormClauses f := ⟨(cs, idx), List.toList_toArray⟩
-  modify fun s =>
-    let fs := s.forms
+private def clausesOf (f : Node) :
+    StateM CheckCache { p : Array (List Node) × Std.HashMap (List UInt64) Nat // p = indexedClauses f } :=
+  modifyGet fun s =>
+    let m := s.forms
     let s := { s with forms := {} }
-    { s with forms := fs.insert f.addr ⟨f, r⟩ }
-  return r
+    let (r, m) := (PtrMemo.memo id (fun m g => g m) f (Node.same f) fun _ => return ⟨indexedClauses f, rfl⟩).run m
+    (r, { s with forms := m })
 
 /-- `boolTree f && (inputClauses f false).any (subsumes · c)`, with the caches:
-a clause given as one of `f`'s (the same literals in memory) is found by the
-index, and otherwise by a scan. -/
+a clause given as one of `f`'s is found by the index (and checked), and
+otherwise by a scan. -/
 private def formCheck (f : Node) (c : Clause) :
     StateM CheckCache { b : Bool // b = (boolTree f && (inputClauses f false).any (subsumes · c)) } := do
   let ⟨t, ht⟩ ← treeOf f
   if h : t then
-    let ⟨(cs, idx), hcs⟩ ← clausesOf f
+    let ⟨(cs, idx), hp⟩ ← clausesOf f
+    have hcs : cs.toList = inputClauses f false := by rw [← indexedClauses_toList f, ← hp]
     let scan : { b : Bool // b = (boolTree f && (inputClauses f false).any (subsumes · c)) } :=
       ⟨cs.toList.any (subsumes · c), by rw [← ht, h, Bool.true_and, hcs]⟩
-    match hi : idx[c.toList.map Node.addr]? with
+    match hi : idx[c.toList.map Node.hash]? with
     | some i =>
       match hd : cs[i]? with
       | some d =>

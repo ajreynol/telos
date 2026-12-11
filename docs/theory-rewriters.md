@@ -129,9 +129,9 @@ Rules of thumb:
   few thousand terms before and after each change; report the rates in
   `docs/design.md`.
 - `python3 scripts/check/proofs.py --fuzz 500` checks printed proofs with Ethos.
-- `bash scripts/profile.sh` and `--profile` show where the time goes, per checker
-  phase and per rule (`Telos/Core/Profile.lean`). Add probes (`Profile.time`) only in
-  untrusted code.
+- `bash scripts/profile.sh` shows where the time goes, per checker phase and per
+  rule; so does `--profile`, in a profiling build (`scripts/build-profile.sh`).
+  The probes (`Profile.time`) do nothing in telos itself.
 - `bash scripts/check/hygiene.sh`, `lake build`, and `lake -d verification build`
   (`lake -d verification build TelosFull` after changing the Logos pin).
 

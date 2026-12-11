@@ -29,9 +29,9 @@ each result is followed by a CPC proof of `(= t result)` in Eunoia syntax; with
 instead. A proof is a refutation of `(not (= t result))`, in parentheses as
 cvc5's `get-proof` prints it; without the outer parentheses it is a Eunoia
 file, which Ethos and the `logos` executable check. telos prints only proofs that Logos's checker accepts.
-With `--profile`, a table of where the time went is printed to standard error
-(`Telos/Core/Profile.lean`); with `--profile-after SECS` also, that table so far
-after `SECS` seconds, for a run that does not end.
+With `--profile`, a table of where the time went is printed to standard error;
+with `--profile-after SECS` also, that table so far after `SECS` seconds, for a
+run that does not end. Both need a profiling build (`scripts/build-profile.sh`).
 
 Every result is equivalent to its input (`Telos.rewrite_correct`), with or
 without proofs.
@@ -171,6 +171,9 @@ def main (args : List String) : IO UInt32 := do
     | .error e => IO.eprintln s!"telos: {e}\n{usage}"; return 2
   let some file := opts.file | IO.eprintln usage; return 2
   let input ← if file == "-" then (← IO.getStdin).readToEnd else IO.FS.readFile file
+  if opts.profile && !Profile.available then
+    IO.eprintln "telos: --profile needs a profiling build (scripts/build-profile.sh)"
+    return 2
   if opts.profile then Profile.enable
   if let some k := opts.profileAfter then
     let _ ← IO.asTask (prio := .dedicated) do

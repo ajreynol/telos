@@ -4,8 +4,9 @@
 #
 # Usage: scripts/profile.sh [COUNT] [DEPTH] [SEED]   (defaults: 3000 4 1)
 #
-# Builds telos-fuzz first. The profile table goes to standard output; see
-# Telos/Core/Profile.lean for what the probes measure.
+# Builds telos-fuzz first, and the profiling build (scripts/build-profile.sh). The
+# profile table goes to standard output; see profiling/Profile.lean for what the
+# probes measure.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 count="${1:-3000}"
@@ -14,6 +15,7 @@ seed="${3:-1}"
 
 lake build telos-fuzz >/dev/null
 fuzz=.lake/build/bin/telos-fuzz
+profiled=$(scripts/build-profile.sh 2>/dev/null)/telos-fuzz
 
 wall() {
   local start end
@@ -28,6 +30,6 @@ for mode in bool arith; do
   [ "$mode" = arith ] && extra=(arith)
   echo "== ${mode}: ${count} terms, depth ${depth}, seed ${seed}"
   echo "wall time without profiling (generation and printing included): $(wall "${extra[@]}")"
-  "$fuzz" "$seed" "$count" "$depth" "${extra[@]}" --profile 2>&1 >/dev/null
+  "$profiled" "$seed" "$count" "$depth" "${extra[@]}" --profile 2>&1 >/dev/null
   echo
 done

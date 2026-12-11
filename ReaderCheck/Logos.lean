@@ -124,50 +124,41 @@ def parseScriptTerms (cmds : Array Sexp) : Except String (List Term) := do
   return (← parseProof ("\n".intercalate (cmds.toList.map Sexp.serialize))).1
 
 
-/-- `nameConsts`, visiting each shared subterm once: the parser shares the terms
-of `let`s, which a tree walk unfolds, and computes each constant's number once. -/
-unsafe def nameConstsImpl (name : Nat → Option String) (t : Term) : Term :=
-  (go t).run' ({}, {})
-where
-  go (t : Term) : StateM (Std.HashMap USize Term × Std.HashMap Nat Nat) Term := do
-    let k := ptrAddrUnsafe t
-    if let some r := (← get).1[k]? then return r
-    let r ← match t with
-      | .UConst i T => do
-        let T ← go T
-        match (← get).2[i]? with
-        | some j => pure (.UConst j T)
-        | none =>
-          match name i with
-          | some s =>
-            let j := constId s
-            modify fun (m, ids) => (m, ids.insert i j)
-            pure (.UConst j T)
-          | none => pure (.UConst i T)
-      | .Apply f a => pure (.Apply (← go f) (← go a))
-      | .Var n T => pure (.Var n (← go T))
-      | .UOp1 op i => pure (.UOp1 op (← go i))
-      | .UOp2 op i j => pure (.UOp2 op (← go i) (← go j))
-      | .UOp3 op i j k => pure (.UOp3 op (← go i) (← go j) (← go k))
-      | t => pure t
-    modify fun (m, ids) => (m.insert k r, ids)
-    return r
-
 /-- Renumber the constants the parser numbered in declaration order by their
 names (`constId`), as `Node.toEo` numbers them. -/
-@[implemented_by nameConstsImpl]
-partial def nameConsts (name : Nat → Option String) : Term → Term
-  | .UConst i T =>
-    let T := nameConsts name T
-    match name i with
-    | some s => .UConst (constId s) T
-    | none => .UConst i T
+def nameConsts (name : Nat → Option String) : Term → Term
+  | .UConst i T => .UConst (((name i).map constId).getD i) (nameConsts name T)
   | .Apply f a => .Apply (nameConsts name f) (nameConsts name a)
   | .Var n T => .Var n (nameConsts name T)
   | .UOp1 op i => .UOp1 op (nameConsts name i)
   | .UOp2 op i j => .UOp2 op (nameConsts name i) (nameConsts name j)
   | .UOp3 op i j k => .UOp3 op (nameConsts name i) (nameConsts name j) (nameConsts name k)
   | t => t
+termination_by structural t => t
+
+private abbrev Named (name : Nat → Option String) (t : Term) := { r : Term // r = nameConsts name t }
+private instance (name : Nat → Option String) (t : Term) : Inhabited (Named name t) := ⟨⟨_, rfl⟩⟩
+
+/-- `nameConsts`, visiting each shared subterm once: the parser shares the terms
+of `let`s, which a tree walk unfolds. -/
+partial def nameConstsM (name : Nat → Option String) (t : Term) :
+    StateM (Node.TermMemo (nameConsts name)) (Named name t) :=
+  Node.TermMemo.memo t fun _ => do
+    match h : t with
+    | .UConst i T => do
+      let ⟨U, hU⟩ ← nameConstsM name T
+      return ⟨.UConst (((name i).map constId).getD i) U, by rw [h, hU, nameConsts]⟩
+    | .Apply f a => do
+      let ⟨g, hg⟩ ← nameConstsM name f
+      let ⟨b, hb⟩ ← nameConstsM name a
+      return ⟨.Apply g b, by rw [h, hg, hb, nameConsts]⟩
+    | .Var n T => do
+      let ⟨U, hU⟩ ← nameConstsM name T
+      return ⟨.Var n U, by rw [h, hU, nameConsts]⟩
+    | _ => return ⟨nameConsts name t, by rw [h]⟩
+
+/-- The constants of `t` named, by `nameConstsM`. -/
+def namedConsts (name : Nat → Option String) (t : Term) : Term := ((nameConstsM name t).run' {}).1
 
 /-- The left-hand side of `(= t t)`. -/
 def eqLhs? : Term → Option Term
@@ -201,7 +192,7 @@ def toNode (name : Nat → Option String) (t : Term) (consts : Std.HashMap Nat N
   match eqLhs? t with
   | none => .error "internal error: unexpected assumption"
   | some t =>
-    let t := nameConsts name t
+    let t := namedConsts name t
     match Node.ofEo [] t consts with
     | some n => .ok n
     | none => .error (unsupportedTerm t)
@@ -213,7 +204,7 @@ def toNodeWith (c : Node.OfEoCache) (name : Nat → Option String) (t : Term)
   match eqLhs? t with
   | none => (.error "internal error: unexpected assumption", c)
   | some t =>
-    let t := nameConsts name t
+    let t := namedConsts name t
     match Node.ofEoWith c [] t keepCacheOnError with
     | (some n, c) => (.ok n, c)
     | (none, c) => (.error (unsupportedTerm t), c)
@@ -444,7 +435,7 @@ def logosReads (p : Prepared) : Except String (Array (Option (Except String Node
     let k := a.reads.length
     let mut nodes : List Node := []
     for t in (aux.take k).reverse do
-      let (r, c) := Node.ofEoWith cache [] (nameConsts constName t) (keepCacheOnError := false)
+      let (r, c) := Node.ofEoWith cache [] (namedConsts constName t) (keepCacheOnError := false)
       cache := c
       if let some n := r then nodes := n :: nodes
     aux := aux.drop k
@@ -460,7 +451,7 @@ def logosReads (p : Prepared) : Except String (Array (Option (Except String Node
       cache := c
       out := out.push (some (r.map (annotate σ)))
     | .assert =>
-      let t := nameConsts constName t
+      let t := namedConsts constName t
       let (r, c) := Node.ofEoWith cache [] t (keepCacheOnError := false)
       cache := c
       out := out.push (some (match r with
@@ -474,46 +465,17 @@ def logosReads (p : Prepared) : Except String (Array (Option (Except String Node
         | _ => none)
   return out
 
-/-- Equality of nodes, each pair of shared subterms compared once (`==`
-unfolds a DAG into its tree). -/
-unsafe def nodeEqImpl (a b : Node) : Bool :=
-  (go a b).run' {}
-where
-  go (a b : Node) : StateM (Std.HashSet (USize × USize)) Bool := do
-    if ptrAddrUnsafe a == ptrAddrUnsafe b then return true
-    if a.hash != b.hash then return false
-    let key := (ptrAddrUnsafe a, ptrAddrUnsafe b)
-    if (← get).contains key then return true
-    let eq ← match a, b with
-      | .app f cs, .app g ds =>
-        if cs.size != ds.size then pure false else
-        let opEq ← match f, g with
-          | .node k x, .node l y => if k == l then go x y else pure false
-          | f, g => pure (f == g)
-        if !opEq then pure false else
-        (cs.zip ds).allM fun (c, d) => go c d
-      | .skolem i cs, .skolem j ds =>
-        if i != j || cs.size != ds.size then pure false
-        else (cs.zip ds).allM fun (c, d) => go c d
-      | a, b => pure (a == b)
-    if eq then modify (·.insert key)
-    return eq
-
-/-- Equality of nodes (`nodeEqImpl` when compiled). -/
-@[implemented_by nodeEqImpl]
-def nodeEq (a b : Node) : Bool := a == b
-
 /-- The smallest subterms where two nodes differ. -/
 partial def firstDiff (a b : Node) : Node × Node :=
   match a, b with
   | .app f cs, .app g ds =>
     if f == g && cs.size == ds.size then
-      match (cs.zip ds).find? (fun (c, d) => !nodeEq c d) with
+      match (cs.zip ds).find? (fun (c, d) => c != d) with
       | some (c, d) => firstDiff c d
       | none => (a, b)
     else
       match f, g with
-      | .node _ x, .node _ y => if !nodeEq x y then firstDiff x y else (a, b)
+      | .node _ x, .node _ y => if x != y then firstDiff x y else (a, b)
       | _, _ => (a, b)
   | _, _ => (a, b)
 
@@ -525,7 +487,7 @@ def compareReads (items : Array (ItemKind × String)) (old new : Array (Except S
     let src := if src.length ≤ 200 then src else (src.take 200).toString ++ "…"
     match old[i]?, new[i]? with
     | some (.ok a), some (.ok b) =>
-      if !nodeEq a b then
+      if a != b then
         let (x, y) := firstDiff a b
         let shw (n : Node) : String := ((toString (repr n)).take 3000).toString
         throw s!"reader mismatch on item {i} ({src}):\n logos:  {a}\n direct: {b}\n at logos:  {shw x}\n at direct: {shw y}"

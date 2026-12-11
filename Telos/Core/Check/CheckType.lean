@@ -152,30 +152,23 @@ private theorem typeof_application (f a : Term) (hf : applicationHead f = true) 
     rename_i f _
     cases f <;> simp only [applicationHead, Bool.false_eq_true] at hf <;> try rfl
 
-private abbrev DeclComparison := (d : DatatypeDecl) × (e : DatatypeDecl) × Decidable (d = e)
-
 structure Cache where
   private types : Node.TermMemo __eo_typeof := {}
-  private declComparisons : Std.HashMap (USize × USize) DeclComparison := {}
+  private equalDecls : PtrPairs (α := DatatypeDecl) (· = ·) := {}
+
+instance : Subsingleton Cache :=
+  ⟨fun ⟨a, b⟩ ⟨c, d⟩ => by rw [Subsingleton.elim a c, Subsingleton.elim b d]⟩
 
 private def declEqPtr (d e : DatatypeDecl) : Decidable (d = e) :=
   withPtrEqDecEq withPtrEq (fun _ _ _ _ => rfl) d e fun _ => inferInstance
 
-private def declEq (d e : DatatypeDecl) : StateM Cache (Decidable (d = e)) := do
-  let key := (Node.SortTyCache.declAddr d, Node.SortTyCache.declAddr e)
-  if key.1 == key.2 then return declEqPtr d e
-  -- Retain both declarations and check them before reusing the decision.
-  let hit := (← get).declComparisons[key]?.bind fun ⟨d', e', result⟩ =>
-    letI := declEqPtr d' d
-    letI := declEqPtr e' e
-    if h : d' = d ∧ e' = e then some (h.1 ▸ h.2 ▸ result) else none
-  if let some result := hit then return result
-  let result := declEqPtr d e
-  modify fun c => { c with declComparisons := c.declComparisons.insert key ⟨d, e, result⟩ }
-  return result
+/-- Equality of declarations, comparing two copies once. -/
+private def declEq (d e : DatatypeDecl) : StateM Cache (Decidable (d = e)) :=
+  PtrPairs.memo (·.equalDecls) (fun c g => { c with equalDecls := g c.equalDecls }) d e
+    (Node.SortTyCache.sameDecl d) (Node.SortTyCache.sameDecl e) (fun _ => declEqPtr d e) isTrue
+    (fun _ => return declEqPtr d e) (fun | isTrue h => some ⟨h⟩ | isFalse _ => none)
 
 private def typeEq (A B : Term) : StateM Cache (Decidable (A = B)) := do
-  if Node.termAddr A == Node.termAddr B then return Node.decTermEq A B
   match hA : A, hB : B with
   | .DatatypeType s d, .DatatypeType t e =>
     if hn : s = t then
@@ -226,9 +219,8 @@ private def leafType (t : Term) : TypeOf t :=
 
 private partial def typeOf (t : Term) : StateM Cache (TypeOf t) := do
   unless t matches .Apply .. | .DtCons .. | .DtSel .. do return leafType t
-  let key := Node.termAddr t
-  if let some ty := Node.TermMemo.find? (← get).types key t then return ty
-  let ty ← match h : t with
+  Node.TermMemo.memoIn (·.types) (fun c g => { c with types := g c.types }) t fun _ => do
+    match h : t with
     | .Apply (.UOp op) a => do
       match hf : unary op with
       | none => pure ⟨__eo_typeof t, rfl⟩
@@ -278,8 +270,6 @@ private partial def typeOf (t : Term) : StateM Cache (TypeOf t) := do
         pure ⟨T, by rw [hT, hF, hA, h, typeof_application f a hf]⟩
       else pure ⟨__eo_typeof t, rfl⟩
     | _ => pure (leafType t)
-  modify fun c => { c with types := c.types.insert key ⟨t, ty⟩ }
-  return ty
 
 private def isBoolType : Term → Term
   | .Stuck => .Stuck

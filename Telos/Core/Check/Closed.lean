@@ -29,19 +29,14 @@ private theorem closedApply (f x : Term) (h : isBinderHead f = false) :
   split <;> simp_all [isBinderHead]
 
 private abbrev TermClosed (t : Term) := { r : Term // r = closedAtRoot t }
-private abbrev TermClosedCache := Std.HashMap USize ((t : Term) × TermClosed t)
+private abbrev TermClosedCache := Node.TermMemo closedAtRoot
 private instance (t : Term) : Inhabited (TermClosed t) := ⟨⟨closedAtRoot t, rfl⟩⟩
 
-private def cachedTermClosed (cache : TermClosedCache) (t : Term) : Option (TermClosed t) := do
-  let ⟨t', r⟩ ← cache.get? (Node.termAddr t)
-  letI : Decidable (t' = t) := withPtrEqDecEq withPtrEq (fun _ _ _ _ => rfl) t' t fun _ => inferInstance
-  if h : t' = t then some (h ▸ r) else none
-
 /-- Evaluate closedness on the shared CPC term in the empty environment.
-Binders use Logos's contextual traversal. Cache hits check term equality. -/
-private partial def termClosedM (t : Term) : StateM TermClosedCache (TermClosed t) := do
-  if let some result := cachedTermClosed (← get) t then return result
-  let result ← match h : t with
+Binders use Logos's contextual traversal. -/
+private partial def termClosedM (t : Term) : StateM TermClosedCache (TermClosed t) :=
+  Node.TermMemo.memo t fun _ => do
+    match h : t with
     | .Apply f x =>
       if hf : isBinderHead f = false then do
         let ⟨cf, hcf⟩ ← termClosedM f
@@ -62,8 +57,6 @@ private partial def termClosedM (t : Term) : StateM TermClosedCache (TermClosed 
       pure ⟨__eo_and (__eo_and cx cy) cz, by
         rw [h, hcx, hcy, hcz]; unfold closedAtRoot; symm; rw [__eo_is_closed_rec.eq_def]⟩
     | _ => pure ⟨closedAtRoot t, rfl⟩
-  modify (·.insert (Node.termAddr t) ⟨t, result⟩)
-  return result
 
 /-- `__eo_is_closed t`, visiting each shared subterm outside binders once. -/
 def termClosed (t : Term) : { r : Term // r = __eo_is_closed t } :=

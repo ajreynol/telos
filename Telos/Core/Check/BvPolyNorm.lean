@@ -29,6 +29,9 @@ private structure Memo where
   polys : Node.TermMemo __get_bv_poly_norm_rec := {}
   sums : Node.TermMemo __get_bv_poly_norm_summands := {}
 
+private instance : Subsingleton Memo :=
+  ⟨fun ⟨a, b⟩ ⟨c, d⟩ => by rw [Subsingleton.elim a c, Subsingleton.elim b d]⟩
+
 /-- A term that `__get_bv_poly_norm_summands` takes as the last summand. -/
 private def isSummand : Term → Bool
   | .Stuck => false
@@ -45,9 +48,8 @@ mutual
 
 private partial def norm (t : Term) : StateM Memo (PolyOf t) := do
   unless t matches .Apply .. do return ⟨_, rfl⟩
-  let key := Node.termAddr t
-  if let some p := Node.TermMemo.find? (← get).polys key t then return p
-  let p : PolyOf t ← match h : t with
+  Node.TermMemo.memoIn (·.polys) (fun m g => { m with polys := g m.polys }) t fun _ => do
+    match h : t with
     | .Apply (.UOp .bvneg) b1 => do
       let ⟨p1, h1⟩ ← norm b1
       pure ⟨NativeArithmetic.__poly_neg p1, by
@@ -69,20 +71,15 @@ private partial def norm (t : Term) : StateM Memo (PolyOf t) := do
       pure ⟨NativeArithmetic.__poly_mul p1 p2, by
         rw [NativeArithmetic.polyMul_eq, h, h1, h2, __get_bv_poly_norm_rec]⟩
     | _ => pure ⟨_, rfl⟩
-  modify fun m => { m with polys := m.polys.insert key ⟨t, p⟩ }
-  return p
 
 private partial def sums (t : Term) : StateM Memo (SumsOf t) := do
   match h : t with
   | .Apply (.Apply (.UOp .bvadd) b1) b2 =>
-    let key := Node.termAddr t
-    if let some p := Node.TermMemo.find? (← get).sums key t then return p
-    let ⟨p1, h1⟩ ← norm b1
-    let ⟨p2, h2⟩ ← sums b2
-    let p : SumsOf t := ⟨__eo_mk_apply (__eo_mk_apply .__eo_List_cons p1) p2, by
-      rw [h, h1, h2, __get_bv_poly_norm_summands]⟩
-    modify fun m => { m with sums := m.sums.insert key ⟨t, p⟩ }
-    return p
+    Node.TermMemo.memoIn (·.sums) (fun m g => { m with sums := g m.sums }) t fun _ => do
+      let ⟨p1, h1⟩ ← norm b1
+      let ⟨p2, h2⟩ ← sums b2
+      return ⟨__eo_mk_apply (__eo_mk_apply .__eo_List_cons p1) p2, by
+        rw [h, h1, h2, __get_bv_poly_norm_summands]⟩
   | _ =>
     if hs : isSummand t then
       let ⟨p, hp⟩ ← norm t

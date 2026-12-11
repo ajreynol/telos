@@ -1227,8 +1227,8 @@ The uses at run time now, to replace:
      without proofs cvc5 prints `(f (+ 1 z))`).
    - Bit-vector numerals `(_ bvN w)` are read (as `#b…`), so the SMT-LIB
      bit-vector benchmarks parse.
-   - Profiling: `--profile` on `telos` and `telos-fuzz` prints where the time
-     went (`Telos/Core/Profile.lean`: probes on the checker's phases, per rule, on
+   - Profiling: `--profile` on `telos` and `telos-fuzz`, in a profiling build
+     (`scripts/build-profile.sh`), prints where the time went (probes on the checker's phases, per rule, on
      type queries, the RARE matcher and the arithmetic normal form);
      `scripts/profile.sh` is the standard benchmark. Baseline (3000 arithmetic
      terms of depth 4, 1.1s): running the checker 31%, of which

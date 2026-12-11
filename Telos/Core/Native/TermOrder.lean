@@ -98,35 +98,29 @@ private def decEqPtr (t s : Term) : Decidable (t = s) :=
   withPtrEqDecEq withPtrEq (fun _ _ _ _ => rfl) t s fun _ => inferInstance
 
 /-- The pairs of applications compared equal, by address, with the terms. -/
-private abbrev CmpMemo := Std.HashMap (USize × USize) ((a : Term) × { b : Term // termCmp a b = .eq })
-
-private def remembered (memo : CmpMemo) (key : USize × USize) (a b : Term) :
-    Option (PLift (termCmp a b = .eq)) := do
-  let ⟨u, v, huv⟩ ← memo.get? key
-  letI := decEqPtr u a
-  if hua : u = a then
-    letI := decEqPtr v b
-    if hvb : v = b then some ⟨hua ▸ hvb ▸ huv⟩ else none
-  else none
+private abbrev CmpMemo := PtrPairs (fun a b : Term => termCmp a b = .eq)
 
 private instance (a b : Term) : Inhabited { o : Ordering // o = termCmp a b } := ⟨⟨_, rfl⟩⟩
+private instance (a b : Term) : Subsingleton { o : Ordering // o = termCmp a b } :=
+  ⟨fun x y => Subtype.ext (x.2.trans y.2.symm)⟩
 
 private partial def cmpM (a b : Term) : StateM CmpMemo { o : Ordering // o = termCmp a b } := do
   match ha : a, hb : b with
   | .Apply f x, .Apply g y =>
-    let key := (termAddr a, termAddr b)
-    if key.1 == key.2 then
-      if let isTrue h := decEqPtr a b then return ⟨.eq, by rw [h, termCmp_refl]⟩
-    if let some h := remembered (← get) key a b then return ⟨.eq, h.down.symm⟩
-    let ⟨o₁, h₁⟩ ← cmpM f g
-    match o₁, h₁ with
-    | .eq, h₁ =>
-      let ⟨o₂, h₂⟩ ← cmpM x y
-      have h : o₂ = termCmp a b := by rw [ha, hb, termCmp_apply, ← h₁, h₂]
-      if ho : o₂ = .eq then modify (·.insert key ⟨a, b, ho ▸ h.symm⟩)
-      return ⟨o₂, h⟩
-    | .lt, h₁ => return ⟨.lt, by rw [ha, hb, termCmp_apply, ← h₁]⟩
-    | .gt, h₁ => return ⟨.gt, by rw [ha, hb, termCmp_apply, ← h₁]⟩
+    PtrPairs.memo id (fun m g => g m) a b (sameTerm a) (sameTerm b)
+      (fun _ => match decEqPtr a b with
+        | isTrue h => ⟨.eq, by rw [h, termCmp_refl]⟩
+        | isFalse _ => ⟨termCmp a b, rfl⟩)
+      (fun h => ⟨.eq, h.symm⟩)
+      (fun _ => do
+        let ⟨o₁, h₁⟩ ← cmpM f g
+        match o₁, h₁ with
+        | .eq, h₁ =>
+          let ⟨o₂, h₂⟩ ← cmpM x y
+          return ⟨o₂, by rw [ha, hb, termCmp_apply, ← h₁, h₂]⟩
+        | .lt, h₁ => return ⟨.lt, by rw [ha, hb, termCmp_apply, ← h₁]⟩
+        | .gt, h₁ => return ⟨.gt, by rw [ha, hb, termCmp_apply, ← h₁]⟩)
+      (fun ⟨o, h⟩ => if ho : o = .eq then some ⟨ho ▸ h.symm⟩ else none)
   | _, _ => return ⟨termCmp a b, rfl⟩
 
 /-- `termCmp`, comparing each pair of shared applications once. -/

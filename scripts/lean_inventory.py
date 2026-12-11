@@ -15,7 +15,7 @@ SPEC = {
     "Telos/Core/Node/ToEo.lean",
     "verification/TelosProofs/Core/Spec.lean",
 }
-TCB = SPEC | {"Telos/Core/Profile.lean"}
+TCB = SPEC
 CHAR_RE = re.compile(r"'(?:\\[^\n]|[^'\\\n])'")
 RAW_STRING_RE = re.compile(r'r(#+)?"')
 
@@ -96,7 +96,7 @@ def category_of(rel: str) -> str | None:
         return "spec"
     if rel.startswith(("verification/TelosProofs/", "verification/TelosFull/")):
         return "proofs"
-    if rel.startswith(("TelosTests/", "scripts/", "ReaderCheck/")) or rel in {
+    if rel.startswith(("TelosTests/", "scripts/", "ReaderCheck/", "profiling/")) or rel in {
             "FuzzMain.lean", "ReaderCheckMain.lean"}:
         return "support"
     if rel.startswith("Telos/") or rel in {"Telos.lean", "Main.lean"}:

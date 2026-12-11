@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Fails on proof escape hatches (sorry/admit/axiom) anywhere in the solver, and on
-# trusted-code markers (unsafe/@[extern]/implemented_by) that are not listed in
-# TRUSTED.md. Textual, so it needs no toolchain. Comments are scanned too.
+# implementations that Lean does not check (unsafe/@[extern]/implemented_by):
+# telos has none (TRUSTED.md). Textual, so it needs no toolchain. Comments are
+# scanned too. (profiling/, which is not part of telos, is not scanned.)
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
@@ -13,13 +14,16 @@ if LC_ALL=C grep -nHE "(^|[^[:alnum:]_'])(sorry|admit|axiom)([^[:alnum:]_']|$)" 
   status=1
 fi
 
-# Each trusted marker must sit in a file that TRUSTED.md names.
-while IFS=: read -r file line _; do
-  if ! grep -qF "\`${file}\`" TRUSTED.md; then
-    echo "error: ${file}:${line} uses unsafe/@[extern]/implemented_by but is not listed in TRUSTED.md" >&2
-    status=1
-  fi
-done < <(LC_ALL=C grep -nHE "(^|[^[:alnum:]_'])(unsafe|implemented_by)([^[:alnum:]_']|$)|@\[extern" "${files[@]}" || true)
+if LC_ALL=C grep -nHE "(^|[^[:alnum:]_'])(unsafe[A-Za-z]*|implemented_by|ptrAddrUnsafe)([^[:alnum:]_']|$)|extern[[:space:]]" "${files[@]}"; then
+  echo "error: unsafe/@[extern]/implemented_by found: telos has none (TRUSTED.md)" >&2
+  status=1
+fi
+
+# Addresses are used only in caches proven not to depend on them.
+if LC_ALL=C grep -nHE "withPtrAddr" "${files[@]}" | grep -v "^Telos/Core/PtrMemo.lean:"; then
+  echo "error: withPtrAddr outside Telos/Core/PtrMemo.lean: use its caches" >&2
+  status=1
+fi
 
 # The specification (TRUSTED.md) builds only on Logos's specification, not on the
 # Eunoia programs compiled from Cpc.eo (Cpc.Logos: the rules, the checker,

@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Nonblank, noncomment Lean LOC: TCB/spec, solver, verification proofs.
 
-TCB/spec files are listed in lean_inventory.py, including the trusted profiling
-implementation. Solver includes core, rewriting, preprocessing, checking, model
+TCB/spec files are listed in lean_inventory.py. Solver includes core, rewriting, preprocessing, checking, model
 evaluation, front end and proof output. Proofs include verification/ except its
 specification, plus standalone theorem/lemma commands in solver files. Inline
 proof terms and termination proofs stay with their definitions; TCB/spec files

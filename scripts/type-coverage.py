@@ -17,7 +17,7 @@ Usage:
 
 With `--testbed`, the benchmarks of the test bed (`scripts/testbed.py`), with
 their options; a FILE may carry options after a colon, as `f.smt2:--opt`.
-Build first: `lake build telos`.
+Build first: `scripts/build-profile.sh`.
 """
 
 import argparse
@@ -36,13 +36,15 @@ spec = importlib.util.spec_from_file_location("testbed", Path(__file__).resolve(
 testbed = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(testbed)
 
+# the profiling build
+TELOS = Path(__file__).resolve().parent.parent / ".lake/profile/.lake/build/bin/telos"
 CATEGORIES = ("types: node fallback", "types: Logos fallback")
 ENTRY = re.compile(r"^  (.*?)\s{2,}(\d+)\s+[\d.]+ms")
 
 
 def profile(f, opts, timeout):
     """The fallback entries of telos's profile of `f`: {(category, key): calls}."""
-    cmd = [str(testbed.TELOS), "--profile", "--profile-after", str(max(1, timeout - 3))] + opts.split() + [f]
+    cmd = [str(TELOS), "--profile", "--profile-after", str(max(1, timeout - 3))] + opts.split() + [f]
     env = dict(os.environ, TELOS_PROFILE_TOP="1000000")
     try:
         r = subprocess.run(cmd, capture_output=True, timeout=timeout, preexec_fn=testbed.limited, env=env)
@@ -72,8 +74,8 @@ def main():
     ap.add_argument("--jobs", type=int, default=10)
     ap.add_argument("--timeout", type=int, default=20)
     a = ap.parse_args()
-    if not testbed.TELOS.exists():
-        sys.exit("error: build telos first: lake build telos")
+    if not TELOS.exists():
+        sys.exit("error: build the profiling telos first: scripts/build-profile.sh")
     runs = []
     for x in a.files:
         f, _, opts = x.partition(":")

@@ -91,13 +91,7 @@ abbrev Cache := Node.TermMemo view
 /-- Use CPC's list semantics, validating a conjunction once before indexing it. -/
 def get (t : Term) (i : Nat) : StateM Cache
     { result : Term // result = __eo_prog_and_elim (.Numeral (Int.ofNat i)) (.pf t) } := do
-  let key := Node.termAddr t
-  let v ← match Node.TermMemo.find? (← MonadState.get) key t with
-    | some v => pure v
-    | none =>
-      let v := view t
-      modify (·.insert key ⟨t, v, rfl⟩)
-      pure ⟨v, rfl⟩
+  let v ← Node.TermMemo.memo t fun _ => return ⟨view t, rfl⟩
   return ⟨atIndex v.1 i, by rw [v.2, atIndex_eq]⟩
 
 end Telos.NativeAndElim

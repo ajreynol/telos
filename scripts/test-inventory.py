@@ -56,7 +56,8 @@ def raw := r#"a " /- literal -/ -- literal"# -- comment
 
     def test_category_boundaries(self):
         self.assertEqual(category_of("verification/TelosProofs/Core/Spec.lean"), "spec")
-        self.assertEqual(category_of("Telos/Core/Profile.lean"), "spec")
+        self.assertEqual(category_of("Telos/Core/Profile.lean"), "solver")
+        self.assertEqual(category_of("profiling/Profile.lean"), "support")
         self.assertEqual(category_of("Telos/Solver/Theory/Model.lean"), "solver")
         self.assertEqual(category_of("verification/TelosProofs/Solver/Theory/Model.lean"), "proofs")
         self.assertEqual(category_of("TelosTests/Bool.lean"), "support")

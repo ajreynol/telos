@@ -198,13 +198,13 @@ def connective : Op → Bool
   | _ => false
 
 /-- The state of `certNodes`: the nodes, their number, the products visited,
-the certificates visited, and the shared conversions for ordering. The count
+the rewrites visited, and the shared conversions for ordering. The count
 can be read without keeping an earlier version of the array alive. -/
 structure CertNodesS where
   acc : Array Node
   cnt : Nat
   seen : Std.HashSet Key
-  certs : Std.HashMap USize Bool
+  certs : Std.HashMap (Key × Key) Bool
   cvxs : NodeOrder.CvxCache
 
 /-- `s` with `t`. -/
@@ -232,23 +232,17 @@ partial def pushProducts (s : CertNodesS) : Node → CertNodesS
     if NodeOrder.isProduct t then s.push t else s
   | _ => s
 
-unsafe def certAddrImpl {n m : Node} (c : Certified n m) : USize := ptrAddrUnsafe c
-
-/-- The address of a certificate in memory: `certNodes` visits a certificate
-shared by the rewriter's cache once. -/
-@[implemented_by certAddrImpl] opaque certAddr {n m : Node} (c : Certified n m) : USize
-
 mutual
 
 /-- The nodes a certified rewrite creates, in order (as cvc5's rewriter would
 create them): the result of each step, and for a rewrite below an operator,
 the children's nodes, then the rebuilt application. They approximate cvc5's
-node ids of the nodes preprocessing creates (`Pipeline.order`). A certificate
-the rewriter shares is visited once: its nodes are numbered at its first
-occurrence (`NodeOrder.add` numbers a node once). With whether it added nodes,
-at its first visit. -/
+node ids of the nodes preprocessing creates (`Pipeline.order`). The rewriter
+shares certificates, and has one for a given rewrite: each rewrite `(n, m)` is
+visited once, its nodes numbered at its first occurrence (`NodeOrder.add`
+numbers a node once). With whether it added nodes, at its first visit. -/
 partial def certNodesS {n m : Node} (s : CertNodesS) (c : Certified n m) : CertNodesS × Bool :=
-  let k := certAddr c
+  let k : Key × Key := (⟨n⟩, ⟨m⟩)
   let ⟨acc, cnt, seen, certs, cvxs⟩ := s
   match certs[k]? with
   | some grew => (⟨acc, cnt, seen, certs, cvxs⟩, grew)

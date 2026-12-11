@@ -44,6 +44,9 @@ structure TermTyCache where
   private terms : TermMemo termTyF := {}
   private sorts : SortTyCache.Cache := {}
 
+instance : Subsingleton TermTyCache :=
+  ⟨fun ⟨a, b⟩ ⟨c, d⟩ => by rw [Subsingleton.elim a c, Subsingleton.elim b d]⟩
+
 private def withSortCache (m : StateM SortTyCache.Cache α) : StateM TermTyCache α := do
   let (value, sorts) := m.run (← get).sorts
   modify fun c => { c with sorts }
@@ -124,10 +127,9 @@ termination_by structural vs
 mutual
 
 /-- Infer the SMT type using the shared proof translation cache. -/
-partial def termTyM (t : Term) : StateM TermTyCache (TypeOf t) := do
-  let key := termAddr t
-  if let some T := TermMemo.find? (← get).terms key t then return T
-  let ty ← match h : t with
+partial def termTyM (t : Term) : StateM TermTyCache (TypeOf t) :=
+  TermMemo.memoIn (·.terms) (fun s g => { s with terms := g s.terms }) t fun _ => do
+    match h : t with
     | .UConst i T => do
       let ⟨ty, ht⟩ ← sortTyM T
       pure ⟨varType ty, by rw [h, ht, uconstType_eq]⟩
@@ -208,8 +210,6 @@ partial def termTyM (t : Term) : StateM TermTyCache (TypeOf t) := do
         pure ⟨__smtx_typeof_apply F X, by rw [h, hF, hX, termTyF_eq, termTyF_eq, termTyF_eq, typeof_apply_isUHead hf]⟩
       else pure ⟨termTyF t, rfl⟩
     | _ => pure ⟨termTyF t, rfl⟩
-  modify fun s => { s with terms := s.terms.insert key ⟨t, ty⟩ }
-  return ty
 
 /-- Type the list of operands without building the pairwise disequalities. -/
 private partial def elemTyM (xs : Term) : StateM TermTyCache (ElemTypeOf xs) := do
@@ -249,7 +249,7 @@ def TermTyCache.seed (c : TermTyCache) (n : Node) (t : Term) (h : t = n.toEo) : 
       have := smtTypeF_eq n
       simp only [smtTypeF, hf, Option.getD_some] at this
       rw [termTyF_eq, h, termTy_toEo, this]
-    { c with terms := c.terms.insert (termAddr t) ⟨t, ⟨T, hT⟩⟩ }
+    { c with terms := c.terms.insert t ⟨T, hT⟩ }
   | none => c
 
 end Telos.Node

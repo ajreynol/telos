@@ -109,6 +109,9 @@ private structure Cache where
   values : Node.TermMemo __run_evaluate := {}
   types : CheckType.Cache := {}
 
+private instance : Subsingleton Cache :=
+  ⟨fun ⟨a, b⟩ ⟨c, d⟩ => by rw [Subsingleton.elim a c, Subsingleton.elim b d]⟩
+
 private def typeOf (t : Term) : StateM Cache { T : Term // T = __eo_typeof t } :=
   fun c => let (T, types) := (CheckType.typeOfCached t).run c.types; (T, { c with types })
 
@@ -128,9 +131,8 @@ private theorem leaf_eq (t : Term) (h : ¬ isApp t) : t = __run_evaluate t := by
 
 private partial def eval (t : Term) : StateM Cache (Value t) := do
   if h : ¬ isApp t then return ⟨t, leaf_eq t h⟩
-  let key := Node.termAddr t
-  if let some v := Node.TermMemo.find? (← get).values key t then return v
-  let v : Value t ← match ht : t with
+  Node.TermMemo.memoIn (·.values) (fun c g => { c with values := g c.values }) t fun _ => do
+    match ht : t with
     | .Apply (.Apply (.UOp .bvudiv) a) b => do
       let ⟨x, hx⟩ ← eval a
       let ⟨y, hy⟩ ← eval b
@@ -216,8 +218,6 @@ private partial def eval (t : Term) : StateM Cache (Value t) := do
         rw [ht, __run_evaluate, ← hs, ← hi, ← hn]
         rfl⟩
     | _ => pure ⟨__run_evaluate t, rfl⟩
-  modify fun c => { c with values := c.values.insert key ⟨t, v⟩ }
-  return v
 
 /-- Evaluate a CPC term, reusing results of the native cases on the same subterm. -/
 def run (t : Term) : Value t := (eval t).run' {}

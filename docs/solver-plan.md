@@ -17,7 +17,7 @@ repository**. The solver is written in Lean 4 and depends on Logos
 Build an SMT solver with three properties:
 
 1. **Memory safety.** It is written in Lean 4, with no `unsafe`, `@[extern]` or
-   `implemented_by` in the solver except where listed and justified in
+   `implemented_by` in the solver; what Lean's own add is in
    `TRUSTED.md` (see §6).
 2. **Static soundness.** There is a Lean theorem, checked when the solver is
    compiled, saying that an `unsat` answer means the input is unsatisfiable and a

@@ -36,10 +36,9 @@ private abbrev FreeResult (xs bvs t : Term) := { r : Term // r = freeCheck xs bv
 private instance (xs bvs t : Term) : Inhabited (FreeResult xs bvs t) := ⟨⟨_, rfl⟩⟩
 
 private partial def freeCheckM (xs bvs : Term) (hx : xs ≠ .Stuck) (hb : bvs ≠ .Stuck)
-    (t : Term) : StateM (Node.TermMemo (freeCheck xs bvs)) (FreeResult xs bvs t) := do
-  let key := Node.termAddr t
-  if let some result := Node.TermMemo.find? (← get) key t then return result
-  let result ← match ht : t with
+    (t : Term) : StateM (Node.TermMemo (freeCheck xs bvs)) (FreeResult xs bvs t) :=
+  Node.TermMemo.memo t fun _ => do
+    match ht : t with
     | .Apply f a =>
       match hf : f with
       | .Apply q (.Apply (.Apply .__eo_List_cons x) ys) =>
@@ -69,8 +68,6 @@ private partial def freeCheckM (xs bvs : Term) (hx : xs ≠ .Stuck) (hb : bvs �
             pure ⟨.Stuck, by rw [hStep, ← hu]; simp [__eo_ite, native_teq, native_ite, hTrue, hFalse]⟩
         else pure ⟨freeCheck xs bvs t, rfl⟩
     | _ => pure ⟨freeCheck xs bvs t, rfl⟩
-  modify (·.insert key ⟨t, result⟩)
-  return result
 
 private def freeCheckCached (xs bvs t : Term) : { r : Term // r = freeCheck xs bvs t } :=
   if hx : xs = .Stuck then ⟨.Stuck, by subst xs; cases t <;> rfl⟩

@@ -2823,18 +2823,16 @@ decreasing_by
 
 private abbrev EoOf (n : Node) := { t : Term // t = n.toEo }
 private abbrev EoListOf (ns : List Node) := { ts : List Term // ts = ns.map Node.toEo }
-/-- Keyed by `Node.addr`, the node kept: a structural key compares copies as trees. -/
-private abbrev EoM := StateM (Std.HashMap USize ((n : Node) × EoOf n))
+private abbrev EoM := StateM (PtrMemo Node.toEo)
 
 private instance (n : Node) : Inhabited (EoOf n) := ⟨⟨n.toEo, rfl⟩⟩
 private instance (ns : List Node) : Inhabited (EoListOf ns) := ⟨⟨ns.map Node.toEo, rfl⟩⟩
 
 mutual
 
-private partial def toEoM (n : Node) : EoM (EoOf n) := do
-  if let some ⟨n', t⟩ := (← get).get? n.addr then
-    if h : n' = n then return h ▸ t
-  let t ← match h : n with
+private partial def toEoM (n : Node) : EoM (EoOf n) :=
+  PtrMemo.memo id (fun m g => g m) n (Node.same n) fun _ => do
+    match h : n with
     | .skolem id cs => do
       let ⟨xs, hx⟩ ← toEoListM cs.toList
       pure ⟨id.toEo xs, by simp [h, hx, Node.toEo]⟩
@@ -2855,8 +2853,6 @@ private partial def toEoM (n : Node) : EoM (EoOf n) := do
       let ⟨xs, hx⟩ ← toEoListM cs.toList
       pure ⟨op.eoShape.toEo xs, by rw [h, Node.toEo_app, hx]⟩
     | _ => pure ⟨n.toEoF, toEoF_eq n⟩
-  modify (·.insert n.addr ⟨n, t⟩)
-  return t
 
 private partial def toEoListM : (ns : List Node) → EoM (EoListOf ns)
   | [] => pure ⟨[], rfl⟩
