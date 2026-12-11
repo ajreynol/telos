@@ -17,9 +17,10 @@ the fact, from the solver's proofs of its constraints, which are cvc5's
   `A` with a coefficient `q`. A literal bounds the difference `d = a - b` of
   its sides (`linParts`): `d ≥ 0`, `d > 0`, or `d = 0`. The coefficients of
   the bounds are nonnegative, so that the sum `S` of the terms `q · d` is
-  `≥ 0`, or `> 0` if a strict bound has a positive coefficient. The rewriter,
-  which is proved correct, must rewrite that comparison of `S` with `0` to
-  `false`: its polynomial normal form makes `S` a constant.
+  `≥ 0`, or `> 0` if a strict bound has a positive coefficient. But the
+  polynomial normal form of `S`, a certified rewrite, must be a constant that is
+  not (`sumRefuted`), or the rewriter, which is proved correct, must rewrite
+  that comparison of `S` with `0` to `false`.
 - `split l lt gt`: `l` is a disequality `(not (= a b))` of `A` (of reals or of
   integers), so `a < b` or `a > b`: `lt` refutes `A` with `(< a b)`, and `gt` refutes it with `(> a b)`.
 - `cut l pos neg`: `l` is true or false, so `pos` refutes `A` with `l`, and
@@ -122,18 +123,31 @@ def farkasEntry (A : Array Node) (e : Node × Rat) : Option (Node × Bool) :=
     else none
   | none => none
 
+/-- The sum of the terms, `S = (+ 0 t₁ … tₙ)`. -/
+def farkasSum (ts : Array (Node × Bool)) : Node := Node.mkNode .ADD (#[ratNode 0] ++ ts.map (·.1))
+
 /-- The comparison of the sum of the terms with `0`: `(> S 0)` if a bound is
 strict, `(>= S 0)` otherwise, for `S = (+ 0 t₁ … tₙ)`. -/
 def farkasAtom (ts : Array (Node × Bool)) : Node :=
-  let S := Node.mkNode .ADD (#[ratNode 0] ++ ts.map (·.1))
-  Node.mkNode (if ts.any (·.2) then .GT else .GEQ) #[S, ratNode 0]
+  Node.mkNode (if ts.any (·.2) then .GT else .GEQ) #[farkasSum ts, ratNode 0]
 
-/-- A Farkas combination of literals of `A` checks: its comparison is well
-typed and rewrites to `false`. -/
+/-- The polynomial normal form of the sum `S` is a constant that is not `≥ 0`
+(not `> 0`, if `strict`). It is computed for `S` at once, where the rewriter
+normalizes each of its subterms in turn. -/
+def sumRefuted (S : Node) (strict : Bool) : Bool :=
+  match Telos.Arith.normalizeTerm S with
+  | some ⟨.const (.rational k), _⟩ =>
+    decide S.WellTyped && (if strict then decide (k ≤ 0) else decide (k < 0))
+  | _ => false
+
+/-- A Farkas combination of literals of `A` checks: its sum is a constant that
+contradicts its bound, or its comparison is well typed and rewrites to `false`
+(the rewriter knows more, of terms that are not rewritten yet). -/
 def checkFarkas (A : Array Node) (cs : Array (Node × Rat)) : Bool :=
   match cs.mapM (farkasEntry A) with
   | some ts =>
-    !ts.isEmpty && (let F := farkasAtom ts; decide F.WellTyped && Telos.rewrite F == Node.mkFalse)
+    !ts.isEmpty && (sumRefuted (farkasSum ts) (ts.any (·.2)) ||
+      (let F := farkasAtom ts; decide F.WellTyped && Telos.rewrite F == Node.mkFalse))
   | none => false
 
 /-- A refutation of a set of linear-arithmetic literals. -/

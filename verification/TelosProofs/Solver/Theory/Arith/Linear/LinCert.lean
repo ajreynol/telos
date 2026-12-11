@@ -8,9 +8,10 @@ import Telos.Solver.Theory.Arith.Linear.LinCert
 (`checkFarkas`) refutes its literals. In a well-formed model where they are
 true, each literal bounds the real difference of its sides (`linParts_sem`),
 so each term `q · d` of the sum is `≥ 0`, or `> 0` for a strict bound with a
-positive coefficient (`entry_sem`); so the sum is (`plusChain_sem`), and the
-comparison of the sum with `0` is true. But the rewriter, which is correct
-(`rewrite_correct_of_logos`), rewrites it to `false`.
+positive coefficient (`entry_sem`); so the sum is (`eval_plusChain`), and the
+comparison of the sum with `0` is true. But the sum rewrites to a constant that
+is not (`sumRefuted_sound`), by a certified rewrite, or the rewriter, which is
+correct (`rewrite_correct_of_logos`), rewrites the comparison to `false`.
 
 A disequality `(not (= a b))` of reals that is true makes `(< a b)` or
 `(> a b)` true (`split_sem`). The soundness of the whole certificate, with its
@@ -449,14 +450,42 @@ theorem entry_sem {N : SmtModel} (hN : model_wf N) {A : Array Node} (hA : ∀ a 
     · simp at h
   · simp at h
 
+omit [LogosFacts] in
+theorem valueRel_real {a b : ℝ} (h : SmtValueRel (SmtValue.Real a) (SmtValue.Real b)) : a = b := by
+  unfold SmtValueRel __smtx_model_eval_eq at h
+  simp only [SmtValue.Real.injEq, native_veq] at h
+  simpa using h
+
+/-- A sum that `sumRefuted` accepts has a negative value, or one that is not
+positive, if `strict`. -/
+theorem sumRefuted_sound {S : Node} {strict : Bool} (h : sumRefuted S strict = true) {N : SmtModel}
+    (hN : model_wf N) {v : ℝ} (hv : RVal N S v) : v ≤ 0 ∧ (strict = false → v < 0) := by
+  unfold sumRefuted at h
+  split at h
+  · rename_i k cert _
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+    obtain ⟨hwt, hk⟩ := h
+    have hrel := ((Node.equiv_iff _ _).1 (cert.equiv hwt)).2.2 N hN
+    have hc : __smtx_model_eval N (Node.const (.rational k)).toSmt = SmtValue.Real (k : ℝ) := eval_ratNode N k
+    rw [hv, hc] at hrel
+    have hvk : v = (k : ℝ) := valueRel_real hrel
+    subst hvk
+    cases strict
+    · have : k < 0 := by simpa using hk
+      have : (k : ℝ) < 0 := by exact_mod_cast this
+      exact ⟨le_of_lt this, fun _ => this⟩
+    · have : k ≤ 0 := by simpa using hk
+      exact ⟨by exact_mod_cast this, by simp⟩
+  · simp at h
+
 /-- **A Farkas combination that checks refutes its literals.** -/
 theorem checkFarkas_sound {A : Array Node} {cs : Array (Node × Rat)} (h : checkFarkas A cs = true)
     (N : SmtModel) (hN : model_wf N) (hA : ∀ a ∈ A.toList, TrueIn N a.toEo) : False := by
   unfold checkFarkas at h
   split at h
   · rename_i ts hts
-    simp only [Bool.and_eq_true, Bool.not_eq_true', Array.isEmpty_iff, beq_iff_eq] at h
-    obtain ⟨hne, hwt, hrw⟩ := h
+    simp only [Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true', Array.isEmpty_iff, beq_iff_eq] at h
+    obtain ⟨hne, h⟩ := h
     -- the entries
     rw [Array.mapM_eq_mapM_toList] at hts
     obtain ⟨tl, htl, rfl⟩ := Option.map_eq_some_iff.1 (by simpa using hts)
@@ -488,6 +517,21 @@ theorem checkFarkas_sound {A : Array Node} {cs : Array (Node × Rat)} (h : check
       exact hsv
     have hz : RVal N (ratNode 0) 0 := by simpa using eval_ratNode N 0
     have hS' : RVal N (Node.app (.kind .ADD) xs) sv := hS
+    have hpos : tl.toArray.any (·.2) = true → 0 < sv := by
+      intro hany
+      have hany' : tl.any (·.2) = true := by simpa using hany
+      obtain ⟨p, hp, hp2⟩ := List.any_eq_true.1 hany'
+      obtain ⟨v, hv, -, hpos⟩ := hent p hp
+      have hpx : p.1 ∈ xs.toList := by
+        simp only [xs, Array.toList_append, Array.toList_map, List.mem_append, List.mem_map]
+        exact Or.inr ⟨p, by simpa using hp, rfl⟩
+      exact hspos ⟨p.1, hpx, v, hv, hpos hp2⟩
+    rcases h with hsum | ⟨hwt, hrw⟩
+    · -- the sum is a constant that contradicts its bound
+      obtain ⟨hle, hlt⟩ := sumRefuted_sound hsum hN (S := farkasSum tl.toArray) hS
+      cases hany : tl.toArray.any (·.2) with
+      | true => exact absurd (hpos hany) (not_lt.2 hle)
+      | false => exact absurd hs0 (not_le.2 (hlt hany))
     -- the comparison is true
     have hF : __smtx_model_eval N (farkasAtom tl.toArray).toSmt = SmtValue.Boolean true := by
       rw [show farkasAtom tl.toArray = Node.mkNode (if tl.toArray.any (·.2) then .GT else .GEQ)
@@ -495,13 +539,7 @@ theorem checkFarkas_sound {A : Array Node} {cs : Array (Node × Rat)} (h : check
       unfold Node.mkNode
       split
       · rename_i hany
-        have hany' : tl.any (·.2) = true := by simpa using hany
-        obtain ⟨p, hp, hp2⟩ := List.any_eq_true.1 hany'
-        obtain ⟨v, hv, -, hpos⟩ := hent p hp
-        have hpx : p.1 ∈ xs.toList := by
-          simp only [xs, Array.toList_append, Array.toList_map, List.mem_append, List.mem_map]
-          exact Or.inr ⟨p, by simpa using hp, rfl⟩
-        have := hspos ⟨p.1, hpx, v, hv, hpos hp2⟩
+        have := hpos hany
         rw [eval_gt (ds := #[Node.app (.kind .ADD) xs, ratNode 0]) rfl hS' hz]
         simpa using this
       · rw [eval_geq (ds := #[Node.app (.kind .ADD) xs, ratNode 0]) rfl hS' hz]

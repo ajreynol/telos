@@ -5,7 +5,7 @@ December 11, 2026, at commit `d8de6bb`.
 Recommended order:
 
 1. ~~Node numbering in preprocessing~~ (done)
-2. The small arithmetic refutation step
+2. ~~The small arithmetic refutation step~~ (done)
 3. E-matching
 4. Simplex row updates
 5. One rewrite cache for all preprocessing passes
@@ -70,26 +70,31 @@ files takes the same time as before, with the same preprocessed assertions.
 **Left:** `--post-asserts` does not finish in 140 s on `live` files of this family, even
 the smallest (`InsertionSort_live_blmc000`), before or after this change.
 
-## 2. The small arithmetic refutation step
+## 2. The small arithmetic refutation step (done, `tdf.locals` not measured)
 
-**File:** `QF_LIRA/LCTES/tdf.locals.smt2`, cvc5 2.0 s, telos 18.9 s.
+**File:** `QF_LIRA/LCTES/tdf.locals.smt2`, cvc5 2.0 s, telos 18.9 s. It was not
+on the machine where this was done, so `QF_LIA/CIRC/multiplier` was used, which
+spent 45 of 60 samples in `checkFarkas`. **Next:** time `tdf.locals` again.
 
-**Cause:** 18 of 40 samples are in `smallRefute`
-(`Telos/Solver/Theory/Arith/Linear/Cert.lean:64`), which looks for two literals
-that contradict each other. 17 of them are in the call to `rewrite` in
-`checkFarkas` (`Telos/Solver/Theory/Arith/Linear/LinCert.lean:133`). It builds
-the combined inequality and rewrites it to `false`, with an empty cache, for
-each candidate.
+`checkFarkas` rewrote each combination with the whole rewriter, which normalizes
+every subterm in turn, once to find the certificate and once to check it. Now it
+first computes the normal form of the sum at once (`sumRefuted`, a certified
+rewrite), and uses the rewriter only if that is not a contradiction. Also,
+`Arith.normalizeTerm` computed each normal form twice, in all rewriting.
 
-**Ideas:**
-- First check on the polynomials, which `pairFarkas` has already computed,
-  whether the combination is a contradiction. Rewrite only the one that is.
-- Compute each literal's polynomial once, not once per pair.
-- Keep a rewrite cache between calls. This may help less, because each
-  combination is a new term and only its subterms would be found.
+| File | Before | After |
+|---|---|---|
+| `QF_LIA/CIRC/multiplier/MULTIPLIER_6.msat` | 23.3 s | 6.0 s |
+| `QF_LIA/CIRC/multiplier/MULTIPLIER_5.msat` | 5.1 s | 1.3 s |
+| `QF_NIA/LCTES/digital-stopwatch.locals` | 3.8 s | 2.0 s |
+| `QF_IDL/queens_bench/super_queen/super_queen22-1` | 5.1 s | 3.6 s |
 
-**Check:** `checkFarkas` is part of a verified check, so the `verification/`
-build must still pass.
+Of 80 sampled arithmetic files, the 52 that both solve in 20 s take 39.7 s, from
+51.1 s, and one more is solved.
+
+**Tried and dropped:** rejecting pairs by their polynomials before
+`checkFarkas`. On the 80 files, 265,333 of the pairs tried were contradictions
+and only 2,796 failed in the check, so there is almost nothing to reject.
 
 ## 3. E-matching
 

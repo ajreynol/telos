@@ -52,7 +52,8 @@ def normalizeTerm (n : Node) (o : NodeOrder := {}) : Option (Rw n) :=
   if m == n then none
   else if h : Profile.time "static: side conditions" (fun _ => "arith_poly_norm")
       (fun _ => decide (ArithNormOk n p m)) = true then
-    some ⟨m, .static (.arithNorm o) ⟨rfl, of_decide_eq_true h⟩ (.refl m)⟩
+    -- (`k` is given: otherwise it is `arithNorm n o`, computed again)
+    some ⟨m, .static (k := m) (.arithNorm o) ⟨rfl, of_decide_eq_true h⟩ (.refl m)⟩
   else checkBy .arith_poly_norm n m
 
 /-- `(to_real c)` for a constant `c`: the real constant, by `evaluate`. -/
