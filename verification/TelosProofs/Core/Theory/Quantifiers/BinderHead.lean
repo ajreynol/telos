@@ -168,4 +168,12 @@ theorem not_binderHead {k : Kind} (hk : k = .FORALL ∨ k = .EXISTS) {n : Node}
   have := (nodeHead hk n).2 x y he
   simp [h] at this
 
+theorem binderEo {k : Kind} (hk : k = .FORALL ∨ k = .EXISTS)
+    (vs : Array Node) (body : Node) (rest : List Node) (hlen : rest.length ≤ 1) :
+    (Node.app (.kind k) ⟨Node.app (.kind .BOUND_VAR_LIST) vs :: body :: rest⟩).toEo =
+      eoApp2 (binderOp k) (eoList (vs.toList.map Node.toEo)) body.toEo := by
+  rcases rest with _ | ⟨pat, _ | ⟨other, rest⟩⟩
+  all_goals rcases hk with rfl | rfl <;>
+    simp_all [binderOp, toEo_app, Op.eoShape, Kind.eoShape, AppShape.toEo]
+
 end Telos.QuantRewrite

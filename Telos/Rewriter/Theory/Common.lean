@@ -58,6 +58,7 @@ def checkBy (r : CRule) (n m : Node) : Option (Rw n) :=
   | .quant_var_reordering => byQuantRewrite .varReordering n m
   | .quant_miniscope_and => byQuantRewrite .miniscopeAnd n m
   | .quant_merge_prenex => byQuantRewrite .mergePrenex n m
+  | .quant_unused_vars => byQuantRewrite .unusedVars n m
   | r => byChecker r n m
 
 /-- `(distinct x₁ … xₙ)` to its disequalities (`blastDistinct`), by

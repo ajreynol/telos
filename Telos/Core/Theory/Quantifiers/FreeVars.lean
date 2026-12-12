@@ -1,0 +1,190 @@
+import Telos.Core.Node.NodeEq
+import Telos.Core.Node.SmtTypeFast
+import Telos.Core.Node.TermHash
+
+/-!
+# Checking for absent bound variables
+
+Visit each node once in its binding context. Variables are identified by name
+and their cached CPC sort. A quantifier skolem's source must also be closed,
+so the scan checks its source in a fresh scope.
+-/
+
+open Eo Smtm
+
+namespace Telos.QuantFreeVars
+
+open Node
+
+structure BinderKey where
+  name : String
+  sort : Term
+  deriving DecidableEq
+
+instance : BEq BinderKey := ⟨fun a b => decide (a = b)⟩
+instance : LawfulBEq BinderKey where
+  eq_of_beq := of_decide_eq_true
+  rfl := decide_eq_true rfl
+instance : Hashable BinderKey := ⟨fun k => mixHash (hash k.name) (Node.termHash k.sort)⟩
+instance : LawfulHashable BinderKey where
+  hash_eq {_ _} h := congrArg (Hashable.hash : BinderKey → UInt64) (eq_of_beq h)
+
+def isBoundVar : Node → Bool
+  | .boundVar .. => true
+  | _ => false
+
+def binderKey : Node → BinderKey
+  | .boundVar x T => ⟨x, T.eo⟩
+  | _ => ⟨"", .Stuck⟩
+
+inductive Scope where
+  | excluding (vars : Std.HashSet BinderKey)
+  | bound (vars : Std.HashSet BinderKey)
+
+def Scope.accepts : Scope → BinderKey → Bool
+  | .excluding vs, v => !vs.contains v
+  | .bound vs, v => vs.contains v
+
+def Scope.bind : Scope → List Node → Scope
+  | s@(.excluding _), _ => s
+  | .bound vs, bs => .bound (vs ∪ Std.HashSet.ofList (bs.map binderKey))
+
+/-- Types for which the right-associated operator has a nil. -/
+def hasTypedNil : UserOp → SmtType → Bool
+  | .plus, .Int | .plus, .Real | .mult, .Int | .mult, .Real => true
+  | .str_concat, .Seq _ => true
+  | .concat, .BitVec _ | .bvand, .BitVec _ | .bvor, .BitVec _ | .bvxor, .BitVec _
+  | .bvadd, .BitVec _ | .bvmul, .BitVec _ => true
+  | _, _ => false
+
+/-- Local checks for applications with fixed heads. -/
+def shapeOk (cs : Array Node) : AppShape → Bool
+  | .spine _ a => a.accepts cs.size
+  | .rightAssocNil _ (.const _) => 2 ≤ cs.size
+  | .rightAssocNil op .typed => 2 ≤ cs.size && hasTypedNil op (cs[0]?.map smtTypeF |>.getD .None)
+  | .typedList _ => 2 ≤ cs.size && (TypeNode.ofSmt (cs[0]?.map smtTypeF |>.getD .None)).isSome
+  | _ => false
+
+def constOk : Const → Bool
+  | .dtCons (.datatype ..) _ | .dtSel (.datatype ..) _ _ => true
+  | .dtCons .. | .dtSel .. => false
+  | _ => true
+
+def binderOk : List Node → Bool
+  | .app (.kind .BOUND_VAR_LIST) vs :: _ :: rest => rest.length ≤ 1 && vs.toList.all isBoundVar
+  | _ => false
+
+def nodeOpOk (op : Kind) (f : Node) (size : Nat) : Bool :=
+  match op with
+  | .APPLY_UF =>
+    match f with
+    | .var .. | .boundVar .. => 1 ≤ size
+    | _ => size == 1
+  | .APPLY_CONSTRUCTOR => true
+  | .APPLY_SELECTOR | .APPLY_TESTER => size == 1
+  | .APPLY_UPDATER => size == 2
+  | _ => false
+
+def appChildren (op : Op) (cs : Array Node) :
+    List {c : Node // sizeOf c < sizeOf (Node.app op cs)} :=
+  cs.attach.toList.map fun ⟨c, h⟩ => ⟨c, by
+    have := Array.sizeOf_lt_of_mem h
+    simp [Node.app.sizeOf_spec]
+    omega⟩
+
+def skolemChildren (id : SkolemId) (cs : Array Node) :
+    List {c : Node // sizeOf c < sizeOf (Node.skolem id cs)} :=
+  cs.attach.toList.map fun ⟨c, h⟩ => ⟨c, by
+    have := Array.sizeOf_lt_of_mem h
+    simp [Node.skolem.sizeOf_spec]
+    omega⟩
+
+/-- The nodes to inspect, and `none` for a form the scan does not support. -/
+def children (scope : Scope) : (n : Node) → Option (List {c : Node // sizeOf c < sizeOf n})
+  | .const c => if constOk c then some [] else none
+  | .var .. => some []
+  | v@(.boundVar ..) => if scope.accepts (binderKey v) then some [] else none
+  | .skolem id cs =>
+    if id == .QUANTIFIERS_SKOLEMIZE then
+      if cs.size == 2 then some ((skolemChildren id cs).take 1) else none
+    else if shapeOk cs id.eoShape then some (skolemChildren id cs)
+    else none
+  | .app (.kind k) cs =>
+    let args := appChildren (.kind k) cs
+    if k == .FORALL || k == .EXISTS then
+      if binderOk cs.toList then some ((args.drop 1).take 1) else none
+    else if shapeOk cs k.eoShape then some args else none
+  | .app (.indexed k is) cs =>
+    if shapeOk cs (indexedEoShape k is.toList) then some (appChildren (.indexed k is) cs)
+    else none
+  | .app (.node k f) cs =>
+    if nodeOpOk k f cs.size then
+      some (⟨f, by simp [Node.app.sizeOf_spec, Op.node.sizeOf_spec]; omega⟩ :: appChildren (.node k f) cs)
+    else none
+
+def childScope? (scope : Scope) : Node → Option Scope
+  | .skolem id _ => if id == .QUANTIFIERS_SKOLEMIZE then some (.bound {}) else none
+  | .app (.kind k) cs => match scope, cs.toList with
+    | .bound _, .app (.kind .BOUND_VAR_LIST) bs :: _ =>
+      if k == .FORALL || k == .EXISTS then some (scope.bind bs.toList) else none
+    | _, _ => none
+  | _ => none
+
+def scan (scope : Scope) (n : Node) : Bool :=
+  match children scope n with
+  | none => false
+  | some cs => cs.all (fun c => scan ((childScope? scope n).getD scope) c.1)
+termination_by sizeOf n
+decreasing_by exact c.2
+
+private abbrev Cache (scope : Scope) := PtrMemo (scan scope)
+
+private instance (scope : Scope) (n : Node) : Inhabited {b // b = scan scope n} :=
+  ⟨⟨_, rfl⟩⟩
+
+private abbrev AllResult (scope : Scope) {n : Node}
+    (args : List {c : Node // sizeOf c < sizeOf n}) :=
+  {b // b = args.all (fun c => scan scope c.1)}
+
+private instance (scope : Scope) (n : Node) (args : List {c : Node // sizeOf c < sizeOf n}) :
+    Inhabited (AllResult scope args) := ⟨⟨_, rfl⟩⟩
+
+private partial def scanM (scope : Scope) (n : Node) :
+    StateM (Cache scope) {b // b = scan scope n} :=
+  PtrMemo.memo id (fun c f => f c) n (Node.same n) fun _ => do
+    match h : children scope n with
+    | none => pure ⟨false, by rw [scan, h]⟩
+    | some cs =>
+      let next := (childScope? scope n).getD scope
+      let visit (c : Node) : StateM (Cache scope) {b // b = scan next c} :=
+        match ht : childScope? scope n with
+        | none => do
+          let ⟨b, hb⟩ ← scanM scope c
+          pure ⟨b, by simp [next, ht, hb]⟩
+        | some s =>
+          let ⟨b, hb⟩ := (scanM s c).run' {}
+          pure ⟨b, by simp [next, ht, hb]⟩
+      let rec all : (args : List {c : Node // sizeOf c < sizeOf n}) →
+          StateM (Cache scope) (AllResult next args)
+        | [] => pure ⟨true, rfl⟩
+        | c :: args => do
+          let ⟨ok, hc⟩ ← visit c.1
+          if h : ok = true then
+            let ⟨r, hr⟩ ← all args
+            pure ⟨r, by rw [List.all_cons, ← hc, h, hr]; rfl⟩
+          else
+            pure ⟨false, by rw [List.all_cons, ← hc, Bool.eq_false_iff.mpr h]; rfl⟩
+      let ⟨r, hr⟩ ← all cs
+      pure ⟨r, by rw [scan, h, hr]⟩
+
+private def scanCached (scope : Scope) (n : Node) : Bool :=
+  ((scanM scope n).run' {}).1
+
+@[csimp] private theorem scan_csimp : @scan = @scanCached :=
+  funext fun scope => funext fun n => ((scanM scope n).run' {}).2.symm
+
+/-- Whether Logos's occurrence check will find none of these variables. -/
+def check (removed : Std.HashSet BinderKey) (n : Node) : Bool :=
+  scan (.excluding removed) n
+
+end Telos.QuantFreeVars

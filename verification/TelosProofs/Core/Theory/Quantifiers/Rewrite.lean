@@ -1,6 +1,7 @@
 import Telos.Core.Theory.Quantifiers.Rewrite
-import TelosProofs.Core.Theory.Booleans.AciNorm
+import TelosProofs.Core.Theory.Quantifiers.BinderList
 import TelosProofs.Core.Theory.Quantifiers.BinderHead
+import TelosProofs.Core.Theory.Quantifiers.UnusedVars
 
 /-! Logos accepts the native quantifier rewrites. -/
 
@@ -8,7 +9,7 @@ open Eo Smtm SmtEval
 
 namespace Telos.QuantRewrite
 
-open Node AciProof
+open Node AciProof QuantBinderProof
 
 private theorem count_getD (vs : List Node) (v : Node) :
     (counts vs).getD ⟨v⟩ 0 = vs.count v := by
@@ -31,57 +32,6 @@ private theorem perm_of_sameBinders {xs ys : List Node} (h : sameBinders xs ys =
   by_cases hy : v ∈ ys
   · exact h.2 v hy
   rw [List.count_eq_zero_of_not_mem hx, List.count_eq_zero_of_not_mem hy]
-
-private theorem requires_self {a : Term} (ha : a ≠ .Stuck) (b : Term) :
-    __eo_requires a a b = b := by
-  simp [__eo_requires, native_ite, native_teq, native_not, ha]
-
-private theorem eo_eq_self {a : Term} (ha : a ≠ .Stuck) :
-    __eo_eq a a = .Boolean true := by rw [eo_eq ha ha, decide_eq_true rfl]
-
-private theorem listNil (xs : List Term) :
-    __eo_get_nil_rec .__eo_List_cons (eoList xs) = .__eo_List_nil := by
-  induction xs with
-  | nil => rfl
-  | cons x xs ih =>
-    change __eo_requires .__eo_List_cons .__eo_List_cons
-      (__eo_get_nil_rec .__eo_List_cons (eoList xs)) = _
-    rw [requires_self (by simp), ih]
-
-private theorem isList (xs : List Term) :
-    __eo_is_list .__eo_List_cons (eoList xs) = .Boolean true := by
-  have h : __eo_is_list .__eo_List_cons (eoList xs) =
-      __eo_is_ok (__eo_get_nil_rec .__eo_List_cons (eoList xs)) := by
-    unfold __eo_is_list
-    split <;> simp_all [eoList_ne]
-  rw [h, listNil]
-  rfl
-
-private theorem listElements (xs : List Term) : __eo_get_elements_rec (eoList xs) = eoList xs := by
-  induction xs with
-  | nil => rfl
-  | cons x xs ih =>
-    change __eo_mk_apply (.Apply .__eo_List_cons x) (__eo_get_elements_rec (eoList xs)) = _
-    rw [ih, mk_apply (by simp) (eoList_ne xs)]
-    rfl
-
-private theorem listMeq {xs ys : List Term} (h : xs.Perm ys) (hx : ∀ x ∈ xs, x ≠ .Stuck) :
-    __eo_list_meq .__eo_List_cons (eoList xs) (eoList ys) = .Boolean true := by
-  have hy : ∀ y ∈ ys, y ≠ .Stuck := fun y hm => hx y (h.mem_iff.mpr hm)
-  rw [__eo_list_meq, isList, isList, requires_true, requires_true, listElements, listElements,
-    listNil, listNil, eo_eq_self (by simp), minclude ys xs hx h.symm.subperm,
-    minclude xs ys hy h.subperm]
-  rfl
-
-private theorem concatBinders (xs ys : List Term) :
-    __eo_list_concat .__eo_List_cons (eoList xs) (eoList ys) = eoList (xs ++ ys) := by
-  rw [__eo_list_concat, listNil, listNil, eo_eq_self (by simp), requires_true]
-  induction xs with
-  | nil => exact __eo_list_concat_rec.eq_4 _ _ (by simp [eoList]) (by simp [eoList]) (eoList_ne _)
-  | cons x xs ih =>
-    rw [eoList, __eo_list_concat_rec.eq_3 _ _ _ _ (eoList_ne _), ih,
-      mk_apply (by simp) (eoList_ne _)]
-    rfl
 
 private theorem forallEo (vs : Array Node) (body : Node) :
     (forallNode vs body).toEo = eoApp2 .forall (eoList (vs.toList.map Node.toEo)) body.toEo := by
@@ -163,14 +113,6 @@ private theorem miniscopeAnd_step {n m : Node} (h : miniscopeAndOk n m = true) :
     simp only [Array.toList_map, List.map_map, Function.comp_def, forallEo]
     exact requires_self (by cases cs.toList <;> simp [eoRightAssocNil, eoApp2]) _
   next => cases h
-
-private theorem binderEo {k : Kind} (hk : k = .FORALL ∨ k = .EXISTS)
-    (vs : Array Node) (body : Node) (rest : List Node) (hlen : rest.length ≤ 1) :
-    (Node.app (.kind k) ⟨Node.app (.kind .BOUND_VAR_LIST) vs :: body :: rest⟩).toEo =
-      eoApp2 (binderOp k) (eoList (vs.toList.map Node.toEo)) body.toEo := by
-  rcases rest with _ | ⟨pat, _ | ⟨other, rest⟩⟩
-  all_goals rcases hk with rfl | rfl <;>
-    simp_all [binderOp, toEo_app, Op.eoShape, Kind.eoShape, AppShape.toEo]
 
 private theorem mergeStop {k : Kind} (hk : k = .FORALL ∨ k = .EXISTS)
     {n : Node} (hhead : hasBinderHead k n = false) (hnt : n.smtTypeF = .Bool) (xs : List Term) :
@@ -294,5 +236,6 @@ theorem provesEq [LogosFacts] {r : Rule} {n m : Node} (h : Ok r n m) : ProvesEq 
     exact Template.provesEq_one_symm
       (cmdTranslationOk_of_args ⟨by rw [eoHasSmtTranslation, ht'']; simp, trivial⟩)
       (mergePrenex_step hs) ht''
+  · exact Template.provesEq_one (cmdTranslationOk_of_args harg) (unusedVars_step hs) ht'
 
 end Telos.QuantRewrite
