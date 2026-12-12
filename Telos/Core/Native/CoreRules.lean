@@ -13,12 +13,6 @@ set_option maxHeartbeats 1000000
 
 namespace Telos.NativeStrings
 
-@[scoped simp] theorem __arith_mk_zero_same (a0 : Term) :
-    __arith_mk_zero a0 = Eo.__arith_mk_zero a0 := by
-  rw [__arith_mk_zero.eq_def, Eo.__arith_mk_zero.eq_def]
-  (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
-  first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
-
 @[scoped simp] theorem __arith_rel_sum_same (a0 : Term) (a1 : Term) (a2 : Term) (a3 : Term) :
     __arith_rel_sum a0 a1 a2 a3 = Eo.__arith_rel_sum a0 a1 a2 a3 := by
   rw [__arith_rel_sum.eq_def, Eo.__arith_rel_sum.eq_def]
@@ -67,12 +61,6 @@ namespace Telos.NativeStrings
   (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
   first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
 
-@[scoped simp] theorem __eo_dd_lookup_same (s : native_String) (a0 : DatatypeDecl) :
-    __eo_dd_lookup s a0 = Eo.__eo_dd_lookup s a0 := by
-  fun_induction Eo.__eo_dd_lookup s a0 <;> rw [__eo_dd_lookup.eq_def] <;>
-  (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
-  first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
-
 @[scoped simp] theorem __eo_dt_constructors_main_same (a0 : Term) :
     __eo_dt_constructors_main a0 = Eo.__eo_dt_constructors_main a0 := by
   rw [__eo_dt_constructors_main.eq_def, Eo.__eo_dt_constructors_main.eq_def] <;>
@@ -88,42 +76,6 @@ namespace Telos.NativeStrings
 @[scoped simp] theorem __dt_get_constructors_same (a0 : Term) :
     __dt_get_constructors a0 = Eo.__dt_get_constructors a0 := by
   fun_induction Eo.__dt_get_constructors a0 <;> rw [__dt_get_constructors.eq_def] <;>
-  (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
-  first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
-
-@[scoped simp] theorem __eo_datatype_cons_selectors_rec_same (s : native_String) (dd : DatatypeDecl) (n : native_Nat) (a0 : Datatype) (a1 : native_Nat) (a2 : native_Nat) :
-    __eo_datatype_cons_selectors_rec s dd n a0 a1 a2 = Eo.__eo_datatype_cons_selectors_rec s dd n a0 a1 a2 := by
-  fun_induction Eo.__eo_datatype_cons_selectors_rec s dd n a0 a1 a2 <;> rw [__eo_datatype_cons_selectors_rec.eq_def] <;>
-  (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
-  first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
-
-@[scoped simp] theorem __eo_dtc_resolve_same (a0 : DatatypeCons) (a1 : DatatypeDecl) :
-    __eo_dtc_resolve a0 a1 = Eo.__eo_dtc_resolve a0 a1 := by
-  fun_induction Eo.__eo_dtc_resolve a0 a1 <;> rw [__eo_dtc_resolve.eq_def] <;>
-  (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
-  first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
-
-@[scoped simp] theorem __eo_dt_resolve_same (a0 : Datatype) (a1 : DatatypeDecl) :
-    __eo_dt_resolve a0 a1 = Eo.__eo_dt_resolve a0 a1 := by
-  fun_induction Eo.__eo_dt_resolve a0 a1 <;> rw [__eo_dt_resolve.eq_def] <;>
-  (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
-  first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
-
-@[scoped simp] theorem __eo_dd_resolve_same (s : native_String) (dd : DatatypeDecl) :
-    __eo_dd_resolve s dd = Eo.__eo_dd_resolve s dd := by
-  rw [__eo_dd_resolve.eq_def, Eo.__eo_dd_resolve.eq_def]
-  (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
-  first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
-
-@[scoped simp] theorem __eo_dt_selectors_main_same (a0 : Term) :
-    __eo_dt_selectors_main a0 = Eo.__eo_dt_selectors_main a0 := by
-  rw [__eo_dt_selectors_main.eq_def, Eo.__eo_dt_selectors_main.eq_def] <;>
-  (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
-  first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
-
-@[scoped simp] theorem __eo_dt_selectors_same (a0 : Term) :
-    __eo_dt_selectors a0 = Eo.__eo_dt_selectors a0 := by
-  rw [__eo_dt_selectors.eq_def, Eo.__eo_dt_selectors.eq_def]
   (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
   first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
 

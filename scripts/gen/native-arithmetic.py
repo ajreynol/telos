@@ -23,6 +23,10 @@ ROOT_DEFINITIONS = {
     "__eo_prog_arith_poly_norm", "__eo_prog_arith_poly_norm_rel",
     "__eo_prog_arith_string_pred_safe_approx",
     "__eo_concat", "__eo_extract", "__eo_len",
+    # The operators the evaluator (`Native/Eval.lean`) computes with.
+    "__eo_to_z", "__eo_is_z", "__eo_pow", "__eo_log", "__bv_bitwidth", "__eo_to_bin",
+    "__eo_gt", "__eo_zdiv", "__eo_zmod", "__eo_is_bin", "__eo_is_str", "__eo_is_bool",
+    "__eo_xor",
 }
 STRING_AND_CLAUSE_RULES = {
     "__eo_prog_resolution",
@@ -90,6 +94,9 @@ STRING_AND_CLAUSE_RULES = {
     "__eo_prog_bv_poly_norm_eq",
     # The type of a bit-vector argument gives the zero of `bvor` and `bvand`.
     "__eo_prog_absorb",
+    # The right-hand side the bit-vector rewriter computes for `bvumulo`
+    # (`Telos/Rewriter/Rules/Programs.lean`).
+    "__eo_prog_bv_umulo_elim",
 }
 
 
@@ -114,9 +121,8 @@ def bv_premise_rules() -> list[str]:
     return out
 
 
-# The optimized type checker replaces __eo_typeof. Leave the general typed
-# nil and distinctness dispatchers shared with CPC.
-STRING_EXTERNAL = {"__eo_typeof", "__eo_nil", "__eo_is_list_nil", "__are_distinct_terms_type"}
+# The optimized type checker replaces __eo_typeof.
+STRING_EXTERNAL = {"__eo_typeof"}
 
 # An explicit decreasing measure for the recursive helpers where neither
 # argument alone decreases in every call. The sum of sizes still decreases.
@@ -130,11 +136,13 @@ MEASURES = {
 
 
 def definitions(text: str) -> dict[str, str]:
+    """Each definition's text. A block between blank lines may hold several
+    (the start of Logos's programs: `__eo_Numeral`, …, `__eo_prepend_if`)."""
     out = {}
     for block in re.split(r"\n[ \t]*\n", text):
-        match = re.search(r"(?m)^(?:def|abbrev) (\w+)", block)
-        if match:
-            out[match[1]] = block[match.start():]
+        starts = [m for m in re.finditer(r"(?m)^(?:def|abbrev) (\w+)", block)]
+        for m, after in zip(starts, starts[1:] + [None]):
+            out[m[1]] = block[m.start():after.start() if after else len(block)].rstrip("\n")
     return out
 
 

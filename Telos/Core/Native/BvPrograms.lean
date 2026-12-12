@@ -23,18 +23,6 @@ namespace Telos.NativeStrings
   (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
   first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
 
-@[scoped simp] theorem __eo_is_bin_internal_same (a0 : Term) :
-    __eo_is_bin_internal a0 = Eo.__eo_is_bin_internal a0 := by
-  rw [__eo_is_bin_internal.eq_def, Eo.__eo_is_bin_internal.eq_def]
-  (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
-  first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
-
-@[scoped simp] theorem __eo_is_bin_same (a0 : Term) :
-    __eo_is_bin a0 = Eo.__eo_is_bin a0 := by
-  rw [__eo_is_bin.eq_def, Eo.__eo_is_bin.eq_def]
-  (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
-  first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
-
 @[scoped simp] theorem __bv_get_first_const_child_same (a0 : Term) :
     __bv_get_first_const_child a0 = Eo.__bv_get_first_const_child a0 := by
   fun_induction Eo.__bv_get_first_const_child a0 <;> rw [__bv_get_first_const_child.eq_def] <;>
@@ -77,5 +65,22 @@ theorem __eo_prog_bv_smulo_elim_same (a0 : Term) :
   (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
   first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
 
+
+/-- The recursive case does not follow the generic tactic: its split of the
+copy's match leaves the cons's fields unsubstituted, so it unfolds the copy by
+its equations instead. -/
+@[scoped simp] theorem __bv_umulo_elim_rec_same (a0 : Term) (a1 : Term) (a2 : Term) (a3 : Term) (a4 : Term) (a5 : Term) :
+    __bv_umulo_elim_rec a0 a1 a2 a3 a4 a5 = Eo.__bv_umulo_elim_rec a0 a1 a2 a3 a4 a5 := by
+  fun_induction Eo.__bv_umulo_elim_rec a0 a1 a2 a3 a4 a5
+  case case7 => simp_all (config := { zetaDelta := true }) [__bv_umulo_elim_rec]
+  all_goals rw [__bv_umulo_elim_rec.eq_def] <;>
+    (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
+    first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
+
+theorem __eo_prog_bv_umulo_elim_same (a0 : Term) :
+    __eo_prog_bv_umulo_elim a0 = Eo.__eo_prog_bv_umulo_elim a0 := by
+  rw [__eo_prog_bv_umulo_elim.eq_def, Eo.__eo_prog_bv_umulo_elim.eq_def]
+  (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
+  first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
 
 end Telos.NativeStrings

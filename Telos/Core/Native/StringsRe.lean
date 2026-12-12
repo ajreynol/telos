@@ -11,12 +11,6 @@ set_option maxHeartbeats 1000000
 
 namespace Telos.NativeStrings
 
-@[scoped simp] theorem __eo_to_z_same (a0 : Term) :
-    __eo_to_z a0 = Eo.__eo_to_z a0 := by
-  rw [__eo_to_z.eq_def, Eo.__eo_to_z.eq_def]
-  (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
-  first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
-
 @[scoped simp] theorem __eo_l_4___re_ac_merge_same (a0 : Term) (a1 : Term) (a2 : Term) :
     __eo_l_4___re_ac_merge a0 a1 a2 = Eo.__eo_l_4___re_ac_merge a0 a1 a2 := by
   rw [__eo_l_4___re_ac_merge.eq_def, Eo.__eo_l_4___re_ac_merge.eq_def]

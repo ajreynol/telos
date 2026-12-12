@@ -18,6 +18,12 @@ namespace Telos.NativeStrings
 @[scoped simp] theorem __eo_mk_binary_same :
     __eo_mk_binary = Eo.__eo_mk_binary := rfl
 
+@[scoped simp] theorem __eo_mk_uop1_same :
+    __eo_mk_uop1 = Eo.__eo_mk_uop1 := rfl
+
+@[scoped simp] theorem __eo_mk_uop2_same :
+    __eo_mk_uop2 = Eo.__eo_mk_uop2 := rfl
+
 @[scoped simp] theorem __eo_is_ok_same (a : Term) :
     __eo_is_ok a = Eo.__eo_is_ok a := rfl
 
@@ -80,6 +86,270 @@ namespace Telos.NativeStrings
 
 @[scoped simp] theorem __eo_gt_same (a b : Term) :
     __eo_gt a b = Eo.__eo_gt a b := rfl
+
+@[scoped simp] theorem __eo_not_same (a : Term) :
+    __eo_not a = Eo.__eo_not a := rfl
+
+@[scoped simp] theorem __eo_ite_same (c t e : Term) :
+    __eo_ite c t e = Eo.__eo_ite c t e := rfl
+
+@[scoped simp] theorem __eo_to_z_same (a0 : Term) :
+    __eo_to_z a0 = Eo.__eo_to_z a0 := by
+  rw [__eo_to_z.eq_def, Eo.__eo_to_z.eq_def]
+  (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
+  first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
+
+@[scoped simp] theorem __eo_is_bin_internal_same (a0 : Term) :
+    __eo_is_bin_internal a0 = Eo.__eo_is_bin_internal a0 := by
+  rw [__eo_is_bin_internal.eq_def, Eo.__eo_is_bin_internal.eq_def]
+  (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
+  first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
+
+@[scoped simp] theorem __eo_is_bin_same (a0 : Term) :
+    __eo_is_bin a0 = Eo.__eo_is_bin a0 := by
+  rw [__eo_is_bin.eq_def, Eo.__eo_is_bin.eq_def]
+  (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
+  first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
+
+@[scoped simp] theorem __arith_mk_zero_same (a0 : Term) :
+    __arith_mk_zero a0 = Eo.__arith_mk_zero a0 := by
+  rw [__arith_mk_zero.eq_def, Eo.__arith_mk_zero.eq_def]
+  (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
+  first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
+
+@[scoped simp] theorem __eo_dd_lookup_same (s : native_String) (a0 : DatatypeDecl) :
+    __eo_dd_lookup s a0 = Eo.__eo_dd_lookup s a0 := by
+  fun_induction Eo.__eo_dd_lookup s a0 <;> rw [__eo_dd_lookup.eq_def] <;>
+  (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
+  first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
+
+@[scoped simp] theorem __eo_datatype_cons_selectors_rec_same (s : native_String) (dd : DatatypeDecl) (n : native_Nat) (a0 : Datatype) (a1 : native_Nat) (a2 : native_Nat) :
+    __eo_datatype_cons_selectors_rec s dd n a0 a1 a2 = Eo.__eo_datatype_cons_selectors_rec s dd n a0 a1 a2 := by
+  fun_induction Eo.__eo_datatype_cons_selectors_rec s dd n a0 a1 a2 <;> rw [__eo_datatype_cons_selectors_rec.eq_def] <;>
+  (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
+  first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
+
+@[scoped simp] theorem __eo_dtc_resolve_same (a0 : DatatypeCons) (a1 : DatatypeDecl) :
+    __eo_dtc_resolve a0 a1 = Eo.__eo_dtc_resolve a0 a1 := by
+  fun_induction Eo.__eo_dtc_resolve a0 a1 <;> rw [__eo_dtc_resolve.eq_def] <;>
+  (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
+  first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
+
+@[scoped simp] theorem __eo_dt_resolve_same (a0 : Datatype) (a1 : DatatypeDecl) :
+    __eo_dt_resolve a0 a1 = Eo.__eo_dt_resolve a0 a1 := by
+  fun_induction Eo.__eo_dt_resolve a0 a1 <;> rw [__eo_dt_resolve.eq_def] <;>
+  (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
+  first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
+
+@[scoped simp] theorem __eo_dd_resolve_same (s : native_String) (dd : DatatypeDecl) :
+    __eo_dd_resolve s dd = Eo.__eo_dd_resolve s dd := by
+  rw [__eo_dd_resolve.eq_def, Eo.__eo_dd_resolve.eq_def]
+  (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
+  first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
+
+@[scoped simp] theorem __eo_dt_selectors_main_same (a0 : Term) :
+    __eo_dt_selectors_main a0 = Eo.__eo_dt_selectors_main a0 := by
+  rw [__eo_dt_selectors_main.eq_def, Eo.__eo_dt_selectors_main.eq_def] <;>
+  (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
+  first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
+
+@[scoped simp] theorem __eo_dt_selectors_same (a0 : Term) :
+    __eo_dt_selectors a0 = Eo.__eo_dt_selectors a0 := by
+  rw [__eo_dt_selectors.eq_def, Eo.__eo_dt_selectors.eq_def]
+  (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
+  first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
+
+@[scoped simp] theorem __eo_is_bool_internal_same (a0 : Term) :
+    __eo_is_bool_internal a0 = Eo.__eo_is_bool_internal a0 := by
+  rw [__eo_is_bool_internal.eq_def, Eo.__eo_is_bool_internal.eq_def]
+  (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
+  first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
+
+@[scoped simp] theorem __eo_is_bool_same (a0 : Term) :
+    __eo_is_bool a0 = Eo.__eo_is_bool a0 := by
+  rw [__eo_is_bool.eq_def, Eo.__eo_is_bool.eq_def]
+  (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
+  first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
+
+@[scoped simp] theorem __eo_is_q_internal_same (a0 : Term) :
+    __eo_is_q_internal a0 = Eo.__eo_is_q_internal a0 := by
+  rw [__eo_is_q_internal.eq_def, Eo.__eo_is_q_internal.eq_def]
+  (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
+  first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
+
+@[scoped simp] theorem __eo_is_q_same (a0 : Term) :
+    __eo_is_q a0 = Eo.__eo_is_q a0 := by
+  rw [__eo_is_q.eq_def, Eo.__eo_is_q.eq_def]
+  (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
+  first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
+
+@[scoped simp] theorem __seq_is_non_empty_same (a0 : Term) :
+    __seq_is_non_empty a0 = Eo.__seq_is_non_empty a0 := by
+  rw [__seq_is_non_empty.eq_def, Eo.__seq_is_non_empty.eq_def]
+  (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
+  first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
+
+@[scoped simp] theorem __set_is_not_subset_same (a0 : Term) (a1 : Term) (a2 : Term) :
+    __set_is_not_subset a0 a1 a2 = Eo.__set_is_not_subset a0 a1 a2 := by
+  apply Eo.__set_is_not_subset.induct (fun a0 a1 a2 => __set_is_not_subset a0 a1 a2 = Eo.__set_is_not_subset a0 a1 a2) (fun a0 a1 a2 => __are_distinct_terms_type a0 a1 a2 = Eo.__are_distinct_terms_type a0 a1 a2) (fun a0 a1 => __dt_distinct_terms a0 a1 = Eo.__dt_distinct_terms a0 a1) (fun a0 a1 a2 => __seq_distinct_terms a0 a1 a2 = Eo.__seq_distinct_terms a0 a1 a2) <;> intros <;> (first | rw [__set_is_not_subset.eq_def, Eo.__set_is_not_subset.eq_def] | rw [__are_distinct_terms_type.eq_def, Eo.__are_distinct_terms_type.eq_def] | rw [__dt_distinct_terms.eq_def, Eo.__dt_distinct_terms.eq_def] | rw [__seq_distinct_terms.eq_def, Eo.__seq_distinct_terms.eq_def]) <;>
+  (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
+  first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
+
+@[scoped simp] theorem __are_distinct_terms_type_same (a0 : Term) (a1 : Term) (a2 : Term) :
+    __are_distinct_terms_type a0 a1 a2 = Eo.__are_distinct_terms_type a0 a1 a2 := by
+  apply Eo.__are_distinct_terms_type.induct (fun a0 a1 a2 => __set_is_not_subset a0 a1 a2 = Eo.__set_is_not_subset a0 a1 a2) (fun a0 a1 a2 => __are_distinct_terms_type a0 a1 a2 = Eo.__are_distinct_terms_type a0 a1 a2) (fun a0 a1 => __dt_distinct_terms a0 a1 = Eo.__dt_distinct_terms a0 a1) (fun a0 a1 a2 => __seq_distinct_terms a0 a1 a2 = Eo.__seq_distinct_terms a0 a1 a2) <;> intros <;> (first | rw [__set_is_not_subset.eq_def, Eo.__set_is_not_subset.eq_def] | rw [__are_distinct_terms_type.eq_def, Eo.__are_distinct_terms_type.eq_def] | rw [__dt_distinct_terms.eq_def, Eo.__dt_distinct_terms.eq_def] | rw [__seq_distinct_terms.eq_def, Eo.__seq_distinct_terms.eq_def]) <;>
+  (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
+  first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
+
+@[scoped simp] theorem __dt_distinct_terms_same (a0 : Term) (a1 : Term) :
+    __dt_distinct_terms a0 a1 = Eo.__dt_distinct_terms a0 a1 := by
+  apply Eo.__dt_distinct_terms.induct (fun a0 a1 a2 => __set_is_not_subset a0 a1 a2 = Eo.__set_is_not_subset a0 a1 a2) (fun a0 a1 a2 => __are_distinct_terms_type a0 a1 a2 = Eo.__are_distinct_terms_type a0 a1 a2) (fun a0 a1 => __dt_distinct_terms a0 a1 = Eo.__dt_distinct_terms a0 a1) (fun a0 a1 a2 => __seq_distinct_terms a0 a1 a2 = Eo.__seq_distinct_terms a0 a1 a2) <;> intros <;> (first | rw [__set_is_not_subset.eq_def, Eo.__set_is_not_subset.eq_def] | rw [__are_distinct_terms_type.eq_def, Eo.__are_distinct_terms_type.eq_def] | rw [__dt_distinct_terms.eq_def, Eo.__dt_distinct_terms.eq_def] | rw [__seq_distinct_terms.eq_def, Eo.__seq_distinct_terms.eq_def]) <;>
+  (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
+  first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
+
+@[scoped simp] theorem __seq_distinct_terms_same (a0 : Term) (a1 : Term) (a2 : Term) :
+    __seq_distinct_terms a0 a1 a2 = Eo.__seq_distinct_terms a0 a1 a2 := by
+  apply Eo.__seq_distinct_terms.induct (fun a0 a1 a2 => __set_is_not_subset a0 a1 a2 = Eo.__set_is_not_subset a0 a1 a2) (fun a0 a1 a2 => __are_distinct_terms_type a0 a1 a2 = Eo.__are_distinct_terms_type a0 a1 a2) (fun a0 a1 => __dt_distinct_terms a0 a1 = Eo.__dt_distinct_terms a0 a1) (fun a0 a1 a2 => __seq_distinct_terms a0 a1 a2 = Eo.__seq_distinct_terms a0 a1 a2) <;> intros <;> (first | rw [__set_is_not_subset.eq_def, Eo.__set_is_not_subset.eq_def] | rw [__are_distinct_terms_type.eq_def, Eo.__are_distinct_terms_type.eq_def] | rw [__dt_distinct_terms.eq_def, Eo.__dt_distinct_terms.eq_def] | rw [__seq_distinct_terms.eq_def, Eo.__seq_distinct_terms.eq_def]) <;>
+  (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
+  first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
+
+@[scoped simp] theorem __arith_mk_one_same (a0 : Term) :
+    __arith_mk_one a0 = Eo.__arith_mk_one a0 := by
+  rw [__arith_mk_one.eq_def, Eo.__arith_mk_one.eq_def]
+  (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
+  first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
+
+@[scoped simp] theorem __eo_nil__at__at_TypedList_cons_same (a0 : Term) :
+    __eo_nil__at__at_TypedList_cons a0 = Eo.__eo_nil__at__at_TypedList_cons a0 := by
+  rw [__eo_nil__at__at_TypedList_cons.eq_def, Eo.__eo_nil__at__at_TypedList_cons.eq_def]
+  (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
+  first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
+
+@[scoped simp] theorem __eo_nil_bvadd_same (a0 : Term) :
+    __eo_nil_bvadd a0 = Eo.__eo_nil_bvadd a0 := by
+  rw [__eo_nil_bvadd.eq_def, Eo.__eo_nil_bvadd.eq_def]
+  (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
+  first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
+
+@[scoped simp] theorem __eo_nil_bvand_same (a0 : Term) :
+    __eo_nil_bvand a0 = Eo.__eo_nil_bvand a0 := by
+  rw [__eo_nil_bvand.eq_def, Eo.__eo_nil_bvand.eq_def]
+  (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
+  first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
+
+@[scoped simp] theorem __eo_nil_bvmul_same (a0 : Term) :
+    __eo_nil_bvmul a0 = Eo.__eo_nil_bvmul a0 := by
+  rw [__eo_nil_bvmul.eq_def, Eo.__eo_nil_bvmul.eq_def]
+  (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
+  first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
+
+@[scoped simp] theorem __eo_nil_bvor_same (a0 : Term) :
+    __eo_nil_bvor a0 = Eo.__eo_nil_bvor a0 := by
+  rw [__eo_nil_bvor.eq_def, Eo.__eo_nil_bvor.eq_def]
+  (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
+  first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
+
+@[scoped simp] theorem __eo_nil_bvxor_same (a0 : Term) :
+    __eo_nil_bvxor a0 = Eo.__eo_nil_bvxor a0 := by
+  rw [__eo_nil_bvxor.eq_def, Eo.__eo_nil_bvxor.eq_def]
+  (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
+  first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
+
+@[scoped simp] theorem __eo_nil_mult_same (a0 : Term) :
+    __eo_nil_mult a0 = Eo.__eo_nil_mult a0 := by
+  rw [__eo_nil_mult.eq_def, Eo.__eo_nil_mult.eq_def]
+  (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
+  first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
+
+@[scoped simp] theorem __eo_nil_plus_same (a0 : Term) :
+    __eo_nil_plus a0 = Eo.__eo_nil_plus a0 := by
+  rw [__eo_nil_plus.eq_def, Eo.__eo_nil_plus.eq_def]
+  (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
+  first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
+
+@[scoped simp] theorem __eo_nil_str_concat_same (a0 : Term) :
+    __eo_nil_str_concat a0 = Eo.__eo_nil_str_concat a0 := by
+  rw [__eo_nil_str_concat.eq_def, Eo.__eo_nil_str_concat.eq_def]
+  (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
+  first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
+
+@[scoped simp] theorem __eo_nil_same (a0 : Term) (a1 : Term) :
+    __eo_nil a0 a1 = Eo.__eo_nil a0 a1 := by
+  rw [__eo_nil.eq_def, Eo.__eo_nil.eq_def]
+  (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
+  first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
+
+@[scoped simp] theorem __eo_is_list_nil__at__at_TypedList_cons_same (a0 : Term) :
+    __eo_is_list_nil__at__at_TypedList_cons a0 = Eo.__eo_is_list_nil__at__at_TypedList_cons a0 := by
+  rw [__eo_is_list_nil__at__at_TypedList_cons.eq_def, Eo.__eo_is_list_nil__at__at_TypedList_cons.eq_def]
+  (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
+  first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
+
+@[scoped simp] theorem __eo_is_list_nil_bvadd_same (a0 : Term) :
+    __eo_is_list_nil_bvadd a0 = Eo.__eo_is_list_nil_bvadd a0 := by
+  rw [__eo_is_list_nil_bvadd.eq_def, Eo.__eo_is_list_nil_bvadd.eq_def]
+  (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
+  first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
+
+@[scoped simp] theorem __eo_is_list_nil_bvand_same (a0 : Term) :
+    __eo_is_list_nil_bvand a0 = Eo.__eo_is_list_nil_bvand a0 := by
+  rw [__eo_is_list_nil_bvand.eq_def, Eo.__eo_is_list_nil_bvand.eq_def]
+  (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
+  first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
+
+@[scoped simp] theorem __eo_is_list_nil_bvmul_same (a0 : Term) :
+    __eo_is_list_nil_bvmul a0 = Eo.__eo_is_list_nil_bvmul a0 := by
+  rw [__eo_is_list_nil_bvmul.eq_def, Eo.__eo_is_list_nil_bvmul.eq_def]
+  (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
+  first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
+
+@[scoped simp] theorem __eo_is_list_nil_bvor_same (a0 : Term) :
+    __eo_is_list_nil_bvor a0 = Eo.__eo_is_list_nil_bvor a0 := by
+  rw [__eo_is_list_nil_bvor.eq_def, Eo.__eo_is_list_nil_bvor.eq_def]
+  (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
+  first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
+
+@[scoped simp] theorem __eo_is_list_nil_bvxor_same (a0 : Term) :
+    __eo_is_list_nil_bvxor a0 = Eo.__eo_is_list_nil_bvxor a0 := by
+  rw [__eo_is_list_nil_bvxor.eq_def, Eo.__eo_is_list_nil_bvxor.eq_def]
+  (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
+  first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
+
+@[scoped simp] theorem __eo_to_q_same (a0 : Term) :
+    __eo_to_q a0 = Eo.__eo_to_q a0 := by
+  rw [__eo_to_q.eq_def, Eo.__eo_to_q.eq_def]
+  (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
+  first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
+
+@[scoped simp] theorem __eo_is_list_nil_mult_same (a0 : Term) :
+    __eo_is_list_nil_mult a0 = Eo.__eo_is_list_nil_mult a0 := by
+  rw [__eo_is_list_nil_mult.eq_def, Eo.__eo_is_list_nil_mult.eq_def]
+  (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
+  first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
+
+@[scoped simp] theorem __eo_is_list_nil_plus_same (a0 : Term) :
+    __eo_is_list_nil_plus a0 = Eo.__eo_is_list_nil_plus a0 := by
+  rw [__eo_is_list_nil_plus.eq_def, Eo.__eo_is_list_nil_plus.eq_def]
+  (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
+  first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
+
+@[scoped simp] theorem __eo_is_list_nil_str_concat_same (a0 : Term) :
+    __eo_is_list_nil_str_concat a0 = Eo.__eo_is_list_nil_str_concat a0 := by
+  rw [__eo_is_list_nil_str_concat.eq_def, Eo.__eo_is_list_nil_str_concat.eq_def]
+  (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
+  first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
+
+@[scoped simp] theorem __eo_is_list_nil_same (a0 : Term) (a1 : Term) :
+    __eo_is_list_nil a0 a1 = Eo.__eo_is_list_nil a0 a1 := by
+  rw [__eo_is_list_nil.eq_def, Eo.__eo_is_list_nil.eq_def]
+  (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
+  first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
+
+@[scoped simp] theorem __eo_prepend_if_same (a0 : Term) (a1 : Term) (a2 : Term) (a3 : Term) :
+    __eo_prepend_if a0 a1 a2 a3 = Eo.__eo_prepend_if a0 a1 a2 a3 := by
+  rw [__eo_prepend_if.eq_def, Eo.__eo_prepend_if.eq_def]
+  (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
+  first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
 
 @[scoped simp] theorem __eo_get_nil_rec_same (a b : Term) :
     __eo_get_nil_rec a b = Eo.__eo_get_nil_rec a b := by
@@ -243,9 +513,6 @@ theorem ctnMultisetSubset_eq (a : Term) :
   (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
   first | rfl | assumption | (exfalso; solve_by_elim)
 
-@[scoped simp] theorem __eo_not_same (a : Term) :
-    __eo_not a = Eo.__eo_not a := rfl
-
 @[scoped simp] theorem __eo_get_elements_rec_same (a : Term) :
     __eo_get_elements_rec a = Eo.__eo_get_elements_rec a := by
   fun_induction Eo.__eo_get_elements_rec a <;> rw [__eo_get_elements_rec.eq_def] <;>
@@ -385,9 +652,6 @@ theorem aciNorm_eq (a : Term) :
   first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl)
 
 @[scoped simp] theorem toClause_eq (t : Term) : __to_clause t = Eo.__to_clause t := rfl
-
-@[scoped simp] theorem __eo_ite_same (c t e : Term) :
-    __eo_ite c t e = Eo.__eo_ite c t e := rfl
 
 @[scoped simp] theorem fromClause_eq (t : Term) : __from_clause t = Eo.__from_clause t := by
   rw [__from_clause.eq_def, Eo.__from_clause.eq_def]

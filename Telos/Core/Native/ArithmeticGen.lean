@@ -25,9 +25,16 @@ abbrev native_Int := Int
 
 abbrev native_Rat := Rat
 
+abbrev native_Nat := Nat
+
 abbrev native_Char := Nat
 
 abbrev native_String := List native_Char
+
+def native_z_max_code_point : native_Int := 196607
+
+def native_char_valid (c : native_Char) : native_Bool :=
+  decide ((c : native_Int) <= native_z_max_code_point)
 
 @[macro_inline] def native_ite {T : Type} (c : native_Bool) (t e : T) : T :=
   if c then t else e
@@ -37,6 +44,9 @@ def native_not : native_Bool -> native_Bool
 
 def native_and : native_Bool -> native_Bool -> native_Bool
   | x, y => x && y
+
+def native_iff : native_Bool -> native_Bool -> native_Bool
+  | x, y => decide (x = y)
 
 def native_or : native_Bool -> native_Bool -> native_Bool
   | x, y => x || y
@@ -92,8 +102,16 @@ def native_qlt : native_Rat -> native_Rat -> native_Bool
 def native_qdiv_total : native_Rat -> native_Rat -> native_Rat
   | x, y => x/y
 
+def native_to_int : native_Rat -> native_Int
+  | x => (Rat.floor x)
+
 def native_to_real : native_Int -> native_Rat
   | x => (native_mk_rational x 1)
+
+def native_str_to_code (s : native_String) : native_Int :=
+  match s with
+  | [c] => if native_char_valid c then Int.ofNat c else -1
+  | _   => -1
 
 def native_binary_and : native_Int -> native_Int -> native_Int -> native_Int
   | w, n1, n2 => (native_ite (native_zeq w 0) 0 (native_piand w n1 n2))
@@ -104,8 +122,17 @@ def impl_native_pior : native_Int -> native_Int -> native_Int -> native_Int
 def native_binary_or : native_Int -> native_Int -> native_Int -> native_Int
   | w, n1, n2 => (native_ite (native_zeq w 0) 0 (impl_native_pior w n1 n2))
 
+def impl_native_pixor : native_Int -> native_Int -> native_Int -> native_Int
+  | w, x, y => ((BitVec.ofInt (Int.toNat w) x) ^^^ (BitVec.ofInt (Int.toNat w) y)).toInt
+
+def native_binary_xor : native_Int -> native_Int -> native_Int -> native_Int
+  | w, n1, n2 => (native_ite (native_zeq w 0) 0 (impl_native_pixor w n1 n2))
+
 def native_binary_not : native_Int -> native_Int -> native_Int
   | w, n => (native_zplus (native_int_pow2 w) (native_zneg (native_zplus n 1)))
+
+def native_binary_max : native_Int -> native_Int
+  | w => (native_zplus (native_int_pow2 w) (native_zneg 1))
 
 def native_binary_concat : native_Int -> native_Int -> native_Int -> native_Int -> native_Int
   | w1, n1, w2, n2 => (native_zplus (native_zmult n1 (native_int_pow2 w2)) n2)
@@ -115,8 +142,21 @@ def native_binary_extract : native_Int -> native_Int -> native_Int -> native_Int
   -- here only to match the signature of the operation this stands for.
   | w, n, x1, x2 => (native_div_total n (native_int_pow2 x2))
 
+def impl_native_int_log_rec (base : native_Nat) : native_Nat -> native_Nat -> native_Nat
+  | 0, _ => 0
+  | fuel + 1, remaining =>
+    if remaining < base then 0 else 1 + impl_native_int_log_rec base fuel (remaining / base)
+
+def native_int_log (b : native_Int) (v : native_Int) : native_Int :=
+  let base := Int.toNat b
+  let value := Int.toNat v
+  if base <= 1 || value == 0 then 0 else Int.ofNat (impl_native_int_log_rec base value value)
+
 def native_qeq : native_Rat -> native_Rat -> native_Bool
   | x, y => decide (x = y)
+
+def native_qexp_total (x : native_Rat) (y : native_Int) : native_Rat :=
+  if y < 0 then (native_mk_rational 0 1) else (x ^ (Int.toNat y))
 
 def native_str_len : native_String -> native_Int
   | x => Int.ofNat x.length
@@ -168,6 +208,11 @@ def __eo_or : Term -> Term -> Term
   | (Term.Binary w1 n1), (Term.Binary w2 n2) => (__eo_requires (Term.Numeral w1) (Term.Numeral w2) (Term.Binary w1 (native_mod_total (native_binary_or w1 n1 n2) (native_int_pow2 w1))))
   | _, _ => Term.Stuck
 
+def __eo_xor : Term -> Term -> Term
+  | (Term.Boolean b1), (Term.Boolean b2) => (Term.Boolean (native_not (native_iff b1 b2)))
+  | (Term.Binary w1 n1), (Term.Binary w2 n2) => (__eo_requires (Term.Numeral w1) (Term.Numeral w2) (Term.Binary w1 (native_mod_total (native_binary_xor w1 n1 n2) (native_int_pow2 w1))))
+  | _, _ => Term.Stuck
+
 def __eo_add : Term -> Term -> Term
   | (Term.Numeral n1), (Term.Numeral n2) => (Term.Numeral (native_zplus n1 n2))
   | (Term.Rational r1), (Term.Rational r2) => (Term.Rational (native_qplus r1 r2))
@@ -180,9 +225,29 @@ def __eo_mul : Term -> Term -> Term
   | (Term.Binary w1 n1), (Term.Binary w2 n2) => (__eo_requires (Term.Numeral w1) (Term.Numeral w2) (Term.Binary w1 (native_mod_total (native_zmult n1 n2) (native_int_pow2 w1))))
   | _, _ => Term.Stuck
 
+def __eo_pow : Term -> Term -> Term
+  | (Term.Numeral n1), (Term.Numeral n2) => (native_ite (native_and (native_zleq 0 n2) (native_zlt n2 4294967296)) (Term.Numeral (native_zexp_total n1 n2)) Term.Stuck)
+  | (Term.Rational r1), (Term.Numeral n2) => (native_ite (native_and (native_zleq 0 n2) (native_zlt n2 4294967296)) (Term.Rational (native_qexp_total r1 n2)) Term.Stuck)
+  | _, _ => Term.Stuck
+
+def __eo_log : Term -> Term -> Term
+  | (Term.Numeral n1), (Term.Numeral n2) => (Term.Numeral (native_int_log n1 n2))
+  | (Term.Numeral n1), (Term.Rational r2) => (Term.Numeral (native_int_log n1 (native_to_int r2)))
+  | _, _ => Term.Stuck
+
 def __eo_qdiv : Term -> Term -> Term
   | (Term.Numeral n1), (Term.Numeral n2) => (native_ite (native_zeq 0 n2) Term.Stuck (Term.Rational (native_mk_rational n1 n2)))
   | (Term.Rational r1), (Term.Rational r2) => (native_ite (native_qeq (native_mk_rational 0 1) r2) Term.Stuck (Term.Rational (native_qdiv_total r1 r2)))
+  | _, _ => Term.Stuck
+
+def __eo_zdiv : Term -> Term -> Term
+  | (Term.Numeral n1), (Term.Numeral n2) => (native_ite (native_zeq 0 n2) Term.Stuck (Term.Numeral (native_div_total n1 n2)))
+  | (Term.Binary w1 n1), (Term.Binary w2 n2) => (__eo_requires (Term.Numeral w1) (Term.Numeral w2) (native_ite (native_zeq 0 n2) (Term.Binary w1 (native_binary_max w1)) (Term.Binary w1 (native_mod_total (native_div_total n1 n2) (native_int_pow2 w1)))))
+  | _, _ => Term.Stuck
+
+def __eo_zmod : Term -> Term -> Term
+  | (Term.Numeral n1), (Term.Numeral n2) => (native_ite (native_zeq 0 n2) Term.Stuck (Term.Numeral (native_mod_total n1 n2)))
+  | (Term.Binary w1 n1), (Term.Binary w2 n2) => (__eo_requires (Term.Numeral w1) (Term.Numeral w2) (native_ite (native_zeq 0 n2) (Term.Binary w1 n1) (Term.Binary w1 (native_mod_total (native_mod_total n1 n2) (native_int_pow2 w1)))))
   | _, _ => Term.Stuck
 
 def __eo_is_neg : Term -> Term
@@ -214,10 +279,22 @@ def __eo_extract : Term -> Term -> Term -> Term
     (native_ite (native_or (native_zlt n2 0) (native_zlt _v2 0)) (Term.Binary 0 0) (__eo_mk_binary (native_zplus _v2 1) (native_binary_extract w n1 _v1 n2)))
   | _, _, _ => Term.Stuck
 
+def __eo_to_z : Term -> Term
+  | (Term.Numeral n1) => (Term.Numeral n1)
+  | (Term.Rational r1) => (Term.Numeral (native_to_int r1))
+  | (Term.String s1) => (native_ite (native_zeq 1 (native_str_len s1)) (Term.Numeral (native_str_to_code s1)) Term.Stuck)
+  | (Term.Binary w n1) => (Term.Numeral n1)
+  | _ => Term.Stuck
+
 def __eo_to_q : Term -> Term
   | (Term.Numeral n1) => (Term.Rational (native_to_real n1))
   | (Term.Rational r1) => (Term.Rational r1)
   | _ => Term.Stuck
+
+def __eo_to_bin : Term -> Term -> Term
+  | (Term.Numeral w), (Term.Numeral n1) => (native_ite (native_and (native_zleq 0 w) (native_zlt w 4294967296)) (__eo_mk_binary w n1) Term.Stuck)
+  | (Term.Numeral w), (Term.Binary w1 n1) => (native_ite (native_and (native_zleq 0 w) (native_zlt w 4294967296)) (__eo_mk_binary w n1) Term.Stuck)
+  | _, _ => Term.Stuck
 
 def __eo_eq : Term -> Term -> Term
   | Term.Stuck , _  => Term.Stuck
@@ -227,6 +304,22 @@ def __eo_eq : Term -> Term -> Term
 def __eo_is_eq : Term -> Term -> Term
   | t, s => (Term.Boolean (native_and (native_not (native_teq t Term.Stuck)) (native_and (native_not (native_teq s Term.Stuck)) (native_teq s t))))
 
+def __eo_is_bool_internal : Term -> Term
+  | Term.Stuck  => Term.Stuck
+  | (Term.Boolean b) => (Term.Boolean true)
+  | x => (Term.Boolean false)
+
+def __eo_is_bool : Term -> Term
+  | t => (Term.Boolean (native_and (native_not (native_teq t Term.Stuck)) (native_teq (__eo_is_bool_internal t) (Term.Boolean true))))
+
+def __eo_is_z_internal : Term -> Term
+  | Term.Stuck  => Term.Stuck
+  | (Term.Numeral n) => (Term.Boolean true)
+  | x => (Term.Boolean false)
+
+def __eo_is_z : Term -> Term
+  | t => (Term.Boolean (native_and (native_not (native_teq t Term.Stuck)) (native_teq (__eo_is_z_internal t) (Term.Boolean true))))
+
 def __eo_is_q_internal : Term -> Term
   | Term.Stuck  => Term.Stuck
   | (Term.Rational r) => (Term.Boolean true)
@@ -235,10 +328,36 @@ def __eo_is_q_internal : Term -> Term
 def __eo_is_q : Term -> Term
   | t => (Term.Boolean (native_and (native_not (native_teq t Term.Stuck)) (native_teq (__eo_is_q_internal t) (Term.Boolean true))))
 
+def __eo_is_bin_internal : Term -> Term
+  | Term.Stuck  => Term.Stuck
+  | (Term.Binary w n) => (Term.Boolean true)
+  | x => (Term.Boolean false)
+
+def __eo_is_bin : Term -> Term
+  | t => (Term.Boolean (native_and (native_not (native_teq t Term.Stuck)) (native_teq (__eo_is_bin_internal t) (Term.Boolean true))))
+
+def __eo_is_str_internal : Term -> Term
+  | Term.Stuck  => Term.Stuck
+  | (Term.String s) => (Term.Boolean true)
+  | x => (Term.Boolean false)
+
+def __eo_is_str : Term -> Term
+  | t => (Term.Boolean (native_and (native_not (native_teq t Term.Stuck)) (native_teq (__eo_is_str_internal t) (Term.Boolean true))))
+
+def __eo_gt : Term -> Term -> Term
+  | (Term.Numeral n1), (Term.Numeral n2) => (Term.Boolean (native_zlt n2 n1))
+  | (Term.Rational r1), (Term.Rational r2) => (Term.Boolean (native_qlt r2 r1))
+  | (Term.Binary w1 n1), (Term.Binary w2 n2) => (__eo_requires (Term.Numeral w1) (Term.Numeral w2) (Term.Boolean (native_zlt n2 n1)))
+  | _, _ => Term.Stuck
+
 def __eo_cmp : Term -> Term -> Term
   | Term.Stuck , _  => Term.Stuck
   | _ , Term.Stuck  => Term.Stuck
   | a, b => (Term.Boolean (native_tcmp a b))
+
+def __bv_bitwidth : Term -> Term
+  | (Term.Apply (Term.UOp UserOp.BitVec) n) => n
+  | _ => Term.Stuck
 
 def __poly_neg : Term -> Term
   | (Term.UOp UserOp._at__at_poly_zero) => (Term.UOp UserOp._at__at_poly_zero)

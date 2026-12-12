@@ -401,6 +401,9 @@ def step (s : CState) (look : Int → Term) (hl : ∀ i, look i = __eo_state_pro
   | .bv_smulo_elim, .cons a1 .nil, .nil =>
     ⟨NativeStrings.__eo_prog_bv_smulo_elim a1, by
       rw [NativeStrings.__eo_prog_bv_smulo_elim_same]; rfl⟩
+  | .bv_umulo_elim, .cons a1 .nil, .nil =>
+    ⟨NativeStrings.__eo_prog_bv_umulo_elim a1, by
+      rw [NativeStrings.__eo_prog_bv_umulo_elim_same]; rfl⟩
   -- the core rules of the strings solver (`StringsCore.lean`)
   | .string_length_pos, .cons a1 .nil, .nil =>
     ⟨NativeStrings.__eo_prog_string_length_pos a1, by

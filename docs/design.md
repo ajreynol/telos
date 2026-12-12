@@ -561,7 +561,7 @@ The uses at run time now, to replace:
    `Node.toEo` types (`typedNil`).
 
 `scripts/logos-runtime.py` counts the places in the compiled code that call
-Logos, by purpose, apart from the front end and proof printing (1223 in
+Logos, by purpose, apart from the front end and proof printing (805 in
 solving and 86 in the front end and printing, 2026-12-11). CI checks that no
 count is above `scripts/logos-runtime-baseline.json`, so none is added
 unnoticed; a change that removes some records the new counts

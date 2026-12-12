@@ -2,20 +2,23 @@ import Telos.Core.Native.ArithmeticGen
 import Telos.Core.Node.TermMemo
 import Telos.Core.Check.CheckType
 
-/-! Evaluate common CPC operations with one cache for their shared arguments. -/
+/-! Evaluate common CPC operations with one cache for their shared arguments.
+The operators are telos's copies of Logos's (`NativeArithmetic`), equal to them
+by definition. -/
 
-open Eo
+open Eo (Term UserOp __run_evaluate __eo_typeof __eo_prog_evaluate)
+open Telos.NativeArithmetic
 
 namespace Telos.NativeEval
 
-private def add := NativeArithmetic.__eo_add
-private def neg := NativeArithmetic.__eo_neg
-private def isNeg := NativeArithmetic.__eo_is_neg
+private def add := __eo_add
+private def neg := __eo_neg
+private def isNeg := __eo_is_neg
 
 private def nonpositive (t : Term) : Term :=
-  NativeArithmetic.__eo_or (isNeg t)
-    (NativeArithmetic.__eo_eq (NativeArithmetic.__eo_to_q t)
-      (.Rational (NativeArithmetic.native_mk_rational 0 1)))
+  __eo_or (isNeg t)
+    (__eo_eq (__eo_to_q t)
+      (.Rational (native_mk_rational 0 1)))
 
 /-- `2 ^ w` as CPC writes it. -/
 private abbrev pow2 (w : Term) : Term :=
@@ -27,7 +30,7 @@ private abbrev log2 (v : Term) : Term :=
   __eo_ite (__eo_is_z v) (__eo_ite (__eo_is_neg v) (.Numeral 0) (__eo_log (.Numeral 2) v))
     (__eo_mk_apply (.UOp .int_log2) v)
 
-private def zeroQ : Term := .Rational (SmtEval.native_mk_rational 0 1)
+private def zeroQ : Term := .Rational (native_mk_rational 0 1)
 
 /-- An equation of values: decided between two literals of one sort. -/
 private def equal (a b : Term) : Term :=
@@ -41,9 +44,9 @@ private def equal (a b : Term) : Term :=
 
 private def unary : UserOp → Option (Term → Term)
   | .__eoo_neg_2 => some neg
-  | .not => some NativeArithmetic.__eo_not
-  | .to_real => some NativeArithmetic.__eo_to_q
-  | .str_len => some NativeArithmetic.__eo_len
+  | .not => some __eo_not
+  | .to_real => some __eo_to_q
+  | .str_len => some __eo_len
   | .bvnot => some __eo_not
   | .bvneg => some __eo_neg
   | .to_int => some __eo_to_z
@@ -60,14 +63,14 @@ private def unary : UserOp → Option (Term → Term)
 private def binary : UserOp → Option (Term → Term → Term)
   | .plus => some add
   | .neg => some fun a b => add a (neg b)
-  | .mult => some NativeArithmetic.__eo_mul
+  | .mult => some __eo_mul
   | .lt => some fun a b => isNeg (add a (neg b))
   | .gt => some fun a b => isNeg (add b (neg a))
   | .leq => some fun a b => nonpositive (add a (neg b))
   | .geq => some fun a b => nonpositive (add b (neg a))
-  | .and => some NativeArithmetic.__eo_and
-  | .or => some NativeArithmetic.__eo_or
-  | .str_concat => some NativeArithmetic.__eo_concat
+  | .and => some __eo_and
+  | .or => some __eo_or
+  | .str_concat => some __eo_concat
   | .bvadd => some __eo_add
   | .bvmul => some __eo_mul
   | .bvand => some __eo_and
@@ -91,10 +94,20 @@ private def binary : UserOp → Option (Term → Term → Term)
     __eo_ite (__eo_eq (__eo_to_q b) zeroQ) zeroQ (__eo_qdiv (__eo_to_q a) (__eo_to_q b))
   | _ => none
 
+/-- The copy of the logarithm recurses on its fuel, so it is equal to Logos's
+by induction rather than by definition. -/
+private theorem log_rec_eq (b f r : Nat) :
+    impl_native_int_log_rec b f r = Eo.impl_native_int_log_rec b f r := by
+  induction f generalizing r <;> simp_all [impl_native_int_log_rec, Eo.impl_native_int_log_rec]
+
+private theorem log_eq (a b : Term) : __eo_log a b = Eo.__eo_log a b := by
+  unfold __eo_log Eo.__eo_log
+  split <;> simp [native_int_log, Eo.native_int_log, log_rec_eq, native_to_int, SmtEval.native_to_int]
+
 private theorem unary_eq {op : UserOp} {f : Term → Term} (h : unary op = some f) (a : Term) :
     __run_evaluate (.Apply (.UOp op) a) = f (__run_evaluate a) := by
   cases op <;> simp_all only [unary, reduceCtorEq, Option.some.injEq] <;>
-    subst f <;> rw [__run_evaluate] <;> rfl
+    subst f <;> rw [__run_evaluate] <;> (try simp only [log2, log_eq]) <;> rfl
 
 private theorem binary_eq {op : UserOp} {f : Term → Term → Term}
     (h : binary op = some f) (a b : Term) :
@@ -140,12 +153,12 @@ private partial def eval (t : Term) : StateM Cache (Value t) := do
       let w := __bv_bitwidth T
       pure ⟨__eo_ite (__eo_eq (__eo_to_z y) (.Numeral 0))
           (__eo_to_bin w (__eo_add (pow2 w) (.Numeral (-1)))) (__eo_zdiv x y), by
-        subst hx hy hT; rw [ht, __run_evaluate]⟩
+        subst hx hy hT; rw [ht, __run_evaluate] <;> rfl⟩
     | .Apply (.Apply (.UOp .bvurem) a) b => do
       let ⟨x, hx⟩ ← eval a
       let ⟨y, hy⟩ ← eval b
       pure ⟨__eo_ite (__eo_eq (__eo_to_z y) (.Numeral 0)) x (__eo_zmod x y), by
-        subst hx hy; rw [ht, __run_evaluate]⟩
+        subst hx hy; rw [ht, __run_evaluate] <;> rfl⟩
     | .Apply (.Apply (.UOp .bvshl) a) b => do
       let ⟨x, hx⟩ ← eval a
       let ⟨y, hy⟩ ← eval b
@@ -154,7 +167,7 @@ private partial def eval (t : Term) : StateM Cache (Value t) := do
       let w := __bv_bitwidth T
       pure ⟨__eo_ite (__eo_gt k w) (__eo_to_bin w (.Numeral 0))
           (__eo_to_bin w (__eo_mul (__eo_to_z x) (pow2 k))), by
-        subst hx hy hT; rw [ht, __run_evaluate]⟩
+        subst hx hy hT; rw [ht, __run_evaluate] <;> rfl⟩
     | .Apply (.Apply (.UOp .bvlshr) a) b => do
       let ⟨x, hx⟩ ← eval a
       let ⟨y, hy⟩ ← eval b
@@ -163,31 +176,34 @@ private partial def eval (t : Term) : StateM Cache (Value t) := do
       let w := __bv_bitwidth T
       pure ⟨__eo_ite (__eo_gt k w) (__eo_to_bin w (.Numeral 0))
           (__eo_to_bin w (__eo_zdiv (__eo_to_z x) (pow2 k))), by
-        subst hx hy hT; rw [ht, __run_evaluate]⟩
+        subst hx hy hT; rw [ht, __run_evaluate] <;> rfl⟩
     | .Apply (.Apply (.UOp .bvashr) a) b => do
       let ⟨x, hx⟩ ← eval a
       let ⟨y, hy⟩ ← eval b
       let ⟨T, hT⟩ ← typeOf a
+      let ⟨Tx, hTx⟩ ← typeOf x
       pure ⟨__eo_to_bin (__bv_bitwidth T)
-          (__eo_zdiv (signed x (__bv_bitwidth (__eo_typeof x))) (pow2 (__eo_to_z y))), by
-        subst hx hy hT; rw [ht, __run_evaluate]⟩
+          (__eo_zdiv (signed x (__bv_bitwidth Tx)) (pow2 (__eo_to_z y))), by
+        subst hx hy hT hTx; rw [ht, __run_evaluate] <;> rfl⟩
     | .Apply (.UOp1 .zero_extend n) a => do
       let ⟨x, hx⟩ ← eval a
       let ⟨k, hk⟩ ← eval n
-      pure ⟨__eo_to_bin (__eo_add (__bv_bitwidth (__eo_typeof x)) k) (__eo_to_z x), by
-        subst hx hk; rw [ht, __run_evaluate]⟩
+      let ⟨Tx, hTx⟩ ← typeOf x
+      pure ⟨__eo_to_bin (__eo_add (__bv_bitwidth Tx) k) (__eo_to_z x), by
+        subst hx hk hTx; rw [ht, __run_evaluate] <;> rfl⟩
     | .Apply (.UOp1 .sign_extend n) a => do
       let ⟨x, hx⟩ ← eval a
       let ⟨k, hk⟩ ← eval n
-      let w := __bv_bitwidth (__eo_typeof x)
+      let ⟨Tx, hTx⟩ ← typeOf x
+      let w := __bv_bitwidth Tx
       pure ⟨__eo_to_bin (__eo_add w k) (signed x w), by
-        subst hx hk; rw [ht, __run_evaluate]⟩
+        subst hx hk hTx; rw [ht, __run_evaluate] <;> rfl⟩
     | .Apply (.UOp ._at_bvsize) a => do
       let ⟨T, hT⟩ ← typeOf a
-      pure ⟨__bv_bitwidth T, by subst hT; rw [ht, __run_evaluate]⟩
+      pure ⟨__bv_bitwidth T, by subst hT; rw [ht, __run_evaluate] <;> rfl⟩
     | .Apply (.UOp .ubv_to_int) a => do
       let ⟨x, hx⟩ ← eval a
-      pure ⟨__eo_to_z x, by subst hx; rw [ht, __run_evaluate]⟩
+      pure ⟨__eo_to_z x, by subst hx; rw [ht, __run_evaluate] <;> rfl⟩
     | .Apply (.UOp op) a => do
       match hf : unary op with
       | none => pure ⟨__run_evaluate t, rfl⟩
@@ -203,18 +219,18 @@ private partial def eval (t : Term) : StateM Cache (Value t) := do
         pure ⟨f x y, by rw [ht, binary_eq hf, hx, hy]⟩
     | .Apply (.UOp2 .extract i j) a => do
       let ⟨x, hx⟩ ← eval a
-      pure ⟨__eo_extract x j i, by rw [ht, __run_evaluate, hx]⟩
+      pure ⟨__eo_extract x j i, by rw [ht, __run_evaluate, hx] <;> rfl⟩
     | .Apply (.Apply (.Apply (.UOp .ite) a) b) c => do
       let ⟨x, hx⟩ ← eval a
       let ⟨y, hy⟩ ← eval b
       let ⟨z, hz⟩ ← eval c
-      pure ⟨__eo_ite x y z, by subst hx hy hz; rw [ht, __run_evaluate]⟩
+      pure ⟨__eo_ite x y z, by subst hx hy hz; rw [ht, __run_evaluate] <;> rfl⟩
     | .Apply (.Apply (.Apply (.UOp .str_substr) a) b) c => do
       let ⟨s, hs⟩ ← eval a
       let ⟨i, hi⟩ ← eval b
       let ⟨n, hn⟩ ← eval c
       let last := add (add i n) (.Numeral (-1))
-      pure ⟨NativeArithmetic.__eo_extract s i last, by
+      pure ⟨__eo_extract s i last, by
         rw [ht, __run_evaluate, ← hs, ← hi, ← hn]
         rfl⟩
     | _ => pure ⟨__run_evaluate t, rfl⟩
@@ -225,7 +241,7 @@ def run (t : Term) : Value t := (eval t).run' {}
 /-- Evaluate the argument of a CPC `evaluate` step and build its conclusion. -/
 def step (t : Term) : { result : Term // result = __eo_prog_evaluate t } :=
   let ⟨v, hv⟩ := run t
-  ⟨NativeArithmetic.__eo_mk_apply (.Apply (.UOp .eq) t) v, by
+  ⟨__eo_mk_apply (.Apply (.UOp .eq) t) v, by
     rw [hv]; cases t <;> rfl⟩
 
 end Telos.NativeEval
