@@ -13,4 +13,9 @@ cvc5's preprocessing passes (`src/preprocessing/`), in safe mode's order
   `ProofExt.lean`: the certified steps of the pipeline, on the conjunction of
   the assertions.
 
-`docs/preprocessor-plan.md` describes it.
+The port includes the assertion pipeline, `rewrite`, `non-clausal-simp`
+(with solved variables printed as `define-fun`s), `static-learning`,
+`repeat-simp`, part of `static-rewrite`, and `theory-preprocess`. The
+theory preprocessing pass handles purification skolems, cvc5's
+`OperatorElim`, datatype updaters, and bit-vector overflow predicates.
+See the [preprocessor plan](../../docs/preprocessor-plan.md).

@@ -28,3 +28,71 @@ Run them from anywhere; each finds the repository from its own path.
 - `build-profile.sh`: telos with the profiling probes, in `.lake/profile`.
 - `type-coverage.py`, `profile.sh`: what telos types by its own rules, and the
   rewriter's speed.
+
+## Local checks
+
+Run the examples below from the repository root. The
+[testbed documentation](../test/README.md) gives the quick and full regression
+commands, and the [proof reference](../Telos/Frontend/README.md#exporting-and-checking-cpc-proofs)
+shows how to check a single exported proof.
+
+```sh
+scripts/build-ethos.sh
+python3 scripts/check/proofs.py --fuzz 500
+python3 scripts/check/full-proofs.py test/solve/*.smt2 test/theory-events/*.smt2
+scripts/check/reader.sh
+python3 scripts/check/cvc5-pin.py --cvc5-src ~/cvc5
+```
+
+`build-ethos.sh` builds Ethos at the commit the pinned Logos revision
+specifies and prints its path. The reader check uses `test/` by default and
+accepts a list of files. `--cvc5-src` is optional for the cvc5 pin check.
+
+## Regenerating tables
+
+```sh
+python3 scripts/gen/rules.py
+python3 scripts/gen/term-order.py
+python3 scripts/gen/options.py --cvc5-src ~/cvc5
+python3 scripts/gen/smt-ops.py
+```
+
+These regenerate the CPC rule table (`Telos/Rewriter/Rules/Generated.lean`),
+the generated part of `verification/TelosProofs/Core/TermOrder.lean`,
+the pinned cvc5 options (`Telos/Frontend/Cvc5OptionsGen.lean`), and the
+SMT-LIB symbol table from Logos's parser (`Telos/Frontend/SmtOpsGen.lean`),
+respectively. See the guide to updating the
+[Logos pin](../docs/development.md#updating-logos) and
+[cvc5 pin](../docs/development.md#updating-cvc5).
+
+## Differential fuzzing
+
+Replace `PATH` with the reference cvc5 binary from the
+[`cvc5.toml` pin](../docs/development.md#updating-cvc5).
+
+```sh
+lake build telos-fuzz
+python3 scripts/fuzz/fuzz.py --cvc5 PATH
+python3 scripts/fuzz/pp.py --cvc5 PATH --proofs
+python3 scripts/fuzz/solve.py --cvc5 PATH
+python3 scripts/fuzz/lemmas.py --cvc5 PATH
+```
+
+`pp.py` can also compare preprocessing results without checking proofs.
+`lemmas.py` compares rewrites of lemmas from cvc5's solver (`-t im`). Use
+`--solver PATH` to get those lemmas from a different cvc5 binary built with
+tracing enabled.
+
+## Inventory and profiling
+
+```sh
+python3 scripts/loc-summary.py
+python3 scripts/logos-runtime.py
+python3 scripts/logos-runtime.py --check-baseline
+bash scripts/profile.sh
+```
+
+`loc-summary.py` counts the trusted base and specification, solver code, and
+verification proofs. `logos-runtime.py` inventories runtime references to
+Logos. Their `--help` output describes the counts and options.
+`profile.sh` measures where rewriting spends its time.

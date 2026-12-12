@@ -11,6 +11,28 @@ folders, without `Theory` and `Prop` (`Telos/Solver/Theory/Strings/` is
 - `Theory/`: the theory engine, at the root, and one folder per theory.
 - `Expr/`, `Util/`: datatype types, dense maps, random numbers.
 
+## Port coverage
+
+`--solve` runs preprocessing and then the theory engine with its MiniSat
+port and justification heuristic. The port includes the equality engine, UF,
+datatypes, arrays, and linear arithmetic (simplex, branch and bound, and the
+Diophantine solver). Theory combination uses cvc5's care graph to combine UF
+and datatypes with arithmetic. The nonlinear extension, sets, strings, and
+quantifiers are partially ported. See the
+[theory engine notes](../../docs/theory-engine-plan.md).
+
+The bit-vector solver in `Theory/Bv/` bit-blasts word equality and signed
+and unsigned less-than with Lean Std. It shares a circuit across theory facts
+and backtracks. The circuit handles constants, addition, multiplication,
+negation, subtraction, unsigned division and remainder, logical and
+arithmetic shifts, bitwise AND, OR, XOR and NOT, concatenation, extraction,
+sign extension, one-bit comparison (`bvcomp`), and word selection
+(`bvite`). The remaining word operations are represented as shared inputs.
+Refutations use the Lean SAT certificate. The model checker reconstructs word
+values from satisfying bit assignments and checks supported operations against
+the input. CPC export proves the circuit clauses with word-level bit-blasting
+steps and propositional resolution.
+
 ## The theory engine (`Theory/`)
 
 The engine is a chain of modules, each importing the one before it, split
