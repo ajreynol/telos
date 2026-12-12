@@ -194,7 +194,10 @@ Two Lake projects, so the solver builds without Mathlib:
 - `.` (package `Telos`, requiring Logos's `Cpc`), in layers that each import
   only the ones above (`scripts/check/hygiene.sh` checks this):
   `Telos/Core/` (`Node/`: terms and their translation to Logos; `Step/`:
-  certified steps; `Native/`: fast versions of Logos's programs, proven equal;
+  certified steps; `Native/`: fast versions of Logos's programs, proven equal,
+  and copies of its typing and programs (`SmtGen.lean`, `EvalGen.lean`) that
+  the code outside the specification runs in their place (`@[csimp]`; its
+  equalities and primitives: `LogosNative.lean`);
   `Template/`: template rules; `Check/`: running Logos's checker fast;
   `Proof/`: proof output; `Theory/`: theory helpers the steps share),
   `Telos/Rewriter/`, `Telos/Preprocess/`, `Telos/Solver/`,

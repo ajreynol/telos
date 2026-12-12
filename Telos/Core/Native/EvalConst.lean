@@ -1,4 +1,5 @@
 import Cpc.Logos
+import Telos.Core.Native.LogosStrings
 import Telos.Core.Node.SmtTypeFast
 import Telos.Core.RatFast
 

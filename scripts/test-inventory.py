@@ -81,20 +81,22 @@ def raw := r#"a " /- literal -/ -- literal"# -- comment
         self.assertEqual(runtime.analyze(rows[:3], {"Cpc.SmtTyping"}, "solver")["spec_boundary_sites"], 0)
 
     @unittest.skipUnless(shutil.which("lake") and
-                         (ROOT / ".lake/build/lib/lean/Telos/Core/Node/SmtTypeFast.olean").is_file(),
+                         (ROOT / ".lake/packages/Cpc/.lake/build/lib/lean/Cpc/SmtTranslate.olean").is_file(),
                          "requires the pinned Lean/Logos build")
     def test_compiler_erases_proofs_and_keeps_function_arguments(self):
         with tempfile.TemporaryDirectory(prefix="telos-inventory-") as tmp:
             root = Path(tmp)
             # A separate Main module avoids shadowing the Telos package root
             # in Lean's search path while exercising an audited module name.
+            # It imports Logos only: telos's `@[csimp]` lemmas would replace
+            # the references to Logos's functions.
             source = root / "Main.lean"
-            source.write_text('''import Telos.Core.Node.SmtTypeFast
+            source.write_text('''import Cpc.SmtTranslate
 namespace Telos.AuditFixture
 @[noinline] def direct (t : Eo.Term) := Smtm.__smtx_typeof (__eo_to_smt t)
 theorem proofOnly (t : Eo.Term) : Smtm.__smtx_typeof (__eo_to_smt t) = Smtm.__smtx_typeof (__eo_to_smt t) := rfl
 @[noinline] def higher (ts : List Smtm.SmtTerm) := ts.map Smtm.__smtx_typeof
-@[noinline] def implicitDecision (t : Telos.Node) := decide t.WellTyped
+@[noinline] def implicitDecision (t : Eo.Term) := decide (t = Eo.Term.Boolean true)
 @[noinline] def constructorOnly := Eo.Term.Boolean true
 end Telos.AuditFixture
 ''')

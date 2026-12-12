@@ -140,6 +140,22 @@ private def pushFact : Term → Term → CState → CState
 private theorem pushFact_eq (b t : Term) (s : CState) :
     pushFact b t s = __eo_push_proven_check b t s := rfl
 
+@[csimp] private theorem pushFact_csimp : @__eo_push_proven_check = @pushFact :=
+  funext fun b => funext fun t => funext fun s => (pushFact_eq b t s).symm
+
+private def pushAssume : Term → Term → CState → CState
+  | .Boolean true, t, s => .cons (.assume_push t) s
+  | _, _, _ => .Stuck
+
+@[csimp] private theorem pushAssume_csimp : @__eo_push_assume_check = @pushAssume := rfl
+
+/-- `check_proven`: the top fact is `t`. -/
+private def checkProven : CState → Term → CState
+  | .cons (.proven f) s, t => pushFact (__eo_eq f t) f s
+  | _, _ => .Stuck
+
+@[csimp] private theorem checkProven_csimp : @__eo_invoke_cmd_check_proven = @checkProven := rfl
+
 private theorem mirror_pushFact {s : CState} {arr : Array Term} (h : Mirror s arr) (b t : Term) :
     Mirror (pushFact b t s) (pushArr b t arr) := by
   unfold pushFact pushArr
@@ -220,8 +236,10 @@ def invoke (s : CState) (arr : Array Term) (hm : Mirror s arr) (cmd : CCmd) :
         rw [c, hb, hk]; cases s <;> simp_all [__eo_invoke_cmd]⟩
     | .check_proven t =>
       -- once per proof: the array is rebuilt
-      let st := __eo_invoke_cmd s (.check_proven t)
-      return ⟨⟨st, (terms st).reverse.toArray, mirror_rebuild st⟩, by rw [c]⟩
+      have hst : __eo_invoke_cmd_check_proven s t = __eo_invoke_cmd s cmd := by
+        rw [c]; cases s <;> simp_all [__eo_invoke_cmd]
+      let st := __eo_invoke_cmd_check_proven s t
+      return ⟨⟨st, (terms st).reverse.toArray, mirror_rebuild st⟩, hst⟩
 
 private def run (st : St) (cmds : CCmdList) :
     StateM Cache { out : St // out.state = __eo_invoke_cmd_list st.state cmds } := do

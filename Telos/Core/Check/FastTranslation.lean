@@ -45,6 +45,20 @@ namespace Telos.FastTr
 
 open Telos.Node (termTy termTyCached termTyCached_eq)
 
+/-- `__eo_translatable_smt_type`, compiled here (`@[csimp]`). -/
+def smtTypeOk : SmtType → native_Bool
+  | .None => false
+  | _ => true
+
+@[csimp] theorem smtTypeOk_csimp : @__eo_translatable_smt_type = @smtTypeOk := by
+  funext T; cases T <;> rfl
+
+/-- `__eo_translatable_type`, compiled here (`@[csimp]`) on telos's copies of
+the typing (`Telos/Core/Native/SmtGen.lean`). -/
+def translatableTypeF (t : Term) : native_Bool := __smtx_type_wf (__eo_to_smt_type t)
+
+@[csimp] theorem translatableType_csimp : @__eo_translatable_type = @translatableTypeF := rfl
+
 /-! ## The side conditions, decided with `termTyCached` -/
 
 instance (priority := high) decEoHasSmtTranslationF (t : Term) : Decidable (eoHasSmtTranslation t) :=

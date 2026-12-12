@@ -1,4 +1,5 @@
 import Telos.Core.Node.Node
+import Telos.Core.LogosNative
 
 /-!
 # Decidable equality of nodes

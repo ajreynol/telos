@@ -1,5 +1,6 @@
 import Telos.Core.PtrMemo
 import Cpc.LogosTerm
+import Telos.Core.LogosNative
 
 /-!
 # Caches of functions of CPC terms

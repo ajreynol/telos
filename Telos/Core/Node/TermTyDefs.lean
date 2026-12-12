@@ -1,6 +1,7 @@
 import Cpc.SmtTranslate
 import Cpc.SmtTyping
 import Telos.Core.Node.KindTy
+import Telos.Core.Native.SmtGen
 import Telos.Core.Profile
 
 /-!

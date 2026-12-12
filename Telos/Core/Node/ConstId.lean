@@ -1,4 +1,5 @@
 import Telos.Core.Node.ToEo
+import Telos.Core.LogosNative
 
 /-!
 # Numbers of declared constants, computed by chunks

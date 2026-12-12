@@ -1,6 +1,7 @@
 import Telos.Core.Node.TermEq
 import Telos.Core.Node.SortTyCache
 import Telos.Core.Native.Arithmetic
+import Telos.Core.Native.EvalGen
 import Cpc.Logos
 
 /-!

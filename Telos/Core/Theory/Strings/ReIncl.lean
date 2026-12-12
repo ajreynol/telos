@@ -1,6 +1,7 @@
 import Std.Data.HashMap
 import Cpc.Logos
 import Telos.Core.Node.SmtTypeFast
+import Telos.Core.Native.StringsCore
 
 /-!
 # Inclusion of regular expressions
@@ -14,12 +15,28 @@ cvc5's `RegExpEntail::regExpIncludes` has. The step is then `StaticProc.reIncl`
 proves that a result `some b` is the value Logos computes.
 
 The terms searched are flattened (`$re_flatten`), and the leaves (a constant
-string in a regular expression, two ranges) are evaluated, by Logos's programs.
+string in a regular expression, two ranges) are evaluated, by Logos's programs,
+which the code compiled here runs as telos's copies (`@[csimp]`, each proven
+equal in `Telos/Core/Native/StringsCore.lean` and `StringsRe.lean`).
 -/
 
 open Eo
 
 namespace Telos.ReIncl
+
+@[csimp] theorem reFlatten_csimp : @Eo.__re_flatten = @NativeStrings.__re_flatten := by
+  funext a b; exact (NativeStrings.__re_flatten_same a b).symm
+
+@[csimp] theorem includesRec_csimp : @Eo.__str_re_includes_rec = @NativeStrings.__str_re_includes_rec := by
+  funext a b; exact (NativeStrings.__str_re_includes_rec_same a b).symm
+
+@[csimp] theorem includesBaseRec_csimp :
+    @Eo.__str_re_includes_base_rec = @NativeStrings.__str_re_includes_base_rec := by
+  funext a b; exact (NativeStrings.__str_re_includes_base_rec_same a b).symm
+
+@[csimp] theorem unboundWildcard_csimp :
+    @Eo.__re_is_unbound_wildcard = @NativeStrings.__re_is_unbound_wildcard := by
+  funext a; exact (NativeStrings.__re_is_unbound_wildcard_same a).symm
 
 /-- A hash of a term's outer constructors, up to the depth given. -/
 def hashTerm : Nat → Term → UInt64

@@ -1,4 +1,5 @@
 import Telos.Core.Step.Certified
+import Telos.Core.RuleNames
 
 /-!
 # Rule patterns
@@ -57,6 +58,9 @@ structure Premise where
   `trans`). `value` is then unused. -/
   other : Option Pat := none
   deriving Repr
+
+/-- A rule shown by its Eunoia name (in place of Logos's derived `Repr`). -/
+instance (priority := high) : Repr CRule := ⟨fun r _ => ruleName r⟩
 
 /-- One CPC rewrite rule, as far as finding its applications goes. -/
 structure RuleSpec where

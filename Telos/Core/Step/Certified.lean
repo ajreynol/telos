@@ -33,8 +33,9 @@ open Eo
 
 namespace Telos
 
-/-- The checker state after running `cs` from the empty state. -/
-def runFromEmpty (cs : CCmdList) : CState :=
+/-- The checker state after running `cs` from the empty state. Compiled as
+`FastCheck.runFromEmpty` (`@[csimp]`), which is proven equal. -/
+noncomputable def runFromEmpty (cs : CCmdList) : CState :=
   __eo_invoke_cmd_list CState.nil cs
 
 @[csimp] theorem runFromEmpty_csimp : @runFromEmpty = @FastCheck.runFromEmpty :=
