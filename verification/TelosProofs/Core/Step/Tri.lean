@@ -214,7 +214,7 @@ theorem groundOrder_closed (order : Array GroundItem)
   have hg' := hok g hg
   simp only [groundItemOk, Array.getElem?_eq_getElem hg] at hg'
   split at hg'
-  · simp only [Bool.and_eq_true, beq_iff_eq] at hg'
+  · simp only [Bool.and_eq_true, Closed.isClosed_eq, beq_iff_eq] at hg'
     exact closed_of_is_closed hg'.2
   simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true, List.mem_range] at hg'
   obtain ⟨⟨hloc, hsz⟩, hkids⟩ := hg'
@@ -254,14 +254,14 @@ theorem groundOrder_closed (order : Array GroundItem)
     generalize op.eoShape = sh at hsc hsh ht ⊢
     cases sh with
     | spine head arity =>
-      simp only [Bool.and_eq_true, beq_iff_eq] at hsh
+      simp only [Bool.and_eq_true, Closed.isClosed_eq, beq_iff_eq] at hsh
       simp only [AppShape.toEo, List.length_map, Array.length_toList, hsh.1, ite_true] at ht ⊢
       exact closed_spine _ (spineHeadOk_of hsc hsh.2) hcl
     | rightAssocNil op' nil =>
       obtain ⟨hf, he, hl⟩ := substCongruent_ne hsc
       cases nil with
       | const t =>
-        simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hsh
+        simp only [Bool.and_eq_true, decide_eq_true_eq, Closed.isClosed_eq, beq_iff_eq] at hsh
         simp only [AppShape.toEo, List.length_map, Array.length_toList, hsh.1, ite_true,
           Nil.eval] at ht ⊢
         exact closed_rightAssocNil hf he hl (closed_of_is_closed hsh.2) _ hcl

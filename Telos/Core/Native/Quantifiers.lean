@@ -1,16 +1,20 @@
 import Telos.Core.Node.TermMemo
 import Telos.Core.Node.TermEq
-import Cpc.Logos
+import Telos.Core.Native.Arithmetic
 
 /-! # Native checks for quantifier rules
 
 The occurrence check for `quant-unused-vars` visits shared CPC terms once per
 binding scope. Each cache entry carries its equality to the reference check.
+The checks compute with telos's copies of Logos's programs (`NativeArithmetic`),
+equal to Logos's.
 -/
 
-open Eo SmtEval
+open Eo (Term UserOp)
 
 namespace Telos.NativeQuantifiers
+
+open NativeArithmetic
 
 private abbrev freeCheck (xs bvs t : Term) : Term :=
   __contains_atomic_term_list_free_rec t xs bvs
@@ -65,7 +69,7 @@ private partial def freeCheckM (xs bvs : Term) (hx : xs ≠ .Stuck) (hb : bvs �
             let ⟨v, hv⟩ ← freeCheckM xs bvs hx hb a
             pure ⟨v, by rw [hStep, ← hu, hFalse, hv]; rfl⟩
           else
-            pure ⟨.Stuck, by rw [hStep, ← hu]; simp [__eo_ite, native_teq, native_ite, hTrue, hFalse]⟩
+            pure ⟨.Stuck, by rw [hStep, ← hu]; simp [__eo_ite, Eo.native_teq, native_ite, hTrue, hFalse]⟩
         else pure ⟨freeCheck xs bvs t, rfl⟩
     | _ => pure ⟨freeCheck xs bvs t, rfl⟩
 
@@ -100,15 +104,15 @@ private def unusedList (q xs body t : Term) :
   | target => ⟨__get_unused_vars (.Apply (.Apply q xs) body) target, rfl⟩
 
 /-- Execute the CPC unused-variable rule with a cached occurrence check. -/
-def unusedVars (t : Term) : { r : Term // r = __eo_prog_quant_unused_vars t } :=
+def unusedVars (t : Term) : { r : Term // r = Eo.__eo_prog_quant_unused_vars t } :=
   match h : t with
   | .Apply (.Apply (.UOp .eq) (.Apply (.Apply q xs) body)) target =>
     let unused := unusedList q xs body target
     let checked := freeCheckCached unused.1 .__eo_List_nil target
     ⟨__eo_requires (__eo_or (__eo_eq q (.UOp .forall)) (__eo_eq q (.UOp .exists)))
        (.Boolean true) (__eo_requires checked.1 (.Boolean false) t), by
-      rw [checked.2, unused.2, h]; rfl⟩
-  | u => ⟨__eo_prog_quant_unused_vars u, rfl⟩
+      rw [← __eo_prog_quant_unused_vars_same, checked.2, unused.2, h]; rfl⟩
+  | u => ⟨__eo_prog_quant_unused_vars u, __eo_prog_quant_unused_vars_same u⟩
 
 private abbrev Checked (expected : Term) := { r : Term // r = expected }
 
@@ -122,14 +126,14 @@ private def choose (c : Term) {t e : Term} (yes : Unit → Checked t) (no : Unit
   else if hf : c = .Boolean false then
     let r := no ()
     ⟨r.1, by rw [r.2, hf]; rfl⟩
-  else ⟨.Stuck, by simp [__eo_ite, native_ite, native_teq, ht, hf]⟩
+  else ⟨.Stuck, by simp [__eo_ite, native_ite, Eo.native_teq, ht, hf]⟩
 
 private def require (c : Term) (b : Bool) {t : Term} (yes : Unit → Checked t) :
     Checked (__eo_requires c (.Boolean b) t) :=
   if h : c = .Boolean b then
     let r := yes ()
     ⟨r.1, by rw [r.2, h]; cases b <;> rfl⟩
-  else ⟨.Stuck, by simp [__eo_requires, native_ite, native_teq, h]⟩
+  else ⟨.Stuck, by simp [__eo_requires, native_ite, Eo.native_teq, h]⟩
 
 @[match_pattern] private def disj (a b : Term) : Term := .Apply (.Apply (.UOp .or) a) b
 @[match_pattern] private def all (xs a : Term) : Term := .Apply (.Apply (.UOp .forall) xs) a
@@ -199,11 +203,12 @@ private partial def checkMiniscopeOrMove (xs f g : Term) : Checked (__eo_l_2___i
 end
 
 /-- Execute the disjunction miniscoping check without evaluating rejected branches. -/
-def miniscopeOr (t : Term) : Checked (__eo_prog_quant_miniscope_or t) :=
+def miniscopeOr (t : Term) : Checked (Eo.__eo_prog_quant_miniscope_or t) :=
   match h : t with
   | .Apply (.Apply (.UOp .eq) (all xs f)) g =>
     let checked := checkMiniscopeOr xs f g
-    ⟨__eo_requires checked.1 (.Boolean true) t, by rw [checked.2, h]; rfl⟩
-  | u => ⟨__eo_prog_quant_miniscope_or u, rfl⟩
+    ⟨__eo_requires checked.1 (.Boolean true) t, by
+      rw [← __eo_prog_quant_miniscope_or_same, checked.2, h]; rfl⟩
+  | u => ⟨__eo_prog_quant_miniscope_or u, __eo_prog_quant_miniscope_or_same u⟩
 
 end Telos.NativeQuantifiers

@@ -229,8 +229,7 @@ private abbrev ClosedOf (n : Node) := { b : Bool // b = (__eo_is_closed n.toEo =
 
 private def closedNode (n : Node) : ClosedOf n :=
   let ⟨t, ht⟩ := n.toEoShared
-  let ⟨r, hr⟩ := Closed.termClosed t
-  ⟨r == Term.Boolean true, by rw [hr, ht]⟩
+  ⟨Closed.isClosed t, by rw [Closed.isClosed_eq, ht]⟩
 
 /-- The assumptions are closed. Reuse the CPC translation of shared subterms
 and their closedness checks within each assumption. -/
@@ -255,21 +254,22 @@ private def checkClosed (n : Node) : StateM ClosedCache (ClosedOf n) := do
   modify fun cache => { results := cache.results.insert ⟨n⟩ ⟨n, result⟩ }
   return result
 
-/-- Run cached checks in order, with the same result as the uncached checks. -/
-def ClosedCache.all {α : Type} {p : α → Bool}
-    (check : (a : α) → StateM ClosedCache { b : Bool // b = p a }) :
-    (as : List α) → StateM ClosedCache { b : Bool // b = as.all p }
+/-- Run the cached checks in order, with the same result as the uncached checks.
+(Specific to closedness, so that the specification is not a run-time argument.) -/
+private def ClosedCache.all :
+    (as : List Node) → StateM ClosedCache
+      { b : Bool // b = as.all fun l => __eo_is_closed l.toEo == Term.Boolean true }
   | [] => pure ⟨true, rfl⟩
   | a :: as => do
-    let ⟨b, hb⟩ ← check a
+    let ⟨b, hb⟩ ← checkClosed a
     if h : b then
-      let ⟨rest, hrest⟩ ← all check as
+      let ⟨rest, hrest⟩ ← all as
       pure ⟨rest, by simp [← hb, h, hrest]⟩
     else pure ⟨false, by simp [← hb, h]⟩
 
 /-- Check a conflict's assumptions with the closedness cache of its certificate. -/
 def closedAssumptionsCached (A : Array Node) : StateM ClosedCache { b : Bool // b = closedAssumptions A } := do
-  let ⟨b, hb⟩ ← ClosedCache.all checkClosed A.toList
+  let ⟨b, hb⟩ ← ClosedCache.all A.toList
   return ⟨b, by rw [hb, Array.all_toList, closedAssumptions_eq]⟩
 
 /-- `p` proves `true = false` from the closed assumptions `A`: they are

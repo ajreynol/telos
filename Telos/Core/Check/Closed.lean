@@ -1,5 +1,5 @@
 import Std.Data.HashMap
-import Cpc.Logos
+import Telos.Core.Native.Arithmetic
 import Telos.Core.Node.TermMemo
 
 /-!
@@ -9,12 +9,15 @@ No cvc5 counterpart: the check that a CPC term has no free variables, which
 Logos's checker makes of each assumption (`__eo_is_closed`). Logos's program
 recurses on the term as a tree; a term that shares its subterms (the terms of
 `let`s, the arguments of nested skolems) can be exponentially larger as a tree.
-`termClosed` visits each shared subterm once, outside binders.
+`termClosed` visits each shared subterm once, outside binders, with telos's
+copies of Logos's programs (`NativeArithmetic`), equal to Logos's.
 -/
 
-open Eo
+open Eo (Term UserOp)
 
 namespace Telos.Closed
+
+open NativeArithmetic
 
 private def isBinderHead : Term → Bool
   | .Apply (.UOp .forall) _ | .Apply (.UOp .exists) _ | .Apply (.UOp .lambda) _ => true
@@ -59,8 +62,21 @@ private partial def termClosedM (t : Term) : StateM TermClosedCache (TermClosed 
     | _ => pure ⟨closedAtRoot t, rfl⟩
 
 /-- `__eo_is_closed t`, visiting each shared subterm outside binders once. -/
-def termClosed (t : Term) : { r : Term // r = __eo_is_closed t } :=
+def termClosed (t : Term) : { r : Term // r = Eo.__eo_is_closed t } :=
   let ⟨r, hr⟩ := (termClosedM t).run' {}
-  ⟨r, by rw [hr]; cases t <;> first | rfl | simp [closedAtRoot, __eo_is_closed, __eo_is_closed_rec]⟩
+  ⟨r, by
+    rw [hr, ← __eo_is_closed_same]
+    cases t <;> first | rfl | simp [closedAtRoot, __eo_is_closed, __eo_is_closed_rec]⟩
+
+/-- Whether `t` is closed: `__eo_is_closed t` is true. -/
+def isClosed (t : Term) : Bool :=
+  (termClosed t).1 matches .Boolean true
+
+theorem isClosed_eq (t : Term) : isClosed t = (Eo.__eo_is_closed t == .Boolean true) := by
+  have h := (termClosed t).2
+  unfold isClosed
+  generalize (termClosed t).1 = r at h ⊢
+  subst h
+  split <;> simp_all
 
 end Telos.Closed

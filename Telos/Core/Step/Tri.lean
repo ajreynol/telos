@@ -1,6 +1,6 @@
 import Telos.Core.Node.DecEq
 import Telos.Core.Node.SmtTypeFast
-import Cpc.Logos
+import Telos.Core.Check.Closed
 
 /-!
 # Triangular substitution steps
@@ -104,8 +104,8 @@ def Node.groundLocal : Node → Bool
   | .boundVar .. | .skolem .. => false
   | .app op cs =>
     op.substOk && match op.eoShape with
-      | .spine head arity => arity.accepts cs.size && __eo_is_closed head == Term.Boolean true
-      | .rightAssocNil _ (.const t) => 2 ≤ cs.size && __eo_is_closed t == Term.Boolean true
+      | .spine head arity => arity.accepts cs.size && Closed.isClosed head
+      | .rightAssocNil _ (.const t) => 2 ≤ cs.size && Closed.isClosed t
       | .rightAssocNil o .typed => 2 ≤ cs.size && o != UserOp.str_concat
       | _ => false
 
@@ -122,7 +122,7 @@ def groundItemOk (order : Array GroundItem) (g : Nat) : Bool :=
   | none => false
   | some it =>
     if it.node.getKind.isQuantifier then
-      it.kids.isEmpty && __eo_is_closed it.node.toEo == Term.Boolean true
+      it.kids.isEmpty && Closed.isClosed it.node.toEo
     else
       it.node.groundLocal &&
         it.kids.size == it.node.getChildren.size &&

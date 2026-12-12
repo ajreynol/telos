@@ -11,11 +11,11 @@
   },
   "solving": {
     "CPC checker/state": 4,
-    "CPC rule programs/helpers": 103,
-    "EO typing/nil": 93,
+    "CPC rule programs/helpers": 27,
+    "EO typing/nil": 12,
     "SMT translation (spec)": 56,
     "SMT typing (spec)": 189,
-    "datatype helpers (spec): Cpc.LogosTerm": 63,
+    "datatype helpers (spec): Cpc.LogosTerm": 52,
     "datatype helpers (spec): Cpc.SmtSyntax": 235,
     "native primitives (spec)": 57,
     "translation side-condition checks": 5

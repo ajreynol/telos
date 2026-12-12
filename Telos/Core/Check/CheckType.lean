@@ -1,10 +1,13 @@
 import Telos.Core.Node.TermEq
 import Telos.Core.Node.SortTyCache
+import Telos.Core.Native.Arithmetic
 import Cpc.Logos
 
 /-!
 CPC's checker tests the Eunoia type of each fact it pushes. Cache types and
-datatype declaration comparisons across one proof run.
+datatype declaration comparisons across one proof run. The typing rules applied
+to the cached types of the arguments are telos's copies (`NativeArithmetic`),
+equal to Logos's.
 -/
 
 open Eo SmtEval
@@ -12,106 +15,106 @@ open Eo SmtEval
 namespace Telos.CheckType
 
 private def unary : UserOp → Option (Term → Term)
-  | .not => some __eo_typeof_not
-  | ._at_purify => some __eo_typeof__at_purify
-  | .__eoo_neg_2 | .abs => some __eo_typeof_abs
-  | .str_len => some __eo_typeof_str_len
-  | .str_to_code | .str_to_int => some __eo_typeof_str_to_code
-  | .str_from_code | .str_from_int => some __eo_typeof_str_from_code
-  | .str_to_re => some __eo_typeof_str_to_re
-  | .bvnot | .bvneg => some __eo_typeof_bvnot
-  | .bvnego => some __eo_typeof_bvnego
-  | .bvredand | .bvredor => some __eo_typeof_bvredand
-  | ._at_bvsize | .ubv_to_int | .sbv_to_int => some __eo_typeof__at_bvsize
-  | .re_mult | .re_plus | .re_opt | .re_comp => some __eo_typeof_re_mult
-  | .BitVec => some __eo_typeof_BitVec
-  | .Seq | ._at__at_TypedList | .Set => some __eo_typeof_Seq
-  | .distinct => some __eo_typeof_distinct
-  | .to_real => some __eo_typeof_to_real
-  | .to_int => some __eo_typeof_to_int
-  | .is_int => some __eo_typeof_is_int
-  | .int_pow2 | .int_log2 | ._at_int_div_by_zero | ._at_mod_by_zero => some __eo_typeof_int_pow2
-  | .int_ispow2 => some __eo_typeof_int_ispow2
-  | .str_rev => some __eo_typeof_str_rev
-  | .str_to_lower | .str_to_upper => some __eo_typeof_str_to_lower
-  | .str_is_digit => some __eo_typeof_str_is_digit
-  | .seq_unit => some __eo_typeof_seq_unit
-  | ._at_strings_stoi_non_digit => some __eo_typeof_str_to_code
-  | .set_singleton => some __eo_typeof_set_singleton
-  | .set_choose => some __eo_typeof_set_choose
-  | .set_is_empty | .set_is_singleton => some __eo_typeof_set_is_empty
-  | ._at_div_by_zero => some __eo_typeof__at_div_by_zero
+  | .not => some NativeArithmetic.__eo_typeof_not
+  | ._at_purify => some NativeArithmetic.__eo_typeof__at_purify
+  | .__eoo_neg_2 | .abs => some NativeArithmetic.__eo_typeof_abs
+  | .str_len => some NativeArithmetic.__eo_typeof_str_len
+  | .str_to_code | .str_to_int => some NativeArithmetic.__eo_typeof_str_to_code
+  | .str_from_code | .str_from_int => some NativeArithmetic.__eo_typeof_str_from_code
+  | .str_to_re => some NativeArithmetic.__eo_typeof_str_to_re
+  | .bvnot | .bvneg => some NativeArithmetic.__eo_typeof_bvnot
+  | .bvnego => some NativeArithmetic.__eo_typeof_bvnego
+  | .bvredand | .bvredor => some NativeArithmetic.__eo_typeof_bvredand
+  | ._at_bvsize | .ubv_to_int | .sbv_to_int => some NativeArithmetic.__eo_typeof__at_bvsize
+  | .re_mult | .re_plus | .re_opt | .re_comp => some NativeArithmetic.__eo_typeof_re_mult
+  | .BitVec => some NativeArithmetic.__eo_typeof_BitVec
+  | .Seq | ._at__at_TypedList | .Set => some NativeArithmetic.__eo_typeof_Seq
+  | .distinct => some NativeArithmetic.__eo_typeof_distinct
+  | .to_real => some NativeArithmetic.__eo_typeof_to_real
+  | .to_int => some NativeArithmetic.__eo_typeof_to_int
+  | .is_int => some NativeArithmetic.__eo_typeof_is_int
+  | .int_pow2 | .int_log2 | ._at_int_div_by_zero | ._at_mod_by_zero => some NativeArithmetic.__eo_typeof_int_pow2
+  | .int_ispow2 => some NativeArithmetic.__eo_typeof_int_ispow2
+  | .str_rev => some NativeArithmetic.__eo_typeof_str_rev
+  | .str_to_lower | .str_to_upper => some NativeArithmetic.__eo_typeof_str_to_lower
+  | .str_is_digit => some NativeArithmetic.__eo_typeof_str_is_digit
+  | .seq_unit => some NativeArithmetic.__eo_typeof_seq_unit
+  | ._at_strings_stoi_non_digit => some NativeArithmetic.__eo_typeof_str_to_code
+  | .set_singleton => some NativeArithmetic.__eo_typeof_set_singleton
+  | .set_choose => some NativeArithmetic.__eo_typeof_set_choose
+  | .set_is_empty | .set_is_singleton => some NativeArithmetic.__eo_typeof_set_is_empty
+  | ._at_div_by_zero => some NativeArithmetic.__eo_typeof__at_div_by_zero
   | _ => none
 
 private def binary : UserOp → Option (Term → Term → Term)
-  | .and | .or | .imp | .xor => some __eo_typeof_or
-  | .forall | .exists => some __eo_typeof_forall
-  | .eq => some __eo_typeof_eq
-  | .plus | .neg | .mult => some __eo_typeof_plus
-  | .lt | .leq | .gt | .geq => some __eo_typeof_lt
-  | .str_concat => some __eo_typeof_str_concat
-  | .str_contains | .str_prefixof | .str_suffixof => some __eo_typeof_str_contains
-  | .str_at => some __eo_typeof_str_at
-  | .str_in_re => some __eo_typeof_str_in_re
-  | .re_range => some __eo_typeof_re_range
-  | .re_concat | .re_inter | .re_union | .re_diff => some __eo_typeof_re_concat
-  | .concat => some __eo_typeof_concat
+  | .and | .or | .imp | .xor => some NativeArithmetic.__eo_typeof_or
+  | .forall | .exists => some NativeArithmetic.__eo_typeof_forall
+  | .eq => some NativeArithmetic.__eo_typeof_eq
+  | .plus | .neg | .mult => some NativeArithmetic.__eo_typeof_plus
+  | .lt | .leq | .gt | .geq => some NativeArithmetic.__eo_typeof_lt
+  | .str_concat => some NativeArithmetic.__eo_typeof_str_concat
+  | .str_contains | .str_prefixof | .str_suffixof => some NativeArithmetic.__eo_typeof_str_contains
+  | .str_at => some NativeArithmetic.__eo_typeof_str_at
+  | .str_in_re => some NativeArithmetic.__eo_typeof_str_in_re
+  | .re_range => some NativeArithmetic.__eo_typeof_re_range
+  | .re_concat | .re_inter | .re_union | .re_diff => some NativeArithmetic.__eo_typeof_re_concat
+  | .concat => some NativeArithmetic.__eo_typeof_concat
   | .bvand | .bvor | .bvnand | .bvnor | .bvxor | .bvxnor | .bvadd | .bvmul | .bvudiv | .bvurem
-  | .bvsub | .bvsdiv | .bvsrem | .bvsmod | .bvshl | .bvlshr | .bvashr => some __eo_typeof_bvand
-  | .bvcomp | .bvultbv | .bvsltbv => some __eo_typeof_bvcomp
+  | .bvsub | .bvsdiv | .bvsrem | .bvsmod | .bvshl | .bvlshr | .bvashr => some NativeArithmetic.__eo_typeof_bvand
+  | .bvcomp | .bvultbv | .bvsltbv => some NativeArithmetic.__eo_typeof_bvcomp
   | .bvult | .bvule | .bvugt | .bvuge | .bvslt | .bvsle | .bvsgt | .bvsge
-  | .bvuaddo | .bvsaddo | .bvumulo | .bvsmulo | .bvusubo | .bvssubo | .bvsdivo => some __eo_typeof_bvult
-  | ._at__at_Pair | .Array | .Tuple => some __eo_typeof__at__at_Pair
-  | ._at__at_pair => some __eo_typeof__at__at_pair
-  | ._at__at_TypedList_cons => some __eo_typeof__at__at_TypedList_cons
-  | .div | .mod | .div_total | .mod_total | ._at_strings_itos_result => some __eo_typeof_div
-  | .divisible => some __eo_typeof_divisible
-  | .select => some __eo_typeof_select
-  | ._at_array_deq_diff => some __eo_typeof__at_array_deq_diff
-  | ._at_from_bools => some __eo_typeof__at_from_bools
-  | .str_lt | .str_leq => some __eo_typeof_str_lt
-  | .seq_nth => some __eo_typeof_seq_nth
-  | ._at_strings_deq_diff | ._at_strings_num_occur => some __eo_typeof__at_strings_deq_diff
-  | ._at_strings_stoi_result => some __eo_typeof__at_strings_stoi_result
-  | ._at_strings_num_occur_re => some __eo_typeof__at_strings_num_occur_re
-  | .tuple => some __eo_typeof_tuple
-  | .set_union | .set_inter | .set_minus => some __eo_typeof_set_union
-  | .set_member => some __eo_typeof_set_member
-  | .set_subset => some __eo_typeof_set_subset
-  | .set_insert => some __eo_typeof_set_insert
-  | ._at_sets_deq_diff => some __eo_typeof__at_sets_deq_diff
-  | .qdiv | .qdiv_total => some __eo_typeof_qdiv
-  | ._at__at_mon => some __eo_typeof__at__at_mon
-  | ._at__at_poly => some __eo_typeof__at__at_poly
-  | ._at__at_aci_sorted => some __eo_typeof__at__at_aci_sorted
+  | .bvuaddo | .bvsaddo | .bvumulo | .bvsmulo | .bvusubo | .bvssubo | .bvsdivo => some NativeArithmetic.__eo_typeof_bvult
+  | ._at__at_Pair | .Array | .Tuple => some NativeArithmetic.__eo_typeof__at__at_Pair
+  | ._at__at_pair => some NativeArithmetic.__eo_typeof__at__at_pair
+  | ._at__at_TypedList_cons => some NativeArithmetic.__eo_typeof__at__at_TypedList_cons
+  | .div | .mod | .div_total | .mod_total | ._at_strings_itos_result => some NativeArithmetic.__eo_typeof_div
+  | .divisible => some NativeArithmetic.__eo_typeof_divisible
+  | .select => some NativeArithmetic.__eo_typeof_select
+  | ._at_array_deq_diff => some NativeArithmetic.__eo_typeof__at_array_deq_diff
+  | ._at_from_bools => some NativeArithmetic.__eo_typeof__at_from_bools
+  | .str_lt | .str_leq => some NativeArithmetic.__eo_typeof_str_lt
+  | .seq_nth => some NativeArithmetic.__eo_typeof_seq_nth
+  | ._at_strings_deq_diff | ._at_strings_num_occur => some NativeArithmetic.__eo_typeof__at_strings_deq_diff
+  | ._at_strings_stoi_result => some NativeArithmetic.__eo_typeof__at_strings_stoi_result
+  | ._at_strings_num_occur_re => some NativeArithmetic.__eo_typeof__at_strings_num_occur_re
+  | .tuple => some NativeArithmetic.__eo_typeof_tuple
+  | .set_union | .set_inter | .set_minus => some NativeArithmetic.__eo_typeof_set_union
+  | .set_member => some NativeArithmetic.__eo_typeof_set_member
+  | .set_subset => some NativeArithmetic.__eo_typeof_set_subset
+  | .set_insert => some NativeArithmetic.__eo_typeof_set_insert
+  | ._at_sets_deq_diff => some NativeArithmetic.__eo_typeof__at_sets_deq_diff
+  | .qdiv | .qdiv_total => some NativeArithmetic.__eo_typeof_qdiv
+  | ._at__at_mon => some NativeArithmetic.__eo_typeof__at__at_mon
+  | ._at__at_poly => some NativeArithmetic.__eo_typeof__at__at_poly
+  | ._at__at_aci_sorted => some NativeArithmetic.__eo_typeof__at__at_aci_sorted
   | _ => none
 
 private def ternary : UserOp → Option (Term → Term → Term → Term)
-  | .ite => some __eo_typeof_ite
-  | .str_substr => some __eo_typeof_str_substr
-  | .str_replace | .str_replace_all => some __eo_typeof_str_replace
-  | .str_indexof | ._at_strings_occur_index => some __eo_typeof_str_indexof
-  | .bvite => some __eo_typeof_bvite
-  | .store => some __eo_typeof_store
-  | .str_update => some __eo_typeof_str_update
-  | .str_replace_re | .str_replace_re_all => some __eo_typeof_str_replace_re
-  | .str_indexof_re | ._at_strings_occur_index_re => some __eo_typeof_str_indexof_re
+  | .ite => some NativeArithmetic.__eo_typeof_ite
+  | .str_substr => some NativeArithmetic.__eo_typeof_str_substr
+  | .str_replace | .str_replace_all => some NativeArithmetic.__eo_typeof_str_replace
+  | .str_indexof | ._at_strings_occur_index => some NativeArithmetic.__eo_typeof_str_indexof
+  | .bvite => some NativeArithmetic.__eo_typeof_bvite
+  | .store => some NativeArithmetic.__eo_typeof_store
+  | .str_update => some NativeArithmetic.__eo_typeof_str_update
+  | .str_replace_re | .str_replace_re_all => some NativeArithmetic.__eo_typeof_str_replace_re
+  | .str_indexof_re | ._at_strings_occur_index_re => some NativeArithmetic.__eo_typeof_str_indexof_re
   | _ => none
 
 /-- The typing of an operator with one index `i` applied to `a`, from the types
 of `i` and `a`. -/
 private def indexed1 : UserOp1 → Option (Term → Term → Term → Term)
-  | .repeat => some __eo_typeof_repeat
-  | .zero_extend | .sign_extend => some __eo_typeof_zero_extend
-  | .rotate_left | .rotate_right => some __eo_typeof_rotate_left
-  | .int_to_bv => some __eo_typeof_int_to_bv
-  | .re_exp => some __eo_typeof_re_exp
+  | .repeat => some NativeArithmetic.__eo_typeof_repeat
+  | .zero_extend | .sign_extend => some NativeArithmetic.__eo_typeof_zero_extend
+  | .rotate_left | .rotate_right => some NativeArithmetic.__eo_typeof_rotate_left
+  | .int_to_bv => some NativeArithmetic.__eo_typeof_int_to_bv
+  | .re_exp => some NativeArithmetic.__eo_typeof_re_exp
   | _ => none
 
 /-- The typing of an operator with two indices. -/
 private def indexed2 : UserOp2 → Option (Term → Term → Term → Term → Term → Term)
-  | .extract => some __eo_typeof_extract
-  | .re_loop => some __eo_typeof_re_loop
+  | .extract => some NativeArithmetic.__eo_typeof_extract
+  | .re_loop => some NativeArithmetic.__eo_typeof_re_loop
   | _ => none
 
 private theorem unary_eq {op : UserOp} {f : Term → Term} (h : unary op = some f) (a : Term) :
@@ -120,7 +123,8 @@ private theorem unary_eq {op : UserOp} {f : Term → Term} (h : unary op = some 
 
 private theorem binary_eq {op : UserOp} {f : Term → Term → Term} (h : binary op = some f) (a b : Term) :
     __eo_typeof (.Apply (.Apply (.UOp op) a) b) = f (__eo_typeof a) (__eo_typeof b) := by
-  cases op <;> simp_all only [binary, reduceCtorEq, Option.some.injEq] <;> subst f <;> rfl
+  cases op <;> simp_all only [binary, reduceCtorEq, Option.some.injEq] <;> subst f <;>
+    (try rw [NativeArithmetic.__eo_typeof_tuple_same]) <;> rfl
 
 private theorem ternary_eq {op : UserOp} {f : Term → Term → Term → Term}
     (h : ternary op = some f) (a b c : Term) :
@@ -248,7 +252,7 @@ private partial def typeOf (t : Term) : StateM Cache (TypeOf t) := do
         if hop : op = .is then
           let ⟨C, hC⟩ ← typeOf i
           let ⟨A, hA⟩ ← typeOf a
-          pure ⟨__eo_typeof_is C A, by rw [h, hop, hC, hA]; rfl⟩
+          pure ⟨NativeArithmetic.__eo_typeof_is C A, by rw [h, hop, hC, hA]; rfl⟩
         else pure ⟨__eo_typeof t, rfl⟩
       | some f => do
         let ⟨I, hI⟩ ← typeOf i
