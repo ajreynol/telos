@@ -9,7 +9,7 @@ namespace Telos.DtTester
 open Node Template
 open AciProof (eo_eq eo_ite_true eo_ite_false requires_true)
 
-private theorem lookup_eq (s : String) (d : DtDecl) :
+theorem lookup_eq (s : String) (d : DtDecl) :
     __eo_dd_lookup (native_string_lit s) d.toEo = ((d.lookup? s).map Dt.toEo).getD .null := by
   cases d with
   | nil => rfl
@@ -26,11 +26,11 @@ private theorem lookup_eq (s : String) (d : DtDecl) :
         ↓reduceIte, DtDecl.lookup?, beq_iff_eq, Ne.symm h, lookup_eq s rest]
 termination_by structural d
 
-private def ctorTerms (s : native_String) (d : DatatypeDecl) : List DtCons → Nat → List Term
+def ctorTerms (s : native_String) (d : DatatypeDecl) : List DtCons → Nat → List Term
   | [], _ => []
   | _ :: cs, i => .DtCons s d i :: ctorTerms s d cs (i + 1)
 
-private theorem constructor_list (s : native_String) (d : DatatypeDecl) (dt : Dt) (i : Nat) :
+theorem constructor_list (s : native_String) (d : DatatypeDecl) (dt : Dt) (i : Nat) :
     __eo_datatype_constructors_rec s d dt.toEo i = eoList (ctorTerms s d dt.toList i) := by
   cases dt with
   | null => rfl

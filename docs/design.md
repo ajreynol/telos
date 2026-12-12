@@ -1059,9 +1059,15 @@ unnoticed; a change that removes some records the new counts
      shape of each equation on nodes and compares binder multiplicities
      for reordering. Splitting a prenex binder uses the same merge check
      and emits the merge step followed by `symm`.
-   - `quant_unused_vars` uses the same static step. The occurrence check
+   - `quant_unused_vars`, `quant_miniscope_or`, and `quant_miniscope_ite` use
+     the same static step. The occurrence check
      visits each shared node once per binding context and identifies binders by
      name and sort. It also checks that a quantifier skolem's source is closed.
+   - `quant_var_elim_eq` and `quant_dt_split` check substitution on nodes,
+     including capture under nested binders and the sorts of implicit list
+     terminators. Datatype splitting also checks constructor order, field
+     sorts, and freshness of field binders. The solver uses this static
+     step for dynamic datatype-split lemmas as well as rewrites.
    - The result of a RARE step is not read back from Logos: `gen/rules.py` writes
      each rule's right-hand side (440 of 454 rules; the others have typed empty
      values or computed terms), and `applyCmds` compares its instance with the

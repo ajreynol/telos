@@ -13,7 +13,7 @@ private theorem boundForm {v : Node} (h : isBoundVar v = true) :
     ∃ (x : String) (T : TypeNode), v = .boundVar x T := by
   cases v <;> simp_all [isBoundVar]
 
-private theorem distinctBinders_sound {xs : List BinderKey} {seen : Std.HashSet BinderKey}
+theorem distinctBinders_sound {xs : List BinderKey} {seen : Std.HashSet BinderKey}
     (h : distinctBinders xs seen = true) : xs.Nodup ∧ ∀ x ∈ xs, seen.contains x = false := by
   induction xs generalizing seen with
   | nil => simp
@@ -30,7 +30,7 @@ private theorem distinctBinders_sound {xs : List BinderKey} {seen : Std.HashSet 
     · have := hm y hy
       simp_all
 
-private theorem nodupBinderTerms {xs : List Node} (h : ∀ v ∈ xs, isBoundVar v = true)
+theorem nodupBinderTerms {xs : List Node} (h : ∀ v ∈ xs, isBoundVar v = true)
     (hn : (xs.map binderKey).Nodup) : (xs.map Node.toEo).Nodup := by
   induction xs with
   | nil => simp

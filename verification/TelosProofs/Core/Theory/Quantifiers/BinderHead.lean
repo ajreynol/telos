@@ -1,6 +1,6 @@
 import Telos.Core.Theory.Quantifiers.Rewrite
 
-/-! Identifying the outer quantifier of a translation from its node. -/
+/-! Identifying the head of a binary application from its node. -/
 
 open Eo
 
@@ -9,6 +9,8 @@ namespace Telos.QuantRewrite
 open Node
 
 def binderOp (k : Kind) : UserOp := if k == .FORALL then .forall else .exists
+
+private def binaryOp (k : Kind) : UserOp := if k == .AND then .and else binderOp k
 
 private def PrefixFree (q : UserOp) (t : Term) : Prop :=
   t ≠ .UOp q ∧ ∀ x, t ≠ .Apply (.UOp q) x
@@ -76,11 +78,11 @@ private theorem shapeHead {q : UserOp} {p : Prop} {s : AppShape} (h : ShapeOk q 
     | [] | [_] | _ :: _ :: _ :: _ :: _ => exact stuckHead q p
   | none => exact stuckHead q p
 
-private theorem kindHead {k : Kind} (hk : k = .FORALL ∨ k = .EXISTS) (j : Kind) (xs : List Term) :
-    HeadOk (binderOp k) (j = k) (j.eoShape.toEo xs) := by
+private theorem kindHead {k : Kind} (hk : k = .FORALL ∨ k = .EXISTS ∨ k = .AND) (j : Kind) (xs : List Term) :
+    HeadOk (binaryOp k) (j = k) (j.eoShape.toEo xs) := by
   apply shapeHead
-  rcases hk with rfl | rfl <;> cases j <;>
-    simp [binderOp, Kind.eoShape, ShapeOk, HeadOk, PrefixFree, eoApp2]
+  rcases hk with rfl | rfl | rfl <;> cases j <;>
+    simp [binaryOp, binderOp, Kind.eoShape, ShapeOk, HeadOk, PrefixFree, eoApp2]
 
 private theorem indexedHead {q : UserOp} {p : Prop} (j : Kind) (is : List Int) (xs : List Term) :
     HeadOk q p ((indexedEoShape j is).toEo xs) := by
@@ -88,15 +90,15 @@ private theorem indexedHead {q : UserOp} {p : Prop} (j : Kind) (is : List Int) (
   unfold indexedEoShape
   split <;> simp [ShapeOk, HeadOk, PrefixFree, eoApp2]
 
-private theorem skolemHead {k : Kind} (hk : k = .FORALL ∨ k = .EXISTS) (id : SkolemId)
-    (xs : List Term) : HeadOk (binderOp k) False (id.toEo xs) := by
+private theorem skolemHead {k : Kind} (hk : k = .FORALL ∨ k = .EXISTS ∨ k = .AND) (id : SkolemId)
+    (xs : List Term) : HeadOk (binaryOp k) False (id.toEo xs) := by
   unfold SkolemId.toEo
   split
   · simp [HeadOk, PrefixFree, eoApp2]
   · simp [HeadOk, PrefixFree, eoApp2]
   · apply shapeHead
-    rcases hk with rfl | rfl <;> cases id <;>
-      simp [binderOp, SkolemId.eoShape, ShapeOk, HeadOk, PrefixFree, eoApp2]
+    rcases hk with rfl | rfl | rfl <;> cases id <;>
+      simp [binaryOp, binderOp, SkolemId.eoShape, ShapeOk, HeadOk, PrefixFree, eoApp2]
 
 private theorem appliedHead {q : UserOp} {p : Prop} {f : Term} {cs : Array Node}
     (h : PrefixFree q f) (arity : Arity)
@@ -133,8 +135,8 @@ private theorem constHead {q : UserOp} {p : Prop} (c : Const) : HeadOk q p c.toE
   unfold Const.toEo
   split <;> simp [HeadOk, PrefixFree, eoApp2]
 
-private theorem nodeHead {k : Kind} (hk : k = .FORALL ∨ k = .EXISTS) (n : Node) :
-    HeadOk (binderOp k) (hasBinderHead k n = true) n.toEo := by
+private theorem nodeHead {k : Kind} (hk : k = .FORALL ∨ k = .EXISTS ∨ k = .AND) (n : Node) :
+    HeadOk (binaryOp k) (hasBinaryHead k n = true) n.toEo := by
   cases n with
   | const c =>
     rw [Node.toEo]
@@ -149,7 +151,7 @@ private theorem nodeHead {k : Kind} (hk : k = .FORALL ∨ k = .EXISTS) (n : Node
     rw [Node.toEo_app]
     cases op with
     | kind j =>
-      exact (kindHead hk j _).imp fun he => by subst j; simp [hasBinderHead]
+      exact (kindHead hk j _).imp fun he => by subst j; simp [hasBinaryHead]
     | indexed j is =>
       exact indexedHead j _ _
     | node j f =>
@@ -157,16 +159,27 @@ private theorem nodeHead {k : Kind} (hk : k = .FORALL ∨ k = .EXISTS) (n : Node
       apply nodeOpHead h.1
       intro hj hempty
       subst j
-      exact h.imp fun he => by simp [hasBinderHead, hempty, he]
+      exact h.imp fun he => by simp [hasBinaryHead, hempty, he]
 termination_by sizeOf n
 decreasing_by simp; omega
 
-theorem not_binderHead {k : Kind} (hk : k = .FORALL ∨ k = .EXISTS) {n : Node}
-    (h : hasBinderHead k n = false) (x y : Term) :
-    n.toEo ≠ eoApp2 (binderOp k) x y := by
+private theorem not_binaryHead {k : Kind} (hk : k = .FORALL ∨ k = .EXISTS ∨ k = .AND) {n : Node}
+    (h : hasBinaryHead k n = false) (x y : Term) :
+    n.toEo ≠ eoApp2 (binaryOp k) x y := by
   intro he
   have := (nodeHead hk n).2 x y he
   simp [h] at this
+
+theorem not_binderHead {k : Kind} (hk : k = .FORALL ∨ k = .EXISTS) {n : Node}
+    (h : hasBinaryHead k n = false) (x y : Term) :
+    n.toEo ≠ eoApp2 (binderOp k) x y := by
+  rcases hk with rfl | rfl
+  · exact not_binaryHead (Or.inl rfl) h x y
+  · exact not_binaryHead (Or.inr (Or.inl rfl)) h x y
+
+theorem not_andHead {n : Node} (h : hasBinaryHead .AND n = false) (x y : Term) :
+    n.toEo ≠ eoApp2 .and x y :=
+  not_binaryHead (Or.inr (Or.inr rfl)) h x y
 
 theorem binderEo {k : Kind} (hk : k = .FORALL ∨ k = .EXISTS)
     (vs : Array Node) (body : Node) (rest : List Node) (hlen : rest.length ≤ 1) :

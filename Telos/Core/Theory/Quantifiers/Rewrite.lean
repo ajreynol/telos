@@ -1,7 +1,7 @@
 import Cpc.Logos
 import Telos.Core.Node.Key
 import Telos.Core.Node.SmtTypeFast
-import Telos.Core.Theory.Quantifiers.FreeVars
+import Telos.Core.Theory.Quantifiers.Substitute
 
 /-! Native side conditions for quantifier rewrites. -/
 
@@ -18,6 +18,10 @@ inductive Rule where
   | mergePrenex
   | splitPrenex
   | unusedVars
+  | miniscopeIte
+  | miniscopeOr
+  | varElimEq
+  | dtSplit
 
 def Rule.cpc : Rule → CRule
   | .existsElim => .exists_elim
@@ -25,6 +29,10 @@ def Rule.cpc : Rule → CRule
   | .miniscopeAnd => .quant_miniscope_and
   | .mergePrenex | .splitPrenex => .quant_merge_prenex
   | .unusedVars => .quant_unused_vars
+  | .miniscopeIte => .quant_miniscope_ite
+  | .miniscopeOr => .quant_miniscope_or
+  | .varElimEq => .quant_var_elim_eq
+  | .dtSplit => .quant_dt_split
 
 export QuantFreeVars (isBoundVar)
 
@@ -48,9 +56,10 @@ def existsElimOk : Node → Node → Bool
   | _, _ => false
 
 def varReorderingOk : Node → Node → Bool
-  | .app (.kind .FORALL) ⟨[.app (.kind .BOUND_VAR_LIST) xs, body]⟩,
-      .app (.kind .FORALL) ⟨[.app (.kind .BOUND_VAR_LIST) ys, other]⟩ =>
-    body == other && body.smtTypeF == .Bool && xs.toList.all isBoundVar &&
+  | .app (.kind .FORALL) ⟨.app (.kind .BOUND_VAR_LIST) xs :: body :: pats⟩,
+      .app (.kind .FORALL) ⟨.app (.kind .BOUND_VAR_LIST) ys :: other :: pats'⟩ =>
+    pats.length ≤ 1 && pats'.length ≤ 1 &&
+      body == other && body.smtTypeF == .Bool && xs.toList.all isBoundVar &&
       sameBinders xs.toList ys.toList
   | _, _ => false
 
@@ -61,10 +70,10 @@ def miniscopeAndOk : Node → Node → Bool
   | _, _ => false
 
 /-- A nullary constructor application translates to its operator. Follow it
-when checking whether a node can translate to a quantifier at the root. -/
-def hasBinderHead (k : Kind) : Node → Bool
+when checking the head of a binary application. -/
+def hasBinaryHead (k : Kind) : Node → Bool
   | .app (.kind j) _ => j == k
-  | .app (.node .APPLY_CONSTRUCTOR f) cs => cs.isEmpty && hasBinderHead k f
+  | .app (.node .APPLY_CONSTRUCTOR f) cs => cs.isEmpty && hasBinaryHead k f
   | _ => false
 
 /-- Collect the binders of the maximal nest of quantifiers of kind `k`.
@@ -81,7 +90,7 @@ def mergePrenexOk : Node → Node → Bool
   | n@(.app (.kind k) _), m =>
     (k == .FORALL || k == .EXISTS) &&
       let (vs, body) := mergeBinders k n
-      !vs.isEmpty && !hasBinderHead k body && body.smtTypeF == .Bool &&
+      !vs.isEmpty && !hasBinaryHead k body && body.smtTypeF == .Bool &&
         m == mkNode k #[mkNode .BOUND_VAR_LIST vs.toArray, body]
   | _, _ => false
 
@@ -111,6 +120,121 @@ def unusedVarsOk : Node → Node → Bool
         | _ => false
   | _, _ => false
 
+def binderSet (xs : List Node) : Std.HashSet QuantFreeVars.BinderKey :=
+  Std.HashSet.ofList (xs.map QuantFreeVars.binderKey)
+
+def miniscopeIteOk : Node → Node → Bool
+  | .app (.kind .FORALL) ⟨[.app (.kind .BOUND_VAR_LIST) vs, .app (.kind .ITE) ⟨[a, t, e]⟩]⟩, m =>
+    m == iteNode a (forallNode vs t) (forallNode vs e) &&
+      vs.toList.all isBoundVar && t.smtTypeF == .Bool && e.smtTypeF == .Bool &&
+      QuantFreeVars.check (binderSet vs.toList) a
+  | _, _ => false
+
+def scopedDisjunct (f : Node) (vs : List Node) : Node :=
+  if vs.isEmpty then f else forallNode vs.toArray f
+
+/-- Match each disjunct to its original body and record the binders assigned
+to it. Original disjuncts that are themselves quantifiers can remain bare. -/
+def orGroup (f g : Node) : Option (List Node) :=
+  if f == g then some [] else
+    match g with
+    | .app (.kind .FORALL) ⟨[.app (.kind .BOUND_VAR_LIST) vs, b]⟩ =>
+      if b == f && !vs.isEmpty then some vs.toList else none
+    | _ => none
+
+def orGroups : List Node → List Node → Option (List (Node × List Node))
+  | [], [] => some []
+  | f :: fs, g :: gs => do
+    let vs ← orGroup f g
+    return (f, vs) :: (← orGroups fs gs)
+  | _, _ => none
+
+def miniscopeOrOk : Node → Node → Bool
+  | .app (.kind .FORALL) ⟨[.app (.kind .BOUND_VAR_LIST) vs, .app (.kind .OR) fs]⟩,
+      .app (.kind .OR) gs =>
+    2 ≤ fs.size && 2 ≤ gs.size && vs.toList.all isBoundVar &&
+      distinctBinders (vs.toList.map QuantFreeVars.binderKey) {} &&
+      match orGroups fs.toList gs.toList with
+      | some groups =>
+        let vars := binderSet vs.toList
+        vs.toList == groups.flatMap Prod.snd &&
+          groups.all (fun (f, localVars) => QuantFreeVars.checkExcept vars (binderSet localVars) f)
+      | none => false
+  | _, _ => false
+
+def disjunction : List Node → Node
+  | [] => mkFalse
+  | [f] => f
+  | f :: g :: fs => mkNode .OR (f :: g :: fs).toArray
+
+def varElimLitOk (x lit body m : Node) : Bool :=
+  match lit with
+  | .app (.kind .NOT) ⟨[.app (.kind .EQUAL) ⟨[v, t]⟩]⟩ =>
+    x == v && isBoundVar x && QuantFreeVars.check (binderSet [x]) t &&
+      QuantSubstitute.run (QuantFreeVars.binderKey x) t body == some m
+  | _ => false
+
+def varElimEqOk : Node → Node → Bool
+  | .app (.kind .FORALL) ⟨.app (.kind .BOUND_VAR_LIST) ⟨[x]⟩ :: body :: rest⟩, m =>
+    rest.length ≤ 1 &&
+      match body with
+      | .app (.kind .OR) ⟨lit :: f :: fs⟩ => varElimLitOk x lit (disjunction (f :: fs)) m
+      | _ => varElimLitOk x body mkFalse m
+  | _, _ => false
+
+def boundSort : Node → Option TypeNode
+  | .boundVar _ t => some t
+  | _ => none
+
+def splitConstructor (T : TypeNode) (i : Nat) (args : List Node) : Node :=
+  .app (.node .APPLY_CONSTRUCTOR (.const (.dtCons T i))) args.toArray
+
+def splitBranchBodyOk (T : TypeNode) (i : Nat) (x body : Node) (args : List Node) (m : Node) : Bool :=
+  let constructor := splitConstructor T i args
+  QuantFreeVars.check (binderSet args) body && QuantFreeVars.check {} constructor &&
+    QuantSubstitute.run (QuantFreeVars.binderKey x) constructor body == some m
+
+def splitBranchOk (T : TypeNode) (i : Nat) (x body : Node) (ys : List Node) (fields : List TypeNode)
+    (m : Node) : Bool :=
+  if ys.isEmpty && fields.isEmpty then
+    !hasBinaryHead .FORALL m && splitBranchBodyOk T i x body [] m
+  else
+    match m with
+    | .app (.kind .FORALL) ⟨.app (.kind .BOUND_VAR_LIST) vs :: b :: rest⟩ =>
+      let args := vs.toList.drop ys.length
+      rest.length ≤ 1 && vs.toList.take ys.length == ys &&
+        args.mapM boundSort == some fields &&
+        distinctBinders (vs.toList.map QuantFreeVars.binderKey) {} &&
+        splitBranchBodyOk T i x body args b
+    | _ => false
+
+def splitBranchesOk (s : String) (d : DtDecl) (x body : Node) (ys : List Node) :
+    Nat → List DtCons → List Node → Bool
+  | _, [], [] => true
+  | i, c :: cs, m :: ms =>
+    splitBranchOk (.datatype s d) i x body ys (c.toList.map (TypeNode.resolveIn d)) m &&
+      splitBranchesOk s d x body ys (i + 1) cs ms
+  | _, _, _ => false
+
+def dtSplitOk : Node → Node → Bool
+  | .app (.kind .FORALL) ⟨.app (.kind .BOUND_VAR_LIST) ⟨(.boundVar name (.datatype s d)) :: ys⟩ :: body :: rest⟩, m =>
+    rest.length ≤ 1 && ys.all isBoundVar &&
+    match d.lookup? s with
+    | some dt =>
+      let x := .boundVar name (.datatype s d)
+      match dt.toList with
+      | [c] =>
+        !hasBinaryHead .AND m && splitBranchOk (.datatype s d) 0 x body ys
+          (c.toList.map (TypeNode.resolveIn d)) m
+      | c :: c' :: cs =>
+        match m with
+        | .app (.kind .AND) ⟨b :: b' :: bs⟩ =>
+          splitBranchesOk s d x body ys 0 (c :: c' :: cs) (b :: b' :: bs)
+        | _ => false
+      | [] => false
+    | none => false
+  | _, _ => false
+
 def shapeOk : Rule → Node → Node → Bool
   | .existsElim => existsElimOk
   | .varReordering => varReorderingOk
@@ -118,6 +242,10 @@ def shapeOk : Rule → Node → Node → Bool
   | .mergePrenex => mergePrenexOk
   | .splitPrenex => fun n m => mergePrenexOk m n
   | .unusedVars => unusedVarsOk
+  | .miniscopeIte => miniscopeIteOk
+  | .miniscopeOr => miniscopeOrOk
+  | .varElimEq => varElimEqOk
+  | .dtSplit => dtSplitOk
 
 def check (r : Rule) (n m : Node) : Bool :=
   shapeOk r n m && (eqNode n m).smtTypeF == .Bool

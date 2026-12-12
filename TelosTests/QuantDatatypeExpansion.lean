@@ -1,5 +1,6 @@
 import Telos.Rewriter.Rewrite
 import Telos.Core.Proof.Emit
+import Telos.Solver.Theory.Quantifiers.LemmaProof
 
 /-! Tester-guided datatype expansion preserves the remaining binders, avoids
 capturing field variables, and respects strict user patterns. -/
@@ -51,5 +52,24 @@ private def patterned : Node := mkNode .FORALL #[mkNode .BOUND_VAR_LIST #[d], bo
 
 -- An unguarded datatype variable does not request this rewrite.
 #guard (dtVarExpand (forallNode #[d] (applyUF p #[selector]))).isNone
+
+-- A dynamic split must certify the whole lemma even when the split binder moves.
+#guard
+  let k := mkBoundVar "k" .integer
+  let intField := mkBoundVar "i" .integer
+  let boolField := mkBoundVar "b" .boolean
+  let c0 := QuantRewrite.splitConstructor T 0
+  let c1 := QuantRewrite.splitConstructor T 1
+  let term := c0 [k]
+  let body := eqNode d term
+  let lhs := forallNode #[d, k] body
+  let annotated := mkNode .FORALL #[mkNode .BOUND_VAR_LIST #[k, d], body, mkNode .INST_PATTERN_LIST #[]]
+  let rhs := mkNode .AND #[
+    forallNode #[k, intField] (eqNode (c0 [intField]) term),
+    forallNode #[k, boolField] (eqNode (c1 [boolField]) term)]
+  [lhs, annotated].all fun n =>
+    let lem := eqNode n rhs
+    let p := Solver.Quantifiers.LemmaProof.prove { id := "QUANTIFIERS_DSPLIT", lem, dsplit := some lhs }
+    p.bind (Solver.EqProof.check #[]) == some (lem, mkTrue)
 
 end TelosTests.QuantDatatypeExpansion

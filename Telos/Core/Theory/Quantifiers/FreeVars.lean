@@ -38,15 +38,15 @@ def binderKey : Node → BinderKey
   | _ => ⟨"", .Stuck⟩
 
 inductive Scope where
-  | excluding (vars : Std.HashSet BinderKey)
+  | excluding (vars localVars : Std.HashSet BinderKey)
   | bound (vars : Std.HashSet BinderKey)
 
 def Scope.accepts : Scope → BinderKey → Bool
-  | .excluding vs, v => !vs.contains v
+  | .excluding vs localVars, v => !vs.contains v || localVars.contains v
   | .bound vs, v => vs.contains v
 
 def Scope.bind : Scope → List Node → Scope
-  | s@(.excluding _), _ => s
+  | s@(.excluding ..), _ => s
   | .bound vs, bs => .bound (vs ∪ Std.HashSet.ofList (bs.map binderKey))
 
 /-- Types for which the right-associated operator has a nil. -/
@@ -185,6 +185,10 @@ private def scanCached (scope : Scope) (n : Node) : Bool :=
 
 /-- Whether Logos's occurrence check will find none of these variables. -/
 def check (removed : Std.HashSet BinderKey) (n : Node) : Bool :=
-  scan (.excluding removed) n
+  scan (.excluding removed {}) n
+
+/-- The same check, allowing the local binders of one disjunct. -/
+def checkExcept (vars localVars : Std.HashSet BinderKey) (n : Node) : Bool :=
+  scan (.excluding vars localVars) n
 
 end Telos.QuantFreeVars

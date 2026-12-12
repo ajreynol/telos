@@ -2,6 +2,7 @@ import Telos.Core.Theory.Quantifiers.Rewrite
 import TelosProofs.Core.Theory.Quantifiers.BinderList
 import TelosProofs.Core.Theory.Quantifiers.BinderHead
 import TelosProofs.Core.Theory.Quantifiers.UnusedVars
+import TelosProofs.Core.Theory.Quantifiers.DtSplit
 
 /-! Logos accepts the native quantifier rewrites. -/
 
@@ -80,9 +81,9 @@ private theorem reordering_step {n m : Node} (h : varReorderingOk n m = true) :
     __eo_prog_quant_var_reordering (eqFormula n m) = eqFormula n m := by
   unfold varReorderingOk at h
   split at h
-  next xs body ys other =>
+  next xs body pats ys other pats' =>
     simp only [Bool.and_eq_true_iff, beq_iff_eq] at h
-    obtain ⟨⟨⟨he, ht⟩, hv⟩, hp⟩ := h
+    obtain ⟨⟨⟨⟨⟨hl, hl'⟩, he⟩, ht⟩, hv⟩, hp⟩ := h
     subst other
     have hb := Template.toEo_ne_stuck (a := body) (by rw [ht]; decide)
     have hx : ∀ t ∈ xs.toList.map Node.toEo, t ≠ .Stuck := by
@@ -90,11 +91,15 @@ private theorem reordering_step {n m : Node} (h : varReorderingOk n m = true) :
       obtain ⟨v, hv', rfl⟩ := List.mem_map.mp hm
       have hh : isBoundVar v = true := List.all_eq_true.mp hv v hv'
       cases v <;> simp_all [isBoundVar, Node.toEo]
-    change __eo_prog_quant_var_reordering (eqFormula (forallNode xs body) (forallNode ys body)) =
-      eqFormula (forallNode xs body) (forallNode ys body)
-    simp only [eqFormula, forallEo, eoApp2]
+    rw [eqFormula, binderEo (Or.inl rfl) _ _ _ (of_decide_eq_true hl),
+      binderEo (Or.inl rfl) _ _ _ (of_decide_eq_true hl')]
+    change __eo_prog_quant_var_reordering (eoApp2 .eq
+      (eoApp2 .forall (eoList (xs.toList.map Node.toEo)) body.toEo)
+      (eoApp2 .forall (eoList (ys.toList.map Node.toEo)) body.toEo)) = _
+    simp only [eoApp2]
     rw [__eo_prog_quant_var_reordering.eq_1,
       eo_eq_self hb, listMeq ((perm_of_sameBinders hp).map Node.toEo) hx, requires_true, requires_true]
+    rfl
   next => cases h
 
 private theorem miniscopeAnd_step {n m : Node} (h : miniscopeAndOk n m = true) :
@@ -115,7 +120,7 @@ private theorem miniscopeAnd_step {n m : Node} (h : miniscopeAndOk n m = true) :
   next => cases h
 
 private theorem mergeStop {k : Kind} (hk : k = .FORALL ∨ k = .EXISTS)
-    {n : Node} (hhead : hasBinderHead k n = false) (hnt : n.smtTypeF = .Bool) (xs : List Term) :
+    {n : Node} (hhead : hasBinaryHead k n = false) (hnt : n.smtTypeF = .Bool) (xs : List Term) :
     __mk_quant_merge_prenex (.UOp (binderOp k)) n.toEo (eoList xs) =
       eoApp2 (binderOp k) (eoList xs) n.toEo := by
   have hn := Template.toEo_ne_stuck (a := n) (by rw [hnt]; decide)
@@ -149,7 +154,7 @@ private theorem mergeStop {k : Kind} (hk : k = .FORALL ∨ k = .EXISTS)
     rfl
 
 private theorem mergeBinders_prog {k : Kind} (hk : k = .FORALL ∨ k = .EXISTS) (n : Node)
-    (xs : List Term) (hhead : hasBinderHead k (mergeBinders k n).2 = false)
+    (xs : List Term) (hhead : hasBinaryHead k (mergeBinders k n).2 = false)
     (ht : (mergeBinders k n).2.smtTypeF = .Bool) :
     __mk_quant_merge_prenex (.UOp (binderOp k)) n.toEo (eoList xs) =
       eoApp2 (binderOp k) (eoList (xs ++ (mergeBinders k n).1.map Node.toEo))
@@ -159,7 +164,7 @@ private theorem mergeBinders_prog {k : Kind} (hk : k = .FORALL ∨ k = .EXISTS) 
     have ⟨hj, hlen⟩ : j = k ∧ rest.length ≤ 1 := by
       simpa only [Bool.and_eq_true_iff, beq_iff_eq, decide_eq_true_eq] using hguard
     subst j
-    have hhead' : hasBinderHead k (mergeBinders k body).2 = false := by simpa [he] using hhead
+    have hhead' : hasBinaryHead k (mergeBinders k body).2 = false := by simpa [he] using hhead
     have ht' : (mergeBinders k body).2.smtTypeF = .Bool := by simpa [he] using ht
     rw [binderEo hk _ _ _ hlen, eoApp2, __mk_quant_merge_prenex.eq_4 _ _ _ _ _ (by simp) (eoList_ne _),
       eo_eq_self (by simp), eo_ite_true, concatBinders, ih _ hhead' ht']
@@ -237,5 +242,9 @@ theorem provesEq [LogosFacts] {r : Rule} {n m : Node} (h : Ok r n m) : ProvesEq 
       (cmdTranslationOk_of_args ⟨by rw [eoHasSmtTranslation, ht'']; simp, trivial⟩)
       (mergePrenex_step hs) ht''
   · exact Template.provesEq_one (cmdTranslationOk_of_args harg) (unusedVars_step hs) ht'
+  · exact Template.provesEq_one (cmdTranslationOk_of_args harg) (miniscopeIte_step hs) ht'
+  · exact Template.provesEq_one (cmdTranslationOk_of_args harg) (miniscopeOr_step hs) ht'
+  · exact Template.provesEq_one (cmdTranslationOk_of_args harg) (varElimEq_step hs) ht'
+  · exact Template.provesEq_one (cmdTranslationOk_of_args harg) (dtSplit_step hs) ht'
 
 end Telos.QuantRewrite

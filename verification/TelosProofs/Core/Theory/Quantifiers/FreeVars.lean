@@ -14,7 +14,17 @@ def Targets (vars : Std.HashSet BinderKey) (vs : List Term) : Prop :=
   ∀ v ∈ vs, ∃ x : String, ∃ T : Term,
     vars.contains ⟨x, T⟩ = true ∧ v = .Var (.String (native_string_lit x)) T
 
-private structure Atom (t : Term) : Prop where
+def TargetsExcept (vars localVars : Std.HashSet BinderKey) (vs : List Term) : Prop :=
+  ∀ v ∈ vs, ∃ x : String, ∃ T : Term, vars.contains ⟨x, T⟩ = true ∧
+    localVars.contains ⟨x, T⟩ = false ∧ v = .Var (.String (native_string_lit x)) T
+
+private theorem Targets.withoutExceptions {vars vs} (h : Targets vars vs) :
+    TargetsExcept vars {} vs := by
+  intro v hv
+  obtain ⟨x, T, hx, rfl⟩ := h v hv
+  exact ⟨x, T, hx, by simp, rfl⟩
+
+structure Atom (t : Term) : Prop where
   head : t ≠ .__eo_List_cons
   app : ∀ f a, t ≠ .Apply f a
   var : ∀ s T, t ≠ .Var s T
@@ -22,7 +32,7 @@ private structure Atom (t : Term) : Prop where
 
 /-- The translated forms which the node scan visits. A binder carries a list
 directly, so the scan has no need to descend into its declarations. -/
-private inductive Clean : Scope → Term → Prop
+inductive Clean : Scope → Term → Prop
   | atom {names t} (h : Atom t) : Clean names t
   | var {names} (x : String) (T : Term) (h : names.accepts ⟨x, T⟩ = true) :
       Clean names (.Var (.String (native_string_lit x)) T)
@@ -37,13 +47,13 @@ private theorem Clean.uop {names} (op : UserOp) : Clean names (.UOp op) :=
 private theorem Clean.uop1 {names} (op : UserOp1) (x : Term) : Clean names (.UOp1 op x) :=
   .atom ⟨by simp, by simp, by simp, by intro bs _; cases bs <;> rfl⟩
 
-private structure Shape (t : Term) : Prop where
+structure Shape (t : Term) : Prop where
   head : t ≠ .__eo_List_cons
   consHead : ∀ a, t ≠ .Apply .__eo_List_cons a
   list : ∀ a as, t ≠ .Apply (.Apply .__eo_List_cons a) as
   binder : ∀ q a as, t ≠ .Apply q (.Apply (.Apply .__eo_List_cons a) as)
 
-private theorem Clean.shape {names t} (h : Clean names t) : Shape t := by
+theorem Clean.shape {names t} (h : Clean names t) : Shape t := by
   induction h with
   | atom h => exact ⟨h.head, h.app _, fun _ _ => h.app _ _, fun _ _ _ => h.app _ _⟩
   | var => exact ⟨by simp, by simp, by simp, by simp⟩
@@ -60,7 +70,7 @@ theorem stringLit_inj {x y : String} (h : native_string_lit x = native_string_li
   unfold native_string_lit at h
   exact (List.map_inj_right (fun _ _ he => Char.toNat_inj.mp he)).mp h
 
-private theorem findMissing {v : Term} (hv : v ≠ .Stuck) (vs : List Term)
+theorem findMissing {v : Term} (hv : v ≠ .Stuck) (vs : List Term)
     (h : ∀ w ∈ vs, w ≠ .Stuck ∧ v ≠ w) (i : Int) :
     __eo_list_find_rec (eoList vs) v (.Numeral i) = .Numeral (-1) := by
   induction vs generalizing i with
@@ -71,8 +81,8 @@ private theorem findMissing {v : Term} (hv : v ≠ .Stuck) (vs : List Term)
       eo_eq hw.1 hv, decide_eq_false hw.2, eo_ite_false]
     exact ih (fun u hu => h u (by simp [hu])) _
 
-private theorem Clean.sound {names t} (h : Clean names t) {vars vs}
-    (hm : names = .excluding vars) (hv : Targets vars vs) (scope : List Term) :
+private theorem Clean.sound {names t} (h : Clean names t) {vars localVars vs}
+    (hm : names = .excluding vars localVars) (hv : TargetsExcept vars localVars vs) (scope : List Term) :
     __contains_atomic_term_list_free_rec t (eoList vs) (eoList scope) = .Boolean false := by
   induction h generalizing scope with
   | @atom mode t ha =>
@@ -90,16 +100,16 @@ private theorem Clean.sound {names t} (h : Clean names t) {vars vs}
       __eo_list_find, isList, requires_true, findMissing (by simp)]
     · rfl
     intro v hmem
-    obtain ⟨y, U, hy, rfl⟩ := hv _ hmem
+    obtain ⟨y, U, hy, hlocal, rfl⟩ := hv _ hmem
     refine ⟨by simp, fun e => ?_⟩
     obtain rfl := stringLit_inj (Term.String.inj (Term.Var.inj e).1)
     obtain rfl := (Term.Var.inj e).2
-    simp [hm, Scope.accepts, hy] at hx
+    simp [hm, Scope.accepts, hy, hlocal] at hx
   | app hf _ ihf iha =>
     rw [__contains_atomic_term_list_free_rec.eq_5 _ _ _ _ hf.shape.binder (eoList_ne _) (eoList_ne _),
       ihf hm, eo_ite_false, iha hm]
   | @binder mode q binds _ _ hb ih =>
-    have he : mode.bind binds = .excluding vars := by rw [hm]; rfl
+    have he : mode.bind binds = .excluding vars localVars := by rw [hm]; rfl
     cases binds with
     | nil =>
       have pref : Clean names (.Apply (.UOp q) Term.__eo_List_nil) :=
@@ -120,7 +130,7 @@ private theorem Clean.sound {names t} (h : Clean names t) {vars vs}
         (__eo_list_concat .__eo_List_cons (eoList ((b :: binds).map Node.toEo)) (eoList scope)) = _
       rw [concatBinders, ih he]
 
-private theorem findPresent {v : Term} (hv : v ≠ .Stuck) (vs : List Term)
+theorem findPresent {v : Term} (hv : v ≠ .Stuck) (vs : List Term)
     (h : ∀ w ∈ vs, w ≠ .Stuck) (hm : v ∈ vs) (i : Int) (hi : 0 ≤ i) :
     ∃ j : Int, 0 ≤ j ∧ __eo_list_find_rec (eoList vs) v (.Numeral i) = .Numeral j := by
   induction vs generalizing i with
@@ -137,11 +147,24 @@ private def InScope (keys : Std.HashSet BinderKey) (vs : List Term) : Prop :=
   ∀ k, keys.contains k = true →
     Term.Var (.String (native_string_lit k.name)) k.sort ∈ vs
 
-private theorem boundTerm {v : Node} (h : isBoundVar v = true) :
+theorem boundTerm {v : Node} (h : isBoundVar v = true) :
     v.toEo = .Var (.String (native_string_lit (binderKey v).name)) (binderKey v).sort := by
   cases v <;> simp_all [isBoundVar]
   rw [Node.toEo, TypeNode.toEo_eq_eo]
   rfl
+
+theorem binderTargets {vs : List Node} (h : ∀ v ∈ vs, isBoundVar v = true) :
+    Targets (Std.HashSet.ofList (vs.map binderKey)) (vs.map Node.toEo) := by
+  intro t ht
+  obtain ⟨v, hv, rfl⟩ := List.mem_map.mp ht
+  refine ⟨(binderKey v).name, (binderKey v).sort, ?_, boundTerm (h v hv)⟩
+  change (Std.HashSet.ofList (vs.map binderKey)).contains (binderKey v) = true
+  rw [Std.HashSet.contains_ofList, List.contains_eq_mem, decide_eq_true_eq]
+  exact List.mem_map_of_mem hv
+
+theorem boundNeStuck {x : Node} (h : isBoundVar x = true) : x.toEo ≠ .Stuck := by
+  rw [boundTerm h]
+  simp
 
 private theorem inScopeBind {keys vs} {bs : List Node} (hs : InScope keys vs)
     (hb : ∀ v ∈ bs, isBoundVar v = true) :
@@ -211,29 +234,25 @@ private theorem cleanType (names : Scope) (T : TypeNode) : Clean names T.toEo :=
   all_goals repeat' first | apply Clean.uop | apply Clean.app | apply cleanType names
   all_goals exact .atom ⟨by simp, by simp, by simp, by intro bs _; cases bs <;> rfl⟩
 
-private theorem cleanConst {names c} (h : constOk c = true) : Clean names c.toEo := by
+theorem constAtom {c} (h : constOk c = true) : Atom c.toEo := by
   cases c with
   | dtCons T _ | dtSel T _ _ =>
     cases T <;> simp [constOk] at h
-    all_goals exact .atom ⟨by simp [Const.toEo], by simp [Const.toEo],
+    all_goals exact ⟨by simp [Const.toEo], by simp [Const.toEo],
       by simp [Const.toEo], by intro bs _; cases bs <;> rfl⟩
-  | emptySeq | emptySet => exact .uop1 _ _
-  | _ => exact .atom ⟨by simp [Const.toEo], by simp [Const.toEo],
+  | _ => exact ⟨by simp [Const.toEo], by simp [Const.toEo],
       by simp [Const.toEo], by intro bs _; cases bs <;> rfl⟩
 
-private theorem cleanTypedNil {names op T} (h : hasTypedNil op T = true) :
-    Clean names (typedNilOfType op T) := by
+theorem typedNilAtom {op T} (h : hasTypedNil op T = true) : Atom (typedNilOfType op T) := by
   unfold hasTypedNil at h
   split at h
   case h_5 =>
     rename_i E
     cases E <;> simp only [typedNilOfType]
-    all_goals first
-      | exact .uop1 _ _
-      | exact .atom ⟨by simp, by simp, by simp, by intro bs _; cases bs <;> rfl⟩
+    all_goals exact ⟨by simp, by simp, by simp, by intro bs _; cases bs <;> rfl⟩
   all_goals first
     | contradiction
-    | exact .atom ⟨by simp [typedNilOfType], by simp [typedNilOfType], by simp [typedNilOfType],
+    | exact ⟨by simp [typedNilOfType], by simp [typedNilOfType], by simp [typedNilOfType],
         by intro bs _; cases bs <;> rfl⟩
 
 private theorem cleanTypedListNil {names T} (h : (TypeNode.ofSmt T).isSome = true) :
@@ -244,7 +263,7 @@ private theorem cleanTypedListNil {names T} (h : (TypeNode.ofSmt T).isSome = tru
   | some ty => exact .app (.uop _) (cleanType names ty)
   | none => simp [he] at h
 
-private theorem firstType (cs : Array Node) :
+theorem firstType_eq (cs : Array Node) :
     termTy ((cs.toList.map Node.toEo).headD .Stuck) = (cs[0]?.map smtTypeF).getD .None := by
   obtain ⟨cs⟩ := cs
   cases cs with
@@ -275,14 +294,14 @@ private theorem shapeClean {names cs shape} (hr : Ready names shape) (hs : shape
       have hl : 2 ≤ (List.map Node.toEo cs.toList).length := by simpa using ha
       simp only [AppShape.toEo, ite_eq_left hl, Nil.eval, typedNil]
       rw [show __smtx_typeof (__eo_to_smt ((List.map Node.toEo cs.toList).headD .Stuck)) =
-        _ from firstType cs]
-      exact Clean.chain (cleanTypedNil hn) _ hc
+        _ from firstType_eq cs]
+      exact Clean.chain (.atom (typedNilAtom hn)) _ hc
   | typedList op =>
     obtain ⟨ha, hn⟩ := Bool.and_eq_true_iff.mp hs
     have hl : 2 ≤ (List.map Node.toEo cs.toList).length := by simpa using ha
     simp only [AppShape.toEo, ite_eq_left hl, eoApp1, typedNil]
     rw [show __smtx_typeof (__eo_to_smt ((List.map Node.toEo cs.toList).headD .Stuck)) =
-      _ from firstType cs]
+      _ from firstType_eq cs]
     exact .app (.uop _) (Clean.chain (cleanTypedListNil hn) _ hc)
   | binderList | binder | none => cases hs
 
@@ -354,7 +373,7 @@ private theorem cleanMap {names} {cs : List Node} (h : ∀ c ∈ cs, Clean names
     ∀ t ∈ cs.map Node.toEo, Clean names t := by
   simpa using h
 
-private theorem check_clean (names : Scope) (n : Node) (h : scan names n = true) :
+theorem check_clean (names : Scope) (n : Node) (h : scan names n = true) :
     Clean names n.toEo := by
   have hc (args : List {c : Node // sizeOf c < sizeOf n}) (hs : children names n = some args) :
       ∀ c ∈ args.map Subtype.val, Clean ((childScope? names n).getD names) c.toEo := by
@@ -365,7 +384,8 @@ private theorem check_clean (names : Scope) (n : Node) (h : scan names n = true)
   cases n with
   | const c =>
     rw [Node.toEo]
-    apply cleanConst
+    apply Clean.atom
+    apply constAtom
     rw [scan, children] at h
     split at h <;> simp_all
   | var =>
@@ -454,16 +474,34 @@ decreasing_by exact u.2
 theorem sound {names n} (h : check names n = true) {vs : List Term} (hv : Targets names vs)
     (scope : List Term) :
     __contains_atomic_term_list_free_rec n.toEo (eoList vs) (eoList scope) = .Boolean false :=
-  (check_clean (.excluding names) n h).sound rfl hv scope
+  (check_clean (.excluding names {}) n h).sound rfl hv.withoutExceptions scope
 
 theorem soundBinder {names body} (h : check names body = true) {vs : List Term}
     (hv : Targets names vs) (q : UserOp) (binds : List Node)
     (hb : ∀ v ∈ binds, isBoundVar v = true) :
     __contains_atomic_term_list_free_rec (eoApp2 q (eoList (binds.map Node.toEo)) body.toEo) (eoList vs)
       Term.__eo_List_nil = .Boolean false :=
-  (Clean.binder (names := .excluding names) q binds hb (check_clean (.excluding names) body h)).sound rfl hv []
+  (Clean.binder (names := .excluding names {}) q binds hb (check_clean (.excluding names {}) body h)).sound
+    rfl hv.withoutExceptions []
 
-private theorem Clean.neStuck {names t} (h : Clean names t) : t ≠ .Stuck := by
+theorem soundExcept {names localVars n} (h : checkExcept names localVars n = true)
+    {vs : List Term} (hv : TargetsExcept names localVars vs) :
+    __contains_atomic_term_list_free_rec n.toEo (eoList vs) Term.__eo_List_nil = .Boolean false :=
+  (check_clean (.excluding names localVars) n h).sound rfl hv []
+
+theorem soundBinderExcept {names localVars body} (h : checkExcept names localVars body = true) {vs : List Term}
+    (hv : TargetsExcept names localVars vs) (q : UserOp) (binds : List Node)
+    (hb : ∀ v ∈ binds, isBoundVar v = true) :
+    __contains_atomic_term_list_free_rec (eoApp2 q (eoList (binds.map Node.toEo)) body.toEo) (eoList vs)
+      Term.__eo_List_nil = .Boolean false :=
+  (Clean.binder (names := .excluding names localVars) q binds hb
+    (check_clean (.excluding names localVars) body h)).sound rfl hv []
+
+theorem notList {names localVars n} (h : checkExcept names localVars n = true) (x xs : Term) :
+    n.toEo ≠ .Apply (.Apply .__eo_List_cons x) xs :=
+  (check_clean (.excluding names localVars) n h).shape.list x xs
+
+theorem Clean.neStuck {names t} (h : Clean names t) : t ≠ .Stuck := by
   cases h with
   | atom ha =>
     intro he
@@ -474,7 +512,10 @@ private theorem Clean.neStuck {names t} (h : Clean names t) : t ≠ .Stuck := by
   | var | app => simp
 
 theorem neStuck {names n} (h : check names n = true) : n.toEo ≠ .Stuck :=
-  (check_clean (.excluding names) n h).neStuck
+  (check_clean (.excluding names {}) n h).neStuck
+
+theorem neStuckExcept {names localVars n} (h : checkExcept names localVars n = true) : n.toEo ≠ .Stuck :=
+  (check_clean (.excluding names localVars) n h).neStuck
 
 private theorem Clean.appArgs {names t f a} (h : Clean names t) (he : t = .Apply f a) :
     f ≠ .Stuck ∧ a ≠ .Stuck := by
@@ -490,7 +531,7 @@ private theorem Clean.appArgs {names t f a} (h : Clean names t) (he : t = .Apply
 
 theorem doubleAppArgs {names n f a b} (h : check names n = true)
     (he : n.toEo = .Apply (.Apply f a) b) : f ≠ .Stuck ∧ b ≠ .Stuck := by
-  have hc := check_clean (.excluding names) n h
+  have hc := check_clean (.excluding names {}) n h
   rw [he] at hc
   cases hc with
   | atom ha => exact (ha.app _ _ rfl).elim
