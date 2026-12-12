@@ -28,26 +28,29 @@ def byTemplateRev (r : TRule) (args : List Node) (n : Node) : Option (Rw n) := d
     some ⟨m, .static (.template r args true) (show r.Ok args m n from of_decide_eq_true h) (.refl m)⟩
   else none
 
+/-- Rewrite `n` to `m` by Logos's checker, running the rule `r` on `(= n m)`. -/
+def byChecker (r : CRule) (n m : Node) : Option (Rw n) :=
+  let F := Node.eqFormulaShared n m
+  applyCmdsToFormula (.cons (.step r (.cons F.1 .nil) .nil) .nil) n m (fun _ => F)
+
 /-- Rewrite `n` to `m`, validated by a CPC rule that takes the equation
 `(= n m)` as its argument (for example `aci_norm` or `absorb`). This is how
 results computed by unverified code are certified. -/
 def checkBy (r : CRule) (n m : Node) : Option (Rw n) :=
-  -- (the `aci_norm` of conjunctions, disjunctions and concatenations, statically)
-  if h : Profile.time "static: side conditions" (fun _ => "aci_norm")
-      (fun _ => (match r with | .aci_norm => true | _ => false) && Aci.check n m) = true then
-    some ⟨m, .static .aci (show Aci.Ok n m from Aci.check_ok (Bool.and_eq_true _ _ |>.mp h).2) (.refl m)⟩
-  else if h : Profile.time "static: side conditions" (fun _ => "aci_norm (concat)")
-      (fun _ => (match r with | .aci_norm => true | _ => false) && decide (AciConcat.Ok n m)) = true then
-    some ⟨m, .static .aciConcat
-      (show AciConcat.Ok n m from of_decide_eq_true (Bool.and_eq_true _ _ |>.mp h).2) (.refl m)⟩
+  match r with
+  -- (statically: no checker runs)
+  | .aci_norm =>
+    if h : Profile.time "static: side conditions" (fun _ => "aci_norm") (fun _ => Aci.check n m) = true then
+      some ⟨m, .static .aci h (.refl m)⟩
+    else none
   -- (`absorb` of a conjunction to `false`, or of a disjunction to `true`,
   -- semantically: Logos's checker is slow on a conjunction of all the assertions)
-  else if h : Profile.time "static: side conditions" (fun _ => "absorb")
-      (fun _ => (match r with | .absorb => true | _ => false) && SemProc.check .absorb n m) = true then
-    some ⟨m, .semantic .absorb (SemProc.check_ok (Bool.and_eq_true _ _ |>.mp h).2) (.refl m)⟩
-  else
-    let F := Node.eqFormulaShared n m
-    applyCmdsToFormula (.cons (.step r (.cons F.1 .nil) .nil) .nil) n m (fun _ => F)
+  | .absorb =>
+    if h : Profile.time "static: side conditions" (fun _ => "absorb")
+        (fun _ => SemProc.check .absorb n m) = true then
+      some ⟨m, .semantic .absorb (SemProc.check_ok h) (.refl m)⟩
+    else byChecker r n m
+  | r => byChecker r n m
 
 /-- `(distinct x₁ … xₙ)` to its disequalities (`blastDistinct`), by
 `distinct_elim`, semantically (`SemProc.distinctElim`): no checker runs, as

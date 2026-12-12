@@ -1039,10 +1039,12 @@ unnoticed; a change that removes some records the new counts
      (2,500 assertions): static side conditions 12.5ms to 3.6ms, the rewrite
      pass 316ms to 280ms, about 7% end to end. `kindTy` has since been extended to
      bit-vectors, strings, sets, arrays, tuples and skolems (`@purify`).
-   - `aci_norm` on conjunctions, disjunctions and concatenations of strings
-     (`StaticProc.aci`, `aciConcat`, `Telos/Core/Theory/Booleans/AciNorm.lean`), and
+   - `aci_norm` (`StaticProc.aci`, `Telos/Core/Theory/Booleans/AciNorm.lean`), and
      `str-len-concat-rec` (`lenConcat`): the side condition compares the
-     flattened operands (as sets; as lists, for strings) and types. Checker time
+     flattened operands of the ten operators Logos normalizes (as sets for the
+     idempotent ones, as multisets for `bvxor`, as lists for the
+     concatenations) and types. No step of `aci_norm` runs Logos's checker:
+     where the side condition fails, the rewrite is not made. Checker time
      over the 69 slow regressions: `aci_norm` 66s to none (`javafe…682` 14.5s to
      about 1s). `checkBy` knows its result, so it no longer reads it back, which also
      keeps annotations (`:qid`) that the read-back dropped.

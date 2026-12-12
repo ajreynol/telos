@@ -44,12 +44,9 @@ inductive StaticProc where
   /-- `n` to `m` by the template rule `r` with the arguments `args`
   (`Telos/Core/Template.lean`), read right to left with `rev`. -/
   | template (r : TRule) (args : List Node) (rev : Bool)
-  /-- A conjunction or disjunction `n` to `m`, with the same operands, by
+  /-- `n` to `m`, with the same operands of an associative operator, by
   `aci_norm` (`Telos/Core/Theory/Booleans/AciNorm.lean`). -/
   | aci
-  /-- A concatenation of strings `n` to `m`, with the same components in order, by
-  `aci_norm` (`Telos/Core/Theory/Booleans/AciNorm.lean`). -/
-  | aciConcat
   /-- The length of `(str.++ a b cs…)`, by `str_len_concat_rec`
   (`Telos/Core/Theory/Strings/LenConcat.lean`). -/
   | lenConcat (a b : Node) (cs : List Node)
@@ -195,7 +192,6 @@ def StaticProc.Ok : StaticProc → Node → Node → Prop
   | .arithRel a b, n, m => Arith.ArithRelOk n m a b
   | .template r args rev, n, m => if rev then r.Ok args m n else r.Ok args n m
   | .aci, n, m => Aci.Ok n m
-  | .aciConcat, n, m => AciConcat.Ok n m
   | .lenConcat a b cs, n, m => LenConcat.Ok a b cs n m
   | .deMorgan conj a b cs, n, m => DeMorgan.Ok conj a b cs n m
   | .dtTester inst s d i t, n, m => DtTester.Ok inst s d i t n m
@@ -237,7 +233,6 @@ def StaticProc.cmds : StaticProc → Node → Node → CCmdList
   | .arithRel a b, n, m => StaticProc.arithRelCmds n m a b
   | .template r args rev, _, _ => r.cmds args rev
   | .aci, n, m => StaticProc.aciCmds n m
-  | .aciConcat, n, m => StaticProc.aciCmds n m
   | .lenConcat a b cs, _, _ => LenConcat.cmds a b cs
   | .deMorgan conj a b cs, _, _ => DeMorgan.cmds conj a b cs
   | .dtTester inst _ _ _ _, n, m => DtTester.cmds inst n m

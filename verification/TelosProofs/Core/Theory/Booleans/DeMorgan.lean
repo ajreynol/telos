@@ -14,15 +14,15 @@ private theorem isOp (conj : Bool) : AciProof.IsOp (op conj) conj := by
 
 private theorem toEo_chain (conj : Bool) (a b : Node) (cs : List Node) :
     (mkNode (kind conj) ⟨a :: b :: cs⟩).toEo = tail conj (a :: b :: cs) := by
-  apply AciProof.toEo_chain (cs := ⟨a :: b :: cs⟩)
-  · cases conj <;> exact ⟨rfl, rfl⟩
+  apply AciProof.toEo_chain_const (cs := ⟨a :: b :: cs⟩)
+  · cases conj <;> rfl
   · simp
 
 private theorem singleton (conj : Bool) (b : Node) (cs : List Node) :
     __eo_list_singleton_elim (.UOp (op conj)) (tail conj (b :: cs)) = (rest conj b cs).toEo := by
   rw [__eo_list_singleton_elim,
     show __eo_is_list (.UOp (op conj)) (tail conj (b :: cs)) = .Boolean true from
-      AciProof.is_list (isOp conj) ((b :: cs).map Node.toEo),
+      AciProof.is_list (isOp conj).list ((b :: cs).map Node.toEo),
     AciProof.requires_true]
   cases cs with
   | nil =>
@@ -71,7 +71,7 @@ theorem provesEq [LogosFacts] {conj : Bool} {a b : Node} {cs : List Node} {n m :
   have haS := toEo_ne_stuck (a := a) (by rw [smtTypeF_eq, ha]; simp)
   have hbS := toEo_ne_stuck (a := b) (by rw [smtTypeF_eq, hb]; simp)
   have hrS := toEo_ne_stuck (a := rest conj b cs) (by rw [smtTypeF_eq, hrest]; simp)
-  have hcS : tail conj cs ≠ .Stuck := AciProof.chain_ne (cs.map Node.toEo)
+  have hcS : tail conj cs ≠ .Stuck := AciProof.chain_ne (isOp conj).list (cs.map Node.toEo)
   have hl : (lhs conj a b cs).toEo = eoApp1 .not (tail conj (a :: b :: cs)) := by
     rw [lhs, toEo_not, toEo_chain]
     rfl
