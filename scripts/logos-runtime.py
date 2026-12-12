@@ -8,6 +8,16 @@ These are neither source-token counts nor dynamic execution counts. Unused
 compiled definitions are included. Constructors, types and theorem bodies are
 excluded. Applications through variables cannot be resolved by this inventory;
 named function references passed to them are counted where they are supplied.
+Library code that Lean specialized while compiling a Logos module (a map with
+String keys, made for Logos's parser and reused by telos) is not Logos code: it
+is not counted, but the Logos functions it calls are, as its caller's.
+
+Sites are grouped by caller: solving, and the front end and proof printing
+(Main.lean, Telos/Frontend/, Telos/Core/Proof/), where translating to Logos is
+allowed (docs/design.md, Roadmap). --check-baseline fails when a group's count
+by purpose is above logos-runtime-baseline.json, that is, on new run-time Logos
+calls; after removing some, record the lower counts with --update-baseline.
+CI runs it.
 
 By default builds all production Lean modules first (no verification/Mathlib
 build), then reports calls from category (2). --scope all also reports callers
@@ -25,6 +35,9 @@ import sys
 from lean_inventory import (
     ROOT, category_of, lean_files, logos_spec_modules, module_path,
 )
+
+BASELINE = ROOT / "scripts/logos-runtime-baseline.json"
+FRONT_END = "front end and proof printing"
 
 
 def is_logos(module: str) -> bool:
@@ -45,8 +58,10 @@ def purpose(row: dict) -> str:
         return "native primitives (spec)"
     if module in {"Cpc.SmtModel", "Cpc.Spec"}:
         return "model semantics (spec)"
-    if module == "Cpc.TranslationChecks":
+    if module in {"Cpc.TranslationChecks", "Cpc.CmdTranslation"}:
         return "translation side-condition checks"
+    if module in {"Cpc.Api", "Cpc.Diagnostics"}:
+        return "proof checking API"
     if module in {"Cpc.LogosTerm", "Cpc.SmtSyntax"}:
         return "datatype helpers (spec): " + module
     if module == "Cpc.LogosTermOrder":
@@ -54,7 +69,8 @@ def purpose(row: dict) -> str:
     if module == "Logos.Sexp":
         return "S-expression parsing/printing"
     if module == "Cpc.Logos":
-        if any(part in name for part in ("__eo_invoke", "__eo_state", "__eo_is_refutation")):
+        if any(part in name for part in ("__eo_invoke", "__eo_state", "__eo_is_refutation",
+                                         "__eo_cmd_step_proven", "__eo_push_assume")):
             return "CPC checker/state"
         if any(part in name for part in ("__eo_typeof", "__eo_nil")):
             return "EO typing/nil"
@@ -62,6 +78,23 @@ def purpose(row: dict) -> str:
     if "Parser" in module or "Elab" in module:
         return "parser/elaborator"
     return module  # New APIs remain visible, never silently dropped.
+
+
+def group(row: dict) -> str:
+    """Who calls: solving code, or the front end and proof printing."""
+    path = module_path(row["module"])
+    if category_of(path) == "spec":
+        return "TCB/spec"
+    if path == "Main.lean" or path.startswith(("Telos/Frontend/", "Telos/Core/Proof/")):
+        return FRONT_END
+    return "solving"
+
+
+def by_purpose(rows: list[dict]) -> dict[str, dict[str, int]]:
+    counts: dict[str, dict[str, int]] = defaultdict(dict)
+    for (g, p), n in sorted(Counter((r["group"], r["purpose"]) for r in rows).items()):
+        counts[g][p] = n
+    return dict(counts)
 
 
 def spec_paths(rows: list[dict], logos_spec: set[str]) -> dict[str, list[str]]:
@@ -85,13 +118,16 @@ def spec_paths(rows: list[dict], logos_spec: set[str]) -> dict[str, list[str]]:
 
 def analyze(rows: list[dict], logos_spec: set[str], scope: str) -> dict:
     paths = spec_paths(rows, logos_spec)
-    logos, boundary = [], []
+    logos, library, boundary = [], [], []
     for row in rows:
         category = category_of(module_path(row["module"]))
         if category not in {"solver", "spec"}:
             continue
-        if is_logos(row["target_module"]) and (scope == "all" or category == "solver"):
-            logos.append({**row, "category": category, "purpose": purpose(row)})
+        if scope == "all" or category == "solver":
+            if is_logos(row["target_module"]):
+                logos.append({**row, "category": category, "purpose": purpose(row), "group": group(row)})
+            elif "specialized_in" in row:
+                library.append(row)
         if category != "solver":
             continue
         direct = is_spec(row["target_module"], logos_spec)
@@ -101,6 +137,8 @@ def analyze(rows: list[dict], logos_spec: set[str], scope: str) -> dict:
                              "boundary": "direct" if direct else "via Logos"})
     return {"metric": "static base-LCNF application/reference sites (proof-erased)",
             "scope": scope, "logos_sites": len(logos), "logos": logos,
+            "by_purpose": by_purpose(logos),
+            "library_specialization_sites": len(library), "library_specializations": library,
             "spec_boundary_sites": len(boundary), "spec_boundary": boundary}
 
 
@@ -109,11 +147,18 @@ def report(data: dict, *, symbols: bool, files: bool, sites: bool):
     print("Logos runtime references: " + data["metric"])
     print("Callers: " + ("(2) solver code" if data["scope"] == "solver" else "(1) TCB/spec and (2) solver code"))
     print("Includes unused compiled definitions; excludes constructors, types and proofs.\n")
-    counts = Counter((r["category"], r["purpose"]) for r in rows)
-    for (category, group), count in sorted(counts.items()):
-        print(f"  {category + ': ' + group:<52} {count:>7}")
-    print(f"  {'TOTAL Logos application/reference sites':<52} {len(rows):>7}")
-    print(f"  Distinct Logos targets: {len({r['callee'] for r in rows})}")
+    titles = {"solving": "Solving", FRONT_END: "Front end and proof printing "
+              "(Main.lean, Telos/Frontend/, Telos/Core/Proof/)", "TCB/spec": "(1) TCB/spec"}
+    for g in (g for g in titles if g in data["by_purpose"]):
+        counts = data["by_purpose"][g]
+        print(titles[g] + ":")
+        for p, count in counts.items():
+            print(f"  {p:<52} {count:>7}")
+        print(f"  {'total':<52} {sum(counts.values()):>7}")
+    print(f"{'TOTAL Logos application/reference sites':<54} {len(rows):>7}")
+    print(f"Distinct Logos targets: {len({r['callee'] for r in rows})}")
+    print(f"Not counted: {data['library_specialization_sites']} calls of library code that Lean "
+          "specialized in Logos's modules.")
     print("\nForms:")
     for form, count in sorted(Counter(r["form"] for r in rows).items()):
         print(f"  {form:<52} {count:>7}")
@@ -143,6 +188,31 @@ def report(data: dict, *, symbols: bool, files: bool, sites: bool):
     print("Early compiler simplification/inlining/specialization can remove or duplicate source calls.")
 
 
+def baseline_counts(data: dict) -> dict[str, dict[str, int]]:
+    return by_purpose([r for r in data["logos"] if r["category"] == "solver"])
+
+
+def check_baseline(data: dict) -> bool:
+    current = baseline_counts(data)
+    recorded = json.loads(BASELINE.read_text())
+    more, fewer = [], []
+    for g in sorted(set(current) | set(recorded)):
+        for p in sorted(set(current.get(g, {})) | set(recorded.get(g, {}))):
+            now, then = current.get(g, {}).get(p, 0), recorded.get(g, {}).get(p, 0)
+            if now != then:
+                (more if now > then else fewer).append(f"  {g}: {p}: {then} -> {now}")
+    if more:
+        print("New run-time references to Logos (scripts/logos-runtime.py --symbols --sites shows them):")
+        print("\n".join(more))
+    if fewer:
+        print("Fewer run-time references to Logos than recorded; record them with "
+              "scripts/logos-runtime.py --update-baseline:")
+        print("\n".join(fewer))
+    if not more and not fewer:
+        print(f"Logos references match {BASELINE.relative_to(ROOT)}.")
+    return not more
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--no-build", action="store_true", help="use existing artifacts (caller must ensure they are current)")
@@ -152,6 +222,10 @@ def main() -> int:
     parser.add_argument("--sites", action="store_true", help="list declarations/locations and spec dependency paths")
     parser.add_argument("--json", action="store_true", help="machine-readable report with all sites")
     parser.add_argument("--check-no-spec", action="store_true", help="exit 1 if solver runtime references reach the TCB/spec")
+    parser.add_argument("--check-baseline", action="store_true",
+                        help="exit 1 if a count by purpose of the solver code is above the baseline")
+    parser.add_argument("--update-baseline", action="store_true",
+                        help="record the solver code's counts by purpose as the baseline")
     args = parser.parse_args()
     modules = []
     for path in lean_files(ROOT):
@@ -174,6 +248,12 @@ def main() -> int:
         if isinstance(error, subprocess.CalledProcessError):
             print((error.stdout or "") + (error.stderr or ""), file=sys.stderr)
         return 2
+    if args.update_baseline:
+        BASELINE.write_text(json.dumps(baseline_counts(data), indent=2) + "\n")
+        print(f"Recorded {BASELINE.relative_to(ROOT)}.")
+        return 0
+    if args.check_baseline:
+        return 0 if check_baseline(data) else 1
     if args.json:
         print(json.dumps(data, indent=2))
     else:

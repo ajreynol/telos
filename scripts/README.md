@@ -22,7 +22,9 @@ Run them from anywhere; each finds the repository from its own path.
 - `build-ethos.sh`, `fetch-logos-build.sh`: the external checkers' builds.
 - `lean_inventory.py`, `loc-summary.py`, `logos-runtime.py`,
   `test-inventory.py`: lines of code, the trusted base, and where the solver
-  runs Logos.
+  runs Logos. `logos-runtime.py --check-baseline` (in CI) fails when there
+  are more of those references than `logos-runtime-baseline.json` records;
+  after removing some, record the new counts with `--update-baseline`.
 - `build-profile.sh`: telos with the profiling probes, in `.lake/profile`.
 - `type-coverage.py`, `profile.sh`: what telos types by its own rules, and the
   rewriter's speed.

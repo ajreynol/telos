@@ -255,6 +255,7 @@ python3 scripts/testbed.py check --level 0                       # bundled solve
 python3 scripts/testbed.py run --regress /path/to/cvc5/test/regress/cli  # full cvc5 testbed
 python3 scripts/loc-summary.py                                  # TCB/spec, solver code, verification proofs
 python3 scripts/logos-runtime.py                                # runtime references to Logos
+python3 scripts/logos-runtime.py --check-baseline               # none added since logos-runtime-baseline.json
 bash scripts/profile.sh                                         # where rewriting time goes
 ```
 

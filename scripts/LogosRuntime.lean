@@ -5,14 +5,19 @@ import Lean.Compiler.LCNF.PhaseExt
 Backend for logos-runtime.py. Read Lean's saved base LCNF (after proof erasure
 and early simplification/specialization), so elaborated names, implicit instances, partial
 applications and private/generated helpers are visible. No theorem bodies,
-types or constructor allocations are counted. This tool is not solver code.
+types or constructor allocations are counted. Library code that Lean
+specialized while compiling a Logos module is reported under its library
+module, and the Logos functions its body calls are reported as the caller's
+(`via`). This tool is not solver code.
 -/
 
 open Lean Compiler.LCNF
 
-private def relevant (m : Name) : Bool :=
-  m == `Telos || m == `Main || (`Telos).isPrefixOf m ||
+private def isLogos (m : Name) : Bool :=
   m == `Cpc || (`Cpc).isPrefixOf m || m == `Logos || (`Logos).isPrefixOf m
+
+private def relevant (m : Name) : Bool :=
+  m == `Telos || m == `Main || (`Telos).isPrefixOf m || isLogos m
 
 private def owner (env : Environment) (owners : Std.HashMap Name Name) (n : Name) : Name :=
   match owners[n]? with
@@ -52,6 +57,46 @@ private def callerLine (env : Environment) (m n : Name) : Nat :=
   let line := sourceLine env m base
   if line == 0 then sourceLine env m n else line
 
+/-- The function a specialization `f._at_.g.spec_i` was made from: `f`. -/
+private def specBase? (n : Name) : Option Name :=
+  let cs := n.components
+  match cs.findIdx? (· == `_at_) with
+  | some i@(_ + 1) => some ((cs.take i).foldl (fun acc c => match c with
+      | .str _ s => .str acc s
+      | .num _ k => .num acc k
+      | .anonymous => acc) .anonymous)
+  | _ => none
+
+/-- The module of library code that Lean specialized while compiling a Logos
+module, such as `Std.DHashMap.Internal.Raw₀.insert._at_.Logos.Parser.State.initial.spec_0`.
+Lean names the copy after the Logos function that needed it, and reuses it for
+any later caller with the same instance arguments (a map with `String` keys),
+so the copy belongs to a Logos module without being Logos code. -/
+private def libraryModule? (env : Environment) (owners : Std.HashMap Name Name)
+    (n : Name) : Option Name := do
+  let base ← specBase? n
+  let m ← (env.getModuleIdxFor? base).map fun i => env.header.moduleNames[i.toNat]!
+  if relevant m || !isLogos (owner env owners n) then none else some m
+
+/-- The Logos functions the body of a library specialization calls, through
+any further library specializations it calls. -/
+private partial def logosInside (env : Environment) (owners : Std.HashMap Name Name)
+    (n : Name) (seen : Std.HashSet Name := {}) : Std.HashSet Name × List (Name × Nat) := Id.run do
+  let some d := getDeclCore? env baseExt n | return (seen, [])
+  let .code body := d.value | return (seen, [])
+  let mut seen := seen.insert n
+  let mut out := []
+  for (callee, argc) in calls body do
+    if seen.contains callee then continue
+    if (libraryModule? env owners callee).isSome then
+      let (seen', inner) := logosInside env owners callee seen
+      seen := seen'
+      out := out ++ inner
+    else if relevant (owner env owners callee) && !(env.find? callee matches some (.ctorInfo _)) then
+      seen := seen.insert callee
+      out := out ++ [(callee, argc)]
+  return (seen, out)
+
 -- Loading compiler extensions requires Lean's initializer hook. This unsafe
 -- entry point is confined to this audit tool; it does not enter Telos's TCB.
 unsafe def main (args : List String) : IO Unit := do
@@ -67,18 +112,29 @@ unsafe def main (args : List String) : IO Unit := do
       owners := owners.insert d.name m
       if relevant m then decls := decls.push (m, d)
   let stdout ← IO.getStdout
+  let formOf (callee : Name) (argc : Nat) : String :=
+    let arity := (getDeclCore? env baseExt callee).map (·.params.size)
+    if argc == 0 then "value/function reference"
+    else if arity.any (argc < ·) then "partial application" else "application"
   for (m, d) in decls do
     let .code body := d.value | continue
+    let row (target callee : Name) (form : String) (extra : List (String × Json)) :=
+      Json.mkObj ([
+        ("module", toJson m.toString), ("caller", toJson d.name.toString),
+        ("line", toJson (callerLine env m d.name)),
+        ("target_module", toJson target.toString), ("callee", toJson callee.toString),
+        ("form", toJson form)] ++ extra)
     for (callee, argc) in calls body do
       let target := owner env owners callee
       if !relevant target then continue
       if let some (.ctorInfo _) := env.find? callee then continue
-      let arity := (getDeclCore? env baseExt callee).map (·.params.size)
-      let form := if argc == 0 then "value/function reference"
-        else if arity.any (argc < ·) then "partial application" else "application"
-      let row := Json.mkObj [
-        ("module", toJson m.toString), ("caller", toJson d.name.toString),
-        ("line", toJson (callerLine env m d.name)),
-        ("target_module", toJson target.toString), ("callee", toJson callee.toString),
-        ("form", toJson form)]
-      stdout.putStrLn row.compress
+      if let some lib := libraryModule? env owners callee then
+        -- Library code, reported under its own module (`specialized_in` says
+        -- where Lean put it); the Logos functions it calls are the caller's.
+        stdout.putStrLn (row lib callee (formOf callee argc)
+          [("specialized_in", toJson target.toString)]).compress
+        for (inner, innerArgc) in (logosInside env owners callee).2 do
+          stdout.putStrLn (row (owner env owners inner) inner (formOf inner innerArgc)
+            [("via", toJson callee.toString)]).compress
+      else
+        stdout.putStrLn (row target callee (formOf callee argc) []).compress

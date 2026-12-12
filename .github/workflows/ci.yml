@@ -66,9 +66,11 @@ jobs:
         run: python3 scripts/testbed.py check --verbose --proofs
       - name: Runtime inventory and compiler regression checks
         if: github.event_name == 'workflow_dispatch'
-        run: |
-          python3 scripts/test-inventory.py
-          python3 scripts/logos-runtime.py --no-build
+        run: python3 scripts/test-inventory.py
+      # the solver's run-time references to Logos, by purpose, are at most
+      # the ones recorded (lower them with --update-baseline)
+      - name: No new run-time calls to Logos (scripts/logos-runtime-baseline.json)
+        run: python3 scripts/logos-runtime.py --check-baseline
       - name: The cvc5 pin agrees with the Logos pin (cvc5.toml)
         run: python3 scripts/check/cvc5-pin.py
       - name: Rule table is in sync with the pinned Logos signature

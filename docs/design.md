@@ -560,6 +560,13 @@ The uses at run time now, to replace:
    when it is built) does not cover yet, and the nil terminators that
    `Node.toEo` types (`typedNil`).
 
+`scripts/logos-runtime.py` counts the places in the compiled code that call
+Logos, by purpose, apart from the front end and proof printing (1223 in
+solving and 86 in the front end and printing, 2026-12-11). CI checks that no
+count is above `scripts/logos-runtime-baseline.json`, so none is added
+unnoticed; a change that removes some records the new counts
+(`--update-baseline`).
+
 1. ~~Equivalence algebra, congruence, driver.~~ Done, with trivial theory
    rewriters.
 2. ~~Certified steps.~~ Done: `Node.ofEo`, `ProvesEq`, `Certified`,

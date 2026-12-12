@@ -1,0 +1,23 @@
+{
+  "front end and proof printing": {
+    "CPC rule programs/helpers": 1,
+    "EO typing/nil": 1,
+    "S-expression parsing/printing": 56,
+    "datatype helpers (spec): Cpc.LogosTerm": 7,
+    "datatype helpers (spec): Cpc.SmtSyntax": 2,
+    "parser/elaborator": 9,
+    "proof checking API": 5,
+    "term ordering": 5
+  },
+  "solving": {
+    "CPC checker/state": 4,
+    "CPC rule programs/helpers": 358,
+    "EO typing/nil": 163,
+    "SMT translation (spec)": 56,
+    "SMT typing (spec)": 189,
+    "datatype helpers (spec): Cpc.LogosTerm": 155,
+    "datatype helpers (spec): Cpc.SmtSyntax": 235,
+    "native primitives (spec)": 58,
+    "translation side-condition checks": 5
+  }
+}
