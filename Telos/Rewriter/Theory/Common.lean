@@ -43,13 +43,10 @@ def checkBy (r : CRule) (n m : Node) : Option (Rw n) :=
     if h : Profile.time "static: side conditions" (fun _ => "aci_norm") (fun _ => Aci.check n m) = true then
       some ⟨m, .static .aci h (.refl m)⟩
     else none
-  -- (`absorb` of a conjunction to `false`, or of a disjunction to `true`,
-  -- semantically: Logos's checker is slow on a conjunction of all the assertions)
   | .absorb =>
-    if h : Profile.time "static: side conditions" (fun _ => "absorb")
-        (fun _ => SemProc.check .absorb n m) = true then
-      some ⟨m, .semantic .absorb (SemProc.check_ok h) (.refl m)⟩
-    else byChecker r n m
+    if h : Profile.time "static: side conditions" (fun _ => "absorb") (fun _ => Absorb.check n m) = true then
+      some ⟨m, .static .absorb (Absorb.Ok.of_check h) (.refl m)⟩
+    else none
   | r => byChecker r n m
 
 /-- `(distinct x₁ … xₙ)` to its disequalities (`blastDistinct`), by

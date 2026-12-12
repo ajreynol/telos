@@ -1048,6 +1048,12 @@ unnoticed; a change that removes some records the new counts
      over the 69 slow regressions: `aci_norm` 66s to none (`javafe…682` 14.5s to
      about 1s). `checkBy` knows its result, so it no longer reads it back, which also
      keeps annotations (`:qid`) that the read-back dropped.
+   - `absorb` (`StaticProc.absorb`, `Telos/Core/Theory/Booleans/Absorb.lean`): the
+     zero of one of the seven operators Logos absorbs (`false` for `and`, ones
+     for `bvor`, `re.none` for `re.inter` and `re.++`, …) is among its flattened
+     operands, the leaves of `aci_norm`, and the equation is well typed. No step
+     of `absorb` runs Logos's checker (it was a semantic step for `and` and
+     `or`, and ran the checker for the other five operators).
    - The result of a RARE step is not read back from Logos: `gen/rules.py` writes
      each rule's right-hand side (440 of 454 rules; the others have typed empty
      values or computed terms), and `applyCmds` compares its instance with the

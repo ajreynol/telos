@@ -1,6 +1,7 @@
 import Telos.Core.Theory.Arith.PolyNorm
 import Telos.Core.Template
 import Telos.Core.Theory.Booleans.AciNorm
+import Telos.Core.Theory.Booleans.Absorb
 import Telos.Core.Theory.Strings.LenConcat
 import Telos.Core.Theory.Booleans.DeMorgan
 import Telos.Core.Theory.Datatypes.DtTester
@@ -47,6 +48,9 @@ inductive StaticProc where
   /-- `n` to `m`, with the same operands of an associative operator, by
   `aci_norm` (`Telos/Core/Theory/Booleans/AciNorm.lean`). -/
   | aci
+  /-- `n` to the zero `m` of its operator, one of its operands, by `absorb`
+  (`Telos/Core/Theory/Booleans/Absorb.lean`), or the other way around. -/
+  | absorb
   /-- The length of `(str.++ a b cs…)`, by `str_len_concat_rec`
   (`Telos/Core/Theory/Strings/LenConcat.lean`). -/
   | lenConcat (a b : Node) (cs : List Node)
@@ -186,12 +190,18 @@ def StaticProc.arithRelCmds (n m a b : Node) : CCmdList :=
 def StaticProc.aciCmds (n m : Node) : CCmdList :=
   .cons (.step .aci_norm (.cons (eqFormula n m) .nil) .nil) .nil
 
+/-- `[absorb (= n m)]`, or `[absorb (= m n), symm]` when `n` is the zero. -/
+def StaticProc.absorbCmds (n m : Node) : CCmdList :=
+  if Absorb.check n m then .cons (.step .absorb (.cons (eqFormula n m) .nil) .nil) .nil
+  else .cons (.step .absorb (.cons (eqFormula m n) .nil) .nil) (.cons (.step .symm .nil (.cons 0 .nil)) .nil)
+
 /-- The side condition of a step from `n` to `m`. -/
 def StaticProc.Ok : StaticProc → Node → Node → Prop
   | .arithNorm o, n, m => m = Arith.arithNorm n o ∧ Arith.ArithNormOk n (Arith.polyOf n) (Arith.arithNorm n o)
   | .arithRel a b, n, m => Arith.ArithRelOk n m a b
   | .template r args rev, n, m => if rev then r.Ok args m n else r.Ok args n m
   | .aci, n, m => Aci.Ok n m
+  | .absorb, n, m => Absorb.Ok n m
   | .lenConcat a b cs, n, m => LenConcat.Ok a b cs n m
   | .deMorgan conj a b cs, n, m => DeMorgan.Ok conj a b cs n m
   | .dtTester inst s d i t, n, m => DtTester.Ok inst s d i t n m
@@ -233,6 +243,7 @@ def StaticProc.cmds : StaticProc → Node → Node → CCmdList
   | .arithRel a b, n, m => StaticProc.arithRelCmds n m a b
   | .template r args rev, _, _ => r.cmds args rev
   | .aci, n, m => StaticProc.aciCmds n m
+  | .absorb, n, m => StaticProc.absorbCmds n m
   | .lenConcat a b cs, _, _ => LenConcat.cmds a b cs
   | .deMorgan conj a b cs, _, _ => DeMorgan.cmds conj a b cs
   | .dtTester inst _ _ _ _, n, m => DtTester.cmds inst n m

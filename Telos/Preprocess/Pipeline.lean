@@ -82,11 +82,12 @@ def conflictNode (slot : Node) : Node :=
   if slot == mkTrue then mkFalse else mkNode .AND #[mkFalse, slot]
 
 /-- `false` rewritten to `conflictNode slot`: `absorb` gives
-`(= (and false slot) false)`, then `symm`. -/
+`(= (and false slot) false)`, then `symm` (`StaticProc.absorb`). -/
 def withSlot (slot : Node) : Option (Rw mkFalse) :=
   if slot == mkTrue then some (Rw.id _)
-  else applyCmds (cmdList [stepWith .absorb [eqFormula (conflictNode slot) mkFalse],
-    .step .symm .nil prevPremise]) mkFalse
+  else if h : Absorb.check (conflictNode slot) mkFalse = true then
+    some ⟨_, .static .absorb (Absorb.Ok.of_check_symm h) (.refl _)⟩
+  else none
 
 /-- A conflict found from `p`, a certified rewrite `q` of `p` to `false`: the
 pipeline `conflictNode (slot p)`, which keeps `p`'s definitions. -/

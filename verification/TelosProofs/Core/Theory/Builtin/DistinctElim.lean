@@ -4,20 +4,15 @@ import TelosProofs.Core.Step.Tri
 import Telos.Core.Step.Semantic
 
 /-!
-# `absorb` and `distinctElim` are equivalences
+# `distinctElim` is an equivalence
 
-The semantic steps that stand for CPC's `absorb` and `distinct_elim`
-(`Telos/Core/Step/Semantic.lean`):
-
-* `absorb`: a conjunction (with `andShapeOk`) with the conjunct `false` is
-  `Bool` and true iff each of its conjuncts is (`conjuncts_sem`), so it is
-  `false` in every model, as `false` is (its disjunction case,
-  `SemProc.absorb_or_equiv`, is in `Core/Step/Learn.lean`);
-* `distinctElim`: Logos translates `(distinct x₁ … xₙ)` as the disequalities
-  `(not (= xᵢ xⱼ))`, `i < j`, nested as `(and (pairs x₁ rest) (distinct rest))`
-  (`__eo_to_smt_distinct`), and `blastDistinct` gives the same disequalities
-  (`pairwiseDiseqs`), in a conjunction (`andChain`) or alone. Both are `Bool`
-  and true iff each disequality is.
+The semantic step that stands for CPC's `distinct_elim`
+(`Telos/Core/Step/Semantic.lean`): Logos translates `(distinct x₁ … xₙ)` as the
+disequalities `(not (= xᵢ xⱼ))`, `i < j`, nested as
+`(and (pairs x₁ rest) (distinct rest))` (`__eo_to_smt_distinct`), and
+`blastDistinct` gives the same disequalities (`pairwiseDiseqs`), in a
+conjunction (`andChain`) or alone. Both are `Bool` and true iff each
+disequality is.
 -/
 
 open Eo Smtm SmtEval
@@ -27,36 +22,7 @@ namespace Telos
 set_option linter.unusedSectionVars false
 set_option linter.internalConstructors false
 
-/-! ## `absorb` -/
-
-theorem toSmt_mkFalse : Node.mkFalse.toSmt = SmtTerm.Boolean false := by
-  simp [Node.mkFalse, Node.toSmt, Node.toEo, Const.toEo]; rfl
-
 variable [LogosFacts]
-
-/-- **`absorb` is an equivalence.** -/
-theorem SemProc.absorb_equiv (n m : Node)
-    (h : m = Node.mkFalse ∧ n.isAndApp = true ∧ n.andShapeOk = true ∧ Node.mkFalse ∈ n.conjuncts)
-    (hn : n.WellTyped) : n.Equiv m := by
-  obtain ⟨rfl, hkn, hsn, hf⟩ := h
-  have hnb : n.smtType = SmtType.Bool := by
-    match n, hkn with
-    | .app (.kind .AND) cs, _ => exact and_smtType_bool cs hn
-  have hn₂ := (conjuncts_sem n hsn).2 hnb
-  have hfb : Node.mkFalse.smtType = SmtType.Bool := by
-    unfold Node.smtType; rw [toSmt_mkFalse]; exact typeof_false
-  refine (Node.equiv_iff n _).2 ⟨hn, hnb.trans hfb.symm, fun M hM => ?_⟩
-  obtain ⟨b, hb⟩ := LogosFacts.eval_bool M _ hM hnb
-  have hfe : __smtx_model_eval M Node.mkFalse.toSmt = SmtValue.Boolean false := by
-    rw [toSmt_mkFalse]; exact eval_false M
-  have hbf : b = false := by
-    cases b
-    · rfl
-    · have := ((hn₂ M hM).1 hb) _ hf
-      rw [hfe] at this
-      cases this
-  rw [hb, hfe, hbf]
-  exact LogosFacts.value_rel_refl _
 
 /-! ## `distinctElim` -/
 

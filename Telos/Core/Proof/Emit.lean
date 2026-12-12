@@ -209,11 +209,11 @@ private partial def emitChainSteps (X : Ext) : {n m : Node} → Certified n m �
     let p ← emitCmds (proc.cmds n k)
     return #[p] ++ (← emitChainWith X rest)
   | n, _, @Certified.semantic _ k _ p _ rest => do
-    -- `entail`, `absorb` and `distinctElim` are the CPC steps
-    -- `arith_string_pred_entail`, `absorb` and `distinct_elim`, of the equation
+    -- `entail` and `distinctElim` are the CPC steps
+    -- `arith_string_pred_entail` and `distinct_elim`, of the equation
     let key : String := match p with
       | .reorg => "reorg" | .learn _ => "learn" | .strSplit .. => "strSplit" | .entail => "entail"
-      | .absorb => "absorb" | .distinctElim => "distinctElim"
+      | .distinctElim => "distinctElim"
       | .bvAddSolve .. => "bv_poly_norm_eq"
       | .bvScaleSolve .. => "bv_poly_norm_eq"
       | .bvExtractConcat .. => "bvExtractConcat"
@@ -224,7 +224,6 @@ private partial def emitChainSteps (X : Ext) : {n m : Node} → Certified n m �
       | .bvWord _ => "bvWord"
     let f ← match p with
       | .entail => push ⟨.arith_string_pred_entail, [.node (Node.eqNode n k)], [], .step⟩
-      | .absorb => push ⟨.absorb, [.node (Node.eqNode n k)], [], .step⟩
       | .distinctElim => push ⟨.distinct_elim, [.node (Node.eqNode n k)], [], .step⟩
       | .bvAddSolve w before x after r => emitCmds (BvAddSolve.cmds w before x after r)
       | .bvScaleSolve s w x r => emitCmds (BvScaleSolve.cmds s w x r)

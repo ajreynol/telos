@@ -24,8 +24,8 @@ Logos's checker. `p : SemProc` names the procedure, and:
   `p.Ok n m → n.WellTyped → n.Equiv m` (`SemProc.equiv`) once, from Logos's
   semantics, so `Certified.equiv` covers the step.
 
-The proof exporter emits CPC steps for `entail`, `absorb`, `distinctElim`,
-`bvAddSolve` and `bvScaleSolve`.
+The proof exporter emits CPC steps for `entail`, `distinctElim`, `bvAddSolve`
+and `bvScaleSolve`.
 
 Procedures:
 
@@ -38,8 +38,6 @@ Procedures:
 * `entail`: `(>= t 0)` to `true`, for a sum or product of non-negative integer
   constants and string lengths (`Telos/Core/Theory/Strings/Entail.lean`). It is printed as
   CPC's `arith_string_pred_entail`;
-* `absorb`: a conjunction with the conjunct `false` to `false`, or a
-  disjunction with the operand `true` to `true`, printed as CPC's `absorb`;
 * `distinctElim`: `(distinct x₁ … xₙ)` to its disequalities
   (`Telos/Core/Theory/Builtin/DistinctElim.lean`), printed as CPC's `distinct_elim`;
 * `bvAddSolve`: isolate one summand of a modular equality, printed as
@@ -63,9 +61,9 @@ Procedures:
 * `bvWord`: a rule of a bit-vector operator (`Telos/Core/Theory/Bv/WordRule.lean`),
   printed as the CPC rule of the same name.
 
-`absorb` and `distinctElim` stand for CPC steps whose side conditions Logos's
-checker decides slowly on large nodes (a conjunction of all the assertions, a
-`distinct` of hundreds of symbols); here they are decided in linear time.
+`distinctElim` stands for a CPC step whose side condition Logos's checker
+decides slowly on large nodes (a `distinct` of hundreds of symbols); here it is
+decided in linear time.
 -/
 
 namespace Telos
@@ -125,11 +123,6 @@ def isAndApp : Node → Bool
   | .app (.kind .AND) _ => true
   | _ => false
 
-/-- Whether `n` is a disjunction `(or …)`. -/
-def isOrApp : Node → Bool
-  | .app (.kind .OR) _ => true
-  | _ => false
-
 end Node
 
 /-- The semantically justified procedures. -/
@@ -144,9 +137,6 @@ inductive SemProc where
   /-- `(>= t 0)` to `true` for a sum or product of non-negative integer
   constants and string lengths (`Telos/Core/Theory/Strings/Entail.lean`). -/
   | entail
-  /-- A conjunction with the conjunct `false`, to `false`, or a disjunction with
-  the operand `true`, to `true` (CPC's `absorb`). -/
-  | absorb
   /-- `(distinct x₁ … xₙ)` to its disequalities (CPC's `distinct_elim`,
   `Telos/Core/Theory/Builtin/DistinctElim.lean`). -/
   | distinctElim
@@ -174,9 +164,6 @@ def SemProc.Ok : SemProc → Node → Node → Prop
   | .learn L, n, m => L.Ok n m = true
   | .strSplit i j, n, m => StrSplit.ok i j n m = true
   | .entail, n, m => Entail.ok n m = true
-  | .absorb, n, m =>
-    (m = Node.mkFalse ∧ n.isAndApp = true ∧ n.andShapeOk = true ∧ Node.mkFalse ∈ n.conjuncts) ∨
-      (m = Node.mkTrue ∧ n.isOrApp = true ∧ Node.mkTrue ∈ n.getChildren)
   | .distinctElim, n, m => DistinctElimOk n m
   | .bvAddSolve w before x after r, n, m => BvAddSolve.Ok w before x after r n m
   | .bvScaleSolve s w x r, n, m => BvScaleSolve.Ok s w x r n m
@@ -212,7 +199,6 @@ def SemProc.check : SemProc → Node → Node → Bool
   | .learn L, n, m => L.Ok n m
   | .strSplit i j, n, m => StrSplit.ok i j n m
   | .entail, n, m => Entail.ok n m
-  | .absorb, n, m => decide (SemProc.Ok .absorb n m)
   | .distinctElim, n, m => decide (DistinctElimOk n m)
   | .bvAddSolve w before x after r, n, m => decide (BvAddSolve.Ok w before x after r n m)
   | .bvScaleSolve s w x r, n, m => decide (BvScaleSolve.Ok s w x r n m)
@@ -228,7 +214,6 @@ theorem SemProc.check_ok {p : SemProc} {n m : Node} (h : p.check n m = true) : p
   case learn L => exact h
   case strSplit i j => exact h
   case entail => exact h
-  case absorb => exact of_decide_eq_true h
   case distinctElim => exact of_decide_eq_true h
   case bvAddSolve => exact of_decide_eq_true h
   case bvScaleSolve => exact of_decide_eq_true h
