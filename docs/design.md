@@ -1054,6 +1054,11 @@ unnoticed; a change that removes some records the new counts
      operands, the leaves of `aci_norm`, and the equation is well typed. No step
      of `absorb` runs Logos's checker (it was a semantic step for `and` and
      `or`, and ran the checker for the other five operators).
+   - `exists_elim`, `quant_var_reordering`, `quant_miniscope_and` and
+     `quant_merge_prenex` use `StaticProc.quantRewrite`. Telos checks the
+     shape of each equation on nodes and compares binder multiplicities
+     for reordering. Splitting a prenex binder uses the same merge check
+     and emits the merge step followed by `symm`.
    - The result of a RARE step is not read back from Logos: `gen/rules.py` writes
      each rule's right-hand side (440 of 454 rules; the others have typed empty
      values or computed terms), and `applyCmds` compares its instance with the

@@ -33,6 +33,13 @@ def byChecker (r : CRule) (n m : Node) : Option (Rw n) :=
   let F := Node.eqFormulaShared n m
   applyCmdsToFormula (.cons (.step r (.cons F.1 .nil) .nil) .nil) n m (fun _ => F)
 
+/-- Rewrite by a native quantifier check, including splitting a merged binder. -/
+def byQuantRewrite (r : QuantRewrite.Rule) (n m : Node) : Option (Rw n) :=
+  if h : Profile.time "static: side conditions" (fun _ => ruleName r.cpc)
+      (fun _ => QuantRewrite.check r n m) = true then
+    some ⟨m, .static (.quantRewrite r) h (.refl m)⟩
+  else none
+
 /-- Rewrite `n` to `m`, validated by a CPC rule that takes the equation
 `(= n m)` as its argument (for example `aci_norm` or `absorb`). This is how
 results computed by unverified code are certified. -/
@@ -47,6 +54,10 @@ def checkBy (r : CRule) (n m : Node) : Option (Rw n) :=
     if h : Profile.time "static: side conditions" (fun _ => "absorb") (fun _ => Absorb.check n m) = true then
       some ⟨m, .static .absorb (Absorb.Ok.of_check h) (.refl m)⟩
     else none
+  | .exists_elim => byQuantRewrite .existsElim n m
+  | .quant_var_reordering => byQuantRewrite .varReordering n m
+  | .quant_miniscope_and => byQuantRewrite .miniscopeAnd n m
+  | .quant_merge_prenex => byQuantRewrite .mergePrenex n m
   | r => byChecker r n m
 
 /-- `(distinct x₁ … xₙ)` to its disequalities (`blastDistinct`), by

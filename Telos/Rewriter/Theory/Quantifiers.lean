@@ -471,7 +471,7 @@ def varElim (rw : (m : Node) → Rw m) (n : Node) : Option (Rw n) := do
       else (checkBy .quant_var_reordering n (mkQuant .FORALL (others.push x) body)).getD (Rw.id n)
     if r.1 == n && vs != others.push x then none
     let split := mkQuant .FORALL others (mkQuant .FORALL #[x] body)
-    let r ← r.next? fun m => (checkBy .quant_merge_prenex split m).bind (Proof.reverse m)
+    let r ← r.next? fun m => byQuantRewrite .splitPrenex m split
     r.next? fun m => congrBody? m fun q => (elim q).getD (Rw.id q)
 
 /-- `(forall (v) L)` is `false`, for a value `t` of `v` that makes `L` false,
@@ -773,7 +773,7 @@ def ineqElim (rw : (m : Node) → Rw m) (n : Node) : Option (Rw n) := do
       else (checkBy .quant_var_reordering n (mkQuant .FORALL (others.push v) body)).getD (Rw.id n)
     if r.1 == n && vs != others.push v then none
     let split := mkQuant .FORALL others (mkQuant .FORALL #[v] body)
-    let r ← r.next? fun m => (checkBy .quant_merge_prenex split m).bind (Proof.reverse m)
+    let r ← r.next? fun m => byQuantRewrite .splitPrenex m split
     r.next? fun m => congrBody? m fun q => (inner q).getD (Rw.id q)
 
 /-- cvc5's `computeMiniscoping`. -/

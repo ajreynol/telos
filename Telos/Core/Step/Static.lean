@@ -2,6 +2,7 @@ import Telos.Core.Theory.Arith.PolyNorm
 import Telos.Core.Template
 import Telos.Core.Theory.Booleans.AciNorm
 import Telos.Core.Theory.Booleans.Absorb
+import Telos.Core.Theory.Quantifiers.Rewrite
 import Telos.Core.Theory.Strings.LenConcat
 import Telos.Core.Theory.Booleans.DeMorgan
 import Telos.Core.Theory.Datatypes.DtTester
@@ -51,6 +52,8 @@ inductive StaticProc where
   /-- `n` to the zero `m` of its operator, one of its operands, by `absorb`
   (`Telos/Core/Theory/Booleans/Absorb.lean`), or the other way around. -/
   | absorb
+  /-- A quantifier rewrite checked on nodes. -/
+  | quantRewrite (r : QuantRewrite.Rule)
   /-- The length of `(str.++ a b cs…)`, by `str_len_concat_rec`
   (`Telos/Core/Theory/Strings/LenConcat.lean`). -/
   | lenConcat (a b : Node) (cs : List Node)
@@ -202,6 +205,7 @@ def StaticProc.Ok : StaticProc → Node → Node → Prop
   | .template r args rev, n, m => if rev then r.Ok args m n else r.Ok args n m
   | .aci, n, m => Aci.Ok n m
   | .absorb, n, m => Absorb.Ok n m
+  | .quantRewrite r, n, m => QuantRewrite.Ok r n m
   | .lenConcat a b cs, n, m => LenConcat.Ok a b cs n m
   | .deMorgan conj a b cs, n, m => DeMorgan.Ok conj a b cs n m
   | .dtTester inst s d i t, n, m => DtTester.Ok inst s d i t n m
@@ -244,6 +248,7 @@ def StaticProc.cmds : StaticProc → Node → Node → CCmdList
   | .template r args rev, _, _ => r.cmds args rev
   | .aci, n, m => StaticProc.aciCmds n m
   | .absorb, n, m => StaticProc.absorbCmds n m
+  | .quantRewrite r, n, m => QuantRewrite.cmds r n m
   | .lenConcat a b cs, _, _ => LenConcat.cmds a b cs
   | .deMorgan conj a b cs, _, _ => DeMorgan.cmds conj a b cs
   | .dtTester inst _ _ _ _, n, m => DtTester.cmds inst n m
