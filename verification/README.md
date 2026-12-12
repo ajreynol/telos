@@ -8,7 +8,8 @@ root. For an overview, see the [front page](../README.md).
 The theorems are in `verification/TelosFull/Main.lean`:
 
 ```sh
-scripts/fetch-logos-build.sh            # Logos's proofs, prebuilt (once a Logos pin)
+lake -d verification exe cache get      # Mathlib binaries (once)
+scripts/fetch-logos-build.sh            # Logos's proofs, prebuilt (2 GB, once per Logos pin)
 lake -d verification build              # proofs, with the Logos theorems they use as a hypothesis
 lake -d verification build TelosFull    # also Logos's proofs: the unconditional theorems
 ```
@@ -24,6 +25,22 @@ Logos's sources are those it was built with. Lean does not check an imported
 module's proofs again, so a `TelosFull` built this way trusts the Logos CI run
 that built Logos's proofs; building them locally instead (without the script)
 removes that trust.
+
+## Using telos from Lean
+
+A downstream Lake project can require `verification/` and use telos's
+answer as a theorem, as the `telos` tactic in
+[Hermeneia](https://github.com/ajreynol/hermeneia) does. Build a
+`Frontend.Script` from the goal, decide
+`Frontend.solve sc = .ok .unsat` with `native_decide`, and apply
+`Telos.solve_unsat_correct` from [`TelosFull/Main.lean`](TelosFull/Main.lean).
+
+The first build that imports `Telos` or a module of `Telos/Frontend/`
+compiles the solver (`precompileLibrary` in the root
+[`lakefile.toml`](../lakefile.toml)). The importing project uses the same
+Logos commit as telos. Evaluating with `native_decide` trusts Lean's compiler
+and the C compiler it uses. See the [trusted base](../TRUSTED.md#axioms) for
+the axioms used by telos's theorems.
 
 ## The solver
 

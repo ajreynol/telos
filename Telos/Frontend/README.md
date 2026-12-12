@@ -11,3 +11,64 @@ What cvc5's `src/main/`, `src/smt/` and parser do for telos.
 - Test modes, compared with cvc5's: `PostAsserts.lean` (`-o post-asserts`),
   `Solve.lean` (`--theory-events`), `Replay.lean` (`--replay`).
 - `SmtOpsGen.lean` (generated): what each SMT-LIB symbol of CPC builds.
+
+## Script options and diagnostic modes
+
+Safe-mode validation uses the pinned cvc5 option table in
+`Cvc5Options.lean`. Scripts can use at most one regular option, and options
+must have proof support. Expert options and options telos has yet to implement
+produce an error.
+
+`--solve` prints the solver answer after preprocessing. `--theory-events`
+also prints events at the theory solvers' interface, as cvc5 does with
+`-o theory-events`. Use the [reference cvc5 build](../../docs/development.md#updating-cvc5)
+to record comparable traces. `--replay TRACE FILE` uses cvc5's trace,
+including SAT decisions, to drive the theory solvers on cvc5's preprocessed
+benchmark. See the [replay design](../../docs/theory-engine-plan.md#replay-decoupling-the-sat-solver)
+and [theory-event fixtures](../../test/theory-events/README.md).
+
+## Exporting and checking CPC proofs
+
+`--proof` prints a CPC proof for each rewrite or for the result of
+preprocessing with `--post-asserts`. Use `--proof-dir DIR` to save the
+proofs as `.cpc` files. In a solving script, `get-proof` and
+`--dump-proofs` give a full CPC refutation from the input assertions.
+The correctness theorems apply independently of proof export.
+
+The full proof connects preprocessing, the CNF translation (CPC's
+`cnf_*` and elimination rules), theory conflicts and lemmas (the equality
+engine's certificates and linear arithmetic's Farkas combinations, splits,
+and cuts), and resolution (`chain_m_resolution` from the SAT certificate's
+unit propagation). The exporter is in [`FullProof.lean`](FullProof.lean).
+
+To check a printed proof, drop the outer parentheses and pass the proof file
+and the pinned CPC signature to Ethos. Ethos uses the `.eo` suffix for
+signature files. Run these commands from the repository root.
+
+```sh
+ethos --include=.lake/packages/Cpc/install/defs/Cpc.cached.eo PROOF.cpc
+python3 scripts/check/proofs.py --fuzz 500
+python3 scripts/check/full-proofs.py FILE…
+```
+
+## Unknown reasons and search limits
+
+The solver reports an `unknown` reason and code on standard error.
+The codes are defined in [`Unknown.lean`](../Solver/Theory/Unknown.lean).
+
+| Code | Meaning |
+|---|---|
+| `intentional` | A theory declared the model incomplete where cvc5 does. The message includes cvc5's `IncompleteId`, such as `ARITH_NL`. |
+| `not-ported` | The input needs a part of cvc5 that telos has yet to port and that cvc5 would decide. |
+| `resource-out` | The solver exhausted its deterministic search budget. |
+| `cert-sat/model-false` | The proposed model makes an input assertion false, indicating a bug. |
+| `cert-sat/not-evaluated` | The model evaluator could not evaluate an assertion. |
+| `cert-unsat/missing-proof` | A lemma needed for the refutation has no certificate yet. |
+| `cert-unsat/bad-justification`, `cert-unsat/broken` | A clause's certificate or the refutation itself failed to check, indicating a bug. |
+| `unsupported`, `internal` | An unsupported input or an internal failure. |
+
+Use `--rlimit=N` or `(set-option :rlimit N)` to cap search in SAT iterations
+and theory rounds. Zero is unlimited. When `--rlimit-per` is also set, telos
+honors the tighter limit. Preprocessing and certificate checking are outside
+the search budget. In Lean, pass `{ rlimit := N }` as the
+`Preprocess.UserOptions` argument to `Telos.Frontend.solve` or `solveAnswer`.
