@@ -93,6 +93,12 @@ private def byReAtom (n m : Node) : Option (Rw n) :=
     some ⟨m, .static .reAtom h (.refl m)⟩
   else none
 
+private def byStrMultiset (n m : Node) : Option (Rw n) :=
+  if h : Profile.time "static: side conditions" (fun _ => "str_ctn_multiset_subset")
+      (fun _ => StrMultiset.check n m) = true then
+    some ⟨m, .static .strMultiset h (.refl m)⟩
+  else none
+
 /-- Rewrite `n` to `m`, validated by a CPC rule that takes the equation
 `(= n m)` as its argument (for example `aci_norm` or `absorb`). This is how
 results computed by unverified code are certified. -/
@@ -131,6 +137,15 @@ def checkBy (r : CRule) (n m : Node) : Option (Rw n) :=
   | .str_overlap_endpoints_ctn => byStrOverlap .contains n m
   | .str_overlap_endpoints_indexof => byStrOverlap .indexOf n m
   | .str_overlap_endpoints_replace => byStrOverlap .replace n m
+  | .str_ctn_multiset_subset =>
+    let ty := match n with
+      | .app (.kind .STRING_CONTAINS) ⟨[hay, _]⟩ => hay.smtTypeF
+      | _ => .None
+    match ty with
+    | .Seq .Char => byStrMultiset n m
+    -- Non-string sequences need distinctness checks on their element terms.
+    | .Seq _ => byChecker .str_ctn_multiset_subset n m
+    | _ => none
   | .str_in_re_eval =>
     match n with
     | .app (.kind .STRING_IN_REGEXP) ⟨[.const (.string []), re]⟩ =>

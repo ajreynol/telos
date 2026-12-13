@@ -64,32 +64,38 @@ private theorem flattenIndices (w : List Nat) (i n : Nat) (h : i + n = w.length)
       List.drop_eq_getElem_cons hi]
     rfl
 
+theorem appendChains (xs ys : List Term) :
+    __eo_list_concat (.UOp .str_concat) (chain .str_concat empty xs) (chain .str_concat empty ys) =
+      chain .str_concat empty (xs ++ ys) := by
+  rw [__eo_list_concat, get_nil listOp, get_nil listOp, eo_eq_self (by simp), requires_self (by simp),
+    concat_rec listOp]
+
+theorem flattenCons (w : List Nat) (h : (w.length : Int) < 4294967296) (t : Term) (xs : List Term)
+    (ht : __str_flatten t = chain .str_concat empty xs) :
+    __str_flatten (eoApp2 .str_concat (.String w) t) =
+      chain .str_concat empty ((w.map fun c => Term.String [c]) ++ xs) := by
+  have hNeg : __eo_is_neg (__eo_len (.String w)) = .Boolean false := by
+    change Term.Boolean (decide ((w.length : Int) < 0)) = _
+    rw [decide_eq_false (by omega)]
+  rw [eoApp2, __str_flatten.eq_3 _ _ (by simp), show __eo_is_str (.String w) = .Boolean true from rfl,
+    eo_ite_true, hNeg, requires_self (by simp), ht]
+  change __eo_list_concat (.UOp .str_concat)
+    (__str_flatten_word_rec (__iota_rec (__eo_list_repeat (.UOp ._at__at_TypedList_cons) zero
+      (.Numeral w.length)) zero) (.String w)) _ = _
+  rw [ReLoop.listRepeat (x := zero) (e := nilInts) (by simp) rfl ReLoop.intsList (by omega) h, Int.toNat_natCast]
+  change __eo_list_concat (.UOp .str_concat)
+    (__str_flatten_word_rec (__iota_rec (chain ._at__at_TypedList_cons nilInts
+      (List.replicate w.length zero)) (idx 0)) (.String w)) _ = _
+  rw [iota, flattenIndices w 0 w.length (Nat.zero_add _), List.drop_zero]
+  exact appendChains _ _
+
 theorem flatten (w : List Nat) (h : (w.length : Int) < 4294967296) :
     __str_flatten (__eo_list_singleton_intro (.UOp .str_concat) (.String w)) = ofWord w := by
   cases w with
   | nil => rfl
   | cons c cs =>
-    let w := c :: cs
-    have hIntro : __eo_list_singleton_intro (.UOp .str_concat) (.String w) =
-        eoApp2 .str_concat (.String w) empty := rfl
-    have hNeg : __eo_is_neg (__eo_len (.String w)) = .Boolean false := by
-      change Term.Boolean (decide ((w.length : Int) < 0)) = _
-      rw [decide_eq_false (by omega)]
-    have hFlat : __str_flatten empty = empty := rfl
-    rw [hIntro, eoApp2, __str_flatten.eq_3 _ _ (by simp),
-      show __eo_is_str (.String w) = .Boolean true from rfl, eo_ite_true, hNeg, requires_self (by simp), hFlat]
-    change __eo_list_concat (.UOp .str_concat)
-      (__str_flatten_word_rec (__iota_rec (__eo_list_repeat (.UOp ._at__at_TypedList_cons) zero
-        (.Numeral w.length)) zero) (.String w)) empty = ofWord w
-    rw [ReLoop.listRepeat (x := zero) (e := nilInts) (by simp) rfl ReLoop.intsList (by omega) h, Int.toNat_natCast]
-    change __eo_list_concat (.UOp .str_concat)
-      (__str_flatten_word_rec (__iota_rec (chain ._at__at_TypedList_cons nilInts
-        (List.replicate w.length zero)) (idx 0)) (.String w)) empty = ofWord w
-    rw [iota, flattenIndices w 0 w.length (Nat.zero_add _), List.drop_zero]
-    change __eo_list_concat (.UOp .str_concat) (ofWord w) (ofWord []) = ofWord w
-    rw [__eo_list_concat, ofWord, ofWord, get_nil listOp, get_nil listOp, eo_eq_self (by simp),
-      requires_self (by simp), concat_rec listOp]
-    simp
+    change __str_flatten (eoApp2 .str_concat (.String (c :: cs)) empty) = _
+    simpa only [List.append_nil, ofWord] using flattenCons (c :: cs) h empty [] rfl
 
 theorem rev (w : List Nat) : __eo_list_rev (.UOp .str_concat) (ofWord w) = ofWord w.reverse := by
   have go (xs acc : List Nat) : __eo_list_rev_rec (ofWord xs) (ofWord acc) = ofWord (xs.reverse ++ acc) := by

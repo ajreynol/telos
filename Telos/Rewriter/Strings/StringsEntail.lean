@@ -1,3 +1,4 @@
+import Telos.Core.Theory.Strings.Multiset
 import Telos.Rewriter.Strings.ArithEntail
 
 /-!
@@ -279,15 +280,10 @@ partial def multisetApprox (a : Node) : Node :=
 than `a` can have, the components of `a` that are not constants being in `b`
 as often. -/
 def checkMultisetSubset (a b : Node) : Bool :=
-  let avec := getConcat (multisetApprox a)
-  let bvec := getConcat b
-  let count (v : List Node) (c : Node) := v.countP (· == c)
-  let nconstOk := avec.all fun c => c.isConst || count avec c ≤ count bvec c
-  if !nconstOk then false else
-  let chars (v : List Node) : List Nat := v.flatMap fun c => (word? c).getD []
-  let ca := chars avec
-  let cb := chars bvec
-  (ca ++ cb).any fun ch => ca.count ch < cb.count ch
+  let atoms (n : Node) : List StrMultiset.Atom :=
+    (getConcat n).flatMap fun c =>
+      if c.isConst then ((word? c).getD []).map .char else [.opaque c]
+  StrMultiset.hasDeficit (atoms (multisetApprox a)) (atoms b)
 
 end StringsEntail
 
