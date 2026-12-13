@@ -14,7 +14,7 @@ private def Binary.op : Binary → UserOp
   | .union => .re_union
   | .inter => .re_inter
 
-private def encode : Regex → Term
+def encode : Regex → Term
   | .empty => .UOp .re_none
   | .all => .UOp .re_all
   | .allchar => .UOp .re_allchar
@@ -29,7 +29,7 @@ private def encode : Regex → Term
 
 @[simp] private theorem op_ne_range (k : Binary) : k.op ≠ .re_range := by cases k <;> decide
 
-@[simp] private theorem encode_ne (a : Regex) : encode a ≠ .Stuck := by
+@[simp] theorem encode_ne (a : Regex) : encode a ≠ .Stuck := by
   cases a <;> simp [encode, eoApp1, eoApp2]
 
 private theorem encode_inj {a b : Regex} (h : encode a = encode b) : a = b := by
@@ -359,7 +359,7 @@ private theorem concatMergeSound {a b r : Regex} (h : mergeConcat? a b = some r)
             (congrArg encode (componentsChain hy).symm).trans (encodeChain .concat ys)
           rw [hab, hx', hy', concatLists .concat, ← hr, ← componentsChain hy, encodeFold]
 
-private theorem nullableSound (r : Regex) : __re_nullable (encode r) = .Boolean (nullable r) := by
+theorem nullableSound (r : Regex) : __re_nullable (encode r) = .Boolean (nullable r) := by
   induction r with
   | empty | all | allchar | range | star => rfl
   | word w =>
@@ -386,7 +386,7 @@ private theorem wordTail (c : Nat) (w : List Nat) :
   rw [hn]
   cases w <;> simp [native_str_substr, native_str_len]
 
-private theorem deriveSound (c : Nat) {r d : Regex} (h : derive? c r = some d) :
+theorem deriveSound (c : Nat) {r d : Regex} (h : derive? c r = some d) :
     __derivative (.String [c]) (encode r) = encode d := by
   induction r generalizing d with
   | empty | all | allchar => cases h; rfl
@@ -452,7 +452,7 @@ private theorem deriveSound (c : Nat) {r d : Regex} (h : derive? c r = some d) :
           rw [he, ihA hd, ihB hdB]
           exact acMergeSound hc hm
 
-private theorem acceptsSound {w : List Nat} {r : Regex} {b : Bool} (h : accepts? w r = some b) :
+theorem acceptsSound {w : List Nat} {r : Regex} {b : Bool} (h : accepts? w r = some b) :
     __str_eval_str_in_re_rec (ofWord w) (encode r) = .Boolean b := by
   induction w generalizing r with
   | nil =>
@@ -490,7 +490,7 @@ private theorem decodeList {xs : List Node} {rs : List Regex} (h : xs.mapM decod
         subst rs
         rw [List.map_cons, List.map_cons, ih x (by simp) r hx, next ht (fun y hy => ih y (by simp [hy]))]
 
-private theorem decodeEo {n : Node} {r : Regex} (h : decode? n = some r) : n.toEo = encode r := by
+theorem decodeEo {n : Node} {r : Regex} (h : decode? n = some r) : n.toEo = encode r := by
   revert r
   apply (measure sizeOf).wf.induction n
   intro n ih r h

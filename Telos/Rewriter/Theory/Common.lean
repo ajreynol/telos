@@ -81,6 +81,32 @@ private def byReEval (r : ReEvalBoundary.Rule) (n m : Node) : Option (Rw n) :=
     else none
   else byChecker r.cpc n m
 
+/-- A native regex search, with `none` for inputs outside its domain. -/
+def byReIndexOf (n : Node) : Option (Option (Rw n)) :=
+  match hi : ReSearch.indexInput? n with
+  | none => none
+  | some input => some <| Profile.time "static: side conditions" (fun _ => "str_indexof_re_eval") fun _ =>
+    match hr : ReSearch.indexRhs? input with
+    | none => none
+    | some m =>
+      if h : (Node.eqNode n m).smtTypeF == .Bool then
+        have accepted : ReSearch.IndexOk n m := ⟨input, hi, hr, beq_iff_eq.mp h⟩
+        some ⟨m, .static .reIndexOf accepted (.refl m)⟩
+      else none
+
+/-- A native first-match replacement, with `none` for inputs outside its domain. -/
+def byReReplace (n : Node) : Option (Option (Rw n)) :=
+  match hi : ReSearch.replaceInput? n with
+  | none => none
+  | some input => some <| Profile.time "static: side conditions" (fun _ => "str_replace_re_eval") fun _ =>
+    match hr : ReSearch.replaceRhs? input with
+    | none => none
+    | some m =>
+      if h : (Node.eqNode n m).smtTypeF == .Bool then
+        have accepted : ReSearch.ReplaceOk n m := ⟨input, hi, hr, beq_iff_eq.mp h⟩
+        some ⟨m, .static .reReplace accepted (.refl m)⟩
+      else none
+
 private def byStrOverlap (r : StrOverlap.Rule) (n m : Node) : Option (Rw n) :=
   if h : Profile.time "static: side conditions" (fun _ => ruleName r.cpc)
       (fun _ => StrOverlap.check r n m) = true then
@@ -140,8 +166,14 @@ def checkBy (r : CRule) (n m : Node) : Option (Rw n) :=
   | .dt_updater_elim => byDtRewrite .updaterElim n m
   | .str_in_re_sigma => byReSigma false n m
   | .str_in_re_sigma_star => byReSigma true n m
-  | .str_indexof_re_eval => byReEval .indexOf n m
-  | .str_replace_re_eval => byReEval .replace n m
+  | .str_indexof_re_eval =>
+    match byReIndexOf n with
+    | some result => result.filter (·.1 == m)
+    | none => byReEval .indexOf n m
+  | .str_replace_re_eval =>
+    match byReReplace n with
+    | some result => result.filter (·.1 == m)
+    | none => byReEval .replace n m
   | .str_replace_re_all_eval => byReEval .replaceAll n m
   | .str_overlap_split_ctn => byStrOverlap .splitContains n m
   | .str_overlap_endpoints_ctn => byStrOverlap .contains n m

@@ -48,7 +48,7 @@ private theorem replacementEo (t : Node) : (replacement t).toEo =
   rw [show (replacement t).toEo = _ from h]
   simp only [LenConcat.tail, List.map_cons, List.map_nil, show empty.toEo = emp from wordEo [], eoRightAssocNil]
 
-private theorem oobEq (w : List Nat) (i : Int) :
+theorem oobEq (w : List Nat) (i : Int) :
     __eo_or (__eo_gt (.Numeral i) (__eo_len (.String w))) (__eo_is_neg (.Numeral i)) =
       .Boolean (decide (i < 0 ∨ (w.length : Int) < i)) := by
   change Term.Boolean (decide ((w.length : Int) < i) || decide (i < 0)) = _

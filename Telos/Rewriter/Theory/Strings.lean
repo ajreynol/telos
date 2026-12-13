@@ -1540,8 +1540,11 @@ def rewriteIndexofRe (rw : (m : Node) → Rw m) (n : Node) : Option (Rw n) :=
         let .const (.string w) := s | none
         let .const (.integer k) := i | none
         if w.length > reEvalLimit then none
-        let v ← reValue? r
-        checkBy .str_indexof_re_eval n (.const (.integer (Solver.TRe.indexOf w v k))),
+        match byReIndexOf n with
+        | none =>
+          let v ← reValue? r
+          checkBy .str_indexof_re_eval n (.const (.integer (Solver.TRe.indexOf w v k)))
+        | some result => result,
       fun _ => if ArithEntail.check i && ArithEntail.check2 (len s) i then byRuleE rw "str-indexof-re-emp-re" n else none,
       fun _ => byRule "str-indexof-re-none" n]
   | _ => none
@@ -1561,8 +1564,11 @@ def rewriteReplaceRe (n : Node) : Option (Rw n) :=
       fun _ => do
         let .const (.string w) := s | none
         if w.length > reEvalLimit then none
-        let v ← reValue? r
-        checkBy .str_replace_re_eval n (replaceReTarget w v s t),
+        match byReReplace n with
+        | none =>
+          let v ← reValue? r
+          checkBy .str_replace_re_eval n (replaceReTarget w v s t)
+        | some result => result,
       fun _ => byRule "str-replace-re-none" n]
   | _ => none
 

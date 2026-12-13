@@ -15,6 +15,7 @@ import Telos.Core.Theory.Strings.ReEvalBoundary
 import Telos.Core.Theory.Strings.Overlap
 import Telos.Core.Theory.Strings.ReAtom
 import Telos.Core.Theory.Strings.ReComposite
+import Telos.Core.Theory.Strings.ReSearch
 import Telos.Core.Theory.Strings.Multiset
 import Telos.Core.Theory.Strings.SeqMultiset
 import Telos.Core.Native.EvalConst
@@ -93,6 +94,10 @@ inductive StaticProc where
   | reAtom
   /-- Decide membership in a constant regex by taking native derivatives. -/
   | reComposite
+  /-- Find the first match of a constant regex from an in-range index. -/
+  | reIndexOf
+  /-- Replace the first match of a constant regex in a nonempty string. -/
+  | reReplace
   /-- Reject containment by counting characters and symbolic components. -/
   | strMultiset
   /-- Reject containment of a singleton in an empty sequence. -/
@@ -251,6 +256,8 @@ def StaticProc.Ok : StaticProc → Node → Node → Prop
   | .strOverlap rule, n, m => StrOverlap.Ok rule n m
   | .reAtom, n, m => ReAtom.Ok n m
   | .reComposite, n, m => ReComposite.Ok n m
+  | .reIndexOf, n, m => ReSearch.IndexOk n m
+  | .reReplace, n, m => ReSearch.ReplaceOk n m
   | .strMultiset, n, m => StrMultiset.Ok n m
   | .seqMultiset, n, m => SeqMultiset.Ok n m
   | .evalConst, n, m => EvalConst.Ok n m
@@ -305,6 +312,8 @@ def StaticProc.cmds : StaticProc → Node → Node → CCmdList
   | .strOverlap rule, n, m => StrOverlap.cmds rule n m
   | .reAtom, n, m => ReAtom.cmds n m
   | .reComposite, n, m => ReAtom.cmds n m
+  | .reIndexOf, n, m => ReEvalBoundary.cmds .indexOf n m
+  | .reReplace, n, m => ReEvalBoundary.cmds .replace n m
   | .strMultiset, n, m => StrMultiset.cmds n m
   | .seqMultiset, n, m => StrMultiset.cmds n m
   | .evalConst, n, _ => .cons (.step .evaluate (.cons n.toEo .nil) .nil) .nil
