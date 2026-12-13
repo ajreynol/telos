@@ -1572,6 +1572,16 @@ def rewriteReplaceRe (n : Node) : Option (Rw n) :=
       fun _ => byRule "str-replace-re-none" n]
   | _ => none
 
+private def replaceReAllTarget (w : List Nat) (v : Solver.TRe) (t : Node) : Node :=
+  let rec pieces (fuel : Nat) (xs acc : List Nat) : List Node :=
+    match fuel, xs with
+    | fuel + 1, c :: cs =>
+      match Solver.TRe.posPrefixLen v xs with
+      | some (k + 1) => mkWord acc.reverse :: t :: pieces fuel (xs.drop (k + 1)) []
+      | _ => pieces fuel cs (c :: acc)
+    | _, _ => if acc.isEmpty then [] else [mkWord acc.reverse]
+  ReReplaceAll.result (pieces (w.length + 1) w [])
+
 /-- cvc5's `rewriteReplaceReAll`: evaluation (`str-replace-re-all-eval`, the parts
 of the string between its nonempty matches), the empty regular expression. -/
 def rewriteReplaceReAll (n : Node) : Option (Rw n) :=
@@ -1580,19 +1590,11 @@ def rewriteReplaceReAll (n : Node) : Option (Rw n) :=
       fun _ => do
         let .const (.string w) := s | none
         if w.length > reEvalLimit then none
-        let v ← reValue? r
-        let rec pieces (fuel : Nat) (xs acc : List Nat) : List Node :=
-          match fuel, xs with
-          | fuel + 1, c :: cs =>
-            match Solver.TRe.posPrefixLen v xs with
-            | some (k + 1) =>
-              mkWord acc.reverse :: t :: pieces fuel (xs.drop (k + 1)) []
-            | _ => pieces fuel cs (c :: acc)
-          | _, _ => if acc.isEmpty then [] else [mkWord acc.reverse]
-        match pieces (w.length + 1) w [] with
-        | [] => checkBy .str_replace_re_all_eval n s
-        | [p] => checkBy .str_replace_re_all_eval n p
-        | ps => checkBy .str_replace_re_all_eval n (mkNode .STRING_CONCAT ps.toArray),
+        match byReReplaceAll n with
+        | none =>
+          let v ← reValue? r
+          checkBy .str_replace_re_all_eval n (replaceReAllTarget w v t)
+        | some result => result,
       fun _ => byRule "str-replace-re-all-none" n]
   | _ => none
 
