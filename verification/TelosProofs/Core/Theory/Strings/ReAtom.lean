@@ -56,9 +56,10 @@ private theorem leCode (lo hi : Int) :
     · rw [decide_eq_true hlt, decide_eq_true (Int.le_of_lt hlt)]
     · rw [decide_eq_false hlt, decide_eq_false (show ¬ lo ≤ hi by omega)]
 
-private theorem derivativeRange (lo hi c : Nat) :
-    __derivative (.String [c]) (encoded (.range lo hi)) = if inside lo c hi then eps else noneRe := by
-  rw [encoded, eoApp2, __derivative.eq_9 _ _ _ (by simp), asCode, asCode, asCode, leCode, leCode]
+theorem derivativeRange (lo hi c : Nat) :
+    __derivative (.String [c]) (eoApp2 .re_range (.String [lo]) (.String [hi])) =
+      if inside lo c hi then eps else noneRe := by
+  rw [eoApp2, __derivative.eq_9 _ _ _ (by simp), asCode, asCode, asCode, leCode, leCode]
   cases h : inside lo c hi with
   | false =>
     change (decide (code lo ≤ code c) && decide (code c ≤ code hi)) = false at h
@@ -116,7 +117,7 @@ private theorem evalWord (w : List Nat) (f : Form) :
     cases w with
     | nil => rfl
     | cons c w =>
-      rw [step c w _ (by simp [encoded, eoApp2]) (by simp [encoded, eoApp2]), derivativeRange]
+      rw [step c w _ (by simp [encoded, eoApp2]) (by simp [encoded, eoApp2]), encoded, derivativeRange]
       cases h : inside lo c hi
       · rw [ite_eq_right Bool.false_ne_true, evalNone]
         cases w <;> simp [accepts, h]

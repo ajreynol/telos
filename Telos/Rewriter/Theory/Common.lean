@@ -93,6 +93,16 @@ private def byReAtom (n m : Node) : Option (Rw n) :=
     some ⟨m, .static .reAtom h (.refl m)⟩
   else none
 
+private def byReComposite (n m : Node) : Option (Rw n) :=
+  match hi : ReComposite.input? n with
+  | none => byChecker .str_in_re_eval n m
+  | some input =>
+    Profile.time "static: side conditions" (fun _ => "str_in_re_eval") fun _ =>
+      if h : ReComposite.check input n m = true then
+        have accepted : ReComposite.Ok n m := ⟨input, hi, h⟩
+        some ⟨m, .static .reComposite accepted (.refl m)⟩
+      else none
+
 private def byStrMultiset (n m : Node) : Option (Rw n) :=
   if h : Profile.time "static: side conditions" (fun _ => "str_ctn_multiset_subset")
       (fun _ => StrMultiset.check n m) = true then
@@ -160,7 +170,7 @@ def checkBy (r : CRule) (n m : Node) : Option (Rw n) :=
       if (s.length : Int) < 4294967296 then (byLiteralInRe s t).filter (·.1 == m) else none
     | .app (.kind .STRING_IN_REGEXP) ⟨[.const (.string s), re]⟩ =>
       let n := ReSigma.membership (.const (.string s)) re
-      if (ReAtom.form? re).isSome then byReAtom n m else byChecker .str_in_re_eval n m
+      if (ReAtom.form? re).isSome then byReAtom n m else byReComposite n m
     | n => byChecker .str_in_re_eval n m
   | .str_in_re_concat_star_char =>
     if h : Profile.time "static: side conditions" (fun _ => "str_in_re_concat_star_char")

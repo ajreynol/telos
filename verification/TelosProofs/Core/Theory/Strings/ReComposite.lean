@@ -1,0 +1,598 @@
+import Telos.Core.Theory.Strings.ReComposite
+import TelosProofs.Core.Theory.Strings.ReAtom
+
+/-! The computed derivatives match the regular expressions used by the CPC checker. -/
+
+open Eo Smtm SmtEval
+
+namespace Telos.ReComposite
+
+open Node Template AciProof ArithRedProof QuantBinderProof WordChain
+
+private def Binary.op : Binary → UserOp
+  | .concat => .re_concat
+  | .union => .re_union
+  | .inter => .re_inter
+
+private def encode : Regex → Term
+  | .empty => .UOp .re_none
+  | .all => .UOp .re_all
+  | .allchar => .UOp .re_allchar
+  | .word w => eoApp1 .str_to_re (.String w)
+  | .range lo hi => eoApp2 .re_range (.String [lo]) (.String [hi])
+  | .star a => eoApp1 .re_mult (encode a)
+  | .complement a => eoApp1 .re_comp (encode a)
+  | .binary k a b => eoApp2 k.op (encode a) (encode b)
+
+@[simp] private theorem op_inj (a b : Binary) : a.op = b.op ↔ a = b := by
+  cases a <;> cases b <;> simp [Binary.op]
+
+@[simp] private theorem op_ne_range (k : Binary) : k.op ≠ .re_range := by cases k <;> decide
+
+@[simp] private theorem encode_ne (a : Regex) : encode a ≠ .Stuck := by
+  cases a <;> simp [encode, eoApp1, eoApp2]
+
+private theorem encode_inj {a b : Regex} (h : encode a = encode b) : a = b := by
+  induction a generalizing b <;> cases b <;>
+    simp [encode, eoApp1, eoApp2, Ne.symm (op_ne_range _)] at h ⊢
+  all_goals try (first | exact h | solve_by_elim)
+  case binary.binary _ _ _ ihA ihB _ _ _ =>
+    have ha := ihA h.1.2
+    have hb := ihB h.2
+    simp [h.1.1, ha, hb]
+
+private theorem eqEncode (a b : Regex) : __eo_eq (encode a) (encode b) = .Boolean (a == b) := by
+  rw [eo_eq (encode_ne a) (encode_ne b)]
+  change Term.Boolean (decide (encode b = encode a)) = Term.Boolean (decide (a = b))
+  by_cases he : a = b
+  · subst b; simp
+  · have hn : encode b ≠ encode a := fun hh => he (encode_inj hh).symm
+    simp [he, hn]
+
+private theorem binHead {op : Binary} {r : Regex} (h : hasHead op r = true) :
+    ∃ a b, r = .binary op a b := by
+  cases r <;> simp_all [hasHead, beq_iff_eq]
+
+private theorem noHead {op : Binary} {r : Regex} (h : hasHead op r = false) (a b : Term) :
+    encode r ≠ eoApp2 op.op a b := by
+  cases r <;> simp_all [encode, eoApp1, eoApp2, hasHead, Ne.symm (op_ne_range op)]
+
+private abbrev chainTerm (op : Binary) (xs : List Regex) : Term :=
+  AciProof.chain op.op (encode op.nil) (xs.map encode)
+
+private theorem regexListOp (op : Binary) : ListOp op.op (encode op.nil) := by
+  cases op <;> exact ⟨rfl, fun _ _ _ => rfl, encode_ne _, by simp [Binary.nil, encode, eoApp1]⟩
+
+private theorem eoNil (op : Binary) : __eo_nil (.UOp op.op) (.UOp .RegLan) = encode op.nil := by
+  cases op <;> rfl
+
+private theorem encodeChain (op : Binary) (xs : List Regex) : encode (chain op xs) = chainTerm op xs := by
+  induction xs with
+  | nil => rfl
+  | cons a xs ih =>
+    change eoApp2 op.op (encode a) (encode (chain op xs)) = _
+    rw [ih]
+    rfl
+
+private theorem componentsChain {op : Binary} {r : Regex} {xs : List Regex}
+    (h : components? op r = some xs) : chain op xs = r := by
+  induction r generalizing xs <;> simp only [components?] at h
+  all_goals try (split at h <;> simp_all [beq_iff_eq, chain] <;> done)
+  rename_i k a b _ ih
+  split at h
+  next hk =>
+    have he : k = op := beq_iff_eq.mp hk
+    subst k
+    cases hb : components? op b with
+    | none => simp [hb] at h
+    | some ys =>
+      have hs : a :: ys = xs := by simpa [hb] using h
+      subst xs
+      change Regex.binary op a (chain op ys) = _
+      rw [ih hb]
+  next => cases h
+
+private theorem encodeFold (op : Binary) (xs : List Regex) (ys : List Regex) :
+    encode (xs.foldr (.binary op) (chain op ys)) = chainTerm op (xs ++ ys) := by
+  rw [← encodeChain]
+  simp [chain, List.foldr_append]
+
+private theorem eraseChain (op : Binary) (xs : List Regex) (r : Regex) :
+    __eo_list_erase_rec (chainTerm op xs) (encode r) = chainTerm op (xs.erase r) := by
+  let o := regexListOp op
+  induction xs with
+  | nil => exact __eo_list_erase_rec.eq_4 _ _ o.ne o.notApp (encode_ne r)
+  | cons a xs ih =>
+    change __eo_list_erase_rec (eoApp2 op.op (encode a) (chainTerm op xs)) (encode r) = _
+    unfold eoApp2
+    rw [__eo_list_erase_rec.eq_3 _ _ _ _ (encode_ne r), eqEncode, ih, List.erase_cons]
+    by_cases h : a == r
+    · rw [h, eo_ite_true]
+      rfl
+    · rw [Bool.eq_false_iff.mpr h, eo_ite_false, ite_eq_right (by simp), mk_apply (by simp) (chain_ne o _)]
+      rfl
+
+private theorem findAbsent (op : Binary) (xs : List Regex) (r : Regex) (i : Int) (hi : 0 ≤ i) :
+    __eo_is_neg (__eo_list_find_rec (chainTerm op xs) (encode r) (.Numeral i)) =
+      .Boolean (!xs.contains r) := by
+  let o := regexListOp op
+  induction xs generalizing i with
+  | nil =>
+    change __eo_is_neg (__eo_list_find_rec (encode op.nil) (encode r) (.Numeral i)) = _
+    rw [__eo_list_find_rec.eq_5 _ _ (.Numeral i) o.ne o.notApp (encode_ne r) (by simp)]
+    rfl
+  | cons a xs ih =>
+    change __eo_is_neg (__eo_list_find_rec (eoApp2 op.op (encode a) (chainTerm op xs)) (encode r) (.Numeral i)) = _
+    rw [eoApp2, __eo_list_find_rec.eq_4 _ (.Numeral i) _ _ _ (encode_ne r) (by simp), eqEncode, List.contains_cons]
+    by_cases h : r = a
+    · rw [beq_iff_eq.mpr h.symm, beq_iff_eq.mpr h, eo_ite_true]
+      change Term.Boolean (decide (i < 0)) = _
+      rw [decide_eq_false (by omega)]
+      rfl
+    · rw [show (a == r) = false from Bool.eq_false_iff.mpr (fun he => h (beq_iff_eq.mp he).symm),
+        show (r == a) = false from Bool.eq_false_iff.mpr (fun he => h (beq_iff_eq.mp he)), eo_ite_false]
+      exact ih (i + 1) (by omega)
+
+private theorem findChain (op : Binary) (xs : List Regex) (r : Regex) :
+    __eo_is_neg (__eo_list_find (.UOp op.op) (chainTerm op xs) (encode r)) = .Boolean (!xs.contains r) := by
+  rw [__eo_list_find, is_list (regexListOp op), requires_true, findAbsent _ _ _ _ (by omega)]
+
+private theorem sameChain (op : Binary) {xs ys : List Regex} (h : chainTerm op xs = chainTerm op ys) :
+    xs = ys := by
+  let o := regexListOp op
+  induction xs generalizing ys with
+  | nil =>
+    cases ys with
+    | nil => rfl
+    | cons y ys => exact False.elim (o.notApp _ _ _ h)
+  | cons x xs ih =>
+    cases ys with
+    | nil => exact False.elim (o.notApp _ _ _ h.symm)
+    | cons y ys =>
+      change eoApp2 op.op (encode x) (chainTerm op xs) = eoApp2 op.op (encode y) (chainTerm op ys) at h
+      simp only [eoApp2, Term.Apply.injEq, true_and] at h
+      rw [encode_inj h.1, ih h.2]
+
+private theorem diffChain (op : Binary) (xs ys : List Regex) :
+    __eo_list_diff_rec (chainTerm op xs) (chainTerm op ys) = chainTerm op (minus xs ys) := by
+  let o := regexListOp op
+  induction xs generalizing ys with
+  | nil => exact __eo_list_diff_rec.eq_4 _ _ o.ne o.notApp (chain_ne o _)
+  | cons a xs ih =>
+    change __eo_list_diff_rec (eoApp2 op.op (encode a) (chainTerm op xs)) (chainTerm op ys) = _
+    rw [eoApp2, __eo_list_diff_rec.eq_3 _ _ _ _ (chain_ne o _), eraseChain, ih, minus]
+    by_cases hm : ys.contains a
+    · have hne : chainTerm op (ys.erase a) ≠ chainTerm op ys := by
+        intro he
+        have hl := congrArg List.length (sameChain op he)
+        rw [List.length_erase_of_mem (List.contains_iff_mem.mp hm)] at hl
+        have hp := List.length_pos_of_mem (List.contains_iff_mem.mp hm)
+        omega
+      rw [ite_eq_left hm, eo_eq (chain_ne o _) (chain_ne o _), decide_eq_false (Ne.symm hne)]
+      rw [__eo_prepend_if.eq_5 _ _ _ (by simp) (encode_ne _) (chain_ne o _)]
+    · have he : ys.erase a = ys := List.erase_of_not_mem (by simpa using hm)
+      rw [ite_eq_right hm, he, eo_eq_self (chain_ne o _)]
+      rw [__eo_prepend_if.eq_4 _ _ _ (by simp) (encode_ne _) (chain_ne o _)]
+      rfl
+
+private theorem concatLists (op : Binary) (xs ys : List Regex) :
+    __eo_list_concat (.UOp op.op) (chainTerm op xs) (chainTerm op ys) = chainTerm op (xs ++ ys) := by
+  let o := regexListOp op
+  rw [__eo_list_concat, get_nil o, get_nil o, eo_eq_self o.ne, requires_true, concat_rec o]
+  exact congrArg (AciProof.chain op.op (encode op.nil)) (List.map_append.symm)
+
+private theorem diffLists (op : Binary) (xs ys : List Regex) :
+    __eo_list_diff (.UOp op.op) (chainTerm op xs) (chainTerm op ys) = chainTerm op (minus xs ys) := by
+  let o := regexListOp op
+  rw [__eo_list_diff, get_nil o, get_nil o, eo_eq_self o.ne, requires_true, diffChain]
+
+private theorem headEq (op : Binary) {r : Regex} {f x y : Term}
+    (h : encode r = .Apply (.Apply f x) y) : __eo_eq (.UOp op.op) f = .Boolean (hasHead op r) := by
+  cases r <;> simp [encode, eoApp1, eoApp2] at h
+  · rw [← h.1.1, eo_eq (by simp) (by simp)]
+    simp [hasHead, Ne.symm (op_ne_range op)]
+  · rename_i k a b
+    rw [← h.1.1, eo_eq (by simp) (by simp)]
+    cases k <;> cases op <;> rfl
+
+private theorem l4 (op : Binary) (a b : Regex) :
+    __eo_l_4___re_ac_merge (.UOp op.op) (encode a) (encode b) = encode (chain op [a, b]) := by
+  rw [__eo_l_4___re_ac_merge.eq_4 _ _ _ (by simp) (encode_ne a) (encode_ne b), eoNil,
+    mk_apply (by simp) (encode_ne op.nil), mk_apply (by simp) (by simp)]
+  rfl
+
+private theorem l3Other (op : Binary) {a b : Regex} (h : hasHead op b = false) :
+    __eo_l_3___re_ac_merge (.UOp op.op) (encode a) (encode b) =
+      __eo_l_4___re_ac_merge (.UOp op.op) (encode a) (encode b) := by
+  by_cases hs : ∃ f x y, encode b = .Apply (.Apply f x) y
+  · obtain ⟨f, x, y, he⟩ := hs
+    rw [he, __eo_l_3___re_ac_merge.eq_4 _ _ _ _ _ (by simp) (encode_ne a), headEq op he, h, eo_ite_false]
+  · exact __eo_l_3___re_ac_merge.eq_5 _ _ _ (by simp) (encode_ne a) (encode_ne b)
+      (fun f x y he => hs ⟨f, x, y, he⟩)
+
+private theorem l2Other (op : Binary) {a b : Regex} (h : hasHead op a = false) :
+    __eo_l_2___re_ac_merge (.UOp op.op) (encode a) (encode b) =
+      __eo_l_3___re_ac_merge (.UOp op.op) (encode a) (encode b) := by
+  by_cases hs : ∃ f x y, encode a = .Apply (.Apply f x) y
+  · obtain ⟨f, x, y, he⟩ := hs
+    rw [he, __eo_l_2___re_ac_merge.eq_4 _ _ _ _ _ (by simp) (encode_ne b), headEq op he, h, eo_ite_false]
+  · exact __eo_l_2___re_ac_merge.eq_5 _ _ _ (by simp) (encode_ne a)
+      (fun f x y he => hs ⟨f, x, y, he⟩) (encode_ne b)
+
+private theorem l1Other (op : Binary) {a b : Regex} (h : (hasHead op a && hasHead op b) = false) :
+    __eo_l_1___re_ac_merge (.UOp op.op) (encode a) (encode b) =
+      __eo_l_2___re_ac_merge (.UOp op.op) (encode a) (encode b) := by
+  by_cases hs : ∃ f x y g s t, encode a = .Apply (.Apply f x) y ∧ encode b = .Apply (.Apply g s) t
+  · obtain ⟨f, x, y, g, s, t, ea, eb⟩ := hs
+    rw [ea, eb, __eo_l_1___re_ac_merge.eq_4 _ _ _ _ _ _ _ (by simp), headEq op ea, headEq op eb]
+    change __eo_ite (.Boolean (hasHead op a && hasHead op b)) _ _ = _
+    rw [h, eo_ite_false]
+  · exact __eo_l_1___re_ac_merge.eq_5 _ _ _ (by simp) (encode_ne a) (encode_ne b)
+      (fun f x y g s t ea eb => hs ⟨f, x, y, g, s, t, ea, eb⟩)
+
+private theorem insertEval {op : Binary} {elem list r : Regex} (h : insert? op elem list = some r) :
+    __eo_ite (__eo_is_neg (__eo_list_find (.UOp op.op) (encode list) (encode elem)))
+      (eoApp2 op.op (encode elem) (encode list)) (encode list) = encode r := by
+  unfold insert? at h
+  cases hs : components? op list with
+  | none => simp [hs] at h
+  | some xs =>
+    have hr : (if xs.contains elem then list else .binary op elem list) = r := by simpa [hs] using h
+    have hl : encode list = chainTerm op xs := (congrArg encode (componentsChain hs).symm).trans (encodeChain op xs)
+    rw [show __eo_list_find (.UOp op.op) (encode list) (encode elem) =
+      __eo_list_find (.UOp op.op) (chainTerm op xs) (encode elem) by rw [hl], findChain, ← hr]
+    cases xs.contains elem <;> simp [eo_ite_true, eo_ite_false, encode]
+
+private theorem l2Insert {op : Binary} {a b r : Regex} (ha : hasHead op a = true)
+    (h : insert? op b a = some r) :
+    __eo_l_2___re_ac_merge (.UOp op.op) (encode a) (encode b) = encode r := by
+  obtain ⟨x, y, rfl⟩ := binHead ha
+  rw [encode, eoApp2, __eo_l_2___re_ac_merge.eq_4 _ _ _ _ _ (by simp) (encode_ne b),
+    eo_eq_self (by simp), eo_ite_true]
+  exact insertEval h
+
+private theorem l3Insert {op : Binary} {a b r : Regex} (hb : hasHead op b = true)
+    (h : insert? op a b = some r) :
+    __eo_l_3___re_ac_merge (.UOp op.op) (encode a) (encode b) = encode r := by
+  obtain ⟨x, y, rfl⟩ := binHead hb
+  rw [encode, eoApp2, __eo_l_3___re_ac_merge.eq_4 _ _ _ _ _ (by simp) (encode_ne a),
+    eo_eq_self (by simp), eo_ite_true]
+  exact insertEval h
+
+private theorem l1Both {op : Binary} {a b : Regex} {xs ys : List Regex} (ha : hasHead op a = true)
+    (hb : hasHead op b = true) (hx : components? op a = some xs) (hy : components? op b = some ys) :
+    __eo_l_1___re_ac_merge (.UOp op.op) (encode a) (encode b) = encode ((minus xs ys).foldr (.binary op) b) := by
+  have hX : encode a = chainTerm op xs := (congrArg encode (componentsChain hx).symm).trans (encodeChain op xs)
+  have hY : encode b = chainTerm op ys := (congrArg encode (componentsChain hy).symm).trans (encodeChain op ys)
+  have he : __eo_l_1___re_ac_merge (.UOp op.op) (encode a) (encode b) =
+      __eo_list_concat (.UOp op.op) (__eo_list_diff (.UOp op.op) (encode a) (encode b)) (encode b) := by
+    obtain ⟨x, y, rfl⟩ := binHead ha
+    obtain ⟨s, t, rfl⟩ := binHead hb
+    simp only [encode, eoApp2]
+    rw [__eo_l_1___re_ac_merge.eq_4 _ _ _ _ _ _ _ (by simp), eo_eq_self (by simp)]
+    rw [show __eo_and (.Boolean true) (.Boolean true) = .Boolean true from rfl, eo_ite_true]
+  rw [he, hX, hY, diffLists, concatLists, ← componentsChain hy, encodeFold]
+
+private theorem acMergeSound {op : Binary} {a b r : Regex} (ho : op ≠ .concat)
+    (h : mergeAC? op a b = some r) : __re_ac_merge (.UOp op.op) (encode a) (encode b) = encode r := by
+  unfold mergeAC? at h
+  split at h
+  next ha =>
+    obtain rfl := beq_iff_eq.mp ha
+    cases op <;> first | contradiction | (cases h; cases b <;> rfl)
+  next ha =>
+    have hn : encode a ≠ .UOp .re_none := fun he => ha (beq_iff_eq.mpr (encode_inj he))
+    rw [__re_ac_merge.eq_6 _ _ _ (by simp) (encode_ne a) (fun _ => hn) (fun _ => hn) (encode_ne b), eqEncode]
+    split at h
+    next he => cases h; rw [he, eo_ite_true]
+    next he =>
+      rw [Bool.eq_false_iff.mpr he, eo_ite_false]
+      cases hA : hasHead op a <;> cases hB : hasHead op b
+      · simp [hA, hB] at h
+        rw [l1Other op (by rw [hA]; rfl), l2Other op hA, l3Other op hB, l4, h]
+      · rw [l1Other op (by rw [hA]; rfl), l2Other op hA]
+        exact l3Insert hB (by simpa [hA, hB] using h)
+      · rw [l1Other op (by rw [hB]; simp)]
+        exact l2Insert hA (by simpa [hA, hB] using h)
+      · simp only [hA, hB, ite_true] at h
+        cases hx : components? op a with
+        | none => simp [hx] at h
+        | some xs =>
+          cases hy : components? op b with
+          | none => simp [hx, hy] at h
+          | some ys =>
+            have hr : (minus xs ys).foldr (.binary op) b = r := by simpa [hx, hy] using h
+            rw [l1Both hA hB hx hy, hr]
+
+private theorem concatMergeSound {a b r : Regex} (h : mergeConcat? a b = some r) :
+    __re_concat_merge (encode a) (encode b) = encode r := by
+  cases hb : hasHead .concat b
+  · have hB (x y : Term) : encode b ≠ eoApp2 .re_concat x y := noHead hb x y
+    by_cases he : a = .empty
+    · subst a
+      have hr : Regex.empty = r := by simpa [mergeConcat?, hb] using h
+      rw [← hr, encode, __re_concat_merge.eq_4 _ (encode_ne b)]
+    · have hE : encode a ≠ .UOp .re_none := fun he' => he (encode_inj he')
+      by_cases hs : a = .word []
+      · subst a
+        have hr : b = r := by simpa [mergeConcat?, hb] using h
+        rw [← hr, encode, eoApp1, __re_concat_merge.eq_6 _ (encode_ne b) hB]
+      · have hS : encode a ≠ eoApp1 .str_to_re (.String []) := fun hs' => hs (encode_inj hs')
+        by_cases ht : b = .word []
+        · subst b
+          have hr : a = r := by simpa [mergeConcat?, beq_iff_eq, he, hs, hasHead] using h
+          rw [← hr, show encode (.word []) = eoApp1 .str_to_re (.String []) from rfl, eoApp1,
+            __re_concat_merge.eq_7 _ (encode_ne a) hE hS]
+        · have hT : encode b ≠ eoApp1 .str_to_re (.String []) := fun ht' => ht (encode_inj ht')
+          have hr : chain .concat [a, b] = r := by simpa [mergeConcat?, hb, beq_iff_eq, he, hs, ht] using h
+          rw [← hr, __re_concat_merge.eq_8 _ _ (encode_ne a) hE hS (encode_ne b) hB hT
+            (fun _ _ x y _ hy => hB x y hy)]
+          rfl
+  · have hb' : ∃ x y, b = .binary .concat x y := binHead hb
+    cases ha : hasHead .concat a
+    · obtain ⟨x, y, rfl⟩ := hb'
+      by_cases he : a = .empty
+      · subst a
+        have hr : Regex.empty = r := by simpa [mergeConcat?, hasHead] using h
+        rw [← hr, encode, __re_concat_merge.eq_4 _ (encode_ne _)]
+      · have hr : Regex.binary .concat a (.binary .concat x y) = r := by
+          simpa [mergeConcat?, hb, ha, beq_iff_eq, he] using h
+        have hE : encode a ≠ .UOp .re_none := fun he' => he (encode_inj he')
+        rw [← hr, encode, eoApp2, Binary.op, __re_concat_merge.eq_5 _ _ _ (encode_ne a) (noHead ha) hE]
+        rfl
+    · have hab : __re_concat_merge (encode a) (encode b) =
+          __eo_list_concat (.UOp Binary.concat.op) (encode a) (encode b) := by
+        obtain ⟨s, t, rfl⟩ := binHead ha
+        obtain ⟨x, y, rfl⟩ := hb'
+        rfl
+      simp only [mergeConcat?, ha, hb, ite_true, append?] at h
+      cases hx : components? .concat a with
+      | none => simp [hx] at h
+      | some xs =>
+        cases hy : components? .concat b with
+        | none => simp [hx, hy] at h
+        | some ys =>
+          have hr : xs.foldr (.binary .concat) b = r := by simpa [hx, hy] using h
+          have hx' : encode a = chainTerm .concat xs :=
+            (congrArg encode (componentsChain hx).symm).trans (encodeChain .concat xs)
+          have hy' : encode b = chainTerm .concat ys :=
+            (congrArg encode (componentsChain hy).symm).trans (encodeChain .concat ys)
+          rw [hab, hx', hy', concatLists .concat, ← hr, ← componentsChain hy, encodeFold]
+
+private theorem nullableSound (r : Regex) : __re_nullable (encode r) = .Boolean (nullable r) := by
+  induction r with
+  | empty | all | allchar | range | star => rfl
+  | word w =>
+    rw [encode, eoApp1, __re_nullable.eq_4,
+      show __eo_is_str (.String w) = .Boolean true from rfl, requires_true, eo_eq (by simp) (by simp)]
+    cases w <;> rfl
+  | complement a ih => rw [encode, eoApp1, __re_nullable.eq_10, ih]; rfl
+  | binary k a b ihA ihB =>
+    cases k <;> first
+      | (rw [encode, eoApp2, Binary.op, __re_nullable.eq_9, ihA, ihB]; rfl)
+      | (rw [encode, eoApp2, Binary.op, __re_nullable.eq_7, ihA, ihB]; rfl)
+      | (rw [encode, eoApp2, Binary.op, __re_nullable.eq_8, ihA, ihB]; rfl)
+
+private theorem wordHead (c : Nat) (w : List Nat) :
+    __eo_extract (.String (c :: w)) (.Numeral 0) (.Numeral 0) = .String [c] := by
+  have hlt : (0 : Int) < (w.length : Int) + 1 := by omega
+  simp [__eo_extract, native_str_substr, native_str_len, native_zplus, native_zneg, hlt.not_ge]
+
+private theorem wordTail (c : Nat) (w : List Nat) :
+    __eo_extract (.String (c :: w)) (.Numeral 1)
+      (__eo_add (.Numeral (-1)) (__eo_len (.String (c :: w)))) = .String w := by
+  change Term.String (native_str_substr (c :: w) 1 (-1 + (↑(List.length (c :: w)) : Int) - 1 + 1)) = .String w
+  have hn : (-1 : Int) + (↑(List.length (c :: w)) : Int) - 1 + 1 = w.length := by simp
+  rw [hn]
+  cases w <;> simp [native_str_substr, native_str_len]
+
+private theorem deriveSound (c : Nat) {r d : Regex} (h : derive? c r = some d) :
+    __derivative (.String [c]) (encode r) = encode d := by
+  induction r generalizing d with
+  | empty | all | allchar => cases h; rfl
+  | word w =>
+    cases w with
+    | nil => cases h; rfl
+    | cons a w =>
+      have hd : (if c == a then Regex.word w else .empty) = d := Option.some.inj h
+      rw [← hd, encode, eoApp1, __derivative.eq_8 _ _ (by simp) (by simp), wordHead, wordTail]
+      by_cases he : c = a
+      · subst a
+        rw [beq_self_eq_true, eo_eq_self (by simp), eo_ite_true]
+        rfl
+      · rw [show (c == a) = false from Bool.eq_false_iff.mpr (fun hh => he (beq_iff_eq.mp hh)),
+          eo_eq (by simp) (by simp), decide_eq_false (fun hh => he (Term.String.inj hh |> List.cons.inj |> And.left)),
+          eo_ite_false]
+        rfl
+  | range lo hi =>
+    have hd : (if ReAtom.inside lo c hi then Regex.word [] else .empty) = d := Option.some.inj h
+    rw [← hd, encode, ReAtom.derivativeRange]
+    cases ReAtom.inside lo c hi <;> rfl
+  | star a ih =>
+    cases hd : derive? c a with
+    | none => simp [derive?, hd] at h
+    | some v =>
+      have hm : mergeConcat? v (.star a) = some d := by simpa [derive?, hd] using h
+      rw [encode, eoApp1, __derivative.eq_6 _ _ (by simp), ih hd]
+      exact concatMergeSound hm
+  | complement a ih =>
+    cases hd : derive? c a with
+    | none => simp [derive?, hd] at h
+    | some v =>
+      have he : Regex.complement v = d := by simpa [derive?, hd] using h
+      rw [← he, encode, eoApp1, __derivative.eq_5 _ _ (by simp), ih hd, mk_apply (by simp) (encode_ne v)]
+      rfl
+  | binary k a b ihA ihB =>
+    cases hd : derive? c a with
+    | none => cases k <;> simp [derive?, hd] at h
+    | some v =>
+      by_cases hc : k = .concat
+      · subst k
+        simp only [derive?, hd] at h
+        cases hl : mergeConcat? v b with
+        | none => simp [hl] at h
+        | some l =>
+          rw [encode, eoApp2, Binary.op, __derivative.eq_3 _ _ _ (by simp), ihA hd, concatMergeSound hl, nullableSound]
+          cases hn : nullable a
+          · have he : l = d := by simpa [hl, hn] using h
+            rw [eo_ite_false, he]
+          · rw [eo_ite_true]
+            cases hr : derive? c b with
+            | none => simp [hn, hr] at h
+            | some t =>
+              rw [ihB hr]
+              exact acMergeSound (op := .union) (by decide) (by simpa [hl, hn, hr] using h)
+      · cases hdB : derive? c b with
+        | none => cases k <;> simp [derive?, hd, hdB] at h hc
+        | some t =>
+          have hm : mergeAC? k v t = some d := by cases k <;> simp_all [derive?]
+          have he : __derivative (.String [c]) (encode (.binary k a b)) =
+              __re_ac_merge (.UOp k.op) (__derivative (.String [c]) (encode a))
+                (__derivative (.String [c]) (encode b)) := by cases k <;> first | contradiction | rfl
+          rw [he, ihA hd, ihB hdB]
+          exact acMergeSound hc hm
+
+private theorem acceptsSound {w : List Nat} {r : Regex} {b : Bool} (h : accepts? w r = some b) :
+    __str_eval_str_in_re_rec (ofWord w) (encode r) = .Boolean b := by
+  induction w generalizing r with
+  | nil =>
+    have hb : nullable r = b := Option.some.inj h
+    change __str_eval_str_in_re_rec (.String []) (encode r) = _
+    rw [__str_eval_str_in_re_rec.eq_3 _ (encode_ne r), nullableSound, hb]
+  | cons c cs ih =>
+    by_cases hr : r = .empty
+    · subst r; cases h; rfl
+    · have hStep : accepts? (c :: cs) r = (derive? c r).bind (accepts? cs) := by
+        cases r <;> first | contradiction | rfl
+      rw [hStep] at h
+      cases hd : derive? c r with
+      | none => simp [hd] at h
+      | some d =>
+        have h' : accepts? cs d = some b := by simpa [hd] using h
+        have hn : encode r ≠ .UOp .re_none := fun he => hr (encode_inj he)
+        rw [show ofWord (c :: cs) = eoApp2 .str_concat (.String [c]) (ofWord cs) from rfl, eoApp2,
+          __str_eval_str_in_re_rec.eq_5 _ _ _ (encode_ne r) hn, deriveSound c hd]
+        exact ih h'
+
+private theorem decodeList {xs : List Node} {rs : List Regex} (h : xs.mapM decode? = some rs)
+    (ih : ∀ x ∈ xs, ∀ r, decode? x = some r → x.toEo = encode r) :
+    xs.map Node.toEo = rs.map encode := by
+  induction xs generalizing rs with
+  | nil => cases h; rfl
+  | cons x xs next =>
+    cases hx : decode? x with
+    | none => simp [List.mapM_cons, hx] at h
+    | some r =>
+      cases ht : xs.mapM decode? with
+      | none => simp [List.mapM_cons, hx, ht] at h
+      | some ts =>
+        have he : r :: ts = rs := by simpa [List.mapM_cons, hx, ht] using h
+        subst rs
+        rw [List.map_cons, List.map_cons, ih x (by simp) r hx, next ht (fun y hy => ih y (by simp [hy]))]
+
+private theorem decodeEo {n : Node} {r : Regex} (h : decode? n = some r) : n.toEo = encode r := by
+  revert r
+  apply (measure sizeOf).wf.induction n
+  intro n ih r h
+  rw [decode?.eq_def] at h
+  split at h
+  · cases h; rw [toEo_app]; rfl
+  · cases h; rw [toEo_app]; rfl
+  · cases h; rw [toEo_app]; rfl
+  · rename_i w
+    cases h
+    change (mkNode .STRING_TO_REGEXP #[.const (.string w)]).toEo = _
+    rw [toEo_k1 (op := .str_to_re) rfl, toEo, Const.toEo]
+    rfl
+  · rename_i lo hi
+    cases h
+    change (mkNode .REGEXP_RANGE #[.const (.string [lo]), .const (.string [hi])]).toEo = _
+    rw [toEo_k2 (op := .re_range) rfl, toEo, Const.toEo, toEo, Const.toEo]
+    rfl
+  · rename_i a
+    cases ha : decode? a with
+    | none => simp [ha] at h
+    | some q =>
+      have he : Regex.star q = r := by simpa [ha] using h
+      have ha' := ih a (by change sizeOf a < sizeOf (mkNode .REGEXP_STAR #[a]); simp [mkNode]; omega) ha
+      change (mkNode .REGEXP_STAR #[a]).toEo = _
+      rw [toEo_k1 (op := .re_mult) rfl, ha', ← he]
+      rfl
+  · rename_i a
+    cases ha : decode? a with
+    | none => simp [ha] at h
+    | some q =>
+      have he : Regex.complement q = r := by simpa [ha] using h
+      have ha' := ih a (by change sizeOf a < sizeOf (mkNode .REGEXP_COMPLEMENT #[a]); simp [mkNode]; omega) ha
+      change (mkNode .REGEXP_COMPLEMENT #[a]).toEo = _
+      rw [toEo_k1 (op := .re_comp) rfl, ha', ← he]
+      rfl
+  · rename_i k cs _ _ _ _ _ _ _
+    cases hk : Binary.ofKind? k with
+    | none => simp [hk] at h
+    | some op =>
+      rw [hk] at h
+      change (if 2 ≤ cs.size then do return chain op (← cs.attach.toList.mapM fun c => decode? c.1)
+        else none) = some r at h
+      split at h
+      next hs =>
+        have hmap : (cs.attach.toList.mapM (fun c => decode? c.1)) = cs.toList.mapM decode? := by
+          calc
+            _ = cs.attach.toList.unattach.mapM decode? := (List.mapM_unattach (f := decode?)).symm
+            _ = _ := by simp [Array.toList_attach]
+        rw [hmap] at h
+        cases ht : cs.toList.mapM decode? with
+        | none => simp [ht] at h
+        | some rs =>
+          have hr : chain op rs = r := by simpa [ht] using h
+          have he := decodeList ht (fun x hx _ hq => ih x (by
+            have hsize := Array.sizeOf_lt_of_mem (show x ∈ cs by simpa using hx)
+            change sizeOf x < sizeOf (Node.app (.kind k) cs)
+            simp [Node.app.sizeOf_spec]
+            omega) hq)
+          have hshape : k.eoShape = .rightAssocNil op.op (.const (encode op.nil)) := by
+            cases k <;> cases hk <;> rfl
+          rw [toEo_chain_const hshape hs, he, ← hr, encodeChain]
+      next => cases h
+  · cases h
+
+private theorem eval {n m : Node} {input : List Nat × Regex} (hi : input? n = some input)
+    (h : check input n m = true) : __eo_prog_str_in_re_eval (eqFormula n m) = eqFormula n m := by
+  obtain ⟨hg, ha⟩ := Bool.and_eq_true_iff.mp h
+  obtain ⟨hl, _ht⟩ := Bool.and_eq_true_iff.mp hg
+  unfold input? at hi
+  split at hi
+  · rename_i w re
+    cases hr : decode? re with
+    | none => simp [hr] at hi
+    | some r =>
+      have hi' : (w, r) = input := by simpa [hr] using hi
+      subst input
+      change ((accepts? w r).map mkBool == some m) = true at ha
+      cases hb : accepts? w r with
+      | none => simp [hb] at ha
+      | some b =>
+        have hm : mkBool b = m := by simpa [hb, beq_iff_eq] using ha
+        subst m
+        let p := mkNode .STRING_IN_REGEXP #[.const (.string w), re]
+        have hp : p.toEo = eoApp2 .str_in_re (.String w) re.toEo := by
+          rw [show p.toEo = _ from toEo_k2 (op := .str_in_re) rfl _ _, toEo, Const.toEo]
+          rfl
+        have hf : (mkBool b).toEo = .Boolean b := by rw [mkBool, toEo, Const.toEo]
+        change __eo_prog_str_in_re_eval (eqFormula p (mkBool b)) = eqFormula p (mkBool b)
+        simp only [eqFormula, hp, hf, eoApp2]
+        rw [__eo_prog_str_in_re_eval.eq_1, show __eo_is_str (.String w) = .Boolean true from rfl,
+          requires_true, flatten w (of_decide_eq_true hl), decodeEo hr, acceptsSound hb, requires_self (by simp)]
+  · cases hi
+
+theorem provesEq [LogosFacts] {n m : Node} (h : Ok n m) : ProvesEq (ReAtom.cmds n m) n m := by
+  obtain ⟨input, hi, h⟩ := h
+  have ht : (eqNode n m).smtTypeF = .Bool :=
+    beq_iff_eq.mp (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp h).1).2
+  have hb : HasBoolType (eqFormula n m) := by
+    rw [← toEo_eq]
+    exact (smtTypeF_eq _).symm.trans ht
+  refine provesEq_one (cmdTranslationOk_of_args ⟨?_, trivial⟩) (eval hi h) hb
+  rw [eoHasSmtTranslation, hb]; simp
+
+end Telos.ReComposite
