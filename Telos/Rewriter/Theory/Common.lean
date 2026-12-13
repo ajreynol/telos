@@ -73,6 +73,26 @@ private def byReNullable (n m : Node) : Option (Rw n) :=
     some ⟨m, .static .reNullable h (.refl m)⟩
   else none
 
+private def byReEval (r : ReEvalBoundary.Rule) (n m : Node) : Option (Rw n) :=
+  if ReEvalBoundary.handles r n then
+    if h : Profile.time "static: side conditions" (fun _ => ruleName r.cpc)
+        (fun _ => ReEvalBoundary.check r n m) = true then
+      some ⟨m, .static (.reEvalBoundary r) h (.refl m)⟩
+    else none
+  else byChecker r.cpc n m
+
+private def byStrOverlap (r : StrOverlap.Rule) (n m : Node) : Option (Rw n) :=
+  if h : Profile.time "static: side conditions" (fun _ => ruleName r.cpc)
+      (fun _ => StrOverlap.check r n m) = true then
+    some ⟨m, .static (.strOverlap r) h (.refl m)⟩
+  else none
+
+private def byReAtom (n m : Node) : Option (Rw n) :=
+  if h : Profile.time "static: side conditions" (fun _ => "str_in_re_eval")
+      (fun _ => ReAtom.check n m) = true then
+    some ⟨m, .static .reAtom h (.refl m)⟩
+  else none
+
 /-- Rewrite `n` to `m`, validated by a CPC rule that takes the equation
 `(= n m)` as its argument (for example `aci_norm` or `absorb`). This is how
 results computed by unverified code are certified. -/
@@ -104,6 +124,13 @@ def checkBy (r : CRule) (n m : Node) : Option (Rw n) :=
   | .dt_updater_elim => byDtRewrite .updaterElim n m
   | .str_in_re_sigma => byReSigma false n m
   | .str_in_re_sigma_star => byReSigma true n m
+  | .str_indexof_re_eval => byReEval .indexOf n m
+  | .str_replace_re_eval => byReEval .replace n m
+  | .str_replace_re_all_eval => byReEval .replaceAll n m
+  | .str_overlap_split_ctn => byStrOverlap .splitContains n m
+  | .str_overlap_endpoints_ctn => byStrOverlap .contains n m
+  | .str_overlap_endpoints_indexof => byStrOverlap .indexOf n m
+  | .str_overlap_endpoints_replace => byStrOverlap .replace n m
   | .str_in_re_eval =>
     match n with
     | .app (.kind .STRING_IN_REGEXP) ⟨[.const (.string []), re]⟩ =>
@@ -111,6 +138,9 @@ def checkBy (r : CRule) (n m : Node) : Option (Rw n) :=
     | .app (.kind .STRING_IN_REGEXP)
         ⟨[.const (.string s), .app (.kind .STRING_TO_REGEXP) ⟨[.const (.string t)]⟩]⟩ =>
       if (s.length : Int) < 4294967296 then (byLiteralInRe s t).filter (·.1 == m) else none
+    | .app (.kind .STRING_IN_REGEXP) ⟨[.const (.string s), re]⟩ =>
+      let n := ReSigma.membership (.const (.string s)) re
+      if (ReAtom.form? re).isSome then byReAtom n m else byChecker .str_in_re_eval n m
     | n => byChecker .str_in_re_eval n m
   | .str_in_re_concat_star_char =>
     if h : Profile.time "static: side conditions" (fun _ => "str_in_re_concat_star_char")

@@ -1,0 +1,161 @@
+import Telos.Core.Theory.Strings.ReAtom
+import TelosProofs.Core.Theory.Strings.WordChain
+import TelosProofs.Core.Theory.Arith.ArithRed
+
+/-! CPC membership for regex atoms and the universal language. -/
+
+open Eo Smtm SmtEval
+
+namespace Telos.ReAtom
+
+open Node Template AciProof WordChain ArithRedProof QuantBinderProof
+
+private abbrev allChar : Term := .UOp .re_allchar
+private abbrev noneRe : Term := .UOp .re_none
+private abbrev eps : Term := .Apply (.UOp .str_to_re) (.String [])
+
+private def encoded : Form → Term
+  | .all => .UOp .re_all
+  | .allStar => .Apply (.UOp .re_mult) allChar
+  | .char => allChar
+  | .range lo hi => eoApp2 .re_range (.String [lo]) (.String [hi])
+
+private theorem formEo {r : Node} {f : Form} (h : form? r = some f) : r.toEo = encoded f := by
+  unfold form? at h
+  split at h
+  · cases h
+    simp [toEo_app, Op.eoShape, Kind.eoShape, AppShape.toEo, Arity.accepts, encoded]
+  · cases h
+    simp [toEo_app, Op.eoShape, Kind.eoShape, AppShape.toEo, Arity.accepts, encoded]
+  · cases h
+    simp [toEo_app, Op.eoShape, Kind.eoShape, AppShape.toEo, Arity.accepts, encoded]
+  · rename_i lo hi
+    cases h
+    change (mkNode .REGEXP_RANGE #[.const (.string [lo]), .const (.string [hi])]).toEo = _
+    rw [toEo_k2 (op := .re_range) rfl, toEo, Const.toEo, toEo, Const.toEo]
+    rfl
+  · cases h
+
+private theorem asCode (c : Nat) : __eo_to_z (.String [c]) = .Numeral (code c) := by
+  change Term.Numeral (native_str_to_code [c]) = _
+  have h : (c ≤ native_z_max_code_point) ↔ c < 196608 := by
+    change (c : Int) ≤ 196607 ↔ c < 196608
+    omega
+  simp [native_str_to_code, native_char_valid, code, h]
+
+private theorem leCode (lo hi : Int) :
+    __eo_ite (__eo_eq (.Numeral hi) (.Numeral lo)) (.Boolean true) (__eo_gt (.Numeral hi) (.Numeral lo)) =
+      .Boolean (decide (lo ≤ hi)) := by
+  by_cases he : lo = hi
+  · subst hi
+    rw [eo_eq_self (by simp), eo_ite_true]
+    simp
+  · rw [eo_eq (by simp) (by simp), decide_eq_false (fun hh => he (Term.Numeral.inj hh)), eo_ite_false]
+    change Term.Boolean (decide (lo < hi)) = Term.Boolean (decide (lo ≤ hi))
+    by_cases hlt : lo < hi
+    · rw [decide_eq_true hlt, decide_eq_true (Int.le_of_lt hlt)]
+    · rw [decide_eq_false hlt, decide_eq_false (show ¬ lo ≤ hi by omega)]
+
+private theorem derivativeRange (lo hi c : Nat) :
+    __derivative (.String [c]) (encoded (.range lo hi)) = if inside lo c hi then eps else noneRe := by
+  rw [encoded, eoApp2, __derivative.eq_9 _ _ _ (by simp), asCode, asCode, asCode, leCode, leCode]
+  cases h : inside lo c hi with
+  | false =>
+    change (decide (code lo ≤ code c) && decide (code c ≤ code hi)) = false at h
+    change __eo_ite (.Boolean (decide (code lo ≤ code c) && decide (code c ≤ code hi))) _ _ = _
+    rw [h, eo_ite_false]
+    rfl
+  | true =>
+    change (decide (code lo ≤ code c) && decide (code c ≤ code hi)) = true at h
+    change __eo_ite (.Boolean (decide (code lo ≤ code c) && decide (code c ≤ code hi))) _ _ = _
+    rw [h, eo_ite_true]
+    rfl
+
+private theorem step (c : Nat) (w : List Nat) (r : Term) (hr : r ≠ .Stuck) (hn : r ≠ noneRe) :
+    __str_eval_str_in_re_rec (ofWord (c :: w)) r = __str_eval_str_in_re_rec (ofWord w) (__derivative (.String [c]) r) :=
+  __str_eval_str_in_re_rec.eq_5 _ _ _ hr hn
+
+private theorem evalNone (w : List Nat) : __str_eval_str_in_re_rec (ofWord w) noneRe = .Boolean false := by
+  cases w <;> rfl
+
+private theorem evalEps (w : List Nat) : __str_eval_str_in_re_rec (ofWord w) eps = .Boolean w.isEmpty := by
+  cases w with
+  | nil => rfl
+  | cons c w =>
+    rw [step c w eps (by simp) (by simp), __derivative.eq_7 _ (by simp), evalNone]
+    rfl
+
+private theorem evalAll (w : List Nat) : __str_eval_str_in_re_rec (ofWord w) (encoded .all) = .Boolean true := by
+  induction w with
+  | nil => rfl
+  | cons c w ih =>
+    rw [step c w _ (by simp [encoded]) (by simp [encoded])]
+    exact ih
+
+private theorem evalAllStar (w : List Nat) :
+    __str_eval_str_in_re_rec (ofWord w) (encoded .allStar) = .Boolean true := by
+  induction w with
+  | nil => rfl
+  | cons c w ih =>
+    rw [step c w _ (by simp [encoded]) (by simp [encoded]), encoded,
+      __derivative.eq_6 _ _ (by simp), __derivative.eq_12 _ (by simp)]
+    exact ih
+
+private theorem evalWord (w : List Nat) (f : Form) :
+    __str_eval_str_in_re_rec (ofWord w) (encoded f) = .Boolean (accepts f w) := by
+  cases f with
+  | all => exact evalAll w
+  | allStar => exact evalAllStar w
+  | char =>
+    cases w with
+    | nil => rfl
+    | cons c w =>
+      rw [step c w _ (by simp [encoded]) (by simp [encoded]), encoded, __derivative.eq_12 _ (by simp), evalEps]
+      cases w <;> rfl
+  | range lo hi =>
+    cases w with
+    | nil => rfl
+    | cons c w =>
+      rw [step c w _ (by simp [encoded, eoApp2]) (by simp [encoded, eoApp2]), derivativeRange]
+      cases h : inside lo c hi
+      · rw [ite_eq_right Bool.false_ne_true, evalNone]
+        cases w <;> simp [accepts, h]
+      · rw [ite_eq_left rfl, evalEps]
+        cases w <;> simp [accepts, h]
+
+private theorem eval {n m : Node} (h : rhs? n = some m) :
+    __eo_prog_str_in_re_eval (eqFormula n m) = eqFormula n m := by
+  unfold rhs? at h
+  split at h
+  · rename_i w r
+    split at h
+    next hl =>
+      cases hf : form? r with
+      | none => simp [hf] at h
+      | some f =>
+        have he : mkBool (accepts f w) = m := by simpa [hf] using h
+        subst m
+        let n := mkNode .STRING_IN_REGEXP #[.const (.string w), r]
+        let m := mkBool (accepts f w)
+        have hn : n.toEo = eoApp2 .str_in_re (.String w) r.toEo := by
+          rw [show n.toEo = _ from toEo_k2 (op := .str_in_re) rfl _ _, toEo, Const.toEo]
+          rfl
+        have hm : m.toEo = .Boolean (accepts f w) := by
+          change (Node.const (.boolean (accepts f w))).toEo = _
+          rw [toEo, Const.toEo]
+        change __eo_prog_str_in_re_eval (eqFormula n m) = eqFormula n m
+        simp only [eqFormula, hn, hm, eoApp2]
+        rw [__eo_prog_str_in_re_eval.eq_1, show __eo_is_str (.String w) = .Boolean true from rfl,
+          requires_self (by simp), flatten w hl, formEo hf, evalWord, requires_self (by simp)]
+    next => cases h
+  · cases h
+
+theorem provesEq [LogosFacts] {n m : Node} (h : Ok n m) : ProvesEq (cmds n m) n m := by
+  obtain ⟨hs, ht⟩ := Bool.and_eq_true_iff.mp h
+  have hb : HasBoolType (eqFormula n m) := by
+    rw [← toEo_eq]
+    exact (smtTypeF_eq _).symm.trans (beq_iff_eq.mp ht)
+  refine provesEq_one (cmdTranslationOk_of_args ⟨?_, trivial⟩) (eval (beq_iff_eq.mp hs)) hb
+  rw [eoHasSmtTranslation, hb]; simp
+
+end Telos.ReAtom
