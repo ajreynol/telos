@@ -1,6 +1,7 @@
 # Developing telos
 
-Commands in this guide run from the repository root.
+Commands in this guide run from the repository root. See the
+[documentation index](README.md) for design notes and porting guides.
 
 ## Repository layout
 
