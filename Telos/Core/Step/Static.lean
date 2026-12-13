@@ -15,6 +15,7 @@ import Telos.Core.Theory.Strings.ReEvalBoundary
 import Telos.Core.Theory.Strings.Overlap
 import Telos.Core.Theory.Strings.ReAtom
 import Telos.Core.Theory.Strings.Multiset
+import Telos.Core.Theory.Strings.SeqMultiset
 import Telos.Core.Native.EvalConst
 import Telos.Core.Theory.Arith.ArithRed
 import Telos.Core.Theory.Bv.BvConvert
@@ -91,6 +92,8 @@ inductive StaticProc where
   | reAtom
   /-- Reject containment by counting characters and symbolic components. -/
   | strMultiset
+  /-- Reject containment of a singleton in an empty sequence. -/
+  | seqMultiset
   /-- An operator over constants `n` to its value `m`, by `evaluate`
   (`Telos/Core/Native/EvalConst.lean`). -/
   | evalConst
@@ -245,6 +248,7 @@ def StaticProc.Ok : StaticProc → Node → Node → Prop
   | .strOverlap rule, n, m => StrOverlap.Ok rule n m
   | .reAtom, n, m => ReAtom.Ok n m
   | .strMultiset, n, m => StrMultiset.Ok n m
+  | .seqMultiset, n, m => SeqMultiset.Ok n m
   | .evalConst, n, m => EvalConst.Ok n m
   | .purify, n, m => m = Node.mkPurifySkolem n ∧ n.smtTypeF ≠ .None
   | .iteLemma c t e, n, m =>
@@ -297,6 +301,7 @@ def StaticProc.cmds : StaticProc → Node → Node → CCmdList
   | .strOverlap rule, n, m => StrOverlap.cmds rule n m
   | .reAtom, n, m => ReAtom.cmds n m
   | .strMultiset, n, m => StrMultiset.cmds n m
+  | .seqMultiset, n, m => StrMultiset.cmds n m
   | .evalConst, n, _ => .cons (.step .evaluate (.cons n.toEo .nil) .nil) .nil
   | .purify, _, m => StaticProc.purifyCmds m
   | .iteLemma c t e, _, _ =>

@@ -143,8 +143,13 @@ def checkBy (r : CRule) (n m : Node) : Option (Rw n) :=
       | _ => .None
     match ty with
     | .Seq .Char => byStrMultiset n m
-    -- Non-string sequences need distinctness checks on their element terms.
-    | .Seq _ => byChecker .str_ctn_multiset_subset n m
+    | .Seq _ =>
+      if SeqMultiset.handles n then
+        if h : Profile.time "static: side conditions" (fun _ => "str_ctn_multiset_subset")
+            (fun _ => SeqMultiset.check n m) = true then
+          some ⟨m, .static .seqMultiset h (.refl m)⟩
+        else none
+      else byChecker .str_ctn_multiset_subset n m
     | _ => none
   | .str_in_re_eval =>
     match n with
