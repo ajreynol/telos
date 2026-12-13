@@ -1386,7 +1386,9 @@ def inReInclusion (n : Node) : Option (Rw n) := do
           let p ← Proof.emitCmds (cmds.foldr .cons .nil)
           st .str_in_re_from_int_nemp_dig_range [c.getChildren[0]!] [p]
         | none =>
-          if c.isConst then st .str_in_re_eval [eqNode (mkNode .STRING_IN_REGEXP #[c, gc]) tt] []
+          if let .const (.string w) := c then do
+            let some q := byLiteralInRe w w | throw "literal membership could not be certified"
+            Proof.closeChain (ReSigma.membership c gc) (← Proof.emitChain q.2)
           else if c.getKind == .STRING_ITOS then st .str_in_re_from_int_dig_range [c.getChildren[0]!] []
           else st .re_in_sigma_star [c] []
       st .true_elim [] [e]                                  -- (str.in_re c gc)
@@ -1425,7 +1427,7 @@ def rewriteMembership (n : Node) : Option (Rw n) :=
     let eval := fun (_ : Unit) =>
       (inReEval n (.const (.boolean true))).orElse fun _ => inReEval n (.const (.boolean false))
     if x.isConst && isConstRe r then eval ()
-    else if word? x == some [] && (eval ()).isSome then eval ()
+    else if let some rw := if word? x == some [] then eval () else none then some rw
     else
     -- `none`: the case does not apply; `some none`: cvc5 stops here
     let byKind : Option (Option (Rw n)) := match r.getKind with
@@ -1443,9 +1445,8 @@ def rewriteMembership (n : Node) : Option (Rw n) :=
         | _ =>
           -- `RE_IN_DIST_CHAR_STAR`: when every string of `body` has length one,
           -- `(str.in_re (str.++ x₁ … xₙ) (re.* body))` is the conjunction of
-          -- the `(str.in_re xᵢ (re.* body))` (`str-in-re-concat-star-char`;
-          -- the length by CPC's own `$str_fixed_len_re`)
-          if x.getKind == .STRING_CONCAT && NativeStrings.__str_fixed_len_re body.toEo == .Numeral 1 then
+          -- the `(str.in_re xᵢ (re.* body))` (`str-in-re-concat-star-char`).
+          if x.getKind == .STRING_CONCAT && ReSigma.fixedLength? body == some 1 then
             some (checkBy .str_in_re_concat_star_char n
               (mkNode .AND (x.getChildren.map fun c => mkNode .STRING_IN_REGEXP #[c, r])))
           else if allchar body then some (byRule "re-in-sigma-star" n)
@@ -1491,17 +1492,8 @@ of the concatenations of `l` to `u` copies of `r` (cvc5's
 def rewriteLoop (n : Node) : Option (Rw n) := do
   let .app (.indexed .REGEXP_LOOP #[l, u]) #[r] := n | none
   if u < l then byRule "re-loop-neg" n
-  else if u == 0 then checkBy .re_loop_elim n emptyRe
-  else if r.getKind == .REGEXP_STAR then byRule "re-loop-star" n
-  else
-    let copies (k : Int) : List Node := List.replicate k.toNat r
-    let cat : List Node → Node
-      | [] => emptyRe
-      | [c] => c
-      | cs => mkNode .REGEXP_CONCAT cs.toArray
-    let res := if u == l then cat (copies l)
-      else mkNode .REGEXP_UNION ((List.range (u - l + 1).toNat).map fun (j : Nat) => cat (copies (l + j))).toArray
-    checkBy .re_loop_elim n res
+  else if u != 0 && r.getKind == .REGEXP_STAR then byRule "re-loop-star" n
+  else byReLoop n
 
 /-- The value of a string operator applied to constants. (Logos's `evaluate`
 leaves `str.to_re` as it is.) -/

@@ -47,6 +47,32 @@ def byDtRewrite (r : DtRewrite.Rule) (n m : Node) : Option (Rw n) :=
     some ⟨m, .static (.dtRewrite r) h (.refl m)⟩
   else none
 
+/-- Membership in a literal regex reduces to equality of the two string literals. -/
+def byLiteralInRe (s t : List Nat) :
+    Option (Rw (ReSigma.membership (.const (.string s)) (Node.mkNode .STRING_TO_REGEXP #[.const (.string t)]))) :=
+  let a := Node.const (.string s)
+  let b := Node.const (.string t)
+  let n := ReSigma.membership a (Node.mkNode .STRING_TO_REGEXP #[b])
+  let m := Node.eqNode a b
+  if h : Profile.time "static: side conditions" (fun _ => "re-in-cstring")
+      (fun _ => decide (TRule.reInCstring.Ok [a, b] n m)) = true then
+    have hok : TRule.reInCstring.Ok [a, b] n m := of_decide_eq_true h
+    let r : Rw n := ⟨m, .static (.template .reInCstring [a, b] false) hok (.refl m)⟩
+    r.next? RuleSpec.evalStatic
+  else none
+
+private def byReSigma (starred : Bool) (n m : Node) : Option (Rw n) :=
+  if h : Profile.time "static: side conditions" (fun _ => ruleName (ReSigma.rule starred))
+      (fun _ => ReSigma.check starred n m) = true then
+    some ⟨m, .static (.reSigma starred) h (.refl m)⟩
+  else none
+
+private def byReNullable (n m : Node) : Option (Rw n) :=
+  if h : Profile.time "static: side conditions" (fun _ => "str_in_re_eval")
+      (fun _ => ReNullable.check n m) = true then
+    some ⟨m, .static .reNullable h (.refl m)⟩
+  else none
+
 /-- Rewrite `n` to `m`, validated by a CPC rule that takes the equation
 `(= n m)` as its argument (for example `aci_norm` or `absorb`). This is how
 results computed by unverified code are certified. -/
@@ -76,7 +102,33 @@ def checkBy (r : CRule) (n m : Node) : Option (Rw n) :=
   | .dt_collapse_tester => byDtRewrite .collapseTester n m
   | .dt_collapse_updater => byDtRewrite .collapseUpdater n m
   | .dt_updater_elim => byDtRewrite .updaterElim n m
+  | .str_in_re_sigma => byReSigma false n m
+  | .str_in_re_sigma_star => byReSigma true n m
+  | .str_in_re_eval =>
+    match n with
+    | .app (.kind .STRING_IN_REGEXP) ⟨[.const (.string []), re]⟩ =>
+      byReNullable (ReSigma.membership (.const (.string [])) re) m
+    | .app (.kind .STRING_IN_REGEXP)
+        ⟨[.const (.string s), .app (.kind .STRING_TO_REGEXP) ⟨[.const (.string t)]⟩]⟩ =>
+      if (s.length : Int) < 4294967296 then (byLiteralInRe s t).filter (·.1 == m) else none
+    | n => byChecker .str_in_re_eval n m
+  | .str_in_re_concat_star_char =>
+    if h : Profile.time "static: side conditions" (fun _ => "str_in_re_concat_star_char")
+        (fun _ => ReSigma.concatStarCheck n m) = true then
+      some ⟨m, .static .reConcatStar h (.refl m)⟩
+    else none
   | r => byChecker r n m
+
+/-- Expand a loop and certify the result without computing the expansion twice. -/
+def byReLoop (n : Node) : Option (Rw n) :=
+  Profile.time "static: side conditions" (fun _ => "re_loop_elim") fun _ =>
+    match hr : ReLoop.rhs? n with
+    | some m =>
+      if h : (Node.eqNode n m).smtTypeF == .Bool then
+        have hok : ReLoop.Ok n m := Bool.and_eq_true_iff.mpr ⟨beq_iff_eq.mpr hr, h⟩
+        some ⟨m, .static .reLoop hok (.refl m)⟩
+      else none
+    | none => none
 
 /-- `(distinct x₁ … xₙ)` to its disequalities (`blastDistinct`), by
 `distinct_elim`, semantically (`SemProc.distinctElim`): no checker runs, as

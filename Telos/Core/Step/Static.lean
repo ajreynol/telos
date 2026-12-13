@@ -8,6 +8,9 @@ import Telos.Core.Theory.Booleans.DeMorgan
 import Telos.Core.Theory.Datatypes.DtTester
 import Telos.Core.Theory.Datatypes.Rewrite
 import Telos.Core.Theory.Strings.ReIncl
+import Telos.Core.Theory.Strings.ReLoop
+import Telos.Core.Theory.Strings.ReSigma
+import Telos.Core.Theory.Strings.ReNullable
 import Telos.Core.Native.EvalConst
 import Telos.Core.Theory.Arith.ArithRed
 import Telos.Core.Theory.Bv.BvConvert
@@ -68,6 +71,14 @@ inductive StaticProc where
   `(re.union r (re.comp s))` to `(re.* re.allchar)` by `re_union_inclusion`
   (`Telos/Core/Theory/Strings/ReIncl.lean`). -/
   | reIncl (inter : Bool) (r s : Node)
+  /-- Expand a bounded regular-expression loop. -/
+  | reLoop
+  /-- Reduce membership in concatenations of single-character regexes to length constraints. -/
+  | reSigma (starred : Bool)
+  /-- Distribute membership in a star of a single-character regex over string concatenation. -/
+  | reConcatStar
+  /-- Evaluate membership of the empty string. -/
+  | reNullable
   /-- An operator over constants `n` to its value `m`, by `evaluate`
   (`Telos/Core/Native/EvalConst.lean`). -/
   | evalConst
@@ -214,6 +225,10 @@ def StaticProc.Ok : StaticProc → Node → Node → Prop
   | .deMorgan conj a b cs, n, m => DeMorgan.Ok conj a b cs n m
   | .dtTester inst s d i t, n, m => DtTester.Ok inst s d i t n m
   | .reIncl inter r s, n, m => ReIncl.Ok inter r s n m
+  | .reLoop, n, m => ReLoop.Ok n m
+  | .reSigma starred, n, m => ReSigma.Ok starred n m
+  | .reConcatStar, n, m => ReSigma.concatStarOk n m
+  | .reNullable, n, m => ReNullable.Ok n m
   | .evalConst, n, m => EvalConst.Ok n m
   | .purify, n, m => m = Node.mkPurifySkolem n ∧ n.smtTypeF ≠ .None
   | .iteLemma c t e, n, m =>
@@ -258,6 +273,10 @@ def StaticProc.cmds : StaticProc → Node → Node → CCmdList
   | .deMorgan conj a b cs, _, _ => DeMorgan.cmds conj a b cs
   | .dtTester inst _ _ _ _, n, m => DtTester.cmds inst n m
   | .reIncl inter _ _, n, m => .cons (.step (ReIncl.rule inter) (.cons (eqFormula n m) .nil) .nil) .nil
+  | .reLoop, n, m => ReLoop.cmds n m
+  | .reSigma starred, n, m => ReSigma.cmds starred n m
+  | .reConcatStar, n, m => ReSigma.concatStarCmds n m
+  | .reNullable, n, m => ReNullable.cmds n m
   | .evalConst, n, _ => .cons (.step .evaluate (.cons n.toEo .nil) .nil) .nil
   | .purify, _, m => StaticProc.purifyCmds m
   | .iteLemma c t e, _, _ =>

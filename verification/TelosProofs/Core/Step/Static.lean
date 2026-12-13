@@ -8,6 +8,9 @@ import TelosProofs.Core.Theory.Booleans.DeMorgan
 import TelosProofs.Core.Theory.Datatypes.DtTester
 import TelosProofs.Core.Theory.Datatypes.Rewrite
 import TelosProofs.Core.Theory.Strings.ReIncl
+import TelosProofs.Core.Theory.Strings.ReLoop
+import TelosProofs.Core.Theory.Strings.ReSigma
+import TelosProofs.Core.Theory.Strings.ReNullable
 import TelosProofs.Core.Native.EvalConst
 import TelosProofs.Core.Theory.Arith.ArithRed
 import TelosProofs.Core.Theory.Bv.BvConvert
@@ -518,6 +521,10 @@ theorem StaticProc.provesEq : ∀ (p : StaticProc) (n m : Node), p.Ok n m → Pr
   | .deMorgan _ _ _ _, _, _, h => DeMorgan.provesEq h
   | .dtTester _ _ _ _ _, _, _, h => DtTester.provesEq h
   | .reIncl _ _ _, _, _, h => reIncl_provesEq h
+  | .reLoop, _, _, h => ReLoop.provesEq h
+  | .reSigma _, _, _, h => ReSigma.provesEq h
+  | .reConcatStar, _, _, h => ReSigma.concatStar_provesEq h
+  | .reNullable, _, _, h => ReNullable.provesEq h
   | .evalConst, _, _, h => EvalConstProof.evalConst_provesEq h
   | .purify, _, _, h => purify_provesEq h
   | .iteLemma _ _ _, _, _, h => iteLemma_provesEq h

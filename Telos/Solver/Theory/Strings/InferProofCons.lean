@@ -1065,7 +1065,7 @@ def proveReInter (P : Array Node) : RwS (Option (Node × CheckedValid)) := do
 /-- A conflict of an equality `(= t c)` between a concatenation `t` and a
 constant `c` that `t`'s constant components do not fit in, in order
 (`STRINGS_F_NCTN`, `STRINGS_N_NCTN`), as cvc5's proof: each component in its
-own constant's regular expression (`str-in-re-eval`) or in `(re.* re.allchar)`
+own constant's regular expression (`re-in-cstring`) or in `(re.* re.allchar)`
 (`re-in-sigma-star`), so `t` in their concatenation (`re_concat`), so `c` (by
 the equality), which evaluates to `false`. -/
 def proveNctn (P : Array Node) : RwS (Option CheckedValid) := do
@@ -1078,11 +1078,12 @@ def proveNctn (P : Array Node) : RwS (Option CheckedValid) := do
     let e ← known h p
     let mut mems : List Nat := []
     for x in t.getChildren do
-      let (_, i) ← if x.isConst then
-          rule .str_in_re_eval [.node (Node.eqNode (Node.mkNode .STRING_IN_REGEXP
-            #[x, Node.mkNode .STRING_TO_REGEXP #[x]]) Node.mkTrue)] []
-        else rule .re_in_sigma_star [.node x] []
-      let (_, j) ← rule .true_elim [] [i]
+      let (_, j) ← if let .const (.string w) := x then do
+          let some r := byLiteralInRe w w | throw "literal membership could not be certified"
+          litFact (EqProof.ofRw r)
+        else do
+          let (_, i) ← rule .re_in_sigma_star [.node x] []
+          rule .true_elim [] [i]
       mems := mems ++ [j]
     let (Mt, m) ← rule .re_concat [] mems
     let .app (.kind .STRING_IN_REGEXP) #[_, R] := Mt | throw "a concatenation of another form"
