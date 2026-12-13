@@ -38,10 +38,7 @@ namespace DatatypesRewriter
 
 open Node
 
-/-- A constructor application: its datatype, constructor index and fields. -/
-def consApp? : Node → Option (TypeNode × Nat × Array Node)
-  | .app (.node .APPLY_CONSTRUCTOR (.const (.dtCons T i))) cs => some (T, i, cs)
-  | _ => none
+export DtRewrite (consApp? tupleElems? mkTupleNode mkAndOf)
 
 /-- The symbol of a datatype operator application, and its children. -/
 def dtOp? : Node → Option (Const × Array Node)
@@ -73,7 +70,8 @@ def isParInstance : TypeNode → Bool
   | .datatype s _ => s.startsWith ".par_"
   | _ => false
 
-private def checkTester (inst : Bool) (n m : Node) : Option (Rw n) :=
+/-- Certify a nullary constructor tester or a tester of a single-constructor datatype. -/
+def byDtTester (inst : Bool) (n m : Node) : Option (Rw n) :=
   match n with
   | .app (.node .APPLY_TESTER (.const (.dtCons (.datatype s d) i))) ⟨[t]⟩ =>
     let n := DtTester.lhs s d i t
@@ -82,8 +80,8 @@ private def checkTester (inst : Bool) (n m : Node) : Option (Rw n) :=
         (fun _ => decide (m = DtTester.rhs inst s d i t ∧ DtTester.Check inst s d i t n m)) = true then
       let hok := of_decide_eq_true h
       some ⟨m, .static (.dtTester inst s d i t) ⟨rfl, hok.1, hok.2⟩ (.refl _)⟩
-    else checkBy (DtTester.rule inst) n m
-  | n => checkBy (DtTester.rule inst) n m
+    else if inst then checkBy .dt_inst n m else none
+  | n => if inst then checkBy .dt_inst n m else none
 
 /-- cvc5's `rewriteTester`. -/
 def rewriteTester (n : Node) : RewriteResponse n :=
@@ -96,7 +94,7 @@ def rewriteTester (n : Node) : RewriteResponse n :=
       -- `dt-collapse-tester` there: it writes the tester's constructor bare
       -- and the tested one `(as C T)`, which `$dt_eq_cons` finds different.
       if i == k && T.dtFields? i == some [] && isParInstance T then
-        respond .REWRITE_DONE <| (checkTester true n (eqNode t t)).bind fun r =>
+        respond .REWRITE_DONE <| (byDtTester true n (eqNode t t)).bind fun r =>
           r.next? (byRule "eq-refl")
       else respond .REWRITE_DONE (checkBy .dt_collapse_tester n (mkBool (i == k)))
     | none =>
@@ -104,8 +102,8 @@ def rewriteTester (n : Node) : RewriteResponse n :=
       -- `((_ is nil) x)` is `(= x nil)`.
       | some [], _ =>
         respond .REWRITE_AGAIN_FULL
-          (checkTester true n (eqNode t (.app (.node .APPLY_CONSTRUCTOR (.const c)) #[])))
-      | _, some [_] => respond .REWRITE_DONE (checkTester false n mkTrue)
+          (byDtTester true n (eqNode t (.app (.node .APPLY_CONSTRUCTOR (.const c)) #[])))
+      | _, some [_] => respond .REWRITE_DONE (byDtTester false n mkTrue)
       | _, _ => .done n
   | _ => .done n
 
@@ -128,16 +126,6 @@ def rewriteUpdater (n : Node) : RewriteResponse n :=
       else respond .REWRITE_DONE (collapseUpdater T i j t u k cs n)
     | none => .done n
   | _ => .done n
-
-/-- The fields of a tuple `(TUPLE a₁ (… (TUPLE aₙ TUPLE_UNIT)))`. -/
-def tupleElems? : Node → Option (List Node)
-  | .app (.kind .TUPLE_UNIT) #[] => some []
-  | .app (.kind .TUPLE) #[a, r] => (a :: ·) <$> tupleElems? r
-  | _ => none
-
-/-- The tuple with these fields. -/
-def mkTupleNode (es : List Node) : Node :=
-  es.foldr (fun a r => mkNode .TUPLE #[a, r]) (mkNode .TUPLE_UNIT #[])
 
 /-- The index of an indexed operator with one index. -/
 def index? : Node → Option Int
@@ -197,12 +185,6 @@ partial def consEqLeaves (a b : Node) : Option (List Node) :=
     if a == b then some []
     else if a.isConst && b.isConst then none
     else some [eqNode a b]
-
-/-- A conjunction of `es`: `e` for one, `true` for none. -/
-def mkAndOf : List Node → Node
-  | [] => mkTrue
-  | [e] => e
-  | es => mkNode .AND es.toArray
 
 /-- cvc5's `MACRO_DT_CONS_EQ` (applied by `ppStaticRewrite`): an equality of
 constructor applications (or tuples) is `false` if they clash

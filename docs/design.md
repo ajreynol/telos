@@ -1068,6 +1068,10 @@ unnoticed; a change that removes some records the new counts
      terminators. Datatype splitting also checks constructor order, field
      sorts, and freshness of field binders. The solver uses this static
      step for dynamic datatype-split lemmas as well as rewrites.
+   - Datatype constructor equality, clashes, selector and tester collapse,
+     and updater reduction use `StaticProc.dtRewrite`. The node checks
+     validate constructor indices and field order for datatypes and tuples.
+     The equality engine uses the same checks for its datatype certificates.
    - The result of a RARE step is not read back from Logos: `gen/rules.py` writes
      each rule's right-hand side (440 of 454 rules; the others have typed empty
      values or computed terms), and `applyCmds` compares its instance with the

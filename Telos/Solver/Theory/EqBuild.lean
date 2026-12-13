@@ -271,9 +271,11 @@ mutual
         throw "merges of evaluated constants are not supported"
       let px ← proveIds C ix (find ee ix)
       let py ← proveIds C iy (find ee iy)
-      let lem := Node.eqNode (Node.eqNode cx cy) Node.mkFalse
-      let v := if values then EqProof.rw (Node.eqNode cx cy)
-        else EqProof.valid lem [LemmaProof.ruleStep .dt_cons_eq_clash lem]
+      let eq := Node.eqNode cx cy
+      let v ← if values then pure (EqProof.rw eq)
+        else
+          let some r := byDtRewrite .consClash eq Node.mkFalse | throw "constructor terms do not clash"
+          pure (EqProof.ofRw r)
       let p := if px.isNone && py.isNone then v else .trans (.congAt e #[px, py]) v
       return if eFirst then p else .symm p
 
@@ -421,8 +423,8 @@ mutual
       let some (_, _, bs) := DType.consApp? c₂ | throw "a unification of a non-constructor"
       let eqs := (as.zip bs).map fun (a, b) => Node.eqNode a b
       let B := if eqs.size == 1 then eqs[0]! else .app (.kind .AND) eqs
-      let lem := Node.eqNode exp B
-      let v := EqProof.valid lem [LemmaProof.ruleStep .dt_cons_eq lem]
+      let some r := byDtRewrite .consEq exp B | throw "constructor equality does not match its fields"
+      let v := EqProof.ofRw r
       let some p ← proveT C c₁ c₂ | throw "a unification of identical terms"
       let q := EqProof.trans (.symm v) (.eqTrue p)
       if eqs.size == 1 then return .fromTrue q
@@ -436,8 +438,8 @@ mutual
       let some (_, _, cs) := DType.consApp? c | throw "a collapse without a constructor"
       if cs[j]? != some r then throw "a collapse to another term"
       let selc := DType.mkSel T i j c
-      let lem := Node.eqNode selc r
-      let v := EqProof.valid lem [LemmaProof.ruleStep .dt_collapse_selector lem]
+      let some collapsed := byDtRewrite .collapseSelector selc r | throw "selector does not match its constructor"
+      let v := EqProof.ofRw collapsed
       match ← proveT C s₀ c with
       | some p => return .trans (.congAt s #[some p]) v
       | none => return v
@@ -453,8 +455,8 @@ mutual
       return .fromTrue (.trans (.symm v) p)
     | "DATATYPES_SPLIT" =>
       -- the tester of the only constructor
-      let lem := Node.eqNode conc Node.mkTrue
-      return .valid lem [LemmaProof.ruleStep .dt_collapse_tester_singleton lem]
+      let some r := DatatypesRewriter.byDtTester false conc Node.mkTrue | throw "tester needs one constructor"
+      return EqProof.ofRw r
     | "DATATYPES_LABEL_EXH" =>
       -- the split of the term, and the other testers false
       let some (k, targ) := DType.isTester? conc | throw "an exhaustion without a tester"
@@ -759,9 +761,8 @@ def conflictOfDt (ee : EqualityEngine) (lits : Array Node) (cf : Datatypes.Confl
       let some e := cf.conf[0]? | throw "a clash without an equality"
       let .app (.kind .EQUAL) #[c₁, c₂] := e | throw "a clash without an equality"
       let some p ← proveT C c₁ c₂ | throw "a clash of identical terms"
-      let lem := Node.eqNode e Node.mkFalse
-      let v := EqProof.valid lem [LemmaProof.ruleStep .dt_cons_eq_clash lem]
-      return .trans (.symm (.eqTrue p)) v
+      let some r := byDtRewrite .consClash e Node.mkFalse | throw "constructor terms do not clash"
+      return .trans (.symm (.eqTrue p)) (EqProof.ofRw r)
     | "DATATYPES_TESTER_CONFLICT" =>
       -- a tester of a term equal to a constructor term
       let some t := cf.conf[0]? | throw "a tester conflict without a tester"
@@ -773,7 +774,8 @@ def conflictOfDt (ee : EqualityEngine) (lits : Array Node) (cf : Datatypes.Confl
       let b := ci == idx
       if b == pol then throw "a tester conflict that is not one"
       let tc := DType.mkTester c T idx
-      let v := EqProof.valid (Node.eqNode tc (Node.mkBool b)) [LemmaProof.ruleStep .dt_collapse_tester (Node.eqNode tc (Node.mkBool b))]
+      let some r := byDtRewrite .collapseTester tc (Node.mkBool b) | throw "tester does not match its constructor"
+      let v := EqProof.ofRw r
       let q := match ← proveT C x c with
         | some e => EqProof.trans (.congAt atom #[some e]) v
         | none => v
@@ -806,8 +808,8 @@ def conflictOfDt (ee : EqualityEngine) (lits : Array Node) (cf : Datatypes.Confl
         | some e => EqProof.trans e xI
         | none => xI
       let tI := DType.mkTester I T i₂
-      let lemC := Node.eqNode tI Node.mkFalse
-      let vC := EqProof.valid lemC [LemmaProof.ruleStep .dt_collapse_tester lemC]
+      let some r := byDtRewrite .collapseTester tI Node.mkFalse | throw "tester does not match its constructor"
+      let vC := EqProof.ofRw r
       return contra true q₂ (.trans (.congAt a₂ #[some e₂]) vC)
     | "DATATYPES_CYCLE" =>
       -- the term equal to a constructor term in which it occurs

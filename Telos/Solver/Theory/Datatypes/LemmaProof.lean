@@ -35,9 +35,8 @@ open Proof _root_.Telos.Solver.LemmaProof
 
 /-- A proof of `(= (sⱼ t) aⱼ)`, for `sⱼ` the selector of the argument `j` of the
 constructor term `t = (C a₁ … aₙ)`. -/
-def collapse (T : TypeNode) (i j : Nat) (t a : Node) : EqProof :=
-  let lem := Node.eqNode (DType.mkSel T i j t) a
-  .valid lem [LemmaProof.ruleStep .dt_collapse_selector lem]
+def collapse (T : TypeNode) (i j : Nat) (t a : Node) : Option EqProof :=
+  EqProof.ofRw <$> byDtRewrite .collapseSelector (DType.mkSel T i j t) a
 
 /-- **A proof of `(lem, true)`** from no assumptions, for the lemma `lem` sent
 with the identifier `id`. -/
@@ -67,14 +66,14 @@ def prove (id : String) (lem : Node) : Option EqProof := do
       let s := ss[j]!
       -- (an internal fact may have the selectors of the term itself)
       if s == DType.mkSel T i j t then
-        args := args.push (some (collapse T i j t as[j]!))
+        args := args.push (some (← collapse T i j t as[j]!))
         continue
       if s == as[j]! then
         args := args.push none
         continue
       if s != DType.mkSel T i j k then none
       -- `(sⱼ k) = (sⱼ t) = aⱼ`
-      args := args.push (some (.trans (.congAt s #[some pk]) (collapse T i j t as[j]!)))
+      args := args.push (some (.trans (.congAt s #[some pk]) (← collapse T i j t as[j]!)))
     some (.eqTrue (.symm (.congAt r args)))
   | "DATATYPES_INST", .app (.kind .IMPLIES) #[h, conc] =>
     -- `(= h conc)` by `dt-inst`, and `h`
@@ -85,7 +84,7 @@ def prove (id : String) (lem : Node) : Option EqProof := do
     let (T, i, j, _) ← DType.selApp? s
     let (_, ci, cs) ← DType.consApp? c
     if ci != i || cs[j]? != some r then none
-    implies h conc (.trans (.congAt s #[some (.assume 0)]) (collapse T i j c r))
+    implies h conc (.trans (.congAt s #[some (.assume 0)]) (← collapse T i j c r))
   | _, _ => none
 
 end Telos.Solver.Datatypes.LemmaProof

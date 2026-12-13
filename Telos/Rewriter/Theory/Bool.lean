@@ -138,8 +138,7 @@ def eqConstEq (n : Node) : Result n :=
             -- The premise `(= (= k z) false)` by `evaluate`, or for datatype
             -- values, which `evaluate` does not decide, by `dt-cons-eq-clash`.
             let clash (m : Node) : Option (Rw m) :=
-              byRuleWithPremises .eq_cond_deq [t, k, z]
-                [stepCmd .dt_cons_eq_clash [eqNode (eqNode k z) mkFalse]] m
+              byDtRewrite (.condDeq t k z) m (DtRewrite.condDeqRhs t k z)
             let r ← Rw.next? r fun m => (byRule "eq-cond-deq" m).orElse fun _ => clash m
             let r ← Rw.nextIf flip0 r (unflip 0)
             Rw.nextIf flip1 r (unflip 1)

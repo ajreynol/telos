@@ -40,6 +40,13 @@ def byQuantRewrite (r : QuantRewrite.Rule) (n m : Node) : Option (Rw n) :=
     some ⟨m, .static (.quantRewrite r) h (.refl m)⟩
   else none
 
+/-- Rewrite by a native datatype check. -/
+def byDtRewrite (r : DtRewrite.Rule) (n m : Node) : Option (Rw n) :=
+  if h : Profile.time "static: side conditions" (fun _ => ruleName r.cpc)
+      (fun _ => DtRewrite.check r n m) = true then
+    some ⟨m, .static (.dtRewrite r) h (.refl m)⟩
+  else none
+
 /-- Rewrite `n` to `m`, validated by a CPC rule that takes the equation
 `(= n m)` as its argument (for example `aci_norm` or `absorb`). This is how
 results computed by unverified code are certified. -/
@@ -63,6 +70,12 @@ def checkBy (r : CRule) (n m : Node) : Option (Rw n) :=
   | .quant_miniscope_or => byQuantRewrite .miniscopeOr n m
   | .quant_var_elim_eq => byQuantRewrite .varElimEq n m
   | .quant_dt_split => byQuantRewrite .dtSplit n m
+  | .dt_cons_eq => byDtRewrite .consEq n m
+  | .dt_cons_eq_clash => byDtRewrite .consClash n m
+  | .dt_collapse_selector => byDtRewrite .collapseSelector n m
+  | .dt_collapse_tester => byDtRewrite .collapseTester n m
+  | .dt_collapse_updater => byDtRewrite .collapseUpdater n m
+  | .dt_updater_elim => byDtRewrite .updaterElim n m
   | r => byChecker r n m
 
 /-- `(distinct x₁ … xₙ)` to its disequalities (`blastDistinct`), by
