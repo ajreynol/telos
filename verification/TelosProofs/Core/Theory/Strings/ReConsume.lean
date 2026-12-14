@@ -171,87 +171,117 @@ private theorem flatReList (ps : List Token) : __re_flatten (.Boolean true) (reL
     | range lo hi => exact (rangeFlat lo hi).2 _ _ ih
 
 private abbrev starTerm (r : Term) : Term := .Apply (.UOp .re_mult) r
-private abbrev reNone : Term := .UOp .re_none
+private def SetOp.termOp : SetOp → UserOp
+  | .union => .re_union
+  | .inter => .re_inter
 
-private def alternativesTerm : Alternatives → Term
-  | .last p => eoApp2 .re_union (reList p) reNone
-  | .next p q => eoApp2 .re_union (reList p) (alternativesTerm q)
+private def SetOp.identity : SetOp → Term
+  | .union => .UOp .re_none
+  | .inter => .UOp .re_all
 
-private theorem alternativesNe (r : Alternatives) : alternativesTerm r ≠ .Stuck := by
-  cases r <;> simp [alternativesTerm, eoApp2]
+private theorem encodeIdentity (op : SetOp) : encode op.binary.nil = op.identity := by
+  cases op <;> rfl
 
-private theorem alternativesNotEmpty (r : Alternatives) : alternativesTerm r ≠ reNone := by
-  cases r <;> simp [alternativesTerm, eoApp2]
+private theorem encodeSet (op : SetOp) (a b : Regex) :
+    encode (.binary op.binary a b) = eoApp2 op.termOp (encode a) (encode b) := by
+  cases op <;> rfl
+
+private def operandsTerm (op : SetOp) : Operands → Term
+  | .last p => eoApp2 op.termOp (reList p) op.identity
+  | .next p q => eoApp2 op.termOp (reList p) (operandsTerm op q)
+
+private theorem operandsNe (op : SetOp) (r : Operands) : operandsTerm op r ≠ .Stuck := by
+  cases r <;> simp [operandsTerm, eoApp2]
+
+private theorem operandsNotIdentity (op : SetOp) (r : Operands) : operandsTerm op r ≠ op.identity := by
+  cases op <;> cases r <;> simp [operandsTerm, eoApp2, SetOp.identity]
 
 private theorem mkBinary (op : UserOp) {a b : Term} (ha : a ≠ .Stuck) (hb : b ≠ .Stuck) :
     __eo_mk_apply (__eo_mk_apply (.UOp op) a) b = eoApp2 op a b := by
   rw [mk_apply (by simp) ha, mk_apply (by simp) hb]
   rfl
 
-private theorem flattenUnionWith {a b a' b' : Term}
+private theorem flattenSetWith (op : SetOp) {a b a' b' : Term}
     (ha : __re_flatten (.Boolean true) a = a') (hb : __re_flatten (.Boolean false) b = b')
     (hna : a' ≠ .Stuck) (hnb : b' ≠ .Stuck) :
-    __re_flatten (.Boolean false) (eoApp2 .re_union a b) = eoApp2 .re_union a' b' := by
-  rw [show eoApp2 .re_union a b = (Term.Apply (.UOp .re_union) a).Apply b from rfl,
-    __re_flatten.eq_12, ha, hb, mkBinary .re_union hna hnb]
+    __re_flatten (.Boolean false) (eoApp2 op.termOp a b) = eoApp2 op.termOp a' b' := by
+  cases op with
+  | union =>
+    change __re_flatten (.Boolean false) ((Term.Apply (.UOp .re_union) a).Apply b) = _
+    rw [__re_flatten.eq_12, ha, hb, mkBinary .re_union hna hnb]
+    rfl
+  | inter =>
+    change __re_flatten (.Boolean false) ((Term.Apply (.UOp .re_inter) a).Apply b) = _
+    rw [__re_flatten.eq_11, ha, hb, mkBinary .re_inter hna hnb]
+    rfl
 
 private theorem flatTokens {r : Regex} {rs : List Token} (h : tokensInto? r [] = some rs) : Flat (encode r) rs := by
   obtain ⟨ps, he, hFlat⟩ := tokensSound h
   simpa [he] using hFlat
 
-private theorem alternativesSound {r : Regex} {p : Alternatives} (h : alternatives? r = some p) :
-    __re_flatten (.Boolean false) (encode r) = alternativesTerm p := by
+private theorem flatIdentity (op : SetOp) : __re_flatten (.Boolean false) op.identity = op.identity := by
+  cases op
+  · exact __re_flatten.eq_9
+  · exact __re_flatten.eq_8
+
+private theorem identityNe (op : SetOp) : op.identity ≠ .Stuck := by cases op <;> simp [SetOp.identity]
+
+private theorem operandsSound (op : SetOp) {r : Regex} {p : Operands} (h : operands? op r = some p) :
+    __re_flatten (.Boolean false) (encode r) = operandsTerm op p := by
   induction r generalizing p with
   | binary k a b ihA ihB =>
-    cases k with
-    | concat | inter => cases h
-    | union =>
-      by_cases he : b = .empty
-      · subst b
-        cases ha : tokensInto? a [] with
-        | none => simp [alternatives?, ha] at h
-        | some ps =>
-          have hp : Alternatives.last ps = p := by simpa [alternatives?, ha] using h
+    by_cases hk : k = op.binary
+    · subst k
+      rw [encodeSet]
+      cases ha : tokensInto? a [] with
+      | none => simp [operands?, ha] at h
+      | some ps =>
+        by_cases hb : b = op.binary.nil
+        · subst b
+          have hp : Operands.last ps = p := by simpa [operands?, ha] using h
           subst p
-          exact flattenUnionWith (flatTokens ha).1 __re_flatten.eq_9 (chain_ne regexOp _) (by simp)
-      · rw [alternatives?.eq_2 a b he] at h
-        cases ha : tokensInto? a [] with
-        | none => simp [ha] at h
-        | some ps =>
-          cases hb : alternatives? b with
-          | none => simp [ha, hb] at h
+          rw [encodeIdentity]
+          exact flattenSetWith op (flatTokens ha).1 (flatIdentity op) (chain_ne regexOp _) (identityNe op)
+        · have he : (b == op.binary.nil) = false := Bool.eq_false_iff.mpr fun h => hb (beq_iff_eq.mp h)
+          cases ht : operands? op b with
+          | none => simp [operands?, ha, he, ht] at h
           | some q =>
-            have hp : Alternatives.next ps q = p := by simpa [ha, hb] using h
+            have hp : Operands.next ps q = p := by simpa [operands?, ha, he, ht] using h
             subst p
-            exact flattenUnionWith (flatTokens ha).1 (ihB hb) (chain_ne regexOp _) (alternativesNe q)
+            exact flattenSetWith op (flatTokens ha).1 (ihB ht) (chain_ne regexOp _) (operandsNe op q)
+    · have he : (k != op.binary) = true := by simp [hk]
+      simp [operands?, he] at h
   | _ => cases h
 
-private theorem flatAlternatives (r : Alternatives) :
-    __re_flatten (.Boolean false) (alternativesTerm r) = alternativesTerm r := by
+private theorem flatOperands (op : SetOp) (r : Operands) :
+    __re_flatten (.Boolean false) (operandsTerm op r) = operandsTerm op r := by
   induction r with
-  | last p => exact flattenUnionWith (flatReList p) __re_flatten.eq_9 (chain_ne regexOp _) (by simp)
-  | next p q ih => exact flattenUnionWith (flatReList p) ih (chain_ne regexOp _) (alternativesNe q)
+  | last p => exact flattenSetWith op (flatReList p) (flatIdentity op) (chain_ne regexOp _) (identityNe op)
+  | next p q ih => exact flattenSetWith op (flatReList p) ih (chain_ne regexOp _) (operandsNe op q)
 
-private theorem unionFlat {a b : Term} {p : List Token} {q : Alternatives}
-    (ha : __re_flatten (.Boolean true) a = reList p) (hb : __re_flatten (.Boolean false) b = alternativesTerm q) :
-    FlatTerms (eoApp2 .re_union a b) [alternativesTerm (.next p q)] := by
-  have hf : __re_flatten (.Boolean false) (eoApp2 .re_union a b) = alternativesTerm (.next p q) :=
-    flattenUnionWith ha hb (chain_ne regexOp _) (alternativesNe q)
+private theorem setFlat (op : SetOp) {a b : Term} {p : List Token} {q : Operands}
+    (ha : __re_flatten (.Boolean true) a = reList p) (hb : __re_flatten (.Boolean false) b = operandsTerm op q) :
+    FlatTerms (eoApp2 op.termOp a b) [operandsTerm op (.next p q)] := by
+  have hf : __re_flatten (.Boolean false) (eoApp2 op.termOp a b) = operandsTerm op (.next p q) :=
+    flattenSetWith op ha hb (chain_ne regexOp _) (operandsNe op q)
   refine ⟨?_, ?_⟩
-  · rw [__re_flatten.eq_7 _ (by simp [eoApp2]) (by simp [eoApp2]) (by simp [eoApp2])
-      (by simp [eoApp2]) (by simp [eoApp2]) (by simp [eoApp2]), hf]
+  · rw [__re_flatten.eq_7 _ (by cases op <;> simp [eoApp2, SetOp.termOp])
+      (by cases op <;> simp [eoApp2, SetOp.termOp]) (by cases op <;> simp [eoApp2, SetOp.termOp])
+      (by cases op <;> simp [eoApp2, SetOp.termOp]) (by cases op <;> simp [eoApp2, SetOp.termOp])
+      (by cases op <;> simp [eoApp2, SetOp.termOp]), hf]
     rfl
   · intro t ts ht
-    rw [show eoApp2 .re_concat (eoApp2 .re_union a b) t =
-        (Term.Apply (.UOp .re_concat) (eoApp2 .re_union a b)).Apply t from rfl,
-      __re_flatten.eq_5 _ _ (by simp [eoApp2]) (by simp [eoApp2]), ht, hf,
-      mkBinary .re_concat (alternativesNe _) (chain_ne regexOp _)]
+    rw [show eoApp2 .re_concat (eoApp2 op.termOp a b) t =
+        (Term.Apply (.UOp .re_concat) (eoApp2 op.termOp a b)).Apply t from rfl,
+      __re_flatten.eq_5 _ _ (by cases op <;> simp [eoApp2, SetOp.termOp])
+        (by cases op <;> simp [eoApp2, SetOp.termOp]), ht, hf,
+      mkBinary .re_concat (operandsNe op _) (chain_ne regexOp _)]
     rfl
 
 private def piecesTerms : Pieces → List Term
   | .fixed p => p.map tokenEo
   | .star p b q => p.map tokenEo ++ starTerm (reList b) :: piecesTerms q
-  | .union p a b q => p.map tokenEo ++ alternativesTerm (.next a b) :: piecesTerms q
+  | .setOp op p a b q => p.map tokenEo ++ operandsTerm op (.next a b) :: piecesTerms q
 
 private abbrev rePieces (p : Pieces) : Term := reChain (piecesTerms p)
 
@@ -272,6 +302,20 @@ private theorem starFlat {r : Term} {b : List Token} (h : __re_flatten (.Boolean
 private theorem termsPrepend (r : List Token) (p : Pieces) :
     piecesTerms (p.prepend r) = r.map tokenEo ++ piecesTerms p := by
   cases p <;> simp [Pieces.prepend, piecesTerms, List.map_append, List.append_assoc]
+
+private theorem setIntoSound (op : SetOp) {a b : Regex} {tail out : Pieces}
+    (h : (do return Pieces.setOp op [] (← tokensInto? a []) (← operands? op b) tail) = some out) :
+    ∃ ps, piecesTerms out = ps ++ piecesTerms tail ∧ FlatTerms (encode (.binary op.binary a b)) ps := by
+  cases ha : tokensInto? a [] with
+  | none => simp [ha] at h
+  | some p =>
+    cases hb : operands? op b with
+    | none => simp [ha, hb] at h
+    | some q =>
+      have ho : Pieces.setOp op [] p q tail = out := by simpa [ha, hb] using h
+      subst out
+      rw [encodeSet]
+      exact ⟨_, rfl, setFlat op (flatTokens ha).1 (operandsSound op hb)⟩
 
 private theorem piecesIntoSound {r : Regex} {tail out : Pieces} (h : piecesInto? r tail = some out) :
     ∃ ps, piecesTerms out = ps ++ piecesTerms tail ∧ FlatTerms (encode r) ps := by
@@ -297,17 +341,8 @@ private theorem piecesIntoSound {r : Regex} {tail out : Pieces} (h : piecesInto?
         obtain ⟨xs, hx, hA⟩ := ihA ha
         obtain ⟨ys, hy, hB⟩ := ihB hb
         exact ⟨xs ++ ys, by rw [hx, hy, List.append_assoc], concatTermsFlat hA hB⟩
-    | inter => cases h
-    | union =>
-      cases ha : tokensInto? a [] with
-      | none => simp [piecesInto?, ha] at h
-      | some p =>
-        cases hb : alternatives? b with
-        | none => simp [piecesInto?, ha, hb] at h
-        | some q =>
-          have ho : Pieces.union [] p q tail = out := by simpa [piecesInto?, ha, hb] using h
-          subst out
-          exact ⟨_, rfl, unionFlat (flatTokens ha).1 (alternativesSound hb)⟩
+    | union => exact setIntoSound .union h
+    | inter => exact setIntoSound .inter h
   | word w =>
     cases he : tokensInto? (.word w) [] with
     | none => simp [piecesInto?, he] at h
@@ -338,18 +373,22 @@ private theorem flatPieces (p : Pieces) : __re_flatten (.Boolean true) (rePieces
   induction p with
   | fixed r => exact flatReList r
   | star p b q hq => exact flatFixedWith p ((starFlat (flatReList b)).2 _ _ hq)
-  | union p a b q hq => exact flatFixedWith p ((unionFlat (flatReList a) (flatAlternatives b)).2 _ _ hq)
+  | setOp op p a b q hq => exact flatFixedWith p ((setFlat op (flatReList a) (flatOperands op b)).2 _ _ hq)
 
-private theorem revUnionWith {a b a' b' : Term} (ha : __re_rev_map_rev a eps = a')
+private theorem revSetWith (op : SetOp) {a b a' b' : Term} (ha : __re_rev_map_rev a eps = a')
     (hb : __re_rev_comp b = b') (hna : a' ≠ .Stuck) (hnb : b' ≠ .Stuck) :
-    __re_rev_comp (eoApp2 .re_union a b) = eoApp2 .re_union a' b' := by
-  change __eo_mk_apply (__eo_mk_apply (.UOp .re_union) (__re_rev_map_rev a eps)) (__re_rev_comp b) = _
-  rw [ha, hb, mkBinary .re_union hna hnb]
+    __re_rev_comp (eoApp2 op.termOp a b) = eoApp2 op.termOp a' b' := by
+  cases op <;>
+    change __eo_mk_apply (__eo_mk_apply (.UOp _) (__re_rev_map_rev a eps)) (__re_rev_comp b) = _ <;>
+    rw [ha, hb] <;> exact mkBinary _ hna hnb
 
-private theorem revAlternatives (r : Alternatives) : __re_rev_comp (alternativesTerm r) = alternativesTerm r.reverse := by
+private theorem revIdentity (op : SetOp) : __re_rev_comp op.identity = op.identity := by cases op <;> rfl
+
+private theorem revOperands (op : SetOp) (r : Operands) :
+    __re_rev_comp (operandsTerm op r) = operandsTerm op r.reverse := by
   induction r with
-  | last p => exact revUnionWith (revRegex p) rfl (chain_ne regexOp _) (by simp)
-  | next p q ih => exact revUnionWith (revRegex p) ih (chain_ne regexOp _) (alternativesNe _)
+  | last p => exact revSetWith op (revRegex p) (revIdentity op) (chain_ne regexOp _) (identityNe op)
+  | next p q ih => exact revSetWith op (revRegex p) ih (chain_ne regexOp _) (operandsNe op _)
 
 private theorem revCompoundWith (p : List Token) {a b : Term} {ts : List Term} (tail : Pieces)
     (ha : __re_rev_comp a = b) (hb : b ≠ .Stuck) :
@@ -378,10 +417,10 @@ private theorem revPiecesInto (r tail : Pieces) :
       rw [revRegex, mk_apply (by simp) (chain_ne regexOp _)]
     rw [revCompoundWith p tail hr (by simp)]
     exact ih (.star [] b.reverse (tail.prepend p.reverse))
-  | union p a b q ih =>
-    change __re_rev_map_rev (reChain (p.map tokenEo ++ alternativesTerm (.next a b) :: piecesTerms q)) (rePieces tail) = _
-    rw [revCompoundWith p tail (revAlternatives (.next a b)) (alternativesNe _)]
-    exact ih (.union [] a.reverse b.reverse (tail.prepend p.reverse))
+  | setOp op p a b q ih =>
+    change __re_rev_map_rev (reChain (p.map tokenEo ++ operandsTerm op (.next a b) :: piecesTerms q)) (rePieces tail) = _
+    rw [revCompoundWith p tail (revOperands op (.next a b)) (operandsNe op _)]
+    exact ih (.setOp op [] a.reverse b.reverse (tail.prepend p.reverse))
 
 private theorem revPieces (r : Pieces) : __re_rev_map_rev (rePieces r) eps = rePieces r.reverse :=
   revPiecesInto r (.fixed [])
@@ -656,60 +695,83 @@ private theorem consumeMeteredDrop {s ss : List Atom} {r rs : List Token} {budge
             exact ⟨hDrop, by omega, by simp only [List.length_cons]; omega⟩
           · cases h
 
-private def UnionSpec (s : List Atom) (t : Term) : UnionMatch → Prop
+private def OperandSpec (s : List Atom) (t : Term) : OperandMatch → Prop
   | .rejected => t = .Boolean false
   | .stalled => ∃ ss r, t = membership (strList ss) r ∧ r ≠ eps ∧ r ≠ .Stuck
   | .matched length => t = membership (strList (s.drop length)) eps ∧ length ≤ s.length
 
-private theorem stalledUnion (s : List Atom) (r : Alternatives) :
-    UnionSpec s (membership (strList s) (alternativesTerm r)) .stalled := by
-  refine ⟨s, alternativesTerm r, rfl, ?_, alternativesNe r⟩
-  cases r <;> simp [alternativesTerm, eoApp2]
+private theorem stalledSet (op : SetOp) (s : List Atom) (r : Operands) :
+    OperandSpec s (membership (strList s) (operandsTerm op r)) .stalled := by
+  refine ⟨s, operandsTerm op r, rfl, ?_, operandsNe op r⟩
+  cases op <;> cases r <;> simp [operandsTerm, SetOp.termOp, eoApp2]
 
-private theorem consumeAlternativeSound (s : List Atom) (p : List Token) (fuel : List Atom)
-    {budget left : Nat} {out : UnionMatch} (h : consumeAlternative s p budget = some (out, left))
-    (hg : ∀ a ∈ s, a.Good) : UnionSpec s (__str_re_consume_rec (strList s) (reList p) (strList fuel)) out := by
+private theorem operandIsRejected {s : List Atom} {t : Term} {out : OperandMatch} (h : OperandSpec s t out) :
+    __eo_is_eq t (.Boolean false) = .Boolean out.isRejected := by
+  cases out with
+  | rejected => change t = .Boolean false at h; rw [h]; rfl
+  | stalled => obtain ⟨ss, r, rfl, _, _⟩ := h; exact isEqFalseMembership _ _
+  | matched length => obtain ⟨rfl, _⟩ := h; exact isEqFalseMembership _ _
+
+private theorem consumeOperandSound (s : List Atom) (p : List Token) (fuel : List Atom)
+    {budget left : Nat} {out : OperandMatch} (h : consumeOperand s p budget = some (out, left))
+    (hg : ∀ a ∈ s, a.Good) : OperandSpec s (__str_re_consume_rec (strList s) (reList p) (strList fuel)) out := by
   cases budget with
   | zero => cases h
   | succ n =>
     cases he : consumeMetered s p n with
-    | none => simp [consumeAlternative, he] at h
+    | none => simp [consumeOperand, he] at h
     | some pair =>
       obtain ⟨used, rest⟩ := pair
       have hc := consumeMeteredSound he
       rw [consumeSound s p fuel hg, hc]
       cases used with
       | none =>
-        have hh : some (.rejected, rest) = some (out, left) := by simpa [consumeAlternative, he] using h
+        have hh : some (.rejected, rest) = some (out, left) := by simpa [consumeOperand, he] using h
         cases hh
         rfl
       | some pair =>
         obtain ⟨ss, rs⟩ := pair
         cases rs with
         | nil =>
-          have hh : some (.matched (n - rest), rest) = some (out, left) := by simpa [consumeAlternative, he] using h
+          have hh : some (.matched (n - rest), rest) = some (out, left) := by simpa [consumeOperand, he] using h
           cases hh
           obtain ⟨hDrop, _, hLen⟩ := consumeMeteredDrop he
           exact ⟨congrArg (fun xs => membership (strList xs) eps) hDrop.symm, hLen⟩
         | cons c cs =>
-          have hh : some (.stalled, rest) = some (out, left) := by simpa [consumeAlternative, he] using h
+          have hh : some (.stalled, rest) = some (out, left) := by simpa [consumeOperand, he] using h
           cases hh
           refine ⟨ss, reList (c :: cs), rfl, ?_, chain_ne regexOp _⟩
           change (Term.Apply (.UOp .re_concat) (tokenEo c)).Apply (reList cs) ≠ eps
           simp
 
-private theorem mergeMatchedSound (s : List Atom) (n : Nat) (r : Alternatives) {t : Term} {o : UnionMatch}
-    (hn : n ≤ s.length) (h : UnionSpec s t o) :
+private def rejectedOperand (op : SetOp) (other : Term) : Term :=
+  match op with
+  | .union => other
+  | .inter => .Boolean false
+
+private def mergeSetTerms (op : SetOp) (original first rest : Term) : Term :=
+  __eo_ite (__eo_is_eq first (.Boolean false)) (rejectedOperand op rest)
+    (__eo_ite (__eo_eq (__str_membership_re first) eps)
+      (__eo_ite (__eo_is_eq rest (.Boolean false)) (rejectedOperand op first)
+        (__eo_ite (__eo_eq first rest) first original))
+      (match op with
+      | .union => original
+      | .inter => __eo_ite (__eo_is_eq rest (.Boolean false)) (.Boolean false) original))
+
+private theorem mergeMatchedSound (op : SetOp) (s : List Atom) (n : Nat) (r : Operands) {t : Term} {o : OperandMatch}
+    (hn : n ≤ s.length) (h : OperandSpec s t o) :
     let first := membership (strList (s.drop n)) eps
-    UnionSpec s (__eo_ite (__eo_is_eq t (.Boolean false)) first
-      (__eo_ite (__eo_eq first t) first (membership (strList s) (alternativesTerm r))))
-        (UnionMatch.mergeMatched n o) := by
+    OperandSpec s (__eo_ite (__eo_is_eq t (.Boolean false)) (rejectedOperand op first)
+      (__eo_ite (__eo_eq first t) first (membership (strList s) (operandsTerm op r))))
+        (OperandMatch.mergeMatched op n o) := by
   dsimp only
   cases o with
   | rejected =>
     change t = .Boolean false at h
     rw [h, show __eo_is_eq (.Boolean false) (.Boolean false) = .Boolean true from rfl, eo_ite_true]
-    exact ⟨rfl, hn⟩
+    cases op
+    · exact ⟨rfl, hn⟩
+    · rfl
   | stalled =>
     obtain ⟨ss, rt, ht, hEps, _⟩ := h
     have hDiff : membership (strList ss) rt ≠ membership (strList (s.drop n)) eps := by
@@ -717,14 +779,14 @@ private theorem mergeMatchedSound (s : List Atom) (n : Nat) (r : Alternatives) {
       exact hEps (congrArg __str_membership_re he)
     rw [ht, isEqFalseMembership, eo_ite_false, eo_eq (by simp [eoApp2]) (by simp [eoApp2]),
       decide_eq_false hDiff, eo_ite_false]
-    exact stalledUnion s r
+    exact stalledSet op s r
   | matched m =>
     obtain ⟨ht, hm⟩ := h
     rw [ht, isEqFalseMembership, eo_ite_false]
     by_cases he : n = m
     · subst m
       rw [eo_eq_self (by simp [eoApp2]), eo_ite_true]
-      simpa [UnionMatch.mergeMatched] using (show UnionSpec s (membership (strList (s.drop n)) eps) (.matched n) from
+      simpa [OperandMatch.mergeMatched] using (show OperandSpec s (membership (strList (s.drop n)) eps) (.matched n) from
         ⟨rfl, hn⟩)
     · have hDiff : membership (strList (s.drop m)) eps ≠ membership (strList (s.drop n)) eps := by
         intro hEq
@@ -733,60 +795,109 @@ private theorem mergeMatchedSound (s : List Atom) (n : Nat) (r : Alternatives) {
         simp only [List.length_map, List.length_drop] at hl
         omega
       rw [eo_eq (by simp [eoApp2]) (by simp [eoApp2]), decide_eq_false hDiff, eo_ite_false]
-      simpa [UnionMatch.mergeMatched, he] using stalledUnion s r
+      simpa [OperandMatch.mergeMatched, he] using stalledSet op s r
 
-private theorem consumeUnionSound (s fuel : List Atom) (r : Alternatives) {budget left : Nat} {out : UnionMatch}
-    (h : consumeUnion s r budget = some (out, left)) (hg : ∀ a ∈ s, a.Good) :
-    UnionSpec s (__str_re_consume_union (strList s) (alternativesTerm r) (strList fuel)) out := by
+private def cpcConsumeSet (op : SetOp) : Term → Term → Term → Term :=
+  match op with
+  | .union => __str_re_consume_union
+  | .inter => __str_re_consume_inter
+
+private theorem setConsumeLast (op : SetOp) (s p fuel : Term) (hs : s ≠ .Stuck) (hf : fuel ≠ .Stuck) :
+    cpcConsumeSet op s (eoApp2 op.termOp p op.identity) fuel = __str_re_consume_rec s p fuel := by
+  cases op
+  · exact __str_re_consume_union.eq_3 _ _ _ hs hf
+  · exact __str_re_consume_inter.eq_3 _ _ _ hs hf
+
+private theorem setConsumeNext (op : SetOp) (s p q fuel : Term) (hs : s ≠ .Stuck) (hf : fuel ≠ .Stuck)
+    (hq : q ≠ op.identity) : cpcConsumeSet op s (eoApp2 op.termOp p q) fuel =
+      mergeSetTerms op (membership s (eoApp2 op.termOp p q)) (__str_re_consume_rec s p fuel)
+        (cpcConsumeSet op s q fuel) := by
+  cases op
+  · exact __str_re_consume_union.eq_4 _ _ _ _ hq hs hf
+  · exact __str_re_consume_inter.eq_4 _ _ _ _ hq hs hf
+
+private theorem consumeSetSound (op : SetOp) (s fuel : List Atom) (r : Operands) {budget left : Nat} {out : OperandMatch}
+    (h : consumeSet op s r budget = some (out, left)) (hg : ∀ a ∈ s, a.Good) :
+    OperandSpec s (cpcConsumeSet op (strList s) (operandsTerm op r) (strList fuel)) out := by
   have hs := chain_ne WordChain.listOp (s.map Atom.term)
   have hf := chain_ne WordChain.listOp (fuel.map Atom.term)
   induction r generalizing budget left out with
   | last p =>
-    change UnionSpec s (__str_re_consume_union (strList s)
-      ((Term.Apply (.UOp .re_union) (reList p)).Apply reNone) (strList fuel)) out
-    rw [__str_re_consume_union.eq_3 _ _ _ hs hf]
-    exact consumeAlternativeSound s p fuel h hg
+    change OperandSpec s (cpcConsumeSet op (strList s) (eoApp2 op.termOp (reList p) op.identity)
+      (strList fuel)) out
+    rw [setConsumeLast op _ _ _ hs hf]
+    exact consumeOperandSound s p fuel h hg
   | next p q ih =>
-    change UnionSpec s (__str_re_consume_union (strList s)
-      ((Term.Apply (.UOp .re_union) (reList p)).Apply (alternativesTerm q)) (strList fuel)) out
-    rw [__str_re_consume_union.eq_4 _ _ _ _ (alternativesNotEmpty q) hs hf]
-    cases hp : consumeAlternative s p budget with
-    | none => simp [consumeUnion, hp] at h
+    change OperandSpec s (cpcConsumeSet op (strList s) (eoApp2 op.termOp (reList p) (operandsTerm op q))
+      (strList fuel)) out
+    rw [setConsumeNext op _ _ _ _ hs hf (operandsNotIdentity op q)]
+    unfold mergeSetTerms
+    cases hp : consumeOperand s p budget with
+    | none => simp [consumeSet, hp] at h
     | some pair =>
       obtain ⟨branch, rest⟩ := pair
-      have hp' := consumeAlternativeSound s p fuel hp hg
+      have hp' := consumeOperandSound s p fuel hp hg
       cases branch with
       | rejected =>
-        change __str_re_consume_rec (strList s) (reList p) (strList fuel) = .Boolean false at hp'
-        rw [hp', show __eo_is_eq (.Boolean false) (.Boolean false) = .Boolean true from rfl, eo_ite_true]
-        exact ih (by simpa [consumeUnion, hp] using h)
+        rw [operandIsRejected hp', show OperandMatch.rejected.isRejected = true from rfl, eo_ite_true]
+        cases op with
+        | union => exact ih (by simpa [consumeSet, hp] using h)
+        | inter =>
+          have hh : some (.rejected, rest) = some (out, left) := by simpa [consumeSet, hp] using h
+          cases hh
+          rfl
       | stalled =>
-        have hh : some (.stalled, rest) = some (out, left) := by simpa [consumeUnion, hp] using h
-        cases hh
         obtain ⟨ss, rt, ht, hEps, hN⟩ := hp'
         rw [ht, isEqFalseMembership, eo_ite_false, show __str_membership_re (membership (strList ss) rt) = rt from rfl,
           eo_eq hN regexOp.ne, decide_eq_false (Ne.symm hEps), eo_ite_false]
-        exact stalledUnion s (.next p q)
+        cases op with
+        | union =>
+          have hh : some (.stalled, rest) = some (out, left) := by simpa [consumeSet, hp] using h
+          cases hh
+          exact stalledSet .union s (.next p q)
+        | inter =>
+          cases hq : consumeSet .inter s q rest with
+          | none => simp [consumeSet, hp, hq] at h
+          | some pair =>
+            obtain ⟨other, spare⟩ := pair
+            have hh : some ((if other.isRejected then .rejected else .stalled), spare) = some (out, left) := by
+              simpa [consumeSet, hp, hq] using h
+            cases hh
+            change OperandSpec s (__eo_ite (__eo_is_eq (cpcConsumeSet .inter (strList s) (operandsTerm .inter q)
+              (strList fuel)) (.Boolean false)) (.Boolean false) (membership (strList s) (operandsTerm .inter (.next p q)))) _
+            rw [operandIsRejected (ih hq)]
+            cases other.isRejected
+            · rw [eo_ite_false]; exact stalledSet .inter s (.next p q)
+            · rw [eo_ite_true]; rfl
       | matched n =>
-        cases hq : consumeUnion s q rest with
-        | none => simp [consumeUnion, hp, hq] at h
+        cases hq : consumeSet op s q rest with
+        | none => simp [consumeSet, hp, hq] at h
         | some pair =>
           obtain ⟨other, spare⟩ := pair
-          have hh : some (UnionMatch.mergeMatched n other, spare) = some (out, left) := by
-            simpa [consumeUnion, hp, hq] using h
+          have hh : some (OperandMatch.mergeMatched op n other, spare) = some (out, left) := by
+            simpa [consumeSet, hp, hq] using h
           cases hh
           obtain ⟨ht, hn⟩ := hp'
           rw [ht, isEqFalseMembership, eo_ite_false,
             show __str_membership_re (membership (strList (s.drop n)) eps) = eps from rfl,
             eo_eq_self regexOp.ne, eo_ite_true]
-          exact mergeMatchedSound s n (.next p q) hn (ih hq)
+          exact mergeMatchedSound op s n (.next p q) hn (ih hq)
 
-private theorem unionOnEmpty (a : List Token) (b : Alternatives) (q : Pieces) (fuel : List Atom) :
-    __str_re_consume_rec empty (rePieces (.union [] a b q)) (strList fuel) =
-      membership empty (rePieces (.union [] a b q)) := by
+private theorem setOnEmpty (op : SetOp) (a : List Token) (b : Operands) (q : Pieces) (fuel : List Atom) :
+    __str_re_consume_rec empty (rePieces (.setOp op [] a b q)) (strList fuel) =
+      membership empty (rePieces (.setOp op [] a b q)) := by
   change __str_re_consume_rec empty
-    ((Term.Apply (.UOp .re_concat) (alternativesTerm (.next a b))).Apply (rePieces q)) (strList fuel) = _
-  apply __str_re_consume_rec.eq_14 <;> first | exact chain_ne WordChain.listOp _ | simp [alternativesTerm, eoApp2]
+    ((Term.Apply (.UOp .re_concat) (operandsTerm op (.next a b))).Apply (rePieces q)) (strList fuel) = _
+  apply __str_re_consume_rec.eq_14 <;> first
+    | exact chain_ne WordChain.listOp _
+    | cases op <;> simp [operandsTerm, SetOp.termOp, eoApp2]
+
+private theorem consumeSetRec (op : SetOp) (s : Term) (a : List Token) (b : Operands) (fuel : Term)
+    (hs : s ≠ .Stuck) (hf : fuel ≠ .Stuck) :
+    __str_re_consume_rec s (operandsTerm op (.next a b)) fuel = cpcConsumeSet op s (operandsTerm op (.next a b)) fuel := by
+  cases op
+  · exact __str_re_consume_rec.eq_13 _ _ _ _ hs hf
+  · exact __str_re_consume_rec.eq_12 _ _ _ _ hs hf
 
 mutual
 
@@ -837,13 +948,13 @@ private theorem consumePiecesSound (s fuel : List Atom) (r : Pieces) (budget : N
               simpa [he] using h
             cases hh
             exact ⟨rfl, hs⟩
-    | union p a b q =>
+    | setOp op p a b q =>
       rw [consumePieces.eq_3] at h
       cases he : consumeMetered s p n with
       | none => simp [he] at h
       | some pair =>
         obtain ⟨used, rest⟩ := pair
-        change __str_re_consume_rec (strList s) (reChain (p.map tokenEo ++ alternativesTerm (.next a b) :: piecesTerms q))
+        change __str_re_consume_rec (strList s) (reChain (p.map tokenEo ++ operandsTerm op (.next a b) :: piecesTerms q))
           (strList fuel) = _ ∧ _
         have hc := consumeMeteredSound he
         rw [consumePrefixSound s p _ fuel hg, hc]
@@ -857,45 +968,45 @@ private theorem consumePiecesSound (s fuel : List Atom) (r : Pieces) (budget : N
           have hs : ∀ x ∈ ss, x.Good := fun x hx => hg x ((consumeSubset hc).subset hx)
           cases ps with
           | cons t ts =>
-            have hh : some (some (ss, Pieces.union (t :: ts) a b q), rest) = some (out, left) := by
+            have hh : some (some (ss, Pieces.setOp op (t :: ts) a b q), rest) = some (out, left) := by
               simpa [he] using h
             cases hh
             exact ⟨rfl, hs⟩
           | nil =>
             cases ss with
             | nil =>
-              have hh : some (some ([], Pieces.union [] a b q), rest) = some (out, left) := by simpa [he] using h
+              have hh : some (some ([], Pieces.setOp op [] a b q), rest) = some (out, left) := by simpa [he] using h
               cases hh
-              exact ⟨unionOnEmpty a b q fuel, hs⟩
+              exact ⟨setOnEmpty op a b q fuel, hs⟩
             | cons x xs =>
-              cases hu : consumeUnion (x :: xs) (.next a b) rest with
+              cases hu : consumeSet op (x :: xs) (.next a b) rest with
               | none => simp [he, hu] at h
               | some pair =>
                 obtain ⟨chosen, remain⟩ := pair
                 let st := (Term.Apply (.UOp .str_concat) x.term).Apply (strList xs)
-                let un := alternativesTerm (.next a b)
+                let un := operandsTerm op (.next a b)
                 have hRec := __str_re_consume_rec.eq_10 (strList fuel) x.term (strList xs) un (rePieces q)
-                  (by simp [un, alternativesTerm, eoApp2]) (by simp [un, alternativesTerm, eoApp2])
-                  (by simp [un, alternativesTerm, eoApp2]) (by simp [un, alternativesTerm, eoApp2])
-                  (by simp [un, alternativesTerm, eoApp2]) (chain_ne WordChain.listOp _)
-                  (by simp [un, alternativesTerm, eoApp2])
-                have hUn : __str_re_consume_rec st un (strList fuel) = __str_re_consume_union st un (strList fuel) :=
-                  __str_re_consume_rec.eq_13 _ _ _ _ (chain_ne WordChain.listOp (List.map Atom.term (x :: xs)))
+                  (by cases op <;> simp [un, operandsTerm, SetOp.termOp, eoApp2]) (by cases op <;> simp [un, operandsTerm, SetOp.termOp, eoApp2])
+                  (by cases op <;> simp [un, operandsTerm, SetOp.termOp, eoApp2]) (by cases op <;> simp [un, operandsTerm, SetOp.termOp, eoApp2])
+                  (by cases op <;> simp [un, operandsTerm, SetOp.termOp, eoApp2]) (chain_ne WordChain.listOp _)
+                  (by cases op <;> simp [un, operandsTerm, SetOp.termOp, eoApp2])
+                have hUn : __str_re_consume_rec st un (strList fuel) = cpcConsumeSet op st un (strList fuel) :=
+                  consumeSetRec op st a b _ (chain_ne WordChain.listOp (List.map Atom.term (x :: xs)))
                     (chain_ne WordChain.listOp _)
                 change __str_re_consume_rec st ((Term.Apply (.UOp .re_concat) un).Apply (rePieces q))
                   (strList fuel) = _ ∧ _
                 rw [hRec, hUn]
-                have spec : UnionSpec (x :: xs) (__str_re_consume_union st un (strList fuel)) chosen :=
-                  consumeUnionSound _ fuel _ hu hs
+                have spec : OperandSpec (x :: xs) (cpcConsumeSet op st un (strList fuel)) chosen :=
+                  consumeSetSound op _ fuel _ hu hs
                 cases chosen with
                 | rejected =>
                   have hh : some (none, remain) = some (out, left) := by simpa [he, hu] using h
                   cases hh
-                  change __str_re_consume_union st un (strList fuel) = .Boolean false at spec
+                  change cpcConsumeSet op st un (strList fuel) = .Boolean false at spec
                   rw [spec, show __eo_is_eq (.Boolean false) (.Boolean false) = .Boolean true from rfl, eo_ite_true]
                   exact ⟨rfl, trivial⟩
                 | stalled =>
-                  have hh : some (some (x :: xs, Pieces.union [] a b q), remain) = some (out, left) := by
+                  have hh : some (some (x :: xs, Pieces.setOp op [] a b q), remain) = some (out, left) := by
                     simpa [he, hu] using h
                   cases hh
                   obtain ⟨ss, r, ht, hEps, hN⟩ := spec
@@ -1303,13 +1414,13 @@ private theorem regexResultNe (b : List Token) : (regexResult b).toEo ≠ .Stuck
 private def piecesParts : Pieces → List Part
   | .fixed r => pack (r.map Token.atom)
   | .star p b q => pack (p.map Token.atom) ++ .node (mkNode .REGEXP_STAR #[regexResult b]) :: piecesParts q
-  | .union p a b q => pack (p.map Token.atom) ++ .node (unionNode a b) :: piecesParts q
+  | .setOp op p a b q => pack (p.map Token.atom) ++ .node (setNode op a b) :: piecesParts q
 
 private theorem piecesNodes (r : Pieces) : r.nodes = (piecesParts r).map Part.regex := by
   induction r with
   | fixed p => rfl
   | star p b q ih => simp [Pieces.nodes, piecesParts, regexNodes, Part.regex, List.map_append, ih]
-  | union p a b q ih => simp [Pieces.nodes, piecesParts, regexNodes, Part.regex, List.map_append, ih]
+  | setOp op p a b q ih => simp [Pieces.nodes, piecesParts, regexNodes, Part.regex, List.map_append, ih]
 
 private theorem piecesJoin (r : Pieces) : r.regex = join .REGEXP_CONCAT (literal []) ((piecesParts r).map Part.regex) := by
   rw [Pieces.regex, piecesNodes]
@@ -1323,29 +1434,39 @@ private theorem unflattenResult (b : List Token) :
   rw [hChain, ← unflattenRegex b] at h
   exact h
 
-private abbrev unionChain := AciProof.chain .re_union reNone
+private abbrev setChain (op : SetOp) := AciProof.chain op.termOp op.identity
 
-private theorem unionChainNe (xs : List Term) : unionChain xs ≠ .Stuck := by
-  cases xs <;> simp [AciProof.chain, eoRightAssocNil, eoApp2]
+private theorem setChainNe (op : SetOp) (xs : List Term) : setChain op xs ≠ .Stuck := by
+  cases xs <;> cases op <;> simp [AciProof.chain, eoRightAssocNil, eoApp2, SetOp.identity]
 
-private theorem unflattenAlternatives (r : Alternatives) :
-    __re_unflatten (.Boolean false) (alternativesTerm r) = unionChain (r.nodes.map Node.toEo) := by
+private theorem unflattenIdentity (op : SetOp) : __re_unflatten (.Boolean false) op.identity = op.identity := by
+  cases op <;> apply __re_unflatten.eq_8 <;> simp [SetOp.identity]
+
+private theorem unflattenSetWith (op : SetOp) (p : List Token) {q q' : Term}
+    (h : __re_unflatten (.Boolean false) q = q') (hn : q' ≠ .Stuck) :
+    __re_unflatten (.Boolean false) (eoApp2 op.termOp (reList p) q) = eoApp2 op.termOp (regexResult p).toEo q' := by
+  cases op with
+  | union =>
+    change __re_unflatten (.Boolean false) ((Term.Apply (.UOp .re_union) (reList p)).Apply q) = _
+    rw [__re_unflatten.eq_7, unflattenResult, h]
+    exact mkBinary .re_union (regexResultNe p) hn
+  | inter =>
+    change __re_unflatten (.Boolean false) ((Term.Apply (.UOp .re_inter) (reList p)).Apply q) = _
+    rw [__re_unflatten.eq_6, unflattenResult, h]
+    exact mkBinary .re_inter (regexResultNe p) hn
+
+private theorem unflattenOperands (op : SetOp) (r : Operands) :
+    __re_unflatten (.Boolean false) (operandsTerm op r) = setChain op (r.nodes.map Node.toEo) := by
   induction r with
-  | last p =>
-    change __re_unflatten (.Boolean false) ((Term.Apply (.UOp .re_union) (reList p)).Apply reNone) = _
-    rw [__re_unflatten.eq_7, unflattenResult, __re_unflatten.eq_8 _ (by simp) (by simp) (by simp) (by simp)]
-    exact mkBinary .re_union (regexResultNe p) (by simp)
-  | next p q ih =>
-    change __re_unflatten (.Boolean false) ((Term.Apply (.UOp .re_union) (reList p)).Apply (alternativesTerm q)) = _
-    rw [__re_unflatten.eq_7, unflattenResult, ih, mkBinary .re_union (regexResultNe p) (unionChainNe _)]
-    rfl
+  | last p => exact unflattenSetWith op p (unflattenIdentity op) (identityNe op)
+  | next p q ih => exact unflattenSetWith op p ih (setChainNe op _)
 
-private theorem unionNodeEo (a : List Token) (b : Alternatives) :
-    (unionNode a b).toEo = unionChain ((Alternatives.next a b).nodes.map Node.toEo) := by
-  have hs : 2 ≤ (regexResult a :: b.nodes).toArray.size := by cases b <;> simp [Alternatives.nodes]
-  have he := toEo_chain_const (k := .REGEXP_UNION) (op := .re_union) (e := reNone) rfl hs
-  change (Node.app (.kind .REGEXP_UNION) (regexResult a :: b.nodes).toArray).toEo =
-    unionChain ((regexResult a :: b.nodes).map Node.toEo)
+private theorem setNodeEo (op : SetOp) (a : List Token) (b : Operands) :
+    (setNode op a b).toEo = setChain op ((Operands.next a b).nodes.map Node.toEo) := by
+  have hs : 2 ≤ (regexResult a :: b.nodes).toArray.size := by cases b <;> simp [Operands.nodes]
+  have he := toEo_chain_const (k := op.kind) (op := op.termOp) (e := op.identity) (by cases op <;> rfl) hs
+  change (Node.app (.kind op.kind) (regexResult a :: b.nodes).toArray).toEo =
+    setChain op ((regexResult a :: b.nodes).map Node.toEo)
   simpa only [List.toList_toArray] using he
 
 private theorem unflattenCompoundWith (p : List Token) {a : Term} {n : Node} {ts : List Term} {ps : List Part}
@@ -1377,10 +1498,10 @@ private theorem unflattenPieces (r : Pieces) :
     have hStar : __re_unflatten (.Boolean false) (starTerm (reList b)) = star.toEo := by
       rw [__re_unflatten.eq_5, unflattenResult, he, mk_apply (by simp) (regexResultNe b)]
     exact unflattenCompoundWith p (by simp [eoApp1]) hStar hn ih
-  | union p a b q ih =>
-    have hUnion := (unflattenAlternatives (.next a b)).trans (unionNodeEo a b).symm
-    have hn : (unionNode a b).toEo ≠ .Stuck := by rw [unionNodeEo]; exact unionChainNe _
-    exact unflattenCompoundWith p (by simp [alternativesTerm, eoApp2, eoApp1]) hUnion hn ih
+  | setOp op p a b q ih =>
+    have hSet := (unflattenOperands op (.next a b)).trans (setNodeEo op a b).symm
+    have hn : (setNode op a b).toEo ≠ .Stuck := by rw [setNodeEo]; exact setChainNe op _
+    exact unflattenCompoundWith p (by cases op <;> simp [operandsTerm, SetOp.termOp, eoApp2, eoApp1]) hSet hn ih
 
 private theorem membershipTypes {s r : Term} (h : termTy (membership s r) ≠ .None) :
     termTy s = .Seq .Char ∧ termTy r = .RegLan := by
@@ -1666,7 +1787,7 @@ private theorem rhsSound {r m : Node} {x : Term} {regex : Regex} {s : List Atom}
         have hm : run s r = m := Option.some.inj (Option.some.inj hr)
         subst m
         exact runSound hx (encode_ne _) hn hf hFlat hg ht
-      | star | union =>
+      | star | setOp =>
         exact runConcatSound hx (encode_ne _) hn hf hFlat hg (by simpa [rhs?, Pattern.ofPieces] using hr) ht
 
 private theorem eval [LogosFacts] {n m : Node} (h : Ok n m) (hm : m.smtType ≠ .None) :

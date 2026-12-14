@@ -2,7 +2,7 @@ import Telos.Core.Theory.Strings.Multiset
 import Telos.Core.Theory.Strings.ReComposite
 import Telos.Core.Theory.Strings.ReSigma
 
-/-! Consume known string characters against fixed-width regexes, repetitions, and unions. -/
+/-! Consume known string characters against fixed-width regexes, repetitions, unions, and intersections. -/
 
 open Eo Smtm
 
@@ -95,45 +95,61 @@ def runStar (star : Node) (s : List Atom) (r : List Token) : Option Node :=
   | some (s, []) => some (ReSigma.membership (stringResult s) star)
   | some (_, _ :: _) => none
 
-inductive Alternatives where
-  | last (tokens : List Token)
-  | next (tokens : List Token) (tail : Alternatives)
+inductive SetOp where
+  | union
+  | inter
 
-def alternatives? : Regex → Option Alternatives
-  | .binary .union a .empty => (tokensInto? a []).map .last
-  | .binary .union a b => do return .next (← tokensInto? a []) (← alternatives? b)
+def SetOp.binary : SetOp → Binary
+  | .union => .union
+  | .inter => .inter
+
+def SetOp.kind : SetOp → Kind
+  | .union => .REGEXP_UNION
+  | .inter => .REGEXP_INTER
+
+inductive Operands where
+  | last (tokens : List Token)
+  | next (tokens : List Token) (tail : Operands)
+
+def operands? (op : SetOp) : Regex → Option Operands
+  | .binary k a b => do
+    if k != op.binary then none
+    else
+      let p ← tokensInto? a []
+      if b == op.binary.nil then some (.last p)
+      else return .next p (← operands? op b)
   | _ => none
 
-def Alternatives.reverse : Alternatives → Alternatives
+def Operands.reverse : Operands → Operands
   | .last p => .last p.reverse
   | .next p q => .next p.reverse q.reverse
 
-def Alternatives.nodes : Alternatives → List Node
+def Operands.nodes : Operands → List Node
   | .last p => [regexResult p]
   | .next p q => regexResult p :: q.nodes
 
-def Alternatives.width : Alternatives → Nat
+def Operands.width : Operands → Nat
   | .last p => p.length + 1
   | .next p q => p.length + 1 + q.width
 
-def unionNode (p : List Token) (q : Alternatives) : Node :=
-  mkNode .REGEXP_UNION (regexResult p :: q.nodes).toArray
+def setNode (op : SetOp) (p : List Token) (q : Operands) : Node :=
+  mkNode op.kind (regexResult p :: q.nodes).toArray
 
 inductive Pieces where
   | fixed (tokens : List Token)
   | star (before body : List Token) (after : Pieces)
-  | union (before first : List Token) (rest : Alternatives) (after : Pieces)
+  | setOp (op : SetOp) (before first : List Token) (rest : Operands) (after : Pieces)
 
 def Pieces.prepend (r : List Token) : Pieces → Pieces
   | .fixed t => .fixed (r ++ t)
   | .star p b q => .star (r ++ p) b q
-  | .union p a b q => .union (r ++ p) a b q
+  | .setOp op p a b q => .setOp op (r ++ p) a b q
 
 def Pieces.reverseInto (r : Pieces) (tail : Pieces) : Pieces :=
   match r with
   | .fixed p => tail.prepend p.reverse
   | .star p b q => q.reverseInto (.star [] b.reverse (tail.prepend p.reverse))
-  | .union p a b q => q.reverseInto (.union [] a.reverse b.reverse (tail.prepend p.reverse))
+  | .setOp op p a b q => q.reverseInto (.setOp op [] a.reverse b.reverse (tail.prepend p.reverse))
 
 def Pieces.reverse (r : Pieces) : Pieces := r.reverseInto (.fixed [])
 
@@ -141,7 +157,8 @@ def piecesInto? (r : Regex) (tail : Pieces) : Option Pieces :=
   match r with
   | .star body => (tokensInto? body []).map fun b => .star [] b tail
   | .binary .concat a b => do piecesInto? a (← piecesInto? b tail)
-  | .binary .union a b => do return .union [] (← tokensInto? a []) (← alternatives? b) tail
+  | .binary .union a b => do return .setOp .union [] (← tokensInto? a []) (← operands? .union b) tail
+  | .binary .inter a b => do return .setOp .inter [] (← tokensInto? a []) (← operands? .inter b) tail
   | r => (tokensInto? r []).map (tail.prepend ·)
 
 def Pieces.nodes : Pieces → List Node
@@ -149,7 +166,7 @@ def Pieces.nodes : Pieces → List Node
   | .star p b q =>
     let star := mkNode .REGEXP_STAR #[regexResult b]
     regexNodes p ++ star :: q.nodes
-  | .union p a b q => regexNodes p ++ unionNode a b :: q.nodes
+  | .setOp op p a b q => regexNodes p ++ setNode op a b :: q.nodes
 
 def Pieces.regex (r : Pieces) : Node := join .REGEXP_CONCAT (literal []) r.nodes
 
@@ -165,17 +182,21 @@ def consumeMetered : List Atom → List Token → Nat → Option (Option (List A
   | .char _ :: _, _ :: _, 0 => none
   | cs, ps, budget => some (some (cs, ps), budget)
 
-inductive UnionMatch where
+inductive OperandMatch where
   | rejected
   | stalled
   | matched (length : Nat)
 
-def UnionMatch.mergeMatched (length : Nat) : UnionMatch → UnionMatch
-  | .rejected => .matched length
+def OperandMatch.mergeMatched (op : SetOp) (length : Nat) : OperandMatch → OperandMatch
+  | .rejected => match op with | .union => .matched length | .inter => .rejected
   | .matched other => if length == other then .matched length else .stalled
   | .stalled => .stalled
 
-def consumeAlternative (s : List Atom) (r : List Token) (budget : Nat) : Option (UnionMatch × Nat) := do
+def OperandMatch.isRejected : OperandMatch → Bool
+  | .rejected => true
+  | _ => false
+
+def consumeOperand (s : List Atom) (r : List Token) (budget : Nat) : Option (OperandMatch × Nat) := do
   let n + 1 := budget | none
   let (out, left) ← consumeMetered s r n
   match out with
@@ -183,27 +204,30 @@ def consumeAlternative (s : List Atom) (r : List Token) (budget : Nat) : Option 
   | some (_, []) => return (.matched (n - left), left)
   | some (_, _ :: _) => return (.stalled, left)
 
-/-- A union can advance past an alternative only after it rejects, or when all
-surviving alternatives consume the same whole prefix. -/
-def consumeUnion (s : List Atom) : Alternatives → Nat → Option (UnionMatch × Nat)
-  | .last p, budget => consumeAlternative s p budget
+/-- Advance only when the relevant operands consume the same whole prefix.
+Any rejection decides an intersection, while a union can skip rejecting operands. -/
+def consumeSet (op : SetOp) (s : List Atom) : Operands → Nat → Option (OperandMatch × Nat)
+  | .last p, budget => consumeOperand s p budget
   | .next p ps, budget => do
-    let (out, left) ← consumeAlternative s p budget
-    match out with
-    | .rejected => consumeUnion s ps left
-    | .stalled => return (.stalled, left)
-    | .matched length =>
-      let (rest, left) ← consumeUnion s ps left
-      return (UnionMatch.mergeMatched length rest, left)
+    let (out, left) ← consumeOperand s p budget
+    match op, out with
+    | .union, .rejected => consumeSet op s ps left
+    | .inter, .rejected | .union, .stalled => return (out, left)
+    | .inter, .stalled =>
+      let (rest, left) ← consumeSet op s ps left
+      return (if rest.isRejected then .rejected else .stalled, left)
+    | _, .matched length =>
+      let (rest, left) ← consumeSet op s ps left
+      return (OperandMatch.mergeMatched op length rest, left)
 
 def Pieces.depth : Pieces → Nat
   | .fixed _ => 0
-  | .star _ _ q | .union _ _ _ q => q.depth + 1
+  | .star _ _ q | .setOp _ _ _ _ q => q.depth + 1
 
 def Pieces.width : Pieces → Nat
   | .fixed r => r.length
   | .star p b q => p.length + b.length + 1 + q.width
-  | .union p a b q => p.length + a.length + 1 + b.width + q.width
+  | .setOp _ p a b q => p.length + a.length + 1 + b.width + q.width
 
 mutual
 
@@ -219,17 +243,17 @@ def consumePieces (s : List Atom) (fuel : List Atom) (r : Pieces) (budget : Nat)
     | none => return (none, left)
     | some (ss, []) => consumeInnerStar b q ss fuel left
     | some (ss, t :: ts) => return (some (ss, .star (t :: ts) b q), left)
-  | .union p a b q =>
+  | .setOp op p a b q =>
     let (out, left) ← consumeMetered s p n
     match out with
     | none => return (none, left)
-    | some (ss, t :: ts) => return (some (ss, .union (t :: ts) a b q), left)
-    | some ([], []) => return (some ([], .union [] a b q), left)
+    | some (ss, t :: ts) => return (some (ss, .setOp op (t :: ts) a b q), left)
+    | some ([], []) => return (some ([], .setOp op [] a b q), left)
     | some (ss@(_ :: _), []) =>
-      let (choice, left) ← consumeUnion ss (.next a b) left
-      match choice with
+      let (matched, left) ← consumeSet op ss (.next a b) left
+      match matched with
       | .rejected => return (none, left)
-      | .stalled => return (some (ss, .union [] a b q), left)
+      | .stalled => return (some (ss, .setOp op [] a b q), left)
       | .matched length => consumePieces (ss.drop length) fuel q left
 termination_by (r.depth, fuel.length, 1)
 decreasing_by
