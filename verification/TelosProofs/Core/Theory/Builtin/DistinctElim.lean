@@ -13,6 +13,10 @@ disequalities `(not (= xᵢ xⱼ))`, `i < j`, nested as
 `blastDistinct` gives the same disequalities (`pairwiseDiseqs`), in a
 conjunction (`andChain`) or alone. Both are `Bool` and true iff each
 disequality is.
+
+`distinctDup`, CPC's `distinct-false`, follows from the same translation: a
+child that repeats gives a disequality of a term with itself, which is false
+in every model, so the `distinct` is.
 -/
 
 open Eo Smtm SmtEval
@@ -208,6 +212,79 @@ theorem SemProc.distinctElim_equiv (n m : Node) (h : SemProc.Ok .distinctElim n 
       have : b = c := by
         cases b <;> cases c <;> simp at hiff ⊢
       rw [hT, hb, show blastDistinct cs = conjOf (pairwiseDiseqs cs.toList) from rfl, hc', this]
+      exact LogosFacts.value_rel_refl _
+
+/-! ## `distinctDup` -/
+
+omit [LogosFacts] in
+/-- A child that repeats gives the disequality of a node with itself. -/
+theorem pairwiseDiseqs_dup : ∀ (l : List Node) (i j : Nat), i < j → j < l.length → l[i]? = l[j]? →
+    ∃ x, Node.notNode (Node.eqNode x x) ∈ pairwiseDiseqs l
+  | [], _, _, _, hj, _ => absurd hj (by simp)
+  | _ :: _, _, 0, hij, _, _ => absurd hij (by omega)
+  | y :: ys, 0, j + 1, _, _, he => by
+    have hy : y ∈ ys := by
+      simp only [List.getElem?_cons_zero, List.getElem?_cons_succ] at he
+      exact List.mem_of_getElem? he.symm
+    exact ⟨y, by simp only [pairwiseDiseqs, List.mem_append, List.mem_map]; exact .inl ⟨y, hy, rfl⟩⟩
+  | y :: ys, i + 1, j + 1, hij, hj, he => by
+    simp only [List.getElem?_cons_succ] at he
+    obtain ⟨x, hx⟩ := pairwiseDiseqs_dup ys i j (by omega) (by simpa using hj) he
+    exact ⟨x, by simp only [pairwiseDiseqs, List.mem_append]; exact .inr hx⟩
+
+/-- The disequality of a term with itself is false in every model. -/
+theorem eval_diseq_self (M : SmtModel) (a : SmtTerm) :
+    __smtx_model_eval M (SmtTerm.not (SmtTerm.eq a a)) = SmtValue.Boolean false := by
+  rw [model_eval_not_eq, model_eval_eq_eq, eval_not_eq_false_iff]
+  exact LogosFacts.value_rel_refl _
+
+omit [LogosFacts] in
+theorem toSmt_mkFalse : Node.mkFalse.toSmt = SmtTerm.Boolean false := by
+  simp [Node.mkFalse, Node.toSmt, Node.toEo, Const.toEo]; rfl
+
+/-- **`distinctDup` is an equivalence.** -/
+theorem SemProc.distinctDup_equiv (i j : Nat) (n m : Node) (h : SemProc.Ok (.distinctDup i j) n m)
+    (hn : n.WellTyped) : n.Equiv m := by
+  match n, h with
+  | .app (.kind .DISTINCT) cs, ⟨hij, hj, he, hm⟩ =>
+    subst hm
+    have hsz : 2 ≤ cs.size := by omega
+    have hT := toSmt_distinct cs hsz
+    generalize ((cs.toList.map Node.toEo).headD Term.Stuck) = x at hT
+    have hn' := hn
+    unfold Node.WellTyped Node.smtType at hn'
+    rw [hT] at hn'
+    by_cases hc : __eo_to_smt_typed_list_elem_type
+        (TL (typedNil UserOp._at__at_TypedList_cons x) (cs.toList.map Node.toEo)) = SmtType.None
+    · simp [native_ite, native_Teq, hc, typeof_none] at hn'
+    · simp only [native_ite, native_Teq, hc, decide_false, Bool.false_eq_true, ↓reduceIte] at hT hn'
+      have hdb : __smtx_typeof (__eo_to_smt_distinct
+          (TL (typedNil UserOp._at__at_TypedList_cons x) (cs.toList.map Node.toEo))) = SmtType.Bool := by
+        match hl : cs.toList, hsz with
+        | a :: _ :: _, _ =>
+          rw [hl] at hn'
+          simp only [List.map_cons, TL, eoRightAssocNil, eoApp2, __eo_to_smt_distinct] at hn' ⊢
+          exact (typeof_and_cases _ _).resolve_right hn'
+        | [], hsz => simp [← Array.length_toList, hl] at hsz
+        | [_], hsz => simp [← Array.length_toList, hl] at hsz
+      have hA := distinct_allOf x cs.toList hdb
+      obtain ⟨y, hy⟩ := pairwiseDiseqs_dup cs.toList i j hij (by simpa using hj) (by simpa using he)
+      have hnb : (Node.app (.kind .DISTINCT) cs).smtType = SmtType.Bool := by
+        unfold Node.smtType; rw [hT]; exact hdb
+      have hfb : Node.mkFalse.smtType = SmtType.Bool := by
+        unfold Node.smtType; rw [show Node.mkFalse.toSmt = _ from toSmt_mkFalse]; exact typeof_false
+      refine (Node.equiv_iff _ _).2 ⟨hn, hnb.trans hfb.symm, fun M hM => ?_⟩
+      obtain ⟨b, hb⟩ := LogosFacts.eval_bool M _ hM hdb
+      have e₁ := hA.2 M hM
+      rw [hb, SmtValue.Boolean.injEq] at e₁
+      have hbf : b = false := by
+        cases b
+        · rfl
+        · exfalso
+          have hyv := e₁.1 rfl _ (List.mem_map_of_mem hy)
+          rw [toSmt_diseq, eval_diseq_self] at hyv
+          simp at hyv
+      rw [hT, hb, hbf, toSmt_mkFalse, eval_false]
       exact LogosFacts.value_rel_refl _
 
 end Telos

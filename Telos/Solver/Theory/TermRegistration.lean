@@ -272,6 +272,7 @@ partial def satLemma (lem : Node) (isConflict : Bool) (kind : Option Pending) (p
       | some (.dt cf) => Uf.EE.conflictOfDt ee lits cf
       | some (.sets id conf) => Uf.EE.conflictOfSets ee lits id conf
       | some (.strings id ps) => Uf.EE.conflictOfStrings ee lits id ps
+      | some (.distinct a b d) => Uf.EE.conflictOfDistinct ee lits a b d
       | _ => pure (.error "not a conflict of the equality engine")
     let cert := (← withPCache (refute ee lits)).toOption
     let src ← match kind with
@@ -361,6 +362,9 @@ partial def satLemma (lem : Node) (isConflict : Bool) (kind : Option Pending) (p
               lits.findSome? fun l => rewriteClause l l₀
             let main := (lits₀, some (SatProof.Just.arith (lits₀.map negate) p))
             newSatSource (.derived (#[main] ++ (rel.filterMap id).map fun (d, j) => (d, some j)))
+      | some (.distinctModel a b d) =>
+        -- the clause of `(not (and E d))`, refuting `E` and `d`
+        newSatSource (.theory (Uf.EE.distinctModelCert lemF a b d order))
       | _ =>
         -- through the preprocessing, if any: `(= lem lemF)` by its certified rewrite
         -- (a proof is checked when it is made, but for a quantifier lemma's)

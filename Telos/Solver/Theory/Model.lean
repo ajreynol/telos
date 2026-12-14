@@ -391,18 +391,30 @@ def classValues (ee : Uf.EE.EqualityEngine) (arith : Array (Node × Rat) := #[])
         arithOf := arithOf.insert (find i) (if t.typeHint == some .integer then .int q.floor else .rat q)
         changed := true
   -- an arithmetic class with no value gets a fresh one, distinct from the
-  -- others (as the model builder's type enumerators do)
-  let mut usedArith : Array MVal := arithOf.fold (fun acc _ v => acc.push v) #[]
+  -- others (as the model builder's type enumerators do): the least `k ≥ 0` not
+  -- used. The values used only grow, so the least unused one only grows, and
+  -- the search goes on from the last (as a `.rat`, a value is keyed by its
+  -- numerator and denominator)
+  let mut usedInt : Std.HashSet Int := {}
+  let mut usedRat : Std.HashSet (Int × Nat) := {}
+  for (_, v) in arithOf.toList do
+    match v with
+    | .int k => usedInt := usedInt.insert k
+    | .rat q => usedRat := usedRat.insert (q.num, q.den)
+    | _ => pure ()
+  let mut nextInt : Int := 0
+  let mut nextRat : Int := 0
   for h : i in [0:n] do
     if ee.isInternal[i]! || find i != i || arithOf.contains i then continue
     let t := ee.nodes[i]
-    let isInt := t.typeHint == some .integer
-    if !(isInt || t.typeHint == some .real) then continue
-    let mut k : Int := 0
-    while usedArith.contains (if isInt then .int k else .rat k) do k := k + 1
-    let v : MVal := if isInt then .int k else .rat k
-    arithOf := arithOf.insert i v
-    usedArith := usedArith.push v
+    if t.typeHint == some .integer then
+      while usedInt.contains nextInt do nextInt := nextInt + 1
+      arithOf := arithOf.insert i (.int nextInt)
+      usedInt := usedInt.insert nextInt
+    else if t.typeHint == some .real then
+      while usedRat.contains (nextRat, 1) do nextRat := nextRat + 1
+      arithOf := arithOf.insert i (.rat nextRat)
+      usedRat := usedRat.insert (nextRat, 1)
   -- the strings (`TheoryStrings::collectModelValues`): a class with a
   -- constant has it; a class whose normal form (of the last full-effort
   -- check) is one non-constant component, or which has none, is atomic, and
@@ -520,12 +532,15 @@ def classValues (ee : Uf.EE.EqualityEngine) (arith : Array (Node × Rat) := #[])
       match sels.find? fun (c', j', _) => c' == c && j' == j with
       | some (_, _, cls) => fields := fields ++ [.inl cls]
       | none =>
-        if F == .Int || F == .Real then
-          let mut k : Int := 0
-          let mk := fun (k : Int) => if F == .Int then MVal.int k else MVal.rat k
-          while usedArith.contains (mk k) do k := k + 1
-          usedArith := usedArith.push (mk k)
-          fields := fields ++ [.inr (mk k)]
+        -- (the least value not used, as for the classes)
+        if F == .Int then
+          while usedInt.contains nextInt do nextInt := nextInt + 1
+          usedInt := usedInt.insert nextInt
+          fields := fields ++ [.inr (.int nextInt)]
+        else if F == .Real then
+          while usedRat.contains (nextRat, 1) do nextRat := nextRat + 1
+          usedRat := usedRat.insert (nextRat, 1)
+          fields := fields ++ [.inr (.rat nextRat)]
         else match groundValue 16 F with
           | some v => fields := fields ++ [.inr v]
           | none => ok := false
@@ -665,9 +680,10 @@ def classValues (ee : Uf.EE.EqualityEngine) (arith : Array (Node × Rat) := #[])
         -- (a number the arithmetic classes do not have)
         let mut ev := valueAt 16 E counter
         if E == .Int || E == .Real then
-          let mk := fun (k : Nat) => if E == .Int then MVal.int k else MVal.rat (k : Int)
-          while usedArith.contains (mk counter) do counter := counter + 1
-          ev := some (mk counter)
+          while (if E == .Int then usedInt.contains (counter : Int)
+                 else usedRat.contains ((counter : Int), 1)) do
+            counter := counter + 1
+          ev := some (if E == .Int then MVal.int counter else MVal.rat (counter : Int))
         else if let .USort s := E then ev := some (.uval s (n + counter))
         counter := counter + 1
         if let some x := ev then es := es ++ [x]

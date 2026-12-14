@@ -22,3 +22,6 @@
 (simplify (distinct a b true))
 (simplify (distinct a b))
 (simplify (not (distinct u (f u))))
+; more than 10 members: kept, unless one repeats (distinct-false)
+(simplify (distinct u v w (f u) (f v) (f w) (f (f u)) (f (f v)) (f (f w)) (f (f (f u))) (f (f (f v)))))
+(simplify (distinct u v w (f u) (f v) (f w) (f (f u)) (f (f v)) (f (f w)) (f (f (f u))) v))

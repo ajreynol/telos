@@ -18,7 +18,9 @@ functions (by `theoryOf`), and `distinct`.
   constants (`distinct-true`), and otherwise, for at most 10 children, the
   conjunction of the pairwise disequalities (`blastDistinct`, `distinct-elim`).
   Each result is computed here and validated by the CPC rule, which takes the
-  equation as its argument (`checkBy`).
+  equation as its argument (`checkBy`), but for `distinct-false` and
+  `distinct-elim`, which are steps of their own (`distinctDup`, `distinctElim`),
+  since the rules' side conditions are quadratic in the children.
 
 Not ported:
 * "uninterpreted constants are all distinct": telos has no uninterpreted
@@ -48,15 +50,10 @@ def cardLessThan (T : TypeNode) (k : Nat) : Bool :=
   | .bitVector w => w ≥ 0 && 2 ^ w.toNat < k
   | _ => false
 
-/-- Whether some child occurs twice. -/
-def hasDuplicate : List Node → Bool
-  | [] => false
-  | x :: xs => xs.contains x || hasDuplicate xs
-
 /-- cvc5's `TheoryUfRewriter::rewriteDistinct`. -/
 def rewriteDistinct (n : Node) (cs : Array Node) : Option (Rw n) :=
   if ((cs[0]? >>= Node.typeHint).map (cardLessThan · cs.size)).getD false then checkBy .distinct_card_conflict n ff
-  else if hasDuplicate cs.toList then checkBy .distinct_false n ff
+  else if let some (i, j) := findDup cs then distinctDup n i j
   else if cs.all (·.isConst) then checkBy .distinct_true n tt
   else if cs.size ≤ 10 then distinctElim n
   else none

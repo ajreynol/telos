@@ -21,24 +21,47 @@ list (see "Not now" below).
    `tys_cons` and `bvars_cons` restate the old equations for the proofs). Any
    node with a few hundred thousand children overflowed.
 
-   **Left: lazy `distinct`.** These files have a `(distinct memory_0 …
-   memory_7899)`, and telos's static rewrite (`StaticRewrite.lean`,
-   `.DISTINCT => distinctElim`) blasts every `distinct` into its pairwise
-   disequalities: about 31 million, past 24 GB. With the two loops, the file
-   now runs out of memory instead (14 GB limit, 54 s); without that one
-   `distinct` it is refuted in 11 s at 0.7 GB (cvc5 4.8 s). cvc5 (since
-   `705ac12f06`, December 2025) keeps a `distinct` of more than 10 children:
-   the rewriter leaves it, and UF's `DistinctExtension`
-   (`src/theory/uf/distinct_extension.cpp`, about 230 lines) watches the
-   equivalence classes of its children, gives a conflict when two merge
-   (`UF_DISTINCT_DEQ`), and at last call blasts a negated one
-   (`UF_NOT_DISTINCT_ELIM`) and splits on equal model values
-   (`UF_DISTINCT_DEQ_MODEL`); it blasts at preprocessing only when UF is not
-   enabled. telos's engine refuses `distinct` literals
-   (`Telos/Frontend/Solve.lean`, `isDistinct`), so a port needs the
-   extension, its certificates, and the static rewrite's threshold. On this
-   file cvc5 has UF enabled (it reports UF statistics, in QF_NIA) and does not
-   blast it: about 90,000 CNF steps, 0.6 s of static rewriting.
+   **Then: lazy `distinct`.** These files have a `(distinct memory_0 …
+   memory_7899)`, which telos's static rewrite blasted into its pairwise
+   disequalities: about 31 million, past 24 GB. telos now ports cvc5's lazy
+   `distinct` (since `705ac12f06`): static rewriting blasts a `distinct` only
+   when UF is not enabled (`PPOptions.ufEnabled`), the rewriter one of at most
+   10 children, and UF's `distinct` extension
+   (`Telos/Solver/Theory/Uf/DistinctExtension.lean`) handles the others: a
+   conflict when two members are equal as it is asserted (`UF_DISTINCT_DEQ`),
+   and at last call the reduction of a negated one (`UF_NOT_DISTINCT_ELIM`)
+   and a lemma for two members equal in the model (`UF_DISTINCT_DEQ_MODEL`).
+   Its conflicts and model lemmas are certified natively, by congruence and
+   the semantic step `distinctDup` (CPC's `distinct-false`, proved once in
+   `verification/`), with no Logos. The four files are now refuted in 13-15 s
+   at 0.8 GB (cvc5 about 9 s at 0.4 GB in the run).
+
+   Two of cvc5's choices are kept, to match its events: in central mode UF
+   gets no merges (`TheoryUF::needsEqualityEngine` asks for them only with
+   finite model finding), so a `distinct` whose members merge later is found
+   by the model at last call, not as a conflict; and when merges do come, the
+   extension does not count the entries a class takes from another
+   (`d_ndistinct[t1]`), so a later merge drops them. Both are written up for
+   cvc5 (`cvc5-distinct-merges.md`). Also fixed on the way: at last call, the model
+   is not built while the nonlinear extension has buffered lemmas
+   (`TheoryArith::collectModelInfo`), so cvc5 then skips the theories that
+   need it (UF's last call, strings'); telos ran them. And the model gave each
+   arithmetic class with no value the least unused number by a linear search
+   from 0 each time (`classValues`, `Telos/Solver/Theory/Model.lean`): cubic in
+   the number of such classes, which a `distinct` of integers makes many (8,000:
+   259 s, cvc5 0.08 s). It now keeps a running counter, with the same values.
+
+   What is left on these files is preprocessing: of 13 s, non-clausal
+   simplification takes 5 s, rewriting 1.3 s and parsing 1.3 s, the same with
+   the `distinct` removed (cvc5 `--ee-mode=central --sat-solver=minisat`: 7.8 s).
+
+   Compared with cvc5's events (`test/theory-events/distinct-*`), two gaps that
+   are not the extension's: on integer `distinct`s with model lemmas, the next
+   SAT decision after a lemma that backjumps to level 0 differs (cvc5's
+   MiniSat picks the newest atom; telos prints no `decide` events to compare);
+   and in `--replay`, the atoms of a lemma are oriented the other way
+   (`(= x1 x0)`), since the replay's configuration has no term order
+   (`order`, `declOrder`), so `EE.ageLt` falls back on engine ids.
 
    Seen on the way, the same before and after this change:
    `telos --dump-proofs test/solve/bv-early-conflict.smt2` does not finish

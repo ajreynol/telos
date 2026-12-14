@@ -884,6 +884,64 @@ def conflictOfSets (ee : EqualityEngine) (lits : Array Node) (id : String) (conf
       memberConflict atom t pa
     | id => throw s!"a conflict of {id} is not supported"
 
+/-- A proof of `(true, false)` from the `distinct` `d`, at the path `src` (`pd`
+proves `(d, true)`), and a proof `e` of `(a, b)`, for members `a` and `b` of
+`d`: by congruence, `d` is equal to `d` with `b` in place of `a`, in which `b`
+repeats, so that it is `false` (`distinctDup`). (cvc5's
+`DistinctProofGenerator::getConflictProof`.) -/
+def distinctRefutation (d : Node) (src : SubPath) (pd : EqProof) (a b : Node) (e : EqProof) :
+    Except String EqProof := do
+  let .app (.kind .DISTINCT) cs := d | throw "a conflict of a distinct without one"
+  let some i := cs.findIdx? (· == a) | throw "a member of a distinct that is not one"
+  let some j := cs.findIdx? (· == b) | throw "a member of a distinct that is not one"
+  if i == j then throw "a conflict of a member of a distinct with itself"
+  let args : Array (Option EqProof) := (Array.replicate cs.size none).set! i (some e)
+  let some r := distinctDup (.app (.kind .DISTINCT) (cs.set! i b)) (min i j) (max i j)
+    | throw "a distinct without a repeated member"
+  return .trans (.symm pd) (.trans (.cong src args) (EqProof.ofRw r))
+
+/-- A certificate of the conflict `UF_DISTINCT_DEQ` of the asserted `distinct`
+`d` whose members `a` and `b` are equal in the engine, from the asserted
+literals `lits` (its assumptions). -/
+def conflictOfDistinct (ee : EqualityEngine) (lits : Array Node) (a b d : Node) :
+    PCM (Except String (Array Node × EqProof)) :=
+  let C := buildCtx ee lits lits
+  build lits do
+    let some iD := lits.findIdx? (· == d) | throw "the distinct of a conflict is not an assumption"
+    let e ← proveTerms C a b
+    match distinctRefutation d ⟨iD, []⟩ (.assume iD) a b e with
+    | .ok p => return p
+    | .error msg => throw msg
+
+/-- The certificate of the lemma `UF_DISTINCT_DEQ_MODEL`, `(not (and (= a b)
+d))`, as the SAT solver gets it, `lemF`: `(not (and E d))`, with `E` the
+equality rewritten in the order `o` (and oriented). Its clause is the negation
+of `E` and `d`, which are refuted as in a conflict (`SatProof.Just.theory`). -/
+def distinctModelCert (lemF : Node) (a b d : Node) (o : NodeOrder) : Option (Array Node × EqProof) := do
+  let .app (.kind .NOT) #[.app (.kind .AND) A] := lemF | none
+  if A.size != 2 then none
+  let iD ← A.findIdx? (· == d)
+  let iE := 1 - iD
+  let eq := Node.eqNode a b
+  -- `(a, b)` from `E`: as it is, flipped, or by its rewrite
+  let candidates : List EqProof :=
+    [.assume iE, .symm (.assume iE),
+     .fromTrue (.trans (.rw eq) (.eqTrue (.assume iE))),
+     .fromTrue (.trans (.rwAt o eq) (.eqTrue (.assume iE)))]
+  let e ← candidates.find? fun p => EqProof.check A p == some (a, b)
+  let p ← (distinctRefutation d ⟨iD, []⟩ (.assume iD) a b e).toOption
+  some (A, p)
+
+/-- A proof of `(lem, true)` for the lemma `UF_NOT_DISTINCT_ELIM`, `lem = (=> B
+d)` with `B` the `distinct` `d` blasted: congruence with `(d, B)`
+(`distinctElim`) gives `(=> B B)`, which `scope` proves. -/
+def notDistinctElimProof (lem : Node) : Option EqProof := do
+  let .app (.kind .IMPLIES) #[B, d] := lem | none
+  let r ← distinctElim d
+  if r.1 != B then none
+  let q ← LemmaProof.implies B B (.assume 0)
+  some (.trans (.congAt lem #[none, some (EqProof.ofRw r)]) q)
+
 /-- A certificate of a conflict of the theory of strings, from the asserted
 literals `lits` (its assumptions): its premises from the engine, and the CPC
 proof of its inference `id` (`Telos/Solver/Theory/Strings/InferProofCons.lean`). -/

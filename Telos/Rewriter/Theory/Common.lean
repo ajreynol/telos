@@ -143,6 +143,15 @@ def distinctElim (n : Node) : Option (Rw n) :=
     else none
   | _ => none
 
+/-- `(distinct x₁ … xₙ)` to `false`, for `xᵢ` and `xⱼ` the same node (`i < j`),
+by `distinct-false`, semantically (`SemProc.distinctDup`): the side condition is
+decided from the two positions, without the checker, whose is quadratic in the
+children. -/
+def distinctDup (n : Node) (i j : Nat) : Option (Rw n) :=
+  if h : DistinctDupOk i j n Node.mkFalse then
+    some ⟨Node.mkFalse, .semantic (.distinctDup i j) h (.refl _)⟩
+  else none
+
 /-- The length of a concatenation, by `str-len-concat-rec`: statically, for strings. -/
 def byLenConcat (n : Node) : Option (Rw n) :=
   match n with
