@@ -241,38 +241,9 @@ partial def regExpIncludesC (r₁ r₂ : Node) : StateM (Std.HashMap (Key × Key
 
 def regExpIncludes (r₁ r₂ : Node) : Bool := ((regExpIncludesC r₁ r₂).run {}).1
 
-/-- The component skolem `i` of the unfolding of `(str.in_re s r)`. -/
-def unfoldComponent (s r : Node) (i : Nat) : Node :=
-  .skolem .RE_UNFOLD_POS_COMPONENT #[s, r, .const (.integer i)]
-
-/-- `RegExpOpr::reduceRegExpPos`: the conclusion of the positive unfolding of
-`mem`, `(str.in_re s r)`, for `r` a concatenation or a star; else none. -/
-partial def reduceRegExpPos (mem : Node) : Option Node :=
-  match mem with
-  | .app (.kind .STRING_IN_REGEXP) #[s, r] =>
-    match r with
-    | .app (.kind .REGEXP_CONCAT) cs => Id.run do
-      let mut sks : Array Node := #[]
-      let mut nvec : Array Node := #[]
-      for h : i in [0:cs.size] do
-        match cs[i] with
-        | .app (.kind .STRING_TO_REGEXP) #[b] => sks := sks.push b
-        | c =>
-          let sk := unfoldComponent s r i
-          sks := sks.push sk
-          nvec := nvec.push (mk .STRING_IN_REGEXP #[sk, c])
-      let lem := Node.eqNode s (mk .STRING_CONCAT sks)
-      let all := #[lem] ++ nvec
-      return some (if all.size == 1 then all[0]! else mk .AND all)
-    | .app (.kind .REGEXP_STAR) #[b] => do
-      let emp := word []
-      let se := Node.eqNode s emp
-      let sinr := mk .STRING_IN_REGEXP #[s, b]
-      let rd := mk .REGEXP_DIFF #[b, mk .STRING_TO_REGEXP #[emp]]
-      let reExpand := mk .REGEXP_CONCAT #[rd, r, rd]
-      let sinRExp ← reduceRegExpPos (mk .STRING_IN_REGEXP #[s, reExpand])
-      return mk .OR #[se, sinr, sinRExp]
-    | _ => none
+/-- `RegExpOpr::reduceRegExpPos`, shared with the static certificate. -/
+def reduceRegExpPos : Node → Option Node
+  | .app (.kind .STRING_IN_REGEXP) #[s, r] => ReUnfold.pos? s r
   | _ => none
 
 end Telos.Solver.Strings

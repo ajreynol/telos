@@ -1,4 +1,5 @@
 import TelosProofs.Core.Template
+import TelosProofs.Core.Theory.Booleans.AciNorm
 import TelosProofs.Core.Theory.Quantifiers.FreeVars
 import Telos.Core.Step.Static
 
@@ -124,6 +125,19 @@ theorem toEo_spine3 {k : Kind} {op : UserOp} (hk : k.eoShape = .spine (Term.UOp 
 theorem eq_toEo (a b : Node) :
     (eqNode a b).toEo = Term.Apply (Term.Apply (Term.UOp UserOp.eq) a.toEo) b.toEo :=
   toEo_spine2 rfl _ _
+
+theorem or2_toEo (a b : Node) : (mkNode .OR #[a, b]).toEo =
+    .Apply (.Apply (.UOp .or) a.toEo) (.Apply (.Apply (.UOp .or) b.toEo) (.Boolean false)) :=
+  AciProof.toEo_chain_const rfl (by simp)
+
+theorem or3_toEo (a b c : Node) : (mkNode .OR #[a, b, c]).toEo =
+    .Apply (.Apply (.UOp .or) a.toEo) (.Apply (.Apply (.UOp .or) b.toEo)
+      (.Apply (.Apply (.UOp .or) c.toEo) (.Boolean false))) :=
+  AciProof.toEo_chain_const rfl (by simp)
+
+theorem and2_toEo (a b : Node) : (andNode a b).toEo =
+    .Apply (.Apply (.UOp .and) a.toEo) (.Apply (.Apply (.UOp .and) b.toEo) (.Boolean true)) :=
+  AciProof.toEo_chain_const rfl (by simp)
 
 theorem not_toEo (a : Node) : (notNode a).toEo = Term.Apply (Term.UOp UserOp.not) a.toEo :=
   toEo_spine1 rfl _

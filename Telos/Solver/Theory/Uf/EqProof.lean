@@ -126,12 +126,11 @@ def ofStatic (p : StaticProc) (n m : Node) (h : p.Ok n m) : EqProof :=
 /-- `(= n m)` by the certified rewrite `r` of `n`. -/
 def ofRw {n : Node} (r : Rw n) : EqProof := .cert n r.1 r.2
 
-/-- `(= (@purify t) t)`: the static `purify` step (`StaticProc.purify`), reversed,
-when `t` is well typed; else `skolem_intro` by Logos's checker. -/
+/-- `(= (@purify t) t)` by the reversed static purification step. The
+skolem has the same type as `t`, so an ill-typed term cannot be certified. -/
 def purify (t : Node) : EqProof :=
-  let k := Node.mkPurifySkolem t
-  if h : t.smtTypeF ≠ .None then .symm (ofStatic .purify t k ⟨rfl, h⟩)
-  else valid (Node.eqNode k t) [.step .skolem_intro (.cons k.toEo .nil) .nil]
+  .symm (.staticT .purify t (Node.mkPurifySkolem t) (Thunk.mk fun _ =>
+    ⟨decide (t.smtTypeF ≠ .None), fun h => ⟨rfl, of_decide_eq_true h⟩⟩))
 
 end EqProof
 

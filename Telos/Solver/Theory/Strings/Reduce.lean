@@ -16,7 +16,7 @@ lemma sent; and without rewriting, as CPC's `string_reduction` and
 namespace Telos.Solver.Strings
 
 /-- `SkolemCache::mkIndexVar`, `mkLengthVar`. -/
-def indexVar : Node := .boundVar "@var.str_index" .integer
+def indexVar : Node := ReUnfold.indexVar
 def lengthVar : Node := .boundVar "@var.str_length" .integer
 
 /-- What a reduction needs to make a skolem: the rewrite of a term (the
@@ -283,51 +283,8 @@ def reduceExtf (t : Node) : m (Option Node) := do
       (ite (Node.mkNode .STRING_IN_REGEXP #[emptyWord, r]) (Node.eqNode k n) (Reduce.and #[first, mtch]))) k
   | _ => return none
 
-/-- `RegExpEntail::getFixedLengthForRegexp`. -/
-partial def fixedReLength (r : Node) : Option Nat :=
-  match r with
-  | .app (.kind .STRING_TO_REGEXP) #[.const (.string w)] => some w.length
-  | .app (.kind .REGEXP_ALLCHAR) _ | .app (.kind .REGEXP_RANGE) _ => some 1
-  | .app (.kind .REGEXP_UNION) cs | .app (.kind .REGEXP_INTER) cs => do
-    let ls ← cs.mapM fixedReLength
-    let l ← ls[0]?
-    if ls.all (· == l) then some l else none
-  | .app (.kind .REGEXP_CONCAT) cs => do
-    let ls ← cs.mapM fixedReLength
-    return ls.foldl (· + ·) 0
-  | _ => none
-
-/-- `RegExpOpr::simplify` of a negative membership: the conclusion of its
-unfolding, quantifier-free if an end of the concatenation has a fixed length,
-then with whether that is the last (`none` if quantified). -/
-def reduceRegExpNeg (s r : Node) : Option (Node × Option Bool) :=
-  let zero := intConst 0
-  let notIn (x r : Node) : Node := Node.notNode (Node.mkNode .STRING_IN_REGEXP #[x, r])
-  let pre (n : Node) : Node := substr s zero n
-  let suf (n : Node) : Node := substr s n (sub (mkLen s) n)
-  let cat (rs : Array Node) : Node := if rs.size == 1 then rs[0]! else Node.mkNode .REGEXP_CONCAT rs
-  let i := indexVar
-  match r with
-  | .app (.kind .REGEXP_CONCAT) rs =>
-    let front := rs[0]!
-    let rest := cat (rs.extract 1 rs.size)
-    match fixedReLength front with
-    | some n =>
-      some (Node.mkNode .OR #[notIn (pre (intConst n)) front, notIn (suf (intConst n)) rest], some false)
-    | none =>
-      match fixedReLength rs.back! with
-      | some n =>
-        let n := intConst n
-        some (Node.mkNode .OR #[notIn (substr s (sub (mkLen s) n) n) rs.back!,
-          notIn (pre (sub (mkLen s) n)) (cat rs.pop)], some true)
-      | none =>
-        some (Node.mkBoundedForall #[i] (Node.mkNode .OR #[Node.mkNode .LT #[i, zero],
-          Node.mkNode .LT #[mkLen s, i], notIn (pre i) front, notIn (suf i) rest]), none)
-  | .app (.kind .REGEXP_STAR) #[b] =>
-    some (Reduce.and #[Node.notNode (Node.eqNode s emptyWord),
-      Node.mkBoundedForall #[i] (Node.mkNode .OR #[Node.mkNode .LEQ #[i, zero], Node.mkNode .LT #[mkLen s, i],
-        notIn (pre i) b, notIn (suf i) r])], none)
-  | _ => none
+/-- `RegExpOpr::reduceRegExpNeg`, shared with the static certificate. -/
+def reduceRegExpNeg (s r : Node) : Option (Node × Option Bool) := ReUnfold.neg? s r
 
 /-- `(= x (str.++ pre y post))` for `(str.contains x y)`
 (`utils::eagerReduce`). -/

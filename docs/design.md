@@ -580,11 +580,11 @@ the parser, which reads Logos's S-expressions straight into nodes and builds no
 terms. A step is to be justified on nodes, by a procedure proven once, with its
 CPC proof built only when a proof is printed. `scripts/logos-runtime.py`
 counts the declarations of the compiled code that use Logos's term types
-(`Eo.*`): on 2026-12-14, 511 in 87 files translate, read back or work on terms,
+(`Eo.*`): on 2026-12-14, 507 in 86 files translate, read back or work on terms,
 outside the term machinery itself:
 - rewriter and preprocessing steps: 276 declarations in 55 files;
 - typing and term helpers: 93 in 11;
-- solver certificates: 57 in 13;
+- solver certificates: 53 in 12;
 - reading terms back into nodes: 41 in 1;
 - proof printing that the certificates use: 38 in 4;
 - model building: 6 in 3.
@@ -603,11 +603,18 @@ end uses terms only to check and print proofs, when asked. The order of work:
   facts are static steps on nodes (`StaticProc.arraysRow`, `arraysExt`,
   `arraysRow1`, `Telos/Core/Theory/Arrays/Lemmas.lean`); a lemma proved under
   its premise stands for `assume-push`, the rule, `scope`
-  (`StaticProc.scopedCmds`, proven once: `provesEq_scoped`). So is string
-  extensionality (`StaticProc.stringExt`); the quantifiers' congruence of
-  disequal terms (`QUANTIFIERS_TDB_DEQ_CONG`) is `EqProof.implies` over
-  `congAt`. Left: instantiation and skolemization, and the regular expressions'
-  unfoldings;
+  (`StaticProc.scopedCmds`, proven once by `provesEq_scoped`). String
+  extensionality and the regular expression unfolding lemmas use the same
+  scheme. The solver and its certificates share the unfolding on nodes in
+  [ReUnfold.lean](../Telos/Core/Theory/Strings/ReUnfold.lean), including
+  fixed prefixes and suffixes. Prefix conflicts still use the CPC proof
+  buffer. Quantifier congruence (`QUANTIFIERS_TDB_DEQ_CONG`) uses
+  `EqProof.implies` over `congAt`. Instantiation and skolemization still use
+  `underAssumption`.
+- Boolean case splits in theory combination, strings and nonlinear arithmetic
+  use `StaticProc.split`. The string length split and character-code injectivity
+  are also static. Nonlinear factoring uses `EqProof.purify`, which checks the
+  type on nodes.
 - then the rewriter's and the preprocessor's steps that run the checker.
 
 `scripts/logos-runtime.py` also counts the places in the compiled code that call

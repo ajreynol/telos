@@ -78,8 +78,8 @@ partial def emitEq (A : Array Node) (pos : Array Nat) : EqProof → EmitM Nat
     match rule with
     | none => return p
     | some r => push ⟨r, [], [p], .step⟩
-  -- `(= (@purify t) t)`, the reversed static `purify` step: `skolem_intro`
-  | .symm (.staticT .purify _ m _) => Proof.emitCmds (.cons (.step .skolem_intro (.cons m.toEo .nil) .nil) .nil)
+  -- Static lemmas and purification end in `symm`, which this reversal cancels.
+  | .symm (.staticT p n m _) => Proof.emitCmds (p.cmds n m) (reverse := true)
   | .symm p => do let q ← emitEq A pos p; push ⟨.symm, [], [q], .step⟩
   | .trans p q => do
     let a ← emitEq A pos p

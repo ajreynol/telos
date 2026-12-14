@@ -1,0 +1,81 @@
+import Telos.Solver.Theory.Strings.LemmaProof
+import Telos.Solver.Theory.Arith.Nl.LemmaProof
+
+/-! Solver lemmas must use the static step. Replay its commands separately
+to check the CPC that a printed proof will use. -/
+
+namespace TelosTests.StaticLemmas
+
+open Telos Node Solver
+
+private def staticProof (lem : Node) (p : EqProof) : Bool :=
+  match p with
+  | .symm (.staticT proc n m _) =>
+    EqProof.check #[] p == some (lem, mkTrue) && decide (ProvesEq (proc.cmds n m) n m)
+  | _ => false
+
+private def check (id : String) (lem : Node) : Bool :=
+  match Strings.LemmaProof.proveBase id lem with
+  | some (.proof p) => staticProof lem p
+  | _ => false
+
+private def s : Node := .var "s" .string
+private def t : Node := .var "t" .string
+private def lit : Node := mkNode .STRING_TO_REGEXP #[.const (.string [97, 98])]
+private def anyChar := ReSigma.allchar
+private def many := ReSigma.star anyChar
+private def cat (rs : Array Node) := mkNode .REGEXP_CONCAT rs
+
+private def positive (r : Node) : Bool :=
+  match Strings.reduceRegExpPos (ReSigma.membership s r) with
+  | some c => check "STRINGS_RE_UNFOLD_POS" (ReUnfold.lemma true s r c)
+  | none => false
+
+private def negative (r : Node) (fixed : Option Bool) : Bool :=
+  match Strings.reduceRegExpNeg s r with
+  | some (c, f) => f == fixed && check "STRINGS_RE_UNFOLD_NEG" (ReUnfold.lemma false s r c)
+  | none => false
+
+-- Literal-only concatenations omit the conjunction. Mixed concatenations
+-- number the skolems by position in the original regular expression.
+#guard positive (cat #[lit, lit])
+#guard positive (cat #[lit, anyChar, lit, many])
+#guard positive many
+#guard negative many none
+#guard negative (cat #[many, many]) none
+#guard negative (cat #[lit, many]) (some false)
+#guard negative (cat #[many, lit]) (some true)
+#guard negative (cat #[many, lit, anyChar, lit]) (some true)
+#guard negative (cat #[mkNode .REGEXP_UNION #[lit, lit], anyChar]) (some false)
+
+-- No certificate for the wrong conclusion or an open premise.
+#guard (Strings.LemmaProof.proveBase "STRINGS_RE_UNFOLD_POS" (ReUnfold.lemma true s many mkFalse)).isNone
+#guard
+  let u := mkBoundVar "u" .string
+  (ReUnfold.pos? u many).any fun c =>
+    (Strings.LemmaProof.proveBase "STRINGS_RE_UNFOLD_POS" (ReUnfold.lemma true u many c)).isNone
+
+#guard check "STRINGS_CODE_INJ" (StringsLemma.codeInj s t)
+#guard check "STRINGS_REGISTER_TERM_ATOMIC" (StringsLemma.lengthPos s (.const (.string [])))
+#guard check "STRINGS_REGISTER_TERM_ATOMIC"
+  (StringsLemma.lengthPos (.var "xs" (.sequence .integer)) (.const (.emptySeq .integer)))
+#guard (Strings.LemmaProof.proveBase "STRINGS_REGISTER_TERM_ATOMIC"
+  (StringsLemma.lengthPos s (.const (.string [97])))).isNone
+#guard check "STRINGS_LEN_SPLIT" (orNode (eqNode s t) (notNode (eqNode s t)))
+#guard (LemmaProof.split s).isNone
+#guard
+  let x := eqNode s t
+  let lem := orNode (notNode x) x
+  (LemmaProof.byNormalForm lem).any fun p => EqProof.check #[] p == some (lem, mkTrue)
+
+-- Nonlinear factoring must prove the definition of the actual skolem.
+private def sum := mkNode .ADD #[.var "x" .integer, .var "y" .integer]
+private def factorDef (k : Node) :=
+  Solver.Arith.Nl.LemmaProof.prove (fun _ => none) ⟨"ARITH_NL_FACTOR", eqNode k sum, .factorDef⟩
+
+#guard factorDef (mkPurifySkolem sum) matches some (.eqTrue (.symm (.staticT .purify ..)))
+#guard (factorDef (mkPurifySkolem (.const (.integer 0)))).isNone
+#guard EqProof.check #[] (.purify s) == some (mkPurifySkolem s, s)
+#guard (EqProof.check #[] (.purify (mkNode .NOT #[s]))).isNone
+
+end TelosTests.StaticLemmas

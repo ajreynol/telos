@@ -28,11 +28,6 @@ theorem diff_toEo (s t : Node) :
       Term.Apply (Term.Apply (Term.UOp UserOp._at_strings_deq_diff) s.toEo) t.toEo := by
   rw [StringsExt.diff, skolem_toEo]; rfl
 
-theorem or2_toEo (a b : Node) : (mkNode .OR #[a, b]).toEo =
-    .Apply (.Apply (.UOp .or) a.toEo) (.Apply (.Apply (.UOp .or) b.toEo) (.Boolean false)) := by
-  rw [mkNode, Node.toEo_app]
-  simp [Op.eoShape, Kind.eoShape, AppShape.toEo, Nil.eval, eoRightAssocNil, eoApp2]
-
 theorem and3_toEo (a b c : Node) : (mkNode .AND #[a, b, c]).toEo =
     .Apply (.Apply (.UOp .and) a.toEo)
       (.Apply (.Apply (.UOp .and) b.toEo) (.Apply (.Apply (.UOp .and) c.toEo) (.Boolean true))) := by

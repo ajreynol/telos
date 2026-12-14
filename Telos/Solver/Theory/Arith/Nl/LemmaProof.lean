@@ -312,11 +312,10 @@ def proveRaw (cmpLit? : Node → Option (Kind × Node × Node)) (l : Lemma) : Op
     let r := if pos then CRule.arith_mult_pos else .arith_mult_neg
     let p : EqProof := .valid tmp [stepArgs r [mult, simple]]
     if lem == tmp then some p else some (.trans (← LemmaProof.sameForm lem tmp) p)
-  | .split eq, lem => some (.valid lem [LemmaProof.argStep .split eq])
-  | .factorDef, lem@(.app (.kind .EQUAL) #[k, _]) =>
-    some (.eqTrue (.valid lem [LemmaProof.argStep .skolem_intro k]))
+  | .split eq, _ => LemmaProof.split eq
+  | .factorDef, .app (.kind .EQUAL) #[_, sum] => some (.eqTrue (.purify sum))
   | .factor _ k sum, lem =>
-    let pk : EqProof := .valid (Node.eqNode k sum) [LemmaProof.argStep .skolem_intro k]
+    let pk := EqProof.purify sum
     let (p, lem') ← substProof (fun t => if t == k then (some pk, some sum) else (none, none)) lem
     some (.trans p (← LemmaProof.byNormalForm lem'))
   | .flatten, .app (.kind .IMPLIES) #[h, .app (.kind .EQUAL) #[a, b]] => bySubst h a b

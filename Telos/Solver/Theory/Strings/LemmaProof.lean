@@ -11,17 +11,20 @@ theory rewrote its parts:
   and `ceq` that of `(= (str.len k) l)`, `k` the purification skolem of `t` and
   `l` the rewrite of the length of `t`: `skolem_intro`, congruence for the
   length, and the rewriter (cvc5's `MACRO_SR_PRED_INTRO`);
-- `STRINGS_REGISTER_TERM_ATOMIC`, the split of the length of a term:
-  `string_length_pos`. The lemmas of the skolems of length at least one, or one,
+- `STRINGS_REGISTER_TERM_ATOMIC`, the split of the length of a term,
+  and `STRINGS_CODE_INJ`, injectivity for valid character codes, are static
+  steps (`StringsLemma`). The lemmas of the skolems of length at least one, or one,
   are not proven (as in cvc5, whose lemma has no proof generator);
 - the splits on a literal (`STRINGS_LEN_SPLIT`, `STRINGS_LEN_SPLIT_EMP`,
   `STRINGS_DEQ_LENGTH_SP` and the other splits of disequalities),
-  `(or l (not l))`: the rewriter;
+  `(or l (not l))`: a static split or the rewriter;
 - the reductions of the extended functions (`STRINGS_REDUCTION`):
   `string_reduction`, whose skolems are of terms not rewritten;
 - extensionality (`STRINGS_DEQ_EXTENSIONALITY`): a static step on the nodes
   (`StaticProc.stringExt`, `Telos/Core/Theory/Strings/Ext.lean`), whose CPC is
   `string_ext` under the disequality;
+- regular expression unfoldings (`STRINGS_RE_UNFOLD_POS`, `STRINGS_RE_UNFOLD_NEG`):
+  static steps with the same conclusions as the solver (`ReUnfold`);
 - a core inference sent as a lemma, `(=> h conc)`: its CPC proof
   (`Telos/Solver/Theory/Strings/InferProofCons.lean`).
 
@@ -30,11 +33,7 @@ for their CPC steps); a lemma without one is not certified, and a refutation
 that needs it leaves the answer `unknown`.
 -/
 
-open Eo
-
 namespace Telos.Solver.Strings.LemmaProof
-
-open Proof
 
 /-- `(k, t)` for the purification skolem `k` of `t`. -/
 def purify? (k : Node) : Option (Node × EqProof) :=
@@ -71,16 +70,6 @@ def skolemOfEq? (e : Node) : Option Node :=
     | _, .skolem .PURIFY _ => some b
     | _, _ => none
   | _ => none
-
-/-- The CPC proof of `(=> h F)` by one rule from the assumption `h`. -/
-def underAssumption (h F : Node) (r : CRule) (args : List PArg) : Option EqProof :=
-  let act : EmitM Unit := do
-    let p ← push ⟨.refl, [.node h], [], .assume⟩
-    let c ← push ⟨r, args, [p], .step⟩
-    let _ ← push ⟨.scope, [], [c], .pop⟩
-  match act.run {} with
-  | .ok ((), st) => some (.valid (Node.mkNode .IMPLIES #[h, F]) (toCmds st.steps))
-  | .error _ => none
 
 /-- The term of an eager reduction lemma (`utils::eagerReduce`). -/
 def eagerTerm? (lem : Node) : Option Node :=
@@ -140,17 +129,28 @@ def proveBase (id : String) (lem : Node) (o : NodeOrder := {}) : Option Need := 
         checkedN lem (.symm (.ofStatic (.stringExt str s t) Node.mkTrue lem ⟨rfl, hL, hok⟩))
       else none
     else none
-  | "STRINGS_RE_UNFOLD_POS", .app (.kind .IMPLIES) #[h, c] =>
-    checkedN lem (← underAssumption h c .re_unfold_pos [])
+  | "STRINGS_RE_UNFOLD_POS", .app (.kind .IMPLIES) #[.app (.kind .STRING_IN_REGEXP) #[s, r], _] =>
+    match hc : ReUnfold.pos? s r with
+    | some c =>
+      if hok : ReUnfold.ok true s r c = true then
+        checkedN lem (.symm (.ofStatic (.reUnfoldPos s r c) Node.mkTrue (ReUnfold.lemma true s r c)
+          ⟨rfl, rfl, hc, hok⟩))
+      else none
+    | none => none
   | "STRINGS_RE_UNFOLD_NEG", .app (.kind .IMPLIES)
-      #[h@(.app (.kind .NOT) #[.app (.kind .STRING_IN_REGEXP) #[s, r]]), c] =>
-    let (_, fixed) ← Strings.reduceRegExpNeg s r
-    checkedN lem (← match fixed with
-      | some rev => underAssumption h c .re_unfold_neg_concat_fixed [.node (Node.mkBool rev)]
-      | none => underAssumption h c .re_unfold_neg [])
+      #[.app (.kind .NOT) #[.app (.kind .STRING_IN_REGEXP) #[s, r]], _] =>
+    match hc : ReUnfold.neg? s r with
+    | some (c, fixed) =>
+      if hok : ReUnfold.ok false s r c = true then
+        checkedN lem (.symm (.ofStatic (.reUnfoldNeg s r c fixed) Node.mkTrue (ReUnfold.lemma false s r c)
+          ⟨rfl, rfl, hc, hok⟩))
+      else none
+    | none => none
   | "STRINGS_CODE_INJ", .app (.kind .OR) #[.app (.kind .EQUAL) #[.app (.kind .STRING_TO_CODE) #[t], _], _,
       .app (.kind .EQUAL) #[_, s']] =>
-    checkedN lem (.valid lem [.step .string_code_inj (.cons t.toEo (.cons s'.toEo .nil)) .nil])
+    if h : lem = StringsLemma.codeInj t s' ∧ t.smtTypeF ≠ .None ∧ s'.smtTypeF ≠ .None ∧ lem.smtTypeF = .Bool then
+      checkedN lem (.symm (.ofStatic (.stringCodeInj t s') Node.mkTrue lem ⟨rfl, h⟩))
+    else none
   -- a reduction (`STRING_REDUCTION`), its skolems those of CPC's, rewritten
   | "STRINGS_REDUCTION", .app (.kind .AND) cs =>
     let .app (.kind .EQUAL) #[t, _] ← cs.back? | none
@@ -177,15 +177,17 @@ def proveBase (id : String) (lem : Node) (o : NodeOrder := {}) : Option Need := 
         q := .trans q s
       viaRw o (Node.eqNode lk cur) ceq (.eqTrue q)
     checkedN lem (← andIntro lem #[p1, p2])
-  | "STRINGS_REGISTER_TERM_ATOMIC", .app (.kind .OR) #[.app (.kind .AND) #[_, .app (.kind .EQUAL) #[n, _]], _] =>
-    checkedN lem (.valid lem [LemmaProof.argStep .string_length_pos n])
+  | "STRINGS_REGISTER_TERM_ATOMIC", .app (.kind .OR) #[.app (.kind .AND) #[_, .app (.kind .EQUAL) #[n, e]], _] =>
+    if h : lem = StringsLemma.lengthPos n e ∧ StringsLemma.emptyOk n e = true ∧ lem.smtTypeF = .Bool then
+      checkedN lem (.symm (.ofStatic (.stringLengthPos n e) Node.mkTrue lem ⟨rfl, h⟩))
+    else none
   -- a split on a literal, `(or l (not l))`: `split` (or the rewriter)
   | "STRINGS_LEN_SPLIT", _ | "STRINGS_LEN_SPLIT_EMP", _ | "STRINGS_DEQ_LENGTH_SP", _
   | "STRINGS_DEQ_LENS_EQ", _ | "STRINGS_DEQ_STRINGS_EQ", _ | "STRINGS_DEQ_DISL_EMP_SPLIT", _
   | "STRINGS_DEQ_DISL_FIRST_CHAR_EQ_SPLIT", _ =>
     match lem with
     | .app (.kind .OR) #[l, .app (.kind .NOT) #[l']] =>
-      if l == l' then checkedN lem (.valid lem [LemmaProof.argStep .split l])
+      if l == l' then checkedN lem (← LemmaProof.split l)
       else if Telos.rewrite lem == Node.mkTrue then checkedN lem (.rw lem) else none
     | _ => if Telos.rewrite lem == Node.mkTrue then checkedN lem (.rw lem) else none
   -- a core inference, `(=> h conc)`

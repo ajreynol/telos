@@ -16,6 +16,8 @@ import TelosProofs.Core.Theory.Arith.ArithRed
 import TelosProofs.Core.Theory.Bv.BvConvert
 import TelosProofs.Core.Theory.Arrays.Lemmas
 import TelosProofs.Core.Theory.Strings.Ext
+import TelosProofs.Core.Theory.Strings.ReUnfoldPos
+import TelosProofs.Core.Theory.Strings.Lemmas
 
 /-!
 # Statically justified steps are CPC steps
@@ -471,6 +473,22 @@ private theorem arithEqElim_provesEq [LogosFacts] {int : Bool} {a b n m : Node}
     exact cmdTranslationOk_of_args ⟨by change a.smtType ≠ _; exact ha,
       by change b.smtType ≠ _; exact hb, trivial⟩
 
+open Eo Node Template ScopedLemma in
+theorem split_provesEq [LogosFacts] {x n m : Node} (h : (StaticProc.split x).Ok n m) :
+    ProvesEq ((StaticProc.split x).cmds n m) n m := by
+  obtain ⟨rfl, rfl, hx⟩ := h
+  have hs : x.toEo ≠ .Stuck := neStuck (by rw [hx]; simp)
+  rw [smtTypeF_eq] at hx
+  have ht : (orNode x (notNode x)).smtType = .Bool := by
+    show termTy _ = _
+    rw [orNode, or2_toEo, not_toEo, termTy_or, termTy_or, termTy_not, termTy_boolean, termTy_toEo, hx]
+    rfl
+  refine provesEq_lemma (cmdTranslationOk_of_args ⟨?_, trivial⟩) ?_ ht
+  · change x.smtType ≠ .None
+    rw [hx]; simp
+  · show __eo_prog_split _ = _
+    rw [__eo_prog_split.eq_2 _ hs, orNode, or2_toEo, not_toEo]
+
 variable [LogosFacts] in
 theorem StaticProc.provesEq : ∀ (p : StaticProc) (n m : Node), p.Ok n m → ProvesEq (p.cmds n m) n m
   | .arithNorm _, n, _, ⟨rfl, h⟩ => arithNorm_provesEq h
@@ -505,5 +523,10 @@ theorem StaticProc.provesEq : ∀ (p : StaticProc) (n m : Node), p.Ok n m → Pr
   | .arraysExt _ _, _, _, h => arraysExt_provesEq h
   | .arraysRow1 _ _ _, _, _, h => arraysRow1_provesEq h
   | .stringExt _ _ _, _, _, h => stringExt_provesEq h
+  | .stringLengthPos _ _, _, _, h => StringsLemma.lengthPos_provesEq h
+  | .stringCodeInj _ _, _, _, h => StringsLemma.codeInj_provesEq h
+  | .reUnfoldPos _ _ _, _, _, h => ReUnfold.pos_provesEq h
+  | .reUnfoldNeg _ _ _ _, _, _, h => ReUnfold.neg_provesEq h
+  | .split _, _, _, h => split_provesEq h
 
 end Telos
