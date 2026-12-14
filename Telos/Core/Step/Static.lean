@@ -15,6 +15,7 @@ import Telos.Core.Native.EvalConst
 import Telos.Core.Theory.Arith.ArithRed
 import Telos.Core.Theory.Bv.BvConvert
 import Telos.Core.Theory.Arrays.Lemmas
+import Telos.Core.Theory.Strings.Ext
 
 /-!
 # Statically justified steps
@@ -119,6 +120,9 @@ inductive StaticProc where
   | arraysExt (a b : Node)
   /-- `true` to `(= (select (store a i e) i) e)`, by `arrays_read_over_write_1`. -/
   | arraysRow1 (a i e : Node)
+  /-- `true` to the lemma `StringsExt.lemma str s t`, by `string_ext` under its
+  premise `(not (= s t))`. -/
+  | stringExt (str : Bool) (s t : Node)
 
 def StaticProc.bvXor (a b : Node) : Node := Node.mkNode .BITVECTOR_XOR #[a, b]
 
@@ -279,6 +283,7 @@ def StaticProc.Ok : StaticProc → Node → Node → Prop
     n = Node.mkTrue ∧ m = ArraysLemma.row contra a i e j ∧ ArraysLemma.rowOk contra a i e j = true
   | .arraysExt a b, n, m => n = Node.mkTrue ∧ m = ArraysLemma.ext a b ∧ ArraysLemma.extOk a b = true
   | .arraysRow1 a i e, n, m => n = Node.mkTrue ∧ m = ArraysLemma.row1 a i e ∧ ArraysLemma.row1Ok a i e = true
+  | .stringExt str s t, n, m => n = Node.mkTrue ∧ m = StringsExt.lemma str s t ∧ StringsExt.ok str s t = true
 
 /-- The CPC commands a step from `n` to `m` stands for. -/
 def StaticProc.cmds : StaticProc → Node → Node → CCmdList
@@ -326,5 +331,6 @@ def StaticProc.cmds : StaticProc → Node → Node → CCmdList
   | .arraysRow1 a i e, _, _ =>
     StaticProc.lemmaCmds (.step .arrays_read_over_write_1
       (.cons (ArraysLemma.select (ArraysLemma.store a i e) i).toEo .nil) .nil)
+  | .stringExt _ s t, _, _ => StaticProc.scopedCmds (StringsExt.hyp s t) .string_ext .nil
 
 end Telos

@@ -18,7 +18,7 @@ are valid. `prove l` gives an `EqProof` of `(l.lem, true)` from no assumptions:
   (`QUANTIFIERS_GT_PURIFY`): `skolem_intro`;
 - the congruence of two terms the equality engine has disequal
   (`QUANTIFIERS_TDB_DEQ_CONG`): under the equalities of their arguments,
-  `cong`, then `scope`;
+  congruence on nodes (`EqProof.implies`, `EqProof.congAt`);
 - an alpha-equivalence `(= q' q)` (`QUANTIFIERS_REDUCE_ALPHA_EQ`): `refl` when
   the two have the same CPC term (they differ in their annotations), else
   `alpha_equiv` of each to its canonical variables, then the order of the
@@ -211,31 +211,25 @@ def prove (l : Quantifiers.Lemma) : Option EqProof := do
     none
   -- two congruent terms the equality engine has disequal
   -- (`QUANTIFIERS_TDB_DEQ_CONG`), `(=> ante (= t₁ t₂))` with `ante` the
-  -- equalities of their arguments that differ: under `ante`, `cong`
+  -- equalities of their arguments that differ: under `ante`, congruence
+  -- (`EqProof.implies`, the deduction step on nodes)
   if l.id == "QUANTIFIERS_TDB_DEQ_CONG" then
-    let .app (.kind .IMPLIES) #[ante, .app (.kind .EQUAL) #[a0, b0]] := l.lem | none
+    let .app (.kind .IMPLIES) #[ante, conc@(.app (.kind .EQUAL) #[a0, b0])] := l.lem | none
     let .app op as := a0 | none
     let .app op' bs := b0 | none
     if op != op' || as.size != bs.size then none
     let ndiff := ((as.zip bs).filter fun (a, b) => a != b).size
-    let act : EmitM Unit := do
-      let h ← push ⟨.refl, [.node ante], [], .assume⟩
-      let mut eqs : List Nat := []
-      let mut j := 0
-      for (a, b) in as.zip bs do
-        if a == b then eqs := eqs ++ [← push ⟨.refl, [.node a], [], .step⟩]
-        else if ndiff == 1 then eqs := eqs ++ [h]
-        else
-          eqs := eqs ++ [← push ⟨.and_elim, [.term (Eo.Term.Numeral j)], [h], .step⟩]
-          j := j + 1
-      let c ← congStep a0 op eqs
-      let _ ← push ⟨.scope, [], [c], .pop⟩
-    match act.run {} with
-    | .ok ((), st) =>
-      let p := EqProof.valid l.lem (toCmds st.steps)
-      if EqProof.check #[] p == some (l.lem, Node.mkTrue) then return p
-      none
-    | .error _ => none
+    let mut args : Array (Option EqProof) := #[]
+    let mut j := 0
+    for (a, b) in as.zip bs do
+      if a == b then args := args.push none
+      else if ndiff == 1 then args := args.push (some (.assume 0))
+      else
+        args := args.push (some (.fromTrue (.andElim j (.assume 0))))
+        j := j + 1
+    let p := EqProof.implies ante conc (.congAt a0 args)
+    if EqProof.check #[] p == some (l.lem, Node.mkTrue) then return p
+    none
   -- An alpha-equivalence. With aligned binders, prove the equality of the
   -- bodies directly. This also avoids renaming variables below nested binders.
   if l.id == "QUANTIFIERS_REDUCE_ALPHA_EQ" then

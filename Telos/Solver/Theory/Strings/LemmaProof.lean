@@ -19,6 +19,9 @@ theory rewrote its parts:
   `(or l (not l))`: the rewriter;
 - the reductions of the extended functions (`STRINGS_REDUCTION`):
   `string_reduction`, whose skolems are of terms not rewritten;
+- extensionality (`STRINGS_DEQ_EXTENSIONALITY`): a static step on the nodes
+  (`StaticProc.stringExt`, `Telos/Core/Theory/Strings/Ext.lean`), whose CPC is
+  `string_ext` under the disequality;
 - a core inference sent as a lemma, `(=> h conc)`: its CPC proof
   (`Telos/Solver/Theory/Strings/InferProofCons.lean`).
 
@@ -129,8 +132,14 @@ def proveBase (id : String) (lem : Node) (o : NodeOrder := {}) : Option Need := 
   | "STRINGS_REGISTER_TERM", l@(.app (.kind .AND) #[.app (.kind .OR) _, _]) =>
     let t ← eagerTerm? l
     checkedN lem (.valid lem [LemmaProof.argStep .string_eager_reduction t])
-  | "STRINGS_DEQ_EXTENSIONALITY", .app (.kind .IMPLIES) #[h, c] =>
-    checkedN lem (← underAssumption h c .string_ext [])
+  | "STRINGS_DEQ_EXTENSIONALITY", .app (.kind .IMPLIES) #[.app (.kind .NOT) #[.app (.kind .EQUAL) #[s, t]], _] =>
+    -- a static step on the nodes (`StringsExt`)
+    let str := s.smtTypeF matches .Seq .Char
+    if hL : lem = StringsExt.lemma str s t then
+      if hok : StringsExt.ok str s t = true then
+        checkedN lem (.symm (.ofStatic (.stringExt str s t) Node.mkTrue lem ⟨rfl, hL, hok⟩))
+      else none
+    else none
   | "STRINGS_RE_UNFOLD_POS", .app (.kind .IMPLIES) #[h, c] =>
     checkedN lem (← underAssumption h c .re_unfold_pos [])
   | "STRINGS_RE_UNFOLD_NEG", .app (.kind .IMPLIES)

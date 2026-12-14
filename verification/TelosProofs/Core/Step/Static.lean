@@ -15,6 +15,7 @@ import TelosProofs.Core.Native.EvalConst
 import TelosProofs.Core.Theory.Arith.ArithRed
 import TelosProofs.Core.Theory.Bv.BvConvert
 import TelosProofs.Core.Theory.Arrays.Lemmas
+import TelosProofs.Core.Theory.Strings.Ext
 
 /-!
 # Statically justified steps are CPC steps
@@ -503,5 +504,6 @@ theorem StaticProc.provesEq : ∀ (p : StaticProc) (n m : Node), p.Ok n m → Pr
   | .arraysRow _ _ _ _ _, _, _, h => arraysRow_provesEq h
   | .arraysExt _ _, _, _, h => arraysExt_provesEq h
   | .arraysRow1 _ _ _, _, _, h => arraysRow1_provesEq h
+  | .stringExt _ _ _, _, _, h => stringExt_provesEq h
 
 end Telos

@@ -603,7 +603,11 @@ end uses terms only to check and print proofs, when asked. The order of work:
   facts are static steps on nodes (`StaticProc.arraysRow`, `arraysExt`,
   `arraysRow1`, `Telos/Core/Theory/Arrays/Lemmas.lean`); a lemma proved under
   its premise stands for `assume-push`, the rule, `scope`
-  (`StaticProc.scopedCmds`, proven once: `provesEq_scoped`);
+  (`StaticProc.scopedCmds`, proven once: `provesEq_scoped`). So is string
+  extensionality (`StaticProc.stringExt`); the quantifiers' congruence of
+  disequal terms (`QUANTIFIERS_TDB_DEQ_CONG`) is `EqProof.implies` over
+  `congAt`. Left: instantiation and skolemization, and the regular expressions'
+  unfoldings;
 - then the rewriter's and the preprocessor's steps that run the checker.
 
 `scripts/logos-runtime.py` also counts the places in the compiled code that call
