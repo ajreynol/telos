@@ -519,7 +519,7 @@ def classValues (ee : Uf.EE.EqualityEngine) (arith : Array (Node × Rat) := #[])
   let infField (F : SmtType) : Bool := infiniteType 16 F
   let mut virtual : Std.HashMap Nat (native_String × SmtDatatypeDecl × Nat × List (Sum Nat MVal)) := {}
   for (r, sels) in selTerms.toList do
-    let some T := ee.nodes[r]!.typeHint.map fun T => __eo_to_smt_type T.toEo | continue
+    let some T := ee.nodes[r]!.typeHint.map tyS | continue
     let .Datatype s dd := T | continue
     let conses := consesOf s dd
     let ex := excluded.getD r []
@@ -574,7 +574,7 @@ def classValues (ee : Uf.EE.EqualityEngine) (arith : Array (Node × Rat) := #[])
   let mut usedDefaults : Array MVal := #[]
   for h : i in [0:n] do
     if ee.isInternal[i]! || find i != i then continue
-    let some (.Map I E) := ee.nodes[i].typeHint.map fun T => __eo_to_smt_type T.toEo | continue
+    let some (.Map I E) := ee.nodes[i].typeHint.map tyS | continue
     let key : Key := ⟨ee.arrays.mayRep ee.nodes[i]⟩
     if mayDefault.contains key then continue
     let mut d := defaultValue E
@@ -624,7 +624,7 @@ def classValues (ee : Uf.EE.EqualityEngine) (arith : Array (Node × Rat) := #[])
       | some (s, dd, c, fields) =>
         (fields.mapM fun (x : Sum Nat MVal) => match x with | .inl cls => value fuel fresh cls | .inr v => some v).map (MVal.mkDt s dd c)
       | none =>
-        match ee.nodes[r]!.typeHint.map fun T => __eo_to_smt_type T.toEo with
+        match ee.nodes[r]!.typeHint.map tyS with
         | some (.Datatype ..) => fresh.get? r
         | some .Real | some .Int => arithOf.get? r
         | some (.BitVec _) => bvValues.get? r
@@ -657,7 +657,7 @@ def classValues (ee : Uf.EE.EqualityEngine) (arith : Array (Node × Rat) := #[])
           else classValue ee r
   let reps := (List.range n).filter fun i => !ee.isInternal[i]! && find i == i
   let dtRep (r : Nat) : Option (native_String × SmtDatatypeDecl) :=
-    match ee.nodes[r]!.typeHint.map fun T => __eo_to_smt_type T.toEo with
+    match ee.nodes[r]!.typeHint.map tyS with
     | some (.Datatype s dd) => some (s, dd)
     | _ => none
   -- Atomic sequences of a given length prefer fresh values. With a finite

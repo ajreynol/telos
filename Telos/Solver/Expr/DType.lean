@@ -141,7 +141,9 @@ def getInstCons (n : Node) (T : TypeNode) (i : Nat) : Node :=
 
 /-- `mkSplit`: the disjunction of the testers of `n`. -/
 def mkSplit (n : Node) (T : TypeNode) : Node :=
-  let ts := (Array.range (numConstructors T)).map (mkTester n T)
+  let ts := match T with
+    | .datatype s d => DtTester.splitTesters s d n
+    | _ => (Array.range (numConstructors T)).map (mkTester n T)
   if ts.size == 1 then ts[0]! else .app (.kind .OR) ts
 
 /-- The tester index and argument of a tester application (`isTester`). -/

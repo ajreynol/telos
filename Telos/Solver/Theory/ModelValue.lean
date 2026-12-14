@@ -37,8 +37,11 @@ open Eo Smtm SmtEval
 
 namespace Telos.Solver
 
-/-- The Logos type of a type. -/
-def tyS (T : TypeNode) : SmtType := __eo_to_smt_type T.toEo
+/-- The cached SMT type of a sort. -/
+def tyS (T : TypeNode) : SmtType := T.sortTyping.get.type
+
+theorem tyS_eq (T : TypeNode) : tyS T = __eo_to_smt_type T.toEo :=
+  congrArg SortTyping.type (TypeNode.sortTyping_eq T)
 
 /-- The name of the Logos symbol of the constant `x` (`native_uconst_id`). -/
 def keyName (x : String) : native_String := native_uconst_id (constId x)

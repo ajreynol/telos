@@ -1,5 +1,6 @@
-import TelosProofs.Solver.Solve
+import Telos.Preprocess.Pipeline
 import Telos.Solver.Theory.Model
+import TelosProofs.Core.Step.Learn
 import TelosProofs.Solver.Theory.Strings.Regex
 import TelosProofs.Solver.Theory.Bv.BitBlast
 import TelosProofs.Solver.Theory.ModelSeq
@@ -895,7 +896,7 @@ theorem memoOk_insert {M : Model} {S : Model.Memo} (hS : MemoOk M env S) {t : No
 omit [LogosFacts] in
 theorem toSmt_var (x : String) (T : TypeNode) :
     (Node.var x T).toSmt = SmtTerm.UConst (keyName x) (tyS T) := by
-  unfold Node.toSmt; rw [Node.toEo]; rfl
+  rw [tyS_eq, Node.toSmt, Node.toEo]; rfl
 
 omit [LogosFacts] in
 theorem eval_var {M : Model} {x : String} {T : TypeNode} {v : MVal} (h : M.const x T = some v) :
@@ -907,7 +908,7 @@ theorem eval_var {M : Model} {x : String} {T : TypeNode} {v : MVal} (h : M.const
 omit [LogosFacts] in
 theorem toSmt_boundVar (x : String) (T : TypeNode) :
     (Node.boundVar x T).toSmt = SmtTerm.Var (native_string_lit x) (tyS T) := by
-  unfold Node.toSmt; rw [Node.toEo]; rfl
+  rw [tyS_eq, Node.toSmt, Node.toEo]; rfl
 
 omit [LogosFacts] in
 theorem eval_boundVar {M : Model} {x : String} {T : TypeNode} {v : MVal}
@@ -1904,7 +1905,20 @@ theorem eval_typedNil (N : SmtModel) (k : Kind) (op : UserOp) (x : Node) (nv : M
       simp [typedNilOfType, eval_numeral_term, eval_rational_term, toVal, native_rat_to_real, native_mk_rational]
 
 omit [LogosFacts] in
-/-- The nil of a chain of `str.++` evaluates to the empty string. -/
+private theorem seqEmptyValue_sound (N : SmtModel) (T : TypeNode) {v : MVal}
+    (h : Model.seqEmptyValue (tyS T) = some v) :
+    __smtx_model_eval N (__eo_to_smt_seq_empty (__eo_to_smt_type T.toEo)) = toVal v := by
+  rw [tyS_eq] at h
+  generalize __eo_to_smt_type T.toEo = U at h ⊢
+  cases U with
+  | Seq E =>
+    cases h
+    rw [__eo_to_smt_seq_empty, __smtx_model_eval.eq_def]
+    rfl
+  | _ => cases h
+
+omit [LogosFacts] in
+/-- The nil of a concatenation evaluates to the empty string or sequence. -/
 theorem eval_typedNil_concat (N : SmtModel) (x : Node) (nv : MVal)
     (h : Model.chainNil .STRING_CONCAT x.smtTypeF = some nv) :
     __smtx_model_eval N (__eo_to_smt (typedNil UserOp.str_concat x.toEo)) = toVal nv := by
@@ -1925,16 +1939,13 @@ theorem eval_typedNil_concat (N : SmtModel) (x : Node) (nv : MVal)
     rw [show __eo_to_smt (Term.String []) = SmtTerm.String [] from rfl, __smtx_model_eval.eq_def]
     rfl
   · intro h
-    have h' : (match __eo_to_smt (typedNilOfType UserOp.str_concat (.Seq E)) with
-        | .seq_empty T => some (MVal.qempty T)
-        | _ => none) = some nv := by
+    have h' : (TypeNode.ofSmt (.Seq E)).bind (fun t => Model.seqEmptyValue (tyS t)) = some nv := by
       cases E <;> first | exact absurd rfl hE | exact h
-    split at h'
-    · rename_i T hn
-      cases h'
-      rw [hn, __smtx_model_eval.eq_def]
-      rfl
-    · cases h'
+    obtain ⟨T, hT, hv⟩ := Option.bind_eq_some_iff.mp h'
+    have hnil : typedNilOfType UserOp.str_concat (.Seq E) = Term.UOp1 .seq_empty (TypeNode.eoOfSmt (.Seq E)) := by
+      cases E <;> first | exact absurd rfl hE | rfl
+    rw [hnil, TypeNode.eoOfSmt, hT]
+    exact seqEmptyValue_sound N T hv
 
 omit [LogosFacts] in
 theorem toSmt_bin {k : Kind} {op : UserOp} (hk : k.eoShape = .spine (Term.UOp op) (.exactly 2))
@@ -3182,6 +3193,60 @@ theorem combine_sound (M : Model) {k : Kind} {cs : Array Node} {vs : List MVal} 
 /-- A CPC typed list. -/
 abbrev tl (nl : Term) (xs : List Term) : Term := eoRightAssocNil UserOp._at__at_TypedList_cons nl xs
 
+private def distinctList (cs : Array Node) : Term :=
+  let xs := cs.toList.map Node.toEo
+  tl (typedNil UserOp._at__at_TypedList_cons (xs.headD Term.Stuck)) xs
+
+omit [LogosFacts] in
+private theorem distinctTyped_sound {cs : Array Node} (h : Model.distinctTyped cs = true) :
+    __eo_to_smt_typed_list_elem_type (distinctList cs) ≠ .None := by
+  let T := (cs[0]?.map Node.smtTypeF).getD .None
+  change (match TypeNode.ofSmt T with
+    | some t => _
+    | none => false) = true at h
+  split at h
+  · rename_i t ht
+    simp only [Bool.and_eq_true, bne_iff_ne, beq_iff_eq, Array.all_eq_true_iff_forall_mem] at h
+    obtain ⟨⟨⟨hw, hn⟩, he⟩, ha⟩ := h
+    change t.sortTyping.get.type = T at he
+    have hT : T ≠ .None := by rw [← he]; exact hn
+    have hfirst : Node.termTy ((cs.toList.map Node.toEo).headD Term.Stuck) = T := by
+      rcases cs with ⟨l⟩
+      cases l with
+      | nil => rfl
+      | cons a as =>
+        change Node.termTy a.toEo = a.smtTypeF
+        rw [Node.termTy_toEo, Node.smtTypeF_eq]
+    have hnil : __eo_to_smt_typed_list_elem_type
+        (typedNil UserOp._at__at_TypedList_cons ((cs.toList.map Node.toEo).headD Term.Stuck)) = T := by
+      change __eo_to_smt_typed_list_elem_type (typedNilOfType _ (Node.termTy _)) = T
+      rw [hfirst, typedNilOfType, ite_eq_right hT, TypeNode.eoOfSmt, ht]
+      change native_ite (__smtx_type_wf (__eo_to_smt_type t.toEo)) (__eo_to_smt_type t.toEo) .None = T
+      rw [TypeNode.sortTyping_eq] at hw he
+      change __smtx_type_wf (__eo_to_smt_type t.toEo) = true at hw
+      change __eo_to_smt_type t.toEo = T at he
+      rw [hw]
+      exact he
+    have hall : ∀ u ∈ (cs.toList.map Node.toEo).map Node.termTy, u = T := by
+      intro u hu
+      obtain ⟨a, ha', rfl⟩ := List.mem_map.mp hu
+      obtain ⟨x, hx, rfl⟩ := List.mem_map.mp ha'
+      rw [Node.termTy_toEo, ← Node.smtTypeF_eq]
+      exact ha x (by simpa using hx)
+    have fold : ∀ ts : List SmtType, (∀ u ∈ ts, u = T) → listElemTy ts T = T := by
+      intro ts
+      induction ts with
+      | nil => intro _; rfl
+      | cons u us ih =>
+        intro hu
+        change native_ite (native_Teq u (listElemTy us T)) u .None = T
+        rw [hu u (by simp), ih (fun v hv => hu v (List.mem_cons_of_mem _ hv))]
+        simp [native_Teq, native_ite]
+    unfold distinctList
+    rw [Node.elem_ra, hnil, fold _ hall]
+    exact hT
+  · cases h
+
 omit [LogosFacts] in
 theorem elem_tail {x : Term} {xs : List Term} {nl : Term}
     (h : __eo_to_smt_typed_list_elem_type (tl nl (x :: xs)) ≠ SmtType.None) :
@@ -3254,17 +3319,16 @@ theorem distinct_sound_in (N : SmtModel) {cs : Array Node} {vs : List MVal}
       toVal (.bool (Model.distinctVals vs)) := by
   have hs : 2 ≤ cs.size := by have := hv.length_eq; simp at this; omega
   have hte : (Node.app (.kind .DISTINCT) cs).toEo =
-      Term.Apply (Term.UOp UserOp.distinct) (Model.distinctList cs) := by
+      Term.Apply (Term.UOp UserOp.distinct) (distinctList cs) := by
     rw [Node.toEo_app]
-    simp [Op.eoShape, Kind.eoShape, AppShape.toEo, hs, Model.distinctList, eoApp1]
-  have hel : __eo_to_smt_typed_list_elem_type (Model.distinctList cs) ≠ SmtType.None := by
-    simpa [Model.distinctTyped] using hty
+    simp [Op.eoShape, Kind.eoShape, AppShape.toEo, hs, distinctList, eoApp1]
+  have hel := distinctTyped_sound hty
   unfold Node.toSmt
   rw [hte]
-  show __smtx_model_eval _ (native_ite (native_Teq (__eo_to_smt_typed_list_elem_type (Model.distinctList cs))
-    SmtType.None) SmtTerm.None (__eo_to_smt_distinct (Model.distinctList cs))) = _
+  show __smtx_model_eval _ (native_ite (native_Teq (__eo_to_smt_typed_list_elem_type (distinctList cs))
+    SmtType.None) SmtTerm.None (__eo_to_smt_distinct (distinctList cs))) = _
   simp only [native_ite, native_Teq, hel, decide_false, Bool.false_eq_true, ↓reduceIte]
-  unfold Model.distinctList at hel ⊢
+  unfold distinctList at hel ⊢
   have hnl := elem_nil hel
   rcases typedNil_cons ((cs.toList.map Node.toEo).headD Term.Stuck) with hn | ⟨T, hn⟩
   · rw [hn] at hnl
@@ -3449,6 +3513,40 @@ theorem toSmt_foldl_dhead : ∀ (xs : List Term) {f : Term}, DHead f →
     rw [toSmt_foldl_dhead xs (DHead.app x hf), toSmt_apply_dhead hf]
 
 omit [LogosFacts] in
+private theorem consOf?_eq (T : TypeNode) (i : Nat) :
+    Model.consOf? (.const (.dtCons T i)) =
+      match (Node.const (.dtCons T i)).toSmt with
+      | .DtCons s d j => some (s, d, j)
+      | _ => none := by
+  rw [Node.toSmt, Node.toEo]
+  cases T with
+  | datatype s d =>
+    rw [show (Const.dtCons (.datatype s d) i).toEo = .DtCons (native_string_lit s) d.toEo i from rfl]
+    rw [show __eo_to_smt (.DtCons (native_string_lit s) d.toEo i) =
+      native_ite (__eo_to_smt_reserved_datatype_name (native_string_lit s)) .None
+        (.DtCons (native_string_lit s) (__eo_to_smt_datatype_decl d.toEo) i) from rfl]
+    simp only [Model.consOf?, Model.datatypeOf?, TypeNode.smtBlock_translation, native_ite]
+    split <;> rfl
+  | _ => rfl
+
+omit [LogosFacts] in
+private theorem selOf?_eq (T : TypeNode) (i j : Nat) :
+    Model.selOf? (.const (.dtSel T i j)) =
+      match (Node.const (.dtSel T i j)).toSmt with
+      | .DtSel s d k l => some (s, d, k, l)
+      | _ => none := by
+  rw [Node.toSmt, Node.toEo]
+  cases T with
+  | datatype s d =>
+    rw [show (Const.dtSel (.datatype s d) i j).toEo = .DtSel (native_string_lit s) d.toEo i j from rfl]
+    rw [show __eo_to_smt (.DtSel (native_string_lit s) d.toEo i j) =
+      native_ite (__eo_to_smt_reserved_datatype_name (native_string_lit s)) .None
+        (.DtSel (native_string_lit s) (__eo_to_smt_datatype_decl d.toEo) i j) from rfl]
+    simp only [Model.selOf?, Model.datatypeOf?, TypeNode.smtBlock_translation, native_ite]
+    split <;> rfl
+  | _ => rfl
+
+omit [LogosFacts] in
 /-- A constructor that has a Logos term is a `Term.DtCons`. -/
 theorem dtCons_toEo {T : TypeNode} {i : Nat} {c : native_String × SmtDatatypeDecl × Nat}
     (h : Model.consOf? (Node.const (.dtCons T i)) = some c) :
@@ -3461,7 +3559,7 @@ theorem dtCons_toEo {T : TypeNode} {i : Nat} {c : native_String × SmtDatatypeDe
       cases T <;> simp_all [Node.toEo, Const.toEo]
     have e2 : (Node.const (.dtCons T i)).toSmt = SmtTerm.None := by
       unfold Node.toSmt; rw [e]; rfl
-    simp [Model.consOf?, e2] at h
+    simp [consOf?_eq, e2] at h
 
 omit [LogosFacts] in
 /-- A selector that has a Logos term is a `Term.DtSel`. -/
@@ -3476,7 +3574,7 @@ theorem dtSel_toEo {T : TypeNode} {i j : Nat} {c : native_String × SmtDatatypeD
       cases T <;> simp_all [Node.toEo, Const.toEo]
     have e2 : (Node.const (.dtSel T i j)).toSmt = SmtTerm.None := by
       unfold Node.toSmt; rw [e]; rfl
-    simp [Model.selOf?, e2] at h
+    simp [selOf?_eq, e2] at h
 
 omit [LogosFacts] in
 theorem toSmt_cons (f : Node) (cs : Array Node) (hf : DHead f.toEo) :
@@ -4078,7 +4176,7 @@ private theorem witnessWith_sound (M : Model) (n : Nat) (IH : EvOk M n) (pol : B
     rw [← toSmtModelE_push] at ih
     simp only [List.map_cons, eoList]
     rw [show (Node.boundVar x T).toEo = Term.Var (Term.String (native_string_lit x)) T.toEo by rw [Node.toEo]]
-    simp only [__eo_to_smt_exists]
+    simp only [__eo_to_smt_exists, ← tyS_eq]
     exact eval_exists_cons _ _ _ _ _ (by rw [typeof_toVal]; exact candidates_ty hmem)
       (canonical_toVal v) ih
   | .const _ :: _, _, _, _, h | .var .. :: _, _, _, _, h
@@ -4190,13 +4288,10 @@ theorem evNode_sound (M : Model) (n : Nat) (IH : EvOk M n) (t : Node) (S : Model
       simp only [toVal, hid]
     · cases h
   · -- an empty sequence
-    split
-    · rename_i U hU
-      exact ⟨hS, fun v h => by
-        cases h
-        rw [hU, __smtx_model_eval.eq_def]
-        rfl⟩
-    · exact ⟨hS, fun v h => by cases h⟩
+    rename_i T
+    refine ⟨hS, fun v h => ?_⟩
+    rw [Node.toSmt, Node.toEo]
+    exact seqEmptyValue_sound _ (.sequence T) h
   · rename_i T
     refine ⟨hS, fun v h => ?_⟩
     dsimp only at h
@@ -4209,8 +4304,8 @@ theorem evNode_sound (M : Model) (n : Nat) (IH : EvOk M n) (t : Node) (S : Model
         simp only [Node.toSmt, Node.toEo, Const.toEo]
         rw [show (TypeNode.set T).toEo = Term.Apply (Term.UOp UserOp.Set) T.toEo from rfl]
         simp only [__eo_to_smt, __eo_to_smt_type]
-        simp only [tyS] at hT'
-        simp [__smtx_typeof_guard, native_ite, native_Teq, hT', __eo_to_smt_set_empty, tyS]
+        rw [tyS_eq] at hT' ⊢
+        simp [__smtx_typeof_guard, native_ite, native_Teq, hT', __eo_to_smt_set_empty]
       rw [e, __smtx_model_eval.eq_def]
       rfl
   · exact ⟨hS, fun v h => eval_var h⟩
@@ -4333,7 +4428,8 @@ theorem evNode_sound (M : Model) (n : Nat) (IH : EvOk M n) (t : Node) (S : Model
     · rename_i sc ddc ic hc
       obtain ⟨a, d, he⟩ := dtCons_toEo hc
       have hsmt : (Node.const (.dtCons T idx)).toSmt = SmtTerm.DtCons sc ddc ic := by
-        simp only [Model.consOf?] at hc; split at hc <;> simp_all
+        rw [consOf?_eq] at hc
+        split at hc <;> simp_all
       obtain ⟨hS1, hv1⟩ := evList_sound M n IH cs.toList S hS
       rcases e1 : M.evList env n cs.toList S with ⟨r1, S1⟩
       rw [e1] at hS1 hv1
@@ -4359,7 +4455,8 @@ theorem evNode_sound (M : Model) (n : Nat) (IH : EvOk M n) (t : Node) (S : Model
     split
     · rename_i sc ddc ic x hc hcs
       have hsmt : (Node.const (.dtCons T idx)).toSmt = SmtTerm.DtCons sc ddc ic := by
-        simp only [Model.consOf?] at hc; split at hc <;> simp_all
+        rw [consOf?_eq] at hc
+        split at hc <;> simp_all
       obtain ⟨hS1, hv1⟩ := IH env x S hS
       rcases e1 : M.ev env n x S with ⟨r1, S1⟩
       rw [e1] at hS1 hv1
@@ -4382,7 +4479,8 @@ theorem evNode_sound (M : Model) (n : Nat) (IH : EvOk M n) (t : Node) (S : Model
     · rename_i sc ddc ic jc x hc hcs
       obtain ⟨a, d, he⟩ := dtSel_toEo hc
       have hsmt : (Node.const (.dtSel T idx jdx)).toSmt = SmtTerm.DtSel sc ddc ic jc := by
-        simp only [Model.selOf?] at hc; split at hc <;> simp_all
+        rw [selOf?_eq] at hc
+        split at hc <;> simp_all
       obtain ⟨hS1, hv1⟩ := IH env x S hS
       rcases e1 : M.ev env n x S with ⟨r1, S1⟩
       rw [e1] at hS1 hv1
@@ -4420,7 +4518,8 @@ theorem evNode_sound (M : Model) (n : Nat) (IH : EvOk M n) (t : Node) (S : Model
       simp only [hc, Option.map_some, Option.some.injEq] at h
       subst h
       have hsmt : (Node.const (.dtCons T idx)).toSmt = SmtTerm.DtCons sc ddc ic := by
-        simp only [Model.consOf?] at hc; split at hc <;> simp_all
+        rw [consOf?_eq] at hc
+        split at hc <;> simp_all
       rw [hsmt, __smtx_model_eval.eq_def]; rfl
   · exact ⟨hS, fun v h => by cases h⟩
 

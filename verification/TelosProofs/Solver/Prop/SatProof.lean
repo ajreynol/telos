@@ -1,4 +1,5 @@
 import TelosProofs.Solver.Theory.Model
+import TelosProofs.Solver.Solve
 import TelosProofs.Solver.Theory.Arith.Linear.LinCert
 import TelosProofs.Solver.Theory.Bv.BitBlast
 import Telos.Solver.Prop.SatProof

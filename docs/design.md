@@ -615,7 +615,14 @@ end uses terms only to check and print proofs, when asked. The order of work:
   use `StaticProc.split`. The string length split and character-code injectivity
   are also static. Nonlinear factoring uses `EqProof.purify`, which checks the
   type on nodes.
+- Datatype constructor splits use `StaticProc.dtSplit` for both theory lemmas
+  and tester exhaustion. The solver and certificate build the disjunction from
+  the same declaration. The `dt_split` command is emitted when printing a proof.
 - then the rewriter's and the preprocessor's steps that run the checker.
+
+Model building and evaluation use cached SMT sorts and datatype layouts. The
+model evaluator checks the argument types of `distinct` directly, without
+constructing its CPC list.
 
 `scripts/logos-runtime.py` also counts the places in the compiled code that call
 Logos, by purpose, apart from the front end and proof printing (1 in

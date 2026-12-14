@@ -1,5 +1,6 @@
 import Telos.Solver.Theory.Strings.LemmaProof
 import Telos.Solver.Theory.Arith.Nl.LemmaProof
+import Telos.Solver.Theory.Datatypes.LemmaProof
 
 /-! Solver lemmas must use the static step. Replay its commands separately
 to check the CPC that a printed proof will use. -/
@@ -67,6 +68,16 @@ private def negative (r : Node) (fixed : Option Bool) : Bool :=
   let x := eqNode s t
   let lem := orNode (notNode x) x
   (LemmaProof.byNormalForm lem).any fun p => EqProof.check #[] p == some (lem, mkTrue)
+
+private def colorDecl : DtDecl := .cons "Color" (.sum .unit (.sum .unit (.sum .unit .null))) .nil
+private def color : Node := .var "color" (.datatype "Color" colorDecl)
+
+#guard
+  let lem := DType.mkSplit color (.datatype "Color" colorDecl)
+  (Datatypes.LemmaProof.prove "DATATYPES_SPLIT" lem).any (staticProof lem)
+#guard
+  let tester := DType.mkTester color (.datatype "Color" colorDecl)
+  (Datatypes.LemmaProof.prove "DATATYPES_SPLIT" (orNode (tester 0) (tester 1))).isNone
 
 -- Nonlinear factoring must prove the definition of the actual skolem.
 private def sum := mkNode .ADD #[.var "x" .integer, .var "y" .integer]

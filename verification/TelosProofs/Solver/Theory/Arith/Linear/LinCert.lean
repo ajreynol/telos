@@ -1,4 +1,5 @@
 import TelosProofs.Solver.Theory.Model
+import TelosProofs.Rewriter.Rewriter
 import Telos.Solver.Theory.Arith.Linear.LinCert
 
 /-!

@@ -464,7 +464,7 @@ mutual
         | e => #[e]
       let split := DType.mkSplit targ T
       let .app (.kind .OR) ls := split | throw "an exhaustion of one constructor"
-      let v := EqProof.valid split [LemmaProof.argStep .dt_split targ]
+      let some v := Datatypes.LemmaProof.split targ split | throw "invalid constructor case split"
       let mut qs : Array EqProof := #[]
       for i in [0:ls.size] do
         if i == k then continue

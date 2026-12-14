@@ -47,16 +47,21 @@ def lookup (M : Model) (x : native_String) (T : SmtType) : Option MVal :=
 /-- The value of the constant `x` of type `T`. -/
 def const (M : Model) (x : String) (T : TypeNode) : Option MVal := M.lookup (keyName x) (tyS T)
 
-/-- The datatype constructor of a node's Logos term. -/
-def consOf? (f : Node) : Option (native_String × SmtDatatypeDecl × Nat) :=
-  match f.toSmt with
-  | .DtCons s dd i => some (s, dd, i)
+/-- The name and cached layout of a user datatype. -/
+def datatypeOf? : TypeNode → Option (native_String × SmtDatatypeDecl)
+  | .datatype s d =>
+    let name := native_string_lit s
+    if __eo_to_smt_reserved_datatype_name name then none else some (name, d.smtLayout.get.smt)
   | _ => none
 
-/-- The datatype selector of a node's Logos term. -/
-def selOf? (f : Node) : Option (native_String × SmtDatatypeDecl × Nat × Nat) :=
-  match f.toSmt with
-  | .DtSel s dd i j => some (s, dd, i, j)
+/-- The datatype and index of a constructor, using the cached declaration. -/
+def consOf? : Node → Option (native_String × SmtDatatypeDecl × Nat)
+  | .const (.dtCons T i) => (datatypeOf? T).map fun (s, d) => (s, d, i)
+  | _ => none
+
+/-- The datatype and indices of a selector, using the cached declaration. -/
+def selOf? : Node → Option (native_String × SmtDatatypeDecl × Nat × Nat)
+  | .const (.dtSel T i j) => (datatypeOf? T).map fun (s, d) => (s, d, i, j)
   | _ => none
 
 /-- The name of the function of the wrong applications of selector `j` of
@@ -186,8 +191,13 @@ def leqV : MVal → MVal → Option MVal
   | .rat a, .rat b => some (.bool (decide (a ≤ b)))
   | _, _ => none
 
-/-- The neutral element that ends an `n`-ary sum or product, of the type of its
-first argument (the typed nil, `typedNilOfType`). -/
+/-- The empty sequence of a translated sort. -/
+def seqEmptyValue : SmtType → Option MVal
+  | .Seq E => some (.qempty E)
+  | _ => none
+
+/-- The neutral element of a sum, product or concatenation, of the type of
+its first argument (the typed nil, `typedNilOfType`). -/
 def chainNil : Kind → SmtType → Option MVal
   | .ADD, .Int => some (.int 0)
   | .ADD, .Real => some (.rat 0)
@@ -195,9 +205,7 @@ def chainNil : Kind → SmtType → Option MVal
   | .MULT, .Real => some (.rat 1)
   | .STRING_CONCAT, .Seq .Char => some (.str [])
   | .STRING_CONCAT, .Seq E =>
-    match __eo_to_smt (typedNilOfType UserOp.str_concat (.Seq E)) with
-    | .seq_empty T => some (.qempty T)
-    | _ => none
+    (TypeNode.ofSmt (.Seq E)).bind fun t => seqEmptyValue (tyS t)
   | _, _ => none
 
 /-- `str.substr`, as Logos's `native_seq_extract`. -/
@@ -594,16 +602,15 @@ def combineIdx (k : Kind) (is : List Int) (cs : Array Node) (vs : List MVal) : O
     if 0 ≤ w then some (MVal.bvOfInt w.toNat x) else none
   | _, _, _ => none
 
-/-- The CPC list of the arguments of a `distinct` (as `Node.toEo` writes it). -/
-def distinctList (cs : Array Node) : Term :=
-  let xs := cs.toList.map Node.toEo
-  eoRightAssocNil UserOp._at__at_TypedList_cons
-    (typedNil UserOp._at__at_TypedList_cons (xs.headD Term.Stuck)) xs
-
-/-- The arguments of a `distinct` have one type, as its Logos translation
-requires (else it is not a Logos term). -/
+/-- The arguments of `distinct` have one type, including the type of the
+implicit list terminator. -/
 def distinctTyped (cs : Array Node) : Bool :=
-  __eo_to_smt_typed_list_elem_type (distinctList cs) != SmtType.None
+  let T := (cs[0]?.map Node.smtTypeF).getD .None
+  match TypeNode.ofSmt T with
+  | some t =>
+    let s := t.sortTyping.get
+    s.wellFormed && (s.type != .None) && (s.type == T) && cs.all (fun c => c.smtTypeF == T)
+  | none => false
 
 /-- The values are pairwise distinct. -/
 def distinctVals : List MVal → Bool
@@ -731,10 +738,7 @@ mutual
     | .const (.rational q) => (some (.rat q), S)
     | .const (.bitVector w v) => (MVal.ofBvLiteral w v, S)
     | .const (.string w) => (if w.all (fun c => decide (c < 196608)) then some (.str w) else none, S)
-    | .const (.emptySeq _) =>
-      match t.toSmt with
-      | .seq_empty U => (some (.qempty U), S)
-      | _ => (none, S)
+    | .const (.emptySeq T) => (seqEmptyValue (tyS (.sequence T)), S)
     | .const (.emptySet T) => (if tyS T == .None then none else some (.sempty (tyS T)), S)
     | .var x T => (M.const x T, S)
     | .boundVar x T => (env.lookup (native_string_lit x) (tyS T), S)

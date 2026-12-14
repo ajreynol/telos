@@ -547,5 +547,6 @@ theorem StaticProc.provesEq : ∀ (p : StaticProc) (n m : Node), p.Ok n m → Pr
   | .reUnfoldPos _ _ _, _, _, h => ReUnfold.pos_provesEq h
   | .reUnfoldNeg _ _ _ _, _, _, h => ReUnfold.neg_provesEq h
   | .split _, _, _, h => split_provesEq h
+  | .dtSplit _ _ _, _, _, h => DtTester.split_provesEq h
 
 end Telos

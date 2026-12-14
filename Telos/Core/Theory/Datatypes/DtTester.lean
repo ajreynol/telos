@@ -1,7 +1,7 @@
 import Cpc.Logos
 import Telos.Core.Node.SmtTypeFast
 
-/-! Static certifications for the two tester rewrites that use the datatype declaration. -/
+/-! Static certificates for testers and constructor case splits. -/
 
 open Eo
 
@@ -11,6 +11,16 @@ def ctor (s : String) (d : DtDecl) (i : Nat) : Node := .const (.dtCons (.datatyp
 
 def lhs (s : String) (d : DtDecl) (i : Nat) (t : Node) : Node :=
   .app (.node .APPLY_TESTER (ctor s d i)) #[t]
+
+def splitTesters (s : String) (d : DtDecl) (t : Node) : Array Node :=
+  (Array.range ((d.lookup? s).map Dt.numConstructors |>.getD 0)).map fun i => lhs s d i t
+
+def split (s : String) (d : DtDecl) (t : Node) : Node :=
+  .app (.kind .OR) (splitTesters s d t)
+
+def splitOk (s : String) (d : DtDecl) (t m : Node) : Bool :=
+  2 ≤ ((d.lookup? s).map Dt.numConstructors).getD 0 &&
+    varTy (.datatype s d) == some t.smtTypeF && m.smtTypeF == .Bool
 
 def rhs (inst : Bool) (s : String) (d : DtDecl) (i : Nat) (t : Node) : Node :=
   if inst then Node.eqNode t (.app (.node .APPLY_CONSTRUCTOR (ctor s d i)) #[]) else Node.mkTrue

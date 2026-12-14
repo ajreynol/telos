@@ -7,7 +7,7 @@ import Telos.Solver.Expr.DType
 A lemma of the theory of datatypes is valid. `prove id lem` gives an
 `EqProof` of `(lem, true)` from no assumptions, by its CPC rule, for the lemmas
 the theory sends (`TheoryDatatypes`'s inferences that are lemmas):
-- `DATATYPES_SPLIT`, `(or (is-C₁ x) … (is-Cₙ x))`: `dt_split`;
+- `DATATYPES_SPLIT`, `(or (is-C₁ x) … (is-Cₙ x))`: a static `dt_split`;
 - `DATATYPES_PURIFY`, `(= k t)` for `k` the purification skolem of `t`:
   `skolem_intro`;
 - `DATATYPES_INST` of a constructor term `t = (C a₁ … aₙ)`, `(= t (C (s₁ k)
@@ -38,13 +38,22 @@ constructor term `t = (C a₁ … aₙ)`. -/
 def collapse (T : TypeNode) (i j : Nat) (t a : Node) : Option EqProof :=
   EqProof.ofRw <$> byDtRewrite .collapseSelector (DType.mkSel T i j t) a
 
+/-- A constructor split, checked on the datatype declaration and the nodes. -/
+def split (x lem : Node) : Option EqProof := do
+  let some (.datatype s d) := DType.dtType? x | none
+  if he : lem = DtTester.split s d x then
+    if h : DtTester.splitOk s d x lem = true then
+      some (.symm (.ofStatic (.dtSplit s d x) Node.mkTrue lem ⟨rfl, he, h⟩))
+    else none
+  else none
+
 /-- **A proof of `(lem, true)`** from no assumptions, for the lemma `lem` sent
 with the identifier `id`. -/
 def prove (id : String) (lem : Node) : Option EqProof := do
   match id, lem with
   | "DATATYPES_SPLIT", .app (.kind .OR) ls =>
     let (_, x) ← DType.isTester? (← ls[0]?)
-    some (.valid lem [LemmaProof.argStep .dt_split x])
+    split x lem
   | "DATATYPES_PURIFY", .app (.kind .EQUAL) #[k, t] =>
     if k != Node.mkPurifySkolem t then none
     some (.eqTrue (EqProof.purify t))

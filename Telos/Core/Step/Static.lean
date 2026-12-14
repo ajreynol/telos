@@ -79,6 +79,8 @@ inductive StaticProc where
   | deMorgan (conj : Bool) (a b : Node) (cs : List Node)
   /-- A nullary or single-constructor datatype tester, by its CPC rewrite rule. -/
   | dtTester (inst : Bool) (s : String) (d : DtDecl) (i : Nat) (t : Node)
+  /-- The disjunction of a datatype term's testers, by `dt_split`. -/
+  | dtSplit (s : String) (d : DtDecl) (t : Node)
   /-- `(re.inter r (re.comp s))` to `re.none` by `re_inter_inclusion`, or
   `(re.union r (re.comp s))` to `(re.* re.allchar)` by `re_union_inclusion`
   (`Telos/Core/Theory/Strings/ReIncl.lean`). -/
@@ -345,6 +347,8 @@ def StaticProc.Ok : StaticProc → Node → Node → Prop
       ReUnfold.ok false s r c = true
   | .split x, n, m =>
     n = Node.mkTrue ∧ m = Node.orNode x (Node.notNode x) ∧ x.smtTypeF = .Bool
+  | .dtSplit s d t, n, m =>
+    n = Node.mkTrue ∧ m = DtTester.split s d t ∧ DtTester.splitOk s d t m = true
 
 /-- The CPC commands a step from `n` to `m` stands for. -/
 def StaticProc.cmds : StaticProc → Node → Node → CCmdList
@@ -410,5 +414,6 @@ def StaticProc.cmds : StaticProc → Node → Node → CCmdList
   | .reUnfoldNeg s r _ (some rev), _, _ =>
     StaticProc.scopedCmds (ReUnfold.hyp false s r) .re_unfold_neg_concat_fixed (.cons (.Boolean rev) .nil)
   | .split x, _, _ => StaticProc.lemmaCmds (.step .split (.cons x.toEo .nil) .nil)
+  | .dtSplit _ _ t, _, _ => StaticProc.lemmaCmds (.step .dt_split (.cons t.toEo .nil) .nil)
 
 end Telos

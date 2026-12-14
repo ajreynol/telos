@@ -312,7 +312,7 @@ private theorem evalFiniteBinders_sound (M : Model) (all : Bool) (body : Node)
               simp_all
         simp only [List.map_cons, eoList]
         rw [show (Node.boundVar x T).toEo = Term.Var (Term.String (native_string_lit x)) T.toEo by rw [Node.toEo]]
-        simp only [__eo_to_smt_exists]
+        simp only [__eo_to_smt_exists, ← tyS_eq]
         change __smtx_model_eval N (.exists (native_string_lit x) (tyS T) F) = _
         rw [__smtx_model_eval.eq_def]
         simp only

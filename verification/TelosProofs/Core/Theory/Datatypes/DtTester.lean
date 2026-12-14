@@ -1,6 +1,6 @@
 import Telos.Core.Theory.Datatypes.DtTester
 import TelosProofs.Core.Theory.Booleans.AciNorm
-import TelosProofs.Core.Template
+import TelosProofs.Core.Step.Lemma
 
 open Eo Smtm SmtEval
 
@@ -150,7 +150,7 @@ private theorem inst_nullary (s : native_String) (d : DatatypeDecl) (dt : Dt) (i
 
 private theorem type_of [LogosFacts] {s : String} {d : DtDecl} {t : Node}
     (h : varTy (.datatype s d) = some t.smtTypeF) :
-    __eo_typeof t.toEo = .DatatypeType (native_string_lit s) d.toEo := by
+    t.smtType ≠ .None ∧ __eo_typeof t.toEo = .DatatypeType (native_string_lit s) d.toEo := by
   let T : Term := .DatatypeType (native_string_lit s) d.toEo
   rw [smtTypeF_eq, varTy_csimp, varTyCached, TypeNode.sortTyping_eq] at h
   change (if __smtx_type_wf (__eo_to_smt_type T) = true then some (__eo_to_smt_type T) else none) =
@@ -158,13 +158,13 @@ private theorem type_of [LogosFacts] {s : String} {d : DtDecl} {t : Node}
   split at h
   · rename_i hwf
     have hty := Option.some.inj h
-    refine LogosFacts.eo_typeof_of_smt _ T ?_ hwf hty.symm
-    intro hnone
-    change t.smtType = .None at hnone
-    have hnone_wf : __smtx_type_wf SmtType.None = false := by
-      simp [__smtx_type_wf, __smtx_type_wf_component, __smtx_inhabited_type, native_and]
-    rw [hty, hnone, hnone_wf] at hwf
-    cases hwf
+    have hn : t.smtType ≠ .None := by
+      intro hnone
+      have hnone_wf : __smtx_type_wf SmtType.None = false := by
+        simp [__smtx_type_wf, __smtx_type_wf_component, __smtx_inhabited_type, native_and]
+      rw [hty, hnone, hnone_wf] at hwf
+      cases hwf
+    exact ⟨hn, LogosFacts.eo_typeof_of_smt _ T hn hwf hty.symm⟩
   · cases h
 
 private theorem lhs_toEo (s : String) (d : DtDecl) (i : Nat) (t : Node) :
@@ -181,7 +181,7 @@ private theorem inst_rhs_toEo (s : String) (d : DtDecl) (i : Nat) (t : Node) :
 theorem provesEq [LogosFacts] {inst : Bool} {s : String} {d : DtDecl} {i : Nat} {t n m : Node}
     (h : Ok inst s d i t n m) : ProvesEq (cmds inst n m) n m := by
   obtain ⟨rfl, rfl, hshape, htype, hl, hr⟩ := h
-  have ht := type_of htype
+  have ht := (type_of htype).2
   have hx : t.toEo ≠ .Stuck := by
     intro h
     rw [h] at ht
@@ -230,5 +230,56 @@ theorem provesEq [LogosFacts] {inst : Bool} {s : String} {d : DtDecl} {i : Nat} 
         rw [__mk_dt_inst_prem] <;> try assumption
         rw [eo_eq hx hx, decide_eq_true rfl, requires_true, ht, inst_nullary _ _ _ _ _ hx hlookup hi]
         simp [__eo_requires, native_ite, native_teq, native_not, eoApp2]
+
+private theorem mkSplit_toEo (s : String) (d : DtDecl) (t : Node) (hx : t.toEo ≠ .Stuck)
+    (cs : List DtCons) (i : Nat) :
+    __mk_dt_split (eoList (ctorTerms (native_string_lit s) d.toEo cs i)) t.toEo =
+      AciProof.chain .or (.Boolean false) ((List.range' i cs.length).map fun j => (lhs s d j t).toEo) := by
+  induction cs generalizing i with
+  | nil =>
+    change __mk_dt_split Term.__eo_List_nil t.toEo = .Boolean false
+    exact __mk_dt_split.eq_2 _ hx
+  | cons c cs ih =>
+    simp only [ctorTerms, List.length_cons, List.range'_succ, List.map_cons]
+    change __mk_dt_split (.Apply (.Apply .__eo_List_cons (.DtCons _ _ _)) (eoList _)) t.toEo = _
+    rw [__mk_dt_split.eq_3 _ _ _ hx, ih, lhs_toEo]
+    rw [AciProof.mk_apply (by simp) (AciProof.chain_ne AciProof.isOp_or.list _)]
+    rfl
+
+theorem split_provesEq [LogosFacts] {s d t n m} (h : (StaticProc.dtSplit s d t).Ok n m) :
+    ProvesEq ((StaticProc.dtSplit s d t).cmds n m) n m := by
+  obtain ⟨rfl, rfl, h⟩ := h
+  simp only [splitOk, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at h
+  obtain ⟨⟨hcount, htype⟩, hbool⟩ := h
+  obtain ⟨hn, ht⟩ := type_of htype
+  have hx := toEo_ne_stuck (by rwa [smtTypeF_eq] : t.smtTypeF ≠ .None)
+  rw [smtTypeF_eq] at hbool
+  refine provesEq_lemma (cmdTranslationOk_of_args ⟨hn, trivial⟩) ?_ hbool
+  cases hd : d.lookup? s with
+  | none => simp [hd] at hcount
+  | some dt =>
+    have hlen : 2 ≤ dt.toList.length := by simpa [hd, Dt.numConstructors] using hcount
+    have hc : __dt_get_constructors (.DatatypeType (native_string_lit s) d.toEo) =
+        eoList (ctorTerms (native_string_lit s) d.toEo dt.toList 0) := by
+      change __eo_datatype_constructors_rec _ _ (__eo_dd_lookup _ _) 0 = _
+      rw [lookup_eq, hd]
+      exact constructor_list _ _ _ _
+    let ts := (List.range' 0 dt.toList.length).map fun i => (lhs s d i t).toEo
+    have hts : 2 ≤ ts.length := by simpa [ts] using hlen
+    have hnodes : (splitTesters s d t).toList.map Node.toEo = ts := by
+      simp [splitTesters, hd, Dt.numConstructors, List.range_eq_range', List.map_map, ts, Function.comp_def]
+    have hsize : 2 ≤ (splitTesters s d t).size := by simpa [← hnodes] using hts
+    show __eo_prog_dt_split t.toEo = _
+    rw [__eo_prog_dt_split.eq_2 _ hx, ht, hc, mkSplit_toEo _ _ _ hx,
+      AciProof.singleton_elim AciProof.isOp_or.list]
+    rw [split, AciProof.toEo_chain_const rfl hsize, hnodes]
+    have form_eq (rs : List Term) (hr : 2 ≤ rs.length) :
+        AciProof.form .or (.Boolean false) rs = AciProof.chain .or (.Boolean false) rs := by
+      cases rs with
+      | nil => simp at hr
+      | cons a as => cases as with
+        | nil => simp at hr
+        | cons b bs => rfl
+    exact form_eq ts hts
 
 end Telos.DtTester
