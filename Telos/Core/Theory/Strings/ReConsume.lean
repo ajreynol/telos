@@ -97,68 +97,96 @@ def runStar (star : Node) (s : List Atom) (r : List Token) : Option Node :=
 
 inductive Pieces where
   | fixed (tokens : List Token)
-  | star (before body after : List Token)
+  | star (before body : List Token) (after : Pieces)
 
 def Pieces.prepend (r : List Token) : Pieces → Pieces
   | .fixed t => .fixed (r ++ t)
   | .star p b q => .star (r ++ p) b q
 
-def Pieces.reverse : Pieces → Pieces
-  | .fixed r => .fixed r.reverse
-  | .star p b q => .star q.reverse b.reverse p.reverse
+def Pieces.reverseInto (r : Pieces) (tail : Pieces) : Pieces :=
+  match r with
+  | .fixed p => tail.prepend p.reverse
+  | .star p b q => q.reverseInto (.star [] b.reverse (tail.prepend p.reverse))
+
+def Pieces.reverse (r : Pieces) : Pieces := r.reverseInto (.fixed [])
 
 def piecesInto? (r : Regex) (tail : Pieces) : Option Pieces :=
   match r with
-  | .star body => do
-    let .fixed q := tail | none
-    return .star [] (← tokensInto? body []) q
+  | .star body => (tokensInto? body []).map fun b => .star [] b tail
   | .binary .concat a b => do piecesInto? a (← piecesInto? b tail)
   | r => (tokensInto? r []).map (tail.prepend ·)
 
-def Pieces.regex : Pieces → Node
-  | .fixed r => regexResult r
+def Pieces.nodes : Pieces → List Node
+  | .fixed r => regexNodes r
   | .star p b q =>
     let star := mkNode .REGEXP_STAR #[regexResult b]
-    join .REGEXP_CONCAT (literal []) (regexNodes p ++ star :: regexNodes q)
+    regexNodes p ++ star :: q.nodes
+
+def Pieces.regex (r : Pieces) : Node := join .REGEXP_CONCAT (literal []) r.nodes
 
 abbrev Pass := Option (List Atom × Pieces)
 
 def fixedPass (p : Option (List Atom × List Token)) : Pass :=
   p.map fun (ss, rs) => (ss, .fixed rs)
 
-/-- A star can consume a full repetition when the trailing pattern already fails.
-The probe count caps work spent matching that same trailing pattern at successive positions. -/
-def consumeInnerStar (b q : List Token) (s : List Atom) (probes : Nat) : List Atom → Option Pass
-  | _ :: fuel =>
-    let unchanged := some (some (s, Pieces.star [] b q))
-    match s with
-    | [] => unchanged
-    | _ :: _ =>
-      match consume s b with
-      | none => some (fixedPass (consume s q))
-      | some (ss, []) =>
-        if b.isEmpty then unchanged
-        else match probes with
-          | 0 => none
-          | n + 1 => if (consume s q).isNone then consumeInnerStar b q ss n fuel else unchanged
-      | some (_, _ :: _) => unchanged
-  | [] => some (some (s, .star [] b q))
+/-- Use one unit of the shared work budget per character comparison. -/
+def consumeMetered : List Atom → List Token → Nat → Option (Option (List Atom × List Token) × Nat)
+  | .char c :: cs, p :: ps, budget + 1 =>
+    if p.matches c then consumeMetered cs ps budget else some (none, budget)
+  | .char _ :: _, _ :: _, 0 => none
+  | cs, ps, budget => some (some (cs, ps), budget)
 
-def consumePieces (s : List Atom) (probes : Nat) (fuel : List Atom) : Pieces → Option Pass
-  | .fixed p => some (fixedPass (consume s p))
-  | .star p b q =>
-    match consume s p with
-    | none => some none
-    | some (ss, []) => consumeInnerStar b q ss probes fuel
-    | some (ss, t :: ts) => some (some (ss, .star (t :: ts) b q))
-
-/-- Match at most a linear number of tail characters per pass. -/
-def Pieces.probes (r : Pieces) (s : List Atom) : Nat :=
-  match r with
+def Pieces.stars : Pieces → Nat
   | .fixed _ => 0
-  | .star _ _ q => 1 + s.length / max 1 q.length
+  | .star _ _ q => q.stars + 1
 
-def consumePass (s : List Atom) (r : Pieces) : Option Pass := consumePieces s (r.probes s) s r
+def Pieces.width : Pieces → Nat
+  | .fixed r => r.length
+  | .star p b q => p.length + b.length + 1 + q.width
+
+mutual
+
+def consumePieces (s : List Atom) (fuel : List Atom) (r : Pieces) (budget : Nat) : Option (Pass × Nat) := do
+  let n + 1 := budget | none
+  match r with
+  | .fixed p =>
+    let (out, left) ← consumeMetered s p n
+    return (fixedPass out, left)
+  | .star p b q =>
+    let (out, left) ← consumeMetered s p n
+    match out with
+    | none => return (none, left)
+    | some (ss, []) => consumeInnerStar b q ss fuel left
+    | some (ss, t :: ts) => return (some (ss, .star (t :: ts) b q), left)
+termination_by (r.stars, fuel.length, 1)
+decreasing_by exact .right _ (.right _ (by decide))
+
+/-- Consume a repetition when the trailing regex fails. Speculative calls on the
+tail spend the same budget as the main pass, including their own lookahead. -/
+def consumeInnerStar (b : List Token) (q : Pieces) (s fuel : List Atom) (budget : Nat) : Option (Pass × Nat) := do
+  let n + 1 := budget | none
+  let unchanged : Pass := some (s, .star [] b q)
+  match s, fuel with
+  | _ :: _, _ :: rest =>
+    let (body, left) ← consumeMetered s b n
+    match body with
+    | none => consumePieces s fuel q left
+    | some (ss, []) =>
+      if b.isEmpty then return (unchanged, left)
+      let (tail, left) ← consumePieces s fuel q left
+      if tail.isNone then consumeInnerStar b q ss rest left else return (unchanged, left)
+    | some (_, _ :: _) => return (unchanged, left)
+  | _, _ => return (unchanged, n)
+termination_by (q.stars + 1, fuel.length, 0)
+decreasing_by
+  all_goals first
+    | exact .left _ _ (Nat.lt_succ_self _)
+    | exact .right _ (.left _ _ (Nat.lt_succ_self _))
+
+end
+
+def consumePass (s : List Atom) (r : Pieces) : Option Pass :=
+  (consumePieces s s r (4 * (s.length + r.width + 1))).map Prod.fst
 
 def consumeBoth (s : List Atom) (r : Pieces) : Option Pass := do
   match ← consumePass s.reverse r.reverse with
