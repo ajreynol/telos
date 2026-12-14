@@ -17,6 +17,7 @@ import Telos.Core.Theory.Strings.ReAtom
 import Telos.Core.Theory.Strings.ReComposite
 import Telos.Core.Theory.Strings.ReSearch
 import Telos.Core.Theory.Strings.ReReplaceAll
+import Telos.Core.Theory.Strings.ReConsume
 import Telos.Core.Theory.Strings.Multiset
 import Telos.Core.Theory.Strings.SeqMultiset
 import Telos.Core.Native.EvalConst
@@ -101,6 +102,8 @@ inductive StaticProc where
   | reReplace
   /-- Replace every successive nonempty match of a constant regex. -/
   | reReplaceAll
+  /-- Consume known characters at the ends of a fixed-width regex. -/
+  | reConsume
   /-- Reject containment by counting characters and symbolic components. -/
   | strMultiset
   /-- Reject containment of a singleton in an empty sequence. -/
@@ -262,6 +265,7 @@ def StaticProc.Ok : StaticProc → Node → Node → Prop
   | .reIndexOf, n, m => ReSearch.IndexOk n m
   | .reReplace, n, m => ReSearch.ReplaceOk n m
   | .reReplaceAll, n, m => ReReplaceAll.Ok n m
+  | .reConsume, n, m => ReConsume.Ok n m
   | .strMultiset, n, m => StrMultiset.Ok n m
   | .seqMultiset, n, m => SeqMultiset.Ok n m
   | .evalConst, n, m => EvalConst.Ok n m
@@ -319,6 +323,7 @@ def StaticProc.cmds : StaticProc → Node → Node → CCmdList
   | .reIndexOf, n, m => ReEvalBoundary.cmds .indexOf n m
   | .reReplace, n, m => ReEvalBoundary.cmds .replace n m
   | .reReplaceAll, n, m => ReEvalBoundary.cmds .replaceAll n m
+  | .reConsume, n, m => ReConsume.cmds n m
   | .strMultiset, n, m => StrMultiset.cmds n m
   | .seqMultiset, n, m => StrMultiset.cmds n m
   | .evalConst, n, _ => .cons (.step .evaluate (.cons n.toEo .nil) .nil) .nil

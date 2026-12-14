@@ -14,7 +14,7 @@ namespace Telos.StrMultiset
 
 open Node Template AciProof ArithRedProof QuantBinderProof WordChain
 
-private def Atom.term : Atom → Term
+def Atom.term : Atom → Term
   | .char c => .String [c]
   | .opaque n => n.toEo
 
@@ -24,11 +24,11 @@ private def Atom.opaque? : Atom → Bool
 
 private def stringTy : Term := .Apply (.UOp .Seq) (.UOp .Char)
 
-private def Atom.Good : Atom → Prop
+def Atom.Good : Atom → Prop
   | .char c => termTy (.String [c]) = .Seq .Char
   | .opaque n => n.smtType = .Seq .Char ∧ ∀ w, n.toEo ≠ .String w
 
-private theorem Atom.ty {a : Atom} (h : a.Good) : termTy a.term = .Seq .Char := by
+theorem Atom.ty {a : Atom} (h : a.Good) : termTy a.term = .Seq .Char := by
   cases a
   · exact h
   · exact h.1
@@ -665,6 +665,11 @@ private theorem atomsDesc [LogosFacts] (over : Bool) (n : Node) (as : List Atom)
     (h : atoms? over n = some as) : Describes over n.toEo as := by
   obtain ⟨bs, he, hd⟩ := atomsIntoDesc over n [] as h
   simpa [he] using hd
+
+theorem flattenAtoms [LogosFacts] {n : Node} {as : List Atom} (h : atoms? false n = some as) :
+    (∀ a ∈ as, a.Good) ∧ __str_flatten (__eo_list_singleton_intro (.UOp .str_concat) n.toEo) =
+      chain .str_concat WordChain.empty (as.map Atom.term) :=
+  ⟨(atomsDesc false n as h).1, (atomsDesc false n as h).2.1⟩
 
 private theorem eval [LogosFacts] {n m : Node} (h : Ok n m) :
     __eo_prog_str_ctn_multiset_subset (eqFormula n m) = eqFormula n m := by

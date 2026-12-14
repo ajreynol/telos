@@ -1332,14 +1332,14 @@ def rewriteStar (n : Node) : Option (Rw n) :=
     | _ => none
   | _ => none
 
-/-- cvc5's `rewriteViaStrInReConsume`, certified by `str-in-re-consume`: the
-result is computed by CPC's own `$str_re_consume`. -/
+/-- cvc5's `rewriteViaStrInReConsume`, certified by `str-in-re-consume`. -/
 def inReConsume (n : Node) : Option (Rw n) :=
   match n.getChildren with
-  | #[x, r] => do
-    let b ← Node.ofEo n.vars (NativeStrings.__str_re_consume x.toEo r.toEo)
-    if b == n then none
-    checkBy .str_in_re_consume n b
+  | #[x, r] => match byReConsume n with
+    | some result => result
+    | none => do
+      let b ← Node.ofEo n.vars (NativeStrings.__str_re_consume x.toEo r.toEo)
+      if b == n then none else byChecker .str_in_re_consume n b
   | _ => none
 
 def digRange : Node := mkNode .REGEXP_RANGE #[mkWord ['0'.toNat], mkWord ['9'.toNat]]

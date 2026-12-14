@@ -142,6 +142,18 @@ private def byReComposite (n m : Node) : Option (Rw n) :=
         some ⟨m, .static .reComposite accepted (.refl m)⟩
       else none
 
+/-- A native consumption step, with `none` for inputs outside its domain. -/
+def byReConsume (n : Node) : Option (Option (Rw n)) :=
+  match hi : ReConsume.input? n with
+  | none => none
+  | some input => some <| Profile.time "static: side conditions" (fun _ => "str_in_re_consume") fun _ =>
+    let m := ReConsume.run input.1 input.2
+    if m == n then none
+    else if ht : (Node.eqNode n m).smtTypeF == .Bool then
+      have accepted : ReConsume.Ok n m := ⟨input, hi, rfl, beq_iff_eq.mp ht⟩
+      some ⟨m, .static .reConsume accepted (.refl m)⟩
+    else none
+
 private def byStrMultiset (n m : Node) : Option (Rw n) :=
   if h : Profile.time "static: side conditions" (fun _ => "str_ctn_multiset_subset")
       (fun _ => StrMultiset.check n m) = true then
@@ -191,6 +203,10 @@ def checkBy (r : CRule) (n m : Node) : Option (Rw n) :=
     match byReReplaceAll n with
     | some result => result.filter (·.1 == m)
     | none => byReEval .replaceAll n m
+  | .str_in_re_consume =>
+    match byReConsume n with
+    | some result => result.filter (·.1 == m)
+    | none => byChecker .str_in_re_consume n m
   | .str_overlap_split_ctn => byStrOverlap .splitContains n m
   | .str_overlap_endpoints_ctn => byStrOverlap .contains n m
   | .str_overlap_endpoints_indexof => byStrOverlap .indexOf n m

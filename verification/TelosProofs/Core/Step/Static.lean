@@ -17,6 +17,7 @@ import TelosProofs.Core.Theory.Strings.ReAtom
 import TelosProofs.Core.Theory.Strings.ReComposite
 import TelosProofs.Core.Theory.Strings.ReSearch
 import TelosProofs.Core.Theory.Strings.ReReplaceAll
+import TelosProofs.Core.Theory.Strings.ReConsume
 import TelosProofs.Core.Theory.Strings.Multiset
 import TelosProofs.Core.Theory.Strings.SeqMultiset
 import TelosProofs.Core.Native.EvalConst
@@ -540,6 +541,7 @@ theorem StaticProc.provesEq : ∀ (p : StaticProc) (n m : Node), p.Ok n m → Pr
   | .reIndexOf, _, _, h => ReSearch.indexProvesEq h
   | .reReplace, _, _, h => ReSearch.replaceProvesEq h
   | .reReplaceAll, _, _, h => ReReplaceAll.provesEq h
+  | .reConsume, _, _, h => ReConsume.provesEq h
   | .strMultiset, _, _, h => StrMultiset.provesEq h
   | .seqMultiset, _, _, h => SeqMultiset.provesEq h
   | .evalConst, _, _, h => EvalConstProof.evalConst_provesEq h

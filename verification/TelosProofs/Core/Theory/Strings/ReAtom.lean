@@ -124,6 +124,11 @@ private theorem evalWord (w : List Nat) (f : Form) :
       · rw [ite_eq_left rfl, evalEps]
         cases w <;> simp [accepts, h]
 
+theorem rangeMembership (lo hi c : Nat) :
+    __str_eval_str_in_re_rec (ofWord [c]) (eoApp2 .re_range (.String [lo]) (.String [hi])) =
+      .Boolean (inside lo c hi) := by
+  exact evalWord [c] (.range lo hi)
+
 private theorem eval {n m : Node} (h : rhs? n = some m) :
     __eo_prog_str_in_re_eval (eqFormula n m) = eqFormula n m := by
   unfold rhs? at h
