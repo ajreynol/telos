@@ -1725,9 +1725,9 @@ theorem keptsOf_map (cs : List Node) : keptsOf cs = cs.map Node.kept := by
 theorem keptTys_sound {cs : List Node} {ts : List SmtType}
     (hc : ∀ c ∈ cs, KeptOk c c.kept) (h : KeptTy.tys (cs.map Node.kept) = some ts) : ts = cs.map smtType := by
   induction cs generalizing ts with
-  | nil => simp [KeptTy.tys] at h; simp [h]
+  | nil => simp [KeptTy.tys_nil] at h; simp [h]
   | cons a l ih =>
-    simp only [List.map_cons, KeptTy.tys] at h
+    simp only [List.map_cons, KeptTy.tys_cons] at h
     cases hl : KeptTy.tys (l.map Node.kept) with
     | none => rw [hl] at h; cases h
     | some ts' =>
@@ -1744,9 +1744,9 @@ theorem bvars_sound {cs : List Node} {Ts : List SmtType}
     (hc : ∀ c ∈ cs, KeptOk c c.kept) (h : KeptTy.bvars (cs.map Node.kept) = some Ts) :
     BinderOk (eoList (cs.map Node.toEo)) Ts := by
   induction cs generalizing Ts with
-  | nil => simp [KeptTy.bvars] at h; subst h; exact .nil
+  | nil => simp [KeptTy.bvars_nil] at h; subst h; exact .nil
   | cons a l ih =>
-    simp only [List.map_cons, KeptTy.bvars] at h
+    simp only [List.map_cons, KeptTy.bvars_cons] at h
     cases hl : KeptTy.bvars (l.map Node.kept) with
     | none => rw [hl] at h; cases h
     | some Ts' =>

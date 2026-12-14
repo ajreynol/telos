@@ -212,15 +212,68 @@ def ofOption : Option SmtType → KeptTy
   | some T => .ty T
   | Option.none => .none
 
+/-- `tys`, with the types found so far in reverse: a loop (a tail call), so
+that a node with many children does not overflow the stack. -/
+def tysAux : List KeptTy → List SmtType → Option (List SmtType)
+  | [], acc => some acc.reverse
+  | k :: ks, acc =>
+    match k.ty? with
+    | some T => tysAux ks (T :: acc)
+    | Option.none => Option.none
+
 /-- The types of the children, if each keeps one. -/
-def tys : List KeptTy → Option (List SmtType)
-  | [] => some []
-  | k :: ks => (tys ks).bind fun ts => k.ty?.map (· :: ts)
+def tys (ks : List KeptTy) : Option (List SmtType) := tysAux ks []
+
+/-- `bvars`, with the types found so far in reverse (a loop, as `tysAux`). -/
+def bvarsAux : List KeptTy → List SmtType → Option (List SmtType)
+  | [], acc => some acc.reverse
+  | k :: ks, acc =>
+    match k.bvar? with
+    | some T => bvarsAux ks (T :: acc)
+    | Option.none => Option.none
 
 /-- The types of variables, if the children are. -/
-def bvars : List KeptTy → Option (List SmtType)
-  | [] => some []
-  | k :: ks => (bvars ks).bind fun ts => k.bvar?.map (· :: ts)
+def bvars (ks : List KeptTy) : Option (List SmtType) := bvarsAux ks []
+
+theorem tysAux_acc (ks : List KeptTy) (acc : List SmtType) :
+    tysAux ks acc = (tysAux ks []).map (acc.reverse ++ ·) := by
+  induction ks generalizing acc with
+  | nil => simp [tysAux]
+  | cons k ks ih =>
+    simp only [tysAux]
+    cases k.ty? with
+    | none => rfl
+    | some T => dsimp only; rw [ih (T :: acc), ih [T]]; simp [Option.map_map, Function.comp_def]
+
+theorem bvarsAux_acc (ks : List KeptTy) (acc : List SmtType) :
+    bvarsAux ks acc = (bvarsAux ks []).map (acc.reverse ++ ·) := by
+  induction ks generalizing acc with
+  | nil => simp [bvarsAux]
+  | cons k ks ih =>
+    simp only [bvarsAux]
+    cases k.bvar? with
+    | none => rfl
+    | some T => dsimp only; rw [ih (T :: acc), ih [T]]; simp [Option.map_map, Function.comp_def]
+
+@[simp] theorem tys_nil : tys [] = some [] := rfl
+
+/-- `tys` by its children, last first (its definition before it became a loop). -/
+theorem tys_cons (k : KeptTy) (ks : List KeptTy) :
+    tys (k :: ks) = (tys ks).bind fun ts => k.ty?.map (· :: ts) := by
+  simp only [tys, tysAux]
+  cases k.ty? with
+  | none => cases tysAux ks [] <;> rfl
+  | some T => dsimp only; rw [tysAux_acc ks [T]]; cases tysAux ks [] <;> simp
+
+@[simp] theorem bvars_nil : bvars [] = some [] := rfl
+
+/-- `bvars` by its children, last first (its definition before it became a loop). -/
+theorem bvars_cons (k : KeptTy) (ks : List KeptTy) :
+    bvars (k :: ks) = (bvars ks).bind fun ts => k.bvar?.map (· :: ts) := by
+  simp only [bvars, bvarsAux]
+  cases k.bvar? with
+  | none => cases bvarsAux ks [] <;> rfl
+  | some T => dsimp only; rw [bvarsAux_acc ks [T]]; cases bvarsAux ks [] <;> simp
 
 /-- The type of `(f t₁ … tₙ)`, from what `f` and the arguments keep. -/
 def apply : KeptTy → List KeptTy → KeptTy
