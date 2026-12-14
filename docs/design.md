@@ -573,6 +573,32 @@ What still runs Logos's compiled code while solving is the checker's step
 for the rules with no copy (`NativeRules.step`'s fallback,
 `__eo_cmd_step_proven`).
 
+Running these copies does not meet the goal (2026-12-14): translating nodes to
+Logos terms is to go too, and so is everything that works on the terms (the
+native checker, the copies, typing on terms, `Node.ofEo`). The exception is
+the parser, which reads Logos's S-expressions straight into nodes and builds no
+terms. A step is to be justified on nodes, by a procedure proven once, with its
+CPC proof built only when a proof is printed. A scan of the compiled code for
+uses of Logos's term types (`Eo.*`) finds, on 2026-12-14, 517 declarations in
+88 files that translate, read back or work on terms, outside the term machinery
+itself:
+- rewriter and preprocessing steps: 275 declarations in 55 files;
+- typing and term utilities: 92 in 11;
+- solver certificates: 63 in 14;
+- reading terms back into nodes: 43 in 1;
+- proof printing that the certificates use: 38 in 4;
+- model building: 6 in 3.
+
+The machinery (the native checker and the copies of Logos's functions, 1,534
+declarations in 25 files) has no run-time caller once those are gone. The front
+end uses terms only to check and print proofs, when asked. The order of work:
+- the solver's certificates first. `EqProof.implies` (the deduction step, done)
+  replaces the CPC proofs closed by `scope` around a proof on nodes;
+- then closedness on nodes (`EqProof.closedAssumptions`, for every conflict);
+- then the rules that the lemmas `underAssumption` run (quantifier
+  instantiation, strings, arrays);
+- then the rewriter's and the preprocessor's steps that run the checker.
+
 `scripts/logos-runtime.py` counts the places in the compiled code that call
 Logos, by purpose, apart from the front end and proof printing (1 in
 solving, and 78 in the front end and printing, 2026-12-14). The 272 references

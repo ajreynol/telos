@@ -5,10 +5,10 @@ import Telos.Solver.Theory.Uf.EqProofCpc
 
 The certificates of the theories' lemmas (each theory's `LemmaProof.lean`) are
 `EqProof`s of `(lem, true)` from no assumptions. What they have in common:
-- an implication `(=> h F)` is proven under the assumption `h`, then closed by
-  `scope` (`implies`): the proof under the assumption is an `EqProof` from it,
-  printed as CPC (`emitEq`), which `EqProof.valid` then checks with Logos's
-  checker;
+- an implication `(=> h F)` is proven under the assumption `h` (`implies`):
+  the proof under the assumption is an `EqProof` from it, and `EqProof.implies`
+  closes it, checked on nodes (its CPC proof, closed by `scope`, is only
+  printed);
 - two formulas are related by their rewrites, or by their normal forms, with
   arithmetic equalities normalized (`sameForm`, `byNormalForm`), or as an
   integer equality and its copy between reals (`sameCast`);
@@ -34,27 +34,11 @@ def ruleStep (r : CRule) (F : Node) : CCmd := .step r (.cons F.toEo .nil) .nil
 /-- A CPC proof of one step of rule `r` with the term argument `x`. -/
 def argStep (r : CRule) (x : Node) : CCmd := .step r (.cons x.toEo .nil) .nil
 
-/-- The CPC proof of `(=> h F)`, from a proof `q` of what `F` gives as an
-assumption (`EqProof.assumptionEq F`) under the assumption `h`: the assumption,
-the steps of `q`, then `scope`. -/
-def underScope (h F : Node) (q : EqProof) : Option (List CCmd) :=
+/-- An implication `(=> h F)` proven by `q` under `h`: `EqProof.implies`, when
+`q` proves what `F` gives as an assumption from `h`. -/
+def implies (h F : Node) (q : EqProof) : Option EqProof :=
   if EqProof.check #[h] q != some (EqProof.assumptionEq F) then none else
-  let act : EmitM Unit := do
-    let p ← push ⟨.refl, [.node h], [], .assume⟩
-    let c ← emitEq #[h] #[p] q
-    -- the fact `F`, from `(= F true)` unless `F` is an equality
-    let c ← match F with
-      | .app (.kind .EQUAL) #[_, _] => pure c
-      | _ => push ⟨.true_elim, [], [c], .step⟩
-    let _ ← push ⟨.scope, [], [c], .pop⟩
-  match act.run {} with
-  | .ok ((), st) => some (toCmds st.steps)
-  | .error _ => none
-
-/-- An implication `(=> h F)` proven by `q` under `h`. -/
-def implies (h F : Node) (q : EqProof) : Option EqProof := do
-  let cs ← underScope h F q
-  some (.valid (.app (.kind .IMPLIES) #[h, F]) cs)
+  some (.implies h F q)
 
 /-! ## Relating formulas -/
 

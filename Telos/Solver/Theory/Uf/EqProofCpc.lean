@@ -22,7 +22,10 @@ the certificate is the CPC fact `(= a b)`:
   `false_elim`), and `true_intro`;
 - `congAt t`: as `cong`;
 - `rw t`: the CPC proof of the rewrite (`Proof.emitChain`), which fails if
-  the rewrite has steps with no CPC proof (`Certified.semantic`).
+  the rewrite has steps with no CPC proof (`Certified.semantic`);
+- `implies h F q`: `h` assumed, the steps of `q` from it, the fact `F` from
+  their conclusion (`false_elim` for `(not x)`, `true_elim` for a formula that
+  is not an equation), `scope` (giving `(=> h F)`), then `true_intro`.
 The last fact is `(= true false)`, and `false` follows by `symm` and
 `true_elim`. The last step states its conclusion, `false`, so that a checker
 that accepts the proof has checked a refutation.
@@ -48,6 +51,17 @@ def asEq (l : Node) (p : Nat) : EmitM Nat := do
     | .app (.kind .EQUAL) cs => if cs.size = 2 then none else some .true_intro
     | .app (.kind .NOT) cs => if cs.size = 1 then some .false_intro else some .true_intro
     | _ => some .true_intro
+  match rule with
+  | none => return p
+  | some r => push ⟨r, [], [p], .step⟩
+
+/-- The fact `F`, from the fact at position `p` for what `F` gives as an
+assumption (`EqProof.assumptionEq F`): the reverse of `asEq`. -/
+def ofAssumptionEq (F : Node) (p : Nat) : EmitM Nat := do
+  let rule : Option CRule := match F with
+    | .app (.kind .EQUAL) cs => if cs.size = 2 then none else some .true_elim
+    | .app (.kind .NOT) cs => if cs.size = 1 then some .false_elim else some .true_elim
+    | _ => some .true_elim
   match rule with
   | none => return p
   | some r => push ⟨r, [], [p], .step⟩
@@ -113,6 +127,12 @@ partial def emitEq (A : Array Node) (pos : Array Nat) : EqProof → EmitM Nat
     closeChain t (← emitChainWith rewriterExt r.2)
   | .staticT p n m _ => Proof.emitCmds (p.cmds n m)
   | .cert n _ c => do closeChain n (← emitChainWith rewriterExt c)
+  | .implies h F q => do
+    let a ← push ⟨.refl, [.node h], [], .assume⟩
+    let c ← emitEq #[h] #[a] q
+    let c ← ofAssumptionEq F c
+    let s ← push ⟨.scope, [], [c], .pop⟩
+    asEq (.app (.kind .IMPLIES) #[h, F]) s
 where
   emitArgs (A : Array Node) (pos : Array Nat) (cs : Array Node) :
       List (Option EqProof) → Nat → EmitM (List Nat)
