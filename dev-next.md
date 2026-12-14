@@ -1,17 +1,20 @@
 # What to do next for telos performance
 
 December 11, 2026: written at commit `d8de6bb`, measured again at `6b47016`,
-next steps updated at `fb85276`.
+next steps updated at `fb85276`. On December 13, the two nonlinear regressions
+were confirmed as the first follow-up.
 
 Items 1 to 5 below are done (sections 1 to 5 keep what was measured). Next,
 in this order:
 
-6. **Two test-bed regressions** (`regress1/nl`, both QF_UFNRA): `issue10000`
+6. **Recheck two test-bed regressions at the current pins** (`regress1/nl`, both QF_UFNRA): `issue10000`
    answers `unknown` ("THEORY_ARITH declared the model incomplete (ARITH_NL),
    as cvc5 does", but cvc5 answers `sat`), and `issue9999 --sat-solver=minisat`
    takes more than 20 s (3.8 s before). Both are solved at `1b0ebbe8`, the
-   record's commit. A first bisect on `issue10000` (not finished; it has to be
-   started again) found `326d448`, `e7c226b` and `98763f9` good and `d8de6bb`
+   record's commit. Rerun both cases with Telos main and cvc5 at the pin in
+   [`cvc5.toml`](cvc5.toml). Record both verdicts and times before the next
+   performance sweep. Bisect any surviving regression. The first bisect on
+   `issue10000` found `326d448`, `e7c226b` and `98763f9` good and `d8de6bb`
    bad, and `issue9999` was solved in about 4 s at each good commit. So the
    first bad commit is one of the 12 from `0feb0c2` to `d8de6bb` (December 10
    and 11): start with `git bisect start d8de6bb 98763f9`, about 4 builds.
@@ -57,7 +60,7 @@ in this order:
    starting.
 10. **Re-record the test bed and the theory-event traces with cvc5 at the pin**
     (`7499df5118`): `list.tsv`, `results.tsv` and `test/theory-events/*.cvc5`
-    are still from `7ad5bafeb4`; no cvc5 build at the pin exists here yet.
+    in the December 11 record are from `7ad5bafeb4`.
 
 Done:
 

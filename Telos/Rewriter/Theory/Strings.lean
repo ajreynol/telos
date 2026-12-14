@@ -1335,11 +1335,36 @@ def rewriteStar (n : Node) : Option (Rw n) :=
 /-- cvc5's `rewriteViaStrInReConsume`, certified by `str-in-re-consume`. -/
 def inReConsume (n : Node) : Option (Rw n) :=
   match n.getChildren with
-  | #[x, r] => match byReConsume n with
-    | some result => result
-    | none => do
+  | #[x, r] =>
+    let legacy : Option (Rw n) := do
       let b ← Node.ofEo n.vars (NativeStrings.__str_re_consume x.toEo r.toEo)
       if b == n then none else byChecker .str_in_re_consume n b
+    let compound : ReConsume.Pieces → Bool
+      | .fixed _ => false
+      | .star .. => true
+      | .setOp _ p _ _ (.fixed q) => !(p.isEmpty && q.isEmpty)
+      | .setOp .. => true
+    let rec operands : ReConsume.Operands → Bool
+      | .last p => compound p
+      | .next p q => compound p || operands q
+    let rec nested : ReConsume.Pieces → Bool
+      | .fixed _ => false
+      | .star _ _ q => nested q
+      | .setOp _ _ a b q => compound a || operands b || nested q
+    match byReConsume n with
+    | none => legacy
+    | some result =>
+      match ReConsume.input? n with
+      | some (_, .concat p) =>
+        if nested p then
+          dbg_trace (match legacy, result with
+            | some a, some b => if a.1 == b.1 then "ACI-AGREE" else "ACI-UNSOUND str_in_re_consume " ++ reprStr n
+            | none, none => "ACI-AGREE-NO"
+            | some _, none => "ACI-MISS str_in_re_consume " ++ reprStr n
+            | none, some _ => "ACI-UNSOUND str_in_re_consume " ++ reprStr n)
+          result
+        else result
+      | _ => result
   | _ => none
 
 def digRange : Node := mkNode .REGEXP_RANGE #[mkWord ['0'.toNat], mkWord ['9'.toNat]]
