@@ -1,23 +1,66 @@
 # What to do next for telos performance
 
 December 11, 2026: written at commit `d8de6bb`, measured again at `6b47016`,
-next steps updated at `fb85276`.
+next steps updated at `fb85276`. December 14: next steps replaced after the
+weekend run over SMT-LIB 2022 (`2026-12-14-telos-pflnb-weekend.md`), with its
+examples checked again at `d402ba5` (section "The weekend run" below).
 
 Items 1 to 5 below are done (sections 1 to 5 keep what was measured). Next,
-in this order:
+in this order. Items 6 to 11 are crashes, regressions and repeated work in
+telos itself: cvc5 with `--sat-solver=minisat` (the SAT solver telos ports)
+still solves the files of items 6 and 8 to 11 quickly (Dartagnan in 8.2 s,
+the others within 0.3 s; `qg5` not checked). Search heuristics are not on the
+list (see "Not now" below).
 
-6. **Two test-bed regressions** (`regress1/nl`, both QF_UFNRA): `issue10000`
-   answers `unknown` ("THEORY_ARITH declared the model incomplete (ARITH_NL),
-   as cvc5 does", but cvc5 answers `sat`), and `issue9999 --sat-solver=minisat`
-   takes more than 20 s (3.8 s before). Both are solved at `1b0ebbe8`, the
-   record's commit. A first bisect on `issue10000` (not finished; it has to be
-   started again) found `326d448`, `e7c226b` and `98763f9` good and `d8de6bb`
-   bad, and `issue9999` was solved in about 4 s at each good commit. So the
-   first bad commit is one of the 12 from `0feb0c2` to `d8de6bb` (December 10
-   and 11): start with `git bisect start d8de6bb 98763f9`, about 4 builds.
-   `8743e36` ("Number nodes when they are created, so that a sum or product is
-   one term") and `cfcdb47` ("Faster simplex, rational arithmetic, ...") are
-   the likeliest.
+6. **The crash on QF_NIA Dartagnan** (4 files of
+   `QF_NIA/20210219-Dartagnan/ConcurrencySafety-Main`, which cvc5 refutes in
+   about 5 to 9 s at 0.4 GB). Two stack overflows are fixed: `KeptTy.tys`
+   (`Telos/Core/Node/KindTy.lean`) and the rewriter's `mapChildren`
+   (`Telos/Rewriter/Rewriter.lean`) recursed once per child of a node, and are
+   now loops (`tysAux`, `bvarsAux`, `mapChildrenAux`, `mapChildrenRevAux`;
+   `tys_cons` and `bvars_cons` restate the old equations for the proofs). Any
+   node with a few hundred thousand children overflowed.
+
+   **Left: lazy `distinct`.** These files have a `(distinct memory_0 …
+   memory_7899)`, and telos's static rewrite (`StaticRewrite.lean`,
+   `.DISTINCT => distinctElim`) blasts every `distinct` into its pairwise
+   disequalities: about 31 million, past 24 GB. With the two loops, the file
+   now runs out of memory instead (14 GB limit, 54 s); without that one
+   `distinct` it is refuted in 11 s at 0.7 GB (cvc5 4.8 s). cvc5 (since
+   `705ac12f06`, December 2025) keeps a `distinct` of more than 10 children:
+   the rewriter leaves it, and UF's `DistinctExtension`
+   (`src/theory/uf/distinct_extension.cpp`, about 230 lines) watches the
+   equivalence classes of its children, gives a conflict when two merge
+   (`UF_DISTINCT_DEQ`), and at last call blasts a negated one
+   (`UF_NOT_DISTINCT_ELIM`) and splits on equal model values
+   (`UF_DISTINCT_DEQ_MODEL`); it blasts at preprocessing only when UF is not
+   enabled. telos's engine refuses `distinct` literals
+   (`Telos/Frontend/Solve.lean`, `isDistinct`), so a port needs the
+   extension, its certificates, and the static rewrite's threshold. On this
+   file cvc5 has UF enabled (it reports UF statistics, in QF_NIA) and does not
+   blast it: about 90,000 CNF steps, 0.6 s of static rewriting.
+
+   Seen on the way, the same before and after this change:
+   `telos --dump-proofs test/solve/bv-early-conflict.smt2` does not finish
+   (past 120 s at a constant 82 MB; solving alone takes 0.03 s), so
+   `scripts/check/full-proofs.py test/solve/*.smt2` reports a timeout; and
+   `regress2/large-datatypes-cycle.smt2` answers `unknown`
+   (`cert-sat/model-false`: the model has `x0 = nil` against
+   `(not (= x0 nil))`), where the record has `unsupported/operator`. The test
+   bed at this change: 1538 of 1667, the only losses against the record being
+   item 7's two.
+7. **Two test-bed regressions** (`regress1/nl`, both QF_UFNRA), still open at
+   `d402ba5`: `issue10000` answers `unknown` at once ("THEORY_ARITH declared
+   the model incomplete (ARITH_NL), as cvc5 does", but cvc5 answers `sat`),
+   and `issue9999 --sat-solver=minisat` runs past 30 s (3.8 s before). Both
+   are solved at `1b0ebbe8`, the record's commit. A first bisect on
+   `issue10000` (not finished; it has to be started again) found `326d448`,
+   `e7c226b` and `98763f9` good and `d8de6bb` bad, and `issue9999` was solved
+   in about 4 s at each good commit. So the first bad commit is one of the 12
+   from `0feb0c2` to `d8de6bb` (December 10 and 11): start with
+   `git bisect start d8de6bb 98763f9`, about 4 builds. `8743e36` ("Number
+   nodes when they are created, so that a sum or product is one term") and
+   `cfcdb47` ("Faster simplex, rational arithmetic, ...") are the likeliest.
 
    Build the old commits in a separate worktree (`git worktree add --detach
    DIR 98763f9`), on a disk with a few GB free, not by checking out in the main
@@ -41,23 +84,67 @@ in this order:
    Without the `unset`, the first attempt changed the telos repository's
    `origin` to Logos, fetched Logos's `build-*` tags into it and made it a
    partial clone (all undone). Afterwards, check `git remote -v` and `git tag`.
-7. **The QF_UF `qg5` and QF_AX `storecomm`/`swap` families**: the largest
-   slowdowns on core reasoning (`gensys_*` about 1 s in cvc5, 4.7 to 11.5 s in
-   telos; `storecomm_t1_np_nf_ai_00060_006` 0.05 s and 10.8 s). First compare
-   `--theory-events` traces with cvc5's to tell more work (a different search)
-   from slower steps, then count repeated work before making steps cheaper.
-8. **Then `QF_UFIDL/pete`, `QF_LRA` (`uart-36.induction`, `blending/13`) and
-   the QF_ANIA timeouts** (5 UltimateAutomizer files that cvc5 solves within
-   0.8 s), the same way.
-9. **Certified `sat` with quantified integer assertions** (16 files of the
-   sample answer `unknown`, `cert-sat/not-evaluated`; `LIA/psyco`,
-   `NIA/UltimateAutomizerSvcomp2019`): the largest class of unsolved files,
-   but a question of how to certify such a model (for example by proving the
-   negated assertion `unsat` in a subsolve), not of speed. To decide before
-   starting.
-10. **Re-record the test bed and the theory-event traces with cvc5 at the pin**
+8. **δ computed again for each term.** `candidateValue`
+   (`Telos/Solver/Theory/Arith/Linear/TheoryArithPrivate.lean`) calls
+   `deltaValueForTotalOrder`, which collects and sorts the values of all
+   variables, bounds and disequalities, and `arraysCarePairs`
+   (`Telos/Solver/Theory/CombinationEngine.lean`) asks for a candidate value
+   of each term of each care pair. cvc5 keeps δ until the assignment changes
+   (`ArithVariables::getDelta`). All three samples (3, 8 and 15 s) of
+   `AUFDTLIRA/20200306-Kanig/spark2014bench/K627-010__stable_marriage__stable_marriage.adb_36_22_assert___00`
+   are there (cvc5 0.01 s, telos past 60 s). The SPARK family is 9.9 times
+   slower than cvc5 on the 9,828 files both solve.
+9. **Rewriting in QF_AX `storecomm` and `swap`** (112 and 11.5 times cvc5's
+   time; QF_AUFLIA `swap` 16 times), and then QF_UF `qg5` (`gensys_*`, about
+   1 s in cvc5, 4.7 to 11.5 s in telos). At `d402ba5`,
+   `QF_AX/storecomm/storecomm_t2_np_nf_ai_00060_007.cvc` takes 11.6 s (cvc5
+   0.05 s with either SAT solver). The samples are during solving: the
+   rewriter about 170 frames deep in `ArraysRewriter.rewriteStore`, `indexRel`
+   and nested `rewriteWith` calls (`Telos/Rewriter/Theory/Arrays.lean`), and
+   the equality engine's explanations rewriting again (`EE.proveEdge`,
+   `rewriteC`, `RwCache.rewrite_miss`; `Telos/Solver/Theory/EqBuild.lean`).
+   First count the rewrite calls against the distinct nodes and cvc5's
+   `RewriteStep`, then remove the repeated work.
+10. **Preprocessing and memory on `UFNIA/lahiri-cav09-storm-queries`** (172 of
+    cvc5's wins; telos uses 3 to 4.3 GB where cvc5 uses 0.1 GB). On
+    `usbsamp_example_2_3_8_0` (cvc5 0.3 s) the samples are in
+    `Pipeline.staticRewrite`, in `Cache.find` comparing nodes in full
+    (`decEqShared`: copies of equal terms, to be shared where they are built),
+    and in freeing memory in `prepareAssertions` (`Telos/Frontend/Solve.lean`).
+11. **Quantified files that cvc5 refutes with 1 to 7 instances.**
+    `AUFLIRA/nasa/fol_simplify_arithmetics/gauss_init_0182.fof` (cvc5: one
+    E-matching instance), `AUFDTLIA/20172804-Barrett/fmf-cav2013/refcount/refcount6`
+    (one conflict-based instance) and the `K627-010` file of item 8 (seven):
+    telos is still instantiating after 60 s, so its search takes another path.
+    Find the first difference between cvc5's instances
+    (`--sat-solver=minisat --dump-instantiations --print-inst-full`) and
+    telos's (`--theory-events`). The aim is a porting gap, such as
+    conflict-based instantiation missing the conflict in `refcount6`; if the
+    difference is a heuristic, stop and report it. Then the families:
+    `AUFDTLIRA/20200306-Kanig` (78 files cvc5 refutes within 1 s),
+    `AUFDTLIA/20172804-Barrett` (66), `AUFLIRA/nasa` (55).
+12. **Then `QF_UFIDL/pete`, `QF_LRA` (`uart-36.induction`, `blending/13`) and
+    the QF_ANIA timeouts** (5 UltimateAutomizer files that cvc5 solves within
+    0.8 s), the same way.
+13. **Certified `sat` with quantified assertions**: 362 files of the weekend
+    run answer `unknown` where cvc5 answers (330 of them `sat`, most within
+    0.05 s): `LIA/psyco` (137), `LRA/scholl-smt08` (95),
+    `NIA/20190429-UltimateAutomizerSvcomp2019` (42), `LRA/2010-Monniaux-QE`
+    (29), `UFNIA/2019-Zohar-ic` (15). All four examples checked are
+    `cert-sat/not-evaluated`: the model check cannot evaluate a quantified
+    assertion. A question of how to certify such a model (for example by
+    proving the negated body `unsat` under the model in a subsolve), not of
+    speed. To decide before starting.
+14. **Re-record the test bed and the theory-event traces with cvc5 at the pin**
     (`7499df5118`): `list.tsv`, `results.tsv` and `test/theory-events/*.cvc5`
     are still from `7ad5bafeb4`; no cvc5 build at the pin exists here yet.
+
+Not now: **SAT-solver heuristics.** The weekend run's cvc5 used its default
+SAT solver, CaDiCaL; telos ports cvc5's MiniSat. Most of the nonlinear `sat`
+files cvc5 wins also fail with cvc5 `--sat-solver=minisat` (section "The
+weekend run"). cvc5 will be run again with `--sat-solver=minisat
+--ee-mode=central` to tell those losses from telos's own; until then, no work
+on polarity, phases or restarts.
 
 Done:
 
@@ -66,6 +153,55 @@ Done:
 3. ~~E-matching~~ (done)
 4. ~~Simplex row updates~~ (done: not the broad cost)
 5. ~~One rewrite cache for all preprocessing passes~~ (done: not worth it now)
+
+## The weekend run (December 14)
+
+Telos and cvc5 ran over the SMT-LIB 2022 logics with proof support, without
+bit-vectors (239,821 files, 60 s, telos `--enum-inst`, cvc5 `--enum-inst
+--safe-mode=safe` with its default options), with telos built from `8724f92`
+(most likely). The report is `2026-12-14-telos-pflnb-weekend.md`: no
+disagreements; cvc5 solves 198,096 and telos 189,423 (10,245 only by cvc5,
+1,572 only by telos); telos is about 3.7 times slower on the files both
+solve. The run discarded telos's stderr, so the reasons of its `unknown`s were
+not recorded.
+
+The report's examples were run again at `d402ba5` (telos 60 s, cvc5 the same
+options; 12 jobs at once, so telos's times are high):
+
+| Example | cvc5 | telos |
+|---|---|---|
+| `QF_NIA/.../25_stack_longest-1-O0` | `unsat` 5.0 s, 0.4 GB | stack overflow at 23.5 s, 9.7 GB |
+| `LIA/psyco/103`, `LRA/scholl-smt08/RND/RND_3_13`, `LRA/2010-Monniaux-QE/mjollnir3/formula_290`, `UFNIA/2019-Zohar-ic/qf/int_check_ne_bvnot_ltr_no_inv` | `sat` within 0.02 s | `unknown`, `cert-sat/not-evaluated` |
+| 5 nonlinear `sat` (meti-tarski `ArthanM2-chunk-0005`, `CONVOI2-chunk-0035`, AProVE, Pine, VeryMax `Stroeder_15`) | within 0.03 s | past 60 s |
+| `refcount6`, `gauss_init_0182`, `K627-010` | `unsat` within 0.01 s | past 60 s |
+| `usbsamp_example_2_3_8_0` | 0.3 s | past 60 s, 4.3 GB |
+| `symmetric_unsat_11`, `sledgehammer/TwoSquares/z3.824303` | 0.1 s, 0.03 s | 37.5 s, 49.9 s |
+| `storecomm_invalid_t2_np_nf_ai_00060_007`, `storecomm_t2_np_nf_ai_00060_007` | 0.05 s each | 10.3 s, 11.6 s |
+| `QF_LIA/dillig/35-27`, VeryMax `From_T2__ex36`, `daytona_example_2_3_8_1` | 0.3 s, 0.1 s, 0.4 s | 27.0 s, 27.3 s, 28.6 s (3 GB) |
+
+**The SAT solver.** cvc5 with `--sat-solver=minisat` times out on three of
+the five nonlinear examples (`ArthanM2`, `CONVOI2`, `Stroeder_15`), and takes
+1.8 s on `dillig/35-27` and 22.9 s on `ex36`. The quantified, array and
+lahiri examples above stay within 0.3 s with MiniSat. On 120 `sat` files
+(40 at random from each family, seed 1; cvc5 10 s, telos 20 s):
+
+| Family | cvc5 (CaDiCaL) | cvc5 (MiniSat) | telos | cvc5 wins that also fail with MiniSat |
+|---|---|---|---|---|
+| `QF_NIA/20170427-VeryMax` | 25 | 15 | 10 | 11 of 18 |
+| `QF_NRA/meti-tarski` | 30 | 22 | 24 | 5 of 7 |
+| `QF_NIA/AProVE` | 33 | 32 | 27 | 4 of 7 |
+
+On the files all three solve, cvc5 takes 1.8 (VeryMax) and 2.3 (AProVE)
+times as long with MiniSat as with CaDiCaL, so part of the 3.7 times is the
+SAT solver too. On `ArthanM2-chunk-0005` (four variables, one nonlinear
+equality), cvc5 with MiniSat and telos both assert `(not (= skoCOSS 0))`
+first and then add tangent planes without end; telos's samples are in GMP,
+on very large rationals in the simplex.
+
+**Quantifiers.** cvc5 (with MiniSat) needs one instance for
+`gauss_init_0182`, one conflict-based instance for `refcount6` and seven for
+`K627-010`. telos's samples are in E-matching (`gauss`), in E-matching,
+rewriting and arithmetic (`refcount6`), and in item 8's δ (`K627`).
 
 ## Where telos stands
 
