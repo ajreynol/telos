@@ -107,38 +107,84 @@ def SetOp.kind : SetOp → Kind
   | .union => .REGEXP_UNION
   | .inter => .REGEXP_INTER
 
-inductive Operands where
-  | last (tokens : List Token)
-  | next (tokens : List Token) (tail : Operands)
+mutual
 
-def operands? (op : SetOp) : Regex → Option Operands
+inductive Operand where
+  | fixed (tokens : List Token)
+  | setOp (op : SetOp) (first : Operand) (rest : Operands)
+
+inductive Operands where
+  | last (operand : Operand)
+  | next (operand : Operand) (tail : Operands)
+
+end
+
+mutual
+
+def operand? (r : Regex) : Option Operand :=
+  match r with
+  | .binary .union a b => do return .setOp .union (← operand? a) (← operands? .union b)
+  | .binary .inter a b => do return .setOp .inter (← operand? a) (← operands? .inter b)
+  | r => (tokensInto? r []).map .fixed
+termination_by sizeOf r
+decreasing_by all_goals simp_wf; omega
+
+def operands? (op : SetOp) (r : Regex) : Option Operands :=
+  match r with
   | .binary k a b => do
     if k != op.binary then none
     else
-      let p ← tokensInto? a []
+      let p ← operand? a
       if b == op.binary.nil then some (.last p)
       else return .next p (← operands? op b)
   | _ => none
+termination_by sizeOf r
+decreasing_by all_goals simp_wf; omega
+
+end
+
+mutual
+
+def Operand.reverse : Operand → Operand
+  | .fixed p => .fixed p.reverse
+  | .setOp op p q => .setOp op p.reverse q.reverse
 
 def Operands.reverse : Operands → Operands
   | .last p => .last p.reverse
   | .next p q => .next p.reverse q.reverse
 
+end
+
+mutual
+
+def Operand.node : Operand → Node
+  | .fixed p => regexResult p
+  | .setOp op p q => mkNode op.kind (p.node :: q.nodes).toArray
+
 def Operands.nodes : Operands → List Node
-  | .last p => [regexResult p]
-  | .next p q => regexResult p :: q.nodes
+  | .last p => [p.node]
+  | .next p q => p.node :: q.nodes
+
+end
+
+mutual
+
+def Operand.width : Operand → Nat
+  | .fixed p => p.length
+  | .setOp _ p q => p.width + q.width + 1
 
 def Operands.width : Operands → Nat
-  | .last p => p.length + 1
-  | .next p q => p.length + 1 + q.width
+  | .last p => p.width + 1
+  | .next p q => p.width + 1 + q.width
 
-def setNode (op : SetOp) (p : List Token) (q : Operands) : Node :=
-  mkNode op.kind (regexResult p :: q.nodes).toArray
+end
+
+def setNode (op : SetOp) (p : Operand) (q : Operands) : Node := (.setOp op p q : Operand).node
 
 inductive Pieces where
   | fixed (tokens : List Token)
   | star (before body : List Token) (after : Pieces)
-  | setOp (op : SetOp) (before first : List Token) (rest : Operands) (after : Pieces)
+  | setOp (op : SetOp) (before : List Token) (first : Operand) (rest : Operands) (after : Pieces)
 
 def Pieces.prepend (r : List Token) : Pieces → Pieces
   | .fixed t => .fixed (r ++ t)
@@ -157,8 +203,8 @@ def piecesInto? (r : Regex) (tail : Pieces) : Option Pieces :=
   match r with
   | .star body => (tokensInto? body []).map fun b => .star [] b tail
   | .binary .concat a b => do piecesInto? a (← piecesInto? b tail)
-  | .binary .union a b => do return .setOp .union [] (← tokensInto? a []) (← operands? .union b) tail
-  | .binary .inter a b => do return .setOp .inter [] (← tokensInto? a []) (← operands? .inter b) tail
+  | .binary .union a b => do return .setOp .union [] (← operand? a) (← operands? .union b) tail
+  | .binary .inter a b => do return .setOp .inter [] (← operand? a) (← operands? .inter b) tail
   | r => (tokensInto? r []).map (tail.prepend ·)
 
 def Pieces.nodes : Pieces → List Node
@@ -196,16 +242,25 @@ def OperandMatch.isRejected : OperandMatch → Bool
   | .rejected => true
   | _ => false
 
-def consumeOperand (s : List Atom) (r : List Token) (budget : Nat) : Option (OperandMatch × Nat) := do
+mutual
+
+def consumeOperand (s : List Atom) (r : Operand) (budget : Nat) : Option (OperandMatch × Nat) := do
   let n + 1 := budget | none
-  let (out, left) ← consumeMetered s r n
-  match out with
-  | none => return (.rejected, left)
-  | some (_, []) => return (.matched (n - left), left)
-  | some (_, _ :: _) => return (.stalled, left)
+  match r with
+  | .fixed p =>
+    let (out, left) ← consumeMetered s p n
+    match out with
+    | none => return (.rejected, left)
+    | some (_, []) => return (.matched (n - left), left)
+    | some (_, _ :: _) => return (.stalled, left)
+  | .setOp op p q =>
+    if s.isEmpty then return (.stalled, n)
+    else consumeSet op s (.next p q) n
+termination_by sizeOf r
+decreasing_by cases op <;> simp_wf <;> omega
 
 /-- Advance only when the relevant operands consume the same whole prefix.
-Any rejection decides an intersection, while a union can skip rejecting operands. -/
+Any rejection decides an intersection. Unions skip rejecting operands. -/
 def consumeSet (op : SetOp) (s : List Atom) : Operands → Nat → Option (OperandMatch × Nat)
   | .last p, budget => consumeOperand s p budget
   | .next p ps, budget => do
@@ -219,6 +274,10 @@ def consumeSet (op : SetOp) (s : List Atom) : Operands → Nat → Option (Opera
     | _, .matched length =>
       let (rest, left) ← consumeSet op s ps left
       return (OperandMatch.mergeMatched op length rest, left)
+termination_by r _ => sizeOf r
+decreasing_by all_goals (simp_wf <;> omega)
+
+end
 
 def Pieces.depth : Pieces → Nat
   | .fixed _ => 0
@@ -227,7 +286,7 @@ def Pieces.depth : Pieces → Nat
 def Pieces.width : Pieces → Nat
   | .fixed r => r.length
   | .star p b q => p.length + b.length + 1 + q.width
-  | .setOp _ p a b q => p.length + a.length + 1 + b.width + q.width
+  | .setOp _ p a b q => p.length + a.width + 1 + b.width + q.width
 
 mutual
 
