@@ -1,5 +1,4 @@
-import Cpc.SmtTranslate
-import Cpc.SmtTyping
+import Telos.Core.Native.SmtGen
 import Telos.Core.Node.Kind
 
 /-!
@@ -14,6 +13,9 @@ rules. They type both the CPC terms (`Node.termTyF`,
 `Telos/Core/Node/KindTy.lean`, through `kindOp`), and each is proved to be
 Logos's type of the translation (`Telos/Core/Node/SmtTypeFast.lean`:
 `nullTy_sound`, …, `spineTy_sound`).
+
+`Native.SmtGen` supplies proven compiler replacements for the SMT functions,
+equalities and primitives, so these rules run telos's code even below `Node`.
 -/
 
 open Eo

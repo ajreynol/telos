@@ -1,4 +1,4 @@
-import Cpc.SmtTranslate
+import Telos.Core.Native.SmtGen
 import Telos.Core.Node.TypeNode
 
 /-!

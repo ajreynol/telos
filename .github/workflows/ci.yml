@@ -65,7 +65,6 @@ jobs:
         if: github.event_name == 'workflow_dispatch'
         run: python3 scripts/testbed.py check --verbose --proofs
       - name: Runtime inventory and compiler regression checks
-        if: github.event_name == 'workflow_dispatch'
         run: python3 scripts/test-inventory.py
       # the solver's run-time references to Logos, by purpose, are at most
       # the ones recorded (lower them with --update-baseline)

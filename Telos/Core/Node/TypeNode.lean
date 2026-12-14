@@ -1,6 +1,5 @@
 import Telos.Core.Node.Kind
-import Cpc.SmtTranslate
-import Cpc.SmtTyping
+import Telos.Core.Native.SmtGen
 import Std.Data.HashMap
 
 /-!
