@@ -385,8 +385,8 @@ mutual
     -- under the assumption `exp` (`Arrays.LemmaProof.underRule`), and the proof of
     -- `exp` in the engine: the implication with `exp` replaced by `true`,
     -- rewritten, is the rewrite of `c`
-    let byRule (r : Eo.CRule) (args : List Node) : BuildM EqProof := do
-      let some pL := Arrays.LemmaProof.underRule exp conc r args | throw s!"an internal fact of {id} without a proof"
+    let byRule (r : Arrays.LemmaProof.Rule) : BuildM EqProof := do
+      let some pL := Arrays.LemmaProof.underRule exp conc r | throw s!"an internal fact of {id} without a proof"
       let L := Node.mkNode .IMPLIES #[exp, conc]
       let ph ← proveLitTrue C exp
       let t := Node.mkNode .IMPLIES #[Node.mkTrue, conc]
@@ -401,21 +401,19 @@ mutual
     match id with
     | "ARRAYS_READ_OVER_WRITE_1" =>
       -- `(= (select (store a i e) i) e)`
-      let .app (.kind .EQUAL) #[r, _] := conc | throw "a read over a write without an equality"
-      return .valid conc [LemmaProof.argStep .arrays_read_over_write_1 r]
+      let some p := Arrays.LemmaProof.row1 conc | throw "a read over a write without a proof"
+      return p
     | "ARRAYS_EQ_TAUTOLOGY" => byRewrite
     | "ARRAYS_READ_OVER_WRITE" =>
       -- `(= (select (store a i e) j) (select a j))` from `(not (= i j))`, or by
       -- rewriting when the indices are distinct constants
-      if exp == Node.mkTrue then byRewrite else
-      let .app (.kind .EQUAL) #[aj, _] := conc | throw "a read over a write without an equality"
-      byRule .arrays_read_over_write [aj]
+      if exp == Node.mkTrue then byRewrite else byRule .row
     | "ARRAYS_READ_OVER_WRITE_CONTRA" =>
       -- `(= j i)` from `(not (= (select (store a i e) j) (select a j)))`
-      if exp == Node.mkTrue then byRewrite else byRule .arrays_read_over_write_contra []
+      if exp == Node.mkTrue then byRewrite else byRule .rowContra
     | "ARRAYS_EXT" =>
       -- `(not (= (select a k) (select b k)))` from `(not (= a b))`
-      byRule .arrays_ext []
+      byRule .ext
     | "DATATYPES_UNIF" =>
       -- `(= c₁ c₂)` and `dt-cons-eq` give the equalities of the arguments
       let .app (.kind .EQUAL) #[c₁, c₂] := exp | throw "a unification without an equality"

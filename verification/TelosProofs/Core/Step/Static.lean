@@ -14,6 +14,7 @@ import TelosProofs.Core.Theory.Strings.ReNullable
 import TelosProofs.Core.Native.EvalConst
 import TelosProofs.Core.Theory.Arith.ArithRed
 import TelosProofs.Core.Theory.Bv.BvConvert
+import TelosProofs.Core.Theory.Arrays.Lemmas
 
 /-!
 # Statically justified steps are CPC steps
@@ -44,44 +45,6 @@ theorem purify_provesEq [LogosFacts] {n m : Node} (h : m = mkPurifySkolem n ∧ 
     rw [termTy_toEo, hkT]; exact hT
   · show __eo_prog_skolem_intro (mkPurifySkolem n).toEo = _
     rw [hk, __eo_prog_skolem_intro, eqFormula, eoApp2, hk]
-
-open Eo Smtm SmtEval Node Template in
-/-- A step that proves the formula `L` from the empty state, then `true_intro` and
-`symm`: `L` as a rewrite of `true`. -/
-theorem provesEq_lemma [LogosFacts] {r : CRule} {args : CArgList} {L : Node}
-    (hT : cmdTranslationOk (.step r args .nil))
-    (hstep : __eo_cmd_step_proven CState.nil r args .nil = L.toEo)
-    (hty : L.smtType = SmtType.Bool) :
-    ProvesEq (StaticProc.lemmaCmds (.step r args .nil)) mkTrue L := by
-  have hL : L.toEo ≠ .Stuck := toEo_ne_stuck (by rw [smtTypeF_eq, hty]; simp)
-  have hty1 : __smtx_typeof (__eo_to_smt L.toEo) = SmtType.Bool := hty
-  have htyt : mkTrue.smtType = SmtType.Bool := smtType_bool true
-  have hT0 : mkTrue.toEo = Term.Boolean true := by
-    rw [mkTrue, Node.toEo]; rfl
-  have hty2 : __smtx_typeof (__eo_to_smt (eqFormula L mkTrue)) = SmtType.Bool := by
-    rw [typeof_eqFormula, hty, htyt]; rfl
-  have hty3 : __smtx_typeof (__eo_to_smt (eqFormula mkTrue L)) = SmtType.Bool := by
-    rw [typeof_eqFormula, hty, htyt]; rfl
-  have hrun : runFromEmpty (StaticProc.lemmaCmds (.step r args .nil)) =
-      CState.cons (CStateObj.proven (eqFormula mkTrue L))
-        (CState.cons (CStateObj.proven (eqFormula L mkTrue))
-          (CState.cons (CStateObj.proven L.toEo) CState.nil)) := by
-    show __eo_invoke_cmd_list CState.nil (.cons (.step r args .nil) _) = _
-    rw [__eo_invoke_cmd_list, __eo_invoke_cmd] <;> try simp
-    rw [hstep, __eo_push_proven, is_bool_type_of hL hty1, __eo_push_proven_check]
-    rw [__eo_invoke_cmd_list, __eo_invoke_cmd] <;> try simp
-    rw [show __eo_cmd_step_proven (CState.cons (CStateObj.proven L.toEo) CState.nil) CRule.true_intro .nil
-        (.cons 0 .nil) = eqFormula L mkTrue by rw [eqFormula, eoApp2, hT0]; rfl]
-    rw [__eo_push_proven, is_bool_type_of (eqFormula_ne_stuck L mkTrue) hty2, __eo_push_proven_check]
-    rw [__eo_invoke_cmd_list, __eo_invoke_cmd_list, __eo_invoke_cmd] <;> try simp
-    rw [show __eo_cmd_step_proven (CState.cons (CStateObj.proven (eqFormula L mkTrue))
-        (CState.cons (CStateObj.proven L.toEo) CState.nil)) CRule.symm .nil
-        (.cons 0 .nil) = eqFormula mkTrue L by rw [eqFormula, eqFormula, eoApp2, eoApp2, hT0]; rfl]
-    rw [__eo_push_proven, is_bool_type_of (eqFormula_ne_stuck mkTrue L) hty3, __eo_push_proven_check]
-  refine ⟨CmdListTranslationOk.cons _ _ hT (CmdListTranslationOk.cons _ _ rfl
-    (CmdListTranslationOk.cons _ _ rfl CmdListTranslationOk.nil)), ?_, ?_⟩
-  · rw [hrun]; rfl
-  · rw [hrun]; rfl
 
 open Eo Smtm SmtEval Node Template in
 /-- **The purification lemma is a CPC step.** -/
@@ -537,5 +500,8 @@ theorem StaticProc.provesEq : ∀ (p : StaticProc) (n m : Node), p.Ok n m → Pr
   | .bvXorComm _ _ _, _, _, h => bvXorComm_provesEq h
   | .bvXorSolve _ _ _ _, _, _, h => bvXorSolve_provesEq h
   | .arithEqElim _ _ _, _, _, h => arithEqElim_provesEq h
+  | .arraysRow _ _ _ _ _, _, _, h => arraysRow_provesEq h
+  | .arraysExt _ _, _, _, h => arraysExt_provesEq h
+  | .arraysRow1 _ _ _, _, _, h => arraysRow1_provesEq h
 
 end Telos

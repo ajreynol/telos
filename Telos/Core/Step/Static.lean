@@ -14,6 +14,7 @@ import Telos.Core.Theory.Strings.ReNullable
 import Telos.Core.Native.EvalConst
 import Telos.Core.Theory.Arith.ArithRed
 import Telos.Core.Theory.Bv.BvConvert
+import Telos.Core.Theory.Arrays.Lemmas
 
 /-!
 # Statically justified steps
@@ -110,6 +111,14 @@ inductive StaticProc where
   /-- An arithmetic equality `(= a b)` to `(and (>= a b) (<= a b))`, by
   `arith_eq_elim_int` (`int`) or `arith_eq_elim_real`. -/
   | arithEqElim (int : Bool) (a b : Node)
+  /-- `true` to the lemma `ArraysLemma.row contra a i e j`, `(=> h F)`: assume
+  `h`, `arrays_read_over_write` (`contra`: `arrays_read_over_write_contra`),
+  `scope` (`StaticProc.scopedCmds`). -/
+  | arraysRow (contra : Bool) (a i e j : Node)
+  /-- `true` to the lemma `ArraysLemma.ext a b`, by `arrays_ext` under its premise. -/
+  | arraysExt (a b : Node)
+  /-- `true` to `(= (select (store a i e) i) e)`, by `arrays_read_over_write_1`. -/
+  | arraysRow1 (a i e : Node)
 
 def StaticProc.bvXor (a b : Node) : Node := Node.mkNode .BITVECTOR_XOR #[a, b]
 
@@ -190,6 +199,13 @@ def StaticProc.iteLemmaOf (c t e : Node) : Node :=
   let n := Node.mkNode .ITE #[c, t, e]
   Node.mkNode .ITE #[c, Node.eqNode n t, Node.eqNode n e]
 
+/-- Assume `h`, the step `r` with the arguments `args` from it, `scope`, then
+`true_intro` and `symm`: the lemma `(=> h F)` of the step, as a rewrite of `true`. -/
+def StaticProc.scopedCmds (h : Node) (r : CRule) (args : CArgList) : CCmdList :=
+  .cons (.assume_push h.toEo) <| .cons (.step r args (.cons 0 .nil)) <|
+  .cons (.step_pop .scope .nil (.cons 0 .nil)) <|
+  .cons (.step .true_intro .nil (.cons 0 .nil)) (.cons (.step .symm .nil (.cons 0 .nil)) .nil)
+
 /-- `[skolem_intro (@purify n), symm]`. -/
 def StaticProc.purifyCmds (k : Node) : CCmdList :=
   .cons (.step .skolem_intro (.cons k.toEo .nil) .nil) (.cons (.step .symm .nil (.cons 0 .nil)) .nil)
@@ -259,6 +275,10 @@ def StaticProc.Ok : StaticProc → Node → Node → Prop
   | .arithEqElim _ a b, n, m =>
     n = Node.eqNode a b ∧ m = StaticProc.arithEqElimOf a b ∧ a.smtTypeF ≠ .None ∧
       b.smtTypeF ≠ .None ∧ (Node.eqNode n m).smtTypeF = .Bool
+  | .arraysRow contra a i e j, n, m =>
+    n = Node.mkTrue ∧ m = ArraysLemma.row contra a i e j ∧ ArraysLemma.rowOk contra a i e j = true
+  | .arraysExt a b, n, m => n = Node.mkTrue ∧ m = ArraysLemma.ext a b ∧ ArraysLemma.extOk a b = true
+  | .arraysRow1 a i e, n, m => n = Node.mkTrue ∧ m = ArraysLemma.row1 a i e ∧ ArraysLemma.row1Ok a i e = true
 
 /-- The CPC commands a step from `n` to `m` stands for. -/
 def StaticProc.cmds : StaticProc → Node → Node → CCmdList
@@ -297,5 +317,14 @@ def StaticProc.cmds : StaticProc → Node → Node → CCmdList
       (.cons (.step .symm .nil (.cons 0 .nil)) .nil)
   | .arithEqElim int a b, _, _ =>
     .cons (.step (StaticProc.arithEqElimRule int) (argListT [a.toEo, b.toEo]) .nil) .nil
+  | .arraysRow false a i e j, _, _ =>
+    StaticProc.scopedCmds (ArraysLemma.rowHyp false a i e j) .arrays_read_over_write
+      (.cons (ArraysLemma.select (ArraysLemma.store a i e) j).toEo .nil)
+  | .arraysRow true a i e j, _, _ =>
+    StaticProc.scopedCmds (ArraysLemma.rowHyp true a i e j) .arrays_read_over_write_contra .nil
+  | .arraysExt a b, _, _ => StaticProc.scopedCmds (ArraysLemma.extHyp a b) .arrays_ext .nil
+  | .arraysRow1 a i e, _, _ =>
+    StaticProc.lemmaCmds (.step .arrays_read_over_write_1
+      (.cons (ArraysLemma.select (ArraysLemma.store a i e) i).toEo .nil) .nil)
 
 end Telos
