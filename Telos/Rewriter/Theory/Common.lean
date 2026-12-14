@@ -146,10 +146,11 @@ private def byReComposite (n m : Node) : Option (Rw n) :=
 def byReConsume (n : Node) : Option (Option (Rw n)) :=
   match hi : ReConsume.input? n with
   | none => none
-  | some input => some <| Profile.time "static: side conditions" (fun _ => "str_in_re_consume") fun _ =>
+  | some input => Profile.time "static: side conditions" (fun _ => "str_in_re_consume") fun _ =>
     match hr : ReConsume.rhs? input.1 input.2 with
     | none => none
-    | some m =>
+    | some none => some none
+    | some (some m) => some <|
       if m == n then none
       else if ht : (Node.eqNode n m).smtTypeF == .Bool then
         have accepted : ReConsume.Ok n m := ⟨input, hi, hr, beq_iff_eq.mp ht⟩
