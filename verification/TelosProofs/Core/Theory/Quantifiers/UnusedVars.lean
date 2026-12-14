@@ -121,7 +121,8 @@ private theorem occurrenceAll {q xs body} (h : unusedBindersOk xs [] body = true
   rw [unusedAll _ _ hc, setofBinders _ (binderNe hx)]
   exact QuantFreeVars.sound hc (removedTargets (ys := []) hx (by simp [mem_setofL])) []
 
-private theorem occurrencePartial {q xs ys body} (h : unusedBindersOk xs ys body = true) :
+private theorem occurrencePartial {q xs ys body} (hq : q = .forall ∨ q = .exists)
+    (h : unusedBindersOk xs ys body = true) :
     __contains_atomic_term_list_free_rec (eoApp2 q (eoList (ys.map Node.toEo)) body.toEo)
       (__get_unused_vars (eoApp2 q (eoList (xs.map Node.toEo)) body.toEo)
         (eoApp2 q (eoList (ys.map Node.toEo)) body.toEo)) Term.__eo_List_nil = .Boolean false := by
@@ -139,7 +140,7 @@ private theorem occurrencePartial {q xs ys body} (h : unusedBindersOk xs ys body
   change __contains_atomic_term_list_free_rec (eoApp2 q (eoList kept) body.toEo)
     (__eo_ite (.Boolean true) _ _) _ = _
   rw [eo_ite_true, setofBinders _ (binderNe hx), hi, requires_true, hd]
-  refine QuantFreeVars.soundBinder hc ?_ q ys (fun v hv => hx v (hy v hv))
+  refine QuantFreeVars.soundBinder hc ?_ q hq ys (fun v hv => hx v (hy v hv))
   apply removedTargets hx
   intro v hv
   simp only [List.mem_filter, decide_eq_true_eq, orig, mem_setofL] at hv
@@ -177,7 +178,7 @@ theorem unusedVars_step {n m} (h : unusedVarsOk n m = true) :
         obtain rfl := beq_iff_eq.mp hb
         rw [binderEo hk' _ _ [] (by decide)]
         apply acceptsUnused hq
-        apply occurrencePartial
+        apply occurrencePartial hq
         simpa using h
       next => cases h
   next => cases h

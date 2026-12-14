@@ -1,5 +1,5 @@
 import Telos.Core.Step.Tri
-import Telos.Core.Check.Closed
+import Telos.Core.Theory.Quantifiers.FreeVars
 import Telos.Core.Node.DecEq
 import Telos.Core.Node.OfEo
 import Telos.Core.Step.Certified
@@ -168,23 +168,10 @@ def follow : Node → List Nat → Option Node
     else none
   | _, _ :: _ => none
 
-private abbrev ClosedOf (n : Node) := { b : Bool // b = (__eo_is_closed n.toEo == Term.Boolean true) }
-
-private def closedNode (n : Node) : ClosedOf n :=
-  let ⟨t, ht⟩ := n.toEoShared
-  ⟨Closed.isClosed t, by rw [Closed.isClosed_eq, ht]⟩
-
-/-- The assumptions are closed. Reuse the CPC translation of shared subterms
-and their closedness checks within each assumption. -/
+/-- The assumptions are closed, as Logos's checker asks of each (`__eo_is_closed`):
+checked on the nodes, by the free-variable scan (`QuantFreeVars.closed`). -/
 def closedAssumptions (A : Array Node) : Bool :=
-  A.all fun l => (closedNode l).1
-
-theorem closedAssumptions_eq (A : Array Node) :
-    closedAssumptions A = (A.all fun l => __eo_is_closed l.toEo == Term.Boolean true) := by
-  unfold closedAssumptions
-  congr
-  funext l
-  exact (closedNode l).2
+  A.all QuantFreeVars.closed
 
 /-- The conclusion of `p` from the assumptions `A`. -/
 def check (A : Array Node) : EqProof → Option (Node × Node)
@@ -256,6 +243,8 @@ where
       let ds ← checkArgs A cs rest (i + 1)
       some (d :: ds)
 
+private abbrev ClosedOf (n : Node) := { b : Bool // b = QuantFreeVars.closed n }
+
 /-- Closedness results for the assumptions of one certificate. -/
 structure ClosedCache where
   private results : Std.HashMap Key ((n : Node) × ClosedOf n) := {}
@@ -263,15 +252,13 @@ structure ClosedCache where
 private def checkClosed (n : Node) : StateM ClosedCache (ClosedOf n) := do
   if let some ⟨m, result⟩ := (← get).results.get? ⟨n⟩ then
     if h : m = n then return h ▸ result
-  let result := closedNode n
+  let result : ClosedOf n := ⟨QuantFreeVars.closed n, rfl⟩
   modify fun cache => { results := cache.results.insert ⟨n⟩ ⟨n, result⟩ }
   return result
 
-/-- Run the cached checks in order, with the same result as the uncached checks.
-(Specific to closedness, so that the specification is not a run-time argument.) -/
+/-- Run the cached checks in order, with the same result as the uncached checks. -/
 private def ClosedCache.all :
-    (as : List Node) → StateM ClosedCache
-      { b : Bool // b = as.all fun l => __eo_is_closed l.toEo == Term.Boolean true }
+    (as : List Node) → StateM ClosedCache { b : Bool // b = as.all QuantFreeVars.closed }
   | [] => pure ⟨true, rfl⟩
   | a :: as => do
     let ⟨b, hb⟩ ← checkClosed a
@@ -283,7 +270,7 @@ private def ClosedCache.all :
 /-- Check a conflict's assumptions with the closedness cache of its certificate. -/
 def closedAssumptionsCached (A : Array Node) : StateM ClosedCache { b : Bool // b = closedAssumptions A } := do
   let ⟨b, hb⟩ ← ClosedCache.all A.toList
-  return ⟨b, by rw [hb, Array.all_toList, closedAssumptions_eq]⟩
+  return ⟨b, by rw [hb, Array.all_toList]; rfl⟩
 
 /-- `p` proves `true = false` from the closed assumptions `A`: they are
 contradictory. -/

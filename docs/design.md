@@ -580,11 +580,11 @@ the parser, which reads Logos's S-expressions straight into nodes and builds no
 terms. A step is to be justified on nodes, by a procedure proven once, with its
 CPC proof built only when a proof is printed. `scripts/logos-runtime.py`
 counts the declarations of the compiled code that use Logos's term types
-(`Eo.*`): on 2026-12-14, 515 in 88 files translate, read back or work on terms,
+(`Eo.*`): on 2026-12-14, 512 in 88 files translate, read back or work on terms,
 outside the term machinery itself:
 - rewriter and preprocessing steps: 275 declarations in 55 files;
 - typing and term helpers: 93 in 11;
-- solver certificates: 62 in 14;
+- solver certificates: 59 in 14;
 - reading terms back into nodes: 41 in 1;
 - proof printing that the certificates use: 38 in 4;
 - model building: 6 in 3.
@@ -594,7 +594,10 @@ declarations in 25 files) has no run-time caller once those are gone. The front
 end uses terms only to check and print proofs, when asked. The order of work:
 - the solver's certificates first. `EqProof.implies` (the deduction step, done)
   replaces the CPC proofs closed by `scope` around a proof on nodes;
-- then closedness on nodes (`EqProof.closedAssumptions`, for every conflict);
+- then closedness on nodes (done): `EqProof.closedAssumptions`, for every
+  conflict, is the free-variable scan of the quantifier rewrites
+  (`QuantFreeVars.closed`), proven to give Logos's `__eo_is_closed`, in place of
+  translating each literal and checking its term;
 - then the rules that the lemmas `underAssumption` run (quantifier
   instantiation, strings, arrays);
 - then the rewriter's and the preprocessor's steps that run the checker.

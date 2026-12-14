@@ -6,8 +6,13 @@ import Telos.Core.Node.TermHash
 # Checking for absent bound variables
 
 Visit each node once in its binding context. Variables are identified by name
-and their cached CPC sort. A quantifier skolem's source must also be closed,
-so the scan checks its source in a fresh scope.
+and their cached CPC sort. The arguments of a quantifier skolem (its source)
+and of a regular expression unfolding's component must also be closed, so the
+scan checks them in a fresh scope.
+
+`closed`, the scan in the empty scope, is how the solver checks that its
+conflicts' literals have no free variables, as Logos's checker asks of each
+assumption (`__eo_is_closed`), on the nodes.
 -/
 
 open Eo Smtm
@@ -52,7 +57,8 @@ def Scope.bind : Scope → List Node → Scope
 /-- Types for which the right-associated operator has a nil. -/
 def hasTypedNil : UserOp → SmtType → Bool
   | .plus, .Int | .plus, .Real | .mult, .Int | .mult, .Real => true
-  | .str_concat, .Seq _ => true
+  -- the empty sequence, with the sequence's sort
+  | .str_concat, T@(.Seq _) => (TypeNode.ofSmt T).isSome
   | .concat, .BitVec _ | .bvand, .BitVec _ | .bvor, .BitVec _ | .bvxor, .BitVec _
   | .bvadd, .BitVec _ | .bvmul, .BitVec _ => true
   | _, _ => false
@@ -106,7 +112,9 @@ def children (scope : Scope) : (n : Node) → Option (List {c : Node // sizeOf c
   | v@(.boundVar ..) => if scope.accepts (binderKey v) then some [] else none
   | .skolem id cs =>
     if id == .QUANTIFIERS_SKOLEMIZE then
-      if cs.size == 2 then some ((skolemChildren id cs).take 1) else none
+      if cs.size == 2 then some (skolemChildren id cs) else none
+    else if id == .RE_UNFOLD_POS_COMPONENT then
+      if cs.size == 3 then some (skolemChildren id cs) else none
     else if shapeOk cs id.eoShape then some (skolemChildren id cs)
     else none
   | .app (.kind k) cs =>
@@ -123,7 +131,8 @@ def children (scope : Scope) : (n : Node) → Option (List {c : Node // sizeOf c
     else none
 
 def childScope? (scope : Scope) : Node → Option Scope
-  | .skolem id _ => if id == .QUANTIFIERS_SKOLEMIZE then some (.bound {}) else none
+  | .skolem id _ =>
+    if id == .QUANTIFIERS_SKOLEMIZE || id == .RE_UNFOLD_POS_COMPONENT then some (.bound {}) else none
   | .app (.kind k) cs => match scope, cs.toList with
     | .bound _, .app (.kind .BOUND_VAR_LIST) bs :: _ =>
       if k == .FORALL || k == .EXISTS then some (scope.bind bs.toList) else none
@@ -190,5 +199,10 @@ def check (removed : Std.HashSet BinderKey) (n : Node) : Bool :=
 /-- The same check, allowing the local binders of one disjunct. -/
 def checkExcept (vars localVars : Std.HashSet BinderKey) (n : Node) : Bool :=
   scan (.excluding vars localVars) n
+
+/-- The node has no free variables: Logos's `__eo_is_closed` finds its CPC term
+closed (`QuantFreeVars.closed_sound`). -/
+def closed (n : Node) : Bool :=
+  scan (.bound {}) n
 
 end Telos.QuantFreeVars
