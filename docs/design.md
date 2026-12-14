@@ -578,18 +578,18 @@ Logos terms is to go too, and so is everything that works on the terms (the
 native checker, the copies, typing on terms, `Node.ofEo`). The exception is
 the parser, which reads Logos's S-expressions straight into nodes and builds no
 terms. A step is to be justified on nodes, by a procedure proven once, with its
-CPC proof built only when a proof is printed. A scan of the compiled code for
-uses of Logos's term types (`Eo.*`) finds, on 2026-12-14, 517 declarations in
-88 files that translate, read back or work on terms, outside the term machinery
-itself:
+CPC proof built only when a proof is printed. `scripts/logos-runtime.py`
+counts the declarations of the compiled code that use Logos's term types
+(`Eo.*`): on 2026-12-14, 515 in 88 files translate, read back or work on terms,
+outside the term machinery itself:
 - rewriter and preprocessing steps: 275 declarations in 55 files;
-- typing and term utilities: 92 in 11;
-- solver certificates: 63 in 14;
-- reading terms back into nodes: 43 in 1;
+- typing and term helpers: 93 in 11;
+- solver certificates: 62 in 14;
+- reading terms back into nodes: 41 in 1;
 - proof printing that the certificates use: 38 in 4;
 - model building: 6 in 3.
 
-The machinery (the native checker and the copies of Logos's functions, 1,534
+The machinery (the native checker and the copies of Logos's functions, 1,644
 declarations in 25 files) has no run-time caller once those are gone. The front
 end uses terms only to check and print proofs, when asked. The order of work:
 - the solver's certificates first. `EqProof.implies` (the deduction step, done)
@@ -599,14 +599,14 @@ end uses terms only to check and print proofs, when asked. The order of work:
   instantiation, strings, arrays);
 - then the rewriter's and the preprocessor's steps that run the checker.
 
-`scripts/logos-runtime.py` counts the places in the compiled code that call
+`scripts/logos-runtime.py` also counts the places in the compiled code that call
 Logos, by purpose, apart from the front end and proof printing (1 in
 solving, and 78 in the front end and printing, 2026-12-14). The 272 references
 in the three typing files have been removed, as have 17 in `TypeNode.lean`
 (counted separately with `--scope all`, as specification code). CI checks that no
-count is above `scripts/logos-runtime-baseline.json`, so none is added
-unnoticed; a change that removes some records the new counts
-(`--update-baseline`).
+count is above `scripts/logos-runtime-baseline.json`, neither the calls nor the
+declarations that use Logos terms, so none is added unnoticed; a change that
+removes some records the new counts (`--update-baseline`).
 
 1. ~~Equivalence algebra, congruence, driver.~~ Done, with trivial theory
    rewriters.

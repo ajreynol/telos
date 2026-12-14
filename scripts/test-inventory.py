@@ -126,10 +126,14 @@ end Telos.AuditFixture
                 ["lean", "--run", "scripts/LogosRuntime.lean", "Main"],
                 cwd=ROOT, env=env, text=True)
             rows = [json.loads(line) for line in output.splitlines()]
-            own = [r for r in rows if r["module"] == "Main"]
+            terms = [r for r in rows if r["module"] == "Main" and "term_use" in r]
+            own = [r for r in rows if r["module"] == "Main" and "term_use" not in r]
             self.assertTrue(own)
-            self.assertFalse(any("proofOnly" in r["caller"] for r in own))
+            self.assertFalse(any("proofOnly" in r["caller"] for r in own + terms))
             self.assertFalse(any("constructorOnly" in r["caller"] for r in own))
+            # building a Logos term, or matching on one, is a use of Logos terms
+            self.assertTrue(any("constructorOnly" in r["caller"] for r in terms))
+            self.assertTrue(any("implicitDecision" in r["caller"] for r in terms))
             self.assertTrue(any(r["callee"] == "__eo_to_smt" for r in own))
             self.assertTrue(any("higher" in r["caller"] and r["callee"] == "Smtm.__smtx_typeof" for r in own))
             self.assertTrue(any("implicitDecision" in r["caller"] for r in own))

@@ -9,6 +9,12 @@ types or constructor allocations are counted. Library code that Lean
 specialized while compiling a Logos module is reported under its library
 module, and the Logos functions its body calls are reported as the caller's
 (`via`). This tool is not solver code.
+
+It also reports each use of a Logos term type (an inductive type of namespace
+`Eo`: `Term`, the CPC commands, ...) in telos's compiled code: a call of a
+function or constructor whose type mentions one, or a match on one (rows with
+`term_use`). These are the places that translate nodes to Logos terms, read
+terms back, or work on them.
 -/
 
 open Lean Compiler.LCNF
@@ -97,6 +103,46 @@ private partial def logosInside (env : Environment) (owners : Std.HashMap Name N
       out := out ++ [(callee, argc)]
   return (seen, out)
 
+/-- The functions and constructors called, and the types matched on, in `code`. -/
+private partial def uses (code : Code .pure) : Array (Name ⊕ Name) := Id.run do
+  match code with
+  | .let d k =>
+    let rest := uses k
+    match d.value with
+    | .const n _ _ _ => return #[.inl n] ++ rest
+    | _ => return rest
+  | .fun d k _ | .jp d k => return uses d.value ++ uses k
+  | .cases c =>
+    let mut result := #[.inr c.typeName]
+    for alt in c.alts do
+      match alt with
+      | .alt _ _ body _ | .default body => result := result ++ uses body
+    return result
+  | .jmp .. | .return .. | .unreach .. => return #[]
+
+/-- A Logos term type: an inductive type of namespace `Eo`. -/
+private def isTermType (env : Environment) (c : Name) : Bool :=
+  c.getRoot == `Eo && (env.find? c matches some (.inductInfo _))
+
+private def isNodeType (c : Name) : Bool :=
+  c ∈ [`Telos.Node, `Telos.TypeNode, `Telos.Const, `Telos.DtDecl, `Telos.Dt, `Telos.DtCons]
+
+private partial def argsAndResult (e : Expr) (acc : Array Expr := #[]) : Array Expr × Expr :=
+  match e with
+  | .forallE _ d b _ => argsAndResult b (acc.push d)
+  | e => (acc, e)
+
+/-- How a function of type `ty` uses Logos terms, if it does: it translates
+nodes to terms, reads terms back into nodes, or works on terms. -/
+private def termUse (env : Environment) (ty : Expr) : Option String :=
+  let terms (e : Expr) := e.getUsedConstants.any (isTermType env)
+  let nodes (e : Expr) := e.getUsedConstants.any isNodeType
+  if !terms ty then none else
+  let (args, res) := argsAndResult ty
+  if args.any nodes && terms res && !args.any terms then some "translate"
+  else if args.any terms && nodes res && !terms res then some "read back"
+  else some "on terms"
+
 -- Loading compiler extensions requires Lean's initializer hook. This unsafe
 -- entry point is confined to this audit tool; it does not enter Telos's TCB.
 unsafe def main (args : List String) : IO Unit := do
@@ -138,3 +184,13 @@ unsafe def main (args : List String) : IO Unit := do
             [("via", toJson callee.toString)]).compress
       else
         stdout.putStrLn (row target callee (formOf callee argc) []).compress
+    -- uses of Logos terms in telos's code
+    unless m == `Main || (`Telos).isPrefixOf m do continue
+    for u in uses body do
+      let some (callee, kind) := (match u with
+        | .inl n => (env.find? n).bind (fun ci => termUse env ci.type) |>.map (n, ·)
+        | .inr t => if isTermType env t then some (t, "match") else none) | continue
+      stdout.putStrLn (Json.mkObj [
+        ("module", toJson m.toString), ("caller", toJson d.name.toString),
+        ("line", toJson (callerLine env m d.name)), ("callee", toJson callee.toString),
+        ("term_use", toJson kind)]).compress
