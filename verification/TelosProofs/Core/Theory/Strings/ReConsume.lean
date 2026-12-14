@@ -501,50 +501,113 @@ private theorem joinRegex (xs : List Node) :
         (cs := (x :: y :: ys).toArray) (by simp))
       simpa using h.symm
 
+private theorem membershipTypes {s r : Term} (h : termTy (membership s r) ≠ .None) :
+    termTy s = .Seq .Char ∧ termTy r = .RegLan := by
+  change termTy (.Apply (.Apply (.UOp .str_in_re) s) r) ≠ .None at h
+  rw [termTy_str_in_re] at h
+  constructor
+  · by_contra ht
+    exact h (by simp [native_ite, native_Teq, ht])
+  · by_contra ht
+    exact h (by simp [native_ite, native_Teq, ht])
+
+private theorem termNotStuck {t : Term} (h : termTy t ≠ .None) : t ≠ .Stuck := by
+  intro he
+  exact h (he ▸ termTy_stuck)
+
+private theorem mkMembership {s r : Term} (hs : termTy s = .Seq .Char) (hr : termTy r = .RegLan) :
+    __eo_mk_apply (__eo_mk_apply (.UOp .str_in_re) s) r = membership s r := by
+  have hs' := termNotStuck (t := s) (by rw [hs]; simp)
+  have hr' := termNotStuck (t := r) (by rw [hr]; simp)
+  rw [mk_apply (by simp) hs', mk_apply (by simp) hr']
+  rfl
+
 private theorem resultSound (s : List Atom) (r : List Token)
     (hg : ∀ a ∈ s, a.Good) (ht : (result s r).smtType ≠ .None) :
     __eo_mk_apply (__eo_mk_apply (.UOp .str_in_re)
       (__eo_list_singleton_elim (.UOp .str_concat) (__str_collect (strList s))))
       (__eo_list_singleton_elim (.UOp .re_concat) (__re_unflatten (.Boolean true) (reList r))) = (result s r).toEo := by
-  let x := join .STRING_CONCAT (.const (.string [])) ((pack s).map Part.string)
+  let x := stringResult s
   let re := join .REGEXP_CONCAT (literal []) ((pack (r.map Token.atom)).map Part.regex)
   have he : (result s r).toEo = membership x.toEo re.toEo := toEo_k2 rfl _ _
   change termTy (result s r).toEo ≠ .None at ht
   rw [he] at ht
-  change termTy (.Apply (.Apply (.UOp .str_in_re) x.toEo) re.toEo) ≠ .None at ht
-  rw [termTy_str_in_re] at ht
-  have hx : x.smtType = .Seq .Char := by
-    change termTy x.toEo = .Seq .Char
-    by_contra h
-    exact ht (by simp [native_ite, native_Teq, h])
-  have hX : x.toEo ≠ .Stuck := by
-    intro he
-    change termTy x.toEo = _ at hx
-    rw [he, termTy_stuck] at hx
-    cases hx
-  have hRe : re.toEo ≠ .Stuck := by
-    intro h
-    rw [h, termTy_stuck] at ht
-    exact ht (by simp [native_ite, native_Teq])
+  obtain ⟨hx, hRe⟩ := membershipTypes ht
   have hStr := joinString ((pack s).map Part.string) hx
   have hRegex := joinRegex ((pack (r.map Token.atom)).map Part.regex)
   simp only [List.map_map, Function.comp_def] at hStr hRegex
-  rw [collectString (fun n hn => hg (.opaque n) hn), (unflattenRegex r).1, hStr, hRegex,
-    mk_apply (by simp) hX, mk_apply (by simp) hRe, he]
-  rfl
+  rw [collectString (fun n hn => hg (.opaque n) hn), (unflattenRegex r).1, hStr, hRegex]
+  exact (mkMembership hx hRe).trans he.symm
 
 private theorem eqFalseMembership (s r : Term) :
     __eo_eq (membership s r) (.Boolean false) = .Boolean false := by
   rw [eo_eq (by simp [eoApp2]) (by simp), decide_eq_false (by simp [eoApp2])]
 
-private theorem ignoreRegex (r : List Token) : __eo_and (.Boolean false) (__eo_not (__eo_eq (reList r) eps)) =
-    .Boolean false := by
-  rw [eo_eq (chain_ne regexOp _) regexOp.ne]
-  cases decide (eps = reList r) <;> rfl
+private theorem rollback (starred : Bool) (r : List Token) :
+    __eo_and (.Boolean starred) (__eo_not (__eo_eq (reList r) eps)) = .Boolean (starred && !r.isEmpty) := by
+  cases r with
+  | nil => rw [show reList [] = eps from rfl, eo_eq_self regexOp.ne]; cases starred <;> rfl
+  | cons p ps =>
+    rw [eo_eq (chain_ne regexOp _) regexOp.ne, decide_eq_false (show eps ≠ reList (p :: ps) by
+      change eps ≠ (Term.Apply (.UOp .re_concat) (tokenEo p)).Apply (reList ps)
+      simp)]
+    rfl
 
 private theorem falseEo : mkFalse.toEo = .Boolean false := by
   change (Node.const (.boolean false)).toEo = _
   rw [toEo, Const.toEo]
+
+private def finish (t : Term) : Term :=
+  __eo_ite (__eo_eq t (.Boolean false)) (.Boolean false)
+    (__eo_mk_apply (__eo_mk_apply (.UOp .str_in_re)
+      (__eo_list_singleton_elim (.UOp .str_concat) (__str_collect (__str_membership_str t))))
+      (__eo_list_singleton_elim (.UOp .re_concat) (__re_unflatten (.Boolean true) (__str_membership_re t))))
+
+private def afterSuffix (starred : Bool) (s r first : Term) : Term :=
+  let rest := __str_membership_re first
+  let back := __eo_and (.Boolean starred) (__eo_not (__eo_eq rest eps))
+  let remaining := __eo_list_rev (.UOp .str_concat) (__eo_ite back s (__str_membership_str first))
+  let regex := __re_rev_map_rev (__re_flatten (.Boolean true) (__eo_ite back r rest)) eps
+  __eo_ite (__eo_eq first (.Boolean false)) (.Boolean false) (finish (__str_re_consume_rec remaining regex remaining))
+
+private theorem afterSuffixSound (starred : Bool) (s : List Atom) (r : List Token) (hg : ∀ a ∈ s, a.Good) :
+    afterSuffix starred (strList s.reverse) (reList r.reverse) (consumed (consume s.reverse r.reverse)) =
+      finish (consumed (consumeEnds starred s r)) := by
+  unfold consumeEnds
+  cases h : consume s.reverse r.reverse with
+  | none => rfl
+  | some p =>
+    obtain ⟨ss, rs⟩ := p
+    have hS : __str_membership_str (consumed (some (ss, rs))) = strList ss := rfl
+    have hR : __str_membership_re (consumed (some (ss, rs))) = reList rs := rfl
+    have hF : __eo_eq (consumed (some (ss, rs))) (.Boolean false) = .Boolean false := eqFalseMembership _ _
+    rw [afterSuffix, hS, hR, hF, eo_ite_false, rollback]
+    cases hBack : starred && !rs.isEmpty with
+    | false =>
+      have hs : ∀ a ∈ ss.reverse, a.Good := fun a ha =>
+        hg a (List.mem_reverse.mp ((consumeSubset h).subset (List.mem_reverse.mp ha)))
+      simp only [eo_ite_false, hBack, Bool.false_eq_true, ite_false]
+      rw [revAtoms, flatReList, revRegex, consumeSound _ _ _ hs]
+    | true =>
+      simp only [eo_ite_true, hBack, ite_true]
+      rw [revAtoms, flatReList, revRegex, List.reverse_reverse, List.reverse_reverse, consumeSound _ _ _ hg]
+
+private theorem consumeEndsGood {starred : Bool} {s s' : List Atom} {r r' : List Token}
+    (h : consumeEnds starred s r = some (s', r')) (hg : ∀ a ∈ s, a.Good) : ∀ a ∈ s', a.Good := by
+  intro a ha
+  unfold consumeEnds at h
+  split at h
+  · cases h
+  · rename_i ss rs hSuffix
+    split at h
+    · exact hg a ((consumeSubset h).subset ha)
+    · exact hg a (List.mem_reverse.mp ((consumeSubset hSuffix).subset (List.mem_reverse.mp ((consumeSubset h).subset ha))))
+
+private theorem finishSound (s : List Atom) (r : List Token) (hg : ∀ a ∈ s, a.Good)
+    (ht : (result s r).smtType ≠ .None) : finish (consumed (some (s, r))) = (result s r).toEo := by
+  have hF : __eo_eq (consumed (some (s, r))) (.Boolean false) = .Boolean false := eqFalseMembership _ _
+  rw [finish, hF, eo_ite_false]
+  exact resultSound s r hg ht
 
 private theorem runSound {x r : Term} {ss : List Atom} {rs : List Token} (hx : x ≠ .Stuck) (hr : r ≠ .Stuck)
     (hn : ∀ body, r ≠ eoApp1 .re_mult body)
@@ -553,33 +616,102 @@ private theorem runSound {x r : Term} {ss : List Atom} {rs : List Token} (hx : x
     __str_re_consume x r = (run ss rs).toEo := by
   have hRev : ∀ a ∈ ss.reverse, a.Good := fun a ha => hg a (List.mem_reverse.mp ha)
   rw [__str_re_consume.eq_4 _ _ hx hr hn, hf, hR, revAtoms, revRegex, consumeSound _ _ _ hRev]
-  cases he : consume ss.reverse rs.reverse with
-  | none =>
-    rw [run, he, consumed, eo_eq_self (by simp), eo_ite_true, falseEo]
+  change afterSuffix false (strList ss.reverse) (reList rs.reverse) (consumed (consume ss.reverse rs.reverse)) = _
+  rw [afterSuffixSound false _ _ hg]
+  unfold run at ht ⊢
+  cases he : consumeEnds false ss rs with
+  | none => exact falseEo.symm
   | some p =>
-    obtain ⟨s, re⟩ := p
-    have hS : __str_membership_str (consumed (some (s, re))) = strList s := rfl
-    have hRe : __str_membership_re (consumed (some (s, re))) = reList re := rfl
-    have hRev' : ∀ a ∈ s.reverse, a.Good := fun a ha => hRev a ((consumeSubset he).subset (List.mem_reverse.mp ha))
-    rw [hS, hRe, ignoreRegex]
-    simp only [eo_ite_false]
-    rw [revAtoms, flatReList, revRegex, consumeSound _ _ _ hRev']
-    rw [show consumed (some (s, re)) = membership (strList s) (reList re) from rfl,
-      eqFalseMembership, eo_ite_false, run, he]
-    cases hLast : consume s.reverse re.reverse with
-    | none =>
-      rw [consumed, eo_eq_self (by simp), eo_ite_true]
-      simp only [hLast, falseEo]
-    | some q =>
-      obtain ⟨s', r'⟩ := q
-      have hLastGood : ∀ a ∈ s', a.Good := fun a ha => hRev' a ((consumeSubset hLast).subset ha)
-      have hM : (result s' r').smtType ≠ .None := by simpa [run, he, hLast] using ht
-      change __eo_ite (__eo_eq (membership (strList s') (reList r')) (.Boolean false)) (.Boolean false)
-        (__eo_mk_apply (__eo_mk_apply (.UOp .str_in_re)
-          (__eo_list_singleton_elim (.UOp .str_concat) (__str_collect (strList s'))))
-          (__eo_list_singleton_elim (.UOp .re_concat) (__re_unflatten (.Boolean true) (reList r')))) = _
-      rw [eqFalseMembership, eo_ite_false, resultSound s' r' hLastGood hM]
-      simp only [hLast]
+    obtain ⟨s, r⟩ := p
+    exact finishSound s r (consumeEndsGood he hg) (by simpa only [he] using ht)
+
+private def restoreStar (body t : Term) : Term :=
+  __eo_ite (__eo_eq t (.Boolean false)) (.Boolean false)
+    (__eo_requires (__str_membership_re t) eps
+      (__eo_mk_apply (__eo_mk_apply (.UOp .str_in_re) (__str_membership_str t)) (.Apply (.UOp .re_mult) body)))
+
+private theorem restoreStarSound {body : Term} {star : Node} {s : List Atom}
+    (hStar : star.toEo = .Apply (.UOp .re_mult) body) (hg : ∀ a ∈ s, a.Good)
+    (ht : (ReSigma.membership (stringResult s) star).smtType ≠ .None) :
+    restoreStar body (finish (consumed (some (s, [])))) = (ReSigma.membership (stringResult s) star).toEo := by
+  have he : (ReSigma.membership (stringResult s) star).toEo = membership (stringResult s).toEo star.toEo :=
+    toEo_k2 rfl _ _
+  change termTy (ReSigma.membership (stringResult s) star).toEo ≠ .None at ht
+  rw [he] at ht
+  obtain ⟨hs, hr⟩ := membershipTypes ht
+  have hEps : (result s []).toEo = membership (stringResult s).toEo eps := by
+    rw [show (result s []).toEo = membership (stringResult s).toEo (literal []).toEo from toEo_k2 rfl _ _, literalEo]
+    rfl
+  have hTyped : (result s []).smtType ≠ .None := by
+    change termTy (result s []).toEo ≠ .None
+    rw [hEps]
+    change termTy (.Apply (.Apply (.UOp .str_in_re) (stringResult s).toEo) eps) ≠ .None
+    rw [termTy_str_in_re, hs, show termTy eps = .RegLan from rfl]
+    simp [native_ite, native_Teq]
+  rw [finishSound s [] hg hTyped, hEps, restoreStar, eqFalseMembership, eo_ite_false]
+  change __eo_requires eps eps
+    (__eo_mk_apply (__eo_mk_apply (.UOp .str_in_re) (stringResult s).toEo) (.Apply (.UOp .re_mult) body)) = _
+  rw [requires_self regexOp.ne, ← hStar, mkMembership hs hr, he]
+
+private theorem runStarSound {x body : Term} {star m : Node} {ss : List Atom} {rs : List Token}
+    (hx : x ≠ .Stuck) (hStar : star.toEo = .Apply (.UOp .re_mult) body)
+    (hf : __str_flatten (__eo_list_singleton_intro (.UOp .str_concat) x) = strList ss)
+    (hR : __re_flatten (.Boolean true) body = reList rs) (hg : ∀ a ∈ ss, a.Good)
+    (hr : runStar star ss rs = some m) (ht : m.smtType ≠ .None) :
+    __str_re_consume x star.toEo = m.toEo := by
+  have hRev : ∀ a ∈ ss.reverse, a.Good := fun a ha => hg a (List.mem_reverse.mp ha)
+  rw [hStar, __str_re_consume.eq_3 _ _ hx, hf, hR, revAtoms, revRegex, consumeSound _ _ _ hRev]
+  change restoreStar body (afterSuffix true (strList ss.reverse) (reList rs.reverse)
+    (consumed (consume ss.reverse rs.reverse))) = _
+  rw [afterSuffixSound true _ _ hg]
+  unfold runStar at hr
+  cases he : consumeEnds true ss rs with
+  | none =>
+    simp only [he, Option.some.injEq] at hr
+    subst m
+    exact falseEo.symm
+  | some p =>
+    obtain ⟨s, r⟩ := p
+    cases r with
+    | nil =>
+      simp only [he, Option.some.injEq] at hr
+      subst m
+      exact restoreStarSound hStar (consumeEndsGood he hg) ht
+    | cons a r => simp [he] at hr
+
+private theorem flatTokens {r : Regex} {rs : List Token} (h : tokensInto? r [] = some rs) : Flat (encode r) rs := by
+  obtain ⟨ps, he, hFlat⟩ := tokensSound h
+  simpa [he] using hFlat
+
+private theorem rhsSound {r m : Node} {x : Term} {regex : Regex} {s : List Atom} {p : Pattern}
+    (hx : x ≠ .Stuck) (hD : decode? r = some regex) (hP : pattern? r regex = some p)
+    (hf : __str_flatten (__eo_list_singleton_intro (.UOp .str_concat) x) = strList s)
+    (hg : ∀ a ∈ s, a.Good) (hr : rhs? s p = some m) (ht : m.smtType ≠ .None) :
+    __str_re_consume x r.toEo = m.toEo := by
+  unfold pattern? at hP
+  split at hP
+  · rename_i body
+    cases he : tokensInto? body [] with
+    | none => simp [he] at hP
+    | some rs =>
+      have hp : Pattern.starred r rs = p := by simpa [he] using hP
+      subst p
+      have hStar : r.toEo = .Apply (.UOp .re_mult) (encode body) := by rw [decodeEo hD]; rfl
+      exact runStarSound hx hStar hf (flatTokens he).1 hg hr ht
+  ·
+    cases he : tokensInto? regex [] with
+    | none => simp [he] at hP
+    | some rs =>
+      have hp : Pattern.fixed rs = p := by simpa [he] using hP
+      subst p
+      have hm : run s rs = m := Option.some.inj hr
+      subst m
+      have hn : ∀ b, encode regex ≠ eoApp1 .re_mult b := by
+        intro b
+        cases regex <;> simp_all [encode, eoApp1, eoApp2]
+        all_goals cases he
+      rw [decodeEo hD]
+      exact runSound hx (encode_ne _) hn hf (flatTokens he).1 hg ht
 
 private theorem eval [LogosFacts] {n m : Node} (h : Ok n m) (hm : m.smtType ≠ .None) :
     __eo_prog_str_in_re_consume (eqFormula n m) = eqFormula n m := by
@@ -593,37 +725,23 @@ private theorem eval [LogosFacts] {n m : Node} (h : Ok n m) (hm : m.smtType ≠ 
       cases hD : decode? r with
       | none => simp [hs, hD] at hi
       | some regex =>
-        cases hT : tokensInto? regex [] with
-        | none => simp [hs, hD, hT] at hi
-        | some rs =>
-          have he : (ss, rs) = input := by simpa [hs, hD, hT] using hi
+        cases hP : pattern? r regex with
+        | none => simp [hs, hD, hP] at hi
+        | some p =>
+          have he : (ss, p) = input := by simpa [hs, hD, hP] using hi
           subst input
-          subst m
           obtain ⟨hg, hf⟩ := flattenAtoms hs
-          obtain ⟨ps, hps, hR⟩ := tokensSound hT
-          rw [List.append_nil] at hps
-          subst rs
-          have hnStar : ∀ b, encode regex ≠ eoApp1 .re_mult b := by
-            intro b
-            cases regex <;> simp_all [encode, eoApp1, eoApp2]
-            cases hT
           have hS : s.toEo ≠ .Stuck := by
             intro he
             rw [he] at hf
             change Term.Stuck = strList ss at hf
             exact chain_ne listOp _ hf.symm
           let n := ReSigma.membership s r
-          have hn : n.toEo = membership s.toEo (encode regex) := by
-            rw [show n.toEo = _ from toEo_k2 (op := .str_in_re) rfl _ _, decodeEo hD]
-            rfl
-          have hRun := runSound hS (encode_ne _) hnStar hf hR.1 hg hm
-          have hM : (run ss ps).toEo ≠ .Stuck := by
-            intro he
-            change termTy (run ss ps).toEo ≠ .None at hm
-            exact hm (he ▸ termTy_stuck)
-          change __eo_prog_str_in_re_consume (eqFormula n (run ss ps)) = eqFormula n (run ss ps)
+          have hn : n.toEo = membership s.toEo r.toEo := toEo_k2 rfl _ _
+          have hRun := rhsSound hS hD hP hf hg hr hm
+          change __eo_prog_str_in_re_consume (eqFormula n m) = eqFormula n m
           simp only [eqFormula, hn, eoApp2]
-          rw [__eo_prog_str_in_re_consume.eq_1, hRun, requires_self hM]
+          rw [__eo_prog_str_in_re_consume.eq_1, hRun, requires_self (termNotStuck hm)]
   · cases hi
 
 theorem provesEq [LogosFacts] {n m : Node} (h : Ok n m) : ProvesEq (cmds n m) n m := by

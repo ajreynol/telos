@@ -147,12 +147,14 @@ def byReConsume (n : Node) : Option (Option (Rw n)) :=
   match hi : ReConsume.input? n with
   | none => none
   | some input => some <| Profile.time "static: side conditions" (fun _ => "str_in_re_consume") fun _ =>
-    let m := ReConsume.run input.1 input.2
-    if m == n then none
-    else if ht : (Node.eqNode n m).smtTypeF == .Bool then
-      have accepted : ReConsume.Ok n m := ⟨input, hi, rfl, beq_iff_eq.mp ht⟩
-      some ⟨m, .static .reConsume accepted (.refl m)⟩
-    else none
+    match hr : ReConsume.rhs? input.1 input.2 with
+    | none => none
+    | some m =>
+      if m == n then none
+      else if ht : (Node.eqNode n m).smtTypeF == .Bool then
+        have accepted : ReConsume.Ok n m := ⟨input, hi, hr, beq_iff_eq.mp ht⟩
+        some ⟨m, .static .reConsume accepted (.refl m)⟩
+      else none
 
 private def byStrMultiset (n m : Node) : Option (Rw n) :=
   if h : Profile.time "static: side conditions" (fun _ => "str_ctn_multiset_subset")

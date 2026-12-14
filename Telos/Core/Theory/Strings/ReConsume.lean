@@ -2,7 +2,7 @@ import Telos.Core.Theory.Strings.Multiset
 import Telos.Core.Theory.Strings.ReComposite
 import Telos.Core.Theory.Strings.ReSigma
 
-/-! Consume known string characters from the ends of a fixed-width regex. -/
+/-! Consume known string characters against a fixed-width regex or its star. -/
 
 open Eo Smtm
 
@@ -66,25 +66,51 @@ def join (k : Kind) (empty : Node) : List Node → Node
   | [n] => n
   | ns => mkNode k ns.toArray
 
+def stringResult (s : List Atom) : Node :=
+  join .STRING_CONCAT (.const (.string [])) ((pack s).map Part.string)
+
 def result (s : List Atom) (r : List Token) : Node :=
-  ReSigma.membership (join .STRING_CONCAT (.const (.string [])) ((pack s).map Part.string))
+  ReSigma.membership (stringResult s)
     (join .REGEXP_CONCAT (literal []) ((pack (r.map Token.atom)).map Part.regex))
 
-def run (s : List Atom) (r : List Token) : Node :=
+/-- A partial suffix match of a starred body leaves the original input for the prefix pass. -/
+def consumeEnds (starred : Bool) (s : List Atom) (r : List Token) : Option (List Atom × List Token) :=
   match consume s.reverse r.reverse with
-  | none => mkFalse
-  | some (s, r) =>
-    match consume s.reverse r.reverse with
-    | none => mkFalse
-    | some (s, r) => result s r
+  | none => none
+  | some (ss, rs) =>
+    if starred && !rs.isEmpty then consume s r
+    else consume ss.reverse rs.reverse
 
-def input? : Node → Option (List Atom × List Token)
+def run (s : List Atom) (r : List Token) : Node :=
+  match consumeEnds false s r with
+  | none => mkFalse
+  | some (s, r) => result s r
+
+def runStar (star : Node) (s : List Atom) (r : List Token) : Option Node :=
+  match consumeEnds true s r with
+  | none => some mkFalse
+  | some (s, []) => some (ReSigma.membership (stringResult s) star)
+  | some (_, _ :: _) => none
+
+inductive Pattern where
+  | fixed (tokens : List Token)
+  | starred (star : Node) (tokens : List Token)
+
+def pattern? (n : Node) : Regex → Option Pattern
+  | .star r => (tokensInto? r []).map (.starred n)
+  | r => (tokensInto? r []).map .fixed
+
+def input? : Node → Option (List Atom × Pattern)
   | .app (.kind .STRING_IN_REGEXP) ⟨[s, r]⟩ => do
-    return (← atoms? false s, ← tokensInto? (← decode? r) [])
+    return (← atoms? false s, ← pattern? r (← decode? r))
   | _ => none
 
+def rhs? (s : List Atom) : Pattern → Option Node
+  | .fixed r => some (run s r)
+  | .starred star r => runStar star s r
+
 def Ok (n m : Node) : Prop :=
-  ∃ input, input? n = some input ∧ run input.1 input.2 = m ∧ (eqNode n m).smtTypeF = .Bool
+  ∃ input, input? n = some input ∧ rhs? input.1 input.2 = some m ∧ (eqNode n m).smtTypeF = .Bool
 
 def cmds (n m : Node) : CCmdList :=
   .cons (.step .str_in_re_consume (.cons (eqFormula n m) .nil) .nil) .nil
