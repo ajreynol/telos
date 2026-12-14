@@ -9,7 +9,9 @@ equality engine (`--ee-mode=central`), in the configuration of safe mode: no
 cardinality constraints, no higher order, no symmetry breaking. With the
 central equality engine, UF only registers its terms and asserts its facts to
 it: the engine's propagations and conflicts are those of the central engine,
-which cvc5 reports as `THEORY_BUILTIN`'s (`EqEngineManagerCentral`).
+which cvc5 reports as `THEORY_BUILTIN`'s (`EqEngineManagerCentral`). A
+`distinct` is a term of its own (`preRegisterTerm`'s default), handled lazily by
+the `distinct` extension (`Uf/DistinctExtension.lean`).
 -/
 
 namespace Telos.Solver.Uf

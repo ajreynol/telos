@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import re
+from typing import Optional
 
 ROOT = Path(__file__).resolve().parent.parent
 LOGOS = ROOT / ".lake/packages/Cpc"
@@ -91,7 +92,7 @@ def count_loc(path: Path) -> int:
     return sum(bool(line.strip()) for line in mask_comments(path.read_text()).splitlines())
 
 
-def category_of(rel: str) -> str | None:
+def category_of(rel: str) -> Optional[str]:
     if rel in TCB:
         return "spec"
     if rel.startswith(("verification/TelosProofs/", "verification/TelosFull/")):

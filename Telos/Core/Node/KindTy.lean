@@ -22,98 +22,22 @@ open SmtEval
 
 namespace Telos
 
-/-- Compare the code points of a CPC name directly while borrowing both lists. -/
-private def smtNameDecEq (a b : @& native_String) : Decidable (a = b) :=
-  withPtrEqDecEq withPtrEq (fun _ _ _ _ => rfl) a b fun _ =>
-    match a, b with
-    | c :: cs, d :: ds =>
-      letI := smtNameDecEq cs ds
-      decidable_of_iff (c = d ∧ cs = ds) (by simp)
-    | a, b => inferInstanceAs (Decidable (a = b))
+/-! Keep the typing interface here; its implementations and compiler
+replacement proofs are shared with the rest of telos through `LogosNative`. -/
 
-mutual
+abbrev smtTypeEq := LogosNative.native_Teq
 
-/-- Type wrappers and datatype declarations often have shared children even
-when rebuilt as distinct objects. Check pointer equality at each level. -/
-private def smtTypeDecEq (A B : @& SmtType) : Decidable (A = B) :=
-  withPtrEqDecEq withPtrEq (fun _ _ _ _ => rfl) A B fun _ =>
-    match A, B with
-    | .Datatype a d, .Datatype b e =>
-      letI := smtNameDecEq a b
-      letI := smtDeclDecEq d e
-      decidable_of_iff (a = b ∧ d = e) (by simp)
-    | .TypeRef a, .TypeRef b =>
-      letI := smtNameDecEq a b
-      decidable_of_iff (a = b) (by simp)
-    | .Map a r, .Map b s | .FunType a r, .FunType b s | .DtcAppType a r, .DtcAppType b s =>
-      letI := smtTypeDecEq a b
-      letI := smtTypeDecEq r s
-      decidable_of_iff (a = b ∧ r = s) (by simp)
-    | .Seq a, .Seq b | .Set a, .Set b =>
-      letI := smtTypeDecEq a b
-      decidable_of_iff (a = b) (by simp)
-    | A, B => inferInstanceAs (Decidable (A = B))
-termination_by structural A
+theorem native_Teq_csimp : @native_Teq = @smtTypeEq := LogosNative.native_Teq_csimp
 
-private def smtDeclDecEq (D E : @& SmtDatatypeDecl) : Decidable (D = E) :=
-  withPtrEqDecEq withPtrEq (fun _ _ _ _ => rfl) D E fun _ =>
-    match D, E with
-    | .cons a d ds, .cons b e es =>
-      letI := smtNameDecEq a b
-      letI := smtDatatypeDecEq d e
-      letI := smtDeclDecEq ds es
-      decidable_of_iff (a = b ∧ d = e ∧ ds = es) (by simp)
-    | D, E => inferInstanceAs (Decidable (D = E))
-termination_by structural D
+abbrev smtTypeApply := LogosNative.smtTypeApply
 
-private def smtDatatypeDecEq (D E : @& SmtDatatype) : Decidable (D = E) :=
-  withPtrEqDecEq withPtrEq (fun _ _ _ _ => rfl) D E fun _ =>
-    match D, E with
-    | .sum c d, .sum k e =>
-      letI := smtFieldsDecEq c k
-      letI := smtDatatypeDecEq d e
-      decidable_of_iff (c = k ∧ d = e) (by simp)
-    | D, E => inferInstanceAs (Decidable (D = E))
-termination_by structural D
+theorem smtTypeApply_csimp : @__smtx_typeof_apply = @smtTypeApply :=
+  LogosNative.smtTypeApply_csimp
 
-private def smtFieldsDecEq (C K : @& SmtDatatypeCons) : Decidable (C = K) :=
-  withPtrEqDecEq withPtrEq (fun _ _ _ _ => rfl) C K fun _ =>
-    match C, K with
-    | .cons a c, .cons b k =>
-      letI := smtTypeDecEq a b
-      letI := smtFieldsDecEq c k
-      decidable_of_iff (a = b ∧ c = k) (by simp)
-    | C, K => inferInstanceAs (Decidable (C = K))
-termination_by structural C
+abbrev smtEqualityTy := LogosNative.smtEqualityTy
 
-end
-
-def smtTypeEq (A B : SmtType) : Bool :=
-  @decide (A = B) (smtTypeDecEq A B)
-
-@[csimp] theorem native_Teq_csimp : @native_Teq = @smtTypeEq := by
-  funext A B
-  rw [native_Teq, smtTypeEq]
-  congr
-
-def smtTypeApply : SmtType → SmtType → SmtType
-  | .FunType A R, B | .DtcAppType A R, B =>
-    if smtTypeEq A B && !smtTypeEq A .None then R else .None
-  | _, _ => .None
-
-@[csimp] theorem smtTypeApply_csimp : @__smtx_typeof_apply = @smtTypeApply := by
-  funext F B
-  cases F <;> simp only [__smtx_typeof_apply, smtTypeApply]
-  all_goals simp [__smtx_typeof_guard, ← native_Teq_csimp, native_ite]
-  all_goals split <;> simp_all
-
-def smtEqualityTy (A B : SmtType) : SmtType :=
-  if smtTypeEq A B && !smtTypeEq A .None then .Bool else .None
-
-@[csimp] theorem smtEqualityTy_csimp : @__smtx_typeof_eq = @smtEqualityTy := by
-  funext A B
-  simp [__smtx_typeof_eq, __smtx_typeof_guard, smtEqualityTy, ← native_Teq_csimp, native_ite]
-  split <;> simp_all
+theorem smtEqualityTy_csimp : @__smtx_typeof_eq = @smtEqualityTy :=
+  LogosNative.smtEqualityTy_csimp
 
 /-- `T` is `Bool`, and then `Bool`. -/
 def boolTy1 (T : SmtType) : SmtType :=
@@ -288,15 +212,68 @@ def ofOption : Option SmtType → KeptTy
   | some T => .ty T
   | Option.none => .none
 
+/-- `tys`, with the types found so far in reverse: a loop (a tail call), so
+that a node with many children does not overflow the stack. -/
+def tysAux : List KeptTy → List SmtType → Option (List SmtType)
+  | [], acc => some acc.reverse
+  | k :: ks, acc =>
+    match k.ty? with
+    | some T => tysAux ks (T :: acc)
+    | Option.none => Option.none
+
 /-- The types of the children, if each keeps one. -/
-def tys : List KeptTy → Option (List SmtType)
-  | [] => some []
-  | k :: ks => (tys ks).bind fun ts => k.ty?.map (· :: ts)
+def tys (ks : List KeptTy) : Option (List SmtType) := tysAux ks []
+
+/-- `bvars`, with the types found so far in reverse (a loop, as `tysAux`). -/
+def bvarsAux : List KeptTy → List SmtType → Option (List SmtType)
+  | [], acc => some acc.reverse
+  | k :: ks, acc =>
+    match k.bvar? with
+    | some T => bvarsAux ks (T :: acc)
+    | Option.none => Option.none
 
 /-- The types of variables, if the children are. -/
-def bvars : List KeptTy → Option (List SmtType)
-  | [] => some []
-  | k :: ks => (bvars ks).bind fun ts => k.bvar?.map (· :: ts)
+def bvars (ks : List KeptTy) : Option (List SmtType) := bvarsAux ks []
+
+theorem tysAux_acc (ks : List KeptTy) (acc : List SmtType) :
+    tysAux ks acc = (tysAux ks []).map (acc.reverse ++ ·) := by
+  induction ks generalizing acc with
+  | nil => simp [tysAux]
+  | cons k ks ih =>
+    simp only [tysAux]
+    cases k.ty? with
+    | none => rfl
+    | some T => dsimp only; rw [ih (T :: acc), ih [T]]; simp [Option.map_map, Function.comp_def]
+
+theorem bvarsAux_acc (ks : List KeptTy) (acc : List SmtType) :
+    bvarsAux ks acc = (bvarsAux ks []).map (acc.reverse ++ ·) := by
+  induction ks generalizing acc with
+  | nil => simp [bvarsAux]
+  | cons k ks ih =>
+    simp only [bvarsAux]
+    cases k.bvar? with
+    | none => rfl
+    | some T => dsimp only; rw [ih (T :: acc), ih [T]]; simp [Option.map_map, Function.comp_def]
+
+@[simp] theorem tys_nil : tys [] = some [] := rfl
+
+/-- `tys` by its children, last first (its definition before it became a loop). -/
+theorem tys_cons (k : KeptTy) (ks : List KeptTy) :
+    tys (k :: ks) = (tys ks).bind fun ts => k.ty?.map (· :: ts) := by
+  simp only [tys, tysAux]
+  cases k.ty? with
+  | none => cases tysAux ks [] <;> rfl
+  | some T => dsimp only; rw [tysAux_acc ks [T]]; cases tysAux ks [] <;> simp
+
+@[simp] theorem bvars_nil : bvars [] = some [] := rfl
+
+/-- `bvars` by its children, last first (its definition before it became a loop). -/
+theorem bvars_cons (k : KeptTy) (ks : List KeptTy) :
+    bvars (k :: ks) = (bvars ks).bind fun ts => k.bvar?.map (· :: ts) := by
+  simp only [bvars, bvarsAux]
+  cases k.bvar? with
+  | none => cases bvarsAux ks [] <;> rfl
+  | some T => dsimp only; rw [bvarsAux_acc ks [T]]; cases bvarsAux ks [] <;> simp
 
 /-- The type of `(f t₁ … tₙ)`, from what `f` and the arguments keep. -/
 def apply : KeptTy → List KeptTy → KeptTy

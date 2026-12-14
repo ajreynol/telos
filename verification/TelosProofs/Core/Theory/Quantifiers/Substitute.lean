@@ -20,10 +20,9 @@ private structure Result (x r a b : Term) : Prop where
   computes : ∀ bs : List Term, (∀ v ∈ bs, v ≠ .Stuck) → x ∉ bs → substitute x r bs a = b
 
 private theorem atomResult {x r a : Term} (ha : Atom a) : Result x r a a := by
-  let hc : Clean (.bound {}) a := .atom ha
-  refine ⟨hc.shape, hc.shape, hc.neStuck, fun bs _ _ => ?_⟩
+  refine ⟨ha.shape, ha.shape, ha.neStuck, fun bs _ _ => ?_⟩
   unfold substitute
-  rw [__substitute_simul_rec.eq_9 _ _ _ _ _ (by simp) hc.neStuck (fun _ _ _ _ => ha.app _ _)
+  rw [__substitute_simul_rec.eq_9 _ _ _ _ _ (by simp) ha.neStuck (fun _ _ _ _ => ha.app _ _)
     ha.app ha.var (eoList_ne _) (eoList_ne _) (eoList_ne _)]
   change __eo_requires (__is_closed_rec a (eoList [])) _ _ = _
   rw [ha.closed [] (by simp), requires_true]
@@ -306,8 +305,7 @@ private theorem skolemAtom {cs : Array Node} (h : QuantFreeVars.check {} (.skole
   obtain ⟨q, i, he⟩ := List.length_eq_two.mp (show cs.toList.length = 2 by simpa using hsize)
   rw [Node.toEo] at hc ⊢
   simp only [Array.toList_attach, List.attachWith_map_val, he, List.map_cons, List.map_nil, SkolemId.toEo] at hc ⊢
-  cases hc with
-  | atom ha => exact ha
+  exact hc.uop2Atom
 
 private theorem runResult (x : BinderKey) (t n m : Node)
     (ht : Clean mode t.toEo) (h : run x t n = some m) :

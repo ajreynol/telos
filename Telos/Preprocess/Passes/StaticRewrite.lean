@@ -20,8 +20,11 @@ follows rewrites). Ported theory hooks:
 * bounds on unsigned conversions (`ArithRewriter::rewriteIneqToBv`) as
   bit-vector comparisons;
 * datatype equalities: `MACRO_DT_CONS_EQ` (`DatatypesRewriter.consEq`);
-* `distinct`: blasted into disequalities (`TheoryBuiltin::ppStaticRewrite`,
-  `distinct-elim`);
+* `distinct`, when UF is not enabled: blasted into disequalities
+  (`TheoryBuiltin::ppStaticRewrite`, which `TheoryEngine::ppStaticRewrite`
+  calls for a term of a theory that is not enabled; `distinct-elim`). With UF,
+  the UF solver takes it (`Telos/Solver/Theory/Uf/DistinctExtension.lean`), and
+  the rewriter has already blasted those of at most 10 children;
 * string equalities: `rewriteStrEqualityExt`, in part
   (`Telos/Preprocess/Theory/StringsStaticRewrite.lean`);
 * regular expression equalities: `RE_EQ_ELIM` (`re_eq_elim`);
@@ -77,7 +80,7 @@ def ppStaticRewrite (opts : PPOptions) (n : Node) (o : NodeOrder := {}) : Option
       | some .regExp => reEqualityElim n
       | _ => none
     | _ => none
-  | .DISTINCT => distinctElim n
+  | .DISTINCT => if opts.ufEnabled then none else distinctElim n
   | .GEQ => rewriteUbvGeq n
   | _ => none
 

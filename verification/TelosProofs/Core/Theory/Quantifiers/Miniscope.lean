@@ -144,7 +144,8 @@ private theorem rowOk {vs : List Node} (hv : ∀ v ∈ vs, isBoundVar v = true)
   · intro xs hs hd
     rcases g with ⟨f, _ | ⟨w, ws⟩⟩
     · exact soundExcept hf (absentTargets xs hs hd)
-    · exact soundBinderExcept hf (absentTargets xs hs hd) .forall (w :: ws) (fun v hv' => hv v (hvs hv'))
+    · exact soundBinderExcept hf (absentTargets xs hs hd) .forall (.inl rfl) (w :: ws)
+        (fun v hv' => hv v (hvs hv'))
 
 private theorem appendOrAbsent {f fs : Term} {xs : List Term}
     (hn : ∀ x ys, f ≠ .Apply (.Apply .__eo_List_cons x) ys)

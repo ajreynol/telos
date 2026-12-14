@@ -387,7 +387,7 @@ def checkCodes : EEM Unit := do
     let .app _ #[x0] := c0 | continue
     let .app _ #[x1] := c1 | continue
     let deq := Node.notNode (Node.eqNode c0 c1)
-    let inj := Node.mkNode .OR #[Node.eqNode c0 negOne, deq, Node.eqNode x0 x1]
+    let inj := StringsLemma.codeInj x0 x1
     let deq ← rw deq
     modifyStrings fun s => { s with pendingPhases := s.pendingPhases.push (deq, false) }
     let _ ← sendInference #[] inj "STRINGS_CODE_INJ"

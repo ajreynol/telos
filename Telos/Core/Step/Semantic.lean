@@ -40,6 +40,9 @@ Procedures:
   CPC's `arith_string_pred_entail`;
 * `distinctElim`: `(distinct x₁ … xₙ)` to its disequalities
   (`Telos/Core/Theory/Builtin/DistinctElim.lean`), printed as CPC's `distinct_elim`;
+* `distinctDup i j`: `(distinct x₁ … xₙ)` to `false`, its `i`-th and `j`-th
+  children being the same node (`Telos/Core/Theory/Builtin/DistinctElim.lean`),
+  printed as CPC's `distinct-false`;
 * `bvAddSolve`: isolate one summand of a modular equality, printed as
   `bv_poly_norm` followed by `bv_poly_norm_eq`;
 * `bvScaleSolve`: isolate a negated or scaled term with an inverse modulo its
@@ -61,9 +64,9 @@ Procedures:
 * `bvWord`: a rule of a bit-vector operator (`Telos/Core/Theory/Bv/WordRule.lean`),
   printed as the CPC rule of the same name.
 
-`distinctElim` stands for a CPC step whose side condition Logos's checker
-decides slowly on large nodes (a `distinct` of hundreds of symbols); here it is
-decided in linear time.
+`distinctElim` and `distinctDup` stand for CPC steps whose side conditions
+Logos's checker decides slowly on large nodes (a `distinct` of hundreds of
+symbols); here they are decided in linear and constant time.
 -/
 
 namespace Telos
@@ -140,6 +143,9 @@ inductive SemProc where
   /-- `(distinct x₁ … xₙ)` to its disequalities (CPC's `distinct_elim`,
   `Telos/Core/Theory/Builtin/DistinctElim.lean`). -/
   | distinctElim
+  /-- `(distinct x₁ … xₙ)` to `false`, for `xᵢ` and `xⱼ` the same node (CPC's
+  `distinct-false`). -/
+  | distinctDup (i j : Nat)
   /-- Isolate `x` in an equality between a modular sum and `r`. -/
   | bvAddSolve (w : Nat) (before : List Node) (x : Node) (after : List Node) (r : Node)
   | bvScaleSolve (s : BvScaleSolve.Scale) (w : Nat) (x r : Node)
@@ -165,6 +171,7 @@ def SemProc.Ok : SemProc → Node → Node → Prop
   | .strSplit i j, n, m => StrSplit.ok i j n m = true
   | .entail, n, m => Entail.ok n m = true
   | .distinctElim, n, m => DistinctElimOk n m
+  | .distinctDup i j, n, m => DistinctDupOk i j n m
   | .bvAddSolve w before x after r, n, m => BvAddSolve.Ok w before x after r n m
   | .bvScaleSolve s w x r, n, m => BvScaleSolve.Ok s w x r n m
   | .bvExtractConcat hi lo cs, n, m => ExtractConcat.Ok hi lo cs n m
@@ -200,6 +207,7 @@ def SemProc.check : SemProc → Node → Node → Bool
   | .strSplit i j, n, m => StrSplit.ok i j n m
   | .entail, n, m => Entail.ok n m
   | .distinctElim, n, m => decide (DistinctElimOk n m)
+  | .distinctDup i j, n, m => decide (DistinctDupOk i j n m)
   | .bvAddSolve w before x after r, n, m => decide (BvAddSolve.Ok w before x after r n m)
   | .bvScaleSolve s w x r, n, m => decide (BvScaleSolve.Ok s w x r n m)
   | .bvExtractConcat hi lo cs, n, m => decide (ExtractConcat.Ok hi lo cs n m)
@@ -215,6 +223,7 @@ theorem SemProc.check_ok {p : SemProc} {n m : Node} (h : p.check n m = true) : p
   case strSplit i j => exact h
   case entail => exact h
   case distinctElim => exact of_decide_eq_true h
+  case distinctDup => exact of_decide_eq_true h
   case bvAddSolve => exact of_decide_eq_true h
   case bvScaleSolve => exact of_decide_eq_true h
   case bvExtractConcat => exact of_decide_eq_true h

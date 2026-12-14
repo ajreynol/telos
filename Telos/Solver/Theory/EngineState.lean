@@ -8,6 +8,7 @@ import Telos.Core.Node.FastType
 import Telos.Solver.Theory.Uf.EqualityEngine
 import Telos.Solver.Theory.Uf.TheoryUf
 import Telos.Solver.Theory.Uf.CardinalityExtension
+import Telos.Solver.Theory.Uf.DistinctExtension
 import Telos.Solver.Theory.Datatypes.TheoryDatatypes
 import Telos.Solver.Theory.Sets.TheorySetsPrivate
 import Telos.Solver.Theory.Arrays.TheoryArrays
@@ -69,6 +70,12 @@ inductive Pending where
   instance's nodes numbered as the substitution makes them): not oriented
   again. A datatype split preserves the normal form of its original atom. -/
   | quant (splitOf ceGuard : Option Node)
+  /-- The conflict `UF_DISTINCT_DEQ`: the members `a` and `b` of the asserted
+  `distinct` `d` are equal. -/
+  | distinct (a b d : Node)
+  /-- The lemma `UF_DISTINCT_DEQ_MODEL`, `(not (and (= a b) d))`, for the
+  members `a` and `b` of the asserted `distinct` `d`, equal in the model. -/
+  | distinctModel (a b d : Node)
   deriving Inhabited
 
 /-- The source of a formula given to the CNF stream (`Cnf.ClauseTag.src`), for
@@ -431,13 +438,17 @@ def eeCtx : EngineM Uf.EE.Ctx := do
                             evaluate := fun t => Telos.rewrite t ord strictUserPatterns,
                             value := fun a => asg.get? ⟨a⟩, cvc5Order := (← read).cvc5Order,
                             declOrder := (← read).declOrder, order := (← read).order }
+  -- UF gets merges from the central engine only with finite model finding
+  -- (`TheoryUF::needsEqualityEngine`), which its `distinct` extension needs
+  let ufMerges := (← read).finiteModelFind
   -- the theories' handlers, in the order of their ids
   let onNote := fun n ee =>
+    let ee := if ufMerges then Uf.Distinct.onNote n ee else ee
     let ee := if arrs then Arrays.onNote base n ee else ee
     let ee := if dt then Datatypes.onNote base n ee else ee
     let ee := if sets then Sets.onNote base n ee else ee
     if strs then Strings.onNote base n ee else ee
-  return if arrs || dt || sets || strs then { base with onNote } else base
+  return if ufMerges || arrs || dt || sets || strs then { base with onNote } else base
 
 /-- Run an operation of the equality engine, and take its notes. -/
 def runEE (x : Uf.EE.EEM α) : EngineM (α × Array Uf.EE.Note) := do

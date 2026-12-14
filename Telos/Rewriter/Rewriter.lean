@@ -175,24 +175,37 @@ def numberRw (o : NodeOrder) {n : Node} (r : Rw n) : RwM (Rw n) := do
   let ⟨m, h⟩ ← modifyGet (·.number o r.1)
   return ⟨m, cast (congrArg (Certified n) h.symm) r.2⟩
 
-/-- The rewrites of `cs` by `f`, in order. -/
-def mapChildren {m : Type → Type} [Monad m] (f : (c : Node) → m (Rw c)) :
-    (cs : List Node) → m {rs : List ((c : Node) × Rw c) // rs.map (·.1) = cs}
-  | [] => return ⟨[], rfl⟩
-  | c :: cs => do
+/-- `mapChildren`'s loop: `acc` holds the rewrites of the children before
+`cs`, the last first. The recursive call is the last step, so that a node with
+many children does not overflow the stack. -/
+def mapChildrenAux {m : Type → Type} [Monad m] (f : (c : Node) → m (Rw c)) (cs₀ : List Node) :
+    (cs : List Node) → (acc : List ((c : Node) × Rw c)) → acc.reverse.map (·.1) ++ cs = cs₀ →
+    m {rs : List ((c : Node) × Rw c) // rs.map (·.1) = cs₀}
+  | [], acc, h => pure ⟨acc.reverse, by simpa using h⟩
+  | c :: cs, acc, h => do
     let r ← f c
-    let ⟨rs, h⟩ ← mapChildren f cs
-    return ⟨⟨c, r⟩ :: rs, by simp [h]⟩
+    mapChildrenAux f cs₀ cs (⟨c, r⟩ :: acc) (by simpa using h)
+
+/-- The rewrites of `cs` by `f`, in order. -/
+def mapChildren {m : Type → Type} [Monad m] (f : (c : Node) → m (Rw c)) (cs : List Node) :
+    m {rs : List ((c : Node) × Rw c) // rs.map (·.1) = cs} :=
+  mapChildrenAux f cs cs [] (by simp)
+
+/-- `mapChildrenRev`'s loop: `rcs` is the children not yet visited, the last
+first, and `acc` the rewrites of the others, in order. -/
+def mapChildrenRevAux {m : Type → Type} [Monad m] (f : (c : Node) → m (Rw c)) (cs₀ : List Node) :
+    (rcs : List Node) → (acc : List ((c : Node) × Rw c)) → rcs.reverse ++ acc.map (·.1) = cs₀ →
+    m {rs : List ((c : Node) × Rw c) // rs.map (·.1) = cs₀}
+  | [], acc, h => pure ⟨acc, by simpa using h⟩
+  | c :: rcs, acc, h => do
+    let r ← f c
+    mapChildrenRevAux f cs₀ rcs (⟨c, r⟩ :: acc) (by simpa using h)
 
 /-- `mapChildren`, with `f` run on the children from the last to the first, as
 cvc5's traversals with an explicit stack visit them. -/
-def mapChildrenRev {m : Type → Type} [Monad m] (f : (c : Node) → m (Rw c)) :
-    (cs : List Node) → m {rs : List ((c : Node) × Rw c) // rs.map (·.1) = cs}
-  | [] => return ⟨[], rfl⟩
-  | c :: cs => do
-    let ⟨rs, h⟩ ← mapChildrenRev f cs
-    let r ← f c
-    return ⟨⟨c, r⟩ :: rs, by simp [h]⟩
+def mapChildrenRev {m : Type → Type} [Monad m] (f : (c : Node) → m (Rw c)) (cs : List Node) :
+    m {rs : List ((c : Node) × Rw c) // rs.map (·.1) = cs} :=
+  mapChildrenRevAux f cs cs.reverse [] (by simp)
 
 /-- Rewrite the children of a node with `f` (in any monad: the rewriter's, or the
 preprocessor's), from the first to the last, or with `reverse` from the last to

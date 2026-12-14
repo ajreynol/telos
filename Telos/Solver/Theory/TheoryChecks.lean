@@ -318,6 +318,20 @@ def ufConversionLemma (id : String) (lem : Node) (p : EqProof) : EngineM Unit :=
   else
     modify fun s => { s with lemmaSent := true, lemmaQueue := s.lemmaQueue.push lem, lemmasAdded := true }
 
+/-- A lemma of UF's `distinct` extension (`TheoryInferenceManager::trustedLemma`):
+sent once (`d_lemmasSent`, on the user context), with its certificate: a proof
+`p` of `(lem, true)`, or the refutation that `kind` makes. Whether it was sent. -/
+def distinctLemma (id : String) (lem : Node) (kind : Option Pending) (p : Option EqProof) : EngineM Bool := do
+  if (← get).ee.distinct.lemmas.contains ⟨lem⟩ then return false
+  withEE (Uf.EE.modifyDistinct fun d => { d with lemmas := d.lemmas.insert ⟨lem⟩ })
+  emit (.lemma (← level) .THEORY_UF id lem)
+  if (← read).satMode then
+    modify fun s => { s with satLemmaQueue := s.satLemmaQueue.push (lem, false, kind, pure p),
+                             outputUsed := true, lemmasAdded := true }
+  else
+    modify fun s => { s with lemmaSent := true, lemmaQueue := s.lemmaQueue.push lem, lemmasAdded := true }
+  return true
+
 /-- The first pass of `uf::ConversionsSolver::check` at last effort. -/
 def ufRangeCheck : EngineM Unit := do
   let st ← get
@@ -422,7 +436,14 @@ def theoryCheck (T : Theory) (e : Effort) : EngineM Unit := do
       let fact := s.ufFacts[s.ufHead]!
       modify fun s => { s with ufHead := s.ufHead + 1 }
       withEEF (Uf.assertFact fact)
+      -- `notifyFact`: a `distinct` goes to the extension
+      if (← get).inConflict then break
+      let (atom, pol) := atomOf fact
+      if let .app (.kind .DISTINCT) _ := atom then withEEF (Uf.Distinct.assertDistinct atom pol fact)
     if e == .lastCall && !(← get).inConflict then ufRangeCheck
+    -- `postCheck`: the extension's pending conflict (its last-call part is
+    -- `distinctLastCall`, which needs the model)
+    if !(← get).inConflict && (← get).ee.distinct.pending.isSome then withEEF Uf.Distinct.checkPending
 
 /-! ## Theory combination (`CombinationCareGraph`) -/
 

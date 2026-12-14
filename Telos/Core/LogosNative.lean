@@ -15,11 +15,11 @@ Logos's as any two decisions of a proposition do, a primitive by definition.
 It also gives Logos's typing of an application and of an equality
 (`__smtx_typeof_apply`, `__smtx_typeof_eq`) by these equalities.
 
-The specification files (TRUSTED.md) do not import it: `Node.fastTy` keeps
-the equality of `Telos/Core/Node/KindTy.lean`. Every other module of telos
-that compiles code over Logos's terms or SMT types imports it, directly or
-through `Telos/Core/Native/SmtGen.lean` (`scripts/logos-runtime.py` counts the
-calls that miss it).
+The typing rules below `Node` import it through `Native/SmtGen`, so
+`Node.fastTy` uses the same equalities and primitives as the rest of telos.
+It depends only on Logos's specification; the replacements are proved equal
+and do not change the meaning of the specification files (TRUSTED.md).
+`scripts/logos-runtime.py` counts the calls that miss these replacements.
 
 Elaboration is unchanged. Logos's instances are registered again here, at a
 higher priority, so that they, not the ones derived here, are found by the code

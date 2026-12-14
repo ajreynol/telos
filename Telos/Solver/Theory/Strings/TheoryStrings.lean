@@ -394,7 +394,7 @@ def registerTermAtomic (n : Node) (s : LengthStatus) : m Unit := do
     return
   let lenZ := Node.eqNode len (intConst 0)
   let emp := Node.eqNode n (emptyOf n)
-  let lem := Node.mkNode .OR #[Node.mkNode .AND #[lenZ, emp], Node.mkNode .GT #[len, intConst 0]]
+  let lem := StringsLemma.lengthPos n (emptyOf n)
   let caseEmpty ← ops.run (rw (Node.mkNode .AND #[lenZ, emp]))
   -- the preferred phases, in the order of node ids (`std::map`)
   let phases ← if caseEmpty.isConst then pure [] else do

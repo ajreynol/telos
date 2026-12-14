@@ -8,6 +8,7 @@ import Telos.Solver.Theory.Datatypes.State
 import Telos.Solver.Theory.Sets.State
 import Telos.Solver.Theory.Arrays.State
 import Telos.Solver.Theory.Strings.State
+import Telos.Solver.Theory.Uf.DistinctState
 
 /-!
 # The equality engine
@@ -270,6 +271,9 @@ structure EqualityEngine where
   /-- The state of the theory of strings, likewise
   (`Telos/Solver/Theory/Strings/TheoryStrings.lean`). -/
   strings : Strings.State := {}
+  /-- The state of UF's `distinct` extension, likewise
+  (`Telos/Solver/Theory/Uf/DistinctExtension.lean`). -/
+  distinct : Distinct.State := {}
   /-- The number of children of each interpreted application not yet equal to
   a constant (`d_subtermsToEvaluate`). -/
   toEvaluate : Array Nat := #[]
@@ -350,6 +354,11 @@ def numbered (t : Node) : EEM NodeOrder := do
 def modifyStrings (f : Strings.State → Strings.State) : EEM Unit := do
   let st ← modifyGet fun s => (s.strings, { s with strings := {} })
   modify fun s => { s with strings := f st }
+
+/-- Update the state of the `distinct` extension in place. -/
+def modifyDistinct (f : Distinct.State → Distinct.State) : EEM Unit := do
+  let d ← modifyGet fun s => (s.distinct, { s with distinct := {} })
+  modify fun s => { s with distinct := f d }
 
 /-- Update the state of the theory of sets in place. -/
 def modifySets (f : Sets.State → Sets.State) : EEM Unit := do
@@ -1175,9 +1184,10 @@ def push (s : EqualityEngine) : EqualityEngine :=
   let sets := s.sets
   let strs := s.strings
   let arrs := s.arrays
-  let s := { s with dt := {}, sets := {}, strings := {}, arrays := {} }
+  let dist := s.distinct
+  let s := { s with dt := {}, sets := {}, strings := {}, arrays := {}, distinct := {} }
   { s with saved := s.saved.push (counters s), dt := dt.push, sets := sets.push, strings := strs.push,
-           arrays := arrs.push }
+           arrays := arrs.push, distinct := dist.push }
 
 /-- `undoMerge`: separate the class `c₂` from the class `c₁` it was merged
 into. -/
@@ -1291,8 +1301,11 @@ def popTo (s : EqualityEngine) (k : Nat) : EqualityEngine :=
     let sets := s.sets
     let strs := s.strings
     let arrs := s.arrays
-    let s := backtrack { s with saved := s.saved.shrink k, dt := {}, sets := {}, strings := {}, arrays := {} } c
-    { s with dt := dt.popTo k, sets := sets.popTo k, strings := strs.popTo k, arrays := arrs.popTo k }
+    let dist := s.distinct
+    let s := backtrack { s with saved := s.saved.shrink k, dt := {}, sets := {}, strings := {}, arrays := {},
+                                distinct := {} } c
+    { s with dt := dt.popTo k, sets := sets.popTo k, strings := strs.popTo k, arrays := arrs.popTo k,
+             distinct := dist.popTo k }
   else s
 
 end Telos.Solver.Uf.EE

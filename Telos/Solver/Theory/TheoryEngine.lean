@@ -93,6 +93,56 @@ def ufReductionCheck (assignment : Array Minisat.LBool) : EngineM Unit := do
     ufConversionLemma "UF_ARITH_BV_CONV_REDUCTION" (Node.eqNode t r.1) (EqProof.eqTrue (EqProof.ofRw r))
   flushLemmas
 
+/-- A model value as a hash key: equal by Logos's comparison (`MVal.veq`); the
+hash distinguishes only scalars, so that values equal by `veq` hash alike. -/
+structure ValKey where
+  v : MVal
+
+instance : BEq ValKey := ⟨fun a b => a.v.veq b.v⟩
+instance : Hashable ValKey := ⟨fun k => match k.v with
+  | .bool b => hash b
+  | .int i => hash i
+  | .rat q => mixHash (hash q.num) (hash q.den)
+  | .bv w x _ => mixHash (hash w) (hash x)
+  | .str w => hash w
+  | .uval s i => mixHash (hash s) (hash i)
+  | _ => 0⟩
+
+/-- `DistinctExtension::check` at `EFFORT_LAST_CALL`: each negated `distinct`
+not yet reduced whose members are in distinct classes is reduced
+(`UF_NOT_DISTINCT_ELIM`), and none is looked at again in this context; if no
+lemma was sent, each pair of members of an asserted `distinct` with one value
+in the model gives a lemma (`UF_DISTINCT_DEQ_MODEL`). -/
+def distinctLastCall (assignment : Array Minisat.LBool) : EngineM Unit := do
+  let d := (← get).ee.distinct
+  let mut added := false
+  for i in [d.negIndex:d.neg.size] do
+    let some (.app (.kind .NOT) #[atom@(.app (.kind .DISTINCT) cs)]) := d.neg[i]? | continue
+    if Uf.Distinct.membersEqual (← get).ee cs then continue
+    let lem := Node.mkNode .IMPLIES #[blastDistinct cs, atom]
+    if ← distinctLemma "UF_NOT_DISTINCT_ELIM" lem none (Uf.EE.notDistinctElimProof lem) then
+      added := true
+  let n := d.neg.size
+  withEE (Uf.EE.modifyDistinct fun d => { d with negIndex := n })
+  if !added && !d.pos.isEmpty then
+    let s ← get
+    let c ← read
+    let arith := arithModelOf c s
+    let vals := classValues s.ee arith c.finiteModelFind (bvModelOfAssignment s assignment)
+    let arithVals : Std.HashMap Key Rat := arith.foldl (fun m (t, q) => m.insert ⟨t⟩ q) {}
+    for D in d.pos do
+      let .app (.kind .DISTINCT) cs := D | continue
+      let mut seen : Std.HashMap ValKey Node := {}
+      for x in cs do
+        -- (a member with no value gets one of its own in the model)
+        let some v := modelEval s.ee vals arithVals x | continue
+        match seen.get? ⟨v⟩ with
+        | some y =>
+          let lem := Node.notNode (Node.mkNode .AND #[Node.eqNode y x, D])
+          let _ ← distinctLemma "UF_DISTINCT_DEQ_MODEL" lem (some (.distinctModel y x D)) none
+        | none => seen := seen.insert ⟨v⟩ x
+  flushLemmas
+
 /-- `TheoryEngine::check`: rounds of checks of every enabled theory, while new
 facts are asserted and there is no conflict. At full effort the first round
 always runs. -/
@@ -122,17 +172,30 @@ def check (e : Effort) (assignment : Array Minisat.LBool := #[]) : EngineM Unit 
   let st ← get
   if e == .full && !st.inConflict && !(st.outputUsed || st.lemmasAdded) then ufCardCheck
   let st ← get
-  if e == .full && !st.inConflict && !(st.outputUsed || st.lemmasAdded) &&
-      st.ufReduced.size < st.ufConversions.size then
-    theoryCheck .THEORY_UF .lastCall
-    let st ← get
-    if !st.inConflict && !(st.outputUsed || st.lemmasAdded) &&
-        st.ufReduced.size < st.ufConversions.size then
-      ufReductionCheck assignment
+  -- UF's `needsCheckLastEffort`: the conversions, or the `distinct` extension
+  let ufConv := st.ufReduced.size < st.ufConversions.size
+  let ufDistinct := st.ee.distinct.needsLastCall
+  -- the model is built for the first theory that needs it at last call
+  -- (`ModelManager::buildModel`, once per round), and fails while the
+  -- nonlinear extension has buffered lemmas (`TheoryArith::collectModelInfo`):
+  -- then the theories that need it are not checked
+  let mut modelFailed := false
+  if e == .full && !st.inConflict && !(st.outputUsed || st.lemmasAdded) && (ufConv || ufDistinct) then
+    if !st.nl.pending.isEmpty then
+      modelFailed := true
+    else
+      theoryCheck .THEORY_UF .lastCall
+      let st ← get
+      if ufConv && !st.inConflict && !(st.outputUsed || st.lemmasAdded) &&
+          st.ufReduced.size < st.ufConversions.size then
+        ufReductionCheck assignment
+      if ufDistinct && !(← get).inConflict then distinctLastCall assignment
   let st ← get
   let lastCall := e == .full && !st.inConflict && !(st.outputUsed || st.lemmasAdded)
+  -- arithmetic's `needsCheckLastEffort` sends the buffered lemmas
   if lastCall && (← read).nlSolver then nlFlushPending
-  if lastCall && (← read).stringsSolver && (← get).ee.strings.hasExtf && !(← get).inConflict then
+  if lastCall && !modelFailed && (← read).stringsSolver && (← get).ee.strings.hasExtf &&
+      !(← get).inConflict then
     emit (.check (← level) .THEORY_STRINGS .lastCall)
     stringsLastCall
   let st ← get
@@ -311,6 +374,11 @@ def replayInput : Input → EngineM Unit
         assertPending
       modify fun s => { s with inCheckCall := true, factsAsserted := false }
     theoryCheck T e
+    -- UF's `distinct` extension at last call (in `check`, after the
+    -- conversions); the replay has no SAT assignment, so no bit-vector values
+    if T == .THEORY_UF && e == .lastCall && (← get).ee.distinct.needsLastCall &&
+        !(← get).inConflict then
+      distinctLastCall #[]
     modify fun s => { s with lastWasLast := some T == ths.getLast? }
   | .pop k => do
     endCheckCall false
@@ -412,6 +480,7 @@ def certifyV (lits : List Node) (ee : Uf.EE.EqualityEngine) : Pending → Option
     | _, _ => none
   | .dt _ | .arith _ | .sets .. | .strings .. => none
   | .quant .. => none
+  | .distinct .. | .distinctModel .. => none
 
 /-- The explanation of a pending conflict by the equality engine's own
 explanation (`Uf.EE.explainLit`, not verified), and the certificate of the
@@ -435,6 +504,8 @@ where explainPendingC (s : State) : Pending → Array Node × Uf.EE.PCM (Except 
   | .sets id conf => (#[], Uf.EE.conflictOfSets s.ee s.asserted id conf)
   | .strings id ps => (#[], Uf.EE.conflictOfStrings s.ee s.asserted id ps)
   | .quant .. => (#[], pure (.error "a lemma of the quantifiers engine is not a conflict"))
+  | .distinct a b d => (#[], Uf.EE.conflictOfDistinct s.ee s.asserted a b d)
+  | .distinctModel .. => (#[], pure (.error "a lemma of the distinct extension is not a conflict"))
 
 /-- The event of a pending conflict, with its explanation. -/
 def Pending.event (k : Nat) (exp : Array Node) : Pending → Event
@@ -445,6 +516,8 @@ def Pending.event (k : Nat) (exp : Array Node) : Pending → Event
   | .sets id _ => .conflict k .THEORY_SETS id (Uf.EE.mkAnd exp)
   | .strings id _ => .conflict k .THEORY_STRINGS id (Uf.EE.mkAnd exp)
   | .quant .. => .conflict k .THEORY_QUANTIFIERS "" (Uf.EE.mkAnd exp)
+  | .distinct .. => .conflict k .THEORY_UF "UF_DISTINCT_DEQ" (Uf.EE.mkAnd exp)
+  | .distinctModel .. => .conflict k .THEORY_UF "UF_DISTINCT_DEQ_MODEL" (Uf.EE.mkAnd exp)
 
 /-- Why the engine alone answered `unknown`, if it did. -/
 def incompleteOf (a : Answer) (s : State) : Option Unknown :=

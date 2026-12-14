@@ -23,6 +23,9 @@ import Telos.Core.Theory.Strings.SeqMultiset
 import Telos.Core.Native.EvalConst
 import Telos.Core.Theory.Arith.ArithRed
 import Telos.Core.Theory.Bv.BvConvert
+import Telos.Core.Theory.Arrays.Lemmas
+import Telos.Core.Theory.Strings.Lemmas
+import Telos.Core.Theory.Strings.ReUnfold
 
 /-!
 # Statically justified steps
@@ -139,6 +142,27 @@ inductive StaticProc where
   /-- An arithmetic equality `(= a b)` to `(and (>= a b) (<= a b))`, by
   `arith_eq_elim_int` (`int`) or `arith_eq_elim_real`. -/
   | arithEqElim (int : Bool) (a b : Node)
+  /-- `true` to the lemma `ArraysLemma.row contra a i e j`, `(=> h F)`: assume
+  `h`, `arrays_read_over_write` (`contra`: `arrays_read_over_write_contra`),
+  `scope` (`StaticProc.scopedCmds`). -/
+  | arraysRow (contra : Bool) (a i e j : Node)
+  /-- `true` to the lemma `ArraysLemma.ext a b`, by `arrays_ext` under its premise. -/
+  | arraysExt (a b : Node)
+  /-- `true` to `(= (select (store a i e) i) e)`, by `arrays_read_over_write_1`. -/
+  | arraysRow1 (a i e : Node)
+  /-- `true` to the lemma `StringsExt.lemma str s t`, by `string_ext` under its
+  premise `(not (= s t))`. -/
+  | stringExt (str : Bool) (s t : Node)
+  /-- The length split with the empty word `e`, by `string_length_pos`. -/
+  | stringLengthPos (s e : Node)
+  /-- Injectivity for strings with a valid character code, by `string_code_inj`. -/
+  | stringCodeInj (s t : Node)
+  /-- Unfold a positive regular expression membership under its premise. -/
+  | reUnfoldPos (s r c : Node)
+  /-- Unfold a negative membership, with an optional fixed-length end. -/
+  | reUnfoldNeg (s r c : Node) (fixed : Option Bool)
+  /-- The case split `(or x (not x))` as a rewrite of `true`. -/
+  | split (x : Node)
 
 def StaticProc.bvXor (a b : Node) : Node := Node.mkNode .BITVECTOR_XOR #[a, b]
 
@@ -219,6 +243,13 @@ def StaticProc.iteLemmaOf (c t e : Node) : Node :=
   let n := Node.mkNode .ITE #[c, t, e]
   Node.mkNode .ITE #[c, Node.eqNode n t, Node.eqNode n e]
 
+/-- Assume `h`, the step `r` with the arguments `args` from it, `scope`, then
+`true_intro` and `symm`: the lemma `(=> h F)` of the step, as a rewrite of `true`. -/
+def StaticProc.scopedCmds (h : Node) (r : CRule) (args : CArgList) : CCmdList :=
+  .cons (.assume_push h.toEo) <| .cons (.step r args (.cons 0 .nil)) <|
+  .cons (.step_pop .scope .nil (.cons 0 .nil)) <|
+  .cons (.step .true_intro .nil (.cons 0 .nil)) (.cons (.step .symm .nil (.cons 0 .nil)) .nil)
+
 /-- `[skolem_intro (@purify n), symm]`. -/
 def StaticProc.purifyCmds (k : Node) : CCmdList :=
   .cons (.step .skolem_intro (.cons k.toEo .nil) .nil) (.cons (.step .symm .nil (.cons 0 .nil)) .nil)
@@ -298,6 +329,22 @@ def StaticProc.Ok : StaticProc → Node → Node → Prop
   | .arithEqElim _ a b, n, m =>
     n = Node.eqNode a b ∧ m = StaticProc.arithEqElimOf a b ∧ a.smtTypeF ≠ .None ∧
       b.smtTypeF ≠ .None ∧ (Node.eqNode n m).smtTypeF = .Bool
+  | .arraysRow contra a i e j, n, m =>
+    n = Node.mkTrue ∧ m = ArraysLemma.row contra a i e j ∧ ArraysLemma.rowOk contra a i e j = true
+  | .arraysExt a b, n, m => n = Node.mkTrue ∧ m = ArraysLemma.ext a b ∧ ArraysLemma.extOk a b = true
+  | .arraysRow1 a i e, n, m => n = Node.mkTrue ∧ m = ArraysLemma.row1 a i e ∧ ArraysLemma.row1Ok a i e = true
+  | .stringExt str s t, n, m => n = Node.mkTrue ∧ m = StringsExt.lemma str s t ∧ StringsExt.ok str s t = true
+  | .stringLengthPos s e, n, m =>
+    n = Node.mkTrue ∧ m = StringsLemma.lengthPos s e ∧ StringsLemma.emptyOk s e = true ∧ m.smtTypeF = .Bool
+  | .stringCodeInj s t, n, m =>
+    n = Node.mkTrue ∧ m = StringsLemma.codeInj s t ∧ s.smtTypeF ≠ .None ∧ t.smtTypeF ≠ .None ∧ m.smtTypeF = .Bool
+  | .reUnfoldPos s r c, n, m =>
+    n = Node.mkTrue ∧ m = ReUnfold.lemma true s r c ∧ ReUnfold.pos? s r = some c ∧ ReUnfold.ok true s r c = true
+  | .reUnfoldNeg s r c fixed, n, m =>
+    n = Node.mkTrue ∧ m = ReUnfold.lemma false s r c ∧ ReUnfold.neg? s r = some (c, fixed) ∧
+      ReUnfold.ok false s r c = true
+  | .split x, n, m =>
+    n = Node.mkTrue ∧ m = Node.orNode x (Node.notNode x) ∧ x.smtTypeF = .Bool
 
 /-- The CPC commands a step from `n` to `m` stands for. -/
 def StaticProc.cmds : StaticProc → Node → Node → CCmdList
@@ -346,5 +393,22 @@ def StaticProc.cmds : StaticProc → Node → Node → CCmdList
       (.cons (.step .symm .nil (.cons 0 .nil)) .nil)
   | .arithEqElim int a b, _, _ =>
     .cons (.step (StaticProc.arithEqElimRule int) (argListT [a.toEo, b.toEo]) .nil) .nil
+  | .arraysRow false a i e j, _, _ =>
+    StaticProc.scopedCmds (ArraysLemma.rowHyp false a i e j) .arrays_read_over_write
+      (.cons (ArraysLemma.select (ArraysLemma.store a i e) j).toEo .nil)
+  | .arraysRow true a i e j, _, _ =>
+    StaticProc.scopedCmds (ArraysLemma.rowHyp true a i e j) .arrays_read_over_write_contra .nil
+  | .arraysExt a b, _, _ => StaticProc.scopedCmds (ArraysLemma.extHyp a b) .arrays_ext .nil
+  | .arraysRow1 a i e, _, _ =>
+    StaticProc.lemmaCmds (.step .arrays_read_over_write_1
+      (.cons (ArraysLemma.select (ArraysLemma.store a i e) i).toEo .nil) .nil)
+  | .stringExt _ s t, _, _ => StaticProc.scopedCmds (StringsExt.hyp s t) .string_ext .nil
+  | .stringLengthPos s _, _, _ => StaticProc.lemmaCmds (.step .string_length_pos (.cons s.toEo .nil) .nil)
+  | .stringCodeInj s t, _, _ => StaticProc.lemmaCmds (.step .string_code_inj (.cons s.toEo (.cons t.toEo .nil)) .nil)
+  | .reUnfoldPos s r _, _, _ => StaticProc.scopedCmds (ReUnfold.hyp true s r) .re_unfold_pos .nil
+  | .reUnfoldNeg s r _ none, _, _ => StaticProc.scopedCmds (ReUnfold.hyp false s r) .re_unfold_neg .nil
+  | .reUnfoldNeg s r _ (some rev), _, _ =>
+    StaticProc.scopedCmds (ReUnfold.hyp false s r) .re_unfold_neg_concat_fixed (.cons (.Boolean rev) .nil)
+  | .split x, _, _ => StaticProc.lemmaCmds (.step .split (.cons x.toEo .nil) .nil)
 
 end Telos

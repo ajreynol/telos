@@ -98,8 +98,9 @@ def indexList : CIndexList → List Int
   | .cons i is => i :: indexList is
 
 /-- Append a command list that was checked from the empty state. Return the
-position of its last fact. -/
-def emitCmds (cs : CCmdList) : EmitM Nat := do
+position of its last fact. For an equality used in reverse, cancel a final
+`symm` if present, otherwise append one. -/
+def emitCmds (cs : CCmdList) (reverse : Bool := false) : EmitM Nat := do
   -- Only sizes are read from the state, so that the arrays stay unshared and
   -- are updated in place by `push`.
   let baseStack ← modifyGet fun st => (st.stack.size, st)
@@ -110,10 +111,14 @@ def emitCmds (cs : CCmdList) : EmitM Nat := do
       if i < 0 || i ≥ ((stack.size - baseStack : Nat) : Int) then throw s!"premise {i} out of range"
       return stack[stack.size - 1 - i.toNat]!
   -- the position of the last step pushed
-  let rec go (last : Option Nat) : CCmdList → EmitM (Option Nat)
-    | .nil => pure last
+  let rec go (last : Option Nat) : CCmdList → EmitM Nat
+    | .nil => do
+      let some p := last | throw "empty certificate"
+      if reverse then push ⟨.symm, [], [p], .step⟩ else return p
     | .cons (.step r args prems) rest => do
       let prems ← resolve prems
+      if reverse then
+        if let (.symm, .nil, [p], .nil) := (r, args, prems, rest) then return p
       let p ← push ⟨r, argList args, prems, .step⟩
       go (some p) rest
     | .cons (.assume_push F) rest => do
@@ -124,9 +129,7 @@ def emitCmds (cs : CCmdList) : EmitM Nat := do
       let p ← push ⟨r, argList args, prems, .pop⟩
       go (some p) rest
     | .cons _ _ => throw "only `step`, `assume-push` and `step-pop` commands are supported in certificates"
-  match ← go none cs with
-  | some p => return p
-  | none => throw "empty certificate"
+  go none cs
 
 /-- The fact `(= a b)` from a chain of facts `(= a a₁) (= a₁ a₂) … (= aₖ b)`:
 `refl` for an empty chain, the fact itself for one, `trans` otherwise. -/
@@ -209,11 +212,13 @@ private partial def emitChainSteps (X : Ext) : {n m : Node} → Certified n m �
     let p ← emitCmds (proc.cmds n k)
     return #[p] ++ (← emitChainWith X rest)
   | n, _, @Certified.semantic _ k _ p _ rest => do
-    -- `entail` and `distinctElim` are the CPC steps
-    -- `arith_string_pred_entail` and `distinct_elim`, of the equation
+    -- `entail`, `distinctElim` and `distinctDup` are the CPC steps
+    -- `arith_string_pred_entail`, `distinct_elim` and `distinct-false`, of
+    -- the equation
     let key : String := match p with
       | .reorg => "reorg" | .learn _ => "learn" | .strSplit .. => "strSplit" | .entail => "entail"
       | .distinctElim => "distinctElim"
+      | .distinctDup .. => "distinctDup"
       | .bvAddSolve .. => "bv_poly_norm_eq"
       | .bvScaleSolve .. => "bv_poly_norm_eq"
       | .bvExtractConcat .. => "bvExtractConcat"
@@ -225,6 +230,7 @@ private partial def emitChainSteps (X : Ext) : {n m : Node} → Certified n m �
     let f ← match p with
       | .entail => push ⟨.arith_string_pred_entail, [.node (Node.eqNode n k)], [], .step⟩
       | .distinctElim => push ⟨.distinct_elim, [.node (Node.eqNode n k)], [], .step⟩
+      | .distinctDup .. => push ⟨.distinct_false, [.node (Node.eqNode n k)], [], .step⟩
       | .bvAddSolve w before x after r => emitCmds (BvAddSolve.cmds w before x after r)
       | .bvScaleSolve s w x r => emitCmds (BvScaleSolve.cmds s w x r)
       | _ => timedE key (X.semantic p n k)

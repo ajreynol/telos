@@ -192,6 +192,10 @@ structure PPOptions where
   repeatSimp : Bool := false
   eagerArithBvConv : Bool := false
   strictUserPatterns : Bool := false
+  /-- UF is enabled (with the logic widened, and with strings, which need it):
+  its solver takes `distinct` (`DistinctExtension`), which static rewriting then
+  keeps; otherwise it is blasted there (`TheoryBuiltin::ppStaticRewrite`). -/
+  ufEnabled : Bool := false
   deriving Repr, BEq
 
 /-- `SetDefaults::setDefaults`: the user's options, and the logic's defaults
@@ -206,7 +210,8 @@ def PPOptions.ofLogic (logic : Logic) (u : UserOptions := {}) : PPOptions :=
     arithStaticLearning := u.arithStaticLearning.getD true
     repeatSimp := u.repeatSimp.getD (!l.quantified && l.arrays && l.uf && l.bv)
     eagerArithBvConv := u.eagerArithBvConv
-    strictUserPatterns := u.strictUserPatterns }
+    strictUserPatterns := u.strictUserPatterns
+    ufEnabled := l.uf || l.strings }
 
 /-- The position of a theory in cvc5's `TheoryId`, which orders them. -/
 def _root_.Telos.TheoryId.cvc5Index : TheoryId → Nat

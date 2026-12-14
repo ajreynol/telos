@@ -239,6 +239,7 @@ def processNotes (notes : Array Uf.EE.Note) : EngineM Unit := do
         let kind := if T == .THEORY_DATATYPES then ee.dt.conflict.map Pending.dt
           else if T == .THEORY_SETS then ee.sets.conflict.map fun (id, conf, _) => Pending.sets id conf
           else if T == .THEORY_STRINGS then ee.strings.conflict.map fun (id, _, ps) => Pending.strings id ps
+          else if T == .THEORY_UF then ee.distinct.conflict.map fun cf => Pending.distinct cf.a cf.b cf.distinct
           else none
         -- sets' conflict, as the theory engine explains it (`getExplanation`)
         let exp := if T == .THEORY_SETS then

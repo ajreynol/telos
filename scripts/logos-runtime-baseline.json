@@ -8,10 +8,16 @@
     "term ordering": 5
   },
   "solving": {
-    "CPC checker/state": 1,
-    "SMT translation (spec)": 13,
-    "SMT typing (spec)": 147,
-    "datatype helpers (spec): Cpc.SmtSyntax": 80,
-    "native primitives (spec)": 32
+    "CPC checker/state": 1
+  },
+  "Logos terms": {
+    "TCB/spec: the translation": 41,
+    "model building": 6,
+    "proof printing": 38,
+    "reading terms back into nodes": 41,
+    "rewriter and preprocessing steps": 276,
+    "solver certificates": 53,
+    "term machinery: checker, copies of Logos functions": 1644,
+    "typing and term helpers": 93
   }
 }

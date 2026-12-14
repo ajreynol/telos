@@ -14,7 +14,7 @@ import subprocess
 import tempfile
 import unittest
 
-from lean_inventory import ROOT, category_of, inline_proof_lines, mask_comments
+from lean_inventory import ROOT, category_of, inline_proof_lines, logos_spec_modules, mask_comments
 
 spec = importlib.util.spec_from_file_location("logos_runtime", ROOT / "scripts/logos-runtime.py")
 runtime = importlib.util.module_from_spec(spec)
@@ -80,6 +80,21 @@ def raw := r#"a " /- literal -/ -- literal"# -- comment
         self.assertEqual(runtime.analyze(rows, {"Cpc.SmtTyping"}, "all")["logos_sites"], 2)
         self.assertEqual(runtime.analyze(rows[:3], {"Cpc.SmtTyping"}, "solver")["spec_boundary_sites"], 0)
 
+    @unittest.skipUnless(shutil.which("lake") and all(
+        (ROOT / ".lake/build/lib/lean/Telos/Core/Node" / (name + ".olean")).is_file()
+        for name in ("KindTy", "TypeToEo")), "requires the compiled typing modules")
+    def test_typing_layer_has_no_logos_runtime_references(self):
+        output = subprocess.check_output(
+            ["lake", "env", "lean", "--run", "scripts/LogosRuntime.lean",
+             "Telos.Core.Node.KindTy", "Telos.Core.Node.TypeToEo"],
+            cwd=ROOT, text=True)
+        rows = [json.loads(line) for line in output.splitlines()]
+        self.assertTrue(any(r["module"] == "Telos.Core.Node.KindTy" for r in rows))
+        # Include the cached sort metadata in TypeNode, which the normal
+        # solver baseline excludes as specification code, and all helpers.
+        data = runtime.analyze(rows, logos_spec_modules(), "all")
+        self.assertEqual(data["logos"], [])
+
     @unittest.skipUnless(shutil.which("lake") and
                          (ROOT / ".lake/packages/Cpc/.lake/build/lib/lean/Cpc/SmtTranslate.olean").is_file(),
                          "requires the pinned Lean/Logos build")
@@ -111,10 +126,14 @@ end Telos.AuditFixture
                 ["lean", "--run", "scripts/LogosRuntime.lean", "Main"],
                 cwd=ROOT, env=env, text=True)
             rows = [json.loads(line) for line in output.splitlines()]
-            own = [r for r in rows if r["module"] == "Main"]
+            terms = [r for r in rows if r["module"] == "Main" and "term_use" in r]
+            own = [r for r in rows if r["module"] == "Main" and "term_use" not in r]
             self.assertTrue(own)
-            self.assertFalse(any("proofOnly" in r["caller"] for r in own))
+            self.assertFalse(any("proofOnly" in r["caller"] for r in own + terms))
             self.assertFalse(any("constructorOnly" in r["caller"] for r in own))
+            # building a Logos term, or matching on one, is a use of Logos terms
+            self.assertTrue(any("constructorOnly" in r["caller"] for r in terms))
+            self.assertTrue(any("implicitDecision" in r["caller"] for r in terms))
             self.assertTrue(any(r["callee"] == "__eo_to_smt" for r in own))
             self.assertTrue(any("higher" in r["caller"] and r["callee"] == "Smtm.__smtx_typeof" for r in own))
             self.assertTrue(any("implicitDecision" in r["caller"] for r in own))

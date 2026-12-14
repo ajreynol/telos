@@ -27,15 +27,19 @@ fi
 
 # The specification (TRUSTED.md) builds only on Logos's specification, not on the
 # Eunoia programs compiled from Cpc.eo (Cpc.Logos: the rules, the checker,
-# __eo_typeof, __eo_nil). Its files import only each other and these modules.
+# __eo_typeof, __eo_nil). Also audit the proven compiler replacements imported
+# by the typing rules: they must stay below the checker too.
 spec_files=(Telos/Core/Node/Kind.lean Telos/Core/Node/TypeNode.lean Telos/Core/Node/SkolemId.lean
   Telos/Core/Node/TypeRules.lean Telos/Core/Node/TypeToEo.lean Telos/Core/Node/KindTy.lean Telos/Core/Node/Node.lean
-  Telos/Core/Node/ToEo.lean verification/TelosProofs/Core/Spec.lean)
-spec_imports='^(Telos\.Core\.Node\.(Kind|TypeNode|SkolemId|TypeRules|TypeToEo|KindTy|Node|ToEo)|Std\.Data\.HashMap|Cpc\.(LogosTerm|SmtEval|SmtSyntax|SmtTyping|SmtTranslate|SmtModel|Spec))$'
+  Telos/Core/Node/ToEo.lean verification/TelosProofs/Core/Spec.lean
+  Telos/Core/LogosNative.lean Telos/Core/Native/SmtGen.lean Telos/Core/CopyEq.lean)
+spec_imports='^(Telos\.Core\.Node\.(Kind|TypeNode|SkolemId|TypeRules|TypeToEo|KindTy|Node|ToEo)|Telos\.Core\.(LogosNative|Native\.SmtGen|CopyEq)|Std\.Data\.HashMap|Cpc\.(LogosTerm|SmtEval|SmtSyntax|SmtTyping|SmtTranslate|SmtModel|Spec))$'
 while IFS=: read -r file line text; do
   mod=$(sed -E 's/^[[:space:]]*(public[[:space:]]+)?import[[:space:]]+(all[[:space:]]+)?//; s/[[:space:]]+$//' <<<"${text}")
+  # The proof tactic imports Lean, not any Logos implementation.
+  if [ "${file}" = Telos/Core/CopyEq.lean ] && [ "${mod}" = Lean ]; then continue; fi
   if ! LC_ALL=C grep -qE "${spec_imports}" <<<"${mod}"; then
-    echo "error: ${file}:${line}: specification file imports ${mod}, outside the trusted base (TRUSTED.md)" >&2
+    echo "error: ${file}:${line}: ${mod} is outside the allowed specification dependencies (TRUSTED.md)" >&2
     status=1
   fi
 done < <(LC_ALL=C grep -nHE '^[[:space:]]*(public[[:space:]]+)?import[[:space:]]' "${spec_files[@]}")

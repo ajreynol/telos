@@ -134,21 +134,19 @@ def literalsOf (out : List Node) : Except Node (List Node) :=
     | some ls => .ok (acc ++ ls)
     | none => .error a) []
 
-/-- A `distinct` atom, which the UF solver does not handle (cvc5's
-`DistinctExtension`). -/
+/-- A `distinct` atom: UF's `distinct` extension handles it, with the SAT
+solver (`useSat`), which its lemmas need. -/
 def isDistinct (l : Node) : Bool :=
   match (atomOf l).1 with
   | .app (.kind .DISTINCT) _ => true
   | _ => false
 
 /-- The literals of the assertions `out` given to the engine, or why they are
-not supported; `named` prints a node with its skolems named. -/
+not supported; `named` prints a node with its skolems named. (A `distinct`
+among them goes to the SAT solver, `useSat`.) -/
 def engineLiterals (named : Node → String) (out : List Node) : Except String (List Node) :=
   match literalsOf out with
-  | .ok ls =>
-    match ls.find? isDistinct with
-    | some l => .error s!"unsupported: the literal {named l} is a distinct"
-    | none => .ok ls
+  | .ok ls => .ok ls
   | .error a => .error s!"unsupported: the preprocessed assertion {named a} is not a conjunction of literals"
 
 theorem engineLiterals_ok {named : Node → String} {out lits : List Node}
@@ -156,18 +154,19 @@ theorem engineLiterals_ok {named : Node → String} {out lits : List Node}
   unfold engineLiterals at h
   split at h
   · rename_i ls hl
-    split at h
-    · simp at h
-    · simp only [Except.ok.injEq] at h; subst h; exact hl
+    simp only [Except.ok.injEq] at h; subst h; exact hl
   · simp at h
 
 /-- The assertions go to the SAT solver (`Solver.runSat`): they are not a
-conjunction of literals, `viaSat` asks for it, or arithmetic, bit-vectors,
-sets, strings or an enabled quantifier strategy needs it. -/
+conjunction of literals, or one is a `distinct`, `viaSat` asks for it, or
+arithmetic, bit-vectors, sets, strings or an enabled quantifier strategy needs
+it. -/
 def useSat (cfg : Solver.Config) (out : List Node) (viaSat : Bool) : Bool :=
   viaSat || cfg.arithSolver || cfg.theories.contains .THEORY_BV || cfg.setsSolver || cfg.stringsSolver ||
     (cfg.quantSolver && (cfg.cegqi == some true || cfg.mbqi.isSome || cfg.fmfBound)) || cfg.finiteModelFind ||
-    (literalsOf out matches .error _)
+    (match literalsOf out with
+     | .ok ls => ls.any isDistinct
+     | .error _ => true)
 
 /-- cvc5's node ids, approximated, for the rewriter (`inputOrder`) when
 imitating cvc5's order; else the structural order. -/

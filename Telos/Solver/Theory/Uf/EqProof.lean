@@ -1,5 +1,5 @@
 import Telos.Core.Step.Tri
-import Telos.Core.Check.Closed
+import Telos.Core.Theory.Quantifiers.FreeVars
 import Telos.Core.Node.DecEq
 import Telos.Core.Node.OfEo
 import Telos.Core.Step.Certified
@@ -50,7 +50,13 @@ The rules, with the conclusion each gives:
 - `rw t`: `(t, s)` for `s` the rewrite of `t` (`Telos.rewrite`), when `t` is
   well typed. The rewriter is verified (`rewrite_correct`), so this holds in
   every model. It relates a lemma, as a theory states it, to its rewritten form,
-  which the SAT solver gets (`Telos/Solver/Theory/Datatypes/LemmaProof.lean`).
+  which the SAT solver gets (`Telos/Solver/Theory/Datatypes/LemmaProof.lean`);
+- `implies h F q`: what `(=> h F)` gives as an assumption, `((=> h F), true)`,
+  from a proof `q` of what `F` gives as an assumption from `#[h]` alone, for a
+  closed Boolean `h`: the deduction theorem. `q` is checked under `#[h]`, not
+  under the assumptions of the enclosing proof. It replaces the CPC proof
+  (assume `h`, the steps of `q`, `scope`) that Logos's checker ran: that proof
+  is only printed (`Telos/Solver/Theory/Uf/EqProofCpc.lean`).
 -/
 
 open Eo
@@ -103,6 +109,9 @@ inductive EqProof where
   /-- `(= n m)` by a certified rewrite (`Certified.equiv`), for a well-typed `n`:
   its steps were checked when it was made, and are not run again. -/
   | cert (n m : Node) (c : Certified n m)
+  /-- `(=> h F)` from `q`, a proof of what `F` gives as an assumption from the
+  assumption `h` alone (the deduction theorem). -/
+  | implies (h F : Node) (q : EqProof)
   deriving Inhabited
 
 namespace EqProof
@@ -117,12 +126,11 @@ def ofStatic (p : StaticProc) (n m : Node) (h : p.Ok n m) : EqProof :=
 /-- `(= n m)` by the certified rewrite `r` of `n`. -/
 def ofRw {n : Node} (r : Rw n) : EqProof := .cert n r.1 r.2
 
-/-- `(= (@purify t) t)`: the static `purify` step (`StaticProc.purify`), reversed,
-when `t` is well typed; else `skolem_intro` by Logos's checker. -/
+/-- `(= (@purify t) t)` by the reversed static purification step. The
+skolem has the same type as `t`, so an ill-typed term cannot be certified. -/
 def purify (t : Node) : EqProof :=
-  let k := Node.mkPurifySkolem t
-  if h : t.smtTypeF ≠ .None then .symm (ofStatic .purify t k ⟨rfl, h⟩)
-  else valid (Node.eqNode k t) [.step .skolem_intro (.cons k.toEo .nil) .nil]
+  .symm (.staticT .purify t (Node.mkPurifySkolem t) (Thunk.mk fun _ =>
+    ⟨decide (t.smtTypeF ≠ .None), fun h => ⟨rfl, of_decide_eq_true h⟩⟩))
 
 end EqProof
 
@@ -158,6 +166,11 @@ def follow : Node → List Nat → Option Node
       | none => none
     else none
   | _, _ :: _ => none
+
+/-- The assumptions are closed, as Logos's checker asks of each (`__eo_is_closed`):
+checked on the nodes, by the free-variable scan (`QuantFreeVars.closed`). -/
+def closedAssumptions (A : Array Node) : Bool :=
+  A.all QuantFreeVars.closed
 
 /-- The conclusion of `p` from the assumptions `A`. -/
 def check (A : Array Node) : EqProof → Option (Node × Node)
@@ -205,6 +218,10 @@ def check (A : Array Node) : EqProof → Option (Node × Node)
   | .rwAt o t => if decide t.WellTyped then some (t, Telos.rewrite t o) else none
   | .staticT _ n m ok => if ok.get.1 then some (n, m) else none
   | .cert n m _ => if decide n.WellTyped then some (n, m) else none
+  | .implies h F q =>
+    if closedAssumptions #[h] && decide (h.smtType = .Bool) && check #[h] q == some (assumptionEq F) then
+      some (assumptionEq (.app (.kind .IMPLIES) #[h, F]))
+    else none
 where
   /-- Each proof proves its literal false. -/
   checkFalses (A : Array Node) : List Node → List EqProof → Bool
@@ -225,23 +242,7 @@ where
       let ds ← checkArgs A cs rest (i + 1)
       some (d :: ds)
 
-private abbrev ClosedOf (n : Node) := { b : Bool // b = (__eo_is_closed n.toEo == Term.Boolean true) }
-
-private def closedNode (n : Node) : ClosedOf n :=
-  let ⟨t, ht⟩ := n.toEoShared
-  ⟨Closed.isClosed t, by rw [Closed.isClosed_eq, ht]⟩
-
-/-- The assumptions are closed. Reuse the CPC translation of shared subterms
-and their closedness checks within each assumption. -/
-def closedAssumptions (A : Array Node) : Bool :=
-  A.all fun l => (closedNode l).1
-
-theorem closedAssumptions_eq (A : Array Node) :
-    closedAssumptions A = (A.all fun l => __eo_is_closed l.toEo == Term.Boolean true) := by
-  unfold closedAssumptions
-  congr
-  funext l
-  exact (closedNode l).2
+private abbrev ClosedOf (n : Node) := { b : Bool // b = QuantFreeVars.closed n }
 
 /-- Closedness results for the assumptions of one certificate. -/
 structure ClosedCache where
@@ -250,15 +251,13 @@ structure ClosedCache where
 private def checkClosed (n : Node) : StateM ClosedCache (ClosedOf n) := do
   if let some ⟨m, result⟩ := (← get).results.get? ⟨n⟩ then
     if h : m = n then return h ▸ result
-  let result := closedNode n
+  let result : ClosedOf n := ⟨QuantFreeVars.closed n, rfl⟩
   modify fun cache => { results := cache.results.insert ⟨n⟩ ⟨n, result⟩ }
   return result
 
-/-- Run the cached checks in order, with the same result as the uncached checks.
-(Specific to closedness, so that the specification is not a run-time argument.) -/
+/-- Run the cached checks in order, with the same result as the uncached checks. -/
 private def ClosedCache.all :
-    (as : List Node) → StateM ClosedCache
-      { b : Bool // b = as.all fun l => __eo_is_closed l.toEo == Term.Boolean true }
+    (as : List Node) → StateM ClosedCache { b : Bool // b = as.all QuantFreeVars.closed }
   | [] => pure ⟨true, rfl⟩
   | a :: as => do
     let ⟨b, hb⟩ ← checkClosed a
@@ -270,7 +269,7 @@ private def ClosedCache.all :
 /-- Check a conflict's assumptions with the closedness cache of its certificate. -/
 def closedAssumptionsCached (A : Array Node) : StateM ClosedCache { b : Bool // b = closedAssumptions A } := do
   let ⟨b, hb⟩ ← ClosedCache.all A.toList
-  return ⟨b, by rw [hb, Array.all_toList, closedAssumptions_eq]⟩
+  return ⟨b, by rw [hb, Array.all_toList]; rfl⟩
 
 /-- `p` proves `true = false` from the closed assumptions `A`: they are
 contradictory. -/

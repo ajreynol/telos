@@ -51,9 +51,16 @@ it, its identifier's operator applied to its cache values (`SkolemId.eoShape`):
   its hash. It is a cache, not part of a node's meaning: `Node.fastTy_sound`
   (`Telos/Core/Node/SmtTypeFast.lean`) proves it is `__smtx_typeof` of the
   node's translation. It sits here only because a computed field is declared
-  with the datatype; `KindTy.lean` imports only Logos's specification, the
-  operators' typing rules (`Telos/Core/Node/TypeRules.lean`, which also type
-  CPC terms, `Node.termTyF`) and the translation of types (`TypeToEo.lean`).
+  with the datatype; `KindTy.lean` uses the operators' typing rules
+  (`Telos/Core/Node/TypeRules.lean`, which also type CPC terms, `Node.termTyF`)
+  and the translation of types (`TypeToEo.lean`). These import the proven
+  compiler replacements in `Native/SmtGen.lean` and `LogosNative.lean`, so
+  their compiled code uses telos's typing, translation, equalities and
+  primitives. The replacements are proved equal to Logos's specification;
+  they add no trusted facts and do not change the translation's meaning.
+  `scripts/check/hygiene.sh` also audits those helpers and their proof tactic
+  (`CopyEq.lean`), keeping the whole layer independent of `Cpc/Logos.lean`.
+  `TypeNode.lean` imports the same replacements for its cached sort metadata.
 
 ## Not trusted
 
