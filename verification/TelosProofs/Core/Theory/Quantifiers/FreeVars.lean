@@ -223,6 +223,32 @@ private theorem Clean.closed {names t} (h : Clean names t) {keys}
       rw [concatBinders, hb'']
       cases vs <;> rfl
 
+private theorem noFreeBinder (q : UserOp) (bs : List Node) {body : Term} {vs scope : List Term}
+    (hb : __contains_atomic_term_list_free_rec body (eoList vs)
+      (eoList (bs.map Node.toEo ++ scope)) = .Boolean false) :
+    __contains_atomic_term_list_free_rec (eoApp2 q (eoList (bs.map Node.toEo)) body)
+      (eoList vs) (eoList scope) = .Boolean false := by
+  cases bs with
+  | nil =>
+    have pref : Shape (.Apply (.UOp q) Term.__eo_List_nil) := ⟨by simp, by simp, by simp, by simp⟩
+    simp only [List.map_nil, List.nil_append] at hb
+    rw [eoApp2, List.map_nil, eoList, __contains_atomic_term_list_free_rec.eq_5 _ _ _ _ pref.binder
+      (eoList_ne _) (eoList_ne _), hb]
+    rw [__contains_atomic_term_list_free_rec.eq_5 _ _ _ _
+      (show Shape (.UOp q) from ⟨by simp, by simp, by simp, by simp⟩).binder
+      (eoList_ne _) (eoList_ne _)]
+    rw [__contains_atomic_term_list_free_rec.eq_7 (Term.UOp q) _ _ (by simp) (by simp)
+      (by simp) (by simp) (eoList_ne _) (eoList_ne _)]
+    rw [__contains_atomic_term_list_free_rec.eq_7 Term.__eo_List_nil _ _ (by simp) (by simp)
+      (by simp) (by simp) (eoList_ne _) (eoList_ne _)]
+    rfl
+  | cons b bs =>
+    rw [eoApp2, List.map_cons, eoList,
+      __contains_atomic_term_list_free_rec.eq_4 _ _ _ _ _ _ (eoList_ne _) (eoList_ne _)]
+    change __contains_atomic_term_list_free_rec _ _
+      (__eo_list_concat .__eo_List_cons (eoList ((b :: bs).map Node.toEo)) (eoList scope)) = _
+    rw [concatBinders, hb]
+
 private theorem Clean.sound {names t} (h : Clean names t) {vars localVars vs}
     (hm : names = .excluding vars localVars) (hv : TargetsExcept vars localVars vs) (scope : List Term) :
     __contains_atomic_term_list_free_rec t (eoList vs) (eoList scope) = .Boolean false := by
@@ -247,25 +273,7 @@ private theorem Clean.sound {names t} (h : Clean names t) {vars localVars vs}
       ihf hm, eo_ite_false, iha hm]
   | @binder mode q _ binds _ _ hb ih =>
     have he : mode.bind binds = .excluding vars localVars := by rw [hm]; rfl
-    cases binds with
-    | nil =>
-      have pref : Shape (.Apply (.UOp q) Term.__eo_List_nil) := ⟨by simp, by simp, by simp, by simp⟩
-      rw [eoApp2, List.map_nil, eoList, __contains_atomic_term_list_free_rec.eq_5 _ _ _ _ pref.binder
-        (eoList_ne _) (eoList_ne _), ih he]
-      rw [__contains_atomic_term_list_free_rec.eq_5 _ _ _ _
-        (show Shape (.UOp q) from ⟨by simp, by simp, by simp, by simp⟩).binder
-        (eoList_ne _) (eoList_ne _)]
-      rw [__contains_atomic_term_list_free_rec.eq_7 (Term.UOp q) _ _ (by simp) (by simp)
-        (by simp) (by simp) (eoList_ne _) (eoList_ne _)]
-      rw [__contains_atomic_term_list_free_rec.eq_7 Term.__eo_List_nil _ _ (by simp) (by simp)
-        (by simp) (by simp) (eoList_ne _) (eoList_ne _)]
-      rfl
-    | cons b binds =>
-      rw [eoApp2, List.map_cons, eoList,
-        __contains_atomic_term_list_free_rec.eq_4 _ _ _ _ _ _ (eoList_ne _) (eoList_ne _)]
-      change __contains_atomic_term_list_free_rec _ _
-        (__eo_list_concat .__eo_List_cons (eoList ((b :: binds).map Node.toEo)) (eoList scope)) = _
-      rw [concatBinders, ih he]
+    exact noFreeBinder q binds (ih he _)
   | uop1 u x =>
     rw [__contains_atomic_term_list_free_rec.eq_7 _ _ _ (by simp) (by simp) (by simp) (by simp)
       (eoList_ne _) (eoList_ne _)]
@@ -283,6 +291,50 @@ private theorem Clean.sound {names t} (h : Clean names t) {vars localVars vs}
     change __eo_requires (__is_closed_rec _ (eoList [])) _ _ = _
     rw [(Clean.uop3 (names := .bound {}) u hx hy hz).closed rfl [] (by simp [InScope]) (by simp),
       requires_true]
+
+/-- No target variable occurs free in a closed term. Under a binder the
+occurrence check can find a target, but it also finds it in the scope. -/
+private theorem Clean.noFree {names t} (h : Clean names t) {keys vars vs}
+    (hm : names = .bound keys) (hv : Targets vars vs)
+    (scope : List Term) (hs : InScope keys scope) (hn : ∀ v ∈ scope, v ≠ .Stuck) :
+    __contains_atomic_term_list_free_rec t (eoList vs) (eoList scope) = .Boolean false := by
+  induction h generalizing keys scope with
+  | atom a e => exact (Clean.atom a e).sound rfl hv.withoutExceptions scope
+  | uop2 u a b => exact (Clean.uop2 u a b).sound rfl hv.withoutExceptions scope
+  | uop3 u a b c => exact (Clean.uop3 u a b c).sound rfl hv.withoutExceptions scope
+  | uop1 =>
+    rw [__contains_atomic_term_list_free_rec.eq_7 _ _ _ (by simp) (by simp) (by simp) (by simp)
+      (eoList_ne _) (eoList_ne _)]
+    change __eo_requires (__is_closed_rec _ (eoList [])) _ _ = _
+    rw [show __is_closed_rec (.UOp1 _ _) (eoList []) = .Boolean true from rfl, requires_true]
+  | var x T hx =>
+    have hk : keys.contains ⟨x, T⟩ = true := by simpa [hm, Scope.accepts] using hx
+    have hvs : ∀ v ∈ vs, v ≠ .Stuck := by
+      intro v hmem
+      obtain ⟨_, _, _, rfl⟩ := hv _ hmem
+      simp
+    rw [__contains_atomic_term_list_free_rec.eq_6 _ _ _ _ (eoList_ne _) (eoList_ne _),
+      __eo_list_find, isList, requires_true]
+    by_cases ht : Term.Var (.String (native_string_lit x)) T ∈ vs
+    · obtain ⟨i, hi, hf⟩ := findPresent (by simp) vs hvs ht 0 (by decide)
+      obtain ⟨j, hj, hg⟩ := findPresent (by simp) scope hn (hs _ hk) 0 (by decide)
+      rw [hf, __eo_list_find, isList, requires_true, hg]
+      simp [__eo_is_neg, native_zlt, Int.not_lt.mpr hi, Int.not_lt.mpr hj, eo_ite_false]
+    · rw [findMissing (v := .Var (.String (native_string_lit x)) T) (by simp) vs
+        (fun v hmem => ⟨hvs v hmem, fun e => ht (e ▸ hmem)⟩)]
+      rfl
+  | app hf _ ihf iha =>
+    rw [__contains_atomic_term_list_free_rec.eq_5 _ _ _ _ hf.shape.binder (eoList_ne _) (eoList_ne _),
+      ihf hm scope hs hn, eo_ite_false, iha hm scope hs hn]
+  | @binder mode q _ bs hbs _ _ ih =>
+    have hk : mode.bind bs = .bound (keys ∪ Std.HashSet.ofList (bs.map binderKey)) := by rw [hm]; rfl
+    have hb := ih hk (bs.map Node.toEo ++ scope) (inScopeBind hs hbs) (by
+      intro t ht
+      rcases List.mem_append.mp ht with ht | ht
+      · obtain ⟨v, hv, rfl⟩ := List.mem_map.mp ht
+        exact boundNeStuck (hbs v hv)
+      · exact hn t ht)
+    exact noFreeBinder q bs hb
 
 private theorem Clean.headOp {names q us} (h : Clean names (.Apply (.UOp q) us)) : NotBinder q := by
   cases h with
@@ -750,6 +802,10 @@ theorem doubleAppArgs {names n f a b} (h : check names n = true)
   | atom ha => exact (ha.app _ _ rfl).elim
   | app hf hb => exact ⟨(hf.appArgs rfl).1, hb.neStuck⟩
   | binder q _ bs _ hb => exact ⟨by simp, hb.neStuck⟩
+
+theorem closed_noFree {n : Node} {vars vs} (h : closed n = true) (hv : Targets vars vs) :
+    __contains_atomic_term_list_free_rec n.toEo (eoList vs) .__eo_List_nil = .Boolean false :=
+  (check_clean (.bound {}) n h).noFree rfl hv [] (by simp [InScope]) (by simp)
 
 /-- A node that the scan finds closed has a closed CPC term, as Logos's checker
 asks of each assumption. -/

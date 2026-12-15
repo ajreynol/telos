@@ -223,6 +223,7 @@ private partial def emitChainSteps (X : Ext) : {n m : Node} → Certified n m �
       | .distinctElim => "distinctElim"
       | .distinctDup .. => "distinctDup"
       | .bvAddSolve .. => "bv_poly_norm_eq"
+      | .bvPermute => "bv_poly_norm"
       | .bvScaleSolve .. => "bv_poly_norm_eq"
       | .bvExtractConcat .. => "bvExtractConcat"
       | .bvConcatMerge _ => "bvConcatMerge"
@@ -235,6 +236,7 @@ private partial def emitChainSteps (X : Ext) : {n m : Node} → Certified n m �
       | .distinctElim => push ⟨.distinct_elim, [.node (Node.eqNode n k)], [], .step⟩
       | .distinctDup .. => push ⟨.distinct_false, [.node (Node.eqNode n k)], [], .step⟩
       | .bvAddSolve w before x after r => emitCmds (BvAddSolve.cmds w before x after r)
+      | .bvPermute => push ⟨.bv_poly_norm, [.node (Node.eqNode n k)], [], .step⟩
       | .bvScaleSolve s w x r => emitCmds (BvScaleSolve.cmds s w x r)
       | _ => timedE key (X.semantic p n k)
     return #[f] ++ (← emitChainWith X rest)

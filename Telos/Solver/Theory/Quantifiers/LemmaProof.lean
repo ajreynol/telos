@@ -26,33 +26,18 @@ are valid. `prove l` gives an `EqProof` of `(l.lem, true)` from no assumptions:
   `arith_poly_norm`, ...) and that of the variables by `quant_var_reordering`
   (`alphaProof`).
 
-Instantiation and skolemization check simultaneous substitution on nodes.
-Only alpha-equivalence with renaming or reordering builds CPC steps here.
+Instantiation, skolemization and alpha-equivalence check simultaneous
+substitution on nodes. Proof printing expands the certificates into CPC steps.
 
 cvc5 proves these lemmas as its quantifiers engine sends them, with proofs on;
 these certificates are telos's own, by the same CPC rules.
 -/
 
-open Eo
-
 namespace Telos.Solver.Quantifiers.LemmaProof
 
-open Proof
 open QuantRewrite (dropPatterns)
 
 /-! ## Alpha-equivalence -/
-
-/-- `n` with its variables renamed, binders included (as `$rename_simul`). A
-skolem whose CPC arguments are `:opaque` (`@quantifiers_skolemize`,
-`@re_unfold_pos_component`) is an atom there, which `$rename_simul` keeps: its
-formula's own binders are not renamed. -/
-partial def renameVars (σ : Std.HashMap Key Node) (n : Node) : Node :=
-  match n with
-  | .boundVar .. => (σ.get? ⟨n⟩).getD n
-  | .app op cs => .app op (cs.map (renameVars σ))
-  | .skolem .QUANTIFIERS_SKOLEMIZE _ | .skolem .RE_UNFOLD_POS_COMPONENT _ => n
-  | .skolem id cs => .skolem id (cs.map (renameVars σ))
-  | n => n
 
 /-- `n` with the children of its commutative operators sorted, for `n` with
 canonical variables. -/
@@ -65,71 +50,77 @@ partial def sortComm (n : Node) : Node :=
     | _ => .app op ds
   | n => n
 
-/-- The fact `(= a b)`, for `a` and `b` with the same `sortComm`, at its
-position; `none` if they are the same. -/
-partial def sameSorted (a b : Node) : EmitM (Option Nat) := do
-  if a == b then return none
-  match a, b with
-  | .app op cs, .app op' ds =>
-    if op != op' || cs.size != ds.size then throw "another operator"
-    -- the children of `a` in the order of `b`
-    let mut mid := cs
-    let comm := match op with
-      | .kind k => Quantifiers.isCommKind k
-      | _ => false
-    if comm then
-      mid := #[]
-      let mut rest := cs.toList.map fun c => (c, sortComm c)
-      for d in ds do
-        let s := sortComm d
-        let some i := rest.findIdx? (·.2 == s) | throw "no child to pair"
-        mid := mid.push rest[i]!.1
-        rest := rest.eraseIdx i
-    let c := Node.app op mid
-    let mut chain : Array Nat := #[]
-    if mid != cs then
-      let eq := Node.eqNode a c
-      chain := chain.push (← match op with
-        | .kind .AND | .kind .OR => push ⟨.aci_norm, [.node eq], [], .step⟩
-        | .kind .EQUAL => push ⟨.eq_symm, cs.toList.map .node, [], .step⟩
-        | .kind .ADD | .kind .MULT => push ⟨.arith_poly_norm, [.node eq], [], .step⟩
-        | .kind .BITVECTOR_ADD | .kind .BITVECTOR_MULT =>
-          push ⟨.bv_poly_norm, [.node eq], [], .step⟩
-        | .kind .XOR => push ⟨.bool_xor_comm, cs.toList.map .node, [], .step⟩
-        | .kind .SET_UNION => push ⟨.sets_union_comm, cs.toList.map .node, [], .step⟩
-        | .kind .SET_INTER => push ⟨.sets_inter_comm, cs.toList.map .node, [], .step⟩
-        | _ => throw "an operator not reordered")
-    if c != b then
-      match op with
-      | .kind k =>
-        if k == .FORALL || k == .EXISTS then
-          if mid[0]! != ds[0]! then throw "other variables"
-          let some e ← sameSorted mid[1]! ds[1]! | throw "unreachable"
-          chain := chain.push (← congStep c op [e])
-        else chain := chain.push (← congAll op c mid ds)
-      | _ => chain := chain.push (← congAll op c mid ds)
-    return some (← closeChain a chain)
-  | _, _ => throw "terms that differ"
-where
-  congAll (op : Op) (c : Node) (cs ds : Array Node) : EmitM Nat := do
-    let mut eqs : List Nat := []
-    for (x, y) in cs.zip ds do
-      let p ← match ← sameSorted x y with
-        | some p => pure p
-        | none => push ⟨.refl, [.node x], [], .step⟩
-      eqs := eqs ++ [p]
-    congStep c op eqs
+/-- A change in the order of the children of a commutative operator. -/
+private def permute (n m : Node) (op : Op) (cs : Array Node) : Option (Rw n) :=
+  let swap (t : TRule) : Option (Rw n) :=
+    if h : t.Ok cs.toList n m then some ⟨m, .static (.template t cs.toList false) h (.refl m)⟩
+    else none
+  match op with
+  | .kind .AND | .kind .OR | .kind .BITVECTOR_AND | .kind .BITVECTOR_OR | .kind .BITVECTOR_XOR =>
+    if h : Aci.check n m then some ⟨m, .static .aci h (.refl m)⟩ else none
+  | .kind .EQUAL => swap .eqSymm
+  | .kind .XOR => swap .boolXorComm
+  | .kind .SET_UNION => swap .setsUnionComm
+  | .kind .SET_INTER => swap .setsInterComm
+  | .kind .ADD | .kind .MULT =>
+    if h : Arith.PolyEqOk n m then some ⟨m, .static .arithPoly h (.refl m)⟩ else none
+  | .kind .BITVECTOR_ADD | .kind .BITVECTOR_MULT =>
+    if h : BvAddSolve.permutationOk n m then some ⟨m, .semantic .bvPermute h (.refl m)⟩ else none
+  | _ => none
 
-/-- The fact `(= q' q)`, for alpha-equivalent formulas: both renamed to their
-canonical variables, then the orders of children and variables. -/
-def alphaProof (q' q : Node) : EmitM Nat := do
-  let q' := dropPatterns q'
-  let q := dropPatterns q
-  let canon (r : Node) : List (Key × Node) :=
-    let m := ((Quantifiers.canonical Node.lt (Quantifiers.quantBody r)).run ({}, {})).2.1
+/-- Pair children by their sorted forms, consuming each occurrence once. -/
+private def align (cs ds : Array Node) : Option (Array Node) := do
+  let mut mid := #[]
+  let mut rest := cs.toList.map fun c => (c, sortComm c)
+  for d in ds do
+    let s := sortComm d
+    let i ← rest.findIdx? (·.2 == s)
+    mid := mid.push rest[i]!.1
+    rest := rest.eraseIdx i
+  return mid
+
+/-- First permute the children into matching positions, then rewrite each pair
+by congruence. For a quantifier only the body is a congruence argument. -/
+partial def sameSorted (a b : Node) : Option (Rw a) := do
+  if a == b then return .id a
+  let .app op cs := a | none
+  let .app op' ds := b | none
+  guard (op == op' && cs.size == ds.size)
+  let comm := match op with
+    | .kind k => Quantifiers.isCommKind k
+    | _ => false
+  let mid ← if comm then align cs ds else some cs
+  let r ← if mid == cs then some (Rw.id a) else permute a (.app op mid) op cs
+  if r.1 == b then return r
+  let targets := match op with
+    | .kind k => if k.isQuantifier then ds.toList.drop 1 |>.take 1 else ds.toList
+    | _ => ds.toList
+  let step (x : Node) : StateT (List Node) Option (Rw x) := fun
+    | [] => none
+    | y :: ys => do return (← sameSorted x y, ys)
+  let (s, []) ← (rewriteChildren step r.1).run targets | none
+  guard (s.1 == b)
+  return r.trans s
+
+private def strip (n : Node) : Option (Rw n) :=
+  let m := dropPatterns n
+  if m == n then some (.id n) else byQuantRewrite .patterns n m
+
+private def join {q' q : Node} (a : Rw q') (b : Rw q) : EqProof :=
+  if a.1 == q then .ofRw a else .trans (.ofRw a) (.symm (.ofRw b))
+
+/-- Rename both formulas to fresh canonical variables, align the bodies, then
+reorder the outer declarations. The input rewrites remove patterns. -/
+private def renameAndAlign {q' q : Node} (lhs : Rw q') (rhs : Rw q) : Option EqProof := do
+  let .app (.kind .FORALL) #[vs', body'] := lhs.1 | none
+  let .app (.kind .FORALL) #[vs, body] := rhs.1 | none
+  let canon (b decls : Node) : List (Key × Node) :=
+    -- Match the database's numbering of the body, then name any unused binders.
+    let visit := Quantifiers.canonical Node.lt b *> Quantifiers.canonical Node.lt decls
+    let m := (visit.run ({}, {})).2.1
     m.toList.filter fun (k, _) => k.node matches .boundVar ..
-  let left := canon q'
-  let right := canon q
+  let left := canon body' vs'
+  let right := canon body vs
   -- Canonical indices start at zero for each type. Choose a single sequence
   -- of fresh names for the certificate so mixed-type binders print distinctly.
   let vars := (left.map Prod.snd ++ right.map Prod.snd).eraseDups.toArray.qsort Node.lt
@@ -143,26 +134,35 @@ def alphaProof (q' q : Node) : EmitM Nat := do
     while occupied.contains s!"@canon_{i}" do i := i + 1
     fresh := fresh.insert ⟨v⟩ (Quantifiers.canonVar T i)
     i := i + 1
-  let rename (r : Node) (bindings : List (Key × Node)) : EmitM (Node × Nat) := do
-    let σ := bindings.foldl (fun σ (k, v) => σ.insert k (fresh.getD ⟨v⟩ v)) ({} : Std.HashMap Key Node)
-    let vs := (σ.toList.map (·.1.1)).toArray.qsort Node.lt
-    let ts := vs.map fun v => (σ.get? ⟨v⟩).getD v
-    let p ← push ⟨.alpha_equiv, [.node r, .term (eoList (vs.toList.map Node.toEo)),
-      .term (eoList (ts.toList.map Node.toEo))], [], .step⟩
-    return (renameVars σ r, p)
-  let (a, pa) ← rename q' left
-  let (b, pb) ← rename q right
-  let mut chain := #[pa]
-  -- the body of `a`, as that of `b`
-  let a1 := match a with
-    | .app op cs => Node.app op (cs.set! 1 (Quantifiers.quantBody b))
-    | a => a
-  if a1 != a then
-    if let some e ← sameSorted (Quantifiers.quantBody a) (Quantifiers.quantBody b) then
-      chain := chain.push (← congStep a (.kind .FORALL) [e])
-  if a1 != b then chain := chain.push (← push ⟨.quant_var_reordering, [.node (Node.eqNode a1 b)], [], .step⟩)
-  chain := chain.push (← push ⟨.symm, [], [pb], .step⟩)
-  closeChain q' chain
+  let rename (r : Node) (bindings : List (Key × Node)) : Option (Rw r) := do
+    let pairs := bindings.toArray.qsort fun a b => Node.lt a.1.node b.1.node
+    let vs := pairs.toList.map (·.1.node)
+    let ts := pairs.toList.map fun (_, v) => fresh.getD ⟨v⟩ v
+    match hr : QuantLemma.alpha? r vs ts with
+    | some m =>
+      if ht : (Node.eqNode r m).smtTypeF = .Bool then
+        some ⟨m, .static (.quantAlpha vs ts) ⟨hr, ht⟩ (.refl m)⟩
+      else none
+    | none => none
+  let a := lhs.trans (← rename lhs.1 left)
+  let b := rhs.trans (← rename rhs.1 right)
+  let .app op #[vs, _] := a.1 | none
+  let .app _ #[_, target] := b.1 | none
+  let bodies ← sameSorted a.1 (.app op #[vs, target])
+  let aligned := a.trans bodies
+  let r ← if aligned.1 == b.1 then some aligned else do
+    let order ← byQuantRewrite .varReordering aligned.1 b.1
+    pure (aligned.trans order)
+  return join r b
+
+def alphaProof (q' q : Node) : Option EqProof := do
+  if let some r := byQuantRewrite .patterns q' q then return .ofRw r
+  let a ← strip q'
+  let b ← strip q
+  if a.1.getChildren[0]? == b.1.getChildren[0]? then
+    if let some r := sameSorted a.1 b.1 then
+      return join (a.trans r) b
+  renameAndAlign a b
 
 /-- **A proof of `(l.lem, true)`** from no assumptions, for a lemma of the
 quantifiers engine. -/
@@ -219,17 +219,9 @@ def prove (l : Quantifiers.Lemma) : Option EqProof := do
   -- bodies directly. This also avoids renaming variables below nested binders.
   if l.id == "QUANTIFIERS_REDUCE_ALPHA_EQ" then
     let .app (.kind .EQUAL) #[q', q] := l.lem | none
-    let checked (cmds : List CCmd) : Option EqProof := do
-      let p := EqProof.eqTrue (.valid l.lem cmds)
-      if EqProof.check #[] p == some (l.lem, Node.mkTrue) then return p
-      none
-    if let some r := byQuantRewrite .patterns q' q then
-      return .eqTrue (.ofRw r)
-    if q'.getChildren[0]? == q.getChildren[0]? then
-      if let .ok (some _, st) := (sameSorted (dropPatterns q') (dropPatterns q)).run {} then
-        if let some p := checked (toCmds st.steps) then return p
-    let (_, st) ← ((alphaProof q' q).run {}).toOption
-    return ← checked (toCmds st.steps)
+    let p := EqProof.eqTrue (← alphaProof q' q)
+    guard (EqProof.check #[] p == some (l.lem, Node.mkTrue))
+    return p
   if let some q := l.skolemize then
     let .app (.kind .IMPLIES) #[h, c] := l.lem | none
     if h != Node.notNode q then none

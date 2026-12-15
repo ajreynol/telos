@@ -57,6 +57,8 @@ inductive StaticProc where
   /-- `n` to its arithmetic normal form `arithNorm n o`, by `arith_poly_norm`,
   with its monomials in the order `o`. -/
   | arithNorm (o : NodeOrder)
+  /-- Two arithmetic expressions with the same polynomial up to monomial order. -/
+  | arithPoly
   /-- `n` to `m` by `arith_poly_norm_rel`, from the premise `(= a b)`, itself an
   `arith_poly_norm` step. -/
   | arithRel (a b : Node)
@@ -153,6 +155,8 @@ inductive StaticProc where
   | arraysExt (a b : Node)
   /-- `true` to `(= (select (store a i e) i) e)`, by `arrays_read_over_write_1`. -/
   | arraysRow1 (a i e : Node)
+  /-- A simultaneous renaming of bound variables, by `alpha_equiv`. -/
+  | quantAlpha (vs ts : List Node)
   /-- A simultaneous instance of a universal formula, by `instantiate`. -/
   | quantInstantiate (q : Node) (ts : List Node) (body : Node)
   /-- The existential witness lemma of a negated universal formula, by `skolemize`. -/
@@ -282,6 +286,7 @@ def StaticProc.absorbCmds (n m : Node) : CCmdList :=
 /-- The side condition of a step from `n` to `m`. -/
 def StaticProc.Ok : StaticProc → Node → Node → Prop
   | .arithNorm o, n, m => m = Arith.arithNorm n o ∧ Arith.ArithNormOk n (Arith.polyOf n) (Arith.arithNorm n o)
+  | .arithPoly, n, m => Arith.PolyEqOk n m
   | .arithRel a b, n, m => Arith.ArithRelOk n m a b
   | .template r args rev, n, m => if rev then r.Ok args m n else r.Ok args n m
   | .aci, n, m => Aci.Ok n m
@@ -340,6 +345,7 @@ def StaticProc.Ok : StaticProc → Node → Node → Prop
     n = Node.mkTrue ∧ m = ArraysLemma.row contra a i e j ∧ ArraysLemma.rowOk contra a i e j = true
   | .arraysExt a b, n, m => n = Node.mkTrue ∧ m = ArraysLemma.ext a b ∧ ArraysLemma.extOk a b = true
   | .arraysRow1 a i e, n, m => n = Node.mkTrue ∧ m = ArraysLemma.row1 a i e ∧ ArraysLemma.row1Ok a i e = true
+  | .quantAlpha vs ts, n, m => QuantLemma.alpha? n vs ts = some m ∧ (Node.eqNode n m).smtTypeF = .Bool
   | .quantInstantiate q ts body, n, m =>
     n = Node.mkTrue ∧ m = Node.mkNode .IMPLIES #[q, body] ∧ QuantLemma.instantiateOk q ts body = true
   | .quantSkolemize q conc, n, m =>
@@ -362,6 +368,7 @@ def StaticProc.Ok : StaticProc → Node → Node → Prop
 /-- The CPC commands a step from `n` to `m` stands for. -/
 def StaticProc.cmds : StaticProc → Node → Node → CCmdList
   | .arithNorm o, n, _ => StaticProc.arithNormCmds n o
+  | .arithPoly, n, m => .cons (.step .arith_poly_norm (.cons (eqFormula n m) .nil) .nil) .nil
   | .arithRel a b, n, m => StaticProc.arithRelCmds n m a b
   | .template r args rev, _, _ => r.cmds args rev
   | .aci, n, m => StaticProc.aciCmds n m
@@ -415,6 +422,9 @@ def StaticProc.cmds : StaticProc → Node → Node → CCmdList
   | .arraysRow1 a i e, _, _ =>
     StaticProc.lemmaCmds (.step .arrays_read_over_write_1
       (.cons (ArraysLemma.select (ArraysLemma.store a i e) i).toEo .nil) .nil)
+  | .quantAlpha vs ts, n, _ =>
+    .cons (.step .alpha_equiv (.cons n.toEo (.cons (eoList (vs.map Node.toEo))
+      (.cons (eoList (ts.map Node.toEo)) .nil))) .nil) .nil
   | .quantInstantiate q ts _, _, _ =>
     StaticProc.scopedCmds q .instantiate (.cons (eoList (ts.map Node.toEo)) .nil)
   | .quantSkolemize q _, _, _ => StaticProc.scopedCmds (Node.notNode q) .skolemize .nil

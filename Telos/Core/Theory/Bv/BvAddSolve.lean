@@ -9,6 +9,15 @@ namespace Telos.BvAddSolve
 
 open Node
 
+/-- A permutation of the operands of a modular sum or product. -/
+def permutationOk (n m : Node) : Bool :=
+  match n, m, n.smtTypeF with
+  | .app (.kind k) cs, .app (.kind l) ds, .BitVec w =>
+    (k == .BITVECTOR_ADD || k == .BITVECTOR_MULT) && k == l && 0 < w &&
+      2 ≤ cs.size && m.smtTypeF == .BitVec w && cs.all (fun c => c.smtTypeF == .BitVec w) &&
+      decide (cs.toList.Perm ds.toList)
+  | _, _, _ => false
+
 def sum (w : Nat) : List Node → Node
   | [] => .const (.bitVector w 0)
   | [a] => a

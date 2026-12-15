@@ -443,4 +443,10 @@ instance (n m a b : Node) : Decidable (ArithRelOk n m a b) :=
       relShapeOk n m a b = true)
     (by simp only [T, ArithRelOk, Node.typeof_eqFormula, Node.smtTypeF_eq])
 
+def PolyEqOk (a b : Node) : Prop :=
+  (a.smtTypeF = .Int ∨ a.smtTypeF = .Real) ∧ (Node.eqNode a b).smtTypeF = .Bool ∧
+    List.Perm (polyOf a) (polyOf b)
+
+instance (a b : Node) : Decidable (PolyEqOk a b) := by unfold PolyEqOk; infer_instance
+
 end Telos.Arith

@@ -616,11 +616,11 @@ the parser, which reads Logos's S-expressions straight into nodes and builds no
 terms. A step is to be justified on nodes, by a procedure proven once, with its
 CPC proof built only when a proof is printed. `scripts/logos-runtime.py`
 counts the declarations of the compiled code that use Logos's term types
-(`Eo.*`). On 2026-12-15, 502 in 87 files translate, read back or work on terms,
+(`Eo.*`). On 2026-12-15, 498 in 86 files translate, read back or work on terms,
 outside the term machinery itself:
 - rewriter and preprocessing steps: 281 declarations in 60 files;
 - typing and term helpers: 93 in 11;
-- solver certificates: 49 in 11;
+- solver certificates: 45 in 10;
 - reading terms back into nodes: 41 in 1;
 - proof printing that the certificates use: 38 in 4.
 
@@ -649,8 +649,13 @@ end uses terms only to check and print proofs, when asked. The order of work:
   substitutes in nested triggers, which CPC omits. If the nodes differ,
   `QuantRewrite.sameModuloPatterns` compares them with those annotations
   removed. The rewriter and the alpha-equivalence check use the same test
-  for a `refl` step. Renaming and reordering in alpha-equivalence still build
-  CPC proofs during solving.
+  for a `refl` step.
+- Alpha-equivalence uses `StaticProc.quantAlpha` to rename declarations and
+  their occurrences together. The substitution checks for capture at every
+  binder. The solver aligns the bodies by congruence and reorders the outer
+  variables with `QuantRewrite.varReorderingOk`. For commutative operators it
+  uses templates, ACI normalization, polynomial equality or a permutation of
+  bit-vector operands. Only proof output builds the CPC commands.
 - Boolean case splits in theory combination, strings and nonlinear arithmetic
   use `StaticProc.split`. The string length split and character-code injectivity
   are also static. Nonlinear factoring uses `EqProof.purify`, which checks the

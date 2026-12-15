@@ -499,9 +499,21 @@ theorem split_provesEq [LogosFacts] {x n m : Node} (h : (StaticProc.split x).Ok 
   · show __eo_prog_split _ = _
     rw [__eo_prog_split.eq_2 _ hs, orNode, or2_toEo, not_toEo]
 
+open Eo Smtm SmtEval Node Template PolyNorm in
+theorem arithPoly_provesEq [LogosFacts] {n m : Node} (h : StaticProc.arithPoly.Ok n m) :
+    ProvesEq (StaticProc.arithPoly.cmds n m) n m := by
+  obtain ⟨ht, he, hp⟩ := h
+  rw [smtTypeF_eq] at ht
+  have heq : __smtx_typeof (__eo_to_smt (eqFormula n m)) = .Bool := by
+    rw [← Template.toEo_eq]
+    exact (smtTypeF_eq _).symm.trans he
+  exact provesEq_one (cmdTranslationOk_of_args ⟨by rw [eoHasSmtTranslation, heq]; simp, trivial⟩)
+    (prog_poly_norm_eq (polyEq_get_norm ht heq hp)) heq
+
 variable [LogosFacts] in
 theorem StaticProc.provesEq : ∀ (p : StaticProc) (n m : Node), p.Ok n m → ProvesEq (p.cmds n m) n m
   | .arithNorm _, n, _, ⟨rfl, h⟩ => arithNorm_provesEq h
+  | .arithPoly, _, _, h => arithPoly_provesEq h
   | .arithRel _ _, _, _, h => arithRel_provesEq h
   | .template _ _ false, _, _, h => TRule.provesEq h
   | .template _ _ true, _, _, h => TRule.provesEq_rev h
@@ -542,6 +554,7 @@ theorem StaticProc.provesEq : ∀ (p : StaticProc) (n m : Node), p.Ok n m → Pr
   | .arraysRow _ _ _ _ _, _, _, h => arraysRow_provesEq h
   | .arraysExt _ _, _, _, h => arraysExt_provesEq h
   | .arraysRow1 _ _ _, _, _, h => arraysRow1_provesEq h
+  | .quantAlpha _ _, _, _, h => QuantLemma.alpha_provesEq h
   | .quantInstantiate _ _ _, _, _, h => QuantLemma.instantiate_provesEq h
   | .quantSkolemize _ _, _, _, h => QuantLemma.skolemize_provesEq h
   | .stringExt _ _ _, _, _, h => stringExt_provesEq h

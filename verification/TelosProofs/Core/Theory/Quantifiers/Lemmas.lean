@@ -37,11 +37,11 @@ private theorem instTypes_sound [LogosFacts] {vs ts : List Node} (h : instTypes 
           DtRewrite.typeOf hty, requires_self (DtRewrite.sortNotStuck T), hi]
 termination_by vs.length
 
-private theorem subst {vs ts : List Node} {body F : Node}
+private theorem substRun {vs ts : List Node} {body F : Node} {rename : Bool}
     (hl : vs.length = ts.length) (hv : ∀ v ∈ vs, isBoundVar v = true)
     (hc : ∀ t ∈ ts, check {} t = true)
-    (hs : substOk vs ts body F = true) :
-    __substitute_simul_rec (.Boolean false) body.toEo (eoList (vs.map Node.toEo))
+    (hrun : QuantSubstitute.runMany (bindings vs ts) body rename = some F) :
+    __substitute_simul_rec (.Boolean rename) body.toEo (eoList (vs.map Node.toEo))
       (eoList (ts.map Node.toEo)) .__eo_List_nil = F.toEo := by
   have hvs : (vs.zip ts).map Prod.fst = vs := List.map_fst_zip hl.le
   have hts : (vs.zip ts).map Prod.snd = ts := List.map_snd_zip hl.ge
@@ -54,14 +54,22 @@ private theorem subst {vs ts : List Node} {body F : Node}
     simpa only [bindings, List.map_map, Function.comp_def] using he
   have hterms : (bindings vs ts).map Prod.snd = ts := by
     simpa only [bindings, List.map_map, Function.comp_def] using hts
-  rw [substOk, Option.any_eq_true] at hs
-  obtain ⟨result, hrun, hmatch⟩ := hs
-  rw [QuantRewrite.sameModuloPatterns_sound hmatch]
   have he := QuantSubstitute.soundMany (by rw [hterms]; exact hc) hrun
   have hterms' := congrArg (List.map Node.toEo) hterms
   simp only [List.map_map, Function.comp_def] at hterms'
   rw [hkeys, hterms'] at he
   exact he
+
+private theorem subst {vs ts : List Node} {body F : Node}
+    (hl : vs.length = ts.length) (hv : ∀ v ∈ vs, isBoundVar v = true)
+    (hc : ∀ t ∈ ts, check {} t = true)
+    (hs : substOk vs ts body F = true) :
+    __substitute_simul_rec (.Boolean false) body.toEo (eoList (vs.map Node.toEo))
+      (eoList (ts.map Node.toEo)) .__eo_List_nil = F.toEo := by
+  rw [substOk, Option.any_eq_true] at hs
+  obtain ⟨result, hrun, hmatch⟩ := hs
+  rw [QuantRewrite.sameModuloPatterns_sound hmatch]
+  exact substRun hl hv hc hrun
 
 private theorem setof_same {xs : List Term} (h : xs.Nodup) : setofL xs = xs := by
   induction xs with
@@ -71,6 +79,97 @@ private theorem setof_same {xs : List Term} (h : xs.Nodup) : setofL xs = xs := b
     rw [setofL, ih hs, List.filter_eq_self.mpr]
     intro t ht
     exact decide_eq_true (fun e => hx (e ▸ ht))
+
+private theorem validVars_sound [LogosFacts] {vs : List Node} (h : validVars vs = true) :
+    (∀ v ∈ vs, isBoundVar v = true) ∧
+    __eo_translatable_list (eoList (vs.map Node.toEo)) = true ∧
+    __eo_and (__is_var_list (eoList (vs.map Node.toEo)))
+      (__eo_eq (__eo_list_setof .__eo_List_cons (eoList (vs.map Node.toEo)))
+        (eoList (vs.map Node.toEo))) = .Boolean true := by
+  simp only [validVars, Bool.and_eq_true_iff, List.all_eq_true, bne_iff_ne] at h
+  obtain ⟨ha, hd⟩ := h
+  have hv := fun v hm => (ha v hm).1
+  have hn := QuantRewrite.nodupBinderTerms hv (QuantRewrite.distinctBinders_sound hd).1
+  have hb : ∀ t ∈ vs.map Node.toEo, t ≠ .Stuck := by
+    intro t hm
+    obtain ⟨v, hmem, rfl⟩ := List.mem_map.mp hm
+    exact boundNeStuck (hv v hmem)
+  refine ⟨hv, ?_⟩
+  rw [eo_translatable_list_eq_true, setofBinders _ hb, setof_same hn, eo_eq_self (eoList_ne _)]
+  clear hb hn hv hd
+  induction vs with
+  | nil => exact ⟨trivial, rfl⟩
+  | cons v vs ih =>
+    obtain ⟨hv, ht⟩ := ha v (by simp)
+    obtain ⟨hs, hi⟩ := ih (fun t hm => ha t (List.mem_cons_of_mem _ hm))
+    refine ⟨⟨?_, hs⟩, ?_⟩
+    · show v.smtType ≠ .None
+      rwa [← smtTypeF_eq]
+    · rw [List.map_cons, eoList, __is_var_list, boundTerm hv]
+      exact hi
+
+private theorem isRenaming {vs ts : List Node} (hv : ∀ v ∈ vs, isBoundVar v = true)
+    (ht : ∀ t ∈ ts, isBoundVar t = true)
+    (hs : vs.map QuantRewrite.boundSort = ts.map QuantRewrite.boundSort) :
+    __is_renaming_rec (eoList (vs.map Node.toEo)) (eoList (ts.map Node.toEo)) = .Boolean true := by
+  induction vs generalizing ts with
+  | nil => cases ts <;> first | rfl | simp at hs
+  | cons v vs ih =>
+    cases ts with
+    | nil => simp at hs
+    | cons t ts =>
+      obtain ⟨he, hs⟩ := List.cons.inj hs
+      have hi := ih (fun x hx => hv x (List.mem_cons_of_mem _ hx))
+        (fun x hx => ht x (List.mem_cons_of_mem _ hx)) hs
+      have vh := hv v (by simp)
+      have th := ht t (by simp)
+      cases v <;> simp only [isBoundVar] at vh <;> try contradiction
+      cases t <;> simp only [isBoundVar] at th <;> try contradiction
+      rename_i x T y U
+      obtain rfl := Option.some.inj he
+      rw [List.map_cons, List.map_cons, eoList, eoList, Node.toEo, Node.toEo, __is_renaming_rec,
+        eo_eq_self (DtRewrite.sortNotStuck T), AciProof.requires_true, hi]
+
+theorem alpha_provesEq [LogosFacts] {vs ts : List Node} {n m : Node}
+    (h : (StaticProc.quantAlpha vs ts).Ok n m) :
+    ProvesEq ((StaticProc.quantAlpha vs ts).cmds n m) n m := by
+  obtain ⟨hr, ht⟩ := h
+  unfold alpha? at hr
+  split at hr
+  next hg =>
+    simp only [Bool.and_eq_true_iff, beq_iff_eq] at hg
+    obtain ⟨⟨⟨hvs, hts⟩, hs⟩, hc⟩ := hg
+    obtain ⟨hv, hvt, hdv⟩ := validVars_sound hvs
+    obtain ⟨hw, hwt, hdw⟩ := validVars_sound hts
+    have hl : vs.length = ts.length := by simpa using congrArg List.length hs
+    have htcheck : ∀ t ∈ ts, check {} t = true := by
+      intro t hm
+      have h := hw t hm
+      cases t <;> simp only [isBoundVar] at h <;> try contradiction
+      rw [check, scan]
+      simp [children, Scope.accepts]
+    have hty : HasBoolType (eqFormula n m) := by
+      rw [← Template.toEo_eq]
+      exact (smtTypeF_eq _).symm.trans ht
+    have heq := hty
+    unfold HasBoolType at heq
+    rw [typeof_eqFormula] at heq
+    obtain ⟨hn, he⟩ := typeof_eq_inv heq
+    have hne : n.toEo ≠ .Stuck := Template.toEo_ne_stuck (by rw [smtTypeF_eq]; exact hn)
+    have hm : m.toEo ≠ .Stuck := Template.toEo_ne_stuck (by rw [smtTypeF_eq]; exact he ▸ hn)
+    refine Template.provesEq_one ?_ ?_ hty
+    · change native_and (__eo_translatable_term n.toEo)
+        (native_and (__eo_translatable_list _) (__eo_translatable_list _)) = true
+      rw [(eo_translatable_term_eq_true _).mpr hn, hvt, hwt]
+      rfl
+    · change __eo_prog_alpha_equiv _ _ _ = _
+      rw [__eo_prog_alpha_equiv.eq_4 _ _ _ hne (eoList_ne _) (eoList_ne _), hdv, hdw,
+        isRenaming hv hw hs, and_true', and_true',
+        AciProof.requires_true, closed_noFree hc (binderTargets hv),
+        requires_self (by simp), closed_noFree hc (binderTargets hw), requires_self (by simp),
+        substRun hl hv htcheck hr, mk_apply (by simp) hm]
+      rfl
+  next => cases hr
 
 private theorem skolemAt_toEo (q : Node) (i : Nat) :
     (skolemAt q i).toEo = .UOp2 ._at_quantifiers_skolemize q.toEo (.Numeral i) := by

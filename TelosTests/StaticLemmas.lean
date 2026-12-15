@@ -207,6 +207,59 @@ private def outer := forallNode #[x] (patterned x)
 #guard !(QuantRewrite.sameModuloPatterns outer (forallNode #[y] (patterned x)))
 #guard !(QuantRewrite.sameModuloPatterns (mkNode .ADD #[x, y, one]) (mkNode .ADD #[x, y]))
 
+-- Alpha-equivalence uses node certificates throughout the chain. Replay the
+-- printed steps too, including congruence below a binder.
+private def alphaSteps : EqProof → Bool
+  | .cert .. => true
+  | .symm p => alphaSteps p
+  | .trans p q => alphaSteps p && alphaSteps q
+  | _ => false
+
+private def alpha (a b : Node) : Bool := Id.run do
+  let lem := eqNode a b
+  let some p@(.eqTrue q) := Quantifiers.LemmaProof.prove
+    { id := "QUANTIFIERS_REDUCE_ALPHA_EQ", lem } | return false
+  let .ok (_, st) := (emitEq #[] #[] q).run {} | return false
+  return alphaSteps q && EqProof.check #[] p == some (lem, mkTrue) &&
+    decide (ProvesEq ((Telos.Proof.toCmds st.steps).foldr .cons .nil) a b)
+
+private def z := mkBoundVar "z" .integer
+private def w := mkBoundVar "w" .integer
+
+#guard alpha outer (forallNode #[z] (patterned z))
+#guard alpha (forallNode #[x, y] (eqNode x one)) (forallNode #[w, z] (eqNode z one))
+#guard alpha (forallNode #[x, y] (eqNode (mkNode .ADD #[x, one]) (mkNode .MULT #[y, two])))
+  (forallNode #[w, z] (eqNode (mkNode .ADD #[one, z]) (mkNode .MULT #[two, w])))
+#guard alpha (forallNode #[x] (eqNode x one)) (forallNode #[x] (eqNode one x))
+#guard
+  let v := mkBoundVar "@canon_0" .integer
+  alpha (forallNode #[v] (eqNode v one)) (forallNode #[y] (eqNode y one))
+#guard
+  let u := mkBoundVar "u" (.bitVector 8)
+  let v := mkBoundVar "v" (.bitVector 8)
+  let c := Node.const (.bitVector 8 7)
+  let l := eqNode (mkNode .BITVECTOR_ADD #[u, c, c]) (mkNode .BITVECTOR_MULT #[u, c])
+  let r := eqNode (mkNode .BITVECTOR_ADD #[c, v, c]) (mkNode .BITVECTOR_MULT #[c, v])
+  alpha (forallNode #[x, u] (andNode l (eqNode x one)))
+    (forallNode #[v, y] (andNode r (eqNode y one)))
+#guard
+  let u := mkBoundVar "u" (.bitVector 8)
+  let c := Node.const (.bitVector 8 7)
+  let f := fun a b => forallNode #[u] (eqNode (mkNode .BITVECTOR_XOR #[a, b]) c)
+  alpha (f u c) (f c u) &&
+    !(BvAddSolve.permutationOk (mkNode .BITVECTOR_ADD #[u, c, c]) (mkNode .BITVECTOR_ADD #[u, u, c]))
+#guard (QuantLemma.alpha? universal [x, y] [z, w]).isSome
+#guard (QuantLemma.alpha? universal [x, x] [z, w]).isNone
+#guard (QuantLemma.alpha? universal [x, y] [z, z]).isNone
+#guard (QuantLemma.alpha? universal [x, y] [z]).isNone
+#guard (QuantLemma.alpha? universal [x] [one]).isNone
+#guard (QuantLemma.alpha? universal [x] [mkBoundVar "z" .string]).isNone
+#guard (QuantLemma.alpha? outer [x] [y]).isNone
+#guard (QuantLemma.alpha? (patterned x) [y] [z]).isNone
+#guard
+  let lem := eqNode (forallNode #[x] (eqNode x one)) (forallNode #[y] (eqNode y two))
+  (Quantifiers.LemmaProof.prove { id := "QUANTIFIERS_REDUCE_ALPHA_EQ", lem }).isNone
+
 -- An opaque regular expression component has its own closed scope.
 #guard
   let u := mkBoundVar "u" .string

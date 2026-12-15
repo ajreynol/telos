@@ -22,11 +22,17 @@ private theorem varTerm_injective {a b : BinderKey} (h : varTerm a = varTerm b) 
 private def keys (σ : Bindings) : List Term := σ.map fun p => varTerm p.1
 private def terms (σ : Bindings) : List Term := σ.map fun p => p.2.toEo
 
-private def substitute (σ : Bindings) (bound : List BinderKey) (f : Term) : Term :=
-  __substitute_simul_rec (.Boolean false) f (eoList (keys σ)) (eoList (terms σ))
+private structure Plan where
+  bs : Bindings
+  rename : Bool
+
+private def Plan.subst (σ : Plan) := Substitution.ofList σ.bs σ.rename
+
+private def substitute (σ : Plan) (bound : List BinderKey) (f : Term) : Term :=
+  __substitute_simul_rec (.Boolean σ.rename) f (eoList (keys σ.bs)) (eoList (terms σ.bs))
     (eoList (bound.map varTerm))
 
-private structure Result (σ : Bindings) (bound : List BinderKey) (a b : Term) : Prop where
+private structure Result (σ : Plan) (bound : List BinderKey) (a b : Term) : Prop where
   source : Shape a
   target : Shape b
   nonstuck : b ≠ .Stuck
@@ -125,17 +131,17 @@ private theorem lookupAddress_sound (σ : Bindings) (v : BinderKey) (offset : In
         change __eo_list_find_rec (eoList (keys σ)) (varTerm v) (.Numeral (offset + 1)) = _
         rw [hi, show offset + 1 + (i : Int) = offset + (↑(i + 1) : Int) by omega]
 
-private theorem varResult (σ : Bindings) (bound : List BinderKey) (v : BinderKey) (n : Node)
-    (hn : n.toEo = varTerm v) (hc : ∀ t ∈ σ.map Prod.snd, ∃ scope, Clean scope t.toEo) :
+private theorem varResult (σ : Plan) (bound : List BinderKey) (v : BinderKey) (n : Node)
+    (hn : n.toEo = varTerm v) (hc : ∀ t ∈ σ.bs.map Prod.snd, ∃ scope, Clean scope t.toEo) :
     Result σ bound (varTerm v)
-      ((if bound.contains v then n else (Substitution.ofList σ).lookup[v]?.getD n).toEo) := by
+      ((if bound.contains v then n else (Substitution.ofList σ.bs).lookup[v]?.getD n).toEo) := by
   have shape : Shape (varTerm v) := ⟨by simp [varTerm], by simp [varTerm], by simp [varTerm], by simp [varTerm]⟩
   have hnv : varTerm v ≠ .Stuck := by simp [varTerm]
   have hstep : substitute σ bound (varTerm v) =
       __eo_ite (.Boolean (!bound.contains v))
-        (__eo_ite (__eo_is_neg (__eo_list_find .__eo_List_cons (eoList (keys σ)) (varTerm v)))
-          (varTerm v) (__assoc_nil_nth .__eo_List_cons (eoList (terms σ))
-            (__eo_list_find .__eo_List_cons (eoList (keys σ)) (varTerm v)))) (varTerm v) := by
+        (__eo_ite (__eo_is_neg (__eo_list_find .__eo_List_cons (eoList (keys σ.bs)) (varTerm v)))
+          (varTerm v) (__assoc_nil_nth .__eo_List_cons (eoList (terms σ.bs))
+            (__eo_list_find .__eo_List_cons (eoList (keys σ.bs)) (varTerm v)))) (varTerm v) := by
     unfold substitute
     have hb : varTerm v ∈ bound.map varTerm ↔ v ∈ bound := by
       exact ⟨fun h => by obtain ⟨w, hw, he⟩ := List.mem_map.mp h; exact varTerm_injective he ▸ hw,
@@ -153,9 +159,9 @@ private theorem varResult (σ : Bindings) (bound : List BinderKey) (v : BinderKe
     exact ⟨shape, shape, hnv, by rw [hstep, hb]; rfl⟩
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte]
-    have ha := lookupAddress_sound σ v 0
+    have ha := lookupAddress_sound σ.bs v 0
     unfold lookupAddress at ha
-    cases he : (Substitution.ofList σ).lookup[v]? with
+    cases he : (Substitution.ofList σ.bs).lookup[v]? with
     | none =>
       rw [he] at ha
       change Result σ bound (varTerm v) n.toEo
@@ -200,8 +206,8 @@ private theorem scopeCapture {rs vs : List Node}
     change __eo_ite (__eo_ite (.Boolean false) _ (__contains_atomic_term_list_free_rec _ _ (eoList []))) _ _ = _
     rw [eo_ite_false, hf, eo_ite_false, ih (fun t ht => hr t (by simp [ht]))]
 
-private theorem Result.binder {σ bound vs a b} (h : Result σ (vs ++ bound) a b) (q : UserOp)
-    (hr : __contains_atomic_term_list_free_rec (eoList (terms σ)) (eoList (vs.map varTerm))
+private theorem Result.binder {σ : Plan} {bound vs a b} (hrn : σ.rename = false) (h : Result σ (vs ++ bound) a b) (q : UserOp)
+    (hr : __contains_atomic_term_list_free_rec (eoList (terms σ.bs)) (eoList (vs.map varTerm))
       Term.__eo_List_nil = .Boolean false) :
     Result σ bound (eoApp2 q (eoList (vs.map varTerm)) a) (eoApp2 q (eoList (vs.map varTerm)) b) := by
   match vs with
@@ -218,18 +224,82 @@ private theorem Result.binder {σ bound vs a b} (h : Result σ (vs ++ bound) a b
     unfold substitute
     rw [eoApp2, List.map_cons, eoList, __substitute_simul_rec.eq_6 _ _ _ _ _ _ _ _ (by simp)
       (eoList_ne _) (eoList_ne _) (eoList_ne _)]
-    change __eo_requires (__contains_atomic_term_list_free_rec (eoList (terms σ)) (eoList ts)
+    change __eo_requires (__contains_atomic_term_list_free_rec (eoList (terms σ.bs)) (eoList ts)
       Term.__eo_List_nil) _ (__eo_ite _ _
         (__eo_mk_apply _ (__substitute_simul_rec _ _ _ _
           (__eo_list_concat .__eo_List_cons (eoList ts) (eoList (bound.map varTerm)))))) = _
-    rw [hr, requires_self (by simp), eo_ite_false, concatBinders]
+    rw [hr, requires_self (by simp), hrn, eo_ite_false, concatBinders]
     have hbs : ts ++ bound.map varTerm = ((v :: vs) ++ bound).map varTerm := by rw [List.map_append]
     rw [hbs]
-    change __eo_mk_apply _ (substitute σ ((v :: vs) ++ bound) a) = _
-    rw [h.computes, mk_apply (by simp) h.nonstuck]
+    have hh := h.computes
+    unfold substitute at hh
+    rw [hrn] at hh
+    rw [hh, mk_apply (by simp) h.nonstuck]
     rfl
 
-private theorem typeResult (σ : Bindings) (bound : List BinderKey) (T : TypeNode) : Result σ bound T.toEo T.toEo := by
+private theorem renameList (σ : Plan) (bound : List BinderKey) (vs : List Node)
+    (hv : ∀ v ∈ vs, isBoundVar v = true)
+    (ht : ∀ t ∈ σ.bs.map Prod.snd, ∃ mode, Clean mode t.toEo) :
+    substitute σ bound (eoList (vs.map Node.toEo)) =
+      eoList ((vs.map (σ.subst.replace bound)).map Node.toEo) := by
+  induction vs with
+  | nil =>
+    exact (atomResult (a := .__eo_List_nil)
+      ⟨by simp, by simp, by simp, by intro bs _; cases bs <;> rfl⟩).computes
+  | cons v vs ih =>
+    have he : v.toEo = varTerm (binderKey v) := boundTerm (hv v (by simp))
+    have hr : Result σ bound v.toEo (σ.subst.replace bound v).toEo := by
+      rw [he]
+      exact varResult σ bound _ v he ht
+    have htail := ih (fun w hw => hv w (by simp [hw]))
+    have hc := hr.computes
+    unfold substitute at hc htail ⊢
+    rw [List.map_cons, eoList, __substitute_simul_rec.eq_7 _ _ _ _ _ _
+      (fun _ _ _ he => hr.source.list _ _ (Term.Apply.inj he).2) (by simp)
+      (eoList_ne _) (eoList_ne _) (eoList_ne _)]
+    rw [__substitute_simul_rec.eq_7 _ _ _ _ _ _ (by simp) (by simp)
+      (eoList_ne _) (eoList_ne _) (eoList_ne _), hc, htail]
+    have hcons : substitute σ bound .__eo_List_cons = .__eo_List_cons := by
+      unfold substitute
+      rw [__substitute_simul_rec.eq_9 _ _ _ _ _ (by simp) (by simp) (by simp)
+        (by simp) (by simp) (eoList_ne _) (eoList_ne _) (eoList_ne _)]
+      rfl
+    unfold substitute at hcons
+    rw [hcons, mk_apply (by simp) hr.nonstuck, mk_apply (by simp) (eoList_ne _)]
+    rfl
+
+private theorem Result.renameBinder {σ : Plan} {bound a b} {vs : Array Node}
+    (h : Result σ bound a b) (hrn : σ.rename = true) (q : UserOp)
+    (hv : ∀ v ∈ vs.toList, isBoundVar v = true)
+    (ht : ∀ t ∈ σ.bs.map Prod.snd, ∃ mode, Clean mode t.toEo)
+    (hr : __contains_atomic_term_list_free_rec (eoList (terms σ.bs)) (eoList (vs.toList.map Node.toEo))
+      Term.__eo_List_nil = .Boolean false) :
+    Result σ bound (eoApp2 q (eoList (vs.toList.map Node.toEo)) a)
+      (eoApp2 q (eoList ((vs.map (σ.subst.replace bound)).toList.map Node.toEo)) b) := by
+  rw [Array.toList_map]
+  have hl := renameList σ bound vs.toList hv ht
+  cases vs with
+  | mk vs =>
+    cases vs with
+    | nil =>
+      have hnil : Result σ bound .__eo_List_nil .__eo_List_nil :=
+        atomResult ⟨by simp, by simp, by simp, by intro bs _; cases bs <;> rfl⟩
+      exact ((opResult q).apply hnil).apply h
+    | cons v vs =>
+      have shape (xs : List Term) (t : Term) (ht : Shape t) : Shape (eoApp2 q (eoList xs) t) :=
+        ⟨by simp [eoApp2], by simp [eoApp2], by simp [eoApp2],
+          fun _ _ _ he => ht.list _ _ (Term.Apply.inj he).2⟩
+      refine ⟨shape _ _ h.source, shape _ _ h.target, by simp [eoApp2], ?_⟩
+      have hb := h.computes
+      unfold substitute at hl hb ⊢
+      simp only [List.map_cons, eoList] at hl hr ⊢
+      rw [eoApp2, __substitute_simul_rec.eq_6 _ _ _ _ _ _ _ _ (by simp)
+        (eoList_ne _) (eoList_ne _) (eoList_ne _), hr, requires_self (by simp), hl, hb,
+        hrn, eo_ite_true, mk_apply (show Term.UOp q ≠ .Stuck by simp) (by simp),
+        mk_apply (by simp) h.nonstuck]
+      rfl
+
+private theorem typeResult (σ : Plan) (bound : List BinderKey) (T : TypeNode) : Result σ bound T.toEo T.toEo := by
   cases T <;> rw [TypeNode.toEo]
   all_goals repeat' first | apply opResult | apply Result.apply | apply typeResult σ bound
   all_goals exact atomResult ⟨by simp, by simp, by simp, by intro bs _; cases bs <;> rfl⟩
@@ -256,11 +326,11 @@ private theorem chainResult {σ bound} {op : UserOp} {n : Term} (hn : Result σ 
   | nil => exact hn
   | cons h _ ih => exact ((opResult op).apply h).apply ih
 
-private def Ready (σ : Bindings) (bound : List BinderKey) : AppShape → Prop
+private def Ready (σ : Plan) (bound : List BinderKey) : AppShape → Prop
   | .spine head _ | .rightAssocNil _ (.const head) => Result σ bound head head
   | _ => True
 
-private theorem kindReady (σ : Bindings) (bound : List BinderKey) (k : Kind) : Ready σ bound k.eoShape := by
+private theorem kindReady (σ : Plan) (bound : List BinderKey) (k : Kind) : Ready σ bound k.eoShape := by
   cases k <;> simp only [Kind.eoShape, Ready]
   all_goals first
     | trivial
@@ -268,12 +338,12 @@ private theorem kindReady (σ : Bindings) (bound : List BinderKey) (k : Kind) : 
     | exact (opResult _).apply (atomResult ⟨by simp, by simp, by simp, by intro bs _; cases bs <;> rfl⟩)
     | exact atomResult ⟨by simp, by simp, by simp, by intro bs _; cases bs <;> rfl⟩
 
-private theorem indexedReady (σ : Bindings) (bound : List BinderKey) (k : Kind) (is : List Int) :
+private theorem indexedReady (σ : Plan) (bound : List BinderKey) (k : Kind) (is : List Int) :
     Ready σ bound (indexedEoShape k is) := by
   unfold indexedEoShape
   split <;> first | trivial | exact op1Result _ _ | exact op2Result _ _ _ (by simp)
 
-private theorem skolemReady (σ : Bindings) (bound : List BinderKey) (id : SkolemId) : Ready σ bound id.eoShape := by
+private theorem skolemReady (σ : Plan) (bound : List BinderKey) (id : SkolemId) : Ready σ bound id.eoShape := by
   cases id <;> simp only [SkolemId.eoShape, Ready] <;> first | trivial | exact opResult _
 
 private theorem shapeResult {σ bound shape} {cs ds : Array Node} (hf : Ready σ bound shape)
@@ -343,19 +413,19 @@ private theorem nodeOpResult {σ bound k f} {cs ds : Array Node} (h : nodeOpOk k
   · unfold nodeOpOk at h
     split at h <;> first | contradiction | simp_all
 
-private theorem checkList {σ : Bindings} {bound : List BinderKey} {n : Node} {ds}
+private theorem checkList {σ : Plan} {bound : List BinderKey} {n : Node} {ds}
     (cs : List {c : Node // sizeOf c < sizeOf n})
-    (hc : cs.mapM (fun c => runIn (Substitution.ofList σ) bound c.1) = some ds)
+    (hc : cs.mapM (fun c => runIn σ.subst bound c.1) = some ds)
     (ih : ∀ (c : {c : Node // sizeOf c < sizeOf n}) d,
-      runIn (Substitution.ofList σ) bound c.1 = some d → Result σ bound c.1.toEo d.toEo) :
+      runIn σ.subst bound c.1 = some d → Result σ bound c.1.toEo d.toEo) :
     List.Forall₂ (Result σ bound) (cs.map (fun c => c.1.toEo)) (ds.map Node.toEo) := by
   induction cs generalizing ds with
   | nil => cases hc; exact .nil
   | cons c cs ihcs =>
-    cases hr : runIn (Substitution.ofList σ) bound c.1 with
+    cases hr : runIn σ.subst bound c.1 with
     | none => simp [List.mapM_cons, hr] at hc
     | some d =>
-      cases ht : cs.mapM (fun c => runIn (Substitution.ofList σ) bound c.1) with
+      cases ht : cs.mapM (fun c => runIn σ.subst bound c.1) with
       | none => simp [List.mapM_cons, hr, ht] at hc
       | some tail =>
         simp [List.mapM_cons, hr, ht] at hc
@@ -380,15 +450,15 @@ private theorem skolemAtom {id : SkolemId} {cs : Array Node}
   · exact hc.uop3Atom
   · rcases hid with rfl | rfl <;> exact (hc.neStuck rfl).elim
 
-private theorem runResult (σ : Bindings) (bound : List BinderKey) (n m : Node)
-    (ht : ∀ t ∈ σ.map Prod.snd, ∃ mode, Clean mode t.toEo)
-    (h : runIn (Substitution.ofList σ) bound n = some m) :
+private theorem runResult (σ : Plan) (bound : List BinderKey) (n m : Node)
+    (ht : ∀ t ∈ σ.bs.map Prod.snd, ∃ mode, Clean mode t.toEo)
+    (h : runIn σ.subst bound n = some m) :
     Result σ bound n.toEo m.toEo := by
-  have go (p : Layout n) (hp : layout (Substitution.ofList σ) bound n = some p) :
+  have go (p : Layout n) (hp : layout σ.subst bound n = some p) :
       ∃ ds, p.rebuild ds = some m ∧
         List.Forall₂ (Result σ (p.binders ++ bound)) (p.children.map fun c => c.1.toEo) (ds.map Node.toEo) := by
     rw [runIn, hp] at h
-    change (p.children.mapM (fun c => runIn (Substitution.ofList σ) (p.binders ++ bound) c.1)).bind p.rebuild =
+    change (p.children.mapM (fun c => runIn σ.subst (p.binders ++ bound) c.1)).bind p.rebuild =
       some m at h
     obtain ⟨ds, hl, hb⟩ := Option.bind_eq_some_iff.mp h
     exact ⟨ds, hb, checkList _ hl (fun c d hc => runResult σ _ c.1 d ht hc)⟩
@@ -412,10 +482,11 @@ private theorem runResult (σ : Bindings) (bound : List BinderKey) (n m : Node)
     rw [runIn, layout] at h
     let n := Node.boundVar name ty
     let v := binderKey n
-    change some (if bound.contains v then n else (Substitution.ofList σ).lookup[v]?.getD n) = some m at h
+    change some (if bound.contains v then n else σ.subst.lookup[v]?.getD n) = some m at h
     have hv : n.toEo = varTerm v := boundTerm rfl
     obtain rfl := Option.some.inj h
-    simpa only [← hv] using varResult σ bound v n hv ht
+    rw [show (Node.boundVar name ty).toEo = varTerm v from hv]
+    exact varResult σ bound v n hv ht
   | skolem id cs =>
     by_cases hid : (id == .QUANTIFIERS_SKOLEMIZE || id == .RE_UNFOLD_POS_COMPONENT) = true
     · rw [runIn, layout, ite_eq_left hid] at h
@@ -456,7 +527,7 @@ private theorem runResult (σ : Bindings) (bound : List BinderKey) (n m : Node)
           let binders := vs.toList.map binderKey
           let vars := Std.HashSet.ofList binders
           have hg : (decide (rest.length ≤ 1) && vs.toList.all isBoundVar &&
-              (Substitution.ofList σ).terms.all (QuantFreeVars.check vars)) = true := by
+              σ.subst.terms.all (QuantFreeVars.check vars)) = true := by
             rw [runIn, layout, ite_eq_left hk, hparts] at h
             dsimp only [bind, Option.bind] at h
             by_contra hn
@@ -467,7 +538,7 @@ private theorem runResult (σ : Bindings) (bound : List BinderKey) (n m : Node)
             dsimp only [bind, Option.bind]
             rw [ite_eq_left hg])
           dsimp only at hb hs
-          have hs' : List.Forall₂ (Result σ (binders ++ bound)) [body.toEo] (ds.map Node.toEo) := by
+          have hs' : List.Forall₂ (Result σ ((if σ.subst.rename then [] else binders) ++ bound)) [body.toEo] (ds.map Node.toEo) := by
             simpa [appChildren, he] using hs
           cases ds with
           | nil => cases hb
@@ -476,7 +547,7 @@ private theorem runResult (σ : Bindings) (bound : List BinderKey) (n m : Node)
             | nil =>
               cases hb
               change (decide (rest.length ≤ 1) && vs.toList.all isBoundVar &&
-                (σ.map Prod.snd).all (QuantFreeVars.check vars)) = true at hg
+                (σ.bs.map Prod.snd).all (QuantFreeVars.check vars)) = true at hg
               simp only [Bool.and_eq_true_iff] at hg
               obtain ⟨⟨hlen, hvs⟩, hcap⟩ := hg
               have hv := List.all_eq_true.mp hvs
@@ -489,10 +560,18 @@ private theorem runResult (σ : Bindings) (bound : List BinderKey) (n m : Node)
               cases hs' with
               | cons hsub _ =>
                 have hcapture := scopeCapture hv (List.all_eq_true.mp hcap)
-                have hterms : eoList ((σ.map Prod.snd).map Node.toEo) = eoList (terms σ) := by
+                have hterms : eoList ((σ.bs.map Prod.snd).map Node.toEo) = eoList (terms σ.bs) := by
                   simp [terms, List.map_map, Function.comp_def]
-                rw [hterms, ← heo] at hcapture
-                simpa only [heo] using hsub.binder _ hcapture
+                rw [hterms] at hcapture
+                cases hr : σ.rename with
+                | false =>
+                  simp only [Plan.subst, Substitution.ofList, hr, Bool.false_eq_true, ↓reduceIte] at hsub ⊢
+                  rw [← heo] at hcapture
+                  simpa only [heo] using hsub.binder hr _ hcapture
+                | true =>
+                  have hr' : σ.subst.rename = true := hr
+                  simp only [hr', ite_true, List.nil_append] at hsub ⊢
+                  exact hsub.renameBinder hr _ hv ht hcapture
             | cons other ds => cases hb
       · obtain ⟨ds, hb, hs⟩ := go _ (by rw [layout, ite_eq_right hk])
         dsimp only at hb
@@ -537,12 +616,12 @@ termination_by sizeOf n
 decreasing_by exact c.2
 
 /-- The node substitution agrees with CPC's simultaneous substitution. -/
-theorem soundMany {σ : Bindings} {n m : Node}
+theorem soundMany {σ : Bindings} {rename : Bool} {n m : Node}
     (ht : ∀ t ∈ σ.map Prod.snd, QuantFreeVars.check {} t = true)
-    (h : runMany σ n = some m) :
-    __substitute_simul_rec (.Boolean false) n.toEo (eoList (σ.map fun p => varTerm p.1))
+    (h : runMany σ n rename = some m) :
+    __substitute_simul_rec (.Boolean rename) n.toEo (eoList (σ.map fun p => varTerm p.1))
       (eoList (σ.map fun p => p.2.toEo)) Term.__eo_List_nil = m.toEo :=
-  (runResult σ [] n m (fun t hm => ⟨_, check_clean _ _ (ht t hm)⟩) h).computes
+  (runResult ⟨σ, rename⟩ [] n m (fun t hm => ⟨_, check_clean _ _ (ht t hm)⟩) h).computes
 
 /-- The result of the native substitution is the result of substituting the
 same single variable in CPC. -/
@@ -551,7 +630,7 @@ theorem sound {x t n m : Node} {vars : Std.HashSet BinderKey}
     (h : run (binderKey x) t n = some m) :
     __substitute_simul_rec (.Boolean false) n.toEo (eoList [x.toEo]) (eoList [t.toEo]) Term.__eo_List_nil =
       m.toEo := by
-  have hr := runResult [(binderKey x, t)] [] n m
+  have hr := runResult ⟨[(binderKey x, t)], false⟩ [] n m
     (fun u hu => by simp at hu; subst u; exact ⟨_, check_clean _ _ ht⟩) h
   rw [boundTerm hx]
   exact hr.computes
@@ -559,7 +638,7 @@ theorem sound {x t n m : Node} {vars : Std.HashSet BinderKey}
 theorem resultNeStuck {x : BinderKey} {t n m : Node} {vars : Std.HashSet BinderKey}
     (ht : QuantFreeVars.check vars t = true)
     (h : run x t n = some m) : m.toEo ≠ .Stuck :=
-  (runResult [(x, t)] [] n m
+  (runResult ⟨[(x, t)], false⟩ [] n m
     (fun u hu => by simp at hu; subst u; exact ⟨_, check_clean _ _ ht⟩) h).nonstuck
 
 end Telos.QuantSubstitute

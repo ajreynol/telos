@@ -21,10 +21,16 @@ abbrev Bindings := List (BinderKey × Node)
 structure Substitution where
   terms : List Node
   lookup : Std.HashMap BinderKey Node
+  /-- In a renaming the binder declarations change along with their uses. -/
+  rename : Bool
 
 /-- CPC uses the first binding of a repeated variable. -/
-def Substitution.ofList (bs : Bindings) : Substitution :=
-  ⟨bs.map Prod.snd, bs.foldr (fun (v, t) m => m.insert v t) {}⟩
+def Substitution.ofList (bs : Bindings) (rename : Bool := false) : Substitution :=
+  ⟨bs.map Prod.snd, bs.foldr (fun (v, t) m => m.insert v t) {}, rename⟩
+
+def Substitution.replace (σ : Substitution) (bound : List BinderKey) (n : Node) : Node :=
+  let key := binderKey n
+  if bound.contains key then n else σ.lookup[key]?.getD n
 
 structure Layout (n : Node) where
   children : List {c : Node // sizeOf c < sizeOf n}
@@ -39,10 +45,7 @@ def binderParts (cs : List Node) : Option (Array Node × Node × List Node) :=
   | _ => none
 
 def layout (σ : Substitution) (bound : List BinderKey) : (n : Node) → Option (Layout n)
-  | n@(.boundVar ..) =>
-    let key := binderKey n
-    let result := if bound.contains key then n else σ.lookup[key]?.getD n
-    some ⟨[], fun _ => some result, []⟩
+  | n@(.boundVar ..) => some ⟨[], fun _ => some (σ.replace bound n), []⟩
   | .var name ty => some (fixed (.var name ty))
   | .const c => if constOk c then some (fixed (.const c)) else none
   | .skolem id cs =>
@@ -57,10 +60,11 @@ def layout (σ : Substitution) (bound : List BinderKey) : (n : Node) → Option 
       let binders := vs.toList.map binderKey
       let vars := Std.HashSet.ofList binders
       if rest.length ≤ 1 && vs.toList.all isBoundVar && σ.terms.all (QuantFreeVars.check vars) then
+        let ws := if σ.rename then vs.map (σ.replace bound) else vs
         some ⟨(appChildren (.kind k) cs).drop 1 |>.take 1,
           fun
-            | [b] => some (.app (.kind k) ⟨.app (.kind .BOUND_VAR_LIST) vs :: b :: rest⟩)
-            | _ => none, binders⟩
+            | [b] => some (.app (.kind k) ⟨.app (.kind .BOUND_VAR_LIST) ws :: b :: rest⟩)
+            | _ => none, if σ.rename then [] else binders⟩
       else none
     else
       some ⟨appChildren (.kind k) cs, fun ds =>
@@ -129,8 +133,8 @@ private def runCached (σ : Substitution) (bound : List BinderKey) (n : Node) : 
 @[csimp] private theorem runIn_csimp : @runIn = @runCached :=
   funext fun σ => funext fun bound => funext fun n => ((runM σ bound n).run' {}).2.symm
 
-def runMany (bs : Bindings) (n : Node) : Option Node :=
-  runIn (Substitution.ofList bs) [] n
+def runMany (bs : Bindings) (n : Node) (rename : Bool := false) : Option Node :=
+  runIn (Substitution.ofList bs rename) [] n
 
 def run (x : BinderKey) (t n : Node) : Option Node :=
   runMany [(x, t)] n

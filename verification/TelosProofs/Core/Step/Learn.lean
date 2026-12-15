@@ -1074,6 +1074,7 @@ theorem SemProc.equiv : ∀ (p : SemProc) (n m : Node), p.Ok n m → n.WellTyped
   | .distinctElim, n, m, h, hn => SemProc.distinctElim_equiv n m h hn
   | .distinctDup i j, n, m, h, hn => SemProc.distinctDup_equiv i j n m h hn
   | .bvAddSolve .., _, _, h, _ => BvAddSolve.equiv h
+  | .bvPermute, _, _, h, _ => BvAddSolve.permutation_equiv h
   | .bvScaleSolve .., _, _, h, _ => BvScaleSolve.equiv h
   | .bvExtractConcat .., _, _, h, hn => ExtractConcat.equiv h hn
   | .bvConcatMerge _, _, _, h, hn => ConcatMerge.equiv h hn

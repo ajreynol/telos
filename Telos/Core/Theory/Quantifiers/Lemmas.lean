@@ -1,6 +1,6 @@
 import Telos.Core.Theory.Quantifiers.Rewrite
 
-/-! Node checks for quantifier lemmas proved under their premises. -/
+/-! Node checks for renaming and scoped quantifier lemmas. -/
 
 namespace Telos.QuantLemma
 
@@ -8,6 +8,18 @@ open Node QuantFreeVars
 
 def bindings (vs ts : List Node) : QuantSubstitute.Bindings :=
   (vs.zip ts).map fun (v, t) => (binderKey v, t)
+
+def validVars (vs : List Node) : Bool :=
+  vs.all (fun v => isBoundVar v && v.smtTypeF != .None) &&
+    QuantRewrite.distinctBinders (vs.map binderKey) {}
+
+/-- Rename distinct variables of matching sorts in a closed formula.
+The substitution checks that the new names avoid all existing binders. -/
+def alpha? (n : Node) (vs ts : List Node) : Option Node :=
+  if validVars vs && validVars ts && vs.map QuantRewrite.boundSort == ts.map QuantRewrite.boundSort &&
+      closed n then
+    QuantSubstitute.runMany (bindings vs ts) n true
+  else none
 
 def instTypes : List Node → List Node → Bool
   | [], [] => true

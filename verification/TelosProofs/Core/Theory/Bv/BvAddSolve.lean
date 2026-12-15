@@ -62,6 +62,66 @@ private theorem evalSum [LogosFacts] (w : Nat) (M : SmtModel) (hM : model_wf M) 
     rw [h]
     exact evalSumChain w M hM _ ht
 
+private theorem evalProdChain [LogosFacts] (w : Nat) (M : SmtModel) (hM : model_wf M) :
+    ∀ ts : List Node, (∀ t ∈ ts, t.smtType = .BitVec w) →
+      __smtx_model_eval M (__eo_to_smt (eoRightAssocNil .bvmul (.Binary w (1 % (2 : Int) ^ w))
+        (ts.map Node.toEo))) = .Binary w ((ts.map (payload M)).prod % (2 : Int) ^ w)
+  | [], _ => by
+    simp only [List.map_nil, List.prod_nil, eoRightAssocNil, __eo_to_smt]
+    rw [__smtx_model_eval.eq_def]
+  | t :: ts, ht => by
+    simp only [List.map_cons, List.prod_cons, eoRightAssocNil]
+    change __smtx_model_eval M (.bvmul t.toSmt
+      (__eo_to_smt (eoRightAssocNil .bvmul (.Binary w (1 % (2 : Int) ^ w)) (ts.map Node.toEo)))) = _
+    rw [__smtx_model_eval.eq_def]
+    simp only
+    rw [(evalPayload M hM (ht t (by simp))).1,
+      evalProdChain w M hM ts (fun u hu => ht u (by simp [hu]))]
+    simp [__smtx_model_eval_bvmul, native_mod_total, native_zmult, native_int_pow2,
+      native_zexp_total, show ¬ (w : Int) < 0 by omega]
+    rw [Int.mul_emod _ (_ % _), Int.emod_emod, ← Int.mul_emod]
+
+private theorem evalNary [LogosFacts] (w : Nat) (M : SmtModel) (hM : model_wf M)
+    {k : Kind} (hk : k = .BITVECTOR_ADD ∨ k = .BITVECTOR_MULT)
+    (ts : List Node) (hl : 2 ≤ ts.length) (ht : ∀ t ∈ ts, t.smtType = .BitVec w) :
+    __smtx_model_eval M (Node.app (.kind k) ts.toArray).toSmt = .Binary w
+      ((if k = .BITVECTOR_ADD then (ts.map (payload M)).sum else (ts.map (payload M)).prod) %
+        (2 : Int) ^ w) := by
+  match ts with
+  | [] | [_] => simp at hl
+  | a :: b :: ts =>
+    rcases hk with rfl | rfl
+    · exact evalSum w M hM _ ht
+    · have ha : __smtx_typeof (__eo_to_smt a.toEo) = .BitVec w := ht a (by simp)
+      unfold Node.toSmt
+      rw [Node.toEo_app]
+      simpa [Op.eoShape, Kind.eoShape, AppShape.toEo, Nil.eval, typedNil, typedNilOfType, ha] using
+        (evalProdChain w M hM _ ht)
+
+theorem permutation_equiv [LogosFacts] {n m : Node} (h : permutationOk n m = true) : n.Equiv m := by
+  unfold permutationOk at h
+  generalize hn : n.smtTypeF = W at h
+  split at h
+  next k cs l ds w =>
+    simp only [Bool.and_eq_true_iff, Bool.or_eq_true, beq_iff_eq, decide_eq_true_eq,
+      Array.all_eq_true_iff_forall_mem] at h
+    obtain ⟨⟨⟨⟨⟨⟨hk, rfl⟩, _⟩, hl⟩, hm⟩, ht⟩, hp⟩ := h
+    rw [smtTypeF_eq] at hn hm
+    refine (Node.equiv_iff _ _).2 ⟨by unfold Node.WellTyped; rw [hn]; simp, hn.trans hm.symm, ?_⟩
+    intro M hM
+    have ty : ∀ t ∈ cs.toList, t.smtType = .BitVec w := by
+      intro t hm
+      rw [← smtTypeF_eq]
+      exact ht t (by simpa using hm)
+    have hlen : 2 ≤ cs.toList.length := by simpa using hl
+    have h1 := evalNary w M hM hk cs.toList hlen ty
+    have h2 := evalNary w M hM hk ds.toList (hp.length_eq ▸ hlen)
+      (fun t hm => ty t (hp.mem_iff.mpr hm))
+    simp only [Array.toArray_toList] at h1 h2
+    rw [h1, h2, (hp.map (payload M)).sum_eq, (hp.map (payload M)).prod_eq]
+    exact LogosFacts.value_rel_refl _
+  next => cases h
+
 private theorem evalSub (M : SmtModel) (x y : Node) (w : Nat) (a b : Int)
     (hx : __smtx_model_eval M x.toSmt = .Binary w a)
     (hy : __smtx_model_eval M y.toSmt = .Binary w b) :
