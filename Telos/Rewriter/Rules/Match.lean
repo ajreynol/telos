@@ -330,12 +330,21 @@ def PremProof.toCmds : PremProof → Option (List CCmd)
 units (`seq-eval-op`), else the prover's, when evaluation does not give `true`. -/
 def proverProof (prove : Option PremiseProver) (σ : Subst) (p : Premise) (a : Node) :
     Option PremProof :=
+  let unit : Option PremProof := do
+    if p.symm || p.other.isSome then none
+    let .const (.integer 1) := p.value | none
+    let .app (.kind .STRING_LENGTH) #[.app (.kind .SEQ_UNIT) #[x]] := a | none
+    let v := ContainsSplitChar.one
+    if h : TRule.seqLenUnit.Ok [x] a v then
+      some (.cert a v (.static (.template .seqLenUnit [x] false) h (.refl _)))
+    else none
   let units : Option (List CCmd) := do
     let l ← unitsLength? a
     if p.symm || p.other.isSome then none
     let .const (.integer k) := p.value | none
     if k != l then none
     return [CCmd.step .seq_eval_op (.cons (eqFormula a (.const (.integer l))) .nil) .nil]
+  if let some pf := unit then some pf else
   if let some cs := units then some (.cmds cs) else
   match prove with
   | none => none
@@ -622,6 +631,15 @@ def premStep (r : RuleSpec) (n : Node) (mt : PMatch) : Option (Rw n) := do
         cast (by simp [ps]) (certs[i]'hi').cb) (.refl m)⟩
   else none
 
+private def matchedPremise (a b : Node) (mt : PMatch) : Option (Certified a b) :=
+  match mt.2.lookup 0 with
+  | some (.cert x y p) =>
+    if hx : x = a then
+      if hy : y = b then some (hx ▸ hy ▸ p) else none
+    else none
+  | some (.cmds _) => none
+  | none => evalTo a b
+
 /-- Apply the containment rule to the list bindings selected by the RARE matcher. -/
 private def containsConcatStep (contra : Bool) (n : Node) (mt : PMatch) : Option (Rw n) := do
   let get (i : Nat) : Option Binding := (mt.1[i]? : Option (Option Binding)).join
@@ -632,14 +650,21 @@ private def containsConcatStep (contra : Bool) (n : Node) (mt : PMatch) : Option
   let c : ContainsConcat := ⟨pre, piece, post, other, contra⟩
   if hn : c.lhs = n then
     if hc : c.check = true then
-      let p ← match mt.2.lookup 0 with
-        | some (.cert a b p) =>
-          if ha : a = c.premise then
-            if hb : b = c.rhs then some (ha ▸ hb ▸ p) else none
-          else none
-        | some (.cmds _) => none
-        | none => evalTo c.premise c.rhs
+      let p ← matchedPremise c.premise c.rhs mt
       return ⟨c.rhs, hn ▸ .containsConcat c hc p (.refl _)⟩
+  none
+
+private def containsSplitCharStep (n : Node) (mt : PMatch) : Option (Rw n) := do
+  let get (i : Nat) : Option Binding := (mt.1[i]? : Option (Option Binding)).join
+  let some (.node a) := get 0 | none
+  let some (.node b) := get 1 | none
+  let some (.list .STRING_CONCAT cs _) := get 2 | none
+  let some (.node w) := get 3 | none
+  let c : ContainsSplitChar := ⟨a, b, cs, w⟩
+  if hn : c.lhs = n then
+    if hc : c.check = true then
+      let p ← matchedPremise c.premise ContainsSplitChar.one mt
+      return ⟨c.rhs, hn ▸ .containsSplitChar c hc p (.refl _)⟩
   none
 
 /-- The rule's right-hand side under the assignment `σ`, as Logos's program writes
@@ -656,6 +681,7 @@ def applyRaw (r : RuleSpec) (n : Node) (prove : Option PremiseProver := none) : 
       | .str_len_concat_rec => lenConcatStatic n
       | .str_contains_concat_find => containsConcatStep false n mt
       | .str_contains_concat_find_contra => containsConcatStep true n mt
+      | .str_contains_split_char => containsSplitCharStep n mt
       | _ => (r.staticStep n σ).orElse fun _ => r.premStep n mt
     checked.orElse fun _ => r.cmds mt >>= fun (cs, types) =>
       if r.lhs.hasBvLit then

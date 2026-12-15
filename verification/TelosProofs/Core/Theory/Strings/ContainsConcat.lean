@@ -52,13 +52,13 @@ private theorem append_tail (E : SmtType) (xs ys : List Node) :
     requires_true, concat_rec h, List.map_append]
   rfl
 
-private theorem contains_toEo (x y : Node) :
+theorem contains_toEo (x y : Node) :
     (StrOverlap.contains x y).toEo = eoApp2 .str_contains x.toEo y.toEo := toEo_spine2 rfl _ _
 
 private theorem bool_toEo (b : Bool) : (Node.const (.boolean b)).toEo = .Boolean b := by
   rw [Node.toEo]; rfl
 
-private theorem contains_type {x y : Node} {E : SmtType}
+theorem contains_type {x y : Node} {E : SmtType}
     (hx : x.smtType = .Seq E) (hy : y.smtType = .Seq E) : (StrOverlap.contains x y).smtType = .Bool := by
   show termTy _ = _
   rw [contains_toEo, eoApp2, termTy_str_contains, termTy_toEo, termTy_toEo, hx, hy]

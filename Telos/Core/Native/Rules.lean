@@ -518,6 +518,23 @@ def step (s : CState) (look : Int → Term) (hl : ∀ i, look i = __eo_state_pro
       show _ = __eo_prog_str_len_concat_rec a b cs
       unfold __eo_prog_str_len_concat_rec app2 eqLeft
       rfl⟩
+  | .str_contains_split_char, .cons a (.cons b (.cons cs (.cons w .nil))), .cons i .nil =>
+    ⟨(match a, b, cs, w, Proof.pf (look i) with
+      | .Stuck, _, _, _, _ | _, .Stuck, _, _, _ | _, _, .Stuck, _, _ | _, _, _, .Stuck, _ => .Stuck
+      | a, b, cs, w, .pf (app2 .eq (.Apply (.UOp .str_len) w') (.Numeral 1)) =>
+        let rest := app2 .str_concat b cs
+        let whole := app2 .str_contains (app2 .str_concat a rest) w
+        let first := app2 .str_contains a w
+        let rest' := __eo_list_singleton_elim (.UOp .str_concat) rest
+        let second := __eo_mk_apply (__eo_mk_apply (.UOp .str_contains) rest') w
+        __eo_requires (__eo_eq w w') (.Boolean true)
+          (__eo_mk_apply (eqLeft whole) (__eo_mk_apply (.Apply (.UOp .or) first)
+            (__eo_mk_apply (__eo_mk_apply (.UOp .or) second) (.Boolean false))))
+      | _, _, _, _, _ => .Stuck), by
+      show _ = __eo_prog_str_contains_split_char a b cs w (.pf _)
+      rw [hl]
+      unfold __eo_prog_str_contains_split_char app2 eqLeft
+      rfl⟩
   | .arrays_read_over_write_1, .cons t .nil, .nil => ⟨readWrite₁ t, readWrite₁_eq t⟩
   | .arrays_read_over_write, .cons t .nil, .cons i .nil =>
     ⟨readWrite t (look i), by rw [readWrite_eq, hl]; rfl⟩

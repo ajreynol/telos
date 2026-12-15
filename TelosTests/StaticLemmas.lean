@@ -156,6 +156,23 @@ private def concatContainment {n : Node} (r : Option (Rw n)) (v : Node) : Bool :
       native && r.1 == LenConcat.rhs a b cs &&
         (Telos.Proof.cmdsOf r).any (fun cmds => decide (ProvesEq (cmds.foldr .cons .nil) n r.1))
 
+private def isContainsSplit {n m : Node} : Certified n m → Bool
+  | .containsSplitChar .. => true
+  | _ => false
+
+private def checkedSplit (c : ContainsSplitChar) : Bool :=
+  (rewriteBy "str-contains-split-char" c.lhs).any fun r =>
+    isContainsSplit r.2 && r.1 == c.rhs &&
+      (Telos.Proof.cmdsOf r).any (fun cmds => decide (ProvesEq (cmds.foldr .cons .nil) c.lhs r.1))
+
+-- The length premise can be proved by evaluation or by the sequence-unit template.
+#guard checkedSplit ⟨s, t, [s], .const (.string [97])⟩
+#guard
+  let a : Node := .var "a" (.sequence .integer)
+  let b : Node := .var "b" (.sequence .integer)
+  let w := mkNode .SEQ_UNIT #[.var "i" .integer]
+  checkedSplit ⟨a, b, [], w⟩
+
 -- Nonlinear factoring must prove the definition of the actual skolem.
 private def sum := mkNode .ADD #[.var "x" .integer, .var "y" .integer]
 private def factorDef (k : Node) :=

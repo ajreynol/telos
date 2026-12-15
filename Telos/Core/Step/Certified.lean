@@ -10,6 +10,7 @@ import Telos.Core.Step.Static
 import Telos.Core.Step.Semantic
 import Telos.Core.Step.Tri
 import Telos.Core.Theory.Strings.ContainsConcat
+import Telos.Core.Theory.Strings.ContainsSplitChar
 
 /-!
 # Certified rewrite steps
@@ -89,6 +90,10 @@ inductive Certified : Node → Node → Type
   /-- A containment rewrite from the certified result for one component of a concatenation. -/
   | containsConcat {m : Node} (c : ContainsConcat) :
       c.check = true → Certified c.premise c.rhs → Certified c.rhs m → Certified c.lhs m
+  /-- Split containment using the certified length of the needle. -/
+  | containsSplitChar {m : Node} (c : ContainsSplitChar) :
+      c.check = true → Certified c.premise ContainsSplitChar.one →
+      Certified c.rhs m → Certified c.lhs m
   /-- A step by a rule from premises (`TRule.PremOk`): for each `(a, b, c)` of
   `ps`, the premise `(= a b)`, proven by certified rewrites of `a` and of `b` to
   `c`. Logos's soundness of the rule's step from valid premises makes it an
@@ -126,6 +131,7 @@ def Certified.trans {a b c : Node} : Certified a b → Certified b c → Certifi
   | .tri P h rws r, h₂ => .tri P h rws (r.trans h₂)
   | .prem r args ps h ca cb rest, h₂ => .prem r args ps h ca cb (rest.trans h₂)
   | .containsConcat c h p rest, h₂ => .containsConcat c h p (rest.trans h₂)
+  | .containsSplitChar c h p rest, h₂ => .containsSplitChar c h p (rest.trans h₂)
   | .andElim j hj c rest, h₂ => .andElim j hj c (rest.trans h₂)
   | .ofEq c rest, h₂ => .ofEq c (rest.trans h₂)
 
