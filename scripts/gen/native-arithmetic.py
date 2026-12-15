@@ -82,6 +82,7 @@ STRING_AND_CLAUSE_RULES = {
     "__eo_prog_re_unfold_neg_concat_fixed",
     "__eo_prog_re_unfold_neg",
     "__eo_prog_string_ext",
+    "__str_reduction_pred",
     "__eo_prog_string_eager_reduction",
     "__eo_prog_str_in_re_eval",
     "__eo_prog_re_loop_elim",

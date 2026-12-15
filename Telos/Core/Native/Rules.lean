@@ -173,13 +173,15 @@ private theorem transTail_eq (left right ps : Term) :
   fun_induction transTail left right ps <;> rw [__mk_trans.eq_def] <;> split <;>
     simp_all [whenEqual_requires, eqLeft]
 
-private def trans : Term → Term
-  | .Apply (.Apply (.UOp .and) (.Apply (.Apply (.UOp .eq) a) b)) tail => transTail a b tail
+private def trans (ps : Term) : Term :=
+  match Proof.pf ps with
+  | .pf (.Apply (.Apply (.UOp .and) (.Apply (.Apply (.UOp .eq) a) b)) tail) => transTail a b tail
   | _ => .Stuck
 
 private theorem trans_eq (ps : Term) : trans ps = __eo_prog_trans (.pf ps) := by
+  have tailEq : transTail = __mk_trans := funext fun l => funext fun r => funext (transTail_eq l r)
   unfold trans __eo_prog_trans
-  split <;> simp_all [transTail_eq]
+  rw [tailEq] <;> rfl
 
 private def congRhs : Term → Term → Term
   | .Stuck, _ | _, .Stuck => .Stuck
@@ -596,6 +598,19 @@ def step (s : CState) (look : Int → Term) (hl : ∀ i, look i = __eo_state_pro
   | .string_eager_reduction, .cons a1 .nil, .nil =>
     ⟨NativeStrings.__eo_prog_string_eager_reduction a1, by
       rw [NativeStrings.__eo_prog_string_eager_reduction_same]; rfl⟩
+  | .string_reduction, .cons t .nil, .nil =>
+    ⟨(match t with
+      | .Stuck => .Stuck
+      | t =>
+        let link := app2 .eq t (.Apply (.UOp ._at_purify) t)
+        let predicate := NativeStrings.__str_reduction_pred t
+        NativeStrings.__eo_requires (NativeStrings.__is_closed_rec t .__eo_List_nil) (.Boolean true)
+          (__eo_mk_apply (__eo_mk_apply (.UOp .and) predicate) (app2 .and link (.Boolean true)))), by
+      show _ = __eo_prog_string_reduction t
+      have closedEq : NativeStrings.__is_closed_rec = __is_closed_rec :=
+        funext fun t => funext (NativeStrings.__is_closed_rec_same t)
+      unfold __eo_prog_string_reduction app2
+      rw [closedEq, NativeStrings.strReductionPred_eq] <;> rfl⟩
   | .str_in_re_eval, .cons a1 .nil, .nil =>
     ⟨NativeStrings.__eo_prog_str_in_re_eval a1, by
       rw [NativeStrings.__eo_prog_str_in_re_eval_same]; rfl⟩
@@ -614,6 +629,24 @@ def step (s : CState) (look : Int → Term) (hl : ∀ i, look i = __eo_state_pro
   | .str_indexof_contains_concat_pre, .cons a (.cons b (.cons c (.cons d .nil))), .nil =>
     ⟨NativeStrings.__eo_prog_str_indexof_contains_concat_pre a b c d,
       NativeStrings.indexofContainsConcatPre_eq a b c d⟩
+  | .str_replace_find_pre, .cons needle (.cons replacement (.cons pre (.cons suffix .nil))), .nil =>
+    ⟨(match needle, replacement, pre, suffix with
+      | .Stuck, _, _, _ | _, .Stuck, _, _ | _, _, .Stuck, _ | _, _, _, .Stuck => .Stuck
+      | needle, replacement, pre, suffix =>
+        let concat := .UOp .str_concat
+        let needleCons := .Apply concat needle
+        let whole := __eo_list_concat concat pre (.Apply needleCons suffix)
+        let replace sought := __eo_mk_apply
+          (__eo_mk_apply (__eo_mk_apply (.UOp .str_replace) sought) needle) replacement
+        let nil := __eo_nil concat (__eo_typeof pre)
+        let throughNeedle := __eo_list_singleton_elim concat
+          (__eo_list_concat concat pre (__eo_mk_apply needleCons nil))
+        let rhs := __eo_list_singleton_elim concat
+          (__eo_mk_apply (__eo_mk_apply concat (replace throughNeedle)) suffix)
+        __eo_mk_apply (__eo_mk_apply (.UOp .eq) (replace whole)) rhs), by
+      show _ = __eo_prog_str_replace_find_pre needle replacement pre suffix
+      unfold __eo_prog_str_replace_find_pre
+      rfl⟩
   | .str_substr_len_include, .cons a (.cons b (.cons c (.cons d .nil))), .cons i .nil =>
     ⟨NativeStrings.__eo_prog_str_substr_len_include a b c d (.pf (look i)), by
       rw [NativeStrings.substrLenInclude_eq, hl]; rfl⟩

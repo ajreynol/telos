@@ -263,6 +263,13 @@ theorem __eo_prog_string_eager_reduction_same (a0 : Term) :
   (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
   first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
 
+theorem strReductionPred_eq : __str_reduction_pred = Eo.__str_reduction_pred := by
+  have typeEq : __eo_typeof = Eo.__eo_typeof := funext typeof_eq
+  have nilEq : __eo_nil = Eo.__eo_nil := funext fun op => funext (__eo_nil_same op)
+  have lenEq : __str_value_len = Eo.__str_value_len := funext __str_value_len_same
+  unfold __str_reduction_pred Eo.__str_reduction_pred
+  rw [typeEq, nilEq, lenEq] <;> rfl
+
 @[scoped simp] theorem __str_mk_ext_deq_same (a0 : Term) (a1 : Term) (a2 : Term) (a3 : Term) :
     __str_mk_ext_deq a0 a1 a2 a3 = Eo.__str_mk_ext_deq a0 a1 a2 a3 := by
   rw [__str_mk_ext_deq.eq_def, Eo.__str_mk_ext_deq.eq_def]
