@@ -320,6 +320,26 @@ def step (s : CState) (look : Int → Term) (hl : ∀ i, look i = __eo_state_pro
   match r, args, ps with
   | .refl, .cons t .nil, .nil => ⟨refl t, refl_eq t⟩
   | .symm, .nil, .cons i .nil => ⟨symm (look i), by rw [symm_eq, hl]; rfl⟩
+  | .true_intro, .nil, .cons i .nil =>
+    ⟨app2 .eq (look i) (.Boolean true), by rw [hl]; rfl⟩
+  | .true_elim, .nil, .cons i .nil =>
+    ⟨(match look i with | app2 .eq f (.Boolean true) => f | _ => .Stuck), by
+      show _ = __eo_prog_true_elim (.pf _)
+      rw [← hl i]
+      unfold __eo_prog_true_elim
+      split <;> split <;> simp_all⟩
+  | .false_intro, .nil, .cons i .nil =>
+    ⟨(match look i with | .Apply (.UOp .not) f => app2 .eq f (.Boolean false) | _ => .Stuck), by
+      show _ = __eo_prog_false_intro (.pf _)
+      rw [← hl i]
+      unfold __eo_prog_false_intro
+      split <;> split <;> simp_all [app2]⟩
+  | .false_elim, .nil, .cons i .nil =>
+    ⟨(match look i with | app2 .eq f (.Boolean false) => .Apply (.UOp .not) f | _ => .Stuck), by
+      show _ = __eo_prog_false_elim (.pf _)
+      rw [← hl i]
+      unfold __eo_prog_false_elim
+      split <;> split <;> simp_all⟩
   | .trans, .nil, ps => ⟨trans (conjunction (facts look ps)), by rw [trans_eq, facts_eq hl]; rfl⟩
   | .cong, .cons t .nil, ps => ⟨cong t (facts look ps), by rw [cong_eq, facts_eq hl]; rfl⟩
   | .nary_cong, .cons t .nil, ps => ⟨nary t (conjunction (facts look ps)), by rw [nary_eq, facts_eq hl]; rfl⟩
