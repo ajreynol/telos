@@ -2,6 +2,7 @@ import Telos.Solver.Theory.Strings.LemmaProof
 import Telos.Solver.Theory.Arith.Nl.LemmaProof
 import Telos.Solver.Theory.Datatypes.LemmaProof
 import Telos.Solver.Theory.Quantifiers.LemmaProof
+import Telos.Rewriter.Rules.Rules
 
 /-! Solver lemmas must use the static step. Replay its commands separately
 to check the CPC that a printed proof will use. -/
@@ -121,6 +122,27 @@ private def universal := QuantifiersRewriter.mkQuant .FORALL #[x, y] (quantBody 
     (QuantifiersRewriter.mkQuant .EXISTS #[x] (eqNode x y))).isNone
 #guard
   QuantSubstitute.runMany (QuantLemma.bindings [x, x] [one, two]) x == some one
+
+private def concatContainment {n : Node} (r : Option (Rw n)) (v : Node) : Bool :=
+  match r with
+  | some r =>
+    let native := match r.2 with | .containsConcat .. => true | _ => false
+    native && r.1 == v &&
+      (Telos.Proof.cmdsOf r).any (fun cs => decide (ProvesEq (cs.foldr .cons .nil) n r.1))
+  | none => false
+
+-- The premise can come from the rewriter, including for a sequence with a typed nil.
+#guard
+  let a : Node := .var "a" (.sequence .integer)
+  let b : Node := .var "b" (.sequence .integer)
+  let n := StrOverlap.contains (mkNode .STRING_CONCAT #[a, b]) b
+  let prove : PremiseProver := fun p _ => rewriteBy "str-contains-refl" p
+  concatContainment (rewriteByWith prove "str-contains-concat-find" n) mkTrue
+#guard
+  let a : Node := .const (.string [97])
+  let b : Node := .const (.string [98])
+  let n := StrOverlap.contains a (mkNode .STRING_CONCAT #[a, b])
+  concatContainment (rewriteBy "str-contains-concat-find-contra" n) mkFalse
 
 -- Nonlinear factoring must prove the definition of the actual skolem.
 private def sum := mkNode .ADD #[.var "x" .integer, .var "y" .integer]

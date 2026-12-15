@@ -46,7 +46,8 @@ private theorem replacementEo (t : Node) : (replacement t).toEo =
   have h := LenConcat.toEo_concat (a := empty) (b := t) (cs := [empty]) hEmpty
   change (replacement t).toEo = _
   rw [show (replacement t).toEo = _ from h]
-  simp only [LenConcat.tail, List.map_cons, List.map_nil, show empty.toEo = emp from wordEo [], eoRightAssocNil]
+  simp only [LenConcat.tail, typedNilOfType, List.map_cons, List.map_nil,
+    show empty.toEo = emp from wordEo [], eoRightAssocNil]
 
 theorem oobEq (w : List Nat) (i : Int) :
     __eo_or (__eo_gt (.Numeral i) (__eo_len (.String w))) (__eo_is_neg (.Numeral i)) =

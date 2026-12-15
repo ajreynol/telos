@@ -612,6 +612,26 @@ def premStep (r : RuleSpec) (n : Node) (mt : PMatch) : Option (Rw n) := do
         cast (by simp [ps]) (certs[i]'hi').cb) (.refl m)⟩
   else none
 
+/-- Apply the containment rule to the list bindings selected by the RARE matcher. -/
+private def containsConcatStep (contra : Bool) (n : Node) (mt : PMatch) : Option (Rw n) := do
+  let get (i : Nat) : Option Binding := (mt.1[i]? : Option (Option Binding)).join
+  let some (.list .STRING_CONCAT pre _) := get 0 | none
+  let some (.node piece) := get 1 | none
+  let some (.node other) := get 2 | none
+  let some (.list .STRING_CONCAT post _) := get 3 | none
+  let c : ContainsConcat := ⟨pre, piece, post, other, contra⟩
+  if hn : c.lhs = n then
+    if hc : c.check = true then
+      let p ← match mt.2.lookup 0 with
+        | some (.cert a b p) =>
+          if ha : a = c.premise then
+            if hb : b = c.rhs then some (ha ▸ hb ▸ p) else none
+          else none
+        | some (.cmds _) => none
+        | none => evalTo c.premise c.rhs
+      return ⟨c.rhs, hn ▸ .containsConcat c hc p (.refl _)⟩
+  none
+
 /-- The rule's right-hand side under the assignment `σ`, as Logos's program writes
 it (`(@bv v w)` as `((_ int_to_bv w) v)`). -/
 def rhsNode (r : RuleSpec) (σ : Subst) : Option Node := do
@@ -622,7 +642,11 @@ def rhsNode (r : RuleSpec) (σ : Subst) : Option Node := do
 def applyRaw (r : RuleSpec) (n : Node) (prove : Option PremiseProver := none) : Option (Rw n) :=
   r.firstMatch n prove fun mt =>
     let σ := mt.1
-    (r.staticStep n σ).orElse fun _ => (r.premStep n mt).orElse fun _ => r.cmds mt >>= fun (cs, types) =>
+    let checked := match r.rule with
+      | .str_contains_concat_find => containsConcatStep false n mt
+      | .str_contains_concat_find_contra => containsConcatStep true n mt
+      | _ => (r.staticStep n σ).orElse fun _ => r.premStep n mt
+    checked.orElse fun _ => r.cmds mt >>= fun (cs, types) =>
       if r.lhs.hasBvLit then
         -- The rule's left-hand side has `(@bv v w)`, which is `((_ int_to_bv w) v)`:
         -- write the matched literals that way first.

@@ -254,6 +254,14 @@ private partial def emitChainSteps (X : Ext) : {n m : Node} → Certified n m �
       facts := facts.push f
     let p ← push ⟨r.rule, insertAt (r.tyArgs.map fun (i, t) => (i, .term t)) (args.map .node), facts.toList, .step⟩
     return #[p] ++ (← emitChainWith X rest)
+  | _, _, .containsConcat c _ p rest => do
+    let fact ← closeChain c.premise (← emitChainWith X p)
+    let ty := c.piece.smtTypeF
+    let args := [.term (LenConcat.tail c.before ty), .node c.piece, .node c.other,
+      .term (LenConcat.tail c.after ty)]
+    let rule := if c.contra then CRule.str_contains_concat_find_contra else .str_contains_concat_find
+    let f ← push ⟨rule, args, [fact], .step⟩
+    return #[f] ++ (← emitChainWith X rest)
   | _, _, @Certified.andElim cs _ j _ c rest => do
     -- `(= true (and cs))`, then `(= (and cs) true)`, `(and cs)`, its conjunct
     -- `cs[j]`, `(= cs[j] true)` and `(= true cs[j])`

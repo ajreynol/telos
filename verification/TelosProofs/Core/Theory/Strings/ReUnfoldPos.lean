@@ -250,7 +250,7 @@ private theorem starPos {s a c : Node} (hs : s.toEo ≠ .Stuck) (ha : a.toEo ≠
     LenConcat.tail_ne, hn, not_false_eq_true] at hx
   simp only [reChain_cons, hd, starEo, show reChain [] = epsilon from rfl, epsilon] at he
   rw [starEo, __mk_re_unfold_pos.eq_2 _ _ hs, he, or3_toEo, eq_toEo, emptyEo, membershipEo, ← hx]
-  simp only [pair, LenConcat.tail, List.map_cons, List.map_nil, eoRightAssocNil, eoApp2]
+  simp only [pair, LenConcat.tail, typedNilOfType, List.map_cons, List.map_nil, eoRightAssocNil, eoApp2]
   rw [__mk_re_unfold_pos_star.eq_3 _ _ _ _ _ _ hs ha]
 
 theorem pos_provesEq [LogosFacts] {s r c n m : Node}

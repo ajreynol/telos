@@ -263,6 +263,7 @@ partial def certNodesBody {n m : Node} (s : CertNodesS) (c : Certified n m) : Ce
   | @Certified.step _ k _ _ _ r => go ((s.push k).cvx k) r
   | @Certified.static _ k _ _ _ r => go ((s.push k).cvx k) r
   | @Certified.prem _ k _ _ _ _ _ _ _ r => go ((s.push k).cvx k) r
+  | .containsConcat c _ _ r => go ((s.push c.rhs).cvx c.rhs) r
   | @Certified.semantic _ k _ _ _ r => go (s.push k) r
   | @Certified.tri _ k _ _ _ _ r => go (s.push k) r
   | @Certified.congrArg op cs _ i c' _ _ _ hc r =>

@@ -260,7 +260,7 @@ private theorem replaceResultSound (w : List Nat) (r : Term) (t : Node) (hit : O
     let u : Node := .const (.string (w.drop stop))
     change _ = (Node.app (.kind .STRING_CONCAT) #[l, t, u]).toEo
     rw [LenConcat.toEo_concat (a := l) (b := t) (cs := [u]) (takeTy w start hw)]
-    simp [LenConcat.tail, l, u, wordEo, eoRightAssocNil, eoApp2]
+    simp [LenConcat.tail, typedNilOfType, l, u, wordEo, eoRightAssocNil, eoApp2]
 
 private theorem replaceTypes {w : List Nat} {r t : Term}
     (h : termTy (.Apply (.Apply (.Apply (.UOp .str_replace_re) (.String w)) r) t) ≠ .None) :

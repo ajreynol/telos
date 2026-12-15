@@ -5,6 +5,7 @@ import TelosProofs.Core.ChildTyping
 import TelosProofs.Core.Step.Tri
 import TelosProofs.Core.Step.Learn
 import TelosProofs.Core.PremStep
+import TelosProofs.Core.Theory.Strings.ContainsConcat
 
 /-!
 # Certified steps are equivalences
@@ -137,6 +138,9 @@ theorem Certified.equiv {n m : Node} (h : Certified n m) (hn : n.WellTyped) : n.
       simp only [List.getElem_map] at hwt ⊢
       exact (iha i hi' hwt.1).trans (ihb i hi' hwt.2).symm
     have h₁ := TRule.premOk_equiv h hps
+    exact h₁.trans (ih h₁.wellTyped_right)
+  | containsConcat c hc _ _ ihp ih =>
+    have h₁ := c.equiv hc (ihp (c.premise_wellTyped hc))
     exact h₁.trans (ih h₁.wellTyped_right)
   | @andElim cs m j hj _ _ ihc ih =>
     have h₁ := true_conjunct_equiv j hj (ihc hn)

@@ -29,7 +29,7 @@ theorem requires_refl {x : Term} (hx : x ≠ .Stuck) (a : Term) : __eo_requires 
   simp [__eo_requires, native_ite, native_teq, native_not, hx]
 
 theorem tail_ne (cs : List Node) : tail cs ≠ .Stuck := by
-  cases cs <;> simp [tail, eoRightAssocNil, eoApp2]
+  cases cs <;> simp [tail, typedNilOfType, eoRightAssocNil, eoApp2]
 
 theorem get_nil (cs : List Node) : __eo_get_nil_rec (.UOp .str_concat) (tail cs) = .String [] := by
   induction cs with

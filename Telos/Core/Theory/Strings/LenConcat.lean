@@ -40,8 +40,9 @@ def Ok (a b : Node) (cs : List Node) (n m : Node) : Prop :=
 instance (a b : Node) (cs : List Node) : Decidable (StringsOk a b cs) := by
   unfold StringsOk; infer_instance
 
-/-- The list variable's term. -/
-def tail (cs : List Node) : Term := eoRightAssocNil UserOp.str_concat (Term.String []) (cs.map Node.toEo)
+/-- The list variable's term, including the empty sequence of its type. -/
+def tail (cs : List Node) (T : SmtType := .Seq .Char) : Term :=
+  eoRightAssocNil UserOp.str_concat (typedNilOfType .str_concat T) (cs.map Node.toEo)
 
 /-- `[str_len_concat_rec a b (str.++ cs… "")]`. -/
 def cmds (a b : Node) (cs : List Node) : CCmdList :=
