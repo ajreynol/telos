@@ -7,6 +7,7 @@ import TelosProofs.Core.Step.Learn
 import TelosProofs.Core.PremStep
 import TelosProofs.Core.Theory.Strings.ContainsConcat
 import TelosProofs.Core.Theory.Strings.ContainsSplitChar
+import TelosProofs.Core.Theory.Strings.SubstrConcatTail
 
 /-!
 # Certified steps are equivalences
@@ -144,6 +145,9 @@ theorem Certified.equiv {n m : Node} (h : Certified n m) (hn : n.WellTyped) : n.
     have h₁ := c.equiv hc (ihp (c.premise_wellTyped hc))
     exact h₁.trans (ih h₁.wellTyped_right)
   | containsSplitChar c hc _ _ ihp ih =>
+    have h₁ := c.equiv hc (ihp (c.premise_wellTyped hc))
+    exact h₁.trans (ih h₁.wellTyped_right)
+  | substrConcatTail c hc _ _ ihp ih =>
     have h₁ := c.equiv hc (ihp (c.premise_wellTyped hc))
     exact h₁.trans (ih h₁.wellTyped_right)
   | @andElim cs m j hj _ _ ihc ih =>

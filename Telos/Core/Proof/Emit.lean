@@ -268,6 +268,12 @@ private partial def emitChainSteps (X : Ext) : {n m : Node} → Certified n m �
     let f ← push ⟨.str_contains_split_char, [.node c.first, .node c.second, .term tail, .node c.needle],
       [fact], .step⟩
     return #[f] ++ (← emitChainWith X rest)
+  | _, _, .substrConcatTail c _ p rest => do
+    let fact ← closeChain c.premise (← emitChainWith X p)
+    let tail := LenConcat.tail c.rest c.second.smtTypeF
+    let f ← push ⟨.str_substr_concat2, [.node c.first, .node c.second, .term tail, .node c.start, .node c.count],
+      [fact], .step⟩
+    return #[f] ++ (← emitChainWith X rest)
   | _, _, @Certified.andElim cs _ j _ c rest => do
     -- `(= true (and cs))`, then `(= (and cs) true)`, `(and cs)`, its conjunct
     -- `cs[j]`, `(= cs[j] true)` and `(= true cs[j])`

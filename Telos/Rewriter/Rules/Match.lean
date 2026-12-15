@@ -667,6 +667,20 @@ private def containsSplitCharStep (n : Node) (mt : PMatch) : Option (Rw n) := do
       return ⟨c.rhs, hn ▸ .containsSplitChar c hc p (.refl _)⟩
   none
 
+private def substrConcatTailStep (n : Node) (mt : PMatch) : Option (Rw n) := do
+  let get (i : Nat) : Option Binding := (mt.1[i]? : Option (Option Binding)).join
+  let some (.node a) := get 0 | none
+  let some (.node b) := get 1 | none
+  let some (.list .STRING_CONCAT cs _) := get 2 | none
+  let some (.node start) := get 3 | none
+  let some (.node count) := get 4 | none
+  let c : SubstrConcatTail := ⟨a, b, cs, start, count⟩
+  if hn : c.lhs = n then
+    if hc : c.check = true then
+      let p ← matchedPremise c.premise Node.mkTrue mt
+      return ⟨c.rhs, hn ▸ .substrConcatTail c hc p (.refl _)⟩
+  none
+
 /-- The rule's right-hand side under the assignment `σ`, as Logos's program writes
 it (`(@bv v w)` as `((_ int_to_bv w) v)`). -/
 def rhsNode (r : RuleSpec) (σ : Subst) : Option Node := do
@@ -682,6 +696,7 @@ def applyRaw (r : RuleSpec) (n : Node) (prove : Option PremiseProver := none) : 
       | .str_contains_concat_find => containsConcatStep false n mt
       | .str_contains_concat_find_contra => containsConcatStep true n mt
       | .str_contains_split_char => containsSplitCharStep n mt
+      | .str_substr_concat2 => substrConcatTailStep n mt
       | _ => (r.staticStep n σ).orElse fun _ => r.premStep n mt
     checked.orElse fun _ => r.cmds mt >>= fun (cs, types) =>
       if r.lhs.hasBvLit then

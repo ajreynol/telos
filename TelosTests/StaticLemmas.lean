@@ -173,6 +173,24 @@ private def checkedSplit (c : ContainsSplitChar) : Bool :=
   let w := mkNode .SEQ_UNIT #[.var "i" .integer]
   checkedSplit ⟨a, b, [], w⟩
 
+private def isSubstrConcatTail {n m : Node} : Certified n m → Bool
+  | .substrConcatTail .. => true
+  | _ => false
+
+private def checkedSubstr (c : SubstrConcatTail) (prove : Option PremiseProver := none) : Bool :=
+  ((findRule? "str-substr-concat2").bind (·.apply c.lhs prove)).any fun r =>
+    isSubstrConcatTail r.2 && r.1 == c.rhs &&
+      (Telos.Proof.cmdsOf r).any (fun cmds => decide (ProvesEq (cmds.foldr .cons .nil) c.lhs r.1))
+
+-- A nonempty tail uses the string nil, while the sequence case unwraps a singleton tail.
+#guard checkedSubstr ⟨.const (.string [97]), s, [t], one, two⟩
+#guard
+  let a : Node := .var "a" (.sequence .integer)
+  let b : Node := .var "b" (.sequence .integer)
+  let c : SubstrConcatTail := ⟨a, b, [], LenConcat.lenNode a, one⟩
+  checkedSubstr c (some (StringsRewriter.premiseProver (fun n => Telos.rewriteCert n)))
+#guard !(checkedSubstr ⟨.const (.string [97, 98]), s, [], one, two⟩)
+
 -- Nonlinear factoring must prove the definition of the actual skolem.
 private def sum := mkNode .ADD #[.var "x" .integer, .var "y" .integer]
 private def factorDef (k : Node) :=

@@ -1174,8 +1174,9 @@ removes some records the new counts (`--update-baseline`).
      same argument with list bindings and a certified rewrite of the
      component's containment predicate. The `str-contains-split-char` step
      uses a certified length-one premise to split containment into a
-     disjunction. The premise provers return
-     certified rewrites, kept with the match (`PMatch`) so each is computed
+     disjunction. The `str-substr-concat2` step uses a certified comparison
+     of the start offset with the first component's length. The premise
+     provers return certified rewrites, kept with the match (`PMatch`) so each is computed
      once. Testbed checker runs, over the 1246 benchmarks profiled in each run:
      232k (after `evalConst`) to 180k (generated templates without premises)
      to 116k.

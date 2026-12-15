@@ -535,6 +535,23 @@ def step (s : CState) (look : Int → Term) (hl : ∀ i, look i = __eo_state_pro
       rw [hl]
       unfold __eo_prog_str_contains_split_char app2 eqLeft
       rfl⟩
+  | .str_substr_concat2, .cons a (.cons b (.cons cs (.cons start (.cons count .nil)))), .cons i .nil =>
+    ⟨(match a, b, cs, start, count, Proof.pf (look i) with
+      | .Stuck, _, _, _, _, _ | _, .Stuck, _, _, _, _ | _, _, .Stuck, _, _, _
+      | _, _, _, .Stuck, _, _ | _, _, _, _, .Stuck, _ => .Stuck
+      | a, b, cs, start, count, .pf (app2 .eq (app2 .geq start' (.Apply (.UOp .str_len) a')) (.Boolean true)) =>
+        let rest := app2 .str_concat b cs
+        let whole := substr (app2 .str_concat a rest) start count
+        let offset := app2 .neg start (.Apply (.UOp .str_len) a)
+        let rest' := __eo_list_singleton_elim (.UOp .str_concat) rest
+        let part := __eo_mk_apply (__eo_mk_apply (__eo_mk_apply (.UOp .str_substr) rest') offset) count
+        __eo_requires (__eo_and (__eo_eq start start') (__eo_eq a a')) (.Boolean true)
+          (__eo_mk_apply (eqLeft whole) part)
+      | _, _, _, _, _, _ => .Stuck), by
+      show _ = __eo_prog_str_substr_concat2 a b cs start count (.pf _)
+      rw [hl]
+      unfold __eo_prog_str_substr_concat2 substr app2 eqLeft
+      rfl⟩
   | .arrays_read_over_write_1, .cons t .nil, .nil => ⟨readWrite₁ t, readWrite₁_eq t⟩
   | .arrays_read_over_write, .cons t .nil, .cons i .nil =>
     ⟨readWrite t (look i), by rw [readWrite_eq, hl]; rfl⟩
