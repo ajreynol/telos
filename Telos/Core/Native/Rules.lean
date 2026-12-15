@@ -702,9 +702,46 @@ def step (s : CState) (look : Int → Term) (hl : ∀ i, look i = __eo_state_pro
       show _ = __eo_prog_str_replace_find_pre needle replacement pre suffix
       unfold __eo_prog_str_replace_find_pre
       rfl⟩
+  | .str_replace_dual_ctn_false, .cons s (.cons t (.cons needle (.cons replacement .nil))),
+      .cons i (.cons j .nil) =>
+    ⟨(match s, t, needle, replacement, Proof.pf (look i), Proof.pf (look j) with
+      | .Stuck, _, _, _, _, _ | _, .Stuck, _, _, _, _
+      | _, _, .Stuck, _, _, _ | _, _, _, .Stuck, _, _ => .Stuck
+      | s, t, needle, replacement,
+          .pf (app2 .eq (app2 .str_contains s₁ t') (.Boolean false)),
+          .pf (app2 .eq (app2 .str_contains s₂ replacement') (.Boolean false)) =>
+        let guard := __eo_and (__eo_and (__eo_and (__eo_eq s s₁) (__eo_eq t t')) (__eo_eq s s₂))
+          (__eo_eq replacement replacement')
+        let replaced := .Apply (app2 .str_replace t needle) replacement
+        __eo_requires guard (.Boolean true) (app2 .eq (app2 .str_contains s replaced) (.Boolean false))
+      | _, _, _, _, _, _ => .Stuck), by
+      show _ = __eo_prog_str_replace_dual_ctn_false s t needle replacement (.pf _) (.pf _)
+      rw [hl, hl]
+      unfold __eo_prog_str_replace_dual_ctn_false app2
+      rfl⟩
   | .str_substr_len_include, .cons a (.cons b (.cons c (.cons d .nil))), .cons i .nil =>
     ⟨NativeStrings.__eo_prog_str_substr_len_include a b c d (.pf (look i)), by
       rw [NativeStrings.substrLenInclude_eq, hl]; rfl⟩
+  | .str_substr_len_include_pre, .cons a (.cons b (.cons tail (.cons count .nil))), .cons i .nil =>
+    ⟨(match a, b, tail, count, Proof.pf (look i) with
+      | .Stuck, _, _, _, _ | _, .Stuck, _, _, _ | _, _, .Stuck, _, _ | _, _, _, .Stuck, _ => .Stuck
+      | a, b, tail, count, .pf (app2 .eq (app2 .geq count' (.Apply (.UOp .str_len) a')) (.Boolean true)) =>
+        let concat := .UOp .str_concat
+        let head := .Apply concat a
+        let rest := app2 .str_concat b tail
+        let lhs := substr (.Apply head rest) (.Numeral 0) count
+        let extra := app2 .neg count (.Apply (.UOp .str_len) a)
+        let rest' := __eo_list_singleton_elim concat rest
+        let part := __eo_mk_apply (__eo_mk_apply (__eo_mk_apply (.UOp .str_substr) rest') (.Numeral 0)) extra
+        let rhs := __eo_mk_apply head
+          (__eo_mk_apply (__eo_mk_apply concat part) (__eo_nil concat (__eo_typeof a)))
+        __eo_requires (__eo_and (__eo_eq count count') (__eo_eq a a')) (.Boolean true)
+          (__eo_mk_apply (eqLeft lhs) rhs)
+      | _, _, _, _, _ => .Stuck), by
+      show _ = __eo_prog_str_substr_len_include_pre a b tail count (.pf _)
+      rw [hl]
+      unfold __eo_prog_str_substr_len_include_pre substr app2 eqLeft
+      rfl⟩
   | .str_substr_empty_range, .cons t (.cons start (.cons count (.cons ty .nil))), .cons i .nil =>
     ⟨(match t, start, count, ty, Proof.pf (look i) with
       | .Stuck, _, _, _, _ | _, .Stuck, _, _, _ | _, _, .Stuck, _, _ => .Stuck
