@@ -1,14 +1,8 @@
 {
   "front end and proof printing": {
-    "CPC rule programs/helpers": 1,
     "S-expression parsing/printing": 56,
-    "datatype helpers (spec): Cpc.LogosTerm": 2,
-    "parser/elaborator": 9,
-    "proof checking API": 5,
-    "term ordering": 5
-  },
-  "solving": {
-    "CPC checker/state": 1
+    "parser/elaborator": 8,
+    "proof checking API": 1
   },
   "Logos terms": {
     "TCB/spec: the translation": 41,
@@ -16,7 +10,7 @@
     "reading terms back into nodes": 41,
     "rewriter and preprocessing steps": 282,
     "solver certificates": 53,
-    "term machinery: checker, copies of Logos functions": 1642,
+    "term machinery: checker, copies of Logos functions": 1524,
     "typing and term helpers": 93
   }
 }

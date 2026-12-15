@@ -1,7 +1,6 @@
 import Telos.Core.Check.CheckType
 import Telos.Core.Check.Closed
 import Telos.Core.Check.BvPolyNorm
-import Telos.Core.Native.BvRules
 import Telos.Core.Native.AndElim
 import Telos.Core.Native.Rules
 
@@ -114,10 +113,7 @@ private def step (s : CState) (arr : Array Term) (hm : Mirror s arr) (r : CRule)
     fun ⟨types, conjuncts⟩ =>
       let (⟨result, h⟩, types) := (BvPolyNorm.prog t).run types
       (⟨result, by rw [h]; rfl⟩, ⟨types, conjuncts⟩)
-  | r, args, ps =>
-    match NativeStrings.bvStep s (lookup arr) (lookup_mirror hm) r args ps with
-    | some result => pure result
-    | none => pure (NativeRules.step s (lookup arr) (lookup_mirror hm) r args ps)
+  | r, args, ps => pure (NativeRules.step s (lookup arr) (lookup_mirror hm) r args ps)
 
 private def closed : CState → Bool
   | .cons (.assume_push _) _ => false

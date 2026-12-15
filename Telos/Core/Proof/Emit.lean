@@ -48,7 +48,10 @@ inductive PArg where
   | node (n : Node)
   /-- A CPC application with arguments that can share SMT subterms. -/
   | app (head : Term) (args : List PArg)
-  deriving Inhabited
+
+-- Preserve the derived default without calling Logos's Inhabited instance.
+instance : Inhabited PArg := ⟨.term (.UOp .Int)⟩
+example : (default : PArg) = .term default := rfl
 
 partial def PArg.toEo : PArg → Term
   | .term t => t

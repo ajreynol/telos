@@ -213,9 +213,12 @@ def report(data: dict, *, symbols: bool, files: bool, sites: bool):
     print("Includes unused compiled definitions; excludes constructors, types and proofs.\n")
     titles = {"solving": "Solving", FRONT_END: "Front end and proof printing "
               "(Main.lean, Telos/Frontend/, Telos/Core/Proof/)", "TCB/spec": "(1) TCB/spec"}
-    for g in (g for g in titles if g in data["by_purpose"]):
-        counts = data["by_purpose"][g]
-        print(titles[g] + ":")
+    # Keep the solving total visible when the last checker call is gone.
+    for g, title in titles.items():
+        if g != "solving" and g not in data["by_purpose"]:
+            continue
+        counts = data["by_purpose"].get(g, {})
+        print(title + ":")
         for p, count in counts.items():
             print(f"  {p:<52} {count:>7}")
         print(f"  {'total':<52} {sum(counts.values()):>7}")
@@ -321,7 +324,8 @@ def main() -> int:
                            stdout=sys.stderr, check=True)
         spec = logos_spec_modules()
         result = subprocess.run(
-            ["lake", "env", "lean", "--run", "scripts/LogosRuntime.lean", *modules],
+            ["lake", "env", "lean", "--run", "scripts/LogosRuntime.lean",
+             "--main-dir", str(ROOT / ".lake/build/lib/lean"), *modules],
             cwd=ROOT, capture_output=True, text=True, check=True,
         )
         rows = [json.loads(line) for line in result.stdout.splitlines() if line.strip()]

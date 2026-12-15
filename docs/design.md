@@ -569,9 +569,16 @@ rules below `Node` (`TypeRules.lean`, `KindTy.lean`, `TypeToEo.lean`) also
 import these replacements, as does the cached sort metadata in `TypeNode.lean`,
 so `Node.fastTy` uses them. Their import closure
 stays below Logos's checker (see TRUSTED.md and `scripts/check/hygiene.sh`).
-What still runs Logos's compiled code while solving is the checker's step
-for the rules with no copy (`NativeRules.step`'s fallback,
-`__eo_cmd_step_proven`).
+
+As of 2026-12-15, telos replays all 633 ordinary CPC rules in
+`NativeRules.step` and discharges `scope` in `NativeRules.stepPop`.
+At elaboration time, `Native/Rules.lean` takes the step match from
+`__eo_cmd_step_proven`, abstracts the premise lookups and unfolds the rule
+bodies that have no specialized compiler replacement. `Native/ReplayGen.lean`
+supplies the remaining helpers and their equality proofs. The proof of
+`replay_eq` covers the whole match, including malformed commands. The
+compiled checker reads premises from its array of facts and uses the cached
+type checker even for the bit-vector rules with premises.
 
 Running these copies does not meet the goal (2026-12-14): translating nodes to
 Logos terms is to go too, and so is everything that works on the terms (the
@@ -580,16 +587,15 @@ the parser, which reads Logos's S-expressions straight into nodes and builds no
 terms. A step is to be justified on nodes, by a procedure proven once, with its
 CPC proof built only when a proof is printed. `scripts/logos-runtime.py`
 counts the declarations of the compiled code that use Logos's term types
-(`Eo.*`): on 2026-12-14, 507 in 86 files translate, read back or work on terms,
+(`Eo.*`). On 2026-12-15, 507 in 88 files translate, read back or work on terms,
 outside the term machinery itself:
-- rewriter and preprocessing steps: 276 declarations in 55 files;
+- rewriter and preprocessing steps: 282 declarations in 60 files;
 - typing and term helpers: 93 in 11;
 - solver certificates: 53 in 12;
 - reading terms back into nodes: 41 in 1;
-- proof printing that the certificates use: 38 in 4;
-- model building: 6 in 3.
+- proof printing that the certificates use: 38 in 4.
 
-The machinery (the native checker and the copies of Logos's functions, 1,644
+The machinery (the native checker and the copies of Logos's functions, 1,524
 declarations in 25 files) has no run-time caller once those are gone. The front
 end uses terms only to check and print proofs, when asked. The order of work:
 - the solver's certificates first. `EqProof.implies` (the deduction step, done)
@@ -630,8 +636,10 @@ model evaluator checks the argument types of `distinct` directly, without
 constructing its CPC list.
 
 `scripts/logos-runtime.py` also counts the places in the compiled code that call
-Logos, by purpose, apart from the front end and proof printing (1 in
-solving, and 78 in the front end and printing, 2026-12-14). The 272 references
+Logos. On 2026-12-15 it finds none in solving. The 65 references in the front
+end and proof printing are for S-expressions, parsing and proof checking.
+The inventory loads telos's own `Main.olean` even when the standalone Logos
+checker is built in the same workspace. The 272 references
 in the three typing files have been removed, as have 17 in `TypeNode.lean`
 (counted separately with `--scope all`, as specification code). CI checks that no
 count is above `scripts/logos-runtime-baseline.json`, neither the calls nor the

@@ -146,7 +146,16 @@ private def termUse (env : Environment) (ty : Expr) : Option String :=
 -- Loading compiler extensions requires Lean's initializer hook. This unsafe
 -- entry point is confined to this audit tool; it does not enter Telos's TCB.
 unsafe def main (args : List String) : IO Unit := do
-  initSearchPath (← findSysroot)
+  -- Lake puts dependencies first on LEAN_PATH. Once Cpc/logos has been
+  -- built, its Main.olean would shadow the executable under audit.
+  let (libs, args) ← match args with
+    | "--main-dir" :: dir :: rest => do
+      let lib := System.FilePath.mk dir
+      unless ← (lib / "Main.olean").pathExists do
+        throw <| IO.userError s!"missing Main.olean in {dir}"
+      pure ([lib], rest)
+    | _ => pure ([], args)
+  initSearchPath (← findSysroot) libs
   enableInitializersExecution
   let imports := args.toArray.map fun m => ({ module := m.toName } : Import)
   let env ← importModules imports {} (loadExts := true)

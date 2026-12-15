@@ -7,7 +7,6 @@ remaining tests need only Python and also run in the hygiene CI job.
 
 import importlib.util
 import json
-import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -115,16 +114,15 @@ theorem proofOnly (t : Eo.Term) : Smtm.__smtx_typeof (__eo_to_smt t) = Smtm.__sm
 @[noinline] def constructorOnly := Eo.Term.Boolean true
 end Telos.AuditFixture
 ''')
-            env = os.environ.copy()
-            lean_path = subprocess.check_output(["lake", "env", "printenv", "LEAN_PATH"],
-                                                cwd=ROOT, text=True).strip()
-            env["LEAN_PATH"] = tmp + os.pathsep + lean_path
-            compiled = subprocess.run(["lean", "--root=" + tmp, "-o", str(source.with_suffix(".olean")), str(source)],
-                                      cwd=ROOT, env=env, capture_output=True, text=True)
+            compiled = subprocess.run(["lake", "env", "lean", "--root=" + tmp,
+                                       "-o", str(source.with_suffix(".olean")), str(source)],
+                                      cwd=ROOT, capture_output=True, text=True)
             self.assertEqual(compiled.returncode, 0, compiled.stdout + compiled.stderr)
+            # The requested executable must win over any other Main.olean
+            # on Lake's path, including Telos's and the standalone checker.
             output = subprocess.check_output(
-                ["lean", "--run", "scripts/LogosRuntime.lean", "Main"],
-                cwd=ROOT, env=env, text=True)
+                ["lake", "env", "lean", "--run", "scripts/LogosRuntime.lean",
+                 "--main-dir", tmp, "Main"], cwd=ROOT, text=True)
             rows = [json.loads(line) for line in output.splitlines()]
             terms = [r for r in rows if r["module"] == "Main" and "term_use" in r]
             own = [r for r in rows if r["module"] == "Main" and "term_use" not in r]
