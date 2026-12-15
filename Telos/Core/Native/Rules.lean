@@ -358,6 +358,22 @@ def step (s : CState) (look : Int → Term) (hl : ∀ i, look i = __eo_state_pro
       rw [hl]
       unfold __eo_prog_false_elim
       rfl⟩
+  | .bool_or_and_distrib, .cons a (.cons b (.cons bs (.cons c (.cons cs .nil)))), .nil =>
+    ⟨(match a, b, bs, c, cs with
+      | .Stuck, _, _, _, _ | _, .Stuck, _, _, _ | _, _, .Stuck, _, _
+      | _, _, _, .Stuck, _ | _, _, _, _, .Stuck => .Stuck
+      | a, b, bs, c, cs =>
+        let disjunction := app2 .or c cs
+        let andTail := app2 .and b bs
+        let lhs := app2 .or (app2 .and a andTail) disjunction
+        let rest := __eo_list_singleton_elim (.UOp .and) andTail
+        let distributed := __eo_mk_apply (__eo_mk_apply (.UOp .or) rest) disjunction
+        let rhsTail := __eo_mk_apply (__eo_mk_apply (.UOp .and) distributed) (.Boolean true)
+        let rhs := __eo_mk_apply (.Apply (.UOp .and) (app2 .or a disjunction)) rhsTail
+        __eo_mk_apply (eqLeft lhs) rhs), by
+      show _ = __eo_prog_bool_or_and_distrib a b bs c cs
+      unfold __eo_prog_bool_or_and_distrib app2 eqLeft
+      rfl⟩
   | .trans, .nil, ps => ⟨trans (conjunction (facts look ps)), by rw [trans_eq, facts_eq hl]; rfl⟩
   | .cong, .cons t .nil, ps => ⟨cong t (facts look ps), by rw [cong_eq, facts_eq hl]; rfl⟩
   | .nary_cong, .cons t .nil, ps => ⟨nary t (conjunction (facts look ps)), by rw [nary_eq, facts_eq hl]; rfl⟩
@@ -462,6 +478,13 @@ def step (s : CState) (look : Int → Term) (hl : ∀ i, look i = __eo_state_pro
   | .skolemize, .nil, .cons n1 .nil =>
     ⟨NativeStrings.__eo_prog_skolemize (.pf (look n1)), by
       rw [NativeStrings.__eo_prog_skolemize_same, hl]; rfl⟩
+  | .skolem_intro, .cons k .nil, .nil =>
+    ⟨(match k with
+      | .Apply (.UOp ._at_purify) t => app2 .eq (.Apply (.UOp ._at_purify) t) t
+      | _ => .Stuck), by
+      show _ = __eo_prog_skolem_intro k
+      unfold __eo_prog_skolem_intro app2
+      rfl⟩
   | .dt_cons_eq, .cons a1 .nil, .nil =>
     ⟨NativeStrings.__eo_prog_dt_cons_eq a1, by
       rw [NativeStrings.__eo_prog_dt_cons_eq_same]; rfl⟩
