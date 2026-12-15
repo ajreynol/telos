@@ -27,10 +27,6 @@ open Eo
 
 namespace Telos.Solver.LemmaProof
 
-/-- A CPC proof of one step of rule `r` with argument `F`, from no premises
-(rules such as the datatypes rules take their conclusion as their argument). -/
-def ruleStep (r : CRule) (F : Node) : CCmd := .step r (.cons F.toEo .nil) .nil
-
 /-- A CPC proof of one step of rule `r` with the term argument `x`. -/
 def argStep (r : CRule) (x : Node) : CCmd := .step r (.cons x.toEo .nil) .nil
 

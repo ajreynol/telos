@@ -741,6 +741,23 @@ def conflictOfConstants (ee : EqualityEngine) (lits : Array Node) (E : Array Nod
 def contra (b : Bool) (p q : EqProof) : EqProof :=
   if b then .trans (.symm p) q else .trans (.symm q) p
 
+/-- Lift the equality for a cycle's child through one constructor, recording
+the path in the rebuilt term. The theory numbers tuple fields from the left,
+while congruence and the certificate follow the nested binary tuple nodes. -/
+private def liftCycle (cons : Node) (i : Nat) (t : Node) (p : Option EqProof) (path : List Nat) :
+    Option (Node × Option EqProof × List Nat) := do
+  let .app op cs := cons | none
+  let (j, t, p, path) ← match op, i with
+    | .kind .TUPLE, k + 1 => do
+      let (u, q, js) ← liftCycle (← cs[1]?) k t p path
+      pure (1, u, q, js)
+    | _, _ => pure (i, t, p, path)
+  if h : j < cs.size then
+    let q := p.map fun e =>
+      EqProof.congAt cons ((Array.replicate cs.size none).set j (some e) (by simpa using h))
+    some (.app op (cs.set j t), q, j :: path)
+  else none
+
 /-- A certificate of a conflict of the theory of datatypes, from the asserted
 literals `lits` (its assumptions). -/
 def conflictOfDt (ee : EqualityEngine) (lits : Array Node) (cf : Datatypes.Conflict) :
@@ -810,32 +827,22 @@ def conflictOfDt (ee : EqualityEngine) (lits : Array Node) (cf : Datatypes.Confl
       return contra true q₂ (.trans (.congAt a₂ #[some e₂]) vC)
     | "DATATYPES_CYCLE" =>
       -- the term equal to a constructor term in which it occurs
-      if cf.cycle.isEmpty then throw "a cycle without its path"
-      let outer := cf.cycle.reverse
-      let some (on, _, _) := outer[0]? | throw "a cycle without its path"
-      let some (_, consIn, iIn) := outer.back? | throw "a cycle without its path"
+      let some (on, _, _) := cf.cycle.back? | throw "a cycle without its path"
+      let some (_, consIn, iIn) := cf.cycle[0]? | throw "a cycle without its path"
       let some cIn := DType.consArgs consIn |>.bind (·[iIn]?) | throw "a cycle without its child"
       -- from the inside: a proof of `(child, Tⱼ)`
       let mut T := on
       let mut P : Option EqProof ← proveT C cIn on
-      for k in [0:outer.size] do
-        let (n, cons, i) := outer[outer.size - 1 - k]!
-        let some cs := DType.consArgs cons | throw "a cycle without a constructor term"
-        let args : Array (Option EqProof) := (Array.range cs.size).map fun j => if j == i then P else none
-        let T' := match cons with
-          | .app op _ => Node.app op (cs.set! i T)
-          | t => t
-        let Q := if P.isSome then some (EqProof.congAt cons args) else none
-        let nc ← proveT C n cons
-        P := match nc, Q with
-          | some a, some b => some (.trans a b)
-          | some a, none => some a
-          | none, q => q
+      let mut path := []
+      for (n, cons, i) in cf.cycle do
+        let some (T', Q, path') := liftCycle cons i T P path | throw "invalid cycle edge"
+        P := composeArg (← proveT C n cons) Q
         T := T'
+        path := path'
       let some P0 := P | throw "a cycle of a term with itself"
-      let lem := Node.eqNode (Node.eqNode on T) Node.mkFalse
-      let v := EqProof.valid lem [LemmaProof.ruleStep .dt_cycle lem]
-      return .trans (.symm (.eqTrue P0)) v
+      let some r := byDtRewrite (.cycle path) (Node.eqNode on T) Node.mkFalse
+        | throw "invalid datatype cycle"
+      return .trans (.symm (.eqTrue P0)) (EqProof.ofRw r)
     | id => throw s!"a conflict of {id} is not supported"
 
 /-- A certificate of a conflict of the theory of sets, `conf` sent with the

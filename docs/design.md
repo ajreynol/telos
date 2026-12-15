@@ -616,11 +616,11 @@ the parser, which reads Logos's S-expressions straight into nodes and builds no
 terms. A step is to be justified on nodes, by a procedure proven once, with its
 CPC proof built only when a proof is printed. `scripts/logos-runtime.py`
 counts the declarations of the compiled code that use Logos's term types
-(`Eo.*`). On 2026-12-15, 506 in 87 files translate, read back or work on terms,
+(`Eo.*`). On 2026-12-15, 504 in 87 files translate, read back or work on terms,
 outside the term machinery itself:
 - rewriter and preprocessing steps: 282 declarations in 60 files;
 - typing and term helpers: 93 in 11;
-- solver certificates: 52 in 11;
+- solver certificates: 50 in 11;
 - reading terms back into nodes: 41 in 1;
 - proof printing that the certificates use: 38 in 4.
 
@@ -660,7 +660,11 @@ end uses terms only to check and print proofs, when asked. The order of work:
   the same declaration. For tuples, the solver and the static certificate
   share `DtRewrite.tupleInst`, which reconstructs the tuple from its selectors
   in field order. The printer emits `dt_inst` with `true` in place of a tester.
-  Datatype cycle conflicts in `EqBuild` still use the term checker.
+- For datatype cycle conflicts, `EqBuild` records the constructor path as
+  it rebuilds the equality. `DtRewrite.cycleOk` checks that the path is
+  nonempty and leads from the right side to the left side. It uses the
+  cached node scan to check the shapes of the other fields that CPC's
+  `dt-cycle` search can visit. The command is built only for proof output.
 - then the rewriter's and the preprocessor's steps that run the checker.
 
 Model building and evaluation use cached SMT sorts and datatype layouts. The

@@ -1,6 +1,7 @@
 import Telos.Solver.Theory.Strings.LemmaProof
 import Telos.Solver.Theory.Arith.Nl.LemmaProof
 import Telos.Solver.Theory.Datatypes.LemmaProof
+import Telos.Solver.Theory.EqBuild
 import Telos.Solver.Theory.Quantifiers.LemmaProof
 import Telos.Rewriter.Rules.Rules
 
@@ -112,6 +113,41 @@ private def tupleInst (T : TypeNode) : Bool :=
   let swapped := DType.mkCons T 0 #[DType.mkSel T 0 1 t, DType.mkSel T 0 0 t]
   (Datatypes.LemmaProof.prove "DATATYPES_INST" (eqNode t swapped)).isNone
 #guard !(DtRewrite.check (.tupleInst s) mkTrue (eqNode s s))
+
+private def treeType : TypeNode :=
+  .datatype "Tree" (.cons "Tree" (.sum .unit
+    (.sum (.cons (.typeRef "Tree") (.cons (.typeRef "Tree") .unit)) .null)) .nil)
+private def branch (l r : Node) := DType.mkCons treeType 1 #[l, r]
+private def root : Node := .var "root" treeType
+private def child : Node := .var "child" treeType
+private def leaf := DType.mkCons treeType 0 #[]
+
+-- The solver records the inner edge first. The rebuilt term reaches root
+-- through field 0 then field 1. CPC visits the unrelated right sibling first.
+#guard
+  let outer := branch child (branch leaf leaf)
+  let inner := branch leaf root
+  let lits := #[eqNode root outer, eqNode child inner]
+  let cf : Datatypes.Conflict :=
+    { id := "DATATYPES_CYCLE", conf := lits, cycle := #[(child, inner, 1), (root, outer, 0)] }
+  match (Uf.EE.conflictOfDt {} lits cf).run' {} with
+  | .ok (as, p@(.trans _ (.cert n m (.static proc@(.dtRewrite (.cycle [0, 1])) ..)))) =>
+    EqProof.checkConflict as p && decide (ProvesEq (proc.cmds n m) n m)
+  | _ => false
+
+#guard DtRewrite.check (.cycle [1]) (eqNode root (branch child root)) mkFalse
+#guard !(DtRewrite.check (.cycle []) (eqNode root root) mkFalse)
+#guard !(DtRewrite.check (.cycle [0]) (eqNode root (branch child root)) mkFalse)
+#guard !(DtRewrite.check (.cycle [2]) (eqNode root (branch child root)) mkFalse)
+#guard !(DtRewrite.check (.cycle [1]) (eqNode root (branch child root)) mkTrue)
+#guard
+  let pair := DtRewrite.mkTupleNode [child, root]
+  DtRewrite.followCycle? [1, 0] pair == some root &&
+    !(DtRewrite.check (.cycle [1, 0]) (eqNode root pair) mkFalse)
+#guard
+  let f := Node.var "f" (.function treeType treeType)
+  let fx := Node.app (.node .APPLY_UF f) #[root]
+  !(DtRewrite.check (.cycle [0, 0]) (eqNode root (branch fx leaf)) mkFalse)
 
 private def x := mkBoundVar "x" .integer
 private def y := mkBoundVar "y" .integer

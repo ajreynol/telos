@@ -1,6 +1,7 @@
 import Cpc.Logos
 import Telos.Core.Node.FastType
 import Telos.Core.Node.SmtTypeFast
+import Telos.Core.Theory.Quantifiers.FreeVars
 
 /-! Native side conditions for datatype and tuple rewrites. -/
 
@@ -19,6 +20,7 @@ inductive Rule where
   | collapseUpdater
   | updaterElim
   | tupleInst (t : Node)
+  | cycle (path : List Nat)
 
 def Rule.cpc : Rule → CRule
   | .consEq => .dt_cons_eq
@@ -29,6 +31,7 @@ def Rule.cpc : Rule → CRule
   | .collapseUpdater => .dt_collapse_updater
   | .updaterElim => .dt_updater_elim
   | .tupleInst _ => .dt_inst
+  | .cycle _ => .dt_cycle
 
 /-- A constructor application with the datatype, constructor index and fields. -/
 def consApp? : Node → Option (TypeNode × Nat × Array Node)
@@ -186,6 +189,24 @@ def consClashOk : Node → Node → Bool
   | .app (.kind .EQUAL) ⟨[a, b]⟩, m => m == mkFalse && clash? a b == some true
   | _, _ => false
 
+/-- One edge of a constructor path. Tuples use their binary node shape. -/
+def cycleField? (j : Nat) : Node → Option Node
+  | .app (.node .APPLY_CONSTRUCTOR (.const (.dtCons T@(.datatype ..) i))) cs =>
+    if (T.dtFields? i).isSome then cs[j]? else none
+  | .app (.kind .TUPLE) ⟨[x, xs]⟩ => #[x, xs][j]?
+  | _ => none
+
+def followCycle? : List Nat → Node → Option Node
+  | [], t => some t
+  | j :: js, t => (cycleField? j t).bind (followCycle? js)
+
+/-- The left side occurs strictly below the right side through constructors.
+The cached scan also checks the shapes of siblings the CPC search may visit. -/
+def cycleOk (path : List Nat) : Node → Node → Bool
+  | .app (.kind .EQUAL) ⟨[s, t]⟩, m =>
+    m == mkFalse && !path.isEmpty && followCycle? path t == some s && QuantFreeVars.check {} t
+  | _, _ => false
+
 def condDeqLhs (t a b : Node) : Node := eqNode (eqNode t a) (eqNode t b)
 
 def condDeqRhs (t a b : Node) : Node := andNode (notNode (eqNode t a)) (notNode (eqNode t b))
@@ -204,6 +225,7 @@ def shapeOk : Rule → Node → Node → Bool
     match tupleSort? t with
     | some (_, fs) => n == mkTrue && m == eqNode t (tupleInst t fs.length)
     | none => false
+  | .cycle path => cycleOk path
 
 def check (r : Rule) (n m : Node) : Bool :=
   shapeOk r n m && (eqNode n m).smtTypeF == .Bool

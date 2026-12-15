@@ -1,6 +1,7 @@
 import TelosProofs.Core.Theory.Datatypes.ConsEq
 import TelosProofs.Core.Theory.Datatypes.Clash
 import TelosProofs.Core.Theory.Datatypes.Updater
+import TelosProofs.Core.Theory.Datatypes.Cycle
 
 /-! Logos accepts the native datatype rewrites. -/
 
@@ -105,5 +106,6 @@ theorem provesEq [LogosFacts] {r : Rule} {n m : Node} (h : Ok r n m) : ProvesEq 
   · exact Template.provesEq_one (cmdTranslationOk_of_args harg) (collapseUpdater_step hs hn hm) hb
   · exact Template.provesEq_one (cmdTranslationOk_of_args harg) (updaterElim_step hs hm) hb
   · exact Template.provesEq_one (cmdTranslationOk_of_args harg) (tupleInst_step hs) hb
+  · exact Template.provesEq_one (cmdTranslationOk_of_args harg) (cycle_step hs) hb
 
 end Telos.DtRewrite
