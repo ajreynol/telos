@@ -602,6 +602,69 @@ def step (s : CState) (look : Int → Term) (hl : ∀ i, look i = __eo_state_pro
       show _ = __eo_prog_str_len_concat_rec a b cs
       unfold __eo_prog_str_len_concat_rec app2 eqLeft
       rfl⟩
+  | .str_concat_unify, .cons head (.cons a (.cons aTail (.cons b (.cons bTail .nil)))), .nil =>
+    ⟨(match head, a, aTail, b, bTail with
+      | .Stuck, _, _, _, _ | _, .Stuck, _, _, _ | _, _, .Stuck, _, _
+      | _, _, _, .Stuck, _ | _, _, _, _, .Stuck => .Stuck
+      | head, a, aTail, b, bTail =>
+        let left := app2 .str_concat a aTail
+        let right := app2 .str_concat b bTail
+        let lhs := app2 .eq (app2 .str_concat head left) (app2 .str_concat head right)
+        let left' := __eo_list_singleton_elim (.UOp .str_concat) left
+        let right' := __eo_list_singleton_elim (.UOp .str_concat) right
+        let rhs := __eo_mk_apply (__eo_mk_apply (.UOp .eq) left') right'
+        __eo_mk_apply (eqLeft lhs) rhs), by
+      show _ = __eo_prog_str_concat_unify head a aTail b bTail
+      unfold __eo_prog_str_concat_unify app2 eqLeft
+      rfl⟩
+  | .str_concat_unify_rev, .cons last (.cons a (.cons aTail (.cons b (.cons bTail .nil)))), .nil =>
+    ⟨(match last, a, aTail, b, bTail with
+      | .Stuck, _, _, _, _ | _, .Stuck, _, _, _ | _, _, .Stuck, _, _
+      | _, _, _, .Stuck, _ | _, _, _, _, .Stuck => .Stuck
+      | last, a, aTail, b, bTail =>
+        let op := .UOp .str_concat
+        let leftEnd := __eo_mk_apply (.Apply op last) (__eo_nil op (__eo_typeof a))
+        let rightEnd := __eo_mk_apply (.Apply op last) (__eo_nil op (__eo_typeof b))
+        let left := __eo_mk_apply (.Apply op a) (__eo_list_concat op aTail leftEnd)
+        let right := __eo_mk_apply (.Apply op b) (__eo_list_concat op bTail rightEnd)
+        let lhs := __eo_mk_apply (__eo_mk_apply (.UOp .eq) left) right
+        let left' := __eo_list_singleton_elim op (app2 .str_concat a aTail)
+        let right' := __eo_list_singleton_elim op (app2 .str_concat b bTail)
+        let rhs := __eo_mk_apply (__eo_mk_apply (.UOp .eq) left') right'
+        __eo_mk_apply (__eo_mk_apply (.UOp .eq) lhs) rhs), by
+      show _ = __eo_prog_str_concat_unify_rev last a aTail b bTail
+      unfold __eo_prog_str_concat_unify_rev app2
+      rfl⟩
+  | .str_concat_unify_base, .cons head (.cons b (.cons bTail (.cons ty .nil))), .nil =>
+    ⟨(match head, b, bTail, ty with
+      | .Stuck, _, _, _ | _, .Stuck, _, _ | _, _, .Stuck, _ => .Stuck
+      | head, b, bTail, .Apply (.UOp .Seq) elemTy =>
+        let rest := app2 .str_concat b bTail
+        let lhs := app2 .eq head (app2 .str_concat head rest)
+        let empty := __seq_empty (.Apply (.UOp .Seq) elemTy)
+        let rest' := __eo_list_singleton_elim (.UOp .str_concat) rest
+        let rhs := __eo_mk_apply (__eo_mk_apply (.UOp .eq) empty) rest'
+        __eo_mk_apply (eqLeft lhs) rhs
+      | _, _, _, _ => .Stuck), by
+      show _ = __eo_prog_str_concat_unify_base head b bTail ty
+      unfold __eo_prog_str_concat_unify_base app2 eqLeft
+      rfl⟩
+  | .str_concat_unify_base_rev, .cons last (.cons b (.cons bTail (.cons ty .nil))), .nil =>
+    ⟨(match last, b, bTail, ty with
+      | .Stuck, _, _, _ | _, .Stuck, _, _ | _, _, .Stuck, _ => .Stuck
+      | last, b, bTail, .Apply (.UOp .Seq) elemTy =>
+        let op := .UOp .str_concat
+        let rightEnd := __eo_mk_apply (.Apply op last) (__eo_nil op (__eo_typeof b))
+        let right := __eo_mk_apply (.Apply op b) (__eo_list_concat op bTail rightEnd)
+        let lhs := __eo_mk_apply (eqLeft last) right
+        let empty := __seq_empty (.Apply (.UOp .Seq) elemTy)
+        let rest' := __eo_list_singleton_elim op (app2 .str_concat b bTail)
+        let rhs := __eo_mk_apply (__eo_mk_apply (.UOp .eq) empty) rest'
+        __eo_mk_apply (__eo_mk_apply (.UOp .eq) lhs) rhs
+      | _, _, _, _ => .Stuck), by
+      show _ = __eo_prog_str_concat_unify_base_rev last b bTail ty
+      unfold __eo_prog_str_concat_unify_base_rev app2 eqLeft
+      rfl⟩
   | .str_contains_split_char, .cons a (.cons b (.cons cs (.cons w .nil))), .cons i .nil =>
     ⟨(match a, b, cs, w, Proof.pf (look i) with
       | .Stuck, _, _, _, _ | _, .Stuck, _, _, _ | _, _, .Stuck, _, _ | _, _, _, .Stuck, _ => .Stuck
