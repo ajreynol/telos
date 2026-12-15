@@ -25,9 +25,9 @@ private theorem Signed.pair {T x y p q} (a : Signed T x p) (b : Signed T y q) :
   have h := a.mul (a.mul b)
   cases p <;> simpa using h
 
-private noncomputable abbrev val (M : SmtModel) (x : Node) := __smtx_model_eval M x.toSmt
+noncomputable abbrev val (M : SmtModel) (x : Node) := __smtx_model_eval M x.toSmt
 
-private noncomputable def zero : SmtType → SmtValue
+noncomputable def zero : SmtType → SmtValue
   | .Int => .Numeral 0
   | _ => .Real 0
 
@@ -49,7 +49,7 @@ private theorem signLit_eval (M : SmtModel) (x : Node) (p : Bool) :
     change __smtx_model_eval M (.gt x.toSmt (zeroOf x).toSmt) = _ ↔ _
     rw [__smtx_model_eval.eq_def, ← evalZero M x]
 
-private theorem nonzero_eval (M : SmtModel) (x : Node)
+theorem nonzero_eval (M : SmtModel) (x : Node)
     (h : TrueIn M (notNode (eqNode x (zeroOf x))).toEo) :
     val M x ≠ zero x.smtTypeF := by
   rw [toEo_notN, toEo_eqN] at h
@@ -95,7 +95,7 @@ private theorem signed_nonzero (hM : model_wf M) {x : Node} (ht : isArith x.smtT
     have hr0 : r ≠ 0 := fun h => hn (by rw [h]; rfl)
     exact hr0.lt_or_gt.elim (fun h => ⟨false, .real h⟩) (fun h => ⟨true, .real h⟩)
 
-private noncomputable def chain (M : SmtModel) (T : SmtType) (xs : List Node) :=
+noncomputable def chain (M : SmtModel) (T : SmtType) (xs : List Node) :=
   __smtx_model_eval M (__eo_to_smt (eoRightAssocNil .mult (typedNilOfType .mult T)
     (xs.map Node.toEo)))
 
@@ -112,7 +112,7 @@ private theorem chain_nil (M : SmtModel) {T : SmtType} (h : isArith T = true) :
     exact .real (by simp [native_rat_to_real, native_mk_rational])
 
 omit [LogosFacts] in
-private theorem chain_cons (M : SmtModel) (T : SmtType) (x : Node) (xs : List Node) :
+theorem chain_cons (M : SmtModel) (T : SmtType) (x : Node) (xs : List Node) :
     chain M T (x :: xs) = __smtx_model_eval_mult (val M x) (chain M T xs) := by
   change __smtx_model_eval M (.mult x.toSmt _) = _
   rw [__smtx_model_eval.eq_def]
@@ -215,7 +215,7 @@ private theorem literals_true (hM : model_wf M) {a : Node} (ht : a.smtTypeF = .B
   next => simp [h]
 
 omit [LogosFacts] in
-private theorem val_product (M : SmtModel) {cs : Array Node} {T : SmtType} (hlen : 2 ≤ cs.size)
+theorem val_product (M : SmtModel) {cs : Array Node} {T : SmtType} (hlen : 2 ≤ cs.size)
     (ht : ∀ x ∈ cs.toList, x.smtTypeF = T) :
     val M (.app (.kind .MULT) cs) = chain M T cs.toList := by
   have he : __smtx_typeof (__eo_to_smt ((cs.toList.map Node.toEo).headD .Stuck)) = T := by

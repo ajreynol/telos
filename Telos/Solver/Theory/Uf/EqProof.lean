@@ -3,6 +3,7 @@ import Telos.Core.Theory.Quantifiers.FreeVars
 import Telos.Core.Node.DecEq
 import Telos.Core.Node.OfEo
 import Telos.Core.Step.Certified
+import Telos.Core.Theory.Arith.MultAbs
 import Telos.Rewriter.Rewrite
 
 /-!
@@ -112,6 +113,9 @@ inductive EqProof where
   /-- `(=> h F)` from `q`, a proof of what `F` gives as an assumption from the
   assumption `h` alone (the deduction theorem). -/
   | implies (h F : Node) (q : EqProof)
+  /-- Multiply absolute-value comparisons from the proofs of their literals
+  and any required disequalities to zero. -/
+  | multAbs (plan : MultAbs.Plan) (qs : List EqProof)
   deriving Inhabited
 
 namespace EqProof
@@ -222,6 +226,8 @@ def check (A : Array Node) : EqProof → Option (Node × Node)
     if closedAssumptions #[h] && decide (h.smtType = .Bool) && check #[h] q == some (assumptionEq F) then
       some (assumptionEq (.app (.kind .IMPLIES) #[h, F]))
     else none
+  | .multAbs plan qs =>
+    if plan.ok && checkLits A plan.premises qs then some (plan.conclusion, Node.mkTrue) else none
 where
   /-- Each proof proves its literal false. -/
   checkFalses (A : Array Node) : List Node → List EqProof → Bool
@@ -241,6 +247,11 @@ where
       if a != c then none
       let ds ← checkArgs A cs rest (i + 1)
       some (d :: ds)
+  /-- One proof per premise, using the same convention as `assume`. -/
+  checkLits (A : Array Node) : List Node → List EqProof → Bool
+    | [], [] => true
+    | l :: ls, q :: qs => check A q == some (assumptionEq l) && checkLits A ls qs
+    | _, _ => false
 
 private abbrev ClosedOf (n : Node) := { b : Bool // b = QuantFreeVars.closed n }
 

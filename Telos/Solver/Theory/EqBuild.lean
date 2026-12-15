@@ -666,6 +666,7 @@ def fillHoles (proofs : Std.HashMap Key (List (String × Array Node × Node))) :
   | .eqTrue p => .eqTrue <$> fillHoles proofs p
   | .fromTrue p => .fromTrue <$> fillHoles proofs p
   | .andElim i p => .andElim i <$> fillHoles proofs p
+  | .multAbs plan qs => do return .multAbs plan (← fillList proofs qs)
   | .orElim k p qs => do return .orElim k (← fillHoles proofs p) (← fillList proofs qs)
   | .congAt t args => do return .congAt t (← fillArgs proofs args.toList).toArray
   | p => pure p
@@ -967,6 +968,7 @@ partial def holesOf : EqProof → List Node → List Node
   | .trans p q, acc => holesOf q (holesOf p acc)
   | .cong _ args, acc | .congAt _ args, acc =>
     args.foldl (fun a o => match o with | some p => holesOf p a | none => a) acc
+  | .multAbs _ qs, acc => qs.foldl (fun a q => holesOf q a) acc
   | .orElim _ p qs, acc => qs.foldl (fun a q => holesOf q a) (holesOf p acc)
   | _, acc => acc
 

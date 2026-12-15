@@ -1,5 +1,4 @@
 import Telos.Solver.Theory.LemmaProof
-import Telos.Solver.Theory.ProofStepBuffer
 import Telos.Solver.Theory.Arith.Nl.NonlinearExtension
 
 /-!
@@ -24,20 +23,17 @@ by the CPC rule cvc5's proof uses, or by substitution and the rewriter:
   same rewrite;
 - the splits, `(or eq (not eq))`: `split`.
 
-- `ARITH_NL_COMPARISON`, `(=> exp conc)`, as cvc5's
-  `ArithNlCompareProofGenerator`: each comparison literal of the explanation,
-  which states `|a| ⋈ |b|` without `abs`, as `(⋈ (abs a) (abs b))` (the RARE
-  rules `arith-abs-eq`, `arith-abs-int-gt`, `arith-abs-real-gt`, which cvc5's
-  proof leaves as trusted steps), repeated to match the exponents of the
-  conclusion, strict comparisons guarded by disequalities to zero; then
-  `arith_mult_abs_comparison`, the rewriter, and the RARE rule back to the
-  conclusion's form.
+- `ARITH_NL_COMPARISON` uses the templates `arith-abs-eq`, `arith-abs-int-gt`
+  and `arith-abs-real-gt` to relate the solver's literals to comparisons
+  of absolute values. Under the explanation, `EqProof.multAbs` multiplies
+  the comparisons with their multiplicities. For a strict conclusion,
+  each equality also needs a proof that its left factor is nonzero.
+  Rewriting relates the products to the requested conclusion. Printing
+  the proof emits `arith_mult_abs_comparison` and closes the scope.
 
 Every proof is checked when it is made (`EqProof.check`); a lemma whose proof
 does not check has none.
 -/
-
-open Eo
 
 namespace Telos.Solver.Arith.Nl.LemmaProof
 
@@ -130,49 +126,49 @@ def cSet (m : Counts) (v : Node) (k : Nat) : Counts :=
   | none => m.push (v, k)
 def cAdd (m : Counts) (v : Node) : Counts := cSet m v (cGet m v + 1)
 
-/-- The comparison literal `(k (abs a) (abs b))`. -/
-def absLit (k : Kind) (a b : Node) : Node :=
-  Node.mkNode k #[Node.mkNode .ABS #[a], Node.mkNode .ABS #[b]]
-
-/-- The RARE rule relating `(k (abs a) (abs b))` to cvc5's literal without
-`abs` (`mkLit` with `isAbsolute`). -/
-def absRule (k : Kind) (a : Node) : Option CRule :=
-  if k == .EQUAL then some .arith_abs_eq
-  else if k == .GT then some (if isRealTerm a then .arith_abs_real_gt else .arith_abs_int_gt)
+/-- Check the solver's comparison literal against the corresponding RARE template. -/
+private def absRewrite (k : Kind) (a b e : Node) : Option EqProof := do
+  let r : TRule ← match k with
+    | .EQUAL => some .arithAbsEq
+    | .GT => some (if isRealTerm a then .arithAbsRealGt else .arithAbsIntGt)
+    | _ => none
+  let l := MultAbs.absLit (k == .GT) a b
+  if h : r.Ok [a, b] l e then some (.ofStatic (.template r [a, b] false) l e h)
   else none
+
+/-- Prove the guard on a magnitude equality, possibly lifting an integer
+disequality to the reals. -/
+private def nonzeroProof (f : MultAbs.Factor) (deq : Array (Node × EqProof)) : Option EqProof := do
+  if f.x.isConst then return .fromTrue (.rw f.nonzero)
+  let (v, p) ← deq.find? fun (v, _) => stripToReal v == stripToReal f.x
+  if v == f.x then return p
+  let q ← LemmaProof.sameCast (Node.eqNode f.x (ArithRed.zeroOf f.x)) (Node.eqNode v (zeroOf v))
+  return .trans q p
 
 /-- A premise of `arith_mult_abs_comparison`. -/
 inductive CItem where
   /-- An explanation literal `e`, a comparison `(k |a| |b|)`. -/
-  | cmp (e : Node) (k : Kind) (a b : Node)
+  | cmp (e : Node) (k : Kind) (a b : Node) (p : EqProof)
   /-- `(= (abs v) (abs v))`. -/
   | refl (v : Node)
   deriving Inhabited
 
 def CItem.kind : CItem → Kind
-  | .cmp _ k _ _ => k
+  | .cmp _ k _ _ _ => k
   | .refl _ => .EQUAL
-
-/-- The left factor of a premise (`e[0][0]`). -/
-def CItem.left : CItem → Node
-  | .cmp _ _ a _ => a
-  | .refl v => v
 
 /-- The proof of a comparison lemma `(=> h conc)`. -/
 def proveCompare (cmpLit? : Node → Option (Kind × Node × Node)) (lem : Node) : Option EqProof := do
   let .app (.kind .IMPLIES) #[h, conc] := lem | none
-  let exp := match h with
-    | .app (.kind .AND) ls => ls
-    | l => #[l]
   -- the premises, and the disequalities to zero
   let mut items : Array CItem := #[]
-  let mut deq : Array (Node × Node) := #[]
-  for e in exp do
+  let mut deq : Array (Node × EqProof) := #[]
+  for (e, p) in assumptions h do
     match cmpLit? e with
-    | some (k, a, b) => items := items.push (.cmp e k a b)
+    | some (k, a, b) => items := items.push (.cmp e k a b p)
     | none =>
       let v ← isDiseqZero e
-      deq := deq.push (v, e)
+      deq := deq.push (v, p)
   let (ck, ca, cb) ← cmpLit? conc
   -- (the factors without `to_real`, as the keys of the counts)
   let cprod0 := (addProduct ca #[]).map stripToReal
@@ -189,11 +185,11 @@ def proveCompare (cmpLit? : Node → Option (Kind × Node × Node)) (lem : Node)
       m1 := cSet m1 v (cGet m1 v - n)
   let mut eexp : Array Nat := #[]
   for it in items do
-    let .cmp _ _ a b := it | continue
+    let .cmp _ _ a b _ := it | continue
     let e0 := addProduct a #[]
     let e1 := addProduct b #[]
     if e0.isEmpty then
-      let x := stripToReal e1[0]!
+      let x := stripToReal (← e1[0]?)
       let n := cGet m1 x - cGet m0 x
       m1 := cSet m1 x (cGet m1 x - n)
       eexp := eexp.push n
@@ -223,72 +219,33 @@ def proveCompare (cmpLit? : Node → Option (Kind × Node × Node)) (lem : Node)
         items := (items.set! i items[0]!).set! 0 t
         let te := eexp[i]!
         eexp := (eexp.set! i eexp[0]!).set! 0 te
-    | none => pure ()
-    if items[0]?.map CItem.kind != some .GT then none
-  -- the CPC proof
-  let act : ProofStepBuffer.M Unit := do
-    let p ← Proof.push ⟨.refl, [.node h], [], .assume⟩
-    let ih ← ProofStepBuffer.known h p
-    -- the explanation's literals
-    let mut lits : Array (Node × Nat) := #[]
-    if exp.size == 1 then lits := #[(h, ih)]
-    else
-      for i in [0:exp.size] do
-        let q ← Proof.push ⟨.and_elim, [.term (Term.Numeral i)], [p], .step⟩
-        lits := lits.push (exp[i]!, ← ProofStepBuffer.known exp[i]! q)
-    let litIdx := fun (l : Node) => (lits.find? (·.1 == l)).map (·.2)
-    -- each premise's fact, guarded if needed
-    let mut facts : Array Nat := #[]
-    for it in items do
-      let (lit, i) ← match it with
-        | .cmp e k a b =>
-          let some r := absRule k a | throw "a comparison of another kind"
-          let some ie := litIdx e | throw "a literal not in the explanation"
-          let (_, ieq) ← ProofStepBuffer.rule r [.node a, .node b] []
-          -- `(k |a| |b|)` from `(= (k |a| |b|) e)` and `e`
-          ProofStepBuffer.litFact (.trans (.assume ieq) (ProofStepBuffer.atomProof e ie))
-        | .refl v =>
-          let (_, i) ← ProofStepBuffer.rule .refl [.node (Node.mkNode .ABS #[v])] []
-          pure (Node.eqNode (Node.mkNode .ABS #[v]) (Node.mkNode .ABS #[v]), i)
-      if ck == .GT && it.kind != .GT then
-        let t := it.left
-        let z := zeroOf t
-        let tgt := Node.notNode (Node.eqNode t z)
-        let jd ← if t.isConst then
-            let (_, j) ← ProofStepBuffer.litFact (.rw tgt)
-            pure j
-          else
-            let some (_, e) := deq.find? fun (v, _) => v == t || stripToReal v == stripToReal t
-              | throw "no disequality to zero for a premise"
-            let some ie := litIdx e | throw "a literal not in the explanation"
-            if e == tgt then pure ie
-            else
-              -- `(not (= v 0))` as `(not (= (to_real v) 0.0))`, by `arith_poly_norm_rel`
-              let .app (.kind .NOT) #[ea] := e | throw "not a disequality"
-              let some q := LemmaProof.sameCast (Node.eqNode t z) ea | throw "not a disequality to zero"
-              let (_, j) ← ProofStepBuffer.litFact (.trans q (ProofStepBuffer.atomProof e ie))
-              pure j
-        let (_, g) ← ProofStepBuffer.rule .and_intro [] [i, jd]
-        let _ := lit
-        facts := facts.push g
-      else facts := facts.push i
-    -- the premises, repeated as the exponents ask
-    let mut prems : Array Nat := #[]
-    for k in [0:facts.size] do
-      for _ in [0:eexp[k]!] do prems := prems.push facts[k]!
-    let (newConc, inc) ← ProofStepBuffer.rule .arith_mult_abs_comparison [] prems.toList
-    -- the comparison of the conclusion, by rewriting
-    let concc := absLit ck ca cb
-    let (_, icc) ← ProofStepBuffer.litFact (.trans (.rw concc) (.trans (.symm (.rw newConc)) (ProofStepBuffer.atomProof newConc inc)))
-    -- the conclusion's form
-    let some r := absRule ck ca | throw "a comparison of another kind"
-    let (_, ieq) ← ProofStepBuffer.rule r [.node ca, .node cb] []
-    let (_, ic) ← ProofStepBuffer.litFact (.trans (.symm (.assume ieq)) (ProofStepBuffer.atomProof concc icc))
-    let _ ← Proof.push ⟨.scope, [], [← ProofStepBuffer.posOf ic], .pop⟩
-  -- (a cache of its own: the lemma's proof is made in a thunk)
-  match (act.runC {}).run' {} with
-  | .ok (((), _), st) => some (.valid lem (Proof.toCmds st.steps))
-  | .error _ => none
+    | none => none
+  -- Build a proof under the explanation, reusing each comparison for
+  -- all occurrences of the corresponding factors.
+  let strict := ck == .GT
+  let mut factors := #[]
+  let mut qs := #[]
+  for i in [0:items.size] do
+    let copies := eexp[i]!
+    if copies == 0 then continue
+    let (f, q) : MultAbs.Factor × EqProof ← match items[i]! with
+      | .cmp e k a b p => do
+        let r ← absRewrite k a b e
+        pure (⟨a, b, k == .GT, copies⟩, .fromTrue (.trans r p))
+      | .refl v =>
+        let a := MultAbs.mkAbs v
+        pure (⟨v, v, false, copies⟩, .cert a a (.refl a))
+    factors := factors.push f
+    qs := qs.push q
+    if f.needsGuard strict then qs := qs.push (← nonzeroProof f deq)
+  let plan : MultAbs.Plan := ⟨strict, factors.toList⟩
+  let raw := plan.conclusion
+  let target := MultAbs.absLit strict ca cb
+  let r ← absRewrite ck ca cb conc
+  -- The solver and the product rule may order or group the factors differently.
+  let scaled := EqProof.trans (.rw target) (.symm (.rw raw))
+  let q := EqProof.trans (.symm r) (.trans scaled (.multAbs plan qs.toList))
+  LemmaProof.implies h conc q
 
 /-- **A proof of `(lem, true)`** for the lemma `l`. -/
 def proveRaw (cmpLit? : Node → Option (Kind × Node × Node)) (l : Lemma) : Option EqProof := do

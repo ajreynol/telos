@@ -81,9 +81,10 @@ def sameCast (a b : Node) : Option EqProof := do
   let .app (.kind .EQUAL) #[b₁, b₂] := b | none
   let x := Arith.toReal (Node.mkNode .SUB #[a₁, a₂])
   let y := Arith.toReal (Node.mkNode .SUB #[b₁, b₂])
-  let r ← Arith.polyNormRel a 1 1 x y b
-  if r.1 != b then none
-  some (EqProof.ofRw r)
+  let sx := ArithMult.mul (ArithRed.ratC 1) x
+  let sy := ArithMult.mul (ArithRed.ratC 1) y
+  if h : Arith.ArithRelOk a b sx sy then some (.ofStatic (.arithRel sx sy) a b h)
+  else none
 
 /-- The case split of a Boolean formula, checked on nodes. -/
 def split (x : Node) : Option EqProof :=

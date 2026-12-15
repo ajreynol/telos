@@ -581,10 +581,9 @@ The uses at run time now, to replace:
    (`Node.ofEo`);
 2. Logos programs used as side conditions (`ArithRelOk` no longer runs
    `__eo_prog_arith_poly_norm_rel`: see `relShapeOk` below);
-3. the solver's certificates: the CPC proofs of lemmas and facts run by
-   `EqProof.check` (`EqProof.valid` for nonlinear magnitude comparisons and strings, with
-   `Strings.InferProofCons` reading each rule's conclusion back from Logos), to be
-   replaced by native rules proven sound;
+3. the strings solver still uses `EqProof.valid` to check CPC proofs of lemmas
+   and facts. `Strings.InferProofCons` reads rule conclusions back from Logos
+   through `ProofStepBuffer`. These steps need native rules proven sound.
 4. typing: `Node.smtType` for the kinds `Node.fastTy` (each node's type, kept
    when it is built) does not cover yet, and the nil terminators that
    `Node.toEo` types (`typedNil`).
@@ -616,14 +615,14 @@ the parser, which reads Logos's S-expressions straight into nodes and builds no
 terms. A step is to be justified on nodes, by a procedure proven once, with its
 CPC proof built only when a proof is printed. `scripts/logos-runtime.py`
 counts the declarations of the compiled code that use Logos's term types
-(`Eo.*`). On 2026-12-15, 492 declarations in 85 files translate, read back
+(`Eo.*`). On 2026-12-15, 490 declarations in 84 files translate, read back
 or work on terms outside the term machinery itself.
 
 | Area | Declarations | Files |
 | --- | ---: | ---: |
 | Rewriter and preprocessing steps | 280 | 60 |
 | Typing and term helpers | 93 | 11 |
-| Solver certificates | 40 | 9 |
+| Solver certificates | 38 | 8 |
 | Reading terms back into nodes | 41 | 1 |
 | Proof printing that the certificates use | 38 | 4 |
 
@@ -678,6 +677,13 @@ end uses terms only to check and print proofs, when asked. The order of work:
   An odd power takes the sign of the remaining factor. Lean proves the sign
   implication directly for integers and reals. Only proof output builds the
   `arith_mult_sign` command.
+- For magnitude comparisons, `EqProof.multAbs` checks the factors and their
+  multiplicities in [Arith/MultAbs.lean](../Telos/Core/Theory/Arith/MultAbs.lean).
+  A strict product comparison starts with a strict premise. Each equality
+  then needs a proof that the common magnitude is positive. The solver uses
+  the absolute-value templates and `EqProof.implies` to prove the lemma on
+  nodes, preserving quantifier patterns in skolems. The printer reuses each
+  premise for its number of occurrences in `arith_mult_abs_comparison`.
 - Datatype constructor splits use `StaticProc.dtSplit` for both theory lemmas
   and tester exhaustion. The solver and certificate build the disjunction from
   the same declaration. The `dt_split` command is emitted when printing a proof.

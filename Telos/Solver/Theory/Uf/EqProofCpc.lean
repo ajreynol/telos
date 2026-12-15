@@ -127,6 +127,22 @@ partial def emitEq (A : Array Node) (pos : Array Nat) : EqProof → EmitM Nat
     closeChain t (← emitChainWith rewriterExt r.2)
   | .staticT p n m _ => Proof.emitCmds (p.cmds n m)
   | .cert n _ c => do closeChain n (← emitChainWith rewriterExt c)
+  | .multAbs plan qs => do
+    let mut rest := qs
+    let mut prems := #[]
+    for f in plan.factors do
+      let q :: tail := rest | throw "missing magnitude comparison"
+      rest := tail
+      let mut i ← ofAssumptionEq f.lit (← emitEq A pos q)
+      if f.needsGuard plan.strict then
+        let g :: tail := rest | throw "missing nonzero premise"
+        rest := tail
+        let j ← ofAssumptionEq f.nonzero (← emitEq A pos g)
+        i ← push ⟨.and_intro, [], [i, j], .step⟩
+      for _ in [0:f.copies] do prems := prems.push i
+    if !rest.isEmpty then throw "unused magnitude premise"
+    let p ← push ⟨.arith_mult_abs_comparison, [], prems.toList, .step⟩
+    push ⟨.true_intro, [], [p], .step⟩
   | .implies h F q => do
     let a ← push ⟨.refl, [.node h], [], .assume⟩
     let c ← emitEq #[h] #[a] q

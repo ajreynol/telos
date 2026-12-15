@@ -1,5 +1,5 @@
-; ARITH_NL_COMPARISON on a skolem of a quantifier with a pattern: the conclusion
-; of arith_abs_*, read back from Logos, keeps the pattern list (StringsCore.conclusionOf)
+; ARITH_NL_COMPARISON must preserve the skolem's quantifier pattern
+; when building comparisons and products on nodes.
 (set-logic UFNIA)
 (declare-fun P (Int) Bool)
 (declare-const y Int)

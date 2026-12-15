@@ -8,9 +8,8 @@ cvc5's `TheoryProofStepBuffer` (`src/theory/theory_proof_step_buffer.cpp`): a
 proof built step by step, each CPC rule applied to facts already known, its
 conclusion read back from Logos (`conclusionOf`) and known in turn (`rule`);
 an `EqProof` from the known facts gives one more (`eqFact`, `litFact`). The
-strings solver's proofs (`Telos/Solver/Theory/Strings/InferProofCons.lean`)
-and the nonlinear extension's (`Telos/Solver/Theory/Arith/Nl/LemmaProof.lean`)
-are built this way.
+strings solver builds proofs this way in
+`Telos/Solver/Theory/Strings/InferProofCons.lean`.
 -/
 
 open Eo

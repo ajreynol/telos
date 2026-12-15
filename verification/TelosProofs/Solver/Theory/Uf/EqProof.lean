@@ -1,6 +1,7 @@
 import TelosProofs.Core.Step.Learn
 import TelosProofs.Rewriter.Rewriter
 import Telos.Solver.Theory.Uf.EqProof
+import TelosProofs.Core.Theory.Arith.MultAbs
 import TelosProofs.Core.Theory.Quantifiers.FreeVars
 
 /-!
@@ -28,6 +29,7 @@ The cases:
 - `rw`: the rewriter is correct (`rewrite_correct_of_logos`);
 - `staticT`, `cert`: static steps and certified rewrites are sound
   (`StaticProc.provesEq`, `Certified.equiv`);
+- `multAbs` multiplies the comparisons using `MultAbs.sound` under their premises.
 - `implies h F q`: `q` is checked under the assumption `h` alone, so the
   induction is over the assumptions as well as the proof. `h` is closed and
   Boolean, so `q`'s conclusion makes `F` hold wherever `h` does
@@ -285,7 +287,10 @@ theorem check_sound (A : Array Node) (hT : ∀ l ∈ A.toList, HasBoolType l.toE
     (motive_1 := fun A ls qs => (∀ l ∈ A.toList, HasBoolType l.toEo) → StableCond (Holds A) →
       EqProof.check.checkFalses A ls qs = true →
       ∀ l ∈ ls, CondEquiv (Holds A) l.toEo (Term.Boolean false))
-    (motive_3 := fun A cs args i => (∀ l ∈ A.toList, HasBoolType l.toEo) → StableCond (Holds A) →
+    (motive_3 := fun A ls qs => (∀ l ∈ A.toList, HasBoolType l.toEo) → StableCond (Holds A) →
+      EqProof.check.checkLits A ls qs = true →
+      ∀ M, model_wf M → Holds A M → ∀ l ∈ ls, TrueIn M l.toEo)
+    (motive_4 := fun A cs args i => (∀ l ∈ A.toList, HasBoolType l.toEo) → StableCond (Holds A) →
       ∀ ds, EqProof.check.checkArgs A cs args i = some ds →
       (∀ c ∈ cs.toList, c.WellTyped) →
       List.Forall₂ (ArgRel A) ((cs.toList.drop i).take args.length) ds) with
@@ -534,23 +539,47 @@ theorem check_sound (A : Array Node) (hT : ∀ l ∈ A.toList, HasBoolType l.toE
   | case22 A h F q hc _ =>
     intro hT hS a b hab
     simp [EqProof.check, hc] at hab
-  | case23 A =>
+  | case23 A plan qs hc ih =>
+    intro hT hS a b h
+    simp only [EqProof.check, hc, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    simp only [Bool.and_eq_true] at hc
+    rw [toEo_true]
+    exact condEquiv_true (MultAbs.bool_type hc.1) fun M hM hA =>
+      MultAbs.sound hM hc.1 (ih hT hS hc.2 M hM hA)
+  | case24 A plan qs hc _ =>
+    intro hT hS a b hab
+    simp [EqProof.check, hc] at hab
+  | case25 A =>
     rename_i _ _ _ l hl; simp at hl
-  | case24 A l ls q qs ihq ih =>
+  | case26 A l ls q qs ihq ih =>
     rename_i hT hS hf x hx
     simp only [EqProof.check.checkFalses, Bool.and_eq_true, beq_iff_eq] at hf
     rcases List.mem_cons.1 hx with rfl | hx
     · have := ihq hT hS _ _ hf.1; rwa [toEo_false] at this
     · exact ih hT hS hf.2 x hx
-  | case25 t A x h₁ h₂ =>
+  | case27 t A x h₁ h₂ =>
     rename_i _ _ hf _ _
     exfalso
     cases x <;> cases t <;> simp_all [EqProof.check.checkFalses]
-  | case26 A cs i =>
+  | case28 A =>
+    rename_i _ _ _ _ _ _ l hl
+    simp at hl
+  | case29 A l ls q qs ihq ih =>
+    rename_i hT hS hc M hM hA x hx
+    simp only [EqProof.check.checkLits, Bool.and_eq_true, beq_iff_eq] at hc
+    rcases List.mem_cons.1 hx with rfl | hx
+    · exact (lit_of_assumptionEq (ihq hT hS _ _ hc.1)).2 M hM hA
+    · exact ih hT hS hc.2 M hM hA x hx
+  | case30 t A x h₁ h₂ =>
+    rename_i _ _ hc _ _ _ _ _
+    exfalso
+    cases x <;> cases t <;> simp_all [EqProof.check.checkLits]
+  | case31 A cs i =>
     rename_i _ _ ds h _
     simp only [EqProof.check.checkArgs, Option.some.injEq] at h
     subst h; simp
-  | case27 A cs rest i ih =>
+  | case32 A cs rest i ih =>
     rename_i hT hS ds h hcs
     simp only [EqProof.check.checkArgs, Option.bind_eq_bind, Option.bind_eq_some_iff,
       Option.some.injEq] at h
@@ -561,7 +590,7 @@ theorem check_sound (A : Array Node) (hT : ∀ l ∈ A.toList, HasBoolType l.toE
     refine List.Forall₂.cons ?_ (ih hT hS ds' hds' hcs)
     have hw := hcs _ (Array.mem_toList_iff.2 (Array.getElem_mem hi))
     exact CondEquiv.refl _ hw
-  | case28 A cs q rest i ihq ih =>
+  | case33 A cs q rest i ihq ih =>
     rename_i hT hS ds h hcs
     simp only [EqProof.check.checkArgs, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
     obtain ⟨c, hc, ⟨a, d⟩, hq, h⟩ := h

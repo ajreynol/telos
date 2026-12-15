@@ -466,6 +466,68 @@ private def rejectSign (h m : Node) (pos : Bool) : Bool :=
 #guard rejectSign (andNode (nonzero ix) (nonzero iy)) (ArithMult.mul ix ix) true
 #guard rejectSign (notNode (eqNode ix one)) (ArithMult.mul ix ix) true
 
+/-! Magnitude comparisons use one proof per factor, including the guards
+needed to multiply a strict comparison by a magnitude equality. -/
+
+private abbrev Comparison := Kind × Node × Node
+
+private def cmpFormula (c : Comparison) :=
+  Solver.Arith.Nl.mkAbsLit c.1 c.2.1 c.2.2
+
+private def comparisonProof (cs : Array Comparison) (guards : Array Node) (goal : Comparison) :=
+  let h := Solver.Arith.Nl.mkAnd (cs.map cmpFormula ++ guards)
+  let lem := mkNode .IMPLIES #[h, cmpFormula goal]
+  let lookup := fun l => (cs.push goal).find? (fun c => cmpFormula c == l)
+  Solver.Arith.Nl.LemmaProof.prove lookup ⟨"ARITH_NL_COMPARISON", lem, .compare⟩
+
+private def checkComparison (cs : Array Comparison) (guards : Array Node) (goal : Comparison)
+    (copies : List Nat) : Bool := Id.run do
+  let some p := comparisonProof cs guards goal | return false
+  let .implies h c (.trans (.symm (.staticT (.template ..) ..))
+      (.trans _ (.multAbs plan _))) := p | return false
+  if plan.factors.map (·.copies) != copies then return false
+  let .ok (_, st) := (emitEq #[] #[] p).run {} | return false
+  return decide (ProvesEq ((Telos.Proof.toCmds st.steps).foldr .cons .nil)
+    (mkNode .IMPLIES #[h, c]) mkTrue)
+
+private def iz : Node := .var "iz" .integer
+private def iw : Node := .var "iw" .integer
+private def sharedGoal (a b c : Node) : Comparison :=
+  (.GT, ArithMult.mul a c, ArithMult.mul b c)
+
+#guard checkComparison #[(.EQUAL, ix, iy)] #[]
+  (.EQUAL, ArithMult.mul ix ix, ArithMult.mul iy iy) [2]
+#guard checkComparison #[(.GT, rx, ry)] #[]
+  (.GT, mkNode .MULT #[rx, rx, rx], mkNode .MULT #[ry, ry, ry]) [3]
+-- Move the strict comparison first and guard the equality.
+#guard checkComparison #[(.EQUAL, iz, iw), (.GT, ix, iy)] #[nonzero iz]
+  (.GT, ArithMult.mul ix iz, ArithMult.mul iy iw) [1, 1]
+-- A cancelled common factor still needs a guard, including across a cast.
+#guard checkComparison #[(.GT, ix, iy)] #[nonzero iz] (sharedGoal ix iy iz) [1, 1]
+#guard checkComparison #[(.GT, rx, ry)] #[nonzero ix]
+  (sharedGoal rx ry (mkNode .TO_REAL #[ix])) [1, 1]
+#guard (comparisonProof #[(.GT, rx, ry)] #[nonzero iy]
+  (sharedGoal rx ry (mkNode .TO_REAL #[ix]))).isNone
+#guard (comparisonProof #[(.GT, ix, iy)] #[] (sharedGoal ix iy iz)).isNone
+#guard (comparisonProof #[(.GT, ix, iy)] #[nonzero iw] (sharedGoal ix iy iz)).isNone
+#guard (comparisonProof #[(.EQUAL, ix, iy)] #[nonzero iz] (sharedGoal ix iy iz)).isNone
+#guard (comparisonProof #[(.GT, ix, iy)] #[nonzero iz] (sharedGoal iy ix iz)).isNone
+
+-- Check the certificate independently of the solver's plan builder.
+#guard
+  let plan : MultAbs.Plan := ⟨true, [⟨ix, iy, true, 1⟩, ⟨iz, iw, false, 1⟩]⟩
+  let a := plan.premises.toArray
+  let valid := EqProof.multAbs plan [.assume 0, .assume 1, .assume 2]
+  EqProof.check a valid == some (plan.conclusion, mkTrue) &&
+    (EqProof.check a (.multAbs plan [.assume 0, .assume 1])).isNone &&
+    (EqProof.check a (.multAbs plan [.assume 1, .assume 0, .assume 2])).isNone &&
+    (EqProof.check a (.multAbs plan [.assume 0, .assume 1, .assume 2, .assume 2])).isNone
+#guard !MultAbs.Plan.ok ⟨false, [⟨ix, iy, false, 1⟩]⟩
+#guard !MultAbs.Plan.ok ⟨false, [⟨ix, iy, false, 2⟩, ⟨iz, iw, false, 0⟩]⟩
+#guard !MultAbs.Plan.ok ⟨true, [⟨ix, iy, false, 1⟩, ⟨iz, iw, true, 1⟩]⟩
+#guard !MultAbs.Plan.ok ⟨false, [⟨ix, iy, false, 1⟩, ⟨iz, iw, true, 1⟩]⟩
+#guard !MultAbs.Plan.ok ⟨true, [⟨ix, iy, true, 1⟩, ⟨rx, ry, false, 1⟩]⟩
+
 -- Nonlinear factoring must prove the definition of the actual skolem.
 private def sum := mkNode .ADD #[.var "x" .integer, .var "y" .integer]
 private def factorDef (k : Node) :=
