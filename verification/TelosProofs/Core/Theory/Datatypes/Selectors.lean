@@ -38,6 +38,49 @@ theorem tupleSelectors (fs : List TypeNode) (j : Nat) :
     rw [show (j : Int) + 1 = (↑(j+1) : Int) by omega, ih, mk_apply (by simp) (eoList_ne _)]
     simp only [List.range'_succ, List.map_cons, eoList]
 
+private theorem tupleInstRec (fs : List TypeNode) (t : Node) (ht : t.toEo ≠ .Stuck) (j : Nat) :
+    __mk_dt_inst_tuple_rec (TypeNode.mkTuple fs).toEo t.toEo (.Numeral (j : Int)) =
+      (mkTupleNode ((List.range' j fs.length).map fun k : Nat => mkIndexedNode .TUPLE_SELECT #[k] #[t])).toEo := by
+  induction fs generalizing j with
+  | nil =>
+    change __mk_dt_inst_tuple_rec TypeNode.unitTuple.toEo _ _ = (mkNode .TUPLE_UNIT #[]).toEo
+    rw [TypeNode.toEo, __mk_dt_inst_tuple_rec.eq_3 _ _ ht (by simp), unitEo]
+  | cons f fs ih =>
+    change __mk_dt_inst_tuple_rec (TypeNode.tuple f (TypeNode.mkTuple fs)).toEo _ _ = _
+    rw [TypeNode.toEo, __mk_dt_inst_tuple_rec.eq_4 _ _ _ _ ht (by simp),
+      List.length_cons, List.range'_succ, List.map_cons]
+    change __eo_mk_apply (.Apply (.UOp .tuple) (.Apply (.UOp1 .tuple_select (.Numeral (j : Int))) t.toEo))
+      (__mk_dt_inst_tuple_rec (TypeNode.mkTuple fs).toEo t.toEo (.Numeral ((j : Int) + 1))) =
+      (mkNode .TUPLE #[mkIndexedNode .TUPLE_SELECT #[j] #[t], mkTupleNode _]).toEo
+    rw [show (j : Int) + 1 = (↑(j+1) : Int) by omega, ih, mk_apply (by simp) (tupleNeStuck _),
+      tupleEo, tupleSelectorEo]
+    rfl
+
+theorem tupleInst_step [LogosFacts] {t n m : Node} (h : shapeOk (.tupleInst t) n m = true) :
+    __eo_prog_dt_inst (eqFormula n m) = eqFormula n m := by
+  cases hs : tupleSort? t with
+  | none => simp [shapeOk, hs] at h
+  | some info =>
+    obtain ⟨T, fs⟩ := info
+    simp only [shapeOk, hs, Bool.and_eq_true, beq_iff_eq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    obtain ⟨ha, rfl⟩ := tupleSort_spec hs
+    have ht := typeOf (beq_iff_eq.mp ha : varTy (TypeNode.mkTuple fs) = some t.smtTypeF)
+    have hx := Template.toEo_ne_stuck (by rw [smtTypeF_eq]; exact typedAs_wellTyped ha)
+    have hi : __mk_dt_inst_tuple (TypeNode.mkTuple fs).toEo t.toEo = (tupleInst t fs.length).toEo := by
+      rw [tupleInst, List.range_eq_range']
+      cases fs with
+      | nil =>
+        change __mk_dt_inst_tuple TypeNode.unitTuple.toEo _ = (mkNode .TUPLE_UNIT #[]).toEo
+        rw [TypeNode.toEo, __mk_dt_inst_tuple.eq_3 _ hx, unitEo]
+      | cons f fs =>
+        change __mk_dt_inst_tuple (TypeNode.tuple f (TypeNode.mkTuple fs)).toEo _ = _
+        rw [TypeNode.toEo, __mk_dt_inst_tuple.eq_2 _ _ _ hx]
+        exact tupleInstRec (f :: fs) t hx 0
+    rw [eqFormula, Template.toEo_eq, eqFormula, eoApp2, eoApp2,
+      show mkTrue.toEo = .Boolean true by simp [mkTrue, Node.toEo, Const.toEo],
+      __eo_prog_dt_inst.eq_1, __mk_dt_inst_prem.eq_2 _ hx, ht, hi, tupleInst, requires_self (tupleNeStuck _)]
+
 theorem selectIndex (f : Nat → Term) (inj : Function.Injective f) (ne : ∀ j, f j ≠ .Stuck)
     {j count : Nat} (h : j < count) :
     __eo_list_find .__eo_List_cons (eoList ((List.range' 0 count).map f)) (f j) = .Numeral (j : Int) := by

@@ -18,6 +18,7 @@ inductive Rule where
   | collapseTester
   | collapseUpdater
   | updaterElim
+  | tupleInst (t : Node)
 
 def Rule.cpc : Rule → CRule
   | .consEq => .dt_cons_eq
@@ -27,6 +28,7 @@ def Rule.cpc : Rule → CRule
   | .collapseTester => .dt_collapse_tester
   | .collapseUpdater => .dt_collapse_updater
   | .updaterElim => .dt_updater_elim
+  | .tupleInst _ => .dt_inst
 
 /-- A constructor application with the datatype, constructor index and fields. -/
 def consApp? : Node → Option (TypeNode × Nat × Array Node)
@@ -41,6 +43,10 @@ def tupleElems? : Node → Option (List Node)
 
 def mkTupleNode (es : List Node) : Node :=
   es.foldr (fun a r => mkNode .TUPLE #[a, r]) (mkNode .TUPLE_UNIT #[])
+
+/-- Reconstruct a tuple from its projections, in field order. -/
+def tupleInst (t : Node) (arity : Nat) : Node :=
+  mkTupleNode ((List.range arity).map fun j : Nat => mkIndexedNode .TUPLE_SELECT #[j] #[t])
 
 def mkAndOf : List Node → Node
   | [] => mkTrue
@@ -194,6 +200,10 @@ def shapeOk : Rule → Node → Node → Bool
   | .collapseTester => fun n m => collapseTesterRhs? n == some m
   | .collapseUpdater => fun n m => collapseUpdaterRhs? n == some m
   | .updaterElim => fun n m => updaterElimRhs? n == some m
+  | .tupleInst t => fun n m =>
+    match tupleSort? t with
+    | some (_, fs) => n == mkTrue && m == eqNode t (tupleInst t fs.length)
+    | none => false
 
 def check (r : Rule) (n m : Node) : Bool :=
   shapeOk r n m && (eqNode n m).smtTypeF == .Bool

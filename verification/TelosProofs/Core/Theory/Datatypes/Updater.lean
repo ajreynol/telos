@@ -65,12 +65,7 @@ private theorem tupleSet (cs : List Node) (j : Nat) (u : Node) (hu : u.toEo ≠ 
       change __eo_mk_apply (.Apply (.UOp .tuple) a.toEo)
         (__tuple_collapse_updater_rhs (mkTupleNode cs).toEo u.toEo (.Numeral ((j+1 : Nat) - 1 : Int))) = _
       rw [show ((j+1 : Nat) - 1 : Int) = (j : Int) by omega, ih _ (by simp at hj; omega),
-        mk_apply (by simp)]
-      cases cs.set j u with
-      | nil => simp [mkTupleNode, unitEo]
-      | cons a cs =>
-        change (mkNode .TUPLE #[a, mkTupleNode cs]).toEo ≠ _
-        simp [tupleEo, eoApp2]
+        mk_apply (by simp) (tupleNeStuck _)]
 
 private theorem consSet (cs : List Term) (f u : Term) (hf : f ≠ .Stuck) (hu : u ≠ .Stuck) (j : Nat)
     (hj : j < cs.length) (hs : ∀ a ∈ cs, a ≠ .Stuck) :
@@ -224,15 +219,6 @@ private theorem tupleElimFields (j : Nat) (t u : Node) (ks : List Nat) :
     __tuple_updater_elim_rhs (tupleUpdater j t.toEo u.toEo) (eoList (ks.map tupleSel)) =
       (mkTupleNode (ks.map fun k => if k == j then u else mkIndexedNode .TUPLE_SELECT #[k] #[t])).toEo := by
   let field := fun k : Nat => if k == j then u else mkIndexedNode .TUPLE_SELECT #[k] #[t]
-  have hne (xs : List Node) : (mkTupleNode xs).toEo ≠ .Stuck := by
-    cases xs with
-    | nil =>
-      change (mkNode .TUPLE_UNIT #[]).toEo ≠ _
-      rw [unitEo]
-      simp
-    | cons x xs =>
-      change (mkNode .TUPLE #[x, mkTupleNode xs]).toEo ≠ _
-      simp [tupleEo, eoApp2]
   induction ks with
   | nil =>
     change __tuple_updater_elim_rhs (tupleUpdater j t.toEo u.toEo) .__eo_List_nil = (mkNode .TUPLE_UNIT #[]).toEo
@@ -245,11 +231,11 @@ private theorem tupleElimFields (j : Nat) (t u : Node) (ks : List Nat) :
     rw [__tuple_updater_elim_rhs.eq_3, eo_eq (by simp) (by simp), tupleEo, eoApp2]
     by_cases he : k = j
     · subst k
-      rw [decide_eq_true rfl, eo_ite_true, ih, mk_apply (by simp) (hne _)]
+      rw [decide_eq_true rfl, eo_ite_true, ih, mk_apply (by simp) (tupleNeStuck _)]
       simp [field]
     · rw [decide_eq_false (fun e : Term.Numeral (k : Int) = .Numeral (j : Int) =>
         he (Int.ofNat_inj.mp (Term.Numeral.inj e))), eo_ite_false, __eo_l_1___tuple_updater_elim_rhs.eq_1,
-        ih, mk_apply (by simp) (hne _)]
+        ih, mk_apply (by simp) (tupleNeStuck _)]
       simp [field, he, tupleSelectorEo]
 
 private theorem eliminationCtor [LogosFacts] (s : String) (d : DtDecl) (i j : Nat) (t u : Node) (fs : List TypeNode)

@@ -16,6 +16,8 @@ the theory sends (`TheoryDatatypes`'s inferences that are lemmas):
   then congruence;
 - `DATATYPES_INST` from a tester, `(=> (is-C x) (= x (C (s₁ x) …)))`: a static
   `dt-inst` under the assumption of the tester, then `scope`;
+- `DATATYPES_INST` of a tuple, `(= x (tuple (select₀ x) …))`: a static
+  `dt_inst` with `true` in place of the tester;
 - `DATATYPES_COLLAPSE_SEL` (a lemma when the selector's type is not a
   datatype), `(=> (= a c) (= (s a) r))` for a constructor term `c`: under the
   assumption, congruence and `dt-collapse-selector`, then `scope`.
@@ -27,11 +29,9 @@ cvc5 proves these lemmas as its inference manager sends them, with proofs on;
 these certificates are telos's own, by the same CPC rules.
 -/
 
-open Eo
-
 namespace Telos.Solver.Datatypes.LemmaProof
 
-open Proof _root_.Telos.Solver.LemmaProof
+open _root_.Telos.Solver.LemmaProof
 
 /-- A proof of `(= (sⱼ t) aⱼ)`, for `sⱼ` the selector of the argument `j` of the
 constructor term `t = (C a₁ … aₙ)`. -/
@@ -70,9 +70,9 @@ def prove (id : String) (lem : Node) : Option EqProof := do
     -- a tuple and the tuple of its fields: `dt_inst`, with no tester
     if let some T := DType.dtType? t then
       if DType.isTupleType T && (DType.consApp? t).isNone then
-        if r != DType.getInstCons t T 0 then none
-        let eq := Node.eqNode Node.mkTrue lem
-        return .symm (.valid eq [LemmaProof.ruleStep .dt_inst eq])
+        if h : DtRewrite.check (.tupleInst t) Node.mkTrue lem = true then
+          return .symm (.ofStatic (.dtRewrite (.tupleInst t)) Node.mkTrue lem h)
+        else none
     -- `t` is a constructor term, `r` its instantiation with its skolem
     let (T, i, as) ← DType.consApp? t
     let (T', i', ss) ← DType.consApp? r

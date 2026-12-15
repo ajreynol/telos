@@ -139,6 +139,7 @@ def mkTester (n : Node) (T : TypeNode) (i : Nat) : Node :=
 def getInstCons (n : Node) (T : TypeNode) (i : Nat) : Node :=
   match T with
   | .datatype s d => DtTester.instCons s d i n
+  | .tuple .. | .unitTuple => DtRewrite.tupleInst n (numFields T i)
   | _ => mkCons T i ((Array.range (numFields T i)).map fun j => mkSel T i j n)
 
 /-- `mkSplit`: the disjunction of the testers of `n`. -/

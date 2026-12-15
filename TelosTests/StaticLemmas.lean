@@ -96,6 +96,23 @@ private def listType : TypeNode :=
   let t := Node.var "xs" listType
   (Datatypes.LemmaProof.testerInst (DType.mkTester t listType 1) (eqNode t t)).isNone
 
+-- Tuples have no tester. Check the static proof and replay its dt_inst command.
+private def tupleInst (T : TypeNode) : Bool :=
+  let t := Node.var "tuple" T
+  let lem := eqNode t (DType.getInstCons t T 0)
+  (Datatypes.LemmaProof.prove "DATATYPES_INST" lem).any (staticProof lem)
+
+#guard tupleInst .unitTuple
+#guard tupleInst (TypeNode.mkTuple [.integer])
+#guard tupleInst (TypeNode.mkTuple [.integer, .boolean, TypeNode.mkTuple [.string, .integer]])
+-- Swapping two fields of the same type is well typed but is not an instantiation.
+#guard
+  let T := TypeNode.mkTuple [.integer, .integer]
+  let t := Node.var "pair" T
+  let swapped := DType.mkCons T 0 #[DType.mkSel T 0 1 t, DType.mkSel T 0 0 t]
+  (Datatypes.LemmaProof.prove "DATATYPES_INST" (eqNode t swapped)).isNone
+#guard !(DtRewrite.check (.tupleInst s) mkTrue (eqNode s s))
+
 private def x := mkBoundVar "x" .integer
 private def y := mkBoundVar "y" .integer
 private def one : Node := .const (.integer 1)

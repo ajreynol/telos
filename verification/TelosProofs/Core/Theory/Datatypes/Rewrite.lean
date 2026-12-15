@@ -104,5 +104,6 @@ theorem provesEq [LogosFacts] {r : Rule} {n m : Node} (h : Ok r n m) : ProvesEq 
   · exact Template.provesEq_one (cmdTranslationOk_of_args harg) (collapseTester_step hs hm) hb
   · exact Template.provesEq_one (cmdTranslationOk_of_args harg) (collapseUpdater_step hs hn hm) hb
   · exact Template.provesEq_one (cmdTranslationOk_of_args harg) (updaterElim_step hs hm) hb
+  · exact Template.provesEq_one (cmdTranslationOk_of_args harg) (tupleInst_step hs) hb
 
 end Telos.DtRewrite

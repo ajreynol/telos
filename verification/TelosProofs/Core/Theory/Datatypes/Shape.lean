@@ -45,6 +45,13 @@ theorem tupleEo (a r : Node) : (mkNode .TUPLE #[a, r]).toEo = eoApp2 .tuple a.to
 theorem unitEo : (mkNode .TUPLE_UNIT #[]).toEo = .UOp .tuple_unit := by
   simp [mkNode, toEo_app, Op.eoShape, Kind.eoShape, AppShape.toEo, Arity.accepts]
 
+theorem tupleNeStuck (xs : List Node) : (mkTupleNode xs).toEo ≠ .Stuck := by
+  cases xs with
+  | nil => simp [mkTupleNode, unitEo]
+  | cons x xs =>
+    change (mkNode .TUPLE #[x, mkTupleNode xs]).toEo ≠ _
+    simp [tupleEo, eoApp2]
+
 theorem tupleElems_spec {t : Node} {xs : List Node} (h : tupleElems? t = some xs) :
     t = mkTupleNode xs := by
   fun_induction tupleElems? t generalizing xs
