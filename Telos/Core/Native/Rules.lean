@@ -317,6 +317,18 @@ state `s`. -/
 def step (s : CState) (look : Int → Term) (hl : ∀ i, look i = __eo_state_proven_nth s i)
     (r : CRule) (args : CArgList) (ps : CIndexList) :
     { result : Term // result = __eo_cmd_step_proven s r args ps } :=
+  let reInBinary (reOp boolOp : UserOp) (identity : Bool) (t a b bs : Term) : Term :=
+    match t, a, b, bs with
+    | .Stuck, _, _, _ | _, .Stuck, _, _ | _, _, .Stuck, _ | _, _, _, .Stuck => .Stuck
+    | t, a, b, bs =>
+      let tail := app2 reOp b bs
+      let member := .Apply (.UOp .str_in_re) t
+      let lhs := .Apply member (app2 reOp a tail)
+      let rest := __eo_list_singleton_elim (.UOp reOp) tail
+      let restMember := __eo_mk_apply member rest
+      let rhsTail := __eo_mk_apply (__eo_mk_apply (.UOp boolOp) restMember) (.Boolean identity)
+      let rhs := __eo_mk_apply (.Apply (.UOp boolOp) (.Apply member a)) rhsTail
+      __eo_mk_apply (eqLeft lhs) rhs
   match r, args, ps with
   | .refl, .cons t .nil, .nil => ⟨refl t, refl_eq t⟩
   | .symm, .nil, .cons i .nil => ⟨symm (look i), by rw [symm_eq, hl]; rfl⟩
@@ -460,6 +472,25 @@ def step (s : CState) (look : Int → Term) (hl : ∀ i, look i = __eo_state_pro
     ⟨NativeStrings.__eo_prog_str_in_re_consume t, NativeStrings.strInReConsume_eq t⟩
   | .str_in_re_concat_star_char, .cons t .nil, .nil =>
     ⟨NativeStrings.__eo_prog_str_in_re_concat_star_char t, NativeStrings.strInReConcatStarChar_eq t⟩
+  | .re_in_comp, .cons t (.cons regex .nil), .nil =>
+    ⟨(match t, regex with
+      | .Stuck, _ | _, .Stuck => .Stuck
+      | t, regex =>
+        let member := .Apply (.UOp .str_in_re) t
+        app2 .eq (.Apply member (.Apply (.UOp .re_comp) regex)) (.Apply (.UOp .not) (.Apply member regex))), by
+      show _ = __eo_prog_re_in_comp t regex
+      unfold __eo_prog_re_in_comp app2
+      rfl⟩
+  | .str_in_re_union_elim, .cons t (.cons a (.cons b (.cons bs .nil))), .nil =>
+    ⟨reInBinary .re_union .or false t a b bs, by
+      show _ = __eo_prog_str_in_re_union_elim t a b bs
+      unfold __eo_prog_str_in_re_union_elim reInBinary app2 eqLeft
+      rfl⟩
+  | .str_in_re_inter_elim, .cons t (.cons a (.cons b (.cons bs .nil))), .nil =>
+    ⟨reInBinary .re_inter .and true t a b bs, by
+      show _ = __eo_prog_str_in_re_inter_elim t a b bs
+      unfold __eo_prog_str_in_re_inter_elim reInBinary app2 eqLeft
+      rfl⟩
   | .seq_eval_op, .cons t .nil, .nil =>
     ⟨NativeStrings.__eo_prog_seq_eval_op t, NativeStrings.seqEvalOp_eq t⟩
   -- rules whose side conditions compare large shared terms (`CoreRules.lean`)
@@ -586,6 +617,32 @@ def step (s : CState) (look : Int → Term) (hl : ∀ i, look i = __eo_state_pro
   | .str_substr_len_include, .cons a (.cons b (.cons c (.cons d .nil))), .cons i .nil =>
     ⟨NativeStrings.__eo_prog_str_substr_len_include a b c d (.pf (look i)), by
       rw [NativeStrings.substrLenInclude_eq, hl]; rfl⟩
+  | .str_substr_empty_range, .cons t (.cons start (.cons count (.cons ty .nil))), .cons i .nil =>
+    ⟨(match t, start, count, ty, Proof.pf (look i) with
+      | .Stuck, _, _, _, _ | _, .Stuck, _, _, _ | _, _, .Stuck, _, _ => .Stuck
+      | t, start, count, .Apply (.UOp .Seq) elemTy,
+          .pf (app2 .eq (app2 .geq (.Numeral 0) count') (.Boolean true)) =>
+        let empty := __seq_empty (.Apply (.UOp .Seq) elemTy)
+        let result := __eo_mk_apply (eqLeft (substr t start count)) empty
+        __eo_requires (__eo_eq count count') (.Boolean true) result
+      | _, _, _, _, _ => .Stuck), by
+      show _ = __eo_prog_str_substr_empty_range t start count ty (.pf _)
+      rw [hl]
+      unfold __eo_prog_str_substr_empty_range substr eqLeft app2
+      rfl⟩
+  | .str_substr_empty_start, .cons t (.cons start (.cons count (.cons ty .nil))), .cons i .nil =>
+    ⟨(match t, start, count, ty, Proof.pf (look i) with
+      | .Stuck, _, _, _, _ | _, .Stuck, _, _, _ | _, _, .Stuck, _, _ => .Stuck
+      | t, start, count, .Apply (.UOp .Seq) elemTy,
+          .pf (app2 .eq (app2 .geq start' (.Apply (.UOp .str_len) t')) (.Boolean true)) =>
+        let empty := __seq_empty (.Apply (.UOp .Seq) elemTy)
+        let result := __eo_mk_apply (eqLeft (substr t start count)) empty
+        __eo_requires (__eo_and (__eo_eq start start') (__eo_eq t t')) (.Boolean true) result
+      | _, _, _, _, _ => .Stuck), by
+      show _ = __eo_prog_str_substr_empty_start t start count ty (.pf _)
+      rw [hl]
+      unfold __eo_prog_str_substr_empty_start substr eqLeft app2
+      rfl⟩
   | .str_eq_len_false, .cons a (.cons b .nil), .cons i .nil =>
     ⟨(match a, b, Proof.pf (look i) with
       | .Stuck, _, _ | _, .Stuck, _ => .Stuck
