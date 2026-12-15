@@ -609,8 +609,10 @@ end uses terms only to check and print proofs, when asked. The order of work:
   [ReUnfold.lean](../Telos/Core/Theory/Strings/ReUnfold.lean), including
   fixed prefixes and suffixes. Prefix conflicts still use the CPC proof
   buffer. Quantifier congruence (`QUANTIFIERS_TDB_DEQ_CONG`) uses
-  `EqProof.implies` over `congAt`. Instantiation and skolemization still use
-  `underAssumption`.
+  `EqProof.implies` over `congAt`. Instantiation and skolemization have
+  static certificates that validate simultaneous substitution on nodes
+  (`Telos/Core/Theory/Quantifiers/Lemmas.lean`). Instances outside the node
+  checks' supported term shapes can still use `underAssumption`.
 - Boolean case splits in theory combination, strings and nonlinear arithmetic
   use `StaticProc.split`. The string length split and character-code injectivity
   are also static. Nonlinear factoring uses `EqProof.purify`, which checks the

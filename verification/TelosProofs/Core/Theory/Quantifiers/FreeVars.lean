@@ -751,4 +751,9 @@ theorem closed_sound {n : Node} (h : closed n = true) : __eo_is_closed n.toEo = 
   rw [__eo_is_closed.eq_2 _ hc.neStuck]
   exact hc.eoClosed rfl [] (fun k hk => by simp at hk) (by simp)
 
+/-- CPC substitution uses its own closedness test for the same closed nodes. -/
+theorem closed_substitute {n : Node} (h : closed n = true) :
+    __is_closed_rec n.toEo .__eo_List_nil = .Boolean true :=
+  (check_clean (.bound {}) n h).closed rfl [] (fun k hk => by simp at hk) (by simp)
+
 end Telos.QuantFreeVars

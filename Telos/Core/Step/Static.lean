@@ -3,6 +3,7 @@ import Telos.Core.Template
 import Telos.Core.Theory.Booleans.AciNorm
 import Telos.Core.Theory.Booleans.Absorb
 import Telos.Core.Theory.Quantifiers.Rewrite
+import Telos.Core.Theory.Quantifiers.Lemmas
 import Telos.Core.Theory.Strings.LenConcat
 import Telos.Core.Theory.Booleans.DeMorgan
 import Telos.Core.Theory.Datatypes.DtTester
@@ -152,6 +153,10 @@ inductive StaticProc where
   | arraysExt (a b : Node)
   /-- `true` to `(= (select (store a i e) i) e)`, by `arrays_read_over_write_1`. -/
   | arraysRow1 (a i e : Node)
+  /-- A simultaneous instance of a universal formula, by `instantiate`. -/
+  | quantInstantiate (q : Node) (ts : List Node) (body : Node)
+  /-- The existential witness lemma of a negated universal formula, by `skolemize`. -/
+  | quantSkolemize (q conc : Node)
   /-- `true` to the lemma `StringsExt.lemma str s t`, by `string_ext` under its
   premise `(not (= s t))`. -/
   | stringExt (str : Bool) (s t : Node)
@@ -335,6 +340,10 @@ def StaticProc.Ok : StaticProc → Node → Node → Prop
     n = Node.mkTrue ∧ m = ArraysLemma.row contra a i e j ∧ ArraysLemma.rowOk contra a i e j = true
   | .arraysExt a b, n, m => n = Node.mkTrue ∧ m = ArraysLemma.ext a b ∧ ArraysLemma.extOk a b = true
   | .arraysRow1 a i e, n, m => n = Node.mkTrue ∧ m = ArraysLemma.row1 a i e ∧ ArraysLemma.row1Ok a i e = true
+  | .quantInstantiate q ts body, n, m =>
+    n = Node.mkTrue ∧ m = Node.mkNode .IMPLIES #[q, body] ∧ QuantLemma.instantiateOk q ts body = true
+  | .quantSkolemize q conc, n, m =>
+    n = Node.mkTrue ∧ m = Node.mkNode .IMPLIES #[Node.notNode q, conc] ∧ QuantLemma.skolemizeOk q conc = true
   | .stringExt str s t, n, m => n = Node.mkTrue ∧ m = StringsExt.lemma str s t ∧ StringsExt.ok str s t = true
   | .stringLengthPos s e, n, m =>
     n = Node.mkTrue ∧ m = StringsLemma.lengthPos s e ∧ StringsLemma.emptyOk s e = true ∧ m.smtTypeF = .Bool
@@ -406,6 +415,9 @@ def StaticProc.cmds : StaticProc → Node → Node → CCmdList
   | .arraysRow1 a i e, _, _ =>
     StaticProc.lemmaCmds (.step .arrays_read_over_write_1
       (.cons (ArraysLemma.select (ArraysLemma.store a i e) i).toEo .nil) .nil)
+  | .quantInstantiate q ts _, _, _ =>
+    StaticProc.scopedCmds q .instantiate (.cons (eoList (ts.map Node.toEo)) .nil)
+  | .quantSkolemize q _, _, _ => StaticProc.scopedCmds (Node.notNode q) .skolemize .nil
   | .stringExt _ s t, _, _ => StaticProc.scopedCmds (StringsExt.hyp s t) .string_ext .nil
   | .stringLengthPos s _, _, _ => StaticProc.lemmaCmds (.step .string_length_pos (.cons s.toEo .nil) .nil)
   | .stringCodeInj s t, _, _ => StaticProc.lemmaCmds (.step .string_code_inj (.cons s.toEo (.cons t.toEo .nil)) .nil)

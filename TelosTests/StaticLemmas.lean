@@ -1,6 +1,7 @@
 import Telos.Solver.Theory.Strings.LemmaProof
 import Telos.Solver.Theory.Arith.Nl.LemmaProof
 import Telos.Solver.Theory.Datatypes.LemmaProof
+import Telos.Solver.Theory.Quantifiers.LemmaProof
 
 /-! Solver lemmas must use the static step. Replay its commands separately
 to check the CPC that a printed proof will use. -/
@@ -93,6 +94,33 @@ private def listType : TypeNode :=
 #guard
   let t := Node.var "xs" listType
   (Datatypes.LemmaProof.testerInst (DType.mkTester t listType 1) (eqNode t t)).isNone
+
+private def x := mkBoundVar "x" .integer
+private def y := mkBoundVar "y" .integer
+private def one : Node := .const (.integer 1)
+private def two : Node := .const (.integer 2)
+
+-- The inner binder shadows x while y is still substituted in its body.
+private def quantBody (a b : Node) : Node :=
+  andNode (eqNode a b) (QuantifiersRewriter.mkQuant .EXISTS #[x] (eqNode x b))
+
+private def universal := QuantifiersRewriter.mkQuant .FORALL #[x, y] (quantBody x y)
+
+#guard
+  let lem := mkNode .IMPLIES #[universal, quantBody one two]
+  (Quantifiers.LemmaProof.prove
+    { id := "QUANTIFIERS_INST_E_MATCHING", lem, inst := some (universal, #[one, two], lem) }).any (staticProof lem)
+#guard
+  let conc := notNode (quantBody (QuantLemma.skolemAt universal 0) (QuantLemma.skolemAt universal 1))
+  let lem := mkNode .IMPLIES #[notNode universal, conc]
+  (Quantifiers.LemmaProof.prove
+    { id := "QUANTIFIERS_SKOLEMIZE", lem, skolemize := some universal }).any (staticProof lem)
+#guard !(QuantLemma.instantiateOk universal [one, mkTrue] (quantBody one two))
+#guard
+  (QuantSubstitute.runMany (QuantLemma.bindings [y] [x])
+    (QuantifiersRewriter.mkQuant .EXISTS #[x] (eqNode x y))).isNone
+#guard
+  QuantSubstitute.runMany (QuantLemma.bindings [x, x] [one, two]) x == some one
 
 -- Nonlinear factoring must prove the definition of the actual skolem.
 private def sum := mkNode .ADD #[.var "x" .integer, .var "y" .integer]

@@ -188,7 +188,12 @@ quantifiers engine. -/
 def prove (l : Quantifiers.Lemma) : Option EqProof := do
   if let some (q, ts, lem₀) := l.inst then
     let .app (.kind .IMPLIES) #[_, body] := lem₀ | none
-    let p ← underAssumption q body .instantiate [.term (eoList (ts.toList.map Node.toEo))]
+    let ts := ts.toList
+    let p ← if hok : QuantLemma.instantiateOk q ts body = true then
+      let L := Node.mkNode .IMPLIES #[q, body]
+      some (.symm (.ofStatic (.quantInstantiate q ts body) Node.mkTrue L ⟨rfl, rfl, hok⟩))
+    else
+      underAssumption q body .instantiate [.term (eoList (ts.map Node.toEo))]
     if let some r := LemmaProof.forFormula lem₀ l.lem p then return r
     -- the lemma rewritten at its order
     let o ← l.order
@@ -245,8 +250,14 @@ def prove (l : Quantifiers.Lemma) : Option EqProof := do
         if let some p := checked (toCmds st.steps) then return p
     let (_, st) ← ((alphaProof q' q).run {}).toOption
     return ← checked (toCmds st.steps)
-  if l.skolemize.isSome then
+  if let some q := l.skolemize then
     let .app (.kind .IMPLIES) #[h, c] := l.lem | none
+    if hh : h = Node.notNode q then
+      if hok : QuantLemma.skolemizeOk q c = true then
+        let L := Node.mkNode .IMPLIES #[h, c]
+        let p := EqProof.symm (.ofStatic (.quantSkolemize q c) Node.mkTrue L
+          ⟨rfl, congrArg (fun h => Node.mkNode .IMPLIES #[h, c]) hh, hok⟩)
+        if let some r := LemmaProof.forFormula l.lem l.lem p then return r
     let p ← underAssumption h c .skolemize []
     return ← LemmaProof.forFormula l.lem l.lem p
   none

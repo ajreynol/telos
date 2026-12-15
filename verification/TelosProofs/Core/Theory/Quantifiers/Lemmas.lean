@@ -1,0 +1,185 @@
+import TelosProofs.Core.Step.Lemma
+import TelosProofs.Core.Theory.Datatypes.Shape
+import TelosProofs.Core.Theory.Quantifiers.Rewrite
+
+/-! Native certificates for the scoped quantifier rules. -/
+
+open Eo Smtm SmtEval
+
+namespace Telos.QuantLemma
+
+open Node QuantFreeVars QuantBinderProof ScopedLemma AciProof
+
+private theorem instTypes_sound [LogosFacts] {vs ts : List Node} (h : instTypes vs ts = true) :
+    vs.length = ts.length ∧ (∀ v ∈ vs, isBoundVar v = true) ∧
+    EoListAllHaveSmtTranslation (eoList (ts.map Node.toEo)) ∧
+    __is_instantiation (eoList (vs.map Node.toEo)) (eoList (ts.map Node.toEo)) = .Boolean true := by
+  cases vs with
+  | nil => cases ts <;> simp_all [instTypes, eoList, EoListAllHaveSmtTranslation, __is_instantiation]
+  | cons v vs =>
+    cases ts with
+    | nil => cases v <;> simp [instTypes] at h
+    | cons t ts =>
+      cases v <;> simp only [instTypes, Bool.and_eq_true_iff, beq_iff_eq, bne_iff_ne] at h
+      all_goals try contradiction
+      rename_i x T
+      obtain ⟨⟨ht, hty⟩, hvs⟩ := h
+      obtain ⟨hl, hv, htrans, hi⟩ := instTypes_sound hvs
+      refine ⟨by simp [hl], ?_, ?_, ?_⟩
+      · intro v hm
+        rcases List.mem_cons.mp hm with rfl | hm
+        · rfl
+        · exact hv v hm
+      · refine ⟨?_, htrans⟩
+        show t.smtType ≠ .None
+        rwa [← smtTypeF_eq]
+      · rw [List.map_cons, List.map_cons, eoList, eoList, Node.toEo, __is_instantiation,
+          DtRewrite.typeOf hty, requires_self (DtRewrite.sortNotStuck T), hi]
+termination_by vs.length
+
+private theorem subst {vs ts : List Node} {body F : Node}
+    (hl : vs.length = ts.length) (hv : ∀ v ∈ vs, isBoundVar v = true)
+    (hc : ∀ t ∈ ts, check {} t = true)
+    (hs : QuantSubstitute.runMany (bindings vs ts) body = some F) :
+    __substitute_simul_rec (.Boolean false) body.toEo (eoList (vs.map Node.toEo))
+      (eoList (ts.map Node.toEo)) .__eo_List_nil = F.toEo := by
+  have hvs : (vs.zip ts).map Prod.fst = vs := List.map_fst_zip hl.le
+  have hts : (vs.zip ts).map Prod.snd = ts := List.map_snd_zip hl.ge
+  have hv' : vs.map (QuantSubstitute.varTerm ∘ binderKey) = vs.map Node.toEo :=
+    List.map_congr_left (fun v hm => (boundTerm (hv v hm)).symm)
+  have hkeys : (bindings vs ts).map (fun p => QuantSubstitute.varTerm p.1) = vs.map Node.toEo := by
+    have he := congrArg (List.map (QuantSubstitute.varTerm ∘ binderKey)) hvs
+    simp only [List.map_map, Function.comp_def] at he
+    rw [← hv']
+    simpa only [bindings, List.map_map, Function.comp_def] using he
+  have hterms : (bindings vs ts).map Prod.snd = ts := by
+    simpa only [bindings, List.map_map, Function.comp_def] using hts
+  have he := QuantSubstitute.soundMany (by rw [hterms]; exact hc) hs
+  have hterms' := congrArg (List.map Node.toEo) hterms
+  simp only [List.map_map, Function.comp_def] at hterms'
+  rw [hkeys, hterms'] at he
+  exact he
+
+private theorem setof_same {xs : List Term} (h : xs.Nodup) : setofL xs = xs := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    obtain ⟨hx, hs⟩ := List.nodup_cons.mp h
+    rw [setofL, ih hs, List.filter_eq_self.mpr]
+    intro t ht
+    exact decide_eq_true (fun e => hx (e ▸ ht))
+
+private theorem skolemAt_toEo (q : Node) (i : Nat) :
+    (skolemAt q i).toEo = .UOp2 ._at_quantifiers_skolemize q.toEo (.Numeral i) := by
+  rw [skolemAt, skolem_toEo]
+  simp [SkolemId.toEo, Node.toEo, Const.toEo]
+
+private theorem mkSkolems (q : Node) (hq : q.toEo ≠ .Stuck) (xs : List Term) (i : Nat) :
+    __mk_skolems (eoList xs) q.toEo (.Numeral i) =
+      eoList ((skolems q i xs.length).map Node.toEo) := by
+  induction xs generalizing i with
+  | nil => exact __mk_skolems.eq_4 _ _ hq (by simp)
+  | cons x xs ih =>
+    rw [eoList, __mk_skolems.eq_3 _ _ _ _ hq (by simp)]
+    change __eo_mk_apply (.Apply .__eo_List_cons (.UOp2 ._at_quantifiers_skolemize q.toEo (.Numeral i)))
+      (__mk_skolems (eoList xs) q.toEo (.Numeral ((i : Int) + 1))) = _
+    rw [show (i : Int) + 1 = ((i + 1 : Nat) : Int) by omega, ih (i + 1), mk_apply (by simp) (eoList_ne _)]
+    simp only [skolems, List.length_cons, List.range'_succ, List.map_cons, eoList, skolemAt_toEo]
+
+private theorem not_closed {q : Node} (hc : closed q = true) : closed (notNode q) = true := by
+  rw [closed, scan]
+  simp [notNode, mkNode, children, shapeOk, Kind.eoShape, Arity.accepts, appChildren, childScope?]
+  split <;> exact hc
+
+private theorem check_skolem {q : Node} (hc : closed q = true) (i : Nat) :
+    check {} (skolemAt q i) = true := by
+  rw [check, scan]
+  simp only [skolemAt, children, beq_self_eq_true, Array.size, List.length_cons, List.length_nil,
+    ite_true, childScope?, Bool.true_or, Option.getD_some, skolemChildren, List.all_map,
+    Function.comp_def]
+  apply List.all_eq_true.mpr
+  intro c _
+  have hm := c.property
+  simp at hm
+  rcases hm with h | h
+  · rw [h]; exact hc
+  · rw [h, scan]; rfl
+
+theorem instantiate_provesEq [LogosFacts] {q : Node} {ts : List Node} {F n m : Node}
+    (h : (StaticProc.quantInstantiate q ts F).Ok n m) :
+    ProvesEq ((StaticProc.quantInstantiate q ts F).cmds n m) n m := by
+  obtain ⟨rfl, rfl, hok⟩ := h
+  unfold instantiateOk at hok
+  split at hok
+  next cs =>
+    split at hok
+    next vs body rest hp =>
+      simp only [Bool.and_eq_true_iff, beq_iff_eq] at hok
+      obtain ⟨⟨⟨⟨⟨⟨hr, hq⟩, hf⟩, hc⟩, ht⟩, hcheck⟩, hs⟩ := hok
+      obtain ⟨hlen, hvars, htrans, hinst⟩ := instTypes_sound ht
+      obtain rfl : cs = ⟨.app (.kind .BOUND_VAR_LIST) vs :: body :: rest⟩ :=
+        Array.toList_inj.mp (QuantSubstitute.binderParts_shape hp)
+      rw [smtTypeF_eq] at hq hf
+      refine provesEq_scoped (r := .instantiate) ?_ hq hc ?_ hf
+      · change __eo_translatable_list (eoList (ts.map Node.toEo)) = true
+        exact (eo_translatable_list_eq_true _).mpr htrans
+      · show __eo_prog_instantiate _ (Proof.pf _) = _
+        have he := QuantRewrite.binderEo (Or.inl rfl) vs body rest (of_decide_eq_true hr)
+        change _ = eoApp2 .forall _ _ at he
+        rw [nth0, he, eoApp2, __eo_prog_instantiate.eq_2 _ _ _ (eoList_ne _), hinst,
+          AciProof.requires_true]
+        exact subst hlen hvars (List.all_eq_true.mp hcheck) hs
+    next => cases hok
+  next => cases hok
+
+theorem skolemize_provesEq [LogosFacts] {q F n m : Node}
+    (h : (StaticProc.quantSkolemize q F).Ok n m) :
+    ProvesEq ((StaticProc.quantSkolemize q F).cmds n m) n m := by
+  obtain ⟨rfl, rfl, hok⟩ := h
+  unfold skolemizeOk at hok
+  split at hok
+  next cs =>
+    split at hok
+    next vs body rest hp =>
+      dsimp only at hok
+      simp only [Bool.and_eq_true_iff, beq_iff_eq] at hok
+      obtain ⟨⟨⟨⟨⟨⟨hr, hq⟩, hf⟩, hc⟩, hav⟩, hd⟩, hs⟩ := hok
+      have hv := List.all_eq_true.mp hav
+      have hn := QuantRewrite.nodupBinderTerms hv (QuantRewrite.distinctBinders_sound hd).1
+      obtain rfl : cs = ⟨.app (.kind .BOUND_VAR_LIST) vs :: body :: rest⟩ :=
+        Array.toList_inj.mp (QuantSubstitute.binderParts_shape hp)
+      let q := Node.app (.kind .FORALL) ⟨.app (.kind .BOUND_VAR_LIST) vs :: body :: rest⟩
+      have he := QuantRewrite.binderEo (Or.inl rfl) vs body rest (of_decide_eq_true hr)
+      change q.toEo = eoApp2 .forall _ _ at he
+      have hne : q.toEo ≠ .Stuck := by rw [he]; simp [eoApp2]
+      have hc' : closed q = true := hc
+      let xs := eoList (vs.toList.map Node.toEo)
+      have hclosedTerm : __is_closed_rec (eoApp2 .forall xs body.toEo) .__eo_List_nil =
+          .Boolean true := he ▸ closed_substitute hc'
+      have hsk : __mk_skolems xs (eoApp2 .forall xs body.toEo) (.Numeral 0) =
+          eoList ((skolems q 0 vs.size).map Node.toEo) := by
+        rw [← he]
+        simpa only [List.length_map, Array.length_toList, Int.natCast_zero] using
+          mkSkolems q hne (vs.toList.map Node.toEo) 0
+      rw [smtTypeF_eq] at hq hf
+      refine provesEq_scoped (r := .skolemize) (args := .nil) rfl hq (not_closed hc) ?_ hf
+      show __eo_prog_skolemize (Proof.pf (notNode q).toEo) = _
+      rw [ScopedLemma.not_toEo, he, eoApp2, __eo_prog_skolemize.eq_1]
+      change __eo_requires (__is_closed_rec (eoApp2 .forall _ _) _) _
+        (__eo_requires _ _ (__substitute_simul_rec _ _ _ (__mk_skolems _ (eoApp2 .forall _ _) _) _)) = _
+      have hbound : ∀ t ∈ vs.toList.map Node.toEo, t ≠ .Stuck := by
+        intro t hm
+        obtain ⟨v, hmem, rfl⟩ := List.mem_map.mp hm
+        exact boundNeStuck (hv v hmem)
+      rw [hclosedTerm, AciProof.requires_true, setofBinders _ hbound, setof_same hn,
+        requires_self (eoList_ne _), hsk]
+      have hlen : vs.toList.length = (skolems q 0 vs.size).length := by simp [skolems]
+      have hcheck : ∀ t ∈ skolems q 0 vs.size, check {} t = true := by
+        intro t hm
+        obtain ⟨i, _, rfl⟩ := List.mem_map.mp hm
+        exact check_skolem hc i
+      simpa only [ScopedLemma.not_toEo] using subst hlen hv hcheck hs
+    next => cases hok
+  next => cases hok
+
+end Telos.QuantLemma

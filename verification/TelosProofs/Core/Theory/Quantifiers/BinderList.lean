@@ -126,4 +126,22 @@ theorem diffBinders (xs ys : List Term) (hn : xs.Nodup) (h : ∀ t ∈ xs, t ≠
         List.filter_cons_of_pos (by simp [hm])]
       rfl
 
+theorem listNth {vs : List Term} {x : Term} {i : Nat} (h : vs[i]? = some x) :
+    __assoc_nil_nth .__eo_List_cons (eoList vs) (.Numeral (i : Int)) = x := by
+  induction vs generalizing i with
+  | nil => simp at h
+  | cons v vs ih =>
+    rw [eoList]
+    cases i with
+    | zero =>
+      rw [Int.natCast_zero, __assoc_nil_nth.eq_4 _ _ _ _ (by simp), eo_eq_self (by simp), eo_ite_true]
+      exact Option.some.inj h
+    | succ i =>
+      have hn : (↑(i + 1) : Int) ≠ 0 := by omega
+      rw [__assoc_nil_nth.eq_5 _ _ _ (by simp) (by simp) (by simp)
+        (fun _ _ _ _ he => hn (Term.Numeral.inj he)),
+        __eo_l_1___assoc_nil_nth.eq_3 _ _ _ _ _ (by simp) (by simp), eo_eq_self (by simp), requires_true]
+      change __assoc_nil_nth .__eo_List_cons (eoList vs) (.Numeral ((i + 1 : Nat) - 1 : Int)) = _
+      rw [show ((i + 1 : Nat) - 1 : Int) = (i : Int) by omega, ih h]
+
 end Telos.QuantBinderProof

@@ -30,7 +30,10 @@ instance : BEq BinderKey := ⟨fun a b => decide (a = b)⟩
 instance : LawfulBEq BinderKey where
   eq_of_beq := of_decide_eq_true
   rfl := decide_eq_true rfl
-instance : Hashable BinderKey := ⟨fun k => mixHash (hash k.name) (Node.termHash k.sort)⟩
+@[noinline] private def hashBinderKey (k : BinderKey) : UInt64 :=
+  mixHash (hash k.name) (Node.termHash k.sort)
+
+instance : Hashable BinderKey := ⟨hashBinderKey⟩
 instance : LawfulHashable BinderKey where
   hash_eq {_ _} h := congrArg (Hashable.hash : BinderKey → UInt64) (eq_of_beq h)
 

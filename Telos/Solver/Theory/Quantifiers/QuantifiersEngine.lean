@@ -149,7 +149,7 @@ def preRegister (q : Node) : EM Unit := do
 
 /-- The skolems of `q` (`getSkolemConstants`). -/
 def skolemsOf (q : Node) : Array Node :=
-  (quantVars q).mapIdx fun i _ => Node.skolem .QUANTIFIERS_SKOLEMIZE #[q, .const (.integer i)]
+  (quantVars q).mapIdx fun i _ => QuantLemma.skolemAt q i
 
 /-- `assertQuantifier`: a negated formula is skolemized once (user context); an
 asserted one registered and recorded. -/
