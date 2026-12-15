@@ -3,6 +3,7 @@ import Telos.Core.Node.Key
 import Telos.Core.Step.Learn
 import Telos.Core.Theory.Strings.StrSplit
 import Telos.Core.Theory.Strings.Entail
+import Telos.Core.Theory.Arith.Mult
 import Telos.Core.Theory.Builtin.DistinctElim
 import Telos.Core.Theory.Bv.BvAddSolve
 import Telos.Core.Theory.Bv.BvScaleSolve
@@ -140,6 +141,8 @@ inductive SemProc where
   /-- `(>= t 0)` to `true` for a sum or product of non-negative integer
   constants and string lengths (`Telos/Core/Theory/Strings/Entail.lean`). -/
   | entail
+  /-- The signs of the factors in `h` determine the sign of `m`. -/
+  | arithMultSign (h m : Node)
   /-- `(distinct x₁ … xₙ)` to its disequalities (CPC's `distinct_elim`,
   `Telos/Core/Theory/Builtin/DistinctElim.lean`). -/
   | distinctElim
@@ -172,6 +175,7 @@ def SemProc.Ok : SemProc → Node → Node → Prop
   | .learn L, n, m => L.Ok n m = true
   | .strSplit i j, n, m => StrSplit.ok i j n m = true
   | .entail, n, m => Entail.ok n m = true
+  | .arithMultSign h u, n, m => ArithMult.signOk h u n = true ∧ m = Node.mkTrue
   | .distinctElim, n, m => DistinctElimOk n m
   | .distinctDup i j, n, m => DistinctDupOk i j n m
   | .bvAddSolve w before x after r, n, m => BvAddSolve.Ok w before x after r n m
@@ -209,6 +213,7 @@ def SemProc.check : SemProc → Node → Node → Bool
   | .learn L, n, m => L.Ok n m
   | .strSplit i j, n, m => StrSplit.ok i j n m
   | .entail, n, m => Entail.ok n m
+  | .arithMultSign h u, n, m => ArithMult.signOk h u n && m == Node.mkTrue
   | .distinctElim, n, m => decide (DistinctElimOk n m)
   | .distinctDup i j, n, m => decide (DistinctDupOk i j n m)
   | .bvAddSolve w before x after r, n, m => decide (BvAddSolve.Ok w before x after r n m)
@@ -226,6 +231,7 @@ theorem SemProc.check_ok {p : SemProc} {n m : Node} (h : p.check n m = true) : p
   case learn L => exact h
   case strSplit i j => exact h
   case entail => exact h
+  case arithMultSign => simpa only [SemProc.Ok, SemProc.check, Bool.and_eq_true, beq_iff_eq] using h
   case distinctElim => exact of_decide_eq_true h
   case distinctDup => exact of_decide_eq_true h
   case bvAddSolve => exact of_decide_eq_true h

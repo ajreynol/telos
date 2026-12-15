@@ -80,8 +80,7 @@ def negateKind : Kind → Kind
   | .EQUAL => .DISTINCT | .DISTINCT => .EQUAL | k => k
 
 /-- `reverseRelationKind`. -/
-def reverseKind : Kind → Kind
-  | .LT => .GT | .LEQ => .GEQ | .GEQ => .LEQ | .GT => .LT | k => k
+def reverseKind := ArithMult.reverseKind
 
 /-- A bound: a key `(x, coeff, rhs)` of the maps `d_ci`, `d_ci_exp`,
 `d_ci_max`, with its kind, explanation and maximality. -/

@@ -47,6 +47,9 @@ theorem eval_and (M : SmtModel) (a b : SmtTerm) :
       __smtx_model_eval_and (__smtx_model_eval M a) (__smtx_model_eval M b) := by
   rw [__smtx_model_eval.eq_def]
 
+theorem toSmt_mkTrue : Node.mkTrue.toSmt = SmtTerm.Boolean true := by
+  simp [Node.mkTrue, Node.toSmt, Node.toEo, Const.toEo]; rfl
+
 theorem typeof_true : __smtx_typeof (SmtTerm.Boolean true) = SmtType.Bool := by
   rw [__smtx_typeof.eq_def]
 

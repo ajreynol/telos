@@ -220,6 +220,7 @@ private partial def emitChainSteps (X : Ext) : {n m : Node} → Certified n m �
     -- the equation
     let key : String := match p with
       | .reorg => "reorg" | .learn _ => "learn" | .strSplit .. => "strSplit" | .entail => "entail"
+      | .arithMultSign .. => "arith_mult_sign"
       | .distinctElim => "distinctElim"
       | .distinctDup .. => "distinctDup"
       | .bvAddSolve .. => "bv_poly_norm_eq"
@@ -233,6 +234,9 @@ private partial def emitChainSteps (X : Ext) : {n m : Node} → Certified n m �
       | .bvWord _ => "bvWord"
     let f ← match p with
       | .entail => push ⟨.arith_string_pred_entail, [.node (Node.eqNode n k)], [], .step⟩
+      | .arithMultSign h m => do
+        let i ← push ⟨.arith_mult_sign, [.node h, .node m], [], .step⟩
+        push ⟨.true_intro, [], [i], .step⟩
       | .distinctElim => push ⟨.distinct_elim, [.node (Node.eqNode n k)], [], .step⟩
       | .distinctDup .. => push ⟨.distinct_false, [.node (Node.eqNode n k)], [], .step⟩
       | .bvAddSolve w before x after r => emitCmds (BvAddSolve.cmds w before x after r)

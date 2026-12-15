@@ -43,10 +43,6 @@ namespace Telos.Solver.Arith.Nl.LemmaProof
 
 open Arith.Nl
 
-/-- A CPC step of rule `r` with the arguments `args`, from no premises. -/
-def stepArgs (r : CRule) (args : List Node) : CCmd :=
-  .step r (args.foldr (fun a acc => .cons a.toEo acc) .nil) .nil
-
 /-- A proof of `(t, t')` that replaces, below `t`, each leaf `x` with a proof
 `(x, s)` in `σ` by `s` (by congruence), with `t'`; `none` if nothing
 changes. -/
@@ -304,14 +300,21 @@ def proveRaw (cmpLit? : Node → Option (Kind × Node × Node)) (l : Lemma) : Op
     if Telos.rewrite m' != z then none
     LemmaProof.implies h conc (.trans p (.rw m'))
   | .sign antec m, lem =>
-    some (.valid lem [stepArgs .arith_mult_sign [antec, m]])
-  | .tangent a b av bv geq, lem =>
-    some (.eqTrue (.valid lem [stepArgs .arith_mult_tangent [a, b, av, bv, Node.mkBool geq]]))
-  | .bound mult simple pos, lem@(.app (.kind .IMPLIES) #[.app (.kind .AND) #[guard, _], infer]) =>
-    let tmp := Node.mkNode .IMPLIES #[Node.mkNode .AND #[guard, simple], infer]
-    let r := if pos then CRule.arith_mult_pos else .arith_mult_neg
-    let p : EqProof := .valid tmp [stepArgs r [mult, simple]]
-    if lem == tmp then some p else some (.trans (← LemmaProof.sameForm lem tmp) p)
+    if h : ArithMult.signOk antec m lem then
+      some (.cert lem Node.mkTrue (.semantic (.arithMultSign antec m) ⟨h, rfl⟩ (.refl _)))
+    else none
+  | .tangent a b av bv geq, _ =>
+    if h : ArithMult.tangentOk a b av bv geq then
+      some (.eqTrue (.ofStatic (.arithMultTangent a b av bv geq)
+        (ArithMult.tangentLhs a b av bv geq) (ArithMult.tangentRhs a b av bv geq) ⟨rfl, rfl, h⟩))
+    else none
+  | .bound mult (.app (.kind k) #[x, y]) pos,
+      lem@(.app (.kind .IMPLIES) #[.app (.kind .AND) #[_, _], _]) =>
+    if h : ArithMult.boundOk pos k mult x y then
+      let tmp := ArithMult.bound pos k mult x y
+      let p := EqProof.symm (.ofStatic (.arithMultBound pos k mult x y) Node.mkTrue tmp ⟨rfl, rfl, h⟩)
+      if lem == tmp then some p else some (.trans (← LemmaProof.sameForm lem tmp) p)
+    else none
   | .split eq, _ => LemmaProof.split eq
   | .factorDef, .app (.kind .EQUAL) #[_, sum] => some (.eqTrue (.purify sum))
   | .factor _ k sum, lem =>

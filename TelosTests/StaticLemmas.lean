@@ -6,8 +6,8 @@ import Telos.Solver.Theory.Quantifiers.LemmaProof
 import Telos.Solver.Theory.Sets.LemmaProof
 import Telos.Rewriter.Rules.Rules
 
-/-! Solver lemmas must use the static step. Replay its commands separately
-to check the CPC that a printed proof will use. -/
+/-! Check solver lemmas on nodes. Replay the commands separately to check
+the CPC that a printed proof will use. -/
 
 namespace TelosTests.StaticLemmas
 
@@ -395,6 +395,76 @@ private def checkedSubstr (c : SubstrConcatTail) (prove : Option PremiseProver :
   let c : SubstrConcatTail := ⟨a, b, [], LenConcat.lenNode a, one⟩
   checkedSubstr c (some (StringsRewriter.premiseProver (fun n => Telos.rewriteCert n)))
 #guard !(checkedSubstr ⟨.const (.string [97, 98]), s, [], one, two⟩)
+
+/-! Nonlinear multiplication. Check the native proof shape and replay the emitted CPC. -/
+
+private def nlProof (lem : Node) (info : Solver.Arith.Nl.Info) :=
+  Solver.Arith.Nl.LemmaProof.prove (fun _ => none) ⟨"ARITH_NL", lem, info⟩
+
+private def checkMult (lem : Node) (info : Solver.Arith.Nl.Info) : Bool := Id.run do
+  let some p := nlProof lem info | return false
+  match info, p with
+  | .sign .., .cert _ _ (.semantic (.arithMultSign ..) ..)
+  | .bound .., .symm (.staticT (.arithMultBound ..) ..)
+  | .bound .., .trans _ (.symm (.staticT (.arithMultBound ..) ..))
+  | .tangent .., .eqTrue (.staticT (.arithMultTangent ..) ..) => pure ()
+  | _, _ => return false
+  let .ok (_, st) := (emitEq #[] #[] p).run {} | return false
+  return decide (ProvesEq ((Telos.Proof.toCmds st.steps).foldr .cons .nil) lem mkTrue)
+
+private def multCases (a b u v : Node) : Bool :=
+  [false, true].all fun pos =>
+    checkMult (ArithMult.tangent a b u v pos) (.tangent a b u v pos) &&
+      [Kind.EQUAL, .LT, .LEQ, .GT, .GEQ].all fun k =>
+        checkMult (ArithMult.bound pos k a b u) (.bound a (mkNode k #[b, u]) pos)
+
+private def ix : Node := .var "ix" .integer
+private def iy : Node := .var "iy" .integer
+private def rx : Node := .var "rx" .real
+private def ry : Node := .var "ry" .real
+
+#guard multCases ix iy one two
+#guard multCases rx ry (ArithRed.ratC (1/2)) (ArithRed.ratC (-2))
+#guard (nlProof (ArithMult.tangent ix iy one two true) (.tangent ix iy one two false)).isNone
+#guard (nlProof (ArithMult.bound true .LT ix iy one) (.bound ix (mkNode .LT #[iy, one]) false)).isNone
+-- The solver can give the original explanation of a normalized bound.
+#guard
+  let simple := mkNode .LEQ #[iy, one]
+  let h := andNode (ArithMult.signLit false ix) (mkNode .GEQ #[one, iy])
+  let lem := mkNode .IMPLIES #[h, ArithMult.scaled false .LEQ ix iy one]
+  checkMult lem (.bound ix simple false)
+#guard !ArithMult.boundOk true .DISTINCT ix iy one
+#guard !ArithMult.tangentOk ix iy s t true
+
+private def nonzero (a : Node) := notNode (eqNode a (ArithRed.zeroOf a))
+private def signLemma (h m : Node) (pos : Bool) :=
+  mkNode .IMPLIES #[h, ArithMult.signLit pos m]
+
+#guard
+  let h := nonzero ix
+  let m := ArithMult.mul ix ix
+  checkMult (signLemma h m true) (.sign h m)
+#guard
+  let h := andNode (ArithMult.signLit false rx) (nonzero ry)
+  let m := mkNode .MULT #[rx, rx, rx, ry, ry, ry, ry]
+  checkMult (signLemma h m false) (.sign h m)
+#guard
+  let h := andNode (ArithMult.signLit false ix) (ArithMult.signLit false iy)
+  let m := ArithMult.mul ix iy
+  checkMult (signLemma h m true) (.sign h m)
+
+-- Wrong sign, order, factor count, explanation length or zero.
+private def rejectSign (h m : Node) (pos : Bool) : Bool :=
+  (nlProof (signLemma h m pos) (.sign h m)).isNone
+
+#guard
+  let h := andNode (ArithMult.signLit true ix) (ArithMult.signLit false iy)
+  let m := ArithMult.mul ix iy
+  checkMult (signLemma h m false) (.sign h m) && rejectSign h m true &&
+    rejectSign h (ArithMult.mul iy ix) false && rejectSign (ArithMult.signLit true ix) m true
+#guard rejectSign (nonzero ix) (mkNode .MULT #[ix, ix, ix]) true
+#guard rejectSign (andNode (nonzero ix) (nonzero iy)) (ArithMult.mul ix ix) true
+#guard rejectSign (notNode (eqNode ix one)) (ArithMult.mul ix ix) true
 
 -- Nonlinear factoring must prove the definition of the actual skolem.
 private def sum := mkNode .ADD #[.var "x" .integer, .var "y" .integer]

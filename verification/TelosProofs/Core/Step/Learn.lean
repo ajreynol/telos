@@ -1,5 +1,6 @@
 import TelosProofs.Core.Step.Tri
 import Telos.Core.Step.Learn
+import TelosProofs.Core.Theory.Arith.MultSign
 import TelosProofs.Core.Theory.Strings.StrSplit
 import TelosProofs.Core.Theory.Strings.Entail
 import TelosProofs.Core.Theory.Builtin.DistinctElim
@@ -1056,10 +1057,6 @@ theorem conflict_equiv (L : LearnPlan) (cs : Array Node)
   erw [hf]
   exact LogosFacts.value_rel_refl _
 
-omit [LogosFacts] in
-theorem toSmt_mkTrue : Node.mkTrue.toSmt = SmtTerm.Boolean true := by
-  simp [Node.mkTrue, Node.toSmt, Node.toEo, Const.toEo]; rfl
-
 /-- **Semantically justified steps are equivalences.** -/
 theorem SemProc.equiv : ∀ (p : SemProc) (n m : Node), p.Ok n m → n.WellTyped → n.Equiv m
   | .reorg, n, m, h, hn => SemProc.reorg_equiv n m h hn
@@ -1075,6 +1072,7 @@ theorem SemProc.equiv : ∀ (p : SemProc) (n m : Node), p.Ok n m → n.WellTyped
   | .distinctDup i j, n, m, h, hn => SemProc.distinctDup_equiv i j n m h hn
   | .bvAddSolve .., _, _, h, _ => BvAddSolve.equiv h
   | .bvPermute, _, _, h, _ => BvAddSolve.permutation_equiv h
+  | .arithMultSign .., _, _, h, hn => ArithMult.sign_equiv h hn
   | .bvScaleSolve .., _, _, h, _ => BvScaleSolve.equiv h
   | .bvExtractConcat .., _, _, h, hn => ExtractConcat.equiv h hn
   | .bvConcatMerge _, _, _, h, hn => ConcatMerge.equiv h hn

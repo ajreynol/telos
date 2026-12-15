@@ -22,6 +22,7 @@ import TelosProofs.Core.Theory.Strings.Multiset
 import TelosProofs.Core.Theory.Strings.SeqMultiset
 import TelosProofs.Core.Native.EvalConst
 import TelosProofs.Core.Theory.Arith.ArithRed
+import TelosProofs.Core.Theory.Arith.Mult
 import TelosProofs.Core.Theory.Bv.BvConvert
 import TelosProofs.Core.Theory.Arrays.Lemmas
 import TelosProofs.Core.Theory.Sets.Lemmas
@@ -545,6 +546,8 @@ theorem StaticProc.provesEq : ∀ (p : StaticProc) (n m : Node), p.Ok n m → Pr
   | .iteLemma _ _ _, _, _, h => iteLemma_provesEq h
   | .purifyLemma _, _, _, h => purifyLemma_provesEq h
   | .arithRed _, _, _, h => arithRed_provesEq h
+  | .arithMultBound .., _, _, h => ArithMult.bound_provesEq h
+  | .arithMultTangent .., _, _, h => ArithMult.tangent_provesEq h
   | .ubvRange _ _, _, _, h => ubvRange_provesEq h
   | .sbvElim _ _, _, _, h => sbvElim_provesEq h
   | .ubvGeq _ _ _, _, _, h => ubvGeq_provesEq h

@@ -350,16 +350,8 @@ def preprocessExt : Ext where
     | .reorg => reorgE n k
     | .learn L => learnE L n k
     | .strSplit i j => strSplitE i j n k
-    -- (printed by `emitChainWith` itself)
-    | .entail => push ⟨.arith_string_pred_entail, [.node (Node.eqNode n k)], [], .step⟩
-    | .distinctElim => push ⟨.distinct_elim, [.node (Node.eqNode n k)], [], .step⟩
-    | .distinctDup .. => push ⟨.distinct_false, [.node (Node.eqNode n k)], [], .step⟩
-    | .bvAddSolve w before x after r => emitCmds (BvAddSolve.cmds w before x after r)
-    | .bvPermute => push ⟨.bv_poly_norm, [.node (Node.eqNode n k)], [], .step⟩
-    | .bvScaleSolve s w x r => emitCmds (BvScaleSolve.cmds s w x r)
-    | .bvExtractConcat .. | .bvConcatMerge _ | .bvExtractWhole | .bvXorNorm
-      | .bvBitNorm _ | .bvWord _ =>
-      rewriterExt.semantic p n k
+    -- `emitChainWith` handles the core rules before consulting this extension.
+    | _ => rewriterExt.semantic p n k
   tri P n k facts := triE P n k facts
 
 end Telos.Preprocess

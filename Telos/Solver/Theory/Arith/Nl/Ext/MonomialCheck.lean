@@ -77,7 +77,6 @@ partial def compareSign (oa a : Node) (idx : Nat) (status : Int) (exp : Array No
   let vla := (← get).mdb.getVarList a
   if idx == vla.size then
     if sgnOf mvaoa != status then
-      let z := zeroOf oa
       -- the explanation, in the order of the factors of `oa`
       let mut expo := #[]
       let mut prev : Option Node := none
@@ -89,22 +88,22 @@ partial def compareSign (oa a : Node) (idx : Nat) (status : Int) (exp : Array No
               | _ => false) then expo := expo.push e
           prev := some v
       let antec := mkAnd expo
-      let conc := Node.mkNode (if status > 0 then .GT else .LT) #[oa, z]
+      let conc := ArithMult.signLit (status > 0) oa
       addPending { id := "ARITH_NL_SIGN", lem := Node.mkNode .IMPLIES #[antec, conc], info := .sign antec oa }
     return status
   let av := vla[idx]!
-  let z := zeroOf av
   let aexp := (← get).mdb.getExponent a av
   let sgn := sgnOf (← absValue av)
   if sgn == 0 then
     if sgnOf mvaoa != 0 then
-      let prem := Node.eqNode av z
+      let prem := Node.eqNode av (zeroOf av)
       let conc := Node.eqNode oa (zeroOf oa)
       addPending { id := "ARITH_NL_SIGN", lem := Node.mkNode .IMPLIES #[prem, conc], info := .zero av oa }
     return 0
   if aexp % 2 == 0 then
-    return ← compareSign oa a (idx + 1) status (exp.push (Node.notNode (Node.eqNode av z)))
-  compareSign oa a (idx + 1) (status * sgn) (exp.push (Node.mkNode (if sgn > 0 then .GT else .LT) #[av, z]))
+    let nz := Node.notNode (Node.eqNode av (ArithRed.zeroOf av))
+    return ← compareSign oa a (idx + 1) status (exp.push nz)
+  compareSign oa a (idx + 1) (status * sgn) (exp.push (ArithMult.signLit (sgn > 0) av))
 
 def checkSign : NlM Unit := do
   for a in (← get).ms do

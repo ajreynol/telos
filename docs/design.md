@@ -582,7 +582,7 @@ The uses at run time now, to replace:
 2. Logos programs used as side conditions (`ArithRelOk` no longer runs
    `__eo_prog_arith_poly_norm_rel`: see `relShapeOk` below);
 3. the solver's certificates: the CPC proofs of lemmas and facts run by
-   `EqProof.check` (`EqProof.valid` for nonlinear arithmetic and strings, with
+   `EqProof.check` (`EqProof.valid` for nonlinear magnitude comparisons and strings, with
    `Strings.InferProofCons` reading each rule's conclusion back from Logos), to be
    replaced by native rules proven sound;
 4. typing: `Node.smtType` for the kinds `Node.fastTy` (each node's type, kept
@@ -616,13 +616,16 @@ the parser, which reads Logos's S-expressions straight into nodes and builds no
 terms. A step is to be justified on nodes, by a procedure proven once, with its
 CPC proof built only when a proof is printed. `scripts/logos-runtime.py`
 counts the declarations of the compiled code that use Logos's term types
-(`Eo.*`). On 2026-12-15, 495 in 85 files translate, read back or work on terms,
-outside the term machinery itself:
-- rewriter and preprocessing steps: 281 declarations in 60 files;
-- typing and term helpers: 93 in 11;
-- solver certificates: 42 in 9;
-- reading terms back into nodes: 41 in 1;
-- proof printing that the certificates use: 38 in 4.
+(`Eo.*`). On 2026-12-15, 492 declarations in 85 files translate, read back
+or work on terms outside the term machinery itself.
+
+| Area | Declarations | Files |
+| --- | ---: | ---: |
+| Rewriter and preprocessing steps | 280 | 60 |
+| Typing and term helpers | 93 | 11 |
+| Solver certificates | 40 | 9 |
+| Reading terms back into nodes | 41 | 1 |
+| Proof printing that the certificates use | 38 | 4 |
 
 The machinery (the native checker and the copies of Logos's functions, 1,524
 declarations in 25 files) has no run-time caller once those are gone. The front
@@ -667,6 +670,14 @@ end uses terms only to check and print proofs, when asked. The order of work:
   use `StaticProc.split`. The string length split and character-code injectivity
   are also static. Nonlinear factoring uses `EqProof.purify`, which checks the
   type on nodes.
+- The nonlinear solver and its certificates share sign tests, scaled
+  comparisons and tangent planes in [Arith/Mult.lean](../Telos/Core/Theory/Arith/Mult.lean).
+  `StaticProc.arithMultBound` and `StaticProc.arithMultTangent` justify the CPC
+  rules. `SemProc.arithMultSign` matches the premises to the factors in order.
+  A nonzero factor contributes a positive square for each pair of occurrences.
+  An odd power takes the sign of the remaining factor. Lean proves the sign
+  implication directly for integers and reals. Only proof output builds the
+  `arith_mult_sign` command.
 - Datatype constructor splits use `StaticProc.dtSplit` for both theory lemmas
   and tester exhaustion. The solver and certificate build the disjunction from
   the same declaration. The `dt_split` command is emitted when printing a proof.

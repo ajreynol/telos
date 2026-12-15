@@ -23,6 +23,7 @@ import Telos.Core.Theory.Strings.Multiset
 import Telos.Core.Theory.Strings.SeqMultiset
 import Telos.Core.Native.EvalConst
 import Telos.Core.Theory.Arith.ArithRed
+import Telos.Core.Theory.Arith.Mult
 import Telos.Core.Theory.Bv.BvConvert
 import Telos.Core.Theory.Arrays.Lemmas
 import Telos.Core.Theory.Sets.Lemmas
@@ -133,6 +134,10 @@ inductive StaticProc where
   extended arithmetic operator `t`, by `arith_reduction`, `true_intro` and
   `symm` (`Telos/Core/Theory/Arith/ArithRed.lean`). -/
   | arithRed (t : Node)
+  /-- Multiply both sides of a comparison by a factor of known sign. -/
+  | arithMultBound (pos : Bool) (k : Kind) (m x y : Node)
+  /-- Characterize the two sides of a tangent plane by `arith_mult_tangent`. -/
+  | arithMultTangent (x y a b : Node) (geq : Bool)
   /-- `true` to the range constraint on `(ubv_to_int b)`, by `ubv_to_int_range`. -/
   | ubvRange (b : Node) (w : Nat)
   /-- `(sbv_to_int b)` to its sign test, by `uf-sbv-to-int-elim`. -/
@@ -322,6 +327,11 @@ def StaticProc.Ok : StaticProc → Node → Node → Prop
     n = Node.mkTrue ∧ m = StaticProc.iteLemmaOf c t e ∧ (Node.mkNode .ITE #[c, t, e]).smtTypeF ≠ .None
   | .purifyLemma k, n, m =>
     n = Node.mkTrue ∧ m = Node.eqNode (Node.mkPurifySkolem k) k ∧ k.smtTypeF ≠ .None
+  | .arithMultBound pos k u x y, n, m =>
+    n = Node.mkTrue ∧ m = ArithMult.bound pos k u x y ∧ ArithMult.boundOk pos k u x y = true
+  | .arithMultTangent x y a b geq, n, m =>
+    n = ArithMult.tangentLhs x y a b geq ∧ m = ArithMult.tangentRhs x y a b geq ∧
+      ArithMult.tangentOk x y a b geq = true
   | .arithRed t, n, m =>
     n = Node.mkTrue ∧ m = ArithRed.predOf t ∧ ArithRed.Ok t = true ∧ t.smtTypeF ≠ .None ∧
       m.smtTypeF = .Bool
@@ -408,6 +418,12 @@ def StaticProc.cmds : StaticProc → Node → Node → CCmdList
   | .purifyLemma k, _, _ =>
     StaticProc.lemmaCmds (.step .skolem_intro (.cons (Node.mkPurifySkolem k).toEo .nil) .nil)
   | .arithRed t, _, _ => StaticProc.lemmaCmds (.step .arith_reduction (.cons t.toEo .nil) .nil)
+  | .arithMultBound pos k u x y, _, _ =>
+    StaticProc.lemmaCmds (.step (if pos then .arith_mult_pos else .arith_mult_neg)
+      (.cons u.toEo (.cons (Node.mkNode k #[x, y]).toEo .nil)) .nil)
+  | .arithMultTangent x y a b geq, _, _ =>
+    .cons (.step .arith_mult_tangent (.cons x.toEo (.cons y.toEo (.cons a.toEo
+      (.cons b.toEo (.cons (.Boolean geq) .nil))))) .nil) .nil
   | .ubvRange b _, _, _ =>
     let t := Node.mkNode .BITVECTOR_UBV_TO_INT #[b]
     StaticProc.lemmaCmds (.step .ubv_to_int_range (.cons t.toEo .nil) .nil)

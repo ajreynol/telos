@@ -132,15 +132,15 @@ def checkBounds (asserts falseAsserts : Array Node) : NlM Unit := do
         let sgn := sgnOf mmv
         if sgn == 0 then continue
         let (lhs, rhs) := if b.kind == .EQUAL then mkSameType t b.rhs else (t, b.rhs)
-        let inferKind := if sgn == -1 then reverseKind b.kind else b.kind
-        let infer := Node.mkNode inferKind #[Node.mkNode .MULT #[mult, lhs], Node.mkNode .MULT #[mult, rhs]]
+        let pos := sgn == 1
+        let infer := ArithMult.scaled pos b.kind mult lhs rhs
         let inferMv ← absValue (← rw infer)
         if inferMv == Node.mkFalse then
-          let guard := Node.mkNode (if sgn == 1 then .GT else .LT) #[mult, zeroOf mult]
+          let guard := ArithMult.signLit pos mult
           let exp := Node.mkNode .AND #[guard, b.exp]
           let iblem := Node.mkNode .IMPLIES #[exp, infer]
           let introNew := hasNewMonomials (← rw iblem) ms
           let simple := Node.mkNode b.kind #[lhs, rhs]
-          addPending { id := "ARITH_NL_INFER_BOUNDS_NT", lem := iblem, info := .bound mult simple (sgn == 1) } introNew
+          addPending { id := "ARITH_NL_INFER_BOUNDS_NT", lem := iblem, info := .bound mult simple pos } introNew
 
 end Telos.Solver.Arith.Nl
