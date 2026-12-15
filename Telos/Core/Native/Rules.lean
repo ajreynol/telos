@@ -241,13 +241,15 @@ private theorem nary_eq (t ps : Term) : nary t ps = __eo_prog_nary_cong t (.pf p
     rfl
 
 private def pairwise (t ps : Term) : Term :=
-  match t with
-  | .Apply f xs => apply (eqLeft t) (apply f (naryRhs xs ps))
-  | _ => .Stuck
+  match t, Proof.pf ps with
+  | .Apply f xs, .pf p => apply (eqLeft (.Apply f xs)) (apply f (naryRhs xs p))
+  | _, _ => .Stuck
 
 private theorem pairwise_eq (t ps : Term) : pairwise t ps = __eo_prog_pairwise_cong t (.pf ps) := by
-  cases t <;> try rfl
-  rw [pairwise, apply_eq, apply_eq, naryRhs_eq, __eo_prog_pairwise_cong]; rfl
+  have rhsEq : naryRhs = __mk_nary_cong_rhs := funext fun a => funext (naryRhs_eq a)
+  have applyEq : apply = __eo_mk_apply := rfl
+  unfold pairwise __eo_prog_pairwise_cong eqLeft
+  rw [rhsEq, applyEq] <;> rfl
 
 private def substr (s n m : Term) : Term := .Apply (app2 .str_substr s n) m
 
@@ -477,6 +479,8 @@ def step (s : CState) (look : Int → Term) (hl : ∀ i, look i = __eo_state_pro
       rw [NativeArithmetic.polyNormRel_eq, hl]; rfl⟩
   | .arith_string_pred_safe_approx, .cons t .nil, .nil =>
     ⟨NativeArithmetic.__eo_prog_arith_string_pred_safe_approx t, NativeArithmetic.safeApprox_eq t⟩
+  | .arith_string_pred_entail, .cons t .nil, .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_arith_string_pred_entail t), rfl⟩
   | .arith_elim_lt, .cons a (.cons b .nil), .nil =>
     ⟨(match a, b with
       | .Stuck, _ | _, .Stuck => .Stuck
@@ -538,6 +542,8 @@ def step (s : CState) (look : Int → Term) (hl : ∀ i, look i = __eo_state_pro
       rw [hl, hl]; rfl⟩
   | .quant_unused_vars, .cons t .nil, .nil => NativeQuantifiers.unusedVars t
   | .quant_miniscope_or, .cons t .nil, .nil => NativeQuantifiers.miniscopeOr t
+  | .alpha_equiv, .cons t (.cons xs (.cons ys .nil)), .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_alpha_equiv t xs ys), rfl⟩
   | .str_ctn_multiset_subset, .cons t .nil, .nil =>
     ⟨NativeStrings.__eo_prog_str_ctn_multiset_subset t, NativeStrings.ctnMultisetSubset_eq t⟩
   | .str_overlap_endpoints_ctn, .cons t .nil, .nil =>
@@ -1031,28 +1037,21 @@ def step (s : CState) (look : Int → Term) (hl : ∀ i, look i = __eo_state_pro
     ⟨readWrite₂ a i j e (look k), by rw [readWrite₂_eq, hl]; rfl⟩
   | r, args, ps => ⟨__eo_cmd_step_proven s r args ps, rfl⟩
 
-private def scope : Term → Term → Term
-  | .Stuck, _ => .Stuck
-  | a, b => app2 .imp a b
-
-private theorem scope_eq (a b : Term) : scope a b = __eo_prog_scope a (.pf b) := by
-  cases a <;> rfl
-
-private def scopeStep (look : Int → Term) (a : Term) : CRule → CArgList → CIndexList → Term
-  | .scope, .nil, .cons i .nil => scope a (look i)
-  | _, _, _ => .Stuck
+private def scopeStep (look : Int → Term) : CRule → CArgList → Term → CIndexList → Term
+  | .scope, .nil, a, .cons i .nil => inline_cpc_rule% (__eo_prog_scope a (.pf (look i)))
+  | _, _, _, _ => .Stuck
 
 private theorem scopeStep_eq {s : CState} {look : Int → Term}
     (hl : ∀ i, look i = __eo_state_proven_nth s i) (a : Term) (r : CRule) (args : CArgList)
-    (ps : CIndexList) : scopeStep look a r args ps = __eo_cmd_step_pop_proven s r args a ps := by
-  unfold scopeStep __eo_cmd_step_pop_proven
-  split <;> split <;> simp_all [scope_eq]
+    (ps : CIndexList) : scopeStep look r args a ps = __eo_cmd_step_pop_proven s r args a ps := by
+  rw [show look = __eo_state_proven_nth s from funext hl]
+  rfl
 
 /-- Compute the fact that discharges a pushed assumption, reading premises
 through `look`. -/
 def stepPop (s : CState) (look : Int → Term) (hl : ∀ i, look i = __eo_state_proven_nth s i)
     (r : CRule) (args : CArgList) (a : Term) (ps : CIndexList) :
     { result : Term // result = __eo_cmd_step_pop_proven s r args a ps } :=
-  ⟨scopeStep look a r args ps, scopeStep_eq hl a r args ps⟩
+  ⟨scopeStep look r args a ps, scopeStep_eq hl a r args ps⟩
 
 end Telos.NativeRules

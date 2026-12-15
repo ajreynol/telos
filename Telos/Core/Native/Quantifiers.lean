@@ -1,5 +1,6 @@
 import Telos.Core.Node.TermMemo
 import Telos.Core.Node.TermEq
+import Telos.Core.CopyEq
 import Telos.Core.Native.Arithmetic
 
 /-! # Native checks for quantifier rules
@@ -15,6 +16,33 @@ open Eo (Term UserOp)
 namespace Telos.NativeQuantifiers
 
 open NativeArithmetic
+
+private def isVarList : Term → Term
+  | .Apply (.Apply .__eo_List_cons (.Var _ _)) xs => isVarList xs
+  | .Apply (.Apply .__eo_List_cons _) _ => .Boolean false
+  | .__eo_List_nil => .Boolean true
+  | _ => .Stuck
+
+private theorem isVarList_eq (xs : Term) : Eo.__is_var_list xs = isVarList xs := by
+  fun_induction Eo.__is_var_list xs
+  case case1 x xs ih =>
+    rw [ih]
+    cases x <;> rw [isVarList] <;> first | rfl | (intro _ _ h; cases h)
+  case case2 => rfl
+  case case3 xs h hnil =>
+    rw [isVarList.eq_4 _ (fun _ _ _ hEq => h _ _ hEq) h hnil]
+
+@[csimp] theorem isVarList_csimp : @Eo.__is_var_list = @isVarList := funext isVarList_eq
+
+private def isRenaming : Term → Term → Term
+  | .__eo_List_nil, .__eo_List_nil => .Boolean true
+  | .Apply (.Apply .__eo_List_cons (.Var _ a)) xs,
+      .Apply (.Apply .__eo_List_cons (.Var _ b)) ys =>
+    __eo_requires (__eo_eq a b) (.Boolean true) (isRenaming xs ys)
+  | _, _ => .Stuck
+
+@[csimp] theorem isRenaming_csimp : @Eo.__is_renaming_rec = @isRenaming := by
+  delta_copy Eo.__is_renaming_rec isRenaming
 
 private abbrev freeCheck (xs bvs t : Term) : Term :=
   __contains_atomic_term_list_free_rec t xs bvs

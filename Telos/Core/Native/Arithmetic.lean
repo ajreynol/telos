@@ -173,6 +173,12 @@ private theorem simpleRec_eq (p : Term) :
     (try split) <;> (try split) <;> simp_all <;>
     first | rfl | (exfalso; solve_by_elim)
 
+@[csimp] theorem normalForm_csimp : @Eo.__get_arith_poly_norm = @__get_arith_poly_norm :=
+  funext fun t => (normalForm_eq t).symm
+
+@[csimp] theorem simpleRec_csimp : @Eo.__str_arith_entail_simple_rec = @__str_arith_entail_simple_rec :=
+  funext fun p => (simpleRec_eq p).symm
+
 private theorem simplePred_eq (p : Term) :
     __str_arith_entail_simple_pred p = Eo.__str_arith_entail_simple_pred p := by
   rw [__str_arith_entail_simple_pred.eq_def, Eo.__str_arith_entail_simple_pred.eq_def]

@@ -211,6 +211,17 @@ theorem __eo_prog_eq_resolve_same (a0 : Proof) (a1 : Proof) :
   (try split) <;> (try split) <;> simp_all (config := { zetaDelta := true }) <;>
   first | rfl | assumption | (exfalso; solve_by_elim) | (exfalso; rename_i h; apply h <;> rfl) | (exfalso; grind)
 
+@[csimp] theorem listSetof_csimp : @Eo.__eo_list_setof = @__eo_list_setof :=
+  funext fun op => funext fun xs => (__eo_list_setof_same op xs).symm
+
+@[csimp] theorem containsFree_csimp :
+    @Eo.__contains_atomic_term_list_free_rec = @__contains_atomic_term_list_free_rec :=
+  funext fun t => funext fun xs => funext fun bound => (__contains_atomic_term_list_free_rec_same t xs bound).symm
+
+@[csimp] theorem substituteSimul_csimp : @Eo.__substitute_simul_rec = @__substitute_simul_rec :=
+  funext fun mode => funext fun t => funext fun xs => funext fun ys => funext fun bound =>
+    (__substitute_simul_rec_same mode t xs ys bound).symm
+
 theorem __eo_prog_instantiate_same (a0 : Term) (a1 : Proof) :
     __eo_prog_instantiate a0 a1 = Eo.__eo_prog_instantiate a0 a1 := by
   rw [__eo_prog_instantiate.eq_def, Eo.__eo_prog_instantiate.eq_def]
