@@ -72,15 +72,22 @@ private def printBlock (N : Eunoia.Names) (block : DtDecl) : String :=
   s!"(declare-datatypes ({" ".intercalate types}) ({" ".intercalate bodies}))"
 
 /-- A split proof's concrete datatype declarations and the matching printer.
-Other proofs keep the original declarations and names. Unused declarations
-are omitted; constants retain their names and their concrete checked types.
-The term list is delayed so proofs without a split do not traverse their
-arguments just to keep the original prelude. -/
+For other proofs, scan only the instantiation arguments. Enumerative
+instantiation can supply a fresh constant for a sort without a ground term.
+These constants must be declared before shared definitions can refer to them. -/
 def prepare (N : Eunoia.Names) (decls : List String) (terms : Unit → List Term)
-    (hasSplit : Bool) : Eunoia.Names × List String := Id.run do
-  if !hasSplit then return (N, decls)
-  let ((), s) := ((terms ()).forM collect).run {}
-  if !s.parametric then return (N, decls)
+    (hasSplit : Bool) (instances : List Term := []) : Eunoia.Names × List String := Id.run do
+  if !hasSplit && instances.isEmpty then return (N, decls)
+  let ((), s) := ((if hasSplit then terms () else instances).forM collect).run {}
+  if !hasSplit || !s.parametric then
+    let mut extra := #[]
+    for (i, T) in s.consts do
+      let name := Node.constName i
+      if !name.startsWith "@ground_term." then continue
+      let start := s!"(declare-const {Eunoia.symbol name} "
+      if !decls.any (·.startsWith start) then
+        extra := extra.push s!"{start}{Eunoia.print N T})"
+    return (N, decls ++ extra.toList)
   let taken := decls.filterMap sortName ++ s.consts.toList.map (fun (i, _) => Node.constName i) ++
     s.blocks.toList.flatMap (fun b => (members b).map (·.1))
   let mut next := 0

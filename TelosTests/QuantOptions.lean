@@ -77,3 +77,15 @@ private def nestedPatterns (innerPattern : String) : String := s!"
   (do
     let sc ← readScript (nestedPatterns "p")
     solve sc { cbqi := some false, strictUserPatterns := true }).toOption == some .unsat
+
+-- No constant of sort U occurs in the input. Multiple instances share
+-- the same fresh constant, which must be declared before any definitions.
+#guard
+  (do
+    let sc ← readScript (include_str "../test/solve/enum-inst.smt2")
+    let opts : Preprocess.UserOptions := { enumInst := true }
+    let (prepared, r) ← solveScriptPrepared sc opts (wantProof := true)
+    let text ← fullProof sc opts prepared.assertions r (saved := prepared.proof)
+    let verdict ← Eo.logos_check_proof (((text.drop 2).dropEnd 2).toString)
+    return r.answer == Answer.unsat && (text.splitOn "(declare-const @ground_term.").length == 2 &&
+      decide (verdict = Eo.Verdict.correct)).toOption == some true

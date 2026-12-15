@@ -208,9 +208,18 @@ of the shared terms, the first `inputs` steps (whose one argument is a formula)
 as `assume`s, the others as steps, the last stating its conclusion, `false`. -/
 def renderRefutation (N : Eunoia.Names) (decls : List String) (steps : Array Step) (inputs : Nat)
     (concls : Std.HashMap Nat Node := {}) : String := Id.run do
+  let mut hasSplit := false
+  let mut instances := #[]
+  for st in steps do
+    match st.rule with
+    | .quant_dt_split =>
+      hasSplit := true
+      break  -- the prelude will scan all arguments
+    | .instantiate => for a in st.args do instances := instances.push a.toEo
+    | _ => pure ()
   let (N, decls) := DatatypePrelude.prepare N decls
     (fun _ => steps.toList.flatMap (fun st => st.args.map PArg.toEo) ++ concls.toList.map (fun (_, n) => n.toEo))
-    (steps.any (fun st => match st.rule with | .quant_dt_split => true | _ => false))
+    hasSplit instances.toList
   let ((steps, concls), _) := Profile.time "print" (fun _ => "intern") fun _ => (do
       let ss ← steps.mapM fun st => do return { st with args := ← st.args.mapM internArg }
       let cs ← concls.toList.mapM fun (i, n) => do return (i, ← intern n)
