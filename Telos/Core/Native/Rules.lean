@@ -527,6 +527,15 @@ def step (s : CState) (look : Int → Term) (hl : ∀ i, look i = __eo_state_pro
       rfl⟩
   | .arith_abs_int_gt, .cons a (.cons b .nil), .nil =>
     ⟨inline_cpc_rule% (__eo_prog_arith_abs_int_gt a b), rfl⟩
+  | .arith_leq_norm, .cons a (.cons b .nil), .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_arith_leq_norm a b), rfl⟩
+  | .arith_min_lt1, .cons a (.cons b .nil), .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_arith_min_lt1 a b), rfl⟩
+  | .arith_min_lt2, .cons a (.cons b .nil), .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_arith_min_lt2 a b), rfl⟩
+  | .arith_int_geq_tighten, .cons a (.cons b (.cons c .nil)), .cons i (.cons j .nil) =>
+    ⟨inline_cpc_rule% (__eo_prog_arith_int_geq_tighten a b c (.pf (look i)) (.pf (look j))), by
+      rw [hl, hl]; rfl⟩
   | .quant_unused_vars, .cons t .nil, .nil => NativeQuantifiers.unusedVars t
   | .quant_miniscope_or, .cons t .nil, .nil => NativeQuantifiers.miniscopeOr t
   | .str_ctn_multiset_subset, .cons t .nil, .nil =>
@@ -545,6 +554,8 @@ def step (s : CState) (look : Int → Term) (hl : ∀ i, look i = __eo_state_pro
     ⟨NativeStrings.__eo_prog_str_in_re_consume t, NativeStrings.strInReConsume_eq t⟩
   | .str_in_re_concat_star_char, .cons t .nil, .nil =>
     ⟨NativeStrings.__eo_prog_str_in_re_concat_star_char t, NativeStrings.strInReConcatStarChar_eq t⟩
+  | .re_concat_star_repeat, .cons a (.cons b (.cons c .nil)), .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_re_concat_star_repeat a b c), rfl⟩
   | .re_in_sigma_star, .cons t .nil, .nil =>
     ⟨(match t with
       | .Stuck => .Stuck
@@ -641,6 +652,10 @@ def step (s : CState) (look : Int → Term) (hl : ∀ i, look i = __eo_state_pro
   | .bv_repeat_elim, .cons a1 .nil, .nil =>
     ⟨NativeStrings.__eo_prog_bv_repeat_elim a1, by
       rw [NativeStrings.__eo_prog_bv_repeat_elim_same]; rfl⟩
+  | .bv_comp_eliminate, .cons a (.cons b .nil), .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_bv_comp_eliminate a b), rfl⟩
+  | .bv_lshr_by_const_0, .cons a (.cons b .nil), .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_bv_lshr_by_const_0 a b), rfl⟩
   | .bv_smulo_elim, .cons a1 .nil, .nil =>
     ⟨NativeStrings.__eo_prog_bv_smulo_elim a1, by
       rw [NativeStrings.__eo_prog_bv_smulo_elim_same]; rfl⟩
@@ -730,6 +745,12 @@ def step (s : CState) (look : Int → Term) (hl : ∀ i, look i = __eo_state_pro
   | .str_indexof_contains_concat_pre, .cons a (.cons b (.cons c (.cons d .nil))), .nil =>
     ⟨NativeStrings.__eo_prog_str_indexof_contains_concat_pre a b c d,
       NativeStrings.indexofContainsConcatPre_eq a b c d⟩
+  | .str_indexof_strip_char_pre, .cons a (.cons b (.cons c (.cons d .nil))), .cons i (.cons j (.cons k .nil)) =>
+    ⟨inline_cpc_rule% (__eo_prog_str_indexof_strip_char_pre a b c d (.pf (look i)) (.pf (look j)) (.pf (look k))), by
+      rw [hl, hl, hl]; rfl⟩
+  | .str_contains_concat_find, .cons a (.cons b (.cons c (.cons d .nil))), .cons i .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_str_contains_concat_find a b c d (.pf (look i))), by
+      rw [hl]; rfl⟩
   | .str_replace_find_first_concat,
       .cons t (.cons ts (.cons needle (.cons replacement (.cons pre (.cons post .nil))))),
       .cons i (.cons j (.cons k .nil)) =>
@@ -786,11 +807,19 @@ def step (s : CState) (look : Int → Term) (hl : ∀ i, look i = __eo_state_pro
       rw [hl, hl]
       unfold __eo_prog_str_replace_dual_ctn_false app2
       rfl⟩
+  | .str_replace_all_no_contains, .cons a (.cons b (.cons c .nil)), .cons i .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_str_replace_all_no_contains a b c (.pf (look i))), by
+      rw [hl]; rfl⟩
   | .str_substr_len_include, .cons a (.cons b (.cons c (.cons d .nil))), .cons i .nil =>
     ⟨NativeStrings.__eo_prog_str_substr_len_include a b c d (.pf (look i)), by
       rw [NativeStrings.substrLenInclude_eq, hl]; rfl⟩
   | .seq_len_unit, .cons t .nil, .nil =>
     ⟨inline_cpc_rule% (__eo_prog_seq_len_unit t), rfl⟩
+  | .seq_rev_concat, .cons a (.cons b (.cons c .nil)), .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_seq_rev_concat a b c), rfl⟩
+  | .str_substr_eq_empty, .cons a (.cons b (.cons c (.cons d .nil))), .cons i (.cons j (.cons k .nil)) =>
+    ⟨inline_cpc_rule% (__eo_prog_str_substr_eq_empty a b c d (.pf (look i)) (.pf (look j)) (.pf (look k))), by
+      rw [hl, hl, hl]; rfl⟩
   | .str_substr_len_include_pre, .cons a (.cons b (.cons tail (.cons count .nil))), .cons i .nil =>
     ⟨(match a, b, tail, count, Proof.pf (look i) with
       | .Stuck, _, _, _, _ | _, .Stuck, _, _, _ | _, _, .Stuck, _, _ | _, _, _, .Stuck, _ => .Stuck
