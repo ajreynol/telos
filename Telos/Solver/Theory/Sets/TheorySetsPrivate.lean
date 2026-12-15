@@ -323,11 +323,6 @@ def assertFact (fact : Node) : EEM Unit := do
   | _ => let _ ← assertPredicate atom pol fact
   notifyFact atom pol
 
-/-- `SetReduction::mkChooseMemberAxiom`: for `n = (set.choose A)`, `A` is empty
-or has `n`. -/
-def mkChooseMemberAxiom (n A : Node) (E : TypeNode) : Node :=
-  Node.orNode (Node.eqNode A (.const (.emptySet E))) (Node.mkNode .SET_MEMBER #[n, A])
-
 /-- `preRegisterTerm`: equalities and memberships are trigger predicates; the
 membership lemma of a `set.choose` is sent (`SETS_CHOOSE_MEMBER`). -/
 def preRegisterTerm (n : Node) : EEM Unit := do
@@ -336,7 +331,7 @@ def preRegisterTerm (n : Node) : EEM Unit := do
   | .app (.kind .SET_CHOOSE) #[A] =>
     addTerm n
     if let some (.set E) := A.typeHint then
-      let _ ← trustedLemma (mkChooseMemberAxiom n A E) "SETS_CHOOSE_MEMBER"
+      let _ ← trustedLemma (SetsLemma.chooseMember A E) "SETS_CHOOSE_MEMBER"
   | _ => addTerm n
 
 /-- The kinds the theory adds to the equality engine (`finishInit`). -/
@@ -638,11 +633,7 @@ def checkDisequalities : m Unit := do
     if (← ops.run st).termProcessed.contains ⟨deq⟩ then continue
     ops.run (modifySets fun s => { s with
       termProcessed := (s.termProcessed.insert ⟨deq⟩).insert ⟨Node.eqNode b a⟩ })
-    let x := Node.skolem .SETS_DEQ_DIFF #[a, b]
-    let mem₁ := Node.mkNode .SET_MEMBER #[x, a]
-    let mem₂ := Node.mkNode .SET_MEMBER #[x, b]
-    let mdeq := Node.notNode (Node.eqNode mem₁ mem₂)
-    ops.run (assertInference mdeq "SETS_DEQ" #[Node.notNode deq])
+    ops.run (assertInference (SetsLemma.extConc a b) "SETS_DEQ" #[Node.notNode deq])
     doPendingLemmas ops
     if ← ops.run hasSent then return
 

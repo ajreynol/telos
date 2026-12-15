@@ -25,6 +25,7 @@ import Telos.Core.Native.EvalConst
 import Telos.Core.Theory.Arith.ArithRed
 import Telos.Core.Theory.Bv.BvConvert
 import Telos.Core.Theory.Arrays.Lemmas
+import Telos.Core.Theory.Sets.Lemmas
 import Telos.Core.Theory.Strings.Lemmas
 import Telos.Core.Theory.Strings.ReUnfold
 
@@ -155,6 +156,10 @@ inductive StaticProc where
   | arraysExt (a b : Node)
   /-- `true` to `(= (select (store a i e) i) e)`, by `arrays_read_over_write_1`. -/
   | arraysRow1 (a i e : Node)
+  /-- A nonempty set contains its choice, by `sets_choose_member`. -/
+  | setsChooseMember (a : Node) (E : TypeNode)
+  /-- Disequal sets differ on the witness `(@sets_deq_diff a b)`, by `sets_ext`. -/
+  | setsExt (a b : Node)
   /-- A simultaneous renaming of bound variables, by `alpha_equiv`. -/
   | quantAlpha (vs ts : List Node)
   /-- A simultaneous instance of a universal formula, by `instantiate`. -/
@@ -345,6 +350,9 @@ def StaticProc.Ok : StaticProc → Node → Node → Prop
     n = Node.mkTrue ∧ m = ArraysLemma.row contra a i e j ∧ ArraysLemma.rowOk contra a i e j = true
   | .arraysExt a b, n, m => n = Node.mkTrue ∧ m = ArraysLemma.ext a b ∧ ArraysLemma.extOk a b = true
   | .arraysRow1 a i e, n, m => n = Node.mkTrue ∧ m = ArraysLemma.row1 a i e ∧ ArraysLemma.row1Ok a i e = true
+  | .setsChooseMember a E, n, m =>
+    n = Node.mkTrue ∧ m = SetsLemma.chooseMember a E ∧ SetsLemma.chooseMemberOk a E = true
+  | .setsExt a b, n, m => n = Node.mkTrue ∧ m = SetsLemma.ext a b ∧ SetsLemma.extOk a b = true
   | .quantAlpha vs ts, n, m => QuantLemma.alpha? n vs ts = some m ∧ (Node.eqNode n m).smtTypeF = .Bool
   | .quantInstantiate q ts body, n, m =>
     n = Node.mkTrue ∧ m = Node.mkNode .IMPLIES #[q, body] ∧ QuantLemma.instantiateOk q ts body = true
@@ -422,6 +430,9 @@ def StaticProc.cmds : StaticProc → Node → Node → CCmdList
   | .arraysRow1 a i e, _, _ =>
     StaticProc.lemmaCmds (.step .arrays_read_over_write_1
       (.cons (ArraysLemma.select (ArraysLemma.store a i e) i).toEo .nil) .nil)
+  | .setsChooseMember a _, _, _ =>
+    StaticProc.lemmaCmds (.step .sets_choose_member (.cons (SetsLemma.choose a).toEo .nil) .nil)
+  | .setsExt a b, _, _ => StaticProc.scopedCmds (SetsLemma.extHyp a b) .sets_ext .nil
   | .quantAlpha vs ts, n, _ =>
     .cons (.step .alpha_equiv (.cons n.toEo (.cons (eoList (vs.map Node.toEo))
       (.cons (eoList (ts.map Node.toEo)) .nil))) .nil) .nil

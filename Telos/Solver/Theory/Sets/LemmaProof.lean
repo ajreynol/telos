@@ -23,19 +23,15 @@ A lemma of the theory of sets is valid. `prove id lem` gives an `EqProof` of
 - `SETS_CHOOSE_MEMBER`, `(or (= A empty) (set.member (set.choose A) A))`:
   `sets_choose_member`.
 
-The proofs are checked when they are made (`EqProof.check`, and Logos's checker
-for their CPC steps); a lemma without one is not certified, and a refutation
-that needs it leaves the answer `unknown`.
+Membership uses the certified rewrite templates. Choice and extensionality
+use the formulas the theory constructs in `SetsLemma`. The solver checks the
+certificates on nodes and builds CPC steps only for proof output.
 
 cvc5 proves these lemmas as its inference manager sends them, with proofs on;
 these certificates are telos's own, by the same CPC rules.
 -/
 
-open Eo
-
 namespace Telos.Solver.Sets.LemmaProof
-
-open Proof
 
 /-- `(= k t)` for the purification skolem `k` of `t`. -/
 def purifyEq (k : Node) : Option EqProof :=
@@ -43,22 +39,18 @@ def purifyEq (k : Node) : Option EqProof :=
   | .skolem .PURIFY #[t] => some (EqProof.purify t)
   | _ => none
 
-/-- `(= lhs rhs)` by one step of the rule `r` with the arguments `args`. -/
-def ruleEq (r : CRule) (args : List Node) (lhs rhs : Node) : EqProof :=
-  .valid (Node.eqNode lhs rhs) [.step r (toArgList (args.map Node.toEo)) .nil]
-
-/-- The membership of `x` in `(op a b)`, by its rule: the equation. -/
-def memberRule (x s : Node) : Option EqProof :=
-  let mem := fun (y t : Node) => Node.mkNode .SET_MEMBER #[y, t]
-  match s with
-  | .app (.kind .SET_UNION) #[a, b] =>
-    some (ruleEq .sets_union_member [x, a, b] (mem x s) (Node.mkNode .OR #[mem x a, mem x b]))
-  | .app (.kind .SET_INTER) #[a, b] =>
-    some (ruleEq .sets_inter_member [x, a, b] (mem x s) (Node.mkNode .AND #[mem x a, mem x b]))
-  | .app (.kind .SET_MINUS) #[a, b] =>
-    some (ruleEq .sets_minus_member [x, a, b] (mem x s)
-      (Node.mkNode .AND #[mem x a, Node.notNode (mem x b)]))
-  | _ => none
+/-- Expand a membership using the right-hand side of its template. -/
+def memberRule (x s : Node) : Option (Rw (SetsLemma.member x s)) := do
+  let (r, args) : TRule × List Node ← match s with
+    | .app (.kind .SET_SINGLETON) #[a] => some (.setsMemberSingleton, [x, a])
+    | .app (.kind .SET_UNION) #[a, b] => some (.setsUnionMember, [x, a, b])
+    | .app (.kind .SET_INTER) #[a, b] => some (.setsInterMember, [x, a, b])
+    | .app (.kind .SET_MINUS) #[a, b] => some (.setsMinusMember, [x, a, b])
+    | _ => none
+  let rhs ← r.rhs args
+  if h : r.Ok args (SetsLemma.member x s) rhs then
+    some ⟨rhs, .static (.template r args false) h (.refl rhs)⟩
+  else none
 
 /-- The literals of an explanation, and the proof of each from the assumption
 of the explanation (the only assumption, `0`): `(a, b)` for `(= a b)`,
@@ -132,18 +124,17 @@ def prove (id : String) (lem : Node) (o : NodeOrder := {}) : Option EqProof := d
     let pk ← purifyEq k
     let s := Node.mkNode .SET_SINGLETON #[e]
     let p1 : EqProof := .congAt lem #[none, some pk]
-    let p2 := ruleEq .sets_member_singleton [e, e] (Node.mkNode .SET_MEMBER #[e, s]) (Node.eqNode e e)
-    checked lem (.trans p1 (.trans p2 (.rw (Node.eqNode e e))))
-  | "SETS_CHOOSE_MEMBER", .app (.kind .OR) #[_, .app (.kind .SET_MEMBER) #[c, _]] =>
-    checked lem (.valid lem [LemmaProof.argStep .sets_choose_member c])
-  | "SETS_DEQ", .app (.kind .IMPLIES) #[h, conc] =>
-    let act : EmitM Unit := do
-      let p ← push ⟨.refl, [.node h], [], .assume⟩
-      let c ← push ⟨.sets_ext, [], [p], .step⟩
-      let _ ← push ⟨.scope, [], [c], .pop⟩
-    match act.run {} with
-    | .ok ((), st) => checked lem (.valid (.app (.kind .IMPLIES) #[h, conc]) (toCmds st.steps))
-    | .error _ => none
+    let r ← memberRule e s
+    checked lem (.trans p1 (.trans (.ofRw r) (.rw r.1)))
+  | "SETS_CHOOSE_MEMBER", .app (.kind .OR) #[.app (.kind .EQUAL) #[a, .const (.emptySet E)], _] =>
+    if h : SetsLemma.chooseMemberOk a E then
+      checked lem (.symm (.ofStatic (.setsChooseMember a E) Node.mkTrue
+        (SetsLemma.chooseMember a E) ⟨rfl, rfl, h⟩))
+    else none
+  | "SETS_DEQ", .app (.kind .IMPLIES) #[.app (.kind .NOT) #[.app (.kind .EQUAL) #[a, b]], _] =>
+    if h : SetsLemma.extOk a b then
+      checked lem (.symm (.ofStatic (.setsExt a b) Node.mkTrue (SetsLemma.ext a b) ⟨rfl, rfl, h⟩))
+    else none
   | _, .app (.kind .IMPLIES) #[h, conc] =>
     let L := lits h
     let q : EqProof ← match id, conc with
@@ -151,10 +142,9 @@ def prove (id : String) (lem : Node) (o : NodeOrder := {}) : Option EqProof := d
       | "SETS_UP_CLOSURE_2", .app (.kind .SET_MEMBER) #[x, k] => do
         let pk ← purifyEq k
         let .skolem .PURIFY #[s] := k | none
-        let pr ← memberRule x s
-        let some (_, R) := EqProof.check #[h] pr | none
-        let pb ← boolProof #[h] L R
-        some (.trans (.congAt conc #[none, some pk]) (.trans pr pb))
+        let r ← memberRule x s
+        let pb ← boolProof #[h] L r.1
+        some (.trans (.congAt conc #[none, some pk]) (.trans (.ofRw r) pb))
       | "SETS_DOWN_CLOSURE", _ =>
         -- `conc` is the rewrite of a membership in a set of the explanation
         L.findSome? fun (l, _) =>

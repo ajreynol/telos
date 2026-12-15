@@ -3,6 +3,7 @@ import Telos.Solver.Theory.Arith.Nl.LemmaProof
 import Telos.Solver.Theory.Datatypes.LemmaProof
 import Telos.Solver.Theory.EqBuild
 import Telos.Solver.Theory.Quantifiers.LemmaProof
+import Telos.Solver.Theory.Sets.LemmaProof
 import Telos.Rewriter.Rules.Rules
 
 /-! Solver lemmas must use the static step. Replay its commands separately
@@ -25,6 +26,61 @@ private def check (id : String) (lem : Node) : Bool :=
 
 private def s : Node := .var "s" .string
 private def t : Node := .var "t" .string
+
+/-! Set lemmas -/
+
+private def setA : Node := .var "A" (.set .string)
+private def setB : Node := .var "B" (.set .string)
+
+#guard
+  let lem := SetsLemma.chooseMember (mkNode .SET_UNION #[setA, setB]) .string
+  (Sets.LemmaProof.prove "SETS_CHOOSE_MEMBER" lem).any (staticProof lem)
+#guard
+  let a := Node.var "A" (.set (.set .integer))
+  let lem := SetsLemma.chooseMember a (.set .integer)
+  (Sets.LemmaProof.prove "SETS_CHOOSE_MEMBER" lem).any (staticProof lem)
+#guard
+  let lem := SetsLemma.ext setA setB
+  (Sets.LemmaProof.prove "SETS_DEQ" lem).any (staticProof lem)
+
+-- Reject incorrect sorts, a choice from another set, an open premise and
+-- a witness with the arguments reversed, even when the result is well typed.
+#guard (Sets.LemmaProof.prove "SETS_CHOOSE_MEMBER" (SetsLemma.chooseMember setA .integer)).isNone
+#guard
+  let lem := orNode (eqNode setA (.const (.emptySet .string)))
+    (SetsLemma.member (SetsLemma.choose setB) setA)
+  (Sets.LemmaProof.prove "SETS_CHOOSE_MEMBER" lem).isNone
+#guard (Sets.LemmaProof.prove "SETS_DEQ" (SetsLemma.ext (mkBoundVar "x" (.set .string)) setB)).isNone
+#guard
+  let d := Node.skolem .SETS_DEQ_DIFF #[setB, setA]
+  let conc := notNode (eqNode (SetsLemma.member d setA) (SetsLemma.member d setB))
+  let lem := mkNode .IMPLIES #[SetsLemma.extHyp setA setB, conc]
+  (Sets.LemmaProof.prove "SETS_DEQ" lem).isNone
+
+-- Check the template and replay the entire proof that uses it under the
+-- explanation of a proxy membership.
+private def proxyMember (id : String) (a : Node) (hyp : Option Node) : Bool := Id.run do
+  let some ⟨_, .static (.template ..) ..⟩ := Sets.LemmaProof.memberRule s a | return false
+  let mem := SetsLemma.member s (mkPurifySkolem a)
+  let lem := match hyp with
+    | none => mem
+    | some h => mkNode .IMPLIES #[h, mem]
+  let some p := Sets.LemmaProof.prove id lem | return false
+  let .ok (_, st) := (emitEq #[] #[] p).run {} | return false
+  return EqProof.check #[] p == some (lem, mkTrue) &&
+    decide (ProvesEq ((Telos.Proof.toCmds st.steps).foldr .cons .nil) lem mkTrue)
+
+#guard proxyMember "SETS_PROXY_SINGLETON" (mkNode .SET_SINGLETON #[s]) none
+#guard proxyMember "SETS_UP_CLOSURE" (mkNode .SET_UNION #[setA, setB]) (some (SetsLemma.member s setA))
+#guard proxyMember "SETS_UP_CLOSURE_2" (mkNode .SET_UNION #[setA, setB]) (some (SetsLemma.member s setB))
+#guard proxyMember "SETS_UP_CLOSURE" (mkNode .SET_INTER #[setA, setB])
+  (some (andNode (SetsLemma.member s setA) (SetsLemma.member s setB)))
+#guard proxyMember "SETS_UP_CLOSURE" (mkNode .SET_MINUS #[setA, setB])
+  (some (andNode (SetsLemma.member s setA) (notNode (SetsLemma.member s setB))))
+#guard (Sets.LemmaProof.memberRule mkTrue (mkNode .SET_UNION #[setA, setB])).isNone
+
+/-! Strings -/
+
 private def lit : Node := mkNode .STRING_TO_REGEXP #[.const (.string [97, 98])]
 private def anyChar := ReSigma.allchar
 private def many := ReSigma.star anyChar

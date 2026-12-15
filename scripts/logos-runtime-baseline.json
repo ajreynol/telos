@@ -9,7 +9,7 @@
     "proof printing": 38,
     "reading terms back into nodes": 41,
     "rewriter and preprocessing steps": 281,
-    "solver certificates": 45,
+    "solver certificates": 42,
     "term machinery: checker, copies of Logos functions": 1524,
     "typing and term helpers": 93
   }

@@ -582,7 +582,7 @@ The uses at run time now, to replace:
 2. Logos programs used as side conditions (`ArithRelOk` no longer runs
    `__eo_prog_arith_poly_norm_rel`: see `relShapeOk` below);
 3. the solver's certificates: the CPC proofs of lemmas and facts run by
-   `EqProof.check` (`EqProof.valid`: datatypes, sets, strings, with
+   `EqProof.check` (`EqProof.valid` for nonlinear arithmetic and strings, with
    `Strings.InferProofCons` reading each rule's conclusion back from Logos), to be
    replaced by native rules proven sound;
 4. typing: `Node.smtType` for the kinds `Node.fastTy` (each node's type, kept
@@ -616,11 +616,11 @@ the parser, which reads Logos's S-expressions straight into nodes and builds no
 terms. A step is to be justified on nodes, by a procedure proven once, with its
 CPC proof built only when a proof is printed. `scripts/logos-runtime.py`
 counts the declarations of the compiled code that use Logos's term types
-(`Eo.*`). On 2026-12-15, 498 in 86 files translate, read back or work on terms,
+(`Eo.*`). On 2026-12-15, 495 in 85 files translate, read back or work on terms,
 outside the term machinery itself:
 - rewriter and preprocessing steps: 281 declarations in 60 files;
 - typing and term helpers: 93 in 11;
-- solver certificates: 45 in 10;
+- solver certificates: 42 in 9;
 - reading terms back into nodes: 41 in 1;
 - proof printing that the certificates use: 38 in 4.
 
@@ -643,6 +643,13 @@ end uses terms only to check and print proofs, when asked. The order of work:
   [ReUnfold.lean](../Telos/Core/Theory/Strings/ReUnfold.lean), including
   fixed prefixes and suffixes. Prefix conflicts still use the CPC proof
   buffer.
+- Set membership in singletons, unions, intersections and differences uses
+  the rewrite templates. The theory engine and certificates share the choice
+  and extensionality formulas in
+  [Sets/Lemmas.lean](../Telos/Core/Theory/Sets/Lemmas.lean).
+  `StaticProc.setsChooseMember` checks the sort of the empty set.
+  `StaticProc.setsExt` proves that one witness distinguishes the two sets
+  under the assumption that they differ.
 - Quantifier congruence (`QUANTIFIERS_TDB_DEQ_CONG`) uses `EqProof.implies`
   over `congAt`. Instantiation and skolemization check simultaneous substitution
   on nodes (`Telos/Core/Theory/Quantifiers/Lemmas.lean`). The solver also
