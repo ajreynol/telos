@@ -529,6 +529,36 @@ def step (s : CState) (look : Int → Term) (hl : ∀ i, look i = __eo_state_pro
     ⟨NativeStrings.__eo_prog_str_in_re_consume t, NativeStrings.strInReConsume_eq t⟩
   | .str_in_re_concat_star_char, .cons t .nil, .nil =>
     ⟨NativeStrings.__eo_prog_str_in_re_concat_star_char t, NativeStrings.strInReConcatStarChar_eq t⟩
+  | .re_in_sigma_star, .cons t .nil, .nil =>
+    ⟨(match t with
+      | .Stuck => .Stuck
+      | t =>
+        let sigmaStar := .Apply (.UOp .re_mult) (.UOp .re_allchar)
+        app2 .eq (app2 .str_in_re t sigmaStar) (.Boolean true)), by
+      show _ = __eo_prog_re_in_sigma_star t
+      unfold __eo_prog_re_in_sigma_star app2
+      rfl⟩
+  | .re_in_cstring, .cons t (.cons value .nil), .nil =>
+    ⟨(match t, value with
+      | .Stuck, _ | _, .Stuck => .Stuck
+      | t, value => app2 .eq (app2 .str_in_re t (.Apply (.UOp .str_to_re) value)) (app2 .eq t value)), by
+      show _ = __eo_prog_re_in_cstring t value
+      unfold __eo_prog_re_in_cstring app2
+      rfl⟩
+  | .re_inter_const_elim, .cons regex (.cons tail (.cons value .nil)), .cons i .nil =>
+    ⟨(match regex, tail, value, Proof.pf (look i) with
+      | .Stuck, _, _, _ | _, .Stuck, _, _ | _, _, .Stuck, _ => .Stuck
+      | regex, tail, value, .pf (app2 .eq (app2 .str_in_re value' regex') (.Boolean true)) =>
+        let head := .Apply (.UOp .re_inter) (.Apply (.UOp .str_to_re) value)
+        let lhs := .Apply head (app2 .re_inter regex tail)
+        let rhs := __eo_list_singleton_elim (.UOp .re_inter) (.Apply head tail)
+        __eo_requires (__eo_and (__eo_eq value value') (__eo_eq regex regex')) (.Boolean true)
+          (__eo_mk_apply (eqLeft lhs) rhs)
+      | _, _, _, _ => .Stuck), by
+      show _ = __eo_prog_re_inter_const_elim regex tail value (.pf _)
+      rw [hl]
+      unfold __eo_prog_re_inter_const_elim app2 eqLeft
+      rfl⟩
   | .re_in_comp, .cons t (.cons regex .nil), .nil =>
     ⟨(match t, regex with
       | .Stuck, _ | _, .Stuck => .Stuck
@@ -684,6 +714,20 @@ def step (s : CState) (look : Int → Term) (hl : ∀ i, look i = __eo_state_pro
   | .str_indexof_contains_concat_pre, .cons a (.cons b (.cons c (.cons d .nil))), .nil =>
     ⟨NativeStrings.__eo_prog_str_indexof_contains_concat_pre a b c d,
       NativeStrings.indexofContainsConcatPre_eq a b c d⟩
+  | .str_replace_empty, .cons t (.cons replacement (.cons needle .nil)), .cons i .nil =>
+    ⟨(match t, replacement, needle, Proof.pf (look i) with
+      | .Stuck, _, _, _ | _, .Stuck, _, _ | _, _, .Stuck, _ => .Stuck
+      | t, replacement, needle, .pf (app2 .eq (.Apply (.UOp .str_len) needle') (.Numeral 0)) =>
+        let concat := .UOp .str_concat
+        let lhs := .Apply (app2 .str_replace t needle) replacement
+        let tail := __eo_mk_apply (.Apply concat t) (__eo_nil concat (__eo_typeof replacement))
+        let rhs := __eo_mk_apply (.Apply concat replacement) tail
+        __eo_requires (__eo_eq needle needle') (.Boolean true) (__eo_mk_apply (eqLeft lhs) rhs)
+      | _, _, _, _ => .Stuck), by
+      show _ = __eo_prog_str_replace_empty t replacement needle (.pf _)
+      rw [hl]
+      unfold __eo_prog_str_replace_empty app2 eqLeft
+      rfl⟩
   | .str_replace_find_pre, .cons needle (.cons replacement (.cons pre (.cons suffix .nil))), .nil =>
     ⟨(match needle, replacement, pre, suffix with
       | .Stuck, _, _, _ | _, .Stuck, _, _ | _, _, .Stuck, _ | _, _, _, .Stuck => .Stuck
@@ -767,6 +811,28 @@ def step (s : CState) (look : Int → Term) (hl : ∀ i, look i = __eo_state_pro
       show _ = __eo_prog_str_substr_empty_start t start count ty (.pf _)
       rw [hl]
       unfold __eo_prog_str_substr_empty_start substr eqLeft app2
+      rfl⟩
+  | .str_eq_ctn_full_false1, .cons a (.cons b .nil), .cons i .nil =>
+    ⟨(match a, b, Proof.pf (look i) with
+      | .Stuck, _, _ | _, .Stuck, _ => .Stuck
+      | a, b, .pf (app2 .eq (app2 .str_contains b' a') (.Boolean false)) =>
+        __eo_requires (__eo_and (__eo_eq b b') (__eo_eq a a')) (.Boolean true)
+          (app2 .eq (app2 .eq a b) (.Boolean false))
+      | _, _, _ => .Stuck), by
+      show _ = __eo_prog_str_eq_ctn_full_false1 a b (.pf _)
+      rw [hl]
+      unfold __eo_prog_str_eq_ctn_full_false1 app2
+      rfl⟩
+  | .str_eq_ctn_full_false2, .cons a (.cons b .nil), .cons i .nil =>
+    ⟨(match a, b, Proof.pf (look i) with
+      | .Stuck, _, _ | _, .Stuck, _ => .Stuck
+      | a, b, .pf (app2 .eq (app2 .str_contains a' b') (.Boolean false)) =>
+        __eo_requires (__eo_and (__eo_eq a a') (__eo_eq b b')) (.Boolean true)
+          (app2 .eq (app2 .eq a b) (.Boolean false))
+      | _, _, _ => .Stuck), by
+      show _ = __eo_prog_str_eq_ctn_full_false2 a b (.pf _)
+      rw [hl]
+      unfold __eo_prog_str_eq_ctn_full_false2 app2
       rfl⟩
   | .str_eq_len_false, .cons a (.cons b .nil), .cons i .nil =>
     ⟨(match a, b, Proof.pf (look i) with
