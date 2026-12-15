@@ -2,14 +2,12 @@ import Cpc.Logos
 import Telos.Core.Node.SmtTypeFast
 
 /-!
-# The length of a concatenation of strings
+# The length of a string or sequence concatenation
 
 `str-len-concat-rec` takes `(str.len (str.++ a b c …))` to
 `(+ (str.len a) (str.len (str.++ b c …)))`. The RARE matcher binds its list
 variable to a list term, so it is not a template rule (`TRule`), and the step is
-its own static procedure, `StaticProc.lenConcat` (`Telos/Core/Step/Static.lean`), for
-strings; `verification/TelosProofs/Core/Theory/Strings/LenConcat.lean` proves that Logos accepts
-it.
+its own static procedure, `StaticProc.lenConcat` (`Telos/Core/Step/Static.lean`).
 -/
 
 open Eo
@@ -30,22 +28,22 @@ def lhs (a b : Node) (cs : List Node) : Node := lenNode (.app (.kind .STRING_CON
 def rhs (a b : Node) (cs : List Node) : Node :=
   .app (.kind .ADD) #[lenNode a, lenNode (concatOf b cs)]
 
-/-- The components are strings. -/
-def StringsOk (a b : Node) (cs : List Node) : Prop := ∀ x ∈ a :: b :: cs, x.smtTypeF = .Seq .Char
+/-- The components have the same sequence type, with a representable nil. -/
+def check (a b : Node) (cs : List Node) : Bool :=
+  match a.smtTypeF with
+  | .Seq E => simpleTy (.Seq E) && (b :: cs).all (fun c => c.smtTypeF == .Seq E)
+  | _ => false
 
 /-- The side condition of a step from `n` to `m`. -/
 def Ok (a b : Node) (cs : List Node) (n m : Node) : Prop :=
-  n = lhs a b cs ∧ m = rhs a b cs ∧ StringsOk a b cs
-
-instance (a b : Node) (cs : List Node) : Decidable (StringsOk a b cs) := by
-  unfold StringsOk; infer_instance
+  n = lhs a b cs ∧ m = rhs a b cs ∧ check a b cs = true
 
 /-- The list variable's term, including the empty sequence of its type. -/
 def tail (cs : List Node) (T : SmtType := .Seq .Char) : Term :=
   eoRightAssocNil UserOp.str_concat (typedNilOfType .str_concat T) (cs.map Node.toEo)
 
-/-- `[str_len_concat_rec a b (str.++ cs… "")]`. -/
+/-- The rewrite step, with the tail ending in the concatenation's typed nil. -/
 def cmds (a b : Node) (cs : List Node) : CCmdList :=
-  .cons (.step .str_len_concat_rec (.cons a.toEo (.cons b.toEo (.cons (tail cs) .nil))) .nil) .nil
+  .cons (.step .str_len_concat_rec (.cons a.toEo (.cons b.toEo (.cons (tail cs a.smtTypeF) .nil))) .nil) .nil
 
 end Telos.LenConcat

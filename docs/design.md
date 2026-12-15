@@ -1097,8 +1097,8 @@ removes some records the new counts (`--update-baseline`).
      (2,500 assertions): static side conditions 12.5ms to 3.6ms, the rewrite
      pass 316ms to 280ms, about 7% end to end. `kindTy` has since been extended to
      bit-vectors, strings, sets, arrays, tuples and skolems (`@purify`).
-   - `aci_norm` (`StaticProc.aci`, `Telos/Core/Theory/Booleans/AciNorm.lean`), and
-     `str-len-concat-rec` (`lenConcat`): the side condition compares the
+   - `aci_norm` (`StaticProc.aci`, `Telos/Core/Theory/Booleans/AciNorm.lean`):
+     the side condition compares the
      flattened operands of the ten operators Logos normalizes (as sets for the
      idempotent ones, as multisets for `bvxor`, as lists for the
      concatenations) and types. No step of `aci_norm` runs Logos's checker:
@@ -1106,6 +1106,9 @@ removes some records the new counts (`--update-baseline`).
      over the 69 slow regressions: `aci_norm` 66s to none (`javafe…682` 14.5s to
      about 1s). `checkBy` knows its result, so it no longer reads it back, which also
      keeps annotations (`:qid`) that the read-back dropped.
+   - `str-len-concat-rec` (`lenConcat`) checks that the components have the
+     same sequence type and builds the corresponding empty sequence when
+     emitting the proof.
    - `absorb` (`StaticProc.absorb`, `Telos/Core/Theory/Booleans/Absorb.lean`): the
      zero of one of the seven operators Logos absorbs (`false` for `and`, ones
      for `bvor`, `re.none` for `re.inter` and `re.++`, …) is among its flattened

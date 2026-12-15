@@ -279,15 +279,9 @@ def distinctDup (n : Node) (i j : Nat) : Option (Rw n) :=
     some ⟨Node.mkFalse, .semantic (.distinctDup i j) h (.refl _)⟩
   else none
 
-/-- The length of a concatenation, by `str-len-concat-rec`: statically, for strings. -/
+/-- The length of a string or sequence concatenation, by `str-len-concat-rec`. -/
 def byLenConcat (n : Node) : Option (Rw n) :=
-  match n with
-  | .app (.kind .STRING_LENGTH) ⟨[.app (.kind .STRING_CONCAT) ⟨a :: b :: cs⟩]⟩ =>
-    if h : Profile.time "static: side conditions" (fun _ => "str-len-concat-rec")
-        (fun _ => decide (LenConcat.StringsOk a b cs)) = true then
-      some ⟨LenConcat.rhs a b cs, .static (.lenConcat a b cs) ⟨rfl, rfl, of_decide_eq_true h⟩ (.refl _)⟩
-    else byRule "str-len-concat-rec" _
-  | n => byRule "str-len-concat-rec" n
+  (lenConcatStatic n).orElse fun _ => byRule "str-len-concat-rec" n
 
 /-- The inclusion of two regular expressions, by `re-inter-inclusion` (with
 `inter`, from `(re.inter r (re.comp s))`) or `re-union-inclusion`, statically. -/

@@ -505,6 +505,19 @@ def step (s : CState) (look : Int → Term) (hl : ∀ i, look i = __eo_state_pro
       .cons i (.cons j (.cons k .nil)) =>
     ⟨substrCombine₂ t n₁ m₁ n₂ m₂ (look i) (look j) (look k), by
       rw [substrCombine₂_eq, hl, hl, hl]; rfl⟩
+  | .str_len_concat_rec, .cons a (.cons b (.cons cs .nil)), .nil =>
+    ⟨(match a, b, cs with
+      | .Stuck, _, _ | _, .Stuck, _ | _, _, .Stuck => .Stuck
+      | a, b, cs =>
+        let rest := app2 .str_concat b cs
+        let lenA := .Apply (.UOp .str_len) a
+        let lenCat := .Apply (.UOp .str_len) (app2 .str_concat a rest)
+        let lenRest := __eo_mk_apply (.UOp .str_len) (__eo_list_singleton_elim (.UOp .str_concat) rest)
+        __eo_mk_apply (eqLeft lenCat) (__eo_mk_apply (.Apply (.UOp .plus) lenA)
+          (__eo_mk_apply (__eo_mk_apply (.UOp .plus) lenRest) (.Numeral 0)))), by
+      show _ = __eo_prog_str_len_concat_rec a b cs
+      unfold __eo_prog_str_len_concat_rec app2 eqLeft
+      rfl⟩
   | .arrays_read_over_write_1, .cons t .nil, .nil => ⟨readWrite₁ t, readWrite₁_eq t⟩
   | .arrays_read_over_write, .cons t .nil, .cons i .nil =>
     ⟨readWrite t (look i), by rw [readWrite_eq, hl]; rfl⟩

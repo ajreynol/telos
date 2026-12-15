@@ -29,29 +29,6 @@ private theorem check_sound {c : ContainsConcat} (h : c.check = true) :
       simpa only [smtTypeF_eq] using ht n hm
   next => cases h
 
-theorem seqListOp (E : SmtType) : ListOp .str_concat (typedNilOfType .str_concat (.Seq E)) := by
-  by_cases h : E = .Char
-  · subst E
-    exact ⟨rfl, fun _ _ _ => rfl, by simp [typedNilOfType], by simp [typedNilOfType]⟩
-  · rw [typedNil_seq h]
-    exact ⟨rfl, fun _ _ _ => rfl, by simp, by simp⟩
-
-private theorem tail_type {E : SmtType} {xs : List Node}
-    (hs : simpleTy (.Seq E) = true) (hw : __smtx_type_wf (.Seq E) = true)
-    (ht : ∀ x ∈ xs, x.smtType = .Seq E) : termTy (LenConcat.tail xs (.Seq E)) = .Seq E := by
-  induction xs with
-  | nil =>
-    change termTy (typedNilOfType .str_concat (.Seq E)) = _
-    by_cases h : E = .Char
-    · subst E
-      exact termTy_string []
-    · rw [typedNil_seq h, termTy_seq_empty, eoOfSmt_simple hs]
-      simp [seqEmptyTy, __smtx_typeof_guard_wf, hw, native_ite]
-  | cons x xs ih =>
-    change termTy (eoApp2 .str_concat x.toEo (LenConcat.tail xs (.Seq E))) = _
-    rw [eoApp2, termTy_str_concat, termTy_toEo, ht x (by simp), ih (fun y hy => ht y (by simp [hy]))]
-    simp [__smtx_typeof_seq_op_2, native_ite, native_Teq]
-
 private theorem concat_toEo (c : ContainsConcat) {E : SmtType} (hlen : 2 ≤ c.parts.length)
     (ht : ∀ x ∈ c.parts, x.smtType = .Seq E) :
     c.concat.toEo = LenConcat.tail c.parts (.Seq E) := by
@@ -62,15 +39,13 @@ private theorem concat_toEo (c : ContainsConcat) {E : SmtType} (hlen : 2 ≤ c.p
     simp at hlen
   · have hx := ht x (by simp [hxs])
     unfold concat mkNode
-    rw [hxs, Node.toEo_app]
-    change eoRightAssocNil .str_concat (typedNil .str_concat x.toEo) _ = _
-    rw [typedNil_eq, termTy_toEo, hx]
-    rfl
+    rw [hxs]
+    exact LenConcat.toEo_concat hx
 
 private theorem append_tail (E : SmtType) (xs ys : List Node) :
     __eo_list_concat (.UOp .str_concat) (LenConcat.tail xs (.Seq E)) (LenConcat.tail ys (.Seq E)) =
       LenConcat.tail (xs ++ ys) (.Seq E) := by
-  let h := seqListOp E
+  let h := LenConcat.seqListOp E
   unfold LenConcat.tail
   change __eo_list_concat (.UOp .str_concat) (chain _ _ _) (chain _ _ _) = _
   rw [__eo_list_concat, get_nil h, get_nil h, eo_eq h.ne h.ne, decide_eq_true rfl,
@@ -106,14 +81,14 @@ theorem equiv [LogosFacts] {c : ContainsConcat} (hc : c.check = true) (hp : c.pr
   have hw := LogosFacts.seq_type_wf c.piece.toSmt E (show c.piece.smtType ≠ .None by rw [hz]; simp) hz
   have hparts : ∀ n ∈ c.parts, n.smtType = T := fun n hn => ht n (List.mem_cons_of_mem _ hn)
   have hpre : termTy (LenConcat.tail c.before T) = T :=
-    tail_type hs hw (fun n hn => hparts n (List.mem_append_left _ hn))
+    LenConcat.tail_type hs hw (fun n hn => hparts n (List.mem_append_left _ hn))
   have hpost : termTy (LenConcat.tail c.after T) = T :=
-    tail_type hs hw (fun n hn => hparts n (List.mem_append_right _ (List.mem_cons_of_mem _ hn)))
+    LenConcat.tail_type hs hw (fun n hn => hparts n (List.mem_append_right _ (List.mem_cons_of_mem _ hn)))
   have hcat := concat_toEo c hl hparts
   have hcatTy : c.concat.smtType = T := by
     show termTy _ = _
     rw [hcat]
-    exact tail_type hs hw hparts
+    exact LenConcat.tail_type hs hw hparts
   have tr (t : Term) (h : termTy t = T) : eoHasSmtTranslation t := by
     show termTy t ≠ .None
     rw [h]; simp [T]

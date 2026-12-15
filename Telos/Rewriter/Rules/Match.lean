@@ -46,6 +46,16 @@ def congrArg (n : Node) (i : Nat) (f : (c : Node) → Option (Rw c)) : Option (R
 
 end Rw
 
+/-- Split the length of a concatenation by a static step. -/
+def lenConcatStatic (n : Node) : Option (Rw n) :=
+  match n with
+  | .app (.kind .STRING_LENGTH) ⟨[.app (.kind .STRING_CONCAT) ⟨a :: b :: cs⟩]⟩ =>
+    if h : Profile.time "static: side conditions" (fun _ => "str-len-concat-rec")
+        (fun _ => LenConcat.check a b cs) = true then
+      some ⟨LenConcat.rhs a b cs, .static (.lenConcat a b cs) ⟨rfl, rfl, h⟩ (.refl _)⟩
+    else none
+  | _ => none
+
 /-- What a pattern variable is bound to. -/
 inductive Binding where
   | node (n : Node)
@@ -643,6 +653,7 @@ def applyRaw (r : RuleSpec) (n : Node) (prove : Option PremiseProver := none) : 
   r.firstMatch n prove fun mt =>
     let σ := mt.1
     let checked := match r.rule with
+      | .str_len_concat_rec => lenConcatStatic n
       | .str_contains_concat_find => containsConcatStep false n mt
       | .str_contains_concat_find_contra => containsConcatStep true n mt
       | _ => (r.staticStep n σ).orElse fun _ => r.premStep n mt

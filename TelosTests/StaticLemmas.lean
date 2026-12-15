@@ -144,6 +144,18 @@ private def concatContainment {n : Node} (r : Option (Rw n)) (v : Node) : Bool :
   let n := StrOverlap.contains a (mkNode .STRING_CONCAT #[a, b])
   concatContainment (rewriteBy "str-contains-concat-find-contra" n) mkFalse
 
+-- Replay both the typed empty tail and a typed tail with a component.
+#guard
+  let a : Node := .var "a" (.sequence (.sequence .boolean))
+  let b : Node := .var "b" (.sequence (.sequence .boolean))
+  let c : Node := .var "c" (.sequence (.sequence .boolean))
+  [[], [c]].all fun cs =>
+    let n := LenConcat.lhs a b cs
+    (rewriteBy "str-len-concat-rec" n).any fun r =>
+      let native := match r.2 with | .static (.lenConcat ..) .. => true | _ => false
+      native && r.1 == LenConcat.rhs a b cs &&
+        (Telos.Proof.cmdsOf r).any (fun cmds => decide (ProvesEq (cmds.foldr .cons .nil) n r.1))
+
 -- Nonlinear factoring must prove the definition of the actual skolem.
 private def sum := mkNode .ADD #[.var "x" .integer, .var "y" .integer]
 private def factorDef (k : Node) :=
