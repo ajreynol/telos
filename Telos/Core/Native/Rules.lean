@@ -563,6 +563,28 @@ def step (s : CState) (look : Int → Term) (hl : ∀ i, look i = __eo_state_pro
   | .str_substr_len_include, .cons a (.cons b (.cons c (.cons d .nil))), .cons i .nil =>
     ⟨NativeStrings.__eo_prog_str_substr_len_include a b c d (.pf (look i)), by
       rw [NativeStrings.substrLenInclude_eq, hl]; rfl⟩
+  | .str_eq_len_false, .cons a (.cons b .nil), .cons i .nil =>
+    ⟨(match a, b, Proof.pf (look i) with
+      | .Stuck, _, _ | _, .Stuck, _ => .Stuck
+      | a, b, .pf (app2 .eq (app2 .eq (.Apply (.UOp .str_len) a') (.Apply (.UOp .str_len) b')) (.Boolean false)) =>
+        __eo_requires (__eo_and (__eo_eq a a') (__eo_eq b b')) (.Boolean true)
+          (app2 .eq (app2 .eq a b) (.Boolean false))
+      | _, _, _ => .Stuck), by
+      show _ = __eo_prog_str_eq_len_false a b (.pf _)
+      rw [hl]
+      unfold __eo_prog_str_eq_len_false app2
+      rfl⟩
+  | .str_contains_leq_len_eq, .cons a (.cons b .nil), .cons i .nil =>
+    ⟨(match a, b, Proof.pf (look i) with
+      | .Stuck, _, _ | _, .Stuck, _ => .Stuck
+      | a, b, .pf (app2 .eq (app2 .geq (.Apply (.UOp .str_len) b') (.Apply (.UOp .str_len) a')) (.Boolean true)) =>
+        __eo_requires (__eo_and (__eo_eq b b') (__eo_eq a a')) (.Boolean true)
+          (app2 .eq (app2 .str_contains a b) (app2 .eq a b))
+      | _, _, _ => .Stuck), by
+      show _ = __eo_prog_str_contains_leq_len_eq a b (.pf _)
+      rw [hl]
+      unfold __eo_prog_str_contains_leq_len_eq app2
+      rfl⟩
   | .str_substr_combine2, .cons t (.cons n₁ (.cons m₁ (.cons n₂ (.cons m₂ .nil)))),
       .cons i (.cons j (.cons k .nil)) =>
     ⟨substrCombine₂ t n₁ m₁ n₂ m₂ (look i) (look j) (look k), by
