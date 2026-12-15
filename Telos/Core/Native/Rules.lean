@@ -319,6 +319,14 @@ state `s`. -/
 def step (s : CState) (look : Int → Term) (hl : ∀ i, look i = __eo_state_proven_nth s i)
     (r : CRule) (args : CArgList) (ps : CIndexList) :
     { result : Term // result = __eo_cmd_step_proven s r args ps } :=
+  let complementaryPair (op : UserOp) (result : Bool) (before literal between after : Term) : Term :=
+    match before, literal, between, after with
+    | .Stuck, _, _, _ | _, .Stuck, _, _ | _, _, .Stuck, _ | _, _, _, .Stuck => .Stuck
+    | before, literal, between, after =>
+      let tail := __eo_list_concat (.UOp op) between (app2 op literal after)
+      let rest := __eo_mk_apply (.Apply (.UOp op) (.Apply (.UOp .not) literal)) tail
+      let lhs := __eo_list_concat (.UOp op) before rest
+      __eo_mk_apply (__eo_mk_apply (.UOp .eq) lhs) (.Boolean result)
   let reInBinary (reOp boolOp : UserOp) (identity : Bool) (t a b bs : Term) : Term :=
     match t, a, b, bs with
     | .Stuck, _, _, _ | _, .Stuck, _, _ | _, _, .Stuck, _ | _, _, _, .Stuck => .Stuck
@@ -371,6 +379,53 @@ def step (s : CState) (look : Int → Term) (hl : ∀ i, look i = __eo_state_pro
       show _ = __eo_prog_false_elim (.pf _)
       rw [hl]
       unfold __eo_prog_false_elim
+      rfl⟩
+  | .bool_double_not_elim, .cons t .nil, .nil =>
+    ⟨(match t with
+      | .Stuck => .Stuck
+      | t => app2 .eq (.Apply (.UOp .not) (.Apply (.UOp .not) t)) t), by
+      show _ = __eo_prog_bool_double_not_elim t
+      unfold __eo_prog_bool_double_not_elim app2
+      rfl⟩
+  | .bool_eq_true, .cons t .nil, .nil =>
+    ⟨(match t with
+      | .Stuck => .Stuck
+      | t => app2 .eq (app2 .eq t (.Boolean true)) t), by
+      show _ = __eo_prog_bool_eq_true t
+      unfold __eo_prog_bool_eq_true app2
+      rfl⟩
+  | .bool_eq_false, .cons t .nil, .nil =>
+    ⟨(match t with
+      | .Stuck => .Stuck
+      | t => app2 .eq (app2 .eq t (.Boolean false)) (.Apply (.UOp .not) t)), by
+      show _ = __eo_prog_bool_eq_false t
+      unfold __eo_prog_bool_eq_false app2
+      rfl⟩
+  | .bool_impl_true2, .cons t .nil, .nil =>
+    ⟨(match t with
+      | .Stuck => .Stuck
+      | t => app2 .eq (app2 .imp (.Boolean true) t) t), by
+      show _ = __eo_prog_bool_impl_true2 t
+      unfold __eo_prog_bool_impl_true2 app2
+      rfl⟩
+  | .bool_dual_impl_eq, .cons a (.cons b .nil), .nil =>
+    ⟨(match a, b with
+      | .Stuck, _ | _, .Stuck => .Stuck
+      | a, b =>
+        let lhs := app2 .and (app2 .imp a b) (app2 .and (app2 .imp b a) (.Boolean true))
+        app2 .eq lhs (app2 .eq a b)), by
+      show _ = __eo_prog_bool_dual_impl_eq a b
+      unfold __eo_prog_bool_dual_impl_eq app2
+      rfl⟩
+  | .bool_and_conf2, .cons before (.cons literal (.cons between (.cons after .nil))), .nil =>
+    ⟨complementaryPair .and false before literal between after, by
+      show _ = __eo_prog_bool_and_conf2 before literal between after
+      unfold __eo_prog_bool_and_conf2 complementaryPair app2
+      rfl⟩
+  | .bool_or_taut2, .cons before (.cons literal (.cons between (.cons after .nil))), .nil =>
+    ⟨complementaryPair .or true before literal between after, by
+      show _ = __eo_prog_bool_or_taut2 before literal between after
+      unfold __eo_prog_bool_or_taut2 complementaryPair app2
       rfl⟩
   | .bool_or_and_distrib, .cons a (.cons b (.cons bs (.cons c (.cons cs .nil)))), .nil =>
     ⟨(match a, b, bs, c, cs with
