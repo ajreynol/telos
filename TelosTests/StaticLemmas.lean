@@ -5,6 +5,7 @@ import Telos.Solver.Theory.EqBuild
 import Telos.Solver.Theory.Quantifiers.LemmaProof
 import Telos.Solver.Theory.Sets.LemmaProof
 import Telos.Rewriter.Rules.Rules
+import Telos.Preprocess.Theory.StringsPreprocess
 
 /-! Check solver lemmas on nodes. Replay the commands separately to check
 the CPC that a printed proof will use. -/
@@ -116,6 +117,31 @@ private def negative (r : Node) (fixed : Option Bool) : Bool :=
     (Strings.LemmaProof.proveBase "STRINGS_RE_UNFOLD_POS" (ReUnfold.lemma true u many c)).isNone
 
 #guard check "STRINGS_CODE_INJ" (StringsLemma.codeInj s t)
+
+/-! Eager reductions, as the solver registers them and as preprocessing
+purifies `str.from_code`. -/
+
+private def idx : Node := .var "i" .integer
+private def eagerOf (t : Node) : Node := (StringsLemma.eager t).getD mkTrue
+
+#guard check "STRINGS_REGISTER_TERM" (eagerOf (StringsLemma.code s))
+#guard check "STRINGS_REGISTER_TERM" (eagerOf (mkNode .STRING_INDEXOF #[s, t, idx]))
+#guard check "STRINGS_REGISTER_TERM" (eagerOf (mkNode .STRING_INDEXOF_RE #[s, many, idx]))
+#guard check "STRINGS_REGISTER_TERM" (eagerOf (mkNode .STRING_STOI #[s]))
+#guard (Solver.Strings.eagerReduce (mkNode .STRING_FROM_CODE #[idx])).isNone
+#guard
+  match Preprocess.stringsPpRewrite (mkNode .STRING_FROM_CODE #[idx]) with
+  | some (_, some ⟨m, .static (p@(.stringEagerReduction _)) _ (.refl _)⟩) =>
+    m == eagerOf (mkNode .STRING_FROM_CODE #[idx]) && decide (ProvesEq (p.cmds mkTrue m) mkTrue m)
+  | _ => false
+
+-- No certificate for the bound of another string, nor for an ill-typed term.
+#guard
+  let t' := mkNode .STRING_INDEXOF #[s, t, idx]
+  let lem := andNode (orNode (eqNode t' (.const (.integer (-1)))) (mkNode .GEQ #[t', idx]))
+    (mkNode .LEQ #[t', StringsExt.len t])
+  (Strings.LemmaProof.proveBase "STRINGS_REGISTER_TERM" lem).isNone
+#guard (Strings.LemmaProof.proveBase "STRINGS_REGISTER_TERM" (eagerOf (mkNode .STRING_STOI #[idx]))).isNone
 #guard check "STRINGS_REGISTER_TERM_ATOMIC" (StringsLemma.lengthPos s (.const (.string [])))
 #guard check "STRINGS_REGISTER_TERM_ATOMIC"
   (StringsLemma.lengthPos (.var "xs" (.sequence .integer)) (.const (.emptySeq .integer)))

@@ -566,6 +566,7 @@ theorem StaticProc.provesEq : ∀ (p : StaticProc) (n m : Node), p.Ok n m → Pr
   | .stringExt _ _ _, _, _, h => stringExt_provesEq h
   | .stringLengthPos _ _, _, _, h => StringsLemma.lengthPos_provesEq h
   | .stringCodeInj _ _, _, _, h => StringsLemma.codeInj_provesEq h
+  | .stringEagerReduction _, _, _, h => StringsLemma.eager_provesEq h
   | .reUnfoldPos _ _ _, _, _, h => ReUnfold.pos_provesEq h
   | .reUnfoldNeg _ _ _ _, _, _, h => ReUnfold.neg_provesEq h
   | .split _, _, _, h => split_provesEq h

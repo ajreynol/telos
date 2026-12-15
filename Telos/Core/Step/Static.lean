@@ -178,6 +178,8 @@ inductive StaticProc where
   | stringLengthPos (s e : Node)
   /-- Injectivity for strings with a valid character code, by `string_code_inj`. -/
   | stringCodeInj (s t : Node)
+  /-- The eager reduction of `t` (`StringsLemma.eager`), by `string_eager_reduction`. -/
+  | stringEagerReduction (t : Node)
   /-- Unfold a positive regular expression membership under its premise. -/
   | reUnfoldPos (s r c : Node)
   /-- Unfold a negative membership, with an optional fixed-length end. -/
@@ -373,6 +375,8 @@ def StaticProc.Ok : StaticProc → Node → Node → Prop
     n = Node.mkTrue ∧ m = StringsLemma.lengthPos s e ∧ StringsLemma.emptyOk s e = true ∧ m.smtTypeF = .Bool
   | .stringCodeInj s t, n, m =>
     n = Node.mkTrue ∧ m = StringsLemma.codeInj s t ∧ s.smtTypeF ≠ .None ∧ t.smtTypeF ≠ .None ∧ m.smtTypeF = .Bool
+  | .stringEagerReduction t, n, m =>
+    n = Node.mkTrue ∧ StringsLemma.eager t = some m ∧ t.smtTypeF ≠ .None ∧ m.smtTypeF = .Bool
   | .reUnfoldPos s r c, n, m =>
     n = Node.mkTrue ∧ m = ReUnfold.lemma true s r c ∧ ReUnfold.pos? s r = some c ∧ ReUnfold.ok true s r c = true
   | .reUnfoldNeg s r c fixed, n, m =>
@@ -458,6 +462,7 @@ def StaticProc.cmds : StaticProc → Node → Node → CCmdList
   | .stringExt _ s t, _, _ => StaticProc.scopedCmds (StringsExt.hyp s t) .string_ext .nil
   | .stringLengthPos s _, _, _ => StaticProc.lemmaCmds (.step .string_length_pos (.cons s.toEo .nil) .nil)
   | .stringCodeInj s t, _, _ => StaticProc.lemmaCmds (.step .string_code_inj (.cons s.toEo (.cons t.toEo .nil)) .nil)
+  | .stringEagerReduction t, _, _ => StaticProc.lemmaCmds (.step .string_eager_reduction (.cons t.toEo .nil) .nil)
   | .reUnfoldPos s r _, _, _ => StaticProc.scopedCmds (ReUnfold.hyp true s r) .re_unfold_pos .nil
   | .reUnfoldNeg s r _ none, _, _ => StaticProc.scopedCmds (ReUnfold.hyp false s r) .re_unfold_neg .nil
   | .reUnfoldNeg s r _ (some rev), _, _ =>

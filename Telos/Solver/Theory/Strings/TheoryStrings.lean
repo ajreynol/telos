@@ -434,20 +434,11 @@ def registerTermLemma (n : Node) : m (Option Node) := do
 
 /-- `utils::eagerReduce`, for the terms other than strings
 (`STRING_EAGER_REDUCTION`): the range of a code, the bounds of an index and of
-an integer of a string. (`str.contains` is not reduced eagerly; `seq.nth`
-comes with sequences.) -/
+an integer of a string, shared with the certificate (`StringsLemma.eager`).
+(`str.contains` is not reduced eagerly; `seq.nth` comes with sequences;
+`str.from_code` is reduced by preprocessing.) -/
 def eagerReduce (t : Node) : Option Node :=
-  let negOne := intConst (-1)
-  match t with
-  | .app (.kind .STRING_TO_CODE) #[s] =>
-    let codeLen := Node.eqNode (mkLen s) (intConst 1)
-    let range := Node.mkNode .AND #[Node.mkNode .GEQ #[t, intConst 0], Node.mkNode .LT #[t, intConst 196608]]
-    some (Node.mkNode .ITE #[codeLen, range, Node.eqNode t negOne])
-  | .app (.kind .STRING_INDEXOF) #[x, _, n] | .app (.kind .STRING_INDEXOF_RE) #[x, _, n] =>
-    some (Node.mkNode .AND #[Node.mkNode .OR #[Node.eqNode t negOne, Node.mkNode .GEQ #[t, n]],
-      Node.mkNode .LEQ #[t, mkLen x]])
-  | .app (.kind .STRING_STOI) _ => some (Node.mkNode .GEQ #[t, negOne])
-  | _ => none
+  if t.getKind == .STRING_FROM_CODE then none else StringsLemma.eager t
 
 /-- `registerTerm`: the length lemma of a string term, or the eager reduction
 of another (but the code of a constant), once (user context). -/

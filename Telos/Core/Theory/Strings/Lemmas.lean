@@ -1,7 +1,8 @@
 import Telos.Core.Theory.Strings.Ext
 
-/-! The length split for strings and sequences and injectivity of character
-codes, shared by the strings solver and its static certificates. -/
+/-! The length split for strings and sequences, injectivity of character
+codes and the eager reductions, shared by the strings solver, the strings
+preprocessing and their static certificates. -/
 
 namespace Telos.StringsLemma
 
@@ -24,5 +25,28 @@ def code (s : Node) : Node := mkNode .STRING_TO_CODE #[s]
 
 def codeInj (s t : Node) : Node :=
   mkNode .OR #[eqNode (code s) (.const (.integer (-1))), notNode (eqNode (code s) (code t)), eqNode s t]
+
+/-- One more than the largest code point (CPC's `$str_alpha_card`). -/
+def alphaCard : Int := 196608
+
+/-- The eager reduction of `t`, CPC's `string_eager_reduction`: the code of the
+character of `(str.from_code n)` (`TheoryStrings::ppRewrite`), and the range of
+a code, the bounds of an index and of the integer of a string
+(`utils::eagerReduce`). -/
+def eager (t : Node) : Option Node :=
+  let negOne := Node.const (.integer (-1))
+  match t with
+  | .app (.kind .STRING_FROM_CODE) ⟨[n]⟩ =>
+    let k := mkPurifySkolem t
+    some (mkNode .ITE #[andNode (mkNode .LEQ #[.const (.integer 0), n]) (mkNode .LT #[n, .const (.integer alphaCard)]),
+      eqNode n (code k), eqNode k (.const (.string []))])
+  | .app (.kind .STRING_TO_CODE) ⟨[s]⟩ =>
+    some (mkNode .ITE #[eqNode (StringsExt.len s) (.const (.integer 1)),
+      andNode (mkNode .GEQ #[t, .const (.integer 0)]) (mkNode .LT #[t, .const (.integer alphaCard)]),
+      eqNode t negOne])
+  | .app (.kind .STRING_INDEXOF) ⟨[x, _, n]⟩ | .app (.kind .STRING_INDEXOF_RE) ⟨[x, _, n]⟩ =>
+    some (andNode (orNode (eqNode t negOne) (mkNode .GEQ #[t, n])) (mkNode .LEQ #[t, StringsExt.len x]))
+  | .app (.kind .STRING_STOI) ⟨[_]⟩ => some (mkNode .GEQ #[t, negOne])
+  | _ => none
 
 end Telos.StringsLemma

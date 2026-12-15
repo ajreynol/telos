@@ -8,7 +8,7 @@
     "TCB/spec: the translation": 41,
     "proof printing": 38,
     "reading terms back into nodes": 41,
-    "rewriter and preprocessing steps": 280,
+    "rewriter and preprocessing steps": 279,
     "solver certificates": 38,
     "term machinery: checker, copies of Logos functions": 1524,
     "typing and term helpers": 93

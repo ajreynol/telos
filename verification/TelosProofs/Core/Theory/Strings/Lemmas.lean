@@ -1,7 +1,8 @@
 import TelosProofs.Core.Theory.Strings.Ext
 
-/-! The empty word in `string_length_pos` and the disjunction of
-`string_code_inj` agree with the solver's nodes. -/
+/-! The empty word in `string_length_pos`, the disjunction of
+`string_code_inj` and the formulas of `string_eager_reduction` agree with the
+solver's nodes. -/
 
 namespace Telos.StringsLemma
 
@@ -59,5 +60,58 @@ theorem codeInj_provesEq [LogosFacts] {s t n m : Node} (h : (StaticProc.stringCo
   · show __eo_prog_string_code_inj _ _ = _
     rw [__eo_prog_string_code_inj.eq_3 _ _ (neStuck hs) (neStuck ht)]
     simp only [codeInj, or3_toEo, not_toEo, eq_toEo, codeEo, const_int_toEo]
+
+private theorem ite_toEo (c a b : Node) : (mkNode .ITE #[c, a, b]).toEo =
+    .Apply (.Apply (.Apply (.UOp .ite) c.toEo) a.toEo) b.toEo := toEo_spine3 rfl _ _ _
+
+private theorem geq_toEo (a b : Node) :
+    (mkNode .GEQ #[a, b]).toEo = .Apply (.Apply (.UOp .geq) a.toEo) b.toEo := toEo_spine2 rfl _ _
+
+private theorem alphaCard_eo :
+    __eo_add (Term.Numeral SmtEval.native_z_max_code_point) (Term.Numeral 1) = Term.Numeral alphaCard := by
+  simp [__eo_add, SmtEval.native_zplus, SmtEval.native_z_max_code_point, alphaCard]
+
+private theorem purify_toEo (a : Node) :
+    (mkPurifySkolem a).toEo = .Apply (.UOp ._at_purify) a.toEo := by
+  simp [mkPurifySkolem, Node.toEo, SkolemId.toEo, SkolemId.eoShape, AppShape.toEo, Arity.accepts]
+
+private theorem string_toEo : (Node.const (.string [])).toEo = Term.String [] := by
+  simp only [Node.toEo, Const.toEo]
+
+theorem eager_provesEq [LogosFacts] {t n m : Node} (h : (StaticProc.stringEagerReduction t).Ok n m) :
+    ProvesEq ((StaticProc.stringEagerReduction t).cmds n m) n m := by
+  obtain ⟨rfl, he, ht, hm⟩ := h
+  rw [smtTypeF_eq] at hm
+  refine provesEq_lemma (cmdTranslationOk_of_args ⟨?_, trivial⟩) ?_ hm
+  · change t.smtType ≠ .None
+    rwa [← smtTypeF_eq]
+  show __eo_prog_string_eager_reduction _ = _
+  rw [__eo_prog_string_eager_reduction.eq_2 _ (neStuck ht)]
+  unfold eager at he
+  split at he <;> (try contradiction) <;> cases he
+  · rename_i a
+    have hT : (Node.app (.kind .STRING_FROM_CODE) ⟨[a]⟩).toEo = .Apply (.UOp .str_from_code) a.toEo :=
+      toEo_spine1 rfl a
+    simp only [hT, __mk_str_eager_reduction, alphaCard_eo, ite_toEo, and2_toEo, eq_toEo, leq_toEo, lt_toEo,
+      codeEo, purify_toEo, const_int_toEo, string_toEo, mkApp, ne_eq, reduceCtorEq, not_false_eq_true]
+  · rename_i a
+    have hT : (Node.app (.kind .STRING_TO_CODE) ⟨[a]⟩).toEo = .Apply (.UOp .str_to_code) a.toEo :=
+      toEo_spine1 rfl a
+    simp only [hT, __mk_str_eager_reduction, alphaCard_eo, ite_toEo, and2_toEo, eq_toEo, geq_toEo, lt_toEo,
+      len_toEo, const_int_toEo, mkApp, ne_eq, reduceCtorEq, not_false_eq_true]
+  · rename_i x y i
+    have hT : (Node.app (.kind .STRING_INDEXOF) ⟨[x, y, i]⟩).toEo =
+        .Apply (.Apply (.Apply (.UOp .str_indexof) x.toEo) y.toEo) i.toEo := toEo_spine3 rfl x y i
+    simp only [hT, __mk_str_eager_reduction, and2_toEo, orNode, or2_toEo, eq_toEo, geq_toEo, leq_toEo,
+      len_toEo, const_int_toEo]
+  · rename_i x y i
+    have hT : (Node.app (.kind .STRING_INDEXOF_RE) ⟨[x, y, i]⟩).toEo =
+        .Apply (.Apply (.Apply (.UOp .str_indexof_re) x.toEo) y.toEo) i.toEo := toEo_spine3 rfl x y i
+    simp only [hT, __mk_str_eager_reduction, and2_toEo, orNode, or2_toEo, eq_toEo, geq_toEo, leq_toEo,
+      len_toEo, const_int_toEo]
+  · rename_i a
+    have hT : (Node.app (.kind .STRING_STOI) ⟨[a]⟩).toEo = .Apply (.UOp .str_to_int) a.toEo :=
+      toEo_spine1 rfl a
+    simp only [hT, __mk_str_eager_reduction, geq_toEo, const_int_toEo]
 
 end Telos.StringsLemma

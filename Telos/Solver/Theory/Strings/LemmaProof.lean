@@ -18,6 +18,9 @@ theory rewrote its parts:
 - the splits on a literal (`STRINGS_LEN_SPLIT`, `STRINGS_LEN_SPLIT_EMP`,
   `STRINGS_DEQ_LENGTH_SP` and the other splits of disequalities),
   `(or l (not l))`: a static split or the rewriter;
+- the eager reductions (`STRINGS_REGISTER_TERM` of a term other than a
+  string): a static step (`StringsLemma.eager`), whose CPC is
+  `string_eager_reduction`;
 - the reductions of the extended functions (`STRINGS_REDUCTION`):
   `string_reduction`, whose skolems are of terms not rewritten;
 - extensionality (`STRINGS_DEQ_EXTENSIONALITY`): a static step on the nodes
@@ -120,7 +123,10 @@ def proveBase (id : String) (lem : Node) (o : NodeOrder := {}) : Option Need := 
   | "STRINGS_REGISTER_TERM", l@(.app (.kind .ITE) _) | "STRINGS_REGISTER_TERM", l@(.app (.kind .GEQ) _)
   | "STRINGS_REGISTER_TERM", l@(.app (.kind .AND) #[.app (.kind .OR) _, _]) =>
     let t ← eagerTerm? l
-    checkedN lem (.valid lem [LemmaProof.argStep .string_eager_reduction t])
+    -- a static step on the nodes (`StringsLemma.eager`)
+    if h : StringsLemma.eager t = some lem ∧ t.smtTypeF ≠ .None ∧ lem.smtTypeF = .Bool then
+      checkedN lem (.symm (.ofStatic (.stringEagerReduction t) Node.mkTrue lem ⟨rfl, h⟩))
+    else none
   | "STRINGS_DEQ_EXTENSIONALITY", .app (.kind .IMPLIES) #[.app (.kind .NOT) #[.app (.kind .EQUAL) #[s, t]], _] =>
     -- a static step on the nodes (`StringsExt`)
     let str := s.smtTypeF matches .Seq .Char
