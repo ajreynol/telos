@@ -4,10 +4,17 @@ telos is an experimental port of cvc5's rewriter, preprocessor and theory
 engine to Lean 4, for the single-query scripts of cvc5's safe mode (README,
 "Scope"). It is not the successor of cvc5. Four theorems state what is proven
 of it, with respect to Logos's semantics: `solve_unsat_correct`,
-`solve_sat_correct`, `rewrite_correct` and `preprocess_correct`. Each rewrite
-step is an instance of a CPC proof rule, checked by Logos's verified rule
-programs. This document began as the design of the rewriter, and its sections
-on the rewriter are the most detailed. The theory engine is in `theory-engine-plan.md`, the
+`solve_sat_correct`, `rewrite_correct` and `preprocess_correct`. They hold
+of the code as it runs: the parts that are not proven (the search, the
+strategies, the model builder) produce certificates or models, and proven code
+checks them at run time. A rewrite or preprocessing step is checked in one of
+three ways (*Certified rule steps*): a CPC step is replayed through the CPC
+checker; a static step has a side condition on nodes, proven once to imply
+that the checker accepts it; a semantic step has a side condition on nodes,
+proven once to imply equivalence. Only the first runs a proof checker. The aim
+is to make every step static or semantic (*Roadmap*). This document began as
+the design of the rewriter, and its sections on the rewriter are the most
+detailed. The theory engine is in `theory-engine-plan.md`, the
 preprocessor in `preprocessor-plan.md`, and `cvc5-map.md` says where each of
 cvc5's files is ported. `solver-plan.md` holds the earlier, broader plan for a
 full solver; its notes on Logos still apply.
@@ -20,8 +27,9 @@ full solver; its notes on Logos still apply.
 2. **In sync with CPC by construction.** The rewrites are the CPC rules (RARE
    rewrites and theory rewrites) that Logos compiles from the Eunoia signature and
    proves sound. telos adds no rewrite of its own, so every rewrite telos
-   performs is one a CPC proof can justify. Every rewrite also produces such a
-   proof.
+   performs is one a CPC proof can justify. With `--proof`, every rewrite also
+   produces such a proof. For a static or semantic step, the proof is built
+   only when it is printed.
 3. **Faithful to cvc5, by testing.** `Node`, `Kind`, `TypeNode`, `TheoryRewriter`
    and `RewriteResponse` mirror cvc5's, with cvc5's names. Which rule to apply,
    and when, mirrors cvc5's C++ theory rewriters. That telos reaches the same
@@ -173,20 +181,25 @@ incomplete.
 
 ### Certified rule steps (`Telos/Core/Step/Certified.lean`)
 
-A rule step rewrites a node `n` to `m` by one CPC rule. Logos compiles every
-CPC rule into Lean (`Cpc/Logos.lean`). `__eo_prog_ite_true_cond x y` computes
+A step of a `Certified` chain is replayed, static or semantic. This section
+describes the replayed step first, then the other two.
+
+A replayed step (`Certified.step`) rewrites a node `n` to `m` by one CPC rule.
+Logos compiles every CPC rule into Lean (`Cpc/Logos.lean`). `__eo_prog_ite_true_cond x y` computes
 the conclusion `(= (ite true x y) x)`, for example, and `__eo_cmd_step_proven`
 dispatches on the rule. Logos proves every rule sound, and its checker soundness
 proof (`invoke_cmd_list_preserves_stateInvariant`, `Cpc/Proofs/Checker.lean`)
-covers any command list run from the empty state. So telos does not compute
-right-hand sides, and does not prove anything per rule. A step:
+covers any command list run from the empty state. So for a replayed step
+telos does not compute right-hand sides, and does not prove anything per rule.
+A replayed step:
 
 1. takes a rule and its arguments from a matcher (`Telos/Rewriter/Rules/`);
 2. builds a short CPC command list. That is a step for each of the rule's
    premises, if any (`evaluate` by default, or a step the strategy chooses, such
    as `bool-double-not-elim` for `(= (not (not b)) b)`), then the rule itself;
-3. runs Logos's checker on it from the empty state. It returns the last proven
-   fact;
+3. runs the checker on it from the empty state. It returns the last proven
+   fact. What runs is telos's compiled copy of Logos's checker
+   (`Telos/Core/Native/Rules.lean`), proven equal to it;
 4. reads `r` off the fact `(= l r)`, sets `m := Node.ofEo r`, and checks that
    the fact is exactly `(= n m)` (`eqFormula n m`), which also checks `l`.
 
@@ -230,7 +243,8 @@ operator to be child-congruent and the children (or the body) to be well typed,
 checked at run time, and are justified by `Node.Equiv.congr` and
 `Node.Equiv.congr_binder`.
 
-`ProvesEq` is decidable, and is decided by running Logos's checker. In
+`ProvesEq` is decidable, and a replayed step decides it by running the
+checker. A static step does not run it (below). In
 `verification/` (`TelosProofs/Core/Step/Certified.lean`):
 
 ```lean
@@ -259,11 +273,26 @@ restatements cannot drift from the pinned Logos), and derives the unconditional
 `Telos.rewrite_correct`. Run `scripts/fetch-logos-build.sh` first, or the build
 rebuilds Logos's proofs (hours); CI does both.
 
-The cost is speed. Every step translates to `Eo.Term` and runs a Logos program.
-Template rules (`Telos/Core/Template/`, generated by
-`scripts/gen/templates.py`: "for non-stuck arguments, the program returns the
-instantiated template", proved as Logos's own `prog_eq_of_nonstuck` lemmas are)
-are taken without running the checker; see *Performance*.
+The cost of a replayed step is speed: it translates to `Eo.Term`, runs the
+checker and reads the result back. The other two kinds do none of this; each
+decides a side condition `p.Ok n m` on nodes, proven once to justify the step:
+
+- a static step (`Certified.static`, `StaticProc`,
+  `Telos/Core/Step/Static.lean`): `StaticProc.provesEq` proves that `p.Ok n m`
+  implies `ProvesEq (p.cmds n m) n m`. The commands are the CPC step the
+  checker would accept; they are built only to print a proof. Template rules
+  (`Telos/Core/Template/`, generated by `scripts/gen/templates.py`: "for
+  non-stuck arguments, the program returns the instantiated template", proved
+  as Logos's own `prog_eq_of_nonstuck` lemmas are) are static steps
+  (`StaticProc.template`), as are `arith_poly_norm`, `aci_norm` and many
+  theory rules;
+- a semantic step (`Certified.semantic`, `SemProc`,
+  `Telos/Core/Step/Semantic.lean`): `SemProc.equiv` proves that `p.Ok n m`
+  implies `n.Equiv m`, from Logos's semantics, with no CPC step. Proof output
+  builds a CPC proof for it (`Proof.Ext`).
+
+Which steps are static or semantic so far, and which are still replayed, is
+in *Roadmap* (see item 9, *Performance*).
 
 ### Rule database (`Telos/Rewriter/Rules/`, generated)
 
