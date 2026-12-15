@@ -1,3 +1,4 @@
+import Lean
 import Telos.Core.Node.TermEq
 import Telos.Core.Native.Arithmetic
 import Telos.Core.Native.Eval
@@ -14,6 +15,19 @@ proofs specify the results, including rejection of malformed commands.
 open Eo SmtEval
 
 namespace Telos.NativeRules
+
+/- Unfold one CPC rule call while elaborating a replay branch. Helpers in the
+body use their existing compiler replacements, checked by the runtime inventory. -/
+open Lean Meta Elab Term in
+local elab "inline_cpc_rule% " "(" program:term ")" : term => do
+  let call ← elabTermEnsuringType program (mkConst ``Eo.Term)
+  let .const (.str ns name) _ := call.getAppFn
+    | throwErrorAt program "expected a CPC rule program call"
+  unless ns == `Eo && name.startsWith "__eo_prog_" do
+    throwErrorAt program "expected a CPC rule program call"
+  let some body ← unfoldDefinition? call
+    | throwErrorAt program "could not unfold the CPC rule program"
+  return body
 
 private def dagEq (a b : Term) : Bool := @decide (a = b) (Node.decTermEq a b)
 
@@ -511,6 +525,8 @@ def step (s : CState) (look : Int → Term) (hl : ∀ i, look i = __eo_state_pro
       show _ = __eo_prog_arith_eq_elim_int a b
       unfold __eo_prog_arith_eq_elim_int app2
       rfl⟩
+  | .arith_abs_int_gt, .cons a (.cons b .nil), .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_arith_abs_int_gt a b), rfl⟩
   | .quant_unused_vars, .cons t .nil, .nil => NativeQuantifiers.unusedVars t
   | .quant_miniscope_or, .cons t .nil, .nil => NativeQuantifiers.miniscopeOr t
   | .str_ctn_multiset_subset, .cons t .nil, .nil =>
@@ -714,6 +730,13 @@ def step (s : CState) (look : Int → Term) (hl : ∀ i, look i = __eo_state_pro
   | .str_indexof_contains_concat_pre, .cons a (.cons b (.cons c (.cons d .nil))), .nil =>
     ⟨NativeStrings.__eo_prog_str_indexof_contains_concat_pre a b c d,
       NativeStrings.indexofContainsConcatPre_eq a b c d⟩
+  | .str_replace_find_first_concat,
+      .cons t (.cons ts (.cons needle (.cons replacement (.cons pre (.cons post .nil))))),
+      .cons i (.cons j (.cons k .nil)) =>
+    ⟨inline_cpc_rule% (__eo_prog_str_replace_find_first_concat t ts needle replacement pre post
+      (.pf (look i)) (.pf (look j)) (.pf (look k))), by
+      rw [hl, hl, hl]
+      rfl⟩
   | .str_replace_empty, .cons t (.cons replacement (.cons needle .nil)), .cons i .nil =>
     ⟨(match t, replacement, needle, Proof.pf (look i) with
       | .Stuck, _, _, _ | _, .Stuck, _, _ | _, _, .Stuck, _ => .Stuck
@@ -766,6 +789,8 @@ def step (s : CState) (look : Int → Term) (hl : ∀ i, look i = __eo_state_pro
   | .str_substr_len_include, .cons a (.cons b (.cons c (.cons d .nil))), .cons i .nil =>
     ⟨NativeStrings.__eo_prog_str_substr_len_include a b c d (.pf (look i)), by
       rw [NativeStrings.substrLenInclude_eq, hl]; rfl⟩
+  | .seq_len_unit, .cons t .nil, .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_seq_len_unit t), rfl⟩
   | .str_substr_len_include_pre, .cons a (.cons b (.cons tail (.cons count .nil))), .cons i .nil =>
     ⟨(match a, b, tail, count, Proof.pf (look i) with
       | .Stuck, _, _, _, _ | _, .Stuck, _, _, _ | _, _, .Stuck, _, _ | _, _, _, .Stuck, _ => .Stuck
