@@ -176,6 +176,49 @@ private def universal := QuantifiersRewriter.mkQuant .FORALL #[x, y] (quantBody 
 #guard
   QuantSubstitute.runMany (QuantLemma.bindings [x, x] [one, two]) x == some one
 
+-- The solver substitutes x in both the inner body and the trigger. CPC
+-- omits the trigger, so the checked substitution keeps its original copy.
+private def patterned (a : Node) : Node :=
+  let term := mkNode .ADD #[a, y]
+  let pats := mkNode .INST_PATTERN_LIST #[mkNode .INST_PATTERN #[term]]
+  mkNode .EXISTS #[mkNode .BOUND_VAR_LIST #[y], eqNode term one, pats]
+
+private def outer := forallNode #[x] (patterned x)
+
+#guard
+  let body := Quantifiers.substitute #[x] #[one] (patterned x)
+  let lem := mkNode .IMPLIES #[outer, body]
+  body == patterned one && (Quantifiers.LemmaProof.prove
+    { id := "QUANTIFIERS_INST_E_MATCHING", lem, inst := some (outer, #[one], lem) }).any (staticProof lem)
+#guard
+  let body := Quantifiers.substitute #[x] #[QuantLemma.skolemAt outer 0] (patterned x)
+  let lem := mkNode .IMPLIES #[notNode outer, notNode body]
+  (Quantifiers.LemmaProof.prove
+    { id := "QUANTIFIERS_SKOLEMIZE", lem, skolemize := some outer }).any (staticProof lem)
+#guard !(QuantLemma.instantiateOk outer [one] (patterned two))
+#guard !(QuantLemma.skolemizeOk outer (notNode (patterned one)))
+#guard
+  let bare := forallNode #[x] (existsNode #[y] (eqNode (mkNode .ADD #[x, y]) one))
+  let lem := eqNode outer bare
+  match Quantifiers.LemmaProof.prove { id := "QUANTIFIERS_REDUCE_ALPHA_EQ", lem } with
+  | some p@(.eqTrue (.cert n m (.static proc@(.quantRewrite .patterns) ..))) =>
+    EqProof.check #[] p == some (lem, mkTrue) && decide (ProvesEq (proc.cmds n m) n m)
+  | _ => false
+#guard !(QuantRewrite.sameModuloPatterns outer (forallNode #[y] (patterned x)))
+#guard !(QuantRewrite.sameModuloPatterns (mkNode .ADD #[x, y, one]) (mkNode .ADD #[x, y]))
+
+-- An opaque regular expression component has its own closed scope.
+#guard
+  let u := mkBoundVar "u" .string
+  let k := ReUnfold.component s (cat #[anyChar, many]) 0
+  let q := forallNode #[u] (eqNode u k)
+  let lem := mkNode .IMPLIES #[q, eqNode t k]
+  (Quantifiers.LemmaProof.prove
+    { id := "QUANTIFIERS_INST_E_MATCHING", lem, inst := some (q, #[t], lem) }).any (staticProof lem)
+#guard
+  let u := mkBoundVar "u" .string
+  (QuantSubstitute.runMany (QuantLemma.bindings [u] [s]) (ReUnfold.component u (cat #[anyChar, many]) 0)).isNone
+
 private def concatContainment {n : Node} (r : Option (Rw n)) (v : Node) : Bool :=
   match r with
   | some r =>

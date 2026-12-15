@@ -97,7 +97,7 @@ A quantifier may have a pattern list (`INST_PATTERN_LIST`), which its CPC term
 does not have. A step that keeps it, or drops it, as cvc5's does, is the step
 on the quantifier without it, between steps that remove and put back the list:
 the two quantifiers have the same CPC term, so `refl` proves them equal
-(`castEo`). -/
+(`QuantRewrite.sameModuloPatterns`). -/
 
 /-- The pattern list of a quantifier. -/
 def pats? : Node → Option Node
@@ -115,12 +115,6 @@ def stripPats : Node → Node
 def hasPattern (ipl : Node) : Bool :=
   ipl.getChildren.any fun p => p.getKind == .INST_PATTERN || p.getKind == .INST_NO_PATTERN
 
-/-- `n` is `k` when their CPC terms are the same: a `refl` step. -/
-def castEo (n k : Node) : Option (Rw n) :=
-  let cs := CCmdList.cons (.step .refl (.cons n.toEo .nil) .nil) .nil
-  if h : decide (ProvesEq cs n k) = true then some ⟨k, .step cs (of_decide_eq_true h) (.refl k)⟩
-  else none
-
 /-- `m` with the pattern list `ipl` put back on its quantifier, the result of
 a step that keeps it: `(forall vs F)` or `(not (forall vs F))`. -/
 def withPats (ipl : Node) : Node → Option Node
@@ -134,13 +128,12 @@ the list put back on the result. -/
 def viaStripped (n : Node) (keep : Bool) (f : (m : Node) → Option (Rw m)) : Option (Rw n) := do
   let ipl ← pats? n
   let s := stripPats n
-  -- (the step first: the cast costs a Logos check, paid only if it applies)
   let r₀ ← f s
-  let c ← castEo n s
+  let c ← byQuantRewrite .patterns n s
   let r ← c.next? fun m => if h : s = m then some (h ▸ r₀) else none
   if !keep then return r
   r.next? fun m => match withPats ipl m with
-    | some m' => castEo m m'
+    | some m' => byQuantRewrite .patterns m m'
     | none => some (Rw.id m)
 
 def respond {n : Node} (st : RewriteStatus) : Option (Rw n) → RewriteResponse n
@@ -168,7 +161,7 @@ def mergePrenex (n : Node) : Option (Rw n) := do
   let r ← checkBy .quant_merge_prenex n (mkQuant k vs' body')
   match ipl with
   | none => return r
-  | some ipl => r.next? fun m => castEo m (.app (.kind k) #[mkNode .BOUND_VAR_LIST vs', body', ipl])
+  | some ipl => r.next? fun m => byQuantRewrite .patterns m (.app (.kind k) #[mkNode .BOUND_VAR_LIST vs', body', ipl])
 
 /-- `(forall vs F)` for `F` none of `vs` occurs in is `F` (`quant-unused-vars`). -/
 def dropUnused (n : Node) : Option (Rw n) := do
@@ -982,7 +975,7 @@ def prenex (n : Node) : Option (Rw n) := do
   let (k, xs, b₁) ← quant? n
   let b := stripPulled true b₁
   if b == b₁ then return ← prenexBare n
-  (castEo n (mkQuant k xs b)).bind (·.next? prenexBare)
+  (byQuantRewrite .patterns n (mkQuant k xs b)).bind (·.next? prenexBare)
 
 /-- `rewriteForall` on a quantifier with patterns (cvc5's `doOperation`): the
 steps that keep them (`COMPUTE_ELIM_SYMBOLS`, `COMPUTE_COND_SPLIT`), those that
@@ -997,7 +990,7 @@ def rewriteForallPats (rw : (m : Node) → Rw m) (n : Node) (ipl : Node)
   | none => .done n
   | some (_, vs, body) =>
     if body.isConst && body.getKind == .CONST_BOOLEAN then
-      respond .REWRITE_DONE ((castEo n n0).bind (·.next? fun m => checkBy .quant_unused_vars m body))
+      respond .REWRITE_DONE ((byQuantRewrite .patterns n n0).bind (·.next? fun m => checkBy .quant_unused_vars m body))
     else
       let patterned := hasPattern ipl
       let strict := strictUserPatterns && patterned

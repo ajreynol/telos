@@ -40,7 +40,7 @@ termination_by vs.length
 private theorem subst {vs ts : List Node} {body F : Node}
     (hl : vs.length = ts.length) (hv : ∀ v ∈ vs, isBoundVar v = true)
     (hc : ∀ t ∈ ts, check {} t = true)
-    (hs : QuantSubstitute.runMany (bindings vs ts) body = some F) :
+    (hs : substOk vs ts body F = true) :
     __substitute_simul_rec (.Boolean false) body.toEo (eoList (vs.map Node.toEo))
       (eoList (ts.map Node.toEo)) .__eo_List_nil = F.toEo := by
   have hvs : (vs.zip ts).map Prod.fst = vs := List.map_fst_zip hl.le
@@ -54,7 +54,10 @@ private theorem subst {vs ts : List Node} {body F : Node}
     simpa only [bindings, List.map_map, Function.comp_def] using he
   have hterms : (bindings vs ts).map Prod.snd = ts := by
     simpa only [bindings, List.map_map, Function.comp_def] using hts
-  have he := QuantSubstitute.soundMany (by rw [hterms]; exact hc) hs
+  rw [substOk, Option.any_eq_true] at hs
+  obtain ⟨result, hrun, hmatch⟩ := hs
+  rw [QuantRewrite.sameModuloPatterns_sound hmatch]
+  have he := QuantSubstitute.soundMany (by rw [hterms]; exact hc) hrun
   have hterms' := congrArg (List.map Node.toEo) hterms
   simp only [List.map_map, Function.comp_def] at hterms'
   rw [hkeys, hterms'] at he

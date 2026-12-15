@@ -1973,8 +1973,8 @@ not parsed then; now read, below), arrays, quantified arithmetic (step 3), nonli
   splitting, the removal of unused variables, prenex merging (an inner
   quantifier's list); dropped by variable elimination and splits; no
   miniscoping or prenexing with a pattern. Each such step is the step on the
-  quantifier without its list, between `refl` steps (`castEo`: the two have
-  the same CPC term);
+  quantifier without its list, between `refl` steps checked on nodes by
+  `QuantRewrite.sameModuloPatterns`.
 - E-matching makes the triggers of the user patterns when a formula is
   registered (`user-trigger`, `TR_MAKE_NEW`), runs them before the automatic
   strategy, which skips formulas with user patterns; `:no-pattern` terms are

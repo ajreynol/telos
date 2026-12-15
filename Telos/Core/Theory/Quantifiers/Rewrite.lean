@@ -12,6 +12,7 @@ namespace Telos.QuantRewrite
 open Node
 
 inductive Rule where
+  | patterns
   | existsElim
   | varReordering
   | miniscopeAnd
@@ -24,6 +25,7 @@ inductive Rule where
   | dtSplit
 
 def Rule.cpc : Rule → CRule
+  | .patterns => .refl
   | .existsElim => .exists_elim
   | .varReordering => .quant_var_reordering
   | .miniscopeAnd => .quant_miniscope_and
@@ -35,6 +37,55 @@ def Rule.cpc : Rule → CRule
   | .dtSplit => .quant_dt_split
 
 export QuantFreeVars (isBoundVar)
+
+/-- CPC omits the optional third argument of a quantifier. -/
+def patternFreeArgs : Op → List Node → List Node
+  | .kind .FORALL, [vs, body, _] | .kind .EXISTS, [vs, body, _] => [vs, body]
+  | _, cs => cs
+
+theorem patternFreeArgs_subset (op : Op) (cs : List Node) : patternFreeArgs op cs ⊆ cs := by
+  unfold patternFreeArgs
+  split <;> simp
+
+/-- Drop the annotations of nested quantifiers, leaving skolems untouched. -/
+def dropPatterns : Node → Node
+  | .app op ⟨cs⟩ => .app op ⟨(patternFreeArgs op cs).attach.map fun c => dropPatterns c.1⟩
+  | n => n
+termination_by n => sizeOf n
+decreasing_by
+  have h := List.sizeOf_lt_of_mem (patternFreeArgs_subset op cs c.2)
+  simp [Node.app.sizeOf_spec]
+  omega
+
+theorem dropPatterns_app (op : Op) (cs : List Node) :
+    dropPatterns (.app op ⟨cs⟩) = .app op ⟨(patternFreeArgs op cs).map dropPatterns⟩ := by
+  rw [dropPatterns]
+  simp
+
+private instance (n : Node) : Inhabited {m // m = dropPatterns n} := ⟨⟨_, rfl⟩⟩
+private instance (cs : List Node) : Inhabited {ds // ds = cs.map dropPatterns} := ⟨⟨_, rfl⟩⟩
+
+private partial def dropPatternsM (n : Node) : StateM (PtrMemo dropPatterns) {m // m = dropPatterns n} :=
+  PtrMemo.memo id (fun m f => f m) n (Node.same n) fun _ => do
+    match h : n with
+    | .app op ⟨cs⟩ =>
+      let rec visit : (xs : List Node) → StateM (PtrMemo dropPatterns) {ys // ys = xs.map dropPatterns}
+        | [] => pure ⟨[], rfl⟩
+        | x :: xs => do
+          let ⟨y, hy⟩ ← dropPatternsM x
+          let ⟨ys, hys⟩ ← visit xs
+          pure ⟨y :: ys, by rw [hy, hys, List.map_cons]⟩
+      let ⟨ds, hd⟩ ← visit (patternFreeArgs op cs)
+      pure ⟨.app op ⟨ds⟩, by rw [hd, h, dropPatterns_app]⟩
+    | .skolem .. | .const .. | .var .. | .boundVar .. => pure ⟨n, by simp [h, dropPatterns]⟩
+
+private def dropPatternsCached (n : Node) : Node := ((dropPatternsM n).run' {}).1
+
+@[csimp] private theorem dropPatterns_csimp : @dropPatterns = @dropPatternsCached :=
+  funext fun n => ((dropPatternsM n).run' {}).2.symm
+
+def sameModuloPatterns (n m : Node) : Bool :=
+  n == m || dropPatterns n == dropPatterns m
 
 /-- Count binder occurrences, including repeated binders. -/
 def counts : List Node → Std.HashMap Key Nat
@@ -236,6 +287,7 @@ def dtSplitOk : Node → Node → Bool
   | _, _ => false
 
 def shapeOk : Rule → Node → Node → Bool
+  | .patterns => sameModuloPatterns
   | .existsElim => existsElimOk
   | .varReordering => varReorderingOk
   | .miniscopeAnd => miniscopeAndOk
@@ -254,6 +306,7 @@ def Ok (r : Rule) (n m : Node) : Prop := check r n m = true
 
 def cmds (r : Rule) (n m : Node) : CCmdList :=
   match r with
+  | .patterns => .cons (.step .refl (.cons n.toEo .nil) .nil) .nil
   | .splitPrenex =>
     .cons (.step .quant_merge_prenex (.cons (eqFormula m n) .nil) .nil)
       (.cons (.step .symm .nil (.cons 0 .nil)) .nil)

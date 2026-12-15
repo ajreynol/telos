@@ -26,8 +26,8 @@ are valid. `prove l` gives an `EqProof` of `(l.lem, true)` from no assumptions:
   `arith_poly_norm`, ...) and that of the variables by `quant_var_reordering`
   (`alphaProof`).
 
-The proofs are checked when they are made (`EqProof.check`, and Logos's checker
-for their CPC steps).
+Instantiation and skolemization check simultaneous substitution on nodes.
+Only alpha-equivalence with renaming or reordering builds CPC steps here.
 
 cvc5 proves these lemmas as its quantifiers engine sends them, with proofs on;
 these certificates are telos's own, by the same CPC rules.
@@ -38,28 +38,9 @@ open Eo
 namespace Telos.Solver.Quantifiers.LemmaProof
 
 open Proof
-
-/-- The CPC proof of `(=> h F)` by one rule, with the arguments `args`, from
-the assumption `h`. -/
-def underAssumption (h F : Node) (r : CRule) (args : List PArg) : Option EqProof :=
-  let act : EmitM Unit := do
-    let p ← push ⟨.refl, [.node h], [], .assume⟩
-    let c ← push ⟨r, args, [p], .step⟩
-    let _ ← push ⟨.scope, [], [c], .pop⟩
-  match act.run {} with
-  | .ok ((), st) => some (.valid (Node.mkNode .IMPLIES #[h, F]) (toCmds st.steps))
-  | .error _ => none
+open QuantRewrite (dropPatterns)
 
 /-! ## Alpha-equivalence -/
-
-/-- `n` without the annotations of its quantifiers (its CPC term is that of `n`). -/
-partial def dropPatterns (n : Node) : Node :=
-  match n with
-  | .app op@(.kind k) cs =>
-    let cs := if (k == .FORALL || k == .EXISTS) && cs.size > 2 then cs.extract 0 2 else cs
-    .app op (cs.map dropPatterns)
-  | .app op cs => .app op (cs.map dropPatterns)
-  | n => n
 
 /-- `n` with its variables renamed, binders included (as `$rename_simul`). A
 skolem whose CPC arguments are `:opaque` (`@quantifiers_skolemize`,
@@ -192,8 +173,7 @@ def prove (l : Quantifiers.Lemma) : Option EqProof := do
     let p ← if hok : QuantLemma.instantiateOk q ts body = true then
       let L := Node.mkNode .IMPLIES #[q, body]
       some (.symm (.ofStatic (.quantInstantiate q ts body) Node.mkTrue L ⟨rfl, rfl, hok⟩))
-    else
-      underAssumption q body .instantiate [.term (eoList (ts.map Node.toEo))]
+    else none
     if let some r := LemmaProof.forFormula lem₀ l.lem p then return r
     -- the lemma rewritten at its order
     let o ← l.order
@@ -243,8 +223,8 @@ def prove (l : Quantifiers.Lemma) : Option EqProof := do
       let p := EqProof.eqTrue (.valid l.lem cmds)
       if EqProof.check #[] p == some (l.lem, Node.mkTrue) then return p
       none
-    if q'.toEo == q.toEo then
-      return ← checked [.step .refl (.cons q'.toEo .nil) .nil]
+    if let some r := byQuantRewrite .patterns q' q then
+      return .eqTrue (.ofRw r)
     if q'.getChildren[0]? == q.getChildren[0]? then
       if let .ok (some _, st) := (sameSorted (dropPatterns q') (dropPatterns q)).run {} then
         if let some p := checked (toCmds st.steps) then return p
@@ -252,14 +232,10 @@ def prove (l : Quantifiers.Lemma) : Option EqProof := do
     return ← checked (toCmds st.steps)
   if let some q := l.skolemize then
     let .app (.kind .IMPLIES) #[h, c] := l.lem | none
-    if hh : h = Node.notNode q then
-      if hok : QuantLemma.skolemizeOk q c = true then
-        let L := Node.mkNode .IMPLIES #[h, c]
-        let p := EqProof.symm (.ofStatic (.quantSkolemize q c) Node.mkTrue L
-          ⟨rfl, congrArg (fun h => Node.mkNode .IMPLIES #[h, c]) hh, hok⟩)
-        if let some r := LemmaProof.forFormula l.lem l.lem p then return r
-    let p ← underAssumption h c .skolemize []
-    return ← LemmaProof.forFormula l.lem l.lem p
+    if h != Node.notNode q then none
+    if hok : QuantLemma.skolemizeOk q c = true then
+      let L := Node.mkNode .IMPLIES #[Node.notNode q, c]
+      return .symm (.ofStatic (.quantSkolemize q c) Node.mkTrue L ⟨rfl, rfl, hok⟩)
   none
 
 end Telos.Solver.Quantifiers.LemmaProof

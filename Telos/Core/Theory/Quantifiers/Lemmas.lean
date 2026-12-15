@@ -15,6 +15,11 @@ def instTypes : List Node → List Node → Bool
     t.smtTypeF != .None && varTy T == some t.smtTypeF && instTypes vs ts
   | _, _ => false
 
+/-- The solver substitutes in trigger annotations too. CPC sees only the
+binders and bodies, so compare those if the resulting nodes differ. -/
+def substOk (vs ts : List Node) (body F : Node) : Bool :=
+  (QuantSubstitute.runMany (bindings vs ts) body).any (QuantRewrite.sameModuloPatterns F)
+
 def instantiateOk (q : Node) (ts : List Node) (F : Node) : Bool :=
   match q with
   | .app (.kind .FORALL) cs =>
@@ -22,7 +27,7 @@ def instantiateOk (q : Node) (ts : List Node) (F : Node) : Bool :=
     | some (vs, body, rest) =>
       rest.length ≤ 1 && q.smtTypeF == .Bool && F.smtTypeF == .Bool && closed q &&
         instTypes vs.toList ts && ts.all (check {}) &&
-        QuantSubstitute.runMany (bindings vs.toList ts) body == some F
+        substOk vs.toList ts body F
     | none => false
   | _ => false
 
@@ -41,7 +46,7 @@ def skolemizeOk (q F : Node) : Bool :=
       rest.length ≤ 1 && (notNode q).smtTypeF == .Bool && F.smtTypeF == .Bool &&
         closed q && vs.toList.all isBoundVar &&
         QuantRewrite.distinctBinders (vs.toList.map binderKey) {} &&
-        QuantSubstitute.runMany (bindings vs.toList ts) (notNode body) == some F
+        substOk vs.toList ts (notNode body) F
     | none => false
   | _ => false
 

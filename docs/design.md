@@ -616,11 +616,11 @@ the parser, which reads Logos's S-expressions straight into nodes and builds no
 terms. A step is to be justified on nodes, by a procedure proven once, with its
 CPC proof built only when a proof is printed. `scripts/logos-runtime.py`
 counts the declarations of the compiled code that use Logos's term types
-(`Eo.*`). On 2026-12-15, 504 in 87 files translate, read back or work on terms,
+(`Eo.*`). On 2026-12-15, 502 in 87 files translate, read back or work on terms,
 outside the term machinery itself:
-- rewriter and preprocessing steps: 282 declarations in 60 files;
+- rewriter and preprocessing steps: 281 declarations in 60 files;
 - typing and term helpers: 93 in 11;
-- solver certificates: 50 in 11;
+- solver certificates: 49 in 11;
 - reading terms back into nodes: 41 in 1;
 - proof printing that the certificates use: 38 in 4.
 
@@ -633,21 +633,24 @@ end uses terms only to check and print proofs, when asked. The order of work:
   conflict, is the free-variable scan of the quantifier rewrites
   (`QuantFreeVars.closed`), proven to give Logos's `__eo_is_closed`, in place of
   translating each literal and checking its term;
-- then the rules that the lemmas `underAssumption` run (quantifier
-  instantiation, strings, arrays). Arrays are done: their lemmas and internal
-  facts are static steps on nodes (`StaticProc.arraysRow`, `arraysExt`,
-  `arraysRow1`, `Telos/Core/Theory/Arrays/Lemmas.lean`); a lemma proved under
-  its premise stands for `assume-push`, the rule, `scope`
-  (`StaticProc.scopedCmds`, proven once by `provesEq_scoped`). String
-  extensionality and the regular expression unfolding lemmas use the same
-  scheme. The solver and its certificates share the unfolding on nodes in
+- Array lemmas and internal facts are static steps on nodes
+  (`StaticProc.arraysRow`, `arraysExt`, `arraysRow1`,
+  `Telos/Core/Theory/Arrays/Lemmas.lean`). A lemma proved under its premise
+  stands for `assume-push`, the rule and `scope` (`StaticProc.scopedCmds`,
+  proven once by `provesEq_scoped`). String extensionality and the regular
+  expression unfolding lemmas use the same scheme. The solver and its
+  certificates share the unfolding on nodes in
   [ReUnfold.lean](../Telos/Core/Theory/Strings/ReUnfold.lean), including
   fixed prefixes and suffixes. Prefix conflicts still use the CPC proof
-  buffer. Quantifier congruence (`QUANTIFIERS_TDB_DEQ_CONG`) uses
-  `EqProof.implies` over `congAt`. Instantiation and skolemization have
-  static certificates that validate simultaneous substitution on nodes
-  (`Telos/Core/Theory/Quantifiers/Lemmas.lean`). Instances outside the node
-  checks' supported term shapes can still use `underAssumption`.
+  buffer.
+- Quantifier congruence (`QUANTIFIERS_TDB_DEQ_CONG`) uses `EqProof.implies`
+  over `congAt`. Instantiation and skolemization check simultaneous substitution
+  on nodes (`Telos/Core/Theory/Quantifiers/Lemmas.lean`). The solver also
+  substitutes in nested triggers, which CPC omits. If the nodes differ,
+  `QuantRewrite.sameModuloPatterns` compares them with those annotations
+  removed. The rewriter and the alpha-equivalence check use the same test
+  for a `refl` step. Renaming and reordering in alpha-equivalence still build
+  CPC proofs during solving.
 - Boolean case splits in theory combination, strings and nonlinear arithmetic
   use `StaticProc.split`. The string length split and character-code injectivity
   are also static. Nonlinear factoring uses `EqProof.purify`, which checks the

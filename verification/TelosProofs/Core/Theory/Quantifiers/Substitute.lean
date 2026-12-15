@@ -369,18 +369,16 @@ theorem binderParts_shape {cs : List Node} {vs body rest}
   split at h <;> cases h
   rfl
 
-private theorem skolemAtom {cs : Array Node} (h : QuantFreeVars.check {} (.skolem .QUANTIFIERS_SKOLEMIZE cs) = true) :
-    Atom (Node.skolem .QUANTIFIERS_SKOLEMIZE cs).toEo := by
+private theorem skolemAtom {id : SkolemId} {cs : Array Node}
+    (hid : (id == .QUANTIFIERS_SKOLEMIZE || id == .RE_UNFOLD_POS_COMPONENT) = true)
+    (h : QuantFreeVars.check {} (.skolem id cs) = true) : Atom (Node.skolem id cs).toEo := by
   have hc := check_clean _ _ h
-  have hsize : cs.size = 2 := by
-    rw [QuantFreeVars.check, scan, children, ite_eq_left (beq_self_eq_true _)] at h
-    by_contra hn
-    rw [ite_eq_right (fun he => hn (beq_iff_eq.mp he))] at h
-    cases h
-  obtain ⟨q, i, he⟩ := List.length_eq_two.mp (show cs.toList.length = 2 by simpa using hsize)
   rw [Node.toEo] at hc ⊢
-  simp only [Array.toList_attach, List.attachWith_map_val, he, List.map_cons, List.map_nil, SkolemId.toEo] at hc ⊢
-  exact hc.uop2Atom
+  unfold SkolemId.toEo at hc ⊢
+  split at hc <;> simp_all only [Bool.or_eq_true, beq_iff_eq]
+  · exact hc.uop2Atom
+  · exact hc.uop3Atom
+  · rcases hid with rfl | rfl <;> exact (hc.neStuck rfl).elim
 
 private theorem runResult (σ : Bindings) (bound : List BinderKey) (n m : Node)
     (ht : ∀ t ∈ σ.map Prod.snd, ∃ mode, Clean mode t.toEo)
@@ -419,14 +417,13 @@ private theorem runResult (σ : Bindings) (bound : List BinderKey) (n m : Node)
     obtain rfl := Option.some.inj h
     simpa only [← hv] using varResult σ bound v n hv ht
   | skolem id cs =>
-    by_cases hid : (id == .QUANTIFIERS_SKOLEMIZE) = true
-    · obtain rfl := beq_iff_eq.mp hid
-      rw [runIn, layout, ite_eq_left hid] at h
+    by_cases hid : (id == .QUANTIFIERS_SKOLEMIZE || id == .RE_UNFOLD_POS_COMPONENT) = true
+    · rw [runIn, layout, ite_eq_left hid] at h
       split at h
       next hc =>
         simp [fixed] at h
         subst m
-        exact atomResult (skolemAtom hc)
+        exact atomResult (skolemAtom hid hc)
       next => cases h
     · obtain ⟨ds, hb, hs⟩ := go _ (by rw [layout, ite_eq_right hid])
       dsimp only at hb

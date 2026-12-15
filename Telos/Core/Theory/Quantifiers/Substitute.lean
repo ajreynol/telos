@@ -46,7 +46,7 @@ def layout (σ : Substitution) (bound : List BinderKey) : (n : Node) → Option 
   | .var name ty => some (fixed (.var name ty))
   | .const c => if constOk c then some (fixed (.const c)) else none
   | .skolem id cs =>
-    if id == .QUANTIFIERS_SKOLEMIZE then
+    if id == .QUANTIFIERS_SKOLEMIZE || id == .RE_UNFOLD_POS_COMPONENT then
       if QuantFreeVars.check {} (.skolem id cs) then some (fixed (.skolem id cs)) else none
     else
       some ⟨skolemChildren id cs, fun ds =>

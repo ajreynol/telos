@@ -350,6 +350,13 @@ theorem Clean.uop2Atom {names u x y} (h : Clean names (.UOp2 u x y)) : Atom (.UO
     exact ⟨by simp, by simp, by simp, fun bs hb =>
       (Clean.uop2 (names := .bound {}) u hx hy).closed rfl bs (fun k hk => by simp at hk) hb⟩
 
+theorem Clean.uop3Atom {names u x y z} (h : Clean names (.UOp3 u x y z)) : Atom (.UOp3 u x y z) := by
+  cases h with
+  | atom ha _ => exact ha
+  | uop3 _ hx hy hz =>
+    exact ⟨by simp, by simp, by simp, fun bs hb =>
+      (Clean.uop3 (names := .bound {}) u hx hy hz).closed rfl bs (fun k hk => by simp at hk) hb⟩
+
 private theorem Clean.fold {names f} (hf : Clean names f) (xs : List Term)
     (hx : ∀ x ∈ xs, Clean names x) : Clean names (xs.foldl Term.Apply f) := by
   induction xs generalizing f with

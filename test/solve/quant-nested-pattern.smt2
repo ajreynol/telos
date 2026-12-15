@@ -1,0 +1,16 @@
+; Instantiating x must update the inner trigger to (r a y). The certificate
+; compares the quantified bodies even when their trigger annotations differ.
+(set-logic UF)
+(set-option :cbqi false)
+(set-option :user-pat strict)
+(declare-sort U 0)
+(declare-fun p (U) Bool)
+(declare-fun r (U U) Bool)
+(declare-const a U)
+(declare-const b U)
+(assert (forall ((x U)) (! (=> (p x)
+  (forall ((y U)) (! (r x y) :pattern ((r x y)))))
+  :pattern ((p x)))))
+(assert (p a))
+(assert (not (r a b)))
+(check-sat)

@@ -12,6 +12,30 @@ namespace Telos.QuantRewrite
 
 open Node AciProof QuantBinderProof
 
+private theorem dropPatterns_toEo (n : Node) : (dropPatterns n).toEo = n.toEo := by
+  match n with
+  | .app op ⟨cs⟩ =>
+    rw [dropPatterns_app, toEo_app, toEo_app]
+    have he : ((patternFreeArgs op cs).map dropPatterns).map Node.toEo =
+        (patternFreeArgs op cs).map Node.toEo := by
+      rw [List.map_map]
+      exact List.map_congr_left fun c hc => dropPatterns_toEo c
+    simp only [he]
+    unfold patternFreeArgs
+    split <;> rfl
+  | .skolem .. | .var .. | .boundVar .. | .const .. => simp [dropPatterns]
+termination_by sizeOf n
+decreasing_by
+  have := List.sizeOf_lt_of_mem (patternFreeArgs_subset op cs hc)
+  simp [Node.app.sizeOf_spec]
+  omega
+
+theorem sameModuloPatterns_sound {n m : Node} (h : sameModuloPatterns n m = true) : n.toEo = m.toEo := by
+  simp only [sameModuloPatterns, Bool.or_eq_true, beq_iff_eq] at h
+  rcases h with rfl | h
+  · rfl
+  · rw [← dropPatterns_toEo n, ← dropPatterns_toEo m, h]
+
 private theorem count_getD (vs : List Node) (v : Node) :
     (counts vs).getD ⟨v⟩ 0 = vs.count v := by
   induction vs with
@@ -230,6 +254,16 @@ theorem provesEq [LogosFacts] {r : Rule} {n m : Node} (h : Ok r n m) : ProvesEq 
   have harg : cArgListTranslationOk (.cons (eqFormula n m) .nil) :=
     ⟨by rw [eoHasSmtTranslation, ht']; simp, trivial⟩
   cases r
+  · have he := sameModuloPatterns_sound hs
+    have ht := ht'
+    unfold HasBoolType at ht
+    rw [typeof_eqFormula] at ht
+    have hn := (typeof_eq_inv ht).1
+    have hne : n.toEo ≠ .Stuck := Template.toEo_ne_stuck (by rw [smtTypeF_eq]; exact hn)
+    refine Template.provesEq_one (cmdTranslationOk_of_args ⟨hn, trivial⟩) ?_ ht'
+    change __eo_prog_refl n.toEo = eqFormula n m
+    rw [__eo_prog_refl.eq_2 _ hne, eqFormula, ← he]
+    rfl
   · exact Template.provesEq_one (cmdTranslationOk_of_args harg) (existsElim_step hs) ht'
   · exact Template.provesEq_one (cmdTranslationOk_of_args harg) (reordering_step hs) ht'
   · exact Template.provesEq_one (cmdTranslationOk_of_args harg) (miniscopeAnd_step hs) ht'
