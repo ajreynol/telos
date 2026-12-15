@@ -1035,6 +1035,219 @@ def step (s : CState) (look : Int → Term) (hl : ∀ i, look i = __eo_state_pro
     ⟨readWrite t (look i), by rw [readWrite_eq, hl]; rfl⟩
   | .array_read_over_write2, .cons a (.cons i (.cons j (.cons e .nil))), .cons k .nil =>
     ⟨readWrite₂ a i j e (look k), by rw [readWrite₂_eq, hl]; rfl⟩
+  -- Additional CPC rules whose helpers already compile natively.
+  | .arith_int_eq_conflict, .cons a1 (.cons a2 .nil), .cons n1 .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_arith_int_eq_conflict a1 a2 (.pf (look n1))), by
+      rw [hl]; rfl⟩
+  | .arith_max_geq1, .cons a1 (.cons a2 .nil), .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_arith_max_geq1 a1 a2), rfl⟩
+  | .arith_max_geq2, .cons a1 (.cons a2 .nil), .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_arith_max_geq2 a1 a2), rfl⟩
+  | .arith_mod_over_mod, .cons a1 (.cons a2 (.cons a3 (.cons a4 .nil))), .cons n1 .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_arith_mod_over_mod a1 a2 a3 a4 (.pf (look n1))), by
+      rw [hl]; rfl⟩
+  | .array_store_swap, .cons a1 (.cons a2 (.cons a3 (.cons a4 (.cons a5 .nil)))), .cons n1 .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_array_store_swap a1 a2 a3 a4 a5 (.pf (look n1))), by
+      rw [hl]; rfl⟩
+  | .bv_ite_const_cond_1, .cons a1 (.cons a2 .nil), .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_bv_ite_const_cond_1 a1 a2), rfl⟩
+  | .bv_ite_const_cond_2, .cons a1 (.cons a2 .nil), .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_bv_ite_const_cond_2 a1 a2), rfl⟩
+  | .bv_ite_width_one, .cons a1 .nil, .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_bv_ite_width_one a1), rfl⟩
+  | .bv_ite_width_one_not, .cons a1 .nil, .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_bv_ite_width_one_not a1), rfl⟩
+  | .bv_nand_eliminate, .cons a1 (.cons a2 .nil), .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_bv_nand_eliminate a1 a2), rfl⟩
+  | .bv_shl_by_const_0, .cons a1 (.cons a2 .nil), .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_bv_shl_by_const_0 a1 a2), rfl⟩
+  | .bv_udiv_one, .cons a1 (.cons a2 .nil), .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_bv_udiv_one a1 a2), rfl⟩
+  | .bv_udiv_zero, .cons a1 (.cons a2 .nil), .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_bv_udiv_zero a1 a2), rfl⟩
+  | .bv_ule_eliminate, .cons a1 (.cons a2 .nil), .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_bv_ule_eliminate a1 a2), rfl⟩
+  | .bv_ult_zero_2, .cons a1 (.cons a2 .nil), .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_bv_ult_zero_2 a1 a2), rfl⟩
+  | .bv_urem_one, .cons a1 (.cons a2 .nil), .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_bv_urem_one a1 a2), rfl⟩
+  | .bv_xnor_eliminate, .cons a1 (.cons a2 .nil), .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_bv_xnor_eliminate a1 a2), rfl⟩
+  | .bv_zero_extend_eliminate_0, .cons a1 .nil, .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_bv_zero_extend_eliminate_0 a1), rfl⟩
+  | .cnf_equiv_neg1, .cons a1 .nil, .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_cnf_equiv_neg1 a1), rfl⟩
+  | .cnf_equiv_neg2, .cons a1 .nil, .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_cnf_equiv_neg2 a1), rfl⟩
+  | .distinct_values, .cons a1 (.cons a2 .nil), .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_distinct_values a1 a2), rfl⟩
+  | .implies_elim, .nil, .cons n1 .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_implies_elim (.pf (look n1))), by
+      rw [hl]; rfl⟩
+  | .ite_elim1, .nil, .cons n1 .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_ite_elim1 (.pf (look n1))), by
+      rw [hl]; rfl⟩
+  | .ite_not_cond, .cons a1 (.cons a2 (.cons a3 .nil)), .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_ite_not_cond a1 a2 a3), rfl⟩
+  | .not_or_elim, .cons a1 .nil, .cons n1 .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_not_or_elim a1 (.pf (look n1))), by
+      rw [hl]; rfl⟩
+  | .quant_var_reordering, .cons a1 .nil, .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_quant_var_reordering a1), rfl⟩
+  | .re_all_elim, .nil, .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_re_all_elim), rfl⟩
+  | .re_concat_merge, .cons a1 (.cons a2 (.cons a3 (.cons a4 .nil))), .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_re_concat_merge a1 a2 a3 a4), rfl⟩
+  | .re_in_empty, .cons a1 .nil, .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_re_in_empty a1), rfl⟩
+  | .re_inter_all, .cons a1 (.cons a2 .nil), .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_re_inter_all a1 a2), rfl⟩
+  | .re_inter_const_const_conflict, .cons a1 (.cons a2 (.cons a3 (.cons a4 (.cons a5 .nil)))), .cons n1 .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_re_inter_const_const_conflict a1 a2 a3 a4 a5 (.pf (look n1))), by
+      rw [hl]; rfl⟩
+  | .re_loop_neg, .cons a1 (.cons a2 (.cons a3 .nil)), .cons n1 .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_re_loop_neg a1 a2 a3 (.pf (look n1))), by
+      rw [hl]; rfl⟩
+  | .re_loop_star, .cons a1 (.cons a2 (.cons a3 .nil)), .cons n1 (.cons n2 .nil) =>
+    ⟨inline_cpc_rule% (__eo_prog_re_loop_star a1 a2 a3 (.pf (look n1)) (.pf (look n2))), by
+      rw [hl, hl]; rfl⟩
+  | .re_range_emp, .cons a1 (.cons a2 .nil), .cons n1 (.cons n2 (.cons n3 .nil)) =>
+    ⟨inline_cpc_rule% (__eo_prog_re_range_emp a1 a2 (.pf (look n1)) (.pf (look n2)) (.pf (look n3))), by
+      rw [hl, hl, hl]; rfl⟩
+  | .re_repeat_elim, .cons a1 (.cons a2 .nil), .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_re_repeat_elim a1 a2), rfl⟩
+  | .re_star_emp, .nil, .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_re_star_emp), rfl⟩
+  | .re_star_none, .nil, .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_re_star_none), rfl⟩
+  | .re_star_union_char, .cons a1 (.cons a2 .nil), .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_re_star_union_char a1 a2), rfl⟩
+  | .re_star_union_drop_emp, .cons a1 (.cons a2 .nil), .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_re_star_union_drop_emp a1 a2), rfl⟩
+  | .re_union_all, .cons a1 (.cons a2 .nil), .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_re_union_all a1 a2), rfl⟩
+  | .re_union_const_elim, .cons a1 (.cons a2 (.cons a3 .nil)), .cons n1 .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_re_union_const_elim a1 a2 a3 (.pf (look n1))), by
+      rw [hl]; rfl⟩
+  | .seq_nth_concat_unit, .cons a1 (.cons a2 .nil), .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_seq_nth_concat_unit a1 a2), rfl⟩
+  | .seq_nth_concat_unit_gen, .cons a1 (.cons a2 (.cons a3 (.cons a4 (.cons a5 .nil)))), .cons n1 .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_seq_nth_concat_unit_gen a1 a2 a3 a4 a5 (.pf (look n1))), by
+      rw [hl]; rfl⟩
+  | .sets_eq_singleton_emp, .cons a1 (.cons a2 (.cons a3 .nil)), .cons n1 .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_sets_eq_singleton_emp a1 a2 a3 (.pf (look n1))), by
+      rw [hl]; rfl⟩
+  | .sets_ext, .nil, .cons n1 .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_sets_ext (.pf (look n1))), by
+      rw [hl]; rfl⟩
+  | .sets_inter_emp1, .cons a1 (.cons a2 (.cons a3 .nil)), .cons n1 .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_sets_inter_emp1 a1 a2 a3 (.pf (look n1))), by
+      rw [hl]; rfl⟩
+  | .sets_is_empty_elim, .cons a1 (.cons a2 .nil), .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_sets_is_empty_elim a1 a2), rfl⟩
+  | .sets_member_emp, .cons a1 (.cons a2 (.cons a3 .nil)), .cons n1 .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_sets_member_emp a1 a2 a3 (.pf (look n1))), by
+      rw [hl]; rfl⟩
+  | .sets_minus_emp2, .cons a1 (.cons a2 (.cons a3 .nil)), .cons n1 .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_sets_minus_emp2 a1 a2 a3 (.pf (look n1))), by
+      rw [hl]; rfl⟩
+  | .sets_minus_self, .cons a1 (.cons a2 .nil), .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_sets_minus_self a1 a2), rfl⟩
+  | .sets_union_emp2, .cons a1 (.cons a2 (.cons a3 .nil)), .cons n1 .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_sets_union_emp2 a1 a2 a3 (.pf (look n1))), by
+      rw [hl]; rfl⟩
+  | .sets_union_member, .cons a1 (.cons a2 (.cons a3 .nil)), .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_sets_union_member a1 a2 a3), rfl⟩
+  | .str_concat_clash, .cons a1 (.cons a2 (.cons a3 (.cons a4 .nil))), .cons n1 (.cons n2 .nil) =>
+    ⟨inline_cpc_rule% (__eo_prog_str_concat_clash a1 a2 a3 a4 (.pf (look n1)) (.pf (look n2))), by
+      rw [hl, hl]; rfl⟩
+  | .str_concat_clash_rev, .cons a1 (.cons a2 (.cons a3 (.cons a4 .nil))), .cons n1 (.cons n2 .nil) =>
+    ⟨inline_cpc_rule% (__eo_prog_str_concat_clash_rev a1 a2 a3 a4 (.pf (look n1)) (.pf (look n2))), by
+      rw [hl, hl]; rfl⟩
+  | .str_contains_cnst_split_leq_one, .cons a1 (.cons a2 (.cons a3 (.cons a4 .nil))), .cons n1 (.cons n2 .nil) =>
+    ⟨inline_cpc_rule% (__eo_prog_str_contains_cnst_split_leq_one a1 a2 a3 a4 (.pf (look n1)) (.pf (look n2))), by
+      rw [hl, hl]; rfl⟩
+  | .str_contains_concat_find_contra, .cons a1 (.cons a2 (.cons a3 (.cons a4 .nil))), .cons n1 .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_str_contains_concat_find_contra a1 a2 a3 a4 (.pf (look n1))), by
+      rw [hl]; rfl⟩
+  | .str_contains_refl, .cons a1 .nil, .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_str_contains_refl a1), rfl⟩
+  | .str_contains_strip_from_int_post, .cons a1 (.cons a2 (.cons a3 (.cons a4 .nil))), .cons n1 .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_str_contains_strip_from_int_post a1 a2 a3 a4 (.pf (look n1))), by
+      rw [hl]; rfl⟩
+  | .str_in_re_from_int_nemp_dig_range, .cons a1 .nil, .cons n1 .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_str_in_re_from_int_nemp_dig_range a1 (.pf (look n1))), by
+      rw [hl]; rfl⟩
+  | .str_indexof_contains_pre, .cons a1 (.cons a2 (.cons a3 (.cons a4 .nil))), .cons n1 (.cons n2 .nil) =>
+    ⟨inline_cpc_rule% (__eo_prog_str_indexof_contains_pre a1 a2 a3 a4 (.pf (look n1)) (.pf (look n2))), by
+      rw [hl, hl]; rfl⟩
+  | .str_indexof_find_emp, .cons a1 (.cons a2 (.cons a3 .nil)), .cons n1 (.cons n2 (.cons n3 .nil)) =>
+    ⟨inline_cpc_rule% (__eo_prog_str_indexof_find_emp a1 a2 a3 (.pf (look n1)) (.pf (look n2))
+      (.pf (look n3))), by
+      rw [hl, hl, hl]; rfl⟩
+  | .str_indexof_no_contains, .cons a1 (.cons a2 (.cons a3 .nil)), .cons n1 .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_str_indexof_no_contains a1 a2 a3 (.pf (look n1))), by
+      rw [hl]; rfl⟩
+  | .str_indexof_strip_prefix_len, .cons a1 (.cons a2 (.cons a3 (.cons a4 .nil))), .cons n1 (.cons n2 .nil) =>
+    ⟨inline_cpc_rule% (__eo_prog_str_indexof_strip_prefix_len a1 a2 a3 a4 (.pf (look n1)) (.pf (look n2))), by
+      rw [hl, hl]; rfl⟩
+  | .str_is_digit_elim, .cons a1 .nil, .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_str_is_digit_elim a1), rfl⟩
+  | .str_leq_concat_false, .cons a1 (.cons a2 (.cons a3 (.cons a4 (.cons a5 .nil)))), .cons n1 (.cons n2 .nil) =>
+    ⟨inline_cpc_rule% (__eo_prog_str_leq_concat_false a1 a2 a3 a4 a5 (.pf (look n1)) (.pf (look n2))), by
+      rw [hl, hl]; rfl⟩
+  | .str_leq_concat_true,
+      .cons a1 (.cons a2 (.cons a3 (.cons a4 (.cons a5 .nil)))), .cons n1 (.cons n2 (.cons n3 .nil)) =>
+    ⟨inline_cpc_rule% (__eo_prog_str_leq_concat_true a1 a2 a3 a4 a5 (.pf (look n1)) (.pf (look n2))
+      (.pf (look n3))), by
+      rw [hl, hl, hl]; rfl⟩
+  | .str_prefixof_elim, .cons a1 (.cons a2 .nil), .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_str_prefixof_elim a1 a2), rfl⟩
+  | .str_replace_all_find,
+      .cons a1 (.cons a2 (.cons a3 (.cons a4 (.cons a5 .nil)))), .cons n1 (.cons n2 (.cons n3 (.cons n4 .nil))) =>
+    ⟨inline_cpc_rule% (__eo_prog_str_replace_all_find a1 a2 a3 a4 a5 (.pf (look n1)) (.pf (look n2))
+      (.pf (look n3)) (.pf (look n4))), by
+      rw [hl, hl, hl, hl]; rfl⟩
+  | .str_replace_id, .cons a1 (.cons a2 .nil), .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_str_replace_id a1 a2), rfl⟩
+  | .str_replace_no_contains, .cons a1 (.cons a2 (.cons a3 .nil)), .cons n1 .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_str_replace_no_contains a1 a2 a3 (.pf (look n1))), by
+      rw [hl]; rfl⟩
+  | .str_replace_one_pre, .cons a1 (.cons a2 (.cons a3 (.cons a4 (.cons a5 .nil)))), .cons n1 .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_str_replace_one_pre a1 a2 a3 a4 a5 (.pf (look n1))), by
+      rw [hl]; rfl⟩
+  | .str_replace_prefix, .cons a1 (.cons a2 (.cons a3 (.cons a4 .nil))), .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_str_replace_prefix a1 a2 a3 a4), rfl⟩
+  | .str_replace_prefix_concat, .cons a1 (.cons a2 (.cons a3 (.cons a4 .nil))), .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_str_replace_prefix_concat a1 a2 a3 a4), rfl⟩
+  | .str_substr_ctn_contra, .cons a1 (.cons a2 (.cons a3 (.cons a4 .nil))), .cons n1 .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_str_substr_ctn_contra a1 a2 a3 a4 (.pf (look n1))), by
+      rw [hl]; rfl⟩
+  | .str_to_int_concat_neg_one, .cons a1 (.cons a2 (.cons a3 .nil)), .cons n1 (.cons n2 .nil) =>
+    ⟨inline_cpc_rule% (__eo_prog_str_to_int_concat_neg_one a1 a2 a3 (.pf (look n1)) (.pf (look n2))), by
+      rw [hl, hl]; rfl⟩
+  | .str_to_lower_concat, .cons a1 (.cons a2 (.cons a3 .nil)), .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_str_to_lower_concat a1 a2 a3), rfl⟩
+  | .str_update_concat_fit0, .cons a1 (.cons a2 (.cons a3 (.cons a4 .nil))), .cons n1 (.cons n2 .nil) =>
+    ⟨inline_cpc_rule% (__eo_prog_str_update_concat_fit0 a1 a2 a3 a4 (.pf (look n1)) (.pf (look n2))), by
+      rw [hl, hl]; rfl⟩
+  | .str_update_fit, .cons a1 (.cons a2 (.cons a3 .nil)), .cons n1 (.cons n2 .nil) =>
+    ⟨inline_cpc_rule% (__eo_prog_str_update_fit a1 a2 a3 (.pf (look n1)) (.pf (look n2))), by
+      rw [hl, hl]; rfl⟩
+  | .str_update_oob, .cons a1 (.cons a2 (.cons a3 .nil)), .cons n1 .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_str_update_oob a1 a2 a3 (.pf (look n1))), by
+      rw [hl]; rfl⟩
+  | .uf_bv2nat_int2bv, .cons a1 (.cons a2 .nil), .cons n1 .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_uf_bv2nat_int2bv a1 a2 (.pf (look n1))), by
+      rw [hl]; rfl⟩
+  | .uf_bv2nat_int2bv_extend, .cons a1 (.cons a2 (.cons a3 .nil)), .cons n1 (.cons n2 .nil) =>
+    ⟨inline_cpc_rule% (__eo_prog_uf_bv2nat_int2bv_extend a1 a2 a3 (.pf (look n1)) (.pf (look n2))), by
+      rw [hl, hl]; rfl⟩
+  | .uf_bv2nat_int2bv_extract, .cons a1 (.cons a2 (.cons a3 .nil)), .cons n1 (.cons n2 .nil) =>
+    ⟨inline_cpc_rule% (__eo_prog_uf_bv2nat_int2bv_extract a1 a2 a3 (.pf (look n1)) (.pf (look n2))), by
+      rw [hl, hl]; rfl⟩
+  | .uf_int2bv_bv2nat, .cons a1 (.cons a2 .nil), .nil =>
+    ⟨inline_cpc_rule% (__eo_prog_uf_int2bv_bv2nat a1 a2), rfl⟩
   | r, args, ps => ⟨__eo_cmd_step_proven s r args ps, rfl⟩
 
 private def scopeStep (look : Int → Term) : CRule → CArgList → Term → CIndexList → Term

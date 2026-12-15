@@ -214,6 +214,12 @@ theorem __eo_prog_eq_resolve_same (a0 : Proof) (a1 : Proof) :
 @[csimp] theorem listSetof_csimp : @Eo.__eo_list_setof = @__eo_list_setof :=
   funext fun op => funext fun xs => (__eo_list_setof_same op xs).symm
 
+@[csimp] theorem listMeq_csimp : @Eo.__eo_list_meq = @__eo_list_meq :=
+  funext fun op => funext fun xs => funext fun ys => (__eo_list_meq_same op xs ys).symm
+
+@[csimp] theorem distinctTermsType_csimp : @Eo.__are_distinct_terms_type = @__are_distinct_terms_type :=
+  funext fun op => funext fun xs => funext fun ty => (__are_distinct_terms_type_same op xs ty).symm
+
 @[csimp] theorem containsFree_csimp :
     @Eo.__contains_atomic_term_list_free_rec = @__contains_atomic_term_list_free_rec :=
   funext fun t => funext fun xs => funext fun bound => (__contains_atomic_term_list_free_rec_same t xs bound).symm
