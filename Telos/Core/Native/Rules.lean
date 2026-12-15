@@ -320,6 +320,20 @@ def step (s : CState) (look : Int → Term) (hl : ∀ i, look i = __eo_state_pro
   match r, args, ps with
   | .refl, .cons t .nil, .nil => ⟨refl t, refl_eq t⟩
   | .symm, .nil, .cons i .nil => ⟨symm (look i), by rw [symm_eq, hl]; rfl⟩
+  | .eq_refl, .cons a .nil, .nil =>
+    ⟨(match a with
+      | .Stuck => .Stuck
+      | a => app2 .eq (app2 .eq a a) (.Boolean true)), by
+      show _ = __eo_prog_eq_refl a
+      unfold __eo_prog_eq_refl app2
+      rfl⟩
+  | .eq_symm, .cons a (.cons b .nil), .nil =>
+    ⟨(match a, b with
+      | .Stuck, _ | _, .Stuck => .Stuck
+      | a, b => app2 .eq (app2 .eq a b) (app2 .eq b a)), by
+      show _ = __eo_prog_eq_symm a b
+      unfold __eo_prog_eq_symm app2
+      rfl⟩
   | .true_intro, .nil, .cons i .nil =>
     ⟨app2 .eq (look i) (.Boolean true), by rw [hl]; rfl⟩
   | .true_elim, .nil, .cons i .nil =>
@@ -364,6 +378,54 @@ def step (s : CState) (look : Int → Term) (hl : ∀ i, look i = __eo_state_pro
       rw [NativeArithmetic.polyNormRel_eq, hl]; rfl⟩
   | .arith_string_pred_safe_approx, .cons t .nil, .nil =>
     ⟨NativeArithmetic.__eo_prog_arith_string_pred_safe_approx t, NativeArithmetic.safeApprox_eq t⟩
+  | .arith_elim_lt, .cons a (.cons b .nil), .nil =>
+    ⟨(match a, b with
+      | .Stuck, _ | _, .Stuck => .Stuck
+      | a, b => app2 .eq (app2 .lt a b) (.Apply (.UOp .not) (app2 .geq a b))), by
+      show _ = __eo_prog_arith_elim_lt a b
+      unfold __eo_prog_arith_elim_lt app2
+      rfl⟩
+  | .arith_elim_gt, .cons a (.cons b .nil), .nil =>
+    ⟨(match a, b with
+      | .Stuck, _ | _, .Stuck => .Stuck
+      | a, b => app2 .eq (app2 .gt a b) (.Apply (.UOp .not) (app2 .geq b a))), by
+      show _ = __eo_prog_arith_elim_gt a b
+      unfold __eo_prog_arith_elim_gt app2
+      rfl⟩
+  | .arith_elim_leq, .cons a (.cons b .nil), .nil =>
+    ⟨(match a, b with
+      | .Stuck, _ | _, .Stuck => .Stuck
+      | a, b => app2 .eq (app2 .leq a b) (app2 .geq b a)), by
+      show _ = __eo_prog_arith_elim_leq a b
+      unfold __eo_prog_arith_elim_leq app2
+      rfl⟩
+  | .arith_elim_int_lt, .cons a (.cons b .nil), .nil =>
+    ⟨(match a, b with
+      | .Stuck, _ | _, .Stuck => .Stuck
+      | a, b =>
+        let succA := app2 .plus a (app2 .plus (.Numeral 1) (.Numeral 0))
+        app2 .eq (app2 .lt a b) (app2 .geq b succA)), by
+      show _ = __eo_prog_arith_elim_int_lt a b
+      unfold __eo_prog_arith_elim_int_lt app2
+      rfl⟩
+  | .arith_elim_int_gt, .cons a (.cons b .nil), .nil =>
+    ⟨(match a, b with
+      | .Stuck, _ | _, .Stuck => .Stuck
+      | a, b =>
+        let succB := app2 .plus b (app2 .plus (.Numeral 1) (.Numeral 0))
+        app2 .eq (app2 .gt a b) (app2 .geq a succB)), by
+      show _ = __eo_prog_arith_elim_int_gt a b
+      unfold __eo_prog_arith_elim_int_gt app2
+      rfl⟩
+  | .arith_eq_elim_int, .cons a (.cons b .nil), .nil
+  | .arith_eq_elim_real, .cons a (.cons b .nil), .nil =>
+    ⟨(match a, b with
+      | .Stuck, _ | _, .Stuck => .Stuck
+      | a, b =>
+        app2 .eq (app2 .eq a b) (app2 .and (app2 .geq a b) (app2 .and (app2 .leq a b) (.Boolean true)))), by
+      show _ = __eo_prog_arith_eq_elim_int a b
+      unfold __eo_prog_arith_eq_elim_int app2
+      rfl⟩
   | .quant_unused_vars, .cons t .nil, .nil => NativeQuantifiers.unusedVars t
   | .quant_miniscope_or, .cons t .nil, .nil => NativeQuantifiers.miniscopeOr t
   | .str_ctn_multiset_subset, .cons t .nil, .nil =>
