@@ -64,12 +64,33 @@ it, its identifier's operator applied to its cache values (`SkolemId.eoShape`):
 
 ## Not trusted
 
-The rewriting logic itself is outside the trusted base: every rewrite is a CPC
-step checked by Logos's checker, whose soundness Logos proves
-(`Certified.equiv`). A bug in any of the following can make telos miss a
-rewrite or differ from cvc5, but not return a non-equivalent node:
+The rewriting logic itself is outside the trusted base. Every rewrite is a
+chain of `Certified` steps, each taken only if a check that is proven sound
+holds at run time (`Certified.equiv`). A step is of one of three kinds
+(`Telos/Core/Step/`):
+
+- a replayed CPC step (`Certified.step`). telos translates the step's command
+  list to Logos terms, runs the CPC checker on it and compares the fact it
+  proves with the rewrite. Logos proves the checker sound. What runs is
+  telos's compiled copy of it (`Telos/Core/Native/Rules.lean`), proven equal
+  to Logos's; this is still proof checking at run time;
+- a static step (`Certified.static`, `StaticProc`). telos decides a side
+  condition on nodes, proven once to imply that the checker accepts the step's
+  CPC commands (`StaticProc.provesEq`). The checker does not run; the commands
+  are built only to print a proof;
+- a semantic step (`Certified.semantic`, `SemProc`). telos decides a side
+  condition on nodes, proven once to imply that the step preserves equivalence
+  in Logos's semantics (`SemProc.equiv`). No CPC proof is involved; proof
+  output builds one when a proof is asked for.
+
+The steps that combine certified rewrites (congruence, substitution, rules
+with premises) are proven once in the same way. A bug in any of the following
+can make telos miss a rewrite or differ from cvc5, but not return a
+non-equivalent node:
 
 - the theory strategies (`Telos/Rewriter/Theory/`) and the driver's control flow;
+- the preprocessing passes (`Telos/Preprocess/`), whose steps are of the same
+  kinds (`preprocess_correct`);
 - the generated rule table (`Telos/Rewriter/Rules/Generated.lean`), its generator
   (`scripts/gen/rules.py`) and the matcher (`Telos/Rewriter/Rules/Match.lean`);
 - `Node.ofEo` (`Telos/Core/Node/OfEo.lean`), the term order (`Telos/Core/Node/Order.lean`)
@@ -90,19 +111,27 @@ text, and are not covered by it:
   proof only with `--check-proof`; a refutation of the theory engine never.
   Each is meant to be checked by its reader (Ethos or Logos).
 
-The theory engine (`Telos/Solver/`: the equality engine, UF, the engine, and
-the builder of certificates `Telos/Solver/Theory/EqBuild.lean`) is not trusted either. An `unsat`
-answer stands only if its conflict is certified:
+The solver (`Telos/Solver/`) is not trusted either: the SAT solver and the CNF
+stream (`Telos/Solver/Prop/`), the equality engine, the theories, and the
+builder of certificates (`Telos/Solver/Theory/EqBuild.lean`). An `unsat`
+answer stands only if the certificate of its refutation passes a proven check
+(`Telos/Solver/Prop/SatProof.lean`, `Cert.check_sound`): each clause the SAT
+solver learned follows by unit propagation from the clauses before it, and
+each theory conflict or lemma is certified:
 - by the verified explanation (`Telos/Solver/Theory/Uf/Explain.lean`), whose reasons
   must be closed input literals. Its soundness is proven
   (`EE.explainLitV_sound`) whatever the state of the equality engine, since it
   checks what it uses as it goes;
+- by a certificate of linear arithmetic
+  (`Telos/Solver/Theory/Arith/Linear/LinCert.lean`): Farkas combinations, case
+  splits and cuts, checked on nodes;
 - or else by a certificate (`Telos/Solver/Theory/Uf/EqProof.lean`) whose assumptions are
-  input literals and which the proven checker accepts. The certificate's
-  theory reasoning (the theory of datatypes') is by CPC rule instances run
-  through Logos's checker, as the rewriter's steps are (`EqProof.valid`).
+  input literals and which the proven checker accepts. Its theory reasoning
+  is by steps of the three kinds above: static steps on nodes
+  (`EqProof.staticT`), certified rewrites, and CPC proofs replayed through
+  the checker (`EqProof.valid`).
 
-Either way the answer is correct (`Telos.solve_unsat_correct`). A bug in the engine can make it answer `unknown`,
+In every case the answer is correct (`Telos.solve_unsat_correct`). A bug in the solver can make it answer `unknown`,
 or differ from cvc5, but not answer `unsat` on a satisfiable input.
 
 A `sat` answer stands only if its model (`Telos/Solver/Theory/Model.lean`), built
