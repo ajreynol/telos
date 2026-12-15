@@ -447,8 +447,7 @@ mutual
         -- a constructor term and the instantiation of its skolem
         let some p := Datatypes.LemmaProof.prove id conc | throw "an instantiation of a constructor term is not supported"
         return .fromTrue p
-      let lem := Node.eqNode exp conc
-      let v := EqProof.valid lem [LemmaProof.ruleStep .dt_inst lem]
+      let some v := Datatypes.LemmaProof.testerInst exp conc | throw "invalid tester instantiation"
       let some p ← proveT C exp Node.mkTrue | throw "a tester that is true"
       return .fromTrue (.trans (.symm v) p)
     | "DATATYPES_SPLIT" =>
@@ -800,8 +799,8 @@ def conflictOfDt (ee : EqualityEngine) (lits : Array Node) (cf : Datatypes.Confl
       if !p₁ || !p₂ then throw "a tester conflict that is not one"
       let some T := DType.dtType? x₁ | throw "a tester of a non-datatype"
       let I := DType.getInstCons x₁ T i₁
-      let lemI := Node.eqNode a₁ (Node.eqNode x₁ I)
-      let xI := EqProof.fromTrue (.trans (.symm (.valid lemI [LemmaProof.ruleStep .dt_inst lemI])) q₁)
+      let some v := Datatypes.LemmaProof.testerInst a₁ (Node.eqNode x₁ I) | throw "invalid tester instantiation"
+      let xI := EqProof.fromTrue (.trans (.symm v) q₁)
       let e₂ := match e with
         | some e => EqProof.trans e xI
         | none => xI

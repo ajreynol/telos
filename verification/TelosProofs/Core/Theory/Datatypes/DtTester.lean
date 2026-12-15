@@ -7,7 +7,7 @@ open Eo Smtm SmtEval
 namespace Telos.DtTester
 
 open Node Template
-open AciProof (eo_eq eo_ite_true eo_ite_false requires_true)
+open AciProof (eo_eq eo_ite_true eo_ite_false requires_true eoList_ne mk_apply)
 
 theorem lookup_eq (s : String) (d : DtDecl) :
     __eo_dd_lookup (native_string_lit s) d.toEo = ((d.lookup? s).map Dt.toEo).getD .null := by
@@ -106,47 +106,86 @@ private theorem nth_ctor (s : native_String) (d : DatatypeDecl) (cs : List DtCon
       rw [requires_true, show ((i + 1 : Nat) - 1 : Int) = (i : Int) by omega, ih _ i (by simp at h; omega)]
       rw [Nat.add_assoc, Nat.add_comm 1 i]
 
-private theorem no_selectors (s : native_String) (d : DatatypeDecl) (i : Nat) (dt : Dt) (j : Nat)
-    (h : dt.toList[j]? = some .unit) :
-    __eo_datatype_cons_selectors_rec s d i (__eo_dt_resolve dt.toEo d) j 0 = .__eo_List_nil := by
+private def selectorTerm (s : String) (d : DtDecl) (i j : Nat) : Term :=
+  .DtSel (native_string_lit s) d.toEo i j
+
+private theorem resolveField (f : TypeNode) (d : DtDecl) (c : DtCons) :
+    __eo_dtc_resolve (.cons f.toEo c.toEo) d.toEo =
+      .cons (f.resolveIn d).toEo (__eo_dtc_resolve c.toEo d.toEo) := by
+  cases f <;> rfl
+
+private theorem firstSelectors (s : String) (d : DtDecl) (i : Nat) (c : DtCons) (cs : Datatype) (j : Nat) :
+    __eo_datatype_cons_selectors_rec (native_string_lit s) d.toEo i
+      (.sum (__eo_dtc_resolve c.toEo d.toEo) cs) 0 j =
+      eoList ((List.range' j c.toList.length).map (selectorTerm s d i)) := by
+  cases c with
+  | unit => simp [DtCons.toEo, DtCons.toList, __eo_dtc_resolve, __eo_datatype_cons_selectors_rec, eoList]
+  | cons f c =>
+    rw [DtCons.toEo, resolveField, __eo_datatype_cons_selectors_rec.eq_2,
+      firstSelectors s d i c cs (j+1)]
+    rw [mk_apply (by simp) (eoList_ne _)]
+    simp only [DtCons.toList, List.length_cons, List.range'_succ, List.map_cons, eoList, selectorTerm]
+termination_by structural c
+
+private theorem nthSelectors (s : String) (d : DtDecl) (i : Nat) (dt : Dt) (k : Nat) (c : DtCons)
+    (h : dt.toList[k]? = some c) :
+    __eo_datatype_cons_selectors_rec (native_string_lit s) d.toEo i (__eo_dt_resolve dt.toEo d.toEo) k 0 =
+      eoList ((List.range' 0 c.toList.length).map (selectorTerm s d i)) := by
   cases dt with
   | null => simp [Dt.toList] at h
-  | sum c rest =>
-    cases j with
+  | sum ct dt =>
+    cases k with
     | zero =>
-      have hc : c = .unit := by simpa [Dt.toList] using h
-      subst c
-      change __eo_datatype_cons_selectors_rec s d i (.sum .unit (__eo_dt_resolve rest.toEo d)) 0 0 = _
-      rw [__eo_datatype_cons_selectors_rec.eq_1]
-    | succ j =>
-      change __eo_datatype_cons_selectors_rec s d i
-        (.sum (__eo_dtc_resolve c.toEo d) (__eo_dt_resolve rest.toEo d)) (j + 1) 0 = _
-      rw [__eo_datatype_cons_selectors_rec.eq_3]
-      exact no_selectors s d i rest j (by simpa [Dt.toList] using h)
+      have he : ct = c := Option.some.inj h
+      subst ct
+      rw [Dt.toEo, __eo_dt_resolve]
+      exact firstSelectors s d i c _ 0
+    | succ k =>
+      rw [Dt.toEo, __eo_dt_resolve, __eo_datatype_cons_selectors_rec.eq_3]
+      exact nthSelectors s d i dt k c h
 termination_by structural dt
 
-private theorem inst_nullary (s : native_String) (d : DatatypeDecl) (dt : Dt) (i : Nat) (x : Term)
-    (hx : x ≠ .Stuck) (hlookup : __eo_dd_lookup s d = dt.toEo) (hi : dt.toList[i]? = some .unit) :
-    __mk_dt_inst (.DatatypeType s d) (.DtCons s d i) x = .DtCons s d i := by
+theorem selectors {s : String} {d : DtDecl} {dt : Dt} {i : Nat} {c : DtCons}
+    (hd : d.lookup? s = some dt) (hc : dt.toList[i]? = some c) :
+    __eo_dt_selectors (.DtCons (native_string_lit s) d.toEo i) = eoList ((List.range' 0 c.toList.length).map (selectorTerm s d i)) := by
+  change __eo_datatype_cons_selectors_rec (native_string_lit s) d.toEo i (__eo_dd_resolve _ _) i 0 = _
+  rw [__eo_dd_resolve, DtTester.lookup_eq, hd]
+  exact nthSelectors s d i dt i c hc
+
+private theorem mkInstRec (xs : List Term) {x t : Term} (hx : x ≠ .Stuck) (ht : t ≠ .Stuck) :
+    __mk_dt_inst_rec (eoList xs) x t = (xs.map (fun sel => Term.Apply sel x)).foldl Term.Apply t := by
+  induction xs generalizing t with
+  | nil => exact __mk_dt_inst_rec.eq_3 _ _ hx ht
+  | cons sel xs ih =>
+    change __mk_dt_inst_rec (.Apply (.Apply .__eo_List_cons sel) (eoList xs)) x t = _
+    rw [__mk_dt_inst_rec.eq_4 _ _ _ _ hx ht]
+    exact ih (by simp)
+
+private theorem inst_program (s : String) (d : DtDecl) (dt : Dt) (i : Nat) (x : Term) (c : DtCons)
+    (hx : x ≠ .Stuck) (hd : d.lookup? s = some dt) (hi : dt.toList[i]? = some c) :
+    __mk_dt_inst (.DatatypeType (native_string_lit s) d.toEo) (.DtCons (native_string_lit s) d.toEo i) x =
+      ((List.range' 0 c.toList.length).map (fun j => Term.Apply (selectorTerm s d i j) x)).foldl
+        Term.Apply (.DtCons (native_string_lit s) d.toEo i) := by
+  let name := native_string_lit s
   have hlt : i < dt.toList.length := by
     by_contra hn
     rw [List.getElem?_eq_none (by omega)] at hi
     cases hi
-  have hs : __dt_get_selectors (.DatatypeType s d) (.DtCons s d i) = .__eo_List_nil := by
-    change __eo_datatype_cons_selectors_rec s d i (__eo_dt_resolve (__eo_dd_lookup s d) d) i 0 = _
-    rw [hlookup]
-    exact no_selectors s d i dt i hi
-  have hc : __eo_dt_constructors (.DatatypeType s d) = eoList (ctorTerms s d dt.toList 0) := by
-    change __eo_datatype_constructors_rec s d (__eo_dd_lookup s d) 0 = _
-    rw [hlookup, constructor_list]
+  have hc : __eo_dt_constructors (.DatatypeType name d.toEo) = eoList (ctorTerms name d.toEo dt.toList 0) := by
+    change __eo_datatype_constructors_rec name d.toEo (__eo_dd_lookup name d.toEo) 0 = _
+    rw [lookup_eq, hd]
+    exact constructor_list _ _ _ _
   rw [__mk_dt_inst] <;> (try solve | exact hx | simp)
-  rw [hs, show __dt_get_constructors (.DatatypeType s d) = __eo_dt_constructors (.DatatypeType s d) from rfl,
+  rw [show __dt_get_selectors (.DatatypeType name d.toEo) (.DtCons name d.toEo i) =
+      __eo_dt_selectors (.DtCons name d.toEo i) from rfl, selectors hd hi,
+    show __dt_get_constructors (.DatatypeType name d.toEo) = __eo_dt_constructors (.DatatypeType name d.toEo) from rfl,
     hc, __eo_list_find, list_ok, requires_true]
-  rw [show __eo_list_find_rec (eoList (ctorTerms s d dt.toList 0)) (.DtCons s d i) (.Numeral 0) =
-      .Numeral (i : Int) by simpa only [Nat.zero_add, Int.zero_add] using find_ctor s d dt.toList 0 i 0 hlt]
-  rw [show __assoc_nil_nth .__eo_List_cons (eoList (ctorTerms s d dt.toList 0)) (.Numeral (i : Int)) =
-      .DtCons s d i by simpa only [Nat.zero_add] using nth_ctor s d dt.toList 0 i hlt]
-  exact __mk_dt_inst_rec.eq_3 _ _ hx (by simp)
+  rw [show __eo_list_find_rec (eoList (ctorTerms name d.toEo dt.toList 0)) (.DtCons name d.toEo i) (.Numeral 0) =
+      .Numeral (i : Int) by simpa only [Nat.zero_add, Int.zero_add] using find_ctor name d.toEo dt.toList 0 i 0 hlt]
+  rw [show __assoc_nil_nth .__eo_List_cons (eoList (ctorTerms name d.toEo dt.toList 0)) (.Numeral (i : Int)) =
+      .DtCons name d.toEo i by simpa only [Nat.zero_add] using nth_ctor name d.toEo dt.toList 0 i hlt]
+  rw [mkInstRec _ hx (by simp), List.map_map]
+  rfl
 
 private theorem type_of [LogosFacts] {s : String} {d : DtDecl} {t : Node}
     (h : varTy (.datatype s d) = some t.smtTypeF) :
@@ -172,11 +211,19 @@ private theorem lhs_toEo (s : String) (d : DtDecl) (i : Nat) (t : Node) :
   rw [lhs, Node.toEo_app]
   simp [Op.eoShape, nodeEoShape, AppShape.toEo, Arity.accepts, ctor, Node.toEo, Const.toEo]
 
-private theorem inst_rhs_toEo (s : String) (d : DtDecl) (i : Nat) (t : Node) :
-    (rhs true s d i t).toEo = eoApp2 .eq t.toEo (.DtCons (native_string_lit s) d.toEo i) := by
-  rw [show rhs true s d i t = Node.eqNode t (.app (.node .APPLY_CONSTRUCTOR (ctor s d i)) #[]) from rfl,
-    toEo_eq, eqFormula, Node.toEo_app]
-  simp [Op.eoShape, nodeEoShape, AppShape.toEo, Arity.accepts, ctor, Node.toEo, Const.toEo]
+private theorem instCons_toEo (s : String) (d : DtDecl) (i : Nat) (t : Node)
+    {dt : Dt} {c : DtCons} (hd : d.lookup? s = some dt) (hc : dt.toList[i]? = some c) :
+    (instCons s d i t).toEo =
+      ((List.range' 0 c.toList.length).map (fun j => Term.Apply (selectorTerm s d i j) t.toEo)).foldl
+        Term.Apply (.DtCons (native_string_lit s) d.toEo i) := by
+  simp [instCons, constructor?, hd, hc, Node.toEo_app, Op.eoShape, nodeEoShape, AppShape.toEo,
+    Arity.accepts, ctor, Node.toEo, Const.toEo, List.range_eq_range', List.map_map, Function.comp_def, selectorTerm]
+
+private theorem foldApplyNe (xs : List Term) (t : Term) (ht : t ≠ .Stuck) :
+    xs.foldl Term.Apply t ≠ .Stuck := by
+  induction xs generalizing t with
+  | nil => exact ht
+  | cons x xs ih => exact ih _ (by simp)
 
 theorem provesEq [LogosFacts] {inst : Bool} {s : String} {d : DtDecl} {i : Nat} {t n m : Node}
     (h : Ok inst s d i t n m) : ProvesEq (cmds inst n m) n m := by
@@ -191,7 +238,7 @@ theorem provesEq [LogosFacts] {inst : Bool} {s : String} {d : DtDecl} {i : Nat} 
     rw [termTy, typeof_eqFormula, hl, hr]
     rfl
   cases hd : d.lookup? s with
-  | none => cases inst <;> simp [ShapeOk, hd] at hshape
+  | none => cases inst <;> simp [ShapeOk, constructor?, hd] at hshape
   | some dt =>
     have hlookup : __eo_dd_lookup (native_string_lit s) d.toEo = dt.toEo := by
       rw [lookup_eq, hd]
@@ -220,16 +267,24 @@ theorem provesEq [LogosFacts] {inst : Bool} {s : String} {d : DtDecl} {i : Nat} 
         rw [ht, hlen]
         rfl
       | true =>
-        have hi : dt.toList[i]? = some .unit := by simpa [ShapeOk, hd] using hshape
+        have hi : (dt.toList[i]?).isSome = true := by simpa [ShapeOk, constructor?, hd] using hshape
+        obtain ⟨c, hc⟩ := Option.isSome_iff_exists.mp hi
+        have hInst : __mk_dt_inst (.DatatypeType (native_string_lit s) d.toEo)
+            (.DtCons (native_string_lit s) d.toEo i) t.toEo = (instCons s d i t).toEo := by
+          rw [inst_program s d dt i _ c hx hd hc, instCons_toEo s d i t hd hc]
+        have hNe : (instCons s d i t).toEo ≠ .Stuck := by
+          rw [instCons_toEo s d i t hd hc]
+          exact foldApplyNe _ _ (by simp)
         change __eo_prog_dt_inst (eqFormula _ _) = _
-        rw [eqFormula, lhs_toEo, inst_rhs_toEo]
+        rw [eqFormula, lhs_toEo, show rhs true s d i t = eqNode t (instCons s d i t) from rfl,
+          toEo_eq, eqFormula]
         rw [show __eo_prog_dt_inst (eoApp2 .eq (.Apply (.UOp1 .is (.DtCons (native_string_lit s) d.toEo i))
-          t.toEo) (eoApp2 .eq t.toEo (.DtCons (native_string_lit s) d.toEo i))) =
+          t.toEo) (eoApp2 .eq t.toEo (instCons s d i t).toEo)) =
           __eo_requires (__mk_dt_inst_prem (.Apply (.UOp1 .is (.DtCons (native_string_lit s) d.toEo i)) t.toEo)
-            t.toEo) (.DtCons (native_string_lit s) d.toEo i) _ by rfl]
+            t.toEo) (instCons s d i t).toEo _ by rfl]
         rw [__mk_dt_inst_prem] <;> try assumption
-        rw [eo_eq hx hx, decide_eq_true rfl, requires_true, ht, inst_nullary _ _ _ _ _ hx hlookup hi]
-        simp [__eo_requires, native_ite, native_teq, native_not, eoApp2]
+        rw [eo_eq hx hx, decide_eq_true rfl, requires_true, ht, hInst]
+        simp [__eo_requires, native_ite, native_teq, native_not, hNe, eoApp2]
 
 private theorem mkSplit_toEo (s : String) (d : DtDecl) (t : Node) (hx : t.toEo ≠ .Stuck)
     (cs : List DtCons) (i : Nat) :

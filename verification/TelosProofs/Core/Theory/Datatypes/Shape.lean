@@ -60,48 +60,10 @@ theorem tupleElems_spec {t : Node} {xs : List Node} (h : tupleElems? t = some xs
       rfl
   · cases h
 
-theorem resolveField (f : TypeNode) (d : DtDecl) (c : DtCons) :
-    __eo_dtc_resolve (.cons f.toEo c.toEo) d.toEo =
-      .cons (f.resolveIn d).toEo (__eo_dtc_resolve c.toEo d.toEo) := by
-  cases f <;> rfl
-
-private theorem firstSelectors (s : String) (d : DtDecl) (i : Nat) (c : DtCons) (cs : Datatype) (j : Nat) :
-    __eo_datatype_cons_selectors_rec (native_string_lit s) d.toEo i
-      (.sum (__eo_dtc_resolve c.toEo d.toEo) cs) 0 j =
-      eoList ((List.range' j c.toList.length).map (selTerm s d i)) := by
-  cases c with
-  | unit => simp [DtCons.toEo, DtCons.toList, __eo_dtc_resolve, __eo_datatype_cons_selectors_rec, eoList]
-  | cons f c =>
-    rw [DtCons.toEo, resolveField, __eo_datatype_cons_selectors_rec.eq_2,
-      firstSelectors s d i c cs (j+1)]
-    rw [mk_apply (by simp) (eoList_ne _)]
-    simp only [DtCons.toList, List.length_cons, List.range'_succ, List.map_cons, eoList, selTerm]
-termination_by structural c
-
-private theorem nthSelectors (s : String) (d : DtDecl) (i : Nat) (dt : Dt) (k : Nat) (c : DtCons)
-    (h : dt.toList[k]? = some c) :
-    __eo_datatype_cons_selectors_rec (native_string_lit s) d.toEo i (__eo_dt_resolve dt.toEo d.toEo) k 0 =
-      eoList ((List.range' 0 c.toList.length).map (selTerm s d i)) := by
-  cases dt with
-  | null => simp [Dt.toList] at h
-  | sum ct dt =>
-    cases k with
-    | zero =>
-      have he : ct = c := Option.some.inj h
-      subst ct
-      rw [Dt.toEo, __eo_dt_resolve]
-      exact firstSelectors s d i c _ 0
-    | succ k =>
-      rw [Dt.toEo, __eo_dt_resolve, __eo_datatype_cons_selectors_rec.eq_3]
-      exact nthSelectors s d i dt k c h
-termination_by structural dt
-
 theorem selectors {s : String} {d : DtDecl} {dt : Dt} {i : Nat} {c : DtCons}
     (hd : d.lookup? s = some dt) (hc : dt.toList[i]? = some c) :
-    __eo_dt_selectors (ctorTerm s d i) = eoList ((List.range' 0 c.toList.length).map (selTerm s d i)) := by
-  change __eo_datatype_cons_selectors_rec (native_string_lit s) d.toEo i (__eo_dd_resolve _ _) i 0 = _
-  rw [__eo_dd_resolve, DtTester.lookup_eq, hd]
-  exact nthSelectors s d i dt i c hc
+    __eo_dt_selectors (ctorTerm s d i) = eoList ((List.range' 0 c.toList.length).map (selTerm s d i)) :=
+  DtTester.selectors hd hc
 
 theorem constructorExists {s : String} {d : DtDecl} {i : Nat}
     (h : ((TypeNode.datatype s d).dtFields? i).isSome = true) :

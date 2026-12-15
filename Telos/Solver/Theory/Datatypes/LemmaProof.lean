@@ -14,8 +14,8 @@ the theory sends (`TheoryDatatypes`'s inferences that are lemmas):
   … (sₙ k)))` for `k` the purification skolem of `t`: `skolem_intro`, then for
   each argument congruence and `dt-collapse-selector` (`(sᵢ k) = (sᵢ t) = aᵢ`),
   then congruence;
-- `DATATYPES_INST` from a tester, `(=> (is-C x) (= x (C (s₁ x) …)))`: under the
-  assumption of the tester, `dt-inst`, then `scope`;
+- `DATATYPES_INST` from a tester, `(=> (is-C x) (= x (C (s₁ x) …)))`: a static
+  `dt-inst` under the assumption of the tester, then `scope`;
 - `DATATYPES_COLLAPSE_SEL` (a lemma when the selector's type is not a
   datatype), `(=> (= a c) (= (s a) r))` for a constructor term `c`: under the
   assumption, congruence and `dt-collapse-selector`, then `scope`.
@@ -44,6 +44,15 @@ def split (x lem : Node) : Option EqProof := do
   if he : lem = DtTester.split s d x then
     if h : DtTester.splitOk s d x lem = true then
       some (.symm (.ofStatic (.dtSplit s d x) Node.mkTrue lem ⟨rfl, he, h⟩))
+    else none
+  else none
+
+/-- The equivalence of a tester and its constructor instantiation. -/
+def testerInst (h conc : Node) : Option EqProof := do
+  let .app (.node .APPLY_TESTER (.const (.dtCons (.datatype s d) i))) #[t] := h | none
+  if hr : conc = DtTester.rhs true s d i t then
+    if hok : DtTester.Check true s d i t (DtTester.lhs s d i t) conc then
+      some (.ofStatic (.dtTester true s d i t) (DtTester.lhs s d i t) conc ⟨rfl, hr, hok⟩)
     else none
   else none
 
@@ -86,8 +95,7 @@ def prove (id : String) (lem : Node) : Option EqProof := do
     some (.eqTrue (.symm (.congAt r args)))
   | "DATATYPES_INST", .app (.kind .IMPLIES) #[h, conc] =>
     -- `(= h conc)` by `dt-inst`, and `h`
-    let eq := Node.eqNode h conc
-    let v : EqProof := .valid eq [LemmaProof.ruleStep .dt_inst eq]
+    let v ← testerInst h conc
     implies h conc (.fromTrue (.trans (.symm v) (.assume 0)))
   | "DATATYPES_COLLAPSE_SEL", .app (.kind .IMPLIES) #[h@(.app (.kind .EQUAL) #[_, c]), conc@(.app (.kind .EQUAL) #[s, r])] =>
     let (T, i, j, _) ← DType.selApp? s

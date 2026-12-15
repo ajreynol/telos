@@ -618,6 +618,9 @@ end uses terms only to check and print proofs, when asked. The order of work:
 - Datatype constructor splits use `StaticProc.dtSplit` for both theory lemmas
   and tester exhaustion. The solver and certificate build the disjunction from
   the same declaration. The `dt_split` command is emitted when printing a proof.
+- Instantiation from a datatype tester uses `StaticProc.dtTester`. The solver
+  and certificate construct the application of the datatype's selectors from
+  the same declaration. Tuple instantiation still uses the term checker.
 - then the rewriter's and the preprocessor's steps that run the checker.
 
 Model building and evaluation use cached SMT sorts and datatype layouts. The

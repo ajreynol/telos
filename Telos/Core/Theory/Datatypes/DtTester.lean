@@ -22,13 +22,23 @@ def splitOk (s : String) (d : DtDecl) (t m : Node) : Bool :=
   2 ≤ ((d.lookup? s).map Dt.numConstructors).getD 0 &&
     varTy (.datatype s d) == some t.smtTypeF && m.smtTypeF == .Bool
 
+def constructor? (s : String) (d : DtDecl) (i : Nat) : Option DtCons :=
+  (d.lookup? s).bind (fun dt => dt.toList[i]?)
+
+/-- Constructor `i` applied to its selectors of `t`. -/
+def instCons (s : String) (d : DtDecl) (i : Nat) (t : Node) : Node :=
+  let arity := ((constructor? s d i).map (·.toList.length)).getD 0
+  let args := (Array.range arity).map fun j =>
+    Node.app (.node .APPLY_SELECTOR (.const (.dtSel (.datatype s d) i j))) #[t]
+  .app (.node .APPLY_CONSTRUCTOR (ctor s d i)) args
+
 def rhs (inst : Bool) (s : String) (d : DtDecl) (i : Nat) (t : Node) : Node :=
-  if inst then Node.eqNode t (.app (.node .APPLY_CONSTRUCTOR (ctor s d i)) #[]) else Node.mkTrue
+  if inst then Node.eqNode t (instCons s d i t) else Node.mkTrue
 
 def rule (inst : Bool) : CRule := if inst then .dt_inst else .dt_collapse_tester_singleton
 
 def ShapeOk (inst : Bool) (s : String) (d : DtDecl) (i : Nat) : Prop :=
-  if inst then (d.lookup? s).bind (fun dt => dt.toList[i]?) = some .unit
+  if inst then (constructor? s d i).isSome = true
   else (d.lookup? s).map Dt.numConstructors = some 1
 
 def Check (inst : Bool) (s : String) (d : DtDecl) (i : Nat) (t n m : Node) : Prop :=

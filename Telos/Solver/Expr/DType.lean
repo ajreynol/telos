@@ -137,7 +137,9 @@ def mkTester (n : Node) (T : TypeNode) (i : Nat) : Node :=
 
 /-- `getInstCons`: constructor `i` applied to the selectors of `n`. -/
 def getInstCons (n : Node) (T : TypeNode) (i : Nat) : Node :=
-  mkCons T i ((Array.range (numFields T i)).map fun j => mkSel T i j n)
+  match T with
+  | .datatype s d => DtTester.instCons s d i n
+  | _ => mkCons T i ((Array.range (numFields T i)).map fun j => mkSel T i j n)
 
 /-- `mkSplit`: the disjunction of the testers of `n`. -/
 def mkSplit (n : Node) (T : TypeNode) : Node :=

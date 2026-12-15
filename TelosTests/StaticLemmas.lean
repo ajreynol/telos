@@ -79,6 +79,21 @@ private def color : Node := .var "color" (.datatype "Color" colorDecl)
   let tester := DType.mkTester color (.datatype "Color" colorDecl)
   (Datatypes.LemmaProof.prove "DATATYPES_SPLIT" (orNode (tester 0) (tester 1))).isNone
 
+private def listType : TypeNode :=
+  .datatype "List" (.cons "List" (.sum .unit (.sum (.cons .integer (.cons (.typeRef "List") .unit)) .null)) .nil)
+
+#guard
+  let t := Node.var "xs" listType
+  let tester := DType.mkTester t listType 1
+  let conc := eqNode t (DType.getInstCons t listType 1)
+  match Datatypes.LemmaProof.testerInst tester conc with
+  | some (p@(.staticT proc n m _)) =>
+    EqProof.check #[] p == some (tester, conc) && decide (ProvesEq (proc.cmds n m) n m)
+  | _ => false
+#guard
+  let t := Node.var "xs" listType
+  (Datatypes.LemmaProof.testerInst (DType.mkTester t listType 1) (eqNode t t)).isNone
+
 -- Nonlinear factoring must prove the definition of the actual skolem.
 private def sum := mkNode .ADD #[.var "x" .integer, .var "y" .integer]
 private def factorDef (k : Node) :=
