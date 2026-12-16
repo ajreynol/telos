@@ -115,4 +115,88 @@ def unifyOk (rev : Bool) (s t s₁ t₁ : Node) : Bool :=
 def unifyLemma (s t s₁ t₁ : Node) : Node :=
   Node.mkNode .IMPLIES #[hyp s t, Node.mkNode .IMPLIES #[lenEq s₁ t₁, Node.eqNode s₁ t₁]]
 
+/-! ## `concat_csplit` -/
+
+/-- The premise `(not (= (str.len u) 0))`. -/
+def lenNonZero (u : Node) : Node :=
+  Node.notNode (Node.eqNode (Node.mkNode .STRING_LENGTH #[u]) (.const (.integer 0)))
+
+/-- The purification of the rest of `u` after its first character (before its
+last, for `rev`): `(@purify (str.substr u 1 (- (str.len u) 1)))`, or with `0`. -/
+def csplitRest (rev : Bool) (u : Node) : Node :=
+  Node.mkPurifySkolem (Node.mkNode .STRING_SUBSTR #[u, .const (.integer (if rev then 0 else 1)),
+    Node.mkNode .SUB #[Node.mkNode .STRING_LENGTH #[u], .const (.integer 1)]])
+
+/-- The conclusion of `concat_csplit` (from the end when `rev`) for `(= t s)`
+where `t` starts with `u` and `s` with a word `c` of one character:
+`(= u (str.++ c k))`, or `(= u (str.++ k c))` (`csplitRest`). -/
+def csplit? (rev : Bool) (t s u : Node) : Option Node :=
+  if head? rev t = some u then
+    match head? rev s with
+    | some c@(.const (.string [_])) =>
+      some (Node.eqNode u (Node.mkNode .STRING_CONCAT
+        (if rev then #[csplitRest rev u, c] else #[c, csplitRest rev u])))
+    | _ => none
+  else none
+
+/-- **`concat_csplit`** (from the end when `rev`) with the premises `(= t s)` and
+`(not (= (str.len u) 0))` concludes `C` (`csplit?`); the premises and `C` well
+typed, `s` and the rest strings, the premises closed. -/
+def csplitOk (rev : Bool) (t s u C : Node) : Bool :=
+  decide (csplit? rev t s u = some C) && decide (s.smtTypeF = .Seq .Char) &&
+    decide ((csplitRest rev u).smtTypeF = .Seq .Char) &&
+    decide ((hyp t s).smtTypeF = .Bool) && decide ((lenNonZero u).smtTypeF = .Bool) &&
+    decide (C.smtTypeF = .Bool) &&
+    QuantFreeVars.closed (hyp t s) && QuantFreeVars.closed (lenNonZero u)
+
+/-- The lemma `(=> (= t s) (=> (not (= (str.len u) 0)) C))`. -/
+def csplitLemma (t s u C : Node) : Node :=
+  Node.mkNode .IMPLIES #[hyp t s, Node.mkNode .IMPLIES #[lenNonZero u, C]]
+
+/-! ## `concat_split` -/
+
+/-- The premise `(not (= (str.len a) (str.len b)))`. -/
+def lenNe (a b : Node) : Node := Node.notNode (lenEq a b)
+
+/-- The purification of what the longer of `a` and `b` has past the other's
+length (before it, for `rev`): CPC's `__str_unify_split`. -/
+def splitRest (rev : Bool) (a b : Node) : Node :=
+  let la := Node.mkNode .STRING_LENGTH #[a]
+  let lb := Node.mkNode .STRING_LENGTH #[b]
+  Node.mkPurifySkolem (Node.mkNode .ITE #[Node.mkNode .GEQ #[la, lb],
+    Node.mkNode .STRING_SUBSTR #[a, if rev then .const (.integer 0) else lb, Node.mkNode .SUB #[la, lb]],
+    Node.mkNode .STRING_SUBSTR #[b, if rev then .const (.integer 0) else la, Node.mkNode .SUB #[lb, la]]])
+
+/-- `(str.++ x k)`, or `(str.++ k x)` for `rev`. -/
+def withRest (rev : Bool) (N k x : Node) : Node := mkList N (if rev then [k, x] else [x, k])
+
+/-- The conclusion of `concat_split` (from the end when `rev`) where `t` starts
+with `a` and `s` with `b`: one of `a` and `b` is the other followed by the rest
+`k` (`splitRest`), which is not empty. -/
+def splitConc (rev : Bool) (N a b : Node) : Node :=
+  let k := splitRest rev a b
+  Node.mkNode .AND #[Node.mkNode .OR #[Node.eqNode a (withRest rev N k b), Node.eqNode b (withRest rev N k a)],
+    Node.notNode (Node.eqNode k N), Node.mkNode .GT #[Node.mkNode .STRING_LENGTH #[k], .const (.integer 0)]]
+
+/-- **`concat_split`** (from the end when `rev`) with the premises `(= t s)` and
+`(not (= (str.len a) (str.len b)))` concludes `C` (`splitConc`, with the nil of
+the sides' type); the premises and `C` well typed, the nil and the rest of the
+sides' type, the premises closed. -/
+def splitOk (rev : Bool) (t s a b C : Node) : Bool :=
+  match nilOf t.smtTypeF with
+  | some N =>
+    decide (head? rev t = some a) && decide (head? rev s = some b) && decide (C = splitConc rev N a b) &&
+      decide (N.smtTypeF = t.smtTypeF) && decide ((splitRest rev a b).smtTypeF = t.smtTypeF) &&
+      decide ((hyp t s).smtTypeF = .Bool) && decide ((lenNe a b).smtTypeF = .Bool) &&
+      decide (C.smtTypeF = .Bool) && QuantFreeVars.closed (hyp t s) && QuantFreeVars.closed (lenNe a b)
+  | none => false
+
+/-- The conclusion of `concat_split` on `t` and `s` with the heads `a` and `b`. -/
+def split? (rev : Bool) (t a b : Node) : Option Node :=
+  (nilOf t.smtTypeF).map fun N => splitConc rev N a b
+
+/-- The lemma `(=> (= t s) (=> (not (= (str.len a) (str.len b))) C))`. -/
+def splitLemma (t s a b C : Node) : Node :=
+  Node.mkNode .IMPLIES #[hyp t s, Node.mkNode .IMPLIES #[lenNe a b, C]]
+
 end Telos.ConcatEq

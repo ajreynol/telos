@@ -177,6 +177,7 @@ structure NilFacts (T : SmtType) (N : Node) : Prop where
   toEo : N.toEo = typedNilOfType .str_concat T
   list : ListOp .str_concat (typedNilOfType .str_concat T)
   nil : ∀ t, termTy t = T → __eo_nil (.UOp .str_concat) (__eo_typeof t) = typedNilOfType .str_concat T
+  empty : ∀ t, termTy t = T → __seq_empty (__eo_typeof t) = typedNilOfType .str_concat T
 
 theorem ofSmt_seq {E : SmtType} (hC : E ≠ .Char) :
     TypeNode.ofSmt (.Seq E) = TypeNode.sequence <$> TypeNode.ofSmt E := by
@@ -187,8 +188,9 @@ theorem nilFacts [LogosFacts] {T : SmtType} {N : Node} (hN : nilOf T = some N) (
   unfold nilOf at hN
   split at hN
   · obtain rfl := Option.some.inj hN
-    refine ⟨by rw [Node.toEo]; rfl, WordChain.listOp, fun t ht => ?_⟩
-    rw [typeof_str ht]; rfl
+    refine ⟨by rw [Node.toEo]; rfl, WordChain.listOp, fun t ht => ?_, fun t ht => ?_⟩
+    · rw [typeof_str ht]; rfl
+    · rw [typeof_str ht]; rfl
   · rename_i E hC
     have hC : E ≠ .Char := fun h => hC (h ▸ rfl)
     obtain ⟨U, hU, rfl⟩ := Option.map_eq_some_iff.mp hN
@@ -200,10 +202,22 @@ theorem nilFacts [LogosFacts] {T : SmtType} {N : Node} (hN : nilOf T = some N) (
       have h1 : termTy (Node.const (.emptySeq U)).toEo = .Seq E := by rw [termTy_toEo]; exact hT
       rw [he, typedNil_seq hC, termTy_seq_empty] at h1
       exact seqEmpty_inv h1
-    refine ⟨he, ?_, fun t ht => ?_⟩
+    refine ⟨he, ?_, fun t ht => ?_, fun t ht => ?_⟩
     · rw [typedNil_seq hC]
       exact re_list _ rfl (fun _ _ _ => rfl) (by simp) (by simp)
     · rw [typeof_seq ht hrt, nil_str_seq hC hrt, typedNil_seq hC]
+    · rw [typeof_seq ht hrt, typedNil_seq hC]
+      obtain ⟨X, hX⟩ := eoOfSmt_seq hrt
+      rw [hX] at hrt ⊢
+      have hXC : X ≠ .UOp .Char := by
+        rintro rfl
+        simp [__eo_to_smt_type, __smtx_typeof_guard, native_ite, native_Teq] at hrt
+        exact hC hrt.symm
+      unfold __seq_empty
+      split
+      · rename_i h; cases h
+      · rename_i h; simp at h; exact absurd h hXC
+      · rfl
   · cases hN
 
 /-- **A side as Logos's list**: `__eo_list_singleton_intro` of its term is the
@@ -414,5 +428,208 @@ theorem unify_provesEq [LogosFacts] {rev : Bool} {s t s₁ t₁ n m : Node}
   rw [head_spec hs hs0, head_spec ht (hst ▸ hs0), QuantBinderProof.requires_self hs₁,
     QuantBinderProof.requires_self ht₁]
   exact (toEo_eq s₁ t₁).symm
+
+/-! ## `concat_csplit` -/
+
+/-- The first element of a side has the side's type. -/
+theorem head_ty [LogosFacts] {rev : Bool} {s s₁ : Node} (hh : head? rev s = some s₁)
+    (hs : s.smtType ≠ .None) : termTy s₁.toEo = s.smtType := by
+  unfold head? at hh
+  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at hh
+  obtain ⟨N, hN, hh⟩ := hh
+  split at hh
+  · cases hh
+  rename_i hT
+  simp only [Decidable.not_not] at hT
+  simp only [Option.bind_eq_some_iff] at hh
+  obtain ⟨xs, hxs, hh⟩ := hh
+  simp only [smtTypeF_eq] at hN hT hxs
+  have F := nilFacts hN hT
+  obtain ⟨-, hxT⟩ := intro F hxs rfl (ne_of_ty (by rw [termTy_toEo]; exact hs))
+  apply hxT
+  have := List.mem_of_mem_head? hh
+  unfold revIf at this; split at this <;> simpa using this
+
+theorem substr_toEo (a b c : Node) : (Node.mkNode .STRING_SUBSTR #[a, b, c]).toEo =
+    .Apply (.Apply (.Apply (.UOp .str_substr) a.toEo) b.toEo) c.toEo := ScopedLemma.toEo_spine3 rfl _ _ _
+
+theorem sub_toEo (a b : Node) :
+    (Node.mkNode .SUB #[a, b]).toEo = .Apply (.Apply (.UOp .neg) a.toEo) b.toEo := toEo_spine2 rfl _ _
+
+theorem purify_toEo' (a : Node) :
+    (mkPurifySkolem a).toEo = .Apply (.UOp ._at_purify) a.toEo := by
+  simp [mkPurifySkolem, Node.toEo, SkolemId.toEo, SkolemId.eoShape, AppShape.toEo, Arity.accepts]
+
+theorem rest_toEo (rev : Bool) (u : Node) : (csplitRest rev u).toEo =
+    .Apply (.UOp ._at_purify) (.Apply (.Apply (.Apply (.UOp .str_substr) u.toEo)
+      (.Numeral (if rev then 0 else 1))) (.Apply (.Apply (.UOp .neg) (.Apply (.UOp .str_len) u.toEo))
+        (.Numeral 1))) := by
+  rw [csplitRest, purify_toEo', substr_toEo, sub_toEo, len_toEo', ScopedLemma.const_int_toEo,
+    ScopedLemma.const_int_toEo]
+
+/-- The nil of strings. -/
+theorem strNil [LogosFacts] : NilFacts (.Seq .Char) (.const (.string [])) :=
+  ⟨by rw [Node.toEo]; rfl, WordChain.listOp, fun t ht => by rw [typeof_str ht]; rfl,
+    fun t ht => by rw [typeof_str ht]; rfl⟩
+
+theorem concat2_toEo [LogosFacts] {a b : Node} (ha : termTy a.toEo = .Seq .Char)
+    (hb : termTy b.toEo = .Seq .Char) : (Node.mkNode .STRING_CONCAT #[a, b]).toEo =
+      .Apply (.Apply (.UOp .str_concat) a.toEo) (.Apply (.Apply (.UOp .str_concat) b.toEo) (.String [])) :=
+  mkList_toEo (N := .const (.string [])) strNil.toEo (l := [a, b]) (by simp [ha, hb])
+
+theorem lenNonZero_toEo (u : Node) : (lenNonZero u).toEo =
+    .Apply (.UOp .not) (.Apply (.Apply (.UOp .eq) (.Apply (.UOp .str_len) u.toEo)) (.Numeral 0)) := by
+  rw [lenNonZero, ScopedLemma.not_toEo, toEo_eq, eqFormula, eoApp2, len_toEo', ScopedLemma.const_int_toEo]
+
+/-- **The program of `concat_csplit` computes the conclusion of `csplit?`.** -/
+theorem csplit_prog [LogosFacts] {rev : Bool} {t s u C : Node} (hc : csplit? rev t s u = some C)
+    (hS : s.smtType = .Seq .Char) (hk : termTy (csplitRest rev u).toEo = .Seq .Char)
+    (hh : (hyp t s).smtType = .Bool) :
+    __eo_prog_concat_csplit (.Boolean rev) (Proof.pf (hyp t s).toEo) (Proof.pf (lenNonZero u).toEo) =
+      C.toEo := by
+  have hEq : __smtx_typeof_eq t.smtType s.smtType = .Bool := by
+    rw [← typeof_eqFormula, ← toEo_eq]; exact hh
+  obtain ⟨ht0, hts⟩ := typeof_eq_inv' hEq
+  unfold csplit? at hc
+  split at hc
+  · rename_i hu
+    split at hc
+    · rename_i c ch hcs
+      obtain rfl := (Option.some.inj hc).symm
+      have hu0 : termTy u.toEo ≠ .None := by rw [head_ty hu ht0]; exact ht0
+      have huS : u.toEo ≠ .Stuck := ne_of_ty hu0
+      have hcE : (Node.const (.string [ch])).toEo = .String [ch] := by rw [Node.toEo]; rfl
+      have hcT : termTy (Term.String [ch]) = .Seq .Char := by
+        rw [← hcE, head_ty hcs (hts ▸ ht0), hS]
+      have hlen : __eo_is_eq (__eo_len (Term.String [ch])) (Term.Numeral 1) = .Boolean true := by
+        simp [__eo_len, __eo_is_eq, native_str_len, native_teq, native_and, native_not]
+      have hnil := strNil.nil _ hcT
+      have hkn := strNil.nil _ hk
+      have hstr : typedNilOfType .str_concat (.Seq .Char) = .String [] := by
+        rw [← strNil.toEo, Node.toEo]; rfl
+      rw [show (hyp t s).toEo = .Apply (.Apply (.UOp .eq) t.toEo) s.toEo from toEo_eq t s,
+        lenNonZero_toEo, __eo_prog_concat_csplit.eq_2 _ _ _ _ (by simp),
+        head_spec hu ht0, head_spec hcs (hts ▸ ht0), QuantBinderProof.requires_self huS, hcE, hlen,
+        requires_true, toEo_eq, eqFormula, eoApp2]
+      have hK := rest_toEo rev u
+      have hap : ∀ {a b : Term}, a ≠ .Stuck → b ≠ .Stuck → __eo_mk_apply a b = .Apply a b :=
+        fun ha hb => mk_apply ha hb
+      cases rev
+      · simp only [Bool.false_eq_true, ↓reduceIte] at hK hkn ⊢
+        rw [← hK, hnil, hstr, eo_ite_false,
+          hap (a := .UOp .str_concat) (b := .String [ch]) (by simp) (by simp),
+          hap (a := .Apply (.UOp .str_concat) (csplitRest false u).toEo) (b := .String []) (by simp) (by simp),
+          hap (a := .Apply (.UOp .str_concat) (.String [ch])) (by simp) (by simp),
+          hap (a := .Apply (.UOp .eq) u.toEo) (by simp) (by simp), concat2_toEo (hcE ▸ hcT) hk, hcE]
+      · simp only [↓reduceIte] at hK hkn ⊢
+        rw [← hK, hkn, hstr, eo_ite_true,
+          hap (a := .UOp .str_concat) (b := .String [ch]) (by simp) (by simp),
+          hap (a := .Apply (.UOp .str_concat) (.String [ch])) (b := .String []) (by simp) (by simp),
+          hap (a := .Apply (.UOp .str_concat) (csplitRest true u).toEo) (by simp) (by simp),
+          hap (a := .Apply (.UOp .eq) u.toEo) (by simp) (by simp), concat2_toEo hk (hcE ▸ hcT), hcE]
+    · cases hc
+  · cases hc
+
+/-- **A `concat_csplit` step is a CPC step.** -/
+theorem csplit_provesEq [LogosFacts] {rev : Bool} {t s u C n m : Node}
+    (h : (StaticProc.concatCsplit rev t s u C).Ok n m) :
+    ProvesEq ((StaticProc.concatCsplit rev t s u C).cmds n m) n m := by
+  obtain ⟨rfl, rfl, hok⟩ := h
+  simp only [csplitOk, Bool.and_eq_true, decide_eq_true_eq] at hok
+  obtain ⟨⟨⟨⟨⟨⟨⟨hc, hS⟩, hk⟩, hH⟩, hL⟩, hC⟩, hc₁⟩, hc₂⟩ := hok
+  rw [smtTypeF_eq] at hS hk hH hL hC
+  have hb : termTy (.Boolean rev) ≠ .None := by rw [termTy_boolean]; simp
+  refine provesEq_scoped2 (cmdTranslationOk_of_args ⟨hb, trivial⟩) hH hc₁ hL hc₂ ?_ hC
+  show __eo_prog_concat_csplit (.Boolean rev) (Proof.pf (hyp t s).toEo) (Proof.pf (lenNonZero u).toEo) = _
+  exact csplit_prog hc hS hk hH
+
+/-! ## `concat_split` -/
+
+theorem ite_toEo (c a b : Node) : (Node.mkNode .ITE #[c, a, b]).toEo =
+    .Apply (.Apply (.Apply (.UOp .ite) c.toEo) a.toEo) b.toEo := ScopedLemma.toEo_spine3 rfl _ _ _
+
+theorem geq_toEo (a b : Node) :
+    (Node.mkNode .GEQ #[a, b]).toEo = .Apply (.Apply (.UOp .geq) a.toEo) b.toEo := toEo_spine2 rfl _ _
+
+theorem gt_toEo (a b : Node) :
+    (Node.mkNode .GT #[a, b]).toEo = .Apply (.Apply (.UOp .gt) a.toEo) b.toEo := toEo_spine2 rfl _ _
+
+theorem and3_toEo' (a b c : Node) : (Node.mkNode .AND #[a, b, c]).toEo =
+    .Apply (.Apply (.UOp .and) a.toEo)
+      (.Apply (.Apply (.UOp .and) b.toEo) (.Apply (.Apply (.UOp .and) c.toEo) (.Boolean true))) :=
+  AciProof.toEo_chain_const rfl (by simp)
+
+theorem lenNe_toEo (a b : Node) : (lenNe a b).toEo = .Apply (.UOp .not)
+    (.Apply (.Apply (.UOp .eq) (.Apply (.UOp .str_len) a.toEo)) (.Apply (.UOp .str_len) b.toEo)) := by
+  rw [lenNe, ScopedLemma.not_toEo, lenEq, toEo_eq, eqFormula, eoApp2, len_toEo', len_toEo']
+
+/-- The rest's term: the purification of `__str_unify_split`. -/
+theorem splitRest_toEo (rev : Bool) {a b : Node} (ha : a.toEo ≠ .Stuck) (hb : b.toEo ≠ .Stuck) :
+    __eo_mk_apply (.UOp ._at_purify) (__str_unify_split a.toEo b.toEo (.Boolean rev)) =
+      (splitRest rev a b).toEo := by
+  rw [splitRest, purify_toEo', ite_toEo, geq_toEo, substr_toEo, substr_toEo, sub_toEo, sub_toEo,
+    len_toEo', len_toEo']
+  cases rev
+  · rw [__str_unify_split.eq_4 _ _ ha hb, mk_apply (by simp) (by simp)]
+    simp only [Bool.false_eq_true, ↓reduceIte, len_toEo']
+  · rw [__str_unify_split.eq_3 _ _ ha hb, mk_apply (by simp) (by simp)]
+    simp only [↓reduceIte, ScopedLemma.const_int_toEo]
+
+theorem pair_toEo {T : SmtType} {N : Node} (F : NilFacts T N) {x y : Node} (hx : termTy x.toEo = T)
+    (hy : termTy y.toEo = T) : (mkList N [x, y]).toEo =
+      .Apply (.Apply (.UOp .str_concat) x.toEo) (.Apply (.Apply (.UOp .str_concat) y.toEo)
+        (typedNilOfType .str_concat T)) :=
+  mkList_toEo F.toEo (l := [x, y]) (by simp [hx, hy])
+
+/-- **The program of `concat_split` computes `splitConc`.** -/
+theorem split_prog [LogosFacts] {rev : Bool} {t s a b N : Node} (ha : head? rev t = some a)
+    (hb : head? rev s = some b) (hN : nilOf t.smtType = some N) (hNT : N.smtType = t.smtType)
+    (hk : termTy (splitRest rev a b).toEo = t.smtType) (hh : (hyp t s).smtType = .Bool) :
+    __eo_prog_concat_split (.Boolean rev) (Proof.pf (hyp t s).toEo) (Proof.pf (lenNe a b).toEo) =
+      (splitConc rev N a b).toEo := by
+  have hEq : __smtx_typeof_eq t.smtType s.smtType = .Bool := by
+    rw [← typeof_eqFormula, ← toEo_eq]; exact hh
+  obtain ⟨ht0, hts⟩ := typeof_eq_inv' hEq
+  have F := nilFacts hN hNT
+  have haT : termTy a.toEo = t.smtType := head_ty ha ht0
+  have hbT : termTy b.toEo = t.smtType := (head_ty hb (hts ▸ ht0)).trans hts.symm
+  have haS : a.toEo ≠ .Stuck := ne_of_ty (by rw [haT]; exact ht0)
+  have hbS : b.toEo ≠ .Stuck := ne_of_ty (by rw [hbT]; exact ht0)
+  have hKS : (splitRest rev a b).toEo ≠ .Stuck := ne_of_ty (by rw [hk]; exact ht0)
+  have hNS : typedNilOfType .str_concat t.smtType ≠ .Stuck := by
+    rw [← F.toEo]; exact ne_of_ty (by rw [termTy_toEo, hNT]; exact ht0)
+  rw [show (hyp t s).toEo = .Apply (.Apply (.UOp .eq) t.toEo) s.toEo from toEo_eq t s,
+    lenNe_toEo, __eo_prog_concat_split.eq_2 _ _ _ _ _ (by simp),
+    head_spec ha ht0, head_spec hb (hts ▸ ht0), QuantBinderProof.requires_self haS,
+    QuantBinderProof.requires_self hbS, splitRest_toEo rev haS hbS, F.nil _ hk, F.nil _ haT,
+    F.nil _ hbT, F.empty _ hk]
+  rw [splitConc, and3_toEo', ScopedLemma.or2_toEo, toEo_eq, toEo_eq, ScopedLemma.not_toEo, toEo_eq,
+    gt_toEo, len_toEo', ScopedLemma.const_int_toEo, withRest, withRest]
+  simp only [eqFormula, eoApp2, F.toEo]
+  cases rev
+  · simp only [Bool.false_eq_true, ↓reduceIte, eo_ite_false]
+    rw [pair_toEo F hbT hk, pair_toEo F haT hk]
+    simp (disch := simp [haS, hbS, hKS, hNS]) only [mk_apply]
+  · simp only [↓reduceIte, eo_ite_true]
+    rw [pair_toEo F hk hbT, pair_toEo F hk haT]
+    simp (disch := simp [haS, hbS, hKS, hNS]) only [mk_apply]
+
+/-- **A `concat_split` step is a CPC step.** -/
+theorem split_provesEq [LogosFacts] {rev : Bool} {t s a b C n m : Node}
+    (h : (StaticProc.concatSplit rev t s a b C).Ok n m) :
+    ProvesEq ((StaticProc.concatSplit rev t s a b C).cmds n m) n m := by
+  obtain ⟨rfl, rfl, hok⟩ := h
+  unfold splitOk at hok
+  split at hok
+  · rename_i N hN
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hok
+    obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨ha, hb⟩, rfl⟩, hNT⟩, hk⟩, hH⟩, hL⟩, hC⟩, hc₁⟩, hc₂⟩ := hok
+    rw [smtTypeF_eq] at hN hNT hk hH hL hC
+    rw [smtTypeF_eq] at hNT hk
+    have hb' : termTy (.Boolean rev) ≠ .None := by rw [termTy_boolean]; simp
+    refine provesEq_scoped2 (cmdTranslationOk_of_args ⟨hb', trivial⟩) hH hc₁ hL hc₂ ?_ hC
+    show __eo_prog_concat_split (.Boolean rev) (Proof.pf (hyp t s).toEo) (Proof.pf (lenNe a b).toEo) = _
+    exact split_prog ha hb hN hNT hk hH
+  · cases hok
 
 end Telos.ConcatEq

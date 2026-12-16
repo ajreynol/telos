@@ -198,6 +198,12 @@ inductive StaticProc where
   /-- `true` to `(=> (= s t) (=> (= (str.len s₁) (str.len t₁)) (= s₁ t₁)))`:
   `concat_unify` (from the end when `rev`) on nodes (`ConcatEq.unifyOk`). -/
   | concatUnify (rev : Bool) (s t s₁ t₁ : Node)
+  /-- `true` to `(=> (= t s) (=> (not (= (str.len u) 0)) C))`: `concat_csplit`
+  (from the end when `rev`) on nodes (`ConcatEq.csplitOk`). -/
+  | concatCsplit (rev : Bool) (t s u C : Node)
+  /-- `true` to `(=> (= t s) (=> (not (= (str.len a) (str.len b))) C))`:
+  `concat_split` (from the end when `rev`) on nodes (`ConcatEq.splitOk`). -/
+  | concatSplit (rev : Bool) (t s a b C : Node)
   /-- The case split `(or x (not x))` as a rewrite of `true`. -/
   | split (x : Node)
 
@@ -401,6 +407,10 @@ def StaticProc.Ok : StaticProc → Node → Node → Prop
   | .stringLengthNonEmpty s t, n, m =>
     n = Node.mkTrue ∧ m = Node.mkNode .IMPLIES #[StringsLemma.nonEmptyHyp s t, StringsLemma.nonEmpty s] ∧
       StringsLemma.nonEmptyOk s t = true
+  | .concatSplit rev t s a b C, n, m =>
+    n = Node.mkTrue ∧ m = ConcatEq.splitLemma t s a b C ∧ ConcatEq.splitOk rev t s a b C = true
+  | .concatCsplit rev t s u C, n, m =>
+    n = Node.mkTrue ∧ m = ConcatEq.csplitLemma t s u C ∧ ConcatEq.csplitOk rev t s u C = true
   | .concatUnify rev s t s₁ t₁, n, m =>
     n = Node.mkTrue ∧ m = ConcatEq.unifyLemma s t s₁ t₁ ∧ ConcatEq.unifyOk rev s t s₁ t₁ = true
   | .concatEq rev s t C, n, m =>
@@ -495,6 +505,16 @@ def StaticProc.cmds : StaticProc → Node → Node → CCmdList
     StaticProc.scopedCmds (StringsLemma.nonEmptyHyp s t) .string_length_non_empty .nil
   -- (assume both premises, the step, `scope` twice, `true_intro` and `symm`:
   -- `StaticProc.scoped2Cmds` in the verification)
+  | .concatSplit rev t s a b _, _, _ =>
+    .cons (.assume_push (ConcatEq.hyp t s).toEo) <| .cons (.assume_push (ConcatEq.lenNe a b).toEo) <|
+    .cons (.step .concat_split (.cons (.Boolean rev) .nil) (.cons 1 (.cons 0 .nil))) <|
+    .cons (.step_pop .scope .nil (.cons 0 .nil)) <| .cons (.step_pop .scope .nil (.cons 0 .nil)) <|
+    .cons (.step .true_intro .nil (.cons 0 .nil)) (.cons (.step .symm .nil (.cons 0 .nil)) .nil)
+  | .concatCsplit rev t s u _, _, _ =>
+    .cons (.assume_push (ConcatEq.hyp t s).toEo) <| .cons (.assume_push (ConcatEq.lenNonZero u).toEo) <|
+    .cons (.step .concat_csplit (.cons (.Boolean rev) .nil) (.cons 1 (.cons 0 .nil))) <|
+    .cons (.step_pop .scope .nil (.cons 0 .nil)) <| .cons (.step_pop .scope .nil (.cons 0 .nil)) <|
+    .cons (.step .true_intro .nil (.cons 0 .nil)) (.cons (.step .symm .nil (.cons 0 .nil)) .nil)
   | .concatUnify rev s t s₁ t₁, _, _ =>
     .cons (.assume_push (ConcatEq.hyp s t).toEo) <| .cons (.assume_push (ConcatEq.lenEq s₁ t₁).toEo) <|
     .cons (.step .concat_unify (.cons (.Boolean rev) .nil) (.cons 1 (.cons 0 .nil))) <|

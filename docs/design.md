@@ -583,9 +583,9 @@ The uses at run time now, to replace:
    `__eo_prog_arith_poly_norm_rel`: see `relShapeOk` below);
 3. the strings solver's core inferences (`Strings.InferProofCons`) are
    certificates checked on nodes (`EqProof.implies`), most of their steps
-   static steps on nodes (`concat_eq`, `concat_unify`, …). The rules not ported
-   yet (`concat_split`, `concat_csplit`, `concat_cprop`, `concat_lprop`,
-   `arith_sum_ub`, the eager reduction of `str.contains`, and those of
+   static steps on nodes (`concat_eq`, `concat_unify`, `concat_csplit`,
+   `concat_split`, …). The rules not ported yet (`concat_cprop`,
+   `concat_lprop`, the eager reduction of `str.contains`, and those of
    regular expression memberships) still read their conclusion back from
    Logos and are justified by the rule's lemma, a one-step CPC proof that
    Logos checks (`ProofStepBuffer.rule`).

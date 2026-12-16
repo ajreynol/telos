@@ -33,9 +33,11 @@ string terms, equalities that make `t` and `s` agree on a prefix (or a suffix,
 
 The facts are known with their certificates (`ProofStepBuffer`). A rule
 applied to known facts is a static step on the nodes that states its lemma
-(`concat_eq`, `concat_unify`, `string_length_non_empty`, `re_unfold_pos`:
-`StaticProc.concatEq`, …), used by modus ponens, or a Boolean step on the nodes
-(`ProofStepBuffer.andElim`, …). The other CPC rules still take their conclusion
+(`concat_eq`, `concat_unify`, `concat_csplit`, `concat_split`,
+`string_length_non_empty`, `re_unfold_pos`: `StaticProc.concatEq`, …), used by
+modus ponens, or a Boolean step on the nodes (`ProofStepBuffer.andElim`, …); a
+constant below a sum of lengths is refuted by the certified arithmetic
+entailment (`lengthSumConflict`). The other CPC rules still take their conclusion
 from Logos, and are justified by the lemma of the rule from its premises, which
 Logos checks (`ProofStepBuffer.rule`).
 The choices (which premise is the main equality, its orientation, the
@@ -416,6 +418,36 @@ def concatUnify (rev : Bool) (e l : Nat) : M (Node × Nat) := do
       return ← lemmaFact L pL [e, l]
   throw "concat_unify that the nodes do not decide"
 
+/-- `concat_csplit` (from the end when `rev`) on the known equality `e` and the
+known `(not (= (str.len u) 0))` `l`: a static step on the nodes
+(`StaticProc.concatCsplit`). -/
+def concatCsplit (rev : Bool) (e l : Nat) : M (Node × Nat) := do
+  let A := (← get).A
+  if let (some (.app (.kind .EQUAL) #[t, s]),
+      some (.app (.kind .NOT) #[.app (.kind .EQUAL) #[.app (.kind .STRING_LENGTH) #[u], _]])) :=
+      (A[e]?, A[l]?) then
+    if let some C := ConcatEq.csplit? rev t s u then
+      if hok : ConcatEq.csplitOk rev t s u C = true then
+        let L := ConcatEq.csplitLemma t s u C
+        let pL := EqProof.symm (.ofStatic (.concatCsplit rev t s u C) Node.mkTrue L ⟨rfl, rfl, hok⟩)
+        return ← lemmaFact L pL [e, l]
+  throw "concat_csplit that the nodes do not decide"
+
+/-- `concat_split` (from the end when `rev`) on the known equality `e` and the
+known `(not (= (str.len a) (str.len b)))` `l`: a static step on the nodes
+(`StaticProc.concatSplit`). -/
+def concatSplit (rev : Bool) (e l : Nat) : M (Node × Nat) := do
+  let A := (← get).A
+  if let (some (.app (.kind .EQUAL) #[t, s]),
+      some (.app (.kind .NOT) #[.app (.kind .EQUAL)
+        #[.app (.kind .STRING_LENGTH) #[a], .app (.kind .STRING_LENGTH) #[b]]])) := (A[e]?, A[l]?) then
+    if let some C := ConcatEq.split? rev t a b then
+      if hok : ConcatEq.splitOk rev t s a b C = true then
+        let L := ConcatEq.splitLemma t s a b C
+        let pL := EqProof.symm (.ofStatic (.concatSplit rev t s a b C) Node.mkTrue L ⟨rfl, rfl, hok⟩)
+        return ← lemmaFact L pL [e, l]
+  throw "concat_split that the nodes do not decide"
+
 /-- The membership `i`, `(str.in_re s r)`, unfolded (`re_unfold_pos`): a static
 step on the nodes (`StaticProc.reUnfoldPos`). -/
 def reUnfoldPos (i : Nat) : M (Node × Nat) := do
@@ -527,28 +559,20 @@ private partial def lengthSumLower : Node → Option Int
   | .app (.kind .ADD) cs => cs.foldlM (fun acc t => (acc + ·) <$> lengthSumLower t) 0
   | _ => none
 
-private partial def addLengthBounds (t : Node) : M (Node × Nat) := do
-  match t with
-  | .app (.kind .ADD) cs =>
-    let bounds ← cs.toList.mapM fun t => (·.2) <$> addLengthBounds t
-    rule .arith_sum_ub [] bounds
-  | .const (.integer _) => refl t
-  | _ =>
-    let some p := ArithEntail.proveGeq (Node.mkNode .LEQ #[zero, t]) | throw "a length without a bound"
-    litFact (EqProof.ofRw p)
-
-/-- Refute a constant below the sum of the constant summands and the
-nonnegative string lengths. Sum the individual bounds so the CPC checker
-can establish each length bound without comparing all the length terms. -/
+/-- Refute a constant `c` (`v`), equal to `r` by `eq`, below the sum `r` of
+constants and string lengths: `(>= r lower)`, for the sum `lower` of its
+constants, by the certified arithmetic entailment (`ArithEntail.proveGeq`),
+then `r` replaced by `c`, which rewrites to `false`. -/
 private def lengthSumConflict (r c : Node) (v : Int) (eq : EqProof) : M Nat := do
   let some lower := lengthSumLower r | throw "not a length sum"
   if lower ≤ v then throw "the constant satisfies the length bound"
-  let (F, i) ← addLengthBounds r
-  let some q := substOne r c eq F | throw "a length bound on another sum"
-  let A := (← get).A
-  let some (_, F') := EqProof.check A q | throw "a substitution that does not check"
-  if (← rewriteC F') != Node.mkFalse then throw "a length bound that does not refute the constant"
-  let p := EqProof.trans (.symm (atomProof F i)) (.trans q (.rw F'))
+  let P := Node.mkNode .GEQ #[r, .const (.integer lower)]
+  let some rP := ArithEntail.proveGeq P | throw "a length sum without a bound"
+  if rP.1 != Node.mkTrue then throw "a length bound that does not hold"
+  let some q := substOne r c eq P | throw "a length bound on another sum"
+  let some (_, P') := EqProof.check (← get).A q | throw "a substitution that does not check"
+  if (← rewriteC P') != Node.mkFalse then throw "a length bound that does not refute the constant"
+  let p := EqProof.trans (.symm (EqProof.ofRw rP)) (.trans q (.rw P'))
   return (← litFact (.symm p)).2
 
 /-- The known fact `conc` from the known fact `C` (index `j`): by
@@ -1034,12 +1058,12 @@ def coreSteps (k : Kind) (n : Nat) (m : Nat) (flip rev : Bool) (conc : Node) : M
     let e ← if k == .csplit then pure (← splice e 1 rev).2 else pure e
     let _ := hs
     let li ← lengthFact R (Node.notNode (Node.eqNode (len ht) zero))
-    let r := if k == .csplit then CRule.concat_csplit else .concat_cprop
-    let (C, c) ← rule r [.node (Node.mkBool rev)] [e, li]
+    let (C, c) ← if k == .csplit then concatCsplit rev e li
+      else rule .concat_cprop [.node (Node.mkBool rev)] [e, li]
     conclude C c conc R
   | .split =>
     let li ← lengthFact R (Node.notNode (Node.eqNode (len ht) (len hs)))
-    let (C, c) ← rule .concat_split [.node (Node.mkBool rev)] [e, li]
+    let (C, c) ← concatSplit rev e li
     conclude C c conc R
   | .lprop =>
     let li ← lengthFact R (Node.mkNode .GT #[len ht, len hs])
