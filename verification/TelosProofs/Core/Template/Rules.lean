@@ -507,6 +507,47 @@ theorem prog_eq_arithModOverMod1 (xs : List Term) (hl : xs.length = 2)
     unfold __eo_prog_arith_mod_over_mod_1
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg, TRule.tyArgs, insertAt, strTy, __seq_empty]
 
+theorem prog_eq_arithIntEqConflict (xs : List Term) (hl : xs.length = 2)
+    (hs : ∀ x ∈ xs, x ≠ .Stuck) (ht : TysOkT TRule.arithIntEqConflict.argTys xs)
+    (hw : WfOkT TRule.arithIntEqConflict.wfArgs xs) (hT : ∀ x ∈ xs, eoHasSmtTranslation x) :
+    cmdTranslationOk (.step .arith_int_eq_conflict (argListT (insertAt TRule.arithIntEqConflict.tyArgs xs)) (idxList 1)) ∧
+      __eo_cmd_step_proven (provenState (TRule.arithIntEqConflict.premTerms xs)) .arith_int_eq_conflict
+        (argListT (insertAt TRule.arithIntEqConflict.tyArgs xs))
+        (idxList 1) =
+        eoApp2 UserOp.eq (TRule.arithIntEqConflict.lhsPat.term xs) (TRule.arithIntEqConflict.rhsPat.term xs) := by
+  match xs, hl with
+  | [x0, x1], _ =>
+    have hx0 := hs x0 (by simp)
+    have tx0 := hT x0 (by simp)
+    have hx1 := hs x1 (by simp)
+    have tx1 := hT x1 (by simp)
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, trivial⟩, ?_⟩
+    show __eo_prog_arith_int_eq_conflict x0 x1 (Proof.pf _) = _
+    simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg, TRule.tyArgs, insertAt, strTy, __seq_empty, __eo_prog_arith_int_eq_conflict]
+
+theorem prog_eq_arithIntGeqTighten (xs : List Term) (hl : xs.length = 3)
+    (hs : ∀ x ∈ xs, x ≠ .Stuck) (ht : TysOkT TRule.arithIntGeqTighten.argTys xs)
+    (hw : WfOkT TRule.arithIntGeqTighten.wfArgs xs) (hT : ∀ x ∈ xs, eoHasSmtTranslation x) :
+    cmdTranslationOk (.step .arith_int_geq_tighten (argListT (insertAt TRule.arithIntGeqTighten.tyArgs xs)) (idxList 2)) ∧
+      __eo_cmd_step_proven (provenState (TRule.arithIntGeqTighten.premTerms xs)) .arith_int_geq_tighten
+        (argListT (insertAt TRule.arithIntGeqTighten.tyArgs xs))
+        (idxList 2) =
+        eoApp2 UserOp.eq (TRule.arithIntGeqTighten.lhsPat.term xs) (TRule.arithIntGeqTighten.rhsPat.term xs) := by
+  match xs, hl with
+  | [x0, x1, x2], _ =>
+    have hx0 := hs x0 (by simp)
+    have tx0 := hT x0 (by simp)
+    have hx1 := hs x1 (by simp)
+    have tx1 := hT x1 (by simp)
+    have hx2 := hs x2 (by simp)
+    have tx2 := hT x2 (by simp)
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
+    show __eo_prog_arith_int_geq_tighten x0 x1 x2 (Proof.pf _) (Proof.pf _) = _
+    have hi : __smtx_typeof (__eo_to_smt (.Apply (.UOp .to_int) x1)) = .Int := by
+      have hc : __smtx_typeof (__eo_to_smt x1) = .Real := ht.2.1
+      simp [__eo_to_smt, __smtx_typeof, hc, SmtEval.native_ite, native_Teq]
+    simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg, TRule.tyArgs, insertAt, strTy, __seq_empty, __eo_prog_arith_int_geq_tighten]
+
 theorem prog_eq_arithDivisibleElim (xs : List Term) (hl : xs.length = 2)
     (hs : ∀ x ∈ xs, x ≠ .Stuck) (ht : TysOkT TRule.arithDivisibleElim.argTys xs)
     (hw : WfOkT TRule.arithDivisibleElim.wfArgs xs) (hT : ∀ x ∈ xs, eoHasSmtTranslation x) :
@@ -4575,6 +4616,8 @@ theorem prog_eq (r : TRule) (xs : List Term) (hl : xs.length = r.arity)
   | .arithDivIntToReal => prog_eq_arithDivIntToReal xs hl hs ht hw hT
   | .arithDivTotalIntToReal => prog_eq_arithDivTotalIntToReal xs hl hs ht hw hT
   | .arithModOverMod1 => prog_eq_arithModOverMod1 xs hl hs ht hw hT
+  | .arithIntEqConflict => prog_eq_arithIntEqConflict xs hl hs ht hw hT
+  | .arithIntGeqTighten => prog_eq_arithIntGeqTighten xs hl hs ht hw hT
   | .arithDivisibleElim => prog_eq_arithDivisibleElim xs hl hs ht hw hT
   | .arithAbsEq => prog_eq_arithAbsEq xs hl hs ht hw hT
   | .arithAbsIntGt => prog_eq_arithAbsIntGt xs hl hs ht hw hT

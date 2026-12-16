@@ -544,6 +544,7 @@ theorem StaticProc.provesEq : ∀ (p : StaticProc) (n m : Node), p.Ok n m → Pr
   | .strMultiset, _, _, h => StrMultiset.provesEq h
   | .seqMultiset, _, _, h => SeqMultiset.provesEq h
   | .evalConst, _, _, h => EvalConstProof.evalConst_provesEq h
+  | .evalConstRev, _, _, h => EvalConstProof.evalConstRev_provesEq h
   | .purify, _, _, h => purify_provesEq h
   | .iteLemma _ _ _, _, _, h => iteLemma_provesEq h
   | .purifyLemma _, _, _, h => purifyLemma_provesEq h

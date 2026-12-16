@@ -1,0 +1,100 @@
+import Telos.Preprocess.Passes.NonClausalSimp
+import Telos.Rewriter.Rewrite
+import Telos.Core.Proof.Emit
+
+/-! Check the kind of certificate built during rewriting, then independently
+replay the exported CPC steps. -/
+
+namespace TelosTests.NodeRewrites
+
+open Telos Node
+
+private def replay {n : Node} (r : Rw n) (expected : Node) : Bool := Id.run do
+  let .ok steps := Proof.emitProof r | return false
+  return r.1 == expected && decide (ProvesEq ((Proof.toCmds steps).foldr .cons .nil) n r.1)
+
+private def int (i : Int) : Node := .const (.integer i)
+private def x : Node := .var "x" .integer
+private def y : Node := mkNode .ADD #[x, int 1]
+private def arr : Node := .var "a" (.array .integer .integer)
+private def store (a i v : Node) := mkNode .STORE #[a, i, v]
+private def select (a i : Node) := mkNode .SELECT #[a, i]
+
+-- The index disequality has its own proof by arithmetic normalization.
+#guard Id.run do
+  let n := select (store arr x (int 2)) y
+  let r := ArraysRewriter.selectOverStore (fun e => rewriteCert e) n
+  let .prem .arrayReadOverWrite2 .. := r.2 | return false
+  return replay r (select arr y)
+
+#guard Id.run do
+  let (i, j) := if x.lt y then (x, y) else (y, x)
+  let n := store (store arr j (int 2)) i (int 3)
+  let r := ArraysRewriter.rewriteStore (fun e => rewriteCert e) false n
+  let .prem .arrayStoreSwap .. := r.cert | return false
+  return replay (n := n) ⟨r.node, r.cert⟩ (store (store arr i (int 3)) j (int 2))
+
+private def solved (l a b : Node) : Bool := Id.run do
+  let some r := Preprocess.solvedEq l a b | return false
+  let .static (.template ..) .. := r.2 | return false
+  return replay r (eqNode a b)
+
+private def p : Node := .var "p" .boolean
+private def q : Node := .var "q" .boolean
+
+#guard solved (eqNode y x) x y
+#guard solved p p mkTrue
+#guard solved (notNode p) p mkFalse
+#guard solved (notNode (eqNode p q)) p (notNode q)
+#guard solved (notNode (eqNode p q)) q (notNode p)
+
+private def evals (n v : Node) : Bool := Id.run do
+  let some r := byEvaluate n | return false
+  let .static .evalConst .. := r.2 | return false
+  return replay r v
+
+private def half : Node := .const (.rational (mkRat (-3) 2))
+#guard evals (mkNode .TO_INTEGER #[half]) (int (-2))
+#guard evals (mkNode .IS_INTEGER #[half]) mkFalse
+#guard evals (mkNode .IS_INTEGER #[.const (.rational 2)]) mkTrue
+#guard evals (mkNode .NEG #[half]) (.const (.rational (mkRat 3 2)))
+#guard evals (mkNode .NEG #[int 5]) (int (-5))
+#guard evals (mkNode .INTS_DIVISION_TOTAL #[int (-7), int 3]) (int (-3))
+#guard evals (mkNode .INTS_MODULUS_TOTAL #[int (-7), int 3]) (int 2)
+#guard evals (mkNode .INTS_DIVISION_TOTAL #[int 7, int 0]) (int 0)
+#guard evals (mkNode .INTS_MODULUS_TOTAL #[int 7, int 0]) (int 7)
+
+-- Negative fractional bounds round up, and a fractional equality is impossible.
+private def realX : Node := mkNode .TO_REAL #[x]
+#guard Id.run do
+  let n := mkNode .GEQ #[realX, half]
+  let some r := byRule "arith-int-geq-tighten" n | return false
+  let .prem .arithIntGeqTighten .. := r.2 | return false
+  return replay r (mkNode .GEQ #[x, int (-1)])
+
+#guard Id.run do
+  let some r := byRule "arith-int-eq-conflict" (eqNode realX half) | return false
+  let .prem .arithIntEqConflict .. := r.2 | return false
+  return replay r mkFalse
+
+#guard (byRule "arith-int-eq-conflict" (eqNode realX (.const (.rational 1)))).isNone
+
+#guard Id.run do
+  let n := mkNode .DIVISION #[realX, mkNode .TO_REAL #[int 2]]
+  let some r := Arith.rewriteDivToReal n | return false
+  let .static (.template .arithDivIntToReal _ true) .. := r.2 | return false
+  return replay r (mkNode .DIVISION #[x, int 2])
+
+private def bits : Node := .const (.bitVector 4 15)
+private def symBits : Node := mkIndexedNode .INT_TO_BITVECTOR #[4] #[int (-1)]
+
+#guard evals (eqNode bits (.const (.bitVector 4 0))) mkFalse
+#guard (toSymbolic (.const (.bitVector 4 0)) symBits).isNone
+#guard Id.run do
+  let some r := toSymbolic bits symBits | return false
+  let .static .evalConstRev .. := r.2 | return false
+  let t := foldIntToBv symBits
+  let .static .evalConst .. := t.2 | return false
+  return replay r symBits && replay t bits
+
+end TelosTests.NodeRewrites

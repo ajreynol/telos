@@ -140,16 +140,16 @@ rules read right to left, as cvc5's `removeToReal` does, so that it is
 `(* 1/2 (to_real x))`. A division with one real and one integer side is not
 well typed in Logos. -/
 def rewriteDivToReal (n : Node) : Option (Rw n) :=
-  let rule := if n.getKind == .DIVISION then CRule.arith_div_int_to_real else .arith_div_total_int_to_real
+  let rule := if n.getKind == .DIVISION then TRule.arithDivIntToReal else .arithDivTotalIntToReal
   let isZero (y : Node) : Bool := y == .const (.integer 0)
   match n.getChildren with
   | #[.app (.kind .TO_REAL) #[x], .app (.kind .TO_REAL) #[y]] =>
     if y.isConst && !isZero y then
-      applyCmds (.cons (stepCmd rule [x, y]) (.cons (.step .symm .nil (.cons 0 .nil)) .nil)) n
+      byTemplateRev rule [x, y] n
     else none
   | #[x, y] =>
     if isInt x && isInt y && (!y.isConst || (isZero y && n.getKind == .DIVISION)) then
-      (applyCmds (.cons (stepCmd rule [x, y]) .nil) n).bind fun r =>
+      (byTemplate rule [x, y] n).bind fun r =>
         if x.isConst then r.next? fun t => Rw.congrArg t 0 byEvaluate else some r
     else none
   | _ => none
@@ -177,24 +177,11 @@ def polyNormRel (n : Node) (cx cy : Rat) (x y : Node) (target : Node) : Option (
 
 def toReal (t : Node) : Node := if isInt t then mkNode .TO_REAL #[t] else t
 
-/-- `(>= (to_real s) c) = (>= s ⌈c⌉)` for an integer `s` and a non-integral `c`,
-by `arith-int-geq-tighten`. -/
-def tighten (s : Node) (c : Rat) (t : Node) : Option (Rw t) :=
-  let toIntC := mkNode .TO_INTEGER #[constNode true c]
-  -- Premises: `(= (= (to_real (to_int c)) c) false)` and `(= ⌈c⌉ (+ (to_int c) 1))`.
-  let p₁ := stepCmd .evaluate [eqNode (mkNode .TO_REAL #[toIntC]) (constNode true c)]
-  let p₂ := stepCmd .evaluate [mkNode .ADD #[toIntC, constNode false 1]]
-  let p₂' := CCmd.step .symm .nil (.cons 0 .nil)
-  let rule := CCmd.step .arith_int_geq_tighten
-    (toArgList ([s, constNode true c, constNode false c.ceil].map Node.toEo)) (.cons 2 (.cons 0 .nil))
-  applyCmds ([p₁, p₂, p₂', rule].foldr .cons .nil) t
-
 /-- `(>= c s) = (<= s c) = (not (>= s (+ c 1))) = (not (>= s c+1))`, for an
 integer `s` and an integer `c`. -/
 def negTail (s : Node) (c : Rat) (t : Node) : Option (Rw t) := do
   let cN := constNode false c
-  let r ← (byTemplateRev .arithElimLeq [s, cN] t).orElse fun _ =>
-    applyCmds (.cons (stepCmd .arith_elim_leq [s, cN]) (.cons (.step .symm .nil (.cons 0 .nil)) .nil)) t
+  let r ← byTemplateRev .arithElimLeq [s, cN] t
   let r ← r.next? (byRule "arith-leq-norm")
   r.next? fun t => Rw.congrArg t 0 fun g => Rw.congrArg g 1 byEvaluate
 
@@ -237,7 +224,7 @@ def normalizeGeq (n : Node) (a b : Node) (o : NodeOrder := {}) : Option (Rw n) :
         let sR := mkNode .TO_REAL #[s]
         let target := mkNode .GEQ #[sR, constNode true c]
         let r ← polyNormRel n μ.num μ.den (toReal x) (mkNode .SUB #[sR, constNode true c]) target
-        r.next? (tighten s c)
+        r.next? (byRule "arith-int-geq-tighten")
     else
       let μ := -μ
       if c.isInt then
@@ -254,7 +241,7 @@ def normalizeGeq (n : Node) (a b : Node) (o : NodeOrder := {}) : Option (Rw n) :
         let nsR := mkNode .TO_REAL #[ns]
         let nc := constNode true (-c)
         let r ← polyNormRel n μ.num μ.den (toReal x) (mkNode .SUB #[nsR, nc]) (mkNode .GEQ #[nsR, nc])
-        let r ← r.next? (tighten ns (-c))
+        let r ← r.next? (byRule "arith-int-geq-tighten")
         let k := constNode false (-c).ceil
         let fc := constNode false c.floor
         r.next? fun t => do
@@ -313,9 +300,7 @@ where
         let sR := mkNode .TO_REAL #[s]
         let cN := constNode true c
         let r ← polyNormRel n μ.num μ.den (toReal x) (mkNode .SUB #[sR, cN]) (mkNode .EQUAL #[sR, cN])
-        let toIntC := mkNode .TO_INTEGER #[cN]
-        r.next? (byRuleWithPremises .arith_int_eq_conflict [s, cN]
-          [stepCmd .evaluate [eqNode (mkNode .TO_REAL #[toIntC]) cN]])
+        r.next? (byRule "arith-int-eq-conflict")
       else
         -- Orient by the sign of the coefficient of least absolute value.
         let m := (scaled.removeConstant.sorted o).foldl (fun best (mono, d) =>

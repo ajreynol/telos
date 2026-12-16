@@ -1,6 +1,5 @@
 import Telos.Rewriter.Theory.Common
 import Telos.Rewriter.Rewriter
-import Telos.Core.Proof.Emit
 
 /-!
 # The arrays rewriter
@@ -29,7 +28,7 @@ Deviations from cvc5:
   (`mkEqNode`), so that, for example, `x` and `(+ x 1)` are distinct indices.
   telos does the same with the rewriter it is given (`eqRw`), and proves the
   premise `(= (= i j) false)` of `array-read-over-write2` and `array-store-swap`
-  by the CPC proof of that rewrite (`Proof.emitProof`). An index equality that
+  directly from the certificate of that rewrite. An index equality that
   rewrites to `true` without the indices being equal is left as it is.
 * Constant arrays (`store_all`, `((as const (Array Int Int)) 0)`) have no CPC
   counterpart in Logos, so `select` over them and the normalization of constant
@@ -45,33 +44,23 @@ namespace ArraysRewriter
 open Node
 
 /-- What is known about two indices. -/
-inductive IndexRel where
+inductive IndexRel (i j : Node) where
   | equal
   /-- Distinct constants: the premise `(= (= i j) false)` is proven by
   `evaluate`. -/
   | distinctConsts
-  /-- Distinct, by these commands proving `(= (= i j) false)`. -/
-  | distinctBy (cmds : List Eo.CCmd)
+  /-- Distinct, by a certificate of `(= (= i j) false)`. -/
+  | distinctBy (p : Certified (eqNode i j) mkFalse)
   | unknown
 
 /-- cvc5's test of two indices, with `mkEqNode`: their equality rewritten by
 `eqRw`. -/
-def indexRel (eqRw : (m : Node) → Rw m) (i j : Node) : IndexRel :=
+def indexRel (eqRw : (m : Node) → Rw m) (i j : Node) : IndexRel i j :=
   if i == j then .equal
   else if i.isConst && j.isConst then .distinctConsts
   else
     let r := eqRw (eqNode i j)
-    if r.1 == .const (.boolean false) then
-      match Proof.cmdsOf r with
-      | some cmds => .distinctBy cmds
-      | none => .unknown
-    else .unknown
-
-/-- Apply `rule` with `args` to `n`, its premise `(= (= i j) false)` proven by
-`premise`. -/
-def byRuleAfter (rule : Eo.CRule) (args : List Node) (premise : List Eo.CCmd) (n : Node) :
-    Option (Rw n) :=
-  applyCmds ((premise ++ [Eo.CCmd.step rule (toArgList (args.map Node.toEo)) (.cons 0 .nil)]).foldr .cons .nil) n
+    if h : r.1 = mkFalse then .distinctBy (h ▸ r.2) else .unknown
 
 /-- `select` over `store`s: the stored value, or the `select` from the array
 below the `store`s to distinct indices. `changed` tells whether a step was
@@ -85,7 +74,7 @@ partial def selectOverStore (eqRw : (m : Node) → Rw m) (n : Node) : Rw n :=
     let step : Option (Rw n) := match indexRel eqRw i j with
       | .equal => none
       | .distinctConsts => byRule "array-read-over-write2" n
-      | .distinctBy cmds => byRuleAfter .array_read_over_write2 [t, i, j, e] cmds n
+      | .distinctBy p => byTemplatePrem .arrayReadOverWrite2 [t, i, j, e] p n
       | .unknown => none
     if i == j then (byRule "array-read-over-write" n).getD (Rw.id n)
     else match step with
@@ -132,8 +121,8 @@ def rewriteStore (eqRw : (m : Node) → Rw m) (pre : Bool) (n : Node) : RewriteR
         -- store(store(a, j, w), i, v) = store(store(a, i, v), j, w) when i
         -- comes before j
         | .distinctConsts => if !pre && i.lt j then swap (byRule "array-store-swap" n) else .done n
-        | .distinctBy cmds =>
-          if !pre && i.lt j then swap (byRuleAfter .array_store_swap [t, j, i, w, v] cmds n)
+        | .distinctBy p =>
+          if !pre && i.lt j then swap (byTemplatePrem .arrayStoreSwap [t, j, i, w, v] p n)
           else .done n
         | .unknown => .done n
       | _, _ => .done n

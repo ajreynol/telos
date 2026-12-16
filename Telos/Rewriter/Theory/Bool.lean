@@ -63,18 +63,12 @@ where
 `(= (not y) x)`. Reflexivity or double negation proves it on nodes. -/
 private def iteNegBranch (n c x y : Node) : Option (Rw n) := do
   let a := notNode y
-  let m := eqNode c x
   let p : Certified a x ←
     if h : a = x then some (h ▸ Certified.refl a)
     else if h : TRule.boolDoubleNotElim.Ok [x] a x then
       some (.static (.template .boolDoubleNotElim [x] false) h (.refl x))
     else none
-  if h : TRule.iteNegBranch.PremOk [c, x, y] [(a, x)] n m then
-    some ⟨m, .prem .iteNegBranch [c, x, y] [(a, x, x)] h
-      (fun i hi => by cases i with | zero => exact p | succ i => simp at hi)
-      (fun i hi => by cases i with | zero => exact .refl x | succ i => simp at hi)
-      (.refl m)⟩
-  else none
+  byTemplatePrem .iteNegBranch [c, x, y] p n
 
 /-- cvc5's `flattenNode`, as a status and result node. The result is certified
 separately. -/

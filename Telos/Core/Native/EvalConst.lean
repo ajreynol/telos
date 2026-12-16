@@ -15,8 +15,9 @@ proves that `__run_evaluate` returns the translation of `value n`. Other terms
 are evaluated by running the checker (`byEvaluate`).
 
 The operators: `not` of a Boolean; `=` of two constants of the same kind
-(Booleans, integers, rationals or strings); `>=`, `>`, `<` and `<=` of two
-integers or two rationals; `to_real` and `abs` of an integer or a rational;
+(Booleans, integers, rationals, bit-vectors or strings); `>=`, `>`, `<` and `<=` of two
+integers or two rationals; negation, casts, integrality and absolute value;
+total integer division and modulus;
 `=>` of Booleans; `+` of integers or of rationals; `str.++`,
 `str.len`, `str.to_code`, `str.substr`, `str.replace`, `str.indexof` and
 `str.contains` of strings (and integers), and conversions between integers
@@ -47,7 +48,7 @@ def strs : List Node → Option (List (List Nat))
 /-- Whether two constants are of the same kind that `=` is evaluated on. -/
 def sameKind : Const → Const → Bool
   | .boolean _, .boolean _ | .integer _, .integer _ | .rational _, .rational _
-  | .string _, .string _ => true
+  | .string _, .string _ | .bitVector .., .bitVector .. => true
   | _, _ => false
 
 /-- A Boolean constant. -/
@@ -67,6 +68,12 @@ def valueOf : Kind → List Node → Option Node
   | .LEQ, [.const (.rational a), .const (.rational b)] => some (bool (decide (a ≤ b)))
   | .TO_REAL, [.const (.integer i)] => some (.const (.rational (i : Rat)))
   | .TO_REAL, [.const (.rational q)] => some (.const (.rational q))
+  | .TO_INTEGER, [.const (.rational q)] => some (.const (.integer q.floor))
+  | .IS_INTEGER, [.const (.rational q)] => some (bool (decide ((q.floor : Rat) = q)))
+  | .NEG, [.const (.integer i)] => some (.const (.integer (-i)))
+  | .NEG, [.const (.rational q)] => some (.const (.rational (-q)))
+  | .INTS_DIVISION_TOTAL, [.const (.integer a), .const (.integer b)] => some (.const (.integer (a / b)))
+  | .INTS_MODULUS_TOTAL, [.const (.integer a), .const (.integer b)] => some (.const (.integer (a % b)))
   | .ABS, [.const (.integer i)] => some (.const (.integer (if i < 0 then -i else i)))
   | .ABS, [.const (.rational q)] => some (.const (.rational (if q < 0 then -q else q)))
   | .STRING_LENGTH, [.const (.string s)] => some (.const (.integer s.length))

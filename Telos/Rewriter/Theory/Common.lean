@@ -28,6 +28,17 @@ def byTemplateRev (r : TRule) (args : List Node) (n : Node) : Option (Rw n) := d
     some ⟨m, .static (.template r args true) (show r.Ok args m n from of_decide_eq_true h) (.refl m)⟩
   else none
 
+/-- Apply a template with one already certified equality premise. -/
+def byTemplatePrem (r : TRule) (args : List Node) {a b : Node} (p : Certified a b) (n : Node) :
+    Option (Rw n) := do
+  let m ← r.rhs args
+  if h : r.PremOk args [(a, b)] n m then
+    some ⟨m, .prem r args [(a, b, b)] h
+      (fun i hi => by cases i with | zero => exact p | succ i => simp at hi)
+      (fun i hi => by cases i with | zero => exact .refl b | succ i => simp at hi)
+      (.refl m)⟩
+  else none
+
 /-- Rewrite `n` to `m` by Logos's checker, running the rule `r` on `(= n m)`. -/
 def byChecker (r : CRule) (n m : Node) : Option (Rw n) :=
   let F := Node.eqFormulaShared n m

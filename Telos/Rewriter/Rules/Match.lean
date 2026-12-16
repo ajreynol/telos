@@ -276,11 +276,34 @@ partial def Pat.foldBvSize (σ : Subst) (p : Pat) : Pat :=
   | .bvLit v w => .bvLit (v.foldBvSize σ) (w.foldBvSize σ)
   | .var _ | .listVar _ | .const _ => p
 
+namespace RuleSpec
+
+/-- The value of `t`, statically: its children's values, below the operator
+(`Rw.congrArg`), then `StaticProc.evalConst` for the operator over them. -/
+partial def evalStatic (t : Node) : Option (Rw t) :=
+  if t.isConst then some (Rw.id t) else do
+  let cs ← match t with
+    | .app (.kind _) cs | .app (.indexed .INT_TO_BITVECTOR _) cs => some cs
+    | _ => none
+  let r ← (List.range cs.size).foldlM (init := Rw.id t) fun r i =>
+    r.next? fun m => match m.getChildren[i]? with
+      | some c => if c.isConst then some (Rw.id m) else Rw.congrArg m i evalStatic
+      | none => none
+  let v ← EvalConst.value r.1
+  if h : Profile.time "static: side conditions" (fun _ => "evaluate")
+      (fun _ => decide (EvalConst.Ok r.1 v)) = true then
+    some (r.trans ⟨v, .static .evalConst (show EvalConst.Ok r.1 v from of_decide_eq_true h) (.refl v)⟩)
+  else none
+
+end RuleSpec
+
 /-- The value of the side `p` of a premise under `σ`, computed with the same
 evaluator as the CPC step that proves the premise. -/
 def Pat.eval (σ : Subst) (p : Pat) : Option Node :=
   Profile.time "strategy: premise evaluation" (fun _ => "") fun _ => do
-    match (NativeEval.run (← (p.foldBvSize σ).instantiate σ (sym := true)).toEo).1 with
+    let n ← (p.foldBvSize σ).instantiate σ (sym := true)
+    if let some r := RuleSpec.evalStatic n then return r.1
+    match (NativeEval.run n.toEo).1 with
     | .Stuck => none
     | v => Node.ofEo [] v
 
@@ -411,9 +434,7 @@ partial def toSymbolic (n target : Node) : Option (Rw n) :=
   if n == target then some (Rw.id n) else
   match target with
   | .app (.indexed .INT_TO_BITVECTOR _) #[_] =>
-    if n.isConst then
-      applyCmds (.cons (.step .evaluate (.cons target.toEo .nil) .nil)
-        (.cons (.step .symm .nil (.cons 0 .nil)) .nil)) n
+    if h : EvalConst.Ok target n then some ⟨target, .static .evalConstRev h (.refl _)⟩
     else none
   | .app op' ds =>
     let cs := n.getChildren
@@ -422,6 +443,14 @@ partial def toSymbolic (n target : Node) : Option (Rw n) :=
         r.next? fun m => Rw.congrArg m i fun c => toSymbolic c ds[i]!
     else none
   | _ => none
+
+/-- Apply a premise-free template to explicit arguments. -/
+def byTemplate (tr : TRule) (args : List Node) (n : Node) : Option (Rw n) := do
+  let m ← tr.rhs args
+  if h : Profile.time "static: side conditions" (fun _ => ruleName tr.rule)
+      (fun _ => decide (tr.Ok args n m)) = true then
+    some ⟨m, .static (.template tr args false) (show tr.Ok args n m from of_decide_eq_true h) (.refl m)⟩
+  else none
 
 /-- Whether a node has an `int_to_bv` application. -/
 def hasIntToBv (n : Node) : Bool := n.intToBv
@@ -433,7 +462,8 @@ a rule's right-hand side this way; cvc5's rules produce the constant. -/
 partial def foldIntToBv (n : Node) : Rw n :=
   let cs := n.getChildren
   let evaluated := if n.vars.isEmpty then
-      (applyCmds (.cons (.step .evaluate (.cons n.toEo .nil) .nil) .nil) n).filter (·.1.isConst)
+      (RuleSpec.evalStatic n).orElse fun _ =>
+        (applyCmds (.cons (.step .evaluate (.cons n.toEo .nil) .nil) .nil) n).filter (·.1.isConst)
     else none
   if let some r := evaluated then r
   else
@@ -545,28 +575,7 @@ def staticStep (r : RuleSpec) (n : Node) (σ : Subst) : Option (Rw n) := do
   let args ← r.args.mapM fun i => match (σ[i]? : Option (Option Binding)) with
     | some (some (Binding.node c)) => some c
     | _ => none
-  let m ← tr.rhs args
-  if h : Profile.time "static: side conditions" (fun _ => r.name)
-      (fun _ => decide (tr.Ok args n m)) = true then
-    some ⟨m, .static (.template tr args false) (show tr.Ok args n m from of_decide_eq_true h) (.refl m)⟩
-  else none
-
-/-- The value of `t`, statically: its children's values, below the operator
-(`Rw.congrArg`), then `StaticProc.evalConst` for the operator over them. -/
-partial def evalStatic (t : Node) : Option (Rw t) :=
-  if t.isConst then some (Rw.id t) else do
-  let cs ← match t with
-    | .app (.kind _) cs | .app (.indexed .INT_TO_BITVECTOR _) cs => some cs
-    | _ => none
-  let r ← (List.range cs.size).foldlM (init := Rw.id t) fun r i =>
-    r.next? fun m => match m.getChildren[i]? with
-      | some c => if c.isConst then some (Rw.id m) else Rw.congrArg m i evalStatic
-      | none => none
-  let v ← EvalConst.value r.1
-  if h : Profile.time "static: side conditions" (fun _ => "evaluate")
-      (fun _ => decide (EvalConst.Ok r.1 v)) = true then
-    some (r.trans ⟨v, .static .evalConst (show EvalConst.Ok r.1 v from of_decide_eq_true h) (.refl v)⟩)
-  else none
+  byTemplate tr args n
 
 /-- `t` evaluates to `v`: statically (`evalStatic`), else by an `evaluate` step
 run by Logos's checker. -/

@@ -43,7 +43,7 @@ EXCLUDE: set[str] = {
     "str-in-re-from-int-dig-range",
     # Premise programs the generated tactic does not prove (a premise of a
     # different shape, or a larger term than simp unfolds).
-    "arith-int-eq-conflict", "arith-int-geq-tighten", "str-substr-eq-empty",
+    "str-substr-eq-empty",
     "str-len-substr-in-range", "str-replace-find-base", "str-replace-empty",
     "str-replace-all-find-pre", "str-replace-all-find", "str-indexof-no-contains",
     "str-indexof-strip-prefix-len", "str-indexof-strip-sym-len", "str-indexof-find-emp",
@@ -269,7 +269,15 @@ def main():
             call.insert(p, "strTy")
         pf.append(f"    show __eo_prog_{r['rule']} {' '.join(call + ['(Proof.pf _)'] * len(r['prems']))} = _\n")
         ty = ", eq_comm (a := Term.UOp UserOp.Char), __eo_mk_apply" if r["ty_args"] else ""
-        if r["name"].startswith("str-substr-combine"):
+        if r["name"] == "arith-int-geq-tighten":
+            # The nil of (+ (to_int c) 1) depends on the type of (to_int c).
+            pf.append("""    have hi : __smtx_typeof (__eo_to_smt (.Apply (.UOp .to_int) x1)) = .Int := by
+      have hc : __smtx_typeof (__eo_to_smt x1) = .Real := ht.2.1
+      simp [__eo_to_smt, __smtx_typeof, hc, SmtEval.native_ite, native_Teq]
+""")
+        if r["name"].startswith("str-substr-combine") or r["name"] in {
+            "arith-int-eq-conflict", "arith-int-geq-tighten"
+        }:
             # Put the nested premise terms in constructor form before the
             # program matches them.
             pf.append(f"    simp_all [{simps}, __eo_prog_{r['rule']}]\n\n")

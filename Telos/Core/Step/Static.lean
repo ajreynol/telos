@@ -123,6 +123,8 @@ inductive StaticProc where
   /-- An operator over constants `n` to its value `m`, by `evaluate`
   (`Telos/Core/Native/EvalConst.lean`). -/
   | evalConst
+  /-- Expand a literal to an expression with that value, by `evaluate` and `symm`. -/
+  | evalConstRev
   /-- A term `n` to its purification skolem `m = (@purify n)`, by
   `skolem_intro` (`(= (@purify n) n)`) and `symm`. -/
   | purify
@@ -360,6 +362,7 @@ def StaticProc.Ok : StaticProc → Node → Node → Prop
   | .strMultiset, n, m => StrMultiset.Ok n m
   | .seqMultiset, n, m => SeqMultiset.Ok n m
   | .evalConst, n, m => EvalConst.Ok n m
+  | .evalConstRev, n, m => EvalConst.Ok m n
   | .purify, n, m => m = Node.mkPurifySkolem n ∧ n.smtTypeF ≠ .None
   | .iteLemma c t e, n, m =>
     n = Node.mkTrue ∧ m = StaticProc.iteLemmaOf c t e ∧ (Node.mkNode .ITE #[c, t, e]).smtTypeF ≠ .None
@@ -491,6 +494,8 @@ def StaticProc.cmds : StaticProc → Node → Node → CCmdList
   | .strMultiset, n, m => StrMultiset.cmds n m
   | .seqMultiset, n, m => StrMultiset.cmds n m
   | .evalConst, n, _ => .cons (.step .evaluate (.cons n.toEo .nil) .nil) .nil
+  | .evalConstRev, _, m => .cons (.step .evaluate (.cons m.toEo .nil) .nil)
+      (.cons (.step .symm .nil (.cons 0 .nil)) .nil)
   | .purify, _, m => StaticProc.purifyCmds m
   | .iteLemma c t e, _, _ =>
     StaticProc.lemmaCmds (.step .ite_eq (.cons (Node.mkNode .ITE #[c, t, e]).toEo .nil) .nil)

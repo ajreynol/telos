@@ -589,10 +589,21 @@ example) is exponential; and run-time checking is a constant cost on every step.
    count fell from 72,917 to zero. The remaining four term typing fallbacks
    in this sample disappeared when `ite-neg-branch` started proving its
    premise on nodes with reflexivity or double negation (`Certified.prem`).
-3. **Next, convert rewriting and preprocessing steps.** Replace dynamic CPC
-   replay (`applyCmds`, `applyRule`) and side conditions that still run on
-   Logos terms. Track remaining uses of `Node.ofEo`, typing fallbacks for
-   other kinds and the nil terminators that `Node.toEo` types (`typedNil`).
+3. **Rewriting and preprocessing reuse node certificates.** Array reads
+   and store swaps use the certificate of an index disequality directly.
+   Integer-bound tightening and fractional equality conflicts use certified
+   constant evaluation and generated templates. Non-clausal simplification
+   uses templates for Boolean definitions and equality orientation.
+   Bit-vector literals convert to and from `int_to_bv` by the same evaluation
+   theorem, with `symm` added on output for the reverse step.
+   On `telos-fuzz 1 3000 4 MODE --profile`, the number of CPC checker runs
+   fell from 1,504 to zero for `arrays`, from 2,484 to zero for `arith`,
+   and from 185,757 to 126,993 for `bv`. These counts measure the sampled
+   rewrites. Other inputs can still reach the checker.
+4. **Next, convert the remaining rewrite steps and side conditions.** Start
+   with bit-vector evaluation and concatenation, then check the set and
+   string rules. Track uses of `Node.ofEo`, typing fallbacks and the nil
+   terminators that `Node.toEo` types (`typedNil`).
 
 These run telos's compiled code: the typing, translation, equalities,
 primitives, `__eo_typeof` and evaluator use telos's copies, each proven equal
@@ -621,12 +632,12 @@ the parser, which reads Logos's S-expressions straight into nodes and builds no
 terms. A step is to be justified on nodes, by a procedure proven once, with its
 CPC proof built only when a proof is printed. `scripts/logos-runtime.py`
 counts the declarations of the compiled code that use Logos's term types
-(`Eo.*`). On 2026-12-16, 463 declarations in 77 files translate, read back
+(`Eo.*`). On 2026-12-16, 453 declarations in 76 files translate, read back
 or work on terms outside the term machinery itself.
 
 | Area | Declarations | Files |
 | --- | ---: | ---: |
-| Rewriter and preprocessing steps | 279 | 59 |
+| Rewriter and preprocessing steps | 269 | 58 |
 | Typing and term helpers | 93 | 11 |
 | Solver certificates (proof output only) | 12 | 2 |
 | Reading terms back into nodes | 41 | 1 |

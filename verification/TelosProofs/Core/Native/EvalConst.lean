@@ -308,6 +308,36 @@ theorem value_eval {n m : Node} (hv : value n = some m) (hn : n.smtTypeF ≠ Smt
       subst hv
       rw [toEo_spine1 rfl]
       simp [__run_evaluate, run_rational, __eo_to_q, Node.toEo, Const.toEo]
+    · -- to_int of a rational
+      subst hv
+      rw [toEo_spine1 rfl]
+      simp [__run_evaluate, __eo_to_z, native_to_int, Node.toEo, Const.toEo]
+    · -- is_int of a rational
+      subst hv
+      rw [toEo_spine1 rfl]
+      simp [__run_evaluate, __eo_eq, __eo_to_q, __eo_to_z, native_teq, native_to_real, native_to_int,
+        native_mk_rational, EvalConst.bool, Node.toEo, Const.toEo, eq_comm]
+    · -- negation
+      subst hv
+      rw [toEo_spine1 rfl]
+      simp [__run_evaluate, __eo_neg, native_zneg, Node.toEo, Const.toEo]
+    · subst hv
+      rw [toEo_spine1 rfl]
+      simp [__run_evaluate, __eo_neg, native_qneg, Node.toEo, Const.toEo]
+    · -- div_total
+      rename_i a b
+      subst hv
+      rw [toEo_spine2 rfl]
+      by_cases h : b = 0 <;>
+        simp [h, __run_evaluate, __eo_ite, __eo_eq, __eo_zdiv, native_ite, native_teq,
+          native_zeq, native_div_total, Node.toEo, Const.toEo, eq_comm]
+    · -- mod_total
+      rename_i a b
+      subst hv
+      rw [toEo_spine2 rfl]
+      by_cases h : b = 0 <;>
+        simp [h, __run_evaluate, __eo_ite, __eo_eq, __eo_zmod, native_ite, native_teq,
+          native_zeq, native_mod_total, Node.toEo, Const.toEo, eq_comm]
     · -- abs of an integer
       rename_i i
       subst hv
@@ -452,9 +482,10 @@ theorem typeof_eq_sides {T U : SmtType} (h : __smtx_typeof_eq T U = SmtType.Bool
   unfold __smtx_typeof_eq __smtx_typeof_guard at h
   cases T <;> cases U <;> simp_all [native_ite, native_Teq]
 
-/-- **An evaluation step over constants is a CPC step.** -/
-theorem evalConst_provesEq [LogosFacts] {n m : Node} (h : EvalConst.Ok n m) :
-    ProvesEq (.cons (.step .evaluate (.cons n.toEo .nil) .nil) .nil) n m := by
+private theorem evalConst_step [LogosFacts] {n m : Node} (h : EvalConst.Ok n m) :
+    cmdTranslationOk (.step .evaluate (.cons n.toEo .nil) .nil) ∧
+    __eo_cmd_step_proven CState.nil .evaluate (.cons n.toEo .nil) .nil = eqFormula n m ∧
+    __smtx_typeof (__eo_to_smt (eqFormula n m)) = SmtType.Bool := by
   obtain ⟨hv, hty⟩ := h
   have hty' : __smtx_typeof (__eo_to_smt (eqFormula n m)) = SmtType.Bool := by
     rw [Node.smtTypeF_eq] at hty; rw [← toEo_eq]; exact hty
@@ -464,7 +495,7 @@ theorem evalConst_provesEq [LogosFacts] {n m : Node} (h : EvalConst.Ok n m) :
   have hT : cmdTranslationOk (.step .evaluate (.cons n.toEo .nil) .nil) := by
     refine Telos.cmdTranslationOk_of_args ⟨?_, trivial⟩
     have := hn; rw [Node.smtTypeF_eq] at this; exact this
-  refine provesEq_one hT ?_ hty'
+  refine ⟨hT, ?_, hty'⟩
   show __eo_prog_evaluate n.toEo = _
   have hn' := toEo_ne_stuck hn
   have hm' := toEo_ne_stuck hm
@@ -474,6 +505,19 @@ theorem evalConst_provesEq [LogosFacts] {n m : Node} (h : EvalConst.Ok n m) :
   next =>
     rw [value_eval hv hn]
     simp [__eo_mk_apply, eqFormula, eoApp2]
+
+/-- **An evaluation step over constants is a CPC step.** -/
+theorem evalConst_provesEq [LogosFacts] {n m : Node} (h : EvalConst.Ok n m) :
+    ProvesEq (.cons (.step .evaluate (.cons n.toEo .nil) .nil) .nil) n m := by
+  obtain ⟨ht, hp, he⟩ := evalConst_step h
+  exact provesEq_one ht hp he
+
+/-- A literal can be expanded to its expression by reversing the evaluation step. -/
+theorem evalConstRev_provesEq [LogosFacts] {n m : Node} (h : EvalConst.Ok m n) :
+    ProvesEq (.cons (.step .evaluate (.cons m.toEo .nil) .nil)
+      (.cons (.step .symm .nil (.cons 0 .nil)) .nil)) n m := by
+  obtain ⟨ht, hp, he⟩ := evalConst_step h
+  exact provesEq_one_symm ht hp he
 
 end EvalConstProof
 

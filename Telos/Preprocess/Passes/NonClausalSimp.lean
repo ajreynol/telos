@@ -371,20 +371,20 @@ def solvedEq (l x t : Node) (o : NodeOrder := {}) : Option (Rw l) :=
   let goal := eqNode x t
   let r : Option (Rw l) :=
     if l == goal then some (Rw.id l)
-    else if l == eqNode t x then byRuleWithPremises .eq_symm [t, x] [] l
-    else if l == x && t == mkTrue then byRuleWithPremises .symm [] [stepCmd .bool_eq_true [x]] l
+    else if l == eqNode t x then byTemplate .eqSymm [t, x] l
+    else if l == x && t == mkTrue then byTemplateRev .boolEqTrue [x] l
     else if l == notNode x && t == mkFalse then
-      byRuleWithPremises .symm [] [stepCmd .bool_eq_false [x]] l
+      byTemplateRev .boolEqFalse [x] l
     else
       let neg? : Option (Node × Node) := match l with
         | .app (.kind .NOT) #[.app (.kind .EQUAL) #[a, b]] => some (a, b)
         | _ => none
       match neg? with
       | some (a, b) =>
-        if a == x && t == notNode b then byRuleWithPremises .bool_not_eq_elim2 [a, b] [] l
+        if a == x && t == notNode b then byTemplate .boolNotEqElim2 [a, b] l
         else if b == x && t == notNode a then do
-          let r₁ ← byRuleWithPremises .bool_not_eq_elim1 [a, b] [] l
-          let r₂ ← byRuleWithPremises .eq_symm [notNode a, b] [] r₁.1
+          let r₁ ← byTemplate .boolNotEqElim1 [a, b] l
+          let r₂ ← byTemplate .eqSymm [notNode a, b] r₁.1
           some (r₁.trans r₂)
         else none
       | none => (Arith.normalizeEquality l o).orElse fun _ => (bvExtractSolve l).map (·.2.2)
@@ -587,7 +587,7 @@ def ncsSteps {input : Node} (termBased : Bool) (p : Pipeline input) (o : NodeOrd
     let start := eqNode t c
     let (r, B') ← runTri (do
         let st ← if l' == start then pure #[] else
-          match byRuleWithPremises .eq_symm [c, t] [] l' with
+          match byTemplate .eqSymm [c, t] l' with
           | some r => if r.1 == start then pure #[← TriM.rw r] else throw "cprop: symm"
           | none => throw "cprop: symm"
         let ((e', steps), cn', _) ← simplifyJ σD {} cnD {} start

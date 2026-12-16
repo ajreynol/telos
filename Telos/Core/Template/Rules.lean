@@ -36,6 +36,8 @@ inductive TRule where
   | arithDivIntToReal
   | arithDivTotalIntToReal
   | arithModOverMod1
+  | arithIntEqConflict
+  | arithIntGeqTighten
   | arithDivisibleElim
   | arithAbsEq
   | arithAbsIntGt
@@ -275,6 +277,8 @@ def rule : TRule → CRule
   | .arithDivIntToReal => .arith_div_int_to_real
   | .arithDivTotalIntToReal => .arith_div_total_int_to_real
   | .arithModOverMod1 => .arith_mod_over_mod_1
+  | .arithIntEqConflict => .arith_int_eq_conflict
+  | .arithIntGeqTighten => .arith_int_geq_tighten
   | .arithDivisibleElim => .arith_divisible_elim
   | .arithAbsEq => .arith_abs_eq
   | .arithAbsIntGt => .arith_abs_int_gt
@@ -511,6 +515,8 @@ def ofRule : CRule → Option TRule
   | .arith_div_int_to_real => some .arithDivIntToReal
   | .arith_div_total_int_to_real => some .arithDivTotalIntToReal
   | .arith_mod_over_mod_1 => some .arithModOverMod1
+  | .arith_int_eq_conflict => some .arithIntEqConflict
+  | .arith_int_geq_tighten => some .arithIntGeqTighten
   | .arith_divisible_elim => some .arithDivisibleElim
   | .arith_abs_eq => some .arithAbsEq
   | .arith_abs_int_gt => some .arithAbsIntGt
@@ -748,6 +754,8 @@ def arity : TRule → Nat
   | .arithDivIntToReal => 2
   | .arithDivTotalIntToReal => 2
   | .arithModOverMod1 => 2
+  | .arithIntEqConflict => 2
+  | .arithIntGeqTighten => 3
   | .arithDivisibleElim => 2
   | .arithAbsEq => 2
   | .arithAbsIntGt => 2
@@ -984,6 +992,8 @@ def lhsPat : TRule → TPat
   | .arithDivIntToReal => .app .DIVISION [.var 0, .var 1]
   | .arithDivTotalIntToReal => .app .DIVISION_TOTAL [.var 0, .var 1]
   | .arithModOverMod1 => .app .INTS_MODULUS_TOTAL [.app .INTS_MODULUS_TOTAL [.var 1, .var 0], .var 0]
+  | .arithIntEqConflict => .app .EQUAL [.app .TO_REAL [.var 0], .var 1]
+  | .arithIntGeqTighten => .app .GEQ [.app .TO_REAL [.var 0], .var 1]
   | .arithDivisibleElim => .app .DIVISIBLE [.var 0, .var 1]
   | .arithAbsEq => .app .EQUAL [.app .ABS [.var 0], .app .ABS [.var 1]]
   | .arithAbsIntGt => .app .GT [.app .ABS [.var 0], .app .ABS [.var 1]]
@@ -1220,6 +1230,8 @@ def rhsPat : TRule → TPat
   | .arithDivIntToReal => .app .DIVISION [.app .TO_REAL [.var 0], .app .TO_REAL [.var 1]]
   | .arithDivTotalIntToReal => .app .DIVISION_TOTAL [.app .TO_REAL [.var 0], .app .TO_REAL [.var 1]]
   | .arithModOverMod1 => .app .INTS_MODULUS_TOTAL [.var 1, .var 0]
+  | .arithIntEqConflict => .const (.boolean false)
+  | .arithIntGeqTighten => .app .GEQ [.var 0, .var 2]
   | .arithDivisibleElim => .app .EQUAL [.app .INTS_MODULUS_TOTAL [.var 1, .var 0], .const (.integer (0))]
   | .arithAbsEq => .app .OR [.app .EQUAL [.var 0, .var 1], .app .EQUAL [.var 0, .app .NEG [.var 1]]]
   | .arithAbsIntGt => .app .ITE [.app .GEQ [.var 0, .const (.integer (0))], .app .ITE [.app .GEQ [.var 1, .const (.integer (0))], .app .GT [.var 0, .var 1], .app .GT [.var 0, .app .NEG [.var 1]]], .app .ITE [.app .GEQ [.var 1, .const (.integer (0))], .app .GT [.app .NEG [.var 0], .var 1], .app .GT [.app .NEG [.var 0], .app .NEG [.var 1]]]]
@@ -1433,6 +1445,7 @@ def argTys : TRule → List (Option SmtType)
   | .arithElimIntLt => [some .Int, some .Int]
   | .arithLeqNorm => [some .Int, some .Int]
   | .arithGeqTighten => [some .Int, some .Int]
+  | .arithIntGeqTighten => [some .Int, some .Real, some .Int]
   | .strSubstrEmptyRange => [some (.Seq .Char), some .Int, some .Int]
   | .strSubstrEmptyStart => [some (.Seq .Char), some .Int, some .Int]
   | .strSubstrEmptyStartNeg => [some (.Seq .Char), some .Int, some .Int]
@@ -1467,6 +1480,8 @@ def premPats : TRule → List (TPat × TPat)
   | .arithIntModTotal => [(.app .EQUAL [.var 1, .const (.integer (0))], .const (.boolean false))]
   | .arithIntModTotalNeg => [(.app .LT [.var 1, .const (.integer (0))], .const (.boolean true))]
   | .arithModOverMod1 => [(.app .EQUAL [.var 0, .const (.integer (0))], .const (.boolean false))]
+  | .arithIntEqConflict => [(.app .EQUAL [.app .TO_REAL [.app .TO_INTEGER [.var 1]], .var 1], .const (.boolean false))]
+  | .arithIntGeqTighten => [(.app .EQUAL [.app .TO_REAL [.app .TO_INTEGER [.var 1]], .var 1], .const (.boolean false)), (.var 2, .app .ADD [.app .TO_INTEGER [.var 1], .const (.integer (1))])]
   | .arithDivisibleElim => [(.app .EQUAL [.var 0, .const (.integer (0))], .const (.boolean false))]
   | .arrayReadOverWrite2 => [(.app .EQUAL [.var 1, .var 2], .const (.boolean false))]
   | .arrayStoreSwap => [(.app .EQUAL [.var 1, .var 2], .const (.boolean false))]
