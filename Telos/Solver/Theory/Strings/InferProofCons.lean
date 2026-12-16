@@ -31,9 +31,13 @@ string terms, equalities that make `t` and `s` agree on a prefix (or a suffix,
   of the solver are of terms with the same rewrite (`skolem_intro`, and the
   rewriter), and the rest by congruence and the rewriter.
 
-The facts are known with their certificates (`ProofStepBuffer`). A CPC rule
-applied to known facts takes its conclusion from Logos, and is justified by the
-lemma of the rule from its premises, which Logos checks (`ProofStepBuffer.rule`).
+The facts are known with their certificates (`ProofStepBuffer`). A rule
+applied to known facts is a static step on the nodes that states its lemma
+(`concat_eq`, `concat_unify`, `string_length_non_empty`, `re_unfold_pos`:
+`StaticProc.concatEq`, …), used by modus ponens, or a Boolean step on the nodes
+(`ProofStepBuffer.andElim`, …). The other CPC rules still take their conclusion
+from Logos, and are justified by the lemma of the rule from its premises, which
+Logos checks (`ProofStepBuffer.rule`).
 The choices (which premise is the main equality, its orientation, the
 direction) are tried in turn; the first proof that checks is kept.
 -/
@@ -356,6 +360,17 @@ def lengthFact (R : Array Nat) (L : Node) : M Nat := do
   if F != L then throw "a length premise of another form"
   return i
 
+/-- `string_length_non_empty` on the known disequality `i`, `(not (= s t))`
+for the empty word `t`: a static step on the nodes
+(`StaticProc.stringLengthNonEmpty`). -/
+def lengthNonEmpty (i : Nat) : M (Node × Nat) := do
+  if let some (.app (.kind .NOT) #[.app (.kind .EQUAL) #[s, t]]) := (← get).A[i]? then
+    if hok : StringsLemma.nonEmptyOk s t = true then
+      let L := Node.mkNode .IMPLIES #[StringsLemma.nonEmptyHyp s t, StringsLemma.nonEmpty s]
+      let pL := EqProof.symm (.ofStatic (.stringLengthNonEmpty s t) Node.mkTrue L ⟨rfl, rfl, hok⟩)
+      return ← lemmaFact L pL [i]
+  throw "string_length_non_empty that the nodes do not decide"
+
 /-- The facts `(not (= (str.len s) 0))` of the known disequalities `(not (= s ""))`
 (`string_length_non_empty`). -/
 def nonEmptyLengths : M Unit := do
@@ -364,15 +379,81 @@ def nonEmptyLengths : M Unit := do
     match A[i]! with
     | .app (.kind .NOT) #[.app (.kind .EQUAL) #[s, t]] =>
       if Strings.isEmptyWord t && Strings.isStringLike s then
-        let _ ← rule .string_length_non_empty [] [i]
+        let _ ← lengthNonEmpty i
       else if Strings.isEmptyWord s && Strings.isStringLike t then
         -- `(not (= t ""))` first: the two equalities have the same rewrite
         let e := Node.eqNode s t
         let e' := Node.eqNode t s
         if (← rewriteC e) == (← rewriteC e') then
           let (_, j) ← litFact (.trans (.rw e') (.trans (.symm (.rw e)) (.assume i)))
-          let _ ← rule .string_length_non_empty [] [j]
+          let _ ← lengthNonEmpty j
     | _ => pure ()
+
+/-- `concat_eq` (from the end when `rev`) on the known equality `e`: a static
+step on the nodes (`StaticProc.concatEq`). -/
+def concatEq (rev : Bool) (e : Nat) : M (Node × Nat) := do
+  if let some (.app (.kind .EQUAL) #[s, t]) := (← get).A[e]? then
+    match hc : ConcatEq.conc? rev s t with
+    | some C =>
+      if hok : ConcatEq.ok s t C = true then
+        let L := ConcatEq.lemma s t C
+        let pL := EqProof.symm (.ofStatic (.concatEq rev s t C) Node.mkTrue L ⟨rfl, rfl, hc, hok⟩)
+        return ← lemmaFact L pL [e]
+    | none => pure ()
+  throw "concat_eq that the nodes do not decide"
+
+/-- `concat_unify` (from the end when `rev`) on the known equality `e` and the
+known equality of lengths `l`: a static step on the nodes
+(`StaticProc.concatUnify`). -/
+def concatUnify (rev : Bool) (e l : Nat) : M (Node × Nat) := do
+  let A := (← get).A
+  if let (some (.app (.kind .EQUAL) #[s, t]),
+      some (.app (.kind .EQUAL) #[.app (.kind .STRING_LENGTH) #[s₁], .app (.kind .STRING_LENGTH) #[t₁]])) :=
+      (A[e]?, A[l]?) then
+    if hok : ConcatEq.unifyOk rev s t s₁ t₁ = true then
+      let L := ConcatEq.unifyLemma s t s₁ t₁
+      let pL := EqProof.symm (.ofStatic (.concatUnify rev s t s₁ t₁) Node.mkTrue L ⟨rfl, rfl, hok⟩)
+      return ← lemmaFact L pL [e, l]
+  throw "concat_unify that the nodes do not decide"
+
+/-- The membership `i`, `(str.in_re s r)`, unfolded (`re_unfold_pos`): a static
+step on the nodes (`StaticProc.reUnfoldPos`). -/
+def reUnfoldPos (i : Nat) : M (Node × Nat) := do
+  if let some (.app (.kind .STRING_IN_REGEXP) #[s, r]) := (← get).A[i]? then
+    match hc : ReUnfold.pos? s r with
+    | some c =>
+      if hok : ReUnfold.ok true s r c = true then
+        let L := ReUnfold.lemma true s r c
+        let pL := EqProof.symm (.ofStatic (.reUnfoldPos s r c) Node.mkTrue L ⟨rfl, rfl, hc, hok⟩)
+        return ← lemmaFact L pL [i]
+    | none => pure ()
+  throw "re_unfold_pos that the nodes do not decide"
+
+/-- The branch of the eager reduction `(ite c a b)` of the atom `c`
+(`string_eager_reduction`) that the known literal `i` of `c` selects: `a` for
+`c`, `b` for `(not c)`. A static step on the nodes
+(`StaticProc.stringEagerReduction`); the rewriter selects the branch. Else the
+CPC rules (`ite_elim1`, `ite_elim2`, `resolution`). -/
+def eagerBranch (c : Node) (i : Nat) : M (Node × Nat) := do
+  let pol := match (← get).A[i]? with
+    | some (.app (.kind .NOT) #[_]) => false
+    | _ => true
+  match he : StringsLemma.eager c with
+  | some lem =>
+    let .app (.kind .ITE) #[_, a, b] := lem | pure ()
+    if h : c.smtTypeF ≠ .None ∧ lem.smtTypeF = .Bool then
+      let br := if pol then a else b
+      let sel := Node.mkNode .ITE #[Node.mkBool pol, a, b]
+      if (← rewriteC sel) == (← rewriteC br) then
+        -- `(lem, true)`, `(sel, true)` by the literal, then `(br, true)`
+        let pl : EqProof := .symm (.ofStatic (.stringEagerReduction c) Node.mkTrue lem ⟨rfl, he, h.1, h.2⟩)
+        let ps : EqProof := .trans (.symm (.congAt lem #[some (.assume i), none, none])) pl
+        return ← litFact (.trans (.trans (.rw br) (.symm (.rw sel))) ps)
+  | _ => pure ()
+  let (_, r) ← rule .string_eager_reduction [.node c] []
+  let (_, d) ← rule (if pol then .ite_elim1 else .ite_elim2) [] [r]
+  if pol then rule .resolution [.node (Node.mkBool false), .node c] [d, i]
+  else rule .resolution [.node (Node.mkBool true), .node c] [d, i]
 
 /-! ## Splitting constants -/
 
@@ -451,7 +532,7 @@ private partial def addLengthBounds (t : Node) : M (Node × Nat) := do
   | .app (.kind .ADD) cs =>
     let bounds ← cs.toList.mapM fun t => (·.2) <$> addLengthBounds t
     rule .arith_sum_ub [] bounds
-  | .const (.integer _) => rule .refl [.node t] []
+  | .const (.integer _) => refl t
   | _ =>
     let some p := ArithEntail.proveGeq (Node.mkNode .LEQ #[zero, t]) | throw "a length without a bound"
     litFact (EqProof.ofRw p)
@@ -639,7 +720,7 @@ partial def stripConstants (E : Node) (e : Nat) (rev : Bool) (fuel : Nat) : M (N
   let (_, e₁) ← splice e l rev
   let (_, _, e₂) ← eqFact (.symm (.assume e₁))
   let (_, e₃) ← splice e₂ l rev
-  let (E', e') ← rule .concat_eq [.node (Node.mkBool rev)] [e₃]
+  let (E', e') ← concatEq rev e₃
   stripConstants E' e' rev (fuel - 1)
 
 /-- The known fact `conc` as a part of the known literal `m`, with the
@@ -670,7 +751,7 @@ def partOfPremise (R : Array Nat) (m : Nat) (conc : Node) : M (Option Nat) := do
       for h : k in [0:cs.size] do
         if ← isConc cs[k] then
           let (_, j) ← litFact pa
-          let (F, i) ← rule .and_elim [.term (Term.Numeral k)] [j]
+          let (F, i) ← andElim k j
           return some (← finish F i)
     | .app (.kind .NOT) #[.app (.kind .OR) ds] =>
       for h : k in [0:ds.size] do
@@ -679,10 +760,10 @@ def partOfPremise (R : Array Nat) (m : Nat) (conc : Node) : M (Option Nat) := do
           | d => Node.notNode d
         if ← isConc nd then
           let (_, j) ← litFact pa
-          let (F, i) ← rule .not_or_elim [.term (Term.Numeral k)] [j]
+          let (F, i) ← notOrElim k j
           -- (`(not (not d))`, for a disjunct that is a negation)
           let (F, i) ← match F with
-            | .app (.kind .NOT) #[.app (.kind .NOT) #[_]] => rule .not_not_elim [] [i]
+            | .app (.kind .NOT) #[.app (.kind .NOT) #[_]] => notNotElim i
             | _ => pure (F, i)
           return some (← finish F i)
     | _ => pure ()
@@ -702,10 +783,7 @@ def coreSteps (k : Kind) (n : Nat) (m : Nat) (flip rev : Bool) (conc : Node) : M
     let (atom, pol) := match A[i]! with
       | .app (.kind .NOT) #[a] => (a, false)
       | a => (a, true)
-    let (_, r) ← rule .string_eager_reduction [.node atom] []
-    let (_, c) ← rule (if pol then .ite_elim1 else .ite_elim2) [] [r]
-    let (C, j) ← if pol then rule .resolution [.node (Node.mkBool false), .node atom] [c, i]
-      else rule .resolution [.node (Node.mkBool true), .node atom] [c, i]
+    let (C, j) ← eagerBranch atom i
     if conc == Node.mkFalse then
       -- (`STRINGS_CTN_DECOMPOSE`) a negative `str.contains` that, with this
       -- equality and the premises', rewrites to `true`
@@ -901,7 +979,7 @@ def coreSteps (k : Kind) (n : Nat) (m : Nat) (flip rev : Bool) (conc : Node) : M
   if t == s then throw "a main equality that is trivial"
   if k == .sr then return ← conclude (Node.eqNode t s) e₀ conc R
   -- the common prefix stripped
-  let (E, e) ← rule .concat_eq [.node (Node.mkBool rev)] [e₀]
+  let (E, e) ← concatEq rev e₀
   if k == .eq then
     return ← tryCatch (conclude E e conc R) fun err => do
       -- the heads of the same length unified (`concat_unify`), replaced, and
@@ -919,10 +997,10 @@ def coreSteps (k : Kind) (n : Nat) (m : Nat) (flip rev : Bool) (conc : Node) : M
         if (word? ht).isNone && (word? hs).isNone && ht.getKind != .SEQ_UNIT && hs.getKind != .SEQ_UNIT && !lenEq then
           throw err
         let li ← lengthFact R (Node.eqNode (len ht) (len hs))
-        let (_, u) ← rule .concat_unify [.node (Node.mkBool rev)] [cur.2, li]
+        let (_, u) ← concatUnify rev cur.2 li
         let some qt := substOne ht hs (.assume u) t₁ | throw err
         let (_, _, e') ← eqFact (.trans (.symm qt) (.assume cur.2))
-        cur ← rule .concat_eq [.node (Node.mkBool rev)] [e']
+        cur ← concatEq rev e'
         if let .ok i ← tryCatch (Except.ok <$> conclude cur.1 cur.2 conc R) (fun e => pure (.error e)) then
           return i
       throw err
@@ -945,7 +1023,7 @@ def coreSteps (k : Kind) (n : Nat) (m : Nat) (flip rev : Bool) (conc : Node) : M
     let some hx := head? x rev | throw "no head"
     let some hy := head? y rev | throw "no head"
     let li ← lengthFact R (Node.eqNode (len hx) (len hy))
-    let (C, c) ← rule .concat_unify [.node (Node.mkBool rev)] [e₃, li]
+    let (C, c) ← concatUnify rev e₃ li
     conclude C c conc R
   | .csplit | .cprop =>
     -- the non-constant at the head of `t`, the constant at the head of `s`
@@ -970,7 +1048,7 @@ def coreSteps (k : Kind) (n : Nat) (m : Nat) (flip rev : Bool) (conc : Node) : M
   | .unify =>
     let unify (ht hs : Node) (e : Nat) : M Nat := do
       let li ← lengthFact R (Node.eqNode (len ht) (len hs))
-      let (C, c) ← rule .concat_unify [.node (Node.mkBool rev)] [e, li]
+      let (C, c) ← concatUnify rev e li
       conclude C c conc R
     tryCatch (unify ht hs e) fun err => do
       -- Substitution and rewriting can join the desired constant with the
@@ -1089,7 +1167,7 @@ def proveNctn (P : Array Node) : RwS (Option (Node × EqProof)) := do
           litFact (EqProof.ofRw r)
         else do
           let (_, i) ← rule .re_in_sigma_star [.node x] []
-          rule .true_elim [] [i]
+          trueElim i
       mems := mems ++ [j]
     let (Mt, m) ← rule .re_concat [] mems
     let .app (.kind .STRING_IN_REGEXP) #[_, R] := Mt | throw "a concatenation of another form"
@@ -1173,8 +1251,8 @@ def prove (id : String) (P : Array Node) (conc : Node) : RwS (Option (Node × Eq
     let act : M (Node × EqProof) := do
       let _ ← assumePremises P
       for (i, isAnd) in unfolds do
-        let (_, j) ← rule .re_unfold_pos [] [i]
-        if isAnd then let _ ← rule .and_elim [.term (Term.Numeral 0)] [j]
+        let (_, j) ← reUnfoldPos i
+        if isAnd then let _ ← andElim 0 j
       let c ← coreSteps k total m flip rev conc
       closeImplies h conc c
     match ← act.runC cfg with

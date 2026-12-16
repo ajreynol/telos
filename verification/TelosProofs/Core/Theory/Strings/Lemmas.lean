@@ -45,6 +45,24 @@ theorem lengthPos_provesEq [LogosFacts] {s e n m : Node} (h : (StaticProc.string
   simp only [lengthPos, orNode, or2_toEo, and2_toEo, eq_toEo, gtEo, len_toEo, const_int_toEo,
     mkApp, ne_eq, reduceCtorEq, hne, not_false_eq_true]
 
+/-- **A `string_length_non_empty` step is a CPC step.** -/
+theorem nonEmpty_provesEq [LogosFacts] {s t n m : Node}
+    (h : (StaticProc.stringLengthNonEmpty s t).Ok n m) :
+    ProvesEq ((StaticProc.stringLengthNonEmpty s t).cmds n m) n m := by
+  obtain ⟨rfl, rfl, hok⟩ := h
+  simp only [nonEmptyOk, Bool.and_eq_true, decide_eq_true_eq] at hok
+  obtain ⟨⟨⟨ht, hH⟩, hC⟩, hcl⟩ := hok
+  rw [smtTypeF_eq] at hH hC
+  refine provesEq_scoped (cmdTranslationOk_of_args ⟨⟩) hH hcl ?_ hC
+  show __eo_prog_string_length_non_empty (Proof.pf _) = _
+  have he : __str_is_empty t.toEo = .Boolean true := by
+    split at ht
+    · rw [Node.toEo, Const.toEo]; rfl
+    · rw [Node.toEo, Const.toEo, TypeNode.toEo]; rfl
+    · cases ht
+  simp only [nonEmptyHyp, nonEmpty, not_toEo, eq_toEo, len_toEo, const_int_toEo, nth0]
+  rw [__eo_prog_string_length_non_empty.eq_1, he, AciProof.requires_true]
+
 private theorem codeEo (s : Node) : (code s).toEo = .Apply (.UOp .str_to_code) s.toEo :=
   toEo_spine1 rfl _
 

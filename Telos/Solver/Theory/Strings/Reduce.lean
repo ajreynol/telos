@@ -6,8 +6,8 @@ import Telos.Core.Theory.Strings.Reduce
 
 The reductions of the extended functions and the eager reduction of
 `str.contains` (`Telos/Core/Theory/Strings/Reduce.lean`, shared with the
-certificates), the unfolding of a negative membership
-(`RegExpOpr::reduceRegExpNeg`) and the extensionality conclusion.
+certificates), the unfolding of a negative membership (cvc5's
+`RegExpOpr::reduceRegExpNeg`) and the extensionality conclusion.
 -/
 
 namespace Telos.Solver.Strings

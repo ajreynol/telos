@@ -209,19 +209,25 @@ def ruleLemma (r : CRule) (args : List PArg) (Fs : List Node) (C : Node) : M (No
   | .error e => throw e
   | .ok ((), st) => return (L, EqProof.valid L (toCmds st.steps))
 
+/-- The conclusion `C` of a lemma `L = (=> F₁ (=> F₂ … C))`, with a proof `pL` of
+`(L, true)`, from the known facts `prems` (`F₁`, `F₂`, …): it becomes known. -/
+def lemmaFact (L : Node) (pL : EqProof) (prems : List Nat) : M (Node × Nat) := do
+  let mut cur := (L, pL)
+  for i in prems do
+    cur ← mp cur.1 cur.2 (← proofOf i)
+  return (cur.1, ← known cur.1 (.fromTrue cur.2))
+
 /-- Apply a CPC rule to known facts: its conclusion becomes known. -/
 def rule (r : CRule) (args : List PArg) (prems : List Nat) : M (Node × Nat) := do
   let A := (← get).A
   let Fs := prems.map fun i => A[i]!
   let C ← conclusionOf r args Fs
   let (L, pL) ← ruleLemma r args Fs C
-  -- `(L, true)`, then the conclusion after each premise (`(C, true)`); the
-  -- lemma of a rule without premises is `C`, and gives it as an assumption
-  let mut cur := (L, pL)
-  for i in prems do
-    cur ← mp cur.1 cur.2 (← proofOf i)
-  let p := if Fs.isEmpty then pL else .fromTrue cur.2
-  return (C, ← known C p)
+  -- (the lemma of a rule without premises is `C`, and gives it as an assumption)
+  if Fs.isEmpty then return (C, ← known C pL)
+  let (C', i) ← lemmaFact L pL prems
+  if C' != C then throw "a lemma of another form"
+  return (C, i)
 
 /-- A proof from the known facts: its conclusion `(a, b)` becomes the known
 fact `(= a b)`. -/
@@ -249,5 +255,61 @@ def atomProof (F : Node) (i : Nat) : EqProof :=
   match F with
   | .app (.kind .EQUAL) #[_, _] => .eqTrue (.assume i)
   | _ => .assume i
+
+/-! ## Boolean steps on nodes
+
+The CPC rules `and_elim`, `not_or_elim`, `not_not_elim`, `true_elim` and
+`refl`, as certificates on the nodes: no run of Logos. -/
+
+/-- The conjunct `k` of the known conjunction `j` (`and_elim`). -/
+def andElim (k j : Nat) : M (Node × Nat) := do
+  let some (.app (.kind .AND) cs) := (← get).A[j]? | throw "and_elim of a non-conjunction"
+  if cs.size < 2 then throw "and_elim of a conjunction of fewer than two"
+  litFact (.andElim k (.assume j))
+
+/-- A proof of `(d, false)` for the disjunct `k` of `(or ds)`, from a proof `p`
+of `((or ds), false)`: De Morgan's law (`StaticProc.deMorgan`) splits off the
+first disjunct, in turn. -/
+def notOrElimProof : List Node → Nat → EqProof → Option EqProof
+  | a :: b :: cs, k, p => do
+    let n := DeMorgan.lhs false a b cs
+    let m := DeMorgan.rhs false a b cs
+    if h : DeMorgan.BoolArgs a b cs then
+      -- `((not (or a b cs)), true)`, then `((and (not a) (not rest)), true)`
+      let nt : EqProof := .trans (.congAt n #[some p]) (.rw (Node.notNode Node.mkFalse))
+      let q : EqProof := .trans (.symm (.ofStatic (.deMorgan false a b cs) n m ⟨rfl, rfl, h⟩)) nt
+      match k with
+      | 0 => some (.fromTrue (.andElim 0 q))
+      | k + 1 =>
+        if cs.isEmpty then if k == 0 then some (.fromTrue (.andElim 1 q)) else none
+        else notOrElimProof (b :: cs) k (.fromTrue (.andElim 1 q))
+    else none
+  | _, _, _ => none
+
+/-- The negation of the disjunct `k` of the known `(not (or ds))`
+(`not_or_elim`). -/
+def notOrElim (k j : Nat) : M (Node × Nat) := do
+  let some (.app (.kind .NOT) #[.app (.kind .OR) ds]) := (← get).A[j]? | throw "not_or_elim of another form"
+  let some q := notOrElimProof ds.toList k (.assume j) | throw "not_or_elim without a proof"
+  litFact q
+
+/-- `x` from the known `(not (not x))` (`not_not_elim`): the rewriter removes
+the double negation. -/
+def notNotElim (j : Nat) : M (Node × Nat) := do
+  let some nn@(.app (.kind .NOT) #[.app (.kind .NOT) #[x]]) := (← get).A[j]? | throw "not_not_elim of another form"
+  if (← rewriteC nn) != (← rewriteC x) then throw "a double negation the rewriter does not remove"
+  -- `(nn, true)` from `((not x), false)`, then `(x, true)`
+  let t : EqProof := .trans (.congAt nn #[some (.assume j)]) (.rw (Node.notNode Node.mkFalse))
+  litFact (.trans (.trans (.rw x) (.symm (.rw nn))) t)
+
+/-- `F` from the known `(= F true)` (`true_elim`). -/
+def trueElim (j : Nat) : M (Node × Nat) := do
+  let some (.app (.kind .EQUAL) #[_, .const (.boolean true)]) := (← get).A[j]? | throw "true_elim of another form"
+  litFact (.assume j)
+
+/-- `(= t t)` (`refl`). -/
+def refl (t : Node) : M (Node × Nat) := do
+  let (a, b, i) ← eqFact (.trans (.rw t) (.symm (.rw t)))
+  return (Node.eqNode a b, i)
 
 end Telos.Solver.ProofStepBuffer

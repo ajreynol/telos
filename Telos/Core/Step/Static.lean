@@ -30,6 +30,7 @@ import Telos.Core.Theory.Sets.Lemmas
 import Telos.Core.Theory.Strings.Lemmas
 import Telos.Core.Theory.Strings.ReUnfold
 import Telos.Core.Theory.Strings.Reduce
+import Telos.Core.Theory.Strings.ConcatEq
 
 /-!
 # Statically justified steps
@@ -188,6 +189,15 @@ inductive StaticProc where
   | reUnfoldPos (s r c : Node)
   /-- Unfold a negative membership, with an optional fixed-length end. -/
   | reUnfoldNeg (s r c : Node) (fixed : Option Bool)
+  /-- `true` to `(=> (not (= s t)) (not (= (str.len s) 0)))` for the empty word
+  `t`: `string_length_non_empty`. -/
+  | stringLengthNonEmpty (s t : Node)
+  /-- `true` to `(=> (= s t) C)`: `concat_eq` (from the end when `rev`) on
+  nodes (`ConcatEq.conc?`). -/
+  | concatEq (rev : Bool) (s t C : Node)
+  /-- `true` to `(=> (= s t) (=> (= (str.len s₁) (str.len t₁)) (= s₁ t₁)))`:
+  `concat_unify` (from the end when `rev`) on nodes (`ConcatEq.unifyOk`). -/
+  | concatUnify (rev : Bool) (s t s₁ t₁ : Node)
   /-- The case split `(or x (not x))` as a rewrite of `true`. -/
   | split (x : Node)
 
@@ -388,6 +398,13 @@ def StaticProc.Ok : StaticProc → Node → Node → Prop
   | .reUnfoldNeg s r c fixed, n, m =>
     n = Node.mkTrue ∧ m = ReUnfold.lemma false s r c ∧ ReUnfold.neg? s r = some (c, fixed) ∧
       ReUnfold.ok false s r c = true
+  | .stringLengthNonEmpty s t, n, m =>
+    n = Node.mkTrue ∧ m = Node.mkNode .IMPLIES #[StringsLemma.nonEmptyHyp s t, StringsLemma.nonEmpty s] ∧
+      StringsLemma.nonEmptyOk s t = true
+  | .concatUnify rev s t s₁ t₁, n, m =>
+    n = Node.mkTrue ∧ m = ConcatEq.unifyLemma s t s₁ t₁ ∧ ConcatEq.unifyOk rev s t s₁ t₁ = true
+  | .concatEq rev s t C, n, m =>
+    n = Node.mkTrue ∧ m = ConcatEq.lemma s t C ∧ ConcatEq.conc? rev s t = some C ∧ ConcatEq.ok s t C = true
   | .split x, n, m =>
     n = Node.mkTrue ∧ m = Node.orNode x (Node.notNode x) ∧ x.smtTypeF = .Bool
   | .dtSplit s d t, n, m =>
@@ -474,6 +491,17 @@ def StaticProc.cmds : StaticProc → Node → Node → CCmdList
   | .reUnfoldNeg s r _ none, _, _ => StaticProc.scopedCmds (ReUnfold.hyp false s r) .re_unfold_neg .nil
   | .reUnfoldNeg s r _ (some rev), _, _ =>
     StaticProc.scopedCmds (ReUnfold.hyp false s r) .re_unfold_neg_concat_fixed (.cons (.Boolean rev) .nil)
+  | .stringLengthNonEmpty s t, _, _ =>
+    StaticProc.scopedCmds (StringsLemma.nonEmptyHyp s t) .string_length_non_empty .nil
+  -- (assume both premises, the step, `scope` twice, `true_intro` and `symm`:
+  -- `StaticProc.scoped2Cmds` in the verification)
+  | .concatUnify rev s t s₁ t₁, _, _ =>
+    .cons (.assume_push (ConcatEq.hyp s t).toEo) <| .cons (.assume_push (ConcatEq.lenEq s₁ t₁).toEo) <|
+    .cons (.step .concat_unify (.cons (.Boolean rev) .nil) (.cons 1 (.cons 0 .nil))) <|
+    .cons (.step_pop .scope .nil (.cons 0 .nil)) <| .cons (.step_pop .scope .nil (.cons 0 .nil)) <|
+    .cons (.step .true_intro .nil (.cons 0 .nil)) (.cons (.step .symm .nil (.cons 0 .nil)) .nil)
+  | .concatEq rev s t _, _, _ =>
+    StaticProc.scopedCmds (ConcatEq.hyp s t) .concat_eq (.cons (.Boolean rev) .nil)
   | .split x, _, _ => StaticProc.lemmaCmds (.step .split (.cons x.toEo .nil) .nil)
   | .dtSplit _ _ t, _, _ => StaticProc.lemmaCmds (.step .dt_split (.cons t.toEo .nil) .nil)
 

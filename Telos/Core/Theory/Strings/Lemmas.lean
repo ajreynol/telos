@@ -49,4 +49,19 @@ def eager (t : Node) : Option Node :=
   | .app (.kind .STRING_STOI) ⟨[_]⟩ => some (mkNode .GEQ #[t, negOne])
   | _ => none
 
+/-- The premise of `string_length_non_empty`: `(not (= s t))`. -/
+def nonEmptyHyp (s t : Node) : Node := notNode (eqNode s t)
+
+/-- The conclusion of `string_length_non_empty`: `(not (= (str.len s) 0))`. -/
+def nonEmpty (s : Node) : Node := notNode (eqNode (StringsExt.len s) (.const (.integer 0)))
+
+/-- What `string_length_non_empty` asks: `t` is the empty word, the premise and
+the conclusion are well typed, and the premise is closed. -/
+def nonEmptyOk (s t : Node) : Bool :=
+  (match t with
+    | .const (.string []) | .const (.emptySeq _) => true
+    | _ => false) &&
+  decide ((nonEmptyHyp s t).smtTypeF = .Bool) && decide ((nonEmpty s).smtTypeF = .Bool) &&
+  QuantFreeVars.closed (nonEmptyHyp s t)
+
 end Telos.StringsLemma
