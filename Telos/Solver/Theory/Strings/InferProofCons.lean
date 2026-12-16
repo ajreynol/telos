@@ -749,11 +749,8 @@ def coreSteps (k : Kind) (n : Nat) (m : Nat) (flip rev : Bool) (conc : Node) : M
         let d := if lower then Node.mkNode .SUB #[r, .const (.integer (v + 1))]
           else Node.mkNode .SUB #[.const (.integer (v - 1)), r]
         let P := Node.mkNode .GEQ #[d, zero]
-        let pP : EqProof := match ArithEntail.proveGeq P with
-          | some r => EqProof.ofRw r
-          | none =>
-            let eP := Node.eqNode P Node.mkTrue
-            .valid eP [LemmaProof.argStep .arith_string_pred_entail eP]
+        let some rP := ArithEntail.proveGeq P | continue
+        let pP := EqProof.ofRw rP
         if (EqProof.check A pP).isNone then continue
         let some qd := substOne r c toC P | continue
         let some (_, P') := EqProof.check A qd | continue
@@ -842,12 +839,10 @@ def coreSteps (k : Kind) (n : Nat) (m : Nat) (flip rev : Bool) (conc : Node) : M
       | _ => throw "no length premise"
     let P := Node.mkNode .GEQ #[l, zero]
     -- The rewriter, then the certified length-bound procedure.
-    let nonneg : EqProof := if (← rewriteC P) == Node.mkTrue then .rw P
+    let nonneg : EqProof ← if (← rewriteC P) == Node.mkTrue then pure (.rw P)
       else match ArithEntail.proveGeq P with
-        | some r => EqProof.ofRw r
-        | none =>
-          let eP := Node.eqNode P Node.mkTrue
-          .valid eP [LemmaProof.argStep .arith_string_pred_entail eP]
+        | some r => pure (EqProof.ofRw r)
+        | none => throw "a length that is not known to be nonnegative"
     let some _ := EqProof.check A nonneg | throw "a length that is not known to be nonnegative"
     let (_, i) ← litFact nonneg
     let (C, j) ← rule .string_decompose [.node (Node.mkBool false)] [i, 0]

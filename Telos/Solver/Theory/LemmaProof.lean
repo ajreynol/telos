@@ -27,9 +27,6 @@ open Eo
 
 namespace Telos.Solver.LemmaProof
 
-/-- A CPC proof of one step of rule `r` with the term argument `x`. -/
-def argStep (r : CRule) (x : Node) : CCmd := .step r (.cons x.toEo .nil) .nil
-
 /-- An implication `(=> h F)` proven by `q` under `h`: `EqProof.implies`, when
 `q` proves what `F` gives as an assumption from `h`. -/
 def implies (h F : Node) (q : EqProof) : Option EqProof :=
