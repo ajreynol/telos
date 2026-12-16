@@ -23,9 +23,8 @@ by its reason.
 - Edges between constants evaluated from interpreted applications are not
   supported (no theory uses them yet): the builder fails.
 - An edge asserted by a theory, an internal fact, is proven by its inference
-  (`proveFact`), from the proofs of its premises in the engine and, for its
-  theory reasoning, CPC rule instances that Logos's checker accepts
-  (`EqProof.valid`).
+  (`proveFact`), from the proofs of its premises in the engine and a
+  certificate of the inference on nodes.
 
 The builder is not trusted: the checker checks what it builds, and the
 engine answers `unsat` only if the check succeeds.
@@ -48,7 +47,7 @@ structure BuildCtx where
   /-- The internal facts whose proofs are being built: a premise proved by the
   fact itself has no proof (the engine's graph may have such a path). -/
   active : List Node := []
-  /-- Leave a hole, `valid F []`, for the proof of an internal fact of strings. -/
+  /-- Leave a placeholder, `hole F`, for the proof of an internal fact of strings. -/
   holes : Bool := false
 
 /-- The assumptions so far, and a path to each of their subterms. A congruence
@@ -513,7 +512,7 @@ mutual
     | _ =>
       if id.startsWith "STRINGS_" then
         -- a core inference of strings: its premises from the engine, and its
-        -- CPC proof (`Telos/Solver/Theory/Strings/InferProofCons.lean`)
+        -- certificate (`Telos/Solver/Theory/Strings/InferProofCons.lean`)
         let P := match exp with
           | .app (.kind .AND) ps => ps
           | e => if e == Node.mkTrue then #[] else #[e]
@@ -524,7 +523,7 @@ mutual
         let proof : Option (Node × EqProof) ← match (C.ee.strings.factProofs.getD ⟨F⟩ []).find? (·.1 == id) with
           -- (a hole, filled if the clause is used: `fillHoles`)
           | some (_, P', lit') =>
-            if C.holes then pure (some (F, .valid F []))
+            if C.holes then pure (some (F, .hole F))
             else factProof id P' lit'
           | none => factProof id P conc
         let some q ← Strings.InferProofCons.proveFromProof proof P ps | throw s!"an internal fact of {id} without a proof"
@@ -651,11 +650,11 @@ def proveTerms (C : BuildCtx) (t₁ t₂ : Node) : BuildM EqProof := do
 
 
 mutual
-/-- Fill the holes of a proof (`BuildCtx.holes`) with the CPC proofs of the
+/-- Fill the holes of a proof (`BuildCtx.holes`) with the certificates of the
 internal facts: none if one has no proof. -/
 def fillHoles (proofs : Std.HashMap Key (List (String × Array Node × Node))) :
     EqProof → OptionT PCM EqProof
-  | .validT F [] _ => do
+  | .hole F => do
     for (id, P, lit) in proofs.getD ⟨F⟩ [] do
       if let some c ← OptionT.lift (factProof id P lit) then return c.2
     failure
@@ -962,7 +961,7 @@ def conflictOfStrings (ee : EqualityEngine) (lits : Array Node) (id : String) (p
 /-- The formulas of the holes of a proof (`BuildCtx.holes`), as `fillHoles`
 finds them. -/
 partial def holesOf : EqProof → List Node → List Node
-  | .validT F [] _, acc => F :: acc
+  | .hole F, acc => F :: acc
   | .symm p, acc | .eqTrue p, acc | .fromTrue p, acc | .andElim _ p, acc => holesOf p acc
   | .trans p q, acc => holesOf q (holesOf p acc)
   | .cong _ args, acc | .congAt _ args, acc =>
@@ -980,8 +979,8 @@ abbrev PremiseProofs :=
 /-- The part of `lemmaOfStrings` that needs the engine: the proofs of the
 premises (but `true`) from the explanation, with the assumptions they use. It
 is made when the lemma is sent, so that the engine is not kept (a copy of it
-for each lemma, once it changes); it leaves holes for the internal facts, whose
-proofs run Logos's checker, and keeps their (lazy) proofs. The rest
+for each lemma, once it changes); it leaves holes for internal facts and
+keeps the data needed to build their proofs on demand. The rest
 (`lemmaOfStringsFrom`) is made when a refutation uses the lemma. -/
 def lemmaPremiseProofs (ee : EqualityEngine) (lem : Node) (premises : Array Node) :
     PCM (Except String PremiseProofs) := ExceptT.run do

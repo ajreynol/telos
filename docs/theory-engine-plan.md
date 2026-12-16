@@ -1099,8 +1099,9 @@ rules: `dt_split` for splits, `skolem_intro` for purification, `dt-inst` for an
 instantiation from a tester, and `skolem_intro`, congruence and
 `dt-collapse-selector` for the instantiation of a constructor term. An
 implication (an instantiation from a tester, a selector collapse sent as a
-lemma) is a CPC proof under its hypothesis, closed by `scope`, which
-`EqProof.valid` checks with Logos's checker. The SAT solver gets the lemma
+lemma) has a node certificate under its hypothesis. `EqProof.implies`
+discharges the hypothesis and the printer emits `scope` when exporting the
+CPC proof. The SAT solver gets the lemma
 rewritten (and oriented as cvc5's node ids would): the `EqProof` step `rw t`,
 `(t, rewrite t)` for a well-typed `t`, justified by the rewriter's correctness
 (`rewrite_correct`), relates the two when they have the same rewrite. The same

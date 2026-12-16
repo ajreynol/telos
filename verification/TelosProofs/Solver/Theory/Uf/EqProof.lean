@@ -24,8 +24,7 @@ The cases:
   Then congruence under a stable condition (`shape_condCongr`) relates the
   applications;
 - `eqTrue`: an equation true in a model makes `(= a b)` evaluate to `true`;
-- `validT`: Logos's checker proves the formula from no assumptions (what the
-  step's check, `validCheck`, decides), so it holds in every model;
+- `hole` always fails the check;
 - `rw`: the rewriter is correct (`rewrite_correct_of_logos`);
 - `staticT`, `cert`: static steps and certified rewrites are sound
   (`StaticProc.provesEq`, `Certified.equiv`);
@@ -356,17 +355,10 @@ theorem check_sound (A : Array Node) (hT : ∀ l ∈ A.toList, HasBoolType l.toE
     have hxy := ih hT hS _ _ hp
     simp only [toEo_true, Node.eqNode, Node.mkNode, toEo_eqNode]
     exact condEquiv_true hxy.1 hxy.2
-  | case6 A F cs ok hc =>
-    intro hT hS a b h
-    simp only [EqProof.check, hc, ↓reduceIte, Option.some.injEq] at h
-    obtain ⟨hTr, hCl, hPr⟩ := ok.get.2 hc
-    have hV := LogosFacts.checker_sound _ F.toEo hTr hCl hPr
-    have := lit_sound (Φ := Holds A) hV.1 fun M hM _ => hV.2 M hM
-    rw [h] at this; exact this
-  | case7 A F cs ok hc =>
-    intro hT hS a b h
-    simp [EqProof.check, hc] at h
-  | case8 A p ih =>
+  | case6 A F =>
+    intro _ _ _ _ h
+    cases h
+  | case7 A p ih =>
     intro hT hS a b h
     simp only [EqProof.check, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
     obtain ⟨⟨F, t⟩, hp, h⟩ := h
@@ -381,7 +373,7 @@ theorem check_sound (A : Array Node) (hT : ∀ l ∈ A.toList, HasBoolType l.toE
       have := lit_sound (Φ := Holds A) hb fun M hM hH => hev M hM hH
       rw [h] at this; exact this
     · simp at h
-  | case9 A i p ih =>
+  | case8 A i p ih =>
     intro hT hS a b h
     simp only [EqProof.check, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
     obtain ⟨⟨F, t⟩, hp, h⟩ := h
@@ -410,7 +402,7 @@ theorem check_sound (A : Array Node) (hT : ∀ l ∈ A.toList, HasBoolType l.toE
           exact condEquiv_true (hall _ hmem) fun M hM hH =>
             ((eval_andChain M hM _ hall).1 (hev M hM hH)) _ hmem
       · simp at h
-  | case10 A k p qs ih ihq =>
+  | case9 A k p qs ih ihq =>
     intro hT hS a b h
     simp only [EqProof.check, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
     obtain ⟨⟨F, t⟩, hp, h⟩ := h
@@ -457,11 +449,11 @@ theorem check_sound (A : Array Node) (hT : ∀ l ∈ A.toList, HasBoolType l.toE
             · exact hcv
           · simp at h
       · simp at h
-  | case11 A t args hwt _ =>
+  | case10 A t args hwt _ =>
     intro hT hS a b h
     simp only [EqProof.check, hwt, ↓reduceIte] at h
     simp at h
-  | case12 A t args _ ih =>
+  | case11 A t args _ ih =>
     intro hT hS a b h
     simp only [EqProof.check, Option.bind_eq_bind] at h
     split at h
@@ -493,39 +485,39 @@ theorem check_sound (A : Array Node) (hT : ∀ l ∈ A.toList, HasBoolType l.toE
             have := hwt; unfold Node.WellTyped Node.smtType Node.toSmt at this
             rwa [Node.toEo_app] at this
       · simp at h
-  | case13 A t hwt =>
+  | case12 A t hwt =>
     intro hT hS a b h
     simp only [EqProof.check, hwt, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl⟩ := h
     exact CondEquiv.of_equiv (rewrite_correct_of_logos t (of_decide_eq_true hwt))
-  | case14 A t hwt =>
+  | case13 A t hwt =>
     intro hT hS a b h
     simp [EqProof.check, hwt] at h
-  | case15 A o t hwt =>
+  | case14 A o t hwt =>
     intro hT hS a b h
     simp only [EqProof.check, hwt, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl⟩ := h
     exact CondEquiv.of_equiv ((rewriteCert t o).2.equiv (of_decide_eq_true hwt))
-  | case16 A o t hwt =>
+  | case15 A o t hwt =>
     intro hT hS a b h
     simp [EqProof.check, hwt] at h
-  | case17 A p n m ok hc =>
+  | case16 A p n m ok hc =>
     intro hT hS a b h
     simp only [EqProof.check, hc, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl⟩ := h
     exact CondEquiv.of_equiv (ProvesEq.equiv (StaticProc.provesEq p _ _ (ok.get.2 hc)))
-  | case18 A p n m ok hc =>
+  | case17 A p n m ok hc =>
     intro hT hS a b h
     simp [EqProof.check, hc] at h
-  | case19 A n m c hwt =>
+  | case18 A n m c hwt =>
     intro hT hS a b h
     simp only [EqProof.check, hwt, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl⟩ := h
     exact CondEquiv.of_equiv (Certified.equiv c (of_decide_eq_true hwt))
-  | case20 A n m c hwt =>
+  | case19 A n m c hwt =>
     intro hT hS a b h
     simp [EqProof.check, hwt] at h
-  | case21 A h F q hc ih =>
+  | case20 A h F q hc ih =>
     intro hT hS a b hab
     simp only [EqProof.check, hc, ↓reduceIte, Option.some.injEq] at hab
     simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hc
@@ -536,10 +528,10 @@ theorem check_sound (A : Array Node) (hT : ∀ l ∈ A.toList, HasBoolType l.toE
     obtain ⟨hIb, hIv⟩ := implies_valid hh hFb fun M hM hhM => hFv M hM (by simpa [Holds] using hhM)
     have := lit_sound (Φ := Holds A) hIb fun M hM _ => hIv M hM
     rw [hab] at this; exact this
-  | case22 A h F q hc _ =>
+  | case21 A h F q hc _ =>
     intro hT hS a b hab
     simp [EqProof.check, hc] at hab
-  | case23 A plan qs hc ih =>
+  | case22 A plan qs hc ih =>
     intro hT hS a b h
     simp only [EqProof.check, hc, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl⟩ := h
@@ -547,39 +539,39 @@ theorem check_sound (A : Array Node) (hT : ∀ l ∈ A.toList, HasBoolType l.toE
     rw [toEo_true]
     exact condEquiv_true (MultAbs.bool_type hc.1) fun M hM hA =>
       MultAbs.sound hM hc.1 (ih hT hS hc.2 M hM hA)
-  | case24 A plan qs hc _ =>
+  | case23 A plan qs hc _ =>
     intro hT hS a b hab
     simp [EqProof.check, hc] at hab
-  | case25 A =>
+  | case24 A =>
     rename_i _ _ _ l hl; simp at hl
-  | case26 A l ls q qs ihq ih =>
+  | case25 A l ls q qs ihq ih =>
     rename_i hT hS hf x hx
     simp only [EqProof.check.checkFalses, Bool.and_eq_true, beq_iff_eq] at hf
     rcases List.mem_cons.1 hx with rfl | hx
     · have := ihq hT hS _ _ hf.1; rwa [toEo_false] at this
     · exact ih hT hS hf.2 x hx
-  | case27 t A x h₁ h₂ =>
+  | case26 t A x h₁ h₂ =>
     rename_i _ _ hf _ _
     exfalso
     cases x <;> cases t <;> simp_all [EqProof.check.checkFalses]
-  | case28 A =>
+  | case27 A =>
     rename_i _ _ _ _ _ _ l hl
     simp at hl
-  | case29 A l ls q qs ihq ih =>
+  | case28 A l ls q qs ihq ih =>
     rename_i hT hS hc M hM hA x hx
     simp only [EqProof.check.checkLits, Bool.and_eq_true, beq_iff_eq] at hc
     rcases List.mem_cons.1 hx with rfl | hx
     · exact (lit_of_assumptionEq (ihq hT hS _ _ hc.1)).2 M hM hA
     · exact ih hT hS hc.2 M hM hA x hx
-  | case30 t A x h₁ h₂ =>
+  | case29 t A x h₁ h₂ =>
     rename_i _ _ hc _ _ _ _ _
     exfalso
     cases x <;> cases t <;> simp_all [EqProof.check.checkLits]
-  | case31 A cs i =>
+  | case30 A cs i =>
     rename_i _ _ ds h _
     simp only [EqProof.check.checkArgs, Option.some.injEq] at h
     subst h; simp
-  | case32 A cs rest i ih =>
+  | case31 A cs rest i ih =>
     rename_i hT hS ds h hcs
     simp only [EqProof.check.checkArgs, Option.bind_eq_bind, Option.bind_eq_some_iff,
       Option.some.injEq] at h
@@ -590,7 +582,7 @@ theorem check_sound (A : Array Node) (hT : ∀ l ∈ A.toList, HasBoolType l.toE
     refine List.Forall₂.cons ?_ (ih hT hS ds' hds' hcs)
     have hw := hcs _ (Array.mem_toList_iff.2 (Array.getElem_mem hi))
     exact CondEquiv.refl _ hw
-  | case33 A cs q rest i ihq ih =>
+  | case32 A cs q rest i ihq ih =>
     rename_i hT hS ds h hcs
     simp only [EqProof.check.checkArgs, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
     obtain ⟨c, hc, ⟨a, d⟩, hq, h⟩ := h

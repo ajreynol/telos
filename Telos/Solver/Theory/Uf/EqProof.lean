@@ -1,7 +1,6 @@
 import Telos.Core.Step.Tri
 import Telos.Core.Theory.Quantifiers.FreeVars
 import Telos.Core.Node.DecEq
-import Telos.Core.Node.OfEo
 import Telos.Core.Step.Certified
 import Telos.Core.Theory.Arith.MultAbs
 import Telos.Rewriter.Rewrite
@@ -37,11 +36,8 @@ The rules, with the conclusion each gives:
   application is (`Op.childrenTypedOfParent`), for the arguments without a
   proof;
 - `eqTrue p`: `((= a b), true)` from `p : (a, b)`;
-- `valid F cs`: what `F` gives as an assumption, for a formula `F` that the CPC
-  proof `cs` proves, as Logos's checker finds when it runs `cs` from the empty
-  state. `F` is then valid (Logos's `proven_from_empty_valid`), so this holds
-  in every model: it brings theory reasoning, such as a datatypes rule
-  (`dt-cons-eq`, `dt-inst`, ...), into the proof;
+- `hole F` is a pending internal fact. The checker rejects it until the
+  builder replaces it with a proof of `F` (`EqBuild.fillHoles`).
 - `fromTrue p`: what `F` gives as an assumption, from `p : (F, true)`;
 - `andElim i p`: `(lᵢ, true)` from `p : ((and l₁ … lₙ), true)`;
 - `orElim k p qs`: `(lₖ, true)` from `p : ((or l₁ … lₙ), true)` and, in order,
@@ -60,8 +56,6 @@ The rules, with the conclusion each gives:
   is only printed (`Telos/Solver/Theory/Uf/EqProofCpc.lean`).
 -/
 
-open Eo
-
 namespace Telos.Solver
 
 /-- A path to a subterm: an assumption, and child indices from it. -/
@@ -70,33 +64,14 @@ structure SubPath where
   path : List Nat
   deriving Inhabited, Repr
 
-/-- What `EqProof.check` requires of a step `valid F cs`: Logos's checker,
-run on `cs` from the empty state, proves `F`. -/
-def ValidOk (F : Node) (cs : List CCmd) : Prop :=
-  let cmds := cs.foldr CCmdList.cons CCmdList.nil
-  CmdListTranslationOk cmds ∧ __eo_state_is_closed (runFromEmpty cmds) = true ∧
-    __eo_state_proven_nth (runFromEmpty cmds) 0 = F.toEo
-
-/-- The check of `valid F cs`: `true` only if `ValidOk F cs`. Its time is a
-profiling probe (`solver: Logos checker`), keyed by the rule of the last step. -/
-def validCheck (F : Node) (cs : List CCmd) : {b : Bool // b = true → ValidOk F cs} :=
-  let cmds := cs.foldr CCmdList.cons CCmdList.nil
-  Profile.time "solver: Logos checker" (fun _ => lastRuleName cmds) fun _ =>
-  ⟨decide (CmdListTranslationOk cmds) && __eo_state_is_closed (runFromEmpty cmds) &&
-      @decide _ (Node.decTermEq (__eo_state_proven_nth (runFromEmpty cmds) 0) F.toEo), fun h => by
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-    exact ⟨h.1.1, h.1.2, h.2⟩⟩
-
 inductive EqProof where
   | assume (i : Nat)
   | symm (p : EqProof)
   | trans (p q : EqProof)
   | cong (src : SubPath) (args : Array (Option EqProof))
   | eqTrue (p : EqProof)
-  /-- `valid F cs`, with its check (`validCheck F cs`), which is run at most
-  once however often the proof is checked: a theory lemma's proof is checked
-  when it is made, and again in the certificate of the refutation. -/
-  | validT (F : Node) (cs : List CCmd) (ok : Thunk {b : Bool // b = true → ValidOk F cs})
+  /-- Placeholder for a lazy string inference. Never accepted by `check`. -/
+  | hole (F : Node)
   | fromTrue (p : EqProof)
   | andElim (i : Nat) (p : EqProof)
   | orElim (k : Nat) (p : EqProof) (qs : List EqProof)
@@ -120,9 +95,6 @@ inductive EqProof where
 
 namespace EqProof
 
-/-- What `F` gives as an assumption, by the CPC proof `cs` (checked at most once). -/
-def valid (F : Node) (cs : List CCmd) : EqProof := .validT F cs (Thunk.mk fun _ => validCheck F cs)
-
 /-- `(= n m)` by the static step `p`, whose side condition holds. -/
 def ofStatic (p : StaticProc) (n m : Node) (h : p.Ok n m) : EqProof :=
   .staticT p n m (Thunk.pure ⟨true, fun _ => h⟩)
@@ -135,22 +107,6 @@ skolem has the same type as `t`, so an ill-typed term cannot be certified. -/
 def purify (t : Node) : EqProof :=
   .symm (.staticT .purify t (Node.mkPurifySkolem t) (Thunk.mk fun _ =>
     ⟨decide (t.smtTypeF ≠ .None), fun h => ⟨rfl, of_decide_eq_true h⟩⟩))
-
-end EqProof
-
-/-- A formula with a CPC proof that has been checked (`EqProof.validCheck`). -/
-abbrev CheckedValid := {p : Node × List CCmd // ValidOk p.1 p.2}
-
-/-- `(F, cs)`, if `cs` proves `F`. -/
-def CheckedValid.check? (F : Node) (cs : List CCmd) : Option CheckedValid :=
-  let ok := validCheck F cs
-  if h : ok.1 = true then some ⟨(F, cs), ok.2 h⟩ else none
-
-/-- The step `valid F cs`, its check already done. -/
-def CheckedValid.proof (c : CheckedValid) : EqProof :=
-  .validT c.1.1 c.1.2 (Thunk.pure ⟨true, fun _ => c.2⟩)
-
-namespace EqProof
 
 /-- What an assumption gives. -/
 def assumptionEq (l : Node) : Node × Node :=
@@ -193,7 +149,7 @@ def check (A : Array Node) : EqProof → Option (Node × Node)
     let ds ← checkArgs A cs args.toList 0
     some (t, .app op ds.toArray)
   | .eqTrue p => (check A p).map fun (a, b) => (Node.eqNode a b, Node.mkTrue)
-  | .validT F _ ok => if ok.get.1 then some (assumptionEq F) else none
+  | .hole _ => none
   | .fromTrue p => do
     let (F, t) ← check A p
     if t == Node.mkTrue then some (assumptionEq F) else none

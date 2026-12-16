@@ -31,7 +31,7 @@ import TelosProofs.Core.Theory.Strings.Ext
 import TelosProofs.Core.Theory.Strings.ReUnfoldPos
 import TelosProofs.Core.Theory.Strings.Lemmas
 import TelosProofs.Core.Theory.Strings.Reduce
-import TelosProofs.Core.Theory.Strings.ConcatEq
+import TelosProofs.Core.Theory.Strings.Inference
 
 /-!
 # Statically justified steps are CPC steps
@@ -573,6 +573,13 @@ theorem StaticProc.provesEq : ∀ (p : StaticProc) (n m : Node), p.Ok n m → Pr
   | .reUnfoldPos _ _ _, _, _, h => ReUnfold.pos_provesEq h
   | .reUnfoldNeg _ _ _ _, _, _, h => ReUnfold.neg_provesEq h
   | .stringLengthNonEmpty _ _, _, _, h => StringsLemma.nonEmpty_provesEq h
+  | .stringContains _ _, _, _, h => StringsReduce.contains_provesEq h
+  | .stringDecompose _ _, _, _, h => StringsReduce.decompose_provesEq h
+  | .seqUnitInj _ _, _, _, h => StringsInference.unit_provesEq h
+  | .reInter _ _ _, _, _, h => StringsInference.inter_provesEq h
+  | .reConcat _ _ _ _, _, _, h => StringsInference.concat_provesEq h
+  | .concatLprop _ _ _ _ _ _, _, _, h => StringsInference.lprop_provesEq h
+  | .concatCprop _ _ _ _ _ _, _, _, h => StringsInference.cprop_provesEq h
   | .concatEq _ _ _ _, _, _, h => ConcatEq.provesEq h
   | .concatUnify _ _ _ _ _, _, _, h => ConcatEq.unify_provesEq h
   | .concatCsplit _ _ _ _ _, _, _, h => ConcatEq.csplit_provesEq h

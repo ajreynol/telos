@@ -231,9 +231,13 @@ with
             match k₁.ty? with
             | some X => .ty (selectorTy s d i j X)
             | none => .none
+          | .APPLY_UPDATER, .const (.dtSel (.datatype s d) i j), [k₁, k₂] =>
+            match k₁.ty?, k₂.ty? with
+            | some X, some Y => .ty (updaterTy s d i j X Y)
+            | _, _ => .none
           | .APPLY_TESTER, .const (.dtCons (.datatype s d) i), [k₁] =>
             match k₁.ty? with
-            | some X => .ty (testerTy (SmtEval.native_string_lit s) d.toEo i X)
+            | some X => .ty (testerType (SmtEval.native_string_lit s) d.smtLayout.get i X)
             | none => .none
           | _, _, _ => .none
 

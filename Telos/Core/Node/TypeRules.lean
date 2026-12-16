@@ -30,6 +30,35 @@ def selAppTy (s : native_String) (dd : SmtDatatypeDecl) (i j : native_Nat) (X : 
   let R := __smtx_ret_typeof_sel s dd i j
   __smtx_typeof_guard_wf R (__smtx_typeof_apply (SmtType.FunType (SmtType.Datatype s dd) R) X)
 
+/-- Type the constructor rebuilt by an updater. Field `j` takes the
+replacement's type and every other field takes its selector's result type. -/
+def updateFieldsTy (s : native_String) (dd : SmtDatatypeDecl) (i j : Nat) (X Y : SmtType) :
+    Nat → SmtType → SmtType
+  | 0, A => A
+  | k + 1, A => __smtx_typeof_apply (updateFieldsTy s dd i j X Y k A)
+      (if native_nateq j k then Y else selAppTy s dd i k X)
+
+/-- Type the test and both branches of an update from the two argument types.
+The index check is needed even for a constructor with no selectors. -/
+def updateTy (s : native_String) (dd : SmtDatatypeDecl) (i j : Nat) (X Y : SmtType) : SmtType :=
+  let n := __smtx_dt_num_sels (__smtx_dd_lookup s dd) i
+  if native_zlt (native_nat_to_int j) (native_nat_to_int n) then
+    let T := SmtType.Datatype s dd
+    let C := __smtx_typeof_dt_cons_rec T (__smtx_dt_resolve (__smtx_dd_lookup s dd) dd) i
+    let test := __smtx_typeof_guard C (__smtx_typeof_apply (.FunType T .Bool) X)
+    __smtx_typeof_ite test (updateFieldsTy s dd i j X Y n (__smtx_typeof_guard_wf T C)) X
+  else .None
+
+/-- Tuple updates select a field of the unique constructor of `@Tuple`.
+The reserved name is internal, so only an explicitly formed tuple can use it. -/
+def tupleUpdateTy (i : Int) : SmtType → SmtType → SmtType
+  | X@(.Datatype s (.cons s2 d .nil)), Y =>
+    if native_and (native_and (native_streq s (native_string_lit "@Tuple"))
+        (native_streq s2 (native_string_lit "@Tuple"))) (native_zleq 0 i) then
+      updateTy (native_string_lit "@Tuple") (__eo_to_smt_tuple_decl d) 0 (native_int_to_nat i) X Y
+    else .None
+  | _, _ => .None
+
 /-- The type of `((_ tuple.select i) t)`, for `t` of type `X` and the index `I`
 (`__eo_to_smt_tuple_select`). -/
 def tupleSelTy : SmtType → SmtTerm → SmtType

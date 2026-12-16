@@ -59,6 +59,23 @@ where
     | .app (.kind .NOT) #[b'] => if b' == a then 3 else 0
     | _ => 0
 
+/-- For opposite Boolean branches the premise of `ite-neg-branch` is
+`(= (not y) x)`. Reflexivity or double negation proves it on nodes. -/
+private def iteNegBranch (n c x y : Node) : Option (Rw n) := do
+  let a := notNode y
+  let m := eqNode c x
+  let p : Certified a x ←
+    if h : a = x then some (h ▸ Certified.refl a)
+    else if h : TRule.boolDoubleNotElim.Ok [x] a x then
+      some (.static (.template .boolDoubleNotElim [x] false) h (.refl x))
+    else none
+  if h : TRule.iteNegBranch.PremOk [c, x, y] [(a, x)] n m then
+    some ⟨m, .prem .iteNegBranch [c, x, y] [(a, x, x)] h
+      (fun i hi => by cases i with | zero => exact p | succ i => simp at hi)
+      (fun i hi => by cases i with | zero => exact .refl x | succ i => simp at hi)
+      (.refl m)⟩
+  else none
+
 /-- cvc5's `flattenNode`, as a status and result node. The result is certified
 separately. -/
 def flattenResult (k : Kind) (n : Node) (trivial skip : Node) : RewriteStatus × Node := Id.run do
@@ -207,12 +224,7 @@ where
       if p != 0 then
         again <|
           if p == 1 then byRule "ite-eq-branch" n
-          -- (ite c (not y) y): the premise (= (not y) (not y)) of ite-neg-branch
-          else if p == 2 then byRuleWithPremises .ite_neg_branch [c, x, y]
-            [stepCmd .refl [notNode y]] n
-          -- (ite c x (not x)): the premise (= (not (not x)) x) of ite-neg-branch
-          else byRuleWithPremises .ite_neg_branch [c, x, y]
-            [stepCmd .bool_double_not_elim [x]] n
+          else iteNegBranch n c x y
       else
       let p := equalityParity c x
       if !x.isConst && p != 0 then

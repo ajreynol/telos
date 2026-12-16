@@ -92,13 +92,6 @@ private theorem selectorType_eq (s : native_String) (d : DatatypeDecl) (i j : Na
   cases __eo_to_smt_reserved_datatype_name s <;>
     simp [native_ite, __smtx_typeof_guard_wf, __smtx_typeof_apply]
 
-private def testerType (s : native_String) (b : DatatypeBlock) (i : Nat) (X : SmtType) : SmtType :=
-  if __eo_to_smt_reserved_datatype_name s then .None
-  else
-    let T := SmtType.Datatype s b.smt
-    __smtx_typeof_guard (__smtx_typeof_dt_cons_rec T (__smtx_dt_resolve (__smtx_dd_lookup s b.smt) b.smt) i)
-      (__smtx_typeof_apply (.FunType T .Bool) X)
-
 private theorem testerType_eq (s : native_String) (d : DatatypeDecl) (i : Nat) (X : SmtType) :
     testerType s (SortTyCache.blockOf d) i X = testerTy s d i X := by
   simp only [testerType, SortTyCache.blockOf, TypeNode.datatypeBlockOfSmt_smt, testerTy]

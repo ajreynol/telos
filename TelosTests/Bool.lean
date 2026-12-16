@@ -60,6 +60,22 @@ def rw (n : Node) : String := (rewrite n).toSmtLib
 #guard rw (iteNode a a b) == "(or a b)"
 #guard rw (iteNode a b (notNode b)) == "(= a b)"
 #guard rw (iteNode a (notNode b) b) == "(= a (not b))"
+-- Both premise proofs for ite-neg-branch should use the node template
+-- and still export a replayable proof, even with an update in a branch.
+private def opposite (t e : Node) : Bool := Id.run do
+  let n := iteNode a t e
+  let some (_, r) := BoolRewriter.rewriteCase {} n | return false
+  let .prem .iteNegBranch .. := r.2 | return false
+  let .ok steps := Proof.emitProof r | return false
+  return r.1 == eqNode a t && decide (ProvesEq ((Proof.toCmds steps).foldr .cons .nil) n r.1)
+
+#guard opposite (notNode b) b
+#guard opposite b (notNode b)
+#guard
+  let p := Node.var "p" (TypeNode.mkTuple [.integer])
+  let b := eqNode p (mkIndexedNode .TUPLE_UPDATE #[0] #[p, x])
+  opposite b (notNode b)
+
 #guard rw (iteNode a mkTrue (notNode a)) == "true"
 #guard rw (iteNode a (iteNode a b c) c) == "(ite a b c)"
 #guard rw (iteNode a x (iteNode (notNode a) y x)) == "(ite a x y)"

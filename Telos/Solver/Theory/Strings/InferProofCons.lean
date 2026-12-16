@@ -1,5 +1,4 @@
 import Telos.Solver.Theory.ProofStepBuffer
-import Telos.Core.Node.OfEo
 import Telos.Preprocess.Theory.StringsStaticRewrite
 import Telos.Solver.Theory.Strings.RegexpOperation
 import Telos.Solver.Theory.Strings.Reduce
@@ -37,14 +36,11 @@ applied to known facts is a static step on the nodes that states its lemma
 `string_length_non_empty`, `re_unfold_pos`: `StaticProc.concatEq`, …), used by
 modus ponens, or a Boolean step on the nodes (`ProofStepBuffer.andElim`, …); a
 constant below a sum of lengths is refuted by the certified arithmetic
-entailment (`lengthSumConflict`). The other CPC rules still take their conclusion
-from Logos, and are justified by the lemma of the rule from its premises, which
-Logos checks (`ProofStepBuffer.rule`).
+entailment (`lengthSumConflict`). CPC commands are built only when printing
+a proof.
 The choices (which premise is the main equality, its orientation, the
 direction) are tried in turn; the first proof that checks is kept.
 -/
-
-open Eo
 
 namespace Telos.Solver.Strings.InferProofCons
 
@@ -461,31 +457,87 @@ def reUnfoldPos (i : Nat) : M (Node × Nat) := do
     | none => pure ()
   throw "re_unfold_pos that the nodes do not decide"
 
-/-- The branch of the eager reduction `(ite c a b)` of the atom `c`
-(`string_eager_reduction`) that the known literal `i` of `c` selects: `a` for
-`c`, `b` for `(not c)`. A static step on the nodes
-(`StaticProc.stringEagerReduction`); the rewriter selects the branch. Else the
-CPC rules (`ite_elim1`, `ite_elim2`, `resolution`). -/
+/-- The known containment literal selects a branch of its eager reduction.
+The branch is proved by congruence and the rewrite of an ITE with a constant
+condition. -/
 def eagerBranch (c : Node) (i : Nat) : M (Node × Nat) := do
-  let pol := match (← get).A[i]? with
-    | some (.app (.kind .NOT) #[_]) => false
-    | _ => true
-  match he : StringsLemma.eager c with
-  | some lem =>
-    let .app (.kind .ITE) #[_, a, b] := lem | pure ()
-    if h : c.smtTypeF ≠ .None ∧ lem.smtTypeF = .Bool then
-      let br := if pol then a else b
-      let sel := Node.mkNode .ITE #[Node.mkBool pol, a, b]
-      if (← rewriteC sel) == (← rewriteC br) then
-        -- `(lem, true)`, `(sel, true)` by the literal, then `(br, true)`
-        let pl : EqProof := .symm (.ofStatic (.stringEagerReduction c) Node.mkTrue lem ⟨rfl, he, h.1, h.2⟩)
-        let ps : EqProof := .trans (.symm (.congAt lem #[some (.assume i), none, none])) pl
-        return ← litFact (.trans (.trans (.rw br) (.symm (.rw sel))) ps)
-  | _ => pure ()
-  let (_, r) ← rule .string_eager_reduction [.node c] []
-  let (_, d) ← rule (if pol then .ite_elim1 else .ite_elim2) [] [r]
-  if pol then rule .resolution [.node (Node.mkBool false), .node c] [d, i]
-  else rule .resolution [.node (Node.mkBool true), .node c] [d, i]
+  let .app (.kind .STRING_CONTAINS) #[x, y] := c | throw "expected containment"
+  let pol := (← get).A[i]? == some c
+  let lem := eagerContainsCpc x y
+  if h : StringsReduce.sameSeq x y = true ∧ (StringsReduce.Reduce.contains x y).smtTypeF = .Bool ∧ lem.smtTypeF = .Bool then
+    let .app (.kind .ITE) #[_, a, b] := lem | throw "expected a conditional reduction"
+    let br := if pol then a else b
+    let sel := Node.mkNode .ITE #[Node.mkBool pol, a, b]
+    let pl : EqProof := .symm (.ofStatic (.stringContains x y) Node.mkTrue lem ⟨rfl, rfl, h⟩)
+    let ps : EqProof := .trans (.symm (.congAt lem #[some (.assume i), none, none])) pl
+    return ← litFact (.trans (.trans (.rw br) (.symm (.rw sel))) ps)
+  throw "ill-typed containment"
+
+open StringsInference in
+/-- Propagate a strict comparison of the lengths of the first components. -/
+def concatLprop (rev : Bool) (e l : Nat) : M (Node × Nat) := do
+  let A := (← get).A
+  let some (.app (.kind .EQUAL) #[t, s]) := A[e]? | throw "expected equality"
+  let some (.app (.kind .GT) #[.app (.kind .STRING_LENGTH) #[a], .app (.kind .STRING_LENGTH) #[b]]) :=
+    A[l]? | throw "expected a strict length comparison"
+  match hn : ConcatEq.nilOf t.smtTypeF with
+  | some N =>
+    let L := lemma (ConcatEq.hyp t s) (longer a b) (lprop rev N a b)
+    if h : ConcatEq.head? rev t = some a ∧ ConcatEq.head? rev s = some b ∧
+        N.smtTypeF = t.smtTypeF ∧ (ConcatEq.splitRest rev a b).smtTypeF = t.smtTypeF ∧
+        ok (ConcatEq.hyp t s) (longer a b) (lprop rev N a b) then
+      let p := EqProof.ofStatic (.concatLprop rev t s a b N) Node.mkTrue L ⟨rfl, rfl, h.1, h.2.1, hn, h.2.2⟩
+      return ← lemmaFact L (.symm p) [e, l]
+    throw "invalid length propagation"
+  | none => throw "no empty word"
+
+open StringsInference in
+/-- The second component on one side and the first on the other are constants.
+Their overlap determines how much of the latter the nonempty component takes. -/
+def concatCprop (rev : Bool) (e l : Nat) : M (Node × Nat) := do
+  let A := (← get).A
+  let some (.app (.kind .EQUAL) #[t, s]) := A[e]? | throw "expected equality"
+  let some (.app (.kind .NOT) #[.app (.kind .EQUAL) #[.app (.kind .STRING_LENGTH) #[u], .const (.integer 0)]]) :=
+    A[l]? | throw "expected nonzero length"
+  let some (.const (.string v)) := second? rev t | throw "expected a second constant"
+  let some (.const (.string w)) := ConcatEq.head? rev s | throw "expected a leading constant"
+  let C := cprop rev u w v
+  if h : ConcatEq.head? rev t = some u ∧ second? rev t = some (.const (.string v)) ∧
+      ConcatEq.head? rev s = some (.const (.string w)) ∧ t.smtTypeF = .Seq .Char ∧
+      2 ≤ w.length ∧ w.length < 4294967296 ∧ v.length < 4294967296 ∧
+      ok (ConcatEq.hyp t s) (ConcatEq.lenNonZero u) C then
+    let L := ConcatEq.csplitLemma t s u C
+    let p := EqProof.ofStatic (.concatCprop rev t s u w v) Node.mkTrue L ⟨rfl, rfl, h⟩
+    return ← lemmaFact L (.symm p) [e, l]
+  throw "invalid constant propagation"
+
+open StringsInference in
+/-- Split off the first `k` characters of `x` using the nonnegativity and length premises. -/
+def decomposeAt (x k : Node) (i j : Nat) : M (Node × Nat) := do
+  let L := lemma (nonneg k) (bound x k) (decompose x k)
+  if h : StringsReduce.seqArg x = true ∧ k.smtTypeF = .Int ∧ ok (nonneg k) (bound x k) (decompose x k) then
+    let p := EqProof.ofStatic (.stringDecompose x k) Node.mkTrue L ⟨rfl, rfl, h⟩
+    return ← lemmaFact L (.symm p) [i, j]
+  throw "invalid decomposition"
+
+open StringsInference in
+/-- Intersect two memberships on the same string, or concatenate the two
+memberships in order. -/
+def combineMemberships (isInter : Bool) (i j : Nat) : M (Node × Nat) := do
+  let A := (← get).A
+  let some (.app (.kind .STRING_IN_REGEXP) #[x, r]) := A[i]? | throw "expected a membership"
+  let some (.app (.kind .STRING_IN_REGEXP) #[y, s]) := A[j]? | throw "expected a membership"
+  if isInter then
+    if h : x = y ∧ x.smtTypeF = .Seq .Char ∧ ok (mem x r) (mem x s) (inter x r s) then
+      let L := lemma (mem x r) (mem x s) (inter x r s)
+      let p := EqProof.ofStatic (.reInter x r s) Node.mkTrue L ⟨rfl, rfl, h.2⟩
+      return ← lemmaFact L (.symm p) [i, j]
+  else
+    if h : x.smtTypeF = .Seq .Char ∧ ok (mem x r) (mem y s) (concat x r y s) then
+      let L := lemma (mem x r) (mem y s) (concat x r y s)
+      let p := EqProof.ofStatic (.reConcat x r y s) Node.mkTrue L ⟨rfl, rfl, h⟩
+      return ← lemmaFact L (.symm p) [i, j]
+  throw "invalid membership premises"
 
 /-! ## Splitting constants -/
 
@@ -804,9 +856,9 @@ def coreSteps (k : Kind) (n : Nat) (m : Nat) (flip rev : Bool) (conc : Node) : M
       | _ => false
     let some i := (List.range n).find? (fun i => isContains A[i]!)
       | throw "no str.contains"
-    let (atom, pol) := match A[i]! with
-      | .app (.kind .NOT) #[a] => (a, false)
-      | a => (a, true)
+    let atom := match A[i]! with
+      | .app (.kind .NOT) #[a] => a
+      | a => a
     let (C, j) ← eagerBranch atom i
     if conc == Node.mkFalse then
       -- (`STRINGS_CTN_DECOMPOSE`) a negative `str.contains` that, with this
@@ -939,8 +991,8 @@ def coreSteps (k : Kind) (n : Nat) (m : Nat) (flip rev : Bool) (conc : Node) : M
           return (← litFact (.trans toPart partProof)).2
     throw "no premise whose extended rewrite is the conclusion"
   if k == .decompose then
-    let l ← match (A[0]? : Option Node) with
-      | some (Node.app (.kind .GEQ) #[_, l]) => pure l
+    let (x, l) ← match (A[0]? : Option Node) with
+      | some (Node.app (.kind .GEQ) #[.app (.kind .STRING_LENGTH) #[x], l]) => pure (x, l)
       | _ => throw "no length premise"
     let P := Node.mkNode .GEQ #[l, zero]
     -- The rewriter, then the certified length-bound procedure.
@@ -950,7 +1002,7 @@ def coreSteps (k : Kind) (n : Nat) (m : Nat) (flip rev : Bool) (conc : Node) : M
         | none => throw "a length that is not known to be nonnegative"
     let some _ := EqProof.check A nonneg | throw "a length that is not known to be nonnegative"
     let (_, i) ← litFact nonneg
-    let (C, j) ← rule .string_decompose [.node (Node.mkBool false)] [i, 0]
+    let (C, j) ← decomposeAt x l i 0
     if C == conc then return j
     let some q ← bridgeSkolems C conc | throw "a decomposition of another form"
     let (F, i) ← litFact (.trans (.symm q) (atomProof C j))
@@ -1059,7 +1111,7 @@ def coreSteps (k : Kind) (n : Nat) (m : Nat) (flip rev : Bool) (conc : Node) : M
     let _ := hs
     let li ← lengthFact R (Node.notNode (Node.eqNode (len ht) zero))
     let (C, c) ← if k == .csplit then concatCsplit rev e li
-      else rule .concat_cprop [.node (Node.mkBool rev)] [e, li]
+      else concatCprop rev e li
     conclude C c conc R
   | .split =>
     let li ← lengthFact R (Node.notNode (Node.eqNode (len ht) (len hs)))
@@ -1067,7 +1119,7 @@ def coreSteps (k : Kind) (n : Nat) (m : Nat) (flip rev : Bool) (conc : Node) : M
     conclude C c conc R
   | .lprop =>
     let li ← lengthFact R (Node.mkNode .GT #[len ht, len hs])
-    let (C, c) ← rule .concat_lprop [.node (Node.mkBool rev)] [e, li]
+    let (C, c) ← concatLprop rev e li
     conclude C c conc R
   | .unify =>
     let unify (ht hs : Node) (e : Nat) : M Nat := do
@@ -1163,8 +1215,7 @@ def proveReInter (P : Array Node) : RwS (Option (Node × Node × EqProof)) := do
     let mut cur := (first, j₀)
     for k in [1:mems.size] do
       let (_, jk) := mems[k]!
-      let (C, c) ← rule .re_inter [] [cur.2, jk]
-      cur := (C, c)
+      cur ← combineMemberships true cur.2 jk
     if (← rewriteC cur.1) != Node.mkFalse then throw "an intersection that is not empty"
     return (cur.1, ← closeImplies h cur.1 cur.2)
   match ← act.runC {} with
@@ -1184,21 +1235,27 @@ def proveNctn (P : Array Node) : RwS (Option (Node × EqProof)) := do
   if !c.isConst || t.getKind != .STRING_CONCAT then return none
   let act : M (Node × EqProof) := do
     let e ← known h (.assume 0)
-    let mut mems : List Nat := []
+    let mut mems : Array Nat := #[]
     for x in t.getChildren do
       let (_, j) ← if let .const (.string w) := x then do
           let some r := byLiteralInRe w w | throw "literal membership could not be certified"
           litFact (EqProof.ofRw r)
         else do
-          let (_, i) ← rule .re_in_sigma_star [.node x] []
-          trueElim i
-      mems := mems ++ [j]
-    let (Mt, m) ← rule .re_concat [] mems
-    let .app (.kind .STRING_IN_REGEXP) #[_, R] := Mt | throw "a concatenation of another form"
+          let m := ReSigma.membership x (ReSigma.star ReSigma.allchar)
+          if h : TRule.reInSigmaStar.Ok [x] m Node.mkTrue then
+            litFact (.ofStatic (.template .reInSigmaStar [x] false) m Node.mkTrue h)
+          else throw "invalid sigma-star membership"
+      mems := mems.push j
+    let some m := mems[0]? | throw "empty concatenation"
+    let mut m := m
+    for j in mems.extract 1 mems.size do
+      m := (← combineMemberships false m j).2
+    let some Mt@(.app (.kind .STRING_IN_REGEXP) #[t', R]) := (← get).A[m]? | throw "expected a membership"
+    let some align ← sameRw t t' | throw "failed to reassociate concatenation"
     let Mc := Node.mkNode .STRING_IN_REGEXP #[c, R]
     -- `(c, t)`, then the membership of `t`
     let ct : EqProof := if flip then .assume e else .symm (.assume e)
-    let (_, j) ← litFact (.trans (.congAt Mc #[some ct, none]) (atomProof Mt m))
+    let (_, j) ← litFact (.trans (.congAt Mc #[compose (some ct) align, none]) (atomProof Mt m))
     let f ← conclude Mc j Node.mkFalse
     closeImplies h Node.mkFalse f
   match ← act.runC {} with
@@ -1221,8 +1278,14 @@ def prove (id : String) (P : Array Node) (conc : Node) : RwS (Option (Node × Eq
     let #[h] := P | return none
     let act : M (Node × EqProof) := do
       let p ← known h (.assume 0)
-      let (_, c) ← rule .string_seq_unit_inj [] [p]
-      closeImplies h conc c
+      let .app (.kind .EQUAL) #[.app (.kind .SEQ_UNIT) #[x], .app (.kind .SEQ_UNIT) #[y]] := h
+        | throw "expected an equality of units"
+      let L := Node.mkNode .IMPLIES #[StringsInference.unitEq x y, Node.eqNode x y]
+      if hok : (StringsInference.unitEq x y).smtTypeF = .Bool ∧ QuantFreeVars.closed (StringsInference.unitEq x y) = true ∧ (Node.eqNode x y).smtTypeF = .Bool then
+        let q := EqProof.ofStatic (.seqUnitInj x y) Node.mkTrue L ⟨rfl, rfl, hok⟩
+        let (_, c) ← lemmaFact L (.symm q) [p]
+        closeImplies h conc c
+      else throw "invalid unit equality"
     match ← act.runC {} with
     | .ok (r, _) => return some r
     | .error _ => return none

@@ -30,7 +30,7 @@ import Telos.Core.Theory.Sets.Lemmas
 import Telos.Core.Theory.Strings.Lemmas
 import Telos.Core.Theory.Strings.ReUnfold
 import Telos.Core.Theory.Strings.Reduce
-import Telos.Core.Theory.Strings.ConcatEq
+import Telos.Core.Theory.Strings.Inference
 
 /-!
 # Statically justified steps
@@ -204,6 +204,18 @@ inductive StaticProc where
   /-- `true` to `(=> (= t s) (=> (not (= (str.len a) (str.len b))) C))`:
   `concat_split` (from the end when `rev`) on nodes (`ConcatEq.splitOk`). -/
   | concatSplit (rev : Bool) (t s a b C : Node)
+  /-- Propagate a strict length comparison or a constant overlap. -/
+  | concatLprop (rev : Bool) (t s a b N : Node)
+  | concatCprop (rev : Bool) (t s u : Node) (w v : List Nat)
+  /-- Eager reduction of containment. -/
+  | stringContains (x y : Node)
+  /-- Split off a prefix of known length. -/
+  | stringDecompose (x k : Node)
+  /-- Injectivity of `seq.unit`. -/
+  | seqUnitInj (x y : Node)
+  /-- Combine two regular expression memberships. -/
+  | reInter (x r s : Node)
+  | reConcat (x r y s : Node)
   /-- The case split `(or x (not x))` as a rewrite of `true`. -/
   | split (x : Node)
 
@@ -286,12 +298,15 @@ def StaticProc.iteLemmaOf (c t e : Node) : Node :=
   let n := Node.mkNode .ITE #[c, t, e]
   Node.mkNode .ITE #[c, Node.eqNode n t, Node.eqNode n e]
 
-/-- Assume `h`, the step `r` with the arguments `args` from it, `scope`, then
-`true_intro` and `symm`: the lemma `(=> h F)` of the step, as a rewrite of `true`. -/
-def StaticProc.scopedCmds (h : Node) (r : CRule) (args : CArgList) : CCmdList :=
-  .cons (.assume_push h.toEo) <| .cons (.step r args (.cons 0 .nil)) <|
-  .cons (.step_pop .scope .nil (.cons 0 .nil)) <|
-  .cons (.step .true_intro .nil (.cons 0 .nil)) (.cons (.step .symm .nil (.cons 0 .nil)) .nil)
+/-- Assume one or two premises, apply `r` in premise order and close each
+scope. The result rewrites `true` to the corresponding implication. -/
+def StaticProc.scopedCmds (h : Node) (r : CRule) (args : CArgList) (second : Option Node := none) : CCmdList :=
+  let close := CCmd.step_pop .scope .nil (.cons 0 .nil)
+  .cons (.assume_push h.toEo) <| match second with
+  | none => .cons (.step r args (.cons 0 .nil)) (lemmaCmds close)
+  | some h₂ =>
+    .cons (.assume_push h₂.toEo) <| .cons (.step r args (.cons 1 (.cons 0 .nil))) <|
+    .cons close (lemmaCmds close)
 
 /-- `[skolem_intro (@purify n), symm]`. -/
 def StaticProc.purifyCmds (k : Node) : CCmdList :=
@@ -315,6 +330,7 @@ def StaticProc.absorbCmds (n m : Node) : CCmdList :=
   if Absorb.check n m then .cons (.step .absorb (.cons (eqFormula n m) .nil) .nil) .nil
   else .cons (.step .absorb (.cons (eqFormula m n) .nil) .nil) (.cons (.step .symm .nil (.cons 0 .nil)) .nil)
 
+open StringsInference in
 /-- The side condition of a step from `n` to `m`. -/
 def StaticProc.Ok : StaticProc → Node → Node → Prop
   | .arithNorm o, n, m => m = Arith.arithNorm n o ∧ Arith.ArithNormOk n (Arith.polyOf n) (Arith.arithNorm n o)
@@ -407,6 +423,32 @@ def StaticProc.Ok : StaticProc → Node → Node → Prop
   | .stringLengthNonEmpty s t, n, m =>
     n = Node.mkTrue ∧ m = Node.mkNode .IMPLIES #[StringsLemma.nonEmptyHyp s t, StringsLemma.nonEmpty s] ∧
       StringsLemma.nonEmptyOk s t = true
+  | .stringContains x y, n, m =>
+    n = Node.mkTrue ∧ m = StringsReduce.eagerContainsCpc x y ∧ StringsReduce.sameSeq x y = true ∧
+      (StringsReduce.Reduce.contains x y).smtTypeF = .Bool ∧ m.smtTypeF = .Bool
+  | .seqUnitInj x y, n, m =>
+    n = Node.mkTrue ∧ m = Node.mkNode .IMPLIES #[unitEq x y, Node.eqNode x y] ∧
+      (unitEq x y).smtTypeF = .Bool ∧ QuantFreeVars.closed (unitEq x y) = true ∧ (Node.eqNode x y).smtTypeF = .Bool
+  | .reInter x r s, n, m =>
+    n = Node.mkTrue ∧ m = lemma (mem x r) (mem x s) (inter x r s) ∧ x.smtTypeF = .Seq .Char ∧
+      ok (mem x r) (mem x s) (inter x r s)
+  | .reConcat x r y s, n, m =>
+    n = Node.mkTrue ∧ m = lemma (mem x r) (mem y s) (concat x r y s) ∧ x.smtTypeF = .Seq .Char ∧
+      ok (mem x r) (mem y s) (concat x r y s)
+  | .stringDecompose x k, n, m =>
+    n = Node.mkTrue ∧ m = lemma (nonneg k) (bound x k) (decompose x k) ∧
+      StringsReduce.seqArg x = true ∧ k.smtTypeF = .Int ∧ ok (nonneg k) (bound x k) (decompose x k)
+  | .concatLprop rev t s a b N, n, m =>
+    n = Node.mkTrue ∧ m = lemma (ConcatEq.hyp t s) (longer a b) (lprop rev N a b) ∧
+      ConcatEq.head? rev t = some a ∧ ConcatEq.head? rev s = some b ∧
+      ConcatEq.nilOf t.smtTypeF = some N ∧ N.smtTypeF = t.smtTypeF ∧
+      (ConcatEq.splitRest rev a b).smtTypeF = t.smtTypeF ∧ ok (ConcatEq.hyp t s) (longer a b) (lprop rev N a b)
+  | .concatCprop rev t s u w v, n, m =>
+    n = Node.mkTrue ∧ m = ConcatEq.csplitLemma t s u (cprop rev u w v) ∧
+      ConcatEq.head? rev t = some u ∧ second? rev t = some (.const (.string v)) ∧
+      ConcatEq.head? rev s = some (.const (.string w)) ∧ t.smtTypeF = .Seq .Char ∧
+      2 ≤ w.length ∧ w.length < 4294967296 ∧ v.length < 4294967296 ∧
+      ok (ConcatEq.hyp t s) (ConcatEq.lenNonZero u) (cprop rev u w v)
   | .concatSplit rev t s a b C, n, m =>
     n = Node.mkTrue ∧ m = ConcatEq.splitLemma t s a b C ∧ ConcatEq.splitOk rev t s a b C = true
   | .concatCsplit rev t s u C, n, m =>
@@ -503,23 +545,33 @@ def StaticProc.cmds : StaticProc → Node → Node → CCmdList
     StaticProc.scopedCmds (ReUnfold.hyp false s r) .re_unfold_neg_concat_fixed (.cons (.Boolean rev) .nil)
   | .stringLengthNonEmpty s t, _, _ =>
     StaticProc.scopedCmds (StringsLemma.nonEmptyHyp s t) .string_length_non_empty .nil
-  -- (assume both premises, the step, `scope` twice, `true_intro` and `symm`:
-  -- `StaticProc.scoped2Cmds` in the verification)
+  | .stringContains x y, _, _ =>
+    StaticProc.lemmaCmds (.step .string_eager_reduction (.cons (StringsReduce.Reduce.contains x y).toEo .nil) .nil)
+  | .seqUnitInj x y, _, _ => StaticProc.scopedCmds (StringsInference.unitEq x y) .string_seq_unit_inj .nil
+  | .reInter x r s, _, _ =>
+    StaticProc.scopedCmds (StringsInference.mem x r) .re_inter .nil
+      (some (StringsInference.mem x s))
+  | .reConcat x r y s, _, _ =>
+    StaticProc.scopedCmds (StringsInference.mem x r) .re_concat .nil
+      (some (StringsInference.mem y s))
+  | .stringDecompose x k, _, _ =>
+    StaticProc.scopedCmds (StringsInference.nonneg k) .string_decompose (.cons (.Boolean false) .nil)
+      (some (StringsInference.bound x k))
+  | .concatLprop rev t s a b _, _, _ =>
+    StaticProc.scopedCmds (ConcatEq.hyp t s) .concat_lprop (.cons (.Boolean rev) .nil)
+      (some (StringsInference.longer a b))
+  | .concatCprop rev t s u _ _, _, _ =>
+    StaticProc.scopedCmds (ConcatEq.hyp t s) .concat_cprop (.cons (.Boolean rev) .nil)
+      (some (ConcatEq.lenNonZero u))
   | .concatSplit rev t s a b _, _, _ =>
-    .cons (.assume_push (ConcatEq.hyp t s).toEo) <| .cons (.assume_push (ConcatEq.lenNe a b).toEo) <|
-    .cons (.step .concat_split (.cons (.Boolean rev) .nil) (.cons 1 (.cons 0 .nil))) <|
-    .cons (.step_pop .scope .nil (.cons 0 .nil)) <| .cons (.step_pop .scope .nil (.cons 0 .nil)) <|
-    .cons (.step .true_intro .nil (.cons 0 .nil)) (.cons (.step .symm .nil (.cons 0 .nil)) .nil)
+    StaticProc.scopedCmds (ConcatEq.hyp t s) .concat_split (.cons (.Boolean rev) .nil)
+      (some (ConcatEq.lenNe a b))
   | .concatCsplit rev t s u _, _, _ =>
-    .cons (.assume_push (ConcatEq.hyp t s).toEo) <| .cons (.assume_push (ConcatEq.lenNonZero u).toEo) <|
-    .cons (.step .concat_csplit (.cons (.Boolean rev) .nil) (.cons 1 (.cons 0 .nil))) <|
-    .cons (.step_pop .scope .nil (.cons 0 .nil)) <| .cons (.step_pop .scope .nil (.cons 0 .nil)) <|
-    .cons (.step .true_intro .nil (.cons 0 .nil)) (.cons (.step .symm .nil (.cons 0 .nil)) .nil)
+    StaticProc.scopedCmds (ConcatEq.hyp t s) .concat_csplit (.cons (.Boolean rev) .nil)
+      (some (ConcatEq.lenNonZero u))
   | .concatUnify rev s t s₁ t₁, _, _ =>
-    .cons (.assume_push (ConcatEq.hyp s t).toEo) <| .cons (.assume_push (ConcatEq.lenEq s₁ t₁).toEo) <|
-    .cons (.step .concat_unify (.cons (.Boolean rev) .nil) (.cons 1 (.cons 0 .nil))) <|
-    .cons (.step_pop .scope .nil (.cons 0 .nil)) <| .cons (.step_pop .scope .nil (.cons 0 .nil)) <|
-    .cons (.step .true_intro .nil (.cons 0 .nil)) (.cons (.step .symm .nil (.cons 0 .nil)) .nil)
+    StaticProc.scopedCmds (ConcatEq.hyp s t) .concat_unify (.cons (.Boolean rev) .nil)
+      (some (ConcatEq.lenEq s₁ t₁))
   | .concatEq rev s t _, _, _ =>
     StaticProc.scopedCmds (ConcatEq.hyp s t) .concat_eq (.cons (.Boolean rev) .nil)
   | .split x, _, _ => StaticProc.lemmaCmds (.step .split (.cons x.toEo .nil) .nil)

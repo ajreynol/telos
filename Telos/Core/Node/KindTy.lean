@@ -310,6 +310,7 @@ def skolemTy : SkolemId → List SmtType → KeptTy
 def indexedTy : Kind → List Int → List SmtType → Option SmtType
   | .REGEXP_REPEAT, [i], [.RegLan] => if 0 ≤ i then some .RegLan else none
   | .REGEXP_LOOP, [i, j], [.RegLan] => if 0 ≤ i ∧ 0 ≤ j then some .RegLan else none
+  | .TUPLE_UPDATE, [i], [X, Y] => some (tupleUpdateTy i X Y)
   | .TUPLE_SELECT, [i], [X] => some (tupleSelTy X (.Numeral i))
   | .BITVECTOR_EXTRACT, [hi, lo], [X] => some (__smtx_typeof_extract (.Numeral hi) (.Numeral lo) X)
   | .BITVECTOR_REPEAT, [i], [X] => some (__smtx_typeof_repeat (.Numeral i) X)
@@ -404,6 +405,20 @@ def selectorTyCached (s : String) (d : DtDecl) (i j : Nat) (X : SmtType) : SmtTy
   by_cases h : __eo_to_smt_reserved_datatype_name (native_string_lit s) = true <;>
     simp [h, native_ite, __smtx_typeof_guard_wf, __smtx_typeof_apply, __smtx_typeof_guard, native_Teq]
   split <;> simp_all
+
+/-- The tester uses the same cached declaration as an update. -/
+def testerType (s : native_String) (b : DatatypeBlock) (i : Nat) (X : SmtType) : SmtType :=
+  if __eo_to_smt_reserved_datatype_name s then .None
+  else
+    let T := SmtType.Datatype s b.smt
+    __smtx_typeof_guard (__smtx_typeof_dt_cons_rec T (__smtx_dt_resolve (__smtx_dd_lookup s b.smt) b.smt) i)
+      (__smtx_typeof_apply (.FunType T .Bool) X)
+
+/-- Type an update with the selector's cached datatype declaration. -/
+def updaterTy (s : String) (d : DtDecl) (i j : Nat) (X Y : SmtType) : SmtType :=
+  let name := native_string_lit s
+  if __eo_to_smt_reserved_datatype_name name then .None
+  else updateTy name d.smtLayout.get.smt i j X Y
 
 /-- What a skolem keeps, from what its cache values keep. -/
 def skolemKept (id : SkolemId) (ks : List KeptTy) : KeptTy :=

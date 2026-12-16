@@ -414,4 +414,52 @@ theorem reduction_provesEq [LogosFacts] {t n m : Node} (h : (StaticProc.stringRe
   rw [__eo_prog_string_reduction.eq_2 _ (neStuck ht), QuantFreeVars.closed_substitute hcl, requires_true, hred,
     hA, eq_toEo, StringsLemma.purify_toEo, mkApp (by simp) hred_ne, mkApp (by simp) (by simp)]
 
+open StringsInference
+
+/-- The containment reduction uses an index and two purified substrings.
+The type of the prefix determines the nil of the concatenation. -/
+theorem contains_provesEq [LogosFacts] {x y n m : Node}
+    (h : (StaticProc.stringContains x y).Ok n m) :
+    ProvesEq ((StaticProc.stringContains x y).cmds n m) n m := by
+  obtain ⟨rfl, rfl, hxy, ht, hm⟩ := h
+  obtain ⟨E, hx, hy, hs⟩ := sameSeq_ty hxy
+  rw [smtTypeF_eq] at ht hm
+  refine provesEq_lemma (cmdTranslationOk_of_args ⟨?_, trivial⟩) ?_ hm
+  · change (Reduce.contains x y).smtType ≠ .None
+    rw [ht]; simp
+  show __eo_prog_string_eager_reduction _ = _
+  have he : (Reduce.contains x y).toEo = .Apply (.Apply (.UOp .str_contains) x.toEo) y.toEo :=
+    toEo_spine2 rfl _ _
+  rw [he, __eo_prog_string_eager_reduction.eq_2 _ (by simp), __mk_str_eager_reduction.eq_4]
+  simp [eagerContainsCpc, reduceContainsPos, cpcSkolems, Id.run, id_bind, id_pure, Reduce.firstCtn,
+    Reduce.prefix_, Reduce.suffixRem, Reduce.skolem, Node.isConst, Reduce.concat, Reduce.substr,
+    Reduce.sub, Reduce.add, mkLen, intConst, mkNode, eqNode, notNode, Node.toEo_app, Op.eoShape,
+    Kind.eoShape, AppShape.toEo, Arity.accepts, Nil.eval, eoRightAssocNil, eoApp2, const_int_toEo,
+    StringsLemma.purify_toEo, typedNil_ty, typedNil_plus_int, termTy_numeral, termTy_str_substr,
+    termTy_purify, termTy_str_len, termTy_str_indexof, __smtx_typeof_str_indexof, __smtx_typeof_str_substr,
+    __smtx_typeof_seq_op_1_ret, native_ite, native_Teq, hx, hy, hs, nil_concat', seqTyOk, typedNil_seq_ne,
+    mkApp]
+
+/-- The solver uses the prefix direction of `string_decompose`. -/
+theorem decompose_provesEq [LogosFacts] {x k n m : Node}
+    (h : (StaticProc.stringDecompose x k).Ok n m) :
+    ProvesEq ((StaticProc.stringDecompose x k).cmds n m) n m := by
+  obtain ⟨rfl, rfl, hseq, hk, hp, hq, hc, hpcl, hqcl⟩ := h
+  obtain ⟨E, hx, hs⟩ := seqArg_ty hseq
+  have hks := neStuck (a := k) (by rw [hk]; simp)
+  rw [smtTypeF_eq] at hk hp hq hc
+  have hb : termTy (.Boolean false) ≠ .None := by rw [termTy_boolean]; simp
+  refine provesEq_scoped2 (cmdTranslationOk_of_args ⟨hb, trivial⟩) hp hpcl hq hqcl ?_ hc
+  show __eo_prog_string_decompose (.Boolean false) (Proof.pf (nonneg k).toEo) (Proof.pf (bound x k).toEo) = _
+  have he : ∀ a b, (mkNode .GEQ #[a, b]).toEo = .Apply (.Apply (.UOp .geq) a.toEo) b.toEo :=
+    fun _ _ => toEo_spine2 rfl _ _
+  rw [nonneg, bound, he, he, intConst, const_int_toEo, mkLen,
+    show (mkNode .STRING_LENGTH #[x]).toEo = .Apply (.UOp .str_len) x.toEo from toEo_spine1 rfl _,
+    __eo_prog_string_decompose.eq_2 _ _ _ _ (by simp), eqSelf hks, requires_true, AciProof.eo_ite_false]
+  have hk' : termTy k.toEo = .Int := hk
+  simp [decompose, Reduce.substr, Reduce.sub, mkLen, intConst, mkNode, eqNode, andNode, Node.toEo_app,
+    Op.eoShape, Kind.eoShape, AppShape.toEo, Arity.accepts, Nil.eval, eoRightAssocNil, eoApp2, const_int_toEo,
+    StringsLemma.purify_toEo, typedNil_ty, termTy_numeral, termTy_str_substr, termTy_purify,
+    __smtx_typeof_str_substr, hx, hk', hs, nil_concat', seqTyOk, typedNil_seq_ne, mkApp]
+
 end Telos.StringsReduce

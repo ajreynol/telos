@@ -15,7 +15,7 @@ the certificate is the CPC fact `(= a b)`:
 - `cong`: `cong` (or `nary_cong`) on the application, with `refl` for the
   arguments without a proof (`Proof.congStep`);
 - `eqTrue`: `true_intro` on `(= a b)`;
-- `valid F cs`: the steps of `cs` (which prove `F`, `Proof.emitCmds`), then as `assume`;
+- a pending internal fact has no proof to emit and is rejected;
 - `fromTrue`: `true_elim`, then as `assume`;
 - `andElim i`: `true_elim`, `and_elim i`, `true_intro`;
 - `orElim k`: `true_elim`, then `resolution` with each `(not lᵢ)` (from
@@ -92,7 +92,7 @@ partial def emitEq (A : Array Node) (pos : Array Nat) : EqProof → EmitM Nat
     let eqs ← emitArgs A pos cs args.toList 0
     congStep t op eqs
   | .eqTrue p => do let q ← emitEq A pos p; push ⟨.true_intro, [], [q], .step⟩
-  | .validT F cs _ => do let q ← Proof.emitCmds (cs.foldr CCmdList.cons .nil); asEq F q
+  | .hole _ => throw "unresolved internal fact in an equality proof"
   | .fromTrue p => do
     let some (F, _) := EqProof.check A p | throw "a step that does not check"
     let q ← emitEq A pos p

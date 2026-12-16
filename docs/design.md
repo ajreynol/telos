@@ -574,24 +574,25 @@ by profiles. Why: Logos terms are trees and its functions do not share work, so
 any check of a term that is a large DAG (the nested skolems of strings, for
 example) is exponential; and run-time checking is a constant cost on every step.
 
-The uses at run time now, to replace:
-1. the rewriter's and the preprocessor's dynamic steps (`Certified.applyCmds`,
-   `applyRule`: the RARE rules, `byRule`, `aci`, `byEvaluate`, and the theory
-   steps), which translate, run the checker and read the result back
-   (`Node.ofEo`);
-2. Logos programs used as side conditions (`ArithRelOk` no longer runs
-   `__eo_prog_arith_poly_norm_rel`: see `relShapeOk` below);
-3. the strings solver's core inferences (`Strings.InferProofCons`) are
-   certificates checked on nodes (`EqProof.implies`), most of their steps
-   static steps on nodes (`concat_eq`, `concat_unify`, `concat_csplit`,
-   `concat_split`, …). The rules not ported yet (`concat_cprop`,
-   `concat_lprop`, the eager reduction of `str.contains`, and those of
-   regular expression memberships) still read their conclusion back from
-   Logos and are justified by the rule's lemma, a one-step CPC proof that
-   Logos checks (`ProofStepBuffer.rule`).
-4. typing: `Node.smtType` for the kinds `Node.fastTy` (each node's type, kept
-   when it is built) does not cover yet, and the nil terminators that
-   `Node.toEo` types (`typedNil`).
+**Progress and priorities for removing runtime uses of Logos terms (2026-12-16)**
+
+1. **Solver certificates now use nodes.** The remaining 12 declarations
+   that use Logos terms under `Telos/Solver` are in the CPC output code
+   for bit-blasting and equality proofs. A certificate can still call the
+   rewriter, whose own steps are tracked separately.
+2. **Datatype updates now have typing rules on nodes.** `TUPLE_UPDATE` and
+   `APPLY_UPDATER` use the child types and the datatype declaration to type
+   the rebuilt constructor and the conditional expression. Selectors,
+   testers and constructors above them can reuse the result. See
+   [DatatypeTy.lean](../Telos/Core/Node/DatatypeTy.lean) for the proofs.
+   On `telos-fuzz 1 3000 4 datatypes --profile` the node typing fallback
+   count fell from 72,917 to zero. The remaining four term typing fallbacks
+   in this sample disappeared when `ite-neg-branch` started proving its
+   premise on nodes with reflexivity or double negation (`Certified.prem`).
+3. **Next, convert rewriting and preprocessing steps.** Replace dynamic CPC
+   replay (`applyCmds`, `applyRule`) and side conditions that still run on
+   Logos terms. Track remaining uses of `Node.ofEo`, typing fallbacks for
+   other kinds and the nil terminators that `Node.toEo` types (`typedNil`).
 
 These run telos's compiled code: the typing, translation, equalities,
 primitives, `__eo_typeof` and evaluator use telos's copies, each proven equal
@@ -620,26 +621,29 @@ the parser, which reads Logos's S-expressions straight into nodes and builds no
 terms. A step is to be justified on nodes, by a procedure proven once, with its
 CPC proof built only when a proof is printed. `scripts/logos-runtime.py`
 counts the declarations of the compiled code that use Logos's term types
-(`Eo.*`). On 2026-12-15, 487 declarations in 81 files translate, read back
+(`Eo.*`). On 2026-12-16, 463 declarations in 77 files translate, read back
 or work on terms outside the term machinery itself.
 
 | Area | Declarations | Files |
 | --- | ---: | ---: |
 | Rewriter and preprocessing steps | 279 | 59 |
 | Typing and term helpers | 93 | 11 |
-| Solver certificates | 36 | 6 |
+| Solver certificates (proof output only) | 12 | 2 |
 | Reading terms back into nodes | 41 | 1 |
 | Proof printing that the certificates use | 38 | 4 |
 
 The machinery (the native checker and the copies of Logos's functions, 1,524
 declarations in 25 files) has no run-time caller once those are gone. The front
-end uses terms only to check and print proofs, when asked. The order of work:
-- the solver's certificates first. `EqProof.implies` (the deduction step, done)
-  replaces the CPC proofs closed by `scope` around a proof on nodes;
-- then closedness on nodes (done): `EqProof.closedAssumptions`, for every
-  conflict, is the free-variable scan of the quantifier rewrites
-  (`QuantFreeVars.closed`), proven to give Logos's `__eo_is_closed`, in place of
-  translating each literal and checking its term;
+end uses terms only to check and print proofs, when asked.
+
+**Solver certificates already checked on nodes**
+
+- `EqProof.implies` replaces the CPC proofs closed by `scope` around a proof
+  on nodes.
+- For every conflict, `EqProof.closedAssumptions` uses the free-variable
+  scan of the quantifier rewrites (`QuantFreeVars.closed`), proven to give
+  Logos's `__eo_is_closed`, in place of translating each literal and checking
+  its term.
 - Array lemmas and internal facts are static steps on nodes
   (`StaticProc.arraysRow`, `arraysExt`, `arraysRow1`,
   `Telos/Core/Theory/Arrays/Lemmas.lean`). A lemma proved under its premise
@@ -648,8 +652,15 @@ end uses terms only to check and print proofs, when asked. The order of work:
   expression unfolding lemmas use the same scheme. The solver and its
   certificates share the unfolding on nodes in
   [ReUnfold.lean](../Telos/Core/Theory/Strings/ReUnfold.lean), including
-  fixed prefixes and suffixes. Prefix conflicts still use the CPC proof
-  buffer. The eager reductions (the range of a code, the bounds of an index
+  fixed prefixes and suffixes.
+- The string solver's [inference proofs](../Telos/Solver/Theory/Strings/InferProofCons.lean)
+  use static steps for constant and length propagation, decomposition,
+  containment, sequence unit injectivity, and regular expression intersection
+  and concatenation. Prefix conflicts use the same node certificates.
+  `ProofStepBuffer.known` stores each fact with its proof. It no longer
+  translates variables or reads conclusions back from CPC commands.
+  The equality checker and printer both reject an unresolved `EqProof.hole`.
+- The eager reductions (the range of a code, the bounds of an index
   and of the integer of a string, and the code of `str.from_code`'s character,
   which preprocessing introduces) are static steps
   (`StaticProc.stringEagerReduction`) on the formulas that the solver and
@@ -717,14 +728,13 @@ end uses terms only to check and print proofs, when asked. The order of work:
   nonempty and leads from the right side to the left side. It uses the
   cached node scan to check the shapes of the other fields that CPC's
   `dt-cycle` search can visit. The command is built only for proof output.
-- then the rewriter's and the preprocessor's steps that run the checker.
 
 Model building and evaluation use cached SMT sorts and datatype layouts. The
 model evaluator checks the argument types of `distinct` directly, without
 constructing its CPC list.
 
 `scripts/logos-runtime.py` also counts the places in the compiled code that call
-Logos. On 2026-12-15 it finds none in solving. The 65 references in the front
+Logos. On 2026-12-16 it finds none in solving. The 65 references in the front
 end and proof printing are for S-expressions, parsing and proof checking.
 The inventory loads telos's own `Main.olean` even when the standalone Logos
 checker is built in the same workspace. The 272 references
@@ -1348,9 +1358,8 @@ removes some records the new counts (`--update-baseline`).
      (`EE.lemmaOfStrings ee …`): a copy of the engine per lemma, 440MB/s on
      `fmf001`, which ran out of memory in 5s. Its premises are now proved
      when the lemma is sent, from the engine, with holes for the internal
-     facts (`EE.lemmaPremiseProofs`; the facts' proofs run Logos and stay
-     lazy, kept for the holes only); the rest when a refutation uses it
-     (`lemmaOfStringsFrom`). Proving the facts then too was tried: 30s on
+     facts (`EE.lemmaPremiseProofs`). The builder fills the holes with node
+     certificates when a refutation uses the lemma (`lemmaOfStringsFrom`). Proving the facts then too was tried: 30s on
      `bug615` (0.14s). A nonlinear lemma's proof keeps the comparison
      literals of its terms only, not the whole map. On the strings time-outs:
      `fmf001` 5.4GB at 15s to 0.5GB at 30s, others halved (`replaceall-replace` and

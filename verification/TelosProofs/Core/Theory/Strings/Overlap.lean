@@ -36,7 +36,7 @@ private theorem compatibleEval (x y : List Nat) :
         rw [eo_eq (by simp) (by simp), decide_eq_false he, eo_ite_false, requires_true]
         simp [compatible, h]
 
-private theorem offsetEval (x y : List Nat) :
+theorem offsetEval (x y : List Nat) :
     __str_overlap_rec (ofWord x) (ofWord y) = .Numeral (offset x y) := by
   induction x with
   | nil =>

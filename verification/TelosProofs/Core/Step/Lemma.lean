@@ -94,6 +94,7 @@ theorem provesEq_scoped [LogosFacts] {h F : Node} {r : CRule} {args : CArgList}
       __eo_push_assume_check]
     rw [__eo_invoke_cmd_list, __eo_invoke_cmd] <;> try simp
     rw [hstep, __eo_push_proven, is_bool_type_of hFs hF1, __eo_push_proven_check]
+    unfold StaticProc.lemmaCmds
     rw [__eo_invoke_cmd_list, __eo_invoke_cmd] <;> try simp
     rw [__eo_invoke_cmd_step_pop, __eo_invoke_cmd_step_pop]
     rotate_left
@@ -113,17 +114,6 @@ theorem provesEq_scoped [LogosFacts] {h F : Node} {r : CRule} {args : CArgList}
   · rw [hrun]; rfl
   · rw [hrun]; rfl
 
-/-- Assume `h₁` and `h₂`, the step `r` with the arguments `args` from both,
-`scope` twice, then `true_intro` and `symm`: the lemma `(=> h₁ (=> h₂ F))` of
-the step, as a rewrite of `true` (the commands of a two-premise static step,
-such as `StaticProc.concatUnify`). -/
-def StaticProc.scoped2Cmds (h₁ h₂ : Node) (r : CRule) (args : CArgList) : CCmdList :=
-  .cons (.assume_push h₁.toEo) <| .cons (.assume_push h₂.toEo) <|
-  .cons (.step r args (.cons 1 (.cons 0 .nil))) <|
-  .cons (.step_pop .scope .nil (.cons 0 .nil)) <|
-  .cons (.step_pop .scope .nil (.cons 0 .nil)) <|
-  .cons (.step .true_intro .nil (.cons 0 .nil)) (.cons (.step .symm .nil (.cons 0 .nil)) .nil)
-
 /-- **A lemma proved under two assumptions is a CPC step**: assume `h₁` and
 `h₂`, a step that proves `F` from both, `scope` twice, then `true_intro` and
 `symm`: `(=> h₁ (=> h₂ F))` as a rewrite of `true`. -/
@@ -134,7 +124,7 @@ theorem provesEq_scoped2 [LogosFacts] {h₁ h₂ F : Node} {r : CRule} {args : C
     (hstep : __eo_cmd_step_proven (CState.cons (CStateObj.assume_push h₂.toEo)
       (CState.cons (CStateObj.assume_push h₁.toEo) CState.nil)) r args (.cons 1 (.cons 0 .nil)) = F.toEo)
     (hF : F.smtType = SmtType.Bool) :
-    ProvesEq (StaticProc.scoped2Cmds h₁ h₂ r args) mkTrue
+    ProvesEq (StaticProc.scopedCmds h₁ r args (some h₂)) mkTrue
       (mkNode .IMPLIES #[h₁, mkNode .IMPLIES #[h₂, F]]) := by
   have hGe : (mkNode .IMPLIES #[h₂, F]).toEo = Term.Apply (Term.Apply (Term.UOp UserOp.imp) h₂.toEo) F.toEo :=
     toEo_spine2 rfl _ _
@@ -154,7 +144,7 @@ theorem provesEq_scoped2 [LogosFacts] {h₁ h₂ F : Node} {r : CRule} {args : C
   have hh₂' : __smtx_typeof (__eo_to_smt h₂.toEo) = SmtType.Bool := hh₂
   have hF1 : __smtx_typeof (__eo_to_smt F.toEo) = SmtType.Bool := hF
   have hG1 : __smtx_typeof (__eo_to_smt (mkNode .IMPLIES #[h₂, F]).toEo) = SmtType.Bool := htyG
-  have hrun : runFromEmpty (StaticProc.scoped2Cmds h₁ h₂ r args) =
+  have hrun : runFromEmpty (StaticProc.scopedCmds h₁ r args (some h₂)) =
       CState.cons (CStateObj.proven (eqFormula mkTrue (mkNode .IMPLIES #[h₁, mkNode .IMPLIES #[h₂, F]])))
         (CState.cons (CStateObj.proven (eqFormula (mkNode .IMPLIES #[h₁, mkNode .IMPLIES #[h₂, F]]) mkTrue))
           (CState.cons (CStateObj.proven (mkNode .IMPLIES #[h₁, mkNode .IMPLIES #[h₂, F]]).toEo)
@@ -179,6 +169,7 @@ theorem provesEq_scoped2 [LogosFacts] {h₁ h₂ F : Node} {r : CRule} {args : C
         CRule.scope .nil h₂.toEo (.cons 0 .nil) = (mkNode .IMPLIES #[h₂, F]).toEo by
       rw [hGe, __eo_cmd_step_pop_proven, __eo_prog_scope] <;> first | rfl | simp [hhs₂]]
     rw [__eo_push_proven, is_bool_type_of (by rw [hGe]; simp) hG1, __eo_push_proven_check]
+    unfold StaticProc.lemmaCmds
     rw [__eo_invoke_cmd_list, __eo_invoke_cmd] <;> try simp
     rw [__eo_invoke_cmd_step_pop, __eo_invoke_cmd_step_pop]
     rotate_left

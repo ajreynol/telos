@@ -29,12 +29,11 @@ theory rewrote its parts:
   `string_ext` under the disequality;
 - regular expression unfoldings (`STRINGS_RE_UNFOLD_POS`, `STRINGS_RE_UNFOLD_NEG`):
   static steps with the same conclusions as the solver (`ReUnfold`);
-- a core inference sent as a lemma, `(=> h conc)`: its CPC proof
+- a core inference sent as a lemma, `(=> h conc)`, uses a node certificate
   (`Telos/Solver/Theory/Strings/InferProofCons.lean`).
 
-The proofs are checked when they are made (`EqProof.check`, and Logos's checker
-for their CPC steps); a lemma without one is not certified, and a refutation
-that needs it leaves the answer `unknown`.
+`EqProof.check` checks the proofs on nodes. A refutation that needs a
+lemma without a certificate leaves the answer `unknown`.
 -/
 
 namespace Telos.Solver.Strings.LemmaProof

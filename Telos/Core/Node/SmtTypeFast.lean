@@ -2,7 +2,7 @@ import Telos.Core.Node.Shared
 import Telos.Core.Node.ConstId
 import Telos.Core.Node.ToEo
 import Telos.Core.Node.KindTy
-import Telos.Core.Node.TermTyDefs
+import Telos.Core.Node.DatatypeTy
 import Telos.Core.Node.OpTermTy
 
 /-!
@@ -162,9 +162,6 @@ theorem termTy_ra (op : UserOp) (f : SmtType → SmtType → SmtType)
     ∀ xs : List Term, termTy (eoRightAssocNil op nil xs) = (xs.map termTy).foldr f (termTy nil)
   | [] => rfl
   | x :: xs => by simp only [eoRightAssocNil, hop, termTy_ra op f hop nil xs, List.map, List.foldr]
-
-theorem typeof_none : __smtx_typeof SmtTerm.None = .None := by
-  rw [__smtx_typeof.eq_def]
 
 theorem typeof_split (a b c : SmtTerm) : __smtx_typeof (SmtTerm.str_indexof_re_split a b c) =
     splitTy (__smtx_typeof a) (__smtx_typeof b) (__smtx_typeof c) := by
@@ -410,47 +407,6 @@ theorem unTy_sound (op : UserOp) (r : (SmtType → SmtType)) (x1 : Term) (h : un
   case _at_bvsize => cases h; exact termTy_bvsize x1
   all_goals simp [unTy] at h
 
-theorem typeof_prep (dd : SmtDatatypeDecl) (d : SmtDatatype) (tail : SmtTerm) :
-    ∀ (n : Nat) (acc : SmtTerm), (∃ f x, acc = SmtTerm.Apply f x) →
-      __smtx_typeof (__eo_to_smt_tuple_prepend_rec dd d tail n acc) =
-        prepTy dd (__smtx_typeof tail) n (__smtx_typeof acc)
-  | 0, acc, _ => by simp [__eo_to_smt_tuple_prepend_rec, prepTy]
-  | n + 1, acc, hacc => by
-    have ih := typeof_prep dd d tail n acc hacc
-    rw [show __eo_to_smt_tuple_prepend_rec dd d tail (n + 1) acc =
-      SmtTerm.Apply (__eo_to_smt_tuple_prepend_rec dd d tail n acc)
-        (SmtTerm.Apply (SmtTerm.DtSel (native_string_lit "@Tuple") dd native_nat_zero n) tail) from rfl]
-    have hf : ∃ f x, __eo_to_smt_tuple_prepend_rec dd d tail n acc = SmtTerm.Apply f x := by
-      cases n with
-      | zero => exact hacc
-      | succ m => exact ⟨_, _, rfl⟩
-    obtain ⟨f, x, hfx⟩ := hf
-    rw [__smtx_typeof.eq_def]
-    simp only [hfx]
-    rw [← hfx, ih]
-    rw [__smtx_typeof.eq_def (SmtTerm.Apply (SmtTerm.DtSel _ _ _ _) _)]
-    rfl
-
-theorem termTy_tuple (x1 x2 : Term) :
-    termTy (Term.Apply (Term.Apply (Term.UOp UserOp.tuple) x1) x2) = tupleTy (termTy x1) (termTy x2) := by
-  unfold termTy
-  rw [show __eo_to_smt (Term.Apply (Term.Apply (Term.UOp UserOp.tuple) x1) x2) =
-    __eo_to_smt_tuple_prepend_of_type (__smtx_typeof (__eo_to_smt x2)) (__eo_to_smt x1)
-      (__smtx_typeof (__eo_to_smt x1)) (__eo_to_smt x2) from rfl]
-  generalize hT : __smtx_typeof (__eo_to_smt x2) = TT
-  rw [__eo_to_smt_tuple_prepend_of_type.eq_def]
-  split
-  · simp only [tupleTy, native_ite]
-    split
-    · rw [typeof_prep _ _ _ _ _ ⟨_, _, rfl⟩, hT]
-      congr 1
-    · exact typeof_none
-  · rename_i hne
-    rw [typeof_none]
-    unfold tupleTy; split
-    · exact (hne _ _ _ rfl).elim
-    · rfl
-
 theorem binTy_sound (op : UserOp) (r : (SmtType → SmtType → SmtType)) (x1 x2 : Term) (h : binTy op = some r) :
     termTy (Term.Apply (Term.Apply (Term.UOp op) x1) x2) = r (termTy x1) (termTy x2) := by
   cases op
@@ -571,39 +527,6 @@ theorem termTy_var (s : native_String) (T : Term) :
   unfold termTy
   rw [show __eo_to_smt (Term.Var (Term.String s) T) = SmtTerm.Var s (__eo_to_smt_type T) from rfl,
     __smtx_typeof.eq_def]
-
-theorem termTy_dtcons (s : native_String) (dd : DatatypeDecl) (i : native_Nat) :
-    termTy (Term.DtCons s dd i) = dtConsTy s dd i := by
-  unfold termTy dtConsTy
-  rw [show __eo_to_smt (Term.DtCons s dd i) = native_ite (__eo_to_smt_reserved_datatype_name s) SmtTerm.None
-      (SmtTerm.DtCons s (__eo_to_smt_datatype_decl dd) i) from rfl]
-  cases __eo_to_smt_reserved_datatype_name s <;> simp only [native_ite, Bool.false_eq_true, ↓reduceIte] <;> rw [__smtx_typeof.eq_def]
-
-theorem termTy_dtsel (s : native_String) (dd : DatatypeDecl) (i j : native_Nat) :
-    termTy (Term.DtSel s dd i j) = .None := by
-  unfold termTy
-  rw [show __eo_to_smt (Term.DtSel s dd i j) = native_ite (__eo_to_smt_reserved_datatype_name s) SmtTerm.None
-      (SmtTerm.DtSel s (__eo_to_smt_datatype_decl dd) i j) from rfl]
-  cases __eo_to_smt_reserved_datatype_name s <;> simp only [native_ite, Bool.false_eq_true, ↓reduceIte] <;> rw [__smtx_typeof.eq_def]
-
-theorem termTy_sel (s : native_String) (dd : DatatypeDecl) (i j : native_Nat) (x : Term) :
-    termTy (Term.Apply (Term.DtSel s dd i j) x) = selTy s dd i j (termTy x) := by
-  unfold termTy selTy
-  rw [show __eo_to_smt (Term.Apply (Term.DtSel s dd i j) x) = SmtTerm.Apply (native_ite (__eo_to_smt_reserved_datatype_name s) SmtTerm.None
-      (SmtTerm.DtSel s (__eo_to_smt_datatype_decl dd) i j)) (__eo_to_smt x) from rfl]
-  cases __eo_to_smt_reserved_datatype_name s <;> simp only [native_ite, Bool.false_eq_true, ↓reduceIte]
-  · rw [__smtx_typeof.eq_def]
-  · rw [__smtx_typeof.eq_def]; simp only [typeof_none]
-
-theorem termTy_tester (s : native_String) (dd : DatatypeDecl) (i : native_Nat) (x : Term) :
-    termTy (Term.Apply (Term.UOp1 UserOp1.is (Term.DtCons s dd i)) x) = testerTy s dd i (termTy x) := by
-  unfold termTy testerTy
-  rw [show __eo_to_smt (Term.Apply (Term.UOp1 UserOp1.is (Term.DtCons s dd i)) x) =
-      SmtTerm.Apply (__eo_to_smt_tester (native_ite (__eo_to_smt_reserved_datatype_name s) SmtTerm.None
-        (SmtTerm.DtCons s (__eo_to_smt_datatype_decl dd) i))) (__eo_to_smt x) from rfl]
-  cases __eo_to_smt_reserved_datatype_name s <;> simp only [native_ite, Bool.false_eq_true, ↓reduceIte, __eo_to_smt_tester]
-  · rw [__smtx_typeof.eq_def]
-  · rw [__smtx_typeof.eq_def]; simp only [typeof_none]
 
 theorem existsTy_eq (vs : Term) (F : SmtTerm) :
     __smtx_typeof (__eo_to_smt_exists vs F) = existsTy vs (__smtx_typeof F) := by
@@ -838,28 +761,6 @@ theorem idx2Ty_sound (op : UserOp2) (r : SmtTerm → SmtTerm → SmtType → Smt
   case extract => cases h; exact termTyI_extract i j x
   case re_loop => cases h; exact termTyI_re_loop i j x
   all_goals simp [idx2Ty] at h
-
-theorem tupleSelTy_eq (X : SmtType) (I t : SmtTerm) (ht : __smtx_typeof t = X) :
-    __smtx_typeof (__eo_to_smt_tuple_select X I t) = tupleSelTy X I := by
-  unfold __eo_to_smt_tuple_select
-  split
-  · rename_i s s2 d n
-    unfold tupleSelTy
-    cases hc : native_and (native_and (native_streq s (native_string_lit "@Tuple"))
-        (native_streq s2 (native_string_lit "@Tuple"))) (native_zleq 0 n) <;>
-      simp only [native_ite, hc, Bool.false_eq_true, ↓reduceIte, typeof_none]
-    rw [__smtx_typeof.eq_def]; simp only [ht]; rfl
-  · rename_i h
-    rw [typeof_none]; unfold tupleSelTy; split
-    · rename_i s s2 d n; exact (h s s2 d n rfl rfl).elim
-    · rfl
-
-theorem termTy_tuple_select (i x : Term) :
-    termTy (Term.Apply (Term.UOp1 UserOp1.tuple_select i) x) = tupleSelTy (termTy x) (__eo_to_smt i) := by
-  unfold termTy
-  rw [show __eo_to_smt (Term.Apply (Term.UOp1 UserOp1.tuple_select i) x) =
-      __eo_to_smt_tuple_select (__smtx_typeof (__eo_to_smt x)) (__eo_to_smt i) (__eo_to_smt x) from rfl]
-  exact tupleSelTy_eq _ _ _ rfl
 
 theorem termTyFallback_eq (t : Term) : termTyFallback t = termTy t := rfl
 
@@ -2153,6 +2054,11 @@ theorem indexedTy_sound {k : Kind} {is : Array Int} {l : List Node} {T : SmtType
         SmtTerm.re_loop (SmtTerm.Numeral i) (SmtTerm.Numeral j) (__eo_to_smt a.toEo) from rfl, __smtx_typeof.eq_def]
       simp [ha, __smtx_typeof_re_loop, native_ite, native_zleq, hi.1, hi.2]
     · cases h
+  · rename_i i X Y heq
+    obtain ⟨a, b, rfl, ha, hb⟩ := map_two heq
+    obtain rfl := Option.some.inj h
+    show termTy (.Apply (.Apply (.UOp1 .tuple_update (.Numeral i)) a.toEo) b.toEo) = _
+    rw [termTy_tuple_update, termTy_toEo, termTy_toEo, ha, hb]
   · rename_i i X heq
     obtain ⟨a, rfl, ha⟩ := map_one heq
     obtain rfl := Option.some.inj h
@@ -2481,9 +2387,13 @@ theorem kept_sound : ∀ t : Node, KeptOk t t.kept
             match k₁.ty? with
             | some X => .ty (selTy (native_string_lit s) d.toEo i j X)
             | none => .none
+          | .APPLY_UPDATER, .const (.dtSel (.datatype s d) i j), [k₁, k₂] =>
+            match k₁.ty?, k₂.ty? with
+            | some X, some Y => .ty (updaterTy s d i j X Y)
+            | _, _ => .none
           | .APPLY_TESTER, .const (.dtCons (.datatype s d) i), [k₁] =>
             match k₁.ty? with
-            | some X => .ty (testerTy (native_string_lit s) d.toEo i X)
+            | some X => .ty (testerType (native_string_lit s) d.smtLayout.get i X)
             | none => .none
           | _, _, _ => .none)
     rw [keptsOf_map]
@@ -2569,6 +2479,20 @@ theorem kept_sound : ∀ t : Node, KeptOk t t.kept
               rw [Node.toEo]; rfl]
             rw [termTy_sel, termTy_toEo, hX']
           · trivial
+        · rename_i s d i j k₁ k₂ heq _
+          split
+          · rename_i X Y hX hY
+            obtain ⟨a, b, hl, ha, hb⟩ := kepts_two heq
+            have hX' : a.smtType = X := ty_ok (hc a (by simp [hl])) (by rw [ha]; exact hX)
+            have hY' : b.smtType = Y := ty_ok (hc b (by simp [hl])) (by rw [hb]; exact hY)
+            show termTy (Node.app (.node .APPLY_UPDATER (.const (.dtSel (.datatype s d) i j))) cs).toEo = _
+            rw [toEo_app, hl]
+            simp only [Op.eoShape, nodeEoShape, AppShape.toEo, Arity.accepts, List.map, List.length_cons,
+              List.length_nil, beq_self_eq_true, ↓reduceIte, List.foldl]
+            rw [show (Node.const (.dtSel (.datatype s d) i j)).toEo = Term.DtSel (native_string_lit s) d.toEo i j by
+              rw [Node.toEo]; rfl]
+            rw [termTy_update, termTy_toEo, termTy_toEo, hX', hY']
+          · trivial
         · rename_i s d i k₁ heq _
           split
           · rename_i X hX
@@ -2580,7 +2504,9 @@ theorem kept_sound : ∀ t : Node, KeptOk t t.kept
               beq_self_eq_true, ↓reduceIte, List.foldl]
             rw [show (Node.const (.dtCons (.datatype s d) i)).toEo = Term.DtCons (native_string_lit s) d.toEo i by
               rw [Node.toEo]; rfl]
-            rw [termTy_tester, termTy_toEo, hX']
+            rw [termTy_tester, termTy_toEo, hX', testerType, TypeNode.smtBlock_translation, testerTy]
+            cases __eo_to_smt_reserved_datatype_name (native_string_lit s) <;>
+              simp [native_ite, __smtx_typeof_apply]
           · trivial
         · trivial
 termination_by t => sizeOf t
