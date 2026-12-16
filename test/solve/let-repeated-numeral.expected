@@ -1,1 +1,1 @@
-(error "repeated let binding a: (let ((a 1) (a x)) (not (= a 5)))")
+(error "Error: a is bound more than once in a let: (let ((a 1) (a x)) (not (= a 5)))")

@@ -116,12 +116,11 @@ solvers, the model builder, and the code that builds certificates
 code that turns text into terms, and terms into text, is not covered:
 
 - **The SMT-LIB front end** (`Telos/Frontend/Script.lean`, `Simplify.lean`)
-  and its reader of terms (`Telos/Frontend/Elab.lean`). The reader uses a
-  table of CPC's symbols (`SmtOpsGen.lean`) that is generated from Logos's
-  parser. The front end is not verified. A separate tool,
-  `telos-reader-check` (`ReaderCheck/`), tests it against Logos's parser. A
-  reading bug can make telos work on a different term from the one written,
-  but the result is still correct for the term telos read.
+  and its reader of terms (`Telos/Frontend/Elab.lean`). The reader is Logos's
+  parser (`Logos.Parser.readInputs`), which builds CPC terms, and
+  `Node.ofEo`, which reads them back as nodes. Neither is verified. A reading
+  bug can make telos work on a different term from the one written, but the
+  result is still correct for the term telos read.
 - **Proof output** (`Telos/Core/Proof/`, `Telos/Core/RuleNames.lean`,
   `Telos/Preprocess/ProofExt.lean`, `Telos/Solver/Theory/Uf/EqProofCpc.lean`).
   Printed proofs are meant for external checkers such as Ethos or Logos.

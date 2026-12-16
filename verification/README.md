@@ -157,8 +157,8 @@ them.
 ## What they do not cover
 
 - **Reading and printing.** The theorems apply to the script as telos read it.
-  telos's SMT-LIB reader (`Telos/Frontend/`) is not verified, though
-  `telos-reader-check` tests it against Logos's parser. A bug in the reader
+  telos's SMT-LIB reader (`Telos/Frontend/`, which reads terms with Logos's
+  parser and `Node.ofEo`) is not verified. A bug in the reader
   could make telos solve a different problem from the one written. Printing
   the answer is not verified either.
 - **Completeness.** telos may answer `unknown`.

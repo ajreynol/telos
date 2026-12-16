@@ -13,13 +13,10 @@ Reads an SMT-LIB script of declarations, `(simplify t)` and `(assert t)` command
 as cvc5 accepts. `Telos/Frontend/Simplify.lean` rewrites each simplified `t`;
 `Telos/Frontend/PostAsserts.lean` preprocesses the assertions.
 
-Terms are read into nodes directly (`Telos/Frontend/Elab.lean`), as Logos's
-parser reads them: the symbols of CPC are those of its table, so a term means
-what it means in a CPC proof. The script is first read up to its terms
+Terms are read with Logos's parser (`Telos/Frontend/Elab.lean`), so a term
+means what it means in a CPC proof. The script is first read up to its terms
 (`prepareScript`): declarations and commands are recorded, and the terms to
 read (`items`) are collected with the declarations as the reader's inputs.
-`telos-reader-check` (`ReaderCheck/`) reads the same items through Logos's
-parser and checks that the two agree; telos itself does not link that parser.
 
 Supported commands: `declare-const`, `declare-fun`, `declare-sort`,
 `define-sort`, `declare-datatypes` and `declare-datatype`, `define-fun`,
@@ -725,7 +722,7 @@ def prepareScript (input : String) (cvc5Output : Bool := false) : Except String 
   let mut checkSat := false
   -- the arithmetic types of the symbols (of the return types of functions)
   let mut numEnv : NumEnv := {}
-  -- the inputs of the direct reader: the declarations, and the items' terms
+  -- the inputs of the reader of terms: the declarations, and the items' terms
   let mut direct : Array Elab.Input := #[]
   let macros := ss.filterMap fun
     | .expr [.atom "define-fun", .atom f, .expr (_ :: _), _, _] => some f

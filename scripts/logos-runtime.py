@@ -24,8 +24,9 @@ It also counts the places that use Logos terms (the inductive types of namespace
 that translate nodes to Logos terms, read terms back into nodes, or work on them,
 by area. Telos does not translate to Logos terms at run time (docs/design.md,
 End goal): --check-baseline also fails when an area has more of them than
-recorded. The front end is not counted: it uses terms only to check and print
-proofs, when asked (its parser reads S-expressions into nodes).
+recorded. The front end is not counted: it uses terms to read a script's terms
+(with Logos's parser, `Telos/Frontend/Elab.lean`), and to check and print proofs,
+when asked.
 
 By default builds all production Lean modules first (no verification/Mathlib
 build), then reports calls from category (2). --scope all also reports callers

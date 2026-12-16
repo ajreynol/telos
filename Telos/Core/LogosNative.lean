@@ -8,7 +8,8 @@ import Cpc.SmtTyping
 Logos's data types derive their decidable equality, and `SmtEval` defines
 primitives on numbers and strings. Telos's code that compares terms or SMT
 types, or calls a primitive, would run Logos's compiled code. This module
-derives the same equalities (SMT types are compared by address first) and
+derives the same equalities (SMT types and datatype declarations are compared
+by address first) and
 copies the primitives, and its `@[csimp]` lemmas make the code compiled after
 it (in the modules that import it) call these instead: a decider equals
 Logos's as any two decisions of a proposition do, a primitive by definition.
@@ -70,14 +71,6 @@ attribute [instance high] Eo.instDecidableEqTerm Eo.instDecidableEqDatatypeDecl
   Smtm.instDecidableEqSmtDatatypeCons Smtm.instDecidableEqSmtDatatypeDecl
 
 @[csimp] theorem decTerm_csimp : @Eo.instDecidableEqTerm = @instDecidableEqTerm_telos := by
-  funext x y; exact Subsingleton.elim _ _
-@[csimp] theorem decDatatypeDecl_csimp :
-    @Eo.instDecidableEqDatatypeDecl = @instDecidableEqDatatypeDecl_telos := by
-  funext x y; exact Subsingleton.elim _ _
-@[csimp] theorem decDatatype_csimp : @Eo.instDecidableEqDatatype = @instDecidableEqDatatype_telos := by
-  funext x y; exact Subsingleton.elim _ _
-@[csimp] theorem decDatatypeCons_csimp :
-    @Eo.instDecidableEqDatatypeCons = @instDecidableEqDatatypeCons_telos := by
   funext x y; exact Subsingleton.elim _ _
 @[csimp] theorem decSmtTerm_csimp : @Smtm.instDecidableEqSmtTerm = @instDecidableEqSmtTerm_telos := by
   funext x y; exact Subsingleton.elim _ _
@@ -165,6 +158,70 @@ end
   funext x y; exact Subsingleton.elim _ _
 @[csimp] theorem decSmtDatatypeCons_csimp :
     @Smtm.instDecidableEqSmtDatatypeCons = @smtFieldsDecEq := by
+  funext x y; exact Subsingleton.elim _ _
+
+/-! ## Datatype declarations of CPC terms, by address first
+
+Logos's parser builds the declaration of a parametric datatype again for each
+instance of its constructors (`parserDeclBuild`), with the same field types.
+These deciders compare addresses at each level of a declaration and of the
+types in it, and fall back on the derived ones. -/
+
+mutual
+
+/-- A type in a datatype declaration, by address at each level. -/
+def eoTypeDecEq (A B : @& Term) : Decidable (A = B) :=
+  withPtrEqDecEq withPtrEq (fun _ _ _ _ => rfl) A B fun _ =>
+    match A, B with
+    | .DatatypeType a d, .DatatypeType b e =>
+      letI := smtNameDecEq a b
+      letI := eoDeclDecEq d e
+      decidable_of_iff (a = b ∧ d = e) (by simp)
+    | .Apply f x, .Apply g y | .DtcAppType f x, .DtcAppType g y =>
+      letI := eoTypeDecEq f g
+      letI := eoTypeDecEq x y
+      decidable_of_iff (f = g ∧ x = y) (by simp)
+    | A, B => instDecidableEqTerm_telos A B
+termination_by structural A
+
+def eoDeclDecEq (D E : @& DatatypeDecl) : Decidable (D = E) :=
+  withPtrEqDecEq withPtrEq (fun _ _ _ _ => rfl) D E fun _ =>
+    match D, E with
+    | .cons a d ds, .cons b e es =>
+      letI := smtNameDecEq a b
+      letI := eoDatatypeDecEq d e
+      letI := eoDeclDecEq ds es
+      decidable_of_iff (a = b ∧ d = e ∧ ds = es) (by simp)
+    | D, E => instDecidableEqDatatypeDecl_telos D E
+termination_by structural D
+
+def eoDatatypeDecEq (D E : @& Datatype) : Decidable (D = E) :=
+  withPtrEqDecEq withPtrEq (fun _ _ _ _ => rfl) D E fun _ =>
+    match D, E with
+    | .sum c d, .sum k e =>
+      letI := eoFieldsDecEq c k
+      letI := eoDatatypeDecEq d e
+      decidable_of_iff (c = k ∧ d = e) (by simp)
+    | D, E => instDecidableEqDatatype_telos D E
+termination_by structural D
+
+def eoFieldsDecEq (C K : @& DatatypeCons) : Decidable (C = K) :=
+  withPtrEqDecEq withPtrEq (fun _ _ _ _ => rfl) C K fun _ =>
+    match C, K with
+    | .cons a c, .cons b k =>
+      letI := eoTypeDecEq a b
+      letI := eoFieldsDecEq c k
+      decidable_of_iff (a = b ∧ c = k) (by simp)
+    | C, K => instDecidableEqDatatypeCons_telos C K
+termination_by structural C
+
+end
+
+@[csimp] theorem decDatatypeDecl_csimp : @Eo.instDecidableEqDatatypeDecl = @eoDeclDecEq := by
+  funext x y; exact Subsingleton.elim _ _
+@[csimp] theorem decDatatype_csimp : @Eo.instDecidableEqDatatype = @eoDatatypeDecEq := by
+  funext x y; exact Subsingleton.elim _ _
+@[csimp] theorem decDatatypeCons_csimp : @Eo.instDecidableEqDatatypeCons = @eoFieldsDecEq := by
   funext x y; exact Subsingleton.elim _ _
 
 /-- `Smtm.native_Teq`, by address first. -/

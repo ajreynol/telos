@@ -16,7 +16,7 @@ Some files are generated from the sources of Logos
 (https://github.com/cvc5/logos), and say so at the top: those of its checker's
 programs in Telos/Core/Native, Telos/Core/Check/TranslatableGen.lean, the rule
 tables in Telos/Rewriter/Rules, Telos/Core/Template/Rules.lean and
-Telos/Core/RuleNames.lean, and Telos/Frontend/SmtOpsGen.lean. Logos is
+Telos/Core/RuleNames.lean. Logos is
 copyright (C) 2026 by its authors and contributors and their institutional
 affiliations, and is distributed under the licence below; see its repository
 for its authors.

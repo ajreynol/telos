@@ -9,7 +9,6 @@ Run them from anywhere; each finds the repository from its own path.
     theory boundaries and namespaces (`docs/cvc5-map.md`).
   - `proofs.py`, `full-proofs.py`: telos's CPC proofs, checked by Ethos (and
     Logos).
-  - `reader.sh`: telos's reader of terms against Logos's parser.
   - `cvc5-pin.py`: the cvc5 pin (`cvc5.toml`) against the Logos pin, and what
     was recorded from another cvc5.
 - `cvc5pin.py`: reads the cvc5 pin, for the scripts that run cvc5.
@@ -41,13 +40,11 @@ shows how to check a single exported proof.
 scripts/build-ethos.sh
 python3 scripts/check/proofs.py --fuzz 500
 python3 scripts/check/full-proofs.py test/solve/*.smt2 test/theory-events/*.smt2
-scripts/check/reader.sh
 python3 scripts/check/cvc5-pin.py --cvc5-src ~/cvc5
 ```
 
 `build-ethos.sh` builds Ethos at the commit the pinned Logos revision
-specifies and prints its path. The reader check uses `test/` by default and
-accepts a list of files. `--cvc5-src` is optional for the cvc5 pin check.
+specifies and prints its path. `--cvc5-src` is optional for the cvc5 pin check.
 
 ## Regenerating tables
 
@@ -55,13 +52,11 @@ accepts a list of files. `--cvc5-src` is optional for the cvc5 pin check.
 python3 scripts/gen/rules.py
 python3 scripts/gen/term-order.py
 python3 scripts/gen/options.py --cvc5-src ~/cvc5
-python3 scripts/gen/smt-ops.py
 ```
 
 These regenerate the CPC rule table (`Telos/Rewriter/Rules/Generated.lean`),
 the generated part of `verification/TelosProofs/Core/TermOrder.lean`,
-the pinned cvc5 options (`Telos/Frontend/Cvc5OptionsGen.lean`), and the
-SMT-LIB symbol table from Logos's parser (`Telos/Frontend/SmtOpsGen.lean`),
+and the pinned cvc5 options (`Telos/Frontend/Cvc5OptionsGen.lean`),
 respectively. See the guide to updating the
 [Logos pin](../docs/development.md#updating-logos) and
 [cvc5 pin](../docs/development.md#updating-cvc5).

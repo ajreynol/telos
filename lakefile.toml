@@ -9,7 +9,7 @@ defaultTargets = ["Telos", "TelosTests", "telos"]
 [[require]]
 name = "Cpc"
 git = "https://github.com/cvc5/logos"
-rev = "7d6ace3cf9d21769b302b3ceb912ef097b3fadad"
+rev = "6876501694e0ba4d6fb069b17564b105f10b3ce8"
 
 # One library per layer, each depending only on the ones above it
 # (`scripts/check/hygiene.sh` checks the imports):
@@ -72,18 +72,6 @@ moreLeanArgs = ["-DwarningAsError=true"]
 [[lean_exe]]
 name = "telos"
 root = "Main"
-
-# Logos's parser, off telos: the check that telos's reader of terms agrees
-# with it (`telos-reader-check`, `ReaderCheckMain.lean`).
-[[lean_lib]]
-name = "TelosReaderCheck"
-roots = []
-globs = ["ReaderCheck.+"]
-moreLeanArgs = ["-DwarningAsError=true"]
-
-[[lean_exe]]
-name = "telos-reader-check"
-root = "ReaderCheckMain"
 
 # Random terms and their rewrites, for differential testing (`scripts/fuzz/fuzz.py`).
 [[lean_exe]]

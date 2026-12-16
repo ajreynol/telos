@@ -6,7 +6,7 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
-mapfile -d '' files < <(find Telos TelosTests ReaderCheck verification/TelosProofs verification/TelosFull Main.lean FuzzMain.lean ReaderCheckMain.lean Telos.lean -name '*.lean' -print0)
+mapfile -d '' files < <(find Telos TelosTests verification/TelosProofs verification/TelosFull Main.lean FuzzMain.lean Telos.lean -name '*.lean' -print0)
 status=0
 
 if LC_ALL=C grep -nHE "(^|[^[:alnum:]_'])(sorry|admit|axiom)([^[:alnum:]_']|$)" "${files[@]}"; then
@@ -69,15 +69,6 @@ while IFS=: read -r file line text; do
 done < <(find Telos/Solver/Prop/Minisat -name '*.lean' -print0 |
   xargs -0 grep -nHE '^[[:space:]]*(public[[:space:]]+)?import[[:space:]]+(all[[:space:]]+)?Telos\.Solver\.' |
   grep -vE ':[[:space:]]*(public[[:space:]]+)?import[[:space:]]+(all[[:space:]]+)?Telos\.Solver\.Prop\.Minisat\.' || true)
-# telos reads terms without Logos's parser (only its lexical rules,
-# `Logos.Parser.Core`); `ReaderCheck/` compares the two and is not part of telos.
-layer_check Telos 'ReaderCheck\b'
-for f in Telos/Frontend/Script.lean Telos/Frontend/Elab.lean Telos/Frontend/SmtOpsGen.lean; do
-  if LC_ALL=C grep -nHE "^[[:space:]]*(public[[:space:]]+)?import[[:space:]]+(all[[:space:]]+)?(Cpc\.(Api|Parser)|Logos\.Parser(\.Datatypes)?)[[:space:]]*$" "$f"; then
-    echo "error: ${f} imports Logos's parser: telos reads terms itself (Telos/Frontend/Elab.lean)" >&2
-    status=1
-  fi
-done
 layer_check verification/TelosProofs/Core '(Telos\.(Rewriter|Frontend|Preprocess)|TelosProofs\.(Rewriter|Preprocess))\b|Telos$'
 
 # Structure (docs/cvc5-map.md). A hand-written module stays under 1500 lines;

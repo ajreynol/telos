@@ -83,11 +83,6 @@ jobs:
         run: python3 scripts/gen/native-arithmetic.py --check
       - name: The term order's generated proof cases are up to date
         run: python3 scripts/gen/term-order.py --check
-      - name: The SMT-LIB symbol table is in sync with the pinned Logos parser
-        run: python3 scripts/gen/smt-ops.py --check
-      - name: telos reads terms as Logos's parser does
-        if: github.event_name == 'workflow_dispatch'
-        run: scripts/check/reader.sh
       - name: Example scripts give the expected output
         if: github.event_name == 'workflow_dispatch'
         run: |

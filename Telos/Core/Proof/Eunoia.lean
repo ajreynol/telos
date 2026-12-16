@@ -9,7 +9,7 @@ import Telos.Core.Node.SmtTypeFast
 
 `Eunoia.print` writes a `Term` so that Logos's parser (and Ethos) reads it back
 as the same term. Operator names come from the parser's own operator table
-(`Eo.parserConfig.ops`), read in the other direction, so they stay in sync with
+(`Eo.parserOps`), read in the other direction, so they stay in sync with
 the signature.
 
 The printer is not trusted: a printed proof is re-checked by whoever reads it,
@@ -54,16 +54,16 @@ def headIndices : Term → List Term
 /-- The signature's operators, by head term. The first declaration of a head
 wins. -/
 def opTable : Std.TreeMap Term OpInfo NativeArithmetic.termCmp :=
-  parserConfig.ops.foldl (init := {}) fun m d =>
-    match d.build (List.replicate d.indexArity dummyIndex) with
+  parserOps.foldl (init := {}) fun m d =>
+    match parserHeadTerm d.head (List.replicate d.indexArity dummyIndex) with
     | some h =>
       if m.contains (headKey h) then m
       else
         let nil := match d.arity with
-          | .rightAssocNil nil => some nil
+          | .rightAssocNil nil => some fun seed => (parserNil nil h seed).getD .Stuck
           | _ => none
         let argList := match d.arity with
-          | .argList mk => some mk
+          | .argList conn => some fun ts => (parserGather conn ts).getD .Stuck
           | _ => none
         m.insert (headKey h) { name := d.name, indexArity := d.indexArity, nil,
                                isBinder := d.binder.isSome, argList }

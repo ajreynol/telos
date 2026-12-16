@@ -97,8 +97,7 @@ def category_of(rel: str) -> Optional[str]:
         return "spec"
     if rel.startswith(("verification/TelosProofs/", "verification/TelosFull/")):
         return "proofs"
-    if rel.startswith(("TelosTests/", "scripts/", "ReaderCheck/", "profiling/")) or rel in {
-            "FuzzMain.lean", "ReaderCheckMain.lean"}:
+    if rel.startswith(("TelosTests/", "scripts/", "profiling/")) or rel in {"FuzzMain.lean"}:
         return "support"
     if rel.startswith("Telos/") or rel in {"Telos.lean", "Main.lean"}:
         return "solver"

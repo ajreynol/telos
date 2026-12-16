@@ -118,6 +118,22 @@ def eoListElems : Term → Option (List Term)
   | .__eo_List_nil => some []
   | _ => none
 
+/-! ### Pattern lists
+
+A quantifier read from SMT-LIB may carry a pattern list (`INST_PATTERN_LIST`,
+from `(! body :pattern …)`), which CPC terms do not have. The reader of terms
+(`Telos/Frontend/Elab.lean`) writes it as a third argument of the quantifier's
+term, `(forall vs body ps)`, which is no CPC term: `ps` is the list of its
+elements, each the list of the number of its kind (`patternKinds`) and its
+terms. -/
+
+/-- The kinds of the elements of a pattern list, by number. -/
+def patternKinds : Array Kind := #[.INST_PATTERN, .INST_NO_PATTERN, .INST_ATTRIBUTE]
+
+/-- The term of a pattern list with these elements (`patternKinds`). -/
+def patternListEo (elems : List (Kind × List Term)) : Term :=
+  eoList (elems.map fun (k, ts) => eoList (.Numeral (patternKinds.idxOf k : Int) :: ts))
+
 /-- A string literal of Logos, as a Lean string. -/
 def nativeStringToString (s : native_String) : String :=
   String.ofList (s.map Char.ofNat)
@@ -242,17 +258,19 @@ structure OfEoCache where
   /-- The applications of datatype operators read, by kind, operator (as
   `dtOps`, of a datatype not in `dtBad`) and arguments. -/
   dtApps : Std.HashMap (Kind × String × Nat × Nat × Array Node) Node := {}
-  /-- The nodes of the applications read outside binders: the parser shares the
-  terms of `let`s, which a tree walk unfolds. Valid within one read only, with
-  its environment, so it is emptied before and after each (`ofEoWith`). -/
-  memo : Std.HashMap TermKey Node := {}
+  /-- The nodes of the applications read, by the scope they are read in
+  (`scope`): the parser shares the terms of `let`s, which a tree walk unfolds.
+  Valid within one read only, with its environment, so it is emptied before
+  and after each (`ofEoWith`). -/
+  memo : Std.HashMap (Nat × TermKey) Node := {}
   /-- The hashes of the terms read, emptied with `memo`. -/
   hashes : TermHashes := {}
-  /-- The number of binders whose body is being read: their variables extend
-  the environment, so a subterm read there is not memoized. Outside binders the
-  environment (the free variables of the term read) is the same for the whole
-  read, so a shared subterm is read once, not once per path to it. -/
-  binders : Nat := 0
+  /-- The scope being read: `0` outside binders, and a number of its own for
+  the body of each binder read (`scopes` of them so far). A binder's variables
+  extend the environment, the same for the whole of its body, so a shared
+  subterm is read once in each scope, not once per path to it. -/
+  scope : Nat := 0
+  scopes : Nat := 0
   /-- The nodes read, each once: equal nodes read are the same in memory, so
   comparing them is immediate (`Node.decEq`), where structurally equal copies
   would be compared through all their (shared) subterms. -/
@@ -311,13 +329,12 @@ def typeOfEoC (T : Term) : OfEoM TypeNode := TypeNode.readType cachedTypeReader 
 mutual
 
 /-- `ofEo`, with the translation of each variable of the environment, sharing
-the nodes of `OfEoCache`: a subterm read outside binders is read once
+the nodes of `OfEoCache`: a subterm is read once in each scope
 (`OfEoCache.memo`). -/
 partial def ofEoC (env : List (Term × Node)) (t : Term) : OfEoM Node := do
-  if (← get).binders != 0 then return ← intern (← ofEoCBody env t)
   -- (the rest is read at once, or has its own cache)
   unless t matches .Apply .. do return ← intern (← ofEoCBody env t)
-  let k ← OfEoM.key t
+  let k := ((← get).scope, ← OfEoM.key t)
   if let some n := (← get).memo[k]? then return n
   let n ← intern (← ofEoCBody env t)
   modify fun c => { c with memo := c.memo.insert k n }
@@ -374,6 +391,8 @@ partial def ofEoCBody (env : List (Term × Node)) (t : Term) : OfEoM Node := do
     app .DISTINCT elems
   | .UOp UserOp.forall, [vs, body] => binder .FORALL vs body
   | .UOp UserOp.exists, [vs, body] => binder .EXISTS vs body
+  | .UOp UserOp.forall, [vs, body, ps] => binder .FORALL vs body (some ps)
+  | .UOp UserOp.exists, [vs, body, ps] => binder .EXISTS vs body (some ps)
   | .UOp3 UserOp3._at_re_unfold_pos_component s r i, [] =>
       return .skolem .RE_UNFOLD_POS_COMPONENT #[← ofEoC env s, ← ofEoC env r, ← ofEoC env i]
   | .UOp2 UserOp2._at_quantifiers_skolemize q i, [] =>
@@ -482,16 +501,28 @@ where
       | .spine (.UOp op') ar => op' == op && ar.accepts xs.length
       | _ => false
     app k xs
-  binder (k : Kind) (vs body : Term) : OfEoM Node := do
+  /-- A quantifier, with its pattern list `ps` if it has one (`patternListEo`). -/
+  binder (k : Kind) (vs body : Term) (ps : Option Term := none) : OfEoM Node := do
     let xs ← OfEoM.lift (eoListElems vs)
     let bvs ← xs.mapM boundVar
     -- The body is read with the bound variables in scope, so that their
     -- occurrences are the same `boundVar`s. (By the terms read, which share
     -- their types with the occurrences, so that `varEq` finds them at once.)
-    modify fun c => { c with binders := c.binders + 1 }
-    let b ← ofEoC (xs.zip bvs ++ env) body
-    modify fun c => { c with binders := c.binders - 1 }
-    return .app (.kind k) #[.app (.kind .BOUND_VAR_LIST) bvs.toArray, b]
+    -- So are the patterns.
+    let inner := xs.zip bvs ++ env
+    let outer := (← get).scope
+    modify fun c => { c with scopes := c.scopes + 1, scope := c.scopes + 1 }
+    let b ← ofEoC inner body
+    let patterns ← ps.mapM fun ps => do
+      let elems ← (← OfEoM.lift (eoListElems ps)).mapM fun e => do
+        match ← OfEoM.lift (eoListElems e) with
+        | .Numeral i :: ts =>
+          let k ← OfEoM.lift patternKinds[i.toNat]?
+          return Node.app (.kind k) (← ts.mapM (ofEoC inner)).toArray
+        | _ => failure
+      return Node.app (.kind .INST_PATTERN_LIST) elems.toArray
+    modify fun c => { c with scope := outer }
+    return .app (.kind k) (#[.app (.kind .BOUND_VAR_LIST) bvs.toArray, b] ++ patterns.toList)
 
 end
 
@@ -513,8 +544,8 @@ constants. This lets a script update its cache in place when it owns it. -/
 def ofEoWith (c : OfEoCache) (env : List Node) (t : Term) (keepCacheOnError : Bool := true) :
     Option Node × OfEoCache :=
   let fallback : OfEoCache := if keepCacheOnError then c else { consts := c.consts }
-  match (ofEoC (ofEoEnv env) t).run { c with memo := {}, hashes := {} } with
-  | some (n, c') => (some n, { c' with memo := {}, hashes := {} })
+  match (ofEoC (ofEoEnv env) t).run { c with memo := {}, hashes := {}, scope := 0, scopes := 0 } with
+  | some (n, c') => (some n, { c' with memo := {}, hashes := {}, scope := 0, scopes := 0 })
   | none => (none, fallback)
 
 /-- A partial inverse of `toEo`, for the kinds `toEo` translates. Variables are

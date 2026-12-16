@@ -385,24 +385,19 @@ work. Porting a theory rewriter is pure programming.
 
 `telos FILE` runs an SMT-LIB script's commands in order and prints what cvc5
 prints (`Telos/Frontend/Run.lean`); `(simplify t)`, which prints the rewrite of
-`t`, is one of them (`Simplify.lean`). Terms are read into nodes directly
-(`Telos/Frontend/Elab.lean`), as Logos's own parser reads them: its table of
-CPC's symbols, with their arities and overloads, is generated from Logos's
-(`scripts/gen/smt-ops.py`), each symbol paired with the kind whose CPC shape
-(`Kind.eoShape`) it builds. Parametric datatypes are instantiated as Logos
-instantiates them (`Elab.instanceOf`: the instances a use needs, the cyclic
-ones as one block in `productiveOrder`, named `.par_N_D` in the order Logos
-numbers them), and sort constructors give a fresh sort per application. A term
-with an operator that has no `Kind` yet is reported as unsupported.
-
-telos does not read terms through Logos's parser. `telos-reader-check FILE…`
-(`ReaderCheck/`, a separate executable) does both: the script is turned into
-Eunoia input in which `(simplify t)` becomes `(assume @sN (= t t))`, `t` is
-taken back from the parsed assumption, declared constants come back as
-Logos's numbered `UConst`s renamed to `Node.var`s, and `Node.ofEo` reads the
-rest; each term must be the node the direct reader builds.
-`scripts/check/reader.sh` runs it over the test files, and over any other
-files given.
+`t`, is one of them (`Simplify.lean`). Terms are read with Logos's parser
+(`Telos/Frontend/Elab.lean`, `Logos.Parser.readInputs`), which defines what an
+SMT-LIB term means in CPC: the symbols of CPC with their arities and overloads,
+`define-fun` as a macro, datatypes and the instances of parametric ones,
+SMT-LIB's `let`, and sorts in a namespace of their own. The parser builds CPC
+terms with Logos's builder (`Eo.parserBuilder`), which telos changes in four
+ways: a declared constant is numbered by its name (`constId`), as `Node.toEo`
+numbers a variable; the nil of a list is the one `Node.ofEo` reads, so that a
+list of ill-typed CPC terms, such as mixed arithmetic, is still read; a partial
+application, which SMT-LIB does not have, is no reading of an overloaded
+symbol; and the annotation of a quantifier's body is kept as its pattern list
+(`patternListEo`). `Node.ofEo` reads the terms back as nodes. A term with an
+operator that has no `Kind` yet is reported as unsupported.
 
 ### Proof output (`Telos/Core/Proof/`)
 
@@ -754,7 +749,7 @@ removes some records the new counts (`--update-baseline`).
    - Deviations: equalities are oriented by telos's term order; the children of
      a `distinct` with more than 10 children are not rewritten (see `typedList`).
 5. **Front end and fuzzing.** The `telos` executable reads SMT-LIB scripts of
-   `(simplify t)` queries, read directly (`Telos/Frontend/Elab.lean`).
+   `(simplify t)` queries, read with Logos's parser (`Telos/Frontend/Elab.lean`).
    `telos-fuzz` (random Boolean terms over three Booleans and two integer
    equalities) and `scripts/fuzz/fuzz.py` compare with cvc5's `(simplify t)`. On 6000
    terms of depth 4: about 94% identical to cvc5, every other result identical up

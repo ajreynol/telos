@@ -1,16 +1,16 @@
 {
   "front end and proof printing": {
-    "S-expression parsing/printing": 56,
-    "parser/elaborator": 8,
+    "S-expression parsing/printing": 36,
+    "parser/elaborator": 59,
     "proof checking API": 1
   },
   "Logos terms": {
     "TCB/spec: the translation": 41,
     "proof printing": 38,
-    "reading terms back into nodes": 41,
+    "reading terms back into nodes": 42,
     "rewriter and preprocessing steps": 279,
     "solver certificates": 36,
-    "term machinery: checker, copies of Logos functions": 1524,
+    "term machinery: checker, copies of Logos functions": 1528,
     "typing and term helpers": 93
   }
 }
