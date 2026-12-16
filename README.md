@@ -138,8 +138,8 @@ Evaluating with `native_decide` relies on Lean's compiler. See the
 `lake build` builds the solver and the build-time Lean tests. The solver
 build is independent of Mathlib. The proofs live in a separate Lake project
 under [`verification/`](verification/README.md), which uses Mathlib.
-Use `lake -d verification build TelosFull` with the pinned Logos proof build
-to build the unconditional theorems.
+`lake -d verification build TelosFull` builds the theorems, using Logos's
+published proofs (see [checking the proofs](verification/README.md#checking-the-proofs)).
 
 - [Development guide](docs/development.md) for repository layout, CI, and dependency updates.
 - [Tests and testbed](test/README.md) for fixtures, bundled regressions, and the full cvc5 testbed.

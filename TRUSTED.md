@@ -134,9 +134,10 @@ code that turns text into terms, and terms into text, is not covered:
 - The Lean 4 kernel, compiler, runtime and core library
   (`leanprover/lean4:v4.36.0`). The kernel checks the proofs. The compiler and
   the runtime matter for running telos, as the next section explains.
-- When `TelosFull` is built from the prebuilt Logos proofs
-  (`scripts/fetch-logos-build.sh`), the Logos CI run that built them. Building
-  Logos's proofs locally removes this.
+- The Logos CI run that built Logos's published proofs, which the build of
+  the theorems downloads (`scripts/fetch-logos-build.sh`). Lean does not
+  recheck the proofs of imported modules. Building Logos's proofs locally
+  removes this.
 
 ## From the theorems to the executable
 
@@ -181,21 +182,18 @@ executable for measurements (`scripts/build-profile.sh`).
 ## Axioms
 
 The proofs contain no `sorry` and declare no `axiom`. The only axioms they use
-are Lean's standard `propext`, `Classical.choice` and `Quot.sound`. Both
-verification builds check this and fail otherwise
+are Lean's standard `propext`, `Classical.choice` and `Quot.sound`. The
+build checks this and fails otherwise
 ([axiom audit](verification/TelosProofs/Axioms.lean)). In particular, no
 theorem relies on `native_decide`, whose auxiliary axioms would trust the Lean
 compiler in addition to the kernel. Logos's proofs at the pinned commit do not
 rely on it either.
 
-There are two verification builds. The default build proves the theorems with
-the Logos theorems they use as a hypothesis,
-[`LogosFacts`](verification/TelosProofs/Core/LogosFacts.lean).
-[`TelosFull`](verification/TelosFull/Main.lean) proves that hypothesis from
-Logos's published proofs, which gives the unconditional theorems, such as
-`Telos.rewrite_correct`.
+The theorems use a few of Logos's theorems, restated in one place
+([`LogosFacts`](verification/TelosProofs/Core/LogosFacts.lean)) and proven from
+Logos's proofs in [`TelosFull`](verification/TelosFull/Main.lean).
 
 On every push, [CI](.github/workflows/ci.yml) checks the solver's answers on
 its regressions and checks the printed proofs with Ethos. Run manually, it also
-builds both verification builds and checks the printed refutations with
+builds the theorems and checks the printed refutations with
 Logos's standalone checker.

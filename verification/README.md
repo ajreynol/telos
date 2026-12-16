@@ -169,25 +169,23 @@ them.
 
 ## Checking the proofs
 
-The proofs are a separate Lake project in this directory, which uses Mathlib:
+The proofs are a separate Lake project in this directory. It builds on Mathlib
+and on Logos's proofs, and both publish prebuilt binaries:
 
 ```sh
-lake -d verification exe cache get      # Mathlib binaries (once)
-scripts/fetch-logos-build.sh            # Logos's proofs, prebuilt (2 GB, once per Logos pin)
-lake -d verification build              # telos's proofs, with Logos's theorems as a hypothesis
-lake -d verification build TelosFull    # the unconditional theorems
+lake -d verification exe cache get      # Mathlib (once)
+scripts/fetch-logos-build.sh            # Logos's proofs (2 GB, once per Logos pin)
+lake -d verification build TelosFull    # the theorems, and the audit of their axioms
 ```
 
-telos's proofs use a few of Logos's theorems: the checker's soundness
-(`proven_from_empty_valid`), congruence, and facts about evaluation. The
-default build takes them as a hypothesis, the class `LogosFacts`
-(`verification/TelosProofs/Core/LogosFacts.lean`), so it does not need Logos's
-proofs, which take hours to build. `TelosFull` proves each field of
-`LogosFacts` from the Logos theorem it restates, which gives the unconditional
-theorems. The manually run CI workflow builds both.
+Logos's CI publishes the build of its proofs for each commit on its main
+branch, and the script downloads the one for the pinned commit. Lean does not
+recheck the proofs of imported modules, so this trusts the Logos CI run that
+built them. To remove this trust, skip the script. Lake then builds Logos's
+proofs locally, which takes hours.
 
-`scripts/fetch-logos-build.sh` downloads the build of Logos's proofs that
-Logos's CI publishes for the pinned commit, and Lake treats it as up to date.
-Lean does not recheck the proofs of imported modules, so a `TelosFull` built
-this way trusts that Logos CI run. To remove this trust, build Logos's proofs
-locally by skipping the script.
+telos's proofs use a few of Logos's theorems: the checker's soundness
+(`proven_from_empty_valid`), congruence, and facts about evaluation. They are
+restated in one place, the class `LogosFacts`
+(`verification/TelosProofs/Core/LogosFacts.lean`), and `TelosFull` proves
+each one from the Logos theorem it restates.
