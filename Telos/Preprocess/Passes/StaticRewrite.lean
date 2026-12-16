@@ -49,7 +49,7 @@ def arithEqSplit : (n : Node) → Option (Rw n)
     if h : a.smtTypeF ≠ .None ∧ b.smtTypeF ≠ .None ∧ (eqNode (eqNode a b) m).smtTypeF = .Bool then
       let r : Rw (.app (.kind .EQUAL) #[a, b]) :=
         ⟨m, .static (.arithEqElim int a b) ⟨rfl, rfl, h.1, h.2.1, h.2.2⟩ (.refl m)⟩
-      return r.trans (← checkBy .aci_norm m (mkNode .AND #[mkNode .LEQ #[a, b], mkNode .GEQ #[a, b]]))
+      return r.trans (← byAci m (mkNode .AND #[mkNode .LEQ #[a, b], mkNode .GEQ #[a, b]]))
     else none
   | _ => none
 

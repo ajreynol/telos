@@ -21,8 +21,8 @@ total integer division and modulus;
 `=>` of Booleans; `+` of integers or of rationals; `str.++`,
 `str.len`, `str.to_code`, `str.substr`, `str.replace`, `str.indexof` and
 `str.contains` of strings (and integers), and conversions between integers
-and bit-vectors. Each is written with Logos's own
-native functions, as `__run_evaluate` computes it.
+and bit-vectors. Bit-vector operations include concatenation, extraction,
+complement, negation, unsigned comparison and Boolean selection.
 -/
 
 namespace Telos.EvalConst
@@ -53,6 +53,19 @@ def sameKind : Const → Const → Bool
 
 /-- A Boolean constant. -/
 def bool (b : Bool) : Node := .const (.boolean b)
+
+/-- Fold the right-associated concatenation, starting at the zero-width
+terminator. Each application masks its result to the combined width. -/
+def concatBits : List Node → Option (Int × Int)
+  | [] => some (0, 0)
+  | .const (.bitVector w v) :: cs =>
+    match concatBits cs with
+    | some (u, z) =>
+      if 0 ≤ w + u && w + u < 4294967296 then
+        some (w + u, SmtEval.native_binary_concat w v u z % SmtEval.native_int_pow2 (w + u))
+      else none
+    | none => none
+  | _ => none
 
 /-- The value of an operator `k` over the constants `cs`. -/
 def valueOf : Kind → List Node → Option Node
@@ -99,6 +112,20 @@ def valueOf : Kind → List Node → Option Node
     | some is => some (.const (.integer is.sum))
     | none => (rats cs).map fun qs => .const (.rational qs.sum)
   | .STRING_CONCAT, cs@(_ :: _ :: _) => (strs cs).map fun ss => .const (.string ss.flatten)
+  | .BITVECTOR_CONCAT, cs@(x :: _ :: _) =>
+    match x.smtTypeF with
+    | .BitVec _ => (concatBits cs).map fun (w, v) => .const (.bitVector w v)
+    | _ => none
+  | .BITVECTOR_NOT, [.const (.bitVector w v)] =>
+    if 0 ≤ w && w < 4294967296 then
+      some (.const (.bitVector w (SmtEval.native_binary_not w v % SmtEval.native_int_pow2 w)))
+    else none
+  | .BITVECTOR_NEG, [.const (.bitVector w v)] =>
+    if 0 ≤ w && w < 4294967296 then some (.const (.bitVector w (-v % SmtEval.native_int_pow2 w)))
+    else none
+  | .BITVECTOR_ULT, [.const (.bitVector _ a), .const (.bitVector _ b)] => some (bool (decide (a < b)))
+  | .ITE, [.const (.boolean c), .const (.bitVector w a), .const (.bitVector u b)] =>
+    some (.const (if c then .bitVector w a else .bitVector u b))
   | .BITVECTOR_UBV_TO_INT, [.const (.bitVector _ v)] => some (.const (.integer v))
   | .BITVECTOR_SBV_TO_INT, [.const (.bitVector w v)] =>
     if 0 ≤ w && w < 4294967296 then
@@ -117,6 +144,11 @@ def value : Node → Option Node
     match k, is.toList, cs.toList with
     | .INT_TO_BITVECTOR, [w], [.const (.integer i)] =>
       if 0 ≤ w && w < 4294967296 then some (.const (.bitVector w (i % 2 ^ w.toNat))) else none
+    | .BITVECTOR_EXTRACT, [hi, lo], [.const (.bitVector w v)] =>
+      if 0 ≤ lo && lo ≤ hi && hi < w && w < 4294967296 then
+        let width := hi - lo + 1
+        some (.const (.bitVector width ((v / 2 ^ lo.toNat) % 2 ^ width.toNat)))
+      else none
     | _, _, _ => none
   | _ => none
 

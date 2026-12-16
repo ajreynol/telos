@@ -104,7 +104,7 @@ def rearrange {input : Node} (p : Pipeline input) (as : List Node) : Option (Pip
   else Profile.time "pipeline" (fun _ => "rearrange") fun _ =>
     if h : SemProc.reorg.check p.1 target = true then
       some (p.trans ⟨target, .semantic .reorg (SemProc.check_ok h) (.refl target)⟩)
-    else p.next? fun m => (andReorg m target).orElse fun _ => checkBy .aci_norm m target
+    else p.next? fun m => (andReorg m target).orElse fun _ => byAci m target
 
 /-- `markConflict` for `p`, a pipeline reached from `p₀`: if an assertion is
 `false`, the pipeline is `false` (`absorb`), with the definitions of `p₀`.
@@ -113,7 +113,7 @@ substitutions.) -/
 def conflictFrom? {input : Node} (p₀ p : Pipeline input) : Pipeline input :=
   if !inConflict p && (assertions p).contains mkFalse then
     Profile.time "pipeline" (fun _ => "conflict") fun _ =>
-      ((p.next? fun m => checkBy .absorb m mkFalse).map (toConflict p₀)).getD p
+      ((p.next? fun m => byAbsorb m mkFalse).map (toConflict p₀)).getD p
   else p
 
 /-- `markConflict`: if an assertion is `false`, the pipeline is `false`

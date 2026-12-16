@@ -283,7 +283,8 @@ namespace RuleSpec
 partial def evalStatic (t : Node) : Option (Rw t) :=
   if t.isConst then some (Rw.id t) else do
   let cs ← match t with
-    | .app (.kind _) cs | .app (.indexed .INT_TO_BITVECTOR _) cs => some cs
+    | .app (.kind _) cs | .app (.indexed .INT_TO_BITVECTOR _) cs
+    | .app (.indexed .BITVECTOR_EXTRACT _) cs => some cs
     | _ => none
   let r ← (List.range cs.size).foldlM (init := Rw.id t) fun r i =>
     r.next? fun m => match m.getChildren[i]? with

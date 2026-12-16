@@ -97,4 +97,45 @@ private def symBits : Node := mkIndexedNode .INT_TO_BITVECTOR #[4] #[int (-1)]
   let .static .evalConst .. := t.2 | return false
   return replay r symBits && replay t bits
 
+private def bv (w v : Int) : Node := .const (.bitVector w v)
+private def cat (cs : Array Node) : Node := mkNode .BITVECTOR_CONCAT cs
+private def extract (hi lo : Int) (a : Node) := mkIndexedNode .BITVECTOR_EXTRACT #[hi, lo] #[a]
+
+#guard evals (extract 5 2 (bv 8 172)) (bv 4 11)
+#guard evals (extract 3 3 (bv 4 8)) (bv 1 1)
+#guard evals (mkNode .BITVECTOR_NOT #[bv 4 5]) (bv 4 10)
+#guard evals (mkNode .BITVECTOR_NEG #[bv 4 5]) (bv 4 11)
+#guard evals (mkNode .BITVECTOR_NEG #[bv 4 0]) (bv 4 0)
+#guard evals (mkNode .BITVECTOR_ULT #[bv 4 7, bv 4 8]) mkTrue
+#guard evals (iteNode mkFalse (bv 2 1) (bv 2 0)) (bv 2 0)
+#guard evals (cat #[bv 3 5, bv 2 1, bv 3 7]) (bv 8 175)
+#guard evals (cat #[bv 0 0, bv 3 5]) (bv 3 5)
+
+-- Reject malformed slices and comparisons even when a value can be computed.
+#guard (RuleSpec.evalStatic (extract 4 0 bits)).isNone
+#guard (RuleSpec.evalStatic (extract 0 1 bits)).isNone
+#guard (RuleSpec.evalStatic (extract 3 (-1) bits)).isNone
+#guard (RuleSpec.evalStatic (mkNode .BITVECTOR_ULT #[bv 4 0, bv 3 2])).isNone
+#guard (RuleSpec.evalStatic (cat #[bv 2 4, bv 2 0])).isNone
+
+private def word : Node := .var "word" (.bitVector 8)
+#guard (BvRewriter.concatConstants (cat #[bits, word, bits])).isNone
+#guard Id.run do
+  let n := cat #[bv 2 3, bv 2 0, word, bv 1 0, bv 1 1, bv 2 0, word, bv 3 3, bv 2 1]
+  let some r := BvRewriter.concatConstants n | return false
+  let .static .aci _ (.congrArg ..) := r.2 | return false
+  return replay r (cat #[bv 4 12, word, bv 4 4, word, bv 5 13])
+
+#guard Id.run do
+  let n := cat #[bv 4 12, bv 2 2]
+  let some r := BvRewriter.concatConstants n | return false
+  let .static .evalConst .. := r.2 | return false
+  return replay r (bv 6 50)
+
+-- A constant slice of a symbolic literal is evaluated under the equality.
+#guard Id.run do
+  let n := eqNode (extract 2 1 symBits) (bv 2 3)
+  let some r := RuleSpec.evalStatic n | return false
+  return replay r mkTrue
+
 end TelosTests.NodeRewrites

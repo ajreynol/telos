@@ -288,7 +288,7 @@ def groupConsts (m : Node) : Option (Rw m) := do
   let others := cs.filter (!·.isConst)
   if consts.length < 2 || others.isEmpty then none
   let grouped := mkNode k ((mkNode k consts.toArray) :: others).toArray
-  let r ← checkBy .aci_norm m grouped
+  let r ← byAci m grouped
   r.next? fun g => Rw.congrArg g 0 byEvaluate
 
 /-- The RARE rules that simplify a bitwise application. -/
@@ -306,7 +306,7 @@ partial def reach (target : Node) : Nat → (cur : Node) → Option (Rw cur)
   | 0, _ => none
   | fuel + 1, cur =>
     if cur == target then some (Rw.id cur) else
-    firstOf [fun _ => checkBy .aci_norm cur target, fun _ => checkBy .absorb cur target,
+    firstOf [fun _ => byAci cur target, fun _ => byAbsorb cur target,
       fun _ => if cur.vars.isEmpty && !cur.isConst then (byEvaluate cur).bind (·.next? (reach target fuel))
         else none,
       fun _ => (groupConsts cur).bind (·.next? (reach target fuel)),

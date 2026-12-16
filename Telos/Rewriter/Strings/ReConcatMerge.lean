@@ -68,10 +68,10 @@ def mergeStrRuns (n : Node) : Option (Rw n) := do
   let merge (c : Node) : Rw c :=
     if c.getKind == .REGEXP_CONCAT then (mergeReTree c).getD (Rw.id c) else Rw.id c
   if h : grouped.size = 1 then
-    let r ← checkBy .aci_norm n grouped[0]
+    let r ← byAci n grouped[0]
     r.next? mergeReTree
   else
-    let r ← checkBy .aci_norm n (mkNode .REGEXP_CONCAT grouped)
+    let r ← byAci n (mkNode .REGEXP_CONCAT grouped)
     r.next? fun m => match m with
       | .app op ds =>
         if hop : op.eoShape.isChildCongruent = true then

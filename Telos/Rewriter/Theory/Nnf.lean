@@ -59,13 +59,13 @@ def post (n : Node) : Option (Rw n) :=
     let flat := cs.foldl (init := #[]) fun acc c =>
       if c.getKind == k then acc ++ c.getChildren else acc.push c
     let flatNode := mkNode k flat
-    let r := if flatNode == n then some (Rw.id n) else checkBy .aci_norm n flatNode
+    let r := if flatNode == n then some (Rw.id n) else byAci n flatNode
     r.bind fun r => r.next? fun m =>
       if k == .OR then firstOf [fun _ => byRule "bool-or-taut" m, fun _ => byRule "bool-or-taut2" m]
       else firstOf [fun _ => byRule "bool-and-conf" m, fun _ => byRule "bool-and-conf2" m]
   | some ds =>
     let target := if ds.size == 1 then ds[0]! else mkNode k ds
-    if target == n then none else checkBy .aci_norm n target
+    if target == n then none else byAci n target
 
 private def deMorgan (conj : Bool) (a b : Node) (cs : List Node) : Option (Rw (DeMorgan.lhs conj a b cs)) :=
   if h : Profile.time "static: side conditions" (fun _ => if conj then "bool-and-de-morgan" else "bool-or-de-morgan")

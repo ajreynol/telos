@@ -177,7 +177,7 @@ def concatNormChildren (cs : List Node) : List Node :=
 
 /-- `aci_norm`, unless the two nodes are equal. -/
 def aci (a b : Node) : Option (Rw a) :=
-  if a == b then some (Rw.id a) else checkBy .aci_norm a b
+  if a == b then some (Rw.id a) else byAci a b
 
 /-- cvc5's `rewriteConcat`, certified: `aci_norm` to flatten and to group each
 run of constants into a concatenation of its own, `evaluate` for each group,
@@ -1157,7 +1157,7 @@ partial def reach (rw : (m : Node) → Rw m) (ruleNames : List String) (target :
   | 0, _ => none
   | fuel + 1, cur =>
     if cur == target then some (Rw.id cur) else
-    firstOf [fun _ => aci cur target, fun _ => checkBy .absorb cur target,
+    firstOf [fun _ => aci cur target, fun _ => byAbsorb cur target,
       fun _ => (firstOf (ruleNames.map fun r _ => byRuleE rw r cur)).bind (·.next? (reach rw ruleNames target fuel))]
 
 /-- cvc5's `rewriteViaMacroReInterUnionConstElim` (`RE_ANDOR_CONST_REMOVE`):
@@ -1293,7 +1293,7 @@ strings (a long run of them at once, `mergeStrRuns`), `re-concat-star-repeat` fo
 ones, as in cvc5). Then `re-concat-star-swap` (`RE_CONCAT_OPT`). -/
 def rewriteConcatRe (n : Node) : Option (Rw n) :=
   let cs := n.getChildren.toList
-  if cs.any (·.getKind == .REGEXP_NONE) then checkBy .absorb n reNone
+  if cs.any (·.getKind == .REGEXP_NONE) then byAbsorb n reNone
   else if cs.any (fun c => c.getKind == .REGEXP_CONCAT || c == emptyRe) then
     let vec := cs.flatMap fun c =>
       if c.getKind == .REGEXP_CONCAT then c.getChildren.toList else if c == emptyRe then [] else [c]

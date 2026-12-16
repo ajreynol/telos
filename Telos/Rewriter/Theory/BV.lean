@@ -98,7 +98,30 @@ def concatFlatten : Step := fun m =>
     let r := match cs with
       | [c] => c
       | cs => mkNode .BITVECTOR_CONCAT cs.toArray
-    checkBy .aci_norm m r
+    byAci m r
+
+/-- Group adjacent bit-vector literals by associativity, then evaluate each
+run under congruence. A fully constant concatenation needs only evaluation.
+This proves the effect of `bv-concat-merge-const` without expanding literals
+into `int_to_bv` applications. -/
+def concatConstants : Step := fun n => do
+  let .app (.kind .BITVECTOR_CONCAT) cs := n | none
+  let mut grouped := #[]
+  let mut runs := #[]
+  let mut start := 0
+  for i in [:cs.size + 1] do
+    if (cs[i]?.bind bvValue?).isSome then continue
+    if start + 1 < i then
+      if start == 0 && i == cs.size then return ← RuleSpec.evalStatic n
+      runs := runs.push grouped.size
+      grouped := grouped.push (mkNode .BITVECTOR_CONCAT (cs.extract start i))
+    else if start < i then
+      grouped := grouped.push cs[start]!
+    if let some c := cs[i]? then grouped := grouped.push c
+    start := i + 1
+  if runs.isEmpty then none
+  let r ← byAci n (mkNode .BITVECTOR_CONCAT grouped)
+  runs.foldlM (init := r) fun r i => r.next? fun g => Rw.congrArg g i RuleSpec.evalStatic
 
 /-- A rule whose argument is the equation `(= n m)` and whose `:requires` computes
 `m` with a Logos program (`bv-umulo-elim`, `bv-smulo-elim`): `m` is
@@ -345,7 +368,7 @@ def rewriteNode (pre : Bool) (n : Node) : RewriteResponse n :=
         evalConst]) .REWRITE_AGAIN
   | .BITVECTOR_CONCAT =>
     orDone <| (tryRewrite n [concatFlatten, concatExtractMerge]).orElse fun _ =>
-      some (respond (linear n [rules ["bv-concat-merge-const"], evalConst]) .REWRITE_AGAIN)
+      some (respond (linear n [concatConstants]) .REWRITE_AGAIN)
   | .BITVECTOR_AND =>
     orDone <| tryRewrite n ([evalConst, bitwiseStep .and (andOrSimplify true),
       concatPullUp "and"] ++

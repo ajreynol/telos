@@ -553,7 +553,7 @@ def ncsSteps {input : Node} (termBased : Bool) (p : Pipeline input) (o : NodeOrd
       p₁.next? fun m => triRw m C₂ B (parts₂.map (·.2))
     | throw "tri: check failed"
   if conflict then
-    let some p₃ := p₂.next? fun m => checkBy .absorb m mkFalse | throw "conflict"
+    let some p₃ := p₂.next? fun m => byAbsorb m mkFalse | throw "conflict"
     return (Pipeline.toConflict p p₃, solvedLits)
   -- 3. reorganized: assertions, kept literals, constant propagations, equations
   let kept := (List.range K).filterMap fun h => match cls[h]? with

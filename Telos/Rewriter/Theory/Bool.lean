@@ -94,16 +94,16 @@ def flattenResult (k : Kind) (n : Node) (trivial skip : Node) : RewriteStatus ×
 and by `aci_norm` otherwise. -/
 def flatten (k : Kind) (n trivial skip : Node) : Result n :=
   let (st, m) := flattenResult k n trivial skip
-  let r := if m == trivial then checkBy .absorb n m else checkBy .aci_norm n m
+  let r := if m == trivial then byAbsorb n m else byAci n m
   r.map (st, ·)
 
 /-- The `OR` and `AND` cases. `zero` absorbs (true for `OR`), `unit` is the
 neutral element. -/
 def nary (k : Kind) (n zero unit : Node) (cs : Array Node) : Result n :=
-  if cs.any (· == zero) then done (checkBy .absorb n zero)
+  if cs.any (· == zero) then done (byAbsorb n zero)
   else if cs.any (fun c => c == unit || c.getKind == k) then flatten k n zero unit
   -- x v ... v x --> x
-  else if cs.all (· == cs[0]!) then again (checkBy .aci_norm n cs[0]!)
+  else if cs.all (· == cs[0]!) then again (byAci n cs[0]!)
   else none
 
 /-- Flip child `i` of `n`, an equality, by `eq-symm`. -/
@@ -205,11 +205,11 @@ where
       else again (byRule "ite-false-cond" n)
     else if x == tt && y == ff then
       -- (ite c true false) --> c, as (or c false) --> c
-      again ((byRule "ite-then-true" n).bind (·.next? fun m => checkBy .aci_norm m c))
+      again ((byRule "ite-then-true" n).bind (·.next? fun m => byAci m c))
     else if x == ff && y == tt then
       -- (ite c false true) --> (not c), as (and (not c) true) --> (not c)
       again (negated ((byRule "ite-then-false" n).bind
-        (·.next? fun m => checkBy .aci_norm m (notNode c))))
+        (·.next? fun m => byAci m (notNode c))))
     else if c.getKind == .NOT then
       -- ite(not(c), x, y) ---> ite(c, y, x)
       again (byRule "ite-not-cond" n)

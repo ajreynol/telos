@@ -29,7 +29,7 @@ def byRules (n : Node) : Nat → Option (Rw n)
 
 def emit (cs : Array Node) (n k : Node) : EmitM Nat := do
   let some r := byRules n cs.size | throw "bvExtractConcat: no proof"
-  let some r := (if r.1 == k then some r else r.next? (checkBy .aci_norm · k))
+  let some r := (if r.1 == k then some r else r.next? (byAci · k))
     | throw "bvExtractConcat: the proof has another result"
   closeChain n (← emitChain r.2)
 

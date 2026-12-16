@@ -606,8 +606,17 @@ example) is exponential; and run-time checking is a constant cost on every step.
    node typing fallbacks fell from 18,041 to zero and term typing fallbacks
    from 18,688 to zero. The remaining CPC replays above are independent of
    these typing checks.
-5. **Next, convert the remaining rewrite steps and side conditions.** Start
-   with bit-vector evaluation and concatenation, then check the set and
+5. **Evaluate bit-vector constants on nodes.** The evaluator covers
+   slices, concatenation, complement, negation, unsigned less-than and
+   Boolean selection between bit-vector constants. The rewriter groups
+   adjacent literals with `aci_norm` and evaluates each run under congruence.
+   This avoids expanding every pair into `int_to_bv` expressions. On the
+   same `bv` sample the checker count fell from 126,993 to 59,605.
+   Callers of the node checks for `aci_norm`, `absorb`, quantifiers and
+   datatypes can use those checks directly without passing a CPC rule
+   identifier.
+6. **Next, convert the remaining rewrite steps and side conditions.** Start
+   with fixed bit-vector literals in templates, then check the set and
    string rules. Track uses of `Node.ofEo`, typing fallbacks and the nil
    terminators that `Node.toEo` types (`typedNil`).
 
@@ -638,12 +647,12 @@ the parser, which reads Logos's S-expressions straight into nodes and builds no
 terms. A step is to be justified on nodes, by a procedure proven once, with its
 CPC proof built only when a proof is printed. `scripts/logos-runtime.py`
 counts the declarations of the compiled code that use Logos's term types
-(`Eo.*`). On 2026-12-16, 453 declarations in 76 files translate, read back
+(`Eo.*`). On 2026-12-16, 417 declarations in 71 files translate, read back
 or work on terms outside the term machinery itself.
 
 | Area | Declarations | Files |
 | --- | ---: | ---: |
-| Rewriter and preprocessing steps | 269 | 58 |
+| Rewriter and preprocessing steps | 233 | 53 |
 | Typing and term helpers | 93 | 11 |
 | Solver certificates (proof output only) | 12 | 2 |
 | Reading terms back into nodes | 41 | 1 |

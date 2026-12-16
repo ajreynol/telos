@@ -174,20 +174,26 @@ private def byStrMultiset (n m : Node) : Option (Rw n) :=
     some ⟨m, .static .strMultiset h (.refl m)⟩
   else none
 
+/-- Certify regrouping, reordering or removal of neutral operands on nodes. -/
+def byAci (n m : Node) : Option (Rw n) :=
+  if h : Profile.time "static: side conditions" (fun _ => "aci_norm") (fun _ => Aci.check n m) = true then
+    some ⟨m, .static .aci h (.refl m)⟩
+  else none
+
+/-- Certify simplification by an absorbing operand on nodes. -/
+def byAbsorb (n m : Node) : Option (Rw n) :=
+  if h : Profile.time "static: side conditions" (fun _ => "absorb") (fun _ => Absorb.check n m) = true then
+    some ⟨m, .static .absorb (Absorb.Ok.of_check h) (.refl m)⟩
+  else none
+
 /-- Rewrite `n` to `m`, validated by a CPC rule that takes the equation
 `(= n m)` as its argument (for example `aci_norm` or `absorb`). This is how
 results computed by unverified code are certified. -/
 def checkBy (r : CRule) (n m : Node) : Option (Rw n) :=
   match r with
   -- (statically: no checker runs)
-  | .aci_norm =>
-    if h : Profile.time "static: side conditions" (fun _ => "aci_norm") (fun _ => Aci.check n m) = true then
-      some ⟨m, .static .aci h (.refl m)⟩
-    else none
-  | .absorb =>
-    if h : Profile.time "static: side conditions" (fun _ => "absorb") (fun _ => Absorb.check n m) = true then
-      some ⟨m, .static .absorb (Absorb.Ok.of_check h) (.refl m)⟩
-    else none
+  | .aci_norm => byAci n m
+  | .absorb => byAbsorb n m
   | .exists_elim => byQuantRewrite .existsElim n m
   | .quant_var_reordering => byQuantRewrite .varReordering n m
   | .quant_miniscope_and => byQuantRewrite .miniscopeAnd n m

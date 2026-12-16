@@ -58,7 +58,7 @@ def rewriteSelector (n : Node) : RewriteResponse n :=
     | some (T', k, cs) =>
       if T' == T && k == i then
         match cs[j]? with
-        | some f => respond .REWRITE_DONE (checkBy .dt_collapse_selector n f)
+        | some f => respond .REWRITE_DONE (byDtRewrite .collapseSelector n f)
         | none => .done n
       else .done n
     | none => .done n
@@ -96,7 +96,7 @@ def rewriteTester (n : Node) : RewriteResponse n :=
       if i == k && T.dtFields? i == some [] && isParInstance T then
         respond .REWRITE_DONE <| (byDtTester true n (eqNode t t)).bind fun r =>
           r.next? (byRule "eq-refl")
-      else respond .REWRITE_DONE (checkBy .dt_collapse_tester n (mkBool (i == k)))
+      else respond .REWRITE_DONE (byDtRewrite .collapseTester n (mkBool (i == k)))
     | none =>
       match T.dtFields? i, T.dtConstructors? with
       -- `((_ is nil) x)` is `(= x nil)`.
@@ -114,7 +114,7 @@ def collapseUpdater (T : TypeNode) (i j : Nat) (t u : Node) (k : Nat) (cs : Arra
     (n : Node) : Option (Rw n) :=
   let ci : Node := .const (.dtCons T i)
   let target := if i == k then .app (.node .APPLY_CONSTRUCTOR ci) (cs.set! j u) else t
-  checkBy .dt_collapse_updater n target
+  byDtRewrite .collapseUpdater n target
 
 /-- cvc5's `rewriteUpdater`. -/
 def rewriteUpdater (n : Node) : RewriteResponse n :=
@@ -138,7 +138,7 @@ def rewriteTupleSelect (n : Node) : RewriteResponse n :=
   match index? n, n.getChildren with
   | some j, #[t] =>
     match tupleElems? t >>= fun es => es[j.toNat]? with
-    | some f => if j ≥ 0 then respond .REWRITE_DONE (checkBy .dt_collapse_selector n f) else .done n
+    | some f => if j ≥ 0 then respond .REWRITE_DONE (byDtRewrite .collapseSelector n f) else .done n
     | none => .done n
   | _, _ => .done n
 
@@ -150,7 +150,7 @@ def rewriteTupleUpdate (n : Node) : RewriteResponse n :=
     match tupleElems? t with
     | some es =>
       if j ≥ 0 && j.toNat < es.length then
-        respond .REWRITE_DONE (checkBy .dt_collapse_updater n (mkTupleNode (es.set j.toNat u)))
+        respond .REWRITE_DONE (byDtRewrite .collapseUpdater n (mkTupleNode (es.set j.toNat u)))
       else .done n
     | none => .done n
   | _, _ => .done n
@@ -201,13 +201,13 @@ partial def consEq (n : Node) : Option (Rw n) := do
   let as ← fields a
   let bs ← fields b
   match consEqLeaves a b with
-  | none => checkBy .dt_cons_eq_clash n mkFalse
+  | none => byDtRewrite .consClash n mkFalse
   | some [] => none
   | some leaves =>
     let target := mkAndOf leaves
     if target == n then none
     let eqs := (as.zip bs).map fun (x, y) => eqNode x y
-    let r ← checkBy .dt_cons_eq n (mkAndOf eqs)
+    let r ← byDtRewrite .consEq n (mkAndOf eqs)
     -- each field equality
     let field (e : Node) : Option (Rw e) :=
       match e.getChildren with
@@ -217,7 +217,7 @@ partial def consEq (n : Node) : Option (Rw n) := do
       | [_] => (r.next? field).getD r
       | _ => (List.range eqs.length).foldl (fun r i => (r.next? fun m => Rw.congrArg m i field).getD r) r
     if r.1 == target then some r
-    else r.next? fun m => checkBy .aci_norm m target
+    else r.next? fun m => byAci m target
 
 /-- Equalities of datatypes (cvc5's `postRewrite`). -/
 def rewriteEqual (n : Node) : RewriteResponse n :=
@@ -225,7 +225,7 @@ def rewriteEqual (n : Node) : RewriteResponse n :=
   | #[a, b] =>
     if a == b then respond .REWRITE_DONE (byRule "eq-refl" n)
     else
-      let clash := if checkClash a b then checkBy .dt_cons_eq_clash n mkFalse else none
+      let clash := if checkClash a b then byDtRewrite .consClash n mkFalse else none
       match clash with
       | some ⟨m, h⟩ => ⟨.REWRITE_DONE, m, h⟩
       | none => if b.lt a then respond .REWRITE_DONE (byRule "eq-symm" n) else .done n

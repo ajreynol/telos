@@ -1,5 +1,6 @@
 import TelosProofs.Core.Template
 import TelosProofs.Core.AciConcat
+import TelosProofs.Core.Theory.Bv.Eval
 import Telos.Core.Native.EvalConst
 
 /-!
@@ -90,6 +91,32 @@ theorem run_cat : ∀ ss : List (List Nat),
     simp only [List.map_cons, eoRightAssocNil, eoApp2]
     rw [__run_evaluate, run_string, run_cat ss]
     simp [__eo_concat, native_str_concat]
+
+private theorem run_concatBits {cs : List Node} {w v : Int} (h : concatBits cs = some (w, v)) :
+    __run_evaluate (eoRightAssocNil .concat (.Binary 0 0) (cs.map Node.toEo)) = .Binary w v := by
+  induction cs generalizing w v with
+  | nil =>
+    simp [concatBits] at h
+    obtain ⟨rfl, rfl⟩ := h
+    exact run_binary _ _
+  | cons c cs ih =>
+    obtain ⟨a, b, rfl⟩ : ∃ a b, c = .const (.bitVector a b) := by
+      cases c with
+      | const d => cases d <;> first | exact ⟨_, _, rfl⟩ | simp [concatBits] at h
+      | _ => simp [concatBits] at h
+    rw [concatBits] at h
+    split at h
+    · rename_i u z hz
+      split at h
+      · rename_i hw
+        simp only [Bool.and_eq_true, decide_eq_true_eq] at hw
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h)
+        simp only [List.map_cons, eoRightAssocNil, eoApp2, Node.toEo, Const.toEo]
+        rw [__run_evaluate, run_binary, ih hz]
+        simp [__eo_concat, __eo_mk_binary, native_zplus, native_ite, native_zleq,
+          hw.1, native_mod_total]
+      · cases h
+    · cases h
 
 /-! ## The constants of a list -/
 
@@ -435,6 +462,41 @@ theorem value_eval {n m : Node} (hv : value n = some m) (hn : n.smtTypeF ≠ Smt
           funext s; simp [Node.toEo, Const.toEo]
         rw [this]
         exact (run_cat _).trans (by simp [Node.toEo, Const.toEo])
+    · -- bit-vector concat
+      rename_i x y rest
+      split at hv
+      · rename_i w hw
+        simp only [Option.map_eq_some_iff] at hv
+        obtain ⟨⟨u, v⟩, h, rfl⟩ := hv
+        rw [BvEval.toEo_chain _ (by simp) (op := .concat) rfl, Node.typedNil_eq, Node.termTy_toEo]
+        rw [Node.smtTypeF_eq] at hw
+        change __run_evaluate (eoRightAssocNil .concat (typedNilOfType .concat x.smtType)
+          ((x :: y :: rest).map Node.toEo)) = _
+        rw [hw]
+        simpa only [typedNilOfType, Node.toEo, Const.toEo] using run_concatBits h
+      · cases hv
+    · -- bvnot
+      split at hv
+      · obtain rfl := Option.some.inj hv
+        rw [toEo_spine1 rfl]
+        simp [Node.toEo, Const.toEo, __run_evaluate, run_binary, __eo_not, native_mod_total]
+      · cases hv
+    · -- bvneg
+      split at hv
+      · obtain rfl := Option.some.inj hv
+        rw [toEo_spine1 rfl]
+        simp [Node.toEo, Const.toEo, __run_evaluate, run_binary, __eo_neg, native_mod_total, native_zneg]
+      · cases hv
+    · -- bvult
+      subst hv
+      rw [toEo_spine2 rfl]
+      simp [Node.toEo, Const.toEo, __run_evaluate, run_binary, __eo_gt, __eo_to_z, native_zlt, EvalConst.bool]
+    · -- ite with bit-vector branches
+      rename_i c w a u b
+      subst hv
+      rw [toEo_spine3 rfl]
+      cases c <;> simp [Node.toEo, Const.toEo, __run_evaluate, run_binary, run_boolean, __eo_ite,
+        native_ite, native_teq]
     · subst hv
       rw [toEo_spine1 rfl]
       simp [Node.toEo, Const.toEo, __run_evaluate, run_binary, __eo_to_z]
@@ -472,6 +534,25 @@ theorem value_eval {n m : Node} (hv : value n = some m) (hn : n.smtTypeF ≠ Smt
         have hn' : ¬ w < 0 := by omega
         simp [__eo_to_bin, __eo_mk_binary, native_ite, native_and, native_zleq, native_zlt,
           hw.1, hw.2, hn', native_int_pow2, native_zexp_total, native_mod_total, Node.toEo, Const.toEo]
+      · cases hv
+    · rename_i hi lo w v
+      split at hv
+      · rename_i hw
+        simp only [Bool.and_eq_true, decide_eq_true_eq] at hw
+        obtain rfl := Option.some.inj hv
+        have ht : (Node.app (.indexed .BITVECTOR_EXTRACT #[hi, lo]) #[.const (.bitVector w v)]).toEo =
+            .Apply (.UOp2 .extract (.Numeral hi) (.Numeral lo)) (.Binary w v) := by
+          rw [Node.toEo_app]
+          simp [Op.eoShape, indexedEoShape, AppShape.toEo, Arity.accepts, Node.toEo, Const.toEo]
+        rw [ht, __run_evaluate, run_binary]
+        have hh : hi < w := by omega
+        have hl : ¬ lo < 0 := by omega
+        have hd : ¬ hi + -lo < 0 := by omega
+        have hp : 0 ≤ hi + -lo + 1 := by omega
+        simp [__eo_extract, __eo_mk_binary, native_ite, native_or, native_zlt, native_zleq,
+          native_zplus, native_zneg, native_binary_extract, native_div_total, native_int_pow2,
+          native_zexp_total, native_mod_total, sub_eq_add_neg, hh, hl, hd, hp, not_lt_of_ge hp,
+          Node.toEo, Const.toEo]
       · cases hv
     · cases hv
 

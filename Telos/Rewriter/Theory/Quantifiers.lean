@@ -158,7 +158,7 @@ def mergePrenex (n : Node) : Option (Rw n) := do
   if vs'.size == vs.size then none
   -- Shadowed variables would have to be renamed.
   if vs'.toList.eraseDups.length != vs'.size then none
-  let r ← checkBy .quant_merge_prenex n (mkQuant k vs' body')
+  let r ← byQuantRewrite .mergePrenex n (mkQuant k vs' body')
   match ipl with
   | none => return r
   | some ipl => r.next? fun m => byQuantRewrite .patterns m (.app (.kind k) #[mkNode .BOUND_VAR_LIST vs', body', ipl])
@@ -168,7 +168,7 @@ def dropUnused (n : Node) : Option (Rw n) := do
   let (_, vs, body) ← quant? n
   let m := mkForall vs body
   if m == n then none
-  checkBy .quant_unused_vars n m
+  byQuantRewrite .unusedVars n m
 
 /-- cvc5's `computeSplit`: the disjuncts of `(or l₁ … lₙ)` that use none of
 `vs`, then, for each class of disjuncts connected by shared variables of `vs`,
@@ -223,13 +223,13 @@ def splitOr (n : Node) : Option (Rw n) := do
   let r := (dropUnused n).getD (Rw.id n)
   let vars := body.vars
   let r ← if orderedVs == vs.filter vars.contains then some r
-    else r.next? fun m => checkBy .quant_var_reordering m (mkQuant .FORALL orderedVs body)
+    else r.next? fun m => byQuantRewrite .varReordering m (mkQuant .FORALL orderedVs body)
   -- regroup the disjuncts, as one disjunction per class
   let arranged := if target.size == 1 then group disjuncts else mkNode .OR disjuncts
   let r ← if arranged == body then some r
-    else r.next? fun m => congrBody? m fun b => (checkBy .aci_norm b arranged).getD (Rw.id b)
+    else r.next? fun m => congrBody? m fun b => (byAci b arranged).getD (Rw.id b)
   if target.size == 1 then some r
-  else r.next? fun m => checkBy .quant_miniscope_or m (mkNode .OR target)
+  else r.next? fun m => byQuantRewrite .miniscopeOr m (mkNode .OR target)
 
 /-- `n` with the bound variable `x` replaced by `t`, except under binders of `x`. -/
 partial def substitute (x t : Node) : Node → Node
@@ -279,11 +279,11 @@ def dtVarExpand (n : Node) : Option (Rw n) := do
     branches := branches.push branch
     start := start + fs.length
   let rhs := if branches.size == 1 then branches[0]! else mkNode .AND branches
-  if i == 0 then checkBy .quant_dt_split n rhs
+  if i == 0 then byQuantRewrite .dtSplit n rhs
   else do
     let reordered := mkQuant .FORALL (#[x] ++ others) body
-    let r ← checkBy .quant_var_reordering n reordered
-    r.next? fun m => checkBy .quant_dt_split m rhs
+    let r ← byQuantRewrite .varReordering n reordered
+    r.next? fun m => byQuantRewrite .dtSplit m rhs
 
 /-- Whether `s` can replace a variable in `body` without capture: none of its
 bound variables is bound in `body` (cvc5's `isSafeSubsTerm`). -/
@@ -398,7 +398,7 @@ def condSplit (n : Node) : Option (Rw n) := do
     if splits d₀ then congrBody? n fun b => (byRule "bool-or-and-distrib" b).getD (Rw.id b)
     else if splits d₁ then
       -- move it first; the distribution follows in the next rewrite
-      congrBody? n fun b => (checkBy .aci_norm b (mkNode .OR #[d₁, d₀])).getD (Rw.id b)
+      congrBody? n fun b => (byAci b (mkNode .OR #[d₁, d₀])).getD (Rw.id b)
     else none
   | _, _ => none
 
@@ -451,17 +451,17 @@ def varElim (rw : (m : Node) → Rw m) (n : Node) : Option (Rw n) := do
       else do
         let arranged := mkNode .OR (#[d] ++ rest)
         let r := if arranged == body then Rw.id q
-          else (congrBody? q fun b => (checkBy .aci_norm b arranged).getD (Rw.id b)).getD (Rw.id q)
+          else (congrBody? q fun b => (byAci b arranged).getD (Rw.id b)).getD (Rw.id q)
         if d == lit then some r
         else r.next? fun m => congrBody? m fun b =>
           (Rw.congrArg b 0 normLit).getD (Rw.id b)
     let rest' := rest.map (substitute x t)
     let result := if rest'.isEmpty then mkFalse else if rest'.size == 1 then rest'[0]! else mkNode .OR rest'
-    r.next? fun m => checkBy .quant_var_elim_eq m result
+    r.next? fun m => byQuantRewrite .varElimEq m result
   if others.isEmpty then elim n
   else
     let r := if vs == others.push x then Rw.id n
-      else (checkBy .quant_var_reordering n (mkQuant .FORALL (others.push x) body)).getD (Rw.id n)
+      else (byQuantRewrite .varReordering n (mkQuant .FORALL (others.push x) body)).getD (Rw.id n)
     if r.1 == n && vs != others.push x then none
     let split := mkQuant .FORALL others (mkQuant .FORALL #[x] body)
     let r ← r.next? fun m => byQuantRewrite .splitPrenex m split
@@ -490,16 +490,16 @@ def refute (falsify : (m : Node) → Option (Rw m)) (v t lit : Node) (q : Node) 
     let dc := mkNode .AND #[d₁, d₂]
     let r ← Proof.reverse dc (← byRule "bool-or-and-distrib" (mkNode .OR #[conf, lit]))
     let r ← r.next? fun m => Rw.congrArg m 0 (byRule "bool-and-conf2")
-    let r ← r.next? fun m => checkBy .aci_norm m lit
+    let r ← r.next? fun m => byAci m lit
     Proof.reverse b r
   let r ← congrBody? q fun b => (split b).getD (Rw.id b)
   let r ← r.next? fun m =>
-    checkBy .quant_miniscope_and m (mkNode .AND #[mkQuant .FORALL #[v] d₁, mkQuant .FORALL #[v] d₂])
+    byQuantRewrite .miniscopeAnd m (mkNode .AND #[mkQuant .FORALL #[v] d₁, mkQuant .FORALL #[v] d₂])
   -- the first conjunct to `false`
   let r ← r.next? fun m => Rw.congrArg m 0 fun q₁ => do
-    let r ← checkBy .quant_var_elim_eq q₁ (substitute v t lit)
+    let r ← byQuantRewrite .varElimEq q₁ (substitute v t lit)
     r.next? falsify
-  r.next? fun m => checkBy .absorb m mkFalse
+  r.next? fun m => byAbsorb m mkFalse
 
 /-- A disjunct of the body that bounds a variable `v` (cvc5's `getVarElimIneq`):
 `(>= a b)`, `(not (>= a b))` or a positive arithmetic `(= a b)`, where `a - b`
@@ -749,21 +749,21 @@ def ineqElim (rw : (m : Node) → Rw m) (n : Node) : Option (Rw n) := do
   let inner (q : Node) : Option (Rw q) :=
     if keep.isEmpty then
       let r := if lit == body then Rw.id q
-        else (congrBody? q fun b => (checkBy .aci_norm b lit).getD (Rw.id b)).getD (Rw.id q)
+        else (congrBody? q fun b => (byAci b lit).getD (Rw.id b)).getD (Rw.id q)
       r.next? (refute falsify v t lit)
     else do
       let kd := if keep.size == 1 then keep[0]! else mkNode .OR keep
       let arranged := mkNode .OR #[lit, kd]
       let r := if arranged == body then Rw.id q
-        else (congrBody? q fun b => (checkBy .aci_norm b arranged).getD (Rw.id b)).getD (Rw.id q)
-      let r ← r.next? fun m => checkBy .quant_miniscope_or m (mkNode .OR #[mkQuant .FORALL #[v] lit, kd])
+        else (congrBody? q fun b => (byAci b arranged).getD (Rw.id b)).getD (Rw.id q)
+      let r ← r.next? fun m => byQuantRewrite .miniscopeOr m (mkNode .OR #[mkQuant .FORALL #[v] lit, kd])
       let r ← r.next? fun m => Rw.congrArg m 0 (refute falsify v t lit)
-      r.next? fun m => checkBy .aci_norm m kd
+      r.next? fun m => byAci m kd
   let others := vs.filter (· != v)
   if others.isEmpty then inner n
   else
     let r := if vs == others.push v then Rw.id n
-      else (checkBy .quant_var_reordering n (mkQuant .FORALL (others.push v) body)).getD (Rw.id n)
+      else (byQuantRewrite .varReordering n (mkQuant .FORALL (others.push v) body)).getD (Rw.id n)
     if r.1 == n && vs != others.push v then none
     let split := mkQuant .FORALL others (mkQuant .FORALL #[v] body)
     let r ← r.next? fun m => byQuantRewrite .splitPrenex m split
@@ -778,14 +778,14 @@ def miniscope (n : Node) : Option (Rw n) := do
   match body.getKind, body.getChildren with
   | .AND, cs =>
     -- `(and (forall vs F₁) …)`, then each conjunct without `vs` unquantified
-    let r ← checkBy .quant_miniscope_and n (mkNode .AND (cs.map (mkQuant .FORALL vs)))
+    let r ← byQuantRewrite .miniscopeAnd n (mkNode .AND (cs.map (mkQuant .FORALL vs)))
     (List.range cs.size).foldlM (init := r) fun r i =>
       if uses cs[i]! then some r
       else r.next? fun m => Rw.congrArg m i dropUnused
   | .ITE, #[c, t, e] =>
     if uses c then dropUnused n
     else
-      let r ← checkBy .quant_miniscope_ite n (iteNode c (mkQuant .FORALL vs t) (mkQuant .FORALL vs e))
+      let r ← byQuantRewrite .miniscopeIte n (iteNode c (mkQuant .FORALL vs t) (mkQuant .FORALL vs e))
       [1, 2].foldlM (init := r) fun r i =>
         if uses #[c, t, e][i]! then some r
         else r.next? fun m => Rw.congrArg m i dropUnused
@@ -904,7 +904,7 @@ partial def prenexRev (ys : Array Node) (b₁ b₂ : Node) : Option (Rw (mkQuant
     | .OR, cs, cs' =>
       if cs.size != cs'.size then none
       let gs := cs'.map fun c => let zs := own c; if zs.isEmpty then c else mkQuant .FORALL zs c
-      let r ← checkBy .quant_miniscope_or n (mkNode .OR gs)
+      let r ← byQuantRewrite .miniscopeOr n (mkNode .OR gs)
       (List.range cs.size).foldlM (init := r) fun r i => do
         let zs := own cs'[i]!
         if zs.isEmpty then (if cs[i]! == cs'[i]! then some r else none)
@@ -913,23 +913,23 @@ partial def prenexRev (ys : Array Node) (b₁ b₂ : Node) : Option (Rw (mkQuant
           else none
     | .AND, cs, cs' =>
       if cs.size != cs'.size then none
-      let r ← checkBy .quant_miniscope_and n (mkNode .AND (cs'.map (mkQuant .FORALL ys)))
+      let r ← byQuantRewrite .miniscopeAnd n (mkNode .AND (cs'.map (mkQuant .FORALL ys)))
       (List.range cs.size).foldlM (init := r) fun r i => do
         let zs := own cs'[i]!
         r.next? fun m => Rw.congrArg m i fun q => do
           let tgt := if zs.isEmpty then cs'[i]! else mkQuant .FORALL zs cs'[i]!
-          let r₁ : Rw q ← if q == tgt then some (Rw.id q) else checkBy .quant_unused_vars q tgt
+          let r₁ : Rw q ← if q == tgt then some (Rw.id q) else byQuantRewrite .unusedVars q tgt
           if zs.isEmpty then (if r₁.1 == cs[i]! then some r₁ else none)
           else r₁.next? fun q' => if h : q' = mkQuant .FORALL zs cs'[i]! then
             (prenexRev zs cs[i]! cs'[i]!).map fun s => h ▸ s else none
     | .ITE, #[a, t, e], #[a', t', e'] =>
       if a != a' then none
-      let r ← checkBy .quant_miniscope_ite n (iteNode a (mkQuant .FORALL ys t') (mkQuant .FORALL ys e'))
+      let r ← byQuantRewrite .miniscopeIte n (iteNode a (mkQuant .FORALL ys t') (mkQuant .FORALL ys e'))
       [(1, t, t'), (2, e, e')].foldlM (init := r) fun r (i, c, c') => do
         let zs := own c'
         r.next? fun m => Rw.congrArg m i fun q => do
           let tgt := if zs.isEmpty then c' else mkQuant .FORALL zs c'
-          let r₁ : Rw q ← if q == tgt then some (Rw.id q) else checkBy .quant_unused_vars q tgt
+          let r₁ : Rw q ← if q == tgt then some (Rw.id q) else byQuantRewrite .unusedVars q tgt
           if zs.isEmpty then (if r₁.1 == c then some r₁ else none)
           else r₁.next? fun q' => if h : q' = mkQuant .FORALL zs c' then
             (prenexRev zs c c').map fun s => h ▸ s else none
@@ -967,7 +967,7 @@ def prenexBare (n : Node) : Option (Rw n) := do
   let rev ← prenexRev ys b₁ b₂
   let fwd ← Proof.reverse b₁ rev
   let r ← congrBody? n fun b => if h : b = b₁ then h ▸ fwd else Rw.id b
-  r.next? fun m => checkBy .quant_merge_prenex m (mkQuant .FORALL (xs ++ ys) b₂)
+  r.next? fun m => byQuantRewrite .mergePrenex m (mkQuant .FORALL (xs ++ ys) b₂)
 
 /-- `prenexBare`, once the annotations of the quantifiers it pulls are gone (which
 have no CPC counterpart: the same CPC term). -/
@@ -990,7 +990,7 @@ def rewriteForallPats (rw : (m : Node) → Rw m) (n : Node) (ipl : Node)
   | none => .done n
   | some (_, vs, body) =>
     if body.isConst && body.getKind == .CONST_BOOLEAN then
-      respond .REWRITE_DONE ((byQuantRewrite .patterns n n0).bind (·.next? fun m => checkBy .quant_unused_vars m body))
+      respond .REWRITE_DONE ((byQuantRewrite .patterns n n0).bind (·.next? fun m => byQuantRewrite .unusedVars m body))
     else
       let patterned := hasPattern ipl
       let strict := strictUserPatterns && patterned
@@ -1022,7 +1022,7 @@ def rewriteForall (rw : (m : Node) → Rw m) (n : Node)
     | some ⟨m, h⟩ => ⟨.REWRITE_AGAIN_FULL, m, h⟩
     | none =>
       if body.isConst && body.getKind == .CONST_BOOLEAN then
-        respond .REWRITE_DONE (checkBy .quant_unused_vars n body)
+        respond .REWRITE_DONE (byQuantRewrite .unusedVars n body)
       else
         -- cvc5's steps, in order (`computeOperation`), the first that applies
         respond .REWRITE_AGAIN_FULL <| firstOf [
@@ -1039,12 +1039,12 @@ def rewriteExists (n : Node) : RewriteResponse n :=
   match quant? n with
   | some (_, vs, body) =>
     respond .REWRITE_AGAIN_FULL
-      (checkBy .exists_elim n (notNode (mkQuant .FORALL vs (notNode body))))
+      (byQuantRewrite .existsElim n (notNode (mkQuant .FORALL vs (notNode body))))
   | none =>
     -- with patterns, kept (`EXISTS_ELIM`)
     if (pats? n).isSome then
       respond .REWRITE_AGAIN_FULL (viaStripped n true fun m => match quant? m with
-        | some (_, vs, body) => checkBy .exists_elim m (notNode (mkQuant .FORALL vs (notNode body)))
+        | some (_, vs, body) => byQuantRewrite .existsElim m (notNode (mkQuant .FORALL vs (notNode body)))
         | none => none)
     else .done n
 
