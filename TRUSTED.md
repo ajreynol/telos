@@ -1,66 +1,45 @@
 # Trusted base
 
-Everything the rewriter's correctness theorem relies on without a proof. Keep this
-list current. telos has no `unsafe`, `@[extern]` or `implemented_by`:
+Everything telos's correctness theorems rely on without a proof. Keep this
+list current. For what the theorems state, see
+[What telos proves](verification/README.md). telos has no `unsafe`, `@[extern]` or `implemented_by`:
 `scripts/check/hygiene.sh` fails on any.
 
 ## The specification
 
-These define what the theorem *means*. A mistake here makes the theorem true of
+These define what the theorems *mean*. A mistake here makes the theorems true of
 the wrong thing, so review them as specifications, not as code.
 
-- The Logos specification: the term datatype (`Cpc/LogosTerm.lean`), the
+- **Logos's specification**: the term datatype (`Cpc/LogosTerm.lean`), the
   translation `__eo_to_smt` (`Cpc/SmtTranslate.lean`), the SMT type checker
   `__smtx_typeof` (`Cpc/SmtTyping.lean`) and the model semantics
   (`Cpc/SmtModel.lean`, `Cpc/Spec.lean`). Logos commit pinned in `lakefile.toml`.
   The Eunoia programs compiled from `Cpc.eo` (`Cpc/Logos.lean`: the rules, the
   checker, `__eo_typeof`, `__eo_nil`) are not part of it; Logos proves the
   checker sound against this specification.
-- `Telos/Core/Node/ToEo.lean`: the translation of `Node` to Logos terms. It assigns
-  every node its meaning, so it must match how cvc5 prints that node in CPC. The
-  per-operator part is a table (`Kind.eoShape`, `indexedEoShape`, `nodeEoShape`)
-  giving each operator's CPC head symbol and arity. A declared constant
-  (`Node.var`) is a `Term.UConst`, numbered by its name (`constId`, injective),
-  and a bound variable a `Term.Var`. A skolem (`Node.skolem id cacheVals`, with
-`SkolemId` in `Telos/Core/Node/SkolemId.lean`) is the CPC term cvc5 prints for
-it, its identifier's operator applied to its cache values (`SkolemId.eoShape`):
-`(@purify t)`, or `@int_div_by_zero`, which is a function, applied with
-`APPLY_UF`. The nil terminator of
-  `+`, `*`, the bit-vector operators, `str.++` and `distinct` depends on the type
-  of the elements; it is a hand-written table (`typedNilOfType`) over the SMT
-  type of the first element, given by `__smtx_typeof`. Datatype types
-  (`TypeNode.datatype`, with its block `DtDecl`; translated in `TypeToEo.lean`) mirror Logos's
-  `Term.DatatypeType` constructor by constructor; constructors and selectors are
-  the constants `Const.dtCons` and `Const.dtSel` (`Term.DtCons`, `Term.DtSel`),
-  applied as spines (`nodeEoShape`). Their names are only printed, and are not
-  part of the specification. `ToEo.lean` does not
-  import `Cpc/Logos.lean` (`scripts/check/hygiene.sh` checks this for every
-  specification file).
-- `Telos/Core/Node/TypeToEo.lean`: the translation of types (`TypeNode.toEo`, with
-  the datatype blocks), part of the translation of `ToEo.lean`. It comes before
-  `Node` so that the type each node keeps can be that of its type's translation
-  (`smtTyOf`, `Telos/Core/Node/KindTy.lean`).
-- `verification/TelosProofs/Core/Spec.lean`: the definition of `Node.Equiv`.
-- `verification/TelosProofs/Solver/Correct.lean`: the definition of
-  `Frontend.Script.satisfiability`, what the solver's theorems state of a
-  script: Logos's `eo_satisfiability` of the conjunction of its assertions
-  (`Preprocess.inputNode`), translated by `Node.toEo`. The assertions are read
-  by `Frontend.inputAssertions` (front end, not verified: see below).
-- `Telos/Core/Node/Node.lean` keeps in each node its SMT type (`Node.fastTy`, a
-  computed field, by the rules of `Telos/Core/Node/KindTy.lean`), as it keeps
-  its hash. It is a cache, not part of a node's meaning: `Node.fastTy_sound`
-  (`Telos/Core/Node/SmtTypeFast.lean`) proves it is `__smtx_typeof` of the
-  node's translation. It sits here only because a computed field is declared
-  with the datatype; `KindTy.lean` uses the operators' typing rules
-  (`Telos/Core/Node/TypeRules.lean`, which also type CPC terms, `Node.termTyF`)
-  and the translation of types (`TypeToEo.lean`). These import the proven
-  compiler replacements in `Native/SmtGen.lean` and `LogosNative.lean`, so
-  their compiled code uses telos's typing, translation, equalities and
-  primitives. The replacements are proved equal to Logos's specification;
-  they add no trusted facts and do not change the translation's meaning.
-  `scripts/check/hygiene.sh` also audits those helpers and their proof tactic
-  (`CopyEq.lean`), keeping the whole layer independent of `Cpc/Logos.lean`.
-  `TypeNode.lean` imports the same replacements for its cached sort metadata.
+- **The meaning of telos's terms**: the translation of nodes and types to
+  Logos terms (`Telos/Core/Node/ToEo.lean`, `TypeToEo.lean`), over the
+  datatypes it translates (`Kind.lean`, `TypeNode.lean`, `SkolemId.lean`,
+  `Node.lean`). It must match how cvc5 prints each term in CPC. Most of it is
+  a table of each operator's CPC symbol and arity. Review these hand-written
+  parts most closely: the nil terminators of n-ary operators such as `+` and
+  `str.++` (`typedNilOfType`), skolems (each is the CPC term cvc5 prints, such
+  as `(@purify t)`), and datatypes (which mirror Logos's constructor by
+  constructor).
+- **The statements of the theorems**: `Node.Equiv`, equivalence in Logos's
+  semantics (`verification/TelosProofs/Core/Spec.lean`), and
+  `Frontend.Script.satisfiability`, the satisfiability of a script's
+  assertions (`verification/TelosProofs/Solver/Correct.lean`).
+
+The translation and `Node.Equiv` use nothing from Logos beyond its
+specification, not its checker or rules (`Cpc/Logos.lean`), and
+`scripts/check/hygiene.sh` enforces this. Two kinds of code next to them add
+nothing to the trusted base. The first is the type that each node caches
+(`Node.fastTy`, by the typing rules of `KindTy.lean` and `TypeRules.lean`),
+which is proven to be the Logos type of its translation (`Node.fastTy_sound`).
+The second is the faster versions of Logos's functions that these files run
+(`Native/SmtGen.lean`, `LogosNative.lean`), each proven equal to Logos's
+definition (with the tactic of `CopyEq.lean`).
 
 ## Not trusted
 

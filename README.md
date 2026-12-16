@@ -130,7 +130,8 @@ A Lean project can call `Frontend.solve` on a `Frontend.Script` and use
 The `telos` tactic in [Hermeneia](https://github.com/ajreynol/hermeneia)
 does this using `native_decide`. The solver runs as compiled code when
 imported, and the importing project uses the same Logos pin as telos.
-See [how to use the verification package from Lean](verification/README.md#using-telos-from-lean).
+Evaluating with `native_decide` relies on Lean's compiler. See the
+[trusted base](TRUSTED.md#from-the-theorems-to-the-executable).
 
 ## Building
 
