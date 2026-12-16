@@ -110,7 +110,39 @@ private theorem runs_sound (op : BitOp) {c a : Node} {w : Nat} {x y : BitVec w} 
       · obtain ⟨hp, _⟩ := List.cons.inj hp
         exact ⟨_, _, hp ▸ hs⟩
 
-/-! ## Repeated bits -/
+/-! ## Repetition -/
+
+private theorem eval_repeat {x m : Node} {w : Nat} {a : BitVec w}
+    (hx : Has M x a) (k : Nat) (hm : join (List.replicate k x) = some m) :
+    __smtx_model_eval M (Node.app (.indexed .BITVECTOR_REPEAT #[(k : Int)]) #[x]).toSmt =
+      __smtx_model_eval M m.toSmt := by
+  have hto : (Node.app (.indexed .BITVECTOR_REPEAT #[(k : Int)]) #[x]).toSmt =
+      .repeat (.Numeral k) x.toSmt := by
+    unfold Node.toSmt
+    rw [Node.toEo_app]
+    simp [Op.eoShape, indexedEoShape, AppShape.toEo, Arity.accepts]
+    rfl
+  have hrec (i : Nat) : ∃ u, ∃ y : BitVec u,
+      __smtx_repeat_rec i (.Binary w a.toNat) = .Binary u y.toNat ∧
+      __smtx_model_eval M (chain (List.replicate i x)) = .Binary u y.toNat := by
+    induction i with
+    | zero => exact ⟨0, 0#0, rfl, evalBin M 0 0⟩
+    | succ i ih =>
+      obtain ⟨u, y, hy, hc⟩ := ih
+      refine ⟨w + u, a ++ y, ?_, ?_⟩
+      · rw [__smtx_repeat_rec.eq_def]
+        simp only [hy]
+        exact evalBvConcat _ _
+      · rw [List.replicate_succ]
+        exact eval_cons hx hc
+  obtain ⟨u, y, hy, hc⟩ := hrec k
+  have h1 : ∀ p, List.replicate k x = [p] → ∃ v, ∃ z : BitVec v, Has M p z := by
+    intro p hp
+    have hpx := List.mem_replicate.mp (show p ∈ List.replicate k x by rw [hp]; simp)
+    exact ⟨w, a, hpx.2.symm ▸ hx⟩
+  rw [hto, __smtx_model_eval.eq_def, eval_join hm hc h1]
+  simp only [__smtx_model_eval, hx]
+  exact hy
 
 private theorem repeat_sound {p : Node} (b : Bool) (h : Has M p (BitVec.ofBool b)) (a : Nat) :
     ∃ y : BitVec a, Has M (.app (.indexed .BITVECTOR_REPEAT #[(a : Int)]) #[p]) y ∧
@@ -216,6 +248,24 @@ private theorem eval_sub {x y : Node} {w : Nat} {a b : BitVec w} (hw : width? x 
     rw [show SmtValue.Binary w 0 = .Binary w (0#w).toNat by simp, evalBvAdd, evalBvAdd]
     simp
 
+private theorem eval_negated {x y : Node} {w : Nat} {a b : BitVec w}
+    (op : BitOp) (hx : Has M x a) (hy : Has M y b) :
+    Has M (.app (.kind (negatedKind op)) #[x, y]) (~~~(op.eval a b)) := by
+  unfold Has at *
+  unfold Node.toSmt
+  rw [Node.toEo_app]
+  cases op <;> simp [negatedKind, Op.eoShape, Kind.eoShape, AppShape.toEo, Arity.accepts,
+    -BitVec.toNat_not]
+  · change __smtx_model_eval M (.bvnand x.toSmt y.toSmt) = _
+    rw [__smtx_model_eval.eq_def]
+    simp only [hx, hy, __smtx_model_eval_bvnand, evalBvAnd, evalBvNot, BitOp.eval]
+  · change __smtx_model_eval M (.bvnor x.toSmt y.toSmt) = _
+    rw [__smtx_model_eval.eq_def]
+    simp only [hx, hy, __smtx_model_eval_bvnor, evalBvOr, evalBvNot, BitOp.eval]
+  · change __smtx_model_eval M (.bvxnor x.toSmt y.toSmt) = _
+    rw [__smtx_model_eval.eq_def]
+    simp only [hx, hy, __smtx_model_eval_bvxnor, evalBvXor, evalBvNot, BitOp.eval]
+
 private theorem sides_sound [LogosFacts] (hM : model_wf M) {r : WordRule} {n m : Node}
     (h : r.sides = some (n, m)) : __smtx_model_eval M n.toSmt = __smtx_model_eval M m.toSmt := by
   cases r with
@@ -276,6 +326,27 @@ private theorem sides_sound [LogosFacts] (hM : model_wf M) {r : WordRule} {n m :
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h)
       obtain ⟨h₁, h₂⟩ := eval_sub hw (eval_val hM hw) (eval_val hM (hxy.trans hw))
       rw [h₁, h₂]
+    next => cases h
+  | repeatEliminate k x =>
+    simp only [sides] at h
+    split at h
+    next hc =>
+      obtain ⟨w, hw⟩ := Option.isSome_iff_exists.1 hc.2.2
+      obtain ⟨m, hm, he⟩ := Option.map_eq_some_iff.1 h
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj he
+      exact eval_repeat (eval_val hM hw) k hm
+    next => cases h
+  | negated op x y =>
+    simp only [sides] at h
+    split at h
+    next hc =>
+      obtain ⟨w, hw⟩ := Option.isSome_iff_exists.1 hc.1
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h)
+      have hxy := nary_sound hM op (cs := [x, y]) (w := w) (by simp)
+        (by simp [hw, hc.2.trans hw])
+      simp only [nary, BitOp.fold, List.foldr_cons, List.foldr_nil, op.eval_unit] at hxy
+      exact (eval_negated op (eval_val hM hw) (eval_val hM (hc.2.trans hw))).trans
+        (eval_notNode hxy).symm
     next => cases h
   | zeroExtend k x =>
     simp only [sides] at h

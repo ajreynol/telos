@@ -81,7 +81,7 @@ private theorem evalProdChain [LogosFacts] (w : Nat) (M : SmtModel) (hM : model_
       native_zexp_total, show ¬ (w : Int) < 0 by omega]
     rw [Int.mul_emod _ (_ % _), Int.emod_emod, ← Int.mul_emod]
 
-private theorem evalNary [LogosFacts] (w : Nat) (M : SmtModel) (hM : model_wf M)
+theorem evalNary [LogosFacts] (w : Nat) (M : SmtModel) (hM : model_wf M)
     {k : Kind} (hk : k = .BITVECTOR_ADD ∨ k = .BITVECTOR_MULT)
     (ts : List Node) (hl : 2 ≤ ts.length) (ht : ∀ t ∈ ts, t.smtType = .BitVec w) :
     __smtx_model_eval M (Node.app (.kind k) ts.toArray).toSmt = .Binary w
@@ -122,7 +122,7 @@ theorem permutation_equiv [LogosFacts] {n m : Node} (h : permutationOk n m = tru
     exact LogosFacts.value_rel_refl _
   next => cases h
 
-private theorem evalSub (M : SmtModel) (x y : Node) (w : Nat) (a b : Int)
+theorem evalSub (M : SmtModel) (x y : Node) (w : Nat) (a b : Int)
     (hx : __smtx_model_eval M x.toSmt = .Binary w a)
     (hy : __smtx_model_eval M y.toSmt = .Binary w b) :
     __smtx_model_eval M (mkNode .BITVECTOR_SUB #[x, y]).toSmt =

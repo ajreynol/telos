@@ -6,6 +6,7 @@ import TelosProofs.Core.Theory.Strings.Entail
 import TelosProofs.Core.Theory.Builtin.DistinctElim
 import TelosProofs.Core.Theory.Bv.BvAddSolve
 import TelosProofs.Core.Theory.Bv.BvScaleSolve
+import TelosProofs.Core.Theory.Bv.Poly
 import TelosProofs.Core.Theory.Bv.ConcatMerge
 import TelosProofs.Core.Theory.Bv.XorNorm
 import TelosProofs.Core.Theory.Bv.BitNorm
@@ -1072,6 +1073,7 @@ theorem SemProc.equiv : ∀ (p : SemProc) (n m : Node), p.Ok n m → n.WellTyped
   | .distinctDup i j, n, m, h, hn => SemProc.distinctDup_equiv i j n m h hn
   | .bvAddSolve .., _, _, h, _ => BvAddSolve.equiv h
   | .bvPermute, _, _, h, _ => BvAddSolve.permutation_equiv h
+  | .bvPoly, _, _, h, _ => BvPoly.equiv h
   | .arithMultSign .., _, _, h, hn => ArithMult.sign_equiv h hn
   | .bvScaleSolve .., _, _, h, _ => BvScaleSolve.equiv h
   | .bvExtractConcat .., _, _, h, hn => ExtractConcat.equiv h hn

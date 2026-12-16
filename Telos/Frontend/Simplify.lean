@@ -1,4 +1,4 @@
-import Cpc.Api
+import Telos.Frontend.ProofCheck
 import Telos.Frontend.Script
 import Telos.Core.Node.PrintLet
 import Telos.Rewriter.Rewrite
@@ -26,7 +26,7 @@ structure Result where
 as cvc5's `get-proof` prints a proof. -/
   proof : Option (Except String String) := none
 
-/-- Rewrite `t`; with `withProof`, also print its CPC proof, checked by Logos. -/
+/-- Rewrite `t` and optionally print and check its CPC proof. -/
 def simplify (sc : Script) (q : Query) (withProof : Bool) (strictUserPatterns : Bool := false) : Result :=
   match q.node with
   | .error e => { source := q.source, output := .error e }
@@ -39,8 +39,8 @@ def simplify (sc : Script) (q : Query) (withProof : Bool) (strictUserPatterns : 
         some (do
           let p ← Proof.proofOf r rewriterExt
           let text := p.render sc.names sc.decls t r.1
-          -- Check that Logos reads the printed proof back and accepts it.
-          match logos_check_proof text with
+          -- Parse the printed proof and check it again with Telos's checker.
+          match ProofCheck.check text with
           -- In parentheses, as cvc5's `get-proof` prints a proof.
           | .ok .correct => pure ("(\n" ++ text ++ ")\n")
           | .ok _ => throw "internal error: Logos does not accept the printed proof"

@@ -5,7 +5,8 @@ import Telos.Core.Theory.Bv.BitNorm
 
 Rules of cvc5's bit-vector rewriter that are one CPC step each:
 `BitwiseSlicing`, `ExtractNot`, `ExtractExtract`, `SubEliminate`,
-`ZeroExtendEliminate`, `ShlByConst`, `LshrByConst` and `AshrByConst`. CPC's
+`RepeatEliminate`, negated bitwise operators, `ZeroExtendEliminate`,
+`ShlByConst`, `LshrByConst` and `AshrByConst`. CPC's
 checker types and compares the whole terms at each step. The two sides of a
 `WordRule` are built from its arguments, and the side condition compares them
 with the terms of the step, which looks only at their top levels; its soundness
@@ -25,6 +26,10 @@ inductive WordRule where
   | extractExtract (l k j i : Nat) (x : Node)
   /-- `(bvsub x y)` to `(bvadd x (bvneg y))`. -/
   | subEliminate (x y : Node)
+  /-- Concatenate `k` copies of the same word. -/
+  | repeatEliminate (k : Nat) (x : Node)
+  /-- NAND, NOR or XNOR as the complement of the corresponding operation. -/
+  | negated (op : BitOp) (x y : Node)
   /-- `((_ zero_extend k) x)` to `(concat 0 x)`. -/
   | zeroExtend (k : Nat) (x : Node)
   /-- `(bvshl x a)` to `(concat ((_ extract w-1-a 0) x) 0)`. -/
@@ -56,6 +61,11 @@ def nary (op : BitOp) : List Node → Node
 def slice (op : BitOp) (c a : Node) (r : Nat × Nat) : Node :=
   .app (.kind op.kind) #[extractNode r.1 r.2 c, extractNode r.1 r.2 a]
 
+def negatedKind : BitOp → Kind
+  | .and => .BITVECTOR_NAND
+  | .or => .BITVECTOR_NOR
+  | .xor => .BITVECTOR_XNOR
+
 /-- The two sides of a rule, if it applies. -/
 def sides : WordRule → Option (Node × Node)
   | .slicing op w v before after =>
@@ -82,6 +92,15 @@ def sides : WordRule → Option (Node × Node)
     if (width? x).isSome ∧ width? y = width? x then
       some (.app (.kind .BITVECTOR_SUB) #[x, y],
         .app (.kind .BITVECTOR_ADD) #[x, .app (.kind .BITVECTOR_NEG) #[y]])
+    else none
+  | .repeatEliminate k x =>
+    if 0 < k ∧ k < 4294967296 ∧ (width? x).isSome then
+      (join (List.replicate k x)).map (.app (.indexed .BITVECTOR_REPEAT #[(k : Int)]) #[x], ·)
+    else none
+  | .negated op x y =>
+    if (width? x).isSome ∧ width? y = width? x then
+      some (.app (.kind (negatedKind op)) #[x, y],
+        .app (.kind .BITVECTOR_NOT) #[.app (.kind op.kind) #[x, y]])
     else none
   | .zeroExtend k x =>
     if (width? x).isSome then

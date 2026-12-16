@@ -237,7 +237,9 @@ def invoke (s : CState) (arr : Array Term) (hm : Mirror s arr) (cmd : CCmd) :
       let st := __eo_invoke_cmd_check_proven s t
       return ⟨⟨st, (terms st).reverse.toArray, mirror_rebuild st⟩, hst⟩
 
-private def run (st : St) (cmds : CCmdList) :
+/-- Run the command list from a mirrored state, which may already contain
+input assumptions when checking an exported refutation. -/
+def run (st : St) (cmds : CCmdList) :
     StateM Cache { out : St // out.state = __eo_invoke_cmd_list st.state cmds } := do
   match hCmds : cmds with
   | .nil => return ⟨st, by rw [hCmds]; rfl⟩

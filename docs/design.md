@@ -638,11 +638,31 @@ example) is exponential; and run-time checking is a constant cost on every step.
    unevaluated. On the same sample, checker runs fell from 29,989 to 15,168.
    Runs for `ite` evaluation fell from 3,653 to 525, and rejected checks
    across all operations fell from 5,066 to 675.
-9. **Next, convert the remaining rewrite steps and side conditions.** The
-   bit-vector sample still spends time on polynomial normalization, signed
-   modulus and repetition. Set and string rules also use replay.
-   Track uses of `Node.ofEo`, typing fallbacks and the nil terminators that
-   `Node.toEo` types (`typedNil`).
+9. **Check modular polynomial identities on nodes.** `BvPoly.check` subtracts
+   the two polynomials, groups monomials whose factors are permutations
+   and checks that each coefficient vanishes modulo `2^w`. It divides a
+   traversal budget among children and bounds the size of products before
+   distributing them. A subterm can stay opaque. If this leaves an identity
+   unproved, the rewriter can still try CPC. All 4,065 `bv_poly_norm` checks
+   in the sample moved to nodes, leaving 11,103 checker runs.
+10. **Certify repetition and negated bitwise operators on nodes.** The
+    `WordRule` proofs relate repetition to concatenation and NAND, NOR and
+    XNOR to the complements of AND, OR and XOR. Proof output uses the
+    original CPC rules. The same sample fell from 11,103 to 4,532 checker
+    runs, with none for these four rules.
+11. **Check printed proofs with Telos.** When a `simplify` query requests a
+    proof, the front end still parses the printed text with `Eo.parseProof`.
+    Telos checks the input assumptions, runs the commands from that state
+    and checks both translation conditions. `ProofCheck.check_eq` proves
+    that the result agrees with `logos_check_proof` for every input string.
+    The compiled front end now has zero references to the Logos proof
+    checking API. The direct call to its parser replaces the call through
+    that API.
+12. **Next, convert the remaining rewrite steps and side conditions.** Signed
+    modulus is now the largest remaining cost in the sample, with 1,226
+    runs of `bv-smod-eliminate`. Set and string rules also use replay.
+    Track uses of `Node.ofEo`, typing fallbacks and the nil terminators that
+    `Node.toEo` types (`typedNil`).
 
 These run telos's compiled code: the typing, translation, equalities,
 primitives, `__eo_typeof` and evaluator use telos's copies, each proven equal

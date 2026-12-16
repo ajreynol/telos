@@ -7,6 +7,7 @@ import Telos.Core.Theory.Arith.Mult
 import Telos.Core.Theory.Builtin.DistinctElim
 import Telos.Core.Theory.Bv.BvAddSolve
 import Telos.Core.Theory.Bv.BvScaleSolve
+import Telos.Core.Theory.Bv.Poly
 import Telos.Core.Theory.Bv.ConcatMerge
 import Telos.Core.Theory.Bv.XorNorm
 import Telos.Core.Theory.Bv.WordRule
@@ -18,15 +19,14 @@ A `Certified.semantic p` step rewrites `n` to `m` without CPC and without
 Logos's checker. `p : SemProc` names the procedure, and:
 
 * `p.Ok n m` is its side condition, which telos decides on its own nodes by
-  `p.check n m`, in linear time (`SemProc.check_ok`): hash sets of nodes, which
-  hash and compare in constant time on shared subterms, so nothing is traversed
-  as a tree;
+  `p.check n m` (`SemProc.check_ok`). The procedures use sharing or limit
+  expansion to avoid traversing a large DAG as a tree;
 * `verification/TelosProofs/Core/Step/Semantic.lean` proves
   `p.Ok n m → n.WellTyped → n.Equiv m` (`SemProc.equiv`) once, from Logos's
   semantics, so `Certified.equiv` covers the step.
 
-The proof exporter emits CPC steps for `entail`, `distinctElim`, `bvAddSolve`
-and `bvScaleSolve`.
+The proof exporter emits CPC steps for `entail`, `distinctElim`, `bvAddSolve`,
+`bvPermute`, `bvPoly` and `bvScaleSolve`.
 
 Procedures:
 
@@ -153,6 +153,8 @@ inductive SemProc where
   | bvAddSolve (w : Nat) (before : List Node) (x : Node) (after : List Node) (r : Node)
   /-- Reorder a modular sum or product, printed as `bv_poly_norm`. -/
   | bvPermute
+  /-- Equal polynomials modulo the word modulus, printed as `bv_poly_norm`. -/
+  | bvPoly
   | bvScaleSolve (s : BvScaleSolve.Scale) (w : Nat) (x r : Node)
   /-- `((_ extract hi lo) (concat cs…))` to the extracts of the children. -/
   | bvExtractConcat (hi lo : Int) (cs : Array Node)
@@ -180,6 +182,7 @@ def SemProc.Ok : SemProc → Node → Node → Prop
   | .distinctDup i j, n, m => DistinctDupOk i j n m
   | .bvAddSolve w before x after r, n, m => BvAddSolve.Ok w before x after r n m
   | .bvPermute, n, m => BvAddSolve.permutationOk n m = true
+  | .bvPoly, n, m => BvPoly.check n m = true
   | .bvScaleSolve s w x r, n, m => BvScaleSolve.Ok s w x r n m
   | .bvExtractConcat hi lo cs, n, m => ExtractConcat.Ok hi lo cs n m
   | .bvConcatMerge cs, n, m => ConcatMerge.Ok cs n m
@@ -218,6 +221,7 @@ def SemProc.check : SemProc → Node → Node → Bool
   | .distinctDup i j, n, m => decide (DistinctDupOk i j n m)
   | .bvAddSolve w before x after r, n, m => decide (BvAddSolve.Ok w before x after r n m)
   | .bvPermute, n, m => BvAddSolve.permutationOk n m
+  | .bvPoly, n, m => BvPoly.check n m
   | .bvScaleSolve s w x r, n, m => decide (BvScaleSolve.Ok s w x r n m)
   | .bvExtractConcat hi lo cs, n, m => decide (ExtractConcat.Ok hi lo cs n m)
   | .bvConcatMerge cs, n, m => decide (ConcatMerge.Ok cs n m)
@@ -236,6 +240,7 @@ theorem SemProc.check_ok {p : SemProc} {n m : Node} (h : p.check n m = true) : p
   case distinctDup => exact of_decide_eq_true h
   case bvAddSolve => exact of_decide_eq_true h
   case bvPermute => exact h
+  case bvPoly => exact h
   case bvScaleSolve => exact of_decide_eq_true h
   case bvExtractConcat => exact of_decide_eq_true h
   case bvConcatMerge => exact of_decide_eq_true h

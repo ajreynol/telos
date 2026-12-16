@@ -75,22 +75,31 @@ def emitBits (n k : Node) : EmitM Nat := do
 
 /-- The CPC rule of a `WordRule`. `byRule` evaluates a result without variables;
 then `k` evaluates to the same constant. -/
-def emitWord (w : WordRule) (n k : Node) : EmitM Nat := do
-  let r := match w with
-    | .slicing .. => checkBy .bv_bitwise_slicing n k
-    | .extractNot .. => byRule "bv-extract-not" n
-    | .extractExtract .. => byRule "bv-extract-extract" n
-    | .subEliminate .. => byRule "bv-sub-eliminate" n
-    | .zeroExtend .. => byRule "bv-zero-extend-eliminate" n
-    | .shlConst .. => byRule "bv-shl-by-const-1" n
-    | .lshrConst .. => byRule "bv-lshr-by-const-1" n
-    | .ashrConst .. => byRule "bv-ashr-by-const-1" n
+private def emitWordResult (n k : Node) (r : Option (Rw n)) : EmitM Nat := do
   let some r := r | throw "bvWord: no proof"
   let p ← closeChain n (← emitChain r.2)
   if r.1 == k then return p
   let some s := (byEvaluate k).filter (·.1 == r.1) | throw "bvWord: the proof has another result"
   let q ← push ⟨.symm, [], [← closeChain k (← emitChain s.2)], .step⟩
   push ⟨.trans, [], [p, q], .step⟩
+
+def emitWord (w : WordRule) (n k : Node) : EmitM Nat :=
+  match w with
+  | .repeatEliminate .. => push ⟨.bv_repeat_elim, [.node (Node.eqNode n k)], [], .step⟩
+  | .negated op x y =>
+    let rule : Eo.CRule := match op with
+      | .and => .bv_nand_eliminate
+      | .or => .bv_nor_eliminate
+      | .xor => .bv_xnor_eliminate
+    push ⟨rule, [.node x, .node y], [], .step⟩
+  | .slicing .. => emitWordResult n k (checkBy .bv_bitwise_slicing n k)
+  | .extractNot .. => emitWordResult n k (byRule "bv-extract-not" n)
+  | .extractExtract .. => emitWordResult n k (byRule "bv-extract-extract" n)
+  | .subEliminate .. => emitWordResult n k (byRule "bv-sub-eliminate" n)
+  | .zeroExtend .. => emitWordResult n k (byRule "bv-zero-extend-eliminate" n)
+  | .shlConst .. => emitWordResult n k (byRule "bv-shl-by-const-1" n)
+  | .lshrConst .. => emitWordResult n k (byRule "bv-lshr-by-const-1" n)
+  | .ashrConst .. => emitWordResult n k (byRule "bv-ashr-by-const-1" n)
 
 end Telos.BvExtractProof
 

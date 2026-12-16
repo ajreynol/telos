@@ -1,8 +1,7 @@
 {
   "front end and proof printing": {
     "S-expression parsing/printing": 56,
-    "parser/elaborator": 8,
-    "proof checking API": 1
+    "parser/elaborator": 9
   },
   "Logos terms": {
     "TCB/spec: the translation": 40,

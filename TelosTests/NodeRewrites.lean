@@ -260,4 +260,67 @@ private def rotated := rot .BITVECTOR_ROTATE_LEFT 1 bits
   let n := bin .BITVECTOR_UDIV rotated (mkIndexedNode .INT_TO_BITVECTOR #[4] #[int 0])
   return replay (foldIntToBv n) bits
 
+-- The polynomial certificate works on symbolic words. Replay the printed
+-- bv_poly_norm step to check the encoding independently of the node check.
+private def polyRule (f : Node → Option Node) (n expected : Node) : Bool := Id.run do
+  let some r := BvNorm.polyStep f n | return false
+  let .semantic .bvPoly .. := r.2 | return false
+  return replay r expected
+
+private def other : Node := .var "other" (.bitVector 8)
+private def plus := bin .BITVECTOR_ADD
+private def times := bin .BITVECTOR_MULT
+private def minus := bin .BITVECTOR_SUB
+private def opp (x : Node) := mkNode .BITVECTOR_NEG #[x]
+
+#guard polyRule BvNorm.addCombineLikeTerms (plus word word) (times word (bv 8 2))
+#guard polyRule BvNorm.addCombineLikeTerms (plus word (opp word)) (bv 8 0)
+#guard polyRule BvNorm.addCombineLikeTerms (plus bit bit) zero
+#guard polyRule BvNorm.multSimplify (times word (bv 8 255)) (opp word)
+#guard polyRule BvNorm.negSub (opp (minus word other)) (minus other word)
+#guard polyRule BvNorm.negAdd (opp (plus word other)) (plus (opp word) (opp other))
+#guard polyRule BvNorm.negIdemp (opp (opp word)) word
+#guard polyRule BvNorm.multDistrib (times word (plus word other))
+  (plus (times word word) (times other word))
+#guard polyRule BvNorm.multDistribConst (times (minus word other) (bv 8 5))
+  (minus (times word (bv 8 5)) (times other (bv 8 5)))
+#guard polyRule BvNorm.flattenAssocCommut (plus word (plus other word))
+  (mkNode .BITVECTOR_ADD #[word, other, word])
+#guard BvPoly.check (plus (times word other) (times other word))
+  (mkNode .BITVECTOR_MULT #[other, bv 8 2, word])
+#guard !BvPoly.check (plus word word) word
+#guard !BvPoly.check (minus word other) (minus other word)
+#guard !BvPoly.check (times word word) (times word other)
+#guard !BvPoly.check word bit
+#guard !BvPoly.check (plus word bit) word
+#guard !BvPoly.check x x
+-- A large product stays opaque when expanding it would exceed the limit.
+#guard Id.run do
+  let s := mkNode .BITVECTOR_ADD (Array.replicate 12 word)
+  let t := times s s
+  return BvPoly.ofNode 8 256 t == BvPoly.atom t
+
+private def wordStep (step : BvRewriter.Step) (n expected : Node) : Bool := Id.run do
+  let some r := step n | return false
+  let .semantic (.bvWord _) .. := r.2 | return false
+  let .ok steps := Proof.emitProof r rewriterExt | return false
+  return r.1 == expected && decide (ProvesEq ((Proof.toCmds steps).foldr .cons .nil) n expected)
+
+private def copies (k : Int) (x : Node) := mkIndexedNode .BITVECTOR_REPEAT #[k] #[x]
+private def inv (x : Node) := mkNode .BITVECTOR_NOT #[x]
+#guard wordStep BvRewriter.repeatEliminate (copies 1 word) word
+#guard wordStep BvRewriter.repeatEliminate (copies 3 word) (cat #[word, word, word])
+#guard wordStep BvRewriter.repeatEliminate (copies 2 one) (cat #[one, one])
+#guard (BvRewriter.repeatEliminate (copies 0 word)).isNone
+#guard (BvRewriter.repeatEliminate (copies (-1) word)).isNone
+#guard (BvRewriter.repeatEliminate (copies 4294967296 word)).isNone
+#guard wordStep (BvRewriter.negatedBitOp .and) (bin .BITVECTOR_NAND word other)
+  (inv (bin .BITVECTOR_AND word other))
+#guard wordStep (BvRewriter.negatedBitOp .or) (bin .BITVECTOR_NOR bit one)
+  (inv (bin .BITVECTOR_OR bit one))
+#guard wordStep (BvRewriter.negatedBitOp .xor) (bin .BITVECTOR_XNOR word other)
+  (inv (bin .BITVECTOR_XOR word other))
+#guard (BvRewriter.negatedBitOp .and (bin .BITVECTOR_NAND word bit)).isNone
+#guard (BvRewriter.negatedBitOp .xor (bin .BITVECTOR_NOR word other)).isNone
+
 end TelosTests.NodeRewrites

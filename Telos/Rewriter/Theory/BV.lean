@@ -142,15 +142,6 @@ def eliminateOverflows : Step := fun m =>
       | .Apply (.Apply (.UOp .bvsmulo) a) b => Programs.smuloElim a b
       | _ => .Stuck) m]
 
-/-- cvc5's `RepeatEliminate`, by `bv-repeat-elim`. -/
-def repeatEliminate : Step := fun m =>
-  let result := match m with
-    | .app (.indexed .BITVECTOR_REPEAT #[n]) #[a] =>
-      if n ≤ 0 then none
-      else some (if n == 1 then a else mkNode .BITVECTOR_CONCAT (Array.replicate n.toNat a))
-    | _ => none
-  result.bind (checkBy .bv_repeat_elim m)
-
 /-- A step by a rule of a bit-vector operator. -/
 def wordStep (f : Node → Option WordRule) : Step := fun m => do
   let r ← f m
@@ -158,6 +149,15 @@ def wordStep (f : Node → Option WordRule) : Step := fun m => do
   if h : (SemProc.bvWord r).check m k = true then
     some ⟨k, .semantic (.bvWord r) (SemProc.check_ok h) (.refl k)⟩
   else none
+
+/-- cvc5's `RepeatEliminate`, by `bv-repeat-elim`. -/
+def repeatEliminate : Step := wordStep fun m => match m with
+  | .app (.indexed .BITVECTOR_REPEAT #[n]) #[a] => some (.repeatEliminate n.toNat a)
+  | _ => none
+
+def negatedBitOp (op : BitOp) : Step := wordStep fun m => match m.getChildren with
+  | #[a, b] => some (.negated op a b)
+  | _ => none
 
 /-- cvc5's `BitwiseSlicing` (`bv-bitwise-slicing`): it applies when the first
 constant child is neither zero nor all ones, and the width is not 1. -/
@@ -380,11 +380,11 @@ def rewriteNode (pre : Bool) (n : Node) : RewriteResponse n :=
       if pre then [] else [bitwiseSlicing .or])
   | .BITVECTOR_XOR => rewriteXor pre n
   | .BITVECTOR_XNOR =>
-    respond (linear n [rules ["bv-xnor-eliminate"]]) .REWRITE_AGAIN_FULL .REWRITE_AGAIN_FULL
+    respond (linear n [negatedBitOp .xor]) .REWRITE_AGAIN_FULL .REWRITE_AGAIN_FULL
   | .BITVECTOR_NAND =>
-    respond (linear n [rules ["bv-nand-eliminate"]]) .REWRITE_AGAIN_FULL .REWRITE_AGAIN_FULL
+    respond (linear n [negatedBitOp .and]) .REWRITE_AGAIN_FULL .REWRITE_AGAIN_FULL
   | .BITVECTOR_NOR =>
-    respond (linear n [rules ["bv-nor-eliminate"]]) .REWRITE_AGAIN_FULL .REWRITE_AGAIN_FULL
+    respond (linear n [negatedBitOp .or]) .REWRITE_AGAIN_FULL .REWRITE_AGAIN_FULL
   | .BITVECTOR_COMP =>
     -- cvc5's `EvalComp`: Logos's `evaluate` does not reduce `bvcomp`, so a
     -- constant one is eliminated by `bv-comp-eliminate` to

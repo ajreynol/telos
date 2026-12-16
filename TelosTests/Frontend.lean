@@ -3,15 +3,36 @@ import Telos
 /-!
 # Tests of the front end and of proof output
 
-Each query is read by Logos's parser, rewritten, and its CPC proof printed. The
-proof must be accepted by Logos twice: by its checker, before printing
-(`Proof.proofOf`), and as text, re-parsed as a refutation (`logos_check_proof`),
-which checks the printer. `scripts/check/proofs.py` checks proofs with Ethos.
+Telos checks each rewrite proof before printing (`Proof.proofOf`) and checks
+the printed text again as a refutation (`ProofCheck.check`). The second
+check covers the printer. `scripts/check/proofs.py` checks proofs with Ethos.
 -/
 
 open Telos Telos.Frontend
 
 namespace TelosTests.Frontend
+
+-- Premises refer to the input assumptions in file order. Keep the parser
+-- error, failed refutation and missing SMT translation separate.
+private def contradiction := "(assume @a true) (assume @b (not true)) "
+#guard (ProofCheck.check (contradiction ++
+  "(step @s false :rule contra :premises (@a @b))")).toOption == some .correct
+#guard (ProofCheck.check (contradiction ++
+  "(step @s false :rule contra :premises (@a @a))")).toOption == some .incorrect
+#guard (ProofCheck.check contradiction).toOption == some .incorrect
+#guard (ProofCheck.check "(assume").toOption.isNone
+#guard ProofCheck.verdict [.Numeral 1] .nil == .incorrect
+
+-- A raw EO sort application can occur in a reflexivity proof but has no
+-- SMT translation. This is the incomplete case from Cpc's NativeApi tests.
+#guard
+  let ctor := Eo.Term.UConst 1 (.Apply (.Apply .FunType .Type) .Type)
+  let ty := Eo.Term.Apply ctor (.USort 1)
+  let f := Eo.Term.UConst 2 (.Apply (.Apply .FunType ty) (.USort 1))
+  let t := Eo.Term.Apply f (.UConst 3 ty)
+  let goal := Eo.Term.Apply (.UOp .not) (.Apply (.Apply (.UOp .eq) t) t)
+  ProofCheck.verdict [goal] (.cons (.step .refl (.cons t .nil) .nil)
+    (.cons (.step .contra .nil (.cons 0 (.cons 1 .nil))) .nil)) == .incomplete
 
 def script : String := "
 (set-logic ALL)
