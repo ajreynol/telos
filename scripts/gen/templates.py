@@ -128,6 +128,10 @@ def premise_sides(item: str) -> tuple[str, str]:
 
 
 def candidate(name: str, b: str):
+    # Only fixed literals have a template. Keep expressions with a varying
+    # value or width as .bvLit so the filter below still excludes them.
+    literal = r"\(\.const \(\.integer \((-?\d+)\)\)\)"
+    b = re.sub(r"\.bvLit " + literal + " " + literal, r".bvConst (\2) (\1)", b)
     type_args = field(b, "typeArgs")
     type_args = [tuple(map(int, re.findall(r"\d+", t))) for t in split_top(type_args[1:-1])] if type_args else []
     prems = [premise_sides(i) for i in split_top(field(b, "premises")[1:-1])]

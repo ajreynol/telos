@@ -20,6 +20,8 @@ inductive TPat where
   /-- Argument `i`. -/
   | var (i : Nat)
   | const (c : Const)
+  /-- CPC writes a fixed bit-vector literal as `((_ int_to_bv w) v)`. -/
+  | bvConst (w v : Int)
   /-- An application of the operator kind `k`. -/
   | app (k : Kind) (args : List TPat)
   deriving Repr, Inhabited
@@ -32,6 +34,7 @@ mutual
 def inst (xs : List Node) : TPat → Option Node
   | .var i => xs[i]?
   | .const c => some (.const c)
+  | .bvConst w v => some (.app (.indexed .INT_TO_BITVECTOR #[w]) #[.const (.integer v)])
   | .app k ps => (instList xs ps).map fun cs => .app (.kind k) cs.toArray
 
 def instList (xs : List Node) : List TPat → Option (List Node)
@@ -49,6 +52,7 @@ mutual
 def term (xs : List Term) : TPat → Term
   | .var i => xs.getD i Term.Stuck
   | .const c => c.toEo
+  | .bvConst w v => .Apply (.UOp1 .int_to_bv (.Numeral w)) (.Numeral v)
   | .app k ps => k.eoShape.toEo (termList xs ps)
 
 def termList (xs : List Term) : List TPat → List Term

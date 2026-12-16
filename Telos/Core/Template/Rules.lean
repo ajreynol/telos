@@ -97,6 +97,8 @@ inductive TRule where
   | iteElseNegLookahead
   | bvCommutativeComp
   | bvNotNeq
+  | bvIteWidthOne
+  | bvIteWidthOneNot
   | bvEqNotSolve
   | bvUgtEliminate
   | bvUgeEliminate
@@ -104,7 +106,12 @@ inductive TRule where
   | bvSgeEliminate
   | bvSleEliminate
   | bvUleEliminate
+  | bvCompEliminate
   | bvIteEqualChildren
+  | bvIteConstCond1
+  | bvIteConstCond2
+  | bvIteConstChildren1
+  | bvIteConstChildren2
   | bvIteEqualCond1
   | bvIteEqualCond2
   | bvIteEqualCond3
@@ -338,6 +345,8 @@ def rule : TRule → CRule
   | .iteElseNegLookahead => .ite_else_neg_lookahead
   | .bvCommutativeComp => .bv_commutative_comp
   | .bvNotNeq => .bv_not_neq
+  | .bvIteWidthOne => .bv_ite_width_one
+  | .bvIteWidthOneNot => .bv_ite_width_one_not
   | .bvEqNotSolve => .bv_eq_not_solve
   | .bvUgtEliminate => .bv_ugt_eliminate
   | .bvUgeEliminate => .bv_uge_eliminate
@@ -345,7 +354,12 @@ def rule : TRule → CRule
   | .bvSgeEliminate => .bv_sge_eliminate
   | .bvSleEliminate => .bv_sle_eliminate
   | .bvUleEliminate => .bv_ule_eliminate
+  | .bvCompEliminate => .bv_comp_eliminate
   | .bvIteEqualChildren => .bv_ite_equal_children
+  | .bvIteConstCond1 => .bv_ite_const_cond_1
+  | .bvIteConstCond2 => .bv_ite_const_cond_2
+  | .bvIteConstChildren1 => .bv_ite_const_children_1
+  | .bvIteConstChildren2 => .bv_ite_const_children_2
   | .bvIteEqualCond1 => .bv_ite_equal_cond_1
   | .bvIteEqualCond2 => .bv_ite_equal_cond_2
   | .bvIteEqualCond3 => .bv_ite_equal_cond_3
@@ -576,6 +590,8 @@ def ofRule : CRule → Option TRule
   | .ite_else_neg_lookahead => some .iteElseNegLookahead
   | .bv_commutative_comp => some .bvCommutativeComp
   | .bv_not_neq => some .bvNotNeq
+  | .bv_ite_width_one => some .bvIteWidthOne
+  | .bv_ite_width_one_not => some .bvIteWidthOneNot
   | .bv_eq_not_solve => some .bvEqNotSolve
   | .bv_ugt_eliminate => some .bvUgtEliminate
   | .bv_uge_eliminate => some .bvUgeEliminate
@@ -583,7 +599,12 @@ def ofRule : CRule → Option TRule
   | .bv_sge_eliminate => some .bvSgeEliminate
   | .bv_sle_eliminate => some .bvSleEliminate
   | .bv_ule_eliminate => some .bvUleEliminate
+  | .bv_comp_eliminate => some .bvCompEliminate
   | .bv_ite_equal_children => some .bvIteEqualChildren
+  | .bv_ite_const_cond_1 => some .bvIteConstCond1
+  | .bv_ite_const_cond_2 => some .bvIteConstCond2
+  | .bv_ite_const_children_1 => some .bvIteConstChildren1
+  | .bv_ite_const_children_2 => some .bvIteConstChildren2
   | .bv_ite_equal_cond_1 => some .bvIteEqualCond1
   | .bv_ite_equal_cond_2 => some .bvIteEqualCond2
   | .bv_ite_equal_cond_3 => some .bvIteEqualCond3
@@ -815,6 +836,8 @@ def arity : TRule → Nat
   | .iteElseNegLookahead => 4
   | .bvCommutativeComp => 2
   | .bvNotNeq => 1
+  | .bvIteWidthOne => 1
+  | .bvIteWidthOneNot => 1
   | .bvEqNotSolve => 2
   | .bvUgtEliminate => 2
   | .bvUgeEliminate => 2
@@ -822,7 +845,12 @@ def arity : TRule → Nat
   | .bvSgeEliminate => 2
   | .bvSleEliminate => 2
   | .bvUleEliminate => 2
+  | .bvCompEliminate => 2
   | .bvIteEqualChildren => 2
+  | .bvIteConstCond1 => 2
+  | .bvIteConstCond2 => 2
+  | .bvIteConstChildren1 => 1
+  | .bvIteConstChildren2 => 1
   | .bvIteEqualCond1 => 4
   | .bvIteEqualCond2 => 4
   | .bvIteEqualCond3 => 5
@@ -1053,6 +1081,8 @@ def lhsPat : TRule → TPat
   | .iteElseNegLookahead => .app .ITE [.var 0, .var 1, .app .ITE [.app .NOT [.var 0], .var 2, .var 3]]
   | .bvCommutativeComp => .app .BITVECTOR_COMP [.var 0, .var 1]
   | .bvNotNeq => .app .EQUAL [.var 0, .app .BITVECTOR_NOT [.var 0]]
+  | .bvIteWidthOne => .app .ITE [.app .EQUAL [.var 0, .bvConst (1) (1)], .bvConst (1) (1), .bvConst (1) (0)]
+  | .bvIteWidthOneNot => .app .ITE [.app .EQUAL [.var 0, .bvConst (1) (0)], .bvConst (1) (1), .bvConst (1) (0)]
   | .bvEqNotSolve => .app .EQUAL [.app .EQUAL [.app .BITVECTOR_NOT [.var 0], .var 1], .app .EQUAL [.var 0, .app .BITVECTOR_NOT [.var 1]]]
   | .bvUgtEliminate => .app .BITVECTOR_UGT [.var 0, .var 1]
   | .bvUgeEliminate => .app .BITVECTOR_UGE [.var 0, .var 1]
@@ -1060,7 +1090,12 @@ def lhsPat : TRule → TPat
   | .bvSgeEliminate => .app .BITVECTOR_SGE [.var 0, .var 1]
   | .bvSleEliminate => .app .BITVECTOR_SLE [.var 0, .var 1]
   | .bvUleEliminate => .app .BITVECTOR_ULE [.var 0, .var 1]
+  | .bvCompEliminate => .app .BITVECTOR_COMP [.var 0, .var 1]
   | .bvIteEqualChildren => .app .BITVECTOR_ITE [.var 0, .var 1, .var 1]
+  | .bvIteConstCond1 => .app .BITVECTOR_ITE [.bvConst (1) (1), .var 0, .var 1]
+  | .bvIteConstCond2 => .app .BITVECTOR_ITE [.bvConst (1) (0), .var 0, .var 1]
+  | .bvIteConstChildren1 => .app .BITVECTOR_ITE [.var 0, .bvConst (1) (0), .bvConst (1) (1)]
+  | .bvIteConstChildren2 => .app .BITVECTOR_ITE [.var 0, .bvConst (1) (1), .bvConst (1) (0)]
   | .bvIteEqualCond1 => .app .BITVECTOR_ITE [.var 0, .app .BITVECTOR_ITE [.var 0, .var 1, .var 2], .var 3]
   | .bvIteEqualCond2 => .app .BITVECTOR_ITE [.var 0, .var 1, .app .BITVECTOR_ITE [.var 0, .var 2, .var 3]]
   | .bvIteEqualCond3 => .app .BITVECTOR_ITE [.var 0, .app .BITVECTOR_ITE [.var 0, .var 1, .var 2], .app .BITVECTOR_ITE [.var 0, .var 3, .var 4]]
@@ -1291,6 +1326,8 @@ def rhsPat : TRule → TPat
   | .iteElseNegLookahead => .app .ITE [.var 0, .var 1, .var 2]
   | .bvCommutativeComp => .app .BITVECTOR_COMP [.var 1, .var 0]
   | .bvNotNeq => .const (.boolean false)
+  | .bvIteWidthOne => .var 0
+  | .bvIteWidthOneNot => .app .BITVECTOR_NOT [.var 0]
   | .bvEqNotSolve => .const (.boolean true)
   | .bvUgtEliminate => .app .BITVECTOR_ULT [.var 1, .var 0]
   | .bvUgeEliminate => .app .BITVECTOR_ULE [.var 1, .var 0]
@@ -1298,7 +1335,12 @@ def rhsPat : TRule → TPat
   | .bvSgeEliminate => .app .BITVECTOR_SLE [.var 1, .var 0]
   | .bvSleEliminate => .app .NOT [.app .BITVECTOR_SLT [.var 1, .var 0]]
   | .bvUleEliminate => .app .NOT [.app .BITVECTOR_ULT [.var 1, .var 0]]
+  | .bvCompEliminate => .app .ITE [.app .EQUAL [.var 0, .var 1], .bvConst (1) (1), .bvConst (1) (0)]
   | .bvIteEqualChildren => .var 1
+  | .bvIteConstCond1 => .var 0
+  | .bvIteConstCond2 => .var 1
+  | .bvIteConstChildren1 => .app .BITVECTOR_NOT [.var 0]
+  | .bvIteConstChildren2 => .var 0
   | .bvIteEqualCond1 => .app .BITVECTOR_ITE [.var 0, .var 1, .var 3]
   | .bvIteEqualCond2 => .app .BITVECTOR_ITE [.var 0, .var 1, .var 3]
   | .bvIteEqualCond3 => .app .BITVECTOR_ITE [.var 0, .var 1, .var 4]

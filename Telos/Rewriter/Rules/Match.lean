@@ -462,7 +462,8 @@ constant, such as `(bvnot ((_ int_to_bv 4) 0))`. Logos writes the `(@bv v w)` of
 a rule's right-hand side this way; cvc5's rules produce the constant. -/
 partial def foldIntToBv (n : Node) : Rw n :=
   let cs := n.getChildren
-  let evaluated := if n.vars.isEmpty then
+  -- CPC leaves bvite and bvcomp untouched. Fold their children directly.
+  let evaluated := if n.getKind != .BITVECTOR_ITE && n.getKind != .BITVECTOR_COMP && n.vars.isEmpty then
       (RuleSpec.evalStatic n).orElse fun _ =>
         (applyCmds (.cons (.step .evaluate (.cons n.toEo .nil) .nil) .nil) n).filter (·.1.isConst)
     else none
@@ -571,12 +572,16 @@ def cmds (r : RuleSpec) (m : PMatch) : Option (CCmdList × Node.TermTyCache) := 
 statically (`StaticProc.template`), without running Logos's checker: for rules
 without premises. -/
 def staticStep (r : RuleSpec) (n : Node) (σ : Subst) : Option (Rw n) := do
-  if !r.premises.isEmpty || r.lhs.hasBvLit then none
+  if !r.premises.isEmpty then none
   let tr ← TRule.ofRule r.rule
   let args ← r.args.mapM fun i => match (σ[i]? : Option (Option Binding)) with
     | some (some (Binding.node c)) => some c
     | _ => none
-  byTemplate tr args n
+  if r.lhs.hasBvLit then
+    let lhs ← tr.lhs args
+    let rw ← toSymbolic n lhs
+    rw.next? (byTemplate tr args)
+  else byTemplate tr args n
 
 /-- `t` evaluates to `v`: statically (`evalStatic`), else by an `evaluate` step
 run by Logos's checker. -/

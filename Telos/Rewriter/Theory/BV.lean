@@ -316,7 +316,8 @@ def iteConstCond : Step := rules ["bv-ite-const-cond-1", "bv-ite-const-cond-2"]
 
 /-- cvc5's `RewriteITEBv`. -/
 def rewriteIte (n : Node) : RewriteResponse n :=
-  let r := linear n [evalConst, iteConstCond, rules ["bv-ite-equal-children"]]
+  -- CPC's evaluate leaves bvite untouched, even when all branches are constant.
+  let r := linear n [iteConstCond, rules ["bv-ite-equal-children"]]
   if r.1 != n then respond r .REWRITE_AGAIN else
   let r := linear n [rules ["bv-ite-const-children-1", "bv-ite-const-children-2"],
     rules ["bv-ite-equal-cond-1", "bv-ite-equal-cond-2", "bv-ite-equal-cond-3"]]

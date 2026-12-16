@@ -138,4 +138,31 @@ private def word : Node := .var "word" (.bitVector 8)
   let some r := RuleSpec.evalStatic n | return false
   return replay r mkTrue
 
+-- A template with fixed literals may expand literals, apply the template
+-- and fold the result again. No part should require a dynamic CPC step.
+private def staticSteps {n m : Node} : Certified n m → Bool
+  | .refl _ => true
+  | .static _ _ rest => staticSteps rest
+  | .congrArg _ _ _ _ _ child rest => staticSteps child && staticSteps rest
+  | _ => false
+
+private def fixedLiteral (name : String) (n expected : Node) : Bool := Id.run do
+  let some r := byRule name n | return false
+  return staticSteps r.2 && replay r expected
+
+private def bit : Node := .var "bit" (.bitVector 1)
+private def zero := bv 1 0
+private def one := bv 1 1
+private def bvIte (c t e : Node) := mkNode .BITVECTOR_ITE #[c, t, e]
+
+#guard fixedLiteral "bv-ite-const-cond-1" (bvIte one word (bv 8 0)) word
+#guard fixedLiteral "bv-ite-const-cond-2" (bvIte zero word (bv 8 0)) (bv 8 0)
+#guard fixedLiteral "bv-ite-const-children-1" (bvIte bit zero one) (mkNode .BITVECTOR_NOT #[bit])
+#guard fixedLiteral "bv-ite-const-children-2" (bvIte bit one zero) bit
+#guard fixedLiteral "bv-ite-width-one" (iteNode (eqNode bit one) one zero) bit
+#guard fixedLiteral "bv-ite-width-one-not" (iteNode (eqNode bit zero) one zero) (mkNode .BITVECTOR_NOT #[bit])
+#guard fixedLiteral "bv-comp-eliminate" (mkNode .BITVECTOR_COMP #[word, bv 8 1])
+  (iteNode (eqNode word (bv 8 1)) one zero)
+#guard (byRule "bv-ite-const-cond-1" (bvIte (bv 2 1) word word)).isNone
+
 end TelosTests.NodeRewrites

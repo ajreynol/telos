@@ -615,10 +615,18 @@ example) is exponential; and run-time checking is a constant cost on every step.
    Callers of the node checks for `aci_norm`, `absorb`, quantifiers and
    datatypes can use those checks directly without passing a CPC rule
    identifier.
-6. **Next, convert the remaining rewrite steps and side conditions.** Start
-   with fixed bit-vector literals in templates, then check the set and
-   string rules. Track uses of `Node.ofEo`, typing fallbacks and the nil
-   terminators that `Node.toEo` types (`typedNil`).
+6. **Templates support fixed bit-vector literals.** Seven rules for
+   `bvcomp`, `bvite` and one-bit conditional expressions now use
+   `TPat.bvConst`. The matcher expands literals on the left by reversing
+   constant evaluation and folds them on the right. This brings the total
+   to 242 generated templates. Skipping ineffective evaluations of `bvite`
+   and `bvcomp` and using the new templates reduced the same sample from
+   59,605 to 49,238 checker runs.
+7. **Next, convert the remaining rewrite steps and side conditions.** The
+   bit-vector sample still spends time on conditional expressions, rotations
+   and polynomial normalization. Set and string rules also use replay.
+   Track uses of `Node.ofEo`, typing fallbacks and the nil terminators that
+   `Node.toEo` types (`typedNil`).
 
 These run telos's compiled code: the typing, translation, equalities,
 primitives, `__eo_typeof` and evaluator use telos's copies, each proven equal

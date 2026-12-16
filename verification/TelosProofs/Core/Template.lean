@@ -126,6 +126,11 @@ theorem TPat.toEo_inst {xs : List Node} : ∀ {p : TPat} {n : Node},
   | .const c, n, h => by
     simp only [TPat.inst, Option.some.injEq] at h
     subst h; simp [TPat.term, Node.toEo]
+  | .bvConst w v, n, h => by
+    simp only [TPat.inst, Option.some.injEq] at h
+    subst n
+    rw [Node.toEo_app]
+    simp [Op.eoShape, indexedEoShape, AppShape.toEo, Arity.accepts, Node.toEo, Const.toEo, TPat.term]
   | .app k ps, n, h => by
     simp only [TPat.inst, Option.map_eq_some_iff] at h
     obtain ⟨cs, hcs, rfl⟩ := h
