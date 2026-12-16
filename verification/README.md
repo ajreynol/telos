@@ -115,12 +115,11 @@ reason such as `cert-unsat/missing-proof` or `cert-sat/model-false`.
 each step by a rule of CPC, and Logos proves every rule sound. telos uses
 three kinds of step (`Telos/Core/Step/`):
 
-- **Replayed:** telos builds the step's CPC proof and runs Logos's checker on
-  it. What runs is a compiled copy of the checker, proven equal to Logos's.
-  This is simple, but the checker traverses terms as trees, which is slow on
-  large shared terms.
+- **Replayed:** telos builds the step's CPC proof and checks it with a
+  compiled checker that is proven equivalent to Logos's. This is simple, but
+  the checker traverses terms as trees, which is slow on large shared terms.
 - **Static:** telos checks a cheap side condition. A theorem proves once that
-  the condition implies that the checker would accept the step. Arithmetic
+  the condition implies that Logos's checker would accept the step. Arithmetic
   normalization works this way.
 - **Semantic:** telos checks a side condition. A theorem proves once that the
   condition implies equivalence in Logos's semantics, with no CPC proof
