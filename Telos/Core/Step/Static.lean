@@ -29,6 +29,7 @@ import Telos.Core.Theory.Arrays.Lemmas
 import Telos.Core.Theory.Sets.Lemmas
 import Telos.Core.Theory.Strings.Lemmas
 import Telos.Core.Theory.Strings.ReUnfold
+import Telos.Core.Theory.Strings.Reduce
 
 /-!
 # Statically justified steps
@@ -180,6 +181,9 @@ inductive StaticProc where
   | stringCodeInj (s t : Node)
   /-- The eager reduction of `t` (`StringsLemma.eager`), by `string_eager_reduction`. -/
   | stringEagerReduction (t : Node)
+  /-- The reduction of the extended term `t` (`StringsReduce.reduceExtfCpc`), by
+  `string_reduction`. -/
+  | stringReduction (t : Node)
   /-- Unfold a positive regular expression membership under its premise. -/
   | reUnfoldPos (s r c : Node)
   /-- Unfold a negative membership, with an optional fixed-length end. -/
@@ -377,6 +381,8 @@ def StaticProc.Ok : StaticProc → Node → Node → Prop
     n = Node.mkTrue ∧ m = StringsLemma.codeInj s t ∧ s.smtTypeF ≠ .None ∧ t.smtTypeF ≠ .None ∧ m.smtTypeF = .Bool
   | .stringEagerReduction t, n, m =>
     n = Node.mkTrue ∧ StringsLemma.eager t = some m ∧ t.smtTypeF ≠ .None ∧ m.smtTypeF = .Bool
+  | .stringReduction t, n, m =>
+    n = Node.mkTrue ∧ StringsReduce.reduceExtfCpc t = some m ∧ StringsReduce.ok t = true ∧ m.smtTypeF = .Bool
   | .reUnfoldPos s r c, n, m =>
     n = Node.mkTrue ∧ m = ReUnfold.lemma true s r c ∧ ReUnfold.pos? s r = some c ∧ ReUnfold.ok true s r c = true
   | .reUnfoldNeg s r c fixed, n, m =>
@@ -463,6 +469,7 @@ def StaticProc.cmds : StaticProc → Node → Node → CCmdList
   | .stringLengthPos s _, _, _ => StaticProc.lemmaCmds (.step .string_length_pos (.cons s.toEo .nil) .nil)
   | .stringCodeInj s t, _, _ => StaticProc.lemmaCmds (.step .string_code_inj (.cons s.toEo (.cons t.toEo .nil)) .nil)
   | .stringEagerReduction t, _, _ => StaticProc.lemmaCmds (.step .string_eager_reduction (.cons t.toEo .nil) .nil)
+  | .stringReduction t, _, _ => StaticProc.lemmaCmds (.step .string_reduction (.cons t.toEo .nil) .nil)
   | .reUnfoldPos s r _, _, _ => StaticProc.scopedCmds (ReUnfold.hyp true s r) .re_unfold_pos .nil
   | .reUnfoldNeg s r _ none, _, _ => StaticProc.scopedCmds (ReUnfold.hyp false s r) .re_unfold_neg .nil
   | .reUnfoldNeg s r _ (some rev), _, _ =>

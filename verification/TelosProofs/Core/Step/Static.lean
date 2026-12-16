@@ -30,6 +30,7 @@ import TelosProofs.Core.Theory.Quantifiers.Lemmas
 import TelosProofs.Core.Theory.Strings.Ext
 import TelosProofs.Core.Theory.Strings.ReUnfoldPos
 import TelosProofs.Core.Theory.Strings.Lemmas
+import TelosProofs.Core.Theory.Strings.Reduce
 
 /-!
 # Statically justified steps are CPC steps
@@ -567,6 +568,7 @@ theorem StaticProc.provesEq : ∀ (p : StaticProc) (n m : Node), p.Ok n m → Pr
   | .stringLengthPos _ _, _, _, h => StringsLemma.lengthPos_provesEq h
   | .stringCodeInj _ _, _, _, h => StringsLemma.codeInj_provesEq h
   | .stringEagerReduction _, _, _, h => StringsLemma.eager_provesEq h
+  | .stringReduction _, _, _, h => StringsReduce.reduction_provesEq h
   | .reUnfoldPos _ _ _, _, _, h => ReUnfold.pos_provesEq h
   | .reUnfoldNeg _ _ _ _, _, _, h => ReUnfold.neg_provesEq h
   | .split _, _, _, h => split_provesEq h

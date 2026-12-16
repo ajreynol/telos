@@ -8,7 +8,7 @@ namespace Telos.StringsLemma
 
 open Eo Smtm Node Template ScopedLemma StringsExtProof
 
-private theorem emptyWord [LogosFacts] {s e : Node} (h : emptyOk s e = true) :
+theorem emptyOk_eo [LogosFacts] {s e : Node} (h : emptyOk s e = true) :
     s.smtType ≠ .None ∧ __seq_empty (__eo_typeof s.toEo) = e.toEo ∧ e.toEo ≠ .Stuck := by
   unfold emptyOk at h
   rw [smtTypeF_eq] at h
@@ -37,7 +37,7 @@ private theorem gtEo (a b : Node) :
 theorem lengthPos_provesEq [LogosFacts] {s e n m : Node} (h : (StaticProc.stringLengthPos s e).Ok n m) :
     ProvesEq ((StaticProc.stringLengthPos s e).cmds n m) n m := by
   obtain ⟨rfl, rfl, hok, ht⟩ := h
-  obtain ⟨hs, he, hne⟩ := emptyWord hok
+  obtain ⟨hs, he, hne⟩ := emptyOk_eo hok
   rw [smtTypeF_eq] at ht
   refine provesEq_lemma (cmdTranslationOk_of_args ⟨hs, trivial⟩) ?_ ht
   show __eo_prog_string_length_pos _ = _
@@ -71,7 +71,7 @@ private theorem alphaCard_eo :
     __eo_add (Term.Numeral SmtEval.native_z_max_code_point) (Term.Numeral 1) = Term.Numeral alphaCard := by
   simp [__eo_add, SmtEval.native_zplus, SmtEval.native_z_max_code_point, alphaCard]
 
-private theorem purify_toEo (a : Node) :
+theorem purify_toEo (a : Node) :
     (mkPurifySkolem a).toEo = .Apply (.UOp ._at_purify) a.toEo := by
   simp [mkPurifySkolem, Node.toEo, SkolemId.toEo, SkolemId.eoShape, AppShape.toEo, Arity.accepts]
 

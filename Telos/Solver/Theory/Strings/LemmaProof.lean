@@ -21,8 +21,9 @@ theory rewrote its parts:
 - the eager reductions (`STRINGS_REGISTER_TERM` of a term other than a
   string): a static step (`StringsLemma.eager`), whose CPC is
   `string_eager_reduction`;
-- the reductions of the extended functions (`STRINGS_REDUCTION`):
-  `string_reduction`, whose skolems are of terms not rewritten;
+- the reductions of the extended functions (`STRINGS_REDUCTION`): a static
+  step (`StringsReduce.reduceExtfCpc`) whose CPC is `string_reduction`, its
+  skolems of terms not rewritten, bridged to the solver's;
 - extensionality (`STRINGS_DEQ_EXTENSIONALITY`): a static step on the nodes
   (`StaticProc.stringExt`, `Telos/Core/Theory/Strings/Ext.lean`), whose CPC is
   `string_ext` under the disequality;
@@ -160,10 +161,15 @@ def proveBase (id : String) (lem : Node) (o : NodeOrder := {}) : Option Need := 
   -- a reduction (`STRING_REDUCTION`), its skolems those of CPC's, rewritten
   | "STRINGS_REDUCTION", .app (.kind .AND) cs =>
     let .app (.kind .EQUAL) #[t, _] ← cs.back? | none
-    let F ← Strings.reduceExtfCpc t
-    let p : EqProof := .valid F [LemmaProof.argStep .string_reduction t]
-    if F == lem then checkedN lem p
-    else some (.reduction F p)
+    -- a static step on the nodes (`StringsReduce`)
+    match hF : Strings.reduceExtfCpc t with
+    | none => none
+    | some F =>
+      if h : StringsReduce.ok t = true ∧ F.smtTypeF = .Bool then
+        let p : EqProof := .symm (.ofStatic (.stringReduction t) Node.mkTrue F ⟨rfl, hF, h⟩)
+        if F == lem then checkedN lem p
+        else some (.reduction F p)
+      else none
   | "STRINGS_REGISTER_TERM", .app (.kind .AND) #[eq, ceq] =>
     let k ← skolemOfEq? eq
     let (t, pk) ← purify? k

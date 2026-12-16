@@ -135,6 +135,61 @@ private def eagerOf (t : Node) : Node := (StringsLemma.eager t).getD mkTrue
     m == eagerOf (mkNode .STRING_FROM_CODE #[idx]) && decide (ProvesEq (p.cmds mkTrue m) mkTrue m)
   | _ => false
 
+/-! Reductions of the extended functions, in CPC's form (skolems of terms not
+rewritten): a static step for every kind, on strings and on sequences. -/
+
+private def reduction (t : Node) : Bool :=
+  match StringsReduce.reduceExtfCpc t with
+  | some F => check "STRINGS_REDUCTION" F
+  | none => false
+
+private def u : Node := .var "u" .string
+private def re : Node := .var "re" .regExp
+private def xs : Node := .var "xs" (.sequence .integer)
+private def ys : Node := .var "ys" (.sequence .integer)
+private def zs : Node := .var "zs" (.sequence .integer)
+private def jdx : Node := .var "j" .integer
+
+#guard reduction (mkNode .STRING_SUBSTR #[s, idx, jdx])
+#guard reduction (mkNode .STRING_SUBSTR #[xs, idx, jdx])
+#guard reduction (mkNode .STRING_UPDATE #[s, idx, t])
+#guard reduction (mkNode .STRING_UPDATE #[s, idx, .const (.string [97])])
+#guard reduction (mkNode .STRING_UPDATE #[s, idx, .const (.string [97, 98])])
+#guard reduction (mkNode .STRING_UPDATE #[xs, idx, ys])
+#guard reduction (mkNode .STRING_UPDATE #[xs, idx, mkNode .SEQ_UNIT #[jdx]])
+-- (a replacement word CPC tells apart from a word of length one by its shape)
+#guard reduction (mkNode .STRING_UPDATE #[s, idx, mkNode .STRING_CONCAT #[t, u]])
+#guard reduction (mkNode .STRING_UPDATE #[s, idx, mkNode .STRING_SUBSTR #[t, idx, jdx]])
+#guard reduction (mkNode .STRING_UPDATE #[xs, idx, mkNode .STRING_CONCAT #[ys, mkNode .SEQ_UNIT #[jdx]]])
+#guard reduction (mkNode .SEQ_NTH #[xs, idx])
+#guard reduction (mkNode .STRING_INDEXOF #[s, t, idx])
+#guard reduction (mkNode .STRING_INDEXOF #[xs, ys, idx])
+#guard reduction (mkNode .STRING_REPLACE #[s, t, u])
+#guard reduction (mkNode .STRING_REPLACE #[xs, ys, zs])
+#guard reduction (mkNode .STRING_CONTAINS #[s, t])
+#guard reduction (mkNode .STRING_CONTAINS #[xs, ys])
+#guard reduction (mkNode .STRING_LEQ #[s, t])
+#guard reduction (mkNode .STRING_REV #[s])
+#guard reduction (mkNode .STRING_REV #[xs])
+#guard reduction (mkNode .STRING_ITOS #[idx])
+#guard reduction (mkNode .STRING_STOI #[s])
+#guard reduction (mkNode .STRING_REPLACE_ALL #[s, t, u])
+#guard reduction (mkNode .STRING_REPLACE_ALL #[xs, ys, zs])
+#guard reduction (mkNode .STRING_REPLACE_RE #[s, re, u])
+#guard reduction (mkNode .STRING_REPLACE_RE_ALL #[s, re, u])
+#guard reduction (mkNode .STRING_TO_LOWER #[s])
+#guard reduction (mkNode .STRING_TO_UPPER #[s])
+#guard reduction (mkNode .STRING_INDEXOF_RE #[s, re, idx])
+
+-- No certificate for an open term nor for ill-typed ones.
+#guard !reduction (mkNode .STRING_SUBSTR #[mkBoundVar "v" .string, idx, jdx])
+#guard !reduction (mkNode .STRING_SUBSTR #[s, t, jdx])
+#guard !reduction (mkNode .STRING_REPLACE #[s, xs, u])
+-- No certificate for a sequence value of several elements as a replacement word
+-- (its value length is not checked on nodes).
+#guard !reduction (mkNode .STRING_UPDATE #[xs, idx,
+  mkNode .STRING_CONCAT #[mkNode .SEQ_UNIT #[jdx], mkNode .SEQ_UNIT #[idx]]])
+
 -- No certificate for the bound of another string, nor for an ill-typed term.
 #guard
   let t' := mkNode .STRING_INDEXOF #[s, t, idx]

@@ -615,14 +615,14 @@ the parser, which reads Logos's S-expressions straight into nodes and builds no
 terms. A step is to be justified on nodes, by a procedure proven once, with its
 CPC proof built only when a proof is printed. `scripts/logos-runtime.py`
 counts the declarations of the compiled code that use Logos's term types
-(`Eo.*`). On 2026-12-15, 489 declarations in 83 files translate, read back
+(`Eo.*`). On 2026-12-15, 488 declarations in 82 files translate, read back
 or work on terms outside the term machinery itself.
 
 | Area | Declarations | Files |
 | --- | ---: | ---: |
 | Rewriter and preprocessing steps | 279 | 59 |
 | Typing and term helpers | 93 | 11 |
-| Solver certificates | 38 | 8 |
+| Solver certificates | 37 | 7 |
 | Reading terms back into nodes | 41 | 1 |
 | Proof printing that the certificates use | 38 | 4 |
 
@@ -649,7 +649,13 @@ end uses terms only to check and print proofs, when asked. The order of work:
   which preprocessing introduces) are static steps
   (`StaticProc.stringEagerReduction`) on the formulas that the solver and
   preprocessing build in
-  [Strings/Lemmas.lean](../Telos/Core/Theory/Strings/Lemmas.lean).
+  [Strings/Lemmas.lean](../Telos/Core/Theory/Strings/Lemmas.lean). So are
+  the reductions of the extended functions (`StaticProc.stringReduction`,
+  CPC's `string_reduction`). The solver builds them in
+  [Strings/Reduce.lean](../Telos/Core/Theory/Strings/Reduce.lean), with its
+  own skolems, and the step checks the form with CPC's skolems. CPC picks the
+  replacement word of `str.update` by its value length, so the step is limited
+  to words whose shape decides that choice (`StringsReduce.updWordOk`).
 - Set membership in singletons, unions, intersections and differences uses
   the rewrite templates. The theory engine and certificates share the choice
   and extensionality formulas in
