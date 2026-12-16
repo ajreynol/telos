@@ -276,6 +276,14 @@ partial def Pat.foldBvSize (σ : Subst) (p : Pat) : Pat :=
   | .bvLit v w => .bvLit (v.foldBvSize σ) (w.foldBvSize σ)
   | .var _ | .listVar _ | .const _ => p
 
+/-- Apply a premise-free template to explicit arguments. -/
+def byTemplate (tr : TRule) (args : List Node) (n : Node) : Option (Rw n) := do
+  let m ← tr.rhs args
+  if h : Profile.time "static: side conditions" (fun _ => ruleName tr.rule)
+      (fun _ => decide (tr.Ok args n m)) = true then
+    some ⟨m, .static (.template tr args false) (show tr.Ok args n m from of_decide_eq_true h) (.refl m)⟩
+  else none
+
 namespace RuleSpec
 
 /-- The value of `t`, statically: its children's values, below the operator
@@ -284,8 +292,18 @@ partial def evalStatic (t : Node) : Option (Rw t) :=
   if t.isConst then some (Rw.id t) else do
   let cs ← match t with
     | .app (.kind _) cs | .app (.indexed .INT_TO_BITVECTOR _) cs
-    | .app (.indexed .BITVECTOR_EXTRACT _) cs => some cs
+    | .app (.indexed .BITVECTOR_EXTRACT _) cs | .app (.indexed .BITVECTOR_ZERO_EXTEND _) cs
+    | .app (.indexed .BITVECTOR_SIGN_EXTEND _) cs => some cs
     | _ => none
+  -- Choose a branch before evaluating it. The other branch need not
+  -- evaluate at all, and the two constant branches already have a direct step.
+  if t.getKind == .ITE then
+    let #[c, x, y] := cs | none
+    if !x.isConst || !y.isConst then
+      let r ← if c.isConst then some (Rw.id t) else Rw.congrArg t 0 evalStatic
+      let some (.const (.boolean b)) := (r.1.getChildren[0]? : Option Node) | none
+      let s ← r.next? (byTemplate (if b then .iteTrueCond else .iteFalseCond) [x, y])
+      return ← s.next? evalStatic
   -- The width depends only on the stored type. Its operand may be symbolic.
   let r ← if t.getKind == .BITVECTOR_SIZE then some (Rw.id t) else
     (List.range cs.size).foldlM (init := Rw.id t) fun r i =>
@@ -447,16 +465,29 @@ partial def toSymbolic (n target : Node) : Option (Rw n) :=
     else none
   | _ => none
 
-/-- Apply a premise-free template to explicit arguments. -/
-def byTemplate (tr : TRule) (args : List Node) (n : Node) : Option (Rw n) := do
-  let m ← tr.rhs args
-  if h : Profile.time "static: side conditions" (fun _ => ruleName tr.rule)
-      (fun _ => decide (tr.Ok args n m)) = true then
-    some ⟨m, .static (.template tr args false) (show tr.Ok args n m from of_decide_eq_true h) (.refl m)⟩
-  else none
-
 /-- Whether a node has an `int_to_bv` application. -/
 def hasIntToBv (n : Node) : Bool := n.intToBv
+
+/-- CPC leaves some bit-vector applications unevaluated. An enclosing
+operator that needs their value cannot produce a literal either. Inspect
+only required operands, sharing visits to repeated subterms. -/
+private partial def blocksLiteralEval (n : Node) : Bool := (go n).run' {}
+where
+  go (n : Node) : StateM (Std.HashSet Node) Bool := do
+    if n.isConst || (← get).contains n then return false
+    modify (·.insert n)
+    let cs := n.getChildren
+    match n.getKind with
+    | .BITVECTOR_ITE | .BITVECTOR_COMP | .BITVECTOR_ROTATE_LEFT | .BITVECTOR_ROTATE_RIGHT |
+      .BITVECTOR_SDIV | .BITVECTOR_SREM | .BITVECTOR_SMOD => return true
+    | .ITE => match cs[0]? with | some c => go c | none => return false
+    -- Dividing by zero produces all ones regardless of the dividend.
+    | .BITVECTOR_UDIV => match cs[1]? with | some c => go c | none => return false
+    | .EQUAL | .NOT | .XOR | .AND | .OR | .BITVECTOR_NOT | .BITVECTOR_NEG |
+      .BITVECTOR_EXTRACT | .BITVECTOR_CONCAT | .BITVECTOR_ZERO_EXTEND | .BITVECTOR_SIGN_EXTEND |
+      .BITVECTOR_UREM | .BITVECTOR_ULT | .BITVECTOR_ADD | .BITVECTOR_MULT | .BITVECTOR_AND |
+      .BITVECTOR_OR | .BITVECTOR_XOR => cs.anyM go
+    | _ => return false
 
 /-- The `int_to_bv` applications of `n` evaluated to literals, under
 congruence: each maximal variable-free subterm that has one and evaluates to a
@@ -464,9 +495,9 @@ constant, such as `(bvnot ((_ int_to_bv 4) 0))`. Logos writes the `(@bv v w)` of
 a rule's right-hand side this way; cvc5's rules produce the constant. -/
 partial def foldIntToBv (n : Node) : Rw n :=
   let cs := n.getChildren
-  -- CPC leaves bvite and bvcomp untouched. Fold their children directly.
-  let evaluated := if n.getKind != .BITVECTOR_ITE && n.getKind != .BITVECTOR_COMP && n.vars.isEmpty then
+  let evaluated := if n.vars.isEmpty then
       (RuleSpec.evalStatic n).orElse fun _ =>
+        if blocksLiteralEval n then none else
         (applyCmds (.cons (.step .evaluate (.cons n.toEo .nil) .nil) .nil) n).filter (·.1.isConst)
     else none
   if let some r := evaluated then r

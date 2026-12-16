@@ -18,12 +18,13 @@ The operators: `not` of a Boolean; `=` of two constants of the same kind
 (Booleans, integers, rationals, bit-vectors or strings); `>=`, `>`, `<` and `<=` of two
 integers or two rationals; negation, casts, integrality and absolute value;
 integer subtraction, total division and modulus, and modulus with a nonzero divisor;
-`=>` of Booleans; `+` of integers or of rationals; `str.++`,
+`=>`, `xor`, `and` and `or` of Booleans; `+` of integers or of rationals; `str.++`,
 `str.len`, `str.to_code`, `str.substr`, `str.replace`, `str.indexof` and
 `str.contains` of strings (and integers), and conversions between integers
 and bit-vectors. Bit-vector operations include concatenation, extraction,
-complement, negation, unsigned comparison and Boolean selection. Bit-vector
-width uses the operand's type even when the operand is symbolic.
+extensions, bitwise operations, arithmetic, unsigned division and remainder,
+signed and unsigned comparisons and Boolean selection. Bit-vector width uses
+the operand's type even when the operand is symbolic.
 -/
 
 namespace Telos.EvalConst
@@ -54,6 +55,36 @@ def sameKind : Const → Const → Bool
 
 /-- A Boolean constant. -/
 def bool (b : Bool) : Node := .const (.boolean b)
+
+/-- For signed comparison and sign extension, CPC reads the low bits and
+subtracts the weight of the sign bit when it is set. -/
+def signedBits (w v : Int) : Int :=
+  let top := (2 : Int) ^ (w - 1).toNat
+  let low := v % top
+  if (v / top) % 2 = 1 then -top + low else low
+
+def foldBools (f : Bool → Bool → Bool) (nil : Bool) : List Node → Option Bool
+  | [] => some nil
+  | .const (.boolean b) :: cs => (foldBools f nil cs).map (f b)
+  | _ => none
+
+/-- Fold a right-associated bit-vector operator. The operands have the
+width of the first operand and each intermediate result is masked. -/
+def foldBits (f : Int → Int → Int → Int) (w : Nat) (nil : Int) : List Node → Option Int
+  | [] => some nil
+  | .const (.bitVector u a) :: cs =>
+    if u = w then (foldBits f w nil cs).map fun b => f w a b % 2 ^ w else none
+  | _ => none
+
+def bitChain (f : Int → Int → Int → Int) (nil : Nat → Int) : List Node → Option Node
+  | cs@(x :: _ :: _) =>
+    match x.smtTypeF with
+    | .BitVec w =>
+      if w < 4294967296 then
+        (foldBits f w (nil w) cs).map fun v => .const (.bitVector w v)
+      else none
+    | _ => none
+  | _ => none
 
 /-- Fold the right-associated concatenation, starting at the zero-width
 terminator. Each application masks its result to the combined width. -/
@@ -97,6 +128,9 @@ def valueOf : Kind → List Node → Option Node
   | .STRING_CONTAINS, [.const (.string s), .const (.string t)] =>
     some (bool (decide (0 ≤ Eo.native_str_indexof s t 0)))
   | .IMPLIES, [.const (.boolean a), .const (.boolean b)] => some (bool (!a || b))
+  | .XOR, [.const (.boolean a), .const (.boolean b)] => some (bool (a != b))
+  | .AND, cs@(_ :: _ :: _) => (foldBools (· && ·) true cs).map bool
+  | .OR, cs@(_ :: _ :: _) => (foldBools (· || ·) false cs).map bool
   | .STRING_TO_CODE, [.const (.string s)] =>
     some (.const (.integer (if Eo.native_str_len s = 1 then SmtEval.native_str_to_code s else -1)))
   | .STRING_SUBSTR, [.const (.string s), .const (.integer i), .const (.integer k)] =>
@@ -131,7 +165,24 @@ def valueOf : Kind → List Node → Option Node
   | .BITVECTOR_NEG, [.const (.bitVector w v)] =>
     if 0 ≤ w && w < 4294967296 then some (.const (.bitVector w (-v % SmtEval.native_int_pow2 w)))
     else none
+  | .BITVECTOR_AND, cs => bitChain SmtEval.native_binary_and (fun w => 2 ^ w - 1) cs
+  | .BITVECTOR_OR, cs => bitChain SmtEval.native_binary_or (fun _ => 0) cs
+  | .BITVECTOR_XOR, cs => bitChain SmtEval.native_binary_xor (fun _ => 0) cs
+  | .BITVECTOR_ADD, cs => bitChain (fun _ a b => a + b) (fun _ => 0) cs
+  | .BITVECTOR_MULT, cs => bitChain (fun _ a b => a * b) (fun w => 1 % 2 ^ w) cs
+  | .BITVECTOR_UDIV, [.const (.bitVector w a), .const (.bitVector u b)] =>
+    if w = u ∧ 0 ≤ w ∧ w < 4294967296 then
+      let modulus := (2 : Int) ^ w.toNat
+      some (.const (.bitVector w (if b = 0 then modulus - 1 else (a / b) % modulus)))
+    else none
+  | .BITVECTOR_UREM, [.const (.bitVector w a), .const (.bitVector u b)] =>
+    if w = u ∧ 0 ≤ w ∧ w < 4294967296 then
+      some (.const (.bitVector w (if b = 0 then a else (a % b) % 2 ^ w.toNat)))
+    else none
   | .BITVECTOR_ULT, [.const (.bitVector _ a), .const (.bitVector _ b)] => some (bool (decide (a < b)))
+  | .BITVECTOR_SLT, [.const (.bitVector w a), .const (.bitVector u b)] =>
+    if w = u ∧ 0 < w ∧ w < 4294967296 then some (bool (decide (signedBits w a < signedBits w b)))
+    else none
   | .ITE, [.const (.boolean c), .const (.bitVector w a), .const (.bitVector u b)] =>
     some (.const (if c then .bitVector w a else .bitVector u b))
   | .BITVECTOR_UBV_TO_INT, [.const (.bitVector _ v)] => some (.const (.integer v))
@@ -156,6 +207,14 @@ def value : Node → Option Node
       if 0 ≤ lo && lo ≤ hi && hi < w && w < 4294967296 then
         let width := hi - lo + 1
         some (.const (.bitVector width ((v / 2 ^ lo.toNat) % 2 ^ width.toNat)))
+      else none
+    | .BITVECTOR_ZERO_EXTEND, [i], [.const (.bitVector w v)] =>
+      if 0 ≤ w ∧ 0 ≤ i ∧ w + i < 4294967296 then
+        some (.const (.bitVector (w + i) (v % 2 ^ (w + i).toNat)))
+      else none
+    | .BITVECTOR_SIGN_EXTEND, [i], [.const (.bitVector w v)] =>
+      if 0 < w ∧ 0 ≤ i ∧ w + i < 4294967296 then
+        some (.const (.bitVector (w + i) (signedBits w v % 2 ^ (w + i).toNat)))
       else none
     | _, _, _ => none
   | _ => none

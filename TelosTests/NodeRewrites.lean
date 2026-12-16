@@ -202,4 +202,62 @@ private def rot (k : Kind) (i : Int) (a : Node) := mkIndexedNode k #[i] #[a]
 #guard staticRule "bv-zero-extend-eliminate" (mkIndexedNode .BITVECTOR_ZERO_EXTEND #[3] #[word])
   (cat #[bv 3 0, word])
 
+-- Division by zero yields all ones. Remainder by zero returns the dividend.
+private def bin (k : Kind) (a b : Node) := mkNode k #[a, b]
+private def extend (k : Kind) (i : Int) (a : Node) := mkIndexedNode k #[i] #[a]
+
+#guard evals (bin .BITVECTOR_UDIV (bv 4 11) (bv 4 3)) (bv 4 3)
+#guard evals (bin .BITVECTOR_UREM (bv 4 11) (bv 4 3)) (bv 4 2)
+#guard evals (bin .BITVECTOR_UDIV (bv 4 11) (bv 4 0)) (bv 4 15)
+#guard evals (bin .BITVECTOR_UREM (bv 4 11) (bv 4 0)) (bv 4 11)
+#guard evals (bin .BITVECTOR_UDIV zero zero) one
+#guard evals (bin .BITVECTOR_UREM one zero) one
+#guard evals (bin .BITVECTOR_SLT one zero) mkTrue
+#guard evals (bin .BITVECTOR_SLT (bv 4 8) (bv 4 15)) mkTrue
+#guard evals (bin .BITVECTOR_SLT (bv 4 7) (bv 4 8)) mkFalse
+#guard evals (extend .BITVECTOR_SIGN_EXTEND 7 one) (bv 8 255)
+#guard evals (extend .BITVECTOR_SIGN_EXTEND 4 (bv 4 10)) (bv 8 250)
+#guard evals (extend .BITVECTOR_SIGN_EXTEND 0 (bv 4 10)) (bv 4 10)
+#guard evals (extend .BITVECTOR_SIGN_EXTEND 4 (bv 4 7)) (bv 8 7)
+#guard evals (extend .BITVECTOR_ZERO_EXTEND 4 (bv 4 10)) (bv 8 10)
+#guard (RuleSpec.evalStatic (extend .BITVECTOR_SIGN_EXTEND (-1) bits)).isNone
+#guard (RuleSpec.evalStatic (extend .BITVECTOR_ZERO_EXTEND 4294967292 bits)).isNone
+#guard (RuleSpec.evalStatic (bin .BITVECTOR_UDIV bits one)).isNone
+#guard (RuleSpec.evalStatic (bin .BITVECTOR_AND bits zero)).isNone
+
+#guard evals (bin .XOR mkTrue mkFalse) mkTrue
+#guard evals (mkNode .AND #[mkTrue, mkFalse, mkTrue]) mkFalse
+#guard evals (mkNode .OR #[mkFalse, mkTrue, mkFalse]) mkTrue
+#guard evals (mkNode .BITVECTOR_AND #[bits, bv 4 11, bv 4 6]) (bv 4 2)
+#guard evals (mkNode .BITVECTOR_OR #[bv 4 1, bv 4 4, bv 4 8]) (bv 4 13)
+#guard evals (mkNode .BITVECTOR_XOR #[bits, bv 4 3, bv 4 6]) (bv 4 10)
+#guard evals (mkNode .BITVECTOR_ADD #[bits, bits, bv 4 3]) (bv 4 1)
+#guard evals (mkNode .BITVECTOR_MULT #[bits, bv 4 3, bv 4 2]) (bv 4 10)
+
+-- These rules introduce nested conditionals over extracted signs and
+-- unsigned arithmetic. Every intermediate certificate should be static.
+#guard staticRule "bv-sdiv-eliminate" (bin .BITVECTOR_SDIV (bv 4 11) (bv 4 2)) (bv 4 14)
+#guard staticRule "bv-srem-eliminate" (bin .BITVECTOR_SREM (bv 4 11) (bv 4 2)) (bv 4 15)
+#guard staticRule "bv-sdiv-eliminate" (bin .BITVECTOR_SDIV (bv 4 8) bits) (bv 4 8)
+#guard staticRule "bv-srem-eliminate" (bin .BITVECTOR_SREM (bv 4 11) (bv 4 0)) (bv 4 11)
+
+-- CPC leaves a rotation untouched. A conditional may still select a
+-- literal, and a zero divisor fixes the quotient regardless of the dividend.
+private def rotated := rot .BITVECTOR_ROTATE_LEFT 1 bits
+#guard Id.run do
+  let n := iteNode (eqNode (bv 4 7) bits) rotated symBits
+  let some r := RuleSpec.evalStatic n | return false
+  return staticSteps r.2 && replay r bits
+#guard Id.run do
+  let n := iteNode mkTrue symBits rotated
+  let some r := RuleSpec.evalStatic n | return false
+  return staticSteps r.2 && replay r bits
+#guard Id.run do
+  let n := eqNode (extract 3 0 rotated) symBits
+  let r := foldIntToBv n
+  return staticSteps r.2 && replay r (eqNode (extract 3 0 rotated) bits)
+#guard Id.run do
+  let n := bin .BITVECTOR_UDIV rotated (mkIndexedNode .INT_TO_BITVECTOR #[4] #[int 0])
+  return replay (foldIntToBv n) bits
+
 end TelosTests.NodeRewrites

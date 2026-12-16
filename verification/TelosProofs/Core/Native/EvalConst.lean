@@ -105,6 +105,121 @@ theorem run_cat : ∀ ss : List (List Nat),
     rw [__run_evaluate, run_string, run_cat ss]
     simp [__eo_concat, native_str_concat]
 
+private theorem run_foldBools {cs : List Node} {v nil : Bool} {f : Bool → Bool → Bool} (op : UserOp)
+    (hstep : ∀ a b t, __run_evaluate t = .Boolean b →
+      __run_evaluate (eoApp2 op (.Boolean a) t) = .Boolean (f a b))
+    (h : foldBools f nil cs = some v) :
+    __run_evaluate (eoRightAssocNil op (.Boolean nil) (cs.map Node.toEo)) = .Boolean v := by
+  induction cs generalizing v with
+  | nil => simp [foldBools] at h; subst v; exact run_boolean _
+  | cons c cs ih =>
+    unfold foldBools at h
+    split at h
+    · rename_i he; cases he
+    · rename_i he
+      obtain ⟨rfl, rfl⟩ := List.cons.inj he
+      obtain ⟨b, hb, rfl⟩ := Option.map_eq_some_iff.mp h
+      simp only [List.map_cons, eoRightAssocNil, Node.toEo, Const.toEo]
+      exact hstep _ _ _ (ih hb)
+    · cases h
+
+private theorem run_foldBits {cs : List Node} {v nil : Int} {w : Nat} {f : Int → Int → Int → Int}
+    (op : UserOp) (hstep : ∀ a b t, __run_evaluate t = .Binary w b →
+      __run_evaluate (eoApp2 op (.Binary w a) t) = .Binary w (f w a b % 2 ^ w))
+    (h : foldBits f w nil cs = some v) :
+    __run_evaluate (eoRightAssocNil op (.Binary w nil) (cs.map Node.toEo)) = .Binary w v := by
+  induction cs generalizing v with
+  | nil => simp [foldBits] at h; subst v; exact run_binary _ _
+  | cons c cs ih =>
+    unfold foldBits at h
+    split at h
+    · rename_i he; cases he
+    · rename_i he
+      obtain ⟨rfl, rfl⟩ := List.cons.inj he
+      split at h
+      · rename_i hw
+        subst hw
+        obtain ⟨b, hb, rfl⟩ := Option.map_eq_some_iff.mp h
+        simp only [List.map_cons, eoRightAssocNil, Node.toEo, Const.toEo]
+        exact hstep _ _ _ (ih hb)
+      · cases h
+    · cases h
+
+private theorem run_bitChain {k : Kind} {cs : List Node} {m : Node} {nil : Nat → Int}
+    {f : Int → Int → Int → Int} (op : UserOp) (hk : k.eoShape = .rightAssocNil op .typed)
+    (hnil : ∀ w : Nat, typedNilOfType op (.BitVec w) = .Binary w (nil w))
+    (hstep : ∀ (w : Nat) a b t, __run_evaluate t = .Binary w b →
+      __run_evaluate (eoApp2 op (.Binary w a) t) = .Binary w (f w a b % 2 ^ w))
+    (h : bitChain f nil cs = some m) :
+    __run_evaluate (Node.app (.kind k) cs.toArray).toEo = m.toEo := by
+  match cs with
+  | x :: y :: rest =>
+    simp only [bitChain] at h
+    split at h
+    · rename_i w hw
+      split at h
+      · obtain ⟨v, hv, rfl⟩ := Option.map_eq_some_iff.mp h
+        rw [BvEval.toEo_chain _ (by simp) hk, Node.typedNil_eq, Node.termTy_toEo]
+        rw [Node.smtTypeF_eq] at hw
+        change __run_evaluate (eoRightAssocNil op (typedNilOfType op x.smtType)
+          ((x :: y :: rest).map Node.toEo)) = _
+        rw [hw, hnil]
+        simpa only [Node.toEo, Const.toEo] using run_foldBits op (hstep w) hv
+      · cases h
+    · cases h
+  | [] | [_] => simp [bitChain] at h
+
+private theorem binary_width (w v : Int) : __bv_bitwidth (__eo_typeof (.Binary w v)) = .Numeral w := by
+  rw [__eo_typeof]; rfl
+
+private theorem to_bin (w v : Int) (hw : 0 ≤ w) (hb : w < 4294967296) :
+    __eo_to_bin (.Numeral w) (.Numeral v) = .Binary w (v % 2 ^ w.toNat) := by
+  simp [__eo_to_bin, __eo_mk_binary, native_ite, native_and, native_zleq, native_zlt,
+    hw, hb, not_lt.mpr hw, native_int_pow2, native_zexp_total, native_mod_total]
+
+private def pow2Term (i : Term) :=
+  __eo_ite (__eo_is_z i) (__eo_ite (__eo_is_neg i) (.Numeral 0) (__eo_pow (.Numeral 2) i))
+    (__eo_mk_apply (.UOp .int_pow2) i)
+
+private theorem pow2_numeral (i : Int) (hi : 0 ≤ i) (hb : i < 4294967296) :
+    pow2Term (.Numeral i) = .Numeral (2 ^ i.toNat) := by
+  simp [pow2Term, __eo_pow, __eo_ite, __eo_is_neg, __eo_is_z, __eo_is_z_internal, native_teq,
+    native_not, native_ite, native_zlt, native_zleq, native_and, native_zexp_total, hi, hb, not_lt.mpr hi]
+
+/-- The signed expression common to CPC's sign extension and comparison. -/
+private def signedTerm (w v : Int) : Term :=
+  let x := Term.Binary w v
+  let low := __eo_to_z (__eo_extract x (.Numeral 0) (__eo_add (.Numeral w) (.Numeral (-2))))
+  let i := __eo_add (.Numeral w) (.Numeral (-1))
+  __eo_ite (__eo_eq (__eo_extract x i i) (.Binary 1 1)) (__eo_add (__eo_neg (pow2Term i)) low) low
+
+set_option linter.unusedSimpArgs false in
+private theorem signedTerm_eq (w v : Int) (hw : 0 < w) (hb : w < 4294967296) :
+    signedTerm w v = .Numeral (signedBits w v) := by
+  have top : __eo_extract (.Binary w v) (.Numeral (w + -1)) (.Numeral (w + -1)) =
+      .Binary 1 ((v / 2 ^ (w - 1).toNat) % 2) := by
+    simp [__eo_extract, __eo_mk_binary, native_ite, native_or, native_zlt, native_zleq,
+      native_zplus, native_zneg, native_binary_extract, native_div_total, native_int_pow2,
+      native_zexp_total, native_mod_total, sub_eq_add_neg, show ¬w < 1 by omega]
+  have low : __eo_extract (.Binary w v) (.Numeral 0) (.Numeral (w + -2)) =
+      .Binary (w - 1) (v % 2 ^ (w - 1).toNat) := by
+    by_cases h : w = 1
+    · subst w
+      simp [__eo_extract, native_ite, native_or, native_zlt, native_zplus, native_zneg]
+    have h1 : ¬ w + -2 < 0 := by omega
+    have h2 : 0 ≤ w + -1 := by omega
+    simp [__eo_extract, __eo_mk_binary, native_ite, native_or, native_zlt, native_zleq,
+      native_zplus, native_zneg, native_binary_extract, native_div_total, native_int_pow2,
+      native_zexp_total, native_mod_total, sub_eq_add_neg, h1, h2, not_lt.mpr h2,
+      show w + -2 + 1 = w + -1 by omega]
+  unfold signedTerm
+  simp only [__eo_add.eq_1, native_zplus, top, low, __eo_to_z,
+    pow2_numeral (w + -1) (by omega) (by omega)]
+  have hs : (v / 2 ^ (w + -1).toNat) % 2 = 0 ∨ (v / 2 ^ (w + -1).toNat) % 2 = 1 := by omega
+  rcases hs with hs | hs <;>
+    simp [signedBits, __eo_eq, native_teq, __eo_ite, native_ite, __eo_add, native_zplus,
+      __eo_neg, native_zneg, sub_eq_add_neg, hs]
+
 private theorem run_concatBits {cs : List Node} {w v : Int} (h : concatBits cs = some (w, v)) :
     __run_evaluate (eoRightAssocNil .concat (.Binary 0 0) (cs.map Node.toEo)) = .Binary w v := by
   induction cs generalizing w v with
@@ -406,6 +521,28 @@ theorem value_eval [LogosFacts] {n m : Node} (hv : value n = some m) (hn : n.smt
       rw [toEo_spine2 rfl]
       simp [__run_evaluate, run_boolean, __eo_or, __eo_not, native_or, native_not, EvalConst.bool,
         Node.toEo, Const.toEo]
+    · -- xor
+      rename_i a b
+      subst hv
+      rw [toEo_spine2 rfl]
+      cases a <;> cases b <;> simp [__run_evaluate, run_boolean, __eo_xor, native_not,
+        native_iff, EvalConst.bool, Node.toEo, Const.toEo]
+    · -- and
+      obtain ⟨v, h, rfl⟩ := Option.map_eq_some_iff.mp hv
+      rw [Node.toEo_app]
+      simp only [Op.eoShape, Kind.eoShape, AppShape.toEo, List.length_map, List.length_cons,
+        Nat.succ_le_succ_iff, Nat.zero_le, ↓reduceIte, Nil.eval, EvalConst.bool, Node.toEo, Const.toEo]
+      refine run_foldBools .and ?_ h
+      intro a b t ht
+      rw [eoApp2, __run_evaluate, run_boolean, ht]; rfl
+    · -- or
+      obtain ⟨v, h, rfl⟩ := Option.map_eq_some_iff.mp hv
+      rw [Node.toEo_app]
+      simp only [Op.eoShape, Kind.eoShape, AppShape.toEo, List.length_map, List.length_cons,
+        Nat.succ_le_succ_iff, Nat.zero_le, ↓reduceIte, Nil.eval, EvalConst.bool, Node.toEo, Const.toEo]
+      refine run_foldBools .or ?_ h
+      intro a b t ht
+      rw [eoApp2, __run_evaluate, run_boolean, ht]; rfl
     · -- str.to_code
       subst hv
       rw [toEo_spine1 rfl]
@@ -508,10 +645,86 @@ theorem value_eval [LogosFacts] {n m : Node} (hv : value n = some m) (hn : n.smt
         rw [toEo_spine1 rfl]
         simp [Node.toEo, Const.toEo, __run_evaluate, run_binary, __eo_neg, native_mod_total, native_zneg]
       · cases hv
+    · -- bvand
+      refine run_bitChain .bvand rfl (fun _ => rfl) ?_ hv
+      intro w a b t ht
+      rw [eoApp2, __run_evaluate, run_binary, ht]
+      simp [__eo_and, __eo_requires, native_ite, native_teq, native_not, native_mod_total,
+        BvEval.native_pow2]
+    · -- bvor
+      refine run_bitChain .bvor rfl (fun _ => rfl) ?_ hv
+      intro w a b t ht
+      rw [eoApp2, __run_evaluate, run_binary, ht]
+      simp [__eo_or, __eo_requires, native_ite, native_teq, native_not, native_mod_total,
+        BvEval.native_pow2]
+    · -- bvxor
+      refine run_bitChain .bvxor rfl (fun _ => rfl) ?_ hv
+      intro w a b t ht
+      rw [eoApp2, __run_evaluate, run_binary, ht]
+      simp [__eo_xor, __eo_requires, native_ite, native_teq, native_not, native_mod_total,
+        BvEval.native_pow2]
+    · -- bvadd
+      refine run_bitChain .bvadd rfl (fun _ => rfl) ?_ hv
+      intro w a b t ht
+      rw [eoApp2, __run_evaluate, run_binary, ht]
+      simp [__eo_add, __eo_requires, native_ite, native_teq, native_not, native_mod_total,
+        native_zplus, BvEval.native_pow2]
+    · -- bvmul
+      refine run_bitChain .bvmul rfl (fun _ => rfl) ?_ hv
+      intro w a b t ht
+      rw [eoApp2, __run_evaluate, run_binary, ht]
+      simp [__eo_mul, __eo_requires, native_ite, native_teq, native_not, native_mod_total,
+        native_zmult, BvEval.native_pow2]
+    · -- bvudiv
+      rename_i w a u b
+      split at hv
+      · rename_i hw
+        obtain ⟨hu, hw, hb⟩ := hw
+        subst u
+        obtain rfl := Option.some.inj hv
+        rw [toEo_spine2 rfl]
+        simp only [Node.toEo, Const.toEo, __run_evaluate, run_binary, binary_width]
+        have hp := pow2_numeral w hw hb
+        unfold pow2Term at hp
+        rw [hp, __eo_add, native_zplus, to_bin w _ hw hb]
+        have hn : (0 : Int) < 2 ^ w.toNat := by positivity
+        have hmod : ((2 : Int) ^ w.toNat + -1) % 2 ^ w.toNat = 2 ^ w.toNat - 1 := by
+          rw [Int.emod_eq_of_lt (by omega) (by omega)]; omega
+        by_cases hz : b = 0 <;>
+          simp [__eo_zdiv, __eo_requires, __eo_to_z, __eo_eq, __eo_ite, native_ite,
+            native_teq, native_not, native_zeq, native_mod_total, native_div_total,
+            native_int_pow2, native_zexp_total, not_lt.mpr hw, hz, hmod, eq_comm (a := (0 : Int))]
+      · cases hv
+    · -- bvurem
+      rename_i w a u b
+      split at hv
+      · rename_i hw
+        obtain ⟨hu, hw, _⟩ := hw
+        subst u
+        obtain rfl := Option.some.inj hv
+        rw [toEo_spine2 rfl]
+        by_cases hz : b = 0 <;>
+          simp [__run_evaluate, run_binary, Node.toEo, Const.toEo, __eo_zmod, __eo_requires,
+            __eo_to_z, __eo_eq, __eo_ite, native_ite, native_teq, native_not, native_zeq,
+            native_mod_total, native_int_pow2, native_zexp_total, not_lt.mpr hw, hz, eq_comm (a := (0 : Int))]
+      · cases hv
     · -- bvult
       subst hv
       rw [toEo_spine2 rfl]
       simp [Node.toEo, Const.toEo, __run_evaluate, run_binary, __eo_gt, __eo_to_z, native_zlt, EvalConst.bool]
+    · -- bvslt
+      rename_i w a u b
+      split at hv
+      · rename_i hw
+        obtain ⟨hu, hw, hb⟩ := hw
+        subst u
+        obtain rfl := Option.some.inj hv
+        rw [toEo_spine2 rfl]
+        simp only [Node.toEo, Const.toEo, __run_evaluate, run_binary, binary_width]
+        change __eo_gt (signedTerm w b) (signedTerm w a) = _
+        rw [signedTerm_eq _ _ hw hb, signedTerm_eq _ _ hw hb]
+        simp [__eo_gt, native_zlt, EvalConst.bool, Node.toEo, Const.toEo]
+      · cases hv
     · -- ite with bit-vector branches
       rename_i c w a u b
       subst hv
@@ -574,6 +787,28 @@ theorem value_eval [LogosFacts] {n m : Node} (hv : value n = some m) (hn : n.smt
           native_zplus, native_zneg, native_binary_extract, native_div_total, native_int_pow2,
           native_zexp_total, native_mod_total, sub_eq_add_neg, hh, hl, hd, hp, not_lt_of_ge hp,
           Node.toEo, Const.toEo]
+      · cases hv
+    · -- zero_extend
+      rename_i i w v
+      split at hv
+      · rename_i h
+        obtain rfl := Option.some.inj hv
+        rw [Node.toEo_app]
+        simp [Op.eoShape, indexedEoShape, AppShape.toEo, Arity.accepts, Node.toEo, Const.toEo]
+        rw [__run_evaluate, run_numeral, run_binary, binary_width, __eo_add, native_zplus, __eo_to_z]
+        exact to_bin _ _ (by omega) h.2.2
+      · cases hv
+    · -- sign_extend
+      rename_i i w v
+      split at hv
+      · rename_i h
+        obtain rfl := Option.some.inj hv
+        rw [Node.toEo_app]
+        simp [Op.eoShape, indexedEoShape, AppShape.toEo, Arity.accepts, Node.toEo, Const.toEo]
+        rw [__run_evaluate, run_numeral, run_binary, binary_width]
+        change __eo_to_bin (__eo_add (.Numeral w) (.Numeral i)) (signedTerm w v) = _
+        rw [__eo_add, native_zplus, signedTerm_eq w v h.1 (by omega)]
+        exact to_bin _ _ (by omega) h.2.2
       · cases hv
     · cases hv
 

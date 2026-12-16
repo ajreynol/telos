@@ -629,9 +629,18 @@ example) is exponential; and run-time checking is a constant cost on every step.
    There are now 306 generated templates, up from 242. The sample fell from
    49,238 to 29,989 checker runs, including a drop from 6,834 to zero for
    the four rotation rules.
-8. **Next, convert the remaining rewrite steps and side conditions.** The
-   bit-vector sample still spends time on conditional expressions, polynomial
-   normalization and signed modulus. Set and string rules also use replay.
+8. **Evaluate bit-vector conditionals on nodes.** The evaluator now handles
+   Boolean and bitwise operations, addition, multiplication, signed comparison,
+   extensions, unsigned division and remainder. For an `ite` with nonconstant
+   branches, the rewriter proves the condition and uses `ite-true-cond` or
+   `ite-false-cond` to evaluate only the selected branch. When folding
+   `int_to_bv` literals, it skips replay if CPC would leave a required operand
+   unevaluated. On the same sample, checker runs fell from 29,989 to 15,168.
+   Runs for `ite` evaluation fell from 3,653 to 525, and rejected checks
+   across all operations fell from 5,066 to 675.
+9. **Next, convert the remaining rewrite steps and side conditions.** The
+   bit-vector sample still spends time on polynomial normalization, signed
+   modulus and repetition. Set and string rules also use replay.
    Track uses of `Node.ofEo`, typing fallbacks and the nil terminators that
    `Node.toEo` types (`typedNil`).
 
