@@ -1,61 +1,51 @@
 # What telos proves
 
-This is the detailed account of telos's correctness theorems: what they state,
-how they connect to Logos's semantics, how `sat` and `unsat` answers are
-certified, and what the theorems rely on. Paths are relative to the repository
-root. For an overview, see the [front page](../README.md).
+telos is an SMT solver written in Lean. Lean's kernel checks theorems that
+state what its answers mean. This page gives those theorems, explains why the
+answers can be trusted, and says what the theorems rely on and what they do
+not cover. For an overview of telos, see the [front page](../README.md). For
+the full list of what is trusted, see [`TRUSTED.md`](../TRUSTED.md). Paths
+are relative to the repository root.
 
-The theorems are in `verification/TelosFull/Main.lean`:
+## The theorems
 
-```sh
-lake -d verification exe cache get      # Mathlib binaries (once)
-scripts/fetch-logos-build.sh            # Logos's proofs, prebuilt (2 GB, once per Logos pin)
-lake -d verification build              # proofs, with the Logos theorems they use as a hypothesis
-lake -d verification build TelosFull    # also Logos's proofs: the unconditional theorems
-```
+The theorems are in [`verification/TelosFull/Main.lean`](TelosFull/Main.lean):
 
-The default build proves them with the Logos theorems they use as a hypothesis
-(`[LogosFacts]`, `verification/TelosProofs/Core/LogosFacts.lean`); `TelosFull`
-discharges that hypothesis from Logos's proofs. CI builds both. Logos's proofs
-are hours of Lean, so neither CI nor a local build need build them:
-`scripts/fetch-logos-build.sh` fetches the build that Logos's CI publishes for
-each commit of its main (the pre-release `build-<commit>`), for the pinned
-commit, and Lake takes it as up to date when the Lean toolchain, Mathlib and
-Logos's sources are those it was built with. Lean does not check an imported
-module's proofs again, so a `TelosFull` built this way trusts the Logos CI run
-that built Logos's proofs; building them locally instead (without the script)
-removes that trust.
-
-## Using telos from Lean
-
-A downstream Lake project can require `verification/` and use telos's
-answer as a theorem, as the `telos` tactic in
-[Hermeneia](https://github.com/ajreynol/hermeneia) does. Build a
-`Frontend.Script` from the goal, decide
-`Frontend.solve sc = .ok .unsat` with `native_decide`, and apply
-`Telos.solve_unsat_correct` from [`TelosFull/Main.lean`](TelosFull/Main.lean).
-
-The first build that imports `Telos` or a module of `Telos/Frontend/`
-compiles the solver (`precompileLibrary` in the root
-[`lakefile.toml`](../lakefile.toml)). The importing project uses the same
-Logos commit as telos. Evaluating with `native_decide` trusts Lean's compiler
-and the C compiler it uses. See the [trusted base](../TRUSTED.md#axioms) for
-the axioms used by telos's theorems.
-
-## The solver
+| Theorem | Guarantee |
+|---|---|
+| `Telos.solve_unsat_correct` | If telos answers `unsat`, the input assertions have no model. |
+| `Telos.solve_sat_correct` | If telos answers `sat`, the input assertions have a model. |
+| `Telos.rewrite_correct` | Rewriting a well-typed term gives an equivalent term. |
+| `Telos.preprocess_correct` | The preprocessed assertions are equivalent to the input assertions. |
 
 ```lean
 theorem Telos.solve_unsat_correct (h : Frontend.solve sc u vs = .ok .unsat) : sc.satisfiability false
 theorem Telos.solve_sat_correct   (h : Frontend.solve sc u vs = .ok .sat)   : sc.satisfiability true
+theorem Telos.rewrite_correct (t : Node) (h : t.WellTyped) : t.Equiv (rewrite t)
+theorem Telos.preprocess_correct (as : List Node) (h : (Preprocess.inputNode as).WellTyped)
+    (opts : Preprocess.PPOptions := {}) :
+    (Preprocess.inputNode as).Equiv (Preprocess.preprocessCert as opts).1
 ```
 
-`Frontend.solve sc u vs` is the answer of `telos --solve` on the parsed script
-`sc`, with the user's options `u` (and `vs`, the SAT solver even for a
-conjunction of literals): preprocessing, then the theory engine, with the SAT
-solver. The conclusion is in **Logos's semantics**:
+`Frontend.solve sc u vs` is what `telos --solve` runs on the script `sc`, with
+the user's options `u`. The same file proves the general forms
+`solveScript_unsat_correct` and `solveScript_sat_correct`, which hold for every
+option of the solver's pipeline, including `telos --theory-events`.
+
+## What they mean
+
+"Model" and "equivalent" are not telos's own notions. They come from
+[Logos](https://github.com/cvc5/logos), the verified checker for CPC, cvc5's
+proof format. Logos defines the semantics of SMT terms in Lean and proves its
+proof checker sound in that semantics. telos's theorems use the same
+semantics. So an `unsat` from telos establishes the same fact as a CPC
+refutation that Logos's checker accepts.
+
+**`sat` and `unsat`.** The solver's theorems conclude `sc.satisfiability b`
+(`verification/TelosProofs/Solver/Correct.lean`):
 
 ```lean
--- telos (verification/TelosProofs/Solver/Correct.lean)
+-- telos
 def Frontend.Script.satisfiability (sc : Script) (b : Bool) : Prop :=
   ∃ as, inputAssertions sc = .ok as ∧ eo_satisfiability (Preprocess.inputNode as).toEo b
 
@@ -66,175 +56,136 @@ inductive smt_satisfiability : SmtTerm → Bool → Prop
   | intro_false (t) : (∀ M, model_wf M → __smtx_model_eval M t = .Boolean false) → smt_satisfiability t false
 ```
 
-So the meaning of a script's answer is a **composition** of three maps, and
-the theorems are about the last two:
+In words, telos reads the script's assertions, conjoins them, and translates
+the conjunction to a Logos term. `unsat` means that this term is false in every
+well-formed model. `sat` means that it is true in at least one.
 
-| step | from → to | by | status |
+An answer's meaning therefore passes through three steps, and the theorems
+cover the last two:
+
+| Step | From → to | Code | Status |
 |---|---|---|---|
-| 1. front end | SMT-LIB text → `List Node` (the assertions, `define-fun`s expanded) | Logos's parser, `Frontend.inputAssertions` | not verified |
-| 2. translation | `Node` → Logos `Term` (the CPC/Eunoia term) | `Node.toEo` (`Telos/Core/Node/ToEo.lean`); the conjunction `inputNode` | specification (`TRUSTED.md`) |
-| 3. semantics | Logos `Term` → satisfiable or not | Logos: `__eo_to_smt` to an SMT term, then `smt_satisfiability` over well-formed models (`model_wf`) and Logos's evaluation (`__smtx_model_eval`) | Logos's specification (`TRUSTED.md`) |
+| Reading | SMT-LIB text → telos terms (`Node`) | `Frontend.inputAssertions` (`Telos/Frontend/`) | not verified, tested against Logos's parser |
+| Translation | telos term → Logos term | `Node.toEo` (`Telos/Core/Node/ToEo.lean`) | trusted specification |
+| Semantics | Logos term → value in a model | Logos (`Cpc/Spec.lean`, `Cpc/SmtModel.lean`) | trusted specification |
 
-`unsat` means: the conjunction of the assertions, translated, evaluates to
-`false` in every well-formed model; `sat`, that it evaluates to `true` in one.
-This is the semantics in which Logos proves its checker sound, so an answer
-means what a CPC refutation of the same term, checked by Logos, would
-establish.
+**Equivalence.** The rewriter's and the preprocessor's theorems use
+`Node.Equiv` (`verification/TelosProofs/Core/Spec.lean`). `t.Equiv s` says
+that the formula `(= t s)` is well typed and valid. So `t` and `s` have the
+same type, and they have the same value in every well-formed model. A CPC
+proof of `(= t s)` establishes exactly this.
 
-**The general form.** The two theorems are corollaries of
-`Telos.solveScript_unsat_correct` and `solveScript_sat_correct`, about
-`Frontend.solveScript` with any of its options (events, preprocessing, proofs,
-cvc5's node order, the SAT solver), which `telos --theory-events` also runs:
+## Why the answers can be trusted
 
-```lean
-theorem Telos.solveScript_unsat_correct (sc u) (ee pp wp co vs te ev : Bool)
-    (h : Frontend.solveScript sc u ee pp wp co vs te ev = .ok (out, r)) (hu : r.answer = .unsat)
-    (hin : Frontend.ppInput sc u = .ok (opts, as)) (hb : ∀ a ∈ as, HasBoolType a.toEo) :
-    ∀ M, model_wf M → ¬ TrueIn M (Preprocess.inputNode as).toEo
-theorem Telos.solveScript_sat_correct (sc u) (ee pp wp co vs te ev : Bool)
-    (h : Frontend.solveScript sc u ee pp wp co vs te ev = .ok (out, r)) (hs : r.answer = .sat)
-    (hin : Frontend.ppInput sc u = .ok (opts, as)) (hb : ∀ a ∈ as, HasBoolType a.toEo) :
-    ∃ M, model_wf M ∧ TrueIn M (Preprocess.inputNode as).toEo
-```
+telos's search is not verified. This includes the SAT solver (a port of cvc5's
+MiniSat), the theory solvers and the model builder. Before telos gives an
+answer, a checker that is proven sound has to accept it. A bug in the search
+can make telos answer `unknown` or differ from cvc5. It cannot make telos give
+a wrong `sat` or `unsat`.
 
-Both are about the input assertions as read, not the preprocessed ones. The
-model of a `sat` is checked against the input, or, if it does not evaluate the
-input, against the preprocessed assertions, which are equivalent to it
-(`accepts_sound`). The `unsat` theorem uses that preprocessing preserves models (a skolem is the term it purifies, in Logos's semantics).
+**`unsat`** needs a certificate of the refutation, which a proven checker
+accepts (`SatProof.Cert.check_sound`,
+`verification/TelosProofs/Solver/Prop/SatProof.lean`). The checker recomputes
+every step from the clauses instead of taking it from the solver:
 
-## How the proofs compose with Logos's
+- the input clauses come from the CNF of the assertions;
+- each clause the SAT solver learned must follow from the clauses before it by
+  unit propagation, ending with the empty clause;
+- each theory conflict or lemma has its own justification. This is an equality
+  proof (`Telos/Solver/Theory/Uf/EqProof.lean`), a Farkas combination for
+  linear arithmetic (`Telos/Solver/Theory/Arith/Linear/LinCert.lean`), or a
+  CPC proof of the lemma, such as those for nonlinear arithmetic
+  (`Telos/Solver/Theory/Arith/Nl/LemmaProof.lean`). If a lemma has no proof
+  yet, as with some string lemmas, it is left out of the certificate. A
+  refutation that needs it then ends in `unknown`.
 
-Logos's correctness theorem is the soundness of its checker
-(`proven_from_empty_valid`): a CPC proof that the checker accepts proves a
-formula that is true in every well-formed model. telos uses it for every step
-it justifies by a CPC rule (in the rewriter, the preprocessor and the theories'
-certificates), through the class `LogosFacts`, which restates the Logos
-theorems telos uses: the checker's soundness, congruence, and facts about the
-evaluation (a Boolean term evaluates to a Boolean, the operations on maps and
-sets). The default build proves telos's theorems from `LogosFacts`
-(`Telos.Frontend.solve_unsat` and `solve_sat`); `TelosFull` proves each field of
-`LogosFacts` from the Logos theorem it restates, and so the unconditional
-theorems.
+When the input is a conjunction of literals, telos skips the SAT solver. A
+proven procedure recomputes the explanation of the conflict
+(`EE.explainLitV_sound`), or an equality proof certifies it.
 
-telos's own proofs cover the rest: the certificate checkers (unit propagation,
-Farkas combinations, equality proofs), the verified explanation, the model
-evaluator, and the step from "not true in any model" to Logos's "false in every
-model".
+**`sat`** needs a model that satisfies the input. telos builds a model
+(`Telos/Solver/Theory/Model.lean`) and evaluates the input assertions in it.
+The model builder is not verified. The evaluator is proven to compute Logos's
+evaluation (`Solver.satisfies_sound`).
 
-## How answers are certified
+When a certificate does not check, telos says so. It answers `unknown` with a
+reason such as `cert-unsat/missing-proof` or `cert-sat/model-false`.
 
-The search itself (the SAT solver, cvc5's MiniSat port, and the theory solvers)
-is not trusted.
+**Steps.** The rewriter, the preprocessor and the theory certificates justify
+each step by a rule of CPC, and Logos proves every rule sound. telos uses
+three kinds of step (`Telos/Core/Step/`):
 
-**`unsat`.** An `unsat` stands only if a certificate of the refutation checks,
-and the checkers are proved sound:
+- **Replayed:** telos builds the step's CPC proof and checks it with a
+  compiled checker that is proven equivalent to Logos's. This is simple, but
+  the checker traverses terms as trees, which is slow on large shared terms.
+- **Static:** telos checks a cheap side condition. A theorem proves once that
+  the condition implies that Logos's checker would accept the step. Arithmetic
+  normalization works this way.
+- **Semantic:** telos checks a side condition. A theorem proves once that the
+  condition implies equivalence in Logos's semantics, with no CPC proof
+  involved. Substitution and Boolean propagation work this way.
 
-- with the SAT solver (`Telos/Solver/Prop/SatProof.lean`, `SatProof.Cert.check_sound`),
-  the clauses the solver used, each with its justification:
-  - a clause of the CNF of an input formula, or a definition of a connective's
-    literal (Tseitin);
-  - a theory conflict, certified by an equality proof (`EqProof.check_sound`,
-    `Telos/Solver/Theory/Uf/EqProof.lean`) whose theory steps are CPC rules run through
-    Logos's checker;
-  - an arithmetic conflict, certified by a Farkas combination
-    (`Telos/Solver/Theory/Arith/Linear/LinCert.lean`);
-  - a theory lemma, with a proof by CPC rules that it is valid (the datatypes,
-    sets, strings, quantifiers and nonlinear arithmetic lemmas,
-    `Telos/Solver/Theory/Arith/Nl/LemmaProof.lean`). A lemma whose proof telos lacks (some of the
-    strings lemmas, so far) is left out of the certificate, so a refutation
-    that needs it is `unknown`, never an unchecked `unsat`.
+The ways of combining steps, such as congruence, transitivity and rules with
+premises, are also proven once. So the rewriting and preprocessing strategies
+are not trusted. A bug in them can make telos miss a rewrite. It cannot make
+telos produce a term that is not equivalent.
 
-  The clauses the solver learned, and finally the empty clause, are rechecked
-  by reverse unit propagation. Every check is recomputed from the clauses, not
-  taken from the solver;
-- for a conjunction of literals without the SAT solver, the equality engine's
-  explanation of the conflict, recomputed by a proved explanation
-  (`EE.explainLitV_sound`, `Telos/Solver/Theory/Uf/Explain.lean`), or an equality proof.
+**Printed proofs.** With `--proof`, telos prints a CPC proof that Ethos or
+Logos can check independently of telos. Ethos does not rely on Lean. The theorems do not depend on
+these proofs. telos computes its result the same way whether or not a proof is
+requested, and this is proven (`simplify_output`, `postAssertsFull_output`).
 
-**`sat`.** telos builds a model from the equality engine and the theories'
-values (`Telos/Solver/Theory/Model.lean`), and evaluates the input assertions in it.
-The model builder is not trusted; the evaluator is proved to compute Logos's
-evaluation, in a well-formed Logos model built from the model
-(`Solver.satisfies_sound`). So a `sat` holds whatever the solver did.
+## What the theorems rely on
 
-**In practice**, a bug in the search, the theory solvers, the model builder or
-the certificate builders cannot make telos answer wrongly. It can make telos
-answer `unknown`, which it then explains: a certificate that did not check is
-reported as such (`cert-unsat/…`, `cert-sat/…`), not hidden.
+- **Logos's specification** at the commit pinned in `lakefile.toml`: its terms,
+  their translation to SMT terms, the SMT type checker and the model semantics.
+  Logos's checker and rules are not in this list, since Logos proves them
+  sound.
+- **telos's specification:** the translation of telos's terms and types to
+  Logos terms (`Telos/Core/Node/ToEo.lean`), which must match how cvc5 prints
+  each term in CPC, and the two definitions above, `Node.Equiv` and
+  `Script.satisfiability`.
+- **Lean:** the kernel and its three standard axioms, `propext`,
+  `Classical.choice` and `Quot.sound`. The proofs use no `sorry`, no declared
+  axiom and no `native_decide`, and `verification/TelosProofs/Axioms.lean`
+  fails the build otherwise. Running telos also relies on Lean's compiler and
+  runtime.
 
-## The rewriter and the preprocessor
-
-```lean
-theorem Telos.rewrite_correct (t : Node) (h : t.WellTyped) : t.Equiv (rewrite t)
-theorem Telos.preprocess_correct (as : List Node) (h : (Preprocess.inputNode as).WellTyped)
-    (opts : Preprocess.PPOptions := {}) :
-    (Preprocess.inputNode as).Equiv (Preprocess.preprocessCert as opts).1
-```
-
-`t.Equiv s` (`verification/TelosProofs/Core/Spec.lean`) says that the CPC
-formula `(= t s)` is well typed and valid: `t` and `s` have the same type and
-the same value in every well-formed model, which is what a CPC proof of
-`(= t s)` establishes. `preprocessCert as` is the conjunction of the
-preprocessed assertions, as a certified rewrite of `inputNode as`.
-
-## How steps are justified
-
-**CPC is the vocabulary.** The rules of CPC (RARE rewrites, theory rewrites,
-preprocessing rules such as `skolem_intro` or `arith_reduction`) are what each
-step is justified by, and Logos proves each of them sound.
-
-**Proof checking is the baseline, not the only method.** The simplest way to
-justify a step is to build its CPC proof and run Logos's checker on it; one
-theorem about checked steps then covers every rewrite and every pass. telos
-does this where it is cheap: a rewrite rule applied to one term. But checking
-re-does, in Logos's tree-recursive programs, work telos has already done, and
-on large or highly shared terms it is far too slow. So the rewriter and the
-preprocessor use faster methods where it matters, each with a Lean proof, done
-once, that it establishes what a checked proof would:
-
-- *static* steps (`Telos/Core/Step/Static.lean`): a cheap side condition, with a
-  theorem that the checker would accept the step (arithmetic normalization);
-- *semantic* steps (`Telos/Core/Step/Semantic.lean`): a side condition decided on
-  telos's own terms, with a theorem that it implies equivalence (reorganizing
-  the pipeline's conjunction, substitution, Boolean propagation).
-
-Terms are shared as DAGs: nodes carry their hash, compare in constant time when
-they are the same in memory, and the fast methods never traverse shared terms
-as trees.
-
-**Printed proofs are for external auditing.** The CPC proofs telos prints
-(`--proof`, checked by Ethos) let anyone audit a result without trusting telos
-or Lean; the theorems do not rely on them. A result is computed the same way
-whether or not a proof is asked for (proven: `simplify_output`,
-`postAssertsFull_output`), and the proof is built afterwards from its
-certificate. Steps justified by a Lean theorem are turned into CPC proofs from
-the data their side conditions checked (`Telos/Preprocess/ProofExt.lean`), and
-large proofs are printed with shared terms defined once
-(`Telos/Core/Proof/Shared.lean`).
-
-## What the theorems rest on
-
-- **The specification** ([`TRUSTED.md`](../TRUSTED.md)): Logos's semantics of
-  CPC (its terms, the SMT translation, the type checker and the model
-  semantics, at the pinned commit), telos's translation of its nodes to Logos
-  terms (`Telos/Core/Node/ToEo.lean`), and the definitions of `Node.Equiv` and
-  `Script.satisfiability`. A mistake there makes the theorems true of the wrong
-  thing, so they are reviewed as specifications.
-- **Axioms**: Lean's `propext`, `Classical.choice` and `Quot.sound` only. No
-  `sorry`, no declared axiom, and no `native_decide` (Logos's proofs do not use
-  it); `#assert_axioms` fails the build otherwise
-  (`verification/TelosProofs/Axioms.lean`).
-- **Lean**: the kernel; the compiler and the runtime too, for running telos.
+[`TRUSTED.md`](../TRUSTED.md) lists the files and what to check when reviewing
+them.
 
 ## What they do not cover
 
-- **Parsing and printing.** The theorems are about the parsed script. Logos's
-  SMT-LIB parser and telos's front end are not verified, nor is the printing of
-  the answer; a parsing bug could make telos solve a different problem than the
-  one written.
-- **Completeness.** Nothing says telos answers `sat` or `unsat`; `unknown` is
-  always allowed.
-- **Agreement with cvc5.** That telos makes cvc5's inferences, in cvc5's order,
-  is tested by differential fuzzing on cvc5's traces, not proved.
-- **Printed proofs.** The CPC proofs telos prints (`--proof`) are for external
-  auditing, by Ethos or Logos; the theorems do not rely on them.
+- **Reading and printing.** The theorems apply to the script as telos read it.
+  telos's SMT-LIB reader (`Telos/Frontend/`) is not verified, though
+  `telos-reader-check` tests it against Logos's parser. A bug in the reader
+  could make telos solve a different problem from the one written. Printing
+  the answer is not verified either.
+- **Completeness.** telos may answer `unknown`.
+- **Agreement with cvc5.** Differential fuzzing on cvc5's traces tests whether
+  telos makes cvc5's inferences in cvc5's order. This is not proved.
+- **Printed proofs.** These exist for external auditing, and the theorems do
+  not rely on them.
+
+## Checking the proofs
+
+The proofs are a separate Lake project in this directory. It builds on Mathlib
+and on Logos's proofs, and both publish prebuilt binaries:
+
+```sh
+lake -d verification exe cache get      # Mathlib (once)
+scripts/fetch-logos-build.sh            # Logos's proofs (2 GB, once per Logos pin)
+lake -d verification build TelosFull    # the theorems, and the audit of their axioms
+```
+
+Logos's CI publishes the build of its proofs for each commit on its main
+branch, and the script downloads the one for the pinned commit. Lean does not
+recheck the proofs of imported modules, so this trusts the Logos CI run that
+built them. To remove this trust, skip the script. Lake then builds Logos's
+proofs locally, which takes hours.
+
+telos's proofs use a few of Logos's theorems: the checker's soundness
+(`proven_from_empty_valid`), congruence, and facts about evaluation. They are
+restated in one place, the class `LogosFacts`
+(`verification/TelosProofs/Core/LogosFacts.lean`), and `TelosFull` proves
+each one from the Logos theorem it restates.
