@@ -17,12 +17,13 @@ are evaluated by running the checker (`byEvaluate`).
 The operators: `not` of a Boolean; `=` of two constants of the same kind
 (Booleans, integers, rationals, bit-vectors or strings); `>=`, `>`, `<` and `<=` of two
 integers or two rationals; negation, casts, integrality and absolute value;
-total integer division and modulus;
+integer subtraction, total division and modulus, and modulus with a nonzero divisor;
 `=>` of Booleans; `+` of integers or of rationals; `str.++`,
 `str.len`, `str.to_code`, `str.substr`, `str.replace`, `str.indexof` and
 `str.contains` of strings (and integers), and conversions between integers
 and bit-vectors. Bit-vector operations include concatenation, extraction,
-complement, negation, unsigned comparison and Boolean selection.
+complement, negation, unsigned comparison and Boolean selection. Bit-vector
+width uses the operand's type even when the operand is symbolic.
 -/
 
 namespace Telos.EvalConst
@@ -87,6 +88,9 @@ def valueOf : Kind → List Node → Option Node
   | .NEG, [.const (.rational q)] => some (.const (.rational (-q)))
   | .INTS_DIVISION_TOTAL, [.const (.integer a), .const (.integer b)] => some (.const (.integer (a / b)))
   | .INTS_MODULUS_TOTAL, [.const (.integer a), .const (.integer b)] => some (.const (.integer (a % b)))
+  | .INTS_MODULUS, [.const (.integer a), .const (.integer b)] =>
+    if b = 0 then none else some (.const (.integer (a % b)))
+  | .SUB, [.const (.integer a), .const (.integer b)] => some (.const (.integer (a - b)))
   | .ABS, [.const (.integer i)] => some (.const (.integer (if i < 0 then -i else i)))
   | .ABS, [.const (.rational q)] => some (.const (.rational (if q < 0 then -q else q)))
   | .STRING_LENGTH, [.const (.string s)] => some (.const (.integer s.length))
@@ -112,6 +116,10 @@ def valueOf : Kind → List Node → Option Node
     | some is => some (.const (.integer is.sum))
     | none => (rats cs).map fun qs => .const (.rational qs.sum)
   | .STRING_CONCAT, cs@(_ :: _ :: _) => (strs cs).map fun ss => .const (.string ss.flatten)
+  | .BITVECTOR_SIZE, [x] =>
+    match x.smtTypeF with
+    | .BitVec w => some (.const (.integer w))
+    | _ => none
   | .BITVECTOR_CONCAT, cs@(x :: _ :: _) =>
     match x.smtTypeF with
     | .BitVec _ => (concatBits cs).map fun (w, v) => .const (.bitVector w v)

@@ -8,17 +8,7 @@ namespace Telos.BvConvertProof
 
 open Eo Smtm SmtEval Node Template ArithRedProof
 
-theorem bitwidth [LogosFacts] {b : Node} {w : Nat} (hb : b.smtType = .BitVec w) :
-    __bv_bitwidth (__eo_typeof b.toEo) = .Numeral (w : Int) := by
-  have hbT : termTy b.toEo = .BitVec w := hb
-  let width : Term := .Apply (.UOp .BitVec) (.Numeral (w : Int))
-  have hwidth : __eo_to_smt_type width = .BitVec w := by
-    simp [width, __eo_to_smt_type, native_zleq, SmtEval.native_zleq, native_ite, native_int_to_nat]
-  have hEoTy : __eo_typeof b.toEo = width :=
-    LogosFacts.eo_typeof_of_smt _ _ (by rw [← termTy, hbT]; simp)
-      (by rw [hwidth]; simp [__smtx_type_wf, __smtx_type_wf_component, __smtx_type_wf_rec,
-        SmtEval.native_and]) (by rw [hwidth]; exact hbT)
-  rw [hEoTy]; rfl
+export EvalConstProof (bitwidth)
 
 theorem powTwo {w : Int} (h0 : 0 ≤ w) (hw : w < 4294967296) :
     __eo_pow (.Numeral 2) (.Numeral w) = .Numeral ((2 : Int) ^ w.toNat) := by

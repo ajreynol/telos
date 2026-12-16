@@ -286,10 +286,12 @@ partial def evalStatic (t : Node) : Option (Rw t) :=
     | .app (.kind _) cs | .app (.indexed .INT_TO_BITVECTOR _) cs
     | .app (.indexed .BITVECTOR_EXTRACT _) cs => some cs
     | _ => none
-  let r ← (List.range cs.size).foldlM (init := Rw.id t) fun r i =>
-    r.next? fun m => match m.getChildren[i]? with
-      | some c => if c.isConst then some (Rw.id m) else Rw.congrArg m i evalStatic
-      | none => none
+  -- The width depends only on the stored type. Its operand may be symbolic.
+  let r ← if t.getKind == .BITVECTOR_SIZE then some (Rw.id t) else
+    (List.range cs.size).foldlM (init := Rw.id t) fun r i =>
+      r.next? fun m => match m.getChildren[i]? with
+        | some c => if c.isConst then some (Rw.id m) else Rw.congrArg m i evalStatic
+        | none => none
   let v ← EvalConst.value r.1
   if h : Profile.time "static: side conditions" (fun _ => "evaluate")
       (fun _ => decide (EvalConst.Ok r.1 v)) = true then
@@ -568,21 +570,6 @@ def cmds (r : RuleSpec) (m : PMatch) : Option (CCmdList × Node.TermTyCache) := 
   let ruleStep := CCmd.step r.rule (toArgList args) indices
   return ((steps ++ [ruleStep]).foldr .cons .nil, c)
 
-/-- The step under the assignment `σ` by a template rule (`TRule`), taken
-statically (`StaticProc.template`), without running Logos's checker: for rules
-without premises. -/
-def staticStep (r : RuleSpec) (n : Node) (σ : Subst) : Option (Rw n) := do
-  if !r.premises.isEmpty then none
-  let tr ← TRule.ofRule r.rule
-  let args ← r.args.mapM fun i => match (σ[i]? : Option (Option Binding)) with
-    | some (some (Binding.node c)) => some c
-    | _ => none
-  if r.lhs.hasBvLit then
-    let lhs ← tr.lhs args
-    let rw ← toSymbolic n lhs
-    rw.next? (byTemplate tr args)
-  else byTemplate tr args n
-
 /-- `t` evaluates to `v`: statically (`evalStatic`), else by an `evaluate` step
 run by Logos's checker. -/
 def evalTo (t v : Node) : Option (Certified t v) :=
@@ -623,13 +610,9 @@ def premCert (σ : Subst) (p : Premise) (pf : Option PremProof) (a b : Node) : O
 
 /-- The step under the assignment `σ` by a rule with premises, from their
 certificates (`Certified.prem`): the rule's step is not run. -/
-def premStep (r : RuleSpec) (n : Node) (mt : PMatch) : Option (Rw n) := do
+private def premStep (r : RuleSpec) (mt : PMatch) (tr : TRule) (args : List Node) (n : Node) :
+    Option (Rw n) := do
   let σ := mt.1
-  if r.premises.isEmpty || r.lhs.hasBvLit then none
-  let tr ← TRule.ofRule r.rule
-  let args ← r.args.mapM fun i => match (σ[i]? : Option (Option Binding)) with
-    | some (some (Binding.node c)) => some c
-    | _ => none
   let m ← tr.rhs args
   let sides ← tr.prems args
   if r.premises.length != sides.length then none
@@ -645,6 +628,19 @@ def premStep (r : RuleSpec) (n : Node) (mt : PMatch) : Option (Rw n) := do
       (fun i hi => have hi' : i < certs.length := hlen ▸ hi
         cast (by simp [ps]) (certs[i]'hi').cb) (.refl m)⟩
   else none
+
+/-- Instantiate a template, expanding literal arguments to `int_to_bv` on the
+left before applying either a premise-free or a conditional rule. -/
+def staticStep (r : RuleSpec) (n : Node) (mt : PMatch) : Option (Rw n) := do
+  let tr ← TRule.ofRule r.rule
+  let args ← r.args.mapM fun i => match (mt.1[i]? : Option (Option Binding)) with
+    | some (some (Binding.node c)) => some c
+    | _ => none
+  let step := if r.premises.isEmpty then byTemplate tr args else r.premStep mt tr args
+  if r.lhs.hasBvLit then
+    let rw ← toSymbolic n (← tr.lhs args)
+    rw.next? step
+  else step n
 
 private def matchedPremise (a b : Node) (mt : PMatch) : Option (Certified a b) :=
   match mt.2.lookup 0 with
@@ -712,7 +708,7 @@ def applyRaw (r : RuleSpec) (n : Node) (prove : Option PremiseProver := none) : 
       | .str_contains_concat_find_contra => containsConcatStep true n mt
       | .str_contains_split_char => containsSplitCharStep n mt
       | .str_substr_concat2 => substrConcatTailStep n mt
-      | _ => (r.staticStep n σ).orElse fun _ => r.premStep n mt
+      | _ => r.staticStep n mt
     checked.orElse fun _ => r.cmds mt >>= fun (cs, types) =>
       if r.lhs.hasBvLit then
         -- The rule's left-hand side has `(@bv v w)`, which is `((_ int_to_bv w) v)`:

@@ -1,5 +1,5 @@
 import Cpc.Logos
-import Telos.Core.Node.SmtTypeFast
+import Telos.Core.Native.EvalConst
 
 /-!
 # Patterns of template rules
@@ -20,8 +20,10 @@ inductive TPat where
   /-- Argument `i`. -/
   | var (i : Nat)
   | const (c : Const)
-  /-- CPC writes a fixed bit-vector literal as `((_ int_to_bv w) v)`. -/
-  | bvConst (w v : Int)
+  /-- The indices are integer literals or arguments bound to integer literals. -/
+  | indexed (k : Kind) (indices args : List TPat)
+  /-- CPC uses a zero-width terminator for concatenation. -/
+  | bvConcat (args : List TPat)
   /-- An application of the operator kind `k`. -/
   | app (k : Kind) (args : List TPat)
   deriving Repr, Inhabited
@@ -34,7 +36,14 @@ mutual
 def inst (xs : List Node) : TPat → Option Node
   | .var i => xs[i]?
   | .const c => some (.const c)
-  | .bvConst w v => some (.app (.indexed .INT_TO_BITVECTOR #[w]) #[.const (.integer v)])
+  | .indexed k is ps => do
+    let indices ← EvalConst.ints (← instList xs is)
+    return .app (.indexed k indices.toArray) (← instList xs ps).toArray
+  | .bvConcat ps => do
+    let cs ← instList xs ps
+    let some c := cs.head? | none
+    let .BitVec _ := c.smtTypeF | none
+    return .app (.kind .BITVECTOR_CONCAT) cs.toArray
   | .app k ps => (instList xs ps).map fun cs => .app (.kind k) cs.toArray
 
 def instList (xs : List Node) : List TPat → Option (List Node)
@@ -46,13 +55,29 @@ def instList (xs : List Node) : List TPat → Option (List Node)
 
 end
 
+/-- `indexedEoShape` with symbolic indices, for the generated rule proofs. -/
+def indexedShape : Kind → List Term → AppShape
+  | .BITVECTOR_EXTRACT, [i, j] => .spine (.UOp2 .extract i j) (.exactly 1)
+  | .REGEXP_REPEAT, [i] => .spine (.UOp1 .re_exp i) (.exactly 1)
+  | .REGEXP_LOOP, [i, j] => .spine (.UOp2 .re_loop i j) (.exactly 1)
+  | .INT_TO_BITVECTOR, [i] => .spine (.UOp1 .int_to_bv i) (.exactly 1)
+  | .TUPLE_SELECT, [i] => .spine (.UOp1 .tuple_select i) (.exactly 1)
+  | .TUPLE_UPDATE, [i] => .spine (.UOp1 .tuple_update i) (.exactly 2)
+  | .BITVECTOR_REPEAT, [i] => .spine (.UOp1 .repeat i) (.exactly 1)
+  | .BITVECTOR_ZERO_EXTEND, [i] => .spine (.UOp1 .zero_extend i) (.exactly 1)
+  | .BITVECTOR_SIGN_EXTEND, [i] => .spine (.UOp1 .sign_extend i) (.exactly 1)
+  | .BITVECTOR_ROTATE_LEFT, [i] => .spine (.UOp1 .rotate_left i) (.exactly 1)
+  | .BITVECTOR_ROTATE_RIGHT, [i] => .spine (.UOp1 .rotate_right i) (.exactly 1)
+  | _, _ => .none
+
 mutual
 
 /-- The CPC term of `p` for the argument terms `xs`, as `Node.toEo` writes it. -/
 def term (xs : List Term) : TPat → Term
   | .var i => xs.getD i Term.Stuck
   | .const c => c.toEo
-  | .bvConst w v => .Apply (.UOp1 .int_to_bv (.Numeral w)) (.Numeral v)
+  | .indexed k is ps => (indexedShape k (termList xs is)).toEo (termList xs ps)
+  | .bvConcat ps => (AppShape.rightAssocNil .concat (.const (.Binary 0 0))).toEo (termList xs ps)
   | .app k ps => k.eoShape.toEo (termList xs ps)
 
 def termList (xs : List Term) : List TPat → List Term

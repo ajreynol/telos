@@ -37,6 +37,8 @@ EXCLUDE: set[str] = {
     "bv-commutative-xor", "bv-commutative-add", "bv-sub-eliminate", "bv-eq-xor-solve",
     "bv-nand-eliminate", "bv-nor-eliminate", "bv-xnor-eliminate", "bv-ite-merge-then-if",
     "bv-ite-merge-else-if", "bv-ite-merge-then-else", "bv-ite-merge-else-else", "bv-xor-not",
+    "bv-mult-slt-mult-1", "bv-mult-slt-mult-2", "bv-uaddo-eliminate", "bv-saddo-eliminate",
+    "bv-smod-eliminate", "bv-xor-duplicate", "bv-mult-pow2-2b", "bv-extract-mult-leading-bit",
     # A regular expression constant the program writes otherwise.
     "re-all-elim", "re-star-none", "re-star-emp",
     # String literals the program writes by `native_string_lit`.
@@ -128,10 +130,11 @@ def premise_sides(item: str) -> tuple[str, str]:
 
 
 def candidate(name: str, b: str):
-    # Only fixed literals have a template. Keep expressions with a varying
-    # value or width as .bvLit so the filter below still excludes them.
-    literal = r"\(\.const \(\.integer \((-?\d+)\)\)\)"
-    b = re.sub(r"\.bvLit " + literal + " " + literal, r".bvConst (\2) (\1)", b)
+    # CPC represents (@bv v w) as ((_ int_to_bv w) v). Only take literals
+    # whose value and width are constants or individual rule arguments.
+    atom = r"\((\.const \(\.integer \(-?\d+\)\)|\.var \d+)\)"
+    b = re.sub(r"\.bvLit " + atom + " " + atom, r".indexed .INT_TO_BITVECTOR [\2] [\1]", b)
+    b = b.replace(".app .BITVECTOR_CONCAT ", ".bvConcat ")
     type_args = field(b, "typeArgs")
     type_args = [tuple(map(int, re.findall(r"\d+", t))) for t in split_top(type_args[1:-1])] if type_args else []
     prems = [premise_sides(i) for i in split_top(field(b, "premises")[1:-1])]
@@ -142,7 +145,7 @@ def candidate(name: str, b: str):
         return None
     lhs = field(b, "lhs")
     allp = lhs + rhs + "".join(a + b for a, b in prems)
-    if re.search(r"listVar|\.elim|\.indexed|bvLit", allp):
+    if re.search(r"listVar|\.elim|bvLit", allp):
         return None
     rhs = rhs[len("some "):]
     if rhs.startswith("(") and rhs.endswith(")"):
@@ -167,6 +170,7 @@ def candidate(name: str, b: str):
     rule = field(b, "rule")[1:]
     return dict(name=name, ctor=camel(name), rule=rule, arity=len(args),
                 lhs=remap(lhs), rhs=remap(rhs), tys=arg_tys,
+                indexed=".indexed " in allp, add_one=".app .ADD [.const (.integer (1))," in allp,
                 prems=[(remap(a), remap(b)) for a, b in prems], ty_args=[p for p, _ in type_args])
 
 
@@ -273,18 +277,24 @@ def main():
             call.insert(p, "strTy")
         pf.append(f"    show __eo_prog_{r['rule']} {' '.join(call + ['(Proof.pf _)'] * len(r['prems']))} = _\n")
         ty = ", eq_comm (a := Term.UOp UserOp.Char), __eo_mk_apply" if r["ty_args"] else ""
+        if r["indexed"]:
+            ty += ", TPat.indexedShape"
+        if r["add_one"]:
+            # The integer nil in (+ 1 e) is determined by the first summand.
+            pf.append("    have hOne : __smtx_typeof (__eo_to_smt (.Numeral 1)) = .Int := by rfl\n")
         if r["name"] == "arith-int-geq-tighten":
             # The nil of (+ (to_int c) 1) depends on the type of (to_int c).
             pf.append("""    have hi : __smtx_typeof (__eo_to_smt (.Apply (.UOp .to_int) x1)) = .Int := by
       have hc : __smtx_typeof (__eo_to_smt x1) = .Real := ht.2.1
       simp [__eo_to_smt, __smtx_typeof, hc, SmtEval.native_ite, native_Teq]
 """)
-        if r["name"].startswith("str-substr-combine") or r["name"] in {
+        if (r["indexed"] and r["prems"]) or r["name"].startswith("str-substr-combine") or r["name"] in {
             "arith-int-eq-conflict", "arith-int-geq-tighten"
         }:
             # Put the nested premise terms in constructor form before the
             # program matches them.
-            pf.append(f"    simp_all [{simps}, __eo_prog_{r['rule']}]\n\n")
+            extra = ", TPat.indexedShape" if r["indexed"] else ""
+            pf.append(f"    simp_all [{simps}{extra}, __eo_prog_{r['rule']}]\n\n")
         else:
             pf.append(f"    unfold __eo_prog_{r['rule']}\n")
             pf.append(f"    split <;> simp_all [{simps}{ty}]\n\n")

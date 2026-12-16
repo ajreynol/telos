@@ -615,16 +615,23 @@ example) is exponential; and run-time checking is a constant cost on every step.
    Callers of the node checks for `aci_norm`, `absorb`, quantifiers and
    datatypes can use those checks directly without passing a CPC rule
    identifier.
-6. **Templates support fixed bit-vector literals.** Seven rules for
-   `bvcomp`, `bvite` and one-bit conditional expressions now use
-   `TPat.bvConst`. The matcher expands literals on the left by reversing
-   constant evaluation and folds them on the right. This brings the total
-   to 242 generated templates. Skipping ineffective evaluations of `bvite`
-   and `bvcomp` and using the new templates reduced the same sample from
-   59,605 to 49,238 checker runs.
-7. **Next, convert the remaining rewrite steps and side conditions.** The
-   bit-vector sample still spends time on conditional expressions, rotations
-   and polynomial normalization. Set and string rules also use replay.
+6. **Templates support fixed bit-vector literals.** The matcher expands
+   literals on the left by reversing constant evaluation and folds them on
+   the right. Using templates for seven rules involving `bvcomp`, `bvite`
+   and one-bit conditionals, and skipping ineffective evaluations of
+   `bvite` and `bvcomp`, reduced the sample from 59,605 to 49,238 checker runs.
+7. **Templates support indexed operators and variable widths.** The matcher
+   binds indices to integers, including the width and value in a literal
+   written as `((_ int_to_bv w) v)`. It can prove the premises of rotations
+   on nodes by reading the operand's width from its type, taking the rotation
+   amount modulo that width and computing the slice bounds. The same
+   machinery handles shifts, extractions, extensions and other rules.
+   There are now 306 generated templates, up from 242. The sample fell from
+   49,238 to 29,989 checker runs, including a drop from 6,834 to zero for
+   the four rotation rules.
+8. **Next, convert the remaining rewrite steps and side conditions.** The
+   bit-vector sample still spends time on conditional expressions, polynomial
+   normalization and signed modulus. Set and string rules also use replay.
    Track uses of `Node.ofEo`, typing fallbacks and the nil terminators that
    `Node.toEo` types (`typedNil`).
 

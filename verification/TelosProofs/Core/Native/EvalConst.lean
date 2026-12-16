@@ -32,6 +32,19 @@ theorem run_string (s : List Nat) : __run_evaluate (Term.String s) = Term.String
 theorem run_boolean (b : Bool) : __run_evaluate (Term.Boolean b) = Term.Boolean b := by
   simp [__run_evaluate]
 
+open Node in
+theorem bitwidth [LogosFacts] {b : Node} {w : Nat} (hb : b.smtType = .BitVec w) :
+    __bv_bitwidth (__eo_typeof b.toEo) = .Numeral (w : Int) := by
+  have hbT : termTy b.toEo = .BitVec w := hb
+  let width : Term := .Apply (.UOp .BitVec) (.Numeral (w : Int))
+  have hwidth : __eo_to_smt_type width = .BitVec w := by
+    simp [width, __eo_to_smt_type, native_zleq, SmtEval.native_zleq, native_ite, native_int_to_nat]
+  have hEoTy : __eo_typeof b.toEo = width :=
+    LogosFacts.eo_typeof_of_smt _ _ (by rw [← termTy, hbT]; simp)
+      (by rw [hwidth]; simp [__smtx_type_wf, __smtx_type_wf_component, __smtx_type_wf_rec,
+        SmtEval.native_and]) (by rw [hwidth]; exact hbT)
+  rw [hEoTy]; rfl
+
 private theorem run_binary (w v : Int) : __run_evaluate (.Binary w v) = .Binary w v := by
   simp [__run_evaluate]
 
@@ -119,20 +132,6 @@ private theorem run_concatBits {cs : List Node} {w v : Int} (h : concatBits cs =
     · cases h
 
 /-! ## The constants of a list -/
-
-theorem ints_eq : ∀ {cs : List Node} {is : List Int}, ints cs = some is →
-    cs = is.map fun i => Node.const (.integer i)
-  | [], is, h => by simp [ints] at h; subst h; rfl
-  | c :: cs, is, h => by
-    unfold ints at h
-    split at h
-    next heq => simp at heq
-    next heq =>
-      obtain ⟨rfl, rfl⟩ := List.cons.inj heq
-      simp only [Option.map_eq_some_iff] at h
-      obtain ⟨is', h', rfl⟩ := h
-      rw [ints_eq h']; rfl
-    next => simp at h
 
 theorem rats_eq : ∀ {cs : List Node} {qs : List Rat}, rats cs = some qs →
     cs = qs.map fun q => Node.const (.rational q)
@@ -256,7 +255,7 @@ theorem toEo_spine3 {k : Kind} {op : UserOp} (hk : k.eoShape = .spine (Term.UOp 
 
 -- (the comparisons share one simp set, whose lemmas each case uses some of)
 set_option linter.unusedSimpArgs false in
-theorem value_eval {n m : Node} (hv : value n = some m) (hn : n.smtTypeF ≠ SmtType.None) :
+theorem value_eval [LogosFacts] {n m : Node} (hv : value n = some m) (hn : n.smtTypeF ≠ SmtType.None) :
     __run_evaluate n.toEo = m.toEo := by
   match n, hv with
   | .app (.kind k) ⟨cs⟩, hv =>
@@ -365,6 +364,20 @@ theorem value_eval {n m : Node} (hv : value n = some m) (hn : n.smtTypeF ≠ Smt
       by_cases h : b = 0 <;>
         simp [h, __run_evaluate, __eo_ite, __eo_eq, __eo_zmod, native_ite, native_teq,
           native_zeq, native_mod_total, Node.toEo, Const.toEo, eq_comm]
+    · -- mod with a nonzero divisor
+      rename_i a b
+      split at hv
+      · cases hv
+      · rename_i h
+        obtain rfl := Option.some.inj hv
+        rw [toEo_spine2 rfl]
+        simp [__run_evaluate, __eo_zmod, native_ite, native_zeq, native_mod_total,
+          Node.toEo, Const.toEo, Ne.symm h]
+    · -- integer subtraction
+      subst hv
+      rw [toEo_spine2 rfl]
+      simp [__run_evaluate, __eo_add, __eo_neg, native_zplus, native_zneg, sub_eq_add_neg,
+        Node.toEo, Const.toEo]
     · -- abs of an integer
       rename_i i
       subst hv
@@ -462,6 +475,14 @@ theorem value_eval {n m : Node} (hv : value n = some m) (hn : n.smtTypeF ≠ Smt
           funext s; simp [Node.toEo, Const.toEo]
         rw [this]
         exact (run_cat _).trans (by simp [Node.toEo, Const.toEo])
+    · -- @bvsize also works for symbolic operands
+      split at hv
+      · rename_i w hw
+        obtain rfl := Option.some.inj hv
+        rw [Node.smtTypeF_eq] at hw
+        rw [toEo_spine1 (op := ._at_bvsize) rfl, __run_evaluate]
+        simpa only [Node.toEo, Const.toEo] using bitwidth hw
+      · cases hv
     · -- bit-vector concat
       rename_i x y rest
       split at hv

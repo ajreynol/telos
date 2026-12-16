@@ -114,6 +114,29 @@ end Template
 
 open Template
 
+namespace EvalConst
+
+theorem ints_eq : ∀ {cs : List Node} {is : List Int}, ints cs = some is →
+    cs = is.map fun i => Node.const (.integer i)
+  | [], is, h => by simp [ints] at h; subst h; rfl
+  | c :: cs, is, h => by
+    unfold ints at h
+    split at h
+    next heq => simp at heq
+    next heq =>
+      obtain ⟨rfl, rfl⟩ := List.cons.inj heq
+      simp only [Option.map_eq_some_iff] at h
+      obtain ⟨is', h', rfl⟩ := h
+      rw [ints_eq h']; rfl
+    next => simp at h
+
+end EvalConst
+
+private theorem TPat.indexedShape_eq (k : Kind) (is : List Int) :
+    indexedShape k (is.map Term.Numeral) = indexedEoShape k is := by
+  match is with
+  | [] | [_] | [_, _] | _ :: _ :: _ :: _ => cases k <;> rfl
+
 mutual
 
 /-- The translation of a pattern's node is the pattern's term for the
@@ -126,11 +149,27 @@ theorem TPat.toEo_inst {xs : List Node} : ∀ {p : TPat} {n : Node},
   | .const c, n, h => by
     simp only [TPat.inst, Option.some.injEq] at h
     subst h; simp [TPat.term, Node.toEo]
-  | .bvConst w v, n, h => by
-    simp only [TPat.inst, Option.some.injEq] at h
-    subst n
-    rw [Node.toEo_app]
-    simp [Op.eoShape, indexedEoShape, AppShape.toEo, Arity.accepts, Node.toEo, Const.toEo, TPat.term]
+  | .indexed k is ps, n, h => by
+    simp only [TPat.inst, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at h
+    obtain ⟨ns, hn, js, hj, cs, hc, rfl⟩ := h
+    rw [Node.toEo_app, TPat.term, ← TPat.toEo_instList hn, ← TPat.toEo_instList hc, EvalConst.ints_eq hj]
+    simp [Op.eoShape, Node.toEo, Const.toEo, Function.comp_def, TPat.indexedShape_eq]
+  | .bvConcat ps, n, h => by
+    simp only [TPat.inst, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
+    obtain ⟨cs, hc, h⟩ := h
+    cases cs with
+    | nil => cases h
+    | cons c cs =>
+      simp only [List.head?_cons] at h
+      split at h
+      · rename_i w hw
+        obtain rfl := Option.some.inj h
+        rw [Node.smtTypeF_eq] at hw
+        change __smtx_typeof (__eo_to_smt c.toEo) = .BitVec w at hw
+        rw [Node.toEo_app, TPat.term, ← TPat.toEo_instList hc]
+        simp [Op.eoShape, Kind.eoShape, AppShape.toEo, Nil.eval, typedNil, hw, typedNilOfType]
+      · cases h
   | .app k ps, n, h => by
     simp only [TPat.inst, Option.map_eq_some_iff] at h
     obtain ⟨cs, hcs, rfl⟩ := h

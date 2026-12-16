@@ -138,15 +138,18 @@ private def word : Node := .var "word" (.bitVector 8)
   let some r := RuleSpec.evalStatic n | return false
   return replay r mkTrue
 
--- A template with fixed literals may expand literals, apply the template
--- and fold the result again. No part should require a dynamic CPC step.
+-- Check every step, including both sides of each premise. Even when a
+-- template expands literals and folds them again, no CPC replay is needed.
 private def staticSteps {n m : Node} : Certified n m → Bool
   | .refl _ => true
   | .static _ _ rest => staticSteps rest
   | .congrArg _ _ _ _ _ child rest => staticSteps child && staticSteps rest
+  | .prem _ _ ps _ ca cb rest =>
+    (List.finRange ps.length).all (fun i => staticSteps (ca i i.isLt) && staticSteps (cb i i.isLt)) &&
+      staticSteps rest
   | _ => false
 
-private def fixedLiteral (name : String) (n expected : Node) : Bool := Id.run do
+private def staticRule (name : String) (n expected : Node) : Bool := Id.run do
   let some r := byRule name n | return false
   return staticSteps r.2 && replay r expected
 
@@ -155,14 +158,48 @@ private def zero := bv 1 0
 private def one := bv 1 1
 private def bvIte (c t e : Node) := mkNode .BITVECTOR_ITE #[c, t, e]
 
-#guard fixedLiteral "bv-ite-const-cond-1" (bvIte one word (bv 8 0)) word
-#guard fixedLiteral "bv-ite-const-cond-2" (bvIte zero word (bv 8 0)) (bv 8 0)
-#guard fixedLiteral "bv-ite-const-children-1" (bvIte bit zero one) (mkNode .BITVECTOR_NOT #[bit])
-#guard fixedLiteral "bv-ite-const-children-2" (bvIte bit one zero) bit
-#guard fixedLiteral "bv-ite-width-one" (iteNode (eqNode bit one) one zero) bit
-#guard fixedLiteral "bv-ite-width-one-not" (iteNode (eqNode bit zero) one zero) (mkNode .BITVECTOR_NOT #[bit])
-#guard fixedLiteral "bv-comp-eliminate" (mkNode .BITVECTOR_COMP #[word, bv 8 1])
+#guard staticRule "bv-ite-const-cond-1" (bvIte one word (bv 8 0)) word
+#guard staticRule "bv-ite-const-cond-2" (bvIte zero word (bv 8 0)) (bv 8 0)
+#guard staticRule "bv-ite-const-children-1" (bvIte bit zero one) (mkNode .BITVECTOR_NOT #[bit])
+#guard staticRule "bv-ite-const-children-2" (bvIte bit one zero) bit
+#guard staticRule "bv-ite-width-one" (iteNode (eqNode bit one) one zero) bit
+#guard staticRule "bv-ite-width-one-not" (iteNode (eqNode bit zero) one zero) (mkNode .BITVECTOR_NOT #[bit])
+#guard staticRule "bv-comp-eliminate" (mkNode .BITVECTOR_COMP #[word, bv 8 1])
   (iteNode (eqNode word (bv 8 1)) one zero)
 #guard (byRule "bv-ite-const-cond-1" (bvIte (bv 2 1) word word)).isNone
+
+-- Rotation amounts are reduced modulo the width of the symbolic operand.
+private def rot (k : Kind) (i : Int) (a : Node) := mkIndexedNode k #[i] #[a]
+
+#guard evals (mkNode .BITVECTOR_SIZE #[word]) (int 8)
+#guard evals (mkNode .INTS_MODULUS #[int (-3), int 8]) (int 5)
+#guard evals (mkNode .SUB #[int 1, int 3]) (int (-2))
+#guard (RuleSpec.evalStatic (mkNode .INTS_MODULUS #[int 3, int 0])).isNone
+#guard (RuleSpec.evalStatic (mkNode .BITVECTOR_SIZE #[x])).isNone
+#guard staticRule "bv-rotate-left-eliminate-1" (rot .BITVECTOR_ROTATE_LEFT 11 word)
+  (cat #[extract 4 0 word, extract 7 5 word])
+#guard staticRule "bv-rotate-right-eliminate-1" (rot .BITVECTOR_ROTATE_RIGHT 3 word)
+  (cat #[extract 2 0 word, extract 7 3 word])
+#guard staticRule "bv-rotate-left-eliminate-2" (rot .BITVECTOR_ROTATE_LEFT 0 word) word
+#guard staticRule "bv-rotate-right-eliminate-2" (rot .BITVECTOR_ROTATE_RIGHT 16 word) word
+#guard staticRule "bv-rotate-left-eliminate-2" (rot .BITVECTOR_ROTATE_LEFT 3 bit) bit
+#guard (byRule "bv-rotate-left-eliminate-1" (rot .BITVECTOR_ROTATE_LEFT 8 word)).isNone
+#guard (byRule "bv-rotate-right-eliminate-2" (rot .BITVECTOR_ROTATE_RIGHT 3 word)).isNone
+#guard (TRule.bvRotateLeftEliminate2.lhs [word, x]).isNone
+#guard (byRule "bv-rotate-right-eliminate-2" (rot .BITVECTOR_ROTATE_RIGHT 0 x)).isNone
+
+-- Literal widths and values may both be bound by the match.
+#guard staticRule "bv-shl-by-const-0" (mkNode .BITVECTOR_SHL #[word, bv 8 0]) word
+#guard staticRule "bv-shl-by-const-1" (mkNode .BITVECTOR_SHL #[word, bv 8 3])
+  (cat #[extract 4 0 word, bv 3 0])
+#guard staticRule "bv-shl-by-const-2" (mkNode .BITVECTOR_SHL #[word, bv 8 8]) (bv 8 0)
+#guard staticRule "bv-redor-eliminate" (mkNode .BITVECTOR_REDOR #[word])
+  (mkNode .BITVECTOR_NOT #[mkNode .BITVECTOR_COMP #[word, bv 8 0]])
+#guard staticRule "bv-redand-eliminate" (mkNode .BITVECTOR_REDAND #[word])
+  (mkNode .BITVECTOR_COMP #[word, bv 8 255])
+#guard staticRule "bv-extract-whole" (extract 7 0 word) word
+#guard staticRule "bv-extract-extract" (extract 3 1 (extract 6 2 word)) (extract 5 3 word)
+#guard staticRule "bv-zero-extend-eliminate" (mkIndexedNode .BITVECTOR_ZERO_EXTEND #[3] #[word])
+  (cat #[bv 3 0, word])
 
 end TelosTests.NodeRewrites
