@@ -224,8 +224,8 @@ def prove (id : String) (lem : Node) (o : NodeOrder := {}) : RwS (Option EqProof
       | .app (.kind .AND) cs => cs
       | l => #[l]
     let some c ← InferProofCons.prove id P conc | return none
-    if c.1.1 != lem then return none
-    -- (`prove` has checked the proof, and the step keeps that check)
-    return some c.proof
+    if c.1 != lem then return none
+    -- (`prove` has checked the proof)
+    return some c.2
 
 end Telos.Solver.Strings.LemmaProof

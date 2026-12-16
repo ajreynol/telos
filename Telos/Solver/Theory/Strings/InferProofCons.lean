@@ -9,10 +9,11 @@ import Telos.Solver.Theory.Strings.Reduce
 
 A port of the part of cvc5's `InferProofCons` (`src/theory/strings/
 infer_proof_cons.cpp`) for the core solver's inferences: `prove id P conc`
-gives a CPC proof of `(=> (and P) conc)` (of `(=> p conc)` for one premise),
+gives a proof of `(=> (and P) conc)` (of `(=> p conc)` for one premise),
 for the inference `id` with the premises `P` and the conclusion `conc` (`false`
-for a conflict). The proof is checked when it is made: Logos runs it from the
-empty state (`EqProof.valid`).
+for a conflict). The proof is a certificate (`EqProof`): the conclusion from
+the one assumption `(and P)` (`EqProof.implies`), checked on nodes when it is
+made (`closeImplies`).
 
 All of the core inferences have the form: a main equality `t = s` between
 string terms, equalities that make `t` and `s` agree on a prefix (or a suffix,
@@ -30,8 +31,10 @@ string terms, equalities that make `t` and `s` agree on a prefix (or a suffix,
   of the solver are of terms with the same rewrite (`skolem_intro`, and the
   rewriter), and the rest by congruence and the rewriter.
 
-The steps take each conclusion from Logos (`Node.ofEo` of the last fact
-proven). The choices (which premise is the main equality, its orientation, the
+The facts are known with their certificates (`ProofStepBuffer`). A CPC rule
+applied to known facts takes its conclusion from Logos, and is justified by the
+lemma of the rule from its premises, which Logos checks (`ProofStepBuffer.rule`).
+The choices (which premise is the main equality, its orientation, the
 direction) are tried in turn; the first proof that checks is kept.
 -/
 
@@ -477,8 +480,8 @@ def conclude (C : Node) (j : Nat) (conc : Node) (R : Array Nat := #[]) : M Nat :
       | .app (.kind .NOT) #[a] => (a, false)
       | a => (a, true)
     -- (`(atom, ¬pol)`: by the rewriter, or for an equality of strings by
-    -- cvc5's extended equality rewriting, `rewriteStrEqualityExt`, whose
-    -- CPC proof is checked)
+    -- cvc5's extended equality rewriting, `rewriteStrEqualityExt`, a certified
+    -- rewrite)
     let ra ← rewriteC atom
     let byRw : Option EqProof :=
       if ra == Node.mkBool (!pol) then some (.rw atom)
@@ -505,8 +508,8 @@ def conclude (C : Node) (j : Nat) (conc : Node) (R : Array Nat := #[]) : M Nat :
         let (F, i) ← litFact (match q with | some q => .trans q pc | none => pc)
         if F != conc then throw "a conclusion of another form"
         return i
-    -- by extended equality rewriting (cvc5's `RW_REWRITE_EQ_EXT`), which Logos
-    -- checks: `(= C C')`, with `C'` the conclusion up to rewriting
+    -- by extended equality rewriting (cvc5's `RW_REWRITE_EQ_EXT`), a certified
+    -- rewrite: `(= C C')`, with `C'` the conclusion up to rewriting
     let .app (.kind .EQUAL) #[_, _] := C | throw "a conclusion that does not bridge"
     let some r := Preprocess.strEqualityExt C | throw "a conclusion that does not bridge"
     let C' := r.1
@@ -991,24 +994,37 @@ def coreSteps (k : Kind) (n : Nat) (m : Nat) (flip rev : Bool) (conc : Node) : M
 def premiseFormula (P : Array Node) : Node :=
   if h : P.size = 1 then P[0] else Node.mkNode .AND P
 
+/-- The premises `P` as known facts, from the one assumption
+`premiseFormula P`: itself, or each of its conjuncts. -/
+def assumePremises (P : Array Node) : M (Array Nat) := do
+  if P.size == 1 then return #[← known P[0]! (.assume 0)]
+  let mut out := #[]
+  for i in [0:P.size] do
+    out := out.push (← known P[i]! (.fromTrue (.andElim i (.assume 0))))
+  return out
+
+/-- `(=> h conc)` with its certificate, from the known fact `c`, which is
+`conc`, proven under the assumption `h` alone (`EqProof.implies`), checked. -/
+def closeImplies (h conc : Node) (c : Nat) : M (Node × EqProof) := do
+  let k ← get
+  if k.A[c]? != some conc then throw "a conclusion of another form"
+  let F := Node.mkNode .IMPLIES #[h, conc]
+  let p := EqProof.implies h conc (k.pf[c]?.getD (.assume c))
+  if EqProof.check #[] p != some (EqProof.assumptionEq F) then throw "a proof that does not check"
+  return (F, p)
+
 /-- The intersection inferences (`STRINGS_RE_INTER_INCLUDE`, `_CONF`, `_INFER`),
 as cvc5's `InferProofCons`: each membership of the premises as a positive one
 (a negative one is a membership in the complement, by their rewrites), over
 the first one's string (by the premises' equalities), their intersection by
-`re_inter`: the CPC proof of `(=> (premiseFormula P) C)` for `C` the membership
-in the intersection, with `C`. Its rewrite to the conclusion (`false`) is left to
-the rewriter (`proveFrom`), whose steps Logos does not run. -/
-def proveReInter (P : Array Node) : RwS (Option (Node × CheckedValid)) := do
+`re_inter`: `C`, the membership in the intersection, with the certificate of
+`(=> (premiseFormula P) C)`. Its rewrite to the conclusion (`false`) is left to
+the rewriter (`proveFrom`). -/
+def proveReInter (P : Array Node) : RwS (Option (Node × Node × EqProof)) := do
   if P.isEmpty then return none
   let h := premiseFormula P
-  let act : M Node := do
-    let p ← push ⟨.refl, [.node h], [], .assume⟩
-    let mut facts : Array Nat := #[]
-    if P.size == 1 then facts := #[← known h p]
-    else
-      for i in [0:P.size] do
-        let q ← push ⟨.and_elim, [.term (Term.Numeral i)], [p], .step⟩
-        facts := facts.push (← known P[i]! q)
+  let act : M (Node × Node × EqProof) := do
+    let facts ← assumePremises P
     -- the premises' equalities, as proofs between their sides
     let eqs : Array (Node × Node × Nat) := (P.zip facts).filterMap fun (l, i) => match l with
       | .app (.kind .EQUAL) #[a, b] => some (a, b, i)
@@ -1048,13 +1064,9 @@ def proveReInter (P : Array Node) : RwS (Option (Node × CheckedValid)) := do
       let (C, c) ← rule .re_inter [] [cur.2, jk]
       cur := (C, c)
     if (← rewriteC cur.1) != Node.mkFalse then throw "an intersection that is not empty"
-    let _ ← push ⟨.scope, [], [← posOf cur.2], .pop⟩
-    return cur.1
+    return (cur.1, ← closeImplies h cur.1 cur.2)
   match ← act.runC {} with
-  | .ok ((C, _), st) =>
-    let cs := toCmds st.steps
-    let F := Node.mkNode .IMPLIES #[h, C]
-    return (CheckedValid.check? F cs).map (C, ·)
+  | .ok (r, _) => return some r
   | .error _ => return none
 
 /-- A conflict of an equality `(= t c)` between a concatenation `t` and a
@@ -1063,14 +1075,13 @@ constant `c` that `t`'s constant components do not fit in, in order
 own constant's regular expression (`re-in-cstring`) or in `(re.* re.allchar)`
 (`re-in-sigma-star`), so `t` in their concatenation (`re_concat`), so `c` (by
 the equality), which evaluates to `false`. -/
-def proveNctn (P : Array Node) : RwS (Option CheckedValid) := do
+def proveNctn (P : Array Node) : RwS (Option (Node × EqProof)) := do
   let #[h] := P | return none
   let .app (.kind .EQUAL) #[a, b] := h | return none
   let (t, c, flip) := if a.isConst then (b, a, true) else (a, b, false)
   if !c.isConst || t.getKind != .STRING_CONCAT then return none
-  let act : M Unit := do
-    let p ← push ⟨.refl, [.node h], [], .assume⟩
-    let e ← known h p
+  let act : M (Node × EqProof) := do
+    let e ← known h (.assume 0)
     let mut mems : List Nat := []
     for x in t.getChildren do
       let (_, j) ← if let .const (.string w) := x then do
@@ -1087,12 +1098,9 @@ def proveNctn (P : Array Node) : RwS (Option CheckedValid) := do
     let ct : EqProof := if flip then .assume e else .symm (.assume e)
     let (_, j) ← litFact (.trans (.congAt Mc #[some ct, none]) (atomProof Mt m))
     let f ← conclude Mc j Node.mkFalse
-    let _ ← push ⟨.scope, [], [← posOf f], .pop⟩
+    closeImplies h Node.mkFalse f
   match ← act.runC {} with
-  | .ok (((), _), st) =>
-    let cs := toCmds st.steps
-    let F := Node.mkNode .IMPLIES #[h, Node.mkFalse]
-    return CheckedValid.check? F cs
+  | .ok (r, _) => return some r
   | .error _ => return none
 
 /-- The inference is one of intersections (`proveReInter`). -/
@@ -1103,28 +1111,24 @@ def isReInter (id : String) : Bool :=
 def provable (id : String) (P : Array Node) : Bool :=
   !P.isEmpty && (id == "STRINGS_UNIT_INJ" || (kindOf id).isSome)
 
-/-- **A CPC proof of `(=> (premiseFormula P) conc)`** for the core inference
-`id`, which Logos checks. -/
-def prove (id : String) (P : Array Node) (conc : Node) : RwS (Option CheckedValid) := do
+/-- **A certificate of `(=> (premiseFormula P) conc)`** for the core inference
+`id`: the formula, and a proof of it (`EqProof.implies`), checked. -/
+def prove (id : String) (P : Array Node) (conc : Node) : RwS (Option (Node × EqProof)) := do
   -- the injectivity of `seq.unit`
   if id == "STRINGS_UNIT_INJ" then
     let #[h] := P | return none
-    let act : EmitM Unit := do
-      let p ← push ⟨.refl, [.node h], [], .assume⟩
-      let c ← push ⟨.string_seq_unit_inj, [], [p], .step⟩
-      let _ ← push ⟨.scope, [], [c], .pop⟩
-    match act.run {} with
-    | .ok ((), st) =>
-      let F := Node.mkNode .IMPLIES #[h, conc]
-      let cs := toCmds st.steps
-      return CheckedValid.check? F cs
+    let act : M (Node × EqProof) := do
+      let p ← known h (.assume 0)
+      let (_, c) ← rule .string_seq_unit_inj [] [p]
+      closeImplies h conc c
+    match ← act.runC {} with
+    | .ok (r, _) => return some r
     | .error _ => return none
   if (id == "STRINGS_F_NCTN" || id == "STRINGS_N_NCTN") && conc == Node.mkFalse then
     if let some r ← proveNctn P then return some r
   let some k := kindOf id | return none
   if P.isEmpty then return none
   let h := premiseFormula P
-  let F := Node.mkNode .IMPLIES #[h, conc]
   -- a prefix conflict: each membership in a concatenation gives the equality
   -- of its unfolding (`re_unfold_pos`, then its first conjunct), as cvc5's
   -- proof does; they are known facts after the premises
@@ -1166,22 +1170,15 @@ def prove (id : String) (P : Array Node) (conc : Node) : RwS (Option CheckedVali
   let orders := if k == .eq then orders ++ [{ keepVars := true }] else orders
   for cfg in orders do
    for (k, m, rev, flip) in tries do
-    let act : M Unit := do
-      let p ← push ⟨.refl, [.node h], [], .assume⟩
-      if P.size == 1 then let _ ← known h p
-      else
-        for i in [0:P.size] do
-          let q ← push ⟨.and_elim, [.term (Term.Numeral i)], [p], .step⟩
-          let _ ← known P[i]! q
+    let act : M (Node × EqProof) := do
+      let _ ← assumePremises P
       for (i, isAnd) in unfolds do
         let (_, j) ← rule .re_unfold_pos [] [i]
         if isAnd then let _ ← rule .and_elim [.term (Term.Numeral 0)] [j]
       let c ← coreSteps k total m flip rev conc
-      let _ ← push ⟨.scope, [], [← posOf c], .pop⟩
+      closeImplies h conc c
     match ← act.runC cfg with
-    | .ok (((), _), st) =>
-      let cs := toCmds st.steps
-      if let some r := CheckedValid.check? F cs then return some r
+    | .ok (r, _) => return some r
     | .error _ => pure ()
   return none
 
@@ -1206,7 +1203,7 @@ def modusPonens (F : Node) (pF pH : EqProof) : RwS (Option EqProof) := do
   let q : EqProof := .trans (.symm (.congAt F #[some pH, none])) pF
   return some (.trans (.trans (.rw C) (.symm (.rw t))) q)
 
-/-- A proof of the conclusion of a core inference, from its CPC proof (`prove`)
+/-- A proof of the conclusion of a core inference, from its certificate (`prove`)
 and proofs of `(pᵢ, true)` for its premises `P`. -/
 def proveFromProof (proof : Option (Node × EqProof)) (P : Array Node) (ps : Array EqProof) :
     RwS (Option EqProof) := do
@@ -1220,28 +1217,21 @@ def proveFrom (id : String) (P : Array Node) (ps : Array EqProof) (conc : Node) 
   if isReInter id then
     if conc != Node.mkFalse then return none
     let some (C, c) ← proveReInter P | return none
-    let some q ← proveFromProof (some (c.1.1, c.proof)) P ps | return none
+    let some q ← proveFromProof (some c) P ps | return none
     -- `(false, C)`, then `(C, true)`
     return some (.trans (.symm (.rw C)) q)
-  proveFromProof ((← prove id P conc).map fun c => (c.1.1, c.proof)) P ps
+  proveFromProof (← prove id P conc) P ps
 
-/-- The CPC proof of `(=> h conc)`, for `h` the conjunction of `E`, from a proof
-of `(conc, true)` (`(x, false)` for `conc` the negation of `x`) from `E`. -/
-def discharge (E : Array Node) (h conc : Node) (q : EqProof) : RwS (Option CheckedValid) := do
-  let act : M Unit := do
-    let p ← push ⟨.refl, [.node h], [], .assume⟩
-    if E.size == 1 then let _ ← known h p
-    else
-      for i in [0:E.size] do
-        let r ← push ⟨.and_elim, [.term (Term.Numeral i)], [p], .step⟩
-        let _ ← known E[i]! r
+/-- The certificate of `(=> h conc)`, for `h` the conjunction of `E`, from a
+proof of `(conc, true)` (`(x, false)` for `conc` the negation of `x`) from `E`. -/
+def discharge (E : Array Node) (h conc : Node) (q : EqProof) : RwS (Option (Node × EqProof)) := do
+  let act : M (Node × EqProof) := do
+    let _ ← assumePremises E
     let (F, c) ← litFact q
     if F != conc then throw "a conclusion of another form"
-    let _ ← push ⟨.scope, [], [← posOf c], .pop⟩
+    closeImplies h conc c
   match ← act.runC {} with
-  | .ok (((), _), st) =>
-    let cs := toCmds st.steps
-    return CheckedValid.check? (Node.mkNode .IMPLIES #[h, conc]) cs
+  | .ok (r, _) => return some r
   | .error _ => return none
 
 end Telos.Solver.Strings.InferProofCons

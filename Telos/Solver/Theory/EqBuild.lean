@@ -60,11 +60,10 @@ structure BuildState where
 
 /-- The solver's caches for its certificates, kept for the whole run (in the
 engine's state): the rewrite cache, and the CPC proofs of the internal facts of
-strings (`Strings.InferProofCons.prove`, which runs Logos's checker), by formula and
-inference. -/
+strings (`Strings.InferProofCons.prove`), by formula and inference. -/
 structure ProofCache where
   rw : RwCache := {}
-  facts : Std.HashMap (Key × String) (Option CheckedValid) := {}
+  facts : Std.HashMap (Key × String) (Option (Node × EqProof)) := {}
   deriving Inhabited
 
 /-- A computation with the proof cache. -/
@@ -81,9 +80,9 @@ instance : MonadRwCache PCM where
 instance : MonadLift RwS PCM where
   monadLift x := MonadRwCache.modifyGetRw x.run
 
-/-- The CPC proof of the internal fact `lit` of strings, by the inference `id`
-from the premises `P` (`Strings.InferProofCons.prove`), made once. -/
-def factProof (id : String) (P : Array Node) (lit : Node) : PCM (Option CheckedValid) := do
+/-- The certificate of the internal fact `lit` of strings, `(=> h lit)` by the
+inference `id` from the premises `P` (`Strings.InferProofCons.prove`), made once. -/
+def factProof (id : String) (P : Array Node) (lit : Node) : PCM (Option (Node × EqProof)) := do
   let F : Key := ⟨Node.mkNode .IMPLIES #[Strings.InferProofCons.premiseFormula P, lit]⟩
   if let some r := (← get).facts.get? (F, id) then return r
   let r ← Strings.InferProofCons.prove id P lit
@@ -526,8 +525,8 @@ mutual
           -- (a hole, filled if the clause is used: `fillHoles`)
           | some (_, P', lit') =>
             if C.holes then pure (some (F, .valid F []))
-            else do pure ((← factProof id P' lit').map fun c => (c.1.1, c.proof))
-          | none => do pure ((← factProof id P conc).map fun c => (c.1.1, c.proof))
+            else factProof id P' lit'
+          | none => factProof id P conc
         let some q ← Strings.InferProofCons.proveFromProof proof P ps | throw s!"an internal fact of {id} without a proof"
         return .fromTrue q
       throw s!"an internal fact of {id} is not supported"
@@ -658,7 +657,7 @@ def fillHoles (proofs : Std.HashMap Key (List (String × Array Node × Node))) :
     EqProof → OptionT PCM EqProof
   | .validT F [] _ => do
     for (id, P, lit) in proofs.getD ⟨F⟩ [] do
-      if let some c ← OptionT.lift (factProof id P lit) then return c.proof
+      if let some c ← OptionT.lift (factProof id P lit) then return c.2
     failure
   | .symm p => .symm <$> fillHoles proofs p
   | .trans p q => do return .trans (← fillHoles proofs p) (← fillHoles proofs q)
@@ -1011,7 +1010,7 @@ def lemmaOfStringsFrom (lem : Node) (id : String) (pp : PremiseProofs) :
     | throw s!"a lemma of {id} without a proof"
   if A.size != E.size then throw "an assumption that is not a premise"
   let some c ← Strings.InferProofCons.discharge E h conc q | throw "a lemma whose proof does not check"
-  return c.proof
+  return c.2
 
 /-- A proof of `(lem, true)` for the lemma `lem = (=> h conc)` of the theory of
 strings, from the premises of its inference `id` before their explanation `h`:

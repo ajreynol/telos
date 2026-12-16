@@ -581,9 +581,12 @@ The uses at run time now, to replace:
    (`Node.ofEo`);
 2. Logos programs used as side conditions (`ArithRelOk` no longer runs
    `__eo_prog_arith_poly_norm_rel`: see `relShapeOk` below);
-3. the strings solver still uses `EqProof.valid` to check CPC proofs of lemmas
-   and facts. `Strings.InferProofCons` reads rule conclusions back from Logos
-   through `ProofStepBuffer`. These steps need native rules proven sound.
+3. the strings solver's core inferences (`Strings.InferProofCons`) apply CPC
+   rules to facts through `ProofStepBuffer.rule`, which reads each conclusion
+   back from Logos and justifies the step by the rule's lemma, a one-step CPC
+   proof that Logos checks (`EqProof.valid`); the rest of each proof is a
+   certificate checked on nodes (`EqProof.implies`). These steps need native
+   rules proven sound.
 4. typing: `Node.smtType` for the kinds `Node.fastTy` (each node's type, kept
    when it is built) does not cover yet, and the nil terminators that
    `Node.toEo` types (`typedNil`).
