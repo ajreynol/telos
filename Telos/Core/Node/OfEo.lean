@@ -203,15 +203,46 @@ where
       cs.foldl (fun st c => go c st) st
     | _ => st
 
-/-- The name of the declared constant numbered `n` (the inverse of `constId`). -/
-partial def constName (n : Nat) : String :=
-  go (if n % 2 == 0 then 128 else 0x110000) (n / 2) []
+/--
+The name of the declared constant numbered `n` (the inverse of `constId`).
+
+An ASCII name, numbered in bijective base `128`, is decoded eight characters at
+a time (`asciiName`), as `constIdChunked` encodes it. Decoding one character at
+a time divides a big number at each character, which on the long names of
+generated scripts was a third of reading their terms back (`ofEo`). A name with
+other characters is decoded one character at a time (`go`).
+-/
+def constName (n : Nat) : String :=
+  if n % 2 == 0 then asciiName (n / 2) else go 0x110000 (n / 2) []
 where
+  /-- The name numbered `n` in bijective base `base`, before the characters `acc`. -/
   go (base n : Nat) (acc : List Char) : String :=
-    if n == 0 then String.ofList acc
+    if h : n = 0 then String.ofList acc
     else
       let d := (n - 1) % base + 1
       go base ((n - d) / base) (Char.ofNat (d - 1) :: acc)
+  termination_by n
+  decreasing_by exact Nat.lt_of_le_of_lt (Nat.div_le_self _ _) (by omega)
+  /-- The last `k` digits of `w` in base `128`, as characters, before `acc`. -/
+  small (w : UInt64) : Nat → List Char → List Char
+    | 0, acc => acc
+    | k + 1, acc => small (w >>> 7) k (Char.ofNat (w &&& 127).toNat :: acc)
+  /-- The `k` digits of `m` in base `128`, as characters, before `acc`: eight
+  at a time, `128 ^ 8 = 2 ^ 56`. -/
+  digits (m k : Nat) (acc : List Char) : List Char :=
+    if h : k ≤ 8 then small m.toUInt64 k acc
+    else digits (m >>> 56) (k - 8) (small (m % 2 ^ 56).toUInt64 8 acc)
+  termination_by k
+  /-- The name numbered `n` in bijective base `128`. A name of `k` characters
+  has a number from `R k` to `R (k + 1) - 1`, where `R k = (128 ^ k - 1) / 127`
+  (a digit is a character's code plus one), so `k` is the number of digits of
+  `n` in base `128` or one less, and the codes are the `k` digits of `n - R k`. -/
+  asciiName (n : Nat) : String :=
+    if n = 0 then "" else
+      let R (k : Nat) : Nat := ((1 <<< (7 * k)) - 1) / 127
+      let k := n.log2 / 7 + 1
+      let k := if R k ≤ n then k else k - 1
+      String.ofList (digits (n - R k) k [])
 
 /-- Equality of terms, immediate for terms that are the same in memory
 (`withPtrEqDecEq`, from Lean's core library). -/
