@@ -278,6 +278,42 @@ theorem termTyG_bvneg (x1 : Term) : termTy (Term.Apply (Term.UOp UserOp.bvneg) x
   have h0 : __smtx_typeof (SmtTerm.bvneg (__eo_to_smt x1)) = (__smtx_typeof_bv_op_1 ((__smtx_typeof (__eo_to_smt x1)))) := by rw [__smtx_typeof.eq_def]
   simp only [h0]
 
+/-- The zero vector used by the translations of `bvredand` and `bvredor`
+has the operand's width. The equality also covers a non-bit-vector operand. -/
+private theorem typeof_bvRedZero (T : SmtType) :
+    __smtx_typeof (.Binary (__eo_to_smt_bv_size T) 0) = __smtx_typeof_bv_op_1 T := by
+  rw [__smtx_typeof.eq_def]
+  cases T <;> rfl
+
+private theorem typeof_bvRedNot (x : SmtTerm) :
+    __smtx_typeof (.bvnot x) = __smtx_typeof_bv_op_1 (__smtx_typeof x) := by
+  rw [__smtx_typeof.eq_def]
+
+private theorem typeof_bvRedComp (x y : SmtTerm) :
+    __smtx_typeof (.bvcomp x y) =
+      __smtx_typeof_bv_op_2_ret (__smtx_typeof x) (__smtx_typeof y) (.BitVec 1) := by
+  rw [__smtx_typeof.eq_def]
+
+theorem termTyG_bvredand (x : Term) :
+    termTy (.Apply (.UOp .bvredand) x) = __smtx_typeof_bv_op_1_ret (termTy x) (.BitVec 1) := by
+  unfold termTy
+  rw [show __eo_to_smt (.Apply (.UOp .bvredand) x) =
+    .bvcomp (__eo_to_smt x) (.bvnot (.Binary (__eo_to_smt_bv_size (termTy x)) 0)) from rfl]
+  rw [typeof_bvRedComp, typeof_bvRedNot, typeof_bvRedZero, termTy]
+  cases __smtx_typeof (__eo_to_smt x) <;> try rfl
+  simp [__smtx_typeof_bv_op_1, __smtx_typeof_bv_op_1_ret, __smtx_typeof_bv_op_2_ret,
+    native_ite, native_nateq]
+
+theorem termTyG_bvredor (x : Term) :
+    termTy (.Apply (.UOp .bvredor) x) = __smtx_typeof_bv_op_1_ret (termTy x) (.BitVec 1) := by
+  unfold termTy
+  rw [show __eo_to_smt (.Apply (.UOp .bvredor) x) =
+    .bvnot (.bvcomp (__eo_to_smt x) (.Binary (__eo_to_smt_bv_size (termTy x)) 0)) from rfl]
+  rw [typeof_bvRedNot, typeof_bvRedComp, typeof_bvRedZero, termTy]
+  cases __smtx_typeof (__eo_to_smt x) <;> try rfl
+  simp [__smtx_typeof_bv_op_1, __smtx_typeof_bv_op_1_ret, __smtx_typeof_bv_op_2_ret,
+    native_ite, native_nateq]
+
 theorem termTyG_bvadd (x1 x2 : Term) : termTy (Term.Apply (Term.Apply (Term.UOp UserOp.bvadd) x1) x2) = (__smtx_typeof_bv_op_2 (((termTy x1))) (((termTy x2)))) := by
   unfold termTy
   rw [show __eo_to_smt (Term.Apply (Term.Apply (Term.UOp UserOp.bvadd) x1) x2) = (SmtTerm.bvadd (__eo_to_smt x1) (__eo_to_smt x2)) from rfl]

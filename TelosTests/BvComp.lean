@@ -30,4 +30,17 @@ private def checks (n expected : Node) : Bool :=
 #guard checks (comp wide (.const (.bitVector 4 1))) (comp wide (.const (.bitVector 4 1)))
 #guard checks (comp (.const (.bitVector 4 0)) wide) (comp (.const (.bitVector 4 0)) wide)
 
+-- Reductions compare against zero or all ones at the operand's width.
+-- Their result has width one, including when the operand is itself a reduction.
+private def reductionTypes (k : Kind) : Bool :=
+  let reduce (a : Node) := mkNode k #[a]
+  (reduce wide).fastTy == some (.BitVec 1) &&
+  (reduce (reduce wide)).fastTy == some (.BitVec 1) &&
+  (reduce mkTrue).fastTy == some Smtm.SmtType.None &&
+  termTyF (reduce wide).toEo == .BitVec 1 &&
+  termTyF (reduce mkTrue).toEo == .None
+
+#guard reductionTypes .BITVECTOR_REDAND
+#guard reductionTypes .BITVECTOR_REDOR
+
 end TelosTests.BvComp

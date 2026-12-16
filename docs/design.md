@@ -600,7 +600,13 @@ example) is exponential; and run-time checking is a constant cost on every step.
    fell from 1,504 to zero for `arrays`, from 2,484 to zero for `arith`,
    and from 185,757 to 126,993 for `bv`. These counts measure the sampled
    rewrites. Other inputs can still reach the checker.
-4. **Next, convert the remaining rewrite steps and side conditions.** Start
+4. **Bit-vector reductions use the operand type.** Both `bvredand` and
+   `bvredor` return a one-bit vector for any bit-vector operand. The shared
+   unary typing rule covers nodes and CPC terms. In the same `bv` sample,
+   node typing fallbacks fell from 18,041 to zero and term typing fallbacks
+   from 18,688 to zero. The remaining CPC replays above are independent of
+   these typing checks.
+5. **Next, convert the remaining rewrite steps and side conditions.** Start
    with bit-vector evaluation and concatenation, then check the set and
    string rules. Track uses of `Node.ofEo`, typing fallbacks and the nil
    terminators that `Node.toEo` types (`typedNil`).

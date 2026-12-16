@@ -383,6 +383,8 @@ theorem unTy_sound (op : UserOp) (r : (SmtType → SmtType)) (x1 : Term) (h : un
   case _at_mod_by_zero => cases h; exact termTyG__at_mod_by_zero x1
   case bvnot => cases h; exact termTyG_bvnot x1
   case bvneg => cases h; exact termTyG_bvneg x1
+  case bvredand => cases h; exact termTyG_bvredand x1
+  case bvredor => cases h; exact termTyG_bvredor x1
   case bvnego => cases h; exact termTyG_bvnego x1
   case str_len => cases h; exact termTyG_str_len x1
   case str_rev => cases h; exact termTyG_str_rev x1
