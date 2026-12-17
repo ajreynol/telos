@@ -50,14 +50,14 @@ def main():
             sys.exit(f"Unexpected output or missing pass profile for {case.stem}")
         if counts["checker: run"] > max_runs or counts["checker: read back"]:
             sys.exit(f"Expected at most {max_runs} checker runs and no readbacks for {case.stem}")
-    # Only the distinct singleton sets still need the checker here.
+    # Includes distinct singleton sets, certified via set disequalities.
     case = ROOT / "test/rewriter/uf.smt2"
     answer, counts = profile("telos", case)
     report("uf rewrites", counts)
     if answer != case.with_suffix(".expected").read_text() or not counts["frontend"]:
         sys.exit("Unexpected output or missing profile for UF rewrites")
-    if counts["checker: run"] > 1 or counts["checker: read back"]:
-        sys.exit("Expected at most one checker run and no readbacks for UF rewrites")
+    if counts["checker: run"] or counts["checker: read back"]:
+        sys.exit("Expected no checker runs or readbacks for UF rewrites")
     total = Counter()
     for mode in MODES:
         output, counts = profile("telos-fuzz", "1", "3000", "4", mode)
@@ -68,8 +68,8 @@ def main():
             sys.exit("Unexpected CPC checker run in the fixed UF sample")
         total.update(counts)
     report("fuzz total", total)
-    if total["checker: run"] > 7_838:
-        sys.exit("Expected at most 7,838 CPC checker runs in the fixed fuzz sample")
+    if total["checker: run"] > 6_588:
+        sys.exit("Expected at most 6,588 CPC checker runs in the fixed fuzz sample")
     if total["checker: read back"]:
         sys.exit("Unexpected CPC result readback in the fixed fuzz sample")
 

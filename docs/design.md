@@ -796,14 +796,23 @@ example) is exponential; and run-time checking is a constant cost on every step.
     and distinct primitive literals (261 runs). It checks for repeated
     literals with a hash set. Checker runs fell from 1,514 to zero on
     the 3,000 UF terms and from 9,352 to 7,838 across all ten modes,
-    with zero readbacks. Both replay sites remain. Compound constants
-    still use `distinct-true` through `byChecker`, as in the singleton
-    set example in `test/rewriter/uf.smt2`.
-30. **Next, reduce the two shared replay sites.** Of the 7,838 runs,
-    5,972 go through the general matcher, including `bv-smod-eliminate`
-    (1,548) and `re-union-all` (554). Of the 1,866 through `byChecker`,
+    with zero readbacks. Both replay sites remain. At this point
+    the singleton set example in `test/rewriter/uf.smt2` still used
+    `distinct-true` through `byChecker`.
+30. **Reuse node proofs for regexes and sets.** Converting
+    `(re.* re.allchar)` back to `re.all` under congruence lets `absorb`
+    prove the union case and `aci_norm` prove the intersection case.
+    This saves 554 runs of `re-union-all` and 337 of `re-inter-all`.
+    For constant set unions, commutativity alone gives the normal form
+    in 359 cases. The total fell from 7,838 to 6,588 runs with zero
+    readbacks. The UF fixture also went from one run to zero. Up to ten
+    empty sets or singleton sets of primitive literals can use
+    `distinctElim` and membership witnesses for the pairwise disequalities.
+31. **Next, reduce the two shared replay sites.** Of the 6,588 runs,
+    5,081 go through the general matcher, including `bv-smod-eliminate`
+    (1,548) and `str-in-re-union-elim` (469). Of the 1,507 through `byChecker`,
     `arith-string-pred-safe-approx` accounts for 902 and `sets-eval-op`
-    for 739. The other 225 are bit-vector overflow and regex rules.
+    for 380. The other 225 are bit-vector overflow and regex rules.
     Cover the rules outside the fixed sample as well before removing
     the site.
     Track uses of `Node.ofEo`, typing fallbacks and the nil terminators that
@@ -1213,8 +1222,8 @@ Record lower counts with `--update-baseline`.
      to regroup, then `str-substr-len-include-pre`, `str-substr-full`,
      `str-substr-concat2` or `str-substr-len-include`); the `SUF_PREFIX_EMPTY`
      and `SUF_PREFIX_TO_EQS` cases of `rewritePrefixSuffix`; `LEN_REPL_INV`.
-   - Regular expressions: `rewriteAndOrRegExp` without its two macros (a
-     search over `aci_norm`, `absorb`, `re-union-all`, `re-inter-all`,
+   - Regular expressions: `rewriteAndOrRegExp` without its two macros
+     (`aci_norm`, `absorb`, `re-all-elim`, `re-inter-const-const-conflict`,
      `re-inter-cstring-neg`), `rewriteStarRegExp`, `rewriteAllRegExp`, and
      `rewriteMembership` (constants by `str-in-re-eval`, since Logos's
      `evaluate` does not reduce `str.in_re`; `re.none`, `re.allchar`,

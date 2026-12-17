@@ -1134,6 +1134,20 @@ partial def reach (rw : (m : Node) → Rw m) (ruleNames : List String) (target :
     firstOf [fun _ => aci cur target, fun _ => byAbsorb cur target,
       fun _ => (firstOf (ruleNames.map fun r _ => byRuleE rw r cur)).bind (·.next? (reach rw ruleNames target fuel))]
 
+/-- Recover `re.all` from its rewritten form `(re.* re.allchar)` so that
+`absorb` recognizes it in a union and `aci_norm` drops it in an intersection.
+Group all copies into one operand before removing it from an intersection. -/
+private def flattenAll (n target : Node) : Option (Rw n) := do
+  let i ← n.getChildren.findIdx? (· == reAllStar)
+  if n.getKind == .REGEXP_UNION then
+    let r ← Rw.congrArg n i (byTemplateRev .reAllElim [])
+    let r ← r.next? fun m => byAbsorb m (mkNode .REGEXP_ALL #[])
+    r.next? (byTemplate .reAllElim [])
+  else
+    let r ← aci n (mkNode .REGEXP_INTER #[reAllStar, target])
+    let r ← r.next? fun m => Rw.congrArg m 0 (byTemplateRev .reAllElim [])
+    r.next? fun m => byAci m target
+
 /-- cvc5's `rewriteViaMacroReInterUnionConstElim` (`RE_ANDOR_CONST_REMOVE`):
 a constant string `(str.to_re s)` of an intersection removes each constant
 member `r` with `s` in `r`, or makes it empty when `s` is not in `r`; in a
@@ -1220,7 +1234,10 @@ def rewriteAndOrFlatten (rw : (m : Node) → Rw m) (n : Node) : Option (Rw n) :=
         | [c] => c
         | cs => mkNode nk cs.toArray)
   if target == n then none
-  reach rw ["re-union-all", "re-inter-all", "re-inter-const-const-conflict", "re-inter-cstring-neg"] target (n.getChildren.size + 2) n
+  if target == reNone then
+    reach rw ["re-inter-const-const-conflict", "re-inter-cstring-neg"] target 2 n
+  else
+    (aci n target).orElse fun _ => flattenAll n target
 
 /-- cvc5's `rewriteViaMacroReInterUnionInclusion` (`RE_ANDOR_INC_CONFLICT`): an
 intersection with members `R₂` and `(re.comp R₁)`, where `R₁` includes `R₂`, is

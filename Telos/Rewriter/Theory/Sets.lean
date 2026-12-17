@@ -169,10 +169,12 @@ def respond {n : Node} (st : RewriteStatus) : Option (Rw n) → RewriteResponse 
   | some ⟨m, h⟩ => ⟨st, m, h⟩
   | none => .done n
 
-/-- cvc5's `SETS_EVAL_OP` (`rewriteViaRule`): the union, intersection or
-difference of two set constants, certified by `sets-eval-op`. -/
+/-- cvc5's `SETS_EVAL_OP` (`rewriteViaRule`). When swapping the arguments
+already gives a normal constant, certify the union by commutativity alone. -/
 def evalOp (n : Node) : Option (Rw n) := do
   let #[a, b] := n.getChildren | none
+  if n.getKind == .SET_UNION && isConstNode (mkNode .SET_UNION #[b, a]) then
+    return ← byTemplate .setsUnionComm [a, b] n
   let as ← constElems a
   let bs ← constElems b
   let T ← elemType? a

@@ -36,6 +36,6 @@
 (simplify (distinct "" "a" "b"))
 (simplify (distinct 0 1 2 3 4 5 6 7 8 9 10 11))
 (simplify (distinct true false))
-; Compound values still use the general check or the duplicate certificate.
+; Small lists of singleton sets use set disequalities or the duplicate certificate.
 (simplify (distinct (set.singleton 1) (set.singleton 2)))
 (simplify (distinct (set.singleton 1) (set.singleton 1)))

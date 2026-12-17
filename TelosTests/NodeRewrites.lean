@@ -212,7 +212,8 @@ private def word : Node := .var "word" (.bitVector 8)
 private def staticSteps {n m : Node} : Certified n m → Bool
   | .refl _ => true
   | .static _ _ rest => staticSteps rest
-  | .semantic .entail _ rest | .semantic .staticLearn _ rest => staticSteps rest
+  | .semantic .entail _ rest | .semantic .staticLearn _ rest
+  | .semantic .distinctElim _ rest => staticSteps rest
   | .symm _ child rest | .ofEq child rest => staticSteps child && staticSteps rest
   | .setNe _ _ _ child rest | .seqNe _ _ _ child rest => staticSteps child && staticSteps rest
   | .arithSum _ _ l r rest => staticSteps l && staticSteps r && staticSteps rest
@@ -396,6 +397,21 @@ private def cannotStrip (c : IndexofStrip) : Bool :=
 #guard staticRule "re-star-emp" (mkNode .REGEXP_STAR #[StringsRewriter.emptyRe]) StringsRewriter.emptyRe
 
 private def digitStar := mkNode .REGEXP_STAR #[StringsRewriter.digRange]
+
+private def flattenRegex (n expected : Node) : Bool := Id.run do
+  let some r := StringsRewriter.rewriteAndOrFlatten (fun t => rewriteCert t) n | return false
+  return staticSteps r.2 && replay r expected
+
+open StringsRewriter in
+#guard flattenRegex (mkNode .REGEXP_UNION #[digRange, reAllStar, digitStar]) reAllStar
+open StringsRewriter in
+#guard flattenRegex (mkNode .REGEXP_INTER #[digitStar, reAllStar]) digitStar
+open StringsRewriter in
+#guard flattenRegex (mkNode .REGEXP_INTER #[reAllStar, digRange, reAllStar, digitStar])
+  (mkNode .REGEXP_INTER #[digRange, digitStar])
+open StringsRewriter in
+#guard flattenRegex (mkNode .REGEXP_INTER #[reAllStar, reAllStar]) reAllStar
+
 private def fromInt (t : Node) := mkNode .STRING_ITOS #[t]
 private def inclusion (s g : Node) : Bool := Id.run do
   let some r := StringsRewriter.inReInclusion (StringsInference.mem s g) | return false
@@ -568,6 +584,22 @@ private def setNe (a b : Node) : Bool := Id.run do
   return staticSteps r.2 && replay r mkFalse
 
 private def intSet (xs : List Int) := SetsRewriter.elementsToSet .integer (xs.map int)
+
+-- A singleton can be moved in front of a singleton or a longer normal tail.
+private def swapUnion (xs : List Int) : Bool := Id.run do
+  let expected := intSet xs
+  let #[a, b] := expected.getChildren | return false
+  let some r := SetsRewriter.evalOp (mkNode .SET_UNION #[b, a]) | return false
+  return staticSteps r.2 && replay r expected
+
+#guard swapUnion [1, 2]
+#guard swapUnion [1, 2, 3]
+
+#guard Id.run do
+  let r := rewriteCert (mkNode .DISTINCT #[intSet [1], e, intSet [2]])
+  let .semantic .distinctElim .. := r.2 | return false
+  return staticSteps r.2 && replay r mkTrue
+
 #guard seqNe (unitOf (intSet [1])) (unitOf (intSet [2]))
 #guard setNe e (intSet [1])
 #guard setNe (intSet [1]) (intSet [2])
