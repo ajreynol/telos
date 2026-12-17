@@ -999,13 +999,8 @@ theorem typeof_reglan [LogosFacts] {t : Term} (h : termTy t = .RegLan) : __eo_ty
   exact LogosFacts.eo_typeof_of_smt _ _ hne (by decide) h
 
 theorem typeof_bv [LogosFacts] {t : Term} {w : Nat} (h : termTy t = .BitVec w) :
-    __eo_typeof t = .Apply (.UOp .BitVec) (.Numeral (w : Int)) := by
-  have hne : __smtx_typeof (__eo_to_smt t) ≠ .None := by change termTy t ≠ _; rw [h]; simp
-  have hwidth : __eo_to_smt_type (.Apply (.UOp .BitVec) (.Numeral (w : Int))) = .BitVec w := by
-    simp [__eo_to_smt_type, native_zleq, SmtEval.native_zleq, native_ite, native_int_to_nat]
-  exact LogosFacts.eo_typeof_of_smt _ _ hne
-    (by rw [hwidth]; simp [__smtx_type_wf, __smtx_type_wf_component, __smtx_type_wf_rec, SmtEval.native_and])
-    (by rw [hwidth]; exact h)
+    __eo_typeof t = .Apply (.UOp .BitVec) (.Numeral (w : Int)) :=
+  Template.typeof_bv h
 
 /-! ### The operators meet the hypotheses -/
 

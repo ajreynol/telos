@@ -108,6 +108,7 @@ inductive TRule where
   | bvZeroExtendEliminate0
   | bvSignExtendEliminate0
   | bvNotNeq
+  | bvUltOnes
   | bvIteWidthOne
   | bvIteWidthOneNot
   | bvEqNotSolve
@@ -159,6 +160,8 @@ inductive TRule where
   | bvSleSelf
   | bvUleMax
   | bvNotUlt
+  | bvMultPow22b
+  | bvExtractMultLeadingBit
   | bvUdivPow2NotOne
   | bvUdivZero
   | bvUdivOne
@@ -176,6 +179,10 @@ inductive TRule where
   | bvSignExtendEqConst2
   | bvZeroExtendUltConst1
   | bvZeroExtendUltConst2
+  | bvSignExtendUltConst1
+  | bvSignExtendUltConst2
+  | bvSignExtendUltConst3
+  | bvSignExtendUltConst4
   | setsMemberSingleton
   | setsSubsetElim
   | setsInsertElim
@@ -422,6 +429,7 @@ def rule : TRule → CRule
   | .bvZeroExtendEliminate0 => .bv_zero_extend_eliminate_0
   | .bvSignExtendEliminate0 => .bv_sign_extend_eliminate_0
   | .bvNotNeq => .bv_not_neq
+  | .bvUltOnes => .bv_ult_ones
   | .bvIteWidthOne => .bv_ite_width_one
   | .bvIteWidthOneNot => .bv_ite_width_one_not
   | .bvEqNotSolve => .bv_eq_not_solve
@@ -473,6 +481,8 @@ def rule : TRule → CRule
   | .bvSleSelf => .bv_sle_self
   | .bvUleMax => .bv_ule_max
   | .bvNotUlt => .bv_not_ult
+  | .bvMultPow22b => .bv_mult_pow2_2b
+  | .bvExtractMultLeadingBit => .bv_extract_mult_leading_bit
   | .bvUdivPow2NotOne => .bv_udiv_pow2_not_one
   | .bvUdivZero => .bv_udiv_zero
   | .bvUdivOne => .bv_udiv_one
@@ -490,6 +500,10 @@ def rule : TRule → CRule
   | .bvSignExtendEqConst2 => .bv_sign_extend_eq_const_2
   | .bvZeroExtendUltConst1 => .bv_zero_extend_ult_const_1
   | .bvZeroExtendUltConst2 => .bv_zero_extend_ult_const_2
+  | .bvSignExtendUltConst1 => .bv_sign_extend_ult_const_1
+  | .bvSignExtendUltConst2 => .bv_sign_extend_ult_const_2
+  | .bvSignExtendUltConst3 => .bv_sign_extend_ult_const_3
+  | .bvSignExtendUltConst4 => .bv_sign_extend_ult_const_4
   | .setsMemberSingleton => .sets_member_singleton
   | .setsSubsetElim => .sets_subset_elim
   | .setsInsertElim => .sets_insert_elim
@@ -733,6 +747,7 @@ def ofRule : CRule → Option TRule
   | .bv_zero_extend_eliminate_0 => some .bvZeroExtendEliminate0
   | .bv_sign_extend_eliminate_0 => some .bvSignExtendEliminate0
   | .bv_not_neq => some .bvNotNeq
+  | .bv_ult_ones => some .bvUltOnes
   | .bv_ite_width_one => some .bvIteWidthOne
   | .bv_ite_width_one_not => some .bvIteWidthOneNot
   | .bv_eq_not_solve => some .bvEqNotSolve
@@ -784,6 +799,8 @@ def ofRule : CRule → Option TRule
   | .bv_sle_self => some .bvSleSelf
   | .bv_ule_max => some .bvUleMax
   | .bv_not_ult => some .bvNotUlt
+  | .bv_mult_pow2_2b => some .bvMultPow22b
+  | .bv_extract_mult_leading_bit => some .bvExtractMultLeadingBit
   | .bv_udiv_pow2_not_one => some .bvUdivPow2NotOne
   | .bv_udiv_zero => some .bvUdivZero
   | .bv_udiv_one => some .bvUdivOne
@@ -801,6 +818,10 @@ def ofRule : CRule → Option TRule
   | .bv_sign_extend_eq_const_2 => some .bvSignExtendEqConst2
   | .bv_zero_extend_ult_const_1 => some .bvZeroExtendUltConst1
   | .bv_zero_extend_ult_const_2 => some .bvZeroExtendUltConst2
+  | .bv_sign_extend_ult_const_1 => some .bvSignExtendUltConst1
+  | .bv_sign_extend_ult_const_2 => some .bvSignExtendUltConst2
+  | .bv_sign_extend_ult_const_3 => some .bvSignExtendUltConst3
+  | .bv_sign_extend_ult_const_4 => some .bvSignExtendUltConst4
   | .sets_member_singleton => some .setsMemberSingleton
   | .sets_subset_elim => some .setsSubsetElim
   | .sets_insert_elim => some .setsInsertElim
@@ -1045,6 +1066,7 @@ def arity : TRule → Nat
   | .bvZeroExtendEliminate0 => 1
   | .bvSignExtendEliminate0 => 1
   | .bvNotNeq => 1
+  | .bvUltOnes => 3
   | .bvIteWidthOne => 1
   | .bvIteWidthOneNot => 1
   | .bvEqNotSolve => 2
@@ -1096,6 +1118,8 @@ def arity : TRule → Nat
   | .bvSleSelf => 1
   | .bvUleMax => 3
   | .bvNotUlt => 2
+  | .bvMultPow22b => 5
+  | .bvExtractMultLeadingBit => 9
   | .bvUdivPow2NotOne => 5
   | .bvUdivZero => 2
   | .bvUdivOne => 2
@@ -1113,6 +1137,10 @@ def arity : TRule → Nat
   | .bvSignExtendEqConst2 => 7
   | .bvZeroExtendUltConst1 => 5
   | .bvZeroExtendUltConst2 => 5
+  | .bvSignExtendUltConst1 => 5
+  | .bvSignExtendUltConst2 => 5
+  | .bvSignExtendUltConst3 => 5
+  | .bvSignExtendUltConst4 => 5
   | .setsMemberSingleton => 2
   | .setsSubsetElim => 2
   | .setsInsertElim => 2
@@ -1356,6 +1384,7 @@ def lhsPat : TRule → TPat
   | .bvZeroExtendEliminate0 => .indexed .BITVECTOR_ZERO_EXTEND [.const (.integer (0))] [.var 0]
   | .bvSignExtendEliminate0 => .indexed .BITVECTOR_SIGN_EXTEND [.const (.integer (0))] [.var 0]
   | .bvNotNeq => .app .EQUAL [.var 0, .app .BITVECTOR_NOT [.var 0]]
+  | .bvUltOnes => .app .BITVECTOR_ULT [.var 0, .indexed .INT_TO_BITVECTOR [.var 2] [.var 1]]
   | .bvIteWidthOne => .app .ITE [.app .EQUAL [.var 0, .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (1))]], .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (1))], .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (0))]]
   | .bvIteWidthOneNot => .app .ITE [.app .EQUAL [.var 0, .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (0))]], .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (1))], .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (0))]]
   | .bvEqNotSolve => .app .EQUAL [.app .EQUAL [.app .BITVECTOR_NOT [.var 0], .var 1], .app .EQUAL [.var 0, .app .BITVECTOR_NOT [.var 1]]]
@@ -1407,6 +1436,8 @@ def lhsPat : TRule → TPat
   | .bvSleSelf => .app .BITVECTOR_SLE [.var 0, .var 0]
   | .bvUleMax => .app .BITVECTOR_ULE [.var 0, .indexed .INT_TO_BITVECTOR [.var 2] [.var 1]]
   | .bvNotUlt => .app .NOT [.app .BITVECTOR_ULT [.var 0, .var 1]]
+  | .bvMultPow22b => .app .BITVECTOR_MULT [.var 0, .indexed .INT_TO_BITVECTOR [.var 1] [.var 2]]
+  | .bvExtractMultLeadingBit => .indexed .BITVECTOR_EXTRACT [.var 0, .var 1] [.app .BITVECTOR_MULT [.bvConcat [.indexed .INT_TO_BITVECTOR [.var 3] [.var 2], .var 4], .bvConcat [.indexed .INT_TO_BITVECTOR [.var 6] [.var 5], .var 7]]]
   | .bvUdivPow2NotOne => .app .BITVECTOR_UDIV [.var 0, .indexed .INT_TO_BITVECTOR [.var 2] [.var 1]]
   | .bvUdivZero => .app .BITVECTOR_UDIV [.var 0, .indexed .INT_TO_BITVECTOR [.var 1] [.const (.integer (0))]]
   | .bvUdivOne => .app .BITVECTOR_UDIV [.var 0, .indexed .INT_TO_BITVECTOR [.var 1] [.const (.integer (1))]]
@@ -1424,6 +1455,10 @@ def lhsPat : TRule → TPat
   | .bvSignExtendEqConst2 => .app .EQUAL [.indexed .INT_TO_BITVECTOR [.var 3] [.var 2], .indexed .BITVECTOR_SIGN_EXTEND [.var 1] [.var 0]]
   | .bvZeroExtendUltConst1 => .app .BITVECTOR_ULT [.indexed .BITVECTOR_ZERO_EXTEND [.var 1] [.var 0], .indexed .INT_TO_BITVECTOR [.var 3] [.var 2]]
   | .bvZeroExtendUltConst2 => .app .BITVECTOR_ULT [.indexed .INT_TO_BITVECTOR [.var 3] [.var 2], .indexed .BITVECTOR_ZERO_EXTEND [.var 1] [.var 0]]
+  | .bvSignExtendUltConst1 => .app .BITVECTOR_ULT [.indexed .BITVECTOR_SIGN_EXTEND [.var 1] [.var 0], .indexed .INT_TO_BITVECTOR [.var 3] [.var 2]]
+  | .bvSignExtendUltConst2 => .app .BITVECTOR_ULT [.indexed .BITVECTOR_SIGN_EXTEND [.var 1] [.var 0], .indexed .INT_TO_BITVECTOR [.var 3] [.var 2]]
+  | .bvSignExtendUltConst3 => .app .BITVECTOR_ULT [.indexed .INT_TO_BITVECTOR [.var 3] [.var 2], .indexed .BITVECTOR_SIGN_EXTEND [.var 1] [.var 0]]
+  | .bvSignExtendUltConst4 => .app .BITVECTOR_ULT [.indexed .INT_TO_BITVECTOR [.var 3] [.var 2], .indexed .BITVECTOR_SIGN_EXTEND [.var 1] [.var 0]]
   | .setsMemberSingleton => .app .SET_MEMBER [.var 0, .app .SET_SINGLETON [.var 1]]
   | .setsSubsetElim => .app .SET_SUBSET [.var 0, .var 1]
   | .setsInsertElim => .app .SET_INSERT [.var 0, .var 1]
@@ -1667,6 +1702,7 @@ def rhsPat : TRule → TPat
   | .bvZeroExtendEliminate0 => .var 0
   | .bvSignExtendEliminate0 => .var 0
   | .bvNotNeq => .const (.boolean false)
+  | .bvUltOnes => .app .DISTINCT [.var 0, .indexed .INT_TO_BITVECTOR [.var 2] [.var 1]]
   | .bvIteWidthOne => .var 0
   | .bvIteWidthOneNot => .app .BITVECTOR_NOT [.var 0]
   | .bvEqNotSolve => .const (.boolean true)
@@ -1718,6 +1754,8 @@ def rhsPat : TRule → TPat
   | .bvSleSelf => .const (.boolean true)
   | .bvUleMax => .const (.boolean true)
   | .bvNotUlt => .app .BITVECTOR_ULE [.var 1, .var 0]
+  | .bvMultPow22b => .bvConcat [.indexed .BITVECTOR_EXTRACT [.var 4, .const (.integer (0))] [.app .BITVECTOR_NEG [.var 0]], .indexed .INT_TO_BITVECTOR [.var 3] [.const (.integer (0))]]
+  | .bvExtractMultLeadingBit => .indexed .INT_TO_BITVECTOR [.var 8] [.const (.integer (0))]
   | .bvUdivPow2NotOne => .bvConcat [.indexed .INT_TO_BITVECTOR [.var 3] [.const (.integer (0))], .indexed .BITVECTOR_EXTRACT [.var 4, .var 3] [.var 0]]
   | .bvUdivZero => .app .BITVECTOR_NOT [.indexed .INT_TO_BITVECTOR [.var 1] [.const (.integer (0))]]
   | .bvUdivOne => .var 0
@@ -1735,6 +1773,10 @@ def rhsPat : TRule → TPat
   | .bvSignExtendEqConst2 => .app .AND [.app .OR [.app .EQUAL [.indexed .BITVECTOR_EXTRACT [.var 6, .var 5] [.indexed .INT_TO_BITVECTOR [.var 3] [.var 2]], .indexed .INT_TO_BITVECTOR [.var 4] [.const (.integer (0))]], .app .EQUAL [.indexed .BITVECTOR_EXTRACT [.var 6, .var 5] [.indexed .INT_TO_BITVECTOR [.var 3] [.var 2]], .app .BITVECTOR_NOT [.indexed .INT_TO_BITVECTOR [.var 4] [.const (.integer (0))]]]], .app .EQUAL [.var 0, .indexed .BITVECTOR_EXTRACT [.var 5, .const (.integer (0))] [.indexed .INT_TO_BITVECTOR [.var 3] [.var 2]]]]
   | .bvZeroExtendUltConst1 => .app .BITVECTOR_ULT [.var 0, .indexed .BITVECTOR_EXTRACT [.var 4, .const (.integer (0))] [.indexed .INT_TO_BITVECTOR [.var 3] [.var 2]]]
   | .bvZeroExtendUltConst2 => .app .BITVECTOR_ULT [.indexed .BITVECTOR_EXTRACT [.var 4, .const (.integer (0))] [.indexed .INT_TO_BITVECTOR [.var 3] [.var 2]], .var 0]
+  | .bvSignExtendUltConst1 => .app .BITVECTOR_ULT [.var 0, .indexed .BITVECTOR_EXTRACT [.var 4, .const (.integer (0))] [.indexed .INT_TO_BITVECTOR [.var 3] [.var 2]]]
+  | .bvSignExtendUltConst2 => .app .EQUAL [.indexed .BITVECTOR_EXTRACT [.var 4, .var 4] [.var 0], .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (0))]]
+  | .bvSignExtendUltConst3 => .app .BITVECTOR_ULT [.indexed .BITVECTOR_EXTRACT [.var 4, .const (.integer (0))] [.indexed .INT_TO_BITVECTOR [.var 3] [.var 2]], .var 0]
+  | .bvSignExtendUltConst4 => .app .EQUAL [.indexed .BITVECTOR_EXTRACT [.var 4, .var 4] [.var 0], .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (1))]]
   | .setsMemberSingleton => .app .EQUAL [.var 0, .var 1]
   | .setsSubsetElim => .app .EQUAL [.app .SET_UNION [.var 0, .var 1], .var 1]
   | .setsInsertElim => .app .SET_UNION [.app .SET_SINGLETON [.var 0], .var 1]
@@ -1877,6 +1919,13 @@ def rhsPat : TRule → TPat
   | .ufInt2bvBvuleEquiv => .app .LEQ [.app .BITVECTOR_UBV_TO_INT [.var 0], .app .BITVECTOR_UBV_TO_INT [.var 1]]
   | .ufSbvToIntElim => .app .ITE [.app .EQUAL [.indexed .BITVECTOR_EXTRACT [.var 1, .var 1] [.var 0], .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (0))]], .app .BITVECTOR_UBV_TO_INT [.var 0], .app .SUB [.app .BITVECTOR_UBV_TO_INT [.var 0], .var 2]]
 
+/-- Operand whose bit-vector type determines a CPC list terminator. -/
+def bvHead : TRule → Option TPat
+  | .bvUltOnes => some (.var 0)
+  | .bvMultPow22b => some (.var 0)
+  | .bvExtractMultLeadingBit => some (.bvConcat [.indexed .INT_TO_BITVECTOR [.var 3] [.var 2], .var 4])
+  | _ => none
+
 /-- The SMT types the program needs of the arguments (`tysOk`). -/
 def argTys : TRule → List (Option SmtType)
   | .arithElimIntGt => [some .Int, some .Int]
@@ -1891,6 +1940,7 @@ def argTys : TRule → List (Option SmtType)
   | .bvExtractSignExtend3 => [none, some .Int, some .Int, some .Int, some .Int, some .Int]
   | .bvRotateLeftEliminate1 => [none, some .Int, some .Int, some .Int, some .Int]
   | .bvShlByConst1 => [none, some .Int, some .Int, some .Int]
+  | .bvExtractMultLeadingBit => [some .Int, some .Int, some .Int, some .Int, none, some .Int, some .Int, none, some .Int]
   | .bvMergeSignExtend1 => [none, some .Int, some .Int, some .Int]
   | .bvMergeSignExtend2 => [none, some .Int, some .Int, some .Int]
   | .bvSignExtendEqConst1 => [none, some .Int, some .Int, some .Int, some .Int, some .Int, some .Int]
@@ -1946,6 +1996,7 @@ def premPats : TRule → List (TPat × TPat)
   | .bvExtractSignExtend2 => [(.app .LT [.var 1, .app .BITVECTOR_SIZE [.var 0]], .const (.boolean true)), (.app .GEQ [.var 2, .app .BITVECTOR_SIZE [.var 0]], .const (.boolean true)), (.var 4, .app .SUB [.app .BITVECTOR_SIZE [.var 0], .const (.integer (1))]), (.var 5, .app .ADD [.const (.integer (1)), .app .SUB [.var 2, .app .BITVECTOR_SIZE [.var 0]]])]
   | .bvExtractSignExtend3 => [(.app .GEQ [.var 1, .app .BITVECTOR_SIZE [.var 0]], .const (.boolean true)), (.var 4, .app .ADD [.const (.integer (1)), .app .SUB [.var 2, .var 1]]), (.var 5, .app .SUB [.app .BITVECTOR_SIZE [.var 0], .const (.integer (1))])]
   | .bvNotNeq => [(.app .GT [.app .BITVECTOR_SIZE [.var 0], .const (.integer (0))], .const (.boolean true))]
+  | .bvUltOnes => [(.var 1, .app .SUB [.app .POW2 [.var 2], .const (.integer (1))])]
   | .bvRedorEliminate => [(.var 1, .app .BITVECTOR_SIZE [.var 0])]
   | .bvRedandEliminate => [(.var 1, .app .BITVECTOR_SIZE [.var 0])]
   | .bvRotateLeftEliminate1 => [(.app .EQUAL [.app .INTS_MODULUS [.var 1, .app .BITVECTOR_SIZE [.var 0]], .const (.integer (0))], .const (.boolean false)), (.var 2, .app .SUB [.app .BITVECTOR_SIZE [.var 0], .app .ADD [.const (.integer (1)), .app .INTS_MODULUS [.var 1, .app .BITVECTOR_SIZE [.var 0]]]]), (.var 3, .app .SUB [.app .BITVECTOR_SIZE [.var 0], .const (.integer (1))]), (.var 4, .app .SUB [.app .BITVECTOR_SIZE [.var 0], .app .INTS_MODULUS [.var 1, .app .BITVECTOR_SIZE [.var 0]]])]
@@ -1965,6 +2016,8 @@ def premPats : TRule → List (TPat × TPat)
   | .bvAshrByConst1 => [(.app .LT [.var 1, .app .BITVECTOR_SIZE [.var 0]], .const (.boolean true)), (.var 3, .app .SUB [.app .BITVECTOR_SIZE [.var 0], .const (.integer (1))])]
   | .bvAshrByConst2 => [(.app .GEQ [.var 1, .app .BITVECTOR_SIZE [.var 0]], .const (.boolean true)), (.app .LT [.var 1, .app .POW2 [.app .BITVECTOR_SIZE [.var 0]]], .const (.boolean true)), (.var 3, .app .SUB [.app .BITVECTOR_SIZE [.var 0], .const (.integer (1))]), (.var 4, .app .BITVECTOR_SIZE [.var 0])]
   | .bvUleMax => [(.var 2, .app .BITVECTOR_SIZE [.var 0]), (.var 1, .app .SUB [.app .POW2 [.app .BITVECTOR_SIZE [.var 0]], .const (.integer (1))])]
+  | .bvMultPow22b => [(.app .INTS_ISPOW2 [.app .SUB [.app .POW2 [.var 1], .var 2]], .const (.boolean true)), (.var 3, .app .INTS_LOG2 [.app .SUB [.app .POW2 [.var 1], .var 2]]), (.var 4, .app .SUB [.app .SUB [.var 1, .app .INTS_LOG2 [.app .SUB [.app .POW2 [.var 1], .var 2]]], .const (.integer (1))])]
+  | .bvExtractMultLeadingBit => [(.app .GT [.app .ADD [.var 3, .app .BITVECTOR_SIZE [.var 4]], .const (.integer (64))], .const (.boolean true)), (.app .GEQ [.var 2, .const (.integer (0))], .const (.boolean true)), (.app .LT [.var 2, .app .POW2 [.var 3]], .const (.boolean true)), (.app .GEQ [.var 5, .const (.integer (0))], .const (.boolean true)), (.app .LT [.var 5, .app .POW2 [.var 6]], .const (.boolean true)), (.app .LEQ [.app .SUB [.app .MULT [.const (.integer (2)), .app .ADD [.var 3, .app .BITVECTOR_SIZE [.var 4]]], .app .ADD [.app .ITE [.app .EQUAL [.var 2, .const (.integer (0))], .var 3, .app .SUB [.var 3, .app .ADD [.const (.integer (1)), .app .INTS_LOG2 [.var 2]]]], .app .ITE [.app .EQUAL [.var 5, .const (.integer (0))], .var 6, .app .SUB [.var 6, .app .ADD [.const (.integer (1)), .app .INTS_LOG2 [.var 5]]]]]], .var 1], .const (.boolean true)), (.var 8, .app .ADD [.const (.integer (1)), .app .SUB [.var 0, .var 1]])]
   | .bvUdivPow2NotOne => [(.app .INTS_ISPOW2 [.var 1], .const (.boolean true)), (.app .GT [.var 1, .const (.integer (1))], .const (.boolean true)), (.var 3, .app .INTS_LOG2 [.var 1]), (.var 4, .app .SUB [.var 2, .const (.integer (1))])]
   | .bvUremPow2NotOne => [(.app .INTS_ISPOW2 [.var 1], .const (.boolean true)), (.app .GT [.var 1, .const (.integer (1))], .const (.boolean true)), (.var 3, .app .SUB [.var 2, .app .INTS_LOG2 [.var 1]]), (.var 4, .app .SUB [.app .INTS_LOG2 [.var 1], .const (.integer (1))])]
   | .bvUremSelf => [(.var 1, .app .BITVECTOR_SIZE [.var 0])]
@@ -1976,6 +2029,10 @@ def premPats : TRule → List (TPat × TPat)
   | .bvSignExtendEqConst2 => [(.var 4, .app .ADD [.var 1, .const (.integer (1))]), (.var 5, .app .SUB [.app .BITVECTOR_SIZE [.var 0], .const (.integer (1))]), (.var 6, .app .SUB [.var 3, .const (.integer (1))])]
   | .bvZeroExtendUltConst1 => [(.var 4, .app .SUB [.app .BITVECTOR_SIZE [.var 0], .const (.integer (1))]), (.indexed .INT_TO_BITVECTOR [.var 3] [.var 2], .indexed .BITVECTOR_ZERO_EXTEND [.var 1] [.indexed .BITVECTOR_EXTRACT [.var 4, .const (.integer (0))] [.indexed .INT_TO_BITVECTOR [.var 3] [.var 2]]])]
   | .bvZeroExtendUltConst2 => [(.var 4, .app .SUB [.app .BITVECTOR_SIZE [.var 0], .const (.integer (1))]), (.indexed .INT_TO_BITVECTOR [.var 3] [.var 2], .indexed .BITVECTOR_ZERO_EXTEND [.var 1] [.indexed .BITVECTOR_EXTRACT [.var 4, .const (.integer (0))] [.indexed .INT_TO_BITVECTOR [.var 3] [.var 2]]])]
+  | .bvSignExtendUltConst1 => [(.app .OR [.app .BITVECTOR_ULE [.indexed .INT_TO_BITVECTOR [.var 3] [.var 2], .app .BITVECTOR_SHL [.indexed .INT_TO_BITVECTOR [.var 3] [.const (.integer (1))], .indexed .INT_TO_BITVECTOR [.var 3] [.app .SUB [.app .BITVECTOR_SIZE [.var 0], .const (.integer (1))]]]], .app .BITVECTOR_UGE [.indexed .INT_TO_BITVECTOR [.var 3] [.var 2], .app .BITVECTOR_SHL [.app .BITVECTOR_NOT [.indexed .INT_TO_BITVECTOR [.var 3] [.const (.integer (0))]], .indexed .INT_TO_BITVECTOR [.var 3] [.app .SUB [.app .BITVECTOR_SIZE [.var 0], .const (.integer (1))]]]]], .const (.boolean true)), (.var 4, .app .SUB [.app .BITVECTOR_SIZE [.var 0], .const (.integer (1))])]
+  | .bvSignExtendUltConst2 => [(.app .BITVECTOR_ULT [.app .BITVECTOR_SHL [.indexed .INT_TO_BITVECTOR [.var 3] [.const (.integer (1))], .indexed .INT_TO_BITVECTOR [.var 3] [.app .SUB [.app .BITVECTOR_SIZE [.var 0], .const (.integer (1))]]], .indexed .INT_TO_BITVECTOR [.var 3] [.var 2]], .const (.boolean true)), (.app .BITVECTOR_ULE [.indexed .INT_TO_BITVECTOR [.var 3] [.var 2], .app .BITVECTOR_SHL [.app .BITVECTOR_NOT [.indexed .INT_TO_BITVECTOR [.var 3] [.const (.integer (0))]], .indexed .INT_TO_BITVECTOR [.var 3] [.app .SUB [.app .BITVECTOR_SIZE [.var 0], .const (.integer (1))]]]], .const (.boolean true)), (.var 4, .app .SUB [.app .BITVECTOR_SIZE [.var 0], .const (.integer (1))])]
+  | .bvSignExtendUltConst3 => [(.app .OR [.app .BITVECTOR_ULT [.indexed .INT_TO_BITVECTOR [.var 3] [.var 2], .app .BITVECTOR_SHL [.indexed .INT_TO_BITVECTOR [.var 3] [.const (.integer (1))], .indexed .INT_TO_BITVECTOR [.var 3] [.app .SUB [.app .BITVECTOR_SIZE [.var 0], .const (.integer (1))]]]], .app .BITVECTOR_UGE [.indexed .INT_TO_BITVECTOR [.var 3] [.var 2], .app .BITVECTOR_NOT [.app .BITVECTOR_SHL [.indexed .INT_TO_BITVECTOR [.var 3] [.const (.integer (1))], .indexed .INT_TO_BITVECTOR [.var 3] [.app .SUB [.app .BITVECTOR_SIZE [.var 0], .const (.integer (1))]]]]]], .const (.boolean true)), (.var 4, .app .SUB [.app .BITVECTOR_SIZE [.var 0], .const (.integer (1))])]
+  | .bvSignExtendUltConst4 => [(.app .BITVECTOR_ULE [.app .BITVECTOR_NOT [.app .BITVECTOR_SHL [.app .BITVECTOR_NOT [.indexed .INT_TO_BITVECTOR [.var 3] [.const (.integer (0))]], .indexed .INT_TO_BITVECTOR [.var 3] [.app .SUB [.app .BITVECTOR_SIZE [.var 0], .const (.integer (1))]]]], .indexed .INT_TO_BITVECTOR [.var 3] [.var 2]], .const (.boolean true)), (.app .BITVECTOR_ULE [.indexed .INT_TO_BITVECTOR [.var 3] [.var 2], .app .BITVECTOR_NOT [.app .BITVECTOR_SHL [.indexed .INT_TO_BITVECTOR [.var 3] [.const (.integer (1))], .indexed .INT_TO_BITVECTOR [.var 3] [.app .SUB [.app .BITVECTOR_SIZE [.var 0], .const (.integer (1))]]]]], .const (.boolean true)), (.var 4, .app .SUB [.app .BITVECTOR_SIZE [.var 0], .const (.integer (1))])]
   | .strEqCtnFullFalse1 => [(.app .STRING_CONTAINS [.var 1, .var 0], .const (.boolean false))]
   | .strEqCtnFullFalse2 => [(.app .STRING_CONTAINS [.var 0, .var 1], .const (.boolean false))]
   | .strEqLenFalse => [(.app .EQUAL [.app .STRING_LENGTH [.var 0], .app .STRING_LENGTH [.var 1]], .const (.boolean false))]

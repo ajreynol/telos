@@ -110,6 +110,21 @@ theorem toEo_ne_stuck {a : Node} (h : a.smtTypeF ≠ SmtType.None) : a.toEo ≠ 
   show __smtx_typeof (__eo_to_smt a.toEo) = _
   rw [he, show __eo_to_smt Term.Stuck = SmtTerm.None from rfl, __smtx_typeof.eq_def]
 
+open Node in
+theorem typeof_bv [LogosFacts] {t : Term} {w : Nat} (h : termTy t = .BitVec w) :
+    __eo_typeof t = .Apply (.UOp .BitVec) (.Numeral (w : Int)) := by
+  have hne : __smtx_typeof (__eo_to_smt t) ≠ .None := by change termTy t ≠ _; rw [h]; simp
+  have hwidth : __eo_to_smt_type (.Apply (.UOp .BitVec) (.Numeral (w : Int))) = .BitVec w := by
+    simp [__eo_to_smt_type, native_zleq, SmtEval.native_zleq, native_ite, native_int_to_nat]
+  exact LogosFacts.eo_typeof_of_smt _ _ hne
+    (by rw [hwidth]; simp [__smtx_type_wf, __smtx_type_wf_component, __smtx_type_wf_rec, SmtEval.native_and])
+    (by rw [hwidth]; exact h)
+
+theorem to_bin (w v : Int) (hw : 0 ≤ w) (hb : w < 4294967296) :
+    __eo_to_bin (.Numeral w) (.Numeral v) = .Binary w (v % 2 ^ w.toNat) := by
+  simp [__eo_to_bin, __eo_mk_binary, native_ite, native_and, native_zleq, native_zlt,
+    hw, hb, not_lt.mpr hw, native_int_pow2, native_zexp_total, native_mod_total]
+
 end Template
 
 open Template
@@ -222,13 +237,42 @@ theorem wfOkT_of : ∀ {ws : List Bool} {args : List Node},
     exact wfOkT_of (ws := ws) (args := as) h
 termination_by ws => ws.length
 
+private theorem listNil_bv (w : Nat) :
+    __eo_nil (.UOp ._at__at_TypedList_cons) (.Apply (.UOp .BitVec) (.Numeral (w : Int))) =
+      .Apply (.UOp ._at__at_TypedList_nil) (TypeNode.eoOfSmt (.BitVec w)) := by
+  simp [TypeNode.eoOfSmt, TypeNode.ofSmt, TypeNode.toEo, __eo_nil, __eo_nil__at__at_TypedList_cons]
+
+private theorem mulNil_bv (w : Nat) (hw : w < 4294967296) :
+    __eo_nil (.UOp .bvmul) (.Apply (.UOp .BitVec) (.Numeral (w : Int))) = .Binary w (1 % (2 : Int) ^ w) := by
+  change __eo_to_bin (.Numeral (w : Int)) (.Numeral 1) = _
+  rw [to_bin _ _ (by omega) (by omega)]
+  rfl
+
+/-- The typed-list and multiplication terminators both follow from the
+SMT type of the first operand. -/
+private theorem TRule.bvHeadOkT_of [LogosFacts] {r : TRule} {args : List Node}
+    (h : r.bvHeadOk args = true) : r.BvHeadOkT (args.map Node.toEo) := by
+  intro p hp
+  rw [bvHeadOk, hp] at h
+  simp only at h
+  split at h
+  next w he =>
+    change Nat at w
+    obtain ⟨c, hc, ht⟩ := Option.map_eq_some_iff.1 he
+    rw [Node.smtTypeF_eq] at ht
+    rw [← TPat.toEo_inst hc]
+    refine ⟨w, ht, ?_⟩
+    rw [typeof_bv (t := c.toEo) (w := w) ht]
+    exact ⟨listNil_bv w, mulNil_bv w (of_decide_eq_true h)⟩
+  next => contradiction
+
 /-- The rule's step, from its premises for the arguments, is the equation of
 its sides. -/
-theorem TRule.sides_step {r : TRule} {args : List Node} {n m : Node} (h : r.SidesOk args n m) :
+theorem TRule.sides_step [LogosFacts] {r : TRule} {args : List Node} {n m : Node} (h : r.SidesOk args n m) :
     cmdTranslationOk (.step r.rule (r.argList args) (idxList r.premPats.length)) ∧
       __eo_cmd_step_proven (provenState (r.premTerms (args.map Node.toEo))) r.rule (r.argList args)
         (idxList r.premPats.length) = eqFormula n m := by
-  obtain ⟨hl, hr, -, ha, hi, hwf⟩ := h
+  obtain ⟨hl, hr, -, ha, hi, hwf, hb⟩ := h
   unfold TRule.lhs at hl
   unfold TRule.rhs at hr
   split at hl
@@ -242,11 +286,12 @@ theorem TRule.sides_step {r : TRule} {args : List Node} {n m : Node} (h : r.Side
       rintro _ ⟨a, hm, rfl⟩
       have := ha a hm; rw [Node.smtTypeF_eq] at this; exact this
     have := TRule.prog_eq r (args.map Node.toEo) (by simp [hlen]) hs (tysOkT_of hi) (wfOkT_of hwf) hT
+      (TRule.bvHeadOkT_of hb)
     refine ⟨this.1, ?_⟩
     rw [TRule.argList, this.2, eqFormula, TPat.toEo_inst hl, TPat.toEo_inst hr]
   · exact absurd hl (by simp)
 
-theorem TRule.step_eq {r : TRule} {args : List Node} {n m : Node} (h : r.Ok args n m) :
+theorem TRule.step_eq [LogosFacts] {r : TRule} {args : List Node} {n m : Node} (h : r.Ok args n m) :
     cmdTranslationOk (.step r.rule (r.argList args) .nil) ∧
       __eo_cmd_step_proven CState.nil r.rule (r.argList args) .nil = eqFormula n m := by
   have := TRule.sides_step h.2

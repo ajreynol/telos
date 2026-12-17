@@ -10,6 +10,14 @@ set_option linter.unusedSimpArgs false
 
 namespace Telos.TRule
 
+/-- The terminators computed by CPC for the marked operand. -/
+def BvHeadOkT (r : TRule) (xs : List Term) : Prop :=
+  ∀ p, r.bvHead = some p → ∃ w : Nat,
+    __smtx_typeof (__eo_to_smt (p.term xs)) = .BitVec w ∧
+    __eo_nil (.UOp ._at__at_TypedList_cons) (__eo_typeof (p.term xs)) =
+      .Apply (.UOp ._at__at_TypedList_nil) (TypeNode.eoOfSmt (.BitVec w)) ∧
+    __eo_nil (.UOp .bvmul) (__eo_typeof (p.term xs)) = .Binary w (1 % (2 : Int) ^ w)
+
 theorem prog_eq_arithDivTotalZeroReal (xs : List Term) (hl : xs.length = 1)
     (hs : ∀ x ∈ xs, x ≠ .Stuck) (ht : TysOkT TRule.arithDivTotalZeroReal.argTys xs)
     (hw : WfOkT TRule.arithDivTotalZeroReal.wfArgs xs) (hT : ∀ x ∈ xs, eoHasSmtTranslation x) :
@@ -1944,6 +1952,29 @@ theorem prog_eq_bvNotNeq (xs : List Term) (hl : xs.length = 1)
     unfold __eo_prog_bv_not_neq
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg, TRule.tyArgs, insertAt, strTy, __seq_empty]
 
+theorem prog_eq_bvUltOnes (xs : List Term) (hl : xs.length = 3)
+    (hs : ∀ x ∈ xs, x ≠ .Stuck) (ht : TysOkT TRule.bvUltOnes.argTys xs)
+    (hw : WfOkT TRule.bvUltOnes.wfArgs xs) (hT : ∀ x ∈ xs, eoHasSmtTranslation x)
+    (hb : TRule.bvUltOnes.BvHeadOkT xs) :
+    cmdTranslationOk (.step .bv_ult_ones (argListT (insertAt TRule.bvUltOnes.tyArgs xs)) (idxList 1)) ∧
+      __eo_cmd_step_proven (provenState (TRule.bvUltOnes.premTerms xs)) .bv_ult_ones
+        (argListT (insertAt TRule.bvUltOnes.tyArgs xs))
+        (idxList 1) =
+        eoApp2 UserOp.eq (TRule.bvUltOnes.lhsPat.term xs) (TRule.bvUltOnes.rhsPat.term xs) := by
+  match xs, hl with
+  | [x0, x1, x2], _ =>
+    have hx0 := hs x0 (by simp)
+    have tx0 := hT x0 (by simp)
+    have hx1 := hs x1 (by simp)
+    have tx1 := hT x1 (by simp)
+    have hx2 := hs x2 (by simp)
+    have tx2 := hT x2 (by simp)
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, trivial⟩, ?_⟩
+    show __eo_prog_bv_ult_ones x0 x1 x2 (Proof.pf _) = _
+    obtain ⟨w, hw₀, ht₀, hm₀⟩ := hb (.var 0) rfl
+    clear hb
+    simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg, TRule.tyArgs, insertAt, strTy, __seq_empty, TPat.indexedShape, __eo_mk_apply, eoApp1, __eo_prog_bv_ult_ones]
+
 theorem prog_eq_bvIteWidthOne (xs : List Term) (hl : xs.length = 1)
     (hs : ∀ x ∈ xs, x ≠ .Stuck) (ht : TysOkT TRule.bvIteWidthOne.argTys xs)
     (hw : WfOkT TRule.bvIteWidthOne.wfArgs xs) (hT : ∀ x ∈ xs, eoHasSmtTranslation x) :
@@ -2942,6 +2973,99 @@ theorem prog_eq_bvNotUlt (xs : List Term) (hl : xs.length = 2)
     unfold __eo_prog_bv_not_ult
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg, TRule.tyArgs, insertAt, strTy, __seq_empty]
 
+theorem prog_eq_bvMultPow22b (xs : List Term) (hl : xs.length = 5)
+    (hs : ∀ x ∈ xs, x ≠ .Stuck) (ht : TysOkT TRule.bvMultPow22b.argTys xs)
+    (hw : WfOkT TRule.bvMultPow22b.wfArgs xs) (hT : ∀ x ∈ xs, eoHasSmtTranslation x)
+    (hb : TRule.bvMultPow22b.BvHeadOkT xs) :
+    cmdTranslationOk (.step .bv_mult_pow2_2b (argListT (insertAt TRule.bvMultPow22b.tyArgs xs)) (idxList 3)) ∧
+      __eo_cmd_step_proven (provenState (TRule.bvMultPow22b.premTerms xs)) .bv_mult_pow2_2b
+        (argListT (insertAt TRule.bvMultPow22b.tyArgs xs))
+        (idxList 3) =
+        eoApp2 UserOp.eq (TRule.bvMultPow22b.lhsPat.term xs) (TRule.bvMultPow22b.rhsPat.term xs) := by
+  match xs, hl with
+  | [x0, x1, x2, x3, x4], _ =>
+    have hx0 := hs x0 (by simp)
+    have tx0 := hT x0 (by simp)
+    have hx1 := hs x1 (by simp)
+    have tx1 := hT x1 (by simp)
+    have hx2 := hs x2 (by simp)
+    have tx2 := hT x2 (by simp)
+    have hx3 := hs x3 (by simp)
+    have tx3 := hT x3 (by simp)
+    have hx4 := hs x4 (by simp)
+    have tx4 := hT x4 (by simp)
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, tx3, tx4, trivial⟩, ?_⟩
+    show __eo_prog_bv_mult_pow2_2b x0 x1 x2 x3 x4 (Proof.pf _) (Proof.pf _) (Proof.pf _) = _
+    obtain ⟨w, hw₀, ht₀, hm₀⟩ := hb (.var 0) rfl
+    clear hb
+    simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg, TRule.tyArgs, insertAt, strTy, __seq_empty, TPat.indexedShape, __eo_mk_apply, eoApp1, __eo_prog_bv_mult_pow2_2b]
+
+set_option maxRecDepth 4096 in
+theorem prog_eq_bvExtractMultLeadingBit (xs : List Term) (hl : xs.length = 9)
+    (hs : ∀ x ∈ xs, x ≠ .Stuck) (ht : TysOkT TRule.bvExtractMultLeadingBit.argTys xs)
+    (hw : WfOkT TRule.bvExtractMultLeadingBit.wfArgs xs) (hT : ∀ x ∈ xs, eoHasSmtTranslation x)
+    (hb : TRule.bvExtractMultLeadingBit.BvHeadOkT xs) :
+    cmdTranslationOk (.step .bv_extract_mult_leading_bit (argListT (insertAt TRule.bvExtractMultLeadingBit.tyArgs xs)) (idxList 7)) ∧
+      __eo_cmd_step_proven (provenState (TRule.bvExtractMultLeadingBit.premTerms xs)) .bv_extract_mult_leading_bit
+        (argListT (insertAt TRule.bvExtractMultLeadingBit.tyArgs xs))
+        (idxList 7) =
+        eoApp2 UserOp.eq (TRule.bvExtractMultLeadingBit.lhsPat.term xs) (TRule.bvExtractMultLeadingBit.rhsPat.term xs) := by
+  match xs, hl with
+  | [x0, x1, x2, x3, x4, x5, x6, x7, x8], _ =>
+    have hx0 := hs x0 (by simp)
+    have tx0 := hT x0 (by simp)
+    have hx1 := hs x1 (by simp)
+    have tx1 := hT x1 (by simp)
+    have hx2 := hs x2 (by simp)
+    have tx2 := hT x2 (by simp)
+    have hx3 := hs x3 (by simp)
+    have tx3 := hT x3 (by simp)
+    have hx4 := hs x4 (by simp)
+    have tx4 := hT x4 (by simp)
+    have hx5 := hs x5 (by simp)
+    have tx5 := hT x5 (by simp)
+    have hx6 := hs x6 (by simp)
+    have tx6 := hT x6 (by simp)
+    have hx7 := hs x7 (by simp)
+    have tx7 := hT x7 (by simp)
+    have hx8 := hs x8 (by simp)
+    have tx8 := hT x8 (by simp)
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, tx3, tx4, tx5, tx6, tx7, tx8, trivial⟩, ?_⟩
+    show __eo_prog_bv_extract_mult_leading_bit x0 x1 x2 x3 x4 x5 x6 x7 x8 (Proof.pf _) (Proof.pf _) (Proof.pf _) (Proof.pf _) (Proof.pf _) (Proof.pf _) (Proof.pf _) = _
+    obtain ⟨w, hw₀, ht₀, hm₀⟩ := hb (.bvConcat [.indexed .INT_TO_BITVECTOR [.var 3] [.var 2], .var 4]) rfl
+    clear hb
+    have hOne : __smtx_typeof (__eo_to_smt (.Numeral 1)) = .Int := by rfl
+    have hTwo : __smtx_typeof (__eo_to_smt (.Numeral 2)) = .Int := by rfl
+    have h2 : __smtx_typeof (__eo_to_smt x2) = .Int := ht.2.2.1
+    have h3 : __smtx_typeof (__eo_to_smt x3) = .Int := ht.2.2.2.1
+    have hi : __smtx_typeof (__eo_to_smt
+        (.Apply (.Apply (.Apply (.UOp .ite) (.Apply (.Apply (.UOp .eq) x2) (.Numeral 0))) x3)
+          (.Apply (.Apply (.UOp .neg) x3) (.Apply (.Apply (.UOp .plus) (.Numeral 1))
+            (.Apply (.Apply (.UOp .plus) (.Apply (.UOp .int_log2) x2)) (.Numeral 0)))))) = .Int := by
+      change __smtx_typeof_ite (__smtx_typeof_eq (__smtx_typeof (__eo_to_smt x2)) .Int)
+        (__smtx_typeof (__eo_to_smt x3))
+        (__smtx_typeof_arith_overload_op_2 (__smtx_typeof (__eo_to_smt x3))
+          (__smtx_typeof_arith_overload_op_2 .Int (__smtx_typeof_arith_overload_op_2
+            (SmtEval.native_ite (native_Teq (__smtx_typeof (__eo_to_smt x2)) .Int) SmtType.Int SmtType.None)
+            .Int))) = .Int
+      rw [h2, h3]
+      rfl
+    simp [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg, TRule.tyArgs, insertAt, strTy, __seq_empty, TPat.indexedShape, __eo_mk_apply, eoApp1] at hw₀ hm₀ ⊢
+    simp only [hOne, hTwo, h3, hi, hw₀, typedNilOfType]
+    clear hs ht hw hT ht₀ hw₀ hOne hTwo h2 h3 hi tx0 tx1 tx2 tx3 tx4 tx5 tx6 tx7 tx8
+    unfold __eo_prog_bv_extract_mult_leading_bit
+    split <;> try contradiction
+    · subst_vars
+      simp only [Proof.pf.injEq, Term.Apply.injEq, true_and, and_true, and_self] at *
+      casesm* _ ∧ _
+      subst_vars
+      simp [*, __eo_and, __eo_eq, native_teq, __eo_requires, SmtEval.native_ite, SmtEval.native_and,
+        SmtEval.native_not, __eo_mk_apply]
+    · subst_vars
+      rename_i h
+      exfalso
+      apply h <;> rfl
+
 theorem prog_eq_bvUdivPow2NotOne (xs : List Term) (hl : xs.length = 5)
     (hs : ∀ x ∈ xs, x ≠ .Stuck) (ht : TysOkT TRule.bvUdivPow2NotOne.argTys xs)
     (hw : WfOkT TRule.bvUdivPow2NotOne.wfArgs xs) (hT : ∀ x ∈ xs, eoHasSmtTranslation x) :
@@ -3307,6 +3431,102 @@ theorem prog_eq_bvZeroExtendUltConst2 (xs : List Term) (hl : xs.length = 5)
     refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, tx3, tx4, trivial⟩, ?_⟩
     show __eo_prog_bv_zero_extend_ult_const_2 x0 x1 x2 x3 x4 (Proof.pf _) (Proof.pf _) = _
     simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg, TRule.tyArgs, insertAt, strTy, __seq_empty, TPat.indexedShape, __eo_prog_bv_zero_extend_ult_const_2]
+
+theorem prog_eq_bvSignExtendUltConst1 (xs : List Term) (hl : xs.length = 5)
+    (hs : ∀ x ∈ xs, x ≠ .Stuck) (ht : TysOkT TRule.bvSignExtendUltConst1.argTys xs)
+    (hw : WfOkT TRule.bvSignExtendUltConst1.wfArgs xs) (hT : ∀ x ∈ xs, eoHasSmtTranslation x) :
+    cmdTranslationOk (.step .bv_sign_extend_ult_const_1 (argListT (insertAt TRule.bvSignExtendUltConst1.tyArgs xs)) (idxList 2)) ∧
+      __eo_cmd_step_proven (provenState (TRule.bvSignExtendUltConst1.premTerms xs)) .bv_sign_extend_ult_const_1
+        (argListT (insertAt TRule.bvSignExtendUltConst1.tyArgs xs))
+        (idxList 2) =
+        eoApp2 UserOp.eq (TRule.bvSignExtendUltConst1.lhsPat.term xs) (TRule.bvSignExtendUltConst1.rhsPat.term xs) := by
+  match xs, hl with
+  | [x0, x1, x2, x3, x4], _ =>
+    have hx0 := hs x0 (by simp)
+    have tx0 := hT x0 (by simp)
+    have hx1 := hs x1 (by simp)
+    have tx1 := hT x1 (by simp)
+    have hx2 := hs x2 (by simp)
+    have tx2 := hT x2 (by simp)
+    have hx3 := hs x3 (by simp)
+    have tx3 := hT x3 (by simp)
+    have hx4 := hs x4 (by simp)
+    have tx4 := hT x4 (by simp)
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, tx3, tx4, trivial⟩, ?_⟩
+    show __eo_prog_bv_sign_extend_ult_const_1 x0 x1 x2 x3 x4 (Proof.pf _) (Proof.pf _) = _
+    simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg, TRule.tyArgs, insertAt, strTy, __seq_empty, TPat.indexedShape, __eo_prog_bv_sign_extend_ult_const_1]
+
+theorem prog_eq_bvSignExtendUltConst2 (xs : List Term) (hl : xs.length = 5)
+    (hs : ∀ x ∈ xs, x ≠ .Stuck) (ht : TysOkT TRule.bvSignExtendUltConst2.argTys xs)
+    (hw : WfOkT TRule.bvSignExtendUltConst2.wfArgs xs) (hT : ∀ x ∈ xs, eoHasSmtTranslation x) :
+    cmdTranslationOk (.step .bv_sign_extend_ult_const_2 (argListT (insertAt TRule.bvSignExtendUltConst2.tyArgs xs)) (idxList 3)) ∧
+      __eo_cmd_step_proven (provenState (TRule.bvSignExtendUltConst2.premTerms xs)) .bv_sign_extend_ult_const_2
+        (argListT (insertAt TRule.bvSignExtendUltConst2.tyArgs xs))
+        (idxList 3) =
+        eoApp2 UserOp.eq (TRule.bvSignExtendUltConst2.lhsPat.term xs) (TRule.bvSignExtendUltConst2.rhsPat.term xs) := by
+  match xs, hl with
+  | [x0, x1, x2, x3, x4], _ =>
+    have hx0 := hs x0 (by simp)
+    have tx0 := hT x0 (by simp)
+    have hx1 := hs x1 (by simp)
+    have tx1 := hT x1 (by simp)
+    have hx2 := hs x2 (by simp)
+    have tx2 := hT x2 (by simp)
+    have hx3 := hs x3 (by simp)
+    have tx3 := hT x3 (by simp)
+    have hx4 := hs x4 (by simp)
+    have tx4 := hT x4 (by simp)
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, tx3, tx4, trivial⟩, ?_⟩
+    show __eo_prog_bv_sign_extend_ult_const_2 x0 x1 x2 x3 x4 (Proof.pf _) (Proof.pf _) (Proof.pf _) = _
+    simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg, TRule.tyArgs, insertAt, strTy, __seq_empty, TPat.indexedShape, __eo_prog_bv_sign_extend_ult_const_2]
+
+theorem prog_eq_bvSignExtendUltConst3 (xs : List Term) (hl : xs.length = 5)
+    (hs : ∀ x ∈ xs, x ≠ .Stuck) (ht : TysOkT TRule.bvSignExtendUltConst3.argTys xs)
+    (hw : WfOkT TRule.bvSignExtendUltConst3.wfArgs xs) (hT : ∀ x ∈ xs, eoHasSmtTranslation x) :
+    cmdTranslationOk (.step .bv_sign_extend_ult_const_3 (argListT (insertAt TRule.bvSignExtendUltConst3.tyArgs xs)) (idxList 2)) ∧
+      __eo_cmd_step_proven (provenState (TRule.bvSignExtendUltConst3.premTerms xs)) .bv_sign_extend_ult_const_3
+        (argListT (insertAt TRule.bvSignExtendUltConst3.tyArgs xs))
+        (idxList 2) =
+        eoApp2 UserOp.eq (TRule.bvSignExtendUltConst3.lhsPat.term xs) (TRule.bvSignExtendUltConst3.rhsPat.term xs) := by
+  match xs, hl with
+  | [x0, x1, x2, x3, x4], _ =>
+    have hx0 := hs x0 (by simp)
+    have tx0 := hT x0 (by simp)
+    have hx1 := hs x1 (by simp)
+    have tx1 := hT x1 (by simp)
+    have hx2 := hs x2 (by simp)
+    have tx2 := hT x2 (by simp)
+    have hx3 := hs x3 (by simp)
+    have tx3 := hT x3 (by simp)
+    have hx4 := hs x4 (by simp)
+    have tx4 := hT x4 (by simp)
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, tx3, tx4, trivial⟩, ?_⟩
+    show __eo_prog_bv_sign_extend_ult_const_3 x0 x1 x2 x3 x4 (Proof.pf _) (Proof.pf _) = _
+    simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg, TRule.tyArgs, insertAt, strTy, __seq_empty, TPat.indexedShape, __eo_prog_bv_sign_extend_ult_const_3]
+
+theorem prog_eq_bvSignExtendUltConst4 (xs : List Term) (hl : xs.length = 5)
+    (hs : ∀ x ∈ xs, x ≠ .Stuck) (ht : TysOkT TRule.bvSignExtendUltConst4.argTys xs)
+    (hw : WfOkT TRule.bvSignExtendUltConst4.wfArgs xs) (hT : ∀ x ∈ xs, eoHasSmtTranslation x) :
+    cmdTranslationOk (.step .bv_sign_extend_ult_const_4 (argListT (insertAt TRule.bvSignExtendUltConst4.tyArgs xs)) (idxList 3)) ∧
+      __eo_cmd_step_proven (provenState (TRule.bvSignExtendUltConst4.premTerms xs)) .bv_sign_extend_ult_const_4
+        (argListT (insertAt TRule.bvSignExtendUltConst4.tyArgs xs))
+        (idxList 3) =
+        eoApp2 UserOp.eq (TRule.bvSignExtendUltConst4.lhsPat.term xs) (TRule.bvSignExtendUltConst4.rhsPat.term xs) := by
+  match xs, hl with
+  | [x0, x1, x2, x3, x4], _ =>
+    have hx0 := hs x0 (by simp)
+    have tx0 := hT x0 (by simp)
+    have hx1 := hs x1 (by simp)
+    have tx1 := hT x1 (by simp)
+    have hx2 := hs x2 (by simp)
+    have tx2 := hT x2 (by simp)
+    have hx3 := hs x3 (by simp)
+    have tx3 := hT x3 (by simp)
+    have hx4 := hs x4 (by simp)
+    have tx4 := hT x4 (by simp)
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, tx1, tx2, tx3, tx4, trivial⟩, ?_⟩
+    show __eo_prog_bv_sign_extend_ult_const_4 x0 x1 x2 x3 x4 (Proof.pf _) (Proof.pf _) (Proof.pf _) = _
+    simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg, TRule.tyArgs, insertAt, strTy, __seq_empty, TPat.indexedShape, __eo_prog_bv_sign_extend_ult_const_4]
 
 theorem prog_eq_setsMemberSingleton (xs : List Term) (hl : xs.length = 2)
     (hs : ∀ x ∈ xs, x ≠ .Stuck) (ht : TysOkT TRule.setsMemberSingleton.argTys xs)
@@ -6087,7 +6307,7 @@ theorem prog_eq_ufSbvToIntElim (xs : List Term) (hl : xs.length = 3)
 that are not stuck, have SMT translations, and have the types `argTys` asks. -/
 theorem prog_eq (r : TRule) (xs : List Term) (hl : xs.length = r.arity)
     (hs : ∀ x ∈ xs, x ≠ .Stuck) (ht : TysOkT r.argTys xs) (hw : WfOkT r.wfArgs xs)
-    (hT : ∀ x ∈ xs, eoHasSmtTranslation x) :
+    (hT : ∀ x ∈ xs, eoHasSmtTranslation x) (hb : r.BvHeadOkT xs) :
     cmdTranslationOk (.step r.rule (argListT (insertAt r.tyArgs xs)) (idxList r.premPats.length)) ∧
       __eo_cmd_step_proven (provenState (r.premTerms xs)) r.rule (argListT (insertAt r.tyArgs xs))
         (idxList r.premPats.length) =
@@ -6192,6 +6412,7 @@ theorem prog_eq (r : TRule) (xs : List Term) (hl : xs.length = r.arity)
   | .bvZeroExtendEliminate0 => prog_eq_bvZeroExtendEliminate0 xs hl hs ht hw hT
   | .bvSignExtendEliminate0 => prog_eq_bvSignExtendEliminate0 xs hl hs ht hw hT
   | .bvNotNeq => prog_eq_bvNotNeq xs hl hs ht hw hT
+  | .bvUltOnes => prog_eq_bvUltOnes xs hl hs ht hw hT hb
   | .bvIteWidthOne => prog_eq_bvIteWidthOne xs hl hs ht hw hT
   | .bvIteWidthOneNot => prog_eq_bvIteWidthOneNot xs hl hs ht hw hT
   | .bvEqNotSolve => prog_eq_bvEqNotSolve xs hl hs ht hw hT
@@ -6243,6 +6464,8 @@ theorem prog_eq (r : TRule) (xs : List Term) (hl : xs.length = r.arity)
   | .bvSleSelf => prog_eq_bvSleSelf xs hl hs ht hw hT
   | .bvUleMax => prog_eq_bvUleMax xs hl hs ht hw hT
   | .bvNotUlt => prog_eq_bvNotUlt xs hl hs ht hw hT
+  | .bvMultPow22b => prog_eq_bvMultPow22b xs hl hs ht hw hT hb
+  | .bvExtractMultLeadingBit => prog_eq_bvExtractMultLeadingBit xs hl hs ht hw hT hb
   | .bvUdivPow2NotOne => prog_eq_bvUdivPow2NotOne xs hl hs ht hw hT
   | .bvUdivZero => prog_eq_bvUdivZero xs hl hs ht hw hT
   | .bvUdivOne => prog_eq_bvUdivOne xs hl hs ht hw hT
@@ -6260,6 +6483,10 @@ theorem prog_eq (r : TRule) (xs : List Term) (hl : xs.length = r.arity)
   | .bvSignExtendEqConst2 => prog_eq_bvSignExtendEqConst2 xs hl hs ht hw hT
   | .bvZeroExtendUltConst1 => prog_eq_bvZeroExtendUltConst1 xs hl hs ht hw hT
   | .bvZeroExtendUltConst2 => prog_eq_bvZeroExtendUltConst2 xs hl hs ht hw hT
+  | .bvSignExtendUltConst1 => prog_eq_bvSignExtendUltConst1 xs hl hs ht hw hT
+  | .bvSignExtendUltConst2 => prog_eq_bvSignExtendUltConst2 xs hl hs ht hw hT
+  | .bvSignExtendUltConst3 => prog_eq_bvSignExtendUltConst3 xs hl hs ht hw hT
+  | .bvSignExtendUltConst4 => prog_eq_bvSignExtendUltConst4 xs hl hs ht hw hT
   | .setsMemberSingleton => prog_eq_setsMemberSingleton xs hl hs ht hw hT
   | .setsSubsetElim => prog_eq_setsSubsetElim xs hl hs ht hw hT
   | .setsInsertElim => prog_eq_setsInsertElim xs hl hs ht hw hT

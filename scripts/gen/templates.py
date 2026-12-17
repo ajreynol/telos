@@ -34,13 +34,13 @@ CHECKS = ROOT / ".lake/packages/Cpc/Cpc/CmdTranslation.lean"
 # Rules whose generated proof does not go through.
 EXCLUDE: set[str] = {
     # The typed-list nil of distinct depends on the first operand's type.
-    "bv-ult-ones", "distinct-binary-elim",
+    "distinct-binary-elim",
     # A bit-vector nil, of the width of the arguments.
     "bv-commutative-xor", "bv-commutative-add", "bv-sub-eliminate", "bv-eq-xor-solve",
     "bv-nand-eliminate", "bv-nor-eliminate", "bv-xnor-eliminate", "bv-ite-merge-then-if",
     "bv-ite-merge-else-if", "bv-ite-merge-then-else", "bv-ite-merge-else-else", "bv-xor-not",
     "bv-mult-slt-mult-1", "bv-mult-slt-mult-2", "bv-uaddo-eliminate", "bv-saddo-eliminate",
-    "bv-smod-eliminate", "bv-xor-duplicate", "bv-mult-pow2-2b", "bv-extract-mult-leading-bit",
+    "bv-smod-eliminate", "bv-xor-duplicate",
     # A regular expression constant the program writes otherwise.
     "re-all-elim", "re-star-none", "re-star-emp",
     # Premise programs the generated tactic does not prove (a premise of a
@@ -59,6 +59,15 @@ EXCLUDE: set[str] = {
 
 # The kinds whose CPC nil depends on the type of the first element.
 TYPED_NIL = {"ADD", "MULT", "STRING_CONCAT"}
+
+# The first operand determines the terminator of a typed list or product.
+# The leading-bit rule multiplies two concatenations.
+BV_HEAD = {
+    "bv-ult-ones": ".var 0",
+    "bv-mult-pow2-2b": ".var 0",
+    "bv-extract-mult-leading-bit":
+        ".bvConcat [.indexed .INT_TO_BITVECTOR [.var 3] [.var 2], .var 4]",
+}
 
 # The translation of the type argument `(Seq Char)`.
 TY_SIMPS = (", strTy, __eo_translatable_type, __eo_to_smt_type, __smtx_type_wf, __smtx_typeof_guard, "
@@ -130,10 +139,12 @@ def premise_sides(item: str) -> tuple[str, str]:
 
 
 def candidate(name: str, b: str):
-    # CPC represents (@bv v w) as ((_ int_to_bv w) v). Only take literals
-    # whose value and width are constants or individual rule arguments.
+    # CPC represents (@bv v w) as ((_ int_to_bv w) v). In sign-extension
+    # premises the value is the position of the operand's sign bit.
     atom = r"\((\.const \(\.integer \(-?\d+\)\)|\.var \d+)\)"
     b = re.sub(r"\.bvLit " + atom + " " + atom, r".indexed .INT_TO_BITVECTOR [\2] [\1]", b)
+    sign_bit = r"\((\.app \.SUB \[\.app \.BITVECTOR_SIZE \[\.var \d+\], \.const \(\.integer \(1\)\)\])\)"
+    b = re.sub(r"\.bvLit " + sign_bit + " " + atom, r".indexed .INT_TO_BITVECTOR [\2] [\1]", b)
     b = b.replace(".app .BITVECTOR_CONCAT ", ".bvConcat ")
     type_args = field(b, "typeArgs")
     type_args = [tuple(map(int, re.findall(r"\d+", t))) for t in split_top(type_args[1:-1])] if type_args else []
@@ -222,6 +233,10 @@ def main():
     core += [f"  | .{r['ctor']} => {r['lhs']}\n" for r in rules]
     core += ["\n/-- The right-hand side. -/\ndef rhsPat : TRule → TPat\n"]
     core += [f"  | .{r['ctor']} => {r['rhs']}\n" for r in rules]
+    core += ["\n/-- Operand whose bit-vector type determines a CPC list terminator. -/\n",
+             "def bvHead : TRule → Option TPat\n"]
+    core += [f"  | .{camel(n)} => some ({p})\n" for n, p in BV_HEAD.items()]
+    core += ["  | _ => none\n"]
     core += ["\n/-- The SMT types the program needs of the arguments (`tysOk`). -/\n",
              "def argTys : TRule → List (Option SmtType)\n"]
     core += [f"  | .{r['ctor']} => [{', '.join(r['tys'])}]\n" for r in rules if r["tys"]]
@@ -247,14 +262,26 @@ def main():
              "TRule.tyArgs, insertAt, strTy, __seq_empty")
     pf = [hdr, "import TelosProofs.Core.LogosFacts\nimport Telos.Core.Template\n\n",
           "/-! Each template rule's step is its patterns' equation (`TRule.prog_eq`). -/\n\n",
-          "open Eo Smtm\n\nset_option linter.unusedSimpArgs false\n\nnamespace Telos.TRule\n\n"]
+          "open Eo Smtm\n\nset_option linter.unusedSimpArgs false\n\nnamespace Telos.TRule\n\n",
+          """/-- The terminators computed by CPC for the marked operand. -/
+def BvHeadOkT (r : TRule) (xs : List Term) : Prop :=
+  ∀ p, r.bvHead = some p → ∃ w : Nat,
+    __smtx_typeof (__eo_to_smt (p.term xs)) = .BitVec w ∧
+    __eo_nil (.UOp ._at__at_TypedList_cons) (__eo_typeof (p.term xs)) =
+      .Apply (.UOp ._at__at_TypedList_nil) (TypeNode.eoOfSmt (.BitVec w)) ∧
+    __eo_nil (.UOp .bvmul) (__eo_typeof (p.term xs)) = .Binary w (1 % (2 : Int) ^ w)
+
+"""]
     for r in rules:
         k = r["arity"]
         xs = [f"x{i}" for i in range(k)]
         lst = "[" + ", ".join(xs) + "]"
+        head = f"\n    (hb : TRule.{r['ctor']}.BvHeadOkT xs)" if r["name"] in BV_HEAD else ""
+        if r["name"] == "bv-extract-mult-leading-bit":
+            pf.append("set_option maxRecDepth 4096 in\n")
         pf.append(f"""theorem prog_eq_{r['ctor']} (xs : List Term) (hl : xs.length = {k})
     (hs : ∀ x ∈ xs, x ≠ .Stuck) (ht : TysOkT TRule.{r['ctor']}.argTys xs)
-    (hw : WfOkT TRule.{r['ctor']}.wfArgs xs) (hT : ∀ x ∈ xs, eoHasSmtTranslation x) :
+    (hw : WfOkT TRule.{r['ctor']}.wfArgs xs) (hT : ∀ x ∈ xs, eoHasSmtTranslation x){head} :
     cmdTranslationOk (.step .{r['rule']} (argListT (insertAt TRule.{r['ctor']}.tyArgs xs)) (idxList {len(r['prems'])})) ∧
       __eo_cmd_step_proven (provenState (TRule.{r['ctor']}.premTerms xs)) .{r['rule']}
         (argListT (insertAt TRule.{r['ctor']}.tyArgs xs))
@@ -279,6 +306,9 @@ def main():
         ty = ", eq_comm (a := Term.UOp UserOp.Char), __eo_mk_apply" if r["ty_args"] else ""
         if r["indexed"]:
             ty += ", TPat.indexedShape"
+        if head:
+            pf.append(f"    obtain ⟨w, hw₀, ht₀, hm₀⟩ := hb ({BV_HEAD[r['name']]}) rfl\n")
+            pf.append("    clear hb\n")
         if r["name"] in {"str-in-re-from-int-dig-range", "str-in-re-from-int-nemp-dig-range"}:
             # The program writes the endpoints as string literals.
             pf.append('    have hZero : SmtEval.native_string_lit "0" = [48] := by rfl\n')
@@ -292,12 +322,53 @@ def main():
       have hc : __smtx_typeof (__eo_to_smt x1) = .Real := ht.2.1
       simp [__eo_to_smt, __smtx_typeof, hc, SmtEval.native_ite, native_Teq]
 """)
-        if (r["indexed"] and r["prems"]) or r["name"].startswith("str-substr-combine") or r["name"] in {
+        if r["name"] == "bv-extract-mult-leading-bit":
+            # The sum of the two leading-zero counts has an ITE as its
+            # first operand. Establish its integer type before reducing
+            # the typed nil. Split the program only after all seven
+            # premises have their final shape.
+            pf.append("""    have hTwo : __smtx_typeof (__eo_to_smt (.Numeral 2)) = .Int := by rfl
+    have h2 : __smtx_typeof (__eo_to_smt x2) = .Int := ht.2.2.1
+    have h3 : __smtx_typeof (__eo_to_smt x3) = .Int := ht.2.2.2.1
+    have hi : __smtx_typeof (__eo_to_smt
+        (.Apply (.Apply (.Apply (.UOp .ite) (.Apply (.Apply (.UOp .eq) x2) (.Numeral 0))) x3)
+          (.Apply (.Apply (.UOp .neg) x3) (.Apply (.Apply (.UOp .plus) (.Numeral 1))
+            (.Apply (.Apply (.UOp .plus) (.Apply (.UOp .int_log2) x2)) (.Numeral 0)))))) = .Int := by
+      change __smtx_typeof_ite (__smtx_typeof_eq (__smtx_typeof (__eo_to_smt x2)) .Int)
+        (__smtx_typeof (__eo_to_smt x3))
+        (__smtx_typeof_arith_overload_op_2 (__smtx_typeof (__eo_to_smt x3))
+          (__smtx_typeof_arith_overload_op_2 .Int (__smtx_typeof_arith_overload_op_2
+            (SmtEval.native_ite (native_Teq (__smtx_typeof (__eo_to_smt x2)) .Int) SmtType.Int SmtType.None)
+            .Int))) = .Int
+      rw [h2, h3]
+      rfl
+""")
+            terms = simps.replace(", typedNilOfType", "")
+            pf.append(f"""    simp [{terms}, TPat.indexedShape, __eo_mk_apply, eoApp1] at hw₀ hm₀ ⊢
+    simp only [hOne, hTwo, h3, hi, hw₀, typedNilOfType]
+    clear hs ht hw hT ht₀ hw₀ hOne hTwo h2 h3 hi tx0 tx1 tx2 tx3 tx4 tx5 tx6 tx7 tx8
+    unfold __eo_prog_bv_extract_mult_leading_bit
+    split <;> try contradiction
+    · subst_vars
+      simp only [Proof.pf.injEq, Term.Apply.injEq, true_and, and_true, and_self] at *
+      casesm* _ ∧ _
+      subst_vars
+      simp [*, __eo_and, __eo_eq, native_teq, __eo_requires, SmtEval.native_ite, SmtEval.native_and,
+        SmtEval.native_not, __eo_mk_apply]
+    · subst_vars
+      rename_i h
+      exfalso
+      apply h <;> rfl
+
+""")
+        elif (r["indexed"] and r["prems"]) or r["name"].startswith("str-substr-combine") or r["name"] in {
             "arith-int-eq-conflict", "arith-int-geq-tighten"
         }:
             # Put the nested premise terms in constructor form before the
             # program matches them.
             extra = ", TPat.indexedShape" if r["indexed"] else ""
+            if head:
+                extra += ", __eo_mk_apply, eoApp1"
             pf.append(f"    simp_all [{simps}{extra}, __eo_prog_{r['rule']}]\n\n")
         else:
             pf.append(f"    unfold __eo_prog_{r['rule']}\n")
@@ -306,14 +377,15 @@ def main():
 that are not stuck, have SMT translations, and have the types `argTys` asks. -/
 theorem prog_eq (r : TRule) (xs : List Term) (hl : xs.length = r.arity)
     (hs : ∀ x ∈ xs, x ≠ .Stuck) (ht : TysOkT r.argTys xs) (hw : WfOkT r.wfArgs xs)
-    (hT : ∀ x ∈ xs, eoHasSmtTranslation x) :
+    (hT : ∀ x ∈ xs, eoHasSmtTranslation x) (hb : r.BvHeadOkT xs) :
     cmdTranslationOk (.step r.rule (argListT (insertAt r.tyArgs xs)) (idxList r.premPats.length)) ∧
       __eo_cmd_step_proven (provenState (r.premTerms xs)) r.rule (argListT (insertAt r.tyArgs xs))
         (idxList r.premPats.length) =
         eoApp2 UserOp.eq (r.lhsPat.term xs) (r.rhsPat.term xs) :=
   match r with
 """)
-    pf += [f"  | .{r['ctor']} => prog_eq_{r['ctor']} xs hl hs ht hw hT\n" for r in rules]
+    pf += [f"  | .{r['ctor']} => prog_eq_{r['ctor']} xs hl hs ht hw hT"
+           + (" hb" if r["name"] in BV_HEAD else "") + "\n" for r in rules]
     pf.append("\nend Telos.TRule\n")
     out = {CORE: "".join(core), PROOF: "".join(pf)}
     if "--check" in sys.argv[1:]:

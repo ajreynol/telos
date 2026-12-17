@@ -1,3 +1,4 @@
+import TelosProofs.Core.Theory.Bv.BvAddSolve
 import TelosProofs.Core.Theory.Bv.BitOp
 import Telos.Core.Theory.Bv.WordRule
 
@@ -266,6 +267,90 @@ private theorem eval_negated {x y : Node} {w : Nat} {a b : BitVec w}
     rw [__smtx_model_eval.eq_def]
     simp only [hx, hy, __smtx_model_eval_bvxnor, evalBvXor, evalBvNot, BitOp.eval]
 
+private theorem shift_eq {w a : Nat} (ha : a < w) (x : BitVec w) :
+    SmtValue.Binary w (x <<< a).toNat =
+      .Binary (w - (1 + a) + 1 + a : Nat) ((x.extractLsb' 0 (w - (1 + a) + 1)) ++ BitVec.ofNat a 0).toNat := by
+  refine binary_eq _ _ (by omega) fun i hi => ?_
+  simp only [BitVec.getLsbD_shiftLeft, BitVec.getLsbD_append, BitVec.getLsbD_extractLsb']
+  by_cases h : i < a
+  · simp [h]
+  · simp [h, hi, show i - a < w - (1 + a) + 1 by omega]
+
+open BvAddSolve in
+private theorem product_value [LogosFacts] (hM : model_wf M) {w : Nat} {cs : List Node}
+    (hne : cs ≠ []) (ht : ∀ c ∈ cs, width? c = some w) :
+    __smtx_model_eval M (product cs).toSmt =
+      .Binary w ((cs.map (payload M)).prod % (2 : Int) ^ w) := by
+  match cs, hne with
+  | [c], _ =>
+    have h := evalPayload M hM (width_type (ht c (by simp)))
+    simp only [product, List.map_cons, List.map_nil, List.prod_cons, List.prod_nil, mul_one]
+    rw [h.1, ← h.2]
+  | c :: d :: cs, _ =>
+    exact evalNary w M hM (.inr rfl) _ (by simp) fun x hx => width_type (ht x hx)
+
+open BvAddSolve in
+private theorem signed_value [LogosFacts] (hM : model_wf M) (neg : Bool) {w : Nat} {cs : List Node}
+    (hne : cs ≠ []) (ht : ∀ c ∈ cs, width? c = some w) :
+    __smtx_model_eval M (signedProduct neg cs).toSmt =
+      .Binary w ((if neg then -(cs.map (payload M)).prod else (cs.map (payload M)).prod) %
+        (2 : Int) ^ w) := by
+  cases neg
+  · exact product_value hM hne ht
+  · have hto : (signedProduct true cs).toSmt = .bvneg (product cs).toSmt := by
+      simp [signedProduct, Node.toSmt, Node.toEo_app, Op.eoShape, Kind.eoShape, AppShape.toEo,
+        Arity.accepts]
+      rfl
+    rw [hto, __smtx_model_eval.eq_def]
+    simp only [product_value hM hne ht, __smtx_model_eval_bvneg, native_mod_total, native_zneg,
+      native_pow2, ↓reduceIte]
+    congr 1
+    exact Int.ModEq.neg (Int.emod_emod _ _)
+
+open BvAddSolve in
+private theorem mulPow2_value [LogosFacts] (hM : model_wf M) (neg : Bool) {w a : Nat}
+    {before after : List Node} (ha : a < w) (hne : before ++ after ≠ [])
+    (hf : width? (factor neg w a) = some w)
+    (ht : ∀ c ∈ before ++ after, width? c = some w)
+    (hx : width? (signedProduct neg (before ++ after)) = some w) :
+    Has M (.app (.kind .BITVECTOR_MULT) (before ++ factor neg w a :: after).toArray)
+      (val M w (signedProduct neg (before ++ after)) <<< a) := by
+  have hl : 2 ≤ (before ++ factor neg w a :: after).length := by
+    have hs : 0 < (before ++ after).length := List.length_pos_of_ne_nil hne
+    simp only [List.length_append, List.length_cons] at hs ⊢
+    omega
+  have ht' : ∀ c ∈ before ++ factor neg w a :: after, c.smtType = .BitVec w := by
+    intro c hc
+    simp only [List.mem_append, List.mem_cons] at hc
+    rcases hc with hc | rfl | hc
+    · exact width_type (ht c (List.mem_append_left _ hc))
+    · exact width_type hf
+    · exact width_type (ht c (List.mem_append_right _ hc))
+  have hval := eval_val hM hx
+  rw [signed_value hM neg hne ht] at hval
+  have hnum := (SmtValue.Binary.inj hval).2.symm
+  have hfac : payload M (factor neg w a) =
+      (if neg then (2 : Int) ^ w - 2 ^ a else 2 ^ a) := by
+    unfold payload factor bv
+    rw [smt_bin, evalBin]
+    have hle : (2 : Nat) ^ a ≤ 2 ^ w := Nat.pow_le_pow_right (by decide) ha.le
+    cases neg <;> simp [Int.ofNat_sub hle]
+  unfold Has
+  rw [evalNary w M hM (.inr rfl) _ hl ht']
+  simp only [List.map_append, List.map_cons, List.prod_append, List.prod_cons, hfac,
+    BitVec.toNat_shiftLeft, Nat.shiftLeft_eq, Int.natCast_emod, Nat.cast_mul, Nat.cast_pow,
+    Nat.cast_ofNat, reduceCtorEq, ↓reduceIte] at hnum ⊢
+  rw [hnum, Int.mul_emod (_ % _), Int.emod_emod, ← Int.mul_emod]
+  congr 1
+  cases neg
+  · simp only [Bool.false_eq_true, ↓reduceIte]
+    ring_nf
+  · simp only [↓reduceIte]
+    rw [show (before.map (payload M)).prod * (((2 : Int) ^ w - 2 ^ a) * (after.map (payload M)).prod) =
+          -((before.map (payload M)).prod * (after.map (payload M)).prod) * 2 ^ a +
+          ((before.map (payload M)).prod * (after.map (payload M)).prod) * 2 ^ w by ring]
+    simp
+
 private theorem sides_sound [LogosFacts] (hM : model_wf M) {r : WordRule} {n m : Node}
     (h : r.sides = some (n, m)) : __smtx_model_eval M n.toSmt = __smtx_model_eval M m.toSmt := by
   cases r with
@@ -348,6 +433,27 @@ private theorem sides_sound [LogosFacts] (hM : model_wf M) {r : WordRule} {n m :
       exact (eval_negated op (eval_val hM hw) (eval_val hM (hc.2.trans hw))).trans
         (eval_notNode hxy).symm
     next => cases h
+  | xorOnes w before after =>
+    simp only [sides] at h
+    split at h
+    next hc =>
+      obtain ⟨_, hne, hw, ht⟩ := hc
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h)
+      let c := bv w (2 ^ w - 1)
+      have hcs : ∀ t ∈ before ++ c :: after, width? t = some w := by
+        intro t h
+        simp only [List.mem_append, List.mem_cons] at h
+        rcases h with h | rfl | h
+        · exact ht _ (List.mem_append_left _ h)
+        · exact hw
+        · exact ht _ (List.mem_append_right _ h)
+      have he : Has M c (BitVec.allOnes w) := by
+        unfold Has c bv
+        rw [smt_bin, evalBin, BitVec.toNat_allOnes]
+      rw [nary_sound hM .xor (by simp) hcs, eval_notNode (nary_sound hM .xor hne ht),
+        BitOp.fold_middle, val_eq he]
+      exact binary_eq _ _ rfl fun i hi => by simp [BitOp.eval, hi]
+    next => cases h
   | zeroExtend k x =>
     simp only [sides] at h
     split at h
@@ -370,12 +476,20 @@ private theorem sides_sound [LogosFacts] (hM : model_wf M) {r : WordRule} {n m :
         obtain ⟨hlt, hto⟩ := toNat_amount ha
         rw [(eval_shift hx (has_bv hlt)).1,
           join_two hm (eval_extract (w - (1 + a)) 0 _ rfl (by omega) hx) (has_bv (Nat.two_pow_pos a)), hto]
-        refine binary_eq _ _ (by omega) fun i hi => ?_
-        simp only [BitVec.getLsbD_shiftLeft, BitVec.getLsbD_append, BitVec.getLsbD_extractLsb']
-        by_cases h : i < a
-        · simp [h]
-        · simp [h, hi, show i - a < w - (1 + a) + 1 by omega]
+        exact shift_eq ha _
       next => cases h
+    next => cases h
+  | mulPow2 neg w a before after =>
+    simp only [sides] at h
+    split at h
+    next hc =>
+      obtain ⟨ha, _, hne, hf, ht, hx⟩ := hc
+      obtain ⟨m, hm, he⟩ := Option.map_eq_some_iff.1 h
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj he
+      rw [mulPow2_value hM neg ha hne hf ht hx,
+        join_two hm (eval_extract (w - (1 + a)) 0 _ rfl (by omega) (eval_val hM hx))
+          (has_bv (Nat.two_pow_pos a))]
+      exact shift_eq ha _
     next => cases h
   | lshrConst x a =>
     simp only [sides] at h

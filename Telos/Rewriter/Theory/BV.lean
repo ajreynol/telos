@@ -143,12 +143,7 @@ def eliminateOverflows : Step := fun m =>
       | _ => .Stuck) m]
 
 /-- A step by a rule of a bit-vector operator. -/
-def wordStep (f : Node → Option WordRule) : Step := fun m => do
-  let r ← f m
-  let (_, k) ← r.sides
-  if h : (SemProc.bvWord r).check m k = true then
-    some ⟨k, .semantic (.bvWord r) (SemProc.check_ok h) (.refl k)⟩
-  else none
+def wordStep (f : Node → Option WordRule) : Step := fun m => f m >>= (·.step m)
 
 /-- cvc5's `RepeatEliminate`, by `bv-repeat-elim`. -/
 def repeatEliminate : Step := wordStep fun m => match m with

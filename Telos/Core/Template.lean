@@ -54,6 +54,15 @@ def prems (r : TRule) (args : List Node) : Option (List (Node × Node)) :=
 def premTerms (r : TRule) (xs : List Term) : List Term :=
   r.premPats.map fun (a, b) => eoApp2 UserOp.eq (a.term xs) (b.term xs)
 
+/-- CPC constructs the terminator from the type of the first operand.
+Its binary literals require a width below 2^32. -/
+def bvHeadOk (r : TRule) (args : List Node) : Bool :=
+  match r.bvHead with
+  | none => true
+  | some p => match (p.inst args).map Node.smtTypeF with
+    | some (.BitVec w) => w < 4294967296
+    | _ => false
+
 /-- The side condition of a step from `n` to `m` with the arguments `args`,
 premises aside: the sides are the rule's, the equation and the arguments are
 well typed, and the arguments have the types the program needs (`argTys`) and
@@ -61,7 +70,8 @@ are well typed as elements where Logos's side condition asks it (`wfArgs`).
 Decided by `smtTypeF`, without translating to Logos. -/
 def SidesOk (r : TRule) (args : List Node) (n m : Node) : Prop :=
   r.lhs args = some n ∧ r.rhs args = some m ∧ (Node.eqNode n m).smtTypeF = .Bool ∧
-    (∀ a ∈ args, a.smtTypeF ≠ .None) ∧ tysOk r.argTys args = true ∧ wfOk r.wfArgs args = true
+    (∀ a ∈ args, a.smtTypeF ≠ .None) ∧ tysOk r.argTys args = true ∧ wfOk r.wfArgs args = true ∧
+    r.bvHeadOk args = true
 
 /-- The side condition of a step by a rule with no premises (`StaticProc.template`). -/
 def Ok (r : TRule) (args : List Node) (n m : Node) : Prop :=

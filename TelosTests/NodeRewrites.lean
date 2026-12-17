@@ -751,6 +751,46 @@ private def wordStep (step : BvRewriter.Step) (n expected : Node) : Bool := Id.r
   let .ok steps := Proof.emitProof r rewriterExt | return false
   return r.1 == expected && decide (ProvesEq ((Proof.toCmds steps).foldr .cons .nil) n expected)
 
+-- Every rule matching a bit-vector literal has a template or an explicit
+-- certificate for its list operands. Keep new literal rules visible here.
+#guard generatedRules.all fun r =>
+  !r.lhs.hasBvLit || (TRule.ofRule r.rule).isSome ||
+    (r.rule matches .bv_xor_ones | .bv_concat_merge_const | .bv_mult_pow2_1 | .bv_mult_pow2_2)
+
+#guard staticRule "bv-ult-ones" (bin .BITVECTOR_ULT word (bv 8 255))
+  (bin .DISTINCT word (mkIndexedNode .INT_TO_BITVECTOR #[8] #[int 255]))
+#guard (byRule "bv-ult-ones" (bin .BITVECTOR_ULT word (bv 8 254))).isNone
+#guard (byRule "bv-ult-ones" (bin .BITVECTOR_ULT word (bv 4 15))).isNone
+
+private def signedWord := extend .BITVECTOR_SIGN_EXTEND 4 word
+#guard staticRule "bv-sign-extend-ult-const-1" (bin .BITVECTOR_ULT signedWord (bv 12 77))
+  (bin .BITVECTOR_ULT word (bv 8 77))
+#guard staticRule "bv-sign-extend-ult-const-2" (bin .BITVECTOR_ULT signedWord (bv 12 200))
+  (eqNode (extract 7 7 word) (bv 1 0))
+#guard staticRule "bv-sign-extend-ult-const-3" (bin .BITVECTOR_ULT (bv 12 77) signedWord)
+  (bin .BITVECTOR_ULT (bv 8 77) word)
+#guard staticRule "bv-sign-extend-ult-const-4" (bin .BITVECTOR_ULT (bv 12 200) signedWord)
+  (eqNode (extract 7 7 word) (bv 1 1))
+#guard (byRule "bv-sign-extend-ult-const-1" (bin .BITVECTOR_ULT signedWord (bv 12 200))).isNone
+
+private def wideProduct := bin .BITVECTOR_MULT (cat #[bv 64 0, word]) (cat #[bv 64 0, other])
+#guard staticRule "bv-extract-mult-leading-bit" (extract 71 16 wideProduct) (bv 56 0)
+#guard (byRule "bv-extract-mult-leading-bit" (extract 71 15 wideProduct)).isNone
+#guard staticRule "bv-mult-pow2-2b" (bin .BITVECTOR_MULT word (bv 8 252))
+  (cat #[extract 5 0 (mkNode .BITVECTOR_NEG #[word]), bv 2 0])
+#guard staticRule "bv-concat-merge-const" (cat #[word, bv 4 10, bv 4 11, other])
+  (cat #[word, bv 8 171, other])
+
+#guard wordStep (byRule "bv-mult-pow2-1") (mkNode .BITVECTOR_MULT #[word, bv 8 4, other])
+  (cat #[extract 5 0 (bin .BITVECTOR_MULT word other), bv 2 0])
+#guard wordStep (byRule "bv-mult-pow2-2") (mkNode .BITVECTOR_MULT #[word, other, bv 8 252])
+  (cat #[extract 5 0 (mkNode .BITVECTOR_NEG #[bin .BITVECTOR_MULT word other]), bv 2 0])
+#guard wordStep (byRule "bv-xor-ones") (mkNode .BITVECTOR_XOR #[word, bv 8 255, other])
+  (mkNode .BITVECTOR_NOT #[bin .BITVECTOR_XOR word other])
+#guard (byRule "bv-mult-pow2-1" (bin .BITVECTOR_MULT word (bv 8 3))).isNone
+#guard (byRule "bv-mult-pow2-2" (bin .BITVECTOR_MULT word (bv 8 253))).isNone
+#guard (byRule "bv-xor-ones" (bin .BITVECTOR_XOR word (bv 8 127))).isNone
+
 private def copies (k : Int) (x : Node) := mkIndexedNode .BITVECTOR_REPEAT #[k] #[x]
 private def inv (x : Node) := mkNode .BITVECTOR_NOT #[x]
 #guard wordStep BvRewriter.repeatEliminate (copies 1 word) word

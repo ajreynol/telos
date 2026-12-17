@@ -775,15 +775,21 @@ example) is exponential; and run-time checking is a constant cost on every step.
     checker runs fell from nine to zero, on `ncs-rebuilt.smt2` from one to
     zero, and on `fuzz-gaps.smt2` from six to five. Each lost one readback
     and now has none.
-27. **Next, retire the bit-vector literal branch of the rule matcher.**
-    The fixed sample exercises seven rules at this site for 667 runs.
-    Start with `bv-ult-ones` (536 runs), which needs a certificate for
-    the typed list that encodes `distinct`. Then cover the power-of-two
-    multiplication and sign-extension comparisons. Check all literal
-    patterns before retiring the branch. That would leave two sites.
-    For execution counts, `bv-smod-eliminate` contributes 1,548 runs
-    through the general matcher, and `sets-eval-op` contributes 739
-    through `byChecker`.
+27. **Remove the bit-vector literal replay site.** All 44 rules that
+    match bit-vector literals now use node certificates. Seven new
+    templates cover the typed list in `bv-ult-ones`, sign-extension
+    comparisons and two product rules. Four rules take lists of
+    operands. They use word certificates for XOR and multiplication
+    by a power of two, or associativity and evaluation for adjacent
+    constants in a concatenation. The number of replay sites dropped
+    from three to two. The fixed sample exercised seven of the eleven
+    newly covered rules, including 536 uses of `bv-ult-ones`. Checker
+    runs fell from 11,047 to 10,380, with zero readbacks.
+28. **Next, reduce the two shared replay sites.** The general matcher
+    handles `bv-smod-eliminate` (1,548 runs) and `re-all-elim` (968).
+    For `byChecker`, start with the cardinality check on `distinct`
+    (1,253) and the check for distinct constants (261). Together they
+    account for all 1,514 checker runs in the UF sample.
     Track uses of `Node.ofEo`, typing fallbacks and the nil terminators that
     `Node.toEo` types (`typedNil`). Run `scripts/build-profile.sh` and then
     `python3 scripts/check/logos-profile.py` to repeat the fixed samples.
@@ -815,16 +821,19 @@ the parser, which reads Logos's S-expressions straight into nodes and builds no
 terms. A step is to be justified on nodes, by a procedure proven once, with its
 CPC proof built only when a proof is printed. `scripts/logos-runtime.py`
 counts the declarations of the compiled code that use Logos's term types
-(`Eo.*`). On 2026-12-17, 361 declarations in 65 files translate, read back
+(`Eo.*`). On 2026-12-17, 362 declarations in 65 files translate, read back
 or work on terms outside the term machinery itself.
 
 | Area | Declarations | Files |
 | --- | ---: | ---: |
-| Rewriter and preprocessing steps | 176 | 47 |
+| Rewriter and preprocessing steps | 177 | 47 |
 | Typing and term helpers | 93 | 11 |
 | Solver certificates (proof output only) | 12 | 2 |
 | Reading terms back into nodes | 41 | 1 |
 | Proof printing that the certificates use | 39 | 4 |
+
+The counts group declarations by file. The rewriter row includes
+`BvExtractProof.emitLiteral`, which builds CPC commands only for proof output.
 
 The machinery (the native checker and the copies of Logos's functions, 1,524
 declarations in 25 files) has no run-time caller once those are gone. The front
@@ -937,18 +946,18 @@ regardless of how often it runs.
 | --- | ---: | ---: |
 | Logos from solving | 0 | 0 |
 | Logos from the front end and proof printing | 65 | 14 |
-| Telos's CPC replay API from solving | 22 | 3 |
+| Telos's CPC replay API from solving | 22 | 2 |
 
 The front end now shares `sexpText` for 48 serialization sites and matches
 three literal atoms directly. The remaining 14 Logos references are seven
 applications and seven value or function references, all related to parsing.
 Five refer to S-expression parsers and nine to parser helpers and proof parsing.
 
-All three replay sites call Telos code and are shared by many rules.
+Both replay sites call Telos code and are shared by many rules.
 
 | Caller under `Telos/` | Sites | Uses |
 | --- | ---: | --- |
-| `Rewriter/Rules/Match.lean` | 2 | Rule fallbacks with and without bit-vector literal patterns |
+| `Rewriter/Rules/Match.lean` | 1 | Rule fallbacks without bit-vector literal patterns |
 | `Rewriter/Theory/Common.lean` | 1 | Rewrites with a known result checked by `byChecker` |
 
 One converted rule can eliminate many executions while leaving its shared site in place.

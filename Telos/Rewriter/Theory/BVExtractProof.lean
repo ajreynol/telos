@@ -50,28 +50,49 @@ def emitWhole (n k : Node) : EmitM Nat := do
   if r.1 != k then throw "bvExtractWhole: the proof has another result"
   closeChain n (← emitChain r.2)
 
+/-- Reconstruct the list arguments only for proof output. Expand the matched
+literal on the input and undo the expansion of the zero suffix on the output. -/
+private def emitLiteral (name : String) (n k : Node) : EmitM Nat := do
+  let some rule := findRule? name | throw s!"unknown rule {name}"
+  let some (l, cmds, r) := rule.firstMatch n none (fun mt => do
+    let l ← toSymbolic n (← rule.lhs.instantiate mt.1 (sym := true))
+    let r ← toSymbolic k (← rule.rhsNode mt.1)
+    return (l, (← rule.cmds mt).1, r))
+    | throw s!"{name}: no match for the certified equation"
+  let lhs ← emitChain l.2
+  let fact ← emitCmds cmds
+  let rhs ← emitChain r.2
+  if rhs.isEmpty then closeChain n (lhs.push fact)
+  else
+    let back ← push ⟨.symm, [], [← closeChain k rhs], .step⟩
+    closeChain n ((lhs.push fact).push back)
+
+/-- The bitwise proof search can itself use XOR with all ones. -/
+private def bitwiseExt : Ext := { Ext.none with
+  semantic := fun p n k => match p with
+    | .bvWord (.xorOnes ..) => emitLiteral "bv-xor-ones" n k
+    | _ => Ext.none.semantic p n k }
+
 /-- A proof of `(= n k)` for two exclusive ors of the same sum. A term and its
 negation cancel to a constant in `k`, as in cvc5's `XorSimplify`, but to a
 negation by CPC's rules: `n` is `(bvnot x)`, which `(bvxor 1…1 x)` is too, by
 `bv-xor-ones`; the proof goes on from there, with a pair less. -/
 partial def emitXor (n k : Node) : EmitM Nat := do
   if let some r := BvNorm.reach k (n.getChildren.size + 2) n then
-    if r.1 == k then return ← closeChain n (← emitChain r.2)
+    if r.1 == k then return ← closeChain n (← emitChainWith bitwiseExt r.2)
   let some r := ["bv-xor-simplify-2", "bv-xor-simplify-3"].findSome? (byRule · n)
     | throw "bvXorNorm: no proof"
   let .app (.kind .BITVECTOR_NOT) #[x] := r.1 | throw "bvXorNorm: not a negation"
   let some w := BvNorm.width? n | throw "bvXorNorm: not a bit-vector"
   let xs := if x.getKind == .BITVECTOR_XOR then x.getChildren else #[x]
   let m := Node.mkNode .BITVECTOR_XOR (#[BvNorm.mkBv w (-1)] ++ xs)
-  let some s := byRule "bv-xor-ones" m | throw "bvXorNorm: no ones"
-  if s.1 != r.1 then throw "bvXorNorm: another negation"
   let p₁ ← closeChain n (← emitChain r.2)
-  let p₂ ← push ⟨.symm, [], [← closeChain m (← emitChain s.2)], .step⟩
+  let p₂ ← push ⟨.symm, [], [← emitLiteral "bv-xor-ones" m r.1], .step⟩
   push ⟨.trans, [], [p₁, p₂, ← emitXor m k], .step⟩
 
 def emitBits (n k : Node) : EmitM Nat := do
   let some r := BvNorm.reach k (n.getChildren.size + 2) n | throw "bvBitNorm: no proof"
-  closeChain n (← emitChain r.2)
+  closeChain n (← emitChainWith bitwiseExt r.2)
 
 /-- The CPC rule of a `WordRule`. `byRule` evaluates a result without variables;
 then `k` evaluates to the same constant. -/
@@ -85,6 +106,8 @@ private def emitWordResult (n k : Node) (r : Option (Rw n)) : EmitM Nat := do
 
 def emitWord (w : WordRule) (n k : Node) : EmitM Nat :=
   match w with
+  | .xorOnes .. => emitLiteral "bv-xor-ones" n k
+  | .mulPow2 neg .. => emitLiteral (if neg then "bv-mult-pow2-2" else "bv-mult-pow2-1") n k
   | .repeatEliminate .. => push ⟨.bv_repeat_elim, [.node (Node.eqNode n k)], [], .step⟩
   | .negated op x y =>
     let rule : Eo.CRule := match op with

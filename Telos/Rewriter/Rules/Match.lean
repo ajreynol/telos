@@ -46,6 +46,13 @@ def congrArg (n : Node) (i : Nat) (f : (c : Node) → Option (Rw c)) : Option (R
 
 end Rw
 
+/-- Check both sides of a bit-vector word rule on nodes. -/
+def WordRule.step (word : WordRule) (n : Node) : Option (Rw n) := do
+  let (_, k) ← word.sides
+  if h : (SemProc.bvWord word).check n k = true then
+    some ⟨k, .semantic (.bvWord word) (SemProc.check_ok h) (.refl k)⟩
+  else none
+
 /-- Split the length of a concatenation by a static step. -/
 def lenConcatStatic (n : Node) : Option (Rw n) :=
   match n with
@@ -733,6 +740,36 @@ def rhsNode (r : RuleSpec) (σ : Subst) : Option Node := do
   let p ← r.rhs
   if p.fullApps σ then p.instantiate σ (sym := true) else none
 
+/-- The list variables give the operands around the matched literal. For
+multiplication, `mulNeg` gives the sign of the power of two. -/
+private def literalWord (mulNeg : Option Bool) (n : Node) (σ : Subst) : Option (Rw n) := do
+  let get (i : Nat) := σ[i]?.join
+  let some (.list _ left _) := get 0 | none
+  let some (.list _ right _) := get 1 | none
+  let some (.node (.const (.integer w))) := get 3 | none
+  if w < 0 || w ≥ 4294967296 then none
+  let some neg := mulNeg | WordRule.step (.xorOnes w.toNat left right) n
+  let some (.node x) := get 2 | none
+  let some (.node (.const (.integer a))) := get 5 | none
+  if a < 0 then none
+  let r ← WordRule.step (.mulPow2 neg w.toNat a.toNat (left ++ [x]) right) n
+  -- The product rules introduce a literal zero suffix. Fold a constant
+  -- result just as for the symbolic form of that suffix.
+  return if r.1.vars.isEmpty then r.next evalStatic else r
+
+/-- Group the matched pair by associativity and evaluate it under congruence. -/
+private def concatPair (n : Node) (σ : Subst) : Option (Rw n) := do
+  let some (.list _ left _) := (σ[0]?.join : Option Binding) | none
+  let cs := n.getChildren
+  let i := left.length
+  if cs.size == 2 then return ← evalStatic n
+  let pair := Node.mkNode .BITVECTOR_CONCAT (cs.extract i (i + 2))
+  let g := Node.mkNode .BITVECTOR_CONCAT (cs.extract 0 i ++ #[pair] ++ cs.extract (i + 2) cs.size)
+  if h : Aci.check n g = true then
+    let r : Rw n := ⟨g, .static .aci h (.refl _)⟩
+    r.next? fun t => Rw.congrArg t i evalStatic
+  else none
+
 /-- `apply`, before folding `int_to_bv` applications. -/
 def applyRaw (r : RuleSpec) (n : Node) (prove : Option PremiseProver := none) : Option (Rw n) :=
   r.firstMatch n prove fun mt =>
@@ -743,6 +780,10 @@ def applyRaw (r : RuleSpec) (n : Node) (prove : Option PremiseProver := none) : 
     | .bool_or_taut => boolListStep (some (false, false)) n mt
     | .bool_or_taut2 => boolListStep (some (false, true)) n mt
     | .bool_or_and_distrib => boolListStep none n mt
+    | .bv_xor_ones => literalWord none n σ
+    | .bv_mult_pow2_1 => literalWord (some false) n σ
+    | .bv_mult_pow2_2 => literalWord (some true) n σ
+    | .bv_concat_merge_const => concatPair n σ
     | _ =>
       let checked := match r.rule with
         | .str_len_concat_rec => lenConcatStatic n
@@ -751,16 +792,11 @@ def applyRaw (r : RuleSpec) (n : Node) (prove : Option PremiseProver := none) : 
         | .str_contains_split_char => containsSplitCharStep n mt
         | .str_substr_concat2 => substrConcatTailStep n mt
         | _ => r.staticStep n mt
-      checked.orElse fun _ => r.cmds mt >>= fun (cs, types) =>
-        if r.lhs.hasBvLit then
-          -- The rule's left-hand side has `(@bv v w)`, which is `((_ int_to_bv w) v)`:
-          -- write the matched literals that way first.
-          r.lhs.instantiate σ (sym := true) >>= fun n' =>
-            toSymbolic n n' >>= fun rw => rw.next? (applyCmds cs · (r.rhsNode σ) types)
-        else applyCmds cs n (r.rhsNode σ) types
+      if r.lhs.hasBvLit then checked
+      else checked.orElse fun _ => r.cmds mt >>= fun (cs, types) =>
+        applyCmds cs n (r.rhsNode σ) types
 
-/-- Apply the rule to `n`: the first match whose command list Logos's checker
-accepts. -/
+/-- Apply the first certified match to `n`, folding any resulting `int_to_bv`. -/
 def apply (r : RuleSpec) (n : Node) (prove : Option PremiseProver := none) : Option (Rw n) :=
   (r.applyRaw n prove).map fun rw => rw.next fun m => if hasIntToBv m then some (foldIntToBv m) else none
 

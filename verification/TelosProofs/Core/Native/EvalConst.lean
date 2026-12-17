@@ -36,15 +36,7 @@ theorem run_boolean (b : Bool) : __run_evaluate (Term.Boolean b) = Term.Boolean 
 open Node in
 theorem bitwidth [LogosFacts] {b : Node} {w : Nat} (hb : b.smtType = .BitVec w) :
     __bv_bitwidth (__eo_typeof b.toEo) = .Numeral (w : Int) := by
-  have hbT : termTy b.toEo = .BitVec w := hb
-  let width : Term := .Apply (.UOp .BitVec) (.Numeral (w : Int))
-  have hwidth : __eo_to_smt_type width = .BitVec w := by
-    simp [width, __eo_to_smt_type, native_zleq, SmtEval.native_zleq, native_ite, native_int_to_nat]
-  have hEoTy : __eo_typeof b.toEo = width :=
-    LogosFacts.eo_typeof_of_smt _ _ (by rw [← termTy, hbT]; simp)
-      (by rw [hwidth]; simp [__smtx_type_wf, __smtx_type_wf_component, __smtx_type_wf_rec,
-        SmtEval.native_and]) (by rw [hwidth]; exact hbT)
-  rw [hEoTy]; rfl
+  rw [Template.typeof_bv (t := b.toEo) (w := w) hb]; rfl
 
 private theorem run_binary (w v : Int) : __run_evaluate (.Binary w v) = .Binary w v := by
   simp [__run_evaluate]
@@ -180,11 +172,6 @@ private theorem run_bitChain {k : Kind} {cs : List Node} {m : Node} {nil : Nat �
 
 private theorem binary_width (w v : Int) : __bv_bitwidth (__eo_typeof (.Binary w v)) = .Numeral w := by
   rw [__eo_typeof]; rfl
-
-private theorem to_bin (w v : Int) (hw : 0 ≤ w) (hb : w < 4294967296) :
-    __eo_to_bin (.Numeral w) (.Numeral v) = .Binary w (v % 2 ^ w.toNat) := by
-  simp [__eo_to_bin, __eo_mk_binary, native_ite, native_and, native_zleq, native_zlt,
-    hw, hb, not_lt.mpr hw, native_int_pow2, native_zexp_total, native_mod_total]
 
 private theorem log2_eq (i : Int) : native_int_log 2 i = (i.toNat.log2 : Int) := by
   have aux (fuel n : Nat) (h : n ≤ fuel) : impl_native_int_log_rec 2 fuel n = n.log2 := by

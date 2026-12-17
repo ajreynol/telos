@@ -30,10 +30,14 @@ inductive WordRule where
   | repeatEliminate (k : Nat) (x : Node)
   /-- NAND, NOR or XNOR as the complement of the corresponding operation. -/
   | negated (op : BitOp) (x y : Node)
+  /-- XOR with all ones complements the remaining operands. -/
+  | xorOnes (w : Nat) (before after : List Node)
   /-- `((_ zero_extend k) x)` to `(concat 0 x)`. -/
   | zeroExtend (k : Nat) (x : Node)
   /-- `(bvshl x a)` to `(concat ((_ extract w-1-a 0) x) 0)`. -/
   | shlConst (x : Node) (a : Nat)
+  /-- Replace a factor ±2^a by a shift of the remaining product. -/
+  | mulPow2 (negative : Bool) (w a : Nat) (before after : List Node)
   /-- `(bvlshr x a)` to `(concat 0 ((_ extract w-1 a) x))`. -/
   | lshrConst (x : Node) (a : Nat)
   /-- `(bvashr x a)` to the sign of `x` repeated and `((_ extract w-1 a) x)`. -/
@@ -45,6 +49,16 @@ open ExtractConcat
 
 /-- The bit-vector constant `v` of width `w`. -/
 def bv (w v : Nat) : Node := .const (.bitVector w v)
+
+def product : List Node → Node
+  | [x] => x
+  | xs => .app (.kind .BITVECTOR_MULT) xs.toArray
+
+def signedProduct (negative : Bool) (xs : List Node) : Node :=
+  if negative then .app (.kind .BITVECTOR_NEG) #[product xs] else product xs
+
+def factor (negative : Bool) (w a : Nat) : Node :=
+  bv w (if negative then 2 ^ w - 2 ^ a else 2 ^ a)
 
 /-- The runs of equal bits of `v`, as `(hi, lo)`, from bit `start` down to bit
 `0`, where the bits from `start` down to `e` are equal. -/
@@ -102,6 +116,12 @@ def sides : WordRule → Option (Node × Node)
       some (.app (.kind (negatedKind op)) #[x, y],
         .app (.kind .BITVECTOR_NOT) #[.app (.kind op.kind) #[x, y]])
     else none
+  | .xorOnes w before after =>
+    let c := bv w (2 ^ w - 1)
+    let rest := before ++ after
+    if w < 4294967296 ∧ rest ≠ [] ∧ width? c = some w ∧ (∀ t ∈ rest, width? t = some w) then
+      some (nary .xor (before ++ c :: after), .app (.kind .BITVECTOR_NOT) #[nary .xor rest])
+    else none
   | .zeroExtend k x =>
     if (width? x).isSome then
       (join [bv k 0, x]).map (.app (.indexed .BITVECTOR_ZERO_EXTEND #[(k : Int)]) #[x], ·)
@@ -113,6 +133,14 @@ def sides : WordRule → Option (Node × Node)
         (join [extractNode (w - (1 + a)) 0 x, bv a 0]).map (.app (.kind .BITVECTOR_SHL) #[x, bv w a], ·)
       else none
     | none => none
+  | .mulPow2 neg w a before after =>
+    let rest := before ++ after
+    let x := signedProduct neg rest
+    if a < w ∧ w < 4294967296 ∧ rest ≠ [] ∧ width? (factor neg w a) = some w ∧
+        (∀ c ∈ rest, width? c = some w) ∧ width? x = some w then
+      (join [extractNode (w - (1 + a)) 0 x, bv a 0]).map
+        (.app (.kind .BITVECTOR_MULT) (before ++ factor neg w a :: after).toArray, ·)
+    else none
   | .lshrConst x a =>
     match width? x with
     | some w =>

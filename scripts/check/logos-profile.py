@@ -58,6 +58,8 @@ def main():
         report(mode, counts)
         total.update(counts)
     report("fuzz total", total)
+    if total["checker: run"] > 10_380:
+        sys.exit("Expected at most 10,380 CPC checker runs in the fixed fuzz sample")
     if total["checker: read back"]:
         sys.exit("Unexpected CPC result readback in the fixed fuzz sample")
 
