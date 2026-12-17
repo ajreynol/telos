@@ -320,16 +320,9 @@ def byReIncl (inter : Bool) (n : Node) : Option (Rw n) :=
     else none
   | _, _ => none
 
-/-- Rewrite `n` to its value, by running the `evaluate` rule in Logos's checker. -/
-def byEvaluateChecked (n : Node) : Option (Rw n) :=
-  Profile.time "evaluate: rewrite" (fun _ => reprStr n.getKind) fun _ =>
-    applyCmds (.cons (.step .evaluate (.cons n.toEo .nil) .nil) .nil) n
-
-/-- Rewrite `n` to its value, by the `evaluate` rule: statically where its
-operators over constants are ones `StaticProc.evalConst` takes (`evalStatic`),
-otherwise by running Logos's checker. -/
+/-- Rewrite `n` to its value using certified operations on nodes. -/
 def byEvaluate (n : Node) : Option (Rw n) :=
-  (RuleSpec.evalStatic n).orElse fun _ => byEvaluateChecked n
+  RuleSpec.evalStatic n
 
 /-- Try the steps in order; the first that applies. -/
 def firstOf {n : Node} : List (Unit → Option (Rw n)) → Option (Rw n)

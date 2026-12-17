@@ -83,7 +83,9 @@ rejects it:
 - `byTemplatePrem r args p n` applies a template with a certified equality
   premise `p`. For a rule with its own side conditions, see how
   `StringsRewriter.seqValuesDistinct` builds a `Certified.seqNe` step.
-- `byEvaluate n`: `n` to its value (constant folding).
+- `byEvaluate n` folds constants using `RuleSpec.evalStatic`. Extend
+  `EvalConst` or `StringEval` and the corresponding Lean proof for a new
+  operation.
 - `checkBy r n m`: telos computes `m`, and a rule taking `(= n m)` as its argument
   (`aci_norm`, `arith_poly_norm`, …) validates it. This is how results of
   unverified algorithms are certified.

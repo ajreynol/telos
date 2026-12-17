@@ -11,8 +11,9 @@ The `evaluate` rule takes a term to its value, computed by Logos's program
 constants, such as `(str.len "abc")` or `(+ 1 2)`. `value` computes those
 natively, and `StaticProc.evalConst` (`Telos/Core/Step/Static.lean`) takes the step
 without running Logos's checker: `verification/TelosProofs/Core/Native/EvalConst.lean`
-proves that `__run_evaluate` returns the translation of `value n`. Other terms
-are evaluated by running the checker (`byEvaluate`).
+proves that `__run_evaluate` returns the translation of `value n`. For nested
+terms, `byEvaluate` uses `RuleSpec.evalStatic` to compose certificates for the
+children and their parent. If it cannot certify a result, it returns `none`.
 
 The operators: `not` of a Boolean; `=` of two constants of the same kind
 (Booleans, integers, rationals, bit-vectors or strings); `>=`, `>`, `<` and `<=` of two

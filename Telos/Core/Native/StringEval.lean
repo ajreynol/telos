@@ -35,6 +35,18 @@ def replace (t u : List Nat) : List Nat → Int → List Nat
       else a :: replace t u s 0
     else replace t u s (skip - 1)
 
+/-- Only ASCII letters change case. -/
+def convert (lower : Bool) (a : Nat) : Nat :=
+  if lower then (if 65 ≤ a ∧ a ≤ 90 then a + 32 else a)
+  else if 97 ≤ a ∧ a ≤ 122 then a - 32 else a
+
+/-- Overwrite at most the remaining characters, keeping the original length. -/
+def update (s : List Nat) (i : Int) (t : List Nat) : List Nat :=
+  let l := native_str_len s
+  if i < 0 ∨ l < i then s else
+    let e := i + native_str_len t
+    native_str_substr s 0 i ++ native_str_substr t 0 (l - i) ++ native_str_substr s e (l - e + 1)
+
 def valueOf : Kind → List Node → Option Node
   | .STRING_PREFIX, [.const (.string s), .const (.string t)] =>
     some (.const (.boolean (decide (s = native_str_substr t 0 (native_str_len s)))))
@@ -56,6 +68,17 @@ def valueOf : Kind → List Node → Option Node
     if s.length < 4294967296 ∧ t.length < 4294967296 then
       some (.const (.string (if t.isEmpty then s else replace t u s 0)))
     else none
+  | .STRING_TO_LOWER, [.const (.string s)] =>
+    if s.length < 4294967296 ∧ native_string_valid s then
+      some (.const (.string (s.map (convert true))))
+    else none
+  | .STRING_TO_UPPER, [.const (.string s)] =>
+    if s.length < 4294967296 ∧ native_string_valid s then
+      some (.const (.string (s.map (convert false))))
+    else none
+  | .STRING_FROM_CODE, [.const (.integer i)] => some (.const (.string (native_str_from_code i)))
+  | .STRING_UPDATE, [.const (.string s), .const (.integer i), .const (.string t)] =>
+    some (.const (.string (update s i t)))
   | _, _ => none
 
 end Telos.StringEval

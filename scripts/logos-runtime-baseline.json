@@ -8,13 +8,13 @@
     "Telos/Preprocess/Passes/NonClausalSimp.lean": 1,
     "Telos/Preprocess/Theory/StringsLenUnify.lean": 1,
     "Telos/Rewriter/Rules/Match.lean": 2,
-    "Telos/Rewriter/Theory/Common.lean": 2
+    "Telos/Rewriter/Theory/Common.lean": 1
   },
   "Logos terms": {
     "TCB/spec: the translation": 40,
     "proof printing": 37,
     "reading terms back into nodes": 41,
-    "rewriter and preprocessing steps": 191,
+    "rewriter and preprocessing steps": 190,
     "solver certificates": 12,
     "term machinery: checker, copies of Logos functions": 1524,
     "typing and term helpers": 93

@@ -170,10 +170,11 @@ private theorem evalFromInt (n : Nat) (hl : (decimal n []).length < 4294967296) 
   exact (congrArg (fun is => __str_from_int_eval_rec is (.Numeral n) (.String [])) (WordChain.iota 0 k)).trans
     (evalDecimal n n 0 [] (by omega) (fun _ => rfl))
 
-private theorem spine3 (a b c : Node) :
-    (Node.app (.kind .STRING_REPLACE_ALL) #[a, b, c]).toEo =
-      .Apply (.Apply (.Apply (.UOp .str_replace_all) a.toEo) b.toEo) c.toEo := by
-  rw [Node.toEo_app]; rfl
+private theorem spine3 {k : Kind} {op : UserOp} (h : k.eoShape = .spine (Term.UOp op) (.exactly 3))
+    (a b c : Node) :
+    (Node.app (.kind k) #[a, b, c]).toEo =
+      .Apply (.Apply (.Apply (.UOp op) a.toEo) b.toEo) c.toEo := by
+  rw [Node.toEo_app]; simp [Op.eoShape, h, AppShape.toEo, Arity.accepts]
 
 private theorem literal (s : List Nat) : (Node.const (.string s)).toEo = .String s := by
   rw [Node.toEo]; rfl
@@ -184,6 +185,69 @@ private theorem evalStr (s : List Nat) : __run_evaluate (.String s) = .String s 
 private theorem isStr (s : List Nat) : __eo_is_str (.String s) = .Boolean true := rfl
 
 private theorem andTrue : __eo_and (.Boolean true) (.Boolean true) = .Boolean true := rfl
+
+private theorem toStr (n : Nat) (h : (n : Int) ≤ native_z_max_code_point) :
+    __eo_to_str (.Numeral n) = .String [n] := by
+  simp [__eo_to_str, native_ite, native_and, native_zleq, native_str_from_code, native_char_valid, h]
+
+private theorem evalConvert (lower : Bool) (s : List Nat) (h : native_string_valid s) :
+    __str_case_conv_rec (ofWord s) (.Boolean lower) = .String (s.map (convert lower)) := by
+  induction s with
+  | nil => cases lower <;> rfl
+  | cons a s ih =>
+    simp only [native_string_valid, List.all_cons, Bool.and_eq_true] at h
+    have hc : __eo_to_z (.String [a]) = .Numeral a := by
+      simp [__eo_to_z, native_str_to_code, h.1]; rfl
+    have ha := of_decide_eq_true (show decide ((a : Int) ≤ native_z_max_code_point) from h.1)
+    have hb : ((convert lower a : Nat) : Int) ≤ native_z_max_code_point := by
+      unfold native_z_max_code_point at *
+      unfold convert
+      split_ifs <;> omega
+    have he := toStr _ hb
+    change __str_case_conv_rec (.Apply (.Apply (.UOp .str_concat) (.String [a])) (ofWord s)) _ = _
+    cases lower <;> rw [__str_case_conv_rec, hc, ih h.2, List.map_cons]
+    · have e : __eo_add (.Numeral a) (__eo_ite (__eo_and (__eo_gt (.Numeral 123) (.Numeral a))
+          (__eo_gt (.Numeral a) (.Numeral 96))) (.Numeral (-32)) (.Numeral 0)) =
+          .Numeral (convert false a) := by
+        simp [__eo_gt, __eo_and, native_and, native_zlt, __eo_ite, native_ite, native_teq, convert]
+        split_ifs <;> simp [__eo_add, native_zplus] <;> try omega
+        change (a : Int) + -32 = ((a - 32 : Nat) : Int)
+        omega
+      rw [e, he]; rfl
+    · have e : __eo_add (.Numeral a) (__eo_ite (__eo_and (__eo_gt (.Numeral 91) (.Numeral a))
+          (__eo_gt (.Numeral a) (.Numeral 64))) (.Numeral 32) (.Numeral 0)) =
+          .Numeral (convert true a) := by
+        simp [__eo_gt, __eo_and, native_and, native_zlt, __eo_ite, native_ite, native_teq, convert]
+        split_ifs <;> simp [__eo_add, native_zplus] <;> omega
+      rw [e, he]; rfl
+
+private theorem evalFromCode (i : Int) :
+    __run_evaluate (.Apply (.UOp .str_from_code) (.Numeral i)) = .String (native_str_from_code i) := by
+  rw [__run_evaluate, show __run_evaluate (.Numeral i) = .Numeral i by simp [__run_evaluate],
+    show __eo_is_z (.Numeral i) = .Boolean true from rfl, eo_ite_true, eo_ite_true]
+  simp [__eo_eq, native_teq, __eo_gt, native_zlt, __eo_ite, __eo_not, __eo_is_neg, __eo_to_str,
+    native_ite, native_not, native_and, native_zleq, native_str_from_code, native_char_valid, native_string_lit]
+  by_cases hlo : i < 0
+  · have hhi : i < native_z_max_code_point := lt_trans hlo (by decide)
+    simp [hlo, not_le_of_gt hlo, hhi, ne_of_lt hhi]
+  by_cases heq : i = native_z_max_code_point
+  · subst i; decide
+  by_cases hhi : i < native_z_max_code_point
+  · simp [heq, hhi, hlo, le_of_not_gt hlo, le_of_lt hhi]
+  · have hgt : native_z_max_code_point < i := lt_of_le_of_ne (le_of_not_gt hhi) (Ne.symm heq)
+    simp [heq, hhi, not_le_of_gt hgt]
+
+private theorem evalUpdate (s t : List Nat) (i : Int) :
+    __run_evaluate (.Apply (.Apply (.Apply (.UOp .str_update) (.String s)) (.Numeral i)) (.String t)) =
+      .String (update s i t) := by
+  rw [__run_evaluate, evalStr, evalStr,
+    show __run_evaluate (.Numeral i) = .Numeral i by simp [__run_evaluate]]
+  have e (l : Int) : -i + l + -1 + -0 + 1 = l - i := by omega
+  have f : i + -1 + -0 + 1 = i := by omega
+  simp only [__eo_len, __eo_gt, native_zlt, __eo_or, native_or, __eo_neg, native_zneg, __eo_add,
+    native_zplus, __eo_extract, __eo_concat, native_str_concat, e, f, update]
+  by_cases h : i < 0 <;> by_cases hl : native_str_len s < i <;>
+    simp [h, hl, eo_ite_true, eo_ite_false, sub_eq_add_neg]
 
 theorem value_eval {k : Kind} {cs : List Node} {m : Node} (hv : valueOf k cs = some m) :
     __run_evaluate (Node.app (.kind k) ⟨cs⟩).toEo = m.toEo := by
@@ -248,12 +312,32 @@ theorem value_eval {k : Kind} {cs : List Node} {m : Node} (hv : valueOf k cs = s
     split at hv
     next h =>
       obtain rfl := Option.some.inj hv
-      rw [spine3, literal, literal, literal, literal, __run_evaluate]
+      rw [spine3 rfl, literal, literal, literal, literal, __run_evaluate]
       rw [evalStr, evalStr, evalStr, isStr, isStr, isStr, andTrue, andTrue, eo_ite_true,
         show __eo_len (.String t) = .Numeral t.length from rfl]
       rw [flatten s (by omega), flatten t (by omega), evalReplace]
       cases t <;> rfl
     next => cases hv
+  · rename_i s
+    split at hv
+    next h =>
+      obtain rfl := Option.some.inj hv
+      rw [toEo_spine1 rfl, literal, literal, __run_evaluate, evalStr, isStr, eo_ite_true,
+        flatten s (by omega), evalConvert true s h.2]
+    next => cases hv
+  · rename_i s
+    split at hv
+    next h =>
+      obtain rfl := Option.some.inj hv
+      rw [toEo_spine1 rfl, literal, literal, __run_evaluate, evalStr, isStr, eo_ite_true,
+        flatten s (by omega), evalConvert false s h.2]
+    next => cases hv
+  · obtain rfl := Option.some.inj hv
+    rw [toEo_spine1 rfl, literal, Node.toEo, Const.toEo]
+    exact evalFromCode _
+  · obtain rfl := Option.some.inj hv
+    rw [spine3 rfl, literal, literal, literal, Node.toEo, Const.toEo]
+    exact evalUpdate _ _ _
   · cases hv
 
 end Telos.StringEval
