@@ -3,6 +3,7 @@
 (declare-sort U 0)
 (declare-const a Bool)
 (declare-const b Bool)
+(declare-const bit (_ BitVec 1))
 (declare-const x Int)
 (declare-const y Int)
 (declare-const u U)
@@ -25,3 +26,16 @@
 ; more than 10 members: kept, unless one repeats (distinct-false)
 (simplify (distinct u v w (f u) (f v) (f w) (f (f u)) (f (f v)) (f (f w)) (f (f (f u))) (f (f (f v)))))
 (simplify (distinct u v w (f u) (f v) (f w) (f (f u)) (f (f v)) (f (f w)) (f (f (f u))) v))
+; Exactly at the cardinality limit, then above it.
+(simplify (distinct #b0 #b1))
+(simplify (distinct #b0 #b1 bit))
+(simplify (distinct #b00 #b01 #b10 #b11))
+(simplify (distinct #b00 #b01 #b10 #b11 #b00))
+; Primitive literals, including a list above the expansion threshold.
+(simplify (distinct 0.5 0.25))
+(simplify (distinct "" "a" "b"))
+(simplify (distinct 0 1 2 3 4 5 6 7 8 9 10 11))
+(simplify (distinct true false))
+; Compound values still use the general check or the duplicate certificate.
+(simplify (distinct (set.singleton 1) (set.singleton 2)))
+(simplify (distinct (set.singleton 1) (set.singleton 1)))

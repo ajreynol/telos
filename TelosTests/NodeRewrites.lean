@@ -230,6 +230,36 @@ private def staticRule (name : String) (n expected : Node) : Bool := Id.run do
   let some r := byRule name n | return false
   return staticSteps r.2 && replay r expected
 
+-- Check both the selected certificate and its exported CPC command.
+private def distinctStep (cs : Array Node) (value : Bool) : Bool := Id.run do
+  let n := mkNode .DISTINCT cs
+  let some r := UfRewriter.rewriteDistinct n cs | return false
+  let .static (.distinct b) _ (.refl _) := r.2 | return false
+  return b == value && replay r (.const (.boolean value))
+
+#guard distinctStep #[mkTrue, mkFalse] true
+#guard distinctStep #[mkTrue, mkFalse, .var "b" .boolean] false
+#guard distinctStep #[int 0, int (-1), int 42] true
+#guard distinctStep #[.const (.rational (1/2)), .const (.rational (1/3))] true
+#guard distinctStep #[.const (.string []), .const (.string [97])] true
+#guard distinctStep #[bv 1 0, bv 1 1] true
+#guard distinctStep #[bv 1 0, bv 1 1, .var "one" (.bitVector 1)] false
+#guard distinctStep #[bv 2 0, bv 2 1, bv 2 2, bv 2 3] true
+#guard distinctStep #[bv 2 0, bv 2 1, bv 2 2, bv 2 3, bv 2 0] false
+#guard !DistinctCheck.tooMany 3 (.BitVec 4294967295)
+#guard !DistinctCheck.check true (mkNode .DISTINCT #[int 1, int 2, int 1]) mkTrue
+#guard !DistinctCheck.check true (mkNode .DISTINCT #[int 1, mkTrue]) mkTrue
+#guard !DistinctCheck.check false (mkNode .DISTINCT #[mkTrue, mkFalse, int 1]) mkFalse
+#guard !DistinctCheck.check true (mkNode .DISTINCT #[bv 2 1, bv 3 2]) mkTrue
+#guard !DistinctCheck.check false (mkNode .DISTINCT #[bv 1 0, bv 1 1]) mkFalse
+#guard !DistinctCheck.check true (mkNode .DISTINCT #[x, int 0]) mkTrue
+#guard !DistinctCheck.check true (mkNode .DISTINCT #[int 0, int 1]) mkFalse
+#guard Id.run do
+  let cs := #[int 2, int 1, int 2]
+  let some r := UfRewriter.rewriteDistinct (mkNode .DISTINCT cs) cs | return false
+  let .semantic (.distinctDup ..) .. := r.2 | return false
+  return replay r mkFalse
+
 -- Both sides of the arithmetic relation must agree after scaling.
 #guard Id.run do
   let a := mkNode .GEQ #[y, int 3]

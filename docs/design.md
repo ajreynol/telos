@@ -791,14 +791,21 @@ example) is exponential; and run-time checking is a constant cost on every step.
     32 for `re-star-none` and 28 for `re-star-emp`. The strings sample
     went from 5,838 to 4,810 runs, and the total from 10,380 to 9,352
     with zero readbacks. Both shared replay sites remain.
-29. **Next, reduce the two shared replay sites.** Of the 9,352 runs,
+29. **Remove replay from the fixed UF sample.** `DistinctCheck` certifies
+    cardinality conflicts on Boolean and bit-vector operands (1,253 runs)
+    and distinct primitive literals (261 runs). It checks for repeated
+    literals with a hash set. Checker runs fell from 1,514 to zero on
+    the 3,000 UF terms and from 9,352 to 7,838 across all ten modes,
+    with zero readbacks. Both replay sites remain. Compound constants
+    still use `distinct-true` through `byChecker`, as in the singleton
+    set example in `test/rewriter/uf.smt2`.
+30. **Next, reduce the two shared replay sites.** Of the 7,838 runs,
     5,972 go through the general matcher, including `bv-smod-eliminate`
-    (1,548) and `re-union-all` (554). The other 3,380 go through
-    `byChecker`. Start there with the cardinality check on `distinct`
-    (1,253) and the check for distinct constants (261). Together they
-    account for all 1,514 checker runs in the UF sample. Removing this
-    site also requires covering the remaining string, set and bit-vector
-    rules, including those outside the fixed sample.
+    (1,548) and `re-union-all` (554). Of the 1,866 through `byChecker`,
+    `arith-string-pred-safe-approx` accounts for 902 and `sets-eval-op`
+    for 739. The other 225 are bit-vector overflow and regex rules.
+    Cover the rules outside the fixed sample as well before removing
+    the site.
     Track uses of `Node.ofEo`, typing fallbacks and the nil terminators that
     `Node.toEo` types (`typedNil`). Run `scripts/build-profile.sh` and then
     `python3 scripts/check/logos-profile.py` to repeat the fixed samples.

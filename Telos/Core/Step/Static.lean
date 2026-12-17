@@ -1,4 +1,5 @@
 import Telos.Core.Theory.Arith.PolyNorm
+import Telos.Core.Theory.Builtin.DistinctCheck
 import Telos.Core.Template
 import Telos.Core.Theory.Booleans.AciNorm
 import Telos.Core.Theory.Booleans.Absorb
@@ -58,6 +59,8 @@ namespace Telos
 
 /-- The statically justified procedures. -/
 inductive StaticProc where
+  /-- `distinct` is false by cardinality, or true for different primitive literals. -/
+  | distinct (value : Bool)
   /-- `n` to its arithmetic normal form `arithNorm n o`, by `arith_poly_norm`,
   with its monomials in the order `o`. -/
   | arithNorm (o : NodeOrder)
@@ -341,6 +344,7 @@ def StaticProc.absorbCmds (n m : Node) : CCmdList :=
 open StringsInference in
 /-- The side condition of a step from `n` to `m`. -/
 def StaticProc.Ok : StaticProc → Node → Node → Prop
+  | .distinct b, n, m => DistinctCheck.check b n m = true
   | .arithNorm o, n, m => m = Arith.arithNorm n o ∧ Arith.ArithNormOk n (Arith.polyOf n) (Arith.arithNorm n o)
   | .arithPoly, n, m => Arith.PolyEqOk n m
   | .arithRel a b, n, m => Arith.ArithRelOk n m a b
@@ -478,6 +482,8 @@ def StaticProc.Ok : StaticProc → Node → Node → Prop
 
 /-- The CPC commands a step from `n` to `m` stands for. -/
 def StaticProc.cmds : StaticProc → Node → Node → CCmdList
+  | .distinct b, n, m =>
+    .cons (.step (if b then .distinct_true else .distinct_card_conflict) (.cons (eqFormula n m) .nil) .nil) .nil
   | .arithNorm o, n, _ => StaticProc.arithNormCmds n o
   | .arithPoly, n, m => .cons (.step .arith_poly_norm (.cons (eqFormula n m) .nil) .nil) .nil
   | .arithRel a b, n, m => StaticProc.arithRelCmds n m a b

@@ -1,4 +1,5 @@
 import TelosProofs.Core.ArithNorm
+import TelosProofs.Core.Theory.Builtin.DistinctCheck
 import TelosProofs.Core.Template
 import TelosProofs.Core.Theory.Booleans.AciNorm
 import TelosProofs.Core.Theory.Booleans.Absorb
@@ -537,6 +538,7 @@ private theorem seqEmptyLen_provesEq [LogosFacts] {T : TypeNode} {n m : Node}
 
 variable [LogosFacts] in
 theorem StaticProc.provesEq : ∀ (p : StaticProc) (n m : Node), p.Ok n m → ProvesEq (p.cmds n m) n m
+  | .distinct _, _, _, h => DistinctCheck.provesEq h
   | .arithNorm _, n, _, ⟨rfl, h⟩ => arithNorm_provesEq h
   | .arithPoly, _, _, h => arithPoly_provesEq h
   | .arithRel _ _, _, _, h => arithRel_provesEq h

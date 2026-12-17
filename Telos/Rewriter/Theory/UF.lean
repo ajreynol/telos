@@ -17,10 +17,9 @@ functions (by `theoryOf`), and `distinct`.
   child repeats (`distinct-false`), `true` when all children are distinct
   constants (`distinct-true`), and otherwise, for at most 10 children, the
   conjunction of the pairwise disequalities (`blastDistinct`, `distinct-elim`).
-  Each result is computed here and validated by the CPC rule, which takes the
-  equation as its argument (`checkBy`), but for `distinct-false` and
-  `distinct-elim`, which are steps of their own (`distinctDup`, `distinctElim`),
-  since the rules' side conditions are quadratic in the children.
+  Cardinality and distinct primitive literals use `DistinctCheck`. Compound
+  constants still use the CPC checker. Repeated children and the expansion
+  into disequalities have their own certificates (`distinctDup`, `distinctElim`).
 
 Not ported:
 * "uninterpreted constants are all distinct": telos has no uninterpreted
@@ -39,22 +38,29 @@ namespace UfRewriter
 
 open Node
 
-def tt : Node := .const (.boolean true)
-def ff : Node := .const (.boolean false)
-
 /-- Whether the number of values of type `T` is less than `k` (cvc5's
 `isCardinalityLessThan`, for the types `DISTINCT_CARD_CONFLICT` handles). -/
 def cardLessThan (T : TypeNode) (k : Nat) : Bool :=
   match T with
-  | .boolean => 2 < k
-  | .bitVector w => w ≥ 0 && 2 ^ w.toNat < k
+  | .boolean => DistinctCheck.tooMany k .Bool
+  | .bitVector w => w ≥ 0 && DistinctCheck.tooMany k (.BitVec w.toNat)
   | _ => false
+
+private def distinctResult (value : Bool) (n : Node) : Option (Rw n) :=
+  let m := Node.const (.boolean value)
+  if h : DistinctCheck.check value n m = true then
+    some ⟨m, .static (.distinct value) h (.refl m)⟩
+  else none
 
 /-- cvc5's `TheoryUfRewriter::rewriteDistinct`. -/
 def rewriteDistinct (n : Node) (cs : Array Node) : Option (Rw n) :=
-  if ((cs[0]? >>= Node.typeHint).map (cardLessThan · cs.size)).getD false then checkBy .distinct_card_conflict n ff
+  if ((cs[0]? >>= Node.typeHint).map (cardLessThan · cs.size)).getD false then distinctResult false n
+  else if cs.all (fun c => (DistinctCheck.literalType c).isSome) then
+    -- The literal check already rules out duplicates on success.
+    (distinctResult true n).orElse fun _ =>
+      (findDup cs).bind fun (i, j) => distinctDup n i j
   else if let some (i, j) := findDup cs then distinctDup n i j
-  else if cs.all (·.isConst) then checkBy .distinct_true n tt
+  else if cs.all (·.isConst) then checkBy .distinct_true n mkTrue
   else if cs.size ≤ 10 then distinctElim n
   else none
 
