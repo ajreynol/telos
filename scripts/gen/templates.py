@@ -41,8 +41,6 @@ EXCLUDE: set[str] = {
     "bv-smod-eliminate", "bv-xor-duplicate", "bv-mult-pow2-2b", "bv-extract-mult-leading-bit",
     # A regular expression constant the program writes otherwise.
     "re-all-elim", "re-star-none", "re-star-emp",
-    # String literals the program writes by `native_string_lit`.
-    "str-in-re-from-int-dig-range",
     # Premise programs the generated tactic does not prove (a premise of a
     # different shape, or a larger term than simp unfolds).
     "str-substr-eq-empty",
@@ -51,7 +49,7 @@ EXCLUDE: set[str] = {
     "str-indexof-strip-prefix-len", "str-indexof-strip-sym-len", "str-indexof-find-emp",
     "str-indexof-eq-irr", "str-indexof-re-emp-re", "str-replace-dual-ctn",
     "str-replace-dual-ctn-false", "str-repl-repl-src-inv-no-ctn3", "str-repl-repl-dual-ite2",
-    "str-repl-repl-lookahead-id-simp", "re-range-emp", "str-in-re-from-int-nemp-dig-range",
+    "str-repl-repl-lookahead-id-simp", "re-range-emp",
     "str-contains-strip-char-post",
     # A sum's nil, of the type of `(str.len x)` for an `x` of no fixed type.
     "str-replace-substr-idx-single",
@@ -279,6 +277,10 @@ def main():
         ty = ", eq_comm (a := Term.UOp UserOp.Char), __eo_mk_apply" if r["ty_args"] else ""
         if r["indexed"]:
             ty += ", TPat.indexedShape"
+        if r["name"] in {"str-in-re-from-int-dig-range", "str-in-re-from-int-nemp-dig-range"}:
+            # The program writes the endpoints as string literals.
+            pf.append('    have hZero : SmtEval.native_string_lit "0" = [48] := by rfl\n')
+            pf.append('    have hNine : SmtEval.native_string_lit "9" = [57] := by rfl\n')
         if r["add_one"]:
             # The integer nil in (+ 1 e) is determined by the first summand.
             pf.append("    have hOne : __smtx_typeof (__eo_to_smt (.Numeral 1)) = .Int := by rfl\n")

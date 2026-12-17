@@ -8,6 +8,7 @@ import TelosProofs.Core.PremStep
 import TelosProofs.Core.Theory.Arith.SumUb
 import TelosProofs.Core.Theory.Strings.ContainsConcat
 import TelosProofs.Core.Theory.Strings.ContainsSplitChar
+import TelosProofs.Core.Theory.Strings.IndexofStrip
 import TelosProofs.Core.Theory.Strings.SubstrConcatTail
 
 /-!
@@ -195,6 +196,9 @@ theorem Certified.equiv {n m : Node} (h : Certified n m) (hn : n.WellTyped) : n.
     exact h₁.trans (ih h₁.wellTyped_right)
   | substrConcatTail c hc _ _ ihp ih =>
     have h₁ := c.equiv hc (ihp (c.premise_wellTyped hc))
+    exact h₁.trans (ih h₁.wellTyped_right)
+  | indexofStrip c hc _ _ _ _ _ ihe ihn ihb ihp ih =>
+    have h₁ := c.equiv hc ihe ihn ihb ihp
     exact h₁.trans (ih h₁.wellTyped_right)
   | @andElim cs m j hj _ _ ihc ih =>
     have h₁ := true_conjunct_equiv j hj (ihc hn)

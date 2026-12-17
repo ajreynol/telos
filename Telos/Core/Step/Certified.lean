@@ -12,6 +12,7 @@ import Telos.Core.Step.Tri
 import Telos.Core.Theory.Arith.SumUb
 import Telos.Core.Theory.Strings.ContainsConcat
 import Telos.Core.Theory.Strings.ContainsSplitChar
+import Telos.Core.Theory.Strings.IndexofStrip
 import Telos.Core.Theory.Strings.SubstrConcatTail
 
 /-!
@@ -94,6 +95,11 @@ inductive Certified : Node → Node → Type
   /-- Skip the first component when the substring starts at or beyond its end. -/
   | substrConcatTail {m : Node} (c : SubstrConcatTail) :
       c.check = true → Certified c.premise Node.mkTrue → Certified c.rhs m → Certified c.lhs m
+  /-- Shift a successful search past a prefix by the certified offset. -/
+  | indexofStrip {m : Node} (c : IndexofStrip) :
+      c.check = true → Certified c.offset c.difference → Certified c.nonneg Node.mkTrue →
+      Certified c.bound Node.mkTrue → Certified c.contains Node.mkTrue →
+      Certified c.rhs m → Certified c.lhs m
   /-- A step by a rule from premises (`TRule.PremOk`): for each `(a, b, c)` of
   `ps`, the premise `(= a b)`, proven by certified rewrites of `a` and of `b` to
   `c`. Logos's soundness of the rule's step from valid premises makes it an
@@ -145,6 +151,7 @@ def Certified.trans {a b c : Node} : Certified a b → Certified b c → Certifi
   | .containsConcat c h p rest, h₂ => .containsConcat c h p (rest.trans h₂)
   | .containsSplitChar c h p rest, h₂ => .containsSplitChar c h p (rest.trans h₂)
   | .substrConcatTail c h p rest, h₂ => .substrConcatTail c h p (rest.trans h₂)
+  | .indexofStrip c h e a b p rest, h₂ => .indexofStrip c h e a b p (rest.trans h₂)
   | .andElim j hj c rest, h₂ => .andElim j hj c (rest.trans h₂)
   | .ofEq c rest, h₂ => .ofEq c (rest.trans h₂)
   | .setNe x ht hp c rest, h₂ => .setNe x ht hp c (rest.trans h₂)

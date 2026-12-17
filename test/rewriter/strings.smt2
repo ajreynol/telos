@@ -89,6 +89,9 @@
 (simplify (str.<= (str.++ "b" s) (str.++ "abc" t)))
 (simplify (str.< s t))
 ; regular expression inclusion
+(simplify (str.in_re (str.from_int x) (re.* (re.range "0" "9"))))
+(simplify (str.in_re (str.from_int (str.len s)) (re.+ (re.range "0" "9"))))
+(simplify (str.in_re (str.++ s "a" (str.from_int x)) (re.++ (re.* re.allchar) (str.to_re "a") (re.* (re.range "0" "9")))))
 (simplify (str.in_re (str.++ "ab" s) (re.++ (str.to_re "a") (re.* re.allchar))))
 (simplify (str.in_re (str.++ s "ab" t) (re.++ (re.* re.allchar) (str.to_re "b") (re.* re.allchar))))
 (simplify (str.in_re (str.++ "a" (str.from_int (str.len s))) (re.++ (str.to_re "a") (re.+ (re.range "0" "9")))))

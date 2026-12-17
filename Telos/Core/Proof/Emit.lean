@@ -300,6 +300,15 @@ private partial def emitChainSteps (X : Ext) : {n m : Node} → Certified n m �
     let f ← push ⟨.str_substr_concat2, [.node c.first, .node c.second, .term tail, .node c.start, .node c.count],
       [fact], .step⟩
     return #[f] ++ (← emitChainWith X rest)
+  | _, _, .indexofStrip c _ e a b p rest => do
+    let offset ← closeChain c.offset (← emitChainWith X e)
+    let nonneg ← closeChain c.nonneg (← emitChainWith X a)
+    let bound ← closeChain c.bound (← emitChainWith X b)
+    let contains ← closeChain c.contains (← emitChainWith X p)
+    let f ← push ⟨.str_indexof_strip_sym_len,
+      [.node c.first, .node c.second, .node c.needle, .node c.start, .node c.offset],
+      [offset, nonneg, bound, contains], .step⟩
+    return #[f] ++ (← emitChainWith X rest)
   | _, _, .arithSum s _ l r rest => do
     let a ← push ⟨.true_elim, [], [← closeChain s.left (← emitChainWith X l)], .step⟩
     let b ← push ⟨.true_elim, [], [← closeChain s.right (← emitChainWith X r)], .step⟩

@@ -3,8 +3,8 @@ import Telos.Rewriter.Theory.Common
 import Telos.Rewriter.Rewriter
 import Telos.Rewriter.Strings.ArithEntail
 import Telos.Rewriter.Strings.StringsEntail
-import Telos.Core.Proof.Emit
 import Telos.Rewriter.Strings.ReConcatMerge
+import Telos.Rewriter.Strings.ReInclusion
 
 /-!
 # The strings rewriter (stage 1)
@@ -174,10 +174,6 @@ def concatNormChildren (cs : List Node) : List Node :=
       | some w => (out, some ((pre.getD []) ++ w))
       | none => (push out pre ++ [c], none)
   push out pre
-
-/-- `aci_norm`, unless the two nodes are equal. -/
-def aci (a b : Node) : Option (Rw a) :=
-  if a == b then some (Rw.id a) else byAci a b
 
 /-- cvc5's `rewriteConcat`, certified: `aci_norm` to flatten and to group each
 run of constants into a concatenation of its own, `evaluate` for each group,
@@ -893,19 +889,19 @@ def rewriteReplaceAll (rw : (m : Node) → Rw m) (n : Node) : Option (Rw n) :=
 
 def negOne : Node := .const (.integer (-1))
 
-/-- The rule `r` with the given arguments, its premises `(= p true)` proven by
-`premiseProver`, or for a premise `(p, true)` the equality `p` itself (as
-`(= p true)`, then `true_elim`). -/
-def byRuleProving (rw : (m : Node) → Rw m) (r : Eo.CRule) (args : List Node)
-    (prems : List (Node × Bool)) (n : Node) : Option (Rw n) := do
-  let blocks ← prems.mapM fun (p, isEq) => do
-    let cs ← PremiseProver.cmds (premiseProver rw) p tt
-    return if isEq then cs ++ [Eo.CCmd.step .true_elim .nil (.cons 0 .nil)] else cs
-  let steps := blocks.flatten
-  let ends := (blocks.scanl (fun k b => k + b.length) 0).tail
-  let indices : Eo.CIndexList := ends.foldr (fun e acc => .cons (Int.ofNat (steps.length - e)) acc) .nil
-  let ruleStep := Eo.CCmd.step r (toArgList (args.map Node.toEo)) indices
-  applyCmds ((steps ++ [ruleStep]).foldr .cons .nil) n
+/-- The adjusted offset, its two bounds and the successful search are
+certified independently. Only the proof printer combines their CPC steps. -/
+def indexofStrip (rw : (m : Node) → Rw m) (c : IndexofStrip) (n : Node) : Option (Rw n) := do
+  if hn : n = c.lhs then
+    if h : c.check = true then
+      let f := premiseProver rw
+      let e ← PremiseProver.certEq f c.offset c.difference
+      let a ← PremiseProver.cert f c.nonneg mkTrue
+      let b ← PremiseProver.cert f c.bound mkTrue
+      let p ← PremiseProver.cert f c.contains mkTrue
+      some ⟨c.rhs, hn.symm ▸ Certified.indexofStrip c h e a b p (.refl _)⟩
+    else none
+  else none
 
 /-- cvc5's `rewriteIndexof`. Each case is `some r` when cvc5 rewrites, with `r`
 the certificate (`none` when telos cannot certify it). -/
@@ -950,10 +946,7 @@ def rewriteIndexof (rw : (m : Node) → Rw m) (n : Node) : Option (Rw n) :=
           let r ← Rw.congrArg n 0 fun c => regroup c (mkNode .STRING_CONCAT #[s1, s2])
           let r ← r.next? fun m =>
             (if newLen == zero then byRuleE rw "str-indexof-strip-prefix-len" m else none).orElse fun _ =>
-            byRuleProving rw Eo.CRule.str_indexof_strip_sym_len [s1, s2, b, z, newLen]
-              [(eqNode newLen (mkNode .SUB #[z, len s1]), true), (mkNode .GEQ #[newLen, zero], false),
-               (mkNode .GEQ #[len s2, newLen], false),
-               (ctnNode (mkNode .STRING_SUBSTR #[s2, newLen, len s2]) b, false)] m
+            indexofStrip rw ⟨s1, s2, b, z, newLen⟩ m
           return r
       | _ => none
     let cases : List (Unit → Option (Option (Rw n))) := [
@@ -1128,7 +1121,6 @@ def rewriteStringLeq (n : Node) : Option (Rw n) :=
 /-- Whether a regular expression has no variables (cvc5's `isConstRegExp`). -/
 def isConstRe (r : Node) : Bool := r.vars.isEmpty
 
-def reAllStar : Node := mkNode .REGEXP_STAR #[mkNode .REGEXP_ALLCHAR #[]]
 def reNone : Node := mkNode .REGEXP_NONE #[]
 def emptyRe : Node := mkNode .STRING_TO_REGEXP #[mkWord []]
 
@@ -1322,77 +1314,6 @@ def inReConsume (n : Node) : Option (Rw n) :=
       let b ← Node.ofEo n.vars (NativeStrings.__str_re_consume x.toEo r.toEo)
       if b == n then none else byChecker .str_in_re_consume n b
   | _ => none
-
-def digRange : Node := mkNode .REGEXP_RANGE #[mkWord ['0'.toNat], mkWord ['9'.toNat]]
-
-/-- cvc5's `rewriteViaMacroStrInReInclusion` (`RE_IN_INCLUSION`):
-`(str.in_re x R)` is `true` when `R` includes `G`, a regular expression of all
-values of `x` (cvc5's `getGeneralizedConstRegExp`: per component of `x`, a
-constant `c` is `(str.to_re c)`, a `(str.from_int t)` is the digit strings,
-non-empty when `t ≥ 0` is entailed, and anything else `(re.* re.allchar)`; at
-least one component must be of the first two kinds). Proven by contradiction, as
-cvc5's elaboration (`ensureProofForStrInReInclusion`): assume
-`(not (str.in_re x R))`, so `x` is in `(re.comp R)` (`re-in-comp`) and in `G`
-(per component, `re_concat`), so in `(re.inter G (re.comp R))` (`re_inter`),
-which is `re.none` (`re-inter-inclusion`, which decides the inclusion), and
-`x` is not in `re.none` (`re-in-empty`). Logos's checker assumes only closed
-formulas, so `x` and `R` may have no bound variables. -/
-def inReInclusion (n : Node) : Option (Rw n) := do
-  let #[x, r] := n.getChildren | none
-  if n.vars.any (·.getKind == .BOUND_VARIABLE) then none
-  let comps := if x.getKind == .STRING_CONCAT then x.getChildren.toList else [x]
-  if !comps.any (fun c => c.isConst || c.getKind == .STRING_ITOS) then none
-  let digStar := mkNode .REGEXP_STAR #[digRange]
-  -- each component, its regular expression, and for a `(str.from_int t)` with
-  -- `t ≥ 0` entailed, the proof of `(= (>= t 0) true)`
-  let gen : List (Node × Node × Option (List Eo.CCmd)) := comps.map fun c =>
-    if c.isConst then (c, mkNode .STRING_TO_REGEXP #[c], none)
-    else if c.getKind == .STRING_ITOS then
-      match ArithEntail.premiseProof (mkNode .GEQ #[c.getChildren[0]!, .const (.integer 0)]) tt with
-      | some cmds => (c, mkNode .REGEXP_CONCAT #[digRange, digStar], some cmds)
-      | none => (c, digStar, none)
-    else (c, reAllStar, none)
-  let g := match gen with
-    | [(_, g, _)] => g
-    | _ => mkNode .REGEXP_CONCAT (gen.map (·.2.1)).toArray
-  let inter := mkNode .REGEXP_INTER #[g, mkNode .REGEXP_COMPLEMENT #[r]]
-  if !ReIncl.includes r.toEo g.toEo then none
-  let st := fun (rl : Eo.CRule) (args : List Node) (prems : List Nat) =>
-    Proof.push ⟨rl, args.map .node, prems, .step⟩
-  let run : Proof.EmitM Nat := do
-    let a ← Proof.push ⟨.refl, [.node (mkNode .NOT #[n])], [], .assume⟩
-    let mems ← gen.mapM fun (c, gc, pre) => do
-      let e ← match pre with
-        | some cmds => do
-          let p ← Proof.emitCmds (cmds.foldr .cons .nil)
-          st .str_in_re_from_int_nemp_dig_range [c.getChildren[0]!] [p]
-        | none =>
-          if let .const (.string w) := c then do
-            let some q := byLiteralInRe w w | throw "literal membership could not be certified"
-            Proof.closeChain (ReSigma.membership c gc) (← Proof.emitChain q.2)
-          else if c.getKind == .STRING_ITOS then st .str_in_re_from_int_dig_range [c.getChildren[0]!] []
-          else st .re_in_sigma_star [c] []
-      st .true_elim [] [e]                                  -- (str.in_re c gc)
-    let inG ← match mems with
-      | [p] => pure p
-      | ps => st .re_concat [] ps                           -- (str.in_re x g)
-    let e1 ← st .re_in_comp [x, r] []
-    let e2 ← st .symm [] [e1]
-    let inComp ← st .eq_resolve [] [a, e2]                  -- (str.in_re x (re.comp r))
-    let inInter ← st .re_inter [] [inG, inComp]
-    let incl ← st .re_inter_inclusion [eqNode inter reNone] []
-    let rx ← st .refl [x] []
-    let cg ← st .cong [mkNode .STRING_IN_REGEXP #[x, inter]] [rx, incl]
-    let ie ← st .re_in_empty [x] []
-    let tr ← st .trans [] [cg, ie]
-    let f ← st .eq_resolve [] [inInter, tr]                 -- false
-    let sc ← Proof.push ⟨.scope, [], [f], .pop⟩             -- (=> (not n) false)
-    let nn ← st .process_scope [.const (.boolean false)] [sc]  -- (not (not n))
-    let dn ← st .bool_double_not_elim [n] []
-    let m ← st .eq_resolve [] [nn, dn]
-    st .true_intro [] [m]                                   -- (= n true)
-  let (_, s) ← (run.run {}).toOption
-  applyCmds ((Proof.toCmds s.steps).foldr .cons .nil) n
 
 /-- cvc5's `rewriteMembership`. -/
 def rewriteMembership (n : Node) : Option (Rw n) :=

@@ -344,10 +344,6 @@ def PremiseProver.certEq (f : PremiseProver) (a b : Node) : Option (Certified a 
     some (.ofEq (.symm h c (.refl _)) (.refl _))
   else none
 
-/-- The prover's proof of `(= p v)`, as CPC commands. -/
-def PremiseProver.cmds (f : PremiseProver) (p v : Node) : Option (List CCmd) :=
-  (f.cert p v).bind fun c => Proof.cmdsOf ⟨v, c⟩
-
 /-- The Boolean constant of a premise `(= p true)` or `(= p false)`. -/
 def Premise.boolValue? (p : Premise) : Option Node :=
   if p.other.isSome || p.symm then none else

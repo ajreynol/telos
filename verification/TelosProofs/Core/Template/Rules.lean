@@ -5791,6 +5791,44 @@ theorem prog_eq_strInReContains (xs : List Term) (hl : xs.length = 2)
     unfold __eo_prog_str_in_re_contains
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg, TRule.tyArgs, insertAt, strTy, __seq_empty]
 
+theorem prog_eq_strInReFromIntNempDigRange (xs : List Term) (hl : xs.length = 1)
+    (hs : ∀ x ∈ xs, x ≠ .Stuck) (ht : TysOkT TRule.strInReFromIntNempDigRange.argTys xs)
+    (hw : WfOkT TRule.strInReFromIntNempDigRange.wfArgs xs) (hT : ∀ x ∈ xs, eoHasSmtTranslation x) :
+    cmdTranslationOk (.step .str_in_re_from_int_nemp_dig_range (argListT (insertAt TRule.strInReFromIntNempDigRange.tyArgs xs)) (idxList 1)) ∧
+      __eo_cmd_step_proven (provenState (TRule.strInReFromIntNempDigRange.premTerms xs)) .str_in_re_from_int_nemp_dig_range
+        (argListT (insertAt TRule.strInReFromIntNempDigRange.tyArgs xs))
+        (idxList 1) =
+        eoApp2 UserOp.eq (TRule.strInReFromIntNempDigRange.lhsPat.term xs) (TRule.strInReFromIntNempDigRange.rhsPat.term xs) := by
+  match xs, hl with
+  | [x0], _ =>
+    have hx0 := hs x0 (by simp)
+    have tx0 := hT x0 (by simp)
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, trivial⟩, ?_⟩
+    show __eo_prog_str_in_re_from_int_nemp_dig_range x0 (Proof.pf _) = _
+    have hZero : SmtEval.native_string_lit "0" = [48] := by rfl
+    have hNine : SmtEval.native_string_lit "9" = [57] := by rfl
+    unfold __eo_prog_str_in_re_from_int_nemp_dig_range
+    split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg, TRule.tyArgs, insertAt, strTy, __seq_empty]
+
+theorem prog_eq_strInReFromIntDigRange (xs : List Term) (hl : xs.length = 1)
+    (hs : ∀ x ∈ xs, x ≠ .Stuck) (ht : TysOkT TRule.strInReFromIntDigRange.argTys xs)
+    (hw : WfOkT TRule.strInReFromIntDigRange.wfArgs xs) (hT : ∀ x ∈ xs, eoHasSmtTranslation x) :
+    cmdTranslationOk (.step .str_in_re_from_int_dig_range (argListT (insertAt TRule.strInReFromIntDigRange.tyArgs xs)) (idxList 0)) ∧
+      __eo_cmd_step_proven (provenState (TRule.strInReFromIntDigRange.premTerms xs)) .str_in_re_from_int_dig_range
+        (argListT (insertAt TRule.strInReFromIntDigRange.tyArgs xs))
+        (idxList 0) =
+        eoApp2 UserOp.eq (TRule.strInReFromIntDigRange.lhsPat.term xs) (TRule.strInReFromIntDigRange.rhsPat.term xs) := by
+  match xs, hl with
+  | [x0], _ =>
+    have hx0 := hs x0 (by simp)
+    have tx0 := hT x0 (by simp)
+    refine ⟨cmdTranslationOk_of_args ⟨tx0, trivial⟩, ?_⟩
+    show __eo_prog_str_in_re_from_int_dig_range x0 = _
+    have hZero : SmtEval.native_string_lit "0" = [48] := by rfl
+    have hNine : SmtEval.native_string_lit "9" = [57] := by rfl
+    unfold __eo_prog_str_in_re_from_int_dig_range
+    split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg, TRule.tyArgs, insertAt, strTy, __seq_empty]
+
 theorem prog_eq_reCharInStrStar (xs : List Term) (hl : xs.length = 2)
     (hs : ∀ x ∈ xs, x ≠ .Stuck) (ht : TysOkT TRule.reCharInStrStar.argTys xs)
     (hw : WfOkT TRule.reCharInStrStar.wfArgs xs) (hT : ∀ x ∈ xs, eoHasSmtTranslation x) :
@@ -6348,6 +6386,8 @@ theorem prog_eq (r : TRule) (xs : List Term) (hl : xs.length = r.arity)
   | .reInComp => prog_eq_reInComp xs hl hs ht hw hT
   | .strInReRangeElim => prog_eq_strInReRangeElim xs hl hs ht hw hT
   | .strInReContains => prog_eq_strInReContains xs hl hs ht hw hT
+  | .strInReFromIntNempDigRange => prog_eq_strInReFromIntNempDigRange xs hl hs ht hw hT
+  | .strInReFromIntDigRange => prog_eq_strInReFromIntDigRange xs hl hs ht hw hT
   | .reCharInStrStar => prog_eq_reCharInStrStar xs hl hs ht hw hT
   | .eqRefl => prog_eq_eqRefl xs hl hs ht hw hT
   | .eqSymm => prog_eq_eqSymm xs hl hs ht hw hT

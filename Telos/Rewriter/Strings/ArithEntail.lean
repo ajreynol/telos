@@ -1,5 +1,4 @@
 import Telos.Rewriter.Theory.Arith
-import Telos.Core.Proof.Emit
 
 /-!
 # Arithmetic entailment for strings
@@ -339,11 +338,6 @@ def premiseRw (p : Node) (v : Node) : Option (Rw p) := do
   let r ← if p.getKind == .EQUAL then proveEq p else proveGeq p
   if r.1 != .const (.boolean true) then none
   return r
-
-/-- The CPC commands proving `(= p true)`, for an arithmetic predicate `p`
-entailed by `ArithEntail` (`>=`, `<=`, or an equality by `checkEq`). -/
-def premiseProof (p : Node) (v : Node) : Option (List Eo.CCmd) :=
-  premiseRw p v >>= Proof.cmdsOf
 
 end ArithEntail
 

@@ -302,6 +302,8 @@ inductive TRule where
   | reInComp
   | strInReRangeElim
   | strInReContains
+  | strInReFromIntNempDigRange
+  | strInReFromIntDigRange
   | reCharInStrStar
   | eqRefl
   | eqSymm
@@ -614,6 +616,8 @@ def rule : TRule → CRule
   | .reInComp => .re_in_comp
   | .strInReRangeElim => .str_in_re_range_elim
   | .strInReContains => .str_in_re_contains
+  | .strInReFromIntNempDigRange => .str_in_re_from_int_nemp_dig_range
+  | .strInReFromIntDigRange => .str_in_re_from_int_dig_range
   | .reCharInStrStar => .re_char_in_str_star
   | .eqRefl => .eq_refl
   | .eqSymm => .eq_symm
@@ -923,6 +927,8 @@ def ofRule : CRule → Option TRule
   | .re_in_comp => some .reInComp
   | .str_in_re_range_elim => some .strInReRangeElim
   | .str_in_re_contains => some .strInReContains
+  | .str_in_re_from_int_nemp_dig_range => some .strInReFromIntNempDigRange
+  | .str_in_re_from_int_dig_range => some .strInReFromIntDigRange
   | .re_char_in_str_star => some .reCharInStrStar
   | .eq_refl => some .eqRefl
   | .eq_symm => some .eqSymm
@@ -1233,6 +1239,8 @@ def arity : TRule → Nat
   | .reInComp => 2
   | .strInReRangeElim => 3
   | .strInReContains => 2
+  | .strInReFromIntNempDigRange => 1
+  | .strInReFromIntDigRange => 1
   | .reCharInStrStar => 2
   | .eqRefl => 1
   | .eqSymm => 2
@@ -1542,6 +1550,8 @@ def lhsPat : TRule → TPat
   | .reInComp => .app .STRING_IN_REGEXP [.var 0, .app .REGEXP_COMPLEMENT [.var 1]]
   | .strInReRangeElim => .app .STRING_IN_REGEXP [.var 0, .app .REGEXP_RANGE [.var 1, .var 2]]
   | .strInReContains => .app .STRING_IN_REGEXP [.var 0, .app .REGEXP_CONCAT [.app .REGEXP_STAR [.app .REGEXP_ALLCHAR []], .app .STRING_TO_REGEXP [.var 1], .app .REGEXP_STAR [.app .REGEXP_ALLCHAR []]]]
+  | .strInReFromIntNempDigRange => .app .STRING_IN_REGEXP [.app .STRING_ITOS [.var 0], .app .REGEXP_CONCAT [.app .REGEXP_RANGE [.const (.string [48]), .const (.string [57])], .app .REGEXP_STAR [.app .REGEXP_RANGE [.const (.string [48]), .const (.string [57])]]]]
+  | .strInReFromIntDigRange => .app .STRING_IN_REGEXP [.app .STRING_ITOS [.var 0], .app .REGEXP_STAR [.app .REGEXP_RANGE [.const (.string [48]), .const (.string [57])]]]
   | .reCharInStrStar => .app .STRING_IN_REGEXP [.var 0, .app .REGEXP_STAR [.app .STRING_TO_REGEXP [.var 1]]]
   | .eqRefl => .app .EQUAL [.var 0, .var 0]
   | .eqSymm => .app .EQUAL [.var 0, .var 1]
@@ -1851,6 +1861,8 @@ def rhsPat : TRule → TPat
   | .reInComp => .app .NOT [.app .STRING_IN_REGEXP [.var 0, .var 1]]
   | .strInReRangeElim => .app .AND [.app .LEQ [.app .STRING_TO_CODE [.var 1], .app .STRING_TO_CODE [.var 0]], .app .LEQ [.app .STRING_TO_CODE [.var 0], .app .STRING_TO_CODE [.var 2]]]
   | .strInReContains => .app .STRING_CONTAINS [.var 0, .var 1]
+  | .strInReFromIntNempDigRange => .const (.boolean true)
+  | .strInReFromIntDigRange => .const (.boolean true)
   | .reCharInStrStar => .app .EQUAL [.var 1, .var 0]
   | .eqRefl => .const (.boolean true)
   | .eqSymm => .app .EQUAL [.var 1, .var 0]
@@ -2028,6 +2040,7 @@ def premPats : TRule → List (TPat × TPat)
   | .strEqReplEmpTgtNemp => [(.app .STRING_LENGTH [.var 3], .const (.integer (0))), (.app .EQUAL [.var 2, .var 3], .const (.boolean false))]
   | .strEqReplNempSrcEmp => [(.app .STRING_LENGTH [.var 3], .const (.integer (0))), (.app .EQUAL [.var 2, .var 3], .const (.boolean false))]
   | .strInReRangeElim => [(.app .STRING_LENGTH [.var 1], .const (.integer (1))), (.app .STRING_LENGTH [.var 2], .const (.integer (1)))]
+  | .strInReFromIntNempDigRange => [(.app .GEQ [.var 0, .const (.integer (0))], .const (.boolean true))]
   | .reCharInStrStar => [(.app .STRING_LENGTH [.var 0], .const (.integer (1)))]
   | .eqCondDeq => [(.app .EQUAL [.var 1, .var 2], .const (.boolean false))]
   | .ufBv2natInt2bv => [(.app .BITVECTOR_SIZE [.var 1], .var 0)]

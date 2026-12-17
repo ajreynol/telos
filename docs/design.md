@@ -701,9 +701,15 @@ example) is exponential; and run-time checking is a constant cost on every step.
     checker runs to zero. Across all ten modes (30,000 terms), steps 15–17
     reduced checker runs from 27,756 to 26,189 and readbacks from 16,091 to
     14,524.
-18. **Next, convert the remaining rewrite steps and side conditions.**
-    Converting `str-indexof-strip-sym-len` and `inReInclusion` would remove
-    both replay sites in the string rewriter, bringing the total to 11.
+18. **Remove both dedicated replay sites from the string rewriter.**
+    `Certified.indexofStrip` carries the offset equality, both bounds and
+    the containment proof for `str-indexof-strip-sym-len`. Regex inclusion
+    combines certified memberships with the existing `re_concat` and
+    `re_inter` lemmas. This brings the count from 13 sites in six files to
+    11 sites in five. The fixed sample still has 26,189 checker runs and
+    14,524 readbacks. Individual premises may use shared replay helpers,
+    and `ReIncl.includes` still checks inclusion on translated terms.
+19. **Next, convert the remaining rewrite steps and side conditions.**
     The largest opportunity by execution count is constant evaluation.
     In the `strings` sample, `evaluate` accounts for 13,159 of 18,997
     checker runs. Evaluation of set operations still uses the shared
@@ -740,12 +746,12 @@ the parser, which reads Logos's S-expressions straight into nodes and builds no
 terms. A step is to be justified on nodes, by a procedure proven once, with its
 CPC proof built only when a proof is printed. `scripts/logos-runtime.py`
 counts the declarations of the compiled code that use Logos's term types
-(`Eo.*`). On 2026-12-17, 388 declarations in 66 files translate, read back
+(`Eo.*`). On 2026-12-17, 383 declarations in 66 files translate, read back
 or work on terms outside the term machinery itself.
 
 | Area | Declarations | Files |
 | --- | ---: | ---: |
-| Rewriter and preprocessing steps | 205 | 48 |
+| Rewriter and preprocessing steps | 200 | 48 |
 | Typing and term helpers | 93 | 11 |
 | Solver certificates (proof output only) | 12 | 2 |
 | Reading terms back into nodes | 41 | 1 |
@@ -862,17 +868,24 @@ regardless of how often it runs.
 | --- | ---: | ---: |
 | Logos from solving | 0 | 0 |
 | Logos from the front end and proof printing | 65 | 14 |
-| Telos's CPC replay API from solving | 22 | 13 |
+| Telos's CPC replay API from solving | 22 | 11 |
 
 The front end now shares `sexpText` for 48 serialization sites and matches
 three literal atoms directly. The remaining 14 Logos references are seven
 applications and seven value or function references, all related to parsing.
 Five refer to S-expression parsers and nine to parser helpers and proof parsing.
 
-The 13 replay sites call Telos code. Eight are shared by many rules in
-`Rules/Match.lean` and `Theory/Common.lean`. Two more are in the string
-rewriter and three are in preprocessing. One converted rule
-can eliminate many executions while leaving its shared site in place.
+The 11 replay sites call Telos code. Eight are shared by many rules.
+
+| Caller under `Telos/` | Sites | Uses |
+| --- | ---: | --- |
+| `Rewriter/Rules/Match.lean` | 5 | Two rule fallbacks, premise certification, evaluation and folding `int_to_bv` |
+| `Rewriter/Theory/Common.lean` | 3 | Checker rules, rules with premises and evaluation |
+| `Preprocess/ConjProof.lean` | 1 | Conjunction proofs |
+| `Preprocess/Passes/NonClausalSimp.lean` | 1 | Non-clausal simplification |
+| `Preprocess/Theory/StringsLenUnify.lean` | 1 | Proving that parts of a concatenation must be empty |
+
+One converted rule can eliminate many executions while leaving its shared site in place.
 Use `--sites` to see individual callers and `scripts/check/logos-profile.py`
 to measure the number of executions on fixed samples.
 
@@ -1233,14 +1246,15 @@ Record lower counts with `--update-baseline`.
      (`re-union-inclusion`) on the pair, the other members kept and rewritten
      again, as cvc5 does. `RE_IN_INCLUSION` (`rewriteViaMacroStrInReInclusion`):
      `(str.in_re x R)` is `true` when `R` includes the generalized regular
-     expression of `x` (`getGeneralizedConstRegExp`), by contradiction, as
-     cvc5's elaboration: `(not (str.in_re x R))` assumed (`assume-push`),
-     `re-in-comp`, the membership of `x` in the generalized expression
-     (`str-in-re-eval`, `re-in-sigma-star`, `str-in-re-from-int-dig-range` or
-     its non-empty version with an `ArithEntail` premise, `re_concat`),
-     `re_inter`, `re-inter-inclusion`, `re-in-empty`, and the scope closed
-     (`scope`, `process_scope`, `bool-double-not-elim`). Not for memberships with
-     bound variables, which make the assumption open. Inclusion is CPC's
+     expression of `x` (`getGeneralizedConstRegExp`). Telos proves each
+     component's membership using literal equality, `re-in-sigma-star`,
+     `str-in-re-from-int-dig-range` or its nonempty version with an
+     `ArithEntail` premise. A balanced tree of `re_concat` lemmas combines
+     these proofs. By `re_inter`, membership in the complement of `R`
+     would then imply membership in the empty language
+     (`re-inter-inclusion`, `re-in-empty`). Simplifying this implication
+     proves the original membership. The scoped lemmas require closed
+     premises, so the rewriter excludes bound variables. Inclusion is CPC's
      `$str_re_includes`, with a cache (`Telos/Core/Theory/Strings/ReIncl.lean`).
      That test is weaker than cvc5's `regExpIncludes` for ranges: cvc5 rewrites
      `(re.union (re.++ (re.range "a" "c") (re.* re.allchar)) (re.comp (re.range "a" "c")))`

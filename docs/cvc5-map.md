@@ -149,6 +149,7 @@ proven equal to them (`Native/`), the template rules (`Template.lean`,
 | `theory/rewriter.cpp`, `theory/theory_rewriter.h` | `Rewriter.lean` |
 | `theory/<theory>/*_rewriter.cpp` | `Theory/<theory>.lean` |
 | `theory/strings/arith_entail.cpp`, `strings_entail.cpp` | `Strings/ArithEntail.lean`, `Strings/StringsEntail.lean` |
+| `SequencesRewriter` regex concatenation and membership by inclusion | `Strings/ReConcatMerge.lean`, `Strings/ReInclusion.lean` |
 | RARE rewrites (`theory/*/rewrites`) | `Rules/` (`Generated.lean` is generated from Logos) |
 
 Helpers of one theory that the proof steps also need are in

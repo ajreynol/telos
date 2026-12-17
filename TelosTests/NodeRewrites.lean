@@ -146,9 +146,12 @@ private def word : Node := .var "word" (.bitVector 8)
 private def staticSteps {n m : Node} : Certified n m → Bool
   | .refl _ => true
   | .static _ _ rest => staticSteps rest
+  | .semantic .entail _ rest => staticSteps rest
   | .symm _ child rest | .ofEq child rest => staticSteps child && staticSteps rest
   | .setNe _ _ _ child rest => staticSteps child && staticSteps rest
   | .arithSum _ _ l r rest => staticSteps l && staticSteps r && staticSteps rest
+  | .indexofStrip _ _ e a b p rest =>
+    staticSteps e && staticSteps a && staticSteps b && staticSteps p && staticSteps rest
   | .congrArg _ _ _ _ _ child rest => staticSteps child && staticSteps rest
   | @Certified.congr _ cs _ _ _ _ _ children rest =>
     (List.finRange cs.size).all (fun i => staticSteps (children i i.isLt)) && staticSteps rest
@@ -171,6 +174,52 @@ private def staticRule (name : String) (n expected : Node) : Bool := Id.run do
 
 private def str : Node := .var "str" .string
 private def longer := mkNode .STRING_CONCAT #[str, .const (.string [97])]
+
+private def strip : IndexofStrip :=
+  ⟨str, .const (.string [98, 99]), .const (.string [99]),
+    mkNode .ADD #[StringsRewriter.len str, int 1], int 1⟩
+
+private def strips (c : IndexofStrip) : Bool := Id.run do
+  let some r := StringsRewriter.indexofStrip (fun t => rewriteCert t) c c.lhs | return false
+  return staticSteps r.2 && replay r c.rhs
+
+#guard strips strip
+#guard Id.run do
+  let s := Node.var "s" (.sequence .integer)
+  let t := Node.var "t" (.sequence .integer)
+  return strips ⟨s, t, t, StringsRewriter.len s, int 0⟩
+
+-- The containment premise can itself use the generic rewriter.
+#guard Id.run do
+  let s := Node.var "s" (.sequence .integer)
+  let u := mkNode .SEQ_UNIT #[x]
+  let c : IndexofStrip := ⟨s, u, u, StringsRewriter.len s, int 0⟩
+  let some r := StringsRewriter.indexofStrip (fun t => rewriteCert t) c c.lhs | return false
+  return replay r c.rhs
+
+private def cannotStrip (c : IndexofStrip) : Bool :=
+  (StringsRewriter.indexofStrip (fun t => rewriteCert t) c c.lhs).isNone
+
+#guard cannotStrip { strip with offset := int 0 }
+#guard cannotStrip { strip with needle := .const (.string [98]) }
+#guard cannotStrip { strip with needle := int 1 }
+
+private def digitStar := mkNode .REGEXP_STAR #[StringsRewriter.digRange]
+private def fromInt (t : Node) := mkNode .STRING_ITOS #[t]
+private def inclusion (s g : Node) : Bool := Id.run do
+  let some r := StringsRewriter.inReInclusion (StringsInference.mem s g) | return false
+  return staticSteps r.2 && replay r mkTrue
+
+-- Nonnegativity changes the generalized language from zero or more digits to one or more.
+#guard inclusion (fromInt x) digitStar
+#guard inclusion (fromInt (StringsRewriter.len str)) (mkNode .REGEXP_CONCAT #[StringsRewriter.digRange, digitStar])
+#guard Id.run do
+  let a := Node.const (.string [97])
+  let s := mkNode .STRING_CONCAT #[a, str, fromInt x]
+  let g := mkNode .REGEXP_CONCAT #[mkNode .STRING_TO_REGEXP #[a], StringsRewriter.reAllStar, digitStar]
+  return inclusion s g
+#guard (StringsRewriter.inReInclusion (StringsInference.mem (fromInt x) StringsRewriter.reNone)).isNone
+#guard (StringsRewriter.inReInclusion (StringsInference.mem (fromInt (.boundVar "x" .integer)) digitStar)).isNone
 
 #guard Id.run do
   let n := eqNode (StringsRewriter.len longer)
