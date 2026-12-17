@@ -757,13 +757,20 @@ example) is exponential; and run-time checking is a constant cost on every step.
     The `test/preprocess/static-learning.smt2` fixture went from 12 checker
     runs and 12 readbacks to zero for both. The profiling script now checks
     this fixture alongside the fixed fuzz sample, which stays at 11,047 runs.
-25. **Next, certify length-based removal of empty string components.**
-    In `strEqLenUnifyPrefixAt`, use the certified length inequalities to
-    prove each discarded component empty. For example, `(= x (str.++ y x z))`
-    forces both `y` and `z` to be empty. Moving the two implications to
-    proof output would take the count from five to four. In the
-    `strings-len-unify.smt2` fixture this site accounts for three of the
-    seven checker runs and all three readbacks.
+25. **Certify length-based removal of empty string components.**
+    `strEqLenUnifyPrefixAt` uses certified length inequalities to prove
+    each discarded component empty. For example, `(= x (str.++ y x z))`
+    forces both `y` and `z` to be empty. The proof exporter builds the two
+    implications. This takes the count from five sites in four files to
+    four sites in three files. On `strings-len-unify.smt2`, checker runs
+    dropped from seven to four and readbacks from three to zero. The four
+    remaining runs use `arith-string-pred-safe-approx`. The fixed fuzz
+    sample stays at 11,047 runs and zero readbacks.
+26. **Next, remove the last preprocessing replay site.**
+    When `ncsSteps` fails on the first pass, `nonClausalSimpB` can run
+    `ncsProof` and replay its commands. Identify inputs where this recovers
+    a simplification, cover them with node certificates, and retire the
+    fallback. That would leave three shared replay sites in two files.
     Among shared sites, signed bit-vector modulus accounts for 1,548 runs
     across `bv` and `mixed`. Evaluation of set operations still uses
     `checkBy`, and `bv-ult-ones` still needs a certificate for the
@@ -804,11 +811,11 @@ or work on terms outside the term machinery itself.
 
 | Area | Declarations | Files |
 | --- | ---: | ---: |
-| Rewriter and preprocessing steps | 188 | 48 |
+| Rewriter and preprocessing steps | 186 | 48 |
 | Typing and term helpers | 93 | 11 |
 | Solver certificates (proof output only) | 12 | 2 |
 | Reading terms back into nodes | 41 | 1 |
-| Proof printing that the certificates use | 37 | 4 |
+| Proof printing that the certificates use | 39 | 4 |
 
 The machinery (the native checker and the copies of Logos's functions, 1,524
 declarations in 25 files) has no run-time caller once those are gone. The front
@@ -921,21 +928,20 @@ regardless of how often it runs.
 | --- | ---: | ---: |
 | Logos from solving | 0 | 0 |
 | Logos from the front end and proof printing | 65 | 14 |
-| Telos's CPC replay API from solving | 22 | 5 |
+| Telos's CPC replay API from solving | 22 | 4 |
 
 The front end now shares `sexpText` for 48 serialization sites and matches
 three literal atoms directly. The remaining 14 Logos references are seven
 applications and seven value or function references, all related to parsing.
 Five refer to S-expression parsers and nine to parser helpers and proof parsing.
 
-The five replay sites call Telos code. Three are shared by many rules.
+The four replay sites call Telos code. Three are shared by many rules.
 
 | Caller under `Telos/` | Sites | Uses |
 | --- | ---: | --- |
 | `Rewriter/Rules/Match.lean` | 2 | Rule fallbacks with and without bit-vector literal patterns |
 | `Rewriter/Theory/Common.lean` | 1 | Rewrites with a known result checked by `byChecker` |
 | `Preprocess/Passes/NonClausalSimp.lean` | 1 | Non-clausal simplification |
-| `Preprocess/Theory/StringsLenUnify.lean` | 1 | Proving that parts of a concatenation must be empty |
 
 One converted rule can eliminate many executions while leaving its shared site in place.
 Use `--sites` to see individual callers and `scripts/check/logos-profile.py`

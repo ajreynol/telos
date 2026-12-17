@@ -245,6 +245,32 @@ private def staticRule (name : String) (n expected : Node) : Bool := Id.run do
 private def str : Node := .var "str" .string
 private def longer := mkNode .STRING_CONCAT #[str, .const (.string [97])]
 
+private def isLenUnify {n m : Node} : Certified n m → Bool
+  | .lenUnify .. => true
+  | _ => false
+
+private def unifyLength (n expected : Node) : Bool := Id.run do
+  let some r := Preprocess.strEqLenUnifyPrefix n | return false
+  let .ok steps := Proof.emitProof r rewriterExt | return false
+  return isLenUnify r.2 && r.1 == expected &&
+    decide (ProvesEq ((Proof.toCmds steps).foldr .cons .nil) n expected)
+
+private def u : Node := .var "u" .string
+private def v : Node := .var "v" .string
+private def uv := mkNode .STRING_CONCAT #[u, v]
+private def middle := mkNode .STRING_CONCAT #[u, str, v]
+private def substring := mkNode .STRING_SUBSTR #[str, int 0, int 1]
+private def bothEmpty (main : Node) :=
+  mkNode .AND #[main, eqNode u (lit ""), eqNode v (lit "")]
+
+#guard unifyLength (eqNode str middle) (bothEmpty (eqNode str str))
+#guard unifyLength (eqNode middle str) (bothEmpty (eqNode str str))
+#guard unifyLength (eqNode (lit "") uv) (bothEmpty (eqNode (lit "") (lit "")))
+#guard unifyLength (eqNode (mkNode .STRING_CONCAT #[str, u]) substring)
+  (andNode (eqNode str substring) (eqNode u (lit "")))
+#guard (Preprocess.strEqLenUnifyPrefix (eqNode str uv)).isNone
+#guard (Preprocess.strEqLenUnifyPrefix (eqNode str longer)).isNone
+
 private def unitsLength (s : Node) (k : Int) : Bool := Id.run do
   let some r := seqLengthStatic (StringsRewriter.len s) | return false
   return staticSteps r.2 && replay r (int k)

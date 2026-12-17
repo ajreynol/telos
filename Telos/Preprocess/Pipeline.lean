@@ -265,6 +265,7 @@ partial def certNodesBody {n m : Node} (s : CertNodesS) (c : Certified n m) : Ce
   | .containsSplitChar c _ _ r => go ((s.push c.rhs).cvx c.rhs) r
   | .substrConcatTail c _ _ r => go ((s.push c.rhs).cvx c.rhs) r
   | .indexofStrip c _ _ _ _ _ r => go ((s.push c.rhs).cvx c.rhs) r
+  | .lenUnify c _ _ _ _ r => go ((s.push c.rhs).cvx c.rhs) r
   | @Certified.semantic _ k _ _ _ r => go (s.push k) r
   | @Certified.tri _ k _ _ _ _ r => go (s.push k) r
   | @Certified.congrArg op cs _ i c' _ _ _ hc r =>

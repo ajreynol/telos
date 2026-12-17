@@ -151,6 +151,57 @@ def congStep (n : Node) (op : Op) (eqs : List Nat) : EmitM Nat :=
   | .typedList _ => push ⟨.pairwise_cong, [.node n], eqs, .step⟩
   | _ => push ⟨.cong, [.node n], eqs, .step⟩
 
+/-- Under the facts that the marked components are empty, replace them by
+congruence and apply the certified rewrite to the shorter concatenation. -/
+private def lenEmptyComponents (c : LenUnify) (emptyFacts : Array Nat) (masked : Nat) : EmitM Nat := do
+  let mut eqs := #[]
+  let mut j := 0
+  for (piece, mark) in c.parts do
+    if mark.isSome then
+      let some f := emptyFacts[j]? | throw "missing empty component fact"
+      eqs := eqs.push f
+      j := j + 1
+    else
+      eqs := eqs.push (← push ⟨.refl, [.node piece], [], .step⟩)
+  let eq ← congStep c.y (.kind .STRING_CONCAT) eqs.toList
+  push ⟨.trans, [], [eq, masked], .step⟩
+
+/-- Export the two directions of a length-based unification. Each pair
+of premise facts is already on the stack outside the two scopes. -/
+private def lenUnifyE (c : LenUnify) (facts : Array (Nat × Nat)) (masked : Nat) : EmitM Nat := do
+  let n := c.lhs
+  let m := c.rhs
+  let orient (p : Nat) := if c.flipped then push ⟨.symm, [], [p], .step⟩ else pure p
+  let xy ← orient (← push ⟨.refl, [.node n], [], .assume⟩)
+  let lxy ← congStep (LenConcat.lenNode c.x) (.kind .STRING_LENGTH) [xy]
+  let mut zf := #[]
+  for ((piece, s), j) in c.zeros.toList.zipIdx do
+    let some (g, r) := facts[j]? | throw "missing length premise"
+    let gf ← push ⟨.true_elim, [], [g], .step⟩
+    let rs ← push ⟨.refl, [.node s], [], .step⟩
+    let gg ← congStep (LenUnify.bound s c.x) (.kind .GEQ) [rs, lxy]
+    let g' ← push ⟨.eq_resolve, [], [gf, gg], .step⟩
+    let npos ← push ⟨.eq_resolve, [], [g', r], .step⟩
+    let slp ← push ⟨.string_length_pos, [.node piece], [], .step⟩
+    let z ← push ⟨.resolution, [.term (.Boolean true), .node (LenUnify.positive piece)], [slp, npos], .step⟩
+    zf := zf.push (← push ⟨.and_elim, [.term (.Numeral 1)], [z], .step⟩)
+  let yy ← lenEmptyComponents c zf masked
+  let main ← orient (← push ⟨.trans, [], [xy, yy], .step⟩)
+  let conj ← push ⟨.and_intro, [], main :: zf.toList, .step⟩
+  let impl₁ ← push ⟨.scope, [], [conj], .pop⟩
+  let h ← push ⟨.refl, [.node m], [], .assume⟩
+  let mf ← orient (← push ⟨.and_elim, [.term (.Numeral 0)], [h], .step⟩)
+  let mut zf₂ := #[]
+  for j in [0:c.zeros.size] do
+    zf₂ := zf₂.push (← push ⟨.and_elim, [.term (.Numeral (j + 1))], [h], .step⟩)
+  let yy₂ ← lenEmptyComponents c zf₂ masked
+  let back ← push ⟨.symm, [], [yy₂], .step⟩
+  let orig ← orient (← push ⟨.trans, [], [mf, back], .step⟩)
+  let impl₂ ← push ⟨.scope, [], [orig], .pop⟩
+  let both ← push ⟨.and_intro, [], [impl₁, impl₂], .step⟩
+  let de ← push ⟨.bool_dual_impl_eq, [.node n, .node m], [], .step⟩
+  push ⟨.eq_resolve, [], [both, de], .step⟩
+
 /-- How to emit the steps that have no CPC commands: a semantic step from `n`
 to `k` (its fact `(= n k)`), and a substitution step, given the facts of its
 certified rewrites (`TriPlan.rws`). The rewriter's are in
@@ -315,6 +366,16 @@ private partial def emitChainSteps (X : Ext) : {n m : Node} → Certified n m �
     let b ← push ⟨.true_elim, [], [← closeChain s.right (← emitChainWith X r)], .step⟩
     let sum ← push ⟨.arith_sum_ub, [], [a, b], .step⟩
     let f ← push ⟨.true_intro, [], [sum], .step⟩
+    return #[f] ++ (← emitChainWith X rest)
+  | _, _, .lenUnify c _ g z k rest => do
+    let mut facts := #[]
+    for hi : i in [0:c.zeros.size] do
+      let s := c.zeros[i].2
+      let a ← closeChain (LenUnify.bound s c.x) (← emitChainWith X (g i hi.upper))
+      let b ← closeChain (LenUnify.bound s c.y) (← emitChainWith X (z i hi.upper))
+      facts := facts.push (a, b)
+    let masked ← closeChain c.masked (← emitChainWith X k)
+    let f ← timedE "lenUnify" (lenUnifyE c facts masked)
     return #[f] ++ (← emitChainWith X rest)
   | _, _, @Certified.setNe a b _ _ _ _ _ rest
   | _, _, @Certified.seqNe a b _ _ _ _ _ _ rest => do

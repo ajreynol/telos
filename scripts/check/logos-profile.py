@@ -36,15 +36,17 @@ def main():
     if not all((BIN / name).is_file() for name in ("telos", "telos-fuzz")):
         sys.exit("Build the profiling executables first with scripts/build-profile.sh")
     print(f"{'input':<16}" + "".join(f"{c:>23}" for c in COLUMNS))
-    for option, path in (("--solve", "test/solve/bv-shared-sum.smt2"),
-                         ("--post-asserts", "test/preprocess/static-learning.smt2")):
+    # Length unification still uses the shared arithmetic approximation rule.
+    for option, path, max_runs in (("--solve", "test/solve/bv-shared-sum.smt2", 0),
+                                   ("--post-asserts", "test/preprocess/static-learning.smt2", 0),
+                                   ("--post-asserts", "test/preprocess/strings-len-unify.smt2", 4)):
         case = ROOT / path
         answer, counts = profile("telos", option, case)
         report(case.stem, counts)
         if answer != case.with_suffix(".expected").read_text() or not counts["pass"]:
             sys.exit(f"Unexpected output or missing pass profile for {case.stem}")
-        if counts["checker: run"] or counts["checker: read back"]:
-            sys.exit(f"Expected {case.stem} to complete without CPC replay")
+        if counts["checker: run"] > max_runs or counts["checker: read back"]:
+            sys.exit(f"Expected at most {max_runs} checker runs and no readbacks for {case.stem}")
     total = Counter()
     for mode in MODES:
         output, counts = profile("telos-fuzz", "1", "3000", "4", mode)
