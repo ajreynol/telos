@@ -12,6 +12,22 @@ open Telos Telos.Frontend
 
 namespace TelosTests.Frontend
 
+-- Explicit definitions precede inferred ones, including when a dropped
+-- lemma is recovered from an instantiation earlier in the trace.
+#guard Id.run do
+  let .ok tr := readTrace "
+(prereg 0 (= x 1))
+(lemma 0 T DT_INST (= old (C (sel @purify_1))))
+(lemma 0 T DT_INST (=> p (= other (C (sel @purify_2)))))
+(lemma 0 T DT_PURIFY (let ((a (+ x 1))) (= @purify_1 a)))
+(lemma 0 T DT_PURIFY (= @purify_1 ignored))
+(lemma 0 T DT_PURIFY (
+(explain 1 p q)" | return false
+  return tr.terms == #["(= x 1)", "p"] && tr.inputs.size == 2 &&
+    tr.definitions == #[("@purify_1", "(+ x 1)"), ("@purify_2", "other")]
+
+#guard (readTrace "(prereg 0 (").toOption.isNone
+
 -- Preserve quoted symbols, doubled quotes, Unicode and empty argument lists
 -- identically in commands, diagnostic text and keys used for overloads.
 #guard

@@ -47,17 +47,55 @@ inductive RawInput where
   | pop (k : Nat)
   | explain (k : Nat) (t : Nat)
 
-/-- The inputs of a trace, and the terms they mention, as text. -/
-def readTrace (trace : String) : Except String (Array RawInput × Array String) := do
+/-- An s-expression with its `let`s expanded. -/
+partial def expandLets (env : List (String × Sexp)) : Sexp → Sexp
+  | .atom a => (env.lookup a).getD (.atom a)
+  | .expr [.atom "let", .expr binds, body] =>
+    let env' := binds.foldl (fun e b => match b with
+      | .expr [.atom n, v] => (n, expandLets env v) :: e
+      | _ => e) env
+    expandLets env' body
+  | .expr xs => .expr (xs.map (expandLets env))
+
+/-- Theory inputs, the terms they index, and the definitions of purification skolems. -/
+structure RawTrace where
+  inputs : Array RawInput
+  terms : Array String
+  definitions : Array (String × String)
+
+/-- Parse the input events and purification lemmas in one pass. Malformed
+auxiliary lemmas may be skipped, while an invalid input event is an error. -/
+def readTrace (trace : String) : Except String RawTrace := do
+  let mut defs : Array (String × String) := #[]
+  let mut inferred : Array (String × String) := #[]
   let mut inputs : Array RawInput := #[]
   let mut terms : Array String := #[]
   for line in trace.splitOn "\n" do
     let line := line.trimAscii.toString
     if !line.startsWith "(" then continue
     let kind := ((line.drop 1).takeWhile (· != ' ')).toString
-    if !["prereg", "assert", "check", "pop", "explain"].contains kind then continue
-    let ss ← Sexp.Parser.manySexps!.run line
-    let some (Sexp.expr items) := ss.head? | throw s!"bad trace line: {line}"
+    let purify := kind == "lemma" && line.contains "_PURIFY "
+    let inst := kind == "lemma" && line.contains "_INST "
+    if !purify && !inst && !["prereg", "assert", "check", "pop", "explain"].contains kind then continue
+    let parsed := Sexp.Parser.manySexps!.run line
+    if purify || inst then
+      let .ok ss := parsed | continue
+      let some (Sexp.expr items) := ss.head? | continue
+      let some f := items[4]? | continue
+      let f := expandLets [] f
+      if purify then
+        if let .expr [.atom "=", .atom k, t] := f then
+          if !defs.any (·.1 == k) then defs := defs.push (k, sexpText t)
+      if inst then
+        -- A dropped purification lemma can leave its term in an instantiation.
+        let eq := match f with
+          | .expr [.atom "=>", _, e] => e
+          | e => e
+        if let .expr [.atom "=", t, .expr (_ :: .expr [_, .atom k] :: _)] := eq then
+          if k.startsWith "@purify_" && !inferred.any (·.1 == k) then
+            inferred := inferred.push (k, sexpText t)
+      continue
+    let some (Sexp.expr items) := (← parsed).head? | throw s!"bad trace line: {line}"
     let level (i : Nat) : Except String Nat := match items[i]? with
       | some (Sexp.atom a) => match a.toNat? with
         | some n => .ok n
@@ -86,47 +124,10 @@ def readTrace (trace : String) : Except String (Array RawInput × Array String) 
     | _ =>
       inputs := inputs.push (.explain (← level 1) terms.size)
       terms := terms.push (← term 2)
-  return (inputs, terms)
-
-/-- An s-expression with its `let`s expanded. -/
-partial def expandLets (env : List (String × Sexp)) : Sexp → Sexp
-  | .atom a => (env.lookup a).getD (.atom a)
-  | .expr [.atom "let", .expr binds, body] =>
-    let env' := binds.foldl (fun e b => match b with
-      | .expr [.atom n, v] => (n, expandLets env v) :: e
-      | _ => e) env
-    expandLets env' body
-  | .expr xs => .expr (xs.map (expandLets env))
-
-/-- The purification skolems that cvc5's theories introduced, from the trace's
-purification lemmas `(= @purify_k t)`: their names and the text of their terms,
-in order. -/
-def purifyDefs (trace : String) : List (String × String) := Id.run do
-  let mut out : List (String × String) := []
-  for line in trace.splitOn "\n" do
-    let line := line.trimAscii.toString
-    if !line.startsWith "(lemma " || !(line.splitOn "_PURIFY ").length > 1 then continue
-    let .ok ss := Sexp.Parser.manySexps!.run line | continue
-    let some (Sexp.expr items) := ss.head? | continue
-    let some f := items[4]? | continue
-    match expandLets [] f with
-    | .expr [.atom "=", .atom k, t] =>
-      if !(out.any (·.1 == k)) then out := out ++ [(k, sexpText t)]
-    | _ => pure ()
-  -- a purification whose lemma was dropped (pending in a conflict) shows in the
-  -- instantiation of its term `t`: `(= t (C (s₁ k) …))`
-  for line in trace.splitOn "\n" do
-    let line := line.trimAscii.toString
-    if !line.startsWith "(lemma " || !(line.splitOn "_INST ").length > 1 then continue
-    let .ok ss := Sexp.Parser.manySexps!.run line | continue
-    let some (Sexp.expr items) := ss.head? | continue
-    let some f := items[4]? | continue
-    let eq := match expandLets [] f with
-      | .expr [.atom "=>", _, e] => e
-      | e => e
-    if let .expr [.atom "=", t, .expr (_ :: .expr [_, .atom k] :: _)] := eq then
-      if k.startsWith "@purify_" && !(out.any (·.1 == k)) then out := out ++ [(k, sexpText t)]
-  return out
+  -- Explicit definitions take precedence even when they occur later in the trace.
+  for (k, t) in inferred do
+    if !defs.any (·.1 == k) then defs := defs.push (k, t)
+  return ⟨inputs, terms, defs⟩
 
 /-- `n` with each free constant named in `σ` replaced. -/
 partial def substVars (σ : List (String × Node)) : Node → Node
@@ -140,12 +141,12 @@ partial def substVars (σ : List (String × Node)) : Node → Node
 /-- Replay the trace `trace` on the script `input`: telos's events, printed,
 and the number of explanations for which the verified one did not apply. -/
 def replayScript (input trace : String) (eeEvents : Bool := false) : Except String (String × Nat) := do
-  let (raw, terms) ← Profile.time "replay" (fun _ => "read trace") fun _ => readTrace trace
+  let ⟨raw, terms, defs⟩ ← Profile.time "replay" (fun _ => "read trace") fun _ => readTrace trace
   -- the purification skolems of the theories, declared as constants of their
   -- terms' types, then replaced by telos's skolems for those terms
   let mut decls := ""
   let mut sks : List (String × Node) := []
-  for (name, t) in purifyDefs trace do
+  for (name, t) in defs do
     if (input.splitOn s!"(declare-fun {name} ").length > 1 then continue
     let sc ← readScript (input ++ "\n" ++ decls ++ s!"(simplify {t})\n") (cvc5Output := true)
     let some q := sc.queries.getLast? | throw s!"bad purification lemma for {name}"

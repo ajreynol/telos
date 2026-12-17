@@ -1,6 +1,6 @@
 {
   "front end and proof printing": {
-    "S-expression parsing/printing": 5,
+    "S-expression parsing/printing": 3,
     "parser/elaborator": 9
   },
   "CPC replay": {

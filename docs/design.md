@@ -970,13 +970,15 @@ regardless of how often it runs.
 | Target and caller | Before | Now |
 | --- | ---: | ---: |
 | Logos from solving | 0 | 0 |
-| Logos from the front end and proof printing | 65 | 14 |
+| Logos from the front end and proof printing | 65 | 12 |
 | Telos's CPC replay API from solving | 22 | 2 |
 
-The front end now shares `sexpText` for 48 serialization sites and matches
-three literal atoms directly. The remaining 14 Logos references are seven
-applications and seven value or function references, all related to parsing.
-Five refer to S-expression parsers and nine to parser helpers and proof parsing.
+The front end shares `sexpText` for 48 serialization sites and matches
+three literal atoms directly. Trace replay now reads input events and
+purification lemmas in one pass, reducing its S-expression parser references
+from three to one. Of the remaining 12 Logos sites, seven are applications
+and five are value or function references. Three refer to S-expression
+parsers and nine to parser helpers and proof parsing.
 
 Both replay sites call Telos code and are shared by many rules.
 
