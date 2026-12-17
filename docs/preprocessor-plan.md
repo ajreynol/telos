@@ -294,11 +294,14 @@ typed (`ChildTyping.lean`); into the bodies of quantifiers (`JustKind.body`,
 `QuantCong.lean`: the entries are closed, so they hold whatever the values of the
 bound variables); and below `distinct` (`DistinctCong.lean`). A conflict of the
 propagator is one `SemProc.learn` step to `false`, justified by the trace ending
-with the assignment that found it. The CPC proof of
-the pass (`ncsProof`) remains the fallback, for definitions that
-are not ground (with `str.++`, whose nil depends on the type, or a quantifier),
-and for substitutions below applications of terms other than declared functions,
-constructors and selectors. `--simplification=none` turns the
+with the assignment that found it. The pass uses the certified equations
+returned by the theory solvers, including the rewrite that removes an
+integral `to_real` cast. Definitions whose closure needs more than the
+local check use `QuantFreeVars.closed`. This covers quantifiers, sequence
+concatenations, empty sets and purification skolems. If rebuilding a term
+exposes another substitution, `JustKind.trans` chains their justifications.
+When a step cannot be certified, the pass preserves the input pipeline.
+The CPC proof is built only for proof output. `--simplification=none` turns the
 pass off. Output is printed with `let`, as cvc5's default `--dag-thresh=1`.
 
 Options and the rest of `simplifyAssertions`: the preprocessor takes cvc5's

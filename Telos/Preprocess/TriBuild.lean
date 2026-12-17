@@ -10,16 +10,15 @@ non-clausal simplification: entries read off conjuncts of the result, the
 justifications of substitutions, the ground order of the conjuncts the entries
 come from, the certified rewrites, and the chain of each conjunct.
 
-`substJ` is `SubstitutionMap::apply` (as `substFact`, `ConjProof.lean`), with a
-justification in place of a proof: a term of the substitution is replaced by
+`substJ` implements `SubstitutionMap::apply`. A term of the substitution is replaced by
 its value, which is substituted again (fixed point), and otherwise its children
-are, by congruence. Justifications are shared, as terms are, so the step is
+are, by congruence. A rebuilt term is looked up again in the substitution.
+Justifications are shared, as terms are, so the step is
 linear in the size of the terms as DAGs. Substitution goes below every operator
 kind and indexed operator: by congruence below those of `Op.substOk`, and into the
 body of a quantifier. Below an application of a function that is not a declared
 one, or of a constructor or selector of a type that is not a datatype, it does
-not; if it would change something there, building fails, and the caller falls
-back.
+not. If it would change something there, the step cannot be certified.
 
 Nothing here needs a proof: the step is checked (`TriPlan.Ok`) before use.
 -/
@@ -80,9 +79,7 @@ def refl (n : Node) : TriM Nat := do
 /-- Add `n` to the ground order, recursing into children for locally ground nodes. -/
 partial def ground (n : Node) : TriM Nat := do
   if let some g := (← get).groundIdx.get? ⟨n⟩ then return g
-  let kids ← if n.getKind.isQuantifier then pure #[] else do
-    if !n.groundLocal then throw s!"tri: not ground ({repr n.getKind})"
-    n.getChildren.mapM ground
+  let kids ← if n.groundLocal then n.getChildren.mapM ground else pure #[]
   modifyGet fun s =>
     (s.ground.size, { s with ground := s.ground.push ⟨n, kids⟩,
                              groundIdx := s.groundIdx.insert ⟨n⟩ s.ground.size })
@@ -115,7 +112,9 @@ partial def substPatsT (σ : TSubst) (n : Node) : TriM Node := do
     let some E := (← get).entries[e]? | throw "tri: no entry"
     substPatsT σ E.rhs
   | none => match n with
-    | .app op cs => return .app op (← cs.mapM (substPatsT σ))
+    | .app op cs =>
+      let n' ← TriM.share (.app op (← cs.mapM (substPatsT σ)))
+      if σ.contains ⟨n'⟩ then substPatsT σ n' else pure n'
     | _ => return n
 
 /-- `SubstitutionMap::apply` of `σ` to `n`: the justification relating `n` to
@@ -136,9 +135,8 @@ partial def substJ (σ : TSubst) (n : Node) : SubstM (Option Nat) := do
               | none => liftM (TriM.refl c)
             let Js ← kids.mapM fun j => liftM (TriM.just j)
             let n' ← liftM (TriM.share (.app op (Js.map (·.b))))
-            if σ.contains ⟨n'⟩ then throw "tri: rebuilt term of the substitution"
             let minPos := Js.foldl (fun m J => min m J.minPos) noPos
-            some <$> liftM (TriM.addJust ⟨n, n', minPos, .congr kids⟩)
+            some <$> rebuilt ⟨n, n', minPos, .congr kids⟩
         else if op == .kind .FORALL || op == .kind .EXISTS then do
           -- the body, and the patterns (which CPC terms do not have, so
           -- their substitution needs no justification); the variables are
@@ -152,8 +150,7 @@ partial def substJ (σ : TSubst) (n : Node) : SubstM (Option Nat) := do
             | none => liftM (TriM.refl body)
           let J ← liftM (TriM.just j)
           let n' ← liftM (TriM.share (.app op (#[cs[0]!, J.b] ++ pats)))
-          if σ.contains ⟨n'⟩ then throw "tri: rebuilt term of the substitution"
-          some <$> liftM (TriM.addJust ⟨n, n', J.minPos, .body j⟩)
+          some <$> rebuilt ⟨n, n', J.minPos, .body j⟩
         else do
           let ks ← cs.mapM (substJ σ)
           if ks.any (·.isSome) then throw "tri: substitution below an operator"
@@ -169,6 +166,12 @@ where
       | none => liftM (TriM.refl E.rhs)
     let K ← liftM (TriM.just kj)
     liftM (TriM.addJust ⟨E.lhs, K.b, min E.pos K.minPos, .entry e kj⟩)
+  rebuilt (J : Just) : SubstM Nat := do
+    let j ← liftM (TriM.addJust J)
+    let some e := σ.get? ⟨J.b⟩ | return j
+    let k ← entryJ e
+    let K ← liftM (TriM.just k)
+    liftM (TriM.addJust ⟨J.a, K.b, min J.minPos K.minPos, .trans j k⟩)
 
 /-- `applyTrusted(n, rw)` of a substitution: its application to `n`, then the
 rewrite; the result and the chain steps (none when the result is `n`). -/

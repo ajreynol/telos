@@ -1,6 +1,6 @@
 import Telos.Preprocess.Pipeline
 import Telos.Preprocess.Options
-import Telos.Preprocess.CircuitPropagator
+import Telos.Preprocess.SkolemSteps
 import Telos.Preprocess.CircuitPure
 import Telos.Preprocess.TriBuild
 import Telos.Rewriter.Theory.Arith
@@ -13,7 +13,7 @@ import Telos.Rewriter.Theory.BVNorm
 cvc5's `NonClausalSimp` (`src/preprocessing/passes/non_clausal_simp.cpp`):
 
 1. the circuit propagator learns literals from the assertions
-   (`Telos/Preprocess/CircuitPropagator.lean`); a conflict makes the pipeline
+   (`Telos/Preprocess/CircuitPure.lean`); a conflict makes the pipeline
    `false` (with the definitions of earlier runs: a conflict in this pass, as in
    cvc5, drops the substitutions it found);
 2. each learned literal, simplified by the substitutions found so far
@@ -44,74 +44,44 @@ in the size of the terms as DAGs (`ncsSteps`): the learned literals added
 the substitutions applied (`Certified.tri`, twice, with reorganizations
 between, `SemProc.reorg`); a conflict of the propagator is one step to `false`
 (`SemProc.learn`, justified by the trace ending with the assignment that found
-it). Where those cannot be built (a definition that is not ground, or a
-substitution below an application of a term that is not a declared function,
-constructor or selector), it is one CPC proof
-(`ncsProof`, `Telos/Preprocess/ConjProof.lean`): assuming the conjunction, the
-propagator's facts, the substitutions' equations, each assertion's
-simplification (congruence with the equations at the leaves, then rewriting)
-and the new conjunction; assuming the new conjunction, the old one, from the
-definitions; and resolution. If that cannot be proven either, the pass does
-nothing. Both give the same conjunction.
+it). Proof output replays the certified steps in `ProofExt.lean`.
 -/
 
 namespace Telos.Preprocess
 
-open Eo Node Proof
-
-/-- The fuel of substitution (term depth and fixed point). -/
-def substFuel : Nat := 100000
+open Node
 
 /-- `TheoryEngine::isLegalElimination`: `x` is a variable not in `t`, of the same
 type (models are not produced, so any term is allowed). -/
 def isLegalElimination (x t : Node) : Bool :=
   x.isVar && !(t.vars.contains x) && x.typeHint.isSome && x.typeHint == t.typeHint
 
-/-- A solved literal: the variable, its value, and the derivation of the fact
-`(= x t)` from the fact of the literal. -/
-abbrev Solved := Node × Node × (Nat → EmitM Nat)
-
 /-- `Theory::ppAssert`: an equality with a variable side. -/
-def defaultPpAssert (l : Node) : Option Solved :=
+def defaultPpAssert (l : Node) : Option (Node × Node) :=
   match l with
   | .app (.kind .EQUAL) #[a, b] =>
-    if isLegalElimination a b then some (a, b, pure)
-    else if isLegalElimination b a then some (b, a, fun p => stepE .symm [] [p])
+    if isLegalElimination a b then some (a, b)
+    else if isLegalElimination b a then some (b, a)
     else none
   | _ => none
 
-/-- `(= x (not t))` from the fact `(not (= x t))` (or `(not (= t x))`, `flip`)
-at `p`: `not_equiv_elim1` gives `(or x t)` and `not_equiv_elim2`
-`(or (not x) (not t))`, so `(=> x (not t))` and `(=> (not t) x)` under
-`scope`, and the equality by resolution (`equivOfE`). -/
-def negEqSolve (x t : Node) (p : Nat) : EmitM Nat := do
-  let c₁ ← stepE .not_equiv_elim1 [] [p]
-  let c₂ ← stepE .not_equiv_elim2 [] [p]
-  let pa ← assumeE x
-  let r₁ ← stepE .resolution [.Boolean false, x.toEo] [c₂, pa]
-  let i₁ ← scopeE r₁
-  let pn ← assumeE (notNode t)
-  let r₂ ← stepE .resolution [.Boolean true, t.toEo] [c₁, pn]
-  let i₂ ← scopeE r₂
-  equivOfE x.toEo (notNode t).toEo i₁ i₂
-
 /-- `TheoryBool::ppAssert`. -/
-def boolPpAssert (l : Node) : Option Solved :=
+def boolPpAssert (l : Node) : Option (Node × Node) :=
   match l with
   | .app (.kind .NOT) #[.app (.kind .EQUAL) #[a, b]] =>
     if a.typeHint != some .boolean then none
-    else if isLegalElimination a b then some (a, notNode b, negEqSolve a b)
-    else if isLegalElimination b a then some (b, notNode a, negEqSolve b a)
+    else if isLegalElimination a b then some (a, notNode b)
+    else if isLegalElimination b a then some (b, notNode a)
     else none
   | .app (.kind .NOT) #[x] =>
-    if x.isVar then some (x, mkFalse, fun p => stepE .false_intro [] [p]) else none
+    if x.isVar then some (x, mkFalse) else none
   | x =>
-    if x.isVar then some (x, mkTrue, fun p => stepE .true_intro [] [p])
+    if x.isVar then some (x, mkTrue)
     else defaultPpAssert l
 
 /-- `TheoryArithPrivate::ppAssert`: the equality normalized, solved for its head
 if it is a variable (coefficient 1), the other side with at most 2 terms. -/
-def arithPpAssert (l : Node) (o : NodeOrder := {}) : Option Solved := do
+def arithPpAssert (l : Node) (o : NodeOrder := {}) : Option (Node × Node × Rw l) := do
   if l.getKind != .EQUAL then none
   let r : Rw l := (Arith.normalizeEquality l o).getD (Rw.id l)
   -- `(= (to_real x) c)` for an integer variable `x` and an integral constant
@@ -130,7 +100,7 @@ def arithPpAssert (l : Node) (o : NodeOrder := {}) : Option Solved := do
   let size := if t.getKind == .ADD then t.getNumChildren else 1
   if size > 2 then none
   if !isLegalElimination x t then none
-  return (x, t, fun p => do eqResolveE p (← rwFact r))
+  return (x, t, r)
 
 /-- Whether `v` occurs in `n`, with skolems atomic (cvc5's `hasSubterm`),
 visiting each shared subterm once. -/
@@ -175,199 +145,8 @@ def bvExtractSolve (l : Node) : Option (Node × Node × Rw l) := do
   if x' != x || occursAtomic x t || t.typeHint != x.typeHint then none
   return (x, t, r₂)
 
-/-- `TheoryBV::ppAssert`: the default one, then `BvPpAssert`. -/
-def bvPpAssert (l : Node) : Option Solved :=
-  (defaultPpAssert l).orElse fun _ =>
-    (bvExtractSolve l).map fun (x, t, r) => (x, t, fun p => do eqResolveE p (← rwFact r))
-
-/-- `TheoryEngine::solve`: the `ppAssert` of the theory of the literal's atom. -/
-def solveLit (termBased : Bool) (l : Node) (o : NodeOrder := {}) : Option Solved :=
-  let atom := match l with
-    | .app (.kind .NOT) #[a] => a
-    | a => a
-  match ppTheoryOf termBased atom with
-  | .THEORY_BOOL => boolPpAssert l
-  | .THEORY_ARITH => arithPpAssert l o
-  | .THEORY_BV => bvPpAssert l
-  | _ => defaultPpAssert l
-
-/-- Substitution facts from an array of `(term, fact, value)`; of a term given
-twice, the last. -/
-def factsOf (es : Array (Node × Nat × Node)) : SubstFacts :=
-  es.foldl (fun m (t, p, v) => m.insert ⟨t⟩ (p, v)) {}
-
-/-- `applyTrusted(n, rw)` of a substitution: its application to `n`, then the
-rewrite, with the fact `(= n result)`; unchanged when the result is `n`. -/
-def applyRwE (σ : SubstFacts) (n : Node) (o : NodeOrder := {})
-    (strictUserPatterns : Bool := false) : EmitM (Node × Option Nat) := do
-  let (n₁, e₁) ← substFact σ substFuel n
-  if e₁.isNone then return (n, none)
-  let r := rewriteCert n₁ o strictUserPatterns
-  if r.1 == n then return (n, none)
-  return (r.1, ← transOpt e₁ (← rwFact r))
-
-/-- `processLearnedLit` (and the simplification of an assertion): the
-substitutions, then the constant propagations to a fixed point, each followed by
-the rewriter; the result and the fact `(= n result)`. -/
-def simplifyE (σn σc : SubstFacts) (n : Node) (o : NodeOrder := {})
-    (strictUserPatterns : Bool := false) : EmitM (Node × Option Nat) := do
-  let (n₁, e₁) ← applyRwE σn n o strictUserPatterns
-  let mut cur := n₁
-  let mut e := e₁
-  for _ in [0:1000] do
-    let (n₂, e₂) ← applyRwE σc cur o strictUserPatterns
-    if e₂.isNone then break
-    e ← transOpt e e₂
-    cur := n₂
-  return (cur, e)
-
-/-- The constant propagation `t := c` of a literal `(= t c)` or `(= c t)`, with
-the derivation of `(= t c)`. -/
-def constProp? (l : Node) : Option (Node × Node × (Nat → EmitM Nat)) :=
-  match l with
-  | .app (.kind .EQUAL) #[a, b] =>
-    -- cvc5's `isConst`, with set constants in normal form (unions of singletons)
-    let isC (n : Node) : Bool := n.isConst || SetsRewriter.isConstNode n
-    if isC a && !isC b then some (b, a, fun p => stepE .symm [] [p])
-    else if isC b && !isC a then some (a, b, pure)
-    else none
-  | _ => none
-
-/-- The conflict: `(= C false)` from the fact `false` at `p` under the
-assumption `C`. -/
-def conflictE (p : Nat) : EmitM Nat := do falseOfE (← scopeE p)
-
-/-- The proof of `(= C C')`, where `C` is the pipeline's conjunction (with the
-definitions slot `true`); its last fact, and the literals given to `solveLit`
-(`TheoryEngine::solve`, whose arithmetic `ppAssert` records bounds for static
-learning). -/
-def ncsProof (termBased : Bool) (C : Node) (o : NodeOrder := {})
-    (strictUserPatterns : Bool := false) : EmitM (Nat × Array Node) := do
-  let .app (.kind .AND) cs := C | throw "not a conjunction"
-  -- Forward: assume C.
-  let pC ← assumeE C
-  let conj ← conjunctsE pC C
-  let asserts := conj.dropLast
-  -- 1. the circuit propagator
-  let ((), cp) ← (do
-      for (a, p) in asserts do assertTrue a p
-      propagate).run {}
-  if let some pFalse := cp.conflict then return (← conflictE pFalse, #[])
-  -- 2. the learned literals
-  let mut nss : Array (Node × Nat × Node) := #[]
-  let mut cps : Array (Node × Nat × Node) := #[]
-  let mut kept : Array (Node × Nat) := #[]
-  let mut solvedLits : Array Node := #[]
-  -- `factsOf nss` and `factsOf cps`, as they grow
-  let mut σn : SubstFacts := {}
-  let mut σc : SubstFacts := {}
-  for (l, pl) in cp.learned do
-    let (l', e) ← simplifyE σn σc l o strictUserPatterns
-    let pl' ← eqResolveE pl e
-    if l' == mkTrue then continue
-    if l' == mkFalse then return (← conflictE pl', solvedLits)
-    solvedLits := solvedLits.push l'
-    match solveLit termBased l' o with
-    | some (x, t, der) =>
-      let p ← der pl'
-      nss := nss.push (x, p, t)
-      σn := σn.insert ⟨x⟩ (p, t)
-    | none =>
-      match constProp? l' with
-      | some (t, c, der) =>
-        let p ← der pl'
-        cps := cps.push (t, p, c)
-        σc := σc.insert ⟨t⟩ (p, c)
-      | none => kept := kept.push (l, pl)
-  -- 3. the assertions
-  let mut newA : Array (Node × Nat) := #[]
-  let mut seen : Std.HashSet Key := {}
-  for (a, p) in asserts do
-    let (a', e) ← simplifyE σn σc a o strictUserPatterns
-    newA := newA.push (a', ← eqResolveE p e)
-    seen := seen.insert ⟨a'⟩
-  -- 4. the learned literals and constant propagations to conjoin
-  let mut extra : Array (Node × Nat) := #[]
-  for (l, pl) in kept do
-    let (l', e) ← simplifyE σn σc l o strictUserPatterns
-    if seen.contains ⟨l'⟩ then continue
-    seen := seen.insert ⟨l'⟩
-    extra := extra.push (l', ← eqResolveE pl e)
-  for (t, pc, c) in cps do
-    let (l', e) ← simplifyE σn {} (eqNode t c) o strictUserPatterns
-    if seen.contains ⟨l'⟩ then continue
-    seen := seen.insert ⟨l'⟩
-    extra := extra.push (l', ← eqResolveE pc e)
-  -- the definitions, as solved: with proofs, cvc5 adds the proven equations
-  -- to its top-level substitutions (`TrustSubstitutionMap::addSubstitutions`),
-  -- so their right-hand sides are not substituted
-  let finals : Array (Node × Nat × Node) := nss
-  let defNodes := finals.toList.map fun (x, _, t) => eqNode x t
-  let slotNode := match defNodes with
-    | [] => mkTrue
-    | [d] => d
-    | ds => mkNode .AND ds.toArray
-  let pSlot ← if finals.isEmpty then trueE else andIntroE (finals.toList.map (·.2.1))
-  let parts := newA.toList ++ extra.toList ++ [(slotNode, pSlot)]
-  let C' := mkNode .AND (parts.map (·.1)).toArray
-  let i₁ ← scopeE (← andIntroE (parts.map (·.2)))
-  -- Backward: assume C'.
-  let pC' ← assumeE C'
-  let conj' ← conjunctsE pC' C'
-  let byNode : Std.HashMap Key Nat := conj'.foldl (fun m (n, p) => m.insert ⟨n⟩ p) {}
-  let slotPos := (conj'.getLast?.map (·.2)).getD pC'
-  let defFacts ← if finals.isEmpty then pure [] else conjunctsE slotPos slotNode
-  let σF := factsOf ((defFacts.zip finals.toList).map fun ((_, p), (x, _, t)) => (x, p, t)).toArray
-  -- the constant propagations, from their conjuncts
-  let mut cpsB : Array (Node × Nat × Node) := #[]
-  for (t, _, c) in cps do
-    let (l', e) ← simplifyE σF {} (eqNode t c) o strictUserPatterns
-    let some p := byNode.get? ⟨l'⟩ | throw "constant propagation not found"
-    cpsB := cpsB.push (t, ← eqResolveE p (← symmOpt e), c)
-  let σcB := factsOf cpsB
-  -- the old conjuncts
-  let mut olds : Array Nat := #[]
-  for h : i in [0:asserts.length] do
-    let (a, _) := asserts[i]
-    let (a', e) ← simplifyE σF σcB a o strictUserPatterns
-    let some (b, p) := conj'[i]? | throw "missing conjunct"
-    if b != a' then throw "assertion mismatch"
-    olds := olds.push (← eqResolveE p (← symmOpt e))
-  olds := olds.push (← trueE)
-  let i₂ ← scopeE (← andIntroE olds.toList)
-  return (← equivOfE C.toEo C'.toEo i₁ i₂, solvedLits)
-
-/-! ## Without a CPC proof
-
-The same pass as `ncsProof`, as semantic and triangular steps, each checked in
-time linear in the size of the terms as DAGs:
-
-1. `SemProc.learn`: the learned literals are added after the conjuncts, last
-   learned first (`Telos/Core/Step/Learn.lean`), justified by the propagator's trace
-   (`runCircuitPure`); or, if the propagator finds a conflict, the conjunction
-   becomes `false`.
-2. `Certified.tri`: each learned literal is simplified by the substitutions of
-   the literals learned before it, which come after it, and solved into its
-   equation `(= x t)` or kept as a constant propagation; the assertions are
-   simplified by all of them. A kept literal is left as it is.
-3. `SemProc.reorg`: the kept literals, then the constant propagations, then the
-   equations, in the order they were learned.
-4. `Certified.tri`: the kept literals and the constant propagations are
-   simplified by the substitutions.
-5. `SemProc.reorg`: the conjunction of `ncsProof`, with the definitions slot.
-
-The definitions keep their right-hand sides as solved: with proofs, cvc5 adds
-the proven equations of a run to its top-level substitutions as they are
-(`TrustSubstitutionMap::addSubstitutions`; without proofs it copies the
-substitution map, whose right-hand sides `apply` has substituted). A later run
-(`repeat-simp`) finds the definitions of the earlier ones in the slot, and keeps
-them before the new ones.
-
-If a step cannot be built, or its check fails, the pass falls back to
-`ncsProof`, or, in a later run, does nothing. -/
-
 /-- The equation `(= x t)` of a solved literal `l`, by a certified rewrite. -/
-def solvedEq (l x t : Node) (o : NodeOrder := {}) : Option (Rw l) :=
+def solvedEq (l x t : Node) : Option (Rw l) :=
   let goal := eqNode x t
   let r : Option (Rw l) :=
     if l == goal then some (Rw.id l)
@@ -387,8 +166,59 @@ def solvedEq (l x t : Node) (o : NodeOrder := {}) : Option (Rw l) :=
           let r₂ ← byTemplate .eqSymm [notNode a, b] r₁.1
           some (r₁.trans r₂)
         else none
-      | none => (Arith.normalizeEquality l o).orElse fun _ => (bvExtractSolve l).map (·.2.2)
+      | none => none
   r.bind fun r => if r.1 == goal then some r else none
+
+/-- Return the certified equation along with the substitution. Arithmetic
+normalization and bit-vector extraction already provide this certificate. -/
+def solveLit (termBased : Bool) (l : Node) (o : NodeOrder := {}) : Option (Node × Node × Rw l) :=
+  let atom := match l with
+    | .app (.kind .NOT) #[a] => a
+    | a => a
+  let certify (pair : Node × Node) := do
+    let r ← solvedEq l pair.1 pair.2
+    return (pair.1, pair.2, r)
+  match ppTheoryOf termBased atom with
+  | .THEORY_BOOL => (boolPpAssert l).bind certify
+  | .THEORY_ARITH => arithPpAssert l o
+  | .THEORY_BV => ((defaultPpAssert l).bind certify).orElse fun _ => bvExtractSolve l
+  | _ => (defaultPpAssert l).bind certify
+
+/-- The constant propagation `t := c` of a literal `(= t c)` or `(= c t)`. -/
+def constProp? (l : Node) : Option (Node × Node) :=
+  match l with
+  | .app (.kind .EQUAL) #[a, b] =>
+    -- cvc5's `isConst`, with set constants in normal form (unions of singletons)
+    let isC (n : Node) : Bool := n.isConst || SetsRewriter.isConstNode n
+    if isC a && !isC b then some (b, a)
+    else if isC b && !isC a then some (a, b)
+    else none
+  | _ => none
+
+/-! ## Certified simplification of the conjunction
+
+1. `SemProc.learn`: the learned literals are added after the conjuncts, last
+   learned first (`Telos/Core/Step/Learn.lean`), justified by the propagator's trace
+   (`runCircuitPure`); or, if the propagator finds a conflict, the conjunction
+   becomes `false`.
+2. `Certified.tri`: each learned literal is simplified by the substitutions of
+   the literals learned before it, which come after it, and solved into its
+   equation `(= x t)` or kept as a constant propagation; the assertions are
+   simplified by all of them. A kept literal is left as it is.
+3. `SemProc.reorg`: the kept literals, then the constant propagations, then the
+   equations, in the order they were learned.
+4. `Certified.tri`: the kept literals and the constant propagations are
+   simplified by the substitutions.
+5. `SemProc.reorg`: the final conjunction, with the definitions slot.
+
+The definitions keep their right-hand sides as solved: with proofs, cvc5 adds
+the proven equations of a run to its top-level substitutions as they are
+(`TrustSubstitutionMap::addSubstitutions`; without proofs it copies the
+substitution map, whose right-hand sides `apply` has substituted). A later run
+(`repeat-simp`) finds the definitions of the earlier ones in the slot, and keeps
+them before the new ones.
+
+If any step fails its check, the input pipeline is preserved. -/
 
 /-- The data of `SemProc.learn` from the propagator's state, for the conjuncts
 `cs`: the skeleton (the conjuncts, and the children of connectives, breadth
@@ -516,8 +346,7 @@ def ncsSteps {input : Node} (termBased : Bool) (p : Pipeline input) (o : NodeOrd
     else
       solvedLits := solvedLits.push l'
       match solveLit termBased l' o with
-        | some (x, t, _) =>
-          let some r := solvedEq l' x t o | throw "solve: no equation"
+        | some (x, t, r) =>
           let eq := eqNode x t
           let (steps', B') ← runTri (do
               let st ← if r.1 == l' then pure #[] else pure #[← TriM.rw r]
@@ -528,7 +357,7 @@ def ncsSteps {input : Node} (termBased : Bool) (p : Pipeline input) (o : NodeOrd
           cls := cls.push (.solved x t); fin₁ := fin₁.push (eq, steps'.1)
         | none =>
           match constProp? l' with
-          | some (t, c, _) =>
+          | some (t, c) =>
             let (e, B') ← runTri (TriM.entry t c (litPos h) l') B
             B := B'
             σc := σc.insert ⟨t⟩ e
@@ -609,7 +438,7 @@ def ncsSteps {input : Node} (termBased : Bool) (p : Pipeline input) (o : NodeOrd
   let some p₄ := Profile.time "ncs" (fun _ => "tri (2)") fun _ =>
       p₃.next? fun m => triRw m C₃ B₂ (parts₃.map (·.2))
     | throw "tri (2): check failed"
-  -- 5. the conjunction of `ncsProof`
+  -- 5. the final conjunction
   let mut seen : Std.HashSet Key := newAs.foldl (fun s a => s.insert ⟨a⟩) {}
   let mut extra : Array Node := #[]
   for (l', _) in keptF ++ cpF do
@@ -638,20 +467,9 @@ def Pipeline.nonClausalSimpB {input : Node} (p : Pipeline input) (termBased : Bo
     (o : NodeOrder := {}) (strictUserPatterns : Bool := false) : Pipeline input × Array Node :=
   if Pipeline.inConflict p then (p, #[])
   else
-    let fast := match ncsSteps termBased p o strictUserPatterns with
-      | .ok q => some q
-      | .error e => Profile.time "ncs" (fun _ => s!"fallback: {e}") fun _ => none
-    match fast with
-    | some (q, lits) => (Pipeline.conflictFrom? p q, lits)
-    | none =>
-      -- `ncsProof` assumes no earlier definitions: a later run is skipped
-      if Pipeline.slot p != mkTrue then (p, #[]) else
-      match (ncsProof termBased p.1 o strictUserPatterns).run {} with
-      | .ok ((_, lits), st) =>
-        match applyCmds (cmdList (toCmds st.steps)) p.1 with
-        | some r => (Pipeline.conflictFrom? p (p.trans r), lits)
-        | none => (p, #[])
-      | .error _ => (p, #[])
+    match ncsSteps termBased p o strictUserPatterns with
+    | .ok (q, lits) => (Pipeline.conflictFrom? p q, lits)
+    | .error e => Profile.time "ncs" (fun _ => s!"skipped: {e}") fun _ => (p, #[])
 
 /-- The `non-clausal-simp` pass. -/
 def Pipeline.nonClausalSimp {input : Node} (p : Pipeline input) : Pipeline input :=

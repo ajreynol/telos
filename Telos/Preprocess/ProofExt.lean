@@ -292,6 +292,10 @@ partial def justE (P : TriPlan) (k : Node) (j : Nat) : TriEM Nat := do
           let kf ← justE P k k'
           (stepE .trans [] [ef, kf] : EmitM Nat)
       | none => throw "tri: no justification"
+    | .trans l r =>
+      let p ← justE P k l
+      let q ← justE P k r
+      (stepE .trans [] [p, q] : EmitM Nat)
     | .congr ks =>
       let .app op _ := J.a | throw "tri: congruence of an atom"
       let eqs ← ks.toList.mapM (justE P k)

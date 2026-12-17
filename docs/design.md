@@ -766,15 +766,24 @@ example) is exponential; and run-time checking is a constant cost on every step.
     dropped from seven to four and readbacks from three to zero. The four
     remaining runs use `arith-string-pred-safe-approx`. The fixed fuzz
     sample stays at 11,047 runs and zero readbacks.
-26. **Next, remove the last preprocessing replay site.**
-    When `ncsSteps` fails on the first pass, `nonClausalSimpB` can run
-    `ncsProof` and replay its commands. Identify inputs where this recovers
-    a simplification, cover them with node certificates, and retire the
-    fallback. That would leave three shared replay sites in two files.
-    Among shared sites, signed bit-vector modulus accounts for 1,548 runs
-    across `bv` and `mixed`. Evaluation of set operations still uses
-    `checkBy`, and `bv-ult-ones` still needs a certificate for the
-    typed list that encodes `distinct`.
+26. **Remove the last preprocessing replay site.** `nonClausalSimpB` uses
+    the certified literal equations directly. Substitution checks closure
+    with `QuantFreeVars.closed` where local checks do not suffice, and
+    `JustKind.trans` handles terms that match another substitution once
+    rebuilt. This retires `ncsProof` and takes the count from four sites
+    in three files to three in two files. On `bv-extract-solve.smt2`
+    checker runs fell from nine to zero, on `ncs-rebuilt.smt2` from one to
+    zero, and on `fuzz-gaps.smt2` from six to five. Each lost one readback
+    and now has none.
+27. **Next, retire the bit-vector literal branch of the rule matcher.**
+    The fixed sample exercises seven rules at this site for 667 runs.
+    Start with `bv-ult-ones` (536 runs), which needs a certificate for
+    the typed list that encodes `distinct`. Then cover the power-of-two
+    multiplication and sign-extension comparisons. Check all literal
+    patterns before retiring the branch. That would leave two sites.
+    For execution counts, `bv-smod-eliminate` contributes 1,548 runs
+    through the general matcher, and `sets-eval-op` contributes 739
+    through `byChecker`.
     Track uses of `Node.ofEo`, typing fallbacks and the nil terminators that
     `Node.toEo` types (`typedNil`). Run `scripts/build-profile.sh` and then
     `python3 scripts/check/logos-profile.py` to repeat the fixed samples.
@@ -806,12 +815,12 @@ the parser, which reads Logos's S-expressions straight into nodes and builds no
 terms. A step is to be justified on nodes, by a procedure proven once, with its
 CPC proof built only when a proof is printed. `scripts/logos-runtime.py`
 counts the declarations of the compiled code that use Logos's term types
-(`Eo.*`). On 2026-12-17, 371 declarations in 66 files translate, read back
+(`Eo.*`). On 2026-12-17, 361 declarations in 65 files translate, read back
 or work on terms outside the term machinery itself.
 
 | Area | Declarations | Files |
 | --- | ---: | ---: |
-| Rewriter and preprocessing steps | 186 | 48 |
+| Rewriter and preprocessing steps | 176 | 47 |
 | Typing and term helpers | 93 | 11 |
 | Solver certificates (proof output only) | 12 | 2 |
 | Reading terms back into nodes | 41 | 1 |
@@ -928,20 +937,19 @@ regardless of how often it runs.
 | --- | ---: | ---: |
 | Logos from solving | 0 | 0 |
 | Logos from the front end and proof printing | 65 | 14 |
-| Telos's CPC replay API from solving | 22 | 4 |
+| Telos's CPC replay API from solving | 22 | 3 |
 
 The front end now shares `sexpText` for 48 serialization sites and matches
 three literal atoms directly. The remaining 14 Logos references are seven
 applications and seven value or function references, all related to parsing.
 Five refer to S-expression parsers and nine to parser helpers and proof parsing.
 
-The four replay sites call Telos code. Three are shared by many rules.
+All three replay sites call Telos code and are shared by many rules.
 
 | Caller under `Telos/` | Sites | Uses |
 | --- | ---: | --- |
 | `Rewriter/Rules/Match.lean` | 2 | Rule fallbacks with and without bit-vector literal patterns |
 | `Rewriter/Theory/Common.lean` | 1 | Rewrites with a known result checked by `byChecker` |
-| `Preprocess/Passes/NonClausalSimp.lean` | 1 | Non-clausal simplification |
 
 One converted rule can eliminate many executions while leaving its shared site in place.
 Use `--sites` to see individual callers and `scripts/check/logos-profile.py`

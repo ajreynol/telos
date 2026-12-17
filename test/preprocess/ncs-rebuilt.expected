@@ -1,0 +1,5 @@
+;; post-asserts start
+(set-logic QF_UFLIA)
+(assert false)
+(check-sat)
+;; post-asserts end

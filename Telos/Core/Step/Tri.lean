@@ -110,23 +110,22 @@ def Node.groundLocal : Node → Bool
       | .rightAssocNil o .typed => 2 ≤ cs.size && o != UserOp.str_concat
       | _ => false
 
-/-- A node with the indices of its children in a `GroundOrder`. A quantifier
-is represented without child indices and checked for closure as a whole. -/
+/-- A node with the indices of its children in a `GroundOrder`. Nodes for which
+local checks do not suffice are checked for closure as a whole. -/
 structure GroundItem where
   node : Node
   kids : Array Nat
 
-/-- Check a quantifier for closure, or check that a locally ground node's
-children are the nodes of earlier items, given by `kids`. -/
+/-- A local check uses the children's earlier entries. For other nodes (including
+binders, skolems and typed sequence concatenations), scan for free variables. -/
 def groundItemOk (order : Array GroundItem) (g : Nat) : Bool :=
   match order[g]? with
   | none => false
   | some it =>
-    if it.node.getKind.isQuantifier then
+    if !it.node.groundLocal then
       it.kids.isEmpty && QuantFreeVars.closed it.node
     else
-      it.node.groundLocal &&
-        it.kids.size == it.node.getChildren.size &&
+      it.kids.size == it.node.getChildren.size &&
         (List.range it.kids.size).all fun t =>
           match it.kids[t]?, it.node.getChildren[t]? with
           | some k, some c => k < g && (order[k]?.map (·.node == c)).getD false
@@ -147,6 +146,8 @@ inductive JustKind where
   | refl
   /-- `a ↦ c` is the entry `e`, and the justification `k` relates `c` to `b`. -/
   | entry (e k : Nat)
+  /-- Rebuilding a term by congruence can expose a further substitution. -/
+  | trans (j k : Nat)
   /-- `a` and `b` apply the same operator, and the justifications `ks` relate
   their children. -/
   | congr (ks : Array Nat)
@@ -218,6 +219,12 @@ def justOk (P : TriPlan) (j : Nat) : Bool :=
       | some E, some K =>
         k < j && E.lhs == J.a && K.a == E.rhs && K.b == J.b &&
           J.minPos ≤ E.pos && J.minPos ≤ K.minPos
+      | _, _ => false
+    | .trans l r =>
+      match P.justs[l]?, P.justs[r]? with
+      | some L, some R =>
+        l < j && r < j && L.a == J.a && L.b == R.a && R.b == J.b &&
+          J.minPos ≤ L.minPos && J.minPos ≤ R.minPos
       | _, _ => false
     | .congr ks =>
       match J.a, J.b with

@@ -217,8 +217,10 @@ theorem groundOrder_closed (order : Array GroundItem)
   split at hg'
   · simp only [Bool.and_eq_true] at hg'
     exact closed_of_is_closed (QuantFreeVars.closed_sound hg'.2)
+  rename_i hloc
+  simp at hloc
   simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true, List.mem_range] at hg'
-  obtain ⟨⟨hloc, hsz⟩, hkids⟩ := hg'
+  obtain ⟨hsz, hkids⟩ := hg'
   -- the children are closed, when well typed
   have hch : ∀ c ∈ order[g].node.getChildren.toList, HasSmtType c.toEo → ClosedT c.toEo := by
     intro c hc htc
@@ -549,6 +551,25 @@ theorem justs_sound (P : TriPlan) (k : Node)
     have h₂ := ih k' hk hks (by rw [hKv]; exact Nat.lt_of_lt_of_le hmin hm)
       (by rw [hKv, hr]; exact h₁.typed_right)
     rw [hKv, hr, hb] at h₂
+    exact h₁.trans h₂
+  | trans l r =>
+    simp only at hok
+    cases hl : P.justs[l]? with
+    | none => simp [hl] at hok
+    | some L =>
+    cases hr : P.justs[r]? with
+    | none => simp [hl, hr] at hok
+    | some R =>
+    rw [hl, hr] at hok
+    simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hok
+    obtain ⟨⟨⟨⟨⟨⟨il, ir⟩, ea⟩, em⟩, eb⟩, ml⟩, mr⟩ := hok
+    obtain ⟨sl, el⟩ := Array.getElem?_eq_some_iff.1 hl
+    obtain ⟨sr, er⟩ := Array.getElem?_eq_some_iff.1 hr
+    have h₁ := ih l il sl (by rw [el]; exact Nat.lt_of_lt_of_le hmin ml) (by rw [el, ea]; exact ha)
+    rw [el, ea, em] at h₁
+    have h₂ := ih r ir sr (by rw [er]; exact Nat.lt_of_lt_of_le hmin mr)
+      (by rw [er]; exact h₁.typed_right)
+    rw [er, eb] at h₂
     exact h₁.trans h₂
   | body k' =>
     simp only at hok

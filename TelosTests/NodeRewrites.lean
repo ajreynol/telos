@@ -52,6 +52,24 @@ private def q : Node := .var "q" .boolean
 #guard solved (notNode (eqNode p q)) p (notNode q)
 #guard solved (notNode (eqNode p q)) q (notNode p)
 
+-- The literal solver must retain the rewrite that removes an integral cast.
+#guard Id.run do
+  let l := eqNode (Arith.toReal x) (.const (.rational 0))
+  let some (a, b, r) := Preprocess.solveLit false l | return false
+  return a == x && b == int 0 && replay r (eqNode a b)
+
+-- Chaining two substitutions requires earlier justifications, matching
+-- endpoints, and access to every premise from the claimed position.
+private def chained (mid : Node) (pos i : Nat) : Bool :=
+  let plan : TriPlan := ⟨#[], #[⟨x, x, 1, .refl⟩, ⟨mid, mid, 2, .refl⟩,
+    ⟨x, mid, pos, .trans 0 i⟩], #[], #[], #[]⟩
+  plan.justOk 2
+
+#guard chained x 1 1
+#guard !chained y 1 1
+#guard !chained x 2 1
+#guard !chained x 1 2
+
 private def evals (n v : Node) : Bool := Id.run do
   let some r := byEvaluate n | return false
   let .static .evalConst .. := r.2 | return false
@@ -244,6 +262,12 @@ private def staticRule (name : String) (n expected : Node) : Bool := Id.run do
 
 private def str : Node := .var "str" .string
 private def longer := mkNode .STRING_CONCAT #[str, .const (.string [97])]
+
+#guard groundItemOk #[⟨longer, #[]⟩] 0
+#guard groundItemOk #[⟨.const (.emptySet .integer), #[]⟩] 0
+#guard groundItemOk #[⟨mkPurifySkolem x, #[]⟩] 0
+#guard !groundItemOk #[⟨mkNode .STRING_CONCAT #[.boundVar "b" .string, str], #[]⟩] 0
+#guard !groundItemOk #[⟨mkPurifySkolem (.boundVar "b" .integer), #[]⟩] 0
 
 private def isLenUnify {n m : Node} : Certified n m → Bool
   | .lenUnify .. => true
