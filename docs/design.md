@@ -735,11 +735,18 @@ example) is exponential; and run-time checking is a constant cost on every step.
     rule, but it can compare against the predicted node directly. This
     removes all 536 remaining checker readbacks in the fixed sample.
     The profiling script now checks that they stay at zero.
-22. **Next, remove the shared `byRuleWithPremises` call.** Two callers
-    remain, the fallback in `Arith.polyNormRel` and the proof that two
-    different constant sequences are unequal in `seqValuesDistinct`.
-    Certifying both on nodes would take the count from eight sites to
-    seven. The three dedicated preprocessing sites are listed below.
+22. **Remove the shared `byRuleWithPremises` call.** `Arith.polyNormRel`
+    now requires the node check `ArithRelOk`. For sequences of values,
+    `Certified.seqNe` checks that the lengths differ or certifies that
+    the first differing elements are unequal. Only the proof printer builds
+    the `distinct_values` and `false_intro` steps. This takes the replay
+    count from eight to seven sites and removes five declarations that
+    use Logos terms. The fixed sample stays at 11,083 checker runs and
+    zero readbacks. The sequence regression exercises the removed call.
+23. **Next, check when `byEvaluateChecked` succeeds.** Move remaining
+    successful evaluations to `RuleSpec.evalStatic` and remove that shared
+    fallback to reach six sites. The three dedicated preprocessing sites
+    are listed below.
     Among shared sites, signed bit-vector modulus accounts for 1,548 runs
     across `bv` and `mixed`. Evaluation of set operations still uses
     `checkBy`, and `bv-ult-ones` still needs a certificate for the
@@ -775,12 +782,12 @@ the parser, which reads Logos's S-expressions straight into nodes and builds no
 terms. A step is to be justified on nodes, by a procedure proven once, with its
 CPC proof built only when a proof is printed. `scripts/logos-runtime.py`
 counts the declarations of the compiled code that use Logos's term types
-(`Eo.*`). On 2026-12-17, 379 declarations in 66 files translate, read back
+(`Eo.*`). On 2026-12-17, 374 declarations in 66 files translate, read back
 or work on terms outside the term machinery itself.
 
 | Area | Declarations | Files |
 | --- | ---: | ---: |
-| Rewriter and preprocessing steps | 196 | 48 |
+| Rewriter and preprocessing steps | 191 | 48 |
 | Typing and term helpers | 93 | 11 |
 | Solver certificates (proof output only) | 12 | 2 |
 | Reading terms back into nodes | 41 | 1 |
@@ -897,19 +904,19 @@ regardless of how often it runs.
 | --- | ---: | ---: |
 | Logos from solving | 0 | 0 |
 | Logos from the front end and proof printing | 65 | 14 |
-| Telos's CPC replay API from solving | 22 | 8 |
+| Telos's CPC replay API from solving | 22 | 7 |
 
 The front end now shares `sexpText` for 48 serialization sites and matches
 three literal atoms directly. The remaining 14 Logos references are seven
 applications and seven value or function references, all related to parsing.
 Five refer to S-expression parsers and nine to parser helpers and proof parsing.
 
-The eight replay sites call Telos code. Five are shared by many rules.
+The seven replay sites call Telos code. Four are shared by many rules.
 
 | Caller under `Telos/` | Sites | Uses |
 | --- | ---: | --- |
 | `Rewriter/Rules/Match.lean` | 2 | Rule fallbacks with and without bit-vector literal patterns |
-| `Rewriter/Theory/Common.lean` | 3 | Checker rules, rules with premises and evaluation |
+| `Rewriter/Theory/Common.lean` | 2 | Checker rules and evaluation |
 | `Preprocess/ConjProof.lean` | 1 | Conjunction proofs |
 | `Preprocess/Passes/NonClausalSimp.lean` | 1 | Non-clausal simplification |
 | `Preprocess/Theory/StringsLenUnify.lean` | 1 | Proving that parts of a concatenation must be empty |

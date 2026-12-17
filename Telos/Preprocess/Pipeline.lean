@@ -285,7 +285,7 @@ partial def certNodesBody {n m : Node} (s : CertNodesS) (c : Certified n m) : Ce
     go (if connective op || !changed then s else s.push (.app op ds)) r
   | @Certified.andElim cs _ j hj _ r => go ((s.push cs[j]).cvx cs[j]) r
   | @Certified.ofEq _ b _ _ r => go ((s.push b).cvx b) r
-  | .setNe _ _ _ _ r => go ((s.push mkFalse).cvx mkFalse) r
+  | .setNe _ _ _ _ r | .seqNe _ _ _ _ r => go ((s.push mkFalse).cvx mkFalse) r
   | .arithSum _ _ _ _ r => go ((s.push mkTrue).cvx mkTrue) r
   | @Certified.congrBody k vs _ body' _ pats _ _ hc r =>
     go ((go s hc).push (.app (.kind k) ⟨vs :: body' :: pats⟩)) r

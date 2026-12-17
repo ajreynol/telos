@@ -13,6 +13,7 @@ import Telos.Core.Theory.Arith.SumUb
 import Telos.Core.Theory.Strings.ContainsConcat
 import Telos.Core.Theory.Strings.ContainsSplitChar
 import Telos.Core.Theory.Strings.IndexofStrip
+import Telos.Core.Theory.Strings.SeqNe
 import Telos.Core.Theory.Strings.SubstrConcatTail
 
 /-!
@@ -126,6 +127,11 @@ and `and_elim`, `true_conjunct_equiv`), with no run of Logos's checker. -/
       (Node.eqNode (SetsLemma.member x a) (SetsLemma.member x b)).WellTyped →
       Certified (Node.eqNode (SetsLemma.member x a) (SetsLemma.member x b)) Node.mkFalse →
       Certified Node.mkFalse m → Certified (Node.eqNode a b) m
+  /-- Sequence values of different lengths or with a certified unequal pair
+  of elements. The exported proof uses `distinct_values` for the sequences. -/
+  | seqNe {a b p m : Node} :
+      (Node.eqNode a b).smtTypeF = .Bool → SeqNe.premise? a b = some p → p.WellTyped →
+      Certified p Node.mkFalse → Certified Node.mkFalse m → Certified (Node.eqNode a b) m
   /-- Add two certified bounds by `arith_sum_ub`. -/
   | arithSum {m : Node} (s : ArithSum) :
       s.check = true → Certified s.left Node.mkTrue → Certified s.right Node.mkTrue →
@@ -155,6 +161,7 @@ def Certified.trans {a b c : Node} : Certified a b → Certified b c → Certifi
   | .andElim j hj c rest, h₂ => .andElim j hj c (rest.trans h₂)
   | .ofEq c rest, h₂ => .ofEq c (rest.trans h₂)
   | .setNe x ht hp c rest, h₂ => .setNe x ht hp c (rest.trans h₂)
+  | .seqNe ht he hp c rest, h₂ => .seqNe ht he hp c (rest.trans h₂)
   | .arithSum s h l r rest, h₂ => .arithSum s h l r (rest.trans h₂)
 
 private theorem Certified.trans_refl {a b : Node} (h : Certified a b) :

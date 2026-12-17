@@ -171,9 +171,7 @@ def polyNormRel (n : Node) (cx cy : Rat) (x y : Node) (target : Node) : Option (
   if h : Profile.time "static: side conditions" (fun _ => "arith_poly_norm_rel")
       (fun _ => decide (ArithRelOk n target a b)) = true then
     some ⟨target, .static (.arithRel a b) (show ArithRelOk n target a b from of_decide_eq_true h) (.refl _)⟩
-  else
-    byRuleWithPremises .arith_poly_norm_rel [eqNode n target]
-      [stepCmd .arith_poly_norm [scaledEq real cx cy x y]] n
+  else none
 
 def toReal (t : Node) : Node := if isInt t then mkNode .TO_REAL #[t] else t
 

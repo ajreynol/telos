@@ -118,20 +118,21 @@ def seqEval (n : Node) : Option (Rw n) :=
   | some v => if v == n then none else checkBy .seq_eval_op n v
   | none => none
 
-/-- A sequence of values: units of constants. -/
-def isSeqValue (t : Node) : Bool :=
-  isUnits t && match t with
-    | .app (.kind .SEQ_UNIT) cs => cs.all (·.isConst)
-    | .app (.kind .STRING_CONCAT) cs => cs.all fun c => c.getChildren.all (·.isConst)
-    | _ => true
-
-/-- The equality of two different sequences of values is false. -/
-def seqValuesDistinct (n : Node) : Option (Rw n) :=
-  match n.getChildren with
-  | #[a, b] =>
-    if a != b && isSeqValue a && isSeqValue b && isSeqOp n then
-      byRuleWithPremises .false_intro [] [stepCmd .distinct_values [a, b]] n
-    else none
+/-- Different lengths suffice. Otherwise certify a differing element with
+literal evaluation or the element theory's rewriter. -/
+def seqValuesDistinct (rw : (m : Node) → Rw m) (n : Node) : Option (Rw n) := do
+  match hn : n with
+  | .app (.kind .EQUAL) #[a, b] =>
+    if !isSeqOp n then none
+    match h : SeqNe.premise? a b with
+    | some p =>
+      if ht : (eqNode a b).smtTypeF = .Bool then
+        if hp : p.WellTyped then
+          let r := if let some r := RuleSpec.evalStatic p then r else rw p
+          if hf : r.1 = mkFalse then
+            return ⟨mkFalse, hn.symm ▸ Certified.seqNe ht h hp (hf ▸ r.2) (.refl _)⟩
+      none
+    | none => none
   | _ => none
 
 /-- cvc5's `rewriteSeqNth`. -/
@@ -231,11 +232,11 @@ def rewriteLength (rw : (m : Node) → Rw m) (n : Node) : Option (Rw n) :=
   | _ => none
 
 /-- cvc5's `rewriteEquality`. -/
-def rewriteEquality (o : NodeOrder) (n : Node) : Option (Rw n) :=
+def rewriteEquality (rw : (m : Node) → Rw m) (o : NodeOrder) (n : Node) : Option (Rw n) :=
   match n.getChildren with
   | #[a, b] =>
     if a == b then byRule "eq-refl" n
-    else if isSeqValue a && isSeqValue b && isSeqOp n then seqValuesDistinct n
+    else if let some r := seqValuesDistinct rw n then some r
     else if a.isConst && b.isConst then byEvaluate n
     else if o.lt b a then byRule "eq-symm" n
     else none
@@ -1529,7 +1530,7 @@ def postRewrite (rw : (m : Node) → Rw m) (o : NodeOrder) (n : Node) : RewriteR
   let r : Option (Rw n) := match n.getKind with
     | .STRING_CONCAT => rewriteConcat n
     | .STRING_LENGTH => rewriteLength rw n
-    | .EQUAL => rewriteEquality o n
+    | .EQUAL => rewriteEquality rw o n
     | .STRING_CHARAT => byRule "str-at-elim" n
     | .STRING_SUBSTR => rewriteSubstr rw n
     | .STRING_PREFIX | .STRING_SUFFIX => rewritePrefixSuffix rw n

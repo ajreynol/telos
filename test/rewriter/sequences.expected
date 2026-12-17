@@ -7,6 +7,10 @@ i
 j
 (= (seq.unit i) (seq.unit j))
 false
+false
+false
+false
+false
 (= (str.++ (seq.unit 1) x) (str.++ (seq.unit 2) y))
 (= (as seq.empty (Seq Int)) x)
 (= (as seq.empty (Seq Int)) (str.++ x y))

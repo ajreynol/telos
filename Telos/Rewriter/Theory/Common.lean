@@ -331,20 +331,6 @@ otherwise by running Logos's checker. -/
 def byEvaluate (n : Node) : Option (Rw n) :=
   (RuleSpec.evalStatic n).orElse fun _ => byEvaluateChecked n
 
-/-- Rewrite `n` by the rule `r` with the given arguments, whose premises are
-proven by `premiseSteps`, in order (one step per premise). For premises that
-`evaluate` cannot prove, for example `(= (not (not b)) b)` by
-`bool-double-not-elim`. -/
-def byRuleWithPremises (r : CRule) (args : List Node) (premiseSteps : List CCmd) (n : Node) :
-    Option (Rw n) :=
-  let ruleStep := CCmd.step r (toArgList (args.map Node.toEo))
-    (RuleSpec.premiseIndices premiseSteps.length)
-  applyCmds ((premiseSteps ++ [ruleStep]).foldr .cons .nil) n
-
-/-- The CPC step `(rule args)` with no premises. -/
-def stepCmd (r : CRule) (args : List Node) : CCmd :=
-  .step r (toArgList (args.map Node.toEo)) .nil
-
 /-- Try the steps in order; the first that applies. -/
 def firstOf {n : Node} : List (Unit → Option (Rw n)) → Option (Rw n)
   | [] => none

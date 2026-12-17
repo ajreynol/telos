@@ -315,7 +315,8 @@ private partial def emitChainSteps (X : Ext) : {n m : Node} → Certified n m �
     let sum ← push ⟨.arith_sum_ub, [], [a, b], .step⟩
     let f ← push ⟨.true_intro, [], [sum], .step⟩
     return #[f] ++ (← emitChainWith X rest)
-  | _, _, @Certified.setNe a b _ _ _ _ _ rest => do
+  | _, _, @Certified.setNe a b _ _ _ _ _ rest
+  | _, _, @Certified.seqNe a b _ _ _ _ _ _ rest => do
     let d ← push ⟨.distinct_values, [.node a, .node b], [], .step⟩
     let f ← push ⟨.false_intro, [], [d], .step⟩
     return #[f] ++ (← emitChainWith X rest)

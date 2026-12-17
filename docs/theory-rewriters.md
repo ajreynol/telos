@@ -80,7 +80,9 @@ rejects it:
 
 - `byRule "rule-name" n`: a RARE rule. The generated matcher finds the rule's
   arguments, and Logos computes the right-hand side. You never write the result.
-- `byRuleWithPremises r args premiseSteps n`: a rule whose premises need steps.
+- `byTemplatePrem r args p n` applies a template with a certified equality
+  premise `p`. For a rule with its own side conditions, see how
+  `StringsRewriter.seqValuesDistinct` builds a `Certified.seqNe` step.
 - `byEvaluate n`: `n` to its value (constant folding).
 - `checkBy r n m`: telos computes `m`, and a rule taking `(= n m)` as its argument
   (`aci_norm`, `arith_poly_norm`, …) validates it. This is how results of
@@ -93,11 +95,10 @@ rejects it:
 - For a rule whose `:requires` computes the right-hand side with a Logos
   program (`bv-bitwise-slicing`, `bv-repeat-elim`), call that program from Lean
   to get the result, read it back, and `checkBy` the rule (`BvRewriter.byProgram`).
-- A premise that cvc5 decides by rewriting (like `mkEqNode` for array
-  indices) can be proven the same way: give the theory rewriter a rewriter
-  (`TheoryRewriter.arrays` takes one), rewrite the premise's term, and put the
-  CPC proof of that rewrite (`Proof.cmdsOf`) before the rule
-  step, which cites its last fact (`ArraysRewriter.byRuleAfter`).
+- A premise that cvc5 decides by rewriting (like equality of array
+  indices) can be proven the same way. Give the theory rewriter a rewriter
+  (`TheoryRewriter.arrays` takes one), rewrite the premise's term and use
+  the resulting certificate in the enclosing step.
 - A macro rewrite of cvc5 (a normalization proven by several CPC steps) can be
   certified by a short search over the steps its elaborator uses, from the input
   towards cvc5's result (`BvNorm.reach`). If none is found, keep the input.

@@ -9,6 +9,7 @@ import TelosProofs.Core.Theory.Arith.SumUb
 import TelosProofs.Core.Theory.Strings.ContainsConcat
 import TelosProofs.Core.Theory.Strings.ContainsSplitChar
 import TelosProofs.Core.Theory.Strings.IndexofStrip
+import TelosProofs.Core.Theory.Strings.SeqNe
 import TelosProofs.Core.Theory.Strings.SubstrConcatTail
 
 /-!
@@ -211,6 +212,10 @@ theorem Certified.equiv {n m : Node} (h : Certified n m) (hn : n.WellTyped) : n.
     exact h₁.trans (ih h₁.wellTyped_right)
   | setNe x ht hp _ _ ihp ih =>
     have h₁ := setNe_equiv ht (ihp hp)
+    exact h₁.trans (ih h₁.wellTyped_right)
+  | seqNe ht he hp _ _ ihp ih =>
+    obtain ⟨ha, hb⟩ := wellTyped_of_eq ht
+    have h₁ := SeqNe.equiv ht ha hb he (ihp hp)
     exact h₁.trans (ih h₁.wellTyped_right)
   | arithSum s h _ _ _ ihl ihr ih =>
     have ht := h

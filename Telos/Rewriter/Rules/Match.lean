@@ -536,11 +536,6 @@ def firstMatch (r : RuleSpec) (n : Node) (prove : Option PremiseProver) (f : PMa
       (Profile.time "strategy: RARE premises" (fun _ => r.name) fun _ =>
         bindPremises prove (σ, []) (List.range r.premises.length |>.zip r.premises)).findSome? f
 
-/-- `[k-1, …, 1, 0]`: the positions of `k` premises proven by the last `k` steps,
-the first premise being the oldest. -/
-def premiseIndices (k : Nat) : CIndexList :=
-  (List.range k).foldl (fun acc i => .cons (Int.ofNat i) acc) .nil
-
 /-- The steps proving one premise: an `evaluate` step, then `symm` for a
 premise written `(= value expr)`. -/
 def premiseSteps (p : Premise) (a : Term) (b : Option Term) : List CCmd :=

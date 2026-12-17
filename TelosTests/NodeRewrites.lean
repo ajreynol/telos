@@ -181,7 +181,7 @@ private def staticSteps {n m : Node} : Certified n m → Bool
   | .static _ _ rest => staticSteps rest
   | .semantic .entail _ rest => staticSteps rest
   | .symm _ child rest | .ofEq child rest => staticSteps child && staticSteps rest
-  | .setNe _ _ _ child rest => staticSteps child && staticSteps rest
+  | .setNe _ _ _ child rest | .seqNe _ _ _ child rest => staticSteps child && staticSteps rest
   | .arithSum _ _ l r rest => staticSteps l && staticSteps r && staticSteps rest
   | .indexofStrip _ _ e a b p rest =>
     staticSteps e && staticSteps a && staticSteps b && staticSteps p && staticSteps rest
@@ -196,6 +196,16 @@ private def staticSteps {n m : Node} : Certified n m → Bool
 private def staticRule (name : String) (n expected : Node) : Bool := Id.run do
   let some r := byRule name n | return false
   return staticSteps r.2 && replay r expected
+
+-- Both sides of the arithmetic relation must agree after scaling.
+#guard Id.run do
+  let a := mkNode .GEQ #[y, int 3]
+  let b := mkNode .GEQ #[x, int 2]
+  let l := mkNode .SUB a.getChildren
+  let r := mkNode .SUB b.getChildren
+  let some s := Arith.polyNormRel a 1 1 l r b | return false
+  let .static (.arithRel ..) .. := s.2 | return false
+  return replay s b && (Arith.polyNormRel a 1 2 l r b).isNone
 
 -- Proofs constructed from smaller node certificates should still replay
 -- when emitted. Check negative cases before the generic rewriter runs.
@@ -232,6 +242,30 @@ private def singleton := mkNode .SEQ_UNIT #[x]
 #guard staticRule "str-contains-emp"
   (mkNode .STRING_CONTAINS #[.var "xs" (.sequence .integer), .const (.emptySeq .integer)]) mkTrue
 #guard (byRule "str-contains-emp" (mkNode .STRING_CONTAINS #[singleton, singleton])).isNone
+
+private def unitOf (a : Node) := mkNode .SEQ_UNIT #[a]
+private def seqOf (xs : Array Node) := mkNode .STRING_CONCAT (xs.map unitOf)
+private def trySeqNe (a b : Node) :=
+  StringsRewriter.seqValuesDistinct (fun t => rewriteCert t) (eqNode a b)
+private def seqNe (a b : Node) : Bool := Id.run do
+  let some r := trySeqNe a b | return false
+  let .seqNe .. := r.2 | return false
+  return staticSteps r.2 && replay r mkFalse
+
+#guard seqNe (.const (.emptySeq .integer)) (unitOf (int 1))
+#guard seqNe (unitOf mkTrue) (.const (.emptySeq .boolean))
+#guard seqNe (unitOf (int 1)) (unitOf (int 2))
+#guard seqNe (unitOf (lit "a")) (unitOf (lit "b"))
+#guard seqNe (unitOf bits) (unitOf (bv 4 0))
+#guard seqNe (unitOf (int 1)) (seqOf #[int 1, int 2])
+#guard seqNe (seqOf #[int 1, int 2, int 3]) (seqOf #[int 1, int 2])
+#guard seqNe (seqOf #[int 1, int 2, int 3]) (seqOf #[int 1, int 2, int 4])
+#guard seqNe (seqOf #[mkTrue, mkFalse]) (seqOf #[mkFalse, mkTrue])
+#guard (trySeqNe (seqOf #[int 1, int 2]) (seqOf #[int 1, int 2])).isNone
+#guard (trySeqNe singleton (unitOf (int 2))).isNone
+#guard (trySeqNe (unitOf (int 1)) (unitOf mkTrue)).isNone
+#guard (trySeqNe (seqOf #[int 1]) (unitOf (int 2))).isNone
+#guard (trySeqNe (seqOf #[int 1, int 2]) (mkNode .STRING_CONCAT #[unitOf (int 1), singleton])).isNone
 
 private def strip : IndexofStrip :=
   ⟨str, .const (.string [98, 99]), .const (.string [99]),
@@ -403,6 +437,7 @@ private def setNe (a b : Node) : Bool := Id.run do
   return staticSteps r.2 && replay r mkFalse
 
 private def intSet (xs : List Int) := SetsRewriter.elementsToSet .integer (xs.map int)
+#guard seqNe (unitOf (intSet [1])) (unitOf (intSet [2]))
 #guard setNe e (intSet [1])
 #guard setNe (intSet [1]) (intSet [2])
 #guard setNe (intSet [3, 2, 1]) (intSet [3, 1])
