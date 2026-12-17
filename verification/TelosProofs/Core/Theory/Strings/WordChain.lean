@@ -22,11 +22,11 @@ private abbrev zero : Term := .Numeral 0
 
 private def idx (i : Nat) : Term := .Numeral i
 
-private def indices (i n : Nat) : Term := chain ._at__at_TypedList_cons nilInts ((List.range' i n).map idx)
+def indices (i n : Nat) : Term := chain ._at__at_TypedList_cons nilInts ((List.range' i n).map idx)
 
 private theorem indices_ne (i n : Nat) : indices i n ≠ .Stuck := chain_ne ReLoop.intsList _
 
-private theorem iota (i n : Nat) :
+theorem iota (i n : Nat) :
     __iota_rec (chain ._at__at_TypedList_cons nilInts (List.replicate n zero)) (idx i) = indices i n := by
   induction n generalizing i with
   | zero => rfl

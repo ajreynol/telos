@@ -514,6 +514,27 @@ theorem arithPoly_provesEq [LogosFacts] {n m : Node} (h : StaticProc.arithPoly.O
   exact provesEq_one (cmdTranslationOk_of_args ⟨by rw [eoHasSmtTranslation, heq]; simp, trivial⟩)
     (prog_poly_norm_eq (polyEq_get_norm ht heq hp)) heq
 
+open Eo Smtm Node Template in
+private theorem seqEmptyLen_provesEq [LogosFacts] {T : TypeNode} {n m : Node}
+    (h : (StaticProc.seqEmptyLen T).Ok n m) :
+    ProvesEq ((StaticProc.seqEmptyLen T).cmds n m) n m := by
+  obtain ⟨rfl, rfl, ht⟩ := h
+  have hb : HasBoolType (eqFormula (LenConcat.lenNode (.const (.emptySeq T))) (.const (.integer 0))) := by
+    rw [← toEo_eq]
+    exact (smtTypeF_eq _).symm.trans ht
+  refine provesEq_one (cmdTranslationOk_of_args ⟨?_, trivial⟩) ?_ hb
+  · rw [eoHasSmtTranslation, hb]; simp
+  · change __eo_prog_seq_eval_op (eqFormula _ _) = _
+    rw [eqFormula, LenConcat.toEo_len, Node.toEo, Node.toEo, Const.toEo, Const.toEo, TypeNode.toEo,
+      eoApp2, __eo_prog_seq_eval_op, __seq_eval, __eo_list_singleton_intro]
+    let e := Term.UOp1 .seq_empty (.Apply (.UOp .Seq) T.toEo)
+    have hl : __eo_is_list (.UOp .str_concat) e = .Boolean true := rfl
+    rw [hl, AciProof.eo_ite_true, __str_value_len.eq_3 _ (by simp) (by simp),
+      show __eo_is_str e = .Boolean false from rfl, AciProof.eo_ite_false,
+      show __is_seq_const e = .Boolean true from rfl, AciProof.requires_true, __eo_list_len, hl,
+      AciProof.requires_true, show __eo_list_len_rec e = .Numeral 0 from rfl]
+    rfl
+
 variable [LogosFacts] in
 theorem StaticProc.provesEq : ∀ (p : StaticProc) (n m : Node), p.Ok n m → ProvesEq (p.cmds n m) n m
   | .arithNorm _, n, _, ⟨rfl, h⟩ => arithNorm_provesEq h
@@ -544,6 +565,7 @@ theorem StaticProc.provesEq : ∀ (p : StaticProc) (n m : Node), p.Ok n m → Pr
   | .reConsume, _, _, h => ReConsume.provesEq h
   | .strMultiset, _, _, h => StrMultiset.provesEq h
   | .seqMultiset, _, _, h => SeqMultiset.provesEq h
+  | .seqEmptyLen _, _, _, h => seqEmptyLen_provesEq h
   | .evalConst, _, _, h => EvalConstProof.evalConst_provesEq h
   | .evalConstRev, _, _, h => EvalConstProof.evalConstRev_provesEq h
   | .purify, _, _, h => purify_provesEq h

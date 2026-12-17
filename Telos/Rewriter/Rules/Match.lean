@@ -351,58 +351,60 @@ def Premise.boolValue? (p : Premise) : Option Node :=
   | .const (.boolean b) => some (.const (.boolean b))
   | _ => none
 
-/-- The length of a sequence of units (or of none), which `evaluate` does not
-reduce. -/
-def unitsLength? : Node → Option Nat
-  | .app (.kind .STRING_LENGTH) #[.const (.emptySeq _)] => some 0
-  | .app (.kind .STRING_LENGTH) #[.app (.kind .SEQ_UNIT) _] => some 1
-  | .app (.kind .STRING_LENGTH) #[.app (.kind .STRING_CONCAT) cs] =>
-    if cs.all fun c => c.getKind == .SEQ_UNIT then some cs.size else none
+/-- Certify sequence lengths without the general evaluator. The concatenation
+case splits off a unit and adds the two certified lengths. -/
+partial def seqLengthStatic (n : Node) : Option (Rw n) := do
+  match he : n with
+  | .app (.kind .STRING_LENGTH) #[.const (.emptySeq T)] =>
+    let m := Node.const (.integer 0)
+    if h : (Node.eqNode n m).smtTypeF = .Bool then
+      some ⟨m, .static (.seqEmptyLen T) ⟨he, rfl, h⟩ (.refl _)⟩
+    else none
+  | .app (.kind .STRING_LENGTH) #[.app (.kind .SEQ_UNIT) #[x]] =>
+    byTemplate .seqLenUnit [x] n
+  | .app (.kind .STRING_LENGTH) #[.app (.kind .STRING_CONCAT) _] =>
+    let r ← lenConcatStatic n
+    let r ← r.next? fun t => Rw.congrArg t 0 seqLengthStatic
+    let r ← r.next? fun t => Rw.congrArg t 1 seqLengthStatic
+    r.next? RuleSpec.evalStatic
   | _ => none
 
-/-- How a premise is proven, found when matching: by CPC commands that prove
-its formula, or by the prover's certified rewrite of `e` to `v` (the premise
-`(= e v)`). -/
-inductive PremProof where
-  | cmds (cs : List CCmd)
-  | cert (e v : Node) (c : Certified e v)
+/-- A premise proved while matching. Keep its certificate on nodes until
+a rule that still uses replay needs the CPC commands. -/
+structure PremProof where
+  e : Node
+  v : Node
+  proof : Certified e v
 
-/-- The commands of a premise's proof. -/
-def PremProof.toCmds : PremProof → Option (List CCmd)
-  | .cmds cs => some cs
-  | .cert _ v c => Proof.cmdsOf ⟨v, c⟩
+def PremProof.toCmds (p : PremProof) : Option (List CCmd) :=
+  Proof.cmdsOf ⟨p.v, p.proof⟩
 
-/-- The proof of a premise that evaluation does not discharge: the length of
-units (`seq-eval-op`), else the prover's, when evaluation does not give `true`. -/
+def PremProof.get? (p : PremProof) (a b : Node) : Option (Certified a b) :=
+  if h : p.e = a ∧ p.v = b then some (h.1 ▸ h.2 ▸ p.proof) else none
+
+/-- Try a length of units first, then the caller's premise prover. -/
 def proverProof (prove : Option PremiseProver) (σ : Subst) (p : Premise) (a : Node) :
     Option PremProof :=
-  let unit : Option PremProof := do
-    if p.symm || p.other.isSome then none
-    let .const (.integer 1) := p.value | none
-    let .app (.kind .STRING_LENGTH) #[.app (.kind .SEQ_UNIT) #[x]] := a | none
-    let v := ContainsSplitChar.one
-    if h : TRule.seqLenUnit.Ok [x] a v then
-      some (.cert a v (.static (.template .seqLenUnit [x] false) h (.refl _)))
-    else none
-  let units : Option (List CCmd) := do
-    let l ← unitsLength? a
+  let units : Option PremProof := do
     if p.symm || p.other.isSome then none
     let .const (.integer k) := p.value | none
-    if k != l then none
-    return [CCmd.step .seq_eval_op (.cons (eqFormula a (.const (.integer l))) .nil) .nil]
-  if let some pf := unit then some pf else
-  if let some cs := units then some (.cmds cs) else
+    let .app (.kind .STRING_LENGTH) #[s] := a | none
+    if s.getKind == .STRING_CONCAT && k != s.getChildren.size then none
+    let r ← seqLengthStatic a
+    if r.1 != .const (.integer k) then none
+    return ⟨a, r.1, r.2⟩
+  if let some pf := units then some pf else
   match prove with
   | none => none
   | some f =>
     match p.boolValue? with
-    | some v => if p.expr.eval σ == some v then none else (f.cert a v).map (.cert a v)
+    | some v => if p.expr.eval σ == some v then none else (f.cert a v).map (PremProof.mk a v)
     | none => match p.other with
       | some o => do
         let b ← o.instantiate σ (sym := true)
         let va := p.expr.eval σ
         if va.isSome && va == o.eval σ then none
-        else return .cert a b (← f.certEq a b)
+        else return ⟨a, b, ← f.certEq a b⟩
       | none => none
 
 /-- A match of a rule: the assignment, and the proofs of the premises the
@@ -499,7 +501,8 @@ partial def foldIntToBv (n : Node) : Rw n :=
   let evaluated := if n.vars.isEmpty then
       (RuleSpec.evalStatic n).orElse fun _ =>
         if blocksLiteralEval n then none else
-        (applyCmds (.cons (.step .evaluate (.cons n.toEo .nil) .nil) .nil) n).filter (·.1.isConst)
+        Profile.time "evaluate: fold int_to_bv" (fun _ => reprStr n.getKind) fun _ =>
+          (applyCmds (.cons (.step .evaluate (.cons n.toEo .nil) .nil) .nil) n).filter (·.1.isConst)
     else none
   if let some r := evaluated then r
   else
@@ -608,8 +611,9 @@ def evalTo (t v : Node) : Option (Certified t v) :=
   if h : t = v then some (h ▸ .refl t) else
   if let some r := evalStatic t then
     if h : r.1 = v then some (h ▸ r.2) else none
-  else (applyCmdsTo (.cons (.step .evaluate (.cons t.toEo .nil) .nil) .nil) t v).bind fun r =>
-    if h : r.1 = v then some (h ▸ r.2) else none
+  else Profile.time "evaluate: premise" (fun _ => reprStr t.getKind) fun _ =>
+    (applyCmdsTo (.cons (.step .evaluate (.cons t.toEo .nil) .nil) .nil) t v).bind fun r =>
+      if h : r.1 = v then some (h ▸ r.2) else none
 
 /-- A premise `(= a b)` proven: certified rewrites of `a` and of `b` to a
 common term. -/
@@ -620,16 +624,10 @@ structure PremCert where
   ca : Certified a c
   cb : Certified b c
 
-/-- The certificate of the premise `p`, `(= a b)` as the rule writes it: the
-prover's certified rewrite, or its commands run by Logos's checker, or else by
-evaluation (statically where `evalTo` can). -/
+/-- Reuse a certified premise, or evaluate both sides to a common value. -/
 def premCert (σ : Subst) (p : Premise) (pf : Option PremProof) (a b : Node) : Option PremCert := do
   match pf with
-  | some (.cert e v c) =>
-    if h : e = a ∧ v = b then return ⟨a, b, b, h.1 ▸ h.2 ▸ c, .refl b⟩ else none
-  | some (.cmds steps) =>
-    let r ← applyCmdsTo (steps.foldr .cons .nil) a b
-    if h : r.1 = b then some ⟨a, b, b, h ▸ r.2, .refl b⟩ else none
+  | some pf => return ⟨a, b, b, ← pf.get? a b, .refl _⟩
   | none =>
     match p.other with
     | some _ =>
@@ -676,11 +674,7 @@ def staticStep (r : RuleSpec) (n : Node) (mt : PMatch) : Option (Rw n) := do
 
 private def matchedPremise (a b : Node) (mt : PMatch) : Option (Certified a b) :=
   match mt.2.lookup 0 with
-  | some (.cert x y p) =>
-    if hx : x = a then
-      if hy : y = b then some (hx ▸ hy ▸ p) else none
-    else none
-  | some (.cmds _) => none
+  | some pf => pf.get? a b
   | none => evalTo a b
 
 private def boolListStep (complement : Option (Bool × Bool)) (n : Node) (mt : PMatch) : Option (Rw n) := do

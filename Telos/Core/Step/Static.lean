@@ -122,6 +122,8 @@ inductive StaticProc where
   | strMultiset
   /-- Reject containment of a singleton in an empty sequence. -/
   | seqMultiset
+  /-- The length of an empty sequence, by `seq-eval-op`. -/
+  | seqEmptyLen (T : TypeNode)
   /-- An operator over constants `n` to its value `m`, by `evaluate`
   (`Telos/Core/Native/EvalConst.lean`). -/
   | evalConst
@@ -366,6 +368,9 @@ def StaticProc.Ok : StaticProc → Node → Node → Prop
   | .reConsume, n, m => ReConsume.Ok n m
   | .strMultiset, n, m => StrMultiset.Ok n m
   | .seqMultiset, n, m => SeqMultiset.Ok n m
+  | .seqEmptyLen T, n, m =>
+    n = LenConcat.lenNode (.const (.emptySeq T)) ∧ m = .const (.integer 0) ∧
+      (Node.eqNode n m).smtTypeF = .Bool
   | .evalConst, n, m => EvalConst.Ok n m
   | .evalConstRev, n, m => EvalConst.Ok m n
   | .purify, n, m => m = Node.mkPurifySkolem n ∧ n.smtTypeF ≠ .None
@@ -500,6 +505,7 @@ def StaticProc.cmds : StaticProc → Node → Node → CCmdList
   | .reConsume, n, m => ReConsume.cmds n m
   | .strMultiset, n, m => StrMultiset.cmds n m
   | .seqMultiset, n, m => StrMultiset.cmds n m
+  | .seqEmptyLen _, n, m => .cons (.step .seq_eval_op (.cons (eqFormula n m) .nil) .nil) .nil
   | .evalConst, n, _ => .cons (.step .evaluate (.cons n.toEo .nil) .nil) .nil
   | .evalConstRev, _, m => .cons (.step .evaluate (.cons m.toEo .nil) .nil)
       (.cons (.step .symm .nil (.cons 0 .nil)) .nil)

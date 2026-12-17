@@ -65,6 +65,28 @@ private def half : Node := .const (.rational (mkRat (-3) 2))
 #guard evals (mkNode .INTS_DIVISION_TOTAL #[int (-7), int 3]) (int (-3))
 #guard evals (mkNode .INTS_MODULUS_TOTAL #[int (-7), int 3]) (int 2)
 #guard evals (mkNode .INTS_DIVISION_TOTAL #[int 7, int 0]) (int 0)
+
+private def lit (s : String) : Node := .const (.string (s.toList.map Char.toNat))
+
+#guard evals (mkNode .STRING_PREFIX #[lit "", lit "x"]) mkTrue
+#guard evals (mkNode .STRING_PREFIX #[lit "ax", lit "ab"]) mkFalse
+#guard evals (mkNode .STRING_SUFFIX #[lit "ab", lit "b"]) mkFalse
+#guard evals (mkNode .STRING_SUFFIX #[lit "β", lit "aβ"]) mkTrue
+#guard evals (mkNode .STRING_REV #[lit ""]) (lit "")
+#guard evals (mkNode .STRING_REV #[lit "aβc"]) (lit "cβa")
+#guard evals (mkNode .STRING_LEQ #[lit "a", lit "aa"]) mkTrue
+#guard evals (mkNode .STRING_LEQ #[lit "aa", lit "a"]) mkFalse
+#guard evals (mkNode .STRING_LEQ #[lit "aβ", lit "aa"]) mkFalse
+#guard evals (mkNode .STRING_STOI #[lit ""]) (int (-1))
+#guard evals (mkNode .STRING_STOI #[lit "00a1"]) (int (-1))
+#guard evals (mkNode .STRING_STOI #[lit "0001000"]) (int 1000)
+#guard evals (mkNode .STRING_ITOS #[int (-2)]) (lit "")
+#guard evals (mkNode .STRING_ITOS #[int 0]) (lit "0")
+#guard evals (mkNode .STRING_ITOS #[int 10]) (lit "10")
+#guard evals (mkNode .STRING_ITOS #[int 901234567890123456789]) (lit "901234567890123456789")
+#guard evals (mkNode .STRING_REPLACE_ALL #[lit "aaa", lit "aa", lit "aba"]) (lit "abaa")
+#guard evals (mkNode .STRING_REPLACE_ALL #[lit "ababa", lit "ab", lit ""]) (lit "a")
+#guard evals (mkNode .STRING_REPLACE_ALL #[lit "abc", lit "", lit "x"]) (lit "abc")
 #guard evals (mkNode .INTS_MODULUS_TOTAL #[int 7, int 0]) (int 7)
 
 -- Negative fractional bounds round up, and a fractional equality is impossible.
@@ -174,6 +196,19 @@ private def staticRule (name : String) (n expected : Node) : Bool := Id.run do
 
 private def str : Node := .var "str" .string
 private def longer := mkNode .STRING_CONCAT #[str, .const (.string [97])]
+
+private def unitsLength (s : Node) (k : Int) : Bool := Id.run do
+  let some r := seqLengthStatic (StringsRewriter.len s) | return false
+  return staticSteps r.2 && replay r (int k)
+
+private def singleton := mkNode .SEQ_UNIT #[x]
+#guard unitsLength (.const (.emptySeq .integer)) 0
+#guard unitsLength singleton 1
+#guard unitsLength (mkNode .STRING_CONCAT #[singleton, singleton, singleton]) 3
+#guard !unitsLength (mkNode .STRING_CONCAT #[singleton, str]) 2
+#guard staticRule "str-contains-emp"
+  (mkNode .STRING_CONTAINS #[.var "xs" (.sequence .integer), .const (.emptySeq .integer)]) mkTrue
+#guard (byRule "str-contains-emp" (mkNode .STRING_CONTAINS #[singleton, singleton])).isNone
 
 private def strip : IndexofStrip :=
   ⟨str, .const (.string [98, 99]), .const (.string [99]),

@@ -1,5 +1,5 @@
 import Cpc.Logos
-import Telos.Core.Native.LogosStrings
+import Telos.Core.Native.StringEval
 import Telos.Core.Node.SmtTypeFast
 import Telos.Core.RatFast
 
@@ -19,8 +19,8 @@ The operators: `not` of a Boolean; `=` of two constants of the same kind
 integers or two rationals; negation, casts, integrality and absolute value;
 integer subtraction, total division and modulus, and modulus with a nonzero divisor;
 `=>`, `xor`, `and` and `or` of Booleans; `+` of integers or of rationals; `str.++`,
-`str.len`, `str.to_code`, `str.substr`, `str.replace`, `str.indexof` and
-`str.contains` of strings (and integers), and conversions between integers
+`str.len`, `str.to_code`, `str.substr`, `str.replace`, `str.indexof`, `str.contains`,
+the operations in `StringEval`, and conversions between integers
 and bit-vectors. Bit-vector operations include concatenation, extraction,
 extensions, bitwise operations, arithmetic, unsigned division and remainder,
 signed and unsigned comparisons and Boolean selection. Bit-vector width uses
@@ -194,7 +194,7 @@ def valueOf : Kind → List Node → Option Node
     else none
   | .POW2, [.const (.integer i)] =>
     if i < 4294967296 then some (.const (.integer (if i < 0 then 0 else 2 ^ i.toNat))) else none
-  | _, _ => none
+  | k, cs => StringEval.valueOf k cs
 
 /-- The value of `n`, an operator over constants. -/
 def value : Node → Option Node

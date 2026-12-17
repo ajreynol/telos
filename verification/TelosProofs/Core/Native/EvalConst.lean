@@ -1,6 +1,7 @@
 import TelosProofs.Core.Template
 import TelosProofs.Core.AciConcat
 import TelosProofs.Core.Theory.Bv.Eval
+import TelosProofs.Core.Native.StringEval
 import Telos.Core.Native.EvalConst
 
 /-!
@@ -752,6 +753,7 @@ theorem value_eval [LogosFacts] {n m : Node} (hv : value n = some m) (hn : n.smt
           simp [__eo_pow, __eo_ite, __eo_is_neg, __eo_is_z, __eo_is_z_internal, native_teq, native_not,
             native_ite, native_zlt, native_zleq, native_and, native_zexp_total, hn, hw, le_of_not_gt]
       · cases hv
+    · exact StringEval.value_eval hv
   | .app (.indexed k ⟨is⟩) ⟨cs⟩, hv =>
     simp only [value] at hv
     split at hv

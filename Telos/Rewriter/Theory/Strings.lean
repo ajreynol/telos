@@ -210,7 +210,7 @@ def rewriteConcat (n : Node) : Option (Rw n) := do
 def rewriteLength (rw : (m : Node) → Rw m) (n : Node) : Option (Rw n) :=
   match n.getChildren with
   | #[c] =>
-    if isSeqOp n && c.isConst then seqEval n
+    if isSeqOp n && c.isConst then seqLengthStatic n
     else if c.isConst then byEvaluate n
     else match c.getKind with
       | .SEQ_UNIT => byRule "seq-len-unit" n
@@ -462,7 +462,7 @@ def stripEndpoints (rw : (m : Node) → Rw m) (n : Node) : Option (Rw n) := do
   let c1 := nb.headD emp
   let c2 := ne.headD emp
   -- Everything is stripped: cvc5 gets `(str.contains "" b)`, which is `false`.
-  -- Certified through `false`, then `evaluate` backwards, so that the result is
+  -- Certified through `false`, then static evaluation backwards, so that the result is
   -- cvc5's (`EQ_NCTN` tests whether two calls give a constant): for a
   -- substring (of a `str.from_int`, which `b` cannot be in),
   -- `str-substr-ctn-contra`, the premise by the rewriter; for a `str.from_int`,
@@ -470,7 +470,7 @@ def stripEndpoints (rw : (m : Node) → Rw m) (n : Node) : Option (Rw n) := do
   let viaFalse (r : Rw n) : Option (Rw n) :=
     let target := ctnNode (mkWord []) b
     if h : r.1 = mkFalse then
-      (byEvaluate target).bind (Rw.reverse mkFalse) |>.map fun s => r.trans (h ▸ s)
+      (RuleSpec.evalStatic target).bind (Rw.reverse mkFalse) |>.map fun s => r.trans (h ▸ s)
     else none
   if isCtn && rem.isEmpty && a.getKind == .STRING_SUBSTR then
     return ← viaFalse (← byRuleE rw "str-substr-ctn-contra" n)

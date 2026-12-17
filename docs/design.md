@@ -709,10 +709,23 @@ example) is exponential; and run-time checking is a constant cost on every step.
     11 sites in five. The fixed sample still has 26,189 checker runs and
     14,524 readbacks. Individual premises may use shared replay helpers,
     and `ReIncl.includes` still checks inclusion on translated terms.
-19. **Next, convert the remaining rewrite steps and side conditions.**
-    The largest opportunity by execution count is constant evaluation.
-    In the `strings` sample, `evaluate` accounts for 13,159 of 18,997
-    checker runs. Evaluation of set operations still uses the shared
+19. **Evaluate string literals and certify sequence lengths on nodes.**
+    `StringEval` handles reversal, prefix and suffix tests, lexicographic
+    comparison, replacement of all matches, and both conversions between
+    integers and strings. The reverse containment step in endpoint stripping
+    uses static evaluation. The fixed `strings` sample went from 13,159
+    `evaluate` runs to zero, leaving 5,838 checker runs for other rules.
+    Across all ten modes, checker runs fell from 26,189 to 13,030 and
+    readbacks from 14,524 to 1,562.
+    The matcher now stores only certified premises. It uses `seq-eval-op`
+    for the empty sequence, `seq-len-unit` for a unit and certified addition
+    for concatenations of units. This removes the replay site in `premCert`,
+    bringing the total from 11 to 10.
+20. **Next, convert the remaining rewrite steps and side conditions.**
+    The fallback in `foldIntToBv` accounts for 1,526 evaluation attempts
+    in `bv` and 212 in `mixed`. The profiling build now breaks down
+    evaluation attempts by operator for rewriting, proving premises and
+    folding `int_to_bv`. Evaluation of set operations still uses the shared
     `checkBy` helper. Signed bit-vector modulus and other distinctness checks
     also use replay.
     Track uses of `Node.ofEo`, typing fallbacks and the nil terminators that
@@ -746,12 +759,12 @@ the parser, which reads Logos's S-expressions straight into nodes and builds no
 terms. A step is to be justified on nodes, by a procedure proven once, with its
 CPC proof built only when a proof is printed. `scripts/logos-runtime.py`
 counts the declarations of the compiled code that use Logos's term types
-(`Eo.*`). On 2026-12-17, 383 declarations in 66 files translate, read back
+(`Eo.*`). On 2026-12-17, 381 declarations in 66 files translate, read back
 or work on terms outside the term machinery itself.
 
 | Area | Declarations | Files |
 | --- | ---: | ---: |
-| Rewriter and preprocessing steps | 200 | 48 |
+| Rewriter and preprocessing steps | 198 | 48 |
 | Typing and term helpers | 93 | 11 |
 | Solver certificates (proof output only) | 12 | 2 |
 | Reading terms back into nodes | 41 | 1 |
@@ -868,18 +881,18 @@ regardless of how often it runs.
 | --- | ---: | ---: |
 | Logos from solving | 0 | 0 |
 | Logos from the front end and proof printing | 65 | 14 |
-| Telos's CPC replay API from solving | 22 | 11 |
+| Telos's CPC replay API from solving | 22 | 10 |
 
 The front end now shares `sexpText` for 48 serialization sites and matches
 three literal atoms directly. The remaining 14 Logos references are seven
 applications and seven value or function references, all related to parsing.
 Five refer to S-expression parsers and nine to parser helpers and proof parsing.
 
-The 11 replay sites call Telos code. Eight are shared by many rules.
+The 10 replay sites call Telos code. Seven are shared by many rules.
 
 | Caller under `Telos/` | Sites | Uses |
 | --- | ---: | --- |
-| `Rewriter/Rules/Match.lean` | 5 | Two rule fallbacks, premise certification, evaluation and folding `int_to_bv` |
+| `Rewriter/Rules/Match.lean` | 4 | Two rule fallbacks, premise evaluation and folding `int_to_bv` |
 | `Rewriter/Theory/Common.lean` | 3 | Checker rules, rules with premises and evaluation |
 | `Preprocess/ConjProof.lean` | 1 | Conjunction proofs |
 | `Preprocess/Passes/NonClausalSimp.lean` | 1 | Non-clausal simplification |
