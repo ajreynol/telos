@@ -1,5 +1,6 @@
 import Std.Data.HashMap
 import Telos.Preprocess.CircuitPropagator
+import Telos.Preprocess.StaticLearningProof
 import Telos.Preprocess.Theory.StringsLenUnify
 
 /-!
@@ -19,6 +20,8 @@ proof follows the step exactly:
   fact from those of the items it depends on, with the clausal rules of the
   propagator's own proofs (`CircuitPropagator.lean`), then the conjunction with
   the learned literals; or, for a conflict, `false` (`learnE`);
+* `SemProc.staticLearn` proves a diamond by two equality chains or lifts
+  a bound into both branches of an arithmetic conditional (`staticLearnE`).
 * `SemProc.strSplit` (a length-based split of a string equality): as cvc5
   elaborates `MACRO_STR_EQ_LEN_UNIFY`, by `concat_unify` and `concat_eq`
   (`strSplitE`, `Telos/Preprocess/Theory/StringsLenUnify.lean`);
@@ -348,6 +351,7 @@ def preprocessExt : Ext where
   semantic p n k := match p with
     | .reorg => reorgE n k
     | .learn L => learnE L n k
+    | .staticLearn => staticLearnE k
     | .strSplit i j => strSplitE i j n k
     -- `emitChainWith` handles the core rules before consulting this extension.
     | _ => rewriterExt.semantic p n k

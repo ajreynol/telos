@@ -750,12 +750,20 @@ example) is exponential; and run-time checking is a constant cost on every step.
     The fixed sample drops from 11,083 checker runs to 11,047, with zero
     readbacks. All 36 saved calls were unsuccessful `int_to_bv` attempts
     in `mixed`. The string regressions exercise successful evaluations.
-24. **Next, certify static learning on nodes.** The only caller of
-    `ConjProof.lean`'s `runE` is `lemmaOf` in `StaticLearning.lean`.
-    Certifying the equality chains in diamond lemmas and the arithmetic
-    bounds for `ite` would bring the count from six to five. The
-    `test/preprocess/static-learning.smt2` fixture exercises this site
-    12 times, with 12 readbacks.
+24. **Certify static learning on nodes.** `StaticLearn.check` checks both
+    equality paths in a diamond or both branches of a conditional bound.
+    Unconditional bounds use templates and certified rewriting. This removes
+    `runE` and brings the count from six sites in five files to five in four.
+    The `test/preprocess/static-learning.smt2` fixture went from 12 checker
+    runs and 12 readbacks to zero for both. The profiling script now checks
+    this fixture alongside the fixed fuzz sample, which stays at 11,047 runs.
+25. **Next, certify length-based removal of empty string components.**
+    In `strEqLenUnifyPrefixAt`, use the certified length inequalities to
+    prove each discarded component empty. For example, `(= x (str.++ y x z))`
+    forces both `y` and `z` to be empty. Moving the two implications to
+    proof output would take the count from five to four. In the
+    `strings-len-unify.smt2` fixture this site accounts for three of the
+    seven checker runs and all three readbacks.
     Among shared sites, signed bit-vector modulus accounts for 1,548 runs
     across `bv` and `mixed`. Evaluation of set operations still uses
     `checkBy`, and `bv-ult-ones` still needs a certificate for the
@@ -791,12 +799,12 @@ the parser, which reads Logos's S-expressions straight into nodes and builds no
 terms. A step is to be justified on nodes, by a procedure proven once, with its
 CPC proof built only when a proof is printed. `scripts/logos-runtime.py`
 counts the declarations of the compiled code that use Logos's term types
-(`Eo.*`). On 2026-12-17, 373 declarations in 66 files translate, read back
+(`Eo.*`). On 2026-12-17, 371 declarations in 66 files translate, read back
 or work on terms outside the term machinery itself.
 
 | Area | Declarations | Files |
 | --- | ---: | ---: |
-| Rewriter and preprocessing steps | 190 | 48 |
+| Rewriter and preprocessing steps | 188 | 48 |
 | Typing and term helpers | 93 | 11 |
 | Solver certificates (proof output only) | 12 | 2 |
 | Reading terms back into nodes | 41 | 1 |
@@ -913,20 +921,19 @@ regardless of how often it runs.
 | --- | ---: | ---: |
 | Logos from solving | 0 | 0 |
 | Logos from the front end and proof printing | 65 | 14 |
-| Telos's CPC replay API from solving | 22 | 6 |
+| Telos's CPC replay API from solving | 22 | 5 |
 
 The front end now shares `sexpText` for 48 serialization sites and matches
 three literal atoms directly. The remaining 14 Logos references are seven
 applications and seven value or function references, all related to parsing.
 Five refer to S-expression parsers and nine to parser helpers and proof parsing.
 
-The six replay sites call Telos code. Three are shared by many rules.
+The five replay sites call Telos code. Three are shared by many rules.
 
 | Caller under `Telos/` | Sites | Uses |
 | --- | ---: | --- |
 | `Rewriter/Rules/Match.lean` | 2 | Rule fallbacks with and without bit-vector literal patterns |
 | `Rewriter/Theory/Common.lean` | 1 | Rewrites with a known result checked by `byChecker` |
-| `Preprocess/ConjProof.lean` | 1 | Static learning lemmas |
 | `Preprocess/Passes/NonClausalSimp.lean` | 1 | Non-clausal simplification |
 | `Preprocess/Theory/StringsLenUnify.lean` | 1 | Proving that parts of a concatenation must be empty |
 
@@ -1624,11 +1631,12 @@ Record lower counts with `--update-baseline`.
    - `static-learning` (`Telos/Preprocess/Passes/StaticLearning.lean`): UF's
      diamonds and arithmetic's `ite` lemmas (`iteMinMax`, `iteConstant`, with
      the lower bounds that arithmetic's `ppAssert` saw in non-clausal
-     simplification). cvc5 trusts these lemmas; telos proves each in CPC: the
-     relation lifted into the `ite` (`arith-geq-ite-lift`), the bounded
-     branches `true` by their antecedents (weakened by `arith_sum_ub` and
-     `arith_poly_norm_rel`), the rest by the rewriter, or `arith-max-geq*` and
-     `arith-min-lt*`; diamonds by transitivity under `scope` and resolution.
+     simplification). Telos certifies the implications using
+     `SemProc.staticLearn`. On export, `StaticLearningProof.lean` proves
+     diamonds by transitivity under `scope` and resolution. It lifts each
+     comparison into the `ite`, using `arith_sum_ub` and `arith_poly_norm_rel`
+     to weaken a bound when necessary. Unconditional bounds use the rewriter
+     or the `arith-max-geq*` and `arith-min-lt*` templates.
      A lemma it cannot prove is left out. Not ported: bit-vectors' lemma on
      sums of powers of two, which cvc5 adds without a proof.
    - `repeat-simp`: non-clausal simplification runs again with the definitions

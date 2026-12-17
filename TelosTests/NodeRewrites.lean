@@ -1,5 +1,6 @@
 import Telos.Preprocess.Theory.BVStaticRewrite
 import Telos.Preprocess.Passes.NonClausalSimp
+import Telos.Preprocess.Passes.StaticLearning
 import Telos.Preprocess.Passes.TheoryPreprocess
 import Telos.Preprocess.ProofExt
 import Telos.Rewriter.Rewrite
@@ -193,7 +194,7 @@ private def word : Node := .var "word" (.bitVector 8)
 private def staticSteps {n m : Node} : Certified n m → Bool
   | .refl _ => true
   | .static _ _ rest => staticSteps rest
-  | .semantic .entail _ rest => staticSteps rest
+  | .semantic .entail _ rest | .semantic .staticLearn _ rest => staticSteps rest
   | .symm _ child rest | .ofEq child rest => staticSteps child && staticSteps rest
   | .setNe _ _ _ child rest | .seqNe _ _ _ child rest => staticSteps child && staticSteps rest
   | .arithSum _ _ l r rest => staticSteps l && staticSteps r && staticSteps rest
@@ -394,6 +395,38 @@ private def checkBounds (v : Node) (lits : Array Node) : Bool := Id.run do
   return staticSteps r.2 && replay r mkFalse && (chain.falsify (mkNode .OR #[p, q])).isNone
 
 private def ge (a b : Node) := mkNode .GEQ #[a, b]
+
+-- Check the certificate first and replay the separately printed proof.
+private def learned (l : Node) : Bool := Id.run do
+  let some r := Preprocess.staticLemma l | return false
+  let .ok steps := Proof.emitProof r Preprocess.preprocessExt | return false
+  return r.1 == l && staticSteps r.2 &&
+    decide (ProvesEq ((Proof.toCmds steps).foldr .cons .nil) mkTrue l)
+
+private def imp (a b : Node) := mkNode .IMPLIES #[a, b]
+private def le (a b : Node) := mkNode .LEQ #[a, b]
+private def z : Node := .var "z" .integer
+private def oneHalf : Node := .const (.rational (mkRat 1 2))
+private def path₁ := andNode (eqNode x y) (eqNode y z)
+private def path₂ := andNode (eqNode (int 1) z) (eqNode x (int 1))
+
+#guard learned (imp (orNode path₁ path₂) (eqNode x z))
+#guard learned (imp (orNode (andNode (eqNode y x) (eqNode z y)) path₂) (eqNode x z))
+#guard (Preprocess.staticLemma (imp (orNode path₁ path₂) (eqNode x y))).isNone
+#guard (Preprocess.staticLemma (imp (orNode path₁ (andNode (eqNode x y) (eqNode p q))) (eqNode x z))).isNone
+#guard learned (ge (iteNode p (int 2) (int 4)) (int 2))
+#guard learned (ge (iteNode (ge x z) x z) z)
+#guard learned (le (iteNode (ge x z) z x) z)
+#guard learned (imp (ge x (int 5)) (ge (iteNode p x (int 3)) (int 3)))
+#guard learned (imp (andNode (ge x (int 5)) (ge z (int 2))) (ge (iteNode p x z) (int 2)))
+#guard learned (imp (le x (int 2)) (le (iteNode p (int 3) x) (int 3)))
+#guard learned (imp (ge realX oneHalf) (ge (iteNode p realX half) half))
+#guard learned (imp (le realX half) (le (iteNode p oneHalf realX) oneHalf))
+#guard (Preprocess.staticLemma (imp (ge x (int 2)) (ge (iteNode p x (int 5)) (int 3)))).isNone
+#guard (Preprocess.staticLemma (imp (ge x (int 2)) (ge (iteNode p x z) (int 2)))).isNone
+#guard (Preprocess.staticLemma (imp (le x (int 2)) (ge (iteNode p x (int 5)) (int 2)))).isNone
+#guard (Preprocess.staticLemma (imp (ge x (int 2)) (ge (iteNode x x (int 5)) (int 2)))).isNone
+
 private def boundI := mkBoundVar "i" .integer
 private def boundR := mkBoundVar "r" .real
 #guard checkBounds boundI #[ge boundI x, notNode (ge y boundI), eqNode boundI (int 2)]

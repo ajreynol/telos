@@ -36,11 +36,15 @@ def main():
     if not all((BIN / name).is_file() for name in ("telos", "telos-fuzz")):
         sys.exit("Build the profiling executables first with scripts/build-profile.sh")
     print(f"{'input':<16}" + "".join(f"{c:>23}" for c in COLUMNS))
-    shared = ROOT / "test/solve/bv-shared-sum.smt2"
-    answer, counts = profile("telos", "--solve", shared)
-    report(shared.stem, counts)
-    if answer != shared.with_suffix(".expected").read_text() or not counts["pass"] or counts["checker: run"]:
-        sys.exit("Expected bv-shared-sum to solve without CPC replay")
+    for option, path in (("--solve", "test/solve/bv-shared-sum.smt2"),
+                         ("--post-asserts", "test/preprocess/static-learning.smt2")):
+        case = ROOT / path
+        answer, counts = profile("telos", option, case)
+        report(case.stem, counts)
+        if answer != case.with_suffix(".expected").read_text() or not counts["pass"]:
+            sys.exit(f"Unexpected output or missing pass profile for {case.stem}")
+        if counts["checker: run"] or counts["checker: read back"]:
+            sys.exit(f"Expected {case.stem} to complete without CPC replay")
     total = Counter()
     for mode in MODES:
         output, counts = profile("telos-fuzz", "1", "3000", "4", mode)

@@ -202,10 +202,4 @@ def falseOfE (i : Nat) : EmitM Nat := do
   let na ← stepE .resolution [.Boolean true, mkFalse.toEo] [c, nf]
   stepE .false_intro [] [na]
 
-/-- Run a proof whose last fact is `(= n m)`, as a certified rewrite of `n`. -/
-def runE (n : Node) (prf : EmitM Nat) : Option (Rw n) :=
-  match prf.run {} with
-  | .ok (_, st) => applyCmds (cmdList (toCmds st.steps)) n
-  | .error _ => none
-
 end Telos.Preprocess

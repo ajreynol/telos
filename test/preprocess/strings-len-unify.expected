@@ -1,0 +1,13 @@
+;; post-asserts start
+(set-logic QF_SLIA)
+(declare-fun x () String)
+(declare-fun y () String)
+(declare-fun z () String)
+(declare-fun w () String)
+(assert (and (= y "") (= z "")))
+(assert (and (= (str.++ x y) (str.++ y x)) (= w "") (= z "")))
+(assert (and (= x (str.substr x 0 1)) (= w "")))
+(assert (= (str.++ w y) (str.++ x z)))
+(assert true)
+(check-sat)
+;; post-asserts end

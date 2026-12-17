@@ -234,6 +234,7 @@ private partial def emitChainSteps (X : Ext) : {n m : Node} â†’ Certified n m â†
     -- the equation
     let key : String := match p with
       | .reorg => "reorg" | .learn _ => "learn" | .strSplit .. => "strSplit" | .entail => "entail"
+      | .staticLearn => "staticLearn"
       | .arithMultSign .. => "arith_mult_sign"
       | .distinctElim => "distinctElim"
       | .distinctDup .. => "distinctDup"

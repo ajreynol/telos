@@ -1,4 +1,5 @@
 import TelosProofs.Core.Step.Tri
+import TelosProofs.Core.Step.StaticLearn
 import Telos.Core.Step.Learn
 import TelosProofs.Core.Theory.Arith.MultSign
 import TelosProofs.Core.Theory.Strings.StrSplit
@@ -1067,6 +1068,7 @@ theorem SemProc.equiv : ∀ (p : SemProc) (n m : Node), p.Ok n m → n.WellTyped
     rcases hm with rfl | ⟨ds, rfl⟩
     · exact conflict_equiv L cs h' hn
     · exact learn_equiv L cs ds h' hn
+  | .staticLearn, _, _, ⟨rfl, h⟩, _ => StaticLearn.equiv h
   | .strSplit i j, n, m, h, hn => StrSplitProof.strSplit_equiv i j n m h hn
   | .entail, n, m, h, hn => EntailProof.entail_equiv n m h hn
   | .distinctElim, n, m, h, hn => SemProc.distinctElim_equiv n m h hn

@@ -308,10 +308,12 @@ proofs on (`Telos/Preprocess/Options.lean`): `--simplification`,
 `--static-learning`, `--arith-static-learning` and `--repeat-simp` (on for
 quantifier-free logics with arrays, UF and bit-vectors), and the term-based
 `--theoryof-mode` of logics whose theories share terms without bit-vectors,
-strings or sets, and `--eager-arith-bv-conv`. `static-learning` is
-ported (`Passes/StaticLearning.lean`: UF's diamonds and arithmetic's `ite`
-lemmas, each proven in CPC; not bit-vectors' power-of-two lemma, which cvc5
-does not prove), and so is `repeat-simp` (non-clausal simplification again, with
+strings or sets, and `--eager-arith-bv-conv`. `Passes/StaticLearning.lean`
+certifies UF's diamonds and arithmetic's `ite` bounds on nodes. It uses
+`StaticLearn.check` for implications and rewrite templates for unconditional
+bounds. `StaticLearningProof.lean` constructs CPC proofs of the implications
+on export. The bit-vector power-of-two lemma remains unported.
+Telos also supports `repeat-simp` (non-clausal simplification again, with
 the earlier definitions kept; with proofs, cvc5 keeps every definition as
 solved). `scripts/fuzz/pp.py` now runs cvc5 with
 `--produce-proofs` and static learning, and with `--logics` gives each random

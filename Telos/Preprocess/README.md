@@ -10,8 +10,8 @@ cvc5's preprocessing passes (`src/preprocessing/`), in safe mode's order
 - `CircuitPropagator.lean`, `CircuitPure.lean`: the circuit propagator of
   `non-clausal-simp`.
 - `Conjunctions.lean`, `ConjProof.lean`, `TriBuild.lean`, `SkolemSteps.lean`,
-  `ProofExt.lean`: the certified steps of the pipeline, on the conjunction of
-  the assertions.
+  `StaticLearningProof.lean`, `ProofExt.lean`: the certified steps of the
+  pipeline, on the conjunction of the assertions.
 
 The port includes the assertion pipeline, `rewrite`, `non-clausal-simp`
 (with solved variables printed as `define-fun`s), `static-learning`,

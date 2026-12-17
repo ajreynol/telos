@@ -1,6 +1,7 @@
 import Std.Data.HashSet
 import Telos.Core.Node.Key
 import Telos.Core.Step.Learn
+import Telos.Core.Step.StaticLearn
 import Telos.Core.Theory.Strings.StrSplit
 import Telos.Core.Theory.Strings.Entail
 import Telos.Core.Theory.Arith.Mult
@@ -136,6 +137,8 @@ inductive SemProc where
   | reorg
   /-- Literals learned by Boolean propagation, added (`Telos/Core/Step/Learn.lean`). -/
   | learn (L : LearnPlan)
+  /-- A diamond or a bound on both branches of an arithmetic conditional. -/
+  | staticLearn
   /-- An equality of concatenations split after `i` and `j` components
   (`Telos/Core/Theory/Strings/StrSplit.lean`). -/
   | strSplit (i j : Nat)
@@ -178,6 +181,7 @@ def SemProc.Ok : SemProc → Node → Node → Prop
     n.isAndApp = true ∧ m.isAndApp = true ∧ n.andShapeOk = true ∧ m.andShapeOk = true ∧
       (∀ c ∈ m.conjuncts, c ∈ n.conjuncts) ∧ (∀ c ∈ n.conjuncts, c ∈ m.conjuncts)
   | .learn L, n, m => L.Ok n m = true
+  | .staticLearn, n, m => n = Node.mkTrue ∧ StaticLearn.check m = true
   | .strSplit i j, n, m => StrSplit.ok i j n m = true
   | .entail, n, m => Entail.ok n m = true
   | .arithMultSign h u, n, m => ArithMult.signOk h u n = true ∧ m = Node.mkTrue
@@ -218,6 +222,7 @@ def SemProc.check : SemProc → Node → Node → Bool
     n.isAndApp && m.isAndApp && n.andShapeOk && m.andShapeOk &&
       (let cn := n.conjuncts; let cm := m.conjuncts; subsetBy cm cn && subsetBy cn cm)
   | .learn L, n, m => L.Ok n m
+  | .staticLearn, n, m => n == Node.mkTrue && StaticLearn.check m
   | .strSplit i j, n, m => StrSplit.ok i j n m
   | .entail, n, m => Entail.ok n m
   | .arithMultSign h u, n, m => ArithMult.signOk h u n && m == Node.mkTrue
@@ -238,6 +243,7 @@ def SemProc.check : SemProc → Node → Node → Bool
 theorem SemProc.check_ok {p : SemProc} {n m : Node} (h : p.check n m = true) : p.Ok n m := by
   cases p
   case learn L => exact h
+  case staticLearn => simpa only [SemProc.Ok, SemProc.check, Bool.and_eq_true, beq_iff_eq] using h
   case strSplit i j => exact h
   case entail => exact h
   case arithMultSign => simpa only [SemProc.Ok, SemProc.check, Bool.and_eq_true, beq_iff_eq] using h
