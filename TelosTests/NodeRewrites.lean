@@ -65,6 +65,17 @@ private def half : Node := .const (.rational (mkRat (-3) 2))
 #guard evals (mkNode .INTS_DIVISION_TOTAL #[int (-7), int 3]) (int (-3))
 #guard evals (mkNode .INTS_MODULUS_TOTAL #[int (-7), int 3]) (int 2)
 #guard evals (mkNode .INTS_DIVISION_TOTAL #[int 7, int 0]) (int 0)
+#guard evals (mkNode .INTS_DIVISION #[int (-7), int 3]) (int (-3))
+#guard (RuleSpec.evalStatic (mkNode .INTS_DIVISION #[int 7, int 0])).isNone
+#guard evals (mkNode .MULT #[int 2, int (-3), int 4]) (int (-24))
+#guard evals (mkNode .INTS_LOG2 #[int (-1)]) (int 0)
+#guard evals (mkNode .INTS_LOG2 #[int 0]) (int 0)
+#guard evals (mkNode .INTS_LOG2 #[int 15]) (int 3)
+#guard evals (mkNode .INTS_ISPOW2 #[int (-2)]) mkFalse
+#guard evals (mkNode .INTS_ISPOW2 #[int 0]) mkFalse
+#guard evals (mkNode .INTS_ISPOW2 #[int 1]) mkTrue
+#guard evals (mkNode .INTS_ISPOW2 #[int 3]) mkFalse
+#guard evals (mkNode .INTS_ISPOW2 #[int 256]) mkTrue
 
 private def lit (s : String) : Node := .const (.string (s.toList.map Char.toNat))
 
@@ -193,6 +204,18 @@ private def staticRule (name : String) (n expected : Node) : Bool := Id.run do
   return staticSteps r.2 && replay r mkFalse
 #guard (BvRewriter.ultOnesLeft (mkNode .BITVECTOR_ULT #[bv 8 254, word])).isNone
 #guard (BvRewriter.ultOnesLeft (mkNode .BITVECTOR_ULT #[bv 4 15, word])).isNone
+
+-- The matcher predicts the symbolic distinct result before CPC checks it.
+#guard Id.run do
+  let some spec := findRule? "bv-ult-ones" | return false
+  let n := mkNode .BITVECTOR_ULT #[word, bv 8 255]
+  let expected := mkNode .DISTINCT #[word, mkIndexedNode .INT_TO_BITVECTOR #[8] #[int 255]]
+  let some rhs := spec.firstMatch n none (fun mt => spec.rhsNode mt.1) | return false
+  let some r := spec.applyRaw n | return false
+  return rhs == expected && replay r rhs
+#guard Id.run do
+  let some r := byRule "distinct-binary-elim" (mkNode .DISTINCT #[x, y]) | return false
+  return replay r (notNode (eqNode x y))
 
 private def str : Node := .var "str" .string
 private def longer := mkNode .STRING_CONCAT #[str, .const (.string [97])]
@@ -463,6 +486,27 @@ private def extend (k : Kind) (i : Int) (a : Node) := mkIndexedNode k #[i] #[a]
 #guard (RuleSpec.evalStatic (bin .BITVECTOR_UDIV bits one)).isNone
 #guard (RuleSpec.evalStatic (bin .BITVECTOR_AND bits zero)).isNone
 
+#guard evals (bin .BITVECTOR_SUB (bv 4 1) (bv 4 3)) (bv 4 14)
+#guard evals (bin .BITVECTOR_SHL bits (bv 4 2)) (bv 4 12)
+#guard evals (bin .BITVECTOR_SHL bits (bv 4 4)) (bv 4 0)
+#guard evals (bin .BITVECTOR_LSHR bits (bv 4 2)) (bv 4 3)
+#guard evals (bin .BITVECTOR_LSHR bits bits) (bv 4 0)
+#guard evals (bin .BITVECTOR_ASHR (bv 4 9) (bv 4 1)) (bv 4 12)
+#guard evals (bin .BITVECTOR_ASHR (bv 4 9) bits) bits
+#guard evals (bin .BITVECTOR_ASHR (bv 4 7) bits) (bv 4 0)
+#guard evals (extend .BITVECTOR_REPEAT 3 (bv 2 2)) (bv 6 42)
+#guard (RuleSpec.evalStatic (extend .BITVECTOR_REPEAT (-1) bits)).isNone
+#guard (RuleSpec.evalStatic (bin .BITVECTOR_LSHR bits one)).isNone
+#guard (RuleSpec.evalStatic (bin .BITVECTOR_ASHR (bv 64 1) (bv 64 4294967296))).isNone
+
+-- Power-of-two rules need both the test and the logarithm, including
+-- logarithms nested inside a subtraction in the remainder rule.
+#guard staticRule "bv-udiv-pow2-not-one" (bin .BITVECTOR_UDIV word (bv 8 4))
+  (cat #[bv 2 0, extract 7 2 word])
+#guard staticRule "bv-urem-pow2-not-one" (bin .BITVECTOR_UREM word (bv 8 4))
+  (cat #[bv 6 0, extract 1 0 word])
+#guard (byRule "bv-urem-pow2-not-one" (bin .BITVECTOR_UREM word (bv 8 3))).isNone
+
 #guard evals (bin .XOR mkTrue mkFalse) mkTrue
 #guard evals (mkNode .AND #[mkTrue, mkFalse, mkTrue]) mkFalse
 #guard evals (mkNode .OR #[mkFalse, mkTrue, mkFalse]) mkTrue
@@ -482,6 +526,23 @@ private def extend (k : Kind) (i : Int) (a : Node) := mkIndexedNode k #[i] #[a]
 -- CPC leaves a rotation untouched. A conditional may still select a
 -- literal, and a zero divisor fixes the quotient regardless of the dividend.
 private def rotated := rot .BITVECTOR_ROTATE_LEFT 1 bits
+private def folds (n expected : Node) : Bool := Id.run do
+  let r := foldIntToBv n
+  return staticSteps r.2 && replay r expected
+
+#guard folds (bin .BITVECTOR_UDIV rotated (mkIndexedNode .INT_TO_BITVECTOR #[4] #[int 0])) bits
+#guard folds (bin .BITVECTOR_UDIV rotated symBits) (bin .BITVECTOR_UDIV rotated bits)
+#guard folds (bin .BITVECTOR_SLE symBits (bv 4 0)) mkTrue
+#guard folds (bin .BITVECTOR_ULE symBits (bv 4 0)) mkFalse
+#guard folds (bin .BITVECTOR_UGE symBits bits) mkTrue
+#guard folds (bin .BITVECTOR_SGT symBits (bv 4 0)) mkFalse
+#guard folds (bin .BITVECTOR_SGE symBits (bv 4 8)) mkTrue
+#guard folds (bin .BITVECTOR_UGT symBits (bv 4 8)) mkTrue
+#guard folds (iteNode (eqNode symBits bits) mkTrue mkFalse) mkTrue
+#guard folds (mkIndexedNode .INT_TO_BITVECTOR #[4] #[bin .INTS_DIVISION
+  (bin .MULT (int (-4)) (int 5)) (int 3)]) (bv 4 9)
+#guard folds (extend .BITVECTOR_REPEAT 2 (bin .BITVECTOR_LSHR
+  (bin .BITVECTOR_SUB symBits (bv 4 3)) (bv 4 2))) (bv 8 51)
 #guard Id.run do
   let n := iteNode (eqNode (bv 4 7) bits) rotated symBits
   let some r := RuleSpec.evalStatic n | return false
@@ -490,13 +551,7 @@ private def rotated := rot .BITVECTOR_ROTATE_LEFT 1 bits
   let n := iteNode mkTrue symBits rotated
   let some r := RuleSpec.evalStatic n | return false
   return staticSteps r.2 && replay r bits
-#guard Id.run do
-  let n := eqNode (extract 3 0 rotated) symBits
-  let r := foldIntToBv n
-  return staticSteps r.2 && replay r (eqNode (extract 3 0 rotated) bits)
-#guard Id.run do
-  let n := bin .BITVECTOR_UDIV rotated (mkIndexedNode .INT_TO_BITVECTOR #[4] #[int 0])
-  return replay (foldIntToBv n) bits
+#guard folds (eqNode (extract 3 0 rotated) symBits) (eqNode (extract 3 0 rotated) bits)
 
 -- The polynomial certificate works on symbolic words. Replay the printed
 -- bv_poly_norm step to check the encoding independently of the node check.

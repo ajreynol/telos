@@ -184,8 +184,9 @@ INDEXED = {
     "rotate_left": ("BITVECTOR_ROTATE_LEFT", 1),
     "rotate_right": ("BITVECTOR_ROTATE_RIGHT", 1),
 }
-# Operators whose kind depends on the number of arguments.
-KINDS_BY_ARITY = {("-", 1): "NEG", ("-", 2): "SUB"}
+# Operators with arity-specific patterns. Binary distinct has two ordinary
+# operands, so a rule like bv-ult-ones can build its result directly.
+KINDS_BY_ARITY = {("-", 1): "NEG", ("-", 2): "SUB", ("distinct", 2): "DISTINCT"}
 # Kinds whose applications are `:right-assoc-nil`, where `:list` variables match
 # a run of children.
 NARY = {"AND", "OR", "ADD", "MULT", "BITVECTOR_CONCAT", "BITVECTOR_AND", "BITVECTOR_OR",

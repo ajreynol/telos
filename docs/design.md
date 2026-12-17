@@ -721,13 +721,29 @@ example) is exponential; and run-time checking is a constant cost on every step.
     for the empty sequence, `seq-len-unit` for a unit and certified addition
     for concatenations of units. This removes the replay site in `premCert`,
     bringing the total from 11 to 10.
-20. **Next, convert the remaining rewrite steps and side conditions.**
-    The fallback in `foldIntToBv` accounts for 1,526 evaluation attempts
-    in `bv` and 212 in `mixed`. The profiling build now breaks down
-    evaluation attempts by operator for rewriting, proving premises and
-    folding `int_to_bv`. Evaluation of set operations still uses the shared
-    `checkBy` helper. Signed bit-vector modulus and other distinctness checks
-    also use replay.
+20. **Fold bit-vector literals and prove rule premises on nodes.**
+    `foldIntToBv` and `RuleSpec.evalTo` no longer call the checker. This
+    takes the replay count from 10 to 8 sites in five files. The matcher
+    uses certified subtraction, shifts, repetition, integer products and
+    division, logarithms and power-of-two tests. Division by zero can use
+    `bv-udiv-zero` even when the dividend has no literal value.
+    The fixed sample saves 1,738 folding attempts, 149 premise checks
+    and 60 comparisons, reducing checker runs from 13,030 to 11,083 and
+    readbacks from 1,562 to 536.
+21. **Build the result of `bv-ult-ones` on nodes.** The rule generator
+    recognizes binary `distinct`. The shared checker still checks the
+    rule, but it can compare against the predicted node directly. This
+    removes all 536 remaining checker readbacks in the fixed sample.
+    The profiling script now checks that they stay at zero.
+22. **Next, remove the shared `byRuleWithPremises` call.** Two callers
+    remain, the fallback in `Arith.polyNormRel` and the proof that two
+    different constant sequences are unequal in `seqValuesDistinct`.
+    Certifying both on nodes would take the count from eight sites to
+    seven. The three dedicated preprocessing sites are listed below.
+    Among shared sites, signed bit-vector modulus accounts for 1,548 runs
+    across `bv` and `mixed`. Evaluation of set operations still uses
+    `checkBy`, and `bv-ult-ones` still needs a certificate for the
+    typed list that encodes `distinct`.
     Track uses of `Node.ofEo`, typing fallbacks and the nil terminators that
     `Node.toEo` types (`typedNil`). Run `scripts/build-profile.sh` and then
     `python3 scripts/check/logos-profile.py` to repeat the fixed samples.
@@ -759,12 +775,12 @@ the parser, which reads Logos's S-expressions straight into nodes and builds no
 terms. A step is to be justified on nodes, by a procedure proven once, with its
 CPC proof built only when a proof is printed. `scripts/logos-runtime.py`
 counts the declarations of the compiled code that use Logos's term types
-(`Eo.*`). On 2026-12-17, 381 declarations in 66 files translate, read back
+(`Eo.*`). On 2026-12-17, 379 declarations in 66 files translate, read back
 or work on terms outside the term machinery itself.
 
 | Area | Declarations | Files |
 | --- | ---: | ---: |
-| Rewriter and preprocessing steps | 198 | 48 |
+| Rewriter and preprocessing steps | 196 | 48 |
 | Typing and term helpers | 93 | 11 |
 | Solver certificates (proof output only) | 12 | 2 |
 | Reading terms back into nodes | 41 | 1 |
@@ -881,18 +897,18 @@ regardless of how often it runs.
 | --- | ---: | ---: |
 | Logos from solving | 0 | 0 |
 | Logos from the front end and proof printing | 65 | 14 |
-| Telos's CPC replay API from solving | 22 | 10 |
+| Telos's CPC replay API from solving | 22 | 8 |
 
 The front end now shares `sexpText` for 48 serialization sites and matches
 three literal atoms directly. The remaining 14 Logos references are seven
 applications and seven value or function references, all related to parsing.
 Five refer to S-expression parsers and nine to parser helpers and proof parsing.
 
-The 10 replay sites call Telos code. Seven are shared by many rules.
+The eight replay sites call Telos code. Five are shared by many rules.
 
 | Caller under `Telos/` | Sites | Uses |
 | --- | ---: | --- |
-| `Rewriter/Rules/Match.lean` | 4 | Two rule fallbacks, premise evaluation and folding `int_to_bv` |
+| `Rewriter/Rules/Match.lean` | 2 | Rule fallbacks with and without bit-vector literal patterns |
 | `Rewriter/Theory/Common.lean` | 3 | Checker rules, rules with premises and evaluation |
 | `Preprocess/ConjProof.lean` | 1 | Conjunction proofs |
 | `Preprocess/Passes/NonClausalSimp.lean` | 1 | Non-clausal simplification |

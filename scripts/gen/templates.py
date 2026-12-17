@@ -33,6 +33,8 @@ CHECKS = ROOT / ".lake/packages/Cpc/Cpc/CmdTranslation.lean"
 
 # Rules whose generated proof does not go through.
 EXCLUDE: set[str] = {
+    # The typed-list nil of distinct depends on the first operand's type.
+    "bv-ult-ones", "distinct-binary-elim",
     # A bit-vector nil, of the width of the arguments.
     "bv-commutative-xor", "bv-commutative-add", "bv-sub-eliminate", "bv-eq-xor-solve",
     "bv-nand-eliminate", "bv-nor-eliminate", "bv-xnor-eliminate", "bv-ite-merge-then-if",

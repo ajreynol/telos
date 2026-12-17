@@ -49,6 +49,8 @@ def main():
         report(mode, counts)
         total.update(counts)
     report("fuzz total", total)
+    if total["checker: read back"]:
+        sys.exit("Unexpected CPC result readback in the fixed fuzz sample")
 
 
 if __name__ == "__main__":

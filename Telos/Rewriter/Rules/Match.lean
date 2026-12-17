@@ -284,6 +284,22 @@ def byTemplate (tr : TRule) (args : List Node) (n : Node) : Option (Rw n) := do
     some ⟨m, .static (.template tr args false) (show tr.Ok args n m from of_decide_eq_true h) (.refl m)⟩
   else none
 
+/-- Rewrite `n` to `target`, which is `n` with some bit-vector literals written
+`((_ int_to_bv w) v)`: each by `evaluate` and `symm`, under congruence. -/
+partial def toSymbolic (n target : Node) : Option (Rw n) :=
+  if n == target then some (Rw.id n) else
+  match target with
+  | .app (.indexed .INT_TO_BITVECTOR _) #[_] =>
+    if h : EvalConst.Ok target n then some ⟨target, .static .evalConstRev h (.refl _)⟩
+    else none
+  | .app op' ds =>
+    let cs := n.getChildren
+    if n.getOperator? == some op' && cs.size == ds.size then
+      (List.range cs.size).foldlM (init := Rw.id n) fun r i =>
+        r.next? fun m => Rw.congrArg m i fun c => toSymbolic c ds[i]!
+    else none
+  | _ => none
+
 namespace RuleSpec
 
 /-- The value of `t`, statically: its children's values, below the operator
@@ -293,20 +309,45 @@ partial def evalStatic (t : Node) : Option (Rw t) :=
   let cs ← match t with
     | .app (.kind _) cs | .app (.indexed .INT_TO_BITVECTOR _) cs
     | .app (.indexed .BITVECTOR_EXTRACT _) cs | .app (.indexed .BITVECTOR_ZERO_EXTEND _) cs
-    | .app (.indexed .BITVECTOR_SIGN_EXTEND _) cs => some cs
+    | .app (.indexed .BITVECTOR_SIGN_EXTEND _) cs | .app (.indexed .BITVECTOR_REPEAT _) cs => some cs
     | _ => none
+  let k := t.getKind
   -- Choose a branch before evaluating it. The other branch need not
-  -- evaluate at all, and the two constant branches already have a direct step.
-  if t.getKind == .ITE then
+  -- evaluate at all. Two bit-vector literals already have a direct step.
+  if k == .ITE then
     let #[c, x, y] := cs | none
-    if !x.isConst || !y.isConst then
+    unless (x, y) matches (.const (.bitVector ..), .const (.bitVector ..)) do
       let r ← if c.isConst then some (Rw.id t) else Rw.congrArg t 0 evalStatic
       let some (.const (.boolean b)) := (r.1.getChildren[0]? : Option Node) | none
       let s ← r.next? (byTemplate (if b then .iteTrueCond else .iteFalseCond) [x, y])
       return ← s.next? evalStatic
+  -- Reduce comparisons to the strict comparisons certified by evalConst.
+  let cmp := match k with
+    | .BITVECTOR_ULE => some TRule.bvUleEliminate
+    | .BITVECTOR_SLE => some TRule.bvSleEliminate
+    | .BITVECTOR_UGT => some TRule.bvUgtEliminate
+    | .BITVECTOR_SGT => some TRule.bvSgtEliminate
+    | .BITVECTOR_UGE => some TRule.bvUgeEliminate
+    | .BITVECTOR_SGE => some TRule.bvSgeEliminate
+    | _ => none
+  if let some tr := cmp then
+    let r ← byTemplate tr cs.toList t
+    return ← r.next? evalStatic
+  -- A zero divisor determines the quotient even if the dividend cannot
+  -- be evaluated. The template expects the symbolic spelling of zero.
+  let mut initial := Rw.id t
+  if k == .BITVECTOR_UDIV then
+    let #[x, y] := cs | none
+    if !y.isConst then initial ← Rw.congrArg t 1 evalStatic
+    if !x.isConst then
+      if let some (.const (.bitVector w 0)) := (initial.1.getChildren[1]? : Option Node) then
+        let z := Node.mkIndexedNode .INT_TO_BITVECTOR #[w] #[.const (.integer 0)]
+        let s ← initial.next? fun m => Rw.congrArg m 1 (toSymbolic · z)
+        let s ← s.next? (byTemplate .bvUdivZero [x, .const (.integer w)])
+        return ← s.next? evalStatic
   -- The width depends only on the stored type. Its operand may be symbolic.
-  let r ← if t.getKind == .BITVECTOR_SIZE then some (Rw.id t) else
-    (List.range cs.size).foldlM (init := Rw.id t) fun r i =>
+  let r ← if k == .BITVECTOR_SIZE then some initial else
+    (List.range cs.size).foldlM (init := initial) fun r i =>
       r.next? fun m => match m.getChildren[i]? with
         | some c => if c.isConst then some (Rw.id m) else Rw.congrArg m i evalStatic
         | none => none
@@ -452,58 +493,16 @@ partial def Pat.hasBvLit : Pat → Bool
   | .app _ ps | .indexed _ _ ps => ps.any Pat.hasBvLit
   | _ => false
 
-/-- Rewrite `n` to `target`, which is `n` with some bit-vector literals written
-`((_ int_to_bv w) v)`: each by `evaluate` and `symm`, under congruence. -/
-partial def toSymbolic (n target : Node) : Option (Rw n) :=
-  if n == target then some (Rw.id n) else
-  match target with
-  | .app (.indexed .INT_TO_BITVECTOR _) #[_] =>
-    if h : EvalConst.Ok target n then some ⟨target, .static .evalConstRev h (.refl _)⟩
-    else none
-  | .app op' ds =>
-    let cs := n.getChildren
-    if n.getOperator? == some op' && cs.size == ds.size then
-      (List.range cs.size).foldlM (init := Rw.id n) fun r i =>
-        r.next? fun m => Rw.congrArg m i fun c => toSymbolic c ds[i]!
-    else none
-  | _ => none
-
 /-- Whether a node has an `int_to_bv` application. -/
 def hasIntToBv (n : Node) : Bool := n.intToBv
 
-/-- CPC leaves some bit-vector applications unevaluated. An enclosing
-operator that needs their value cannot produce a literal either. Inspect
-only required operands, sharing visits to repeated subterms. -/
-private partial def blocksLiteralEval (n : Node) : Bool := (go n).run' {}
-where
-  go (n : Node) : StateM (Std.HashSet Node) Bool := do
-    if n.isConst || (← get).contains n then return false
-    modify (·.insert n)
-    let cs := n.getChildren
-    match n.getKind with
-    | .BITVECTOR_ITE | .BITVECTOR_COMP | .BITVECTOR_ROTATE_LEFT | .BITVECTOR_ROTATE_RIGHT |
-      .BITVECTOR_SDIV | .BITVECTOR_SREM | .BITVECTOR_SMOD => return true
-    | .ITE => match cs[0]? with | some c => go c | none => return false
-    -- Dividing by zero produces all ones regardless of the dividend.
-    | .BITVECTOR_UDIV => match cs[1]? with | some c => go c | none => return false
-    | .EQUAL | .NOT | .XOR | .AND | .OR | .BITVECTOR_NOT | .BITVECTOR_NEG |
-      .BITVECTOR_EXTRACT | .BITVECTOR_CONCAT | .BITVECTOR_ZERO_EXTEND | .BITVECTOR_SIGN_EXTEND |
-      .BITVECTOR_UREM | .BITVECTOR_ULT | .BITVECTOR_ADD | .BITVECTOR_MULT | .BITVECTOR_AND |
-      .BITVECTOR_OR | .BITVECTOR_XOR => cs.anyM go
-    | _ => return false
-
 /-- The `int_to_bv` applications of `n` evaluated to literals, under
-congruence: each maximal variable-free subterm that has one and evaluates to a
-constant, such as `(bvnot ((_ int_to_bv 4) 0))`. Logos writes the `(@bv v w)` of
+congruence: each maximal variable-free subterm that has one and has a certified
+constant value, such as `(bvnot ((_ int_to_bv 4) 0))`. Logos writes the `(@bv v w)` of
 a rule's right-hand side this way; cvc5's rules produce the constant. -/
 partial def foldIntToBv (n : Node) : Rw n :=
   let cs := n.getChildren
-  let evaluated := if n.vars.isEmpty then
-      (RuleSpec.evalStatic n).orElse fun _ =>
-        if blocksLiteralEval n then none else
-        Profile.time "evaluate: fold int_to_bv" (fun _ => reprStr n.getKind) fun _ =>
-          (applyCmds (.cons (.step .evaluate (.cons n.toEo .nil) .nil) .nil) n).filter (·.1.isConst)
-    else none
+  let evaluated := if n.vars.isEmpty then RuleSpec.evalStatic n else none
   if let some r := evaluated then r
   else
     (List.range cs.size).foldl (init := Rw.id n) fun r i =>
@@ -605,15 +604,11 @@ def cmds (r : RuleSpec) (m : PMatch) : Option (CCmdList × Node.TermTyCache) := 
   let ruleStep := CCmd.step r.rule (toArgList args) indices
   return ((steps ++ [ruleStep]).foldr .cons .nil, c)
 
-/-- `t` evaluates to `v`: statically (`evalStatic`), else by an `evaluate` step
-run by Logos's checker. -/
-def evalTo (t v : Node) : Option (Certified t v) :=
-  if h : t = v then some (h ▸ .refl t) else
-  if let some r := evalStatic t then
-    if h : r.1 = v then some (h ▸ r.2) else none
-  else Profile.time "evaluate: premise" (fun _ => reprStr t.getKind) fun _ =>
-    (applyCmdsTo (.cons (.step .evaluate (.cons t.toEo .nil) .nil) .nil) t v).bind fun r =>
-      if h : r.1 = v then some (h ▸ r.2) else none
+/-- Certify the proposed value of a premise on nodes. -/
+def evalTo (t v : Node) : Option (Certified t v) := do
+  if h : t = v then return h ▸ .refl t
+  let r ← evalStatic t
+  if h : r.1 = v then some (h ▸ r.2) else none
 
 /-- A premise `(= a b)` proven: certified rewrites of `a` and of `b` to a
 common term. -/

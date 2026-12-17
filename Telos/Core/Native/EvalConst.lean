@@ -17,12 +17,12 @@ are evaluated by running the checker (`byEvaluate`).
 The operators: `not` of a Boolean; `=` of two constants of the same kind
 (Booleans, integers, rationals, bit-vectors or strings); `>=`, `>`, `<` and `<=` of two
 integers or two rationals; negation, casts, integrality and absolute value;
-integer subtraction, total division and modulus, and modulus with a nonzero divisor;
+integer subtraction, products, division and modulus, powers of two and their logarithms,
 `=>`, `xor`, `and` and `or` of Booleans; `+` of integers or of rationals; `str.++`,
 `str.len`, `str.to_code`, `str.substr`, `str.replace`, `str.indexof`, `str.contains`,
 the operations in `StringEval`, and conversions between integers
 and bit-vectors. Bit-vector operations include concatenation, extraction,
-extensions, bitwise operations, arithmetic, unsigned division and remainder,
+extensions, repetition, shifts, bitwise operations, arithmetic, unsigned division and remainder,
 signed and unsigned comparisons and Boolean selection. Bit-vector width uses
 the operand's type even when the operand is symbolic.
 -/
@@ -99,6 +99,68 @@ def concatBits : List Node → Option (Int × Int)
     | none => none
   | _ => none
 
+/-- Bit-vector operations over literals. The width query only needs the operand's type. -/
+def bvValue : Kind → List Node → Option Node
+  | .BITVECTOR_SIZE, [x] =>
+    match x.smtTypeF with
+    | .BitVec w => some (.const (.integer w))
+    | _ => none
+  | .BITVECTOR_CONCAT, cs@(x :: _ :: _) =>
+    match x.smtTypeF with
+    | .BitVec _ => (concatBits cs).map fun (w, v) => .const (.bitVector w v)
+    | _ => none
+  | .BITVECTOR_NOT, [.const (.bitVector w v)] =>
+    if 0 ≤ w && w < 4294967296 then
+      some (.const (.bitVector w (SmtEval.native_binary_not w v % SmtEval.native_int_pow2 w)))
+    else none
+  | .BITVECTOR_NEG, [.const (.bitVector w v)] =>
+    if 0 ≤ w && w < 4294967296 then some (.const (.bitVector w (-v % SmtEval.native_int_pow2 w)))
+    else none
+  | .BITVECTOR_AND, cs => bitChain SmtEval.native_binary_and (fun w => 2 ^ w - 1) cs
+  | .BITVECTOR_OR, cs => bitChain SmtEval.native_binary_or (fun _ => 0) cs
+  | .BITVECTOR_XOR, cs => bitChain SmtEval.native_binary_xor (fun _ => 0) cs
+  | .BITVECTOR_ADD, cs => bitChain (fun _ a b => a + b) (fun _ => 0) cs
+  | .BITVECTOR_MULT, cs => bitChain (fun _ a b => a * b) (fun w => 1 % 2 ^ w) cs
+  | .BITVECTOR_SUB, [.const (.bitVector w a), .const (.bitVector u b)] =>
+    if w = u ∧ 0 ≤ w ∧ w < 4294967296 then
+      some (.const (.bitVector w ((a - b) % 2 ^ w.toNat)))
+    else none
+  | .BITVECTOR_SHL, [.const (.bitVector w a), .const (.bitVector u b)] =>
+    if w = u ∧ 0 ≤ w ∧ w < 4294967296 ∧ 0 ≤ b then
+      some (.const (.bitVector w (if w < b then 0 else (a * 2 ^ b.toNat) % 2 ^ w.toNat)))
+    else none
+  | .BITVECTOR_LSHR, [.const (.bitVector w a), .const (.bitVector u b)] =>
+    if w = u ∧ 0 ≤ w ∧ w < 4294967296 ∧ 0 ≤ b then
+      some (.const (.bitVector w (if w < b then 0 else (a >>> b.toNat) % 2 ^ w.toNat)))
+    else none
+  | .BITVECTOR_ASHR, [.const (.bitVector w a), .const (.bitVector u b)] =>
+    if w = u ∧ 0 < w ∧ w < 4294967296 ∧ 0 ≤ b ∧ b < 4294967296 then
+      some (.const (.bitVector w ((signedBits w a >>> b.toNat) % 2 ^ w.toNat)))
+    else none
+  | .BITVECTOR_UDIV, [.const (.bitVector w a), .const (.bitVector u b)] =>
+    if w = u ∧ 0 ≤ w ∧ w < 4294967296 then
+      let modulus := (2 : Int) ^ w.toNat
+      some (.const (.bitVector w (if b = 0 then modulus - 1 else (a / b) % modulus)))
+    else none
+  | .BITVECTOR_UREM, [.const (.bitVector w a), .const (.bitVector u b)] =>
+    if w = u ∧ 0 ≤ w ∧ w < 4294967296 then
+      some (.const (.bitVector w (if b = 0 then a else (a % b) % 2 ^ w.toNat)))
+    else none
+  | .BITVECTOR_ULT, [.const (.bitVector _ a), .const (.bitVector _ b)] => some (bool (decide (a < b)))
+  | .BITVECTOR_SLT, [.const (.bitVector w a), .const (.bitVector u b)] =>
+    if w = u ∧ 0 < w ∧ w < 4294967296 then some (bool (decide (signedBits w a < signedBits w b)))
+    else none
+  | .ITE, [.const (.boolean c), .const (.bitVector w a), .const (.bitVector u b)] =>
+    some (.const (if c then .bitVector w a else .bitVector u b))
+  | .BITVECTOR_UBV_TO_INT, [.const (.bitVector _ v)] => some (.const (.integer v))
+  | .BITVECTOR_SBV_TO_INT, [.const (.bitVector w v)] =>
+    if 0 ≤ w && w < 4294967296 then
+      let i := if w = 0 then 0 else
+        if (v / 2 ^ (w - 1).toNat) % 2 = 0 then v else v - 2 ^ w.toNat
+      some (.const (.integer i))
+    else none
+  | _, _ => none
+
 /-- The value of an operator `k` over the constants `cs`. -/
 def valueOf : Kind → List Node → Option Node
   | .NOT, [.const (.boolean b)] => some (bool !b)
@@ -118,6 +180,8 @@ def valueOf : Kind → List Node → Option Node
   | .NEG, [.const (.integer i)] => some (.const (.integer (-i)))
   | .NEG, [.const (.rational q)] => some (.const (.rational (-q)))
   | .INTS_DIVISION_TOTAL, [.const (.integer a), .const (.integer b)] => some (.const (.integer (a / b)))
+  | .INTS_DIVISION, [.const (.integer a), .const (.integer b)] =>
+    if b = 0 then none else some (.const (.integer (a / b)))
   | .INTS_MODULUS_TOTAL, [.const (.integer a), .const (.integer b)] => some (.const (.integer (a % b)))
   | .INTS_MODULUS, [.const (.integer a), .const (.integer b)] =>
     if b = 0 then none else some (.const (.integer (a % b)))
@@ -149,52 +213,14 @@ def valueOf : Kind → List Node → Option Node
     match ints cs with
     | some is => some (.const (.integer is.sum))
     | none => (rats cs).map fun qs => .const (.rational qs.sum)
+  | .MULT, cs@(_ :: _ :: _) => (ints cs).map fun is => .const (.integer is.prod)
   | .STRING_CONCAT, cs@(_ :: _ :: _) => (strs cs).map fun ss => .const (.string ss.flatten)
-  | .BITVECTOR_SIZE, [x] =>
-    match x.smtTypeF with
-    | .BitVec w => some (.const (.integer w))
-    | _ => none
-  | .BITVECTOR_CONCAT, cs@(x :: _ :: _) =>
-    match x.smtTypeF with
-    | .BitVec _ => (concatBits cs).map fun (w, v) => .const (.bitVector w v)
-    | _ => none
-  | .BITVECTOR_NOT, [.const (.bitVector w v)] =>
-    if 0 ≤ w && w < 4294967296 then
-      some (.const (.bitVector w (SmtEval.native_binary_not w v % SmtEval.native_int_pow2 w)))
-    else none
-  | .BITVECTOR_NEG, [.const (.bitVector w v)] =>
-    if 0 ≤ w && w < 4294967296 then some (.const (.bitVector w (-v % SmtEval.native_int_pow2 w)))
-    else none
-  | .BITVECTOR_AND, cs => bitChain SmtEval.native_binary_and (fun w => 2 ^ w - 1) cs
-  | .BITVECTOR_OR, cs => bitChain SmtEval.native_binary_or (fun _ => 0) cs
-  | .BITVECTOR_XOR, cs => bitChain SmtEval.native_binary_xor (fun _ => 0) cs
-  | .BITVECTOR_ADD, cs => bitChain (fun _ a b => a + b) (fun _ => 0) cs
-  | .BITVECTOR_MULT, cs => bitChain (fun _ a b => a * b) (fun w => 1 % 2 ^ w) cs
-  | .BITVECTOR_UDIV, [.const (.bitVector w a), .const (.bitVector u b)] =>
-    if w = u ∧ 0 ≤ w ∧ w < 4294967296 then
-      let modulus := (2 : Int) ^ w.toNat
-      some (.const (.bitVector w (if b = 0 then modulus - 1 else (a / b) % modulus)))
-    else none
-  | .BITVECTOR_UREM, [.const (.bitVector w a), .const (.bitVector u b)] =>
-    if w = u ∧ 0 ≤ w ∧ w < 4294967296 then
-      some (.const (.bitVector w (if b = 0 then a else (a % b) % 2 ^ w.toNat)))
-    else none
-  | .BITVECTOR_ULT, [.const (.bitVector _ a), .const (.bitVector _ b)] => some (bool (decide (a < b)))
-  | .BITVECTOR_SLT, [.const (.bitVector w a), .const (.bitVector u b)] =>
-    if w = u ∧ 0 < w ∧ w < 4294967296 then some (bool (decide (signedBits w a < signedBits w b)))
-    else none
-  | .ITE, [.const (.boolean c), .const (.bitVector w a), .const (.bitVector u b)] =>
-    some (.const (if c then .bitVector w a else .bitVector u b))
-  | .BITVECTOR_UBV_TO_INT, [.const (.bitVector _ v)] => some (.const (.integer v))
-  | .BITVECTOR_SBV_TO_INT, [.const (.bitVector w v)] =>
-    if 0 ≤ w && w < 4294967296 then
-      let i := if w = 0 then 0 else
-        if (v / 2 ^ (w - 1).toNat) % 2 = 0 then v else v - 2 ^ w.toNat
-      some (.const (.integer i))
-    else none
   | .POW2, [.const (.integer i)] =>
     if i < 4294967296 then some (.const (.integer (if i < 0 then 0 else 2 ^ i.toNat))) else none
-  | k, cs => StringEval.valueOf k cs
+  | .INTS_LOG2, [.const (.integer i)] => some (.const (.integer i.toNat.log2))
+  | .INTS_ISPOW2, [.const (.integer i)] =>
+    if i.toNat.log2 < 4294967296 then some (bool (decide (i = 2 ^ i.toNat.log2))) else none
+  | k, cs => (bvValue k cs).orElse fun _ => StringEval.valueOf k cs
 
 /-- The value of `n`, an operator over constants. -/
 def value : Node → Option Node
@@ -215,6 +241,10 @@ def value : Node → Option Node
     | .BITVECTOR_SIGN_EXTEND, [i], [.const (.bitVector w v)] =>
       if 0 < w ∧ 0 ≤ i ∧ w + i < 4294967296 then
         some (.const (.bitVector (w + i) (signedBits w v % 2 ^ (w + i).toNat)))
+      else none
+    | .BITVECTOR_REPEAT, [i], [x@(.const (.bitVector w _))] =>
+      if 0 < w ∧ 0 ≤ i ∧ w * i < 4294967296 then
+        (concatBits (List.replicate i.toNat x)).map fun (u, z) => .const (.bitVector u z)
       else none
     | _, _, _ => none
   | _ => none

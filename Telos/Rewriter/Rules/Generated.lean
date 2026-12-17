@@ -6,7 +6,7 @@ import Telos.Rewriter.Rules.Pattern
 namespace Telos
 
 /-- The rewrite rules of CPC whose left-hand sides telos can match:
-460 of the signature's 635 rules. -/
+461 of the signature's 635 rules. -/
 def generatedRules : List RuleSpec := [
   { name := "arith-div-total-zero-real", rule := .arith_div_total_zero_real, numVars := 1,
     args := [0],
@@ -767,6 +767,7 @@ def generatedRules : List RuleSpec := [
   { name := "bv-ult-ones", rule := .bv_ult_ones, numVars := 3,
     args := [0, 1, 2],
     lhs := .app .BITVECTOR_ULT [.var 0, .bvLit (.var 1) (.var 2)],
+    rhs := some (.app .DISTINCT [.var 0, .bvLit (.var 1) (.var 2)]),
     premises := [{ expr := .app .SUB [.app .POW2 [.var 2], .const (.integer (1))], value := .var 1, symm := true }],
     varTypes := [none, some .integer, some .integer] },
   { name := "bv-concat-merge-const", rule := .bv_concat_merge_const, numVars := 7,
@@ -2730,6 +2731,12 @@ def generatedRules : List RuleSpec := [
     rhs := some (.app .ITE [.var 0, .app .EQUAL [.var 1, .var 3], .app .EQUAL [.var 2, .var 3]]),
     premises := [],
     varTypes := [some .boolean, none, none, none] },
+  { name := "distinct-binary-elim", rule := .distinct_binary_elim, numVars := 2,
+    args := [0, 1],
+    lhs := .app .DISTINCT [.var 0, .var 1],
+    rhs := some (.app .NOT [.app .EQUAL [.var 0, .var 1]]),
+    premises := [],
+    varTypes := [none, none] },
   { name := "uf-bv2nat-int2bv", rule := .uf_bv2nat_int2bv, numVars := 2,
     args := [0, 1],
     lhs := .indexed .INT_TO_BITVECTOR [.var 0] [.app .BITVECTOR_UBV_TO_INT [.var 1]],
