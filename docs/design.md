@@ -785,11 +785,20 @@ example) is exponential; and run-time checking is a constant cost on every step.
     from three to two. The fixed sample exercised seven of the eleven
     newly covered rules, including 536 uses of `bv-ult-ones`. Checker
     runs fell from 11,047 to 10,380, with zero readbacks.
-28. **Next, reduce the two shared replay sites.** The general matcher
-    handles `bv-smod-eliminate` (1,548 runs) and `re-all-elim` (968).
-    For `byChecker`, start with the cardinality check on `distinct`
+28. **Certify regex rules with no arguments or premises.** Their CPC
+    commands already give the closed equations, so the template generator
+    can prove them directly. This removes 968 runs for `re-all-elim`,
+    32 for `re-star-none` and 28 for `re-star-emp`. The strings sample
+    went from 5,838 to 4,810 runs, and the total from 10,380 to 9,352
+    with zero readbacks. Both shared replay sites remain.
+29. **Next, reduce the two shared replay sites.** Of the 9,352 runs,
+    5,972 go through the general matcher, including `bv-smod-eliminate`
+    (1,548) and `re-union-all` (554). The other 3,380 go through
+    `byChecker`. Start there with the cardinality check on `distinct`
     (1,253) and the check for distinct constants (261). Together they
-    account for all 1,514 checker runs in the UF sample.
+    account for all 1,514 checker runs in the UF sample. Removing this
+    site also requires covering the remaining string, set and bit-vector
+    rules, including those outside the fixed sample.
     Track uses of `Node.ofEo`, typing fallbacks and the nil terminators that
     `Node.toEo` types (`typedNil`). Run `scripts/build-profile.sh` and then
     `python3 scripts/check/logos-profile.py` to repeat the fixed samples.

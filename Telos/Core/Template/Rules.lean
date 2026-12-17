@@ -279,10 +279,13 @@ inductive TRule where
   | strReplReplSrcInvNoCtn2
   | strReplReplDualSelf
   | strReplReplDualIte1
+  | reAllElim
   | reOptElim
   | reDiffElim
   | rePlusElim
   | reRepeatElim
+  | reStarNone
+  | reStarEmp
   | reStarStar
   | reRangeRefl
   | reRangeNonSingleton1
@@ -600,10 +603,13 @@ def rule : TRule → CRule
   | .strReplReplSrcInvNoCtn2 => .str_repl_repl_src_inv_no_ctn2
   | .strReplReplDualSelf => .str_repl_repl_dual_self
   | .strReplReplDualIte1 => .str_repl_repl_dual_ite1
+  | .reAllElim => .re_all_elim
   | .reOptElim => .re_opt_elim
   | .reDiffElim => .re_diff_elim
   | .rePlusElim => .re_plus_elim
   | .reRepeatElim => .re_repeat_elim
+  | .reStarNone => .re_star_none
+  | .reStarEmp => .re_star_emp
   | .reStarStar => .re_star_star
   | .reRangeRefl => .re_range_refl
   | .reRangeNonSingleton1 => .re_range_non_singleton_1
@@ -918,10 +924,13 @@ def ofRule : CRule → Option TRule
   | .str_repl_repl_src_inv_no_ctn2 => some .strReplReplSrcInvNoCtn2
   | .str_repl_repl_dual_self => some .strReplReplDualSelf
   | .str_repl_repl_dual_ite1 => some .strReplReplDualIte1
+  | .re_all_elim => some .reAllElim
   | .re_opt_elim => some .reOptElim
   | .re_diff_elim => some .reDiffElim
   | .re_plus_elim => some .rePlusElim
   | .re_repeat_elim => some .reRepeatElim
+  | .re_star_none => some .reStarNone
+  | .re_star_emp => some .reStarEmp
   | .re_star_star => some .reStarStar
   | .re_range_refl => some .reRangeRefl
   | .re_range_non_singleton_1 => some .reRangeNonSingleton1
@@ -1237,10 +1246,13 @@ def arity : TRule → Nat
   | .strReplReplSrcInvNoCtn2 => 3
   | .strReplReplDualSelf => 2
   | .strReplReplDualIte1 => 4
+  | .reAllElim => 0
   | .reOptElim => 1
   | .reDiffElim => 2
   | .rePlusElim => 1
   | .reRepeatElim => 2
+  | .reStarNone => 0
+  | .reStarEmp => 0
   | .reStarStar => 1
   | .reRangeRefl => 1
   | .reRangeNonSingleton1 => 2
@@ -1555,10 +1567,13 @@ def lhsPat : TRule → TPat
   | .strReplReplSrcInvNoCtn2 => .app .STRING_REPLACE [.var 0, .app .STRING_REPLACE [.var 1, .var 0, .var 2], .var 0]
   | .strReplReplDualSelf => .app .STRING_REPLACE [.var 0, .app .STRING_REPLACE [.var 0, .var 1, .var 0], .var 0]
   | .strReplReplDualIte1 => .app .STRING_REPLACE [.var 0, .app .STRING_REPLACE [.var 0, .var 1, .var 2], .var 3]
+  | .reAllElim => .app .REGEXP_ALL []
   | .reOptElim => .app .REGEXP_OPT [.var 0]
   | .reDiffElim => .app .REGEXP_DIFF [.var 0, .var 1]
   | .rePlusElim => .app .REGEXP_PLUS [.var 0]
   | .reRepeatElim => .indexed .REGEXP_REPEAT [.var 0] [.var 1]
+  | .reStarNone => .app .REGEXP_STAR [.app .REGEXP_NONE []]
+  | .reStarEmp => .app .REGEXP_STAR [.app .STRING_TO_REGEXP [.const (.string [])]]
   | .reStarStar => .app .REGEXP_STAR [.app .REGEXP_STAR [.var 0]]
   | .reRangeRefl => .app .REGEXP_RANGE [.var 0, .var 0]
   | .reRangeNonSingleton1 => .app .REGEXP_RANGE [.var 0, .var 1]
@@ -1873,10 +1888,13 @@ def rhsPat : TRule → TPat
   | .strReplReplSrcInvNoCtn2 => .app .STRING_REPLACE [.var 0, .var 1, .var 0]
   | .strReplReplDualSelf => .var 0
   | .strReplReplDualIte1 => .app .ITE [.app .STRING_CONTAINS [.var 0, .var 1], .var 0, .var 3]
+  | .reAllElim => .app .REGEXP_STAR [.app .REGEXP_ALLCHAR []]
   | .reOptElim => .app .REGEXP_UNION [.app .STRING_TO_REGEXP [.const (.string [])], .var 0]
   | .reDiffElim => .app .REGEXP_INTER [.var 0, .app .REGEXP_COMPLEMENT [.var 1]]
   | .rePlusElim => .app .REGEXP_CONCAT [.var 0, .app .REGEXP_STAR [.var 0]]
   | .reRepeatElim => .indexed .REGEXP_LOOP [.var 0, .var 0] [.var 1]
+  | .reStarNone => .app .STRING_TO_REGEXP [.const (.string [])]
+  | .reStarEmp => .app .STRING_TO_REGEXP [.const (.string [])]
   | .reStarStar => .app .REGEXP_STAR [.var 0]
   | .reRangeRefl => .app .STRING_TO_REGEXP [.var 0]
   | .reRangeNonSingleton1 => .app .REGEXP_NONE []

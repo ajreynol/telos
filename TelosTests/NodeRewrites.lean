@@ -361,6 +361,10 @@ private def cannotStrip (c : IndexofStrip) : Bool :=
 #guard cannotStrip { strip with needle := .const (.string [98]) }
 #guard cannotStrip { strip with needle := int 1 }
 
+#guard staticRule "re-all-elim" (mkNode .REGEXP_ALL #[]) StringsRewriter.reAllStar
+#guard staticRule "re-star-none" (mkNode .REGEXP_STAR #[StringsRewriter.reNone]) StringsRewriter.emptyRe
+#guard staticRule "re-star-emp" (mkNode .REGEXP_STAR #[StringsRewriter.emptyRe]) StringsRewriter.emptyRe
+
 private def digitStar := mkNode .REGEXP_STAR #[StringsRewriter.digRange]
 private def fromInt (t : Node) := mkNode .STRING_ITOS #[t]
 private def inclusion (s g : Node) : Bool := Id.run do

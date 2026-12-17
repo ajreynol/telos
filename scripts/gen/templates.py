@@ -41,8 +41,6 @@ EXCLUDE: set[str] = {
     "bv-ite-merge-else-if", "bv-ite-merge-then-else", "bv-ite-merge-else-else", "bv-xor-not",
     "bv-mult-slt-mult-1", "bv-mult-slt-mult-2", "bv-uaddo-eliminate", "bv-saddo-eliminate",
     "bv-smod-eliminate", "bv-xor-duplicate",
-    # A regular expression constant the program writes otherwise.
-    "re-all-elim", "re-star-none", "re-star-emp",
     # Premise programs the generated tactic does not prove (a premise of a
     # different shape, or a larger term than simp unfolds).
     "str-substr-eq-empty",
@@ -290,6 +288,11 @@ def BvHeadOkT (r : TRule) (xs : List Term) : Prop :=
   match xs, hl with
   | {lst}, _ =>
 """)
+        if not xs and not r["prems"]:
+            # The command already contains the closed equation. There
+            # are no argument or premise cases to split.
+            pf.append("    exact ⟨by decide, rfl⟩\n\n")
+            continue
         for x in xs:
             pf.append(f"    have h{x} := hs {x} (by simp)\n    have t{x} := hT {x} (by simp)\n")
         if r["wf"] or r["ty_args"]:

@@ -5440,6 +5440,18 @@ theorem prog_eq_strReplReplDualIte1 (xs : List Term) (hl : xs.length = 4)
     unfold __eo_prog_str_repl_repl_dual_ite1
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg, TRule.tyArgs, insertAt, strTy, __seq_empty]
 
+theorem prog_eq_reAllElim (xs : List Term) (hl : xs.length = 0)
+    (hs : ∀ x ∈ xs, x ≠ .Stuck) (ht : TysOkT TRule.reAllElim.argTys xs)
+    (hw : WfOkT TRule.reAllElim.wfArgs xs) (hT : ∀ x ∈ xs, eoHasSmtTranslation x) :
+    cmdTranslationOk (.step .re_all_elim (argListT (insertAt TRule.reAllElim.tyArgs xs)) (idxList 0)) ∧
+      __eo_cmd_step_proven (provenState (TRule.reAllElim.premTerms xs)) .re_all_elim
+        (argListT (insertAt TRule.reAllElim.tyArgs xs))
+        (idxList 0) =
+        eoApp2 UserOp.eq (TRule.reAllElim.lhsPat.term xs) (TRule.reAllElim.rhsPat.term xs) := by
+  match xs, hl with
+  | [], _ =>
+    exact ⟨by decide, rfl⟩
+
 theorem prog_eq_reOptElim (xs : List Term) (hl : xs.length = 1)
     (hs : ∀ x ∈ xs, x ≠ .Stuck) (ht : TysOkT TRule.reOptElim.argTys xs)
     (hw : WfOkT TRule.reOptElim.wfArgs xs) (hT : ∀ x ∈ xs, eoHasSmtTranslation x) :
@@ -5511,6 +5523,30 @@ theorem prog_eq_reRepeatElim (xs : List Term) (hl : xs.length = 2)
     show __eo_prog_re_repeat_elim x0 x1 = _
     unfold __eo_prog_re_repeat_elim
     split <;> simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg, TRule.tyArgs, insertAt, strTy, __seq_empty, TPat.indexedShape]
+
+theorem prog_eq_reStarNone (xs : List Term) (hl : xs.length = 0)
+    (hs : ∀ x ∈ xs, x ≠ .Stuck) (ht : TysOkT TRule.reStarNone.argTys xs)
+    (hw : WfOkT TRule.reStarNone.wfArgs xs) (hT : ∀ x ∈ xs, eoHasSmtTranslation x) :
+    cmdTranslationOk (.step .re_star_none (argListT (insertAt TRule.reStarNone.tyArgs xs)) (idxList 0)) ∧
+      __eo_cmd_step_proven (provenState (TRule.reStarNone.premTerms xs)) .re_star_none
+        (argListT (insertAt TRule.reStarNone.tyArgs xs))
+        (idxList 0) =
+        eoApp2 UserOp.eq (TRule.reStarNone.lhsPat.term xs) (TRule.reStarNone.rhsPat.term xs) := by
+  match xs, hl with
+  | [], _ =>
+    exact ⟨by decide, rfl⟩
+
+theorem prog_eq_reStarEmp (xs : List Term) (hl : xs.length = 0)
+    (hs : ∀ x ∈ xs, x ≠ .Stuck) (ht : TysOkT TRule.reStarEmp.argTys xs)
+    (hw : WfOkT TRule.reStarEmp.wfArgs xs) (hT : ∀ x ∈ xs, eoHasSmtTranslation x) :
+    cmdTranslationOk (.step .re_star_emp (argListT (insertAt TRule.reStarEmp.tyArgs xs)) (idxList 0)) ∧
+      __eo_cmd_step_proven (provenState (TRule.reStarEmp.premTerms xs)) .re_star_emp
+        (argListT (insertAt TRule.reStarEmp.tyArgs xs))
+        (idxList 0) =
+        eoApp2 UserOp.eq (TRule.reStarEmp.lhsPat.term xs) (TRule.reStarEmp.rhsPat.term xs) := by
+  match xs, hl with
+  | [], _ =>
+    exact ⟨by decide, rfl⟩
 
 theorem prog_eq_reStarStar (xs : List Term) (hl : xs.length = 1)
     (hs : ∀ x ∈ xs, x ≠ .Stuck) (ht : TysOkT TRule.reStarStar.argTys xs)
@@ -6583,10 +6619,13 @@ theorem prog_eq (r : TRule) (xs : List Term) (hl : xs.length = r.arity)
   | .strReplReplSrcInvNoCtn2 => prog_eq_strReplReplSrcInvNoCtn2 xs hl hs ht hw hT
   | .strReplReplDualSelf => prog_eq_strReplReplDualSelf xs hl hs ht hw hT
   | .strReplReplDualIte1 => prog_eq_strReplReplDualIte1 xs hl hs ht hw hT
+  | .reAllElim => prog_eq_reAllElim xs hl hs ht hw hT
   | .reOptElim => prog_eq_reOptElim xs hl hs ht hw hT
   | .reDiffElim => prog_eq_reDiffElim xs hl hs ht hw hT
   | .rePlusElim => prog_eq_rePlusElim xs hl hs ht hw hT
   | .reRepeatElim => prog_eq_reRepeatElim xs hl hs ht hw hT
+  | .reStarNone => prog_eq_reStarNone xs hl hs ht hw hT
+  | .reStarEmp => prog_eq_reStarEmp xs hl hs ht hw hT
   | .reStarStar => prog_eq_reStarStar xs hl hs ht hw hT
   | .reRangeRefl => prog_eq_reRangeRefl xs hl hs ht hw hT
   | .reRangeNonSingleton1 => prog_eq_reRangeNonSingleton1 xs hl hs ht hw hT
