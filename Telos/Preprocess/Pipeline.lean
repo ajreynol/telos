@@ -96,15 +96,12 @@ def toConflict {input : Node} (p : Pipeline input) (q : Pipeline input) : Pipeli
 
 /-- The pipeline with the assertions `as` in place of the current ones, if the
 two conjunctions have the same conjuncts, up to nested conjunctions, `true` and
-duplicates: by a semantic step (`SemProc.reorg`, decided in linear time with
-hash sets), or else by a CPC proof, `andReorg` or `aci_norm`. -/
+duplicates, checked on nodes by `andReorg`. -/
 def rearrange {input : Node} (p : Pipeline input) (as : List Node) : Option (Pipeline input) :=
   let target := mkNode .AND (as ++ [slot p]).toArray
   if target == p.1 then some p
   else Profile.time "pipeline" (fun _ => "rearrange") fun _ =>
-    if h : SemProc.reorg.check p.1 target = true then
-      some (p.trans ⟨target, .semantic .reorg (SemProc.check_ok h) (.refl target)⟩)
-    else p.next? fun m => (andReorg m target).orElse fun _ => byAci m target
+    p.next? fun m => andReorg m target
 
 /-- `markConflict` for `p`, a pipeline reached from `p₀`: if an assertion is
 `false`, the pipeline is `false` (`absorb`), with the definitions of `p₀`.
@@ -287,6 +284,8 @@ partial def certNodesBody {n m : Node} (s : CertNodesS) (c : Certified n m) : Ce
     go (if connective op || !changed then s else s.push (.app op ds)) r
   | @Certified.andElim cs _ j hj _ r => go ((s.push cs[j]).cvx cs[j]) r
   | @Certified.ofEq _ b _ _ r => go ((s.push b).cvx b) r
+  | .setNe _ _ _ _ r => go ((s.push mkFalse).cvx mkFalse) r
+  | .arithSum _ _ _ _ r => go ((s.push mkTrue).cvx mkTrue) r
   | @Certified.congrBody k vs _ body' _ pats _ _ hc r =>
     go ((go s hc).push (.app (.kind k) ⟨vs :: body' :: pats⟩)) r
 

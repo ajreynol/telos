@@ -537,44 +537,25 @@ partial def splitChar (rw : (m : Node) → Rw m) (m : Node) : Option (Rw m) :=
     else some (Rw.id m)
   | _ => none
 
-/-- `CTN_LEN_INEQ`: `(str.contains a b)` is `false` when `|b| > |a|`, as
-cvc5 proves it, through `(= a b)` being false (`str-eq-len-false`) and
-`(str.contains a b)` being `(= a b)` (`str-contains-leq-len-eq`). cvc5 proves
-the premise `(= (= (str.len a) (str.len b)) false)` by contradiction, in a
-scope; Logos's checker takes only closed assumptions, and telos's terms have
-free variables, so here it is `arith-eq-elim-int`, with the conjunct
-`(>= (str.len a) (str.len b))` false by `(< (str.len a) (str.len b))`
-(`ArithEntail`, `arith-elim-lt`) and `absorb`. -/
-def ctnLenIneqCmds (n : Node) : Option (List Eo.CCmd) := do
-  let #[a, b] := n.getChildren | none
+/-- `CTN_LEN_INEQ`: when `|a| < |b|`, containment reduces to equality by
+`str-contains-leq-len-eq`. To prove the lengths unequal, expand their
+equality to two bounds. The first bound is false by the strict inequality,
+so the conjunction is false. This also works below binders. -/
+def ctnLenIneq (n : Node) : Option (Rw n) := do
+  let .app (.kind .STRING_CONTAINS) #[a, b] := n | none
   let la := len a
   let lb := len b
-  let ltCmds ← ArithEntail.premiseProof (mkNode .LT #[la, lb]) tt
-  let geqCmds ← ArithEntail.premiseProof (mkNode .GEQ #[lb, la]) tt
-  let ge := mkNode .GEQ #[la, lb]
-  let le := mkNode .LEQ #[la, lb]
-  let ff := Node.const (.boolean false)
-  let st := fun (r : Eo.CRule) (args : List Node) (prems : List Int) =>
-    Eo.CCmd.step r (toArgList (args.map Node.toEo)) (prems.foldr .cons .nil)
-  return ltCmds ++ [                                   -- (= (< la lb) true)
-    st .arith_elim_lt [la, lb] [],                     -- (= (< la lb) (not (>= la lb)))
-    st .symm [] [0],
-    st .trans [] [0, 2],                               -- (= (not (>= la lb)) true)
-    st .true_elim [] [0],
-    st .false_intro [] [0],                            -- (= (>= la lb) false)
-    st .arith_eq_elim_int [la, lb] [],                 -- (= (= la lb) (and (>= la lb) (<= la lb)))
-    st .refl [le] [],
-    st .nary_cong [mkNode .AND #[ge, le]] [2, 0],      -- (= (and …) (and false (<= la lb)))
-    st .absorb [eqNode (mkNode .AND #[ff, le]) ff] [],
-    st .trans [] [3, 1, 0],                            -- (= (= la lb) false)
-    st .str_eq_len_false [a, b] [0]] ++                -- (= (= a b) false)
-    geqCmds ++ [
-    st .str_contains_leq_len_eq [a, b] [0],            -- (= (str.contains a b) (= a b))
-    st .trans [] [0, Int.ofNat geqCmds.length + 1]]
-
-@[inherit_doc ctnLenIneqCmds]
-def ctnLenIneq (n : Node) : Option (Rw n) := do
-  applyCmds ((← ctnLenIneqCmds n).foldr .cons .nil) n
+  let ge := mkNode .GEQ #[lb, la]
+  let hge ← PremiseProver.cert ArithEntail.premiseRw ge mkTrue
+  let lenEq := eqNode la lb
+  let r ← byTemplate .arithEqElimInt [la, lb] lenEq
+  let r ← r.next? fun m => Rw.congrArg m 0 fun bound =>
+    byNegation bound fun neg => do
+      let u ← byTemplateRev .arithElimLt [la, lb] neg
+      u.next? fun t => ArithEntail.premiseRw t mkTrue
+  let r ← r.next? fun m => byAbsorb m mkFalse
+  let c ← byTemplatePrem .strContainsLeqLenEq [a, b] hge n
+  c.next? (byTemplatePrem .strEqLenFalse [a, b] r.2)
 
 /-- `CTN_SPLIT`: `(str.contains "c₁…cₖ" t)`, for `t` of length at most one, is
 `(or (= "" t) (= c₁ t) … (= cₖ t))`, in that order. One character at a time:
@@ -1607,11 +1588,13 @@ def rewriteUpdate (rw : (m : Node) → Rw m) (n : Node) : Option (Rw n) :=
     if s.isConst && i.isConst && x.isConst then byEvaluate n else
     firstOf [
       fun _ => if (word? s).isEqSome [] || ArithEntail.check2 (intConst' (-1)) i || ArithEntail.check2 i (len s) then
-          byRuleProving rw Eo.CRule.str_update_oob [s, i, x]
-            [(eqNode (len (mkNode .STRING_SUBSTR #[s, i, intConst' 1])) (intConst' 0), true)] n else none,
+          do
+            let l := len (mkNode .STRING_SUBSTR #[s, i, intConst' 1])
+            let h ← PremiseProver.certEq (premiseProver rw) l ArithEntail.zero
+            byTemplatePrem .strUpdateOob [s, i, x] h n
+        else none,
       fun _ => if i == ArithEntail.zero && ArithEntail.checkEq (rw (len s)).1 (rw (len x)).1 then
-          byRuleProving rw Eo.CRule.str_update_fit [s, i, x]
-            [(eqNode i (intConst' 0), true), (eqNode (len s) (len x), true)] n else none,
+          byRuleE rw "str-update-fit" n else none,
       fun _ => if i == ArithEntail.zero && (getConcat s).length ≥ 2 &&
             ArithEntail.checkEq (rw (len (getConcat s).head!)).1 (rw (len x)).1 then
           byRuleE rw "str-update-concat-fit0" n else none,

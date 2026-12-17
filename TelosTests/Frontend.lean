@@ -12,6 +12,14 @@ open Telos Telos.Frontend
 
 namespace TelosTests.Frontend
 
+-- Preserve quoted symbols, doubled quotes, Unicode and empty argument lists
+-- identically in commands, diagnostic text and keys used for overloads.
+#guard
+  let examples : List Logos.Sexp := [
+    .atom "|a b|", .expr [], .expr [.atom "a", .expr [.atom "\"x\"\"λ\"", .expr []]],
+    .expr [.atom "declare-fun", .atom "f", .expr [], .expr [.atom "Set", .atom "Int"]]]
+  examples.all fun s => sexpText s == s.serialize
+
 -- Premises refer to the input assumptions in file order. Keep the parser
 -- error, failed refutation and missing SMT translation separate.
 private def contradiction := "(assume @a true) (assume @b (not true)) "

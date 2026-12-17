@@ -66,10 +66,9 @@ jobs:
         run: python3 scripts/testbed.py check --verbose --proofs
       - name: Runtime inventory and compiler regression checks
         run: python3 scripts/test-inventory.py
-      # the solver's run-time references to Logos, by purpose, and its
-      # declarations that use Logos terms, by area, are at most the ones
-      # recorded (lower them with --update-baseline)
-      - name: No new run-time calls to Logos nor uses of Logos terms (scripts/logos-runtime-baseline.json)
+      # Guard Logos references by purpose, replay sites by caller file and
+      # term uses by area. Lower the counts with --update-baseline.
+      - name: Guard Logos references, term uses and CPC replay sites
         run: python3 scripts/logos-runtime.py --check-baseline
       - name: The cvc5 pin agrees with the Logos pin (cvc5.toml)
         run: python3 scripts/check/cvc5-pin.py

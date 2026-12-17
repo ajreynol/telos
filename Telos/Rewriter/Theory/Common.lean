@@ -28,6 +28,14 @@ def byTemplateRev (r : TRule) (args : List Node) (n : Node) : Option (Rw n) := d
     some ⟨m, .static (.template r args true) (show r.Ok args m n from of_decide_eq_true h) (.refl m)⟩
   else none
 
+/-- Prove a Boolean expression false by rewriting its negation to true.
+Introduce a double negation, use the proof under the outer negation, then
+evaluate `(not true)`. -/
+def byNegation (n : Node) (prove : (p : Node) → Option (Rw p)) : Option (Rw n) := do
+  let r ← byTemplateRev .boolDoubleNotElim [n] n
+  let r ← r.next? fun m => Rw.congrArg m 0 fun p => (prove p).filter (·.1 == Node.mkTrue)
+  r.next? RuleSpec.evalStatic
+
 /-- Apply a template with one already certified equality premise. -/
 def byTemplatePrem (r : TRule) (args : List Node) {a b : Node} (p : Certified a b) (n : Node) :
     Option (Rw n) := do

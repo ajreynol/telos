@@ -214,36 +214,14 @@ def ineqElimConversion : Step := fun m =>
     rules (if m.getKind == .BITVECTOR_ULT then ["uf-int2bv-bvult-equiv"] else ["uf-int2bv-bvule-equiv"]) m
   else none
 
-/-- cvc5's `UltOnes` with the all-ones constant on the left: `(bvult ones x)` is
-`false`. CPC has no rule for it, so it is derived: `bv-ule-max` gives
-`(= (bvule x ones) true)` and `bv-ule-eliminate` gives
-`(= (bvule x ones) (not (bvult ones x)))`; then `symm`, `trans`, `true_elim` and
-`false_intro`. The rules write `ones` as `((_ int_to_bv w) (2^w - 1))`, so the
-literal is first written that way (`toSymbolic`). -/
-def ultOnesLeft : Step := fun m =>
-  match m.getChildren with
-  | #[c@(.const (.bitVector w v)), x] =>
-    if w ≥ 1 && v == 2 ^ w.toNat - 1 then do
-      let ones := Node.app (.indexed .INT_TO_BITVECTOR #[w]) #[.const (.integer v)]
-      let m' := mkNode .BITVECTOR_ULT #[ones, x]
-      let size := mkNode .BITVECTOR_SIZE #[x]
-      let maxE := mkNode .SUB #[mkNode .POW2 #[size], .const (.integer 1)]
-      let cmds : List Eo.CCmd := [
-        .step .evaluate (toArgList [size.toEo]) .nil,
-        .step .symm .nil (.cons 0 .nil),
-        .step .evaluate (toArgList [maxE.toEo]) .nil,
-        .step .symm .nil (.cons 0 .nil),
-        .step .bv_ule_max (toArgList [x.toEo, Eo.Term.Numeral v, Eo.Term.Numeral w]) (.cons 2 (.cons 0 .nil)),
-        .step .bv_ule_eliminate (toArgList [x.toEo, ones.toEo]) .nil,
-        .step .symm .nil (.cons 0 .nil),
-        .step .trans .nil (.cons 0 (.cons 2 .nil)),
-        .step .true_elim .nil (.cons 0 .nil),
-        .step .false_intro .nil (.cons 0 .nil)]
-      let r ← toSymbolic m m'
-      let _ := c
-      r.next? (applyCmds (cmds.foldr .cons .nil))
-    else none
-  | _ => none
+/-- `(bvult ones x)` is false. Introduce a double negation and rewrite the
+inner negation to `(bvule x ones)`, which `bv-ule-max` proves true. -/
+def ultOnesLeft : Step := fun m => do
+  let .app (.kind .BITVECTOR_ULT) #[c@(.const (.bitVector w v)), x] := m | none
+  if w < 1 || v != 2 ^ w.toNat - 1 then none
+  byNegation m fun neg => do
+    let s ← byTemplate .bvNotUlt [c, x] neg
+    s.next? (byRule "bv-ule-max")
 
 /-- cvc5's `AndOrXorConcatPullUp` applies when the first `concat` child has a
 constant, and its first constant is zero, one or all ones. -/

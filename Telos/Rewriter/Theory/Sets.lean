@@ -30,7 +30,8 @@ Each step is a CPC rule:
   equality (`sets-is-singleton-elim`,
   then `sets-eq-singleton-emp`, or `sets-choose-singleton` and `eq-refl`);
 * equalities of sets: `true` for equal sides (`eq-refl`), `false` for distinct
-  constants (`distinct_values`, `false_intro`), and otherwise oriented by the
+  constants (a membership witness, printed as `distinct_values` and
+  `false_intro`), and otherwise oriented by the
   term order (`eq-symm`).
 
 The rules whose premise is `(= x (as set.empty (Set T)))` are applied when `x`
@@ -50,8 +51,6 @@ Deviations from cvc5:
 * cvc5 orders set elements and arguments by node id; telos by its term order
   (`Node.lt`).
 -/
-
-open Eo
 
 namespace Telos
 
@@ -120,11 +119,51 @@ def byEmptyRule (r : EmptySetRule) (x : Node) (elem : Option TypeNode) (n : Node
   let m := r.rhs x E
   if h : r.Ok x E n m then some ⟨m, .static (.setsEmpty r x E) h (.refl _)⟩ else none
 
-/-- `(= a b)` is `false` for distinct constants `a` and `b`
-(`distinct_values`, then `false_intro`). -/
-def eqDistinctConsts (a b : Node) (n : Node) : Option (Rw n) :=
-  applyCmds (.cons (stepCmd .distinct_values [a, b])
-    (.cons (.step .false_intro .nil (.cons 0 .nil)) .nil)) n
+/-- The first difference in descending order belongs to exactly one set. -/
+private def witness : List Node → List Node → Option Node
+  | [], [] => none
+  | x :: _, [] | [], x :: _ => some x
+  | x :: xs, y :: ys =>
+    if x == y then witness xs ys else some (if x.lt y then y else x)
+
+mutual
+
+/-- Certify that a witness has different membership in the two sets.
+Nested set elements use the same test recursively. -/
+partial def eqDistinctConsts (a b : Node) (n : Node) : Option (Rw n) := do
+  if hn : n = eqNode a b then
+    let x ← witness (← constElems a) (← constElems b)
+    let p := eqNode (SetsLemma.member x a) (SetsLemma.member x b)
+    let r ← Rw.congrArg p 0 constMember
+    let r ← r.next? fun m => Rw.congrArg m 1 constMember
+    let r ← r.next? RuleSpec.evalStatic
+    if hf : r.1 = mkFalse then
+      if ht : (eqNode a b).smtTypeF = .Bool then
+        if hp : p.WellTyped then
+          return ⟨mkFalse, hn.symm ▸ Certified.setNe x ht hp (hf ▸ r.2) (.refl _)⟩
+  none
+
+private partial def constMember (n : Node) : Option (Rw n) := do
+  let #[x, s] := n.getChildren | none
+  match s with
+  | .const (.emptySet e) => byEmptyRule .member x (some e) n
+  | .app (.kind .SET_SINGLETON) #[y] =>
+    let r ← byTemplate .setsMemberSingleton [x, y] n
+    r.next? fun m =>
+      if x == y then byTemplate .eqRefl [x] m
+      else if (x, y) matches (.const _, .const _) then RuleSpec.evalStatic m
+      else eqDistinctConsts x y m
+  | .app (.kind .SET_UNION) #[a, b] =>
+    let r ← byTemplate .setsUnionMember [x, a, b] n
+    let r ← r.next? fun m => Rw.congrArg m 0 constMember
+    if r.1.getChildren[0]? == some mkTrue then
+      r.next? fun m => byAbsorb m mkTrue
+    else
+      let r ← r.next? fun m => Rw.congrArg m 1 constMember
+      r.next? RuleSpec.evalStatic
+  | _ => none
+
+end
 
 def respond {n : Node} (st : RewriteStatus) : Option (Rw n) → RewriteResponse n
   | some ⟨m, h⟩ => ⟨st, m, h⟩

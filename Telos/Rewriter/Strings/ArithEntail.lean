@@ -321,17 +321,16 @@ def proveGeq (p : Node) : Option (Rw p) := do
 
 /-- A certified rewrite of `(= a b)` to `true` for integer terms with the same
 polynomial after length introduction (cvc5's `checkEq`): length introduction
-under congruence, then `arith_poly_norm` and `true_intro`. -/
+under congruence, then rewrite the left to the right with `arith_poly_norm`
+and close the resulting reflexive equality. -/
 def proveEq (p : Node) : Option (Rw p) := do
-  let r := (Rw.id p).next fun m => Rw.congrArg m 0 fun c => some (lengthIntroRw c)
-  let r := r.next fun m => Rw.congrArg m 1 fun c => some (lengthIntroRw c)
-  match r.1.getChildren with
-  | #[a, b] =>
-    if !(isInt a) || !(List.Perm (polyOf a) (polyOf b) |> decide) then none
-    else r.next? fun m =>
-      applyCmds (.cons (.step .arith_poly_norm (.cons (eqFormula a b) .nil) .nil)
-        (.cons (.step .true_intro .nil (.cons 0 .nil)) .nil)) m
-  | _ => none
+  if p.getKind != .EQUAL then none
+  let r := lengthIntroRw p
+  let #[a, b] := r.1.getChildren | none
+  if !isInt a then none
+  let r ← r.next? fun m => Rw.congrArg m 0 fun c =>
+    if h : PolyEqOk c b then some ⟨b, .static .arithPoly h (.refl _)⟩ else none
+  r.next? (byTemplate .eqRefl [b])
 
 /-- A certified rewrite of `p` to `true`, for an arithmetic predicate `p`
 entailed by `ArithEntail` (`>=`, `<=`, or an equality by `checkEq`). -/

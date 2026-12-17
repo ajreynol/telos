@@ -13,8 +13,7 @@ proof follows the step exactly:
 
 * `SemProc.reorg` (the same conjuncts, up to nesting, `true` and repetition):
   under the assumption of each side, its conjuncts by `and_elim`, the other
-  side by `and_intro`, then `scope`, and the equivalence (`reorgE`, as
-  `andReorg` does);
+  side by `and_intro`, then `scope`, and the equivalence (`reorgE`);
 * `SemProc.learn` (literals learned by Boolean propagation): under the
   assumption of the conjunction, each item of the propagator's trace gets a
   fact from those of the items it depends on, with the clausal rules of the

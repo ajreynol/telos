@@ -17,13 +17,16 @@ its simplified form `b`: substitutions (`substFact`, congruence whose leaves
 are the facts `(= x t)` of the substitution), and certified rewrites embedded
 as they are (`rwFact`). `eq_resolve` turns a fact `a` and `(= a b)` into `b`.
 
-The proof is run by Logos's checker (`applyCmds`), so nothing here needs a
-proof.
+The remaining CPC fallbacks run these steps through Telos's checker
+(`applyCmds`). Proof export also uses the combinators below.
 -/
 
 namespace Telos.Preprocess
 
 open Eo Node Proof
+
+/-- A list of commands as a `CCmdList`. -/
+def cmdList (cs : List CCmd) : CCmdList := cs.foldr .cons .nil
 
 /-- Push a step. -/
 def stepE (r : CRule) (args : List Term) (prems : List Nat) : EmitM Nat :=
@@ -160,8 +163,8 @@ def andIntroE (ps : List Nat) : EmitM Nat :=
   | [p] => pure p
   | ps => stepE .and_intro [] ps
 
-/-- `(= a b)` from the facts `(=> a b)` at `i₁` and `(=> b a)` at `i₂`: as in
-`andReorg`, `implies_elim`, `cnf_equiv_neg1/2` and resolution. -/
+/-- Derive `(= a b)` from `(=> a b)` at `i₁` and `(=> b a)` at `i₂` by
+`implies_elim`, `cnf_equiv_neg1/2` and resolution. -/
 def equivOfE (ta tb : Term) (i₁ i₂ : Nat) : EmitM Nat := do
   let c₄ ← stepE .implies_elim [] [i₁]
   let c₂ ← stepE .implies_elim [] [i₂]

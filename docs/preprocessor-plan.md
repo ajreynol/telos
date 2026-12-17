@@ -246,19 +246,15 @@ stripping cases of strings' length-based unification and a few other string
 equalities, and
 copies of quantifiers that cvc5 keeps apart with fresh variables.
 
-Performance: the pipeline's reorganizations of the whole conjunction
-(splitting the input's conjunctions, adding `true` conjuncts for lemmas) were
-`aci_norm` steps, which Logos checks in cubic time (`list_setof` at every level
-of the nested conjunction); they took seconds on a few hundred assertions. They
-are now `andReorg` (`Telos/Preprocess/Conjunctions.lean`): a CPC proof by
-`assume_push`, `and_elim`, `and_intro`, `scope` and resolution, whose steps are
-list walks, still checked by Logos's checker, so it needed no proof. Lemmas are
-split by checking their own small proofs (`splitLemma`), and set in one
-congruence step. On Certora QF_UFNIA benchmarks, an 87KB file went from 80s to
-1.2s and a 36KB one from 14s to 0.6s; 0.13MB with 400 assertions takes 14s,
-growing about linearly, mostly in the rewriter's type checks (Logos's
-translation and typing of every node checked) and the checking of the two
-`andReorg` steps.
+The pipeline reorganizes the conjunction when splitting assertions or adding
+`true` placeholders for lemmas. The original CPC `aci_norm` check was cubic
+on nested conjunctions. Switching to two implications and resolution reduced
+an 87KB Certora QF_UFNIA example from 80s to 1.2s and a 36KB one from 14s to
+0.6s. Today `andReorg` (`Telos/Preprocess/Conjunctions.lean`) checks the
+flattened conjuncts directly on nodes with `SemProc.reorg` and uses the node
+ACI check for cases such as a single remaining literal. Only proof export
+constructs the two implications (`reorgE`). `splitLemma` takes each conjunct
+of a certified lemma using `Certified.andElim`.
 
 Phase 3 (status: see *Phases*): non-clausal simplification
 (`Telos/Preprocess/Passes/NonClausalSimp.lean`) with the circuit propagator

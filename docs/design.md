@@ -574,7 +574,7 @@ by profiles. Why: Logos terms are trees and its functions do not share work, so
 any check of a term that is a large DAG (the nested skolems of strings, for
 example) is exponential; and run-time checking is a constant cost on every step.
 
-**Progress and priorities for removing runtime uses of Logos terms (2026-12-16)**
+**Progress and priorities for removing runtime uses of Logos terms (2026-12-17)**
 
 1. **Solver certificates now use nodes.** The remaining 12 declarations
    that use Logos terms under `Telos/Solver` are in the CPC output code
@@ -679,15 +679,39 @@ example) is exponential; and run-time checking is a constant cost on every step.
     element sort and the endpoints of ten rules. Proof output supplies
     the explicit set sort and any reflexivity premise. The `sets` sample
     fell from 23,012 to 1,591 runs, 852 for distinct constant sets and
-    739 for evaluation of set operations.
-15. **Next, convert the remaining rewrite steps and side conditions.**
-    String and sequence evaluation, signed bit-vector modulus, constant
-    sets, distinctness and quantifier inequality elimination still use replay.
+    739 for evaluation of set operations. Across all ten modes (30,000
+    terms), steps 12–14 reduced checker runs from 78,075 to 27,756 and
+    readbacks from 37,519 to 16,091.
+15. **Prove constant sets unequal on nodes.** At the first difference
+    between the two ordered lists of elements, the largest remaining element
+    belongs to just one set. `Certified.setNe` checks the witness with certified
+    membership rewrites, including for nested sets. Proof export still uses
+    `distinct_values` and `false_intro`. The `sets` sample fell from 1,591
+    to 739 runs, all for evaluation of set operations.
+16. **Reuse node proofs of negative results and premises.** A proof that
+    the negation rewrites to true now certifies an unsigned comparison with
+    an all-ones lower bound, and the length bound used to disprove string
+    containment. String updates can use a certified equality premise directly.
+    Pipeline reorganization, purification, conditional lemmas and arithmetic
+    reductions no longer fall back to constructing CPC commands.
+17. **Combine arithmetic bounds on nodes.** Quantifier inequality elimination
+    uses `Certified.arithSum` to add bounds and polynomial normalization to
+    compare a minimum or maximum against each limit. The last replay site in
+    the quantifier rewriter is gone. The `quantifiers` sample fell from 183
+    checker runs to zero. Across all ten modes (30,000 terms), steps 15–17
+    reduced checker runs from 27,756 to 26,189 and readbacks from 16,091 to
+    14,524.
+18. **Next, convert the remaining rewrite steps and side conditions.**
+    Converting `str-indexof-strip-sym-len` and `inReInclusion` would remove
+    both replay sites in the string rewriter, bringing the total to 11.
+    The largest opportunity by execution count is constant evaluation.
+    In the `strings` sample, `evaluate` accounts for 13,159 of 18,997
+    checker runs. Evaluation of set operations still uses the shared
+    `checkBy` helper. Signed bit-vector modulus and other distinctness checks
+    also use replay.
     Track uses of `Node.ofEo`, typing fallbacks and the nil terminators that
     `Node.toEo` types (`typedNil`). Run `scripts/build-profile.sh` and then
     `python3 scripts/check/logos-profile.py` to repeat the fixed samples.
-    Across all ten modes (30,000 terms), steps 12–14 reduced checker runs
-    from 78,075 to 27,756 and readbacks from 37,519 to 16,091.
 
 These run telos's compiled code: the typing, translation, equalities,
 primitives, `__eo_typeof` and evaluator use telos's copies, each proven equal
@@ -716,12 +740,12 @@ the parser, which reads Logos's S-expressions straight into nodes and builds no
 terms. A step is to be justified on nodes, by a procedure proven once, with its
 CPC proof built only when a proof is printed. `scripts/logos-runtime.py`
 counts the declarations of the compiled code that use Logos's term types
-(`Eo.*`). On 2026-12-16, 410 declarations in 71 files translate, read back
+(`Eo.*`). On 2026-12-17, 388 declarations in 66 files translate, read back
 or work on terms outside the term machinery itself.
 
 | Area | Declarations | Files |
 | --- | ---: | ---: |
-| Rewriter and preprocessing steps | 227 | 53 |
+| Rewriter and preprocessing steps | 205 | 48 |
 | Typing and term helpers | 93 | 11 |
 | Solver certificates (proof output only) | 12 | 2 |
 | Reading terms back into nodes | 41 | 1 |
@@ -828,16 +852,37 @@ Model building and evaluation use cached SMT sorts and datatype layouts. The
 model evaluator checks the argument types of `distinct` directly, without
 constructing its CPC list.
 
-`scripts/logos-runtime.py` also counts the places in the compiled code that call
-Logos. On 2026-12-16 it finds none in solving. The 65 references in the front
-end and proof printing are for S-expressions, parsing and proof checking.
+**Call sites after proof erasure (2026-12-17)**
+
+`python3 scripts/logos-runtime.py --files --symbols` reports compiled
+applications and references to functions or values. A site counts once
+regardless of how often it runs.
+
+| Target and caller | Before | Now |
+| --- | ---: | ---: |
+| Logos from solving | 0 | 0 |
+| Logos from the front end and proof printing | 65 | 14 |
+| Telos's CPC replay API from solving | 22 | 13 |
+
+The front end now shares `sexpText` for 48 serialization sites and matches
+three literal atoms directly. The remaining 14 Logos references are seven
+applications and seven value or function references, all related to parsing.
+Five refer to S-expression parsers and nine to parser helpers and proof parsing.
+
+The 13 replay sites call Telos code. Eight are shared by many rules in
+`Rules/Match.lean` and `Theory/Common.lean`. Two more are in the string
+rewriter and three are in preprocessing. One converted rule
+can eliminate many executions while leaving its shared site in place.
+Use `--sites` to see individual callers and `scripts/check/logos-profile.py`
+to measure the number of executions on fixed samples.
+
 The inventory loads telos's own `Main.olean` even when the standalone Logos
 checker is built in the same workspace. The 272 references
 in the three typing files have been removed, as have 17 in `TypeNode.lean`
-(counted separately with `--scope all`, as specification code). CI checks that no
-count is above `scripts/logos-runtime-baseline.json`, neither the calls nor the
-declarations that use Logos terms, so none is added unnoticed; a change that
-removes some records the new counts (`--update-baseline`).
+(counted separately with `--scope all`, as specification code). CI checks
+Logos references by purpose, replay sites by caller file and declarations
+using Logos terms by area against `scripts/logos-runtime-baseline.json`.
+Record lower counts with `--update-baseline`.
 
 1. ~~Equivalence algebra, congruence, driver.~~ Done, with trivial theory
    rewriters.

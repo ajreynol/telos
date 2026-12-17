@@ -1,6 +1,5 @@
 import Telos.Rewriter.Rewriter
 import Telos.Rewriter.Theory.Common
-import Telos.Core.Proof.Emit
 
 /-!
 # Certified steps that introduce skolems
@@ -19,16 +18,7 @@ input conjunction (`Telos/Preprocess/Pipeline.lean`) and needs no new theorem:
 
 namespace Telos.Preprocess
 
-open Eo Node
-
-/-- A list of commands as a `CCmdList`. -/
-def cmdList (cs : List CCmd) : CCmdList := cs.foldr .cons .nil
-
-/-- The premise list of the previous step only. -/
-def prevPremise : CIndexList := .cons 0 .nil
-
-/-- The CPC step `(r args)` on the terms `args`, with no premises. -/
-def stepWith (r : CRule) (args : List Term) : CCmd := .step r (toArgList args) .nil
+open Node
 
 /-- `t` rewritten to its purification skolem `(@purify t)`: `skolem_intro`, then
 `symm`, statically (`StaticProc.purify`), for a well-typed `t`. -/
@@ -37,11 +27,6 @@ def purifyStep (t : Node) : Option (Rw t) :=
     some ⟨mkPurifySkolem t, .static .purify (show StaticProc.Ok .purify t (mkPurifySkolem t) from ⟨rfl, h⟩)
       (.refl _)⟩
   else none
-
-/-- The lemma proven by `cs` (its last fact), as a rewrite of `true`. -/
-def lemmaBy (cs : List CCmd) : Option (Rw mkTrue) :=
-  applyCmds (cmdList (cs ++ [.step .true_intro .nil prevPremise, .step .symm .nil prevPremise]))
-    mkTrue
 
 private partial def replaceRwM (t : Node) (r : Rw t) (n : Node) : RwM (Rw n) := do
   if h : n = t then return h ▸ r
@@ -54,9 +39,6 @@ private partial def replaceRwM (t : Node) (r : Rw t) (n : Node) : RwM (Rw n) := 
 subterms once for this replacement. -/
 def replaceRw (t : Node) (r : Rw t) (n : Node) : Rw n :=
   (replaceRwM t r n).run' {}
-
-/-- The CPC step `(and_elim i)` on the previous fact. -/
-def andElim (i : Int) : CCmd := .step .and_elim (toArgList [.Numeral i]) prevPremise
 
 /-- The conjuncts of the lemma `l`, flattened, each a certified rewrite of
 `true` (`Certified.andElim`, CPC's `true_elim` and `and_elim`), so

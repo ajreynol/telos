@@ -1,13 +1,21 @@
 {
   "front end and proof printing": {
-    "S-expression parsing/printing": 56,
+    "S-expression parsing/printing": 5,
     "parser/elaborator": 9
+  },
+  "CPC replay": {
+    "Telos/Preprocess/ConjProof.lean": 1,
+    "Telos/Preprocess/Passes/NonClausalSimp.lean": 1,
+    "Telos/Preprocess/Theory/StringsLenUnify.lean": 1,
+    "Telos/Rewriter/Rules/Match.lean": 5,
+    "Telos/Rewriter/Theory/Common.lean": 3,
+    "Telos/Rewriter/Theory/Strings.lean": 2
   },
   "Logos terms": {
     "TCB/spec: the translation": 40,
     "proof printing": 37,
     "reading terms back into nodes": 41,
-    "rewriter and preprocessing steps": 227,
+    "rewriter and preprocessing steps": 205,
     "solver certificates": 12,
     "term machinery: checker, copies of Logos functions": 1524,
     "typing and term helpers": 93

@@ -79,6 +79,33 @@ def raw := r#"a " /- literal -/ -- literal"# -- comment
         self.assertEqual(runtime.analyze(rows, {"Cpc.SmtTyping"}, "all")["logos_sites"], 2)
         self.assertEqual(runtime.analyze(rows[:3], {"Cpc.SmtTyping"}, "solver")["spec_boundary_sites"], 0)
 
+    def test_replay_counts_entry_sites_by_file(self):
+        api = "Telos.Core.Step.Certified"
+        checker = "Telos.Core.Check.FastCheck"
+
+        def row(module, callee, target=api, caller="example"):
+            return dict(module=module, caller="Telos." + caller, target_module=target,
+                        callee="Telos." + callee, line=20, form="application")
+
+        call = row("Telos.Rewriter.Example", "applyCmds")
+        rows = [call, call, {**call, "term_use": "on terms"},
+                row("Telos.Preprocess.Example", "applyCmdsTo._redArg"),
+                row("Telos.Solver.Example", "FastCheck.runFromEmpty", checker),
+                row("Telos.Rewriter.Example", "other"),
+                row(api, "applyRule"),
+                row(api, "applyCmdsToFormula", caller="applyCmdsTo"),
+                row(api, "FastCheck.runFromEmpty", checker, "applyCmds"),
+                row(checker, "FastCheck.run", checker, "FastCheck.runFromEmpty"),
+                row("Telos.Frontend.ProofCheck", "FastCheck.run", checker)]
+        data = runtime.analyze(rows, set(), "solver")
+        self.assertEqual(data["logos_sites"], 0)
+        self.assertEqual(data["replay_sites"], 5)
+        self.assertEqual(runtime.baseline_counts(data)[runtime.REPLAY], {
+            "Telos/Core/Step/Certified.lean": 1,
+            "Telos/Preprocess/Example.lean": 1, "Telos/Rewriter/Example.lean": 2,
+            "Telos/Solver/Example.lean": 1,
+        })
+
     @unittest.skipUnless(shutil.which("lake") and all(
         (ROOT / ".lake/build/lib/lean/Telos/Core/Node" / (name + ".olean")).is_file()
         for name in ("KindTy", "TypeToEo")), "requires the compiled typing modules")

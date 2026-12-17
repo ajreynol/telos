@@ -9,6 +9,7 @@ import Telos.Core.Profile
 import Telos.Core.Step.Static
 import Telos.Core.Step.Semantic
 import Telos.Core.Step.Tri
+import Telos.Core.Theory.Arith.SumUb
 import Telos.Core.Theory.Strings.ContainsConcat
 import Telos.Core.Theory.Strings.ContainsSplitChar
 import Telos.Core.Theory.Strings.SubstrConcatTail
@@ -16,20 +17,13 @@ import Telos.Core.Theory.Strings.SubstrConcatTail
 /-!
 # Certified rewrite steps
 
-Every rewrite telos performs is justified by CPC. A step from `n` to `m` is a
-CPC command list `cs` that Logos's checker, run from the empty state, accepts,
-and whose last proven fact is `(= n m)` (`ProvesEq`). `Certified n m` chains such
-steps.
+`Certified n m` chains rewrites justified by node checks, certified premises
+and congruence. For remaining replay steps, Telos checks that a CPC command
+list proves `(= n m)` from the empty state (`ProvesEq`).
 
-The certificate is checked by running Logos's own checker
-(`__eo_invoke_cmd_list`), which Logos proves sound for every CPC rule. So
-`Certified n m` implies that `n` and `m` are equivalent
-(`Certified.equiv`, `verification/TelosProofs/Core/Step/Certified.lean`), with no proof per
-rule. Code that produces certified results, such as the theory rewriters, needs
-no proof at all.
-
-Only steps are run, never assumptions, so facts with free variables (for example
-the body of a quantifier) can be proven.
+`Certified.equiv` (`verification/TelosProofs/Core/Step/Certified.lean`) proves
+that every such chain preserves the value of a well-typed input. The theory
+rewriters only need to construct the certificates.
 -/
 
 open Eo
@@ -55,10 +49,9 @@ def ProvesEq (cs : CCmdList) (n m : Node) : Prop :=
 instance (cs : CCmdList) (n m : Node) : Decidable (ProvesEq cs n m) :=
   inferInstanceAs (Decidable (_ ∧ _ ∧ _))
 
-/-- `n` rewrites to `m` by a chain of CPC-checked steps, at the top or below an
-operator. It is data, not a proposition: it keeps the command lists, so that a
-rewrite can be printed as a CPC proof (`Telos/Core/Proof/`). Its proof fields are
-erased at run time. -/
+/-- A chain of certified steps from `n` to `m`, at the top or below an operator.
+It keeps the data needed for CPC proof output (`Telos/Core/Proof/`). Its proof
+fields are erased at run time. -/
 inductive Certified : Node → Node → Type
   | refl (n : Node) : Certified n n
   /-- A CPC-checked step at the top. -/
@@ -84,7 +77,7 @@ inductive Certified : Node → Node → Type
   | static {n k m : Node} (p : StaticProc) : p.Ok n k → Certified k m → Certified n m
   /-- A semantically justified step: `p.Ok n k` holds, which implies that `n`
   and `k` are equivalent by a theorem (`SemProc.equiv`,
-  `Telos/Core/Step/Semantic.lean`); no CPC proof is run, nor printed. -/
+  `Telos/Core/Step/Semantic.lean`). CPC steps are built only on export. -/
   | semantic {n k m : Node} (p : SemProc) : p.Ok n k → Certified k m → Certified n m
   /-- A triangular substitution step on a conjunction (`Telos/Core/Step/Tri.lean`):
   `P.Ok n k` holds, with the certified rewrites its chains use. -/
@@ -120,6 +113,17 @@ and `and_elim`, `true_conjunct_equiv`), with no run of Logos's checker. -/
   with no run of Logos's checker. -/
   | ofEq {a b m : Node} :
       Certified Node.mkTrue (Node.eqNode a b) → Certified b m → Certified a m
+  /-- Two constant sets are unequal if they disagree on membership of `x`.
+  The witness is for certification. CPC exports this as `distinct_values`. -/
+  | setNe {a b m : Node} (x : Node) :
+      (Node.eqNode a b).smtTypeF = .Bool →
+      (Node.eqNode (SetsLemma.member x a) (SetsLemma.member x b)).WellTyped →
+      Certified (Node.eqNode (SetsLemma.member x a) (SetsLemma.member x b)) Node.mkFalse →
+      Certified Node.mkFalse m → Certified (Node.eqNode a b) m
+  /-- Add two certified bounds by `arith_sum_ub`. -/
+  | arithSum {m : Node} (s : ArithSum) :
+      s.check = true → Certified s.left Node.mkTrue → Certified s.right Node.mkTrue →
+      Certified Node.mkTrue m → Certified s.result m
   /-- A rewrite of the well-typed body of a quantifier
   (`Node.Equiv.congr_binder`). -/
   | congrBody {k : Kind} {vs body body' m : Node} {pats : List Node} :
@@ -143,6 +147,8 @@ def Certified.trans {a b c : Node} : Certified a b → Certified b c → Certifi
   | .substrConcatTail c h p rest, h₂ => .substrConcatTail c h p (rest.trans h₂)
   | .andElim j hj c rest, h₂ => .andElim j hj c (rest.trans h₂)
   | .ofEq c rest, h₂ => .ofEq c (rest.trans h₂)
+  | .setNe x ht hp c rest, h₂ => .setNe x ht hp c (rest.trans h₂)
+  | .arithSum s h l r rest, h₂ => .arithSum s h l r (rest.trans h₂)
 
 private theorem Certified.trans_refl {a b : Node} (h : Certified a b) :
     h.trans (.refl b) = h := by

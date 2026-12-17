@@ -45,16 +45,6 @@ open SmtEval
 
 namespace Telos.Frontend
 
-/-- `s` as text, as `Sexp.serialize` writes it, in linear time: `serialize`
-copies the text of a term into that of its parent, which is quadratic in the
-depth of nested `let`s. -/
-partial def sexpText (s : Sexp) : String := go "" s
-where
-  go (out : String) : Sexp → String
-    | .atom a => out ++ a
-    | .expr [] => out ++ "()"
-    | .expr (s :: ss) => (ss.foldl (fun out s => go (out.push ' ') s) (go (out.push '(') s)).push ')'
-
 /-- One `(simplify t)` of a script, read back. -/
 structure Query where
   /-- The term as written. -/
@@ -515,7 +505,7 @@ def argKey (f : String) (i : Nat) : String := s!"{f} {i}"
 
 /-- The types of the arguments of `f`, of sorts `args`, if one is `Real`. -/
 def argEnv (f : String) (args : List Sexp) : List (String × NumTy) :=
-  if args.any (· == .atom "Real") then args.zipIdx.map fun (T, i) => (argKey f i, NumTy.ofSort T) else []
+  if args.any (· matches .atom "Real") then args.zipIdx.map fun (T, i) => (argKey f i, NumTy.ofSort T) else []
 
 private def NumEnv.declare (e : NumEnv) (name : String) (args : List Sexp) (ret : Sexp) : NumEnv :=
   let globals := e.globals.insert name (NumTy.ofSort ret)
@@ -602,7 +592,7 @@ partial def typeTemplate (ps : List String) : Sexp → TypeTemplate
     | some k => .param k
     | none => .app a []
   | .expr (.atom h :: args) => .app h (args.map (typeTemplate ps))
-  | s => .app s.serialize []
+  | s => .app (sexpText s) []
 
 /-- A datatype declaration as read: its constructors, each with its name and
 its selectors' names and declared types, and the names of its parameters. -/
@@ -617,20 +607,20 @@ def DtDeclared.consNames (dd : DtDeclared) : List String :=
 /-- The constructors of a datatype declaration, `((C (s T) …) …)`, or
 `(par (P …) ((C (s T) …) …))` for a parametric one. -/
 def readConstructors (cs : Sexp) : Except String DtDeclared := do
-  let .expr cs := cs | throw s!"bad datatype constructors: {cs.serialize}"
+  let .expr cs := cs | throw s!"bad datatype constructors: {sexpText cs}"
   let (params, cs) ← match cs with
     | [.atom "par", .expr ps, .expr cs] =>
-      pure (← ps.mapM fun | .atom p => pure p | p => throw s!"bad parameter: {p.serialize}", cs)
-    | .atom "par" :: _ => throw s!"bad parametric datatype: {(Sexp.expr cs).serialize}"
+      pure (← ps.mapM fun | .atom p => pure p | p => throw s!"bad parameter: {sexpText p}", cs)
+    | .atom "par" :: _ => throw s!"bad parametric datatype: {sexpText (.expr cs)}"
     | cs => pure ([], cs)
   let cons ← cs.toArray.mapM fun c => match c with
     | .atom c => pure (c, #[])
     | .expr (.atom c :: sels) => do
       let sels ← sels.toArray.mapM fun
         | .expr [.atom s, ty] => pure (s, ty)
-        | s => throw s!"bad selector: {s.serialize}"
+        | s => throw s!"bad selector: {sexpText s}"
       pure (c, sels)
-    | c => throw s!"bad constructor: {c.serialize}"
+    | c => throw s!"bad constructor: {sexpText c}"
   return { cons, params }
 
 /-- The names of datatype constructors and selectors, by datatype, and the
@@ -665,7 +655,7 @@ def withParTypes (ss : List Sexp) (declared : List (String × Node)) (dtNames : 
         | [r'] => r'
         | rs => .expr (.atom "->" :: rs)
       instTypes r r' (instTypes a a' acc)
-    | .datatype s _, ty => if (parInstanceOf s).isSome then (s, ty.serialize) :: acc else acc
+    | .datatype s _, ty => if (parInstanceOf s).isSome then (s, sexpText ty) :: acc else acc
     | _, _ => acc
   termination_by sizeOf T
   -- (the type of a declared constant is the one in its node: `getType` would
@@ -762,7 +752,7 @@ def prepareScript (input : String) (cvc5Output : Bool := false) : Except String 
       if k.startsWith ":" then
         let v := match v with
           | .atom a => if a.length ≥ 2 && a.startsWith "\"" && a.endsWith "\"" then ((a.drop 1).dropEnd 1).toString else a
-          | v => v.serialize
+          | v => sexpText v
         options := options.push ((k.drop 1).toString, v)
     | _ => pure ()
     match s with
@@ -780,7 +770,7 @@ def prepareScript (input : String) (cvc5Output : Bool := false) : Except String 
       | .expr [.atom "get-value", .expr ts] =>
         -- a function, or an element of a sort, as a value
         if ts.any (hasFnValue macros) then
-          cmds := cmds.push (.inl (.unsupported s.serialize))
+          cmds := cmds.push (.inl (.unsupported (sexpText s)))
           continue
         let mut is := []
         for t in ts do
@@ -794,11 +784,11 @@ def prepareScript (input : String) (cvc5Output : Bool := false) : Except String 
         -- a sort (Eunoia's `(declare-const x Type)`), unless `Type` is a sort the
         -- script declared, as Logos's parser reads it then: its constants are
         -- numbered with the others (`constName`)
-        let isSort := ty == .atom "Type" && !sorts.contains "Type"
+        let isSort := (ty matches .atom "Type") && !sorts.contains "Type"
         direct := direct.push (.cmd s)
         if isSort then sorts := sorts.push x else consts := consts.push x
-        decls := decls.push s.serialize
-        symbols := symbols.push ⟨[x], (Sexp.expr [.atom "declare-fun", .atom x, .expr [], ty]).serialize⟩
+        decls := decls.push (sexpText s)
+        symbols := symbols.push ⟨[x], sexpText (.expr [.atom "declare-fun", .atom x, .expr [], ty])⟩
         if !isSort then
           items := items.push (.decl, x)
       | .expr [.atom "declare-fun", .atom x, .expr args, ret] =>
@@ -806,16 +796,17 @@ def prepareScript (input : String) (cvc5Output : Bool := false) : Except String 
         direct := direct.push (.cmd s)
         -- Eunoia has no `declare-fun`; a function is a constant of arrow type.
         let ty := if args.isEmpty then ret else .expr (.atom "->" :: args ++ [ret])
-        decls := decls.push (Sexp.expr [.atom "declare-const", .atom x, ty]).serialize
-        symbols := symbols.push ⟨[x], s.serialize⟩
+        decls := decls.push (sexpText (.expr [.atom "declare-const", .atom x, ty]))
+        symbols := symbols.push ⟨[x], sexpText s⟩
         items := items.push (.decl, x)
       | .expr [.atom "declare-sort", .atom x, _] =>
         direct := direct.push (.cmd s)
         sorts := sorts.push x
-        decls := decls.push s.serialize
-        symbols := symbols.push ⟨[x], s.serialize⟩
+        let src := sexpText s
+        decls := decls.push src
+        symbols := symbols.push ⟨[x], src⟩
       | .expr [.atom "declare-datatypes", .expr ds, .expr bodies] =>
-        if ds.length != bodies.length then throw s!"bad datatype declaration: {s.serialize}"
+        if ds.length != bodies.length then throw s!"bad datatype declaration: {sexpText s}"
         direct := direct.push (.cmd s)
         let mut names : List String := []
         for (d, body) in ds.zip bodies do
@@ -824,18 +815,19 @@ def prepareScript (input : String) (cvc5Output : Bool := false) : Except String 
             let dd ← readConstructors body
             dts := dts.push (name, dd)
             names := names ++ name :: dd.consNames
-          | _ => throw s!"bad datatype declaration: {s.serialize}"
-        decls := decls.push s.serialize
-        symbols := symbols.push ⟨names, s.serialize⟩
+          | _ => throw s!"bad datatype declaration: {sexpText s}"
+        let src := sexpText s
+        decls := decls.push src
+        symbols := symbols.push ⟨names, src⟩
       | .expr [.atom "declare-datatype", .atom name, body] =>
         let dd ← readConstructors body
         dts := dts.push (name, dd)
         direct := direct.push (.cmd s)
         -- As `declare-datatypes`, which Logos's parser reads.
         let arity := Sexp.atom (toString dd.params.length)
-        let s' := Sexp.expr [.atom "declare-datatypes", .expr [.expr [.atom name, arity]], .expr [body]]
-        decls := decls.push s'.serialize
-        symbols := symbols.push ⟨name :: dd.consNames, s'.serialize⟩
+        let src := sexpText (.expr [.atom "declare-datatypes", .expr [.expr [.atom name, arity]], .expr [body]])
+        decls := decls.push src
+        symbols := symbols.push ⟨name :: dd.consNames, src⟩
       -- a macro: its uses are expanded where read
       | .expr [.atom "define-fun", .atom _, .expr _, _, _] =>
         direct := direct.push (.cmd s)
@@ -853,10 +845,10 @@ def prepareScript (input : String) (cvc5Output : Bool := false) : Except String 
             "get-option", "check-sat-assuming", "get-difficulty", "get-learned-literals",
             "get-timeout-core", "get-abduct", "get-interpolant", "get-qe", "block-model",
             "get-instantiations", "get-proof", "get-unsat-core-lemmas"].contains c then
-          cmds := cmds.push (.inl (.unsupported s.serialize))
-        else throw s!"unsupported command: {s.serialize}"
-      | _ => throw s!"unsupported command: {s.serialize}"
-    | _ => throw s!"unsupported command: {s.serialize}"
+          cmds := cmds.push (.inl (.unsupported (sexpText s)))
+        else throw s!"unsupported command: {sexpText s}"
+      | _ => throw s!"unsupported command: {sexpText s}"
+    | _ => throw s!"unsupported command: {sexpText s}"
   return { commands := ss, decls, consts, sorts, dts, items, cmds, produceModels,
            produceProofs, options, logic, decision, symbols, inputs := direct }
 

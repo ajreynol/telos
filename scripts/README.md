@@ -23,9 +23,10 @@ Run them from anywhere; each finds the repository from its own path.
 - `lean_inventory.py`, `loc-summary.py`, `logos-runtime.py`,
   `test-inventory.py`: lines of code, the trusted base, and where the solver
   runs Logos or uses Logos terms. `logos-runtime.py --check-baseline` (in CI)
-  fails when there are more of those references, or more declarations that
-  use Logos terms, than `logos-runtime-baseline.json` records; after removing
-  some, record the new counts with `--update-baseline`.
+  guards compiled Logos references by purpose, calls into Telos's CPC replay
+  helpers by caller file, and declarations that use Logos terms by area.
+  After removing sites, record the lower counts in `logos-runtime-baseline.json`
+  with `--update-baseline`.
 - `build-profile.sh`: telos with the profiling probes, in `.lake/profile`.
 - `check/logos-profile.py` reports checker runs, readbacks and typing
   fallbacks for ten fixed fuzz samples. It also checks that the shared
@@ -91,13 +92,15 @@ tracing enabled.
 
 ```sh
 python3 scripts/loc-summary.py
-python3 scripts/logos-runtime.py
+python3 scripts/logos-runtime.py --files --symbols
 python3 scripts/logos-runtime.py --check-baseline
 bash scripts/profile.sh
 python3 scripts/check/logos-profile.py
 ```
 
 `loc-summary.py` counts the trusted base and specification, solver code, and
-verification proofs. `logos-runtime.py` inventories runtime references to
-Logos. Their `--help` output describes the counts and options.
+verification proofs. `logos-runtime.py` counts static sites after Lean erases
+proofs. Use `--sites` to find individual callers or inspect the `logos` and
+`replay` arrays in `--json`. One replay site can handle many rules. To count
+executions on sample inputs, use `check/logos-profile.py`.
 `profile.sh` measures where rewriting spends its time.

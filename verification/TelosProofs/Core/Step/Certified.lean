@@ -5,6 +5,7 @@ import TelosProofs.Core.ChildTyping
 import TelosProofs.Core.Step.Tri
 import TelosProofs.Core.Step.Learn
 import TelosProofs.Core.PremStep
+import TelosProofs.Core.Theory.Arith.SumUb
 import TelosProofs.Core.Theory.Strings.ContainsConcat
 import TelosProofs.Core.Theory.Strings.ContainsSplitChar
 import TelosProofs.Core.Theory.Strings.SubstrConcatTail
@@ -12,12 +13,9 @@ import TelosProofs.Core.Theory.Strings.SubstrConcatTail
 /-!
 # Certified steps are equivalences
 
-`Certified n m` (`Telos/Core/Step/Certified.lean`) chains CPC command lists, each
-accepted by Logos's checker from the empty state with last proven fact `(= n m)`.
-Logos proves that such a fact is well typed and true in every well-formed model
-(`proven_from_empty_valid`, from its checker soundness proof for every CPC rule).
-Hence `Certified n m` implies `n.Equiv m` (`Certified.equiv`), with no proof per
-rule. That theorem is `LogosFacts.checker_sound` here (`TelosProofs/Core/LogosFacts.lean`).
+`Certified.equiv` combines the soundness of the node checks with congruence
+and the equivalences supplied by certified premises. For CPC command lists,
+`LogosFacts.checker_sound` gives the equivalence from `ProvesEq`.
 -/
 
 open Eo Smtm
@@ -48,8 +46,56 @@ theorem wellTyped_of_eq {a b : Node} (h : (Node.eqNode a b).smtTypeF = .Bool) :
     rw [← Template.toEo_eq]; rfl, Node.typeof_eqFormula, typeof_eq_eq_bool_iff] at h
   exact ⟨h.1, by unfold Node.WellTyped; rw [← h.2]; exact h.1⟩
 
+private theorem eq_smt (a b : Node) :
+    (Node.eqNode a b).toSmt = SmtTerm.eq a.toSmt b.toSmt := by
+  unfold Node.toSmt Node.eqNode Node.mkNode
+  rw [toEo_eqNode]
+  rfl
+
+private theorem member_eval (M : SmtModel) (x a : Node) :
+    __smtx_model_eval M (SetsLemma.member x a).toSmt =
+      __smtx_model_eval_set_member (__smtx_model_eval M x.toSmt) (__smtx_model_eval M a.toSmt) := by
+  have he : (SetsLemma.member x a).toSmt = SmtTerm.set_member x.toSmt a.toSmt := by
+    unfold Node.toSmt SetsLemma.member Node.mkNode
+    rw [Template.toEo_spine2 (k := .SET_MEMBER) (op := .set_member) rfl]
+    rfl
+  rw [he, __smtx_model_eval.eq_def]
+
+private theorem member_congr (v s t : SmtValue) (h : SmtValueRel s t) :
+    __smtx_model_eval_set_member v s = __smtx_model_eval_set_member v t := by
+  unfold SmtValueRel __smtx_model_eval_eq at h
+  split at h
+  · rfl
+  · simp only [native_veq, SmtValue.Boolean.injEq, decide_eq_true_eq] at h
+    rw [h]
+
 section
 variable [LogosFacts]
+
+/-- Equal sets give the same membership result for every witness. -/
+theorem setNe_equiv {a b x : Node} (ht : (Node.eqNode a b).smtTypeF = .Bool)
+    (hp : (Node.eqNode (SetsLemma.member x a) (SetsLemma.member x b)).Equiv Node.mkFalse) :
+    (Node.eqNode a b).Equiv Node.mkFalse := by
+  rw [Node.smtTypeF_eq] at ht
+  refine (Node.equiv_iff _ _).2 ⟨?_, ?_, fun M hM => ?_⟩
+  · change (Node.eqNode a b).smtType ≠ .None
+    rw [ht]
+    simp
+  · rw [toSmt_mkFalse, typeof_false]
+    exact ht
+  · have h := ((Node.equiv_iff _ _).1 hp).2.2 M hM
+    rw [eq_smt, model_eval_eq_eq, member_eval, member_eval, toSmt_mkFalse, eval_false] at h
+    rw [eq_smt, model_eval_eq_eq, toSmt_mkFalse, eval_false]
+    obtain ⟨v, hv⟩ := eval_eq_boolean (__smtx_model_eval M a.toSmt) (__smtx_model_eval M b.toSmt)
+    rw [hv]
+    cases v
+    · exact LogosFacts.value_rel_refl _
+    · rw [member_congr _ _ _ hv] at h
+      have he := LogosFacts.value_rel_refl
+        (__smtx_model_eval_set_member (__smtx_model_eval M x.toSmt) (__smtx_model_eval M b.toSmt))
+      unfold SmtValueRel at he
+      rw [he] at h
+      simp [SmtValueRel, __smtx_model_eval_eq, native_veq] at h
 
 /-- **A conjunct of a valid lemma is valid**: if `true` is equivalent to
 `(and cs)`, it is to each `cs[j]` (CPC's `true_elim` and `and_elim`). -/
@@ -79,8 +125,7 @@ theorem true_conjunct_equiv {cs : Array Node} (j : Nat) (hj : j < cs.size)
 /-- **An equation that is a valid lemma is an equivalence**: if `true` is
 equivalent to `(= a b)`, `a` is to `b` (CPC's `symm` and `true_elim`). -/
 theorem true_eq_equiv {a b : Node} (h : Node.mkTrue.Equiv (Node.eqNode a b)) : a.Equiv b := by
-  have hE : (Node.eqNode a b).toSmt = SmtTerm.eq a.toSmt b.toSmt := by
-    unfold Node.toSmt Node.eqNode Node.mkNode; rw [toEo_eqNode]; rfl
+  have hE := eq_smt a b
   obtain ⟨-, hty, hev⟩ := (Node.equiv_iff _ _).1 h
   rw [toSmt_mkTrue, typeof_true, hE, typeof_eq_eq, eq_comm, typeof_eq_eq_bool_iff] at hty
   refine (Node.equiv_iff _ _).2 ⟨hty.1, hty.2, fun M hM => ?_⟩
@@ -159,6 +204,15 @@ theorem Certified.equiv {n m : Node} (h : Certified n m) (hn : n.WellTyped) : n.
       show __smtx_typeof Node.mkTrue.toSmt ≠ _
       rw [toSmt_mkTrue, typeof_true]; simp
     have h₁ := true_eq_equiv (ihc ht)
+    exact h₁.trans (ih h₁.wellTyped_right)
+  | setNe x ht hp _ _ ihp ih =>
+    have h₁ := setNe_equiv ht (ihp hp)
+    exact h₁.trans (ih h₁.wellTyped_right)
+  | arithSum s h _ _ _ ihl ihr ih =>
+    have ht := h
+    simp only [ArithSum.check, Bool.and_eq_true, beq_iff_eq, Node.smtTypeF_eq] at ht
+    have h₁ := ArithSum.equiv h (ihl (by simp [Node.WellTyped, ht.1.1.2]))
+      (ihr (by simp [Node.WellTyped, ht.1.2]))
     exact h₁.trans (ih h₁.wellTyped_right)
   | @congrBody k vs body body' m pats hk hb _ _ ihb ih =>
     have hk' : k = .FORALL ∨ k = .EXISTS := by cases k <;> simp_all [Kind.isQuantifier]

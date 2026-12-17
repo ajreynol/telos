@@ -22,10 +22,14 @@ CI runs it.
 It also counts the places that use Logos terms (the inductive types of namespace
 `Eo`: `Term`, the CPC commands, ...): the declarations of telos's compiled code
 that translate nodes to Logos terms, read terms back into nodes, or work on them,
-by area. Telos does not translate to Logos terms at run time (docs/design.md,
-End goal): --check-baseline also fails when an area has more of them than
-recorded. The front end is not counted: it uses terms only to check and print
-proofs, when asked (its parser reads S-expressions into nodes).
+by area. The goal is to remove these translations while solving (docs/design.md,
+End goal). --check-baseline also fails when an area has more of them than
+recorded. The front end is exempt from this term count because it uses terms
+only to check and print proofs on request.
+
+Also count solving code's calls into Telos's CPC replay helpers by caller
+file. A single site can serve many rules. These are calls to Telos, counted
+separately from Logos references. --check-baseline enforces both counts.
 
 By default builds all production Lean modules first (no verification/Mathlib
 build), then reports calls from category (2). --scope all also reports callers
@@ -48,6 +52,12 @@ from lean_inventory import (
 BASELINE = ROOT / "scripts/logos-runtime-baseline.json"
 FRONT_END = "front end and proof printing"
 TERMS = "Logos terms"
+REPLAY = "CPC replay"
+REPLAY_API = {
+    "Telos.applyCmds", "Telos.applyCmdsTo", "Telos.applyCmdsToFormula", "Telos.applyRule",
+    "Telos.instDecidableProvesEq", "Telos.runFromEmpty",
+    "Telos.FastCheck.runFromEmpty", "Telos.FastCheck.run",
+}
 
 
 def is_logos(module: str) -> bool:
@@ -137,6 +147,18 @@ def source_decl(name: str) -> str:
     return name
 
 
+def is_replay(row: dict) -> bool:
+    """Count entry into the replay API, not calls within its implementation."""
+    if row["target_module"] not in {"Telos.Core.Step.Certified", "Telos.Core.Check.FastCheck"}:
+        return False
+    return (group(row) == "solving" and source_decl(row["callee"]) in REPLAY_API
+            and source_decl(row["caller"]) not in REPLAY_API)
+
+
+def replay_counts(rows: list[dict]) -> dict[str, int]:
+    return dict(sorted(Counter(module_path(r["module"]) for r in rows).items()))
+
+
 def term_places(rows: list[dict]) -> dict[str, dict[str, set[str]]]:
     """By area, by module, the source declarations that use Logos terms."""
     places: dict[str, dict[str, set[str]]] = defaultdict(lambda: defaultdict(set))
@@ -180,7 +202,7 @@ def analyze(rows: list[dict], logos_spec: set[str], scope: str) -> dict:
     term_rows = [r for r in rows if "term_use" in r]
     rows = [r for r in rows if "term_use" not in r]
     paths = spec_paths(rows, logos_spec)
-    logos, library, boundary = [], [], []
+    logos, library, boundary, replay = [], [], [], []
     for row in rows:
         category = category_of(module_path(row["module"]))
         if category not in {"solver", "spec"}:
@@ -192,6 +214,8 @@ def analyze(rows: list[dict], logos_spec: set[str], scope: str) -> dict:
                 library.append(row)
         if category != "solver":
             continue
+        if is_replay(row):
+            replay.append(row)
         direct = is_spec(row["target_module"], logos_spec)
         via_logos = is_logos(row["target_module"]) and row["callee"] in paths
         if direct or via_logos:
@@ -200,6 +224,7 @@ def analyze(rows: list[dict], logos_spec: set[str], scope: str) -> dict:
     return {"metric": "static base-LCNF application/reference sites (proof-erased)",
             "scope": scope, "logos_sites": len(logos), "logos": logos,
             "by_purpose": by_purpose(logos),
+            "replay_sites": len(replay), "replay": replay,
             "library_specialization_sites": len(library), "library_specializations": library,
             "spec_boundary_sites": len(boundary), "spec_boundary": boundary,
             "term_places": {area: {m: sorted(ds) for m, ds in sorted(mods.items())}
@@ -238,6 +263,10 @@ def report(data: dict, *, symbols: bool, files: bool, sites: bool):
         print("\nBy caller file:")
         for module, count in sorted(Counter(r["module"] for r in rows).items()):
             print(f"  {count:>6}  {module_path(module)}")
+    print(f"\n{REPLAY} in solving (calls to Telos's checker helpers): {data['replay_sites']} sites")
+    if files:
+        for path, count in replay_counts(data["replay"]).items():
+            print(f"  {count:>6}  {path}")
     places = data["term_places"]
     print(f"\n{TERMS}: declarations that translate nodes to Logos terms (`Eo.*`), read them back "
           "or work on them")
@@ -257,6 +286,9 @@ def report(data: dict, *, symbols: bool, files: bool, sites: bool):
         print("\nLogos sites (locations identify the containing declaration):")
         for row in rows:
             print(f"  {module_path(row['module'])}:{row['line']}  {row['caller']} -> {row['callee']} ({row['form']})")
+        print(f"\n{REPLAY} sites:")
+        for row in data["replay"]:
+            print(f"  {module_path(row['module'])}:{row['line']}  {row['caller']} -> {row['callee']}")
         print("\nTCB/spec dependency paths:")
         for row in boundary:
             print(f"  {module_path(row['module'])}:{row['line']}  " + " -> ".join(row["path"]))
@@ -272,6 +304,7 @@ def report(data: dict, *, symbols: bool, files: bool, sites: bool):
 
 def baseline_counts(data: dict) -> dict[str, dict[str, int]]:
     counts = by_purpose([r for r in data["logos"] if r["category"] == "solver"])
+    counts[REPLAY] = replay_counts(data["replay"])
     counts[TERMS] = {area: sum(len(ds) for ds in mods.values())
                      for area, mods in data["term_places"].items() if area not in FREE_AREAS}
     return counts
@@ -287,15 +320,15 @@ def check_baseline(data: dict) -> bool:
             if now != then:
                 (more if now > then else fewer).append(f"  {g}: {p}: {then} -> {now}")
     if more:
-        print("New run-time references to Logos, or new places that use Logos terms "
+        print("New Logos references, CPC replay sites or uses of Logos terms "
               "(scripts/logos-runtime.py --symbols --sites shows them):")
         print("\n".join(more))
     if fewer:
-        print("Fewer run-time references to Logos than recorded; record them with "
+        print("Record the lower runtime counts with "
               "scripts/logos-runtime.py --update-baseline:")
         print("\n".join(fewer))
     if not more and not fewer:
-        print(f"Logos references match {BASELINE.relative_to(ROOT)}.")
+        print(f"Logos and CPC replay counts match {BASELINE.relative_to(ROOT)}.")
     return not more
 
 
@@ -309,9 +342,9 @@ def main() -> int:
     parser.add_argument("--json", action="store_true", help="machine-readable report with all sites")
     parser.add_argument("--check-no-spec", action="store_true", help="exit 1 if solver runtime references reach the TCB/spec")
     parser.add_argument("--check-baseline", action="store_true",
-                        help="exit 1 if a count by purpose of the solver code is above the baseline")
+                        help="exit 1 if a Logos reference, term use or CPC replay count exceeds the baseline")
     parser.add_argument("--update-baseline", action="store_true",
-                        help="record the solver code's counts by purpose as the baseline")
+                        help="record the current Logos, term use and replay counts as the baseline")
     args = parser.parse_args()
     modules = []
     for path in lean_files(ROOT):

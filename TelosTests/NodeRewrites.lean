@@ -1,5 +1,7 @@
 import Telos.Preprocess.Theory.BVStaticRewrite
 import Telos.Preprocess.Passes.NonClausalSimp
+import Telos.Preprocess.Passes.TheoryPreprocess
+import Telos.Preprocess.ProofExt
 import Telos.Rewriter.Rewrite
 import Telos.Core.Proof.Emit
 
@@ -144,7 +146,12 @@ private def word : Node := .var "word" (.bitVector 8)
 private def staticSteps {n m : Node} : Certified n m → Bool
   | .refl _ => true
   | .static _ _ rest => staticSteps rest
+  | .symm _ child rest | .ofEq child rest => staticSteps child && staticSteps rest
+  | .setNe _ _ _ child rest => staticSteps child && staticSteps rest
+  | .arithSum _ _ l r rest => staticSteps l && staticSteps r && staticSteps rest
   | .congrArg _ _ _ _ _ child rest => staticSteps child && staticSteps rest
+  | @Certified.congr _ cs _ _ _ _ _ children rest =>
+    (List.finRange cs.size).all (fun i => staticSteps (children i i.isLt)) && staticSteps rest
   | .prem _ _ ps _ ca cb rest =>
     (List.finRange ps.length).all (fun i => staticSteps (ca i i.isLt) && staticSteps (cb i i.isLt)) &&
       staticSteps rest
@@ -153,6 +160,50 @@ private def staticSteps {n m : Node} : Certified n m → Bool
 private def staticRule (name : String) (n expected : Node) : Bool := Id.run do
   let some r := byRule name n | return false
   return staticSteps r.2 && replay r expected
+
+-- Proofs constructed from smaller node certificates should still replay
+-- when emitted. Check negative cases before the generic rewriter runs.
+#guard Id.run do
+  let some r := BvRewriter.ultOnesLeft (mkNode .BITVECTOR_ULT #[bv 8 255, word]) | return false
+  return staticSteps r.2 && replay r mkFalse
+#guard (BvRewriter.ultOnesLeft (mkNode .BITVECTOR_ULT #[bv 8 254, word])).isNone
+#guard (BvRewriter.ultOnesLeft (mkNode .BITVECTOR_ULT #[bv 4 15, word])).isNone
+
+private def str : Node := .var "str" .string
+private def longer := mkNode .STRING_CONCAT #[str, .const (.string [97])]
+
+#guard Id.run do
+  let n := eqNode (StringsRewriter.len longer)
+    (mkNode .ADD #[int 1, StringsRewriter.len str])
+  let some r := ArithEntail.proveEq n | return false
+  return staticSteps r.2 && replay r mkTrue
+#guard (ArithEntail.proveEq (eqNode x y)).isNone
+#guard (ArithEntail.proveEq (mkNode .LEQ #[x, x])).isNone
+#guard Id.run do
+  let some r := StringsRewriter.ctnLenIneq (mkNode .STRING_CONTAINS #[str, longer]) | return false
+  return staticSteps r.2 && replay r mkFalse
+#guard (StringsRewriter.ctnLenIneq (mkNode .STRING_CONTAINS #[str, str])).isNone
+
+#guard Id.run do
+  let n := mkNode .STRING_UPDATE #[str, int 0, mkNode .STRING_REV #[str]]
+  let some r := StringsRewriter.rewriteUpdate (fun t => rewriteCert t) n | return false
+  return staticSteps r.2 && replay r (mkNode .STRING_REV #[str])
+#guard Id.run do
+  let n := mkNode .STRING_UPDATE #[str, int (-1), str]
+  let some r := StringsRewriter.rewriteUpdate (fun t => rewriteCert t) n | return false
+  return staticSteps r.2 && replay r str
+
+#guard (Preprocess.iteLemma (iteNode p x q)).isNone
+#guard (Preprocess.purifyLemma (mkNode .NOT #[x])).isNone
+#guard (Preprocess.arithPpRewrite (mkNode .ABS #[p])).isNone
+#guard (Preprocess.arithPpRewrite (mkNode .INTS_DIVISION_TOTAL #[x, int 0])).isNone
+#guard Id.run do
+  let n := mkNode .AND #[mkNode .AND #[p, q], p, mkTrue]
+  let m := mkNode .AND #[q, p]
+  let some r := Preprocess.andReorg n m | return false
+  let .semantic .reorg .. := r.2 | return false
+  let .ok steps := Proof.emitProof r Preprocess.preprocessExt | return false
+  return r.1 == m && decide (ProvesEq ((Proof.toCmds steps).foldr .cons .nil) n m)
 
 -- ACI and absorption keep the entire equation as a node for the shared
 -- printer. An early conflict can leave a large, untouched operand here.
@@ -178,6 +229,23 @@ private def staticRule (name : String) (n expected : Node) : Bool := Id.run do
   let some back := Rw.reverse p r | return false
   let .symm .. := back.2 | return false
   return replay back n && (Rw.reverse q r).isNone
+
+-- A minimum or maximum of the limits falsifies every disjunct.
+private def checkBounds (v : Node) (lits : Array Node) : Bool := Id.run do
+  let some (_, small, bds) := QuantifiersRewriter.ineqVar #[v] lits | return false
+  let some chain := QuantifiersRewriter.ineqChain v small bds | return false
+  let n := QuantifiersRewriter.substitute v chain.t (mkNode .OR lits)
+  let some r := chain.falsify n | return false
+  return staticSteps r.2 && replay r mkFalse && (chain.falsify (mkNode .OR #[p, q])).isNone
+
+private def ge (a b : Node) := mkNode .GEQ #[a, b]
+private def boundI := mkBoundVar "i" .integer
+private def boundR := mkBoundVar "r" .real
+#guard checkBounds boundI #[ge boundI x, notNode (ge y boundI), eqNode boundI (int 2)]
+#guard checkBounds boundI #[ge x boundI, notNode (ge boundI y), eqNode boundI (int 2)]
+#guard checkBounds boundR #[ge boundR realX, eqNode boundR half]
+#guard checkBounds boundR #[ge half boundR, ge realX boundR]
+#guard (QuantifiersRewriter.ineqVar #[boundI] #[ge boundI x, ge x boundI]).isNone
 
 -- Pulling a quantifier under an outer binder can leave an unrelated
 -- variable free. The renaming must still reject capture.
@@ -221,6 +289,23 @@ private def e : Node := .const (.emptySet .integer)
 #guard emptyStep .eqSingleton x (eqNode e (mkNode .SET_SINGLETON #[x])) mkFalse
 #guard (SetsRewriter.byEmptyRule .isEmpty s (some .boolean) (mkNode .SET_IS_EMPTY #[s])).isNone
 #guard (SetsRewriter.byEmptyRule .member p (some .integer) (mkNode .SET_MEMBER #[p, e])).isNone
+
+private def setNe (a b : Node) : Bool := Id.run do
+  let some r := SetsRewriter.eqDistinctConsts a b (eqNode a b) | return false
+  let .setNe .. := r.2 | return false
+  return staticSteps r.2 && replay r mkFalse
+
+private def intSet (xs : List Int) := SetsRewriter.elementsToSet .integer (xs.map int)
+#guard setNe e (intSet [1])
+#guard setNe (intSet [1]) (intSet [2])
+#guard setNe (intSet [3, 2, 1]) (intSet [3, 1])
+#guard setNe (intSet [3, 2]) (intSet [3, 2, 1])
+#guard setNe (intSet [3, 2]) (intSet [2, 1])
+#guard setNe (mkNode .SET_SINGLETON #[intSet [1]]) (mkNode .SET_SINGLETON #[intSet [2]])
+#guard (SetsRewriter.eqDistinctConsts e e (eqNode e e)).isNone
+#guard (SetsRewriter.eqDistinctConsts e (intSet [1]) (eqNode e e)).isNone
+#guard (SetsRewriter.eqDistinctConsts e (mkNode .SET_SINGLETON #[mkTrue])
+  (eqNode e (mkNode .SET_SINGLETON #[mkTrue]))).isNone
 
 private def bit : Node := .var "bit" (.bitVector 1)
 private def zero := bv 1 0

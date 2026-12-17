@@ -1,9 +1,6 @@
-import Telos.Rewriter.Theory.BVExtractProof
 import Telos.Rewriter.Theory.Common
 import Telos.Rewriter.Rewriter
-import Telos.Core.Node.OfEo
 import Telos.Rewriter.Theory.Nnf
-import Telos.Core.Proof.Emit
 import Telos.Core.Proof.Shared
 import Telos.Rewriter.Theory.Arith
 import Telos.Rewriter.Theory.BVInvert
@@ -51,8 +48,6 @@ Logos, identifies bound variables by name and type, so they are the same
 variables. Instantiation patterns (which have no CPC counterpart) are kept or
 dropped as cvc5's steps do (`rewriteForallPats`).
 -/
-
-open Eo
 
 namespace Telos
 
@@ -589,137 +584,111 @@ structure IneqChain where
   /-- the proof of `(= E[v := t] false)`, from `E[v := t]` -/
   falsify : (m : Node) → Option (Rw m)
 
+/-- An arithmetic bound together with the proof that it holds. -/
+private structure BoundFact where
+  pred : Node
+  cert : Certified pred mkTrue
+
+private def BoundFact.ofRw {p : Node} (r : Rw p) : Option BoundFact :=
+  if h : r.1 = mkTrue then some ⟨p, h ▸ r.2⟩ else none
+
+private def BoundFact.prove (f : BoundFact) (p : Node) : Option (Rw p) :=
+  if h : f.pred = p then some ⟨mkTrue, h ▸ f.cert⟩ else none
+
+/-- Add two bounds and normalize the sum to the requested relation.
+This gives both transitivity and strengthening by adding `0 < 1`. -/
+private def sumBound (l r : BoundFact) (target : Node) : Option BoundFact := do
+  let #[a, b] := l.pred.getChildren | none
+  let #[c, d] := r.pred.getChildren | none
+  let #[x, y] := target.getChildren | none
+  let s : ArithSum := ⟨a, b, c, d, r.pred.getKind == .LT⟩
+  if hl : l.pred = s.left then
+    if hr : r.pred = s.right then
+      if h : s.check = true then
+        let sum : BoundFact := ⟨s.result, .arithSum s h (hl ▸ l.cert) (hr ▸ r.cert) (.refl _)⟩
+        let diff := mkNode .SUB #[mkNode .ADD #[a, c], mkNode .ADD #[b, d]]
+        let norm ← Arith.polyNormRel target 1 1 (mkNode .SUB #[x, y]) diff s.result
+        return ← BoundFact.ofRw (← norm.next? sum.prove)
+  none
+
+/-- Given successive minima (or maxima) `ts` of limits `bs`, walk backwards
+from the final value `t`. Share the proof comparing `t` to each intermediate
+value between its two branches. -/
+private def limitBounds (small : Bool) (bs ts : Array Node) (t : Node) :
+    Option (Array BoundFact) := do
+  let mut outer : Option BoundFact := none
+  let mut facts := #[]
+  for j in [0:bs.size - 1] do
+    let k := bs.size - 1 - j
+    let b := bs[k]!
+    let prev := ts[k - 1]!
+    let cur := ts[k]!
+    let le (a b : Node) := mkNode .LEQ #[a, b]
+    let extend (side : Node) (minRule maxRule : TRule) : Option BoundFact := do
+      let f ← if small then
+          (byTemplate minRule [b, prev] (le cur side)).bind BoundFact.ofRw
+        else do
+          let r ← byTemplate .arithElimLeq [side, cur] (le side cur)
+          BoundFact.ofRw (← r.next? (byTemplate maxRule [b, prev]))
+      let some g := outer | return f
+      if small then sumBound g f (le t side) else sumBound f g (le side t)
+    facts := facts.push (← extend b .arithMinLt1 .arithMaxGeq1)
+    outer := some (← extend prev .arithMinLt2 .arithMaxGeq2)
+  return (facts.push (← outer)).reverse
+
+/-- Rewrite one literal at `t` to false using its certified limit. -/
+private def falsifyBound (v t : Node) (small : Bool) (bd : IneqBound) (f : BoundFact) :
+    Option (Rw (substitute v t bd.lit)) := do
+  let real := Arith.isReal v
+  let root := bd.root.toNode real
+  let tOnLeft := if bd.isEq then small else decide (bd.coeff > 0)
+  let (x, y) := if tOnLeft then (t, root) else (root, t)
+  let atom := mkNode (if bd.isEq then .EQUAL else .GEQ) #[x, y]
+  let cy := if tOnLeft then bd.coeff else -bd.coeff
+  let norm (a : Node) : Option (Rw a) := do
+    let #[p, q] := a.getChildren | none
+    Arith.polyNormRel a 1 cy (mkNode .SUB #[p, q]) (mkNode .SUB #[x, y]) atom
+  let lit := substitute v t bd.lit
+  if bd.neg then
+    let r ← Rw.congrArg lit 0 fun a => do
+      let r ← norm a
+      let r ← r.next? (byTemplateRev .arithElimLeq [y, x])
+      r.next? f.prove
+    return ← r.next? RuleSpec.evalStatic
+  let z ← RuleSpec.evalStatic (mkNode .LT #[Arith.constNode real 0, Arith.constNode real 1])
+  let lt ← sumBound f (← BoundFact.ofRw z) (mkNode .LT #[x, y])
+  let geFalse (a : Node) := byNegation a fun neg => do
+    let r ← byTemplateRev .arithElimLt [x, y] neg
+    r.next? lt.prove
+  let r ← norm lit
+  if !bd.isEq then return ← r.next? geFalse
+  let r ← r.next? (byTemplate (if real then .arithEqElimReal else .arithEqElimInt) [x, y])
+  let r ← r.next? fun a => Rw.congrArg a 0 geFalse
+  r.next? fun a => byAbsorb a mkFalse
+
 def ineqChain (v : Node) (small : Bool) (bds : List IneqBound) : Option IneqChain := do
   let real := Arith.isReal v
-  let num (c : Rat) : Node := Arith.constNode real c
-  let strict (bd : IneqBound) : Bool := !bd.neg
   let limit (bd : IneqBound) : Node :=
-    if strict bd then
-      (Arith.Poly.add bd.root (Arith.Poly.const (if small then -1 else 1))).toNode real
-    else bd.root.toNode real
-  let Bs := bds.map limit
-  let B₁ ← Bs.head?
-  -- `T₁ … Tₙ`
-  let Ts := (Bs.drop 1).foldl (init := [B₁]) fun Ts B =>
-    let T := Ts.getLast!
-    Ts ++ [iteNode (mkNode (if small then .LT else .GEQ) #[B, T]) B T]
-  let t := Ts.getLast!
-  let st := fun (r : CRule) (args : List Node) (prems : List Nat) =>
-    Proof.push ⟨r, args.map .node, prems, .step⟩
-  -- `(r X Y)`, from the fact `f` (`(r X₀ Y₀)`, with `X₀ - Y₀ = X - Y`)
-  let normRel (f : Nat) (from_ to_ : Node) : Proof.EmitM Nat := do
-    match from_.getChildren, to_.getChildren with
-    | #[x₀, y₀], #[x, y] =>
-      let pn ← st .arith_poly_norm [Arith.scaledEq real 1 1 (mkNode .SUB #[x₀, y₀]) (mkNode .SUB #[x, y])] []
-      let e ← st .arith_poly_norm_rel [eqNode from_ to_] [pn]
-      st .eq_resolve [] [f, e]
-    | _, _ => throw "normRel"
-  -- `(<= x z)` from `(<= x y)` and `(<= y z)`
-  let leTrans (f₁ f₂ : Nat) (x y z : Node) : Proof.EmitM Nat := do
-    let s ← st .arith_sum_ub [] [f₁, f₂]
-    normRel s (mkNode .LEQ #[mkNode .ADD #[x, y], mkNode .ADD #[y, z]]) (mkNode .LEQ #[x, z])
-  -- the fact `le x y`, from `(= (le' …) true)` for `le'` the rule's relation
-  let ofTrue (e : Nat) (x y : Node) : Proof.EmitM Nat := do
-    let f ← st .true_elim [] [e]
-    if small then pure f
-    else
-      -- `(>= y x)` to `(<= x y)`
-      let e ← st .arith_elim_leq [x, y] []
-      let e ← st .symm [] [e]
-      st .eq_resolve [] [f, e]
-  let ff := mkFalse
-  let run (et : Node) : Proof.EmitM Nat := do
-    -- `le Tₖ Bₖ` and `le Tₖ Tₖ₋₁`, for `k ≥ 2`
-    let n := Ts.length
-    let mut toB : Array (Option Nat) := Array.replicate n none
-    let mut toPrev : Array (Option Nat) := Array.replicate n none
-    for k in [1:n] do
-      let (r₁, r₂) := if small then (CRule.arith_min_lt1, CRule.arith_min_lt2)
-        else (CRule.arith_max_geq1, CRule.arith_max_geq2)
-      let B := Bs[k]!
-      let T := Ts[k-1]!
-      let e₁ ← st r₁ [B, T] []
-      toB := toB.set! k (some (← if small then ofTrue e₁ Ts[k]! B else ofTrue e₁ B Ts[k]!))
-      let e₂ ← st r₂ [B, T] []
-      toPrev := toPrev.set! k (some (← if small then ofTrue e₂ Ts[k]! T else ofTrue e₂ T Ts[k]!))
-    -- `le t Tₖ`, for `k < n`, from the top
-    let mut toT : Array (Option Nat) := Array.replicate n none
-    for j in [0:n-1] do
-      let k := n - 2 - j
-      let f ← match toT[k+1]!, toPrev[k+1]! with
-        | none, some p => pure p
-        | some f, some p =>
-          if small then leTrans f p t Ts[k+1]! Ts[k]! else leTrans p f Ts[k]! Ts[k+1]! t
-        | _, none => throw "chain"
-      toT := toT.set! k (some f)
-    -- per bound, `(= L[v := t] false)`
-    let zero := num 0
-    let one := num 1
-    let mut eqs : List Nat := []
-    for k in [0:n] do
-      let bd := bds[k]!
-      -- `le t Bₖ`
-      let f ← match toT[k]!, toB[k]! with
-        | none, some p => pure p
-        | some f, none => pure f
-        | some f, some p =>
-          if small then leTrans f p t Ts[k]! Bs[k]! else leTrans p f Bs[k]! Ts[k]! t
-        | none, none => throw "bound"
-      let r := bd.root.toNode real
-      -- the bound at `t` is `(k' x y)` or `(not (>= x y))`
-      let (x, y) :=
-        if bd.isEq then (if small then (t, r) else (r, t))
-        else if bd.coeff > 0 then (t, r) else (r, t)
-      let atomT := mkNode (if bd.isEq then .EQUAL else .GEQ) #[x, y]
-      let litT := substitute v t bd.lit
-      let cy := if x == t then bd.coeff else -bd.coeff
-      let normAtom (a : Node) : Option (Rw a) := do
-        let #[p, q] := a.getChildren | none
-        Arith.polyNormRel a 1 cy (mkNode .SUB #[p, q]) (mkNode .SUB #[x, y]) atomT
-      let rLit ← match bd.neg with
-        | true => (Rw.congrArg litT 0 normAtom).elim (throw "norm") pure
-        | false => (normAtom litT).elim (throw "norm") pure
-      let e₁ ← Proof.closeChain litT (← Proof.emitChainWith rewriterExt rLit.2)
-      -- `(= (>= x y) false)` from `(< x y)`
-      let geqFalse (lt : Nat) : Proof.EmitM Nat := do
-        let e ← st .arith_elim_lt [x, y] []
-        let n ← st .eq_resolve [] [lt, e]
-        st .false_intro [] [n]
-      -- `(< x y)`, from `le t B`, `B = r ∓ 1`
-      let strictLt : Proof.EmitM Nat := do
-        let z ← st .evaluate [mkNode .LT #[zero, one]] []
-        let z ← st .true_elim [] [z]
-        let s ← st .arith_sum_ub [] [f, z]
-        let (X, Y) := if small then (t, Bs[k]!) else (Bs[k]!, t)
-        normRel s (mkNode .LT #[mkNode .ADD #[X, zero], mkNode .ADD #[Y, one]]) (mkNode .LT #[x, y])
-      let e ← if bd.isEq then do
-          let gf ← geqFalse (← strictLt)
-          let le' := mkNode .LEQ #[x, y]
-          let el ← st (if real then .arith_eq_elim_real else .arith_eq_elim_int) [x, y] []
-          let rl ← st .refl [le'] []
-          let c ← st .nary_cong [mkNode .AND #[mkNode .GEQ #[x, y], le']] [gf, rl]
-          let ab ← st .absorb [eqNode (mkNode .AND #[ff, le']) ff] []
-          st .trans [] [e₁, el, c, ab]
-        else if bd.neg then do
-          -- `(<= y x)` to `(>= x y)`, which is `true`
-          let e ← st .arith_elim_leq [y, x] []
-          let g ← st .eq_resolve [] [f, e]
-          let tr ← st .true_intro [] [g]
-          let c ← st .cong [notNode atomT] [tr]
-          let ev ← st .evaluate [notNode (mkBool true)] []
-          st .trans [] [e₁, c, ev]
-        else do
-          let gf ← geqFalse (← strictLt)
-          st .trans [] [e₁, gf]
-      eqs := eqs ++ [e]
-    -- the disjunction
-    let c ← Proof.congStep et (match et with | .app op _ => op | _ => .kind .OR) eqs
-    let ev ← st .evaluate [mkNode .OR (Array.replicate n ff)] []
-    st .trans [] [c, ev]
+    if bd.neg then bd.root.toNode real
+    else (Arith.Poly.add bd.root (Arith.Poly.const (if small then -1 else 1))).toNode real
+  let bs := bds.toArray.map limit
+  let first ← bs[0]?
+  let mut ts := #[first]
+  for b in bs[1:] do
+    let prev := ts.back!
+    ts := ts.push (iteNode (mkNode (if small then .LT else .GEQ) #[b, prev]) b prev)
+  let t := ts.back!
   let falsify (m : Node) : Option (Rw m) := do
-    let (_, s) ← ((run m).run {}).toOption
-    let r ← applyCmds ((Proof.toCmds s.steps).foldr .cons .nil) m
-    if r.1 == ff then some r else none
+    let facts ← limitBounds small bs ts t
+    let rs ← (bds.zip facts.toList).mapM fun (bd, f) => do
+      let r ← falsifyBound v t small bd f
+      return (⟨_, r⟩ : (c : Node) × Rw c)
+    let cs := (rs.map (·.1)).toArray
+    if h : mkNode .OR cs = m then
+      let r := Rw.congrList (.kind .OR) cs rs (by simp [cs]) rfl (.inl rfl)
+      let r ← r.next? RuleSpec.evalStatic
+      if r.1 == mkFalse then return h ▸ r
+    none
   return ⟨t, falsify⟩
 
 /-- cvc5's `getVarElimIneq`: `(forall vs (or L₁ … Lₙ K))`, for the disjuncts

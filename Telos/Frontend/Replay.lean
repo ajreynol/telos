@@ -64,7 +64,7 @@ def readTrace (trace : String) : Except String (Array RawInput × Array String) 
         | none => .error s!"bad level in: {line}"
       | _ => .error s!"bad trace line: {line}"
     let term (i : Nat) : Except String String := match items[i]? with
-      | some t => .ok t.serialize
+      | some t => .ok (sexpText t)
       | none => .error s!"bad trace line: {line}"
     match kind with
     | "prereg" =>
@@ -111,7 +111,7 @@ def purifyDefs (trace : String) : List (String × String) := Id.run do
     let some f := items[4]? | continue
     match expandLets [] f with
     | .expr [.atom "=", .atom k, t] =>
-      if !(out.any (·.1 == k)) then out := out ++ [(k, t.serialize)]
+      if !(out.any (·.1 == k)) then out := out ++ [(k, sexpText t)]
     | _ => pure ()
   -- a purification whose lemma was dropped (pending in a conflict) shows in the
   -- instantiation of its term `t`: `(= t (C (s₁ k) …))`
@@ -125,7 +125,7 @@ def purifyDefs (trace : String) : List (String × String) := Id.run do
       | .expr [.atom "=>", _, e] => e
       | e => e
     if let .expr [.atom "=", t, .expr (_ :: .expr [_, .atom k] :: _)] := eq then
-      if k.startsWith "@purify_" && !(out.any (·.1 == k)) then out := out ++ [(k, t.serialize)]
+      if k.startsWith "@purify_" && !(out.any (·.1 == k)) then out := out ++ [(k, sexpText t)]
   return out
 
 /-- `n` with each free constant named in `σ` replaced. -/

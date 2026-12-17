@@ -6,9 +6,9 @@ import Telos.Core.Native.Eval
 # Matching rule patterns
 
 `RuleSpec.firstMatch` tries, in turn, each way the left-hand side of a rule matches a node,
-and `RuleSpec.apply` turns a match into a certified rewrite: it builds the CPC
-command list (an `evaluate` step per premise, then the rule) and runs it through
-Logos's checker (`applyCmds`). This file is untrusted (see `Pattern.lean`).
+and `RuleSpec.apply` turns a match into a certified rewrite. It first tries a
+node certificate, then CPC replay (`applyCmds`) for the remaining cases.
+This file is untrusted (see `Pattern.lean`).
 -/
 
 open Eo
@@ -328,15 +328,21 @@ def Pat.eval (σ : Subst) (p : Pat) : Option Node :=
     | .Stuck => none
     | v => Node.ofEo [] v
 
-/-- A prover for premises that evaluation does not discharge: for a predicate
-`p` and a Boolean constant `v`, the CPC commands proving `(= p v)` (their last
-fact). It is used for premises `(= p true)` and `(= p false)`, and for premises
-`(= a b)` between two terms, as `(= (= a b) true)` followed by `true_elim`. -/
+/-- A certified rewrite of a predicate to a Boolean constant, for premises
+that evaluation does not discharge. -/
 abbrev PremiseProver := (p : Node) → Node → Option (Rw p)
 
 /-- The prover's certified rewrite of `p` to `v`. -/
 def PremiseProver.cert (f : PremiseProver) (p v : Node) : Option (Certified p v) :=
   (f p v).bind fun r => if h : r.1 = v then some (h ▸ r.2) else none
+
+/-- From a proof that `(= a b)` rewrites to true, certify `a` to `b`.
+Keep the proof on nodes until export, including when used as a premise. -/
+def PremiseProver.certEq (f : PremiseProver) (a b : Node) : Option (Certified a b) := do
+  let c ← f.cert (Node.eqNode a b) Node.mkTrue
+  if h : (Node.eqNode a b).WellTyped then
+    some (.ofEq (.symm h c (.refl _)) (.refl _))
+  else none
 
 /-- The prover's proof of `(= p v)`, as CPC commands. -/
 def PremiseProver.cmds (f : PremiseProver) (p v : Node) : Option (List CCmd) :=
@@ -400,8 +406,7 @@ def proverProof (prove : Option PremiseProver) (σ : Subst) (p : Premise) (a : N
         let b ← o.instantiate σ (sym := true)
         let va := p.expr.eval σ
         if va.isSome && va == o.eval σ then none
-        else return .cmds ((← f.cmds (Node.mkNode .EQUAL #[a, b]) (.const (.boolean true))) ++
-          [CCmd.step .true_elim .nil (.cons 0 .nil)])
+        else return .cert a b (← f.certEq a b)
       | none => none
 
 /-- A match of a rule: the assignment, and the proofs of the premises the

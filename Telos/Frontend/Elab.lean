@@ -1,5 +1,6 @@
 import Lean.Data.PersistentHashMap
 import Logos.Parser.Core
+import Telos.Frontend.Sexp
 import Telos.Core.Node.Key
 import Telos.Core.Node.SmtTypeFast
 import Telos.Frontend.SmtOpsGen
@@ -277,7 +278,7 @@ partial def readSort (locals : Scope) (s : Sexp) : M TypeNode := do
   | .expr [.atom "_", .atom "BitVec", .atom w] =>
     match Logos.Parser.Literal.ofString w with
     | some (.numeral n) => return .bitVector n
-    | _ => throw s!"bad sort {s.serialize}"
+    | _ => throw s!"bad sort {sexpText s}"
   | .expr [.atom "Array", i, e] => return .array (← readSort locals i) (← readSort locals e)
   | .expr [.atom "Seq", .atom "Char"] => return .string
   | .expr [.atom "Seq", e] => return .sequence (← readSort locals e)
@@ -298,8 +299,8 @@ partial def readSort (locals : Scope) (s : Sexp) : M TypeNode := do
     | some (.sortCons id n) =>
       if n != args.length then throw s!"{h} is applied to {args.length} sorts"
       sortInstance id (← args.mapM (readSort locals))
-    | _ => unsupported s!"the sort {s.serialize}"
-  | _ => unsupported s!"the sort {s.serialize}"
+    | _ => unsupported s!"the sort {sexpText s}"
+  | _ => unsupported s!"the sort {sexpText s}"
 
 /-- The instance of datatype `k` of the parametric block `t` at the sorts
 `args` (Logos's `instanceOf`). The instances it needs are discovered first;
@@ -418,7 +419,7 @@ def numeralIdx (s : Sexp) : M Int :=
   | .atom a => match Logos.Parser.Literal.ofString a with
     | some (.numeral n) => pure n
     | _ => throw s!"expected a numeral index, got {a}"
-  | _ => throw s!"expected a numeral index, got {s.serialize}"
+  | _ => throw s!"expected a numeral index, got {sexpText s}"
 
 /-- `args` combined by the arity. -/
 def assemble (name : String) (ar : SmtOps.Arity) (k : Kind) (args : Array Node) : M Node := do
@@ -570,7 +571,7 @@ partial def readTerm (locals : Scope) (s : Sexp) : M Node := do
     let mut inner := locals
     let mut seen : List String := []
     for b in bs do
-      let .expr [.atom x, t] := b | throw s!"bad let binding {b.serialize}"
+      let .expr [.atom x, t] := b | throw s!"bad let binding {sexpText b}"
       let x := canon (← symbol x)
       if seen.contains x then throw s!"repeated let binding {x}"
       seen := x :: seen
@@ -583,7 +584,7 @@ partial def readTerm (locals : Scope) (s : Sexp) : M Node := do
     if q == "lambda" then unsupported "lambda"
     app locals s
   | .expr [.atom "!", t, .atom ":named", .atom _] => readTerm locals t
-  | .expr (.atom "!" :: _) => throw s!"unsupported annotation: {s.serialize}"
+  | .expr (.atom "!" :: _) => throw s!"unsupported annotation: {sexpText s}"
   | _ => app locals s
 
 partial def atom (locals : Scope) (a : String) : M Node := do
@@ -619,7 +620,7 @@ partial def ascribeCons (locals : Scope) (name : String) (ty : Sexp) : M Node :=
       if let some (t', k', _) := (← get).instOf[nm]? then
         if t' == t && k' == k then return ← instOp T i none
     | _, _ => pure ()
-  throw s!"{name} cannot be ascribed the sort {ty.serialize}"
+  throw s!"{name} cannot be ascribed the sort {sexpText ty}"
 
 /-- `(as name ty)`: an empty sequence or set, or a constructor. -/
 partial def ascribe (locals : Scope) (name : String) (ty : Sexp) : M Node := do
@@ -631,15 +632,15 @@ partial def ascribe (locals : Scope) (name : String) (ty : Sexp) : M Node := do
     match ← readSort locals ty with
     | .string => intern (.const (.string []))
     | .sequence T => intern (.const (.emptySeq T))
-    | _ => throw s!"bad sort for seq.empty: {ty.serialize}"
+    | _ => throw s!"bad sort for seq.empty: {sexpText ty}"
   | "set.empty" =>
     match ← readSort locals ty with
     | .set T => intern (.const (.emptySet T))
-    | _ => throw s!"bad sort for set.empty: {ty.serialize}"
-  | _ => unsupported s!"(as {name} {ty.serialize})"
+    | _ => throw s!"bad sort for set.empty: {sexpText ty}"
+  | _ => unsupported s!"(as {name} {sexpText ty})"
 
 partial def app (locals : Scope) (s : Sexp) : M Node := do
-  let .expr (f :: argsS) := s | throw s!"bad term {s.serialize}"
+  let .expr (f :: argsS) := s | throw s!"bad term {sexpText s}"
   match f with
   | .atom name =>
     let es ← lookup locals name
@@ -690,7 +691,7 @@ partial def app (locals : Scope) (s : Sexp) : M Node := do
     -- `((as C S) a …)`
     let op ← ascribeCons locals name ty
     mkApp (.node .APPLY_CONSTRUCTOR op) (← argsS.toArray.mapM (readTerm locals))
-  | _ => unsupported s!"the application {s.serialize}"
+  | _ => unsupported s!"the application {sexpText s}"
 
 /-- The application of the CPC symbol `d` with indices `idxs` to `args`. -/
 partial def opApp (name : String) (d : Decl) (idxs : Array Sexp) (args : Array Node) : M Node := do
@@ -742,9 +743,9 @@ partial def quant (locals : Scope) (k : Kind) (vs : List Sexp) (body : Sexp) : M
   let mut inner := locals
   let mut bvs : Array Node := #[]
   for v in vs do
-    let .expr [.atom x, ty] := v | throw s!"bad variable {v.serialize}"
+    let .expr [.atom x, ty] := v | throw s!"bad variable {sexpText v}"
     let x ← symbol x
-    let key := (varName x, ty.serialize)
+    let key := (varName x, sexpText ty)
     let bv ← match (← get).bvars[key]? with
       | some bv => pure bv
       | none => do
@@ -779,7 +780,7 @@ partial def annotation (inner : Scope) : List Sexp → M (Array Node)
     return #[p] ++ (← annotation inner rest)
   | .atom ":named" :: .atom _ :: rest => annotation inner rest
   | .atom ":skolemid" :: _ :: rest | .atom ":weight" :: _ :: rest => annotation inner rest
-  | a :: _ => throw s!"unsupported attribute: {a.serialize}"
+  | a :: _ => throw s!"unsupported attribute: {sexpText a}"
 
 end
 
@@ -797,11 +798,11 @@ def sourceName (s : String) : String := if s.startsWith "." then "." ++ s else s
 /-- The parameters and constructors of a body: names, and selectors with
 their sorts. -/
 def constructors (body : Sexp) : M (List String × List (String × List (String × Sexp))) := do
-  let .expr cs := body | throw s!"bad datatype body {body.serialize}"
+  let .expr cs := body | throw s!"bad datatype body {sexpText body}"
   let (params, cs) ← match cs with
     | [.atom "par", .expr ps, .expr cs] =>
-      pure (← ps.mapM fun | .atom p => symbol p | p => throw s!"bad parameter {p.serialize}", cs)
-    | .atom "par" :: _ => throw s!"bad parametric datatype {body.serialize}"
+      pure (← ps.mapM fun | .atom p => symbol p | p => throw s!"bad parameter {sexpText p}", cs)
+    | .atom "par" :: _ => throw s!"bad parametric datatype {sexpText body}"
     | cs => pure ([], cs)
   if params.eraseDups.length != params.length then throw "the parameters of a datatype are not distinct"
   return (params, ← cs.mapM fun
@@ -809,9 +810,9 @@ def constructors (body : Sexp) : M (List String × List (String × List (String 
     | .expr (.atom c :: sels) => do
       let sels ← sels.mapM fun
         | .expr [.atom s, ty] => pure (s, ty)
-        | s => throw s!"bad selector {s.serialize}"
+        | s => throw s!"bad selector {sexpText s}"
       pure (c, sels)
-    | c => throw s!"bad constructor {c.serialize}")
+    | c => throw s!"bad constructor {sexpText c}")
 
 /-- A block of datatypes, with their arities. -/
 def declareDatatypes (heads : List (String × Nat)) (bodies : List Sexp) : M Unit := do
@@ -889,7 +890,7 @@ declared constant is returned. -/
 def command (s : Sexp) : M (Option Node) := do
   match s with
   | .expr [.atom "declare-const", .atom x, ty] =>
-    if ty == .atom "Type" && ((← get).globals.find? "Type").isNone then
+    if (ty matches .atom "Type") && ((← get).globals.find? "Type").isNone then
       let i := (← get).sortCount + 1
       modify fun st => { st with sortCount := i }
       bind x (.sort (.sort i))
@@ -912,8 +913,8 @@ def command (s : Sexp) : M (Option Node) := do
       | .expr [.atom n, .atom k] => match k.toNat? with
         | some k => pure (n, k)
         | none => throw s!"bad datatype arity {k}"
-      | d => throw s!"bad datatype {d.serialize}"
-    if heads.length != bodies.length then throw s!"bad datatype declaration {s.serialize}"
+      | d => throw s!"bad datatype {sexpText d}"
+    if heads.length != bodies.length then throw s!"bad datatype declaration {sexpText s}"
     declareDatatypes heads bodies
     return none
   | .expr [.atom "declare-datatype", .atom name, body] =>
@@ -928,7 +929,7 @@ def command (s : Sexp) : M (Option Node) := do
   | .expr [.atom "define-fun", .atom f, .expr ps, _, body] =>
     let ps ← ps.mapM fun
       | .expr [.atom p, _] => return canon (← symbol p)
-      | p => throw s!"bad parameter {p.serialize}"
+      | p => throw s!"bad parameter {sexpText p}"
     bind f (.macro ps body)
     return none
   | _ => return none
@@ -946,7 +947,7 @@ def run (inputs : Array Input) : Except String (Array (Except String Node)) := d
       match i with
       | .cmd s =>
         let n ← tryCatch (command s) fun e =>
-          let src := s.serialize
+          let src := sexpText s
           let src := if src.length ≤ 200 then src else (src.take 200).toString ++ "…"
           throw s!"failed to parse command {src}: {e}"
         if let some n := n then out := out.push (.ok n)

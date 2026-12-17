@@ -300,6 +300,16 @@ private partial def emitChainSteps (X : Ext) : {n m : Node} → Certified n m �
     let f ← push ⟨.str_substr_concat2, [.node c.first, .node c.second, .term tail, .node c.start, .node c.count],
       [fact], .step⟩
     return #[f] ++ (← emitChainWith X rest)
+  | _, _, .arithSum s _ l r rest => do
+    let a ← push ⟨.true_elim, [], [← closeChain s.left (← emitChainWith X l)], .step⟩
+    let b ← push ⟨.true_elim, [], [← closeChain s.right (← emitChainWith X r)], .step⟩
+    let sum ← push ⟨.arith_sum_ub, [], [a, b], .step⟩
+    let f ← push ⟨.true_intro, [], [sum], .step⟩
+    return #[f] ++ (← emitChainWith X rest)
+  | _, _, @Certified.setNe a b _ _ _ _ _ rest => do
+    let d ← push ⟨.distinct_values, [.node a, .node b], [], .step⟩
+    let f ← push ⟨.false_intro, [], [d], .step⟩
+    return #[f] ++ (← emitChainWith X rest)
   | _, _, @Certified.andElim cs _ j _ c rest => do
     -- `(= true (and cs))`, then `(= (and cs) true)`, `(and cs)`, its conjunct
     -- `cs[j]`, `(= cs[j] true)` and `(= true cs[j])`
