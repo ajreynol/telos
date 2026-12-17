@@ -138,12 +138,7 @@ private def renameAndAlign {q' q : Node} (lhs : Rw q') (rhs : Rw q) : Option EqP
     let pairs := bindings.toArray.qsort fun a b => Node.lt a.1.node b.1.node
     let vs := pairs.toList.map (·.1.node)
     let ts := pairs.toList.map fun (_, v) => fresh.getD ⟨v⟩ v
-    match hr : QuantLemma.alpha? r vs ts with
-    | some m =>
-      if ht : (Node.eqNode r m).smtTypeF = .Bool then
-        some ⟨m, .static (.quantAlpha vs ts) ⟨hr, ht⟩ (.refl m)⟩
-      else none
-    | none => none
+    Rw.alpha r vs ts
   let a := lhs.trans (← rename lhs.1 left)
   let b := rhs.trans (← rename rhs.1 right)
   let .app op #[vs, _] := a.1 | none

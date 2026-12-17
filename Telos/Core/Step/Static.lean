@@ -82,6 +82,8 @@ inductive StaticProc where
   /-- The length of `(str.++ a b cs…)`, by `str_len_concat_rec`
   (`Telos/Core/Theory/Strings/LenConcat.lean`). -/
   | lenConcat (a b : Node) (cs : List Node)
+  /-- Complementary literals or distribution with list arguments. -/
+  | boolList (c : BoolList)
   /-- The first De Morgan step for a negated conjunction or disjunction. -/
   | deMorgan (conj : Bool) (a b : Node) (cs : List Node)
   /-- A nullary or single-constructor datatype tester, by its CPC rewrite rule. -/
@@ -165,6 +167,8 @@ inductive StaticProc where
   | arraysExt (a b : Node)
   /-- `true` to `(= (select (store a i e) i) e)`, by `arrays_read_over_write_1`. -/
   | arraysRow1 (a i e : Node)
+  /-- A set identity with an explicit element sort. -/
+  | setsEmpty (r : EmptySetRule) (x : Node) (E : TypeNode)
   /-- A nonempty set contains its choice, by `sets_choose_member`. -/
   | setsChooseMember (a : Node) (E : TypeNode)
   /-- Disequal sets differ on the witness `(@sets_deq_diff a b)`, by `sets_ext`. -/
@@ -344,6 +348,7 @@ def StaticProc.Ok : StaticProc → Node → Node → Prop
   | .quantRewrite r, n, m => QuantRewrite.Ok r n m
   | .dtRewrite r, n, m => DtRewrite.Ok r n m
   | .lenConcat a b cs, n, m => LenConcat.Ok a b cs n m
+  | .boolList c, n, m => c.Ok n m
   | .deMorgan conj a b cs, n, m => DeMorgan.Ok conj a b cs n m
   | .dtTester inst s d i t, n, m => DtTester.Ok inst s d i t n m
   | .reIncl inter r s, n, m => ReIncl.Ok inter r s n m
@@ -401,6 +406,7 @@ def StaticProc.Ok : StaticProc → Node → Node → Prop
     n = Node.mkTrue ∧ m = ArraysLemma.row contra a i e j ∧ ArraysLemma.rowOk contra a i e j = true
   | .arraysExt a b, n, m => n = Node.mkTrue ∧ m = ArraysLemma.ext a b ∧ ArraysLemma.extOk a b = true
   | .arraysRow1 a i e, n, m => n = Node.mkTrue ∧ m = ArraysLemma.row1 a i e ∧ ArraysLemma.row1Ok a i e = true
+  | .setsEmpty r x E, n, m => r.Ok x E n m
   | .setsChooseMember a E, n, m =>
     n = Node.mkTrue ∧ m = SetsLemma.chooseMember a E ∧ SetsLemma.chooseMemberOk a E = true
   | .setsExt a b, n, m => n = Node.mkTrue ∧ m = SetsLemma.ext a b ∧ SetsLemma.extOk a b = true
@@ -476,6 +482,7 @@ def StaticProc.cmds : StaticProc → Node → Node → CCmdList
   | .quantRewrite r, n, m => QuantRewrite.cmds r n m
   | .dtRewrite r, n, m => DtRewrite.cmds r n m
   | .lenConcat a b cs, _, _ => LenConcat.cmds a b cs
+  | .boolList c, _, _ => c.cmds
   | .deMorgan conj a b cs, _, _ => DeMorgan.cmds conj a b cs
   | .dtTester inst _ _ _ _, n, m => DtTester.cmds inst n m
   | .reIncl inter _ _, n, m => .cons (.step (ReIncl.rule inter) (.cons (eqFormula n m) .nil) .nil) .nil
@@ -530,6 +537,7 @@ def StaticProc.cmds : StaticProc → Node → Node → CCmdList
   | .arraysRow1 a i e, _, _ =>
     StaticProc.lemmaCmds (.step .arrays_read_over_write_1
       (.cons (ArraysLemma.select (ArraysLemma.store a i e) i).toEo .nil) .nil)
+  | .setsEmpty r x E, _, _ => r.cmds x E
   | .setsChooseMember a _, _, _ =>
     StaticProc.lemmaCmds (.step .sets_choose_member (.cons (SetsLemma.choose a).toEo .nil) .nil)
   | .setsExt a b, _, _ => StaticProc.scopedCmds (SetsLemma.extHyp a b) .sets_ext .nil

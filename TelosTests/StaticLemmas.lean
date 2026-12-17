@@ -392,7 +392,11 @@ private def w := mkBoundVar "w" .integer
 #guard (QuantLemma.alpha? universal [x] [one]).isNone
 #guard (QuantLemma.alpha? universal [x] [mkBoundVar "z" .string]).isNone
 #guard (QuantLemma.alpha? outer [x] [y]).isNone
-#guard (QuantLemma.alpha? (patterned x) [y] [z]).isNone
+-- The free x belongs to an outer scope. Only renamings involving x
+-- itself must fail, even when the binder has an annotation.
+#guard (QuantLemma.alpha? (patterned x) [y] [z]).isSome
+#guard (QuantLemma.alpha? (patterned x) [y] [x]).isNone
+#guard (QuantLemma.alpha? (patterned x) [x] [z]).isNone
 #guard
   let lem := eqNode (forallNode #[x] (eqNode x one)) (forallNode #[y] (eqNode y two))
   (Quantifiers.LemmaProof.prove { id := "QUANTIFIERS_REDUCE_ALPHA_EQ", lem }).isNone

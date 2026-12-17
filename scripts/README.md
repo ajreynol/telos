@@ -27,6 +27,9 @@ Run them from anywhere; each finds the repository from its own path.
   use Logos terms, than `logos-runtime-baseline.json` records; after removing
   some, record the new counts with `--update-baseline`.
 - `build-profile.sh`: telos with the profiling probes, in `.lake/profile`.
+- `check/logos-profile.py` reports checker runs, readbacks and typing
+  fallbacks for ten fixed fuzz samples. It also checks that the shared
+  bit-vector sum solves without checker replay.
 - `type-coverage.py`, `profile.sh`: what telos types by its own rules, and the
   rewriter's speed.
 
@@ -91,6 +94,7 @@ python3 scripts/loc-summary.py
 python3 scripts/logos-runtime.py
 python3 scripts/logos-runtime.py --check-baseline
 bash scripts/profile.sh
+python3 scripts/check/logos-profile.py
 ```
 
 `loc-summary.py` counts the trusted base and specification, solver code, and

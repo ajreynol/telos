@@ -640,11 +640,10 @@ example) is exponential; and run-time checking is a constant cost on every step.
    across all operations fell from 5,066 to 675.
 9. **Check modular polynomial identities on nodes.** `BvPoly.check` subtracts
    the two polynomials, groups monomials whose factors are permutations
-   and checks that each coefficient vanishes modulo `2^w`. It divides a
-   traversal budget among children and bounds the size of products before
-   distributing them. A subterm can stay opaque. If this leaves an identity
-   unproved, the rewriter can still try CPC. All 4,065 `bv_poly_norm` checks
-   in the sample moved to nodes, leaving 11,103 checker runs.
+   and checks that each coefficient vanishes modulo `2^w`. It bounds the size
+   of products before distributing them. A subterm can stay opaque. If this
+   leaves an identity unproved, the rewriter can still try CPC. All 4,065
+   `bv_poly_norm` checks in the sample moved to nodes, leaving 11,103 runs.
 10. **Certify repetition and negated bitwise operators on nodes.** The
     `WordRule` proofs relate repetition to concatenation and NAND, NOR and
     XNOR to the complements of AND, OR and XOR. Proof output uses the
@@ -658,11 +657,37 @@ example) is exponential; and run-time checking is a constant cost on every step.
     The compiled front end now has zero references to the Logos proof
     checking API. The direct call to its parser replaces the call through
     that API.
-12. **Next, convert the remaining rewrite steps and side conditions.** Signed
-    modulus is now the largest remaining cost in the sample, with 1,226
-    runs of `bv-smod-eliminate`. Set and string rules also use replay.
+12. **Share polynomial work across a rewrite.** `BvPoly.normalize` visits
+    distinct arithmetic nodes in dependency order. It merges like terms
+    while accumulating a flattened sum and bounds the degree and coefficient
+    size of products. `SemProc.bvPolyEq` checks equality rewrites by comparing
+    differences up to sign. On `test/solve/bv-shared-sum.smt2` the 261
+    `bv_poly_norm` runs and one `bv_poly_norm_eq` run fell to zero.
+13. **Keep reversed proofs and Boolean lists on nodes.** `Rw.reverse`
+    checks the endpoint and type and stores the forward certificate.
+    The exporter supplies `symm`. Four complementary-literal rules and
+    `bool-or-and-distrib` retain the lists selected by the matcher.
+    Prenex renaming uses the solver's alpha-equivalence certificate.
+    The free-variable scan tracks nested binders, so an unrelated variable
+    can be free in a subformula. The `quantifiers` sample fell from 28,223
+    checker runs to 183, all for inequality elimination. During triangular
+    substitution the same scan checks that quantified terms are closed.
+    The proof printer takes the original equality nodes for `absorb` and
+    `aci_norm`. This preserves sharing when a conflict leaves a large
+    conjunct untouched, as in `test/solve/bv-early-conflict.smt2`.
+14. **Check empty-set identities on nodes.** `EmptySetRule` checks the
+    element sort and the endpoints of ten rules. Proof output supplies
+    the explicit set sort and any reflexivity premise. The `sets` sample
+    fell from 23,012 to 1,591 runs, 852 for distinct constant sets and
+    739 for evaluation of set operations.
+15. **Next, convert the remaining rewrite steps and side conditions.**
+    String and sequence evaluation, signed bit-vector modulus, constant
+    sets, distinctness and quantifier inequality elimination still use replay.
     Track uses of `Node.ofEo`, typing fallbacks and the nil terminators that
-    `Node.toEo` types (`typedNil`).
+    `Node.toEo` types (`typedNil`). Run `scripts/build-profile.sh` and then
+    `python3 scripts/check/logos-profile.py` to repeat the fixed samples.
+    Across all ten modes (30,000 terms), steps 12–14 reduced checker runs
+    from 78,075 to 27,756 and readbacks from 37,519 to 16,091.
 
 These run telos's compiled code: the typing, translation, equalities,
 primitives, `__eo_typeof` and evaluator use telos's copies, each proven equal
@@ -691,16 +716,16 @@ the parser, which reads Logos's S-expressions straight into nodes and builds no
 terms. A step is to be justified on nodes, by a procedure proven once, with its
 CPC proof built only when a proof is printed. `scripts/logos-runtime.py`
 counts the declarations of the compiled code that use Logos's term types
-(`Eo.*`). On 2026-12-16, 417 declarations in 71 files translate, read back
+(`Eo.*`). On 2026-12-16, 410 declarations in 71 files translate, read back
 or work on terms outside the term machinery itself.
 
 | Area | Declarations | Files |
 | --- | ---: | ---: |
-| Rewriter and preprocessing steps | 233 | 53 |
+| Rewriter and preprocessing steps | 227 | 53 |
 | Typing and term helpers | 93 | 11 |
 | Solver certificates (proof output only) | 12 | 2 |
 | Reading terms back into nodes | 41 | 1 |
-| Proof printing that the certificates use | 38 | 4 |
+| Proof printing that the certificates use | 37 | 4 |
 
 The machinery (the native checker and the copies of Logos's functions, 1,524
 declarations in 25 files) has no run-time caller once those are gone. The front
@@ -1074,7 +1099,7 @@ removes some records the new counts (`--update-baseline`).
      `-indexof`), `MACRO_STR_SPLIT_CTN` by `str-overlap-split-ctn`.
      Regrouping that splits a constant (`regroup`) is proven by rewriting the
      regrouped term back (`rewriteConcat`) and reversing that proof
-     (`Proof.reverse`, `symm`). Cases that cvc5 itself leaves as proof holes
+     (`Rw.reverse`, `symm`). Cases that cvc5 itself leaves as proof holes
      (a trusted step) are left unchanged: `CTN_SPLIT` for a constant first
      argument, `REPL_SUBST_IDX`, `IDOF_STRIP_CNST_ENDPTS`, `STR_LEQ_ID`; so is
      `CTN_LEN_INEQ` unless `str-ctn-multiset-subset` proves it (cvc5 goes

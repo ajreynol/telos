@@ -682,6 +682,25 @@ private def matchedPremise (a b : Node) (mt : PMatch) : Option (Certified a b) :
   | some (.cmds _) => none
   | none => evalTo a b
 
+private def boolListStep (complement : Option (Bool × Bool)) (n : Node) (mt : PMatch) : Option (Rw n) := do
+  let get (i : Nat) : Option Binding := (mt.1[i]? : Option (Option Binding)).join
+  let c ← match complement with
+  | none => do
+    let some (.node a) := get 0 | none
+    let some (.node b) := get 1 | none
+    let some (.list .AND cs _) := get 2 | none
+    let some (.node d) := get 3 | none
+    let some (.list .OR ds _) := get 4 | none
+    pure (BoolList.distrib a b cs d ds)
+  | some (conj, negFirst) => do
+    let some (.list _ pre _) := get 0 | none
+    let some (.node x) := get 1 | none
+    let some (.list _ mid _) := get 2 | none
+    let some (.list _ post _) := get 3 | none
+    pure (BoolList.complement conj negFirst pre x mid post)
+  let m := c.rhs
+  if h : c.Ok n m then some ⟨m, .static (.boolList c) h (.refl m)⟩ else none
+
 /-- Apply the containment rule to the list bindings selected by the RARE matcher. -/
 private def containsConcatStep (contra : Bool) (n : Node) (mt : PMatch) : Option (Rw n) := do
   let get (i : Nat) : Option Binding := (mt.1[i]? : Option (Option Binding)).join
@@ -733,20 +752,27 @@ def rhsNode (r : RuleSpec) (σ : Subst) : Option Node := do
 def applyRaw (r : RuleSpec) (n : Node) (prove : Option PremiseProver := none) : Option (Rw n) :=
   r.firstMatch n prove fun mt =>
     let σ := mt.1
-    let checked := match r.rule with
-      | .str_len_concat_rec => lenConcatStatic n
-      | .str_contains_concat_find => containsConcatStep false n mt
-      | .str_contains_concat_find_contra => containsConcatStep true n mt
-      | .str_contains_split_char => containsSplitCharStep n mt
-      | .str_substr_concat2 => substrConcatTailStep n mt
-      | _ => r.staticStep n mt
-    checked.orElse fun _ => r.cmds mt >>= fun (cs, types) =>
-      if r.lhs.hasBvLit then
-        -- The rule's left-hand side has `(@bv v w)`, which is `((_ int_to_bv w) v)`:
-        -- write the matched literals that way first.
-        r.lhs.instantiate σ (sym := true) >>= fun n' =>
-          toSymbolic n n' >>= fun rw => rw.next? (applyCmds cs · (r.rhsNode σ) types)
-      else applyCmds cs n (r.rhsNode σ) types
+    match r.rule with
+    | .bool_and_conf => boolListStep (some (true, false)) n mt
+    | .bool_and_conf2 => boolListStep (some (true, true)) n mt
+    | .bool_or_taut => boolListStep (some (false, false)) n mt
+    | .bool_or_taut2 => boolListStep (some (false, true)) n mt
+    | .bool_or_and_distrib => boolListStep none n mt
+    | _ =>
+      let checked := match r.rule with
+        | .str_len_concat_rec => lenConcatStatic n
+        | .str_contains_concat_find => containsConcatStep false n mt
+        | .str_contains_concat_find_contra => containsConcatStep true n mt
+        | .str_contains_split_char => containsSplitCharStep n mt
+        | .str_substr_concat2 => substrConcatTailStep n mt
+        | _ => r.staticStep n mt
+      checked.orElse fun _ => r.cmds mt >>= fun (cs, types) =>
+        if r.lhs.hasBvLit then
+          -- The rule's left-hand side has `(@bv v w)`, which is `((_ int_to_bv w) v)`:
+          -- write the matched literals that way first.
+          r.lhs.instantiate σ (sym := true) >>= fun n' =>
+            toSymbolic n n' >>= fun rw => rw.next? (applyCmds cs · (r.rhsNode σ) types)
+        else applyCmds cs n (r.rhsNode σ) types
 
 /-- Apply the rule to `n`: the first match whose command list Logos's checker
 accepts. -/

@@ -1,3 +1,4 @@
+import Telos.Core.Theory.Quantifiers.FreeVars
 import Telos.Core.Node.DecEq
 import Telos.Core.Node.SmtTypeFast
 import Telos.Core.Check.Closed
@@ -122,7 +123,7 @@ def groundItemOk (order : Array GroundItem) (g : Nat) : Bool :=
   | none => false
   | some it =>
     if it.node.getKind.isQuantifier then
-      it.kids.isEmpty && Closed.isClosed it.node.toEo
+      it.kids.isEmpty && QuantFreeVars.closed it.node
     else
       it.node.groundLocal &&
         it.kids.size == it.node.getChildren.size &&

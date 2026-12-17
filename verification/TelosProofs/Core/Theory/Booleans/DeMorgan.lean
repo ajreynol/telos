@@ -113,3 +113,114 @@ theorem provesEq [LogosFacts] {conj : Bool} {a b : Node} {cs : List Node} {n m :
       rfl
 
 end Telos.DeMorgan
+
+namespace Telos.BoolList
+
+open Node Template DeMorgan
+
+private theorem tail_ne (c : Bool) (xs : List Node) : tail c xs ≠ .Stuck :=
+  AciProof.chain_ne (isOp c).list (xs.map Node.toEo)
+
+private theorem append_tail (c : Bool) (xs ys : List Node) :
+    __eo_list_concat (.UOp (op c)) (tail c xs) (tail c ys) = tail c (xs ++ ys) := by
+  let h := (isOp c).list
+  unfold tail
+  change __eo_list_concat (.UOp (op c)) (AciProof.chain _ _ _) (AciProof.chain _ _ _) = _
+  rw [__eo_list_concat, AciProof.get_nil h, AciProof.get_nil h, AciProof.eo_eq h.ne h.ne,
+    decide_eq_true rfl, AciProof.requires_true, AciProof.concat_rec h, List.map_append]
+  rfl
+
+private theorem pair (c : Bool) (pre : List Node) (x : Node) (mid : List Node) (y : Node)
+    (post : List Node) :
+    __eo_mk_apply (__eo_mk_apply (.UOp .eq) (__eo_list_concat (.UOp (op c)) (tail c pre)
+      (__eo_mk_apply (.Apply (.UOp (op c)) x.toEo)
+        (__eo_list_concat (.UOp (op c)) (tail c mid)
+          (.Apply (.Apply (.UOp (op c)) y.toEo) (tail c post)))))) (.Boolean (!c)) =
+      eqFormula (mkNode (kind c) ⟨pre ++ x :: (mid ++ y :: post)⟩) (.const (.boolean (!c))) := by
+  have h : (mkNode (kind c) ⟨pre ++ x :: (mid ++ y :: post)⟩).toEo =
+      tail c (pre ++ x :: (mid ++ y :: post)) := by
+    apply AciProof.toEo_chain_const (cs := ⟨pre ++ x :: (mid ++ y :: post)⟩)
+    · cases c <;> rfl
+    · simp; omega
+  change __eo_mk_apply (__eo_mk_apply _ (__eo_list_concat _ _
+    (__eo_mk_apply _ (__eo_list_concat _ _ (tail c (y :: post)))))) _ = _
+  rw [append_tail, AciProof.mk_apply (by simp) (tail_ne _ _)]
+  change __eo_mk_apply (__eo_mk_apply _ (__eo_list_concat _ _
+    (tail c (x :: (mid ++ y :: post))))) _ = _
+  rw [append_tail, AciProof.mk_apply (by simp) (tail_ne _ _),
+    AciProof.mk_apply (by simp) (by simp), eqFormula, h]
+  rw [Node.toEo]
+  rfl
+
+private theorem tr (t : Term) (ht : termTy t = .Bool) : eoHasSmtTranslation t := by
+  change termTy t ≠ .None
+  rw [ht]
+  simp
+
+theorem provesEq [LogosFacts] {c : BoolList} {n m : Node}
+    (h : c.Ok n m) : ProvesEq c.cmds n m := by
+  obtain ⟨rfl, rfl, hs, ht⟩ := h
+  simp only [smtTypeF_eq] at hs ht
+  change termTy (eqNode c.lhs c.rhs).toEo = _ at ht
+  rw [toEo_eq] at ht
+  cases c with
+  | complement c negFirst pre x mid post =>
+    simp only [args, List.forall_mem_cons, List.forall_mem_append] at hs
+    obtain ⟨hx, ⟨hp, hm⟩, hq⟩ := hs
+    have hxS := toEo_ne_stuck (a := x) (by rw [smtTypeF_eq, hx]; simp)
+    have hpS := tail_ne c pre
+    have hmS := tail_ne c mid
+    have hqS := tail_ne c post
+    rw [cmds]
+    refine provesEq_one ?_ ?_ ht
+    · exact cmdTranslationOk_of_args ⟨tr _ (ty_tail c hp), tr _ hx,
+        tr _ (ty_tail c hm), tr _ (ty_tail c hq), trivial⟩ (by cases c <;> cases negFirst <;> rfl)
+    · cases c <;> cases negFirst
+      · change __eo_prog_bool_or_taut (tail false pre) x.toEo (tail false mid) (tail false post) = _
+        rw [__eo_prog_bool_or_taut] <;> try assumption
+        rw [← toEo_not]
+        exact pair false pre x mid (notNode x) post
+      · change __eo_prog_bool_or_taut2 (tail false pre) x.toEo (tail false mid) (tail false post) = _
+        rw [__eo_prog_bool_or_taut2] <;> try assumption
+        rw [← toEo_not]
+        exact pair false pre (notNode x) mid x post
+      · change __eo_prog_bool_and_conf (tail true pre) x.toEo (tail true mid) (tail true post) = _
+        rw [__eo_prog_bool_and_conf] <;> try assumption
+        rw [← toEo_not]
+        exact pair true pre x mid (notNode x) post
+      · change __eo_prog_bool_and_conf2 (tail true pre) x.toEo (tail true mid) (tail true post) = _
+        rw [__eo_prog_bool_and_conf2] <;> try assumption
+        rw [← toEo_not]
+        exact pair true pre (notNode x) mid x post
+  | distrib a b cs d ds =>
+    simp only [args, List.forall_mem_cons, List.forall_mem_append] at hs
+    obtain ⟨ha, hb, hd, hc, he⟩ := hs
+    have haS := toEo_ne_stuck (a := a) (by rw [smtTypeF_eq, ha]; simp)
+    have hbS := toEo_ne_stuck (a := b) (by rw [smtTypeF_eq, hb]; simp)
+    have hdS := toEo_ne_stuck (a := d) (by rw [smtTypeF_eq, hd]; simp)
+    have hcS := tail_ne true cs
+    have heS := tail_ne false ds
+    have hrS : (rest true b cs).toEo ≠ .Stuck := by
+      cases cs with
+      | nil => exact hbS
+      | cons x xs =>
+        change (mkNode (kind true) ⟨b :: x :: xs⟩).toEo ≠ _
+        rw [toEo_chain]
+        exact tail_ne _ _
+    rw [cmds]
+    refine provesEq_one ?_ ?_ ht
+    · exact cmdTranslationOk_of_args ⟨tr _ ha, tr _ hb, tr _ (ty_tail true hc), tr _ hd,
+        tr _ (ty_tail false he), trivial⟩
+    · change __eo_prog_bool_or_and_distrib a.toEo b.toEo (tail true cs) d.toEo (tail false ds) = _
+      rw [__eo_prog_bool_or_and_distrib, show __eo_list_singleton_elim (.UOp .and)
+        (.Apply (.Apply (.UOp .and) b.toEo) (tail true cs)) = (rest true b cs).toEo from
+          singleton true b cs] <;> try assumption
+      have cons (c : Bool) (x : Node) (xs : List Node) :
+          tail c (x :: xs) = eoApp2 (op c) x.toEo (tail c xs) := rfl
+      rw [eqFormula, lhs, rhs]
+      simp only [← show kind true = Kind.AND from rfl, ← show kind false = Kind.OR from rfl,
+        toEo_chain, cons, eoApp2]
+      simp (disch := solve | exact hrS | simp) only [AciProof.mk_apply]
+      rfl
+
+end Telos.BoolList

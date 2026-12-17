@@ -125,8 +125,12 @@ def solveEq (n : Node) : Option (Node × Node × Node) := do
 `cy` `1` or `-1`. -/
 def bvPolyNormEq (n : Node) (w : Nat) (a b : Node) : Option (Rw n) := do
   let .app (.kind .EQUAL) #[l, r] := n | none
-  let try1 (cy : Int) : Option (Rw n) := applyCmds (BvAddSolve.polyEqCmds w cy l r a b) n
-  (try1 1).orElse fun _ => try1 ((2 ^ w - 1 : Nat) : Int)
+  let m := eqNode a b
+  let trySign (flip : Bool) : Option (Rw n) :=
+    if h : BvPoly.EqOk w flip l r a b n m then
+      some ⟨m, .semantic (.bvPolyEq w flip l r a b) h (.refl m)⟩
+    else none
+  (trySign false).orElse fun _ => trySign true
 
 /-- `TheoryBV::ppStaticRewrite`, certified. -/
 def bvStaticRewrite (n : Node) : Option (Rw n) := do

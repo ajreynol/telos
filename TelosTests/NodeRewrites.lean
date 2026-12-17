@@ -1,3 +1,4 @@
+import Telos.Preprocess.Theory.BVStaticRewrite
 import Telos.Preprocess.Passes.NonClausalSimp
 import Telos.Rewriter.Rewrite
 import Telos.Core.Proof.Emit
@@ -153,6 +154,74 @@ private def staticRule (name : String) (n expected : Node) : Bool := Id.run do
   let some r := byRule name n | return false
   return staticSteps r.2 && replay r expected
 
+-- ACI and absorption keep the entire equation as a node for the shared
+-- printer. An early conflict can leave a large, untouched operand here.
+#guard Id.run do
+  let n := mkNode .AND #[p, mkFalse, q]
+  let some r := byAbsorb n mkFalse | return false
+  let .ok #[{ args := [.node e], .. }] := Proof.emitProof r | return false
+  if h : Absorb.check n mkFalse = true then
+    let back : Rw mkFalse := ⟨n, .static .absorb (Absorb.Ok.of_check_symm h) (.refl n)⟩
+    return e == eqNode n mkFalse && replay r mkFalse && replay back n
+  return false
+
+#guard Id.run do
+  let n := mkNode .AND #[p, p]
+  let some r := byAci n p | return false
+  let .ok #[{ args := [.node e], .. }] := Proof.emitProof r | return false
+  return e == eqNode n p && replay r p
+
+-- Reversal should retain the forward derivation until proof export.
+#guard Id.run do
+  let n := notNode (notNode p)
+  let some r := byRule "bool-double-not-elim" n | return false
+  let some back := Rw.reverse p r | return false
+  let .symm .. := back.2 | return false
+  return replay back n && (Rw.reverse q r).isNone
+
+-- Pulling a quantifier under an outer binder can leave an unrelated
+-- variable free. The renaming must still reject capture.
+#guard Id.run do
+  let a := mkBoundVar "a" .integer
+  let b := mkBoundVar "b" .integer
+  let z := mkBoundVar "z" .integer
+  let n := forallNode #[a] (eqNode a z)
+  let some r := Rw.alpha n [a] [b] | return false
+  let .static (.quantAlpha ..) .. := r.2 | return false
+  return replay r (forallNode #[b] (eqNode b z)) &&
+    (Rw.alpha n [a] [z]).isNone && (Rw.alpha n [z] [b]).isNone
+
+#guard staticRule "bool-and-conf" (mkNode .AND #[q, p, mkTrue, notNode p, q]) mkFalse
+#guard staticRule "bool-and-conf2" (mkNode .AND #[notNode p, p]) mkFalse
+#guard staticRule "bool-or-taut" (mkNode .OR #[p, notNode p]) mkTrue
+#guard staticRule "bool-or-taut2" (mkNode .OR #[q, notNode p, mkFalse, p, q]) mkTrue
+#guard staticRule "bool-or-and-distrib" (mkNode .OR #[mkNode .AND #[p, q], mkTrue])
+  (mkNode .AND #[mkNode .OR #[p, mkTrue], mkNode .OR #[q, mkTrue]])
+#guard staticRule "bool-or-and-distrib" (mkNode .OR #[mkNode .AND #[p, q, p], q, p])
+  (mkNode .AND #[mkNode .OR #[p, q, p], mkNode .OR #[mkNode .AND #[q, p], q, p]])
+
+-- Typed set arguments are emitted only when exporting these certificates.
+private def emptyStep (r : EmptySetRule) (a : Node) (n expected : Node) : Bool := Id.run do
+  let some rw := SetsRewriter.byEmptyRule r a (some .integer) n | return false
+  let .static (.setsEmpty ..) .. := rw.2 | return false
+  return replay rw expected
+
+private def s : Node := .var "s" (.set .integer)
+private def e : Node := .const (.emptySet .integer)
+
+#guard emptyStep .unionL s (mkNode .SET_UNION #[e, s]) s
+#guard emptyStep .unionR s (mkNode .SET_UNION #[s, e]) s
+#guard emptyStep .interL s (mkNode .SET_INTER #[e, s]) e
+#guard emptyStep .interR s (mkNode .SET_INTER #[s, e]) e
+#guard emptyStep .minusL s (mkNode .SET_MINUS #[e, s]) e
+#guard emptyStep .minusR s (mkNode .SET_MINUS #[s, e]) s
+#guard emptyStep .minusSelf s (mkNode .SET_MINUS #[s, s]) e
+#guard emptyStep .isEmpty s (mkNode .SET_IS_EMPTY #[s]) (eqNode s e)
+#guard emptyStep .member x (mkNode .SET_MEMBER #[x, e]) mkFalse
+#guard emptyStep .eqSingleton x (eqNode e (mkNode .SET_SINGLETON #[x])) mkFalse
+#guard (SetsRewriter.byEmptyRule .isEmpty s (some .boolean) (mkNode .SET_IS_EMPTY #[s])).isNone
+#guard (SetsRewriter.byEmptyRule .member p (some .integer) (mkNode .SET_MEMBER #[p, e])).isNone
+
 private def bit : Node := .var "bit" (.bitVector 1)
 private def zero := bv 1 0
 private def one := bv 1 1
@@ -296,9 +365,29 @@ private def opp (x : Node) := mkNode .BITVECTOR_NEG #[x]
 #guard !BvPoly.check x x
 -- A large product stays opaque when expanding it would exceed the limit.
 #guard Id.run do
-  let s := mkNode .BITVECTOR_ADD (Array.replicate 12 word)
+  let s := mkNode .BITVECTOR_ADD ((List.range 12).map fun i => Node.var s!"v{i}" (.bitVector 8)).toArray
   let t := times s s
-  return BvPoly.ofNode 8 256 t == BvPoly.atom t
+  return BvPoly.lookup (BvPoly.normalize 8 [t]) t == BvPoly.atom t
+
+-- The tree has over a million leaves, but only twenty additions.
+#guard Id.run do
+  let s := (List.range 20).foldl (fun n _ => plus n n) word
+  return BvPoly.check s (bv 8 0) && !BvPoly.check s (bv 8 1)
+#guard BvPoly.check (mkNode .BITVECTOR_ADD (Array.replicate 512 word)) (bv 8 0)
+#guard Id.run do
+  let t := (List.range 7).foldl (fun n _ => times n n) word
+  return BvPoly.lookup (BvPoly.normalize 8 [t]) t == BvPoly.atom t
+
+private def polyEq (flip : Bool) (a b : Node) : Bool := Id.run do
+  let n := eqNode (plus word other) other
+  let some r := Preprocess.bvPolyNormEq n 8 a b | return false
+  let .semantic (.bvPolyEq _ sign ..) .. := r.2 | return false
+  return sign == flip && replay r (eqNode a b)
+
+#guard polyEq false word (bv 8 0)
+#guard polyEq true (bv 8 0) word
+#guard (Preprocess.bvPolyNormEq (eqNode word other) 8 word (bv 8 0)).isNone
+#guard (Preprocess.bvPolyNormEq (eqNode word other) 4 word other).isNone
 
 private def wordStep (step : BvRewriter.Step) (n expected : Node) : Bool := Id.run do
   let some r := step n | return false

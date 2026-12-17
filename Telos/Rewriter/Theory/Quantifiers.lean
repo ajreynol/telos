@@ -441,8 +441,8 @@ def varElim (rw : (m : Node) → Rw m) (n : Node) : Option (Rw n) := do
         let direct := if m.getKind == .EQUAL && x.typeHint == some .boolean then
           (undoBoolNnf m).orElse fun _ => (byRule "eq-symm" m).bind (·.next? undoBoolNnf)
         else none
-        direct.orElse fun _ => Proof.reverse m (rw lit) rewriterExt
-      | _, _ => Proof.reverse m (rw lit) rewriterExt
+        direct.orElse fun _ => Rw.reverse m (rw lit)
+      | _, _ => Rw.reverse m (rw lit)
   -- the inner `(forall (x) F)` to `F` without `x`
   let elim (q : Node) : Option (Rw q) := do
     let r ← if rest.isEmpty then
@@ -488,10 +488,10 @@ def refute (falsify : (m : Node) → Option (Rw m)) (v t lit : Node) (q : Node) 
   -- left side, and `false` has none)
   let split (b : Node) : Option (Rw b) := do
     let dc := mkNode .AND #[d₁, d₂]
-    let r ← Proof.reverse dc (← byRule "bool-or-and-distrib" (mkNode .OR #[conf, lit]))
+    let r ← Rw.reverse dc (← byRule "bool-or-and-distrib" (mkNode .OR #[conf, lit]))
     let r ← r.next? fun m => Rw.congrArg m 0 (byRule "bool-and-conf2")
     let r ← r.next? fun m => byAci m lit
-    Proof.reverse b r
+    Rw.reverse b r
   let r ← congrBody? q fun b => (split b).getD (Rw.id b)
   let r ← r.next? fun m =>
     byQuantRewrite .miniscopeAnd m (mkNode .AND #[mkQuant .FORALL #[v] d₁, mkQuant .FORALL #[v] d₂])
@@ -895,10 +895,9 @@ partial def prenexRev (ys : Array Node) (b₁ b₂ : Node) : Option (Rw (mkQuant
   | some (.FORALL, vs, body) =>
     -- a pulled quantifier, its variables renamed (the same quantifier is `Rw.id`)
     if vs.size != ys.size then none
-    let r ← applyCmds (.cons (.step .alpha_equiv (.cons b₁.toEo (.cons (mkNode .BOUND_VAR_LIST vs).toEo
-      (.cons (mkNode .BOUND_VAR_LIST ys).toEo .nil))) .nil) .nil) b₁
-    if r.1 != n || body == b₂ && vs == ys then none
-    Proof.reverse n r
+    if body == b₂ && vs == ys then none
+    let r ← Rw.alpha b₁ vs.toList ys.toList
+    Rw.reverse n r
   | _ =>
     match b₁.getKind, b₁.getChildren, b₂.getChildren with
     | .OR, cs, cs' =>
@@ -965,7 +964,7 @@ def prenexBare (n : Node) : Option (Rw n) := do
   let ys := st.args.extract xs.size st.args.size
   if ys.isEmpty || st.underNot then none
   let rev ← prenexRev ys b₁ b₂
-  let fwd ← Proof.reverse b₁ rev
+  let fwd ← Rw.reverse b₁ rev
   let r ← congrBody? n fun b => if h : b = b₁ then h ▸ fwd else Rw.id b
   r.next? fun m => byQuantRewrite .mergePrenex m (mkQuant .FORALL (xs ++ ys) b₂)
 

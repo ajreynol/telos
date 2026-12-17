@@ -526,6 +526,7 @@ theorem StaticProc.provesEq : ∀ (p : StaticProc) (n m : Node), p.Ok n m → Pr
   | .quantRewrite _, _, _, h => QuantRewrite.provesEq h
   | .dtRewrite _, _, _, h => DtRewrite.provesEq h
   | .lenConcat _ _ _, _, _, h => lenConcat_provesEq h
+  | .boolList _, _, _, h => BoolList.provesEq h
   | .deMorgan _ _ _ _, _, _, h => DeMorgan.provesEq h
   | .dtTester _ _ _ _ _, _, _, h => DtTester.provesEq h
   | .reIncl _ _ _, _, _, h => reIncl_provesEq h
@@ -561,6 +562,7 @@ theorem StaticProc.provesEq : ∀ (p : StaticProc) (n m : Node), p.Ok n m → Pr
   | .arraysRow _ _ _ _ _, _, _, h => arraysRow_provesEq h
   | .arraysExt _ _, _, _, h => arraysExt_provesEq h
   | .arraysRow1 _ _ _, _, _, h => arraysRow1_provesEq h
+  | .setsEmpty .., _, _, h => EmptySetRule.provesEq h
   | .setsChooseMember _ _, _, _, h => SetsLemma.chooseMember_provesEq h
   | .setsExt _ _, _, _, h => SetsLemma.ext_provesEq h
   | .quantAlpha _ _, _, _, h => QuantLemma.alpha_provesEq h

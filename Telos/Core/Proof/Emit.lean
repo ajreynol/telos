@@ -192,6 +192,10 @@ private partial def emitChainSteps (X : Ext) : {n m : Node} → Certified n m �
   | _, _, .step cs _ rest => do
     let p ← emitCmds cs
     return #[p] ++ (← emitChainWith X rest)
+  | _, _, @Certified.symm _ k _ _ c rest => do
+    let f ← closeChain k (← emitChainWith X c)
+    let p ← push ⟨.symm, [], [f], .step⟩
+    return #[p] ++ (← emitChainWith X rest)
   | _, _, @Certified.congrArg op cs _ i _ hi _ _ hc rest => do
     let ch ← emitChainWith X hc
     -- No step for a child that does not change (no `refl` facts either).
@@ -212,7 +216,17 @@ private partial def emitChainSteps (X : Ext) : {n m : Node} → Certified n m �
         some <$> congStep (.app op cs) op eqs
     return p.toArray ++ (← emitChainWith X rest)
   | n, _, @Certified.static _ k _ proc _ rest => do
-    let p ← emitCmds (proc.cmds n k)
+    -- A conjunction can still contain a large shared subterm after an
+    -- early conflict. Preserve sharing through printing instead of reading
+    -- an expanded CPC equality back into nodes.
+    let p ← match proc with
+      | .aci => push ⟨.aci_norm, [.node (Node.eqNode n k)], [], .step⟩
+      | .absorb =>
+        if Absorb.check n k then push ⟨.absorb, [.node (Node.eqNode n k)], [], .step⟩
+        else do
+          let f ← push ⟨.absorb, [.node (Node.eqNode k n)], [], .step⟩
+          push ⟨.symm, [], [f], .step⟩
+      | _ => emitCmds (proc.cmds n k)
     return #[p] ++ (← emitChainWith X rest)
   | n, _, @Certified.semantic _ k _ p _ rest => do
     -- `entail`, `distinctElim` and `distinctDup` are the CPC steps
@@ -225,6 +239,7 @@ private partial def emitChainSteps (X : Ext) : {n m : Node} → Certified n m �
       | .distinctDup .. => "distinctDup"
       | .bvAddSolve .. => "bv_poly_norm_eq"
       | .bvPermute | .bvPoly => "bv_poly_norm"
+      | .bvPolyEq .. => "bv_poly_norm_eq"
       | .bvScaleSolve .. => "bv_poly_norm_eq"
       | .bvExtractConcat .. => "bvExtractConcat"
       | .bvConcatMerge _ => "bvConcatMerge"
@@ -241,6 +256,8 @@ private partial def emitChainSteps (X : Ext) : {n m : Node} → Certified n m �
       | .distinctDup .. => push ⟨.distinct_false, [.node (Node.eqNode n k)], [], .step⟩
       | .bvAddSolve w before x after r => emitCmds (BvAddSolve.cmds w before x after r)
       | .bvPermute | .bvPoly => push ⟨.bv_poly_norm, [.node (Node.eqNode n k)], [], .step⟩
+      | .bvPolyEq w flip l r a b =>
+        emitCmds (BvAddSolve.polyEqCmds w (if flip then -1 else 1) l r a b)
       | .bvScaleSolve s w x r => emitCmds (BvScaleSolve.cmds s w x r)
       | _ => timedE key (X.semantic p n k)
     return #[f] ++ (← emitChainWith X rest)
@@ -358,17 +375,6 @@ of `t` to `s`. Its last fact is `(= t s)`. -/
 def cmdsOf {t : Node} (r : Rw t) (X : Ext := .none) : Option (List CCmd) :=
   match emitProof r X with
   | .ok steps => some (toCmds steps)
-  | .error _ => none
-
-/-- A certified rewrite of `a` to `b`, from one of `b` to `a`: its proof, then
-`symm`. -/
-def reverse (a : Node) {b : Node} (r : Rw b) (X : Ext := .none) : Option (Rw a) :=
-  if r.1 != a then none else
-  let run : EmitM Nat := do
-    let p ← closeChain b (← emitChainWith X r.2)
-    push ⟨.symm, [], [p], .step⟩
-  match run.run {} with
-  | .ok (_, st) => applyCmds ((toCmds st.steps).foldr .cons .nil) a (some b)
   | .error _ => none
 
 /-- Run the steps through Logos's checker from the empty state. Return the fact

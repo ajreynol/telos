@@ -292,10 +292,10 @@ private theorem Clean.sound {names t} (h : Clean names t) {vars localVars vs}
     rw [(Clean.uop3 (names := .bound {}) u hx hy hz).closed rfl [] (by simp [InScope]) (by simp),
       requires_true]
 
-/-- No target variable occurs free in a closed term. Under a binder the
+/-- No target variable occurs free after a successful scan. Under a binder the
 occurrence check can find a target, but it also finds it in the scope. -/
 private theorem Clean.noFree {names t} (h : Clean names t) {keys vars vs}
-    (hm : names = .bound keys) (hv : Targets vars vs)
+    (hm : names = .bound keys ∨ names = .avoiding vars keys) (hv : Targets vars vs)
     (scope : List Term) (hs : InScope keys scope) (hn : ∀ v ∈ scope, v ≠ .Stuck) :
     __contains_atomic_term_list_free_rec t (eoList vs) (eoList scope) = .Boolean false := by
   induction h generalizing keys scope with
@@ -308,7 +308,6 @@ private theorem Clean.noFree {names t} (h : Clean names t) {keys vars vs}
     change __eo_requires (__is_closed_rec _ (eoList [])) _ _ = _
     rw [show __is_closed_rec (.UOp1 _ _) (eoList []) = .Boolean true from rfl, requires_true]
   | var x T hx =>
-    have hk : keys.contains ⟨x, T⟩ = true := by simpa [hm, Scope.accepts] using hx
     have hvs : ∀ v ∈ vs, v ≠ .Stuck := by
       intro v hmem
       obtain ⟨_, _, _, rfl⟩ := hv _ hmem
@@ -316,7 +315,12 @@ private theorem Clean.noFree {names t} (h : Clean names t) {keys vars vs}
     rw [__contains_atomic_term_list_free_rec.eq_6 _ _ _ _ (eoList_ne _) (eoList_ne _),
       __eo_list_find, isList, requires_true]
     by_cases ht : Term.Var (.String (native_string_lit x)) T ∈ vs
-    · obtain ⟨i, hi, hf⟩ := findPresent (by simp) vs hvs ht 0 (by decide)
+    · have hk : keys.contains ⟨x, T⟩ = true := by
+        obtain ⟨y, U, hy, e⟩ := hv _ ht
+        obtain rfl := stringLit_inj (Term.String.inj (Term.Var.inj e).1)
+        obtain rfl := (Term.Var.inj e).2
+        rcases hm with hm | hm <;> simpa [hm, Scope.accepts, hy] using hx
+      obtain ⟨i, hi, hf⟩ := findPresent (by simp) vs hvs ht 0 (by decide)
       obtain ⟨j, hj, hg⟩ := findPresent (by simp) scope hn (hs _ hk) 0 (by decide)
       rw [hf, __eo_list_find, isList, requires_true, hg]
       simp [__eo_is_neg, native_zlt, Int.not_lt.mpr hi, Int.not_lt.mpr hj, eo_ite_false]
@@ -327,7 +331,11 @@ private theorem Clean.noFree {names t} (h : Clean names t) {keys vars vs}
     rw [__contains_atomic_term_list_free_rec.eq_5 _ _ _ _ hf.shape.binder (eoList_ne _) (eoList_ne _),
       ihf hm scope hs hn, eo_ite_false, iha hm scope hs hn]
   | @binder mode q _ bs hbs _ _ ih =>
-    have hk : mode.bind bs = .bound (keys ∪ Std.HashSet.ofList (bs.map binderKey)) := by rw [hm]; rfl
+    let next := keys ∪ Std.HashSet.ofList (bs.map binderKey)
+    have hk : mode.bind bs = .bound next ∨ mode.bind bs = .avoiding vars next := by
+      rcases hm with rfl | rfl
+      · exact Or.inl rfl
+      · exact Or.inr rfl
     have hb := ih hk (bs.map Node.toEo ++ scope) (inScopeBind hs hbs) (by
       intro t ht
       rcases List.mem_append.mp ht with ht | ht
@@ -803,9 +811,13 @@ theorem doubleAppArgs {names n f a b} (h : check names n = true)
   | app hf hb => exact ⟨(hf.appArgs rfl).1, hb.neStuck⟩
   | binder q _ bs _ hb => exact ⟨by simp, hb.neStuck⟩
 
+theorem noFree_sound {n : Node} {vars vs} (h : noFree vars n = true) (hv : Targets vars vs) :
+    __contains_atomic_term_list_free_rec n.toEo (eoList vs) .__eo_List_nil = .Boolean false :=
+  (check_clean (.avoiding vars {}) n h).noFree (Or.inr rfl) hv [] (by simp [InScope]) (by simp)
+
 theorem closed_noFree {n : Node} {vars vs} (h : closed n = true) (hv : Targets vars vs) :
     __contains_atomic_term_list_free_rec n.toEo (eoList vs) .__eo_List_nil = .Boolean false :=
-  (check_clean (.bound {}) n h).noFree rfl hv [] (by simp [InScope]) (by simp)
+  (check_clean (.bound {}) n h).noFree (Or.inl rfl) hv [] (by simp [InScope]) (by simp)
 
 /-- A node that the scan finds closed has a closed CPC term, as Logos's checker
 asks of each assumption. -/

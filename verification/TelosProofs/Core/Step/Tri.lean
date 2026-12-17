@@ -1,3 +1,4 @@
+import TelosProofs.Core.Theory.Quantifiers.FreeVars
 import TelosProofs.Core.CondEquiv
 import TelosProofs.Core.QuantCong
 import TelosProofs.Core.ChildTyping
@@ -214,8 +215,8 @@ theorem groundOrder_closed (order : Array GroundItem)
   have hg' := hok g hg
   simp only [groundItemOk, Array.getElem?_eq_getElem hg] at hg'
   split at hg'
-  · simp only [Bool.and_eq_true, Closed.isClosed_eq, beq_iff_eq] at hg'
-    exact closed_of_is_closed hg'.2
+  · simp only [Bool.and_eq_true] at hg'
+    exact closed_of_is_closed (QuantFreeVars.closed_sound hg'.2)
   simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true, List.mem_range] at hg'
   obtain ⟨⟨hloc, hsz⟩, hkids⟩ := hg'
   -- the children are closed, when well typed

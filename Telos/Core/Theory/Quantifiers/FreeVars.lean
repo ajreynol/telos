@@ -48,14 +48,18 @@ def binderKey : Node → BinderKey
 inductive Scope where
   | excluding (vars localVars : Std.HashSet BinderKey)
   | bound (vars : Std.HashSet BinderKey)
+  /-- Only the targets must be bound. Extend the scope under each binder. -/
+  | avoiding (targets boundVars : Std.HashSet BinderKey)
 
 def Scope.accepts : Scope → BinderKey → Bool
   | .excluding vs localVars, v => !vs.contains v || localVars.contains v
   | .bound vs, v => vs.contains v
+  | .avoiding targets vs, v => !targets.contains v || vs.contains v
 
 def Scope.bind : Scope → List Node → Scope
   | s@(.excluding ..), _ => s
   | .bound vs, bs => .bound (vs ∪ Std.HashSet.ofList (bs.map binderKey))
+  | .avoiding ts vs, bs => .avoiding ts (vs ∪ Std.HashSet.ofList (bs.map binderKey))
 
 /-- Types for which the right-associated operator has a nil. -/
 def hasTypedNil : UserOp → SmtType → Bool
@@ -137,7 +141,8 @@ def childScope? (scope : Scope) : Node → Option Scope
   | .skolem id _ =>
     if id == .QUANTIFIERS_SKOLEMIZE || id == .RE_UNFOLD_POS_COMPONENT then some (.bound {}) else none
   | .app (.kind k) cs => match scope, cs.toList with
-    | .bound _, .app (.kind .BOUND_VAR_LIST) bs :: _ =>
+    | .bound _, .app (.kind .BOUND_VAR_LIST) bs :: _
+    | .avoiding .., .app (.kind .BOUND_VAR_LIST) bs :: _ =>
       if k == .FORALL || k == .EXISTS then some (scope.bind bs.toList) else none
     | _, _ => none
   | _ => none
@@ -202,6 +207,10 @@ def check (removed : Std.HashSet BinderKey) (n : Node) : Bool :=
 /-- The same check, allowing the local binders of one disjunct. -/
 def checkExcept (vars localVars : Std.HashSet BinderKey) (n : Node) : Bool :=
   scan (.excluding vars localVars) n
+
+/-- No free occurrence of a target variable. Bound occurrences are allowed. -/
+def noFree (targets : Std.HashSet BinderKey) (n : Node) : Bool :=
+  scan (.avoiding targets {}) n
 
 /-- The node has no free variables: Logos's `__eo_is_closed` finds its CPC term
 closed (`QuantFreeVars.closed_sound`). -/

@@ -63,6 +63,9 @@ inductive Certified : Node → Node → Type
   | refl (n : Node) : Certified n n
   /-- A CPC-checked step at the top. -/
   | step {n k m : Node} (cs : CCmdList) : ProvesEq cs n k → Certified k m → Certified n m
+  /-- Use a certified rewrite backwards. Its original input must be well typed
+  to invoke the equivalence theorem in the forward direction. -/
+  | symm {n k m : Node} : k.WellTyped → Certified k n → Certified k m → Certified n m
   /-- A rewrite of the child `i` of an application whose operator is congruent
   in its children (`Node.Equiv.congr`), all of which are well typed. -/
   | congrArg {op : Op} {cs : Array Node} {m : Node} (i : Nat) (c' : Node) (hi : i < cs.size) :
@@ -127,6 +130,7 @@ and `and_elim`, `true_conjunct_equiv`), with no run of Logos's checker. -/
 def Certified.trans {a b c : Node} : Certified a b → Certified b c → Certified a c
   | .refl _, h₂ => h₂
   | .step cs h r, h₂ => .step cs h (r.trans h₂)
+  | .symm ht c r, h₂ => .symm ht c (r.trans h₂)
   | .congrArg i c' hi hop hwt hc r, h₂ => .congrArg i c' hi hop hwt hc (r.trans h₂)
   | .congr hsize hop hwt hc r, h₂ => .congr hsize hop hwt hc (r.trans h₂)
   | .congrBody hk hb hc r, h₂ => .congrBody hk hb hc (r.trans h₂)
@@ -161,6 +165,21 @@ namespace Rw
 
 /-- No rewrite. -/
 def id (n : Node) : Rw n := ⟨n, .refl n⟩
+
+/-- Capture-avoiding renaming shared by prenex rewriting and the solver. -/
+def alpha (r : Node) (vs ts : List Node) : Option (Rw r) :=
+  match hr : QuantLemma.alpha? r vs ts with
+  | some m =>
+    if ht : (Node.eqNode r m).smtTypeF = .Bool then
+      some ⟨m, .static (.quantAlpha vs ts) ⟨hr, ht⟩ (.refl m)⟩
+    else none
+  | none => none
+
+/-- Reverse a rewrite whose result is the requested starting node. -/
+def reverse (a : Node) {b : Node} (r : Rw b) : Option (Rw a) :=
+  if h : r.1 = a then
+    if ht : b.WellTyped then some ⟨b, .symm ht (h ▸ r.2) (.refl b)⟩ else none
+  else none
 
 instance (n : Node) : Inhabited (Rw n) := ⟨id n⟩
 

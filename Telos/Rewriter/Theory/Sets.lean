@@ -114,23 +114,17 @@ def elementsToSet (T : TypeNode) (es : List Node) : Node :=
   | e :: es => es.foldl (fun cur x => mkNode .SET_UNION #[mkNode .SET_SINGLETON #[x], cur])
       (mkNode .SET_SINGLETON #[e])
 
-/-- A rule step with the given arguments (terms, so that types can be passed),
-after the steps proving its premises, in order. -/
-def byRuleArgs (r : CRule) (args : List Term) (premiseSteps : List CCmd) (n : Node) :
-    Option (Rw n) :=
-  let ruleStep := CCmd.step r (toArgList args) (RuleSpec.premiseIndices premiseSteps.length)
-  applyCmds ((premiseSteps ++ [ruleStep]).foldr .cons .nil) n
-
-/-- A rule `r x y (Set T)` whose premise says that the empty set `e` (`x` or
-`y`) is `(as set.empty (Set T))`, proven by `refl`. -/
-def byEmptyRule (r : CRule) (x y e : Node) (n : Node) : Option (Rw n) := do
-  let T ← emptyElem? e
-  byRuleArgs r [x.toEo, y.toEo, (TypeNode.set T).toEo] [stepCmd .refl [e]] n
+/-- Rebuild and type-check both endpoints before accepting the set identity. -/
+def byEmptyRule (r : EmptySetRule) (x : Node) (elem : Option TypeNode) (n : Node) : Option (Rw n) := do
+  let E ← elem
+  let m := r.rhs x E
+  if h : r.Ok x E n m then some ⟨m, .static (.setsEmpty r x E) h (.refl _)⟩ else none
 
 /-- `(= a b)` is `false` for distinct constants `a` and `b`
 (`distinct_values`, then `false_intro`). -/
 def eqDistinctConsts (a b : Node) (n : Node) : Option (Rw n) :=
-  byRuleArgs .false_intro [] [stepCmd .distinct_values [a, b]] n
+  applyCmds (.cons (stepCmd .distinct_values [a, b])
+    (.cons (.step .false_intro .nil (.cons 0 .nil)) .nil)) n
 
 def respond {n : Node} (st : RewriteStatus) : Option (Rw n) → RewriteResponse n
   | some ⟨m, h⟩ => ⟨st, m, h⟩
@@ -153,19 +147,19 @@ def evalOp (n : Node) : Option (Rw n) := do
 def rewriteBinary (o : NodeOrder) (n : Node) : RewriteResponse n :=
   match n.getKind, n.getChildren with
   | k, #[a, b] =>
-    if a == b && k == .SET_MINUS then respond .REWRITE_DONE (byRule "sets-minus-self" n)
+    if a == b && k == .SET_MINUS then respond .REWRITE_DONE (byEmptyRule .minusSelf a (elemType? a) n)
     else if a == b && k == .SET_INTER then respond .REWRITE_AGAIN (byRule "sets-inter-self" n)
     else if a == b && k == .SET_UNION then respond .REWRITE_AGAIN (byRule "sets-union-self" n)
     else if isEmptySet a then
       match k with
-      | .SET_MINUS => respond .REWRITE_AGAIN (byEmptyRule .sets_minus_emp1 a b a n)
-      | .SET_INTER => respond .REWRITE_AGAIN (byEmptyRule .sets_inter_emp1 a b a n)
-      | _ => respond .REWRITE_AGAIN (byEmptyRule .sets_union_emp1 a b a n)
+      | .SET_MINUS => respond .REWRITE_AGAIN (byEmptyRule .minusL b (emptyElem? a) n)
+      | .SET_INTER => respond .REWRITE_AGAIN (byEmptyRule .interL b (emptyElem? a) n)
+      | _ => respond .REWRITE_AGAIN (byEmptyRule .unionL b (emptyElem? a) n)
     else if isEmptySet b then
       match k with
-      | .SET_MINUS => respond .REWRITE_AGAIN (byEmptyRule .sets_minus_emp2 a b b n)
-      | .SET_INTER => respond .REWRITE_AGAIN (byEmptyRule .sets_inter_emp2 a b b n)
-      | _ => respond .REWRITE_AGAIN (byEmptyRule .sets_union_emp2 a b b n)
+      | .SET_MINUS => respond .REWRITE_AGAIN (byEmptyRule .minusR a (emptyElem? b) n)
+      | .SET_INTER => respond .REWRITE_AGAIN (byEmptyRule .interR a (emptyElem? b) n)
+      | _ => respond .REWRITE_AGAIN (byEmptyRule .unionR a (emptyElem? b) n)
     else if isConstNode a && isConstNode b then respond .REWRITE_DONE (evalOp n)
     else if k != .SET_MINUS && o.lt b a then
       respond .REWRITE_DONE (byRule (if k == .SET_INTER then "sets-inter-comm" else "sets-union-comm") n)
@@ -176,7 +170,7 @@ def rewriteBinary (o : NodeOrder) (n : Node) : RewriteResponse n :=
 def rewriteMember (n : Node) : RewriteResponse n :=
   match n.getChildren with
   | #[x, s] =>
-    if isEmptySet s then respond .REWRITE_DONE (byEmptyRule .sets_member_emp x s s n)
+    if isEmptySet s then respond .REWRITE_DONE (byEmptyRule .member x (emptyElem? s) n)
     else match s.getKind with
       | .SET_SINGLETON => respond .REWRITE_AGAIN_FULL (byRule "sets-member-singleton" n)
       | .SET_UNION => respond .REWRITE_AGAIN_FULL (byRule "sets-union-member" n)
@@ -200,7 +194,7 @@ def rewriteEqual (pre : Bool) (o : NodeOrder) (n : Node) : RewriteResponse n :=
 def rewriteIsEmpty (n : Node) : RewriteResponse n :=
   match n.getChildren with
   | #[a] =>
-    match byRule "sets-is-empty-elim" n with
+    match byEmptyRule .isEmpty a (elemType? a) n with
     | some r =>
       if isConstNode a then
         let r := r.next fun m => match m.getChildren with
@@ -219,7 +213,7 @@ def rewriteIsSingleton (n : Node) : RewriteResponse n :=
     if isEmptySet a then
       respond .REWRITE_DONE <| (byRule "sets-is-singleton-elim" n).bind fun r =>
         -- `(= a (set.singleton (set.choose a)))` is `false` for the empty `a`.
-        r.next? fun m => byEmptyRule .sets_eq_singleton_emp a (mkNode .SET_CHOOSE #[a]) a m
+        r.next? fun m => byEmptyRule .eqSingleton (SetsLemma.choose a) (emptyElem? a) m
     else if a.getKind == .SET_SINGLETON then
       respond .REWRITE_DONE <| (byRule "sets-is-singleton-elim" n).bind fun r =>
         -- `(= {x} {(set.choose {x})})` is `(= {x} {x})`, which is `true`.

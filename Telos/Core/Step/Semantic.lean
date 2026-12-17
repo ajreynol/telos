@@ -26,7 +26,7 @@ Logos's checker. `p : SemProc` names the procedure, and:
   semantics, so `Certified.equiv` covers the step.
 
 The proof exporter emits CPC steps for `entail`, `distinctElim`, `bvAddSolve`,
-`bvPermute`, `bvPoly` and `bvScaleSolve`.
+`bvPermute`, `bvPoly`, `bvPolyEq` and `bvScaleSolve`.
 
 Procedures:
 
@@ -46,6 +46,7 @@ Procedures:
   printed as CPC's `distinct-false`;
 * `bvAddSolve`: isolate one summand of a modular equality, printed as
   `bv_poly_norm` followed by `bv_poly_norm_eq`;
+* `bvPolyEq` preserves the modular difference up to sign and uses the same two rules.
 * `bvScaleSolve`: isolate a negated or scaled term with an inverse modulo its
   bit width, printed by the same polynomial rules;
 * `bvExtractConcat`: an extract of a concatenation to the extracts of its
@@ -155,6 +156,8 @@ inductive SemProc where
   | bvPermute
   /-- Equal polynomials modulo the word modulus, printed as `bv_poly_norm`. -/
   | bvPoly
+  /-- Cancel terms in a modular equality, allowing the sides to exchange. -/
+  | bvPolyEq (w : Nat) (flip : Bool) (l r a b : Node)
   | bvScaleSolve (s : BvScaleSolve.Scale) (w : Nat) (x r : Node)
   /-- `((_ extract hi lo) (concat cs…))` to the extracts of the children. -/
   | bvExtractConcat (hi lo : Int) (cs : Array Node)
@@ -183,6 +186,7 @@ def SemProc.Ok : SemProc → Node → Node → Prop
   | .bvAddSolve w before x after r, n, m => BvAddSolve.Ok w before x after r n m
   | .bvPermute, n, m => BvAddSolve.permutationOk n m = true
   | .bvPoly, n, m => BvPoly.check n m = true
+  | .bvPolyEq w flip l r a b, n, m => BvPoly.EqOk w flip l r a b n m
   | .bvScaleSolve s w x r, n, m => BvScaleSolve.Ok s w x r n m
   | .bvExtractConcat hi lo cs, n, m => ExtractConcat.Ok hi lo cs n m
   | .bvConcatMerge cs, n, m => ConcatMerge.Ok cs n m
@@ -222,6 +226,7 @@ def SemProc.check : SemProc → Node → Node → Bool
   | .bvAddSolve w before x after r, n, m => decide (BvAddSolve.Ok w before x after r n m)
   | .bvPermute, n, m => BvAddSolve.permutationOk n m
   | .bvPoly, n, m => BvPoly.check n m
+  | .bvPolyEq w flip l r a b, n, m => decide (BvPoly.EqOk w flip l r a b n m)
   | .bvScaleSolve s w x r, n, m => decide (BvScaleSolve.Ok s w x r n m)
   | .bvExtractConcat hi lo cs, n, m => decide (ExtractConcat.Ok hi lo cs n m)
   | .bvConcatMerge cs, n, m => decide (ConcatMerge.Ok cs n m)
@@ -241,6 +246,7 @@ theorem SemProc.check_ok {p : SemProc} {n m : Node} (h : p.check n m = true) : p
   case bvAddSolve => exact of_decide_eq_true h
   case bvPermute => exact h
   case bvPoly => exact h
+  case bvPolyEq => exact of_decide_eq_true h
   case bvScaleSolve => exact of_decide_eq_true h
   case bvExtractConcat => exact of_decide_eq_true h
   case bvConcatMerge => exact of_decide_eq_true h

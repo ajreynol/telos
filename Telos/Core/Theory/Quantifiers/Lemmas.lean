@@ -13,11 +13,11 @@ def validVars (vs : List Node) : Bool :=
   vs.all (fun v => isBoundVar v && v.smtTypeF != .None) &&
     QuantRewrite.distinctBinders (vs.map binderKey) {}
 
-/-- Rename distinct variables of matching sorts in a closed formula.
-The substitution checks that the new names avoid all existing binders. -/
+/-- Neither the old nor the new names may occur free. Other variables
+can be free when a quantifier is pulled out of an enclosing body. -/
 def alpha? (n : Node) (vs ts : List Node) : Option Node :=
   if validVars vs && validVars ts && vs.map QuantRewrite.boundSort == ts.map QuantRewrite.boundSort &&
-      closed n then
+      noFree (QuantRewrite.binderSet (vs ++ ts)) n then
     QuantSubstitute.runMany (bindings vs ts) n true
   else none
 

@@ -162,11 +162,18 @@ theorem alpha_provesEq [LogosFacts] {vs ts : List Node} {n m : Node}
         (native_and (__eo_translatable_list _) (__eo_translatable_list _)) = true
       rw [(eo_translatable_term_eq_true _).mpr hn, hvt, hwt]
       rfl
-    · change __eo_prog_alpha_equiv _ _ _ = _
+    · have both : Targets (QuantRewrite.binderSet (vs ++ ts)) (vs.map Node.toEo ++ ts.map Node.toEo) := by
+        rw [← List.map_append]
+        exact binderTargets (by simp only [List.forall_mem_append]; exact ⟨hv, hw⟩)
+      have noOld := noFree_sound hc (vs := vs.map Node.toEo)
+        (fun v h => both v (List.mem_append_left _ h))
+      have noNew := noFree_sound hc (vs := ts.map Node.toEo)
+        (fun v h => both v (List.mem_append_right _ h))
+      change __eo_prog_alpha_equiv _ _ _ = _
       rw [__eo_prog_alpha_equiv.eq_4 _ _ _ hne (eoList_ne _) (eoList_ne _), hdv, hdw,
         isRenaming hv hw hs, and_true', and_true',
-        AciProof.requires_true, closed_noFree hc (binderTargets hv),
-        requires_self (by simp), closed_noFree hc (binderTargets hw), requires_self (by simp),
+        AciProof.requires_true, noOld,
+        requires_self (by simp), noNew, requires_self (by simp),
         substRun hl hv htcheck hr, mk_apply (by simp) hm]
       rfl
   next => cases hr

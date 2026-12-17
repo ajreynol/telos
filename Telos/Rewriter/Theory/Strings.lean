@@ -285,7 +285,7 @@ rewriting `g` back to `s` (cvc5's `rewriteConcat`), reversed. -/
 def regroup (s g : Node) : Option (Rw s) :=
   if s == g then some (Rw.id s) else
   (aci s g).orElse fun _ =>
-    if g.getKind == .STRING_CONCAT then rewriteConcat g >>= Proof.reverse s else none
+    if g.getKind == .STRING_CONCAT then rewriteConcat g >>= Rw.reverse s else none
 
 /-- cvc5's `StringsEntail::stripSymbolicLength`: strip components of `cs` from
 the front (`front`) or the back while `curr` stays entailed non-negative after
@@ -474,7 +474,7 @@ def stripEndpoints (rw : (m : Node) → Rw m) (n : Node) : Option (Rw n) := do
   let viaFalse (r : Rw n) : Option (Rw n) :=
     let target := ctnNode (mkWord []) b
     if h : r.1 = mkFalse then
-      (byEvaluate target).bind (Proof.reverse mkFalse) |>.map fun s => r.trans (h ▸ s)
+      (byEvaluate target).bind (Rw.reverse mkFalse) |>.map fun s => r.trans (h ▸ s)
     else none
   if isCtn && rem.isEmpty && a.getKind == .STRING_SUBSTR then
     return ← viaFalse (← byRuleE rw "str-substr-ctn-contra" n)

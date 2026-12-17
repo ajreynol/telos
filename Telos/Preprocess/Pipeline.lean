@@ -261,6 +261,7 @@ partial def certNodesBody {n m : Node} (s : CertNodesS) (c : Certified n m) : Ce
   match c with
   | .refl _ => s
   | @Certified.step _ k _ _ _ r => go ((s.push k).cvx k) r
+  | @Certified.symm _ k _ _ _ r => go ((s.push k).cvx k) r
   | @Certified.static _ k _ _ _ r => go ((s.push k).cvx k) r
   | @Certified.prem _ k _ _ _ _ _ _ _ r => go ((s.push k).cvx k) r
   | .containsConcat c _ _ r => go ((s.push c.rhs).cvx c.rhs) r
