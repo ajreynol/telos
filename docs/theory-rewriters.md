@@ -174,7 +174,17 @@ and by a rule with premises from the premises' certificates
 rewrites (`PremiseProver`), and premises proven by evaluation are taken
 statically where `evalConst` applies.
 
-For a rule with a list argument and a premise, see `Certified.reConstElim`.
+`Certified.numericList` keeps the operands before and after a match in
+an integer sum, integer product or bit-vector sum. For `arith-mod-over-mod`
+and `arith-mod-over-mod-mult`, the inner and outer divisors must match
+and the matcher proves the divisor is nonzero. For `bv-ult-add-one`,
+the matcher proves the addend is one at the width of the comparison.
+It reverses the two evaluations to give CPC the premises in the required
+direction. If only one summand remains, it becomes the operand directly.
+The proof exporter supplies zero for an empty sum and one for an empty
+product, using the bit-vector width for a bit-vector zero.
+
+For a regex rule with a list argument and a premise, see `Certified.reConstElim`.
 The matcher obtains a proof of string membership from the strings rewriter.
 Membership in the next operand allows one redundant operand to be removed.
 Membership in the whole intersection determines whether to return the

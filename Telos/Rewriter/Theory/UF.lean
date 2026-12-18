@@ -18,9 +18,10 @@ functions (by `theoryOf`), and `distinct`.
   constants (`distinct-true`), and otherwise, for at most 10 children, the
   conjunction of the pairwise disequalities (`blastDistinct`, `distinct-elim`).
   Cardinality and distinct primitive literals use `DistinctCheck`. Small
-  lists of empty sets and literal singletons expand to set disequalities.
-  Other compound constants still use the CPC checker. Repeated children and the expansion
-  into disequalities have their own certificates (`distinctDup`, `distinctElim`).
+  lists of nullary constructors, empty sets or literal singletons expand
+  to pairwise disequalities.
+  Other compound constants still use the CPC checker. Repeated children and
+  the expansion into disequalities have their own certificates (`distinctDup`, `distinctElim`).
 
 Not ported:
 * "uninterpreted constants are all distinct": telos has no uninterpreted
@@ -53,9 +54,10 @@ private def distinctResult (value : Bool) (n : Node) : Option (Rw n) :=
     some ⟨m, .static (.distinct value) h (.refl m)⟩
   else none
 
-/-- The sets rewriter can prove pairwise disequalities of these constants
-using membership witnesses after `distinctElim`. -/
-private def simpleSet : Node → Bool
+/-- After `distinctElim`, constructor clashes or set membership witnesses
+can discharge each disequality on nodes. -/
+private def simpleConstant : Node → Bool
+  | .app (.node .APPLY_CONSTRUCTOR (.const (.dtCons ..))) #[] => true
   | .const (.emptySet _) => true
   | .app (.kind .SET_SINGLETON) #[c] => (DistinctCheck.literalType c).isSome
   | _ => false
@@ -69,7 +71,7 @@ def rewriteDistinct (n : Node) (cs : Array Node) : Option (Rw n) :=
       (findDup cs).bind fun (i, j) => distinctDup n i j
   else if let some (i, j) := findDup cs then distinctDup n i j
   else if cs.all (·.isConst) then
-    if cs.size ≤ 10 && cs.all simpleSet then distinctElim n
+    if cs.size ≤ 10 && cs.all simpleConstant then distinctElim n
     else checkBy .distinct_true n mkTrue
   else if cs.size ≤ 10 then distinctElim n
   else none

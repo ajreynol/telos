@@ -56,3 +56,4 @@
 (simplify (div (mod x 3) 3))
 (simplify (div_total (mod_total x y) y))
 (simplify (+ r (/ (to_real x) (to_real y))))
+(simplify (mod_total (* (mod_total x 3) y) 3))

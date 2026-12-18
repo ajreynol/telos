@@ -9,6 +9,7 @@ import Telos.Core.Profile
 import Telos.Core.Step.Static
 import Telos.Core.Step.Semantic
 import Telos.Core.Step.Tri
+import Telos.Core.Theory.Arith.NumericList
 import Telos.Core.Theory.Arith.SumUb
 import Telos.Core.Theory.Strings.ContainsConcat
 import Telos.Core.Theory.Strings.ContainsSplitChar
@@ -100,6 +101,10 @@ inductive Certified : Node → Node → Type
   /-- Skip the first component when the substring starts at or beyond its end. -/
   | substrConcatTail {m : Node} (c : SubstrConcatTail) :
       c.check = true → Certified c.premise Node.mkTrue → Certified c.rhs m → Certified c.lhs m
+  /-- A rewrite at a selected operand of a numeric sum or product. -/
+  | numericList {m : Node} (c : NumericList) : c.Ok →
+      ((i : Nat) → (hi : i < c.premises.length) → Certified c.premises[i].1 c.premises[i].2) →
+      Certified c.rhs m → Certified c.lhs m
   /-- Convert or compare concatenations from certified facts about their pieces. -/
   | strConcat {m : Node} (c : StrConcat) : c.Ok →
       ((i : Nat) → (hi : i < c.premises.length) → Certified c.premises[i].1 c.premises[i].2) →
@@ -190,6 +195,7 @@ def Certified.trans {a b c : Node} : Certified a b → Certified b c → Certifi
   | .containsSplitChar c h p rest, h₂ => .containsSplitChar c h p (rest.trans h₂)
   | .substrConcatTail c h p rest, h₂ => .substrConcatTail c h p (rest.trans h₂)
   | .substrInclude c h p rest, h₂ => .substrInclude c h p (rest.trans h₂)
+  | .numericList c h ps rest, h₂ => .numericList c h ps (rest.trans h₂)
   | .strConcat c h ps rest, h₂ => .strConcat c h ps (rest.trans h₂)
   | .seqEmpty c h ps rest, h₂ => .seqEmpty c h ps (rest.trans h₂)
   | .reConstElim c h p rest, h₂ => .reConstElim c h p (rest.trans h₂)

@@ -359,6 +359,23 @@ private partial def emitChainSteps (X : Ext) : {n m : Node} → Certified n m �
     let args := c.args.map PArg.node ++ [.term (TypeNode.eoOfSmt c.s.smtTypeF)]
     let f ← push ⟨c.template.rule, args, facts, .step⟩
     return #[f] ++ (← emitChainWith X rest)
+  | _, _, .numericList c _ ps rest => do
+    let mut facts := #[]
+    for h : i in [0:c.premises.length] do
+      let ch ← emitChainWith X (ps i h.upper)
+      facts := facts.push (← closeChain c.premises[i].1 ch)
+    let tail := fun op ty (xs : List Node) =>
+      PArg.term (eoRightAssocNil op (typedNilOfType op ty) (xs.map Node.toEo))
+    let (rule, args) : CRule × List PArg := match c with
+      | .modOverMod mul d xs a ys =>
+        let list := tail (if mul then .mult else .plus) .Int
+        (if mul then .arith_mod_over_mod_mult else .arith_mod_over_mod,
+          [.node d, list xs, .node a, list ys])
+      | .ultAddOne x xs ys w =>
+        let list := tail .bvadd (.BitVec w)
+        (.bv_ult_add_one, [.node x, list xs, list ys, .node (NumericList.one w), .node (.const (.integer w))])
+    let f ← push ⟨rule, args, facts.toList, .step⟩
+    return #[f] ++ (← emitChainWith X rest)
   | _, _, .strConcat c _ ps rest => do
     let mut facts := #[]
     for h : i in [0:c.premises.length] do

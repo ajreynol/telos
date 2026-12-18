@@ -45,6 +45,7 @@ def main():
                          ("--solve", "test/solve/strings-re-inclusion.smt2"),
                          ("--solve", "test/solve/sequences-singleton-alphabet.smt2"),
                          ("--post-asserts", "test/preprocess/static-learning.smt2"),
+                         ("--post-asserts", "test/preprocess/pp-rewrite.smt2"),
                          ("--post-asserts", "test/preprocess/regex-equality.smt2"),
                          ("--post-asserts", "test/preprocess/strings-len-unify.smt2"),
                          ("--post-asserts", "test/preprocess/ncs-rebuilt.smt2"),
@@ -55,8 +56,8 @@ def main():
         check_profile(case.stem, counts)
         if answer != case.with_suffix(".expected").read_text() or not counts["pass"]:
             sys.exit(f"Unexpected output or missing pass profile for {case.stem}")
-    # Distinct singleton sets, symbolic regex operands, strings and sequences.
-    for name in ("uf", "regex-consume", "seq-extract", "seq-eval", "strings", "sequences"):
+    # Numeric list rules, distinct constants, symbolic regex operands, strings and sequences.
+    for name in ("arith", "datatypes", "uf", "regex-consume", "seq-extract", "seq-eval", "strings", "sequences"):
         case = ROOT / f"test/rewriter/{name}.smt2"
         answer, counts = profile("telos", case)
         check_profile(f"{name} rewrites", counts)

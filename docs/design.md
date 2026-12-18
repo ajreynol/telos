@@ -993,10 +993,22 @@ example) is exponential; and run-time checking is a constant cost on every step.
     Across 1,606 completed profiles, checker runs fell from 10 to two.
     Local fixtures fell from four to three. Both samples had zero
     checker result readbacks.
-53. **Next, certify the remaining arithmetic and bit-vector list rules.**
-    `bv-ult-add-one` and `arith-mod-over-mod-mult` each ran once in the
-    test bed. The additive `arith-mod-over-mod` occurs in the local
-    fixtures, alongside `bv-ult-add-one` and `distinct-true`.
+53. **Certify rewrites within numeric sums and products.** `Certified.numericList`
+    preserves the operands around a nested modulus or a bit-vector one.
+    This removed the last two observed checker runs in the test bed,
+    one each for `arith-mod-over-mod-mult` and `bv-ult-add-one`. The
+    local fixtures also use `arith-mod-over-mod`. Small lists of nullary
+    constructors now use `distinct-elim` followed by constructor clashes,
+    removing the last local `distinct-true` run. The 1,606 completed
+    test-bed profiles and 197 completed local profiles had zero checker
+    runs and zero result readbacks. Of the 1,667 test-bed inputs, 57
+    produced no profile and four timed out. Both shared replay sites
+    remain for other inputs.
+54. **Next, type `distinct` over datatypes on nodes.** All 24 Logos typing
+    fallbacks in the test bed occurred in 15 datatype cases. The local
+    `datatypes.smt2` rewriter fixture has one more. `distinctTy`
+    currently checks the list terminator only for types covered by
+    `simpleTy`.
     Track uses of `Node.ofEo`, typing fallbacks and the nil terminators that
     `Node.toEo` types (`typedNil`). Run `scripts/build-profile.sh` and then
     `python3 scripts/check/logos-profile.py` to repeat the fixed samples.

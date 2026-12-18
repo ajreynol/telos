@@ -1,3 +1,4 @@
+import TelosProofs.Core.Theory.Arith.NumericList
 import TelosProofs.Core.Congruence
 import TelosProofs.Core.Step.Static
 import TelosProofs.Core.Step.Semantic
@@ -204,6 +205,11 @@ theorem Certified.equiv {n m : Node} (h : Certified n m) (hn : n.WellTyped) : n.
     exact h₁.trans (ih h₁.wellTyped_right)
   | seqEmpty c hc _ _ ihp ih =>
     have h₁ := c.equiv hc fun p hp => ihp p hp (hc.2.2.2.2 _ hp)
+    exact h₁.trans (ih h₁.wellTyped_right)
+  | numericList c hc _ _ ihp ih =>
+    have h₁ := c.equiv hc fun p hp => by
+      obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hp
+      exact ihp i hi (hc.2.2 _ hp)
     exact h₁.trans (ih h₁.wellTyped_right)
   | strConcat c hc _ _ ihp ih =>
     have h₁ := c.equiv hc fun p hp => by

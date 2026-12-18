@@ -52,3 +52,4 @@ true
 0
 0
 (+ r (/ (to_real x) (to_real y)))
+(mod_total (* x y) 3)

@@ -223,6 +223,8 @@ private def staticSteps {n m : Node} : Certified n m → Bool
   | .congrArg _ _ _ _ _ child rest => staticSteps child && staticSteps rest
   | @Certified.congr _ cs _ _ _ _ _ children rest =>
     (List.finRange cs.size).all (fun i => staticSteps (children i i.isLt)) && staticSteps rest
+  | .numericList c _ ps rest =>
+    (List.finRange c.premises.length).all (fun i => staticSteps (ps i i.isLt)) && staticSteps rest
   | .prem _ _ ps _ ca cb rest =>
     (List.finRange ps.length).all (fun i => staticSteps (ca i i.isLt) && staticSteps (cb i i.isLt)) &&
       staticSteps rest
@@ -231,6 +233,34 @@ private def staticSteps {n m : Node} : Certified n m → Bool
 private def staticRule (name : String) (n expected : Node) : Bool := Id.run do
   let some r := byRule name n | return false
   return staticSteps r.2 && replay r expected
+
+-- The lists before and after the selected operand may each be empty.
+section
+open NumericList (modTotal ult)
+
+private def modulus (n : Node) := modTotal n (int 3)
+#guard staticRule "arith-mod-over-mod" (modulus (mkNode .ADD #[modulus y, x]))
+  (modulus (mkNode .ADD #[y, x]))
+#guard staticRule "arith-mod-over-mod" (modulus (mkNode .ADD #[x, modulus y, int 2]))
+  (modulus (mkNode .ADD #[x, y, int 2]))
+#guard staticRule "arith-mod-over-mod-mult" (modulus (mkNode .MULT #[y, modulus x]))
+  (modulus (mkNode .MULT #[y, x]))
+#guard staticRule "arith-mod-over-mod-mult" (modulus (mkNode .MULT #[x, modulus y, int 2]))
+  (modulus (mkNode .MULT #[x, y, int 2]))
+#guard (byRule "arith-mod-over-mod" (modTotal (mkNode .ADD #[x, modTotal y (int 0)]) (int 0))).isNone
+#guard (byRule "arith-mod-over-mod-mult" (modulus (mkNode .MULT #[x, modTotal y (int 4)]))).isNone
+
+private def addWords (xs : Array Node) := mkNode .BITVECTOR_ADD xs
+private def otherWord : Node := .var "v" (.bitVector 8)
+private def ultLimit (b : Node) := andNode (notNode (eqNode b (bv 8 255))) (notNode (ult b word))
+#guard staticRule "bv-ult-add-one" (ult word (addWords #[bv 8 1, otherWord])) (ultLimit otherWord)
+#guard staticRule "bv-ult-add-one" (ult word (addWords #[otherWord, bv 8 1])) (ultLimit otherWord)
+#guard staticRule "bv-ult-add-one" (ult word (addWords #[word, bv 8 1, otherWord]))
+  (ultLimit (addWords #[word, otherWord]))
+#guard (byRule "bv-ult-add-one" (ult word (addWords #[otherWord, bv 8 2]))).isNone
+#guard (byRule "bv-ult-add-one" (ult word (addWords #[otherWord, bv 4 1]))).isNone
+
+end
 
 -- Check both the selected certificate and its exported CPC command.
 private def distinctStep (cs : Array Node) (value : Bool) : Bool := Id.run do
@@ -259,6 +289,20 @@ private def distinctStep (cs : Array Node) (value : Bool) : Bool := Id.run do
 #guard Id.run do
   let cs := #[int 2, int 1, int 2]
   let some r := UfRewriter.rewriteDistinct (mkNode .DISTINCT cs) cs | return false
+  let .semantic (.distinctDup ..) .. := r.2 | return false
+  return replay r mkFalse
+
+-- Nullary constructors clash pairwise. Repeated constructors still use the duplicate proof.
+private def color (i : Nat) : Node :=
+  let d := DtDecl.cons "Color" (.sum .unit (.sum .unit (.sum .unit .null))) .nil
+  .app (.node .APPLY_CONSTRUCTOR (.const (.dtCons (.datatype "Color" d) i))) #[]
+
+#guard Id.run do
+  let r := rewriteCert (mkNode .DISTINCT #[color 2, color 0, color 1])
+  let .semantic .distinctElim .. := r.2 | return false
+  return staticSteps r.2 && replay r mkTrue
+#guard Id.run do
+  let r := rewriteCert (mkNode .DISTINCT #[color 2, color 0, color 2])
   let .semantic (.distinctDup ..) .. := r.2 | return false
   return replay r mkFalse
 

@@ -826,23 +826,39 @@ private def strConcatPremise (prove : Option PremiseProver) (a b : Node) :
     evalTo a b
   | _ => evalTo a b
 
-private def strConcatProofs (prove : Option PremiseProver) (ps : List (Node × Node)) :
+private def premiseProofs (cert : (a b : Node) → Option (Certified a b)) (ps : List (Node × Node)) :
     Option ((i : Nat) → (hi : i < ps.length) → Certified ps[i].1 ps[i].2) :=
   match ps with
   | [] => some fun _ hi => nomatch hi
   | (a, b) :: rest => do
-    let p ← strConcatPremise prove a b
-    let more ← strConcatProofs prove rest
+    let p ← cert a b
+    let more ← premiseProofs cert rest
     return fun
       | 0, _ => p
       | i+1, hi => more i (Nat.lt_of_succ_lt_succ hi)
+
+/-- CPC writes both `bv-ult-add-one` premises with the value on the left. -/
+private def reverseEval (a b : Node) : Option (Certified a b) := do
+  let p ← evalTo b a
+  if hb : b.WellTyped then return .symm hb p (.refl _)
+  none
+
+private def numericListStep (r : RuleSpec) (n : Node)
+    (cert : (a b : Node) → Option (Certified a b))
+    (build : (Nat → Option Binding) → Option NumericList) : Option (Rw n) :=
+  matchPatFirst (Array.replicate r.numVars none) r.lhs n fun σ => do
+    let c ← build fun i => σ[i]?.join
+    let ps ← premiseProofs cert c.premises
+    if hn : c.lhs = n then
+      if hc : c.Ok then return ⟨c.rhs, hn ▸ .numericList c hc ps (.refl _)⟩
+    none
 
 /-- Match the list arguments without sending failed premises to the CPC evaluator. -/
 private def strConcatStep (r : RuleSpec) (n : Node) (prove : Option PremiseProver)
     (build : (Nat → Option Binding) → Option StrConcat) : Option (Rw n) :=
   matchPatFirst (Array.replicate r.numVars none) r.lhs n fun σ => do
     let c ← build fun i => σ[i]?.join
-    let ps ← strConcatProofs prove c.premises
+    let ps ← premiseProofs (strConcatPremise prove) c.premises
     if hn : c.lhs = n then
       if hc : c.Ok then return ⟨c.rhs, hn ▸ .strConcat c hc ps (.refl _)⟩
     none
@@ -967,6 +983,20 @@ def applyRaw (r : RuleSpec) (n : Node) (prove : Option PremiseProver := none) : 
   let pull := fun op split =>
     Profile.time "static: side conditions" (fun _ => r.name) (fun _ => pullUpStep op split n)
   match r.rule with
+  | .bv_ult_add_one => numericListStep r n reverseEval fun get => do
+    let some (.node x) := get 0 | none
+    let some (.list .BITVECTOR_ADD xs _) := get 1 | none
+    let some (.list .BITVECTOR_ADD ys _) := get 2 | none
+    let some (.node (.const (.bitVector _ 1))) := get 3 | none
+    let .BitVec w := x.smtTypeF | none
+    return .ultAddOne x xs ys w
+  | .arith_mod_over_mod | .arith_mod_over_mod_mult =>
+    numericListStep r n (fun a b => evalTo a b <|> prove.bind (·.cert a b)) fun get => do
+      let some (.node d) := get 0 | none
+      let some (.list _ xs _) := get 1 | none
+      let some (.node a) := get 2 | none
+      let some (.list _ ys _) := get 3 | none
+      return .modOverMod (r.rule matches .arith_mod_over_mod_mult) d xs a ys
   | .bv_and_concat_pullup => pull .and .last
   | .bv_or_concat_pullup => pull .or .last
   | .bv_xor_concat_pullup => pull .xor .last
