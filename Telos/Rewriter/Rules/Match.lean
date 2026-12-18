@@ -792,6 +792,10 @@ private def strConcatPremise (prove : Option PremiseProver) (a b : Node) :
       none
     viaValue <|> prove.bind (·.certEq a b)
   | .const (.boolean _) => evalTo a b <|> prove.bind (·.cert a b)
+  | .const (.integer 1) =>
+    if let some r := seqLengthStatic a then
+      if h : r.1 = b then return h ▸ r.2
+    evalTo a b
   | _ => evalTo a b
 
 private def strConcatProofs (prove : Option PremiseProver) (ps : List (Node × Node)) :
@@ -813,6 +817,28 @@ private def strConcatStep (r : RuleSpec) (n : Node) (prove : Option PremiseProve
     let ps ← strConcatProofs prove c.premises
     if hn : c.lhs = n then
       if hc : c.Ok then return ⟨c.rhs, hn ▸ .strConcat c hc ps (.refl _)⟩
+    none
+
+/-- The last two bindings are computed by evaluating substrings. Reuse those
+certificates in reverse, in the order requested by the rule. -/
+private def replaceFirstStep (n a : Node) (xs : List Node) (s r : Node)
+    (prove : Option PremiseProver) : Option (Rw n) :=
+  open StrConcat in do
+    let found ← strConcatPremise prove (Node.mkNode .GEQ #[indexOf a s zero, zero]) Node.mkTrue
+    let pre ← evalStatic (beforeMatch a s)
+    let post ← evalStatic (afterMatch a s)
+    let c := replaceFirst a xs s r pre.1 post.1
+    if hn : c.lhs = n then
+      if hc : c.Ok then
+        if hp : (beforeMatch a s).WellTyped then
+          if hq : (afterMatch a s).WellTyped then
+            let ps : (i : Nat) → (hi : i < c.premises.length) →
+                Certified c.premises[i].1 c.premises[i].2
+              | 0, _ => found
+              | 1, _ => .symm hp pre.2 (.refl _)
+              | 2, _ => .symm hq post.2 (.refl _)
+              | _+3, hi => nomatch hi
+            return ⟨c.rhs, hn ▸ .strConcat c hc ps (.refl _)⟩
     none
 
 private def reStarUnionStep (dropEmpty : Bool) (n : Node) (σ : Subst) : Option (Rw n) := do
@@ -931,6 +957,29 @@ def applyRaw (r : RuleSpec) (n : Node) (prove : Option PremiseProver := none) : 
   | .str_substr_len_include_pre => substrIncludeStep true n prove
   | .re_concat_star_nullable1 => reNullableStep r true n prove
   | .re_concat_star_nullable2 => reNullableStep r false n prove
+  | .str_contains_cnst_split_leq_one | .str_indexof_strip_char_pre | .str_replace_prefix =>
+    strConcatStep r n prove fun get => do
+      let some (.node a) := get 0 | none
+      let some (.node b) := get 1 | none
+      let some (.list .STRING_CONCAT xs _) := get 2 | none
+      let some (.node s) := get 3 | none
+      return match r.rule with
+        | .str_contains_cnst_split_leq_one => .split a b xs s
+        | .str_indexof_strip_char_pre => .strip a b xs s
+        | _ => .replacePrefix a b xs s
+  | .str_indexof_contains_pre => strConcatStep r n prove fun get => do
+    let some (.node a) := get 0 | none
+    let some (.list .STRING_CONCAT xs _) := get 1 | none
+    let some (.node s) := get 2 | none
+    let some (.node i) := get 3 | none
+    return .indexFirst a xs s i
+  | .str_replace_find_first_concat =>
+    matchPatFirst (Array.replicate r.numVars none) r.lhs n fun σ => do
+      let some (.node a) := (σ[0]?.join : Option Binding) | none
+      let some (.list .STRING_CONCAT xs _) := (σ[1]?.join : Option Binding) | none
+      let some (.node s) := (σ[2]?.join : Option Binding) | none
+      let some (.node t) := (σ[3]?.join : Option Binding) | none
+      replaceFirstStep n a xs s t prove
   | .str_to_int_concat_neg_one => strConcatStep r n prove fun get => do
     let some (.list .STRING_CONCAT xs _) := get 0 | none
     let some (.node s) := get 1 | none

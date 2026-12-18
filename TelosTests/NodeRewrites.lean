@@ -608,6 +608,37 @@ private def strConcatStep (name : String) (n expected : Node) : Bool := Id.run d
 #guard (byRule "str-leq-concat-base-1" (leq (concat #[lit "b", str]) (lit "b"))).isNone
 #guard (byRule "str-leq-concat-base-2" (leq (lit "b") (concat #[lit "a", x]))).isNone
 
+open StrConcat (contains indexOf replace)
+
+private def searchStep (name : String) (n expected : Node) : Bool := Id.run do
+  let some r := StringsRewriter.byRuleE (fun t => rewriteCert t) name n | return false
+  return strConcatCert r.2 && replay r expected
+
+#guard strConcatStep "str-contains-cnst-split-leq-one"
+  (contains (concat #[lit "β", str]) (lit "")) (orNode (eqNode (lit "β") (lit "")) (contains str (lit "")))
+#guard searchStep "str-contains-cnst-split-leq-one"
+  (contains (concat #[singleton, unitOf y, singleton]) singleton)
+  (orNode (eqNode singleton singleton) (contains (seqOf #[y, x]) singleton))
+#guard (byRule "str-contains-cnst-split-leq-one" (contains (concat #[lit "a", str]) (lit "ab"))).isNone
+#guard (byRule "str-contains-cnst-split-leq-one" (contains (concat #[lit "ab", str]) (lit "a"))).isNone
+#guard strConcatStep "str-indexof-strip-char-pre"
+  (indexOf (concat #[lit "a", lit "bc"]) (lit "b") (int 0))
+  (mkNode .ADD #[int 1, indexOf (lit "bc") (lit "b") (int 0)])
+#guard (byRule "str-indexof-strip-char-pre" (indexOf (concat #[lit "a", lit "b"]) (lit "a") (int 0))).isNone
+#guard (byRule "str-indexof-strip-char-pre" (indexOf (concat #[lit "a", lit "b"]) (lit "c") (int 0))).isNone
+#guard strConcatStep "str-indexof-contains-pre" (indexOf (concat #[lit "abc", str, u]) (lit "bc") (int 1))
+  (indexOf (lit "abc") (lit "bc") (int 1))
+#guard (byRule "str-indexof-contains-pre" (indexOf (concat #[lit "abc", str]) (lit "bc") (int 2))).isNone
+#guard (byRule "str-indexof-contains-pre" (indexOf (concat #[lit "abc", str]) (lit "") (int 0))).isNone
+#guard strConcatStep "str-replace-prefix" (replace (concat #[singleton, unitOf y]) singleton (unitOf (int 2)))
+  (seqOf #[int 2, y])
+#guard (byRule "str-replace-prefix" (replace (concat #[str, u]) str singleton)).isNone
+#guard strConcatStep "str-replace-find-first-concat" (replace (concat #[lit "ababa", str, u]) (lit "ba") u)
+  (concat #[lit "a", u, lit "ba", str, u])
+#guard strConcatStep "str-replace-find-first-concat" (replace (concat #[lit "a", str]) (lit "a") u)
+  (concat #[lit "", u, lit "", str])
+#guard (byRule "str-replace-find-first-concat" (replace (concat #[lit "a", str]) (lit "ab") u)).isNone
+
 end
 
 section

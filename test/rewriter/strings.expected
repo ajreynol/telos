@@ -127,3 +127,10 @@ false
 (re.* (re.union (str.to_re "x") r))
 re.none
 (str.to_re "x")
+(let ((_let_1 (str.substr s 0 1))) (or (= "" _let_1) (= "a" _let_1) (= "b" _let_1) (= "c" _let_1)))
+1
+1
+(str.++ "r" t)
+(str.++ "arba" t s)
+(str.indexof (str.++ "a" s "bc") "bc" 0)
+(str.replace (str.++ "a" s) "ab" "r")

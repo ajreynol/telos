@@ -145,3 +145,11 @@
 (simplify (re.* (re.union (str.to_re "x") (str.to_re "") r)))
 (simplify (re.inter (str.to_re "x") r (str.to_re "y")))
 (simplify (re.inter (str.to_re "x") (str.to_re "x")))
+; Search and replace in a prefix, including a match that might cross a component boundary.
+(simplify (str.contains "abc" (str.at s 0)))
+(simplify (str.indexof (str.++ "abc" s) "b" 0))
+(simplify (str.indexof (str.++ "abc" s) "bc" 1))
+(simplify (str.replace (str.++ s t) s "r"))
+(simplify (str.replace (str.++ "ababa" t s) "ba" "r"))
+(simplify (str.indexof (str.++ "a" s "bc") "bc" 0))
+(simplify (str.replace (str.++ "a" s) "ab" "r"))

@@ -918,11 +918,17 @@ example) is exponential; and run-time checking is a constant cost on every step.
     `Certified.reInterConflict` uses a proof of string disequality to
     show that two singleton languages cannot intersect, saving seven
     more. The fixed sample fell from 177 to 117 runs with zero readbacks.
-44. **Next, reduce the two shared replay sites.** The remaining 117 runs
-    are all in `strings`. Of these, 79 go through the general matcher,
-    including `str-replace-find-first-concat` (24),
-    `str-contains-cnst-split-leq-one` (22) and `str-indexof-strip-char-pre`
-    (10). The remaining 38 go through
+44. **Search and replace in a concatenation.** `Certified.strConcat`
+    splits containment at a single character (22 runs), skips a
+    character in a search (10), or restricts the search to the first
+    component (one). It can replace a matching prefix directly (seven)
+    or compute the two pieces around the first occurrence (24).
+    The fixed sample fell from 117 to 53 runs with zero readbacks.
+45. **Next, reduce the two shared replay sites.** The remaining 53 runs
+    are all in `strings`. The general matcher accounts for 15 runs
+    across `str-replace-find-pre`, `str-replace-one-pre`,
+    `str-indexof-contains-concat-pre` and the two
+    `str-contains-strip-from-int` rules. The remaining 38 go through
     `byChecker` for `str-in-re-consume` (34) and `str-in-re-eval` (4).
     Cover the rules outside the fixed sample as well before removing
     the site.

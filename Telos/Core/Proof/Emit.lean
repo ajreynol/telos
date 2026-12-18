@@ -365,6 +365,16 @@ private partial def emitChainSteps (X : Ext) : {n m : Node} → Certified n m �
       | .compare v pre a b xs ys =>
         (if v then .str_leq_concat_true else .str_leq_concat_false,
           [tail pre, .node a, .node b, tail xs, tail ys])
+      | .split a b xs s => (.str_contains_cnst_split_leq_one,
+          [.node a, .node b, .term (LenConcat.tail xs a.smtTypeF), .node s])
+      | .strip a b xs s => (.str_indexof_strip_char_pre,
+          [.node a, .node b, .term (LenConcat.tail xs a.smtTypeF), .node s])
+      | .indexFirst a xs s i => (.str_indexof_contains_pre,
+          [.node a, .term (LenConcat.tail xs a.smtTypeF), .node s, .node i])
+      | .replaceFirst a xs s r pre post => (.str_replace_find_first_concat,
+          [.node a, .term (LenConcat.tail xs a.smtTypeF), .node s, .node r, .node pre, .node post])
+      | .replacePrefix a b xs r => (.str_replace_prefix,
+          [.node a, .node b, .term (LenConcat.tail xs a.smtTypeF), .node r])
     let f ← push ⟨rule, args, facts.toList, .step⟩
     return #[f] ++ (← emitChainWith X rest)
   | _, _, .substrInclude c _ p rest => do
