@@ -1,6 +1,7 @@
 import TelosProofs.Core.LogosFacts
 import Telos.Core.Step.Certified
 import TelosProofs.Core.Template.Rules
+import TelosProofs.Core.Theory.Bv.Nil
 
 /-!
 # Template rule steps are CPC steps
@@ -248,13 +249,11 @@ private theorem mulNil_bv (w : Nat) (hw : w < 4294967296) :
   rw [to_bin _ _ (by omega) (by omega)]
   rfl
 
-/-- The typed-list and multiplication terminators both follow from the
-SMT type of the first operand. -/
+/-- Each terminator follows from the SMT type of its first operand. -/
 private theorem TRule.bvHeadOkT_of [LogosFacts] {r : TRule} {args : List Node}
     (h : r.bvHeadOk args = true) : r.BvHeadOkT (args.map Node.toEo) := by
   intro p hp
-  rw [bvHeadOk, hp] at h
-  simp only at h
+  have h := List.all_eq_true.mp h p hp
   split at h
   next w he =>
     change Nat at w
@@ -263,7 +262,9 @@ private theorem TRule.bvHeadOkT_of [LogosFacts] {r : TRule} {args : List Node}
     rw [← TPat.toEo_inst hc]
     refine ⟨w, ht, ?_⟩
     rw [typeof_bv (t := c.toEo) (w := w) ht]
-    exact ⟨listNil_bv w, mulNil_bv w (of_decide_eq_true h)⟩
+    have hw := of_decide_eq_true h
+    exact ⟨listNil_bv w, mulNil_bv w hw, AciProof.bvadd_nil hw, AciProof.bvxor_nil hw,
+      AciProof.bvor_nil hw, AciProof.bvand_nil hw⟩
   next => contradiction
 
 /-- The rule's step, from its premises for the arguments, is the equation of

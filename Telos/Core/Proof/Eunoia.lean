@@ -1,4 +1,5 @@
 import Cpc.Parser
+import Telos.Core.Sexp
 import Telos.Core.Native.TermOrder
 import Telos.Core.Node.OfEo
 import Telos.Core.Node.Print
@@ -84,12 +85,9 @@ structure Names where
   monomorphicDatatypes : Bool := false
   monomorphicPrefix : String := "@telos.dt."
 
-def isSimpleSymbolChar (c : Char) : Bool :=
-  c.isAlphanum || "~!@$%^&*_-+=<>.?/".contains c
-
 /-- A symbol, quoted with `|…|` unless it is a simple symbol. -/
 def symbol (s : String) : String :=
-  if !s.isEmpty && s.all isSimpleSymbolChar && !(s.front.isDigit) then s
+  if isSimpleSymbol s then s
   -- (a name read as written, quoted already)
   else if 2 ≤ s.length && s.front == '|' && s.back == '|' then s
   else "|" ++ s ++ "|"

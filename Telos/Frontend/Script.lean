@@ -170,7 +170,7 @@ where
 def unquote (a : String) : String :=
   if 3 ≤ a.length && a.front == '|' && a.back == '|' then
     let x := ((a.drop 1).dropEnd 1).toString
-    if !x.isEmpty && x.all Eunoia.isSimpleSymbolChar && !x.front.isDigit then x else a
+    if isSimpleSymbol x then x else a
   else a
 
 /-- The terms named by `(! t :named n)` in `s`, outside binders. -/
@@ -695,7 +695,7 @@ reals (`cvc5Numerals`). With `cvc5Output`, the script is cvc5's output (its
 preprocessed assertions, a replayed trace), whose constants are read as cvc5
 prints them. -/
 def prepareScript (input : String) (cvc5Output : Bool := false) : Except String Prepared := do
-  let ss ← Profile.time "frontend" (fun _ => "read s-expressions") fun _ => Sexp.Parser.manySexps!.run input
+  let ss ← Profile.time "frontend" (fun _ => "read s-expressions") fun _ => readSexps input
   let ss := Profile.time "frontend" (fun _ => "desugar") fun _ => desugar ss
   let mut decls := #[]
   let mut consts : Array String := #[]

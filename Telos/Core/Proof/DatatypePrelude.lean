@@ -55,9 +55,9 @@ private partial def collect (t : Term) : StateM Collected Unit := do
   | _ => pure ()
 
 private def sortName (decl : String) : Option String :=
-  match Logos.Sexp.Parser.sexp!.run decl with
-  | .ok (.expr [.atom "declare-sort", .atom name, _]) => some name
-  | .ok (.expr [.atom "declare-const", .atom name, .atom "Type"]) => some name
+  match readSexps decl with
+  | .ok [.expr [.atom "declare-sort", .atom name, _]] => some name
+  | .ok [.expr [.atom "declare-const", .atom name, .atom "Type"]] => some name
   | _ => none
 
 private def printBlock (N : Eunoia.Names) (block : DtDecl) : String :=

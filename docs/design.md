@@ -395,12 +395,17 @@ ones as one block in `productiveOrder`, named `.par_N_D` in the order Logos
 numbers them), and sort constructors give a fresh sort per application. A term
 with an operator that has no `Kind` yet is reported as unsupported.
 
-telos does not read terms through Logos's parser. `telos-reader-check FILE…`
-(`ReaderCheck/`, a separate executable) does both: the script is turned into
-Eunoia input in which `(simplify t)` becomes `(assume @sN (= t t))`, `t` is
-taken back from the parsed assumption, declared constants come back as
-Logos's numbered `UConst`s renamed to `Node.var`s, and `Node.ofEo` reads the
-rest; each term must be the node the direct reader builds.
+The script and trace readers share `readSexps` (`Telos/Core/Sexp.lean`).
+It preserves quoted atoms and reports UTF-8 byte offsets. `Telos/Frontend/Atom.lean`
+checks lexical errors, canonicalizes names and builds literal nodes directly.
+String escapes decode to code points, including surrogates.
+
+`telos-reader-check FILE…` (`ReaderCheck/`, a separate executable) compares
+the nodes read by telos with those from Logos's parser. It turns the script
+into Eunoia input, replacing `(simplify t)` with `(assume @sN (= t t))`, then
+extracts `t` from the parsed assumption. It renames Logos's numbered
+`UConst`s to `Node.var`s for declared constants and reads the rest with
+`Node.ofEo`.
 `scripts/check/reader.sh` runs it over the test files, and over any other
 files given.
 
@@ -808,9 +813,28 @@ example) is exponential; and run-time checking is a constant cost on every step.
     readbacks. The UF fixture also went from one run to zero. Up to ten
     empty sets or singleton sets of primitive literals can use
     `distinctElim` and membership witnesses for the pairwise disequalities.
-31. **Next, reduce the two shared replay sites.** Of the 6,588 runs,
-    5,081 go through the general matcher, including `bv-smod-eliminate`
-    (1,548) and `str-in-re-union-elim` (469). Of the 1,507 through `byChecker`,
+31. **Certify bit-vector rules with width-dependent terminators.**
+    The template generator collects the first operand of each bit-vector
+    list on either side. For example, the two additions in signed modulus
+    start with different operands. Four conditional merges use a one-bit
+    conjunction even when their branches are wider. These 18 rules take
+    the template count from 318 to 336 and save 1,548 runs for signed
+    modulus, 196 for addition overflow and 18 for conditional merges.
+    The fixed sample fell from 6,588 to 4,826 runs, including zero in
+    `mixed`.
+32. **Check regex membership and sequence reversal on lists of nodes.**
+    `ReSplit` splits off the first regex in a union or intersection.
+    `RevConcat` moves the last component to the front and reverses the
+    prefix. The printer builds the CPC lists only for proof output.
+    This removes 469 runs of `str-in-re-union-elim`, 146 of
+    `str-in-re-inter-elim` and 172 of `seq-rev-concat`. The total fell to
+    4,039 with zero readbacks. Only `strings` (3,132), `bv` (527) and
+    `sets` (380) still use replay in the fixed sample.
+33. **Next, reduce the two shared replay sites.** Of the 4,039 runs,
+    2,532 go through the general matcher, including `str-replace-find-base`
+    (460), `str-replace-empty` (349) and the three bit-vector rules that
+    pull concatenations out of bitwise operations (340).
+    Of the 1,507 through `byChecker`,
     `arith-string-pred-safe-approx` accounts for 902 and `sets-eval-op`
     for 380. The other 225 are bit-vector overflow and regex rules.
     Cover the rules outside the fixed sample as well before removing
@@ -970,21 +994,21 @@ regardless of how often it runs.
 | Target and caller | Before | Now |
 | --- | ---: | ---: |
 | Logos from solving | 0 | 0 |
-| Logos from the front end and proof printing | 65 | 12 |
+| Logos from the front end and proof printing | 65 | 2 |
 | Telos's CPC replay API from solving | 22 | 2 |
 
-The front end shares `sexpText` for 48 serialization sites and matches
-three literal atoms directly. Trace replay now reads input events and
-purification lemmas in one pass, reducing its S-expression parser references
-from three to one. Of the remaining 12 Logos sites, seven are applications
-and five are value or function references. Three refer to S-expression
-parsers and nine to parser helpers and proof parsing.
+The front end shares `sexpText` for 48 serialization sites. Scripts,
+traces and datatype declarations now use `readSexps`. This removed three
+parser references, and reading atoms directly removed seven more. Both
+remaining Logos sites concern proof output. `Eunoia.opTable` uses
+`Eo.parserConfig` for operator names and `ProofCheck.check` calls
+`Eo.parseProof` to check the printed text.
 
 Both replay sites call Telos code and are shared by many rules.
 
 | Caller under `Telos/` | Sites | Uses |
 | --- | ---: | --- |
-| `Rewriter/Rules/Match.lean` | 1 | Rule fallbacks without bit-vector literal patterns |
+| `Rewriter/Rules/Match.lean` | 1 | Matched rules without a node certificate |
 | `Rewriter/Theory/Common.lean` | 1 | Rewrites with a known result checked by `byChecker` |
 
 One converted rule can eliminate many executions while leaving its shared site in place.

@@ -734,6 +734,27 @@ private def substrConcatTailStep (n : Node) (mt : PMatch) : Option (Rw n) := do
       return ⟨c.rhs, hn ▸ .substrConcatTail c hc p (.refl _)⟩
   none
 
+private def reSplitStep (inter : Bool) (n : Node) (σ : Subst) : Option (Rw n) := do
+  let get (i : Nat) := σ[i]?.join
+  let some (.node s) := get 0 | none
+  let some (.node a) := get 1 | none
+  let some (.node b) := get 2 | none
+  let some (.list _ cs _) := get 3 | none
+  let m := ReSplit.rhs inter s a b cs
+  if h : ReSplit.Ok inter s a b cs n m then
+    some ⟨m, .static (.reSplit inter s a b cs) h (.refl _)⟩
+  else none
+
+private def revConcatStep (n : Node) (σ : Subst) : Option (Rw n) := do
+  let get (i : Nat) := σ[i]?.join
+  let some (.node a) := get 0 | none
+  let some (.list _ cs _) := get 1 | none
+  let some (.node z) := get 2 | none
+  let m := RevConcat.rhs a cs z
+  if h : RevConcat.Ok a cs z n m then
+    some ⟨m, .static (.revConcat a cs z) h (.refl _)⟩
+  else none
+
 /-- The rule's right-hand side under the assignment `σ`, as Logos's program writes
 it (`(@bv v w)` as `((_ int_to_bv w) v)`). -/
 def rhsNode (r : RuleSpec) (σ : Subst) : Option Node := do
@@ -784,6 +805,9 @@ def applyRaw (r : RuleSpec) (n : Node) (prove : Option PremiseProver := none) : 
     | .bv_mult_pow2_1 => literalWord (some false) n σ
     | .bv_mult_pow2_2 => literalWord (some true) n σ
     | .bv_concat_merge_const => concatPair n σ
+    | .str_in_re_union_elim => reSplitStep false n σ
+    | .str_in_re_inter_elim => reSplitStep true n σ
+    | .seq_rev_concat => revConcatStep n σ
     | _ =>
       let checked := match r.rule with
         | .str_len_concat_rec => lenConcatStatic n
@@ -792,8 +816,12 @@ def applyRaw (r : RuleSpec) (n : Node) (prove : Option PremiseProver := none) : 
         | .str_contains_split_char => containsSplitCharStep n mt
         | .str_substr_concat2 => substrConcatTailStep n mt
         | _ => r.staticStep n mt
-      if r.lhs.hasBvLit then checked
-      else checked.orElse fun _ => r.cmds mt >>= fun (cs, types) =>
+      checked.orElse fun _ => do
+        -- Literal patterns, bvite and templates with width-dependent
+        -- terminators are certified entirely on nodes.
+        if r.lhs.hasBvLit || (r.lhs matches .app .BITVECTOR_ITE _) ||
+            (TRule.ofRule r.rule).any (fun tr => !tr.bvHeads.isEmpty) then none
+        let (cs, types) ← r.cmds mt
         applyCmds cs n (r.rhsNode σ) types
 
 /-- Apply the first certified match to `n`, folding any resulting `int_to_bv`. -/

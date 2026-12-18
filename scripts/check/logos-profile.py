@@ -11,6 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 BIN = ROOT / ".lake/profile/.lake/build/bin"
 MODES = ("bool", "arith", "arrays", "datatypes", "quantifiers", "uf", "sets", "bv", "strings", "mixed")
+MAX_RUNS = {"sets": 380, "bv": 527, "strings": 3_132}
 COLUMNS = ("checker: run", "checker: read back", "types: node fallback", "types: Logos fallback")
 
 
@@ -64,12 +65,11 @@ def main():
         if counts["total"] != 3000 or len(output.splitlines()) != 3000:
             sys.exit(f"Incomplete profile for {mode}")
         report(mode, counts)
-        if mode == "uf" and counts["checker: run"]:
-            sys.exit("Unexpected CPC checker run in the fixed UF sample")
+        limit = MAX_RUNS.get(mode, 0)
+        if counts["checker: run"] > limit:
+            sys.exit(f"Expected at most {limit:,} CPC checker runs in the fixed {mode} sample")
         total.update(counts)
     report("fuzz total", total)
-    if total["checker: run"] > 6_588:
-        sys.exit("Expected at most 6,588 CPC checker runs in the fixed fuzz sample")
     if total["checker: read back"]:
         sys.exit("Unexpected CPC result readback in the fixed fuzz sample")
 

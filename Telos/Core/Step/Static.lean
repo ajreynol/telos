@@ -6,6 +6,7 @@ import Telos.Core.Theory.Booleans.Absorb
 import Telos.Core.Theory.Quantifiers.Rewrite
 import Telos.Core.Theory.Quantifiers.Lemmas
 import Telos.Core.Theory.Strings.LenConcat
+import Telos.Core.Theory.Strings.ListRewrite
 import Telos.Core.Theory.Booleans.DeMorgan
 import Telos.Core.Theory.Datatypes.DtTester
 import Telos.Core.Theory.Datatypes.Rewrite
@@ -85,6 +86,10 @@ inductive StaticProc where
   /-- The length of `(str.++ a b cs…)`, by `str_len_concat_rec`
   (`Telos/Core/Theory/Strings/LenConcat.lean`). -/
   | lenConcat (a b : Node) (cs : List Node)
+  /-- Reverse a concatenation by splitting off the last component. -/
+  | revConcat (a : Node) (cs : List Node) (z : Node)
+  /-- Split membership in a union or intersection at the first regex. -/
+  | reSplit (inter : Bool) (s a b : Node) (cs : List Node)
   /-- Complementary literals or distribution with list arguments. -/
   | boolList (c : BoolList)
   /-- The first De Morgan step for a negated conjunction or disjunction. -/
@@ -354,6 +359,8 @@ def StaticProc.Ok : StaticProc → Node → Node → Prop
   | .quantRewrite r, n, m => QuantRewrite.Ok r n m
   | .dtRewrite r, n, m => DtRewrite.Ok r n m
   | .lenConcat a b cs, n, m => LenConcat.Ok a b cs n m
+  | .revConcat a cs z, n, m => RevConcat.Ok a cs z n m
+  | .reSplit inter s a b cs, n, m => ReSplit.Ok inter s a b cs n m
   | .boolList c, n, m => c.Ok n m
   | .deMorgan conj a b cs, n, m => DeMorgan.Ok conj a b cs n m
   | .dtTester inst s d i t, n, m => DtTester.Ok inst s d i t n m
@@ -493,6 +500,14 @@ def StaticProc.cmds : StaticProc → Node → Node → CCmdList
   | .quantRewrite r, n, m => QuantRewrite.cmds r n m
   | .dtRewrite r, n, m => DtRewrite.cmds r n m
   | .lenConcat a b cs, _, _ => LenConcat.cmds a b cs
+  | .revConcat a cs z, _, _ =>
+    .cons (.step .seq_rev_concat (.cons a.toEo (.cons (LenConcat.tail cs a.smtTypeF)
+      (.cons z.toEo .nil))) .nil) .nil
+  | .reSplit inter s a b cs, _, _ =>
+    let rs := eoRightAssocNil (if inter then .re_inter else .re_union)
+      (.UOp (if inter then .re_all else .re_none)) (cs.map Node.toEo)
+    .cons (.step (if inter then .str_in_re_inter_elim else .str_in_re_union_elim)
+      (.cons s.toEo (.cons a.toEo (.cons b.toEo (.cons rs .nil)))) .nil) .nil
   | .boolList c, _, _ => c.cmds
   | .deMorgan conj a b cs, _, _ => DeMorgan.cmds conj a b cs
   | .dtTester inst _ _ _ _, n, m => DtTester.cmds inst n m

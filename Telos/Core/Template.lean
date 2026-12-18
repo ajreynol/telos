@@ -54,12 +54,11 @@ def prems (r : TRule) (args : List Node) : Option (List (Node × Node)) :=
 def premTerms (r : TRule) (xs : List Term) : List Term :=
   r.premPats.map fun (a, b) => eoApp2 UserOp.eq (a.term xs) (b.term xs)
 
-/-- CPC constructs the terminator from the type of the first operand.
+/-- CPC constructs each terminator from the type of its first operand.
 Its binary literals require a width below 2^32. -/
 def bvHeadOk (r : TRule) (args : List Node) : Bool :=
-  match r.bvHead with
-  | none => true
-  | some p => match (p.inst args).map Node.smtTypeF with
+  r.bvHeads.all fun p =>
+    match (p.inst args).map Node.smtTypeF with
     | some (.BitVec w) => w < 4294967296
     | _ => false
 

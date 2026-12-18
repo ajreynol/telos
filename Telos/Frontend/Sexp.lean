@@ -1,4 +1,4 @@
-import Logos.Sexp
+import Telos.Core.Sexp
 
 /-! Text shared by the SMT-LIB reader and theory trace replay. -/
 

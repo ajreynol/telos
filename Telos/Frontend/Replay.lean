@@ -77,7 +77,7 @@ def readTrace (trace : String) : Except String RawTrace := do
     let purify := kind == "lemma" && line.contains "_PURIFY "
     let inst := kind == "lemma" && line.contains "_INST "
     if !purify && !inst && !["prereg", "assert", "check", "pop", "explain"].contains kind then continue
-    let parsed := Sexp.Parser.manySexps!.run line
+    let parsed := readSexps line
     if purify || inst then
       let .ok ss := parsed | continue
       let some (Sexp.expr items) := ss.head? | continue

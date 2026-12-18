@@ -6,6 +6,26 @@ parser does (`ReaderCheck.check` fails on the first term read otherwise). -/
 
 open Telos Telos.Frontend
 
+-- Compare the node, name and lexical error independently. A symbol such
+-- as |let| or |-1| must retain the bars that distinguish it from syntax.
+private def atomAgrees (a : String) : Bool :=
+  let expected : Option Node := (Logos.Parser.Literal.ofString a).map fun
+    | .numeral n => .const (.integer n)
+    | .rational n d => .const (.rational ((n : Rat) / (d : Rat)))
+    | .string codes => .const (.string codes)
+    | .binary w v => .const (.bitVector w v)
+  Elab.literal a == expected && Elab.canon a == Logos.Parser.canonicalAtom a &&
+    match Elab.checkAtoms (.atom a), Logos.Parser.checkAtom a with
+    | .ok _, .ok _ => true
+    | .error x, .error y => x == y
+    | _, _ => false
+
+#guard ["", "!", "let", "|let|", "|par|", "|Bool|", "|x|", "|-1|", "|a b|", "|λ|", "|\\|",
+  ":ok", ":", ":3", "eo::add", "a:b", "-0", "-0.012", "1.", "1.2.3", "-1_0.0", "3/0",
+  "1/-2", "-5/3", "0/1", "#b", "#b0110", "#b2", "#x00aC", "#xG", "\"\"", "\"a\"\"b\"",
+  "\"\t\"", "\"λ\"", "\"\\u0041\\u{0}\\u{d800}\\u{2ffff}\"",
+  "\"\\u{30000}\\u{}\\u{000001}\\u12\\u{a}\""].all atomAgrees
+
 /-- The direct reader reads every assertion of the script itself (without
 the front end's rewriting of numerals). -/
 private def readsAll (script : String) : Bool :=

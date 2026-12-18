@@ -5,6 +5,7 @@ import TelosProofs.Core.Theory.Booleans.AciNorm
 import TelosProofs.Core.Theory.Booleans.Absorb
 import TelosProofs.Core.Theory.Quantifiers.Rewrite
 import TelosProofs.Core.Theory.Strings.LenConcat
+import TelosProofs.Core.Theory.Strings.ListRewrite
 import TelosProofs.Core.Theory.Booleans.DeMorgan
 import TelosProofs.Core.Theory.Datatypes.DtTester
 import TelosProofs.Core.Theory.Datatypes.Rewrite
@@ -549,6 +550,8 @@ theorem StaticProc.provesEq : ∀ (p : StaticProc) (n m : Node), p.Ok n m → Pr
   | .quantRewrite _, _, _, h => QuantRewrite.provesEq h
   | .dtRewrite _, _, _, h => DtRewrite.provesEq h
   | .lenConcat _ _ _, _, _, h => lenConcat_provesEq h
+  | .revConcat _ _ _, _, _, h => RevConcat.provesEq h
+  | .reSplit _ _ _ _ _, _, _, h => ReSplit.provesEq h
   | .boolList _, _, _, h => BoolList.provesEq h
   | .deMorgan _ _ _ _, _, _, h => DeMorgan.provesEq h
   | .dtTester _ _ _ _ _, _, _, h => DtTester.provesEq h

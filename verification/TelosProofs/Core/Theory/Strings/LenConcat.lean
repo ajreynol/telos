@@ -34,21 +34,25 @@ theorem seqListOp (E : SmtType) : AciProof.ListOp .str_concat (typedNilOfType .s
 theorem tail_ne (cs : List Node) {E : SmtType} : tail cs (.Seq E) ≠ .Stuck :=
   AciProof.chain_ne (seqListOp E) _
 
-theorem tail_type {E : SmtType} {xs : List Node}
-    (hs : simpleTy (.Seq E) = true) (hw : __smtx_type_wf (.Seq E) = true)
+theorem tail_type_of_nil {E : SmtType} {xs : List Node}
+    (hn : termTy (typedNilOfType .str_concat (.Seq E)) = .Seq E)
     (ht : ∀ x ∈ xs, x.smtType = .Seq E) : termTy (tail xs (.Seq E)) = .Seq E := by
   induction xs with
-  | nil =>
-    change termTy (typedNilOfType .str_concat (.Seq E)) = _
-    by_cases h : E = .Char
-    · subst E
-      exact termTy_string []
-    · rw [AciProof.typedNil_seq h, termTy_seq_empty, eoOfSmt_simple hs]
-      simp [seqEmptyTy, __smtx_typeof_guard_wf, hw, native_ite]
+  | nil => exact hn
   | cons x xs ih =>
     change termTy (eoApp2 .str_concat x.toEo (tail xs (.Seq E))) = _
     rw [eoApp2, termTy_str_concat, termTy_toEo, ht x (by simp), ih (fun y hy => ht y (by simp [hy]))]
     simp [__smtx_typeof_seq_op_2, native_ite, native_Teq]
+
+theorem tail_type {E : SmtType} {xs : List Node}
+    (hs : simpleTy (.Seq E) = true) (hw : __smtx_type_wf (.Seq E) = true)
+    (ht : ∀ x ∈ xs, x.smtType = .Seq E) : termTy (tail xs (.Seq E)) = .Seq E := by
+  refine tail_type_of_nil ?_ ht
+  by_cases h : E = .Char
+  · subst E
+    exact termTy_string []
+  · rw [AciProof.typedNil_seq h, termTy_seq_empty, eoOfSmt_simple hs]
+    simp [seqEmptyTy, __smtx_typeof_guard_wf, hw, native_ite]
 
 theorem toEo_concat {a b : Node} {cs : List Node} {E : SmtType} (ha : a.smtType = .Seq E) :
     (Node.app (.kind .STRING_CONCAT) ⟨a :: b :: cs⟩).toEo = tail (a :: b :: cs) (.Seq E) := by

@@ -1,7 +1,6 @@
 {
   "front end and proof printing": {
-    "S-expression parsing/printing": 3,
-    "parser/elaborator": 9
+    "parser/elaborator": 2
   },
   "CPC replay": {
     "Telos/Rewriter/Rules/Match.lean": 1,

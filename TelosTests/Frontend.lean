@@ -12,6 +12,17 @@ open Telos Telos.Frontend
 
 namespace TelosTests.Frontend
 
+-- Check the token boundaries and byte offsets used by scripts and traces.
+private def readerAgrees (text : String) : Bool :=
+  match readSexps text, Logos.Sexp.Parser.manySexps!.run text with
+  | .ok xs, .ok ys => xs == ys
+  | .error x, .error y => x == y
+  | _, _ => false
+
+#guard ["", "; comment", "  (a; )\r\n b)() (c (d ()))", "x||y\"\"z",
+  "(|a ; ( )| \"x\"\"λ\" \"\"\"\" ||) ; end", "(\tλ) )", "((λ); )",
+  "\"λ\"\"", "(|unclosed", ")", "((", "a|b|c;end"].all readerAgrees
+
 -- Explicit definitions precede inferred ones, including when a dropped
 -- lemma is recovered from an instantiation earlier in the trace.
 #guard Id.run do

@@ -104,13 +104,19 @@ inductive TRule where
   | bvExtractSignExtend1
   | bvExtractSignExtend2
   | bvExtractSignExtend3
+  | bvMultSltMult1
+  | bvMultSltMult2
+  | bvCommutativeXor
   | bvCommutativeComp
   | bvZeroExtendEliminate0
   | bvSignExtendEliminate0
   | bvNotNeq
   | bvUltOnes
+  | bvCommutativeAdd
+  | bvSubEliminate
   | bvIteWidthOne
   | bvIteWidthOneNot
+  | bvEqXorSolve
   | bvEqNotSolve
   | bvUgtEliminate
   | bvUgeEliminate
@@ -125,9 +131,15 @@ inductive TRule where
   | bvRotateLeftEliminate2
   | bvRotateRightEliminate1
   | bvRotateRightEliminate2
+  | bvNandEliminate
+  | bvNorEliminate
+  | bvXnorEliminate
   | bvSdivEliminate
   | bvZeroExtendEliminate
+  | bvUaddoEliminate
+  | bvSaddoEliminate
   | bvSdivoEliminate
+  | bvSmodEliminate
   | bvSremEliminate
   | bvUsuboEliminate
   | bvSsuboEliminate
@@ -140,6 +152,10 @@ inductive TRule where
   | bvIteEqualCond1
   | bvIteEqualCond2
   | bvIteEqualCond3
+  | bvIteMergeThenIf
+  | bvIteMergeElseIf
+  | bvIteMergeThenElse
+  | bvIteMergeElseElse
   | bvShlByConst0
   | bvShlByConst1
   | bvShlByConst2
@@ -149,6 +165,8 @@ inductive TRule where
   | bvAshrByConst0
   | bvAshrByConst1
   | bvAshrByConst2
+  | bvXorDuplicate
+  | bvXorNot
   | bvNotIdemp
   | bvUltZero1
   | bvUltZero2
@@ -428,13 +446,19 @@ def rule : TRule → CRule
   | .bvExtractSignExtend1 => .bv_extract_sign_extend_1
   | .bvExtractSignExtend2 => .bv_extract_sign_extend_2
   | .bvExtractSignExtend3 => .bv_extract_sign_extend_3
+  | .bvMultSltMult1 => .bv_mult_slt_mult_1
+  | .bvMultSltMult2 => .bv_mult_slt_mult_2
+  | .bvCommutativeXor => .bv_commutative_xor
   | .bvCommutativeComp => .bv_commutative_comp
   | .bvZeroExtendEliminate0 => .bv_zero_extend_eliminate_0
   | .bvSignExtendEliminate0 => .bv_sign_extend_eliminate_0
   | .bvNotNeq => .bv_not_neq
   | .bvUltOnes => .bv_ult_ones
+  | .bvCommutativeAdd => .bv_commutative_add
+  | .bvSubEliminate => .bv_sub_eliminate
   | .bvIteWidthOne => .bv_ite_width_one
   | .bvIteWidthOneNot => .bv_ite_width_one_not
+  | .bvEqXorSolve => .bv_eq_xor_solve
   | .bvEqNotSolve => .bv_eq_not_solve
   | .bvUgtEliminate => .bv_ugt_eliminate
   | .bvUgeEliminate => .bv_uge_eliminate
@@ -449,9 +473,15 @@ def rule : TRule → CRule
   | .bvRotateLeftEliminate2 => .bv_rotate_left_eliminate_2
   | .bvRotateRightEliminate1 => .bv_rotate_right_eliminate_1
   | .bvRotateRightEliminate2 => .bv_rotate_right_eliminate_2
+  | .bvNandEliminate => .bv_nand_eliminate
+  | .bvNorEliminate => .bv_nor_eliminate
+  | .bvXnorEliminate => .bv_xnor_eliminate
   | .bvSdivEliminate => .bv_sdiv_eliminate
   | .bvZeroExtendEliminate => .bv_zero_extend_eliminate
+  | .bvUaddoEliminate => .bv_uaddo_eliminate
+  | .bvSaddoEliminate => .bv_saddo_eliminate
   | .bvSdivoEliminate => .bv_sdivo_eliminate
+  | .bvSmodEliminate => .bv_smod_eliminate
   | .bvSremEliminate => .bv_srem_eliminate
   | .bvUsuboEliminate => .bv_usubo_eliminate
   | .bvSsuboEliminate => .bv_ssubo_eliminate
@@ -464,6 +494,10 @@ def rule : TRule → CRule
   | .bvIteEqualCond1 => .bv_ite_equal_cond_1
   | .bvIteEqualCond2 => .bv_ite_equal_cond_2
   | .bvIteEqualCond3 => .bv_ite_equal_cond_3
+  | .bvIteMergeThenIf => .bv_ite_merge_then_if
+  | .bvIteMergeElseIf => .bv_ite_merge_else_if
+  | .bvIteMergeThenElse => .bv_ite_merge_then_else
+  | .bvIteMergeElseElse => .bv_ite_merge_else_else
   | .bvShlByConst0 => .bv_shl_by_const_0
   | .bvShlByConst1 => .bv_shl_by_const_1
   | .bvShlByConst2 => .bv_shl_by_const_2
@@ -473,6 +507,8 @@ def rule : TRule → CRule
   | .bvAshrByConst0 => .bv_ashr_by_const_0
   | .bvAshrByConst1 => .bv_ashr_by_const_1
   | .bvAshrByConst2 => .bv_ashr_by_const_2
+  | .bvXorDuplicate => .bv_xor_duplicate
+  | .bvXorNot => .bv_xor_not
   | .bvNotIdemp => .bv_not_idemp
   | .bvUltZero1 => .bv_ult_zero_1
   | .bvUltZero2 => .bv_ult_zero_2
@@ -749,13 +785,19 @@ def ofRule : CRule → Option TRule
   | .bv_extract_sign_extend_1 => some .bvExtractSignExtend1
   | .bv_extract_sign_extend_2 => some .bvExtractSignExtend2
   | .bv_extract_sign_extend_3 => some .bvExtractSignExtend3
+  | .bv_mult_slt_mult_1 => some .bvMultSltMult1
+  | .bv_mult_slt_mult_2 => some .bvMultSltMult2
+  | .bv_commutative_xor => some .bvCommutativeXor
   | .bv_commutative_comp => some .bvCommutativeComp
   | .bv_zero_extend_eliminate_0 => some .bvZeroExtendEliminate0
   | .bv_sign_extend_eliminate_0 => some .bvSignExtendEliminate0
   | .bv_not_neq => some .bvNotNeq
   | .bv_ult_ones => some .bvUltOnes
+  | .bv_commutative_add => some .bvCommutativeAdd
+  | .bv_sub_eliminate => some .bvSubEliminate
   | .bv_ite_width_one => some .bvIteWidthOne
   | .bv_ite_width_one_not => some .bvIteWidthOneNot
+  | .bv_eq_xor_solve => some .bvEqXorSolve
   | .bv_eq_not_solve => some .bvEqNotSolve
   | .bv_ugt_eliminate => some .bvUgtEliminate
   | .bv_uge_eliminate => some .bvUgeEliminate
@@ -770,9 +812,15 @@ def ofRule : CRule → Option TRule
   | .bv_rotate_left_eliminate_2 => some .bvRotateLeftEliminate2
   | .bv_rotate_right_eliminate_1 => some .bvRotateRightEliminate1
   | .bv_rotate_right_eliminate_2 => some .bvRotateRightEliminate2
+  | .bv_nand_eliminate => some .bvNandEliminate
+  | .bv_nor_eliminate => some .bvNorEliminate
+  | .bv_xnor_eliminate => some .bvXnorEliminate
   | .bv_sdiv_eliminate => some .bvSdivEliminate
   | .bv_zero_extend_eliminate => some .bvZeroExtendEliminate
+  | .bv_uaddo_eliminate => some .bvUaddoEliminate
+  | .bv_saddo_eliminate => some .bvSaddoEliminate
   | .bv_sdivo_eliminate => some .bvSdivoEliminate
+  | .bv_smod_eliminate => some .bvSmodEliminate
   | .bv_srem_eliminate => some .bvSremEliminate
   | .bv_usubo_eliminate => some .bvUsuboEliminate
   | .bv_ssubo_eliminate => some .bvSsuboEliminate
@@ -785,6 +833,10 @@ def ofRule : CRule → Option TRule
   | .bv_ite_equal_cond_1 => some .bvIteEqualCond1
   | .bv_ite_equal_cond_2 => some .bvIteEqualCond2
   | .bv_ite_equal_cond_3 => some .bvIteEqualCond3
+  | .bv_ite_merge_then_if => some .bvIteMergeThenIf
+  | .bv_ite_merge_else_if => some .bvIteMergeElseIf
+  | .bv_ite_merge_then_else => some .bvIteMergeThenElse
+  | .bv_ite_merge_else_else => some .bvIteMergeElseElse
   | .bv_shl_by_const_0 => some .bvShlByConst0
   | .bv_shl_by_const_1 => some .bvShlByConst1
   | .bv_shl_by_const_2 => some .bvShlByConst2
@@ -794,6 +846,8 @@ def ofRule : CRule → Option TRule
   | .bv_ashr_by_const_0 => some .bvAshrByConst0
   | .bv_ashr_by_const_1 => some .bvAshrByConst1
   | .bv_ashr_by_const_2 => some .bvAshrByConst2
+  | .bv_xor_duplicate => some .bvXorDuplicate
+  | .bv_xor_not => some .bvXorNot
   | .bv_not_idemp => some .bvNotIdemp
   | .bv_ult_zero_1 => some .bvUltZero1
   | .bv_ult_zero_2 => some .bvUltZero2
@@ -1071,13 +1125,19 @@ def arity : TRule → Nat
   | .bvExtractSignExtend1 => 4
   | .bvExtractSignExtend2 => 6
   | .bvExtractSignExtend3 => 6
+  | .bvMultSltMult1 => 7
+  | .bvMultSltMult2 => 7
+  | .bvCommutativeXor => 2
   | .bvCommutativeComp => 2
   | .bvZeroExtendEliminate0 => 1
   | .bvSignExtendEliminate0 => 1
   | .bvNotNeq => 1
   | .bvUltOnes => 3
+  | .bvCommutativeAdd => 2
+  | .bvSubEliminate => 2
   | .bvIteWidthOne => 1
   | .bvIteWidthOneNot => 1
+  | .bvEqXorSolve => 3
   | .bvEqNotSolve => 2
   | .bvUgtEliminate => 2
   | .bvUgeEliminate => 2
@@ -1092,9 +1152,15 @@ def arity : TRule → Nat
   | .bvRotateLeftEliminate2 => 2
   | .bvRotateRightEliminate1 => 5
   | .bvRotateRightEliminate2 => 2
+  | .bvNandEliminate => 2
+  | .bvNorEliminate => 2
+  | .bvXnorEliminate => 2
   | .bvSdivEliminate => 3
   | .bvZeroExtendEliminate => 2
+  | .bvUaddoEliminate => 3
+  | .bvSaddoEliminate => 3
   | .bvSdivoEliminate => 4
+  | .bvSmodEliminate => 4
   | .bvSremEliminate => 3
   | .bvUsuboEliminate => 3
   | .bvSsuboEliminate => 3
@@ -1107,6 +1173,10 @@ def arity : TRule → Nat
   | .bvIteEqualCond1 => 4
   | .bvIteEqualCond2 => 4
   | .bvIteEqualCond3 => 5
+  | .bvIteMergeThenIf => 4
+  | .bvIteMergeElseIf => 4
+  | .bvIteMergeThenElse => 4
+  | .bvIteMergeElseElse => 4
   | .bvShlByConst0 => 2
   | .bvShlByConst1 => 4
   | .bvShlByConst2 => 4
@@ -1116,6 +1186,8 @@ def arity : TRule → Nat
   | .bvAshrByConst0 => 2
   | .bvAshrByConst1 => 4
   | .bvAshrByConst2 => 5
+  | .bvXorDuplicate => 2
+  | .bvXorNot => 2
   | .bvNotIdemp => 1
   | .bvUltZero1 => 2
   | .bvUltZero2 => 2
@@ -1392,13 +1464,19 @@ def lhsPat : TRule → TPat
   | .bvExtractSignExtend1 => .indexed .BITVECTOR_EXTRACT [.var 2, .var 1] [.indexed .BITVECTOR_SIGN_EXTEND [.var 3] [.var 0]]
   | .bvExtractSignExtend2 => .indexed .BITVECTOR_EXTRACT [.var 2, .var 1] [.indexed .BITVECTOR_SIGN_EXTEND [.var 3] [.var 0]]
   | .bvExtractSignExtend3 => .indexed .BITVECTOR_EXTRACT [.var 2, .var 1] [.indexed .BITVECTOR_SIGN_EXTEND [.var 3] [.var 0]]
+  | .bvMultSltMult1 => .app .BITVECTOR_SLT [.app .BITVECTOR_MULT [.indexed .BITVECTOR_SIGN_EXTEND [.var 3] [.var 1], .indexed .BITVECTOR_SIGN_EXTEND [.var 4] [.var 2]], .app .BITVECTOR_MULT [.indexed .BITVECTOR_SIGN_EXTEND [.var 3] [.var 0], .indexed .BITVECTOR_SIGN_EXTEND [.var 4] [.var 2]]]
+  | .bvMultSltMult2 => .app .BITVECTOR_SLT [.app .BITVECTOR_MULT [.indexed .BITVECTOR_ZERO_EXTEND [.var 3] [.var 1], .indexed .BITVECTOR_SIGN_EXTEND [.var 4] [.var 2]], .app .BITVECTOR_MULT [.indexed .BITVECTOR_ZERO_EXTEND [.var 3] [.var 0], .indexed .BITVECTOR_SIGN_EXTEND [.var 4] [.var 2]]]
+  | .bvCommutativeXor => .app .BITVECTOR_XOR [.var 0, .var 1]
   | .bvCommutativeComp => .app .BITVECTOR_COMP [.var 0, .var 1]
   | .bvZeroExtendEliminate0 => .indexed .BITVECTOR_ZERO_EXTEND [.const (.integer (0))] [.var 0]
   | .bvSignExtendEliminate0 => .indexed .BITVECTOR_SIGN_EXTEND [.const (.integer (0))] [.var 0]
   | .bvNotNeq => .app .EQUAL [.var 0, .app .BITVECTOR_NOT [.var 0]]
   | .bvUltOnes => .app .BITVECTOR_ULT [.var 0, .indexed .INT_TO_BITVECTOR [.var 2] [.var 1]]
+  | .bvCommutativeAdd => .app .BITVECTOR_ADD [.var 0, .var 1]
+  | .bvSubEliminate => .app .BITVECTOR_SUB [.var 0, .var 1]
   | .bvIteWidthOne => .app .ITE [.app .EQUAL [.var 0, .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (1))]], .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (1))], .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (0))]]
   | .bvIteWidthOneNot => .app .ITE [.app .EQUAL [.var 0, .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (0))]], .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (1))], .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (0))]]
+  | .bvEqXorSolve => .app .EQUAL [.app .EQUAL [.app .BITVECTOR_XOR [.var 0, .var 1], .var 2], .app .EQUAL [.var 0, .app .BITVECTOR_XOR [.var 2, .var 1]]]
   | .bvEqNotSolve => .app .EQUAL [.app .EQUAL [.app .BITVECTOR_NOT [.var 0], .var 1], .app .EQUAL [.var 0, .app .BITVECTOR_NOT [.var 1]]]
   | .bvUgtEliminate => .app .BITVECTOR_UGT [.var 0, .var 1]
   | .bvUgeEliminate => .app .BITVECTOR_UGE [.var 0, .var 1]
@@ -1413,9 +1491,15 @@ def lhsPat : TRule → TPat
   | .bvRotateLeftEliminate2 => .indexed .BITVECTOR_ROTATE_LEFT [.var 1] [.var 0]
   | .bvRotateRightEliminate1 => .indexed .BITVECTOR_ROTATE_RIGHT [.var 1] [.var 0]
   | .bvRotateRightEliminate2 => .indexed .BITVECTOR_ROTATE_RIGHT [.var 1] [.var 0]
+  | .bvNandEliminate => .app .BITVECTOR_NAND [.var 0, .var 1]
+  | .bvNorEliminate => .app .BITVECTOR_NOR [.var 0, .var 1]
+  | .bvXnorEliminate => .app .BITVECTOR_XNOR [.var 0, .var 1]
   | .bvSdivEliminate => .app .BITVECTOR_SDIV [.var 0, .var 1]
   | .bvZeroExtendEliminate => .indexed .BITVECTOR_ZERO_EXTEND [.var 1] [.var 0]
+  | .bvUaddoEliminate => .app .BITVECTOR_UADDO [.var 0, .var 1]
+  | .bvSaddoEliminate => .app .BITVECTOR_SADDO [.var 0, .var 1]
   | .bvSdivoEliminate => .app .BITVECTOR_SDIVO [.var 0, .var 1]
+  | .bvSmodEliminate => .app .BITVECTOR_SMOD [.var 0, .var 1]
   | .bvSremEliminate => .app .BITVECTOR_SREM [.var 0, .var 1]
   | .bvUsuboEliminate => .app .BITVECTOR_USUBO [.var 0, .var 1]
   | .bvSsuboEliminate => .app .BITVECTOR_SSUBO [.var 0, .var 1]
@@ -1428,6 +1512,10 @@ def lhsPat : TRule → TPat
   | .bvIteEqualCond1 => .app .BITVECTOR_ITE [.var 0, .app .BITVECTOR_ITE [.var 0, .var 1, .var 2], .var 3]
   | .bvIteEqualCond2 => .app .BITVECTOR_ITE [.var 0, .var 1, .app .BITVECTOR_ITE [.var 0, .var 2, .var 3]]
   | .bvIteEqualCond3 => .app .BITVECTOR_ITE [.var 0, .app .BITVECTOR_ITE [.var 0, .var 1, .var 2], .app .BITVECTOR_ITE [.var 0, .var 3, .var 4]]
+  | .bvIteMergeThenIf => .app .BITVECTOR_ITE [.var 0, .app .BITVECTOR_ITE [.var 1, .var 2, .var 3], .var 2]
+  | .bvIteMergeElseIf => .app .BITVECTOR_ITE [.var 0, .app .BITVECTOR_ITE [.var 1, .var 2, .var 3], .var 3]
+  | .bvIteMergeThenElse => .app .BITVECTOR_ITE [.var 0, .var 2, .app .BITVECTOR_ITE [.var 1, .var 2, .var 3]]
+  | .bvIteMergeElseElse => .app .BITVECTOR_ITE [.var 0, .var 3, .app .BITVECTOR_ITE [.var 1, .var 2, .var 3]]
   | .bvShlByConst0 => .app .BITVECTOR_SHL [.var 0, .indexed .INT_TO_BITVECTOR [.var 1] [.const (.integer (0))]]
   | .bvShlByConst1 => .app .BITVECTOR_SHL [.var 0, .indexed .INT_TO_BITVECTOR [.var 2] [.var 1]]
   | .bvShlByConst2 => .app .BITVECTOR_SHL [.var 0, .indexed .INT_TO_BITVECTOR [.var 2] [.var 1]]
@@ -1437,6 +1525,8 @@ def lhsPat : TRule → TPat
   | .bvAshrByConst0 => .app .BITVECTOR_ASHR [.var 0, .indexed .INT_TO_BITVECTOR [.var 1] [.const (.integer (0))]]
   | .bvAshrByConst1 => .app .BITVECTOR_ASHR [.var 0, .indexed .INT_TO_BITVECTOR [.var 2] [.var 1]]
   | .bvAshrByConst2 => .app .BITVECTOR_ASHR [.var 0, .indexed .INT_TO_BITVECTOR [.var 2] [.var 1]]
+  | .bvXorDuplicate => .app .BITVECTOR_XOR [.var 0, .var 0]
+  | .bvXorNot => .app .BITVECTOR_XOR [.app .BITVECTOR_NOT [.var 0], .app .BITVECTOR_NOT [.var 1]]
   | .bvNotIdemp => .app .BITVECTOR_NOT [.app .BITVECTOR_NOT [.var 0]]
   | .bvUltZero1 => .app .BITVECTOR_ULT [.indexed .INT_TO_BITVECTOR [.var 1] [.const (.integer (0))], .var 0]
   | .bvUltZero2 => .app .BITVECTOR_ULT [.var 0, .indexed .INT_TO_BITVECTOR [.var 1] [.const (.integer (0))]]
@@ -1713,13 +1803,19 @@ def rhsPat : TRule → TPat
   | .bvExtractSignExtend1 => .indexed .BITVECTOR_EXTRACT [.var 2, .var 1] [.var 0]
   | .bvExtractSignExtend2 => .indexed .BITVECTOR_SIGN_EXTEND [.var 5] [.indexed .BITVECTOR_EXTRACT [.var 4, .var 1] [.var 0]]
   | .bvExtractSignExtend3 => .indexed .BITVECTOR_REPEAT [.var 4] [.indexed .BITVECTOR_EXTRACT [.var 5, .var 5] [.var 0]]
+  | .bvMultSltMult1 => .app .AND [.app .NOT [.app .EQUAL [.app .BITVECTOR_SUB [.var 1, .var 0], .indexed .INT_TO_BITVECTOR [.var 5] [.const (.integer (0))]]], .app .NOT [.app .EQUAL [.var 2, .indexed .INT_TO_BITVECTOR [.var 6] [.const (.integer (0))]]], .app .EQUAL [.app .BITVECTOR_SLT [.var 1, .var 0], .app .BITVECTOR_SGT [.var 2, .indexed .INT_TO_BITVECTOR [.var 6] [.const (.integer (0))]]]]
+  | .bvMultSltMult2 => .app .AND [.app .NOT [.app .EQUAL [.app .BITVECTOR_SUB [.var 1, .var 0], .indexed .INT_TO_BITVECTOR [.var 5] [.const (.integer (0))]]], .app .NOT [.app .EQUAL [.var 2, .indexed .INT_TO_BITVECTOR [.var 6] [.const (.integer (0))]]], .app .EQUAL [.app .BITVECTOR_ULT [.var 1, .var 0], .app .BITVECTOR_SGT [.var 2, .indexed .INT_TO_BITVECTOR [.var 6] [.const (.integer (0))]]]]
+  | .bvCommutativeXor => .app .BITVECTOR_XOR [.var 1, .var 0]
   | .bvCommutativeComp => .app .BITVECTOR_COMP [.var 1, .var 0]
   | .bvZeroExtendEliminate0 => .var 0
   | .bvSignExtendEliminate0 => .var 0
   | .bvNotNeq => .const (.boolean false)
   | .bvUltOnes => .app .DISTINCT [.var 0, .indexed .INT_TO_BITVECTOR [.var 2] [.var 1]]
+  | .bvCommutativeAdd => .app .BITVECTOR_ADD [.var 1, .var 0]
+  | .bvSubEliminate => .app .BITVECTOR_ADD [.var 0, .app .BITVECTOR_NEG [.var 1]]
   | .bvIteWidthOne => .var 0
   | .bvIteWidthOneNot => .app .BITVECTOR_NOT [.var 0]
+  | .bvEqXorSolve => .const (.boolean true)
   | .bvEqNotSolve => .const (.boolean true)
   | .bvUgtEliminate => .app .BITVECTOR_ULT [.var 1, .var 0]
   | .bvUgeEliminate => .app .BITVECTOR_ULE [.var 1, .var 0]
@@ -1734,9 +1830,15 @@ def rhsPat : TRule → TPat
   | .bvRotateLeftEliminate2 => .var 0
   | .bvRotateRightEliminate1 => .bvConcat [.indexed .BITVECTOR_EXTRACT [.var 2, .const (.integer (0))] [.var 0], .indexed .BITVECTOR_EXTRACT [.var 3, .var 4] [.var 0]]
   | .bvRotateRightEliminate2 => .var 0
+  | .bvNandEliminate => .app .BITVECTOR_NOT [.app .BITVECTOR_AND [.var 0, .var 1]]
+  | .bvNorEliminate => .app .BITVECTOR_NOT [.app .BITVECTOR_OR [.var 0, .var 1]]
+  | .bvXnorEliminate => .app .BITVECTOR_NOT [.app .BITVECTOR_XOR [.var 0, .var 1]]
   | .bvSdivEliminate => .app .ITE [.app .XOR [.app .EQUAL [.indexed .BITVECTOR_EXTRACT [.var 2, .var 2] [.var 0], .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (1))]], .app .EQUAL [.indexed .BITVECTOR_EXTRACT [.var 2, .var 2] [.var 1], .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (1))]]], .app .BITVECTOR_NEG [.app .BITVECTOR_UDIV [.app .ITE [.app .EQUAL [.indexed .BITVECTOR_EXTRACT [.var 2, .var 2] [.var 0], .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (1))]], .app .BITVECTOR_NEG [.var 0], .var 0], .app .ITE [.app .EQUAL [.indexed .BITVECTOR_EXTRACT [.var 2, .var 2] [.var 1], .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (1))]], .app .BITVECTOR_NEG [.var 1], .var 1]]], .app .BITVECTOR_UDIV [.app .ITE [.app .EQUAL [.indexed .BITVECTOR_EXTRACT [.var 2, .var 2] [.var 0], .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (1))]], .app .BITVECTOR_NEG [.var 0], .var 0], .app .ITE [.app .EQUAL [.indexed .BITVECTOR_EXTRACT [.var 2, .var 2] [.var 1], .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (1))]], .app .BITVECTOR_NEG [.var 1], .var 1]]]
   | .bvZeroExtendEliminate => .bvConcat [.indexed .INT_TO_BITVECTOR [.var 1] [.const (.integer (0))], .var 0]
+  | .bvUaddoEliminate => .app .EQUAL [.indexed .BITVECTOR_EXTRACT [.var 2, .var 2] [.app .BITVECTOR_ADD [.bvConcat [.indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (0))], .var 0], .bvConcat [.indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (0))], .var 1]]], .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (1))]]
+  | .bvSaddoEliminate => .app .OR [.app .AND [.app .AND [.app .EQUAL [.indexed .BITVECTOR_EXTRACT [.var 2, .var 2] [.var 0], .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (1))]], .app .EQUAL [.indexed .BITVECTOR_EXTRACT [.var 2, .var 2] [.var 1], .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (1))]]], .app .EQUAL [.indexed .BITVECTOR_EXTRACT [.var 2, .var 2] [.app .BITVECTOR_ADD [.var 0, .var 1]], .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (0))]]], .app .AND [.app .AND [.app .EQUAL [.indexed .BITVECTOR_EXTRACT [.var 2, .var 2] [.var 0], .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (0))]], .app .EQUAL [.indexed .BITVECTOR_EXTRACT [.var 2, .var 2] [.var 1], .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (0))]]], .app .EQUAL [.indexed .BITVECTOR_EXTRACT [.var 2, .var 2] [.app .BITVECTOR_ADD [.var 0, .var 1]], .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (1))]]]]
   | .bvSdivoEliminate => .app .AND [.app .EQUAL [.var 0, .bvConcat [.indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (1))], .indexed .INT_TO_BITVECTOR [.var 3] [.const (.integer (0))]]], .app .EQUAL [.var 1, .app .BITVECTOR_NOT [.indexed .INT_TO_BITVECTOR [.var 2] [.const (.integer (0))]]]]
+  | .bvSmodEliminate => .app .ITE [.app .EQUAL [.app .BITVECTOR_UREM [.app .ITE [.app .EQUAL [.indexed .BITVECTOR_EXTRACT [.var 3, .var 3] [.var 0], .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (0))]], .var 0, .app .BITVECTOR_NEG [.var 0]], .app .ITE [.app .EQUAL [.indexed .BITVECTOR_EXTRACT [.var 3, .var 3] [.var 1], .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (0))]], .var 1, .app .BITVECTOR_NEG [.var 1]]], .indexed .INT_TO_BITVECTOR [.var 2] [.const (.integer (0))]], .app .BITVECTOR_UREM [.app .ITE [.app .EQUAL [.indexed .BITVECTOR_EXTRACT [.var 3, .var 3] [.var 0], .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (0))]], .var 0, .app .BITVECTOR_NEG [.var 0]], .app .ITE [.app .EQUAL [.indexed .BITVECTOR_EXTRACT [.var 3, .var 3] [.var 1], .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (0))]], .var 1, .app .BITVECTOR_NEG [.var 1]]], .app .ITE [.app .AND [.app .EQUAL [.indexed .BITVECTOR_EXTRACT [.var 3, .var 3] [.var 0], .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (0))]], .app .EQUAL [.indexed .BITVECTOR_EXTRACT [.var 3, .var 3] [.var 1], .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (0))]]], .app .BITVECTOR_UREM [.app .ITE [.app .EQUAL [.indexed .BITVECTOR_EXTRACT [.var 3, .var 3] [.var 0], .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (0))]], .var 0, .app .BITVECTOR_NEG [.var 0]], .app .ITE [.app .EQUAL [.indexed .BITVECTOR_EXTRACT [.var 3, .var 3] [.var 1], .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (0))]], .var 1, .app .BITVECTOR_NEG [.var 1]]], .app .ITE [.app .AND [.app .EQUAL [.indexed .BITVECTOR_EXTRACT [.var 3, .var 3] [.var 0], .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (1))]], .app .EQUAL [.indexed .BITVECTOR_EXTRACT [.var 3, .var 3] [.var 1], .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (0))]]], .app .BITVECTOR_ADD [.app .BITVECTOR_NEG [.app .BITVECTOR_UREM [.app .ITE [.app .EQUAL [.indexed .BITVECTOR_EXTRACT [.var 3, .var 3] [.var 0], .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (0))]], .var 0, .app .BITVECTOR_NEG [.var 0]], .app .ITE [.app .EQUAL [.indexed .BITVECTOR_EXTRACT [.var 3, .var 3] [.var 1], .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (0))]], .var 1, .app .BITVECTOR_NEG [.var 1]]]], .var 1], .app .ITE [.app .AND [.app .EQUAL [.indexed .BITVECTOR_EXTRACT [.var 3, .var 3] [.var 0], .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (0))]], .app .EQUAL [.indexed .BITVECTOR_EXTRACT [.var 3, .var 3] [.var 1], .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (1))]]], .app .BITVECTOR_ADD [.app .BITVECTOR_UREM [.app .ITE [.app .EQUAL [.indexed .BITVECTOR_EXTRACT [.var 3, .var 3] [.var 0], .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (0))]], .var 0, .app .BITVECTOR_NEG [.var 0]], .app .ITE [.app .EQUAL [.indexed .BITVECTOR_EXTRACT [.var 3, .var 3] [.var 1], .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (0))]], .var 1, .app .BITVECTOR_NEG [.var 1]]], .var 1], .app .BITVECTOR_NEG [.app .BITVECTOR_UREM [.app .ITE [.app .EQUAL [.indexed .BITVECTOR_EXTRACT [.var 3, .var 3] [.var 0], .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (0))]], .var 0, .app .BITVECTOR_NEG [.var 0]], .app .ITE [.app .EQUAL [.indexed .BITVECTOR_EXTRACT [.var 3, .var 3] [.var 1], .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (0))]], .var 1, .app .BITVECTOR_NEG [.var 1]]]]]]]]
   | .bvSremEliminate => .app .ITE [.app .EQUAL [.indexed .BITVECTOR_EXTRACT [.var 2, .var 2] [.var 0], .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (1))]], .app .BITVECTOR_NEG [.app .BITVECTOR_UREM [.app .ITE [.app .EQUAL [.indexed .BITVECTOR_EXTRACT [.var 2, .var 2] [.var 0], .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (1))]], .app .BITVECTOR_NEG [.var 0], .var 0], .app .ITE [.app .EQUAL [.indexed .BITVECTOR_EXTRACT [.var 2, .var 2] [.var 1], .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (1))]], .app .BITVECTOR_NEG [.var 1], .var 1]]], .app .BITVECTOR_UREM [.app .ITE [.app .EQUAL [.indexed .BITVECTOR_EXTRACT [.var 2, .var 2] [.var 0], .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (1))]], .app .BITVECTOR_NEG [.var 0], .var 0], .app .ITE [.app .EQUAL [.indexed .BITVECTOR_EXTRACT [.var 2, .var 2] [.var 1], .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (1))]], .app .BITVECTOR_NEG [.var 1], .var 1]]]
   | .bvUsuboEliminate => .app .EQUAL [.indexed .BITVECTOR_EXTRACT [.var 2, .var 2] [.app .BITVECTOR_SUB [.indexed .BITVECTOR_ZERO_EXTEND [.const (.integer (1))] [.var 0], .indexed .BITVECTOR_ZERO_EXTEND [.const (.integer (1))] [.var 1]]], .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (1))]]
   | .bvSsuboEliminate => .app .OR [.app .AND [.app .AND [.app .EQUAL [.indexed .BITVECTOR_EXTRACT [.var 2, .var 2] [.var 0], .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (1))]], .app .EQUAL [.indexed .BITVECTOR_EXTRACT [.var 2, .var 2] [.var 1], .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (0))]]], .app .EQUAL [.indexed .BITVECTOR_EXTRACT [.var 2, .var 2] [.app .BITVECTOR_SUB [.var 0, .var 1]], .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (0))]]], .app .AND [.app .AND [.app .EQUAL [.indexed .BITVECTOR_EXTRACT [.var 2, .var 2] [.var 0], .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (0))]], .app .EQUAL [.indexed .BITVECTOR_EXTRACT [.var 2, .var 2] [.var 1], .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (1))]]], .app .EQUAL [.indexed .BITVECTOR_EXTRACT [.var 2, .var 2] [.app .BITVECTOR_SUB [.var 0, .var 1]], .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (1))]]]]
@@ -1749,6 +1851,10 @@ def rhsPat : TRule → TPat
   | .bvIteEqualCond1 => .app .BITVECTOR_ITE [.var 0, .var 1, .var 3]
   | .bvIteEqualCond2 => .app .BITVECTOR_ITE [.var 0, .var 1, .var 3]
   | .bvIteEqualCond3 => .app .BITVECTOR_ITE [.var 0, .var 1, .var 4]
+  | .bvIteMergeThenIf => .app .BITVECTOR_ITE [.app .BITVECTOR_AND [.var 0, .app .BITVECTOR_NOT [.var 1]], .var 3, .var 2]
+  | .bvIteMergeElseIf => .app .BITVECTOR_ITE [.app .BITVECTOR_AND [.var 0, .var 1], .var 2, .var 3]
+  | .bvIteMergeThenElse => .app .BITVECTOR_ITE [.app .BITVECTOR_AND [.app .BITVECTOR_NOT [.var 0], .app .BITVECTOR_NOT [.var 1]], .var 3, .var 2]
+  | .bvIteMergeElseElse => .app .BITVECTOR_ITE [.app .BITVECTOR_AND [.app .BITVECTOR_NOT [.var 0], .var 1], .var 2, .var 3]
   | .bvShlByConst0 => .var 0
   | .bvShlByConst1 => .bvConcat [.indexed .BITVECTOR_EXTRACT [.var 3, .const (.integer (0))] [.var 0], .indexed .INT_TO_BITVECTOR [.var 1] [.const (.integer (0))]]
   | .bvShlByConst2 => .indexed .INT_TO_BITVECTOR [.var 3] [.const (.integer (0))]
@@ -1758,6 +1864,8 @@ def rhsPat : TRule → TPat
   | .bvAshrByConst0 => .var 0
   | .bvAshrByConst1 => .bvConcat [.indexed .BITVECTOR_REPEAT [.var 1] [.indexed .BITVECTOR_EXTRACT [.var 3, .var 3] [.var 0]], .indexed .BITVECTOR_EXTRACT [.var 3, .var 1] [.var 0]]
   | .bvAshrByConst2 => .indexed .BITVECTOR_REPEAT [.var 4] [.indexed .BITVECTOR_EXTRACT [.var 3, .var 3] [.var 0]]
+  | .bvXorDuplicate => .indexed .INT_TO_BITVECTOR [.var 1] [.const (.integer (0))]
+  | .bvXorNot => .app .BITVECTOR_XOR [.var 0, .var 1]
   | .bvNotIdemp => .var 0
   | .bvUltZero1 => .app .NOT [.app .EQUAL [.var 0, .indexed .INT_TO_BITVECTOR [.var 1] [.const (.integer (0))]]]
   | .bvUltZero2 => .const (.boolean false)
@@ -1937,12 +2045,26 @@ def rhsPat : TRule → TPat
   | .ufInt2bvBvuleEquiv => .app .LEQ [.app .BITVECTOR_UBV_TO_INT [.var 0], .app .BITVECTOR_UBV_TO_INT [.var 1]]
   | .ufSbvToIntElim => .app .ITE [.app .EQUAL [.indexed .BITVECTOR_EXTRACT [.var 1, .var 1] [.var 0], .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (0))]], .app .BITVECTOR_UBV_TO_INT [.var 0], .app .SUB [.app .BITVECTOR_UBV_TO_INT [.var 0], .var 2]]
 
-/-- Operand whose bit-vector type determines a CPC list terminator. -/
-def bvHead : TRule → Option TPat
-  | .bvUltOnes => some (.var 0)
-  | .bvMultPow22b => some (.var 0)
-  | .bvExtractMultLeadingBit => some (.bvConcat [.indexed .INT_TO_BITVECTOR [.var 3] [.var 2], .var 4])
-  | _ => none
+/-- First operands whose bit-vector types determine CPC list terminators. -/
+def bvHeads : TRule → List TPat
+  | .bvMultSltMult1 => [.indexed .BITVECTOR_SIGN_EXTEND [.var 3] [.var 1], .indexed .BITVECTOR_SIGN_EXTEND [.var 3] [.var 0]]
+  | .bvMultSltMult2 => [.indexed .BITVECTOR_ZERO_EXTEND [.var 3] [.var 1], .indexed .BITVECTOR_ZERO_EXTEND [.var 3] [.var 0]]
+  | .bvCommutativeXor => [.var 0, .var 1]
+  | .bvUltOnes => [.var 0]
+  | .bvCommutativeAdd => [.var 0, .var 1]
+  | .bvSubEliminate => [.var 0]
+  | .bvEqXorSolve => [.var 0, .var 2]
+  | .bvNandEliminate => [.var 0]
+  | .bvNorEliminate => [.var 0]
+  | .bvXnorEliminate => [.var 0]
+  | .bvUaddoEliminate => [.bvConcat [.indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (0))], .var 0]]
+  | .bvSaddoEliminate => [.var 0]
+  | .bvSmodEliminate => [.app .BITVECTOR_NEG [.app .BITVECTOR_UREM [.app .ITE [.app .EQUAL [.indexed .BITVECTOR_EXTRACT [.var 3, .var 3] [.var 0], .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (0))]], .var 0, .app .BITVECTOR_NEG [.var 0]], .app .ITE [.app .EQUAL [.indexed .BITVECTOR_EXTRACT [.var 3, .var 3] [.var 1], .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (0))]], .var 1, .app .BITVECTOR_NEG [.var 1]]]], .app .BITVECTOR_UREM [.app .ITE [.app .EQUAL [.indexed .BITVECTOR_EXTRACT [.var 3, .var 3] [.var 0], .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (0))]], .var 0, .app .BITVECTOR_NEG [.var 0]], .app .ITE [.app .EQUAL [.indexed .BITVECTOR_EXTRACT [.var 3, .var 3] [.var 1], .indexed .INT_TO_BITVECTOR [.const (.integer (1))] [.const (.integer (0))]], .var 1, .app .BITVECTOR_NEG [.var 1]]]]
+  | .bvXorDuplicate => [.var 0]
+  | .bvXorNot => [.app .BITVECTOR_NOT [.var 0], .var 0]
+  | .bvMultPow22b => [.var 0]
+  | .bvExtractMultLeadingBit => [.bvConcat [.indexed .INT_TO_BITVECTOR [.var 3] [.var 2], .var 4]]
+  | _ => []
 
 /-- The SMT types the program needs of the arguments (`tysOk`). -/
 def argTys : TRule → List (Option SmtType)
@@ -1957,6 +2079,10 @@ def argTys : TRule → List (Option SmtType)
   | .bvExtractSignExtend2 => [none, some .Int, some .Int, some .Int, some .Int, some .Int]
   | .bvExtractSignExtend3 => [none, some .Int, some .Int, some .Int, some .Int, some .Int]
   | .bvRotateLeftEliminate1 => [none, some .Int, some .Int, some .Int, some .Int]
+  | .bvIteMergeThenIf => [some (.BitVec 1), some (.BitVec 1)]
+  | .bvIteMergeElseIf => [some (.BitVec 1), some (.BitVec 1)]
+  | .bvIteMergeThenElse => [some (.BitVec 1), some (.BitVec 1)]
+  | .bvIteMergeElseElse => [some (.BitVec 1), some (.BitVec 1)]
   | .bvShlByConst1 => [none, some .Int, some .Int, some .Int]
   | .bvExtractMultLeadingBit => [some .Int, some .Int, some .Int, some .Int, none, some .Int, some .Int, none, some .Int]
   | .bvMergeSignExtend1 => [none, some .Int, some .Int, some .Int]
@@ -2013,6 +2139,8 @@ def premPats : TRule → List (TPat × TPat)
   | .bvExtractSignExtend1 => [(.app .LT [.var 2, .app .BITVECTOR_SIZE [.var 0]], .const (.boolean true))]
   | .bvExtractSignExtend2 => [(.app .LT [.var 1, .app .BITVECTOR_SIZE [.var 0]], .const (.boolean true)), (.app .GEQ [.var 2, .app .BITVECTOR_SIZE [.var 0]], .const (.boolean true)), (.var 4, .app .SUB [.app .BITVECTOR_SIZE [.var 0], .const (.integer (1))]), (.var 5, .app .ADD [.const (.integer (1)), .app .SUB [.var 2, .app .BITVECTOR_SIZE [.var 0]]])]
   | .bvExtractSignExtend3 => [(.app .GEQ [.var 1, .app .BITVECTOR_SIZE [.var 0]], .const (.boolean true)), (.var 4, .app .ADD [.const (.integer (1)), .app .SUB [.var 2, .var 1]]), (.var 5, .app .SUB [.app .BITVECTOR_SIZE [.var 0], .const (.integer (1))])]
+  | .bvMultSltMult1 => [(.var 5, .app .BITVECTOR_SIZE [.var 0]), (.var 6, .app .BITVECTOR_SIZE [.var 2]), (.app .GEQ [.var 3, .var 5], .const (.boolean true)), (.app .GEQ [.var 4, .var 6], .const (.boolean true))]
+  | .bvMultSltMult2 => [(.var 5, .app .BITVECTOR_SIZE [.var 0]), (.var 6, .app .BITVECTOR_SIZE [.var 2]), (.app .GEQ [.var 3, .var 5], .const (.boolean true)), (.app .GEQ [.var 4, .var 6], .const (.boolean true))]
   | .bvNotNeq => [(.app .GT [.app .BITVECTOR_SIZE [.var 0], .const (.integer (0))], .const (.boolean true))]
   | .bvUltOnes => [(.var 1, .app .SUB [.app .POW2 [.var 2], .const (.integer (1))])]
   | .bvRedorEliminate => [(.var 1, .app .BITVECTOR_SIZE [.var 0])]
@@ -2022,7 +2150,10 @@ def premPats : TRule → List (TPat × TPat)
   | .bvRotateRightEliminate1 => [(.app .EQUAL [.app .INTS_MODULUS [.var 1, .app .BITVECTOR_SIZE [.var 0]], .const (.integer (0))], .const (.boolean false)), (.var 2, .app .SUB [.app .INTS_MODULUS [.var 1, .app .BITVECTOR_SIZE [.var 0]], .const (.integer (1))]), (.var 3, .app .SUB [.app .BITVECTOR_SIZE [.var 0], .const (.integer (1))]), (.var 4, .app .INTS_MODULUS [.var 1, .app .BITVECTOR_SIZE [.var 0]])]
   | .bvRotateRightEliminate2 => [(.app .INTS_MODULUS [.var 1, .app .BITVECTOR_SIZE [.var 0]], .const (.integer (0)))]
   | .bvSdivEliminate => [(.var 2, .app .SUB [.app .BITVECTOR_SIZE [.var 0], .const (.integer (1))])]
+  | .bvUaddoEliminate => [(.var 2, .app .BITVECTOR_SIZE [.var 0])]
+  | .bvSaddoEliminate => [(.var 2, .app .SUB [.app .BITVECTOR_SIZE [.var 0], .const (.integer (1))])]
   | .bvSdivoEliminate => [(.var 3, .app .SUB [.app .BITVECTOR_SIZE [.var 0], .const (.integer (1))]), (.var 2, .app .BITVECTOR_SIZE [.var 1])]
+  | .bvSmodEliminate => [(.var 2, .app .BITVECTOR_SIZE [.var 0]), (.var 3, .app .SUB [.app .BITVECTOR_SIZE [.var 0], .const (.integer (1))])]
   | .bvSremEliminate => [(.var 2, .app .SUB [.app .BITVECTOR_SIZE [.var 0], .const (.integer (1))])]
   | .bvUsuboEliminate => [(.var 2, .app .BITVECTOR_SIZE [.var 0])]
   | .bvSsuboEliminate => [(.var 2, .app .SUB [.app .BITVECTOR_SIZE [.var 0], .const (.integer (1))])]
@@ -2033,6 +2164,7 @@ def premPats : TRule → List (TPat × TPat)
   | .bvLshrByConst2 => [(.app .GEQ [.var 1, .app .BITVECTOR_SIZE [.var 0]], .const (.boolean true)), (.app .LT [.var 1, .app .POW2 [.app .BITVECTOR_SIZE [.var 0]]], .const (.boolean true))]
   | .bvAshrByConst1 => [(.app .LT [.var 1, .app .BITVECTOR_SIZE [.var 0]], .const (.boolean true)), (.var 3, .app .SUB [.app .BITVECTOR_SIZE [.var 0], .const (.integer (1))])]
   | .bvAshrByConst2 => [(.app .GEQ [.var 1, .app .BITVECTOR_SIZE [.var 0]], .const (.boolean true)), (.app .LT [.var 1, .app .POW2 [.app .BITVECTOR_SIZE [.var 0]]], .const (.boolean true)), (.var 3, .app .SUB [.app .BITVECTOR_SIZE [.var 0], .const (.integer (1))]), (.var 4, .app .BITVECTOR_SIZE [.var 0])]
+  | .bvXorDuplicate => [(.var 1, .app .BITVECTOR_SIZE [.var 0])]
   | .bvUleMax => [(.var 2, .app .BITVECTOR_SIZE [.var 0]), (.var 1, .app .SUB [.app .POW2 [.app .BITVECTOR_SIZE [.var 0]], .const (.integer (1))])]
   | .bvMultPow22b => [(.app .INTS_ISPOW2 [.app .SUB [.app .POW2 [.var 1], .var 2]], .const (.boolean true)), (.var 3, .app .INTS_LOG2 [.app .SUB [.app .POW2 [.var 1], .var 2]]), (.var 4, .app .SUB [.app .SUB [.var 1, .app .INTS_LOG2 [.app .SUB [.app .POW2 [.var 1], .var 2]]], .const (.integer (1))])]
   | .bvExtractMultLeadingBit => [(.app .GT [.app .ADD [.var 3, .app .BITVECTOR_SIZE [.var 4]], .const (.integer (64))], .const (.boolean true)), (.app .GEQ [.var 2, .const (.integer (0))], .const (.boolean true)), (.app .LT [.var 2, .app .POW2 [.var 3]], .const (.boolean true)), (.app .GEQ [.var 5, .const (.integer (0))], .const (.boolean true)), (.app .LT [.var 5, .app .POW2 [.var 6]], .const (.boolean true)), (.app .LEQ [.app .SUB [.app .MULT [.const (.integer (2)), .app .ADD [.var 3, .app .BITVECTOR_SIZE [.var 4]]], .app .ADD [.app .ITE [.app .EQUAL [.var 2, .const (.integer (0))], .var 3, .app .SUB [.var 3, .app .ADD [.const (.integer (1)), .app .INTS_LOG2 [.var 2]]]], .app .ITE [.app .EQUAL [.var 5, .const (.integer (0))], .var 6, .app .SUB [.var 6, .app .ADD [.const (.integer (1)), .app .INTS_LOG2 [.var 5]]]]]], .var 1], .const (.boolean true)), (.var 8, .app .ADD [.const (.integer (1)), .app .SUB [.var 0, .var 1]])]

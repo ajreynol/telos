@@ -1,5 +1,5 @@
 import Lean.Data.PersistentHashMap
-import Logos.Parser.Core
+import Telos.Frontend.Atom
 import Telos.Frontend.Sexp
 import Telos.Core.Node.Key
 import Telos.Core.Node.SmtTypeFast
@@ -130,9 +130,6 @@ def intern (n : Node) : M Node := do
 
 def mkApp (op : Op) (cs : Array Node) : M Node := intern (.app op cs)
 
-/-- The canonical spelling of an atom (`Logos.Parser.canonicalAtom`). -/
-def canon (a : String) : String := Logos.Parser.canonicalAtom a
-
 /-- The name of a variable: a symbol written with bars that it needs names
 what the bars enclose (as Logos's binders). -/
 def varName (a : String) : String :=
@@ -144,8 +141,7 @@ def varName (a : String) : String :=
 /-- A name a declaration, a definition or a binder introduces: a symbol, not a
 literal, a keyword or one of Ethos's keywords (Logos's `keywords`, `parseSymbol`). -/
 def symbol (a : String) : M String := do
-  if (Logos.Parser.Literal.ofString a).isSome || a.startsWith ":" || a.startsWith "\"" ||
-      Logos.Parser.keywords.contains a then
+  if a.startsWith ":" || a.startsWith "\"" || reserved a || (literal a).isSome then
     throw s!"expected a symbol, got {a}"
   return a
 
@@ -165,14 +161,6 @@ def resolve (ns : List Node) : Option Node :=
   match ns with
   | [n] => some n
   | ns => ns.find? (·.getTypeF.isSome) <|> ns.head?
-
-/-- The node of a literal. -/
-def literal (a : String) : Option Node :=
-  (Logos.Parser.Literal.ofString a).map fun
-    | .numeral n => .const (.integer n)
-    | .rational num den => .const (.rational ((num : Rat) / (den : Rat)))
-    | .string codes => .const (.string codes)
-    | .binary w v => .const (.bitVector w v)
 
 /-! ## Sorts -/
 
@@ -276,8 +264,8 @@ partial def readSort (locals : Scope) (s : Sexp) : M TypeNode := do
       | some _ => throw s!"the sort {a} is used without arguments"
       | none => throw s!"unknown sort {a}"
   | .expr [.atom "_", .atom "BitVec", .atom w] =>
-    match Logos.Parser.Literal.ofString w with
-    | some (.numeral n) => return .bitVector n
+    match w.toInt? with
+    | some n => return .bitVector n
     | _ => throw s!"bad sort {sexpText s}"
   | .expr [.atom "Array", i, e] => return .array (← readSort locals i) (← readSort locals e)
   | .expr [.atom "Seq", .atom "Char"] => return .string
@@ -416,8 +404,8 @@ def funType (args : List TypeNode) (ret : TypeNode) : TypeNode := args.foldr .fu
 /-- The integer index of an indexed operator. -/
 def numeralIdx (s : Sexp) : M Int :=
   match s with
-  | .atom a => match Logos.Parser.Literal.ofString a with
-    | some (.numeral n) => pure n
+  | .atom a => match a.toInt? with
+    | some n => pure n
     | _ => throw s!"expected a numeral index, got {a}"
   | _ => throw s!"expected a numeral index, got {sexpText s}"
 
@@ -942,7 +930,7 @@ def run (inputs : Array Input) : Except String (Array (Except String Node)) := d
     let mut out := #[]
     for i in inputs do
       -- (an atom Ethos's lexer refuses fails the script, as in Logos's parser)
-      if let .error e := Logos.Parser.checkSexp (match i with | .cmd s | .term s => s) then
+      if let .error e := checkAtoms (match i with | .cmd s | .term s => s) then
         throw e
       match i with
       | .cmd s =>

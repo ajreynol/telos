@@ -398,6 +398,41 @@ private def cannotStrip (c : IndexofStrip) : Bool :=
 
 private def digitStar := mkNode .REGEXP_STAR #[StringsRewriter.digRange]
 
+-- CPC takes a list argument for the operands after the first two.
+-- The second membership drops a singleton wrapper and preserves longer tails.
+open StringsRewriter ReSigma in
+#guard staticRule "str-in-re-union-elim" (membership str (mkNode .REGEXP_UNION #[digRange, digitStar]))
+  (mkNode .OR #[membership str digRange, membership str digitStar])
+open StringsRewriter ReSigma in
+#guard staticRule "str-in-re-inter-elim" (membership str (mkNode .REGEXP_INTER #[digitStar, digRange]))
+  (mkNode .AND #[membership str digitStar, membership str digRange])
+open StringsRewriter ReSigma in
+#guard staticRule "str-in-re-union-elim"
+  (membership str (mkNode .REGEXP_UNION #[digRange, digitStar, emptyRe, reNone]))
+  (mkNode .OR #[membership str digRange, membership str (mkNode .REGEXP_UNION #[digitStar, emptyRe, reNone])])
+open StringsRewriter ReSigma in
+#guard staticRule "str-in-re-inter-elim" (membership str (mkNode .REGEXP_INTER #[digitStar, digRange, emptyRe]))
+  (mkNode .AND #[membership str digitStar, membership str (mkNode .REGEXP_INTER #[digRange, emptyRe])])
+#guard (byRule "str-in-re-union-elim" (ReSigma.membership str (mkNode .REGEXP_UNION #[digitStar]))).isNone
+#guard (byRule "str-in-re-inter-elim" (ReSigma.membership str (mkNode .REGEXP_INTER #[digitStar, digitStar, x]))).isNone
+#guard (byRule "str-in-re-union-elim" (ReSigma.membership x (mkNode .REGEXP_UNION #[digitStar, digitStar]))).isNone
+
+private def rev (x : Node) := mkNode .STRING_REV #[x]
+private def concat (xs : Array Node) := mkNode .STRING_CONCAT xs
+
+#guard staticRule "seq-rev-concat" (rev (concat #[str, lit "ab"])) (concat #[rev (lit "ab"), rev str])
+#guard staticRule "seq-rev-concat" (rev (concat #[str, lit "ab", str, lit "c"]))
+  (concat #[rev (lit "c"), rev (concat #[str, lit "ab", str])])
+#guard staticRule "seq-rev-concat" (rev (seqOf #[x, y, int 0]))
+  (concat #[rev (unitOf (int 0)), rev (seqOf #[x, y])])
+#guard Id.run do
+  let ty := TypeNode.sequence (.datatype "D" (.cons "D" (.sum .unit .null) .nil))
+  let s := Node.var "s" ty
+  let t := Node.var "t" ty
+  return staticRule "seq-rev-concat" (rev (concat #[s, t])) (concat #[rev t, rev s])
+#guard (byRule "seq-rev-concat" (rev (concat #[str, unitOf x, str]))).isNone
+#guard (byRule "seq-rev-concat" (rev (concat #[str]))).isNone
+
 private def flattenRegex (n expected : Node) : Bool := Id.run do
   let some r := StringsRewriter.rewriteAndOrFlatten (fun t => rewriteCert t) n | return false
   return staticSteps r.2 && replay r expected
@@ -721,6 +756,14 @@ private def extend (k : Kind) (i : Int) (a : Node) := mkIndexedNode k #[i] #[a]
 #guard staticRule "bv-sdiv-eliminate" (bin .BITVECTOR_SDIV (bv 4 8) bits) (bv 4 8)
 #guard staticRule "bv-srem-eliminate" (bin .BITVECTOR_SREM (bv 4 11) (bv 4 0)) (bv 4 11)
 
+-- Signed modulus has two additions with different first operands.
+#guard staticRule "bv-smod-eliminate" (bin .BITVECTOR_SMOD (bv 4 11) (bv 4 3)) (bv 4 1)
+#guard staticRule "bv-smod-eliminate" (bin .BITVECTOR_SMOD (bv 4 5) (bv 4 13)) (bv 4 15)
+#guard staticRule "bv-smod-eliminate" (bin .BITVECTOR_SMOD bits (bv 4 0)) bits
+#guard staticRule "bv-uaddo-eliminate" (bin .BITVECTOR_UADDO bits (bv 4 1)) mkTrue
+#guard staticRule "bv-saddo-eliminate" (bin .BITVECTOR_SADDO (bv 4 7) (bv 4 1)) mkTrue
+#guard (byRule "bv-smod-eliminate" (bin .BITVECTOR_SMOD word bit)).isNone
+
 -- CPC leaves a rotation untouched. A conditional may still select a
 -- literal, and a zero divisor fixes the quotient regardless of the dividend.
 private def rotated := rot .BITVECTOR_ROTATE_LEFT 1 bits
@@ -859,6 +902,43 @@ private def wideProduct := bin .BITVECTOR_MULT (cat #[bv 64 0, word]) (cat #[bv 
 
 private def copies (k : Int) (x : Node) := mkIndexedNode .BITVECTOR_REPEAT #[k] #[x]
 private def inv (x : Node) := mkNode .BITVECTOR_NOT #[x]
+
+-- The conditional merges use one-bit conjunctions even on wider branches.
+private def cond2 : Node := .var "cond2" (.bitVector 1)
+private def band := bin .BITVECTOR_AND
+#guard staticRule "bv-ite-merge-then-if" (bvIte bit (bvIte cond2 word other) word)
+  (bvIte (band bit (inv cond2)) other word)
+#guard staticRule "bv-ite-merge-else-if" (bvIte bit (bvIte cond2 word other) other)
+  (bvIte (band bit cond2) word other)
+#guard staticRule "bv-ite-merge-then-else" (bvIte bit word (bvIte cond2 word other))
+  (bvIte (band (inv bit) (inv cond2)) other word)
+#guard staticRule "bv-ite-merge-else-else" (bvIte bit other (bvIte cond2 word other))
+  (bvIte (band (inv bit) cond2) word other)
+#guard (byRule "bv-ite-merge-then-if" (bvIte word (bvIte cond2 word other) word)).isNone
+#guard staticRule "bv-commutative-add" (plus word other) (plus other word)
+#guard staticRule "bv-commutative-xor" (bin .BITVECTOR_XOR word other) (bin .BITVECTOR_XOR other word)
+#guard staticRule "bv-eq-xor-solve"
+  (eqNode (eqNode (bin .BITVECTOR_XOR word other) (bv 8 7))
+    (eqNode word (bin .BITVECTOR_XOR (bv 8 7) other))) mkTrue
+#guard staticRule "bv-sub-eliminate" (minus word other) (plus word (opp other))
+#guard staticRule "bv-xor-duplicate" (bin .BITVECTOR_XOR word word) (bv 8 0)
+#guard staticRule "bv-xor-not" (bin .BITVECTOR_XOR (inv word) (inv other)) (bin .BITVECTOR_XOR word other)
+#guard staticRule "bv-nand-eliminate" (bin .BITVECTOR_NAND word other) (inv (band word other))
+#guard staticRule "bv-nor-eliminate" (bin .BITVECTOR_NOR word other) (inv (bin .BITVECTOR_OR word other))
+#guard staticRule "bv-xnor-eliminate" (bin .BITVECTOR_XNOR word other) (inv (bin .BITVECTOR_XOR word other))
+
+private def compareProducts (ext : Kind) (amount : Int) :=
+  let product := fun v => times (extend ext amount v) (extend .BITVECTOR_SIGN_EXTEND amount word)
+  bin .BITVECTOR_SLT (product word) (product other)
+
+private def compareFactors (cmp : Kind) :=
+  mkNode .AND #[notNode (eqNode (minus word other) (bv 8 0)), notNode (eqNode word (bv 8 0)),
+    eqNode (bin cmp word other) (bin .BITVECTOR_SGT word (bv 8 0))]
+
+#guard staticRule "bv-mult-slt-mult-1" (compareProducts .BITVECTOR_SIGN_EXTEND 8) (compareFactors .BITVECTOR_SLT)
+#guard staticRule "bv-mult-slt-mult-2" (compareProducts .BITVECTOR_ZERO_EXTEND 8) (compareFactors .BITVECTOR_ULT)
+#guard (byRule "bv-mult-slt-mult-1" (compareProducts .BITVECTOR_SIGN_EXTEND 7)).isNone
+
 #guard wordStep BvRewriter.repeatEliminate (copies 1 word) word
 #guard wordStep BvRewriter.repeatEliminate (copies 3 word) (cat #[word, word, word])
 #guard wordStep BvRewriter.repeatEliminate (copies 2 one) (cat #[one, one])

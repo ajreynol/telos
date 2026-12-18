@@ -6,9 +6,9 @@ patterns of fixed-arity applications over its arguments (`Telos/Core/Template.le
 reads the specs of `Telos/Rewriter/Rules/Generated.lean` (written by
 `scripts/gen/rules.py`), and writes
 
-- `Telos/Core/Template/Rules.lean`: the rules, their patterns, and the argument
-  types a rule needs where it builds a sum or a concatenation (whose nil depends
-  on the type);
+- `Telos/Core/Template/Rules.lean` records the rules, their patterns, the
+  argument types a rule needs and the operands that determine bit-vector
+  list terminators.
 - `verification/TelosProofs/Core/Template/Rules.lean`: for each rule, that its
   step meets Logos's translation side condition and that its program builds the
   equation of the two patterns.
@@ -35,12 +35,6 @@ CHECKS = ROOT / ".lake/packages/Cpc/Cpc/CmdTranslation.lean"
 EXCLUDE: set[str] = {
     # The typed-list nil of distinct depends on the first operand's type.
     "distinct-binary-elim",
-    # A bit-vector nil, of the width of the arguments.
-    "bv-commutative-xor", "bv-commutative-add", "bv-sub-eliminate", "bv-eq-xor-solve",
-    "bv-nand-eliminate", "bv-nor-eliminate", "bv-xnor-eliminate", "bv-ite-merge-then-if",
-    "bv-ite-merge-else-if", "bv-ite-merge-then-else", "bv-ite-merge-else-else", "bv-xor-not",
-    "bv-mult-slt-mult-1", "bv-mult-slt-mult-2", "bv-uaddo-eliminate", "bv-saddo-eliminate",
-    "bv-smod-eliminate", "bv-xor-duplicate",
     # Premise programs the generated tactic does not prove (a premise of a
     # different shape, or a larger term than simp unfolds).
     "str-substr-eq-empty",
@@ -57,15 +51,6 @@ EXCLUDE: set[str] = {
 
 # The kinds whose CPC nil depends on the type of the first element.
 TYPED_NIL = {"ADD", "MULT", "STRING_CONCAT"}
-
-# The first operand determines the terminator of a typed list or product.
-# The leading-bit rule multiplies two concatenations.
-BV_HEAD = {
-    "bv-ult-ones": ".var 0",
-    "bv-mult-pow2-2b": ".var 0",
-    "bv-extract-mult-leading-bit":
-        ".bvConcat [.indexed .INT_TO_BITVECTOR [.var 3] [.var 2], .var 4]",
-}
 
 # The translation of the type argument `(Seq Char)`.
 TY_SIMPS = (", strTy, __eo_translatable_type, __eo_to_smt_type, __smtx_type_wf, __smtx_typeof_guard, "
@@ -85,7 +70,12 @@ def field(block: str, key: str) -> str | None:
     m = re.search(rf"\b{key} := ", block)
     if not m:
         return None
-    i, depth, out = m.end(), 0, []
+    return expression(block, m.end())
+
+
+def expression(block: str, i: int) -> str:
+    """Read a single expression, including any nested argument lists."""
+    depth, out = 0, []
     while i < len(block):
         c = block[i]
         if c in "([{":
@@ -99,6 +89,16 @@ def field(block: str, key: str) -> str | None:
         out.append(c)
         i += 1
     return "".join(out).strip()
+
+
+def bv_heads(lhs: str, rhs: str) -> list[str]:
+    """Collect each distinct operand whose width determines a CPC terminator.
+
+    In bv-smod-eliminate the two additions start with the negated remainder
+    and the remainder itself. The two widths are checked independently.
+    """
+    ops = r"\.app \.(?:BITVECTOR_(?:ADD|MULT|XOR|OR|AND)|DISTINCT) \["
+    return list(dict.fromkeys(expression(p, m.end()) for p in (lhs, rhs) for m in re.finditer(ops, p)))
 
 
 def split_top(s: str) -> list[str]:
@@ -170,15 +170,19 @@ def candidate(name: str, b: str):
         return None
     owners = {pos[i] for _, i in type_args}
     arg_tys = []
-    if owners or set(re.findall(r"\.app \.(\w+)", allp)) & TYPED_NIL:
+    if name.startswith("bv-ite-merge-"):
+        # CPC writes the bvand terminator as the one-bit literal #b1.
+        arg_tys = ["some (.BitVec 1)", "some (.BitVec 1)"]
+    elif owners or set(re.findall(r"\.app \.(\w+)", allp)) & TYPED_NIL:
         arg_tys = ["some (.Seq .Char)" if j in owners else
                    f"some {SMT_TYPE[t[5:]]}" if t.startswith("some ") and t[5:] in SMT_TYPE else "none"
                    for j, t in enumerate(tys[v] for v in args)]
         if all(t == "none" for t in arg_tys):
             arg_tys = []
     rule = field(b, "rule")[1:]
+    lhs, rhs = remap(lhs), remap(rhs)
     return dict(name=name, ctor=camel(name), rule=rule, arity=len(args),
-                lhs=remap(lhs), rhs=remap(rhs), tys=arg_tys,
+                lhs=lhs, rhs=rhs, tys=arg_tys, heads=[] if name.startswith("bv-ite-merge-") else bv_heads(lhs, rhs),
                 indexed=".indexed " in allp, add_one=".app .ADD [.const (.integer (1))," in allp,
                 prems=[(remap(a), remap(b)) for a, b in prems], ty_args=[p for p, _ in type_args])
 
@@ -231,10 +235,10 @@ def main():
     core += [f"  | .{r['ctor']} => {r['lhs']}\n" for r in rules]
     core += ["\n/-- The right-hand side. -/\ndef rhsPat : TRule → TPat\n"]
     core += [f"  | .{r['ctor']} => {r['rhs']}\n" for r in rules]
-    core += ["\n/-- Operand whose bit-vector type determines a CPC list terminator. -/\n",
-             "def bvHead : TRule → Option TPat\n"]
-    core += [f"  | .{camel(n)} => some ({p})\n" for n, p in BV_HEAD.items()]
-    core += ["  | _ => none\n"]
+    core += ["\n/-- First operands whose bit-vector types determine CPC list terminators. -/\n",
+             "def bvHeads : TRule → List TPat\n"]
+    core += [f"  | .{r['ctor']} => [{', '.join(r['heads'])}]\n" for r in rules if r["heads"]]
+    core += ["  | _ => []\n"]
     core += ["\n/-- The SMT types the program needs of the arguments (`tysOk`). -/\n",
              "def argTys : TRule → List (Option SmtType)\n"]
     core += [f"  | .{r['ctor']} => [{', '.join(r['tys'])}]\n" for r in rules if r["tys"]]
@@ -261,21 +265,25 @@ def main():
     pf = [hdr, "import TelosProofs.Core.LogosFacts\nimport Telos.Core.Template\n\n",
           "/-! Each template rule's step is its patterns' equation (`TRule.prog_eq`). -/\n\n",
           "open Eo Smtm\n\nset_option linter.unusedSimpArgs false\n\nnamespace Telos.TRule\n\n",
-          """/-- The terminators computed by CPC for the marked operand. -/
+          """/-- The terminators computed by CPC for each marked operand. -/
 def BvHeadOkT (r : TRule) (xs : List Term) : Prop :=
-  ∀ p, r.bvHead = some p → ∃ w : Nat,
+  ∀ p ∈ r.bvHeads, ∃ w : Nat,
     __smtx_typeof (__eo_to_smt (p.term xs)) = .BitVec w ∧
     __eo_nil (.UOp ._at__at_TypedList_cons) (__eo_typeof (p.term xs)) =
       .Apply (.UOp ._at__at_TypedList_nil) (TypeNode.eoOfSmt (.BitVec w)) ∧
-    __eo_nil (.UOp .bvmul) (__eo_typeof (p.term xs)) = .Binary w (1 % (2 : Int) ^ w)
+    __eo_nil (.UOp .bvmul) (__eo_typeof (p.term xs)) = .Binary w (1 % (2 : Int) ^ w) ∧
+    __eo_nil (.UOp .bvadd) (__eo_typeof (p.term xs)) = .Binary w 0 ∧
+    __eo_nil (.UOp .bvxor) (__eo_typeof (p.term xs)) = .Binary w 0 ∧
+    __eo_nil (.UOp .bvor) (__eo_typeof (p.term xs)) = .Binary w 0 ∧
+    __eo_nil (.UOp .bvand) (__eo_typeof (p.term xs)) = .Binary w (2 ^ w - 1)
 
 """]
     for r in rules:
         k = r["arity"]
         xs = [f"x{i}" for i in range(k)]
         lst = "[" + ", ".join(xs) + "]"
-        head = f"\n    (hb : TRule.{r['ctor']}.BvHeadOkT xs)" if r["name"] in BV_HEAD else ""
-        if r["name"] == "bv-extract-mult-leading-bit":
+        head = f"\n    (hb : TRule.{r['ctor']}.BvHeadOkT xs)" if r["heads"] else ""
+        if r["name"] in {"bv-extract-mult-leading-bit", "bv-smod-eliminate"}:
             pf.append("set_option maxRecDepth 4096 in\n")
         pf.append(f"""theorem prog_eq_{r['ctor']} (xs : List Term) (hl : xs.length = {k})
     (hs : ∀ x ∈ xs, x ≠ .Stuck) (ht : TysOkT TRule.{r['ctor']}.argTys xs)
@@ -310,7 +318,13 @@ def BvHeadOkT (r : TRule) (xs : List Term) : Prop :=
         if r["indexed"]:
             ty += ", TPat.indexedShape"
         if head:
-            pf.append(f"    obtain ⟨w, hw₀, ht₀, hm₀⟩ := hb ({BV_HEAD[r['name']]}) rfl\n")
+            ty += ", __eo_mk_apply, eoApp1"
+            for i, p in enumerate(r["heads"]):
+                names = ", ".join(f"{h}{i}" for h in ("w", "hwidth", "hlist", "hmul", "hadd", "hxor", "hor", "hand"))
+                mem = "List.Mem.head _"
+                for _ in range(i):
+                    mem = f"List.Mem.tail _ ({mem})"
+                pf.append(f"    obtain ⟨{names}⟩ := hb ({p}) ({mem})\n")
             pf.append("    clear hb\n")
         if r["name"] in {"str-in-re-from-int-dig-range", "str-in-re-from-int-nemp-dig-range"}:
             # The program writes the endpoints as string literals.
@@ -324,6 +338,12 @@ def BvHeadOkT (r : TRule) (xs : List Term) : Prop :=
             pf.append("""    have hi : __smtx_typeof (__eo_to_smt (.Apply (.UOp .to_int) x1)) = .Int := by
       have hc : __smtx_typeof (__eo_to_smt x1) = .Real := ht.2.1
       simp [__eo_to_smt, __smtx_typeof, hc, SmtEval.native_ite, native_Teq]
+""")
+        if r["name"] in {"bv-ite-merge-then-else", "bv-ite-merge-else-else"}:
+            pf.append("""    have hi : __smtx_typeof (__eo_to_smt (.Apply (.UOp .bvnot) x0)) = .BitVec 1 := by
+      change __smtx_typeof_bv_op_1 (__smtx_typeof (__eo_to_smt x0)) = _
+      rw [show __smtx_typeof (__eo_to_smt x0) = .BitVec 1 from ht.1]
+      rfl
 """)
         if r["name"] == "bv-extract-mult-leading-bit":
             # The sum of the two leading-zero counts has an ITE as its
@@ -347,9 +367,9 @@ def BvHeadOkT (r : TRule) (xs : List Term) : Prop :=
       rfl
 """)
             terms = simps.replace(", typedNilOfType", "")
-            pf.append(f"""    simp [{terms}, TPat.indexedShape, __eo_mk_apply, eoApp1] at hw₀ hm₀ ⊢
-    simp only [hOne, hTwo, h3, hi, hw₀, typedNilOfType]
-    clear hs ht hw hT ht₀ hw₀ hOne hTwo h2 h3 hi tx0 tx1 tx2 tx3 tx4 tx5 tx6 tx7 tx8
+            pf.append(f"""    simp [{terms}, TPat.indexedShape, __eo_mk_apply, eoApp1] at hwidth0 hmul0 ⊢
+    simp only [hOne, hTwo, h3, hi, hwidth0, typedNilOfType]
+    clear hs ht hw hT hlist0 hadd0 hxor0 hor0 hand0 hwidth0 hOne hTwo h2 h3 hi tx0 tx1 tx2 tx3 tx4 tx5 tx6 tx7 tx8
     unfold __eo_prog_bv_extract_mult_leading_bit
     split <;> try contradiction
     · subst_vars
@@ -388,7 +408,7 @@ theorem prog_eq (r : TRule) (xs : List Term) (hl : xs.length = r.arity)
   match r with
 """)
     pf += [f"  | .{r['ctor']} => prog_eq_{r['ctor']} xs hl hs ht hw hT"
-           + (" hb" if r["name"] in BV_HEAD else "") + "\n" for r in rules]
+           + (" hb" if r["heads"] else "") + "\n" for r in rules]
     pf.append("\nend Telos.TRule\n")
     out = {CORE: "".join(core), PROOF: "".join(pf)}
     if "--check" in sys.argv[1:]:
