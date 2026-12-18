@@ -67,6 +67,37 @@ private def nodes (script : String) : List Node :=
 (assert (= r 1.5 (/ 3 2)))
 "
 
+-- Both a let and a macro can carry an outer variable under a new binder.
+-- The name x!1 may itself be in use.
+private def shadowing := "
+(define-fun under ((z Int)) Bool (exists ((x Int)) (= z x)))
+(assert (forall ((x Int) (x!1 Int)) (let ((y x)) (exists ((x Int)) (= y x)))))
+(assert (forall ((x Int)) (under x)))
+"
+
+#guard agree shadowing
+#guard
+  match nodes shadowing with
+  | [.app _ #[_, .app _ #[_, .app _ #[a, b]]],
+     .app _ #[_, .app _ #[_, .app _ #[c, d]]]] =>
+    a == .boundVar "x" .integer && b == .boundVar "x!2" .integer &&
+    c == a && d == .boundVar "x!1" .integer
+  | _ => false
+
+-- Indexed literals go to both readers as written, including the boundary
+-- of the SMT-LIB string alphabet.
+#guard agree "
+(assert (= (_ bv15 4) #xf))
+(assert (= (_ bv0 1) #b0))
+(assert (= (_ char #x41) \"A\"))
+(assert (= (_ char #x2ffff) \"\\u{2ffff}\"))
+"
+
+-- An unreadable term leaves the following input available to both readers.
+#guard ["missing", "#xG", "(_ bv8 3)", "(_ bv0 0)", "(_ char #x30000)"].all fun bad =>
+  let s := s!"(assert {bad}) (assert true)"
+  (ReaderCheck.check s).toOption == some "agree" && nodes s == [Node.mkTrue]
+
 -- datatypes, testers, updaters, ascription; overloaded functions
 #guard agree "
 (declare-datatypes ((L 0) (T 0)) (((nil) (cons (hd Int) (tl L))) ((leaf) (node (l T) (v L) (r T)))))

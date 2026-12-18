@@ -1,4 +1,4 @@
-import Cpc.Api
+import Cpc.Parser
 import Telos.Frontend.Script
 
 /-!
@@ -11,11 +11,9 @@ that the two readers agree (`telos-reader-check`, `ReaderCheckMain.lean`).
 Logos's parser defines what an SMT-LIB term means in CPC; the direct reader
 copies its rules.
 
-The script, read up to its terms (`prepareScript`), is rewritten into a Eunoia
-input that Logos's parser accepts: declarations are kept, a declared constant
-`x` becomes the assumption `(assume @sN (= x x))`, as does a query `t`, and an
-assertion `t` becomes `(assume @sN t)`; each term is taken back from its
-assumption. Logos numbers declared constants and sorts (`UConst i`, `USort i`)
+`Logos.Parser.readInputs` reads declarations and SMT-LIB terms in order. It
+handles `let` bindings, reports declared constants, and keeps errors local to
+the term being read. Logos numbers declared constants and sorts (`UConst i`, `USort i`)
 in declaration order; that numbering is replayed to map constants back to
 their names (`nameConsts`), so that they become `Node.var`s.
 -/
@@ -25,104 +23,6 @@ open Eo Logos SmtEval
 namespace Telos.ReaderCheck
 
 open Telos.Frontend
-
-private structure LetName where
-  name : String
-  isLocal : Bool
-
-private structure LetLowering where
-  used : Std.HashMap String Nat
-  next : Nat := 0
-  definitions : Array Sexp := #[]
-
-private abbrev LetM := StateT LetLowering (Except String)
-
-private def freshLetName : LetM String := do
-  let st ← get
-  let mut i := st.next
-  while st.used.contains s!"@telos.let{i}" do i := i + 1
-  modify fun s => { s with next := i + 1 }
-  return s!"@telos.let{i}"
-
-private def defineLet (name : String) (params : List String) (body : Sexp) : LetM Unit :=
-  -- CPC reads the arguments before substituting them as terms. The declared
-  -- parameter sorts have no effect on a macro.
-  let args := params.map fun p => Sexp.expr [.atom p, .atom "Bool"]
-  modify fun s => { s with definitions := s.definitions.push (.expr [.atom "define", .atom name, .expr args, body]) }
-
-private def inBinder (env : Std.TreeMap String LetName) (bs : List Sexp) : Std.TreeMap String LetName :=
-  bs.foldl (fun env b => match b with
-    | .expr [.atom x, _] => env.insert x ⟨x, true⟩
-    | _ => env) env
-
-/-- Lower SMT-LIB `let` to CPC definitions. Outside binders a right-hand side
-gets a shared definition. Under a binder a macro takes the binding values and
-any enclosing variables its body uses. Each right-hand side is read in the
-outer scope and is passed as a term, so repeated uses share the parsed term. -/
-private partial def lowerLets (env : Std.TreeMap String LetName) (underBinder : Bool) (s : Sexp) : LetM Sexp := do
-  match s with
-  | .atom a => return .atom ((env[a]?).map (·.name) |>.getD a)
-  | .expr [.atom "let", .expr bs, body] =>
-    if bs.isEmpty then return ← lowerLets env underBinder body
-    let mut bodyEnv := env
-    let mut bindings : Array (String × Sexp) := #[]
-    let mut names : Std.HashSet String := {}
-    for b in bs do
-      let .expr [name, t] := b | throw s!"Error: expected a let binding, got {b}"
-      let (x, _) ← (Logos.Parser.parseSymbol (T := Term) name).run {}
-      if names.contains x then throw s!"Error: repeated let binding {x}"
-      names := names.insert x
-      let p ← freshLetName
-      let value ← lowerLets env underBinder t
-      if !underBinder then defineLet p [] value
-      bindings := bindings.push (p, value)
-      bodyEnv := bodyEnv.insert x ⟨p, underBinder⟩
-    if !underBinder then return ← lowerLets bodyEnv false body
-    let mut captures : Array (String × String) := #[]
-    for (x, binding) in env.toList do
-      if !binding.isLocal || names.contains x then continue
-      let p ← freshLetName
-      captures := captures.push (p, binding.name)
-      bodyEnv := bodyEnv.insert x ⟨p, true⟩
-    let body ← lowerLets bodyEnv true body
-    let used := countAtoms {} body
-    captures := captures.filter fun (p, _) => used.contains p
-    let f ← freshLetName
-    defineLet f (bindings.toList.map Prod.fst ++ captures.toList.map Prod.fst) body
-    return .expr (.atom f :: bindings.toList.map Prod.snd ++ captures.toList.map (Sexp.atom ∘ Prod.snd))
-  | .expr [.atom q, .expr bs, body] =>
-    if isBinderHead q then
-      return .expr [.atom q, .expr bs, ← lowerLets (inBinder env bs) true body]
-    if q == "as" || q == "_" then return s
-    return .expr (← [.atom q, .expr bs, body].mapM (lowerLets env underBinder))
-  | .expr xs =>
-    if xs.head? == some (.atom "as") || xs.head? == some (.atom "_") then return s
-    return .expr (← xs.mapM (lowerLets env underBinder))
-
-def scriptAssume (name : String) (t : Sexp) : Sexp :=
-  .expr [.atom "assume", .atom name, t]
-
-def scriptQuery (i : Nat) (t : Sexp) : Sexp :=
-  scriptAssume s!"@s{i}" (.expr [.atom "=", t, t])
-
-def parseScriptTerms (cmds : Array Sexp) : Except String (List Term) := do
-  let used := cmds.foldl countAtoms {}
-  let cmds ← if !used.contains "let" then pure cmds else do
-    let (out, _) ← (do
-      let mut out := #[]
-      for cmd in cmds do
-        let cmd ← match cmd with
-          | .expr [.atom "define", f, .expr ps, t] =>
-            pure (.expr [.atom "define", f, .expr ps, ← lowerLets (inBinder {} ps) (!ps.isEmpty) t])
-          | .expr [.atom "assume", .atom name, t] =>
-            pure (scriptAssume name (← lowerLets {} false t))
-          | _ => pure cmd
-        out := (out ++ (← get).definitions).push cmd
-        modify fun s => { s with definitions := #[] }
-      return out : LetM _).run { used }
-    pure out
-  return (← parseProof ("\n".intercalate (cmds.toList.map Sexp.serialize))).1
-
 
 /-- Renumber the constants the parser numbered in declaration order by their
 names (`constId`), as `Node.toEo` numbers them. -/
@@ -160,11 +60,6 @@ partial def nameConstsM (name : Nat → Option String) (t : Term) :
 /-- The constants of `t` named, by `nameConstsM`. -/
 def namedConsts (name : Nat → Option String) (t : Term) : Term := ((nameConstsM name t).run' {}).1
 
-/-- The left-hand side of `(= t t)`. -/
-def eqLhs? : Term → Option Term
-  | .Apply (.Apply (.UOp UserOp.eq) t) _ => some t
-  | _ => none
-
 /-- The innermost subterm of `t` that `Node.ofEo` does not read (one whose
 arguments it reads), for the error: the operator telos does not support. -/
 partial def unreadable (t : Term) : Term :=
@@ -185,36 +80,23 @@ def unsupportedTerm (t : Term) : String :=
   let s := Eunoia.print {} (unreadable t)
   s!"the term uses an operator telos does not support yet: {if s.length ≤ 160 then s else (s.take 160).toString ++ "…"}"
 
-/-- Read a node from a term of the script, with the nodes of the declared
-constants `consts` (`Node.ofEoIn`). -/
-def toNode (name : Nat → Option String) (t : Term) (consts : Std.HashMap Nat Node := {}) :
-    Except String Node :=
-  match eqLhs? t with
-  | none => .error "internal error: unexpected assumption"
-  | some t =>
-    let t := namedConsts name t
-    match Node.ofEo [] t consts with
-    | some n => .ok n
-    | none => .error (unsupportedTerm t)
-
-/-- `toNode`, with the cache `c` of `Node.ofEoWith`, and the cache after. -/
-def toNodeWith (c : Node.OfEoCache) (name : Nat → Option String) (t : Term)
-    (keepCacheOnError : Bool := true) :
+/-- Read a parser result, sharing the declared constants and cached types. -/
+def toNodeWith (c : Node.OfEoCache) (name : Nat → Option String) (result : Except String Term) :
     Except String Node × Node.OfEoCache :=
-  match eqLhs? t with
-  | none => (.error "internal error: unexpected assumption", c)
-  | some t =>
+  match result with
+  | .error e => (.error e, c)
+  | .ok t =>
     let t := namedConsts name t
-    match Node.ofEoWith c [] t keepCacheOnError with
+    match Node.ofEoWith c [] t (keepCacheOnError := false) with
     | (some n, c) => (.ok n, c)
     | (none, c) => (.error (unsupportedTerm t), c)
 
 /-! ### Annotations of quantifiers
 
-Logos's parser has no attributes (`!`: CPC has no patterns). An annotated
+The CPC term builder drops attributes (`!`) since CPC has no patterns. An annotated
 quantifier `(forall bs (! body :pattern (p₁ … pₙ) :no-pattern t :qid n))` is
 read without its annotation, and its annotation is read on the side: the
-quantifier and each term of its annotation are read as assumptions of their
+quantifier and each term of its annotation are read as terms of their
 own, in the binders and `let`s around the quantifier (`Frame`), then put back
 on the quantifier's node as its pattern list (`INST_PATTERN_LIST`). A `:named`
 term is read as its term. -/
@@ -300,7 +182,7 @@ where
       let (c', as') ← stripAnnots fs c
       return (acc ++ [c'], as ++ as')) ([], #[])
 
-/-- The assumptions that read an annotation: its quantifier, then each term
+/-- Read an annotation as its quantifier followed by each term
 of its patterns and excluded terms, each as `(forall bs (= t t))`, in the
 frames. -/
 def Annot.reads (a : Annot) : List Sexp :=
@@ -318,7 +200,7 @@ def peelBinders : Nat → Node → Node
 /-- The string constant of a name. -/
 def strConst (s : String) : Node := .const (.string (s.toList.map Char.toNat))
 
-/-- The quantifier and its pattern list, from the nodes its assumptions read
+/-- The quantifier and its pattern list, from the nodes of its terms
 (`Annot.reads`). -/
 def Annot.build (a : Annot) (nodes : List Node) : Option (Node × Node) := do
   let k := Frame.binders a.frames
@@ -362,82 +244,62 @@ where
 
 /-! ## The check -/
 
-/-- The Eunoia input that reads the items of the script, and the annotated
-quantifiers of its terms (read after the items, `Annot.reads`). -/
-def eunoiaInput (p : Prepared) : Except String (Array Sexp × Array Annot) := do
-  let mut out : Array Sexp := #[]
+/-- Use the same inputs as the direct reader. Translate the two declarations
+that Logos expects in Eunoia syntax, then append the annotation terms. -/
+def parserInputs (p : Prepared) : Except String (Array Logos.Parser.Input × Array Annot) := do
+  let mut out : Array Logos.Parser.Input := #[]
   let mut annots : Array Annot := #[]
   let mut item := 0
-  let mut sorts : Array String := #[]
   for i in p.inputs do
     match i with
     | .term t =>
-      let some (k, _) := p.items[item]? | throw "internal error: a term without an item"
-      match k with
-      | .value => out := out.push (scriptQuery item t)
-      | .simplify | .assert =>
-        let (t, as) ← stripAnnots [] t
-        annots := annots ++ as.map ({ · with item })
-        out := out.push (if k == .simplify then scriptQuery item t else scriptAssume s!"@s{item}" t)
-      | .decl => throw "internal error: a term read as a declaration"
+      -- Declarations that produce an item are reported by `readInputs` itself.
+      while let some (.decl, _) := p.items[item]? do item := item + 1
+      let (t, as) ← stripAnnots [] t
+      annots := annots ++ as.map ({ · with item })
+      out := out.push (.term t)
       item := item + 1
-    | .cmd s =>
-      match s with
-      | .expr [.atom "declare-const", .atom x, ty] =>
-        out := out.push s
-        -- (a sort, unless `Type` is a sort the script declared)
-        if ty == .atom "Type" && !sorts.contains "Type" then sorts := sorts.push x
-        else
-          out := out.push (scriptQuery item (.atom (Eunoia.symbol x)))
-          item := item + 1
-      | .expr [.atom "declare-fun", .atom x, _, _] =>
-        out := out.push s
-        out := out.push (scriptQuery item (.atom (Eunoia.symbol x)))
-        item := item + 1
-      | .expr [.atom "declare-sort", .atom x, _] =>
-        sorts := sorts.push x
-        out := out.push s
-      | .expr [.atom "declare-datatype", .atom name, body] =>
-        -- as `declare-datatypes`, which Logos's parser reads
-        let dd ← readConstructors body
-        let arity := Sexp.atom (toString dd.params.length)
-        out := out.push (.expr [.atom "declare-datatypes", .expr [.expr [.atom name, arity]], .expr [body]])
-      -- a macro, as Eunoia's `define` (without the return type)
-      | .expr [.atom "define-fun", f, args, _, body] =>
-        out := out.push (.expr [.atom "define", f, args, body])
-      | s => out := out.push s
+    | .cmd (.expr [.atom "declare-datatype", .atom name, body]) =>
+      let dd ← readConstructors body
+      let arity := Sexp.atom (toString dd.params.length)
+      out := out.push (.command (.expr [.atom "declare-datatypes", .expr [.expr [.atom name, arity]], .expr [body]]))
+    | .cmd (.expr [.atom "define-fun", f, args, _, body]) =>
+      out := out.push (.command (.expr [.atom "define", f, args, body]))
+    | .cmd s => out := out.push (.command s)
   for a in annots do
-    for r in a.reads do
-      out := out.push (scriptAssume s!"@a{out.size}" r)
+    for r in a.reads do out := out.push (.term r)
   return (out, annots)
 
 /-- The items of the script as Logos's parser reads them (`none` for a
 declared constant it does not read as that constant). -/
 def logosReads (p : Prepared) : Except String (Array (Option (Except String Node))) := do
-  let (eunoia, annots) ← eunoiaInput p
-  let assums ← parseScriptTerms eunoia
+  let (inputs, annots) ← parserInputs p
+  let results ← Id.run (Logos.Parser.readInputs parserConfig inputs.toList).run
+  let terms := results.filterMap id |>.map (fun r => r.map (·.value))
+  unless terms.length == p.items.size + (annots.map (·.reads.length)).sum do
+    throw "reader mismatch: unexpected number of terms from Logos"
   let constName := fun i => p.consts[i - 1]?
-  let read := p.items.toList.zip assums
+  let read := p.items.toList.zip terms
   -- the declared constants, each read once (only when no two declarations
   -- have the same name: they are keyed by `constId` of the name)
   let distinctNames := (p.consts.foldl (fun (m : Std.HashSet String) c => m.insert c) {}).size == p.consts.size
   let (cmap, c₀) : Std.HashMap Nat Node × Node.OfEoCache := if !distinctNames then ({}, {}) else
     read.foldl (init := ({}, {})) fun (m, c) ((k, src), t) =>
       if k != .decl then (m, c) else
-      match toNodeWith c constName t (keepCacheOnError := false) with
+      match toNodeWith c constName t with
       | (.ok n@(.var x _), c) => (if x == src then m.insert (constId x) n else m, c)
       | (_, c) => (m, c)
   let mut cache : Node.OfEoCache := { types := c₀.types, dtDecls := c₀.dtDecls, consts := cmap }
   -- the pattern lists of the annotated quantifiers, by item
-  let mut aux := assums.drop p.items.size
+  let mut aux := terms.drop p.items.size
   let mut σs : Std.HashMap Nat (Std.HashMap Key Node) := {}
   for a in annots do
     let k := a.reads.length
     let mut nodes : List Node := []
     for t in (aux.take k).reverse do
-      let (r, c) := Node.ofEoWith cache [] (namedConsts constName t) (keepCacheOnError := false)
+      let (r, c) := toNodeWith cache constName t
       cache := c
-      if let some n := r then nodes := n :: nodes
+      if let .ok n := r then nodes := n :: nodes
     aux := aux.drop k
     if nodes.length == k then
       if let some (q, patterns) := a.build nodes then
@@ -445,21 +307,11 @@ def logosReads (p : Prepared) : Except String (Array (Option (Except String Node
   let mut out := #[]
   for (((k, src), t), i) in read.zipIdx do
     let σ := (σs.get? i).getD {}
+    let (r, c) := toNodeWith cache constName t
+    cache := c
     match k with
-    | .simplify | .value =>
-      let (r, c) := toNodeWith cache constName t (keepCacheOnError := false)
-      cache := c
-      out := out.push (some (r.map (annotate σ)))
-    | .assert =>
-      let t := namedConsts constName t
-      let (r, c) := Node.ofEoWith cache [] t (keepCacheOnError := false)
-      cache := c
-      out := out.push (some (match r with
-        | some n => .ok (annotate σ n)
-        | none => .error (unsupportedTerm t)))
+    | .simplify | .value | .assert => out := out.push (some (r.map (annotate σ)))
     | .decl =>
-      let (r, c) := toNodeWith cache constName t (keepCacheOnError := false)
-      cache := c
       out := out.push (match r with
         | .ok n@(.var x _) => if x == src then some (.ok n) else none
         | _ => none)

@@ -33,7 +33,7 @@ def fail(msg: str) -> None:
 def parser_ops() -> list[tuple[str, int, str, str]]:
     """(name, index arity, arity, head) of each entry of `parserOps`."""
     src = PARSER.read_text()
-    m = re.search(r"private def parserOps : List \(Logos\.Parser\.OpDecl Term\) := \[\n(.*?)\n\]\n", src, re.S)
+    m = re.search(r"def parserOps : List \(Logos\.Parser\.OpDecl ParserHead\) := \[\n(.*?)\n\]\n", src, re.S)
     if not m:
         fail(f"no parserOps in {PARSER}")
     out = []
@@ -45,10 +45,11 @@ def parser_ops() -> list[tuple[str, int, str, str]]:
         ar = re.search(r"arity := \.(exact (\d+)|leftAssoc|rightAssocNil|rightAssoc|chainable|argList)", e)
         if not ar:
             fail("an entry without a known arity: " + e[:80])
-        head = re.search(r"\| \[[^\]]*\] => some \((.*?)\)\s*\n", e) or \
-            re.search(r"\| \[[^\]]*\] => some (\S+)", e)
+        head = re.search(r"head := \.([^\n,}]+)", e)
+        if not head:
+            fail("an entry without a parser head: " + e[:80])
         out.append((name.group(1), int(ia.group(1)) if ia else 0, ar.group(1),
-                    head.group(1).strip() if head else ""))
+                    head.group(1).strip()))
     return out
 
 
@@ -83,9 +84,9 @@ def shapes():
 
 
 def head_of(name: str, head: str, arity: str, spine, nary, indexed, skolem) -> str:
-    if name in ("true", "false"):
-        return f".bool {name}"
-    m = re.fullmatch(r"Term\.UOp UserOp\.(\w+)", head)
+    if head in ("boolTrue", "boolFalse"):
+        return ".bool true" if head == "boolTrue" else ".bool false"
+    m = re.fullmatch(r"uop UserOp\.(\w+)", head)
     if m:
         op = m.group(1)
         if op in skolem:
@@ -105,7 +106,7 @@ def head_of(name: str, head: str, arity: str, spine, nary, indexed, skolem) -> s
                 return f".nested .{k}" if name == "tuple" else ".none"
             return f".kind .{k}"
         return ".none"
-    m = re.fullmatch(r"Term\.UOp([123]) UserOp\1\.(\w+)( x\d+)*", head)
+    m = re.fullmatch(r"uop([123]) UserOp\1\.(\w+)", head)
     if m:
         op = m.group(2)
         if op in indexed:
@@ -118,7 +119,9 @@ def head_of(name: str, head: str, arity: str, spine, nary, indexed, skolem) -> s
             "_at_quantifiers_skolemize": ".skolem .QUANTIFIERS_SKOLEMIZE",
             "_at_re_unfold_pos_component": ".skolem .RE_UNFOLD_POS_COMPONENT",
         }.get(op, ".none")
-    return ".none"
+    if head in ("bool", "funType", "listCons", "listNil") or head.startswith("defn "):
+        return ".none"
+    fail(f"{name}: unknown parser head {head}")
 
 
 def render() -> str:

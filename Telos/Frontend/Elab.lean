@@ -24,8 +24,7 @@ argument's. A sort constructor gives a sort per application.
 `telos-reader-check` (`ReaderCheck/`) checks the reader against Logos's parser.
 
 Annotations of quantifiers (`:pattern`, `:no-pattern`, `:qid`) are read here
-too, into the quantifier's pattern list; Logos's parser has none (CPC terms
-have no patterns).
+too, into the quantifier's pattern list. CPC terms omit patterns.
 
 Not read: `lambda`, and the CPC symbols whose nodes telos does not have (an
 error of the term).
@@ -73,8 +72,23 @@ structure Template where
   members : Array Member
   deriving Inhabited
 
-/-- The symbols bound in a term, in their canonical spelling (`canonicalAtom`). -/
-abbrev Scope := Lean.PersistentHashMap String Entry
+/-- Look up symbols by source spelling. Track the names of enclosing bound
+variables separately, even when a `let` or macro hides the source name. -/
+structure Scope where
+  bindings : Lean.PersistentHashMap String Entry := {}
+  binderNames : Std.HashSet String := {}
+
+def Scope.insert (s : Scope) (name : String) (e : Entry) : Scope :=
+  { s with bindings := s.bindings.insert name e }
+
+/-- As in Logos's `readInputs`, keep variables in substituted terms free of
+capture by inner binders. One of these names must be unused. -/
+def Scope.binderName (s : Scope) (name : String) : String := Id.run do
+  let mut fresh := name
+  for i in [:s.binderNames.size] do
+    if !s.binderNames.contains fresh then break
+    fresh := s!"{name}!{i + 1}"
+  return fresh
 
 /-- The declared symbols, in their canonical spelling, each with its
 declarations, the latest first: SMT-LIB allows overloading (as Logos's
@@ -148,7 +162,7 @@ def symbol (a : String) : M String := do
 /-- The meanings of a symbol: the bound one, or the declarations. -/
 def lookup (locals : Scope) (a : String) : M (List Entry) := do
   let a := canon a
-  match locals.find? a with
+  match locals.bindings.find? a with
   | some e => return [e]
   | none => return ((← get).globals.find? a).getD []
 
@@ -189,7 +203,7 @@ def sortEntry (locals : Scope) (a : String) : M (Option Entry) := do
     | .sort _ | .ptype .. | .sortCons .. => true
     | _ => false
   let k := canon a
-  return (locals.find? k).filter isSort <|> (((← get).globals.find? k).getD []).find? isSort
+  return (locals.bindings.find? k).filter isSort <|> (((← get).globals.find? k).getD []).find? isSort
 
 /-- `T` with the datatype reference `q` replaced by `U`. -/
 partial def substRef (q : String) (U : TypeNode) : TypeNode → TypeNode
@@ -357,7 +371,7 @@ or a reference to it (Logos's `replaceRefs`), then the rest is read. -/
 partial def fieldSort (t : Nat) (tpl : Template) (env : Scope) (ex : Explore) (src : Nat)
     (ty : Sexp) : M (Explore × TypeNode) := do
   let member (a : String) : Option Nat :=
-    if (env.find? (canon a)).isSome then none
+    if (env.bindings.find? (canon a)).isSome then none
     else tpl.members.findIdx? (canon ·.name == canon a)
   -- (each instance is put in place of its application as a fresh name, which
   -- no symbol can be: it has a space)
@@ -554,6 +568,11 @@ partial def readTerm (locals : Scope) (s : Sexp) : M Node := do
   match s with
   | .atom a => atom locals a
   | .expr [] => throw "empty term"
+  | .expr [.atom "_", .atom name, .atom idx] =>
+    match indexedLiteral? (canon name) idx with
+    | .ok (some n) => intern n
+    | .ok none => app locals s
+    | .error e => throw e
   | .expr [.atom "as", .atom name, ty] => ascribe locals name ty
   | .expr [.atom "let", .expr bs, body] =>
     let mut inner := locals
@@ -638,7 +657,8 @@ partial def app (locals : Scope) (s : Sexp) : M Node := do
       let args ← argsS.mapM (readTerm locals)
       -- the body, in the scope of its definition (the global one) with the
       -- parameters bound to the arguments
-      let scope := (ps.zip args).foldl (fun m (p, a) => m.insert p (.term a)) ({} : Scope)
+      let outer : Scope := { binderNames := locals.binderNames }
+      let scope := (ps.zip args).foldl (fun m (p, a) => m.insert p (.term a)) outer
       return ← readTerm scope body
     let args ← argsS.toArray.mapM (readTerm locals)
     let bound ← es.filterMapM fun e => do
@@ -733,7 +753,7 @@ partial def quant (locals : Scope) (k : Kind) (vs : List Sexp) (body : Sexp) : M
   for v in vs do
     let .expr [.atom x, ty] := v | throw s!"bad variable {sexpText v}"
     let x ← symbol x
-    let key := (varName x, sexpText ty)
+    let key := (inner.binderName (varName x), sexpText ty)
     let bv ← match (← get).bvars[key]? with
       | some bv => pure bv
       | none => do
@@ -743,6 +763,7 @@ partial def quant (locals : Scope) (k : Kind) (vs : List Sexp) (body : Sexp) : M
         pure bv
     bvs := bvs.push bv
     inner := inner.insert (canon x) (.term bv)
+    inner := { inner with binderNames := inner.binderNames.insert key.1 }
   let bvl ← mkApp (.kind .BOUND_VAR_LIST) bvs
   match body with
   | .expr (.atom "!" :: b :: attrs) =>
@@ -929,11 +950,9 @@ def run (inputs : Array Input) : Except String (Array (Except String Node)) := d
   let go : M (Array (Except String Node)) := do
     let mut out := #[]
     for i in inputs do
-      -- (an atom Ethos's lexer refuses fails the script, as in Logos's parser)
-      if let .error e := checkAtoms (match i with | .cmd s | .term s => s) then
-        throw e
       match i with
       | .cmd s =>
+        if let .error e := checkAtoms s then throw e
         let n ← tryCatch (command s) fun e =>
           let src := sexpText s
           let src := if src.length ≤ 200 then src else (src.take 200).toString ++ "…"
@@ -941,6 +960,7 @@ def run (inputs : Array Input) : Except String (Array (Except String Node)) := d
         if let some n := n then out := out.push (.ok n)
       | .term t =>
         try
+          if let .error e := checkAtoms t then throw e
           let n ← readTerm {} t
           out := out.push (.ok n)
         catch e =>

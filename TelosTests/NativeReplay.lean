@@ -28,6 +28,16 @@ private def equalities : CState :=
   binary .eq (.Apply (.UOp .not) p) (.Apply (.UOp .not) q)
 #guard runStep equalities .ho_cong .nil .nil = .Stuck
 
+-- Sequence update replaces an element in bounds and leaves the sequence
+-- unchanged out of bounds. The checker must reject a wrong result.
+private def unitSeq (n : Int) : Term := .Apply (.UOp .seq_unit) (.Numeral n)
+private def updateEq (i result : Int) : Term :=
+  binary .eq (.Apply (binary .str_update (unitSeq 1) (.Numeral i)) (unitSeq 2)) (unitSeq result)
+
+#guard runStep .nil .seq_eval_op (.cons (updateEq 0 2) .nil) .nil = updateEq 0 2
+#guard runStep .nil .seq_eval_op (.cons (updateEq 1 1) .nil) .nil = updateEq 1 1
+#guard runStep .nil .seq_eval_op (.cons (updateEq 0 1) .nil) .nil = .Stuck
+
 -- A bit-vector rule with a premise that must agree with the arguments.
 private def x : Term := .Binary 4 7
 private def sizeFact : CState :=

@@ -1489,7 +1489,7 @@ def generatedRules : List RuleSpec := [
     lhs := .app .EQUAL [.var 0, .var 1],
     rhs := some (.const (.boolean false)),
     premises := [{ expr := .app .EQUAL [.app .STRING_LENGTH [.var 0], .app .STRING_LENGTH [.var 1]], value := .const (.boolean false), symm := false }],
-    varTypes := [some .string, some .string] },
+    varTypes := [none, none] },
   { name := "str-substr-empty-str", rule := .str_substr_empty_str, numVars := 3,
     args := [0, 1, 2],
     lhs := .app .STRING_SUBSTR [.var 0, .var 1, .var 2],

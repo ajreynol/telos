@@ -398,14 +398,19 @@ with an operator that has no `Kind` yet is reported as unsupported.
 The script and trace readers share `readSexps` (`Telos/Core/Sexp.lean`).
 It preserves quoted atoms and reports UTF-8 byte offsets. `Telos/Frontend/Atom.lean`
 checks lexical errors, canonicalizes names and builds literal nodes directly.
-String escapes decode to code points, including surrogates.
+String escapes decode to code points, including surrogates. The reader checks
+indexed character and bit-vector literals before constructing their nodes.
+When a binder reuses an enclosing variable name, the reader gives it a fresh
+name such as `x!1` so it cannot capture a variable from a `let` or macro
+argument. A term error leaves later terms available to the reader.
 
 `telos-reader-check FILE…` (`ReaderCheck/`, a separate executable) compares
-the nodes read by telos with those from Logos's parser. It turns the script
-into Eunoia input, replacing `(simplify t)` with `(assume @sN (= t t))`, then
-extracts `t` from the parsed assumption. It renames Logos's numbered
-`UConst`s to `Node.var`s for declared constants and reads the rest with
-`Node.ofEo`.
+the nodes read by telos with those from Logos's parser. It passes declarations
+and terms to `Logos.Parser.readInputs` with CPC's builder. Logos handles
+`let` and returns a result for each declared constant and each term. The
+comparison maps numbered `UConst`s back to names and reads the terms with
+`Node.ofEo`. It reads quantifier patterns separately because CPC terms omit
+them. The solver continues to use `Elab.run` directly.
 `scripts/check/reader.sh` runs it over the test files, and over any other
 files given.
 
@@ -1106,7 +1111,7 @@ The front end shares `sexpText` for 48 serialization sites. Scripts,
 traces and datatype declarations now use `readSexps`. This removed three
 parser references, and reading atoms directly removed seven more. Both
 remaining Logos sites concern proof output. `Eunoia.opTable` uses
-`Eo.parserConfig` for operator names and `ProofCheck.check` calls
+`Eo.parserOps` for operator names and `ProofCheck.check` calls
 `Eo.parseProof` to check the printed text.
 
 Both replay sites call Telos code and are shared by many rules.

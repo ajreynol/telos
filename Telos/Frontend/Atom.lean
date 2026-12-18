@@ -1,8 +1,8 @@
 import Telos.Core.Sexp
 import Telos.Core.Node.Node
 
-/-! SMT-LIB atoms. The reader constructs literal nodes directly. Lexical
-errors fail the whole script, including errors in terms that are skipped. -/
+/-! SMT-LIB atoms and indexed literals. The reader constructs literal nodes
+directly. Each input is checked even when elaboration skips a subterm. -/
 
 namespace Telos.Frontend.Elab
 
@@ -73,6 +73,25 @@ def literal (a : String) : Option Node := do
   else if a.front == '"' && a.back == '"' && a.length ≥ 2 then
     return .const (.string (stringCodes ((a.drop 1).dropEnd 1).toString))
   else none
+
+private def numeral? (s : String) : Option Nat := do
+  guard (s.all Char.isDigit && !(s.length > 1 && s.startsWith "0"))
+  s.toNat?
+
+/-- Indexed literals as in Logos's `readInputs`. Check the value fits before
+constructing the node, without expanding a width into a string of bits. -/
+def indexedLiteral? (name idx : String) : Except String (Option Node) := do
+  if name == "char" then
+    if idx.startsWith "#x" && idx.length ≤ 7 then
+      if let some (.const (.bitVector _ n)) := literal idx then
+        if n < 0x30000 then return some (.const (.string [n.toNat]))
+    throw "char expects one to five hexadecimal digits in the range #x0 to #x2FFFF"
+  unless name.startsWith "bv" do return none
+  let some n := numeral? (name.drop 2).toString | return none
+  let some w := numeral? idx | throw "expected a bit-vector width"
+  if w == 0 then throw "a bit-vector width must be positive"
+  if n.log2 ≥ w then throw s!"{n} does not fit in {w} bits"
+  return some (.const (.bitVector w n))
 
 def reserved (a : String) : Bool :=
   a == "!" || a == "Bool" || a == "par" || a == "let"

@@ -1,4 +1,5 @@
 import Cpc.Parser
+import Telos.Core.Check.CheckType
 import Telos.Core.Sexp
 import Telos.Core.Native.TermOrder
 import Telos.Core.Node.OfEo
@@ -10,12 +11,12 @@ import Telos.Core.Node.SmtTypeFast
 
 `Eunoia.print` writes a `Term` so that Logos's parser (and Ethos) reads it back
 as the same term. Operator names come from the parser's own operator table
-(`Eo.parserConfig.ops`), read in the other direction, so they stay in sync with
+(`Eo.parserOps`), read in the other direction, so they stay in sync with
 the signature.
 
 The printer is not trusted: a printed proof is re-checked by whoever reads it,
 and telos's tests check that Logos accepts the proofs it prints
-(`TelosTests/Proof.lean`).
+(`TelosTests/Frontend.lean`).
 -/
 
 open Eo
@@ -26,14 +27,13 @@ namespace Telos.Eunoia
 structure OpInfo where
   name : String
   indexArity : Nat
-  /-- For a `:right-assoc-nil` operator, its nil terminator (given the first
-  element). -/
-  nil : Option (Option Term → Term)
+  /-- Whether the parser appends a nil determined by the first element. -/
+  typedNil : Bool
   /-- Whether the operator binds variables, like `forall`. -/
   isBinder : Bool
   /-- For an operator applied to a list built from its arguments, like
   `distinct`, how the parser builds that list. -/
-  argList : Option (List Term → Term) := none
+  argList : Option UserOp := none
 
 /-- The placeholder index used to look up an indexed operator. -/
 def dummyIndex : Term := .Numeral 0
@@ -53,22 +53,27 @@ def headIndices : Term → List Term
   | _ => []
 
 /-- The signature's operators, by head term. The first declaration of a head
-wins. -/
+wins. Builtin literals and lists are printed directly. A definition expands
+to a term that we print using its underlying operators. -/
 def opTable : Std.TreeMap Term OpInfo NativeArithmetic.termCmp :=
-  parserConfig.ops.foldl (init := {}) fun m d =>
-    match d.build (List.replicate d.indexArity dummyIndex) with
-    | some h =>
-      if m.contains (headKey h) then m
-      else
-        let nil := match d.arity with
-          | .rightAssocNil nil => some nil
-          | _ => none
-        let argList := match d.arity with
-          | .argList mk => some mk
-          | _ => none
-        m.insert (headKey h) { name := d.name, indexArity := d.indexArity, nil,
-                               isBinder := d.binder.isSome, argList }
+  parserOps.foldl (init := {}) fun m d =>
+    let head : Option Term := match d.head with
+      | .funType => some .FunType
+      | .uop op => some (.UOp op)
+      | .uop1 op => some (.UOp1 op dummyIndex)
+      | .uop2 op => some (.UOp2 op dummyIndex dummyIndex)
+      | .uop3 op => some (.UOp3 op dummyIndex dummyIndex dummyIndex)
+      | .bool | .boolFalse | .boolTrue | .listCons | .listNil | .defn _ => none
+    match head with
     | none => m
+    | some h =>
+      if m.contains h then m else
+      let argList := match d.arity with
+        | .argList (.uop op) => some op
+        | _ => none
+      m.insert h { name := d.name, indexArity := d.indexArity,
+                   typedNil := d.arity matches .rightAssocNil .typed,
+                   isBinder := d.binder.isSome, argList }
 
 /-- Names for the uninterpreted sorts of a problem, which Logos numbers, and
 for datatype constructors and selectors. Declared constants are numbered by
@@ -198,27 +203,27 @@ partial def printIn (N : Names) (bound : List Term) (t : Term) : String :=
             s!"({info.name} ({" ".intercalate decls}) {printIn N (bvs.reverse ++ bound) body})"
           | none => curried h xs
         | _ => curried h xs
-      else if let some mk := info.argList then
+      else if let some op := info.argList then
         -- `(distinct (@tlist x₁ … xₙ))` is written `(distinct x₁ … xₙ)`.
         match xs with
-        | [l@(.Apply (.Apply lh _) _)] =>
-          let (elems, _) := rightAssocElems lh l
-          if mk elems == l then app (headName info h) elems else curried h xs
+        | [.Apply (.Apply lh x) rest] =>
+          let (elems, tail) := rightAssocElems lh rest
+          if lh == .UOp op && tail == __eo_nil lh (CheckType.inferType x).1 then
+            app (headName info h) (x :: elems)
+          else curried h xs
         | _ => curried h xs
+      else if info.typedNil then
+        let (elems, tail) := rightAssocElems h t
+        match elems with
+        | x :: _ =>
+          if tail == __eo_nil h (CheckType.inferType x).1 then app (headName info h) elems
+          else curried h xs
+        | [] => curried h xs
       else
-        match info.nil with
-        | some nil =>
-          let (elems, tail) := rightAssocElems h t
-          match elems with
-          | x :: _ =>
-            if tail == nil (some x) then app (headName info h) elems
-            else curried h xs
-          | [] => curried h xs
-        | none =>
-          -- An indexed operator takes its (opaque) indices as leading
-          -- arguments, as the signature writes it: `(extract 1 0 x)`.
-          if info.indexArity == 0 then app info.name xs
-          else s!"({info.name} {" ".intercalate ((headIndices h).map printIndex ++ xs.map (print N))})"
+        -- An indexed operator takes its (opaque) indices as leading
+        -- arguments, as the signature writes it: `(extract 1 0 x)`.
+        if info.indexArity == 0 then app info.name xs
+        else s!"({info.name} {" ".intercalate ((headIndices h).map printIndex ++ xs.map (print N))})"
     | none =>
       match h with
       | .DtCons s _ i => app (consSym s i) xs

@@ -19,7 +19,7 @@ what it means in a CPC proof. The script is first read up to its terms
 (`prepareScript`): declarations and commands are recorded, and the terms to
 read (`items`) are collected with the declarations as the reader's inputs.
 `telos-reader-check` (`ReaderCheck/`) reads the same items through Logos's
-parser and checks that the two agree; telos itself does not link that parser.
+parser and checks that the two agree. Only proof output uses that parser in telos.
 
 Supported commands: `declare-const`, `declare-fun`, `declare-sort`,
 `define-sort`, `declare-datatypes` and `declare-datatype`, `define-fun`,
@@ -31,7 +31,7 @@ Scripts of `simplify` queries have no assertions. Otherwise a script has one
 query: its assertions, then `check-sat`. Incremental scripts are not supported
 (no assertion after a `check-sat`, no `push`, `pop`, `check-sat-assuming` or
 `reset`).
-Bit-vector numerals `(_ bvN w)` are read as `#b…` literals (`bvNumerals`).
+The term reader handles indexed literals `(_ bvN w)` and `(_ char #xN)`.
 A `define-fun` is a macro, as Eunoia's `define`: its uses are expanded when the
 script is read, and it is not recorded.
 Everything else is an error. Logos's datatypes have no constructor or selector
@@ -119,19 +119,6 @@ structure Script where
   options : Array (String × String) := #[]
 
 def ignored : List String := ["set-option", "set-info", "exit"]
-
-/-- The SMT-LIB bit-vector numerals `(_ bvN w)` of `s` written as binary
-literals `#b…` of width `w`, which Logos's parser reads. -/
-partial def bvNumerals : Sexp → Sexp
-  | .expr [.atom "_", .atom v, .atom w] =>
-    match (if v.startsWith "bv" then (v.drop 2).toString.toNat? else none), w.toNat? with
-    | some n, some w =>
-      if w == 0 then .expr [.atom "_", .atom v, .atom (toString w)] else
-      let bits := (List.range w).reverse.map fun i => if n.testBit i then '1' else '0'
-      .atom ("#b" ++ String.ofList bits)
-    | _, _ => .expr [.atom "_", .atom v, .atom w]
-  | .expr xs => .expr (xs.map bvNumerals)
-  | a => a
 
 /-! ## Commands and notations read as others
 
@@ -237,66 +224,6 @@ partial def countAtoms (m : Std.HashMap String Nat) : Sexp → Std.HashMap Strin
   | .atom a => m.alter a fun k => some (k.getD 0 + 1)
   | .expr xs => xs.foldl countAtoms m
 
-/-- The symbol is the head of a binder of variables. -/
-def isBinderHead (q : String) : Bool := q == "forall" || q == "exists" || q == "lambda"
-
-/-- The variables that the binders in `s` bind. -/
-partial def binderVars : Sexp → List String
-  | .atom _ => []
-  | .expr xs =>
-    let here := match xs with
-      | .atom q :: .expr vs :: _ => if !isBinderHead q then [] else vs.filterMap fun
-        | .expr (.atom x :: _) => some x
-        | _ => none
-      | _ => []
-    here ++ xs.flatMap binderVars
-
-/-- **Binders that do not capture.** A CPC macro substitutes its arguments by
-name: in `(forall ((x T)) (let ((y (f x))) (exists ((x T)) (p x y))))`, the `x`
-of `y` would be captured by the inner binder. So a bound variable whose name
-occurs in the value of a `let` around it, or is one of `avoid`, is renamed to a
-symbol that the script does not use (the state has those used). `ren` renames
-the variables in scope; `scope` has the symbols of the `let`s' values. -/
-partial def renameBinders (avoid : List String) (ren : List (String × String)) (scope : List String) (s : Sexp) :
-    StateM (Std.HashSet String) Sexp := do
-  match s with
-  | .atom a => return .atom ((ren.lookup a).getD a)
-  | .expr (.atom q :: .expr vs :: rest) =>
-    if isBinderHead q then
-      let mut ren := ren
-      let mut out : Array Sexp := #[]
-      for v in vs do
-        match v with
-        | .expr (.atom x :: T) =>
-          let mut y := x
-          if scope.contains x || avoid.contains x then
-            let mut k := 1
-            while (← get).contains s!"{y}" do
-              -- inside the bars of a quoted symbol: `|a b|_1` would be two tokens
-              y := if x.length ≥ 2 && x.startsWith "|" && x.endsWith "|" then
-                  s!"|{(x.drop 1).dropEnd 1}_{k}|"
-                else s!"{x}_{k}"
-              k := k + 1
-            modify (·.insert y)
-          ren := (x, y) :: ren
-          out := out.push (.expr (.atom y :: T))
-        | v => out := out.push v
-      return .expr (.atom q :: .expr out.toList :: (← rest.mapM (renameBinders avoid ren scope)))
-    else if q == "let" then
-      let bs ← vs.mapM fun
-        | .expr [.atom x, t] => return Sexp.expr [.atom x, ← renameBinders avoid ren scope t]
-        | b => return b
-      let bound := vs.filterMap fun | .expr (.atom x :: _) => some x | _ => none
-      -- (only a name that a binder renames needs shadowing)
-      let ren := (bound.filter fun x => (ren.lookup x).isSome).map (fun x => (x, x)) ++ ren
-      let scope := bs.foldl (fun acc b => match b with
-        | .expr [_, t] => (countAtoms {} t).fold (fun acc a _ => a :: acc) acc
-        | _ => acc) scope
-      return .expr (.atom q :: .expr bs :: (← rest.mapM (renameBinders avoid ren scope)))
-    else
-      return .expr (.atom ((ren.lookup q).getD q) :: (← (Sexp.expr vs :: rest).mapM (renameBinders avoid ren scope)))
-  | .expr xs => return .expr (← xs.mapM (renameBinders avoid ren scope))
-
 /-- The constructors a datatype declaration declares. -/
 def declaredCons : Sexp → List String
   | .expr [.atom "declare-datatypes", _, .expr bodies] => bodies.flatMap consOf
@@ -360,31 +287,9 @@ def desugar (ss : List Sexp) : List Sexp := Id.run do
     out := out.push s
     for (n, t) in names do
       out := out.push (.expr [.atom "define-fun", .atom n, .expr [], .atom "Bool", stripAttrs t])
-  -- binders that do not capture: in a macro with arguments, whose binders would
-  -- capture the variables of its uses, those bound anywhere else
-  let bound := out.map binderVars
-  let mut used : Std.HashSet String := atoms.fold (fun u a _ => u.insert a) {}
-  let mut res : Array Sexp := #[]
-  for h : i in [0:out.size] do
-    -- (a command without binders has nothing to rename)
-    if (bound[i]?.getD []).isEmpty then
-      res := res.push out[i]
-      continue
-    match out[i] with
-    | .expr [.atom "define-fun", f, .expr args, ty, t] =>
-      let avoid := if args.isEmpty then [] else (bound.toList.zipIdx.filter (·.2 != i)).flatMap (·.1)
-      let params := args.filterMap fun | .expr (.atom x :: _) => some x | _ => none
-      let (t, u) := (renameBinders (avoid ++ params) [] [] t).run used
-      used := u
-      res := res.push (.expr [.atom "define-fun", f, .expr args, ty, t])
-    | .expr (.atom c :: rest) =>
-      if c == "assert" || c == "simplify" || c == "get-value" then
-        let (rest, u) := (rest.mapM (renameBinders [] [] [])).run used
-        used := u
-        res := res.push (.expr (.atom c :: rest))
-      else res := res.push out[i]
-    | s => res := res.push s
-  return res.toList
+  -- Elab.quant assigns fresh names as it enters each binder, including
+  -- those in expanded macro bodies and under let bindings.
+  return out.toList
 
 /-- `(and t)`, `(or t)`, `(+ t)` and `(* t)` written as `t`, as cvc5's parser
 reads them (Logos's would read `(and t true)`, which telos does not). -/
@@ -721,7 +626,7 @@ def prepareScript (input : String) (cvc5Output : Bool := false) : Except String 
     | .expr [.atom "define-fun", .atom f, .expr (_ :: _), _, _] => some f
     | _ => none
   for s in ss do
-    let s := unaryOps (bvNumerals s)
+    let s := unaryOps s
     let s : Sexp := match s with
       | .expr [.atom "assert", t] => .expr [.atom "assert", cvc5Numerals numEnv cvc5Output false t]
       | .expr [.atom "simplify", t] => .expr [.atom "simplify", cvc5Numerals numEnv cvc5Output false t]
@@ -775,7 +680,7 @@ def prepareScript (input : String) (cvc5Output : Bool := false) : Except String 
         let mut is := []
         for t in ts do
           let src := sexpText t
-          let t := cvc5Numerals numEnv cvc5Output false (bvNumerals t)
+          let t := cvc5Numerals numEnv cvc5Output false t
           direct := direct.push (.term t)
           is := is ++ [items.size]
           items := items.push (.value, src)

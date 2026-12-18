@@ -66,13 +66,18 @@ then update the Lake dependencies.
 
 ```sh
 lake update Cpc
-lake -d verification update
+lake -d verification update LogosVerification
 python3 scripts/gen/rules.py
+python3 scripts/gen/native-arithmetic.py
+python3 scripts/gen/smt-ops.py
+scripts/check/reader.sh
 ```
 
 The rule generator reads the CPC signature in the pinned Logos checkout and
 writes `Telos/Rewriter/Rules/Generated.lean`. CI checks that the generated
-rules are current.
+rules are current. The native generator updates the verified copies of CPC
+programs. The symbol generator reads the operator heads in `Eo.parserOps`.
+If the CPC signature has changed, update the cvc5 pin below as well.
 
 To develop against a local Logos checkout, temporarily replace the
 `git` and `rev` entries with `path = "../logos"` and
