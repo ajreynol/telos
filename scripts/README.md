@@ -28,9 +28,9 @@ Run them from anywhere; each finds the repository from its own path.
   After removing sites, record the lower counts in `logos-runtime-baseline.json`
   with `--update-baseline`.
 - `build-profile.sh`: telos with the profiling probes, in `.lake/profile`.
-- `check/logos-profile.py` reports checker runs, readbacks and typing
-  fallbacks for ten fixed fuzz samples. It also checks that the shared
-  bit-vector sum solves without checker replay.
+- `check/logos-profile.py` requires zero checker runs and result readbacks
+  across ten fixed fuzz samples and selected regression cases, including
+  symbolic regex consumption. It also reports typing fallbacks.
 - `type-coverage.py`, `profile.sh`: what telos types by its own rules, and the
   rewriter's speed.
 

@@ -11,7 +11,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 BIN = ROOT / ".lake/profile/.lake/build/bin"
 MODES = ("bool", "arith", "arrays", "datatypes", "quantifiers", "uf", "sets", "bv", "strings", "mixed")
-MAX_RUNS = {"strings": 34}
 COLUMNS = ("checker: run", "checker: read back", "types: node fallback", "types: Logos fallback")
 
 
@@ -29,15 +28,18 @@ def profile(exe, *args):
     return process.stdout, counts
 
 
-def report(label, counts):
-    print(f"{label:<16}" + "".join(f"{counts[c]:>23,}" for c in COLUMNS))
+def check_profile(label, counts):
+    print(f"{label:<24}" + "".join(f"{counts[c]:>23,}" for c in COLUMNS))
+    if counts["checker: run"] or counts["checker: read back"]:
+        sys.exit(f"Expected no checker runs or readbacks for {label}")
 
 
 def main():
     if not all((BIN / name).is_file() for name in ("telos", "telos-fuzz")):
         sys.exit("Build the profiling executables first with scripts/build-profile.sh")
-    print(f"{'input':<16}" + "".join(f"{c:>23}" for c in COLUMNS))
+    print(f"{'input':<24}" + "".join(f"{c:>23}" for c in COLUMNS))
     for option, path in (("--solve", "test/solve/bv-shared-sum.smt2"),
+                         ("--solve", "test/solve/strings-extf-d-part.smt2"),
                          ("--post-asserts", "test/preprocess/static-learning.smt2"),
                          ("--post-asserts", "test/preprocess/strings-len-unify.smt2"),
                          ("--post-asserts", "test/preprocess/ncs-rebuilt.smt2"),
@@ -45,32 +47,24 @@ def main():
                          ("--post-asserts", "test/preprocess/fuzz-gaps.smt2")):
         case = ROOT / path
         answer, counts = profile("telos", option, case)
-        report(case.stem, counts)
+        check_profile(case.stem, counts)
         if answer != case.with_suffix(".expected").read_text() or not counts["pass"]:
             sys.exit(f"Unexpected output or missing pass profile for {case.stem}")
-        if counts["checker: run"] or counts["checker: read back"]:
-            sys.exit(f"Expected no checker runs or readbacks for {case.stem}")
-    # Includes distinct singleton sets, certified via set disequalities.
-    case = ROOT / "test/rewriter/uf.smt2"
-    answer, counts = profile("telos", case)
-    report("uf rewrites", counts)
-    if answer != case.with_suffix(".expected").read_text() or not counts["frontend"]:
-        sys.exit("Unexpected output or missing profile for UF rewrites")
-    if counts["checker: run"] or counts["checker: read back"]:
-        sys.exit("Expected no checker runs or readbacks for UF rewrites")
+    # Distinct singleton sets and regexes with symbolic string operands.
+    for name in ("uf", "regex-consume"):
+        case = ROOT / f"test/rewriter/{name}.smt2"
+        answer, counts = profile("telos", case)
+        check_profile(f"{name} rewrites", counts)
+        if answer != case.with_suffix(".expected").read_text() or not counts["frontend"]:
+            sys.exit(f"Unexpected output or missing profile for {name} rewrites")
     total = Counter()
     for mode in MODES:
         output, counts = profile("telos-fuzz", "1", "3000", "4", mode)
         if counts["total"] != 3000 or len(output.splitlines()) != 3000:
             sys.exit(f"Incomplete profile for {mode}")
-        report(mode, counts)
-        limit = MAX_RUNS.get(mode, 0)
-        if counts["checker: run"] > limit:
-            sys.exit(f"Expected at most {limit:,} CPC checker runs in the fixed {mode} sample")
+        check_profile(mode, counts)
         total.update(counts)
-    report("fuzz total", total)
-    if total["checker: read back"]:
-        sys.exit("Unexpected CPC result readback in the fixed fuzz sample")
+    check_profile("fuzz total", total)
 
 
 if __name__ == "__main__":

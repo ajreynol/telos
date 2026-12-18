@@ -236,6 +236,19 @@ operand of either. Concatenation can decide a mismatch in its first
 operand without examining a symbolic suffix. Empty words use the
 separate nullability check.
 
+`StaticProc.reConsume` matches the suffix first, then the prefix. It
+splits strings in `str.to_re` into characters and variables. Equal
+variables consume a whole component, even when their length is unknown.
+Different variables leave the match undecided, so a mismatch at the
+other end can still decide membership. The remaining adjacent string
+components go back under one `str.to_re` in the CPC result.
+
+Under a top-level star, a partial suffix match is discarded before
+trying the prefix. A complete match removes one repetition and keeps
+the original star. Nested stars, unions and intersections share a
+work budget with the rest of the pass. Unsupported operands and
+exhausted budgets leave the rule to the replay path.
+
 For a normalization rule (`= a b` accepted when Logos's normal forms of `a` and
 `b` agree), the proof has the shape of `TelosProofs/Core/Theory/Arith/PolyNorm.lean`:
 

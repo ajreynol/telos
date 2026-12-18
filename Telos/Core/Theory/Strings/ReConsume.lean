@@ -1,36 +1,57 @@
 import Telos.Core.Theory.Strings.Multiset
-import Telos.Core.Theory.Strings.ReComposite
+import Telos.Core.Theory.Strings.ReAtom
 import Telos.Core.Theory.Strings.ReSigma
 
-/-! Consume known string characters against fixed-width regexes, repetitions, unions, and intersections. -/
+/-! Consume string atoms against regex concatenations, repetitions, unions and intersections. -/
 
 open Eo Smtm
 
 namespace Telos.ReConsume
 
-open Node ReComposite StrMultiset
+open Node StrMultiset
 
-inductive Token where
-  | char (c : Nat)
-  | anyChar
-  | range (lo hi : Nat)
+/-- One component of a flattened `str.to_re`. A variable represents a whole
+string, so a different variable or a known character cannot refute it. -/
+inductive Letter where
+  | char (c : Fin 196608)
+  | var (name : String)
+  | boundVar (name : String)
 
-def tokensInto? (r : Regex) (tail : List Token) : Option (List Token) :=
-  match r with
-  | .word w => if (w.length : Int) < 4294967296 then some (w.map .char ++ tail) else none
-  | .allchar => some (.anyChar :: tail)
-  | .range lo hi => some (.range lo hi :: tail)
-  | .binary .concat a b => do tokensInto? a (← tokensInto? b tail)
+def Letter.atom : Letter → Atom
+  | .char c => .char c.val
+  | .var name => .opaque (.var name .string)
+  | .boundVar name => .opaque (.boundVar name .string)
+
+def letter? : Atom → Option Letter
+  | .char c => if h : c < 196608 then some (.char ⟨c, h⟩) else none
+  | .opaque (.var name .string) => some (.var name)
+  | .opaque (.boundVar name .string) => some (.boundVar name)
   | _ => none
 
-def Token.matches (c : Nat) : Token → Bool
-  | .char a => c == a
-  | .anyChar => true
-  | .range lo hi => ReAtom.inside lo c hi
+inductive Token where
+  | literal (l : Letter)
+  | anyChar
+  | range (lo hi : Nat)
+  | complement (body : Node)
 
-def consume : List Atom → List Token → Option (List Atom × List Token)
-  | .char c :: cs, p :: ps => if p.matches c then consume cs ps else none
-  | cs, ps => some (cs, ps)
+inductive Comparison where
+  | matched
+  | rejected
+  | stalled
+  | unsupported
+
+def compareAtom : Atom → Token → Comparison
+  | .char c, .literal (.char a) => if c == a.val then .matched else .rejected
+  | .char _, .anyChar => .matched
+  | .char c, .range lo hi => if ReAtom.inside lo c hi then .matched else .rejected
+  | .opaque (.var x .string), .literal (.var y) =>
+    if constId x == constId y then .matched else .stalled
+  | .opaque (.boundVar x .string), .literal (.boundVar y) =>
+    if x.toList.map Char.toNat == y.toList.map Char.toNat then .matched else .stalled
+  | .opaque (.var _ .string), .literal (.boundVar _)
+  | .opaque (.boundVar _ .string), .literal (.var _) => .stalled
+  | .opaque _, .literal (.var _) | .opaque _, .literal (.boundVar _) => .unsupported
+  | _, _ => .stalled
 
 inductive Part where
   | word (w : List Nat)
@@ -46,20 +67,11 @@ def pack : List Atom → List Part
   | .char c :: cs => prependWord [c] (pack cs)
   | .opaque n :: cs => .node n :: pack cs
 
-def Token.atom : Token → Atom
-  | .char c => .char c
-  | .anyChar => .opaque (mkNode .REGEXP_ALLCHAR #[])
-  | .range lo hi => .opaque (mkNode .REGEXP_RANGE #[.const (.string [lo]), .const (.string [hi])])
-
 def Part.string : Part → Node
   | .word w => .const (.string w)
   | .node n => n
 
 def literal (w : List Nat) : Node := mkNode .STRING_TO_REGEXP #[.const (.string w)]
-
-def Part.regex : Part → Node
-  | .word w => literal w
-  | .node n => n
 
 def join (k : Kind) (empty : Node) : List Node → Node
   | [] => empty
@@ -69,39 +81,26 @@ def join (k : Kind) (empty : Node) : List Node → Node
 def stringResult (s : List Atom) : Node :=
   join .STRING_CONCAT (.const (.string [])) ((pack s).map Part.string)
 
-def regexNodes (r : List Token) : List Node := (pack (r.map Token.atom)).map Part.regex
+def literalRun (rev : List Letter) : Node :=
+  mkNode .STRING_TO_REGEXP #[stringResult (rev.reverse.map Letter.atom)]
 
-def regexResult (r : List Token) : Node := join .REGEXP_CONCAT (literal []) (regexNodes r)
+/-- CPC groups consecutive string atoms under a single `str.to_re`. -/
+def flush (rev : List Letter) (tail : List Node) : List Node :=
+  if rev.isEmpty then tail else literalRun rev :: tail
 
-def result (s : List Atom) (r : List Token) : Node :=
-  ReSigma.membership (stringResult s) (regexResult r)
+def collectRegex : List Token → List Letter → List Node
+  | [], rev => flush rev []
+  | .literal a :: rs, rev => collectRegex rs (a :: rev)
+  | .anyChar :: rs, rev => flush rev (mkNode .REGEXP_ALLCHAR #[] :: collectRegex rs [])
+  | .range lo hi :: rs, rev =>
+    flush rev (mkNode .REGEXP_RANGE #[.const (.string [lo]), .const (.string [hi])] :: collectRegex rs [])
+  | .complement body :: rs, rev => flush rev (mkNode .REGEXP_COMPLEMENT #[body] :: collectRegex rs [])
 
-/-- A partial suffix match of a starred body leaves the original input for the prefix pass. -/
-def consumeEnds (starred : Bool) (s : List Atom) (r : List Token) : Option (List Atom × List Token) :=
-  match consume s.reverse r.reverse with
-  | none => none
-  | some (ss, rs) =>
-    if starred && !rs.isEmpty then consume s r
-    else consume ss.reverse rs.reverse
-
-def run (s : List Atom) (r : List Token) : Node :=
-  match consumeEnds false s r with
-  | none => mkFalse
-  | some (s, r) => result s r
-
-def runStar (star : Node) (s : List Atom) (r : List Token) : Option Node :=
-  match consumeEnds true s r with
-  | none => some mkFalse
-  | some (s, []) => some (ReSigma.membership (stringResult s) star)
-  | some (_, _ :: _) => none
+def regexNodes (r : List Token) : List Node := collectRegex r []
 
 inductive SetOp where
   | union
   | inter
-
-def SetOp.binary : SetOp → Binary
-  | .union => .union
-  | .inter => .inter
 
 def SetOp.kind : SetOp → Kind
   | .union => .REGEXP_UNION
@@ -111,7 +110,7 @@ mutual
 
 inductive Pieces where
   | fixed (tokens : List Token)
-  | star (before body : List Token) (after : Pieces)
+  | star (before : List Token) (body after : Pieces)
   | setOp (op : SetOp) (before : List Token) (first : Pieces) (rest : Operands) (after : Pieces)
 
 inductive Operands where
@@ -125,38 +124,48 @@ def Pieces.prepend (r : List Token) : Pieces → Pieces
   | .star p b q => .star (r ++ p) b q
   | .setOp op p a b q => .setOp op (r ++ p) a b q
 
-mutual
+def Pieces.append : Pieces → Pieces → Pieces
+  | .fixed p, tail => tail.prepend p
+  | .star p b q, tail => .star p b (q.append tail)
+  | .setOp op p a b q, tail => .setOp op p a b (q.append tail)
 
-def piecesInto? (r : Regex) (tail : Pieces) : Option Pieces :=
-  match r with
-  | .star body => (tokensInto? body []).map fun b => .star [] b tail
-  | .binary .concat a b => do piecesInto? a (← piecesInto? b tail)
-  | .binary .union a b => do return .setOp .union [] (← piecesInto? a (.fixed [])) (← operands? .union b) tail
-  | .binary .inter a b => do return .setOp .inter [] (← piecesInto? a (.fixed [])) (← operands? .inter b) tail
-  | r => (tokensInto? r []).map (tail.prepend ·)
-termination_by sizeOf r
-decreasing_by all_goals (simp_wf <;> omega)
+def operands (p : Pieces) : List Pieces → Operands
+  | [] => .last p
+  | q :: qs => .next p (operands q qs)
 
-def operands? (op : SetOp) (r : Regex) : Option Operands :=
+def combine? : Kind → List Pieces → Option Pieces
+  | .REGEXP_CONCAT, ps => some (ps.foldr Pieces.append (.fixed []))
+  | .REGEXP_UNION, a :: b :: bs => some (.setOp .union [] a (operands b bs) (.fixed []))
+  | .REGEXP_INTER, a :: b :: bs => some (.setOp .inter [] a (operands b bs) (.fixed []))
+  | _, _ => none
+
+/-- Decode directly to consumption pieces. Membership evaluation needs
+constant regexes, while consumption can stop at a symbolic component. -/
+def pieces? (r : Node) : Option Pieces :=
   match r with
-  | .binary k a b => do
-    if k != op.binary then none
-    else
-      let p ← piecesInto? a (.fixed [])
-      if b == op.binary.nil then some (.last p)
-      else return .next p (← operands? op b)
+  | .app (.kind .STRING_TO_REGEXP) ⟨[s]⟩ => do
+    let ls ← (← atoms? false s).mapM letter?
+    return .fixed (ls.map .literal)
+  | .app (.kind .REGEXP_ALLCHAR) ⟨[]⟩ => some (.fixed [.anyChar])
+  | .app (.kind .REGEXP_RANGE) ⟨[.const (.string [lo]), .const (.string [hi])]⟩ => some (.fixed [.range lo hi])
+  | .app (.kind .REGEXP_COMPLEMENT) ⟨[a]⟩ => some (.fixed [.complement a])
+  | .app (.kind .REGEXP_STAR) ⟨[a]⟩ => do return .star [] (← pieces? a) (.fixed [])
+  | .app (.kind k) cs => do
+    if 2 ≤ cs.size then combine? k (← cs.attach.toList.mapM fun c => pieces? c.1)
+    else none
   | _ => none
 termination_by sizeOf r
-decreasing_by all_goals (simp_wf <;> omega)
-
-end
+decreasing_by
+  all_goals first
+    | (have hs := Array.sizeOf_lt_of_mem c.2; simp [Node.app.sizeOf_spec]; omega)
+    | (simp [Node.app.sizeOf_spec]; omega)
 
 mutual
 
 def Pieces.reverseInto (r : Pieces) (tail : Pieces) : Pieces :=
   match r with
   | .fixed p => tail.prepend p.reverse
-  | .star p b q => q.reverseInto (.star [] b.reverse (tail.prepend p.reverse))
+  | .star p b q => q.reverseInto (.star [] (b.reverseInto (.fixed [])) (tail.prepend p.reverse))
   | .setOp op p a b q =>
     q.reverseInto (.setOp op [] (a.reverseInto (.fixed [])) b.reverse (tail.prepend p.reverse))
 
@@ -176,7 +185,7 @@ mutual
 def Pieces.nodes : Pieces → List Node
   | .fixed r => regexNodes r
   | .star p b q =>
-    let star := mkNode .REGEXP_STAR #[regexResult b]
+    let star := mkNode .REGEXP_STAR #[join .REGEXP_CONCAT (literal []) b.nodes]
     regexNodes p ++ star :: q.nodes
   | .setOp op p a b q => regexNodes p ++ setNode op a.nodes b.nodes :: q.nodes
 
@@ -192,7 +201,7 @@ mutual
 
 def Pieces.depth : Pieces → Nat
   | .fixed _ => 0
-  | .star _ _ q => q.depth + 1
+  | .star _ b q => b.depth + q.depth + 1
   | .setOp _ _ a b q => a.depth + b.depth + q.depth + 2
 
 def Operands.depth : Operands → Nat
@@ -205,7 +214,7 @@ mutual
 
 def Pieces.width : Pieces → Nat
   | .fixed r => r.length
-  | .star p b q => p.length + b.length + 1 + q.width
+  | .star p b q => p.length + b.width + 1 + q.width
   | .setOp _ p a b q => p.length + a.width + 1 + b.width + q.width
 
 def Operands.width : Operands → Nat
@@ -219,11 +228,16 @@ abbrev Pass := Option (List Atom × Pieces)
 def fixedPass (p : Option (List Atom × List Token)) : Pass :=
   p.map fun (ss, rs) => (ss, .fixed rs)
 
-/-- Use one unit of the shared work budget per character comparison. -/
+/-- Each successful comparison consumes one string atom, including when
+the atom represents a variable of unknown length. -/
 def consumeMetered : List Atom → List Token → Nat → Option (Option (List Atom × List Token) × Nat)
-  | .char c :: cs, p :: ps, budget + 1 =>
-    if p.matches c then consumeMetered cs ps budget else some (none, budget)
-  | .char _ :: _, _ :: _, 0 => none
+  | a :: cs, p :: ps, budget + 1 =>
+    match compareAtom a p with
+    | .matched => consumeMetered cs ps budget
+    | .rejected => some (none, budget)
+    | .stalled => some (some (a :: cs, p :: ps), budget + 1)
+    | .unsupported => none
+  | _ :: _, _ :: _, 0 => none
   | cs, ps, budget => some (some (cs, ps), budget)
 
 inductive OperandMatch where
@@ -293,27 +307,27 @@ decreasing_by
 
 /-- Consume a repetition when the trailing regex fails. Speculative calls on the
 tail spend the same budget as the main pass, including their own lookahead. -/
-def consumeInnerStar (b : List Token) (q : Pieces) (s fuel : List Atom) (budget : Nat) : Option Consumption := do
+def consumeInnerStar (b q : Pieces) (s fuel : List Atom) (budget : Nat) : Option Consumption := do
   let n + 1 := budget | none
   let unchanged : Pass := some (s, .star [] b q)
   match s, fuel with
   | _ :: _, _ :: rest =>
-    let (body, left) ← consumeMetered s b n
-    match body with
-    | none => consumePieces s fuel q left
-    | some (ss, []) =>
-      if b.isEmpty then return ⟨unchanged, 0, left⟩
-      let used := n - left
-      let tail ← consumePieces s fuel q left
-      if tail.pass.isNone then return (← consumeInnerStar b q ss rest tail.remaining).advance used
+    let body ← consumePieces s fuel b n
+    match body.operandMatch with
+    | .rejected => consumePieces s fuel q body.remaining
+    | .matched used =>
+      if used == 0 then return ⟨unchanged, 0, body.remaining⟩
+      let tail ← consumePieces s fuel q body.remaining
+      if tail.pass.isNone then
+        return (← consumeInnerStar b q (s.drop used) rest tail.remaining).advance used
       else return ⟨unchanged, 0, tail.remaining⟩
-    | some (_, _ :: _) => return ⟨unchanged, 0, left⟩
+    | .stalled => return ⟨unchanged, 0, body.remaining⟩
   | _, _ => return ⟨unchanged, 0, n⟩
-termination_by (q.depth + 1, fuel.length, 0)
+termination_by (b.depth + q.depth + 1, fuel.length, 0)
 decreasing_by
   all_goals first
-    | exact .left _ _ (Nat.lt_succ_self _)
     | exact .right _ (.left _ _ (Nat.lt_succ_self _))
+    | (apply Prod.Lex.left; omega)
 
 /-- Advance only when the relevant operands consume the same whole prefix.
 Any rejection decides an intersection. Unions skip rejecting operands. -/
@@ -342,38 +356,40 @@ end
 def consumePass (s : List Atom) (r : Pieces) : Option Pass :=
   (consumePieces s s r (4 * (s.length + r.width + 1))).map Consumption.pass
 
-def consumeBoth (s : List Atom) (r : Pieces) : Option Pass := do
+def Pieces.isEmpty : Pieces → Bool
+  | .fixed [] => true
+  | _ => false
+
+/-- A partial suffix match of a starred body leaves the original input
+for the prefix pass. A complete match restores the original star. -/
+def consumeBoth (starred : Bool) (s : List Atom) (r : Pieces) : Option Pass := do
   match ← consumePass s.reverse r.reverse with
   | none => some none
-  | some (ss, rs) => consumePass ss.reverse rs.reverse
-
-def runConcat (s : List Atom) (r : Pieces) : Option Node :=
-  (consumeBoth s r).map fun
-    | none => mkFalse
-    | some (ss, rs) => ReSigma.membership (stringResult ss) rs.regex
+  | some (ss, rs) =>
+    if starred && !rs.isEmpty then consumePass s r
+    else consumePass ss.reverse rs.reverse
 
 inductive Pattern where
-  | fixed (tokens : List Token)
-  | starred (star : Node) (tokens : List Token)
-  | concat (pieces : Pieces)
+  | plain (pieces : Pieces)
+  | starred (star : Node) (body : Pieces)
 
-def Pattern.ofPieces : Pieces → Pattern
-  | .fixed p => .fixed p
-  | p => .concat p
-
-def pattern? (n : Node) : Regex → Option Pattern
-  | .star r => (tokensInto? r []).map (.starred n)
-  | r => (piecesInto? r (.fixed [])).map Pattern.ofPieces
+def pattern? (n : Node) : Option Pattern :=
+  match n with
+  | .app (.kind .REGEXP_STAR) ⟨[a]⟩ => (pieces? a).map (.starred n)
+  | _ => (pieces? n).map .plain
 
 def input? : Node → Option (List Atom × Pattern)
   | .app (.kind .STRING_IN_REGEXP) ⟨[s, r]⟩ => do
-    return (← atoms? false s, ← pattern? r (← decode? r))
+    return (← atoms? false s, ← pattern? r)
   | _ => none
 
 def rhs? (s : List Atom) : Pattern → Option (Option Node)
-  | .fixed r => some (some (run s r))
-  | .starred star r => some (runStar star s r)
-  | .concat r => (runConcat s r).map some
+  | .plain r => (consumeBoth false s r).map fun
+    | none => some mkFalse
+    | some (ss, rs) => some (ReSigma.membership (stringResult ss) rs.regex)
+  | .starred star r => (consumeBoth true s r).map fun
+    | none => some mkFalse
+    | some (ss, rs) => if rs.isEmpty then some (ReSigma.membership (stringResult ss) star) else none
 
 def Ok (n m : Node) : Prop :=
   ∃ input, input? n = some input ∧ rhs? input.1 input.2 = some (some m) ∧ (eqNode n m).smtTypeF = .Bool

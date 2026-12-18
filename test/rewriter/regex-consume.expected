@@ -1,0 +1,9 @@
+(= "bc" s)
+(= "ab" s)
+false
+(= "" t)
+(= "" (str.++ "a" s t "bc"))
+(not (= "a" s))
+(str.in_re "5" (re.* (re.++ (str.to_re s) (re.range "0" "9"))))
+false
+true

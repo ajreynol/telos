@@ -697,6 +697,52 @@ open StringsRewriter
 
 private def regexCat (xs : Array Node) := mkNode .REGEXP_CONCAT xs
 
+section
+open ReSigma (membership allchar star)
+open ReConcat (literal)
+
+private def consumeStep (s re expected : Node) : Bool := Id.run do
+  let some (some r) := byReConsume (membership s re) | return false
+  let .static .reConsume .. := r.2 | return false
+  return replay r expected
+
+-- Match from either end, stopping at an unknown string. A mismatch at
+-- the other end can still decide the whole membership.
+#guard consumeStep (lit "5ab") (regexCat #[digRange, literal str]) (membership (lit "ab") (literal str))
+#guard consumeStep (lit "ab5") (regexCat #[literal str, allchar]) (membership (lit "ab") (literal str))
+#guard consumeStep (lit "a") (regexCat #[digRange, literal str]) mkFalse
+#guard consumeStep (lit "a") (regexCat #[literal str, digRange]) mkFalse
+#guard consumeStep (lit "5") (regexCat #[literal (concat #[lit "a", str, u, lit "bc"]), allchar])
+  (membership (lit "") (literal (concat #[lit "a", str, u, lit "bc"])))
+#guard consumeStep (lit "a5") (regexCat #[mkNode .REGEXP_COMPLEMENT #[literal str], digRange])
+  (membership (lit "a") (mkNode .REGEXP_COMPLEMENT #[literal str]))
+
+-- A matching variable consumes one component, regardless of its length.
+private def boundStr := Node.boundVar "str" .string
+#guard consumeStep (concat #[str, u, lit "5"]) (regexCat #[literal str, digRange]) (membership u emptyRe)
+#guard consumeStep (concat #[u, boundStr]) (star (literal boundStr)) (membership u (star (literal boundStr)))
+#guard consumeStep str (star (literal str)) (membership (lit "") (star (literal str)))
+#guard (byReConsume (membership str (star (literal u)))).any Option.isNone
+#guard (byReConsume (membership str (star (literal boundStr)))).any Option.isNone
+
+-- A partial suffix match under a star must be rolled back before trying
+-- the prefix. A rejecting branch is enough to reject an intersection.
+private def pairStar := star (regexCat #[literal str, digRange])
+#guard consumeStep (concat #[str, lit "55"]) pairStar (membership (lit "5") pairStar)
+#guard consumeStep (lit "a") (star (mkNode .REGEXP_INTER #[literal str, digRange])) mkFalse
+#guard consumeStep (lit "a5") (regexCat #[mkNode .REGEXP_UNION #[literal str, allchar], digRange])
+  (membership (lit "a") (mkNode .REGEXP_UNION #[literal str, allchar]))
+private def digitOrA := star (mkNode .REGEXP_UNION #[digRange, literal (lit "a")])
+#guard consumeStep (concat #[lit "5a", str, lit "x"]) (regexCat #[digitOrA, literal (lit "x")])
+  (membership (concat #[lit "5a", str]) digitOrA)
+#guard (byReConsume (membership (lit "a") (regexCat #[star emptyRe, literal str]))).any Option.isNone
+
+-- Leave unsupported comparisons and malformed regexes to the caller.
+#guard (byReConsume (membership substring (star (literal str)))).isNone
+#guard (byReConsume (membership (lit "a") (regexCat #[literal str]))).isNone
+
+end
+
 #guard staticRule "re-concat-star-swap" (regexCat #[fiveRe, digitStar, digRange, emptyRe])
   (regexCat #[fiveRe, digRange, digitStar, emptyRe])
 #guard staticRule "re-concat-star-repeat" (regexCat #[digitStar, digitStar]) digitStar

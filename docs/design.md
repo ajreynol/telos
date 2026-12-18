@@ -584,7 +584,7 @@ by profiles. Why: Logos terms are trees and its functions do not share work, so
 any check of a term that is a large DAG (the nested skolems of strings, for
 example) is exponential; and run-time checking is a constant cost on every step.
 
-**Progress and priorities for removing runtime uses of Logos terms (2026-12-17)**
+**Progress and priorities for removing runtime uses of Logos terms (2026-12-18)**
 
 1. **Solver certificates now use nodes.** The remaining 12 declarations
    that use Logos terms under `Telos/Solver` are in the CPC output code
@@ -943,12 +943,22 @@ example) is exponential; and run-time checking is a constant cost on every step.
     variable operand in a regex intersection or union make
     `str-in-re-eval` get stuck. The fixed sample fell from 38 to 34
     runs with zero readbacks and no rejected attempts.
-47. **Next, extend regex consumption to symbolic operands.** All 34
-    remaining runs in the fixed sample use `str-in-re-consume`.
-    One common case consumes a known character at one end of a
-    concatenation and leaves a symbolic `str.to_re` at the other end.
-    Both shared replay sites still have callers outside the sample,
-    including `str-concat-unify` and `seq-eval-op` on the test bed.
+47. **Consume symbolic regex operands on nodes.** `StaticProc.reConsume`
+    matches characters and equal string variables at either end of a
+    concatenation. It can leave a symbolic `str.to_re` in the remainder
+    and handle unions and intersections inside repetitions. This removed
+    the last 34 checker runs from the fixed 30,000-term sample. The
+    profile now requires zero runs and zero result readbacks in all ten
+    modes. On the 23 test-bed cases that used `str-in-re-consume`, that
+    rule fell from 116 runs to six.
+48. **Next, certify string concatenation unification and clashes.**
+    Of the 1,083 checker runs in 1,605 test-bed profiles, 486 were
+    `str-concat-unify` and its reverse, 28 were their base cases and
+    20 were clashes. Start with `unifyRules` in
+    `Telos/Preprocess/Theory/StringsStaticRewrite.lean`. The base cases
+    need a typed empty sequence. Both shared replay sites still have
+    callers outside the fixed sample. The next largest group is
+    `seq-eval-op` with 263 runs.
     Track uses of `Node.ofEo`, typing fallbacks and the nil terminators that
     `Node.toEo` types (`typedNil`). Run `scripts/build-profile.sh` and then
     `python3 scripts/check/logos-profile.py` to repeat the fixed samples.

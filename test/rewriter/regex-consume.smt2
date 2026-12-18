@@ -1,0 +1,13 @@
+(set-logic ALL)
+(declare-const s String)
+(declare-const t String)
+; Consume known ends of a regex while leaving symbolic string operands in place.
+(simplify (str.in_re "abc" (re.++ (re.range "a" "c") (str.to_re s))))
+(simplify (str.in_re "abc" (re.++ (str.to_re s) re.allchar)))
+(simplify (str.in_re "0" (re.++ (re.range "a" "c") (str.to_re s))))
+(simplify (str.in_re (str.++ s t "5") (re.++ (str.to_re s) (re.range "0" "9"))))
+(simplify (str.in_re "5" (re.++ (str.to_re (str.++ "a" s t "bc")) re.allchar)))
+(simplify (str.in_re "a5" (re.++ (re.comp (str.to_re s)) (re.range "0" "9"))))
+(simplify (str.in_re (str.++ s "55") (re.* (re.++ (str.to_re s) (re.range "0" "9")))))
+(simplify (str.in_re "0" (re.* (re.inter (str.to_re s) (re.range "a" "c")))))
+(simplify (str.in_re "ab" (re.++ (re.union (str.to_re s) re.allchar) (re.range "a" "c"))))
