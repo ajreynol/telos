@@ -750,6 +750,35 @@ private def setNe (a b : Node) : Bool := Id.run do
 
 private def intSet (xs : List Int) := SetsRewriter.elementsToSet .integer (xs.map int)
 
+private def evalSet (k : Kind) (a b expected : Node) : Bool := Id.run do
+  let some r := SetsRewriter.evalOp (mkNode k #[a, b]) | return false
+  let .static .setsEval .. := r.2 | return false
+  return replay r expected
+
+private def singleSet (a : Node) := mkNode .SET_SINGLETON #[a]
+
+#guard evalSet .SET_UNION (intSet [1, 2]) (intSet [2, 3]) (intSet [1, 2, 3])
+#guard evalSet .SET_INTER (intSet [1, 2, 3]) (intSet [2, 3, 4]) (intSet [2, 3])
+#guard evalSet .SET_MINUS (intSet [1, 2, 3]) (intSet [2, 3, 4]) (intSet [1])
+#guard evalSet .SET_INTER (intSet [1]) (intSet [2]) e
+#guard evalSet .SET_MINUS (intSet [1]) e (intSet [1])
+#guard evalSet .SET_INTER (singleSet (bv 4 1)) (singleSet (bv 4 2)) (.const (.emptySet (.bitVector 4)))
+#guard evalSet .SET_MINUS (singleSet (intSet [1, 2])) (singleSet (intSet [1])) (singleSet (intSet [1, 2]))
+#guard evalSet .SET_INTER (singleSet e) (singleSet (intSet [1])) (.const (.emptySet (.set .integer)))
+#guard evalSet .SET_MINUS (singleSet (intSet [1])) (singleSet (intSet [1])) (.const (.emptySet (.set .integer)))
+
+-- A different enumeration of the same inner set cannot witness a missing element.
+#guard Id.run do
+  let a := singleSet (mkNode .SET_UNION #[intSet [1], intSet [2]])
+  let b := singleSet (mkNode .SET_UNION #[intSet [2], intSet [1]])
+  return !SetEval.check (mkNode .SET_MINUS #[a, b]) a
+
+#guard !SetEval.check (mkNode .SET_MINUS #[intSet [1], intSet [2]]) e
+#guard !SetEval.check (mkNode .SET_INTER #[intSet [1], intSet [2]]) (intSet [1])
+#guard !SetEval.check (mkNode .SET_UNION #[intSet [1], intSet [1]])
+  (mkNode .SET_UNION #[intSet [1], intSet [1]])
+#guard !SetEval.check (mkNode .SET_UNION #[intSet [1], singleSet mkTrue]) (intSet [1])
+
 -- A singleton can be moved in front of a singleton or a longer normal tail.
 private def swapUnion (xs : List Int) : Bool := Id.run do
   let expected := intSet xs

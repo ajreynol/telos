@@ -851,12 +851,19 @@ example) is exponential; and run-time checking is a constant cost on every step.
     The fixed sample fell from 3,137 to 1,871 runs, with 964 in `strings`
     and zero readbacks overall. The `fuzz-gaps` example went from two
     runs to one.
-35. **Next, reduce the two shared replay sites.** Of the 1,871 runs,
+35. **Certify finite set operations on nodes.** `SetEval` checks the
+    elements of a union, intersection or difference independently of the
+    order used to construct the result. It rejects duplicate output
+    elements. A hash lookup decides membership for primitive literals.
+    For nested sets a failed lookup also needs a witness that the sets
+    differ, since different enumerations can have the same members.
+    This removes all 380 runs of `sets-eval-op` in the fixed sample,
+    leaving 1,491 runs (`strings` 964 and `bv` 527) and zero readbacks.
+36. **Next, reduce the two shared replay sites.** Of the 1,491 runs,
     1,266 go through the general matcher, including the three bit-vector
     rules that pull concatenations out of bitwise operations (340),
     `re-union-const-elim` (146) and `str-substr-len-include-pre` (136).
-    Of the 605 through `byChecker`, `sets-eval-op`
-    accounts for 380. The other 225 are bit-vector overflow and regex rules.
+    The 225 through `byChecker` are bit-vector overflow and regex rules.
     Cover the rules outside the fixed sample as well before removing
     the site.
     Track uses of `Node.ofEo`, typing fallbacks and the nil terminators that

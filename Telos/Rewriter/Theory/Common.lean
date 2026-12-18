@@ -211,6 +211,11 @@ def checkBy (r : CRule) (n m : Node) : Option (Rw n) :=
   | .absorb => byAbsorb n m
   | .arith_string_pred_safe_approx => byArithString true n m
   | .arith_string_pred_entail => byArithString false n m
+  | .sets_eval_op =>
+    if h : Profile.time "static: side conditions" (fun _ => "sets-eval-op")
+        (fun _ => SetEval.check n m) = true then
+      some ⟨m, .static .setsEval h (.refl m)⟩
+    else none
   | .exists_elim => byQuantRewrite .existsElim n m
   | .quant_var_reordering => byQuantRewrite .varReordering n m
   | .quant_miniscope_and => byQuantRewrite .miniscopeAnd n m

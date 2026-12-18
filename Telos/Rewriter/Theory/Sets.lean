@@ -180,8 +180,10 @@ def evalOp (n : Node) : Option (Rw n) := do
   let T ← elemType? a
   let es := match n.getKind with
     | .SET_UNION => as ++ bs
-    | .SET_INTER => as.filter (bs.contains ·)
-    | _ => as.filter (!bs.contains ·)
+    | .SET_INTER => as.filter (SetEval.contains (SetEval.keys bs))
+    | _ =>
+      let mem := SetEval.contains (SetEval.keys bs)
+      as.filter fun x => !mem x
   checkBy .sets_eval_op n (elementsToSet T es)
 
 /-- `set.union`, `set.inter` and `set.minus` (cvc5's `postRewrite`). -/

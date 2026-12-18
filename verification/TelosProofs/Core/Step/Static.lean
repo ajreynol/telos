@@ -28,6 +28,7 @@ import TelosProofs.Core.Theory.Arith.ArithRed
 import TelosProofs.Core.Theory.Arith.Mult
 import TelosProofs.Core.Theory.Bv.BvConvert
 import TelosProofs.Core.Theory.Arrays.Lemmas
+import TelosProofs.Core.Theory.Sets.Eval
 import TelosProofs.Core.Theory.Sets.Lemmas
 import TelosProofs.Core.Theory.Quantifiers.Lemmas
 import TelosProofs.Core.Theory.Strings.Ext
@@ -592,6 +593,7 @@ theorem StaticProc.provesEq : ∀ (p : StaticProc) (n m : Node), p.Ok n m → Pr
   | .arraysExt _ _, _, _, h => arraysExt_provesEq h
   | .arraysRow1 _ _ _, _, _, h => arraysRow1_provesEq h
   | .setsEmpty .., _, _, h => EmptySetRule.provesEq h
+  | .setsEval, _, _, h => SetEval.provesEq h
   | .setsChooseMember _ _, _, _, h => SetsLemma.chooseMember_provesEq h
   | .setsExt _ _, _, _, h => SetsLemma.ext_provesEq h
   | .quantAlpha _ _, _, _, h => QuantLemma.alpha_provesEq h

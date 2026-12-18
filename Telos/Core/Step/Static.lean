@@ -30,6 +30,7 @@ import Telos.Core.Theory.Arith.Mult
 import Telos.Core.Theory.Bv.BvConvert
 import Telos.Core.Theory.Arrays.Lemmas
 import Telos.Core.Theory.Sets.Lemmas
+import Telos.Core.Theory.Sets.Eval
 import Telos.Core.Theory.Strings.Lemmas
 import Telos.Core.Theory.Strings.ReUnfold
 import Telos.Core.Theory.Strings.Reduce
@@ -182,6 +183,8 @@ inductive StaticProc where
   | arraysRow1 (a i e : Node)
   /-- A set identity with an explicit element sort. -/
   | setsEmpty (r : EmptySetRule) (x : Node) (E : TypeNode)
+  /-- Union, intersection or difference of finite set constants. -/
+  | setsEval
   /-- A nonempty set contains its choice, by `sets_choose_member`. -/
   | setsChooseMember (a : Node) (E : TypeNode)
   /-- Disequal sets differ on the witness `(@sets_deq_diff a b)`, by `sets_ext`. -/
@@ -427,6 +430,7 @@ def StaticProc.Ok : StaticProc → Node → Node → Prop
   | .arraysExt a b, n, m => n = Node.mkTrue ∧ m = ArraysLemma.ext a b ∧ ArraysLemma.extOk a b = true
   | .arraysRow1 a i e, n, m => n = Node.mkTrue ∧ m = ArraysLemma.row1 a i e ∧ ArraysLemma.row1Ok a i e = true
   | .setsEmpty r x E, n, m => r.Ok x E n m
+  | .setsEval, n, m => SetEval.check n m = true
   | .setsChooseMember a E, n, m =>
     n = Node.mkTrue ∧ m = SetsLemma.chooseMember a E ∧ SetsLemma.chooseMemberOk a E = true
   | .setsExt a b, n, m => n = Node.mkTrue ∧ m = SetsLemma.ext a b ∧ SetsLemma.extOk a b = true
@@ -572,6 +576,7 @@ def StaticProc.cmds : StaticProc → Node → Node → CCmdList
     StaticProc.lemmaCmds (.step .arrays_read_over_write_1
       (.cons (ArraysLemma.select (ArraysLemma.store a i e) i).toEo .nil) .nil)
   | .setsEmpty r x E, _, _ => r.cmds x E
+  | .setsEval, n, m => .cons (.step .sets_eval_op (.cons (eqFormula n m) .nil) .nil) .nil
   | .setsChooseMember a _, _, _ =>
     StaticProc.lemmaCmds (.step .sets_choose_member (.cons (SetsLemma.choose a).toEo .nil) .nil)
   | .setsExt a b, _, _ => StaticProc.scopedCmds (SetsLemma.extHyp a b) .sets_ext .nil
