@@ -189,6 +189,14 @@ the rewriter keeps that component and takes the remaining length from the
 tail. `LenConcat.concatOf` unwraps a one-element tail, and the exporter
 uses the sequence type to reconstruct the empty list argument.
 
+`Certified.strConcat` handles integer conversion and lexicographic order.
+The matcher proves equal lengths by evaluating both lengths to the same
+integer or by using the caller's equality proof. The `str-leq-concat-true`
+rule also needs a proof that the pieces differ, since equality would
+leave the tails to decide the comparison. For `str-to-int-concat-neg-one`,
+the failed conversion must come from a nonempty piece. An empty string
+also converts to −1 but contributes no characters to a concatenation.
+
 For regex concatenations, `StaticProc.reConcatPair` and
 `Certified.reConcatNullable` preserve the operands before and after the
 matched pair. The latter tries each candidate next to the universal

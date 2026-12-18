@@ -115,3 +115,10 @@ re.none
 (re.++ r (str.to_re (str.++ s t)) r)
 (re.* re.allchar)
 (re.* re.allchar)
+-1
+(str.to_int (str.++ s "12" t))
+true
+false
+true
+false
+(str.<= (str.++ "ab" s) (str.++ "ab" t))

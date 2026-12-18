@@ -11,6 +11,7 @@ import TelosProofs.Core.Theory.Strings.ContainsSplitChar
 import TelosProofs.Core.Theory.Strings.IndexofStrip
 import TelosProofs.Core.Theory.Strings.LenUnify
 import TelosProofs.Core.Theory.Strings.SeqNe
+import TelosProofs.Core.Theory.Strings.StrConcat
 import TelosProofs.Core.Theory.Strings.SubstrConcatTail
 import TelosProofs.Core.Theory.Strings.SubstrInclude
 
@@ -199,6 +200,11 @@ theorem Certified.equiv {n m : Node} (h : Certified n m) (hn : n.WellTyped) : n.
     exact h₁.trans (ih h₁.wellTyped_right)
   | substrConcatTail c hc _ _ ihp ih =>
     have h₁ := c.equiv hc (ihp (c.premise_wellTyped hc))
+    exact h₁.trans (ih h₁.wellTyped_right)
+  | strConcat c hc _ _ ihp ih =>
+    have h₁ := c.equiv hc fun p hp => by
+      obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hp
+      exact ihp i hi (hc.2.2 _ hp)
     exact h₁.trans (ih h₁.wellTyped_right)
   | substrInclude c hc _ _ ihp ih =>
     have h₁ := c.equiv hc (ihp (c.premise_wellTyped hc))

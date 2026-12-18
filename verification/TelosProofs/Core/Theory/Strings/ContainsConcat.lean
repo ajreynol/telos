@@ -29,29 +29,6 @@ private theorem check_sound {c : ContainsConcat} (h : c.check = true) :
       simpa only [smtTypeF_eq] using ht n hm
   next => cases h
 
-private theorem concat_toEo (c : ContainsConcat) {E : SmtType} (hlen : 2 ≤ c.parts.length)
-    (ht : ∀ x ∈ c.parts, x.smtType = .Seq E) :
-    c.concat.toEo = LenConcat.tail c.parts (.Seq E) := by
-  rcases hxs : c.parts with _ | ⟨x, _ | ⟨y, xs⟩⟩
-  · rw [hxs] at hlen
-    simp at hlen
-  · rw [hxs] at hlen
-    simp at hlen
-  · have hx := ht x (by simp [hxs])
-    unfold concat mkNode
-    rw [hxs]
-    exact LenConcat.toEo_concat hx
-
-private theorem append_tail (E : SmtType) (xs ys : List Node) :
-    __eo_list_concat (.UOp .str_concat) (LenConcat.tail xs (.Seq E)) (LenConcat.tail ys (.Seq E)) =
-      LenConcat.tail (xs ++ ys) (.Seq E) := by
-  let h := LenConcat.seqListOp E
-  unfold LenConcat.tail
-  change __eo_list_concat (.UOp .str_concat) (chain _ _ _) (chain _ _ _) = _
-  rw [__eo_list_concat, get_nil h, get_nil h, eo_eq h.ne h.ne, decide_eq_true rfl,
-    requires_true, concat_rec h, List.map_append]
-  rfl
-
 theorem contains_toEo (x y : Node) :
     (StrOverlap.contains x y).toEo = eoApp2 .str_contains x.toEo y.toEo := toEo_spine2 rfl _ _
 
@@ -84,7 +61,7 @@ theorem equiv [LogosFacts] {c : ContainsConcat} (hc : c.check = true) (hp : c.pr
     LenConcat.tail_type hs hw (fun n hn => hparts n (List.mem_append_left _ hn))
   have hpost : termTy (LenConcat.tail c.after T) = T :=
     LenConcat.tail_type hs hw (fun n hn => hparts n (List.mem_append_right _ (List.mem_cons_of_mem _ hn)))
-  have hcat := concat_toEo c hl hparts
+  have hcat : c.concat.toEo = LenConcat.tail c.parts T := LenConcat.toEo_concat_list hl hparts
   have hcatTy : c.concat.smtType = T := by
     show termTy _ = _
     rw [hcat]
@@ -104,7 +81,7 @@ theorem equiv [LogosFacts] {c : ContainsConcat} (hc : c.check = true) (hp : c.pr
   have happ : __eo_list_concat (.UOp .str_concat) (LenConcat.tail c.before T)
       (eoApp2 .str_concat c.piece.toEo (LenConcat.tail c.after T)) = c.concat.toEo := by
     rw [hcat]
-    exact append_tail E c.before (c.piece :: c.after)
+    exact LenConcat.append_tail E c.before (c.piece :: c.after)
   let args : CArgList := argListT [LenConcat.tail c.before T, c.piece.toEo, c.other.toEo, LenConcat.tail c.after T]
   let ps := [eqFormula c.premise c.rhs]
   have hpv : ∀ p ∈ ps, Valid p := by

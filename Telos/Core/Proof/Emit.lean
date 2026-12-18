@@ -352,6 +352,21 @@ private partial def emitChainSteps (X : Ext) : {n m : Node} → Certified n m �
     let f ← push ⟨.str_substr_concat2, [.node c.first, .node c.second, .term tail, .node c.start, .node c.count],
       [fact], .step⟩
     return #[f] ++ (← emitChainWith X rest)
+  | _, _, .strConcat c _ ps rest => do
+    let mut facts := #[]
+    for h : i in [0:c.premises.length] do
+      let ch ← emitChainWith X (ps i h.upper)
+      facts := facts.push (← closeChain c.premises[i].1 ch)
+    let tail := fun xs => PArg.term (LenConcat.tail xs (.Seq .Char))
+    let (rule, args) : CRule × List PArg := match c with
+      | .toInt xs s ys => (.str_to_int_concat_neg_one, [tail xs, .node s, tail ys])
+      | .base true a b xs => (.str_leq_concat_base_1, [.node a, tail xs, .node b])
+      | .base false a b ys => (.str_leq_concat_base_2, [.node a, .node b, tail ys])
+      | .compare v pre a b xs ys =>
+        (if v then .str_leq_concat_true else .str_leq_concat_false,
+          [tail pre, .node a, .node b, tail xs, tail ys])
+    let f ← push ⟨rule, args, facts.toList, .step⟩
+    return #[f] ++ (← emitChainWith X rest)
   | _, _, .substrInclude c _ p rest => do
     let fact ← closeChain c.premise (← emitChainWith X p)
     let ty := c.first.smtTypeF

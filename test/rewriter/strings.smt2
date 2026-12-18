@@ -131,3 +131,11 @@
 (simplify (re.++ r (str.to_re s) (str.to_re t) r))
 (simplify (re.++ re.all (re.* (re.range "a" "c"))))
 (simplify (re.++ (re.* (re.range "a" "c")) re.all))
+; Nonempty nondigits invalidate conversion. Equal prefixes leave order undecided.
+(simplify (str.to_int (str.++ s "x" t)))
+(simplify (str.to_int (str.++ s "12" t)))
+(simplify (str.<= (str.++ "a" s) "b"))
+(simplify (str.<= "b" (str.++ "a" s)))
+(simplify (str.<= (str.++ "a" s) (str.++ "b" t)))
+(simplify (str.<= (str.++ "b" s) (str.++ "a" t)))
+(simplify (str.<= (str.++ "ab" s) (str.++ "ab" t)))

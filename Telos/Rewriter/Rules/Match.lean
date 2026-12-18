@@ -779,6 +779,42 @@ private def reNullableStep (r : RuleSpec) (allFirst : Bool) (n : Node) (prove : 
         return ⟨c.rhs, hn ▸ .reConcatNullable c hc p (.refl _)⟩
     none
 
+/-- Prove equality of two lengths via their common value. For symbolic lengths
+the caller can supply an equality proof directly. -/
+private def strConcatPremise (prove : Option PremiseProver) (a b : Node) :
+    Option (Certified a b) := do
+  match b with
+  | .app (.kind .STRING_LENGTH) _ =>
+    let viaValue : Option (Certified a b) := do
+      let r ← evalStatic a
+      let s ← evalTo b r.1
+      if h : b.WellTyped then return r.2.trans (.symm h s (.refl _))
+      none
+    viaValue <|> prove.bind (·.certEq a b)
+  | .const (.boolean _) => evalTo a b <|> prove.bind (·.cert a b)
+  | _ => evalTo a b
+
+private def strConcatProofs (prove : Option PremiseProver) (ps : List (Node × Node)) :
+    Option ((i : Nat) → (hi : i < ps.length) → Certified ps[i].1 ps[i].2) :=
+  match ps with
+  | [] => some fun _ hi => nomatch hi
+  | (a, b) :: rest => do
+    let p ← strConcatPremise prove a b
+    let more ← strConcatProofs prove rest
+    return fun
+      | 0, _ => p
+      | i+1, hi => more i (Nat.lt_of_succ_lt_succ hi)
+
+/-- Match the list arguments without sending failed premises to the CPC evaluator. -/
+private def strConcatStep (r : RuleSpec) (n : Node) (prove : Option PremiseProver)
+    (build : (Nat → Option Binding) → Option StrConcat) : Option (Rw n) :=
+  matchPatFirst (Array.replicate r.numVars none) r.lhs n fun σ => do
+    let c ← build fun i => σ[i]?.join
+    let ps ← strConcatProofs prove c.premises
+    if hn : c.lhs = n then
+      if hc : c.Ok then return ⟨c.rhs, hn ▸ .strConcat c hc ps (.refl _)⟩
+    none
+
 private def reSplitStep (inter : Bool) (n : Node) (σ : Subst) : Option (Rw n) := do
   let get (i : Nat) := σ[i]?.join
   let some (.node s) := get 0 | none
@@ -869,6 +905,30 @@ def applyRaw (r : RuleSpec) (n : Node) (prove : Option PremiseProver := none) : 
   | .str_substr_len_include_pre => substrIncludeStep true n prove
   | .re_concat_star_nullable1 => reNullableStep r true n prove
   | .re_concat_star_nullable2 => reNullableStep r false n prove
+  | .str_to_int_concat_neg_one => strConcatStep r n prove fun get => do
+    let some (.list .STRING_CONCAT xs _) := get 0 | none
+    let some (.node s) := get 1 | none
+    let some (.list .STRING_CONCAT ys _) := get 2 | none
+    return .toInt xs s ys
+  | .str_leq_concat_base_1 => strConcatStep r n prove fun get => do
+    let some (.node a) := get 0 | none
+    let some (.list .STRING_CONCAT xs _) := get 1 | none
+    let some (.node b) := get 2 | none
+    return .base true a b xs
+  | .str_leq_concat_base_2 => strConcatStep r n prove fun get => do
+    let some (.node a) := get 0 | none
+    let some (.node b) := get 1 | none
+    let some (.list .STRING_CONCAT ys _) := get 2 | none
+    return .base false a b ys
+  | .str_leq_concat_true | .str_leq_concat_false =>
+    let v := r.rule matches .str_leq_concat_true
+    strConcatStep r n prove fun get => do
+      let some (.list .STRING_CONCAT pre _) := get 0 | none
+      let some (.node a) := get 1 | none
+      let some (.node b) := get 2 | none
+      let some (.list .STRING_CONCAT xs _) := get 3 | none
+      let some (.list .STRING_CONCAT ys _) := get 4 | none
+      return .compare v pre a b xs ys
   | _ => r.firstMatch n prove fun mt =>
     let σ := mt.1
     match r.rule with

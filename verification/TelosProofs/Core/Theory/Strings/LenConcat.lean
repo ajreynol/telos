@@ -61,6 +61,24 @@ theorem toEo_concat {a b : Node} {cs : List Node} {E : SmtType} (ha : a.smtType 
   rw [typedNil_eq, termTy_toEo, ha]
   rfl
 
+theorem toEo_concat_list {xs : List Node} {E : SmtType} (hlen : 2 ≤ xs.length)
+    (ht : ∀ x ∈ xs, x.smtType = .Seq E) :
+    (mkNode .STRING_CONCAT xs.toArray).toEo = tail xs (.Seq E) := by
+  rcases xs with _ | ⟨x, _ | ⟨y, xs⟩⟩
+  · simp at hlen
+  · simp at hlen
+  · exact toEo_concat (ht x (by simp))
+
+theorem append_tail (E : SmtType) (xs ys : List Node) :
+    __eo_list_concat (.UOp .str_concat) (tail xs (.Seq E)) (tail ys (.Seq E)) =
+      tail (xs ++ ys) (.Seq E) := by
+  let h := seqListOp E
+  unfold tail
+  change __eo_list_concat (.UOp .str_concat) (AciProof.chain _ _ _) (AciProof.chain _ _ _) = _
+  rw [__eo_list_concat, AciProof.get_nil h, AciProof.get_nil h, AciProof.eo_eq h.ne h.ne, decide_eq_true rfl,
+    AciProof.requires_true, AciProof.concat_rec h, List.map_append]
+  rfl
+
 theorem toEo_len (a : Node) : (lenNode a).toEo = .Apply (.UOp .str_len) a.toEo := toEo_spine1 rfl a
 
 theorem ty_len {a : Node} {E : SmtType} (h : a.smtType = .Seq E) : (lenNode a).smtType = .Int := by

@@ -541,6 +541,40 @@ private def rev (x : Node) := mkNode .STRING_REV #[x]
 private def concat (xs : Array Node) := mkNode .STRING_CONCAT xs
 
 section
+open StrConcat (stoi leq negOne)
+
+private def strConcatCert {n m : Node} : Certified n m → Bool
+  | .strConcat c _ ps rest =>
+    (List.finRange c.premises.length).all (fun i => staticSteps (ps i i.isLt)) && staticSteps rest
+  | _ => false
+
+private def strConcatStep (name : String) (n expected : Node) : Bool := Id.run do
+  let some r := byRule name n | return false
+  return strConcatCert r.2 && replay r expected
+
+-- Skip empty and numeric pieces. Only a nonempty failed conversion suffices.
+#guard strConcatStep "str-to-int-concat-neg-one" (stoi (concat #[str, lit "x", u])) negOne
+#guard strConcatStep "str-to-int-concat-neg-one" (stoi (concat #[lit "", lit "07", rev (lit "1β")])) negOne
+#guard (byRule "str-to-int-concat-neg-one" (stoi (concat #[str, lit "", lit "07"]))).isNone
+#guard (byRule "str-to-int-concat-neg-one" (stoi (concat #[lit "x", x]))).isNone
+#guard (byRule "str-to-int-concat-neg-one" (stoi (concat #[lit "x"]))).isNone
+
+#guard strConcatStep "str-leq-concat-base-1" (leq (concat #[lit "ab", str, u]) (lit "ba"))
+  (leq (lit "ab") (lit "ba"))
+#guard strConcatStep "str-leq-concat-base-2" (leq (lit "b") (concat #[lit "a", str]))
+  (leq (lit "b") (lit "a"))
+#guard strConcatStep "str-leq-concat-true"
+  (leq (concat #[str, lit "a", u]) (concat #[str, lit "b"])) mkTrue
+#guard strConcatStep "str-leq-concat-false"
+  (leq (concat #[lit "b", str]) (concat #[lit "a", u])) mkFalse
+#guard (byRule "str-leq-concat-true" (leq (concat #[lit "a", str]) (concat #[lit "a", u]))).isNone
+#guard (byRule "str-leq-concat-false" (leq (concat #[lit "z", str]) (concat #[lit "aa", u]))).isNone
+#guard (byRule "str-leq-concat-base-1" (leq (concat #[lit "b", str]) (lit "b"))).isNone
+#guard (byRule "str-leq-concat-base-2" (leq (lit "b") (concat #[lit "a", x]))).isNone
+
+end
+
+section
 open StringsRewriter
 
 private def regexCat (xs : Array Node) := mkNode .REGEXP_CONCAT xs

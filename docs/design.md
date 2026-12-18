@@ -903,10 +903,18 @@ example) is exponential; and run-time checking is a constant cost on every step.
     to drop a neighbor of the universal language on either side. This
     saves another 50 runs, reducing the fixed sample from 491 to 266
     runs with zero readbacks.
-42. **Next, reduce the two shared replay sites.** The remaining 266 runs
-    are all in `strings`. Of these, 228 go through the general matcher,
-    including `str-to-int-concat-neg-one` (48), `re-star-union-char` (27)
-    and `re-star-union-drop-emp` (26). The remaining 38 go through
+42. **Convert and compare concatenated strings using facts about their
+    components.** `Certified.strConcat` keeps a certificate for each
+    premise. A nonempty piece that fails integer conversion makes the
+    whole conversion fail. Two distinct pieces of equal length decide
+    lexicographic order after a common prefix. This saves 48 runs of
+    `str-to-int-concat-neg-one` and 41 across the four `str-leq-concat`
+    rules, reducing the fixed sample from 266 to 177 runs with zero
+    readbacks.
+43. **Next, reduce the two shared replay sites.** The remaining 177 runs
+    are all in `strings`. Of these, 139 go through the general matcher,
+    including `re-star-union-char` (27), `re-star-union-drop-emp` (26)
+    and `str-replace-find-first-concat` (24). The remaining 38 go through
     `byChecker` for `str-in-re-consume` (34) and `str-in-re-eval` (4).
     Cover the rules outside the fixed sample as well before removing
     the site.
