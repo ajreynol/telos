@@ -24,6 +24,7 @@ import TelosProofs.Core.Theory.Strings.ReReplaceAll
 import TelosProofs.Core.Theory.Strings.ReConsume
 import TelosProofs.Core.Theory.Strings.Multiset
 import TelosProofs.Core.Theory.Strings.SeqMultiset
+import TelosProofs.Core.Theory.Strings.SeqEval
 import TelosProofs.Core.Native.EvalConst
 import TelosProofs.Core.Theory.Arith.ArithRed
 import TelosProofs.Core.Theory.Arith.Mult
@@ -521,6 +522,22 @@ theorem arithPoly_provesEq [LogosFacts] {n m : Node} (h : StaticProc.arithPoly.O
     (prog_poly_norm_eq (polyEq_get_norm ht heq hp)) heq
 
 open Eo Smtm Node Template in
+private theorem seqEval_provesEq [LogosFacts] {n m : Node} (h : StaticProc.seqEval.Ok n m) :
+    ProvesEq (StaticProc.seqEval.cmds n m) n m := by
+  have hb : HasBoolType (eqFormula n m) := by
+    rw [← toEo_eq]
+    exact (smtTypeF_eq _).symm.trans h.2
+  refine provesEq_one (cmdTranslationOk_of_args ⟨?_, trivial⟩) ?_ hb
+  · rw [eoHasSmtTranslation, hb]; simp
+  · have hm : m.smtTypeF ≠ .None := by
+      rw [HasBoolType, typeof_eqFormula, typeof_eq_eq_bool_iff] at hb
+      rw [smtTypeF_eq, ← hb.2]
+      exact hb.1
+    change __eo_prog_seq_eval_op (eqFormula n m) = _
+    rw [eqFormula, eoApp2, __eo_prog_seq_eval_op, SeqEval.eval h.1,
+      QuantBinderProof.requires_self (toEo_ne_stuck hm)]
+
+open Eo Smtm Node Template in
 private theorem seqEmptyLen_provesEq [LogosFacts] {T : TypeNode} {n m : Node}
     (h : (StaticProc.seqEmptyLen T).Ok n m) :
     ProvesEq ((StaticProc.seqEmptyLen T).cmds n m) n m := by
@@ -577,6 +594,7 @@ theorem StaticProc.provesEq : ∀ (p : StaticProc) (n m : Node), p.Ok n m → Pr
   | .reConsume, _, _, h => ReConsume.provesEq h
   | .strMultiset, _, _, h => StrMultiset.provesEq h
   | .seqMultiset, _, _, h => SeqMultiset.provesEq h
+  | .seqEval, _, _, h => seqEval_provesEq h
   | .seqEmptyLen _, _, _, h => seqEmptyLen_provesEq h
   | .evalConst, _, _, h => EvalConstProof.evalConst_provesEq h
   | .evalConstRev, _, _, h => EvalConstProof.evalConstRev_provesEq h

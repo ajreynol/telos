@@ -25,6 +25,7 @@ import Telos.Core.Theory.Strings.ReReplaceAll
 import Telos.Core.Theory.Strings.ReConsume
 import Telos.Core.Theory.Strings.Multiset
 import Telos.Core.Theory.Strings.SeqMultiset
+import Telos.Core.Theory.Strings.SeqEval
 import Telos.Core.Native.EvalConst
 import Telos.Core.Theory.Arith.ArithRed
 import Telos.Core.Theory.Arith.Mult
@@ -140,6 +141,8 @@ inductive StaticProc where
   | strMultiset
   /-- Reject containment of a singleton in an empty sequence. -/
   | seqMultiset
+  /-- Evaluate an operation on sequence units by `seq-eval-op`. -/
+  | seqEval
   /-- The length of an empty sequence, by `seq-eval-op`. -/
   | seqEmptyLen (T : TypeNode)
   /-- An operator over constants `n` to its value `m`, by `evaluate`
@@ -396,6 +399,7 @@ def StaticProc.Ok : StaticProc → Node → Node → Prop
   | .reConsume, n, m => ReConsume.Ok n m
   | .strMultiset, n, m => StrMultiset.Ok n m
   | .seqMultiset, n, m => SeqMultiset.Ok n m
+  | .seqEval, n, m => SeqEval.Ok n m
   | .seqEmptyLen T, n, m =>
     n = LenConcat.lenNode (.const (.emptySeq T)) ∧ m = .const (.integer 0) ∧
       (Node.eqNode n m).smtTypeF = .Bool
@@ -567,7 +571,7 @@ def StaticProc.cmds : StaticProc → Node → Node → CCmdList
   | .reConsume, n, m => ReConsume.cmds n m
   | .strMultiset, n, m => StrMultiset.cmds n m
   | .seqMultiset, n, m => StrMultiset.cmds n m
-  | .seqEmptyLen _, n, m => .cons (.step .seq_eval_op (.cons (eqFormula n m) .nil) .nil) .nil
+  | .seqEval, n, m | .seqEmptyLen _, n, m => .cons (.step .seq_eval_op (.cons (eqFormula n m) .nil) .nil) .nil
   | .evalConst, n, _ => .cons (.step .evaluate (.cons n.toEo .nil) .nil) .nil
   | .evalConstRev, _, m => .cons (.step .evaluate (.cons m.toEo .nil) .nil)
       (.cons (.step .symm .nil (.cons 0 .nil)) .nil)

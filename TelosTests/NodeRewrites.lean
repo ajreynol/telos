@@ -625,6 +625,48 @@ private def nilInt := Node.const (.emptySeq .integer)
 #guard (byRule "str-substr-empty-start-neg" (substr seqVar (int 0) x)).isNone
 #guard (byRule "str-contains-char" (contains (unitOf x) (unitOf mkTrue))).isNone
 
+private def seqEvalStep (n expected : Node) : Bool := Id.run do
+  let some r := StringsRewriter.seqEval n | return false
+  let .static .seqEval .. := r.2 | return false
+  return replay r expected
+
+private def oneTwoOne := seqOf #[int 1, int 2, int 1]
+private def seqTail := concat #[unitOf x, seqVar]
+
+-- A unit may be symbolic. Skip a candidate only after proving a mismatch.
+#guard seqEvalStep (contains oneTwoOne (seqOf #[int 2, int 1])) mkTrue
+#guard seqEvalStep (contains oneTwoOne (seqOf #[int 1, int 1])) mkFalse
+#guard seqEvalStep (contains nilInt nilInt) mkTrue
+#guard seqEvalStep (contains (unitOf (unitOf (int 1))) (unitOf (unitOf (int 2)))) mkFalse
+#guard seqEvalStep (mkNode .STRING_PREFIX #[unitOf x, seqOf #[x, y]]) mkTrue
+#guard seqEvalStep (mkNode .STRING_SUFFIX #[unitOf y, seqOf #[x, y]]) mkTrue
+#guard (StringsRewriter.seqEval (contains (seqOf #[x, int 1]) (unitOf (int 1)))).isNone
+#guard (StringsRewriter.seqEval (contains (unitOf x) (unitOf mkTrue))).isNone
+#guard seqEvalStep (indexOf oneTwoOne (unitOf (int 1)) (int 1)) (int 2)
+#guard seqEvalStep (indexOf oneTwoOne nilInt (int 3)) (int 3)
+#guard seqEvalStep (indexOf oneTwoOne nilInt (int 4)) (int (-1))
+#guard seqEvalStep (indexOf oneTwoOne nilInt (int (-1))) (int (-1))
+
+-- Extraction can stop before an unknown suffix. An invalid nth has no value.
+#guard seqEvalStep (substr seqTail (int 0) (int 1)) (unitOf x)
+#guard (StringsRewriter.seqEval (substr seqTail (int 0) (int 2))).isNone
+#guard seqEvalStep (substr oneTwoOne (int 1) (int 20)) (seqOf #[int 2, int 1])
+#guard seqEvalStep (substr oneTwoOne (int (-2)) (int 1)) nilInt
+#guard seqEvalStep (mkNode .STRING_CHARAT #[oneTwoOne, int 3]) nilInt
+#guard seqEvalStep (mkNode .SEQ_NTH #[seqOf #[x, y], int 1]) y
+#guard (StringsRewriter.seqEval (mkNode .SEQ_NTH #[oneTwoOne, int 3])).isNone
+#guard (StringsRewriter.seqEval (mkNode .SEQ_NTH #[oneTwoOne, int (-1)])).isNone
+#guard seqEvalStep (rev (seqOf #[x, y])) (seqOf #[y, x])
+
+-- Replace the first match or all non-overlapping matches. Keep the typed nil.
+#guard seqEvalStep (mkNode .STRING_REPLACE #[oneTwoOne, unitOf (int 2), seqVar])
+  (concat #[unitOf (int 1), seqVar, unitOf (int 1)])
+#guard seqEvalStep (mkNode .STRING_REPLACE #[oneTwoOne, unitOf (int 4), nilInt]) oneTwoOne
+#guard seqEvalStep (mkNode .STRING_REPLACE #[oneTwoOne, oneTwoOne, nilInt]) nilInt
+#guard seqEvalStep (mkNode .STRING_REPLACE_ALL #[oneTwoOne, nilInt, seqVar]) oneTwoOne
+#guard seqEvalStep (mkNode .STRING_REPLACE_ALL #[seqOf #[x, x, x], seqOf #[x, x], unitOf y])
+  (seqOf #[y, x])
+
 end
 
 section

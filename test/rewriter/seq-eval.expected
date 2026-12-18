@@ -1,0 +1,13 @@
+true
+false
+2
+1
+1
+true
+true
+(seq.unit x)
+(as seq.empty (Seq Int))
+y
+(str.++ (seq.unit y) (seq.unit x))
+(str.++ (seq.unit 1) s)
+(str.++ (seq.unit y) (seq.unit x))

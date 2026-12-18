@@ -966,11 +966,20 @@ example) is exponential; and run-time checking is a constant cost on every step.
     `str-substr-empty-start` (three) and `str-indexof-self` (two).
     Checker runs fell to 394 and result readbacks to zero. The local
     fixtures also had zero readbacks, with 27 checker runs.
-50. **Next, evaluate sequence operations on nodes.** `seq-eval-op`
-    accounts for 263 of the remaining test-bed runs. `seqEval` in
-    `Telos/Rewriter/Theory/Strings.lean` also translates the input and
-    reads back the evaluator's result before asking the checker to
-    certify it. These conversions are separate from checker readbacks.
+50. **Evaluate sequence operations on nodes.** `StaticProc.seqEval`
+    computes results directly on units. It preserves the typed empty
+    sequence and can extract a known prefix before a symbolic tail.
+    For nested values, comparison may still translate two elements.
+    The rewriter no longer translates the entire operation or reads
+    its result back. Empty lengths in arithmetic entailment use
+    `seqLengthStatic`. Together these changes removed all 263
+    `seq-eval-op` runs across 24 test-bed cases. The 1,605 completed
+    profiles had 131 checker runs, down from 394. The local fixtures
+    fell from 27 to 13 runs. Both samples had zero result readbacks.
+51. **Next, distribute case conversion over concatenation.**
+    `str-to-lower-concat` (63 runs) and `str-to-upper-concat`
+    (seven) account for 70 of the remaining 131 test-bed runs.
+    Both go through `minscopeConcat` in `Telos/Rewriter/Theory/Strings.lean`.
     Track uses of `Node.ofEo`, typing fallbacks and the nil terminators that
     `Node.toEo` types (`typedNil`). Run `scripts/build-profile.sh` and then
     `python3 scripts/check/logos-profile.py` to repeat the fixed samples.

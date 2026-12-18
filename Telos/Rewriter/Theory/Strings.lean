@@ -101,10 +101,9 @@ def isUnits (t : Node) : Bool :=
   | .app (.kind .STRING_CONCAT) cs => cs.all fun c => c.getKind == .SEQ_UNIT
   | _ => false
 
-/-- The evaluation of an operator of sequences on units (`seq-eval-op`), which
-Logos computes. -/
-def seqEval (n : Node) : Option (Rw n) :=
-  if !isSeqOp n then none else
+/-- Evaluate sequence operations directly on nodes and retain the CPC step for printing. -/
+def seqEval (n : Node) : Option (Rw n) := do
+  if !isSeqOp n then none
   let c := n.getChildren[0]?.getD n
   let cs := if c.getKind == .STRING_CONCAT then c.getChildren else #[c]
   let units := match n.getKind with
@@ -113,9 +112,13 @@ def seqEval (n : Node) : Option (Rw n) :=
     | .STRING_CONTAINS | .STRING_REPLACE | .STRING_REPLACE_ALL | .STRING_PREFIX | .STRING_SUFFIX =>
       isUnits c && (n.getChildren[1]?.map isUnits).getD false
     | _ => false
-  if !units then none else
-  match Node.ofEo [] (NativeStrings.__seq_eval n.toEo) with
-  | some v => if v == n then none else checkBy .seq_eval_op n v
+  if !units then none
+  if n.getKind == .STRING_LENGTH then return ← seqLengthStatic n
+  match h : SeqEval.eval? n with
+  | some m =>
+    if ht : (eqNode n m).smtTypeF = .Bool then
+      return ⟨m, .static .seqEval ⟨h, ht⟩ (.refl _)⟩
+    none
   | none => none
 
 /-- Different lengths suffice. Otherwise certify a differing element with
@@ -1544,17 +1547,18 @@ where
 
 /-- cvc5's `SequencesRewriter::postRewrite`. -/
 def postRewrite (rw : (m : Node) → Rw m) (o : NodeOrder) (n : Node) : RewriteResponse n :=
+  -- Keep the general rewrites lazy. They can run the checker even when sequence evaluation succeeds.
   let r : Option (Rw n) := match n.getKind with
     | .STRING_CONCAT => rewriteConcat n
     | .STRING_LENGTH => rewriteLength rw n
     | .EQUAL => rewriteEquality rw o n
-    | .STRING_CHARAT => byRule "str-at-elim" n
-    | .STRING_SUBSTR => rewriteSubstr rw n
-    | .STRING_PREFIX | .STRING_SUFFIX => rewritePrefixSuffix rw n
-    | .STRING_CONTAINS => rewriteContains rw n
-    | .STRING_REPLACE => rewriteReplace rw n
-    | .STRING_REPLACE_ALL => rewriteReplaceAll rw n
-    | .STRING_INDEXOF => rewriteIndexof rw n
+    | .STRING_CHARAT => (seqEval n).orElse fun _ => byRule "str-at-elim" n
+    | .STRING_SUBSTR => (seqEval n).orElse fun _ => rewriteSubstr rw n
+    | .STRING_PREFIX | .STRING_SUFFIX => (seqEval n).orElse fun _ => rewritePrefixSuffix rw n
+    | .STRING_CONTAINS => (seqEval n).orElse fun _ => rewriteContains rw n
+    | .STRING_REPLACE => (seqEval n).orElse fun _ => rewriteReplace rw n
+    | .STRING_REPLACE_ALL => (seqEval n).orElse fun _ => rewriteReplaceAll rw n
+    | .STRING_INDEXOF => (seqEval n).orElse fun _ => rewriteIndexof rw n
     | .STRING_REV => rewriteStrReverse n
     | .STRING_UPDATE => rewriteUpdate rw n
     | .STRING_INDEXOF_RE => rewriteIndexofRe rw n
@@ -1579,10 +1583,6 @@ def postRewrite (rw : (m : Node) → Rw m) (o : NodeOrder) (n : Node) : RewriteR
     | .SEQ_NTH => rewriteSeqNth rw n
     | .SEQ_UNIT => none
     | _ => evalConst n
-  let r := match n.getKind with
-    | .STRING_SUBSTR | .STRING_CHARAT | .STRING_CONTAINS | .STRING_REPLACE | .STRING_REPLACE_ALL
-    | .STRING_PREFIX | .STRING_SUFFIX | .STRING_INDEXOF => (seqEval n).orElse fun _ => r
-    | _ => r
   match r with
   | some ⟨m, h⟩ =>
     if m == n then .done n

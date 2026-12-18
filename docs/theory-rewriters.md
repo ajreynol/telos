@@ -209,6 +209,16 @@ The matcher keeps the proof of the bound. The exporter adds the sort
 argument, and `ConcatEq.NilFacts.sort` proves that CPC constructs the
 same empty value for that sort.
 
+`StaticProc.seqEval` evaluates element lookup, extraction, reversal,
+prefix and suffix tests, containment, search and replacement on sequence
+units. The rewriter tries the general string rules only when sequence
+evaluation fails. Equal symbolic elements match. Search stops if it
+cannot decide whether a candidate matches. For composite elements
+outside `DtRewrite.clash?`, the native distinctness test compares just
+the two elements. Extraction can stop before a symbolic suffix.
+`ConcatEq.mkList` rebuilds the answer using the typed empty sequence,
+a single unit or a concatenation. The exporter emits `seq-eval-op`.
+
 `Certified.strConcat` also handles integer conversion, lexicographic
 order, search and replacement.
 The matcher proves equal lengths by evaluating both lengths to the same

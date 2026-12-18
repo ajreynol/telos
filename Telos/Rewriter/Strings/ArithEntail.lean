@@ -270,7 +270,7 @@ private partial def lengthIntroRwM (n : Node) : RwM (Rw n) := do
         pure (r.trans (step.trans tail))
       else pure (r.next fun m =>
         if a.getKind == .SEQ_UNIT then byRule "seq-len-unit" m
-        else if a.getKind == .SEQ_EMPTY then checkBy .seq_eval_op m zero
+        else if a.getKind == .SEQ_EMPTY then seqLengthStatic m
         else if a.isConst then byEvaluate m else none)
     | _, _ => pure r
   modify (·.insert n result)

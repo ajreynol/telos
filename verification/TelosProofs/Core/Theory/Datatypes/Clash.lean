@@ -155,7 +155,7 @@ private theorem foldCompare {domain : Node → Prop} (compare : {x : Node // dom
         exact step bs hl' (extendCmp hc (fun _ => ih _ _ _ hq)) hr
       · exact step bs hl' (extendCmp (q := false) hc (by simp)) h
 
-private theorem clashSound [LogosFacts] (a b : Node) (v : Bool) (h : clash? a b = some v) :
+theorem clashSound [LogosFacts] (a b : Node) (v : Bool) (h : clash? a b = some v) :
     compareTerms a.toEo b.toEo = .Boolean v := by
   by_cases he : (a == b) = true
   · rw [clash?.eq_def, ite_eq_left he] at h
