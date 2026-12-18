@@ -376,6 +376,12 @@ private partial def emitChainSteps (X : Ext) : {n m : Node} → Certified n m �
       | .takePrefix => push ⟨.str_substr_len_include_pre,
           [.node c.first, .node c.second, .term (LenConcat.tail c.rest ty), .node c.count], [fact], .step⟩
     return #[f] ++ (← emitChainWith X rest)
+  | _, _, .reInterConflict c _ p rest => do
+    let fact ← closeChain c.premise (← emitChainWith X p)
+    let part := fun (xs : List Node) => PArg.term (eoRightAssocNil .re_inter (.UOp .re_all) (xs.map Node.toEo))
+    let f ← push ⟨.re_inter_const_const_conflict,
+      [part c.before, .node c.s, part c.middle, .node c.t, part c.after], [fact], .step⟩
+    return #[f] ++ (← emitChainWith X rest)
   | _, _, .reConcatNullable c _ p rest => do
     let fact ← closeChain c.premise (← emitChainWith X p)
     let rule := if c.allFirst then CRule.re_concat_star_nullable1 else .re_concat_star_nullable2

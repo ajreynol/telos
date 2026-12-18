@@ -556,6 +556,7 @@ theorem StaticProc.provesEq : ∀ (p : StaticProc) (n m : Node), p.Ok n m → Pr
   | .lenConcat _ _ _, _, _, h => lenConcat_provesEq h
   | .revConcat _ _ _, _, _, h => RevConcat.provesEq h
   | .reSplit _ _ _ _ _, _, _, h => ReSplit.provesEq h
+  | .reStarUnion _ _ _, _, _, h => ReStarUnion.provesEq h
   | .reConcatPair _ _ _, _, _, h => ReConcat.provesEq h
   | .arithString _, _, _, h => ArithBounds.provesEq h
   | .boolList _, _, _, h => BoolList.provesEq h

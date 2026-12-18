@@ -911,10 +911,18 @@ example) is exponential; and run-time checking is a constant cost on every step.
     `str-to-int-concat-neg-one` and 41 across the four `str-leq-concat`
     rules, reducing the fixed sample from 266 to 177 runs with zero
     readbacks.
-43. **Next, reduce the two shared replay sites.** The remaining 177 runs
-    are all in `strings`. Of these, 139 go through the general matcher,
-    including `re-star-union-char` (27), `re-star-union-drop-emp` (26)
-    and `str-replace-find-first-concat` (24). The remaining 38 go through
+43. **Simplify a starred union or a conflicting intersection.**
+    `StaticProc.reStarUnion` recognizes the universal language when
+    the union includes all single characters. It can also drop the
+    empty word under a star. These rules save 27 and 26 runs.
+    `Certified.reInterConflict` uses a proof of string disequality to
+    show that two singleton languages cannot intersect, saving seven
+    more. The fixed sample fell from 177 to 117 runs with zero readbacks.
+44. **Next, reduce the two shared replay sites.** The remaining 117 runs
+    are all in `strings`. Of these, 79 go through the general matcher,
+    including `str-replace-find-first-concat` (24),
+    `str-contains-cnst-split-leq-one` (22) and `str-indexof-strip-char-pre`
+    (10). The remaining 38 go through
     `byChecker` for `str-in-re-consume` (34) and `str-in-re-eval` (4).
     Cover the rules outside the fixed sample as well before removing
     the site.

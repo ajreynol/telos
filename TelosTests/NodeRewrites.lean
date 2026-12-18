@@ -537,6 +537,42 @@ open StringsRewriter in
 #guard (wholeInter true #[fiveRe, StringsRewriter.emptyRe]).isNone
 #guard (wholeInter false #[fiveRe, StringsRewriter.emptyRe, x]).isNone
 
+section
+open StringsRewriter
+open ReSigma (star allchar)
+
+private def starUnion (xs : Array Node) := star (mkNode .REGEXP_UNION xs)
+
+#guard staticRule "re-star-union-char" (starUnion #[fiveRe, allchar, digRange]) reAllStar
+#guard staticRule "re-star-union-drop-emp" (starUnion #[emptyRe, digRange]) digitStar
+#guard staticRule "re-star-union-drop-emp" (starUnion #[digRange, emptyRe]) digitStar
+#guard staticRule "re-star-union-drop-emp" (starUnion #[fiveRe, emptyRe, digRange])
+  (starUnion #[fiveRe, digRange])
+#guard (byRule "re-star-union-char" (starUnion #[fiveRe, digRange])).isNone
+#guard (byRule "re-star-union-char" (starUnion #[allchar, x])).isNone
+#guard (byRule "re-star-union-drop-emp" (starUnion #[emptyRe])).isNone
+#guard (byRule "re-star-union-drop-emp" (starUnion #[fiveRe, reNone])).isNone
+
+private def conflictCert {n m : Node} : Certified n m → Bool
+  | .reInterConflict _ _ p rest => staticSteps p && staticSteps rest
+  | _ => false
+
+private def tryConflict (xs : Array Node) :=
+  byRule "re-inter-const-const-conflict" (mkNode .REGEXP_INTER xs)
+
+private def conflictStep (xs : Array Node) : Bool := Id.run do
+  let some r := tryConflict xs | return false
+  return conflictCert r.2 && replay r reNone
+
+#guard conflictStep #[emptyRe, fiveRe]
+#guard conflictStep #[allchar, fiveRe, digRange, emptyRe, digitStar]
+-- Equal singleton languages do not conflict. A later operand may still disagree.
+#guard conflictStep #[fiveRe, fiveRe, emptyRe]
+#guard (tryConflict #[fiveRe, digRange, fiveRe]).isNone
+#guard (tryConflict #[fiveRe, x, emptyRe]).isNone
+
+end
+
 private def rev (x : Node) := mkNode .STRING_REV #[x]
 private def concat (xs : Array Node) := mkNode .STRING_CONCAT xs
 

@@ -139,3 +139,9 @@
 (simplify (str.<= (str.++ "a" s) (str.++ "b" t)))
 (simplify (str.<= (str.++ "b" s) (str.++ "a" t)))
 (simplify (str.<= (str.++ "ab" s) (str.++ "ab" t)))
+; A starred union can drop the empty word. Distinct singleton languages cannot intersect.
+(simplify (re.* (re.union r re.allchar (str.to_re "x"))))
+(simplify (re.* (re.union r (str.to_re ""))))
+(simplify (re.* (re.union (str.to_re "x") (str.to_re "") r)))
+(simplify (re.inter (str.to_re "x") r (str.to_re "y")))
+(simplify (re.inter (str.to_re "x") (str.to_re "x")))

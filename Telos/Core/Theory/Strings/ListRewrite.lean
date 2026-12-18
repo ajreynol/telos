@@ -72,6 +72,57 @@ def check (c : ReConstElim) : Bool :=
 
 end ReConstElim
 
+namespace ReStarUnion
+
+def special (dropEmpty : Bool) :=
+  if dropEmpty then mkNode .STRING_TO_REGEXP #[.const (.string [])] else ReSigma.allchar
+
+def lhs (dropEmpty : Bool) (xs ys : List Node) : Node :=
+  ReSigma.star (mkNode .REGEXP_UNION ⟨xs ++ special dropEmpty :: ys⟩)
+
+def union : List Node → Node
+  | [] => mkNode .REGEXP_NONE #[]
+  | x :: rest => ReSplit.combine false x rest
+
+def rhs (dropEmpty : Bool) (xs ys : List Node) : Node :=
+  ReSigma.star (if dropEmpty then union (xs ++ ys) else ReSigma.allchar)
+
+def Ok (dropEmpty : Bool) (xs ys : List Node) (n m : Node) : Prop :=
+  n = lhs dropEmpty xs ys ∧ m = rhs dropEmpty xs ys ∧ xs ++ ys ≠ [] ∧
+    (∀ x ∈ xs ++ ys, x.smtTypeF = .RegLan) ∧ (eqNode n m).smtTypeF = .Bool
+
+instance (dropEmpty : Bool) (xs ys : List Node) (n m : Node) :
+    Decidable (Ok dropEmpty xs ys n m) := by unfold Ok; infer_instance
+
+end ReStarUnion
+
+/-- An intersection of two different singleton languages is empty, regardless
+of the regexes before, between or after them. -/
+structure ReInterConflict where
+  before : List Node
+  s : Node
+  middle : List Node
+  t : Node
+  after : List Node
+
+namespace ReInterConflict
+
+def literal (s : Node) := mkNode .STRING_TO_REGEXP #[s]
+
+def lhs (c : ReInterConflict) :=
+  mkNode .REGEXP_INTER ⟨c.before ++ literal c.s :: (c.middle ++ literal c.t :: c.after)⟩
+
+def rhs := mkNode .REGEXP_NONE #[]
+
+def premise (c : ReInterConflict) := eqNode c.s c.t
+
+def check (c : ReInterConflict) : Bool :=
+  decide (c.s.smtTypeF = .Seq .Char ∧ c.t.smtTypeF = .Seq .Char ∧
+    (∀ x ∈ c.before ++ c.middle ++ c.after, x.smtTypeF = .RegLan) ∧
+    (eqNode c.lhs rhs).smtTypeF = .Bool)
+
+end ReInterConflict
+
 /-- Check the actual empty sequence so datatype elements are supported too. -/
 def LenConcat.checkTyped (a b : Node) (cs : List Node) : Bool :=
   match a.smtTypeF with

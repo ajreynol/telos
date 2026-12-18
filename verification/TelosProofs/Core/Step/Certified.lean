@@ -212,6 +212,9 @@ theorem Certified.equiv {n m : Node} (h : Certified n m) (hn : n.WellTyped) : n.
   | reConstElim c hc _ _ ihp ih =>
     have h₁ := c.equiv hc (ihp (c.premise_wellTyped hc))
     exact h₁.trans (ih h₁.wellTyped_right)
+  | reInterConflict c hc _ _ ihp ih =>
+    have h₁ := c.equiv hc (ihp (c.premise_wellTyped hc))
+    exact h₁.trans (ih h₁.wellTyped_right)
   | reConcatNullable c hc _ _ ihp ih =>
     have h₁ := c.equiv hc (ihp (c.premise_wellTyped hc))
     exact h₁.trans (ih h₁.wellTyped_right)

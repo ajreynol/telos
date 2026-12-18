@@ -267,6 +267,7 @@ partial def certNodesBody {n m : Node} (s : CertNodesS) (c : Certified n m) : Ce
   | .substrInclude c _ _ r => go ((s.push c.rhs).cvx c.rhs) r
   | .strConcat c _ _ r => go ((s.push c.rhs).cvx c.rhs) r
   | .reConstElim c _ _ r => go ((s.push c.rhs).cvx c.rhs) r
+  | .reInterConflict _ _ _ r => go ((s.push ReInterConflict.rhs).cvx ReInterConflict.rhs) r
   | .reConcatNullable c _ _ r => go ((s.push c.rhs).cvx c.rhs) r
   | .indexofStrip c _ _ _ _ _ r => go ((s.push c.rhs).cvx c.rhs) r
   | .lenUnify c _ _ _ _ r => go ((s.push c.rhs).cvx c.rhs) r

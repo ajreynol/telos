@@ -182,6 +182,13 @@ singleton language or the empty language. Both checks keep the remaining
 regex operands as nodes until proof output. The proof exporter
 reconstructs the CPC list with `re.none` for union or `re.all` for intersection.
 
+`StaticProc.reStarUnion` handles a special operand anywhere in a starred
+union. Removing the empty word can leave a single operand, in which case
+the star applies to it directly. `Certified.reInterConflict` keeps three
+lists around a pair of singleton languages and a proof that their strings
+differ. If the strings are equal, the matcher continues looking for a
+different pair.
+
 `Certified.substrInclude` combines a length bound with a string or sequence
 concatenation. If the substring ends within the first component, the
 rewriter drops the tail. If it starts at zero and covers the first component,

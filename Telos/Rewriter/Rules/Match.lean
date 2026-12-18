@@ -815,6 +815,31 @@ private def strConcatStep (r : RuleSpec) (n : Node) (prove : Option PremiseProve
       if hc : c.Ok then return ⟨c.rhs, hn ▸ .strConcat c hc ps (.refl _)⟩
     none
 
+private def reStarUnionStep (dropEmpty : Bool) (n : Node) (σ : Subst) : Option (Rw n) := do
+  let get (i : Nat) := σ[i]?.join
+  let some (.list .REGEXP_UNION xs _) := get 0 | none
+  let some (.list .REGEXP_UNION ys _) := get 1 | none
+  let m := ReStarUnion.rhs dropEmpty xs ys
+  if h : ReStarUnion.Ok dropEmpty xs ys n m then
+    some ⟨m, .static (.reStarUnion dropEmpty xs ys) h (.refl _)⟩
+  else none
+
+private def reInterConflictStep (r : RuleSpec) (n : Node) (prove : Option PremiseProver) :
+    Option (Rw n) :=
+  matchPatFirst (Array.replicate r.numVars none) r.lhs n fun σ => do
+    let get (i : Nat) : Option Binding := σ[i]?.join
+    let some (.list .REGEXP_INTER xs _) := get 0 | none
+    let some (.node s) := get 1 | none
+    let some (.list .REGEXP_INTER mid _) := get 2 | none
+    let some (.node t) := get 3 | none
+    let some (.list .REGEXP_INTER ys _) := get 4 | none
+    let c : ReInterConflict := ⟨xs, s, mid, t, ys⟩
+    let p ← evalTo c.premise Node.mkFalse <|> prove.bind (·.cert c.premise Node.mkFalse)
+    if hn : c.lhs = n then
+      if hc : c.check = true then
+        return ⟨ReInterConflict.rhs, hn ▸ .reInterConflict c hc p (.refl _)⟩
+    none
+
 private def reSplitStep (inter : Bool) (n : Node) (σ : Subst) : Option (Rw n) := do
   let get (i : Nat) := σ[i]?.join
   let some (.node s) := get 0 | none
@@ -901,6 +926,7 @@ def applyRaw (r : RuleSpec) (n : Node) (prove : Option PremiseProver := none) : 
   | .re_inter_const_elim => reConstElimStep (.remove true) n prove
   | .re_inter_cstring => reConstElimStep (.whole true) n prove
   | .re_inter_cstring_neg => reConstElimStep (.whole false) n prove
+  | .re_inter_const_const_conflict => reInterConflictStep r n prove
   | .str_substr_len_include => substrIncludeStep false n prove
   | .str_substr_len_include_pre => substrIncludeStep true n prove
   | .re_concat_star_nullable1 => reNullableStep r true n prove
@@ -943,6 +969,8 @@ def applyRaw (r : RuleSpec) (n : Node) (prove : Option PremiseProver := none) : 
     | .bv_concat_merge_const => concatPair n σ
     | .str_in_re_union_elim => reSplitStep false n σ
     | .str_in_re_inter_elim => reSplitStep true n σ
+    | .re_star_union_char => reStarUnionStep false n σ
+    | .re_star_union_drop_emp => reStarUnionStep true n σ
     | .seq_rev_concat => revConcatStep n σ
     | .re_concat_star_swap | .re_concat_star_repeat => do
       let get (i : Nat) := σ[i]?.join

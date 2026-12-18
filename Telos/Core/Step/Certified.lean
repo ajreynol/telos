@@ -109,6 +109,9 @@ inductive Certified : Node → Node → Type
   /-- Simplify a regex union or intersection using a certified membership test. -/
   | reConstElim {m : Node} (c : ReConstElim) :
       c.check = true → Certified c.premise c.value → Certified c.rhs m → Certified c.lhs m
+  /-- Two provably different singleton languages cannot intersect. -/
+  | reInterConflict {m : Node} (c : ReInterConflict) :
+      c.check = true → Certified c.premise Node.mkFalse → Certified ReInterConflict.rhs m → Certified c.lhs m
   /-- Drop a nullable operand adjacent to the universal regex. -/
   | reConcatNullable {m : Node} (c : ReConcat.Nullable) :
       c.check = true → Certified c.premise Node.mkTrue → Certified c.rhs m → Certified c.lhs m
@@ -184,6 +187,7 @@ def Certified.trans {a b c : Node} : Certified a b → Certified b c → Certifi
   | .substrInclude c h p rest, h₂ => .substrInclude c h p (rest.trans h₂)
   | .strConcat c h ps rest, h₂ => .strConcat c h ps (rest.trans h₂)
   | .reConstElim c h p rest, h₂ => .reConstElim c h p (rest.trans h₂)
+  | .reInterConflict c h p rest, h₂ => .reInterConflict c h p (rest.trans h₂)
   | .reConcatNullable c h p rest, h₂ => .reConcatNullable c h p (rest.trans h₂)
   | .indexofStrip c h e a b p rest, h₂ => .indexofStrip c h e a b p (rest.trans h₂)
   | .lenUnify c h g z k rest, h₂ => .lenUnify c h g z k (rest.trans h₂)

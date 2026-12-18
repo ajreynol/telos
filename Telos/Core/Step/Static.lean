@@ -94,6 +94,8 @@ inductive StaticProc where
   | revConcat (a : Node) (cs : List Node) (z : Node)
   /-- Split membership in a union or intersection at the first regex. -/
   | reSplit (inter : Bool) (s a b : Node) (cs : List Node)
+  /-- Simplify a starred union containing the empty word or all single characters. -/
+  | reStarUnion (dropEmpty : Bool) (xs ys : List Node)
   /-- Swap or contract adjacent regex operands. -/
   | reConcatPair (step : ReConcat.Step) (xs ys : List Node)
   /-- Certify an arithmetic predicate on lengths directly or by a lower bound. -/
@@ -373,6 +375,7 @@ def StaticProc.Ok : StaticProc → Node → Node → Prop
   | .lenConcat a b cs, n, m => LenConcat.Ok a b cs n m
   | .revConcat a cs z, n, m => RevConcat.Ok a cs z n m
   | .reSplit inter s a b cs, n, m => ReSplit.Ok inter s a b cs n m
+  | .reStarUnion dropEmpty xs ys, n, m => ReStarUnion.Ok dropEmpty xs ys n m
   | .reConcatPair c xs ys, n, m => c.Ok xs ys n m
   | .arithString approx, n, m => ArithBounds.check approx n m = true
   | .boolList c, n, m => c.Ok n m
@@ -530,6 +533,11 @@ def StaticProc.cmds : StaticProc → Node → Node → CCmdList
       (.UOp (if inter then .re_all else .re_none)) (cs.map Node.toEo)
     .cons (.step (if inter then .str_in_re_inter_elim else .str_in_re_union_elim)
       (.cons s.toEo (.cons a.toEo (.cons b.toEo (.cons rs .nil)))) .nil) .nil
+  | .reStarUnion dropEmpty xs ys, _, _ =>
+    let pre := eoRightAssocNil .re_union (.UOp .re_none) (xs.map Node.toEo)
+    let post := eoRightAssocNil .re_union (.UOp .re_none) (ys.map Node.toEo)
+    .cons (.step (if dropEmpty then .re_star_union_drop_emp else .re_star_union_char)
+      (.cons pre (.cons post .nil)) .nil) .nil
   | .reConcatPair c xs ys, _, _ =>
     let eps := Term.Apply (.UOp .str_to_re) (.String [])
     let pre := eoRightAssocNil .re_concat eps (xs.map Node.toEo)

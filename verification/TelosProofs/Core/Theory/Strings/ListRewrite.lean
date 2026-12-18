@@ -267,6 +267,153 @@ theorem equiv [LogosFacts] {c : ReConstElim} (h : c.check = true) (hp : c.premis
 
 end ReConstElim
 
+namespace ReSplit
+
+private theorem append_tail (i : Bool) (xs ys : List Node) :
+    __eo_list_concat (.UOp (op i)) (tail i xs) (tail i ys) = tail i (xs ++ ys) := by
+  have h := listOp i
+  unfold tail
+  rw [__eo_list_concat, get_nil h, get_nil h, eo_eq h.ne h.ne, decide_eq_true rfl,
+    requires_true, concat_rec h, List.map_append]
+
+private theorem tail_tr (i : Bool) {xs : List Node} (h : ∀ x ∈ xs, x.smtType = .RegLan) :
+    eoHasSmtTranslation (tail i xs) := by
+  show termTy _ ≠ .None
+  rw [tail_type i h]; simp
+
+private theorem tail_ne (i : Bool) (xs : List Node) : tail i xs ≠ .Stuck :=
+  chain_ne (listOp i) _
+
+end ReSplit
+
+namespace ReStarUnion
+
+open ReSplit (tail append_tail tail_ne tail_tr)
+
+private theorem starEo (r : Node) : (ReSigma.star r).toEo = .Apply (.UOp .re_mult) r.toEo :=
+  toEo_spine1 rfl _
+
+private theorem charEo : ReSigma.allchar.toEo = .UOp .re_allchar := by
+  change (Node.app (.kind .REGEXP_ALLCHAR) #[]).toEo = _
+  rw [Node.toEo_app]; rfl
+
+private theorem emptyEo : (special true).toEo = .Apply (.UOp .str_to_re) (.String []) := by
+  have he : (special true).toEo = .Apply (.UOp .str_to_re) (Node.const (.string [])).toEo :=
+    toEo_spine1 rfl _
+  rw [he, Node.toEo]; rfl
+
+private theorem unionEo {cs : List Node} (hn : cs ≠ []) :
+    __eo_list_singleton_elim (.UOp .re_union) (tail false cs) = (union cs).toEo := by
+  cases cs with
+  | nil => contradiction
+  | cons x xs => exact ReSplit.singleton false x xs
+
+theorem provesEq [LogosFacts] {dropEmpty : Bool} {xs ys : List Node} {n m : Node}
+    (h : Ok dropEmpty xs ys n m) :
+    ProvesEq (StaticProc.cmds (.reStarUnion dropEmpty xs ys) n m) n m := by
+  obtain ⟨rfl, rfl, hn, hargs, ht⟩ := h
+  simp only [smtTypeF_eq] at hargs ht
+  change termTy (eqNode (lhs dropEmpty xs ys) (rhs dropEmpty xs ys)).toEo = _ at ht
+  rw [toEo_eq] at ht
+  have he (x : Node) : (mkNode .REGEXP_UNION ⟨xs ++ x :: ys⟩).toEo = tail false (xs ++ x :: ys) := by
+    apply toEo_chain_const (cs := ⟨xs ++ x :: ys⟩)
+    · rfl
+    · have hpos := List.length_pos_of_ne_nil hn
+      simp at hpos ⊢
+      omega
+  have hcat (x : Node) : __eo_list_concat (.UOp .re_union) (tail false xs)
+      (.Apply (.Apply (.UOp .re_union) x.toEo) (tail false ys)) = tail false (xs ++ x :: ys) :=
+    append_tail false xs (x :: ys)
+  obtain ⟨hx, hy⟩ := List.forall_mem_append.mp hargs
+  rw [StaticProc.cmds]
+  refine provesEq_one ?_ ?_ ht
+  · exact cmdTranslationOk_of_args ⟨tail_tr false hx, tail_tr false hy, trivial⟩ (by cases dropEmpty <;> rfl)
+  rw [eqFormula, lhs, rhs, starEo, he, starEo]
+  cases dropEmpty
+  · change __eo_prog_re_star_union_char (tail false xs) (tail false ys) = _
+    rw [__eo_prog_re_star_union_char.eq_3 _ _ (tail_ne _ _) (tail_ne _ _), ← charEo,
+      hcat, mk_apply (by simp) (tail_ne _ _)]
+    rfl
+  · have hu : (union (xs ++ ys)).toEo ≠ .Stuck := by
+      generalize xs ++ ys = cs at hn hargs ⊢
+      cases cs with
+      | nil => contradiction
+      | cons x xs => exact ne_of_ty (by rw [union, ReSplit.combine_type false hargs]; simp)
+    have hr : __eo_list_concat (.UOp .re_union) (tail false xs) (tail false ys) =
+        tail false (xs ++ ys) := append_tail false xs ys
+    change __eo_prog_re_star_union_drop_emp (tail false xs) (tail false ys) = _
+    rw [__eo_prog_re_star_union_drop_emp.eq_3 _ _ (tail_ne _ _) (tail_ne _ _),
+      ← emptyEo, hcat, hr, unionEo hn]
+    simp (disch := first | exact tail_ne _ _ | exact hu | simp) only [mk_apply]
+    rfl
+
+end ReStarUnion
+
+namespace ReInterConflict
+
+open ReSplit (tail append_tail tail_tr tail_ne)
+
+private theorem types {c : ReInterConflict} (h : c.check = true) :
+    c.s.smtType = .Seq .Char ∧ c.t.smtType = .Seq .Char ∧
+    (∀ x ∈ c.before ++ c.middle ++ c.after, x.smtType = .RegLan) ∧
+    (eqNode c.lhs rhs).smtType = .Bool := by
+  simpa only [check, decide_eq_true_eq, smtTypeF_eq] using h
+
+theorem premise_wellTyped {c : ReInterConflict} (h : c.check = true) : c.premise.WellTyped := by
+  obtain ⟨hs, ht, _⟩ := types h
+  show __smtx_typeof (__eo_to_smt c.premise.toEo) ≠ .None
+  rw [premise, toEo_eq, typeof_eqFormula, hs, ht]
+  exact show SmtType.Bool ≠ .None by simp
+
+private theorem literalEo (s : Node) : (literal s).toEo = .Apply (.UOp .str_to_re) s.toEo :=
+  toEo_spine1 rfl _
+
+private theorem insert (xs : List Node) (s : Node) (ys : List Node) :
+    __eo_list_concat (.UOp .re_inter) (tail true xs)
+      (.Apply (.Apply (.UOp .re_inter) (literal s).toEo) (tail true ys)) =
+    tail true (xs ++ literal s :: ys) := append_tail true xs (literal s :: ys)
+
+theorem equiv [LogosFacts] {c : ReInterConflict} (h : c.check = true)
+    (hp : c.premise.Equiv mkFalse) : c.lhs.Equiv rhs := by
+  obtain ⟨hs, ht, hargs, hty⟩ := types h
+  simp only [List.forall_mem_append] at hargs
+  obtain ⟨⟨hx, hy⟩, hz⟩ := hargs
+  have hsS := toEo_ne_stuck (a := c.s) (by simp [smtTypeF_eq, hs])
+  have htS := toEo_ne_stuck (a := c.t) (by simp [smtTypeF_eq, ht])
+  have he : c.lhs.toEo =
+      tail true (c.before ++ literal c.s :: (c.middle ++ literal c.t :: c.after)) := by
+    apply toEo_chain_const (cs := ⟨c.before ++ literal c.s :: (c.middle ++ literal c.t :: c.after)⟩)
+    · rfl
+    · simp; omega
+  let args := argListT [tail true c.before, c.s.toEo, tail true c.middle, c.t.toEo, tail true c.after]
+  let ps := [eqFormula c.premise mkFalse]
+  have htrans : cmdTranslationOk (.step .re_inter_const_const_conflict args (idxList 1)) :=
+    cmdTranslationOk_of_args ⟨tail_tr true hx, show c.s.WellTyped by simp [WellTyped, hs],
+      tail_tr true hy, show c.t.WellTyped by simp [WellTyped, ht], tail_tr true hz, trivial⟩
+  have hstep : __eo_cmd_step_proven (provenState ps) .re_inter_const_const_conflict args (idxList 1) =
+      eqFormula c.lhs rhs := by
+    show __eo_prog_re_inter_const_const_conflict (tail true c.before) c.s.toEo
+      (tail true c.middle) c.t.toEo (tail true c.after) (.pf (eqFormula c.premise mkFalse)) = _
+    have hf : mkFalse.toEo = .Boolean false := by rw [mkFalse, Node.toEo]; rfl
+    simp only [premise, eqFormula, eoApp2, toEo_eq, hf, he, rhs, ReConstElim.none_toEo]
+    rw [__eo_prog_re_inter_const_const_conflict.eq_6 _ _ _ _ _ _ _
+      (tail_ne _ _) hsS (tail_ne _ _) htS (tail_ne _ _), eo_eq hsS hsS, eo_eq htS htS,
+      decide_eq_true rfl, decide_eq_true rfl]
+    change __eo_requires (.Boolean true) (.Boolean true) _ = _
+    rw [requires_true, ← literalEo c.s, ← literalEo c.t, insert, mk_apply (by simp) (tail_ne _ _),
+      insert, mk_apply (by simp) (tail_ne _ _)]
+    rfl
+  have hvalid : ∀ p ∈ ps, Valid p := by
+    intro p hm
+    rw [List.mem_singleton.mp hm]
+    exact (Node.equiv_iff_termEquiv _ _).mp hp
+  have hbool : HasBoolType (eqFormula c.lhs rhs) := by rw [← toEo_eq]; exact hty
+  have hv := LogosFacts.step_sound _ _ _ _ hvalid htrans (by rw [hstep]; exact hbool)
+  rw [hstep] at hv
+  exact (Node.equiv_iff_termEquiv _ _).mpr hv
+
+end ReInterConflict
+
 theorem LenConcat.checkTyped_sound {a z : Node} {cs : List Node} (h : LenConcat.checkTyped a z cs = true) :
     ∃ E N, a.smtType = .Seq E ∧ ConcatEq.nilOf (.Seq E) = some N ∧ N.smtType = .Seq E ∧
       z.smtType = .Seq E ∧ ∀ x ∈ cs, x.smtType = .Seq E := by

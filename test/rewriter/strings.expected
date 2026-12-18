@@ -122,3 +122,8 @@ false
 true
 false
 (str.<= (str.++ "ab" s) (str.++ "ab" t))
+(re.* re.allchar)
+(re.* r)
+(re.* (re.union (str.to_re "x") r))
+re.none
+(str.to_re "x")
