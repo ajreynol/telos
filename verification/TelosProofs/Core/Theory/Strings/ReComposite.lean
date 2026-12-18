@@ -556,6 +556,75 @@ theorem decodeEo {n : Node} {r : Regex} (h : decode? n = some r) : n.toEo = enco
       next => cases h
   · cases h
 
+private theorem atom_stuck (c : Nat) {r : Node} (h : variableAtom r = true) :
+    __derivative (.String [c]) r.toEo = .Stuck := by
+  unfold variableAtom at h
+  split at h
+  · rw [Node.toEo]; rfl
+  · rw [Node.toEo]; rfl
+  · rw [toEo_spine1 (op := .str_to_re) rfl, Node.toEo]; rfl
+  · rw [toEo_spine1 (op := .str_to_re) rfl, Node.toEo]; rfl
+  · contradiction
+
+private theorem chain_stuck (c : Nat) {op : UserOp} (hop : op = .re_union ∨ op = .re_inter)
+    (e : Term) {xs : List Node} (h : ∃ x ∈ xs, variableAtom x = true) :
+    __derivative (.String [c]) (AciProof.chain op e (xs.map Node.toEo)) = .Stuck := by
+  induction xs with
+  | nil => simp at h
+  | cons x xs ih =>
+    change __derivative (.String [c]) (.Apply (.Apply (.UOp op) x.toEo)
+      (AciProof.chain op e (xs.map Node.toEo))) = _
+    have he (x y : Term) : __derivative (.String [c]) (.Apply (.Apply (.UOp op) x) y) =
+        __re_ac_merge (.UOp op) (__derivative (.String [c]) x) (__derivative (.String [c]) y) := by
+      rcases hop with rfl | rfl <;> rfl
+    rw [he]
+    obtain ⟨y, hy, hv⟩ := h
+    rcases List.mem_cons.mp hy with rfl | hy
+    · rw [atom_stuck c hv]; rfl
+    · rw [ih ⟨y, hy, hv⟩]
+      cases __derivative (.String [c]) x.toEo <;> rfl
+
+private theorem derivative_stuck (c : Nat) {r : Node} (h : blockedDerivative r = true) :
+    __derivative (.String [c]) r.toEo = .Stuck := by
+  unfold blockedDerivative at h
+  split at h
+  · rename_i cs
+    simp only [Bool.and_eq_true, decide_eq_true_eq, Array.any_eq_true] at h
+    obtain ⟨i, hi, hv⟩ := h.2
+    rw [toEo_chain_const (op := .re_inter) (e := .UOp .re_all) rfl h.1]
+    exact chain_stuck c (.inr rfl) _ ⟨cs[i], by simp, hv⟩
+  · rename_i cs
+    simp only [Bool.and_eq_true, decide_eq_true_eq, Array.any_eq_true] at h
+    obtain ⟨i, hi, hv⟩ := h.2
+    rw [toEo_chain_const (op := .re_union) (e := .UOp .re_none) rfl h.1]
+    exact chain_stuck c (.inl rfl) _ ⟨cs[i], by simp, hv⟩
+  · exact atom_stuck c h
+
+/-- Every skipped membership check gets stuck at the first derivative,
+independently of the proposed answer. -/
+theorem blocked_stuck {n : Node} (h : blocked n = true) (m : Node) :
+    __eo_prog_str_in_re_eval (eqFormula n m) = .Stuck := by
+  unfold blocked at h
+  split at h
+  · rename_i c cs r
+    obtain ⟨hl, hr⟩ := Bool.and_eq_true_iff.mp h
+    have hd := derivative_stuck c hr
+    have he : r.toEo ≠ .UOp .re_none := by
+      intro he
+      rw [he] at hd
+      change Term.UOp .re_none = .Stuck at hd
+      cases hd
+    have hf : __str_eval_str_in_re_rec (ofWord (c :: cs)) r.toEo = .Stuck := by
+      by_cases hs : r.toEo = .Stuck
+      · rw [hs]; rfl
+      rw [show ofWord (c :: cs) = eoApp2 .str_concat (.String [c]) (ofWord cs) from rfl, eoApp2,
+        __str_eval_str_in_re_rec.eq_5 _ _ _ hs he, hd, __str_eval_str_in_re_rec.eq_2 _ (word_ne _)]
+    rw [eqFormula, toEo_spine2 (op := .str_in_re) rfl, Node.toEo, Const.toEo, eoApp2,
+      __eo_prog_str_in_re_eval.eq_1, show __eo_is_str (.String (c :: cs)) = .Boolean true from rfl,
+      requires_true, flatten (c :: cs) (of_decide_eq_true hl), hf]
+    cases m.toEo <;> rfl
+  · contradiction
+
 private theorem eval {n m : Node} {input : List Nat × Regex} (hi : input? n = some input)
     (h : check input n m = true) : __eo_prog_str_in_re_eval (eqFormula n m) = eqFormula n m := by
   obtain ⟨hg, ha⟩ := Bool.and_eq_true_iff.mp h

@@ -132,6 +132,26 @@ decreasing_by
     | (have hs := Array.sizeOf_lt_of_mem c.2; simp [Node.app.sizeOf_spec]; omega)
     | (simp [Node.app.sizeOf_spec]; omega)
 
+/-- CPC cannot take a derivative of a regex variable or extract a character from a string variable. -/
+def variableAtom : Node → Bool
+  | .var .. | .boundVar .. => true
+  | .app (.kind .STRING_TO_REGEXP) ⟨[.var ..]⟩
+  | .app (.kind .STRING_TO_REGEXP) ⟨[.boundVar ..]⟩ => true
+  | _ => false
+
+/-- The derivative of a union or intersection needs the derivative of
+every operand. Even an absorbing operand cannot mask a stuck derivative. -/
+def blockedDerivative : Node → Bool
+  | .app (.kind .REGEXP_INTER) cs | .app (.kind .REGEXP_UNION) cs =>
+    2 ≤ cs.size && cs.any variableAtom
+  | r => variableAtom r
+
+/-- Only a nonempty word needs a first derivative. -/
+def blocked : Node → Bool
+  | .app (.kind .STRING_IN_REGEXP) ⟨[.const (.string (c :: cs)), r]⟩ =>
+    ((c :: cs).length : Int) < 4294967296 && blockedDerivative r
+  | _ => false
+
 def input? : Node → Option (List Nat × Regex)
   | .app (.kind .STRING_IN_REGEXP) ⟨[.const (.string w), r]⟩ => (decode? r).map (w, ·)
   | _ => none

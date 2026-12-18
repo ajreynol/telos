@@ -228,6 +228,14 @@ matched pair. The latter tries each candidate next to the universal
 language until the premise prover confirms that it accepts the empty word.
 Both use `ReConcat.single` when replacing two operands with one.
 
+For membership of a nonempty word, `ReComposite.blocked` recognizes
+regex variables and `str.to_re` applied to string variables. CPC cannot
+compute their first derivative. Unions and intersections need a
+derivative for every operand, so the same check applies to a direct
+operand of either. Concatenation can decide a mismatch in its first
+operand without examining a symbolic suffix. Empty words use the
+separate nullability check.
+
 For a normalization rule (`= a b` accepted when Logos's normal forms of `a` and
 `b` agree), the proof has the shape of `TelosProofs/Core/Theory/Arith/PolyNorm.lean`:
 

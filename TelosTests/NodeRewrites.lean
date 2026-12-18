@@ -468,6 +468,28 @@ private def cannotStrip (c : IndexofStrip) : Bool :=
 
 private def digitStar := mkNode .REGEXP_STAR #[StringsRewriter.digRange]
 
+-- A stuck derivative prevents evaluation even when a sibling alone
+-- would determine the answer. The general rewriter can still try other rules.
+private def blockedEval (re : Node) : Bool :=
+  let n := ReSigma.membership (lit "ab") re
+  ReComposite.blocked n && [mkTrue, mkFalse].all fun v =>
+    (checkBy .str_in_re_eval n v).isNone && (byChecker .str_in_re_eval n v).isNone
+
+#guard blockedEval (ReConcat.literal str)
+#guard blockedEval (mkNode .REGEXP_INTER #[StringsRewriter.digRange, ReConcat.literal str, digitStar])
+#guard blockedEval (mkNode .REGEXP_UNION #[StringsRewriter.reAllStar, .var "r" .regExp])
+#guard blockedEval (mkNode .REGEXP_INTER #[.boundVar "r" .regExp, StringsRewriter.reNone])
+#guard blockedEval (ReConcat.literal (.boundVar "s" .string))
+#guard !(ReComposite.blocked (ReSigma.membership (lit "") (ReConcat.literal str)))
+#guard !(ReComposite.blocked (ReSigma.membership (lit "ab")
+  (mkNode .REGEXP_INTER #[ReConcat.literal (lit "ab"), StringsRewriter.digRange])))
+-- A failed first component can settle concatenation without deriving the suffix.
+#guard Id.run do
+  let re := mkNode .REGEXP_CONCAT #[ReConcat.literal (lit "b"), ReConcat.literal str]
+  let n := ReSigma.membership (lit "a") re
+  let some r := checkBy .str_in_re_eval n mkFalse | return false
+  return !ReComposite.blocked n && replay r mkFalse
+
 -- CPC takes a list argument for the operands after the first two.
 -- The second membership drops a singleton wrapper and preserves longer tails.
 open StringsRewriter ReSigma in

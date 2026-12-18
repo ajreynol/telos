@@ -933,11 +933,17 @@ example) is exponential; and run-time checking is a constant cost on every step.
     the replacement (two). The two `str-contains-strip-from-int` rules
     use a nondigit at the relevant end of the needle (four). The fixed
     sample fell from 53 to 38 runs with zero readbacks.
-46. **Next, extend regex membership coverage.** All 38 remaining runs
-    in the fixed sample go through `byChecker` for `str-in-re-consume`
-    (34) and `str-in-re-eval` (four rejected attempts). Both shared
-    replay sites still exist. Check rules outside the fixed sample
-    before removing either site.
+46. **Skip membership checks that cannot take a first derivative.**
+    `ReComposite.blocked_stuck` proves that a nonempty word and a
+    variable operand in a regex intersection or union make
+    `str-in-re-eval` get stuck. The fixed sample fell from 38 to 34
+    runs with zero readbacks and no rejected attempts.
+47. **Next, extend regex consumption to symbolic operands.** All 34
+    remaining runs in the fixed sample use `str-in-re-consume`.
+    One common case consumes a known character at one end of a
+    concatenation and leaves a symbolic `str.to_re` at the other end.
+    Both shared replay sites still have callers outside the sample,
+    including `str-concat-unify` and `seq-eval-op` on the test bed.
     Track uses of `Node.ofEo`, typing fallbacks and the nil terminators that
     `Node.toEo` types (`typedNil`). Run `scripts/build-profile.sh` and then
     `python3 scripts/check/logos-profile.py` to repeat the fixed samples.
