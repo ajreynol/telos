@@ -50,9 +50,10 @@ def emitWhole (n k : Node) : EmitM Nat := do
   if r.1 != k then throw "bvExtractWhole: the proof has another result"
   closeChain n (← emitChain r.2)
 
-/-- Reconstruct the list arguments only for proof output. Expand the matched
-literal on the input and undo the expansion of the zero suffix on the output. -/
-private def emitLiteral (name : String) (n k : Node) : EmitM Nat := do
+/-- Reconstruct list arguments and arithmetic premises only for proof output.
+For rules matching a literal, also expand the literal on the input and undo
+the expansion of the zero suffix on the output. -/
+private def emitMatched (name : String) (n k : Node) : EmitM Nat := do
   let some rule := findRule? name | throw s!"unknown rule {name}"
   let some (l, cmds, r) := rule.firstMatch n none (fun mt => do
     let l ← toSymbolic n (← rule.lhs.instantiate mt.1 (sym := true))
@@ -70,7 +71,7 @@ private def emitLiteral (name : String) (n k : Node) : EmitM Nat := do
 /-- The bitwise proof search can itself use XOR with all ones. -/
 private def bitwiseExt : Ext := { Ext.none with
   semantic := fun p n k => match p with
-    | .bvWord (.xorOnes ..) => emitLiteral "bv-xor-ones" n k
+    | .bvWord (.xorOnes ..) => emitMatched "bv-xor-ones" n k
     | _ => Ext.none.semantic p n k }
 
 /-- A proof of `(= n k)` for two exclusive ors of the same sum. A term and its
@@ -87,7 +88,7 @@ partial def emitXor (n k : Node) : EmitM Nat := do
   let xs := if x.getKind == .BITVECTOR_XOR then x.getChildren else #[x]
   let m := Node.mkNode .BITVECTOR_XOR (#[BvNorm.mkBv w (-1)] ++ xs)
   let p₁ ← closeChain n (← emitChain r.2)
-  let p₂ ← push ⟨.symm, [], [← emitLiteral "bv-xor-ones" m r.1], .step⟩
+  let p₂ ← push ⟨.symm, [], [← emitMatched "bv-xor-ones" m r.1], .step⟩
   push ⟨.trans, [], [p₁, p₂, ← emitXor m k], .step⟩
 
 def emitBits (n k : Node) : EmitM Nat := do
@@ -104,10 +105,21 @@ private def emitWordResult (n k : Node) (r : Option (Rw n)) : EmitM Nat := do
   let q ← push ⟨.symm, [], [← closeChain k (← emitChain s.2)], .step⟩
   push ⟨.trans, [], [p, q], .step⟩
 
+private def pullUpName (op : BitOp) (split : PullUp) : String :=
+  let name := match op with
+    | .and => "bv-and-concat-pullup"
+    | .or => "bv-or-concat-pullup"
+    | .xor => "bv-xor-concat-pullup"
+  match split with
+  | .last => name
+  | .first => name ++ "2"
+  | .three => name ++ "3"
+
 def emitWord (w : WordRule) (n k : Node) : EmitM Nat :=
   match w with
-  | .xorOnes .. => emitLiteral "bv-xor-ones" n k
-  | .mulPow2 neg .. => emitLiteral (if neg then "bv-mult-pow2-2" else "bv-mult-pow2-1") n k
+  | .pullUp op split .. => emitMatched (pullUpName op split) n k
+  | .xorOnes .. => emitMatched "bv-xor-ones" n k
+  | .mulPow2 neg .. => emitMatched (if neg then "bv-mult-pow2-2" else "bv-mult-pow2-1") n k
   | .repeatEliminate .. => push ⟨.bv_repeat_elim, [.node (Node.eqNode n k)], [], .step⟩
   | .negated op x y =>
     let rule : Eo.CRule := match op with

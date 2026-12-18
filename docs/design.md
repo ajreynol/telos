@@ -859,11 +859,18 @@ example) is exponential; and run-time checking is a constant cost on every step.
     differ, since different enumerations can have the same members.
     This removes all 380 runs of `sets-eval-op` in the fixed sample,
     leaving 1,491 runs (`strings` 964 and `bv` 527) and zero readbacks.
-36. **Next, reduce the two shared replay sites.** Of the 1,491 runs,
-    1,266 go through the general matcher, including the three bit-vector
-    rules that pull concatenations out of bitwise operations (340),
-    `re-union-const-elim` (146) and `str-substr-len-include-pre` (136).
-    The 225 through `byChecker` are bit-vector overflow and regex rules.
+36. **Pull concatenations out of bitwise operations.** `WordRule.pullUp`
+    handles all three splits for each of AND, OR and XOR. It groups the
+    concatenated operands and computes extract positions from their widths,
+    starting at the low end. The proof exporter reconstructs the CPC lists
+    and arithmetic premises. The fixed sample fell from 1,491 to 1,151
+    checker runs, with zero readbacks. The 340 runs saved were 105 for AND,
+    112 for OR and 123 for XOR.
+37. **Next, reduce the two shared replay sites.** Of the 1,151 runs,
+    926 go through the general matcher, including `re-union-const-elim`
+    (146) and `str-substr-len-include-pre` (136). The 225 through
+    `byChecker` are bit-vector multiplication overflow (107 signed and
+    80 unsigned) and regex rules (38).
     Cover the rules outside the fixed sample as well before removing
     the site.
     Track uses of `Node.ofEo`, typing fallbacks and the nil terminators that

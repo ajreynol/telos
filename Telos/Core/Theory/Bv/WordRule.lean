@@ -15,7 +15,20 @@ is `WordRule.equiv` (`verification/TelosProofs/Core/Theory/Bv/WordRule.lean`).
 
 namespace Telos
 
+/-- The three CPC ways to split a concatenation under a bitwise operation. -/
+inductive PullUp where
+  | last | first | three
+
+def PullUp.groups (split : PullUp) (cs : List Node) : List (List Node) :=
+  match split with
+  | .last => [cs.dropLast, cs.drop (cs.length - 1)]
+  | .first => [cs.take 1, cs.drop 1]
+  | .three => if cs.length == 3 then cs.map fun c => [c] else []
+
 inductive WordRule where
+  /-- Pull a concatenation out of AND, OR or XOR, slicing the other operands
+  at the same boundaries. -/
+  | pullUp (op : BitOp) (split : PullUp) (before cs after : List Node)
   /-- `(op before… c after…)`, `c` the constant `v` of width `w`, to the
   concatenation of `(op c a)`, sliced into the runs of equal bits of `c`, where
   `a` is the application of `op` to the other terms. -/
@@ -75,6 +88,35 @@ def nary (op : BitOp) : List Node → Node
 def slice (op : BitOp) (c a : Node) (r : Nat × Nat) : Node :=
   .app (.kind op.kind) #[extractNode r.1 r.2 c, extractNode r.1 r.2 a]
 
+/-- Process the low groups first. Their combined width is the offset of
+the next extract. Each group stays intact on the right-hand side. -/
+def pullPieces (op : BitOp) (rest : Node) : List (List Node) → Option (Nat × List Node)
+  | [] => some (0, [])
+  | g :: gs =>
+    match pullPieces op rest gs, join g with
+    | some (lo, ps), some p =>
+      match width? p with
+      | some w =>
+        let ext := extractNode (w + lo - 1) lo rest
+        if 0 < w ∧ width? ext = some w ∧ ∀ c ∈ g, (width? c).isSome then
+          some (w + lo, Node.mkNode op.kind #[ext, p] :: ps)
+        else none
+      | none => none
+    | _, _ => none
+
+def pullSides (op : BitOp) (before after : List Node) (gs : List (List Node)) :
+    Option (Node × Node) :=
+  let rest := before ++ after
+  match join gs.flatten, pullPieces op (nary op rest) gs with
+  | some c, some (w, ps) =>
+    match join ps with
+    | some m =>
+      if rest ≠ [] ∧ width? c = some w ∧ width? m = some w ∧ ∀ x ∈ rest, width? x = some w then
+        some (nary op (before ++ c :: after), m)
+      else none
+    | none => none
+  | _, _ => none
+
 def negatedKind : BitOp → Kind
   | .and => .BITVECTOR_NAND
   | .or => .BITVECTOR_NOR
@@ -82,6 +124,7 @@ def negatedKind : BitOp → Kind
 
 /-- The two sides of a rule, if it applies. -/
 def sides : WordRule → Option (Node × Node)
+  | .pullUp op split before cs after => pullSides op before after (split.groups cs)
   | .slicing op w v before after =>
     let c := bv w v
     let rest := before ++ after

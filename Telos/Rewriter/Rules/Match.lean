@@ -791,9 +791,32 @@ private def concatPair (n : Node) (σ : Subst) : Option (Rw n) := do
     r.next? fun t => Rw.congrArg t i evalStatic
   else none
 
+/-- Try concatenations in pattern order. The slice widths come directly
+from the operands, so the arithmetic premises are only needed at export. -/
+private def pullUpStep (op : BitOp) (split : PullUp) (n : Node) : Option (Rw n) := do
+  if n.getKind != op.kind || (ExtractConcat.width? n).isNone then none
+  let args := n.getChildren
+  for h : i in [:args.size] do
+    let .app (.kind .BITVECTOR_CONCAT) cs := args[i] | continue
+    if let some r := WordRule.step (.pullUp op split (args.extract 0 i).toList cs.toList
+        (args.extract (i + 1) args.size).toList) n then return r
+  none
+
 /-- `apply`, before folding `int_to_bv` applications. -/
 def applyRaw (r : RuleSpec) (n : Node) (prove : Option PremiseProver := none) : Option (Rw n) :=
-  r.firstMatch n prove fun mt =>
+  let pull := fun op split =>
+    Profile.time "static: side conditions" (fun _ => r.name) (fun _ => pullUpStep op split n)
+  match r.rule with
+  | .bv_and_concat_pullup => pull .and .last
+  | .bv_or_concat_pullup => pull .or .last
+  | .bv_xor_concat_pullup => pull .xor .last
+  | .bv_and_concat_pullup2 => pull .and .first
+  | .bv_or_concat_pullup2 => pull .or .first
+  | .bv_xor_concat_pullup2 => pull .xor .first
+  | .bv_and_concat_pullup3 => pull .and .three
+  | .bv_or_concat_pullup3 => pull .or .three
+  | .bv_xor_concat_pullup3 => pull .xor .three
+  | _ => r.firstMatch n prove fun mt =>
     let σ := mt.1
     match r.rule with
     | .bool_and_conf => boolListStep (some (true, false)) n mt

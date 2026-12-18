@@ -1019,6 +1019,33 @@ private def wordStep (step : BvRewriter.Step) (n expected : Node) : Bool := Id.r
   let .ok steps := Proof.emitProof r rewriterExt | return false
   return r.1 == expected && decide (ProvesEq ((Proof.toCmds steps).foldr .cons .nil) n expected)
 
+-- Try each split explicitly. The usual strategy takes the last group first.
+private def pullUpSteps (k : Kind) (name : String) : Bool := Id.run do
+  let hi := bv 2 0
+  let mid := extract 5 3 word
+  let lo := bv 3 1
+  let c := cat #[hi, mid, lo]
+  let n := mkNode k #[word, c, other]
+  let rest := bin k word other
+  let part := fun i j p => bin k (extract i j rest) p
+  return wordStep (byRule name) n (cat #[part 7 3 (cat #[hi, mid]), part 2 0 lo]) &&
+    wordStep (byRule (name ++ "2")) n (cat #[part 7 6 hi, part 5 0 (cat #[mid, lo])]) &&
+    wordStep (byRule (name ++ "3")) n (cat #[part 7 6 hi, part 5 3 mid, part 2 0 lo])
+
+#guard pullUpSteps .BITVECTOR_AND "bv-and-concat-pullup"
+#guard pullUpSteps .BITVECTOR_OR "bv-or-concat-pullup"
+#guard pullUpSteps .BITVECTOR_XOR "bv-xor-concat-pullup"
+#guard wordStep (BvRewriter.concatPullUp "xor") (bin .BITVECTOR_XOR (cat #[bit, bv 7 0]) word)
+  (cat #[bin .BITVECTOR_XOR (extract 7 7 word) bit, bin .BITVECTOR_XOR (extract 6 0 word) (bv 7 0)])
+-- A zero-width suffix cannot be extracted. Keep looking for a usable split.
+#guard Id.run do
+  let a := cat #[word, bv 0 0]
+  let b := cat #[bv 7 1, bit]
+  return wordStep (byRule "bv-or-concat-pullup") (bin .BITVECTOR_OR a b)
+    (cat #[bin .BITVECTOR_OR (extract 7 1 a) (bv 7 1), bin .BITVECTOR_OR (extract 0 0 a) bit])
+#guard (byRule "bv-or-concat-pullup3" (bin .BITVECTOR_OR word (cat #[bit, bv 7 0]))).isNone
+#guard (byRule "bv-and-concat-pullup" (bin .BITVECTOR_AND word (cat #[bit, bv 6 0]))).isNone
+
 -- Every rule matching a bit-vector literal has a template or an explicit
 -- certificate for its list operands. Keep new literal rules visible here.
 #guard generatedRules.all fun r =>

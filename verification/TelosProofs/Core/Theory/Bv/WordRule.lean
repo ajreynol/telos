@@ -111,6 +111,126 @@ private theorem runs_sound (op : BitOp) {c a : Node} {w : Nat} {x y : BitVec w} 
       · obtain ⟨hp, _⟩ := List.cons.inj hp
         exact ⟨_, _, hp ▸ hs⟩
 
+/-! ## Pulling a concatenation out of a bitwise operation -/
+
+/-- Compute a group's value both alone and in front of any lower bits. -/
+private theorem group_value [LogosFacts] (hM : model_wf M) {g : List Node}
+    (hg : ∀ c ∈ g, (width? c).isSome) :
+    ∃ w, ∃ x : BitVec w, __smtx_model_eval M (chain g) = .Binary w x.toNat ∧
+      ∀ {cs : List Node} {v : Nat} {y : BitVec v},
+        __smtx_model_eval M (chain cs) = .Binary v y.toNat →
+        __smtx_model_eval M (chain (g ++ cs)) = .Binary (w + v) (x ++ y).toNat := by
+  induction g with
+  | nil =>
+    refine ⟨0, 0#0, evalBin M 0 0, ?_⟩
+    intro cs v y hy
+    exact hy.trans (binary_eq _ _ (by omega) fun i hi => by simp [hi])
+  | cons c g ih =>
+    obtain ⟨hc, hg⟩ := List.forall_mem_cons.mp hg
+    obtain ⟨u, hu⟩ := Option.isSome_iff_exists.mp hc
+    obtain ⟨a, ha⟩ := evalWord hM hu
+    obtain ⟨w, x, hx, hxs⟩ := ih hg
+    refine ⟨u + w, a ++ x, eval_cons ha hx, ?_⟩
+    intro cs v y hy
+    refine (eval_cons ha (hxs hy)).trans (binary_eq _ _ (by omega) fun i hi => ?_)
+    simp only [BitVec.getLsbD_append]
+    split_ifs <;> first | rfl | omega | congr 1 <;> omega
+
+private theorem joined [LogosFacts] (hM : model_wf M) {g : List Node} {p : Node} {w : Nat}
+    {x : BitVec w} {u : Nat} (hj : join g = some p) (hw : width? p = some u)
+    (hx : __smtx_model_eval M (chain g) = .Binary w x.toNat) : Has M p x := by
+  apply eval_join hj hx
+  intro c he
+  subst g
+  obtain rfl : c = p := Option.some.inj hj
+  exact ⟨_, evalWord hM hw⟩
+
+private theorem pull_piece (op : BitOp) {rest p : Node} {v w lo : Nat} {y : BitVec v}
+    {x : BitVec w} (hy : Has M rest y) (hx : Has M p x) (hw : 0 < w)
+    (ht : width? (extractNode (w + lo - 1) lo rest) = some w) :
+    Has M (Node.mkNode op.kind #[extractNode (w + lo - 1) lo rest, p])
+      (op.eval x (y.extractLsb' lo w)) := by
+  have he := eval_extract (w + lo - 1) lo w (by omega) (by omega) hy
+  refine (op.eval_app (cs := #[extractNode (w + lo - 1) lo rest, p]) (by simp) ht ?_).trans ?_
+  · intro c hc
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
+    rcases hc with rfl | rfl
+    · rw [val_eq he, he]
+    · rw [val_eq hx, hx]
+  · simp only [BitOp.fold, List.foldr_cons, List.foldr_nil, op.eval_unit, val_eq he, val_eq hx]
+    rw [op.eval_comm]
+
+private theorem pull_bits (op : BitOp) {v w lo : Nat} (a : BitVec w) (x : BitVec lo) (y : BitVec v) :
+    (op.eval a (y.extractLsb' lo w) ++ op.eval x (y.extractLsb' 0 lo)) =
+      op.eval (a ++ x) (y.extractLsb' 0 (w + lo)) := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  cases op <;> simp only [BitOp.eval, BitVec.getLsbD_append, BitVec.getLsbD_and,
+    BitVec.getLsbD_or, BitVec.getLsbD_xor, BitVec.getLsbD_extractLsb']
+  all_goals
+    by_cases h : i < lo
+    · simp [h, hi]
+    · simp [h, hi, show i - lo < w by omega, show lo + (i - lo) = i by omega]
+
+/-- After processing the low groups, the result is the bitwise operation
+on their concatenation and the equally wide suffix of the other operands. -/
+private theorem pieces_sound [LogosFacts] (hM : model_wf M) (op : BitOp) {rest : Node}
+    {v : Nat} {y : BitVec v} (hy : Has M rest y) {gs : List (List Node)} {w : Nat} {ps : List Node}
+    (h : pullPieces op rest gs = some (w, ps)) :
+    ∃ x : BitVec w, __smtx_model_eval M (chain gs.flatten) = .Binary w x.toNat ∧
+      __smtx_model_eval M (chain ps) = .Binary w (op.eval x (y.extractLsb' 0 w)).toNat := by
+  induction gs generalizing w ps with
+  | nil =>
+    cases h
+    refine ⟨0#0, evalBin M 0 0, ?_⟩
+    rw [Subsingleton.elim (op.eval _ _) (0#0)]
+    exact evalBin M 0 0
+  | cons g gs ih =>
+    rw [pullPieces] at h
+    split at h <;> try contradiction
+    rename_i lo qs p hqs hj
+    split at h <;> try contradiction
+    rename_i u hu
+    dsimp only at h
+    split at h <;> try contradiction
+    rename_i hc
+    obtain ⟨hw, ht, hg⟩ := hc
+    cases h
+    obtain ⟨x, hx, hps⟩ := ih hqs
+    obtain ⟨d, a, ha, hax⟩ := group_value hM hg
+    have hp := joined hM hj hu ha
+    have hd : d = u := by
+      have hval := eval_val hM hu
+      rw [hp] at hval
+      exact_mod_cast (SmtValue.Binary.inj hval).1
+    subst d
+    refine ⟨a ++ x, hax hx, ?_⟩
+    rw [← pull_bits]
+    exact eval_cons (pull_piece op hy hp hw ht) hps
+
+private theorem pull_sound [LogosFacts] (hM : model_wf M) {op : BitOp} {before after : List Node}
+    {gs : List (List Node)} {n m : Node} (h : pullSides op before after gs = some (n, m)) :
+    __smtx_model_eval M n.toSmt = __smtx_model_eval M m.toSmt := by
+  simp only [pullSides] at h
+  split at h <;> try contradiction
+  rename_i c w ps hj hp
+  split at h <;> try contradiction
+  rename_i k hk
+  split at h <;> try contradiction
+  rename_i hc
+  obtain ⟨hne, hw, hm, hr⟩ := hc
+  cases h
+  have hy := nary_sound hM op hne hr
+  obtain ⟨x, hx, hz⟩ := pieces_sound hM op hy hp
+  have hn := nary_sound hM op (cs := before ++ c :: after) (w := w) (by simp) fun a ha => by
+    rcases List.mem_append.mp ha with ha | ha
+    · exact hr a (List.mem_append_left _ ha)
+    · rcases List.mem_cons.mp ha with rfl | ha
+      · exact hw
+      · exact hr a (List.mem_append_right _ ha)
+  rw [hn, joined hM hk hm hz, op.fold_middle, val_eq (joined hM hj hw hx)]
+  simp
+
 /-! ## Repetition -/
 
 private theorem eval_repeat {x m : Node} {w : Nat} {a : BitVec w}
@@ -354,6 +474,8 @@ private theorem mulPow2_value [LogosFacts] (hM : model_wf M) (neg : Bool) {w a :
 private theorem sides_sound [LogosFacts] (hM : model_wf M) {r : WordRule} {n m : Node}
     (h : r.sides = some (n, m)) : __smtx_model_eval M n.toSmt = __smtx_model_eval M m.toSmt := by
   cases r with
+  | pullUp op split before cs after =>
+    exact pull_sound hM (op := op) (before := before) (after := after) (gs := split.groups cs) h
   | slicing op w v before after =>
     simp only [sides] at h
     split at h
