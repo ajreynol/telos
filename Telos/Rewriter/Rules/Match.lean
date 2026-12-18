@@ -734,6 +734,17 @@ private def substrConcatTailStep (n : Node) (mt : PMatch) : Option (Rw n) := do
       return ⟨c.rhs, hn ▸ .substrConcatTail c hc p (.refl _)⟩
   none
 
+/-- Evaluate a concrete length bound on nodes or use the caller's arithmetic proof. -/
+private def substrIncludeStep (takePrefix : Bool) (n : Node) (prove : Option PremiseProver) :
+    Option (Rw n) := do
+  let .app (.kind .STRING_SUBSTR) #[.app (.kind .STRING_CONCAT) ⟨a :: b :: cs⟩, i, k] := n | none
+  let c : SubstrInclude := ⟨if takePrefix then .takePrefix else .within i, a, b, cs, k⟩
+  if hn : c.lhs = n then
+    if hc : c.check = true then
+      let p ← evalTo c.premise Node.mkTrue <|> prove.bind (·.cert c.premise Node.mkTrue)
+      return ⟨c.rhs, hn ▸ .substrInclude c hc p (.refl _)⟩
+  none
+
 /-- Membership needs a proof from the strings rewriter. Asking the CPC
 evaluator first would translate the regex even though it cannot decide it. -/
 private def reConstElimStep (rule : ReConstElim.Rule) (n : Node) (prove : Option PremiseProver) :
@@ -832,6 +843,8 @@ def applyRaw (r : RuleSpec) (n : Node) (prove : Option PremiseProver := none) : 
   | .re_inter_const_elim => reConstElimStep (.remove true) n prove
   | .re_inter_cstring => reConstElimStep (.whole true) n prove
   | .re_inter_cstring_neg => reConstElimStep (.whole false) n prove
+  | .str_substr_len_include => substrIncludeStep false n prove
+  | .str_substr_len_include_pre => substrIncludeStep true n prove
   | _ => r.firstMatch n prove fun mt =>
     let σ := mt.1
     match r.rule with

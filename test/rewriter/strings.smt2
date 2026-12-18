@@ -121,3 +121,7 @@
 (simplify (re.inter r (str.to_re "x") (re.range "0" "9")))
 (simplify (re.inter (str.to_re "5") (re.range "0" "9") (re.range "a" "f")))
 (simplify (re.inter (str.to_re "5") (re.range "0" "9") (re.range "1" "6")))
+; A substring can end in the first component or include it and continue into the tail.
+(simplify (str.substr (str.++ s t) 1 (- (str.len s) 1)))
+(simplify (str.substr (str.++ s t) 0 (+ (str.len s) 1)))
+(simplify (str.substr (str.++ "ab" s t) 0 3))

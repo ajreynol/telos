@@ -352,6 +352,15 @@ private partial def emitChainSteps (X : Ext) : {n m : Node} → Certified n m �
     let f ← push ⟨.str_substr_concat2, [.node c.first, .node c.second, .term tail, .node c.start, .node c.count],
       [fact], .step⟩
     return #[f] ++ (← emitChainWith X rest)
+  | _, _, .substrInclude c _ p rest => do
+    let fact ← closeChain c.premise (← emitChainWith X p)
+    let ty := c.first.smtTypeF
+    let f ← match c.rule with
+      | .within i => push ⟨.str_substr_len_include,
+          [.node c.first, .term (LenConcat.tail (c.second :: c.rest) ty), .node i, .node c.count], [fact], .step⟩
+      | .takePrefix => push ⟨.str_substr_len_include_pre,
+          [.node c.first, .node c.second, .term (LenConcat.tail c.rest ty), .node c.count], [fact], .step⟩
+    return #[f] ++ (← emitChainWith X rest)
   | _, _, .reConstElim c _ p rest => do
     let fact ← closeChain c.premise (← emitChainWith X p)
     let tail := eoRightAssocNil (if c.inter then .re_inter else .re_union)

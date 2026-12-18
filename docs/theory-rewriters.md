@@ -182,6 +182,13 @@ singleton language or the empty language. Both checks keep the remaining
 regex operands as nodes until proof output. The proof exporter
 reconstructs the CPC list with `re.none` for union or `re.all` for intersection.
 
+`Certified.substrInclude` combines a length bound with a string or sequence
+concatenation. If the substring ends within the first component, the
+rewriter drops the tail. If it starts at zero and covers the first component,
+the rewriter keeps that component and takes the remaining length from the
+tail. `LenConcat.concatOf` unwraps a one-element tail, and the exporter
+uses the sequence type to reconstruct the empty list argument.
+
 For a normalization rule (`= a b` accepted when Logos's normal forms of `a` and
 `b` agree), the proof has the shape of `TelosProofs/Core/Theory/Arith/PolyNorm.lean`:
 

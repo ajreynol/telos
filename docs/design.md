@@ -888,10 +888,17 @@ example) is exponential; and run-time checking is a constant cost on every step.
     intersection is the singleton. Otherwise it is empty. This saves
     66 runs of the negative rule in the fixed sample, from 743 to 677
     runs with zero readbacks.
-40. **Next, reduce the two shared replay sites.** The remaining 677 runs
-    are all in `strings`. Of these, 639 go through the general matcher,
-    including `str-substr-len-include-pre` (136) and
-    `str-substr-len-include` (50). The remaining 38 go through
+40. **Use length bounds to simplify a substring of a concatenation.**
+    `Certified.substrInclude` uses a proof that the substring ends
+    within the first component (`str-substr-len-include`) or starts at
+    zero and covers it (`str-substr-len-include-pre`). The matcher
+    evaluates concrete bounds on nodes and asks the premise prover for
+    symbolic bounds. This saves 50 and 136 runs respectively, reducing
+    the fixed sample from 677 to 491 runs with zero readbacks.
+41. **Next, reduce the two shared replay sites.** The remaining 491 runs
+    are all in `strings`. Of these, 453 go through the general matcher,
+    including `re-concat-star-repeat` (68), `re-concat-merge` (59)
+    and `re-concat-star-swap` (48). The remaining 38 go through
     `byChecker` for `str-in-re-consume` (34) and `str-in-re-eval` (4).
     Cover the rules outside the fixed sample as well before removing
     the site.

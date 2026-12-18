@@ -107,3 +107,6 @@ re.none
 re.none
 re.none
 (str.to_re "5")
+(str.substr s 1 (+ -1 (str.len s)))
+(str.++ s (str.substr t 0 1))
+(str.++ "ab" (str.substr (str.++ s t) 0 1))

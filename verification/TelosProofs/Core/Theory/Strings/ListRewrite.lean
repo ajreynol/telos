@@ -267,6 +267,20 @@ theorem equiv [LogosFacts] {c : ReConstElim} (h : c.check = true) (hp : c.premis
 
 end ReConstElim
 
+theorem LenConcat.checkTyped_sound {a z : Node} {cs : List Node} (h : LenConcat.checkTyped a z cs = true) :
+    ∃ E N, a.smtType = .Seq E ∧ ConcatEq.nilOf (.Seq E) = some N ∧ N.smtType = .Seq E ∧
+      z.smtType = .Seq E ∧ ∀ x ∈ cs, x.smtType = .Seq E := by
+  unfold LenConcat.checkTyped at h
+  split at h
+  next E he =>
+    cases hn : ConcatEq.nilOf (.Seq E) with
+    | none => simp [hn] at h
+    | some N =>
+      simp only [hn, Option.any_some, Bool.and_eq_true, beq_iff_eq, List.all_eq_true,
+        List.forall_mem_cons, smtTypeF_eq] at h
+      exact ⟨E, N, (smtTypeF_eq _).symm.trans he, hn, h⟩
+  next => contradiction
+
 namespace RevConcat
 
 open LenConcat
@@ -288,24 +302,10 @@ private theorem appendLast (cs : List Node) (z : Node) (E : SmtType) :
     AciProof.requires_true, concat_rec h, List.map_append]
   rfl
 
-private theorem check_sound {a z : Node} {cs : List Node} (h : check a cs z = true) :
-    ∃ E N, a.smtType = .Seq E ∧ ConcatEq.nilOf (.Seq E) = some N ∧ N.smtType = .Seq E ∧
-      z.smtType = .Seq E ∧ ∀ x ∈ cs, x.smtType = .Seq E := by
-  unfold check at h
-  split at h
-  next E he =>
-    cases hn : ConcatEq.nilOf (.Seq E) with
-    | none => simp [hn] at h
-    | some N =>
-      simp only [hn, Option.any_some, Bool.and_eq_true, beq_iff_eq, List.all_eq_true,
-        List.forall_mem_cons, smtTypeF_eq] at h
-      exact ⟨E, N, (smtTypeF_eq _).symm.trans he, hn, h⟩
-  next => contradiction
-
 theorem provesEq [LogosFacts] {a z n m : Node} {cs : List Node}
     (h : Ok a cs z n m) : ProvesEq (StaticProc.cmds (.revConcat a cs z) n m) n m := by
   obtain ⟨rfl, rfl, h⟩ := h
-  obtain ⟨E, N, ha, hn, hN, hz, hc⟩ := check_sound h
+  obtain ⟨E, N, ha, hn, hN, hz, hc⟩ := LenConcat.checkTyped_sound h
   have F := ConcatEq.nilFacts hn hN
   have hnT : termTy (typedNilOfType .str_concat (.Seq E)) = .Seq E := by
     rw [← F.toEo, termTy_toEo, hN]

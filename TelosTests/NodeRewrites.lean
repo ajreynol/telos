@@ -540,6 +540,44 @@ open StringsRewriter in
 private def rev (x : Node) := mkNode .STRING_REV #[x]
 private def concat (xs : Array Node) := mkNode .STRING_CONCAT xs
 
+section
+open ArithBounds
+
+private def substrAt (s i k : Node) := mkNode .STRING_SUBSTR #[s, i, k]
+
+private def tryInclude (takePrefix : Bool) (n : Node) :=
+  StringsRewriter.byRuleE (fun t => rewriteCert t)
+    (if takePrefix then "str-substr-len-include-pre" else "str-substr-len-include") n
+
+private def includeCert {n m : Node} : Certified n m → Bool
+  | .substrInclude _ _ p rest => staticSteps p && staticSteps rest
+  | _ => false
+
+private def includeStep (takePrefix : Bool) (n expected : Node) : Bool := Id.run do
+  let some r := tryInclude takePrefix n | return false
+  return includeCert r.2 && replay r expected
+
+#guard includeStep false (substrAt (concat #[lit "ab", str, u]) (int 1) (int 1))
+  (substrAt (lit "ab") (int 1) (int 1))
+#guard includeStep false (substrAt (concat #[str, u]) (int 0) (len str))
+  (substrAt str (int 0) (len str))
+#guard includeStep true (substrAt (concat #[str, u]) (int 0) (len str))
+  (concat #[str, substrAt u (int 0) (sub (len str) (len str))])
+#guard includeStep true (substrAt (concat #[lit "ab", str, u]) (int 0) (int 3))
+  (concat #[lit "ab", substrAt (concat #[str, u]) (int 0) (sub (int 3) (len (lit "ab")))])
+#guard Id.run do
+  let a := Node.var "a" (.sequence .integer)
+  let b := Node.var "b" (.sequence .integer)
+  return includeStep true (substrAt (concat #[a, b]) (int 0) (len a))
+    (concat #[a, substrAt b (int 0) (sub (len a) (len a))])
+#guard (tryInclude false (substrAt (concat #[lit "a", str]) (int 1) (int 1))).isNone
+#guard (tryInclude true (substrAt (concat #[lit "ab", str]) (int 0) (int 1))).isNone
+#guard (tryInclude true (substrAt (concat #[str, u]) (int 1) (len str))).isNone
+#guard (tryInclude true (substrAt (concat #[str, u, x]) (int 0) (len str))).isNone
+#guard (tryInclude false (substrAt (concat #[str, u]) (int 0) str)).isNone
+
+end
+
 -- Replay every premise, including the reversed prefix and suffix
 -- equations that supply the replacement rule's last two arguments.
 private def replaceAt (s t r : Node) := mkNode .STRING_REPLACE #[s, t, r]

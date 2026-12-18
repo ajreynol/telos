@@ -16,6 +16,7 @@ import Telos.Core.Theory.Strings.IndexofStrip
 import Telos.Core.Theory.Strings.LenUnify
 import Telos.Core.Theory.Strings.SeqNe
 import Telos.Core.Theory.Strings.SubstrConcatTail
+import Telos.Core.Theory.Strings.SubstrInclude
 
 /-!
 # Certified rewrite steps
@@ -97,6 +98,9 @@ inductive Certified : Node → Node → Type
   /-- Skip the first component when the substring starts at or beyond its end. -/
   | substrConcatTail {m : Node} (c : SubstrConcatTail) :
       c.check = true → Certified c.premise Node.mkTrue → Certified c.rhs m → Certified c.lhs m
+  /-- Keep part or all of a concatenation's first component using a length bound. -/
+  | substrInclude {m : Node} (c : SubstrInclude) :
+      c.check = true → Certified c.premise Node.mkTrue → Certified c.rhs m → Certified c.lhs m
   /-- Simplify a regex union or intersection using a certified membership test. -/
   | reConstElim {m : Node} (c : ReConstElim) :
       c.check = true → Certified c.premise c.value → Certified c.rhs m → Certified c.lhs m
@@ -169,6 +173,7 @@ def Certified.trans {a b c : Node} : Certified a b → Certified b c → Certifi
   | .containsConcat c h p rest, h₂ => .containsConcat c h p (rest.trans h₂)
   | .containsSplitChar c h p rest, h₂ => .containsSplitChar c h p (rest.trans h₂)
   | .substrConcatTail c h p rest, h₂ => .substrConcatTail c h p (rest.trans h₂)
+  | .substrInclude c h p rest, h₂ => .substrInclude c h p (rest.trans h₂)
   | .reConstElim c h p rest, h₂ => .reConstElim c h p (rest.trans h₂)
   | .indexofStrip c h e a b p rest, h₂ => .indexofStrip c h e a b p (rest.trans h₂)
   | .lenUnify c h g z k rest, h₂ => .lenUnify c h g z k (rest.trans h₂)

@@ -72,6 +72,14 @@ def check (c : ReConstElim) : Bool :=
 
 end ReConstElim
 
+/-- Check the actual empty sequence so datatype elements are supported too. -/
+def LenConcat.checkTyped (a b : Node) (cs : List Node) : Bool :=
+  match a.smtTypeF with
+  | .Seq e =>
+    (ConcatEq.nilOf (.Seq e)).any (fun t => t.smtTypeF == .Seq e) &&
+      (b :: cs).all (fun t => t.smtTypeF == .Seq e)
+  | _ => false
+
 namespace RevConcat
 
 def rev (s : Node) : Node := mkNode .STRING_REV #[s]
@@ -83,13 +91,8 @@ def lhs (a : Node) (cs : List Node) (z : Node) : Node :=
 def rhs (a : Node) (cs : List Node) (z : Node) : Node :=
   mkNode .STRING_CONCAT #[rev z, rev (LenConcat.concatOf a cs)]
 
-/-- Check the actual empty sequence so datatype elements are supported too. -/
 def check (a : Node) (cs : List Node) (z : Node) : Bool :=
-  match a.smtTypeF with
-  | .Seq e =>
-    (ConcatEq.nilOf (.Seq e)).any (fun t => t.smtTypeF == .Seq e) &&
-      (z :: cs).all (fun t => t.smtTypeF == .Seq e)
-  | _ => false
+  LenConcat.checkTyped a z cs
 
 def Ok (a : Node) (cs : List Node) (z n m : Node) : Prop :=
   n = lhs a cs z ∧ m = rhs a cs z ∧ check a cs z = true

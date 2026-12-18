@@ -12,6 +12,7 @@ import TelosProofs.Core.Theory.Strings.IndexofStrip
 import TelosProofs.Core.Theory.Strings.LenUnify
 import TelosProofs.Core.Theory.Strings.SeqNe
 import TelosProofs.Core.Theory.Strings.SubstrConcatTail
+import TelosProofs.Core.Theory.Strings.SubstrInclude
 
 /-!
 # Certified steps are equivalences
@@ -197,6 +198,9 @@ theorem Certified.equiv {n m : Node} (h : Certified n m) (hn : n.WellTyped) : n.
     have h₁ := c.equiv hc (ihp (c.premise_wellTyped hc))
     exact h₁.trans (ih h₁.wellTyped_right)
   | substrConcatTail c hc _ _ ihp ih =>
+    have h₁ := c.equiv hc (ihp (c.premise_wellTyped hc))
+    exact h₁.trans (ih h₁.wellTyped_right)
+  | substrInclude c hc _ _ ihp ih =>
     have h₁ := c.equiv hc (ihp (c.premise_wellTyped hc))
     exact h₁.trans (ih h₁.wellTyped_right)
   | reConstElim c hc _ _ ihp ih =>
