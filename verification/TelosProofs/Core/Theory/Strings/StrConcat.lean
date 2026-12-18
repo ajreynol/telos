@@ -55,6 +55,11 @@ private def rule : StrConcat → CRule
   | .indexFirst .. => .str_indexof_contains_pre
   | .replaceFirst .. => .str_replace_find_first_concat
   | .replacePrefix .. => .str_replace_prefix
+  | .indexFind .. => .str_indexof_contains_concat_pre
+  | .replaceFind .. => .str_replace_find_pre
+  | .replaceOne .. => .str_replace_one_pre
+  | .stripInt front .. =>
+    if front then .str_contains_strip_from_int_pre else .str_contains_strip_from_int_post
 
 private def args : StrConcat → CArgList
   | .toInt xs s ys => argListT [tail xs, s.toEo, tail ys]
@@ -66,6 +71,14 @@ private def args : StrConcat → CArgList
   | .indexFirst a xs s i => argListT [a.toEo, LenConcat.tail xs a.smtType, s.toEo, i.toEo]
   | .replaceFirst a xs s r pre post =>
     argListT [a.toEo, LenConcat.tail xs a.smtType, s.toEo, r.toEo, pre.toEo, post.toEo]
+  | .indexFind xs s b ys =>
+    argListT [LenConcat.tail xs s.smtType, s.toEo, LenConcat.tail ys s.smtType, b.toEo]
+  | .replaceFind xs s ys r =>
+    argListT [s.toEo, r.toEo, LenConcat.tail xs s.smtType, LenConcat.tail ys s.smtType]
+  | .replaceOne xs a ys s r =>
+    argListT [a.toEo, s.toEo, r.toEo, LenConcat.tail xs a.smtType, LenConcat.tail ys a.smtType]
+  | .stripInt true i b xs s => argListT [i.toEo, b.toEo, tail xs, s.toEo]
+  | .stripInt false i b xs s => argListT [tail xs, b.toEo, i.toEo, s.toEo]
 
 private def facts (c : StrConcat) := c.premises.map fun p => eqFormula p.1 p.2
 
@@ -310,6 +323,196 @@ private theorem replaceFirst_step [LogosFacts] {a s r pre post : Node} {xs : Lis
   simp only [eo_eq_self (seqNe ha), eo_eq_self (seqNe hs), eo_eq_self (seqNe hp), eo_eq_self (seqNe hq)]
   rfl
 
+open LenConcat (append_tail tail_type_of_nil)
+
+private theorem aroundEo {a : Node} {xs ys : List Node} {E : SmtType}
+    (ha : a.smtType = .Seq E) (hx : ∀ x ∈ xs, x.smtType = .Seq E) :
+    __eo_list_singleton_elim (.UOp .str_concat) (LenConcat.tail (xs ++ a :: ys) (.Seq E)) =
+      (around xs a ys).toEo := by
+  cases xs with
+  | nil => exact single ys ha
+  | cons b xs =>
+    have hb := hx b (by simp)
+    have hne : xs ++ a :: ys ≠ [] := by simp
+    have h := single (xs ++ a :: ys) hb
+    cases he : xs ++ a :: ys with
+    | nil => contradiction
+    | cons c cs =>
+      rw [he] at h
+      simp only [around, List.cons_append, he]
+      exact h
+
+private theorem aroundTy {a : Node} {xs ys : List Node} {E : SmtType}
+    (hn : termTy (typedNilOfType .str_concat (.Seq E)) = .Seq E)
+    (ha : a.smtType = .Seq E) (hx : ∀ x ∈ xs, x.smtType = .Seq E)
+    (hy : ∀ y ∈ ys, y.smtType = .Seq E) : (around xs a ys).smtType = .Seq E := by
+  have ht : ∀ x ∈ xs ++ a :: ys, x.smtType = .Seq E :=
+    List.forall_mem_append.mpr ⟨hx, List.forall_mem_cons.mpr ⟨ha, hy⟩⟩
+  by_cases hl : 2 ≤ (xs ++ a :: ys).length
+  · have he : around xs a ys = cat (xs ++ a :: ys) := by
+      cases xs with
+      | nil => cases ys with
+        | nil => simp at hl
+        | cons => rfl
+      | cons => rfl
+    rw [he, ← termTy_toEo, cat, LenConcat.toEo_concat_list hl ht]
+    exact tail_type_of_nil hn ht
+  · cases xs <;> cases ys <;> first | exact ha | simp at hl
+
+private theorem replaceEo (a s r : Node) :
+    (replace a s r).toEo = .Apply (.Apply (.Apply (.UOp .str_replace) a.toEo) s.toEo) r.toEo :=
+  ScopedLemma.toEo_spine3 rfl _ _ _
+
+private theorem replaceTy {a s r : Node} {E : SmtType} (ha : a.smtType = .Seq E)
+    (hs : s.smtType = .Seq E) (hr : r.smtType = .Seq E) : (replace a s r).smtType = .Seq E := by
+  rw [← termTy_toEo, replaceEo, termTy_str_replace, termTy_toEo, termTy_toEo, termTy_toEo, ha, hs, hr]
+  simp [__smtx_typeof_seq_op_3, native_ite, native_Teq]
+
+private theorem appendPiece (E : SmtType) (xs : List Node) (a : Node) (ys : List Node) :
+    __eo_list_concat (.UOp .str_concat) (LenConcat.tail xs (.Seq E))
+      (.Apply (.Apply (.UOp .str_concat) a.toEo) (LenConcat.tail ys (.Seq E))) =
+      LenConcat.tail (xs ++ a :: ys) (.Seq E) := append_tail E xs (a :: ys)
+
+private theorem appendLast (E : SmtType) (xs : List Node) (a : Node) :
+    __eo_list_concat (.UOp .str_concat) (LenConcat.tail xs (.Seq E))
+      (.Apply (.Apply (.UOp .str_concat) a.toEo) (typedNilOfType .str_concat (.Seq E))) =
+      LenConcat.tail (xs ++ [a]) (.Seq E) := appendPiece E xs a []
+
+private theorem appendPair (E : SmtType) (xs : List Node) (a b : Node) (ys : List Node) :
+    __eo_list_concat (.UOp .str_concat) (LenConcat.tail xs (.Seq E))
+      (.Apply (.Apply (.UOp .str_concat) a.toEo)
+        (.Apply (.Apply (.UOp .str_concat) b.toEo) (LenConcat.tail ys (.Seq E)))) =
+      LenConcat.tail (xs ++ a :: b :: ys) (.Seq E) := appendPiece E xs a (b :: ys)
+
+private theorem indexFind_step [LogosFacts] {s b : Node} {xs ys : List Node}
+    (h : (indexFind xs s b ys).Shape) : (indexFind xs s b ys).StepOk := by
+  simp only [Shape] at h
+  obtain ⟨E, N, hs, hn, hN, hb, hxy⟩ := LenConcat.checkTyped_sound h
+  obtain ⟨hx, hy⟩ := List.forall_mem_append.mp hxy
+  have F := ConcatEq.nilFacts hn hN
+  have hnil : termTy (typedNilOfType .str_concat (.Seq E)) = .Seq E := by rw [← F.toEo, termTy_toEo, hN]
+  have ht := tail_type_of_nil hnil hx
+  have hu := tail_type_of_nil hnil hy
+  have hp := aroundTy (ys := []) hnil hs hx (by simp)
+  have hl : (cat (xs ++ s :: b :: ys)).toEo = LenConcat.tail (xs ++ s :: b :: ys) (.Seq E) :=
+    LenConcat.toEo_concat_list (by simp; omega) (List.forall_mem_append.mpr
+      ⟨hx, List.forall_mem_cons.mpr ⟨hs, List.forall_mem_cons.mpr ⟨hb, hy⟩⟩⟩)
+  refine ⟨cmdTranslationOk_of_args ⟨seqTr (by rw [hs]; exact ht), seqTr hs, seqTr (by rw [hs]; exact hu),
+    seqTr hb, trivial⟩, ?_⟩
+  show __eo_prog_str_indexof_contains_concat_pre (LenConcat.tail xs s.smtType) s.toEo
+      (LenConcat.tail ys s.smtType) b.toEo =
+    eqFormula (indexOf (cat (xs ++ s :: b :: ys)) s zero) (indexOf (around xs s []) s zero)
+  simp only [hs, eqFormula, eoApp2, indexOf, zero, intEo,
+    toEo_k3 (k := .STRING_INDEXOF) (op := .str_indexof) rfl, hl]
+  rw [__eo_prog_str_indexof_contains_concat_pre.eq_5 _ _ _ _ (tail_ne _) (seqNe hs) (tail_ne _)
+    (seqNe hb), F.nil _ ht, mk_apply (by simp) F.list.ne, appendPair, appendLast, aroundEo hs hx]
+  simp (disch := first | exact tail_ne _ | exact seqNe hs | exact seqNe hp | simp) only [mk_apply]
+
+private theorem replaceFind_step [LogosFacts] {s r : Node} {xs ys : List Node}
+    (h : (replaceFind xs s ys r).Shape) : (replaceFind xs s ys r).StepOk := by
+  simp only [Shape] at h
+  obtain ⟨E, N, hs, hn, hN, hr, hxy⟩ := LenConcat.checkTyped_sound h.2
+  obtain ⟨hx, hy⟩ := List.forall_mem_append.mp hxy
+  have F := ConcatEq.nilFacts hn hN
+  have hnil : termTy (typedNilOfType .str_concat (.Seq E)) = .Seq E := by rw [← F.toEo, termTy_toEo, hN]
+  have ht := tail_type_of_nil hnil hx
+  have hu := tail_type_of_nil hnil hy
+  have hp := aroundTy (ys := []) hnil hs hx (by simp)
+  have hl : (cat (xs ++ s :: ys)).toEo = LenConcat.tail (xs ++ s :: ys) (.Seq E) :=
+    LenConcat.toEo_concat_list h.1 (List.forall_mem_append.mpr ⟨hx, List.forall_mem_cons.mpr ⟨hs, hy⟩⟩)
+  refine ⟨cmdTranslationOk_of_args ⟨seqTr hs, seqTr hr, seqTr (by rw [hs]; exact ht),
+    seqTr (by rw [hs]; exact hu), trivial⟩, ?_⟩
+  show __eo_prog_str_replace_find_pre s.toEo r.toEo (LenConcat.tail xs s.smtType)
+      (LenConcat.tail ys s.smtType) =
+    eqFormula (replace (cat (xs ++ s :: ys)) s r) (concatOf (replace (around xs s []) s r) ys)
+  have hsingle := single ys (replaceTy hp hs hr)
+  rw [replaceEo] at hsingle
+  rw [hs, __eo_prog_str_replace_find_pre.eq_5 _ _ _ _ (seqNe hs) (seqNe hr) (tail_ne _) (tail_ne _),
+    F.nil _ ht, mk_apply (by simp) F.list.ne, appendPiece, appendLast, aroundEo hs hx]
+  simp (disch := first | exact tail_ne _ | exact seqNe hs | exact seqNe hr | exact seqNe hp |
+    exact restNe (replaceTy hp hs hr) | simp) only [mk_apply, hsingle, eqFormula, eoApp2, replaceEo, hl]
+
+private theorem replaceOne_step [LogosFacts] {a s r : Node} {xs ys : List Node}
+    (h : (replaceOne xs a ys s r).Shape) : (replaceOne xs a ys s r).StepOk := by
+  simp only [Shape] at h
+  obtain ⟨E, N, ha, hn, hN, hs, hxy⟩ := LenConcat.checkTyped_sound h
+  obtain ⟨hr, hxy⟩ := List.forall_mem_cons.mp hxy
+  obtain ⟨hx, hy⟩ := List.forall_mem_append.mp hxy
+  have F := ConcatEq.nilFacts hn hN
+  have hnil : termTy (typedNilOfType .str_concat (.Seq E)) = .Seq E := by rw [← F.toEo, termTy_toEo, hN]
+  have ht := tail_type_of_nil hnil hx
+  have hu := tail_type_of_nil hnil hy
+  have hp := aroundTy hnil ha hx hy
+  have hrep := replaceTy hp hs hr
+  have hrepNil := F.nil (replace (around xs a ys) s r).toEo hrep
+  rw [replaceEo] at hrepNil
+  have hl : (cat (xs ++ a :: (ys ++ [a]))).toEo = LenConcat.tail (xs ++ a :: (ys ++ [a])) (.Seq E) :=
+    LenConcat.toEo_concat_list (by simp; omega) (List.forall_mem_append.mpr
+      ⟨hx, List.forall_mem_cons.mpr ⟨ha, List.forall_mem_append.mpr ⟨hy, by simp [ha]⟩⟩⟩)
+  refine ⟨cmdTranslationOk_of_args ⟨seqTr ha, seqTr hs, seqTr hr, seqTr (by rw [ha]; exact ht),
+    seqTr (by rw [ha]; exact hu), trivial⟩, ?_⟩
+  show __eo_prog_str_replace_one_pre a.toEo s.toEo r.toEo (LenConcat.tail xs a.smtType)
+      (LenConcat.tail ys a.smtType) (.pf (eqFormula (lenNode s) one)) =
+    eqFormula (replace (cat (xs ++ a :: (ys ++ [a]))) s r) (cat [replace (around xs a ys) s r, a])
+  simp only [ha, eqFormula, eoApp2, toEo_len, one, intEo, catPair a [] hrep, replaceEo, hl]
+  rw [__eo_prog_str_replace_one_pre.eq_6 _ _ _ _ _ _ (seqNe ha) (seqNe hs) (seqNe hr)
+    (tail_ne _) (tail_ne _), eo_eq_self (seqNe hs), requires_true, F.nil _ ht,
+    mk_apply (by simp) F.list.ne, appendLast, mk_apply (by simp) (tail_ne _), appendPiece, appendPiece,
+    aroundEo ha hx]
+  simp (disch := first | exact tail_ne _ | exact seqNe hs | exact seqNe hr | exact seqNe hp | exact F.list.ne | simp)
+    only [mk_apply, hrepNil]
+  rfl
+
+private theorem itosTy {i : Node} (hi : i.smtType = .Int) : (itos i).smtType = .Seq .Char := by
+  rw [← termTy_toEo, itos, toEo_k1 (op := .str_from_int) rfl, termTy_str_from_int, termTy_toEo, hi]
+  rfl
+
+private theorem stripInt_step {front : Bool} {i b s : Node} {xs : List Node}
+    (h : (stripInt front i b xs s).Shape) : (stripInt front i b xs s).StepOk := by
+  simp only [Shape, Strings, List.forall_mem_cons, smtTypeF_eq] at h
+  obtain ⟨hi, hb, hs, hx⟩ := h
+  have hiS := toEo_ne_stuck (a := i) (by simp [smtTypeF_eq, hi])
+  have hwt : i.WellTyped := by simp [WellTyped, hi]
+  have ha := itosTy hi
+  cases front
+  · have hp := aroundTy (E := .Char) (ys := []) (termTy_string []) hb hx (by simp)
+    have hl : (cat (xs ++ [b, itos i])).toEo = tail (xs ++ [b, itos i]) :=
+      catEo (by simp) (List.forall_mem_append.mpr ⟨hx, by simp [ha, hb]⟩)
+    have hcat : __eo_list_concat (.UOp .str_concat) (tail xs)
+        (.Apply (.Apply (.UOp .str_concat) b.toEo)
+          (.Apply (.Apply (.UOp .str_concat) (.Apply (.UOp .str_from_int) i.toEo)) (.String []))) =
+        tail (xs ++ [b, itos i]) := by
+      have he := appendPair .Char xs b (itos i) []
+      rw [itos, toEo_k1 (op := .str_from_int) rfl] at he
+      exact he
+    have hend : __eo_list_concat (.UOp .str_concat) (tail xs)
+        (.Apply (.Apply (.UOp .str_concat) b.toEo) (.String [])) = tail (xs ++ [b]) :=
+      appendLast .Char xs b
+    refine ⟨cmdTranslationOk_of_args ⟨tail_tr hx, seqTr hb, hwt, seqTr hs, trivial⟩, ?_⟩
+    show __eo_prog_str_contains_strip_from_int_post (tail xs) b.toEo i.toEo s.toEo
+      (.pf (eqFormula (boundary false s) mkFalse)) =
+        eqFormula (contains (cat (xs ++ [b, itos i])) s) (contains (around xs b []) s)
+    simp only [eqFormula, eoApp2, boundary, Bool.false_eq_true, ↓reduceIte, one, intEo, toEo_len,
+      mkFalse, boolEo, contains, substr, toEo_k1 (k := .STRING_IS_DIGIT) (op := .str_is_digit) rfl,
+      toEo_k2 (k := .SUB) (op := .neg) rfl, toEo_k3 (k := .STRING_SUBSTR) (op := .str_substr) rfl,
+      toEo_k2 (k := .STRING_CONTAINS) (op := .str_contains) rfl, hl]
+    rw [__eo_prog_str_contains_strip_from_int_post.eq_5 _ _ _ _ _ _ (tail_ne _) (seqNe hb) hiS
+      (seqNe hs), eo_eq_self (seqNe hs)]
+    change __eo_requires (.Boolean true) (.Boolean true) _ = _
+    rw [requires_true, hcat, hend, aroundEo hb hx]
+    simp (disch := first | exact tail_ne _ | exact seqNe hp | exact seqNe hs | simp) only [mk_apply]
+  · refine ⟨cmdTranslationOk_of_args ⟨hwt, seqTr hb, tail_tr hx, seqTr hs, trivial⟩, ?_⟩
+    show __eo_prog_str_contains_strip_from_int_pre i.toEo b.toEo (tail xs) s.toEo
+      (.pf (eqFormula (boundary true s) mkFalse)) =
+        eqFormula (contains (cat (itos i :: b :: xs)) s) (contains (concatOf b xs) s)
+    simp only [eqFormula, eoApp2, boundary, ↓reduceIte, one, zero, intEo, mkFalse, boolEo, contains,
+      substr, toEo_k1 (k := .STRING_IS_DIGIT) (op := .str_is_digit) rfl,
+      toEo_k3 (k := .STRING_SUBSTR) (op := .str_substr) rfl,
+      toEo_k2 (k := .STRING_CONTAINS) (op := .str_contains) rfl, catPair b xs ha]
+    rw [__eo_prog_str_contains_strip_from_int_pre.eq_5 _ _ _ _ _ hiS (seqNe hb) (tail_ne _) (seqNe hs),
+      eo_eq_self (seqNe hs), requires_true, single xs hb, itos, toEo_k1 (op := .str_from_int) rfl]
+    simp (disch := first | exact restNe hb | exact seqNe hs | simp) only [mk_apply]
+
 theorem equiv [LogosFacts] {c : StrConcat} (h : c.Ok)
     (hp : ∀ p ∈ c.premises, p.1.Equiv p.2) : c.lhs.Equiv c.rhs := by
   have hs : c.StepOk := by
@@ -322,6 +525,10 @@ theorem equiv [LogosFacts] {c : StrConcat} (h : c.Ok)
     | indexFirst => exact indexFirst_step h.1
     | replaceFirst => exact replaceFirst_step h.1
     | replacePrefix => exact replacePrefix_step h.1
+    | indexFind => exact indexFind_step h.1
+    | replaceFind => exact replaceFind_step h.1
+    | replaceOne => exact replaceOne_step h.1
+    | stripInt => exact stripInt_step h.1
   obtain ⟨htrans, hstep⟩ := hs
   have hv : ∀ p ∈ c.facts, Valid p := by
     simp only [facts, List.mem_map]

@@ -980,6 +980,33 @@ def applyRaw (r : RuleSpec) (n : Node) (prove : Option PremiseProver := none) : 
       let some (.node s) := (σ[2]?.join : Option Binding) | none
       let some (.node t) := (σ[3]?.join : Option Binding) | none
       replaceFirstStep n a xs s t prove
+  | .str_indexof_contains_concat_pre => strConcatStep r n prove fun get => do
+    let some (.list .STRING_CONCAT xs _) := get 0 | none
+    let some (.node s) := get 1 | none
+    let some (.list .STRING_CONCAT ys _) := get 2 | none
+    let some (.node b) := get 3 | none
+    return .indexFind xs s b ys
+  | .str_replace_find_pre => strConcatStep r n prove fun get => do
+    let some (.node s) := get 0 | none
+    let some (.node t) := get 1 | none
+    let some (.list .STRING_CONCAT xs _) := get 2 | none
+    let some (.list .STRING_CONCAT ys _) := get 3 | none
+    return .replaceFind xs s ys t
+  | .str_replace_one_pre => strConcatStep r n prove fun get => do
+    let some (.node a) := get 0 | none
+    let some (.node s) := get 1 | none
+    let some (.node t) := get 2 | none
+    let some (.list .STRING_CONCAT xs _) := get 3 | none
+    let some (.list .STRING_CONCAT ys _) := get 4 | none
+    return .replaceOne xs a ys s t
+  | .str_contains_strip_from_int_pre | .str_contains_strip_from_int_post =>
+    let front := r.rule matches .str_contains_strip_from_int_pre
+    strConcatStep r n prove fun get => do
+      let some (.node i) := get (if front then 0 else 2) | none
+      let some (.node b) := get 1 | none
+      let some (.list .STRING_CONCAT xs _) := get (if front then 2 else 0) | none
+      let some (.node s) := get 3 | none
+      return .stripInt front i b xs s
   | .str_to_int_concat_neg_one => strConcatStep r n prove fun get => do
     let some (.list .STRING_CONCAT xs _) := get 0 | none
     let some (.node s) := get 1 | none

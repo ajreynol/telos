@@ -11,7 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 BIN = ROOT / ".lake/profile/.lake/build/bin"
 MODES = ("bool", "arith", "arrays", "datatypes", "quantifiers", "uf", "sets", "bv", "strings", "mixed")
-MAX_RUNS = {"strings": 53}
+MAX_RUNS = {"strings": 38}
 COLUMNS = ("checker: run", "checker: read back", "types: node fallback", "types: Logos fallback")
 
 
@@ -37,20 +37,19 @@ def main():
     if not all((BIN / name).is_file() for name in ("telos", "telos-fuzz")):
         sys.exit("Build the profiling executables first with scripts/build-profile.sh")
     print(f"{'input':<16}" + "".join(f"{c:>23}" for c in COLUMNS))
-    # Only fuzz-gaps still needs shared rewriter checks in this sample.
-    for option, path, max_runs in (("--solve", "test/solve/bv-shared-sum.smt2", 0),
-                                   ("--post-asserts", "test/preprocess/static-learning.smt2", 0),
-                                   ("--post-asserts", "test/preprocess/strings-len-unify.smt2", 0),
-                                   ("--post-asserts", "test/preprocess/ncs-rebuilt.smt2", 0),
-                                   ("--post-asserts", "test/preprocess/bv-extract-solve.smt2", 0),
-                                   ("--post-asserts", "test/preprocess/fuzz-gaps.smt2", 1)):
+    for option, path in (("--solve", "test/solve/bv-shared-sum.smt2"),
+                         ("--post-asserts", "test/preprocess/static-learning.smt2"),
+                         ("--post-asserts", "test/preprocess/strings-len-unify.smt2"),
+                         ("--post-asserts", "test/preprocess/ncs-rebuilt.smt2"),
+                         ("--post-asserts", "test/preprocess/bv-extract-solve.smt2"),
+                         ("--post-asserts", "test/preprocess/fuzz-gaps.smt2")):
         case = ROOT / path
         answer, counts = profile("telos", option, case)
         report(case.stem, counts)
         if answer != case.with_suffix(".expected").read_text() or not counts["pass"]:
             sys.exit(f"Unexpected output or missing pass profile for {case.stem}")
-        if counts["checker: run"] > max_runs or counts["checker: read back"]:
-            sys.exit(f"Expected at most {max_runs} checker runs and no readbacks for {case.stem}")
+        if counts["checker: run"] or counts["checker: read back"]:
+            sys.exit(f"Expected no checker runs or readbacks for {case.stem}")
     # Includes distinct singleton sets, certified via set disequalities.
     case = ROOT / "test/rewriter/uf.smt2"
     answer, counts = profile("telos", case)

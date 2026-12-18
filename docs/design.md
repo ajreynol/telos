@@ -924,14 +924,20 @@ example) is exponential; and run-time checking is a constant cost on every step.
     component (one). It can replace a matching prefix directly (seven)
     or compute the two pieces around the first occurrence (24).
     The fixed sample fell from 117 to 53 runs with zero readbacks.
-45. **Next, reduce the two shared replay sites.** The remaining 53 runs
-    are all in `strings`. The general matcher accounts for 15 runs
-    across `str-replace-find-pre`, `str-replace-one-pre`,
-    `str-indexof-contains-concat-pre` and the two
-    `str-contains-strip-from-int` rules. The remaining 38 go through
-    `byChecker` for `str-in-re-consume` (34) and `str-in-re-eval` (4).
-    Cover the rules outside the fixed sample as well before removing
-    the site.
+    Splitting containment also removed the last checker run from
+    the `fuzz-gaps` preprocessing example.
+45. **Bound a search using a known occurrence.** `Certified.strConcat`
+    trims the suffix for `str-replace-find-pre` (six runs) and
+    `str-indexof-contains-concat-pre` (three). With a single-character
+    needle, the last copy of a repeated component can be left out of
+    the replacement (two). The two `str-contains-strip-from-int` rules
+    use a nondigit at the relevant end of the needle (four). The fixed
+    sample fell from 53 to 38 runs with zero readbacks.
+46. **Next, extend regex membership coverage.** All 38 remaining runs
+    in the fixed sample go through `byChecker` for `str-in-re-consume`
+    (34) and `str-in-re-eval` (four rejected attempts). Both shared
+    replay sites still exist. Check rules outside the fixed sample
+    before removing either site.
     Track uses of `Node.ofEo`, typing fallbacks and the nil terminators that
     `Node.toEo` types (`typedNil`). Run `scripts/build-profile.sh` and then
     `python3 scripts/check/logos-profile.py` to repeat the fixed samples.

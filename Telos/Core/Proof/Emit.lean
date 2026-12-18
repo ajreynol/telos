@@ -375,6 +375,14 @@ private partial def emitChainSteps (X : Ext) : {n m : Node} → Certified n m �
           [.node a, .term (LenConcat.tail xs a.smtTypeF), .node s, .node r, .node pre, .node post])
       | .replacePrefix a b xs r => (.str_replace_prefix,
           [.node a, .node b, .term (LenConcat.tail xs a.smtTypeF), .node r])
+      | .indexFind xs s b ys => (.str_indexof_contains_concat_pre,
+          [.term (LenConcat.tail xs s.smtTypeF), .node s, .term (LenConcat.tail ys s.smtTypeF), .node b])
+      | .replaceFind xs s ys r => (.str_replace_find_pre,
+          [.node s, .node r, .term (LenConcat.tail xs s.smtTypeF), .term (LenConcat.tail ys s.smtTypeF)])
+      | .replaceOne xs a ys s r => (.str_replace_one_pre,
+          [.node a, .node s, .node r, .term (LenConcat.tail xs a.smtTypeF), .term (LenConcat.tail ys a.smtTypeF)])
+      | .stripInt true i b xs s => (.str_contains_strip_from_int_pre, [.node i, .node b, tail xs, .node s])
+      | .stripInt false i b xs s => (.str_contains_strip_from_int_post, [tail xs, .node b, .node i, .node s])
     let f ← push ⟨rule, args, facts.toList, .step⟩
     return #[f] ++ (← emitChainWith X rest)
   | _, _, .substrInclude c _ p rest => do

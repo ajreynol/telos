@@ -213,6 +213,15 @@ occurs after the start position or at it. For a replacement in the first
 component, the matcher evaluates the substrings on either side of the
 match and reverses those two proofs for the CPC premises.
 
+If a component equals the needle, the first match must end by the end
+of that component. The matcher keeps the preceding components in the
+search because an earlier match can cross a component boundary.
+`StrConcat.around` unwraps a singleton when both surrounding lists are
+empty. For a one-character needle, a repeated final component can be
+left untouched because any match there also occurs in the earlier copy.
+For containment, a nondigit at the start or end of the needle rules out
+overlap with a decimal conversion at that end of the haystack.
+
 For regex concatenations, `StaticProc.reConcatPair` and
 `Certified.reConcatNullable` preserve the operands before and after the
 matched pair. The latter tries each candidate next to the universal

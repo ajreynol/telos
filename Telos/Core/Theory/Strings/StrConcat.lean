@@ -19,6 +19,13 @@ inductive StrConcat where
   | indexFirst (a : Node) (xs : List Node) (s i : Node)
   | replaceFirst (a : Node) (xs : List Node) (s r pre post : Node)
   | replacePrefix (a b : Node) (xs : List Node) (r : Node)
+  /-- A component known to occur bounds the search for the first match. -/
+  | indexFind (xs : List Node) (s b : Node) (ys : List Node)
+  | replaceFind (xs : List Node) (s : Node) (ys : List Node) (r : Node)
+  /-- A repeated final component cannot contain the first match of a single character. -/
+  | replaceOne (xs : List Node) (a : Node) (ys : List Node) (s r : Node)
+  /-- Strip a decimal conversion at a nondigit boundary. -/
+  | stripInt (front : Bool) (i b : Node) (xs : List Node) (s : Node)
 
 namespace StrConcat
 
@@ -50,6 +57,18 @@ def beforeMatch (a s : Node) := substr a zero (indexOf a s zero)
 
 def afterMatch (a s : Node) := substr a (add (indexOf a s zero) (lenNode s)) (lenNode a)
 
+/-- Keep the distinguished piece alone when both surrounding lists are empty. -/
+def around (xs : List Node) (a : Node) (ys : List Node) : Node :=
+  match xs with
+  | [] => concatOf a ys
+  | _ :: _ => cat (xs ++ a :: ys)
+
+def itos (i : Node) := mkNode .STRING_ITOS #[i]
+
+def boundary (front : Bool) (s : Node) :=
+  let i := if front then zero else mkNode .SUB #[lenNode s, one]
+  mkNode .STRING_IS_DIGIT #[substr s i one]
+
 def lhs : StrConcat → Node
   | .toInt xs s ys => stoi (cat (xs ++ s :: ys))
   | .base left a b xs => if left then leq (cat (a :: xs)) b else leq a (cat (b :: xs))
@@ -59,6 +78,11 @@ def lhs : StrConcat → Node
   | .indexFirst a xs s i => indexOf (cat (a :: xs)) s i
   | .replaceFirst a xs s r .. => replace (cat (a :: xs)) s r
   | .replacePrefix a b xs r => replace (cat (a :: b :: xs)) a r
+  | .indexFind xs s b ys => indexOf (cat (xs ++ s :: b :: ys)) s zero
+  | .replaceFind xs s ys r => replace (cat (xs ++ s :: ys)) s r
+  | .replaceOne xs a ys s r => replace (cat (xs ++ a :: (ys ++ [a]))) s r
+  | .stripInt true i b xs s => contains (cat (itos i :: b :: xs)) s
+  | .stripInt false i b xs s => contains (cat (xs ++ [b, itos i])) s
 
 def rhs : StrConcat → Node
   | .toInt .. => negOne
@@ -69,6 +93,11 @@ def rhs : StrConcat → Node
   | .indexFirst a _ s i => indexOf a s i
   | .replaceFirst _ xs _ r pre post => cat (pre :: r :: post :: xs)
   | .replacePrefix _ b xs r => cat (r :: b :: xs)
+  | .indexFind xs s .. => indexOf (around xs s []) s zero
+  | .replaceFind xs s ys r => concatOf (replace (around xs s []) s r) ys
+  | .replaceOne xs a ys s r => cat [replace (around xs a ys) s r, a]
+  | .stripInt true _ b xs s => contains (concatOf b xs) s
+  | .stripInt false _ b xs s => contains (around xs b []) s
 
 /-- The true comparison needs disequality too. Equal pieces would leave the tails decisive. -/
 def premises : StrConcat → List (Node × Node)
@@ -84,7 +113,9 @@ def premises : StrConcat → List (Node × Node)
     [(mkNode .GT #[lenNode s, zero], mkTrue), (contains (substr a i (lenNode a)) s, mkTrue)]
   | .replaceFirst a _ s _ pre post =>
     [(mkNode .GEQ #[indexOf a s zero, zero], mkTrue), (pre, beforeMatch a s), (post, afterMatch a s)]
-  | .replacePrefix .. => []
+  | .replacePrefix .. | .indexFind .. | .replaceFind .. => []
+  | .replaceOne _ _ _ s _ => [(lenNode s, one)]
+  | .stripInt front _ _ _ s => [(boundary front s, mkFalse)]
 
 def Strings (xs : List Node) : Prop := ∀ x ∈ xs, x.smtTypeF = .Seq .Char
 
@@ -98,6 +129,10 @@ def Shape : StrConcat → Prop
   | .split a b xs s | .strip a b xs s | .replacePrefix a b xs s => checkTyped a b (s :: xs)
   | .indexFirst a xs s i => xs ≠ [] ∧ checkTyped a s xs ∧ i.smtTypeF = .Int
   | .replaceFirst a xs s r pre post => xs ≠ [] ∧ checkTyped a s (r :: pre :: post :: xs)
+  | .indexFind xs s b ys => checkTyped s b (xs ++ ys)
+  | .replaceFind xs s ys r => 2 ≤ (xs ++ s :: ys).length ∧ checkTyped s r (xs ++ ys)
+  | .replaceOne xs a ys s r => checkTyped a s (r :: (xs ++ ys))
+  | .stripInt _ i b xs s => i.smtTypeF = .Int ∧ Strings (b :: s :: xs)
 
 instance (c : StrConcat) : Decidable c.Shape := by cases c <;> unfold Shape <;> infer_instance
 

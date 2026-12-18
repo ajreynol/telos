@@ -153,3 +153,12 @@
 (simplify (str.replace (str.++ "ababa" t s) "ba" "r"))
 (simplify (str.indexof (str.++ "a" s "bc") "bc" 0))
 (simplify (str.replace (str.++ "a" s) "ab" "r"))
+; A known occurrence bounds the search. Decimal conversions can only contribute digits.
+(simplify (str.indexof (str.++ s t) s 0))
+(simplify (str.indexof (str.++ "b" s "a") s 0))
+(simplify (str.replace (str.++ s t s) t "r"))
+(simplify (str.replace (str.++ s s) "a" "b"))
+(simplify (str.replace (str.++ s t s) "ab" "r"))
+(simplify (str.contains (str.++ (str.from_int x) s) "a"))
+(simplify (str.contains (str.++ s (str.from_int x)) "ab"))
+(simplify (str.contains (str.++ s (str.from_int x)) "a2"))

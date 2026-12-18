@@ -639,6 +639,35 @@ private def searchStep (name : String) (n expected : Node) : Bool := Id.run do
   (concat #[lit "", u, lit "", str])
 #guard (byRule "str-replace-find-first-concat" (replace (concat #[lit "a", str]) (lit "ab") u)).isNone
 
+-- A known occurrence bounds the prefix, including when it is the first component.
+#guard strConcatStep "str-indexof-contains-concat-pre"
+  (indexOf (concat #[str, u]) str (int 0)) (indexOf str str (int 0))
+#guard strConcatStep "str-indexof-contains-concat-pre"
+  (indexOf (seqOf #[x, y, x, int 2]) (unitOf y) (int 0))
+  (indexOf (seqOf #[x, y]) (unitOf y) (int 0))
+#guard (byRule "str-indexof-contains-concat-pre" (indexOf (concat #[str, u]) u (int 0))).isNone
+#guard strConcatStep "str-replace-find-pre"
+  (replace (concat #[str, u, str, u]) u (lit "r"))
+  (concat #[replace (concat #[str, u]) u (lit "r"), str, u])
+#guard strConcatStep "str-replace-find-pre"
+  (replace (concat #[str, u]) str u) (concat #[replace str str u, u])
+#guard (byRule "str-replace-find-pre" (replace (concat #[str, u]) (lit "b") u)).isNone
+#guard strConcatStep "str-replace-one-pre"
+  (replace (concat #[str, str]) (lit "β") u) (concat #[replace str (lit "β") u, str])
+#guard searchStep "str-replace-one-pre"
+  (replace (seqOf #[y, x, y, x]) (unitOf y) singleton)
+  (concat #[replace (seqOf #[y, x, y]) (unitOf y) singleton, singleton])
+#guard (byRule "str-replace-one-pre" (replace (concat #[str, str]) (lit "ab") u)).isNone
+#guard (byRule "str-replace-one-pre" (replace (concat #[str, u]) (lit "a") u)).isNone
+
+-- The tested end of the needle must be a nondigit.
+#guard searchStep "str-contains-strip-from-int-pre"
+  (contains (concat #[StrConcat.itos x, str, u]) (lit "a2")) (contains (concat #[str, u]) (lit "a2"))
+#guard searchStep "str-contains-strip-from-int-post"
+  (contains (concat #[str, StrConcat.itos x]) (lit "2a")) (contains str (lit "2a"))
+#guard (byRule "str-contains-strip-from-int-pre" (contains (concat #[StrConcat.itos x, str]) (lit "2a"))).isNone
+#guard (byRule "str-contains-strip-from-int-post" (contains (concat #[str, StrConcat.itos x]) (lit "a2"))).isNone
+
 end
 
 section

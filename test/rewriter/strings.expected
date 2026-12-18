@@ -134,3 +134,11 @@ re.none
 (str.++ "arba" t s)
 (str.indexof (str.++ "a" s "bc") "bc" 0)
 (str.replace (str.++ "a" s) "ab" "r")
+0
+(str.indexof (str.++ "b" s) s 0)
+(str.++ (str.replace (str.++ s t) t "r") s)
+(str.++ (str.replace s "a" "b") s)
+(str.replace (str.++ s t s) "ab" "r")
+(str.contains s "a")
+(str.contains s "ab")
+(str.contains (str.++ s (str.from_int x)) "a2")
