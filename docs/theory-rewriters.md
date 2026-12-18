@@ -2,17 +2,17 @@
 
 This is the guide for porting another of cvc5's theory rewriters to telos, or
 extending a ported one. It covers what a rewriter must provide, which parts are
-trusted, how to test it, and how to make a hot part of it faster without running
-Logos's checker. `docs/design.md` explains why the design is this way; this
-document says what to do.
+trusted, how to test it, and how to speed up frequently used steps by
+avoiding CPC replay. See the [design notes](design.md#certified-steps) for
+the guarantees behind each kind of step.
 
 ## The contract
 
-Every rewrite telos returns is equivalent to its input
-(`Telos.rewrite_correct`). A theory rewriter gets this **without writing any
-proofs**: it builds each rewrite out of CPC steps, which Logos's checker
-validates when the rewrite is built (`Certified.step`), or out of steps whose
-acceptance is proved once in `verification/` (`Certified.static`).
+Every rewrite telos returns for a well-typed input is equivalent to that input
+(`Telos.rewrite_correct`). A theory rewriter can reuse existing certified steps
+without writing new proofs. Static and semantic steps check conditions on nodes
+(`Certified.static`, `Certified.semantic`). For a replayed step
+(`Certified.step`), telos checks the CPC proof with its own verified checker.
 
 So the strategy code, which decides *what* a node rewrites to, is untrusted. A
 bug in it can make telos miss a rewrite or differ from cvc5, but never return a
@@ -130,8 +130,8 @@ Rules of thumb:
   `python3 scripts/fuzz/fuzz.py --cvc5 PATH` (or `CVC5=PATH`) reports the agreement
   with cvc5 and any
   semantic disagreement (which would be a bug in Logos or cvc5). Run it with a
-  few thousand terms before and after each change; report the rates in
-  `docs/design.md`.
+  few thousand terms before and after each change. Include the rates in
+  the commit message or pull request.
 - `python3 scripts/check/proofs.py --fuzz 500` checks printed proofs with Ethos.
 - `bash scripts/profile.sh` shows where the time goes, per checker phase and per
   rule; so does `--profile`, in a profiling build (`scripts/build-profile.sh`).
@@ -360,7 +360,7 @@ Lessons from the arithmetic port:
 - The proofs build with `-DwarningAsError=true`. Deprecated names and unused
   `simp` arguments are errors.
 - Measure before and after on the same build (switch the static path off for the
-  "before") and record the numbers in `docs/design.md`.
+  "before") and report the numbers alongside the change.
 
 ## Checklist for a new theory
 
@@ -371,5 +371,6 @@ Lessons from the arithmetic port:
       no semantic disagreements; Ethos accepts the printed proofs.
 - [ ] `ChildTyping` cases for the new kinds.
 - [ ] Optional: `StaticProc` cases for hot normalization steps, with their proofs.
-- [ ] `docs/design.md` updated: what is ported, deviations from cvc5, fuzzing
-      results, timings.
+- [ ] Document coverage and deviations from cvc5 in the
+      [rewriter guide](../Telos/Rewriter/README.md). Summarize changes to the
+      design or roadmap in [the design notes](design.md).

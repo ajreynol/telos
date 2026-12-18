@@ -22,7 +22,7 @@ the regular expression eliminations, `rewriteConcatRegExp`,
 `rewriteStarRegExp`, `rewriteLoopRegExp`, `rewriteMembership`, and from `StringsRewriter` the conversions, `str.<`,
 `str.<=` and `str.is_digit`; with the entailments they use (`ArithEntail`,
 `StringsEntail`). Each case is certified by CPC rules, as cvc5 elaborates its
-macros (see `docs/design.md`, roadmap item 8). Cases that are proof holes in
+macros (see `docs/theory-rewriters.md`). Cases that are proof holes in
 cvc5 and still have no CPC rule (`IDOF_NORM_PREFIX`, `REPL_SUBST_IDX`) are
 left unchanged.
 
