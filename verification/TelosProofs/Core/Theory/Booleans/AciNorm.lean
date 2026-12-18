@@ -1115,7 +1115,7 @@ theorem kind_data {k : Kind} {md : Mode} {T : SmtType} {isNil : Node → Bool}
     refine ⟨.str_concat, .typed, by simp [aciOps], rfl, rfl, fun x hx => ?_,
       nilC_eq (by rw [Node.toEo]; rfl), fun t h => h, (fun _ h => by cases h), fun _ _ => rfl⟩
     show typedNilOfType .str_concat (termTy x) = _; rw [show termTy x = _ from hx]; rfl
-  · rename_i E _
+  · rename_i E hE
     obtain rfl := Option.some.inj hnil
     obtain rfl : md = .list := by simpa [Aci.mode?] using hmd.symm
     refine ⟨.str_concat, .typed, by simp [aciOps], rfl, rfl, fun x hx => ?_, fun c hc => ?_,
@@ -1123,7 +1123,13 @@ theorem kind_data {k : Kind} {md : Mode} {T : SmtType} {isNil : Node → Bool}
     · show typedNilOfType .str_concat (termTy x) = _; rw [show termTy x = _ from hx]; rfl
     · simp only at hc
       split at hc
-      · exact beq_iff_eq.mp hc
+      · rename_i U
+        have he := of_decide_eq_true hc
+        have h : TypeNode.ofSmt (.Seq E) = some (.sequence U) := by
+          rw [TypeNode.ofSmt.eq_def]; split <;> simp_all
+        change _ = typedNilOfType .str_concat (.Seq E)
+        rw [typedNil_seq hE, Node.toEo]
+        simp [Const.toEo, TypeNode.eoOfSmt, h]
       · cases hc
   · cases hnil
 

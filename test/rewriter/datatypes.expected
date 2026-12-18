@@ -31,3 +31,5 @@ false
 (cons 1 nil)
 (and (not (= red c)) (not (= blue c)))
 true
+(not (= x y))
+(not (= a tuple.unit))

@@ -12,6 +12,7 @@
 (declare-const c Color)
 (declare-const p Pair)
 (declare-const t Tree)
+(declare-const a UnitTuple)
 (simplify (head (cons 1 x)))
 (simplify (tail (cons 1 x)))
 (simplify (head nil))
@@ -45,3 +46,5 @@
 (simplify ((_ update tail) (cons 1 x) nil))
 (simplify (= (= red c) (= blue c)))
 (simplify (distinct red green blue))
+(simplify (distinct x y))
+(simplify (distinct a tuple.unit))

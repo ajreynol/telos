@@ -64,14 +64,55 @@ def bvNilTy : SmtType → SmtType
   | .BitVec w => .BitVec w
   | _ => .None
 
-/-- A type whose CPC term (`TypeNode.eoOfSmt`) translates back to it: the types
-built from the base types by sequences, sets, arrays and functions (`eoOfSmt_simple`). -/
+/-- Datatype names must survive conversion from code points to a Lean string.
+Names beginning with `@` are reserved by the CPC translation (including tuples). -/
+def simpleName (s : native_String) : Bool :=
+  !__eo_to_smt_reserved_datatype_name s && s.all fun n => (Char.ofNat n).toNat == n
+
+/-- For a single constructor in a singleton block, `TypeNode.ofSmt` uses the
+type name for the declaration too. -/
+def simpleBlockName (s : native_String) : SmtDatatypeDecl → Bool
+  | .cons t (.sum _ .null) .nil => s == t
+  | _ => true
+
+mutual
+
+/-- A type whose CPC term (`TypeNode.eoOfSmt`) translates back to it
+(`eoOfSmt_simple`). For recursive datatypes, check the fields of each
+declaration once and check references by name. -/
 def simpleTy : SmtType → Bool
   | .Bool | .Int | .Real | .RegLan | .BitVec _ | .USort _ => true
   | .Seq .Char => true
   | .Seq e | .Set e => simpleTy e
   | .Map i e | .FunType i e => simpleTy i && simpleTy e
+  | .Datatype s d =>
+    if s = native_string_lit "@Tuple" then simpleTuple d
+    else simpleName s && simpleBlockName s d && simpleDecl d
+  | .TypeRef s => simpleName s
   | _ => false
+
+def simpleDecl : SmtDatatypeDecl → Bool
+  | .nil => true
+  | .cons s d ds => simpleName s && simpleDt d && simpleDecl ds
+
+def simpleDt : SmtDatatype → Bool
+  | .null => true
+  | .sum c d => simpleFields c && simpleDt d
+
+def simpleFields : SmtDatatypeCons → Bool
+  | .unit => true
+  | .cons t c => simpleTy t && simpleFields c
+
+/-- CPC treats `@Tuple` specially and checks each field as a component type. -/
+def simpleTuple : SmtDatatypeDecl → Bool
+  | .cons s (.sum c .null) .nil => s == native_string_lit "@Tuple" && simpleTupleFields c
+  | _ => false
+
+def simpleTupleFields : SmtDatatypeCons → Bool
+  | .unit => true
+  | .cons t c => simpleTy t && __smtx_type_wf_component t && simpleTupleFields c
+
+end
 
 /-- The element type of a typed list whose elements have types `ts`, ended by
 a nil of element type `N` (`__eo_to_smt_typed_list_elem_type`): the type they
@@ -293,13 +334,14 @@ def skolemTy : SkolemId → List SmtType → KeptTy
   | .INT_DIV_BY_ZERO, [] | .MOD_BY_ZERO, [] => .fn .Int .Int
   | .DIV_BY_ZERO, [] => .fn .Real .Real
   | .STRINGS_STOI_NON_DIGIT, [.Seq .Char] => .ty .Int
-  | .STRINGS_NUM_OCCUR, [.Seq .Char, .Seq .Char] => .ty .Int
+  | .STRINGS_NUM_OCCUR, [.Seq E, .Seq F] => if E = F then .ty .Int else .none
   | .STRINGS_NUM_OCCUR_RE, [.Seq .Char, .RegLan] => .ty .Int
   | .STRINGS_STOI_RESULT, [.Seq .Char] => .fn .Int .Int
   | .STRINGS_ITOS_RESULT, [.Int] => .fn .Int .Int
-  | .STRINGS_OCCUR_INDEX, [.Seq .Char, .Seq .Char] => .fn .Int .Int
+  | .STRINGS_OCCUR_INDEX, [.Seq E, .Seq F] => if E = F then .fn .Int .Int else .none
   | .STRINGS_OCCUR_INDEX_RE, [.Seq .Char, .RegLan] => .fn .Int .Int
-  | .STRINGS_REPLACE_ALL_RESULT, [.Seq .Char, .Seq .Char, .Seq .Char] => .fn .Int (.Seq .Char)
+  | .STRINGS_REPLACE_ALL_RESULT, [.Seq E, .Seq F, .Seq G] =>
+    if E = F ∧ F = G then .fn .Int (.Seq E) else .none
   | .STRINGS_REPLACE_RE_ALL_RESULT, [.Seq .Char, .RegLan, .Seq .Char] => .fn .Int (.Seq .Char)
   | .SETS_DEQ_DIFF, [A, B] => .ty (setDeqTy A B)
   | .STRINGS_DEQ_DIFF, [A, B] => .ty (__smtx_typeof_seq_diff A B)

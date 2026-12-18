@@ -30,8 +30,8 @@ def profile(exe, *args):
 
 def check_profile(label, counts):
     print(f"{label:<24}" + "".join(f"{counts[c]:>23,}" for c in COLUMNS))
-    if counts["checker: run"] or counts["checker: read back"]:
-        sys.exit(f"Expected no checker runs or readbacks for {label}")
+    if any(counts[c] for c in COLUMNS):
+        sys.exit(f"Unexpected checker run, readback or typing fallback for {label}")
 
 
 def main():
@@ -44,6 +44,7 @@ def main():
                          ("--solve", "test/solve/proj-issue779-2-extr.smt2"),
                          ("--solve", "test/solve/strings-re-inclusion.smt2"),
                          ("--solve", "test/solve/sequences-singleton-alphabet.smt2"),
+                         ("--solve", "test/solve/seq-replace-all.smt2"),
                          ("--post-asserts", "test/preprocess/static-learning.smt2"),
                          ("--post-asserts", "test/preprocess/pp-rewrite.smt2"),
                          ("--post-asserts", "test/preprocess/regex-equality.smt2"),

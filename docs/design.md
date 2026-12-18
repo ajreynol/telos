@@ -1004,13 +1004,24 @@ example) is exponential; and run-time checking is a constant cost on every step.
     runs and zero result readbacks. Of the 1,667 test-bed inputs, 57
     produced no profile and four timed out. Both shared replay sites
     remain for other inputs.
-54. **Next, type `distinct` over datatypes on nodes.** All 24 Logos typing
-    fallbacks in the test bed occurred in 15 datatype cases. The local
-    `datatypes.smt2` rewriter fixture has one more. `distinctTy`
-    currently checks the list terminator only for types covered by
-    `simpleTy`.
-    Track uses of `Node.ofEo`, typing fallbacks and the nil terminators that
-    `Node.toEo` types (`typedNil`). Run `scripts/build-profile.sh` and then
+54. **Keep types for datatypes, tuples and sequence skolems.** `simpleTy`
+    checks the fields and names of recursive datatype blocks, including
+    the special encoding of tuples. [TypeRoundTrip.lean](../Telos/Core/Node/TypeRoundTrip.lean)
+    proves the CPC type of the list terminator translates back to the
+    original type. This covers `distinct` and sequence concatenation.
+    `aci_norm` also recognizes the empty sequence by its canonical
+    element type. The occurrence count, index and result skolems of
+    `seq.replace_all` now keep their types for any matching sequences.
+    In the 1,606 completed test-bed profiles, node typing fallbacks fell
+    from 3,441 to zero and Logos typing fallbacks from 24 to zero. The
+    198 completed local profiles also had zero of both. The fixed sample
+    now requires zero typing fallbacks, checker runs and result readbacks.
+55. **Next, measure translations outside replay.** In `Pat.eval`, a
+    premise that `evalStatic` cannot evaluate goes through `NativeEval`
+    and `Node.ofEo`. In `SeqEval.mismatch`, comparing composite values
+    can translate both elements. The 75,264 premise evaluations in the
+    test bed include successes on nodes. Count the translations separately
+    to see which calls to remove next. Run `scripts/build-profile.sh` and then
     `python3 scripts/check/logos-profile.py` to repeat the fixed samples.
 
 These run telos's compiled code: the typing, translation, equalities,

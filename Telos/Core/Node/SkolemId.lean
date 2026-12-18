@@ -44,20 +44,20 @@ inductive SkolemId where
   /-- `@strings_itos_result`, of type `(-> Int Int)`, with cache value an integer `n`:
   the integer of the first digits of `(str.from_int n)`. -/
   | STRINGS_ITOS_RESULT
-  /-- `@strings_num_occur`, an integer, with cache values strings `x` and `y`: the
+  /-- `@strings_num_occur`, an integer, with cache values sequences `x` and `y`, the
   number of occurrences of `y` in `x`. -/
   | STRINGS_NUM_OCCUR
   /-- `@strings_num_occur_re`, an integer, as `STRINGS_NUM_OCCUR`, of a regular
   expression. -/
   | STRINGS_NUM_OCCUR_RE
-  /-- `@strings_occur_index`, of type `(-> Int Int)`, with cache values strings `x`
-  and `y`: the position after the `i`-th occurrence of `y` in `x`. -/
+  /-- `@strings_occur_index`, of type `(-> Int Int)`, with cache values sequences `x`
+  and `y`, the position after the `i`-th occurrence of `y` in `x`. -/
   | STRINGS_OCCUR_INDEX
   /-- `@strings_occur_index_re`, as `STRINGS_OCCUR_INDEX`, of a regular expression. -/
   | STRINGS_OCCUR_INDEX_RE
-  /-- `@strings_replace_all_result`, of type `(-> Int String)`, with cache values
-  strings `x`, `y` and `z`: what `str.replace_all` gives of the rest of `x` after
-  the `i`-th occurrence of `y`. -/
+  /-- `@strings_replace_all_result`, of type `(-> Int S)` for sequences `x`, `y`
+  and `z` of type `S`. It replaces all occurrences of `y` by `z` in the rest
+  of `x` after the `i`-th occurrence of `y`. -/
   | STRINGS_REPLACE_ALL_RESULT
   /-- `@strings_replace_re_all_result`, as `STRINGS_REPLACE_ALL_RESULT`, of a
   regular expression. -/

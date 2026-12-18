@@ -1,5 +1,4 @@
 import Std.Data.HashSet
-import Cpc.Logos
 import Telos.Core.Node.Key
 import Telos.Core.Node.SmtTypeFast
 
@@ -22,7 +21,6 @@ The step is then `StaticProc.aci` (`Telos/Core/Step/Static.lean`), and
 accepts the command.
 -/
 
-open Eo
 open Smtm
 
 namespace Telos.Aci
@@ -61,12 +59,11 @@ def nil? (k : Kind) (T : SmtType) : Option (Node → Bool) :=
   | .BITVECTOR_OR, .BitVec w | .BITVECTOR_XOR, .BitVec w =>
     if w < 4294967296 then some (· = .const (.bitVector w 0)) else none
   | .STRING_CONCAT, .Seq .Char => some (· = .const (.string []))
-  -- (an empty sequence that translates to Logos's nil: the element type has
-  -- one translation, `eoOfSmt`, but a type node may have others)
-  | .STRING_CONCAT, .Seq _ =>
-    let e := typedNilOfType .str_concat T
+  -- Compare with the canonical element type used for the typed nil.
+  | .STRING_CONCAT, .Seq E =>
+    let elem := TypeNode.ofSmt E
     some fun c => match c with
-      | .const (.emptySeq _) => c.toEo == e
+      | .const (.emptySeq U) => elem = some U
       | _ => false
   | _, _ => none
 

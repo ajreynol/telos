@@ -52,16 +52,16 @@ def rangeAfter : Nat → Option TypeNode → Option TypeNode
   | k + 1, some (.function _ r) => rangeAfter k (some r)
   | _, _ => none
 
-/-- The type of a skolem with no cache values, from its identifier. -/
+/-- The type of a skolem when its identifier determines the type. -/
 def skolemType? : SkolemId → Option TypeNode
   | .INT_DIV_BY_ZERO | .MOD_BY_ZERO => some (.function .integer .integer)
   | .DIV_BY_ZERO => some (.function .real .real)
   | .RE_UNFOLD_POS_COMPONENT => some .string
   | .STRINGS_STOI_RESULT | .STRINGS_ITOS_RESULT | .STRINGS_OCCUR_INDEX | .STRINGS_OCCUR_INDEX_RE =>
     some (.function .integer .integer)
-  | .STRINGS_REPLACE_ALL_RESULT | .STRINGS_REPLACE_RE_ALL_RESULT => some (.function .integer .string)
+  | .STRINGS_REPLACE_RE_ALL_RESULT => some (.function .integer .string)
   | .STRINGS_DEQ_DIFF | .STRINGS_STOI_NON_DIGIT | .STRINGS_NUM_OCCUR | .STRINGS_NUM_OCCUR_RE => some .integer
-  | .PURIFY | .SETS_DEQ_DIFF | .ARRAY_DEQ_DIFF | .QUANTIFIERS_SKOLEMIZE => none
+  | .PURIFY | .SETS_DEQ_DIFF | .ARRAY_DEQ_DIFF | .QUANTIFIERS_SKOLEMIZE | .STRINGS_REPLACE_ALL_RESULT => none
 
 /-- The type of `(@quantifiers_skolemize q i)`: that of the `i`-th variable of
 `q`. -/
@@ -96,6 +96,9 @@ def typeHint : Node → Option TypeNode
       have : t ∈ cs := by rw [Array.mem_def, h]; simp
       typeHint t
     | .QUANTIFIERS_SKOLEMIZE, _ => (skolemizeType? cs).orElse fun _ => n.getTypeF
+    | .STRINGS_REPLACE_ALL_RESULT, [a, _, _] =>
+      have : a ∈ cs := by rw [Array.mem_def, h]; simp
+      TypeNode.function .integer <$> typeHint a
     | .SETS_DEQ_DIFF, [a, _] =>
       have : a ∈ cs := by rw [Array.mem_def, h]; simp
       match typeHint a with

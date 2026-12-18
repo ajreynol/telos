@@ -2,6 +2,7 @@ import Telos.Core.Node.Shared
 import Telos.Core.Node.ConstId
 import Telos.Core.Node.ToEo
 import Telos.Core.Node.KindTy
+import Telos.Core.Node.TypeRoundTrip
 import Telos.Core.Node.DatatypeTy
 import Telos.Core.Node.OpTermTy
 
@@ -1248,55 +1249,6 @@ theorem typeof_eq (a b : SmtTerm) : __smtx_typeof (SmtTerm.eq a b) =
     __smtx_typeof_eq (__smtx_typeof a) (__smtx_typeof b) := by
   rw [__smtx_typeof.eq_def]
 
-theorem simpleTy_ne {T : SmtType} (h : simpleTy T = true) : T ≠ .None := by
-  intro e; subst e; simp [simpleTy] at h
-
-theorem simpleTy_rt : ∀ (T : SmtType), simpleTy T = true →
-    ∃ U, TypeNode.ofSmt T = some U ∧ __eo_to_smt_type U.toEo = T
-  | .Bool, _ => ⟨.boolean, by simp [TypeNode.ofSmt], rfl⟩
-  | .Int, _ => ⟨.integer, by simp [TypeNode.ofSmt], rfl⟩
-  | .Real, _ => ⟨.real, by simp [TypeNode.ofSmt], rfl⟩
-  | .RegLan, _ => ⟨.regExp, by simp [TypeNode.ofSmt], rfl⟩
-  | .USort i, _ => ⟨.sort i, by simp [TypeNode.ofSmt], rfl⟩
-  | .BitVec w, _ => ⟨.bitVector w, by simp [TypeNode.ofSmt], by
-      simp [TypeNode.toEo, __eo_to_smt_type, native_ite, native_zleq, native_int_to_nat]⟩
-  | .Seq e, h => by
-    by_cases hc : e = .Char
-    · subst hc; exact ⟨.string, by simp [TypeNode.ofSmt], rfl⟩
-    have he : simpleTy e = true := by cases e <;> simp_all [simpleTy]
-    obtain ⟨U, hU, hT⟩ := simpleTy_rt e he
-    refine ⟨.sequence U, ?_, ?_⟩
-    · rw [TypeNode.ofSmt.eq_def]; split <;> simp_all
-    · simp [TypeNode.toEo, __eo_to_smt_type, hT, __smtx_typeof_guard, native_ite, native_Teq, simpleTy_ne he]
-  | .Set e, h => by
-    have he : simpleTy e = true := by simpa [simpleTy] using h
-    obtain ⟨U, hU, hT⟩ := simpleTy_rt e he
-    refine ⟨.set U, ?_, ?_⟩
-    · rw [TypeNode.ofSmt.eq_def]; simp_all
-    · simp [TypeNode.toEo, __eo_to_smt_type, hT, __smtx_typeof_guard, native_ite, native_Teq, simpleTy_ne he]
-  | .Map i e, h => by
-    have hi : simpleTy i = true := by simp_all [simpleTy]
-    have he : simpleTy e = true := by simp_all [simpleTy]
-    obtain ⟨U, hU, hT⟩ := simpleTy_rt e he
-    obtain ⟨V, hV, hI⟩ := simpleTy_rt i hi
-    refine ⟨.array V U, ?_, ?_⟩
-    · rw [TypeNode.ofSmt.eq_def]; simp_all [Seq.seq]
-    · simp [TypeNode.toEo, __eo_to_smt_type, hT, hI, __smtx_typeof_guard, native_ite, native_Teq, simpleTy_ne he, simpleTy_ne hi]
-  | .FunType i e, h => by
-    have hi : simpleTy i = true := by simp_all [simpleTy]
-    have he : simpleTy e = true := by simp_all [simpleTy]
-    obtain ⟨U, hU, hT⟩ := simpleTy_rt e he
-    obtain ⟨V, hV, hI⟩ := simpleTy_rt i hi
-    refine ⟨.function V U, ?_, ?_⟩
-    · rw [TypeNode.ofSmt.eq_def]; simp_all [Seq.seq]
-    · simp [TypeNode.toEo, __eo_to_smt_type, hT, hI, __smtx_typeof_guard, native_ite, native_Teq, simpleTy_ne he, simpleTy_ne hi]
-
-
-theorem eoOfSmt_simple {T : SmtType} (h : simpleTy T = true) :
-    __eo_to_smt_type (TypeNode.eoOfSmt T) = T := by
-  obtain ⟨U, hU, hT⟩ := simpleTy_rt T h
-  simp [TypeNode.eoOfSmt, hU, hT]
-
 theorem app_SEQ_CONCAT (a b : Term) (r : List Term) {E : SmtType} (h : termTy a = .Seq E)
     (hc : E ≠ .Char) (hs : simpleTy (.Seq E) = true) :
     termTy (Kind.STRING_CONCAT.eoShape.toEo (a :: b :: r)) =
@@ -1954,12 +1906,18 @@ theorem skolemTy_sound {id : SkolemId} {cs : Array Node} :
     show termTy (Node.toEo _) = _
     rw [skolem_toEo]
     exact termTy_stoi_non_digit a.toEo ha
-  · obtain ⟨a, b, rfl, ha, hb⟩ := map_two heq
+  · split
+    case isFalse => trivial
+    rename_i h
+    subst h
+    obtain ⟨a, b, rfl, ha, hb⟩ := map_two heq
     rw [← termTy_toEo] at ha hb
     show termTy (Node.toEo _) = _
     rw [skolem_toEo]
     show termTy (Term.Apply (Term.Apply (Term.UOp UserOp._at_strings_num_occur) a.toEo) b.toEo) = _
-    skolem_ty (SmtTerm.neg (SmtTerm.str_len (SmtTerm.str_replace_all (__eo_to_smt a.toEo) (__eo_to_smt b.toEo) (SmtTerm.str_substr (__eo_to_smt a.toEo) (SmtTerm.Numeral 0) (SmtTerm.Numeral 1)))) (SmtTerm.str_len (SmtTerm.str_replace_all (__eo_to_smt a.toEo) (__eo_to_smt b.toEo) (SmtTerm.str_substr (__eo_to_smt a.toEo) (SmtTerm.Numeral 0) (SmtTerm.Numeral 0)))))
+    simp [termTyG__at_strings_num_occur, ha, hb, __smtx_typeof_str_substr,
+      __smtx_typeof_seq_op_3, __smtx_typeof_seq_op_1_ret, __smtx_typeof_arith_overload_op_2,
+      native_ite, native_Teq]
   · obtain ⟨a, b, rfl, ha, hb⟩ := map_two heq
     rw [← termTy_toEo] at ha hb
     show termTy (Node.toEo _) = _
@@ -1978,24 +1936,33 @@ theorem skolemTy_sound {id : SkolemId} {cs : Array Node} :
     rw [skolem_toEo]
     show termTy (Term.Apply (Term.Apply (Term.UOp UserOp._at_strings_itos_result) a.toEo) x) = _
     skolem_ty (SmtTerm.ite (SmtTerm.eq (__eo_to_smt x) (SmtTerm.Numeral 0)) (SmtTerm.Numeral 0) (SmtTerm.str_to_int (SmtTerm.str_substr (SmtTerm.str_from_int (__eo_to_smt a.toEo)) (SmtTerm.Numeral 0) (__eo_to_smt x))))
-  · obtain ⟨a, b, rfl, ha, hb⟩ := map_two heq
+  · split
+    case isFalse => trivial
+    rename_i h
+    subst h
+    obtain ⟨a, b, rfl, ha, hb⟩ := map_two heq
     rw [← termTy_toEo] at ha hb
     intro x hx
     rw [skolem_toEo]
     show termTy (Term.Apply (Term.Apply (Term.Apply (Term.UOp UserOp._at_strings_occur_index) a.toEo) b.toEo) x) = _
-    skolem_ty (SmtTerm._at_strings_occur_index (__eo_to_smt a.toEo) (__eo_to_smt b.toEo) (__eo_to_smt x))
+    simp [termTyG__at_strings_occur_index, ha, hb, hx, __smtx_typeof_str_indexof, native_ite, native_Teq]
   · obtain ⟨a, b, rfl, ha, hb⟩ := map_two heq
     rw [← termTy_toEo] at ha hb
     intro x hx
     rw [skolem_toEo]
     show termTy (Term.Apply (Term.Apply (Term.Apply (Term.UOp UserOp._at_strings_occur_index_re) a.toEo) b.toEo) x) = _
     skolem_ty (SmtTerm._at_strings_occur_index_re (__eo_to_smt a.toEo) (__eo_to_smt b.toEo) (__eo_to_smt x))
-  · obtain ⟨a, b, c, rfl, ha, hb, hc⟩ := map_three heq
+  · split
+    case isFalse => trivial
+    rename_i h
+    obtain ⟨rfl, rfl⟩ := h
+    obtain ⟨a, b, c, rfl, ha, hb, hc⟩ := map_three heq
     rw [← termTy_toEo] at ha hb hc
     intro x hx
     rw [skolem_toEo]
     show termTy (Term.Apply (Term.Apply (Term.Apply (Term.Apply (Term.UOp UserOp._at_strings_replace_all_result) a.toEo) b.toEo) c.toEo) x) = _
-    skolem_ty (SmtTerm.str_replace_all (SmtTerm.str_substr (__eo_to_smt a.toEo) (SmtTerm._at_strings_occur_index (__eo_to_smt a.toEo) (__eo_to_smt b.toEo) (__eo_to_smt x)) (SmtTerm.str_len (__eo_to_smt a.toEo))) (__eo_to_smt b.toEo) (__eo_to_smt c.toEo))
+    simp [termTyG__at_strings_replace_all_result, ha, hb, hc, hx, __smtx_typeof_str_substr,
+      __smtx_typeof_seq_op_3, __smtx_typeof_seq_op_1_ret, __smtx_typeof_str_indexof, native_ite, native_Teq]
   · obtain ⟨a, b, c, rfl, ha, hb, hc⟩ := map_three heq
     rw [← termTy_toEo] at ha hb hc
     intro x hx
