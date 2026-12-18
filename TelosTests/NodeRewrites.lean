@@ -1013,6 +1013,31 @@ private def polyEq (flip : Bool) (a b : Node) : Bool := Id.run do
 #guard (Preprocess.bvPolyNormEq (eqNode word other) 8 word (bv 8 0)).isNone
 #guard (Preprocess.bvPolyNormEq (eqNode word other) 4 word other).isNone
 
+private def overflowStep (n expected : Node) : Bool := Id.run do
+  let some r := BvRewriter.eliminateOverflows n | return false
+  let .static (.bvMulOverflow ..) .. := r.2 | return false
+  return replay r expected
+
+#guard overflowStep (bin .BITVECTOR_UMULO bit one) mkFalse
+#guard overflowStep (bin .BITVECTOR_SMULO bit one) (eqNode (bin .BITVECTOR_AND bit one) one)
+#guard Id.run do
+  let a := bv 2 2
+  let b := bv 2 3
+  let p := times (extend .BITVECTOR_SIGN_EXTEND 1 a) (extend .BITVECTOR_SIGN_EXTEND 1 b)
+  let q := times (cat #[bv 1 0, a]) (cat #[bv 1 0, b])
+  let high := bin .BITVECTOR_AND (extract 1 1 b) (extract 1 1 a)
+  return overflowStep (bin .BITVECTOR_SMULO a b)
+      (eqNode (bin .BITVECTOR_XOR (extract 2 2 p) (extract 1 1 p)) one) &&
+    overflowStep (bin .BITVECTOR_UMULO a b)
+      (eqNode (bin .BITVECTOR_OR high (extract 2 2 q)) one)
+#guard overflowStep (bin .BITVECTOR_SMULO (bv 3 4) (bv 3 7)) (MulOverflow.signed (bv 3 4) (bv 3 7) 3)
+#guard overflowStep (bin .BITVECTOR_SMULO word other) (MulOverflow.signed word other 8)
+#guard overflowStep (bin .BITVECTOR_UMULO word other) (MulOverflow.unsigned word other 8)
+#guard (checkBy .bv_umulo_elim (bin .BITVECTOR_UMULO word other) mkFalse).isNone
+#guard (checkBy .bv_umulo_elim (bin .BITVECTOR_SMULO bit one) mkFalse).isNone
+#guard (BvRewriter.eliminateOverflows (bin .BITVECTOR_SMULO word bit)).isNone
+#guard (BvRewriter.eliminateOverflows (bin .BITVECTOR_UMULO (bv 0 0) (bv 0 0))).isNone
+
 private def wordStep (step : BvRewriter.Step) (n expected : Node) : Bool := Id.run do
   let some r := step n | return false
   let .semantic (.bvWord _) .. := r.2 | return false

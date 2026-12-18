@@ -244,7 +244,7 @@ private theorem listNil_bv (w : Nat) :
       .Apply (.UOp ._at__at_TypedList_nil) (TypeNode.eoOfSmt (.BitVec w)) := by
   simp [TypeNode.eoOfSmt, TypeNode.ofSmt, TypeNode.toEo, __eo_nil, __eo_nil__at__at_TypedList_cons]
 
-private theorem mulNil_bv (w : Nat) (hw : w < 4294967296) :
+theorem mulNil_bv (w : Nat) (hw : w < 4294967296) :
     __eo_nil (.UOp .bvmul) (.Apply (.UOp .BitVec) (.Numeral (w : Int))) = .Binary w (1 % (2 : Int) ^ w) := by
   change __eo_to_bin (.Numeral (w : Int)) (.Numeral 1) = _
   rw [to_bin _ _ (by omega) (by omega)]

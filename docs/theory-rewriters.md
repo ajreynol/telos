@@ -94,9 +94,10 @@ rejects it:
   one is read back.
 - `Rw.next`, `Rw.next?`, `Rw.congrArg`, `firstOf`: chain steps, rewrite below
   the top, try alternatives.
-- For a rule whose `:requires` computes the right-hand side with a Logos
-  program (`bv-bitwise-slicing`, `bv-repeat-elim`), call that program from Lean
-  to get the result, read it back, and `checkBy` the rule (`BvRewriter.byProgram`).
+- When a rule's `:requires` computes the right-hand side, build it on nodes
+  and prove that the Logos program produces the same result. For example,
+  `byMulOverflow` builds the bit-vector overflow test and records its inputs
+  in a `StaticProc.bvMulOverflow` certificate.
 - A premise that cvc5 decides by rewriting (like equality of array
   indices) can be proven the same way. Give the theory rewriter a rewriter
   (`TheoryRewriter.arrays` takes one), rewrite the premise's term and use

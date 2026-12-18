@@ -1,6 +1,5 @@
 import Telos.Rewriter.Theory.Common
 import Telos.Rewriter.Theory.BVNorm
-import Telos.Rewriter.Rules.Programs
 import Telos.Rewriter.Rewriter
 
 /-!
@@ -123,24 +122,15 @@ def concatConstants : Step := fun n => do
   let r ← byAci n (mkNode .BITVECTOR_CONCAT grouped)
   runs.foldlM (init := r) fun r i => r.next? fun g => Rw.congrArg g i RuleSpec.evalStatic
 
-/-- A rule whose argument is the equation `(= n m)` and whose `:requires` computes
-`m` with a Logos program (`bv-umulo-elim`, `bv-smulo-elim`): `m` is
-computed by that program, read back, and validated by the rule. -/
-def byProgram (r : Eo.CRule) (compute : Eo.Term → Eo.Term) : Step := fun m =>
-  Node.ofEo m.vars (compute m.toEo) >>= fun k => if k == m then none else checkBy r m k
-
 /-- cvc5's `TheoryBVRewriter::eliminateOverflows`: the overflow predicates
 `bvuaddo`, `bvsaddo`, `bvumulo`, `bvsmulo`, `bvusubo` and `bvssubo` as
 bit-vector formulas. -/
 def eliminateOverflows : Step := fun m =>
-  firstOf [fun _ => rules ["bv-uaddo-eliminate", "bv-saddo-eliminate",
-      "bv-usubo-eliminate", "bv-ssubo-eliminate"] m,
-    fun _ => byProgram .bv_umulo_elim (fun
-      | .Apply (.Apply (.UOp .bvumulo) a) b => Programs.umuloElim a b
-      | _ => .Stuck) m,
-    fun _ => byProgram .bv_smulo_elim (fun
-      | .Apply (.Apply (.UOp .bvsmulo) a) b => Programs.smuloElim a b
-      | _ => .Stuck) m]
+  match m.getKind with
+  | .BITVECTOR_UMULO => byMulOverflow false m
+  | .BITVECTOR_SMULO => byMulOverflow true m
+  | _ => rules ["bv-uaddo-eliminate", "bv-saddo-eliminate",
+      "bv-usubo-eliminate", "bv-ssubo-eliminate"] m
 
 /-- A step by a rule of a bit-vector operator. -/
 def wordStep (f : Node → Option WordRule) : Step := fun m => f m >>= (·.step m)

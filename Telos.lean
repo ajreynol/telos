@@ -23,7 +23,6 @@ import Telos.Rewriter.Theory.Bool
 import Telos.Core.Theory.Arith.PolyNorm
 import Telos.Rewriter.Theory.Arith
 import Telos.Rewriter.Theory.UF
-import Telos.Rewriter.Rules.Programs
 import Telos.Rewriter.Theory.BVNorm
 import Telos.Rewriter.Theory.BV
 import Telos.Rewriter.Theory.Arrays

@@ -28,6 +28,7 @@ import Telos.Core.Native.EvalConst
 import Telos.Core.Theory.Arith.ArithRed
 import Telos.Core.Theory.Arith.Mult
 import Telos.Core.Theory.Bv.BvConvert
+import Telos.Core.Theory.Bv.MulOverflow
 import Telos.Core.Theory.Arrays.Lemmas
 import Telos.Core.Theory.Sets.Lemmas
 import Telos.Core.Theory.Sets.Eval
@@ -166,6 +167,8 @@ inductive StaticProc where
   | ubvGeq (b : Node) (c : Int) (w : Nat)
   /-- A full symbolic conversion reduction. -/
   | bvConvert (dir : BvConvert.Direction) (arg : Node) (w : Nat)
+  /-- Signed or unsigned multiplication overflow. -/
+  | bvMulOverflow (isSigned : Bool) (a b : Node) (w : Nat)
   /-- Binary XOR commutativity, by `bv-commutative-xor`. -/
   | bvXorComm (a b : Node) (w : Nat)
   /-- The equation for XOR inversion as a rewrite of `true`, by `bv-eq-xor-solve`. -/
@@ -415,6 +418,10 @@ def StaticProc.Ok : StaticProc → Node → Node → Prop
   | .bvConvert dir arg w, n, m =>
     n = BvConvert.lhs dir arg w ∧ m = BvConvert.rhs dir arg w ∧ arg.smtTypeF = dir.argType w ∧
       w < 4294967296 ∧ (Node.eqNode n m).smtTypeF = .Bool
+  | .bvMulOverflow s a b w, n, m =>
+    n = MulOverflow.lhs s a b ∧ m = MulOverflow.rhs s a b w ∧
+      a.smtTypeF = .BitVec w ∧ b.smtTypeF = .BitVec w ∧
+      0 < w ∧ w + 1 < 4294967296 ∧ (Node.eqNode n m).smtTypeF = .Bool
   | .bvXorComm a b w, n, m =>
     n = bvXor a b ∧ m = bvXor b a ∧ a.smtTypeF = .BitVec w ∧ b.smtTypeF = .BitVec w ∧
       w < 4294967296 ∧ (Node.eqNode n m).smtTypeF = .Bool
@@ -559,6 +566,8 @@ def StaticProc.cmds : StaticProc → Node → Node → CCmdList
   | .sbvElim b w, _, _ => SbvElim.cmds b w
   | .ubvGeq b c w, _, _ => UbvGeq.cmds b c w
   | .bvConvert dir _ _, n, m => .cons (.step dir.rule (.cons (eqFormula n m) .nil) .nil) .nil
+  | .bvMulOverflow s _ _ _, n, m =>
+    .cons (.step (if s then .bv_smulo_elim else .bv_umulo_elim) (.cons (eqFormula n m) .nil) .nil) .nil
   | .bvXorComm a b _, _, _ =>
     .cons (.step .bv_commutative_xor (argListT [a.toEo, b.toEo]) .nil) .nil
   | .bvXorSolve a b c _, _, _ =>

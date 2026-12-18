@@ -27,6 +27,7 @@ import TelosProofs.Core.Native.EvalConst
 import TelosProofs.Core.Theory.Arith.ArithRed
 import TelosProofs.Core.Theory.Arith.Mult
 import TelosProofs.Core.Theory.Bv.BvConvert
+import TelosProofs.Core.Theory.Bv.MulOverflow
 import TelosProofs.Core.Theory.Arrays.Lemmas
 import TelosProofs.Core.Theory.Sets.Eval
 import TelosProofs.Core.Theory.Sets.Lemmas
@@ -586,6 +587,7 @@ theorem StaticProc.provesEq : ∀ (p : StaticProc) (n m : Node), p.Ok n m → Pr
   | .sbvElim _ _, _, _, h => sbvElim_provesEq h
   | .ubvGeq _ _ _, _, _, h => ubvGeq_provesEq h
   | .bvConvert _ _ _, _, _, h => BvConvertProof.provesEq h
+  | .bvMulOverflow .., _, _, h => MulOverflow.provesEq h
   | .bvXorComm _ _ _, _, _, h => bvXorComm_provesEq h
   | .bvXorSolve _ _ _ _, _, _, h => bvXorSolve_provesEq h
   | .arithEqElim _ _ _, _, _, h => arithEqElim_provesEq h

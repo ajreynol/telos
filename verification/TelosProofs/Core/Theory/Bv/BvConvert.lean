@@ -21,7 +21,7 @@ private def zeroList : Nat → Term
   | 0 => typedNilInt
   | k + 1 => eoApp2 ._at__at_TypedList_cons (.Numeral 0) (zeroList k)
 
-private def indexList (i : Nat) : Nat → Term
+def indexList (i : Nat) : Nat → Term
   | 0 => typedNilInt
   | k + 1 => eoApp2 ._at__at_TypedList_cons (.Numeral (i : Int)) (indexList (i + 1) k)
 
@@ -148,8 +148,17 @@ private theorem intBit_type {n : Node} (hn : n.smtType = .Int) (i : Nat) :
     termTy_toEo, hn, termTy_numeral, termTy_numeral, termTy_binary, termTy_binary]
   rfl
 
-private theorem requiresSelf {x : Term} (hx : x ≠ .Stuck) (r : Term) : __eo_requires x x r = r := by
+theorem requiresSelf {x : Term} (hx : x ≠ .Stuck) (r : Term) : __eo_requires x x r = r := by
   simp [__eo_requires, native_ite, native_teq, native_not, hx]
+
+theorem indices (i k : Nat) (hk : k < 4294967296) :
+    __eo_requires (__eo_is_neg (.Numeral (k : Int))) (.Boolean false)
+      (__iota_rec (__eo_list_repeat (.UOp ._at__at_TypedList_cons) (.Numeral 0) (.Numeral (k : Int)))
+        (.Numeral (i : Int))) = indexList i k := by
+  rw [repeat_zero (Int.natCast_nonneg _) (Int.ofNat_lt.mpr hk), Int.toNat_natCast, iota_zero]
+  have hn : __eo_is_neg (.Numeral (k : Int)) = .Boolean false := by
+    simp [__eo_is_neg, native_zlt]
+  rw [hn, requiresSelf (by simp)]
 
 private theorem plusNil0 : __eo_is_list_nil (.UOp .plus) (.Numeral 0) = .Boolean true := by
   simp [__eo_is_list_nil, __eo_is_list_nil_plus, __eo_to_q, __eo_is_eq,

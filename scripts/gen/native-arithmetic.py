@@ -102,8 +102,7 @@ STRING_AND_CLAUSE_RULES = {
     "__eo_prog_bv_poly_norm_eq",
     # The type of a bit-vector argument gives the zero of `bvor` and `bvand`.
     "__eo_prog_absorb",
-    # The right-hand side the bit-vector rewriter computes for `bvumulo`
-    # (`Telos/Rewriter/Rules/Programs.lean`).
+    # Replay of unsigned multiplication overflow proofs.
     "__eo_prog_bv_umulo_elim",
 }
 

@@ -61,6 +61,13 @@
 (simplify (bvredand #b0101))
 (simplify (bvumulo #b1111 #b1111))
 (simplify (bvsmulo #b0001 #b0001))
+(simplify (bvumulo #b1 #b1))
+(simplify (bvsmulo #b1 #b1))
+(simplify (bvsmulo #b10 #b11))
+; The widened product wraps to zero. Partial products still detect overflow.
+(simplify (bvumulo #b1000 #b1000))
+(simplify (bvsmulo #b1000 #b1000))
+(simplify (bvsmulo #b1000 #b0001))
 (simplify (bvult ((_ sign_extend 2) ((_ extract 3 2) x)) #b0101))
 (simplify (bvult #b0001 ((_ sign_extend 2) ((_ extract 3 2) x))))
 (simplify (bvult ((_ zero_extend 2) ((_ extract 3 2) x)) #b0010))

@@ -201,6 +201,20 @@ def byAbsorb (n m : Node) : Option (Rw n) :=
     some ⟨m, .static .absorb (Absorb.Ok.of_check h) (.refl m)⟩
   else none
 
+/-- Build the multiplication overflow test once, keeping the input words
+and width as the certificate. The product needs one extra bit. -/
+def byMulOverflow (s : Bool) (n : Node) : Option (Rw n) := do
+  let .app (.kind _) ⟨[a, b]⟩ := n | none
+  if hn : n = MulOverflow.lhs s a b then
+    let .BitVec w := a.smtTypeF | none
+    if h : a.smtTypeF = .BitVec w ∧ b.smtTypeF = .BitVec w ∧ 0 < w ∧ w + 1 < 4294967296 then
+      let m := MulOverflow.rhs s a b w
+      if he : (Node.eqNode n m).smtTypeF = .Bool then
+        some ⟨m, .static (.bvMulOverflow s a b w) ⟨hn, rfl, h.1, h.2.1, h.2.2.1, h.2.2.2, he⟩ (.refl m)⟩
+      else none
+    else none
+  else none
+
 /-- Rewrite `n` to `m`, validated by a CPC rule that takes the equation
 `(= n m)` as its argument (for example `aci_norm` or `absorb`). This is how
 results computed by unverified code are certified. -/
@@ -209,6 +223,8 @@ def checkBy (r : CRule) (n m : Node) : Option (Rw n) :=
   -- (statically: no checker runs)
   | .aci_norm => byAci n m
   | .absorb => byAbsorb n m
+  | .bv_umulo_elim => (byMulOverflow false n).filter (·.1 == m)
+  | .bv_smulo_elim => (byMulOverflow true n).filter (·.1 == m)
   | .arith_string_pred_safe_approx => byArithString true n m
   | .arith_string_pred_entail => byArithString false n m
   | .sets_eval_op =>

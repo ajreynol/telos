@@ -866,11 +866,19 @@ example) is exponential; and run-time checking is a constant cost on every step.
     and arithmetic premises. The fixed sample fell from 1,491 to 1,151
     checker runs, with zero readbacks. The 340 runs saved were 105 for AND,
     112 for OR and 123 for XOR.
-37. **Next, reduce the two shared replay sites.** Of the 1,151 runs,
-    926 go through the general matcher, including `re-union-const-elim`
-    (146) and `str-substr-len-include-pre` (136). The 225 through
-    `byChecker` are bit-vector multiplication overflow (107 signed and
-    80 unsigned) and regex rules (38).
+37. **Compute multiplication overflow on bit-vector nodes.** `MulOverflow`
+    checks the high bits of a product widened by one bit and shares the
+    successive ORs used to test partial products. The signed rule needs
+    separate cases for one and two bits. The unsigned rule returns false
+    at width one. These were the last two rewrites that generated a result
+    with `Rules/Programs.lean` and read it back. The fixed sample fell from
+    1,151 to 964 checker runs, with zero readbacks. This saves all 187
+    remaining bit-vector runs (107 signed and 80 unsigned).
+38. **Next, reduce the two shared replay sites.** The remaining 964 runs
+    are all in `strings`. Of these, 926 go through the general matcher,
+    including `re-union-const-elim` (146), `re-inter-const-elim` (75)
+    and `str-substr-len-include-pre` (136). The remaining 38 go through
+    `byChecker` for `str-in-re-consume` (34) and `str-in-re-eval` (4).
     Cover the rules outside the fixed sample as well before removing
     the site.
     Track uses of `Node.ofEo`, typing fallbacks and the nil terminators that
@@ -904,12 +912,12 @@ the parser, which reads Logos's S-expressions straight into nodes and builds no
 terms. A step is to be justified on nodes, by a procedure proven once, with its
 CPC proof built only when a proof is printed. `scripts/logos-runtime.py`
 counts the declarations of the compiled code that use Logos's term types
-(`Eo.*`). On 2026-12-17, 362 declarations in 65 files translate, read back
+(`Eo.*`). On 2026-12-17, 358 declarations in 63 files translate, read back
 or work on terms outside the term machinery itself.
 
 | Area | Declarations | Files |
 | --- | ---: | ---: |
-| Rewriter and preprocessing steps | 177 | 47 |
+| Rewriter and preprocessing steps | 173 | 45 |
 | Typing and term helpers | 93 | 11 |
 | Solver certificates (proof output only) | 12 | 2 |
 | Reading terms back into nodes | 41 | 1 |
@@ -1162,18 +1170,17 @@ Record lower counts with `--update-baseline`.
      `XorSimplify`, `XorZero`) by a short search over `aci_norm`, `absorb`,
      `evaluate` and the RARE `bv-*-simplify-*` rules (as cvc5's
      `MacroRewriteElaborator` proves them), and `ConcatFlatten` by `aci_norm`.
-     `RepeatEliminate` and `BitwiseSlicing` use the Logos programs of
-     `bv-repeat-elim` and `bv-bitwise-slicing` to compute their results
-     (`byProgram`). `UltOnes` with the constant on the left has no CPC rule and
+     `WordRule` computes the results of `RepeatEliminate` and
+     `BitwiseSlicing` on nodes and exports `bv-repeat-elim` and
+     `bv-bitwise-slicing` steps. `UltOnes` with the constant on the left has no CPC rule and
      is derived (`bv-ule-max`, `bv-ule-eliminate`, `true_elim`, `false_intro`).
      The `(@bv v w)` of a rule's right-hand side, which Logos writes
      `((_ int_to_bv w) v)`, is evaluated back to a literal after each rule step
      (`foldIntToBv`).
    - Also: constant `bvcomp` (by `bv-comp-eliminate`, as Logos's `evaluate`
-     does not reduce it), `bvumulo` and `bvsmulo` of constants (their
-     `:requires` programs are extracted from Logos's compiled code into
-     `Telos/Rewriter/Rules/Programs.lean` by `gen/rules.py`), and the comparisons of
-     `sign_extend`/`zero_extend` with constants, in cvc5's order. Premises may
+     does not reduce it), `bvumulo` and `bvsmulo` of constants (by
+     `StaticProc.bvMulOverflow`), and the comparisons of `sign_extend`/`zero_extend`
+     with constants, in cvc5's order. Premises may
      equate two terms (both evaluated), and the `@bv` literals of premises are
      written as the rule writes them, `((_ int_to_bv w) v)`.
    - Fuzzing (`scripts/fuzz/fuzz.py --bv`, over three `(_ BitVec 4)` variables and
