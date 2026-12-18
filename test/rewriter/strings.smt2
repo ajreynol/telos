@@ -117,3 +117,7 @@
 (simplify (re.inter r (str.to_re "5") (re.range "0" "9")))
 (simplify (re.union (str.to_re "x") (re.range "0" "9")))
 (simplify (re.inter (str.to_re "x") (re.range "0" "9")))
+; A single conflicting operand makes the entire intersection empty.
+(simplify (re.inter r (str.to_re "x") (re.range "0" "9")))
+(simplify (re.inter (str.to_re "5") (re.range "0" "9") (re.range "a" "f")))
+(simplify (re.inter (str.to_re "5") (re.range "0" "9") (re.range "1" "6")))

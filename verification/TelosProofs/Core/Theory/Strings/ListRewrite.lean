@@ -123,73 +123,140 @@ private theorem types {c : ReConstElim} (h : c.check = true) :
     c.str.smtType = .Seq .Char ∧ ∀ r ∈ c.regex :: c.rest, r.smtType = .RegLan := by
   simpa only [check, decide_eq_true_eq, smtTypeF_eq] using h
 
-theorem premise_wellTyped {c : ReConstElim} (h : c.check = true) : c.premise.WellTyped := by
-  obtain ⟨hs, hr⟩ := types h
-  show termTy c.premise.toEo ≠ .None
-  rw [premise, memEo, eoApp2, termTy_str_in_re, termTy_toEo, termTy_toEo, hs, hr c.regex (by simp)]
-  exact show SmtType.Bool ≠ .None by simp
+private theorem bool_toEo (b : Bool) : (Node.const (.boolean b)).toEo = .Boolean b := by
+  rw [Node.toEo]; rfl
 
 private theorem literal_toEo (c : ReConstElim) :
     c.literal.toEo = .Apply (.UOp .str_to_re) c.str.toEo := toEo_spine1 rfl _
 
-theorem equiv [LogosFacts] {c : ReConstElim} (h : c.check = true) (hp : c.premise.Equiv mkTrue) :
+private theorem literal_type {c : ReConstElim} (h : c.check = true) : c.literal.smtType = .RegLan := by
+  rw [← termTy_toEo, literal_toEo, termTy_str_to_re, termTy_toEo, (types h).1]
+  rfl
+
+private theorem lhs_type {c : ReConstElim} (h : c.check = true) : c.lhs.smtType = .RegLan := by
+  rw [← termTy_toEo, lhs, toEo_op]
+  exact tail_type _ (List.forall_mem_cons.mpr ⟨literal_type h, (types h).2⟩)
+
+theorem premise_wellTyped {c : ReConstElim} (h : c.check = true) : c.premise.WellTyped := by
+  obtain ⟨hs, hr⟩ := types h
+  show termTy c.premise.toEo ≠ .None
+  rw [premise, memEo, eoApp2, termTy_str_in_re, termTy_toEo, termTy_toEo, hs]
+  cases c.rule with
+  | remove _ => rw [hr c.regex (by simp)]; exact show SmtType.Bool ≠ .None by simp
+  | whole _ => rw [lhs_type h]; exact show SmtType.Bool ≠ .None by simp
+
+private theorem none_toEo : (mkNode .REGEXP_NONE #[]).toEo = .UOp .re_none := by
+  rw [mkNode, Node.toEo_app]; rfl
+
+private theorem rhs_type {c : ReConstElim} (h : c.check = true) : termTy c.rhs.toEo = .RegLan := by
+  have hr := (types h).2
+  rw [rhs]
+  cases c.rule with
+  | remove i =>
+    apply combine_type
+    exact List.forall_mem_cons.mpr ⟨by split; exact literal_type h; exact hr _ (by simp),
+      fun x hx => hr x (List.mem_cons_of_mem _ hx)⟩
+  | whole member =>
+    cases member
+    · change termTy (mkNode .REGEXP_NONE #[]).toEo = _
+      rw [none_toEo]; rfl
+    · exact literal_type h
+
+private def cpc : Rule → CRule
+  | .remove i => if i then .re_inter_const_elim else .re_union_const_elim
+  | .whole member => if member then .re_inter_cstring else .re_inter_cstring_neg
+
+private def args (c : ReConstElim) := argListT [c.regex.toEo, tail c.inter c.rest, c.str.toEo]
+
+private theorem remove_step {c : ReConstElim} (h : c.check = true) {i : Bool}
+    (he : c.rule = .remove i) :
+    __eo_cmd_step_proven (provenState [eqFormula c.premise c.value]) (cpc c.rule) c.args (idxList 1) =
+      eqFormula c.lhs c.rhs := by
+  obtain ⟨hs, hr⟩ := types h
+  have hsS := toEo_ne_stuck (a := c.str) (by simp [smtTypeF_eq, hs])
+  have hrS := toEo_ne_stuck (a := c.regex) (by simp [smtTypeF_eq, hr c.regex (by simp)])
+  have htS : tail i c.rest ≠ .Stuck := chain_ne (listOp _) _
+  have hmS : c.rhs.toEo ≠ .Stuck := ne_of_ty (by rw [rhs_type h]; simp)
+  have hsingle : __eo_list_singleton_elim (.UOp (op i))
+      (.Apply (.Apply (.UOp (op i)) (if i then c.literal else c.regex).toEo)
+        (tail i c.rest)) = c.rhs.toEo := by
+    rw [rhs, he]
+    exact ReSplit.singleton _ _ _
+  have hpE : eqFormula c.premise c.value =
+      eoApp2 .eq (eoApp2 .str_in_re c.str.toEo c.regex.toEo) (.Boolean true) := by
+    simp only [eqFormula, premise, value, he, memEo, mkTrue, bool_toEo]
+  have hmatch : __eo_and (__eo_eq c.str.toEo c.str.toEo) (__eo_eq c.regex.toEo c.regex.toEo) =
+      .Boolean true := by
+    rw [eo_eq hsS hsS, eo_eq hrS hrS, decide_eq_true rfl, decide_eq_true rfl]
+    rfl
+  have hi : c.inter = i := by rw [inter, he]
+  rw [hpE, args, eqFormula, lhs, toEo_op, hi, he]
+  cases i
+  · rw [show op false = .re_union from rfl, ite_eq_right (by decide : false ≠ true)] at hsingle
+    change __eo_prog_re_union_const_elim c.regex.toEo (tail false c.rest) c.str.toEo
+      (Proof.pf (eoApp2 .eq (eoApp2 .str_in_re c.str.toEo c.regex.toEo) (.Boolean true))) = _
+    rw [eoApp2, eoApp2, __eo_prog_re_union_const_elim.eq_4 _ _ _ _ _ hrS htS hsS,
+      hmatch, requires_true, hsingle, mk_apply (by simp) hmS, ← literal_toEo]
+    rfl
+  · rw [show op true = .re_inter from rfl, ite_eq_left rfl] at hsingle
+    change __eo_prog_re_inter_const_elim c.regex.toEo (tail true c.rest) c.str.toEo
+      (Proof.pf (eoApp2 .eq (eoApp2 .str_in_re c.str.toEo c.regex.toEo) (.Boolean true))) = _
+    rw [eoApp2, eoApp2, __eo_prog_re_inter_const_elim.eq_4 _ _ _ _ _ hrS htS hsS,
+      hmatch, requires_true, ← literal_toEo, hsingle, mk_apply (by simp) hmS]
+    rfl
+
+private theorem whole_step {c : ReConstElim} (h : c.check = true) {b : Bool}
+    (he : c.rule = .whole b) :
+    __eo_cmd_step_proven (provenState [eqFormula c.premise c.value]) (cpc c.rule) c.args (idxList 1) =
+      eqFormula c.lhs c.rhs := by
+  obtain ⟨hs, hr⟩ := types h
+  have hsS := toEo_ne_stuck (a := c.str) (by simp [smtTypeF_eq, hs])
+  have hrS := toEo_ne_stuck (a := c.regex) (by simp [smtTypeF_eq, hr c.regex (by simp)])
+  have htS : tail true c.rest ≠ .Stuck := chain_ne (listOp _) _
+  have hi : c.inter = true := by rw [inter, he]
+  have hl : c.lhs.toEo = eoApp2 .re_inter (.Apply (.UOp .str_to_re) c.str.toEo)
+      (eoApp2 .re_inter c.regex.toEo (tail true c.rest)) := by
+    rw [lhs, toEo_op, hi, ← literal_toEo]
+    rfl
+  have hpE : eqFormula c.premise c.value =
+      eoApp2 .eq (eoApp2 .str_in_re c.str.toEo c.lhs.toEo) (.Boolean b) := by
+    simp only [eqFormula, premise, value, he, memEo, bool_toEo]
+  have hmatch : __eo_and (__eo_and (__eo_and (__eo_eq c.str.toEo c.str.toEo)
+      (__eo_eq c.str.toEo c.str.toEo)) (__eo_eq c.regex.toEo c.regex.toEo))
+      (__eo_eq (tail true c.rest) (tail true c.rest)) = .Boolean true := by
+    rw [eo_eq hsS hsS, eo_eq hrS hrS, eo_eq htS htS, decide_eq_true rfl, decide_eq_true rfl,
+      decide_eq_true rfl]
+    rfl
+  have first (p : Term) : __eo_state_proven_nth (provenState [p]) (Int.ofNat 0) = p := rfl
+  rw [hpE, args, eqFormula, hl, hi, he, rhs, he]
+  cases b
+  · change __eo_prog_re_inter_cstring_neg c.regex.toEo (tail true c.rest) c.str.toEo (Proof.pf _) =
+      eoApp2 .eq _ (mkNode .REGEXP_NONE #[]).toEo
+    simp only [first, eoApp2, none_toEo]
+    rw [__eo_prog_re_inter_cstring_neg.eq_4 _ _ _ _ _ _ _ hrS htS hsS, hmatch, requires_true]
+  · change __eo_prog_re_inter_cstring c.regex.toEo (tail true c.rest) c.str.toEo (Proof.pf _) =
+      eoApp2 .eq _ c.literal.toEo
+    simp only [first, eoApp2, literal_toEo]
+    rw [__eo_prog_re_inter_cstring.eq_4 _ _ _ _ _ _ _ hrS htS hsS, hmatch, requires_true]
+
+theorem equiv [LogosFacts] {c : ReConstElim} (h : c.check = true) (hp : c.premise.Equiv c.value) :
     c.lhs.Equiv c.rhs := by
   obtain ⟨hs, hr⟩ := types h
-  have hreg := hr c.regex (by simp)
-  have hrest : ∀ x ∈ c.rest, x.smtType = .RegLan := fun x hx => hr x (by simp [hx])
-  have ht := tail_type c.inter hrest
-  have hlit : c.literal.smtType = .RegLan := by
-    rw [← termTy_toEo, literal_toEo, termTy_str_to_re, termTy_toEo, hs]
-    rfl
-  have hl : c.lhs.smtType = .RegLan := by
-    rw [← termTy_toEo, lhs, toEo_op]
-    exact tail_type _ (List.forall_mem_cons.mpr ⟨hlit, hr⟩)
-  have hm : termTy c.rhs.toEo = .RegLan := by
-    apply combine_type
-    exact List.forall_mem_cons.mpr ⟨by split <;> assumption, hrest⟩
+  have ht := tail_type c.inter (xs := c.rest) fun x hx => hr x (by simp [hx])
   have hbool : HasBoolType (eqFormula c.lhs c.rhs) := by
-    rw [HasBoolType, typeof_eqFormula, hl, ← termTy_toEo, hm]
+    rw [HasBoolType, typeof_eqFormula, lhs_type h, ← termTy_toEo, rhs_type h]
     rfl
-  let args := argListT [c.regex.toEo, tail c.inter c.rest, c.str.toEo]
-  let rule := if c.inter then CRule.re_inter_const_elim else .re_union_const_elim
-  let ps := [eqFormula c.premise mkTrue]
-  have htrans : cmdTranslationOk (.step rule args (idxList 1)) :=
-    cmdTranslationOk_of_args ⟨show c.regex.WellTyped by simp [WellTyped, hreg],
+  let ps := [eqFormula c.premise c.value]
+  have htrans : cmdTranslationOk (.step (cpc c.rule) c.args (idxList 1)) :=
+    cmdTranslationOk_of_args ⟨show c.regex.WellTyped by simp [WellTyped, hr c.regex (by simp)],
       show termTy (tail c.inter c.rest) ≠ .None by rw [ht]; simp,
-      show c.str.WellTyped by simp [WellTyped, hs], trivial⟩ (by unfold rule; split <;> rfl)
-  have hstep : __eo_cmd_step_proven (provenState ps) rule args (idxList 1) = eqFormula c.lhs c.rhs := by
-    have hsS := toEo_ne_stuck (a := c.str) (by simp [smtTypeF_eq, hs])
-    have hrS := toEo_ne_stuck (a := c.regex) (by simp [smtTypeF_eq, hreg])
-    have htS : tail c.inter c.rest ≠ .Stuck := chain_ne (listOp _) _
-    have hmS : c.rhs.toEo ≠ .Stuck := ne_of_ty (by rw [hm]; simp)
-    have hsingle : __eo_list_singleton_elim (.UOp (op c.inter))
-        (.Apply (.Apply (.UOp (op c.inter)) (if c.inter then c.literal else c.regex).toEo)
-          (tail c.inter c.rest)) = c.rhs.toEo := ReSplit.singleton _ _ _
-    have hpE : eqFormula c.premise mkTrue =
-        eoApp2 .eq (eoApp2 .str_in_re c.str.toEo c.regex.toEo) (.Boolean true) := by
-      rw [eqFormula, premise, memEo, mkTrue, Node.toEo]
-      rfl
-    have hmatch : __eo_and (__eo_eq c.str.toEo c.str.toEo) (__eo_eq c.regex.toEo c.regex.toEo) =
-        .Boolean true := by
-      rw [eo_eq hsS hsS, eo_eq hrS hrS, decide_eq_true rfl, decide_eq_true rfl]
-      rfl
-    dsimp only [ps, rule, args]
-    rw [hpE, eqFormula, lhs, toEo_op]
-    cases hi : c.inter
-    · rw [hi, show op false = .re_union from rfl, ite_eq_right (by decide : false ≠ true)] at hsingle
-      rw [hi] at htS
-      change __eo_prog_re_union_const_elim c.regex.toEo (tail false c.rest) c.str.toEo
-        (Proof.pf (eoApp2 .eq (eoApp2 .str_in_re c.str.toEo c.regex.toEo) (.Boolean true))) = _
-      rw [eoApp2, eoApp2, __eo_prog_re_union_const_elim.eq_4 _ _ _ _ _ hrS htS hsS,
-        hmatch, requires_true, hsingle, mk_apply (by simp) hmS, ← literal_toEo]
-      rfl
-    · rw [hi, show op true = .re_inter from rfl, ite_eq_left rfl] at hsingle
-      rw [hi] at htS
-      change __eo_prog_re_inter_const_elim c.regex.toEo (tail true c.rest) c.str.toEo
-        (Proof.pf (eoApp2 .eq (eoApp2 .str_in_re c.str.toEo c.regex.toEo) (.Boolean true))) = _
-      rw [eoApp2, eoApp2, __eo_prog_re_inter_const_elim.eq_4 _ _ _ _ _ hrS htS hsS,
-        hmatch, requires_true, ← literal_toEo, hsingle, mk_apply (by simp) hmS]
-      rfl
+      show c.str.WellTyped by simp [WellTyped, hs], trivial⟩
+      (by cases c.rule <;> simp only [cpc] <;> split <;> rfl)
+  have hstep : __eo_cmd_step_proven (provenState ps) (cpc c.rule) c.args (idxList 1) =
+      eqFormula c.lhs c.rhs := by
+    match he : c.rule with
+    | .remove i => exact he ▸ remove_step h he
+    | .whole b => exact he ▸ whole_step h he
   have hvalid : ∀ p ∈ ps, Valid p := by
     intro p hmem
     rw [List.mem_singleton.mp hmem]

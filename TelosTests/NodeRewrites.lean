@@ -515,6 +515,28 @@ open StringsRewriter in
 #guard (reElim false #[fiveRe]).isNone
 #guard (byRule "re-union-const-elim" (mkNode .REGEXP_UNION #[fiveRe, digitStar])).isNone
 
+-- Here the membership premise is about the entire intersection.
+private def wholeInter (member : Bool) (cs : Array Node) :=
+  StringsRewriter.byRuleE (fun t => rewriteCert t)
+    (if member then "re-inter-cstring" else "re-inter-cstring-neg")
+    (mkNode .REGEXP_INTER cs)
+
+private def wholeInterStep (member : Bool) (cs : Array Node) (expected : Node) : Bool := Id.run do
+  let some r := wholeInter member cs | return false
+  return reElimCert r.2 && replay r expected
+
+open StringsRewriter in
+#guard wholeInterStep true #[fiveRe, digRange] fiveRe
+open StringsRewriter in
+#guard wholeInterStep true #[fiveRe, digRange, digitStar] fiveRe
+open StringsRewriter in
+#guard wholeInterStep false #[fiveRe, emptyRe] reNone
+open StringsRewriter in
+#guard wholeInterStep false #[fiveRe, digRange, emptyRe] reNone
+#guard (wholeInter false #[fiveRe, StringsRewriter.digRange]).isNone
+#guard (wholeInter true #[fiveRe, StringsRewriter.emptyRe]).isNone
+#guard (wholeInter false #[fiveRe, StringsRewriter.emptyRe, x]).isNone
+
 private def rev (x : Node) := mkNode .STRING_REV #[x]
 private def concat (xs : Array Node) := mkNode .STRING_CONCAT xs
 

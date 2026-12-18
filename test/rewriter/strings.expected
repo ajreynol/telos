@@ -104,3 +104,6 @@ r
 (re.inter r (str.to_re "5"))
 (re.union (str.to_re "x") (re.range "0" "9"))
 re.none
+re.none
+re.none
+(str.to_re "5")

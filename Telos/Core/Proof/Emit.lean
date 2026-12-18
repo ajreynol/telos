@@ -356,7 +356,9 @@ private partial def emitChainSteps (X : Ext) : {n m : Node} → Certified n m �
     let fact ← closeChain c.premise (← emitChainWith X p)
     let tail := eoRightAssocNil (if c.inter then .re_inter else .re_union)
       (.UOp (if c.inter then .re_all else .re_none)) (c.rest.map Node.toEo)
-    let rule := if c.inter then CRule.re_inter_const_elim else .re_union_const_elim
+    let rule := match c.rule with
+      | .remove i => if i then CRule.re_inter_const_elim else .re_union_const_elim
+      | .whole member => if member then .re_inter_cstring else .re_inter_cstring_neg
     let f ← push ⟨rule, [.node c.regex, .term tail, .node c.str], [fact], .step⟩
     return #[f] ++ (← emitChainWith X rest)
   | _, _, .indexofStrip c _ e a b p rest => do

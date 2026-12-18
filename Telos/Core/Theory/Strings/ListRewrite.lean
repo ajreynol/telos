@@ -33,23 +33,39 @@ instance (inter : Bool) (s a b : Node) (cs : List Node) (n m : Node) :
 
 end ReSplit
 
-/-- Given a proof that the string belongs to the regex, a union can drop
-the singleton language and an intersection can drop the regex. -/
+/-- Eliminate one operand using membership in the next regex, or decide
+the whole intersection using membership in the intersection itself. -/
+inductive ReConstElim.Rule where
+  | remove (inter : Bool)
+  | whole (member : Bool)
+
 structure ReConstElim where
-  inter : Bool
+  rule : ReConstElim.Rule
   str : Node
   regex : Node
   rest : List Node
 
 namespace ReConstElim
 
-def literal (c : ReConstElim) := mkNode .STRING_TO_REGEXP #[c.str]
+def inter (c : ReConstElim) : Bool := match c.rule with
+  | .remove i => i
+  | .whole _ => true
 
-def premise (c : ReConstElim) := ReSigma.membership c.str c.regex
+def literal (c : ReConstElim) := mkNode .STRING_TO_REGEXP #[c.str]
 
 def lhs (c : ReConstElim) := mkNode (ReSplit.kind c.inter) ⟨c.literal :: c.regex :: c.rest⟩
 
-def rhs (c : ReConstElim) := ReSplit.combine c.inter (if c.inter then c.literal else c.regex) c.rest
+def premise (c : ReConstElim) := ReSigma.membership c.str (match c.rule with
+  | .remove _ => c.regex
+  | .whole _ => c.lhs)
+
+def value (c : ReConstElim) : Node := match c.rule with
+  | .remove _ => mkTrue
+  | .whole member => .const (.boolean member)
+
+def rhs (c : ReConstElim) : Node := match c.rule with
+  | .remove i => ReSplit.combine i (if i then c.literal else c.regex) c.rest
+  | .whole member => if member then c.literal else mkNode .REGEXP_NONE #[]
 
 def check (c : ReConstElim) : Bool :=
   decide (c.str.smtTypeF = .Seq .Char ∧ ∀ r ∈ c.regex :: c.rest, r.smtTypeF = .RegLan)

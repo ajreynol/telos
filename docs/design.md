@@ -882,8 +882,14 @@ example) is exponential; and run-time checking is a constant cost on every step.
     directly because CPC evaluation cannot decide `str.in_re`. The fixed
     sample fell from 964 to 743 runs, with zero readbacks. This saves
     146 runs of `re-union-const-elim` and 75 of `re-inter-const-elim`.
-39. **Next, reduce the two shared replay sites.** The remaining 743 runs
-    are all in `strings`. Of these, 705 go through the general matcher,
+39. **Decide an intersection containing a singleton language.** For
+    `re-inter-cstring` and `re-inter-cstring-neg`, `ReConstElim` checks
+    membership in the whole intersection. If the string belongs, the
+    intersection is the singleton. Otherwise it is empty. This saves
+    66 runs of the negative rule in the fixed sample, from 743 to 677
+    runs with zero readbacks.
+40. **Next, reduce the two shared replay sites.** The remaining 677 runs
+    are all in `strings`. Of these, 639 go through the general matcher,
     including `str-substr-len-include-pre` (136) and
     `str-substr-len-include` (50). The remaining 38 go through
     `byChecker` for `str-in-re-consume` (34) and `str-in-re-eval` (4).

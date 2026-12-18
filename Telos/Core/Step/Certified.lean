@@ -97,9 +97,9 @@ inductive Certified : Node → Node → Type
   /-- Skip the first component when the substring starts at or beyond its end. -/
   | substrConcatTail {m : Node} (c : SubstrConcatTail) :
       c.check = true → Certified c.premise Node.mkTrue → Certified c.rhs m → Certified c.lhs m
-  /-- Remove a redundant regex operand using a certified membership. -/
+  /-- Simplify a regex union or intersection using a certified membership test. -/
   | reConstElim {m : Node} (c : ReConstElim) :
-      c.check = true → Certified c.premise Node.mkTrue → Certified c.rhs m → Certified c.lhs m
+      c.check = true → Certified c.premise c.value → Certified c.rhs m → Certified c.lhs m
   /-- Shift a successful search past a prefix by the certified offset. -/
   | indexofStrip {m : Node} (c : IndexofStrip) :
       c.check = true → Certified c.offset c.difference → Certified c.nonneg Node.mkTrue →
