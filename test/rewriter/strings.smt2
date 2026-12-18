@@ -110,3 +110,10 @@
 (simplify ((_ re.loop 0 2) r))
 (simplify ((_ re.loop 2 3) (re.++ r (str.to_re "a"))))
 (simplify (str.in_re s ((_ re.loop 2 3) (re.range "a" "c"))))
+; A singleton language contained in a range drops out of a union and wins an intersection.
+(simplify (re.union (str.to_re "5") (re.range "0" "9")))
+(simplify (re.inter (str.to_re "5") (re.range "0" "9")))
+(simplify (re.union r (str.to_re "5") (re.range "0" "9")))
+(simplify (re.inter r (str.to_re "5") (re.range "0" "9")))
+(simplify (re.union (str.to_re "x") (re.range "0" "9")))
+(simplify (re.inter (str.to_re "x") (re.range "0" "9")))

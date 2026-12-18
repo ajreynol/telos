@@ -199,6 +199,9 @@ theorem Certified.equiv {n m : Node} (h : Certified n m) (hn : n.WellTyped) : n.
   | substrConcatTail c hc _ _ ihp ih =>
     have h₁ := c.equiv hc (ihp (c.premise_wellTyped hc))
     exact h₁.trans (ih h₁.wellTyped_right)
+  | reConstElim c hc _ _ ihp ih =>
+    have h₁ := c.equiv hc (ihp (c.premise_wellTyped hc))
+    exact h₁.trans (ih h₁.wellTyped_right)
   | indexofStrip c hc _ _ _ _ _ ihe ihn ihb ihp ih =>
     have h₁ := c.equiv hc ihe ihn ihb ihp
     exact h₁.trans (ih h₁.wellTyped_right)

@@ -174,6 +174,12 @@ and by a rule with premises from the premises' certificates
 rewrites (`PremiseProver`), and premises proven by evaluation are taken
 statically where `evalConst` applies.
 
+For a rule with a list argument and a premise, see `Certified.reConstElim`.
+The matcher obtains a proof of string membership from the strings rewriter.
+It keeps the remaining regex operands as nodes and removes the union or
+intersection wrapper if only one operand remains. The proof exporter
+reconstructs the CPC list with `re.none` for union or `re.all` for intersection.
+
 For a normalization rule (`= a b` accepted when Logos's normal forms of `a` and
 `b` agree), the proof has the shape of `TelosProofs/Core/Theory/Arith/PolyNorm.lean`:
 

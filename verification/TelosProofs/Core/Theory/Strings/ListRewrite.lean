@@ -1,5 +1,6 @@
 import TelosProofs.Core.Theory.Strings.LenConcat
 import TelosProofs.Core.Theory.Strings.ConcatEq
+import TelosProofs.Core.Congruence
 
 /-! The list arguments reconstructed at proof output give the same equations
 as the node rewrites, including when CPC removes a singleton list. -/
@@ -39,6 +40,24 @@ private theorem toEo_op (i : Bool) (a b : Node) (cs : List Node) :
   · cases i <;> rfl
   · simp
 
+private theorem singleton (i : Bool) (b : Node) (cs : List Node) :
+    __eo_list_singleton_elim (.UOp (op i))
+      (.Apply (.Apply (.UOp (op i)) b.toEo) (tail i cs)) = (combine i b cs).toEo := by
+  have hrest : (combine i b cs).toEo = form (op i) (unit i) ((b :: cs).map Node.toEo) := by
+    cases cs with
+    | nil => rfl
+    | cons c cs => exact toEo_op i b c cs
+  rw [hrest]
+  exact singleton_elim (listOp i) ((b :: cs).map Node.toEo)
+
+private theorem combine_type (i : Bool) {b : Node} {cs : List Node}
+    (h : ∀ x ∈ b :: cs, x.smtType = .RegLan) : termTy (combine i b cs).toEo = .RegLan := by
+  cases cs with
+  | nil => exact h b (by simp)
+  | cons c cs =>
+    rw [show combine i b (c :: cs) = mkNode (kind i) ⟨b :: c :: cs⟩ from rfl, toEo_op]
+    exact tail_type i h
+
 private theorem memEo (s r : Node) :
     (ReSigma.membership s r).toEo = eoApp2 .str_in_re s.toEo r.toEo :=
   toEo_spine2 rfl _ _
@@ -50,20 +69,10 @@ theorem provesEq [LogosFacts] {i : Bool} {s a b : Node} {cs : List Node} {n m : 
   have ha := hr a (by simp)
   have hb := hr b (by simp)
   have ht := tail_type i (xs := cs) fun x hx => hr x (by simp [hx])
-  let rest := if cs.isEmpty then b else mkNode (kind i) ⟨b :: cs⟩
-  have hrest : rest.toEo = form (op i) (unit i) ((b :: cs).map Node.toEo) := by
-    cases cs with
-    | nil => rfl
-    | cons c cs => exact toEo_op i b c cs
-  have hsingle : __eo_list_singleton_elim (.UOp (op i))
-      (.Apply (.Apply (.UOp (op i)) b.toEo) (tail i cs)) = rest.toEo := by
-    rw [hrest]
-    exact singleton_elim (listOp i) ((b :: cs).map Node.toEo)
-  have hrt : termTy rest.toEo = .RegLan := by
-    rw [hrest]
-    cases cs with
-    | nil => exact hb
-    | cons c cs => exact tail_type i (xs := b :: c :: cs) fun x hx => hr x (List.mem_cons_of_mem _ hx)
+  let rest := combine i b cs
+  have hsingle := singleton i b cs
+  have hrt : termTy rest.toEo = .RegLan :=
+    combine_type i fun x hx => hr x (List.mem_cons_of_mem _ hx)
   have hl : (lhs i s a b cs).toEo = eoApp2 .str_in_re s.toEo (tail i (a :: b :: cs)) := by
     rw [lhs, memEo, toEo_op]
   have hm : (rhs i s a b cs).toEo = eoApp2 (DeMorgan.op i) (eoApp2 .str_in_re s.toEo a.toEo)
@@ -105,6 +114,91 @@ theorem provesEq [LogosFacts] {i : Bool} {s a b : Node} {cs : List Node} {n m : 
       rfl
 
 end ReSplit
+
+namespace ReConstElim
+
+open ReSplit (op tail listOp tail_type combine_type toEo_op memEo)
+
+private theorem types {c : ReConstElim} (h : c.check = true) :
+    c.str.smtType = .Seq .Char ∧ ∀ r ∈ c.regex :: c.rest, r.smtType = .RegLan := by
+  simpa only [check, decide_eq_true_eq, smtTypeF_eq] using h
+
+theorem premise_wellTyped {c : ReConstElim} (h : c.check = true) : c.premise.WellTyped := by
+  obtain ⟨hs, hr⟩ := types h
+  show termTy c.premise.toEo ≠ .None
+  rw [premise, memEo, eoApp2, termTy_str_in_re, termTy_toEo, termTy_toEo, hs, hr c.regex (by simp)]
+  exact show SmtType.Bool ≠ .None by simp
+
+private theorem literal_toEo (c : ReConstElim) :
+    c.literal.toEo = .Apply (.UOp .str_to_re) c.str.toEo := toEo_spine1 rfl _
+
+theorem equiv [LogosFacts] {c : ReConstElim} (h : c.check = true) (hp : c.premise.Equiv mkTrue) :
+    c.lhs.Equiv c.rhs := by
+  obtain ⟨hs, hr⟩ := types h
+  have hreg := hr c.regex (by simp)
+  have hrest : ∀ x ∈ c.rest, x.smtType = .RegLan := fun x hx => hr x (by simp [hx])
+  have ht := tail_type c.inter hrest
+  have hlit : c.literal.smtType = .RegLan := by
+    rw [← termTy_toEo, literal_toEo, termTy_str_to_re, termTy_toEo, hs]
+    rfl
+  have hl : c.lhs.smtType = .RegLan := by
+    rw [← termTy_toEo, lhs, toEo_op]
+    exact tail_type _ (List.forall_mem_cons.mpr ⟨hlit, hr⟩)
+  have hm : termTy c.rhs.toEo = .RegLan := by
+    apply combine_type
+    exact List.forall_mem_cons.mpr ⟨by split <;> assumption, hrest⟩
+  have hbool : HasBoolType (eqFormula c.lhs c.rhs) := by
+    rw [HasBoolType, typeof_eqFormula, hl, ← termTy_toEo, hm]
+    rfl
+  let args := argListT [c.regex.toEo, tail c.inter c.rest, c.str.toEo]
+  let rule := if c.inter then CRule.re_inter_const_elim else .re_union_const_elim
+  let ps := [eqFormula c.premise mkTrue]
+  have htrans : cmdTranslationOk (.step rule args (idxList 1)) :=
+    cmdTranslationOk_of_args ⟨show c.regex.WellTyped by simp [WellTyped, hreg],
+      show termTy (tail c.inter c.rest) ≠ .None by rw [ht]; simp,
+      show c.str.WellTyped by simp [WellTyped, hs], trivial⟩ (by unfold rule; split <;> rfl)
+  have hstep : __eo_cmd_step_proven (provenState ps) rule args (idxList 1) = eqFormula c.lhs c.rhs := by
+    have hsS := toEo_ne_stuck (a := c.str) (by simp [smtTypeF_eq, hs])
+    have hrS := toEo_ne_stuck (a := c.regex) (by simp [smtTypeF_eq, hreg])
+    have htS : tail c.inter c.rest ≠ .Stuck := chain_ne (listOp _) _
+    have hmS : c.rhs.toEo ≠ .Stuck := ne_of_ty (by rw [hm]; simp)
+    have hsingle : __eo_list_singleton_elim (.UOp (op c.inter))
+        (.Apply (.Apply (.UOp (op c.inter)) (if c.inter then c.literal else c.regex).toEo)
+          (tail c.inter c.rest)) = c.rhs.toEo := ReSplit.singleton _ _ _
+    have hpE : eqFormula c.premise mkTrue =
+        eoApp2 .eq (eoApp2 .str_in_re c.str.toEo c.regex.toEo) (.Boolean true) := by
+      rw [eqFormula, premise, memEo, mkTrue, Node.toEo]
+      rfl
+    have hmatch : __eo_and (__eo_eq c.str.toEo c.str.toEo) (__eo_eq c.regex.toEo c.regex.toEo) =
+        .Boolean true := by
+      rw [eo_eq hsS hsS, eo_eq hrS hrS, decide_eq_true rfl, decide_eq_true rfl]
+      rfl
+    dsimp only [ps, rule, args]
+    rw [hpE, eqFormula, lhs, toEo_op]
+    cases hi : c.inter
+    · rw [hi, show op false = .re_union from rfl, ite_eq_right (by decide : false ≠ true)] at hsingle
+      rw [hi] at htS
+      change __eo_prog_re_union_const_elim c.regex.toEo (tail false c.rest) c.str.toEo
+        (Proof.pf (eoApp2 .eq (eoApp2 .str_in_re c.str.toEo c.regex.toEo) (.Boolean true))) = _
+      rw [eoApp2, eoApp2, __eo_prog_re_union_const_elim.eq_4 _ _ _ _ _ hrS htS hsS,
+        hmatch, requires_true, hsingle, mk_apply (by simp) hmS, ← literal_toEo]
+      rfl
+    · rw [hi, show op true = .re_inter from rfl, ite_eq_left rfl] at hsingle
+      rw [hi] at htS
+      change __eo_prog_re_inter_const_elim c.regex.toEo (tail true c.rest) c.str.toEo
+        (Proof.pf (eoApp2 .eq (eoApp2 .str_in_re c.str.toEo c.regex.toEo) (.Boolean true))) = _
+      rw [eoApp2, eoApp2, __eo_prog_re_inter_const_elim.eq_4 _ _ _ _ _ hrS htS hsS,
+        hmatch, requires_true, ← literal_toEo, hsingle, mk_apply (by simp) hmS]
+      rfl
+  have hvalid : ∀ p ∈ ps, Valid p := by
+    intro p hmem
+    rw [List.mem_singleton.mp hmem]
+    exact (Node.equiv_iff_termEquiv _ _).mp hp
+  have hv := LogosFacts.step_sound _ _ _ _ hvalid htrans (by rw [hstep]; exact hbool)
+  rw [hstep] at hv
+  exact (Node.equiv_iff_termEquiv _ _).mpr hv
+
+end ReConstElim
 
 namespace RevConcat
 

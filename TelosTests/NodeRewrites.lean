@@ -487,6 +487,34 @@ open StringsRewriter ReSigma in
 #guard (byRule "str-in-re-inter-elim" (ReSigma.membership str (mkNode .REGEXP_INTER #[digitStar, digitStar, x]))).isNone
 #guard (byRule "str-in-re-union-elim" (ReSigma.membership x (mkNode .REGEXP_UNION #[digitStar, digitStar]))).isNone
 
+private def reElim (inter : Bool) (cs : Array Node) :=
+  StringsRewriter.byRuleE (fun t => rewriteCert t)
+    (if inter then "re-inter-const-elim" else "re-union-const-elim")
+    (mkNode (ReSplit.kind inter) cs)
+
+private def reElimCert {n m : Node} : Certified n m → Bool
+  | .reConstElim _ _ p rest => staticSteps p && staticSteps rest
+  | _ => false
+
+private def reElimStep (inter : Bool) (cs : Array Node) (expected : Node) : Bool := Id.run do
+  let some r := reElim inter cs | return false
+  return reElimCert r.2 && replay r expected
+
+private def fiveRe := ReConsume.literal [53]
+open StringsRewriter in
+#guard reElimStep false #[fiveRe, digRange] digRange
+open StringsRewriter in
+#guard reElimStep true #[fiveRe, digRange] fiveRe
+open StringsRewriter in
+#guard reElimStep false #[fiveRe, digRange, emptyRe, digitStar]
+  (mkNode .REGEXP_UNION #[digRange, emptyRe, digitStar])
+open StringsRewriter in
+#guard reElimStep true #[fiveRe, digRange, digitStar] (mkNode .REGEXP_INTER #[fiveRe, digitStar])
+#guard (reElim false #[StringsRewriter.emptyRe, StringsRewriter.digRange]).isNone
+#guard (reElim true #[fiveRe, StringsRewriter.digRange, x]).isNone
+#guard (reElim false #[fiveRe]).isNone
+#guard (byRule "re-union-const-elim" (mkNode .REGEXP_UNION #[fiveRe, digitStar])).isNone
+
 private def rev (x : Node) := mkNode .STRING_REV #[x]
 private def concat (xs : Array Node) := mkNode .STRING_CONCAT xs
 

@@ -874,10 +874,18 @@ example) is exponential; and run-time checking is a constant cost on every step.
     with `Rules/Programs.lean` and read it back. The fixed sample fell from
     1,151 to 964 checker runs, with zero readbacks. This saves all 187
     remaining bit-vector runs (107 signed and 80 unsigned).
-38. **Next, reduce the two shared replay sites.** The remaining 964 runs
-    are all in `strings`. Of these, 926 go through the general matcher,
-    including `re-union-const-elim` (146), `re-inter-const-elim` (75)
-    and `str-substr-len-include-pre` (136). The remaining 38 go through
+38. **Remove redundant regex operands using a membership proof.** If
+    a string belongs to a regex, the union can drop the singleton
+    language for that string and the intersection can drop the regex.
+    `Certified.reConstElim` keeps the membership certificate and the
+    remaining operands on nodes. The matcher asks the premise prover
+    directly because CPC evaluation cannot decide `str.in_re`. The fixed
+    sample fell from 964 to 743 runs, with zero readbacks. This saves
+    146 runs of `re-union-const-elim` and 75 of `re-inter-const-elim`.
+39. **Next, reduce the two shared replay sites.** The remaining 743 runs
+    are all in `strings`. Of these, 705 go through the general matcher,
+    including `str-substr-len-include-pre` (136) and
+    `str-substr-len-include` (50). The remaining 38 go through
     `byChecker` for `str-in-re-consume` (34) and `str-in-re-eval` (4).
     Cover the rules outside the fixed sample as well before removing
     the site.

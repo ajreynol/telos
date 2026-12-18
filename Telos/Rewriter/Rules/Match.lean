@@ -734,6 +734,17 @@ private def substrConcatTailStep (n : Node) (mt : PMatch) : Option (Rw n) := do
       return ⟨c.rhs, hn ▸ .substrConcatTail c hc p (.refl _)⟩
   none
 
+/-- Membership needs a proof from the strings rewriter. Asking the CPC
+evaluator first would translate the regex even though it cannot decide it. -/
+private def reConstElimStep (inter : Bool) (n : Node) (prove : Option PremiseProver) : Option (Rw n) := do
+  let .app (.kind _) ⟨.app (.kind .STRING_TO_REGEXP) ⟨[s]⟩ :: r :: cs⟩ := n | none
+  let c : ReConstElim := ⟨inter, s, r, cs⟩
+  if hn : c.lhs = n then
+    if hc : c.check = true then
+      let p ← (← prove).cert c.premise Node.mkTrue
+      return ⟨c.rhs, hn ▸ .reConstElim c hc p (.refl _)⟩
+  none
+
 private def reSplitStep (inter : Bool) (n : Node) (σ : Subst) : Option (Rw n) := do
   let get (i : Nat) := σ[i]?.join
   let some (.node s) := get 0 | none
@@ -816,6 +827,8 @@ def applyRaw (r : RuleSpec) (n : Node) (prove : Option PremiseProver := none) : 
   | .bv_and_concat_pullup3 => pull .and .three
   | .bv_or_concat_pullup3 => pull .or .three
   | .bv_xor_concat_pullup3 => pull .xor .three
+  | .re_union_const_elim => reConstElimStep false n prove
+  | .re_inter_const_elim => reConstElimStep true n prove
   | _ => r.firstMatch n prove fun mt =>
     let σ := mt.1
     match r.rule with

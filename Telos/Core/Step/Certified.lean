@@ -97,6 +97,9 @@ inductive Certified : Node → Node → Type
   /-- Skip the first component when the substring starts at or beyond its end. -/
   | substrConcatTail {m : Node} (c : SubstrConcatTail) :
       c.check = true → Certified c.premise Node.mkTrue → Certified c.rhs m → Certified c.lhs m
+  /-- Remove a redundant regex operand using a certified membership. -/
+  | reConstElim {m : Node} (c : ReConstElim) :
+      c.check = true → Certified c.premise Node.mkTrue → Certified c.rhs m → Certified c.lhs m
   /-- Shift a successful search past a prefix by the certified offset. -/
   | indexofStrip {m : Node} (c : IndexofStrip) :
       c.check = true → Certified c.offset c.difference → Certified c.nonneg Node.mkTrue →
@@ -166,6 +169,7 @@ def Certified.trans {a b c : Node} : Certified a b → Certified b c → Certifi
   | .containsConcat c h p rest, h₂ => .containsConcat c h p (rest.trans h₂)
   | .containsSplitChar c h p rest, h₂ => .containsSplitChar c h p (rest.trans h₂)
   | .substrConcatTail c h p rest, h₂ => .substrConcatTail c h p (rest.trans h₂)
+  | .reConstElim c h p rest, h₂ => .reConstElim c h p (rest.trans h₂)
   | .indexofStrip c h e a b p rest, h₂ => .indexofStrip c h e a b p (rest.trans h₂)
   | .lenUnify c h g z k rest, h₂ => .lenUnify c h g z k (rest.trans h₂)
   | .andElim j hj c rest, h₂ => .andElim j hj c (rest.trans h₂)
