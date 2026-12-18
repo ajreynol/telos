@@ -51,6 +51,11 @@ private def rule : StrConcat → CRule
   | .unifyBase rev .. => if rev then .str_concat_unify_base_rev else .str_concat_unify_base
   | .clash rev .. => if rev then .str_concat_clash_rev else .str_concat_clash
   | .clash2 rev .. => if rev then .str_concat_clash2_rev else .str_concat_clash2
+  | .convertCase lower .. => if lower then .str_to_lower_concat else .str_to_upper_concat
+  | .nthFirst .. => .seq_nth_concat_unit
+  | .nthAfter .. => .seq_nth_concat_unit_gen
+  | .updateFirst .. => .str_update_concat_fit0
+  | .replacePrefixConcat .. => .str_replace_prefix_concat
   | .toInt .. => .str_to_int_concat_neg_one
   | .base left .. => if left then .str_leq_concat_base_1 else .str_leq_concat_base_2
   | .compare v .. => if v then .str_leq_concat_true else .str_leq_concat_false
@@ -73,6 +78,13 @@ private def args : StrConcat → CArgList
   | .clash _ a xs b ys =>
     argListT [a.toEo, LenConcat.tail xs a.smtType, b.toEo, LenConcat.tail ys a.smtType]
   | .clash2 _ a b ys => argListT [a.toEo, b.toEo, LenConcat.tail ys a.smtType]
+  | .convertCase _ a b xs => argListT [a.toEo, b.toEo, tail xs]
+  | .nthFirst x b xs => argListT [x.toEo, LenConcat.tail (b :: xs) b.smtType]
+  | .nthAfter a xs x ys i =>
+    argListT [a.toEo, LenConcat.tail xs a.smtType, x.toEo, LenConcat.tail ys a.smtType, i.toEo]
+  | .updateFirst a xs i r => argListT [a.toEo, LenConcat.tail xs a.smtType, i.toEo, r.toEo]
+  | .replacePrefixConcat a xs ys r =>
+    argListT [a.toEo, LenConcat.tail xs a.smtType, LenConcat.tail ys a.smtType, r.toEo]
   | .toInt xs s ys => argListT [tail xs, s.toEo, tail ys]
   | .base true a b xs => argListT [a.toEo, tail xs, b.toEo]
   | .base false a b ys => argListT [a.toEo, b.toEo, tail ys]
@@ -224,6 +236,74 @@ private theorem restNe {b : Node} {xs : List Node} {E : SmtType} (hb : b.smtType
 private theorem single {b : Node} {E : SmtType} (xs : List Node) (hb : b.smtType = .Seq E) :
     __eo_list_singleton_elim (.UOp .str_concat) (.Apply (.Apply (.UOp .str_concat) b.toEo)
       (LenConcat.tail xs (.Seq E))) = (concatOf b xs).toEo := LenConcat.singleton hb
+
+private theorem changeCaseEo (lower : Bool) (s : Node) :
+    (changeCase lower s).toEo = .Apply (.UOp (if lower then .str_to_lower else .str_to_upper)) s.toEo := by
+  cases lower <;> exact toEo_spine1 rfl _
+
+private theorem changeCaseTy (lower : Bool) {s : Node} (hs : s.smtType = .Seq .Char) :
+    (changeCase lower s).smtType = .Seq .Char := by
+  rw [← termTy_toEo, changeCaseEo]
+  cases lower <;> simp [termTy_str_to_lower, termTy_str_to_upper, termTy_toEo, hs, native_ite, native_Teq]
+
+private theorem convertCase_step {lower : Bool} {a b : Node} {xs : List Node}
+    (h : (convertCase lower a b xs).Shape) : (convertCase lower a b xs).StepOk := by
+  simp only [Shape, Strings, smtTypeF_eq, List.forall_mem_cons] at h
+  obtain ⟨ha, hb, hx⟩ := h
+  refine ⟨cmdTranslationOk_of_args ⟨seqTr ha, seqTr hb, tail_tr hx, trivial⟩
+    (by cases lower <;> rfl), ?_⟩
+  have hc := catPair (changeCase lower (concatOf b xs)) [] (changeCaseTy lower ha)
+  cases lower
+  case' false =>
+    show __eo_prog_str_to_upper_concat a.toEo b.toEo (tail xs) =
+      eqFormula (changeCase false (cat (a :: b :: xs)))
+        (cat [changeCase false a, changeCase false (concatOf b xs)])
+    rw [__eo_prog_str_to_upper_concat.eq_4 _ _ _ (seqNe ha) (seqNe hb) (tail_ne _)]
+  case' true =>
+    show __eo_prog_str_to_lower_concat a.toEo b.toEo (tail xs) =
+      eqFormula (changeCase true (cat (a :: b :: xs)))
+        (cat [changeCase true a, changeCase true (concatOf b xs)])
+    rw [__eo_prog_str_to_lower_concat.eq_4 _ _ _ (seqNe ha) (seqNe hb) (tail_ne _)]
+  all_goals
+    rw [single xs hb, mk_apply (by simp) (restNe hb), eqFormula, hc, changeCaseEo, catPair b xs ha,
+      changeCaseEo, changeCaseEo]
+    rfl
+
+private theorem updateFirst_step [LogosFacts] {a i r : Node} {xs : List Node}
+    (h : (updateFirst a xs i r).Shape) : (updateFirst a xs i r).StepOk := by
+  simp only [Shape, smtTypeF_eq] at h
+  obtain ⟨hne, hc, hi⟩ := h
+  obtain ⟨E, ha, hr, hn, hx⟩ := pieces hc
+  have ht := LenConcat.tail_type_of_nil hn hx
+  have hiS := toEo_ne_stuck (a := i) (by simp [smtTypeF_eq, hi])
+  refine ⟨cmdTranslationOk_of_args ⟨seqTr ha, seqTr (by rw [ha]; exact ht),
+    show i.WellTyped by simp [WellTyped, hi], seqTr hr, trivial⟩, ?_⟩
+  show __eo_prog_str_update_concat_fit0 a.toEo (LenConcat.tail xs a.smtType) i.toEo r.toEo
+    (.pf (eqFormula i zero)) (.pf (eqFormula (lenNode a) (lenNode r))) =
+      eqFormula (update (cat (a :: xs)) i r) (concatOf r xs)
+  simp only [ha, eqFormula, eoApp2, zero, intEo, toEo_len, update,
+    toEo_k3 (op := .str_update) (k := .STRING_UPDATE) rfl, catForm ha hne]
+  rw [__eo_prog_str_update_concat_fit0.eq_5 _ _ _ _ _ _ _ (seqNe ha) (tail_ne _) hiS (seqNe hr),
+    eo_eq_self hiS, eo_eq_self (seqNe ha), eo_eq_self (seqNe hr)]
+  change __eo_requires (.Boolean true) (.Boolean true) _ = _
+  rw [requires_true, single xs hr, mk_apply (by simp) (restNe hr)]
+
+private theorem replacePrefixConcat_step [LogosFacts] {a r : Node} {xs ys : List Node}
+    (h : (replacePrefixConcat a xs ys r).Shape) : (replacePrefixConcat a xs ys r).StepOk := by
+  obtain ⟨E, ha, hr, hn, hxy⟩ := pieces (a := a) (b := r) (xs := xs ++ ys) h.2
+  obtain ⟨hx, hy⟩ := List.forall_mem_append.mp hxy
+  have ht := LenConcat.tail_type_of_nil hn hx
+  have hu := LenConcat.tail_type_of_nil hn hy
+  have hne : xs ≠ [] := h.1
+  refine ⟨cmdTranslationOk_of_args ⟨seqTr ha, seqTr (by rw [ha]; exact ht),
+    seqTr (by rw [ha]; exact hu), seqTr hr, trivial⟩, ?_⟩
+  show __eo_prog_str_replace_prefix_concat a.toEo (LenConcat.tail xs a.smtType)
+      (LenConcat.tail ys a.smtType) r.toEo =
+    eqFormula (replace (cat (a :: (xs ++ ys))) (cat (a :: xs)) r) (concatOf r ys)
+  rw [ha, __eo_prog_str_replace_prefix_concat.eq_5 _ _ _ _ (seqNe ha) (tail_ne _) (tail_ne _) (seqNe hr),
+    LenConcat.append_tail, single ys hr, eqFormula, replace, toEo_k3 (op := .str_replace) rfl,
+    catForm ha hne, catForm ha (by simp [hne])]
+  simp (disch := first | exact tail_ne _ | exact seqNe hr | exact restNe hr | simp) only [mk_apply, eoApp2]
 
 private theorem split_step [LogosFacts] {a b s : Node} {xs : List Node}
     (h : (split a b xs s).Shape) : (split a b xs s).StepOk := by
@@ -383,6 +463,51 @@ private theorem appendPiece (E : SmtType) (xs : List Node) (a : Node) (ys : List
     __eo_list_concat (.UOp .str_concat) (LenConcat.tail xs (.Seq E))
       (.Apply (.Apply (.UOp .str_concat) a.toEo) (LenConcat.tail ys (.Seq E))) =
       LenConcat.tail (xs ++ a :: ys) (.Seq E) := append_tail E xs (a :: ys)
+
+private theorem unitEo (x : Node) : (unitOf x).toEo = .Apply (.UOp .seq_unit) x.toEo :=
+  toEo_spine1 rfl _
+
+private theorem nthFirst_step [LogosFacts] {x b : Node} {xs : List Node}
+    (h : (nthFirst x b xs).Shape) : (nthFirst x b xs).StepOk := by
+  obtain ⟨E, hu, hb, hn, hx⟩ := pieces (a := unitOf x) (b := b) (xs := xs) h.1
+  have ht : termTy (LenConcat.tail (b :: xs) (.Seq E)) = .Seq E :=
+    tail_type_of_nil hn (List.forall_mem_cons.mpr ⟨hb, hx⟩)
+  have hw : x.WellTyped := by rw [WellTyped, ← smtTypeF_eq]; exact h.2
+  refine ⟨cmdTranslationOk_of_args ⟨hw, seqTr (by rw [hb]; exact ht), trivial⟩, ?_⟩
+  show __eo_prog_seq_nth_concat_unit x.toEo (LenConcat.tail (b :: xs) b.smtType) =
+    eqFormula (nth (cat (unitOf x :: b :: xs)) zero) x
+  rw [hb, __eo_prog_seq_nth_concat_unit.eq_3 _ _ (toEo_ne_stuck h.2) (tail_ne _),
+    eqFormula, nth, toEo_k2 (op := .seq_nth) rfl, catForm hu (by simp), unitEo, zero, intEo]
+  rfl
+
+private theorem nthAfter_step [LogosFacts] {a x i : Node} {xs ys : List Node}
+    (h : (nthAfter a xs x ys i).Shape) : (nthAfter a xs x ys i).StepOk := by
+  obtain ⟨E, ha, _, hn, hxy⟩ := pieces (a := a) (b := unitOf x) (xs := xs ++ ys) h.1
+  obtain ⟨hx, hy⟩ := List.forall_mem_append.mp hxy
+  have ht := tail_type_of_nil hn hx
+  have hu := tail_type_of_nil hn hy
+  have hxS := toEo_ne_stuck (a := x) h.2.1
+  have hiS := toEo_ne_stuck (a := i) (by rw [show i.smtTypeF = .Int from h.2.2]; simp)
+  have hw : x.WellTyped := by rw [WellTyped, ← smtTypeF_eq]; exact h.2.1
+  have hi : i.WellTyped := by rw [WellTyped, ← smtTypeF_eq, show i.smtTypeF = .Int from h.2.2]; simp
+  refine ⟨cmdTranslationOk_of_args ⟨seqTr ha, seqTr (by rw [ha]; exact ht), hw,
+    seqTr (by rw [ha]; exact hu), hi, trivial⟩, ?_⟩
+  show __eo_prog_seq_nth_concat_unit_gen a.toEo (LenConcat.tail xs a.smtType) x.toEo
+      (LenConcat.tail ys a.smtType) i.toEo
+      (.pf (eqFormula (lenNode (cat (a :: a :: xs))) (add (lenNode a) i))) =
+    eqFormula (nth (cat (a :: (xs ++ unitOf x :: ys))) i) x
+  have hp := appendPiece E xs (unitOf x) ys
+  rw [unitEo] at hp
+  have hplus : (add (lenNode a) i).toEo = .Apply (.Apply (.UOp .plus) (lenNode a).toEo)
+      (.Apply (.Apply (.UOp .plus) i.toEo) (.Numeral 0)) := LenConcat.toEo_add (LenConcat.ty_len ha)
+  simp only [ha, eqFormula, eoApp2, hplus, toEo_len,
+    catPair a xs ha, nth, toEo_k2 (op := .seq_nth) (k := .SEQ_NTH) rfl,
+    catForm ha (show xs ++ unitOf x :: ys ≠ [] by simp)]
+  rw [__eo_prog_seq_nth_concat_unit_gen.eq_6 _ _ _ _ _ _ _ _ _ _ (seqNe ha) (tail_ne _) hxS
+    (tail_ne _) hiS, eo_eq_self (seqNe ha), eo_eq_self (tail_ne _), eo_eq_self hiS]
+  change __eo_requires (.Boolean true) (.Boolean true) _ = _
+  rw [requires_true, hp]
+  simp (disch := first | exact tail_ne _ | exact hxS | exact hiS | simp) only [mk_apply]
 
 private theorem appendLast (E : SmtType) (xs : List Node) (a : Node) :
     __eo_list_concat (.UOp .str_concat) (LenConcat.tail xs (.Seq E))
@@ -654,6 +779,11 @@ theorem equiv [LogosFacts] {c : StrConcat} (h : c.Ok)
     | unifyBase => exact unifyBase_step h.1
     | clash => exact clash_step h.1
     | clash2 => exact clash2_step h.1
+    | convertCase => exact convertCase_step h.1
+    | nthFirst => exact nthFirst_step h.1
+    | nthAfter => exact nthAfter_step h.1
+    | updateFirst => exact updateFirst_step h.1
+    | replacePrefixConcat => exact replacePrefixConcat_step h.1
     | toInt => exact toInt_step h.1
     | base => exact base_step h.1
     | compare => exact compare_step h.1

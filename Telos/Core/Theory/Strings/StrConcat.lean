@@ -12,6 +12,15 @@ inductive StrConcat where
   /-- Different components of equal length at the same end rule out equality. -/
   | clash (rev : Bool) (a : Node) (xs : List Node) (b : Node) (ys : List Node)
   | clash2 (rev : Bool) (a b : Node) (ys : List Node)
+  /-- Distribute case conversion over the first piece and the remaining pieces. -/
+  | convertCase (lower : Bool) (a b : Node) (xs : List Node)
+  /-- Read a unit at the front or just after a prefix of known length. -/
+  | nthFirst (x b : Node) (xs : List Node)
+  | nthAfter (a : Node) (xs : List Node) (x : Node) (ys : List Node) (i : Node)
+  /-- An update at zero covering exactly the first piece. -/
+  | updateFirst (a : Node) (xs : List Node) (i r : Node)
+  /-- Replace a prefix that spans at least two pieces. -/
+  | replacePrefixConcat (a : Node) (xs ys : List Node) (r : Node)
   /-- A nonempty component that fails conversion makes the whole conversion fail. -/
   | toInt (before : List Node) (piece : Node) (after : List Node)
   /-- Discard the tail of one operand after comparing equal-length, distinct prefixes. -/
@@ -41,6 +50,15 @@ def cat (xs : List Node) := mkNode .STRING_CONCAT xs.toArray
 
 def withEnd (rev : Bool) (s : Node) (xs : List Node) :=
   cat (if rev then xs ++ [s] else s :: xs)
+
+def changeCase (lower : Bool) (s : Node) :=
+  mkNode (if lower then .STRING_TO_LOWER else .STRING_TO_UPPER) #[s]
+
+def unitOf (x : Node) := mkNode .SEQ_UNIT #[x]
+
+def nth (s i : Node) := mkNode .SEQ_NTH #[s, i]
+
+def update (s i r : Node) := mkNode .STRING_UPDATE #[s, i, r]
 
 def stoi (s : Node) := mkNode .STRING_STOI #[s]
 
@@ -83,6 +101,11 @@ def lhs : StrConcat → Node
   | .unifyBase rev s a xs _ => eqNode s (withEnd rev s (a :: xs))
   | .clash rev a xs b ys => eqNode (withEnd rev a xs) (withEnd rev b ys)
   | .clash2 rev a b ys => eqNode a (withEnd rev b ys)
+  | .convertCase lower a b xs => changeCase lower (cat (a :: b :: xs))
+  | .nthFirst x b xs => nth (cat (unitOf x :: b :: xs)) zero
+  | .nthAfter a xs x ys i => nth (cat (a :: (xs ++ unitOf x :: ys))) i
+  | .updateFirst a xs i r => update (cat (a :: xs)) i r
+  | .replacePrefixConcat a xs ys r => replace (cat (a :: (xs ++ ys))) (cat (a :: xs)) r
   | .toInt xs s ys => stoi (cat (xs ++ s :: ys))
   | .base left a b xs => if left then leq (cat (a :: xs)) b else leq a (cat (b :: xs))
   | .compare _ pre a b xs ys => leq (cat (pre ++ a :: xs)) (cat (pre ++ b :: ys))
@@ -101,6 +124,9 @@ def rhs : StrConcat → Node
   | .unify _ _ a xs b ys => eqNode (concatOf a xs) (concatOf b ys)
   | .unifyBase _ _ a xs empty => eqNode empty (concatOf a xs)
   | .clash .. | .clash2 .. => mkFalse
+  | .convertCase lower a b xs => cat [changeCase lower a, changeCase lower (concatOf b xs)]
+  | .nthFirst x .. | .nthAfter _ _ x .. => x
+  | .updateFirst _ xs _ r | .replacePrefixConcat _ _ xs r => concatOf r xs
   | .toInt .. => negOne
   | .base _ a b _ => leq a b
   | .compare v .. => .const (.boolean v)
@@ -117,7 +143,10 @@ def rhs : StrConcat → Node
 
 /-- The true comparison needs disequality too. Equal pieces would leave the tails decisive. -/
 def premises : StrConcat → List (Node × Node)
-  | .unify .. | .unifyBase .. => []
+  | .unify .. | .unifyBase .. | .convertCase .. | .nthFirst .. | .replacePrefixConcat .. => []
+  -- CPC repeats the first piece on both sides so the prefix list may be empty.
+  | .nthAfter a xs _ _ i => [(lenNode (cat (a :: a :: xs)), add (lenNode a) i)]
+  | .updateFirst a _ i r => [(i, zero), (lenNode a, lenNode r)]
   | .clash _ a _ b _ | .clash2 _ a b _ => [(eqNode a b, mkFalse), (lenNode a, lenNode b)]
   | .toInt _ s _ => [(stoi s, negOne), (eqNode (lenNode s) (.const (.integer 0)), mkFalse)]
   | .base _ a b _ => [(lenNode a, lenNode b), (eqNode a b, mkFalse)]
@@ -144,6 +173,11 @@ def Shape : StrConcat → Prop
   | .unifyBase _ s a xs empty => checkTyped s a xs ∧ ConcatEq.nilOf s.smtTypeF = some empty
   | .clash _ a xs b ys => xs ≠ [] ∧ ys ≠ [] ∧ checkTyped a b (xs ++ ys)
   | .clash2 _ a b ys => ys ≠ [] ∧ checkTyped a b ys
+  | .convertCase _ a b xs => Strings (a :: b :: xs)
+  | .nthFirst x b xs => checkTyped (unitOf x) b xs ∧ x.smtTypeF ≠ .None
+  | .nthAfter a xs x ys i => checkTyped a (unitOf x) (xs ++ ys) ∧ x.smtTypeF ≠ .None ∧ i.smtTypeF = .Int
+  | .updateFirst a xs i r => xs ≠ [] ∧ checkTyped a r xs ∧ i.smtTypeF = .Int
+  | .replacePrefixConcat a xs ys r => xs ≠ [] ∧ checkTyped a r (xs ++ ys)
   | .toInt xs s ys => 2 ≤ (xs ++ s :: ys).length ∧ Strings (xs ++ s :: ys)
   | .base _ a b xs => xs ≠ [] ∧ Strings (a :: b :: xs)
   | .compare _ pre a b xs ys =>

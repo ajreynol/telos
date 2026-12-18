@@ -670,7 +670,7 @@ private def seqTail := concat #[unitOf x, seqVar]
 end
 
 section
-open StrConcat (stoi leq negOne)
+open StrConcat (stoi leq negOne changeCase nth update)
 
 private def strConcatCert {n m : Node} : Certified n m → Bool
   | .strConcat c _ ps rest =>
@@ -680,6 +680,25 @@ private def strConcatCert {n m : Node} : Certified n m → Bool
 private def strConcatStep (name : String) (n expected : Node) : Bool := Id.run do
   let some r := byRule name n | return false
   return strConcatCert r.2 && replay r expected
+
+-- A two-piece conversion unwraps the tail. A longer tail remains a concatenation.
+#guard strConcatStep "str-to-lower-concat" (changeCase true uv)
+  (concat #[changeCase true u, changeCase true v])
+#guard strConcatStep "str-to-upper-concat" (changeCase false (concat #[str, u, v]))
+  (concat #[changeCase false str, changeCase false uv])
+#guard (byRule "str-to-lower-concat" (changeCase true (seqOf #[x, y]))).isNone
+#guard (byRule "str-to-upper-concat" (changeCase false (concat #[u, x]))).isNone
+#guard (byRule "str-to-lower-concat" (changeCase true (concat #[u]))).isNone
+
+-- Length uses the actual empty sequence for a datatype element sort.
+#guard Id.run do
+  let ty := TypeNode.sequence (.datatype "D" (.cons "D" (.sum .unit .null) .nil))
+  let a := Node.var "a" ty
+  let b := Node.var "b" ty
+  let len := StringsRewriter.len
+  return staticRule "str-len-concat-rec" (len (concat #[a, b])) (mkNode .ADD #[len a, len b]) &&
+    staticRule "str-len-concat-rec" (len (concat #[a, b, a])) (mkNode .ADD #[len a, len (concat #[b, a])])
+#guard (byRule "str-len-concat-rec" (StringsRewriter.len (concat #[singleton, unitOf mkTrue]))).isNone
 
 -- Cancel exactly one common component. Keep the order of both remainders.
 #guard strConcatStep "str-concat-unify" (eqNode (concat #[str, u, v]) (concat #[str, v])) (eqNode uv v)
@@ -731,6 +750,27 @@ open StrConcat (contains indexOf replace)
 private def searchStep (name : String) (n expected : Node) : Bool := Id.run do
   let some r := StringsRewriter.byRuleE (fun t => rewriteCert t) name n | return false
   return strConcatCert r.2 && replay r expected
+
+-- The index and length premises are certified independently.
+#guard strConcatStep "str-update-concat-fit0" (update (concat #[lit "ab", u, v]) (int 0) (lit "XY"))
+  (concat #[lit "XY", u, v])
+#guard searchStep "str-update-concat-fit0" (update (concat #[singleton, seqVar]) (int 0) (unitOf y))
+  (concat #[unitOf y, seqVar])
+#guard (byRule "str-update-concat-fit0" (update (concat #[lit "a", u]) (int 1) (lit "b"))).isNone
+#guard (byRule "str-update-concat-fit0" (update (concat #[lit "a", u]) (int 0) (lit "bb"))).isNone
+#guard strConcatStep "str-replace-prefix-concat" (replace (concat #[u, v, str]) uv u) (concat #[u, str])
+#guard strConcatStep "str-replace-prefix-concat" (replace (seqOf #[x, y]) (seqOf #[x, y]) seqVar) seqVar
+#guard (byRule "str-replace-prefix-concat" (replace (concat #[u, str, v]) uv str)).isNone
+
+-- Select at zero or after a symbolic prefix, including an empty remainder.
+#guard strConcatStep "seq-nth-concat-unit" (nth (concat #[singleton, seqVar]) (int 0)) x
+#guard (byRule "seq-nth-concat-unit-gen" (nth seqTail (int 1))).isNone
+#guard searchStep "seq-nth-concat-unit-gen"
+  (nth (concat #[seqVar, singleton]) (StringsRewriter.len seqVar)) x
+#guard searchStep "seq-nth-concat-unit-gen"
+  (nth (concat #[seqVar, singleton, unitOf y, seqVar]) (mkNode .ADD #[StringsRewriter.len seqVar, int 1])) y
+#guard (byRule "seq-nth-concat-unit" (nth (concat #[singleton, seqVar]) (int 1))).isNone
+#guard (byRule "seq-nth-concat-unit" (nth (concat #[singleton, unitOf mkTrue]) (int 0))).isNone
 
 #guard strConcatStep "str-contains-cnst-split-leq-one"
   (contains (concat #[lit "β", str]) (lit "")) (orNode (eqNode (lit "β") (lit "")) (contains str (lit "")))

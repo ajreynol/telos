@@ -976,10 +976,20 @@ example) is exponential; and run-time checking is a constant cost on every step.
     `seq-eval-op` runs across 24 test-bed cases. The 1,605 completed
     profiles had 131 checker runs, down from 394. The local fixtures
     fell from 27 to 13 runs. Both samples had zero result readbacks.
-51. **Next, distribute case conversion over concatenation.**
-    `str-to-lower-concat` (63 runs) and `str-to-upper-concat`
-    (seven) account for 70 of the remaining 131 test-bed runs.
-    Both go through `minscopeConcat` in `Telos/Rewriter/Theory/Strings.lean`.
+51. **Certify operations on concatenations.** `Certified.strConcat`
+    distributes lowercase and uppercase conversion over the head and
+    tail (63 and seven runs), replaces a prefix of multiple components
+    (10), updates the first component at zero (19) and selects a unit
+    at a known index (four). `StaticProc.lenConcat` checks the actual
+    empty sequence for datatype elements, saving 18 runs. All 18
+    affected test-bed cases now have zero checker runs. Across 1,605
+    completed profiles, checker runs fell from 131 to 10. Local fixtures
+    fell from 13 to four. Both samples had zero checker result readbacks.
+52. **Next, handle the remaining regex rewrites.** `str-in-re-consume`
+    still runs twice in each of `issue6057-replace-re-all-jiwonparc`,
+    `issue6203-2-re-ccache` and `issue9269-rei-nconst`. Two more runs
+    come from `re-eq-elim`. The last two are `bv-ult-add-one` and
+    `arith-mod-over-mod-mult`.
     Track uses of `Node.ofEo`, typing fallbacks and the nil terminators that
     `Node.toEo` types (`typedNil`). Run `scripts/build-profile.sh` and then
     `python3 scripts/check/logos-profile.py` to repeat the fixed samples.

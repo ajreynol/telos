@@ -123,14 +123,6 @@ def check (c : ReInterConflict) : Bool :=
 
 end ReInterConflict
 
-/-- Check the actual empty sequence so datatype elements are supported too. -/
-def LenConcat.checkTyped (a b : Node) (cs : List Node) : Bool :=
-  match a.smtTypeF with
-  | .Seq e =>
-    (ConcatEq.nilOf (.Seq e)).any (fun t => t.smtTypeF == .Seq e) &&
-      (b :: cs).all (fun t => t.smtTypeF == .Seq e)
-  | _ => false
-
 namespace RevConcat
 
 def rev (s : Node) : Node := mkNode .STRING_REV #[s]

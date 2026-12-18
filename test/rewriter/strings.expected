@@ -74,10 +74,13 @@ s
 -1
 (str.++ (str.rev t) "ba" (str.rev s))
 (str.++ (str.to_lower s) "ab" (str.to_lower t))
+(str.++ (str.to_upper s) "AB" (str.to_upper t))
 "AZ!"
 "a"
 ""
 "aWX"
+(str.++ "XY" s t)
+"XYab"
 -1
 true
 false

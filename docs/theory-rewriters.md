@@ -219,6 +219,20 @@ the two elements. Extraction can stop before a symbolic suffix.
 `ConcatEq.mkList` rebuilds the answer using the typed empty sequence,
 a single unit or a concatenation. The exporter emits `seq-eval-op`.
 
+`StaticProc.lenConcat` and the concatenation rules use
+`LenConcat.checkTyped` to check the type of the empty sequence that
+terminates a list. This also works for sequences of datatype values.
+`Certified.strConcat` splits case conversion into the first string
+and the remaining strings. It unwraps a single remaining string.
+An update at index zero can replace the first component given a proof
+of equal lengths. A prefix replacement can consume several components
+and leaves the replacement alone if the suffix is empty.
+
+For `seq.nth`, index zero selects a leading unit directly. For a later
+unit, the matcher proves that the index equals the length of the prefix.
+CPC adds the first component's length to both sides of this equality
+so that a prefix of one component works with an empty list argument.
+
 `Certified.strConcat` also handles integer conversion, lexicographic
 order, search and replacement.
 The matcher proves equal lengths by evaluating both lengths to the same

@@ -58,7 +58,7 @@ def lenConcatStatic (n : Node) : Option (Rw n) :=
   match n with
   | .app (.kind .STRING_LENGTH) ⟨[.app (.kind .STRING_CONCAT) ⟨a :: b :: cs⟩]⟩ =>
     if h : Profile.time "static: side conditions" (fun _ => "str-len-concat-rec")
-        (fun _ => LenConcat.check a b cs) = true then
+        (fun _ => LenConcat.checkTyped a b cs) = true then
       some ⟨LenConcat.rhs a b cs, .static (.lenConcat a b cs) ⟨rfl, rfl, h⟩ (.refl _)⟩
     else none
   | _ => none
@@ -812,7 +812,7 @@ the caller can supply an equality proof directly. -/
 private def strConcatPremise (prove : Option PremiseProver) (a b : Node) :
     Option (Certified a b) := do
   match b with
-  | .app (.kind .STRING_LENGTH) _ =>
+  | .app (.kind .STRING_LENGTH) _ | .app (.kind .ADD) _ =>
     let viaValue : Option (Certified a b) := do
       let r ← evalStatic a
       let s ← evalTo b r.1
@@ -985,6 +985,35 @@ def applyRaw (r : RuleSpec) (n : Node) (prove : Option PremiseProver := none) : 
   | .str_substr_len_include_pre => substrIncludeStep true n prove
   | .re_concat_star_nullable1 => reNullableStep r true n prove
   | .re_concat_star_nullable2 => reNullableStep r false n prove
+  | .str_len_concat_rec => lenConcatStatic n
+  | .str_to_lower_concat | .str_to_upper_concat => strConcatStep r n prove fun get => do
+    let some (.node a) := get 0 | none
+    let some (.node b) := get 1 | none
+    let some (.list .STRING_CONCAT xs _) := get 2 | none
+    return .convertCase (r.rule matches .str_to_lower_concat) a b xs
+  | .seq_nth_concat_unit => strConcatStep r n prove fun get => do
+    let some (.node x) := get 0 | none
+    let some (.list .STRING_CONCAT (b :: xs) _) := get 1 | none
+    return .nthFirst x b xs
+  | .seq_nth_concat_unit_gen => strConcatStep r n prove fun get => do
+    let some (.node a) := get 0 | none
+    let some (.list .STRING_CONCAT xs _) := get 1 | none
+    let some (.node x) := get 2 | none
+    let some (.list .STRING_CONCAT ys _) := get 3 | none
+    let some (.node i) := get 4 | none
+    return .nthAfter a xs x ys i
+  | .str_update_concat_fit0 => strConcatStep r n prove fun get => do
+    let some (.node a) := get 0 | none
+    let some (.list .STRING_CONCAT xs _) := get 1 | none
+    let some (.node i) := get 2 | none
+    let some (.node s) := get 3 | none
+    return .updateFirst a xs i s
+  | .str_replace_prefix_concat => strConcatStep r n prove fun get => do
+    let some (.node a) := get 0 | none
+    let some (.list .STRING_CONCAT xs _) := get 1 | none
+    let some (.list .STRING_CONCAT ys _) := get 2 | none
+    let some (.node s) := get 3 | none
+    return .replacePrefixConcat a xs ys s
   | .str_concat_unify | .str_concat_unify_rev => strConcatStep r n prove fun get => do
     let some (.node s) := get 0 | none
     let some (.node a) := get 1 | none
@@ -1115,7 +1144,6 @@ def applyRaw (r : RuleSpec) (n : Node) (prove : Option PremiseProver := none) : 
       reConcatStep n xs (.merge x y) ys
     | _ =>
       let checked := match r.rule with
-        | .str_len_concat_rec => lenConcatStatic n
         | .str_contains_concat_find => containsConcatStep false n mt
         | .str_contains_concat_find_contra => containsConcatStep true n mt
         | .str_contains_split_char => containsSplitCharStep n mt

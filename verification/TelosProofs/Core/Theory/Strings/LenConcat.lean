@@ -1,4 +1,4 @@
-import TelosProofs.Core.Theory.Booleans.AciNorm
+import TelosProofs.Core.Theory.Strings.ConcatEq
 
 /-!
 # `str-len-concat-rec` steps are CPC steps
@@ -139,6 +139,20 @@ theorem check_sound {a b : Node} {cs : List Node} (h : check a b cs = true) :
     exact ⟨E, (smtTypeF_eq _).symm.trans he, h.1, h.2⟩
   next => cases h
 
+theorem checkTyped_sound {a z : Node} {cs : List Node} (h : LenConcat.checkTyped a z cs = true) :
+    ∃ E N, a.smtType = .Seq E ∧ ConcatEq.nilOf (.Seq E) = some N ∧ N.smtType = .Seq E ∧
+      z.smtType = .Seq E ∧ ∀ x ∈ cs, x.smtType = .Seq E := by
+  unfold LenConcat.checkTyped at h
+  split at h
+  next E he =>
+    cases hn : ConcatEq.nilOf (.Seq E) with
+    | none => simp [hn] at h
+    | some N =>
+      simp only [hn, Option.any_some, Bool.and_eq_true, beq_iff_eq, List.all_eq_true,
+        List.forall_mem_cons, smtTypeF_eq] at h
+      exact ⟨E, N, (smtTypeF_eq _).symm.trans he, hn, h⟩
+  next => contradiction
+
 end LenConcat
 
 open LenConcat Node Template
@@ -147,17 +161,21 @@ open LenConcat Node Template
 theorem lenConcat_provesEq [LogosFacts] {a b : Node} {cs : List Node} {n m : Node} (h : LenConcat.Ok a b cs n m) :
     ProvesEq (LenConcat.cmds a b cs) n m := by
   obtain ⟨rfl, rfl, hok⟩ := h
-  obtain ⟨E, ha, hs, htail⟩ := LenConcat.check_sound hok
+  obtain ⟨E, N, ha, hn, hN, hb, hcs⟩ := LenConcat.checkTyped_sound hok
   let T := SmtType.Seq E
-  have hb := htail b (by simp)
-  have haN : a.smtType ≠ .None := by rw [ha]; simp
-  have hw := LogosFacts.seq_type_wf a.toSmt E haN ha
-  have hcs : ∀ x ∈ cs, x.smtType = T := fun x hx => htail x (List.mem_cons_of_mem _ hx)
-  have ht : ∀ x ∈ a :: b :: cs, x.smtType = T := fun x hx =>
-    (List.mem_cons.mp hx).elim (fun e => e ▸ ha) (htail x)
-  have haS := toEo_ne_stuck (a := a) (by rwa [smtTypeF_eq])
+  have hnil : termTy (typedNilOfType .str_concat T) = T := by
+    rw [← (ConcatEq.nilFacts hn hN).toEo, termTy_toEo, hN]
+  have htail : ∀ x ∈ b :: cs, x.smtType = .Seq E := List.forall_mem_cons.mpr ⟨hb, hcs⟩
+  have ht : ∀ x ∈ a :: b :: cs, x.smtType = .Seq E := List.forall_mem_cons.mpr ⟨ha, htail⟩
+  have haS := toEo_ne_stuck (a := a) (by rw [smtTypeF_eq, ha]; simp)
   have hbS := toEo_ne_stuck (a := b) (by rw [smtTypeF_eq, hb]; simp)
-  have hc := ty_concatOf hs hw htail
+  have hc : (concatOf b cs).smtType = T := by
+    cases cs with
+    | nil => exact hb
+    | cons c cs =>
+      change termTy (Node.app (.kind .STRING_CONCAT) ⟨b :: c :: cs⟩).toEo = T
+      rw [toEo_concat hb]
+      exact tail_type_of_nil hnil htail
   have hcS := toEo_ne_stuck (a := concatOf b cs) (by rw [smtTypeF_eq, hc]; simp)
   have hsum : (rhs a b cs).toEo = .Apply (.Apply (.UOp .plus) (.Apply (.UOp .str_len) a.toEo))
       (.Apply (.Apply (.UOp .plus) (.Apply (.UOp .str_len) (concatOf b cs).toEo)) (.Numeral 0)) := by
@@ -165,7 +183,10 @@ theorem lenConcat_provesEq [LogosFacts] {a b : Node} {cs : List Node} {n m : Nod
   have hlhs : (lhs a b cs).toEo = .Apply (.UOp .str_len) (.Apply (.Apply (.UOp .str_concat) a.toEo)
       (.Apply (.Apply (.UOp .str_concat) b.toEo) (tail cs T))) := by
     rw [lhs, toEo_len, toEo_concat ha]; rfl
-  have hlT : (lhs a b cs).smtType = .Int := ty_len (ty_concat hs hw ht)
+  have hlT : (lhs a b cs).smtType = .Int := by
+    apply ty_len (E := E)
+    rw [← termTy_toEo, toEo_concat ha]
+    exact tail_type_of_nil hnil ht
   have hrT : (rhs a b cs).smtType = .Int := by
     show termTy (rhs a b cs).toEo = _
     rw [hsum]
@@ -179,7 +200,7 @@ theorem lenConcat_provesEq [LogosFacts] {a b : Node} {cs : List Node} {n m : Nod
     rw [ht]; simp [T]
   unfold LenConcat.cmds
   rw [smtTypeF_eq, ha]
-  refine provesEq_one (Telos.cmdTranslationOk_of_args ⟨tr _ ha, tr _ hb, tr _ (tail_type hs hw hcs), trivial⟩) ?_ hty
+  refine provesEq_one (Telos.cmdTranslationOk_of_args ⟨tr _ ha, tr _ hb, tr _ (tail_type_of_nil hnil hcs), trivial⟩) ?_ hty
   show __eo_prog_str_len_concat_rec a.toEo b.toEo (tail cs T) = _
   have hT := tail_ne cs (E := E)
   have hrw : __eo_prog_str_len_concat_rec a.toEo b.toEo (tail cs T) =

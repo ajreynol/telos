@@ -336,7 +336,7 @@ def distinctDup (n : Node) (i j : Nat) : Option (Rw n) :=
 
 /-- The length of a string or sequence concatenation, by `str-len-concat-rec`. -/
 def byLenConcat (n : Node) : Option (Rw n) :=
-  (lenConcatStatic n).orElse fun _ => byRule "str-len-concat-rec" n
+  lenConcatStatic n
 
 /-- The inclusion of two regular expressions, by `re-inter-inclusion` (with
 `inter`, from `(re.inter r (re.comp s))`) or `re-union-inclusion`, statically. -/

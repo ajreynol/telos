@@ -378,6 +378,15 @@ private partial def emitChainSteps (X : Ext) : {n m : Node} â†’ Certified n m â†
       | .clash2 rev a b ys =>
         (if rev then .str_concat_clash2_rev else .str_concat_clash2,
           [.node a, .node b, .term (LenConcat.tail ys a.smtTypeF)])
+      | .convertCase lower a b xs =>
+        (if lower then .str_to_lower_concat else .str_to_upper_concat, [.node a, .node b, tail xs])
+      | .nthFirst x b xs => (.seq_nth_concat_unit, [.node x, .term (LenConcat.tail (b :: xs) b.smtTypeF)])
+      | .nthAfter a xs x ys i => (.seq_nth_concat_unit_gen,
+          [.node a, .term (LenConcat.tail xs a.smtTypeF), .node x, .term (LenConcat.tail ys a.smtTypeF), .node i])
+      | .updateFirst a xs i r => (.str_update_concat_fit0,
+          [.node a, .term (LenConcat.tail xs a.smtTypeF), .node i, .node r])
+      | .replacePrefixConcat a xs ys r => (.str_replace_prefix_concat,
+          [.node a, .term (LenConcat.tail xs a.smtTypeF), .term (LenConcat.tail ys a.smtTypeF), .node r])
       | .toInt xs s ys => (.str_to_int_concat_neg_one, [tail xs, .node s, tail ys])
       | .base true a b xs => (.str_leq_concat_base_1, [.node a, tail xs, .node b])
       | .base false a b ys => (.str_leq_concat_base_2, [.node a, .node b, tail ys])

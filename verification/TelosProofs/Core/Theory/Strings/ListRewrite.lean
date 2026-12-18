@@ -414,20 +414,6 @@ theorem equiv [LogosFacts] {c : ReInterConflict} (h : c.check = true)
 
 end ReInterConflict
 
-theorem LenConcat.checkTyped_sound {a z : Node} {cs : List Node} (h : LenConcat.checkTyped a z cs = true) :
-    ∃ E N, a.smtType = .Seq E ∧ ConcatEq.nilOf (.Seq E) = some N ∧ N.smtType = .Seq E ∧
-      z.smtType = .Seq E ∧ ∀ x ∈ cs, x.smtType = .Seq E := by
-  unfold LenConcat.checkTyped at h
-  split at h
-  next E he =>
-    cases hn : ConcatEq.nilOf (.Seq E) with
-    | none => simp [hn] at h
-    | some N =>
-      simp only [hn, Option.any_some, Bool.and_eq_true, beq_iff_eq, List.all_eq_true,
-        List.forall_mem_cons, smtTypeF_eq] at h
-      exact ⟨E, N, (smtTypeF_eq _).symm.trans he, hn, h⟩
-  next => contradiction
-
 namespace RevConcat
 
 open LenConcat

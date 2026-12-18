@@ -5,6 +5,8 @@
 i
 1
 j
+j
+j
 (= (seq.unit i) (seq.unit j))
 false
 false
@@ -28,6 +30,7 @@ false
 (= (str.substr x (+ -1 (str.len x)) 1) (seq.unit i))
 (str.update x 0 (seq.unit i))
 (seq.unit i)
+(str.++ (seq.unit j) x)
 (str.++ (seq.unit i) (str.rev x))
 (seq.unit i)
 (str.++ y x)
