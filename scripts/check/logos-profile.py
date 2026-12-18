@@ -40,6 +40,9 @@ def main():
     print(f"{'input':<24}" + "".join(f"{c:>23}" for c in COLUMNS))
     for option, path in (("--solve", "test/solve/bv-shared-sum.smt2"),
                          ("--solve", "test/solve/strings-extf-d-part.smt2"),
+                         ("--solve", "test/solve/strings-fact-derivations.smt2"),
+                         ("--solve", "test/solve/proj-issue779-2-extr.smt2"),
+                         ("--solve", "test/solve/strings-re-inclusion.smt2"),
                          ("--post-asserts", "test/preprocess/static-learning.smt2"),
                          ("--post-asserts", "test/preprocess/strings-len-unify.smt2"),
                          ("--post-asserts", "test/preprocess/ncs-rebuilt.smt2"),
@@ -50,8 +53,8 @@ def main():
         check_profile(case.stem, counts)
         if answer != case.with_suffix(".expected").read_text() or not counts["pass"]:
             sys.exit(f"Unexpected output or missing pass profile for {case.stem}")
-    # Distinct singleton sets and regexes with symbolic string operands.
-    for name in ("uf", "regex-consume"):
+    # Distinct singleton sets, symbolic regex operands and typed empty sequences.
+    for name in ("uf", "regex-consume", "seq-extract"):
         case = ROOT / f"test/rewriter/{name}.smt2"
         answer, counts = profile("telos", case)
         check_profile(f"{name} rewrites", counts)

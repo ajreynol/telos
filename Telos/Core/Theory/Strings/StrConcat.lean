@@ -6,6 +6,12 @@ The list arguments stay on nodes until the rule is printed. -/
 namespace Telos
 
 inductive StrConcat where
+  /-- Cancel a shared component at the front or back of an equality. -/
+  | unify (rev : Bool) (s a : Node) (xs : List Node) (b : Node) (ys : List Node)
+  | unifyBase (rev : Bool) (s a : Node) (xs : List Node) (empty : Node)
+  /-- Different components of equal length at the same end rule out equality. -/
+  | clash (rev : Bool) (a : Node) (xs : List Node) (b : Node) (ys : List Node)
+  | clash2 (rev : Bool) (a b : Node) (ys : List Node)
   /-- A nonempty component that fails conversion makes the whole conversion fail. -/
   | toInt (before : List Node) (piece : Node) (after : List Node)
   /-- Discard the tail of one operand after comparing equal-length, distinct prefixes. -/
@@ -32,6 +38,9 @@ namespace StrConcat
 open Node LenConcat
 
 def cat (xs : List Node) := mkNode .STRING_CONCAT xs.toArray
+
+def withEnd (rev : Bool) (s : Node) (xs : List Node) :=
+  cat (if rev then xs ++ [s] else s :: xs)
 
 def stoi (s : Node) := mkNode .STRING_STOI #[s]
 
@@ -70,6 +79,10 @@ def boundary (front : Bool) (s : Node) :=
   mkNode .STRING_IS_DIGIT #[substr s i one]
 
 def lhs : StrConcat → Node
+  | .unify rev s a xs b ys => eqNode (withEnd rev s (a :: xs)) (withEnd rev s (b :: ys))
+  | .unifyBase rev s a xs _ => eqNode s (withEnd rev s (a :: xs))
+  | .clash rev a xs b ys => eqNode (withEnd rev a xs) (withEnd rev b ys)
+  | .clash2 rev a b ys => eqNode a (withEnd rev b ys)
   | .toInt xs s ys => stoi (cat (xs ++ s :: ys))
   | .base left a b xs => if left then leq (cat (a :: xs)) b else leq a (cat (b :: xs))
   | .compare _ pre a b xs ys => leq (cat (pre ++ a :: xs)) (cat (pre ++ b :: ys))
@@ -85,6 +98,9 @@ def lhs : StrConcat → Node
   | .stripInt false i b xs s => contains (cat (xs ++ [b, itos i])) s
 
 def rhs : StrConcat → Node
+  | .unify _ _ a xs b ys => eqNode (concatOf a xs) (concatOf b ys)
+  | .unifyBase _ _ a xs empty => eqNode empty (concatOf a xs)
+  | .clash .. | .clash2 .. => mkFalse
   | .toInt .. => negOne
   | .base _ a b _ => leq a b
   | .compare v .. => .const (.boolean v)
@@ -101,6 +117,8 @@ def rhs : StrConcat → Node
 
 /-- The true comparison needs disequality too. Equal pieces would leave the tails decisive. -/
 def premises : StrConcat → List (Node × Node)
+  | .unify .. | .unifyBase .. => []
+  | .clash _ a _ b _ | .clash2 _ a b _ => [(eqNode a b, mkFalse), (lenNode a, lenNode b)]
   | .toInt _ s _ => [(stoi s, negOne), (eqNode (lenNode s) (.const (.integer 0)), mkFalse)]
   | .base _ a b _ => [(lenNode a, lenNode b), (eqNode a b, mkFalse)]
   | .compare true _ a b .. => [(lenNode a, lenNode b), (eqNode a b, mkFalse), (leq a b, mkTrue)]
@@ -122,6 +140,10 @@ def Strings (xs : List Node) : Prop := ∀ x ∈ xs, x.smtTypeF = .Seq .Char
 instance (xs : List Node) : Decidable (Strings xs) := by unfold Strings; infer_instance
 
 def Shape : StrConcat → Prop
+  | .unify _ s a xs b ys => checkTyped s a (b :: (xs ++ ys))
+  | .unifyBase _ s a xs empty => checkTyped s a xs ∧ ConcatEq.nilOf s.smtTypeF = some empty
+  | .clash _ a xs b ys => xs ≠ [] ∧ ys ≠ [] ∧ checkTyped a b (xs ++ ys)
+  | .clash2 _ a b ys => ys ≠ [] ∧ checkTyped a b ys
   | .toInt xs s ys => 2 ≤ (xs ++ s :: ys).length ∧ Strings (xs ++ s :: ys)
   | .base _ a b xs => xs ≠ [] ∧ Strings (a :: b :: xs)
   | .compare _ pre a b xs ys =>

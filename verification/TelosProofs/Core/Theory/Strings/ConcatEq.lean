@@ -220,6 +220,25 @@ theorem nilFacts [LogosFacts] {T : SmtType} {N : Node} (hN : nilOf T = some N) (
       · rfl
   · cases hN
 
+/-- The type argument printed for a sequence gives the same empty value as its list terminator. -/
+theorem NilFacts.sort [LogosFacts] {s N : Node} {E : SmtType} (F : NilFacts (.Seq E) N)
+    (hs : s.smtType = .Seq E) (hN : N.smtType = .Seq E) :
+    __eo_translatable_type (TypeNode.eoOfSmt s.smtType) = true ∧
+    ∃ X, TypeNode.eoOfSmt (.Seq E) = .Apply (.UOp .Seq) X ∧
+      __seq_empty (.Apply (.UOp .Seq) X) = N.toEo := by
+  have hrt : __eo_to_smt_type (TypeNode.eoOfSmt (.Seq E)) = .Seq E := by
+    by_cases hC : E = .Char
+    · subst E; exact eoOfSmt_simple (by decide)
+    have hnil : termTy N.toEo = .Seq E := hN
+    rw [F.toEo, typedNil_seq hC, termTy_seq_empty] at hnil
+    exact seqEmpty_inv hnil
+  obtain ⟨X, hX⟩ := eoOfSmt_seq hrt
+  refine ⟨?_, X, hX, ?_⟩
+  · rw [hs, __eo_translatable_type, hrt]
+    have h : s.smtType ≠ .None := by simp [hs]
+    exact LogosFacts.seq_type_wf _ _ h hs
+  · rw [← hX, ← typeof_seq hs hrt, F.empty _ hs, F.toEo]
+
 /-- **A side as Logos's list**: `__eo_list_singleton_intro` of its term is the
 list of the terms of its elements, each of type `T`. -/
 theorem intro [LogosFacts] {T : SmtType} {N s : Node} {xs : List Node} (F : NilFacts T N)

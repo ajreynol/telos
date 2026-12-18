@@ -10,6 +10,7 @@ import TelosProofs.Core.Theory.Strings.ContainsConcat
 import TelosProofs.Core.Theory.Strings.ContainsSplitChar
 import TelosProofs.Core.Theory.Strings.IndexofStrip
 import TelosProofs.Core.Theory.Strings.LenUnify
+import TelosProofs.Core.Theory.Strings.SeqEmpty
 import TelosProofs.Core.Theory.Strings.SeqNe
 import TelosProofs.Core.Theory.Strings.StrConcat
 import TelosProofs.Core.Theory.Strings.SubstrConcatTail
@@ -200,6 +201,9 @@ theorem Certified.equiv {n m : Node} (h : Certified n m) (hn : n.WellTyped) : n.
     exact h₁.trans (ih h₁.wellTyped_right)
   | substrConcatTail c hc _ _ ihp ih =>
     have h₁ := c.equiv hc (ihp (c.premise_wellTyped hc))
+    exact h₁.trans (ih h₁.wellTyped_right)
+  | seqEmpty c hc _ _ ihp ih =>
+    have h₁ := c.equiv hc fun p hp => ihp p hp (hc.2.2.2.2 _ hp)
     exact h₁.trans (ih h₁.wellTyped_right)
   | strConcat c hc _ _ ihp ih =>
     have h₁ := c.equiv hc fun p hp => by

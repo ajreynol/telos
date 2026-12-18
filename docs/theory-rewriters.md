@@ -196,8 +196,21 @@ the rewriter keeps that component and takes the remaining length from the
 tail. `LenConcat.concatOf` unwraps a one-element tail, and the exporter
 uses the sequence type to reconstruct the empty list argument.
 
-`Certified.strConcat` handles integer conversion, lexicographic order,
-search and replacement.
+`Certified.strConcat` can cancel one shared component at either end
+of a string or sequence equality. A single remaining component loses
+its concatenation wrapper. If cancellation exhausts the left side,
+`ConcatEq.nilOf` supplies the empty value of its type. A clash instead
+needs proofs that the two end components differ and have equal length.
+
+`Certified.seqEmpty` handles the sequence instances of string templates
+that take an explicit type argument. For example, extracting zero
+elements from a sequence of integers yields `(as seq.empty (Seq Int))`.
+The matcher keeps the proof of the bound. The exporter adds the sort
+argument, and `ConcatEq.NilFacts.sort` proves that CPC constructs the
+same empty value for that sort.
+
+`Certified.strConcat` also handles integer conversion, lexicographic
+order, search and replacement.
 The matcher proves equal lengths by evaluating both lengths to the same
 integer or by using the caller's equality proof. The `str-leq-concat-true`
 rule also needs a proof that the pieces differ, since equality would

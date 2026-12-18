@@ -1,0 +1,11 @@
+(set-logic ALL)
+(declare-sort E 0)
+(declare-const x (Seq E))
+(declare-const y (Seq Int))
+(declare-const i Int)
+; Empty subsequences preserve the element sort.
+(simplify (seq.extract x i 0))
+(simplify (seq.extract y (- 1) i))
+(simplify (seq.extract y (seq.len y) 4))
+(simplify (seq.extract (seq.extract x i 2) 3 1))
+(simplify (seq.extract (seq.unit 5) i i))

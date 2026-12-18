@@ -599,6 +599,35 @@ private def rev (x : Node) := mkNode .STRING_REV #[x]
 private def concat (xs : Array Node) := mkNode .STRING_CONCAT xs
 
 section
+open StrConcat (substr indexOf contains)
+
+private def seqEmptyCert {n m : Node} : Certified n m → Bool
+  | .seqEmpty .. => true
+  | _ => false
+
+private def seqEmptyStep (name : String) (n expected : Node) : Bool := Id.run do
+  let some r := StringsRewriter.byRuleE (fun t => rewriteCert t) name n | return false
+  return seqEmptyCert r.2 && replay r expected
+
+private def seqVar := Node.var "seq" (.sequence .integer)
+private def nilInt := Node.const (.emptySeq .integer)
+
+#guard seqEmptyStep "str-substr-empty-range" (substr seqVar x (int 0)) nilInt
+#guard seqEmptyStep "str-substr-empty-start" (substr seqVar (StringsRewriter.len seqVar) y) nilInt
+#guard seqEmptyStep "str-substr-empty-start-neg" (substr seqVar (int (-1)) x) nilInt
+#guard seqEmptyStep "str-substr-substr-start-geq-len" (substr (substr seqVar x (int 2)) (int 3) y) nilInt
+#guard seqEmptyStep "str-substr-char-start-eq-len" (substr (unitOf x) y y) nilInt
+#guard seqEmptyStep "str-contains-char" (contains (unitOf x) seqVar)
+  (orNode (eqNode nilInt seqVar) (eqNode (unitOf x) seqVar))
+#guard seqEmptyStep "str-len-eq-zero-base" (eqNode (StringsRewriter.len seqVar) (int 0)) (eqNode seqVar nilInt)
+#guard seqEmptyStep "str-indexof-self" (indexOf seqVar seqVar x) (indexOf nilInt nilInt x)
+#guard (byRule "str-substr-empty-range" (substr seqVar x (int 1))).isNone
+#guard (byRule "str-substr-empty-start-neg" (substr seqVar (int 0) x)).isNone
+#guard (byRule "str-contains-char" (contains (unitOf x) (unitOf mkTrue))).isNone
+
+end
+
+section
 open StrConcat (stoi leq negOne)
 
 private def strConcatCert {n m : Node} : Certified n m → Bool
@@ -609,6 +638,31 @@ private def strConcatCert {n m : Node} : Certified n m → Bool
 private def strConcatStep (name : String) (n expected : Node) : Bool := Id.run do
   let some r := byRule name n | return false
   return strConcatCert r.2 && replay r expected
+
+-- Cancel exactly one common component. Keep the order of both remainders.
+#guard strConcatStep "str-concat-unify" (eqNode (concat #[str, u, v]) (concat #[str, v])) (eqNode uv v)
+#guard strConcatStep "str-concat-unify-rev" (eqNode (concat #[u, str]) (concat #[u, v, str])) (eqNode u uv)
+#guard strConcatStep "str-concat-unify-base" (eqNode str (concat #[str, u, v])) (eqNode (lit "") uv)
+#guard strConcatStep "str-concat-unify-base-rev" (eqNode str (concat #[u, str])) (eqNode (lit "") u)
+#guard (byRule "str-concat-unify" (eqNode uv (concat #[str, v]))).isNone
+#guard (byRule "str-concat-unify-rev" (eqNode uv (concat #[u, str]))).isNone
+#guard (byRule "str-concat-unify-base" (eqNode str (concat #[str, x]))).isNone
+
+-- Sequence cancellation must reconstruct the type argument even for an empty list binding.
+#guard strConcatStep "str-concat-unify" (eqNode (seqOf #[x, y]) (seqOf #[x, x, y]))
+  (eqNode (unitOf y) (seqOf #[x, y]))
+#guard strConcatStep "str-concat-unify-base" (eqNode (unitOf x) (seqOf #[x, y]))
+  (eqNode (.const (.emptySeq .integer)) (unitOf y))
+#guard strConcatStep "str-concat-unify-base-rev" (eqNode (unitOf x) (seqOf #[y, x, x]))
+  (eqNode (.const (.emptySeq .integer)) (seqOf #[y, x]))
+
+-- A clash needs both disequality and equal lengths, including for a single left operand.
+#guard strConcatStep "str-concat-clash" (eqNode (concat #[lit "a", u]) (concat #[lit "b", v])) mkFalse
+#guard strConcatStep "str-concat-clash-rev" (eqNode (concat #[u, v, lit "β"]) (concat #[str, lit "z"])) mkFalse
+#guard strConcatStep "str-concat-clash2" (eqNode (lit "ab") (concat #[lit "ba", v, u])) mkFalse
+#guard strConcatStep "str-concat-clash2-rev" (eqNode (lit "a") (concat #[u, lit "b"])) mkFalse
+#guard (byRule "str-concat-clash" (eqNode (concat #[lit "a", u]) (concat #[lit "a", v]))).isNone
+#guard (byRule "str-concat-clash2-rev" (eqNode (lit "aa") (concat #[v, lit "b"]))).isNone
 
 -- Skip empty and numeric pieces. Only a nonempty failed conversion suffices.
 #guard strConcatStep "str-to-int-concat-neg-one" (stoi (concat #[str, lit "x", u])) negOne

@@ -352,6 +352,13 @@ private partial def emitChainSteps (X : Ext) : {n m : Node} → Certified n m �
     let f ← push ⟨.str_substr_concat2, [.node c.first, .node c.second, .term tail, .node c.start, .node c.count],
       [fact], .step⟩
     return #[f] ++ (← emitChainWith X rest)
+  | _, _, .seqEmpty c _ ps rest => do
+    let facts ← match hp : c.premise with
+      | none => pure []
+      | some p => do pure [← closeChain p.1 (← emitChainWith X (ps p hp))]
+    let args := c.args.map PArg.node ++ [.term (TypeNode.eoOfSmt c.s.smtTypeF)]
+    let f ← push ⟨c.template.rule, args, facts, .step⟩
+    return #[f] ++ (← emitChainWith X rest)
   | _, _, .strConcat c _ ps rest => do
     let mut facts := #[]
     for h : i in [0:c.premises.length] do
@@ -359,6 +366,18 @@ private partial def emitChainSteps (X : Ext) : {n m : Node} → Certified n m �
       facts := facts.push (← closeChain c.premises[i].1 ch)
     let tail := fun xs => PArg.term (LenConcat.tail xs (.Seq .Char))
     let (rule, args) : CRule × List PArg := match c with
+      | .unify rev s a xs b ys =>
+        (if rev then .str_concat_unify_rev else .str_concat_unify,
+          [.node s, .node a, .term (LenConcat.tail xs s.smtTypeF), .node b, .term (LenConcat.tail ys s.smtTypeF)])
+      | .unifyBase rev s a xs _ =>
+        (if rev then .str_concat_unify_base_rev else .str_concat_unify_base,
+          [.node s, .node a, .term (LenConcat.tail xs s.smtTypeF), .term (TypeNode.eoOfSmt s.smtTypeF)])
+      | .clash rev a xs b ys =>
+        (if rev then .str_concat_clash_rev else .str_concat_clash,
+          [.node a, .term (LenConcat.tail xs a.smtTypeF), .node b, .term (LenConcat.tail ys a.smtTypeF)])
+      | .clash2 rev a b ys =>
+        (if rev then .str_concat_clash2_rev else .str_concat_clash2,
+          [.node a, .node b, .term (LenConcat.tail ys a.smtTypeF)])
       | .toInt xs s ys => (.str_to_int_concat_neg_one, [tail xs, .node s, tail ys])
       | .base true a b xs => (.str_leq_concat_base_1, [.node a, tail xs, .node b])
       | .base false a b ys => (.str_leq_concat_base_2, [.node a, .node b, tail ys])

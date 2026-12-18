@@ -47,6 +47,10 @@ private theorem intEo (i : Int) : (Node.const (.integer i)).toEo = .Numeral i :=
   rw [Node.toEo]; rfl
 
 private def rule : StrConcat → CRule
+  | .unify rev .. => if rev then .str_concat_unify_rev else .str_concat_unify
+  | .unifyBase rev .. => if rev then .str_concat_unify_base_rev else .str_concat_unify_base
+  | .clash rev .. => if rev then .str_concat_clash_rev else .str_concat_clash
+  | .clash2 rev .. => if rev then .str_concat_clash2_rev else .str_concat_clash2
   | .toInt .. => .str_to_int_concat_neg_one
   | .base left .. => if left then .str_leq_concat_base_1 else .str_leq_concat_base_2
   | .compare v .. => if v then .str_leq_concat_true else .str_leq_concat_false
@@ -62,6 +66,13 @@ private def rule : StrConcat → CRule
     if front then .str_contains_strip_from_int_pre else .str_contains_strip_from_int_post
 
 private def args : StrConcat → CArgList
+  | .unify _ s a xs b ys =>
+    argListT [s.toEo, a.toEo, LenConcat.tail xs s.smtType, b.toEo, LenConcat.tail ys s.smtType]
+  | .unifyBase _ s a xs _ =>
+    argListT [s.toEo, a.toEo, LenConcat.tail xs s.smtType, TypeNode.eoOfSmt s.smtType]
+  | .clash _ a xs b ys =>
+    argListT [a.toEo, LenConcat.tail xs a.smtType, b.toEo, LenConcat.tail ys a.smtType]
+  | .clash2 _ a b ys => argListT [a.toEo, b.toEo, LenConcat.tail ys a.smtType]
   | .toInt xs s ys => argListT [tail xs, s.toEo, tail ys]
   | .base true a b xs => argListT [a.toEo, tail xs, b.toEo]
   | .base false a b ys => argListT [a.toEo, b.toEo, tail ys]
@@ -513,10 +524,136 @@ private theorem stripInt_step {front : Bool} {i b s : Node} {xs : List Node}
       eo_eq_self (seqNe hs), requires_true, single xs hb, itos, toEo_k1 (op := .str_from_int) rfl]
     simp (disch := first | exact restNe hb | exact seqNe hs | simp) only [mk_apply]
 
+private theorem unify_step [LogosFacts] {rev : Bool} {s a b : Node} {xs ys : List Node}
+    (h : (unify rev s a xs b ys).Shape) : (unify rev s a xs b ys).StepOk := by
+  simp only [Shape] at h
+  obtain ⟨E, N, hs, hn, hN, ha, hxy⟩ := LenConcat.checkTyped_sound h
+  obtain ⟨hb, hxy⟩ := List.forall_mem_cons.mp hxy
+  obtain ⟨hx, hy⟩ := List.forall_mem_append.mp hxy
+  have F := ConcatEq.nilFacts hn hN
+  have hnil : termTy (typedNilOfType .str_concat (.Seq E)) = .Seq E := by rw [← F.toEo, termTy_toEo, hN]
+  have ht := tail_type_of_nil hnil hx
+  have hu := tail_type_of_nil hnil hy
+  cases rev <;> refine ⟨cmdTranslationOk_of_args ⟨seqTr hs, seqTr ha, seqTr (by rw [hs]; exact ht),
+    seqTr hb, seqTr (by rw [hs]; exact hu), trivial⟩, ?_⟩
+  · show __eo_prog_str_concat_unify s.toEo a.toEo (LenConcat.tail xs s.smtType) b.toEo
+      (LenConcat.tail ys s.smtType) = eqFormula (eqNode (cat (s :: a :: xs)) (cat (s :: b :: ys)))
+        (eqNode (concatOf a xs) (concatOf b ys))
+    simp only [hs, eqFormula, toEo_eq, eoApp2, catPair a xs hs, catPair b ys hs]
+    rw [__eo_prog_str_concat_unify.eq_6 _ _ _ _ _ (seqNe hs) (seqNe ha) (tail_ne _) (seqNe hb) (tail_ne _),
+      single xs ha, single ys hb]
+    simp (disch := first | exact restNe ha | exact restNe hb | simp) only [mk_apply]
+  · show __eo_prog_str_concat_unify_rev s.toEo a.toEo (LenConcat.tail xs s.smtType) b.toEo
+      (LenConcat.tail ys s.smtType) = eqFormula (eqNode (cat (a :: (xs ++ [s]))) (cat (b :: (ys ++ [s]))))
+        (eqNode (concatOf a xs) (concatOf b ys))
+    simp only [hs, eqFormula, toEo_eq, eoApp2, catForm ha (show xs ++ [s] ≠ [] by simp),
+      catForm hb (show ys ++ [s] ≠ [] by simp)]
+    rw [__eo_prog_str_concat_unify_rev.eq_6 _ _ _ _ _ (seqNe hs) (seqNe ha) (tail_ne _) (seqNe hb)
+      (tail_ne _), single xs ha, single ys hb, F.nil _ ha, F.nil _ hb, mk_apply (by simp) F.list.ne,
+      appendLast, appendLast]
+    simp (disch := first | exact tail_ne _ | exact restNe ha | exact restNe hb | simp) only [mk_apply]
+
+private theorem unifyBase_step [LogosFacts] {rev : Bool} {s a empty : Node} {xs : List Node}
+    (h : (unifyBase rev s a xs empty).Shape) : (unifyBase rev s a xs empty).StepOk := by
+  obtain ⟨hty, he⟩ := h
+  obtain ⟨E, N, hs, hn, hN, ha, hx⟩ := LenConcat.checkTyped_sound hty
+  rw [smtTypeF_eq, hs, hn] at he
+  injection he with he
+  subst empty
+  have F := ConcatEq.nilFacts hn hN
+  have hnil : termTy (typedNilOfType .str_concat (.Seq E)) = .Seq E := by rw [← F.toEo, termTy_toEo, hN]
+  have ht := tail_type_of_nil hnil hx
+  obtain ⟨hsort, X, hX, hempty⟩ := F.sort hs hN
+  have htrans : native_and (__eo_translatable_term s.toEo) (native_and (__eo_translatable_term a.toEo)
+      (native_and (__eo_translatable_term (LenConcat.tail xs s.smtType))
+        (__eo_translatable_type (TypeNode.eoOfSmt s.smtType)))) = true := by
+    rw [hsort, hs, (eo_translatable_term_eq_true _).mpr (seqTr hs),
+      (eo_translatable_term_eq_true _).mpr (seqTr ha), (eo_translatable_term_eq_true _).mpr (seqTr ht)]
+    rfl
+  cases rev <;> refine ⟨htrans, ?_⟩
+  · show __eo_prog_str_concat_unify_base s.toEo a.toEo (LenConcat.tail xs s.smtType)
+      (TypeNode.eoOfSmt s.smtType) = eqFormula (eqNode s (cat (s :: a :: xs))) (eqNode N (concatOf a xs))
+    simp only [hs, hX, eqFormula, toEo_eq, eoApp2, catPair a xs hs]
+    rw [__eo_prog_str_concat_unify_base.eq_4 _ _ _ _ (seqNe hs) (seqNe ha) (tail_ne _),
+      hempty, single xs ha]
+    simp (disch := first | exact restNe ha | exact seqNe hN | simp) only [mk_apply]
+  · show __eo_prog_str_concat_unify_base_rev s.toEo a.toEo (LenConcat.tail xs s.smtType)
+      (TypeNode.eoOfSmt s.smtType) = eqFormula (eqNode s (cat (a :: (xs ++ [s])))) (eqNode N (concatOf a xs))
+    simp only [hs, hX, eqFormula, toEo_eq, eoApp2, catForm ha (show xs ++ [s] ≠ [] by simp)]
+    rw [__eo_prog_str_concat_unify_base_rev.eq_4 _ _ _ _ (seqNe hs) (seqNe ha) (tail_ne _),
+      hempty, single xs ha, F.nil _ ha, mk_apply (by simp) F.list.ne, appendLast]
+    simp (disch := first | exact tail_ne _ | exact restNe ha | exact seqNe hN | simp) only [mk_apply]
+
+private theorem catLast {a : Node} {E : SmtType} {xs : List Node} (ha : a.smtType = .Seq E)
+    (h : xs ≠ []) (hx : ∀ x ∈ xs, x.smtType = .Seq E) :
+    (cat (xs ++ [a])).toEo = LenConcat.tail (xs ++ [a]) (.Seq E) := by
+  apply LenConcat.toEo_concat_list
+  · cases xs <;> simp_all
+  · exact List.forall_mem_append.mpr ⟨hx, by simp [ha]⟩
+
+private theorem clash_step [LogosFacts] {rev : Bool} {a b : Node} {xs ys : List Node}
+    (h : (clash rev a xs b ys).Shape) : (clash rev a xs b ys).StepOk := by
+  obtain ⟨hxs, hys, hty⟩ := h
+  obtain ⟨E, N, ha, hn, hN, hb, hxy⟩ := LenConcat.checkTyped_sound hty
+  obtain ⟨hx, hy⟩ := List.forall_mem_append.mp hxy
+  have F := ConcatEq.nilFacts hn hN
+  have hnil : termTy (typedNilOfType .str_concat (.Seq E)) = .Seq E := by rw [← F.toEo, termTy_toEo, hN]
+  have ht := tail_type_of_nil hnil hx
+  have hu := tail_type_of_nil hnil hy
+  cases rev <;> refine ⟨cmdTranslationOk_of_args ⟨seqTr ha, seqTr (by rw [ha]; exact ht),
+    seqTr hb, seqTr (by rw [ha]; exact hu), trivial⟩, ?_⟩
+  · show __eo_prog_str_concat_clash a.toEo (LenConcat.tail xs a.smtType) b.toEo (LenConcat.tail ys a.smtType)
+      (.pf (eqFormula (eqNode a b) mkFalse)) (.pf (eqFormula (lenNode a) (lenNode b))) =
+      eqFormula (eqNode (cat (a :: xs)) (cat (b :: ys))) mkFalse
+    simp only [ha, eqFormula, toEo_eq, eoApp2, mkFalse, boolEo, toEo_len, catForm ha hxs, catForm hb hys]
+    rw [__eo_prog_str_concat_clash.eq_5 _ _ _ _ _ _ _ _ (seqNe ha) (tail_ne _) (seqNe hb) (tail_ne _),
+      eo_eq_self (seqNe ha), eo_eq_self (seqNe hb)]
+    rfl
+  · show __eo_prog_str_concat_clash_rev a.toEo (LenConcat.tail xs a.smtType) b.toEo (LenConcat.tail ys a.smtType)
+      (.pf (eqFormula (eqNode a b) mkFalse)) (.pf (eqFormula (lenNode a) (lenNode b))) =
+      eqFormula (eqNode (cat (xs ++ [a])) (cat (ys ++ [b]))) mkFalse
+    simp only [ha, eqFormula, toEo_eq, eoApp2, mkFalse, boolEo, toEo_len, catLast ha hxs hx, catLast hb hys hy]
+    rw [__eo_prog_str_concat_clash_rev.eq_5 _ _ _ _ _ _ _ _ (seqNe ha) (tail_ne _) (seqNe hb) (tail_ne _),
+      eo_eq_self (seqNe ha), eo_eq_self (seqNe hb), F.nil _ ht, F.nil _ hu,
+      mk_apply (by simp) F.list.ne, mk_apply (by simp) F.list.ne, appendLast, appendLast]
+    change __eo_requires (.Boolean true) (.Boolean true) _ = _
+    rw [requires_true]
+    simp (disch := first | exact tail_ne _ | simp) only [mk_apply]
+
+private theorem clash2_step [LogosFacts] {rev : Bool} {a b : Node} {ys : List Node}
+    (h : (clash2 rev a b ys).Shape) : (clash2 rev a b ys).StepOk := by
+  obtain ⟨hys, hty⟩ := h
+  obtain ⟨E, N, ha, hn, hN, hb, hy⟩ := LenConcat.checkTyped_sound hty
+  have F := ConcatEq.nilFacts hn hN
+  have hnil : termTy (typedNilOfType .str_concat (.Seq E)) = .Seq E := by rw [← F.toEo, termTy_toEo, hN]
+  have hu := tail_type_of_nil hnil hy
+  cases rev <;> refine ⟨cmdTranslationOk_of_args ⟨seqTr ha, seqTr hb,
+    seqTr (by rw [ha]; exact hu), trivial⟩, ?_⟩
+  · show __eo_prog_str_concat_clash2 a.toEo b.toEo (LenConcat.tail ys a.smtType)
+      (.pf (eqFormula (eqNode a b) mkFalse)) (.pf (eqFormula (lenNode a) (lenNode b))) =
+      eqFormula (eqNode a (cat (b :: ys))) mkFalse
+    simp only [ha, eqFormula, toEo_eq, eoApp2, mkFalse, boolEo, toEo_len, catForm hb hys]
+    rw [__eo_prog_str_concat_clash2.eq_4 _ _ _ _ _ _ _ (seqNe ha) (seqNe hb) (tail_ne _),
+      eo_eq_self (seqNe ha), eo_eq_self (seqNe hb)]
+    rfl
+  · show __eo_prog_str_concat_clash2_rev a.toEo b.toEo (LenConcat.tail ys a.smtType)
+      (.pf (eqFormula (eqNode a b) mkFalse)) (.pf (eqFormula (lenNode a) (lenNode b))) =
+      eqFormula (eqNode a (cat (ys ++ [b]))) mkFalse
+    simp only [ha, eqFormula, toEo_eq, eoApp2, mkFalse, boolEo, toEo_len, catLast hb hys hy]
+    rw [__eo_prog_str_concat_clash2_rev.eq_4 _ _ _ _ _ _ _ (seqNe ha) (seqNe hb) (tail_ne _),
+      eo_eq_self (seqNe ha), eo_eq_self (seqNe hb), F.nil _ hu, mk_apply (by simp) F.list.ne, appendLast]
+    change __eo_requires (.Boolean true) (.Boolean true) _ = _
+    rw [requires_true]
+    simp (disch := first | exact tail_ne _ | simp) only [mk_apply]
+
 theorem equiv [LogosFacts] {c : StrConcat} (h : c.Ok)
     (hp : ∀ p ∈ c.premises, p.1.Equiv p.2) : c.lhs.Equiv c.rhs := by
   have hs : c.StepOk := by
     cases c with
+    | unify => exact unify_step h.1
+    | unifyBase => exact unifyBase_step h.1
+    | clash => exact clash_step h.1
+    | clash2 => exact clash2_step h.1
     | toInt => exact toInt_step h.1
     | base => exact base_step h.1
     | compare => exact compare_step h.1

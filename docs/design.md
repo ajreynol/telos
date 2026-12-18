@@ -951,14 +951,26 @@ example) is exponential; and run-time checking is a constant cost on every step.
     profile now requires zero runs and zero result readbacks in all ten
     modes. On the 23 test-bed cases that used `str-in-re-consume`, that
     rule fell from 116 runs to six.
-48. **Next, certify string concatenation unification and clashes.**
-    Of the 1,083 checker runs in 1,605 test-bed profiles, 486 were
-    `str-concat-unify` and its reverse, 28 were their base cases and
-    20 were clashes. Start with `unifyRules` in
-    `Telos/Preprocess/Theory/StringsStaticRewrite.lean`. The base cases
-    need a typed empty sequence. Both shared replay sites still have
-    callers outside the fixed sample. The next largest group is
-    `seq-eval-op` with 263 runs.
+48. **Certify string concatenation unification and clashes.**
+    `Certified.strConcat` cancels a shared prefix or suffix and
+    uses the empty sequence of the correct type when one side is
+    exhausted. Equal-length components that provably differ refute
+    the equality. This removed 486 runs of `str-concat-unify` and
+    its reverse, 28 runs of the base cases and 20 clashes. Across
+    the test bed, runs fell from 1,083 to 549 and checker result
+    readbacks from 183 to 155.
+49. **Build typed empty sequences on nodes.** `Certified.seqEmpty`
+    handles the eight templates whose type arguments specialize to
+    strings. The remaining test-bed readbacks came from
+    `str-substr-empty-range` (141), `str-substr-char-start-eq-len` (nine),
+    `str-substr-empty-start` (three) and `str-indexof-self` (two).
+    Checker runs fell to 394 and result readbacks to zero. The local
+    fixtures also had zero readbacks, with 27 checker runs.
+50. **Next, evaluate sequence operations on nodes.** `seq-eval-op`
+    accounts for 263 of the remaining test-bed runs. `seqEval` in
+    `Telos/Rewriter/Theory/Strings.lean` also translates the input and
+    reads back the evaluator's result before asking the checker to
+    certify it. These conversions are separate from checker readbacks.
     Track uses of `Node.ofEo`, typing fallbacks and the nil terminators that
     `Node.toEo` types (`typedNil`). Run `scripts/build-profile.sh` and then
     `python3 scripts/check/logos-profile.py` to repeat the fixed samples.

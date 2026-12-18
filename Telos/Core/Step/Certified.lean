@@ -14,6 +14,7 @@ import Telos.Core.Theory.Strings.ContainsConcat
 import Telos.Core.Theory.Strings.ContainsSplitChar
 import Telos.Core.Theory.Strings.IndexofStrip
 import Telos.Core.Theory.Strings.LenUnify
+import Telos.Core.Theory.Strings.SeqEmpty
 import Telos.Core.Theory.Strings.SeqNe
 import Telos.Core.Theory.Strings.StrConcat
 import Telos.Core.Theory.Strings.SubstrConcatTail
@@ -103,6 +104,10 @@ inductive Certified : Node → Node → Type
   | strConcat {m : Node} (c : StrConcat) : c.Ok →
       ((i : Nat) → (hi : i < c.premises.length) → Certified c.premises[i].1 c.premises[i].2) →
       Certified c.rhs m → Certified c.lhs m
+  /-- A sequence rule with an explicit type argument and at most one premise. -/
+  | seqEmpty {m : Node} (c : SeqEmpty) : c.Ok →
+      ((p : Node × Node) → p ∈ c.premise → Certified p.1 p.2) →
+      Certified c.rhs m → Certified c.lhs m
   /-- Keep part or all of a concatenation's first component using a length bound. -/
   | substrInclude {m : Node} (c : SubstrInclude) :
       c.check = true → Certified c.premise Node.mkTrue → Certified c.rhs m → Certified c.lhs m
@@ -186,6 +191,7 @@ def Certified.trans {a b c : Node} : Certified a b → Certified b c → Certifi
   | .substrConcatTail c h p rest, h₂ => .substrConcatTail c h p (rest.trans h₂)
   | .substrInclude c h p rest, h₂ => .substrInclude c h p (rest.trans h₂)
   | .strConcat c h ps rest, h₂ => .strConcat c h ps (rest.trans h₂)
+  | .seqEmpty c h ps rest, h₂ => .seqEmpty c h ps (rest.trans h₂)
   | .reConstElim c h p rest, h₂ => .reConstElim c h p (rest.trans h₂)
   | .reInterConflict c h p rest, h₂ => .reInterConflict c h p (rest.trans h₂)
   | .reConcatNullable c h p rest, h₂ => .reConcatNullable c h p (rest.trans h₂)

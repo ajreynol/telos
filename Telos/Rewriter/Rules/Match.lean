@@ -656,6 +656,38 @@ private def premStep (r : RuleSpec) (mt : PMatch) (tr : TRule) (args : List Node
         cast (by simp [ps]) (certs[i]'hi').cb) (.refl m)⟩
   else none
 
+private def matchedPremise (a b : Node) (mt : PMatch) : Option (Certified a b) :=
+  match mt.2.lookup 0 with
+  | some pf => pf.get? a b
+  | none => evalTo a b
+
+private def seqEmptyPremise (mt : PMatch) : (prem : Option (Node × Node)) →
+    Option ((p : Node × Node) → p ∈ prem → Certified p.1 p.2)
+  | none => some fun _ h => nomatch h
+  | some (a, b) => do
+    let pf ← matchedPremise a b mt
+    return fun p h => (Option.some.inj h : (a, b) = p) ▸ pf
+
+/-- The polymorphic cases of the string templates with an explicit sort argument. -/
+private def seqEmptyStep (tr : TRule) (args : List Node) (n : Node) (mt : PMatch) : Option (Rw n) := do
+  let s :: rest := args | none
+  let op : SeqEmpty.Op ← match tr, rest with
+    | .strSubstrEmptyRange, [i, k] => some (.range i k)
+    | .strSubstrEmptyStart, [i, k] => some (.start i k)
+    | .strSubstrEmptyStartNeg, [i, k] => some (.negative i k)
+    | .strSubstrSubstrStartGeqLen, [i, k, j, m] => some (.nested i k j m)
+    | .strSubstrCharStartEqLen, [i] => some (.short i)
+    | .strContainsChar, [t] => some (.containsChar t)
+    | .strLenEqZeroBase, [] => some .lenZero
+    | .strIndexofSelf, [i] => some (.indexSelf i)
+    | _, _ => none
+  let c : SeqEmpty := ⟨s, ← ConcatEq.nilOf s.smtTypeF, op⟩
+  if hn : c.lhs = n then
+    if hc : c.Ok then
+      let ps ← seqEmptyPremise mt c.premise
+      return ⟨c.rhs, hn ▸ .seqEmpty c hc ps (.refl _)⟩
+  none
+
 /-- Instantiate a template, expanding literal arguments to `int_to_bv` on the
 left before applying either a premise-free or a conditional rule. -/
 def staticStep (r : RuleSpec) (n : Node) (mt : PMatch) : Option (Rw n) := do
@@ -667,12 +699,8 @@ def staticStep (r : RuleSpec) (n : Node) (mt : PMatch) : Option (Rw n) := do
   if r.lhs.hasBvLit then
     let rw ← toSymbolic n (← tr.lhs args)
     rw.next? step
-  else step n
-
-private def matchedPremise (a b : Node) (mt : PMatch) : Option (Certified a b) :=
-  match mt.2.lookup 0 with
-  | some pf => pf.get? a b
-  | none => evalTo a b
+  else if r.typeArgs.isEmpty then step n
+  else (step n).orElse fun _ => seqEmptyStep tr args n mt
 
 private def boolListStep (complement : Option (Bool × Bool)) (n : Node) (mt : PMatch) : Option (Rw n) := do
   let get (i : Nat) : Option Binding := (mt.1[i]? : Option (Option Binding)).join
@@ -957,6 +985,30 @@ def applyRaw (r : RuleSpec) (n : Node) (prove : Option PremiseProver := none) : 
   | .str_substr_len_include_pre => substrIncludeStep true n prove
   | .re_concat_star_nullable1 => reNullableStep r true n prove
   | .re_concat_star_nullable2 => reNullableStep r false n prove
+  | .str_concat_unify | .str_concat_unify_rev => strConcatStep r n prove fun get => do
+    let some (.node s) := get 0 | none
+    let some (.node a) := get 1 | none
+    let some (.list .STRING_CONCAT xs _) := get 2 | none
+    let some (.node b) := get 3 | none
+    let some (.list .STRING_CONCAT ys _) := get 4 | none
+    return .unify (r.rule matches .str_concat_unify_rev) s a xs b ys
+  | .str_concat_unify_base | .str_concat_unify_base_rev => strConcatStep r n prove fun get => do
+    let some (.node s) := get 0 | none
+    let some (.node a) := get 1 | none
+    let some (.list .STRING_CONCAT xs _) := get 2 | none
+    let empty ← ConcatEq.nilOf s.smtTypeF
+    return .unifyBase (r.rule matches .str_concat_unify_base_rev) s a xs empty
+  | .str_concat_clash | .str_concat_clash_rev => strConcatStep r n prove fun get => do
+    let some (.node a) := get 0 | none
+    let some (.list .STRING_CONCAT xs _) := get 1 | none
+    let some (.node b) := get 2 | none
+    let some (.list .STRING_CONCAT ys _) := get 3 | none
+    return .clash (r.rule matches .str_concat_clash_rev) a xs b ys
+  | .str_concat_clash2 | .str_concat_clash2_rev => strConcatStep r n prove fun get => do
+    let some (.node a) := get 0 | none
+    let some (.node b) := get 1 | none
+    let some (.list .STRING_CONCAT ys _) := get 2 | none
+    return .clash2 (r.rule matches .str_concat_clash2_rev) a b ys
   | .str_contains_cnst_split_leq_one | .str_indexof_strip_char_pre | .str_replace_prefix =>
     strConcatStep r n prove fun get => do
       let some (.node a) := get 0 | none
@@ -1070,10 +1122,7 @@ def applyRaw (r : RuleSpec) (n : Node) (prove : Option PremiseProver := none) : 
         | .str_substr_concat2 => substrConcatTailStep n mt
         | _ => r.staticStep n mt
       checked.orElse fun _ => do
-        -- Templates with explicit type arguments specialize to strings.
-        -- Other templates cover the whole rule on nodes.
-        if r.lhs.hasBvLit || (r.lhs matches .app .BITVECTOR_ITE _) ||
-            (r.typeArgs.isEmpty && (TRule.ofRule r.rule).isSome) then none
+        if r.lhs.hasBvLit || (r.lhs matches .app .BITVECTOR_ITE _) || (TRule.ofRule r.rule).isSome then none
         let (cs, types) ← r.cmds mt
         applyCmds cs n (r.rhsNode σ) types
 
