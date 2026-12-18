@@ -81,3 +81,5 @@
 (simplify ((_ int_to_bv 4) (ubv_to_int x)))
 (simplify ((_ int_to_bv 6) (ubv_to_int x)))
 (simplify ((_ int_to_bv 2) (ubv_to_int x)))
+; The proof must fold the literal inside the symbolic branch.
+(simplify ((_ zero_extend 7) (ite (= x y) #b0 ((_ int_to_bv 1) 1))))

@@ -70,3 +70,4 @@ false
 x
 (concat #b00 x)
 ((_ extract 1 0) x)
+(concat #b0000000 (ite (= x y) #b0 #b1))

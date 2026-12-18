@@ -11,3 +11,5 @@ y
 (str.++ (seq.unit y) (seq.unit x))
 (str.++ (seq.unit 1) s)
 (str.++ (seq.unit y) (seq.unit x))
+-1
+(str.indexof (str.++ (seq.unit s) (seq.unit (seq.unit 2))) (seq.unit (seq.unit 1)) 0)

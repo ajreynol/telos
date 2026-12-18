@@ -95,13 +95,14 @@ def emitBits (n k : Node) : EmitM Nat := do
   let some r := BvNorm.reach k (n.getChildren.size + 2) n | throw "bvBitNorm: no proof"
   closeChain n (← emitChainWith bitwiseExt r.2)
 
-/-- The CPC rule of a `WordRule`. `byRule` evaluates a result without variables;
-then `k` evaluates to the same constant. -/
+/-- The CPC rule of a `WordRule`. Match the folding performed by `RuleSpec.apply`
+on the result. A symbolic result can still have constant `int_to_bv` subterms. -/
 private def emitWordResult (n k : Node) (r : Option (Rw n)) : EmitM Nat := do
   let some r := r | throw "bvWord: no proof"
   let p ← closeChain n (← emitChain r.2)
   if r.1 == k then return p
-  let some s := (byEvaluate k).filter (·.1 == r.1) | throw "bvWord: the proof has another result"
+  let s := foldIntToBv k
+  if s.1 != r.1 then throw "bvWord: the proof has another result"
   let q ← push ⟨.symm, [], [← closeChain k (← emitChain s.2)], .step⟩
   push ⟨.trans, [], [p, q], .step⟩
 

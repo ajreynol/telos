@@ -317,12 +317,11 @@ handles:
 - implicit parameters (`@n0`, `@T0`). These are not `:args`, and Logos infers
   them from the arguments' types.
 
-Premises are instantiated from their templates and discharged by `evaluate`
-(`RuleSpec.apply`). A
-premise of the form `(= c v)` holds when Logos evaluates `c` to `v`.
-`bv-extract-whole`'s `(= (>= n1 (- (@bvsize x1) 1)) true)` is an example. If the
-evaluation does not give `v`, the rule does not apply. As in cvc5, rules with
-conditions fire only when the condition is decided by evaluation.
+The matcher instantiates premises from their templates. For a premise
+`(= c v)`, it can evaluate `c` on nodes and match the result against `v`.
+One example is `bv-extract-whole`'s `(= (>= n1 (- (@bvsize x1) 1)) true)`.
+If evaluation leaves a premise unresolved, a premise prover can supply
+a certificate. The rule applies only after all premises are discharged.
 
 Rewrites that cvc5 performs in C++ and that no RARE rule captures are the
 theory rewrites of CPC (`ProofRewriteRule`). Examples are `aci_norm`,
@@ -1016,13 +1015,32 @@ example) is exponential; and run-time checking is a constant cost on every step.
     from 3,441 to zero and Logos typing fallbacks from 24 to zero. The
     198 completed local profiles also had zero of both. The fixed sample
     now requires zero typing fallbacks, checker runs and result readbacks.
-55. **Next, measure translations outside replay.** In `Pat.eval`, a
-    premise that `evalStatic` cannot evaluate goes through `NativeEval`
-    and `Node.ofEo`. In `SeqEval.mismatch`, comparing composite values
-    can translate both elements. The 75,264 premise evaluations in the
-    test bed include successes on nodes. Count the translations separately
-    to see which calls to remove next. Run `scripts/build-profile.sh` and then
-    `python3 scripts/check/logos-profile.py` to repeat the fixed samples.
+55. **Match premise values and compare sequence elements on nodes.**
+    `Pat.eval` uses `evalStatic` alone. The matcher tries each side once
+    before asking the premise prover. In the 1,606 completed test-bed
+    profiles, premise evaluations fell from 75,264 to 60,391. This removed
+    31,497 translations to Logos and 2,052 result readbacks. The 198 local
+    profiles and 60,000 fuzz inputs accounted for another 2,747 and 9,286
+    translations respectively. `SeqEval.mismatch` compares finite sets and
+    nested sequence units on nodes and leaves variable sequences undecided.
+    This removed four calls to native comparison in the test bed and one
+    locally. Other composite shapes can still use native comparison.
+    The fixed samples now require zero calls there too. Run
+    `scripts/build-profile.sh` and then `python3 scripts/check/logos-profile.py`
+    to repeat them.
+56. **Skip impossible and repeated regex inclusion searches.** When the
+    proposed superset contains just the empty word, the other operand
+    must flatten to it for CPC inclusion to succeed. Checking this on
+    nodes avoided 1,398 failed searches. Reusing the proof after grouping
+    the pair avoided 178 repeated searches. Across the same 1,606 profiles,
+    calls to `ReIncl.includes` fell from 2,457 to 881. The 60,000 fuzz
+    inputs went from 882 calls to 723. The fixed `regex-inclusion` fixture
+    now requires one search for intersection and one for union.
+57. **Next, check inclusion between concatenations on nodes.** Of the
+    881 remaining searches, 544 compare two concatenations. Of those,
+    239 succeed and 305 fail. Preserve the cache of decided pairs in
+    [ReIncl.lean](../Telos/Core/Theory/Strings/ReIncl.lean) when moving
+    flattening and comparison to nodes.
 
 These run telos's compiled code: the typing, translation, equalities,
 primitives, `__eo_typeof` and evaluator use telos's copies, each proven equal

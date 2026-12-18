@@ -513,6 +513,23 @@ private def cannotStrip (c : IndexofStrip) : Bool :=
 
 private def digitStar := mkNode .REGEXP_STAR #[StringsRewriter.digRange]
 
+-- A symbolic premise needs a proof. In particular, a residual expression
+-- from CPC evaluation cannot act as its value.
+#guard Id.run do
+  let σ : Subst := #[some (.node str), some (.node StringsRewriter.reAllStar)]
+  let expr := Pat.app .STRING_IN_REGEXP [.var 0, .var 1]
+  let prem : Premise := { expr, value := .const (.boolean true) }
+  if (expr.eval σ).isSome || !(bindPremise none σ prem).isEmpty then return false
+  let [(_, some pf)] := bindPremise (some fun t _ => some (rewriteCert t)) σ prem | return false
+  return pf.e == ReSigma.membership str StringsRewriter.reAllStar && replay ⟨pf.v, pf.proof⟩ mkTrue
+
+#guard Id.run do
+  let σ : Subst := #[some (.node (int 5)), none]
+  let expr := Pat.app .SUB [.var 0, .const (.integer 2)]
+  let prem : Premise := { expr, value := .var 1, symm := true }
+  let [(out, none)] := bindPremise none σ prem | return false
+  return out[1]? == some (some (.node (int 3)))
+
 -- A stuck derivative prevents evaluation even when a sibling alone
 -- would determine the answer. The general rewriter can still try other rules.
 private def blockedEval (re : Node) : Bool :=
@@ -683,6 +700,10 @@ private def seqTail := concat #[unitOf x, seqVar]
 #guard seqEvalStep (contains oneTwoOne (seqOf #[int 1, int 1])) mkFalse
 #guard seqEvalStep (contains nilInt nilInt) mkTrue
 #guard seqEvalStep (contains (unitOf (unitOf (int 1))) (unitOf (unitOf (int 2)))) mkFalse
+#guard seqEvalStep (contains (unitOf (unitOf (unitOf (int 1))))
+  (unitOf (unitOf (unitOf (int 2))))) mkFalse
+#guard (StringsRewriter.seqEval (contains (unitOf seqVar) (unitOf (unitOf x)))).isNone
+#guard (StringsRewriter.seqEval (contains (unitOf (unitOf x)) (unitOf seqVar))).isNone
 #guard seqEvalStep (mkNode .STRING_PREFIX #[unitOf x, seqOf #[x, y]]) mkTrue
 #guard seqEvalStep (mkNode .STRING_SUFFIX #[unitOf y, seqOf #[x, y]]) mkTrue
 #guard (StringsRewriter.seqEval (contains (seqOf #[x, int 1]) (unitOf (int 1)))).isNone
@@ -1116,6 +1137,28 @@ open StringsRewriter in
 open StringsRewriter in
 #guard flattenRegex (mkNode .REGEXP_INTER #[reAllStar, reAllStar]) reAllStar
 
+-- Reuse the certificate for the selected pair, both on its own and
+-- after grouping it with the other operands. Union reverses inclusion.
+open StringsRewriter in
+#guard Id.run do
+  let some r := reInterUnionInclusion (ReIncl.node false digitStar digRange) | return false
+  return staticSteps r.2 && replay r reAllStar
+
+open StringsRewriter in
+#guard Id.run do
+  let neg := fun r => mkNode .REGEXP_COMPLEMENT #[r]
+  let n := mkNode .REGEXP_INTER #[digRange, neg emptyRe, neg digitStar]
+  let some r := reInterUnionInclusion n | return false
+  return staticSteps r.2 && replay r (mkNode .REGEXP_INTER #[reNone, neg emptyRe])
+
+open StringsRewriter in
+#guard Id.run do
+  let g := mkNode .REGEXP_CONCAT #[reAllStar, ReConcat.literal str, reAllStar]
+  if (reInterUnionInclusion (ReIncl.node true g emptyRe)).isSome then return false
+  let eps := mkNode .REGEXP_CONCAT #[emptyRe, emptyRe]
+  let some r := reInterUnionInclusion (ReIncl.node true eps emptyRe) | return false
+  return replay r reNone
+
 private def fromInt (t : Node) := mkNode .STRING_ITOS #[t]
 private def inclusion (s g : Node) : Bool := Id.run do
   let some r := StringsRewriter.inReInclusion (StringsInference.mem s g) | return false
@@ -1295,6 +1338,17 @@ private def evalSet (k : Kind) (a b expected : Node) : Bool := Id.run do
   return replay r expected
 
 private def singleSet (a : Node) := mkNode .SET_SINGLETON #[a]
+
+-- Membership in a sequence of sets distinguishes missing elements.
+-- A permutation of one enumeration is not a mismatch.
+#guard seqEvalStep (StrConcat.contains (seqOf #[intSet [0], intSet [1, 2]])
+  (unitOf (intSet [1, 3]))) mkFalse
+#guard seqEvalStep (StrConcat.contains (unitOf (singleSet (intSet [0, 1])))
+  (unitOf (singleSet (intSet [1])))) mkFalse
+#guard Id.run do
+  let a := mkNode .SET_UNION #[intSet [1], intSet [2]]
+  let b := mkNode .SET_UNION #[intSet [2], intSet [1]]
+  return (StringsRewriter.seqEval (StrConcat.contains (unitOf a) (unitOf b))).isNone
 
 #guard evalSet .SET_UNION (intSet [1, 2]) (intSet [2, 3]) (intSet [1, 2, 3])
 #guard evalSet .SET_INTER (intSet [1, 2, 3]) (intSet [2, 3, 4]) (intSet [2, 3])

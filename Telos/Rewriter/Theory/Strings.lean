@@ -1242,6 +1242,19 @@ def rewriteAndOrFlatten (rw : (m : Node) → Rw m) (n : Node) : Option (Rw n) :=
   else
     (aci n target).orElse fun _ => flattenAll n target
 
+/-- With the empty word on the left, CPC inclusion can only succeed if
+the right side also flattens to the empty word. Flattening keeps every
+component except concatenations and empty strings. Leave symbolic strings
+and nested concatenations to the full check. -/
+private def mayFlattenToEmpty (r : Node) : Bool :=
+  let candidate := fun (c : Node) => match c with
+    | .app (.kind .STRING_TO_REGEXP) ⟨[.const (.string w)]⟩ => w.isEmpty
+    | .app (.kind .STRING_TO_REGEXP) _ | .app (.kind .REGEXP_CONCAT) _ => true
+    | _ => false
+  match r with
+  | .app (.kind .REGEXP_CONCAT) cs => cs.all candidate
+  | _ => candidate r
+
 /-- cvc5's `rewriteViaMacroReInterUnionInclusion` (`RE_ANDOR_INC_CONFLICT`): an
 intersection with members `R₂` and `(re.comp R₁)`, where `R₁` includes `R₂`, is
 `re.none`; a union with members `R₁` and `(re.comp R₂)`, where `R₁` includes
@@ -1255,14 +1268,19 @@ def reInterUnionInclusion (n : Node) : Option (Rw n) := do
   let nk := n.getKind
   if nk != .REGEXP_INTER && nk != .REGEXP_UNION then none
   let isInter := nk == .REGEXP_INTER
-  let incl := fun (d : Node) => byReIncl isInter d
   let cs := n.getChildren.toList
   let negs := cs.filter (·.getKind == .REGEXP_COMPLEMENT)
   let poss := cs.filter (·.getKind != .REGEXP_COMPLEMENT)
   -- cvc5's loop: complemented members outside, the others inside
-  let d ← negs.findSome? fun comp => poss.findSome? fun ps =>
+  let pair : Option ((d : Node) × Rw d) := negs.findSome? fun comp => poss.findSome? fun ps => do
+    let .app (.kind .REGEXP_COMPLEMENT) ⟨[s]⟩ := comp | none
+    let (sup, sub) := if isInter then (s, ps) else (ps, s)
+    if let .app (.kind .STRING_TO_REGEXP) ⟨[.const (.string [])]⟩ := sup then
+      if !mayFlattenToEmpty sub then none
     let d := mkNode nk #[ps, comp]
-    (incl d).map fun _ => d
+    return ⟨d, ← byReIncl isInter d⟩
+  let ⟨d, proof⟩ ← pair
+  let incl := Inclusion.known proof
   let #[ps, comp] := d.getChildren | none
   let rest := (cs.erase ps).erase comp
   if rest.isEmpty then

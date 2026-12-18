@@ -1,5 +1,6 @@
 import Telos.Core.Native.Strings
 import Telos.Core.Theory.Datatypes.Rewrite
+import Telos.Core.Theory.Sets.Eval
 import Telos.Core.Theory.Strings.ConcatEq
 
 /-!
@@ -35,20 +36,34 @@ def nth? : List Node → Int → Option Node
   | [], _ => none
   | x :: xs, i => if i = 0 then element? x else nth? xs (i - 1)
 
-/-- For composite values outside constructor comparison, apply the native
-distinctness test just to the two elements. A failed test leaves the
-prefix undecided. -/
+/-- General CPC comparison for composite shapes without a node rule. -/
+def compositeMismatch (a b : Node) : Bool :=
+  Profile.time "strategy: sequence comparison" (fun _ => a.shapeName ++ " / " ++ b.shapeName) fun _ =>
+    let x := a.toEo
+    let y := b.toEo
+    let d := NativeStrings.__eo_ite (NativeStrings.__eo_eq x y) (.Boolean false)
+      (NativeStrings.__are_distinct_terms_type x y (NativeStrings.__eo_typeof x))
+    decide (d = .Boolean true)
+
+/-- A positive answer certifies a mismatch. Unwrap matching sequence units
+and compare finite sets by missing members. A variable sequence cannot
+witness a mismatch, so leave that prefix undecided. -/
 def mismatch (a b : Node) : Bool :=
   match DtRewrite.clash? a b with
   | some v => v
   | none =>
-    if a.typeHint matches some (.set ..) | some (.sequence ..) | some (.datatype ..) | some (.tuple ..) then
-      let x := a.toEo
-      let y := b.toEo
-      let d := NativeStrings.__eo_ite (NativeStrings.__eo_eq x y) (.Boolean false)
-        (NativeStrings.__are_distinct_terms_type x y (NativeStrings.__eo_typeof x))
-      decide (d = .Boolean true)
-    else false
+    match a.typeHint with
+    | some T@(.set _) =>
+      if SetEval.value T a && SetEval.value T b then SetEval.apart T a b
+      else compositeMismatch a b
+    | some (.sequence T) =>
+      match a, b with
+      | .var .., _ | .boundVar .., _ | _, .var .. | _, .boundVar .. => false
+      | .app (.kind .SEQ_UNIT) ⟨[x]⟩, .app (.kind .SEQ_UNIT) ⟨[y]⟩ =>
+        if DtRewrite.typedAs x T then mismatch x y else compositeMismatch a b
+      | _, _ => compositeMismatch a b
+    | some (.datatype ..) | some (.tuple ..) => compositeMismatch a b
+    | _ => false
 
 def prefix? : List Node → List Node → Option Bool
   | [], _ => some true

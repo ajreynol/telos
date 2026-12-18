@@ -19,7 +19,7 @@ namespace Inclusion
 open StringsInference
 
 /-- Use an already certified rewrite at the corresponding child. -/
-private def known {a : Node} (r : Rw a) (b : Node) : Option (Rw b) :=
+def known {a : Node} (r : Rw a) (b : Node) : Option (Rw b) :=
   if h : a = b then some (h ▸ r) else none
 
 /-- From a certified implication and its antecedent, derive the consequent. -/

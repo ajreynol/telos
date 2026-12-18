@@ -1,6 +1,5 @@
 import Telos.Rewriter.Rules.Pattern
 import Telos.Core.Proof.Emit
-import Telos.Core.Native.Eval
 
 /-!
 # Matching rule patterns
@@ -366,15 +365,12 @@ partial def evalStatic (t : Node) : Option (Rw t) :=
 
 end RuleSpec
 
-/-- The value of the side `p` of a premise under `σ`, computed with the same
-evaluator as the CPC step that proves the premise. -/
+/-- Match only values we can evaluate on nodes. An unresolved expression
+(such as a symbolic regex membership) goes to the premise prover. -/
 def Pat.eval (σ : Subst) (p : Pat) : Option Node :=
   Profile.time "strategy: premise evaluation" (fun _ => "") fun _ => do
     let n ← (p.foldBvSize σ).instantiate σ (sym := true)
-    if let some r := RuleSpec.evalStatic n then return r.1
-    match (NativeEval.run n.toEo).1 with
-    | .Stuck => none
-    | v => Node.ofEo [] v
+    return (← RuleSpec.evalStatic n).1
 
 /-- A certified rewrite of a predicate to a Boolean constant, for premises
 that evaluation does not discharge. -/
@@ -441,41 +437,32 @@ def proverProof (prove : Option PremiseProver) (σ : Subst) (p : Premise) (a : N
     let r ← seqLengthStatic a
     if r.1 != .const (.integer k) then none
     return ⟨a, r.1, r.2⟩
-  if let some pf := units then some pf else
-  match prove with
-  | none => none
-  | some f =>
-    match p.boolValue? with
-    | some v => if p.expr.eval σ == some v then none else (f.cert a v).map (PremProof.mk a v)
-    | none => match p.other with
-      | some o => do
-        let b ← o.instantiate σ (sym := true)
-        let va := p.expr.eval σ
-        if va.isSome && va == o.eval σ then none
-        else return ⟨a, b, ← f.certEq a b⟩
-      | none => none
+  if let some pf := units then some pf else do
+    let f ← prove
+    if let some v := p.boolValue? then return ⟨a, v, ← f.cert a v⟩
+    let o ← p.other
+    let b ← o.instantiate σ (sym := true)
+    return ⟨a, b, ← f.certEq a b⟩
 
 /-- A match of a rule: the assignment, and the proofs of the premises the
 prover proved, by their position in the rule. -/
 abbrev PMatch := Subst × List (Nat × PremProof)
 
-/-- Extend `σ` by one premise: the value of its left-hand side must match its
-right-hand side, or it is proven by `prove` (with its proof). -/
+/-- Evaluate each side once before asking the prover. Evaluation may bind
+variables of a value pattern. A proof discharges an already instantiated
+premise without adding any bindings. -/
 def bindPremise (prove : Option PremiseProver) (σ : Subst) (p : Premise) :
     List (Subst × Option PremProof) :=
-  let a? := p.expr.instantiate σ (sym := true)
-  match a?.bind (proverProof prove σ p) with
-  | some pf => [(σ, some pf)]
-  | none =>
-  match p.expr.eval σ with
-  | some val =>
-    match p.other with
-    | some o =>
-      match o.eval σ with
-      | some val' => if val == val' then [(σ, none)] else []
-      | none => []
-    | none => (matchPat σ p.value val).map (·, none)
-  | none => []
+  let matchesByValue := match p.expr.eval σ with
+    | none => []
+    | some v => match p.other with
+      | some o => if o.eval σ == some v then [σ] else []
+      | none => matchPat σ p.value v
+  if !matchesByValue.isEmpty then matchesByValue.map (·, none)
+  else
+    match (p.expr.instantiate σ (sym := true)).bind (proverProof prove σ p) with
+    | some pf => [(σ, some pf)]
+    | none => []
 
 /-- Extend `σ` by the premises `ps` (with their positions in the rule), in
 order, except that a premise whose left-hand side has variables that a later

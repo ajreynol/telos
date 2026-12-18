@@ -1,0 +1,3 @@
+(let ((_let_1 (re.* re.allchar))) (re.inter (re.++ _let_1 (str.to_re s) _let_1) (re.comp (str.to_re ""))))
+(re.* re.allchar)
+re.none

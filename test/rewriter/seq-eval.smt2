@@ -17,3 +17,9 @@
 (simplify (seq.rev (seq.++ (seq.unit x) (seq.unit y))))
 (simplify (seq.replace (seq.++ (seq.unit 1) (seq.unit 2)) (seq.unit 2) s))
 (simplify (seq.replace_all (seq.++ (seq.unit x) (seq.unit x) (seq.unit x)) (seq.++ (seq.unit x) (seq.unit x)) (seq.unit y)))
+; Set membership can distinguish the first two units. A symbolic sequence
+; prevents skipping the first unit in the last search.
+(simplify (seq.indexof
+  (seq.++ (seq.unit (set.singleton 0)) (seq.unit (set.union (set.singleton 2) (set.singleton 1))))
+  (seq.unit (set.union (set.singleton 1) (set.singleton 3))) 0))
+(simplify (seq.indexof (seq.++ (seq.unit s) (seq.unit (seq.unit 2))) (seq.unit (seq.unit 1)) 0))

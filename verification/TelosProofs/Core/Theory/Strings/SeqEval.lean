@@ -1,5 +1,6 @@
 import Telos.Core.Theory.Strings.SeqEval
 import TelosProofs.Core.Theory.Datatypes.Clash
+import TelosProofs.Core.Theory.Sets.Values
 import TelosProofs.Core.Theory.Strings.ConcatEq
 import TelosProofs.Core.Theory.Strings.LenConcat
 
@@ -164,20 +165,6 @@ private theorem prefix_self {a : Term} (ha : a ≠ .Stuck) :
     __seq_is_prefix a a = .Boolean true := by
   rw [__seq_is_prefix.eq_3 _ _ ha ha, eo_eq_self ha, eo_ite_true]
 
-private theorem mismatch_sound [LogosFacts] {a b : Node} (h : mismatch a b = true) :
-    DtRewrite.compareTerms a.toEo b.toEo = .Boolean true := by
-  unfold mismatch at h
-  split at h
-  · rename_i v hv
-    subst v
-    exact DtRewrite.clashSound _ _ _ hv
-  · split at h <;> simp only [ite_true, Bool.false_eq_true, ite_false] at h
-    all_goals
-      have hd := of_decide_eq_true h
-      rw [NativeStrings.__eo_ite_same, NativeStrings.__eo_eq_same,
-        NativeStrings.__are_distinct_terms_type_same, NativeStrings.typeof_eq] at hd
-      exact hd
-
 private theorem distinct {a b : Node} (hd : DtRewrite.compareTerms a.toEo b.toEo = .Boolean true) :
     b.toEo ≠ a.toEo := by
   intro he
@@ -186,6 +173,55 @@ private theorem distinct {a b : Node} (hd : DtRewrite.compareTerms a.toEo b.toEo
   by_cases ha : a.toEo = .Stuck
   · rw [ha] at hd; cases hd
   · rw [eo_eq_self ha, eo_ite_true] at hd; cases hd
+
+private theorem unitMismatch [LogosFacts] {x y : Node} {T : TypeNode}
+    (hx : DtRewrite.typedAs x T = true)
+    (h : DtRewrite.compareTerms x.toEo y.toEo = .Boolean true) :
+    DtRewrite.compareTerms (mkNode .SEQ_UNIT #[x]).toEo (mkNode .SEQ_UNIT #[y]).toEo =
+      .Boolean true := by
+  have hn := distinct h
+  have ht := DtRewrite.typeOf (n := x) (T := T) (beq_iff_eq.mp hx)
+  have hC : T.toEo ≠ .UOp .Char := by cases T <;> simp [TypeNode.toEo]
+  have hT := DtRewrite.sortNotStuck T
+  unfold DtRewrite.compareTerms at h
+  rw [ht] at h
+  unfold mkNode
+  rw [DtRewrite.compareTerms, toEo_spine1 (op := .seq_unit) rfl, toEo_spine1 (op := .seq_unit) rfl,
+    eo_eq (by simp) (by simp), decide_eq_false (by simp [hn]), eo_ite_false, __eo_typeof,
+    ht, __eo_typeof_seq_unit.eq_2 _ hT, __are_distinct_terms_type.eq_10 _ _ _ hC (by simp) (by simp),
+    __seq_distinct_terms.eq_5 _ _ _ hT, h]
+
+private theorem compositeMismatch_sound {a b : Node} (h : compositeMismatch a b = true) :
+    DtRewrite.compareTerms a.toEo b.toEo = .Boolean true := by
+  simp only [compositeMismatch, Profile.time, decide_eq_true_eq] at h
+  rw [NativeStrings.__eo_ite_same, NativeStrings.__eo_eq_same,
+    NativeStrings.__are_distinct_terms_type_same, NativeStrings.typeof_eq] at h
+  exact h
+
+private theorem mismatch_sound [LogosFacts] {a b : Node} (h : mismatch a b = true) :
+    DtRewrite.compareTerms a.toEo b.toEo = .Boolean true := by
+  rw [mismatch] at h
+  split at h
+  · rename_i v hv
+    subst v
+    exact DtRewrite.clashSound _ _ _ hv
+  · split at h <;> try contradiction
+    · split at h
+      · rename_i hv
+        obtain ⟨ha, hb⟩ := Bool.and_eq_true_iff.mp hv
+        have he := (SetEval.valueFacts _).2 ha hb
+        rw [h] at he
+        rw [DtRewrite.compareTerms, SetEval.valueType ha]
+        exact he
+      · exact compositeMismatch_sound h
+    · split at h <;> try contradiction
+      · split at h
+        · rename_i hx
+          exact unitMismatch hx (mismatch_sound h)
+        · exact compositeMismatch_sound h
+      · exact compositeMismatch_sound h
+    · exact compositeMismatch_sound h
+    · exact compositeMismatch_sound h
 
 private theorem prefixSeq [LogosFacts] (X : Term) {b : Bool} (hu : Units xs)
     (h : prefix? xs ys = some b) :

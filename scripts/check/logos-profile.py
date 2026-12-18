@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Count CPC replay and typing fallbacks on fixed inputs after scripts/build-profile.sh."""
+"""Check for CPC replay, typing fallbacks and sequence element translations on fixed inputs."""
 
 import os
 import re
@@ -11,33 +11,41 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 BIN = ROOT / ".lake/profile/.lake/build/bin"
 MODES = ("bool", "arith", "arrays", "datatypes", "quantifiers", "uf", "sets", "bv", "strings", "mixed")
-COLUMNS = ("checker: run", "checker: read back", "types: node fallback", "types: Logos fallback")
+COLUMNS = ("checker: run", "checker: read back", "types: node fallback", "types: Logos fallback",
+           "strategy: sequence comparison")
 
 
-def profile(exe, *args):
+def profile(exe, *args, details=False):
     process = subprocess.run([BIN / exe, *args, "--profile"], check=True, capture_output=True,
-                             text=True, env=dict(os.environ, TELOS_PROFILE_TOP="0"), timeout=120)
+                             text=True, env=dict(os.environ, TELOS_PROFILE_TOP="100" if details else "0"),
+                             timeout=120)
     if "telos profile" not in process.stderr:
         sys.exit(f"Missing profile for {args}")
-    # The profiler omits categories with no probes. Parse only the summary
-    # rows, whose call counts precede the elapsed times.
+    # The profiler omits categories with no probes. Keep summary rows and
+    # the two inclusion rules under static side conditions.
     counts = Counter()
+    category = None
     for line in process.stderr.splitlines():
         if match := re.match(r"^(\S.*?)\s+(\d+)\s+[\d.]+ms", line):
-            counts[match[1]] = int(match[2])
+            category = match[1]
+            counts[category] = int(match[2])
+        elif category == "static: side conditions":
+            if match := re.match(r"^  (re-(?:inter|union)-inclusion)\s+(\d+)\s+[\d.]+ms", line):
+                counts[match[1]] = int(match[2])
     return process.stdout, counts
 
 
 def check_profile(label, counts):
-    print(f"{label:<24}" + "".join(f"{counts[c]:>23,}" for c in COLUMNS))
-    if any(counts[c] for c in COLUMNS):
-        sys.exit(f"Unexpected checker run, readback or typing fallback for {label}")
+    print(f"{label:<24}" + "".join(f"{counts[c]:>{max(23, len(c) + 2)},}" for c in COLUMNS))
+    for c in COLUMNS:
+        if counts[c]:
+            sys.exit(f"Unexpected {c} for {label} ({counts[c]} calls)")
 
 
 def main():
     if not all((BIN / name).is_file() for name in ("telos", "telos-fuzz")):
         sys.exit("Build the profiling executables first with scripts/build-profile.sh")
-    print(f"{'input':<24}" + "".join(f"{c:>23}" for c in COLUMNS))
+    print(f"{'input':<24}" + "".join(f"{c:>{max(23, len(c) + 2)}}" for c in COLUMNS))
     for option, path in (("--solve", "test/solve/bv-shared-sum.smt2"),
                          ("--solve", "test/solve/strings-extf-d-part.smt2"),
                          ("--solve", "test/solve/strings-fact-derivations.smt2"),
@@ -58,12 +66,17 @@ def main():
         if answer != case.with_suffix(".expected").read_text() or not counts["pass"]:
             sys.exit(f"Unexpected output or missing pass profile for {case.stem}")
     # Numeric list rules, distinct constants, symbolic regex operands, strings and sequences.
-    for name in ("arith", "datatypes", "uf", "regex-consume", "seq-extract", "seq-eval", "strings", "sequences"):
+    for name in ("arith", "datatypes", "uf", "regex-consume", "regex-inclusion", "seq-extract",
+                 "seq-eval", "strings", "sequences"):
         case = ROOT / f"test/rewriter/{name}.smt2"
-        answer, counts = profile("telos", case)
+        answer, counts = profile("telos", case, details=name == "regex-inclusion")
         check_profile(f"{name} rewrites", counts)
         if answer != case.with_suffix(".expected").read_text() or not counts["frontend"]:
             sys.exit(f"Unexpected output or missing profile for {name} rewrites")
+        if name == "regex-inclusion":
+            for rule in ("re-inter-inclusion", "re-union-inclusion"):
+                if counts[rule] != 1:
+                    sys.exit(f"Expected one {rule} check, got {counts[rule]}")
     total = Counter()
     for mode in MODES:
         output, counts = profile("telos-fuzz", "1", "3000", "4", mode)

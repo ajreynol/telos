@@ -170,9 +170,11 @@ does not go through is listed in the script's `EXCLUDE`, with the reason. The
 RARE matcher then takes every step by a rule without premises statically
 (`StaticProc.template`, `RuleSpec.staticStep`; `byTemplateRev` right to left),
 and by a rule with premises from the premises' certificates
-(`Certified.prem`, `RuleSpec.premStep`): the premise provers return certified
-rewrites (`PremiseProver`), and premises proven by evaluation are taken
-statically where `evalConst` applies.
+(`Certified.prem`, `RuleSpec.premStep`). The matcher tries each side once
+with `RuleSpec.evalStatic`. A computed value can bind variables in the
+premise's value pattern. If evaluation fails to establish a premise,
+the matcher can use a proof of a sequence length or a certified rewrite
+from `PremiseProver`. Neither proof adds bindings.
 
 `Certified.numericList` keeps the operands before and after a match in
 an integer sum, integer product or bit-vector sum. For `arith-mod-over-mod`
@@ -223,9 +225,12 @@ same empty value for that sort.
 prefix and suffix tests, containment, search and replacement on sequence
 units. The rewriter tries the general string rules only when sequence
 evaluation fails. Equal symbolic elements match. Search stops if it
-cannot decide whether a candidate matches. For composite elements
-outside `DtRewrite.clash?`, the native distinctness test compares just
-the two elements. Extraction can stop before a symbolic suffix.
+cannot decide whether a candidate matches. After `DtRewrite.clash?`,
+`SeqEval.mismatch` can distinguish finite sets by a missing member
+and compare nested sequence units by their elements. A sequence variable
+leaves the comparison undecided. For other composite shapes, the native
+distinctness test compares just the two elements. Extraction can stop
+before a symbolic suffix.
 `ConcatEq.mkList` rebuilds the answer using the typed empty sequence,
 a single unit or a concatenation. The exporter emits `seq-eval-op`.
 
@@ -274,6 +279,14 @@ For regex concatenations, `StaticProc.reConcatPair` and
 matched pair. The latter tries each candidate next to the universal
 language until the premise prover confirms that it accepts the empty word.
 Both use `ReConcat.single` when replacing two operands with one.
+
+`reInterUnionInclusion` looks for a regex and a complemented operand.
+For an intersection it checks whether the complemented operand's body
+includes the regex. For a union it checks the reverse. If the proposed
+superset is `(str.to_re "")`, CPC can only succeed when the other operand
+also flattens to the empty word. A star or a nonempty string in a
+concatenation rules that out before translation. After regrouping the
+operands, `Inclusion.known` reuses the certificate for the selected pair.
 
 For membership of a nonempty word, `ReComposite.blocked` recognizes
 regex variables and `str.to_re` applied to string variables. CPC cannot
