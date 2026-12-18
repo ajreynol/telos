@@ -1,0 +1,4 @@
+re.none
+(re.* re.allchar)
+re.none
+(let ((_let_1 (re.* (re.range "0" "9")))) (re.inter (re.++ (str.to_re "abc") _let_1) (re.comp (re.++ (str.to_re "b") _let_1))))

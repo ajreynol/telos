@@ -16,7 +16,7 @@ private abbrev strChain := AciProof.chain .str_concat empty
 private abbrev reChain := AciProof.chain .re_concat eps
 private abbrev strList (s : List Atom) : Term := strChain (s.map Atom.term)
 
-private def tokenEo : Token → Term
+def tokenEo : Token → Term
   | .literal l => eoApp1 .str_to_re l.atom.term
   | .complement b => eoApp1 .re_comp b.toEo
   | .anyChar => .UOp .re_allchar
@@ -175,23 +175,23 @@ private theorem complementFlat (b : Node) : Flat (tokenEo (.complement b)) [.com
     rfl
 
 private abbrev starTerm (r : Term) : Term := .Apply (.UOp .re_mult) r
-private def SetOp.termOp : SetOp → UserOp
+def SetOp.termOp : SetOp → UserOp
   | .union => .re_union
   | .inter => .re_inter
 
-private def SetOp.identity : SetOp → Term
+def SetOp.identity : SetOp → Term
   | .union => .UOp .re_none
   | .inter => .UOp .re_all
 
 mutual
 
-private def piecesTerms : Pieces → List Term
+def piecesTerms : Pieces → List Term
   | .fixed p => p.map tokenEo
   | .star p b q => p.map tokenEo ++ starTerm (reChain (piecesTerms b)) :: piecesTerms q
   | .setOp op p a b q =>
     p.map tokenEo ++ eoApp2 op.termOp (reChain (piecesTerms a)) (operandsTerm op b) :: piecesTerms q
 
-private def operandsTerm (op : SetOp) : Operands → Term
+def operandsTerm (op : SetOp) : Operands → Term
   | .last p => eoApp2 op.termOp (reChain (piecesTerms p)) op.identity
   | .next p q => eoApp2 op.termOp (reChain (piecesTerms p)) (operandsTerm op q)
 
@@ -404,6 +404,11 @@ private theorem piecesSound [LogosFacts] {n : Node} {p : Pieces} (h : pieces? n 
       · cases hc
     next => cases h
   · cases h
+
+/-- Inclusion and consumption use the same flattened operands. -/
+theorem flattenPieces [LogosFacts] {n : Node} {p : Pieces} (h : pieces? n = some p) :
+    __re_flatten (.Boolean true) n.toEo = reChain (piecesTerms p) :=
+  (piecesSound h).1.1
 
 private theorem flatFixedWith [LogosFacts] (p : List Token) {tail : List Term}
     (h : __re_flatten (.Boolean true) (reChain tail) = reChain tail) :

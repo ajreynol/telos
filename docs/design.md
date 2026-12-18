@@ -716,8 +716,8 @@ example) is exponential; and run-time checking is a constant cost on every step.
     combines certified memberships with the existing `re_concat` and
     `re_inter` lemmas. This brings the count from 13 sites in six files to
     11 sites in five. The fixed sample still has 26,189 checker runs and
-    14,524 readbacks. Individual premises may use shared replay helpers,
-    and `ReIncl.includes` still checks inclusion on translated terms.
+    14,524 readbacks. Individual premises could still use shared replay
+    helpers, and inclusion still required translated terms at this point.
 19. **Evaluate string literals and certify sequence lengths on nodes.**
     `StringEval` handles reversal, prefix and suffix tests, lexicographic
     comparison, replacement of all matches, and both conversions between
@@ -1036,11 +1036,24 @@ example) is exponential; and run-time checking is a constant cost on every step.
     calls to `ReIncl.includes` fell from 2,457 to 881. The 60,000 fuzz
     inputs went from 882 calls to 723. The fixed `regex-inclusion` fixture
     now requires one search for intersection and one for union.
-57. **Next, check inclusion between concatenations on nodes.** Of the
-    881 remaining searches, 544 compare two concatenations. Of those,
-    239 succeed and 305 fail. Preserve the cache of decided pairs in
-    [ReIncl.lean](../Telos/Core/Theory/Strings/ReIncl.lean) when moving
-    flattening and comparison to nodes.
+57. **Check regex inclusion on nodes.** `ReIncl.nodeSearch` uses the
+    flattened pieces from `ReConsume` and the derivative evaluator from
+    `ReComposite`. Both representations use the same search and cache
+    decided pairs. In 1,606 completed test-bed profiles, 754 of 881
+    searches stayed on nodes, including 532 of 544 comparisons between
+    concatenations. Fallbacks fell from 150 to two in the local profiles
+    and from 723 to 332 on 60,000 fuzz inputs. The fixed profile check
+    requires zero inclusion fallbacks on the two regex inclusion rewrite
+    fixtures and the solver benchmark `strings-re-inclusion`.
+58. **Next, handle symbolic operands in regex inclusion.** The remaining
+    127 test-bed fallbacks occur in 16 cases. In 50 of those calls both
+    operands are `str.to_re` expressions, including comparisons with the
+    empty word. In another 30 the proposed superset is a concatenation
+    and the other operand is a `str.to_re` expression. The last 12
+    concatenation pairs occur in `issue6203-2-re-ccache` (six),
+    `issue9269-rei-nconst` (four) and `issue6057-replace-re` (two).
+    Preserve the distinction between an undecided comparison and a
+    failed inclusion.
 
 These run telos's compiled code: the typing, translation, equalities,
 primitives, `__eo_typeof` and evaluator use telos's copies, each proven equal
@@ -1730,9 +1743,10 @@ Record lower counts with `--update-baseline`.
      before. Over the slow regressions, checker time 21.2s to 11.3s (read back
      10.6s to 0.6s). As above, annotations are kept (`:pattern`), as in cvc5.
    - The inclusion of regular expressions (`re-inter-inclusion`,
-     `re-union-inclusion`): `StaticProc.reIncl` (`Telos/Core/Theory/Strings/ReIncl.lean`) is
-     `$str_re_includes` with a cache of the pairs decided; Logos's search is
-     exponential. Only the flattening and the leaves run Logos's programs. The
+     `re-union-inclusion`) uses `StaticProc.reIncl` (`Telos/Core/Theory/Strings/ReIncl.lean`).
+     It implements `$str_re_includes` with a cache of decided pairs.
+     The search uses nodes for the supported constant expressions and
+     falls back to CPC terms for operands it cannot decide. The
      intersection conflicts of strings end with this rewrite, which their CPC
      proof leaves to the rewriter (`Strings.InferProofCons.proveFrom`), so it is not run by
      Logos (`regexp_inclusion`, whose proof Logos does not check in 600s, 0.0s;

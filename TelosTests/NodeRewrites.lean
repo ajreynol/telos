@@ -914,6 +914,28 @@ open ReConcat (literal)
 #guard (Preprocess.reEqualityElim (eqNode (literal (mkBoundVar "@var.re_eq" .string)) (literal u))).isNone
 #guard (Preprocess.reEqualityElim (eqNode str u)).isNone
 
+-- Inclusion on flattened regexes must decide both successes and failures.
+-- Replay a positive result independently with CPC's own program.
+private def nodeIncludes (a b : Node) : Bool := Id.run do
+  if ReIncl.nodeSearch a b != some true then return false
+  let some r := byReIncl true (ReIncl.node true b a) | return false
+  return staticSteps r.2 && replay r reNone
+
+#guard nodeIncludes (regexCat #[literal (lit "a"), allchar, reAllStar])
+  (regexCat #[literal (lit "abc"), digitStar])
+#guard nodeIncludes (regexCat #[reAllStar, literal (lit "ab"), reAllStar])
+  (regexCat #[literal (lit "zab"), reAllStar])
+#guard ReIncl.nodeSearch (regexCat #[literal (lit "a"), digitStar])
+  (regexCat #[literal (lit "b"), digitStar]) == some false
+#guard nodeIncludes digRange (mkNode .REGEXP_RANGE #[lit "1", lit "4"])
+#guard ReIncl.nodeSearch digRange (mkNode .REGEXP_RANGE #[lit "1", lit "a"]) == some false
+#guard nodeIncludes (mkNode .REGEXP_UNION #[digRange, allchar]) digRange
+#guard nodeIncludes digitStar (mkNode .REGEXP_INTER #[digRange, allchar])
+#guard nodeIncludes (regexCat #[reAllStar, literal (lit "x")]) (literal (lit "x"))
+#guard ReIncl.nodeSearch (regexCat #[allchar, reAllStar]) emptyRe == some false
+#guard (ReIncl.nodeSearch (literal str) (literal str)).isNone
+#guard ReIncl.includes (literal str) (literal str)
+
 private def consumeStep (s re expected : Node) : Bool := Id.run do
   let some (some r) := byReConsume (membership s re) | return false
   let .static .reConsume .. := r.2 | return false

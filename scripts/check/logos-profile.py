@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check for CPC replay, typing fallbacks and sequence element translations on fixed inputs."""
+"""Check for CPC replay, typing fallbacks and term translations on fixed inputs."""
 
 import os
 import re
@@ -36,16 +36,25 @@ def profile(exe, *args, details=False):
 
 
 def check_profile(label, counts):
-    print(f"{label:<24}" + "".join(f"{counts[c]:>{max(23, len(c) + 2)},}" for c in COLUMNS))
+    print(f"{label:<32}" + "".join(f"{counts[c]:>{max(23, len(c) + 2)},}" for c in COLUMNS))
     for c in COLUMNS:
         if counts[c]:
             sys.exit(f"Unexpected {c} for {label} ({counts[c]} calls)")
 
 
+def check_inclusion(label, counts, expected=None):
+    # The constant operands of these examples should stay on nodes.
+    if counts["strategy: regex inclusion fallback"]:
+        sys.exit(f"Unexpected regex inclusion fallback for {label}")
+    actual = counts["re-inter-inclusion"], counts["re-union-inclusion"]
+    if not any(actual) or (expected is not None and actual != expected):
+        sys.exit(f"Unexpected inclusion counts for {label} (intersection {actual[0]}, union {actual[1]})")
+
+
 def main():
     if not all((BIN / name).is_file() for name in ("telos", "telos-fuzz")):
         sys.exit("Build the profiling executables first with scripts/build-profile.sh")
-    print(f"{'input':<24}" + "".join(f"{c:>{max(23, len(c) + 2)}}" for c in COLUMNS))
+    print(f"{'input':<32}" + "".join(f"{c:>{max(23, len(c) + 2)}}" for c in COLUMNS))
     for option, path in (("--solve", "test/solve/bv-shared-sum.smt2"),
                          ("--solve", "test/solve/strings-extf-d-part.smt2"),
                          ("--solve", "test/solve/strings-fact-derivations.smt2"),
@@ -61,22 +70,23 @@ def main():
                          ("--post-asserts", "test/preprocess/bv-extract-solve.smt2"),
                          ("--post-asserts", "test/preprocess/fuzz-gaps.smt2")):
         case = ROOT / path
-        answer, counts = profile("telos", option, case)
+        answer, counts = profile("telos", option, case, details=case.stem == "strings-re-inclusion")
         check_profile(case.stem, counts)
+        if case.stem == "strings-re-inclusion":
+            check_inclusion(case.stem, counts)
         if answer != case.with_suffix(".expected").read_text() or not counts["pass"]:
             sys.exit(f"Unexpected output or missing pass profile for {case.stem}")
     # Numeric list rules, distinct constants, symbolic regex operands, strings and sequences.
-    for name in ("arith", "datatypes", "uf", "regex-consume", "regex-inclusion", "seq-extract",
+    inclusions = {"regex-inclusion": (1, 1), "regex-inclusion-concat": (3, 1)}
+    for name in ("arith", "datatypes", "uf", "regex-consume", *inclusions, "seq-extract",
                  "seq-eval", "strings", "sequences"):
         case = ROOT / f"test/rewriter/{name}.smt2"
-        answer, counts = profile("telos", case, details=name == "regex-inclusion")
+        answer, counts = profile("telos", case, details=name in inclusions)
         check_profile(f"{name} rewrites", counts)
         if answer != case.with_suffix(".expected").read_text() or not counts["frontend"]:
             sys.exit(f"Unexpected output or missing profile for {name} rewrites")
-        if name == "regex-inclusion":
-            for rule in ("re-inter-inclusion", "re-union-inclusion"):
-                if counts[rule] != 1:
-                    sys.exit(f"Expected one {rule} check, got {counts[rule]}")
+        if name in inclusions:
+            check_inclusion(name, counts, inclusions[name])
     total = Counter()
     for mode in MODES:
         output, counts = profile("telos-fuzz", "1", "3000", "4", mode)

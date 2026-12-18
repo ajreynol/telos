@@ -36,14 +36,14 @@ private theorem formEo {r : Node} {f : Form} (h : form? r = some f) : r.toEo = e
     rfl
   · cases h
 
-private theorem asCode (c : Nat) : __eo_to_z (.String [c]) = .Numeral (code c) := by
+theorem asCode (c : Nat) : __eo_to_z (.String [c]) = .Numeral (code c) := by
   change Term.Numeral (native_str_to_code [c]) = _
   have h : (c ≤ native_z_max_code_point) ↔ c < 196608 := by
     change (c : Int) ≤ 196607 ↔ c < 196608
     omega
   simp [native_str_to_code, native_char_valid, code, h]
 
-private theorem leCode (lo hi : Int) :
+theorem leCode (lo hi : Int) :
     __eo_ite (__eo_eq (.Numeral hi) (.Numeral lo)) (.Boolean true) (__eo_gt (.Numeral hi) (.Numeral lo)) =
       .Boolean (decide (lo ≤ hi)) := by
   by_cases he : lo = hi

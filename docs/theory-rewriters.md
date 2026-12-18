@@ -288,6 +288,18 @@ also flattens to the empty word. A star or a nonempty string in a
 concatenation rules that out before translation. After regrouping the
 operands, `Inclusion.known` reuses the certificate for the selected pair.
 
+`ReIncl.nodeSearch` first flattens the two operands with `ReConsume.pieces?`.
+It represents a literal word as individual characters and keeps the
+empty-word terminator of each concatenation, including those under stars,
+unions and intersections. The search caches decisions for pairs of
+suffixes. It checks literal membership by derivatives with
+`ReComposite.accepts?` and compares both endpoints of a character range.
+An answer of `some false` ends the search. Only `none` retries it on CPC
+terms, for example when a string variable prevents splitting a literal.
+`ReIncl.Correct` in the verification project relates the operations
+of each representation to CPC. The proof of the search and its cache
+invariant is shared.
+
 For membership of a nonempty word, `ReComposite.blocked` recognizes
 regex variables and `str.to_re` applied to string variables. CPC cannot
 compute their first derivative. Unions and intersections need a

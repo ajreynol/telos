@@ -32,7 +32,7 @@ def encode : Regex → Term
 @[simp] theorem encode_ne (a : Regex) : encode a ≠ .Stuck := by
   cases a <;> simp [encode, eoApp1, eoApp2]
 
-private theorem encode_inj {a b : Regex} (h : encode a = encode b) : a = b := by
+theorem encode_inj {a b : Regex} (h : encode a = encode b) : a = b := by
   induction a generalizing b <;> cases b <;>
     simp [encode, eoApp1, eoApp2, Ne.symm (op_ne_range _)] at h ⊢
   all_goals try (first | exact h | solve_by_elim)
