@@ -62,6 +62,15 @@ def bvHeadOk (r : TRule) (args : List Node) : Bool :=
     | some (.BitVec w) => w < 4294967296
     | _ => false
 
+/-- A polymorphic concatenation needs a representable sequence type.
+A sum starting with a length or index needs the integer zero terminator. -/
+def strHeadsOk (r : TRule) (args : List Node) : Bool :=
+  r.strHeads.all fun (k, p) =>
+    match k, (p.inst args).map Node.smtTypeF with
+    | .STRING_CONCAT, some (.Seq e) => simpleTy (.Seq e)
+    | .ADD, some .Int => true
+    | _, _ => false
+
 /-- The side condition of a step from `n` to `m` with the arguments `args`,
 premises aside: the sides are the rule's, the equation and the arguments are
 well typed, and the arguments have the types the program needs (`argTys`) and
@@ -70,7 +79,7 @@ Decided by `smtTypeF`, without translating to Logos. -/
 def SidesOk (r : TRule) (args : List Node) (n m : Node) : Prop :=
   r.lhs args = some n ∧ r.rhs args = some m ∧ (Node.eqNode n m).smtTypeF = .Bool ∧
     (∀ a ∈ args, a.smtTypeF ≠ .None) ∧ tysOk r.argTys args = true ∧ wfOk r.wfArgs args = true ∧
-    r.bvHeadOk args = true
+    r.bvHeadOk args = true ∧ r.strHeadsOk args = true
 
 /-- The side condition of a step by a rule with no premises (`StaticProc.template`). -/
 def Ok (r : TRule) (args : List Node) (n m : Node) : Prop :=

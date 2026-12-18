@@ -11,7 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 BIN = ROOT / ".lake/profile/.lake/build/bin"
 MODES = ("bool", "arith", "arrays", "datatypes", "quantifiers", "uf", "sets", "bv", "strings", "mixed")
-MAX_RUNS = {"sets": 380, "bv": 527, "strings": 2_230}
+MAX_RUNS = {"sets": 380, "bv": 527, "strings": 964}
 COLUMNS = ("checker: run", "checker: read back", "types: node fallback", "types: Logos fallback")
 
 
@@ -43,7 +43,7 @@ def main():
                                    ("--post-asserts", "test/preprocess/strings-len-unify.smt2", 0),
                                    ("--post-asserts", "test/preprocess/ncs-rebuilt.smt2", 0),
                                    ("--post-asserts", "test/preprocess/bv-extract-solve.smt2", 0),
-                                   ("--post-asserts", "test/preprocess/fuzz-gaps.smt2", 2)):
+                                   ("--post-asserts", "test/preprocess/fuzz-gaps.smt2", 1)):
         case = ROOT / path
         answer, counts = profile("telos", option, case)
         report(case.stem, counts)

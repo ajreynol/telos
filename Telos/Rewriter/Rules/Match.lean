@@ -817,10 +817,10 @@ def applyRaw (r : RuleSpec) (n : Node) (prove : Option PremiseProver := none) : 
         | .str_substr_concat2 => substrConcatTailStep n mt
         | _ => r.staticStep n mt
       checked.orElse fun _ => do
-        -- Literal patterns, bvite and templates with width-dependent
-        -- terminators are certified entirely on nodes.
+        -- Templates with explicit type arguments specialize to strings.
+        -- Other templates cover the whole rule on nodes.
         if r.lhs.hasBvLit || (r.lhs matches .app .BITVECTOR_ITE _) ||
-            (TRule.ofRule r.rule).any (fun tr => !tr.bvHeads.isEmpty) then none
+            (r.typeArgs.isEmpty && (TRule.ofRule r.rule).isSome) then none
         let (cs, types) ← r.cmds mt
         applyCmds cs n (r.rhsNode σ) types
 

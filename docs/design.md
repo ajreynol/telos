@@ -839,11 +839,23 @@ example) is exponential; and run-time checking is a constant cost on every step.
     This removes 902 runs from `strings`, leaving 2,230 there and
     3,137 overall, with zero readbacks. The `strings-len-unify` example
     went from four runs to zero and `fuzz-gaps` from five to two.
-34. **Next, reduce the two shared replay sites.** Of the 3,137 runs,
-    2,532 go through the general matcher, including `str-replace-find-base`
-    (460), `str-replace-empty` (349), `str-replace-all-find` (233) and
-    the three bit-vector rules that pull concatenations out of bitwise
-    operations (340). Of the 605 through `byChecker`, `sets-eval-op`
+34. **Certify 20 more conditional string and regex rules.** The template
+    generator now simplifies the premise equations before matching them
+    against the CPC program. `TRule.strHeads` records the first operands
+    that determine the empty sequence for concatenation or the integer
+    zero for a sum starting with a length or index. The matcher now stays
+    on nodes for all 348 templates without explicit type arguments.
+    The other eight templates specialize polymorphic rules to strings.
+    Of the 1,266 runs saved, `str-replace-find-base` accounts for 460,
+    `str-replace-empty` for 349 and `str-replace-all-find` for 233.
+    The fixed sample fell from 3,137 to 1,871 runs, with 964 in `strings`
+    and zero readbacks overall. The `fuzz-gaps` example went from two
+    runs to one.
+35. **Next, reduce the two shared replay sites.** Of the 1,871 runs,
+    1,266 go through the general matcher, including the three bit-vector
+    rules that pull concatenations out of bitwise operations (340),
+    `re-union-const-elim` (146) and `str-substr-len-include-pre` (136).
+    Of the 605 through `byChecker`, `sets-eval-op`
     accounts for 380. The other 225 are bit-vector overflow and regex rules.
     Cover the rules outside the fixed sample as well before removing
     the site.
@@ -1563,9 +1575,10 @@ Record lower counts with `--update-baseline`.
      (`frontend`, about 90ms).
    - Generated template rules and premise steps: the template rules are
      generated from the rule specs (`scripts/gen/templates.py`), each with the
-     proof that its program builds its patterns' equation: 219 rules, 64 of
-     them with premises. A step by a rule with premises takes certified
-     rewrites that prove them (`Certified.prem`); it is an equivalence by
+     proof that its program builds its patterns' equation. The generator
+     now covers 356 rules, 157 of them with premises. A step by a rule
+     with premises takes certified rewrites that prove them
+     (`Certified.prem`). It is an equivalence by
      Logos's soundness of a step from valid premises (`LogosFacts.step_sound`,
      from `cmd_step_proven_facts_of_invariants`, `TelosFull/StepSound.lean`),
      so neither the rule's program nor, for a premise proven by a certified

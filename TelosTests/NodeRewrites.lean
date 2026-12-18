@@ -490,6 +490,66 @@ open StringsRewriter ReSigma in
 private def rev (x : Node) := mkNode .STRING_REV #[x]
 private def concat (xs : Array Node) := mkNode .STRING_CONCAT xs
 
+-- Replay every premise, including the reversed prefix and suffix
+-- equations that supply the replacement rule's last two arguments.
+private def replaceAt (s t r : Node) := mkNode .STRING_REPLACE #[s, t, r]
+private def replaceAllAt (s t r : Node) := mkNode .STRING_REPLACE_ALL #[s, t, r]
+private def findAt (s t : Node) (i : Int) := mkNode .STRING_INDEXOF #[s, t, int i]
+private def hasText (s t : Node) := mkNode .STRING_CONTAINS #[s, t]
+
+#guard staticRule "str-replace-find-base" (replaceAt (lit "abcb") (lit "b") str)
+  (concat #[lit "a", str, lit "cb"])
+#guard staticRule "str-replace-empty" (replaceAt u (lit "") str) (concat #[str, u])
+#guard staticRule "str-replace-all-find" (replaceAllAt (lit "abcb") (lit "b") str)
+  (concat #[lit "a", str, replaceAllAt (lit "cb") (lit "b") str])
+#guard staticRule "str-replace-all-find-pre" (replaceAllAt (lit "bcb") (lit "b") str)
+  (concat #[str, replaceAllAt (lit "cb") (lit "b") str])
+#guard (byRule "str-replace-find-base" (replaceAt (lit "a") (lit "b") str)).isNone
+#guard (byRule "str-replace-all-find" (replaceAllAt (lit "a") (lit "") str)).isNone
+#guard (byRule "str-replace-empty" (replaceAt u (lit "") x)).isNone
+#guard staticRule "str-replace-dual-ctn"
+  (hasText (replaceAt (lit "ab") u (lit "bc")) (lit "b")) mkTrue
+#guard staticRule "str-replace-dual-ctn-false"
+  (hasText (lit "a") (replaceAt (lit "b") u (lit "c"))) mkFalse
+#guard staticRule "str-repl-repl-src-inv-no-ctn3"
+  (replaceAt (lit "a") (replaceAt u (lit "b") (lit "c")) v) (replaceAt (lit "a") u v)
+#guard staticRule "str-repl-repl-dual-ite2" (replaceAt u (replaceAt u (lit "a") (lit "b")) v)
+  (mkNode .ITE #[hasText u (lit "a"), u, v])
+#guard staticRule "str-repl-repl-lookahead-id-simp" (replaceAt (replaceAt u (lit "ab") u) u (lit "b"))
+  (replaceAt (replaceAt u (lit "ab") (lit "b")) u (lit "b"))
+#guard staticRule "str-replace-substr-idx-single"
+  (replaceAt (lit "a") (mkNode .STRING_SUBSTR #[u, x, int 3]) v)
+  (replaceAt (lit "a") (mkNode .STRING_SUBSTR #[u, x,
+    mkNode .ADD #[StringsRewriter.len (lit "a"), int 1]]) v)
+
+#guard staticRule "str-indexof-no-contains" (findAt (lit "abc") (lit "a") 1) (int (-1))
+#guard staticRule "str-indexof-find-emp" (findAt (lit "abc") (lit "") 3) (int 3)
+#guard (byRule "str-indexof-find-emp" (findAt (lit "abc") (lit "") 4)).isNone
+#guard staticRule "str-indexof-strip-prefix-len" (findAt (concat #[lit "a", lit "bc"]) (lit "c") 1)
+  (mkNode .ADD #[mkNode .STRING_LENGTH #[lit "a"], findAt (lit "bc") (lit "c") 0])
+#guard staticRule "str-indexof-strip-sym-len" (findAt (concat #[lit "a", lit "bc"]) (lit "c") 2)
+  (mkNode .ADD #[StringsRewriter.len (lit "a"), findAt (lit "bc") (lit "c") 1])
+#guard staticRule "str-indexof-eq-irr"
+  (eqNode (findAt (lit "ab") u 1) (findAt (lit "cb") u 1)) mkTrue
+#guard Id.run do
+  let n := mkNode .STRING_INDEXOF_RE #[lit "abc", digitStar, int 1]
+  let some r := StringsRewriter.byRuleE Rw.id "str-indexof-re-emp-re" n | return false
+  return staticSteps r.2 && replay r (int 1)
+
+#guard staticRule "str-substr-eq-empty" (eqNode substring (lit "")) (eqNode str (lit ""))
+#guard staticRule "str-len-substr-in-range"
+  (StringsRewriter.len (mkNode .STRING_SUBSTR #[lit "abc", int 1, int 2])) (int 2)
+#guard staticRule "str-contains-strip-char-post"
+  (hasText (concat #[lit "ab", lit "c"]) (lit "b")) (hasText (lit "ab") (lit "b"))
+#guard staticRule "re-range-emp" (mkNode .REGEXP_RANGE #[lit "z", lit "a"]) (mkNode .REGEXP_NONE #[])
+
+-- Sequences use a typed empty sequence in place of the empty string.
+#guard Id.run do
+  let xs := Node.var "xs" (.sequence .integer)
+  let ys := unitOf x
+  return staticRule "str-replace-empty" (replaceAt xs (.const (.emptySeq .integer)) ys)
+    (concat #[ys, xs])
+
 #guard staticRule "seq-rev-concat" (rev (concat #[str, lit "ab"])) (concat #[rev (lit "ab"), rev str])
 #guard staticRule "seq-rev-concat" (rev (concat #[str, lit "ab", str, lit "c"]))
   (concat #[rev (lit "c"), rev (concat #[str, lit "ab", str])])

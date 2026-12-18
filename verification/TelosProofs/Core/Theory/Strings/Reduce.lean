@@ -68,23 +68,6 @@ private theorem sameSeq_ty {x y : Node} (h : sameSeq x y = true) :
   refine ⟨E, hE, ?_, hs⟩
   rw [termTy_toEo, ← smtTypeF_eq, of_decide_eq_true h.2, smtTypeF_eq, ← termTy_toEo, hE]
 
-/-- The nil of a concatenation whose first element has a sequence type. -/
-private theorem nil_concat [LogosFacts] {a : Term} {E : SmtType} (ha : termTy a = .Seq E)
-    (hs : simpleTy (.Seq E) = true) :
-    __eo_nil (.UOp .str_concat) (__eo_typeof a) = typedNilOfType .str_concat (.Seq E) := by
-  have hn : __smtx_typeof (__eo_to_smt a) ≠ .None := by
-    change termTy a ≠ .None; rw [ha]; simp
-  have hrt := eoOfSmt_simple hs
-  have hty : __eo_typeof a = TypeNode.eoOfSmt (.Seq E) :=
-    LogosFacts.eo_typeof_of_smt a _ hn (by rw [hrt]; exact LogosFacts.seq_type_wf _ _ hn ha)
-      (by rw [hrt]; exact ha)
-  rw [hty]
-  by_cases hE : E = .Char
-  · subst hE
-    simp [TypeNode.eoOfSmt, TypeNode.ofSmt, TypeNode.toEo, __eo_nil, __eo_nil_str_concat, __seq_empty,
-      typedNilOfType]
-  · rw [AciProof.nil_str_seq hE hrt, AciProof.typedNil_seq hE]
-
 /-! ### The replacement word of `str.update` -/
 
 /-- The innermost head of a curried application. -/
@@ -247,7 +230,7 @@ private theorem nil_concat' [LogosFacts] {a : Term} (h : seqTyOk (termTy a) = tr
   unfold seqTyOk at h
   split at h
   · rename_i E hE
-    rw [nil_concat hE h, hE]
+    rw [(AciProof.concatNil hE h).1, hE]
   · contradiction
 
 private theorem typedNil_seq_ne (E : SmtType) : typedNilOfType .str_concat (.Seq E) ≠ .Stuck := by

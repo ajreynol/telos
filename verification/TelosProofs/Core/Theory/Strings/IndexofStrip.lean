@@ -12,15 +12,6 @@ namespace Telos.IndexofStrip
 
 open Node Template LenConcat AciProof ArithRedProof
 
-private theorem concatNil [LogosFacts] {a : Node} {E : SmtType}
-    (ha : a.smtType = .Seq E) (hs : simpleTy (.Seq E) = true) :
-    __eo_nil (.UOp .str_concat) (__eo_typeof a.toEo) = typedNilOfType .str_concat (.Seq E) := by
-  by_cases he : E = .Char
-  · subst E
-    rw [typeof_str ha]; rfl
-  · have ht := eoOfSmt_simple hs
-    rw [typeof_seq ha ht, nil_str_seq he ht, typedNil_seq he]
-
 theorem equiv [LogosFacts] {c : IndexofStrip} (h : c.check = true)
     (he : c.offset.WellTyped → c.offset.Equiv c.difference)
     (hn : c.nonneg.WellTyped → c.nonneg.Equiv mkTrue)
@@ -65,7 +56,7 @@ theorem equiv [LogosFacts] {c : IndexofStrip} (h : c.check = true)
     simp only [ScopedLemma.eqSelf sa, ScopedLemma.eqSelf sd, ScopedLemma.eqSelf st,
       ScopedLemma.eqSelf sz, ScopedLemma.eqSelf sm]
     change __eo_requires (.Boolean true) (.Boolean true) _ = _
-    rw [AciProof.requires_true, concatNil ha hs]
+    rw [AciProof.requires_true, (AciProof.concatNil (a := c.first.toEo) ha hs).1]
     have hnil : typedNilOfType .str_concat (.Seq E) ≠ .Stuck := tail_ne (E := E) []
     simp only [__eo_mk_apply]
     simp only [lhs, rhs, toEo_k3 (k := .STRING_INDEXOF) (op := .str_indexof) rfl,

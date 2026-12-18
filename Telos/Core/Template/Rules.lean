@@ -221,6 +221,7 @@ inductive TRule where
   | strSubstrEmptyStart
   | strSubstrEmptyStartNeg
   | strSubstrSubstrStartGeqLen
+  | strSubstrEqEmpty
   | strSubstrZEqEmptyLeq
   | strSubstrEqEmptyLeqLen
   | strLenReplaceInv
@@ -229,6 +230,7 @@ inductive TRule where
   | strUpdateOob
   | strUpdateRev
   | strUpdateFit
+  | strLenSubstrInRange
   | strPrefixofElim
   | strSuffixofElim
   | strPrefixofEq
@@ -245,12 +247,18 @@ inductive TRule where
   | strContainsRefl
   | strContainsLeqLenEq
   | strContainsEmp
+  | strContainsStripCharPost
   | strContainsChar
   | strAtElim
   | strReplaceSelf
   | strReplaceId
   | strReplaceNoContains
+  | strReplaceFindBase
+  | strReplaceEmpty
+  | strReplaceSubstrIdxSingle
   | strReplaceAllNoContains
+  | strReplaceAllFindPre
+  | strReplaceAllFind
   | strReplaceAllEmpty
   | strReplaceAllId
   | strReplaceAllSelf
@@ -258,12 +266,18 @@ inductive TRule where
   | strReplaceReAllNone
   | strLenEqZeroBase
   | strIndexofSelf
+  | strIndexofNoContains
   | strIndexofOob
   | strIndexofOob2
   | strIndexofLen
+  | strIndexofStripPrefixLen
+  | strIndexofStripSymLen
+  | strIndexofFindEmp
+  | strIndexofEqIrr
   | strIndexofReOob
   | strIndexofReOob2
   | strIndexofReNone
+  | strIndexofReEmpRe
   | strToLowerUpper
   | strToLowerIdem
   | strToUpperLower
@@ -280,6 +294,8 @@ inductive TRule where
   | strFromIntNoCtnNondigit
   | strSubstrCtnContra
   | strSubstrCtn
+  | strReplaceDualCtn
+  | strReplaceDualCtnFalse
   | strReplaceSelfCtnSimp
   | strReplaceEmpCtnSrc
   | strSubstrCharStartEqLen
@@ -295,8 +311,11 @@ inductive TRule where
   | strReplReplSrcSelf
   | strReplReplSrcInvNoCtn1
   | strReplReplSrcInvNoCtn2
+  | strReplReplSrcInvNoCtn3
   | strReplReplDualSelf
   | strReplReplDualIte1
+  | strReplReplDualIte2
+  | strReplReplLookaheadIdSimp
   | reAllElim
   | reOptElim
   | reDiffElim
@@ -306,6 +325,7 @@ inductive TRule where
   | reStarEmp
   | reStarStar
   | reRangeRefl
+  | reRangeEmp
   | reRangeNonSingleton1
   | reRangeNonSingleton2
   | reLoopNeg
@@ -563,6 +583,7 @@ def rule : TRule → CRule
   | .strSubstrEmptyStart => .str_substr_empty_start
   | .strSubstrEmptyStartNeg => .str_substr_empty_start_neg
   | .strSubstrSubstrStartGeqLen => .str_substr_substr_start_geq_len
+  | .strSubstrEqEmpty => .str_substr_eq_empty
   | .strSubstrZEqEmptyLeq => .str_substr_z_eq_empty_leq
   | .strSubstrEqEmptyLeqLen => .str_substr_eq_empty_leq_len
   | .strLenReplaceInv => .str_len_replace_inv
@@ -571,6 +592,7 @@ def rule : TRule → CRule
   | .strUpdateOob => .str_update_oob
   | .strUpdateRev => .str_update_rev
   | .strUpdateFit => .str_update_fit
+  | .strLenSubstrInRange => .str_len_substr_in_range
   | .strPrefixofElim => .str_prefixof_elim
   | .strSuffixofElim => .str_suffixof_elim
   | .strPrefixofEq => .str_prefixof_eq
@@ -587,12 +609,18 @@ def rule : TRule → CRule
   | .strContainsRefl => .str_contains_refl
   | .strContainsLeqLenEq => .str_contains_leq_len_eq
   | .strContainsEmp => .str_contains_emp
+  | .strContainsStripCharPost => .str_contains_strip_char_post
   | .strContainsChar => .str_contains_char
   | .strAtElim => .str_at_elim
   | .strReplaceSelf => .str_replace_self
   | .strReplaceId => .str_replace_id
   | .strReplaceNoContains => .str_replace_no_contains
+  | .strReplaceFindBase => .str_replace_find_base
+  | .strReplaceEmpty => .str_replace_empty
+  | .strReplaceSubstrIdxSingle => .str_replace_substr_idx_single
   | .strReplaceAllNoContains => .str_replace_all_no_contains
+  | .strReplaceAllFindPre => .str_replace_all_find_pre
+  | .strReplaceAllFind => .str_replace_all_find
   | .strReplaceAllEmpty => .str_replace_all_empty
   | .strReplaceAllId => .str_replace_all_id
   | .strReplaceAllSelf => .str_replace_all_self
@@ -600,12 +628,18 @@ def rule : TRule → CRule
   | .strReplaceReAllNone => .str_replace_re_all_none
   | .strLenEqZeroBase => .str_len_eq_zero_base
   | .strIndexofSelf => .str_indexof_self
+  | .strIndexofNoContains => .str_indexof_no_contains
   | .strIndexofOob => .str_indexof_oob
   | .strIndexofOob2 => .str_indexof_oob2
   | .strIndexofLen => .str_indexof_len
+  | .strIndexofStripPrefixLen => .str_indexof_strip_prefix_len
+  | .strIndexofStripSymLen => .str_indexof_strip_sym_len
+  | .strIndexofFindEmp => .str_indexof_find_emp
+  | .strIndexofEqIrr => .str_indexof_eq_irr
   | .strIndexofReOob => .str_indexof_re_oob
   | .strIndexofReOob2 => .str_indexof_re_oob2
   | .strIndexofReNone => .str_indexof_re_none
+  | .strIndexofReEmpRe => .str_indexof_re_emp_re
   | .strToLowerUpper => .str_to_lower_upper
   | .strToLowerIdem => .str_to_lower_idem
   | .strToUpperLower => .str_to_upper_lower
@@ -622,6 +656,8 @@ def rule : TRule → CRule
   | .strFromIntNoCtnNondigit => .str_from_int_no_ctn_nondigit
   | .strSubstrCtnContra => .str_substr_ctn_contra
   | .strSubstrCtn => .str_substr_ctn
+  | .strReplaceDualCtn => .str_replace_dual_ctn
+  | .strReplaceDualCtnFalse => .str_replace_dual_ctn_false
   | .strReplaceSelfCtnSimp => .str_replace_self_ctn_simp
   | .strReplaceEmpCtnSrc => .str_replace_emp_ctn_src
   | .strSubstrCharStartEqLen => .str_substr_char_start_eq_len
@@ -637,8 +673,11 @@ def rule : TRule → CRule
   | .strReplReplSrcSelf => .str_repl_repl_src_self
   | .strReplReplSrcInvNoCtn1 => .str_repl_repl_src_inv_no_ctn1
   | .strReplReplSrcInvNoCtn2 => .str_repl_repl_src_inv_no_ctn2
+  | .strReplReplSrcInvNoCtn3 => .str_repl_repl_src_inv_no_ctn3
   | .strReplReplDualSelf => .str_repl_repl_dual_self
   | .strReplReplDualIte1 => .str_repl_repl_dual_ite1
+  | .strReplReplDualIte2 => .str_repl_repl_dual_ite2
+  | .strReplReplLookaheadIdSimp => .str_repl_repl_lookahead_id_simp
   | .reAllElim => .re_all_elim
   | .reOptElim => .re_opt_elim
   | .reDiffElim => .re_diff_elim
@@ -648,6 +687,7 @@ def rule : TRule → CRule
   | .reStarEmp => .re_star_emp
   | .reStarStar => .re_star_star
   | .reRangeRefl => .re_range_refl
+  | .reRangeEmp => .re_range_emp
   | .reRangeNonSingleton1 => .re_range_non_singleton_1
   | .reRangeNonSingleton2 => .re_range_non_singleton_2
   | .reLoopNeg => .re_loop_neg
@@ -902,6 +942,7 @@ def ofRule : CRule → Option TRule
   | .str_substr_empty_start => some .strSubstrEmptyStart
   | .str_substr_empty_start_neg => some .strSubstrEmptyStartNeg
   | .str_substr_substr_start_geq_len => some .strSubstrSubstrStartGeqLen
+  | .str_substr_eq_empty => some .strSubstrEqEmpty
   | .str_substr_z_eq_empty_leq => some .strSubstrZEqEmptyLeq
   | .str_substr_eq_empty_leq_len => some .strSubstrEqEmptyLeqLen
   | .str_len_replace_inv => some .strLenReplaceInv
@@ -910,6 +951,7 @@ def ofRule : CRule → Option TRule
   | .str_update_oob => some .strUpdateOob
   | .str_update_rev => some .strUpdateRev
   | .str_update_fit => some .strUpdateFit
+  | .str_len_substr_in_range => some .strLenSubstrInRange
   | .str_prefixof_elim => some .strPrefixofElim
   | .str_suffixof_elim => some .strSuffixofElim
   | .str_prefixof_eq => some .strPrefixofEq
@@ -926,12 +968,18 @@ def ofRule : CRule → Option TRule
   | .str_contains_refl => some .strContainsRefl
   | .str_contains_leq_len_eq => some .strContainsLeqLenEq
   | .str_contains_emp => some .strContainsEmp
+  | .str_contains_strip_char_post => some .strContainsStripCharPost
   | .str_contains_char => some .strContainsChar
   | .str_at_elim => some .strAtElim
   | .str_replace_self => some .strReplaceSelf
   | .str_replace_id => some .strReplaceId
   | .str_replace_no_contains => some .strReplaceNoContains
+  | .str_replace_find_base => some .strReplaceFindBase
+  | .str_replace_empty => some .strReplaceEmpty
+  | .str_replace_substr_idx_single => some .strReplaceSubstrIdxSingle
   | .str_replace_all_no_contains => some .strReplaceAllNoContains
+  | .str_replace_all_find_pre => some .strReplaceAllFindPre
+  | .str_replace_all_find => some .strReplaceAllFind
   | .str_replace_all_empty => some .strReplaceAllEmpty
   | .str_replace_all_id => some .strReplaceAllId
   | .str_replace_all_self => some .strReplaceAllSelf
@@ -939,12 +987,18 @@ def ofRule : CRule → Option TRule
   | .str_replace_re_all_none => some .strReplaceReAllNone
   | .str_len_eq_zero_base => some .strLenEqZeroBase
   | .str_indexof_self => some .strIndexofSelf
+  | .str_indexof_no_contains => some .strIndexofNoContains
   | .str_indexof_oob => some .strIndexofOob
   | .str_indexof_oob2 => some .strIndexofOob2
   | .str_indexof_len => some .strIndexofLen
+  | .str_indexof_strip_prefix_len => some .strIndexofStripPrefixLen
+  | .str_indexof_strip_sym_len => some .strIndexofStripSymLen
+  | .str_indexof_find_emp => some .strIndexofFindEmp
+  | .str_indexof_eq_irr => some .strIndexofEqIrr
   | .str_indexof_re_oob => some .strIndexofReOob
   | .str_indexof_re_oob2 => some .strIndexofReOob2
   | .str_indexof_re_none => some .strIndexofReNone
+  | .str_indexof_re_emp_re => some .strIndexofReEmpRe
   | .str_to_lower_upper => some .strToLowerUpper
   | .str_to_lower_idem => some .strToLowerIdem
   | .str_to_upper_lower => some .strToUpperLower
@@ -961,6 +1015,8 @@ def ofRule : CRule → Option TRule
   | .str_from_int_no_ctn_nondigit => some .strFromIntNoCtnNondigit
   | .str_substr_ctn_contra => some .strSubstrCtnContra
   | .str_substr_ctn => some .strSubstrCtn
+  | .str_replace_dual_ctn => some .strReplaceDualCtn
+  | .str_replace_dual_ctn_false => some .strReplaceDualCtnFalse
   | .str_replace_self_ctn_simp => some .strReplaceSelfCtnSimp
   | .str_replace_emp_ctn_src => some .strReplaceEmpCtnSrc
   | .str_substr_char_start_eq_len => some .strSubstrCharStartEqLen
@@ -976,8 +1032,11 @@ def ofRule : CRule → Option TRule
   | .str_repl_repl_src_self => some .strReplReplSrcSelf
   | .str_repl_repl_src_inv_no_ctn1 => some .strReplReplSrcInvNoCtn1
   | .str_repl_repl_src_inv_no_ctn2 => some .strReplReplSrcInvNoCtn2
+  | .str_repl_repl_src_inv_no_ctn3 => some .strReplReplSrcInvNoCtn3
   | .str_repl_repl_dual_self => some .strReplReplDualSelf
   | .str_repl_repl_dual_ite1 => some .strReplReplDualIte1
+  | .str_repl_repl_dual_ite2 => some .strReplReplDualIte2
+  | .str_repl_repl_lookahead_id_simp => some .strReplReplLookaheadIdSimp
   | .re_all_elim => some .reAllElim
   | .re_opt_elim => some .reOptElim
   | .re_diff_elim => some .reDiffElim
@@ -987,6 +1046,7 @@ def ofRule : CRule → Option TRule
   | .re_star_emp => some .reStarEmp
   | .re_star_star => some .reStarStar
   | .re_range_refl => some .reRangeRefl
+  | .re_range_emp => some .reRangeEmp
   | .re_range_non_singleton_1 => some .reRangeNonSingleton1
   | .re_range_non_singleton_2 => some .reRangeNonSingleton2
   | .re_loop_neg => some .reLoopNeg
@@ -1242,6 +1302,7 @@ def arity : TRule → Nat
   | .strSubstrEmptyStart => 3
   | .strSubstrEmptyStartNeg => 3
   | .strSubstrSubstrStartGeqLen => 5
+  | .strSubstrEqEmpty => 4
   | .strSubstrZEqEmptyLeq => 3
   | .strSubstrEqEmptyLeqLen => 4
   | .strLenReplaceInv => 3
@@ -1250,6 +1311,7 @@ def arity : TRule → Nat
   | .strUpdateOob => 3
   | .strUpdateRev => 3
   | .strUpdateFit => 3
+  | .strLenSubstrInRange => 3
   | .strPrefixofElim => 2
   | .strSuffixofElim => 2
   | .strPrefixofEq => 2
@@ -1266,12 +1328,18 @@ def arity : TRule → Nat
   | .strContainsRefl => 1
   | .strContainsLeqLenEq => 2
   | .strContainsEmp => 2
+  | .strContainsStripCharPost => 3
   | .strContainsChar => 2
   | .strAtElim => 2
   | .strReplaceSelf => 2
   | .strReplaceId => 2
   | .strReplaceNoContains => 3
+  | .strReplaceFindBase => 5
+  | .strReplaceEmpty => 3
+  | .strReplaceSubstrIdxSingle => 5
   | .strReplaceAllNoContains => 3
+  | .strReplaceAllFindPre => 4
+  | .strReplaceAllFind => 5
   | .strReplaceAllEmpty => 3
   | .strReplaceAllId => 2
   | .strReplaceAllSelf => 2
@@ -1279,12 +1347,18 @@ def arity : TRule → Nat
   | .strReplaceReAllNone => 2
   | .strLenEqZeroBase => 1
   | .strIndexofSelf => 2
+  | .strIndexofNoContains => 3
   | .strIndexofOob => 3
   | .strIndexofOob2 => 3
   | .strIndexofLen => 3
+  | .strIndexofStripPrefixLen => 4
+  | .strIndexofStripSymLen => 5
+  | .strIndexofFindEmp => 3
+  | .strIndexofEqIrr => 4
   | .strIndexofReOob => 3
   | .strIndexofReOob2 => 3
   | .strIndexofReNone => 2
+  | .strIndexofReEmpRe => 3
   | .strToLowerUpper => 1
   | .strToLowerIdem => 1
   | .strToUpperLower => 1
@@ -1301,6 +1375,8 @@ def arity : TRule → Nat
   | .strFromIntNoCtnNondigit => 2
   | .strSubstrCtnContra => 4
   | .strSubstrCtn => 3
+  | .strReplaceDualCtn => 4
+  | .strReplaceDualCtnFalse => 4
   | .strReplaceSelfCtnSimp => 2
   | .strReplaceEmpCtnSrc => 3
   | .strSubstrCharStartEqLen => 2
@@ -1316,8 +1392,11 @@ def arity : TRule → Nat
   | .strReplReplSrcSelf => 3
   | .strReplReplSrcInvNoCtn1 => 3
   | .strReplReplSrcInvNoCtn2 => 3
+  | .strReplReplSrcInvNoCtn3 => 5
   | .strReplReplDualSelf => 2
   | .strReplReplDualIte1 => 4
+  | .strReplReplDualIte2 => 4
+  | .strReplReplLookaheadIdSimp => 3
   | .reAllElim => 0
   | .reOptElim => 1
   | .reDiffElim => 2
@@ -1327,6 +1406,7 @@ def arity : TRule → Nat
   | .reStarEmp => 0
   | .reStarStar => 1
   | .reRangeRefl => 1
+  | .reRangeEmp => 2
   | .reRangeNonSingleton1 => 2
   | .reRangeNonSingleton2 => 2
   | .reLoopNeg => 3
@@ -1581,6 +1661,7 @@ def lhsPat : TRule → TPat
   | .strSubstrEmptyStart => .app .STRING_SUBSTR [.var 0, .var 1, .var 2]
   | .strSubstrEmptyStartNeg => .app .STRING_SUBSTR [.var 0, .var 1, .var 2]
   | .strSubstrSubstrStartGeqLen => .app .STRING_SUBSTR [.app .STRING_SUBSTR [.var 0, .var 1, .var 2], .var 3, .var 4]
+  | .strSubstrEqEmpty => .app .EQUAL [.app .STRING_SUBSTR [.var 0, .var 2, .var 3], .var 1]
   | .strSubstrZEqEmptyLeq => .app .EQUAL [.app .STRING_SUBSTR [.var 0, .const (.integer (0)), .var 2], .var 1]
   | .strSubstrEqEmptyLeqLen => .app .EQUAL [.app .STRING_SUBSTR [.var 0, .var 2, .var 3], .var 1]
   | .strLenReplaceInv => .app .STRING_LENGTH [.app .STRING_REPLACE [.var 0, .var 1, .var 2]]
@@ -1589,6 +1670,7 @@ def lhsPat : TRule → TPat
   | .strUpdateOob => .app .STRING_UPDATE [.var 0, .var 1, .var 2]
   | .strUpdateRev => .app .STRING_UPDATE [.app .STRING_REV [.var 0], .var 1, .var 2]
   | .strUpdateFit => .app .STRING_UPDATE [.var 0, .var 1, .var 2]
+  | .strLenSubstrInRange => .app .STRING_LENGTH [.app .STRING_SUBSTR [.var 0, .var 1, .var 2]]
   | .strPrefixofElim => .app .STRING_PREFIX [.var 0, .var 1]
   | .strSuffixofElim => .app .STRING_SUFFIX [.var 0, .var 1]
   | .strPrefixofEq => .app .STRING_PREFIX [.var 0, .var 1]
@@ -1605,12 +1687,18 @@ def lhsPat : TRule → TPat
   | .strContainsRefl => .app .STRING_CONTAINS [.var 0, .var 0]
   | .strContainsLeqLenEq => .app .STRING_CONTAINS [.var 0, .var 1]
   | .strContainsEmp => .app .STRING_CONTAINS [.var 0, .var 1]
+  | .strContainsStripCharPost => .app .STRING_CONTAINS [.app .STRING_CONCAT [.var 0, .var 1], .var 2]
   | .strContainsChar => .app .STRING_CONTAINS [.var 0, .var 1]
   | .strAtElim => .app .STRING_CHARAT [.var 0, .var 1]
   | .strReplaceSelf => .app .STRING_REPLACE [.var 0, .var 0, .var 1]
   | .strReplaceId => .app .STRING_REPLACE [.var 0, .var 1, .var 1]
   | .strReplaceNoContains => .app .STRING_REPLACE [.var 0, .var 1, .var 2]
+  | .strReplaceFindBase => .app .STRING_REPLACE [.var 0, .var 1, .var 2]
+  | .strReplaceEmpty => .app .STRING_REPLACE [.var 0, .var 2, .var 1]
+  | .strReplaceSubstrIdxSingle => .app .STRING_REPLACE [.var 0, .app .STRING_SUBSTR [.var 1, .var 2, .var 3], .var 4]
   | .strReplaceAllNoContains => .app .STRING_REPLACE_ALL [.var 0, .var 1, .var 2]
+  | .strReplaceAllFindPre => .app .STRING_REPLACE_ALL [.var 0, .var 1, .var 2]
+  | .strReplaceAllFind => .app .STRING_REPLACE_ALL [.var 0, .var 1, .var 2]
   | .strReplaceAllEmpty => .app .STRING_REPLACE_ALL [.var 0, .var 1, .var 2]
   | .strReplaceAllId => .app .STRING_REPLACE_ALL [.var 0, .var 1, .var 1]
   | .strReplaceAllSelf => .app .STRING_REPLACE_ALL [.var 0, .var 0, .var 1]
@@ -1618,12 +1706,18 @@ def lhsPat : TRule → TPat
   | .strReplaceReAllNone => .app .STRING_REPLACE_RE_ALL [.var 0, .app .REGEXP_NONE [], .var 1]
   | .strLenEqZeroBase => .app .EQUAL [.app .STRING_LENGTH [.var 0], .const (.integer (0))]
   | .strIndexofSelf => .app .STRING_INDEXOF [.var 0, .var 0, .var 1]
+  | .strIndexofNoContains => .app .STRING_INDEXOF [.var 0, .var 1, .var 2]
   | .strIndexofOob => .app .STRING_INDEXOF [.var 0, .var 1, .var 2]
   | .strIndexofOob2 => .app .STRING_INDEXOF [.var 0, .var 1, .var 2]
   | .strIndexofLen => .app .STRING_INDEXOF [.var 0, .var 1, .var 2]
+  | .strIndexofStripPrefixLen => .app .STRING_INDEXOF [.app .STRING_CONCAT [.var 0, .var 1], .var 2, .var 3]
+  | .strIndexofStripSymLen => .app .STRING_INDEXOF [.app .STRING_CONCAT [.var 0, .var 1], .var 2, .var 3]
+  | .strIndexofFindEmp => .app .STRING_INDEXOF [.var 0, .var 1, .var 2]
+  | .strIndexofEqIrr => .app .EQUAL [.app .STRING_INDEXOF [.var 0, .var 1, .var 3], .app .STRING_INDEXOF [.var 2, .var 1, .var 3]]
   | .strIndexofReOob => .app .STRING_INDEXOF_RE [.var 0, .var 1, .var 2]
   | .strIndexofReOob2 => .app .STRING_INDEXOF_RE [.var 0, .var 1, .var 2]
   | .strIndexofReNone => .app .STRING_INDEXOF_RE [.var 0, .app .REGEXP_NONE [], .var 1]
+  | .strIndexofReEmpRe => .app .STRING_INDEXOF_RE [.var 0, .var 1, .var 2]
   | .strToLowerUpper => .app .STRING_TO_LOWER [.app .STRING_TO_UPPER [.var 0]]
   | .strToLowerIdem => .app .STRING_TO_LOWER [.app .STRING_TO_LOWER [.var 0]]
   | .strToUpperLower => .app .STRING_TO_UPPER [.app .STRING_TO_LOWER [.var 0]]
@@ -1640,6 +1734,8 @@ def lhsPat : TRule → TPat
   | .strFromIntNoCtnNondigit => .app .STRING_CONTAINS [.app .STRING_ITOS [.var 0], .var 1]
   | .strSubstrCtnContra => .app .STRING_CONTAINS [.app .STRING_SUBSTR [.var 0, .var 2, .var 3], .var 1]
   | .strSubstrCtn => .app .STRING_CONTAINS [.var 0, .app .STRING_SUBSTR [.var 0, .var 1, .var 2]]
+  | .strReplaceDualCtn => .app .STRING_CONTAINS [.app .STRING_REPLACE [.var 0, .var 1, .var 2], .var 3]
+  | .strReplaceDualCtnFalse => .app .STRING_CONTAINS [.var 0, .app .STRING_REPLACE [.var 1, .var 2, .var 3]]
   | .strReplaceSelfCtnSimp => .app .STRING_CONTAINS [.var 0, .app .STRING_REPLACE [.var 1, .var 0, .var 1]]
   | .strReplaceEmpCtnSrc => .app .STRING_CONTAINS [.var 0, .app .STRING_REPLACE [.var 2, .var 0, .var 1]]
   | .strSubstrCharStartEqLen => .app .STRING_SUBSTR [.var 0, .var 1, .var 1]
@@ -1655,8 +1751,11 @@ def lhsPat : TRule → TPat
   | .strReplReplSrcSelf => .app .STRING_REPLACE [.var 0, .app .STRING_REPLACE [.var 1, .var 0, .var 1], .var 2]
   | .strReplReplSrcInvNoCtn1 => .app .STRING_REPLACE [.var 0, .app .STRING_REPLACE [.var 1, .var 0, .var 2], .var 1]
   | .strReplReplSrcInvNoCtn2 => .app .STRING_REPLACE [.var 0, .app .STRING_REPLACE [.var 1, .var 0, .var 2], .var 0]
+  | .strReplReplSrcInvNoCtn3 => .app .STRING_REPLACE [.var 0, .app .STRING_REPLACE [.var 1, .var 2, .var 3], .var 4]
   | .strReplReplDualSelf => .app .STRING_REPLACE [.var 0, .app .STRING_REPLACE [.var 0, .var 1, .var 0], .var 0]
   | .strReplReplDualIte1 => .app .STRING_REPLACE [.var 0, .app .STRING_REPLACE [.var 0, .var 1, .var 2], .var 3]
+  | .strReplReplDualIte2 => .app .STRING_REPLACE [.var 0, .app .STRING_REPLACE [.var 0, .var 1, .var 2], .var 3]
+  | .strReplReplLookaheadIdSimp => .app .STRING_REPLACE [.app .STRING_REPLACE [.var 0, .var 2, .var 0], .var 0, .var 1]
   | .reAllElim => .app .REGEXP_ALL []
   | .reOptElim => .app .REGEXP_OPT [.var 0]
   | .reDiffElim => .app .REGEXP_DIFF [.var 0, .var 1]
@@ -1666,6 +1765,7 @@ def lhsPat : TRule → TPat
   | .reStarEmp => .app .REGEXP_STAR [.app .STRING_TO_REGEXP [.const (.string [])]]
   | .reStarStar => .app .REGEXP_STAR [.app .REGEXP_STAR [.var 0]]
   | .reRangeRefl => .app .REGEXP_RANGE [.var 0, .var 0]
+  | .reRangeEmp => .app .REGEXP_RANGE [.var 0, .var 1]
   | .reRangeNonSingleton1 => .app .REGEXP_RANGE [.var 0, .var 1]
   | .reRangeNonSingleton2 => .app .REGEXP_RANGE [.var 0, .var 1]
   | .reLoopNeg => .indexed .REGEXP_LOOP [.var 0, .var 1] [.var 2]
@@ -1920,6 +2020,7 @@ def rhsPat : TRule → TPat
   | .strSubstrEmptyStart => .const (.string [])
   | .strSubstrEmptyStartNeg => .const (.string [])
   | .strSubstrSubstrStartGeqLen => .const (.string [])
+  | .strSubstrEqEmpty => .app .EQUAL [.var 0, .var 1]
   | .strSubstrZEqEmptyLeq => .app .LEQ [.var 2, .const (.integer (0))]
   | .strSubstrEqEmptyLeqLen => .app .LEQ [.app .STRING_LENGTH [.var 0], .var 2]
   | .strLenReplaceInv => .app .STRING_LENGTH [.var 0]
@@ -1928,6 +2029,7 @@ def rhsPat : TRule → TPat
   | .strUpdateOob => .var 0
   | .strUpdateRev => .app .STRING_REV [.app .STRING_UPDATE [.var 0, .app .SUB [.app .STRING_LENGTH [.var 0], .app .ADD [.var 1, .const (.integer (1))]], .var 2]]
   | .strUpdateFit => .var 2
+  | .strLenSubstrInRange => .var 2
   | .strPrefixofElim => .app .EQUAL [.var 0, .app .STRING_SUBSTR [.var 1, .const (.integer (0)), .app .STRING_LENGTH [.var 0]]]
   | .strSuffixofElim => .app .EQUAL [.var 0, .app .STRING_SUBSTR [.var 1, .app .SUB [.app .STRING_LENGTH [.var 1], .app .STRING_LENGTH [.var 0]], .app .STRING_LENGTH [.var 0]]]
   | .strPrefixofEq => .app .EQUAL [.var 0, .var 1]
@@ -1944,12 +2046,18 @@ def rhsPat : TRule → TPat
   | .strContainsRefl => .const (.boolean true)
   | .strContainsLeqLenEq => .app .EQUAL [.var 0, .var 1]
   | .strContainsEmp => .const (.boolean true)
+  | .strContainsStripCharPost => .app .STRING_CONTAINS [.var 0, .var 2]
   | .strContainsChar => .app .OR [.app .EQUAL [.const (.string []), .var 1], .app .EQUAL [.var 0, .var 1]]
   | .strAtElim => .app .STRING_SUBSTR [.var 0, .var 1, .const (.integer (1))]
   | .strReplaceSelf => .var 1
   | .strReplaceId => .var 0
   | .strReplaceNoContains => .var 0
+  | .strReplaceFindBase => .app .STRING_CONCAT [.var 3, .var 2, .var 4]
+  | .strReplaceEmpty => .app .STRING_CONCAT [.var 1, .var 0]
+  | .strReplaceSubstrIdxSingle => .app .STRING_REPLACE [.var 0, .app .STRING_SUBSTR [.var 1, .var 2, .app .ADD [.app .STRING_LENGTH [.var 0], .const (.integer (1))]], .var 4]
   | .strReplaceAllNoContains => .var 0
+  | .strReplaceAllFindPre => .app .STRING_CONCAT [.var 2, .app .STRING_REPLACE_ALL [.var 3, .var 1, .var 2]]
+  | .strReplaceAllFind => .app .STRING_CONCAT [.var 3, .var 2, .app .STRING_REPLACE_ALL [.var 4, .var 1, .var 2]]
   | .strReplaceAllEmpty => .var 0
   | .strReplaceAllId => .var 0
   | .strReplaceAllSelf => .var 1
@@ -1957,12 +2065,18 @@ def rhsPat : TRule → TPat
   | .strReplaceReAllNone => .var 0
   | .strLenEqZeroBase => .app .EQUAL [.var 0, .const (.string [])]
   | .strIndexofSelf => .app .STRING_INDEXOF [.const (.string []), .const (.string []), .var 1]
+  | .strIndexofNoContains => .const (.integer (-1))
   | .strIndexofOob => .const (.integer (-1))
   | .strIndexofOob2 => .const (.integer (-1))
   | .strIndexofLen => .const (.integer (-1))
+  | .strIndexofStripPrefixLen => .app .ADD [.app .STRING_LENGTH [.var 0], .app .STRING_INDEXOF [.var 1, .var 2, .const (.integer (0))]]
+  | .strIndexofStripSymLen => .app .ADD [.app .STRING_LENGTH [.var 0], .app .STRING_INDEXOF [.var 1, .var 2, .var 4]]
+  | .strIndexofFindEmp => .var 2
+  | .strIndexofEqIrr => .const (.boolean true)
   | .strIndexofReOob => .const (.integer (-1))
   | .strIndexofReOob2 => .const (.integer (-1))
   | .strIndexofReNone => .const (.integer (-1))
+  | .strIndexofReEmpRe => .var 2
   | .strToLowerUpper => .app .STRING_TO_LOWER [.var 0]
   | .strToLowerIdem => .app .STRING_TO_LOWER [.var 0]
   | .strToUpperLower => .app .STRING_TO_UPPER [.var 0]
@@ -1979,6 +2093,8 @@ def rhsPat : TRule → TPat
   | .strFromIntNoCtnNondigit => .const (.boolean false)
   | .strSubstrCtnContra => .const (.boolean false)
   | .strSubstrCtn => .const (.boolean true)
+  | .strReplaceDualCtn => .const (.boolean true)
+  | .strReplaceDualCtnFalse => .const (.boolean false)
   | .strReplaceSelfCtnSimp => .app .STRING_CONTAINS [.var 0, .var 1]
   | .strReplaceEmpCtnSrc => .app .EQUAL [.var 2, .app .STRING_REPLACE [.var 2, .var 0, .var 1]]
   | .strSubstrCharStartEqLen => .const (.string [])
@@ -1994,8 +2110,11 @@ def rhsPat : TRule → TPat
   | .strReplReplSrcSelf => .app .STRING_REPLACE [.var 0, .var 1, .var 2]
   | .strReplReplSrcInvNoCtn1 => .app .STRING_REPLACE [.var 0, .var 1, .var 1]
   | .strReplReplSrcInvNoCtn2 => .app .STRING_REPLACE [.var 0, .var 1, .var 0]
+  | .strReplReplSrcInvNoCtn3 => .app .STRING_REPLACE [.var 0, .var 1, .var 4]
   | .strReplReplDualSelf => .var 0
   | .strReplReplDualIte1 => .app .ITE [.app .STRING_CONTAINS [.var 0, .var 1], .var 0, .var 3]
+  | .strReplReplDualIte2 => .app .ITE [.app .STRING_CONTAINS [.var 0, .var 1], .var 0, .var 3]
+  | .strReplReplLookaheadIdSimp => .app .STRING_REPLACE [.app .STRING_REPLACE [.var 0, .var 2, .var 1], .var 0, .var 1]
   | .reAllElim => .app .REGEXP_STAR [.app .REGEXP_ALLCHAR []]
   | .reOptElim => .app .REGEXP_UNION [.app .STRING_TO_REGEXP [.const (.string [])], .var 0]
   | .reDiffElim => .app .REGEXP_INTER [.var 0, .app .REGEXP_COMPLEMENT [.var 1]]
@@ -2005,6 +2124,7 @@ def rhsPat : TRule → TPat
   | .reStarEmp => .app .STRING_TO_REGEXP [.const (.string [])]
   | .reStarStar => .app .REGEXP_STAR [.var 0]
   | .reRangeRefl => .app .STRING_TO_REGEXP [.var 0]
+  | .reRangeEmp => .app .REGEXP_NONE []
   | .reRangeNonSingleton1 => .app .REGEXP_NONE []
   | .reRangeNonSingleton2 => .app .REGEXP_NONE []
   | .reLoopNeg => .app .REGEXP_NONE []
@@ -2066,6 +2186,17 @@ def bvHeads : TRule → List TPat
   | .bvExtractMultLeadingBit => [.bvConcat [.indexed .INT_TO_BITVECTOR [.var 3] [.var 2], .var 4]]
   | _ => []
 
+/-- First operands that determine terminators in string rules. -/
+def strHeads : TRule → List (Kind × TPat)
+  | .strReplaceFindBase => [(.STRING_CONCAT, .var 3), (.ADD, .app .STRING_INDEXOF [.var 0, .var 1, .const (.integer (0))])]
+  | .strReplaceEmpty => [(.STRING_CONCAT, .var 1)]
+  | .strReplaceSubstrIdxSingle => [(.ADD, .app .STRING_LENGTH [.var 0])]
+  | .strReplaceAllFindPre => [(.STRING_CONCAT, .var 2)]
+  | .strReplaceAllFind => [(.STRING_CONCAT, .var 3), (.ADD, .app .STRING_INDEXOF [.var 0, .var 1, .const (.integer (0))])]
+  | .strIndexofStripPrefixLen => [(.STRING_CONCAT, .var 0), (.ADD, .app .STRING_LENGTH [.var 0])]
+  | .strIndexofStripSymLen => [(.STRING_CONCAT, .var 0), (.ADD, .app .STRING_LENGTH [.var 0])]
+  | _ => []
+
 /-- The SMT types the program needs of the arguments (`tysOk`). -/
 def argTys : TRule → List (Option SmtType)
   | .arithElimIntGt => [some .Int, some .Int]
@@ -2094,13 +2225,18 @@ def argTys : TRule → List (Option SmtType)
   | .strSubstrEmptyStartNeg => [some (.Seq .Char), some .Int, some .Int]
   | .strSubstrSubstrStartGeqLen => [some (.Seq .Char), some .Int, some .Int, some .Int, some .Int]
   | .strUpdateRev => [none, some .Int, none]
+  | .strLenSubstrInRange => [none, some .Int, some .Int]
   | .strSubstrCombine1 => [none, some .Int, some .Int, some .Int, some .Int]
   | .strSubstrCombine2 => [none, some .Int, some .Int, some .Int, some .Int]
   | .strSubstrCombine3 => [none, some .Int, some .Int, some .Int, some .Int]
   | .strSubstrCombine4 => [none, some .Int, some .Int, some .Int, some .Int]
+  | .strContainsStripCharPost => [some (.Seq .Char), some (.Seq .Char), some (.Seq .Char)]
   | .strContainsChar => [some (.Seq .Char), none]
+  | .strReplaceSubstrIdxSingle => [none, none, some .Int, some .Int, none]
   | .strLenEqZeroBase => [some (.Seq .Char)]
   | .strIndexofSelf => [some (.Seq .Char), some .Int]
+  | .strIndexofStripPrefixLen => [none, none, none, some .Int]
+  | .strIndexofStripSymLen => [none, none, none, some .Int, some .Int]
   | .strSubstrCharStartEqLen => [some (.Seq .Char), some .Int]
   | _ => []
 
@@ -2191,6 +2327,7 @@ def premPats : TRule → List (TPat × TPat)
   | .strSubstrEmptyStart => [(.app .GEQ [.var 1, .app .STRING_LENGTH [.var 0]], .const (.boolean true))]
   | .strSubstrEmptyStartNeg => [(.app .LT [.var 1, .const (.integer (0))], .const (.boolean true))]
   | .strSubstrSubstrStartGeqLen => [(.app .GEQ [.var 3, .var 2], .const (.boolean true))]
+  | .strSubstrEqEmpty => [(.var 2, .const (.integer (0))), (.app .GT [.var 3, .var 2], .const (.boolean true)), (.app .STRING_LENGTH [.var 1], .const (.integer (0)))]
   | .strSubstrZEqEmptyLeq => [(.app .EQUAL [.app .STRING_LENGTH [.var 0], .const (.integer (0))], .const (.boolean false)), (.app .STRING_LENGTH [.var 1], .const (.integer (0)))]
   | .strSubstrEqEmptyLeqLen => [(.app .GEQ [.var 2, .const (.integer (0))], .const (.boolean true)), (.app .GT [.var 3, .const (.integer (0))], .const (.boolean true)), (.app .STRING_LENGTH [.var 1], .const (.integer (0)))]
   | .strLenReplaceInv => [(.app .STRING_LENGTH [.var 1], .app .STRING_LENGTH [.var 2])]
@@ -2198,6 +2335,7 @@ def premPats : TRule → List (TPat × TPat)
   | .strUpdateOob => [(.app .STRING_LENGTH [.app .STRING_SUBSTR [.var 0, .var 1, .const (.integer (1))]], .const (.integer (0)))]
   | .strUpdateRev => [(.app .LEQ [.app .STRING_LENGTH [.var 2], .const (.integer (1))], .const (.boolean true))]
   | .strUpdateFit => [(.var 1, .const (.integer (0))), (.app .STRING_LENGTH [.var 0], .app .STRING_LENGTH [.var 2])]
+  | .strLenSubstrInRange => [(.app .GEQ [.var 1, .const (.integer (0))], .const (.boolean true)), (.app .GEQ [.var 2, .const (.integer (0))], .const (.boolean true)), (.app .GEQ [.app .STRING_LENGTH [.var 0], .app .ADD [.var 1, .var 2]], .const (.boolean true))]
   | .strPrefixofEq => [(.app .GEQ [.app .STRING_LENGTH [.var 0], .app .STRING_LENGTH [.var 1]], .const (.boolean true))]
   | .strSuffixofEq => [(.app .GEQ [.app .STRING_LENGTH [.var 0], .app .STRING_LENGTH [.var 1]], .const (.boolean true))]
   | .strPrefixofOne => [(.app .STRING_LENGTH [.var 1], .const (.integer (1)))]
@@ -2211,18 +2349,32 @@ def premPats : TRule → List (TPat × TPat)
   | .strSubstrFullEq => [(.app .STRING_LENGTH [.var 0], .var 1)]
   | .strContainsLeqLenEq => [(.app .GEQ [.app .STRING_LENGTH [.var 1], .app .STRING_LENGTH [.var 0]], .const (.boolean true))]
   | .strContainsEmp => [(.app .STRING_LENGTH [.var 1], .const (.integer (0)))]
+  | .strContainsStripCharPost => [(.app .STRING_LENGTH [.var 1], .const (.integer (1))), (.app .STRING_SUFFIX [.var 2, .app .STRING_CONCAT [.var 0, .var 1]], .const (.boolean false))]
   | .strContainsChar => [(.app .STRING_LENGTH [.var 0], .const (.integer (1)))]
   | .strReplaceNoContains => [(.app .STRING_CONTAINS [.var 0, .var 1], .const (.boolean false))]
+  | .strReplaceFindBase => [(.app .GEQ [.app .STRING_INDEXOF [.var 0, .var 1, .const (.integer (0))], .const (.integer (0))], .const (.boolean true)), (.var 3, .app .STRING_SUBSTR [.var 0, .const (.integer (0)), .app .STRING_INDEXOF [.var 0, .var 1, .const (.integer (0))]]), (.var 4, .app .STRING_SUBSTR [.var 0, .app .ADD [.app .STRING_INDEXOF [.var 0, .var 1, .const (.integer (0))], .app .STRING_LENGTH [.var 1]], .app .STRING_LENGTH [.var 0]])]
+  | .strReplaceEmpty => [(.app .STRING_LENGTH [.var 2], .const (.integer (0)))]
+  | .strReplaceSubstrIdxSingle => [(.app .GT [.var 3, .app .ADD [.app .STRING_LENGTH [.var 0], .const (.integer (1))]], .const (.boolean true))]
   | .strReplaceAllNoContains => [(.app .STRING_CONTAINS [.var 0, .var 1], .const (.boolean false))]
+  | .strReplaceAllFindPre => [(.app .STRING_INDEXOF [.var 0, .var 1, .const (.integer (0))], .const (.integer (0))), (.app .GT [.app .STRING_LENGTH [.var 1], .const (.integer (0))], .const (.boolean true)), (.var 3, .app .STRING_SUBSTR [.var 0, .app .STRING_LENGTH [.var 1], .app .STRING_LENGTH [.var 0]])]
+  | .strReplaceAllFind => [(.app .GEQ [.app .STRING_INDEXOF [.var 0, .var 1, .const (.integer (0))], .const (.integer (0))], .const (.boolean true)), (.app .GT [.app .STRING_LENGTH [.var 1], .const (.integer (0))], .const (.boolean true)), (.var 3, .app .STRING_SUBSTR [.var 0, .const (.integer (0)), .app .STRING_INDEXOF [.var 0, .var 1, .const (.integer (0))]]), (.var 4, .app .STRING_SUBSTR [.var 0, .app .ADD [.app .STRING_INDEXOF [.var 0, .var 1, .const (.integer (0))], .app .STRING_LENGTH [.var 1]], .app .STRING_LENGTH [.var 0]])]
   | .strReplaceAllEmpty => [(.app .STRING_LENGTH [.var 1], .const (.integer (0)))]
   | .strReplaceAllSelf => [(.app .EQUAL [.app .STRING_LENGTH [.var 0], .const (.integer (0))], .const (.boolean false))]
+  | .strIndexofNoContains => [(.app .STRING_CONTAINS [.app .STRING_SUBSTR [.var 0, .var 2, .app .STRING_LENGTH [.var 0]], .var 1], .const (.boolean false))]
   | .strIndexofOob => [(.app .GT [.var 2, .app .STRING_LENGTH [.var 0]], .const (.boolean true))]
   | .strIndexofOob2 => [(.app .GT [.const (.integer (0)), .var 2], .const (.boolean true))]
   | .strIndexofLen => [(.app .GT [.app .STRING_LENGTH [.var 1], .app .SUB [.app .STRING_LENGTH [.var 0], .var 2]], .const (.boolean true))]
+  | .strIndexofStripPrefixLen => [(.app .STRING_LENGTH [.var 0], .var 3), (.app .STRING_CONTAINS [.var 1, .var 2], .const (.boolean true))]
+  | .strIndexofStripSymLen => [(.var 4, .app .SUB [.var 3, .app .STRING_LENGTH [.var 0]]), (.app .GEQ [.var 4, .const (.integer (0))], .const (.boolean true)), (.app .GEQ [.app .STRING_LENGTH [.var 1], .var 4], .const (.boolean true)), (.app .STRING_CONTAINS [.app .STRING_SUBSTR [.var 1, .var 4, .app .STRING_LENGTH [.var 1]], .var 2], .const (.boolean true))]
+  | .strIndexofFindEmp => [(.app .STRING_LENGTH [.var 1], .const (.integer (0))), (.app .GEQ [.app .STRING_LENGTH [.var 0], .var 2], .const (.boolean true)), (.app .GEQ [.var 2, .const (.integer (0))], .const (.boolean true))]
+  | .strIndexofEqIrr => [(.app .LEQ [.var 3, .app .STRING_LENGTH [.var 0]], .const (.boolean true)), (.app .LEQ [.var 3, .app .STRING_LENGTH [.var 2]], .const (.boolean true)), (.app .STRING_SUBSTR [.var 0, .var 3, .app .STRING_LENGTH [.var 0]], .app .STRING_SUBSTR [.var 2, .var 3, .app .STRING_LENGTH [.var 2]])]
   | .strIndexofReOob => [(.app .GT [.var 2, .app .STRING_LENGTH [.var 0]], .const (.boolean true))]
   | .strIndexofReOob2 => [(.app .GT [.const (.integer (0)), .var 2], .const (.boolean true))]
+  | .strIndexofReEmpRe => [(.app .STRING_IN_REGEXP [.const (.string []), .var 1], .const (.boolean true)), (.app .GEQ [.app .STRING_LENGTH [.var 0], .var 2], .const (.boolean true)), (.app .GEQ [.var 2, .const (.integer (-1))], .const (.boolean true))]
   | .strFromIntNoCtnNondigit => [(.app .EQUAL [.var 1, .const (.string [])], .const (.boolean false)), (.app .STRING_STOI [.var 1], .const (.integer (-1)))]
   | .strSubstrCtnContra => [(.app .STRING_CONTAINS [.var 0, .var 1], .const (.boolean false))]
+  | .strReplaceDualCtn => [(.app .STRING_CONTAINS [.var 0, .var 3], .const (.boolean true)), (.app .STRING_CONTAINS [.var 2, .var 3], .const (.boolean true))]
+  | .strReplaceDualCtnFalse => [(.app .STRING_CONTAINS [.var 0, .var 1], .const (.boolean false)), (.app .STRING_CONTAINS [.var 0, .var 3], .const (.boolean false))]
   | .strReplaceEmpCtnSrc => [(.app .STRING_LENGTH [.var 2], .const (.integer (0)))]
   | .strSubstrCharStartEqLen => [(.app .GEQ [.const (.integer (1)), .app .STRING_LENGTH [.var 0]], .const (.boolean true))]
   | .strContainsReplChar => [(.app .STRING_LENGTH [.var 3], .const (.integer (1))), (.app .STRING_CONTAINS [.var 1, .var 3], .const (.boolean false))]
@@ -2233,8 +2385,12 @@ def premPats : TRule → List (TPat × TPat)
   | .strReplReplTgtNoCtn => [(.app .STRING_CONTAINS [.var 0, .var 2], .const (.boolean false))]
   | .strReplReplSrcInvNoCtn1 => [(.app .STRING_CONTAINS [.var 1, .var 2], .const (.boolean false))]
   | .strReplReplSrcInvNoCtn2 => [(.app .STRING_CONTAINS [.var 1, .var 2], .const (.boolean false))]
+  | .strReplReplSrcInvNoCtn3 => [(.app .STRING_CONTAINS [.var 0, .var 2], .const (.boolean false)), (.app .STRING_CONTAINS [.var 0, .var 3], .const (.boolean false))]
   | .strReplReplDualIte1 => [(.app .STRING_CONTAINS [.var 0, .var 2], .const (.boolean false))]
+  | .strReplReplDualIte2 => [(.app .STRING_CONTAINS [.var 1, .var 2], .const (.boolean false)), (.app .STRING_CONTAINS [.var 2, .var 1], .const (.boolean false))]
+  | .strReplReplLookaheadIdSimp => [(.app .EQUAL [.var 2, .var 1], .const (.boolean false)), (.app .GEQ [.app .STRING_LENGTH [.var 2], .app .STRING_LENGTH [.var 1]], .const (.boolean true))]
   | .reRangeRefl => [(.app .STRING_LENGTH [.var 0], .const (.integer (1)))]
+  | .reRangeEmp => [(.app .STRING_LENGTH [.var 0], .const (.integer (1))), (.app .STRING_LENGTH [.var 1], .const (.integer (1))), (.app .LT [.app .STRING_TO_CODE [.var 1], .app .STRING_TO_CODE [.var 0]], .const (.boolean true))]
   | .reRangeNonSingleton1 => [(.app .EQUAL [.app .STRING_LENGTH [.var 0], .const (.integer (1))], .const (.boolean false))]
   | .reRangeNonSingleton2 => [(.app .EQUAL [.app .STRING_LENGTH [.var 1], .const (.integer (1))], .const (.boolean false))]
   | .reLoopNeg => [(.app .GT [.var 0, .var 1], .const (.boolean true))]

@@ -2,6 +2,7 @@ import TelosProofs.Core.LogosFacts
 import Telos.Core.Step.Certified
 import TelosProofs.Core.Template.Rules
 import TelosProofs.Core.Theory.Bv.Nil
+import TelosProofs.Core.Theory.Strings.Nil
 
 /-!
 # Template rule steps are CPC steps
@@ -267,13 +268,33 @@ private theorem TRule.bvHeadOkT_of [LogosFacts] {r : TRule} {args : List Node}
       AciProof.bvor_nil hw, AciProof.bvand_nil hw⟩
   next => contradiction
 
+private theorem TRule.strHeadsOkT_of [LogosFacts] {r : TRule} {args : List Node}
+    (h : r.strHeadsOk args = true) : r.StrHeadsOkT (args.map Node.toEo) := by
+  rintro ⟨k, p⟩ hp
+  have hh := List.all_eq_true.mp h (k, p) hp
+  dsimp only at hh ⊢
+  split at hh
+  · next e he =>
+    obtain ⟨c, hc, ht⟩ := Option.map_eq_some_iff.1 he
+    rw [Node.smtTypeF_eq] at ht
+    rw [← TPat.toEo_inst hc]
+    change __smtx_typeof (__eo_to_smt c.toEo) = .Seq e at ht
+    simp only [StrHeadOkT, typedNil, ht]
+    exact AciProof.concatNil (a := c.toEo) ht hh
+  · next he =>
+    obtain ⟨c, hc, ht⟩ := Option.map_eq_some_iff.1 he
+    rw [← TPat.toEo_inst hc]
+    rw [Node.smtTypeF_eq] at ht
+    exact ht
+  · contradiction
+
 /-- The rule's step, from its premises for the arguments, is the equation of
 its sides. -/
 theorem TRule.sides_step [LogosFacts] {r : TRule} {args : List Node} {n m : Node} (h : r.SidesOk args n m) :
     cmdTranslationOk (.step r.rule (r.argList args) (idxList r.premPats.length)) ∧
       __eo_cmd_step_proven (provenState (r.premTerms (args.map Node.toEo))) r.rule (r.argList args)
         (idxList r.premPats.length) = eqFormula n m := by
-  obtain ⟨hl, hr, -, ha, hi, hwf, hb⟩ := h
+  obtain ⟨hl, hr, -, ha, hi, hwf, hb, hc⟩ := h
   unfold TRule.lhs at hl
   unfold TRule.rhs at hr
   split at hl
@@ -287,7 +308,7 @@ theorem TRule.sides_step [LogosFacts] {r : TRule} {args : List Node} {n m : Node
       rintro _ ⟨a, hm, rfl⟩
       have := ha a hm; rw [Node.smtTypeF_eq] at this; exact this
     have := TRule.prog_eq r (args.map Node.toEo) (by simp [hlen]) hs (tysOkT_of hi) (wfOkT_of hwf) hT
-      (TRule.bvHeadOkT_of hb)
+      (TRule.bvHeadOkT_of hb) (TRule.strHeadsOkT_of hc)
     refine ⟨this.1, ?_⟩
     rw [TRule.argList, this.2, eqFormula, TPat.toEo_inst hl, TPat.toEo_inst hr]
   · exact absurd hl (by simp)

@@ -7,8 +7,8 @@ reads the specs of `Telos/Rewriter/Rules/Generated.lean` (written by
 `scripts/gen/rules.py`), and writes
 
 - `Telos/Core/Template/Rules.lean` records the rules, their patterns, the
-  argument types a rule needs and the operands that determine bit-vector
-  list terminators.
+  argument types a rule needs and the operands that determine typed list
+  terminators.
 - `verification/TelosProofs/Core/Template/Rules.lean`: for each rule, that its
   step meets Logos's translation side condition and that its program builds the
   equation of the two patterns.
@@ -35,18 +35,6 @@ CHECKS = ROOT / ".lake/packages/Cpc/Cpc/CmdTranslation.lean"
 EXCLUDE: set[str] = {
     # The typed-list nil of distinct depends on the first operand's type.
     "distinct-binary-elim",
-    # Premise programs the generated tactic does not prove (a premise of a
-    # different shape, or a larger term than simp unfolds).
-    "str-substr-eq-empty",
-    "str-len-substr-in-range", "str-replace-find-base", "str-replace-empty",
-    "str-replace-all-find-pre", "str-replace-all-find", "str-indexof-no-contains",
-    "str-indexof-strip-prefix-len", "str-indexof-strip-sym-len", "str-indexof-find-emp",
-    "str-indexof-eq-irr", "str-indexof-re-emp-re", "str-replace-dual-ctn",
-    "str-replace-dual-ctn-false", "str-repl-repl-src-inv-no-ctn3", "str-repl-repl-dual-ite2",
-    "str-repl-repl-lookahead-id-simp", "re-range-emp",
-    "str-contains-strip-char-post",
-    # A sum's nil, of the type of `(str.len x)` for an `x` of no fixed type.
-    "str-replace-substr-idx-single",
 }
 
 # The kinds whose CPC nil depends on the type of the first element.
@@ -99,6 +87,34 @@ def bv_heads(lhs: str, rhs: str) -> list[str]:
     """
     ops = r"\.app \.(?:BITVECTOR_(?:ADD|MULT|XOR|OR|AND)|DISTINCT) \["
     return list(dict.fromkeys(expression(p, m.end()) for p in (lhs, rhs) for m in re.finditer(ops, p)))
+
+
+def string_heads(patterns: list[str], arg_tys: list[str]) -> list[tuple[str, str]]:
+    """Find polymorphic concatenations and sums starting with a string operation.
+
+    CPC chooses the empty sequence from the first operand. A length or
+    index at the start of a sum fixes the zero terminator in its premises.
+    """
+    heads = []
+    for p in patterns:
+        for m in re.finditer(r"\.app \.(STRING_CONCAT|ADD) \[", p):
+            first = expression(p, m.end())
+            if m[1] == "STRING_CONCAT":
+                v = re.fullmatch(r"\.var (\d+)", first)
+                if v and arg_tys and arg_tys[int(v[1])] == "some (.Seq .Char)":
+                    continue
+            elif not first.startswith((".app .STRING_INDEXOF ", ".app .STRING_LENGTH ")):
+                continue
+            heads.append((m[1], first))
+    return list(dict.fromkeys(heads))
+
+
+def list_mem(i: int) -> str:
+    """Proof that the operand at index i belongs to the generated list."""
+    proof = "List.Mem.head _"
+    for _ in range(i):
+        proof = f"List.Mem.tail _ ({proof})"
+    return proof
 
 
 def split_top(s: str) -> list[str]:
@@ -181,10 +197,12 @@ def candidate(name: str, b: str):
             arg_tys = []
     rule = field(b, "rule")[1:]
     lhs, rhs = remap(lhs), remap(rhs)
+    prems = [(remap(a), remap(b)) for a, b in prems]
     return dict(name=name, ctor=camel(name), rule=rule, arity=len(args),
                 lhs=lhs, rhs=rhs, tys=arg_tys, heads=[] if name.startswith("bv-ite-merge-") else bv_heads(lhs, rhs),
                 indexed=".indexed " in allp, add_one=".app .ADD [.const (.integer (1))," in allp,
-                prems=[(remap(a), remap(b)) for a, b in prems], ty_args=[p for p, _ in type_args])
+                str_heads=string_heads([lhs, rhs, *(p for pair in prems for p in pair)], arg_tys),
+                prems=prems, ty_args=[p for p, _ in type_args])
 
 
 def masks() -> dict[str, list[str]]:
@@ -239,6 +257,13 @@ def main():
              "def bvHeads : TRule → List TPat\n"]
     core += [f"  | .{r['ctor']} => [{', '.join(r['heads'])}]\n" for r in rules if r["heads"]]
     core += ["  | _ => []\n"]
+    core += ["\n/-- First operands that determine terminators in string rules. -/\n",
+             "def strHeads : TRule → List (Kind × TPat)\n"]
+    for r in rules:
+        if r["str_heads"]:
+            heads = ", ".join(f"(.{k}, {p})" for k, p in r["str_heads"])
+            core.append(f"  | .{r['ctor']} => [{heads}]\n")
+    core += ["  | _ => []\n"]
     core += ["\n/-- The SMT types the program needs of the arguments (`tysOk`). -/\n",
              "def argTys : TRule → List (Option SmtType)\n"]
     core += [f"  | .{r['ctor']} => [{', '.join(r['tys'])}]\n" for r in rules if r["tys"]]
@@ -277,12 +302,26 @@ def BvHeadOkT (r : TRule) (xs : List Term) : Prop :=
     __eo_nil (.UOp .bvor) (__eo_typeof (p.term xs)) = .Binary w 0 ∧
     __eo_nil (.UOp .bvand) (__eo_typeof (p.term xs)) = .Binary w (2 ^ w - 1)
 
+/-- The terminators of polymorphic concatenations and integer sums. -/
+def StrHeadOkT (k : Kind) (x : Term) : Prop :=
+  match k with
+  | .STRING_CONCAT =>
+    __eo_nil (.UOp .str_concat) (__eo_typeof x) = typedNil .str_concat x ∧
+    typedNil .str_concat x ≠ .Stuck
+  | .ADD => __smtx_typeof (__eo_to_smt x) = .Int
+  | _ => False
+
+def StrHeadsOkT (r : TRule) (xs : List Term) : Prop :=
+  ∀ h ∈ r.strHeads, StrHeadOkT h.1 (h.2.term xs)
+
 """]
     for r in rules:
         k = r["arity"]
         xs = [f"x{i}" for i in range(k)]
         lst = "[" + ", ".join(xs) + "]"
         head = f"\n    (hb : TRule.{r['ctor']}.BvHeadOkT xs)" if r["heads"] else ""
+        if r["str_heads"]:
+            head += f"\n    (hc : TRule.{r['ctor']}.StrHeadsOkT xs)"
         if r["name"] in {"bv-extract-mult-leading-bit", "bv-smod-eliminate"}:
             pf.append("set_option maxRecDepth 4096 in\n")
         pf.append(f"""theorem prog_eq_{r['ctor']} (xs : List Term) (hl : xs.length = {k})
@@ -317,15 +356,19 @@ def BvHeadOkT (r : TRule) (xs : List Term) : Prop :=
         ty = ", eq_comm (a := Term.UOp UserOp.Char), __eo_mk_apply" if r["ty_args"] else ""
         if r["indexed"]:
             ty += ", TPat.indexedShape"
-        if head:
+        if r["heads"]:
             ty += ", __eo_mk_apply, eoApp1"
             for i, p in enumerate(r["heads"]):
                 names = ", ".join(f"{h}{i}" for h in ("w", "hwidth", "hlist", "hmul", "hadd", "hxor", "hor", "hand"))
-                mem = "List.Mem.head _"
-                for _ in range(i):
-                    mem = f"List.Mem.tail _ ({mem})"
+                mem = list_mem(i)
                 pf.append(f"    obtain ⟨{names}⟩ := hb ({p}) ({mem})\n")
             pf.append("    clear hb\n")
+        if r["str_heads"]:
+            for i, (kind, p) in enumerate(r["str_heads"]):
+                mem = list_mem(i)
+                pf.append(f"    have hc{i} := hc (.{kind}, {p}) ({mem})\n")
+                pf.append(f"    simp only [StrHeadOkT] at hc{i}\n")
+            pf.append("    clear hc\n")
         if r["name"] in {"str-in-re-from-int-dig-range", "str-in-re-from-int-nemp-dig-range"}:
             # The program writes the endpoints as string literals.
             pf.append('    have hZero : SmtEval.native_string_lit "0" = [48] := by rfl\n')
@@ -345,6 +388,7 @@ def BvHeadOkT (r : TRule) (xs : List Term) : Prop :=
       rw [show __smtx_typeof (__eo_to_smt x0) = .BitVec 1 from ht.1]
       rfl
 """)
+        string_premises = r["name"].startswith(("str-", "re-")) and not r["ty_args"]
         if r["name"] == "bv-extract-mult-leading-bit":
             # The sum of the two leading-zero counts has an ITE as its
             # first operand. Establish its integer type before reducing
@@ -384,13 +428,13 @@ def BvHeadOkT (r : TRule) (xs : List Term) : Prop :=
       apply h <;> rfl
 
 """)
-        elif (r["indexed"] and r["prems"]) or r["name"].startswith("str-substr-combine") or r["name"] in {
+        elif (r["prems"] and (r["indexed"] or string_premises)) or r["name"] in {
             "arith-int-eq-conflict", "arith-int-geq-tighten"
         }:
             # Put the nested premise terms in constructor form before the
             # program matches them.
             extra = ", TPat.indexedShape" if r["indexed"] else ""
-            if head:
+            if r["heads"] or r["str_heads"]:
                 extra += ", __eo_mk_apply, eoApp1"
             pf.append(f"    simp_all [{simps}{extra}, __eo_prog_{r['rule']}]\n\n")
         else:
@@ -400,7 +444,7 @@ def BvHeadOkT (r : TRule) (xs : List Term) : Prop :=
 that are not stuck, have SMT translations, and have the types `argTys` asks. -/
 theorem prog_eq (r : TRule) (xs : List Term) (hl : xs.length = r.arity)
     (hs : ∀ x ∈ xs, x ≠ .Stuck) (ht : TysOkT r.argTys xs) (hw : WfOkT r.wfArgs xs)
-    (hT : ∀ x ∈ xs, eoHasSmtTranslation x) (hb : r.BvHeadOkT xs) :
+    (hT : ∀ x ∈ xs, eoHasSmtTranslation x) (hb : r.BvHeadOkT xs) (hc : r.StrHeadsOkT xs) :
     cmdTranslationOk (.step r.rule (argListT (insertAt r.tyArgs xs)) (idxList r.premPats.length)) ∧
       __eo_cmd_step_proven (provenState (r.premTerms xs)) r.rule (argListT (insertAt r.tyArgs xs))
         (idxList r.premPats.length) =
@@ -408,7 +452,7 @@ theorem prog_eq (r : TRule) (xs : List Term) (hl : xs.length = r.arity)
   match r with
 """)
     pf += [f"  | .{r['ctor']} => prog_eq_{r['ctor']} xs hl hs ht hw hT"
-           + (" hb" if r["heads"] else "") + "\n" for r in rules]
+           + (" hb" if r["heads"] else "") + (" hc" if r["str_heads"] else "") + "\n" for r in rules]
     pf.append("\nend Telos.TRule\n")
     out = {CORE: "".join(core), PROOF: "".join(pf)}
     if "--check" in sys.argv[1:]:
