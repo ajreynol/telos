@@ -326,6 +326,76 @@ private def bothEmpty (main : Node) :=
 #guard (Preprocess.strEqLenUnifyPrefix (eqNode str uv)).isNone
 #guard (Preprocess.strEqLenUnifyPrefix (eqNode str longer)).isNone
 
+section
+open ArithBounds
+
+private def scaleBy (k : Int) (a : Node) := mkNode .MULT #[int k, a]
+
+-- Check the single CPC command for the proposed lower bound before
+-- normalization can cancel the changed summands.
+private def lowerStep (a b : Node) : Bool := Id.run do
+  let n := ArithEntail.geqZero a
+  let m := ArithEntail.geqZero b
+  let some r := checkBy .arith_string_pred_safe_approx n m | return false
+  let .static (.arithString true) _ (.refl _) := r.2 | return false
+  return replay r m
+
+private def upperStep (a b : Node) :=
+  lowerStep (add b (scaleBy (-1) a)) (add b (scaleBy (-1) b))
+
+private def rejectedBound (a b : Node) :=
+  (checkBy .arith_string_pred_safe_approx (ArithEntail.geqZero a) (ArithEntail.geqZero b)).isNone
+
+private def sliceLen (i c : Node) := len (mkNode .STRING_SUBSTR #[str, i, c])
+private def replaceLen (r : Node) := len (mkNode .STRING_REPLACE #[str, u, r])
+private def digits (i : Node) := len (mkNode .STRING_ITOS #[i])
+private def index (t : Node) := mkNode .STRING_INDEXOF #[str, t, x]
+
+#guard upperStep (sliceLen x (int 1)) (int 1)
+#guard upperStep (sliceLen x (int 1)) (len str)
+#guard upperStep (sliceLen (int 0) (int 1)) (sub (len str) (int 0))
+-- The count must be distinguishable from the other proposed upper bounds.
+private def boundCount := Node.boundVar "k" .integer
+#guard upperStep (sliceLen x boundCount) (len str)
+#guard upperStep (sliceLen (int 0) boundCount) (sub (len str) (int 0))
+#guard boundCount.eoNe (.boundVar "j" .integer)
+#guard !boundCount.eoNe boundCount
+#guard Id.run do
+  let f := Node.boundVar "f" (.function .integer .integer)
+  let c := Node.app (.node .APPLY_UF f) #[x]
+  return upperStep (sliceLen x c) (len str)
+#guard lowerStep (sliceLen (int 0) (len str)) (len str)
+#guard lowerStep (sliceLen (int 0) (add (len str) (int 1))) (sub (len str) (int 0))
+#guard lowerStep (replaceLen str) (len str)
+#guard lowerStep (replaceLen u) (len str)
+#guard upperStep (replaceLen u) (len str)
+#guard upperStep (replaceLen v) (add (len str) (len v))
+#guard lowerStep (add (len u) (replaceLen v)) (add (len u) (sub (len str) (len u)))
+#guard upperStep (digits (len str)) (add (len str) (int 1))
+#guard upperStep (digits (int 2)) (int 2)
+#guard lowerStep (digits (int 0)) (int 1)
+#guard upperStep (index u) (len str)
+#guard upperStep (index str) (sub (len str) (len str))
+#guard lowerStep (add (int 1) (index u)) (add (int 1) (int (-1)))
+#guard lowerStep (mkNode .ADD #[int 3, scaleBy 2 (mkNode .STRING_STOI #[str]), len v])
+  (mkNode .ADD #[int 3, scaleBy 2 (int (-1)), len v])
+#guard rejectedBound (sliceLen x (int 1)) (int 1)
+#guard rejectedBound (add (int 1) (index u)) (add (int 1) (len str))
+#guard rejectedBound (index u) (int (-1))
+#guard rejectedBound (add (int 1) (scaleBy (-2) (len substring))) (add (int 1) (scaleBy (-1) (int 1)))
+#guard rejectedBound (mkNode .STRING_STOI #[x]) (int 0)
+#guard rejectedBound (add (int 1) (index u)) (int 0)
+
+#guard Id.run do
+  let product := mkNode .MULT #[len str, len u]
+  let n := ArithEntail.geqZero (sub (add x product) x)
+  let some r := checkBy .arith_string_pred_entail n mkTrue | return false
+  let .static (.arithString false) _ (.refl _) := r.2 | return false
+  return replay r mkTrue
+#guard (checkBy .arith_string_pred_entail (ArithEntail.geqZero (sub (len str) (len u))) mkTrue).isNone
+
+end
+
 private def unitsLength (s : Node) (k : Int) : Bool := Id.run do
   let some r := seqLengthStatic (StringsRewriter.len s) | return false
   return staticSteps r.2 && replay r (int k)

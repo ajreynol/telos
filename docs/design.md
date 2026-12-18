@@ -830,13 +830,21 @@ example) is exponential; and run-time checking is a constant cost on every step.
     `str-in-re-inter-elim` and 172 of `seq-rev-concat`. The total fell to
     4,039 with zero readbacks. Only `strings` (3,132), `bv` (527) and
     `sets` (380) still use replay in the fixed sample.
-33. **Next, reduce the two shared replay sites.** Of the 4,039 runs,
+33. **Check arithmetic bounds for strings on nodes.** `ArithBounds`
+    checks each summand of `arith-string-pred-safe-approx`, reversing
+    the direction of the bound for negative coefficients. It checks
+    the resulting polynomial and handles `arith-string-pred-entail`
+    when the simple semantic check does not apply. Substring counts
+    can be bound variables or applications of bound functions.
+    This removes 902 runs from `strings`, leaving 2,230 there and
+    3,137 overall, with zero readbacks. The `strings-len-unify` example
+    went from four runs to zero and `fuzz-gaps` from five to two.
+34. **Next, reduce the two shared replay sites.** Of the 3,137 runs,
     2,532 go through the general matcher, including `str-replace-find-base`
-    (460), `str-replace-empty` (349) and the three bit-vector rules that
-    pull concatenations out of bitwise operations (340).
-    Of the 1,507 through `byChecker`,
-    `arith-string-pred-safe-approx` accounts for 902 and `sets-eval-op`
-    for 380. The other 225 are bit-vector overflow and regex rules.
+    (460), `str-replace-empty` (349), `str-replace-all-find` (233) and
+    the three bit-vector rules that pull concatenations out of bitwise
+    operations (340). Of the 605 through `byChecker`, `sets-eval-op`
+    accounts for 380. The other 225 are bit-vector overflow and regex rules.
     Cover the rules outside the fixed sample as well before removing
     the site.
     Track uses of `Node.ofEo`, typing fallbacks and the nil terminators that
@@ -1238,6 +1246,12 @@ Record lower counts with `--update-baseline`.
      `arith-string-pred-safe-approx`, `arith_poly_norm_rel`, and
      `arith-string-pred-entail` or `evaluate`; equalities of lengths
      (`checkEq`) by length introduction, `arith_poly_norm` and `true_intro`.
+     `Telos/Core/Theory/Strings/ArithBounds.lean` checks the bounds for
+     substring and replacement lengths, integer conversions and index
+     searches. The polynomial check accepts integer expressions whose
+     normalized monomials have nonnegative coefficients and only length
+     factors. `ArithPolynomial` proves this test sufficient by relating
+     the coefficients of `Arith.polyOf` to the CPC normal form.
      The matcher takes such a premise prover (`RuleSpec.apply`,
      `rewriteByWith`), and rules may have type arguments (`(Seq @T0)`, the
      type of a variable; `typeArgs`).
@@ -1579,7 +1593,8 @@ Record lower counts with `--update-baseline`.
      semantics (`verification/TelosProofs/Core/Theory/Strings/Entail.lean`: such a term has a
      non-negative value in every well-formed model). The step is printed as
      CPC's `arith_string_pred_entail` step, so its proofs are still checked.
-     Real terms still go to the checker. Checker runs 93k to 78k.
+     At that stage real terms still went to the checker. Checker runs
+     fell from 93k to 78k.
    - `arith_poly_norm_rel` without its program: `ArithRelOk` decided Logos's
      `__eo_prog_arith_poly_norm_rel` on the translated equations, which
      translated their (DAG) terms to trees and compared them; it now checks

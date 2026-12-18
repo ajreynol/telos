@@ -191,6 +191,7 @@ def keyOf : Term → Option EoKey
   | .Rational q => some (.rat q)
   | .UOp1 .seq_empty _ => some .emptySeq
   | .UConst id _ => some (.var id)
+  | .Var (.String name) _ => some (.bound name)
   | .UOp2 ._at_quantifiers_skolemize _ _ => some (.skolem .QUANTIFIERS_SKOLEMIZE)
   | .UOp3 ._at_re_unfold_pos_component _ _ _ => some (.skolem .RE_UNFOLD_POS_COMPONENT)
   | _ => none
@@ -367,7 +368,7 @@ theorem view_spec {n : Node} {k : EoKey} {xs : List Node} (hv : n.eoView = some 
   all_goals first
     | (simp only [Option.some.injEq, Prod.mk.injEq] at hv
        obtain ⟨rfl, rfl⟩ := hv
-       simp [Node.toEo, Const.toEo, keyOf, headOf, argsOf, spineArgs]
+       simp [Node.toEo, Const.toEo, keyOf, headOf, argsOf, spineArgs, SmtEval.native_string_lit]
        done)
     | skip
   · simp only [Option.some.injEq, Prod.mk.injEq] at hv
@@ -380,16 +381,20 @@ theorem view_spec {n : Node} {k : EoKey} {xs : List Node} (hv : n.eoView = some 
       simp only [Option.some.injEq, Prod.mk.injEq] at hv
       obtain ⟨rfl, rfl⟩ := hv
       exact kind_view (by simpa using hk) cs hs
-  · rename_i name T xs'
-    simp only [Option.some.injEq, Prod.mk.injEq] at hv
-    obtain ⟨rfl, rfl⟩ := hv
-    rw [Node.toEo_app] at hs ⊢
-    simp only [Op.eoShape, nodeEoShape, Node.toEo, AppShape.toEo, List.length_map,
-      Array.length_toList] at hs ⊢
-    generalize (if isFnSkolemTerm _ then _ else _ : Arity) = ar at hs ⊢
-    cases hacc : ar.accepts xs'.size
-    · simp only [hacc, Bool.false_eq_true, ↓reduceIte] at hs; exact absurd rfl hs
-    · simp [headOf_foldl, spineArgs_foldl, keyOf, headOf, argsOf, spineArgs]
+  -- A declared or bound function has the same argument spine.
+  all_goals
+    first
+    | (rename_i name T xs'
+       simp only [Option.some.injEq, Prod.mk.injEq] at hv
+       obtain ⟨rfl, rfl⟩ := hv
+       rw [Node.toEo_app] at hs ⊢
+       simp only [Op.eoShape, nodeEoShape, Node.toEo, AppShape.toEo, List.length_map,
+         Array.length_toList] at hs ⊢
+       generalize (if isFnSkolemTerm _ then _ else _ : Arity) = ar at hs ⊢
+       cases hacc : ar.accepts xs'.size
+       · simp only [hacc, Bool.false_eq_true, ↓reduceIte] at hs; exact absurd rfl hs
+       · simp [headOf_foldl, spineArgs_foldl, keyOf, headOf, argsOf, spineArgs, SmtEval.native_string_lit])
+    | skip
   · rename_i id cs xs'
     split at hv
     · cases hv

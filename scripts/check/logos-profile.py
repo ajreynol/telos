@@ -11,7 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 BIN = ROOT / ".lake/profile/.lake/build/bin"
 MODES = ("bool", "arith", "arrays", "datatypes", "quantifiers", "uf", "sets", "bv", "strings", "mixed")
-MAX_RUNS = {"sets": 380, "bv": 527, "strings": 3_132}
+MAX_RUNS = {"sets": 380, "bv": 527, "strings": 2_230}
 COLUMNS = ("checker: run", "checker: read back", "types: node fallback", "types: Logos fallback")
 
 
@@ -37,13 +37,13 @@ def main():
     if not all((BIN / name).is_file() for name in ("telos", "telos-fuzz")):
         sys.exit("Build the profiling executables first with scripts/build-profile.sh")
     print(f"{'input':<16}" + "".join(f"{c:>23}" for c in COLUMNS))
-    # Shared rewriter checks remain in the two string arithmetic examples.
+    # Only fuzz-gaps still needs shared rewriter checks in this sample.
     for option, path, max_runs in (("--solve", "test/solve/bv-shared-sum.smt2", 0),
                                    ("--post-asserts", "test/preprocess/static-learning.smt2", 0),
-                                   ("--post-asserts", "test/preprocess/strings-len-unify.smt2", 4),
+                                   ("--post-asserts", "test/preprocess/strings-len-unify.smt2", 0),
                                    ("--post-asserts", "test/preprocess/ncs-rebuilt.smt2", 0),
                                    ("--post-asserts", "test/preprocess/bv-extract-solve.smt2", 0),
-                                   ("--post-asserts", "test/preprocess/fuzz-gaps.smt2", 5)):
+                                   ("--post-asserts", "test/preprocess/fuzz-gaps.smt2", 2)):
         case = ROOT / path
         answer, counts = profile("telos", option, case)
         report(case.stem, counts)

@@ -176,6 +176,13 @@ def byReConsume (n : Node) : Option (Option (Rw n)) :=
         some ⟨m, .static .reConsume accepted (.refl m)⟩
       else none
 
+private def byArithString (approx : Bool) (n m : Node) : Option (Rw n) :=
+  if h : Profile.time "static: side conditions"
+      (fun _ => if approx then "arith-string-pred-safe-approx" else "arith-string-pred-entail")
+      (fun _ => ArithBounds.check approx n m) = true then
+    some ⟨m, .static (.arithString approx) h (.refl m)⟩
+  else none
+
 private def byStrMultiset (n m : Node) : Option (Rw n) :=
   if h : Profile.time "static: side conditions" (fun _ => "str_ctn_multiset_subset")
       (fun _ => StrMultiset.check n m) = true then
@@ -202,6 +209,8 @@ def checkBy (r : CRule) (n m : Node) : Option (Rw n) :=
   -- (statically: no checker runs)
   | .aci_norm => byAci n m
   | .absorb => byAbsorb n m
+  | .arith_string_pred_safe_approx => byArithString true n m
+  | .arith_string_pred_entail => byArithString false n m
   | .exists_elim => byQuantRewrite .existsElim n m
   | .quant_var_reordering => byQuantRewrite .varReordering n m
   | .quant_miniscope_and => byQuantRewrite .miniscopeAnd n m

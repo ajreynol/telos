@@ -36,6 +36,8 @@ inductive EoKey where
   | emptySeq
   /-- A declared constant, by its number (`constId`). -/
   | var (id : Nat)
+  /-- A bound variable, by the code points of its CPC name. -/
+  | bound (name : List Nat)
   deriving DecidableEq
 
 /-- The kinds whose CPC form is neither a spine nor a right-associative list
@@ -67,9 +69,11 @@ def eoView : Node → Option (EoKey × List Node)
   | .const (.rational q) => some (.rat q, [])
   | .const (.emptySeq _) => some (.emptySeq, [])
   | .var name _ => some (.var (constId name), [])
+  | .boundVar name _ => some (.bound (name.toList.map Char.toNat), [])
   | .skolem id cs => some (.skolem id, cs.toList)
   | .app (.kind k) cs => if k.isEoOther then none else some (.kind k, cs.toList)
   | .app (.node .APPLY_UF (.var name _)) xs => some (.var (constId name), xs.toList)
+  | .app (.node .APPLY_UF (.boundVar name _)) xs => some (.bound (name.toList.map Char.toNat), xs.toList)
   | .app (.node .APPLY_UF (.skolem id cs)) xs =>
     if id.isEoOther || !id.spineAccepts cs.size then none else some (.skolem id, cs.toList ++ xs.toList)
   | _ => none
