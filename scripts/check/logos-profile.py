@@ -45,6 +45,7 @@ def main():
                          ("--solve", "test/solve/strings-re-inclusion.smt2"),
                          ("--solve", "test/solve/sequences-singleton-alphabet.smt2"),
                          ("--post-asserts", "test/preprocess/static-learning.smt2"),
+                         ("--post-asserts", "test/preprocess/regex-equality.smt2"),
                          ("--post-asserts", "test/preprocess/strings-len-unify.smt2"),
                          ("--post-asserts", "test/preprocess/ncs-rebuilt.smt2"),
                          ("--post-asserts", "test/preprocess/bv-extract-solve.smt2"),

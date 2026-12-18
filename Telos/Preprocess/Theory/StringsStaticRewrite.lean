@@ -45,12 +45,15 @@ def strRw : (m : Node) → Rw m := rewriteCert
 exactly when every string belongs to both or neither. The binder is the one
 required by CPC's `re_eq_elim`, which checks that the equality is closed. -/
 def reEqualityElim (n : Node) : Option (Rw n) := do
-  let .app (.kind .EQUAL) #[a, b] := n | none
-  if a.typeHint != some .regExp || b.typeHint != some .regExp then none
-  let v := mkBoundVar "@var.re_eq" .string
-  let body := eqNode (mkNode .STRING_IN_REGEXP #[v, a]) (mkNode .STRING_IN_REGEXP #[v, b])
-  let m := forallNode #[v] body
-  checkBy .re_eq_elim n m
+  match hn : n with
+  | .app (.kind .EQUAL) #[a, b] =>
+    if a.typeHint != some .regExp || b.typeHint != some .regExp then none
+    let m := StaticProc.reEqElimOf a b
+    if hc : QuantFreeVars.closed n = true then
+      if ht : (eqNode n m).smtTypeF = .Bool then
+        return ⟨m, .static (.reEqElim a b) ⟨hn, rfl, hc, ht⟩ (.refl m)⟩
+    none
+  | _ => none
 
 /-- `EQ_NCTN`, in the direction `r`: `(str.contains node[r] node[1-r])`,
 rewritten by `rewriteContains` (twice if it stays a containment), is `false`. -/

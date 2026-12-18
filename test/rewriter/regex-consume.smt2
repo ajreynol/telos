@@ -11,3 +11,6 @@
 (simplify (str.in_re (str.++ s "55") (re.* (re.++ (str.to_re s) (re.range "0" "9")))))
 (simplify (str.in_re "0" (re.* (re.inter (str.to_re s) (re.range "a" "c")))))
 (simplify (str.in_re "ab" (re.++ (re.union (str.to_re s) re.allchar) (re.range "a" "c"))))
+; Match a known prefix, then keep the symbolic replacement under the star.
+(simplify (str.in_re "bz" (re.++ (str.to_re "b") (re.* (str.to_re (str.replace_all s s ""))))))
+(simplify (str.in_re "z" (re.++ (str.to_re "b") (re.* (str.to_re (str.replace_all s s ""))))))

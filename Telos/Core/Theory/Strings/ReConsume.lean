@@ -1,3 +1,4 @@
+import Telos.Core.Node.EoNe
 import Telos.Core.Theory.Strings.Multiset
 import Telos.Core.Theory.Strings.ReAtom
 import Telos.Core.Theory.Strings.ReSigma
@@ -10,23 +11,22 @@ namespace Telos.ReConsume
 
 open Node StrMultiset
 
-/-- One component of a flattened `str.to_re`. A variable represents a whole
-string, so a different variable or a known character cannot refute it. -/
+/-- A nonliteral string in `str.to_re` stays a single atom, even when its
+length is unknown. Use the same admissible nodes as the input string. -/
 inductive Letter where
   | char (c : Fin 196608)
-  | var (name : String)
-  | boundVar (name : String)
+  | opaque (n : Node) (ho : opaqueNode false n = true) (ht : isString n = true)
 
 def Letter.atom : Letter → Atom
   | .char c => .char c.val
-  | .var name => .opaque (.var name .string)
-  | .boundVar name => .opaque (.boundVar name .string)
+  | .opaque n .. => .opaque n
 
 def letter? : Atom → Option Letter
   | .char c => if h : c < 196608 then some (.char ⟨c, h⟩) else none
-  | .opaque (.var name .string) => some (.var name)
-  | .opaque (.boundVar name .string) => some (.boundVar name)
-  | _ => none
+  | .opaque n =>
+    if h : opaqueNode false n && isString n then
+      some (.opaque n (Bool.and_eq_true_iff.mp h).1 (Bool.and_eq_true_iff.mp h).2)
+    else none
 
 inductive Token where
   | literal (l : Letter)
@@ -40,17 +40,18 @@ inductive Comparison where
   | stalled
   | unsupported
 
+/-- Variable names can differ even when their CPC identifiers coincide. -/
+def sameOpaque : Node → Node → Bool
+  | .var x .string, .var y .string => constId x == constId y
+  | .boundVar x .string, .boundVar y .string => x.toList.map Char.toNat == y.toList.map Char.toNat
+  | a, b => a == b
+
 def compareAtom : Atom → Token → Comparison
   | .char c, .literal (.char a) => if c == a.val then .matched else .rejected
   | .char _, .anyChar => .matched
   | .char c, .range lo hi => if ReAtom.inside lo c hi then .matched else .rejected
-  | .opaque (.var x .string), .literal (.var y) =>
-    if constId x == constId y then .matched else .stalled
-  | .opaque (.boundVar x .string), .literal (.boundVar y) =>
-    if x.toList.map Char.toNat == y.toList.map Char.toNat then .matched else .stalled
-  | .opaque (.var _ .string), .literal (.boundVar _)
-  | .opaque (.boundVar _ .string), .literal (.var _) => .stalled
-  | .opaque _, .literal (.var _) | .opaque _, .literal (.boundVar _) => .unsupported
+  | .opaque a, .literal (.opaque b ..) =>
+    if sameOpaque a b then .matched else if a.eoNe b then .stalled else .unsupported
   | _, _ => .stalled
 
 inductive Part where
@@ -229,7 +230,7 @@ def fixedPass (p : Option (List Atom × List Token)) : Pass :=
   p.map fun (ss, rs) => (ss, .fixed rs)
 
 /-- Each successful comparison consumes one string atom, including when
-the atom represents a variable of unknown length. -/
+the atom represents a string of unknown length. -/
 def consumeMetered : List Atom → List Token → Nat → Option (Option (List Atom × List Token) × Nat)
   | a :: cs, p :: ps, budget + 1 =>
     match compareAtom a p with

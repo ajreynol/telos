@@ -1,4 +1,5 @@
 import Telos.Core.Theory.Strings.ReConsume
+import TelosProofs.Core.Node.EoNe
 import TelosProofs.Core.Theory.Strings.Multiset
 import TelosProofs.Core.Theory.Strings.ReAtom
 
@@ -71,17 +72,18 @@ private theorem letterGood (l : Letter) : l.atom.Good := by
       omega
     rw [termTy_string]
     simp [native_string_valid, hc, native_ite]
-  | var x => exact ⟨smtType_var_string x, by simp [toEo]⟩
-  | boundVar x =>
-    refine ⟨?_, by simp [toEo]⟩
-    change termTy (Node.boundVar x .string).toEo = _
-    rw [toEo, TypeNode.toEo, termTy_var]
-    simp [__eo_to_smt_type, __smtx_typeof_guard, __smtx_typeof_guard_wf, __smtx_type_wf, __smtx_type_wf_component,
-      __smtx_inhabited_type, __smtx_type_wf_rec, native_ite, native_Teq, native_and]
+  | «opaque» n ho ht => exact opaqueGood ho ht
 
-private theorem introLetter (l : Letter) :
+private theorem letterNonempty (l : Letter) : l.atom.term ≠ .String [] := by
+  cases l with
+  | char => simp [Letter.atom, Atom.term]
+  | «opaque» _ ho ht => exact (opaqueGood ho ht).2 []
+
+private theorem introLetter [LogosFacts] (l : Letter) :
     __eo_list_singleton_intro (.UOp .str_concat) l.atom.term = strList [l.atom] := by
-  cases l <;> simp only [Letter.atom, Atom.term, Node.toEo, strList, List.map_cons, List.map_nil] <;> rfl
+  cases l with
+  | char => rfl
+  | «opaque» _ ho ht => exact (opaqueSingleton ho ht).1
 
 private theorem splitLetters (ls : List Letter) (ts : List Term) :
     __re_split_str_to_re (strList (ls.map Letter.atom)) (reChain ts) =
@@ -117,12 +119,12 @@ private theorem lettersFlat {s : Term} (ls : List Letter)
   · intro t ts ht
     rw [eoApp2, eoApp1, __re_flatten.eq_3, hf, ht, splitLetters]
 
-private theorem letterFlat (l : Letter) : Flat (tokenEo (.literal l)) [.literal l] := by
+private theorem letterFlat [LogosFacts] (l : Letter) : Flat (tokenEo (.literal l)) [.literal l] := by
   apply lettersFlat [l]
   rw [introLetter]
   cases l with
   | char c => exact flatten [c.val] (by change (1 : Int) < 4294967296; decide)
-  | var | boundVar => simp only [Letter.atom, strList, List.map_cons, List.map_nil, Atom.term, toEo]; rfl
+  | «opaque» _ ho ht => exact (opaqueSingleton ho ht).2
 
 private theorem allcharFlat : Flat (.UOp .re_allchar) [.anyChar] := by
   refine ⟨?_, ?_⟩
@@ -284,9 +286,7 @@ private theorem mapLetters {xs : List Atom} {ls : List Letter} (h : xs.mapM lett
       simpa only [bind, Option.bind_eq_some_iff, pure, Option.some.injEq] using h)
     have hx : x = l.atom := by
       unfold letter? at hl
-      split at hl
-      · split at hl <;> cases hl; rfl
-      all_goals cases hl <;> rfl
+      split at hl <;> split at hl <;> cases hl <;> rfl
     rw [hx, ih hr, List.map_cons]
 
 private abbrev Flats := List.Forall₂ (fun t p => FlatTerms t (piecesTerms p))
@@ -405,7 +405,7 @@ private theorem piecesSound [LogosFacts] {n : Node} {p : Pieces} (h : pieces? n 
     next => cases h
   · cases h
 
-private theorem flatFixedWith (p : List Token) {tail : List Term}
+private theorem flatFixedWith [LogosFacts] (p : List Token) {tail : List Term}
     (h : __re_flatten (.Boolean true) (reChain tail) = reChain tail) :
     __re_flatten (.Boolean true) (reChain (p.map tokenEo ++ tail)) = reChain (p.map tokenEo ++ tail) := by
   induction p with
@@ -420,7 +420,7 @@ private theorem flatFixedWith (p : List Token) {tail : List Term}
 
 mutual
 
-private theorem flatPieces (r : Pieces) : __re_flatten (.Boolean true) (rePieces r) = rePieces r := by
+private theorem flatPieces [LogosFacts] (r : Pieces) : __re_flatten (.Boolean true) (rePieces r) = rePieces r := by
   cases r with
   | fixed r =>
     change __re_flatten (.Boolean true) (reChain (r.map tokenEo)) = reChain (r.map tokenEo)
@@ -430,7 +430,7 @@ private theorem flatPieces (r : Pieces) : __re_flatten (.Boolean true) (rePieces
 termination_by sizeOf r
 decreasing_by all_goals (simp_wf <;> subst_vars <;> simp_wf <;> omega)
 
-private theorem flatOperands (op : SetOp) (r : Operands) :
+private theorem flatOperands [LogosFacts] (op : SetOp) (r : Operands) :
     __re_flatten (.Boolean false) (operandsTerm op r) = operandsTerm op r := by
   cases r with
   | last p => exact flattenSetWith op (flatPieces p) (flatIdentity op) (chain_ne regexOp _) (identityNe op)
@@ -531,6 +531,18 @@ private def compareResult (next same : Term) : Comparison → Term
   | .rejected => .Boolean false
   | .stalled | .unsupported => same
 
+private theorem sameOpaque_sound {a b : Node} (h : sameOpaque a b = true) : a.toEo = b.toEo := by
+  unfold sameOpaque at h
+  split at h
+  · simp only [toEo, beq_iff_eq.mp h]
+  · simp only [toEo, native_string_lit, beq_iff_eq.mp h]
+  · rw [beq_iff_eq.mp h]
+
+private theorem opaqueNeStuck {n : Node} (h : (Atom.opaque n).Good) : n.toEo ≠ .Stuck := by
+  intro he
+  have hT : termTy n.toEo = .Seq .Char := h.1
+  rw [he, termTy_stuck] at hT; cases hT
+
 private theorem compareSound (a : Atom) (p : Token) (s r f : Term) (ha : a.Good) (hf : f ≠ .Stuck)
     (hc : compareAtom a p ≠ .unsupported) :
     __str_re_consume_rec (eoApp2 .str_concat a.term s) (eoApp2 .re_concat (tokenEo p) r) f =
@@ -561,8 +573,7 @@ private theorem compareSound (a : Atom) (p : Token) (s r f : Term) (ha : a.Good)
         ReAtom.rangeMembership, compareAtom]
       cases ReAtom.inside lo c hi <;> rfl
   | literal l =>
-    have hl : l.atom.term ≠ .String [] := by cases l <;> simp [Letter.atom, Atom.term, toEo]
-    rw [tokenEo, eoApp1, __str_re_consume_rec.eq_5 _ _ _ _ _ hl hf]
+    rw [tokenEo, eoApp1, __str_re_consume_rec.eq_5 _ _ _ _ _ (letterNonempty l) hf]
     cases l with
     | char d =>
       cases a with
@@ -574,33 +585,26 @@ private theorem compareSound (a : Atom) (p : Token) (s r f : Term) (ha : a.Good)
             ite_eq_right (by simpa using he)]
           rfl
       | «opaque» n =>
-        have ht : n.toEo ≠ .Stuck := by
-          intro he
-          have hT : termTy n.toEo = .Seq .Char := ha.1
-          rw [he, termTy_stuck] at hT; cases hT
-        rw [Atom.term, Letter.atom, Atom.term, eo_eq ht (by simp), decide_eq_false (Ne.symm (ha.2 _)),
-          eo_ite_false, lenOpaque ha, compareAtom] <;> first | rfl | simp
-    | var y | boundVar y =>
+        rw [Atom.term, Letter.atom, Atom.term, eo_eq (opaqueNeStuck ha) (by simp),
+          decide_eq_false (Ne.symm (ha.2 _)), eo_ite_false, lenOpaque ha, compareAtom] <;> first | rfl | simp
+    | «opaque» m ho ht =>
+      have hm := opaqueGood ho ht
       cases a with
-      | char => simp only [Letter.atom, Atom.term, toEo, compareAtom]; rfl
+      | char c =>
+        rw [Atom.term, Letter.atom, Atom.term, eo_eq (by simp) (opaqueNeStuck hm),
+          decide_eq_false (hm.2 _), eo_ite_false, lenOpaque hm, compareAtom] <;> first | rfl | simp
       | «opaque» n =>
-        have hn : (∃ x, n = .var x .string) ∨ (∃ x, n = .boundVar x .string) := by
-          by_contra h
-          simp only [not_or, not_exists] at h
-          apply hc
-          rw [compareAtom] <;> simp [h.1, h.2]
-        rcases hn with ⟨x, rfl⟩ | ⟨x, rfl⟩
-        all_goals
-          simp only [compareAtom, Atom.term, Letter.atom, toEo]
-          first | rfl | skip
-        all_goals
-          rw [eo_eq (by simp) (by simp)]
-          try unfold native_string_lit
-          split
-          · rename_i he
-            rw [decide_eq_true (by simp [← beq_iff_eq.mp he]), eo_ite_true]; rfl
-          · rename_i he
-            rw [decide_eq_false (by simp [Ne.symm (mt beq_iff_eq.mpr he)]), eo_ite_false]; rfl
+        rw [Atom.term, Letter.atom, Atom.term, compareAtom]
+        split
+        · rename_i he
+          rw [sameOpaque_sound he, eo_eq_self (opaqueNeStuck hm), eo_ite_true]
+          rfl
+        · split
+          · rename_i hn
+            rw [eo_eq (opaqueNeStuck ha) (opaqueNeStuck hm), decide_eq_false (Ne.symm (EoNeProof.eoNe_sound hn)),
+              eo_ite_false, lenOpaque ha, lenOpaque hm]
+            rfl
+          · exact False.elim (hc (by rw [compareAtom]; simp_all))
 
 private theorem consumePrefixSound (s : List Atom) (r : List Token) (tail : List Term) (fuel : List Atom)
     (hs : ∀ a ∈ s, a.Good) {budget left : Nat} {out : Option (List Atom × List Token)}
@@ -616,7 +620,7 @@ private theorem consumePrefixSound (s : List Atom) (r : List Token) (tail : List
     | cons p ps =>
       have hn : tokenEo p ≠ eps := by
         cases p with
-        | literal l => cases l <;> simp [tokenEo, Letter.atom, Atom.term, toEo, eoApp1, empty]
+        | literal l => simpa [tokenEo, eoApp1, empty] using letterNonempty l
         | _ => simp [tokenEo, eoApp1, eoApp2]
       apply __str_re_consume_rec.eq_14 <;> first | exact hf |
         simp [eoApp2, AciProof.chain, eoRightAssocNil, empty, show tokenEo p ≠
@@ -1533,7 +1537,7 @@ private theorem unflattenHead (rev : List Letter) {a : Term} {n : Node} {ts : Li
     rw [__re_unflatten.eq_3 _ _ hA, hE, ht, mkBinary .re_concat hn (chain_ne regexOp _)]
     rfl
 
-private theorem unflattenFixedWith (rs : List Token) (tail : List Term) (ns : List Node)
+private theorem unflattenFixedWith [LogosFacts] (rs : List Token) (tail : List Term) (ns : List Node)
     (h : ∀ rev, unflattenFrom rev (reChain tail) = regexParts (flush rev ns)) (rev : List Letter) :
     unflattenFrom rev (reChain (rs.map tokenEo ++ tail)) = regexParts (collectRegex rs rev ++ ns) := by
   induction rs generalizing rev with
@@ -1579,7 +1583,7 @@ private theorem unflattenFixedWith (rs : List Token) (tail : List Term) (ns : Li
       have hn : (mkNode .REGEXP_COMPLEMENT #[b]).toEo ≠ .Stuck := by rw [toEo_k1 (op := .re_comp) rfl]; simp
       cases rev <;> exact unflattenHead _ (by simp [tokenEo, eoApp1]) he hn ht
 
-private theorem unflattenRegex (rs : List Token) :
+private theorem unflattenRegex [LogosFacts] (rs : List Token) :
     __re_unflatten (.Boolean true) (reList rs) = regexParts (regexNodes rs) := by
   have h : __re_unflatten (.Boolean true) eps = regexParts [] := __re_unflatten.eq_4 eps regexOp.ne (by simp) (by simp)
   have hf := unflattenFixedWith rs [] [] (fun rev => flushSound rev regexOp.ne (by simp [reChain, AciProof.chain, eoRightAssocNil, eoApp1, eoApp2]) h) []
@@ -1644,7 +1648,7 @@ private theorem unflattenSetWith (op : SetOp) {p p' q q' : Term}
     rw [__re_unflatten.eq_6, hp, hq]
     exact mkBinary .re_inter hnp hnq
 
-private theorem unflattenCompoundWith (p : List Token) {a : Term} {n : Node} {ts : List Term} {ns : List Node}
+private theorem unflattenCompoundWith [LogosFacts] (p : List Token) {a : Term} {n : Node} {ts : List Term} {ns : List Node}
     (hA : ∀ s, a ≠ eoApp1 .str_to_re s) (hE : __re_unflatten (.Boolean false) a = n.toEo)
     (hn : n.toEo ≠ .Stuck) (ht : __re_unflatten (.Boolean true) (reChain ts) = regexParts ns) :
     __re_unflatten (.Boolean true) (reChain (p.map tokenEo ++ a :: ts)) =
@@ -1653,7 +1657,7 @@ private theorem unflattenCompoundWith (p : List Token) {a : Term} {n : Node} {ts
 
 mutual
 
-private theorem unflattenPieces (r : Pieces) :
+private theorem unflattenPieces [LogosFacts] (r : Pieces) :
     __re_unflatten (.Boolean true) (rePieces r) = regexParts r.nodes := by
   cases r with
   | fixed r => exact unflattenRegex r
@@ -1676,7 +1680,7 @@ private theorem unflattenPieces (r : Pieces) :
 termination_by sizeOf r
 decreasing_by all_goals (simp_wf <;> subst_vars <;> simp_wf <;> omega)
 
-private theorem unflattenOperands (op : SetOp) (r : Operands) :
+private theorem unflattenOperands [LogosFacts] (op : SetOp) (r : Operands) :
     __re_unflatten (.Boolean false) (operandsTerm op r) = setChain op (r.nodes.map Node.toEo) := by
   cases r with
   | last p =>
@@ -1711,7 +1715,7 @@ private theorem mkMembership {s r : Term} (hs : termTy s = .Seq .Char) (hr : ter
   rw [mk_apply (by simp) hs', mk_apply (by simp) hr']
   rfl
 
-private theorem resultPiecesSound (s : List Atom) (r : Pieces)
+private theorem resultPiecesSound [LogosFacts] (s : List Atom) (r : Pieces)
     (hg : ∀ a ∈ s, a.Good) (ht : (ReSigma.membership (stringResult s) r.regex).smtType ≠ .None) :
     __eo_mk_apply (__eo_mk_apply (.UOp .str_in_re)
       (__eo_list_singleton_elim (.UOp .str_concat) (__str_collect (strList s))))
@@ -1810,7 +1814,7 @@ private def afterSuffix (starred : Bool) (s r first : Term) : Term :=
   let regex := __re_rev_map_rev (__re_flatten (.Boolean true) (__eo_ite back r rest)) eps
   __eo_ite (__eo_eq first (.Boolean false)) (.Boolean false) (finish (__str_re_consume_rec remaining regex remaining))
 
-private theorem finishSound (s : List Atom) (r : Pieces) (hg : ∀ a ∈ s, a.Good)
+private theorem finishSound [LogosFacts] (s : List Atom) (r : Pieces) (hg : ∀ a ∈ s, a.Good)
     (ht : (ReSigma.membership (stringResult s) r.regex).smtType ≠ .None) :
     finish (pieceConsumed (some (s, r))) = (ReSigma.membership (stringResult s) r.regex).toEo := by
   have hF : __eo_eq (pieceConsumed (some (s, r))) (.Boolean false) = .Boolean false := eqFalseMembership _ _
@@ -1822,7 +1826,7 @@ private def restoreStar (body t : Term) : Term :=
     (__eo_requires (__str_membership_re t) eps
       (__eo_mk_apply (__eo_mk_apply (.UOp .str_in_re) (__str_membership_str t)) (.Apply (.UOp .re_mult) body)))
 
-private theorem restoreStarSound {body : Term} {star : Node} {s : List Atom}
+private theorem restoreStarSound [LogosFacts] {body : Term} {star : Node} {s : List Atom}
     (hStar : star.toEo = .Apply (.UOp .re_mult) body) (hg : ∀ a ∈ s, a.Good)
     (ht : (ReSigma.membership (stringResult s) star).smtType ≠ .None) :
     restoreStar body (finish (pieceConsumed (some (s, .fixed [])))) = (ReSigma.membership (stringResult s) star).toEo := by
@@ -1857,7 +1861,7 @@ private theorem consumePassSound (s : List Atom) (r : Pieces) {out : Pass}
     have hp := consumePiecesSound s s r _ he hg
     exact ⟨hp.computes, hp.good hg⟩
 
-private theorem afterPiecesSound (starred : Bool) (s : List Atom) (r : Pieces) {out : Pass}
+private theorem afterPiecesSound [LogosFacts] (starred : Bool) (s : List Atom) (r : Pieces) {out : Pass}
     (h : consumeBoth starred s r = some out) (hg : ∀ a ∈ s, a.Good) :
     afterSuffix starred (strList s.reverse) (rePieces r.reverse)
       (__str_re_consume_rec (strList s.reverse) (rePieces r.reverse) (strList s.reverse)) =

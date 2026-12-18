@@ -425,6 +425,16 @@ private theorem notList {over : Bool} {t : Term} (h : GoodHead over (head t)) (h
   rw [hg]
   rfl
 
+theorem opaqueGood {n : Node} (h : opaqueNode false n = true) (ht : isString n = true) :
+    (Atom.opaque n).Good :=
+  ⟨stringOfCheck ht, noString (opaqueHead h (stringOfCheck ht))⟩
+
+private theorem opaqueIntro [LogosFacts] {n : Node} (h : opaqueNode false n = true)
+    (ht : termTy n.toEo = .Seq .Char) :
+    __eo_list_singleton_intro (.UOp .str_concat) n.toEo = strList [n.toEo] := by
+  rw [__eo_list_singleton_intro, notList (opaqueHead h ht) (notStuckOfTy ht), eo_ite_false, typeString ht]
+  rfl
+
 private theorem opaqueDesc [LogosFacts] (over : Bool) (n : Node) (h : opaqueNode over n = true)
     (ht : termTy n.toEo = .Seq .Char) : Describes over n.toEo [.opaque n] := by
   have hh := opaqueHead h ht
@@ -447,14 +457,20 @@ private theorem opaqueDesc [LogosFacts] (over : Bool) (n : Node) (h : opaqueNode
       rfl
     change __str_flatten (__eo_list_singleton_intro (.UOp .str_concat) n.toEo) = strList [n.toEo] ∧ _
     constructor
-    · rw [__eo_list_singleton_intro, notList hh hn, eo_ite_false, he]
-      change __str_flatten (eoApp2 .str_concat n.toEo WordChain.empty) = _
+    · rw [opaqueIntro h ht]
       exact hPush _ [] rfl
     · exact hPush
   · change __str_multiset_overapprox n.toEo = typedList [n.toEo]
     rw [__str_multiset_overapprox.eq_5 _ hn (noConcat hh) (noSubstr hh) (noReplace hh),
       hns, eo_ite_false, hword, eo_ite_false, he]
     rfl
+
+/-- An opaque string forms one component both before and after CPC flattening. -/
+theorem opaqueSingleton [LogosFacts] {n : Node} (h : opaqueNode false n = true) (ht : isString n = true) :
+    __eo_list_singleton_intro (.UOp .str_concat) n.toEo = strList [n.toEo] ∧
+      __str_flatten (strList [n.toEo]) = strList [n.toEo] := by
+  have he := opaqueIntro h (stringOfCheck ht)
+  exact ⟨he, he ▸ (opaqueDesc false n h (stringOfCheck ht)).2.1⟩
 
 private theorem overWord (w : List Nat) : __str_multiset_overapprox_word (ofWord w) =
     typedList (w.map fun c => .String [c]) := by

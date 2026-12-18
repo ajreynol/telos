@@ -113,6 +113,8 @@ inductive StaticProc where
   `(re.union r (re.comp s))` to `(re.* re.allchar)` by `re_union_inclusion`
   (`Telos/Core/Theory/Strings/ReIncl.lean`). -/
   | reIncl (inter : Bool) (r s : Node)
+  /-- Equality of regular expressions by universal membership equivalence. -/
+  | reEqElim (a b : Node)
   /-- Expand a bounded regular-expression loop. -/
   | reLoop
   /-- Reduce membership in concatenations of single-character regexes to length constraints. -/
@@ -265,6 +267,11 @@ def StaticProc.arithEqElimRule (int : Bool) : CRule :=
 def StaticProc.bvXorEquation (a b c : Node) : Node :=
   Node.eqNode (Node.eqNode (bvXor a b) c) (Node.eqNode a (bvXor c b))
 
+open Node in
+def StaticProc.reEqElimOf (a b : Node) : Node :=
+  let v := mkBoundVar "@var.re_eq" .string
+  forallNode #[v] (eqNode (mkNode .STRING_IN_REGEXP #[v, a]) (mkNode .STRING_IN_REGEXP #[v, b]))
+
 namespace SbvElim
 
 open Node
@@ -384,6 +391,9 @@ def StaticProc.Ok : StaticProc → Node → Node → Prop
   | .boolList c, n, m => c.Ok n m
   | .deMorgan conj a b cs, n, m => DeMorgan.Ok conj a b cs n m
   | .dtTester inst s d i t, n, m => DtTester.Ok inst s d i t n m
+  | .reEqElim a b, n, m =>
+    n = Node.eqNode a b ∧ m = StaticProc.reEqElimOf a b ∧ QuantFreeVars.closed n = true ∧
+      (Node.eqNode n m).smtTypeF = .Bool
   | .reIncl inter r s, n, m => ReIncl.Ok inter r s n m
   | .reLoop, n, m => ReLoop.Ok n m
   | .reSigma starred, n, m => ReSigma.Ok starred n m
@@ -556,6 +566,7 @@ def StaticProc.cmds : StaticProc → Node → Node → CCmdList
   | .boolList c, _, _ => c.cmds
   | .deMorgan conj a b cs, _, _ => DeMorgan.cmds conj a b cs
   | .dtTester inst _ _ _ _, n, m => DtTester.cmds inst n m
+  | .reEqElim _ _, n, m => .cons (.step .re_eq_elim (.cons (eqFormula n m) .nil) .nil) .nil
   | .reIncl inter _ _, n, m => .cons (.step (ReIncl.rule inter) (.cons (eqFormula n m) .nil) .nil) .nil
   | .reLoop, n, m => ReLoop.cmds n m
   | .reSigma starred, n, m => ReSigma.cmds starred n m

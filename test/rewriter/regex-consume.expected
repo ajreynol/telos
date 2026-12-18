@@ -7,3 +7,5 @@ false
 (str.in_re "5" (re.* (re.++ (str.to_re s) (re.range "0" "9"))))
 false
 true
+(= "z" (str.replace_all s s ""))
+false

@@ -1,4 +1,5 @@
 import Telos.Preprocess.Theory.BVStaticRewrite
+import Telos.Preprocess.Theory.StringsStaticRewrite
 import Telos.Preprocess.Passes.NonClausalSimp
 import Telos.Preprocess.Passes.StaticLearning
 import Telos.Preprocess.Passes.TheoryPreprocess
@@ -837,6 +838,17 @@ section
 open ReSigma (membership allchar star)
 open ReConcat (literal)
 
+-- CPC fixes the binder name. A free occurrence must block the rewrite.
+#guard Id.run do
+  let a := star (literal str)
+  let b := star (literal u)
+  let v := mkBoundVar "@var.re_eq" .string
+  let some r := Preprocess.reEqualityElim (eqNode a b) | return false
+  let .static (.reEqElim ..) .. := r.2 | return false
+  return replay r (forallNode #[v] (eqNode (membership v a) (membership v b)))
+#guard (Preprocess.reEqualityElim (eqNode (literal (mkBoundVar "@var.re_eq" .string)) (literal u))).isNone
+#guard (Preprocess.reEqualityElim (eqNode str u)).isNone
+
 private def consumeStep (s re expected : Node) : Bool := Id.run do
   let some (some r) := byReConsume (membership s re) | return false
   let .static .reConsume .. := r.2 | return false
@@ -873,8 +885,24 @@ private def digitOrA := star (mkNode .REGEXP_UNION #[digRange, literal (lit "a")
   (membership (concat #[lit "5a", str]) digitOrA)
 #guard (byReConsume (membership (lit "a") (regexCat #[star emptyRe, literal str]))).any Option.isNone
 
+-- Whole string expressions can match, or remain in a partially consumed star.
+#guard (byReConsume (membership substring (star (literal str)))).any Option.isNone
+#guard consumeStep (concat #[u, substring]) (star (literal substring)) (membership u (star (literal substring)))
+private def replacedStar := star (literal (mkNode .STRING_REPLACE_ALL #[str, str, lit ""]))
+#guard consumeStep (lit "bz") (regexCat #[literal (lit "b"), replacedStar]) (membership (lit "z") replacedStar)
+#guard consumeStep (lit "z") (regexCat #[literal (lit "b"), replacedStar]) mkFalse
+private def unfoldRegex := regexCat #[star (literal str), literal (lit "b")]
+private def component := ReUnfold.component str unfoldRegex 0
+#guard consumeStep (concat #[component, lit "b"]) unfoldRegex (membership component (star (literal str)))
+#guard Id.run do
+  let s := concat #[component, lit "b"]
+  let r := star (literal s)
+  return consumeStep s (regexCat #[r, literal (lit "b")]) (membership component r)
+
 -- Leave unsupported comparisons and malformed regexes to the caller.
-#guard (byReConsume (membership substring (star (literal str)))).isNone
+#guard Id.run do
+  let branch := fun q => mkNode .ITE #[forallNode #[boundStr] q, str, u]
+  return (byReConsume (membership (branch mkTrue) (star (literal (branch mkFalse))))).isNone
 #guard (byReConsume (membership (lit "a") (regexCat #[literal str]))).isNone
 
 end

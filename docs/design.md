@@ -985,11 +985,18 @@ example) is exponential; and run-time checking is a constant cost on every step.
     affected test-bed cases now have zero checker runs. Across 1,605
     completed profiles, checker runs fell from 131 to 10. Local fixtures
     fell from 13 to four. Both samples had zero checker result readbacks.
-52. **Next, handle the remaining regex rewrites.** `str-in-re-consume`
-    still runs twice in each of `issue6057-replace-re-all-jiwonparc`,
-    `issue6203-2-re-ccache` and `issue9269-rei-nconst`. Two more runs
-    come from `re-eq-elim`. The last two are `bv-ult-add-one` and
-    `arith-mod-over-mod-mult`.
+52. **Certify symbolic regex consumption and equality.** `StaticProc.reConsume`
+    now handles string expressions such as regex unfolding components
+    and `str.replace_all` inside `str.to_re`. This removed six checker
+    runs in three test-bed cases. `StaticProc.reEqElim` checks closedness
+    before introducing the membership binder, removing two more runs.
+    Across 1,606 completed profiles, checker runs fell from 10 to two.
+    Local fixtures fell from four to three. Both samples had zero
+    checker result readbacks.
+53. **Next, certify the remaining arithmetic and bit-vector list rules.**
+    `bv-ult-add-one` and `arith-mod-over-mod-mult` each ran once in the
+    test bed. The additive `arith-mod-over-mod` occurs in the local
+    fixtures, alongside `bv-ult-add-one` and `distinct-true`.
     Track uses of `Node.ofEo`, typing fallbacks and the nil terminators that
     `Node.toEo` types (`typedNil`). Run `scripts/build-profile.sh` and then
     `python3 scripts/check/logos-profile.py` to repeat the fixed samples.

@@ -273,12 +273,20 @@ operand of either. Concatenation can decide a mismatch in its first
 operand without examining a symbolic suffix. Empty words use the
 separate nullability check.
 
+`StaticProc.reEqElim` replaces regex equality with equality of membership
+for every string. CPC fixes the binder name to `@var.re_eq`.
+`QuantFreeVars.closed` checks the original equality before the rewrite
+so the binder cannot capture a free variable.
+
 `StaticProc.reConsume` matches the suffix first, then the prefix. It
-splits strings in `str.to_re` into characters and variables. Equal
-variables consume a whole component, even when their length is unknown.
-Different variables leave the match undecided, so a mismatch at the
-other end can still decide membership. The remaining adjacent string
-components go back under one `str.to_re` in the CPC result.
+splits strings in `str.to_re` into characters and symbolic components,
+including variables, regex unfolding components and replacements.
+Equal components consume one atom even when their length is unknown.
+When `Node.eoNe` proves that two CPC terms differ, the match at that
+end stays undecided. A mismatch at the other end can still decide
+membership. If the comparison is inconclusive, the rewriter falls
+back to replay. Adjacent string components in the remainder go back
+under one `str.to_re`.
 
 Under a top-level star, a partial suffix match is discarded before
 trying the prefix. A complete match removes one repetition and keeps

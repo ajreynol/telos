@@ -538,6 +538,28 @@ private theorem seqEval_provesEq [LogosFacts] {n m : Node} (h : StaticProc.seqEv
       QuantBinderProof.requires_self (toEo_ne_stuck hm)]
 
 open Eo Smtm Node Template in
+private theorem reEqElim_provesEq [LogosFacts] {a b n m : Node}
+    (h : (StaticProc.reEqElim a b).Ok n m) :
+    ProvesEq ((StaticProc.reEqElim a b).cmds n m) n m := by
+  obtain ⟨rfl, rfl, hc, ht⟩ := h
+  have hb : HasBoolType (eqFormula (eqNode a b) (StaticProc.reEqElimOf a b)) := by
+    rw [← toEo_eq]
+    exact (smtTypeF_eq _).symm.trans ht
+  refine provesEq_one (cmdTranslationOk_of_args ⟨?_, trivial⟩) ?_ hb
+  · rw [eoHasSmtTranslation, hb]; simp
+  · change __eo_prog_re_eq_elim (eqFormula _ _) = _
+    have hclosed := QuantFreeVars.closed_substitute hc
+    rw [toEo_eq, eqFormula, eoApp2] at hclosed
+    have hforall (vs : Array Node) (body : Node) :
+        (forallNode vs body).toEo = eoApp2 .forall (eoList (vs.toList.map Node.toEo)) body.toEo := by
+      simp [forallNode, mkNode, toEo_app, Op.eoShape, Kind.eoShape, AppShape.toEo]
+    simp only [StaticProc.reEqElimOf, eqFormula, toEo_eq, hforall,
+      ArithRedProof.toEo_k2 (k := .STRING_IN_REGEXP) (op := .str_in_re) rfl, eoApp2,
+      __eo_prog_re_eq_elim.eq_1, hclosed, AciProof.requires_true]
+    simp only [mkBoundVar, List.map_cons, List.map_nil, eoList, Node.toEo, TypeNode.toEo]
+    exact QuantBinderProof.requires_self (by simp) _
+
+open Eo Smtm Node Template in
 private theorem seqEmptyLen_provesEq [LogosFacts] {T : TypeNode} {n m : Node}
     (h : (StaticProc.seqEmptyLen T).Ok n m) :
     ProvesEq ((StaticProc.seqEmptyLen T).cmds n m) n m := by
@@ -579,6 +601,7 @@ theorem StaticProc.provesEq : ∀ (p : StaticProc) (n m : Node), p.Ok n m → Pr
   | .boolList _, _, _, h => BoolList.provesEq h
   | .deMorgan _ _ _ _, _, _, h => DeMorgan.provesEq h
   | .dtTester _ _ _ _ _, _, _, h => DtTester.provesEq h
+  | .reEqElim _ _, _, _, h => reEqElim_provesEq h
   | .reIncl _ _ _, _, _, h => reIncl_provesEq h
   | .reLoop, _, _, h => ReLoop.provesEq h
   | .reSigma _, _, _, h => ReSigma.provesEq h
