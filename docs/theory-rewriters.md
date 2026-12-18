@@ -189,6 +189,12 @@ the rewriter keeps that component and takes the remaining length from the
 tail. `LenConcat.concatOf` unwraps a one-element tail, and the exporter
 uses the sequence type to reconstruct the empty list argument.
 
+For regex concatenations, `StaticProc.reConcatPair` and
+`Certified.reConcatNullable` preserve the operands before and after the
+matched pair. The latter tries each candidate next to the universal
+language until the premise prover confirms that it accepts the empty word.
+Both use `ReConcat.single` when replacing two operands with one.
+
 For a normalization rule (`= a b` accepted when Logos's normal forms of `a` and
 `b` agree), the proof has the shape of `TelosProofs/Core/Theory/Arith/PolyNorm.lean`:
 

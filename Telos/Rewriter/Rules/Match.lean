@@ -757,6 +757,28 @@ private def reConstElimStep (rule : ReConstElim.Rule) (n : Node) (prove : Option
       return ⟨c.rhs, hn ▸ .reConstElim c hc p (.refl _)⟩
   none
 
+/-- Keep the prefix and suffix selected by the list matcher. -/
+private def reConcatStep (n : Node) (xs : List Node) (c : ReConcat.Step) (ys : List Node) : Option (Rw n) :=
+  let m := c.rhs xs ys
+  if h : c.Ok xs ys n m then some ⟨m, .static (.reConcatPair c xs ys) h (.refl _)⟩ else none
+
+/-- Ask the premise prover for empty-word membership at each candidate pair.
+CPC evaluation cannot decide regex membership. -/
+private def reNullableStep (r : RuleSpec) (allFirst : Bool) (n : Node) (prove : Option PremiseProver) :
+    Option (Rw n) := do
+  let some prover := prove | none
+  matchPatFirst (Array.replicate r.numVars none) r.lhs n fun σ => do
+    let get (i : Nat) : Option Binding := σ[i]?.join
+    let some (.list .REGEXP_CONCAT xs _) := get 0 | none
+    let some (.node x) := get 1 | none
+    let some (.list .REGEXP_CONCAT ys _) := get 2 | none
+    let c : ReConcat.Nullable := ⟨allFirst, xs, x, ys⟩
+    if hn : c.lhs = n then
+      if hc : c.check = true then
+        let p ← prover.cert c.premise Node.mkTrue
+        return ⟨c.rhs, hn ▸ .reConcatNullable c hc p (.refl _)⟩
+    none
+
 private def reSplitStep (inter : Bool) (n : Node) (σ : Subst) : Option (Rw n) := do
   let get (i : Nat) := σ[i]?.join
   let some (.node s) := get 0 | none
@@ -845,6 +867,8 @@ def applyRaw (r : RuleSpec) (n : Node) (prove : Option PremiseProver := none) : 
   | .re_inter_cstring_neg => reConstElimStep (.whole false) n prove
   | .str_substr_len_include => substrIncludeStep false n prove
   | .str_substr_len_include_pre => substrIncludeStep true n prove
+  | .re_concat_star_nullable1 => reNullableStep r true n prove
+  | .re_concat_star_nullable2 => reNullableStep r false n prove
   | _ => r.firstMatch n prove fun mt =>
     let σ := mt.1
     match r.rule with
@@ -860,6 +884,19 @@ def applyRaw (r : RuleSpec) (n : Node) (prove : Option PremiseProver := none) : 
     | .str_in_re_union_elim => reSplitStep false n σ
     | .str_in_re_inter_elim => reSplitStep true n σ
     | .seq_rev_concat => revConcatStep n σ
+    | .re_concat_star_swap | .re_concat_star_repeat => do
+      let get (i : Nat) := σ[i]?.join
+      let some (.list .REGEXP_CONCAT xs _) := get 0 | none
+      let some (.node x) := get 1 | none
+      let some (.list .REGEXP_CONCAT ys _) := get 2 | none
+      reConcatStep n xs (if r.rule matches .re_concat_star_swap then .swap x else .repeatStar x) ys
+    | .re_concat_merge => do
+      let get (i : Nat) := σ[i]?.join
+      let some (.list .REGEXP_CONCAT xs _) := get 0 | none
+      let some (.node x) := get 1 | none
+      let some (.node y) := get 2 | none
+      let some (.list .REGEXP_CONCAT ys _) := get 3 | none
+      reConcatStep n xs (.merge x y) ys
     | _ =>
       let checked := match r.rule with
         | .str_len_concat_rec => lenConcatStatic n

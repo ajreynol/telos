@@ -110,3 +110,8 @@ re.none
 (str.substr s 1 (+ -1 (str.len s)))
 (str.++ s (str.substr t 0 1))
 (str.++ "ab" (str.substr (str.++ s t) 0 1))
+(re.++ re.allchar r (re.* r) re.allchar)
+(re.* r)
+(re.++ r (str.to_re (str.++ s t)) r)
+(re.* re.allchar)
+(re.* re.allchar)

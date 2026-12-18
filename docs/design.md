@@ -895,10 +895,18 @@ example) is exponential; and run-time checking is a constant cost on every step.
     evaluates concrete bounds on nodes and asks the premise prover for
     symbolic bounds. This saves 50 and 136 runs respectively, reducing
     the fixed sample from 677 to 491 runs with zero readbacks.
-41. **Next, reduce the two shared replay sites.** The remaining 491 runs
-    are all in `strings`. Of these, 453 go through the general matcher,
-    including `re-concat-star-repeat` (68), `re-concat-merge` (59)
-    and `re-concat-star-swap` (48). The remaining 38 go through
+41. **Rewrite adjacent operands in a regex concatenation.**
+    `StaticProc.reConcatPair` swaps a star with its operand, collapses
+    duplicate stars and merges adjacent `str.to_re` operands. Together
+    these three rules save 175 runs.
+    `Certified.reConcatNullable` uses a proof of empty-word membership
+    to drop a neighbor of the universal language on either side. This
+    saves another 50 runs, reducing the fixed sample from 491 to 266
+    runs with zero readbacks.
+42. **Next, reduce the two shared replay sites.** The remaining 266 runs
+    are all in `strings`. Of these, 228 go through the general matcher,
+    including `str-to-int-concat-neg-one` (48), `re-star-union-char` (27)
+    and `re-star-union-drop-emp` (26). The remaining 38 go through
     `byChecker` for `str-in-re-consume` (34) and `str-in-re-eval` (4).
     Cover the rules outside the fixed sample as well before removing
     the site.

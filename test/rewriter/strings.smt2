@@ -125,3 +125,9 @@
 (simplify (str.substr (str.++ s t) 1 (- (str.len s) 1)))
 (simplify (str.substr (str.++ s t) 0 (+ (str.len s) 1)))
 (simplify (str.substr (str.++ "ab" s t) 0 3))
+; Rewrite adjacent regex operands while preserving the surrounding concatenation.
+(simplify (re.++ re.allchar (re.* r) r re.allchar))
+(simplify (re.++ (re.* r) (re.* r)))
+(simplify (re.++ r (str.to_re s) (str.to_re t) r))
+(simplify (re.++ re.all (re.* (re.range "a" "c"))))
+(simplify (re.++ (re.* (re.range "a" "c")) re.all))

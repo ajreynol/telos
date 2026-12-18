@@ -541,6 +541,51 @@ private def rev (x : Node) := mkNode .STRING_REV #[x]
 private def concat (xs : Array Node) := mkNode .STRING_CONCAT xs
 
 section
+open StringsRewriter
+
+private def regexCat (xs : Array Node) := mkNode .REGEXP_CONCAT xs
+
+#guard staticRule "re-concat-star-swap" (regexCat #[fiveRe, digitStar, digRange, emptyRe])
+  (regexCat #[fiveRe, digRange, digitStar, emptyRe])
+#guard staticRule "re-concat-star-repeat" (regexCat #[digitStar, digitStar]) digitStar
+#guard staticRule "re-concat-star-repeat" (regexCat #[fiveRe, digitStar, digitStar, emptyRe])
+  (regexCat #[fiveRe, digitStar, emptyRe])
+#guard staticRule "re-concat-merge" (regexCat #[ReConcat.literal str, ReConcat.literal u])
+  (ReConcat.literal (concat #[str, u]))
+#guard staticRule "re-concat-merge"
+  (regexCat #[digitStar, ReConcat.literal str, ReConcat.literal u, digRange])
+  (regexCat #[digitStar, ReConcat.literal (concat #[str, u]), digRange])
+#guard (byRule "re-concat-star-swap" (regexCat #[digitStar, fiveRe])).isNone
+#guard (byRule "re-concat-star-repeat" (regexCat #[digitStar, reAllStar])).isNone
+#guard (byRule "re-concat-star-repeat" (regexCat #[digitStar, digitStar, x])).isNone
+#guard (byRule "re-concat-merge" (regexCat #[ReConcat.literal x, fiveRe])).isNone
+
+private def tryNullable (allFirst : Bool) (xs : Array Node) :=
+  byRuleE (fun t => rewriteCert t)
+    (if allFirst then "re-concat-star-nullable1" else "re-concat-star-nullable2") (regexCat xs)
+
+private def nullableCert {n m : Node} : Certified n m → Bool
+  | .reConcatNullable _ _ p rest => staticSteps p && staticSteps rest
+  | _ => false
+
+private def nullableStep (allFirst : Bool) (xs : Array Node) (expected : Node) : Bool := Id.run do
+  let some r := tryNullable allFirst xs | return false
+  return nullableCert r.2 && replay r expected
+
+#guard nullableStep true #[reAllStar, digitStar] reAllStar
+#guard nullableStep false #[digitStar, reAllStar] reAllStar
+-- The first candidate is not nullable. Keep looking for another pair.
+#guard nullableStep true #[reAllStar, fiveRe, reAllStar, digitStar, digRange]
+  (regexCat #[reAllStar, fiveRe, reAllStar, digRange])
+#guard nullableStep false #[digRange, digitStar, reAllStar, fiveRe]
+  (regexCat #[digRange, reAllStar, fiveRe])
+#guard (tryNullable true #[reAllStar, fiveRe]).isNone
+#guard (tryNullable false #[digitStar, reAllStar, x]).isNone
+#guard (byRule "re-concat-star-nullable1" (regexCat #[reAllStar, digitStar])).isNone
+
+end
+
+section
 open ArithBounds
 
 private def substrAt (s i k : Node) := mkNode .STRING_SUBSTR #[s, i, k]
