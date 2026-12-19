@@ -62,6 +62,7 @@ private def rule : StrConcat → CRule
   | .split .. => .str_contains_cnst_split_leq_one
   | .strip .. => .str_indexof_strip_char_pre
   | .indexFirst .. => .str_indexof_contains_pre
+  | .indexTooLong rev .. => if rev then .str_indexof_len_oob2 else .str_indexof_len_oob
   | .replaceFirst .. => .str_replace_find_first_concat
   | .replacePrefix .. => .str_replace_prefix
   | .indexFind .. => .str_indexof_contains_concat_pre
@@ -92,6 +93,7 @@ private def args : StrConcat → CArgList
   | .split a b xs s | .strip a b xs s | .replacePrefix a b xs s =>
     argListT [a.toEo, b.toEo, LenConcat.tail xs a.smtType, s.toEo]
   | .indexFirst a xs s i => argListT [a.toEo, LenConcat.tail xs a.smtType, s.toEo, i.toEo]
+  | .indexTooLong _ a b s xs i => argListT [a.toEo, b.toEo, s.toEo, LenConcat.tail xs a.smtType, i.toEo]
   | .replaceFirst a xs s r pre post =>
     argListT [a.toEo, LenConcat.tail xs a.smtType, s.toEo, r.toEo, pre.toEo, post.toEo]
   | .indexFind xs s b ys =>
@@ -382,6 +384,36 @@ private theorem indexFirst_step [LogosFacts] {a s i : Node} {xs : List Node}
   rw [__eo_prog_str_indexof_contains_pre.eq_5 _ _ _ _ _ _ _ _ _ (seqNe ha) (tail_ne _) (seqNe hs) hiS]
   simp only [eo_eq_self (seqNe ha), eo_eq_self (seqNe hs), eo_eq_self hiS]
   rfl
+
+private theorem indexTooLong_step [LogosFacts] {rev : Bool} {a b s i : Node} {xs : List Node}
+    (h : (indexTooLong rev a b s xs i).Shape) : (indexTooLong rev a b s xs i).StepOk := by
+  simp only [Shape, smtTypeF_eq] at h
+  obtain ⟨hc, hi⟩ := h
+  obtain ⟨E, ha, hb, hn, hxs⟩ := pieces hc
+  obtain ⟨hs, hx⟩ := List.forall_mem_cons.mp hxs
+  have ht := LenConcat.tail_type_of_nil hn hx
+  have hiS := toEo_ne_stuck (a := i) (by simp [smtTypeF_eq, hi])
+  refine ⟨cmdTranslationOk_of_args ⟨seqTr ha, seqTr hb, seqTr hs, seqTr (by rw [ha]; exact ht),
+    show i.WellTyped by simp [WellTyped, hi], trivial⟩ (by cases rev <;> rfl), ?_⟩
+  cases rev
+  case' false =>
+    show __eo_prog_str_indexof_len_oob a.toEo b.toEo s.toEo (LenConcat.tail xs a.smtType) i.toEo
+      (.pf (eqFormula (lenNode a) (lenNode b))) (.pf (eqFormula (mkNode .GT #[lenNode s, zero]) mkTrue)) =
+        eqFormula (indexOf a (cat (b :: s :: xs)) i) negOne
+  case' true =>
+    show __eo_prog_str_indexof_len_oob2 a.toEo b.toEo s.toEo (LenConcat.tail xs a.smtType) i.toEo
+      (.pf (eqFormula (lenNode a) (lenNode b))) (.pf (eqFormula (mkNode .GT #[lenNode s, zero]) mkTrue)) =
+        eqFormula (indexOf a (cat (s :: b :: xs)) i) negOne
+  all_goals
+    simp only [ha, eqFormula, eoApp2, toEo_len, zero, negOne, intEo, mkTrue, boolEo, indexOf,
+      toEo_k2 (op := .gt) (k := .GT) rfl, toEo_k3 (op := .str_indexof) (k := .STRING_INDEXOF) rfl]
+    first
+      | rw [catPair s xs hb, __eo_prog_str_indexof_len_oob.eq_6 _ _ _ _ _ _ _ _
+          (seqNe ha) (seqNe hb) (seqNe hs) (tail_ne _) hiS]
+      | rw [catPair b xs hs, __eo_prog_str_indexof_len_oob2.eq_6 _ _ _ _ _ _ _ _
+          (seqNe ha) (seqNe hb) (seqNe hs) (tail_ne _) hiS]
+    rw [eo_eq_self (seqNe ha), eo_eq_self (seqNe hb), eo_eq_self (seqNe hs)]
+    rfl
 
 private theorem replaceFirst_step [LogosFacts] {a s r pre post : Node} {xs : List Node}
     (h : (replaceFirst a xs s r pre post).Shape) : (replaceFirst a xs s r pre post).StepOk := by
@@ -790,6 +822,7 @@ theorem equiv [LogosFacts] {c : StrConcat} (h : c.Ok)
     | split => exact split_step h.1
     | strip => exact strip_step h.1
     | indexFirst => exact indexFirst_step h.1
+    | indexTooLong => exact indexTooLong_step h.1
     | replaceFirst => exact replaceFirst_step h.1
     | replacePrefix => exact replacePrefix_step h.1
     | indexFind => exact indexFind_step h.1

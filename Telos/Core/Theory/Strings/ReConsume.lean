@@ -31,6 +31,8 @@ def letter? : Atom → Option Letter
 
 inductive Token where
   | literal (l : Letter)
+  | free (name : String)
+  | bound (name : String)
   | anyChar
   | range (lo hi : Nat)
   | complement (body : Node)
@@ -94,6 +96,8 @@ def flush (rev : List Letter) (tail : List Node) : List Node :=
 def collectRegex : List Token → List Letter → List Node
   | [], rev => flush rev []
   | .literal a :: rs, rev => collectRegex rs (a :: rev)
+  | .free x :: rs, rev => flush rev (.var x .regExp :: collectRegex rs [])
+  | .bound x :: rs, rev => flush rev (.boundVar x .regExp :: collectRegex rs [])
   | .anyChar :: rs, rev => flush rev (mkNode .REGEXP_ALLCHAR #[] :: collectRegex rs [])
   | .range lo hi :: rs, rev =>
     flush rev (mkNode .REGEXP_RANGE #[.const (.string [lo]), .const (.string [hi])] :: collectRegex rs [])
@@ -153,6 +157,8 @@ def pieces? (r : Node) : Option Pieces :=
   | .app (.kind .REGEXP_RANGE) ⟨[.const (.string [lo]), .const (.string [hi])]⟩ => some (.fixed [.range lo hi])
   | .app (.kind .REGEXP_COMPLEMENT) ⟨[a]⟩ => some (.fixed [.complement a])
   | .app (.kind .REGEXP_STAR) ⟨[a]⟩ => do return .star [] (← pieces? a) (.fixed [])
+  | .var x .regExp => some (.fixed [.free x])
+  | .boundVar x .regExp => some (.fixed [.bound x])
   | .app (.kind k) cs => do
     if 2 ≤ cs.size then combine? k (← cs.attach.toList.mapM fun c => pieces? c.1)
     else none

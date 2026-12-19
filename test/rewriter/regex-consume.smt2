@@ -14,3 +14,9 @@
 ; Match a known prefix, then keep the symbolic replacement under the star.
 (simplify (str.in_re "bz" (re.++ (str.to_re "b") (re.* (str.to_re (str.replace_all s s ""))))))
 (simplify (str.in_re "z" (re.++ (str.to_re "b") (re.* (str.to_re (str.replace_all s s ""))))))
+; Regex variables stop consumption at one end while the other can still match.
+(declare-const r RegLan)
+(simplify (str.in_re "5abc" (re.++ (re.range "0" "9") r)))
+(simplify (str.in_re "abc5" (re.++ r (re.range "0" "9"))))
+(simplify (str.in_re "x" (re.++ r (re.range "0" "9"))))
+(simplify (str.in_re s (re.* r)))

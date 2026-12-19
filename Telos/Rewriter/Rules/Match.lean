@@ -1,18 +1,30 @@
 import Telos.Rewriter.Rules.Pattern
-import Telos.Core.Proof.Emit
 
 /-!
 # Matching rule patterns
 
 `RuleSpec.firstMatch` tries, in turn, each way the left-hand side of a rule matches a node,
-and `RuleSpec.apply` turns a match into a certified rewrite. It first tries a
-node certificate, then CPC replay (`applyCmds`) for the remaining cases.
+and `RuleSpec.applyNodes` turns a match into a certified rewrite. Theory rewrites use only node
+certificates. Proof export can supply a separate handler for other rules.
 This file is untrusted (see `Pattern.lean`).
 -/
 
 open Eo
 
 namespace Telos
+
+/-- `(distinct x₁ … xₙ)` to its disequalities (`blastDistinct`), by
+`distinct_elim`, semantically (`SemProc.distinctElim`): no checker runs, as
+the side condition holds by construction. -/
+def distinctElim (n : Node) : Option (Rw n) :=
+  match n with
+  | .app (.kind .DISTINCT) cs =>
+    if h : 2 ≤ cs.size then
+      have hok : SemProc.Ok .distinctElim (.app (.kind .DISTINCT) cs) (blastDistinct cs) :=
+        show 2 ≤ cs.size ∧ blastDistinct cs = blastDistinct cs from ⟨h, rfl⟩
+      some ⟨blastDistinct cs, .semantic .distinctElim hok (.refl _)⟩
+    else none
+  | _ => none
 
 namespace Rw
 
@@ -172,51 +184,6 @@ partial def matchListFirst (k : Kind) (seed : Option Node) (σ : Subst) (ps : Li
   | _ :: _, [] | [], _ :: _ => none
 
 end
-
-/-- The Logos term a binding stands for. A run of children of an n-ary operator
-is the `:list` term Eunoia binds: the right-nested tail ending in the nil. -/
-def Binding.toEo : Binding → Option Term
-  | .node n => some n.toEo
-  | .list k elems seed =>
-    match k.eoShape with
-    | .rightAssocNil op nil =>
-      let xs := elems.map Node.toEo
-      let first := xs.head? <|> (seed.map Node.toEo)
-      some (eoRightAssocNil op (nil.eval op (first.getD Term.Stuck)) xs)
-    | _ => none
-
-private def Binding.toEoFast : Binding → Option Term
-  | .node n => some n.toEo
-  | .list k elems seed =>
-    match k.eoShape with
-    | .rightAssocNil op nil =>
-      let endTerm := match nil with
-        | .const t => t
-        | .typed =>
-          let ty := ((elems.head? <|> seed).map Node.smtTypeF).getD .None
-          typedNilOfType op ty
-      some (eoRightAssocNil op endTerm (elems.map Node.toEo))
-    | _ => none
-
-/-- The first node already carries its type, so constructing the nil for a
-list binding does not require retyping its CPC translation. -/
-@[csimp] theorem Binding.toEo_csimp : @Binding.toEo = @Binding.toEoFast := by
-  funext b
-  cases b with
-  | node => rfl
-  | list k elems seed =>
-    simp only [Binding.toEo, Binding.toEoFast]
-    cases k.eoShape <;> try rfl
-    case rightAssocNil op nil =>
-      cases nil with
-      | const => rfl
-      | typed =>
-        cases elems with
-        | nil =>
-          cases seed with
-          | none => rfl
-          | some n => simp [Nil.eval, typedNil, Node.smtTypeF_eq, ← Node.termTy_toEo, Node.termTy]
-        | cons n ns => simp [Nil.eval, typedNil, Node.smtTypeF_eq, ← Node.termTy_toEo, Node.termTy]
 
 mutual
 
@@ -414,14 +381,11 @@ partial def seqLengthStatic (n : Node) : Option (Rw n) := do
   | _ => none
 
 /-- A premise proved while matching. Keep its certificate on nodes until
-a rule that still uses replay needs the CPC commands. -/
+proof export needs the CPC commands. -/
 structure PremProof where
   e : Node
   v : Node
   proof : Certified e v
-
-def PremProof.toCmds (p : PremProof) : Option (List CCmd) :=
-  Proof.cmdsOf ⟨p.v, p.proof⟩
 
 def PremProof.get? (p : PremProof) (a b : Node) : Option (Certified a b) :=
   if h : p.e = a ∧ p.v = b then some (h.1 ▸ h.2 ▸ p.proof) else none
@@ -530,69 +494,6 @@ def firstMatch (r : RuleSpec) (n : Node) (prove : Option PremiseProver) (f : PMa
       (Profile.time "strategy: RARE premises" (fun _ => r.name) fun _ =>
         bindPremises prove (σ, []) (List.range r.premises.length |>.zip r.premises)).findSome? f
 
-/-- The steps proving one premise: an `evaluate` step, then `symm` for a
-premise written `(= value expr)`. -/
-def premiseSteps (p : Premise) (a : Term) (b : Option Term) : List CCmd :=
-  match b with
-  | some b =>
-    -- `(= a v)`, `(= b v)`, `(= v b)`, then `(= a b)`.
-    [CCmd.step .evaluate (.cons a .nil) .nil, CCmd.step .evaluate (.cons b .nil) .nil,
-      CCmd.step .symm .nil (.cons 0 .nil), CCmd.step .trans .nil (.cons 2 (.cons 0 .nil))]
-  | none =>
-    [CCmd.step .evaluate (.cons a .nil) .nil] ++
-      (if p.symm then [CCmd.step .symm .nil (.cons 0 .nil)] else [])
-
-/-- The translation of `n`, and `c` knowing its type. -/
-private def seeded (c : Node.TermTyCache) (n : Node) : Term × Node.TermTyCache :=
-  let t := n.toEoShared
-  (t.1, c.seed n t.1 t.2)
-
-/-- `Binding.toEo`, and `c` knowing the types of the nodes in it. -/
-private def _root_.Telos.Binding.toEoSeeded (c : Node.TermTyCache) : Binding → Option (Term × Node.TermTyCache)
-  | .node n => some (seeded c n)
-  | .list k elems seed =>
-    match k.eoShape with
-    | .rightAssocNil op nil =>
-      let (xs, c) := elems.foldl (fun (xs, c) e => let (t, c) := seeded c e; (xs.push t, c)) (#[], c)
-      let endTerm := match nil with
-        | .const t => t
-        | .typed =>
-          let ty := ((elems.head? <|> seed).map Node.smtTypeF).getD .None
-          typedNilOfType op ty
-      some (eoRightAssocNil op endTerm xs.toList, c)
-    | _ => none
-
-/-- The CPC command list for applying the rule under the assignment `σ`, and
-a typing cache that knows the types of its arguments (their nodes keep them),
-so that checking its side conditions does not type them again. -/
-def cmds (r : RuleSpec) (m : PMatch) : Option (CCmdList × Node.TermTyCache) := do
-  let σ := m.1
-  let (vargs, c) ← r.args.foldlM (init := (#[], ({} : Node.TermTyCache))) fun (ts, c) i => do
-    let (t, c) ← (← σ[i]?.join).toEoSeeded c
-    return (ts.push t, c)
-  let vargs := vargs.toList
-  let targs ← r.typeArgs.mapM fun (p, i) => do
-    return (p, (CheckType.inferType (← (← σ[i]?.join).toEo)).1)
-  let args := targs.foldl (fun acc (p, t) => acc.take p ++ [t] ++ acc.drop p) vargs
-  -- Premises are written as the rule writes them: `(@bv v w)` as `((_ int_to_bv w) v)`.
-  let (prems, c) ← (List.range r.premises.length |>.zip r.premises).foldlM (init := ([], c))
-    fun (acc, c) (i, p) => do
-    let b : Option Term ← match p.other with
-      | some o => (o.instantiate σ (sym := true)).map fun n => some n.toEo
-      | none => some none
-    let a ← p.expr.instantiate σ (sym := true)
-    match m.2.lookup i with
-    | some pf => return (acc ++ [← pf.toCmds], c)
-    | none =>
-      let (ta, c) := seeded c a
-      return (acc ++ [premiseSteps p ta b], c)
-  let steps := prems.flatten
-  -- The position of the last step of each premise, and its offset from the rule.
-  let ends := (prems.scanl (fun n s => n + s.length) 0).tail
-  let indices := ends.foldr (fun e acc => .cons (Int.ofNat (steps.length - e)) acc) .nil
-  let ruleStep := CCmd.step r.rule (toArgList args) indices
-  return ((steps ++ [ruleStep]).foldr .cons .nil, c)
-
 /-- Certify the proposed value of a premise on nodes. -/
 def evalTo (t v : Node) : Option (Certified t v) := do
   if h : t = v then return h ▸ .refl t
@@ -677,8 +578,7 @@ private def seqEmptyStep (tr : TRule) (args : List Node) (n : Node) (mt : PMatch
 
 /-- Instantiate a template, expanding literal arguments to `int_to_bv` on the
 left before applying either a premise-free or a conditional rule. -/
-def staticStep (r : RuleSpec) (n : Node) (mt : PMatch) : Option (Rw n) := do
-  let tr ← TRule.ofRule r.rule
+private def staticStep (r : RuleSpec) (tr : TRule) (n : Node) (mt : PMatch) : Option (Rw n) := do
   let args ← r.args.mapM fun i => match (mt.1[i]? : Option (Option Binding)) with
     | some (some (Binding.node c)) => some c
     | _ => none
@@ -965,11 +865,15 @@ private def pullUpStep (op : BitOp) (split : PullUp) (n : Node) : Option (Rw n) 
         (args.extract (i + 1) args.size).toList) n then return r
   none
 
-/-- `apply`, before folding `int_to_bv` applications. -/
-def applyRaw (r : RuleSpec) (n : Node) (prove : Option PremiseProver := none) : Option (Rw n) :=
+/-- Match on nodes before folding `int_to_bv` applications. Only proof
+reconstruction and the rule database supply a handler for additional matches. -/
+def applyRaw (r : RuleSpec) (n : Node) (prove : Option PremiseProver := none)
+    (other : PMatch → Option (Rw n) := fun _ => none) : Option (Rw n) :=
   let pull := fun op split =>
     Profile.time "static: side conditions" (fun _ => r.name) (fun _ => pullUpStep op split n)
   match r.rule with
+  | .distinct_binary_elim =>
+    if n.getChildren.size == 2 && n.smtTypeF == .Bool then distinctElim n else none
   | .bv_ult_add_one => numericListStep r n reverseEval fun get => do
     let some (.node x) := get 0 | none
     let some (.list .BITVECTOR_ADD xs _) := get 1 | none
@@ -1078,6 +982,13 @@ def applyRaw (r : RuleSpec) (n : Node) (prove : Option PremiseProver := none) : 
       let some (.node s) := (σ[2]?.join : Option Binding) | none
       let some (.node t) := (σ[3]?.join : Option Binding) | none
       replaceFirstStep n a xs s t prove
+  | .str_indexof_len_oob | .str_indexof_len_oob2 => strConcatStep r n prove fun get => do
+    let some (.node hay) := get 0 | none
+    let some (.node equal) := get 1 | none
+    let some (.node extra) := get 2 | none
+    let some (.list .STRING_CONCAT xs _) := get 3 | none
+    let some (.node i) := get 4 | none
+    return .indexTooLong (r.rule matches .str_indexof_len_oob2) hay equal extra xs i
   | .str_indexof_contains_concat_pre => strConcatStep r n prove fun get => do
     let some (.list .STRING_CONCAT xs _) := get 0 | none
     let some (.node s) := get 1 | none
@@ -1159,21 +1070,20 @@ def applyRaw (r : RuleSpec) (n : Node) (prove : Option PremiseProver := none) : 
       let some (.node y) := get 2 | none
       let some (.list .REGEXP_CONCAT ys _) := get 3 | none
       reConcatStep n xs (.merge x y) ys
-    | _ =>
-      let checked := match r.rule with
-        | .str_contains_concat_find => containsConcatStep false n mt
-        | .str_contains_concat_find_contra => containsConcatStep true n mt
-        | .str_contains_split_char => containsSplitCharStep n mt
-        | .str_substr_concat2 => substrConcatTailStep n mt
-        | _ => r.staticStep n mt
-      checked.orElse fun _ => do
-        if r.lhs.hasBvLit || (r.lhs matches .app .BITVECTOR_ITE _) || (TRule.ofRule r.rule).isSome then none
-        let (cs, types) ← r.cmds mt
-        applyCmds cs n (r.rhsNode σ) types
+    | .str_contains_concat_find => containsConcatStep false n mt
+    | .str_contains_concat_find_contra => containsConcatStep true n mt
+    | .str_contains_split_char => containsSplitCharStep n mt
+    | .str_substr_concat2 => substrConcatTailStep n mt
+    | _ => match TRule.ofRule r.rule with
+      | some tr => r.staticStep tr n mt
+      | none => other mt
 
-/-- Apply the first certified match to `n`, folding any resulting `int_to_bv`. -/
-def apply (r : RuleSpec) (n : Node) (prove : Option PremiseProver := none) : Option (Rw n) :=
-  (r.applyRaw n prove).map fun rw => rw.next fun m => if hasIntToBv m then some (foldIntToBv m) else none
+/-- Fold symbolic bit-vector literals on the certified right-hand side. -/
+def finish {n : Node} (rw : Rw n) : Rw n :=
+  rw.next fun m => if hasIntToBv m then some (foldIntToBv m) else none
+
+def applyNodes (r : RuleSpec) (n : Node) (prove : Option PremiseProver := none) : Option (Rw n) :=
+  (r.applyRaw n prove).map finish
 
 end RuleSpec
 

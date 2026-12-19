@@ -78,8 +78,8 @@ Build rewrites with the combinators of `Telos/Rewriter/Theory/Common.lean`. Each
 `Option (Rw n)`, which is `none` when the step does not apply or the checker
 rejects it:
 
-- `byRule "rule-name" n`: a RARE rule. The generated matcher finds the rule's
-  arguments, and Logos computes the right-hand side. You never write the result.
+- `byRule "rule-name" n` uses `rewriteByNodes` to match a RARE rule.
+  A template or a rule-specific certificate supplies the right-hand side.
 - `byTemplatePrem r args p n` applies a template with a certified equality
   premise `p`. For a rule with its own side conditions, see how
   `StringsRewriter.seqValuesDistinct` builds a `Certified.seqNe` step.
@@ -89,9 +89,10 @@ rejects it:
 - `checkBy r n m`: telos computes `m`, and a rule taking `(= n m)` as its argument
   (`aci_norm`, `arith_poly_norm`, …) validates it. This is how results of
   unverified algorithms are certified.
-- The result of a RARE step is the rule's right-hand side in the generated table
-  (`RuleSpec.rhs`), which is compared with the fact Logos proves; a rule without
-  one is read back.
+- Bit-vector proof export and rule database tests can also use `rewriteBy`
+  in `Rules/Replay.lean`. For rules without a node handler, it reconstructs
+  the CPC arguments and checks the result against `RuleSpec.rhs` or reads
+  the result back from the proved equality.
 - `Rw.next`, `Rw.next?`, `Rw.congrArg`, `firstOf`: chain steps, rewrite below
   the top, try alternatives.
 - When a rule's `:requires` computes the right-hand side, build it on nodes
@@ -258,7 +259,11 @@ the failed conversion must come from a nonempty piece. An empty string
 also converts to −1 but contributes no characters to a concatenation.
 
 The search rules check that the components and the needle share a
-sequence type. Skipping a character requires both a failed prefix test
+sequence type. For `str-indexof-len-oob` and `str-indexof-len-oob2`,
+one of the first two components of the needle has the length of the
+haystack and the other has positive length. These two proofs suffice
+to return −1 for any start index and any remaining suffix.
+Skipping a character requires both a failed prefix test
 and proof that the needle occurs. A search starting within the first
 component can drop the remaining components if the nonempty needle
 occurs after the start position or at it. For a replacement in the first
@@ -291,10 +296,11 @@ operands, `Inclusion.known` reuses the certificate for the selected pair.
 `ReIncl.nodeSearch` uses `ReConsume.pieces?` to split a string into
 characters and symbolic components. It keeps the empty-word terminator
 of each concatenation, including those under stars, unions and
-intersections. Standalone regex variables keep their free identifier
-or bound name. The cache uses structural equality for pairs of suffixes.
-Comparisons in the search also recognize symbols with the same CPC
-identifier. A negative comparison needs evidence that the terms differ.
+intersections. Regex variables keep their free identifier or bound
+name, including inside those operators. The cache uses structural
+equality for pairs of suffixes. Comparisons in the search also recognize
+symbols with the same CPC identifier. A negative comparison needs
+evidence that the terms differ.
 
 An empty word needs only a nullability test. A single character can
 match a star exactly when it matches the body. For a constant regex,
@@ -326,6 +332,9 @@ so the binder cannot capture a free variable.
 splits strings in `str.to_re` into characters and symbolic components,
 including variables, regex unfolding components and replacements.
 Equal components consume one atom even when their length is unknown.
+At a free or bound regex variable the match stops at that end. The
+other end can still consume characters or decide membership. The
+remaining regex retains the variable.
 When `Node.eoNe` proves that two CPC terms differ, the match at that
 end stays undecided. A mismatch at the other end can still decide
 membership. If the comparison is inconclusive, the rewriter falls

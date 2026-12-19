@@ -863,6 +863,15 @@ private def searchStep (name : String) (n expected : Node) : Bool := Id.run do
   (indexOf (lit "abc") (lit "bc") (int 1))
 #guard (byRule "str-indexof-contains-pre" (indexOf (concat #[lit "abc", str]) (lit "bc") (int 2))).isNone
 #guard (byRule "str-indexof-contains-pre" (indexOf (concat #[lit "abc", str]) (lit "") (int 0))).isNone
+-- The needle has a component as long as the haystack and another that
+-- has positive length. Both orders allow a tail and a symbolic start.
+#guard strConcatStep "str-indexof-len-oob"
+  (indexOf (lit "ab") (concat #[lit "cd", lit "e", u]) x) negOne
+#guard strConcatStep "str-indexof-len-oob2"
+  (indexOf (lit "ab") (concat #[lit "e", lit "cd"]) (int 0)) negOne
+#guard (byRule "str-indexof-len-oob" (indexOf (lit "ab") (concat #[lit "cd", lit ""]) x)).isNone
+#guard (byRule "str-indexof-len-oob2" (indexOf (lit "ab") (concat #[lit "e", lit "f"]) x)).isNone
+#guard (byRule "str-indexof-len-oob" (indexOf (lit "ab") (concat #[lit "ab", u]) x)).isNone
 #guard strConcatStep "str-replace-prefix" (replace (concat #[singleton, unitOf y]) singleton (unitOf (int 2)))
   (seqOf #[int 2, y])
 #guard (byRule "str-replace-prefix" (replace (concat #[str, u]) str singleton)).isNone
@@ -982,6 +991,18 @@ private def consumeStep (s re expected : Node) : Bool := Id.run do
   let some (some r) := byReConsume (membership s re) | return false
   let .static .reConsume .. := r.2 | return false
   return replay r expected
+
+-- A regex variable stops its end of the pass. Other components can
+-- still match, leaving the variable in the result.
+private def reVar : Node := .var "r" .regExp
+private def reBound : Node := .boundVar "r" .regExp
+#guard (byReConsume (membership str reVar)).any Option.isNone
+#guard (byReConsume (membership str (star reVar))).any Option.isNone
+#guard consumeStep (lit "5abc") (regexCat #[digRange, reVar]) (membership (lit "abc") reVar)
+#guard consumeStep (lit "abc5") (regexCat #[reBound, digRange]) (membership (lit "abc") reBound)
+#guard consumeStep (lit "x") (regexCat #[reVar, digRange]) mkFalse
+#guard nodeIncludes (star reVar) (star reVar)
+#guard ReIncl.nodeSearch (star reVar) (literal (lit "a")) == some false
 
 -- Match from either end, stopping at an unknown string. A mismatch at
 -- the other end can still decide the whole membership.

@@ -12,7 +12,9 @@ ROOT = Path(__file__).resolve().parents[2]
 BIN = ROOT / ".lake/profile/.lake/build/bin"
 MODES = ("bool", "arith", "arrays", "datatypes", "quantifiers", "uf", "sets", "bv", "strings", "mixed")
 COLUMNS = ("checker: run", "checker: read back", "types: node fallback", "types: Logos fallback",
-           "strategy: sequence comparison", "strategy: regex inclusion fallback")
+           "strategy: sequence comparison", "strategy: regex inclusion fallback",
+           "strategy: regex consumption fallback", "strategy: RARE replay arguments",
+           "strategy: theory replay formula")
 
 
 def profile(exe, *args, details=False):

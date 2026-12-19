@@ -103,29 +103,33 @@ once after Lean erases proofs, regardless of how often it runs.
 | Rewriting, preprocessing and solving | Logos | 0 |
 | [Proof printer](../Telos/Core/Proof/Eunoia.lean) | `Eo.parserOps` for operator names | 1 |
 | [Proof reader](../Telos/Frontend/ProofCheck.lean) | `Eo.parseProof` for checking printed proofs | 1 |
-| [Rule matcher](../Telos/Rewriter/Rules/Match.lean) | telos's `applyCmds` | 1 |
+| [Bit-vector proof export and rule database tests](../Telos/Rewriter/Rules/Replay.lean) | telos's `applyCmds` | 1 |
 | [Theory rewrites](../Telos/Rewriter/Theory/Common.lean) | telos's `applyCmdsToFormula` | 1 |
 
-The last two sites replay CPC steps in telos. Many rules share them. Other
-code still translates nodes to `Eo.Term` or uses telos's copies of Logos
-functions. The [baseline](../scripts/logos-runtime-baseline.json) counts
+The inventory counts both CPC replay sites under the rewriter. The solver
+uses `rewriteByNodes` for RARE rules. Only the theory fallback can still
+replay a CPC step while solving. Other code still translates nodes to
+`Eo.Term` or uses telos's copies of Logos functions.
+The [baseline](../scripts/logos-runtime-baseline.json) counts
 declarations that handle these terms separately from calls to Logos.
 The stricter `--check-no-spec` check also counts calls to functions defined
 in telos's own specification files, including ordinary node operations.
 
 ### Next steps
 
-1. Profile the remaining translations, including the fallback in
-   [regex consumption](../Telos/Rewriter/Theory/Strings.lean) and the
-   construction of arguments for [rule replay](../Telos/Rewriter/Rules/Match.lean).
-   Replace frequent translations with verified node checks. Remove the
-   shared replay paths once all their callers have node certificates.
+1. Extend node checks for the remaining [theory replay](../Telos/Rewriter/Theory/Common.lean)
+   cases, including regex evaluation, consumption and sequence multiset
+   comparisons. The profile reports when a fallback builds a CPC formula
+   and when regex consumption translates the inputs to compute a result.
 2. Extend [regex inclusion](../Telos/Core/Theory/Strings/ReIncl.lean)
    beyond symbolic strings to the remaining undecided comparisons, such
    as testing a complemented symbolic string against the empty word.
    Keep the fallback for undecided comparisons until the node search
    covers the successful rewrites.
-3. Keep term construction for proof export separate from solving. Check
+3. Replace the remaining [sequence element comparisons](../Telos/Core/Theory/Strings/SeqEval.lean)
+   in `SeqEval.compositeMismatch`. These can translate two composite
+   values to CPC terms without calling the checker.
+4. Keep term construction for proof export separate from solving. Check
    that the same inputs give the same results with and without proof output.
 
 Run `python3 scripts/logos-runtime.py --scope all --files --symbols` for

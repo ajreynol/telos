@@ -145,3 +145,7 @@ re.none
 (str.contains s "a")
 (str.contains s "ab")
 (str.contains (str.++ s (str.from_int x)) "a2")
+-1
+-1
+-1
+-1

@@ -19,8 +19,6 @@ def Flat.eo : Flat → Term
   | .epsilon => emp
   | .empty => .UOp .re_none
   | .all => .UOp .re_all
-  | .free i => .UConst i TypeNode.regExp.toEo
-  | .bound x => .Var (.String x) TypeNode.regExp.toEo
   | .atom t => tokenEo t
   | .star r => eoApp1 .re_mult r.eo
   | .binary k a b => eoApp2 (binTerm k) a.eo b.eo
@@ -82,14 +80,6 @@ theorem flatSound [LogosFacts] {n : Node} {r : Flat} (h : flat? n = some r) :
     rw [__re_flatten.eq_7 _ (by simp) (by simp) (by simp) (by simp) (by simp) (by simp),
       __re_flatten.eq_8]
     rfl
-  · cases h
-    rw [Node.toEo, __re_flatten.eq_7 _ (by simp) (by simp) (by simp) (by simp) (by simp) (by simp),
-      __re_flatten.eq_13 _ (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)]
-    rfl
-  · cases h
-    rw [Node.toEo, __re_flatten.eq_7 _ (by simp) (by simp) (by simp) (by simp) (by simp) (by simp),
-      __re_flatten.eq_13 _ (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)]
-    rfl
   obtain ⟨p, hp, rfl⟩ := Option.map_eq_some_iff.mp h
   rw [Function.comp_apply, catEo, flattenSound]
   exact flattenPieces hp
@@ -98,9 +88,9 @@ private theorem constantSound {a : Flat} {r : Regex} (h : constant? a = some r) 
     a.eo = encode r := by
   induction a generalizing r with
   | epsilon | empty | all => cases h; rfl
-  | free | bound => contradiction
   | atom t =>
     cases t with
+    | free | bound => contradiction
     | literal l => cases l <;> cases h; rfl
     | anyChar | range => cases h; rfl
     | complement n =>
@@ -327,7 +317,7 @@ private theorem nullCombine (k : Binary) (x y : Term) (a b : Verdict)
 private theorem nullableOk {r : Flat} {v : Verdict} (h : r.nullable? = some v) :
     __re_nullable r.eo = v.eo := by
   induction r generalizing v with
-  | epsilon | empty | all | star | free | bound => cases h; rfl
+  | epsilon | empty | all | star => cases h; rfl
   | atom t =>
     cases t with
     | literal l =>
@@ -342,7 +332,7 @@ private theorem nullableOk {r : Flat} {v : Verdict} (h : r.nullable? = some v) :
       obtain ⟨re, he, rfl⟩ := Option.map_eq_some_iff.mp h
       rw [Flat.eo, tokenEo, decodeEo he, eoApp1, __re_nullable.eq_10, nullableSound]
       rfl
-    | anyChar | range => cases h; rfl
+    | anyChar | range | free | bound => cases h; rfl
   | binary k a b iha ihb =>
     simp only [Flat.nullable?, bind, Option.bind_eq_some_iff, pure, Option.some.injEq] at h
     obtain ⟨x, hx, y, hy, rfl⟩ := h
@@ -358,9 +348,9 @@ private theorem blockedOk (c : Nat) {r : Flat} (h : r.blocked = true) :
     __derivative (.String [c]) r.eo = .Stuck := by
   induction r with
   | epsilon | empty | all => contradiction
-  | free | bound => rfl
   | atom t =>
     cases t with
+    | free | bound => rfl
     | literal l =>
       cases l with
       | char => contradiction

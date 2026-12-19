@@ -14,7 +14,7 @@ computes cvc5's result natively, and the result is certified by a CPC step:
 * the rules on `bvxor` (`XorSimplify`, `XorZero`, `XorOnes`) by one semantic
   step each, `SemProc.bvXorNorm`;
 * the bitwise rules (`AndSimplify`, `OrSimplify`) by one semantic step each,
-  `SemProc.bvBitNorm`. `reach` finds the CPC proofs of these and of those on
+  `SemProc.bvBitNorm`. Proof export (`reach` in `BVExtractProof.lean`) proves these and the rules on
   `bvxor`, as cvc5's `MacroRewriteElaborator` does: `aci_norm` (flattening, order,
   duplicates of `bvand`/`bvor`, the nil), the constants grouped by `aci_norm` and
   evaluated, `absorb` (the zero element), and the RARE rules `bv-and-simplify-*`,
@@ -281,40 +281,6 @@ def xorStep (f : Node → Option Node) : (m : Node) → Option (Rw m) := fun m =
   if h : SemProc.bvXorNorm.check m r = true then
     some ⟨r, .semantic .bvXorNorm (SemProc.check_ok h) (.refl r)⟩
   else none
-
-/-- The constants of a bitwise application grouped into one child, by
-`aci_norm`, and evaluated (as cvc5's `ensureProofForSimplify` does). -/
-def groupConsts (m : Node) : Option (Rw m) := do
-  let k := m.getKind
-  let cs := m.getChildren.toList
-  let consts := cs.filter (·.isConst)
-  let others := cs.filter (!·.isConst)
-  if consts.length < 2 || others.isEmpty then none
-  let grouped := mkNode k ((mkNode k consts.toArray) :: others).toArray
-  let r ← byAci m grouped
-  r.next? fun g => Rw.congrArg g 0 byEvaluate
-
-/-- The RARE rules that simplify a bitwise application. -/
-def bitwiseRules : Kind → List String
-  | .BITVECTOR_AND => ["bv-and-simplify-1", "bv-and-simplify-2"]
-  | .BITVECTOR_OR => ["bv-or-simplify-1", "bv-or-simplify-2"]
-  | .BITVECTOR_XOR => ["bv-xor-simplify-1", "bv-xor-simplify-2", "bv-xor-simplify-3",
-      "bv-xor-duplicate", "bv-xor-ones"]
-  | _ => []
-
-/-- A certificate that `cur` rewrites to `target`: `aci_norm` or `absorb`
-directly, or after evaluating a variable-free `cur`, grouping the constants or
-applying a simplification rule. -/
-partial def reach (target : Node) : Nat → (cur : Node) → Option (Rw cur)
-  | 0, _ => none
-  | fuel + 1, cur =>
-    if cur == target then some (Rw.id cur) else
-    firstOf [fun _ => byAci cur target, fun _ => byAbsorb cur target,
-      fun _ => if cur.vars.isEmpty && !cur.isConst then (byEvaluate cur).bind (·.next? (reach target fuel))
-        else none,
-      fun _ => (groupConsts cur).bind (·.next? (reach target fuel)),
-      fun _ => (firstOf ((bitwiseRules cur.getKind).map fun r _ => byRule r cur)).bind
-        (·.next? (reach target fuel))]
 
 /-- A rule on `bvand` or `bvor`: its result, of the same literals as the term. -/
 def bitwiseStep (op : BitOp) (f : Node → Option Node) : (m : Node) → Option (Rw m) := fun m => do

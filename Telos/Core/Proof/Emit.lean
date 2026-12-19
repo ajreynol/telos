@@ -416,6 +416,9 @@ private partial def emitChainSteps (X : Ext) : {n m : Node} â†’ Certified n m â†
           [.node a, .node b, .term (LenConcat.tail xs a.smtTypeF), .node s])
       | .indexFirst a xs s i => (.str_indexof_contains_pre,
           [.node a, .term (LenConcat.tail xs a.smtTypeF), .node s, .node i])
+      | .indexTooLong rev hay equal extra xs i =>
+          (if rev then .str_indexof_len_oob2 else .str_indexof_len_oob,
+           [.node hay, .node equal, .node extra, .term (LenConcat.tail xs hay.smtTypeF), .node i])
       | .replaceFirst a xs s r pre post => (.str_replace_find_first_concat,
           [.node a, .term (LenConcat.tail xs a.smtTypeF), .node s, .node r, .node pre, .node post])
       | .replacePrefix a b xs r => (.str_replace_prefix,

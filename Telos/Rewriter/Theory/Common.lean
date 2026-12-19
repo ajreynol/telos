@@ -17,7 +17,7 @@ namespace Telos
 
 
 /-- Rewrite by a named CPC rewrite rule. -/
-def byRule (name : String) (n : Node) : Option (Rw n) := rewriteBy name n
+def byRule (name : String) (n : Node) : Option (Rw n) := rewriteByNodes name n
 
 /-- Rewrite `n`, the right-hand side of the template rule `r` with the
 arguments `args`, to its left-hand side, statically (`StaticProc.template`). -/
@@ -49,7 +49,8 @@ def byTemplatePrem (r : TRule) (args : List Node) {a b : Node} (p : Certified a 
 
 /-- Rewrite `n` to `m` by Logos's checker, running the rule `r` on `(= n m)`. -/
 def byChecker (r : CRule) (n m : Node) : Option (Rw n) :=
-  let F := Node.eqFormulaShared n m
+  let F := Profile.time "strategy: theory replay formula" (fun _ => ruleName r) fun _ =>
+    Node.eqFormulaShared n m
   applyCmdsToFormula (.cons (.step r (.cons F.1 .nil) .nil) .nil) n m (fun _ => F)
 
 /-- Rewrite by a native quantifier check, including splitting a merged binder. -/
@@ -311,19 +312,6 @@ def byReLoop (n : Node) : Option (Rw n) :=
         some ⟨m, .static .reLoop hok (.refl m)⟩
       else none
     | none => none
-
-/-- `(distinct x₁ … xₙ)` to its disequalities (`blastDistinct`), by
-`distinct_elim`, semantically (`SemProc.distinctElim`): no checker runs, as
-the side condition holds by construction. -/
-def distinctElim (n : Node) : Option (Rw n) :=
-  match n with
-  | .app (.kind .DISTINCT) cs =>
-    if h : 2 ≤ cs.size then
-      have hok : SemProc.Ok .distinctElim (.app (.kind .DISTINCT) cs) (blastDistinct cs) :=
-        show 2 ≤ cs.size ∧ blastDistinct cs = blastDistinct cs from ⟨h, rfl⟩
-      some ⟨blastDistinct cs, .semantic .distinctElim hok (.refl _)⟩
-    else none
-  | _ => none
 
 /-- `(distinct x₁ … xₙ)` to `false`, for `xᵢ` and `xⱼ` the same node (`i < j`),
 by `distinct-false`, semantically (`SemProc.distinctDup`): the side condition is

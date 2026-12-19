@@ -165,3 +165,8 @@
 (simplify (str.contains (str.++ (str.from_int x) s) "a"))
 (simplify (str.contains (str.++ s (str.from_int x)) "ab"))
 (simplify (str.contains (str.++ s (str.from_int x)) "a2"))
+; The needle contains the entire haystack and a nonempty component.
+(simplify (str.indexof s (str.++ s "b") 0))
+(simplify (str.indexof s (str.++ "a" s) 0))
+(simplify (str.indexof s (str.++ s "b" t) 0))
+(simplify (str.indexof s (str.++ "a" s t) 1))

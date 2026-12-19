@@ -1,5 +1,5 @@
 import Telos.Rewriter.Theory.BVNorm
-import Telos.Core.Proof.Emit
+import Telos.Rewriter.Rules.Replay
 
 /-!
 # The CPC proofs of the rewriter's semantic bit-vector steps
@@ -14,6 +14,46 @@ cvc5's `MacroRewriteElaborator` does (`BvNorm.reach`). That of `SemProc.bvWord` 
 CPC rule of the same name.
 -/
 
+namespace Telos.BvNorm
+
+open Node
+
+/-- The constants of a bitwise application grouped into one child, by
+`aci_norm`, and evaluated (as cvc5's `ensureProofForSimplify` does). -/
+def groupConsts (m : Node) : Option (Rw m) := do
+  let k := m.getKind
+  let cs := m.getChildren.toList
+  let consts := cs.filter (·.isConst)
+  let others := cs.filter (!·.isConst)
+  if consts.length < 2 || others.isEmpty then none
+  let grouped := mkNode k ((mkNode k consts.toArray) :: others).toArray
+  let r ← byAci m grouped
+  r.next? fun g => Rw.congrArg g 0 byEvaluate
+
+/-- The RARE rules that simplify a bitwise application. -/
+def bitwiseRules : Kind → List String
+  | .BITVECTOR_AND => ["bv-and-simplify-1", "bv-and-simplify-2"]
+  | .BITVECTOR_OR => ["bv-or-simplify-1", "bv-or-simplify-2"]
+  | .BITVECTOR_XOR => ["bv-xor-simplify-1", "bv-xor-simplify-2", "bv-xor-simplify-3",
+      "bv-xor-duplicate", "bv-xor-ones"]
+  | _ => []
+
+/-- A certificate that `cur` rewrites to `target`: `aci_norm` or `absorb`
+directly, or after evaluating a variable-free `cur`, grouping the constants or
+applying a simplification rule. -/
+partial def reach (target : Node) : Nat → (cur : Node) → Option (Rw cur)
+  | 0, _ => none
+  | fuel + 1, cur =>
+    if cur == target then some (Rw.id cur) else
+    firstOf [fun _ => byAci cur target, fun _ => byAbsorb cur target,
+      fun _ => if cur.vars.isEmpty && !cur.isConst then (byEvaluate cur).bind (·.next? (reach target fuel))
+        else none,
+      fun _ => (groupConsts cur).bind (·.next? (reach target fuel)),
+      fun _ => (firstOf ((bitwiseRules cur.getKind).map fun r _ => rewriteBy r cur)).bind
+        (·.next? (reach target fuel))]
+
+end Telos.BvNorm
+
 namespace Telos.BvExtractProof
 
 open Proof
@@ -22,7 +62,7 @@ open Proof
 def byRules (n : Node) : Nat → Option (Rw n)
   | 0 | 1 => none
   | j + 1 => do
-    let r ← ["bv-extract-concat-1", "bv-extract-concat-2", "bv-extract-concat-3"].findSome? (byRule · n)
+    let r ← ["bv-extract-concat-1", "bv-extract-concat-2", "bv-extract-concat-3"].findSome? (rewriteBy · n)
     return match r.1.getKind with
       | .BITVECTOR_CONCAT => r.next fun m => Rw.congrArg m 0 fun c => byRules c j
       | _ => r.next fun m => byRules m j
@@ -36,7 +76,7 @@ def emit (cs : Array Node) (n k : Node) : EmitM Nat := do
 /-- The merges of the extracts of a concatenation of `j` children. -/
 def mergesByRules (n : Node) : Nat → Rw n
   | 0 => .id n
-  | j + 1 => match byRule "bv-concat-extract-merge" n with
+  | j + 1 => match rewriteBy "bv-concat-extract-merge" n with
     | some r => r.trans (mergesByRules r.1 j)
     | none => .id n
 
@@ -46,7 +86,7 @@ def emitMerge (cs : Array Node) (n k : Node) : EmitM Nat := do
   closeChain n (← emitChain r.2)
 
 def emitWhole (n k : Node) : EmitM Nat := do
-  let some r := byRule "bv-extract-whole" n | throw "bvExtractWhole: no proof"
+  let some r := rewriteBy "bv-extract-whole" n | throw "bvExtractWhole: no proof"
   if r.1 != k then throw "bvExtractWhole: the proof has another result"
   closeChain n (← emitChain r.2)
 
@@ -81,7 +121,7 @@ negation by CPC's rules: `n` is `(bvnot x)`, which `(bvxor 1…1 x)` is too, by
 partial def emitXor (n k : Node) : EmitM Nat := do
   if let some r := BvNorm.reach k (n.getChildren.size + 2) n then
     if r.1 == k then return ← closeChain n (← emitChainWith bitwiseExt r.2)
-  let some r := ["bv-xor-simplify-2", "bv-xor-simplify-3"].findSome? (byRule · n)
+  let some r := ["bv-xor-simplify-2", "bv-xor-simplify-3"].findSome? (rewriteBy · n)
     | throw "bvXorNorm: no proof"
   let .app (.kind .BITVECTOR_NOT) #[x] := r.1 | throw "bvXorNorm: not a negation"
   let some w := BvNorm.width? n | throw "bvXorNorm: not a bit-vector"
@@ -129,13 +169,13 @@ def emitWord (w : WordRule) (n k : Node) : EmitM Nat :=
       | .xor => .bv_xnor_eliminate
     push ⟨rule, [.node x, .node y], [], .step⟩
   | .slicing .. => emitWordResult n k (checkBy .bv_bitwise_slicing n k)
-  | .extractNot .. => emitWordResult n k (byRule "bv-extract-not" n)
-  | .extractExtract .. => emitWordResult n k (byRule "bv-extract-extract" n)
-  | .subEliminate .. => emitWordResult n k (byRule "bv-sub-eliminate" n)
-  | .zeroExtend .. => emitWordResult n k (byRule "bv-zero-extend-eliminate" n)
-  | .shlConst .. => emitWordResult n k (byRule "bv-shl-by-const-1" n)
-  | .lshrConst .. => emitWordResult n k (byRule "bv-lshr-by-const-1" n)
-  | .ashrConst .. => emitWordResult n k (byRule "bv-ashr-by-const-1" n)
+  | .extractNot .. => emitWordResult n k (rewriteBy "bv-extract-not" n)
+  | .extractExtract .. => emitWordResult n k (rewriteBy "bv-extract-extract" n)
+  | .subEliminate .. => emitWordResult n k (rewriteBy "bv-sub-eliminate" n)
+  | .zeroExtend .. => emitWordResult n k (rewriteBy "bv-zero-extend-eliminate" n)
+  | .shlConst .. => emitWordResult n k (rewriteBy "bv-shl-by-const-1" n)
+  | .lshrConst .. => emitWordResult n k (rewriteBy "bv-lshr-by-const-1" n)
+  | .ashrConst .. => emitWordResult n k (rewriteBy "bv-ashr-by-const-1" n)
 
 end Telos.BvExtractProof
 

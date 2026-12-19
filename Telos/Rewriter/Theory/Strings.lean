@@ -69,7 +69,7 @@ def premiseProver (rw : (m : Node) → Rw m) (p v : Node) : Option (Rw p) :=
 /-- A rule whose premises are proven by `premiseProver` when evaluation does not
 discharge them. -/
 def byRuleE (rw : (m : Node) → Rw m) (name : String) (n : Node) : Option (Rw n) :=
-  rewriteByWith (premiseProver rw) name n
+  rewriteByNodes name n (some (premiseProver rw))
 
 def len (t : Node) : Node := mkNode .STRING_LENGTH #[t]
 
@@ -1317,7 +1317,7 @@ def rewriteConcatRe (n : Node) : Option (Rw n) :=
     let pairs := cs.zip cs.tail
     let isStr := fun (c : Node) => c.getKind == .STRING_TO_REGEXP
     let nullable := fun (c : Node) => isConstRe c && c != reAllStar
-    let byEval := fun (name : String) => rewriteByWith (fun p v => inReEval p v) name n
+    let byEval := fun (name : String) => rewriteByNodes name n (some (fun p v => inReEval p v))
     firstOf [fun _ => mergeStrRuns n,
       fun _ => if pairs.any (fun (a, b) => isStr a && isStr b) then byRule "re-concat-merge" n else none,
       fun _ => if pairs.any (fun (a, b) => a == b && a.getKind == .REGEXP_STAR) then
@@ -1350,7 +1350,8 @@ def inReConsume (n : Node) : Option (Rw n) :=
   | #[x, r] => match byReConsume n with
     | some result => result
     | none => do
-      let b ← Node.ofEo n.vars (NativeStrings.__str_re_consume x.toEo r.toEo)
+      let b ← Profile.time "strategy: regex consumption fallback" (fun _ => x.shapeName ++ " / " ++ r.shapeName) fun _ =>
+        Node.ofEo n.vars (NativeStrings.__str_re_consume x.toEo r.toEo)
       if b == n then none else byChecker .str_in_re_consume n b
   | _ => none
 

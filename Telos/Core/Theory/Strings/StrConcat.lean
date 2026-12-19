@@ -32,6 +32,9 @@ inductive StrConcat where
   | strip (a b : Node) (xs : List Node) (s : Node)
   /-- A match in the first component makes the remaining components irrelevant. -/
   | indexFirst (a : Node) (xs : List Node) (s i : Node)
+  /-- One of the first two pieces of the needle is as long as the
+  haystack and the other is nonempty. -/
+  | indexTooLong (rev : Bool) (hay equal extra : Node) (xs : List Node) (i : Node)
   | replaceFirst (a : Node) (xs : List Node) (s r pre post : Node)
   | replacePrefix (a b : Node) (xs : List Node) (r : Node)
   /-- A component known to occur bounds the search for the first match. -/
@@ -112,6 +115,8 @@ def lhs : StrConcat → Node
   | .split a b xs s => contains (cat (a :: b :: xs)) s
   | .strip a b xs s => indexOf (cat (a :: b :: xs)) s zero
   | .indexFirst a xs s i => indexOf (cat (a :: xs)) s i
+  | .indexTooLong rev hay equal extra xs i =>
+    indexOf hay (cat (if rev then extra :: equal :: xs else equal :: extra :: xs)) i
   | .replaceFirst a xs s r .. => replace (cat (a :: xs)) s r
   | .replacePrefix a b xs r => replace (cat (a :: b :: xs)) a r
   | .indexFind xs s b ys => indexOf (cat (xs ++ s :: b :: ys)) s zero
@@ -133,6 +138,7 @@ def rhs : StrConcat → Node
   | .split a b xs s => orNode (eqNode a s) (contains (concatOf b xs) s)
   | .strip _ b xs s => add one (indexOf (concatOf b xs) s zero)
   | .indexFirst a _ s i => indexOf a s i
+  | .indexTooLong .. => negOne
   | .replaceFirst _ xs _ r pre post => cat (pre :: r :: post :: xs)
   | .replacePrefix _ b xs r => cat (r :: b :: xs)
   | .indexFind xs s .. => indexOf (around xs s []) s zero
@@ -158,6 +164,8 @@ def premises : StrConcat → List (Node × Node)
     [(lenNode a, one), (mkNode .STRING_PREFIX #[s, x], mkFalse), (contains x s, mkTrue)]
   | .indexFirst a _ s i =>
     [(mkNode .GT #[lenNode s, zero], mkTrue), (contains (substr a i (lenNode a)) s, mkTrue)]
+  | .indexTooLong _ hay equal extra .. =>
+    [(lenNode hay, lenNode equal), (mkNode .GT #[lenNode extra, zero], mkTrue)]
   | .replaceFirst a _ s _ pre post =>
     [(mkNode .GEQ #[indexOf a s zero, zero], mkTrue), (pre, beforeMatch a s), (post, afterMatch a s)]
   | .replacePrefix .. | .indexFind .. | .replaceFind .. => []
@@ -184,6 +192,7 @@ def Shape : StrConcat → Prop
     2 ≤ (pre ++ a :: xs).length ∧ 2 ≤ (pre ++ b :: ys).length ∧ Strings (a :: b :: (pre ++ xs ++ ys))
   | .split a b xs s | .strip a b xs s | .replacePrefix a b xs s => checkTyped a b (s :: xs)
   | .indexFirst a xs s i => xs ≠ [] ∧ checkTyped a s xs ∧ i.smtTypeF = .Int
+  | .indexTooLong _ hay equal extra xs i => checkTyped hay equal (extra :: xs) ∧ i.smtTypeF = .Int
   | .replaceFirst a xs s r pre post => xs ≠ [] ∧ checkTyped a s (r :: pre :: post :: xs)
   | .indexFind xs s b ys => checkTyped s b (xs ++ ys)
   | .replaceFind xs s ys r => 2 ≤ (xs ++ s :: ys).length ∧ checkTyped s r (xs ++ ys)

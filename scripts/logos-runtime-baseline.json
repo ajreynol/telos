@@ -3,14 +3,14 @@
     "parser/elaborator": 2
   },
   "CPC replay": {
-    "Telos/Rewriter/Rules/Match.lean": 1,
+    "Telos/Rewriter/Rules/Replay.lean": 1,
     "Telos/Rewriter/Theory/Common.lean": 1
   },
   "Logos terms": {
     "TCB/spec: the translation": 40,
     "proof printing": 39,
     "reading terms back into nodes": 41,
-    "rewriter and preprocessing steps": 156,
+    "rewriter and preprocessing steps": 154,
     "solver certificates": 12,
     "term machinery: checker, copies of Logos functions": 1524,
     "typing and term helpers": 93

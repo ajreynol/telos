@@ -9,3 +9,7 @@ false
 true
 (= "z" (str.replace_all s s ""))
 false
+(str.in_re "abc" r)
+(str.in_re "abc" r)
+false
+(str.in_re s (re.* r))

@@ -107,6 +107,13 @@ def rw? (name : String) (n : Node) : Option Node :=
   (rewriteBy name n).map (·.1)
 
 def c : Node := .var "c" .boolean
+
+-- The solver handles De Morgan in NNF. Only full database lookup should
+-- reconstruct the CPC proof for this rule.
+#guard (let n := notNode (orNode c (.var "d" .boolean))
+        (rewriteByNodes "bool-or-de-morgan" n).isNone &&
+        (rewriteBy "bool-or-de-morgan" n).isSome)
+
 def t : Node := .var "t" .integer
 def int (i : Int) : Node := .const (.integer i)
 

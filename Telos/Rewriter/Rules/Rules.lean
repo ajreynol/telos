@@ -18,13 +18,8 @@ def ruleTable : Std.HashMap String RuleSpec :=
 def findRule? (name : String) : Option RuleSpec :=
   ruleTable.get? name
 
-/-- Rewrite `n` by the named CPC rule, if it applies. -/
-def rewriteBy (name : String) (n : Node) : Option (Rw n) :=
-  (findRule? name).bind (·.apply n)
-
-/-- Rewrite `n` by the named CPC rule, proving the premises `(= p true)` that
-evaluation does not discharge with `prove`. -/
-def rewriteByWith (prove : PremiseProver) (name : String) (n : Node) : Option (Rw n) :=
-  (findRule? name).bind (·.apply n (some prove))
+/-- Rewriting during solving uses the node matcher, including for premises. -/
+def rewriteByNodes (name : String) (n : Node) (prove : Option PremiseProver := none) : Option (Rw n) :=
+  (findRule? name).bind (·.applyNodes n prove)
 
 end Telos
