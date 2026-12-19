@@ -1,6 +1,7 @@
 import Telos.Core.Theory.Strings.ReComposite
 import TelosProofs.Core.Theory.Strings.ReAtom
 import TelosProofs.Core.Theory.Strings.Multiset
+import TelosProofs.Core.Theory.Strings.ReNullable
 
 /-! The computed derivatives match the regular expressions used by the CPC checker. -/
 
@@ -613,6 +614,25 @@ private theorem chain_stuck (deriv : Bool) (c : Nat) {op : UserOp}
     · exact .inl hv
     · exact .inr (ih ⟨y, hy, hv⟩)
 
+private theorem prefix_stuck (c : Nat) {cs : Array Node} (xs : List { x // x ∈ cs })
+    (ih : ∀ x : { x // x ∈ cs }, blockedTest true x.1 = true →
+      __derivative (.String [c]) x.1.toEo = .Stuck)
+    (h : prefixBlocked (fun x => blockedTest true x.1)
+      (fun x => ReNullable.nullable? x.1 == some true) xs = true) :
+    __derivative (.String [c]) (AciProof.chain .re_concat (.Apply (.UOp .str_to_re) (.String []))
+      (xs.unattach.map Node.toEo)) = .Stuck := by
+  induction xs with
+  | nil => contradiction
+  | cons x xs next =>
+    rw [List.unattach_cons, List.map_cons, chain_cons, __derivative.eq_3 _ _ _ (by simp)]
+    simp only [prefixBlocked, Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq] at h
+    rcases h with h | ⟨hn, ht⟩
+    · have right (r : Term) : __re_ac_merge (.UOp .re_union) r .Stuck = .Stuck := by
+        cases r <;> rfl
+      rw [ih x h, __re_concat_merge.eq_1, right]
+      simp [__eo_ite, native_ite]
+    · rw [ReNullable.nullable_sound _ _ hn, eo_ite_true, next ht]; rfl
+
 private theorem test_stuck (deriv : Bool) (c : Nat) {r : Node} (h : blockedTest deriv r = true) :
     runTest deriv c r.toEo = .Stuck := by
   revert h
@@ -641,23 +661,35 @@ private theorem test_stuck (deriv : Bool) (c : Nat) {r : Node} (h : blockedTest 
     change __derivative (.String [c]) _ = _
     rw [toEo_spine1 (op := .re_mult) rfl, __derivative.eq_6 _ _ (by simp), hr]; rfl
   · rename_i k cs _ _ _
-    simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.or_eq_true, beq_iff_eq,
-      Bool.not_eq_true', List.any_eq_true] at h
-    obtain ⟨⟨hs, hk⟩, x, _, hx⟩ := h
-    have hr := ih x.1 (by
+    have child (x : { x // x ∈ cs }) := ih x.1 (by
       have hl := Array.sizeOf_lt_of_mem x.2
       change sizeOf x.1 < sizeOf (Node.app (.kind k) cs)
       simp [Node.app.sizeOf_spec]
-      omega) hx
-    have hw : ∃ y ∈ cs.toList, runTest deriv c y.toEo = .Stuck :=
-      ⟨x.1, by simpa using x.2, hr⟩
-    rcases hk with (rfl | rfl) | ⟨hd, rfl⟩
-    · rw [toEo_chain_const (op := .re_union) (e := .UOp .re_none) rfl hs]
-      exact chain_stuck deriv c (.inl rfl) _ hw
-    · rw [toEo_chain_const (op := .re_inter) (e := .UOp .re_all) rfl hs]
-      exact chain_stuck deriv c (.inr (.inl rfl)) _ hw
-    · rw [toEo_chain_const (op := .re_concat) (e := .Apply (.UOp .str_to_re) (.String [])) rfl hs]
-      exact chain_stuck deriv c (.inr (.inr ⟨hd, rfl⟩)) _ hw
+      omega)
+    split at h
+    · rename_i hd
+      simp only [Bool.and_eq_true, beq_iff_eq] at hd
+      obtain ⟨rfl, rfl⟩ := hd
+      obtain ⟨hs, hp⟩ := Bool.and_eq_true_iff.mp h
+      have he := prefix_stuck c cs.attach.toList child hp
+      rw [toEo_chain_const (op := .re_concat) (e := .Apply (.UOp .str_to_re) (.String []))
+        rfl (of_decide_eq_true hs)]
+      rw [show cs.attach.toList.unattach = cs.toList by simp [Array.toList_attach]] at he
+      exact he
+    · rename_i hd
+      simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.or_eq_true, beq_iff_eq,
+        List.any_eq_true] at h
+      obtain ⟨⟨hs, hk⟩, x, _, hx⟩ := h
+      have hw : ∃ y ∈ cs.toList, runTest deriv c y.toEo = .Stuck :=
+        ⟨x.1, by simpa using x.2, child x hx⟩
+      rcases hk with (rfl | rfl) | rfl
+      · rw [toEo_chain_const (op := .re_union) (e := .UOp .re_none) rfl hs]
+        exact chain_stuck deriv c (.inl rfl) _ hw
+      · rw [toEo_chain_const (op := .re_inter) (e := .UOp .re_all) rfl hs]
+        exact chain_stuck deriv c (.inr (.inl rfl)) _ hw
+      · have hn : deriv = false := by simpa using hd
+        rw [toEo_chain_const (op := .re_concat) (e := .Apply (.UOp .str_to_re) (.String [])) rfl hs]
+        exact chain_stuck deriv c (.inr (.inr ⟨hn, rfl⟩)) _ hw
   · contradiction
 
 theorem derivative_stuck (c : Nat) {r : Node} (h : blockedTest true r = true) :
@@ -665,6 +697,122 @@ theorem derivative_stuck (c : Nat) {r : Node} (h : blockedTest true r = true) :
 
 theorem nullable_stuck {r : Node} (h : blockedTest false r = true) :
     __re_nullable r.toEo = .Stuck := test_stuck false 0 h
+
+/-- A blocked test corresponds to CPC's stuck term. -/
+def Verdict.eo : Verdict → Term
+  | .value b => .Boolean b
+  | .stuck => .Stuck
+
+theorem charEval (r : Term) (c : Nat) :
+    __str_eval_str_in_re_rec (WordChain.ofWord [c]) r = __re_nullable (__derivative (.String [c]) r) := by
+  by_cases hn : r = .Stuck
+  · subst r; rfl
+  by_cases he : r = .UOp .re_none
+  · subst r; rfl
+  change __str_eval_str_in_re_rec (.Apply (.Apply (.UOp .str_concat) (.String [c])) (.String [])) r = _
+  rw [__str_eval_str_in_re_rec.eq_5 _ _ _ hn he]
+  cases __derivative (.String [c]) r <;> rfl
+
+theorem starMerge (d r : Term) {v : Verdict} (h : __re_nullable d = v.eo) :
+    __re_nullable (__re_concat_merge d (.Apply (.UOp .re_mult) r)) = v.eo := by
+  by_cases hd : d = .Stuck
+  · subst d; exact h
+  by_cases he : d = .UOp .re_none
+  · subst d; exact h
+  by_cases hw : d = .Apply (.UOp .str_to_re) (.String [])
+  · subst d; exact h
+  rw [__re_concat_merge.eq_8 _ _ hd he hw (by simp) (by simp) (by simp) (by simp),
+    __re_nullable.eq_9, h]
+  cases v with
+  | value b => cases b <;> rfl
+  | stuck => rfl
+
+theorem neg_eo (v : Verdict) : __eo_not v.eo = v.neg.eo := by
+  cases v <;> rfl
+
+theorem nodeNullable_sound {n : Node} {v : Verdict} (h : nodeNullable? n = some v) :
+    __re_nullable n.toEo = v.eo := by
+  unfold nodeNullable? at h
+  split at h
+  · rename_i b hb
+    cases h
+    exact ReNullable.nullable_sound _ _ hb
+  · split at h
+    · rename_i hs
+      cases h
+      exact nullable_stuck hs
+    · contradiction
+
+private theorem suffixNullable_sound {xs : List Node} {v : Verdict} (h : suffixNullable? xs = some v) :
+    __re_nullable (AciProof.chain .re_concat (.Apply (.UOp .str_to_re) (.String []))
+      (xs.map Node.toEo)) = v.eo := by
+  induction xs generalizing v with
+  | nil => cases h; rfl
+  | cons x xs ih =>
+    simp only [suffixNullable?, bind, Option.bind_eq_some_iff, pure, Option.some.injEq] at h
+    obtain ⟨a, ha, b, hb, rfl⟩ := h
+    rw [List.map_cons, chain_cons, __re_nullable.eq_9, nodeNullable_sound ha, ih hb]
+    cases a <;> cases b <;> rfl
+
+theorem complementNullable (d : Term) {v : Verdict} (h : __re_nullable d = v.eo) :
+    __re_nullable (__eo_mk_apply (.UOp .re_comp) d) = v.neg.eo := by
+  by_cases hd : d = .Stuck
+  · subst d; cases v <;> first | rfl | cases h
+  rw [__eo_mk_apply.eq_3 _ _ (by simp) hd, __re_nullable.eq_10, h, neg_eo]
+
+theorem partialChar_sound (c : Nat) (n : Node) {v : Verdict} (h : partialChar? c n = some v) :
+    __re_nullable (__derivative (.String [c]) n.toEo) = v.eo := by
+  rw [partialChar?.eq_def] at h
+  split at h
+  · rename_i r
+    obtain ⟨a, ha, rfl⟩ := Option.map_eq_some_iff.mp h
+    rw [toEo_spine1 (op := .re_comp) rfl, __derivative.eq_5 _ _ (by simp)]
+    exact complementNullable _ (partialChar_sound c r ha)
+  · rename_i r
+    rw [toEo_spine1 (op := .re_mult) rfl, __derivative.eq_6 _ _ (by simp)]
+    exact starMerge _ _ (partialChar_sound c r h)
+  · rename_i x y xs
+    obtain ⟨a, ha, h⟩ := Option.bind_eq_some_iff.mp h
+    split at h
+    · contradiction
+    rename_i hn
+    obtain ⟨d, hd, h⟩ := Option.bind_eq_some_iff.mp h
+    rw [toEo_chain_const (op := .re_concat) (e := .Apply (.UOp .str_to_re) (.String []))
+        rfl (by simp), List.map_cons, chain_cons, __derivative.eq_3 _ _ _ (by simp),
+        decodeEo ha, nullableSound, Bool.eq_false_iff.mpr hn, eo_ite_false, deriveSound c hd,
+        List.map_cons, chain_cons]
+    split at h
+    · rename_i he
+      cases h
+      rw [beq_iff_eq.mp he, encode, __re_concat_merge.eq_4 _ (by simp)]
+      rfl
+    rename_i he
+    split at h
+    · contradiction
+    rename_i hh
+    have hm : encode d ≠ .UOp .re_none := fun e => he (beq_iff_eq.mpr (encode_inj e))
+    obtain ⟨b, hb, h⟩ := Option.bind_eq_some_iff.mp h
+    cases h
+    have ht := suffixNullable_sound hb
+    rw [List.map_cons, chain_cons] at ht
+    rw [__re_concat_merge.eq_5 _ _ _ (encode_ne d) (noHead (Bool.eq_false_iff.mpr hh)) hm,
+      __re_nullable.eq_9, nullableSound, ht]
+    cases b <;> rfl
+  · contradiction
+termination_by sizeOf n
+decreasing_by all_goals subst_vars; simp <;> omega
+
+private theorem singleEval {n : Node} {b : Bool} (hs : single? n = some (.value b)) :
+    __eo_prog_str_in_re_eval (eqFormula n (mkBool b)) = eqFormula n (mkBool b) := by
+  unfold single? at hs
+  split at hs
+  · rename_i c r
+    rw [eqFormula, toEo_spine2 (op := .str_in_re) rfl, Node.toEo, Const.toEo, mkBool,
+      Node.toEo, Const.toEo, eoApp2, __eo_prog_str_in_re_eval.eq_1,
+      show __eo_is_str (.String [c]) = .Boolean true from rfl,
+      requires_true, flatten [c] (by simp), charEval, partialChar_sound c r hs, Verdict.eo,
+      requires_self (by simp)]
+  · contradiction
 
 /-- Every skipped membership check gets stuck at the first derivative,
 independently of the proposed answer. -/
@@ -721,13 +869,15 @@ private theorem eval {n m : Node} {input : List Nat × Regex} (hi : input? n = s
   · cases hi
 
 theorem provesEq [LogosFacts] {n m : Node} (h : Ok n m) : ProvesEq (ReAtom.cmds n m) n m := by
-  obtain ⟨input, hi, h⟩ := h
-  have ht : (eqNode n m).smtTypeF = .Bool :=
-    beq_iff_eq.mp (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp h).1).2
+  have ⟨ht, he⟩ : (eqNode n m).smtTypeF = .Bool ∧
+      __eo_prog_str_in_re_eval (eqFormula n m) = eqFormula n m := by
+    rcases h with ⟨input, hi, h⟩ | ⟨b, hs, rfl, ht⟩
+    · exact ⟨beq_iff_eq.mp (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp h).1).2, eval hi h⟩
+    · exact ⟨ht, singleEval hs⟩
   have hb : HasBoolType (eqFormula n m) := by
     rw [← toEo_eq]
     exact (smtTypeF_eq _).symm.trans ht
-  refine provesEq_one (cmdTranslationOk_of_args ⟨?_, trivial⟩) (eval hi h) hb
+  refine provesEq_one (cmdTranslationOk_of_args ⟨?_, trivial⟩) he hb
   rw [eoHasSmtTranslation, hb]; simp
 
 end Telos.ReComposite

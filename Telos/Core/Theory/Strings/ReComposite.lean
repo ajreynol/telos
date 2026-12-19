@@ -1,5 +1,6 @@
 import Telos.Core.Theory.Strings.ReAtom
 import Telos.Core.Theory.Strings.Multiset
+import Telos.Core.Theory.Strings.ReNullable
 
 /-! Regex membership by derivatives on constant expressions. -/
 
@@ -140,6 +141,11 @@ def symbolicWord (s : Node) : Bool :=
   | .app (.kind .STRING_CONCAT) cs => 2 ≤ cs.size
   | _ => StrMultiset.opaqueNode false s && StrMultiset.isString s
 
+/-- A derivative only inspects the suffix after a nullable prefix. -/
+def prefixBlocked {α : Type} (blocked nullable : α → Bool) : List α → Bool
+  | [] => false
+  | x :: xs => blocked x || (nullable x && prefixBlocked blocked nullable xs)
+
 /-- CPC needs both operands of union and intersection for either test.
 Nullability also needs every concatenand, but ignores the body of a star. -/
 def blockedTest (deriv : Bool) : Node → Bool
@@ -148,14 +154,64 @@ def blockedTest (deriv : Bool) : Node → Bool
   | .app (.kind .REGEXP_COMPLEMENT) ⟨[r]⟩ => blockedTest deriv r
   | .app (.kind .REGEXP_STAR) ⟨[r]⟩ => deriv && blockedTest deriv r
   | .app (.kind k) cs =>
-    2 ≤ cs.size && (k == .REGEXP_UNION || k == .REGEXP_INTER || (!deriv && k == .REGEXP_CONCAT)) &&
-      cs.attach.toList.any (fun c => blockedTest deriv c.1)
+    if deriv && k == .REGEXP_CONCAT then
+      2 ≤ cs.size && prefixBlocked (fun c : { x // x ∈ cs } => blockedTest deriv c.1)
+        (fun c => ReNullable.nullable? c.1 == some true) cs.attach.toList
+    else
+      2 ≤ cs.size && (k == .REGEXP_UNION || k == .REGEXP_INTER || k == .REGEXP_CONCAT) &&
+        cs.attach.toList.any (fun c => blockedTest deriv c.1)
   | _ => false
 termination_by n => sizeOf n
 decreasing_by
   all_goals first
     | (have hs := Array.sizeOf_lt_of_mem c.2; simp [Node.app.sizeOf_spec]; omega)
     | (simp [Node.app.sizeOf_spec]; omega)
+
+/-- A blocked CPC test propagates through the search. Only an actual
+negative answer allows a different alternative. -/
+inductive Verdict where
+  | value (b : Bool)
+  | stuck
+
+def Verdict.accepted : Verdict → Bool
+  | .value b => b
+  | .stuck => false
+
+def Verdict.combine (k : Binary) : Verdict → Verdict → Verdict
+  | .value a, .value b => .value (if k == .union then a || b else a && b)
+  | _, _ => .stuck
+
+def Verdict.neg : Verdict → Verdict
+  | .value b => .value (!b)
+  | .stuck => .stuck
+
+def nodeNullable? (n : Node) : Option Verdict :=
+  match ReNullable.nullable? n with
+  | some b => some (.value b)
+  | none => if blockedTest false n then some .stuck else none
+
+def suffixNullable? : List Node → Option Verdict
+  | [] => some (.value true)
+  | x :: xs => do return Verdict.combine .concat (← nodeNullable? x) (← suffixNullable? xs)
+
+/-- One character against a regex that did not decode as a constant.
+A failed first derivative eliminates the entire concatenation. Otherwise
+CPC needs the nullability of the remainder, even for a symbolic suffix. -/
+def partialChar? (c : Nat) : Node → Option Verdict
+  | .app (.kind .REGEXP_COMPLEMENT) ⟨[r]⟩ => (partialChar? c r).map Verdict.neg
+  | .app (.kind .REGEXP_STAR) ⟨[r]⟩ => partialChar? c r
+  | .app (.kind .REGEXP_CONCAT) ⟨x :: y :: xs⟩ => do
+    let a ← decode? x
+    if nullable a then none
+    let d ← derive? c a
+    if d == .empty then return .value false
+    if hasHead .concat d then none
+    return Verdict.combine .concat (.value (nullable d)) (← suffixNullable? (y :: xs))
+  | _ => none
+
+def single? : Node → Option Verdict
+  | .app (.kind .STRING_IN_REGEXP) ⟨[.const (.string [c]), r]⟩ => partialChar? c r
+  | _ => none
 
 /-- Only a nonempty word needs a first derivative. -/
 def blocked : Node → Bool
@@ -171,6 +227,8 @@ def check (input : List Nat × Regex) (n m : Node) : Bool :=
   (input.1.length : Int) < 4294967296 && (eqNode n m).smtTypeF == .Bool &&
     (accepts? input.1 input.2).map mkBool == some m
 
-def Ok (n m : Node) : Prop := ∃ input, input? n = some input ∧ check input n m = true
+def Ok (n m : Node) : Prop :=
+  (∃ input, input? n = some input ∧ check input n m = true) ∨
+  (∃ b, single? n = some (.value b) ∧ mkBool b = m ∧ (eqNode n m).smtTypeF = .Bool)
 
 end Telos.ReComposite

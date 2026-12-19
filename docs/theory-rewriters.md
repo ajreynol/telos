@@ -326,6 +326,15 @@ match a star exactly when it matches the body. For a constant regex,
 prefix can also reject the character or consume it and leave a symbolic
 suffix to test for nullability. Range inclusion checks both endpoints.
 
+`ReComposite.partialChar?` handles single-character membership in
+concatenations with a symbolic suffix. The inclusion search uses the
+same check inside complements. For example, the complement of
+`(re.++ (str.to_re "a") (re.* (str.to_re x)))` accepts `"b"` because
+the first component rejects it. It rejects `"a"` because the star
+accepts the empty suffix. Replacing the star with `(str.to_re x)`
+blocks the second test. The search preserves this distinction even
+when flattening wraps the complement in another concatenation.
+
 The cache distinguishes a negative answer from a blocked CPC test.
 Only a negative answer lets the search try another alternative. A blocked
 test propagates to the top and rejects the rewrite. Only an undecided
@@ -338,8 +347,8 @@ applied to symbolic strings, including substrings and concatenations.
 CPC cannot compute their nullability or first derivative. Both tests
 propagate a blocked operand through complements, unions and intersections.
 Only derivatives inspect the body of a star. Nullability needs every
-operand of a concatenation, while a derivative can reject a character
-at the first operand without inspecting a symbolic suffix.
+operand of a concatenation. A derivative needs each operand up to and
+including the first one that rejects the empty word.
 
 `StaticProc.reEqElim` replaces regex equality with equality of membership
 for every string. CPC fixes the binder name to `@var.re_eq`.

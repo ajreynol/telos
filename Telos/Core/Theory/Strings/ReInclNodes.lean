@@ -1,6 +1,5 @@
 import Telos.Core.Theory.Strings.ReComposite
 import Telos.Core.Theory.Strings.ReConsume
-import Telos.Core.Theory.Strings.ReNullable
 
 /-! Flattened regexes for inclusion. Reuse consumption's tokens, including
 symbolic strings. Only a literal membership test needs derivatives. -/
@@ -78,30 +77,13 @@ def constant? : Flat → Option Regex
   | .star a => (constant? a).map .star
   | .binary k a b => do return .binary k (← constant? a) (← constant? b)
 
-/-- A blocked CPC test propagates through the search. Only an actual
-negative answer allows a different alternative. -/
-inductive Verdict where
-  | value (b : Bool)
-  | stuck
-
-def Verdict.accepted : Verdict → Bool
-  | .value b => b
-  | .stuck => false
-
-def Verdict.combine (k : Binary) : Verdict → Verdict → Verdict
-  | .value a, .value b => .value (if k == .union then a || b else a && b)
-  | _, _ => .stuck
-
 /-- A star accepts the empty word without inspecting its body.
 CPC needs both operands of a union, intersection or concatenation. -/
 def Flat.nullable? : Flat → Option Verdict
   | .epsilon | .all | .star _ => some (.value true)
   | .atom (.free _) | .atom (.bound _) => some .stuck
   | .atom (.literal (.opaque ..)) => some .stuck
-  | .atom (.complement n) =>
-    match ReNullable.nullable? n with
-    | some b => some (.value (!b))
-    | none => if blockedTest false n then some .stuck else none
+  | .atom (.complement n) => (nodeNullable? n).map Verdict.neg
   | .binary k a b => do return Verdict.combine k (← a.nullable?) (← b.nullable?)
   | _ => some (.value false)
 
@@ -130,13 +112,25 @@ def Flat.afterStar? (b : Flat) (c : Nat) : Option Verdict := do
   | .word [] => t.nullable?
   | _ => none
 
+/-- A flattened star keeps the empty-word terminator of its body. If
+the complement is not nullable, only the suffix's nullability matters. -/
+def Flat.complementPrefix? (n : Node) (b : Flat) (c : Nat) : Option Verdict := do
+  match ← nodeNullable? n with
+  | .stuck => return .stuck
+  | .value true => return Verdict.combine .concat (← (partialChar? c n).map Verdict.neg) (← b.nullable?)
+  | .value false =>
+    let .epsilon := b | none
+    (partialChar? c n).map Verdict.neg
+
 /-- Flattened input words have at most one character. With a nonnullable
 constant prefix, a failed derivative rejects the word immediately and an
 empty-word derivative only needs the suffix's nullability. -/
 def Flat.charBase? (r : Flat) (c : Nat) : Option Verdict := do
   if r.blocked then return .stuck
   if let some re := constant? r then return .value (← accepts? [c] re)
+  if let .atom (.complement n) := r then return ← (partialChar? c n).map Verdict.neg
   let .binary .concat a b := r | none
+  if let .atom (.complement n) := a then return ← b.complementPrefix? n c
   let re ← constant? a
   if nullable re then
     let .star _ ← derive? c re | none

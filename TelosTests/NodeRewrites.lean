@@ -557,12 +557,16 @@ private def blockedEval (re : Node) : Bool :=
   mkNode .REGEXP_INTER #[StringsRewriter.reNone, ReConcat.literal str]])
 #guard !(ReComposite.blocked (ReSigma.membership (lit "ab")
   (mkNode .REGEXP_INTER #[ReConcat.literal (lit "ab"), StringsRewriter.digRange])))
+#guard blockedEval (mkNode .REGEXP_CONCAT #[ReConcat.literal str, StringsRewriter.digRange])
+#guard blockedEval (mkNode .REGEXP_CONCAT #[digitStar, StringsRewriter.reAllStar, ReConcat.literal str])
+#guard blockedEval (mkNode .REGEXP_COMPLEMENT #[mkNode .REGEXP_CONCAT #[digitStar, ReConcat.literal str]])
+
 -- A failed first component can settle concatenation without deriving the suffix.
 #guard Id.run do
   let re := mkNode .REGEXP_CONCAT #[ReConcat.literal (lit "b"), ReConcat.literal str]
   let n := ReSigma.membership (lit "a") re
   let some r := checkBy .str_in_re_eval n mkFalse | return false
-  return !ReComposite.blocked n && replay r mkFalse
+  return !ReComposite.blocked n && staticSteps r.2 && replay r mkFalse
 
 -- CPC takes a list argument for the operands after the first two.
 -- The second membership drops a singleton wrapper and preserves longer tails.
@@ -1031,6 +1035,37 @@ private def nodeIncludes (a b : Node) : Bool := Id.run do
   (literal (lit "a")) == some false
 #guard ReIncl.nodeSearch (mkNode .REGEXP_COMPLEMENT #[literal (mkNode .STRING_CONCAT #[str, lit "a"])])
   emptyRe == some false
+
+-- A symbolic star accepts an empty suffix, but a bare variable blocks the test.
+private def symbolTail := regexCat #[literal (lit "a"), star (literal str)]
+private def exceptTail := mkNode .REGEXP_COMPLEMENT #[symbolTail]
+
+#guard nodeIncludes exceptTail (literal (lit "b"))
+#guard nodeIncludes (star exceptTail) (literal (lit "b"))
+#guard ReIncl.nodeSearch exceptTail (literal (lit "a")) == some false
+#guard ReIncl.nodeSearch (star exceptTail) (literal (lit "a")) == some false
+#guard nodeIncludes (mkNode .REGEXP_COMPLEMENT #[regexCat #[digRange, literal str]]) (literal (lit "a"))
+#guard ReIncl.nodeSearch (mkNode .REGEXP_COMPLEMENT #[regexCat #[digRange, literal str]])
+  (literal (lit "5")) == some false
+#guard ReIncl.nodeSearch (star (mkNode .REGEXP_COMPLEMENT #[regexCat #[digitStar, literal str]]))
+  (literal (lit "a")) == some false
+
+private def charStep (s re expected : Node) : Bool := Id.run do
+  let n := membership s re
+  let some r := checkBy .str_in_re_eval n expected | return false
+  let .static .reComposite .. := r.2 | return false
+  return replay r expected
+
+#guard charStep (lit "a") symbolTail mkTrue
+#guard charStep (lit "b") exceptTail mkTrue
+#guard charStep (lit "a") (star exceptTail) mkFalse
+#guard charStep (lit "a") (regexCat #[literal (lit "ab"), star (literal str)]) mkFalse
+#guard charStep (lit "a") (regexCat #[literal (lit "a"), digitStar, star (literal str)]) mkTrue
+#guard Id.run do
+  let n := membership (lit "5") (regexCat #[digRange, literal str])
+  let some .stuck := ReComposite.single? n | return false
+  return [mkTrue, mkFalse].all fun v =>
+    (checkBy .str_in_re_eval n v).isNone && (byChecker .str_in_re_eval n v).isNone
 
 private def consumeStep (s re expected : Node) : Bool := Id.run do
   let some (some r) := byReConsume (membership s re) | return false

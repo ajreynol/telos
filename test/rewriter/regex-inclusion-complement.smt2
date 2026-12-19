@@ -12,3 +12,10 @@
 (simplify (re.inter (str.to_re "") (re.comp (re.++ (re.comp (re.* sx)) (re.* re.allchar)))))
 (simplify (str.in_re "a" (re.* (re.comp sx))))
 (simplify (str.in_re "" (re.comp (re.union (str.to_re x) (str.to_re "")))))
+; A mismatching prefix settles the character test. After a match, the suffix may block it.
+(simplify (re.union (re.* (re.comp (re.++ (str.to_re "a") (re.* (str.to_re x))))) (re.comp (str.to_re "b"))))
+(simplify (re.union (re.* (re.comp (re.++ (str.to_re "a") (re.* (str.to_re x))))) (re.comp (str.to_re "a"))))
+(simplify (re.union (re.* (re.comp (re.++ (re.range "a" "z") (str.to_re x)))) (re.comp (str.to_re "b"))))
+(simplify (re.inter (str.to_re "b") (re.comp (re.++ (re.comp (re.++ (re.range "a" "z") (str.to_re x))) (re.* re.allchar)))))
+(simplify (re.union (re.* (re.comp (re.++ (re.* re.allchar) (str.to_re x)))) (re.comp (str.to_re "a"))))
+(simplify (re.union (re.* (re.comp (re.++ (str.to_re x) re.allchar))) (re.comp (str.to_re "a"))))

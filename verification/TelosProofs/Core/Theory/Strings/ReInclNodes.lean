@@ -1,7 +1,6 @@
 import Telos.Core.Theory.Strings.ReIncl
 import TelosProofs.Core.Theory.Strings.ReComposite
 import TelosProofs.Core.Theory.Strings.ReConsume
-import TelosProofs.Core.Theory.Strings.ReNullable
 
 /-! The two representations of flattened regular expressions agree with CPC. -/
 
@@ -292,11 +291,6 @@ private theorem isRange {r : Flat} {s t : Term}
   | binary k a b => cases k <;> simp [Flat.eo, binTerm, eoApp2] at h
   | _ => simp_all [Flat.eo, emp, eoApp1]
 
-/-- A blocked test corresponds to CPC's stuck term. -/
-def Verdict.eo : Verdict → Term
-  | .value b => .Boolean b
-  | .stuck => .Stuck
-
 private theorem nullCombine (k : Binary) (x y : Term) (a b : Verdict)
     (hx : __re_nullable x = a.eo) (hy : __re_nullable y = b.eo) :
     __re_nullable (eoApp2 (binTerm k) x y) = (Verdict.combine k a b).eo := by
@@ -318,17 +312,8 @@ private theorem nullableOk {r : Flat} {v : Verdict} (h : r.nullable? = some v) :
           __re_nullable.eq_4, (opaqueTests ho ht).1]
         rfl
     | complement n =>
-      rw [Flat.eo, tokenEo, eoApp1, __re_nullable.eq_10]
-      rw [Flat.nullable?] at h
-      split at h
-      · rename_i b hb
-        cases h
-        rw [ReNullable.nullable_sound _ _ hb]; rfl
-      · split at h
-        · rename_i hs
-          cases h
-          rw [nullable_stuck hs]; rfl
-        · contradiction
+      obtain ⟨a, ha, rfl⟩ := Option.map_eq_some_iff.mp h
+      rw [Flat.eo, tokenEo, eoApp1, __re_nullable.eq_10, nodeNullable_sound ha, neg_eo]
     | anyChar | range | free | bound => cases h; rfl
   | binary k a b iha ihb =>
     simp only [Flat.nullable?, bind, Option.bind_eq_some_iff, pure, Option.some.injEq] at h
@@ -383,16 +368,6 @@ private theorem blockedOk (c : Nat) {r : Flat} (h : r.blocked = true) :
       · rw [iha h]; rfl
       · rw [ihb h, stuckRight]
 
-private theorem charEval (r : Term) (c : Nat) :
-    __str_eval_str_in_re_rec (WordChain.ofWord [c]) r = __re_nullable (__derivative (.String [c]) r) := by
-  by_cases hn : r = .Stuck
-  · subst r; rfl
-  by_cases he : r = .UOp .re_none
-  · subst r; rfl
-  change __str_eval_str_in_re_rec (.Apply (.Apply (.UOp .str_concat) (.String [c])) (.String [])) r = _
-  rw [__str_eval_str_in_re_rec.eq_5 _ _ _ hn he]
-  cases __derivative (.String [c]) r <;> rfl
-
 private theorem nullableMerge {b : Flat} {v : Verdict} (h : b.nullable? = some v) :
     __re_nullable (__re_concat_merge emp b.eo) = v.eo := by
   have hn := nullableOk h
@@ -445,6 +420,66 @@ private theorem afterStarOk {b : Flat} {c : Nat} {v : Verdict} (s : Regex)
     · contradiction
   · contradiction
 
+/-- The derivative of a complement is either stuck or another complement.
+In the latter case concatenation cannot discard the remaining operands. -/
+private theorem mergeComplement (d : Term) {b : Flat} {v w : Verdict}
+    (hd : __re_nullable d = v.eo) (hb : b.nullable? = some w) :
+    __re_nullable (__re_concat_merge (__eo_mk_apply (.UOp .re_comp) d) b.eo) =
+      (Verdict.combine .concat v.neg w).eo := by
+  by_cases hs : d = .Stuck
+  · subst d; cases v <;> first | rfl | cases hd
+  have hv := complementNullable d hd
+  have hw := nullableOk hb
+  rw [__eo_mk_apply.eq_3 _ _ (by simp) hs] at hv ⊢
+  by_cases he : ∃ x y, b.eo = cat x y
+  · obtain ⟨x, y, he⟩ := he
+    rw [he, cat] at hw ⊢
+    rw [__re_concat_merge.eq_5 _ _ _ (by simp) (by simp) (by simp), __re_nullable.eq_9, hv, hw]
+    cases v <;> cases w <;> rfl
+  simp only [not_exists] at he
+  by_cases ht : b.eo = emp
+  · rw [ht] at hw ⊢
+    rw [emp, __re_concat_merge.eq_7 _ (by simp) (by simp) (by simp), hv]
+    change Term.Boolean true = _ at hw
+    cases w <;> cases hw
+    cases v with
+    | value a => cases a <;> rfl
+    | stuck => rfl
+  rw [__re_concat_merge.eq_8 _ _ (by simp) (by simp) (by simp) (flat_ne _) he ht (by simp),
+    __re_nullable.eq_9, hv, __re_nullable.eq_9, hw]
+  cases w with
+  | stuck => cases v <;> rfl
+  | value a => cases a <;> cases v <;> rfl
+
+private theorem complementPrefixOk {n : Node} {b : Flat} {c : Nat} {v : Verdict}
+    (h : b.complementPrefix? n c = some v) :
+    __re_nullable (__derivative (.String [c])
+      (Flat.binary .concat (.atom (.complement n)) b).eo) = v.eo := by
+  unfold Flat.complementPrefix? at h
+  obtain ⟨a, ha, h⟩ := Option.bind_eq_some_iff.mp h
+  rw [Flat.eo, Flat.eo, tokenEo, binTerm, eoApp2, eoApp1, __derivative.eq_3 _ _ _ (by simp),
+    __re_nullable.eq_10, nodeNullable_sound ha, __derivative.eq_5 _ _ (by simp)]
+  cases a with
+  | stuck => cases h; rfl
+  | value a =>
+    cases a
+    · cases b <;> try contradiction
+      obtain ⟨w, hw, rfl⟩ := Option.map_eq_some_iff.mp h
+      have he (d : Term) : __re_ac_merge (.UOp .re_union) (.UOp .re_none)
+          (__re_concat_merge (__eo_mk_apply (.UOp .re_comp) d) emp) =
+          __eo_mk_apply (.UOp .re_comp) d := by
+        by_cases hd : d = .Stuck
+        · subst d; rfl
+        rw [__eo_mk_apply.eq_3 _ _ (by simp) hd]; rfl
+      change __re_nullable (__re_ac_merge (.UOp .re_union) (.UOp .re_none)
+        (__re_concat_merge (__eo_mk_apply (.UOp .re_comp) (__derivative (.String [c]) n.toEo)) emp)) = _
+      rw [he]
+      exact complementNullable _ (partialChar_sound c n hw)
+    · simp only [bind, Option.bind_eq_some_iff, pure, Option.some.injEq] at h
+      obtain ⟨u, hu, w, hw, rfl⟩ := h
+      obtain ⟨q, hq, rfl⟩ := Option.map_eq_some_iff.mp hu
+      exact mergeComplement _ (partialChar_sound c n hq) hw
+
 private theorem charBaseOk {r : Flat} {c : Nat} {v : Verdict} (h : r.charBase? c = some v) :
     __str_eval_str_in_re_rec (WordChain.ofWord [c]) r.eo = v.eo := by
   unfold Flat.charBase? at h
@@ -458,7 +493,13 @@ private theorem charBaseOk {r : Flat} {c : Nat} {v : Verdict} (h : r.charBase? c
     obtain ⟨w, hw, rfl⟩ := h
     rw [constantSound hr]; exact acceptsSound hw
   split at h
+  · obtain ⟨w, hw, rfl⟩ := Option.map_eq_some_iff.mp h
+    rw [charEval, Flat.eo, tokenEo, eoApp1, __derivative.eq_5 _ _ (by simp)]
+    exact complementNullable _ (partialChar_sound c _ hw)
+  split at h
   · rename_i a b
+    split at h
+    · rw [charEval]; exact complementPrefixOk h
     simp only [bind, Option.bind_eq_some_iff] at h
     obtain ⟨re, hr, h⟩ := h
     split at h
@@ -478,20 +519,6 @@ private theorem charBaseOk {r : Flat} {c : Nat} {v : Verdict} (h : r.charBase? c
       · exact nullableMerge h
       · contradiction
   · contradiction
-
-private theorem starMerge (d r : Term) {v : Verdict} (h : __re_nullable d = v.eo) :
-    __re_nullable (__re_concat_merge d (.Apply (.UOp .re_mult) r)) = v.eo := by
-  by_cases hd : d = .Stuck
-  · subst d; exact h
-  by_cases he : d = .UOp .re_none
-  · subst d; exact h
-  by_cases hw : d = emp
-  · subst d; exact h
-  rw [__re_concat_merge.eq_8 _ _ hd he hw (by simp) (by simp) (by simp) (by simp),
-    __re_nullable.eq_9, h]
-  cases v with
-  | value b => cases b <;> rfl
-  | stuck => rfl
 
 private theorem charOk {r : Flat} {c : Nat} {v : Verdict} (h : r.char? c = some v) :
     __str_eval_str_in_re_rec (WordChain.ofWord [c]) r.eo = v.eo := by

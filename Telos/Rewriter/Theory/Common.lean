@@ -154,11 +154,19 @@ private def byReAtom (n m : Node) : Option (Rw n) :=
 
 private def byReComposite (n m : Node) : Option (Rw n) :=
   match hi : ReComposite.input? n with
-  | none => if ReComposite.blocked n then none else byChecker .str_in_re_eval n m
+  | none =>
+    if ReComposite.blocked n then none
+    else match hs : ReComposite.single? n with
+      | none => byChecker .str_in_re_eval n m
+      | some .stuck => none
+      | some (.value b) =>
+        if h : Node.mkBool b = m ∧ (Node.eqNode n m).smtTypeF = .Bool then
+          some ⟨m, .static .reComposite (.inr ⟨b, hs, h⟩) (.refl m)⟩
+        else none
   | some input =>
     Profile.time "static: side conditions" (fun _ => "str_in_re_eval") fun _ =>
       if h : ReComposite.check input n m = true then
-        have accepted : ReComposite.Ok n m := ⟨input, hi, h⟩
+        have accepted : ReComposite.Ok n m := .inl ⟨input, hi, h⟩
         some ⟨m, .static .reComposite accepted (.refl m)⟩
       else none
 

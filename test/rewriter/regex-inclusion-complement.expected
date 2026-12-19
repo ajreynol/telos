@@ -6,3 +6,9 @@ re.none
 (re.inter (str.to_re "") (re.comp (re.++ (re.comp (re.* (str.to_re (str.substr x 0 1)))) (re.* re.allchar))))
 (str.in_re "a" (re.* (re.comp (str.to_re (str.substr x 0 1)))))
 false
+(re.* re.allchar)
+(let ((_let_1 (str.to_re "a"))) (re.union (re.* (re.comp (re.++ _let_1 (re.* (str.to_re x))))) (re.comp _let_1)))
+(re.union (re.* (re.comp (re.++ (re.range "a" "z") (str.to_re x)))) (re.comp (str.to_re "b")))
+(re.inter (str.to_re "b") (re.comp (re.++ (re.comp (re.++ (re.range "a" "z") (str.to_re x))) (re.* re.allchar))))
+(re.union (re.* (re.comp (re.++ (re.* re.allchar) (str.to_re x)))) (re.comp (str.to_re "a")))
+(re.union (re.* (re.comp (re.++ (str.to_re x) re.allchar))) (re.comp (str.to_re "a")))

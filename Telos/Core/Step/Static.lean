@@ -129,7 +129,7 @@ inductive StaticProc where
   | strOverlap (rule : StrOverlap.Rule)
   /-- Evaluate membership in a wildcard regex or a constant character range. -/
   | reAtom
-  /-- Decide membership in a constant regex by taking native derivatives. -/
+  /-- Decide regex membership by taking native derivatives, including a symbolic suffix. -/
   | reComposite
   /-- Find the first match of a constant regex from an in-range index. -/
   | reIndexOf

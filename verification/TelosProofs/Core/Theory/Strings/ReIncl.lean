@@ -19,7 +19,7 @@ namespace Telos
 
 namespace ReIncl
 
-open Ops Correct
+open Ops Correct ReComposite
 
 variable {α : Type} [Ops α] [Correct α]
 
