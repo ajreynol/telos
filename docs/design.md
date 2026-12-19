@@ -121,13 +121,11 @@ in telos's own specification files, including ordinary node operations.
    cases, including regex evaluation, consumption and sequence multiset
    comparisons. The profile reports when a fallback builds a CPC formula
    and when regex consumption translates the inputs to compute a result.
-2. Handle set variables in [sequence element comparisons](../Telos/Core/Theory/Strings/SeqEval.lean).
-   For distinct variables `s` and `t` of sort `(Set Int)`, simplifying
-   `(seq.indexof (seq.++ (seq.unit s) (seq.unit t)) (seq.unit t) 0)`
-   still translates both sets to CPC terms. The search stays undecided.
-   This also matters for nested sequences. Comparing `[s, {0}]` with
-   `[t, {1}]` blocks at the first pair, so CPC cannot use the difference
-   at the second pair.
+2. Handle symbolic arithmetic in [sequence element comparisons](../Telos/Core/Theory/Strings/SeqEval.lean).
+   For integer `x`, let `a = [{x + 1}, {0}]` and `b = [{5}, {1}]`.
+   Searching for `b` in `[a, b]` returns index `1`. The solver still
+   translates both sequences to CPC terms because it cannot compare
+   `x + 1` with `5` on nodes. The second pair establishes the mismatch.
 3. Keep term construction for proof export separate from solving. Check
    that the same inputs give the same results with and without proof output.
 

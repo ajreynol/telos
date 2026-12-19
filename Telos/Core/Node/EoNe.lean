@@ -34,6 +34,8 @@ inductive EoKey where
   | rat (q : Rat)
   /-- An empty sequence (of any element type). -/
   | emptySeq
+  /-- An empty set (of any element type). -/
+  | emptySet
   /-- A declared constant, by its number (`constId`). -/
   | var (id : Nat)
   /-- A bound variable, by the code points of its CPC name. -/
@@ -68,6 +70,7 @@ def eoView : Node → Option (EoKey × List Node)
   | .const (.boolean b) => some (.bool b, [])
   | .const (.rational q) => some (.rat q, [])
   | .const (.emptySeq _) => some (.emptySeq, [])
+  | .const (.emptySet _) => some (.emptySet, [])
   | .var name _ => some (.var (constId name), [])
   | .boundVar name _ => some (.bound (name.toList.map Char.toNat), [])
   | .skolem id cs => some (.skolem id, cs.toList)

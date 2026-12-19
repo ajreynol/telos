@@ -231,7 +231,7 @@ a symbolic suffix.
 `ConcatEq.mkList` rebuilds the answer using the typed empty sequence,
 a single unit or a concatenation. The exporter emits `seq-eval-op`.
 
-For sequence-valued elements, `SeqEval.compareValue?` checks aligned units
+For sequence-valued elements, `SeqEval.compareResult?` checks aligned units
 in order. If CPC finds no mismatch at one position, a later element can
 still distinguish the sequences. An unmatched unit proves a length
 difference, even with a symbolic suffix. A free or bound sequence variable
@@ -241,7 +241,7 @@ pair to the CPC comparison.
 Nested comparisons use `DtRewrite.clash?` for constructor clashes and
 `SetEval.apart` for finite set constants. For unions of singletons,
 `SeqEval.compareSetElems?` looks for a member that differs from every
-member of the other set. It uses `SeqEval.compareValue?` recursively
+member of the other set. It uses `SeqEval.compareResult?` recursively
 on the element sort, so sets and sequences can contain each other.
 For example, `{x, 0}` differs from `{1}` for any `x`. Both directions
 of non-inclusion must return a Boolean, even when the first finds a
@@ -252,8 +252,20 @@ comparison reuses that result.
 Consider the sequences `a = [{x}, {0}]` and `b = [{y}, {1}]` for integer
 variables `x` and `y`. The first pair yields no evidence of a difference.
 The second pair establishes one, so searching for `b` in `[a, b]` returns
-index `1`. If the first comparison is unsupported, the node check stops
-before the second pair and leaves the result to CPC.
+index `1`.
+
+For set variables `s` and `t`, comparing `[s, {0}]` with `[t, {1}]` works
+differently. CPC cannot check non-inclusion for a free or bound set
+variable. The result `some .blocked` stops the scan before the second pair
+and leaves the search undecided. Comparing `[s, {0}]` with `[s, {1}]`
+passes the equality test at the first pair, so the second pair decides
+the mismatch.
+
+CPC tests term equality before inspecting the members of a set or sequence.
+When an inner comparison blocks, `Node.eoNe` checks that the enclosing
+terms differ. If it cannot establish this, or the node rule lacks support
+for a component, `compareResult?` returns `none` and the general comparison
+handles the pair.
 
 An empty sequence cannot contain a concatenation with a `seq.unit`
 anywhere in it. The rewriter proves this for one unit with

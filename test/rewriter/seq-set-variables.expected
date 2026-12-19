@@ -1,0 +1,8 @@
+(let ((_let_1 (seq.unit t))) (str.indexof (str.++ (seq.unit s) _let_1) _let_1 0))
+(= (seq.unit s) (seq.unit (set.singleton 0)))
+(= (seq.unit (as set.empty (Set Int))) (seq.unit s))
+(= (seq.unit (set.singleton s)) (seq.unit (set.singleton t)))
+(let ((_let_1 (seq.unit (str.++ (seq.unit t) (seq.unit (set.singleton 1)))))) (str.indexof (str.++ (seq.unit (str.++ (seq.unit s) (seq.unit (set.singleton 0)))) _let_1) _let_1 0))
+1
+(= (seq.unit (set.singleton (str.++ (seq.unit s) (seq.unit (set.singleton 0))))) (seq.unit (set.singleton (str.++ (seq.unit t) (seq.unit (set.singleton 1))))))
+false

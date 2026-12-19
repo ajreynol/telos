@@ -1815,6 +1815,35 @@ private def pairSet (a b : Node) := mkNode .SET_UNION #[singleSet a, singleSet b
     SeqEval.compareSets? T (singleSet a) (singleSet c) == some false &&
     seqEvalStep (StrConcat.contains (unitOf (singleSet a)) (unitOf (singleSet b))) mkFalse
 
+-- Distinct set variables block non-inclusion, including beneath a singleton.
+#guard Id.run do
+  let T := TypeNode.set .integer
+  let t := Node.var "t" T
+  let u := Node.boundVar "u" T
+  return decide (SeqEval.compareResult? T s t = some .blocked) &&
+    decide (SeqEval.compareResult? T u e = some .blocked) &&
+    decide (SeqEval.compareResult? T (singleSet x) u = some .blocked) &&
+    decide (SeqEval.compareResult? (.set T) (singleSet s) (singleSet t) = some .blocked) &&
+    SeqEval.compareValue? T u u == some false
+
+-- A witness in one direction cannot override a blocked reverse test.
+#guard Id.run do
+  let T := TypeNode.set (.set .integer)
+  let a := pairSet (singleSet (int 0)) s
+  let b := singleSet (singleSet (int 1))
+  return decide (SeqEval.compareResult? T a b = some .blocked) &&
+    decide (SeqEval.compareResult? T b a = some .blocked)
+
+-- A blocked first unit prevents a later mismatch from deciding the search.
+#guard Id.run do
+  let T := TypeNode.set .integer
+  let a := seqOf #[s, singleSet (int 0)]
+  let b := seqOf #[.var "t" T, singleSet (int 1)]
+  let c := seqOf #[s, singleSet (int 1)]
+  return decide (SeqEval.compareResult? (.sequence T) a b = some .blocked) &&
+    (StringsRewriter.seqEval (StrConcat.indexOf (seqOf #[a, b]) (unitOf b) (int 0))).isNone &&
+    seqEvalStep (StrConcat.indexOf (seqOf #[a, c]) (unitOf c) (int 0)) (int 1)
+
 -- An unsupported reverse comparison must also stop an enclosing scan.
 #guard Id.run do
   let a := pairSet (int 0) y

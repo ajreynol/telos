@@ -190,6 +190,7 @@ def keyOf : Term → Option EoKey
   | .Boolean b => some (.bool b)
   | .Rational q => some (.rat q)
   | .UOp1 .seq_empty _ => some .emptySeq
+  | .UOp1 .set_empty _ => some .emptySet
   | .UConst id _ => some (.var id)
   | .Var (.String name) _ => some (.bound name)
   | .UOp2 ._at_quantifiers_skolemize _ _ => some (.skolem .QUANTIFIERS_SKOLEMIZE)
