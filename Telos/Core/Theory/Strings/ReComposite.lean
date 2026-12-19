@@ -134,13 +134,6 @@ decreasing_by
     | (have hs := Array.sizeOf_lt_of_mem c.2; simp [Node.app.sizeOf_spec]; omega)
     | (simp [Node.app.sizeOf_spec]; omega)
 
-/-- Neither the literal-string test nor character extraction can succeed
-on a symbolic string or an unflattened concatenation. -/
-def symbolicWord (s : Node) : Bool :=
-  match s with
-  | .app (.kind .STRING_CONCAT) cs => 2 ≤ cs.size
-  | _ => StrMultiset.opaqueNode false s && StrMultiset.isString s
-
 /-- A derivative only inspects the suffix after a nullable prefix. -/
 def prefixBlocked {α : Type} (blocked nullable : α → Bool) : List α → Bool
   | [] => false
@@ -151,7 +144,9 @@ Nullability also needs every concatenand, but ignores the body of a star. -/
 def blockedTest (deriv : Bool) : Node → Bool
   | .var .. | .boundVar .. => true
   | .app (.kind .ITE) ⟨[_, _, _]⟩ => true
-  | .app (.kind .STRING_TO_REGEXP) ⟨[s]⟩ => symbolicWord s
+  | .app (.kind .STRING_TO_REGEXP) ⟨[s]⟩ => StrMultiset.symbolicWord s
+  | .app (.kind .REGEXP_RANGE) ⟨[lo, hi]⟩ =>
+    deriv && (StrMultiset.symbolicWord lo || StrMultiset.symbolicWord hi)
   | .app (.kind .REGEXP_COMPLEMENT) ⟨[r]⟩ => blockedTest deriv r
   | .app (.kind .REGEXP_STAR) ⟨[r]⟩ => deriv && blockedTest deriv r
   | .app (.kind k) cs =>

@@ -48,11 +48,19 @@ distinct nodes, so only reject a pair of symbols when their terms differ. -/
 def sameNode? (a b : Node) : Option Bool :=
   if sameOpaque a b then some true else if a.eoNe b then some false else none
 
+def sameEndpoint? : Endpoint → Endpoint → Option Bool
+  | .char a, .char b => some (a == b)
+  | .symbolic a _, .symbolic b _ => sameNode? a b
+  | _, _ => some false
+
 def sameToken? : Token → Token → Option Bool
   | .free x, .free y => some (constId x == constId y)
   | .bound x, .bound y => some (x.toList.map Char.toNat == y.toList.map Char.toNat)
   | .literal (.opaque a ..), .literal (.opaque b ..)
   | .complement a, .complement b => sameNode? a b
+  | .range l h, .range i j => do
+    if !(← sameEndpoint? l i) then return false
+    sameEndpoint? h j
   | .conditional c a b, .conditional d x y => do
     if !(← sameNode? c d) then return false
     if !(← sameNode? a x) then return false
@@ -76,7 +84,8 @@ def constant? : Flat → Option Regex
   | .atom (.literal (.char c)) => some (.word [c.val])
   | .atom (.literal (.opaque ..)) => none
   | .atom .anyChar => some .allchar
-  | .atom (.range l h) => some (.range l h)
+  | .atom (.range (.char l) (.char h)) => some (.range l h)
+  | .atom (.range ..) => none
   | .atom (.complement n) => (decode? n).map .complement
   | .star a => (constant? a).map .star
   | .binary k a b => do return .binary k (← constant? a) (← constant? b)
@@ -97,6 +106,8 @@ blocked test stops CPC even if the head's derivative is known. -/
 def Flat.blocked : Flat → Bool
   | .atom (.free _) | .atom (.bound _) | .atom (.conditional ..) => true
   | .atom (.literal (.opaque ..)) => true
+  | .atom (.range (.char _) (.char _)) => false
+  | .atom (.range ..) => true
   | .atom (.complement n) => blockedTest true n
   | .star a => a.blocked
   | .binary .concat a b =>
@@ -189,6 +200,10 @@ def ranges? (l h i j : Nat) : Option Bool :=
   if ReAtom.code l < 0 || ReAtom.code h < 0 || ReAtom.code i < 0 || ReAtom.code j < 0 then none
   else some (ReAtom.inside l i h && ReAtom.inside l j h)
 
+private def hashEndpoint : Endpoint → UInt64
+  | .char c => hash c
+  | .symbolic n _ => hash n
+
 /-- Bound the cost of hashing shared suffixes. -/
 def hashFlat : Nat → Flat → UInt64
   | 0, _ => 0
@@ -197,7 +212,7 @@ def hashFlat : Nat → Flat → UInt64
   | _ + 1, .atom (.conditional c a b) => mixHash 10 (hash (c, a, b))
   | _ + 1, .atom (.literal (.char c)) => mixHash 1 (hash c.val)
   | _ + 1, .atom (.literal (.opaque n ..)) => mixHash 2 (hash n)
-  | _ + 1, .atom (.range i j) => mixHash (hash i) (hash j)
+  | _ + 1, .atom (.range i j) => mixHash (hashEndpoint i) (hashEndpoint j)
   | _ + 1, .atom (.complement n) => mixHash 3 (hash n)
   | n + 1, .star r => mixHash 4 (hashFlat n r)
   | n + 1, .binary k a b => mixHash (k.ctorIdx.toUInt64 + 5) (mixHash (hashFlat n a) (hashFlat n b))

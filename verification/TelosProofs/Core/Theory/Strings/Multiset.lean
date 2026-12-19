@@ -429,6 +429,31 @@ theorem opaqueGood {n : Node} (h : opaqueNode false n = true) (ht : isString n =
     (Atom.opaque n).Good :=
   ⟨stringOfCheck ht, noString (opaqueHead h (stringOfCheck ht))⟩
 
+theorem opaqueLengthCode {n : Node} (h : (Atom.opaque n).Good) :
+    __eo_len n.toEo = .Stuck ∧ __eo_to_z n.toEo = .Stuck := by
+  obtain ⟨ty, hn⟩ := h
+  change termTy n.toEo = _ at ty
+  generalize he : n.toEo = t at ty ⊢
+  cases t <;> try exact ⟨rfl, rfl⟩
+  all_goals first
+    | (rw [termTy_numeral] at ty; cases ty)
+    | (rw [termTy_rational] at ty; cases ty)
+    | exact (hn _ he).elim
+    | (rw [termTy_binary, native_ite] at ty; split at ty <;> cases ty)
+
+theorem symbolicTests {n : Node} (h : symbolicWord n = true) :
+    __eo_len n.toEo = .Stuck ∧ __eo_to_z n.toEo = .Stuck := by
+  unfold symbolicWord at h
+  split at h
+  · rename_i cs
+    have hs := of_decide_eq_true h
+    rw [toEo_ra (op := .str_concat) (nil := .typed) rfl hs]
+    cases he : cs.toList with
+    | nil => simp [show cs = #[] by simpa using he] at hs
+    | cons => exact ⟨rfl, rfl⟩
+  · obtain ⟨ho, ht⟩ := Bool.and_eq_true_iff.mp h
+    exact opaqueLengthCode (opaqueGood ho ht)
+
 private theorem opaqueIntro [LogosFacts] {n : Node} (h : opaqueNode false n = true)
     (ht : termTy n.toEo = .Seq .Char) :
     __eo_list_singleton_intro (.UOp .str_concat) n.toEo = strList [n.toEo] := by

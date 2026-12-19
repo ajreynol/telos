@@ -591,9 +591,9 @@ theorem opaqueTests {n : Node} (ho : StrMultiset.opaqueNode false n = true)
 private def runTest (deriv : Bool) (c : Nat) (r : Term) : Term :=
   if deriv then __derivative (.String [c]) r else __re_nullable r
 
-private theorem word_stuck (deriv : Bool) (c : Nat) {s : Node} (h : symbolicWord s = true) :
+private theorem word_stuck (deriv : Bool) (c : Nat) {s : Node} (h : StrMultiset.symbolicWord s = true) :
     runTest deriv c (.Apply (.UOp .str_to_re) s.toEo) = .Stuck := by
-  unfold symbolicWord at h
+  unfold StrMultiset.symbolicWord at h
   split at h
   · rename_i cs
     have hs := of_decide_eq_true h
@@ -655,6 +655,17 @@ private theorem prefix_stuck (c : Nat) {cs : Array Node} (xs : List { x // x ∈
     · rw [hn x h]; rfl
     · rw [ReNullable.nullable_sound _ _ hn, eo_ite_true, next ht]; rfl
 
+theorem range_stuck (c : Nat) {l h : Term}
+    (hs : __eo_to_z l = .Stuck ∨ __eo_to_z h = .Stuck) :
+    __derivative (.String [c]) (eoApp2 .re_range l h) = .Stuck := by
+  rw [eoApp2, __derivative.eq_9 _ _ _ (by simp), ReAtom.asCode]
+  rcases hs with hs | hs
+  · rw [hs]; rfl
+  · rw [hs]
+    have hand (a : Term) : __eo_and a .Stuck = .Stuck := by cases a <;> rfl
+    change __eo_ite (__eo_and _ .Stuck) _ _ = _
+    rw [hand]; rfl
+
 private theorem test_stuck (deriv : Bool) (c : Nat) {r : Node} (h : blockedTest deriv r = true) :
     runTest deriv c r.toEo = .Stuck := by
   revert deriv
@@ -669,6 +680,12 @@ private theorem test_stuck (deriv : Bool) (c : Nat) {r : Node} (h : blockedTest 
     rw [toEo_iteN]; cases deriv <;> rfl
   · rw [toEo_spine1 (op := .str_to_re) rfl]
     exact word_stuck deriv c h
+  · obtain ⟨rfl, ho⟩ := Bool.and_eq_true_iff.mp h
+    rw [toEo_spine2 (op := .re_range) rfl]
+    apply range_stuck
+    simp only [Bool.or_eq_true] at ho
+    exact ho.imp (fun hl => (StrMultiset.symbolicTests hl).2)
+      (fun hh => (StrMultiset.symbolicTests hh).2)
   · rename_i r
     have hr := ih r (by change sizeOf r < sizeOf (mkNode .REGEXP_COMPLEMENT #[r]); simp [mkNode]; omega) deriv h
     rw [toEo_spine1 (op := .re_comp) rfl]
@@ -685,7 +702,7 @@ private theorem test_stuck (deriv : Bool) (c : Nat) {r : Node} (h : blockedTest 
     change __derivative (.String [c]) r.toEo = _ at hr
     change __derivative (.String [c]) _ = _
     rw [toEo_spine1 (op := .re_mult) rfl, __derivative.eq_6 _ _ (by simp), hr]; rfl
-  · rename_i k cs _ _ _ _
+  · rename_i k cs _ _ _ _ _
     have child (x : { x // x ∈ cs }) := ih x.1 (by
       have hl := Array.sizeOf_lt_of_mem x.2
       change sizeOf x.1 < sizeOf (Node.app (.kind k) cs)

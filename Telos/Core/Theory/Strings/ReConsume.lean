@@ -29,12 +29,27 @@ def letter? : Atom → Option Letter
       some (.opaque n (Bool.and_eq_true_iff.mp h).1 (Bool.and_eq_true_iff.mp h).2)
     else none
 
+/-- Flattening preserves range endpoints. A symbolic endpoint prevents
+a character comparison but can remain in an unconsumed suffix. -/
+inductive Endpoint where
+  | char (c : Nat)
+  | symbolic (n : Node) (h : symbolicWord n = true)
+  deriving DecidableEq
+
+def endpoint? : Node → Option Endpoint
+  | .const (.string [c]) => some (.char c)
+  | n => if h : symbolicWord n then some (.symbolic n h) else none
+
+def Endpoint.node : Endpoint → Node
+  | .char c => .const (.string [c])
+  | .symbolic n _ => n
+
 inductive Token where
   | literal (l : Letter)
   | free (name : String)
   | bound (name : String)
   | anyChar
-  | range (lo hi : Nat)
+  | range (lo hi : Endpoint)
   | complement (body : Node)
   /-- Flattening leaves a conditional intact. Consumption stops at
   this component and preserves both branches in the remainder. -/
@@ -56,7 +71,7 @@ def sameOpaque : Node → Node → Bool
 def compareAtom : Atom → Token → Comparison
   | .char c, .literal (.char a) => if c == a.val then .matched else .rejected
   | .char _, .anyChar => .matched
-  | .char c, .range lo hi => if ReAtom.inside lo c hi then .matched else .rejected
+  | .char c, .range (.char lo) (.char hi) => if ReAtom.inside lo c hi then .matched else .rejected
   | .opaque a, .literal (.opaque b ..) =>
     if sameOpaque a b then .matched else if a.eoNe b then .stalled else .unsupported
   | _, _ => .stalled
@@ -103,7 +118,7 @@ def collectRegex : List Token → List Letter → List Node
   | .bound x :: rs, rev => flush rev (.boundVar x .regExp :: collectRegex rs [])
   | .anyChar :: rs, rev => flush rev (mkNode .REGEXP_ALLCHAR #[] :: collectRegex rs [])
   | .range lo hi :: rs, rev =>
-    flush rev (mkNode .REGEXP_RANGE #[.const (.string [lo]), .const (.string [hi])] :: collectRegex rs [])
+    flush rev (mkNode .REGEXP_RANGE #[lo.node, hi.node] :: collectRegex rs [])
   | .complement body :: rs, rev => flush rev (mkNode .REGEXP_COMPLEMENT #[body] :: collectRegex rs [])
   | .conditional c a b :: rs, rev => flush rev (iteNode c a b :: collectRegex rs [])
 
@@ -158,7 +173,8 @@ def pieces? (r : Node) : Option Pieces :=
     let ls ← (← atoms? false s).mapM letter?
     return .fixed (ls.map .literal)
   | .app (.kind .REGEXP_ALLCHAR) ⟨[]⟩ => some (.fixed [.anyChar])
-  | .app (.kind .REGEXP_RANGE) ⟨[.const (.string [lo]), .const (.string [hi])]⟩ => some (.fixed [.range lo hi])
+  | .app (.kind .REGEXP_RANGE) ⟨[lo, hi]⟩ => do
+    return .fixed [.range (← endpoint? lo) (← endpoint? hi)]
   | .app (.kind .REGEXP_COMPLEMENT) ⟨[a]⟩ => some (.fixed [.complement a])
   | .app (.kind .ITE) ⟨[c, a, b]⟩ => some (.fixed [.conditional c a b])
   | .app (.kind .REGEXP_STAR) ⟨[a]⟩ => do return .star [] (← pieces? a) (.fixed [])

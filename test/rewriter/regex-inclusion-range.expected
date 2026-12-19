@@ -1,0 +1,18 @@
+true
+false
+(str.in_re x (re.range x y))
+(str.in_re x (re.range x "z"))
+(str.in_re x (re.range "a" y))
+(str.in_re "a" (re.range x y))
+false
+re.none
+(re.* re.allchar)
+(re.inter (re.range x "z") (re.comp (re.range "a" "z")))
+(re.union (re.range "a" y) (re.comp (re.range "a" "z")))
+(re.inter (re.range "a" "z") (re.comp (re.range x "z")))
+(re.union (re.range "a" "z") (re.comp (re.range "a" y)))
+(re.inter (re.range x y) (re.comp (re.* (re.range y x))))
+(re.inter (str.to_re "a") (re.comp (re.range x "z")))
+(re.union (re.* (re.comp (re.range "a" y))) (re.comp (str.to_re "b")))
+re.none
+(re.* re.allchar)

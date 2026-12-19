@@ -92,7 +92,8 @@ private theorem constantSound {a : Flat} {r : Regex} (h : constant? a = some r) 
     cases t with
     | free | bound | conditional => contradiction
     | literal l => cases l <;> cases h; rfl
-    | anyChar | range => cases h; rfl
+    | anyChar => cases h; rfl
+    | range l u => cases l <;> cases u <;> cases h; rfl
     | complement n =>
       obtain ⟨b, hb, rfl⟩ := Option.map_eq_some_iff.mp h
       rw [Flat.eo, tokenEo, decodeEo hb]; rfl
@@ -113,6 +114,18 @@ private theorem sameNodeSound {a b : Node} {v : Bool} (h : sameNode? a b = some 
     · rename_i e; cases h; simp [EoNeProof.eoNe_sound e]
     · contradiction
 
+private theorem sameEndpointSound {a b : Endpoint} {v : Bool} (h : sameEndpoint? a b = some v) :
+    v = true ↔ a.eo = b.eo := by
+  have ne {n : Node} (hn : StrMultiset.symbolicWord n = true) (c : Nat) : n.toEo ≠ .String [c] := by
+    intro he
+    have hl := (StrMultiset.symbolicTests hn).1
+    rw [he] at hl; cases hl
+  cases a <;> cases b <;> simp [sameEndpoint?, Endpoint.eo] at h ⊢
+  · simp [← h]
+  · rename_i hn; simp [← h, Ne.symm (ne hn _)]
+  · rename_i hn _; simp [← h, ne hn _]
+  · exact sameNodeSound h
+
 private theorem sameTokenSound {a b : Token} {v : Bool} (h : sameToken? a b = some v) :
     v = true ↔ tokenEo a = tokenEo b := by
   cases a <;> cases b <;> simp [sameToken?, tokenEo, eoApp1, eoApp2] at h ⊢
@@ -124,6 +137,10 @@ private theorem sameTokenSound {a b : Token} {v : Bool} (h : sameToken? a b = so
   · rename_i n ho ht; simp [← h, Ne.symm ((StrMultiset.opaqueGood ho ht).2 _)]
   · rename_i n ho ht _; simp [← h, (StrMultiset.opaqueGood ho ht).2 _]
   · exact sameNodeSound h
+  · obtain ⟨u, hu, h⟩ := Option.bind_eq_some_iff.mp h
+    cases u
+    · cases h; simp [← sameEndpointSound hu]
+    simp [← sameEndpointSound hu, sameEndpointSound h]
   obtain ⟨u, hu, h⟩ := Option.bind_eq_some_iff.mp h
   cases u
   · cases h; simp [← sameNodeSound hu]
@@ -347,6 +364,14 @@ private theorem blockedOk (c : Nat) {r : Flat} (h : r.blocked = true) :
         rw [Flat.eo, tokenEo, Letter.atom, StrMultiset.Atom.term, eoApp1,
           __derivative.eq_8 _ _ ((StrMultiset.opaqueGood ho ht).2 []) (by simp), (opaqueTests ho ht).2]
         rfl
+    | range l u =>
+      apply range_stuck
+      cases l with
+      | symbolic _ hl => exact .inl (StrMultiset.symbolicTests hl).2
+      | char =>
+        cases u with
+        | char => contradiction
+        | symbolic _ hu => exact .inr (StrMultiset.symbolicTests hu).2
     | complement n =>
       rw [Flat.eo, tokenEo, eoApp1, __derivative.eq_5 _ _ (by simp), derivative_stuck c h]
       rfl
@@ -540,6 +565,31 @@ private theorem wordLeaf (r : Flat) (w : List Nat) (hw : (w.length : Int) < 4294
     intro b hb; cases hb; rw [e]; exact h _ rfl
   · rw [Leaf.ofResult, LeafOk, e]; exact h _ rfl
 
+private theorem rangePairStuck {l h i j : Term}
+    (hs : __eo_to_z l = .Stuck ∨ __eo_to_z h = .Stuck ∨
+          __eo_to_z i = .Stuck ∨ __eo_to_z j = .Stuck) :
+    __str_re_includes_base_rec (eoApp2 .re_range l h) (eoApp2 .re_range i j) = .Stuck := by
+  have stop (t : Term) : __eo_requires t (.Boolean false) .Stuck = .Stuck := by
+    simp [__eo_requires, native_ite]
+  have bad (t : Term) : __eo_requires (__eo_is_neg .Stuck) (.Boolean false) t = .Stuck := by rfl
+  rw [eoApp2, eoApp2, __str_re_includes_base_rec.eq_5]
+  rcases hs with hs | hs | hs | hs <;> rw [hs, bad] <;> simp only [stop]
+
+private theorem rangeLeafOk (l h i j : Endpoint) :
+    LeafOk (eoApp2 .re_range l.eo h.eo) (eoApp2 .re_range i.eo j.eo) (rangeLeaf l h i j) := by
+  cases l with
+  | symbolic _ hl => exact rangePairStuck (.inl (StrMultiset.symbolicTests hl).2)
+  | char l =>
+    cases h with
+    | symbolic _ hh => exact rangePairStuck (.inr (.inl (StrMultiset.symbolicTests hh).2))
+    | char h =>
+      cases i with
+      | symbolic _ hi => exact rangePairStuck (.inr (.inr (.inl (StrMultiset.symbolicTests hi).2)))
+      | char i =>
+        cases j with
+        | symbolic _ hj => exact rangePairStuck (.inr (.inr (.inr (StrMultiset.symbolicTests hj).2)))
+        | char j => exact rangesOk l h i j
+
 private theorem flatLeaf (a b : Flat) : LeafOk a.eo b.eo (leaf a b) := by
   simp only [leaf]
   split
@@ -560,7 +610,7 @@ private theorem flatLeaf (a b : Flat) : LeafOk a.eo b.eo (leaf a b) := by
   · intro v hv
     cases hv
     rw [Flat.eo, tokenEo, eoApp1, __str_re_includes_base_rec.eq_4 _ _ (flat_ne _) (notWord (by assumption) (by intro l; cases l <;> solve_by_elim))]
-  · exact rangesOk _ _ _ _
+  · exact rangeLeafOk _ _ _ _
   · rename_i hr
     rw [LeafOk, __str_re_includes_base_rec.eq_6]
     · exact flat_ne _

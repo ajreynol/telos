@@ -324,6 +324,13 @@ The search can prove that `(re.* r)` includes `r` without deciding
 `p`. Testing `r` itself against a character or the empty word blocks
 the search, just as it does in CPC.
 
+For `(re.range x y)`, the search compares endpoints for equality before
+it needs their character codes. This lets it prove that a star includes
+its own range even with symbolic endpoints. Comparing two different
+ranges by bounds needs all four codes. A symbolic endpoint blocks that
+comparison and the first derivative, but every range rejects the empty
+word.
+
 An empty word needs only a nullability test. For a complement,
 `ReNullable.nullable?` can decide the body's nullability even when it
 contains symbolic expressions. For example, a star always accepts the
@@ -331,7 +338,7 @@ empty word, so its complement always rejects it. A single character can
 match a star exactly when it matches the body. For a constant regex,
 `ReComposite.accepts?` computes membership by derivatives. A constant
 prefix can also reject the character or consume it and leave a symbolic
-suffix to test for nullability. Range inclusion checks both endpoints.
+suffix to test for nullability.
 
 `ReComposite.partialChar?` handles single-character membership in
 concatenations with a symbolic suffix. The inclusion search uses the
@@ -430,11 +437,13 @@ so the binder cannot capture a free variable.
 splits strings in `str.to_re` into characters and symbolic components,
 including variables, regex unfolding components and replacements.
 Equal components consume one atom even when their length is unknown.
-At a free or bound regex variable or a regex-valued conditional the
-match stops at that end. The other end can still consume characters
-or decide membership. For example, matching `(str.++ "a" x "b")`
-against `(re.++ (str.to_re "a") r (str.to_re "b"))` with a conditional
-`r` leaves `(str.in_re x r)`. Both branches stay intact.
+The match stops at a regex variable, a regex-valued conditional or a
+range with a symbolic endpoint. The other end can still consume
+characters or decide membership. For example, matching
+`(str.++ "a" x "b")` against `(re.++ (str.to_re "a") r (str.to_re "b"))`
+leaves `(str.in_re x r)` for any such `r`. Flattening keeps both
+branches of a conditional and both endpoints of a range intact,
+including any concatenations inside them.
 
 When `Node.eoNe` proves that two CPC terms differ, the match at that
 end stays undecided. A mismatch at the other end can still decide

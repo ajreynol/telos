@@ -56,6 +56,12 @@ def Leaf.ofResult : Option Verdict → Leaf
   | some (.value b) => .done (some b)
   | none => .done none
 
+/-- A symbolic endpoint blocks CPC's comparison of the four codes. -/
+def rangeLeaf (l h i j : ReConsume.Endpoint) : Leaf :=
+  match l, h, i, j with
+  | .char l, .char h, .char i, .char j => .done (ranges? l h i j)
+  | _, _, _, _ => .blocked
+
 /-- Operations needed by the inclusion search on a flattened expression. -/
 class Ops (α : Type) where
   key : α → UInt64
@@ -101,7 +107,7 @@ instance flatOps : Ops Flat where
     | r, .epsilon => .ofResult (r.nullable?)
     | r, .atom (.literal (.char c)) => .ofResult (r.char? c.val)
     | .epsilon, _ | .atom (.literal _), _ => .done (some false)
-    | .atom (.range l h), .atom (.range i j) => .done (ranges? l h i j)
+    | .atom (.range l h), .atom (.range i j) => rangeLeaf l h i j
     | _, _ => .search
 
 def emp : Term := .Apply (.UOp .str_to_re) (.String [])

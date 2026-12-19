@@ -16,6 +16,23 @@ private abbrev strChain := AciProof.chain .str_concat empty
 private abbrev reChain := AciProof.chain .re_concat eps
 private abbrev strList (s : List Atom) : Term := strChain (s.map Atom.term)
 
+def Endpoint.eo : Endpoint → Term
+  | .char c => .String [c]
+  | .symbolic n _ => n.toEo
+
+private theorem Endpoint.nodeEo (e : Endpoint) : e.node.toEo = e.eo := by
+  cases e with
+  | char => rw [Endpoint.node, toEo, Const.toEo]; rfl
+  | symbolic => rfl
+
+private theorem endpointSound {n : Node} {e : Endpoint} (h : endpoint? n = some e) :
+    n.toEo = e.eo := by
+  rw [← Endpoint.nodeEo]
+  unfold endpoint? at h
+  split at h
+  · cases h; rfl
+  · split at h <;> cases h; rfl
+
 def tokenEo : Token → Term
   | .literal l => eoApp1 .str_to_re l.atom.term
   | .free x => .UConst (constId x) TypeNode.regExp.toEo
@@ -23,7 +40,7 @@ def tokenEo : Token → Term
   | .complement b => eoApp1 .re_comp b.toEo
   | .conditional c a b => .Apply (.Apply (.Apply (.UOp .ite) c.toEo) a.toEo) b.toEo
   | .anyChar => .UOp .re_allchar
-  | .range lo hi => eoApp2 .re_range (.String [lo]) (.String [hi])
+  | .range lo hi => eoApp2 .re_range lo.eo hi.eo
 
 private abbrev membership := eoApp2 .str_in_re
 
@@ -329,13 +346,12 @@ private theorem piecesSound [LogosFacts] {n : Node} {p : Pieces} (h : pieces? n 
       rw [he] at hb; cases hb
   · cases h; rw [toEo_app]; exact ⟨tokenFlat .anyChar, by intro b hb; contradiction⟩
   · rename_i lo hi
-    cases h
-    have he : (mkNode .REGEXP_RANGE #[.const (.string [lo]), .const (.string [hi])]).toEo =
-        tokenEo (.range lo hi) := by
-      rw [toEo_k2 (op := .re_range) rfl, toEo, Const.toEo, toEo, Const.toEo]; rfl
-    change FlatTerms (mkNode .REGEXP_RANGE #[.const (.string [lo]), .const (.string [hi])]).toEo _ ∧
-      (∀ b, (mkNode .REGEXP_RANGE #[.const (.string [lo]), .const (.string [hi])]).toEo = _ → _)
-    rw [he]; exact ⟨tokenFlat (.range lo hi), by simp [tokenEo, eoApp2]⟩
+    simp only [bind, Option.bind_eq_some_iff, pure, Option.some.injEq] at h
+    obtain ⟨l, hl, u, hu, rfl⟩ := h
+    change FlatTerms (mkNode .REGEXP_RANGE #[lo, hi]).toEo _ ∧
+      (∀ b, (mkNode .REGEXP_RANGE #[lo, hi]).toEo = _ → _)
+    rw [toEo_k2 (op := .re_range) rfl, endpointSound hl, endpointSound hu]
+    exact ⟨tokenFlat (.range l u), by simp⟩
   · rename_i b
     cases h
     change FlatTerms (mkNode .REGEXP_COMPLEMENT #[b]).toEo _ ∧
@@ -496,14 +512,8 @@ end
 private theorem revPieces (r : Pieces) : __re_rev_map_rev (rePieces r) eps = rePieces r.reverse :=
   revPiecesInto r (.fixed [])
 
-private theorem lenOpaque {n : Node} (h : (Atom.opaque n).Good) : __eo_len n.toEo = .Stuck := by
-  obtain ⟨ht, hn⟩ := h
-  change termTy n.toEo = _ at ht
-  generalize he : n.toEo = e at ht ⊢
-  cases e <;> try rfl
-  · exact False.elim (hn _ he)
-  · rw [termTy_binary, native_ite] at ht
-    split at ht <;> cases ht
+private theorem lenOpaque {n : Node} (h : (Atom.opaque n).Good) : __eo_len n.toEo = .Stuck :=
+  (opaqueLengthCode h).1
 
 private abbrev reList (r : List Token) : Term := reChain (r.map tokenEo)
 
@@ -559,13 +569,19 @@ private theorem compareSound (a : Atom) (p : Token) (s r f : Term) (ha : a.Good)
     cases a with
     | «opaque» n => rw [Atom.term, lenOpaque ha, compareAtom] <;> first | rfl | simp
     | char c =>
-      change __eo_ite (.Boolean true)
-        (__eo_ite (__eo_requires (.Boolean true) (.Boolean true)
-          (__str_eval_str_in_re_rec (__str_flatten (__eo_list_singleton_intro (.UOp .str_concat) (.String [c])))
-            (eoApp2 .re_range (.String [lo]) (.String [hi])))) _ _) _ = _
-      rw [eo_ite_true, requires_true, flatten [c] (by change (1 : Int) < 4294967296; decide),
-        ReAtom.rangeMembership, compareAtom]
-      cases ReAtom.inside lo c hi <;> rfl
+      cases lo with
+      | symbolic n hn => rw [Endpoint.eo, (symbolicTests hn).1]; rfl
+      | char lo =>
+        cases hi with
+        | symbolic n hn => simp only [Endpoint.eo, (symbolicTests hn).1]; rfl
+        | char hi =>
+          change __eo_ite (.Boolean true)
+            (__eo_ite (__eo_requires (.Boolean true) (.Boolean true)
+              (__str_eval_str_in_re_rec (__str_flatten (__eo_list_singleton_intro (.UOp .str_concat) (.String [c])))
+                (eoApp2 .re_range (.String [lo]) (.String [hi])))) _ _) _ = _
+          rw [eo_ite_true, requires_true, flatten [c] (by change (1 : Int) < 4294967296; decide),
+            ReAtom.rangeMembership, compareAtom]
+          cases ReAtom.inside lo c hi <;> rfl
   | literal l =>
     rw [tokenEo, eoApp1, __str_re_consume_rec.eq_5 _ _ _ _ _ (letterNonempty l) hf]
     cases l with
@@ -1565,9 +1581,9 @@ private theorem unflattenFixedWith [LogosFacts] (rs : List Token) (tail : List T
         rw [toEo_app]; exact nofun
       cases rev <;> exact unflattenHead _ (by simp [tokenEo, eoApp1]) he hn ht
     | range lo hi =>
-      let n := mkNode .REGEXP_RANGE #[.const (.string [lo]), .const (.string [hi])]
+      let n := mkNode .REGEXP_RANGE #[lo.node, hi.node]
       have he : n.toEo = tokenEo (.range lo hi) := by
-        rw [show n.toEo = _ from toEo_k2 (op := .re_range) rfl _ _, wordEo, wordEo]; rfl
+        rw [show n.toEo = _ from toEo_k2 (op := .re_range) rfl _ _, Endpoint.nodeEo, Endpoint.nodeEo]; rfl
       have hu : __re_unflatten (.Boolean false) (tokenEo (.range lo hi)) = n.toEo := by
         rw [he]; apply __re_unflatten.eq_8 <;> simp [tokenEo, eoApp2]
       have hn : n.toEo ≠ .Stuck := by rw [he]; simp [tokenEo, eoApp2]

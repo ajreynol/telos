@@ -81,7 +81,9 @@ def main():
                   "regex-inclusion-merge": (4, 9), "regex-inclusion-prefix": (4, 8),
                   "regex-inclusion-star": (6, 8), "regex-inclusion-nested": (4, 6),
                   "regex-inclusion-symbolic-prefix": (5, 6), "regex-inclusion-skipped": (7, 5),
-                  "regex-inclusion-flat": (8, 5), "regex-inclusion-ite": (8, 4)}
+                  "regex-inclusion-flat": (8, 5), "regex-inclusion-ite": (8, 4),
+                  "regex-inclusion-range": (7, 5)}
+    consumptions = {"regex-inclusion-ite": 10, "regex-inclusion-range": 9}
     rewrites = {case.stem: case for case in (ROOT / "test/rewriter").glob("*.smt2")}
     if missing := inclusions.keys() - rewrites.keys():
         sys.exit(f"Missing regex inclusion examples {sorted(missing)}")
@@ -92,7 +94,7 @@ def main():
             sys.exit(f"Unexpected output or missing profile for {name} rewrites")
         if name in inclusions:
             check_inclusion(name, counts, inclusions[name])
-        if name == "regex-inclusion-ite" and counts["str_in_re_consume"] != 10:
+        if name in consumptions and counts["str_in_re_consume"] != consumptions[name]:
             sys.exit(f"Unexpected consumption count for {name} ({counts['str_in_re_consume']} calls)")
     total = Counter()
     for mode in MODES:

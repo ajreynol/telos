@@ -1296,6 +1296,33 @@ private def reIte := iteNode p (literal (lit "a")) (literal (lit "b"))
   return ReComposite.blocked n && ReIncl.nodeSearch (star r) (literal (lit "a")) == some false &&
     [mkTrue, mkFalse].all fun v => (byChecker .str_in_re_eval n v).isNone
 
+-- A symbolic range stalls consumption at one end. Its endpoints stay
+-- intact even when they contain concatenations or substrings.
+private def symRange (l h : Node) := mkNode .REGEXP_RANGE #[l, h]
+private def openRange := symRange str u
+private def highRange := symRange (lit "a") (concat #[str, u])
+private def lowRange := symRange substring (lit "z")
+#guard (byReConsume (membership (lit "a") openRange)).any Option.isNone
+#guard consumeStep (lit "5ab") (regexCat #[digRange, highRange]) (membership (lit "ab") highRange)
+#guard consumeStep (lit "ab5") (regexCat #[lowRange, digRange]) (membership (lit "ab") lowRange)
+#guard consumeStep (lit "x") (regexCat #[openRange, digRange]) mkFalse
+#guard nodeIncludes (star openRange) openRange
+#guard nodeIncludes (star highRange) highRange
+#guard ReIncl.nodeSearch (star openRange) (symRange u str) == some false
+-- A blocked comparison prevents the search from trying the next branch.
+#guard Id.run do
+  let r := mkNode .REGEXP_UNION #[openRange, digRange]
+  return ReIncl.nodeSearch r digRange == some false &&
+    (byChecker .re_inter_inclusion (ReIncl.node true digRange r) reNone).isNone
+#guard nodeIncludes (mkNode .REGEXP_UNION #[digRange, openRange]) digRange
+#guard [highRange, lowRange, openRange].all fun r => Id.run do
+  let some flat := ReIncl.flat? r | return false
+  let some (.value false) := flat.nullable? | return false
+  let some .stuck := flat.char? 97 | return false
+  return ReIncl.nodeSearch r digRange == some false && ReIncl.nodeSearch digRange r == some false &&
+    blockedEval (compOf r) &&
+    !ReComposite.blocked (membership (lit "") (compOf r))
+
 -- Match from either end, stopping at an unknown string. A mismatch at
 -- the other end can still decide the whole membership.
 #guard consumeStep (lit "5ab") (regexCat #[digRange, literal str]) (membership (lit "ab") (literal str))

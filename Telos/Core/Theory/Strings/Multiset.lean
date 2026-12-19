@@ -41,6 +41,13 @@ def opaqueNode (over : Bool) : Node → Bool
   | .app (.node .APPLY_SELECTOR (.const (.dtSel (.datatype ..) _ _))) _ => true
   | _ => false
 
+/-- Neither the literal-string test nor character extraction can succeed
+on a symbolic string or an unflattened concatenation. -/
+def symbolicWord (s : Node) : Bool :=
+  match s with
+  | .app (.kind .STRING_CONCAT) cs => 2 ≤ cs.size
+  | _ => opaqueNode false s && isString s
+
 /-- Prepend the atoms of `n` to `tail`. In the haystack a substring contributes
 its source, and a replacement contributes its source and inserted string. -/
 def atomsInto? (over : Bool) (n : Node) (tail : List Atom) : Option (List Atom) :=
