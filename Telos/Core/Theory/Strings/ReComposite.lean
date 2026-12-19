@@ -1,4 +1,5 @@
 import Telos.Core.Theory.Strings.ReAtom
+import Telos.Core.Theory.Strings.Multiset
 
 /-! Regex membership by derivatives on constant expressions. -/
 
@@ -132,24 +133,34 @@ decreasing_by
     | (have hs := Array.sizeOf_lt_of_mem c.2; simp [Node.app.sizeOf_spec]; omega)
     | (simp [Node.app.sizeOf_spec]; omega)
 
-/-- CPC cannot take a derivative of a regex variable or extract a character from a string variable. -/
-def variableAtom : Node → Bool
-  | .var .. | .boundVar .. => true
-  | .app (.kind .STRING_TO_REGEXP) ⟨[.var ..]⟩
-  | .app (.kind .STRING_TO_REGEXP) ⟨[.boundVar ..]⟩ => true
-  | _ => false
+/-- Neither the literal-string test nor character extraction can succeed
+on a symbolic string or an unflattened concatenation. -/
+def symbolicWord (s : Node) : Bool :=
+  match s with
+  | .app (.kind .STRING_CONCAT) cs => 2 ≤ cs.size
+  | _ => StrMultiset.opaqueNode false s && StrMultiset.isString s
 
-/-- The derivative of a union or intersection needs the derivative of
-every operand. Even an absorbing operand cannot mask a stuck derivative. -/
-def blockedDerivative : Node → Bool
-  | .app (.kind .REGEXP_INTER) cs | .app (.kind .REGEXP_UNION) cs =>
-    2 ≤ cs.size && cs.any variableAtom
-  | r => variableAtom r
+/-- CPC needs both operands of union and intersection for either test.
+Nullability also needs every concatenand, but ignores the body of a star. -/
+def blockedTest (deriv : Bool) : Node → Bool
+  | .var .. | .boundVar .. => true
+  | .app (.kind .STRING_TO_REGEXP) ⟨[s]⟩ => symbolicWord s
+  | .app (.kind .REGEXP_COMPLEMENT) ⟨[r]⟩ => blockedTest deriv r
+  | .app (.kind .REGEXP_STAR) ⟨[r]⟩ => deriv && blockedTest deriv r
+  | .app (.kind k) cs =>
+    2 ≤ cs.size && (k == .REGEXP_UNION || k == .REGEXP_INTER || (!deriv && k == .REGEXP_CONCAT)) &&
+      cs.attach.toList.any (fun c => blockedTest deriv c.1)
+  | _ => false
+termination_by n => sizeOf n
+decreasing_by
+  all_goals first
+    | (have hs := Array.sizeOf_lt_of_mem c.2; simp [Node.app.sizeOf_spec]; omega)
+    | (simp [Node.app.sizeOf_spec]; omega)
 
 /-- Only a nonempty word needs a first derivative. -/
 def blocked : Node → Bool
   | .app (.kind .STRING_IN_REGEXP) ⟨[.const (.string (c :: cs)), r]⟩ =>
-    ((c :: cs).length : Int) < 4294967296 && blockedDerivative r
+    ((c :: cs).length : Int) < 4294967296 && blockedTest true r
   | _ => false
 
 def input? : Node → Option (List Nat × Regex)

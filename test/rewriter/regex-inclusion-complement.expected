@@ -1,0 +1,8 @@
+(re.inter (str.to_re "") (re.comp (re.++ (re.comp (str.to_re x)) (re.* re.allchar))))
+re.none
+(re.inter (str.to_re "a") (re.comp (re.* (re.comp (str.to_re (str.substr x 0 1))))))
+(re.inter (str.to_re "a") (re.comp (re.* (re.comp (str.to_re (str.++ x "a"))))))
+(re.union (re.* (re.comp (str.to_re (str.substr x 0 1)))) (re.comp (str.to_re "a")))
+(re.inter (str.to_re "") (re.comp (re.++ (re.comp (re.* (str.to_re (str.substr x 0 1)))) (re.* re.allchar))))
+(str.in_re "a" (re.* (re.comp (str.to_re (str.substr x 0 1)))))
+false

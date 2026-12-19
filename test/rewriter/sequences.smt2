@@ -71,3 +71,8 @@
 (simplify (seq.contains (seq.unit (set.singleton i)) (seq.unit (set.singleton j))))
 (simplify (seq.contains (seq.unit (set.singleton i)) (seq.unit (as set.empty (Set Int)))))
 (simplify (seq.contains (seq.unit (set.singleton (seq.unit 1))) (seq.unit (set.singleton (seq.unit 2)))))
+; A symbolic set may still have a provably missing member.
+(simplify (seq.contains (seq.unit (set.union (set.singleton i) (set.singleton 0))) (seq.unit (set.singleton 1))))
+(simplify (seq.contains (seq.unit (set.singleton 1)) (seq.unit (set.union (set.singleton i) (set.singleton 0)))))
+(simplify (seq.contains (seq.unit (set.union (set.singleton i) (set.singleton 0))) (seq.unit (set.union (set.singleton j) (set.singleton 1)))))
+(simplify (seq.contains (seq.unit (set.union (set.singleton (seq.unit i)) (set.singleton (seq.unit 0)))) (seq.unit (set.singleton (seq.unit 1)))))

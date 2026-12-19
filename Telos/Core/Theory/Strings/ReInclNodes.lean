@@ -1,5 +1,6 @@
 import Telos.Core.Theory.Strings.ReComposite
 import Telos.Core.Theory.Strings.ReConsume
+import Telos.Core.Theory.Strings.ReNullable
 
 /-! Flattened regexes for inclusion. Reuse consumption's tokens, including
 symbolic strings. Only a literal membership test needs derivatives. -/
@@ -97,7 +98,10 @@ def Flat.nullable? : Flat → Option Verdict
   | .epsilon | .all | .star _ => some (.value true)
   | .atom (.free _) | .atom (.bound _) => some .stuck
   | .atom (.literal (.opaque ..)) => some .stuck
-  | .atom (.complement n) => (decode? n).map fun r => .value (!nullable r)
+  | .atom (.complement n) =>
+    match ReNullable.nullable? n with
+    | some b => some (.value (!b))
+    | none => if blockedTest false n then some .stuck else none
   | .binary k a b => do return Verdict.combine k (← a.nullable?) (← b.nullable?)
   | _ => some (.value false)
 
@@ -106,7 +110,7 @@ star, and every prefix of a concatenation up to the first nonnullable part. -/
 def Flat.blocked : Flat → Bool
   | .atom (.free _) | .atom (.bound _) => true
   | .atom (.literal (.opaque ..)) => true
-  | .atom (.complement n) => blockedDerivative n
+  | .atom (.complement n) => blockedTest true n
   | .star a => a.blocked
   | .binary .concat a b =>
     a.blocked || (if let some (.value true) := a.nullable? then b.blocked else false)

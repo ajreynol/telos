@@ -1,6 +1,7 @@
 import Telos.Core.Theory.Strings.ReIncl
 import TelosProofs.Core.Theory.Strings.ReComposite
 import TelosProofs.Core.Theory.Strings.ReConsume
+import TelosProofs.Core.Theory.Strings.ReNullable
 
 /-! The two representations of flattened regular expressions agree with CPC. -/
 
@@ -291,19 +292,7 @@ private theorem isRange {r : Flat} {s t : Term}
   | binary k a b => cases k <;> simp [Flat.eo, binTerm, eoApp2] at h
   | _ => simp_all [Flat.eo, emp, eoApp1]
 
-/-- A symbolic string is neither a literal input word nor a regex from
-which CPC can extract a character or compute nullability. -/
-private theorem opaqueTests {n : Node} (ho : StrMultiset.opaqueNode false n = true)
-    (ht : StrMultiset.isString n = true) :
-    __eo_is_str n.toEo = .Boolean false ∧ __eo_extract n.toEo (.Numeral 0) (.Numeral 0) = .Stuck := by
-  obtain ⟨ty, hn⟩ := StrMultiset.opaqueGood ho ht
-  change Node.termTy n.toEo = _ at ty
-  generalize h : n.toEo = t at ty ⊢
-  cases t <;> try exact ⟨rfl, rfl⟩
-  · exact (hn _ h).elim
-  · rw [Node.termTy_binary, native_ite] at ty
-    split at ty <;> cases ty
-
+/-- A blocked test corresponds to CPC's stuck term. -/
 def Verdict.eo : Verdict → Term
   | .value b => .Boolean b
   | .stuck => .Stuck
@@ -329,9 +318,17 @@ private theorem nullableOk {r : Flat} {v : Verdict} (h : r.nullable? = some v) :
           __re_nullable.eq_4, (opaqueTests ho ht).1]
         rfl
     | complement n =>
-      obtain ⟨re, he, rfl⟩ := Option.map_eq_some_iff.mp h
-      rw [Flat.eo, tokenEo, decodeEo he, eoApp1, __re_nullable.eq_10, nullableSound]
-      rfl
+      rw [Flat.eo, tokenEo, eoApp1, __re_nullable.eq_10]
+      rw [Flat.nullable?] at h
+      split at h
+      · rename_i b hb
+        cases h
+        rw [ReNullable.nullable_sound _ _ hb]; rfl
+      · split at h
+        · rename_i hs
+          cases h
+          rw [nullable_stuck hs]; rfl
+        · contradiction
     | anyChar | range | free | bound => cases h; rfl
   | binary k a b iha ihb =>
     simp only [Flat.nullable?, bind, Option.bind_eq_some_iff, pure, Option.some.injEq] at h

@@ -37,12 +37,12 @@ theorem emptyEo (T : TypeNode) :
     (Node.const (.emptySet T)).toEo = .UOp1 .set_empty (.Apply (.UOp .Set) T.toEo) := by
   simp [Node.toEo, Const.toEo, TypeNode.toEo]
 
-inductive Chain (T : TypeNode) : Node → List Node → Prop
-  | empty : Chain T (.const (.emptySet T)) []
-  | single {x} (hx : value T x = true) : Chain T (one x) [x]
-  | cons {x s xs} (hx : value T x = true) (tail : Chain T s xs) : Chain T (joinSet x s) (x :: xs)
+inductive Spine (T : TypeNode) (P : Node → Prop) : Node → List Node → Prop
+  | empty : Spine T P (.const (.emptySet T)) []
+  | single {x} (hx : P x) : Spine T P (one x) [x]
+  | cons {x s xs} (hx : P x) (tail : Spine T P s xs) : Spine T P (joinSet x s) (x :: xs)
 
-theorem chainOf {T s xs} (he : elems T s = some xs) (h : Values T xs) : Chain T s xs := by
+theorem spineOf {T s xs} {P : Node → Prop} (he : elems T s = some xs) (h : ∀ x ∈ xs, P x) : Spine T P s xs := by
   rw [elems.eq_def] at he
   split at he
   · split at he
@@ -54,10 +54,15 @@ theorem chainOf {T s xs} (he : elems T s = some xs) (h : Values T xs) : Chain T 
   · cases he
     exact .single (h _ (by simp))
   · obtain ⟨ys, hy, rfl⟩ := Option.map_eq_some_iff.mp he
-    exact .cons (h _ (by simp)) (chainOf hy (fun y hm => h y (List.mem_cons_of_mem _ hm)))
+    exact .cons (h _ (by simp)) (spineOf hy (fun y hm => h y (List.mem_cons_of_mem _ hm)))
   · contradiction
 termination_by sizeOf s
 decreasing_by subst_vars; simp <;> omega
+
+abbrev Chain (T : TypeNode) := Spine T (fun x => value T x = true)
+
+theorem chainOf {T s xs} (he : elems T s = some xs) (h : Values T xs) : Chain T s xs :=
+  spineOf he h
 
 private theorem nested {T x} (h : value (.set T) x = true) :
     ∃ xs, elems T x = some xs ∧ Chain T x xs := by
@@ -65,7 +70,7 @@ private theorem nested {T x} (h : value (.set T) x = true) :
   obtain ⟨xs, he, hv⟩ := (Option.any_eq_true _ _).mp (Bool.and_eq_true_iff.mp h).2
   exact ⟨xs, he, chainOf he (List.all_eq_true.mp hv)⟩
 
-theorem Chain.alive {T s xs} (h : Chain T s xs) : s.toEo ≠ .Stuck := by
+theorem Spine.alive {T P s xs} (h : Spine T P s xs) : s.toEo ≠ .Stuck := by
   cases h <;> simp [emptyEo, oneEo, joinEo]
 
 def Inj (T : TypeNode) : Prop :=

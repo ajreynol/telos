@@ -1,5 +1,6 @@
 import Telos.Core.Theory.Strings.ReComposite
 import TelosProofs.Core.Theory.Strings.ReAtom
+import TelosProofs.Core.Theory.Strings.Multiset
 
 /-! The computed derivatives match the regular expressions used by the CPC checker. -/
 
@@ -556,49 +557,114 @@ theorem decodeEo {n : Node} {r : Regex} (h : decode? n = some r) : n.toEo = enco
       next => cases h
   · cases h
 
-private theorem atom_stuck (c : Nat) {r : Node} (h : variableAtom r = true) :
-    __derivative (.String [c]) r.toEo = .Stuck := by
-  unfold variableAtom at h
-  split at h
-  · rw [Node.toEo]; rfl
-  · rw [Node.toEo]; rfl
-  · rw [toEo_spine1 (op := .str_to_re) rfl, Node.toEo]; rfl
-  · rw [toEo_spine1 (op := .str_to_re) rfl, Node.toEo]; rfl
-  · contradiction
+theorem opaqueTests {n : Node} (ho : StrMultiset.opaqueNode false n = true)
+    (ht : StrMultiset.isString n = true) :
+    __eo_is_str n.toEo = .Boolean false ∧ __eo_extract n.toEo (.Numeral 0) (.Numeral 0) = .Stuck := by
+  obtain ⟨ty, hn⟩ := StrMultiset.opaqueGood ho ht
+  change Node.termTy n.toEo = _ at ty
+  generalize h : n.toEo = t at ty ⊢
+  cases t <;> try exact ⟨rfl, rfl⟩
+  · exact (hn _ h).elim
+  · rw [Node.termTy_binary, native_ite] at ty
+    split at ty <;> cases ty
 
-private theorem chain_stuck (c : Nat) {op : UserOp} (hop : op = .re_union ∨ op = .re_inter)
-    (e : Term) {xs : List Node} (h : ∃ x ∈ xs, variableAtom x = true) :
-    __derivative (.String [c]) (AciProof.chain op e (xs.map Node.toEo)) = .Stuck := by
+private def runTest (deriv : Bool) (c : Nat) (r : Term) : Term :=
+  if deriv then __derivative (.String [c]) r else __re_nullable r
+
+private theorem word_stuck (deriv : Bool) (c : Nat) {s : Node} (h : symbolicWord s = true) :
+    runTest deriv c (.Apply (.UOp .str_to_re) s.toEo) = .Stuck := by
+  unfold symbolicWord at h
+  split at h
+  · rename_i cs
+    have hs := of_decide_eq_true h
+    rw [toEo_ra (op := .str_concat) (nil := .typed) rfl hs]
+    cases he : cs.toList with
+    | nil => simp [show cs = #[] by simpa using he] at hs
+    | cons => cases deriv <;> rfl
+  · obtain ⟨ho, ht⟩ := Bool.and_eq_true_iff.mp h
+    obtain ⟨hi, hx⟩ := opaqueTests ho ht
+    cases deriv
+    · simp only [runTest, Bool.false_eq_true, ite_false, __re_nullable.eq_4, hi]; rfl
+    · simp only [runTest, ite_true]
+      rw [__derivative.eq_8 _ _ ((StrMultiset.opaqueGood ho ht).2 []) (by simp), hx]
+      rfl
+
+private theorem chain_stuck (deriv : Bool) (c : Nat) {op : UserOp}
+    (hop : op = .re_union ∨ op = .re_inter ∨ (deriv = false ∧ op = .re_concat))
+    (e : Term) {xs : List Node} (h : ∃ x ∈ xs, runTest deriv c x.toEo = .Stuck) :
+    runTest deriv c (AciProof.chain op e (xs.map Node.toEo)) = .Stuck := by
+  have step (x y : Term) (h : runTest deriv c x = .Stuck ∨ runTest deriv c y = .Stuck) :
+      runTest deriv c (eoApp2 op x y) = .Stuck := by
+    rcases hop with rfl | rfl | ⟨rfl, rfl⟩ <;> try cases deriv
+    all_goals
+      simp only [runTest, Bool.false_eq_true, ite_false, ite_true, eoApp2, __re_nullable.eq_7,
+        __re_nullable.eq_8, __re_nullable.eq_9, __derivative.eq_2 _ _ _ (show Term.String [c] ≠ .Stuck by simp),
+        __derivative.eq_4 _ _ _ (show Term.String [c] ≠ .Stuck by simp)] at h ⊢
+      rcases h with h | h <;> rw [h]
+      · rfl
+      · first | (cases __re_nullable x <;> rfl) | (cases __derivative (.String [c]) x <;> rfl)
   induction xs with
   | nil => simp at h
   | cons x xs ih =>
-    change __derivative (.String [c]) (.Apply (.Apply (.UOp op) x.toEo)
-      (AciProof.chain op e (xs.map Node.toEo))) = _
-    have he (x y : Term) : __derivative (.String [c]) (.Apply (.Apply (.UOp op) x) y) =
-        __re_ac_merge (.UOp op) (__derivative (.String [c]) x) (__derivative (.String [c]) y) := by
-      rcases hop with rfl | rfl <;> rfl
-    rw [he]
+    rw [List.map_cons, chain_cons]
+    apply step
     obtain ⟨y, hy, hv⟩ := h
     rcases List.mem_cons.mp hy with rfl | hy
-    · rw [atom_stuck c hv]; rfl
-    · rw [ih ⟨y, hy, hv⟩]
-      cases __derivative (.String [c]) x.toEo <;> rfl
+    · exact .inl hv
+    · exact .inr (ih ⟨y, hy, hv⟩)
 
-theorem derivative_stuck (c : Nat) {r : Node} (h : blockedDerivative r = true) :
-    __derivative (.String [c]) r.toEo = .Stuck := by
-  unfold blockedDerivative at h
+private theorem test_stuck (deriv : Bool) (c : Nat) {r : Node} (h : blockedTest deriv r = true) :
+    runTest deriv c r.toEo = .Stuck := by
+  revert h
+  apply (measure sizeOf).wf.induction r
+  intro n ih h
+  rw [blockedTest.eq_def] at h
   split at h
-  · rename_i cs
-    simp only [Bool.and_eq_true, decide_eq_true_eq, Array.any_eq_true] at h
-    obtain ⟨i, hi, hv⟩ := h.2
-    rw [toEo_chain_const (op := .re_inter) (e := .UOp .re_all) rfl h.1]
-    exact chain_stuck c (.inr rfl) _ ⟨cs[i], by simp, hv⟩
-  · rename_i cs
-    simp only [Bool.and_eq_true, decide_eq_true_eq, Array.any_eq_true] at h
-    obtain ⟨i, hi, hv⟩ := h.2
-    rw [toEo_chain_const (op := .re_union) (e := .UOp .re_none) rfl h.1]
-    exact chain_stuck c (.inl rfl) _ ⟨cs[i], by simp, hv⟩
-  · exact atom_stuck c h
+  · rw [Node.toEo]; cases deriv <;> rfl
+  · rw [Node.toEo]; cases deriv <;> rfl
+  · rw [toEo_spine1 (op := .str_to_re) rfl]
+    exact word_stuck deriv c h
+  · rename_i r
+    have hr := ih r (by change sizeOf r < sizeOf (mkNode .REGEXP_COMPLEMENT #[r]); simp [mkNode]; omega) h
+    rw [toEo_spine1 (op := .re_comp) rfl]
+    cases deriv
+    · change __re_nullable r.toEo = _ at hr
+      change __re_nullable _ = _
+      rw [__re_nullable.eq_10, hr]; rfl
+    · change __derivative (.String [c]) r.toEo = _ at hr
+      change __derivative (.String [c]) _ = _
+      rw [__derivative.eq_5 _ _ (by simp), hr]; rfl
+  · rename_i r
+    obtain ⟨rfl, h⟩ := Bool.and_eq_true_iff.mp h
+    have hr := ih r (by change sizeOf r < sizeOf (mkNode .REGEXP_STAR #[r]); simp [mkNode]; omega) h
+    change __derivative (.String [c]) r.toEo = _ at hr
+    change __derivative (.String [c]) _ = _
+    rw [toEo_spine1 (op := .re_mult) rfl, __derivative.eq_6 _ _ (by simp), hr]; rfl
+  · rename_i k cs _ _ _
+    simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.or_eq_true, beq_iff_eq,
+      Bool.not_eq_true', List.any_eq_true] at h
+    obtain ⟨⟨hs, hk⟩, x, _, hx⟩ := h
+    have hr := ih x.1 (by
+      have hl := Array.sizeOf_lt_of_mem x.2
+      change sizeOf x.1 < sizeOf (Node.app (.kind k) cs)
+      simp [Node.app.sizeOf_spec]
+      omega) hx
+    have hw : ∃ y ∈ cs.toList, runTest deriv c y.toEo = .Stuck :=
+      ⟨x.1, by simpa using x.2, hr⟩
+    rcases hk with (rfl | rfl) | ⟨hd, rfl⟩
+    · rw [toEo_chain_const (op := .re_union) (e := .UOp .re_none) rfl hs]
+      exact chain_stuck deriv c (.inl rfl) _ hw
+    · rw [toEo_chain_const (op := .re_inter) (e := .UOp .re_all) rfl hs]
+      exact chain_stuck deriv c (.inr (.inl rfl)) _ hw
+    · rw [toEo_chain_const (op := .re_concat) (e := .Apply (.UOp .str_to_re) (.String [])) rfl hs]
+      exact chain_stuck deriv c (.inr (.inr ⟨hd, rfl⟩)) _ hw
+  · contradiction
+
+theorem derivative_stuck (c : Nat) {r : Node} (h : blockedTest true r = true) :
+    __derivative (.String [c]) r.toEo = .Stuck := test_stuck true c h
+
+theorem nullable_stuck {r : Node} (h : blockedTest false r = true) :
+    __re_nullable r.toEo = .Stuck := test_stuck false 0 h
 
 /-- Every skipped membership check gets stuck at the first derivative,
 independently of the proposed answer. -/

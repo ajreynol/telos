@@ -552,6 +552,9 @@ private def blockedEval (re : Node) : Bool :=
 #guard blockedEval (mkNode .REGEXP_INTER #[.boundVar "r" .regExp, StringsRewriter.reNone])
 #guard blockedEval (ReConcat.literal (.boundVar "s" .string))
 #guard !(ReComposite.blocked (ReSigma.membership (lit "") (ReConcat.literal str)))
+#guard blockedEval (mkNode .REGEXP_COMPLEMENT #[mkNode .REGEXP_STAR #[ReConcat.literal str]])
+#guard blockedEval (mkNode .REGEXP_UNION #[StringsRewriter.digRange,
+  mkNode .REGEXP_INTER #[StringsRewriter.reNone, ReConcat.literal str]])
 #guard !(ReComposite.blocked (ReSigma.membership (lit "ab")
   (mkNode .REGEXP_INTER #[ReConcat.literal (lit "ab"), StringsRewriter.digRange])))
 -- A failed first component can settle concatenation without deriving the suffix.
@@ -1020,7 +1023,14 @@ private def nodeIncludes (a b : Node) : Bool := Id.run do
 #guard ReIncl.nodeSearch (.var "r" .regExp) (.boundVar "r" .regExp) == some false
 #guard ReIncl.nodeSearch (.var "r" .regExp) (literal (lit "a")) == some false
 #guard ReIncl.nodeSearch (.boundVar "r" .regExp) emptyRe == some false
-#guard (ReIncl.nodeSearch (mkNode .REGEXP_COMPLEMENT #[literal str]) emptyRe).isNone
+#guard ReIncl.nodeSearch (mkNode .REGEXP_COMPLEMENT #[literal str]) emptyRe == some false
+#guard ReIncl.nodeSearch (mkNode .REGEXP_COMPLEMENT #[star (literal str)]) emptyRe == some false
+#guard nodeIncludes (mkNode .REGEXP_COMPLEMENT #[regexCat #[digRange, star (literal str)]]) emptyRe
+#guard ReIncl.nodeSearch (mkNode .REGEXP_COMPLEMENT #[regexCat #[digRange, literal str]]) emptyRe == some false
+#guard ReIncl.nodeSearch (mkNode .REGEXP_COMPLEMENT #[literal (mkNode .STRING_SUBSTR #[str, int 0, int 1])])
+  (literal (lit "a")) == some false
+#guard ReIncl.nodeSearch (mkNode .REGEXP_COMPLEMENT #[literal (mkNode .STRING_CONCAT #[str, lit "a"])])
+  emptyRe == some false
 
 private def consumeStep (s re expected : Node) : Bool := Id.run do
   let some (some r) := byReConsume (membership s re) | return false
@@ -1461,6 +1471,19 @@ private def singleSet (a : Node) := mkNode .SET_SINGLETON #[a]
 
 -- Membership in a sequence of sets distinguishes missing elements.
 -- A permutation of one enumeration is not a mismatch.
+private def pairSet (a b : Node) := mkNode .SET_UNION #[singleSet a, singleSet b]
+
+#guard SeqEval.compareSets? .integer (pairSet x (int 0)) (singleSet (int 1)) == some true
+#guard SeqEval.compareSets? .integer (singleSet (int 1)) (pairSet x (int 0)) == some true
+#guard SeqEval.compareSets? .integer (pairSet x (int 0)) (pairSet (.var "y" .integer) (int 1)) == some false
+-- A successful first direction cannot mask an unsupported reverse comparison.
+#guard (SeqEval.compareSets? .integer (pairSet (int 0) y) (singleSet (int 1))).isNone
+#guard SeqEval.compareSets? .integer (pairSet x (int 0)) (pairSet (int 0) x) == some false
+#guard SeqEval.compareSets? .integer (pairSet x x) (singleSet x) == some false
+#guard SeqEval.compareSets? .integer (mkNode .SET_UNION #[singleSet x, e]) e == some true
+#guard seqEvalStep (StrConcat.contains (unitOf (pairSet x (int 0))) (unitOf (singleSet (int 1)))) mkFalse
+#guard seqEvalStep (StrConcat.contains (unitOf (singleSet (unitOf (int 1))))
+  (unitOf (pairSet (unitOf x) (unitOf (int 0))))) mkFalse
 #guard SeqEval.compareSets? .integer (singleSet x) (singleSet y) == some false
 #guard SeqEval.compareSets? .integer (singleSet x) e == some true
 #guard SeqEval.compareSets? .integer e (singleSet x) == some true

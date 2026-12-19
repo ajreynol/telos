@@ -122,12 +122,12 @@ in telos's own specification files, including ordinary node operations.
    comparisons. The profile reports when a fallback builds a CPC formula
    and when regex consumption translates the inputs to compute a result.
 2. Extend [regex inclusion](../Telos/Core/Theory/Strings/ReIncl.lean)
-   beyond symbolic strings to the remaining undecided comparisons, such
-   as testing a complemented symbolic string against the empty word.
-   Keep the fallback for undecided comparisons until the node search
-   covers the successful rewrites.
+   to single-character tests against complements of concatenations
+   with a symbolic suffix. For example, the complement of
+   `(re.++ (str.to_re "a") (re.* (str.to_re x)))` includes `"b"`.
+   The first character can settle this without inspecting `x`.
 3. Extend [sequence element comparisons](../Telos/Core/Theory/Strings/SeqEval.lean)
-   to more composite values, including unions of symbolic singletons.
+   to symbolic sets nested inside other sets or longer sequences.
    `SeqEval.compositeMismatch` can still translate both elements to CPC
    terms when the node check cannot decide a comparison.
 4. Keep term construction for proof export separate from solving. Check

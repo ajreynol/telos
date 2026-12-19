@@ -73,18 +73,26 @@ def compareValue? (T : TypeNode) (a b : Node) : Option Bool := do
       else none
     | _ => none
 
-/-- Set comparison tests non-inclusion in both directions. A singleton
-may contain a symbolic element or itself contain a sequence. -/
+/-- Stop at the first element that CPC cannot distinguish from `x`. -/
+def absent? (T : TypeNode) (x : Node) : List Node → Option Bool
+  | [] => some true
+  | y :: ys => do
+    if ← compareValue? T x y then absent? T x ys else some false
+
+def missing? (T : TypeNode) (ys : List Node) : List Node → Option Bool
+  | [] => some false
+  | x :: xs => do
+    if ← absent? T x ys then some true else missing? T ys xs
+
+/-- Both non-inclusion tests must return a Boolean, even if one succeeds.
+An enumeration may contain symbolic elements or sequences. -/
 def compareSets? (U : TypeNode) (a b : Node) : Option Bool := do
   if !DtRewrite.typedAs a (.set U) then none
-  match a, b with
-  | .const (.emptySet _), .app (.kind .SET_SINGLETON) ⟨[_]⟩
-  | .app (.kind .SET_SINGLETON) ⟨[_]⟩, .const (.emptySet _) => some true
-  | .app (.kind .SET_SINGLETON) ⟨[x]⟩, .app (.kind .SET_SINGLETON) ⟨[y]⟩ =>
-    let xy ← compareValue? U x y
-    let yx ← compareValue? U y x
-    return xy || yx
-  | _, _ => none
+  let xs ← SetEval.elems U a
+  let ys ← SetEval.elems U b
+  let xy ← missing? U ys xs
+  let yx ← missing? U xs ys
+  return xy || yx
 
 /-- General CPC comparison for composite shapes without a node rule. -/
 def compositeMismatch (a b : Node) : Bool :=

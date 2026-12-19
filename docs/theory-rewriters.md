@@ -239,9 +239,11 @@ stops the scan at that position. Other unsupported components leave the
 pair to the CPC comparison.
 
 Nested comparisons use `DtRewrite.clash?` for constructor clashes and
-`SetEval.apart` for finite sets. When the elements are singleton sets,
-`SeqEval.compareSets?` can also compare symbolic members and sequences.
-It checks both directions of non-inclusion, as CPC does.
+`SetEval.apart` for finite set constants. For unions of singletons,
+`SeqEval.compareSets?` also handles symbolic members and sequences.
+It looks for a member that differs from every member of the other set.
+For example, `{x, 0}` differs from `{1}` for any `x`. Both directions of
+non-inclusion must return a Boolean, even when the first finds a witness.
 
 An empty sequence cannot contain a concatenation with a `seq.unit`
 anywhere in it. The rewriter proves this for one unit with
@@ -315,7 +317,10 @@ equality for pairs of suffixes. Comparisons in the search also recognize
 symbols with the same CPC identifier. A negative comparison needs
 evidence that the terms differ.
 
-An empty word needs only a nullability test. A single character can
+An empty word needs only a nullability test. For a complement,
+`ReNullable.nullable?` can decide the body's nullability even when it
+contains symbolic expressions. For example, a star always accepts the
+empty word, so its complement always rejects it. A single character can
 match a star exactly when it matches the body. For a constant regex,
 `ReComposite.accepts?` computes membership by derivatives. A constant
 prefix can also reject the character or consume it and leave a symbolic
@@ -328,13 +333,13 @@ node search retries on CPC terms. `ReIncl.Correct` relates both
 representations to CPC and lets them share the proof of the search and
 its cache invariant.
 
-For membership of a nonempty word, `ReComposite.blocked` recognizes
-regex variables and `str.to_re` applied to string variables. CPC cannot
-compute their first derivative. Unions and intersections need a
-derivative for every operand, so the same check applies to a direct
-operand of either. Concatenation can decide a mismatch in its first
-operand without examining a symbolic suffix. Empty words use the
-separate nullability check.
+`ReComposite.blockedTest` recognizes regex variables and `str.to_re`
+applied to symbolic strings, including substrings and concatenations.
+CPC cannot compute their nullability or first derivative. Both tests
+propagate a blocked operand through complements, unions and intersections.
+Only derivatives inspect the body of a star. Nullability needs every
+operand of a concatenation, while a derivative can reject a character
+at the first operand without inspecting a symbolic suffix.
 
 `StaticProc.reEqElim` replaces regex equality with equality of membership
 for every string. CPC fixes the binder name to `@var.re_eq`.
