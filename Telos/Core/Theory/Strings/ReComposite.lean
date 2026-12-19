@@ -155,7 +155,8 @@ def blockedTest (deriv : Bool) : Node → Bool
   | .app (.kind .REGEXP_STAR) ⟨[r]⟩ => deriv && blockedTest deriv r
   | .app (.kind k) cs =>
     if deriv && k == .REGEXP_CONCAT then
-      2 ≤ cs.size && prefixBlocked (fun c : { x // x ∈ cs } => blockedTest deriv c.1)
+      2 ≤ cs.size && prefixBlocked
+        (fun c : { x // x ∈ cs } => blockedTest deriv c.1 || blockedTest false c.1)
         (fun c => ReNullable.nullable? c.1 == some true) cs.attach.toList
     else
       2 ≤ cs.size && (k == .REGEXP_UNION || k == .REGEXP_INTER || k == .REGEXP_CONCAT) &&
@@ -238,10 +239,36 @@ def mergeTests? (k : Binary) : List Residual → Option Residual
   | [] => some (.identity k)
   | d :: ds => do d.merge? k (← mergeTests? k ds)
 
-def Residual.concat? (d : Regex) (tail : Thunk (Option Verdict)) : Option Residual := do
-  if d == .empty then return .empty
+/-- A prefix derivative that can be followed by another concatenation.
+An empty derivative discards the suffix without testing it. -/
+inductive Prefix where
+  | empty
+  | live (test : Verdict)
+
+def Prefix.append? (d : Prefix) (tail : Thunk (Option Verdict)) : Option Residual := do
+  match d with
+  | .empty => return .empty
+  | .live v => return .operand .concat (Verdict.combine .concat v (← tail.get))
+
+def constantPrefix? (c : Nat) (a : Regex) : Option (Bool × Prefix) := do
+  let d ← derive? c a
   if hasHead .concat d then none
-  return .operand .concat (Verdict.combine .concat (.value (nullable d)) (← tail.get))
+  return (nullable a, if d == .empty then .empty else .live (.value (nullable d)))
+
+/-- A complement derivative has one argument. A star can also produce a
+two-element concatenation with the same terminator as the suffix. -/
+def unaryPrefix : Node → Bool
+  | .app (.kind .REGEXP_STAR) ⟨[_]⟩ | .app (.kind .REGEXP_COMPLEMENT) ⟨[_]⟩ => true
+  | _ => false
+
+def symbolicPrefix? (n : Node) (d : Residual) : Option (Bool × Prefix) := do
+  let .value skip ← nodeNullable? n | none
+  match d with
+  | .empty => return (skip, .empty)
+  | .operand j v =>
+    if j == .concat && !unaryPrefix n then none
+    return (skip, .live v)
+  | .composite _ => none
 
 /-- Keep the empty-word test lazy. Several nullable prefixes can share
 it, and a failed derivative may never need it. -/
@@ -251,30 +278,40 @@ structure ConcatResult where
 
 /-- When the head accepts the empty word, CPC first takes the derivative
 of the suffix, then merges in the result of consuming the head. -/
-def concatStep? (c : Nat) (a : Regex) (tail : Thunk (Option Verdict))
+def concatStep? (p : Bool × Prefix) (tail : Thunk (Option Verdict))
     (skip : Unit → Option ConcatResult) : Option ConcatResult := do
-  let d ← derive? c a
-  if nullable a then
+  if p.1 then
     let r ← skip ()
-    let left ← Residual.concat? d r.nullable
+    let left ← p.2.append? r.nullable
     let merged := match r.residual with
       | .empty => left
       | other => Residual.composite (Verdict.combine .union other.test left.test)
     return ⟨merged, r.nullable⟩
-  return ⟨← Residual.concat? d tail, tail.get.map (Verdict.combine .concat (.value false))⟩
+  return ⟨← p.2.append? tail, tail.get.map (Verdict.combine .concat (.value false))⟩
 
-def concatResult? (c : Nat) : List Node → Option ConcatResult
+/-- A nullable prefix can leave the character to the final operand.
+Its trailing empty word preserves the derivative when CPC can decide
+the operand's nullability. -/
+def concatResult? {cs : Array Node} (c : Nat) (derive : { x // x ∈ cs } → Option Residual) :
+    List { x // x ∈ cs } → Option ConcatResult
+  | [] => none
+  | [x] => do
+    let .value b ← nodeNullable? x.1 | none
+    return ⟨← derive x, some (Verdict.value b)⟩
   | x :: rest@(_ :: _) => do
-    concatStep? c (← decode? x) (suffixNullable? rest) (fun _ => concatResult? c rest)
-  | _ => none
+    let p ← match (decode? x.1).bind (constantPrefix? c) with
+      | some p => some p
+      | none => do symbolicPrefix? x.1 (← derive x)
+    concatStep? p (suffixNullable? rest.unattach) (fun _ => concatResult? c derive rest)
 
 /-- Summarize the derivative without constructing a regex for a symbolic
 suffix. A nonnullable head can reject the entire concatenation. -/
 def residual? (c : Nat) : Node → Option Residual
   | .app (.kind .REGEXP_COMPLEMENT) ⟨[r]⟩ => (residual? c r).map Residual.neg
   | .app (.kind .REGEXP_STAR) ⟨[r]⟩ => (residual? c r).map Residual.star
-  | .app (.kind .REGEXP_CONCAT) ⟨x :: y :: xs⟩ =>
-    (concatResult? c (x :: y :: xs)).map ConcatResult.residual
+  | .app (.kind .REGEXP_CONCAT) cs => do
+    if cs.size < 2 then none
+    (concatResult? c (cs := cs) (fun x => residual? c x.1) cs.attach.toList).map ConcatResult.residual
   | n@(.app (.kind .REGEXP_UNION) cs) | n@(.app (.kind .REGEXP_INTER) cs) => do
     if cs.size < 2 then none
     let ds ← cs.attach.toList.mapM fun x => residual? c x.1

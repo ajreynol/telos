@@ -380,8 +380,9 @@ private theorem flatConcatOk {r : Flat} {c : Nat} {s : ConcatResult}
     · rename_i he
       cases he
       obtain ⟨re, hr, h⟩ := Option.bind_eq_some_iff.mp h
+      obtain ⟨p, hp, h⟩ := Option.bind_eq_some_iff.mp h
       rw [Flat.eo, binTerm, constantSound hr, Flat.eo, binTerm]
-      refine concatStepOk ?_ ?_ h
+      refine concatStepOk (constantPrefixOk hp) ?_ ?_ h
       · intro v hv
         have e := nullableOk hv
         rw [Flat.eo, binTerm] at e
@@ -393,24 +394,9 @@ private theorem flatConcatOk {r : Flat} {c : Nat} {s : ConcatResult}
     · contradiction
   | _ => simp [Flat.concatResult?] at h
 
-private theorem mergeEnd (d : Term) : __re_concat_merge d emp = d := by
-  by_cases hs : d = .Stuck
-  · rw [hs]; rfl
-  by_cases hn : d = .UOp .re_none
-  · rw [hn]; rfl
-  by_cases he : d = emp
-  · rw [he]; rfl
-  exact __re_concat_merge.eq_7 _ hs hn he
-
-/-- Both branches of the derivative give the same result at the empty
-word terminator. The condition selecting the branch must still be Boolean. -/
 private theorem derivEnd (c : Nat) {t : Term} {b : Bool} (h : __re_nullable t = .Boolean b) :
-    __derivative (.String [c]) (cat t emp) = __derivative (.String [c]) t := by
-  rw [cat, __derivative.eq_3 _ _ _ (by simp), h, mergeEnd]
-  cases b
-  · exact eo_ite_false _ _
-  rw [eo_ite_true, show __derivative (.String [c]) emp = .UOp .re_none from rfl]
-  cases __derivative (.String [c]) t <;> rfl
+    __derivative (.String [c]) (cat t emp) = __derivative (.String [c]) t :=
+  ReComposite.derivEnd c h
 
 mutual
 
@@ -631,14 +617,8 @@ private theorem terminatedOk {t : Flat} (h : t.terminated = true) :
 
 private theorem appendTwo (d s : Term) {b t : Flat} (ht : t.terminated = true) :
     __re_concat_merge (cat d (cat s emp)) (cat b.eo t.eo) =
-      cat d (cat s (cat b.eo t.eo)) := by
-  obtain ⟨xs, he⟩ := terminatedOk ht
-  have op : ListOp .re_concat emp := ⟨rfl, fun _ _ _ => rfl, by simp [emp], by simp [emp]⟩
-  rw [he, cat, cat, cat, __re_concat_merge.eq_3]
-  change __eo_list_concat (.UOp .re_concat) (AciProof.chain .re_concat emp [d,s])
-    (AciProof.chain .re_concat emp (b.eo :: xs)) = _
-  rw [__eo_list_concat, get_nil op, get_nil op, eo_eq_self op.ne, requires_true, concat_rec op]
-  rfl
+      cat d (cat s (cat b.eo t.eo)) :=
+  ReComposite.appendTwo d s (terminatedOk ht)
 
 /-- A star derivative either rejects the character, leaves the original
 star, or leaves the body derivative followed by the star. In the last

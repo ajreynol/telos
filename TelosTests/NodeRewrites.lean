@@ -1185,6 +1185,31 @@ private def nestedUnion := mkNode .REGEXP_UNION #[bothTail, literal (lit "b")]
   return charStep (lit "c") (mkNode .REGEXP_INTER #[unionTail, blocked]) mkFalse &&
     [mkTrue, mkFalse].all fun v => (byChecker .str_in_re_eval n v).isNone
 
+-- Inside a complement the concatenation is still a node. A symbolic
+-- prefix may consume the character or leave it to the final operand.
+private def pairTail := regexCat #[unionTail, allchar]
+private def skipTail := regexCat #[star symbolTail, literal (lit "b")]
+
+#guard nodeIncludes (star (compOf pairTail)) (literal (lit "a"))
+#guard charStep (lit "a") (compOf pairTail) mkTrue
+#guard charStep (lit "a") (regexCat #[bothTail, star (literal str)]) mkTrue
+#guard charStep (lit "b") (regexCat #[bothTail, literal str]) mkFalse
+#guard charStep (lit "a") skipTail mkFalse
+#guard charStep (lit "b") skipTail mkTrue
+#guard charStep (lit "a") (regexCat #[star symbolTail, digitStar]) mkTrue
+#guard charStep (lit "b") (regexCat #[compOf symbolTail, allchar]) mkTrue
+#guard charStep (lit "a") (regexCat #[digitStar, star symbolTail, bothTail]) mkTrue
+#guard charStep (lit "b") (regexCat #[star symbolTail, unionTail]) mkTrue
+#guard nodeIncludes (compOf (regexCat #[star symbolTail, unionTail])) (literal (lit "c"))
+#guard ReIncl.nodeSearch (compOf skipTail) (literal (lit "b")) == some false
+#guard Id.run do
+  let head := regexCat #[digRange, literal str]
+  let r := regexCat #[star head, allchar]
+  let some .stuck := ReComposite.single? (membership (lit "5") r) | return false
+  let n := membership (lit "a") (regexCat #[compOf head, allchar])
+  return charStep (lit "a") r mkTrue && ReComposite.blocked n &&
+    [mkTrue, mkFalse].all fun v => (byChecker .str_in_re_eval n v).isNone
+
 private def consumeStep (s re expected : Node) : Bool := Id.run do
   let some (some r) := byReConsume (membership s re) | return false
   let .static .reConsume .. := r.2 | return false

@@ -107,7 +107,7 @@ def Flat.blocked : Flat → Bool
 terminator on the suffix when computing its derivative. -/
 def Flat.concatResult? (c : Nat) : Flat → Option ConcatResult
   | .binary .concat a b@(.binary .concat _ _) => do
-    concatStep? c (← constant? a) b.nullable? (fun _ => b.concatResult? c)
+    concatStep? (← constantPrefix? c (← constant? a)) b.nullable? (fun _ => b.concatResult? c)
   | _ => none
 
 mutual

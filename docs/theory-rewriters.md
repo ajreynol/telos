@@ -335,8 +335,8 @@ accepts the empty suffix. Replacing the star with `(str.to_re x)`
 blocks the second test. The search preserves this distinction even
 when flattening wraps the complement in another concatenation.
 
-`ReComposite.concatStep?` handles a sequence of constant prefixes
-before a symbolic suffix. When a prefix accepts the empty word, the
+`ReComposite.concatStep?` handles a sequence of prefixes before a
+symbolic suffix. When a prefix accepts the empty word, the
 character can match the prefix or skip it. For example, in
 `(re.++ (re.* (str.to_re "a")) re.allchar (re.* (str.to_re x)))`,
 both `"a"` and `"b"` can skip the first star and match `re.allchar`.
@@ -344,6 +344,20 @@ Even for `"a"`, consuming the character in the first star would leave
 `re.allchar` unmatched. The check combines both possibilities in CPC
 order. A lazy empty-word test lets successive prefixes share the
 result for the suffix.
+
+Inside a complement, `ReComposite.symbolicPrefix?` also handles
+symbolic stars, complements, unions and intersections. For example,
+let `r` be `(re.++ (str.to_re "a") (re.* (str.to_re x)))`.
+In `(re.++ (re.* r) (str.to_re "b"))`, the character `"b"` can skip
+the star and match the final literal. The character `"a"` can match
+the star but leaves the literal unmatched. A star derivative can
+end in a copy of the star. The node check accounts for appending
+the suffix to that list without constructing it.
+
+CPC puts an empty word after the final operand too. If the operand's
+nullability is known, its derivative is unchanged by that terminator.
+This lets the check use the final operand's derivative directly, even
+when it is a union with duplicate alternatives.
 
 For unions and intersections, `ReComposite.residual?` distinguishes
 `re.none` from other derivatives that reject the empty word. In an
@@ -390,8 +404,10 @@ applied to symbolic strings, including substrings and concatenations.
 CPC cannot compute their nullability or first derivative. Both tests
 propagate a blocked operand through complements, unions and intersections.
 Only derivatives inspect the body of a star. Nullability needs every
-operand of a concatenation. A derivative needs each operand up to and
-including the first one that rejects the empty word.
+operand of a concatenation. A derivative needs both tests on each
+operand up to and including the first one that rejects the empty word.
+A blocked nullability test prevents CPC from deciding whether to skip
+the operand even if its derivative is available.
 
 `StaticProc.reEqElim` replaces regex equality with equality of membership
 for every string. CPC fixes the binder name to `@var.re_eq`.

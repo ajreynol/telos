@@ -1,0 +1,11 @@
+(re.* re.allchar)
+re.none
+(let ((_let_1 (str.to_re "a"))) (let ((_let_2 (re.* (str.to_re x)))) (re.union (re.* (re.comp (re.++ (re.inter re.allchar (re.++ _let_1 _let_2)) _let_2))) (re.comp _let_1))))
+(re.* re.allchar)
+(re.* re.allchar)
+(let ((_let_1 (str.to_re "b"))) (re.inter _let_1 (re.comp (re.comp (re.++ (re.* (re.++ (str.to_re "a") (re.* (str.to_re x)))) _let_1)))))
+(let ((_let_1 (str.to_re "a"))) (re.inter _let_1 (re.comp (re.comp (re.++ (re.comp (re.++ _let_1 (re.* (str.to_re x)))) re.allchar)))))
+(str.in_re "b" (re.* (re.comp (re.++ (re.* (re.++ (str.to_re "a") (re.* (str.to_re x)))) (str.to_re "b")))))
+(re.union (re.* (re.comp (re.++ (re.* (re.++ (re.range "a" "b") (str.to_re x))) (str.to_re "c")))) (re.comp (str.to_re "a")))
+(let ((_let_1 (str.to_re "c"))) (re.union (re.* (re.comp (re.++ (re.* (re.++ (re.range "a" "b") (str.to_re x))) _let_1))) (re.comp _let_1)))
+(re.inter (str.to_re "a") (re.comp (re.comp (re.++ (re.comp (re.++ (re.range "a" "b") (str.to_re x))) re.allchar))))
