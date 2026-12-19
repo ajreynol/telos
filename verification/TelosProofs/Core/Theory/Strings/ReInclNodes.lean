@@ -423,23 +423,28 @@ private theorem afterStarOk {b : Flat} {c : Nat} {v : Verdict} (s : Regex)
 /-- The derivative of a complement is either stuck or another complement.
 In the latter case concatenation cannot discard the remaining operands. -/
 private theorem mergeComplement (d : Term) {b : Flat} {v w : Verdict}
-    (hd : __re_nullable d = v.eo) (hb : b.nullable? = some w) :
+    (hd : __re_nullable d = v.eo) (hw : __re_nullable b.eo = w.eo) :
+    (Plain (__re_concat_merge (__eo_mk_apply (.UOp .re_comp) d) b.eo) ∨
+      __re_concat_merge (__eo_mk_apply (.UOp .re_comp) d) b.eo = .Stuck) ∧
     __re_nullable (__re_concat_merge (__eo_mk_apply (.UOp .re_comp) d) b.eo) =
       (Verdict.combine .concat v.neg w).eo := by
   by_cases hs : d = .Stuck
-  · subst d; cases v <;> first | rfl | cases hd
+  · subst d
+    refine ⟨.inr rfl, ?_⟩
+    cases v <;> first | rfl | cases hd
   have hv := complementNullable d hd
-  have hw := nullableOk hb
   rw [__eo_mk_apply.eq_3 _ _ (by simp) hs] at hv ⊢
   by_cases he : ∃ x y, b.eo = cat x y
   · obtain ⟨x, y, he⟩ := he
     rw [he, cat] at hw ⊢
     rw [__re_concat_merge.eq_5 _ _ _ (by simp) (by simp) (by simp), __re_nullable.eq_9, hv, hw]
+    refine ⟨.inl (.cat _ _), ?_⟩
     cases v <;> cases w <;> rfl
   simp only [not_exists] at he
   by_cases ht : b.eo = emp
   · rw [ht] at hw ⊢
     rw [emp, __re_concat_merge.eq_7 _ (by simp) (by simp) (by simp), hv]
+    refine ⟨.inl (.unary _ _), ?_⟩
     change Term.Boolean true = _ at hw
     cases w <;> cases hw
     cases v with
@@ -447,6 +452,7 @@ private theorem mergeComplement (d : Term) {b : Flat} {v w : Verdict}
     | stuck => rfl
   rw [__re_concat_merge.eq_8 _ _ (by simp) (by simp) (by simp) (flat_ne _) he ht (by simp),
     __re_nullable.eq_9, hv, __re_nullable.eq_9, hw]
+  refine ⟨.inl (.cat _ _), ?_⟩
   cases w with
   | stuck => cases v <;> rfl
   | value a => cases a <;> cases v <;> rfl
@@ -463,22 +469,76 @@ private theorem complementPrefixOk {n : Node} {b : Flat} {c : Nat} {v : Verdict}
   | stuck => cases h; rfl
   | value a =>
     cases a
-    · cases b <;> try contradiction
-      obtain ⟨w, hw, rfl⟩ := Option.map_eq_some_iff.mp h
-      have he (d : Term) : __re_ac_merge (.UOp .re_union) (.UOp .re_none)
-          (__re_concat_merge (__eo_mk_apply (.UOp .re_comp) d) emp) =
-          __eo_mk_apply (.UOp .re_comp) d := by
-        by_cases hd : d = .Stuck
-        · subst d; rfl
-        rw [__eo_mk_apply.eq_3 _ _ (by simp) hd]; rfl
-      change __re_nullable (__re_ac_merge (.UOp .re_union) (.UOp .re_none)
-        (__re_concat_merge (__eo_mk_apply (.UOp .re_comp) (__derivative (.String [c]) n.toEo)) emp)) = _
-      rw [he]
-      exact complementNullable _ (partialChar_sound c n hw)
+    · obtain ⟨r, hr, h⟩ := Option.bind_eq_some_iff.mp h
+      obtain ⟨d, hd, h⟩ := Option.bind_eq_some_iff.mp h
+      obtain ⟨u, hu, h⟩ := Option.bind_eq_some_iff.mp h
+      have hb : __re_nullable b.eo = (Verdict.value (nullable r)).eo := by
+        rw [constantSound hr, nullableSound]; rfl
+      have ht : __derivative (.String [c]) b.eo = encode d := by rw [constantSound hr, deriveSound c hd]
+      rw [show __eo_not (Verdict.value false).eo = .Boolean true from rfl, eo_ite_true, ht]
+      have hm := mergeComplement _ (partialChar_sound c n hu) hb
+      exact mergeUnion hm.1 hm.2 h
     · simp only [bind, Option.bind_eq_some_iff, pure, Option.some.injEq] at h
       obtain ⟨u, hu, w, hw, rfl⟩ := h
       obtain ⟨q, hq, rfl⟩ := Option.map_eq_some_iff.mp hu
-      exact mergeComplement _ (partialChar_sound c n hq) hw
+      exact (mergeComplement _ (partialChar_sound c n hq) (nullableOk hw)).2
+
+private theorem operandOk {r : Flat} {c : Nat} {d : Residual} (h : r.operand? c = some d) :
+    Represents (__derivative (.String [c]) r.eo) d := by
+  unfold Flat.operand? at h
+  split at h
+  · rename_i re hr
+    obtain ⟨u, hu, h⟩ := Option.bind_eq_some_iff.mp h
+    cases h
+    rw [constantSound hr, deriveSound c hu]
+    exact ofRegex_sound _
+  split at h
+  · obtain ⟨re, hr, h⟩ := Option.bind_eq_some_iff.mp h
+    split at h
+    · contradiction
+    rename_i hn
+    obtain ⟨u, hu, h⟩ := Option.bind_eq_some_iff.mp h
+    rw [Flat.eo, binTerm, eoApp2, __derivative.eq_3 _ _ _ (by simp),
+      constantSound hr, nullableSound, Bool.eq_false_iff.mpr hn, eo_ite_false, deriveSound c hu,
+      Flat.eo, binTerm]
+    refine concatResidual ?_ h
+    intro w hw
+    have e := nullableOk hw
+    rw [Flat.eo, binTerm] at e
+    exact e
+  · contradiction
+
+private theorem mergedOk {k : Binary} (hk : k ≠ .concat) {r : Flat} {c : Nat} {v : Verdict}
+    (h : r.merged? k c = some v) : Merged k (__derivative (.String [c]) r.eo) v := by
+  induction r generalizing v with
+  | empty =>
+    rw [Flat.merged?] at h
+    split at h
+    · rename_i he
+      rw [beq_iff_eq.mp he]
+      cases h
+      exact mergeNil .union (by decide) c
+    · contradiction
+  | all =>
+    rw [Flat.merged?] at h
+    split at h
+    · rename_i he
+      rw [beq_iff_eq.mp he]
+      cases h
+      exact mergeNil .inter (by decide) c
+    · contradiction
+  | binary j a b _ ih =>
+    rw [Flat.merged?] at h
+    split at h
+    · contradiction
+    rename_i he
+    have e : k = j := by simpa using he
+    subst j
+    obtain ⟨d, hd, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨w, hw, h⟩ := Option.bind_eq_some_iff.mp h
+    have hm := mergeStep hk (operandOk hd) (ih hw) h
+    cases k <;> first | contradiction | exact hm
+  | _ => contradiction
 
 private theorem charBaseOk {r : Flat} {c : Nat} {v : Verdict} (h : r.charBase? c = some v) :
     __str_eval_str_in_re_rec (WordChain.ofWord [c]) r.eo = v.eo := by
@@ -496,6 +556,10 @@ private theorem charBaseOk {r : Flat} {c : Nat} {v : Verdict} (h : r.charBase? c
   · obtain ⟨w, hw, rfl⟩ := Option.map_eq_some_iff.mp h
     rw [charEval, Flat.eo, tokenEo, eoApp1, __derivative.eq_5 _ _ (by simp)]
     exact complementNullable _ (partialChar_sound c _ hw)
+  split at h
+  · rw [charEval]; exact (mergedOk (k := .union) (by decide) h).2
+  split at h
+  · rw [charEval]; exact (mergedOk (k := .inter) (by decide) h).2
   split at h
   · rename_i a b
     split at h

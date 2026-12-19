@@ -335,6 +335,23 @@ accepts the empty suffix. Replacing the star with `(str.to_re x)`
 blocks the second test. The search preserves this distinction even
 when flattening wraps the complement in another concatenation.
 
+For unions and intersections, `ReComposite.residual?` records whether
+the derivative is `re.none`, a single operand that CPC can insert into
+the merge, or an expression whose nullability alone is known. This
+distinction matters when a test is blocked. In an intersection, CPC
+discards the right derivative if the left derivative is `re.none`.
+Reversing the operands can leave a blocked test in the result.
+The node check follows that order. It can combine the nullability
+results without rebuilding CPC's lists because duplicate operands
+have no effect on the result.
+
+The inclusion search uses the same merge for flattened operands.
+When a complement accepts the empty word and the suffix is constant,
+the character can match either part. If the complement consumes the
+character, the suffix must accept the empty word. If the complement
+consumes nothing, the suffix must match the character. The check
+combines those two results using CPC's union rule.
+
 The cache distinguishes a negative answer from a blocked CPC test.
 Only a negative answer lets the search try another alternative. A blocked
 test propagates to the top and rejects the rewrite. Only an undecided

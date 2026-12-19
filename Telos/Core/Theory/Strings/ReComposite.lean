@@ -194,20 +194,67 @@ def suffixNullable? : List Node → Option Verdict
   | [] => some (.value true)
   | x :: xs => do return Verdict.combine .concat (← nodeNullable? x) (← suffixNullable? xs)
 
-/-- One character against a regex that did not decode as a constant.
-A failed first derivative eliminates the entire concatenation. Otherwise
-CPC needs the nullability of the remainder, even for a symbolic suffix. -/
-def partialChar? (c : Nat) : Node → Option Verdict
-  | .app (.kind .REGEXP_COMPLEMENT) ⟨[r]⟩ => (partialChar? c r).map Verdict.neg
-  | .app (.kind .REGEXP_STAR) ⟨[r]⟩ => partialChar? c r
+/-- CPC treats an empty derivative specially on the left of a merge.
+A composite derivative can answer membership even when merging it into
+another union or intersection would require inspecting its operands. -/
+inductive Residual where
+  | empty
+  | atom (v : Verdict)
+  | composite (v : Verdict)
+
+def Residual.test : Residual → Verdict
+  | .empty => .value false
+  | .atom v | .composite v => v
+
+def Residual.neg : Residual → Residual
+  | .composite v => .composite v.neg
+  | d => .atom d.test.neg
+
+def Residual.ofRegex (d : Regex) : Residual :=
+  match d with
+  | .empty => .empty
+  | .range .. | .binary .union .. | .binary .inter .. => .composite (.value (nullable d))
+  | _ => .atom (.value (nullable d))
+
+def Residual.merge? (k : Binary) (d : Residual) (tail : Verdict) : Option Verdict :=
+  match d with
+  | .empty => some (if k == .union then tail else .value false)
+  | .atom v => some (Verdict.combine k v tail)
+  | .composite _ => none
+
+/-- All derivatives must be available before an empty left operand of
+an intersection can discard the tail. -/
+def mergeTests? (k : Binary) : List Residual → Option Verdict
+  | [] => some (.value (k == .inter))
+  | d :: ds => do d.merge? k (← mergeTests? k ds)
+
+def Residual.concat? (d : Regex) (tail : Unit → Option Verdict) : Option Residual := do
+  if d == .empty then return .empty
+  if hasHead .concat d then none
+  return .atom (Verdict.combine .concat (.value (nullable d)) (← tail ()))
+
+/-- Summarize the derivative without constructing a regex for a symbolic
+suffix. A failed first derivative eliminates the entire concatenation. -/
+def residual? (c : Nat) : Node → Option Residual
+  | .app (.kind .REGEXP_COMPLEMENT) ⟨[r]⟩ => (residual? c r).map Residual.neg
+  | .app (.kind .REGEXP_STAR) ⟨[r]⟩ => residual? c r
   | .app (.kind .REGEXP_CONCAT) ⟨x :: y :: xs⟩ => do
     let a ← decode? x
     if nullable a then none
-    let d ← derive? c a
-    if d == .empty then return .value false
-    if hasHead .concat d then none
-    return Verdict.combine .concat (.value (nullable d)) (← suffixNullable? (y :: xs))
-  | _ => none
+    Residual.concat? (← derive? c a) (fun _ => suffixNullable? (y :: xs))
+  | n@(.app (.kind .REGEXP_UNION) cs) | n@(.app (.kind .REGEXP_INTER) cs) => do
+    if cs.size < 2 then none
+    let ds ← cs.attach.toList.mapM fun x => residual? c x.1
+    return .composite (← mergeTests? (if n.getKind == .REGEXP_UNION then .union else .inter) ds)
+  | n => do return .ofRegex (← derive? c (← decode? n))
+termination_by n => sizeOf n
+decreasing_by
+  all_goals first
+    | (have hs := Array.sizeOf_lt_of_mem x.2; simp [Node.app.sizeOf_spec]; omega)
+    | (simp [Node.app.sizeOf_spec]; omega)
+
+def partialChar? (c : Nat) (n : Node) : Option Verdict :=
+  (residual? c n).map Residual.test
 
 def single? : Node → Option Verdict
   | .app (.kind .STRING_IN_REGEXP) ⟨[.const (.string [c]), r]⟩ => partialChar? c r

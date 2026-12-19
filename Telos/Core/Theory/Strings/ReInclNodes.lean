@@ -112,15 +112,33 @@ def Flat.afterStar? (b : Flat) (c : Nat) : Option Verdict := do
   | .word [] => t.nullable?
   | _ => none
 
-/-- A flattened star keeps the empty-word terminator of its body. If
-the complement is not nullable, only the suffix's nullability matters. -/
+/-- For a nullable complement, the character may also belong to the
+remaining components. The two derivatives are merged by union. -/
 def Flat.complementPrefix? (n : Node) (b : Flat) (c : Nat) : Option Verdict := do
   match ← nodeNullable? n with
   | .stuck => return .stuck
   | .value true => return Verdict.combine .concat (← (partialChar? c n).map Verdict.neg) (← b.nullable?)
   | .value false =>
-    let .epsilon := b | none
-    (partialChar? c n).map Verdict.neg
+    let re ← constant? b
+    let d ← derive? c re
+    let v ← partialChar? c n
+    (Residual.ofRegex d).merge? .union (Verdict.combine .concat v.neg (.value (nullable re)))
+
+/-- Each flattened operand is a concatenation with an empty-word terminator. -/
+def Flat.operand? (c : Nat) (r : Flat) : Option Residual := do
+  if let some re := constant? r then return .ofRegex (← derive? c re)
+  let .binary .concat a b@(.binary .concat _ _) := r | none
+  let re ← constant? a
+  if nullable re then none
+  Residual.concat? (← derive? c re) (fun _ => b.nullable?)
+
+def Flat.merged? (k : Binary) (c : Nat) : Flat → Option Verdict
+  | .empty => if k == .union then some (.value false) else none
+  | .all => if k == .inter then some (.value true) else none
+  | .binary j a b => do
+    if k != j then none
+    (← a.operand? c).merge? k (← b.merged? k c)
+  | _ => none
 
 /-- Flattened input words have at most one character. With a nonnullable
 constant prefix, a failed derivative rejects the word immediately and an
@@ -129,6 +147,8 @@ def Flat.charBase? (r : Flat) (c : Nat) : Option Verdict := do
   if r.blocked then return .stuck
   if let some re := constant? r then return .value (← accepts? [c] re)
   if let .atom (.complement n) := r then return ← (partialChar? c n).map Verdict.neg
+  if let .binary .union .. := r then return ← r.merged? .union c
+  if let .binary .inter .. := r then return ← r.merged? .inter c
   let .binary .concat a b := r | none
   if let .atom (.complement n) := a then return ← b.complementPrefix? n c
   let re ← constant? a

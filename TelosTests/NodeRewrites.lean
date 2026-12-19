@@ -1067,6 +1067,37 @@ private def charStep (s re expected : Node) : Bool := Id.run do
   return [mkTrue, mkFalse].all fun v =>
     (checkBy .str_in_re_eval n v).isNone && (byChecker .str_in_re_eval n v).isNone
 
+-- Merging derivatives keeps CPC's order and removes duplicates before
+-- testing the remaining word. A blocked nullability test is not a rejection.
+private def unionTail := mkNode .REGEXP_UNION #[literal (lit "b"), symbolTail]
+private def interTail := mkNode .REGEXP_INTER #[literal (lit "b"), symbolTail]
+private def compOf (r : Node) := mkNode .REGEXP_COMPLEMENT #[r]
+
+#guard charStep (lit "a") unionTail mkTrue
+#guard charStep (lit "a") interTail mkFalse
+#guard nodeIncludes (regexCat #[compOf unionTail, reAllStar]) (literal (lit "a"))
+#guard nodeIncludes unionTail (literal (lit "a"))
+#guard ReIncl.nodeSearch interTail (literal (lit "a")) == some false
+#guard ReIncl.nodeSearch (mkNode .REGEXP_UNION #[literal (lit "a"),
+  literal (mkNode .STRING_CONCAT #[lit "a", str])]) (literal (lit "a")) == some false
+#guard nodeIncludes (compOf interTail) (literal (lit "a"))
+#guard nodeIncludes (star (compOf unionTail)) (literal (lit "c"))
+#guard ReIncl.nodeSearch (compOf unionTail) (literal (lit "a")) == some false
+#guard charStep (lit "a") (mkNode .REGEXP_UNION #[symbolTail, literal (lit "b"), symbolTail]) mkTrue
+#guard charStep (lit "a") (mkNode .REGEXP_INTER #[symbolTail, symbolTail, allchar]) mkTrue
+#guard charStep (lit "b") (compOf (mkNode .REGEXP_INTER #[star symbolTail, allchar])) mkTrue
+#guard charStep (lit "a") (mkNode .REGEXP_UNION #[mkNode .REGEXP_ALL #[], symbolTail]) mkTrue
+
+-- An empty left derivative discards the right language in an intersection.
+-- Reversing them retains the symbolic suffix and blocks the test.
+#guard Id.run do
+  let a := literal (lit "b")
+  let b := regexCat #[literal (lit "a"), literal str]
+  let n := membership (lit "a") (mkNode .REGEXP_INTER #[b, a])
+  let some .stuck := ReComposite.single? n | return false
+  return charStep (lit "a") (mkNode .REGEXP_INTER #[a, b]) mkFalse &&
+    [mkTrue, mkFalse].all fun v => (byChecker .str_in_re_eval n v).isNone
+
 private def consumeStep (s re expected : Node) : Bool := Id.run do
   let some (some r) := byReConsume (membership s re) | return false
   let .static .reConsume .. := r.2 | return false

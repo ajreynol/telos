@@ -1,0 +1,6 @@
+(let ((_let_1 (str.to_re "b"))) (re.union (re.* (re.comp (re.union (re.comp (re.* _let_1)) (re.++ (re.range "a" "z") (re.* (str.to_re x)))))) (re.comp _let_1)))
+(re.* re.allchar)
+(re.union (re.* (re.comp (re.inter (re.comp (re.* (str.to_re "b"))) (re.++ (re.range "a" "z") (re.* (str.to_re x)))))) (re.comp (str.to_re "a")))
+(re.union (re.* (re.comp (re.union (re.++ (re.range "a" "z") (re.* (str.to_re x))) (re.comp (re.range "0" "4")) (re.comp (re.range "5" "9"))))) (re.comp (str.to_re "a")))
+(let ((_let_1 (str.to_re "b"))) (re.union (re.* (re.comp (re.inter (re.comp (re.* _let_1)) (re.* (re.++ (re.range "a" "z") (str.to_re (str.substr x 0 1))))))) (re.comp _let_1)))
+re.none
