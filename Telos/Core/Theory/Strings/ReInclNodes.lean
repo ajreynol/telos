@@ -1,19 +1,23 @@
 import Telos.Core.Theory.Strings.ReComposite
 import Telos.Core.Theory.Strings.ReConsume
 
-/-! The flattened regexes for inclusion, with the same character boundaries
-as consumption and the same derivative evaluator as membership. -/
+/-! Flattened regexes for inclusion. Reuse consumption's tokens, including
+symbolic strings. Only a literal membership test needs derivatives. -/
 
 namespace Telos.ReIncl
 
 open ReComposite ReConsume
 
-def token? : Token → Option Regex
-  | .literal (.char c) => some (.word [c.val])
-  | .literal (.opaque ..) => none
-  | .anyChar => some .allchar
-  | .range l h => some (.range l h)
-  | .complement n => (decode? n).map .complement
+inductive Flat where
+  | epsilon | empty | all
+  | free (id : Nat)
+  | bound (name : List Nat)
+  | atom (t : Token)
+  | star (r : Flat)
+  | binary (k : Binary) (a b : Flat)
+  deriving DecidableEq
+
+def catList (rs : List Flat) : Flat := rs.foldr (.binary .concat) .epsilon
 
 def binary : SetOp → Binary
   | .union => .union
@@ -23,28 +27,133 @@ mutual
 
 /-- Each star body and each operand of a union or intersection is itself
 a concatenation, including its empty-word terminator. -/
-def flatten? : Pieces → Option (List Regex)
-  | .fixed p => p.mapM token?
-  | .star p b q => do
-    return (← p.mapM token?) ++ .star (chain .concat (← flatten? b)) :: (← flatten? q)
-  | .setOp k p a b q => do
-    let first := chain .concat (← flatten? a)
-    let set := Regex.binary (binary k) first (← operands? k b)
-    return (← p.mapM token?) ++ set :: (← flatten? q)
+def flatten : Pieces → List Flat
+  | .fixed p => p.map .atom
+  | .star p b q => p.map .atom ++ .star (catList (flatten b)) :: flatten q
+  | .setOp k p a b q =>
+    let set := Flat.binary (binary k) (catList (flatten a)) (flatOperands k b)
+    p.map .atom ++ set :: flatten q
 
-def operands? (k : SetOp) : Operands → Option Regex
-  | .last p => do return .binary (binary k) (chain .concat (← flatten? p)) (binary k).nil
-  | .next p ps => do return .binary (binary k) (chain .concat (← flatten? p)) (← operands? k ps)
+def flatOperands (k : SetOp) : Operands → Flat
+  | .last p => .binary (binary k) (catList (flatten p)) (match k with | .union => .empty | .inter => .all)
+  | .next p ps => .binary (binary k) (catList (flatten p)) (flatOperands k ps)
 
 end
 
-def flat? (n : Node) : Option Regex := do
-  return chain .concat (← flatten? (← pieces? n))
+def flat? : Node → Option Flat
+  | .app (.kind .REGEXP_NONE) ⟨[]⟩ => some (catList [.empty])
+  | .app (.kind .REGEXP_ALL) ⟨[]⟩ => some (catList [.all])
+  | .var x .regExp => some (catList [.free (constId x)])
+  | .boundVar x .regExp => some (catList [.bound (x.toList.map Char.toNat)])
+  | n => (pieces? n).map (catList ∘ flatten)
+
+/-- Cache keys use structural equality. CPC equality can also identify
+distinct nodes, so only reject a pair of symbols when their terms differ. -/
+def sameNode? (a b : Node) : Option Bool :=
+  if sameOpaque a b then some true else if a.eoNe b then some false else none
+
+def sameToken? : Token → Token → Option Bool
+  | .literal (.opaque a ..), .literal (.opaque b ..)
+  | .complement a, .complement b => sameNode? a b
+  | a, b => some (decide (a = b))
+
+def sameFlat? : Flat → Flat → Option Bool
+  | .atom a, .atom b => sameToken? a b
+  | .star a, .star b => sameFlat? a b
+  | .binary k a b, .binary l c d => do
+    if k != l then return false
+    if !(← sameFlat? a c) then return false
+    sameFlat? b d
+  | a, b => some (decide (a = b))
+
+def constant? : Flat → Option Regex
+  | .free _ | .bound _ => none
+  | .epsilon => some (.word [])
+  | .empty => some .empty
+  | .all => some .all
+  | .atom (.literal (.char c)) => some (.word [c.val])
+  | .atom (.literal (.opaque ..)) => none
+  | .atom .anyChar => some .allchar
+  | .atom (.range l h) => some (.range l h)
+  | .atom (.complement n) => (decode? n).map .complement
+  | .star a => (constant? a).map .star
+  | .binary k a b => do return .binary k (← constant? a) (← constant? b)
+
+/-- A blocked CPC test propagates through the search. Only an actual
+negative answer allows a different alternative. -/
+inductive Verdict where
+  | value (b : Bool)
+  | stuck
+
+def Verdict.accepted : Verdict → Bool
+  | .value b => b
+  | .stuck => false
+
+def Verdict.combine (k : Binary) : Verdict → Verdict → Verdict
+  | .value a, .value b => .value (if k == .union then a || b else a && b)
+  | _, _ => .stuck
+
+/-- A star accepts the empty word without inspecting its body.
+CPC needs both operands of a union, intersection or concatenation. -/
+def Flat.nullable? : Flat → Option Verdict
+  | .epsilon | .all | .star _ => some (.value true)
+  | .free _ | .bound _ => some .stuck
+  | .atom (.literal (.opaque ..)) => some .stuck
+  | .atom (.complement n) => (decode? n).map fun r => .value (!nullable r)
+  | .binary k a b => do return Verdict.combine k (← a.nullable?) (← b.nullable?)
+  | _ => some (.value false)
+
+/-- A derivative needs both operands of a set operation, the body of a
+star, and every prefix of a concatenation up to the first nonnullable part. -/
+def Flat.blocked : Flat → Bool
+  | .free _ | .bound _ => true
+  | .atom (.literal (.opaque ..)) => true
+  | .atom (.complement n) => blockedDerivative n
+  | .star a => a.blocked
+  | .binary .concat a b =>
+    a.blocked || (if let some (.value true) := a.nullable? then b.blocked else false)
+  | .binary _ a b => a.blocked || b.blocked
+  | _ => false
+
+/-- A nullable prefix whose derivative is a star can also leave the
+character to the next component. If that component consumes it, the
+answer is the nullability of the tail. If it rejects it, only the
+original suffix can remain. -/
+def Flat.afterStar? (b : Flat) (c : Nat) : Option Verdict := do
+  let .binary .concat a t@(.binary .concat _ _) := b | none
+  let re ← constant? a
+  if nullable re then none
+  match ← derive? c re with
+  | .empty => b.nullable?
+  | .word [] => t.nullable?
+  | _ => none
+
+/-- Flattened input words have at most one character. With a nonnullable
+constant prefix, a failed derivative rejects the word immediately and an
+empty-word derivative only needs the suffix's nullability. -/
+def Flat.charBase? (r : Flat) (c : Nat) : Option Verdict := do
+  if r.blocked then return .stuck
+  if let some re := constant? r then return .value (← accepts? [c] re)
+  let .binary .concat a b := r | none
+  let re ← constant? a
+  if nullable re then
+    let .star _ ← derive? c re | none
+    return ← b.afterStar? c
+  match ← derive? c re with
+  | .empty => return .value false
+  | .word [] => b.nullable?
+  | _ => none
+
+/-- For a single character, a star and its body give the same answer.
+The star appended to the derivative is always nullable. -/
+def Flat.char? (c : Nat) : Flat → Option Verdict
+  | .star r => r.char? c
+  | r => r.charBase? c
 
 /-- A prefix of single-character wildcards followed by a universal star. -/
-def unbound : Regex → Bool
-  | .binary .concat (.star (.binary .concat .allchar (.word []))) _ => true
-  | .binary .concat .allchar r => unbound r
+def unbound : Flat → Bool
+  | .binary .concat (.star (.binary .concat (.atom .anyChar) .epsilon)) _ => true
+  | .binary .concat (.atom .anyChar) r => unbound r
   | _ => false
 
 /-- Compare both endpoints. CPC requires each to be a valid character. -/
@@ -52,15 +161,17 @@ def ranges? (l h i j : Nat) : Option Bool :=
   if ReAtom.code l < 0 || ReAtom.code h < 0 || ReAtom.code i < 0 || ReAtom.code j < 0 then none
   else some (ReAtom.inside l i h && ReAtom.inside l j h)
 
-/-- Bound the cost of hashing shared suffixes. A flattened word contains
-at most one character. Inside a complement, only inspect the first. -/
-def hashRegex : Nat → Regex → UInt64
+/-- Bound the cost of hashing shared suffixes. -/
+def hashFlat : Nat → Flat → UInt64
   | 0, _ => 0
-  | _ + 1, .word (c :: _) => mixHash 1 (hash c)
-  | _ + 1, .range i j => mixHash (hash i) (hash j)
-  | n + 1, .star r => mixHash 2 (hashRegex n r)
-  | n + 1, .complement r => mixHash 3 (hashRegex n r)
-  | n + 1, .binary k a b => mixHash (k.ctorIdx.toUInt64 + 4) (mixHash (hashRegex n a) (hashRegex n b))
+  | _ + 1, .free i => mixHash 8 (hash i)
+  | _ + 1, .bound x => mixHash 9 (hash x)
+  | _ + 1, .atom (.literal (.char c)) => mixHash 1 (hash c.val)
+  | _ + 1, .atom (.literal (.opaque n ..)) => mixHash 2 (hash n)
+  | _ + 1, .atom (.range i j) => mixHash (hash i) (hash j)
+  | _ + 1, .atom (.complement n) => mixHash 3 (hash n)
+  | n + 1, .star r => mixHash 4 (hashFlat n r)
+  | n + 1, .binary k a b => mixHash (k.ctorIdx.toUInt64 + 5) (mixHash (hashFlat n a) (hashFlat n b))
   | _ + 1, r => r.ctorIdx.toUInt64
 
 end Telos.ReIncl

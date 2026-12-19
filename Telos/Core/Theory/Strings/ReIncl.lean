@@ -13,11 +13,11 @@ of the two, which is exponential for Logos: a pair is searched each time it is
 reached. `ReIncl.recF` is the same search with a cache of the pairs decided, as
 cvc5's `RegExpEntail::regExpIncludes` has. The step is then `StaticProc.reIncl`
 (`Telos/Core/Step/Static.lean`), and `verification/TelosProofs/Core/Theory/Strings/ReIncl.lean`
-proves that a result `some b` is the value Logos computes.
+proves the result of each decided comparison, including a blocked test.
 
-Both representations use the same memoized search. For constant regexes
-we flatten the nodes with ReConsume and evaluate literal membership with
-ReComposite. Symbolic operands can still use CPC terms.
+Both representations use the same memoized search. Flattening keeps each
+symbolic string as a single token. A blocked CPC test ends the search,
+whereas an unsupported comparison can still use CPC terms.
 -/
 
 open Eo
@@ -48,13 +48,20 @@ def hashTerm : Nat → Term → UInt64
 
 inductive Leaf where
   | done (result : Option Bool)
+  | blocked
   | search
+
+def Leaf.ofResult : Option Verdict → Leaf
+  | some .stuck => .blocked
+  | some (.value b) => .done (some b)
+  | none => .done none
 
 /-- Operations needed by the inclusion search on a flattened expression. -/
 class Ops (α : Type) where
   key : α → UInt64
   same : α → α → Bool
   same_iff : ∀ a b, same a b = true ↔ a = b
+  equal? : α → α → Option Bool
   valid : α → Bool
   epsilon : α
   single : α
@@ -66,20 +73,21 @@ class Ops (α : Type) where
   leaf : α → α → Leaf
 
 /-- Use pointer equality for shared suffixes before comparing them structurally. -/
-def eqRegex (a b : Regex) : Bool :=
+def eqFlat (a b : Flat) : Bool :=
   @decide (a = b) (withPtrEqDecEq withPtrEq (fun _ _ _ _ => rfl) a b fun _ => inferInstance)
 
 def eqTerm (a b : Term) : Bool :=
   @decide (a = b) (withPtrEqDecEq withPtrEq (fun _ _ _ _ => rfl) a b fun _ => inferInstance)
 
-instance regexOps : Ops Regex where
-  key := hashRegex 8
-  same := eqRegex
-  same_iff := by simp [eqRegex]
+instance flatOps : Ops Flat where
+  key := hashFlat 8
+  same := eqFlat
+  same_iff := by simp [eqFlat]
+  equal? a b := if eqFlat a b then some true else sameFlat? a b
   valid := fun _ => true
-  epsilon := .word []
-  single := .binary .concat .allchar (.word [])
-  universal := .star (.binary .concat .allchar (.word []))
+  epsilon := .epsilon
+  single := .binary .concat (.atom .anyChar) .epsilon
+  universal := .star (.binary .concat (.atom .anyChar) .epsilon)
   link := .binary .concat
   split? k r := match r with
     | .binary op a b => if op == k then some (a, b) else none
@@ -89,9 +97,11 @@ instance regexOps : Ops Regex where
     | _ => none
   wild r := some (unbound r)
   leaf a b := match a, b with
-    | r, .word w => .done (if (w.length : Int) < 4294967296 then accepts? w r else none)
-    | .word _, _ => .done (some false)
-    | .range l h, .range i j => .done (ranges? l h i j)
+    | _, .atom (.literal (.opaque ..)) => .blocked
+    | r, .epsilon => .ofResult (r.nullable?)
+    | r, .atom (.literal (.char c)) => .ofResult (r.char? c.val)
+    | .epsilon, _ | .atom (.literal _), _ => .done (some false)
+    | .atom (.range l h), .atom (.range i j) => .done (ranges? l h i j)
     | _, _ => .search
 
 def emp : Term := .Apply (.UOp .str_to_re) (.String [])
@@ -106,6 +116,7 @@ instance termOps : Ops Term where
   key := hashTerm 14
   same := eqTerm
   same_iff := by simp [eqTerm]
+  equal? a b := some (eqTerm a b)
   valid := fun t => match t with | .Stuck => false | _ => true
   epsilon := emp
   single := cat (.UOp .re_allchar) emp
@@ -148,30 +159,30 @@ instance : LawfulBEq (Pair α) where
 instance : LawfulHashable (Pair α) where
   hash_eq {p q} h := by rw [eq_of_beq h]
 
-abbrev Cache (α : Type) [Ops α] := Std.HashMap (Pair α) Bool
-abbrev M (α : Type) [Ops α] := Cache α → Option Bool × Cache α
+abbrev Cache (α : Type) [Ops α] := Std.HashMap (Pair α) Verdict
+abbrev M (α : Type) [Ops α] := Cache α → Option Verdict × Cache α
 
-def answer (v : Option Bool) : M α := fun c => (v, c)
+def answer (v : Option Bool) : M α := fun c => (v.map Verdict.value, c)
 def ret (b : Bool) : M α := answer (some b)
 
 /-- `x`, or `y` if it is false. -/
 @[inline] def orElse (x y : M α) : M α := fun c =>
   match x c with
-  | (some true, c) => (some true, c)
-  | (some false, c) => y c
+  | (some (.value true), c) => (some (.value true), c)
+  | (some (.value false), c) => y c
   | r => r
 
 /-- `x`, and `y` if it is true. -/
 @[inline] def andThen (x y : M α) : M α := fun c =>
   match x c with
-  | (some true, c) => y c
-  | (some false, c) => (some false, c)
+  | (some (.value true), c) => y c
+  | (some (.value false), c) => (some (.value false), c)
   | r => r
 
 @[inline] def nonStuck (a : α) (x : M α) : M α :=
   if valid a then x else answer none
 
-def eqv (a b : α) : M α := nonStuck a (nonStuck b (ret (same a b)))
+def eqv (a b : α) : M α := nonStuck a (nonStuck b (answer (equal? a b)))
 
 mutual
 
@@ -221,6 +232,7 @@ def baseF : Nat → α → α → M α
   | n + 1, a, b => nonStuck a <| nonStuck b <|
     match leaf a b with
     | .done v => answer v
+    | .blocked => fun c => (some .stuck, c)
     | .search => orElse (unionF n a b) (orElse (interF n a b) (starF n a b))
 
 /-- `__str_re_includes_lhs_union`. -/
@@ -256,7 +268,7 @@ end
 /-- The bound on the depth of the search (which a search does not reach). -/
 def fuel : Nat := 1000000000
 
-def search (a b : α) : Option Bool := (orElse (eqv a b) (recF fuel a b) {}).1
+def search (a b : α) : Option Bool := (orElse (eqv a b) (recF fuel a b) {}).1.map Verdict.accepted
 
 def nodeSearch (a b : Node) : Option Bool := do
   search (← flat? a) (← flat? b)

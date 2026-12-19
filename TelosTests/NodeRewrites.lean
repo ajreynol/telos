@@ -306,6 +306,15 @@ private def color (i : Nat) : Node :=
   let .semantic (.distinctDup ..) .. := r.2 | return false
   return replay r mkFalse
 
+-- Only equality allows scaling the two differences with opposite signs.
+#guard Arith.relCoeffsOk .EQUAL (int 1) (int (-2))
+#guard Arith.relCoeffsOk .LEQ half (.const (.rational (-2)))
+#guard !Arith.relCoeffsOk .LT (int 1) (int (-2))
+#guard !Arith.relCoeffsOk .GEQ half (.const (.rational 2))
+#guard !Arith.relCoeffsOk .EQUAL (int 0) (int 1)
+#guard !Arith.relCoeffsOk .GT half (.const (.rational 0))
+#guard !Arith.relCoeffsOk .EQUAL (int 1) (.const (.rational 1))
+
 -- Both sides of the arithmetic relation must agree after scaling.
 #guard Id.run do
   let a := mkNode .GEQ #[y, int 3]
@@ -933,8 +942,41 @@ private def nodeIncludes (a b : Node) : Bool := Id.run do
 #guard nodeIncludes digitStar (mkNode .REGEXP_INTER #[digRange, allchar])
 #guard nodeIncludes (regexCat #[reAllStar, literal (lit "x")]) (literal (lit "x"))
 #guard ReIncl.nodeSearch (regexCat #[allchar, reAllStar]) emptyRe == some false
-#guard (ReIncl.nodeSearch (literal str) (literal str)).isNone
-#guard ReIncl.includes (literal str) (literal str)
+-- A string variable stays one token. Comparing different symbolic
+-- words can block CPC even when a later wildcard would otherwise match.
+#guard nodeIncludes (literal str) (literal str)
+#guard nodeIncludes (literal longer) (regexCat #[literal str, literal (lit "a")])
+#guard nodeIncludes (regexCat #[literal substring, digitStar]) (regexCat #[literal substring, digRange])
+#guard nodeIncludes (star (literal (.boundVar "s" .string))) (star (literal (.boundVar "s" .string)))
+#guard ReIncl.nodeSearch (literal str) emptyRe == some false
+#guard ReIncl.nodeSearch emptyRe (literal str) == some false
+#guard ReIncl.nodeSearch (literal str) (literal u) == some false
+#guard ReIncl.nodeSearch (literal str) (literal (lit "a")) == some false
+#guard ReIncl.nodeSearch (regexCat #[reAllStar, literal str]) (literal u) == some false
+#guard ReIncl.nodeSearch (regexCat #[literal str, digitStar]) (regexCat #[literal u, digitStar]) == some false
+-- A star is nullable even when its body has no derivative. A constant
+-- prefix can consume the only character and leave just that star.
+#guard nodeIncludes (star (literal str)) emptyRe
+#guard nodeIncludes (regexCat #[literal (lit "a"), star (literal str)]) (literal (lit "a"))
+#guard nodeIncludes (regexCat #[allchar, star (literal str)]) (literal (lit "z"))
+#guard ReIncl.nodeSearch (regexCat #[literal (lit "a"), star (literal str)]) (literal (lit "b")) == some false
+#guard ReIncl.nodeSearch (star (mkNode .REGEXP_UNION #[literal str, literal (lit "a")]))
+  (literal (lit "a")) == some false
+#guard ReIncl.nodeSearch (star (literal str)) (literal (lit "a")) == some false
+#guard ReIncl.nodeSearch (regexCat #[reAllStar, literal str]) (literal (lit "a")) == some false
+#guard ReIncl.nodeSearch (star (mkNode .REGEXP_COMPLEMENT #[literal str])) (literal (lit "a")) == some false
+#guard ReIncl.nodeSearch (star (regexCat #[literal (lit "a"), literal str])) (literal (lit "a")) == some false
+#guard nodeIncludes (regexCat #[reAllStar, literal (lit "a"), star (literal str)]) (literal (lit "a"))
+#guard ReIncl.nodeSearch (regexCat #[reAllStar, literal (lit "a"), star (literal str)]) (literal (lit "b")) == some false
+#guard ReIncl.nodeSearch (regexCat #[reAllStar, literal (lit "ab"), literal str]) (literal (lit "a")) == some false
+#guard ReIncl.nodeSearch reNone digitStar == some false
+#guard nodeIncludes (mkNode .REGEXP_ALL #[]) (literal (lit "a"))
+#guard nodeIncludes (.var "r" .regExp) (.var "r" .regExp)
+#guard nodeIncludes (.boundVar "r" .regExp) (.boundVar "r" .regExp)
+#guard ReIncl.nodeSearch (.var "r" .regExp) (.boundVar "r" .regExp) == some false
+#guard ReIncl.nodeSearch (.var "r" .regExp) (literal (lit "a")) == some false
+#guard ReIncl.nodeSearch (.boundVar "r" .regExp) emptyRe == some false
+#guard (ReIncl.nodeSearch (mkNode .REGEXP_COMPLEMENT #[literal str]) emptyRe).isNone
 
 private def consumeStep (s re expected : Node) : Bool := Id.run do
   let some (some r) := byReConsume (membership s re) | return false

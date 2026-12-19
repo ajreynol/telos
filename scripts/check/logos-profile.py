@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 BIN = ROOT / ".lake/profile/.lake/build/bin"
 MODES = ("bool", "arith", "arrays", "datatypes", "quantifiers", "uf", "sets", "bv", "strings", "mixed")
 COLUMNS = ("checker: run", "checker: read back", "types: node fallback", "types: Logos fallback",
-           "strategy: sequence comparison")
+           "strategy: sequence comparison", "strategy: regex inclusion fallback")
 
 
 def profile(exe, *args, details=False):
@@ -43,9 +43,7 @@ def check_profile(label, counts):
 
 
 def check_inclusion(label, counts, expected=None):
-    # The constant operands of these examples should stay on nodes.
-    if counts["strategy: regex inclusion fallback"]:
-        sys.exit(f"Unexpected regex inclusion fallback for {label}")
+    # Both constant and symbolic operands in these examples should stay on nodes.
     actual = counts["re-inter-inclusion"], counts["re-union-inclusion"]
     if not any(actual) or (expected is not None and actual != expected):
         sys.exit(f"Unexpected inclusion counts for {label} (intersection {actual[0]}, union {actual[1]})")
@@ -76,11 +74,12 @@ def main():
             check_inclusion(case.stem, counts)
         if answer != case.with_suffix(".expected").read_text() or not counts["pass"]:
             sys.exit(f"Unexpected output or missing pass profile for {case.stem}")
-    # Numeric list rules, distinct constants, symbolic regex operands, strings and sequences.
-    inclusions = {"regex-inclusion": (1, 1), "regex-inclusion-concat": (3, 1)}
-    for name in ("arith", "datatypes", "uf", "regex-consume", *inclusions, "seq-extract",
-                 "seq-eval", "strings", "sequences"):
-        case = ROOT / f"test/rewriter/{name}.smt2"
+    inclusions = {"regex-inclusion": (1, 1), "regex-inclusion-concat": (3, 1),
+                  "regex-inclusion-symbolic": (8, 2)}
+    rewrites = {case.stem: case for case in (ROOT / "test/rewriter").glob("*.smt2")}
+    if missing := inclusions.keys() - rewrites.keys():
+        sys.exit(f"Missing regex inclusion examples {sorted(missing)}")
+    for name, case in sorted(rewrites.items()):
         answer, counts = profile("telos", case, details=name in inclusions)
         check_profile(f"{name} rewrites", counts)
         if answer != case.with_suffix(".expected").read_text() or not counts["frontend"]:

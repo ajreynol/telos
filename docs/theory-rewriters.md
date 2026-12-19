@@ -288,17 +288,26 @@ also flattens to the empty word. A star or a nonempty string in a
 concatenation rules that out before translation. After regrouping the
 operands, `Inclusion.known` reuses the certificate for the selected pair.
 
-`ReIncl.nodeSearch` first flattens the two operands with `ReConsume.pieces?`.
-It represents a literal word as individual characters and keeps the
-empty-word terminator of each concatenation, including those under stars,
-unions and intersections. The search caches decisions for pairs of
-suffixes. It checks literal membership by derivatives with
-`ReComposite.accepts?` and compares both endpoints of a character range.
-An answer of `some false` ends the search. Only `none` retries it on CPC
-terms, for example when a string variable prevents splitting a literal.
-`ReIncl.Correct` in the verification project relates the operations
-of each representation to CPC. The proof of the search and its cache
-invariant is shared.
+`ReIncl.nodeSearch` uses `ReConsume.pieces?` to split a string into
+characters and symbolic components. It keeps the empty-word terminator
+of each concatenation, including those under stars, unions and
+intersections. Standalone regex variables keep their free identifier
+or bound name. The cache uses structural equality for pairs of suffixes.
+Comparisons in the search also recognize symbols with the same CPC
+identifier. A negative comparison needs evidence that the terms differ.
+
+An empty word needs only a nullability test. A single character can
+match a star exactly when it matches the body. For a constant regex,
+`ReComposite.accepts?` computes membership by derivatives. A constant
+prefix can also reject the character or consume it and leave a symbolic
+suffix to test for nullability. Range inclusion checks both endpoints.
+
+The cache distinguishes a negative answer from a blocked CPC test.
+Only a negative answer lets the search try another alternative. A blocked
+test propagates to the top and rejects the rewrite. Only an undecided
+node search retries on CPC terms. `ReIncl.Correct` relates both
+representations to CPC and lets them share the proof of the search and
+its cache invariant.
 
 For membership of a nonempty word, `ReComposite.blocked` recognizes
 regex variables and `str.to_re` applied to string variables. CPC cannot
@@ -343,6 +352,12 @@ For a normalization rule (`= a b` accepted when Logos's normal forms of `a` and
 - **Glue:** run the one or two commands symbolically from the empty state and
   check `ProvesEq` (`arithNorm_provesEq_of_typeof`), getting the Eunoia type from
   the SMT type with Logos's `eo_typeof_eq_of_smt_type_eq`.
+
+For `arith_poly_norm_rel`, `Arith.relCoeffsOk` checks the two scaling
+coefficients directly on nodes. Both must be nonzero integers or both
+nonzero rationals so the products have matching terminators. Inequalities
+also require matching signs. The verification project relates the node
+test to CPC's coefficient test and supplies the Logos operator mapping.
 
 Lessons from the arithmetic port:
 

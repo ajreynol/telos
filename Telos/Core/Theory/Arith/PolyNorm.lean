@@ -5,7 +5,6 @@ import Telos.Core.Node.Order
 import Telos.Core.Node.NodeOrder
 import Telos.Core.Node.DecEq
 import Telos.Core.Profile
-import Telos.Core.Native.Arithmetic
 
 /-!
 # Polynomial normal forms of arithmetic terms
@@ -358,14 +357,9 @@ instance (n : Node) (p : Poly) (m : Node) : Decidable (ArithNormOk n p m) :=
       (isReal n = true ∨ p.all (·.2.isInt) = true))
     (by simp only [T, ArithNormOk, Node.typeof_eqFormula, Node.smtTypeF_eq])
 
-/-- The operator of a relation that `arith_poly_norm_rel` relates. -/
-def relOp? : Kind → Option UserOp
-  | .LT => some .lt
-  | .LEQ => some .leq
-  | .EQUAL => some .eq
-  | .GEQ => some .geq
-  | .GT => some .gt
-  | _ => none
+def isRelation : Kind → Bool
+  | .LT | .LEQ | .EQUAL | .GEQ | .GT => true
+  | _ => false
 
 /-- `x` is `(- p q)`, or `(to_real (- p q))`. (The nodes are rebuilt from `p` and
 `q`: compared with `x`, whose children they are, in constant time.) -/
@@ -377,7 +371,6 @@ def isDiffOf (x p q : Node) : Bool :=
 `(= (r x₁ x₂) (r y₁ y₂))`. -/
 structure RelParts where
   r : Kind
-  op : UserOp
   x₁ : Node
   x₂ : Node
   y₁ : Node
@@ -391,29 +384,30 @@ structure RelParts where
 `arith_poly_norm_rel` with constants `cx` and `cy` (`relPartsOk` checks them). -/
 def relParts? (n m a b : Node) : Option RelParts := do
   let .app (.kind r) xs := n | none
-  let op ← relOp? r
+  if !isRelation r then none
   let #[x₁, x₂] := xs | none
   let #[y₁, y₂] := m.getChildren | none
   let .app (.kind .MULT) #[cx@(.const _), x] := a | none
   let .app (.kind .MULT) #[cy@(.const _), y] := b | none
-  some { r, op, x₁, x₂, y₁, y₂, cx, x, cy, y }
+  some { r, x₁, x₂, y₁, y₂, cx, x, cy, y }
 
-/-- **Logos's `arith_poly_norm_rel` accepts `(= n m)` from `(= a b)`**, by these
-parts: `n` is `(r x₁ x₂)` and `m` is `(r y₁ y₂)` for a relation `r`, `a` is
-`(* cx x)` and `b` is `(* cy y)`, with `x` the difference of `x₁` and `x₂`
-(maybe under `to_real`) and `y` that of `y₁` and `y₂`. Only the two coefficients
-are translated, to check their terminators of `*` and their signs for `r`.
-The compiler uses the native arithmetic helpers for these checks
-(`relPartsOk_prog`, in `TelosProofs/Core/Theory/Arith/PolyNorm.lean`). -/
+/-- The coefficients must have the same numeric type so the products
+have the same terminator. Both must be nonzero. Inequalities also need
+the two signs to agree. -/
+def relCoeffsOk (k : Kind) : Node → Node → Bool
+  | .const (.integer x), .const (.integer y) =>
+    x != 0 && y != 0 && (k == .EQUAL || decide (x < 0) == decide (y < 0))
+  | .const (.rational x), .const (.rational y) =>
+    x != 0 && y != 0 && (k == .EQUAL || decide (x < 0) == decide (y < 0))
+  | _, _ => false
+
+/-- Check the two differences, their coefficients and the relation on nodes. -/
 def relPartsOk (n m a b : Node) (p : RelParts) : Bool :=
-  letI : DecidableEq Term := Node.decTermEq
-  decide (relOp? p.r = some p.op) &&
+  isRelation p.r &&
     decide (n = .app (.kind p.r) #[p.x₁, p.x₂]) && decide (m = .app (.kind p.r) #[p.y₁, p.y₂]) &&
     decide (a = .app (.kind .MULT) #[p.cx, p.x]) && decide (b = .app (.kind .MULT) #[p.cy, p.y]) &&
     isDiffOf p.x p.x₁ p.x₂ && isDiffOf p.y p.y₁ p.y₂ &&
-    decide (typedNil UserOp.mult p.cx.toEo = typedNil UserOp.mult p.cy.toEo) &&
-    decide (__eo_to_q (typedNil UserOp.mult p.cx.toEo) = Term.Rational (NativeArithmetic.native_mk_rational 1 1)) &&
-    decide (__is_poly_norm_rel_consts (eoApp2 p.op p.cx.toEo p.cy.toEo) = Term.Boolean true)
+    relCoeffsOk p.r p.cx p.cy
 
 /-- `relPartsOk` of the parts of `n`, `m`, `a` and `b`. -/
 def relShapeOk (n m a b : Node) : Bool :=

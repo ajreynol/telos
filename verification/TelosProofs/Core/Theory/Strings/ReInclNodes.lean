@@ -10,85 +10,191 @@ namespace Telos.ReIncl
 
 open ReComposite ReConsume Template AciProof ArithRedProof QuantBinderProof
 
-private theorem tokenSound {a : Token} {r : Regex} (h : token? a = some r) :
-    encode r = tokenEo a := by
-  unfold token? at h
-  split at h
-  · cases h; rfl
-  · contradiction
-  · cases h; rfl
-  · cases h; rfl
-  · obtain ⟨b, hb, rfl⟩ := Option.map_eq_some_iff.mp h
-    simp only [encode, tokenEo, decodeEo hb]
-
-private theorem tokensSound {p : List Token} {rs : List Regex} (h : p.mapM token? = some rs) :
-    rs.map encode = p.map tokenEo := by
-  induction p generalizing rs with
-  | nil => cases h; rfl
-  | cons a p ih =>
-    simp only [List.mapM_cons, bind, Option.bind_eq_some_iff, pure, Option.some.injEq] at h
-    obtain ⟨r, hr, t, ht, rfl⟩ := h
-    rw [List.map_cons, List.map_cons, tokenSound hr, ih ht]
-
-private theorem catEo (rs : List Regex) :
-    encode (chain .concat rs) = AciProof.chain .re_concat emp (rs.map encode) := by
-  induction rs with
-  | nil => rfl
-  | cons x xs ih =>
-    change cat (encode x) (encode (chain .concat xs)) = _
-    rw [ih]; rfl
-
-private theorem binaryEo (k : SetOp) (a b : Regex) :
-    encode (.binary (binary k) a b) = eoApp2 k.termOp (encode a) (encode b) := by
-  cases k <;> rfl
-
-mutual
-
-private theorem flattenSound {p : Pieces} {rs : List Regex} (h : flatten? p = some rs) :
-    rs.map encode = piecesTerms p := by
-  cases p with
-  | fixed ts => exact tokensSound (by simpa only [flatten?] using h)
-  | star ts b q =>
-    simp only [flatten?, bind, Option.bind_eq_some_iff, pure, Option.some.injEq] at h
-    obtain ⟨xs, hx, ys, hy, zs, hz, rfl⟩ := h
-    rw [List.map_append, List.map_cons, tokensSound hx, encode, catEo, flattenSound hy, flattenSound hz]
-    rfl
-  | setOp k ts a b q =>
-    simp only [flatten?, bind, Option.bind_eq_some_iff, pure, Option.some.injEq] at h
-    obtain ⟨ys, hy, z, hz, xs, hx, us, hu, rfl⟩ := h
-    rw [List.map_append, List.map_cons, tokensSound hx, binaryEo, catEo, flattenSound hy,
-      operandsSound hz, flattenSound hu]
-    rfl
-
-private theorem operandsSound {k : SetOp} {ps : Operands} {r : Regex} (h : operands? k ps = some r) :
-    encode r = operandsTerm k ps := by
-  cases ps with
-  | last p =>
-    simp only [operands?, bind, Option.bind_eq_some_iff, pure, Option.some.injEq] at h
-    obtain ⟨xs, hx, rfl⟩ := h
-    rw [binaryEo, catEo, flattenSound hx]
-    cases k <;> rfl
-  | next p ps =>
-    simp only [operands?, bind, Option.bind_eq_some_iff, pure, Option.some.injEq] at h
-    obtain ⟨xs, hx, ys, hy, rfl⟩ := h
-    rw [binaryEo, catEo, flattenSound hx, operandsSound hy]
-    rfl
-
-end
-
-theorem flatSound [LogosFacts] {n : Node} {r : Regex} (h : flat? n = some r) :
-    __re_flatten (.Boolean true) n.toEo = encode r := by
-  simp only [flat?, bind, Option.bind_eq_some_iff, pure, Option.some.injEq] at h
-  obtain ⟨p, hp, rs, hr, rfl⟩ := h
-  rw [catEo, flattenSound hr]
-  exact flattenPieces hp
-
-open Ops
-
 def binTerm : Binary → UserOp
   | .concat => .re_concat
   | .union => .re_union
   | .inter => .re_inter
+
+def Flat.eo : Flat → Term
+  | .epsilon => emp
+  | .empty => .UOp .re_none
+  | .all => .UOp .re_all
+  | .free i => .UConst i TypeNode.regExp.toEo
+  | .bound x => .Var (.String x) TypeNode.regExp.toEo
+  | .atom t => tokenEo t
+  | .star r => eoApp1 .re_mult r.eo
+  | .binary k a b => eoApp2 (binTerm k) a.eo b.eo
+
+@[simp] private theorem flat_ne (r : Flat) : r.eo ≠ .Stuck := by
+  cases r with
+  | atom t => cases t <;> simp [Flat.eo, tokenEo, eoApp1, eoApp2]
+  | _ => simp [Flat.eo, emp, eoApp1, eoApp2]
+
+private theorem catEo (rs : List Flat) :
+    (catList rs).eo = AciProof.chain .re_concat emp (rs.map Flat.eo) := by
+  induction rs with
+  | nil => rfl
+  | cons x xs ih =>
+    change cat x.eo (catList xs).eo = _
+    rw [ih]; rfl
+
+private theorem binaryEo (k : SetOp) (a b : Flat) :
+    (Flat.binary (binary k) a b).eo = eoApp2 k.termOp a.eo b.eo := by
+  cases k <;> rfl
+
+mutual
+
+private theorem flattenSound (p : Pieces) : (flatten p).map Flat.eo = piecesTerms p := by
+  cases p with
+  | fixed ts => rw [flatten, List.map_map]; rfl
+  | star ts b q =>
+    rw [flatten, List.map_append, List.map_map, List.map_cons, Flat.eo, catEo, flattenSound b, flattenSound q]
+    rfl
+  | setOp k ts a b q =>
+    rw [flatten, List.map_append, List.map_map, List.map_cons, binaryEo, catEo, flattenSound a,
+      operandsSound k b, flattenSound q]
+    rfl
+
+private theorem operandsSound (k : SetOp) (ps : Operands) :
+    (flatOperands k ps).eo = operandsTerm k ps := by
+  cases ps with
+  | last p =>
+    cases k <;> rw [flatOperands, binaryEo, catEo, flattenSound p] <;> rfl
+  | next p ps =>
+    rw [flatOperands, binaryEo, catEo, flattenSound p, operandsSound k ps]
+    rfl
+
+end
+
+theorem flatSound [LogosFacts] {n : Node} {r : Flat} (h : flat? n = some r) :
+    __re_flatten (.Boolean true) n.toEo = r.eo := by
+  unfold flat? at h
+  split at h
+  · cases h
+    rw [Node.toEo]
+    change __re_flatten (.Boolean true) (.UOp .re_none) = _
+    rw [__re_flatten.eq_7 _ (by simp) (by simp) (by simp) (by simp) (by simp) (by simp),
+      __re_flatten.eq_9]
+    rfl
+  · cases h
+    rw [Node.toEo]
+    change __re_flatten (.Boolean true) (.UOp .re_all) = _
+    rw [__re_flatten.eq_7 _ (by simp) (by simp) (by simp) (by simp) (by simp) (by simp),
+      __re_flatten.eq_8]
+    rfl
+  · cases h
+    rw [Node.toEo, __re_flatten.eq_7 _ (by simp) (by simp) (by simp) (by simp) (by simp) (by simp),
+      __re_flatten.eq_13 _ (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)]
+    rfl
+  · cases h
+    rw [Node.toEo, __re_flatten.eq_7 _ (by simp) (by simp) (by simp) (by simp) (by simp) (by simp),
+      __re_flatten.eq_13 _ (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)]
+    rfl
+  obtain ⟨p, hp, rfl⟩ := Option.map_eq_some_iff.mp h
+  rw [Function.comp_apply, catEo, flattenSound]
+  exact flattenPieces hp
+
+private theorem constantSound {a : Flat} {r : Regex} (h : constant? a = some r) :
+    a.eo = encode r := by
+  induction a generalizing r with
+  | epsilon | empty | all => cases h; rfl
+  | free | bound => contradiction
+  | atom t =>
+    cases t with
+    | literal l => cases l <;> cases h; rfl
+    | anyChar | range => cases h; rfl
+    | complement n =>
+      obtain ⟨b, hb, rfl⟩ := Option.map_eq_some_iff.mp h
+      rw [Flat.eo, tokenEo, decodeEo hb]; rfl
+  | star a ih =>
+    obtain ⟨b, hb, rfl⟩ := Option.map_eq_some_iff.mp h
+    rw [Flat.eo, ih hb]; rfl
+  | binary k a b iha ihb =>
+    simp only [constant?, bind, Option.bind_eq_some_iff, pure, Option.some.injEq] at h
+    obtain ⟨s, hs, t, ht, rfl⟩ := h
+    rw [Flat.eo, iha hs, ihb ht]; cases k <;> rfl
+
+private theorem sameNodeSound {a b : Node} {v : Bool} (h : sameNode? a b = some v) :
+    v = true ↔ a.toEo = b.toEo := by
+  unfold sameNode? at h
+  split at h
+  · rename_i e; cases h; simp [sameOpaque_sound e]
+  · split at h
+    · rename_i e; cases h; simp [EoNeProof.eoNe_sound e]
+    · contradiction
+
+private theorem sameTokenSound {a b : Token} {v : Bool} (h : sameToken? a b = some v) :
+    v = true ↔ tokenEo a = tokenEo b := by
+  cases a <;> cases b <;> simp [sameToken?, tokenEo, eoApp1, eoApp2] at h ⊢
+  all_goals try exact sameNodeSound h
+  all_goals try (subst v; simp)
+  rename_i a b
+  cases a <;> cases b <;> simp [Letter.atom, StrMultiset.Atom.term] at h ⊢
+  · subst v; simp [Fin.ext_iff]
+  · rename_i n ho ht; simp [← h, Ne.symm ((StrMultiset.opaqueGood ho ht).2 _)]
+  · rename_i n ho ht _; simp [← h, (StrMultiset.opaqueGood ho ht).2 _]
+  · exact sameNodeSound h
+
+@[simp] private theorem binTerm_inj (k l : Binary) : binTerm k = binTerm l ↔ k = l := by
+  cases k <;> cases l <;> simp [binTerm]
+
+private theorem atomNotBinary (t : Token) (k : Binary) (a b : Term) :
+    tokenEo t ≠ eoApp2 (binTerm k) a b := by
+  cases t <;> cases k <;> simp [tokenEo, binTerm, eoApp1, eoApp2]
+
+private theorem atomNotStar (t : Token) (a : Term) : tokenEo t ≠ eoApp1 .re_mult a := by
+  cases t <;> simp [tokenEo, eoApp1, eoApp2]
+
+private theorem atomNotEps (t : Token) : tokenEo t ≠ emp := by
+  cases t with
+  | literal l =>
+    cases l with
+    | char => simp [tokenEo, Letter.atom, StrMultiset.Atom.term, eoApp1, emp]
+    | «opaque» n ho ht => exact fun h => (StrMultiset.opaqueGood ho ht).2 [] (Term.Apply.inj h).2
+  | _ => simp [tokenEo, emp, eoApp2, eoApp1]
+
+private theorem epsInj {a : Flat} (h : a.eo = emp) : a = .epsilon := by
+  cases a <;> simp_all [Flat.eo, emp, eoApp1, eoApp2]
+  exact (atomNotEps _ h).elim
+
+private theorem anyInj {a : Flat} (h : a.eo = .UOp .re_allchar) : a = .atom .anyChar := by
+  cases a with
+  | atom t => cases t <;> simp_all [Flat.eo, tokenEo, eoApp1, eoApp2]
+  | _ => simp [Flat.eo, emp, eoApp1, eoApp2] at h
+
+private theorem oneInj {a : Flat} (h : a.eo = cat (.UOp .re_allchar) emp) :
+    a = .binary .concat (.atom .anyChar) .epsilon := by
+  cases a with
+  | binary k a b =>
+    simp only [Flat.eo, eoApp2, cat, Term.Apply.injEq, Term.UOp.injEq] at h
+    have hk : k = .concat := (binTerm_inj _ _).mp h.1.1
+    rw [hk, anyInj h.1.2, epsInj h.2]
+  | atom t => exact (atomNotBinary t .concat _ _ h).elim
+  | _ => simp [Flat.eo, emp, eoApp1, cat] at h
+
+private theorem sameFlatSound {a b : Flat} {v : Bool} (h : sameFlat? a b = some v) :
+    v = true ↔ a.eo = b.eo := by
+  induction a generalizing b v <;> cases b <;>
+    simp [sameFlat?, Flat.eo, atomNotEps, Ne.symm (atomNotEps _), atomNotStar, Ne.symm (atomNotStar _ _),
+      atomNotBinary, Ne.symm (atomNotBinary _ _ _ _)] at h ⊢
+  all_goals try exact sameTokenSound h
+  all_goals try (subst v; simp [emp, eoApp1, eoApp2])
+  case star.star _ ih _ => simpa [eoApp1] using ih h
+  case binary.binary k a b iha ihb l c d =>
+    simp only [eoApp2, Term.Apply.injEq, Term.UOp.injEq, binTerm_inj]
+    by_cases hk : k = l
+    · subst l
+      cases he : sameFlat? a c with
+      | none => simp [he] at h
+      | some w =>
+        have e := iha he
+        cases w with
+        | false => simp at e; simp [he] at h; simp [e, ← h]
+        | true => simp at e; simp [he] at h; simpa [e] using ihb h
+    · simp [hk] at h; simp [hk, ← h]
+  all_goals cases ‹Token› <;> simp_all [tokenEo, eoApp1, eoApp2]
+
+open Ops
 
 def CorrectAnswer (t : Term) (v : Option Bool) : Prop :=
   ∀ b, v = some b → t = .Boolean b
@@ -97,6 +203,7 @@ def CorrectAnswer (t : Term) (v : Option Bool) : Prop :=
 intersection and star search. -/
 def LeafOk (a b : Term) : Leaf → Prop
   | .done v => CorrectAnswer (__str_re_includes_base_rec a b) v
+  | .blocked => __str_re_includes_base_rec a b = .Stuck
   | .search =>
     __str_re_includes_base_rec a b =
     __eo_ite (__eo_eq (__str_re_includes_lhs_union a b) (.Boolean true)) (.Boolean true)
@@ -106,7 +213,9 @@ def LeafOk (a b : Term) : Leaf → Prop
 /-- The representation preserves precisely the observations made by the search. -/
 class Correct (α : Type) [Ops α] where
   eo : α → Term
-  inj : ∀ {a b}, eo a = eo b → a = b
+  equal : ∀ {a b v}, equal? a b = some v → (v = true ↔ eo a = eo b)
+  eps_inj : ∀ {a}, eo a = emp → a = epsilon
+  one_inj : ∀ {a}, eo a = cat (.UOp .re_allchar) emp → a = single
   good : ∀ a, valid a = true ↔ eo a ≠ .Stuck
   eps : eo epsilon = emp
   one : eo single = cat (.UOp .re_allchar) emp
@@ -140,7 +249,9 @@ private theorem termLeaf (a b : Term) (ha : a ≠ .Stuck) (hb : b ≠ .Stuck) :
 
 instance : Correct Term where
   eo := id
-  inj := fun h => h
+  equal := by simp [equal?, eqTerm]
+  eps_inj := fun h => h
+  one_inj := fun h => h
   good a := by cases a <;> simp [valid]
   eps := rfl
   one := rfl
@@ -176,78 +287,324 @@ private theorem rangesOk (l h i j : Nat) :
     simp only [__eo_requires, __eo_and, native_teq, native_and, ReAtom.inside, Bool.and_assoc, Bool.and_left_comm, Bool.and_comm]
     rfl
 
-private theorem notWord {r : Regex} (h : ∀ w, r ≠ .word w) : ∀ s, encode r ≠ .Apply (.UOp .str_to_re) s := by
-  cases r <;> simp_all [encode, eoApp1, eoApp2]
-
-private theorem encodeBinary (k : Binary) (a b : Regex) :
-    encode (.binary k a b) = eoApp2 (binTerm k) (encode a) (encode b) := by
-  cases k <;> rfl
-
-private theorem isRange {r : Regex} {s t : Term}
-    (h : encode r = .Apply (.Apply (.UOp .re_range) s) t) : ∃ l i, r = .range l i := by
+private theorem notWord {r : Flat} (he : r ≠ .epsilon) (hl : ∀ l, r ≠ .atom (.literal l)) :
+    ∀ s, r.eo ≠ .Apply (.UOp .str_to_re) s := by
   cases r with
-  | binary op _ _ => rw [encodeBinary] at h; cases op <;> simp [binTerm, eoApp2] at h
-  | _ => simp_all [encode, eoApp1, eoApp2]
+  | atom t => cases t <;> simp_all [Flat.eo, tokenEo, eoApp1, eoApp2]
+  | binary k a b => cases k <;> simp [Flat.eo, binTerm, eoApp2]
+  | _ => simp_all [Flat.eo, eoApp1]
 
-private theorem regexLeaf (a b : Regex) : LeafOk (encode a) (encode b) (leaf a b) := by
+private theorem isRange {r : Flat} {s t : Term}
+    (h : r.eo = .Apply (.Apply (.UOp .re_range) s) t) : ∃ l i, r = .atom (.range l i) := by
+  cases r with
+  | atom tok => cases tok <;> simp_all [Flat.eo, tokenEo, eoApp1, eoApp2]
+  | binary k a b => cases k <;> simp [Flat.eo, binTerm, eoApp2] at h
+  | _ => simp_all [Flat.eo, emp, eoApp1]
+
+/-- A symbolic string is neither a literal input word nor a regex from
+which CPC can extract a character or compute nullability. -/
+private theorem opaqueTests {n : Node} (ho : StrMultiset.opaqueNode false n = true)
+    (ht : StrMultiset.isString n = true) :
+    __eo_is_str n.toEo = .Boolean false ∧ __eo_extract n.toEo (.Numeral 0) (.Numeral 0) = .Stuck := by
+  obtain ⟨ty, hn⟩ := StrMultiset.opaqueGood ho ht
+  change Node.termTy n.toEo = _ at ty
+  generalize h : n.toEo = t at ty ⊢
+  cases t <;> try exact ⟨rfl, rfl⟩
+  · exact (hn _ h).elim
+  · rw [Node.termTy_binary, native_ite] at ty
+    split at ty <;> cases ty
+
+def Verdict.eo : Verdict → Term
+  | .value b => .Boolean b
+  | .stuck => .Stuck
+
+private theorem nullCombine (k : Binary) (x y : Term) (a b : Verdict)
+    (hx : __re_nullable x = a.eo) (hy : __re_nullable y = b.eo) :
+    __re_nullable (eoApp2 (binTerm k) x y) = (Verdict.combine k a b).eo := by
+  cases k <;> simp only [eoApp2, binTerm, __re_nullable.eq_7, __re_nullable.eq_8, __re_nullable.eq_9, hx, hy] <;>
+    cases a <;> cases b <;> rfl
+
+private theorem nullableOk {r : Flat} {v : Verdict} (h : r.nullable? = some v) :
+    __re_nullable r.eo = v.eo := by
+  induction r generalizing v with
+  | epsilon | empty | all | star | free | bound => cases h; rfl
+  | atom t =>
+    cases t with
+    | literal l =>
+      cases l with
+      | char => cases h; rfl
+      | «opaque» n ho ht =>
+        cases h
+        rw [Flat.eo, tokenEo, Letter.atom, StrMultiset.Atom.term, eoApp1,
+          __re_nullable.eq_4, (opaqueTests ho ht).1]
+        rfl
+    | complement n =>
+      obtain ⟨re, he, rfl⟩ := Option.map_eq_some_iff.mp h
+      rw [Flat.eo, tokenEo, decodeEo he, eoApp1, __re_nullable.eq_10, nullableSound]
+      rfl
+    | anyChar | range => cases h; rfl
+  | binary k a b iha ihb =>
+    simp only [Flat.nullable?, bind, Option.bind_eq_some_iff, pure, Option.some.injEq] at h
+    obtain ⟨x, hx, y, hy, rfl⟩ := h
+    exact nullCombine k _ _ x y (iha hx) (ihb hy)
+
+private theorem stuckRight (op : UserOp) (t : Term) :
+    __re_ac_merge (.UOp op) t .Stuck = .Stuck := by
+  by_cases ht : t = .Stuck
+  · subst t; rfl
+  exact __re_ac_merge.eq_3 _ _ (by simp) ht
+
+private theorem blockedOk (c : Nat) {r : Flat} (h : r.blocked = true) :
+    __derivative (.String [c]) r.eo = .Stuck := by
+  induction r with
+  | epsilon | empty | all => contradiction
+  | free | bound => rfl
+  | atom t =>
+    cases t with
+    | literal l =>
+      cases l with
+      | char => contradiction
+      | «opaque» n ho ht =>
+        rw [Flat.eo, tokenEo, Letter.atom, StrMultiset.Atom.term, eoApp1,
+          __derivative.eq_8 _ _ ((StrMultiset.opaqueGood ho ht).2 []) (by simp), (opaqueTests ho ht).2]
+        rfl
+    | complement n =>
+      rw [Flat.eo, tokenEo, eoApp1, __derivative.eq_5 _ _ (by simp), derivative_stuck c h]
+      rfl
+    | _ => contradiction
+  | star a ih =>
+    rw [Flat.eo, eoApp1, __derivative.eq_6 _ _ (by simp), ih h]
+    rfl
+  | binary k a b iha ihb =>
+    cases k with
+    | concat =>
+      rw [Flat.eo, binTerm, eoApp2, __derivative.eq_3 _ _ _ (by simp)]
+      simp only [Flat.blocked, Bool.or_eq_true] at h
+      rcases h with h | h
+      · rw [iha h, __re_concat_merge.eq_1, stuckRight]
+        simp [__eo_ite, native_ite]
+      · split at h
+        · rename_i hn
+          rw [nullableOk hn, Verdict.eo, eo_ite_true, ihb h]
+          rfl
+        · contradiction
+    | union | inter =>
+      simp only [Flat.blocked, Bool.or_eq_true] at h
+      rw [Flat.eo, binTerm, eoApp2]
+      first | rw [__derivative.eq_2 _ _ _ (by simp)] | rw [__derivative.eq_4 _ _ _ (by simp)]
+      rcases h with h | h
+      · rw [iha h]; rfl
+      · rw [ihb h, stuckRight]
+
+private theorem charEval (r : Term) (c : Nat) :
+    __str_eval_str_in_re_rec (WordChain.ofWord [c]) r = __re_nullable (__derivative (.String [c]) r) := by
+  by_cases hn : r = .Stuck
+  · subst r; rfl
+  by_cases he : r = .UOp .re_none
+  · subst r; rfl
+  change __str_eval_str_in_re_rec (.Apply (.Apply (.UOp .str_concat) (.String [c])) (.String [])) r = _
+  rw [__str_eval_str_in_re_rec.eq_5 _ _ _ hn he]
+  cases __derivative (.String [c]) r <;> rfl
+
+private theorem nullableMerge {b : Flat} {v : Verdict} (h : b.nullable? = some v) :
+    __re_nullable (__re_concat_merge emp b.eo) = v.eo := by
+  have hn := nullableOk h
+  by_cases he : ∃ x y, b.eo = cat x y
+  · obtain ⟨x,y,he⟩ := he
+    rw [he, emp, cat, __re_concat_merge.eq_5 _ _ _ (by simp) (by simp) (by simp), __re_nullable.eq_9]
+    rw [he, cat] at hn
+    rw [hn]
+    cases v <;> rfl
+  · simp only [not_exists] at he
+    rw [emp, __re_concat_merge.eq_6 _ (flat_ne _) he, hn]
+
+private theorem starUnion (t r b : Term) :
+    __re_nullable (__re_ac_merge (.UOp .re_union) (cat emp t) (cat (.Apply (.UOp .re_mult) r) b)) =
+    __eo_or (__eo_and (.Boolean true) (__re_nullable t))
+      (__eo_or (__eo_and (.Boolean true) (__re_nullable b)) (.Boolean false)) := by
+  rfl
+
+private theorem afterStarOk {b : Flat} {c : Nat} {v : Verdict} (s : Regex)
+    (h : b.afterStar? c = some v) :
+    __re_nullable (__re_ac_merge (.UOp .re_union) (__derivative (.String [c]) b.eo)
+      (__re_concat_merge (encode (.star s)) b.eo)) = v.eo := by
+  unfold Flat.afterStar? at h
+  split at h
+  · simp only [bind, Option.bind_eq_some_iff] at h
+    obtain ⟨re, hr, h⟩ := h
+    split at h
+    · contradiction
+    rename_i hn
+    obtain ⟨d, hd, h⟩ := Option.bind_eq_some_iff.mp h
+    have hfalse := Bool.eq_false_iff.mpr hn
+    rw [Flat.eo, binTerm, eoApp2, __derivative.eq_3 _ _ _ (by simp),
+      encode, eoApp1, __re_concat_merge.eq_5 _ _ _ (by simp) (by simp) (by simp),
+      constantSound hr, nullableSound, hfalse, eo_ite_false, deriveSound c hd]
+    split at h
+    · have hnil := nullableOk h
+      rw [Flat.eo, binTerm, eoApp2, constantSound hr] at hnil
+      rw [encode, __re_concat_merge.eq_4 _ (flat_ne _), __re_ac_merge.eq_4 _ (by simp),
+        __re_nullable.eq_9, __re_nullable.eq_5, hnil]
+      cases v <;> rfl
+    · have hnil := nullableOk h
+      rw [Flat.eo, binTerm, eoApp2] at hnil
+      rw [Flat.eo, binTerm, eoApp2, encode, eoApp1,
+        __re_concat_merge.eq_5 _ _ _ (by simp) (by simp) (by simp)]
+      erw [starUnion]
+      rw [hnil, __re_nullable.eq_9, nullableSound, hfalse, hnil]
+      cases v with
+      | value w => cases w <;> rfl
+      | stuck => rfl
+    · contradiction
+  · contradiction
+
+private theorem charBaseOk {r : Flat} {c : Nat} {v : Verdict} (h : r.charBase? c = some v) :
+    __str_eval_str_in_re_rec (WordChain.ofWord [c]) r.eo = v.eo := by
+  unfold Flat.charBase? at h
+  split at h
+  · rename_i hb
+    cases h
+    rw [charEval, blockedOk c hb]; rfl
+  split at h
+  · rename_i re hr
+    simp only [bind, Option.bind_eq_some_iff, pure, Option.some.injEq] at h
+    obtain ⟨w, hw, rfl⟩ := h
+    rw [constantSound hr]; exact acceptsSound hw
+  split at h
+  · rename_i a b
+    simp only [bind, Option.bind_eq_some_iff] at h
+    obtain ⟨re, hr, h⟩ := h
+    split at h
+    · rename_i hn
+      obtain ⟨d, hd, h⟩ := Option.bind_eq_some_iff.mp h
+      split at h
+      · rw [charEval, Flat.eo, binTerm, eoApp2, __derivative.eq_3 _ _ _ (by simp),
+          constantSound hr, nullableSound, hn, eo_ite_true, deriveSound c hd]
+        exact afterStarOk _ h
+      · contradiction
+    · rename_i hn
+      obtain ⟨d, hd, h⟩ := Option.bind_eq_some_iff.mp h
+      rw [charEval, Flat.eo, binTerm, eoApp2, __derivative.eq_3 _ _ _ (by simp),
+        constantSound hr, nullableSound, Bool.eq_false_iff.mpr hn, eo_ite_false, deriveSound c hd]
+      split at h
+      · cases h; rw [encode, __re_concat_merge.eq_4 _ (flat_ne _)]; rfl
+      · exact nullableMerge h
+      · contradiction
+  · contradiction
+
+private theorem starMerge (d r : Term) {v : Verdict} (h : __re_nullable d = v.eo) :
+    __re_nullable (__re_concat_merge d (.Apply (.UOp .re_mult) r)) = v.eo := by
+  by_cases hd : d = .Stuck
+  · subst d; exact h
+  by_cases he : d = .UOp .re_none
+  · subst d; exact h
+  by_cases hw : d = emp
+  · subst d; exact h
+  rw [__re_concat_merge.eq_8 _ _ hd he hw (by simp) (by simp) (by simp) (by simp),
+    __re_nullable.eq_9, h]
+  cases v with
+  | value b => cases b <;> rfl
+  | stuck => rfl
+
+private theorem charOk {r : Flat} {c : Nat} {v : Verdict} (h : r.char? c = some v) :
+    __str_eval_str_in_re_rec (WordChain.ofWord [c]) r.eo = v.eo := by
+  induction r with
+  | star r ih =>
+    have hbody := ih h
+    rw [charEval] at hbody
+    rw [charEval, Flat.eo, eoApp1, __derivative.eq_6 _ _ (by simp)]
+    exact starMerge _ _ hbody
+  | _ => exact charBaseOk h
+
+private theorem wordLeaf (r : Flat) (w : List Nat) (hw : (w.length : Int) < 4294967296)
+    (ans : Option Verdict)
+    (h : ∀ v, ans = some v → __str_eval_str_in_re_rec (WordChain.ofWord w) r.eo = v.eo) :
+    LeafOk r.eo (.Apply (.UOp .str_to_re) (.String w)) (.ofResult ans) := by
+  have e : __str_re_includes_base_rec r.eo (.Apply (.UOp .str_to_re) (.String w)) =
+      __str_eval_str_in_re_rec (WordChain.ofWord w) r.eo := by
+    rw [__str_re_includes_base_rec.eq_3 _ _ (flat_ne _),
+      show __eo_is_str (.String w) = .Boolean true from rfl, requires_true, WordChain.flatten w hw]
+  rcases ans with _ | (v | _)
+  · rw [Leaf.ofResult, LeafOk]
+    intro _ hv; cases hv
+  · rw [Leaf.ofResult, LeafOk]
+    intro b hb; cases hb; rw [e]; exact h _ rfl
+  · rw [Leaf.ofResult, LeafOk, e]; exact h _ rfl
+
+private theorem flatLeaf (a b : Flat) : LeafOk a.eo b.eo (leaf a b) := by
   simp only [leaf]
   split
-  · rename_i r w
+  · rename_i r n ho ht
+    rw [LeafOk, Flat.eo, tokenEo, ReConsume.Letter.atom, StrMultiset.Atom.term, eoApp1,
+      __str_re_includes_base_rec.eq_3 _ _ (flat_ne _), (opaqueTests ho ht).1]
+    rfl
+  · apply wordLeaf _ [] (by decide)
     intro v hv
-    split at hv
-    · rename_i hw
-      rw [encode, eoApp1, __str_re_includes_base_rec.eq_3 _ _ (encode_ne _),
-        show __eo_is_str (.String w) = .Boolean true from rfl, requires_true, WordChain.flatten w hw]
-      exact acceptsSound hv
-    · contradiction
-  · rename_i w r h
-    simp only [LeafOk, CorrectAnswer, Option.some.injEq]
-    rintro _ rfl
-    rw [encode, eoApp1, __str_re_includes_base_rec.eq_4 _ _ (encode_ne _) (notWord h)]
+    change __str_eval_str_in_re_rec (.String []) _ = _
+    rw [__str_eval_str_in_re_rec.eq_3 _ (flat_ne _)]
+    exact nullableOk hv
+  · rename_i c
+    exact wordLeaf a [c.val] (by change (1 : Int) < 4294967296; decide) _ (fun _ => charOk)
+  · intro v hv
+    cases hv
+    rw [Flat.eo, emp, __str_re_includes_base_rec.eq_4 _ _ (flat_ne _) (notWord (by assumption) (by intro l; cases l <;> solve_by_elim))]
+  · intro v hv
+    cases hv
+    rw [Flat.eo, tokenEo, eoApp1, __str_re_includes_base_rec.eq_4 _ _ (flat_ne _) (notWord (by assumption) (by intro l; cases l <;> solve_by_elim))]
   · exact rangesOk _ _ _ _
-  · rename_i a b hw hw' hr
+  · rename_i hr
     rw [LeafOk, __str_re_includes_base_rec.eq_6]
-    · exact encode_ne _
-    · exact notWord hw
-    · exact encode_ne _
-    · exact notWord hw'
-    · intro s t u v ha hb
-      obtain ⟨l,h,rfl⟩ := isRange ha
-      obtain ⟨i,j,rfl⟩ := isRange hb
+    · exact flat_ne _
+    · apply notWord <;> assumption
+    · exact flat_ne _
+    · apply notWord (by assumption); intro l; cases l <;> solve_by_elim
+    · intro s t u v h h'
+      obtain ⟨l,h,rfl⟩ := isRange h
+      obtain ⟨i,j,rfl⟩ := isRange h'
       exact hr _ _ _ _ rfl rfl
 
-
-private theorem unboundSound (r : Regex) :
-    __re_is_unbound_wildcard (encode r) = .Boolean (unbound r) := by
+private theorem unboundSound (r : Flat) :
+    __re_is_unbound_wildcard r.eo = .Boolean (unbound r) := by
   induction r using unbound.induct with
   | case1 => rfl
   | case2 b ih =>
-    change __re_is_unbound_wildcard (cat (.UOp .re_allchar) (encode b)) = _
+    change __re_is_unbound_wildcard (cat (.UOp .re_allchar) b.eo) = _
     rw [cat, __re_is_unbound_wildcard.eq_3, ih]
     rfl
   | case3 r h1 h2 =>
     rw [unbound.eq_3 _ h1 h2, __re_is_unbound_wildcard.eq_4]
-    · exact encode_ne _
+    · exact flat_ne _
     · intro b h
       cases r with
       | binary op x y =>
-        rw [encodeBinary] at h
-        cases op <;> simp [eoApp2, binTerm] at h
-        have hx : x = .star (.binary .concat .allchar (.word [])) := encode_inj h.1
-        subst x; exact h1 _ rfl
-      | _ => simp [encode, eoApp1, eoApp2] at h
+        cases op <;> simp [Flat.eo, eoApp2, binTerm] at h
+        cases x with
+        | star x =>
+          rw [Flat.eo, eoApp1] at h
+          have e := oneInj (Term.Apply.inj h.1).2
+          subst x; exact h1 _ rfl
+        | atom t => exact (atomNotStar _ _ h.1).elim
+        | _ => simp [Flat.eo, emp, eoApp2] at h
+      | atom t => exact (atomNotBinary t .concat _ _ h).elim
+      | _ => simp [Flat.eo, emp, eoApp1] at h
     · intro b h
       cases r with
       | binary op x y =>
-        rw [encodeBinary] at h
-        cases op <;> simp [eoApp2, binTerm] at h
-        have hx : x = .allchar := encode_inj h.1
-        subst x; exact h2 _ rfl
-      | _ => simp [encode, eoApp1, eoApp2] at h
+        cases op <;> simp [Flat.eo, eoApp2, binTerm] at h
+        exact h2 y (by rw [anyInj h.1])
+      | atom t => exact (atomNotBinary t .concat _ _ h).elim
+      | _ => simp [Flat.eo, emp, eoApp1] at h
 
-instance : Correct Regex where
-  eo := encode
-  inj := encode_inj
+instance : Correct Flat where
+  eo := Flat.eo
+  equal := by
+    intro a b v h
+    simp only [equal?, eqFlat, decide_eq_true_eq] at h
+    split at h
+    · rename_i he; subst b; cases h; simp
+    · exact sameFlatSound h
+  eps_inj := epsInj
+  one_inj := oneInj
   good a := by simp [valid]
   eps := rfl
   one := rfl
@@ -255,14 +612,16 @@ instance : Correct Regex where
   concat _ _ := rfl
   split k a := by
     cases a with
-    | binary op a b => cases op <;> cases k <;> simp [split?, encodeBinary, binTerm, eoApp2]
-    | range _ _ => cases k <;> simp [split?, encode, eoApp2, binTerm]
-    | _ => simp [split?, encode, eoApp1, eoApp2]
+    | binary op a b => cases op <;> cases k <;> simp [split?, Flat.eo, binTerm, eoApp2]
+    | atom t => exact atomNotBinary t k
+    | _ => simp [split?, Flat.eo, emp, eoApp1, eoApp2]
   body a := by
-    cases a <;> simp [body?, encode, eoApp1, eoApp2]
+    cases a with
+    | atom t => exact atomNotStar t
+    | _ => simp [body?, Flat.eo, emp, eoApp1, eoApp2]
   wildcard a := by
     intro v hv
     exact (unboundSound a).trans (congrArg Term.Boolean (Option.some.inj hv))
-  base a b _ _ := regexLeaf a b
+  base a b _ _ := flatLeaf a b
 
 end Telos.ReIncl

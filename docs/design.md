@@ -115,13 +115,16 @@ in telos's own specification files, including ordinary node operations.
 
 ### Next steps
 
-1. Extend [regex inclusion](../Telos/Core/Theory/Strings/ReIncl.lean) on
-   nodes to symbolic `str.to_re` operands, including comparisons with the
-   empty word and concatenations. Only an undecided comparison should fall
-   back to CPC terms. A negative answer ends the search.
-2. Profile the remaining translations and replays. Replace the most frequent
-   ones with checks on nodes and prove each check sound. Remove the shared
-   replay paths once all their callers have node certificates.
+1. Profile the remaining translations, including the fallback in
+   [regex consumption](../Telos/Rewriter/Theory/Strings.lean) and the
+   construction of arguments for [rule replay](../Telos/Rewriter/Rules/Match.lean).
+   Replace frequent translations with verified node checks. Remove the
+   shared replay paths once all their callers have node certificates.
+2. Extend [regex inclusion](../Telos/Core/Theory/Strings/ReIncl.lean)
+   beyond symbolic strings to the remaining undecided comparisons, such
+   as testing a complemented symbolic string against the empty word.
+   Keep the fallback for undecided comparisons until the node search
+   covers the successful rewrites.
 3. Keep term construction for proof export separate from solving. Check
    that the same inputs give the same results with and without proof output.
 

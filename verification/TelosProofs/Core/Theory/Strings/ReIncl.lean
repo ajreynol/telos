@@ -8,7 +8,7 @@ import Telos.Core.Step.Static
 
 `reIncl_provesEq`: under `ReIncl.Ok`, Logos's checker accepts
 `[re_inter_inclusion (= n m)]`, resp. `re_union_inclusion`. A search (`ReIncl.M`)
-is sound for a term `t` (`Sound`) when its result `some b` means that `t` is `b`,
+is sound for a term `t` (`Sound`) when its result records the exact Boolean or stuck value of `t`,
 from any cache whose entries are Logos's values; each search of
 `Telos/Core/Theory/Strings/ReIncl.lean` is sound for the Logos program it ports.
 -/
@@ -25,20 +25,24 @@ variable {α : Type} [Ops α] [Correct α]
 
 /-- The entries of a cache are Logos's values. -/
 def Good (c : Cache α) : Prop :=
-  ∀ a b r, c[(⟨a, b⟩ : Pair α)]? = some r → __str_re_includes_rec (eo a) (eo b) = .Boolean r
+  ∀ a b r, c[(⟨a, b⟩ : Pair α)]? = some r → __str_re_includes_rec (eo a) (eo b) = r.eo
 
 /-- A result of `x` is the value of `t`. -/
 def Sound (x : M α) (t : Term) : Prop :=
-  ∀ c, Good c → (∀ b, (x c).1 = some b → t = .Boolean b) ∧ Good (x c).2
+  ∀ c, Good c → (∀ b, (x c).1 = some b → t = b.eo) ∧ Good (x c).2
 
 theorem good_empty : Good (α := α) {} := by intro a b r h; simp at h
 
 theorem sound_none (t : Term) : Sound (α := α) (fun c => (none, c)) t := fun _ hc => ⟨by simp, hc⟩
 
-theorem sound_ret (b : Bool) : Sound (α := α) (ret b) (.Boolean b) := fun _ hc => ⟨by simp [ret, answer], hc⟩
+theorem sound_ret (b : Bool) : Sound (α := α) (ret b) (.Boolean b) := fun _ hc => ⟨by simp [ret, answer, Verdict.eo], hc⟩
 
 theorem sound_answer {t : Term} {v : Option Bool} (h : CorrectAnswer t v) :
-    Sound (α := α) (answer v) t := fun _ hc => ⟨h, hc⟩
+    Sound (α := α) (answer v) t := by
+  intro c hc
+  refine ⟨fun b hb => ?_, hc⟩
+  obtain ⟨r, hr, rfl⟩ := Option.map_eq_some_iff.mp hb
+  exact h r hr
 
 theorem sound_nonStuck {a : α} {t : Term} {x : M α} (h : eo a ≠ .Stuck → Sound x t) :
     Sound (nonStuck a x) t := by
@@ -49,12 +53,11 @@ theorem sound_nonStuck {a : α} {t : Term} {x : M α} (h : eo a ≠ .Stuck → S
 
 theorem sound_eqv (a b : α) : Sound (eqv a b) (__eo_eq (eo a) (eo b)) := by
   refine sound_nonStuck fun ha => sound_nonStuck fun hb => ?_
-  have h : decide (eo b = eo a) = same a b := by
-    apply Bool.eq_iff_iff.mpr
-    rw [decide_eq_true_eq, same_iff]
-    exact ⟨fun e => (Correct.inj e).symm, fun e => congrArg eo e.symm⟩
-  rw [AciProof.eo_eq ha hb, h]
-  exact sound_ret _
+  apply sound_answer
+  intro v hv
+  rw [AciProof.eo_eq ha hb]
+  congr 1
+  exact Bool.eq_iff_iff.mpr (by rw [decide_eq_true_eq, Correct.equal hv, eq_comm])
 
 theorem ite_true (u v : Term) : __eo_ite (.Boolean true) u v = u := by simp [__eo_ite, native_ite, native_teq]
 theorem ite_false (u v : Term) : __eo_ite (.Boolean false) u v = v := by simp [__eo_ite, native_ite, native_teq]
@@ -63,35 +66,39 @@ theorem sound_orElse {x y : M α} {t u : Term} (hx : Sound x t) (hy : Sound y u)
     Sound (orElse x y) (__eo_ite t (.Boolean true) u) := by
   intro c hc
   obtain ⟨h1, h2⟩ := hx c hc
-  rcases hxc : x c with ⟨_ | _ | _, c'⟩ <;> rw [hxc] at h1 h2
+  rcases hxc : x c with ⟨_ | (_ | _) | _, c'⟩ <;> rw [hxc] at h1 h2
   · have e : orElse x y c = (none, c') := by simp [orElse, hxc]
     rw [e]; exact ⟨by simp, h2⟩
   · have e : orElse x y c = y c' := by simp [orElse, hxc]
-    rw [e, h1 false rfl, ite_false]; exact hy c' h2
-  · have e : orElse x y c = (some true, c') := by simp [orElse, hxc]
-    rw [e, h1 true rfl, ite_true]; exact ⟨by simp, h2⟩
+    rw [e, h1 (.value false) rfl, Verdict.eo, ite_false]; exact hy c' h2
+  · have e : orElse x y c = (some (.value true), c') := by simp [orElse, hxc]
+    rw [e, h1 (.value true) rfl, Verdict.eo, ite_true]; exact ⟨by simp [Verdict.eo], h2⟩
+  · simp only [orElse, hxc, h1 .stuck rfl]
+    exact ⟨by rintro _ h; cases h; rfl, h2⟩
 
 theorem sound_andThen {x y : M α} {t u : Term} (hx : Sound x t) (hy : Sound y u) :
     Sound (andThen x y) (__eo_ite t u (.Boolean false)) := by
   intro c hc
   obtain ⟨h1, h2⟩ := hx c hc
-  rcases hxc : x c with ⟨_ | _ | _, c'⟩ <;> rw [hxc] at h1 h2
+  rcases hxc : x c with ⟨_ | (_ | _) | _, c'⟩ <;> rw [hxc] at h1 h2
   · have e : andThen x y c = (none, c') := by simp [andThen, hxc]
     rw [e]; exact ⟨by simp, h2⟩
-  · have e : andThen x y c = (some false, c') := by simp [andThen, hxc]
-    rw [e, h1 false rfl, ite_false]; exact ⟨by simp, h2⟩
+  · have e : andThen x y c = (some (.value false), c') := by simp [andThen, hxc]
+    rw [e, h1 (.value false) rfl, Verdict.eo, ite_false]; exact ⟨by simp [Verdict.eo], h2⟩
   · have e : andThen x y c = y c' := by simp [andThen, hxc]
-    rw [e, h1 true rfl, ite_true]; exact hy c' h2
+    rw [e, h1 (.value true) rfl, Verdict.eo, ite_true]; exact hy c' h2
+  · simp only [andThen, hxc, h1 .stuck rfl]
+    exact ⟨by rintro _ h; cases h; rfl, h2⟩
 
 /-- A value that decides another. -/
-theorem Sound.map {x : M α} {t u : Term} (h : Sound x t) (e : ∀ b, t = .Boolean b → u = .Boolean b) : Sound x u :=
+theorem Sound.map {x : M α} {t u : Term} (h : Sound x t) (e : ∀ b : Verdict, t = b.eo → u = b.eo) : Sound x u :=
   fun c hc => ⟨fun b hb => e b ((h c hc).1 b hb), (h c hc).2⟩
 
 theorem sound_tf {x : M α} {t : Term} (h : Sound x t) : Sound x (__eo_ite t (.Boolean true) (.Boolean false)) :=
-  h.map fun b hb => by cases b <;> simp [hb, __eo_ite, native_ite, native_teq]
+  h.map fun b hb => by rcases b with (_ | _) | _ <;> subst t <;> rfl
 
 theorem sound_eqTrue {x : M α} {t : Term} (h : Sound x t) : Sound x (__eo_eq t (.Boolean true)) :=
-  h.map fun b hb => by cases b <;> simp [hb, __eo_eq, native_teq]
+  h.map fun b hb => by rcases b with (_ | _) | _ <;> subst t <;> rfl
 
 theorem Sound.eq {x : M α} {t u : Term} (h : Sound x u) (e : t = u) : Sound x t := e ▸ h
 
@@ -220,9 +227,9 @@ theorem sound_body {n : Nat} (hn : AllSound α n) (a b : α) :
         · intro x hx
           rw [eb] at hx
           simp only [cat, Term.Apply.injEq] at hx
-          exact h4 (Correct.inj (hx.2.trans eps.symm))
+          exact h4 (Correct.eps_inj hx.2)
     · rename_i h2
-      have n2 : eo r2 ≠ emp := fun h => h2 (Correct.inj (h.trans eps.symm))
+      have n2 : eo r2 ≠ emp := fun h => h2 (Correct.eps_inj h)
       split
       · rename_i h4; subst r4
         rw [eb, eps]
@@ -231,7 +238,7 @@ theorem sound_body {n : Nat} (hn : AllSound α n) (a b : α) :
         rw [← eps (α := α), hh]
         exact sound_orElse (sound_orElse (sound_eqv _ _) (hB _ _)) (hC _ _ _ _)
       · rename_i h4
-        rw [ea, eb, rec_cat_cat n2 (fun h => h4 (Correct.inj (h.trans eps.symm)))]
+        rw [ea, eb, rec_cat_cat n2 (fun h => h4 (Correct.eps_inj h))]
         exact hC _ _ _ _
   · rename_i r1 r2 hx hy
     rw [hx] at ea
@@ -247,7 +254,7 @@ theorem sound_body {n : Nat} (hn : AllSound α n) (a b : α) :
       exact sound_orElse (sound_eqv _ _) (hB _ _)
     · rename_i h2'
       refine sound_nonStuck fun h1 => sound_nonStuck fun h2 => ?_
-      rw [rec_long_false h1 h2 hb (fun e => h2' (Correct.inj (e.trans eps.symm))) eb]
+      rw [rec_long_false h1 h2 hb (fun e => h2' (Correct.eps_inj e)) eb]
       exact sound_ret _
   · rename_i r3 r4 hx hy
     rw [hx] at ea
@@ -267,7 +274,7 @@ theorem sound_body {n : Nat} (hn : AllSound α n) (a b : α) :
       · exact sound_ret _
       · intro x hx
         simp only [cat, Term.Apply.injEq] at hx
-        exact h4 (Correct.inj (hx.2.trans eps.symm))
+        exact h4 (Correct.eps_inj hx.2)
   · rename_i hx hy
     rw [hx] at ea
     rw [hy] at eb
@@ -304,6 +311,7 @@ theorem sound_base {n : Nat} (hn : AllSound α n) (a b : α) :
   have e := Correct.base a b ha hb
   cases h : leaf a b <;> rw [h, LeafOk] at e
   · exact sound_answer e
+  · rw [e]; exact fun _ hc => ⟨by rintro _ h; cases h; rfl, hc⟩
   · rw [e]
     exact sound_orElse (sound_eqTrue (hU _ _)) (sound_orElse (sound_eqTrue (hI _ _)) (sound_tf (sound_eqTrue (hS _ _))))
 
@@ -365,7 +373,7 @@ theorem sound_star {n : Nat} (hn : AllSound α n) (a b : α) :
       rw [hr, Correct.one, cat, emp, __str_re_includes_lhs_star.eq_3 _ hb]
       exact sound_ret _
     · rename_i hr
-      have hn : eo r ≠ cat (.UOp .re_allchar) emp := fun h => hr (Correct.inj (h.trans Correct.one.symm))
+      have hn : eo r ≠ cat (.UOp .re_allchar) emp := fun h => hr (Correct.one_inj h)
       have e' := Correct.body b
       split
       · rename_i s hs
@@ -400,9 +408,11 @@ theorem allSound (α : Type) [Ops α] [Correct α] : ∀ n, AllSound α n
     ⟨fun a b => sound_memo (hn.2.1 a b), sound_body hn, sound_concat hn, sound_base hn, sound_union hn,
       sound_inter hn, sound_star hn⟩
 
-theorem search_sound {a b : α} {v : Bool} (h : search a b = some v) :
-    __eo_ite (__eo_eq (eo a) (eo b)) (.Boolean true) (__str_re_includes_rec (eo a) (eo b)) = .Boolean v :=
-  (sound_orElse (sound_eqv _ _) ((allSound α fuel).1 a b) {} good_empty).1 v h
+theorem search_sound {a b : α} (h : search a b = some true) :
+    __eo_ite (__eo_eq (eo a) (eo b)) (.Boolean true) (__str_re_includes_rec (eo a) (eo b)) = .Boolean true := by
+  obtain ⟨v, hv, he⟩ := Option.map_eq_some_iff.mp h
+  have e := (sound_orElse (sound_eqv _ _) ((allSound α fuel).1 a b) {} good_empty).1 v hv
+  rcases v with (_ | _) | _ <;> first | exact e | contradiction
 
 theorem includes_sound [LogosFacts] {a b : Node} (h : includes a b = true) :
     __eo_ite (__eo_eq (__re_flatten (.Boolean true) a.toEo) (__re_flatten (.Boolean true) b.toEo)) (.Boolean true)

@@ -584,7 +584,7 @@ private theorem chain_stuck (c : Nat) {op : UserOp} (hop : op = .re_union ∨ op
     · rw [ih ⟨y, hy, hv⟩]
       cases __derivative (.String [c]) x.toEo <;> rfl
 
-private theorem derivative_stuck (c : Nat) {r : Node} (h : blockedDerivative r = true) :
+theorem derivative_stuck (c : Nat) {r : Node} (h : blockedDerivative r = true) :
     __derivative (.String [c]) r.toEo = .Stuck := by
   unfold blockedDerivative at h
   split at h

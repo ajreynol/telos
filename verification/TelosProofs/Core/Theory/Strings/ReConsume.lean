@@ -536,7 +536,7 @@ private def compareResult (next same : Term) : Comparison → Term
   | .rejected => .Boolean false
   | .stalled | .unsupported => same
 
-private theorem sameOpaque_sound {a b : Node} (h : sameOpaque a b = true) : a.toEo = b.toEo := by
+theorem sameOpaque_sound {a b : Node} (h : sameOpaque a b = true) : a.toEo = b.toEo := by
   unfold sameOpaque at h
   split at h
   · simp only [toEo, beq_iff_eq.mp h]

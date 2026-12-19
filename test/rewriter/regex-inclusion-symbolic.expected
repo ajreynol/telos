@@ -1,0 +1,10 @@
+re.none
+(re.* re.allchar)
+(let ((_let_1 (re.range "0" "9"))) (re.inter (re.++ (str.to_re y) _let_1) (re.comp (re.++ (str.to_re x) (re.* _let_1)))))
+(re.inter (str.to_re x) (re.comp (str.to_re y)))
+(re.inter (str.to_re x) (re.comp (str.to_re "")))
+(re.inter (str.to_re "") (re.comp (str.to_re x)))
+re.none
+re.none
+(let ((_let_1 (str.to_re "a"))) (re.union (re.* (re.union (str.to_re x) _let_1)) (re.comp _let_1)))
+(re.inter (str.to_re "a") (re.comp (re.* (str.to_re x))))

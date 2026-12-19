@@ -2294,6 +2294,19 @@ theorem toEo_mult2 (c x : Node) : (Node.app (.kind .MULT) #[c, x]).toEo =
 theorem toEo_toReal (d : Node) : (Node.app (.kind .TO_REAL) #[d]).toEo = eoApp1 .to_real d.toEo := by
   rw [toEo_app]; simp [Op.eoShape, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp1]
 
+/-- The operator of a relation that `arith_poly_norm_rel` relates. -/
+def relOp? : Kind → Option UserOp
+  | .LT => some .lt
+  | .LEQ => some .leq
+  | .EQUAL => some .eq
+  | .GEQ => some .geq
+  | .GT => some .gt
+  | _ => none
+
+private theorem relOp_exists {k : Kind} (h : isRelation k = true) : ∃ op, relOp? k = some op := by
+  unfold isRelation at h
+  split at h <;> first | exact ⟨_, rfl⟩ | contradiction
+
 theorem relOp_shape {k : Kind} {op : UserOp} (h : relOp? k = some op) :
     k.eoShape = .spine (Term.UOp op) (.exactly 2) := by
   unfold relOp? at h; split at h <;> (try cases h) <;> rfl
@@ -2312,10 +2325,67 @@ theorem isDiffOf_maybe {x p q : Node} (h : isDiffOf x p q = true) :
     simp [__is_eq_maybe_to_real, __eo_l_1___is_eq_maybe_to_real, eoApp1, eoApp2, __eo_eq, native_teq,
       native_ite, __eo_requires, native_not]
 
+private def signTerm (x : Term) :=
+  __eo_ite (__eo_is_neg x) (.Numeral (-1))
+    (__eo_ite (__eo_is_neg (__eo_neg x)) (.Numeral 1) (.Numeral 0))
+
+private theorem coeffTest {k : Kind} {op : UserOp} (hop : relOp? k = some op)
+    {x y : Term} (hx : __eo_eq (__eo_to_q x) (.Rational (native_mk_rational 0 1)) = .Boolean false)
+    (hy : __eo_eq (__eo_to_q y) (.Rational (native_mk_rational 0 1)) = .Boolean false)
+    (hs : op = .eq ∨ __eo_eq (signTerm x) (signTerm y) = .Boolean true) :
+    __is_poly_norm_rel_consts (eoApp2 op x y) = .Boolean true := by
+  rw [eoApp2, __is_poly_norm_rel_consts, hx, hy]
+  have h : __is_poly_norm_rel_consts_rel (.Apply (.Apply (.UOp op) x) y) = .Boolean true := by
+    unfold relOp? at hop
+    split at hop <;> cases hop <;> first | rfl | exact hs.resolve_left (by decide)
+  rw [h]; rfl
+
+private theorem relCoeffsSound {k : Kind} {op : UserOp} {x y : Node}
+    (hop : relOp? k = some op) (h : relCoeffsOk k x y = true) :
+    typedNil .mult x.toEo = typedNil .mult y.toEo ∧
+    __eo_to_q (typedNil .mult x.toEo) = .Rational (native_mk_rational 1 1) ∧
+    __is_poly_norm_rel_consts (eoApp2 op x.toEo y.toEo) = .Boolean true := by
+  have he : k = .EQUAL → op = .eq := by rintro rfl; cases hop; rfl
+  unfold relCoeffsOk at h
+  split at h
+  · rename_i a b
+    simp only [Bool.and_eq_true, bne_iff_ne, Bool.or_eq_true, beq_iff_eq] at h
+    obtain ⟨⟨ha, hb⟩, hs⟩ := h
+    rw [Node.toEo, Node.toEo, Const.toEo, Const.toEo]
+    refine ⟨rfl, rfl, coeffTest hop ?_ ?_ (hs.imp he fun e => ?_)⟩
+    · simp [__eo_to_q, native_to_real, native_mk_rational, __eo_eq, native_teq, Ne.symm ((Int.cast_ne_zero (α := ℚ)).mpr ha)]
+    · simp [__eo_to_q, native_to_real, native_mk_rational, __eo_eq, native_teq, Ne.symm ((Int.cast_ne_zero (α := ℚ)).mpr hb)]
+    · have step (z : Int) (hz : z ≠ 0) :
+          signTerm (.Numeral z) = .Numeral (if decide (z < 0) then -1 else 1) := by
+        rcases lt_or_gt_of_ne hz with hn | hp
+        · simp [signTerm, __eo_is_neg, native_zlt, hn, __eo_ite, native_ite, native_teq]
+        · simp [signTerm, __eo_is_neg, native_zlt, __eo_neg, native_zneg,
+            hp.not_gt, hp, __eo_ite, native_ite, native_teq]
+      rw [step a ha, step b hb, e]
+      simp [__eo_eq, native_teq]
+  · rename_i a b
+    simp only [Bool.and_eq_true, bne_iff_ne, Bool.or_eq_true, beq_iff_eq] at h
+    obtain ⟨⟨ha, hb⟩, hs⟩ := h
+    rw [Node.toEo, Node.toEo, Const.toEo, Const.toEo]
+    refine ⟨rfl, rfl, coeffTest hop ?_ ?_ (hs.imp he fun e => ?_)⟩
+    · simp [__eo_to_q, native_mk_rational, __eo_eq, native_teq, Ne.symm ha]
+    · simp [__eo_to_q, native_mk_rational, __eo_eq, native_teq, Ne.symm hb]
+    · have step (z : Rat) (hz : z ≠ 0) :
+          signTerm (.Rational z) = .Numeral (if decide (z < 0) then -1 else 1) := by
+        rcases lt_or_gt_of_ne hz with hn | hp
+        · simp [signTerm, __eo_is_neg, native_qlt, native_mk_rational, hn, __eo_ite, native_ite, native_teq]
+        · simp [signTerm, __eo_is_neg, native_qlt, native_mk_rational, __eo_neg, native_qneg,
+            hp.not_gt, hp, __eo_ite, native_ite, native_teq]
+      rw [step a ha, step b hb, e]
+      simp [__eo_eq, native_teq]
+  · contradiction
+
 theorem relPartsOk_prog {n m a b : Node} {p : RelParts} (h : relPartsOk n m a b p = true) :
     __eo_prog_arith_poly_norm_rel (eqFormula n m) (Proof.pf (eqFormula a b)) = eqFormula n m := by
   simp only [relPartsOk, Bool.and_eq_true, decide_eq_true_eq] at h
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨hop, rfl⟩, rfl⟩, rfl⟩, rfl⟩, hx⟩, hy⟩, hone⟩, hq⟩, hc⟩ := h
+  obtain ⟨⟨⟨⟨⟨⟨⟨hk, rfl⟩, rfl⟩, rfl⟩, rfl⟩, hx⟩, hy⟩, hcoeff⟩ := h
+  obtain ⟨op, hop⟩ := relOp_exists hk
+  obtain ⟨hone, hq, hc⟩ := relCoeffsSound hop hcoeff
   have hs := relOp_shape hop
   have hne : typedNil UserOp.mult p.cx.toEo ≠ .Stuck := by
     intro e; rw [e] at hq; simp [__eo_to_q] at hq

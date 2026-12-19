@@ -16,6 +16,7 @@ length is unknown. Use the same admissible nodes as the input string. -/
 inductive Letter where
   | char (c : Fin 196608)
   | opaque (n : Node) (ho : opaqueNode false n = true) (ht : isString n = true)
+  deriving DecidableEq
 
 def Letter.atom : Letter → Atom
   | .char c => .char c.val
@@ -33,6 +34,7 @@ inductive Token where
   | anyChar
   | range (lo hi : Nat)
   | complement (body : Node)
+  deriving DecidableEq
 
 inductive Comparison where
   | matched
