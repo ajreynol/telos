@@ -1,0 +1,12 @@
+(re.union (re.* (re.comp (re.inter (re.++ (re.* (re.++ (str.to_re "a") (re.* (str.to_re x)))) re.allchar) re.allchar))) (re.comp (str.to_re "b")))
+(let ((_let_1 (str.to_re "a"))) (re.inter _let_1 (re.comp (re.comp (re.inter (re.++ (re.* (re.++ _let_1 (re.* (str.to_re x)))) re.allchar) re.allchar)))))
+(let ((_let_1 (str.to_re "a"))) (re.union (re.* (re.comp (re.union (re.++ (re.* (re.++ _let_1 (re.* (str.to_re x)))) re.allchar) (str.to_re "b")))) (re.comp _let_1)))
+(let ((_let_1 (str.to_re "b"))) (re.inter _let_1 (re.comp (re.comp (re.union (re.++ (re.* (re.++ (str.to_re "a") (re.* (str.to_re x)))) re.allchar) _let_1)))))
+(let ((_let_1 (str.to_re "b"))) (let ((_let_2 (re.* (re.++ (str.to_re "a") (re.* (str.to_re x)))))) (re.union (re.* (re.comp (re.union (re.++ _let_2 re.allchar) (re.++ _let_2 _let_1)))) (re.comp _let_1))))
+(let ((_let_1 (str.to_re "a"))) (let ((_let_2 (re.* (re.++ _let_1 (re.* (str.to_re x)))))) (re.inter _let_1 (re.comp (re.comp (re.union (re.++ _let_2 re.allchar) (re.++ _let_2 (str.to_re "b"))))))))
+(let ((_let_1 (re.* (re.++ (str.to_re "a") (re.* (str.to_re x)))))) (str.in_re "c" (re.* (re.comp (re.union (re.++ _let_1 re.allchar) (re.++ _let_1 (str.to_re "b")))))))
+(re.union (re.* (re.comp (re.inter (re.++ (re.* (re.++ (re.range "a" "b") (str.to_re x))) re.allchar) re.allchar))) (re.comp (str.to_re "a")))
+(let ((_let_1 (str.to_re x))) (re.inter (str.to_re "c") (re.comp (re.comp (re.union (re.++ (re.* (re.++ (re.range "a" "b") _let_1)) re.allchar) (re.++ (re.* (re.++ (str.to_re "a") (re.* _let_1))) re.allchar))))))
+(re.* re.allchar)
+re.none
+true

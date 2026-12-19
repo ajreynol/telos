@@ -59,8 +59,11 @@ private theorem noHead {op : Binary} {r : Regex} (h : hasHead op r = false) (a b
     encode r ≠ eoApp2 op.op a b := by
   cases r <;> simp_all [encode, eoApp1, eoApp2, hasHead, Ne.symm (op_ne_range op)]
 
+private abbrev acList (k : Binary) (xs : List Term) :=
+  AciProof.chain k.op (encode k.nil) xs
+
 private abbrev chainTerm (op : Binary) (xs : List Regex) : Term :=
-  AciProof.chain op.op (encode op.nil) (xs.map encode)
+  acList op (xs.map encode)
 
 private theorem regexListOp (op : Binary) : ListOp op.op (encode op.nil) := by
   cases op <;> exact ⟨rfl, fun _ _ _ => rfl, encode_ne _, by simp [Binary.nil, encode, eoApp1]⟩
@@ -99,19 +102,23 @@ private theorem encodeFold (op : Binary) (xs : List Regex) (ys : List Regex) :
   rw [← encodeChain]
   simp [chain, List.foldr_append]
 
-private theorem eraseChain (op : Binary) (xs : List Regex) (r : Regex) :
-    __eo_list_erase_rec (chainTerm op xs) (encode r) = chainTerm op (xs.erase r) := by
+/-- The same difference operation applies to encoded constant regexes
+and to symbolic lists whose members have known tests. -/
+private theorem eraseChain {α : Type} [BEq α] [LawfulBEq α] (op : Binary)
+    {f : α → Term} (hf : Function.Injective f) (xs : List α) (r : α)
+    (hx : ∀ a ∈ xs, f a ≠ .Stuck) (hr : f r ≠ .Stuck) :
+    __eo_list_erase_rec (acList op (xs.map f)) (f r) = acList op ((xs.erase r).map f) := by
   let o := regexListOp op
   induction xs with
-  | nil => exact __eo_list_erase_rec.eq_4 _ _ o.ne o.notApp (encode_ne r)
+  | nil => exact __eo_list_erase_rec.eq_4 _ _ o.ne o.notApp hr
   | cons a xs ih =>
-    change __eo_list_erase_rec (eoApp2 op.op (encode a) (chainTerm op xs)) (encode r) = _
-    unfold eoApp2
-    rw [__eo_list_erase_rec.eq_3 _ _ _ _ (encode_ne r), eqEncode, ih, List.erase_cons]
-    by_cases h : a == r
-    · rw [h, eo_ite_true]
-      rfl
-    · rw [Bool.eq_false_iff.mpr h, eo_ite_false, ite_eq_right (by simp), mk_apply (by simp) (chain_ne o _)]
+    change __eo_list_erase_rec (eoApp2 op.op (f a) (acList op (xs.map f))) (f r) = _
+    rw [eoApp2, __eo_list_erase_rec.eq_3 _ _ _ _ hr, eo_eq (hx a (by simp)) hr,
+      ih (fun t ht => hx t (List.mem_cons_of_mem _ ht)), List.erase_cons]
+    by_cases h : a = r
+    · rw [decide_eq_true (congrArg f h.symm), eo_ite_true, ite_eq_left (beq_iff_eq.mpr h)]
+    · rw [decide_eq_false (fun he => h (hf he.symm)), eo_ite_false, ite_eq_right (by simpa using h),
+        mk_apply (by simp) (chain_ne o _)]
       rfl
 
 private theorem findAbsent (op : Binary) (xs : List Term) (r : Term)
@@ -144,7 +151,7 @@ private theorem findChain (op : Binary) (xs : List Regex) (r : Regex) :
     exact ⟨fun ⟨_, h, e⟩ => encode_inj e ▸ h, fun h => ⟨r, h, rfl⟩⟩
   simp [he]
 
-private theorem sameChain (op : Binary) {xs ys : List Regex} (h : chainTerm op xs = chainTerm op ys) :
+private theorem sameChain (op : Binary) {xs ys : List Term} (h : acList op xs = acList op ys) :
     xs = ys := by
   let o := regexListOp op
   induction xs generalizing ys with
@@ -156,30 +163,36 @@ private theorem sameChain (op : Binary) {xs ys : List Regex} (h : chainTerm op x
     cases ys with
     | nil => exact False.elim (o.notApp _ _ _ h.symm)
     | cons y ys =>
-      change eoApp2 op.op (encode x) (chainTerm op xs) = eoApp2 op.op (encode y) (chainTerm op ys) at h
+      change eoApp2 op.op x (acList op xs) = eoApp2 op.op y (acList op ys) at h
       simp only [eoApp2, Term.Apply.injEq, true_and] at h
-      rw [encode_inj h.1, ih h.2]
+      rw [h.1, ih h.2]
 
-private theorem diffChain (op : Binary) (xs ys : List Regex) :
-    __eo_list_diff_rec (chainTerm op xs) (chainTerm op ys) = chainTerm op (minus xs ys) := by
+private theorem diffChain {α : Type} [BEq α] [LawfulBEq α] (op : Binary)
+    {f : α → Term} (hf : Function.Injective f) (xs ys : List α)
+    (hx : ∀ a ∈ xs, f a ≠ .Stuck) (hy : ∀ a ∈ ys, f a ≠ .Stuck) :
+    __eo_list_diff_rec (acList op (xs.map f)) (acList op (ys.map f)) =
+      acList op ((minus xs ys).map f) := by
   let o := regexListOp op
   induction xs generalizing ys with
   | nil => exact __eo_list_diff_rec.eq_4 _ _ o.ne o.notApp (chain_ne o _)
   | cons a xs ih =>
-    change __eo_list_diff_rec (eoApp2 op.op (encode a) (chainTerm op xs)) (chainTerm op ys) = _
-    rw [eoApp2, __eo_list_diff_rec.eq_3 _ _ _ _ (chain_ne o _), eraseChain, ih, minus]
+    have ha := hx a (by simp)
+    change __eo_list_diff_rec (eoApp2 op.op (f a) (acList op (xs.map f))) _ = _
+    rw [eoApp2, __eo_list_diff_rec.eq_3 _ _ _ _ (chain_ne o _),
+      eraseChain op hf ys a hy ha, ih _ (fun t ht => hx t (List.mem_cons_of_mem _ ht))
+        (fun t ht => hy t (List.mem_of_mem_erase ht)), minus]
     by_cases hm : ys.contains a
-    · have hne : chainTerm op (ys.erase a) ≠ chainTerm op ys := by
+    · have hne : acList op ((ys.erase a).map f) ≠ acList op (ys.map f) := by
         intro he
         have hl := congrArg List.length (sameChain op he)
-        rw [List.length_erase_of_mem (List.contains_iff_mem.mp hm)] at hl
+        rw [List.length_map, List.length_map, List.length_erase_of_mem (List.contains_iff_mem.mp hm)] at hl
         have hp := List.length_pos_of_mem (List.contains_iff_mem.mp hm)
         omega
       rw [ite_eq_left hm, eo_eq (chain_ne o _) (chain_ne o _), decide_eq_false (Ne.symm hne)]
-      rw [__eo_prepend_if.eq_5 _ _ _ (by simp) (encode_ne _) (chain_ne o _)]
+      rw [__eo_prepend_if.eq_5 _ _ _ (by simp) ha (chain_ne o _)]
     · have he : ys.erase a = ys := List.erase_of_not_mem (by simpa using hm)
       rw [ite_eq_right hm, he, eo_eq_self (chain_ne o _)]
-      rw [__eo_prepend_if.eq_4 _ _ _ (by simp) (encode_ne _) (chain_ne o _)]
+      rw [__eo_prepend_if.eq_4 _ _ _ (by simp) ha (chain_ne o _)]
       rfl
 
 private theorem concatLists (op : Binary) (xs ys : List Regex) :
@@ -191,7 +204,8 @@ private theorem concatLists (op : Binary) (xs ys : List Regex) :
 private theorem diffLists (op : Binary) (xs ys : List Regex) :
     __eo_list_diff (.UOp op.op) (chainTerm op xs) (chainTerm op ys) = chainTerm op (minus xs ys) := by
   let o := regexListOp op
-  rw [__eo_list_diff, get_nil o, get_nil o, eo_eq_self o.ne, requires_true, diffChain]
+  rw [__eo_list_diff, get_nil o, get_nil o, eo_eq_self o.ne, requires_true]
+  exact diffChain op (f := encode) (fun _ _ h => encode_inj h) xs ys (by simp) (by simp)
 
 private theorem headEq (op : Binary) {r : Regex} {f x y : Term}
     (h : encode r = .Apply (.Apply f x) y) : __eo_eq (.UOp op.op) f = .Boolean (hasHead op r) := by
@@ -768,11 +782,12 @@ theorem complementNullable (d : Term) {v : Verdict} (h : __re_nullable d = v.eo)
   · subst d; cases v <;> first | rfl | cases h
   rw [__eo_mk_apply.eq_3 _ _ (by simp) hd, __re_nullable.eq_10, h, neg_eo]
 
-/-- A nonempty operand can only have binary head `j`. CPC inserts it
+/-- A nonempty operand can only have list head `j`. CPC inserts it
 as one item when merging under a different operator. -/
 inductive Operand (j : Binary) : Term → Prop
   | op (f : UserOp) (h : f ≠ .re_none) : Operand j (.UOp f)
   | unary (f : UserOp) (t : Term) : Operand j (.Apply (.UOp f) t)
+  | range (x y : Term) : Operand j (eoApp2 .re_range x y)
   | binary (x y : Term) : Operand j (eoApp2 j.op x y)
 
 private theorem Operand.live {j t} (h : Operand j t) : t ≠ .Stuck := by
@@ -781,43 +796,64 @@ private theorem Operand.live {j t} (h : Operand j t) : t ≠ .Stuck := by
 private theorem Operand.nonempty {j t} (h : Operand j t) : t ≠ .UOp .re_none := by
   cases h <;> simp_all [eoApp2]
 
+private def LiveTests (xs : List Term) : Prop :=
+  ∀ x ∈ xs, x ≠ .Stuck ∧ ∃ v : Verdict, __re_nullable x = v.eo
+
+/-- CPC's right fold starts with the identity. Its intermediate results
+are constants or well-formed lists whose members have known tests. -/
+private inductive Tail (k : Binary) : Term → Prop
+  | empty : Tail k (.UOp .re_none)
+  | all : Tail k (.UOp .re_all)
+  | list (x : Term) (xs : List Term) (h : LiveTests (x :: xs)) : Tail k (acList k (x :: xs))
+
+private theorem Tail.live {k t} (h : Tail k t) : t ≠ .Stuck := by
+  cases h <;> simp [acList, chain_cons]
+
+/-- If CPC finds identical alternatives it can return a single
+concatenation. Otherwise it produces a nonempty union list. -/
+private def Choice (x : Term) : Prop :=
+  Operand .concat x ∨ (Tail .union x ∧ x ≠ .UOp .re_none)
+
+private theorem Choice.live {x : Term} (h : Choice x) : x ≠ .Stuck :=
+  h.elim Operand.live (fun h => h.1.live)
+
+private theorem Choice.nonempty {x : Term} (h : Choice x) : x ≠ .UOp .re_none :=
+  h.elim Operand.nonempty And.right
+
 def Represents (d : Term) : Residual → Prop
   | .empty => d = .UOp .re_none
   | .operand j v => Operand j d ∧ __re_nullable d = v.eo
-  | .composite v => __re_nullable d = v.eo
+  | .choice v => Choice d ∧ __re_nullable d = v.eo
 
 theorem Represents.test {d a} (h : Represents d a) : __re_nullable d = a.test.eo := by
   cases a with
   | empty => change d = _ at h; rw [h]; rfl
-  | operand => exact h.2
-  | composite => exact h
+  | operand | choice => exact h.2
+
+private theorem Represents.live {d a} (h : Represents d a) : d ≠ .Stuck := by
+  cases a with
+  | empty => change d = _ at h; rw [h]; simp
+  | operand => exact h.1.live
+  | choice => exact h.1.live
 
 private theorem Represents.neg {d a} (h : Represents d a) :
     Represents (__eo_mk_apply (.UOp .re_comp) d) a.neg := by
-  have hn := complementNullable _ h.test
-  cases a with
-  | empty =>
-    change d = _ at h
-    subst d
-    exact ⟨.unary _ _, hn⟩
-  | operand j v =>
-    refine ⟨?_, hn⟩
-    rw [__eo_mk_apply.eq_3 _ _ (by simp) h.1.live]
-    exact .unary _ _
-  | composite => exact hn
+  refine ⟨?_, complementNullable _ h.test⟩
+  rw [__eo_mk_apply.eq_3 _ _ (by simp) h.live]
+  exact .unary _ _
 
 theorem Represents.star (r : Term) {d a} (h : Represents d a) :
     Represents (__re_concat_merge d (.Apply (.UOp .re_mult) r)) a.star := by
   have hn := starMerge d r h.test
-  cases a with
-  | empty => change d = _ at h; rw [h]; rfl
-  | operand j v =>
-    refine ⟨?_, hn⟩
+  have shape (hne : d ≠ .UOp .re_none) :
+      Operand .concat (__re_concat_merge d (.Apply (.UOp .re_mult) r)) := by
     by_cases he : d = .Apply (.UOp .str_to_re) (.String [])
     · rw [he]; exact .unary _ _
-    rw [__re_concat_merge.eq_8 _ _ h.1.live h.1.nonempty he (by simp) (by simp) (by simp) (by simp)]
+    rw [__re_concat_merge.eq_8 _ _ h.live hne he (by simp) (by simp) (by simp) (by simp)]
     exact .binary _ _
-  | composite => exact hn
+  cases a with
+  | empty => change d = _ at h; rw [h]; rfl
+  | operand | choice => exact ⟨shape h.1.nonempty, hn⟩
 
 theorem ofRegex_sound (r : Regex) : Represents (encode r) (.ofRegex r) := by
   have hn := nullableSound r
@@ -825,7 +861,7 @@ theorem ofRegex_sound (r : Regex) : Represents (encode r) (.ofRegex r) := by
   | empty => rfl
   | all | allchar => exact ⟨.op _ (by decide), hn⟩
   | word | star | complement => exact ⟨.unary _ _, hn⟩
-  | range => exact hn
+  | range => exact ⟨.range _ _, hn⟩
   | binary => exact ⟨.binary _ _, hn⟩
 
 private theorem combineEo {k : Binary} (hk : k ≠ .concat) {x y : Term} {v w : Verdict}
@@ -835,12 +871,6 @@ private theorem combineEo {k : Binary} (hk : k ≠ .concat) {x y : Term} {v w : 
   all_goals
     simp only [eoApp2, Binary.op, __re_nullable.eq_7, __re_nullable.eq_8, hx, hy]
     cases v <;> cases w <;> rfl
-
-private abbrev acList (k : Binary) (xs : List Term) :=
-  AciProof.chain k.op (encode k.nil) xs
-
-private def LiveTests (xs : List Term) : Prop :=
-  ∀ x ∈ xs, x ≠ .Stuck ∧ ∃ v : Verdict, __re_nullable x = v.eo
 
 private theorem liveCons {x xs v} (hx : x ≠ Term.Stuck) (hv : __re_nullable x = Verdict.eo v)
     (h : LiveTests xs) : LiveTests (x :: xs) := by
@@ -886,16 +916,6 @@ private theorem listTest {k : Binary} (hk : k ≠ .concat) {xs} (h : LiveTests x
         | stuck => rfl
         | value b => cases k <;> cases a <;> cases b <;> rfl
     · rw [combineLeft, mem y hy u hu]
-
-/-- CPC's right fold starts with the identity. Its intermediate results
-are constants or well-formed lists whose members have known tests. -/
-private inductive Tail (k : Binary) : Term → Prop
-  | empty : Tail k (.UOp .re_none)
-  | all : Tail k (.UOp .re_all)
-  | list (x : Term) (xs : List Term) (h : LiveTests (x :: xs)) : Tail k (acList k (x :: xs))
-
-private theorem Tail.live {k t} (h : Tail k t) : t ≠ .Stuck := by
-  cases h <;> simp [acList, chain_cons]
 
 def Merged (k : Binary) (t : Term) (v : Verdict) : Prop :=
   Tail k t ∧ __re_nullable t = v.eo
@@ -978,10 +998,13 @@ private theorem unionShape {x : Term} (h : Operand .concat x ∨ x = .UOp .re_no
   · exact .inl ⟨.concat, by decide, h⟩
   · exact .inr .empty
 
+private theorem Choice.unionShape {x : Term} (hx : Choice x) : UnionShape x :=
+  hx.elim (fun h => .inl ⟨.concat, by decide, h⟩) (fun h => .inr h.1)
+
 private theorem unionPlain {j : Binary} (hj : Binary.union ≠ j) {x y : Term} {v w : Verdict}
     (hx : Operand j x) (hy : Operand .concat y)
     (hv : __re_nullable x = v.eo) (hw : __re_nullable y = w.eo) :
-    UnionShape (__re_ac_merge (.UOp .re_union) x y) ∧
+    Choice (__re_ac_merge (.UOp .re_union) x y) ∧
       __re_nullable (__re_ac_merge (.UOp .re_union) x y) = (Verdict.combine .union v w).eo := by
   rw [__re_ac_merge.eq_6 _ _ _ (by simp) hx.live (fun _ => hx.nonempty)
       (fun _ => hx.nonempty) hy.live, eo_eq hx.live hy.live]
@@ -989,76 +1012,86 @@ private theorem unionPlain {j : Binary} (hj : Binary.union ≠ j) {x y : Term} {
   · rw [decide_eq_true he, eo_ite_true]
     subst y
     rw [verdictEq (hv.symm.trans hw), combineSelf]
-    exact ⟨.inl ⟨.concat, by decide, hy⟩, hw⟩
+    exact ⟨.inl hy, hw⟩
   rw [decide_eq_false he, eo_ite_false]
   have hp : __eo_l_1___re_ac_merge (.UOp .re_union) x y = acList .union [x,y] := by
     cases hx <;> cases hy <;> cases j <;> first | contradiction | rfl
   have h := mergeDistinct (k := .union) (by decide) hx hy.live hv hw hp
-  exact ⟨.inr h.1, h.2.2⟩
+  exact ⟨.inr ⟨h.1, h.2.1.nonempty⟩, h.2.2⟩
+
+private theorem mergeIntoList {a y : Term} {xs : List Term} {v w : Verdict}
+    (h : LiveTests (a :: xs)) (hy : Operand .concat y ∨ y = .UOp .re_none)
+    (hv : __re_nullable (acList .union (a :: xs)) = v.eo) (hw : __re_nullable y = w.eo) :
+    Folded .union (__re_ac_merge (.UOp .re_union) (acList .union (a :: xs)) y)
+      (.operand .union (Verdict.combine .union v w)) := by
+  have he : __re_ac_merge (.UOp .re_union) (acList .union (a :: xs)) y =
+      __eo_l_1___re_ac_merge (.UOp .re_union) y (acList .union (a :: xs)) := by
+    rcases hy with hy | rfl
+    · cases hy <;> rfl
+    · rfl
+  rw [he]
+  have hm := mergeList (k := .union) (by decide) (by decide) hy h hw hv
+  have hc : Verdict.combine .union v w = Verdict.combine .union w v := by
+    cases v <;> cases w <;> simp [Verdict.combine, Bool.or_comm]
+  rw [hc]
+  exact hm
 
 private theorem unionSuffix {x y : Term} {v w : Verdict}
-    (hx : UnionShape x) (hy : Operand .concat y ∨ y = .UOp .re_none)
+    (hx : UnionShape x) (hne : x ≠ .UOp .re_none) (hy : Operand .concat y ∨ y = .UOp .re_none)
     (hv : __re_nullable x = v.eo) (hw : __re_nullable y = w.eo) :
-    UnionShape (__re_ac_merge (.UOp .re_union) x y) ∧
+    Choice (__re_ac_merge (.UOp .re_union) x y) ∧
       __re_nullable (__re_ac_merge (.UOp .re_union) x y) = (Verdict.combine .union v w).eo := by
-  have ha {j} (hj : Binary.union ≠ j) (hx : Operand j x) : UnionShape (__re_ac_merge (.UOp .re_union) x y) ∧
+  have ha {j} (hj : Binary.union ≠ j) (hx : Operand j x) : Choice (__re_ac_merge (.UOp .re_union) x y) ∧
       __re_nullable (__re_ac_merge (.UOp .re_union) x y) = (Verdict.combine .union v w).eo := by
     rcases hy with hy | rfl
     · exact unionPlain hj hx hy hv hw
     have h := mergeOperand (k := .union) (by decide) hj hx hv ⟨.empty, hw⟩
-    exact ⟨.inr h.1, h.2.2⟩
+    exact ⟨.inr ⟨h.1, h.2.1.nonempty⟩, h.2.2⟩
   rcases hx with ⟨j, hj, hx⟩ | hx
   · exact ha hj hx
   cases hx with
   | all => exact ha (j := .concat) (by decide) (.op _ (by decide))
-  | empty =>
-    have h : v = .value false := verdictEq (hv.symm.trans rfl)
-    subst v
-    have hy' := unionShape hy
-    cases y <;> exact ⟨hy', by cases w <;> exact hw⟩
+  | empty => contradiction
   | list a xs h =>
-    have he : __re_ac_merge (.UOp .re_union) (acList .union (a :: xs)) y =
-        __eo_l_1___re_ac_merge (.UOp .re_union) y (acList .union (a :: xs)) := by
-      rcases hy with hy | rfl
-      · cases hy <;> rfl
-      · rfl
-    rw [he]
-    have hm := mergeList (k := .union) (by decide) (by decide) hy h hw hv
-    have hc : Verdict.combine .union v w = Verdict.combine .union w v := by
-      cases v <;> cases w <;> simp [Verdict.combine, Bool.or_comm]
-    rw [hc]
-    exact ⟨.inr hm.1, hm.2.2⟩
+    have hm := mergeIntoList h hy hv hw
+    exact ⟨.inr ⟨hm.1, hm.2.1.nonempty⟩, hm.2.2⟩
 
 /-- The derivative of a prefix followed by the original suffix. CPC
 can merge it with the derivative obtained by skipping the prefix. -/
 def Appended (t : Term) (v : Verdict) : Prop :=
   (Operand .concat t ∨ t = .UOp .re_none ∨ t = .Stuck) ∧ __re_nullable t = v.eo
 
-theorem mergeUnion {x y : Term} {d r : Residual} {w : Verdict}
-    (hd : Represents x d) (hy : Appended y w) (h : d.merge? .union (.composite w) = some r) :
-    __re_nullable (__re_ac_merge (.UOp .re_union) x y) = r.test.eo := by
+private theorem mergeAppended {x y : Term} {u w : Verdict}
+    (hx : UnionShape x) (hl : x ≠ .Stuck) (hne : x ≠ .UOp .re_none)
+    (hu : __re_nullable x = u.eo) (hy : Appended y w) :
+    __re_nullable (__re_ac_merge (.UOp .re_union) x y) = (Verdict.combine .union u w).eo := by
   obtain ⟨hy, hw⟩ := hy
+  rcases hy with hy | rfl | rfl
+  · exact (unionSuffix hx hne (.inl hy) hu hw).2
+  · exact (unionSuffix hx hne (.inr rfl) hu hw).2
+  · rw [__re_ac_merge.eq_3 _ _ (by simp) hl]
+    cases w <;> cases hw
+    cases u <;> rfl
+
+theorem mergeUnion {x y : Term} {d r : Residual} {w : Verdict}
+    (hd : Represents x d) (hy : Appended y w) (h : d.merge? .union (.operand .concat w) = some r) :
+    __re_nullable (__re_ac_merge (.UOp .re_union) x y) = r.test.eo := by
   cases d with
   | empty =>
     cases h
     change x = _ at hd
     rw [hd]
-    cases y <;> exact hw
-  | composite => contradiction
+    cases y <;> exact hy.2
+  | choice u =>
+    cases h
+    exact mergeAppended hd.1.unionShape hd.live hd.1.nonempty hd.2 hy
   | operand j u =>
     rw [Residual.merge?] at h
     split at h
     · contradiction
     rename_i hj
-    have ne : Binary.union ≠ j := by simpa using hj
     cases h
-    obtain ⟨hx, hu⟩ := hd
-    rcases hy with hy | rfl | rfl
-    · exact (unionPlain ne hx hy hu hw).2
-    · exact (mergeOperand (by decide) ne hx hu ⟨.empty, hw⟩).2.2
-    · rw [__re_ac_merge.eq_3 _ _ (by simp) hx.live]
-      cases w <;> cases hw
-      cases u <;> rfl
+    exact mergeAppended (.inl ⟨j, by simpa using hj, hd.1⟩) hd.live hd.1.nonempty hd.2 hy
 
 /-- A merged union or intersection is never headed by concatenation.
 Only an empty derivative can discard the suffix. -/
@@ -1080,6 +1113,91 @@ theorem Merged.append {k : Binary} (hk : k ≠ .concat) {t x y : Term} {v : Verd
   rw [__re_nullable.eq_9, hv, hw]
   cases v <;> rfl
 
+/-- CPC erases one occurrence from the right list on each hit. The
+original right list is appended afterwards, so every skipped member
+still contributes its test, including a blocked one. -/
+private theorem differenceTest {xs ys zs : List Term} {v w : Verdict}
+    (hx : LiveTests xs) (hy : LiveTests ys) (hz : zs ⊆ ys)
+    (hv : __re_nullable (acList .union xs) = v.eo)
+    (hw : __re_nullable (acList .union ys) = w.eo) :
+    LiveTests (minus xs zs ++ ys) ∧
+    __re_nullable (acList .union (minus xs zs ++ ys)) = (Verdict.combine .union v w).eo := by
+  have hk : Binary.union ≠ .concat := by decide
+  induction xs generalizing zs v with
+  | nil =>
+    have he : v = .value false := verdictEq (hv.symm.trans rfl)
+    subst v
+    cases w <;> exact ⟨hy, hw⟩
+  | cons a xs ih =>
+    obtain ⟨ha, u, hu⟩ := hx a (by simp)
+    have ht : LiveTests xs := fun x h => hx x (List.mem_cons_of_mem _ h)
+    obtain ⟨t, htest, _⟩ := listTest hk ht
+    have he : v = Verdict.combine .union u t := verdictEq (hv.symm.trans (combineEo hk hu htest))
+    have assoc : Verdict.combine .union (Verdict.combine .union u t) w =
+        Verdict.combine .union u (Verdict.combine .union t w) := by
+      cases u <;> cases t <;> cases w <;> simp [Verdict.combine, Bool.or_assoc]
+    rw [he, assoc, minus]
+    split
+    · rename_i hm
+      obtain ⟨hl, hh⟩ := ih ht (List.Subset.trans List.erase_subset hz) htest
+      obtain ⟨b, hb, mem⟩ := listTest hk hl
+      have he := verdictEq (hb.symm.trans hh)
+      subst b
+      rw [mem a (List.mem_append.mpr (.inr (hz (List.contains_iff_mem.mp hm)))) u hu]
+      exact ⟨hl, hh⟩
+    · obtain ⟨hl, hh⟩ := ih ht hz htest
+      exact ⟨liveCons ha hu hl, combineEo hk hu hh⟩
+
+private theorem mergeTwoLists {a b : Term} {xs ys : List Term} {v w : Verdict}
+    (hx : LiveTests (a :: xs)) (hy : LiveTests (b :: ys))
+    (hv : __re_nullable (acList .union (a :: xs)) = v.eo)
+    (hw : __re_nullable (acList .union (b :: ys)) = w.eo) :
+    Folded .union (__re_ac_merge (.UOp .re_union) (acList .union (a :: xs))
+      (acList .union (b :: ys))) (.operand .union (Verdict.combine .union v w)) := by
+  let o := regexListOp .union
+  have hl := chain_ne o (a :: xs)
+  have hr := chain_ne o (b :: ys)
+  have hn : acList .union (a :: xs) ≠ .UOp .re_none := by simp [acList, chain_cons]
+  rw [__re_ac_merge.eq_6 _ _ _ (by simp) hl (fun _ => hn) (fun _ => hn) hr, eo_eq hl hr]
+  by_cases he : acList .union (b :: ys) = acList .union (a :: xs)
+  · rw [decide_eq_true he, eo_ite_true]
+    rw [he] at hw
+    rw [verdictEq (hw.symm.trans hv), combineSelf]
+    exact ⟨.list _ _ hx, .binary _ _, hv⟩
+  rw [decide_eq_false he, eo_ite_false]
+  have diff : __eo_list_diff (.UOp .re_union) (acList .union (a :: xs)) (acList .union (b :: ys)) =
+      acList .union (minus (a :: xs) (b :: ys)) := by
+    change __eo_list_diff (.UOp Binary.union.op) _ _ = _
+    rw [__eo_list_diff, get_nil o, get_nil o, eo_eq_self o.ne, requires_true]
+    simpa only [List.map_id] using diffChain .union (f := id) (fun _ _ h => h)
+      (a :: xs) (b :: ys) (fun x h => (hx x h).1) (fun x h => (hy x h).1)
+  change Folded .union (__eo_list_concat (.UOp Binary.union.op)
+    (__eo_list_diff (.UOp .re_union) (acList .union (a :: xs)) (acList .union (b :: ys)))
+    (acList .union (b :: ys))) _
+  rw [diff, __eo_list_concat, get_nil o, get_nil o, eo_eq_self o.ne, requires_true, concat_rec o]
+  obtain ⟨ht, he⟩ := differenceTest hx hy (List.Subset.refl _) hv hw
+  generalize minus (a :: xs) (b :: ys) = zs at ht he ⊢
+  cases zs <;> exact ⟨.list _ _ ht, .binary _ _, he⟩
+
+private theorem mergeChoice {k : Binary} (hk : k ≠ .concat) {x y : Term} {v w : Verdict}
+    (hx : Choice x) (hv : __re_nullable x = v.eo) (hy : Merged k y w) :
+    Folded k (__re_ac_merge (.UOp k.op) x y) (.operand k (Verdict.combine k v w)) := by
+  rcases hx with hx | ⟨hx, hn⟩
+  · exact mergeOperand hk hk hx hv hy
+  cases hx with
+  | empty => contradiction
+  | all => exact mergeOperand hk hk (.op _ (by decide)) hv hy
+  | list a xs hl =>
+    cases k with
+    | concat => contradiction
+    | inter => exact mergeOperand (j := .union) hk (by decide) (.binary _ _) hv hy
+    | union =>
+      obtain ⟨ht, hw⟩ := hy
+      cases ht with
+      | list b ys hr => exact mergeTwoLists hl hr hv hw
+      | empty => exact mergeIntoList hl (.inr rfl) hv hw
+      | all => exact mergeIntoList hl (.inl (.op _ (by decide))) hv hw
+
 theorem mergeStep {k : Binary} (hk : k ≠ .concat) {x y : Term} {d v w : Residual}
     (hx : Represents x d) (hy : Folded k y w) (h : d.merge? k w = some v) :
     Folded k (__re_ac_merge (.UOp k.op) x y) v := by
@@ -1098,7 +1216,9 @@ theorem mergeStep {k : Binary} (hk : k ≠ .concat) {x y : Term} {d v w : Residu
     rename_i hj
     cases h
     exact mergeOperand hk (by simpa using hj) hx.1 hx.2 ⟨hy.1, hy.2.test⟩
-  | composite => contradiction
+  | choice =>
+    cases h
+    exact mergeChoice hk hx.1 hx.2 ⟨hy.1, hy.2.test⟩
 
 theorem mergeNil (k : Binary) (hk : k ≠ .concat) (c : Nat) :
     Folded k (__derivative (.String [c]) (encode k.nil)) (.identity k) := by
@@ -1230,7 +1350,7 @@ private theorem symbolicPrefixOk {c : Nat} {n : Node} {x y : Term} {p : Bool × 
   | value b =>
     cases d with
     | empty => cases h; exact ⟨nodeNullable_sound hu, hd⟩
-    | composite => contradiction
+    | choice => contradiction
     | operand j v =>
       dsimp only at h
       split at h
@@ -1286,17 +1406,19 @@ theorem concatStepOk {c : Nat} {a x y : Term} {p : Bool × Prefix} {r : ConcatRe
     obtain ⟨hr, hu, hv⟩ := hs s hskip
     obtain ⟨ha, hy⟩ := concatResidual hp hv hl
     rw [hn, eo_ite_true]
-    have hm := unionSuffix hu hy hr.test ha.test
-    refine ⟨?_, hm.1, ?_⟩
-    · generalize s.residual = u at hr hm ⊢
+    rw [← and_assoc]
+    refine ⟨?_, ?_⟩
+    · generalize s.residual = u at hr ⊢
       cases u with
       | empty =>
         change __derivative _ _ = _ at hr
         have live := hy.elim Operand.live (by intro he; rw [he]; simp)
         change __re_concat_merge _ (eoApp2 .re_concat x y) ≠ .Stuck at live
         rw [hr, __re_ac_merge.eq_4 _ live]
-        exact ha
-      | operand | composite => exact hm.2
+        exact ⟨ha, unionShape hy⟩
+      | operand | choice =>
+        have hm := unionSuffix hu hr.1.nonempty hy hr.test ha.test
+        exact ⟨hm, hm.1.unionShape⟩
     · intro b hb
       rw [hv b hb]
       cases b <;> rfl

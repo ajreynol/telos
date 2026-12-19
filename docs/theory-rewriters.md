@@ -366,13 +366,20 @@ is `re.none`. Reversing the operands can leave a blocked test in the
 result. The node check follows that order.
 
 `Residual.merge?` tracks which binary operator can head the result.
-CPC inserts a union into an intersection as one operand, and likewise
-an intersection into a union. Duplicate operands have the same
-nullability, so the node check can combine the tests without building
-the lists. If both operators are the same, CPC can merge two lists.
-The symbolic check leaves that case undecided. For constant operands,
-`ReComposite.derive?` can merge both lists on nodes. When only the
-nullability is known, the result can still answer a membership query.
+When skipping a nullable prefix gives a derivative other than `re.none`,
+`Residual.choice` describes the two possible results of merging the
+branches. CPC can keep a single operand if the derivatives coincide
+or produce a nonempty union list. An intersection takes either result
+as one operand.
+
+An outer union can merge two lists. CPC removes shared alternatives
+from the left list and appends the original right list. Each removed
+alternative still contributes its empty-word test on the right, even
+when that test is blocked. The node check can therefore combine the
+two tests without building either list. Other symbolic derivatives
+with the same head as the outer operation can still require a fallback.
+For constant operands, `ReComposite.derive?` can merge both lists on
+nodes.
 
 The inclusion search uses the same merge for flattened operands.
 Flattening adds an empty-word terminator to the body of a star and

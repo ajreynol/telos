@@ -140,7 +140,7 @@ it can be skipped, also consider the derivative of the suffix. -/
 def Flat.follow? (b : Flat) (c : Nat) (skip : Bool) (v : Verdict) : Option Verdict := do
   let .value w ← b.nullable? | none
   let left := Verdict.combine .concat v (.value w)
-  if skip then return (← (← b.operand? c).merge? .union (.composite left)).test
+  if skip then return (← (← b.operand? c).merge? .union (.operand .concat left)).test
   return left
 
 def Flat.setPrefix? (k : Binary) (a b : Flat) (c : Nat) : Option Verdict := do

@@ -1210,6 +1210,33 @@ private def skipTail := regexCat #[star symbolTail, literal (lit "b")]
   return charStep (lit "a") r mkTrue && ReComposite.blocked n &&
     [mkTrue, mkFalse].all fun v => (byChecker .str_in_re_eval n v).isNone
 
+-- Skipping the star leaves a choice that can be merged into another
+-- set operation. For "a" the two unions share the empty word, while
+-- for "b" the derivatives of anyLast and skipTail are identical.
+private def anyLast := regexCat #[star symbolTail, allchar]
+private def aLast := regexCat #[star symbolTail, literal (lit "a")]
+private def sharedChoice := mkNode .REGEXP_UNION #[anyLast, aLast]
+private def onlyLastB := mkNode .REGEXP_INTER #[anyLast, literal (lit "b")]
+
+#guard charStep (lit "a") sharedChoice mkTrue
+#guard charStep (lit "b") (mkNode .REGEXP_UNION #[anyLast, skipTail]) mkTrue
+#guard charStep (lit "c") onlyLastB mkFalse
+#guard charStep (lit "b") onlyLastB mkTrue
+#guard nodeIncludes (star (compOf onlyLastB)) (literal (lit "c"))
+#guard ReIncl.nodeSearch (compOf sharedChoice) (literal (lit "a")) == some false
+#guard Id.run do
+  -- Consuming the prefix or skipping to its star gives the same
+  -- concatenation. CPC keeps that operand without constructing a list.
+  let prefixRe := mkNode .REGEXP_UNION #[emptyRe, symbolTail]
+  let r := regexCat #[prefixRe, star prefixRe]
+  return charStep (lit "a") (mkNode .REGEXP_INTER #[r, allchar]) mkTrue
+#guard Id.run do
+  let blocked := regexCat #[star (regexCat #[digRange, literal str]), allchar]
+  let n := membership (lit "5") (mkNode .REGEXP_UNION #[blocked, anyLast])
+  let some .stuck := ReComposite.single? n | return false
+  return [mkTrue, mkFalse].all fun v =>
+    (checkBy .str_in_re_eval n v).isNone && (byChecker .str_in_re_eval n v).isNone
+
 private def consumeStep (s re expected : Node) : Bool := Id.run do
   let some (some r) := byReConsume (membership s re) | return false
   let .static .reConsume .. := r.2 | return false

@@ -1,0 +1,27 @@
+(set-logic QF_SLIA)
+(declare-const x String)
+(define-fun tail () RegLan (re.++ (str.to_re "a") (re.* (str.to_re x))))
+(define-fun more () RegLan (re.++ (re.* tail) re.allchar))
+(define-fun either () RegLan (re.union more (str.to_re "b")))
+(define-fun both () RegLan (re.inter more re.allchar))
+; A character can skip the star and match the final operand.
+(simplify (re.union (re.* (re.comp both)) (re.comp (str.to_re "b"))))
+(simplify (re.inter (str.to_re "a") (re.comp (re.comp both))))
+(simplify (re.union (re.* (re.comp either)) (re.comp (str.to_re "a"))))
+(simplify (re.inter (str.to_re "b") (re.comp (re.comp either))))
+; Both derivatives can be lists with a common alternative.
+(define-fun before-b () RegLan (re.++ (re.* tail) (str.to_re "b")))
+(define-fun together () RegLan (re.union more before-b))
+(simplify (re.union (re.* (re.comp together)) (re.comp (str.to_re "b"))))
+(simplify (re.inter (str.to_re "a") (re.comp (re.comp together))))
+(simplify (str.in_re "c" (re.* (re.comp together))))
+; A blocked test on one branch propagates even when another branch matches.
+(define-fun sym () RegLan (re.++ (re.range "a" "b") (str.to_re x)))
+(define-fun uncertain () RegLan (re.++ (re.* sym) re.allchar))
+(simplify (re.union (re.* (re.comp (re.inter uncertain re.allchar))) (re.comp (str.to_re "a"))))
+(simplify (re.inter (str.to_re "c") (re.comp (re.comp (re.union uncertain more)))))
+; The outer intersection can also rule out the character.
+(define-fun only-b () RegLan (re.inter more (str.to_re "b")))
+(simplify (re.union (re.* (re.comp only-b)) (re.comp (str.to_re "a"))))
+(simplify (re.inter (str.to_re "c") (re.comp (re.comp only-b))))
+(simplify (str.in_re "a" (re.* (re.comp only-b))))
