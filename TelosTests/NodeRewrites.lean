@@ -1272,6 +1272,30 @@ private def reBound : Node := .boundVar "r" .regExp
 #guard nodeIncludes (star reVar) (star reVar)
 #guard ReIncl.nodeSearch (star reVar) (literal (lit "a")) == some false
 
+-- CPC keeps the whole conditional as one component. Both ends can
+-- consume their literals, leaving the original branches in place.
+private def reIte := iteNode p (literal (lit "a")) (literal (lit "b"))
+#guard (byReConsume (membership str reIte)).any Option.isNone
+#guard consumeStep (lit "5ab") (regexCat #[digRange, reIte]) (membership (lit "ab") reIte)
+#guard consumeStep (lit "ab5") (regexCat #[reIte, digRange]) (membership (lit "ab") reIte)
+#guard consumeStep (concat #[lit "5", str, lit "6"]) (regexCat #[digRange, reIte, digRange])
+  (membership str reIte)
+#guard consumeStep (lit "a") (regexCat #[reIte, digRange]) mkFalse
+#guard nodeIncludes (star reIte) reIte
+#guard nodeIncludes (star reIte) emptyRe
+#guard nodeIncludes (regexCat #[allchar, star reIte]) (literal (lit "b"))
+#guard ReIncl.nodeSearch (star reIte) (iteNode q (literal (lit "a")) (literal (lit "b"))) == some false
+#guard ReIncl.nodeSearch (star reIte) (iteNode p allchar (literal (lit "b"))) == some false
+#guard ReIncl.nodeSearch (star reIte) (iteNode p (literal (lit "a")) allchar) == some false
+#guard Id.run do
+  let some flat := ReIncl.flat? reIte | return false
+  let some .stuck := flat.nullable? | return false
+  let some .stuck := flat.char? 97 | return false
+  let r := compOf reIte
+  let n := membership (lit "a") r
+  return ReComposite.blocked n && ReIncl.nodeSearch (star r) (literal (lit "a")) == some false &&
+    [mkTrue, mkFalse].all fun v => (byChecker .str_in_re_eval n v).isNone
+
 -- Match from either end, stopping at an unknown string. A mismatch at
 -- the other end can still decide the whole membership.
 #guard consumeStep (lit "5ab") (regexCat #[digRange, literal str]) (membership (lit "ab") (literal str))

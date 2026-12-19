@@ -36,6 +36,9 @@ inductive Token where
   | anyChar
   | range (lo hi : Nat)
   | complement (body : Node)
+  /-- Flattening leaves a conditional intact. Consumption stops at
+  this component and preserves both branches in the remainder. -/
+  | conditional (cond yes no : Node)
   deriving DecidableEq
 
 inductive Comparison where
@@ -102,6 +105,7 @@ def collectRegex : List Token → List Letter → List Node
   | .range lo hi :: rs, rev =>
     flush rev (mkNode .REGEXP_RANGE #[.const (.string [lo]), .const (.string [hi])] :: collectRegex rs [])
   | .complement body :: rs, rev => flush rev (mkNode .REGEXP_COMPLEMENT #[body] :: collectRegex rs [])
+  | .conditional c a b :: rs, rev => flush rev (iteNode c a b :: collectRegex rs [])
 
 def regexNodes (r : List Token) : List Node := collectRegex r []
 
@@ -156,6 +160,7 @@ def pieces? (r : Node) : Option Pieces :=
   | .app (.kind .REGEXP_ALLCHAR) ⟨[]⟩ => some (.fixed [.anyChar])
   | .app (.kind .REGEXP_RANGE) ⟨[.const (.string [lo]), .const (.string [hi])]⟩ => some (.fixed [.range lo hi])
   | .app (.kind .REGEXP_COMPLEMENT) ⟨[a]⟩ => some (.fixed [.complement a])
+  | .app (.kind .ITE) ⟨[c, a, b]⟩ => some (.fixed [.conditional c a b])
   | .app (.kind .REGEXP_STAR) ⟨[a]⟩ => do return .star [] (← pieces? a) (.fixed [])
   | .var x .regExp => some (.fixed [.free x])
   | .boundVar x .regExp => some (.fixed [.bound x])

@@ -1,0 +1,28 @@
+(set-logic QF_SLIA)
+(declare-const p Bool)
+(declare-const q Bool)
+(declare-const x String)
+(define-fun r () RegLan (ite p (str.to_re "a") (str.to_re "b")))
+(define-fun s () RegLan (ite q (str.to_re "a") (str.to_re "b")))
+(define-fun tail () RegLan (re.++ (str.to_re "a") (re.* r)))
+; Membership can consume either side of a conditional without selecting a branch.
+(simplify (str.in_re "a" tail))
+(simplify (str.in_re "b" tail))
+(simplify (str.in_re (str.++ "a" x "b") (re.++ (str.to_re "a") r (str.to_re "b"))))
+(simplify (str.in_re (str.++ x "b") (re.++ r (str.to_re "b"))))
+(simplify (str.in_re (str.++ "a" x) (re.++ (str.to_re "a") r)))
+(simplify (str.in_re "a" r))
+(simplify (str.in_re "b" (re.comp r)))
+; A star includes its body and accepts the empty word.
+(simplify (re.inter r (re.comp (re.* r))))
+(simplify (re.union (re.* r) (re.comp r)))
+(simplify (re.inter (str.to_re "") (re.comp (re.* r))))
+(simplify (re.union (re.* tail) (re.comp (str.to_re "a"))))
+; Different conditions or branches can yield different regexes.
+(simplify (re.inter s (re.comp (re.* r))))
+(simplify (re.union (re.* r) (re.comp (ite p re.allchar (str.to_re "b")))))
+(simplify (re.inter (ite p (str.to_re "a") re.allchar) (re.comp (re.* r))))
+; A blocked derivative also stops inclusion inside a complement or a star.
+(simplify (re.inter (str.to_re "a") (re.comp r)))
+(simplify (re.union (re.* (re.comp r)) (re.comp (str.to_re "b"))))
+(simplify (re.inter (str.to_re "b") (re.comp (re.inter r re.allchar))))

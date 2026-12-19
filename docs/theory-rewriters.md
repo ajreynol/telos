@@ -317,6 +317,13 @@ equality for pairs of suffixes. Comparisons in the search also recognize
 symbols with the same CPC identifier. A negative comparison needs
 evidence that the terms differ.
 
+A regex-valued `ite` stays one component during flattening. The
+inclusion search compares the condition and both branches in order.
+For example, let `r` be `(ite p (str.to_re "a") (str.to_re "b"))`.
+The search can prove that `(re.* r)` includes `r` without deciding
+`p`. Testing `r` itself against a character or the empty word blocks
+the search, just as it does in CPC.
+
 An empty word needs only a nullability test. For a complement,
 `ReNullable.nullable?` can decide the body's nullability even when it
 contains symbolic expressions. For example, a star always accepts the
@@ -403,8 +410,9 @@ node search retries on CPC terms. `ReIncl.Correct` relates both
 representations to CPC and lets them share the proof of the search and
 its cache invariant.
 
-`ReComposite.blockedTest` recognizes regex variables and `str.to_re`
-applied to symbolic strings, including substrings and concatenations.
+`ReComposite.blockedTest` recognizes regex variables, regex-valued
+conditionals and `str.to_re` applied to symbolic strings, including
+substrings and concatenations.
 CPC cannot compute their nullability or first derivative. Both tests
 propagate a blocked operand through complements, unions and intersections.
 Only derivatives inspect the body of a star. Nullability needs every
@@ -422,9 +430,12 @@ so the binder cannot capture a free variable.
 splits strings in `str.to_re` into characters and symbolic components,
 including variables, regex unfolding components and replacements.
 Equal components consume one atom even when their length is unknown.
-At a free or bound regex variable the match stops at that end. The
-other end can still consume characters or decide membership. The
-remaining regex retains the variable.
+At a free or bound regex variable or a regex-valued conditional the
+match stops at that end. The other end can still consume characters
+or decide membership. For example, matching `(str.++ "a" x "b")`
+against `(re.++ (str.to_re "a") r (str.to_re "b"))` with a conditional
+`r` leaves `(str.in_re x r)`. Both branches stay intact.
+
 When `Node.eoNe` proves that two CPC terms differ, the match at that
 end stays undecided. A mismatch at the other end can still decide
 membership. If the comparison is inconclusive, the rewriter falls

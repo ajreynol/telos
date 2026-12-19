@@ -121,13 +121,14 @@ in telos's own specification files, including ordinary node operations.
    cases, including regex evaluation, consumption and sequence multiset
    comparisons. The profile reports when a fallback builds a CPC formula
    and when regex consumption translates the inputs to compute a result.
-2. Preserve regex-valued conditionals in [consumption](../Telos/Core/Theory/Strings/ReConsume.lean)
+2. Handle symbolic range endpoints in [consumption](../Telos/Core/Theory/Strings/ReConsume.lean)
    and [inclusion](../Telos/Core/Theory/Strings/ReInclNodes.lean).
-   Let `r` be `(ite p (str.to_re "a") (str.to_re "b"))`. CPC keeps it
-   as one component when flattening, but `ReConsume.pieces?` cannot
-   represent it yet. Checking `"a"` against `(re.++ (str.to_re "a") (re.* r))`
-   still runs the checker for `str-in-re-consume`. The inclusion search
-   translates both operands to CPC terms to simplify
+   `ReConsume.pieces?` currently recognizes ranges with two literal
+   characters. Let `r` be `(re.range x y)` for string variables `x`
+   and `y`. Matching `"a"` against `(re.++ (str.to_re "a") (re.* r))`
+   still runs the checker for `str-in-re-consume`, even though the
+   star can match the empty suffix. The inclusion search also
+   translates both operands to CPC terms when simplifying
    `(re.inter r (re.comp (re.* r)))` to `re.none`.
 3. Extend [sequence element comparisons](../Telos/Core/Theory/Strings/SeqEval.lean)
    to symbolic sets nested inside other sets or longer sequences.

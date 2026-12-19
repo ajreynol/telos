@@ -90,7 +90,7 @@ private theorem constantSound {a : Flat} {r : Regex} (h : constant? a = some r) 
   | epsilon | empty | all => cases h; rfl
   | atom t =>
     cases t with
-    | free | bound => contradiction
+    | free | bound | conditional => contradiction
     | literal l => cases l <;> cases h; rfl
     | anyChar | range => cases h; rfl
     | complement n =>
@@ -124,6 +124,13 @@ private theorem sameTokenSound {a b : Token} {v : Bool} (h : sameToken? a b = so
   · rename_i n ho ht; simp [← h, Ne.symm ((StrMultiset.opaqueGood ho ht).2 _)]
   · rename_i n ho ht _; simp [← h, (StrMultiset.opaqueGood ho ht).2 _]
   · exact sameNodeSound h
+  obtain ⟨u, hu, h⟩ := Option.bind_eq_some_iff.mp h
+  cases u
+  · cases h; simp [← sameNodeSound hu]
+  obtain ⟨w, hw, h⟩ := Option.bind_eq_some_iff.mp h
+  cases w
+  · cases h; simp [← sameNodeSound hw]
+  simp [← sameNodeSound hu, ← sameNodeSound hw, sameNodeSound h]
 
 @[simp] private theorem binTerm_inj (k l : Binary) : binTerm k = binTerm l ↔ k = l := by
   cases k <;> cases l <;> simp [binTerm]
@@ -314,7 +321,7 @@ private theorem nullableOk {r : Flat} {v : Verdict} (h : r.nullable? = some v) :
     | complement n =>
       obtain ⟨a, ha, rfl⟩ := Option.map_eq_some_iff.mp h
       rw [Flat.eo, tokenEo, eoApp1, __re_nullable.eq_10, nodeNullable_sound ha, neg_eo]
-    | anyChar | range | free | bound => cases h; rfl
+    | anyChar | range | free | bound | conditional => cases h; rfl
   | binary k a b iha ihb =>
     simp only [Flat.nullable?, bind, Option.bind_eq_some_iff, pure, Option.some.injEq] at h
     obtain ⟨x, hx, y, hy, rfl⟩ := h
@@ -332,7 +339,7 @@ private theorem blockedOk (c : Nat) {r : Flat} (h : r.blocked = true) :
   | epsilon | empty | all => contradiction
   | atom t =>
     cases t with
-    | free | bound => rfl
+    | free | bound | conditional => rfl
     | literal l =>
       cases l with
       | char => contradiction

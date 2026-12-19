@@ -21,6 +21,7 @@ def tokenEo : Token → Term
   | .free x => .UConst (constId x) TypeNode.regExp.toEo
   | .bound x => .Var (.String (x.toList.map Char.toNat)) TypeNode.regExp.toEo
   | .complement b => eoApp1 .re_comp b.toEo
+  | .conditional c a b => .Apply (.Apply (.Apply (.UOp .ite) c.toEo) a.toEo) b.toEo
   | .anyChar => .UOp .re_allchar
   | .range lo hi => eoApp2 .re_range (.String [lo]) (.String [hi])
 
@@ -128,10 +129,13 @@ private theorem letterFlat [LogosFacts] (l : Letter) : Flat (tokenEo (.literal l
   | char c => exact flatten [c.val] (by change (1 : Int) < 4294967296; decide)
   | «opaque» _ ho ht => exact (opaqueSingleton ho ht).2
 
-private theorem simpleFlat (p : Token) (h : p = .anyChar ∨ ∃ x, p = .free x ∨ p = .bound x) :
-    Flat (tokenEo p) [p] := by
-  rcases h with rfl | ⟨x, rfl | rfl⟩ <;> rw [tokenEo]
+/-- Flattening leaves a nonliteral token intact, including an entire
+conditional with its original branches. -/
+private theorem tokenFlat [LogosFacts] (p : Token) : Flat (tokenEo p) [p] := by
+  cases p
+  case literal l => exact letterFlat l
   all_goals
+    simp only [tokenEo, eoApp1, eoApp2]
     refine ⟨?_, ?_⟩
     · rw [__re_flatten.eq_7 _ (by simp) (by simp) (by simp) (by simp) (by simp) (by simp),
         __re_flatten.eq_13 _ (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)]
@@ -142,20 +146,6 @@ private theorem simpleFlat (p : Token) (h : p = .anyChar ∨ ∃ x, p = .free x 
         mk_apply (a := .UOp .re_concat) (by simp) (by simp), mk_apply (by simp) (chain_ne regexOp _)]
       rfl
 
-private theorem rangeFlat (lo hi : Nat) : Flat (tokenEo (.range lo hi)) [.range lo hi] := by
-  have hf : __re_flatten (.Boolean false) (tokenEo (.range lo hi)) = tokenEo (.range lo hi) := by
-    apply __re_flatten.eq_13 <;> simp [tokenEo, eoApp2]
-  refine ⟨?_, ?_⟩
-  · rw [__re_flatten.eq_7 _ (by simp [tokenEo, eoApp2]) (by simp [tokenEo, eoApp2]) (by simp [tokenEo, eoApp2])
-      (by simp [tokenEo, eoApp2]) (by simp [tokenEo, eoApp2]) (by simp [tokenEo, eoApp2]), hf]
-    rfl
-  · intro t ts ht
-    rw [eoApp2, __re_flatten.eq_5 _ _ (by simp [tokenEo, eoApp2]) (by simp [tokenEo, eoApp2]), ht, hf,
-      show __eo_mk_apply (.UOp .re_concat) (tokenEo (.range lo hi)) =
-        .Apply (.UOp .re_concat) (tokenEo (.range lo hi)) from rfl,
-      mk_apply (by simp) (chain_ne regexOp _)]
-    rfl
-
 private theorem concatTermsFlat {a b : Term} {xs ys : List Term} (ha : FlatTerms a xs) (hb : FlatTerms b ys) :
     FlatTerms (eoApp2 .re_concat a b) (xs ++ ys) := by
   have hf := ha.2 b ys hb.1
@@ -163,19 +153,6 @@ private theorem concatTermsFlat {a b : Term} {xs ys : List Term} (ha : FlatTerms
   intro t ts ht
   rw [eoApp2, eoApp2, __re_flatten.eq_4, show __re_flatten (.Boolean true) (.Apply (.Apply (.UOp .re_concat) a) b) = _ from hf,
     ht, reAppend]
-
-private theorem complementFlat (b : Node) : Flat (tokenEo (.complement b)) [.complement b] := by
-  have hf : __re_flatten (.Boolean false) (eoApp1 .re_comp b.toEo) = eoApp1 .re_comp b.toEo := by
-    apply __re_flatten.eq_13 <;> simp [eoApp1]
-  change Flat (eoApp1 .re_comp b.toEo) _
-  refine ⟨?_, ?_⟩
-  · rw [__re_flatten.eq_7 _ (by simp [eoApp1]) (by simp [eoApp1]) (by simp [eoApp1])
-      (by simp [eoApp1]) (by simp [eoApp1]) (by simp [eoApp1]), hf]
-    rfl
-  · intro t ts ht
-    rw [eoApp2, __re_flatten.eq_5 _ _ (by simp [eoApp1]) (by simp [eoApp1]), ht, hf,
-      mk_apply (a := .UOp .re_concat) (by simp) (by simp [eoApp1]), mk_apply (by simp) (chain_ne regexOp _)]
-    rfl
 
 private abbrev starTerm (r : Term) : Term := .Apply (.UOp .re_mult) r
 def SetOp.termOp : SetOp → UserOp
@@ -350,7 +327,7 @@ private theorem piecesSound [LogosFacts] {n : Node} {p : Pieces} (h : pieces? n 
     · intro b hb
       change (mkNode .STRING_TO_REGEXP #[s]).toEo = _ at hb
       rw [he] at hb; cases hb
-  · cases h; rw [toEo_app]; exact ⟨simpleFlat _ (.inl rfl), by intro b hb; contradiction⟩
+  · cases h; rw [toEo_app]; exact ⟨tokenFlat .anyChar, by intro b hb; contradiction⟩
   · rename_i lo hi
     cases h
     have he : (mkNode .REGEXP_RANGE #[.const (.string [lo]), .const (.string [hi])]).toEo =
@@ -358,13 +335,18 @@ private theorem piecesSound [LogosFacts] {n : Node} {p : Pieces} (h : pieces? n 
       rw [toEo_k2 (op := .re_range) rfl, toEo, Const.toEo, toEo, Const.toEo]; rfl
     change FlatTerms (mkNode .REGEXP_RANGE #[.const (.string [lo]), .const (.string [hi])]).toEo _ ∧
       (∀ b, (mkNode .REGEXP_RANGE #[.const (.string [lo]), .const (.string [hi])]).toEo = _ → _)
-    rw [he]; exact ⟨rangeFlat lo hi, by simp [tokenEo, eoApp2]⟩
+    rw [he]; exact ⟨tokenFlat (.range lo hi), by simp [tokenEo, eoApp2]⟩
   · rename_i b
     cases h
     change FlatTerms (mkNode .REGEXP_COMPLEMENT #[b]).toEo _ ∧
       (∀ t, (mkNode .REGEXP_COMPLEMENT #[b]).toEo = _ → _)
     rw [toEo_k1 (op := .re_comp) rfl]
-    exact ⟨complementFlat b, by simp⟩
+    exact ⟨tokenFlat (.complement b), by simp⟩
+  · rename_i c a b
+    cases h
+    change FlatTerms (iteNode c a b).toEo _ ∧ (∀ t, (iteNode c a b).toEo = _ → _)
+    rw [toEo_iteN]
+    exact ⟨tokenFlat (.conditional c a b), by simp⟩
   · rename_i a
     simp only [bind, Option.bind_eq_some_iff, pure, Option.some.injEq] at h
     obtain ⟨b, hb, rfl⟩ := h
@@ -374,11 +356,11 @@ private theorem piecesSound [LogosFacts] {n : Node} {p : Pieces} (h : pieces? n 
     rw [toEo_k1 (op := .re_mult) rfl]; exact starFlat hf.1
   · rename_i x
     cases h; rw [Node.toEo]
-    exact ⟨simpleFlat (.free x) (.inr ⟨x, .inl rfl⟩), by simp⟩
+    exact ⟨tokenFlat (.free x), by simp⟩
   · rename_i x
     cases h; rw [Node.toEo]
-    exact ⟨simpleFlat (.bound x) (.inr ⟨x, .inr rfl⟩), by simp⟩
-  · rename_i k cs _ _ _ _ _
+    exact ⟨tokenFlat (.bound x), by simp⟩
+  · rename_i k cs _ _ _ _ _ _
     split at h
     next hs =>
       have hmap : (cs.attach.toList.mapM (fun c => pieces? c.1)) = cs.toList.mapM pieces? := by
@@ -426,13 +408,7 @@ private theorem flatFixedWith [LogosFacts] (p : List Token) {tail : List Term}
   | nil => exact h
   | cons x xs ih =>
     change __re_flatten (.Boolean true) (eoApp2 .re_concat (tokenEo x) (reChain (xs.map tokenEo ++ tail))) = _
-    cases x with
-    | literal l => exact (letterFlat l).2 _ _ ih
-    | complement b => exact (complementFlat b).2 _ _ ih
-    | anyChar => exact (simpleFlat _ (.inl rfl)).2 _ _ ih
-    | free x => exact (simpleFlat (.free x) (.inr ⟨x, .inl rfl⟩)).2 _ _ ih
-    | bound x => exact (simpleFlat (.bound x) (.inr ⟨x, .inr rfl⟩)).2 _ _ ih
-    | range lo hi => exact (rangeFlat lo hi).2 _ _ ih
+    exact (tokenFlat x).2 _ _ ih
 
 mutual
 
@@ -566,7 +542,7 @@ private theorem compareSound (a : Atom) (p : Token) (s r f : Term) (ha : a.Good)
         (membership (eoApp2 .str_concat a.term s) (eoApp2 .re_concat (tokenEo p) r)) (compareAtom a p) := by
   unfold eoApp2
   cases p with
-  | complement | free | bound =>
+  | complement | conditional | free | bound =>
     rw [tokenEo]
     try rw [eoApp1]
     rw [__str_re_consume_rec.eq_10 _ _ _ _ _ (by simp) (by simp) (by simp)
@@ -1501,13 +1477,14 @@ private theorem regexNodeNe (r : List Token) (rev : List Letter := []) :
   | cons t ts ih =>
     cases t with
     | literal l => exact ih _
-    | anyChar | range | complement | free | bound =>
+    | anyChar | range | complement | conditional | free | bound =>
       rw [collectRegex]
       apply flushNe
       intro n hn
       rcases List.mem_cons.mp hn with rfl | hn
       · first
         | (rw [toEo_k1 (op := .re_comp) rfl]; simp)
+        | (rw [toEo_iteN]; simp)
         | (rw [toEo_k2 (op := .re_range) rfl]; simp)
         | (change (Node.app (.kind .REGEXP_ALLCHAR) #[]).toEo ≠ .Stuck; rw [toEo_app]; exact nofun)
         | (rw [Node.toEo]; simp)
@@ -1608,6 +1585,11 @@ private theorem unflattenFixedWith [LogosFacts] (rs : List Token) (tail : List T
           (mkNode .REGEXP_COMPLEMENT #[b]).toEo := by
         rw [toEo_k1 (op := .re_comp) rfl]; apply __re_unflatten.eq_8 <;> simp [eoApp1]
       have hn : (mkNode .REGEXP_COMPLEMENT #[b]).toEo ≠ .Stuck := by rw [toEo_k1 (op := .re_comp) rfl]; simp
+      cases rev <;> exact unflattenHead _ (by simp [tokenEo, eoApp1]) he hn ht
+    | conditional c a b =>
+      have he : __re_unflatten (.Boolean false) (tokenEo (.conditional c a b)) = (iteNode c a b).toEo := by
+        rw [toEo_iteN]; apply __re_unflatten.eq_8 <;> simp [tokenEo]
+      have hn : (iteNode c a b).toEo ≠ .Stuck := by rw [toEo_iteN]; simp
       cases rev <;> exact unflattenHead _ (by simp [tokenEo, eoApp1]) he hn ht
 
 private theorem unflattenRegex [LogosFacts] (rs : List Token) :

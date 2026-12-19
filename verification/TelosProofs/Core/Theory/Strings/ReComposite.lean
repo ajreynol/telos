@@ -664,6 +664,9 @@ private theorem test_stuck (deriv : Bool) (c : Nat) {r : Node} (h : blockedTest 
   split at h
   · rw [Node.toEo]; cases deriv <;> rfl
   · rw [Node.toEo]; cases deriv <;> rfl
+  · rename_i p a b
+    change runTest deriv c (iteNode p a b).toEo = _
+    rw [toEo_iteN]; cases deriv <;> rfl
   · rw [toEo_spine1 (op := .str_to_re) rfl]
     exact word_stuck deriv c h
   · rename_i r
@@ -682,7 +685,7 @@ private theorem test_stuck (deriv : Bool) (c : Nat) {r : Node} (h : blockedTest 
     change __derivative (.String [c]) r.toEo = _ at hr
     change __derivative (.String [c]) _ = _
     rw [toEo_spine1 (op := .re_mult) rfl, __derivative.eq_6 _ _ (by simp), hr]; rfl
-  · rename_i k cs _ _ _
+  · rename_i k cs _ _ _ _
     have child (x : { x // x ∈ cs }) := ih x.1 (by
       have hl := Array.sizeOf_lt_of_mem x.2
       change sizeOf x.1 < sizeOf (Node.app (.kind k) cs)

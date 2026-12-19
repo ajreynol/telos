@@ -150,6 +150,7 @@ def prefixBlocked {α : Type} (blocked nullable : α → Bool) : List α → Boo
 Nullability also needs every concatenand, but ignores the body of a star. -/
 def blockedTest (deriv : Bool) : Node → Bool
   | .var .. | .boundVar .. => true
+  | .app (.kind .ITE) ⟨[_, _, _]⟩ => true
   | .app (.kind .STRING_TO_REGEXP) ⟨[s]⟩ => symbolicWord s
   | .app (.kind .REGEXP_COMPLEMENT) ⟨[r]⟩ => blockedTest deriv r
   | .app (.kind .REGEXP_STAR) ⟨[r]⟩ => deriv && blockedTest deriv r
