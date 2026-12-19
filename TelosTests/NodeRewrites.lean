@@ -1237,6 +1237,24 @@ private def onlyLastB := mkNode .REGEXP_INTER #[anyLast, literal (lit "b")]
   return [mkTrue, mkFalse].all fun v =>
     (checkBy .str_in_re_eval n v).isNone && (byChecker .str_in_re_eval n v).isNone
 
+-- Flattened operands use the same skip and merge rules without a
+-- surrounding complement. Exercise both branches and the terminator.
+#guard nodeIncludes (star onlyLastB) (literal (lit "b"))
+#guard ReIncl.nodeSearch (star onlyLastB) (literal (lit "a")) == some false
+#guard nodeIncludes sharedChoice (literal (lit "a"))
+#guard nodeIncludes (mkNode .REGEXP_INTER #[anyLast, allchar]) (literal (lit "b"))
+#guard nodeIncludes (regexCat #[star symbolTail, compOf symbolTail]) (literal (lit "b"))
+#guard nodeIncludes (regexCat #[reAllStar, star symbolTail, bothTail]) (literal (lit "a"))
+#guard nodeIncludes (mkNode .REGEXP_UNION #[regexCat #[bothTail, star (literal str)], digRange])
+  (literal (lit "a"))
+#guard Id.run do
+  let r := regexCat #[star (regexCat #[digRange, literal str]), allchar]
+  let both := mkNode .REGEXP_INTER #[r, allchar]
+  let some flat := ReIncl.flat? both | return false
+  let some .stuck := flat.char? 53 | return false
+  return nodeIncludes both (literal (lit "c")) &&
+    ReIncl.nodeSearch (star both) (literal (lit "5")) == some false
+
 private def consumeStep (s re expected : Node) : Bool := Id.run do
   let some (some r) := byReConsume (membership s re) | return false
   let .static .reConsume .. := r.2 | return false

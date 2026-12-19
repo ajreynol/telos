@@ -1056,63 +1056,6 @@ private theorem unionSuffix {x y : Term} {v w : Verdict}
     have hm := mergeIntoList h hy hv hw
     exact ⟨.inr ⟨hm.1, hm.2.1.nonempty⟩, hm.2.2⟩
 
-/-- The derivative of a prefix followed by the original suffix. CPC
-can merge it with the derivative obtained by skipping the prefix. -/
-def Appended (t : Term) (v : Verdict) : Prop :=
-  (Operand .concat t ∨ t = .UOp .re_none ∨ t = .Stuck) ∧ __re_nullable t = v.eo
-
-private theorem mergeAppended {x y : Term} {u w : Verdict}
-    (hx : UnionShape x) (hl : x ≠ .Stuck) (hne : x ≠ .UOp .re_none)
-    (hu : __re_nullable x = u.eo) (hy : Appended y w) :
-    __re_nullable (__re_ac_merge (.UOp .re_union) x y) = (Verdict.combine .union u w).eo := by
-  obtain ⟨hy, hw⟩ := hy
-  rcases hy with hy | rfl | rfl
-  · exact (unionSuffix hx hne (.inl hy) hu hw).2
-  · exact (unionSuffix hx hne (.inr rfl) hu hw).2
-  · rw [__re_ac_merge.eq_3 _ _ (by simp) hl]
-    cases w <;> cases hw
-    cases u <;> rfl
-
-theorem mergeUnion {x y : Term} {d r : Residual} {w : Verdict}
-    (hd : Represents x d) (hy : Appended y w) (h : d.merge? .union (.operand .concat w) = some r) :
-    __re_nullable (__re_ac_merge (.UOp .re_union) x y) = r.test.eo := by
-  cases d with
-  | empty =>
-    cases h
-    change x = _ at hd
-    rw [hd]
-    cases y <;> exact hy.2
-  | choice u =>
-    cases h
-    exact mergeAppended hd.1.unionShape hd.live hd.1.nonempty hd.2 hy
-  | operand j u =>
-    rw [Residual.merge?] at h
-    split at h
-    · contradiction
-    rename_i hj
-    cases h
-    exact mergeAppended (.inl ⟨j, by simpa using hj, hd.1⟩) hd.live hd.1.nonempty hd.2 hy
-
-/-- A merged union or intersection is never headed by concatenation.
-Only an empty derivative can discard the suffix. -/
-theorem Merged.append {k : Binary} (hk : k ≠ .concat) {t x y : Term} {v : Verdict} {w : Bool}
-    (h : Merged k t v) (hw : __re_nullable (eoApp2 .re_concat x y) = .Boolean w) :
-    Appended (__re_concat_merge t (eoApp2 .re_concat x y)) (Verdict.combine .concat v (.value w)) := by
-  obtain ⟨ht, hv⟩ := h
-  by_cases he : t = .UOp .re_none
-  · subst t
-    rw [__re_concat_merge.eq_4 _ (by simp [eoApp2]), show v = .value false from verdictEq (hv.symm.trans rfl)]
-    exact ⟨.inr (.inl rfl), rfl⟩
-  have hn (a b : Term) : t ≠ eoApp2 .re_concat a b := by
-    cases ht with
-    | list => cases k <;> first | contradiction | simp [acList, chain_cons, Binary.op, eoApp2]
-    | _ => simp [eoApp2]
-  rw [eoApp2] at hw ⊢
-  rw [__re_concat_merge.eq_5 _ _ _ ht.live hn he]
-  refine ⟨.inl (.binary _ _), ?_⟩
-  rw [__re_nullable.eq_9, hv, hw]
-  cases v <;> rfl
-
 /-- CPC erases one occurrence from the right list on each hit. The
 original right list is appended afterwards, so every skipped member
 still contributes its test, including a blocked one. -/
@@ -1277,24 +1220,34 @@ private theorem followOne {d x y : Term} {v : Verdict} (hl : d ≠ .Stuck)
   rw [__re_nullable.eq_9, hv, hw]
   cases v <;> cases w <;> rfl
 
-private theorem followUnary {c : Nat} {n : Node} {x y : Term} {v : Verdict}
-    (ht : ∃ xs, y = AciProof.chain .re_concat emp xs) (hu : unaryPrefix n = true)
-    (hd : Operand .concat (__derivative (.String [c]) n.toEo))
-    (hv : __re_nullable (__derivative (.String [c]) n.toEo) = v.eo) :
-    Followed (__derivative (.String [c]) n.toEo) x y v := by
+def UnaryPrefix (a : Term) : Prop :=
+  ∃ r, a = .Apply (.UOp .re_mult) r ∨ a = .Apply (.UOp .re_comp) r
+
+private theorem unaryPrefixOk {n : Node} (h : unaryPrefix n = true) : UnaryPrefix n.toEo := by
+  unfold unaryPrefix at h
+  split at h
+  · rw [toEo_spine1 (op := .re_mult) rfl]
+    exact ⟨_, .inl rfl⟩
+  · rw [toEo_spine1 (op := .re_comp) rfl]
+    exact ⟨_, .inr rfl⟩
+  · contradiction
+
+private theorem followUnary {c : Nat} {a x y : Term} {v : Verdict}
+    (ht : ∃ xs, y = AciProof.chain .re_concat emp xs) (hu : UnaryPrefix a)
+    (hd : Operand .concat (__derivative (.String [c]) a))
+    (hv : __re_nullable (__derivative (.String [c]) a) = v.eo) :
+    Followed (__derivative (.String [c]) a) x y v := by
   have hl := hd.live
   have he := hd.nonempty
-  unfold unaryPrefix at hu
-  split at hu
-  · rename_i r
-    rw [toEo_spine1 (op := .re_mult) rfl, __derivative.eq_6 _ _ (by simp)] at hv hl he ⊢
-    generalize __derivative (.String [c]) r.toEo = d at hv hl he ⊢
+  obtain ⟨r, rfl | rfl⟩ := hu
+  · rw [__derivative.eq_6 _ _ (by simp)] at hv hl he ⊢
+    generalize __derivative (.String [c]) r = d at hv hl he ⊢
     by_cases hs : d = .Stuck
     · subst d; exact (hl rfl).elim
     by_cases hn : d = .UOp .re_none
     · subst d; exact (he rfl).elim
     by_cases hw : d = emp
-    · subst d; exact followOne (d := eoApp1 .re_mult r.toEo) hl he (by simp [eoApp1, cat]) hv
+    · subst d; exact followOne (d := eoApp1 .re_mult r) hl he (by simp [eoApp1, cat]) hv
     rw [__re_concat_merge.eq_8 _ _ hs hn hw (by simp) (by simp) (by simp) (by simp)] at hv ⊢
     unfold Followed
     rw [appendTwo _ _ ht]
@@ -1306,11 +1259,9 @@ private theorem followUnary {c : Nat} {n : Node} {x y : Term} {v : Verdict}
     cases z <;> cases v <;> cases w <;> cases hv <;> try rfl
     rename_i a b
     cases a <;> cases b <;> rfl
-  · rename_i r
-    rw [toEo_spine1 (op := .re_comp) rfl, __derivative.eq_5 _ _ (by simp)] at hv hl he ⊢
+  · rw [__derivative.eq_5 _ _ (by simp)] at hv hl he ⊢
     refine followOne hl he ?_ hv
-    cases __derivative (.String [c]) r.toEo <;> simp [__eo_mk_apply, cat]
-  · contradiction
+    cases __derivative (.String [c]) r <;> simp [__eo_mk_apply, cat]
 
 def PrefixOk (c : Nat) (a x y : Term) (p : Bool × Prefix) : Prop :=
   __re_nullable a = .Boolean p.1 ∧
@@ -1339,17 +1290,21 @@ private theorem Operand.notConcat {j : Binary} {d : Term} (h : Operand j d) (hne
     ∀ x y, d ≠ cat x y := by
   cases h <;> cases j <;> first | contradiction | simp [eoApp2, Binary.op, cat]
 
-private theorem symbolicPrefixOk {c : Nat} {n : Node} {x y : Term} {p : Bool × Prefix} {d : Residual}
+theorem symbolicPrefixOk {c : Nat} {a x y : Term} {p : Bool × Prefix} {d : Residual}
+    {nullable : Option Verdict} {unary : Bool}
     (ht : ∃ xs, y = AciProof.chain .re_concat emp xs)
-    (hd : Represents (__derivative (.String [c]) n.toEo) d) (h : symbolicPrefix? n d = some p) :
-    PrefixOk c n.toEo x y p := by
+    (hn : ∀ {v}, nullable = some v → __re_nullable a = v.eo)
+    (hun : unary = true → UnaryPrefix a)
+    (hd : Represents (__derivative (.String [c]) a) d)
+    (h : symbolicPrefix? nullable unary d = some p) :
+    PrefixOk c a x y p := by
   unfold symbolicPrefix? at h
   obtain ⟨u, hu, h⟩ := Option.bind_eq_some_iff.mp h
   cases u with
   | stuck => contradiction
   | value b =>
     cases d with
-    | empty => cases h; exact ⟨nodeNullable_sound hu, hd⟩
+    | empty => cases h; exact ⟨hn hu, hd⟩
     | choice => contradiction
     | operand j v =>
       dsimp only at h
@@ -1357,9 +1312,9 @@ private theorem symbolicPrefixOk {c : Nat} {n : Node} {x y : Term} {p : Bool × 
       · contradiction
       rename_i hj
       cases h
-      refine ⟨nodeNullable_sound hu, ?_⟩
+      refine ⟨hn hu, ?_⟩
       cases j with
-      | concat => exact followUnary ht (by simpa using hj) hd.1 hd.2
+      | concat => exact followUnary ht (hun (by simpa using hj)) hd.1 hd.2
       | union | inter =>
         exact followOne hd.1.live hd.1.nonempty (hd.1.notConcat (by decide)) hd.2
 
@@ -1433,10 +1388,19 @@ theorem concatStepOk {c : Nat} {a x y : Term} {p : Bool × Prefix} {r : ConcatRe
     rw [ht w hw]
     cases w <;> rfl
 
-/-- Every derivative obtained from a node can be the left argument
-of the union that CPC uses when skipping a nullable prefix. -/
-private def NodeResult (t : Term) (d : Residual) : Prop :=
+/-- A derivative that CPC can merge into a union when it skips a prefix. -/
+def NodeResult (t : Term) (d : Residual) : Prop :=
   Represents t d ∧ UnionShape t
+
+theorem concatEndOk {c : Nat} {a : Term} {d : Residual} {b : Bool}
+    (hn : __re_nullable a = .Boolean b) (hd : NodeResult (__derivative (.String [c]) a) d) :
+    ConcatOk c (cat a emp) ⟨d, some (Verdict.value b)⟩ := by
+  have he : __re_nullable (cat a emp) = .Boolean b := by
+    rw [cat, __re_nullable.eq_9, hn]
+    cases b <;> rfl
+  unfold ConcatOk
+  rw [derivEnd c hn, he]
+  exact ⟨hd.1, hd.2, by intro w hw; cases hw; rfl⟩
 
 private theorem concatResultOk {cs : Array Node} {c : Nat} {xs : List { x // x ∈ cs }}
     {derive : { x // x ∈ cs } → Option Residual} {r : ConcatResult}
@@ -1457,13 +1421,7 @@ private theorem concatResultOk {cs : Array Node} {c : Nat} {xs : List { x // x �
         obtain ⟨d, hd, h⟩ := Option.bind_eq_some_iff.mp h
         cases h
         have hn : __re_nullable x.1.toEo = .Boolean b := nodeNullable_sound hv
-        have hn' : __re_nullable (cat x.1.toEo emp) = .Boolean b := by
-          rw [cat, __re_nullable.eq_9, hn]
-          cases b <;> rfl
-        change ConcatOk c (cat x.1.toEo emp) _
-        unfold ConcatOk
-        rw [derivEnd c hn, hn']
-        exact ⟨(ih x hd).1, (ih x hd).2, by intro w hw; cases hw; rfl⟩
+        exact concatEndOk hn (ih x hd)
     | cons y ys =>
       rw [concatResult?] at h
       rw [List.unattach_cons, List.map_cons, chain_cons]
@@ -1478,7 +1436,7 @@ private theorem concatResultOk {cs : Array Node} {c : Nat} {xs : List { x // x �
           exact ⟨p, constantPrefixOk hp, h⟩
         · obtain ⟨d, hd, h⟩ := Option.bind_eq_some_iff.mp h
           obtain ⟨p, hp, h⟩ := Option.bind_eq_some_iff.mp h
-          exact ⟨p, symbolicPrefixOk ⟨_, rfl⟩ (ih x hd).1 hp, h⟩
+          exact ⟨p, symbolicPrefixOk ⟨_, rfl⟩ nodeNullable_sound unaryPrefixOk (ih x hd).1 hp, h⟩
       obtain ⟨p, hp, h⟩ := step
       refine concatStepOk hp ?_ ?_ h
       · intro b hb
@@ -1538,20 +1496,27 @@ private theorem mergeArray {k : Binary} (hk : k ≠ .concat) {kind : Kind}
     simp [Node.app.sizeOf_spec]
     omega) ha).1
 
-private theorem UnionShape.live {t : Term} (h : UnionShape t) : t ≠ .Stuck := by
-  rcases h with ⟨_, _, h⟩ | h
-  · exact h.live
-  · exact h.live
+private theorem Represents.result {t : Term} {d : Residual} (h : Represents t d)
+    (hs : ∀ v, d ≠ .operand .union v) : NodeResult t d := by
+  refine ⟨h, ?_⟩
+  cases d with
+  | empty => exact unionShape (.inr h)
+  | choice => exact h.1.unionShape
+  | operand j v =>
+    exact .inl ⟨j, by intro he; subst j; exact hs v rfl, h.1⟩
 
-private theorem UnionShape.star {t : Term} (r : Term) (h : UnionShape t) :
-    UnionShape (__re_concat_merge t (.Apply (.UOp .re_mult) r)) := by
-  apply unionShape
-  by_cases hn : t = .UOp .re_none
-  · subst t; exact .inr rfl
-  by_cases he : t = emp
-  · subst t; exact .inl (.unary _ _)
-  rw [__re_concat_merge.eq_8 _ _ h.live hn he (by simp) (by simp) (by simp) (by simp)]
-  exact .inl (.binary _ _)
+theorem Represents.starResult (r : Term) {t : Term} {d : Residual} (h : Represents t d) :
+    NodeResult (__re_concat_merge t (.Apply (.UOp .re_mult) r)) d.star :=
+  (h.star r).result (by cases d <;> simp [Residual.star])
+
+theorem Represents.negResult {t : Term} {d : Residual} (h : Represents t d) :
+    NodeResult (__eo_mk_apply (.UOp .re_comp) t) d.neg :=
+  h.neg.result (by simp [Residual.neg])
+
+theorem ofRegex_result {r : Regex} (h : hasHead .union r = false) :
+    NodeResult (encode r) (.ofRegex r) := by
+  apply (ofRegex_sound r).result
+  cases r <;> simp_all [Residual.ofRegex, hasHead]
 
 private theorem interShape {t : Term} (h : Tail .inter t) : UnionShape t := by
   cases h with
@@ -1559,7 +1524,14 @@ private theorem interShape {t : Term} (h : Tail .inter t) : UnionShape t := by
   | all => exact .inr .all
   | list => exact .inl ⟨.inter, by decide, .binary _ _⟩
 
-private theorem residual_sound (c : Nat) (n : Node) {d : Residual} (h : residual? c n = some d) :
+theorem Folded.result {k : Binary} {t : Term} {d : Residual} (hk : k ≠ .concat)
+    (h : Folded k t d) : NodeResult t d := by
+  cases k with
+  | concat => contradiction
+  | union => exact ⟨h.2, .inr h.1⟩
+  | inter => exact ⟨h.2, interShape h.1⟩
+
+theorem residual_sound (c : Nat) (n : Node) {d : Residual} (h : residual? c n = some d) :
     NodeResult (__derivative (.String [c]) n.toEo) d := by
   revert d
   apply (measure sizeOf).wf.induction n
@@ -1570,14 +1542,12 @@ private theorem residual_sound (c : Nat) (n : Node) {d : Residual} (h : residual
     obtain ⟨a, ha, rfl⟩ := Option.map_eq_some_iff.mp h
     rw [toEo_spine1 (op := .re_comp) rfl, __derivative.eq_5 _ _ (by simp)]
     have hr := ih r (by change sizeOf r < sizeOf (mkNode .REGEXP_COMPLEMENT #[r]); simp [mkNode]; omega) ha
-    refine ⟨hr.1.neg, ?_⟩
-    rw [__eo_mk_apply.eq_3 _ _ (by simp) hr.2.live]
-    exact unionShape (.inl (.unary _ _))
+    exact hr.1.negResult
   · rename_i r
     obtain ⟨a, ha, rfl⟩ := Option.map_eq_some_iff.mp h
     rw [toEo_spine1 (op := .re_mult) rfl, __derivative.eq_6 _ _ (by simp)]
     have hr := ih r (by change sizeOf r < sizeOf (mkNode .REGEXP_STAR #[r]); simp [mkNode]; omega) ha
-    exact ⟨Represents.star _ hr.1, hr.2.star _⟩
+    exact hr.1.starResult _
   · rename_i cs
     split at h
     · contradiction
@@ -1593,9 +1563,9 @@ private theorem residual_sound (c : Nat) (n : Node) {d : Residual} (h : residual
     rw [show cs.attach.toList.unattach = cs.toList by simp [Array.toList_attach]] at ht
     exact ⟨ht.1, ht.2.1⟩
   · have hm := mergeArray (k := .union) (by decide) rfl c ih h
-    exact ⟨hm.2, .inr hm.1⟩
+    exact hm.result (by decide)
   · have hm := mergeArray (k := .inter) (by decide) rfl c ih h
-    exact ⟨hm.2, interShape hm.1⟩
+    exact hm.result (by decide)
   · rename_i hcomp hstar hcat hunion hinter
     obtain ⟨a, ha, h⟩ := Option.bind_eq_some_iff.mp h
     obtain ⟨u, hu, h⟩ := Option.bind_eq_some_iff.mp h

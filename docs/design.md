@@ -121,15 +121,14 @@ in telos's own specification files, including ordinary node operations.
    cases, including regex evaluation, consumption and sequence multiset
    comparisons. The profile reports when a fallback builds a CPC formula
    and when regex consumption translates the inputs to compute a result.
-2. Handle symbolic prefixes inside [flattened regex operands](../Telos/Core/Theory/Strings/ReInclNodes.lean).
-   Let `r` be
-   `(re.++ (str.to_re "a") (re.* (str.to_re x)))` and `s` be
-   `(re.++ (re.* r) re.allchar)`. The node check decides whether `"b"`
-   matches `s` or `(re.comp (re.inter s re.allchar))`. For
-   `(re.union (re.* (re.inter s re.allchar)) (re.comp (str.to_re "b")))`,
-   inclusion still falls back to CPC. Here `Flat.operand?` needs the
-   derivative of `s` inside the intersection. Its concatenation check
-   currently requires a constant prefix.
+2. Preserve regex-valued conditionals in [consumption](../Telos/Core/Theory/Strings/ReConsume.lean)
+   and [inclusion](../Telos/Core/Theory/Strings/ReInclNodes.lean).
+   Let `r` be `(ite p (str.to_re "a") (str.to_re "b"))`. CPC keeps it
+   as one component when flattening, but `ReConsume.pieces?` cannot
+   represent it yet. Checking `"a"` against `(re.++ (str.to_re "a") (re.* r))`
+   still runs the checker for `str-in-re-consume`. The inclusion search
+   translates both operands to CPC terms to simplify
+   `(re.inter r (re.comp (re.* r)))` to `re.none`.
 3. Extend [sequence element comparisons](../Telos/Core/Theory/Strings/SeqEval.lean)
    to symbolic sets nested inside other sets or longer sequences.
    `SeqEval.compositeMismatch` can still translate both elements to CPC

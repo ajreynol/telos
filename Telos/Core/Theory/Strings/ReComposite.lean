@@ -258,12 +258,12 @@ def unaryPrefix : Node → Bool
   | .app (.kind .REGEXP_STAR) ⟨[_]⟩ | .app (.kind .REGEXP_COMPLEMENT) ⟨[_]⟩ => true
   | _ => false
 
-def symbolicPrefix? (n : Node) (d : Residual) : Option (Bool × Prefix) := do
-  let .value skip ← nodeNullable? n | none
+def symbolicPrefix? (nullable : Option Verdict) (unary : Bool) (d : Residual) : Option (Bool × Prefix) := do
+  let .value skip ← nullable | none
   match d with
   | .empty => return (skip, .empty)
   | .operand j v =>
-    if j == .concat && !unaryPrefix n then none
+    if j == .concat && !unary then none
     return (skip, .live v)
   | .choice _ => none
 
@@ -298,7 +298,7 @@ def concatResult? {cs : Array Node} (c : Nat) (derive : { x // x ∈ cs } → Op
   | x :: rest@(_ :: _) => do
     let p ← match (decode? x.1).bind (constantPrefix? c) with
       | some p => some p
-      | none => do symbolicPrefix? x.1 (← derive x)
+      | none => do symbolicPrefix? (nodeNullable? x.1) (unaryPrefix x.1) (← derive x)
     concatStep? p (suffixNullable? rest.unattach) (fun _ => concatResult? c derive rest)
 
 /-- Summarize the derivative without constructing a regex for a symbolic

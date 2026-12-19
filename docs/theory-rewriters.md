@@ -345,7 +345,7 @@ Even for `"a"`, consuming the character in the first star would leave
 order. A lazy empty-word test lets successive prefixes share the
 result for the suffix.
 
-Inside a complement, `ReComposite.symbolicPrefix?` also handles
+Both membership and inclusion use `ReComposite.symbolicPrefix?` for
 symbolic stars, complements, unions and intersections. For example,
 let `r` be `(re.++ (str.to_re "a") (re.* (str.to_re x)))`.
 In `(re.++ (re.* r) (str.to_re "b"))`, the character `"b"` can skip
@@ -381,23 +381,20 @@ with the same head as the outer operation can still require a fallback.
 For constant operands, `ReComposite.derive?` can merge both lists on
 nodes.
 
-The inclusion search uses the same merge for flattened operands.
-Flattening adds an empty-word terminator to the body of a star and
-to each operand of a union or intersection. `Flat.char?` can ignore
-the terminator when CPC can decide whether the preceding expression
-accepts the empty word. Both branches of the derivative then give
-the same result. A blocked empty-word test blocks the derivative
-even when the expression can match the character. A star preserves
-an empty derivative. Otherwise appending the star lets CPC treat the
-result as one operand of either set operation when its shape is known.
+Flattening adds an empty-word terminator to each star body and each
+operand of a union or intersection. `Flat.operand?` checks the
+terminator once before scanning a symbolic concatenation. This lets
+CPC append the suffix to a star derivative at any position in the
+list. `Flat.concatResult?` uses the same `ReComposite.concatStep?`
+as membership. A blocked empty-word test on the final component
+blocks its derivative even when it can match the character.
 
-For a union, intersection, star or complement followed by more
-components, `Flat.follow?` checks the suffix. If the prefix consumes
-the character, the suffix must accept the empty word. If the prefix
-can be skipped, the character can also match the suffix. The check
-combines those results using CPC's union rule. When a star derivative
-ends in the original star, CPC appends the suffix to that list.
-`Flat.terminated` checks that both lists end in the empty word.
+For example, let `s` be `(re.++ (re.* r) re.allchar)` with `r` as
+above. To check whether `(re.inter s re.allchar)` includes `"b"`,
+`Flat.component?` computes the derivative of each operand. Inside
+`s`, the character skips the star and matches the final `re.allchar`.
+The intersection can use that result directly, including when it
+appears inside another star.
 
 The cache distinguishes a negative answer from a blocked CPC test.
 Only a negative answer lets the search try another alternative. A blocked

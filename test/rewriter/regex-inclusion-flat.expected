@@ -1,0 +1,13 @@
+(re.* re.allchar)
+re.none
+re.none
+(let ((_let_1 (str.to_re "a"))) (re.union (re.* (re.inter (re.++ (re.* (re.++ _let_1 (re.* (str.to_re x)))) re.allchar) (str.to_re "b"))) (re.comp _let_1)))
+re.none
+true
+(re.* re.allchar)
+re.none
+re.none
+(re.* re.allchar)
+re.none
+(re.union (re.* (re.inter (re.++ (re.* (re.++ (re.range "a" "b") (str.to_re x))) re.allchar) re.allchar)) (re.comp (str.to_re "a")))
+re.none
