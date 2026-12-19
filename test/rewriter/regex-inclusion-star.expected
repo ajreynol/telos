@@ -1,0 +1,14 @@
+true
+true
+(re.* re.allchar)
+(re.union (re.* (re.union (re.++ (str.to_re "a") (re.* (str.to_re x))) (str.to_re "b"))) (re.comp (str.to_re "c")))
+(re.* re.allchar)
+(re.union (re.* (re.inter (re.++ (str.to_re "a") (re.* (str.to_re x))) (re.range "a" "z"))) (re.comp (str.to_re "b")))
+(re.* re.allchar)
+re.none
+re.none
+(re.* re.allchar)
+(re.* re.allchar)
+(re.union (re.* (re.++ (re.inter (re.++ (str.to_re "a") (re.* (str.to_re x))) (re.range "a" "z")) (re.* re.allchar))) (re.comp (str.to_re "b")))
+(re.inter (re.comp (re.inter re.allchar (re.* (str.to_re (str.++ "a" x))))) (str.to_re "a"))
+(re.inter (re.comp (re.inter re.allchar (re.* (str.to_re (str.++ "a" x))))) (str.to_re "b"))

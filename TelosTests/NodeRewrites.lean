@@ -1130,6 +1130,37 @@ private def twoStars := regexCat #[star (literal (lit "a")), digitStar, allchar,
   return charStep (lit "a") r mkFalse && [mkTrue, mkFalse].all fun v =>
     (checkBy .str_in_re_eval n v).isNone && (byChecker .str_in_re_eval n v).isNone
 
+-- A flattened star body ends with an explicit empty word. Both
+-- alternatives must survive that terminator, including under another star.
+private def bothTail := mkNode .REGEXP_INTER #[symbolTail, allchar]
+#guard nodeIncludes (star unionTail) (literal (lit "a"))
+#guard nodeIncludes (star (star unionTail)) (literal (lit "b"))
+#guard nodeIncludes (star bothTail) (literal (lit "a"))
+#guard ReIncl.nodeSearch (star unionTail) (literal (lit "c")) == some false
+#guard ReIncl.nodeSearch (star bothTail) (literal (lit "b")) == some false
+#guard nodeIncludes (star (mkNode .REGEXP_UNION #[symbolTail, digitStar])) (literal (lit "a"))
+
+-- The character can match the set operation or skip a nullable prefix.
+#guard nodeIncludes (regexCat #[unionTail, star (literal str)]) (literal (lit "a"))
+#guard nodeIncludes (regexCat #[bothTail, reAllStar]) (literal (lit "a"))
+#guard nodeIncludes (regexCat #[star unionTail, allchar]) (literal (lit "c"))
+#guard nodeIncludes (regexCat #[star unionTail, digRange, star (literal str)]) (literal (lit "5"))
+#guard ReIncl.nodeSearch (regexCat #[star unionTail, digRange]) (literal (lit "a")) == some false
+#guard nodeIncludes (regexCat #[mkNode .REGEXP_UNION #[symbolTail, digitStar], allchar])
+  (literal (lit "c"))
+
+-- A star can also be an operand of the merge. Preserve the distinction
+-- between a failed derivative and a blocked test on the symbolic suffix.
+#guard nodeIncludes (mkNode .REGEXP_INTER #[allchar, star symbolTail]) (literal (lit "a"))
+#guard nodeIncludes (mkNode .REGEXP_UNION #[digRange, star (star symbolTail)]) (literal (lit "a"))
+#guard Id.run do
+  let ax := literal (mkNode .STRING_CONCAT #[lit "a", str])
+  let some r := ReIncl.flat? (mkNode .REGEXP_INTER #[allchar, star ax]) | return false
+  let .binary .concat body .epsilon := r | return false
+  let some .stuck := body.char? 97 | return false
+  let some (.value false) := body.char? 98 | return false
+  return true
+
 private def consumeStep (s re expected : Node) : Bool := Id.run do
   let some (some r) := byReConsume (membership s re) | return false
   let .static .reConsume .. := r.2 | return false

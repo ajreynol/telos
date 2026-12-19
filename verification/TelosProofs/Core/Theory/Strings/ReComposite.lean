@@ -799,7 +799,7 @@ private theorem Represents.neg {d a} (h : Represents d a) :
     exact .unary _ _
   | composite => exact hn
 
-private theorem Represents.star (r : Term) {d a} (h : Represents d a) :
+theorem Represents.star (r : Term) {d a} (h : Represents d a) :
     Represents (__re_concat_merge d (.Apply (.UOp .re_mult) r)) a := by
   have hn := starMerge d r h.test
   cases a with
@@ -1008,27 +1008,51 @@ private theorem unionSuffix {x y : Term} {v w : Verdict}
     rw [hc]
     exact ⟨.inr hm.1, hm.2⟩
 
-theorem mergeUnion {d : Regex} {y : Term} {w v : Verdict}
-    (hy : Plain y ∨ y = .Stuck) (hw : __re_nullable y = w.eo)
-    (h : (Residual.ofRegex d).merge? .union w = some v) :
-    __re_nullable (__re_ac_merge (.UOp .re_union) (encode d) y) = v.eo := by
-  have hd := ofRegex_sound d
-  generalize Residual.ofRegex d = a at hd h
-  cases a with
+/-- The derivative of a prefix followed by the original suffix. CPC
+can merge it with the derivative obtained by skipping the prefix. -/
+def Appended (t : Term) (v : Verdict) : Prop :=
+  (Plain t ∨ t = .UOp .re_none ∨ t = .Stuck) ∧ __re_nullable t = v.eo
+
+theorem mergeUnion {x y : Term} {d : Residual} {w v : Verdict}
+    (hd : Represents x d) (hy : Appended y w) (h : d.merge? .union w = some v) :
+    __re_nullable (__re_ac_merge (.UOp .re_union) x y) = v.eo := by
+  obtain ⟨hy, hw⟩ := hy
+  cases d with
   | empty =>
     cases h
-    change encode d = _ at hd
+    change x = _ at hd
     rw [hd]
     cases y <;> exact hw
   | composite => contradiction
   | atom u =>
     cases h
     obtain ⟨hx, hu⟩ := hd
-    rcases hy with hy | rfl
+    rcases hy with hy | rfl | rfl
     · exact (unionPlain hx hy hu hw).2
+    · exact (mergeAtom (k := .union) (by decide) hx hu ⟨.empty, hw⟩).2
     · rw [__re_ac_merge.eq_3 _ _ (by simp) hx.live]
       cases w <;> cases hw
       cases u <;> rfl
+
+/-- A merged union or intersection is never headed by concatenation.
+Only an empty derivative can discard the suffix. -/
+theorem Merged.append {k : Binary} (hk : k ≠ .concat) {t x y : Term} {v : Verdict} {w : Bool}
+    (h : Merged k t v) (hw : __re_nullable (eoApp2 .re_concat x y) = .Boolean w) :
+    Appended (__re_concat_merge t (eoApp2 .re_concat x y)) (Verdict.combine .concat v (.value w)) := by
+  obtain ⟨ht, hv⟩ := h
+  by_cases he : t = .UOp .re_none
+  · subst t
+    rw [__re_concat_merge.eq_4 _ (by simp [eoApp2]), show v = .value false from verdictEq (hv.symm.trans rfl)]
+    exact ⟨.inr (.inl rfl), rfl⟩
+  have hn (a b : Term) : t ≠ eoApp2 .re_concat a b := by
+    cases ht with
+    | list => cases k <;> first | contradiction | simp [acList, chain_cons, Binary.op, eoApp2]
+    | _ => simp [eoApp2]
+  rw [eoApp2] at hw ⊢
+  rw [__re_concat_merge.eq_5 _ _ _ ht.live hn he]
+  refine ⟨.inl (.cat _ _), ?_⟩
+  rw [__re_nullable.eq_9, hv, hw]
+  cases v <;> rfl
 
 theorem mergeStep {k : Binary} (hk : k ≠ .concat) {x y : Term} {d : Residual} {v w : Verdict}
     (hx : Represents x d) (hy : Merged k y w) (h : d.merge? k w = some v) :

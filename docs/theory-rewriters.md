@@ -356,15 +356,22 @@ results without rebuilding CPC's lists because duplicate operands
 have no effect on the result.
 
 The inclusion search uses the same merge for flattened operands.
-Flattening adds an empty-word terminator to the body of a star.
-To take the derivative of that concatenation, CPC needs to know
-whether the body can be skipped. If its empty-word test is blocked,
-the derivative is blocked even when the body can match the character.
-When a complement accepts the empty word and the suffix is constant,
-the character can match either part. If the complement consumes the
-character, the suffix must accept the empty word. If the complement
-consumes nothing, the suffix must match the character. The check
-combines those two results using CPC's union rule.
+Flattening adds an empty-word terminator to the body of a star and
+to each operand of a union or intersection. `Flat.char?` can ignore
+the terminator when CPC can decide whether the preceding expression
+accepts the empty word. Both branches of the derivative then give
+the same result. A blocked empty-word test blocks the derivative
+even when the expression can match the character. A star inside a
+union or intersection keeps the derivative classification of its
+body, so a failed match can still discard a blocked operand.
+
+For a union, intersection, star or complement followed by more
+components, `Flat.follow?` checks the suffix. If the prefix consumes
+the character, the suffix must accept the empty word. If the prefix
+can be skipped, the character can also match the suffix. The check
+combines those results using CPC's union rule. When a star derivative
+ends in the original star, CPC appends the suffix to that list.
+`Flat.terminated` checks that both lists end in the empty word.
 
 The cache distinguishes a negative answer from a blocked CPC test.
 Only a negative answer lets the search try another alternative. A blocked

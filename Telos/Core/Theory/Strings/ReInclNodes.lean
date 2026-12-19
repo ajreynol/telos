@@ -110,22 +110,15 @@ def Flat.concatResult? (c : Nat) : Flat → Option ConcatResult
     concatStep? c (← constant? a) b.nullable? (fun _ => b.concatResult? c)
   | _ => none
 
-/-- For a nullable complement, the character may also belong to the
-remaining components. The two derivatives are merged by union. -/
-def Flat.complementPrefix? (n : Node) (b : Flat) (c : Nat) : Option Verdict := do
-  match ← nodeNullable? n with
-  | .stuck => return .stuck
-  | .value true => return Verdict.combine .concat (← (partialChar? c n).map Verdict.neg) (← b.nullable?)
-  | .value false =>
-    let re ← constant? b
-    let d ← derive? c re
-    let v ← partialChar? c n
-    (Residual.ofRegex d).merge? .union (Verdict.combine .concat v.neg (.value (nullable re)))
+/-- In a flattened operand, a star is followed by an explicit empty
+word. Its derivative keeps the body's residual classification. -/
+def Flat.symbolicOperand? (c : Nat) : Flat → Option Residual
+  | .binary .concat (.star a) .epsilon => a.symbolicOperand? c
+  | r => (r.concatResult? c).map ConcatResult.residual
 
-/-- Each flattened operand is a concatenation with an empty-word terminator. -/
 def Flat.operand? (c : Nat) (r : Flat) : Option Residual := do
   if let some re := constant? r then return .ofRegex (← derive? c re)
-  return (← r.concatResult? c).residual
+  r.symbolicOperand? c
 
 def Flat.merged? (k : Binary) (c : Nat) : Flat → Option Verdict
   | .empty => if k == .union then some (.value false) else none
@@ -134,6 +127,31 @@ def Flat.merged? (k : Binary) (c : Nat) : Flat → Option Verdict
     if k != j then none
     (← a.operand? c).merge? k (← b.merged? k c)
   | _ => none
+
+/-- A set operation or star can consume the character itself. When
+it can be skipped, also consider the derivative of the suffix. -/
+def Flat.follow? (b : Flat) (c : Nat) (skip : Bool) (v : Verdict) : Option Verdict := do
+  let .value w ← b.nullable? | none
+  let left := Verdict.combine .concat v (.value w)
+  if skip then (← b.operand? c).merge? .union left else some left
+
+def Flat.setPrefix? (k : Binary) (a b : Flat) (c : Nat) : Option Verdict := do
+  let .value skip ← a.nullable? | none
+  b.follow? c skip (← a.merged? k c)
+
+/-- A nullable complement can leave the character to the suffix. -/
+def Flat.complementPrefix? (n : Node) (b : Flat) (c : Nat) : Option Verdict := do
+  match ← nodeNullable? n with
+  | .stuck => return .stuck
+  | .value true => return Verdict.combine .concat (← (partialChar? c n).map Verdict.neg) (← b.nullable?)
+  | .value false => b.follow? c true (← (partialChar? c n).map Verdict.neg)
+
+/-- Appending a suffix to a star derivative requires a concatenation
+list with the same empty-word terminator as the derivative. -/
+def Flat.terminated : Flat → Bool
+  | .epsilon => true
+  | .binary .concat _ b => b.terminated
+  | _ => false
 
 /-- Flattened input words have at most one character. Symbolic suffixes
 use the same derivative and nullability tests as membership. -/
@@ -144,13 +162,26 @@ def Flat.charBase? (r : Flat) (c : Nat) : Option Verdict := do
   if let .binary .union .. := r then return ← r.merged? .union c
   if let .binary .inter .. := r then return ← r.merged? .inter c
   if let some s := r.concatResult? c then return s.residual.test
-  let .binary .concat (.atom (.complement n)) b := r | none
-  b.complementPrefix? n c
+  match r with
+  | .binary .concat (.atom (.complement n)) b => b.complementPrefix? n c
+  | .binary .concat a@(.binary .union ..) b@(.binary .concat ..) => setPrefix? .union a b c
+  | .binary .concat a@(.binary .inter ..) b@(.binary .concat ..) => setPrefix? .inter a b c
+  | _ => none
 
-/-- For a single character, a star and its body give the same answer.
-The star appended to the derivative is always nullable. -/
+/-- A single character matches a star exactly when it matches the body.
+A trailing empty word preserves that test only when CPC can decide the
+nullability of the preceding expression. -/
 def Flat.char? (c : Nat) : Flat → Option Verdict
   | .star r => r.char? c
+  | r@(.binary .concat a .epsilon) =>
+    match a.nullable? with
+    | some .stuck => some .stuck
+    | some (.value _) => a.char? c
+    | none => r.charBase? c
+  | r@(.binary .concat (.star a) b@(.binary .concat ..)) => do
+    if let some v := r.charBase? c then return v
+    if !b.terminated then none
+    b.follow? c true (← a.char? c)
   | r => r.charBase? c
 
 /-- A prefix of single-character wildcards followed by a universal star. -/

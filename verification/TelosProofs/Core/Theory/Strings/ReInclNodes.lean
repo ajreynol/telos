@@ -393,68 +393,36 @@ private theorem flatConcatOk {r : Flat} {c : Nat} {s : ConcatResult}
     · contradiction
   | _ => simp [Flat.concatResult?] at h
 
-/-- The derivative of a complement is either stuck or another complement.
-In the latter case concatenation cannot discard the remaining operands. -/
-private theorem mergeComplement (d : Term) {b : Flat} {v w : Verdict}
-    (hd : __re_nullable d = v.eo) (hw : __re_nullable b.eo = w.eo) :
-    (Plain (__re_concat_merge (__eo_mk_apply (.UOp .re_comp) d) b.eo) ∨
-      __re_concat_merge (__eo_mk_apply (.UOp .re_comp) d) b.eo = .Stuck) ∧
-    __re_nullable (__re_concat_merge (__eo_mk_apply (.UOp .re_comp) d) b.eo) =
-      (Verdict.combine .concat v.neg w).eo := by
+private theorem mergeEnd (d : Term) : __re_concat_merge d emp = d := by
   by_cases hs : d = .Stuck
-  · subst d
-    refine ⟨.inr rfl, ?_⟩
-    cases v <;> first | rfl | cases hd
-  have hv := complementNullable d hd
-  rw [__eo_mk_apply.eq_3 _ _ (by simp) hs] at hv ⊢
-  by_cases he : ∃ x y, b.eo = cat x y
-  · obtain ⟨x, y, he⟩ := he
-    rw [he, cat] at hw ⊢
-    rw [__re_concat_merge.eq_5 _ _ _ (by simp) (by simp) (by simp), __re_nullable.eq_9, hv, hw]
-    refine ⟨.inl (.cat _ _), ?_⟩
-    cases v <;> cases w <;> rfl
-  simp only [not_exists] at he
-  by_cases ht : b.eo = emp
-  · rw [ht] at hw ⊢
-    rw [emp, __re_concat_merge.eq_7 _ (by simp) (by simp) (by simp), hv]
-    refine ⟨.inl (.unary _ _), ?_⟩
-    change Term.Boolean true = _ at hw
-    cases w <;> cases hw
-    cases v with
-    | value a => cases a <;> rfl
-    | stuck => rfl
-  rw [__re_concat_merge.eq_8 _ _ (by simp) (by simp) (by simp) (flat_ne _) he ht (by simp),
-    __re_nullable.eq_9, hv, __re_nullable.eq_9, hw]
-  refine ⟨.inl (.cat _ _), ?_⟩
-  cases w with
-  | stuck => cases v <;> rfl
-  | value a => cases a <;> cases v <;> rfl
+  · rw [hs]; rfl
+  by_cases hn : d = .UOp .re_none
+  · rw [hn]; rfl
+  by_cases he : d = emp
+  · rw [he]; rfl
+  exact __re_concat_merge.eq_7 _ hs hn he
 
-private theorem complementPrefixOk {n : Node} {b : Flat} {c : Nat} {v : Verdict}
-    (h : b.complementPrefix? n c = some v) :
-    __re_nullable (__derivative (.String [c])
-      (Flat.binary .concat (.atom (.complement n)) b).eo) = v.eo := by
-  unfold Flat.complementPrefix? at h
-  obtain ⟨a, ha, h⟩ := Option.bind_eq_some_iff.mp h
-  rw [Flat.eo, Flat.eo, tokenEo, binTerm, eoApp2, eoApp1, __derivative.eq_3 _ _ _ (by simp),
-    __re_nullable.eq_10, nodeNullable_sound ha, __derivative.eq_5 _ _ (by simp)]
-  cases a with
-  | stuck => cases h; rfl
-  | value a =>
-    cases a
-    · obtain ⟨r, hr, h⟩ := Option.bind_eq_some_iff.mp h
-      obtain ⟨d, hd, h⟩ := Option.bind_eq_some_iff.mp h
-      obtain ⟨u, hu, h⟩ := Option.bind_eq_some_iff.mp h
-      have hb : __re_nullable b.eo = (Verdict.value (nullable r)).eo := by
-        rw [constantSound hr, nullableSound]; rfl
-      have ht : __derivative (.String [c]) b.eo = encode d := by rw [constantSound hr, deriveSound c hd]
-      rw [show __eo_not (Verdict.value false).eo = .Boolean true from rfl, eo_ite_true, ht]
-      have hm := mergeComplement _ (partialChar_sound c n hu) hb
-      exact mergeUnion hm.1 hm.2 h
-    · simp only [bind, Option.bind_eq_some_iff, pure, Option.some.injEq] at h
-      obtain ⟨u, hu, w, hw, rfl⟩ := h
-      obtain ⟨q, hq, rfl⟩ := Option.map_eq_some_iff.mp hu
-      exact (mergeComplement _ (partialChar_sound c n hq) (nullableOk hw)).2
+/-- Both branches of the derivative give the same result at the empty
+word terminator. The condition selecting the branch must still be Boolean. -/
+private theorem derivEnd (c : Nat) {t : Term} {b : Bool} (h : __re_nullable t = .Boolean b) :
+    __derivative (.String [c]) (cat t emp) = __derivative (.String [c]) t := by
+  rw [cat, __derivative.eq_3 _ _ _ (by simp), h, mergeEnd]
+  cases b
+  · exact eo_ite_false _ _
+  rw [eo_ite_true, show __derivative (.String [c]) emp = .UOp .re_none from rfl]
+  cases __derivative (.String [c]) t <;> rfl
+
+private theorem symbolicOperandOk {r : Flat} {c : Nat} {d : Residual}
+    (h : r.symbolicOperand? c = some d) :
+    Represents (__derivative (.String [c]) r.eo) d := by
+  rw [Flat.symbolicOperand?.eq_def] at h
+  split at h
+  · rename_i a
+    change Represents (__derivative (.String [c]) (cat (eoApp1 .re_mult a.eo) emp)) d
+    rw [derivEnd c (b := true) rfl, eoApp1, __derivative.eq_6 _ _ (by simp)]
+    exact Represents.star _ (symbolicOperandOk h)
+  · obtain ⟨s, hs, rfl⟩ := Option.map_eq_some_iff.mp h
+    exact (flatConcatOk hs).1
 
 private theorem operandOk {r : Flat} {c : Nat} {d : Residual} (h : r.operand? c = some d) :
     Represents (__derivative (.String [c]) r.eo) d := by
@@ -465,9 +433,7 @@ private theorem operandOk {r : Flat} {c : Nat} {d : Residual} (h : r.operand? c 
     cases h
     rw [constantSound hr, deriveSound c hu]
     exact ofRegex_sound _
-  obtain ⟨s, hs, h⟩ := Option.bind_eq_some_iff.mp h
-  cases h
-  exact (flatConcatOk hs).1
+  exact symbolicOperandOk h
 
 private theorem mergedOk {k : Binary} (hk : k ≠ .concat) {r : Flat} {c : Nat} {v : Verdict}
     (h : r.merged? k c = some v) : Merged k (__derivative (.String [c]) r.eo) v := by
@@ -501,6 +467,106 @@ private theorem mergedOk {k : Binary} (hk : k ≠ .concat) {r : Flat} {c : Nat} 
     cases k <;> first | contradiction | exact hm
   | _ => contradiction
 
+private theorem followOk {b : Flat} {c : Nat} {skip : Bool} {v w : Verdict} {x : Term}
+    (hn : __re_nullable x = .Boolean skip)
+    (ha : ∀ n, __re_nullable b.eo = .Boolean n →
+      Appended (__re_concat_merge (__derivative (.String [c]) x) b.eo)
+        (Verdict.combine .concat v (.value n)))
+    (h : b.follow? c skip v = some w) :
+    __re_nullable (__derivative (.String [c]) (cat x b.eo)) = w.eo := by
+  unfold Flat.follow? at h
+  obtain ⟨u, hu, h⟩ := Option.bind_eq_some_iff.mp h
+  cases u with
+  | stuck => contradiction
+  | value n =>
+    have hl := ha n (nullableOk hu)
+    rw [cat, __derivative.eq_3 _ _ _ (by simp), hn]
+    cases skip
+    · cases h
+      rw [eo_ite_false]
+      exact hl.2
+    · obtain ⟨d, hd, h⟩ := Option.bind_eq_some_iff.mp h
+      rw [eo_ite_true]
+      exact mergeUnion (operandOk hd) hl h
+
+private theorem setPrefixOk {k : Binary} (hk : k ≠ .concat) {a b t : Flat} {c : Nat} {v : Verdict}
+    (h : Flat.setPrefix? k a (.binary .concat b t) c = some v) :
+    __re_nullable (__derivative (.String [c]) (cat a.eo (Flat.binary .concat b t).eo)) = v.eo := by
+  unfold Flat.setPrefix? at h
+  obtain ⟨u, hu, h⟩ := Option.bind_eq_some_iff.mp h
+  cases u with
+  | stuck => contradiction
+  | value step =>
+    obtain ⟨w, hw, h⟩ := Option.bind_eq_some_iff.mp h
+    refine followOk (nullableOk hu) ?_ h
+    intro n hn
+    exact (mergedOk hk hw).append hk hn
+
+/-- The derivative of a complement is either stuck or another complement.
+In the latter case concatenation cannot discard the remaining operands. -/
+private theorem mergeComplement (d : Term) {b : Flat} {v w : Verdict}
+    (hd : __re_nullable d = v.eo) (hw : __re_nullable b.eo = w.eo) :
+    Appended (__re_concat_merge (__eo_mk_apply (.UOp .re_comp) d) b.eo)
+      (Verdict.combine .concat v.neg w) := by
+  unfold Appended
+  by_cases hs : d = .Stuck
+  · subst d
+    refine ⟨.inr (.inr rfl), ?_⟩
+    cases v <;> first | rfl | cases hd
+  have hv := complementNullable d hd
+  rw [__eo_mk_apply.eq_3 _ _ (by simp) hs] at hv ⊢
+  by_cases he : ∃ x y, b.eo = cat x y
+  · obtain ⟨x, y, he⟩ := he
+    rw [he, cat] at hw ⊢
+    rw [__re_concat_merge.eq_5 _ _ _ (by simp) (by simp) (by simp), __re_nullable.eq_9, hv, hw]
+    refine ⟨.inl (.cat _ _), ?_⟩
+    cases v <;> cases w <;> rfl
+  simp only [not_exists] at he
+  by_cases ht : b.eo = emp
+  · rw [ht] at hw ⊢
+    rw [emp, __re_concat_merge.eq_7 _ (by simp) (by simp) (by simp), hv]
+    refine ⟨.inl (.unary _ _), ?_⟩
+    change Term.Boolean true = _ at hw
+    cases w <;> cases hw
+    cases v with
+    | value a => cases a <;> rfl
+    | stuck => rfl
+  rw [__re_concat_merge.eq_8 _ _ (by simp) (by simp) (by simp) (flat_ne _) he ht (by simp),
+    __re_nullable.eq_9, hv, __re_nullable.eq_9, hw]
+  refine ⟨.inl (.cat _ _), ?_⟩
+  cases w with
+  | stuck => cases v <;> rfl
+  | value a => cases a <;> cases v <;> rfl
+
+private theorem complementPrefixOk {n : Node} {b : Flat} {c : Nat} {v : Verdict}
+    (h : b.complementPrefix? n c = some v) :
+    __re_nullable (__derivative (.String [c])
+      (Flat.binary .concat (.atom (.complement n)) b).eo) = v.eo := by
+  unfold Flat.complementPrefix? at h
+  obtain ⟨a, ha, h⟩ := Option.bind_eq_some_iff.mp h
+  have hn : __re_nullable (Flat.atom (.complement n)).eo = a.neg.eo := by
+    rw [Flat.eo, tokenEo, eoApp1, __re_nullable.eq_10, nodeNullable_sound ha, neg_eo]
+  cases a with
+  | stuck =>
+    cases h
+    rw [Flat.eo, binTerm, eoApp2, __derivative.eq_3 _ _ _ (by simp), hn]
+    rfl
+  | value a =>
+    cases a
+    · obtain ⟨w, hw, h⟩ := Option.bind_eq_some_iff.mp h
+      obtain ⟨u, hu, rfl⟩ := Option.map_eq_some_iff.mp hw
+      refine followOk (skip := true) hn ?_ h
+      intro i hi
+      rw [Flat.eo, tokenEo, eoApp1, __derivative.eq_5 _ _ (by simp)]
+      exact mergeComplement _ (partialChar_sound c n hu) (w := .value i) hi
+    · simp only [bind, Option.bind_eq_some_iff, pure, Option.some.injEq] at h
+      obtain ⟨u, hu, w, hw, rfl⟩ := h
+      obtain ⟨q, hq, rfl⟩ := Option.map_eq_some_iff.mp hu
+      rw [Flat.eo, binTerm, eoApp2, __derivative.eq_3 _ _ _ (by simp), hn,
+        show (Verdict.value true).neg.eo = .Boolean false from rfl, eo_ite_false,
+        Flat.eo, tokenEo, eoApp1, __derivative.eq_5 _ _ (by simp)]
+      exact (mergeComplement _ (partialChar_sound c n hq) (nullableOk hw)).2
+
 private theorem charBaseOk {r : Flat} {c : Nat} {v : Verdict} (h : r.charBase? c = some v) :
     __str_eval_str_in_re_rec (WordChain.ofWord [c]) r.eo = v.eo := by
   unfold Flat.charBase? at h
@@ -528,17 +594,99 @@ private theorem charBaseOk {r : Flat} {c : Nat} {v : Verdict} (h : r.charBase? c
     exact (flatConcatOk hs).1.test
   split at h
   · rw [charEval]; exact complementPrefixOk h
+  · rw [charEval]; exact setPrefixOk (k := .union) (by decide) h
+  · rw [charEval]; exact setPrefixOk (k := .inter) (by decide) h
   · contradiction
+
+private theorem terminatedOk {t : Flat} (h : t.terminated = true) :
+    ∃ xs, t.eo = AciProof.chain .re_concat emp xs := by
+  induction t with
+  | epsilon => exact ⟨[], rfl⟩
+  | binary k a b _ ih =>
+    cases k <;> try contradiction
+    obtain ⟨xs, he⟩ := ih h
+    refine ⟨a.eo :: xs, ?_⟩
+    rw [Flat.eo, he]; rfl
+  | _ => contradiction
+
+private theorem appendTwo (d s : Term) {b t : Flat} (ht : t.terminated = true) :
+    __re_concat_merge (cat d (cat s emp)) (cat b.eo t.eo) =
+      cat d (cat s (cat b.eo t.eo)) := by
+  obtain ⟨xs, he⟩ := terminatedOk ht
+  have op : ListOp .re_concat emp := ⟨rfl, fun _ _ _ => rfl, by simp [emp], by simp [emp]⟩
+  rw [he, cat, cat, cat, __re_concat_merge.eq_3]
+  change __eo_list_concat (.UOp .re_concat) (AciProof.chain .re_concat emp [d,s])
+    (AciProof.chain .re_concat emp (b.eo :: xs)) = _
+  rw [__eo_list_concat, get_nil op, get_nil op, eo_eq_self op.ne, requires_true, concat_rec op]
+  rfl
+
+/-- A star derivative either rejects the character, leaves the original
+star, or leaves the body derivative followed by the star. In the last
+case CPC appends the suffix to that two-element list. -/
+private theorem appendStar (d r : Term) {v : Verdict} {w : Bool} {b t : Flat}
+    (ht : t.terminated = true) (hd : __re_nullable d = v.eo)
+    (hw : __re_nullable (cat b.eo t.eo) = .Boolean w) :
+    Appended (__re_concat_merge (__re_concat_merge d (eoApp1 .re_mult r)) (cat b.eo t.eo))
+      (Verdict.combine .concat v (.value w)) := by
+  by_cases hs : d = .Stuck
+  · subst d
+    cases v <;> first | exact ⟨.inr (.inr rfl), rfl⟩ | cases hd
+  by_cases hn : d = .UOp .re_none
+  · subst d
+    cases v <;> cases hd
+    exact ⟨.inr (.inl rfl), rfl⟩
+  by_cases he : d = emp
+  · subst d
+    cases v <;> cases hd
+    refine ⟨.inl (.cat _ _), ?_⟩
+    change __re_nullable (cat (eoApp1 .re_mult r) (cat b.eo t.eo)) = _
+    rw [cat, __re_nullable.eq_9, hw]
+    rfl
+  rw [__re_concat_merge.eq_8 _ _ hs hn he (by simp [eoApp1]) (by simp [eoApp1])
+    (by simp [eoApp1]) (by simp [eoApp1])]
+  change Appended (__re_concat_merge (cat d (cat (eoApp1 .re_mult r) emp)) (cat b.eo t.eo)) _
+  rw [appendTwo _ _ ht]
+  refine ⟨.inl (.cat _ _), ?_⟩
+  simp only [cat, __re_nullable.eq_9, hd, eoApp1, __re_nullable.eq_5] at hw ⊢
+  rw [hw]
+  cases v <;> rfl
 
 private theorem charOk {r : Flat} {c : Nat} {v : Verdict} (h : r.char? c = some v) :
     __str_eval_str_in_re_rec (WordChain.ofWord [c]) r.eo = v.eo := by
-  induction r with
-  | star r ih =>
-    have hbody := ih h
+  rw [Flat.char?.eq_def] at h
+  split at h
+  · have hbody := charOk h
     rw [charEval] at hbody
     rw [charEval, Flat.eo, eoApp1, __derivative.eq_6 _ _ (by simp)]
     exact starMerge _ _ hbody
-  | _ => exact charBaseOk h
+  · rename_i a
+    split at h
+    · rename_i hn
+      cases h
+      rw [charEval, Flat.eo, binTerm, eoApp2, __derivative.eq_3 _ _ _ (by simp), nullableOk hn]
+      rfl
+    · rename_i b hn
+      rw [charEval]
+      change __re_nullable (__derivative (.String [c]) (cat a.eo emp)) = _
+      rw [derivEnd c (b := b) (nullableOk hn), ← charEval]
+      exact charOk h
+    · exact charBaseOk h
+  · rename_i a b t
+    split at h
+    · rename_i u hu
+      cases h
+      exact charBaseOk hu
+    split at h
+    · contradiction
+    rename_i ht
+    obtain ⟨u, hu, h⟩ := Option.bind_eq_some_iff.mp h
+    have ha := charOk hu
+    rw [charEval] at ha ⊢
+    refine followOk (x := eoApp1 .re_mult a.eo) (skip := true) rfl ?_ h
+    intro w hw
+    rw [eoApp1, __derivative.eq_6 _ _ (by simp)]
+    exact appendStar _ _ (b := b) (t := t) (by simpa [Flat.terminated] using ht) ha hw
+  · exact charBaseOk h
 
 private theorem wordLeaf (r : Flat) (w : List Nat) (hw : (w.length : Int) < 4294967296)
     (ans : Option Verdict)
