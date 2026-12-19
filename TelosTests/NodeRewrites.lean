@@ -1774,8 +1774,10 @@ private def pairSet (a b : Node) := mkNode .SET_UNION #[singleSet a, singleSet b
 #guard SeqEval.compareSets? .integer (pairSet x (int 0)) (singleSet (int 1)) == some true
 #guard SeqEval.compareSets? .integer (singleSet (int 1)) (pairSet x (int 0)) == some true
 #guard SeqEval.compareSets? .integer (pairSet x (int 0)) (pairSet (.var "y" .integer) (int 1)) == some false
--- A successful first direction cannot mask an unsupported reverse comparison.
-#guard (SeqEval.compareSets? .integer (pairSet (int 0) y) (singleSet (int 1))).isNone
+-- The reverse test compares 1 with x + 1. It finds no evidence of a difference.
+#guard SeqEval.compareSets? .integer (pairSet (int 0) y) (singleSet (int 1)) == some true
+#guard SeqEval.compareSets? .integer (singleSet (int 1)) (pairSet (int 0) y) == some true
+#guard SeqEval.compareSets? .integer (singleSet y) (singleSet (int 1)) == some false
 #guard SeqEval.compareSets? .integer (pairSet x (int 0)) (pairSet (int 0) x) == some false
 #guard SeqEval.compareSets? .integer (pairSet x x) (singleSet x) == some false
 #guard SeqEval.compareSets? .integer (mkNode .SET_UNION #[singleSet x, e]) e == some true
@@ -1844,13 +1846,43 @@ private def pairSet (a b : Node) := mkNode .SET_UNION #[singleSet a, singleSet b
     (StringsRewriter.seqEval (StrConcat.indexOf (seqOf #[a, b]) (unitOf b) (int 0))).isNone &&
     seqEvalStep (StrConcat.indexOf (seqOf #[a, c]) (unitOf c) (int 0)) (int 1)
 
--- An unsupported reverse comparison must also stop an enclosing scan.
+-- An arithmetic expression is not a literal. The next unit can decide the search.
 #guard Id.run do
-  let a := pairSet (int 0) y
-  let b := singleSet (int 1)
-  return (SeqEval.compareSets? (.set .integer) (singleSet a) (singleSet b)).isNone &&
-    (SeqEval.compareValue? (.sequence (.set .integer))
-      (seqOf #[a, singleSet (int 0)]) (seqOf #[b, b])).isNone
+  let T := TypeNode.sequence (.set .integer)
+  let a := seqOf #[singleSet y, singleSet (int 0)]
+  let b := seqOf #[singleSet (int 5), singleSet (int 1)]
+  let c := seqOf #[singleSet (int 5), singleSet (int 0)]
+  return SeqEval.compareValue? T a b == some true &&
+    SeqEval.compareValue? T b a == some true &&
+    SeqEval.compareValue? T a c == some false &&
+    seqEvalStep (StrConcat.indexOf (seqOf #[a, b]) (unitOf b) (int 0)) (int 1) &&
+    (StringsRewriter.seqEval (StrConcat.indexOf (seqOf #[a, c]) (unitOf c) (int 0))).isNone
+
+-- Compare tuple fields in order, including a symbolic first field.
+#guard Id.run do
+  let a := DtRewrite.mkTupleNode [y, int 0]
+  let b := DtRewrite.mkTupleNode [int 5, int 1]
+  let c := DtRewrite.mkTupleNode [int 5, int 0]
+  return !DtRewrite.opaqueHead a && !DtRewrite.opaqueHead (DtRewrite.mkTupleNode []) &&
+    DtRewrite.clash? a b == some true && DtRewrite.clash? a c == some false &&
+    seqEvalStep (StrConcat.contains (unitOf a) (unitOf b)) mkFalse
+
+#guard DtRewrite.clash? (mkNode .MULT #[x, z, int 2]) (int 3) == some false
+#guard DtRewrite.clash? half (mkNode .ADD #[realX, half]) == some false
+#guard DtRewrite.clash? (notNode p) mkTrue == some false
+#guard DtRewrite.clash? (concat #[str, lit "x"]) (lit "x") == some false
+#guard DtRewrite.clash? (bv 8 0) (mkNode .BITVECTOR_NOT #[word]) == some false
+#guard (DtRewrite.clash? (mkNode .ADD #[x]) (int 1)).isNone
+#guard (DtRewrite.clash? (int 1) (mkNode .ADD #[x])).isNone
+
+-- A successful first direction cannot mask an unsupported reverse comparison.
+#guard Id.run do
+  let a := pairSet mkTrue (mkNode .DISTINCT #[x, z])
+  let b := singleSet mkFalse
+  return (SeqEval.compareSets? .boolean a b).isNone &&
+    (SeqEval.compareSets? (.set .boolean) (singleSet a) (singleSet b)).isNone &&
+    (SeqEval.compareValue? (.sequence (.set .boolean))
+      (seqOf #[a, singleSet mkTrue]) (seqOf #[b, b])).isNone
 
 #guard Id.run do
   let a := mkNode .SET_UNION #[intSet [1], intSet [2]]

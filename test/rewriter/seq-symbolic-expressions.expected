@@ -1,0 +1,11 @@
+1
+(let ((_let_1 (seq.unit (set.singleton 0)))) (let ((_let_2 (seq.unit (str.++ (seq.unit (set.singleton 5)) _let_1)))) (str.indexof (str.++ (seq.unit (str.++ (seq.unit (set.singleton (+ 1 x))) _let_1)) _let_2) _let_2 0)))
+false
+(let ((_let_1 (seq.unit (set.singleton 0)))) (str.++ (seq.unit (str.++ (seq.unit (set.singleton (+ 1 x))) _let_1)) (seq.unit (str.++ (seq.unit (set.singleton 5)) _let_1))))
+false
+false
+false
+(= (seq.unit (tuple 5 0)) (seq.unit (tuple (+ 1 x) 0)))
+(= (seq.unit (set.singleton 3/2)) (seq.unit (set.singleton (+ 1/2 r))))
+(= (seq.unit (set.singleton true)) (seq.unit (set.singleton (not p))))
+(= (seq.unit (set.singleton #b00000000)) (seq.unit (set.singleton (bvnot w))))

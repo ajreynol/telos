@@ -1,4 +1,5 @@
 import Cpc.Logos
+import Telos.Core.Node.EoNe
 import Telos.Core.Node.FastType
 import Telos.Core.Node.SmtTypeFast
 import Telos.Core.Theory.Quantifiers.FreeVars
@@ -82,9 +83,12 @@ def constantClash : Const → Const → Option Bool
   | .string a, .string b => some (a != b)
   | _, _ => none
 
-/-- Applications whose head cannot translate to a constructor or literal. -/
+/-- These nodes translate to neither literals nor constructor applications.
+Ordinary built-in operators retain their heads in CPC. The two tuple
+operators are constructors, and special translations need separate checks. -/
 def opaqueHead : Node → Bool
   | .var .. | .boundVar .. => true
+  | .app (.kind k) _ => !k.isEoOther && k != .TUPLE && k != .TUPLE_UNIT
   | .app (.node .APPLY_UF (.var ..)) cs => !cs.isEmpty
   | .app (.node .APPLY_SELECTOR (.const (.dtSel (.datatype ..) _ _))) cs => cs.size == 1
   | _ => false
@@ -94,10 +98,10 @@ def opaqueSort : TypeNode → Bool
   | _ => false
 
 def opaqueComparison (a b : Node) : Option Bool := do
-  if !(opaqueHead a || opaqueHead b) || b.smtTypeF == .None then none
-  else
+  if opaqueHead a || opaqueHead b then
     let T ← a.typeHint
-    if opaqueSort T && typedAs a T then some false else none
+    if opaqueSort T && typedAs a T && b.smtTypeF != .None then some false else none
+  else none
 
 def clash? (a b : Node) : Option Bool :=
   if a == b then

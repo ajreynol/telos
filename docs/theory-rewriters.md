@@ -249,10 +249,21 @@ witness. When comparing two singletons whose members are themselves
 sets, the inner comparison already checks both directions. The outer
 comparison reuses that result.
 
-Consider the sequences `a = [{x}, {0}]` and `b = [{y}, {1}]` for integer
-variables `x` and `y`. The first pair yields no evidence of a difference.
-The second pair establishes one, so searching for `b` in `[a, b]` returns
-index `1`.
+For integers, reals, booleans, strings and bit-vectors, CPC can only
+establish a mismatch between two literals. `DtRewrite.opaqueHead`
+recognizes applications such as `x + 1` that retain a built-in operator
+in CPC and cannot be literals or constructors. Comparing `x + 1` with
+`5` yields no evidence of a mismatch, so the solver can continue with
+the next sequence unit or constructor field.
+
+The tuple operators are constructors. `DtRewrite.clash?` compares their
+fields in order. For example, it can simplify
+`(= (tuple (+ x 1) 1) (tuple 5 0))` to `false` because the second
+fields differ. The datatype equality rewriter uses the same check.
+
+Consider `a = [{x + 1}, {0}]` and `b = [{5}, {1}]` for integer `x`.
+The first pair could match when `x = 4`. The second pair establishes a
+mismatch, so searching for `b` in `[a, b]` returns index `1`.
 
 For set variables `s` and `t`, comparing `[s, {0}]` with `[t, {1}]` works
 differently. CPC cannot check non-inclusion for a free or bound set

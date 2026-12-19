@@ -48,3 +48,8 @@
 (simplify (distinct red green blue))
 (simplify (distinct x y))
 (simplify (distinct a tuple.unit))
+; A symbolic earlier field does not hide a clash in a later one.
+(simplify (= (mkpair (+ n 1) true) (mkpair 2 false)))
+(simplify (= (tuple (+ n 1) 1) (tuple 5 0)))
+(simplify (= (cons (+ n 1) nil) (cons 3 (cons 1 x))))
+(simplify (= (mkpair (+ n 1) true) (mkpair 2 true)))

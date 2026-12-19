@@ -1,0 +1,28 @@
+(set-logic ALL)
+(declare-const x Int)
+(declare-const y Int)
+(declare-const r Real)
+(declare-const p Bool)
+(declare-const w (_ BitVec 8))
+(define-fun a () (Seq (Set Int))
+  (seq.++ (seq.unit (set.singleton (+ x 1))) (seq.unit (set.singleton 0))))
+(define-fun b () (Seq (Set Int))
+  (seq.++ (seq.unit (set.singleton 5)) (seq.unit (set.singleton 1))))
+(define-fun c () (Seq (Set Int))
+  (seq.++ (seq.unit (set.singleton 5)) (seq.unit (set.singleton 0))))
+; The first units could coincide. Only the second pair distinguishes a and b.
+(simplify (seq.indexof (seq.++ (seq.unit a) (seq.unit b)) (seq.unit b) 0))
+(simplify (seq.indexof (seq.++ (seq.unit a) (seq.unit c)) (seq.unit c) 0))
+(simplify (seq.contains (seq.unit (set.singleton b)) (seq.unit (set.singleton a))))
+(simplify (seq.replace (seq.++ (seq.unit a) (seq.unit b)) (seq.unit b) (seq.unit c)))
+; A mismatch in one direction suffices once both non-inclusion checks finish.
+(define-fun d () (Set Int) (set.union (set.singleton 0) (set.singleton (* x y))))
+(simplify (seq.contains (seq.unit d) (seq.unit (set.singleton 1))))
+(simplify (seq.contains (seq.unit (set.singleton 1)) (seq.unit d)))
+; A symbolic field allows the later constructor field to decide the comparison.
+(simplify (seq.contains (seq.unit (tuple (+ x 1) 0)) (seq.unit (tuple 5 1))))
+(simplify (seq.contains (seq.unit (tuple (+ x 1) 0)) (seq.unit (tuple 5 0))))
+; A symbolic value alone cannot establish a mismatch.
+(simplify (seq.contains (seq.unit (set.singleton 1.5)) (seq.unit (set.singleton (+ r 0.5)))))
+(simplify (seq.contains (seq.unit (set.singleton (not p))) (seq.unit (set.singleton true))))
+(simplify (seq.contains (seq.unit (set.singleton (bvnot w))) (seq.unit (set.singleton #x00))))

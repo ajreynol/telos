@@ -1,6 +1,7 @@
+import TelosProofs.Core.Node.EoNe
 import TelosProofs.Core.Theory.Datatypes.Shape
 
-/-! Comparisons of fields headed by variables, functions, or selectors. -/
+/-! Comparisons of fields headed by variables, built-in operators, functions, or selectors. -/
 
 open Eo Smtm SmtEval
 
@@ -25,7 +26,29 @@ private theorem opaqueSpine {f : Term} (h : OpaqueTerm f) (xs : List Term) :
   | nil => exact h
   | cons x xs ih => exact ih ⟨rfl, h.head⟩
 
-private theorem opaqueTerm {n : Node} (h : opaqueHead n = true) : OpaqueTerm n.toEo := by
+open EoNeProof in
+private theorem opaqueKind {k : Kind} {t : Term} (ht : k ≠ .TUPLE) (hu : k ≠ .TUPLE_UNIT)
+    (h : keyOf (headOf t) = some (.kind k)) : OpaqueTerm t := by
+  have hhead : OpaqueTerm (headOf t) := by
+    generalize headOf t = u at h ⊢
+    unfold keyOf at h
+    split at h <;> try cases h
+    rename_i o
+    have nt : UserOp.tuple ≠ o := by
+      rintro rfl
+      exact ht (EoKey.kind.inj (Option.some.inj h).symm)
+    have nu : UserOp.tuple_unit ≠ o := by
+      rintro rfl
+      exact hu (EoKey.kind.inj (Option.some.inj h).symm)
+    exact ⟨rfl, by simp [ctorOk, appHead, __eo_dt_selectors, __eo_dt_selectors_main, __eo_is_eq,
+      __eo_is_ok, native_and, native_teq, native_not, nt, nu, eo_ite_false]⟩
+  clear h
+  induction t using headOf.induct with
+  | case1 f x ih => exact ⟨rfl, (ih hhead).head⟩
+  | case2 t hn => rw [headOf.eq_2 t hn] at hhead; exact hhead
+
+private theorem opaqueTerm {n : Node} (hs : n.toEo ≠ .Stuck) (h : opaqueHead n = true) :
+    OpaqueTerm n.toEo := by
   unfold opaqueHead at h
   split at h
   · rw [Node.toEo]
@@ -34,6 +57,9 @@ private theorem opaqueTerm {n : Node} (h : opaqueHead n = true) : OpaqueTerm n.t
   · rw [Node.toEo]
     exact ⟨rfl, by simp [ctorOk, appHead, __eo_dt_selectors, __eo_dt_selectors_main, __eo_is_eq,
       __eo_is_ok, native_and, native_teq, native_not, eo_ite_false]⟩
+  · rename_i k cs
+    simp at h
+    exact opaqueKind h.1.2 h.2 (EoNeProof.kind_view h.1.1 cs hs).1
   · rename_i name T cs
     have hs : 1 ≤ cs.size := by
       have hn : cs ≠ #[] := by simpa using h
@@ -139,27 +165,19 @@ theorem opaqueComparison_sound [LogosFacts] {a b : Node} {v : Bool} (h : opaqueC
     compareTerms a.toEo b.toEo = .Boolean v := by
   unfold opaqueComparison at h
   split at h
-  · cases h
-  next hguard =>
-    have hsome : (opaqueHead a || opaqueHead b) = true := by
-      cases he : opaqueHead a || opaqueHead b
-      · exact (hguard (by simp [he])).elim
-      · rfl
-    have hs : (opaqueHead a = true ∨ opaqueHead b = true) ∧ b.smtTypeF ≠ .None :=
-      ⟨by simpa only [Bool.or_eq_true] using hsome, fun he => hguard (by simp [he])⟩
-    cases ht : a.typeHint with
-    | none => simp [ht, bind, Option.bind] at h
-    | some T =>
-      simp only [ht, bind, Option.bind] at h
-      split at h
-      next htyped =>
-        cases h
-        obtain ⟨hsort, hty⟩ := Bool.and_eq_true_iff.mp htyped
-        have ha := Template.toEo_ne_stuck (by rw [smtTypeF_eq]; exact typedAs_wellTyped hty)
-        have hb := Template.toEo_ne_stuck hs.2
-        rw [compareTerms, typeOf (beq_iff_eq.mp hty),
-          typeFalse ha hb (hs.1.imp opaqueTerm opaqueTerm) hsort, eo_eq ha hb]
-        cases decide (b.toEo = a.toEo) <;> rfl
-      next => cases h
+  next hhead =>
+    obtain ⟨T, _, h⟩ := Option.bind_eq_some_iff.mp h
+    split at h
+    next htyped =>
+      cases h
+      simp only [Bool.and_eq_true, bne_iff_ne] at htyped
+      obtain ⟨⟨hsort, hty⟩, hb⟩ := htyped
+      have ha := Template.toEo_ne_stuck (by rw [smtTypeF_eq]; exact typedAs_wellTyped hty)
+      have hb := Template.toEo_ne_stuck hb
+      have ho := (Bool.or_eq_true_iff.mp hhead).imp (opaqueTerm ha) (opaqueTerm hb)
+      rw [compareTerms, typeOf (beq_iff_eq.mp hty), typeFalse ha hb ho hsort, eo_eq ha hb]
+      cases decide (b.toEo = a.toEo) <;> rfl
+    next => cases h
+  next => cases h
 
 end Telos.DtRewrite

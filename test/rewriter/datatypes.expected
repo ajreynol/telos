@@ -33,3 +33,7 @@ false
 true
 (not (= x y))
 (not (= a tuple.unit))
+false
+false
+false
+(= (mkpair 2 true) (mkpair (+ 1 n) true))
