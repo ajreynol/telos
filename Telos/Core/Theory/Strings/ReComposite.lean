@@ -228,20 +228,43 @@ def mergeTests? (k : Binary) : List Residual → Option Verdict
   | [] => some (.value (k == .inter))
   | d :: ds => do d.merge? k (← mergeTests? k ds)
 
-def Residual.concat? (d : Regex) (tail : Unit → Option Verdict) : Option Residual := do
+def Residual.concat? (d : Regex) (tail : Thunk (Option Verdict)) : Option Residual := do
   if d == .empty then return .empty
   if hasHead .concat d then none
-  return .atom (Verdict.combine .concat (.value (nullable d)) (← tail ()))
+  return .atom (Verdict.combine .concat (.value (nullable d)) (← tail.get))
+
+/-- Keep the empty-word test lazy. Several nullable prefixes can share
+it, and a failed derivative may never need it. -/
+structure ConcatResult where
+  residual : Residual
+  nullable : Thunk (Option Verdict)
+
+/-- When the head accepts the empty word, CPC first takes the derivative
+of the suffix, then merges in the result of consuming the head. -/
+def concatStep? (c : Nat) (a : Regex) (tail : Thunk (Option Verdict))
+    (skip : Unit → Option ConcatResult) : Option ConcatResult := do
+  let d ← derive? c a
+  if nullable a then
+    let r ← skip ()
+    let left ← Residual.concat? d r.nullable
+    let merged := match r.residual with
+      | .empty => left
+      | other => Residual.composite (Verdict.combine .union other.test left.test)
+    return ⟨merged, r.nullable⟩
+  return ⟨← Residual.concat? d tail, tail.get.map (Verdict.combine .concat (.value false))⟩
+
+def concatResult? (c : Nat) : List Node → Option ConcatResult
+  | x :: rest@(_ :: _) => do
+    concatStep? c (← decode? x) (suffixNullable? rest) (fun _ => concatResult? c rest)
+  | _ => none
 
 /-- Summarize the derivative without constructing a regex for a symbolic
-suffix. A failed first derivative eliminates the entire concatenation. -/
+suffix. A nonnullable head can reject the entire concatenation. -/
 def residual? (c : Nat) : Node → Option Residual
   | .app (.kind .REGEXP_COMPLEMENT) ⟨[r]⟩ => (residual? c r).map Residual.neg
   | .app (.kind .REGEXP_STAR) ⟨[r]⟩ => residual? c r
-  | .app (.kind .REGEXP_CONCAT) ⟨x :: y :: xs⟩ => do
-    let a ← decode? x
-    if nullable a then none
-    Residual.concat? (← derive? c a) (fun _ => suffixNullable? (y :: xs))
+  | .app (.kind .REGEXP_CONCAT) ⟨x :: y :: xs⟩ =>
+    (concatResult? c (x :: y :: xs)).map ConcatResult.residual
   | n@(.app (.kind .REGEXP_UNION) cs) | n@(.app (.kind .REGEXP_INTER) cs) => do
     if cs.size < 2 then none
     let ds ← cs.attach.toList.mapM fun x => residual? c x.1

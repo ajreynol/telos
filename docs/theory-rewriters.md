@@ -335,6 +335,16 @@ accepts the empty suffix. Replacing the star with `(str.to_re x)`
 blocks the second test. The search preserves this distinction even
 when flattening wraps the complement in another concatenation.
 
+`ReComposite.concatStep?` handles a sequence of constant prefixes
+before a symbolic suffix. When a prefix accepts the empty word, the
+character can match the prefix or skip it. For example, in
+`(re.++ (re.* (str.to_re "a")) re.allchar (re.* (str.to_re x)))`,
+both `"a"` and `"b"` can skip the first star and match `re.allchar`.
+Even for `"a"`, consuming the character in the first star would leave
+`re.allchar` unmatched. The check combines both possibilities in CPC
+order. A lazy empty-word test lets successive prefixes share the
+result for the suffix.
+
 For unions and intersections, `ReComposite.residual?` records whether
 the derivative is `re.none`, a single operand that CPC can insert into
 the merge, or an expression whose nullability alone is known. This
@@ -346,6 +356,10 @@ results without rebuilding CPC's lists because duplicate operands
 have no effect on the result.
 
 The inclusion search uses the same merge for flattened operands.
+Flattening adds an empty-word terminator to the body of a star.
+To take the derivative of that concatenation, CPC needs to know
+whether the body can be skipped. If its empty-word test is blocked,
+the derivative is blocked even when the body can match the character.
 When a complement accepts the empty word and the suffix is constant,
 the character can match either part. If the complement consumes the
 character, the suffix must accept the empty word. If the complement

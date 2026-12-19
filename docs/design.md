@@ -122,11 +122,11 @@ in telos's own specification files, including ordinary node operations.
    comparisons. The profile reports when a fallback builds a CPC formula
    and when regex consumption translates the inputs to compute a result.
 2. Extend [regex inclusion](../Telos/Core/Theory/Strings/ReIncl.lean)
-   to concatenations with a nullable constant prefix and a symbolic
-   suffix inside a complement. In
-   `(re.++ (re.* (str.to_re "a")) re.allchar (re.* (str.to_re x)))`,
-   the first star can skip the character. CPC also checks the derivative
-   of the remaining concatenation.
+   to unions and intersections followed by an empty-word terminator
+   inside a star. For example, when matching `"a"` against
+   `(re.* (re.union (re.++ (str.to_re "a") (re.* (str.to_re x))) (str.to_re "b")))`,
+   the node check can evaluate the union on its own. The flattened
+   star body still needs a check for the enclosing concatenation.
 3. Extend [sequence element comparisons](../Telos/Core/Theory/Strings/SeqEval.lean)
    to symbolic sets nested inside other sets or longer sequences.
    `SeqEval.compositeMismatch` can still translate both elements to CPC

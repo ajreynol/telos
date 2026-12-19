@@ -87,29 +87,27 @@ def Flat.nullable? : Flat → Option Verdict
   | .binary k a b => do return Verdict.combine k (← a.nullable?) (← b.nullable?)
   | _ => some (.value false)
 
-/-- A derivative needs both operands of a set operation, the body of a
-star, and every prefix of a concatenation up to the first nonnullable part. -/
+/-- A derivative needs both operands of a set operation and the body of
+a star. Concatenation also tests whether the head can be skipped. A
+blocked test stops CPC even if the head's derivative is known. -/
 def Flat.blocked : Flat → Bool
   | .atom (.free _) | .atom (.bound _) => true
   | .atom (.literal (.opaque ..)) => true
   | .atom (.complement n) => blockedTest true n
   | .star a => a.blocked
   | .binary .concat a b =>
-    a.blocked || (if let some (.value true) := a.nullable? then b.blocked else false)
+    a.blocked || match a.nullable? with
+      | some .stuck => true
+      | some (.value true) => b.blocked
+      | _ => false
   | .binary _ a b => a.blocked || b.blocked
   | _ => false
 
-/-- A nullable prefix whose derivative is a star can also leave the
-character to the next component. If that component consumes it, the
-answer is the nullability of the tail. If it rejects it, only the
-original suffix can remain. -/
-def Flat.afterStar? (b : Flat) (c : Nat) : Option Verdict := do
-  let .binary .concat a t@(.binary .concat _ _) := b | none
-  let re ← constant? a
-  if nullable re then none
-  match ← derive? c re with
-  | .empty => b.nullable?
-  | .word [] => t.nullable?
+/-- A flattened concatenation ends in an explicit empty word. Keep the
+terminator on the suffix when computing its derivative. -/
+def Flat.concatResult? (c : Nat) : Flat → Option ConcatResult
+  | .binary .concat a b@(.binary .concat _ _) => do
+    concatStep? c (← constant? a) b.nullable? (fun _ => b.concatResult? c)
   | _ => none
 
 /-- For a nullable complement, the character may also belong to the
@@ -127,10 +125,7 @@ def Flat.complementPrefix? (n : Node) (b : Flat) (c : Nat) : Option Verdict := d
 /-- Each flattened operand is a concatenation with an empty-word terminator. -/
 def Flat.operand? (c : Nat) (r : Flat) : Option Residual := do
   if let some re := constant? r then return .ofRegex (← derive? c re)
-  let .binary .concat a b@(.binary .concat _ _) := r | none
-  let re ← constant? a
-  if nullable re then none
-  Residual.concat? (← derive? c re) (fun _ => b.nullable?)
+  return (← r.concatResult? c).residual
 
 def Flat.merged? (k : Binary) (c : Nat) : Flat → Option Verdict
   | .empty => if k == .union then some (.value false) else none
@@ -140,25 +135,17 @@ def Flat.merged? (k : Binary) (c : Nat) : Flat → Option Verdict
     (← a.operand? c).merge? k (← b.merged? k c)
   | _ => none
 
-/-- Flattened input words have at most one character. With a nonnullable
-constant prefix, a failed derivative rejects the word immediately and an
-empty-word derivative only needs the suffix's nullability. -/
+/-- Flattened input words have at most one character. Symbolic suffixes
+use the same derivative and nullability tests as membership. -/
 def Flat.charBase? (r : Flat) (c : Nat) : Option Verdict := do
   if r.blocked then return .stuck
   if let some re := constant? r then return .value (← accepts? [c] re)
   if let .atom (.complement n) := r then return ← (partialChar? c n).map Verdict.neg
   if let .binary .union .. := r then return ← r.merged? .union c
   if let .binary .inter .. := r then return ← r.merged? .inter c
-  let .binary .concat a b := r | none
-  if let .atom (.complement n) := a then return ← b.complementPrefix? n c
-  let re ← constant? a
-  if nullable re then
-    let .star _ ← derive? c re | none
-    return ← b.afterStar? c
-  match ← derive? c re with
-  | .empty => return .value false
-  | .word [] => b.nullable?
-  | _ => none
+  if let some s := r.concatResult? c then return s.residual.test
+  let .binary .concat (.atom (.complement n)) b := r | none
+  b.complementPrefix? n c
 
 /-- For a single character, a star and its body give the same answer.
 The star appended to the derivative is always nullable. -/

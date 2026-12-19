@@ -1098,6 +1098,38 @@ private def compOf (r : Node) := mkNode .REGEXP_COMPLEMENT #[r]
   return charStep (lit "a") (mkNode .REGEXP_INTER #[a, b]) mkFalse &&
     [mkTrue, mkFalse].all fun v => (byChecker .str_in_re_eval n v).isNone
 
+-- The character can skip a nullable prefix even when that prefix also
+-- matches. Several skipped prefixes share the same symbolic suffix.
+private def optionalDigits := regexCat #[digitStar, digRange, star (literal str)]
+private def twoStars := regexCat #[star (literal (lit "a")), digitStar, allchar, star (literal str)]
+
+#guard charStep (lit "5") optionalDigits mkTrue
+#guard charStep (lit "a") optionalDigits mkFalse
+#guard charStep (lit "a") (regexCat #[digitStar, allchar, star (literal str)]) mkTrue
+#guard charStep (lit "a") (regexCat #[star (literal (lit "a")), digRange, star (literal str)]) mkFalse
+#guard charStep (lit "a") twoStars mkTrue
+#guard charStep (lit "5") twoStars mkTrue
+#guard charStep (lit "b") (compOf twoStars) mkFalse
+#guard nodeIncludes twoStars (literal (lit "b"))
+#guard nodeIncludes (compOf optionalDigits) (literal (lit "a"))
+#guard nodeIncludes (regexCat #[compOf digRange, allchar, star (literal str)]) (literal (lit "5"))
+#guard ReIncl.nodeSearch (compOf twoStars) (literal (lit "5")) == some false
+#guard Id.run do
+  let ax := literal (mkNode .STRING_CONCAT #[lit "a", str])
+  let either := mkNode .REGEXP_UNION #[ax, literal (lit "b")]
+  let b := literal (lit "b")
+  -- The flattened star body adds an empty-word terminator. Deciding
+  -- whether to skip the union is blocked by the symbolic string.
+  let some r := ReIncl.flat? (star either) | return false
+  let some .stuck := r.char? 98 | return false
+  return nodeIncludes either b && ReIncl.nodeSearch (star either) b == some false
+#guard Id.run do
+  let r := regexCat #[digitStar, digRange, literal str]
+  let n := membership (lit "5") r
+  let some .stuck := ReComposite.single? n | return false
+  return charStep (lit "a") r mkFalse && [mkTrue, mkFalse].all fun v =>
+    (checkBy .str_in_re_eval n v).isNone && (byChecker .str_in_re_eval n v).isNone
+
 private def consumeStep (s re expected : Node) : Bool := Id.run do
   let some (some r) := byReConsume (membership s re) | return false
   let .static .reConsume .. := r.2 | return false
