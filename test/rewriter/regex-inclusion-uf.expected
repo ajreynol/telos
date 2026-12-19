@@ -1,0 +1,18 @@
+true
+false
+(str.in_re x (f x))
+(str.in_re x (h x 0 (str.++ x y)))
+(str.in_re x (h x 0 (str.++ x y)))
+(str.in_re "a" (f x))
+(not (str.in_re "b" (h x 0 (str.++ x y))))
+re.none
+(re.* re.allchar)
+re.none
+(re.* re.allchar)
+(re.inter (g x) (re.comp (re.* (f x))))
+(re.union (re.* (f x)) (re.comp (f y)))
+(let ((_let_1 (str.++ x y))) (re.inter (h x 1 _let_1) (re.comp (re.* (h x 0 _let_1)))))
+(re.union (re.* (h x 0 (str.++ x y))) (re.comp (h x 0 (str.++ y x))))
+(re.inter (str.to_re "a") (re.comp (f x)))
+(re.union (re.* (re.comp (h x 0 (str.++ x y)))) (re.comp (str.to_re "b")))
+(re.inter (str.to_re "") (re.comp (h x 0 (str.++ x y))))

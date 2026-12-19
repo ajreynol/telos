@@ -324,6 +324,12 @@ The search can prove that `(re.* r)` includes `r` without deciding
 `p`. Testing `r` itself against a character or the empty word blocks
 the search, just as it does in CPC.
 
+An application of an uninterpreted function returning a regex also
+stays one component. For example, the search can prove that
+`(re.* (f x))` includes `(f x)`. It compares the entire application,
+including every argument. The function can be free or bound. Testing
+the application itself for nullability or a derivative blocks CPC.
+
 For `(re.range x y)`, the search compares endpoints for equality before
 it needs their character codes. This lets it prove that a star includes
 its own range even with symbolic endpoints. Comparing two different
@@ -417,10 +423,10 @@ node search retries on CPC terms. `ReIncl.Correct` relates both
 representations to CPC and lets them share the proof of the search and
 its cache invariant.
 
-`ReComposite.blockedTest` recognizes regex variables, regex-valued
-conditionals and `str.to_re` applied to symbolic strings, including
-substrings and concatenations.
-CPC cannot compute their nullability or first derivative. Both tests
+`ReComposite.blockedTest` recognizes regex variables, applications of
+uninterpreted functions, conditionals and `str.to_re` applied to
+symbolic strings, including substrings and concatenations. CPC
+cannot compute their nullability or first derivative. Both tests
 propagate a blocked operand through complements, unions and intersections.
 Only derivatives inspect the body of a star. Nullability needs every
 operand of a concatenation. A derivative needs both tests on each
@@ -437,13 +443,14 @@ so the binder cannot capture a free variable.
 splits strings in `str.to_re` into characters and symbolic components,
 including variables, regex unfolding components and replacements.
 Equal components consume one atom even when their length is unknown.
-The match stops at a regex variable, a regex-valued conditional or a
-range with a symbolic endpoint. The other end can still consume
-characters or decide membership. For example, matching
+The match stops at a regex variable, an uninterpreted function
+application, a regex-valued conditional or a range with a symbolic
+endpoint. The other end can still consume characters or decide
+membership. For example, matching
 `(str.++ "a" x "b")` against `(re.++ (str.to_re "a") r (str.to_re "b"))`
-leaves `(str.in_re x r)` for any such `r`. Flattening keeps both
-branches of a conditional and both endpoints of a range intact,
-including any concatenations inside them.
+leaves `(str.in_re x r)` for any such `r`. Flattening preserves function
+arguments, conditional branches and range endpoints, including any
+concatenations inside them.
 
 When `Node.eoNe` proves that two CPC terms differ, the match at that
 end stays undecided. A mismatch at the other end can still decide

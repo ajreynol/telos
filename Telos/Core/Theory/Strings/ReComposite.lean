@@ -157,7 +157,7 @@ def blockedTest (deriv : Bool) : Node → Bool
     else
       2 ≤ cs.size && (k == .REGEXP_UNION || k == .REGEXP_INTER || k == .REGEXP_CONCAT) &&
         cs.attach.toList.any (fun c => blockedTest deriv c.1)
-  | _ => false
+  | n => ReAtom.isCall n
 termination_by n => sizeOf n
 decreasing_by
   all_goals first

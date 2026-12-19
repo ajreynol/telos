@@ -58,6 +58,7 @@ def sameToken? : Token → Token → Option Bool
   | .bound x, .bound y => some (x.toList.map Char.toNat == y.toList.map Char.toNat)
   | .literal (.opaque a ..), .literal (.opaque b ..)
   | .complement a, .complement b => sameNode? a b
+  | .call a, .call b => sameNode? a.node b.node
   | .range l h, .range i j => do
     if !(← sameEndpoint? l i) then return false
     sameEndpoint? h j
@@ -77,7 +78,7 @@ def sameFlat? : Flat → Flat → Option Bool
   | a, b => some (decide (a = b))
 
 def constant? : Flat → Option Regex
-  | .atom (.free _) | .atom (.bound _) | .atom (.conditional ..) => none
+  | .atom (.free _) | .atom (.bound _) | .atom (.conditional ..) | .atom (.call _) => none
   | .epsilon => some (.word [])
   | .empty => some .empty
   | .all => some .all
@@ -94,7 +95,7 @@ def constant? : Flat → Option Regex
 CPC needs both operands of a union, intersection or concatenation. -/
 def Flat.nullable? : Flat → Option Verdict
   | .epsilon | .all | .star _ => some (.value true)
-  | .atom (.free _) | .atom (.bound _) | .atom (.conditional ..) => some .stuck
+  | .atom (.free _) | .atom (.bound _) | .atom (.conditional ..) | .atom (.call _) => some .stuck
   | .atom (.literal (.opaque ..)) => some .stuck
   | .atom (.complement n) => (nodeNullable? n).map Verdict.neg
   | .binary k a b => do return Verdict.combine k (← a.nullable?) (← b.nullable?)
@@ -104,7 +105,7 @@ def Flat.nullable? : Flat → Option Verdict
 a star. Concatenation also tests whether the head can be skipped. A
 blocked test stops CPC even if the head's derivative is known. -/
 def Flat.blocked : Flat → Bool
-  | .atom (.free _) | .atom (.bound _) | .atom (.conditional ..) => true
+  | .atom (.free _) | .atom (.bound _) | .atom (.conditional ..) | .atom (.call _) => true
   | .atom (.literal (.opaque ..)) => true
   | .atom (.range (.char _) (.char _)) => false
   | .atom (.range ..) => true
@@ -209,6 +210,7 @@ def hashFlat : Nat → Flat → UInt64
   | 0, _ => 0
   | _ + 1, .atom (.free x) => mixHash 8 (hash x)
   | _ + 1, .atom (.bound x) => mixHash 9 (hash x)
+  | _ + 1, .atom (.call a) => mixHash 11 (hash a.node)
   | _ + 1, .atom (.conditional c a b) => mixHash 10 (hash (c, a, b))
   | _ + 1, .atom (.literal (.char c)) => mixHash 1 (hash c.val)
   | _ + 1, .atom (.literal (.opaque n ..)) => mixHash 2 (hash n)

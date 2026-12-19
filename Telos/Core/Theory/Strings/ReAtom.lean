@@ -9,6 +9,18 @@ namespace Telos.ReAtom
 
 open Node
 
+/-- CPC preserves the entire application of a free or bound function.
+Zero arguments do not form an application in the CPC translation. -/
+def isCall : Node → Bool
+  | .app (.node .APPLY_UF (.var ..)) args
+  | .app (.node .APPLY_UF (.boundVar ..)) args => 1 ≤ args.size
+  | _ => false
+
+structure Call where
+  node : Node
+  valid : isCall node = true
+  deriving DecidableEq
+
 inductive Form where
   | all
   | allStar

@@ -10,6 +10,70 @@ namespace Telos.ReAtom
 
 open Node Template AciProof WordChain ArithRedProof QuantBinderProof
 
+namespace Call
+
+def eo (a : Call) : Term := a.node.toEo
+
+private def symbolHead : Term → Prop
+  | .Apply f _ => symbolHead f
+  | .UConst .. | .Var .. => True
+  | _ => False
+
+private def applied : Term → Prop
+  | .Apply f _ => symbolHead f
+  | _ => False
+
+private theorem spine {f : Term} (hf : symbolHead f) {xs : List Term} (hs : 1 ≤ xs.length) :
+    applied ((AppShape.spine f (.atLeast 1)).toEo xs) := by
+  rw [AppShape.toEo, Arity.accepts, ite_eq_left (decide_eq_true hs)]
+  cases xs with
+  | nil => cases hs
+  | cons x xs =>
+    simp only [List.foldl_cons]
+    clear hs
+    induction xs generalizing f x with
+    | nil => exact hf
+    | cons y ys ih => exact ih (f := .Apply f x) hf y
+
+private theorem shape (a : Call) : applied a.eo := by
+  obtain ⟨n, h⟩ := a
+  change applied n.toEo
+  unfold isCall at h
+  split at h <;> try contradiction
+  all_goals
+    rw [toEo_app, Op.eoShape, toEo, nodeEoShape]
+    simp only [isFnSkolemTerm, Bool.false_eq_true, ite_false]
+    apply spine
+    · trivial
+    · simpa using h
+
+/-- A nonempty application headed by a symbol is distinct from every
+built-in operator tested by flattening, consumption and inclusion. -/
+private theorem excludes (a : Call) {t : Term} (h : ¬ applied t) : a.eo ≠ t :=
+  fun e => h (e ▸ a.shape)
+
+@[simp] theorem neStuck (a : Call) : a.eo ≠ .Stuck := a.excludes id
+
+@[simp] theorem neConst (a : Call) (i t) : a.eo ≠ .UConst i t := a.excludes id
+
+@[simp] theorem neVar (a : Call) (x t) : a.eo ≠ .Var x t := a.excludes id
+
+@[simp] theorem neOp (a : Call) (op) : a.eo ≠ .UOp op := a.excludes id
+
+@[simp] theorem neOp1 (a : Call) (op x) : a.eo ≠ .Apply (.UOp op) x := a.excludes id
+
+@[simp] theorem neOp2 (a : Call) (op x y) : a.eo ≠ .Apply (.Apply (.UOp op) x) y := a.excludes id
+
+@[simp] theorem neIte (a : Call) (c x y) : a.eo ≠ .Apply (.Apply (.Apply (.UOp .ite) c) x) y := a.excludes id
+
+theorem nullable (a : Call) : __re_nullable a.eo = .Stuck := by
+  apply __re_nullable.eq_11 <;> simp
+
+theorem derivative (a : Call) (c : Nat) : __derivative (.String [c]) a.eo = .Stuck := by
+  apply __derivative.eq_13 <;> simp
+
+end Call
+
 private abbrev allChar : Term := .UOp .re_allchar
 private abbrev noneRe : Term := .UOp .re_none
 private abbrev eps : Term := .Apply (.UOp .str_to_re) (.String [])

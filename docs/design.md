@@ -121,19 +121,15 @@ in telos's own specification files, including ordinary node operations.
    cases, including regex evaluation, consumption and sequence multiset
    comparisons. The profile reports when a fallback builds a CPC formula
    and when regex consumption translates the inputs to compute a result.
-2. Keep applications of uninterpreted functions returning regexes on
-   nodes during [consumption](../Telos/Core/Theory/Strings/ReConsume.lean)
-   and [inclusion](../Telos/Core/Theory/Strings/ReInclNodes.lean).
-   For example, declare `(declare-fun f (String) RegLan)` and let `r`
-   be `(f x)` for a string variable `x`. Matching `"a"` against
-   `(re.++ (str.to_re "a") (re.* r))` runs the checker for
-   `str-in-re-consume`. Simplifying `(re.inter r (re.comp (re.* r)))`
-   to `re.none` also translates both operands to CPC terms.
-3. Extend [sequence element comparisons](../Telos/Core/Theory/Strings/SeqEval.lean)
+2. Extend [sequence element comparisons](../Telos/Core/Theory/Strings/SeqEval.lean)
    to symbolic sets nested inside other sets or longer sequences.
-   `SeqEval.compositeMismatch` can still translate both elements to CPC
-   terms when the node check cannot decide a comparison.
-4. Keep term construction for proof export separate from solving. Check
+   For example, take the sequences `a = [{x}, {0}]` and
+   `b = [{y}, {1}]` for integer variables `x` and `y`. Evaluating
+   `(seq.indexof (seq.++ (seq.unit a) (seq.unit b)) (seq.unit b) 0)`
+   yields `1`. The sets `{0}` and `{1}` establish the mismatch regardless
+   of the values of `x` and `y`. Currently `SeqEval.compositeMismatch`
+   translates both sequences to CPC terms to find it.
+3. Keep term construction for proof export separate from solving. Check
    that the same inputs give the same results with and without proof output.
 
 Run `python3 scripts/logos-runtime.py --scope all --files --symbols` for

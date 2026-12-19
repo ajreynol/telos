@@ -1272,6 +1272,30 @@ private def reBound : Node := .boundVar "r" .regExp
 #guard nodeIncludes (star reVar) (star reVar)
 #guard ReIncl.nodeSearch (star reVar) (literal (lit "a")) == some false
 
+-- Flattening preserves the function and all its arguments. Only the
+-- surrounding components can consume characters.
+private def reFn := Node.var "f" (.function .string .regExp)
+private def reCall := applyUF reFn #[str]
+private def reFn2 := Node.boundVar "g" (.function .string (.function .string .regExp))
+private def reCall2 := applyUF reFn2 #[u, concat #[str, lit "a"]]
+#guard (ReConsume.pieces? (applyUF reFn #[])).isNone
+#guard (byReConsume (membership (lit "a") reCall)).any Option.isNone
+#guard consumeStep (lit "5ab") (regexCat #[digRange, reCall]) (membership (lit "ab") reCall)
+#guard consumeStep (lit "ab5") (regexCat #[reCall2, digRange]) (membership (lit "ab") reCall2)
+#guard consumeStep (concat #[lit "5", str, lit "6"]) (regexCat #[digRange, reCall2, digRange])
+  (membership str reCall2)
+#guard consumeStep (lit "a") (regexCat #[reCall, digRange]) mkFalse
+#guard nodeIncludes (star reCall) reCall
+#guard nodeIncludes (star reCall2) reCall2
+#guard nodeIncludes (star reCall) emptyRe
+#guard ReIncl.nodeSearch (star reCall) (applyUF reFn #[u]) == some false
+#guard ReIncl.nodeSearch (star reCall2) (applyUF reFn2 #[u, str]) == some false
+#guard [reCall, reCall2].all fun r => Id.run do
+  let some flat := ReIncl.flat? r | return false
+  let some .stuck := flat.nullable? | return false
+  let some .stuck := flat.char? 97 | return false
+  return blockedEval (compOf r) && ReIncl.nodeSearch (star r) (literal (lit "a")) == some false
+
 -- CPC keeps the whole conditional as one component. Both ends can
 -- consume their literals, leaving the original branches in place.
 private def reIte := iteNode p (literal (lit "a")) (literal (lit "b"))

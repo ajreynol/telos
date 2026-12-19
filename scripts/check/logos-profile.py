@@ -82,8 +82,8 @@ def main():
                   "regex-inclusion-star": (6, 8), "regex-inclusion-nested": (4, 6),
                   "regex-inclusion-symbolic-prefix": (5, 6), "regex-inclusion-skipped": (7, 5),
                   "regex-inclusion-flat": (8, 5), "regex-inclusion-ite": (8, 4),
-                  "regex-inclusion-range": (7, 5)}
-    consumptions = {"regex-inclusion-ite": 10, "regex-inclusion-range": 9}
+                  "regex-inclusion-range": (7, 5), "regex-inclusion-uf": (8, 5)}
+    consumptions = {"regex-inclusion-ite": 10, "regex-inclusion-range": 9, "regex-inclusion-uf": 10}
     rewrites = {case.stem: case for case in (ROOT / "test/rewriter").glob("*.smt2")}
     if missing := inclusions.keys() - rewrites.keys():
         sys.exit(f"Missing regex inclusion examples {sorted(missing)}")

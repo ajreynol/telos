@@ -48,6 +48,7 @@ inductive Token where
   | literal (l : Letter)
   | free (name : String)
   | bound (name : String)
+  | call (a : ReAtom.Call)
   | anyChar
   | range (lo hi : Endpoint)
   | complement (body : Node)
@@ -116,6 +117,7 @@ def collectRegex : List Token → List Letter → List Node
   | .literal a :: rs, rev => collectRegex rs (a :: rev)
   | .free x :: rs, rev => flush rev (.var x .regExp :: collectRegex rs [])
   | .bound x :: rs, rev => flush rev (.boundVar x .regExp :: collectRegex rs [])
+  | .call a :: rs, rev => flush rev (a.node :: collectRegex rs [])
   | .anyChar :: rs, rev => flush rev (mkNode .REGEXP_ALLCHAR #[] :: collectRegex rs [])
   | .range lo hi :: rs, rev =>
     flush rev (mkNode .REGEXP_RANGE #[lo.node, hi.node] :: collectRegex rs [])
@@ -183,7 +185,7 @@ def pieces? (r : Node) : Option Pieces :=
   | .app (.kind k) cs => do
     if 2 ≤ cs.size then combine? k (← cs.attach.toList.mapM fun c => pieces? c.1)
     else none
-  | _ => none
+  | n => if h : ReAtom.isCall n then some (.fixed [.call ⟨n, h⟩]) else none
 termination_by sizeOf r
 decreasing_by
   all_goals first

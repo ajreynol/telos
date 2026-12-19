@@ -90,7 +90,7 @@ private theorem constantSound {a : Flat} {r : Regex} (h : constant? a = some r) 
   | epsilon | empty | all => cases h; rfl
   | atom t =>
     cases t with
-    | free | bound | conditional => contradiction
+    | free | bound | conditional | call => contradiction
     | literal l => cases l <;> cases h; rfl
     | anyChar => cases h; rfl
     | range l u => cases l <;> cases u <;> cases h; rfl
@@ -128,7 +128,10 @@ private theorem sameEndpointSound {a b : Endpoint} {v : Bool} (h : sameEndpoint?
 
 private theorem sameTokenSound {a b : Token} {v : Bool} (h : sameToken? a b = some v) :
     v = true ↔ tokenEo a = tokenEo b := by
-  cases a <;> cases b <;> simp [sameToken?, tokenEo, eoApp1, eoApp2] at h ⊢
+  cases a <;> cases b <;> simp [sameToken?, tokenEo, eoApp1, eoApp2,
+    Ne.symm (ReAtom.Call.neConst _ _ _), Ne.symm (ReAtom.Call.neVar _ _ _),
+    Ne.symm (ReAtom.Call.neOp _ _), Ne.symm (ReAtom.Call.neOp1 _ _ _),
+    Ne.symm (ReAtom.Call.neOp2 _ _ _ _), Ne.symm (ReAtom.Call.neIte _ _ _ _)] at h ⊢
   all_goals try exact sameNodeSound h
   all_goals try (subst v; simp)
   rename_i a b
@@ -206,7 +209,7 @@ private theorem sameFlatSound {a b : Flat} {v : Bool} (h : sameFlat? a b = some 
         | false => simp at e; simp [he] at h; simp [e, ← h]
         | true => simp at e; simp [he] at h; simpa [e] using ihb h
     · simp [hk] at h; simp [hk, ← h]
-  all_goals cases ‹Token› <;> simp_all [tokenEo, eoApp1, eoApp2]
+  all_goals cases ‹Token› <;> simp_all [tokenEo, eoApp1, eoApp2, Ne.symm (ReAtom.Call.neOp _ _)]
 
 open Ops
 
@@ -338,6 +341,7 @@ private theorem nullableOk {r : Flat} {v : Verdict} (h : r.nullable? = some v) :
     | complement n =>
       obtain ⟨a, ha, rfl⟩ := Option.map_eq_some_iff.mp h
       rw [Flat.eo, tokenEo, eoApp1, __re_nullable.eq_10, nodeNullable_sound ha, neg_eo]
+    | call a => cases h; exact a.nullable
     | anyChar | range | free | bound | conditional => cases h; rfl
   | binary k a b iha ihb =>
     simp only [Flat.nullable?, bind, Option.bind_eq_some_iff, pure, Option.some.injEq] at h
@@ -356,6 +360,7 @@ private theorem blockedOk (c : Nat) {r : Flat} (h : r.blocked = true) :
   | epsilon | empty | all => contradiction
   | atom t =>
     cases t with
+    | call a => exact a.derivative c
     | free | bound | conditional => rfl
     | literal l =>
       cases l with

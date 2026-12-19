@@ -732,7 +732,10 @@ private theorem test_stuck (deriv : Bool) (c : Nat) {r : Node} (h : blockedTest 
       · have hn : deriv = false := by simpa using hd
         rw [toEo_chain_const (op := .re_concat) (e := .Apply (.UOp .str_to_re) (.String [])) rfl hs]
         exact chain_stuck deriv c (.inr (.inr ⟨hn, rfl⟩)) _ hw
-  · contradiction
+  · let a : ReAtom.Call := ⟨_, h⟩
+    cases deriv
+    · exact a.nullable
+    · exact a.derivative c
 
 theorem derivative_stuck (c : Nat) {r : Node} (h : blockedTest true r = true) :
     __derivative (.String [c]) r.toEo = .Stuck := test_stuck true c h
