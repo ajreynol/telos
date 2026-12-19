@@ -252,8 +252,20 @@ private theorem stopped {s t : Term} {u v : Bool} (h : Start s u) (k : Start t v
     _ _ _ _ (DtRewrite.sortNotStuck T)
   all_goals intros; subst s; subst t; exact notBoth rfl rfl
 
+private abbrev ComparesAt (T : TypeNode) (cmp : Node → Node → Option Bool) : Prop :=
+  ∀ a b v, cmp a b = some v → SetEval.cmp T a b = .Boolean v
+
+private theorem cmp_ne {T : TypeNode} {a b : Node} (h : SetEval.cmp T a b = .Boolean true) :
+    a.toEo ≠ b.toEo := by
+  intro e
+  unfold SetEval.cmp at h
+  rw [e] at h
+  by_cases hb : b.toEo = .Stuck
+  · rw [hb] at h; cases h
+  · rw [eo_eq_self hb, eo_ite_true] at h; cases h
+
 private theorem compareUnits_sound {T : TypeNode} {cmp : Node → Node → Option Bool}
-    (hc : ∀ a b v, cmp a b = some v → SetEval.cmp T a b = .Boolean v)
+    (hc : ComparesAt T cmp)
     (X : Term) (root : Bool) {v : Bool} (h : compareUnits? cmp xs ys = some v) :
     __seq_distinct_terms (word X root xs) (word X root ys) T.toEo = .Boolean v ∧
       (v = true → seq X xs ≠ seq X ys) := by
@@ -302,12 +314,7 @@ private theorem compareUnits_sound {T : TypeNode} {cmp : Node → Node → Optio
       · cases h
         refine ⟨eo_ite_true _ _, fun _ hxy => ?_⟩
         rw [seq_cons, seq_cons, element hx, element hy] at hxy
-        have hab := (Term.Apply.inj (Term.Apply.inj (Term.Apply.inj hxy).1).2).2
-        unfold SetEval.cmp at he
-        rw [hab] at he
-        by_cases hb : b.toEo = .Stuck
-        · rw [hb] at he; cases he
-        · rw [eo_eq_self hb, eo_ite_true] at he; cases he
+        exact cmp_ne he (Term.Apply.inj (Term.Apply.inj (Term.Apply.inj hxy).1).2).2
 
 private theorem contextOf [LogosFacts] (hC : E ≠ .Char) (hn : nilOf (.Seq E) = some N)
     (ht : N.smtTypeF = .Seq E) : ∃ X, Context E N X := by
@@ -330,6 +337,145 @@ private theorem wordEq [LogosFacts] (C : Context E N X) (h : parts? (.Seq E) N s
   rw [hs, mkList_toEo C.facts.toEo ht, C.shape] at hn ⊢
   exact ⟨rfl, hn⟩
 
+open SetEval in
+private theorem sameElements {T P a b xs ys} (l : Spine T P a xs) (r : Spine T P b ys) :
+    a.toEo = b.toEo → xs.map toEo = ys.map toEo := by
+  induction l generalizing b ys <;> cases r <;> simp [emptyEo, joinEo, oneEo]
+  rename_i ih _ _ _ _ tail
+  exact fun he ht => ⟨he, ih tail ht⟩
+
+open SetEval in
+private theorem absent_sound {T P x b ys v cmp} (hc : ComparesAt T cmp) (r : Spine T P b ys)
+    (h : absent? cmp x ys = some v) :
+    __set_is_not_subset (one x).toEo b.toEo T.toEo = .Boolean v := by
+  have ht := DtRewrite.sortNotStuck T
+  rw [oneEo]
+  induction r with
+  | empty => cases h; rw [emptyEo, __set_is_not_subset.eq_4 _ _ _ ht]
+  | @single y _ =>
+    rw [absent?] at h
+    obtain ⟨p, hp, h⟩ := Option.bind_eq_some_iff.mp h
+    rw [oneEo, __set_is_not_subset.eq_5 _ _ _ ht]
+    have he := hc _ _ _ hp
+    cases p <;> cases h <;> exact he
+  | @cons y s ys _ _ ih =>
+    rw [absent?] at h
+    obtain ⟨p, hp, h⟩ := Option.bind_eq_some_iff.mp h
+    have he := hc _ _ _ hp
+    unfold SetEval.cmp at he
+    rw [joinEo, oneEo, __set_is_not_subset.eq_6 _ _ _ _ ht, he]
+    cases p
+    · cases h; rfl
+    · rw [eo_ite_true]; exact ih h
+
+open SetEval in
+private theorem missing_sound {T P a b xs ys v cmp} (hc : ComparesAt T cmp)
+    (l : Spine T P a xs) (r : Spine T P b ys)
+    (h : missing? cmp ys xs = some v) :
+    __set_is_not_subset a.toEo b.toEo T.toEo = .Boolean v := by
+  have ht := DtRewrite.sortNotStuck T
+  induction l with
+  | empty => cases h; rw [emptyEo, __set_is_not_subset.eq_3 _ _ _ r.alive ht]
+  | single =>
+    rw [missing?] at h
+    obtain ⟨p, hp, h⟩ := Option.bind_eq_some_iff.mp h
+    cases p <;> cases h <;> exact absent_sound hc r hp
+  | @cons x s xs _ _ ih =>
+    rw [missing?] at h
+    obtain ⟨p, hp, h⟩ := Option.bind_eq_some_iff.mp h
+    have he := absent_sound hc r hp
+    rw [oneEo] at he
+    rw [joinEo, oneEo, __set_is_not_subset.eq_7 _ _ _ _ r.alive ht, he]
+    cases p
+    · rw [eo_ite_false]; exact ih h
+    · cases h; rfl
+
+private theorem absent_ne {T x ys cmp} (hc : ComparesAt T cmp) (h : absent? cmp x ys = some true) :
+    x.toEo ∉ ys.map toEo := by
+  induction ys with
+  | nil => simp
+  | cons y ys ih =>
+    rw [absent?] at h
+    obtain ⟨p, hp, h⟩ := Option.bind_eq_some_iff.mp h
+    cases p
+    · cases h
+    · simp [ih h, cmp_ne (hc _ _ _ hp)]
+
+private theorem missing_ne {T xs ys cmp} (hc : ComparesAt T cmp) (h : missing? cmp ys xs = some true) :
+    ¬ xs.map toEo ⊆ ys.map toEo := by
+  induction xs with
+  | nil => cases h
+  | cons x xs ih =>
+    rw [missing?] at h
+    obtain ⟨p, hp, h⟩ := Option.bind_eq_some_iff.mp h
+    cases p
+    · simp [ih h]
+    · simp [absent_ne hc hp]
+
+private theorem or_reverse {x y : Term} {v : Bool} (h : __eo_or x y = .Boolean v) :
+    __eo_or y x = .Boolean v := by
+  unfold __eo_or at h
+  split at h
+  · simpa [__eo_or, native_or, Bool.or_comm] using h
+  · simp only [__eo_requires, native_ite] at h
+    split at h
+    · split at h <;> cases h
+    · cases h
+  · cases h
+
+/-- A Boolean comparison of sets already accounts for both non-inclusion
+tests, so it also certifies the comparison in the opposite direction. -/
+private theorem reverseSets {T cmp} (hc : ComparesAt (.set T) cmp) :
+    ComparesAt (.set T) (fun x y => cmp y x) := by
+  intro a b v h
+  have he := hc b a v h
+  unfold SetEval.cmp at he ⊢
+  by_cases hb : b.toEo = .Stuck
+  · rw [hb] at he; cases he
+  by_cases ha : a.toEo = .Stuck
+  · rw [ha, __eo_eq.eq_2 _ hb] at he; cases he
+  by_cases e : a.toEo = b.toEo
+  · rw [e] at he ⊢; exact he
+  rw [eo_eq hb ha, decide_eq_false e, eo_ite_false,
+      show (TypeNode.set T).toEo = .Apply (.UOp .Set) T.toEo by simp [TypeNode.toEo],
+      __are_distinct_terms_type.eq_9 _ _ _ hb ha] at he
+  rw [eo_eq ha hb, decide_eq_false (Ne.symm e), eo_ite_false,
+      show (TypeNode.set T).toEo = .Apply (.UOp .Set) T.toEo by simp [TypeNode.toEo],
+      __are_distinct_terms_type.eq_9 _ _ _ ha hb]
+  exact or_reverse he
+
+private theorem compareSetElems_sound {T a b v cmp} (hc : ComparesAt T cmp)
+    (h : compareSetElems? T cmp a b = some v) :
+    SetEval.cmp (.set T) a b = .Boolean v := by
+  unfold compareSetElems? at h
+  obtain ⟨xs, hx, h⟩ := Option.bind_eq_some_iff.mp h
+  obtain ⟨ys, hy, h⟩ := Option.bind_eq_some_iff.mp h
+  obtain ⟨p, hp, h⟩ := Option.bind_eq_some_iff.mp h
+  have finish {cmp' : Node → Node → Option Bool} (hc' : ComparesAt T cmp') {q}
+      (hq : missing? cmp' xs ys = some q) (h : some (p || q) = some v) :
+      SetEval.cmp (.set T) a b = .Boolean v := by
+    have l := SetEval.spineOf (P := fun _ => True) hx (fun _ _ => trivial)
+    have r := SetEval.spineOf (P := fun _ => True) hy (fun _ _ => trivial)
+    rw [SetEval.cmp, eo_eq l.alive r.alive]
+    by_cases e : b.toEo = a.toEo
+    · rw [decide_eq_true e, eo_ite_true]
+      have hs := sameElements r l e
+      have hv : v ≠ true := by
+        rintro rfl
+        rcases Bool.or_eq_true_iff.mp (Option.some.inj h) with hv | hv
+        · subst p; exact missing_ne hc hp (by rw [hs])
+        · subst q; exact missing_ne hc' hq (by rw [hs])
+      simp [hv]
+    · rw [decide_eq_false e, eo_ite_false,
+        show (TypeNode.set T).toEo = .Apply (.UOp .Set) T.toEo by simp [TypeNode.toEo],
+        __are_distinct_terms_type.eq_9 _ _ _ l.alive r.alive, missing_sound hc l r hp, missing_sound hc' r l hq]
+      cases p <;> cases q <;> cases h <;> rfl
+  split at h
+  · cases h
+    exact finish (reverseSets hc) hp (by simp)
+  · obtain ⟨q, hq, h⟩ := Option.bind_eq_some_iff.mp h
+    exact finish hc hq h
+
 private theorem compareValue_sound [LogosFacts] (T : TypeNode) (a b : Node) (v : Bool)
     (h : compareValue? T a b = some v) : SetEval.cmp T a b = .Boolean v := by
   rw [compareValue?.eq_def] at h
@@ -348,7 +494,7 @@ private theorem compareValue_sound [LogosFacts] (T : TypeNode) (a b : Node) (v :
     · rename_i hv
       cases h
       exact (SetEval.valueFacts _).2 hv.1 hv.2
-    · cases h
+    · exact compareSetElems_sound (compareValue_sound _) h
   · rename_i U
     split at h
     · split at h
@@ -386,106 +532,15 @@ private theorem compareValue_term [LogosFacts] {T a b v} (h : compareValue? T a 
   rw [DtRewrite.compareTerms, DtRewrite.typeOf (T := T) (n := a) (beq_iff_eq.mp typed)]
   exact he
 
-open SetEval in
-private theorem sameElements {T P a b xs ys} (l : Spine T P a xs) (r : Spine T P b ys) :
-    a.toEo = b.toEo → xs.map toEo = ys.map toEo := by
-  induction l generalizing b ys <;> cases r <;> simp [emptyEo, joinEo, oneEo]
-  rename_i ih _ _ _ _ tail
-  exact fun he ht => ⟨he, ih tail ht⟩
-
-open SetEval in
-private theorem absent_sound [LogosFacts] {T P x b ys v} (r : Spine T P b ys)
-    (h : absent? T x ys = some v) :
-    __set_is_not_subset (one x).toEo b.toEo T.toEo = .Boolean v := by
-  have ht := DtRewrite.sortNotStuck T
-  rw [oneEo]
-  induction r with
-  | empty => cases h; rw [emptyEo, __set_is_not_subset.eq_4 _ _ _ ht]
-  | @single y _ =>
-    rw [absent?] at h
-    obtain ⟨p, hp, h⟩ := Option.bind_eq_some_iff.mp h
-    rw [oneEo, __set_is_not_subset.eq_5 _ _ _ ht]
-    have he := compareValue_sound _ _ _ _ hp
-    cases p <;> cases h <;> exact he
-  | @cons y s ys _ _ ih =>
-    rw [absent?] at h
-    obtain ⟨p, hp, h⟩ := Option.bind_eq_some_iff.mp h
-    have he := compareValue_sound _ _ _ _ hp
-    unfold SetEval.cmp at he
-    rw [joinEo, oneEo, __set_is_not_subset.eq_6 _ _ _ _ ht, he]
-    cases p
-    · cases h; rfl
-    · rw [eo_ite_true]; exact ih h
-
-open SetEval in
-private theorem missing_sound [LogosFacts] {T P a b xs ys v} (l : Spine T P a xs) (r : Spine T P b ys)
-    (h : missing? T ys xs = some v) :
-    __set_is_not_subset a.toEo b.toEo T.toEo = .Boolean v := by
-  have ht := DtRewrite.sortNotStuck T
-  induction l with
-  | empty => cases h; rw [emptyEo, __set_is_not_subset.eq_3 _ _ _ r.alive ht]
-  | single =>
-    rw [missing?] at h
-    obtain ⟨p, hp, h⟩ := Option.bind_eq_some_iff.mp h
-    cases p <;> cases h <;> exact absent_sound r hp
-  | @cons x s xs _ _ ih =>
-    rw [missing?] at h
-    obtain ⟨p, hp, h⟩ := Option.bind_eq_some_iff.mp h
-    have he := absent_sound r hp
-    rw [oneEo] at he
-    rw [joinEo, oneEo, __set_is_not_subset.eq_7 _ _ _ _ r.alive ht, he]
-    cases p
-    · rw [eo_ite_false]; exact ih h
-    · cases h; rfl
-
-private theorem absent_ne [LogosFacts] {T x ys} (h : absent? T x ys = some true) :
-    x.toEo ∉ ys.map toEo := by
-  induction ys with
-  | nil => simp
-  | cons y ys ih =>
-    rw [absent?] at h
-    obtain ⟨p, hp, h⟩ := Option.bind_eq_some_iff.mp h
-    cases p
-    · cases h
-    · simp [ih h, (distinct (compareValue_term hp)).symm]
-
-private theorem missing_ne [LogosFacts] {T xs ys} (h : missing? T ys xs = some true) :
-    ¬ xs.map toEo ⊆ ys.map toEo := by
-  induction xs with
-  | nil => cases h
-  | cons x xs ih =>
-    rw [missing?] at h
-    obtain ⟨p, hp, h⟩ := Option.bind_eq_some_iff.mp h
-    cases p
-    · simp [ih h]
-    · simp [absent_ne hp]
-
-private theorem compareSets_sound [LogosFacts] {T : TypeNode} {a b : Node}
-    (h : compareSets? T a b = some true) :
-    DtRewrite.compareTerms a.toEo b.toEo = .Boolean true := by
+private theorem compareSets_sound [LogosFacts] {T : TypeNode} {a b : Node} {v : Bool}
+    (h : compareSets? T a b = some v) :
+    DtRewrite.compareTerms a.toEo b.toEo = .Boolean v := by
   unfold compareSets? at h
-  have ht : DtRewrite.typedAs a (.set T) = true := by
-    by_contra he
-    simp [he] at h
-  rw [DtRewrite.compareTerms, DtRewrite.typeOf (T := .set T) (n := a) (beq_iff_eq.mp ht),
-    show (TypeNode.set T).toEo = .Apply (.UOp .Set) T.toEo by simp [TypeNode.toEo]]
-  simp [ht] at h
-  obtain ⟨xs, hx, h⟩ := Option.bind_eq_some_iff.mp h
-  obtain ⟨ys, hy, h⟩ := Option.bind_eq_some_iff.mp h
-  obtain ⟨p, hp, h⟩ := Option.bind_eq_some_iff.mp h
-  obtain ⟨q, hq, h⟩ := Option.bind_eq_some_iff.mp h
-  have l := SetEval.spineOf (P := fun _ => True) hx (fun _ _ => trivial)
-  have r := SetEval.spineOf (P := fun _ => True) hy (fun _ _ => trivial)
-  have diff : b.toEo ≠ a.toEo := by
-    intro e
-    have hs := sameElements r l e
-    have h' : p = true ∨ q = true := Bool.or_eq_true_iff.mp (Option.some.inj h)
-    rcases h' with rfl | rfl
-    · exact missing_ne hp (by rw [hs])
-    · exact missing_ne hq (by rw [hs])
-  rw [eo_eq l.alive r.alive, decide_eq_false diff, eo_ite_false,
-    __are_distinct_terms_type.eq_9 _ _ _ l.alive r.alive, missing_sound l r hp, missing_sound r l hq]
-  cases p <;> cases q <;> first | rfl | cases h
+  split at h
+  · rename_i ht
+    rw [DtRewrite.compareTerms, DtRewrite.typeOf (T := .set T) (n := a) (beq_iff_eq.mp ht)]
+    exact compareSetElems_sound (compareValue_sound T) h
+  · cases h
 
 private theorem unitMismatch [LogosFacts] {x y : Node} {T : TypeNode}
     (hx : DtRewrite.typedAs x T = true)

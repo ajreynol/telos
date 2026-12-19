@@ -52,7 +52,29 @@ def compareUnits? (cmp : Node → Node → Option Bool) : List Node → List Nod
     | some a, some b => if ← cmp a b then some true else compareUnits? cmp xs ys
     | _, _ => some false
 
-/-- The exact comparison CPC uses within a sequence of element sort `T`.
+/-- Stop at the first element that CPC cannot distinguish from `x`. -/
+def absent? (cmp : Node → Node → Option Bool) (x : Node) : List Node → Option Bool
+  | [] => some true
+  | y :: ys => do
+    if ← cmp x y then absent? cmp x ys else some false
+
+def missing? (cmp : Node → Node → Option Bool) (ys : List Node) : List Node → Option Bool
+  | [] => some false
+  | x :: xs => do
+    if ← absent? cmp x ys then some true else missing? cmp ys xs
+
+/-- Both non-inclusion tests must return a Boolean. For two singletons
+whose members are sets, the inner comparison already checks both
+directions. Reusing it avoids doubling the work at each nesting level. -/
+def compareSetElems? (U : TypeNode) (cmp : Node → Node → Option Bool) (a b : Node) : Option Bool := do
+  let xs ← SetEval.elems U a
+  let ys ← SetEval.elems U b
+  let xy ← missing? cmp ys xs
+  match U, xs, ys with
+  | .set _, [_], [_] => return xy
+  | _, _, _ => return xy || (← missing? cmp xs ys)
+
+/-- The exact comparison CPC uses for an element of sort `T` inside a set or sequence.
 Keep the unknown case separate from a comparison that returned false. -/
 def compareValue? (T : TypeNode) (a b : Node) : Option Bool := do
   if !DtRewrite.typedAs a T then none
@@ -63,7 +85,7 @@ def compareValue? (T : TypeNode) (a b : Node) : Option Bool := do
     | .set U =>
       if SetEval.value (.set U) a && SetEval.value (.set U) b then
         some (SetEval.apart (.set U) a b)
-      else none
+      else compareSetElems? U (compareValue? U) a b
     | .sequence U =>
       let .Seq E := a.smtTypeF | none
       if E = .Char then none
@@ -73,26 +95,8 @@ def compareValue? (T : TypeNode) (a b : Node) : Option Bool := do
       else none
     | _ => none
 
-/-- Stop at the first element that CPC cannot distinguish from `x`. -/
-def absent? (T : TypeNode) (x : Node) : List Node → Option Bool
-  | [] => some true
-  | y :: ys => do
-    if ← compareValue? T x y then absent? T x ys else some false
-
-def missing? (T : TypeNode) (ys : List Node) : List Node → Option Bool
-  | [] => some false
-  | x :: xs => do
-    if ← absent? T x ys then some true else missing? T ys xs
-
-/-- Both non-inclusion tests must return a Boolean, even if one succeeds.
-An enumeration may contain symbolic elements or sequences. -/
-def compareSets? (U : TypeNode) (a b : Node) : Option Bool := do
-  if !DtRewrite.typedAs a (.set U) then none
-  let xs ← SetEval.elems U a
-  let ys ← SetEval.elems U b
-  let xy ← missing? U ys xs
-  let yx ← missing? U xs ys
-  return xy || yx
+def compareSets? (U : TypeNode) (a b : Node) : Option Bool :=
+  if DtRewrite.typedAs a (.set U) then compareSetElems? U (compareValue? U) a b else none
 
 /-- General CPC comparison for composite shapes without a node rule. -/
 def compositeMismatch (a b : Node) : Bool :=

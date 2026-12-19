@@ -1792,6 +1792,37 @@ private def pairSet (a b : Node) := mkNode .SET_UNION #[singleSet a, singleSet b
   (unitOf (intSet [1, 3]))) mkFalse
 #guard seqEvalStep (StrConcat.contains (unitOf (singleSet (intSet [0, 1])))
   (unitOf (singleSet (intSet [1])))) mkFalse
+
+-- Symbolic set members can occur inside another set or a longer sequence.
+#guard Id.run do
+  let a := singleSet (pairSet x (int 0))
+  let b := singleSet (singleSet (int 1))
+  let c := singleSet (pairSet (.var "y" .integer) (int 1))
+  return SeqEval.compareSets? (.set .integer) a b == some true &&
+    SeqEval.compareSets? (.set .integer) b a == some true &&
+    SeqEval.compareSets? (.set .integer) a c == some false &&
+    seqEvalStep (StrConcat.indexOf (seqOf #[a, b]) (unitOf b) (int 0)) (int 1)
+
+-- The first pair may agree. A difference at the second unit still counts.
+#guard Id.run do
+  let a := seqOf #[singleSet x, singleSet (int 0)]
+  let b := seqOf #[singleSet (.var "y" .integer), singleSet (int 1)]
+  let c := seqOf #[singleSet (.var "y" .integer), singleSet (int 0)]
+  let T := TypeNode.sequence (.set .integer)
+  return SeqEval.compareValue? T a b == some true &&
+    SeqEval.compareValue? T a c == some false &&
+    SeqEval.compareSets? T (singleSet a) (singleSet b) == some true &&
+    SeqEval.compareSets? T (singleSet a) (singleSet c) == some false &&
+    seqEvalStep (StrConcat.contains (unitOf (singleSet a)) (unitOf (singleSet b))) mkFalse
+
+-- An unsupported reverse comparison must also stop an enclosing scan.
+#guard Id.run do
+  let a := pairSet (int 0) y
+  let b := singleSet (int 1)
+  return (SeqEval.compareSets? (.set .integer) (singleSet a) (singleSet b)).isNone &&
+    (SeqEval.compareValue? (.sequence (.set .integer))
+      (seqOf #[a, singleSet (int 0)]) (seqOf #[b, b])).isNone
+
 #guard Id.run do
   let a := mkNode .SET_UNION #[intSet [1], intSet [2]]
   let b := mkNode .SET_UNION #[intSet [2], intSet [1]]

@@ -1,0 +1,10 @@
+1
+1
+false
+(let ((_let_1 (seq.unit (set.singleton (set.union (set.singleton 1) (set.singleton y)))))) (str.indexof (str.++ (seq.unit (set.singleton (set.union (set.singleton 0) (set.singleton x)))) _let_1) _let_1 0))
+1
+(let ((_let_1 (seq.unit (set.singleton 0)))) (let ((_let_2 (seq.unit (set.singleton y)))) (str.indexof (str.++ (seq.unit (str.++ (seq.unit (set.singleton x)) _let_1)) (seq.unit (str.++ _let_2 (seq.unit (set.singleton 1))))) (seq.unit (str.++ _let_2 _let_1)) 0)))
+false
+(let ((_let_1 (seq.unit (set.singleton 0)))) (str.++ (seq.unit (str.++ (seq.unit (set.singleton x)) _let_1)) (seq.unit (str.++ (seq.unit (set.singleton y)) _let_1))))
+1
+false

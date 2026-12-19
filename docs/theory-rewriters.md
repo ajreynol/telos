@@ -240,10 +240,20 @@ pair to the CPC comparison.
 
 Nested comparisons use `DtRewrite.clash?` for constructor clashes and
 `SetEval.apart` for finite set constants. For unions of singletons,
-`SeqEval.compareSets?` also handles symbolic members and sequences.
-It looks for a member that differs from every member of the other set.
-For example, `{x, 0}` differs from `{1}` for any `x`. Both directions of
-non-inclusion must return a Boolean, even when the first finds a witness.
+`SeqEval.compareSetElems?` looks for a member that differs from every
+member of the other set. It uses `SeqEval.compareValue?` recursively
+on the element sort, so sets and sequences can contain each other.
+For example, `{x, 0}` differs from `{1}` for any `x`. Both directions
+of non-inclusion must return a Boolean, even when the first finds a
+witness. When comparing two singletons whose members are themselves
+sets, the inner comparison already checks both directions. The outer
+comparison reuses that result.
+
+Consider the sequences `a = [{x}, {0}]` and `b = [{y}, {1}]` for integer
+variables `x` and `y`. The first pair yields no evidence of a difference.
+The second pair establishes one, so searching for `b` in `[a, b]` returns
+index `1`. If the first comparison is unsupported, the node check stops
+before the second pair and leaves the result to CPC.
 
 An empty sequence cannot contain a concatenation with a `seq.unit`
 anywhere in it. The rewriter proves this for one unit with
