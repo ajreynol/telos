@@ -42,3 +42,24 @@ false
 (= x (str.++ x y))
 (seq.nth x i)
 true
+false
+false
+false
+false
+false
+false
+(let ((_let_1 (seq.unit 2))) (= (seq.unit (str.++ (seq.unit i) _let_1)) (seq.unit (str.++ (seq.unit j) _let_1))))
+1
+false
+false
+false
+false
+(= (seq.unit (str.++ (seq.unit i) x)) (seq.unit (str.++ (seq.unit j) y)))
+false
+(= (seq.unit (str.++ x (seq.unit 1))) (seq.unit (str.++ y (seq.unit 2))))
+(= (seq.unit (as seq.empty (Seq Int))) (seq.unit (str.++ x (seq.unit 1))))
+false
+false
+(= (seq.unit (set.singleton i)) (seq.unit (set.singleton j)))
+false
+false

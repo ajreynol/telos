@@ -190,6 +190,27 @@ private def byStrMultiset (n m : Node) : Option (Rw n) :=
     some ⟨m, .static .strMultiset h (.refl m)⟩
   else none
 
+private def missingUnit (n m : Node) : Option (Certified n m) :=
+  if h : Profile.time "static: side conditions" (fun _ => "str_ctn_multiset_subset")
+      (fun _ => SeqMultiset.check n m) = true then
+    some (.static .seqMultiset h (.refl m))
+  else none
+
+/-- The empty sequence cannot contain a concatenation with a unit.
+Certify the missing unit, then lift that fact to the entire needle. -/
+private def missingUnitInConcat (n m : Node) : Option (Rw n) := do
+  let .app (.kind .STRING_CONTAINS)
+      ⟨[a@(.const (.emptySeq _)), .app (.kind .STRING_CONCAT) cs]⟩ := n | none
+  if m != Node.mkFalse then none
+  let i ← cs.findIdx? (·.getKind == .SEQ_UNIT)
+  let c : ContainsConcat :=
+    ⟨(cs.extract 0 i).toList, ← cs[i]?, (cs.extract (i + 1) cs.size).toList, a, true⟩
+  if hn : c.lhs = n then
+    if hc : c.check = true then
+      let p ← missingUnit c.premise c.rhs
+      return ⟨c.rhs, hn ▸ .containsConcat c hc p (.refl _)⟩
+  none
+
 /-- Certify regrouping, reordering or removal of neutral operands on nodes. -/
 def byAci (n m : Node) : Option (Rw n) :=
   if h : Profile.time "static: side conditions" (fun _ => "aci_norm") (fun _ => Aci.check n m) = true then
@@ -278,11 +299,8 @@ def checkBy (r : CRule) (n m : Node) : Option (Rw n) :=
     | .Seq .Char => byStrMultiset n m
     | .Seq _ =>
       if SeqMultiset.handles n then
-        if h : Profile.time "static: side conditions" (fun _ => "str_ctn_multiset_subset")
-            (fun _ => SeqMultiset.check n m) = true then
-          some ⟨m, .static .seqMultiset h (.refl m)⟩
-        else none
-      else byChecker .str_ctn_multiset_subset n m
+        (missingUnit n m).map fun p => ⟨m, p⟩
+      else (missingUnitInConcat n m).orElse fun _ => byChecker .str_ctn_multiset_subset n m
     | _ => none
   | .str_in_re_eval =>
     match n with

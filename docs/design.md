@@ -126,9 +126,10 @@ in telos's own specification files, including ordinary node operations.
    as testing a complemented symbolic string against the empty word.
    Keep the fallback for undecided comparisons until the node search
    covers the successful rewrites.
-3. Replace the remaining [sequence element comparisons](../Telos/Core/Theory/Strings/SeqEval.lean)
-   in `SeqEval.compositeMismatch`. These can translate two composite
-   values to CPC terms without calling the checker.
+3. Extend [sequence element comparisons](../Telos/Core/Theory/Strings/SeqEval.lean)
+   to more composite values, including unions of symbolic singletons.
+   `SeqEval.compositeMismatch` can still translate both elements to CPC
+   terms when the node check cannot decide a comparison.
 4. Keep term construction for proof export separate from solving. Check
    that the same inputs give the same results with and without proof output.
 

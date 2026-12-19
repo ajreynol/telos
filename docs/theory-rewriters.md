@@ -226,14 +226,27 @@ same empty value for that sort.
 prefix and suffix tests, containment, search and replacement on sequence
 units. The rewriter tries the general string rules only when sequence
 evaluation fails. Equal symbolic elements match. Search stops if it
-cannot decide whether a candidate matches. After `DtRewrite.clash?`,
-`SeqEval.mismatch` can distinguish finite sets by a missing member
-and compare nested sequence units by their elements. A sequence variable
-leaves the comparison undecided. For other composite shapes, the native
-distinctness test compares just the two elements. Extraction can stop
-before a symbolic suffix.
+cannot decide whether a candidate matches. Extraction can stop before
+a symbolic suffix.
 `ConcatEq.mkList` rebuilds the answer using the typed empty sequence,
 a single unit or a concatenation. The exporter emits `seq-eval-op`.
+
+For sequence-valued elements, `SeqEval.compareValue?` checks aligned units
+in order. If CPC finds no mismatch at one position, a later element can
+still distinguish the sequences. An unmatched unit proves a length
+difference, even with a symbolic suffix. A free or bound sequence variable
+stops the scan at that position. Other unsupported components leave the
+pair to the CPC comparison.
+
+Nested comparisons use `DtRewrite.clash?` for constructor clashes and
+`SetEval.apart` for finite sets. When the elements are singleton sets,
+`SeqEval.compareSets?` can also compare symbolic members and sequences.
+It checks both directions of non-inclusion, as CPC does.
+
+An empty sequence cannot contain a concatenation with a `seq.unit`
+anywhere in it. The rewriter proves this for one unit with
+`StaticProc.seqMultiset`, then applies `str-contains-concat-find-contra`
+to the whole needle. The other components can be symbolic.
 
 `StaticProc.lenConcat` and the concatenation rules use
 `LenConcat.checkTyped` to check the type of the empty sequence that

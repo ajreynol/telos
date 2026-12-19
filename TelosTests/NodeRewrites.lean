@@ -704,6 +704,41 @@ private def seqEvalStep (n expected : Node) : Bool := Id.run do
 private def oneTwoOne := seqOf #[int 1, int 2, int 1]
 private def seqTail := concat #[unitOf x, seqVar]
 
+-- Nested comparisons must distinguish an undecided prefix from a mismatch.
+#guard SeqEval.compareValue? (.sequence .integer) nilInt (unitOf x) == some true
+#guard SeqEval.compareValue? (.sequence .integer) (unitOf x) (seqOf #[x, y]) == some true
+#guard SeqEval.compareValue? (.sequence .integer) (seqOf #[x, y]) (unitOf x) == some true
+#guard SeqEval.compareValue? (.sequence .integer) (seqOf #[x, int 1]) (seqOf #[y, int 2]) == some true
+#guard SeqEval.compareValue? (.sequence .integer) (seqOf #[x, int 1]) (seqOf #[y, int 1]) == some false
+#guard SeqEval.compareValue? (.sequence .integer) seqTail (unitOf x) == some false
+#guard SeqEval.compareValue? (.sequence .integer) seqTail nilInt == some true
+#guard SeqEval.compareValue? (.sequence .integer) (concat #[seqVar, unitOf x]) nilInt == some false
+#guard SeqEval.compareValue? (.sequence .integer) (rev seqVar) (unitOf x) == none
+#guard SeqEval.compareValue? (.sequence .boolean) nilInt (unitOf mkTrue) == none
+#guard seqEvalStep (contains (unitOf oneTwoOne) (unitOf (seqOf #[int 1, int 2]))) mkFalse
+#guard seqEvalStep (contains (unitOf (seqOf #[unitOf x, nilInt]))
+  (unitOf (seqOf #[unitOf x, unitOf y]))) mkFalse
+#guard (StringsRewriter.seqEval (contains (unitOf (seqOf #[x, int 1]))
+  (unitOf (seqOf #[y, int 1])))).isNone
+
+#guard seqEvalStep (contains (unitOf (concat #[unitOf (int 1), seqVar]))
+  (unitOf (concat #[unitOf (int 2), seqVar]))) mkFalse
+#guard seqEvalStep (contains (unitOf seqTail) (unitOf nilInt)) mkFalse
+#guard (StringsRewriter.seqEval (contains (unitOf seqTail) (unitOf (unitOf x)))).isNone
+
+private def missingUnitCert {n m : Node} : Certified n m → Bool
+  | .containsConcat _ _ (.static .seqMultiset ..) _ => true
+  | _ => false
+
+private def missingUnitStep (n : Node) : Bool := Id.run do
+  let some r := checkBy .str_ctn_multiset_subset n mkFalse | return false
+  return missingUnitCert r.2 && replay r mkFalse
+
+#guard missingUnitStep (contains nilInt (concat #[unitOf x, seqVar]))
+#guard missingUnitStep (contains nilInt (concat #[seqVar, unitOf x, seqVar]))
+#guard missingUnitStep (contains nilInt (concat #[seqVar, unitOf x]))
+#guard (checkBy .str_ctn_multiset_subset (contains nilInt seqTail) mkTrue).isNone
+
 -- A unit may be symbolic. Skip a candidate only after proving a mismatch.
 #guard seqEvalStep (contains oneTwoOne (seqOf #[int 2, int 1])) mkTrue
 #guard seqEvalStep (contains oneTwoOne (seqOf #[int 1, int 1])) mkFalse
@@ -1426,6 +1461,12 @@ private def singleSet (a : Node) := mkNode .SET_SINGLETON #[a]
 
 -- Membership in a sequence of sets distinguishes missing elements.
 -- A permutation of one enumeration is not a mismatch.
+#guard SeqEval.compareSets? .integer (singleSet x) (singleSet y) == some false
+#guard SeqEval.compareSets? .integer (singleSet x) e == some true
+#guard SeqEval.compareSets? .integer e (singleSet x) == some true
+#guard seqEvalStep (StrConcat.contains (unitOf (singleSet x)) (unitOf e)) mkFalse
+#guard seqEvalStep (StrConcat.contains (unitOf (singleSet (unitOf (int 1))))
+  (unitOf (singleSet (unitOf (int 2))))) mkFalse
 #guard seqEvalStep (StrConcat.contains (seqOf #[intSet [0], intSet [1, 2]])
   (unitOf (intSet [1, 3]))) mkFalse
 #guard seqEvalStep (StrConcat.contains (unitOf (singleSet (intSet [0, 1])))

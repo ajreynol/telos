@@ -36,6 +36,56 @@ def nth? : List Node → Int → Option Node
   | [], _ => none
   | x :: xs, i => if i = 0 then element? x else nth? xs (i - 1)
 
+/-- A sequence variable stops the scan without witnessing a mismatch.
+Other unrecognized components leave the comparison to the general test. -/
+def component? : Node → Option (Option Node)
+  | .var .. | .boundVar .. => some none
+  | x => (element? x).map some
+
+/-- Compare aligned units. An unmatched unit witnesses a length
+difference, even when a symbolic suffix follows it. -/
+def compareUnits? (cmp : Node → Node → Option Bool) : List Node → List Node → Option Bool
+  | [], [] => some false
+  | [], x :: _ | x :: _, [] => (component? x).map Option.isSome
+  | x :: xs, y :: ys => do
+    match ← component? x, ← component? y with
+    | some a, some b => if ← cmp a b then some true else compareUnits? cmp xs ys
+    | _, _ => some false
+
+/-- The exact comparison CPC uses within a sequence of element sort `T`.
+Keep the unknown case separate from a comparison that returned false. -/
+def compareValue? (T : TypeNode) (a b : Node) : Option Bool := do
+  if !DtRewrite.typedAs a T then none
+  match DtRewrite.clash? a b with
+  | some v => some v
+  | none =>
+    match T with
+    | .set U =>
+      if SetEval.value (.set U) a && SetEval.value (.set U) b then
+        some (SetEval.apart (.set U) a b)
+      else none
+    | .sequence U =>
+      let .Seq E := a.smtTypeF | none
+      if E = .Char then none
+      let N ← nilOf (.Seq E)
+      if N.smtTypeF = .Seq E then
+        compareUnits? (compareValue? U) (← parts? (.Seq E) N a) (← parts? (.Seq E) N b)
+      else none
+    | _ => none
+
+/-- Set comparison tests non-inclusion in both directions. A singleton
+may contain a symbolic element or itself contain a sequence. -/
+def compareSets? (U : TypeNode) (a b : Node) : Option Bool := do
+  if !DtRewrite.typedAs a (.set U) then none
+  match a, b with
+  | .const (.emptySet _), .app (.kind .SET_SINGLETON) ⟨[_]⟩
+  | .app (.kind .SET_SINGLETON) ⟨[_]⟩, .const (.emptySet _) => some true
+  | .app (.kind .SET_SINGLETON) ⟨[x]⟩, .app (.kind .SET_SINGLETON) ⟨[y]⟩ =>
+    let xy ← compareValue? U x y
+    let yx ← compareValue? U y x
+    return xy || yx
+  | _, _ => none
+
 /-- General CPC comparison for composite shapes without a node rule. -/
 def compositeMismatch (a b : Node) : Bool :=
   Profile.time "strategy: sequence comparison" (fun _ => a.shapeName ++ " / " ++ b.shapeName) fun _ =>
@@ -53,15 +103,20 @@ def mismatch (a b : Node) : Bool :=
   | some v => v
   | none =>
     match a.typeHint with
-    | some T@(.set _) =>
+    | some T@(.set U) =>
       if SetEval.value T a && SetEval.value T b then SetEval.apart T a b
-      else compositeMismatch a b
+      else match compareSets? U a b with
+        | some v => v
+        | none => compositeMismatch a b
     | some (.sequence T) =>
       match a, b with
       | .var .., _ | .boundVar .., _ | _, .var .. | _, .boundVar .. => false
       | .app (.kind .SEQ_UNIT) ⟨[x]⟩, .app (.kind .SEQ_UNIT) ⟨[y]⟩ =>
         if DtRewrite.typedAs x T then mismatch x y else compositeMismatch a b
-      | _, _ => compositeMismatch a b
+      | _, _ =>
+        match compareValue? (.sequence T) a b with
+        | some v => v
+        | none => compositeMismatch a b
     | some (.datatype ..) | some (.tuple ..) => compositeMismatch a b
     | _ => false
 

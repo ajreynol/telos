@@ -174,6 +174,265 @@ private theorem distinct {a b : Node} (hd : DtRewrite.compareTerms a.toEo b.toEo
   · rw [ha] at hd; cases hd
   · rw [eo_eq_self ha, eo_ite_true] at hd; cases hd
 
+/-- At the root CPC drops the concatenation around a single unit. A tail
+of an existing concatenation keeps the wrapper, even around one unit. -/
+private def word (X : Term) (root : Bool) (xs : List Node) : Term :=
+  if root then form .str_concat (nil X) (xs.map toEo) else seq X xs
+
+private theorem headCompare {T : TypeNode} {x y a b : Node} {v : Bool}
+    (X : Term) (root : Bool) (xs ys : List Node)
+    (hx : element? x = some a) (hy : element? y = some b)
+    (hd : SetEval.cmp T a b = .Boolean v) :
+    __seq_distinct_terms (word X root (x :: xs)) (word X root (y :: ys)) T.toEo =
+      __eo_ite (.Boolean v) (.Boolean true) (__seq_distinct_terms (seq X xs) (seq X ys) T.toEo) := by
+  have ht := DtRewrite.sortNotStuck T
+  unfold SetEval.cmp at hd
+  cases root
+  · change __seq_distinct_terms (seq X (x :: xs)) (seq X (y :: ys)) _ = _
+    rw [seq_cons X x, seq_cons X y, element hx, element hy, __seq_distinct_terms.eq_4 _ _ _ _ _ ht, hd]
+  cases xs <;> cases ys
+  · change __seq_distinct_terms x.toEo y.toEo _ = _
+    rw [element hx, element hy, __seq_distinct_terms.eq_5 _ _ _ ht, hd]
+    change _ = __eo_ite _ _ (__seq_distinct_terms (.UOp1 .seq_empty (.Apply (.UOp .Seq) X))
+      (.UOp1 .seq_empty (.Apply (.UOp .Seq) X)) _)
+    rw [__seq_distinct_terms.eq_8 _ _ _ (by simp) ht]
+    cases v <;> rfl
+  · rename_i y' ys
+    change __seq_distinct_terms x.toEo (seq X (y :: y' :: ys)) _ = _
+    rw [seq_cons, element hx, element hy, __seq_distinct_terms.eq_7 _ _ _ _ ht, hd]
+    rw [show seq X [] = .UOp1 .seq_empty (.Apply (.UOp .Seq) X) from rfl,
+      __seq_distinct_terms.eq_9 _ _ _ (seq_ne _ _) (by simp [seq_cons]) ht]
+  · rename_i x' xs
+    change __seq_distinct_terms (seq X (x :: x' :: xs)) y.toEo _ = _
+    rw [seq_cons, element hx, element hy, __seq_distinct_terms.eq_6 _ _ _ _ ht, hd]
+    rw [show seq X [] = .UOp1 .seq_empty (.Apply (.UOp .Seq) X) from rfl,
+      __seq_distinct_terms.eq_8 _ _ _ (seq_ne _ _) ht]
+  · rename_i x' xs y' ys
+    change __seq_distinct_terms (seq X (x :: x' :: xs)) (seq X (y :: y' :: ys)) _ = _
+    rw [seq_cons X x, seq_cons X y, element hx, element hy, __seq_distinct_terms.eq_4 _ _ _ _ _ ht, hd]
+
+private structure Start (t : Term) (v : Bool) : Prop where
+  live : t ≠ .Stuck
+  nonnil : ∀ U, t ≠ .UOp1 .seq_empty (.Apply (.UOp .Seq) U)
+  test : __seq_is_non_empty t = .Boolean v
+
+private theorem start {x : Node} {a : Option Node} (X : Term) (root : Bool) (xs : List Node)
+    (h : component? x = some a) : Start (word X root (x :: xs)) a.isSome := by
+  unfold component? at h
+  split at h
+  · cases h
+    cases root <;> cases xs <;> simp [word, form, seq, chain, eoRightAssocNil, eoApp2, Node.toEo] <;>
+      exact ⟨by simp, by simp, rfl⟩
+  · cases h
+    cases root <;> cases xs <;> simp [word, form, seq, chain, eoRightAssocNil, eoApp2, Node.toEo] <;>
+      exact ⟨by simp, by simp, rfl⟩
+  · obtain ⟨b, hb, rfl⟩ := Option.map_eq_some_iff.mp h
+    cases root <;> cases xs <;> simp [word, form, seq, chain, eoRightAssocNil, eoApp2, element hb] <;>
+      exact ⟨by simp, by simp, rfl⟩
+
+private theorem unitOfComponent {x a : Node} (h : component? x = some (some a)) :
+    element? x = some a := by
+  unfold component? at h
+  split at h
+  · cases h
+  · cases h
+  · simpa using h
+
+/-- If either head is a variable, none of CPC's four pairs of unit
+patterns applies, and the comparison stops at this position. -/
+private theorem stopped {s t : Term} {u v : Bool} (h : Start s u) (k : Start t v)
+    (hs : u = false ∨ v = false) (T : TypeNode) :
+    __seq_distinct_terms s t T.toEo = .Boolean false := by
+  have notBoth (hs' : __seq_is_non_empty s = .Boolean true)
+      (ht' : __seq_is_non_empty t = .Boolean true) : False := by
+    rw [h.test] at hs'
+    rw [k.test] at ht'
+    simp_all
+  apply __seq_distinct_terms.eq_10 _ _ _ h.live h.nonnil k.live k.nonnil
+    _ _ _ _ (DtRewrite.sortNotStuck T)
+  all_goals intros; subst s; subst t; exact notBoth rfl rfl
+
+private theorem compareUnits_sound {T : TypeNode} {cmp : Node → Node → Option Bool}
+    (hc : ∀ a b v, cmp a b = some v → SetEval.cmp T a b = .Boolean v)
+    (X : Term) (root : Bool) {v : Bool} (h : compareUnits? cmp xs ys = some v) :
+    __seq_distinct_terms (word X root xs) (word X root ys) T.toEo = .Boolean v ∧
+      (v = true → seq X xs ≠ seq X ys) := by
+  have ht := DtRewrite.sortNotStuck T
+  have hnil : word X root [] = .UOp1 .seq_empty (.Apply (.UOp .Seq) X) := by cases root <;> rfl
+  induction xs generalizing ys root v with
+  | nil =>
+    cases ys with
+    | nil =>
+      cases h
+      refine ⟨?_, by simp⟩
+      rw [hnil, __seq_distinct_terms.eq_8 _ _ _ (by simp) ht]
+      rfl
+    | cons y ys =>
+      rw [compareUnits?] at h
+      obtain ⟨b, hy, rfl⟩ := Option.map_eq_some_iff.mp h
+      have k := start X root ys hy
+      refine ⟨?_, by simp [seq_cons, show seq X [] = nil X from rfl, nil]⟩
+      rw [hnil, __seq_distinct_terms.eq_9 _ _ _ k.live k.nonnil ht, k.test]
+  | cons x xs ih =>
+    cases ys with
+    | nil =>
+      rw [compareUnits?] at h
+      obtain ⟨a, hx, rfl⟩ := Option.map_eq_some_iff.mp h
+      have k := start X root xs hx
+      refine ⟨?_, by simp [seq_cons, show seq X [] = nil X from rfl, nil]⟩
+      rw [hnil, __seq_distinct_terms.eq_8 _ _ _ k.live ht, k.test]
+    | cons y ys =>
+      rw [compareUnits?] at h
+      obtain ⟨a, hx, h⟩ := Option.bind_eq_some_iff.mp h
+      obtain ⟨b, hy, h⟩ := Option.bind_eq_some_iff.mp h
+      have k := start X root xs hx
+      have l := start X root ys hy
+      cases a <;> cases b
+      all_goals try (cases h; exact ⟨stopped k l (by simp) T, by simp⟩)
+      rename_i a b
+      obtain ⟨d, hd, h⟩ := Option.bind_eq_some_iff.mp h
+      have he := hc _ _ _ hd
+      have hx := unitOfComponent hx
+      have hy := unitOfComponent hy
+      rw [headCompare X root xs ys hx hy he]
+      cases d
+      · rw [eo_ite_false]
+        obtain ⟨h1, h2⟩ := ih (ys := ys) (v := v) false h rfl
+        exact ⟨h1, fun hv heq => h2 hv (Term.Apply.inj heq).2⟩
+      · cases h
+        refine ⟨eo_ite_true _ _, fun _ hxy => ?_⟩
+        rw [seq_cons, seq_cons, element hx, element hy] at hxy
+        have hab := (Term.Apply.inj (Term.Apply.inj (Term.Apply.inj hxy).1).2).2
+        unfold SetEval.cmp at he
+        rw [hab] at he
+        by_cases hb : b.toEo = .Stuck
+        · rw [hb] at he; cases he
+        · rw [eo_eq_self hb, eo_ite_true] at he; cases he
+
+private theorem contextOf [LogosFacts] (hC : E ≠ .Char) (hn : nilOf (.Seq E) = some N)
+    (ht : N.smtTypeF = .Seq E) : ∃ X, Context E N X := by
+  have ht' := (smtTypeF_eq N).symm.trans ht
+  have F := nilFacts hn ht'
+  have hnil : termTy N.toEo = .Seq E := ht'
+  rw [F.toEo, typedNil_seq hC, termTy_seq_empty] at hnil
+  have hrt := seqEmpty_inv hnil
+  obtain ⟨X, hX⟩ := eoOfSmt_seq hrt
+  exact ⟨X, F, ht', by rw [typedNil_seq hC, hX]; rfl, hX, hrt⟩
+
+private theorem wordEq [LogosFacts] (C : Context E N X) (h : parts? (.Seq E) N s = some xs) :
+    s.toEo = word X true xs ∧ s.toEo ≠ .Stuck := by
+  have hn : s.toEo ≠ .Stuck := by
+    unfold parts? at h
+    split at h
+    · exact toEo_ne_stuck (by simp [*])
+    · cases h
+  obtain ⟨_, ht, hs⟩ := parts C h
+  rw [hs, mkList_toEo C.facts.toEo ht, C.shape] at hn ⊢
+  exact ⟨rfl, hn⟩
+
+private theorem compareValue_sound [LogosFacts] (T : TypeNode) (a b : Node) (v : Bool)
+    (h : compareValue? T a b = some v) : SetEval.cmp T a b = .Boolean v := by
+  rw [compareValue?.eq_def] at h
+  have typed : DtRewrite.typedAs a T = true := by
+    by_contra he
+    simp [he] at h
+  simp [typed] at h
+  split at h
+  · rename_i d hd
+    cases h
+    have he := DtRewrite.clashSound _ _ _ hd
+    rw [DtRewrite.compareTerms, DtRewrite.typeOf (T := T) (n := a) (beq_iff_eq.mp typed)] at he
+    exact he
+  split at h
+  · split at h
+    · rename_i hv
+      cases h
+      exact (SetEval.valueFacts _).2 hv.1 hv.2
+    · cases h
+  · rename_i U
+    split at h
+    · split at h
+      · cases h
+      rename_i hC
+      obtain ⟨N, hn, h⟩ := Option.bind_eq_some_iff.mp h
+      split at h
+      · rename_i ht
+        obtain ⟨X, C⟩ := contextOf hC hn ht
+        obtain ⟨xs, hx, h⟩ := Option.bind_eq_some_iff.mp h
+        obtain ⟨ys, hy, h⟩ := Option.bind_eq_some_iff.mp h
+        obtain ⟨he, hd⟩ := compareUnits_sound (compareValue_sound U) X true h
+        obtain ⟨ex, ax⟩ := wordEq C hx
+        obtain ⟨ey, ay⟩ := wordEq C hy
+        rw [SetEval.cmp, eo_eq ax ay]
+        by_cases hab : b.toEo = a.toEo
+        · rw [decide_eq_true hab, eo_ite_true]
+          have hne : v ≠ true := fun hv => hd hv (by rw [← (parts C hx).1, ← (parts C hy).1, hab])
+          simp [hne]
+        · have hchar : U.toEo ≠ .UOp .Char := by cases U <;> simp [TypeNode.toEo]
+          rw [decide_eq_false hab, eo_ite_false,
+            show (TypeNode.sequence U).toEo = .Apply (.UOp .Seq) U.toEo by simp [TypeNode.toEo],
+            __are_distinct_terms_type.eq_10 _ _ _ hchar ax ay, ex, ey, he]
+      · cases h
+    · cases h
+  · cases h
+
+private theorem compareValue_term [LogosFacts] {T a b v} (h : compareValue? T a b = some v) :
+    DtRewrite.compareTerms a.toEo b.toEo = .Boolean v := by
+  have he := compareValue_sound T a b v h
+  rw [compareValue?.eq_def] at h
+  have typed : DtRewrite.typedAs a T = true := by
+    by_contra he
+    simp [he] at h
+  rw [DtRewrite.compareTerms, DtRewrite.typeOf (T := T) (n := a) (beq_iff_eq.mp typed)]
+  exact he
+
+private theorem compareSets_sound [LogosFacts] {T : TypeNode} {a b : Node}
+    (h : compareSets? T a b = some true) :
+    DtRewrite.compareTerms a.toEo b.toEo = .Boolean true := by
+  unfold compareSets? at h
+  have ht : DtRewrite.typedAs a (.set T) = true := by
+    by_contra he
+    simp [he] at h
+  rw [DtRewrite.compareTerms, DtRewrite.typeOf (T := .set T) (n := a) (beq_iff_eq.mp ht),
+    show (TypeNode.set T).toEo = .Apply (.UOp .Set) T.toEo by simp [TypeNode.toEo]]
+  have hn := DtRewrite.sortNotStuck T
+  simp [ht] at h
+  split at h
+  · rw [SetEval.emptyEo, toEo_spine1 (op := .set_singleton) rfl,
+      eo_eq (by simp) (by simp), decide_eq_false (by simp), eo_ite_false,
+      __are_distinct_terms_type.eq_9 _ _ _ (by simp) (by simp),
+      __set_is_not_subset.eq_3 _ _ _ (by simp) hn, __set_is_not_subset.eq_4 _ _ _ hn]
+    rfl
+  · rw [SetEval.emptyEo, toEo_spine1 (op := .set_singleton) rfl,
+      eo_eq (by simp) (by simp), decide_eq_false (by simp), eo_ite_false,
+      __are_distinct_terms_type.eq_9 _ _ _ (by simp) (by simp),
+      __set_is_not_subset.eq_4 _ _ _ hn, __set_is_not_subset.eq_3 _ _ _ (by simp) hn]
+    rfl
+  · rename_i x y
+    obtain ⟨p, hp, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨q, hq, h⟩ := Option.bind_eq_some_iff.mp h
+    have hxy := compareValue_sound _ _ _ _ hp
+    have hyx := compareValue_sound _ _ _ _ hq
+    have diff : y.toEo ≠ x.toEo := by
+      intro he
+      have hne : x.toEo ≠ .Stuck := by
+        intro hj
+        unfold SetEval.cmp at hxy
+        rw [hj] at hxy
+        cases hxy
+      unfold SetEval.cmp at hxy hyx
+      rw [he, eo_eq_self hne, eo_ite_true] at hxy hyx
+      cases hxy
+      cases hyx
+      cases h
+    unfold SetEval.cmp at hxy hyx
+    rw [toEo_spine1 (op := .set_singleton) rfl, toEo_spine1 (op := .set_singleton) rfl,
+      eo_eq (by simp) (by simp), decide_eq_false (by simp [diff]), eo_ite_false,
+      __are_distinct_terms_type.eq_9 _ _ _ (by simp) (by simp),
+      __set_is_not_subset.eq_5 _ _ _ hn, __set_is_not_subset.eq_5 _ _ _ hn, hxy, hyx]
+    cases p <;> cases q <;> first | rfl | cases h
+  · cases h
+
 private theorem unitMismatch [LogosFacts] {x y : Node} {T : TypeNode}
     (hx : DtRewrite.typedAs x T = true)
     (h : DtRewrite.compareTerms x.toEo y.toEo = .Boolean true) :
@@ -213,13 +472,21 @@ private theorem mismatch_sound [LogosFacts] {a b : Node} (h : mismatch a b = tru
         rw [h] at he
         rw [DtRewrite.compareTerms, SetEval.valueType ha]
         exact he
-      · exact compositeMismatch_sound h
+      · split at h
+        · rename_i v hv
+          subst v
+          exact compareSets_sound hv
+        · exact compositeMismatch_sound h
     · split at h <;> try contradiction
       · split at h
         · rename_i hx
           exact unitMismatch hx (mismatch_sound h)
         · exact compositeMismatch_sound h
-      · exact compositeMismatch_sound h
+      · split at h
+        · rename_i v hv
+          subst v
+          exact compareValue_term hv
+        · exact compositeMismatch_sound h
     · exact compositeMismatch_sound h
     · exact compositeMismatch_sound h
 
@@ -517,13 +784,8 @@ theorem eval [LogosFacts] {n m : Node} (h : eval? n = some m) :
       obtain ⟨N, hn, he⟩ := Option.bind_eq_some_iff.mp hs
       split at he
       · rename_i ht
-        have ht' := (smtTypeF_eq N).symm.trans ht
-        have F := nilFacts hn ht'
-        have hnil : termTy N.toEo = .Seq E := ht'
-        rw [F.toEo, typedNil_seq hC, termTy_seq_empty] at hnil
-        have hrt := seqEmpty_inv hnil
-        obtain ⟨X, hX⟩ := eoOfSmt_seq hrt
-        exact evalAt (X := X) ⟨F, ht', by rw [typedNil_seq hC, hX]; rfl, hX, hrt⟩ he
+        obtain ⟨X, C⟩ := contextOf hC hn ht
+        exact evalAt C he
       · cases he
   · cases hs
 
