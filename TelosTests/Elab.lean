@@ -1,8 +1,8 @@
 import Telos
 import ReaderCheck.Logos
 
-/-! The reader of terms (`Telos/Frontend/Elab.lean`) reads them as Logos's
-parser does (`ReaderCheck.check` fails on the first term read otherwise). -/
+/-! Compare the reader of terms (`Telos/Frontend/Elab.lean`) to Logos's
+parser and check telos's handling of shadowed variables. -/
 
 open Telos Telos.Frontend
 
@@ -67,22 +67,66 @@ private def nodes (script : String) : List Node :=
 (assert (= r 1.5 (/ 3 2)))
 "
 
--- Both a let and a macro can carry an outer variable under a new binder.
--- The name x!1 may itself be in use.
+-- Shadowing alone keeps the source name, even when Logos chooses x!2.
 private def shadowing := "
-(define-fun under ((z Int)) Bool (exists ((x Int)) (= z x)))
-(assert (forall ((x Int) (x!1 Int)) (let ((y x)) (exists ((x Int)) (= y x)))))
-(assert (forall ((x Int)) (under x)))
+(assert (forall ((x Int) (x!1 Int)) (exists ((x Int)) (= x x!1))))
 "
 
 #guard agree shadowing
 #guard
   match nodes shadowing with
-  | [.app _ #[_, .app _ #[_, .app _ #[a, b]]],
-     .app _ #[_, .app _ #[_, .app _ #[c, d]]]] =>
-    a == .boundVar "x" .integer && b == .boundVar "x!2" .integer &&
-    c == a && d == .boundVar "x!1" .integer
+  | [.app _ #[_, .app _ #[.app _ #[v], .app _ #[a, b]]]] =>
+    v == .boundVar "x" .integer && a == v && b == .boundVar "x!1" .integer
   | _ => false
+
+-- Comparing modulo Logos's fresh names must still detect capture. Here
+-- the left equality refers to both binders, the right only to the inner one.
+#guard
+  let left := nodes "(assert (forall ((x Int)) (exists ((x!1 Int)) (= x x!1))))"
+  let right := nodes "(assert (forall ((x Int)) (exists ((x Int)) (= x x))))"
+  match left, right with
+  | [a], [b] => (ReaderCheck.compareReads #[(.assert, "")] #[.ok a] #[.ok b]).toOption.isNone
+  | _, _ => false
+
+-- Capture is a term error. The next assertion still has its own scope.
+private def rejectsCapture (script origin : String) : Bool :=
+  match readScript (script ++ " (assert true)") with
+  | .ok sc => match sc.assertions.map Assertion.node with
+    | [.error e, .ok n] => e == s!"rebinding x of sort Int would capture a free variable in {origin}" &&
+        n == Node.mkTrue
+    | _ => false
+  | .error _ => false
+
+-- Check every active value, even if unused or hidden. A parallel binding
+-- sees the outer x, including when spelled |x|.
+#guard [
+  "(assert (forall ((x Int) (x!1 Int)) (let ((y x)) (exists ((x Int)) (= y x)))))",
+  "(assert (forall ((x Int)) (let ((y (+ x 1))) (forall ((x Int)) true))))",
+  "(assert (forall ((x Int)) (let ((y x)) (let ((y false)) (exists ((x Int)) y)))))",
+  "(assert (forall ((x Int)) (let ((y (exists ((z Int)) (= x z)))) (exists ((x Int)) y))))",
+  "(assert (forall ((x Int)) (let ((x false) (y |x|)) (exists ((x Int)) (= x y)))))"
+].all (rejectsCapture · "let binding y")
+
+#guard rejectsCapture "
+(define-fun under ((z Int)) Bool (exists ((x Int)) (= z x)))
+(assert (forall ((x Int)) (under x)))
+" "argument z of under"
+
+#guard
+  let s := "(define-fun k () Bool (forall ((x Int)) (let ((y x)) (exists ((x Int)) (= x y)))))"
+  (readScript s).toOption.isNone &&
+    (ReaderCheck.check s).toOption.any (·.startsWith "capture refused:")
+
+-- A different sort, a variable bound inside a value, and a binder in
+-- another parallel value cannot capture x.
+#guard agree "
+(assert (forall ((x Int)) (let ((y x)) (exists ((x Bool)) (and x (= y 0))))))
+(assert (forall ((x Int)) (let ((q (exists ((x Int)) (= x 0)))) (forall ((x Int)) q))))
+(assert (forall ((x Int)) (let ((y x) (q (exists ((x Int)) (= x 0)))) (and q (= y 0)))))
+(assert (let ((n 2)) (= 7 (let ((n 7)) n))))
+(declare-const x Int)
+(assert (let ((y x)) (forall ((x Int)) (= y x))))
+"
 
 -- Indexed literals go to both readers as written, including the boundary
 -- of the SMT-LIB string alphabet.

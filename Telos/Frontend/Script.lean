@@ -287,8 +287,6 @@ def desugar (ss : List Sexp) : List Sexp := Id.run do
     out := out.push s
     for (n, t) in names do
       out := out.push (.expr [.atom "define-fun", .atom n, .expr [], .atom "Bool", stripAttrs t])
-  -- Elab.quant assigns fresh names as it enters each binder, including
-  -- those in expanded macro bodies and under let bindings.
   return out.toList
 
 /-- `(and t)`, `(or t)`, `(+ t)` and `(* t)` written as `t`, as cvc5's parser

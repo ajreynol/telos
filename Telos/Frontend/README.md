@@ -12,6 +12,19 @@ What cvc5's `src/main/`, `src/smt/` and parser do for telos.
   `Solve.lean` (`--theory-events`), `Replay.lean` (`--replay`).
 - `SmtOpsGen.lean` (generated): what each SMT-LIB symbol of CPC builds.
 
+## Bound variables
+
+telos keeps the names of quantified variables. A nested quantifier may reuse
+a name unless it binds a variable that occurs free in an enclosing `let`
+value. The name and sort must both match. As in Kairos, the check applies
+even if the body never uses that value. telos also checks the arguments it
+substitutes when expanding a `define-fun`.
+
+For example, telos rejects `(forall ((x Int)) (let ((y x)) (exists ((x Int)) (= y x))))`.
+The inner `x` would capture the outer `x` when expanding `y`. Give the inner
+variable a distinct name, as in
+`(forall ((x Int)) (let ((y x)) (exists ((z Int)) (= y z))))`.
+
 ## Script options and diagnostic modes
 
 Safe-mode validation uses the pinned cvc5 option table in

@@ -23,6 +23,10 @@ sorts or an ascription, and a generic selector, tester or updater from its
 argument's. A sort constructor gives a sort per application.
 `telos-reader-check` (`ReaderCheck/`) checks the reader against Logos's parser.
 
+Unlike Logos's `readInputs`, keep bound variables' names. As in Kairos,
+reject a binder that would capture a free variable of an enclosing `let`
+value. Macro arguments are substituted as terms too, so check them likewise.
+
 Annotations of quantifiers (`:pattern`, `:no-pattern`, `:qid`) are read here
 too, into the quantifier's pattern list. CPC terms omit patterns.
 
@@ -72,23 +76,43 @@ structure Template where
   members : Array Member
   deriving Inhabited
 
-/-- Look up symbols by source spelling. Track the names of enclosing bound
-variables separately, even when a `let` or macro hides the source name. -/
+/-- Keep enclosing binders and substituted values even when their names
+are hidden in the lookup table. -/
 structure Scope where
   bindings : Lean.PersistentHashMap String Entry := {}
-  binderNames : Std.HashSet String := {}
+  binders : Std.HashSet Key := {}
+  values : List (String × Node) := []
 
 def Scope.insert (s : Scope) (name : String) (e : Entry) : Scope :=
   { s with bindings := s.bindings.insert name e }
 
-/-- As in Logos's `readInputs`, keep variables in substituted terms free of
-capture by inner binders. One of these names must be unused. -/
-def Scope.binderName (s : Scope) (name : String) : String := Id.run do
-  let mut fresh := name
-  for i in [:s.binderNames.size] do
-    if !s.binderNames.contains fresh then break
-    fresh := s!"{name}!{i + 1}"
-  return fresh
+/-- Only values read under a binder can carry a bound variable. -/
+def Scope.substitute (s : Scope) (name : String) (n : Node) (fn : Option String := none) : Scope :=
+  let s := s.insert name (.term n)
+  if s.binders.isEmpty then s else
+  let origin := match fn with
+    | none => s!"let binding {name}"
+    | some f => s!"argument {name} of {f}"
+  { s with values := (origin, n) :: s.values }
+
+/-- Only a repeated variable (same name and sort) can be captured. Check
+all active values, even unused ones. Visit each shared subterm once, stopping
+at quantifiers that bind the variable within the value itself. -/
+partial def Scope.capture? (s : Scope) (v : Node) : Option String :=
+  if !s.binders.contains ⟨v⟩ then none else
+  ((s.values.findM? fun (value : String × Node) => free value.2).run' {}).map Prod.fst
+where
+  free (n : Node) : StateM (Std.HashSet Key) Bool := do
+    if n == v then return true
+    if (← get).contains ⟨n⟩ then return false
+    modify (·.insert ⟨n⟩)
+    match n with
+    | .app (.kind k) cs =>
+      if k.isQuantifier && cs[0]!.getChildren.contains v then return false
+      cs.anyM free
+    | .app (.node _ f) cs => return (← free f) || (← cs.anyM free)
+    | .app _ cs | .skolem _ cs => cs.anyM free
+    | _ => return false
 
 /-- The declared symbols, in their canonical spelling, each with its
 declarations, the latest first: SMT-LIB allows overloading (as Logos's
@@ -582,7 +606,7 @@ partial def readTerm (locals : Scope) (s : Sexp) : M Node := do
       let x := canon (← symbol x)
       if seen.contains x then throw s!"repeated let binding {x}"
       seen := x :: seen
-      inner := inner.insert x (.term (← readTerm locals t))
+      inner := inner.substitute x (← readTerm locals t)
     readTerm inner body
   | .expr [.atom q, .expr vs, body] =>
     if q == "forall" || q == "exists" then
@@ -657,8 +681,8 @@ partial def app (locals : Scope) (s : Sexp) : M Node := do
       let args ← argsS.mapM (readTerm locals)
       -- the body, in the scope of its definition (the global one) with the
       -- parameters bound to the arguments
-      let outer : Scope := { binderNames := locals.binderNames }
-      let scope := (ps.zip args).foldl (fun m (p, a) => m.insert p (.term a)) outer
+      let outer : Scope := { binders := locals.binders }
+      let scope := (ps.zip args).foldl (fun m (p, a) => m.substitute p a (some name)) outer
       return ← readTerm scope body
     let args ← argsS.toArray.mapM (readTerm locals)
     let bound ← es.filterMapM fun e => do
@@ -753,7 +777,7 @@ partial def quant (locals : Scope) (k : Kind) (vs : List Sexp) (body : Sexp) : M
   for v in vs do
     let .expr [.atom x, ty] := v | throw s!"bad variable {sexpText v}"
     let x ← symbol x
-    let key := (inner.binderName (varName x), sexpText ty)
+    let key := (varName x, sexpText ty)
     let bv ← match (← get).bvars[key]? with
       | some bv => pure bv
       | none => do
@@ -761,9 +785,11 @@ partial def quant (locals : Scope) (k : Kind) (vs : List Sexp) (body : Sexp) : M
         let bvars ← modifyGet fun s => (s.bvars, { s with bvars := {} })
         modify fun s => { s with bvars := bvars.insert key bv }
         pure bv
+    if let some origin := locals.capture? bv then
+      throw s!"rebinding {x} of sort {key.2} would capture a free variable in {origin}"
     bvs := bvs.push bv
     inner := inner.insert (canon x) (.term bv)
-    inner := { inner with binderNames := inner.binderNames.insert key.1 }
+    inner := { inner with binders := inner.binders.insert ⟨bv⟩ }
   let bvl ← mkApp (.kind .BOUND_VAR_LIST) bvs
   match body with
   | .expr (.atom "!" :: b :: attrs) =>

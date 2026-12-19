@@ -1,5 +1,4 @@
-; a bound variable that a `let` around it would capture is renamed; a quoted
-; symbol keeps its bars around the new name (`|#x!1!1|`)
+; Report the quoted name of the variable that the inner binder would capture.
 (set-logic UFLIA)
 (declare-fun f (Int) Int)
 (declare-fun c () Int)
