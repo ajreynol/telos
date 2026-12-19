@@ -1,0 +1,16 @@
+(set-logic ALL)
+(declare-const x Int)
+(declare-const s (Set Int))
+(declare-const t (Set Int))
+(declare-datatype Box ((box (contents (Seq (Set Int))))))
+(define-fun a () (Set Int) (set.singleton 0))
+(define-fun b () (Set Int) (set.singleton 1))
+(define-fun xs () (Seq (Set Int)) (seq.++ (seq.unit (set.inter s t)) (seq.unit a)))
+(define-fun ys () (Seq (Set Int)) (seq.++ (seq.unit a) (seq.unit b)))
+; A comparison without a certificate stops the search.
+(simplify (seq.indexof (seq.++ (seq.unit xs) (seq.unit ys)) (seq.unit ys) 0))
+; Compare container fields inside constructors and tuples.
+(simplify (seq.contains (seq.unit (box (seq.unit a))) (seq.unit (box (seq.unit b)))))
+(simplify (seq.contains (seq.unit (tuple x a)) (seq.unit (tuple x b))))
+(simplify (seq.contains (seq.unit (set.singleton (tuple x (seq.unit (tuple a x)))))
+                        (seq.unit (set.singleton (tuple x (seq.unit (tuple b x)))))))

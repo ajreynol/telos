@@ -20,6 +20,9 @@ Run them from anywhere; each finds the repository from its own path.
   `lemmas.py`), the preprocessor (`pp.py`), the SAT solver (`sat.py`), the
   theory engine (`solve.py`), and rewrites cvc5 cannot prove (`find-holes.py`).
 - `build-ethos.sh`, `fetch-logos-build.sh`: the external checkers' builds.
+- `LogosImports.lean` reports direct imports, references in declarations
+  (including types and proofs) and import paths to the Logos package.
+  Build `Telos` first. Add `--files` to list the individual modules.
 - `lean_inventory.py`, `loc-summary.py`, `logos-runtime.py`,
   `test-inventory.py`: lines of code, the trusted base, and where the solver
   runs Logos or uses Logos terms. `logos-runtime.py --check-baseline` (in CI)
@@ -29,7 +32,7 @@ Run them from anywhere; each finds the repository from its own path.
   with `--update-baseline`.
 - `build-profile.sh`: telos with the profiling probes, in `.lake/profile`.
 - `check/logos-profile.py` requires zero checker runs, result readbacks,
-  typing fallbacks and conversions to CPC terms for sequence comparisons,
+  typing fallbacks and conversions to CPC terms for
   regex inclusion and consumption, RARE arguments or theory replay. It runs
   ten fixed fuzz samples, all top-level rewriter examples and selected
   solver and preprocessing cases.
@@ -94,6 +97,7 @@ tracing enabled.
 
 ```sh
 python3 scripts/loc-summary.py
+lake env lean --run scripts/LogosImports.lean
 python3 scripts/logos-runtime.py --files --symbols
 python3 scripts/logos-runtime.py --check-baseline
 bash scripts/profile.sh

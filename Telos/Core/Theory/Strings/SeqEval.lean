@@ -1,5 +1,4 @@
 import Telos.Core.Node.EoNe
-import Telos.Core.Native.Strings
 import Telos.Core.Theory.Datatypes.Rewrite
 import Telos.Core.Theory.Sets.Eval
 import Telos.Core.Theory.Strings.ConcatEq
@@ -38,137 +37,98 @@ def nth? : List Node → Int → Option Node
   | x :: xs, i => if i = 0 then element? x else nth? xs (i - 1)
 
 /-- A sequence variable stops the scan without witnessing a mismatch.
-Other unrecognized components leave the comparison to the general test. -/
+Other unrecognized components leave the result undecided. -/
 def component? : Node → Option (Option Node)
   | .var .. | .boundVar .. => some none
   | x => (element? x).map some
 
-/-- A negative comparison permits the next test. A blocked comparison
-stops CPC. Only an unsupported comparison returns `none`. -/
-inductive Comparison where
-  | value (different : Bool)
-  | blocked
-  deriving DecidableEq
-
-def Comparison.result? : Comparison → Option Bool
-  | .value b => some b
-  | .blocked => none
-
-def Comparison.either : Comparison → Comparison → Comparison
-  | .value p, .value q => .value (p || q)
-  | _, _ => .blocked
-
-/-- CPC tests term equality before descending into a set or sequence.
-A blocked inner test only matters when the outer terms differ. -/
-def checked? (a b : Node) (v : Comparison) : Option Comparison :=
-  if v = .blocked ∧ a.eoNe b = false then none else some v
-
 /-- Compare aligned units. An unmatched unit witnesses a length
 difference, even when a symbolic suffix follows it. -/
-def compareUnits? (cmp : Node → Node → Option Comparison) : List Node → List Node → Option Comparison
-  | [], [] => some (.value false)
-  | [], x :: _ | x :: _, [] => (component? x).map fun c => .value c.isSome
+def compareUnits? (cmp : Node → Node → Option Bool) : List Node → List Node → Option Bool
+  | [], [] => some false
+  | [], x :: _ | x :: _, [] => (component? x).map Option.isSome
   | x :: xs, y :: ys => do
     match ← component? x, ← component? y with
-    | some a, some b =>
-      match ← cmp a b with
-      | .value false => compareUnits? cmp xs ys
-      | other => return other
-    | _, _ => return .value false
+    | some a, some b => if ← cmp a b then some true else compareUnits? cmp xs ys
+    | _, _ => some false
 
 /-- Stop at the first element that CPC cannot distinguish from `x`. -/
-def absent? (cmp : Node → Node → Option Comparison) (x : Node) : List Node → Option Comparison
-  | [] => some (.value true)
+def absent? (cmp : Node → Node → Option Bool) (x : Node) : List Node → Option Bool
+  | [] => some true
   | y :: ys => do
-    match ← cmp x y with
-    | .value true => absent? cmp x ys
-    | other => return other
+    if ← cmp x y then absent? cmp x ys else some false
 
-def missing? (cmp : Node → Node → Option Comparison) (ys : List Node) : List Node → Option Comparison
-  | [] => some (.value false)
+def missing? (cmp : Node → Node → Option Bool) (ys : List Node) : List Node → Option Bool
+  | [] => some false
   | x :: xs => do
-    match ← absent? cmp x ys with
-    | .value false => missing? cmp ys xs
-    | other => return other
+    if ← absent? cmp x ys then some true else missing? cmp ys xs
 
-def setVariable : Node → Bool
-  | .var .. | .boundVar .. => true
-  | _ => false
-
-/-- A set variable blocks CPC's non-inclusion test. For two singletons
+/-- Both non-inclusion tests must return a Boolean. For two singletons
 whose members are sets, the inner comparison already checks both
 directions. Reusing it avoids doubling the work at each nesting level. -/
-def compareSetElems? (U : TypeNode) (cmp : Node → Node → Option Comparison)
-    (a b : Node) : Option Comparison := do
-  if setVariable a || setVariable b then return .blocked
+def compareSetElems? (U : TypeNode) (cmp : Node → Node → Option Bool) (a b : Node) : Option Bool := do
   let xs ← SetEval.elems U a
   let ys ← SetEval.elems U b
   let xy ← missing? cmp ys xs
   match U, xs, ys with
   | .set _, [_], [_] => return xy
-  | _, _, _ => return xy.either (← missing? cmp xs ys)
+  | _, _, _ => return xy || (← missing? cmp xs ys)
 
-/-- The exact comparison CPC uses for an element of sort `T` inside a set or sequence. -/
-def compareResult? (T : TypeNode) (a b : Node) : Option Comparison := do
-  if !DtRewrite.typedAs a T then none
-  match DtRewrite.clash? a b with
-  | some v => return .value v
-  | none =>
-    match T with
-    | .set U =>
-      if SetEval.value (.set U) a && SetEval.value (.set U) b then
-        return .value (SetEval.apart (.set U) a b)
-      checked? a b (← compareSetElems? U (compareResult? U) a b)
-    | .sequence U =>
-      let .Seq E := a.smtTypeF | none
-      if E = .Char then none
-      let N ← nilOf (.Seq E)
-      if N.smtTypeF = .Seq E then
-        let d ← compareUnits? (compareResult? U) (← parts? (.Seq E) N a) (← parts? (.Seq E) N b)
-        checked? a b d
-      else none
-    | _ => none
+/-- Compare only when the first operand has the element type supplied
+by the enclosing set or sequence. -/
+def atType? (cmp : Node → Node → Option Bool) (T : TypeNode) (a b : Node) : Option Bool :=
+  if DtRewrite.typedAs a T then cmp a b else none
+
+/-- Compare leaves of constructor applications, including the case
+where the whole value is a leaf. Only a certified Boolean lets an
+enclosing comparison proceed. Unknown and blocked tests both stop it. -/
+def compareLeaf? (cmp : Node → Node → Option Bool) (a b : Node) : Option Bool := do
+  let T ← a.typeHint
+  match T with
+  | .set U =>
+    if !DtRewrite.typedAs a (.set U) then none
+    if SetEval.value (.set U) a && SetEval.value (.set U) b then
+      return SetEval.apart (.set U) a b
+    compareSetElems? U (atType? cmp U) a b
+  | .sequence U =>
+    if !DtRewrite.typedAs a (.sequence U) then none
+    let .Seq E := a.smtTypeF | none
+    if E = .Char then none
+    let N ← nilOf (.Seq E)
+    if N.smtTypeF = .Seq E then
+      compareUnits? (atType? cmp U) (← parts? (.Seq E) N a) (← parts? (.Seq E) N b)
+    else none
+  | _ => DtRewrite.opaqueComparison a b
+
+/-- Each recursive comparison of set members or sequence units descends
+in both operands. Count the nesting of those wrappers on one side,
+including wrappers inside constructor fields. -/
+def nesting : Node → Nat
+  | .app op cs =>
+    match op with
+    | .kind .SET_SINGLETON | .kind .SEQ_UNIT =>
+      1 + cs.attach.foldl (fun d c => max d (nesting c.1)) 0
+    | .kind .SET_UNION | .kind .STRING_CONCAT | .kind .TUPLE | .node .APPLY_CONSTRUCTOR _ =>
+      cs.attach.foldl (fun d c => max d (nesting c.1)) 0
+    | _ => 0
+  | _ => 0
+decreasing_by
+  all_goals have hs := Array.sizeOf_lt_of_mem c.2; simp [Node.app.sizeOf_spec]; omega
+
+def compareNested? : Nat → Node → Node → Option Bool
+  | 0 => DtRewrite.clashWith? (compareLeaf? (fun _ _ => none))
+  | n + 1 => DtRewrite.clashWith? (compareLeaf? (compareNested? n))
 
 def compareValue? (T : TypeNode) (a b : Node) : Option Bool :=
-  (compareResult? T a b).bind Comparison.result?
+  atType? (compareNested? (nesting a)) T a b
 
 def compareSets? (U : TypeNode) (a b : Node) : Option Bool :=
   compareValue? (.set U) a b
 
-/-- General CPC comparison for composite shapes without a node rule. -/
-def compositeMismatch (a b : Node) : Bool :=
-  Profile.time "strategy: sequence comparison" (fun _ => a.shapeName ++ " / " ++ b.shapeName) fun _ =>
-    let x := a.toEo
-    let y := b.toEo
-    let d := NativeStrings.__eo_ite (NativeStrings.__eo_eq x y) (.Boolean false)
-      (NativeStrings.__are_distinct_terms_type x y (NativeStrings.__eo_typeof x))
-    decide (d = .Boolean true)
-
-/-- A positive answer certifies a mismatch. Unwrap matching sequence units
-and compare finite sets by missing members. A variable sequence cannot
-witness a mismatch, so leave that prefix undecided. -/
+/-- Only skip a candidate if the node comparison established a mismatch.
+An unsupported comparison leaves the search undecided. -/
 def mismatch (a b : Node) : Bool :=
-  match DtRewrite.clash? a b with
-  | some v => v
-  | none =>
-    match a.typeHint with
-    | some (.set U) =>
-      match compareResult? (.set U) a b with
-      | some (.value v) => v
-      | some .blocked => false
-      | none => compositeMismatch a b
-    | some (.sequence T) =>
-      match a, b with
-      | .var .., _ | .boundVar .., _ | _, .var .. | _, .boundVar .. => false
-      | .app (.kind .SEQ_UNIT) ⟨[x]⟩, .app (.kind .SEQ_UNIT) ⟨[y]⟩ =>
-        if DtRewrite.typedAs x T then mismatch x y else compositeMismatch a b
-      | _, _ =>
-        match compareResult? (.sequence T) a b with
-        | some (.value v) => v
-        | some .blocked => false
-        | none => compositeMismatch a b
-    | some (.datatype ..) | some (.tuple ..) => compositeMismatch a b
-    | _ => false
+  compareNested? (nesting a) a b == some true
 
 def prefix? : List Node → List Node → Option Bool
   | [], _ => some true

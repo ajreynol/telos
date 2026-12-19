@@ -1822,10 +1822,10 @@ private def pairSet (a b : Node) := mkNode .SET_UNION #[singleSet a, singleSet b
   let T := TypeNode.set .integer
   let t := Node.var "t" T
   let u := Node.boundVar "u" T
-  return decide (SeqEval.compareResult? T s t = some .blocked) &&
-    decide (SeqEval.compareResult? T u e = some .blocked) &&
-    decide (SeqEval.compareResult? T (singleSet x) u = some .blocked) &&
-    decide (SeqEval.compareResult? (.set T) (singleSet s) (singleSet t) = some .blocked) &&
+  return (SeqEval.compareValue? T s t).isNone &&
+    (SeqEval.compareValue? T u e).isNone &&
+    (SeqEval.compareValue? T (singleSet x) u).isNone &&
+    (SeqEval.compareValue? (.set T) (singleSet s) (singleSet t)).isNone &&
     SeqEval.compareValue? T u u == some false
 
 -- A witness in one direction cannot override a blocked reverse test.
@@ -1833,8 +1833,8 @@ private def pairSet (a b : Node) := mkNode .SET_UNION #[singleSet a, singleSet b
   let T := TypeNode.set (.set .integer)
   let a := pairSet (singleSet (int 0)) s
   let b := singleSet (singleSet (int 1))
-  return decide (SeqEval.compareResult? T a b = some .blocked) &&
-    decide (SeqEval.compareResult? T b a = some .blocked)
+  return (SeqEval.compareValue? T a b).isNone &&
+    (SeqEval.compareValue? T b a).isNone
 
 -- A blocked first unit prevents a later mismatch from deciding the search.
 #guard Id.run do
@@ -1842,9 +1842,28 @@ private def pairSet (a b : Node) := mkNode .SET_UNION #[singleSet a, singleSet b
   let a := seqOf #[s, singleSet (int 0)]
   let b := seqOf #[.var "t" T, singleSet (int 1)]
   let c := seqOf #[s, singleSet (int 1)]
-  return decide (SeqEval.compareResult? (.sequence T) a b = some .blocked) &&
+  return (SeqEval.compareValue? (.sequence T) a b).isNone &&
     (StringsRewriter.seqEval (StrConcat.indexOf (seqOf #[a, b]) (unitOf b) (int 0))).isNone &&
     seqEvalStep (StrConcat.indexOf (seqOf #[a, c]) (unitOf c) (int 0)) (int 1)
+
+-- The same rule applies to opaque sets, including intersections and
+-- differences. The search cannot use the later mismatch.
+#guard Id.run do
+  let t := Node.var "t" (.set .integer)
+  let b := seqOf #[singleSet (int 5), singleSet (int 1)]
+  return [mkNode .SET_INTER #[s, t], mkNode .SET_MINUS #[s, t], iteNode p s t].all fun u =>
+    let a := seqOf #[u, singleSet (int 0)]
+    (SeqEval.compareValue? (.sequence (.set .integer)) a b).isNone &&
+    (StringsRewriter.seqEval (StrConcat.indexOf (seqOf #[a, b]) (unitOf b) (int 0))).isNone
+
+-- Descend through constructor fields and containers in either order.
+#guard Id.run do
+  let field := fun n => DtRewrite.mkTupleNode [singleSet (int n), x]
+  let elem := fun n => DtRewrite.mkTupleNode [x, unitOf (field n)]
+  let a := singleSet (elem 0)
+  let b := singleSet (elem 1)
+  return SeqEval.mismatch a b && SeqEval.mismatch b a &&
+    seqEvalStep (StrConcat.contains (unitOf a) (unitOf b)) mkFalse
 
 -- An arithmetic expression is not a literal. The next unit can decide the search.
 #guard Id.run do

@@ -1,8 +1,6 @@
 import Telos.Core.Node.FastType
 import Telos.Core.Node.Key
-import Telos.Core.Node.ToEo
 import Telos.Rewriter.Theory.Datatypes
-import Cpc.Logos
 
 /-!
 # Datatype types and terms
@@ -27,8 +25,6 @@ explanation, CPC's `dt_inst` of `true`).
 Codatatypes and sygus datatypes are outside safe mode, so recursive singletons
 (a property of codatatypes) never arise.
 -/
-
-open Eo
 
 namespace Telos.Solver.DType
 

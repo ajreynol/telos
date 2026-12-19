@@ -103,7 +103,10 @@ def opaqueComparison (a b : Node) : Option Bool := do
     if opaqueSort T && typedAs a T && b.smtTypeF != .None then some false else none
   else none
 
-def clash? (a b : Node) : Option Bool :=
+/-- Compare literals and constructor fields. The caller supplies the
+comparison for leaves of other theories. A field that cannot be
+compared stops the scan before later fields. -/
+def clashWith? (leaf : Node → Node → Option Bool) (a b : Node) : Option Bool :=
   if a == b then
     if a.smtTypeF == .None then none else some false
   else
@@ -115,20 +118,22 @@ def clash? (a b : Node) : Option Bool :=
         if i != j then some true
         else if as.size == bs.size then
           (as.attach.toList.zip bs.toList).foldlM
-            (fun found (x, y) => if found then some true else clash? x.1 y) false
+            (fun found (x, y) => if found then some true else clashWith? leaf x.1 y) false
         else none
       else none
     | a@(.app (.kind .TUPLE) ⟨[x, xs]⟩), b@(.app (.kind .TUPLE) ⟨[y, ys]⟩) => do
       let T@(.tuple ..) ← a.typeHint | none
       if typedAs a T && b.smtTypeF != .None then
-        if ← clash? x y then some true else clash? xs ys
+        if ← clashWith? leaf x y then some true else clashWith? leaf xs ys
       else none
-    | _, _ => opaqueComparison a b
+    | _, _ => leaf a b
 termination_by sizeOf a
 decreasing_by
   all_goals first
     | (have hs := Array.sizeOf_lt_of_mem x.2; simp [Node.app.sizeOf_spec]; omega)
     | (simp [Node.app.sizeOf_spec]; omega)
+
+def clash? : Node → Node → Option Bool := clashWith? opaqueComparison
 
 def tupleSort? (t : Node) : Option (TypeNode × List TypeNode) := do
   let T ← t.typeHint

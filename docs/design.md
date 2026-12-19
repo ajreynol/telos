@@ -87,14 +87,28 @@ term order and checks for semantic disagreements. The
 
 ## Roadmap
 
-**End goal.** Rewriting, preprocessing and solving should operate entirely on
-nodes. Translating a shared expression into a tree of Logos terms can repeat
-work exponentially. Keep Logos as the specification and allow translation
-when a user requests proof output or checking.
+The solver, rewriter and preprocessor should build and operate on nodes
+without the Logos package. Keep the translation to Logos, proof export
+and the proofs of correctness on the verification side of that boundary.
+
+### Build dependencies
+
+Run `lake env lean --run scripts/LogosImports.lean --files` after building
+`Telos`. Each column counts modules in the import closure of `Telos`.
+A direct import names a Logos module. A direct reference names a Logos
+constant in the type or body of a declaration, including proofs. An import
+path can pass through shared modules without any such reference in the
+caller. These counts overlap.
+
+Shared definitions matter even in files with no direct imports. For
+example, `TypeNode` stores a translated type and `Node` caches typing
+information. Splitting the build requires moving these dependencies out
+of the shared data structures or replacing them with Telos definitions.
 
 ### Remaining runtime dependencies
 
-Both direct references to Logos are in proof output. The
+The two direct function references left after proof erasure are in proof
+printing and checking. The
 [compiled inventory](../scripts/logos-runtime.py) counts each named reference
 once after Lean erases proofs, regardless of how often it runs.
 
@@ -117,23 +131,20 @@ in telos's own specification files, including ordinary node operations.
 
 ### Next steps
 
-1. Extend node checks for the remaining [theory replay](../Telos/Rewriter/Theory/Common.lean)
-   cases, including regex evaluation, consumption and sequence multiset
-   comparisons. The profile reports when a fallback builds a CPC formula
-   and when regex consumption translates the inputs to compute a result.
-2. Handle set intersections in [sequence element comparisons](../Telos/Core/Theory/Strings/SeqEval.lean).
-   For sets of integers `s` and `t`, let `a = [s ∩ t, {0}]` and
-   `b = [{5}, {1}]`. Searching for `b` in `[a, b]` still translates both
-   sequences to CPC terms. Non-inclusion blocks at the intersection,
-   so the search stays undecided despite the different second units.
-3. Keep term construction for proof export separate from solving. Check
-   that the same inputs give the same results with and without proof output.
+1. Separate native node types, typing and model values from the Logos
+   specification. Keep the translation and equivalence proofs in the
+   project that depends on Logos.
+2. Represent proof requests with Telos rules and node arguments. Move CPC
+   rule names, term construction and command emission behind proof export.
+3. Remove the remaining [theory replay](../Telos/Rewriter/Theory/Common.lean)
+   and string and regex translation paths. A node rule can decline a
+   rewrite when it cannot establish its side conditions.
+4. Build the solver target without Logos on the search path. Build and
+   check the verification target with Logos separately.
 
 Run `python3 scripts/logos-runtime.py --scope all --files --symbols` for
-current counts. CI checks the baseline with `--check-baseline`. Record
-reductions with `--update-baseline`. Use the
-[profiling tools](../scripts/README.md#inventory-and-profiling) to measure
-executions on specific inputs.
+static references after proof erasure. CI checks the baseline with
+`--check-baseline`. Record reductions with `--update-baseline`.
 
 ## Working conventions
 

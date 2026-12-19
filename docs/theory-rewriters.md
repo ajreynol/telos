@@ -231,52 +231,43 @@ a symbolic suffix.
 `ConcatEq.mkList` rebuilds the answer using the typed empty sequence,
 a single unit or a concatenation. The exporter emits `seq-eval-op`.
 
-For sequence-valued elements, `SeqEval.compareResult?` checks aligned units
-in order. If CPC finds no mismatch at one position, a later element can
-still distinguish the sequences. An unmatched unit proves a length
-difference, even with a symbolic suffix. A free or bound sequence variable
-stops the scan at that position. Other unsupported components leave the
-pair to the CPC comparison.
+Sequence search compares elements on nodes. It skips a candidate only
+when `SeqEval.mismatch` establishes a difference. The comparison returns
+`some true` for a mismatch, `some false` when CPC would find no evidence
+of one, and `none` when the comparison blocks or the node rule cannot
+certify a result. The last case stops the scan. No comparison converts
+the operands to CPC terms.
 
-Nested comparisons use `DtRewrite.clash?` for constructor clashes and
-`SetEval.apart` for finite set constants. For unions of singletons,
-`SeqEval.compareSetElems?` looks for a member that differs from every
-member of the other set. It uses `SeqEval.compareResult?` recursively
-on the element sort, so sets and sequences can contain each other.
-For example, `{x, 0}` differs from `{1}` for any `x`. Both directions
-of non-inclusion must return a Boolean, even when the first finds a
-witness. When comparing two singletons whose members are themselves
-sets, the inner comparison already checks both directions. The outer
-comparison reuses that result.
+`DtRewrite.clashWith?` compares literals, tuples and datatype constructors.
+It delegates other fields to `SeqEval.compareLeaf?`, so sets and sequences
+can appear inside constructor fields and vice versa. Each comparison of
+set members or sequence units removes a wrapper from both inputs.
+`SeqEval.nesting` bounds this recursion by counting wrappers along the
+longest path through one input.
+
+- For sequences, `SeqEval.compareUnits?` checks aligned units in order.
+  An unmatched unit proves a length difference, even with a symbolic
+  suffix. A free or bound sequence variable stops the scan at its position.
+- For finite set constants, `SetEval.apart` compares members. For unions
+  of singletons, `SeqEval.compareSetElems?` looks for a member that differs
+  from every member of the other set. Both directions of non-inclusion
+  must return a Boolean. When comparing two singletons whose members
+  are sets, the inner comparison already checks both directions.
 
 For integers, reals, booleans, strings and bit-vectors, CPC can only
 establish a mismatch between two literals. `DtRewrite.opaqueHead`
-recognizes applications such as `x + 1` that retain a built-in operator
-in CPC and cannot be literals or constructors. Comparing `x + 1` with
-`5` yields no evidence of a mismatch, so the solver can continue with
-the next sequence unit or constructor field.
-
-The tuple operators are constructors. `DtRewrite.clash?` compares their
-fields in order. For example, it can simplify
-`(= (tuple (+ x 1) 1) (tuple 5 0))` to `false` because the second
-fields differ. The datatype equality rewriter uses the same check.
+recognizes applications such as `x + 1` that cannot be literals or
+constructors. Comparing `x + 1` with `5` yields no evidence of a mismatch,
+so the solver can continue with the next sequence unit or constructor
+field. For example, it simplifies `(= (tuple (+ x 1) 1) (tuple 5 0))`
+to `false` because the second fields differ.
 
 Consider `a = [{x + 1}, {0}]` and `b = [{5}, {1}]` for integer `x`.
 The first pair could match when `x = 4`. The second pair establishes a
 mismatch, so searching for `b` in `[a, b]` returns index `1`.
-
-For set variables `s` and `t`, comparing `[s, {0}]` with `[t, {1}]` works
-differently. CPC cannot check non-inclusion for a free or bound set
-variable. The result `some .blocked` stops the scan before the second pair
-and leaves the search undecided. Comparing `[s, {0}]` with `[s, {1}]`
-passes the equality test at the first pair, so the second pair decides
-the mismatch.
-
-CPC tests term equality before inspecting the members of a set or sequence.
-When an inner comparison blocks, `Node.eoNe` checks that the enclosing
-terms differ. If it cannot establish this, or the node rule lacks support
-for a component, `compareResult?` returns `none` and the general comparison
-handles the pair.
+If the first element of `a` is a set variable or an intersection, the
+non-inclusion check blocks. The solver cannot use the difference at
+the second position and leaves the search undecided.
 
 An empty sequence cannot contain a concatenation with a `seq.unit`
 anywhere in it. The rewriter proves this for one unit with

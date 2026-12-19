@@ -155,17 +155,19 @@ private theorem foldCompare {domain : Node → Prop} (compare : {x : Node // dom
         exact step bs hl' (extendCmp hc (fun _ => ih _ _ _ hq)) hr
       · exact step bs hl' (extendCmp (q := false) hc (by simp)) h
 
-theorem clashSound [LogosFacts] (a b : Node) (v : Bool) (h : clash? a b = some v) :
+theorem clashWith_sound [LogosFacts] {leaf : Node → Node → Option Bool}
+    (hlf : ∀ a b v, leaf a b = some v → compareTerms a.toEo b.toEo = .Boolean v)
+    (a b : Node) (v : Bool) (h : clashWith? leaf a b = some v) :
     compareTerms a.toEo b.toEo = .Boolean v := by
   by_cases he : (a == b) = true
-  · rw [clash?.eq_def, ite_eq_left he] at h
+  · rw [clashWith?.eq_def, ite_eq_left he] at h
     obtain rfl := beq_iff_eq.mp he
     split at h
     · cases h
     next hn =>
       cases h
       rw [compareTerms, eo_eq_self (Template.toEo_ne_stuck (fun ht => hn (beq_iff_eq.mpr ht))), eo_ite_true]
-  · rw [clash?.eq_def, ite_eq_right he] at h
+  · rw [clashWith?.eq_def, ite_eq_right he] at h
     split at h
     · exact constCompare h
     · rename_i T i as U j bs
@@ -204,7 +206,7 @@ theorem clashSound [LogosFacts] (a b : Node) (v : Bool) (h : clash? a b = some v
           next hl =>
             have hlen : as.attach.toList.length = bs.toList.length := by simpa using (beq_iff_eq.mp hl)
             have zero : SpineCmp (ctorTerm s d i) (ctorTerm s d i) false := by simpa using start
-            have out := foldCompare (fun x y => clash? x.1 y) (fun x y v he => clashSound x.1 y v he)
+            have out := foldCompare (fun x y => clashWith? leaf x.1 y) (fun x y v he => clashWith_sound hlf x.1 y v he)
               as.attach.toList bs.toList hlen zero h
             exact finish (by simpa only [Array.toList_attach, List.attachWith_map_val] using out)
           next => cases h
@@ -224,9 +226,9 @@ theorem clashSound [LogosFacts] (a b : Node) (v : Bool) (h : clash? a b = some v
             have start : SpineCmp (.UOp .tuple) (.UOp .tuple) false := by
               simpa using baseCmp (by simp) (by simp) (by simp) (by simp) tupleCtorOk tupleCtorOk
             obtain ⟨q, hq, hr⟩ := Option.bind_eq_some_iff.mp h
-            have hx := extendCmp start (fun _ => clashSound x y q hq)
+            have hx := extendCmp start (fun _ => clashWith_sound hlf x y q hq)
             cases q
-            · exact extendCmp hx (fun _ => clashSound xs ys v hr)
+            · exact extendCmp hx (fun _ => clashWith_sound hlf xs ys v hr)
             · cases hr
               exact extendCmp (q := false) hx (by simp)
           change compareTerms (mkNode .TUPLE #[x, xs]).toEo (mkNode .TUPLE #[y, ys]).toEo = _
@@ -236,12 +238,16 @@ theorem clashSound [LogosFacts] (a b : Node) (v : Bool) (h : clash? a b = some v
           exact resultCmp body (by simp [eoApp2]) (by simp [eoApp2]) htype
             (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
         next => cases h
-    · exact opaqueComparison_sound h
+    · exact hlf _ _ _ h
 termination_by sizeOf a
 decreasing_by
   all_goals first
     | (have hs := Array.sizeOf_lt_of_mem x.2; simp_all [Node.app.sizeOf_spec]; omega)
     | (simp_all [Node.app.sizeOf_spec]; omega)
+
+theorem clashSound [LogosFacts] (a b : Node) (v : Bool) (h : clash? a b = some v) :
+    compareTerms a.toEo b.toEo = .Boolean v :=
+  clashWith_sound (leaf := opaqueComparison) (fun _ _ _ => opaqueComparison_sound) a b v h
 
 theorem consClash_step [LogosFacts] {n m : Node} (h : shapeOk .consClash n m = true) :
     __eo_prog_dt_cons_eq_clash (eqFormula n m) = eqFormula n m := by
