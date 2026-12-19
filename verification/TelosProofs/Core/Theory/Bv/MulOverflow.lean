@@ -25,18 +25,14 @@ private theorem Word.bit (h : Word x w) {i : Int} (hi : 0 ≤ i) (hlt : i < w) :
   unfold Word at *
   rw [← termTy_toEo, MulOverflow.bit, mkIndexedNode, toEo_app]
   apply indexedTy_sound
-  simp [indexedTy, h, __smtx_typeof_extract, native_ite, native_zleq, native_zlt,
-    native_zplus, native_zneg, native_nat_to_int, native_int_to_nat, hi, hlt,
-    show i + 1 + -i = 1 by omega]
-  <;> rfl
+  simp [indexedTy, h, bvExtractTy, hi, hlt, show i + 1 - i = 1 by omega]
 
 private theorem Word.extend (h : Word x w) (i : Nat) :
     Word (extend x i) (i + w) := by
   unfold Word at *
   rw [← termTy_toEo, MulOverflow.extend, mkIndexedNode, toEo_app]
   apply indexedTy_sound
-  simp [indexedTy, h, __smtx_typeof_sign_extend, native_ite, native_zleq, native_zplus,
-    native_nat_to_int, native_int_to_nat]
+  simp [indexedTy, h, bvExtendTy]
   change Int.toNat ((i : Int) + w) = i + w
   omega
 

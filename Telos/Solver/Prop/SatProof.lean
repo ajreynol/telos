@@ -189,15 +189,15 @@ def boolTree (n : Node) : Bool :=
 termination_by sizeOf n
 decreasing_by have := Array.sizeOf_lt_of_mem ‹_›; simp_wf; omega
 
-private def boolTreeRoot (n : Node) : Bool × List Node :=
+private def boolTreeRoot (n : Node) (typed : Bool) : Bool × List Node :=
   match n with
   | .app (.kind _) cs =>
-    if isConnOrNot n then (isBool n && arityOk n, cs.toList) else (isBool n, [])
-  | _ => (isBool n, [])
+    if isConnOrNot n then (typed && arityOk n, cs.toList) else (typed, [])
+  | _ => (typed, [])
 
-private theorem boolTree_eq_root (n : Node) :
-    boolTree n = ((boolTreeRoot n).1 && (boolTreeRoot n).2.all boolTree) := by
-  rw [boolTree.eq_def]
+private theorem boolTree_eq_root (n : Node) (typed : Bool) (ht : typed = isBool n) :
+    boolTree n = ((boolTreeRoot n typed).1 && (boolTreeRoot n typed).2.all boolTree) := by
+  rw [ht, boolTree.eq_def]
   cases n with
   | app op cs =>
     cases op with
@@ -212,28 +212,44 @@ private abbrev BoolTreeOf (n : Node) := { b : Bool // b = boolTree n }
 /-- By address (`PtrMemo`): a hit is confirmed in constant time, where a key
 compared by structure would walk each equal copy of a DAG (the bit-blaster's
 replayed circuits are such copies). -/
-private abbrev BoolTreeCache := PtrMemo boolTree
+private structure BoolTreeCache where
+  trees : PtrMemo boolTree := {}
+  types : Node.TypingCache := {}
+
+private instance : Subsingleton BoolTreeCache :=
+  ⟨fun ⟨a, b⟩ ⟨c, d⟩ => by rw [Subsingleton.elim a c, Subsingleton.elim b d]⟩
+
+/-- All the literals and Tseitin definitions of a certificate share one
+typing traversal. A fallback here is exactly the one in `smtTypeF`. -/
+private def isBoolM (n : Node) : StateM BoolTreeCache { b // b = isBool n } :=
+  modifyGet fun s =>
+    let types := s.types
+    let s := { s with types := {} }
+    let (⟨ty, ht⟩, types) := (Node.readKept n).run types
+    (⟨ty.ty?.getD n.smtTypeR == .Bool, by rw [ht]; rfl⟩, { s with types })
 
 private instance (n : Node) : Inhabited (BoolTreeOf n) := ⟨⟨boolTree n, rfl⟩⟩
 
-private def boolTreeAll (check : (n : Node) → StateM BoolTreeCache (BoolTreeOf n)) :
-    (ns : List Node) → StateM BoolTreeCache { b : Bool // b = ns.all boolTree }
+/-- Run cached checks in order, with the same result as the uncached checks. -/
+private def allCached {α σ : Type} {p : α → Bool}
+    (check : (a : α) → StateM σ { b : Bool // b = p a }) :
+    (as : List α) → StateM σ { b : Bool // b = as.all p }
   | [] => pure ⟨true, rfl⟩
-  | n :: ns => do
-    let ⟨b, hb⟩ ← check n
+  | a :: as => do
+    let ⟨b, hb⟩ ← check a
     if h : b then
-      let ⟨r, hr⟩ ← boolTreeAll check ns
-      pure ⟨r, by simp [← hb, h, hr]⟩
+      cast (by simp [← hb, h]) (allCached check as)
     else pure ⟨false, by simp [← hb, h]⟩
 
 /-- Tseitin definitions can contain the same circuit gate through many
 paths. Check each distinct subformula once per root. -/
 private partial def boolTreeM (n : Node) : StateM BoolTreeCache (BoolTreeOf n) :=
-  PtrMemo.memo id (fun m g => g m) n (Node.same n) fun _ => do
-    if h : (boolTreeRoot n).1 then
-      let ⟨b, hb⟩ ← boolTreeAll boolTreeM (boolTreeRoot n).2
-      return ⟨b, by rw [hb, boolTree_eq_root n, h, Bool.true_and]⟩
-    else return ⟨false, by rw [boolTree_eq_root n, Bool.eq_false_iff.mpr h, Bool.false_and]⟩
+  PtrMemo.memo (·.trees) (fun s g => { s with trees := g s.trees }) n (Node.same n) fun _ => do
+    let ⟨typed, ht⟩ ← isBoolM n
+    if h : (boolTreeRoot n typed).1 then
+      let ⟨b, hb⟩ ← allCached (p := boolTree) boolTreeM (boolTreeRoot n typed).2
+      return ⟨b, by rw [hb, boolTree_eq_root n typed ht, h, Bool.true_and]⟩
+    else return ⟨false, by rw [boolTree_eq_root n typed ht, Bool.eq_false_iff.mpr h, Bool.false_and]⟩
 
 private def boolTreeFast (n : Node) : Bool := ((boolTreeM n).run' {}).1
 
@@ -723,12 +739,29 @@ def rupWith (hint : Option (Array Nat)) (db : Array Clause) (c : Clause) : Bool 
   | some core => rup (core.filterMap fun i => db[i]?) c || rup db c
   | none => rup db c
 
+/-- Learned clauses can share arbitrarily large subterms, just like the
+original clauses. Reuse the same type checks throughout propagation. -/
+def checkLiteralTypes (c : Clause) (types : Node.TypingCache) : Bool × Node.TypingCache :=
+  let (ok, cache) := (allCached (p := isBool) isBoolM c.toList).run { types }
+  (ok.val, cache.types)
+
+theorem checkLiteralTypes_eq (c : Clause) (types : Node.TypingCache) :
+    checkLiteralTypes c types = (c.all isBool, {}) := by
+  apply Prod.ext
+  · unfold checkLiteralTypes
+    exact ((allCached (p := isBool) isBoolM c.toList).run' { types }).property.trans
+      Array.all_toList
+  · exact Subsingleton.elim _ _
+
 /-- Check learned clauses, adding each accepted one to the watcher. -/
-def checkLearnedWith (w : Watcher) (db : Array Clause) : List Clause → Bool
+def checkLearnedWith (w : Watcher) (db : Array Clause) (learned : List Clause)
+    (types : Node.TypingCache := {}) : Bool :=
+  match learned with
   | [] => rupWith (w.trace #[]).1 db #[]
   | c :: cs =>
+    let (ok, types) := checkLiteralTypes c types
     let (hint, w) := w.trace c
-    c.all isBool && rupWith hint db c && checkLearnedWith (w.add c) (db.push c) cs
+    ok && rupWith hint db c && checkLearnedWith (w.add c) (db.push c) cs types
 
 /-- Each learned clause follows from the clauses before it by unit
 propagation, and so does the empty clause, from all of them. -/
@@ -741,9 +774,13 @@ def rupIn (hint : Array Nat) (db : Array Clause) (c : Clause) : Bool :=
 
 /-- Each learned clause follows by unit propagation from the clauses before it
 that its hint names, and so does the empty clause, by the last hint. -/
-def checkHinted (db : Array Clause) : List Clause → List (Array Nat) → Bool
+def checkHinted (db : Array Clause) (learned : List Clause) (hints : List (Array Nat))
+    (types : Node.TypingCache := {}) : Bool :=
+  match learned, hints with
   | [], [h] => rupIn h db #[]
-  | c :: cs, h :: hs => c.all isBool && rupIn h db c && checkHinted (db.push c) cs hs
+  | c :: cs, h :: hs =>
+    let (ok, types) := checkLiteralTypes c types
+    ok && rupIn h db c && checkHinted (db.push c) cs hs types
   | _, _ => false
 
 /-- The clauses of the formula `f` (`inputClauses`), with the place of each by
@@ -765,12 +802,15 @@ private structure CheckCache where
   trees : BoolTreeCache := {}
   forms : PtrMemo indexedClauses := {}
 
-private def treeOf (n : Node) : StateM CheckCache (BoolTreeOf n) :=
+private def withTrees (m : StateM BoolTreeCache α) : StateM CheckCache α :=
   modifyGet fun s =>
     let t := s.trees
     let s := { s with trees := {} }
-    let (r, t) := (boolTreeM n).run t
+    let (r, t) := m.run t
     (r, { s with trees := t })
+
+private def treeOf (n : Node) : StateM CheckCache (BoolTreeOf n) :=
+  withTrees (boolTreeM n)
 
 private def clausesOf (f : Node) :
     StateM CheckCache { p : Array (List Node) × Std.HashMap (List UInt64) Nat // p = indexedClauses f } :=
@@ -807,7 +847,10 @@ private def formCheck (f : Node) (c : Clause) :
 private def checkClause (inputs : Array Node) (links : Array (Option Node)) : (cj : Clause × Just) →
     StateM CheckCache { b : Bool // b = (cj.1.all isBool && cj.2.check inputs cj.1 (bvLinks := links)) }
   | (c, j) => do
-    if h : c.all isBool then
+    let ⟨ok, hok⟩ ← withTrees (allCached (p := isBool) isBoolM c.toList)
+    have he : c.all isBool = ok := by rw [hok, Array.all_toList]
+    if ho : ok then
+      have h := he.trans ho
       match hj : j with
       | .theory A p =>
         let ⟨b, hb⟩ ← modifyGet fun (s : CheckCache) =>
@@ -842,19 +885,7 @@ private def checkClause (inputs : Array Node) (links : Array (Option Node)) : (c
             simp only [h, hj, Just.check, hc, ← ht, Bool.true_and]⟩
         else return ⟨false, by simp only [h, hj, Just.check, Bool.eq_false_iff.mpr hc, Bool.true_and, Bool.false_and]⟩
       | _ => return ⟨j.check inputs c (bvLinks := links), by simp [h, hj]⟩
-    else return ⟨false, by simp [h]⟩
-
-/-- Run cached checks in order, with the same result as the uncached checks. -/
-private def allCached {α : Type} {p : α → Bool}
-    (check : (a : α) → StateM CheckCache { b : Bool // b = p a }) :
-    (as : List α) → StateM CheckCache { b : Bool // b = as.all p }
-  | [] => pure ⟨true, rfl⟩
-  | a :: as => do
-    let ⟨b, hb⟩ ← check a
-    if h : b then
-      let ⟨rest, hrest⟩ ← allCached check as
-      pure ⟨rest, by simp [← hb, h, hrest]⟩
-    else pure ⟨false, by simp [← hb, h]⟩
+    else return ⟨false, by simp [he, ho]⟩
 
 /-- Check the clauses, sharing what their justifications have in common
 (`CheckCache`). -/

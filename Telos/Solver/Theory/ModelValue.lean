@@ -37,8 +37,8 @@ open Eo Smtm SmtEval
 
 namespace Telos.Solver
 
-/-- The cached SMT type of a sort. -/
-def tyS (T : TypeNode) : SmtType := T.sortTyping.get.type
+/-- Compute the SMT type of a sort without a CPC translation. -/
+def tyS (T : TypeNode) : SmtType := T.sortTyping.type
 
 theorem tyS_eq (T : TypeNode) : tyS T = __eo_to_smt_type T.toEo :=
   congrArg SortTyping.type (TypeNode.sortTyping_eq T)

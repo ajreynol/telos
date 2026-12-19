@@ -1,4 +1,4 @@
-import Telos.Core.Node.FastType
+import Telos.Core.Node.SmtTypeFast
 import Telos.Core.Node.Key
 import Std.Tactic.BVDecide.Bitblast
 

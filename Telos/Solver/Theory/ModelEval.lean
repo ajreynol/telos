@@ -47,19 +47,19 @@ def lookup (M : Model) (x : native_String) (T : SmtType) : Option MVal :=
 /-- The value of the constant `x` of type `T`. -/
 def const (M : Model) (x : String) (T : TypeNode) : Option MVal := M.lookup (keyName x) (tyS T)
 
-/-- The name and cached layout of a user datatype. -/
+/-- The name and declaration of a user datatype. -/
 def datatypeOf? : TypeNode → Option (native_String × SmtDatatypeDecl)
   | .datatype s d =>
     let name := native_string_lit s
-    if __eo_to_smt_reserved_datatype_name name then none else some (name, d.smtLayout.get.smt)
+    if __eo_to_smt_reserved_datatype_name name then none else some (name, d.smtLayout.smt)
   | _ => none
 
-/-- The datatype and index of a constructor, using the cached declaration. -/
+/-- The datatype and index of a constructor. -/
 def consOf? : Node → Option (native_String × SmtDatatypeDecl × Nat)
   | .const (.dtCons T i) => (datatypeOf? T).map fun (s, d) => (s, d, i)
   | _ => none
 
-/-- The datatype and indices of a selector, using the cached declaration. -/
+/-- The datatype and indices of a selector. -/
 def selOf? : Node → Option (native_String × SmtDatatypeDecl × Nat × Nat)
   | .const (.dtSel T i j) => (datatypeOf? T).map fun (s, d) => (s, d, i, j)
   | _ => none
@@ -608,7 +608,7 @@ def distinctTyped (cs : Array Node) : Bool :=
   let T := (cs[0]?.map Node.smtTypeF).getD .None
   match TypeNode.ofSmt T with
   | some t =>
-    let s := t.sortTyping.get
+    let s := t.sortTyping
     s.wellFormed && (s.type != .None) && (s.type == T) && cs.all (fun c => c.smtTypeF == T)
   | none => false
 

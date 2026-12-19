@@ -10,14 +10,19 @@ namespace Telos.QuantFreeVars
 
 open Node AciProof QuantBinderProof
 
+/-- The proof interprets a native key as a CPC sort. -/
+def keySort : Option TypeNode → Term
+  | none => .Stuck
+  | some T => T.toEo
+
 /-- The CPC variables that the scanner is checking for. -/
 def Targets (vars : Std.HashSet BinderKey) (vs : List Term) : Prop :=
-  ∀ v ∈ vs, ∃ x : String, ∃ T : Term,
-    vars.contains ⟨x, T⟩ = true ∧ v = .Var (.String (native_string_lit x)) T
+  ∀ v ∈ vs, ∃ x : String, ∃ T : Option TypeNode,
+    vars.contains ⟨x, T⟩ = true ∧ v = .Var (.String (native_string_lit x)) (keySort T)
 
 def TargetsExcept (vars localVars : Std.HashSet BinderKey) (vs : List Term) : Prop :=
-  ∀ v ∈ vs, ∃ x : String, ∃ T : Term, vars.contains ⟨x, T⟩ = true ∧
-    localVars.contains ⟨x, T⟩ = false ∧ v = .Var (.String (native_string_lit x)) T
+  ∀ v ∈ vs, ∃ x : String, ∃ T : Option TypeNode, vars.contains ⟨x, T⟩ = true ∧
+    localVars.contains ⟨x, T⟩ = false ∧ v = .Var (.String (native_string_lit x)) (keySort T)
 
 private theorem Targets.withoutExceptions {vars vs} (h : Targets vars vs) :
     TargetsExcept vars {} vs := by
@@ -47,8 +52,8 @@ arguments of a `UOp2` or a `UOp3` term (a quantifier skolem's, a regular
 expression unfolding's, the indices of an indexed operator) are closed. -/
 inductive Clean : Scope → Term → Prop
   | atom {names t} (h : Atom t) (he : EoAtom t) : Clean names t
-  | var {names} (x : String) (T : Term) (h : names.accepts ⟨x, T⟩ = true) :
-      Clean names (.Var (.String (native_string_lit x)) T)
+  | var {names} (x : String) (T : Option TypeNode) (h : names.accepts ⟨x, T⟩ = true) :
+      Clean names (.Var (.String (native_string_lit x)) (keySort T))
   | app {names f a} (hf : Clean names f) (ha : Clean names a) : Clean names (.Apply f a)
   | binder {names} (q : UserOp) (hq : q = .forall ∨ q = .exists) (vs : List Node)
       (hv : ∀ v ∈ vs, isBoundVar v = true)
@@ -113,6 +118,32 @@ theorem stringLit_inj {x y : String} (h : native_string_lit x = native_string_li
   unfold native_string_lit at h
   exact (List.map_inj_right (fun _ _ he => Char.toNat_inj.mp he)).mp h
 
+private theorem type_ne_char (T : TypeNode) : T.toEo ≠ .UOp .Char := by
+  cases T <;> simp [TypeNode.toEo]
+
+/-- Native binder keys distinguish exactly the same sorts as CPC variables. -/
+theorem sort_inj (T U : TypeNode) : T.toEo = U.toEo ↔ T = U := by
+  have names (x y : String) : native_string_lit x = native_string_lit y ↔ x = y :=
+    ⟨stringLit_inj, fun e => e ▸ rfl⟩
+  revert U
+  apply TypeNode.rec
+      (motive_1 := fun T => ∀ U : TypeNode, T.toEo = U.toEo ↔ T = U)
+      (motive_2 := fun d => ∀ e : DtDecl, d.toEo = e.toEo ↔ d = e)
+      (motive_3 := fun d => ∀ e : Dt, d.toEo = e.toEo ↔ d = e)
+      (motive_4 := fun c => ∀ e : DtCons, c.toEo = e.toEo ↔ c = e)
+      (t := T)
+  all_goals
+    intros
+    rename_i rhs
+    cases rhs <;> simp [TypeNode.toEo, DtDecl.toEo, Dt.toEo, DtCons.toEo, type_ne_char, *]
+  exact (type_ne_char _).symm
+
+theorem keySort_inj {T U : Option TypeNode} (h : keySort T = keySort U) : T = U := by
+  have hne (t : TypeNode) : t.toEo ≠ .Stuck := by cases t <;> simp [TypeNode.toEo]
+  cases T <;> cases U <;> simp [keySort, sort_inj, hne] at h ⊢
+  · exact False.elim ((hne _).symm h)
+  · exact h
+
 theorem findMissing {v : Term} (hv : v ≠ .Stuck) (vs : List Term)
     (h : ∀ w ∈ vs, w ≠ .Stuck ∧ v ≠ w) (i : Int) :
     __eo_list_find_rec (eoList vs) v (.Numeral i) = .Numeral (-1) := by
@@ -139,12 +170,12 @@ theorem findPresent {v : Term} (hv : v ≠ .Stuck) (vs : List Term)
 
 private def InScope (keys : Std.HashSet BinderKey) (vs : List Term) : Prop :=
   ∀ k, keys.contains k = true →
-    Term.Var (.String (native_string_lit k.name)) k.sort ∈ vs
+    Term.Var (.String (native_string_lit k.name)) (keySort k.sort) ∈ vs
 
 theorem boundTerm {v : Node} (h : isBoundVar v = true) :
-    v.toEo = .Var (.String (native_string_lit (binderKey v).name)) (binderKey v).sort := by
+    v.toEo = .Var (.String (native_string_lit (binderKey v).name)) (keySort (binderKey v).sort) := by
   cases v <;> simp_all [isBoundVar]
-  rw [Node.toEo, TypeNode.toEo_eq_eo]
+  rw [Node.toEo]
   rfl
 
 theorem binderTargets {vs : List Node} (h : ∀ v ∈ vs, isBoundVar v = true) :
@@ -266,7 +297,7 @@ private theorem Clean.sound {names t} (h : Clean names t) {vars localVars vs}
     obtain ⟨y, U, hy, hlocal, rfl⟩ := hv _ hmem
     refine ⟨by simp, fun e => ?_⟩
     obtain rfl := stringLit_inj (Term.String.inj (Term.Var.inj e).1)
-    obtain rfl := (Term.Var.inj e).2
+    obtain rfl := keySort_inj (Term.Var.inj e).2
     simp [hm, Scope.accepts, hy, hlocal] at hx
   | app hf _ ihf iha =>
     rw [__contains_atomic_term_list_free_rec.eq_5 _ _ _ _ hf.shape.binder (eoList_ne _) (eoList_ne _),
@@ -314,17 +345,17 @@ private theorem Clean.noFree {names t} (h : Clean names t) {keys vars vs}
       simp
     rw [__contains_atomic_term_list_free_rec.eq_6 _ _ _ _ (eoList_ne _) (eoList_ne _),
       __eo_list_find, isList, requires_true]
-    by_cases ht : Term.Var (.String (native_string_lit x)) T ∈ vs
+    by_cases ht : Term.Var (.String (native_string_lit x)) (keySort T) ∈ vs
     · have hk : keys.contains ⟨x, T⟩ = true := by
         obtain ⟨y, U, hy, e⟩ := hv _ ht
         obtain rfl := stringLit_inj (Term.String.inj (Term.Var.inj e).1)
-        obtain rfl := (Term.Var.inj e).2
+        obtain rfl := keySort_inj (Term.Var.inj e).2
         rcases hm with hm | hm <;> simpa [hm, Scope.accepts, hy] using hx
       obtain ⟨i, hi, hf⟩ := findPresent (by simp) vs hvs ht 0 (by decide)
       obtain ⟨j, hj, hg⟩ := findPresent (by simp) scope hn (hs _ hk) 0 (by decide)
       rw [hf, __eo_list_find, isList, requires_true, hg]
       simp [__eo_is_neg, native_zlt, Int.not_lt.mpr hi, Int.not_lt.mpr hj, eo_ite_false]
-    · rw [findMissing (v := .Var (.String (native_string_lit x)) T) (by simp) vs
+    · rw [findMissing (v := .Var (.String (native_string_lit x)) (keySort T)) (by simp) vs
         (fun v hmem => ⟨hvs v hmem, fun e => ht (e ▸ hmem)⟩)]
       rfl
   | app hf _ ihf iha =>
@@ -647,8 +678,8 @@ theorem check_clean (names : Scope) (n : Node) (h : scan names n = true) :
     rw [Node.toEo]
     leaf
   | boundVar x T =>
-    rw [Node.toEo, TypeNode.toEo_eq_eo]
-    apply Clean.var
+    rw [Node.toEo]
+    apply Clean.var x (some T)
     rw [scan, children, binderKey] at h
     split at h <;> simp_all
   | skolem id cs =>

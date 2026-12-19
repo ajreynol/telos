@@ -3208,7 +3208,7 @@ private theorem distinctTyped_sound {cs : Array Node} (h : Model.distinctTyped c
   · rename_i t ht
     simp only [Bool.and_eq_true, bne_iff_ne, beq_iff_eq, Array.all_eq_true_iff_forall_mem] at h
     obtain ⟨⟨⟨hw, hn⟩, he⟩, ha⟩ := h
-    change t.sortTyping.get.type = T at he
+    change t.sortTyping.type = T at he
     have hT : T ≠ .None := by rw [← he]; exact hn
     have hfirst : Node.termTy ((cs.toList.map Node.toEo).headD Term.Stuck) = T := by
       rcases cs with ⟨l⟩

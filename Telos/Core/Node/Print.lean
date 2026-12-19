@@ -1,5 +1,4 @@
 import Telos.Core.Node.Node
-import Telos.Core.LogosNative
 
 /-!
 # Printing nodes in SMT-LIB syntax

@@ -1,6 +1,4 @@
-import Telos.Core.Node.Kind
-import Telos.Core.Node.TypeNode
-import Telos.Core.Node.SkolemId
+import Telos.Core.Node.Node
 import Cpc.SmtTyping
 import Telos.Core.Node.TypeRules
 import Telos.Core.Node.TypeToEo
@@ -10,10 +8,8 @@ import Telos.Core.Node.TypeToEo
 
 The SMT type of an application, from the SMT types of its children, by the
 rules of Logos's `__smtx_typeof`, for the kinds they cover (`kindTy`), and the
-type of a free constant (`varTy`; `Const.ty` is that of a constant). They are below
-`Node` so that each node can keep its type (`Node.kept`, a computed field),
-as cvc5 keeps one in each node; `Telos/Core/Node/SmtTypeFast.lean` proves that
-it is Logos's type of the node's translation.
+type of a free constant (`varTy`). `Node.kept` applies these rules to nodes on
+demand. `SmtTypeFast` proves that the result agrees with the specification.
 -/
 
 
@@ -348,65 +344,49 @@ def skolemTy : SkolemId → List SmtType → KeptTy
   | .ARRAY_DEQ_DIFF, [A, B] => .ty (arrDeqTy A B)
   | _, _ => .none
 
+/-- The indices of an indexed operator are already integers. Check their
+bounds and compute widths directly, including on ill-typed inputs. -/
+def bvExtractTy (hi lo : Int) : SmtType → SmtType
+  | .BitVec w =>
+    let width := hi + 1 - lo
+    if 0 ≤ lo ∧ hi < w ∧ 0 < width then .BitVec width.toNat else .None
+  | _ => .None
+
+def bvRepeatTy (i : Int) : SmtType → SmtType
+  | .BitVec w => if 1 ≤ i then .BitVec (i * w).toNat else .None
+  | _ => .None
+
+def bvExtendTy (i : Int) : SmtType → SmtType
+  | .BitVec w => if 0 ≤ i then .BitVec (i + w).toNat else .None
+  | _ => .None
+
+def bvRotateTy (i : Int) : SmtType → SmtType
+  | .BitVec w => if 0 ≤ i then .BitVec w else .None
+  | _ => .None
+
+def intToBvTy (i : Int) : SmtType → SmtType
+  | .Int => if 0 ≤ i then .BitVec i.toNat else .None
+  | _ => .None
+
 /-- The type of an application of an indexed kind. -/
 def indexedTy : Kind → List Int → List SmtType → Option SmtType
   | .REGEXP_REPEAT, [i], [.RegLan] => if 0 ≤ i then some .RegLan else none
   | .REGEXP_LOOP, [i, j], [.RegLan] => if 0 ≤ i ∧ 0 ≤ j then some .RegLan else none
   | .TUPLE_UPDATE, [i], [X, Y] => some (tupleUpdateTy i X Y)
-  | .TUPLE_SELECT, [i], [X] => some (tupleSelTy X (.Numeral i))
-  | .BITVECTOR_EXTRACT, [hi, lo], [X] => some (__smtx_typeof_extract (.Numeral hi) (.Numeral lo) X)
-  | .BITVECTOR_REPEAT, [i], [X] => some (__smtx_typeof_repeat (.Numeral i) X)
-  | .BITVECTOR_ZERO_EXTEND, [i], [X] => some (__smtx_typeof_zero_extend (.Numeral i) X)
-  | .BITVECTOR_SIGN_EXTEND, [i], [X] => some (__smtx_typeof_sign_extend (.Numeral i) X)
-  | .BITVECTOR_ROTATE_LEFT, [i], [X] => some (__smtx_typeof_rotate_left (.Numeral i) X)
-  | .BITVECTOR_ROTATE_RIGHT, [i], [X] => some (__smtx_typeof_rotate_right (.Numeral i) X)
-  | .INT_TO_BITVECTOR, [i], [X] => some (__smtx_typeof_int_to_bv (.Numeral i) X)
+  | .TUPLE_SELECT, [i], [X] => some (tupleIndexTy i X)
+  | .BITVECTOR_EXTRACT, [hi, lo], [X] => some (bvExtractTy hi lo X)
+  | .BITVECTOR_REPEAT, [i], [X] => some (bvRepeatTy i X)
+  | .BITVECTOR_ZERO_EXTEND, [i], [X] => some (bvExtendTy i X)
+  | .BITVECTOR_SIGN_EXTEND, [i], [X] => some (bvExtendTy i X)
+  | .BITVECTOR_ROTATE_LEFT, [i], [X] => some (bvRotateTy i X)
+  | .BITVECTOR_ROTATE_RIGHT, [i], [X] => some (bvRotateTy i X)
+  | .INT_TO_BITVECTOR, [i], [X] => some (intToBvTy i X)
   | _, _, _ => none
 
-/-- The SMT type of a type (`__eo_to_smt_type`), when it has one: computed
-structurally for the common types, else by translating the type. -/
-def smtTyOf : TypeNode → Option SmtType
-  | .boolean => some .Bool
-  | .integer => some .Int
-  | .real => some .Real
-  | .string => some (.Seq .Char)
-  | .regExp => some .RegLan
-  | .sort i => some (.USort i)
-  | .sequence e => (smtTyOf e).map .Seq
-  | .set e => (smtTyOf e).map .Set
-  | .function a r => (smtTyOf a).bind fun A => (smtTyOf r).map fun R => .FunType A R
-  -- (the others, as arrays and datatypes: the translation of the type)
-  | T => let S := __eo_to_smt_type T.toEo; if S = .None then none else some S
-
-/-- The SMT type of a free constant or a variable of type `T`, if it is well
-formed, for the types `smtTyOf` covers. -/
+/-- Validate a variable's declared type directly, including recursive datatypes. -/
 def varTy (T : TypeNode) : Option SmtType :=
-  match smtTyOf T with
-  | some S => if __smtx_type_wf S then some S else none
-  | none => none
-
-private theorem smtTyOf_eq (T : TypeNode) :
-    smtTyOf T = let S := __eo_to_smt_type T.toEo; if S = .None then none else some S := by
-  cases T with
-  | sequence e | set e =>
-    simp only [smtTyOf, smtTyOf_eq e, TypeNode.toEo, __eo_to_smt_type, __smtx_typeof_guard]
-    split <;> simp_all [native_Teq, native_ite]
-  | function a r =>
-    simp only [smtTyOf, smtTyOf_eq a, smtTyOf_eq r, TypeNode.toEo, __eo_to_smt_type,
-      __smtx_typeof_guard]
-    split <;> split <;> simp_all [native_Teq, native_ite]
-  | boolean | integer | real | string | regExp | sort => rfl
-  | _ => rfl
-
-/-- Reuse the validation of a shared sort for free and bound variables. -/
-def varTyCached (T : TypeNode) : Option SmtType :=
-  let s := T.sortTyping.get
+  let s := T.sortTyping
   if s.wellFormed then some s.type else none
-
-@[csimp] theorem varTy_csimp : @varTy = @varTyCached := by
-  funext T
-  simp only [varTy, smtTyOf_eq, varTyCached, TypeNode.sortTyping_eq, SortTyping.atomic]
-  split <;> simp_all [__smtx_type_wf, __smtx_type_wf_component, __smtx_inhabited_type, native_and]
 
 /-- Type the constructor using its declaration as a shared block. -/
 def constructorTy (s : String) (d : DtDecl) (i : Nat) : SmtType :=
@@ -414,7 +394,7 @@ def constructorTy (s : String) (d : DtDecl) (i : Nat) : SmtType :=
 
 def constructorTyCached (s : String) (d : DtDecl) (i : Nat) : SmtType :=
   let name := native_string_lit s
-  let block := d.smtLayout.get
+  let block := d.smtLayout
   let T := SortTyping.datatype name block
   if T.wellFormed then
     __smtx_typeof_dt_cons_rec T.type (__smtx_dt_resolve (__smtx_dd_lookup name block.smt) block.smt) i
@@ -428,17 +408,18 @@ def constructorTyCached (s : String) (d : DtDecl) (i : Nat) : SmtType :=
     simp [h, native_ite, __eo_to_smt_type, SortTyping.atomic, __smtx_typeof_guard_wf, __smtx_type_wf,
       __smtx_type_wf_component, __smtx_type_wf_rec, __smtx_inhabited_type, native_and]
 
-/-- Type a selector using the translated block and its cached validation. -/
+/-- Type a selector using the translated block and its validation. -/
 def selectorTy (s : String) (d : DtDecl) (i j : Nat) (X : SmtType) : SmtType :=
   selTy (native_string_lit s) d.toEo i j X
 
 def selectorTyCached (s : String) (d : DtDecl) (i j : Nat) (X : SmtType) : SmtType :=
   let name := native_string_lit s
-  let D := d.smtLayout.get.smt
+  let block := d.smtLayout
+  let D := block.smt
   if __eo_to_smt_reserved_datatype_name name || !smtTypeEq (.Datatype name D) X then .None
   else
     let R := __smtx_ret_typeof_sel name D i j
-    if TypeNode.blockRangeWf d.smtLayout.get R then R else .None
+    if TypeNode.blockRangeWf block R then R else .None
 
 @[csimp] theorem selectorTy_csimp : @selectorTy = @selectorTyCached := by
   funext s d i j X
@@ -448,7 +429,7 @@ def selectorTyCached (s : String) (d : DtDecl) (i j : Nat) (X : SmtType) : SmtTy
     simp [h, native_ite, __smtx_typeof_guard_wf, __smtx_typeof_apply, __smtx_typeof_guard, native_Teq]
   split <;> simp_all
 
-/-- The tester uses the same cached declaration as an update. -/
+/-- The tester uses the same declaration as an update. -/
 def testerType (s : native_String) (b : DatatypeBlock) (i : Nat) (X : SmtType) : SmtType :=
   if __eo_to_smt_reserved_datatype_name s then .None
   else
@@ -456,11 +437,11 @@ def testerType (s : native_String) (b : DatatypeBlock) (i : Nat) (X : SmtType) :
     __smtx_typeof_guard (__smtx_typeof_dt_cons_rec T (__smtx_dt_resolve (__smtx_dd_lookup s b.smt) b.smt) i)
       (__smtx_typeof_apply (.FunType T .Bool) X)
 
-/-- Type an update with the selector's cached datatype declaration. -/
+/-- Type an update with the selector's datatype declaration. -/
 def updaterTy (s : String) (d : DtDecl) (i j : Nat) (X Y : SmtType) : SmtType :=
   let name := native_string_lit s
   if __eo_to_smt_reserved_datatype_name name then .None
-  else updateTy name d.smtLayout.get.smt i j X Y
+  else updateTy name d.smtLayout.smt i j X Y
 
 /-- What a skolem keeps, from what its cache values keep. -/
 def skolemKept (id : SkolemId) (ks : List KeptTy) : KeptTy :=
@@ -496,5 +477,75 @@ def appKept (k : Kind) (ks : List KeptTy) : KeptTy :=
     | some ts =>
       if k == .REGEXP_CONCAT && kindTy k ts == some .RegLan then .recat ts.length else .ofOption (kindTy k ts)
     | none => .none
+
+namespace Const
+
+/-- The SMT type of a constant, for the constants `Const.ty` covers. -/
+def ty : Const → Option Smtm.SmtType
+  | .boolean _ => some .Bool
+  | .integer _ => some .Int
+  | .rational _ => some .Real
+  | .string w => some (SmtEval.native_ite (SmtEval.native_string_valid w) (.Seq .Char) .None)
+  | .bitVector w v => some (SmtEval.native_ite (SmtEval.native_and (SmtEval.native_zleq 0 w)
+      (SmtEval.native_zeq v (SmtEval.native_mod_total v (SmtEval.native_int_pow2 w))))
+      (.BitVec (SmtEval.native_int_to_nat w)) .None)
+  | .emptySet T => some (setEmptyTy (TypeNode.set T).sortTyping.type)
+  | .emptySeq T => some (seqEmptyTy (TypeNode.sequence T).sortTyping.type)
+  | .dtCons (.datatype s d) i => some (constructorTy s d i)
+  | .dtSel (.datatype _ _) _ _ => some .None
+  | _ => none
+
+end Const
+
+namespace Node
+
+def termKept (k : Kind) (f : Node) (fk : KeptTy) (ks : List KeptTy) : KeptTy :=
+  if k == .APPLY_UF then fk.apply ks
+  else
+    match k, f, ks with
+    | .APPLY_CONSTRUCTOR, .const (.dtCons (.datatype _ _) _), ks =>
+      match KeptTy.tys ks, fk with
+      | some ts, .ty C => .ty (ts.foldl Smtm.__smtx_typeof_apply C)
+      | _, _ => .none
+    | .APPLY_SELECTOR, .const (.dtSel (.datatype s d) i j), [k₁] =>
+      match k₁.ty? with
+      | some X => .ty (selectorTy s d i j X)
+      | none => .none
+    | .APPLY_UPDATER, .const (.dtSel (.datatype s d) i j), [k₁, k₂] =>
+      match k₁.ty?, k₂.ty? with
+      | some X, some Y => .ty (updaterTy s d i j X Y)
+      | _, _ => .none
+    | .APPLY_TESTER, .const (.dtCons (.datatype s d) i), [k₁] =>
+      match k₁.ty? with
+      | some X => .ty (testerType (SmtEval.native_string_lit s) d.smtLayout i X)
+      | none => .none
+    | _, _, _ => .none
+
+def indexedKept (k : Kind) (is : Array Int) (ks : List KeptTy) : KeptTy :=
+  match KeptTy.tys ks with
+  | some ts => .ofOption (indexedTy k is.toList ts)
+  | none => .none
+
+/-- Partial typing information for a node. `.none` means these rules do not
+cover the node. An invalid SMT type is a separate result. -/
+def kept : Node → KeptTy
+  | .const c =>
+    match c with
+    | .integer i => .num i
+    | c => .ofOption c.ty
+  | .var _ T =>
+    match varTy T with
+    | some S => .uf S
+    | none => .none
+  | .boundVar _ T =>
+    match varTy T with
+    | some S => .bvar S
+    | none => .none
+  | .skolem id cs => skolemKept id (cs.attach.toList.map fun ⟨c, _⟩ => c.kept)
+  | .app (.kind k) cs => appKept k (cs.attach.toList.map fun ⟨c, _⟩ => c.kept)
+  | .app (.indexed k is) cs => indexedKept k is (cs.attach.toList.map fun ⟨c, _⟩ => c.kept)
+  | .app (.node k f) cs => termKept k f f.kept (cs.attach.toList.map fun ⟨c, _⟩ => c.kept)
+
+end Node
 
 end Telos

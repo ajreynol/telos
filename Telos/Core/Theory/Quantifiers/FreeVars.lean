@@ -1,12 +1,12 @@
 import Telos.Core.Node.NodeEq
 import Telos.Core.Node.SmtTypeFast
-import Telos.Core.Node.TermHash
+import Std.Data.HashSet
 
 /-!
 # Checking for absent bound variables
 
 Visit each node once in its binding context. Variables are identified by name
-and their cached CPC sort. The arguments of a quantifier skolem (its source)
+and their native type. The arguments of a quantifier skolem (its source)
 and of a regular expression unfolding's component must also be closed, so the
 scan checks them in a fresh scope.
 
@@ -23,7 +23,8 @@ open Node
 
 structure BinderKey where
   name : String
-  sort : Term
+  /-- Only non-variables use the absent sort. -/
+  sort : Option TypeNode
   deriving DecidableEq
 
 instance : BEq BinderKey := ⟨fun a b => decide (a = b)⟩
@@ -31,7 +32,7 @@ instance : LawfulBEq BinderKey where
   eq_of_beq := of_decide_eq_true
   rfl := decide_eq_true rfl
 @[noinline] private def hashBinderKey (k : BinderKey) : UInt64 :=
-  mixHash (hash k.name) (Node.termHash k.sort)
+  mixHash (hash k.name) (hash k.sort)
 
 instance : Hashable BinderKey := ⟨hashBinderKey⟩
 instance : LawfulHashable BinderKey where
@@ -42,8 +43,8 @@ def isBoundVar : Node → Bool
   | _ => false
 
 def binderKey : Node → BinderKey
-  | .boundVar x T => ⟨x, T.eo⟩
-  | _ => ⟨"", .Stuck⟩
+  | .boundVar x T => ⟨x, some T⟩
+  | _ => ⟨"", none⟩
 
 inductive Scope where
   | excluding (vars localVars : Std.HashSet BinderKey)

@@ -45,7 +45,7 @@ theorem nodupBinderTerms {xs : List Node} (h : ∀ v ∈ xs, isBoundVar v = true
     obtain ⟨hnm, hty⟩ := Term.Var.inj he
     have hnm := QuantFreeVars.stringLit_inj (Term.String.inj hnm)
     have hkey : binderKey (.boundVar t T) = binderKey (.boundVar s S) := by
-      simp [binderKey, ← TypeNode.toEo_eq_eo, hnm, hty]
+      simp [binderKey, hnm, (QuantFreeVars.sort_inj _ _).mp hty]
     exact hn.1 (List.mem_map.mpr ⟨.boundVar t T, hy, hkey⟩)
 
 private theorem removedTargets {xs ys : List Node} {ts : List Term}
@@ -57,7 +57,7 @@ private theorem removedTargets {xs ys : List Node} {ts : List Term}
   obtain ⟨v, hv, rfl⟩ := List.mem_map.mp hs
   have hnot : v ∉ ys := fun he => hy (List.mem_map.mpr ⟨v, he, rfl⟩)
   obtain ⟨x, T, rfl⟩ := boundForm (hx v hv)
-  refine ⟨x, T.eo, ?_, by rw [Node.toEo, TypeNode.toEo_eq_eo]⟩
+  refine ⟨x, some T, ?_, by rw [Node.toEo]; rfl⟩
   simp only [removedBinders, Std.HashSet.contains_ofList, List.contains_iff_mem, List.mem_map,
     List.mem_filter, Bool.not_eq_true']
   refine ⟨.boundVar x T, ⟨hv, ?_⟩, rfl⟩

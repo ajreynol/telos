@@ -1,7 +1,6 @@
 import Telos.Core.Node.Kind
 import Telos.Core.Node.TypeNode
 import Telos.Core.Node.SkolemId
-import Telos.Core.Node.KindTy
 
 /-!
 # Nodes
@@ -118,21 +117,6 @@ def hashFull (c : Const) : UInt64 :=
 /-- A string constant from a Lean string. -/
 def ofString (s : String) : Const := .string (s.toList.map Char.toNat)
 
-/-- The SMT type of a constant, for the constants `Const.ty` covers. -/
-def ty : Const → Option Smtm.SmtType
-  | .boolean _ => some .Bool
-  | .integer _ => some .Int
-  | .rational _ => some .Real
-  | .string w => some (SmtEval.native_ite (SmtEval.native_string_valid w) (.Seq .Char) .None)
-  | .bitVector w v => some (SmtEval.native_ite (SmtEval.native_and (SmtEval.native_zleq 0 w)
-      (SmtEval.native_zeq v (SmtEval.native_mod_total v (SmtEval.native_int_pow2 w))))
-      (.BitVec (SmtEval.native_int_to_nat w)) .None)
-  | .emptySet T => some (setEmptyTy (__eo_to_smt_type (TypeNode.set T).toEo))
-  | .emptySeq T => some (seqEmptyTy (__eo_to_smt_type (TypeNode.sequence T).toEo))
-  | .dtCons (.datatype s d) i => some (constructorTy s d i)
-  | .dtSel (.datatype _ _) _ _ => some .None
-  | _ => none
-
 end Const
 
 mutual
@@ -188,58 +172,6 @@ with
       match op with
       | .indexed .INT_TO_BITVECTOR _ => true
       | _ => cs.any (·.intToBv)
-  /-- The SMT type of a node, computed once, when the node is built, from those
-  of its children (`kindTy`), for the nodes whose operators and leaves Logos's
-  rules cover here; `none` for the others. It is Logos's type of the node's
-  translation (`Node.kept_sound`), so typing a node is constant time, however
-  large the term it shares, as cvc5 keeps a type in each node. -/
-  @[computed_field] kept : Node → KeptTy
-    | .const c =>
-      match c with
-      | .integer i => .num i
-      | c => .ofOption c.ty
-    | .var _ T =>
-      match varTy T with
-      | some S => .uf S
-      | none => .none
-    | .boundVar _ T =>
-      match varTy T with
-      | some S => .bvar S
-      | none => .none
-    | .skolem id cs => skolemKept id (cs.foldr (fun c acc => c.kept :: acc) [])
-    | .app op cs =>
-      let ks := cs.foldr (fun c acc => c.kept :: acc) []
-      match op with
-      | .kind k => appKept k ks
-      | .indexed k is =>
-        match KeptTy.tys ks with
-        | some ts => .ofOption (indexedTy k is.toList ts)
-        | none => .none
-      | .node k f =>
-        if k == .APPLY_UF then f.kept.apply ks
-        else
-          -- (for a constructor, its type, `dtConsTy`, as it keeps it: computed
-          -- once for a shared constructor node)
-          let fk := f.kept
-          -- the datatype operators, by the rules of their applications
-          match k, f, ks with
-          | .APPLY_CONSTRUCTOR, .const (.dtCons (.datatype _ _) _), ks =>
-            match KeptTy.tys ks, fk with
-            | some ts, .ty C => .ty (ts.foldl Smtm.__smtx_typeof_apply C)
-            | _, _ => .none
-          | .APPLY_SELECTOR, .const (.dtSel (.datatype s d) i j), [k₁] =>
-            match k₁.ty? with
-            | some X => .ty (selectorTy s d i j X)
-            | none => .none
-          | .APPLY_UPDATER, .const (.dtSel (.datatype s d) i j), [k₁, k₂] =>
-            match k₁.ty?, k₂.ty? with
-            | some X, some Y => .ty (updaterTy s d i j X Y)
-            | _, _ => .none
-          | .APPLY_TESTER, .const (.dtCons (.datatype s d) i), [k₁] =>
-            match k₁.ty? with
-            | some X => .ty (testerType (SmtEval.native_string_lit s) d.smtLayout.get i X)
-            | none => .none
-          | _, _, _ => .none
 
 /-- The operator of an application (cvc5's API `Op`). -/
 inductive Op where
@@ -255,9 +187,6 @@ inductive Op where
 end
 
 deriving instance Repr for Node
-
-/-- The SMT type a node keeps (`Node.kept`). -/
-def Node.fastTy (t : Node) : Option Smtm.SmtType := t.kept.ty?
 
 instance : Hashable Node := ⟨Node.hash⟩
 

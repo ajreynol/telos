@@ -191,7 +191,7 @@ private theorem type_of [LogosFacts] {s : String} {d : DtDecl} {t : Node}
     (h : varTy (.datatype s d) = some t.smtTypeF) :
     t.smtType ≠ .None ∧ __eo_typeof t.toEo = .DatatypeType (native_string_lit s) d.toEo := by
   let T : Term := .DatatypeType (native_string_lit s) d.toEo
-  rw [smtTypeF_eq, varTy_csimp, varTyCached, TypeNode.sortTyping_eq] at h
+  rw [smtTypeF_eq, varTy, TypeNode.sortTyping_eq] at h
   change (if __smtx_type_wf (__eo_to_smt_type T) = true then some (__eo_to_smt_type T) else none) =
     some t.smtType at h
   split at h

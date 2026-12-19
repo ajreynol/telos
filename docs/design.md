@@ -87,9 +87,12 @@ term order and checks for semantic disagreements. The
 
 ## Roadmap
 
-The solver, rewriter and preprocessor should build and operate on nodes
-without the Logos package. Keep the translation to Logos, proof export
-and the proofs of correctness on the verification side of that boundary.
+The solver, rewriter and preprocessor should use native terms and types
+throughout ordinary execution, from reading assertions through checking
+models and refutations. No path, including a fallback, should construct
+`Eo.Term`, `Smtm.SmtTerm` or `Smtm.SmtType`. Logos can remain a dependency
+for other services, verification and explicit CPC export. This requirement
+also applies to local copies of Logos functions.
 
 ### Build dependencies
 
@@ -100,17 +103,26 @@ constant in the type or body of a declaration, including proofs. An import
 path can pass through shared modules without any such reference in the
 caller. These counts overlap.
 
-Shared definitions matter even in files with no direct imports. For
-example, `TypeNode` stores a translated type and `Node` caches typing
-information. Splitting the build requires moving these dependencies out
-of the shared data structures or replacing them with Telos definitions.
+`TypeNode` and `Node` contain only Telos data. Constructing a node computes
+its hash and two flags used for term ordering. It performs no CPC
+translation or SMT typing. Quantifier scopes identify variables by name
+and native sort. Strategies can ask `Node.typeHint` for a native sort on
+well-typed input. A hint cannot certify a rewrite.
+
+Checked typing still uses Logos's SMT types. `Node.fastTy` in
+[`SmtTypeFast.lean`](../Telos/Core/Node/SmtTypeFast.lean) computes the result on
+demand. Indexed operators use the integer indices stored in the node.
+Each query shares subterm results. The SAT certificate checker shares a
+typing cache across clause checks. Independent queries can still repeat work.
+`Node.fastTy_sound` proves agreement with the translation when these rules
+apply. `Node.smtTypeF` still has a translation fallback for uncovered terms.
 
 ### Remaining runtime dependencies
 
-The two direct function references left after proof erasure are in proof
-printing and checking. The
-[compiled inventory](../scripts/logos-runtime.py) counts each named reference
-once after Lean erases proofs, regardless of how often it runs.
+The [compiled inventory](../scripts/logos-runtime.py) counts each named
+reference once after Lean erases proofs. Both direct Logos references are
+in proof printing and checking. These counts do not establish the absence
+of term or type construction.
 
 | Caller | Target | Sites |
 | --- | --- | ---: |
@@ -131,16 +143,14 @@ in telos's own specification files, including ordinary node operations.
 
 ### Next steps
 
-1. Separate native node types, typing and model values from the Logos
-   specification. Keep the translation and equivalence proofs in the
-   project that depends on Logos.
+1. Give checked typing and model values native representations. Move
+   the correspondence with Logos's SMT types and the translation proofs
+   to verification.
 2. Represent proof requests with Telos rules and node arguments. Move CPC
    rule names, term construction and command emission behind proof export.
 3. Remove the remaining [theory replay](../Telos/Rewriter/Theory/Common.lean)
    and string and regex translation paths. A node rule can decline a
    rewrite when it cannot establish its side conditions.
-4. Build the solver target without Logos on the search path. Build and
-   check the verification target with Logos separately.
 
 Run `python3 scripts/logos-runtime.py --scope all --files --symbols` for
 static references after proof erasure. CI checks the baseline with

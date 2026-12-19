@@ -1,5 +1,5 @@
 import Telos.Solver.Theory.Uf.EqProof
-import Telos.Core.Node.FastType
+import Telos.Core.Node.SmtTypeFast
 import Telos.Core.RatFast
 
 /-!

@@ -10,11 +10,12 @@ namespace Telos.QuantSubstitute
 
 open Node QuantFreeVars QuantBinderProof AciProof
 
-def varTerm (v : BinderKey) : Term := .Var (.String (native_string_lit v.name)) v.sort
+def varTerm (v : BinderKey) : Term := .Var (.String (native_string_lit v.name)) (keySort v.sort)
 
 private theorem varTerm_injective {a b : BinderKey} (h : varTerm a = varTerm b) : a = b := by
   obtain ⟨ha, hb⟩ := Term.Var.inj h
   have hn := stringLit_inj (Term.String.inj ha)
+  have ht := keySort_inj hb
   cases a
   cases b
   simp_all
@@ -146,7 +147,7 @@ private theorem varResult (σ : Plan) (bound : List BinderKey) (v : BinderKey) (
     have hb : varTerm v ∈ bound.map varTerm ↔ v ∈ bound := by
       exact ⟨fun h => by obtain ⟨w, hw, he⟩ := List.mem_map.mp h; exact varTerm_injective he ▸ hw,
         fun h => List.mem_map_of_mem h⟩
-    rw [show varTerm v = .Var (.String (native_string_lit v.name)) v.sort from rfl,
+    rw [show varTerm v = .Var (.String (native_string_lit v.name)) (keySort v.sort) from rfl,
       __substitute_simul_rec.eq_8 _ _ _ _ _ _ (by simp) (eoList_ne _) (eoList_ne _) (eoList_ne _)]
     change __eo_ite (__eo_is_neg (__eo_list_find .__eo_List_cons (eoList (bound.map varTerm)) (varTerm v))) _ _ = _
     rw [findNeg hnv (bound.map varTerm)

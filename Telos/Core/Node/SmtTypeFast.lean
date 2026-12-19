@@ -28,6 +28,83 @@ namespace Telos
 
 namespace Node
 
+/-! Typing is computed on demand. The compiled traversal shares results
+for common subterms and reuses variable type checks across a batch. -/
+
+private abbrev KeptOf (n : Node) := { t : KeptTy // t = n.kept }
+private abbrev KeptList (ns : List Node) (acc : List KeptTy) :=
+  { ts : List KeptTy // ts = acc.reverse ++ ns.map kept }
+
+/-- A traversal's cache can be reused across related queries. A sort check is
+shared even between different variables declared with the same type. -/
+structure TypingCache where
+  nodes : PtrMemo kept := {}
+  vars : PtrMemo varTy := {}
+
+instance : Subsingleton TypingCache :=
+  ⟨fun ⟨a, b⟩ ⟨c, d⟩ => by rw [Subsingleton.elim a c, Subsingleton.elim b d]⟩
+
+private abbrev TypingM := StateM TypingCache
+
+private def variableTyM (T : TypeNode) : TypingM { ty // ty = varTy T } :=
+  PtrMemo.memo (·.vars) (fun s g => { s with vars := g s.vars }) T
+    (fun U => withPtrEqDecEq withPtrEq (fun _ _ _ _ => rfl) U T fun _ => inferInstance)
+    fun _ => pure ⟨varTy T, rfl⟩
+
+private instance (n : Node) : Inhabited (KeptOf n) := ⟨⟨n.kept, rfl⟩⟩
+private instance (ns : List Node) (acc : List KeptTy) : Inhabited (KeptList ns acc) :=
+  ⟨⟨acc.reverse ++ ns.map kept, rfl⟩⟩
+
+mutual
+
+private partial def keptM (n : Node) : TypingM (KeptOf n) :=
+  PtrMemo.memo (·.nodes) (fun s g => { s with nodes := g s.nodes }) n (Node.same n) fun _ => do
+    match h : n with
+    | .var _ T =>
+      let ⟨ty, ht⟩ ← variableTyM T
+      pure ⟨(ty.map KeptTy.uf).getD .none, by rw [h, kept, ht]; cases varTy T <;> rfl⟩
+    | .boundVar _ T =>
+      let ⟨ty, ht⟩ ← variableTyM T
+      pure ⟨(ty.map KeptTy.bvar).getD .none, by rw [h, kept, ht]; cases varTy T <;> rfl⟩
+    | .skolem id cs =>
+      let ⟨ks, hs⟩ ← keptListM cs.toList []
+      pure ⟨skolemKept id ks, by simp [h, hs, kept]⟩
+    | .app (.kind k) cs =>
+      let ⟨ks, hs⟩ ← keptListM cs.toList []
+      pure ⟨appKept k ks, by simp [h, hs, kept]⟩
+    | .app (.indexed k is) cs =>
+      let ⟨ks, hs⟩ ← keptListM cs.toList []
+      pure ⟨indexedKept k is ks, by simp [h, hs, kept]⟩
+    | .app (.node k f) cs =>
+      let ⟨fk, hf⟩ ← keptM f
+      let ⟨ks, hs⟩ ← keptListM cs.toList []
+      pure ⟨termKept k f fk ks, by simp [h, hf, hs, kept]⟩
+    | _ => pure ⟨n.kept, rfl⟩
+
+-- Cast just the proof so the compiled traversal loops over wide applications.
+private partial def keptListM : (ns : List Node) → (acc : List KeptTy) → TypingM (KeptList ns acc)
+  | [], acc => pure ⟨acc.reverse, by simp⟩
+  | n :: ns, acc => do
+    let ⟨k, hk⟩ ← keptM n
+    cast (by simp [KeptList, hk]) (keptListM ns (k :: acc))
+
+end
+
+/-- Read the type in a batch of related queries, with its correctness witness. -/
+def readKept (n : Node) : StateM TypingCache { k // k = n.kept } := keptM n
+
+private def queryType (n : Node) : KeptOf n :=
+  let leaf := match n with | .skolem .. | .app .. => false | _ => true
+  if leaf then ⟨n.kept, rfl⟩ else (keptM n).run' {}
+
+def keptShared (n : Node) : KeptTy := (queryType n).val
+
+@[csimp] theorem kept_csimp : @kept = @keptShared :=
+  funext fun n => (queryType n).property.symm
+
+/-- The SMT type when the node rules cover the term. -/
+def fastTy (t : Node) : Option Smtm.SmtType := t.kept.ty?
+
 /-- The shape of a node, to name the nodes that have no typing rule of their
 own (`types: node fallback` in a profile). -/
 def shapeName : Node → String
@@ -1569,14 +1646,6 @@ theorem ty_ok' {t : Node} {k : KeptTy} {T : SmtType} (h : KeptOk t k) (ht : k.ty
 theorem ty_ok {t : Node} {T : SmtType} (h : KeptOk t t.kept) (ht : t.kept.ty? = some T) : t.smtType = T :=
   ty_ok' h ht
 
-/-- What the children keep, as `kept` collects it. -/
-def keptsOf (cs : List Node) : List KeptTy := cs.foldr (fun c acc => c.kept :: acc) []
-
-theorem keptsOf_map (cs : List Node) : keptsOf cs = cs.map Node.kept := by
-  induction cs with
-  | nil => rfl
-  | cons a l ih => simp only [keptsOf, List.foldr_cons, List.map_cons] at ih ⊢; rw [ih]
-
 theorem keptTys_sound {cs : List Node} {ts : List SmtType}
     (hc : ∀ c ∈ cs, KeptOk c c.kept) (h : KeptTy.tys (cs.map Node.kept) = some ts) : ts = cs.map smtType := by
   induction cs generalizing ts with
@@ -1615,67 +1684,12 @@ theorem bvars_sound {cs : List Node} {Ts : List SmtType}
       rw [he]
       exact .cons hT hwf (ih (fun c hm => hc c (by simp [hm])) hl)
 
-theorem smtTyOf_sound : ∀ (T : TypeNode) {S : SmtType}, smtTyOf T = some S →
-    __eo_to_smt_type T.toEo = S ∧ S ≠ .None := by
-  intro T
-  induction T using smtTyOf.induct with
-  | case1 | case2 | case3 | case4 | case5 | case6 =>
-    intro S h
-    simp only [smtTyOf, Option.some.injEq] at h
-    subst h
-    refine ⟨?_, by simp⟩
-    simp only [TypeNode.toEo]
-    first | rfl | simp [__eo_to_smt_type, __smtx_typeof_guard, native_ite, native_Teq]
-  | case7 e ih =>
-    intro S h
-    simp only [smtTyOf, Option.map_eq_some_iff] at h
-    obtain ⟨E, hE, rfl⟩ := h
-    obtain ⟨h1, h2⟩ := ih hE
-    refine ⟨?_, by simp⟩
-    simp only [TypeNode.toEo]
-    rw [show __eo_to_smt_type (Term.Apply (Term.UOp UserOp.Seq) e.toEo) =
-      __smtx_typeof_guard (__eo_to_smt_type e.toEo) (SmtType.Seq (__eo_to_smt_type e.toEo)) from rfl, h1]
-    simp [__smtx_typeof_guard, native_ite, native_Teq, h2]
-  | case8 e ih =>
-    intro S h
-    simp only [smtTyOf, Option.map_eq_some_iff] at h
-    obtain ⟨E, hE, rfl⟩ := h
-    obtain ⟨h1, h2⟩ := ih hE
-    refine ⟨?_, by simp⟩
-    simp only [TypeNode.toEo]
-    rw [show __eo_to_smt_type (Term.Apply (Term.UOp UserOp.Set) e.toEo) =
-      __smtx_typeof_guard (__eo_to_smt_type e.toEo) (SmtType.Set (__eo_to_smt_type e.toEo)) from rfl, h1]
-    simp [__smtx_typeof_guard, native_ite, native_Teq, h2]
-  | case9 a r iha ihr =>
-    intro S h
-    simp only [smtTyOf, Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
-    obtain ⟨A, hA, R, hR, rfl⟩ := h
-    obtain ⟨h1, h2⟩ := iha hA
-    obtain ⟨h3, h4⟩ := ihr hR
-    refine ⟨?_, by simp⟩
-    simp only [TypeNode.toEo]
-    rw [show __eo_to_smt_type (Term.Apply (Term.Apply Term.FunType a.toEo) r.toEo) =
-      __smtx_typeof_guard (__eo_to_smt_type a.toEo) (__smtx_typeof_guard (__eo_to_smt_type r.toEo)
-        (SmtType.FunType (__eo_to_smt_type a.toEo) (__eo_to_smt_type r.toEo))) from rfl, h1, h3]
-    simp [__smtx_typeof_guard, native_ite, native_Teq, h2, h4]
-  | case10 | case11 =>
-    intro S h
-    unfold smtTyOf at h
-    split at h
-    all_goals first
-      | (simp_all; done)
-      | (simp_all; obtain ⟨h1, h2⟩ := h; exact h2 ▸ h1)
-
 theorem varTy_sound {T : TypeNode} {S : SmtType} (h : varTy T = some S) :
     __eo_to_smt_type T.toEo = S ∧ __smtx_type_wf S = true := by
-  unfold varTy at h
+  simp only [varTy, TypeNode.sortTyping_eq, SortTyping.atomic] at h
   split at h
-  · rename_i U hU
-    split at h
-    · rename_i hwf
-      obtain rfl := Option.some.inj h
-      exact ⟨(smtTyOf_sound T hU).1, hwf⟩
-    · cases h
+  · obtain rfl := Option.some.inj h
+    exact ⟨rfl, by assumption⟩
   · cases h
 
 theorem smtType_var {x : String} {T : TypeNode} {S : SmtType} (h : varTy T = some S) : (Node.var x T).smtType = S := by
@@ -2041,7 +2055,14 @@ theorem indexedTy_sound {k : Kind} {is : Array Int} {l : List Node} {T : SmtType
     unfold termTy at ha ⊢
     rw [show __eo_to_smt (Term.Apply (Term.UOp2 UserOp2.extract (Term.Numeral hi) (Term.Numeral lo)) a.toEo) =
       SmtTerm.extract (.Numeral hi) (.Numeral lo) (__eo_to_smt a.toEo) from rfl, __smtx_typeof.eq_def]
-    exact congrArg (__smtx_typeof_extract (.Numeral hi) (.Numeral lo)) ha
+    refine (congrArg (__smtx_typeof_extract (.Numeral hi) (.Numeral lo)) ha).trans ?_
+    cases X <;> try rfl
+    rename_i w
+    by_cases hl : 0 ≤ lo <;> by_cases hu : hi < w <;>
+      simp [__smtx_typeof_extract, bvExtractTy, native_ite, native_zleq, native_zlt,
+        native_zplus, native_zneg, native_nat_to_int, native_int_to_nat, Int.sub_eq_add_neg, hl, hu]
+    change (if decide (0 < hi + 1 + -lo) then SmtType.BitVec (hi + 1 + -lo).toNat else .None) = _
+    simp
   · rename_i i X heq
     obtain ⟨a, rfl, ha⟩ := map_one heq
     obtain rfl := Option.some.inj h
@@ -2050,7 +2071,8 @@ theorem indexedTy_sound {k : Kind} {is : Array Int} {l : List Node} {T : SmtType
     unfold termTy at ha ⊢
     rw [show __eo_to_smt (Term.Apply (Term.UOp1 UserOp1.repeat (Term.Numeral i)) a.toEo) =
       SmtTerm.repeat (.Numeral i) (__eo_to_smt a.toEo) from rfl, __smtx_typeof.eq_def]
-    exact congrArg (__smtx_typeof_repeat (.Numeral i)) ha
+    refine (congrArg (__smtx_typeof_repeat (.Numeral i)) ha).trans ?_
+    cases X <;> simp [__smtx_typeof_repeat, bvRepeatTy, native_ite, native_zleq, native_zmult, native_nat_to_int, native_int_to_nat]
   · rename_i i X heq
     obtain ⟨a, rfl, ha⟩ := map_one heq
     obtain rfl := Option.some.inj h
@@ -2059,7 +2081,8 @@ theorem indexedTy_sound {k : Kind} {is : Array Int} {l : List Node} {T : SmtType
     unfold termTy at ha ⊢
     rw [show __eo_to_smt (Term.Apply (Term.UOp1 UserOp1.zero_extend (Term.Numeral i)) a.toEo) =
       SmtTerm.zero_extend (.Numeral i) (__eo_to_smt a.toEo) from rfl, __smtx_typeof.eq_def]
-    exact congrArg (__smtx_typeof_zero_extend (.Numeral i)) ha
+    refine (congrArg (__smtx_typeof_zero_extend (.Numeral i)) ha).trans ?_
+    cases X <;> simp [__smtx_typeof_zero_extend, bvExtendTy, native_ite, native_zleq, native_zplus, native_nat_to_int, native_int_to_nat]
   · rename_i i X heq
     obtain ⟨a, rfl, ha⟩ := map_one heq
     obtain rfl := Option.some.inj h
@@ -2068,7 +2091,8 @@ theorem indexedTy_sound {k : Kind} {is : Array Int} {l : List Node} {T : SmtType
     unfold termTy at ha ⊢
     rw [show __eo_to_smt (Term.Apply (Term.UOp1 UserOp1.sign_extend (Term.Numeral i)) a.toEo) =
       SmtTerm.sign_extend (.Numeral i) (__eo_to_smt a.toEo) from rfl, __smtx_typeof.eq_def]
-    exact congrArg (__smtx_typeof_sign_extend (.Numeral i)) ha
+    refine (congrArg (__smtx_typeof_sign_extend (.Numeral i)) ha).trans ?_
+    cases X <;> simp [__smtx_typeof_sign_extend, bvExtendTy, native_ite, native_zleq, native_zplus, native_nat_to_int, native_int_to_nat]
   · rename_i i X heq
     obtain ⟨a, rfl, ha⟩ := map_one heq
     obtain rfl := Option.some.inj h
@@ -2077,7 +2101,8 @@ theorem indexedTy_sound {k : Kind} {is : Array Int} {l : List Node} {T : SmtType
     unfold termTy at ha ⊢
     rw [show __eo_to_smt (Term.Apply (Term.UOp1 UserOp1.rotate_left (Term.Numeral i)) a.toEo) =
       SmtTerm.rotate_left (.Numeral i) (__eo_to_smt a.toEo) from rfl, __smtx_typeof.eq_def]
-    exact congrArg (__smtx_typeof_rotate_left (.Numeral i)) ha
+    refine (congrArg (__smtx_typeof_rotate_left (.Numeral i)) ha).trans ?_
+    cases X <;> simp [__smtx_typeof_rotate_left, bvRotateTy, native_ite, native_zleq]
   · rename_i i X heq
     obtain ⟨a, rfl, ha⟩ := map_one heq
     obtain rfl := Option.some.inj h
@@ -2086,7 +2111,8 @@ theorem indexedTy_sound {k : Kind} {is : Array Int} {l : List Node} {T : SmtType
     unfold termTy at ha ⊢
     rw [show __eo_to_smt (Term.Apply (Term.UOp1 UserOp1.rotate_right (Term.Numeral i)) a.toEo) =
       SmtTerm.rotate_right (.Numeral i) (__eo_to_smt a.toEo) from rfl, __smtx_typeof.eq_def]
-    exact congrArg (__smtx_typeof_rotate_right (.Numeral i)) ha
+    refine (congrArg (__smtx_typeof_rotate_right (.Numeral i)) ha).trans ?_
+    cases X <;> simp [__smtx_typeof_rotate_right, bvRotateTy, native_ite, native_zleq]
   · rename_i i X heq
     obtain ⟨a, rfl, ha⟩ := map_one heq
     obtain rfl := Option.some.inj h
@@ -2095,7 +2121,8 @@ theorem indexedTy_sound {k : Kind} {is : Array Int} {l : List Node} {T : SmtType
     unfold termTy at ha ⊢
     rw [show __eo_to_smt (Term.Apply (Term.UOp1 UserOp1.int_to_bv (Term.Numeral i)) a.toEo) =
       SmtTerm.int_to_bv (.Numeral i) (__eo_to_smt a.toEo) from rfl, __smtx_typeof.eq_def]
-    exact congrArg (__smtx_typeof_int_to_bv (.Numeral i)) ha
+    refine (congrArg (__smtx_typeof_int_to_bv (.Numeral i)) ha).trans ?_
+    cases X <;> simp [__smtx_typeof_int_to_bv, intToBvTy, native_ite, native_zleq, native_int_to_nat]
   · cases h
 
 theorem ofOption_ok {t : Node} {o : Option SmtType} (h : ∀ T, o = some T → t.smtType = T) :
@@ -2297,11 +2324,11 @@ theorem kept_sound : ∀ t : Node, KeptOk t t.kept
     show termTy (Node.const _).toEo = _
     rw [Node.toEo]; exact termTy_binary w v
   | .const (.emptySet T) => by
-    rw [Node.kept.eq_def]
+    simp only [Node.kept, Const.ty, TypeNode.sortTyping_eq, SortTyping.atomic]
     show termTy (Node.const _).toEo = _
     rw [Node.toEo]; exact termTy_set_empty _
   | .const (.emptySeq T) => by
-    rw [Node.kept.eq_def]
+    simp only [Node.kept, Const.ty, TypeNode.sortTyping_eq, SortTyping.atomic]
     show termTy (Node.const _).toEo = _
     rw [Node.toEo]; exact termTy_seq_empty _
   | .const (.dtCons T i) => by
@@ -2331,45 +2358,15 @@ theorem kept_sound : ∀ t : Node, KeptOk t t.kept
       exact ⟨⟨_, _, by rw [Node.toEo], varTy_sound hS⟩, smtType_boundVar hS⟩
     · trivial
   | .skolem id cs => by
-    rw [Node.kept, ← Array.foldr_toList]
-    change KeptOk _ (skolemKept id (keptsOf cs.toList))
-    rw [keptsOf_map]
+    simp [Node.kept]
     exact skolemKept_sound fun c hm => kept_sound c
   | .app op cs => by
-    rw [Node.kept.eq_def]
-    dsimp only
-    rw [← Array.foldr_toList]
-    change KeptOk _ (match op with
-      | .kind k => appKept k (keptsOf cs.toList)
-      | .indexed k is => match KeptTy.tys (keptsOf cs.toList) with
-        | some ts => .ofOption (indexedTy k is.toList ts) | none => .none
-      | .node k f =>
-        if k == .APPLY_UF then f.kept.apply (keptsOf cs.toList)
-        else
-          let fk := f.kept
-          match k, f, keptsOf cs.toList with
-          | .APPLY_CONSTRUCTOR, .const (.dtCons (.datatype _ _) _), ks =>
-            match KeptTy.tys ks, fk with
-            | some ts, .ty C => .ty (ts.foldl __smtx_typeof_apply C)
-            | _, _ => .none
-          | .APPLY_SELECTOR, .const (.dtSel (.datatype s d) i j), [k₁] =>
-            match k₁.ty? with
-            | some X => .ty (selTy (native_string_lit s) d.toEo i j X)
-            | none => .none
-          | .APPLY_UPDATER, .const (.dtSel (.datatype s d) i j), [k₁, k₂] =>
-            match k₁.ty?, k₂.ty? with
-            | some X, some Y => .ty (updaterTy s d i j X Y)
-            | _, _ => .none
-          | .APPLY_TESTER, .const (.dtCons (.datatype s d) i), [k₁] =>
-            match k₁.ty? with
-            | some X => .ty (testerType (native_string_lit s) d.smtLayout.get i X)
-            | none => .none
-          | _, _, _ => .none)
-    rw [keptsOf_map]
     cases op with
-    | kind k => exact appKept_sound fun c hm => kept_sound c
+    | kind k =>
+      simp [Node.kept]
+      exact appKept_sound fun c hm => kept_sound c
     | indexed k is =>
-      simp only
+      simp [Node.kept, indexedKept]
       split
       · rename_i ts hts'
         have hts := keptTys_sound (fun c hm => kept_sound c) hts'
@@ -2379,10 +2376,9 @@ theorem kept_sound : ∀ t : Node, KeptOk t t.kept
         rw [toEo_app]; exact indexedTy_sound h
       · trivial
     | node k f =>
-      simp only
+      simp [Node.kept, termKept]
       split
       · rename_i hk
-        simp only [beq_iff_eq] at hk
         subst hk
         have hf := kept_sound f
         generalize f.kept = K at hf
@@ -2446,7 +2442,7 @@ theorem kept_sound : ∀ t : Node, KeptOk t t.kept
               beq_self_eq_true, ↓reduceIte, List.foldl]
             rw [show (Node.const (.dtSel (.datatype s d) i j)).toEo = Term.DtSel (native_string_lit s) d.toEo i j by
               rw [Node.toEo]; rfl]
-            rw [termTy_sel, termTy_toEo, hX']
+            rw [termTy_sel, termTy_toEo, hX', selectorTy]
           · trivial
         · rename_i s d i j k₁ k₂ heq _
           split

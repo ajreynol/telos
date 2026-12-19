@@ -2,7 +2,6 @@ import Std.Data.HashMap
 import Std.Data.TreeMap
 import Telos.Core.Node.Key
 import Telos.Core.Node.Order
-import Telos.Core.Node.FastType
 
 /-!
 # cvc5's order of node ids, approximated

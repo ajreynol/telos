@@ -7,12 +7,12 @@
     "Telos/Rewriter/Theory/Common.lean": 1
   },
   "Logos terms": {
-    "TCB/spec: the translation": 40,
+    "TCB/spec: the translation": 22,
     "proof printing": 39,
     "reading terms back into nodes": 41,
-    "rewriter and preprocessing steps": 153,
+    "rewriter and preprocessing steps": 150,
     "solver certificates": 12,
     "term machinery: checker, copies of Logos functions": 1524,
-    "typing and term helpers": 93
+    "typing and term helpers": 90
   }
 }

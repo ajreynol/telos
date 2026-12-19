@@ -1,12 +1,13 @@
 import Telos.Core.Native.SmtGen
 import Telos.Core.Node.TypeNode
+import Std.Data.HashMap
 
 /-!
 # The CPC terms of types
 
-`TypeNode.toEo`: the CPC term of a type. It comes before the nodes, so that the
-type a node keeps (`Node.kept`) can be that of its type's translation
-(`smtTyOf`, `Telos/Core/Node/KindTy.lean`).
+`TypeNode.toEo` defines the CPC translation. The separate `sortTyping` walk
+computes the SMT type and validity directly from Telos data. Its agreement
+with the translation is proved by `sortTyping_eq`.
 -/
 
 open Eo
@@ -14,6 +15,123 @@ open Smtm
 open SmtEval
 
 namespace Telos
+
+/-- The translated type and its checks as a variable type and as a component
+of a larger type. Logos allows additional types at the outermost position. -/
+structure SortTyping where
+  type : SmtType
+  inhabited : Bool
+  component : Bool
+  wellFormed : Bool
+
+namespace SortTyping
+
+def atomic (T : SmtType) : SortTyping :=
+  ⟨T, __smtx_inhabited_type T, __smtx_type_wf_component T, __smtx_type_wf T⟩
+
+def invalid : SortTyping := ⟨.None, false, false, false⟩
+
+def container (wrap : SmtType → SmtType) (e : SortTyping) : SortTyping :=
+  if e.type = .None then invalid else ⟨wrap e.type, true, e.component, e.component⟩
+
+def map (i e : SortTyping) : SortTyping :=
+  if i.type = .None || e.type = .None then invalid
+  else ⟨.Map i.type e.type, e.inhabited, i.component && e.component, i.component && e.component⟩
+
+def function (a r : SortTyping) : SortTyping :=
+  if a.type = .None || r.type = .None then invalid
+  else ⟨.FunType a.type r.type, true, false, a.component && r.wellFormed⟩
+
+end SortTyping
+
+/-- The datatype names and their inhabitation in an instantiated block. -/
+abbrev DatatypeNames := Std.HashMap native_String Bool
+
+/-- A translated part of a declaration, with its field checks and inhabitation
+parameterized by the resolution of recursive references. -/
+structure DatatypeLayout (α : Type) where
+  smt : α
+  check : DatatypeNames → Bool
+  inhabited : DatatypeNames → Bool
+
+structure DatatypeBlock where
+  smt : SmtDatatypeDecl
+  names : DatatypeNames
+  check : DatatypeNames → Bool
+  valid : Thunk Bool
+
+def DatatypeBlock.cons (name : native_String) (dt : DatatypeLayout SmtDatatype) (rest : DatatypeBlock) :
+    DatatypeBlock :=
+  -- Logos's inhabitation of a declaration resolves its references in the
+  -- suffix after that declaration. Compute it once, from that suffix.
+  let smt := SmtDatatypeDecl.cons name dt.smt rest.smt
+  let names := rest.names.insert name (dt.inhabited rest.names)
+  let check (full : DatatypeNames) :=
+    dt.check full && (full[name]?.getD false) && rest.check full && !rest.names.contains name
+  ⟨smt, names, check, Thunk.mk fun _ => check names⟩
+
+def SortTyping.datatype (s : native_String) (block : DatatypeBlock) : SortTyping :=
+  if __eo_to_smt_reserved_datatype_name s then .invalid
+  else
+    let name := block.names[s]?
+    let valid := block.valid.get && name.isSome
+    ⟨.Datatype s block.smt, name.getD false, valid, valid⟩
+
+def DatatypeLayout.field (f : SortTyping) (rest : DatatypeLayout SmtDatatypeCons) :
+    DatatypeLayout SmtDatatypeCons :=
+  match f.type with
+  | .TypeRef s => ⟨.cons f.type rest.smt,
+      fun full => full.contains s && rest.check full,
+      fun suffix => suffix[s]?.getD false && rest.inhabited suffix⟩
+  | _ => ⟨.cons f.type rest.smt,
+      fun full => f.component && rest.check full,
+      fun suffix => f.inhabited && rest.inhabited suffix⟩
+
+mutual
+
+/-- Compute the translated sort and the checks needed by the typing rules
+without constructing a CPC term. -/
+def TypeNode.sortTyping : TypeNode → SortTyping
+  | .boolean => .atomic .Bool
+  | .integer => .atomic .Int
+  | .real => .atomic .Real
+  | .string => .atomic (.Seq .Char)
+  | .regExp => .atomic .RegLan
+  | .bitVector w => .atomic (native_ite (native_zleq 0 w) (.BitVec (native_int_to_nat w)) .None)
+  | .array i e => .map i.sortTyping e.sortTyping
+  | .sequence e => .container .Seq e.sortTyping
+  | .set e => .container .Set e.sortTyping
+  | .function a r => .function a.sortTyping r.sortTyping
+  | .sort id => .atomic (.USort id)
+  | .datatype s d => .datatype (native_string_lit s) d.smtLayout
+  | .typeRef s =>
+    let name := native_string_lit s
+    .atomic (native_ite (__eo_to_smt_reserved_datatype_name name) .None (.TypeRef name))
+  | .unitTuple =>
+    let name := native_string_lit "@Tuple"
+    .atomic (.Datatype name (.cons name (.sum .unit .null) .nil))
+  | .tuple h r =>
+    let T := __eo_to_smt_type_tuple h.sortTyping.type r.sortTyping.type
+    .atomic (if __smtx_type_wf T then T else .None)
+
+/-- Resolve field references in the entire instantiated declaration. -/
+def DtDecl.smtLayout : DtDecl → DatatypeBlock
+  | .nil => ⟨.nil, {}, fun _ => true, .pure true⟩
+  | .cons s d rest => .cons (native_string_lit s) d.smtLayout rest.smtLayout
+
+def Dt.smtLayout : Dt → DatatypeLayout SmtDatatype
+  | .null => ⟨.null, fun _ => true, fun _ => false⟩
+  | .sum c rest =>
+    let head := c.smtLayout
+    let tail := rest.smtLayout
+    ⟨.sum head.smt tail.smt, fun full => head.check full && tail.check full,
+      fun suffix => head.inhabited suffix || tail.inhabited suffix⟩
+
+def DtCons.smtLayout : DtCons → DatatypeLayout SmtDatatypeCons
+  | .unit => ⟨.unit, fun _ => true, fun _ => true⟩
+  | .cons f rest => DatatypeLayout.field f.sortTyping rest.smtLayout
+
+end
 
 namespace TypeNode
 
@@ -50,45 +168,6 @@ def _root_.Telos.DtCons.toEo : DtCons → DatatypeCons
 
 end
 
-/-! The translations, from the terms the types keep (`eo`): the same
-(`toEo_eq_eo`), computed once per type built. -/
-
-mutual
-
-theorem toEo_eq_eo : (T : TypeNode) → T.toEo = T.eo
-  | .boolean | .integer | .real | .string | .regExp | .bitVector _ | .sort _ | .typeRef _
-  | .unitTuple => by simp [toEo, eo]
-  | .array i e => by simp [toEo, eo, toEo_eq_eo i, toEo_eq_eo e]
-  | .sequence e | .set e => by simp [toEo, eo, toEo_eq_eo e]
-  | .function a r => by simp [toEo, eo, toEo_eq_eo a, toEo_eq_eo r]
-  | .datatype s d => by simp [toEo, eo, dtDecl_toEo_eq_eo d]
-  | .tuple h r => by simp [toEo, eo, toEo_eq_eo h, toEo_eq_eo r]
-
-theorem dtDecl_toEo_eq_eo : (d : DtDecl) → d.toEo = d.eo
-  | .nil => by simp [DtDecl.toEo, DtDecl.eo]
-  | .cons s d rest => by
-    simp [DtDecl.toEo, DtDecl.eo, dt_toEo_eq_eo d, dtDecl_toEo_eq_eo rest]
-
-theorem dt_toEo_eq_eo : (d : Dt) → d.toEo = d.eo
-  | .null => by simp [Dt.toEo, Dt.eo]
-  | .sum c rest => by simp [Dt.toEo, Dt.eo, dtCons_toEo_eq_eo c, dt_toEo_eq_eo rest]
-
-theorem dtCons_toEo_eq_eo : (c : DtCons) → c.toEo = c.eo
-  | .unit => by simp [DtCons.toEo, DtCons.eo]
-  | .cons f rest => by simp [DtCons.toEo, DtCons.eo, toEo_eq_eo f, dtCons_toEo_eq_eo rest]
-
-end
-
-/-- `toEo`, from the term the type keeps. -/
-def toEoK (T : TypeNode) : Term := T.eo
-
-/-- `DtDecl.toEo`, from the declaration the block keeps. -/
-def _root_.Telos.DtDecl.toEoK (d : DtDecl) : DatatypeDecl := d.eo
-
-@[csimp] theorem toEo_csimp : @toEo = @toEoK := funext toEo_eq_eo
-
-@[csimp] theorem dtDecl_toEo_csimp : @DtDecl.toEo = @DtDecl.toEoK := funext dtDecl_toEo_eq_eo
-
 theorem containerTyping_eq (wrap : SmtType → SmtType) (T : SmtType)
     (h : wrap = .Seq ∨ wrap = .Set) :
     SortTyping.container wrap (.atomic T) = .atomic (__smtx_typeof_guard T (wrap T)) := by
@@ -114,9 +193,6 @@ theorem functionTyping_eq (A R : SmtType) :
     simp [SortTyping.function, SortTyping.invalid, SortTyping.atomic, hA, hR, __smtx_typeof_guard,
       __smtx_type_wf, __smtx_type_wf_component, __smtx_type_wf_rec, __smtx_inhabited_type,
       native_Teq, native_ite, native_and]
-
-private theorem thunk_get {α : Type} (f : Unit → α) :
-    (Thunk.mk f).get = f () := rfl
 
 private def NamesAgree (names : DatatypeNames) (D : SmtDatatypeDecl) : Prop :=
   ∀ s : native_String,
@@ -196,42 +272,42 @@ private theorem fieldLayout_matches (T : SmtType) {rest : DatatypeLayout SmtData
 
 mutual
 
-/-- A cached type has the same translation and validation as its CPC type. -/
-theorem sortTyping_eq : (T : TypeNode) → T.sortTyping.get = .atomic (__eo_to_smt_type T.toEo)
+/-- Direct sort typing gives the same translation and validation as the CPC type. -/
+theorem sortTyping_eq : (T : TypeNode) → T.sortTyping = .atomic (__eo_to_smt_type T.toEo)
   | .boolean | .integer | .real | .string | .regExp | .bitVector _ | .sort _ | .typeRef _
   | .unitTuple => by rfl
   | .array i e => by
-    simp [sortTyping, thunk_get, sortTyping_eq i, sortTyping_eq e, toEo, __eo_to_smt_type, mapTyping_eq]
+    simp [sortTyping, sortTyping_eq i, sortTyping_eq e, toEo, __eo_to_smt_type, mapTyping_eq]
   | .sequence e => by
-    simp [sortTyping, thunk_get, sortTyping_eq e, toEo, __eo_to_smt_type, containerTyping_eq .Seq _ (.inl rfl)]
+    simp [sortTyping, sortTyping_eq e, toEo, __eo_to_smt_type, containerTyping_eq .Seq _ (.inl rfl)]
   | .set e => by
-    simp [sortTyping, thunk_get, sortTyping_eq e, toEo, __eo_to_smt_type, containerTyping_eq .Set _ (.inr rfl)]
+    simp [sortTyping, sortTyping_eq e, toEo, __eo_to_smt_type, containerTyping_eq .Set _ (.inr rfl)]
   | .function a r => by
-    simp [sortTyping, thunk_get, sortTyping_eq a, sortTyping_eq r, toEo, __eo_to_smt_type, functionTyping_eq]
+    simp [sortTyping, sortTyping_eq a, sortTyping_eq r, toEo, __eo_to_smt_type, functionTyping_eq]
   | .datatype s d => by
-    simpa [sortTyping, thunk_get, toEo, __eo_to_smt_type]
+    simpa [sortTyping, toEo, __eo_to_smt_type]
       using datatype_matches (native_string_lit s) (dtDecl_layout_matches d)
   | .tuple h r => by
-    simp [sortTyping, thunk_get, sortTyping_eq h, sortTyping_eq r, toEo, __eo_to_smt_type,
+    simp [sortTyping, sortTyping_eq h, sortTyping_eq r, toEo, __eo_to_smt_type,
       SortTyping.atomic, native_ite]
 
 private theorem dtDecl_layout_matches : (d : DtDecl) →
-    BlockMatches d.smtLayout.get (__eo_to_smt_datatype_decl d.toEo)
+    BlockMatches d.smtLayout (__eo_to_smt_datatype_decl d.toEo)
   | .nil => by
     constructor
     · rfl
     · intro s
-      simp [DtDecl.smtLayout, DtDecl.toEo, __eo_to_smt_datatype_decl, Thunk.pure, Thunk.get,
+      simp [DtDecl.smtLayout, DtDecl.toEo, __eo_to_smt_datatype_decl,
         __smtx_dd_has_dt, __smtx_decl_inhabited]
     · intros
       rfl
     · rfl
   | .cons s d rest => by
-    simpa [DtDecl.smtLayout, thunk_get, DtDecl.toEo, __eo_to_smt_datatype_decl]
+    simpa [DtDecl.smtLayout, DtDecl.toEo, __eo_to_smt_datatype_decl]
       using blockCons_matches (s := native_string_lit s) (dt_layout_matches d) (dtDecl_layout_matches rest)
 
 private theorem dt_layout_matches : (d : Dt) →
-    LayoutMatches d.smtLayout.get (__eo_to_smt_datatype d.toEo)
+    LayoutMatches d.smtLayout (__eo_to_smt_datatype d.toEo)
       (fun D => __smtx_dt_wf_rec D (__eo_to_smt_datatype d.toEo))
       (__smtx_dt_inhabited (__eo_to_smt_datatype d.toEo))
   | .null => by
@@ -240,21 +316,21 @@ private theorem dt_layout_matches : (d : Dt) →
     · intros
       rfl
     · intros
-      simp [Dt.smtLayout, Dt.toEo, Thunk.pure, Thunk.get, __eo_to_smt_datatype, __smtx_dt_inhabited]
+      simp [Dt.smtLayout, Dt.toEo, __eo_to_smt_datatype, __smtx_dt_inhabited]
   | .sum c rest => by
     have hc := dtCons_layout_matches c
     have hr := dt_layout_matches rest
     constructor
-    · simp [Dt.smtLayout, thunk_get, Dt.toEo, hc.translated, hr.translated, __eo_to_smt_datatype]
+    · simp [Dt.smtLayout, Dt.toEo, hc.translated, hr.translated, __eo_to_smt_datatype]
     · intro names D h
-      simp [Dt.smtLayout, thunk_get, Dt.toEo, __eo_to_smt_datatype, hc.check_eq names D h,
+      simp [Dt.smtLayout, Dt.toEo, __eo_to_smt_datatype, hc.check_eq names D h,
         hr.check_eq names D h, __smtx_dt_wf_rec, native_and]
     · intro names D h
-      simp [Dt.smtLayout, thunk_get, Dt.toEo, __eo_to_smt_datatype, hc.inhabited_eq names D h,
+      simp [Dt.smtLayout, Dt.toEo, __eo_to_smt_datatype, hc.inhabited_eq names D h,
         hr.inhabited_eq names D h, __smtx_dt_inhabited, native_or]
 
 private theorem dtCons_layout_matches : (c : DtCons) →
-    LayoutMatches c.smtLayout.get (__eo_to_smt_datatype_cons c.toEo)
+    LayoutMatches c.smtLayout (__eo_to_smt_datatype_cons c.toEo)
       (fun D => __smtx_dt_cons_wf_rec D (__eo_to_smt_datatype_cons c.toEo))
       (__smtx_dt_cons_inhabited (__eo_to_smt_datatype_cons c.toEo))
   | .unit => by
@@ -263,10 +339,10 @@ private theorem dtCons_layout_matches : (c : DtCons) →
     · intros
       rfl
     · intros
-      simp [DtCons.smtLayout, DtCons.toEo, Thunk.pure, Thunk.get, __eo_to_smt_datatype_cons,
+      simp [DtCons.smtLayout, DtCons.toEo, __eo_to_smt_datatype_cons,
         __smtx_dt_cons_inhabited]
   | .cons f rest => by
-    simpa [DtCons.smtLayout, thunk_get, DtCons.toEo, __eo_to_smt_datatype_cons, sortTyping_eq f]
+    simpa [DtCons.smtLayout, DtCons.toEo, __eo_to_smt_datatype_cons, sortTyping_eq f]
       using fieldLayout_matches (__eo_to_smt_type f.toEo) (dtCons_layout_matches rest)
 
 end
@@ -320,7 +396,7 @@ theorem datatypeBlockOfSmt_typing (s : native_String) (D : SmtDatatypeDecl) :
 theorem datatypeBlockOfSmt_smt (D : SmtDatatypeDecl) : (datatypeBlockOfSmt D).smt = D :=
   (smtBlock_matches D).translated
 
-theorem smtBlock_translation (d : DtDecl) : d.smtLayout.get.smt = __eo_to_smt_datatype_decl d.toEo :=
+theorem smtBlock_translation (d : DtDecl) : d.smtLayout.smt = __eo_to_smt_datatype_decl d.toEo :=
   (dtDecl_layout_matches d).translated
 
 private theorem block_name_wf {b : DatatypeBlock} {D : SmtDatatypeDecl} (h : BlockMatches b D)
@@ -358,11 +434,11 @@ theorem datatypeBlockOfSmt_rangeWf (D : SmtDatatypeDecl) (R : SmtType) :
   blockRangeWf_eq (smtBlock_matches D) R
 
 theorem smtBlock_rangeWf (d : DtDecl) (R : SmtType) :
-    blockRangeWf d.smtLayout.get R = __smtx_type_wf R :=
+    blockRangeWf d.smtLayout R = __smtx_type_wf R :=
   blockRangeWf_eq (dtDecl_layout_matches d) R
 
 theorem datatypeTyping_eq (s : String) (d : DtDecl) :
-    SortTyping.datatype (native_string_lit s) d.smtLayout.get =
+    SortTyping.datatype (native_string_lit s) d.smtLayout =
       .atomic (__eo_to_smt_type (.DatatypeType (native_string_lit s) d.toEo)) :=
   datatype_matches _ (dtDecl_layout_matches d)
 

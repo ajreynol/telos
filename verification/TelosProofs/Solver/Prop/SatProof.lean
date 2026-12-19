@@ -923,7 +923,7 @@ private theorem checkLearnedWith_sound {N : SmtModel} (hN : model_wf N) :
     obtain ⟨l, hl, -⟩ := rupWith_sound hN hdb (by simp) h
     simp at hl
   | c :: L, w, db, hdb, h => by
-    simp only [checkLearnedWith, Bool.and_eq_true] at h
+    simp only [checkLearnedWith, checkLiteralTypes_eq, Bool.and_eq_true] at h
     have hc := rupWith_sound hN hdb h.1.1 h.1.2
     refine checkLearnedWith_sound hN L ((w.trace c).2.add c) (db.push c) ?_ h.2
     intro d hd
@@ -957,7 +957,7 @@ theorem checkHinted_sound {N : SmtModel} (hN : model_wf N) :
   | [], _ :: _ :: _, _, _, h => by simp [checkHinted] at h
   | _ :: _, [], _, _, h => by simp [checkHinted] at h
   | c :: L, _ :: H, db, hdb, h => by
-    simp only [checkHinted, Bool.and_eq_true] at h
+    simp only [checkHinted, checkLiteralTypes_eq, Bool.and_eq_true] at h
     have hc := rupIn_sound hN hdb h.1.1 h.1.2
     refine checkHinted_sound hN L H (db.push c) ?_ h.2
     intro d hd

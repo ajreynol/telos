@@ -221,10 +221,8 @@ def varOfEo (env : List (Term × Node)) (t : Term) (bound : Bool) : Option Node 
       (if bound then Node.boundVar else Node.var) (nativeStringToString s) <$> TypeNode.ofEo T
     | _ => none
 
-/-- `ofEoIn`'s nodes built once and shared, so that the type each node keeps
-(`Node.kept`) is computed once, not at each occurrence: for datatypes it reads
-the whole declaration (`varTy`, `dtConsTy`, `selTy`, `testerTy`). Nothing here
-changes which node a term is read as; equal nodes are only shared. -/
+/-- Share equal nodes and declarations during a read so later traversals can
+reuse their results across occurrences. -/
 structure OfEoCache where
   /-- The declared constants, by number (`constId`); the numbers must name
   declarations, each with one type. -/
@@ -257,8 +255,7 @@ structure OfEoCache where
   comparing them is immediate (`Node.decEq`), where structurally equal copies
   would be compared through all their (shared) subterms. -/
   interned : Std.HashMap Key Node := {}
-  /-- The types read: a type read again is the same in memory, so its CPC term
-  (`TypeNode.eo`, for a datatype that of its whole block) is built once. -/
+  /-- Share types across occurrences of the same CPC sort. -/
   types : Std.HashMap TermKey TypeNode := {}
   /-- The datatype blocks read, by the names of their datatypes. -/
   dtDecls : Std.HashMap (List native_String) (Array (DatatypeDecl × DtDecl)) := {}

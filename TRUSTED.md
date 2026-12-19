@@ -41,9 +41,9 @@ particular, they do not use Logos's checker or rules, and a check in CI
 (`scripts/check/hygiene.sh`) enforces this. Some code next to the
 specification is proven correct, so it adds nothing to the trusted base:
 
-- the type that each node caches (`Node.fastTy`, computed by the typing rules
-  in `KindTy.lean` and `TypeRules.lean`), which is proven to be the Logos type
-  of the node's translation (`Node.fastTy_sound`);
+- the on-demand typing query (`Node.fastTy` in `SmtTypeFast.lean`, using the rules
+  in `KindTy.lean` and `TypeRules.lean`). Whenever it returns a type,
+  `Node.fastTy_sound` proves it is the Logos type of the node's translation.
 - faster versions of Logos's functions that these files run
   (`Native/SmtGen.lean`, `LogosNative.lean`), each proven equal to Logos's
   definition.

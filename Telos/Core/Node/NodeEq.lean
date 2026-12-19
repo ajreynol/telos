@@ -1,6 +1,5 @@
 import Telos.Core.PtrMemo
 import Telos.Core.Node.Node
-import Telos.Core.LogosNative
 
 /-!
 # Equality of shared nodes

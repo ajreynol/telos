@@ -1,6 +1,7 @@
 import Cpc.Logos
 import Telos.Core.Node.ToEo
 import Telos.Core.Node.FastType
+import Telos.Core.Node.SmtTypeFast
 import Telos.Core.Node.Order
 import Telos.Core.Node.NodeOrder
 import Telos.Core.Node.DecEq

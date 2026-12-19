@@ -59,15 +59,19 @@ def tupleUpdateTy (i : Int) : SmtType → SmtType → SmtType
     else .None
   | _, _ => .None
 
-/-- The type of `((_ tuple.select i) t)`, for `t` of type `X` and the index `I`
-(`__eo_to_smt_tuple_select`). -/
-def tupleSelTy : SmtType → SmtTerm → SmtType
-  | X@(.Datatype s (.cons s2 d .nil)), .Numeral n =>
+/-- Tuple selection with the integer index stored in the node. -/
+def tupleIndexTy (n : Int) : SmtType → SmtType
+  | X@(.Datatype s (.cons s2 d .nil)) =>
     native_ite (native_and (native_and (native_streq s (native_string_lit "@Tuple"))
         (native_streq s2 (native_string_lit "@Tuple"))) (native_zleq 0 n))
       (selAppTy (native_string_lit "@Tuple") (__eo_to_smt_tuple_decl d) native_nat_zero (native_int_to_nat n) X)
       .None
-  | _, _ => .None
+  | _ => .None
+
+/-- The CPC typing rule also accepts arbitrary index terms. -/
+def tupleSelTy (X : SmtType) : SmtTerm → SmtType
+  | .Numeral n => tupleIndexTy n X
+  | _ => .None
 
 /-- The type of `__eo_to_smt_tuple_prepend_rec dd d tail n acc` for `tail` of
 type `TT` and `acc` of type `A`: `A` applied to the types of the first `n`

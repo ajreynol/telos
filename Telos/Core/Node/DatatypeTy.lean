@@ -155,14 +155,18 @@ theorem tupleSelTy_eq (X : SmtType) (I t : SmtTerm) (ht : __smtx_typeof t = X) :
   unfold __eo_to_smt_tuple_select
   split
   · rename_i s s2 d n
-    unfold tupleSelTy
-    cases hc : native_and (native_and (native_streq s (native_string_lit "@Tuple"))
+    simp only [tupleSelTy, tupleIndexTy]
+    cases native_and (native_and (native_streq s (native_string_lit "@Tuple"))
         (native_streq s2 (native_string_lit "@Tuple"))) (native_zleq 0 n) <;>
-      simp only [native_ite, hc, Bool.false_eq_true, ↓reduceIte, typeof_none]
+      simp only [native_ite, Bool.false_eq_true, ↓reduceIte, typeof_none]
     rw [__smtx_typeof.eq_def]; simp only [ht]; rfl
   · rename_i h
     rw [typeof_none]; unfold tupleSelTy; split
-    · rename_i s s2 d n; exact (h s s2 d n rfl rfl).elim
+    · rename_i n
+      unfold tupleIndexTy
+      split
+      · rename_i s s2 d; exact (h s s2 d n rfl rfl).elim
+      · rfl
     · rfl
 
 theorem termTy_tuple_select (i x : Term) :

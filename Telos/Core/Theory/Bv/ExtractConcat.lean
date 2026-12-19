@@ -1,4 +1,4 @@
-import Telos.Core.Node.FastType
+import Telos.Core.Node.SmtTypeFast
 
 /-!
 # Extracting from a concatenation

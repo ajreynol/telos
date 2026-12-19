@@ -1,7 +1,10 @@
 import Telos.Core.Node.FastType
+import Telos.Core.Node.SmtTypeFast
 import Telos.Core.Theory.Booleans.AciNorm
+import Telos.Core.Theory.Quantifiers.FreeVars
+import Telos.Solver.Prop.SatProof
 
-/-! Check the types kept on nodes against the types of their translations.
+/-! Check on-demand typing against the types of the translated nodes.
 Going through `smtType` here would use the compiler replacement `smtTypeF`. -/
 
 namespace TelosTests.KeptTypes
@@ -75,5 +78,70 @@ private def result (z : Node) : Node :=
 #guard (result zs).fastTy.isNone && (result zs).smtTypeF == .None
 #guard (Node.skolem .STRINGS_NUM_OCCUR #[xs, zs]).fastTy.isNone
 #guard (applyUF (.skolem .STRINGS_OCCUR_INDEX #[xs, zs]) #[index]).fastTy.isNone
+
+-- The input shares both arguments at every level. Typing must preserve that
+-- sharing even though no typing result is stored in the node.
+#guard ((List.range 40).foldl (fun t _ => andNode t t) mkTrue).fastTy == some .Bool
+#guard (mkNode .OR (Array.replicate 16384 mkFalse)).fastTy == some .Bool
+
+-- Both propagation modes must check every learned literal, even when the
+-- database already contains a contradiction. A name alone cannot key a type.
+open Solver.SatProof
+
+#guard Id.run do
+  let p := Node.var "p" .boolean
+  let shared := (List.range 40).foldl (fun t _ => orNode t t) p
+  let db := #[#[p], #[notNode p]]
+  let bad := #[Node.var "p" .integer]
+  return boolTree shared && checkLearned db [#[shared], #[shared]] &&
+    checkHinted db [#[p], #[p]] [#[0], #[2], #[1, 3]] &&
+    !checkLearned db [#[p], bad] && !checkHinted db [#[p], bad] [#[0], #[0, 1], #[0, 1]]
+
+-- The checked rules take native integer indices, including malformed ones.
+private def word : Node := .var "w" (.bitVector 8)
+
+#guard keeps (mkIndexedNode .BITVECTOR_EXTRACT #[7, 3] #[word]) (.BitVec 5)
+#guard keeps (mkIndexedNode .BITVECTOR_EXTRACT #[8, 0] #[word]) .None
+#guard keeps (mkIndexedNode .BITVECTOR_EXTRACT #[1, 2] #[word]) .None
+#guard keeps (mkIndexedNode .BITVECTOR_EXTRACT #[1, -1] #[word]) .None
+#guard keeps (mkIndexedNode .BITVECTOR_REPEAT #[2] #[word]) (.BitVec 16)
+#guard keeps (mkIndexedNode .BITVECTOR_REPEAT #[0] #[word]) .None
+#guard keeps (mkIndexedNode .BITVECTOR_ZERO_EXTEND #[4] #[word]) (.BitVec 12)
+#guard keeps (mkIndexedNode .BITVECTOR_SIGN_EXTEND #[-1] #[word]) .None
+#guard keeps (mkIndexedNode .BITVECTOR_ROTATE_LEFT #[12] #[word]) (.BitVec 8)
+#guard keeps (mkIndexedNode .BITVECTOR_ROTATE_RIGHT #[0] #[mkTrue]) .None
+#guard keeps (mkIndexedNode .INT_TO_BITVECTOR #[8] #[index]) (.BitVec 8)
+#guard keeps (mkIndexedNode .INT_TO_BITVECTOR #[-1] #[index]) .None
+
+#guard Id.run do
+  let t := Node.var "t" (TypeNode.mkTuple [.integer, .boolean])
+  return keeps (mkIndexedNode .TUPLE_SELECT #[1] #[t]) .Bool &&
+    keeps (mkIndexedNode .TUPLE_SELECT #[-1] #[t]) .None &&
+    keeps (mkIndexedNode .TUPLE_SELECT #[2] #[t]) .None
+
+#guard keeps (.const (.emptySeq tree)) (.Seq tree.sortTyping.type)
+#guard keeps (.const (.emptySet tree)) (.Set tree.sortTyping.type)
+#guard keeps (.const (.emptySeq (.bitVector (-1)))) .None
+#guard keeps (.const (.emptySet (.typeRef "@Tuple"))) .None
+
+private def hintAgrees (t : Node) : Bool :=
+  t.typeHint.isSome && t.typeHint == TypeNode.ofSmt (__smtx_typeof t.toSmt)
+
+#guard Id.run do
+  let unit := mkNode .TUPLE_UNIT #[]
+  let pair := mkNode .TUPLE #[index, mkNode .TUPLE #[mkTrue, unit]]
+  let re := mkNode .STRING_TO_REGEXP #[.const (.ofString "ab")]
+  let all := mkNode .REGEXP_ALL #[]
+  return [unit, pair, mkIndexedNode .TUPLE_SELECT #[1] #[pair],
+    mkIndexedNode .TUPLE_UPDATE #[0] #[pair, index], re, all,
+    mkNode .REGEXP_INTER #[re, all], mkIndexedNode .REGEXP_REPEAT #[2] #[re],
+    mkIndexedNode .REGEXP_LOOP #[1, 3] #[re], mkNode .POW2 #[index],
+    mkNode .INTS_LOG2 #[index], mkNode .INTS_ISPOW2 #[index]].all hintAgrees
+
+open QuantFreeVars
+
+#guard binderKey (.boundVar "" .boolean) != binderKey mkFalse
+#guard binderKey (.boundVar "x" tree) != binderKey (.boundVar "x" .integer)
+#guard binderKey (.boundVar "x" tree) == binderKey (.boundVar "x" tree)
 
 end TelosTests.KeptTypes
