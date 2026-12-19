@@ -1161,6 +1161,30 @@ private def bothTail := mkNode .REGEXP_INTER #[symbolTail, allchar]
   let some (.value false) := body.char? 98 | return false
   return true
 
+-- A nested set operation is one operand of the other operation, even
+-- when CPC finds the same derivative twice in the outer list.
+private def nestedInter := mkNode .REGEXP_INTER #[unionTail, allchar]
+private def nestedUnion := mkNode .REGEXP_UNION #[bothTail, literal (lit "b")]
+
+#guard nodeIncludes nestedInter (literal (lit "a"))
+#guard nodeIncludes (star nestedUnion) (literal (lit "a"))
+#guard nodeIncludes (mkNode .REGEXP_INTER #[unionTail, allchar, unionTail]) (literal (lit "b"))
+#guard ReIncl.nodeSearch nestedUnion (literal (lit "c")) == some false
+#guard charStep (lit "a") nestedInter mkTrue
+#guard charStep (lit "b") nestedUnion mkTrue
+#guard charStep (lit "c") (star (compOf nestedUnion)) mkTrue
+#guard charStep (lit "a") (mkNode .REGEXP_UNION #[bothTail, bothTail]) mkTrue
+#guard Id.run do
+  let letters := mkNode .REGEXP_UNION #[literal (lit "a"), literal (lit "b")]
+  let repeated := star (mkNode .REGEXP_UNION #[letters, allchar])
+  return nodeIncludes (mkNode .REGEXP_INTER #[repeated, symbolTail]) (literal (lit "a"))
+#guard Id.run do
+  let blocked := regexCat #[allchar, literal str]
+  let n := membership (lit "c") (mkNode .REGEXP_INTER #[blocked, unionTail])
+  let some .stuck := ReComposite.single? n | return false
+  return charStep (lit "c") (mkNode .REGEXP_INTER #[unionTail, blocked]) mkFalse &&
+    [mkTrue, mkFalse].all fun v => (byChecker .str_in_re_eval n v).isNone
+
 private def consumeStep (s re expected : Node) : Bool := Id.run do
   let some (some r) := byReConsume (membership s re) | return false
   let .static .reConsume .. := r.2 | return false

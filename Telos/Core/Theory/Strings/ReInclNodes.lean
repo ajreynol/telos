@@ -110,34 +110,42 @@ def Flat.concatResult? (c : Nat) : Flat → Option ConcatResult
     concatStep? c (← constant? a) b.nullable? (fun _ => b.concatResult? c)
   | _ => none
 
-/-- In a flattened operand, a star is followed by an explicit empty
-word. Its derivative keeps the body's residual classification. -/
-def Flat.symbolicOperand? (c : Nat) : Flat → Option Residual
-  | .binary .concat (.star a) .epsilon => a.symbolicOperand? c
-  | r => (r.concatResult? c).map ConcatResult.residual
+mutual
 
-def Flat.operand? (c : Nat) (r : Flat) : Option Residual := do
-  if let some re := constant? r then return .ofRegex (← derive? c re)
-  r.symbolicOperand? c
+/-- The empty word terminating a flattened operand preserves the
+derivative when CPC can decide whether to skip the preceding term. -/
+def Flat.operand? (c : Nat) : Flat → Option Residual
+  | .binary .concat (.star a) .epsilon => (a.operand? c).map Residual.star
+  | r => do
+    -- Constant derivatives can also merge two lists with the same head.
+    if let some re := constant? r then return .ofRegex (← derive? c re)
+    if let .binary .concat a@(.binary k ..) .epsilon := r then
+      if k == .concat then none
+      let .value _ ← a.nullable? | none
+      return ← a.merged? k c
+    (r.concatResult? c).map ConcatResult.residual
 
-def Flat.merged? (k : Binary) (c : Nat) : Flat → Option Verdict
-  | .empty => if k == .union then some (.value false) else none
-  | .all => if k == .inter then some (.value true) else none
+def Flat.merged? (k : Binary) (c : Nat) : Flat → Option Residual
+  | .empty => if k == .union then some (.identity k) else none
+  | .all => if k == .inter then some (.identity k) else none
   | .binary j a b => do
     if k != j then none
     (← a.operand? c).merge? k (← b.merged? k c)
   | _ => none
+
+end
 
 /-- A set operation or star can consume the character itself. When
 it can be skipped, also consider the derivative of the suffix. -/
 def Flat.follow? (b : Flat) (c : Nat) (skip : Bool) (v : Verdict) : Option Verdict := do
   let .value w ← b.nullable? | none
   let left := Verdict.combine .concat v (.value w)
-  if skip then (← b.operand? c).merge? .union left else some left
+  if skip then return (← (← b.operand? c).merge? .union (.composite left)).test
+  return left
 
 def Flat.setPrefix? (k : Binary) (a b : Flat) (c : Nat) : Option Verdict := do
   let .value skip ← a.nullable? | none
-  b.follow? c skip (← a.merged? k c)
+  b.follow? c skip (← a.merged? k c).test
 
 /-- A nullable complement can leave the character to the suffix. -/
 def Flat.complementPrefix? (n : Node) (b : Flat) (c : Nat) : Option Verdict := do
@@ -159,8 +167,8 @@ def Flat.charBase? (r : Flat) (c : Nat) : Option Verdict := do
   if r.blocked then return .stuck
   if let some re := constant? r then return .value (← accepts? [c] re)
   if let .atom (.complement n) := r then return ← (partialChar? c n).map Verdict.neg
-  if let .binary .union .. := r then return ← r.merged? .union c
-  if let .binary .inter .. := r then return ← r.merged? .inter c
+  if let .binary .union .. := r then return (← r.merged? .union c).test
+  if let .binary .inter .. := r then return (← r.merged? .inter c).test
   if let some s := r.concatResult? c then return s.residual.test
   match r with
   | .binary .concat (.atom (.complement n)) b => b.complementPrefix? n c

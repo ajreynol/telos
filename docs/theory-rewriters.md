@@ -345,15 +345,20 @@ Even for `"a"`, consuming the character in the first star would leave
 order. A lazy empty-word test lets successive prefixes share the
 result for the suffix.
 
-For unions and intersections, `ReComposite.residual?` records whether
-the derivative is `re.none`, a single operand that CPC can insert into
-the merge, or an expression whose nullability alone is known. This
-distinction matters when a test is blocked. In an intersection, CPC
-discards the right derivative if the left derivative is `re.none`.
-Reversing the operands can leave a blocked test in the result.
-The node check follows that order. It can combine the nullability
-results without rebuilding CPC's lists because duplicate operands
-have no effect on the result.
+For unions and intersections, `ReComposite.residual?` distinguishes
+`re.none` from other derivatives that reject the empty word. In an
+intersection, CPC discards the right derivative if the left derivative
+is `re.none`. Reversing the operands can leave a blocked test in the
+result. The node check follows that order.
+
+`Residual.merge?` tracks which binary operator can head the result.
+CPC inserts a union into an intersection as one operand, and likewise
+an intersection into a union. Duplicate operands have the same
+nullability, so the node check can combine the tests without building
+the lists. If both operators are the same, CPC can merge two lists.
+The symbolic check leaves that case undecided. For constant operands,
+`ReComposite.derive?` can merge both lists on nodes. When only the
+nullability is known, the result can still answer a membership query.
 
 The inclusion search uses the same merge for flattened operands.
 Flattening adds an empty-word terminator to the body of a star and
@@ -361,9 +366,9 @@ to each operand of a union or intersection. `Flat.char?` can ignore
 the terminator when CPC can decide whether the preceding expression
 accepts the empty word. Both branches of the derivative then give
 the same result. A blocked empty-word test blocks the derivative
-even when the expression can match the character. A star inside a
-union or intersection keeps the derivative classification of its
-body, so a failed match can still discard a blocked operand.
+even when the expression can match the character. A star preserves
+an empty derivative. Otherwise appending the star lets CPC treat the
+result as one operand of either set operation when its shape is known.
 
 For a union, intersection, star or complement followed by more
 components, `Flat.follow?` checks the suffix. If the prefix consumes

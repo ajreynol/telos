@@ -1,0 +1,10 @@
+(re.* re.allchar)
+(re.* re.allchar)
+re.none
+re.none
+(re.* re.allchar)
+(re.union (re.* (re.inter (re.union (re.++ (str.to_re "a") (re.* (str.to_re x))) (str.to_re "b")) re.allchar)) (re.comp (str.to_re "c")))
+(re.* re.allchar)
+(re.union (re.* (re.union (re.inter (re.++ (str.to_re "a") (re.* (str.to_re x))) re.allchar) (str.to_re "b"))) (re.comp (str.to_re "c")))
+(str.in_re "a" (re.* (re.comp (re.inter (re.union (re.++ (str.to_re "a") (re.* (str.to_re x))) (str.to_re "b")) re.allchar))))
+true

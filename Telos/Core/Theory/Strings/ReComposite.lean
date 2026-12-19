@@ -195,43 +195,53 @@ def suffixNullable? : List Node → Option Verdict
   | x :: xs => do return Verdict.combine .concat (← nodeNullable? x) (← suffixNullable? xs)
 
 /-- CPC treats an empty derivative specially on the left of a merge.
-A composite derivative can answer membership even when merging it into
-another union or intersection would require inspecting its operands. -/
+For an operand we track the only possible binary head. A union can
+insert an intersection as one item and vice versa. For a composite
+with unknown shape we can still answer membership. -/
 inductive Residual where
   | empty
-  | atom (v : Verdict)
+  | operand (head : Binary) (v : Verdict)
   | composite (v : Verdict)
 
 def Residual.test : Residual → Verdict
   | .empty => .value false
-  | .atom v | .composite v => v
+  | .operand _ v | .composite v => v
 
 def Residual.neg : Residual → Residual
   | .composite v => .composite v.neg
-  | d => .atom d.test.neg
+  | d => .operand .concat d.test.neg
+
+def Residual.star : Residual → Residual
+  | .operand _ v => .operand .concat v
+  | d => d
 
 def Residual.ofRegex (d : Regex) : Residual :=
   match d with
   | .empty => .empty
-  | .range .. | .binary .union .. | .binary .inter .. => .composite (.value (nullable d))
-  | _ => .atom (.value (nullable d))
+  | .range .. => .composite (.value false)
+  | .binary k .. => .operand k (.value (nullable d))
+  | _ => .operand .concat (.value (nullable d))
 
-def Residual.merge? (k : Binary) (d : Residual) (tail : Verdict) : Option Verdict :=
+def Residual.identity (k : Binary) : Residual :=
+  if k == .union then .empty else .operand .concat (.value true)
+
+def Residual.merge? (k : Binary) (d tail : Residual) : Option Residual :=
   match d with
-  | .empty => some (if k == .union then tail else .value false)
-  | .atom v => some (Verdict.combine k v tail)
+  | .empty => some (if k == .union then tail else .empty)
+  | .operand j v =>
+    if k == j then none else some (.operand k (Verdict.combine k v tail.test))
   | .composite _ => none
 
 /-- All derivatives must be available before an empty left operand of
 an intersection can discard the tail. -/
-def mergeTests? (k : Binary) : List Residual → Option Verdict
-  | [] => some (.value (k == .inter))
+def mergeTests? (k : Binary) : List Residual → Option Residual
+  | [] => some (.identity k)
   | d :: ds => do d.merge? k (← mergeTests? k ds)
 
 def Residual.concat? (d : Regex) (tail : Thunk (Option Verdict)) : Option Residual := do
   if d == .empty then return .empty
   if hasHead .concat d then none
-  return .atom (Verdict.combine .concat (.value (nullable d)) (← tail.get))
+  return .operand .concat (Verdict.combine .concat (.value (nullable d)) (← tail.get))
 
 /-- Keep the empty-word test lazy. Several nullable prefixes can share
 it, and a failed derivative may never need it. -/
@@ -262,13 +272,13 @@ def concatResult? (c : Nat) : List Node → Option ConcatResult
 suffix. A nonnullable head can reject the entire concatenation. -/
 def residual? (c : Nat) : Node → Option Residual
   | .app (.kind .REGEXP_COMPLEMENT) ⟨[r]⟩ => (residual? c r).map Residual.neg
-  | .app (.kind .REGEXP_STAR) ⟨[r]⟩ => residual? c r
+  | .app (.kind .REGEXP_STAR) ⟨[r]⟩ => (residual? c r).map Residual.star
   | .app (.kind .REGEXP_CONCAT) ⟨x :: y :: xs⟩ =>
     (concatResult? c (x :: y :: xs)).map ConcatResult.residual
   | n@(.app (.kind .REGEXP_UNION) cs) | n@(.app (.kind .REGEXP_INTER) cs) => do
     if cs.size < 2 then none
     let ds ← cs.attach.toList.mapM fun x => residual? c x.1
-    return .composite (← mergeTests? (if n.getKind == .REGEXP_UNION then .union else .inter) ds)
+    mergeTests? (if n.getKind == .REGEXP_UNION then .union else .inter) ds
   | n => do return .ofRegex (← derive? c (← decode? n))
 termination_by n => sizeOf n
 decreasing_by

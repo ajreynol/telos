@@ -121,13 +121,13 @@ in telos's own specification files, including ordinary node operations.
    cases, including regex evaluation, consumption and sequence multiset
    comparisons. The profile reports when a fallback builds a CPC formula
    and when regex consumption translates the inputs to compute a result.
-2. Extend [regex inclusion](../Telos/Core/Theory/Strings/ReIncl.lean)
-   to unions inside intersections and intersections inside unions.
-   For example, let `r` be
+2. Extend [single-character membership](../Telos/Core/Theory/Strings/ReComposite.lean)
+   to symbolic prefixes of concatenations inside complements. For example, let `r` be
    `(re.union re.allchar (re.++ re.allchar (re.* (str.to_re x))))`.
-   The node check can match `"a"` against `r`. Matching it against
-   `(re.inter r re.allchar)` still falls back to CPC because the
-   outer merge needs the shape of the union's derivative.
+   The node check can match `"a"` against `(re.inter r re.allchar)`.
+   Inclusion still falls back to CPC for
+   `(re.union (re.* (re.comp (re.++ r re.allchar))) (re.comp (str.to_re "a")))`
+   because `ReComposite.concatResult?` needs a constant first component.
 3. Extend [sequence element comparisons](../Telos/Core/Theory/Strings/SeqEval.lean)
    to symbolic sets nested inside other sets or longer sequences.
    `SeqEval.compositeMismatch` can still translate both elements to CPC
