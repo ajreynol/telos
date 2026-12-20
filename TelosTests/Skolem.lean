@@ -1,4 +1,5 @@
 import Telos
+import Telos.Core.Node.OfEo
 
 /-!
 # Tests of skolems

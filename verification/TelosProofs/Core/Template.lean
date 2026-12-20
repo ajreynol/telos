@@ -1,3 +1,4 @@
+import Telos.Core.Step.StaticCommands
 import Telos.Core.Node.CheckedTypeSound
 import TelosProofs.Core.LogosFacts
 import Telos.Core.Step.Certified

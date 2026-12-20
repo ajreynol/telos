@@ -1,4 +1,4 @@
-import Telos.Core.Node.CheckedTypeSound
+import Telos.Core.Node.CheckedType
 import Telos.Rewriter.Rewrite
 import Telos.Rewriter.Theory.Strings
 
@@ -75,7 +75,7 @@ private def isolate (x y : Node) (z : Node × Node) :
     let s ← Rw.congrArg p 0 fun t => some (rewriteCert t)
     if he : s.1 = r.1 then
       if ht : p.checkedType.isSome then
-        return (hg ▸ g.2, r.2.trans (.symm (Node.checkedType_wellTyped ht) (he ▸ s.2) (.refl p)))
+        return (hg ▸ g.2, r.2.trans (.symm ht (he ▸ s.2) (.refl p)))
     none
   else none
 

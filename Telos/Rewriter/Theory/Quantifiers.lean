@@ -1,4 +1,4 @@
-import Telos.Core.Node.CheckedTypeSound
+import Telos.Core.Node.CheckedType
 import Telos.Rewriter.Theory.Common
 import Telos.Rewriter.Rewriter
 import Telos.Rewriter.Theory.Nnf
@@ -82,7 +82,7 @@ def congrBody? : (n : Node) → ((b : Node) → Rw b) → Option (Rw n)
       let b := f body
       if b.1 == body then none
       else
-        some ⟨.app (.kind k) ⟨vs :: b.1 :: pats⟩, .congrBody hq.1 (Node.checkedType_wellTyped hq.2) b.2 (.refl _)⟩
+        some ⟨.app (.kind k) ⟨vs :: b.1 :: pats⟩, .congrBody hq.1 hq.2 b.2 (.refl _)⟩
     else none
   | _, _ => none
 

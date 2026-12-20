@@ -1,4 +1,4 @@
-import Telos.Core.Node.CheckedTypeSound
+import Telos.Core.Node.CheckedType
 import Telos.Rewriter.Theory.Common
 import Telos.Rewriter.Rewriter
 import Telos.Rewriter.Strings.ArithEntail
@@ -133,7 +133,7 @@ def seqValuesDistinct (rw : (m : Node) → Rw m) (n : Node) : Option (Rw n) := d
         if hp : p.checkedType.isSome then
           let r := if let some r := RuleSpec.evalStatic p then r else rw p
           if hf : r.1 = mkFalse then
-            return ⟨mkFalse, hn.symm ▸ Certified.seqNe (Node.checked_bool ht) h (Node.checkedType_wellTyped hp) (hf ▸ r.2) (.refl _)⟩
+            return ⟨mkFalse, hn.symm ▸ Certified.seqNe ht h hp (hf ▸ r.2) (.refl _)⟩
       none
     | none => none
   | _ => none

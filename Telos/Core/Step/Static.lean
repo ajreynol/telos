@@ -43,7 +43,8 @@ import Telos.Core.Theory.Strings.Inference
 # Statically justified steps
 
 A `Certified.static p` step rewrites `n` to `m` using the procedure's native
-side condition `p.Ok n m`. Its CPC specification is `p.cmds n m`.
+side condition `p.Ok n m`. Its CPC specification is `p.cmds n m`
+in `StaticCommands.lean`.
 In `verification/TelosProofs/Core/Step/Static.lean`, `StaticProc.provesEq`
 establishes `p.Ok n m → ProvesEq (p.cmds n m) n m` for `Certified.equiv`.
 
@@ -51,8 +52,6 @@ For proof export, `Proof.emitStatic` emits the corresponding steps directly
 from nodes. When adding a procedure, cover both the specification and the
 emitter and check the emitted equation independently in the tests.
 -/
-
-open Eo
 
 namespace Telos
 
@@ -254,7 +253,7 @@ def StaticProc.arithEqElimOf (a b : Node) : Node :=
   Node.mkNode .AND #[Node.mkNode .GEQ #[a, b], Node.mkNode .LEQ #[a, b]]
 
 /-- `arith_eq_elim_int` for integers, `arith_eq_elim_real` for reals. -/
-def StaticProc.arithEqElimRule (int : Bool) : CRule :=
+def StaticProc.arithEqElimRule (int : Bool) : Eo.CRule :=
   if int then .arith_eq_elim_int else .arith_eq_elim_real
 
 def StaticProc.bvXorEquation (a b c : Node) : Node :=
@@ -282,15 +281,6 @@ def indexExpr (b : Node) : Node :=
 def boundExpr (b : Node) : Node :=
   mkNode .POW2 #[mkNode .BITVECTOR_SIZE #[b]]
 
-def cmds (b : Node) (w : Nat) : CCmdList :=
-  .cons (.step .evaluate (.cons (indexExpr b).toEo .nil) .nil) <|
-  .cons (.step .symm .nil (.cons 0 .nil)) <|
-  .cons (.step .evaluate (.cons (boundExpr b).toEo .nil) .nil) <|
-  .cons (.step .symm .nil (.cons 0 .nil)) <|
-  .cons (.step .uf_sbv_to_int_elim
-    (.cons b.toEo (.cons (.Numeral ((w : Int) - 1)) (.cons (.Numeral (2 ^ w)) .nil)))
-    (.cons 2 (.cons 0 .nil))) .nil
-
 end SbvElim
 
 namespace UbvGeq
@@ -308,12 +298,6 @@ def rhs (b : Node) (c : Int) (w : Nat) : Node :=
   let bv := mkNode .BITVECTOR_UGE #[b, mkIndexedNode .INT_TO_BITVECTOR #[(w : Int)] #[k]]
   iteNode high mkFalse (iteNode low mkTrue bv)
 
-def cmds (b : Node) (c : Int) (w : Nat) : CCmdList :=
-  .cons (.step .evaluate (.cons (mkNode .BITVECTOR_SIZE #[b]).toEo .nil) .nil) <|
-  .cons (.step .symm .nil (.cons 0 .nil)) <|
-  .cons (.step .uf_bv2nat_geq_elim (.cons b.toEo (.cons (.Numeral c) (.cons (.Numeral w) .nil)))
-    (.cons 0 .nil)) .nil
-
 end UbvGeq
 
 def StaticProc.ubvRangeOf (b : Node) (w : Nat) : Node :=
@@ -322,46 +306,10 @@ def StaticProc.ubvRangeOf (b : Node) (w : Nat) : Node :=
     Node.mkNode .LEQ #[.const (.integer 0), t],
     Node.mkNode .LT #[t, .const (.integer ((2 : Int) ^ w))]]
 
-/-- `cs`, then `true_intro` and `symm`: the lemma `cs` proves, as a rewrite of `true`. -/
-def StaticProc.lemmaCmds (c : CCmd) : CCmdList :=
-  .cons c (.cons (.step .true_intro .nil (.cons 0 .nil)) (.cons (.step .symm .nil (.cons 0 .nil)) .nil))
-
 /-- The lemma of `ite_eq` for `(ite c t e)`. -/
 def StaticProc.iteLemmaOf (c t e : Node) : Node :=
   let n := Node.mkNode .ITE #[c, t, e]
   Node.mkNode .ITE #[c, Node.eqNode n t, Node.eqNode n e]
-
-/-- Assume one or two premises, apply `r` in premise order and close each
-scope. The result rewrites `true` to the corresponding implication. -/
-def StaticProc.scopedCmds (h : Node) (r : CRule) (args : CArgList) (second : Option Node := none) : CCmdList :=
-  let close := CCmd.step_pop .scope .nil (.cons 0 .nil)
-  .cons (.assume_push h.toEo) <| match second with
-  | none => .cons (.step r args (.cons 0 .nil)) (lemmaCmds close)
-  | some h₂ =>
-    .cons (.assume_push h₂.toEo) <| .cons (.step r args (.cons 1 (.cons 0 .nil))) <|
-    .cons close (lemmaCmds close)
-
-/-- `[skolem_intro (@purify n), symm]`. -/
-def StaticProc.purifyCmds (k : Node) : CCmdList :=
-  .cons (.step .skolem_intro (.cons k.toEo .nil) .nil) (.cons (.step .symm .nil (.cons 0 .nil)) .nil)
-
-/-- `[arith_poly_norm (= n (arithNorm n o))]`. -/
-def StaticProc.arithNormCmds (n : Node) (o : NodeOrder := {}) : CCmdList :=
-  .cons (.step .arith_poly_norm (.cons (eqFormula n (Arith.arithNorm n o)) .nil) .nil) .nil
-
-/-- `[arith_poly_norm (= a b), arith_poly_norm_rel (= n m) from it]`. -/
-def StaticProc.arithRelCmds (n m a b : Node) : CCmdList :=
-  .cons (.step .arith_poly_norm (.cons (eqFormula a b) .nil) .nil)
-    (.cons (.step .arith_poly_norm_rel (.cons (eqFormula n m) .nil) (.cons 0 .nil)) .nil)
-
-/-- `[aci_norm (= n m)]`. -/
-def StaticProc.aciCmds (n m : Node) : CCmdList :=
-  .cons (.step .aci_norm (.cons (eqFormula n m) .nil) .nil) .nil
-
-/-- `[absorb (= n m)]`, or `[absorb (= m n), symm]` when `n` is the zero. -/
-def StaticProc.absorbCmds (n m : Node) : CCmdList :=
-  if Absorb.check n m then .cons (.step .absorb (.cons (eqFormula n m) .nil) .nil) .nil
-  else .cons (.step .absorb (.cons (eqFormula m n) .nil) .nil) (.cons (.step .symm .nil (.cons 0 .nil)) .nil)
 
 open StringsInference in
 /-- The side condition of a step from `n` to `m`. -/
@@ -515,158 +463,5 @@ def StaticProc.Ok : StaticProc → Node → Node → Prop
     n = Node.mkTrue ∧ m = Node.orNode x (Node.notNode x) ∧ x.checkedBool = true
   | .dtSplit s d t, n, m =>
     n = Node.mkTrue ∧ m = DtTester.split s d t ∧ DtTester.splitOk s d t m = true
-
-/-- The CPC commands a step from `n` to `m` stands for. -/
-def StaticProc.cmds : StaticProc → Node → Node → CCmdList
-  | .distinct b, n, m =>
-    .cons (.step (if b then .distinct_true else .distinct_card_conflict) (.cons (eqFormula n m) .nil) .nil) .nil
-  | .arithNorm o, n, _ => StaticProc.arithNormCmds n o
-  | .arithPoly, n, m => .cons (.step .arith_poly_norm (.cons (eqFormula n m) .nil) .nil) .nil
-  | .arithRel a b, n, m => StaticProc.arithRelCmds n m a b
-  | .template r args rev, _, _ => r.cmds args rev
-  | .aci, n, m => StaticProc.aciCmds n m
-  | .absorb, n, m => StaticProc.absorbCmds n m
-  | .quantRewrite r, n, m => QuantRewrite.cmds r n m
-  | .dtRewrite r, n, m => DtRewrite.cmds r n m
-  | .lenConcat a b cs, _, _ => LenConcat.cmds a b cs
-  | .arithString approx, n, m =>
-    .cons (.step (if approx then .arith_string_pred_safe_approx else .arith_string_pred_entail)
-      (.cons (eqFormula n m) .nil) .nil) .nil
-  | .revConcat a cs z, _, _ =>
-    .cons (.step .seq_rev_concat (.cons a.toEo (.cons (LenConcat.tail cs a.smtTypeF)
-      (.cons z.toEo .nil))) .nil) .nil
-  | .reSplit inter s a b cs, _, _ =>
-    let rs := eoRightAssocNil (if inter then .re_inter else .re_union)
-      (.UOp (if inter then .re_all else .re_none)) (cs.map Node.toEo)
-    .cons (.step (if inter then .str_in_re_inter_elim else .str_in_re_union_elim)
-      (.cons s.toEo (.cons a.toEo (.cons b.toEo (.cons rs .nil)))) .nil) .nil
-  | .reStarUnion dropEmpty xs ys, _, _ =>
-    let pre := eoRightAssocNil .re_union (.UOp .re_none) (xs.map Node.toEo)
-    let post := eoRightAssocNil .re_union (.UOp .re_none) (ys.map Node.toEo)
-    .cons (.step (if dropEmpty then .re_star_union_drop_emp else .re_star_union_char)
-      (.cons pre (.cons post .nil)) .nil) .nil
-  | .reConcatPair c xs ys, _, _ =>
-    let eps := Term.Apply (.UOp .str_to_re) (.String [])
-    let pre := eoRightAssocNil .re_concat eps (xs.map Node.toEo)
-    let post := eoRightAssocNil .re_concat eps (ys.map Node.toEo)
-    match c with
-    | .swap r => .cons (.step .re_concat_star_swap
-        (.cons pre (.cons r.toEo (.cons post .nil))) .nil) .nil
-    | .repeatStar r => .cons (.step .re_concat_star_repeat
-        (.cons pre (.cons r.toEo (.cons post .nil))) .nil) .nil
-    | .merge s t => .cons (.step .re_concat_merge
-        (.cons pre (.cons s.toEo (.cons t.toEo (.cons post .nil)))) .nil) .nil
-  | .boolList c, _, _ => c.cmds
-  | .deMorgan conj a b cs, _, _ => DeMorgan.cmds conj a b cs
-  | .dtTester inst _ _ _ _, n, m => DtTester.cmds inst n m
-  | .reEqElim _ _, n, m => .cons (.step .re_eq_elim (.cons (eqFormula n m) .nil) .nil) .nil
-  | .reIncl inter _ _, n, m => .cons (.step (ReIncl.rule inter) (.cons (eqFormula n m) .nil) .nil) .nil
-  | .reLoop, n, m => ReLoop.cmds n m
-  | .reSigma starred, n, m => ReSigma.cmds starred n m
-  | .reConcatStar, n, m => ReSigma.concatStarCmds n m
-  | .reNullable, n, m => ReNullable.cmds n m
-  | .reEvalBoundary rule, n, m => ReEvalBoundary.cmds rule n m
-  | .strOverlap rule, n, m => StrOverlap.cmds rule n m
-  | .reAtom, n, m => ReAtom.cmds n m
-  | .reComposite, n, m => ReAtom.cmds n m
-  | .reIndexOf, n, m => ReEvalBoundary.cmds .indexOf n m
-  | .reReplace, n, m => ReEvalBoundary.cmds .replace n m
-  | .reReplaceAll, n, m => ReEvalBoundary.cmds .replaceAll n m
-  | .reConsume, n, m => ReConsume.cmds n m
-  | .strMultiset, n, m => StrMultiset.cmds n m
-  | .seqMultiset, n, m => StrMultiset.cmds n m
-  | .seqEval, n, m | .seqEmptyLen _, n, m => .cons (.step .seq_eval_op (.cons (eqFormula n m) .nil) .nil) .nil
-  | .evalConst, n, _ => .cons (.step .evaluate (.cons n.toEo .nil) .nil) .nil
-  | .evalConstRev, _, m => .cons (.step .evaluate (.cons m.toEo .nil) .nil)
-      (.cons (.step .symm .nil (.cons 0 .nil)) .nil)
-  | .purify, _, m => StaticProc.purifyCmds m
-  | .iteLemma c t e, _, _ =>
-    StaticProc.lemmaCmds (.step .ite_eq (.cons (Node.mkNode .ITE #[c, t, e]).toEo .nil) .nil)
-  | .purifyLemma k, _, _ =>
-    StaticProc.lemmaCmds (.step .skolem_intro (.cons (Node.mkPurifySkolem k).toEo .nil) .nil)
-  | .arithRed t, _, _ => StaticProc.lemmaCmds (.step .arith_reduction (.cons t.toEo .nil) .nil)
-  | .arithMultBound pos k u x y, _, _ =>
-    StaticProc.lemmaCmds (.step (if pos then .arith_mult_pos else .arith_mult_neg)
-      (.cons u.toEo (.cons (Node.mkNode k #[x, y]).toEo .nil)) .nil)
-  | .arithMultTangent x y a b geq, _, _ =>
-    .cons (.step .arith_mult_tangent (.cons x.toEo (.cons y.toEo (.cons a.toEo
-      (.cons b.toEo (.cons (.Boolean geq) .nil))))) .nil) .nil
-  | .ubvRange b _, _, _ =>
-    let t := Node.mkNode .BITVECTOR_UBV_TO_INT #[b]
-    StaticProc.lemmaCmds (.step .ubv_to_int_range (.cons t.toEo .nil) .nil)
-  | .sbvElim b w, _, _ => SbvElim.cmds b w
-  | .ubvGeq b c w, _, _ => UbvGeq.cmds b c w
-  | .bvConvert dir _ _, n, m => .cons (.step dir.rule (.cons (eqFormula n m) .nil) .nil) .nil
-  | .bvMulOverflow s _ _ _, n, m =>
-    .cons (.step (if s then .bv_smulo_elim else .bv_umulo_elim) (.cons (eqFormula n m) .nil) .nil) .nil
-  | .bvXorComm a b _, _, _ =>
-    .cons (.step .bv_commutative_xor (argListT [a.toEo, b.toEo]) .nil) .nil
-  | .bvXorSolve a b c _, _, _ =>
-    .cons (.step .bv_eq_xor_solve (argListT [a.toEo, b.toEo, c.toEo]) .nil)
-      (.cons (.step .symm .nil (.cons 0 .nil)) .nil)
-  | .arithEqElim int a b, _, _ =>
-    .cons (.step (StaticProc.arithEqElimRule int) (argListT [a.toEo, b.toEo]) .nil) .nil
-  | .arraysRow false a i e j, _, _ =>
-    StaticProc.scopedCmds (ArraysLemma.rowHyp false a i e j) .arrays_read_over_write
-      (.cons (ArraysLemma.select (ArraysLemma.store a i e) j).toEo .nil)
-  | .arraysRow true a i e j, _, _ =>
-    StaticProc.scopedCmds (ArraysLemma.rowHyp true a i e j) .arrays_read_over_write_contra .nil
-  | .arraysExt a b, _, _ => StaticProc.scopedCmds (ArraysLemma.extHyp a b) .arrays_ext .nil
-  | .arraysRow1 a i e, _, _ =>
-    StaticProc.lemmaCmds (.step .arrays_read_over_write_1
-      (.cons (ArraysLemma.select (ArraysLemma.store a i e) i).toEo .nil) .nil)
-  | .setsEmpty r x E, _, _ => r.cmds x E
-  | .setsEval, n, m => .cons (.step .sets_eval_op (.cons (eqFormula n m) .nil) .nil) .nil
-  | .setsChooseMember a _, _, _ =>
-    StaticProc.lemmaCmds (.step .sets_choose_member (.cons (SetsLemma.choose a).toEo .nil) .nil)
-  | .setsExt a b, _, _ => StaticProc.scopedCmds (SetsLemma.extHyp a b) .sets_ext .nil
-  | .quantAlpha vs ts, n, _ =>
-    .cons (.step .alpha_equiv (.cons n.toEo (.cons (eoList (vs.map Node.toEo))
-      (.cons (eoList (ts.map Node.toEo)) .nil))) .nil) .nil
-  | .quantInstantiate q ts _, _, _ =>
-    StaticProc.scopedCmds q .instantiate (.cons (eoList (ts.map Node.toEo)) .nil)
-  | .quantSkolemize q _, _, _ => StaticProc.scopedCmds (Node.notNode q) .skolemize .nil
-  | .stringExt _ s t, _, _ => StaticProc.scopedCmds (StringsExt.hyp s t) .string_ext .nil
-  | .stringLengthPos s _, _, _ => StaticProc.lemmaCmds (.step .string_length_pos (.cons s.toEo .nil) .nil)
-  | .stringCodeInj s t, _, _ => StaticProc.lemmaCmds (.step .string_code_inj (.cons s.toEo (.cons t.toEo .nil)) .nil)
-  | .stringEagerReduction t, _, _ => StaticProc.lemmaCmds (.step .string_eager_reduction (.cons t.toEo .nil) .nil)
-  | .stringReduction t, _, _ => StaticProc.lemmaCmds (.step .string_reduction (.cons t.toEo .nil) .nil)
-  | .reUnfoldPos s r _, _, _ => StaticProc.scopedCmds (ReUnfold.hyp true s r) .re_unfold_pos .nil
-  | .reUnfoldNeg s r _ none, _, _ => StaticProc.scopedCmds (ReUnfold.hyp false s r) .re_unfold_neg .nil
-  | .reUnfoldNeg s r _ (some rev), _, _ =>
-    StaticProc.scopedCmds (ReUnfold.hyp false s r) .re_unfold_neg_concat_fixed (.cons (.Boolean rev) .nil)
-  | .stringLengthNonEmpty s t, _, _ =>
-    StaticProc.scopedCmds (StringsLemma.nonEmptyHyp s t) .string_length_non_empty .nil
-  | .stringContains x y, _, _ =>
-    StaticProc.lemmaCmds (.step .string_eager_reduction (.cons (StringsReduce.Reduce.contains x y).toEo .nil) .nil)
-  | .seqUnitInj x y, _, _ => StaticProc.scopedCmds (StringsInference.unitEq x y) .string_seq_unit_inj .nil
-  | .reInter x r s, _, _ =>
-    StaticProc.scopedCmds (StringsInference.mem x r) .re_inter .nil
-      (some (StringsInference.mem x s))
-  | .reConcat x r y s, _, _ =>
-    StaticProc.scopedCmds (StringsInference.mem x r) .re_concat .nil
-      (some (StringsInference.mem y s))
-  | .stringDecompose x k, _, _ =>
-    StaticProc.scopedCmds (StringsInference.nonneg k) .string_decompose (.cons (.Boolean false) .nil)
-      (some (StringsInference.bound x k))
-  | .concatLprop rev t s a b _, _, _ =>
-    StaticProc.scopedCmds (ConcatEq.hyp t s) .concat_lprop (.cons (.Boolean rev) .nil)
-      (some (StringsInference.longer a b))
-  | .concatCprop rev t s u _ _, _, _ =>
-    StaticProc.scopedCmds (ConcatEq.hyp t s) .concat_cprop (.cons (.Boolean rev) .nil)
-      (some (ConcatEq.lenNonZero u))
-  | .concatSplit rev t s a b _, _, _ =>
-    StaticProc.scopedCmds (ConcatEq.hyp t s) .concat_split (.cons (.Boolean rev) .nil)
-      (some (ConcatEq.lenNe a b))
-  | .concatCsplit rev t s u _, _, _ =>
-    StaticProc.scopedCmds (ConcatEq.hyp t s) .concat_csplit (.cons (.Boolean rev) .nil)
-      (some (ConcatEq.lenNonZero u))
-  | .concatUnify rev s t s₁ t₁, _, _ =>
-    StaticProc.scopedCmds (ConcatEq.hyp s t) .concat_unify (.cons (.Boolean rev) .nil)
-      (some (ConcatEq.lenEq s₁ t₁))
-  | .concatEq rev s t _, _, _ =>
-    StaticProc.scopedCmds (ConcatEq.hyp s t) .concat_eq (.cons (.Boolean rev) .nil)
-  | .split x, _, _ => StaticProc.lemmaCmds (.step .split (.cons x.toEo .nil) .nil)
-  | .dtSplit _ _ t, _, _ => StaticProc.lemmaCmds (.step .dt_split (.cons t.toEo .nil) .nil)
 
 end Telos

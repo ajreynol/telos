@@ -1,4 +1,4 @@
-import Telos.Core.Node.CheckedTypeSound
+import Telos.Core.Node.CheckedType
 import Telos.Rewriter.Rules.Pattern
 
 /-!
@@ -50,7 +50,7 @@ def congrArg (n : Node) (i : Nat) (f : (c : Node) → Option (Rw c)) : Option (R
         if hwt : op.childrenTypedOfParent = true ∨ Profile.time "types"
             (fun _ => "congrArg: children well typed") (fun _ => Node.allChecked cs.toList) = true then
           (f cs[i]).map fun ⟨c', hc⟩ =>
-            ⟨.app op (cs.set i c'), .congrArg i c' hi hop (hwt.imp (fun h => h) Node.allChecked_sound) hc (.refl _)⟩
+            ⟨.app op (cs.set i c'), .congrArg i c' hi hop hwt hc (.refl _)⟩
         else none
       else none
     else none
@@ -351,7 +351,7 @@ Keep the proof on nodes until export, including when used as a premise. -/
 def PremiseProver.certEq (f : PremiseProver) (a b : Node) : Option (Certified a b) := do
   let c ← f.cert (Node.eqNode a b) Node.mkTrue
   if h : (Node.eqNode a b).checkedType.isSome then
-    some (.ofEq (.symm (Node.checkedType_wellTyped h) c (.refl _)) (.refl _))
+    some (.ofEq (.symm h c (.refl _)) (.refl _))
   else none
 
 /-- The Boolean constant of a premise `(= p true)` or `(= p false)`. -/
@@ -700,7 +700,7 @@ private def strConcatPremise (prove : Option PremiseProver) (a b : Node) :
     let viaValue : Option (Certified a b) := do
       let r ← evalStatic a
       let s ← evalTo b r.1
-      if h : b.checkedType.isSome then return r.2.trans (.symm (Node.checkedType_wellTyped h) s (.refl _))
+      if h : b.checkedType.isSome then return r.2.trans (.symm h s (.refl _))
       none
     viaValue <|> prove.bind (·.certEq a b)
   | .const (.boolean _) => evalTo a b <|> prove.bind (·.cert a b)
@@ -724,7 +724,7 @@ private def premiseProofs (cert : (a b : Node) → Option (Certified a b)) (ps :
 /-- CPC writes both `bv-ult-add-one` premises with the value on the left. -/
 private def reverseEval (a b : Node) : Option (Certified a b) := do
   let p ← evalTo b a
-  if hb : b.checkedType.isSome then return .symm (Node.checkedType_wellTyped hb) p (.refl _)
+  if hb : b.checkedType.isSome then return .symm hb p (.refl _)
   none
 
 private def numericListStep (r : RuleSpec) (n : Node)
@@ -763,8 +763,8 @@ private def replaceFirstStep (n a : Node) (xs : List Node) (s r : Node)
             let ps : (i : Nat) → (hi : i < c.premises.length) →
                 Certified c.premises[i].1 c.premises[i].2
               | 0, _ => found
-              | 1, _ => .symm (Node.checkedType_wellTyped hp) pre.2 (.refl _)
-              | 2, _ => .symm (Node.checkedType_wellTyped hq) post.2 (.refl _)
+              | 1, _ => .symm hp pre.2 (.refl _)
+              | 2, _ => .symm hq post.2 (.refl _)
               | _+3, hi => nomatch hi
             return ⟨c.rhs, hn ▸ .strConcat c hc ps (.refl _)⟩
     none

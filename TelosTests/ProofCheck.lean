@@ -1,3 +1,4 @@
+import Telos.Core.Step.StaticCommands
 import Telos.Core.Check.FastCheck
 import Telos.Core.Check.FastTranslation
 import Telos.Core.Proof.Shared

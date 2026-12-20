@@ -1,3 +1,4 @@
+import Telos.Core.Node.CheckedTypeSound
 import TelosProofs.Core.Theory.Arith.NumericList
 import TelosProofs.Core.Congruence
 import TelosProofs.Core.Step.Static
@@ -155,9 +156,11 @@ theorem ProvesEq.equiv {cs : CCmdList} {n m : Node} (h : ProvesEq cs n m) : n.Eq
 theorem Certified.equiv {n m : Node} (h : Certified n m) (hn : n.WellTyped) : n.Equiv m := by
   induction h with
   | refl n => exact Node.Equiv.refl n hn
-  | symm ht _ _ ihc ih => exact (ihc ht).symm.trans (ih ht)
+  | symm ht _ _ ihc ih =>
+    have hwt := Node.checkedType_wellTyped ht
+    exact (ihc hwt).symm.trans (ih hwt)
   | @congrArg op cs m i c' hi hop hwt' _ _ ihc ih =>
-    have hwt := hwt'.elim (fun hc => ChildTyping.children_wellTyped hc hn) id
+    have hwt := hwt'.elim (fun hc => ChildTyping.children_wellTyped hc hn) Node.allChecked_sound
     have hci : cs[i].Equiv c' := ihc (hwt _ (Array.getElem_mem_toList hi))
     have hch : List.Forall₂ Node.Equiv cs.toList (cs.set i c').toList := by
       rw [Array.toList_set]
@@ -166,7 +169,7 @@ theorem Certified.equiv {n m : Node} (h : Certified n m) (hn : n.WellTyped) : n.
     have h₁ := Node.Equiv.congr (op.isChildCongruent_eq ▸ hop) hn hch
     exact h₁.trans (ih h₁.wellTyped_right)
   | @congr op cs ds m hsize hop hwt' _ _ ihc ih =>
-    have hwt := hwt'.elim (fun hc => ChildTyping.children_wellTyped hc hn) id
+    have hwt := hwt'.elim (fun hc => ChildTyping.children_wellTyped hc hn) Node.allChecked_sound
     have hch : List.Forall₂ Node.Equiv cs.toList ds.toList :=
       forall₂_of_getElem hsize fun i hi => ihc i hi (hwt _ (Array.getElem_mem_toList hi))
     have h₁ := Node.Equiv.congr (op.isChildCongruent_eq ▸ hop) hn hch
@@ -241,11 +244,12 @@ theorem Certified.equiv {n m : Node} (h : Certified n m) (hn : n.WellTyped) : n.
     have h₁ := true_eq_equiv (ihc ht)
     exact h₁.trans (ih h₁.wellTyped_right)
   | setNe x ht hp _ _ ihp ih =>
-    have h₁ := setNe_equiv ht (ihp hp)
+    have h₁ := setNe_equiv (Node.checked_bool ht) (ihp (Node.checkedType_wellTyped hp))
     exact h₁.trans (ih h₁.wellTyped_right)
   | seqNe ht he hp _ _ ihp ih =>
+    have ht := Node.checked_bool ht
     obtain ⟨ha, hb⟩ := wellTyped_of_eq ht
-    have h₁ := SeqNe.equiv ht ha hb he (ihp hp)
+    have h₁ := SeqNe.equiv ht ha hb he (ihp (Node.checkedType_wellTyped hp))
     exact h₁.trans (ih h₁.wellTyped_right)
   | arithSum s h _ _ _ ihl ihr ih =>
     have ht := h
@@ -257,7 +261,7 @@ theorem Certified.equiv {n m : Node} (h : Certified n m) (hn : n.WellTyped) : n.
     exact h₁.trans (ih h₁.wellTyped_right)
   | @congrBody k vs body body' m pats hk hb _ _ ihb ih =>
     have hk' : k = .FORALL ∨ k = .EXISTS := by cases k <;> simp_all [Kind.isQuantifier]
-    have h₁ := Node.Equiv.congr_binder hk' rfl hn (ihb hb)
+    have h₁ := Node.Equiv.congr_binder hk' rfl hn (ihb (Node.checkedType_wellTyped hb))
     exact h₁.trans (ih h₁.wellTyped_right)
 
 end

@@ -1,7 +1,6 @@
-import Telos.Core.Node.CheckedTypeSound
-import Telos.Core.Node.OfEo
+import Telos.Core.Node.CheckedType
+import Telos.Core.Node.Shared
 import Telos.Core.Node.DecEq
-import Cpc.TranslationChecks
 import Telos.Core.RuleNames
 import Telos.Core.Profile
 import Telos.Core.Step.Static
@@ -23,29 +22,15 @@ import Telos.Core.Theory.Strings.SubstrInclude
 # Certified rewrite steps
 
 `Certified n m` chains rewrites justified by node checks, certified premises
-and congruence. A certificate carries no CPC commands. `ProvesEq` specifies
-what the verification theorems establish for static steps.
+and congruence. Its typing premises record the results of native checks.
+The CPC specifications of static steps live in `StaticCommands.lean`.
 
 `Certified.equiv` (`verification/TelosProofs/Core/Step/Certified.lean`) proves
 that every such chain preserves the value of a well-typed input. The theory
 rewriters only need to construct the certificates.
 -/
 
-open Eo
-
 namespace Telos
-
-/-- The specification of a run from the empty checker state. -/
-noncomputable def runFromEmpty (cs : CCmdList) : CState :=
-  __eo_invoke_cmd_list CState.nil cs
-
-/-- `cs` proves `(= n m)`: it meets Logos's translation side conditions, its run
-from the empty state is closed (not stuck, no open `assume_push`), and the last
-fact proven is `(= n m)`. These are the hypotheses of Logos's
-`proven_from_empty_valid`. -/
-def ProvesEq (cs : CCmdList) (n m : Node) : Prop :=
-  CmdListTranslationOk cs ∧ __eo_state_is_closed (runFromEmpty cs) = true ∧
-    __eo_state_proven_nth (runFromEmpty cs) 0 = eqFormula n m
 
 /-- A chain of certified steps from `n` to `m`, at the top or below an operator.
 It keeps the data needed for CPC proof output (`Telos/Core/Proof/`). Its proof
@@ -54,17 +39,17 @@ inductive Certified : Node → Node → Type
   | refl (n : Node) : Certified n n
   /-- Use a certified rewrite backwards. Its original input must be well typed
   to invoke the equivalence theorem in the forward direction. -/
-  | symm {n k m : Node} : k.WellTyped → Certified k n → Certified k m → Certified n m
+  | symm {n k m : Node} : k.checkedType.isSome = true → Certified k n → Certified k m → Certified n m
   /-- A rewrite of the child `i` of an application whose operator is congruent
   in its children (`Node.Equiv.congr`), all of which are well typed. -/
   | congrArg {op : Op} {cs : Array Node} {m : Node} (i : Nat) (c' : Node) (hi : i < cs.size) :
       op.isChildCongruent = true →
-      (op.childrenTypedOfParent = true ∨ ∀ c ∈ cs.toList, c.WellTyped) →
+      (op.childrenTypedOfParent = true ∨ Node.allChecked cs.toList = true) →
       Certified cs[i] c' → Certified (.app op (cs.set i c')) m → Certified (.app op cs) m
   /-- A rewrite of every child of such an application. -/
   | congr {op : Op} {cs ds : Array Node} {m : Node} (hsize : cs.size = ds.size) :
       op.isChildCongruent = true →
-      (op.childrenTypedOfParent = true ∨ ∀ c ∈ cs.toList, c.WellTyped) →
+      (op.childrenTypedOfParent = true ∨ Node.allChecked cs.toList = true) →
       ((i : Nat) → (hi : i < cs.size) → Certified cs[i] (ds[i]'(hsize ▸ hi))) →
       Certified (.app op ds) m → Certified (.app op cs) m
   /-- A statically justified step: `p.Ok n k` holds, and the CPC commands
@@ -149,14 +134,14 @@ and `and_elim`, `true_conjunct_equiv`), with no run of Logos's checker. -/
   /-- Two constant sets are unequal if they disagree on membership of `x`.
   The witness is for certification. CPC exports this as `distinct_values`. -/
   | setNe {a b m : Node} (x : Node) :
-      (Node.eqNode a b).smtTypeF = .Bool →
-      (Node.eqNode (SetsLemma.member x a) (SetsLemma.member x b)).WellTyped →
+      (Node.eqNode a b).checkedBool = true →
+      (Node.eqNode (SetsLemma.member x a) (SetsLemma.member x b)).checkedType.isSome = true →
       Certified (Node.eqNode (SetsLemma.member x a) (SetsLemma.member x b)) Node.mkFalse →
       Certified Node.mkFalse m → Certified (Node.eqNode a b) m
   /-- Sequence values of different lengths or with a certified unequal pair
   of elements. The exported proof uses `distinct_values` for the sequences. -/
   | seqNe {a b p m : Node} :
-      (Node.eqNode a b).smtTypeF = .Bool → SeqNe.premise? a b = some p → p.WellTyped →
+      (Node.eqNode a b).checkedBool = true → SeqNe.premise? a b = some p → p.checkedType.isSome = true →
       Certified p Node.mkFalse → Certified Node.mkFalse m → Certified (Node.eqNode a b) m
   /-- Add two certified bounds by `arith_sum_ub`. -/
   | arithSum {m : Node} (s : ArithSum) :
@@ -165,7 +150,7 @@ and `and_elim`, `true_conjunct_equiv`), with no run of Logos's checker. -/
   /-- A rewrite of the well-typed body of a quantifier
   (`Node.Equiv.congr_binder`). -/
   | congrBody {k : Kind} {vs body body' m : Node} {pats : List Node} :
-      k.isQuantifier = true → body.WellTyped → Certified body body' →
+      k.isQuantifier = true → body.checkedType.isSome = true → Certified body body' →
       Certified (.app (.kind k) ⟨vs :: body' :: pats⟩) m →
       Certified (.app (.kind k) ⟨vs :: body :: pats⟩) m
 
@@ -231,7 +216,7 @@ def alpha (r : Node) (vs ts : List Node) : Option (Rw r) :=
 /-- Reverse a rewrite whose result is the requested starting node. -/
 def reverse (a : Node) {b : Node} (r : Rw b) : Option (Rw a) :=
   if h : r.1 = a then
-    if ht : b.checkedType.isSome then some ⟨b, .symm (Node.checkedType_wellTyped ht) (h ▸ r.2) (.refl b)⟩ else none
+    if ht : b.checkedType.isSome then some ⟨b, .symm ht (h ▸ r.2) (.refl b)⟩ else none
   else none
 
 instance (n : Node) : Inhabited (Rw n) := ⟨id n⟩
@@ -243,7 +228,7 @@ def trans {n : Node} (r : Rw n) (s : Rw r.1) : Rw n := ⟨s.1, r.2.trans s.2⟩
 its children and they are all well typed. Each child is rewritten once. -/
 def congr (op : Op) (cs : Array Node) (f : (c : Node) → Rw c)
     (hop : op.isChildCongruent = true)
-    (hwt : op.childrenTypedOfParent = true ∨ ∀ c ∈ cs.toList, c.WellTyped) :
+    (hwt : op.childrenTypedOfParent = true ∨ Node.allChecked cs.toList = true) :
     Rw (.app op cs) :=
   let rs : Array ((c : Node) × Rw c) := cs.map fun c => ⟨c, f c⟩
   let ds := rs.map (·.2.1)
@@ -272,7 +257,7 @@ private def sameChildResults (rs : List ((c : Node) × Rw c)) :
 Reuse a supplied application if the child results match its children. -/
 def congrList (op : Op) (cs : Array Node) (rs : List ((c : Node) × Rw c))
     (hrs : rs.map (·.1) = cs.toList) (hop : op.isChildCongruent = true)
-    (hwt : op.childrenTypedOfParent = true ∨ ∀ c ∈ cs.toList, c.WellTyped)
+    (hwt : op.childrenTypedOfParent = true ∨ Node.allChecked cs.toList = true)
     (original : Option {n : Node // n = .app op cs} := none) : Rw (.app op cs) :=
   -- (in an array: the certificate's readers look up each child by its index)
   let arr := rs.toArray

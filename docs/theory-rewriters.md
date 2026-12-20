@@ -144,8 +144,9 @@ establishes that the corresponding CPC commands prove the same equation.
 
 1. Define the procedure and a decidable side condition below
    `Telos.Core.Step.Certified`, as in `Telos/Core/Theory/Arith/PolyNorm.lean`.
-2. Add a constructor to `StaticProc` in `Telos/Core/Step/Static.lean`, an
-   `Ok` case for the condition and a `cmds` case for the CPC specification.
+2. Add a `StaticProc` constructor and its `Ok` case in
+   `Telos/Core/Step/Static.lean`. Add the corresponding `cmds` case in
+   `Telos/Core/Step/StaticCommands.lean` for verification and tests.
 3. Have the rewriter return `some ⟨m, .static p h (.refl m)⟩` with a proof
    `h` of the condition. Return `none` if it cannot establish the condition.
 4. Prove the case of `StaticProc.provesEq` in

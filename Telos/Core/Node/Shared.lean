@@ -1,4 +1,5 @@
 import Std.Data.HashMap
+import Std.Data.HashSet
 import Telos.Core.Node.Key
 
 /-!
@@ -13,6 +14,33 @@ stored hash, then equality, immediate for a subterm that is shared).
 namespace Telos
 
 namespace Node
+
+/-- The variables (free and bound) and skolems occurring in a node, each once,
+in order of first occurrence. A skolem's cache values are included: its meaning
+depends on them. Each distinct subterm is visited once (a node is a DAG, and
+skolems nest the terms they purify). -/
+partial def vars (n : Node) : List Node := (go n ({}, #[])).2.toList
+where
+  go (n : Node) (st : Std.HashSet Node × Array Node) : Std.HashSet Node × Array Node :=
+    match n with
+    | .const _ => st
+    | .app _ cs =>
+      if cs.isEmpty then visitOp n st else
+      if st.1.contains n then st else visitOp n (st.1.insert n, st.2)
+    | _ =>
+      if st.1.contains n then st else
+      let st := (st.1.insert n, st.2.push n)
+      match n with
+      | .skolem _ cs => cs.foldl (fun st c => go c st) st
+      | _ => st
+  visitOp (n : Node) (st : Std.HashSet Node × Array Node) : Std.HashSet Node × Array Node :=
+    match n with
+    | .app op cs =>
+      let st := match op with
+        | .node _ f => go f st
+        | _ => st
+      cs.foldl (fun st c => go c st) st
+    | _ => st
 
 /-- `n` rebuilt bottom up: each application `.app op cs` becomes `f op cs'` for
 its children rebuilt `cs'`; other nodes are kept. The results are interned:

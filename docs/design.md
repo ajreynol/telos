@@ -65,8 +65,9 @@ result. The same checks apply whether or not the user requests a CPC proof.
 
 A rule without a native justification declines the rewrite. The
 [emitter](../Telos/Core/Proof/Emit.lean) uses nodes, sorts and operand lists
-to reconstruct steps when a proof is requested. Static command lists are
-specifications for the verification proofs. [Tests](../TelosTests/ProofCheck.lean)
+to reconstruct steps when a proof is requested. The
+[static command lists](../Telos/Core/Step/StaticCommands.lean) specify
+the steps for verification. [Tests](../TelosTests/ProofCheck.lean)
 independently check the emitted steps against the exact equation.
 [Writing a theory rewriter](theory-rewriters.md) covers how to implement
 and verify these steps.
@@ -133,6 +134,13 @@ translated node. This is a one-way guarantee. The proof uses the existing
 typing lemmas in [`SmtTypeFast.lean`](../Telos/Core/Node/SmtTypeFast.lean).
 Their SMT types and the interpretation `TypeNode.asTy` do not enter the
 native check.
+
+The [certificate interface](../Telos/Core/Step/Certified.lean) carries
+evidence that the native checks succeeded. The
+[verification proof](../verification/TelosProofs/Core/Step/Certified.lean)
+converts this evidence to the typing facts required for equivalence.
+`Node.vars` lives with the [shared node traversals](../Telos/Core/Node/Shared.lean).
+The rewriter can use it without importing the inverse translation in `OfEo`.
 
 ### Remaining runtime dependencies
 

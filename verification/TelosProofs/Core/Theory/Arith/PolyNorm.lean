@@ -4,6 +4,8 @@ import Mathlib.Tactic.Ring
 import Mathlib.Tactic.LinearCombination
 import Cpc.Logos
 import Cpc.SmtTranslate
+import Telos.Core.Step.StaticCommands
+import Telos.Core.Node.CheckedTypeSound
 import Telos.Core.Theory.Arith.PolyNorm
 import Telos.Core.Step.Certified
 import TelosProofs.Core.TermOrder
