@@ -56,7 +56,7 @@ REPLAY = "CPC replay"
 REPLAY_API = {
     "Telos.applyCmds", "Telos.applyCmdsTo", "Telos.applyCmdsToFormula", "Telos.applyRule",
     "Telos.instDecidableProvesEq", "Telos.runFromEmpty",
-    "Telos.FastCheck.runFromEmpty", "Telos.FastCheck.run",
+    "Telos.FastCheck.runFromEmpty", "Telos.FastCheck.run", "Telos.FastCheck.invoke",
 }
 
 

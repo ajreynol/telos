@@ -1,3 +1,4 @@
+import TelosTests.ProofCheck
 import Telos
 
 /-!

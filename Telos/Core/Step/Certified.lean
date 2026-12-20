@@ -1,10 +1,7 @@
 import Telos.Core.Node.CheckedTypeSound
 import Telos.Core.Node.OfEo
 import Telos.Core.Node.DecEq
-import Telos.Core.Node.TermEq
 import Cpc.TranslationChecks
-import Telos.Core.Check.FastTranslation
-import Telos.Core.Check.FastCheck
 import Telos.Core.RuleNames
 import Telos.Core.Profile
 import Telos.Core.Step.Static
@@ -26,8 +23,8 @@ import Telos.Core.Theory.Strings.SubstrInclude
 # Certified rewrite steps
 
 `Certified n m` chains rewrites justified by node checks, certified premises
-and congruence. For remaining replay steps, Telos checks that a CPC command
-list proves `(= n m)` from the empty state (`ProvesEq`).
+and congruence. A certificate carries no CPC commands. `ProvesEq` specifies
+what the verification theorems establish for static steps.
 
 `Certified.equiv` (`verification/TelosProofs/Core/Step/Certified.lean`) proves
 that every such chain preserves the value of a well-typed input. The theory
@@ -38,13 +35,9 @@ open Eo
 
 namespace Telos
 
-/-- The checker state after running `cs` from the empty state. Compiled as
-`FastCheck.runFromEmpty` (`@[csimp]`), which is proven equal. -/
+/-- The specification of a run from the empty checker state. -/
 noncomputable def runFromEmpty (cs : CCmdList) : CState :=
   __eo_invoke_cmd_list CState.nil cs
-
-@[csimp] theorem runFromEmpty_csimp : @runFromEmpty = @FastCheck.runFromEmpty :=
-  funext fun cmds => (FastCheck.runFromEmpty_eq cmds).symm
 
 /-- `cs` proves `(= n m)`: it meets Logos's translation side conditions, its run
 from the empty state is closed (not stuck, no open `assume_push`), and the last
@@ -54,16 +47,11 @@ def ProvesEq (cs : CCmdList) (n m : Node) : Prop :=
   CmdListTranslationOk cs ∧ __eo_state_is_closed (runFromEmpty cs) = true ∧
     __eo_state_proven_nth (runFromEmpty cs) 0 = eqFormula n m
 
-instance (cs : CCmdList) (n m : Node) : Decidable (ProvesEq cs n m) :=
-  inferInstanceAs (Decidable (_ ∧ _ ∧ _))
-
 /-- A chain of certified steps from `n` to `m`, at the top or below an operator.
 It keeps the data needed for CPC proof output (`Telos/Core/Proof/`). Its proof
 fields are erased at run time. -/
 inductive Certified : Node → Node → Type
   | refl (n : Node) : Certified n n
-  /-- A CPC-checked step at the top. -/
-  | step {n k m : Node} (cs : CCmdList) : ProvesEq cs n k → Certified k m → Certified n m
   /-- Use a certified rewrite backwards. Its original input must be well typed
   to invoke the equivalence theorem in the forward direction. -/
   | symm {n k m : Node} : k.WellTyped → Certified k n → Certified k m → Certified n m
@@ -183,7 +171,6 @@ and `and_elim`, `true_conjunct_equiv`), with no run of Logos's checker. -/
 
 def Certified.trans {a b c : Node} : Certified a b → Certified b c → Certified a c
   | .refl _, h₂ => h₂
-  | .step cs h r, h₂ => .step cs h (r.trans h₂)
   | .symm ht c r, h₂ => .symm ht c (r.trans h₂)
   | .congrArg i c' hi hop hwt hc r, h₂ => .congrArg i c' hi hop hwt hc (r.trans h₂)
   | .congr hsize hop hwt hc r, h₂ => .congr hsize hop hwt hc (r.trans h₂)
@@ -322,79 +309,5 @@ def congrList (op : Op) (cs : Array Node) (rs : List ((c : Node) × Rw c))
     else rebuild ()
 
 end Rw
-
-/-- The right-hand side of `(= l r)`. -/
-def eqRhs? : Term → Option Term
-  | .Apply (.Apply (.UOp UserOp.eq) _) r => some r
-  | _ => none
-
-/-- The name of the rule of the last step of `cs`, for profiling; a last `symm`
-is named with the step before it (`rule; symm`). -/
-def lastRuleName : CCmdList → String
-  | .cons (.step r _ _) (.cons (.step .symm _ _) .nil) => s!"{ruleName r}; symm"
-  | .cons (.step r _ _) .nil | .cons (.step_pop r _ _) .nil => ruleName r
-  | .cons _ .nil | .nil => "?"
-  | .cons _ cs => lastRuleName cs
-
-/-- Run `cs`. If it proves `(= n r)` and `r` reads back as a node `m`, return `m`,
-certified. Each phase is a profiling probe, keyed by the rule of the last step.
-`r` is read back only if it is not the translation of `guess?`. `types` may know
-the types of some of the terms of `cs` (`Node.TermTyCache.seed`). -/
-def applyCmds (cs : CCmdList) (n : Node) (guess? : Option Node := none)
-    (types : Node.TermTyCache := {}) : Option (Rw n) :=
-  let rule := fun (_ : Unit) => lastRuleName cs
-  let rejected (_ : Unit) : Option (Rw n) := Profile.time "checker: rejected" rule fun _ => none
-  if hT : Profile.time "checker: side conditions" rule
-      (fun _ => @decide _ (FastTr.decCmdListWith types cs)) = true then
-    let st := Profile.time "checker: run" rule fun _ => runFromEmpty cs
-    if hC : __eo_state_is_closed st = true then
-      let P := __eo_state_proven_nth st 0
-      let g := guess?.getD n
-      if hG : Profile.time "checker: compare" rule
-          (fun _ => guess?.isSome && @decide _ (Node.decTermEq P (eqFormula n g))) = true then
-        have hP := @of_decide_eq_true _ (Node.decTermEq P (eqFormula n g)) (Bool.and_eq_true _ _ |>.mp hG).2
-        some ⟨g, .step cs ⟨@of_decide_eq_true _ (FastTr.decCmdListWith types cs) hT, hC, hP⟩ (.refl g)⟩
-      else match Profile.time "checker: read back" rule fun _ => eqRhs? P >>= Node.ofEo n.vars with
-      | some m =>
-        if hE : Profile.time "checker: compare" rule
-            (fun _ => @decide _ (Node.decTermEq P (eqFormula n m))) = true then
-          have hP := @of_decide_eq_true _ (Node.decTermEq P (eqFormula n m)) hE
-          some ⟨m, .step cs ⟨@of_decide_eq_true _ (FastTr.decCmdListWith types cs) hT, hC, hP⟩ (.refl m)⟩
-        else rejected ()
-      | none => rejected ()
-    else rejected ()
-  else rejected ()
-
-/-- Check a rewrite against its pretranslated result formula. -/
-def applyCmdsToFormula (cs : CCmdList) (n m : Node)
-    (expected : Unit → { t : Term // t = eqFormula n m }) : Option (Rw n) :=
-  let rule := fun (_ : Unit) => lastRuleName cs
-  let rejected (_ : Unit) : Option (Rw n) := Profile.time "checker: rejected" rule fun _ => none
-  if hT : Profile.time "checker: side conditions" rule
-      (fun _ => decide (CmdListTranslationOk cs)) = true then
-    let st := Profile.time "checker: run" rule fun _ => runFromEmpty cs
-    if hC : __eo_state_is_closed st = true then
-      let F := expected ()
-      let P := __eo_state_proven_nth st 0
-      letI := Node.decTermEq P F.1
-      if hE : Profile.time "checker: compare" rule (fun _ => decide (P = F.1)) = true then
-        have hP : P = F.1 := of_decide_eq_true hE
-        some ⟨m, .step cs ⟨of_decide_eq_true hT, hC, F.2 ▸ hP⟩ (.refl m)⟩
-      else rejected ()
-    else rejected ()
-  else rejected ()
-
-/-- Check a rewrite to a known result. -/
-def applyCmdsTo (cs : CCmdList) (n m : Node) : Option (Rw n) :=
-  applyCmdsToFormula cs n m (fun _ => Node.eqFormulaShared n m)
-
-/-- A list of terms as a rule's argument list. -/
-def toArgList : List Term → CArgList
-  | [] => .nil
-  | t :: ts => .cons t (toArgList ts)
-
-/-- Apply one CPC rule, with the given arguments and no premises, to `n`. -/
-def applyRule (r : CRule) (args : List Node) (n : Node) : Option (Rw n) :=
-  applyCmds (.cons (.step r (toArgList (args.map Node.toEo)) .nil) .nil) n
 
 end Telos

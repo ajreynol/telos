@@ -91,6 +91,8 @@ def raw := r#"a " /- literal -/ -- literal"# -- comment
         rows = [call, call, {**call, "term_use": "on terms"},
                 row("Telos.Preprocess.Example", "applyCmdsTo._redArg"),
                 row("Telos.Solver.Example", "FastCheck.runFromEmpty", checker),
+                row("Telos.Solver.Example", "FastCheck.invoke", checker),
+                row(checker, "FastCheck.invoke", checker, "FastCheck.run"),
                 row("Telos.Rewriter.Example", "other"),
                 row(api, "applyRule"),
                 row(api, "applyCmdsToFormula", caller="applyCmdsTo"),
@@ -99,11 +101,11 @@ def raw := r#"a " /- literal -/ -- literal"# -- comment
                 row("Telos.Frontend.ProofCheck", "FastCheck.run", checker)]
         data = runtime.analyze(rows, set(), "solver")
         self.assertEqual(data["logos_sites"], 0)
-        self.assertEqual(data["replay_sites"], 5)
+        self.assertEqual(data["replay_sites"], 6)
         self.assertEqual(runtime.baseline_counts(data)[runtime.REPLAY], {
             "Telos/Core/Step/Certified.lean": 1,
             "Telos/Preprocess/Example.lean": 1, "Telos/Rewriter/Example.lean": 2,
-            "Telos/Solver/Example.lean": 1,
+            "Telos/Solver/Example.lean": 2,
         })
 
     @unittest.skipUnless(shutil.which("lake") and all(

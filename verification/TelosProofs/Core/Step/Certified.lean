@@ -155,9 +155,6 @@ theorem ProvesEq.equiv {cs : CCmdList} {n m : Node} (h : ProvesEq cs n m) : n.Eq
 theorem Certified.equiv {n m : Node} (h : Certified n m) (hn : n.WellTyped) : n.Equiv m := by
   induction h with
   | refl n => exact Node.Equiv.refl n hn
-  | step cs hs _ ih =>
-    have h₁ := ProvesEq.equiv hs
-    exact h₁.trans (ih h₁.wellTyped_right)
   | symm ht _ _ ihc ih => exact (ihc ht).symm.trans (ih ht)
   | @congrArg op cs m i c' hi hop hwt' _ _ ihc ih =>
     have hwt := hwt'.elim (fun hc => ChildTyping.children_wellTyped hc hn) id

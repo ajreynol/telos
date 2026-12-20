@@ -1,5 +1,4 @@
 import Telos.Core.Node.CheckedTypeSound
-import Telos.Core.Theory.Strings.Regex
 import Telos.Rewriter.Theory.Common
 import Telos.Rewriter.Rewriter
 import Telos.Rewriter.Strings.ArithEntail
@@ -1347,14 +1346,7 @@ def rewriteStar (n : Node) : Option (Rw n) :=
 
 /-- cvc5's `rewriteViaStrInReConsume`, certified by `str-in-re-consume`. -/
 def inReConsume (n : Node) : Option (Rw n) :=
-  match n.getChildren with
-  | #[x, r] => match byReConsume n with
-    | some result => result
-    | none => do
-      let b ← Profile.time "strategy: regex consumption fallback" (fun _ => x.shapeName ++ " / " ++ r.shapeName) fun _ =>
-        Node.ofEo n.vars (NativeStrings.__str_re_consume x.toEo r.toEo)
-      if b == n then none else byChecker .str_in_re_consume n b
-  | _ => none
+  (byReConsume n).join
 
 /-- cvc5's `rewriteMembership`. -/
 def rewriteMembership (n : Node) : Option (Rw n) :=
@@ -1446,98 +1438,43 @@ def evalConst (n : Node) : Option (Rw n) :=
     (byEvaluate n).filter (·.1.isConst)
   else none
 
-/-- The value of a constant regular expression (for the evaluations below, which
-CPC's rules check). -/
-partial def reValue? (n : Node) : Option Solver.TRe :=
-  match n with
-  | .app (.kind .STRING_TO_REGEXP) #[.const (.string w)] => some (.ofList w)
-  | .app (.kind .REGEXP_RANGE) #[.const (.string a), .const (.string b)] => some (.mkRange a b)
-  | .app (.kind k) cs => do
-    let vs ← cs.mapM reValue?
-    let fold (f : Solver.TRe → Solver.TRe → Solver.TRe) (nil : Solver.TRe) : Solver.TRe := vs.foldr f nil
-    match k, vs.toList with
-    | .REGEXP_CONCAT, _ => some (fold .mkConcat .epsilon)
-    | .REGEXP_UNION, _ => some (fold .mkUnion .empty)
-    | .REGEXP_INTER, _ => some (fold .mkInter (.star .allchar))
-    | .REGEXP_NONE, [] => some .empty
-    | .REGEXP_ALL, [] => some (.star .allchar)
-    | .REGEXP_ALLCHAR, [] => some .allchar
-    | .REGEXP_STAR, [r] => some (.mkStar r)
-    | .REGEXP_PLUS, [r] => some (.mkConcat r (.mkStar r))
-    | .REGEXP_OPT, [r] => some (.mkUnion r .epsilon)
-    | .REGEXP_COMPLEMENT, [r] => some (.mkComp r)
-    | .REGEXP_DIFF, [a, b] => some (.mkInter a (.mkComp b))
-    | _, _ => none
-  | _ => none
-
-/-- The longest string of the evaluations: CPC's rules, run to check them, try
-the prefixes of the string. -/
+/-- Bound the length of the words scanned for regex matches. -/
 def reEvalLimit : Nat := 60
 
 /-- cvc5's `rewriteIndexofRe`: out of bounds (no rule), evaluation
 (`str-indexof-re-eval`), the empty match, the empty regular expression. -/
 def rewriteIndexofRe (rw : (m : Node) → Rw m) (n : Node) : Option (Rw n) :=
   match n.getChildren with
-  | #[s, r, i] => firstOf [
+  | #[s, _, i] => firstOf [
       fun _ => do
         let .const (.string w) := s | none
-        let .const (.integer k) := i | none
         if w.length > reEvalLimit then none
-        match byReIndexOf n with
-        | none =>
-          let v ← reValue? r
-          checkBy .str_indexof_re_eval n (.const (.integer (Solver.TRe.indexOf w v k)))
-        | some result => result,
+        byReIndexOf n,
       fun _ => if ArithEntail.check i && ArithEntail.check2 (len s) i then byRuleE rw "str-indexof-re-emp-re" n else none,
       fun _ => byRule "str-indexof-re-none" n]
   | _ => none
-
-/-- The string `w` (`s`) with its first match of `v` replaced by `t`, as
-`str-replace-re-eval` states it. -/
-def replaceReTarget (w : List Nat) (v : Solver.TRe) (s t : Node) : Node :=
-  match Solver.TRe.findIdx v w 0 with
-  | some (i, l) => mkNode .STRING_CONCAT #[mkWord (w.take i), t, mkWord (w.drop (i + l))]
-  | none => s
 
 /-- cvc5's `rewriteReplaceRe`: evaluation (`str-replace-re-eval`, the parts of
 the string around its first match), the empty regular expression. -/
 def rewriteReplaceRe (n : Node) : Option (Rw n) :=
   match n.getChildren with
-  | #[s, r, t] => firstOf [
+  | #[s, _, _] => firstOf [
       fun _ => do
         let .const (.string w) := s | none
         if w.length > reEvalLimit then none
-        match byReReplace n with
-        | none =>
-          let v ← reValue? r
-          checkBy .str_replace_re_eval n (replaceReTarget w v s t)
-        | some result => result,
+        byReReplace n,
       fun _ => byRule "str-replace-re-none" n]
   | _ => none
-
-private def replaceReAllTarget (w : List Nat) (v : Solver.TRe) (t : Node) : Node :=
-  let rec pieces (fuel : Nat) (xs acc : List Nat) : List Node :=
-    match fuel, xs with
-    | fuel + 1, c :: cs =>
-      match Solver.TRe.posPrefixLen v xs with
-      | some (k + 1) => mkWord acc.reverse :: t :: pieces fuel (xs.drop (k + 1)) []
-      | _ => pieces fuel cs (c :: acc)
-    | _, _ => if acc.isEmpty then [] else [mkWord acc.reverse]
-  ReReplaceAll.result (pieces (w.length + 1) w [])
 
 /-- cvc5's `rewriteReplaceReAll`: evaluation (`str-replace-re-all-eval`, the parts
 of the string between its nonempty matches), the empty regular expression. -/
 def rewriteReplaceReAll (n : Node) : Option (Rw n) :=
   match n.getChildren with
-  | #[s, r, t] => firstOf [
+  | #[s, _, _] => firstOf [
       fun _ => do
         let .const (.string w) := s | none
         if w.length > reEvalLimit then none
-        match byReReplaceAll n with
-        | none =>
-          let v ← reValue? r
-          checkBy .str_replace_re_all_eval n (replaceReAllTarget w v t)
-        | some result => result,
+        byReReplaceAll n,
       fun _ => byRule "str-replace-re-all-none" n]
   | _ => none
 
@@ -1567,7 +1504,7 @@ where
 
 /-- cvc5's `SequencesRewriter::postRewrite`. -/
 def postRewrite (rw : (m : Node) → Rw m) (o : NodeOrder) (n : Node) : RewriteResponse n :=
-  -- Keep the general rewrites lazy. They can run the checker even when sequence evaluation succeeds.
+  -- Try general rewrites only if sequence evaluation declines the step.
   let r : Option (Rw n) := match n.getKind with
     | .STRING_CONCAT => rewriteConcat n
     | .STRING_LENGTH => rewriteLength rw n

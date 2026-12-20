@@ -1,11 +1,11 @@
+import TelosTests.ProofCheck
 import Telos
 
 /-!
 # Tests of the front end and of proof output
 
-Telos checks each rewrite proof before printing (`Proof.proofOf`) and checks
-the printed text again as a refutation (`ProofCheck.check`). The second
-check covers the printer. `scripts/check/proofs.py` checks proofs with Ethos.
+Telos checks the printed refutation with `ProofCheck.check`.
+`scripts/check/proofs.py` independently checks the proofs with Ethos.
 -/
 
 open Telos Telos.Frontend
@@ -146,13 +146,25 @@ def proofText : Option String := do
 (declare-sort U 0)
 (declare-const u U)
 (declare-const s String)
-(assume @goal (not (= (ite (not a) b false) (and (not a) b))))
-(step @p0 (= (ite (not a) b false) (ite a false b)) :rule ite-not-cond :args (a b false))
-(step @p1 (= (ite a false b) (and (not a) b)) :rule ite-then-false :args (a b))
-(step @p2 (= (ite (not a) b false) (and (not a) b)) :rule trans :premises (@p0 @p1))
+(define @t1 () (not a))
+(assume @goal (not (= (ite @t1 b false) (and @t1 b))))
+(step @p0 :rule ite-not-cond :args (a b false))
+(step @p1 :rule ite-then-false :args (a b))
+(step @p2 :rule trans :premises (@p0 @p1))
 (step @false false :rule contra :premises (@p2 @goal))
 )
 "
+
+-- An implication opens a local assumption inside a conflict proof.
+-- Only the negated implication is an input to the refutation.
+#guard Id.run do
+  let h := Node.mkTrue
+  let as := #[Node.notNode (Node.mkNode .IMPLIES #[h, h])]
+  let p : Solver.EqProof := .trans (.symm (.implies h h (.assume 0))) (.assume 0)
+  let .ok text := Solver.renderRefutation {} [] as p | return false
+  return Solver.EqProof.checkConflict as p && text.contains "(assume-push " &&
+    text.contains "(step-pop " &&
+    (ProofCheck.check (((text.drop 2).dropEnd 3).toString)).toOption == some .correct
 
 -- The equality of the factors explains the UF propagation at the input level.
 #guard
@@ -187,7 +199,7 @@ def proofText : Option String := do
     let rebuilt ← Proof.emitChain r.2
     return !first.isEmpty && first == reused && first != rebuilt
   match emit.run { rewriteFacts := some {} } with
-  | .ok (reused, st) => reused && (Proof.checkProof st.steps (eqFormula t r.1)).isOk
+  | .ok (reused, st) => reused && Proof.proves st.steps t r.1
   | .error _ => false
 
 -- Each binder's first candidates fail independently. The model evaluator can

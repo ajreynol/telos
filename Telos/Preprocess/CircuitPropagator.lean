@@ -69,17 +69,17 @@ def resolveOut (p : Nat) (elims : List (Node × Bool)) : CPM (Option Nat) := do
   let mut p := p
   for (c, neg) in elims do
     let some q ← factPos c | return none
-    p ← CPM.lift (stepN .resolution [.term (.Boolean (!neg)), .node c] [p, q])
+    p ← CPM.lift (stepN .resolution [.node (mkBool (!neg)), .node c] [p, q])
   return some p
 
 /-- A clause by `rule` on the premise at `p`, then `resolveOut`. -/
 def byClause (rule : CRule) (p : Nat) (elims : List (Node × Bool)) : CPM (Option Nat) := do
-  resolveOut (← CPM.lift (stepE rule [] [p])) elims
+  resolveOut (← CPM.lift (stepN rule [] [p])) elims
 
 /-- A clause by the premise-free CNF rule `rule` on `P` (with optional index), then `resolveOut`. -/
 def byAxiom (rule : CRule) (P : Node) (idx : Option Nat) (elims : List (Node × Bool)) :
     CPM (Option Nat) := do
-  let args : List PArg := [.node P] ++ (idx.map fun i => [.term (Term.Numeral (Int.ofNat i))]).getD []
+  let args : List PArg := [.node P] ++ (idx.map fun i => [.node (.const (.integer i))]).getD []
   resolveOut (← CPM.lift (stepN rule args [])) elims
 
 /-- The child `h` of an `and` that is `false` while the others are `true`:
@@ -97,7 +97,7 @@ def orHoldout (parent : Node) (pp : Nat) (h : Node) : CPM (Option Nat) := do
 /-- `makeConflict`: the fact `false` from the facts of `n` and `(not n)`. -/
 def conflictOf (pn pnot : Nat) : CPM Unit := do
   if (← get).conflict.isSome then return
-  let p ← CPM.lift (stepE .contra [] [pn, pnot])
+  let p ← CPM.lift (stepN .contra [] [pn, pnot])
   modify fun s => { s with conflict := some p }
 
 /-- The fact a derivation gives; none is a failure, unless it found a
@@ -155,7 +155,7 @@ partial def assertTrue (a : Node) (pos : Nat) : CPM Unit := do
   | .const (.boolean false) => modify fun s => { s with conflict := s.conflict.orElse fun _ => some pos }
   | .app (.kind .AND) cs =>
     for h : i in [0:cs.size] do
-      let p ← CPM.lift (stepE .and_elim [.Numeral (Int.ofNat i)] [pos])
+      let p ← CPM.lift (stepN .and_elim [.node (.const (.integer i))] [pos])
       assertTrue cs[i] p
   | _ =>
     computeBackEdges a
@@ -211,19 +211,19 @@ def propagateBackward (parent : Node) (pv : Bool) : CPM Unit := do
   | .AND =>
     if pv then
       for h : i in [0:cs.size] do
-        assignE cs[i] true (some <$> CPM.lift (stepE .and_elim [.Numeral (Int.ofNat i)] [pp]))
+        assignE cs[i] true (some <$> CPM.lift (stepN .and_elim [.node (.const (.integer i))] [pp]))
     else if let some h ← uniqueHoldout cs true then assignE h false (andHoldout parent pp h)
   | .OR =>
     if pv then
       if let some h ← uniqueHoldout cs false then assignE h true (orHoldout parent pp h)
     else
       for h : i in [0:cs.size] do
-        assignE cs[i] false (some <$> CPM.lift (stepE .not_or_elim [.Numeral (Int.ofNat i)] [pp]))
+        assignE cs[i] false (some <$> CPM.lift (stepN .not_or_elim [.node (.const (.integer i))] [pp]))
   | .NOT =>
     match cs[0]? with
     | some c =>
       assignE c (!pv) (if pv then pure (some pp)
-        else some <$> CPM.lift (stepE .not_not_elim [] [pp]))
+        else some <$> CPM.lift (stepN .not_not_elim [] [pp]))
     | none => pure ()
   | .ITE =>
     let #[c, t, e] := cs | return
@@ -253,8 +253,8 @@ def propagateBackward (parent : Node) (pv : Bool) : CPM Unit := do
       if (← val x) == some true then assignE y true (byClause .implies_elim pp [(x, true)])
       if (← val y) == some false then assignE x false (byClause .implies_elim pp [(y, false)])
     else
-      assignE x true (some <$> CPM.lift (stepE .not_implies_elim1 [] [pp]))
-      assignE y false (some <$> CPM.lift (stepE .not_implies_elim2 [] [pp]))
+      assignE x true (some <$> CPM.lift (stepN .not_implies_elim1 [] [pp]))
+      assignE y false (some <$> CPM.lift (stepN .not_implies_elim2 [] [pp]))
   | .XOR =>
     let #[x, y] := cs | return
     match ← val x, ← val y with
@@ -277,7 +277,7 @@ def propagateForward (child : Node) (cv : Bool) : CPM Unit := do
           assignE parent true do
             let ps ← cs.toList.mapM factPos
             if ps.any Option.isNone then return none
-            some <$> CPM.lift (stepE .and_intro [] (ps.filterMap id))
+            some <$> CPM.lift (stepN .and_intro [] (ps.filterMap id))
         else if ← isAssignedTo parent false then
           if let some h ← uniqueHoldout cs true then
             assignE h false do

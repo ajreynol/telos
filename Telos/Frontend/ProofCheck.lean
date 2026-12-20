@@ -6,7 +6,7 @@ import Telos.Core.Check.FastTranslation
 # Checking printed CPC proofs
 
 Parse the printed text again, then check the parsed assumptions and commands
-with the same cached checker used for individual rewrite steps. The verdict
+with the cached CPC checker. The verdict
 includes both translation side conditions, even for a valid refutation.
 -/
 
@@ -67,5 +67,12 @@ theorem check_eq (text : String) : check text = logos_check_proof text := by
   cases parseProof text with
   | error => rfl
   | ok p => cases p; simp only [verdict_eq]
+
+/-- Check the artifact that will actually be returned to the caller. -/
+def validate (text : String) : Except String Unit :=
+  match check text with
+  | .ok .correct => pure ()
+  | .ok _ => throw "internal error: Logos does not accept the printed proof"
+  | .error e => throw s!"internal error: Logos cannot parse the printed proof: {e}"
 
 end Telos.Frontend.ProofCheck

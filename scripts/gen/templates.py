@@ -267,11 +267,12 @@ def main():
     core += ["\n/-- The argument sorts required by the rule (`tysOk`). -/\n",
              "def argTys : TRule → List (Option TypeNode)\n"]
     core += [f"  | .{r['ctor']} => [{', '.join(r['tys'])}]\n" for r in rules if r["tys"]]
-    core += ["  | _ => []\n\n/-- The type arguments, at their positions in the arguments: `(Seq Char)`. -/\n",
-             "def tyArgs : TRule → List (Nat × Term)\n"]
+    core += ["  | _ => []\n\n/-- Insert the supplied string sort at the rule’s type argument positions. -/\n",
+             "def tyArgsWith {α : Type} (strTy : α) : TRule → List (Nat × α)\n"]
     core += [f"  | .{r['ctor']} => [{', '.join(f'({p}, strTy)' for p in r['ty_args'])}]\n"
              for r in rules if r["ty_args"]]
-    core += ["  | _ => []\n\n/-- The premises `(= a b)`, in order. -/\n",
+    core += ["  | _ => []\n\n/-- The CPC interpretation of the string sort for verification. -/\n",
+             "def tyArgs : TRule → List (Nat × Term) := tyArgsWith strTy\n\n/-- The premises `(= a b)`, in order. -/\n",
              "def premPats : TRule → List (TPat × TPat)\n"]
     core += [f"  | .{r['ctor']} => [{', '.join(f'({a}, {b})' for a, b in r['prems'])}]\n"
              for r in rules if r["prems"]]
@@ -305,6 +306,7 @@ def WfOkT : List Bool → List Term → Prop
 end Telos
 
 namespace Telos.TRule
+attribute [local simp] TRule.tyArgsWith
 
 """,
           """/-- The terminators computed by CPC for each marked operand. -/

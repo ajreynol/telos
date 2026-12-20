@@ -7,17 +7,12 @@ import Std.Data.HashSet
 /-!
 # From Logos terms back to nodes
 
-`Node.ofEo` is a partial inverse of `Node.toEo`. It reads the right-hand side of a
-CPC rule's conclusion back as a node.
+`Node.ofEo` is a partial inverse of `Node.toEo`. It is used by tests
+that compare Telos elaboration with Logos’s parser. The rewriter and
+proof emitter operate on the original nodes.
 
-It is **not** part of the specification and needs no proof. Every use is checked:
-a rewrite step only accepts `m := ofEo r` after checking that `m.toEo = r`
-(`Telos/Core/Step/Certified.lean`). So a gap here (a term it cannot read back)
-only means that a rewrite does not apply.
-
-Variables are read back as the matching variable of the node being rewritten,
-when there is one, which keeps bound variables bound. Otherwise they become free
-variables.
+When a list of variables is supplied, matching variables retain their
+binding. Other variables become free variables.
 -/
 
 open Eo

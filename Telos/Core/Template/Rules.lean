@@ -2240,8 +2240,8 @@ def argTys : TRule → List (Option TypeNode)
   | .strSubstrCharStartEqLen => [some .string, some .integer]
   | _ => []
 
-/-- The type arguments, at their positions in the arguments: `(Seq Char)`. -/
-def tyArgs : TRule → List (Nat × Term)
+/-- Insert the supplied string sort at the rule’s type argument positions. -/
+def tyArgsWith {α : Type} (strTy : α) : TRule → List (Nat × α)
   | .strSubstrEmptyRange => [(3, strTy)]
   | .strSubstrEmptyStart => [(3, strTy)]
   | .strSubstrEmptyStartNeg => [(3, strTy)]
@@ -2251,6 +2251,9 @@ def tyArgs : TRule → List (Nat × Term)
   | .strIndexofSelf => [(2, strTy)]
   | .strSubstrCharStartEqLen => [(2, strTy)]
   | _ => []
+
+/-- The CPC interpretation of the string sort for verification. -/
+def tyArgs : TRule → List (Nat × Term) := tyArgsWith strTy
 
 /-- The premises `(= a b)`, in order. -/
 def premPats : TRule → List (TPat × TPat)

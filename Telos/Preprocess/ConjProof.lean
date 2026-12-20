@@ -14,10 +14,6 @@ namespace Telos.Preprocess
 
 open Eo Node Proof
 
-/-- Push a step. -/
-def stepE (r : CRule) (args : List Term) (prems : List Nat) : EmitM Nat :=
-  push ⟨r, args.map .term, prems, .step⟩
-
 /-- Push a step whose arguments may be nodes (`PArg`). -/
 def stepN (r : CRule) (args : List PArg) (prems : List Nat) : EmitM Nat :=
   push ⟨r, args, prems, .step⟩
@@ -35,7 +31,7 @@ def conjunctsE (pos : Nat) (n : Node) : EmitM (List (Node × Nat)) := do
   | .app (.kind .AND) cs =>
     let mut out := []
     for h : i in [0:cs.size] do
-      let p ← stepE .and_elim [.Numeral (Int.ofNat i)] [pos]
+      let p ← stepN .and_elim [.node (.const (.integer i))] [pos]
       out := out ++ [(cs[i], p)]
     return out
   | _ => return [(n, pos)]
@@ -51,13 +47,13 @@ def rwFact {a : Node} (r : Rw a) : EmitM (Option Nat) := do
 def eqResolveE (pa : Nat) (pe : Option Nat) : EmitM Nat :=
   match pe with
   | none => pure pa
-  | some pe => stepE .eq_resolve [] [pa, pe]
+  | some pe => stepN .eq_resolve [] [pa, pe]
 
 /-- `symm` of an optional equality. -/
 def symmOpt (p : Option Nat) : EmitM (Option Nat) :=
   match p with
   | none => pure none
-  | some p => some <$> stepE .symm [] [p]
+  | some p => some <$> stepN .symm [] [p]
 
 /-- `(not (not c))` from the fact `c` at `p`: by the one rule, as the rewriter
 may also rewrite `c` itself. -/
@@ -67,39 +63,39 @@ def notNotIntroE (c : Node) (p : Nat) : EmitM Nat := do
 
 /-- The fact `true`: `refl`, then `true_elim`. -/
 def trueE : EmitM Nat := do
-  let p ← stepE .refl [mkTrue.toEo] []
-  stepE .true_elim [] [p]
+  let p ← stepN .refl [.node mkTrue] []
+  stepN .true_elim [] [p]
 
 /-- The conjunction of the facts at `ps` (`and_intro`); a single fact is
 itself. -/
 def andIntroE (ps : List Nat) : EmitM Nat :=
   match ps with
   | [p] => pure p
-  | ps => stepE .and_intro [] ps
+  | ps => stepN .and_intro [] ps
 
 /-- Derive `(= a b)` from `(=> a b)` at `i₁` and `(=> b a)` at `i₂` by
 `implies_elim`, `cnf_equiv_neg1/2` and resolution. -/
 def equivOfN (a b : Node) (i₁ i₂ : Nat) : EmitM Nat := do
-  let c₄ ← stepE .implies_elim [] [i₁]
-  let c₂ ← stepE .implies_elim [] [i₂]
+  let c₄ ← stepN .implies_elim [] [i₁]
+  let c₂ ← stepN .implies_elim [] [i₂]
   let e := eqNode a b
   let c₁ ← stepN .cnf_equiv_neg2 [.node e] []
   let c₃ ← stepN .cnf_equiv_neg1 [.node e] []
-  let r₁ ← stepN .resolution [.term (.Boolean false), .node a] [c₁, c₂]
-  let f₁ ← stepE .factoring [] [r₁]
-  let r₂ ← stepN .resolution [.term (.Boolean true), .node a] [c₃, c₄]
-  let f₂ ← stepE .factoring [] [r₂]
-  let r₃ ← stepN .resolution [.term (.Boolean false), .node b] [f₁, f₂]
-  stepE .factoring [] [r₃]
+  let r₁ ← stepN .resolution [.node mkFalse, .node a] [c₁, c₂]
+  let f₁ ← stepN .factoring [] [r₁]
+  let r₂ ← stepN .resolution [.node mkTrue, .node a] [c₃, c₄]
+  let f₂ ← stepN .factoring [] [r₂]
+  let r₃ ← stepN .resolution [.node mkFalse, .node b] [f₁, f₂]
+  stepN .factoring [] [r₃]
 
 /-- `(= a false)` from the fact `(=> a false)` at `i`: `implies_elim` gives the
 clause `(or (not a) false)`, from which resolution with `(not false)` (by
 `refl` and `false_elim`) leaves `(not a)`, then `false_intro`. -/
 def falseOfE (i : Nat) : EmitM Nat := do
-  let c ← stepE .implies_elim [] [i]
-  let r ← stepE .refl [mkFalse.toEo] []
-  let nf ← stepE .false_elim [] [r]
-  let na ← stepE .resolution [.Boolean true, mkFalse.toEo] [c, nf]
-  stepE .false_intro [] [na]
+  let c ← stepN .implies_elim [] [i]
+  let r ← stepN .refl [.node mkFalse] []
+  let nf ← stepN .false_elim [] [r]
+  let na ← stepN .resolution [.node mkTrue, .node mkFalse] [c, nf]
+  stepN .false_intro [] [na]
 
 end Telos.Preprocess

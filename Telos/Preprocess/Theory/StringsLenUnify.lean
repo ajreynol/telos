@@ -193,8 +193,7 @@ def strSplitE (i j : Nat) (n m : Node) : EmitM Nat := do
   let h ← push ⟨.refl, [.node ceq], [], .assume⟩
   let some lr := ArithEntail.proveEq leq | throw "a length equality without a proof"
   if lr.1 != mkTrue then throw "a length equality that is not true"
-  let some lcs := Proof.cmdsOf lr | throw "a length equality without CPC steps"
-  let lt ← emitCmds (lcs.foldr Eo.CCmdList.cons .nil)
+  let lt ← closeChain leq (← emitChain lr.2)
   let lf ← push ⟨.true_elim, [], [lt], .step⟩
   let u ← push ⟨.concat_unify, [.node mkFalse], [h, lf], .step⟩
   let us ← push ⟨.symm, [], [u], .step⟩
@@ -206,8 +205,8 @@ def strSplitE (i j : Nat) (n m : Node) : EmitM Nat := do
   let impl₁ ← push ⟨.scope, [], [conj], .pop⟩
   -- backward: under the conjunction, `ceq`
   let h₂ ← push ⟨.refl, [.node m], [], .assume⟩
-  let e₀ ← push ⟨.and_elim, [.term (Eo.Term.Numeral 0)], [h₂], .step⟩
-  let e₁ ← push ⟨.and_elim, [.term (Eo.Term.Numeral 1)], [h₂], .step⟩
+  let e₀ ← push ⟨.and_elim, [.node (.const (.integer 0))], [h₂], .step⟩
+  let e₁ ← push ⟨.and_elim, [.node (.const (.integer 1))], [h₂], .step⟩
   let c ← congStep g₀ (.kind .STRING_CONCAT) [e₀, e₁]
   let impl₂ ← push ⟨.scope, [], [c], .pop⟩
   let both ← push ⟨.and_intro, [], [impl₁, impl₂], .step⟩

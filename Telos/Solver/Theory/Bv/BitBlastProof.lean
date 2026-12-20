@@ -43,10 +43,10 @@ def equalProducts (a b : Node) : Bool :=
       (xs.size == ys.size && xs.toArray.all fun (t, k) => ys.get? t == some k))
   | none => false
 
-private def eqArg (a b : PArg) : PArg := .app (.UOp .eq) [a, b]
+private def eqArg (a b : PArg) : PArg := .app (.kind .EQUAL) [a, b]
 
 private def wordArg (bits : Array PArg) : PArg :=
-  bits.foldr (fun b tail => .app (.UOp ._at_from_bools) [b, tail]) (.term (.Binary 0 0))
+  .word bits.toList
 
 private def pack (bits : Array Node) : PArg := wordArg (bits.map PArg.node)
 
@@ -73,7 +73,7 @@ private def leaf (n : Node) (width : Nat) : EmitM Word := do
   let one := Node.const (.bitVector 1 1)
   let packedOne := pack #[Node.mkTrue]
   let rawBits := (Array.range width).map fun (i : Nat) =>
-    PArg.app (.UOp1 ._at_bit (.Numeral i)) [.node n]
+    PArg.bit i n
   let rawWord := wordArg rawBits
   let rawFact ← blast (.node n) rawWord
   let oneFact ← blast (.node one) packedOne
@@ -81,7 +81,7 @@ private def leaf (n : Node) (width : Nat) : EmitM Word := do
   let mut bitFacts := #[]
   for i in [:width] do
     let b := rawBits[i]!
-    let rawExtract := PArg.app (.UOp2 .extract (.Numeral i) (.Numeral i)) [rawWord]
+    let rawExtract := PArg.app (.indexed .BITVECTOR_EXTRACT #[i, i]) [rawWord]
     let packedBit := wordArg #[b]
     let ex := Node.mkIndexedNode .BITVECTOR_EXTRACT #[i, i] #[n]
     let exCong ← push ⟨.cong, [.node ex], [rawFact], .step⟩
@@ -228,14 +228,8 @@ private def wordBits (op : Op) (args : Array Word) : Option (Array Node) := do
       args[2]!.bits
   | _ => none
 
-private def appArg (op : Op) (args : Array Word) : EmitM PArg := do
-  let packed := args.toList.map (fun w => pack w.bits)
-  match op.eoShape with
-  | .spine head _ => return .app head packed
-  | .rightAssocNil head _ =>
-    let nil := typedNilOfType head (.BitVec args[0]!.bits.size)
-    return packed.foldr (fun a rest => .app (.UOp head) [a, rest]) (.term nil)
-  | _ => throw "unexpected CPC bit-blast application"
+private def appArg (op : Op) (args : Array Word) : PArg :=
+  .app op (args.toList.map (fun w => pack w.bits))
 
 private def hasWordStep : Op → Bool
   | .indexed .BITVECTOR_EXTRACT _ | .indexed .BITVECTOR_SIGN_EXTEND _ => true
@@ -256,7 +250,7 @@ private partial def word (n : Node) : BlastM Word := do
         let args ← cs.mapM word
         let some bits := wordBits op args | throw "unsupported CPC bit-blast word"
         liftM do
-          let lhs ← appArg op args
+          let lhs := appArg op args
           let cong ← congStep n op (args.toList.map Word.fact)
           let step ← blast lhs (pack bits)
           return ⟨bits, ← join cong step⟩
@@ -279,7 +273,7 @@ def atom (n : Node) : BlastM (Node × Nat) := do
     | .BITVECTOR_SLT => some (slt wa.bits wb.bits)
     | _ => none) | throw "unsupported CPC bit-blast atom"
   liftM do
-    let lhs ← appArg (.kind k) #[wa, wb]
+    let lhs := appArg (.kind k) #[wa, wb]
     let cong ← congStep n (.kind k) [wa.fact, wb.fact]
     let step ← blast lhs (.node result)
     return (result, ← join cong step)

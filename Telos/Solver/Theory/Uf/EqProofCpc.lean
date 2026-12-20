@@ -1,5 +1,4 @@
-import Telos.Core.Proof.Emit
-import Telos.Core.Proof.Eunoia
+import Telos.Core.Proof.Shared
 import Telos.Rewriter.Theory.BVExtractProof
 import Telos.Solver.Theory.Uf.EqProof
 
@@ -30,9 +29,9 @@ The last fact is `(= true false)`, and `false` follows by `symm` and
 `true_elim`. The last step states its conclusion, `false`, so that a checker
 that accepts the proof has checked a refutation.
 
-The proof is printed with its terms as trees, which is fine for the
-explanations of conflicts. telos does not check it: Ethos does
-(`scripts/fuzz/solve.py --proofs`).
+The shared printer distinguishes input assumptions from the local
+assumptions of a scoped argument. Ethos checks the printed proof in
+`scripts/fuzz/solve.py --proofs`.
 
 cvc5 turns its `EqProof` into proof steps likewise (`EqProof::addToProof`,
 `src/theory/uf/eq_proof.cpp`).
@@ -71,15 +70,9 @@ partial def emitEq (A : Array Node) (pos : Array Nat) : EqProof → EmitM Nat
   | .assume i => do
     let some l := A[i]? | throw "an assumption out of range"
     let some p := pos[i]? | throw "an assumption out of range"
-    let rule : Option CRule := match l with
-      | .app (.kind .EQUAL) cs => if cs.size = 2 then none else some .true_intro
-      | .app (.kind .NOT) cs => if cs.size = 1 then some .false_intro else some .true_intro
-      | _ => some .true_intro
-    match rule with
-    | none => return p
-    | some r => push ⟨r, [], [p], .step⟩
+    asEq l p
   -- Static lemmas and purification end in `symm`, which this reversal cancels.
-  | .symm (.staticT p n m _) => Proof.emitCmds (p.cmds n m) (reverse := true)
+  | .symm (.staticT p n m _) => Proof.emitStatic p n m (reverse := true)
   | .symm p => do let q ← emitEq A pos p; push ⟨.symm, [], [q], .step⟩
   | .trans p q => do
     let a ← emitEq A pos p
@@ -103,7 +96,7 @@ partial def emitEq (A : Array Node) (pos : Array Nat) : EqProof → EmitM Nat
   | .andElim i p => do
     let q ← emitEq A pos p
     let f ← push ⟨.true_elim, [], [q], .step⟩
-    let l ← push ⟨.and_elim, [.term (Term.Numeral i)], [f], .step⟩
+    let l ← push ⟨.and_elim, [.node (.const (.integer i))], [f], .step⟩
     push ⟨.true_intro, [], [l], .step⟩
   | .orElim k p qs => do
     let some (.app (.kind .OR) ls, _) := EqProof.check A p | throw "a step that does not check"
@@ -113,7 +106,7 @@ partial def emitEq (A : Array Node) (pos : Array Nat) : EqProof → EmitM Nat
     for (i, qi) in others.zip qs do
       let e ← emitEq A pos qi
       let n ← push ⟨.false_elim, [], [e], .step⟩
-      c ← push ⟨.resolution, [.term (Term.Boolean true), .node ls[i]!], [c, n], .step⟩
+      c ← push ⟨.resolution, [.node .mkTrue, .node ls[i]!], [c, n], .step⟩
     push ⟨.true_intro, [], [c], .step⟩
   | .congAt t args => do
     let .app op cs := t | throw "a congruence on a non-application"
@@ -125,7 +118,7 @@ partial def emitEq (A : Array Node) (pos : Array Nat) : EqProof → EmitM Nat
   | .rwAt o t => do
     let r := Telos.rewriteCert t o
     closeChain t (← emitChainWith rewriterExt r.2)
-  | .staticT p n m _ => Proof.emitCmds (p.cmds n m)
+  | .staticT p n m _ => Proof.emitStatic p n m
   | .cert n _ c => do closeChain n (← emitChainWith rewriterExt c)
   | .multAbs plan qs => do
     let mut rest := qs
@@ -179,18 +172,6 @@ def refutationSteps (A : Array Node) (p : EqProof) : Except String (Array Step) 
 def renderRefutation (N : Eunoia.Names) (decls : List String) (A : Array Node) (p : EqProof) :
     Except String String := do
   let steps ← refutationSteps A p
-  let name (i : Nat) := s!"@p{i}"
-  let lines := steps.toList.zipIdx.map fun (st, i) =>
-    let args := st.args.map fun a => Eunoia.print N a.toEo
-    match st.kind with
-    | .assume => s!"(assume {name i} {args.headD "true"})"
-    | _ =>
-      let prems := if st.premises.isEmpty then ""
-        else s!" :premises ({" ".intercalate (st.premises.map name)})"
-      let argStr := if args.isEmpty then "" else s!" :args ({" ".intercalate args})"
-      -- the last step states its conclusion, `false`, which Ethos checks
-      let concl := if i + 1 == steps.size then " false" else ""
-      s!"(step {name i}{concl} :rule {ruleName st.rule}{prems}{argStr})"
-  return "(\n" ++ "\n".intercalate (decls ++ lines) ++ "\n)\n"
+  return Proof.renderRefutation N decls steps A.size ++ "\n"
 
 end Telos.Solver

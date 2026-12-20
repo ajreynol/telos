@@ -2,8 +2,7 @@
 
 This is the guide for porting another of cvc5's theory rewriters to telos, or
 extending a ported one. It covers what a rewriter must provide, which parts are
-trusted, how to test it, and how to speed up frequently used steps by
-avoiding CPC replay. See the [design notes](design.md#certified-steps) for
+trusted, how to test it, and how to justify new steps on nodes. See the [design notes](design.md#certified-steps) for
 the guarantees behind each kind of step.
 
 ## The contract
@@ -11,8 +10,8 @@ the guarantees behind each kind of step.
 Every rewrite telos returns for a well-typed input is equivalent to that input
 (`Telos.rewrite_correct`). A theory rewriter can reuse existing certified steps
 without writing new proofs. Static and semantic steps check conditions on nodes
-(`Certified.static`, `Certified.semantic`). For a replayed step
-(`Certified.step`), telos checks the CPC proof with its own verified checker.
+(`Certified.static`, `Certified.semantic`). An unsupported step returns `none`.
+Only the verification proofs and independent checks use CPC replay.
 
 So the strategy code, which decides *what* a node rewrites to, is untrusted. A
 bug in it can make telos miss a rewrite or differ from cvc5, but never return a
@@ -75,8 +74,8 @@ children, fuel and theory changes. Follow the cvc5 source function by function,
 and say in comments which function each part ports and where it differs.
 
 Build rewrites with the combinators of `Telos/Rewriter/Theory/Common.lean`. Each returns
-`Option (Rw n)`, which is `none` when the step does not apply or the checker
-rejects it:
+`Option (Rw n)`, which is `none` when the step does not apply or a native
+side condition fails.
 
 - `byRule "rule-name" n` uses `rewriteByNodes` to match a RARE rule.
   A template or a rule-specific certificate supplies the right-hand side.
@@ -86,13 +85,12 @@ rejects it:
 - `byEvaluate n` folds constants using `RuleSpec.evalStatic`. Extend
   `EvalConst` or `StringEval` and the corresponding Lean proof for a new
   operation.
-- `checkBy r n m`: telos computes `m`, and a rule taking `(= n m)` as its argument
-  (`aci_norm`, `arith_poly_norm`, …) validates it. This is how results of
-  unverified algorithms are certified.
-- Bit-vector proof export and rule database tests can also use `rewriteBy`
-  in `Rules/Replay.lean`. For rules without a node handler, it reconstructs
-  the CPC arguments and checks the result against `RuleSpec.rhs` or reads
-  the result back from the proved equality.
+- `checkBy r n m` checks a proposed result with the native handler for
+  the rule. For instance, `aci_norm` has a handler. Other rules such as
+  `arith_poly_norm` need the certificate built by the theory rewriter.
+- For bit-vector proof export, `Rules/Emit.lean` emits a matched rule
+  using Telos arguments and references to its premises. The rule database
+  tests independently check the exported equation.
 - `Rw.next`, `Rw.next?`, `Rw.congrArg`, `firstOf`: chain steps, rewrite below
   the top, try alternatives.
 - When a rule's `:requires` computes the right-hand side, build it on nodes
@@ -103,18 +101,17 @@ rejects it:
   indices) can be proven the same way. Give the theory rewriter a rewriter
   (`TheoryRewriter.arrays` takes one), rewrite the premise's term and use
   the resulting certificate in the enclosing step.
-- A macro rewrite of cvc5 (a normalization proven by several CPC steps) can be
-  certified by a short search over the steps its elaborator uses, from the input
-  towards cvc5's result (`BvNorm.reach`). If none is found, keep the input.
+- A macro rewrite can have a single semantic certificate. For example,
+  bit-vector normalization uses `BvNorm.reach` to reconstruct the individual
+  CPC steps only on a proof request.
 
 Rules of thumb:
 
-- **Never assume a step applies.** Handle `none`: keep the result so far, or
-  fall back. A rejected step costs only a missed rewrite.
-- **Strategy helpers need no proofs.** Use `Node.typeHint` (a structural type,
-  cheap) rather than `Node.getType` (a Logos type check, which translates the
-  node) for decisions. Use `Node.lt` for orders. Anything a strategy computes
-  only affects *which* step is tried.
+- **Never assume a step applies.** Handle `none` by trying another native
+  step or keeping the result so far.
+- **Strategy helpers need no proofs.** Use `Node.typeHint` for inexpensive
+  decisions and `Node.checkedType` when a checked sort is required. Use
+  `Node.lt` for orders.
 - **Rewrites to other kinds** should usually return `REWRITE_AGAIN_FULL`, as cvc5's
   `returnRewrite` does.
 - Register the rewriter in `theoryRewriter`.
@@ -140,26 +137,22 @@ Rules of thumb:
 - `bash scripts/check/hygiene.sh`, `lake build`, and `lake -d verification build`
   (`lake -d verification build TelosFull` after changing the Logos pin).
 
-## Making a hot step static
+## Adding a static step
 
-When the profile shows one rule dominating, usually a normalization rule like
-`arith_poly_norm`, its steps can be justified by a theorem instead of a checker
-run. The procedure is then computed natively, and the CPC step is only printed.
-Do this only for hot steps: it costs a proof.
+A static procedure checks its side conditions on Telos nodes. Its proof
+establishes that the corresponding CPC commands prove the same equation.
 
-The interface is `StaticProc` (`Telos/Core/Step/Static.lean`). To add a procedure:
-
-1. Its code, in a module below `Telos.Core.Step.Certified` (like
-   `Telos/Core/Theory/Arith/PolyNorm.lean`), and a decidable side condition. Keep the side
-   condition cheap and decide it at run time. Typical parts: the terms have the
-   expected types, and a fast native check such as two polynomials being equal.
-2. A `StaticProc` constructor, its `Ok` case (the side condition) and its `cmds`
-   case (the CPC commands the step stands for, printed in proofs).
-3. In the theory rewriter: `if h : decide (…) then some ⟨m, .static p h (.refl m)⟩`
-   `else` the checked step, as a fallback.
-4. In `verification/`, the case of `StaticProc.provesEq`
-   (`TelosProofs/Core/Step/Static.lean`): the side condition implies
-   `ProvesEq (p.cmds n m) n m`, that is, Logos's checker accepts the commands.
+1. Define the procedure and a decidable side condition below
+   `Telos.Core.Step.Certified`, as in `Telos/Core/Theory/Arith/PolyNorm.lean`.
+2. Add a constructor to `StaticProc` in `Telos/Core/Step/Static.lean`, an
+   `Ok` case for the condition and a `cmds` case for the CPC specification.
+3. Have the rewriter return `some ⟨m, .static p h (.refl m)⟩` with a proof
+   `h` of the condition. Return `none` if it cannot establish the condition.
+4. Prove the case of `StaticProc.provesEq` in
+   `verification/TelosProofs/Core/Step/Static.lean`. The side condition
+   must imply `ProvesEq (p.cmds n m) n m`.
+5. Emit the steps in `Proof.emitStatic` with node arguments. Use
+   `Proof.checkStatic` in tests to check both orientations.
 
 For a **template rule**, a RARE rule whose sides, and those of its premises,
 are patterns of fixed-arity applications over its arguments
@@ -478,15 +471,15 @@ concatenations inside them.
 
 When `Node.eoNe` proves that two CPC terms differ, the match at that
 end stays undecided. A mismatch at the other end can still decide
-membership. If the comparison is inconclusive, the rewriter falls
-back to replay. Adjacent string components in the remainder go back
+membership. If the comparison is inconclusive, the rewriter declines
+the step. Adjacent string components in the remainder go back
 under one `str.to_re`.
 
 Under a top-level star, a partial suffix match is discarded before
 trying the prefix. A complete match removes one repetition and keeps
 the original star. Nested stars, unions and intersections share a
 work budget with the rest of the pass. Unsupported operands and
-exhausted budgets leave the rule to the replay path.
+exhausted budgets cause the rule to decline the rewrite.
 
 For a normalization rule (`= a b` accepted when Logos's normal forms of `a` and
 `b` agree), the proof has the shape of `TelosProofs/Core/Theory/Arith/PolyNorm.lean`:
@@ -524,8 +517,6 @@ Lessons from the arithmetic port:
 - Keep `let`-bound helper functions at top level, so that each has its own lemmas.
 - The proofs build with `-DwarningAsError=true`. Deprecated names and unused
   `simp` arguments are errors.
-- Measure before and after on the same build (switch the static path off for the
-  "before") and report the numbers alongside the change.
 
 ## Checklist for a new theory
 
@@ -535,7 +526,7 @@ Lessons from the arithmetic port:
 - [ ] Examples with expected output; fuzzer generators; agreement with cvc5 and
       no semantic disagreements; Ethos accepts the printed proofs.
 - [ ] `ChildTyping` cases for the new kinds.
-- [ ] Optional: `StaticProc` cases for hot normalization steps, with their proofs.
+- [ ] Native certificates for normalization steps, with their proofs.
 - [ ] Document coverage and deviations from cvc5 in the
       [rewriter guide](../Telos/Rewriter/README.md). Summarize changes to the
       design or roadmap in [the design notes](design.md).

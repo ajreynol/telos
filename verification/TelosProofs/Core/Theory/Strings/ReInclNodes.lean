@@ -2,13 +2,17 @@ import Telos.Core.Theory.Strings.ReIncl
 import TelosProofs.Core.Theory.Strings.ReComposite
 import TelosProofs.Core.Theory.Strings.ReConsume
 
-/-! The two representations of flattened regular expressions agree with CPC. -/
+/-! The node representation of flattened regular expressions agrees with CPC. -/
 
 open Eo Smtm SmtEval
 
 namespace Telos.ReIncl
 
 open ReComposite ReConsume Template AciProof ArithRedProof QuantBinderProof
+
+def emp : Term := .Apply (.UOp .str_to_re) (.String [])
+def cat (a b : Term) : Term := .Apply (.Apply (.UOp .re_concat) a) b
+def sigmaStar : Term := .Apply (.UOp .re_mult) (cat (.UOp .re_allchar) emp)
 
 def binTerm : Binary → UserOp
   | .concat => .re_concat
@@ -246,43 +250,6 @@ class Correct (α : Type) [Ops α] where
     | none => ∀ x, eo a ≠ eoApp1 .re_mult x
   wildcard : ∀ a, CorrectAnswer (__re_is_unbound_wildcard (eo a)) (wild a)
   base : ∀ a b, eo a ≠ .Stuck → eo b ≠ .Stuck → LeafOk (eo a) (eo b) (leaf a b)
-
-private theorem booleanOk (t : Term) : CorrectAnswer t (boolean? t) := by
-  intro b hb
-  cases t <;> simp_all [boolean?]
-
-private theorem termLeaf (a b : Term) (ha : a ≠ .Stuck) (hb : b ≠ .Stuck) :
-    LeafOk a b (leaf a b) := by
-  simp only [leaf]
-  split
-  · exact booleanOk _
-  · rename_i h
-    simp only [LeafOk, CorrectAnswer, Option.some.injEq]
-    intro v hv
-    subst v
-    rw [__str_re_includes_base_rec] <;> simp_all
-  · exact booleanOk _
-  · rw [LeafOk, __str_re_includes_base_rec] <;> assumption
-
-instance : Correct Term where
-  eo := id
-  equal := by simp [equal?, eqTerm]
-  eps_inj := fun h => h
-  one_inj := fun h => h
-  good a := by cases a <;> simp [valid]
-  eps := rfl
-  one := rfl
-  all := rfl
-  concat _ _ := rfl
-  split k a := by
-    cases k <;> simp only [split?, binTerm, id_eq, eoApp2] <;>
-      split <;> rename_i h <;> split at h <;> simp_all
-  body a := by
-    simp only [body?, id_eq, eoApp1]
-    split <;> rename_i h <;> split at h <;> simp_all
-  wildcard a := booleanOk _
-  base := termLeaf
-
 
 private theorem rangesOk (l h i j : Nat) :
     CorrectAnswer (__str_re_includes_base_rec (encode (.range l h)) (encode (.range i j))) (ranges? l h i j) := by

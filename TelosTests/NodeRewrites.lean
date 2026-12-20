@@ -1,3 +1,4 @@
+import TelosTests.ProofCheck
 import Telos.Preprocess.Theory.BVStaticRewrite
 import Telos.Preprocess.Theory.StringsStaticRewrite
 import Telos.Preprocess.Passes.NonClausalSimp
@@ -5,7 +6,6 @@ import Telos.Preprocess.Passes.StaticLearning
 import Telos.Preprocess.Passes.TheoryPreprocess
 import Telos.Preprocess.ProofExt
 import Telos.Rewriter.Rewrite
-import Telos.Core.Proof.Emit
 
 /-! Check the kind of certificate built during rewriting, then independently
 replay the exported CPC steps. -/
@@ -16,7 +16,12 @@ open Telos Node
 
 private def replay {n : Node} (r : Rw n) (expected : Node) : Bool := Id.run do
   let .ok steps := Proof.emitProof r | return false
-  return r.1 == expected && decide (ProvesEq ((Proof.toCmds steps).foldr .cons .nil) n r.1)
+  return r.1 == expected && Proof.nodeArgs steps && Proof.proves steps n r.1
+
+/-- Ask the reference checker about the exact equation independently of
+the strategy. This oracle cannot supply a rewrite certificate. -/
+private def accepts (r : Eo.CRule) (n m : Node) : Bool :=
+  decide (ProvesEq (.cons (.step r (.cons (eqFormula n m) .nil) .nil) .nil) n m)
 
 private def int (i : Int) : Node := .const (.integer i)
 private def x : Node := .var "x" .integer
@@ -24,6 +29,12 @@ private def y : Node := mkNode .ADD #[x, int 1]
 private def arr : Node := .var "a" (.array .integer .integer)
 private def store (a i v : Node) := mkNode .STORE #[a, i, v]
 private def select (a i : Node) := mkNode .SELECT #[a, i]
+
+-- A checker-acceptable equation alone cannot certify a rewrite.
+#guard Id.run do
+  let n := mkNode .ADD #[x, int 0]
+  let some r := Arith.normalizeTerm n | return false
+  return accepts .arith_poly_norm n x && (checkBy .arith_poly_norm n x).isNone && replay r x
 
 -- The index disequality has its own proof by arithmetic normalization.
 #guard Id.run do
@@ -189,6 +200,20 @@ private def extract (hi lo : Int) (a : Node) := mkIndexedNode .BITVECTOR_EXTRACT
 #guard (RuleSpec.evalStatic (cat #[bv 2 4, bv 2 0])).isNone
 
 private def word : Node := .var "word" (.bitVector 8)
+private def checkExtract (n expected : Node) : Bool := Id.run do
+  let some r := BvRewriter.extractConcat n | return false
+  let .ok steps := Proof.emitProof r rewriterExt | return false
+  return r.1 == expected && Proof.nodeArgs steps && Proof.proves steps n expected
+
+-- At the exact width boundary the result needs both operands. A slice
+-- wholly inside a nested operand must leave that operand intact.
+#guard checkExtract (extract 8 6 (cat #[word, word]))
+  (cat #[extract 0 0 word, extract 7 6 word])
+#guard checkExtract (extract 7 1 (cat #[word, word, cat #[word, word]]))
+  (extract 7 1 (cat #[word, word]))
+#guard checkExtract (extract 19 4 (cat #[word, word, word]))
+  (cat #[extract 3 0 word, extract 7 0 word, extract 7 4 word])
+
 #guard (BvRewriter.concatConstants (cat #[bits, word, bits])).isNone
 #guard Id.run do
   let n := cat #[bv 2 3, bv 2 0, word, bv 1 0, bv 1 1, bv 2 0, word, bv 3 3, bv 2 1]
@@ -366,7 +391,7 @@ private def unifyLength (n expected : Node) : Bool := Id.run do
   let some r := Preprocess.strEqLenUnifyPrefix n | return false
   let .ok steps := Proof.emitProof r rewriterExt | return false
   return isLenUnify r.2 && r.1 == expected &&
-    decide (ProvesEq ((Proof.toCmds steps).foldr .cons .nil) n expected)
+    Proof.nodeArgs steps && Proof.proves steps n expected
 
 private def u : Node := .var "u" .string
 private def v : Node := .var "v" .string
@@ -548,7 +573,7 @@ private def digitStar := mkNode .REGEXP_STAR #[StringsRewriter.digRange]
 private def blockedEval (re : Node) : Bool :=
   let n := ReSigma.membership (lit "ab") re
   ReComposite.blocked n && [mkTrue, mkFalse].all fun v =>
-    (checkBy .str_in_re_eval n v).isNone && (byChecker .str_in_re_eval n v).isNone
+    (checkBy .str_in_re_eval n v).isNone && !(accepts .str_in_re_eval n v)
 
 #guard blockedEval (ReConcat.literal str)
 #guard blockedEval (mkNode .REGEXP_INTER #[StringsRewriter.digRange, ReConcat.literal str, digitStar])
@@ -1069,7 +1094,7 @@ private def charStep (s re expected : Node) : Bool := Id.run do
   let n := membership (lit "5") (regexCat #[digRange, literal str])
   let some .stuck := ReComposite.single? n | return false
   return [mkTrue, mkFalse].all fun v =>
-    (checkBy .str_in_re_eval n v).isNone && (byChecker .str_in_re_eval n v).isNone
+    (checkBy .str_in_re_eval n v).isNone && !(accepts .str_in_re_eval n v)
 
 -- Merging derivatives keeps CPC's order and removes duplicates before
 -- testing the remaining word. A blocked nullability test is not a rejection.
@@ -1100,7 +1125,7 @@ private def compOf (r : Node) := mkNode .REGEXP_COMPLEMENT #[r]
   let n := membership (lit "a") (mkNode .REGEXP_INTER #[b, a])
   let some .stuck := ReComposite.single? n | return false
   return charStep (lit "a") (mkNode .REGEXP_INTER #[a, b]) mkFalse &&
-    [mkTrue, mkFalse].all fun v => (byChecker .str_in_re_eval n v).isNone
+    [mkTrue, mkFalse].all fun v => !(accepts .str_in_re_eval n v)
 
 -- The character can skip a nullable prefix even when that prefix also
 -- matches. Several skipped prefixes share the same symbolic suffix.
@@ -1132,7 +1157,7 @@ private def twoStars := regexCat #[star (literal (lit "a")), digitStar, allchar,
   let n := membership (lit "5") r
   let some .stuck := ReComposite.single? n | return false
   return charStep (lit "a") r mkFalse && [mkTrue, mkFalse].all fun v =>
-    (checkBy .str_in_re_eval n v).isNone && (byChecker .str_in_re_eval n v).isNone
+    (checkBy .str_in_re_eval n v).isNone && !(accepts .str_in_re_eval n v)
 
 -- A flattened star body ends with an explicit empty word. Both
 -- alternatives must survive that terminator, including under another star.
@@ -1187,7 +1212,7 @@ private def nestedUnion := mkNode .REGEXP_UNION #[bothTail, literal (lit "b")]
   let n := membership (lit "c") (mkNode .REGEXP_INTER #[blocked, unionTail])
   let some .stuck := ReComposite.single? n | return false
   return charStep (lit "c") (mkNode .REGEXP_INTER #[unionTail, blocked]) mkFalse &&
-    [mkTrue, mkFalse].all fun v => (byChecker .str_in_re_eval n v).isNone
+    [mkTrue, mkFalse].all fun v => !(accepts .str_in_re_eval n v)
 
 -- Inside a complement the concatenation is still a node. A symbolic
 -- prefix may consume the character or leave it to the final operand.
@@ -1212,7 +1237,7 @@ private def skipTail := regexCat #[star symbolTail, literal (lit "b")]
   let some .stuck := ReComposite.single? (membership (lit "5") r) | return false
   let n := membership (lit "a") (regexCat #[compOf head, allchar])
   return charStep (lit "a") r mkTrue && ReComposite.blocked n &&
-    [mkTrue, mkFalse].all fun v => (byChecker .str_in_re_eval n v).isNone
+    [mkTrue, mkFalse].all fun v => !(accepts .str_in_re_eval n v)
 
 -- Skipping the star leaves a choice that can be merged into another
 -- set operation. For "a" the two unions share the empty word, while
@@ -1239,7 +1264,7 @@ private def onlyLastB := mkNode .REGEXP_INTER #[anyLast, literal (lit "b")]
   let n := membership (lit "5") (mkNode .REGEXP_UNION #[blocked, anyLast])
   let some .stuck := ReComposite.single? n | return false
   return [mkTrue, mkFalse].all fun v =>
-    (checkBy .str_in_re_eval n v).isNone && (byChecker .str_in_re_eval n v).isNone
+    (checkBy .str_in_re_eval n v).isNone && !(accepts .str_in_re_eval n v)
 
 -- Flattened operands use the same skip and merge rules without a
 -- surrounding complement. Exercise both branches and the terminator.
@@ -1322,7 +1347,7 @@ private def reIte := iteNode p (literal (lit "a")) (literal (lit "b"))
   let r := compOf reIte
   let n := membership (lit "a") r
   return ReComposite.blocked n && ReIncl.nodeSearch (star r) (literal (lit "a")) == some false &&
-    [mkTrue, mkFalse].all fun v => (byChecker .str_in_re_eval n v).isNone
+    [mkTrue, mkFalse].all fun v => !(accepts .str_in_re_eval n v)
 
 -- A symbolic range stalls consumption at one end. Its endpoints stay
 -- intact even when they contain concatenations or substrings.
@@ -1341,7 +1366,7 @@ private def lowRange := symRange substring (lit "z")
 #guard Id.run do
   let r := mkNode .REGEXP_UNION #[openRange, digRange]
   return ReIncl.nodeSearch r digRange == some false &&
-    (byChecker .re_inter_inclusion (ReIncl.node true digRange r) reNone).isNone
+    !(accepts .re_inter_inclusion (ReIncl.node true digRange r) reNone)
 #guard nodeIncludes (mkNode .REGEXP_UNION #[digRange, openRange]) digRange
 #guard [highRange, lowRange, openRange].all fun r => Id.run do
   let some flat := ReIncl.flat? r | return false
@@ -1638,7 +1663,7 @@ private def inclusion (s g : Node) : Bool := Id.run do
   let some r := Preprocess.andReorg n m | return false
   let .semantic .reorg .. := r.2 | return false
   let .ok steps := Proof.emitProof r Preprocess.preprocessExt | return false
-  return r.1 == m && decide (ProvesEq ((Proof.toCmds steps).foldr .cons .nil) n m)
+  return r.1 == m && Proof.nodeArgs steps && Proof.proves steps n m
 
 -- ACI and absorption keep the entire equation as a node for the shared
 -- printer. An early conflict can leave a large, untouched operand here.
@@ -1680,7 +1705,7 @@ private def learned (l : Node) : Bool := Id.run do
   let some r := Preprocess.staticLemma l | return false
   let .ok steps := Proof.emitProof r Preprocess.preprocessExt | return false
   return r.1 == l && staticSteps r.2 &&
-    decide (ProvesEq ((Proof.toCmds steps).foldr .cons .nil) mkTrue l)
+    Proof.nodeArgs steps && Proof.proves steps mkTrue l
 
 private def imp (a b : Node) := mkNode .IMPLIES #[a, b]
 private def le (a b : Node) := mkNode .LEQ #[a, b]
@@ -2203,7 +2228,7 @@ private def wordStep (step : BvRewriter.Step) (n expected : Node) : Bool := Id.r
   let some r := step n | return false
   let .semantic (.bvWord _) .. := r.2 | return false
   let .ok steps := Proof.emitProof r rewriterExt | return false
-  return r.1 == expected && decide (ProvesEq ((Proof.toCmds steps).foldr .cons .nil) n expected)
+  return r.1 == expected && Proof.nodeArgs steps && Proof.proves steps n expected
 
 -- Try each split explicitly. The usual strategy takes the last group first.
 private def pullUpSteps (k : Kind) (name : String) : Bool := Id.run do

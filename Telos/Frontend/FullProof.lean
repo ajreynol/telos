@@ -64,7 +64,7 @@ def clauseNode (ls : Array Node) : Node :=
   else if ls.size == 1 then ls[0]!
   else Node.mkNode .OR ls
 
-def numArg (i : Nat) : PArg := .term (Term.Numeral i)
+def numArg (i : Nat) : PArg := .node (.const (.integer i))
 
 /-- A fact `true`. -/
 def factTrue : EmitM Nat := do
@@ -101,7 +101,7 @@ def normalize (q : Nat) (rs : List Node) : EmitM DClause := do
       t := t'
     let imp ← push ⟨.scope, [], [f], .pop⟩
     let cl ← push ⟨.implies_elim, [], [imp], .step⟩
-    cur ← push ⟨.resolution, [.term (Term.Boolean true), .node r], [cur, cl], .step⟩
+    cur ← push ⟨.resolution, [.node .mkTrue, .node r], [cur, cl], .step⟩
     lits := (lits.erase r).push n
   -- (a literal twice: `factoring`)
   let dedup := lits.foldl (fun acc l => if acc.contains l then acc else acc.push l) #[]
@@ -387,13 +387,13 @@ def resolveRup (db : Array DClause) (c : Array Node) (sharePivots : Bool := fals
   -- backwards through the trail: the literals whose negations are needed
   let mut need : Std.HashSet Key := db[k]!.lits.foldl (fun s l => s.insert ⟨l⟩) {}
   let mut prems := #[db[k]!.pos]
-  let mut pols : Array Term := #[]
+  let mut pols : Array Node := #[]
   let mut lits : Array Node := #[]
   for (x, r) in trail.reverse do
     if !need.contains ⟨negate x⟩ then continue
     let (L, pol) := pivotOf x
     prems := prems.push db[r]!.pos
-    pols := pols.push (Term.Boolean pol)
+    pols := pols.push (.mkBool pol)
     lits := lits.push L
     for l in db[r]!.lits do
       if l != x then need := need.insert ⟨l⟩
@@ -403,13 +403,8 @@ def resolveRup (db : Array DClause) (c : Array Node) (sharePivots : Bool := fals
   if pols.isEmpty then
     -- the conflict clause is in `c`
     return some db[k]!
-  let listOf (xs : List Term) : Term := xs.foldr (fun x t => Term.Apply (Term.Apply .__eo_List_cons x) t) .__eo_List_nil
-  let pivots :=
-    if sharePivots then
-      lits.foldr (fun n xs => PArg.app .__eo_List_cons [.node n, xs]) (.term .__eo_List_nil)
-    else .term (listOf (lits.toList.map Node.toEo))
   return some ⟨kept, ← push ⟨.chain_m_resolution,
-    [.node target, .term (listOf pols.toList), pivots], prems.toList, .step⟩⟩
+    [.node target, .nodes pols.toList false, .nodes lits.toList sharePivots], prems.toList, .step⟩⟩
 
 private def emitLearned (base : Array DClause) (learned : Array SatProof.Clause)
     (circuit : Bool) : EmitM (Array DClause × Nat) := do

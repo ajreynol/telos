@@ -26,6 +26,7 @@ def WfOkT : List Bool → List Term → Prop
 end Telos
 
 namespace Telos.TRule
+attribute [local simp] TRule.tyArgsWith
 
 /-- The terminators computed by CPC for each marked operand. -/
 def BvHeadOkT (r : TRule) (xs : List Term) : Prop :=

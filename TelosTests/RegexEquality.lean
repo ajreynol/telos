@@ -1,5 +1,5 @@
+import TelosTests.ProofCheck
 import Telos.Preprocess.Passes.StaticRewrite
-import Telos.Core.Proof.Emit
 
 /-! Regex equality elimination is a certified preprocessing step. Equalities
 containing free bound variables must be rejected by the CPC closure check. -/
@@ -17,7 +17,7 @@ private def target : Node :=
 
 #guard
   match Preprocess.ppStaticRewrite {} equality with
-  | some r => r.1 == target && (Proof.proofOf r).isOk
+  | some r => r.1 == target && Proof.checkRewrite r
   | none => false
 
 -- A declared string remains free under the newly introduced binder.
@@ -25,7 +25,7 @@ private def target : Node :=
   let s : Node := .var "@var.re_eq" .string
   let n := eqNode (mkNode .STRING_TO_REGEXP #[s]) b
   match Preprocess.reEqualityElim n with
-  | some r => (Proof.proofOf r).isOk
+  | some r => Proof.checkRewrite r
   | none => false
 
 -- An outer bound string, including the reserved name, cannot be captured.

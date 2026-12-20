@@ -257,7 +257,6 @@ partial def certNodesBody {n m : Node} (s : CertNodesS) (c : Certified n m) : Ce
   let go {n m : Node} (s : CertNodesS) (c : Certified n m) : CertNodesS := (certNodesS s c).1
   match c with
   | .refl _ => s
-  | @Certified.step _ k _ _ _ r => go ((s.push k).cvx k) r
   | @Certified.symm _ k _ _ _ r => go ((s.push k).cvx k) r
   | @Certified.static _ k _ _ _ r => go ((s.push k).cvx k) r
   | @Certified.prem _ k _ _ _ _ _ _ _ r => go ((s.push k).cvx k) r

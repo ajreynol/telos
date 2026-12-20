@@ -230,19 +230,3 @@ theorem termTyCached_eq (t : Term) : termTyCached t = termTy t :=
   (checkedTermTy t).2.trans (termTyF_eq t)
 
 end Telos.Node
-
-namespace Telos.Node
-
-/-- `c` knowing the type of `t`, the translation of `n`, if `n` keeps its type
-(`fastTy`): a check that starts from it does not type `t` again. -/
-def TermTyCache.seed (c : TermTyCache) (n : Node) (t : Term) (h : t = n.toEo) : TermTyCache :=
-  match hf : n.fastTy with
-  | some T =>
-    have hT : T = termTyF t := by
-      have := smtTypeF_eq n
-      simp only [smtTypeF, hf, Option.getD_some] at this
-      rw [termTyF_eq, h, termTy_toEo, this]
-    { c with terms := c.terms.insert t ⟨T, hT⟩ }
-  | none => c
-
-end Telos.Node

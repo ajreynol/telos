@@ -1,28 +1,20 @@
 import Init.Data.Array.BinSearch
 import Telos.Core.Step.Certified
 import Telos.Core.RuleNames
-import Telos.Core.Proof.Eunoia
-import Telos.Core.Proof.DatatypePrelude
 import Telos.Core.Profile
 
 /-!
 # CPC proofs of rewrites
 
-A certified rewrite `Rw t` keeps the CPC command lists of its steps. `emitProof`
-turns it into one CPC proof of `(= t s)`, where `s` is the result:
+`emitProof` turns a certified rewrite `Rw t` into a CPC proof of `(= t s)`,
+where `s` is the result.
 
-* each step's command list is appended as is (its premises are offsets from the
-  top of the proof stack, so they still point at its own facts);
-* consecutive steps are joined by `trans`;
-* a rewrite below an operator becomes `cong` (or `nary_cong`, for
-  `:right-assoc-nil` operators), with `refl` for the children that do not change.
+Static and semantic steps supply the rule arguments. Congruence lifts
+child rewrites to the parent, and `trans` joins consecutive steps.
+The printer emits the resulting steps directly. No replay is needed to
+recover intermediate conclusions.
 
-The assembled proof is then run through Logos's checker, from the empty state,
-and must prove `(= t s)` (`checkProof`). So telos only prints proofs that Logos
-accepts. `render` prints it in Eunoia syntax, as a refutation of
-`(not (= t s))`, which Ethos and the `logos` executable can check.
-
-None of this is trusted, nor needed for `rewrite_correct`.
+Proof export is untrusted and independent of `rewrite_correct`.
 -/
 
 open Eo
@@ -40,25 +32,43 @@ inductive StepKind where
   | pop
   deriving DecidableEq, Inhabited
 
-/-- An argument of a proof step: a Logos term, or a node, kept as a node so
-it can be printed with its shared subterms defined once
-(`Telos/Core/Proof/Shared.lean`). -/
+/-- Step arguments remain in Telos form until the printer translates them. -/
 inductive PArg where
-  | term (t : Term)
   | node (n : Node)
-  /-- A CPC application with arguments that can share SMT subterms. -/
-  | app (head : Term) (args : List PArg)
+  | sort (t : TypeNode)
+  /-- A CPC list. Instantiations and circuit pivots use shared names.
+  Other resolution lists are printed in full. -/
+  | nodes (xs : List Node) (share : Bool := true)
+  /-- A run of operands, including the empty run, with its terminator. -/
+  | list (op : UserOp) (nil : Node) (xs : List Node)
+  /-- Bit-blast steps can mention an indexed bit and a packed word before
+  they have been related to the Boolean circuit. -/
+  | bit (i : Nat) (n : Node)
+  | word (bits : List PArg)
+  | app (op : Op) (args : List PArg)
 
--- Preserve the derived default without calling Logos's Inhabited instance.
-instance : Inhabited PArg := ⟨.term (.UOp .Int)⟩
-example : (default : PArg) = .term default := rfl
+instance : Inhabited PArg := ⟨.node .mkFalse⟩
 
-partial def PArg.toEo : PArg → Term
-  | .term t => t
-  | .node n => n.toEo
-  | .app head args => args.foldl (fun t a => .Apply t a.toEo) head
+/-- The identity for a typed CPC operand list, in the original Telos sort. -/
+def listNil? (op : UserOp) (t : TypeNode) : Option Node :=
+  match op, t with
+  | .plus, .integer => some (.const (.integer 0))
+  | .mult, .integer => some (.const (.integer 1))
+  | .plus, .real => some (.const (.rational 0))
+  | .mult, .real => some (.const (.rational 1))
+  | .str_concat, t => ConcatEq.emptyOf t
+  | .concat, .bitVector _ => some (.const (.bitVector 0 0))
+  | .bvand, .bitVector (.ofNat w) => some (.const (.bitVector w (2 ^ w - 1)))
+  | .bvor, .bitVector w | .bvxor, .bitVector w | .bvadd, .bitVector w => some (.const (.bitVector w 0))
+  | .bvmul, .bitVector w => some (.const (.bitVector w (if w == 0 then 0 else 1)))
+  | _, _ => none
 
-instance : Coe Term PArg := ⟨.term⟩
+def PArg.reList (inter : Bool) (xs : List Node) : PArg :=
+  if inter then .list .re_inter (.mkNode .REGEXP_ALL #[]) xs
+  else .list .re_union (.mkNode .REGEXP_NONE #[]) xs
+
+def PArg.reConcat (xs : List Node) : PArg :=
+  .list .re_concat (.mkNode .STRING_TO_REGEXP #[.const (.string [])]) xs
 
 /-- A proof step, with premises given by position in the proof. -/
 structure Step where
@@ -79,6 +89,11 @@ it is walked as a tree. -/
 
 abbrev EmitM := StateT EmitState (Except String)
 
+/-- Compute the typed end once for all list arguments of a sequence rule. -/
+private def wordArgs (seed : Node) : EmitM (TypeNode × (List Node → PArg)) := do
+  let some (t, nil) := ConcatEq.typedEmpty? seed | throw "expected a string or sequence"
+  return (t, PArg.list .str_concat nil)
+
 /-- Add a step; return its position. (By `modifyGet`, so that the arrays are
 updated in place, not copied.) -/
 def push (s : Step) : EmitM Nat := modifyGet fun st =>
@@ -92,47 +107,183 @@ def push (s : Step) : EmitM Nat := modifyGet fun st =>
     | _ => st.stack
   (i, { st with steps := st.steps.push s, stack := stack.push i })
 
-def argList : CArgList → List PArg
-  | .nil => []
-  | .cons a as => .term a :: argList as
+private def templateArgs (r : TRule) (args : List Node) : List PArg :=
+  insertAt (r.tyArgsWith (.sort .string)) (args.map .node)
 
-def indexList : CIndexList → List Int
-  | .nil => []
-  | .cons i is => i :: indexList is
+private def orient (rev : Bool) (p : Nat) : EmitM Nat :=
+  if rev then push ⟨.symm, [], [p], .step⟩ else pure p
 
-/-- Append a command list that was checked from the empty state. Return the
-position of its last fact. For an equality used in reverse, cancel a final
-`symm` if present, otherwise append one. -/
-def emitCmds (cs : CCmdList) (reverse : Bool := false) : EmitM Nat := do
-  -- Only sizes are read from the state, so that the arrays stay unshared and
-  -- are updated in place by `push`.
-  let baseStack ← modifyGet fun st => (st.stack.size, st)
-  -- a premise `i` is the `i`-th fact from the top of the stack
-  let resolve (prems : CIndexList) : EmitM (List Nat) := do
-    let stack := (← get).stack
-    (indexList prems).mapM fun (i : Int) => do
-      if i < 0 || i ≥ ((stack.size - baseStack : Nat) : Int) then throw s!"premise {i} out of range"
-      return stack[stack.size - 1 - i.toNat]!
-  -- the position of the last step pushed
-  let rec go (last : Option Nat) : CCmdList → EmitM Nat
-    | .nil => do
-      let some p := last | throw "empty certificate"
-      if reverse then push ⟨.symm, [], [p], .step⟩ else return p
-    | .cons (.step r args prems) rest => do
-      let prems ← resolve prems
-      if reverse then
-        if let (.symm, .nil, [p], .nil) := (r, args, prems, rest) then return p
-      let p ← push ⟨r, argList args, prems, .step⟩
-      go (some p) rest
-    | .cons (.assume_push F) rest => do
-      let p ← push ⟨.refl, [F], [], .assume⟩
-      go (some p) rest
-    | .cons (.step_pop r args prems) rest => do
-      let prems ← resolve prems
-      let p ← push ⟨r, argList args, prems, .pop⟩
-      go (some p) rest
-    | .cons _ _ => throw "only `step`, `assume-push` and `step-pop` commands are supported in certificates"
-  go none cs
+/-- A lemma rewrites true to the proven formula. An equality proof may
+request the opposite direction, in which case no symmetry step is needed. -/
+private def emitLemma (reverse : Bool) (rule : CRule) (args : List PArg)
+    (assumptions : List Node := []) : EmitM Nat := do
+  let prems ← assumptions.mapM fun a => push ⟨.refl, [.node a], [], .assume⟩
+  let mut p ← push ⟨rule, args, prems, .step⟩
+  for _ in prems do
+    p ← push ⟨.scope, [], [p], .pop⟩
+  orient (!reverse) (← push ⟨.true_intro, [], [p], .step⟩)
+
+/-- Emit a static certificate directly from its node arguments. The
+corresponding command lists in `StaticProc.cmds` specify the verification
+theorem. They are unnecessary for both rewriting and proof export. -/
+def emitStatic (p : StaticProc) (n m : Node) (reverse : Bool := false) : EmitM Nat := do
+  let step := fun (rule : CRule) (args : List PArg) => do
+    orient reverse (← push ⟨rule, args, [], .step⟩)
+  let back := fun (rule : CRule) (args : List PArg) => do
+    orient (!reverse) (← push ⟨rule, args, [], .step⟩)
+  let eq := fun (rule : CRule) => step rule [.node (.eqNode n m)]
+  let lem := fun (rule : CRule) (args : List PArg) => emitLemma reverse rule args
+  let underHyp := fun (as : List Node) (rule : CRule) (args : List PArg) => emitLemma reverse rule args as
+  let flag := fun b => [PArg.node (.mkBool b)]
+  let int := fun i => PArg.node (.const (.integer i))
+  let bools := fun b => PArg.list (DeMorgan.op b) (.mkBool b)
+  match p with
+  | .distinct b => eq (if b then .distinct_true else .distinct_card_conflict)
+  | .arithNorm _ | .arithPoly => eq .arith_poly_norm
+  | .arithRel a b =>
+    let f ← push ⟨.arith_poly_norm, [.node (.eqNode a b)], [], .step⟩
+    orient reverse (← push ⟨.arith_poly_norm_rel, [.node (.eqNode n m)], [f], .step⟩)
+  | .template r args rev => (if rev then back else step) r.rule (templateArgs r args)
+  | .aci => eq .aci_norm
+  | .absorb =>
+    if Absorb.check n m then eq .absorb else back .absorb [.node (.eqNode m n)]
+  | .quantRewrite .patterns => step .refl [.node n]
+  | .quantRewrite .splitPrenex => back .quant_merge_prenex [.node (.eqNode m n)]
+  | .quantRewrite r => eq r.cpc
+  | .dtRewrite (.condDeq t a b) =>
+    let f ← push ⟨.dt_cons_eq_clash, [.node (.eqNode (.eqNode a b) .mkFalse)], [], .step⟩
+    orient reverse (← push ⟨.eq_cond_deq, [.node t, .node a, .node b], [f], .step⟩)
+  | .dtRewrite r => eq r.cpc
+  | .lenConcat a b cs =>
+    let (_, tail) ← wordArgs a
+    step .str_len_concat_rec [.node a, .node b, tail cs]
+  | .revConcat a cs z =>
+    let (_, tail) ← wordArgs a
+    step .seq_rev_concat [.node a, tail cs, .node z]
+  | .arithString approx => eq (if approx then .arith_string_pred_safe_approx else .arith_string_pred_entail)
+  | .reSplit inter s a b cs =>
+    step (if inter then .str_in_re_inter_elim else .str_in_re_union_elim)
+      [.node s, .node a, .node b, .reList inter cs]
+  | .reStarUnion dropEmpty xs ys =>
+    step (if dropEmpty then .re_star_union_drop_emp else .re_star_union_char)
+      [.reList false xs, .reList false ys]
+  | .reConcatPair c xs ys =>
+    match c with
+    | .swap r => step .re_concat_star_swap [.reConcat xs, .node r, .reConcat ys]
+    | .repeatStar r => step .re_concat_star_repeat [.reConcat xs, .node r, .reConcat ys]
+    | .merge s t => step .re_concat_merge [.reConcat xs, .node s, .node t, .reConcat ys]
+  | .boolList (.complement conj negFirst pre x mid post) =>
+    let r := if conj then (if negFirst then CRule.bool_and_conf2 else .bool_and_conf)
+      else (if negFirst then .bool_or_taut2 else .bool_or_taut)
+    step r [bools conj pre, .node x, bools conj mid, bools conj post]
+  | .boolList (.distrib a b cs d ds) =>
+    step .bool_or_and_distrib [.node a, .node b, bools true cs, .node d, bools false ds]
+  | .deMorgan conj a b cs => step (DeMorgan.rule conj) [.node a, .node b, bools conj cs]
+  | .dtTester inst .. => eq (DtTester.rule inst)
+  | .reEqElim .. => eq .re_eq_elim
+  | .reIncl inter .. => eq (ReIncl.rule inter)
+  | .reLoop => eq .re_loop_elim
+  | .reSigma starred => eq (ReSigma.rule starred)
+  | .reConcatStar => eq .str_in_re_concat_star_char
+  | .reNullable | .reAtom | .reComposite => eq .str_in_re_eval
+  | .reEvalBoundary rule => eq rule.cpc
+  | .strOverlap rule => eq rule.cpc
+  | .reIndexOf => eq .str_indexof_re_eval
+  | .reReplace => eq .str_replace_re_eval
+  | .reReplaceAll => eq .str_replace_re_all_eval
+  | .reConsume => eq .str_in_re_consume
+  | .strMultiset | .seqMultiset => eq .str_ctn_multiset_subset
+  | .seqEval | .seqEmptyLen _ => eq .seq_eval_op
+  | .evalConst => step .evaluate [.node n]
+  | .evalConstRev => back .evaluate [.node m]
+  | .purify => back .skolem_intro [.node m]
+  | .iteLemma c t e => lem .ite_eq [.node (.mkNode .ITE #[c, t, e])]
+  | .purifyLemma k => lem .skolem_intro [.node (.mkPurifySkolem k)]
+  | .arithRed t => lem .arith_reduction [.node t]
+  | .arithMultBound pos k u x y =>
+    lem (if pos then .arith_mult_pos else .arith_mult_neg) [.node u, .node (.mkNode k #[x, y])]
+  | .arithMultTangent x y a b geq =>
+    step .arith_mult_tangent [.node x, .node y, .node a, .node b, .node (.mkBool geq)]
+  | .ubvRange b _ => lem .ubv_to_int_range [.node (.mkNode .BITVECTOR_UBV_TO_INT #[b])]
+  | .sbvElim b w =>
+    let i ← push ⟨.evaluate, [.node (SbvElim.indexExpr b)], [], .step⟩
+    let ix ← orient true i
+    let bound ← push ⟨.evaluate, [.node (SbvElim.boundExpr b)], [], .step⟩
+    let hi ← orient true bound
+    orient reverse (← push ⟨.uf_sbv_to_int_elim, [.node b, int ((w : Int) - 1), int (2 ^ w)], [ix, hi], .step⟩)
+  | .ubvGeq b c w =>
+    let size ← push ⟨.evaluate, [.node (.mkNode .BITVECTOR_SIZE #[b])], [], .step⟩
+    let f ← orient true size
+    orient reverse (← push ⟨.uf_bv2nat_geq_elim, [.node b, int c, int w], [f], .step⟩)
+  | .bvConvert dir .. => eq dir.rule
+  | .bvMulOverflow s .. => eq (if s then .bv_smulo_elim else .bv_umulo_elim)
+  | .bvXorComm a b _ => step .bv_commutative_xor [.node a, .node b]
+  | .bvXorSolve a b c _ => back .bv_eq_xor_solve [.node a, .node b, .node c]
+  | .arithEqElim isInt a b => step (StaticProc.arithEqElimRule isInt) [.node a, .node b]
+  | .arraysRow contra a i e j =>
+    let hyp := ArraysLemma.rowHyp contra a i e j
+    if contra then underHyp [hyp] .arrays_read_over_write_contra []
+    else underHyp [hyp] .arrays_read_over_write [.node (ArraysLemma.select (ArraysLemma.store a i e) j)]
+  | .arraysExt a b => underHyp [ArraysLemma.extHyp a b] .arrays_ext []
+  | .arraysRow1 a i e =>
+    lem .arrays_read_over_write_1 [.node (ArraysLemma.select (ArraysLemma.store a i e) i)]
+  | .setsEmpty r x E =>
+    let e := EmptySetRule.empty E
+    let one := fun rule => step rule [.node x, .sort (.set E)]
+    let two := fun rule a b => do
+      let h ← push ⟨.refl, [.node e], [], .step⟩
+      orient reverse (← push ⟨rule, [.node a, .node b, .sort (.set E)], [h], .step⟩)
+    match r with
+    | .unionL => two .sets_union_emp1 e x
+    | .unionR => two .sets_union_emp2 x e
+    | .interL => two .sets_inter_emp1 e x
+    | .interR => two .sets_inter_emp2 x e
+    | .minusL => two .sets_minus_emp1 e x
+    | .minusR => two .sets_minus_emp2 x e
+    | .member => two .sets_member_emp x e
+    | .eqSingleton => two .sets_eq_singleton_emp e x
+    | .isEmpty => one .sets_is_empty_elim
+    | .minusSelf => one .sets_minus_self
+  | .setsEval => eq .sets_eval_op
+  | .setsChooseMember a _ => lem .sets_choose_member [.node (SetsLemma.choose a)]
+  | .setsExt a b => underHyp [SetsLemma.extHyp a b] .sets_ext []
+  | .quantAlpha vs ts => step .alpha_equiv [.node n, .nodes vs, .nodes ts]
+  | .quantInstantiate q ts _ => underHyp [q] .instantiate [.nodes ts]
+  | .quantSkolemize q _ => underHyp [.notNode q] .skolemize []
+  | .stringExt _ s t => underHyp [StringsExt.hyp s t] .string_ext []
+  | .stringLengthPos s _ => lem .string_length_pos [.node s]
+  | .stringCodeInj s t => lem .string_code_inj [.node s, .node t]
+  | .stringEagerReduction t => lem .string_eager_reduction [.node t]
+  | .stringReduction t => lem .string_reduction [.node t]
+  | .reUnfoldPos s r _ => underHyp [ReUnfold.hyp true s r] .re_unfold_pos []
+  | .reUnfoldNeg s r _ none => underHyp [ReUnfold.hyp false s r] .re_unfold_neg []
+  | .reUnfoldNeg s r _ (some rev) =>
+    underHyp [ReUnfold.hyp false s r] .re_unfold_neg_concat_fixed (flag rev)
+  | .stringLengthNonEmpty s t => underHyp [StringsLemma.nonEmptyHyp s t] .string_length_non_empty []
+  | .stringContains x y => lem .string_eager_reduction [.node (StringsReduce.Reduce.contains x y)]
+  | .seqUnitInj x y => underHyp [StringsInference.unitEq x y] .string_seq_unit_inj []
+  | .reInter x r s => underHyp [StringsInference.mem x r, StringsInference.mem x s] .re_inter []
+  | .reConcat x r y s => underHyp [StringsInference.mem x r, StringsInference.mem y s] .re_concat []
+  | .stringDecompose x k =>
+    underHyp [StringsInference.nonneg k, StringsInference.bound x k] .string_decompose (flag false)
+  | .concatLprop rev t s a b _ =>
+    underHyp [ConcatEq.hyp t s, StringsInference.longer a b] .concat_lprop (flag rev)
+  | .concatCprop rev t s u .. =>
+    underHyp [ConcatEq.hyp t s, ConcatEq.lenNonZero u] .concat_cprop (flag rev)
+  | .concatSplit rev t s a b _ =>
+    underHyp [ConcatEq.hyp t s, ConcatEq.lenNe a b] .concat_split (flag rev)
+  | .concatCsplit rev t s u _ =>
+    underHyp [ConcatEq.hyp t s, ConcatEq.lenNonZero u] .concat_csplit (flag rev)
+  | .concatUnify rev s t a b => underHyp [ConcatEq.hyp s t, ConcatEq.lenEq a b] .concat_unify (flag rev)
+  | .concatEq rev s t _ => underHyp [ConcatEq.hyp s t] .concat_eq (flag rev)
+  | .split x => lem .split [.node x]
+  | .dtSplit _ _ t => lem .dt_split [.node t]
+
+private def emitBvPolyEq (w : Nat) (c : Int) (l r a b : Node) : EmitM Nat := do
+  let diff (k : Int) (x y : Node) := Node.mkNode .BITVECTOR_MULT
+    #[.const (.bitVector w (k % (2 ^ w : Nat))), .mkNode .BITVECTOR_SUB #[x, y]]
+  let h ← push ⟨.bv_poly_norm, [.node (.eqNode (diff 1 l r) (diff c a b))], [], .step⟩
+  push ⟨.bv_poly_norm_eq, [.node (.eqNode (.eqNode l r) (.eqNode a b))], [h], .step⟩
 
 /-- The fact `(= a b)` from a chain of facts `(= a a₁) (= a₁ a₂) … (= aₖ b)`:
 `refl` for an empty chain, the fact itself for one, `trans` otherwise. -/
@@ -146,10 +297,11 @@ def closeChain (a : Node) (chain : Array Nat) : EmitM Nat :=
 (for a binder, the fact for its body). For `distinct`, whose CPC argument is a
 typed list, `pairwise_cong`. -/
 def congStep (n : Node) (op : Op) (eqs : List Nat) : EmitM Nat :=
-  match op.eoShape with
-  | .rightAssocNil .. => push ⟨.nary_cong, [.node n], eqs, .step⟩
-  | .typedList _ => push ⟨.pairwise_cong, [.node n], eqs, .step⟩
-  | _ => push ⟨.cong, [.node n], eqs, .step⟩
+  let rule : CRule := match op with
+    | .kind .DISTINCT => .pairwise_cong
+    | .kind k => if k.isRightAssocNil then .nary_cong else .cong
+    | _ => .cong
+  push ⟨rule, [.node n], eqs, .step⟩
 
 /-- Under the facts that the marked components are empty, replace them by
 congruence and apply the certified rewrite to the shorter concatenation. -/
@@ -183,17 +335,17 @@ private def lenUnifyE (c : LenUnify) (facts : Array (Nat × Nat)) (masked : Nat)
     let g' ← push ⟨.eq_resolve, [], [gf, gg], .step⟩
     let npos ← push ⟨.eq_resolve, [], [g', r], .step⟩
     let slp ← push ⟨.string_length_pos, [.node piece], [], .step⟩
-    let z ← push ⟨.resolution, [.term (.Boolean true), .node (LenUnify.positive piece)], [slp, npos], .step⟩
-    zf := zf.push (← push ⟨.and_elim, [.term (.Numeral 1)], [z], .step⟩)
+    let z ← push ⟨.resolution, [.node .mkTrue, .node (LenUnify.positive piece)], [slp, npos], .step⟩
+    zf := zf.push (← push ⟨.and_elim, [.node (.const (.integer 1))], [z], .step⟩)
   let yy ← lenEmptyComponents c zf masked
   let main ← orient (← push ⟨.trans, [], [xy, yy], .step⟩)
   let conj ← push ⟨.and_intro, [], main :: zf.toList, .step⟩
   let impl₁ ← push ⟨.scope, [], [conj], .pop⟩
   let h ← push ⟨.refl, [.node m], [], .assume⟩
-  let mf ← orient (← push ⟨.and_elim, [.term (.Numeral 0)], [h], .step⟩)
+  let mf ← orient (← push ⟨.and_elim, [.node (.const (.integer 0))], [h], .step⟩)
   let mut zf₂ := #[]
   for j in [0:c.zeros.size] do
-    zf₂ := zf₂.push (← push ⟨.and_elim, [.term (.Numeral (j + 1))], [h], .step⟩)
+    zf₂ := zf₂.push (← push ⟨.and_elim, [.node (.const (.integer (j + 1)))], [h], .step⟩)
   let yy₂ ← lenEmptyComponents c zf₂ masked
   let back ← push ⟨.symm, [], [yy₂], .step⟩
   let orig ← orient (← push ⟨.trans, [], [mf, back], .step⟩)
@@ -240,9 +392,6 @@ partial def emitChainWith (X : Ext) : {n m : Node} → Certified n m → EmitM (
 
 private partial def emitChainSteps (X : Ext) : {n m : Node} → Certified n m → EmitM (Array Nat)
   | _, _, .refl _ => pure #[]
-  | _, _, .step cs _ rest => do
-    let p ← emitCmds cs
-    return #[p] ++ (← emitChainWith X rest)
   | _, _, @Certified.symm _ k _ _ c rest => do
     let f ← closeChain k (← emitChainWith X c)
     let p ← push ⟨.symm, [], [f], .step⟩
@@ -267,17 +416,7 @@ private partial def emitChainSteps (X : Ext) : {n m : Node} → Certified n m �
         some <$> congStep (.app op cs) op eqs
     return p.toArray ++ (← emitChainWith X rest)
   | n, _, @Certified.static _ k _ proc _ rest => do
-    -- A conjunction can still contain a large shared subterm after an
-    -- early conflict. Preserve sharing through printing instead of reading
-    -- an expanded CPC equality back into nodes.
-    let p ← match proc with
-      | .aci => push ⟨.aci_norm, [.node (Node.eqNode n k)], [], .step⟩
-      | .absorb =>
-        if Absorb.check n k then push ⟨.absorb, [.node (Node.eqNode n k)], [], .step⟩
-        else do
-          let f ← push ⟨.absorb, [.node (Node.eqNode k n)], [], .step⟩
-          push ⟨.symm, [], [f], .step⟩
-      | _ => emitCmds (proc.cmds n k)
+    let p ← emitStatic proc n k
     return #[p] ++ (← emitChainWith X rest)
   | n, _, @Certified.semantic _ k _ p _ rest => do
     -- `entail`, `distinctElim` and `distinctDup` are the CPC steps
@@ -306,11 +445,12 @@ private partial def emitChainSteps (X : Ext) : {n m : Node} → Certified n m �
         push ⟨.true_intro, [], [i], .step⟩
       | .distinctElim => push ⟨.distinct_elim, [.node (Node.eqNode n k)], [], .step⟩
       | .distinctDup .. => push ⟨.distinct_false, [.node (Node.eqNode n k)], [], .step⟩
-      | .bvAddSolve w before x after r => emitCmds (BvAddSolve.cmds w before x after r)
+      | .bvAddSolve w before x after r =>
+        emitBvPolyEq w 1 (BvAddSolve.sum w (before ++ x :: after)) r x (BvAddSolve.difference w before after r)
       | .bvPermute | .bvPoly => push ⟨.bv_poly_norm, [.node (Node.eqNode n k)], [], .step⟩
       | .bvPolyEq w flip l r a b =>
-        emitCmds (BvAddSolve.polyEqCmds w (if flip then -1 else 1) l r a b)
-      | .bvScaleSolve s w x r => emitCmds (BvScaleSolve.cmds s w x r)
+        emitBvPolyEq w (if flip then -1 else 1) l r a b
+      | .bvScaleSolve s w x r => emitBvPolyEq w s.factor (s.lhsTerm w x) r x (s.inverse.lhsTerm w r)
       | _ => timedE key (X.semantic p n k)
     return #[f] ++ (← emitChainWith X rest)
   | n, _, @Certified.tri _ k _ P _ rws rest => do
@@ -330,33 +470,34 @@ private partial def emitChainSteps (X : Ext) : {n m : Node} → Certified n m �
         let fs ← push ⟨.symm, [], [← closeChain ps[i].2.1 chb], .step⟩
         if cha.isEmpty then pure fs else push ⟨.trans, [], [← closeChain ps[i].1 cha, fs], .step⟩
       facts := facts.push f
-    let p ← push ⟨r.rule, insertAt (r.tyArgs.map fun (i, t) => (i, .term t)) (args.map .node), facts.toList, .step⟩
+    let p ← push ⟨r.rule, templateArgs r args, facts.toList, .step⟩
     return #[p] ++ (← emitChainWith X rest)
   | _, _, .containsConcat c _ p rest => do
     let fact ← closeChain c.premise (← emitChainWith X p)
-    let ty := c.piece.smtTypeF
-    let args := [.term (LenConcat.tail c.before ty), .node c.piece, .node c.other,
-      .term (LenConcat.tail c.after ty)]
+    let (_, tail) ← wordArgs c.piece
+    let args := [tail c.before, .node c.piece, .node c.other,
+      tail c.after]
     let rule := if c.contra then CRule.str_contains_concat_find_contra else .str_contains_concat_find
     let f ← push ⟨rule, args, [fact], .step⟩
     return #[f] ++ (← emitChainWith X rest)
   | _, _, .containsSplitChar c _ p rest => do
     let fact ← closeChain c.premise (← emitChainWith X p)
-    let tail := LenConcat.tail c.rest c.second.smtTypeF
-    let f ← push ⟨.str_contains_split_char, [.node c.first, .node c.second, .term tail, .node c.needle],
+    let (_, tail) ← wordArgs c.second
+    let f ← push ⟨.str_contains_split_char, [.node c.first, .node c.second, tail c.rest, .node c.needle],
       [fact], .step⟩
     return #[f] ++ (← emitChainWith X rest)
   | _, _, .substrConcatTail c _ p rest => do
     let fact ← closeChain c.premise (← emitChainWith X p)
-    let tail := LenConcat.tail c.rest c.second.smtTypeF
-    let f ← push ⟨.str_substr_concat2, [.node c.first, .node c.second, .term tail, .node c.start, .node c.count],
+    let (_, tail) ← wordArgs c.second
+    let f ← push ⟨.str_substr_concat2, [.node c.first, .node c.second, tail c.rest, .node c.start, .node c.count],
       [fact], .step⟩
     return #[f] ++ (← emitChainWith X rest)
   | _, _, .seqEmpty c _ ps rest => do
     let facts ← match hp : c.premise with
       | none => pure []
       | some p => do pure [← closeChain p.1 (← emitChainWith X (ps p hp))]
-    let args := c.args.map PArg.node ++ [.term (TypeNode.eoOfSmt c.s.smtTypeF)]
+    let some ty := c.s.checkedType | throw "expected a sequence"
+    let args := c.args.map PArg.node ++ [.sort ty]
     let f ← push ⟨c.template.rule, args, facts, .step⟩
     return #[f] ++ (← emitChainWith X rest)
   | _, _, .numericList c _ ps rest => do
@@ -364,15 +505,13 @@ private partial def emitChainSteps (X : Ext) : {n m : Node} → Certified n m �
     for h : i in [0:c.premises.length] do
       let ch ← emitChainWith X (ps i h.upper)
       facts := facts.push (← closeChain c.premises[i].1 ch)
-    let tail := fun op ty (xs : List Node) =>
-      PArg.term (eoRightAssocNil op (typedNilOfType op ty) (xs.map Node.toEo))
     let (rule, args) : CRule × List PArg := match c with
       | .modOverMod mul d xs a ys =>
-        let list := tail (if mul then .mult else .plus) .Int
+        let list := PArg.list (if mul then .mult else .plus) (.const (.integer (if mul then 1 else 0)))
         (if mul then .arith_mod_over_mod_mult else .arith_mod_over_mod,
           [.node d, list xs, .node a, list ys])
       | .ultAddOne x xs ys w =>
-        let list := tail .bvadd (.BitVec w)
+        let list := PArg.list .bvadd (.const (.bitVector w 0))
         (.bv_ult_add_one, [.node x, list xs, list ys, .node (NumericList.one w), .node (.const (.integer w))])
     let f ← push ⟨rule, args, facts.toList, .step⟩
     return #[f] ++ (← emitChainWith X rest)
@@ -381,29 +520,36 @@ private partial def emitChainSteps (X : Ext) : {n m : Node} → Certified n m �
     for h : i in [0:c.premises.length] do
       let ch ← emitChainWith X (ps i h.upper)
       facts := facts.push (← closeChain c.premises[i].1 ch)
-    let tail := fun xs => PArg.term (LenConcat.tail xs (.Seq .Char))
+    let (ty, tail) ← match c with
+      | .unify _ a .. | .unifyBase _ a .. | .clash _ a .. | .clash2 _ a ..
+      | .nthFirst _ a .. | .nthAfter a .. | .updateFirst a .. | .replacePrefixConcat a ..
+      | .split a .. | .strip a .. | .indexFirst a .. | .indexTooLong _ a ..
+      | .replaceFirst a .. | .replacePrefix a .. | .indexFind _ a .. | .replaceFind _ a ..
+      | .replaceOne _ a .. => wordArgs a
+      | .convertCase .. | .toInt .. | .base .. | .compare .. | .stripInt .. =>
+        pure (.string, PArg.list .str_concat (.const (.string [])))
     let (rule, args) : CRule × List PArg := match c with
       | .unify rev s a xs b ys =>
         (if rev then .str_concat_unify_rev else .str_concat_unify,
-          [.node s, .node a, .term (LenConcat.tail xs s.smtTypeF), .node b, .term (LenConcat.tail ys s.smtTypeF)])
+          [.node s, .node a, tail xs, .node b, tail ys])
       | .unifyBase rev s a xs _ =>
         (if rev then .str_concat_unify_base_rev else .str_concat_unify_base,
-          [.node s, .node a, .term (LenConcat.tail xs s.smtTypeF), .term (TypeNode.eoOfSmt s.smtTypeF)])
+          [.node s, .node a, tail xs, .sort ty])
       | .clash rev a xs b ys =>
         (if rev then .str_concat_clash_rev else .str_concat_clash,
-          [.node a, .term (LenConcat.tail xs a.smtTypeF), .node b, .term (LenConcat.tail ys a.smtTypeF)])
+          [.node a, tail xs, .node b, tail ys])
       | .clash2 rev a b ys =>
         (if rev then .str_concat_clash2_rev else .str_concat_clash2,
-          [.node a, .node b, .term (LenConcat.tail ys a.smtTypeF)])
+          [.node a, .node b, tail ys])
       | .convertCase lower a b xs =>
         (if lower then .str_to_lower_concat else .str_to_upper_concat, [.node a, .node b, tail xs])
-      | .nthFirst x b xs => (.seq_nth_concat_unit, [.node x, .term (LenConcat.tail (b :: xs) b.smtTypeF)])
+      | .nthFirst x b xs => (.seq_nth_concat_unit, [.node x, tail (b :: xs)])
       | .nthAfter a xs x ys i => (.seq_nth_concat_unit_gen,
-          [.node a, .term (LenConcat.tail xs a.smtTypeF), .node x, .term (LenConcat.tail ys a.smtTypeF), .node i])
+          [.node a, tail xs, .node x, tail ys, .node i])
       | .updateFirst a xs i r => (.str_update_concat_fit0,
-          [.node a, .term (LenConcat.tail xs a.smtTypeF), .node i, .node r])
+          [.node a, tail xs, .node i, .node r])
       | .replacePrefixConcat a xs ys r => (.str_replace_prefix_concat,
-          [.node a, .term (LenConcat.tail xs a.smtTypeF), .term (LenConcat.tail ys a.smtTypeF), .node r])
+          [.node a, tail xs, tail ys, .node r])
       | .toInt xs s ys => (.str_to_int_concat_neg_one, [tail xs, .node s, tail ys])
       | .base true a b xs => (.str_leq_concat_base_1, [.node a, tail xs, .node b])
       | .base false a b ys => (.str_leq_concat_base_2, [.node a, .node b, tail ys])
@@ -411,59 +557,54 @@ private partial def emitChainSteps (X : Ext) : {n m : Node} → Certified n m �
         (if v then .str_leq_concat_true else .str_leq_concat_false,
           [tail pre, .node a, .node b, tail xs, tail ys])
       | .split a b xs s => (.str_contains_cnst_split_leq_one,
-          [.node a, .node b, .term (LenConcat.tail xs a.smtTypeF), .node s])
+          [.node a, .node b, tail xs, .node s])
       | .strip a b xs s => (.str_indexof_strip_char_pre,
-          [.node a, .node b, .term (LenConcat.tail xs a.smtTypeF), .node s])
+          [.node a, .node b, tail xs, .node s])
       | .indexFirst a xs s i => (.str_indexof_contains_pre,
-          [.node a, .term (LenConcat.tail xs a.smtTypeF), .node s, .node i])
+          [.node a, tail xs, .node s, .node i])
       | .indexTooLong rev hay equal extra xs i =>
           (if rev then .str_indexof_len_oob2 else .str_indexof_len_oob,
-           [.node hay, .node equal, .node extra, .term (LenConcat.tail xs hay.smtTypeF), .node i])
+           [.node hay, .node equal, .node extra, tail xs, .node i])
       | .replaceFirst a xs s r pre post => (.str_replace_find_first_concat,
-          [.node a, .term (LenConcat.tail xs a.smtTypeF), .node s, .node r, .node pre, .node post])
+          [.node a, tail xs, .node s, .node r, .node pre, .node post])
       | .replacePrefix a b xs r => (.str_replace_prefix,
-          [.node a, .node b, .term (LenConcat.tail xs a.smtTypeF), .node r])
+          [.node a, .node b, tail xs, .node r])
       | .indexFind xs s b ys => (.str_indexof_contains_concat_pre,
-          [.term (LenConcat.tail xs s.smtTypeF), .node s, .term (LenConcat.tail ys s.smtTypeF), .node b])
+          [tail xs, .node s, tail ys, .node b])
       | .replaceFind xs s ys r => (.str_replace_find_pre,
-          [.node s, .node r, .term (LenConcat.tail xs s.smtTypeF), .term (LenConcat.tail ys s.smtTypeF)])
+          [.node s, .node r, tail xs, tail ys])
       | .replaceOne xs a ys s r => (.str_replace_one_pre,
-          [.node a, .node s, .node r, .term (LenConcat.tail xs a.smtTypeF), .term (LenConcat.tail ys a.smtTypeF)])
+          [.node a, .node s, .node r, tail xs, tail ys])
       | .stripInt true i b xs s => (.str_contains_strip_from_int_pre, [.node i, .node b, tail xs, .node s])
       | .stripInt false i b xs s => (.str_contains_strip_from_int_post, [tail xs, .node b, .node i, .node s])
     let f ← push ⟨rule, args, facts.toList, .step⟩
     return #[f] ++ (← emitChainWith X rest)
   | _, _, .substrInclude c _ p rest => do
     let fact ← closeChain c.premise (← emitChainWith X p)
-    let ty := c.first.smtTypeF
+    let (_, tail) ← wordArgs c.first
     let f ← match c.rule with
       | .within i => push ⟨.str_substr_len_include,
-          [.node c.first, .term (LenConcat.tail (c.second :: c.rest) ty), .node i, .node c.count], [fact], .step⟩
+          [.node c.first, tail (c.second :: c.rest), .node i, .node c.count], [fact], .step⟩
       | .takePrefix => push ⟨.str_substr_len_include_pre,
-          [.node c.first, .node c.second, .term (LenConcat.tail c.rest ty), .node c.count], [fact], .step⟩
+          [.node c.first, .node c.second, tail c.rest, .node c.count], [fact], .step⟩
     return #[f] ++ (← emitChainWith X rest)
   | _, _, .reInterConflict c _ p rest => do
     let fact ← closeChain c.premise (← emitChainWith X p)
-    let part := fun (xs : List Node) => PArg.term (eoRightAssocNil .re_inter (.UOp .re_all) (xs.map Node.toEo))
+    let part := PArg.reList true
     let f ← push ⟨.re_inter_const_const_conflict,
       [part c.before, .node c.s, part c.middle, .node c.t, part c.after], [fact], .step⟩
     return #[f] ++ (← emitChainWith X rest)
   | _, _, .reConcatNullable c _ p rest => do
     let fact ← closeChain c.premise (← emitChainWith X p)
     let rule := if c.allFirst then CRule.re_concat_star_nullable1 else .re_concat_star_nullable2
-    let eps := Term.Apply (.UOp .str_to_re) (.String [])
-    let pre := eoRightAssocNil .re_concat eps (c.before.map Node.toEo)
-    let post := eoRightAssocNil .re_concat eps (c.after.map Node.toEo)
-    let f ← push ⟨rule, [.term pre, .node c.regex, .term post], [fact], .step⟩
+    let f ← push ⟨rule, [.reConcat c.before, .node c.regex, .reConcat c.after], [fact], .step⟩
     return #[f] ++ (← emitChainWith X rest)
   | _, _, .reConstElim c _ p rest => do
     let fact ← closeChain c.premise (← emitChainWith X p)
-    let tail := eoRightAssocNil (if c.inter then .re_inter else .re_union)
-      (.UOp (if c.inter then .re_all else .re_none)) (c.rest.map Node.toEo)
     let rule := match c.rule with
       | .remove i => if i then CRule.re_inter_const_elim else .re_union_const_elim
       | .whole member => if member then .re_inter_cstring else .re_inter_cstring_neg
-    let f ← push ⟨rule, [.node c.regex, .term tail, .node c.str], [fact], .step⟩
+    let f ← push ⟨rule, [.node c.regex, .reList c.inter c.rest, .node c.str], [fact], .step⟩
     return #[f] ++ (← emitChainWith X rest)
   | _, _, .indexofStrip c _ e a b p rest => do
     let offset ← closeChain c.offset (← emitChainWith X e)
@@ -501,7 +642,7 @@ private partial def emitChainSteps (X : Ext) : {n m : Node} → Certified n m �
     let e ← closeChain Node.mkTrue (← emitChainWith X c)
     let s ← push ⟨.symm, [], [e], .step⟩
     let t ← push ⟨.true_elim, [], [s], .step⟩
-    let a ← push ⟨.and_elim, [.term (Term.Numeral j)], [t], .step⟩
+    let a ← push ⟨.and_elim, [.node (.const (.integer j))], [t], .step⟩
     let i ← push ⟨.true_intro, [], [a], .step⟩
     let p ← push ⟨.symm, [], [i], .step⟩
     return #[p] ++ (← emitChainWith X rest)
@@ -532,99 +673,5 @@ def emitProof {t : Node} (r : Rw t) (X : Ext := .none) (reuseFacts : Bool := tru
   let init : EmitState := { rewriteFacts := if reuseFacts then some {} else none }
   let ((_ : Nat), st) ← (do closeChain t (← emitChainWith X r.2)).run init
   return st.steps
-
-/-- The checker commands of the steps, with premises relative to the top of the
-stack of facts, as the checker reads them. -/
-def toCmds (steps : Array Step) : List CCmd := Id.run do
-  -- `slot[j]` is the stack position of step `j`'s fact
-  let mut slot : Array Nat := #[]
-  let mut height : Nat := 0
-  let mut cmds : Array CCmd := #[]
-  -- the steps of the assumptions not closed yet, innermost last
-  let mut open_ : Array Nat := #[]
-  for s in steps do
-    let rel := fun (p : Nat) => Int.ofNat (height - 1 - slot[p]!)
-    let prems := s.premises.foldr (fun p acc => .cons (rel p) acc) .nil
-    match s.kind with
-    | .step =>
-      cmds := cmds.push (.step s.rule (toArgList (s.args.map PArg.toEo)) prems)
-      slot := slot.push height
-      height := height + 1
-    | .assume =>
-      cmds := cmds.push (.assume_push ((s.args.headD (.term .Stuck)).toEo))
-      open_ := open_.push slot.size
-      slot := slot.push height
-      height := height + 1
-    | .pop =>
-      cmds := cmds.push (.step_pop s.rule (toArgList (s.args.map PArg.toEo)) prems)
-      -- the conclusion replaces the last open assumption and the facts above it
-      let k := open_.back?.getD 0
-      open_ := open_.pop
-      let h := slot[k]!
-      slot := slot.push h
-      height := h + 1
-  return cmds.toList
-
-/-- The checker commands of the CPC proof of `(= t s)` for a certified rewrite
-of `t` to `s`. Its last fact is `(= t s)`. -/
-def cmdsOf {t : Node} (r : Rw t) (X : Ext := .none) : Option (List CCmd) :=
-  match emitProof r X with
-  | .ok steps => some (toCmds steps)
-  | .error _ => none
-
-/-- Run the steps through Logos's checker from the empty state. Return the fact
-each step proves; fail unless the last one is `goal`. -/
-def checkProof (steps : Array Step) (goal : Term) : Except String (Array Term) := do
-  let cmdList := toCmds steps
-  let cmds := cmdList.foldr .cons .nil
-  if !decide (CmdListTranslationOk cmds) then
-    throw "the proof does not meet Logos's translation side conditions"
-  let mut S := FastCheck.St.empty
-  let mut cache : FastCheck.Cache := {}
-  let mut facts := #[]
-  for (c, i) in cmdList.zipIdx do
-    let (st, cache') := Profile.time "proof: replay" (fun _ => lastRuleName (.cons c .nil)) fun _ =>
-      (FastCheck.invoke S.state S.facts S.mirror c).run cache
-    S := st.1
-    cache := cache'
-    if let .Stuck := S.state then
-      throw s!"step {i} ({ruleName ((steps[i]?.map (·.rule)).getD .refl)}) is rejected by the checker"
-    facts := facts.push (FastCheck.lookup S.facts 0)
-  let some fact := facts.back? | throw "the proof does not prove the rewrite"
-  if !@decide _ (Node.decTermEq fact goal) then throw "the proof does not prove the rewrite"
-  return facts
-
-/-- A checked CPC proof of `(= t s)`. -/
-structure CheckedProof where
-  steps : Array Step
-  facts : Array Term
-
-/-- The CPC proof of a certified rewrite, checked by Logos. -/
-def proofOf {t : Node} (r : Rw t) (X : Ext := .none) : Except String CheckedProof := do
-  let steps ← emitProof r X
-  let facts ← checkProof steps (eqFormula t r.1)
-  return ⟨steps, facts⟩
-
-/-- Print the proof as Eunoia commands: the given declarations, the assumption
-`(not (= t s))`, the steps, and `false` by `contra`. -/
-def CheckedProof.render (p : CheckedProof) (N : Eunoia.Names) (decls : List String)
-    (t s : Node) : String :=
-  let (N, decls) := DatatypePrelude.prepare N decls
-    (fun _ => eqFormula t s :: p.steps.toList.flatMap (fun st => st.args.map PArg.toEo))
-    (p.steps.any (fun st => match st.rule with | .quant_dt_split => true | _ => false))
-  let pr := Eunoia.print N
-  let name (i : Nat) := s!"@p{i}"
-  let lines := p.steps.toList.zipIdx.map fun (st, i) =>
-    let prems := if st.premises.isEmpty then ""
-      else s!" :premises ({" ".intercalate (st.premises.map name)})"
-    let args := if st.args.isEmpty then "" else s!" :args ({" ".intercalate (st.args.map (pr ∘ PArg.toEo))})"
-    match st.kind with
-    | .assume => s!"(assume-push {name i} {pr (st.args.headD (.term .Stuck)).toEo})"
-    | .pop => s!"(step-pop {name i} {pr (p.facts[i]?.getD .Stuck)} :rule {ruleName st.rule}{prems}{args})"
-    | .step => s!"(step {name i} {pr (p.facts[i]?.getD .Stuck)} :rule {ruleName st.rule}{prems}{args})"
-  let goal := pr (eqFormula t s)
-  let last := name (p.steps.size - 1)
-  "\n".intercalate (decls ++ [s!"(assume @goal (not {goal}))"] ++ lines ++
-    [s!"(step @false false :rule contra :premises ({last} @goal))"]) ++ "\n"
 
 end Telos.Proof

@@ -1,3 +1,4 @@
+import TelosTests.ProofCheck
 import Telos.Solver.Theory.Strings.InferProofCons
 import Telos.Solver.Theory.Uf.EqProofCpc
 

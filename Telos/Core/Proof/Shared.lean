@@ -1,16 +1,14 @@
+import Telos.Core.Proof.DatatypePrelude
 import Std.Data.HashMap
 import Std.Data.HashSet
 import Telos.Core.Proof.Emit
-import Telos.Core.Node.OfEo
 import Telos.Core.Node.Shared
 import Telos.Core.Node.Intern
 
 /-!
 # Printing large proofs with shared terms
 
-`CheckedProof.render` prints each term in full, as a tree, which is fine for the
-rewriter's proofs but not for the preprocessor's, whose terms are the
-assertions: large, and highly shared. `renderShared` prints a proof in time
+`renderShared` prints a proof in time
 linear in the size of its terms as DAGs, as cvc5 does: each subterm that occurs
 more than once is given a name by a `define`, `(define @t3 () (f a b))`, and
 written as its name.
@@ -21,8 +19,7 @@ has no variable bound outside it. Its body is
 printed with its defined children as their names: the children are replaced by
 constants `Term.UConst` of the name, which the printer writes as the name.
 
-Arguments that are Logos terms are read back as nodes (`Node.ofEo`) when they
-translate back to the same term. Nodes are interned from the leaves up, so
+Nodes are interned from the leaves up, so
 equal subterms share a representative before their parents are compared.
 
 The steps are printed without their conclusions, which the checker computes
@@ -68,20 +65,24 @@ private def closedNodes (roots : Array Node) : Std.HashSet Key :=
   let (_, vars) := (roots.forM fun r => do let _ ← openVars r).run {}
   vars.fold (fun closed n vs => if vs.isEmpty then closed.insert n else closed) {}
 
-/-- An argument as an interned node when possible: a node, or a Logos term
-that `Node.ofEo` reads back exactly. -/
+/-- Intern the SMT nodes even inside packed words and argument lists. -/
 partial def internArg (a : PArg) : StateM InternState PArg := do
   match a with
   | .node n => return .node (← intern n)
-  | .term t =>
-    let some n := Node.ofEo [] t | return a
-    if @decide _ (Node.decTermEq n.toEo t) then return .node (← intern n) else return a
-  | .app head args => return .app head (← args.mapM internArg)
+  | .sort _ => return a
+  | .nodes _ false => return a
+  | .nodes xs true => return .nodes (← xs.mapM intern)
+  | .list op nil xs => return .list op nil (← xs.mapM intern)
+  | .bit i n => return .bit i (← intern n)
+  | .word bits => return .word (← bits.mapM internArg)
+  | .app op args => return .app op (← args.mapM internArg)
 
 private partial def argNodes : PArg → List Node
-  | .node n => [n]
-  | .term _ => []
-  | .app _ args => args.flatMap argNodes
+  | .node n | .bit _ n => [n]
+  | .sort _ => []
+  | .nodes _ false => []
+  | .nodes xs true | .list _ _ xs => xs
+  | .word args | .app _ args => args.flatMap argNodes
 
 structure ShareState where
   /-- How many times each node occurs: as a root, or as a child of distinct
@@ -105,6 +106,15 @@ structure PrintState where
   term written in full, its children as their names. -/
   bodies : Std.HashMap Key Term := {}
   defs : Array String := #[]
+  types : Node.CheckCache := {}
+
+/-- Get the type of the first operand before substituting any shared names.
+Reuse the traversal for nested operations and other steps in this proof. -/
+private def operandType (cs : Array Node) : StateM PrintState (Option TypeNode) := do
+  let some first := cs[0]? | return none
+  modifyGet fun st =>
+    let (checked, types) := (Node.readChecked first).run st.types
+    (checked.val.type?, { st with types })
 
 /-- The term of `n` for printing, with the defined subterms as their names;
 the definitions are added to the state, children first. -/
@@ -112,6 +122,12 @@ partial def sharedTerm (N : Eunoia.Names) (refs : Std.HashMap Key Nat)
     (closed : Std.HashSet Key) (n : Node) :
     StateM PrintState Term := do
   if let some t := (← get).terms.get? ⟨n⟩ then return t
+  let ty? ← match n with
+    | .app op cs =>
+      match op.eoShape with
+      | .rightAssocNil _ .typed | .typedList _ => operandType cs
+      | _ => pure none
+    | _ => pure none
   let (cs, rebuild) : Array Node × (List Term → Term) := match n with
     | .skolem id cs => (cs, id.toEo)
     -- (a typed nil from the type of the first child, not of its term here,
@@ -119,12 +135,16 @@ partial def sharedTerm (N : Eunoia.Names) (refs : Std.HashMap Key Nat)
     -- the structure of their arguments)
     | .app op cs => (cs, fun ts => match op.eoShape with
       | .rightAssocNil o .typed =>
-        if 2 ≤ ts.length then eoRightAssocNil o (typedNilOfType o (cs[0]!.smtTypeF)) ts else .Stuck
+        match ty? >>= listNil? o with
+        | some nil => if 2 ≤ ts.length then eoRightAssocNil o nil.toEo ts else .Stuck
+        | none => .Stuck
       | .typedList o =>
-        if 2 ≤ ts.length then
-          eoApp1 o (eoRightAssocNil UserOp._at__at_TypedList_cons
-            (typedNilOfType UserOp._at__at_TypedList_cons (cs[0]!.smtTypeF)) ts)
-        else .Stuck
+        match ty? with
+        | some ty =>
+          if 2 ≤ ts.length then
+            eoApp1 o (eoRightAssocNil ._at__at_TypedList_cons (.Apply (.UOp ._at__at_TypedList_nil) ty.toEo) ts)
+          else .Stuck
+        | none => .Stuck
       | sh => sh.toEo ts)
     | _ => (#[], fun _ => n.toEo)
   let body ← if cs.isEmpty then pure n.toEo else do
@@ -155,11 +175,31 @@ partial def sharedTerm (N : Eunoia.Names) (refs : Std.HashMap Key Nat)
   modify fun s => { s with terms := s.terms.insert ⟨n⟩ t, bodies := s.bodies.insert ⟨n⟩ body }
   return t
 
-private partial def sharedArg (N : Eunoia.Names) (refs : Std.HashMap Key Nat)
-    (closed : Std.HashSet Key) : PArg → StateM PrintState Term
-  | .term t => pure t
-  | .node n => sharedTerm N refs closed n
-  | .app head args => return (← args.mapM (sharedArg N refs closed)).foldl Term.Apply head
+/-- Translate only at the printing boundary. The shared printer and the
+independent checker in the tests use the same CPC representation. -/
+private partial def translateArg {m : Type → Type} [Monad m] [Inhabited (m Term)]
+    (translate : Node → m Term) : PArg → m Term
+  | .node n => translate n
+  | .sort t => pure t.toEo
+  | .nodes xs false => return eoList (xs.map Node.toEo)
+  | .nodes xs true => return eoList (← xs.mapM translate)
+  | .list op nil xs => return eoRightAssocNil op nil.toEo (← xs.mapM translate)
+  | .bit i n => return .Apply (.UOp1 ._at_bit (.Numeral i)) (← translate n)
+  | .word bits => return eoRightAssocNil ._at_from_bools (.Binary 0 0) (← bits.mapM (translateArg translate))
+  | .app op args => do
+    let ts ← args.mapM (translateArg translate)
+    -- Packed words have no SMT type. Their width determines the list end.
+    match op.eoShape, args with
+    | .rightAssocNil head _, .word bits :: _ =>
+      let some nil := listNil? head (.bitVector bits.length) | return .Stuck
+      return eoRightAssocNil head nil.toEo ts
+    | shape, _ => return shape.toEo ts
+
+def PArg.toEo (arg : PArg) : Term := translateArg (m := Id) Node.toEo arg
+
+private def sharedArg (N : Eunoia.Names) (refs : Std.HashMap Key Nat)
+    (closed : Std.HashSet Key) : PArg → StateM PrintState Term :=
+  translateArg (sharedTerm N refs closed)
 
 /-- Print the proof `steps` of `(= t s)` as Eunoia commands: the given
 declarations, the definitions of the shared terms, the assumption

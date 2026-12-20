@@ -1,5 +1,5 @@
+import TelosTests.ProofCheck
 import Telos.Rewriter.Rewrite
-import Telos.Core.Proof.Emit
 
 /-! One-bit comparisons simplify in both orientations, with checked CPC proofs.
 Wider comparisons and comparisons without a constant keep their word form. -/
@@ -16,7 +16,7 @@ private def comp (a b : Node) : Node := mkNode .BITVECTOR_COMP #[a, b]
 
 private def checks (n expected : Node) : Bool :=
   let r := rewriteCert n
-  r.1 == expected && (Proof.proofOf r).isOk
+  r.1 == expected && Proof.checkRewrite r
 
 #guard checks (comp x (bit 1)) x
 #guard checks (comp (bit 1) x) x

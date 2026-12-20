@@ -5,17 +5,13 @@ import Telos.Core.Node.Order
 /-!
 # Building certified rewrites
 
-Combinators for theory strategies. A strategy decides, as cvc5 does, what a node
-should rewrite to. Every change it makes is a CPC step, so the result is
-`Certified` and needs no proof. When a step it expects to apply is rejected by
-the checker, the combinators keep the result so far, which is sound but may
-differ from cvc5. Fuzzing against cvc5 finds such cases.
+Strategies propose a result and certify it using checks on Telos nodes.
+An unsupported rule or a failed side condition leaves the input unchanged.
 -/
 
 open Eo
 
 namespace Telos
-
 
 /-- Rewrite by a named CPC rewrite rule. -/
 def byRule (name : String) (n : Node) : Option (Rw n) := rewriteByNodes name n
@@ -47,12 +43,6 @@ def byTemplatePrem (r : TRule) (args : List Node) {a b : Node} (p : Certified a 
       (fun i hi => by cases i with | zero => exact .refl b | succ i => simp at hi)
       (.refl m)⟩
   else none
-
-/-- Rewrite `n` to `m` by Logos's checker, running the rule `r` on `(= n m)`. -/
-def byChecker (r : CRule) (n m : Node) : Option (Rw n) :=
-  let F := Profile.time "strategy: theory replay formula" (fun _ => ruleName r) fun _ =>
-    Node.eqFormulaShared n m
-  applyCmdsToFormula (.cons (.step r (.cons F.1 .nil) .nil) .nil) n m (fun _ => F)
 
 /-- Rewrite by a native quantifier check, including splitting a merged binder. -/
 def byQuantRewrite (r : QuantRewrite.Rule) (n m : Node) : Option (Rw n) :=
@@ -94,19 +84,20 @@ private def byReNullable (n m : Node) : Option (Rw n) :=
     some ⟨m, .static .reNullable h (.refl m)⟩
   else none
 
-private def byReEval (r : ReEvalBoundary.Rule) (n m : Node) : Option (Rw n) :=
-  if ReEvalBoundary.handles r n then
-    if h : Profile.time "static: side conditions" (fun _ => ruleName r.cpc)
-        (fun _ => ReEvalBoundary.check r n m) = true then
-      some ⟨m, .static (.reEvalBoundary r) h (.refl m)⟩
+/-- No scan is needed for the empty string or an index outside it. -/
+def byReBoundary (r : ReEvalBoundary.Rule) (n : Node) : Option (Rw n) :=
+  match hr : ReEvalBoundary.rhs? r n with
+  | none => none
+  | some m =>
+    if h : (Node.eqNode n m).checkedBool then
+      some ⟨m, .static (.reEvalBoundary r) (Bool.and_eq_true_iff.mpr ⟨beq_iff_eq.mpr hr, h⟩) (.refl m)⟩
     else none
-  else byChecker r.cpc n m
 
 /-- A native regex search, with `none` for inputs outside its domain. -/
-def byReIndexOf (n : Node) : Option (Option (Rw n)) :=
+def byReIndexOf (n : Node) : Option (Rw n) :=
   match hi : ReSearch.indexInput? n with
-  | none => none
-  | some input => some <| Profile.time "static: side conditions" (fun _ => "str_indexof_re_eval") fun _ =>
+  | none => byReBoundary .indexOf n
+  | some input => Profile.time "static: side conditions" (fun _ => "str_indexof_re_eval") fun _ =>
     match hr : ReSearch.indexRhs? input with
     | none => none
     | some m =>
@@ -116,10 +107,10 @@ def byReIndexOf (n : Node) : Option (Option (Rw n)) :=
       else none
 
 /-- A native first-match replacement, with `none` for inputs outside its domain. -/
-def byReReplace (n : Node) : Option (Option (Rw n)) :=
+def byReReplace (n : Node) : Option (Rw n) :=
   match hi : ReSearch.replaceInput? n with
-  | none => none
-  | some input => some <| Profile.time "static: side conditions" (fun _ => "str_replace_re_eval") fun _ =>
+  | none => byReBoundary .replace n
+  | some input => Profile.time "static: side conditions" (fun _ => "str_replace_re_eval") fun _ =>
     match hr : ReSearch.replaceRhs? input with
     | none => none
     | some m =>
@@ -129,10 +120,10 @@ def byReReplace (n : Node) : Option (Option (Rw n)) :=
       else none
 
 /-- A native replace-all step, with `none` for inputs outside its domain. -/
-def byReReplaceAll (n : Node) : Option (Option (Rw n)) :=
+def byReReplaceAll (n : Node) : Option (Rw n) :=
   match hi : ReReplaceAll.input? n with
-  | none => none
-  | some input => some <| Profile.time "static: side conditions" (fun _ => "str_replace_re_all_eval") fun _ =>
+  | none => byReBoundary .replaceAll n
+  | some input => Profile.time "static: side conditions" (fun _ => "str_replace_re_all_eval") fun _ =>
     match hr : ReReplaceAll.rhs? input with
     | none => none
     | some m =>
@@ -158,7 +149,7 @@ private def byReComposite (n m : Node) : Option (Rw n) :=
   | none =>
     if ReComposite.blocked n then none
     else match hs : ReComposite.single? n with
-      | none => byChecker .str_in_re_eval n m
+      | none => none
       | some .stuck => none
       | some (.value b) =>
         if h : Node.mkBool b = m ∧ (Node.eqNode n m).checkedBool then
@@ -250,12 +241,10 @@ def byMulOverflow (s : Bool) (n : Node) : Option (Rw n) := do
       else none
   else none
 
-/-- Rewrite `n` to `m`, validated by a CPC rule that takes the equation
-`(= n m)` as its argument (for example `aci_norm` or `absorb`). This is how
-results computed by unverified code are certified. -/
+/-- Certify the proposed equation using the node check for the named rule.
+An unrecognized rule cannot certify a rewrite. -/
 def checkBy (r : CRule) (n m : Node) : Option (Rw n) :=
   match r with
-  -- (statically: no checker runs)
   | .aci_norm => byAci n m
   | .absorb => byAbsorb n m
   | .bv_umulo_elim => (byMulOverflow false n).filter (·.1 == m)
@@ -284,22 +273,10 @@ def checkBy (r : CRule) (n m : Node) : Option (Rw n) :=
   | .dt_updater_elim => byDtRewrite .updaterElim n m
   | .str_in_re_sigma => byReSigma false n m
   | .str_in_re_sigma_star => byReSigma true n m
-  | .str_indexof_re_eval =>
-    match byReIndexOf n with
-    | some result => result.filter (·.1 == m)
-    | none => byReEval .indexOf n m
-  | .str_replace_re_eval =>
-    match byReReplace n with
-    | some result => result.filter (·.1 == m)
-    | none => byReEval .replace n m
-  | .str_replace_re_all_eval =>
-    match byReReplaceAll n with
-    | some result => result.filter (·.1 == m)
-    | none => byReEval .replaceAll n m
-  | .str_in_re_consume =>
-    match byReConsume n with
-    | some result => result.filter (·.1 == m)
-    | none => byChecker .str_in_re_consume n m
+  | .str_indexof_re_eval => (byReIndexOf n).filter (·.1 == m)
+  | .str_replace_re_eval => (byReReplace n).filter (·.1 == m)
+  | .str_replace_re_all_eval => (byReReplaceAll n).filter (·.1 == m)
+  | .str_in_re_consume => (byReConsume n).join.filter (·.1 == m)
   | .str_overlap_split_ctn => byStrOverlap .splitContains n m
   | .str_overlap_endpoints_ctn => byStrOverlap .contains n m
   | .str_overlap_endpoints_indexof => byStrOverlap .indexOf n m
@@ -313,7 +290,7 @@ def checkBy (r : CRule) (n m : Node) : Option (Rw n) :=
     | some (.sequence _) =>
       if SeqMultiset.handles n then
         (missingUnit n m).map fun p => ⟨m, p⟩
-      else (missingUnitInConcat n m).orElse fun _ => byChecker .str_ctn_multiset_subset n m
+      else missingUnitInConcat n m
     | _ => none
   | .str_in_re_eval =>
     match n with
@@ -325,13 +302,13 @@ def checkBy (r : CRule) (n m : Node) : Option (Rw n) :=
     | .app (.kind .STRING_IN_REGEXP) ⟨[.const (.string s), re]⟩ =>
       let n := ReSigma.membership (.const (.string s)) re
       if (ReAtom.form? re).isSome then byReAtom n m else byReComposite n m
-    | n => byChecker .str_in_re_eval n m
+    | _ => none
   | .str_in_re_concat_star_char =>
     if h : Profile.time "static: side conditions" (fun _ => "str_in_re_concat_star_char")
         (fun _ => ReSigma.concatStarCheck n m) = true then
       some ⟨m, .static .reConcatStar h (.refl m)⟩
     else none
-  | r => byChecker r n m
+  | _ => none
 
 /-- Expand a loop and certify the result without computing the expansion twice. -/
 def byReLoop (n : Node) : Option (Rw n) :=

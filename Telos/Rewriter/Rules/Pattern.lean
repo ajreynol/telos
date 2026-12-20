@@ -9,11 +9,9 @@ pattern of its left-hand side, which pattern variables are the rule's `:args`,
 and the terms its premises evaluate. The table of all of them is generated from
 the Eunoia signature (`Telos/Rewriter/Rules/Generated.lean`, by `scripts/gen/rules.py`).
 
-Logos's checker validates each step (`Telos/Core/Step/Certified.lean`). A spec may
-also describe the right-hand side, so that the result need not be read back from
-the term Logos's program computes; where it does not, or where that is another
-term, the result is read back. So the specs, the generator and the matcher (`Telos/Rewriter/Rules/Match.lean`) are
-untrusted: a wrong spec only means that a rewrite is missed.
+Only a successful node check can certify a match. The optional right-hand
+side also lets proof export recover intermediate results directly from the
+substitution. The generator and matcher are untrusted.
 -/
 
 open Eo

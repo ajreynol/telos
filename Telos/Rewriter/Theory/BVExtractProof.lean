@@ -1,5 +1,5 @@
 import Telos.Rewriter.Theory.BVNorm
-import Telos.Rewriter.Rules.Replay
+import Telos.Rewriter.Rules.Emit
 
 /-!
 # The CPC proofs of the rewriter's semantic bit-vector steps
@@ -38,19 +38,49 @@ def bitwiseRules : Kind → List String
       "bv-xor-duplicate", "bv-xor-ones"]
   | _ => []
 
-/-- A certificate that `cur` rewrites to `target`: `aci_norm` or `absorb`
-directly, or after evaluating a variable-free `cur`, grouping the constants or
-applying a simplification rule. -/
-partial def reach (target : Node) : Nat → (cur : Node) → Option (Rw cur)
+open Proof
+
+/-- Match a single step of a semantic proof on nodes. A rule may produce an
+ill-typed intermediate result even if its arithmetic premises hold, e.g.
+extracting through the first bit above the low word. Try the next match in
+that case. Only emit the proof once the search reaches its target. -/
+def matchRule (n : Node) (name : String) : Option (Node × EmitM Nat) := do
+  let r ← findRule? name
+  r.firstMatch n none fun mt => do
+    let m ← r.rhsNode mt.1 <|> do
+      -- Cancelling the only two operands leaves the XOR identity.
+      guard (n.getChildren.size == 2)
+      let zero := mkBv (← n.checkedWidth) 0
+      match r.rule with
+      | .bv_xor_simplify_1 => some zero
+      | .bv_xor_simplify_2 | .bv_xor_simplify_3 => some (mkNode .BITVECTOR_NOT #[zero])
+      | _ => none
+    guard (n.sameCheckedType m)
+    let lhs ← if r.lhs.hasBvLit then toSymbolic n (← r.lhs.instantiate mt.1 (sym := true))
+      else some (Rw.id n)
+    let rhs := if hasIntToBv m then foldIntToBv m else Rw.id m
+    return (rhs.1, do
+      let pre ← emitChain lhs.2
+      let fact ← r.emit mt
+      closeChain n ((pre.push fact) ++ (← emitChain rhs.2)))
+
+/-- Search on nodes, retaining only how to emit the successful chain. -/
+def reach (target : Node) : Nat → Node → Option (EmitM (Array Nat))
   | 0, _ => none
-  | fuel + 1, cur =>
-    if cur == target then some (Rw.id cur) else
-    firstOf [fun _ => byAci cur target, fun _ => byAbsorb cur target,
-      fun _ => if cur.vars.isEmpty && !cur.isConst then (byEvaluate cur).bind (·.next? (reach target fuel))
-        else none,
-      fun _ => (groupConsts cur).bind (·.next? (reach target fuel)),
-      fun _ => (firstOf ((bitwiseRules cur.getKind).map fun r _ => rewriteBy r cur)).bind
-        (·.next? (reach target fuel))]
+  | fuel + 1, cur => do
+    if cur == target then return pure #[]
+    if let some r := byAci cur target <|> byAbsorb cur target then return emitChain r.2
+    let via (step : Option (Rw cur)) := do
+      let r ← step
+      let tail ← reach target fuel r.1
+      return (do return (← emitChain r.2) ++ (← tail) : EmitM (Array Nat))
+    if cur.vars.isEmpty && !cur.isConst then
+      if let some p := via (byEvaluate cur) then return p
+    if let some p := via (groupConsts cur) then return p
+    (bitwiseRules cur.getKind).findSome? fun name => do
+      let (m, fact) ← matchRule cur name
+      let tail ← reach target fuel m
+      return (do return #[← fact] ++ (← tail) : EmitM (Array Nat))
 
 end Telos.BvNorm
 
@@ -58,35 +88,46 @@ namespace Telos.BvExtractProof
 
 open Proof
 
-/-- The rewrite of an extract of a concatenation of `j` children, by CPC's rules. -/
-def byRules (n : Node) : Nat → Option (Rw n)
-  | 0 | 1 => none
+/-- Peel the low word. For a slice crossing the boundary, continue in
+the high child and lift its proof through the binary concatenation. -/
+private def byRules (n : Node) : Nat → EmitM (Node × Nat)
+  | 0 | 1 => throw "bvExtractConcat: no proof"
   | j + 1 => do
-    let r ← ["bv-extract-concat-1", "bv-extract-concat-2", "bv-extract-concat-3"].findSome? (rewriteBy · n)
-    return match r.1.getKind with
-      | .BITVECTOR_CONCAT => r.next fun m => Rw.congrArg m 0 fun c => byRules c j
-      | _ => r.next fun m => byRules m j
+    -- Rule 1 lands inside the last operand. Stop even when that
+    -- operand is itself a concatenation.
+    if let some (m, fact) := BvNorm.matchRule n "bv-extract-concat-1" then
+      return (m, ← fact)
+    let some (m, emitStep) := ["bv-extract-concat-2", "bv-extract-concat-3"].findSome?
+        (BvNorm.matchRule n) | throw "bvExtractConcat: no match"
+    let p ← emitStep
+    if j < 2 then return (m, p)
+    let .app (.kind .BITVECTOR_CONCAT) #[hi, lo] := m | do
+      let (k, q) ← byRules m j
+      return (k, ← closeChain n #[p, q])
+    let (k, q) ← byRules hi j
+    let refl ← push ⟨.refl, [.node lo], [], .step⟩
+    let lifted ← congStep m (.kind .BITVECTOR_CONCAT) [q, refl]
+    return (.mkNode .BITVECTOR_CONCAT #[k, lo], ← closeChain n #[p, lifted])
 
 def emit (cs : Array Node) (n k : Node) : EmitM Nat := do
-  let some r := byRules n cs.size | throw "bvExtractConcat: no proof"
-  let some r := (if r.1 == k then some r else r.next? (byAci · k))
-    | throw "bvExtractConcat: the proof has another result"
-  closeChain n (← emitChain r.2)
-
-/-- The merges of the extracts of a concatenation of `j` children. -/
-def mergesByRules (n : Node) : Nat → Rw n
-  | 0 => .id n
-  | j + 1 => match rewriteBy "bv-concat-extract-merge" n with
-    | some r => r.trans (mergesByRules r.1 j)
-    | none => .id n
+  let (m, p) ← byRules n cs.size
+  if m == k then return p
+  let some r := byAci m k | throw "bvExtractConcat: the proof has another result"
+  closeChain n (#[p] ++ (← emitChain r.2))
 
 def emitMerge (cs : Array Node) (n k : Node) : EmitM Nat := do
-  let r := mergesByRules n cs.size
-  if r.1 != k then throw "bvConcatMerge: the proof has another result"
-  closeChain n (← emitChain r.2)
+  let mut cur := n
+  let mut facts := #[]
+  for _ in [:cs.size] do
+    if cur == k then break
+    let some (m, fact) := BvNorm.matchRule cur "bv-concat-extract-merge" | throw "bvConcatMerge: no match"
+    facts := facts.push (← fact)
+    cur := m
+  if cur != k then throw "bvConcatMerge: the proof has another result"
+  closeChain n facts
 
 def emitWhole (n k : Node) : EmitM Nat := do
-  let some r := rewriteBy "bv-extract-whole" n | throw "bvExtractWhole: no proof"
+  let some r := rewriteByNodes "bv-extract-whole" n | throw "bvExtractWhole: no proof"
   if r.1 != k then throw "bvExtractWhole: the proof has another result"
   closeChain n (← emitChain r.2)
 
@@ -95,24 +136,18 @@ For rules matching a literal, also expand the literal on the input and undo
 the expansion of the zero suffix on the output. -/
 private def emitMatched (name : String) (n k : Node) : EmitM Nat := do
   let some rule := findRule? name | throw s!"unknown rule {name}"
-  let some (l, cmds, r) := rule.firstMatch n none (fun mt => do
+  let some (l, mt, r) := rule.firstMatch n none (fun mt => do
     let l ← toSymbolic n (← rule.lhs.instantiate mt.1 (sym := true))
     let r ← toSymbolic k (← rule.rhsNode mt.1)
-    return (l, (← rule.cmds mt).1, r))
+    return (l, mt, r))
     | throw s!"{name}: no match for the certified equation"
   let lhs ← emitChain l.2
-  let fact ← emitCmds cmds
+  let fact ← rule.emit mt
   let rhs ← emitChain r.2
   if rhs.isEmpty then closeChain n (lhs.push fact)
   else
     let back ← push ⟨.symm, [], [← closeChain k rhs], .step⟩
     closeChain n ((lhs.push fact).push back)
-
-/-- The bitwise proof search can itself use XOR with all ones. -/
-private def bitwiseExt : Ext := { Ext.none with
-  semantic := fun p n k => match p with
-    | .bvWord (.xorOnes ..) => emitMatched "bv-xor-ones" n k
-    | _ => Ext.none.semantic p n k }
 
 /-- A proof of `(= n k)` for two exclusive ors of the same sum. A term and its
 negation cancel to a constant in `k`, as in cvc5's `XorSimplify`, but to a
@@ -120,22 +155,22 @@ negation by CPC's rules: `n` is `(bvnot x)`, which `(bvxor 1…1 x)` is too, by
 `bv-xor-ones`; the proof goes on from there, with a pair less. -/
 partial def emitXor (n k : Node) : EmitM Nat := do
   if let some r := BvNorm.reach k (n.getChildren.size + 2) n then
-    if r.1 == k then return ← closeChain n (← emitChainWith bitwiseExt r.2)
-  let some r := ["bv-xor-simplify-2", "bv-xor-simplify-3"].findSome? (rewriteBy · n)
+    return ← closeChain n (← r)
+  let some (neg, fact) := ["bv-xor-simplify-2", "bv-xor-simplify-3"].findSome? (BvNorm.matchRule n)
     | throw "bvXorNorm: no proof"
-  let .app (.kind .BITVECTOR_NOT) #[x] := r.1 | throw "bvXorNorm: not a negation"
+  let .app (.kind .BITVECTOR_NOT) #[x] := neg | throw "bvXorNorm: not a negation"
   let some w := BvNorm.width? n | throw "bvXorNorm: not a bit-vector"
   let xs := if x.getKind == .BITVECTOR_XOR then x.getChildren else #[x]
   let m := Node.mkNode .BITVECTOR_XOR (#[BvNorm.mkBv w (-1)] ++ xs)
-  let p₁ ← closeChain n (← emitChain r.2)
-  let p₂ ← push ⟨.symm, [], [← emitMatched "bv-xor-ones" m r.1], .step⟩
+  let p₁ ← fact
+  let p₂ ← push ⟨.symm, [], [← emitMatched "bv-xor-ones" m neg], .step⟩
   push ⟨.trans, [], [p₁, p₂, ← emitXor m k], .step⟩
 
 def emitBits (n k : Node) : EmitM Nat := do
   let some r := BvNorm.reach k (n.getChildren.size + 2) n | throw "bvBitNorm: no proof"
-  closeChain n (← emitChainWith bitwiseExt r.2)
+  closeChain n (← r)
 
-/-- The CPC rule of a `WordRule`. Match the folding performed by `RuleSpec.apply`
+/-- The CPC rule of a `WordRule`. Match the folding performed by `RuleSpec.applyNodes`
 on the result. A symbolic result can still have constant `int_to_bv` subterms. -/
 private def emitWordResult (n k : Node) (r : Option (Rw n)) : EmitM Nat := do
   let some r := r | throw "bvWord: no proof"
@@ -168,14 +203,14 @@ def emitWord (w : WordRule) (n k : Node) : EmitM Nat :=
       | .or => .bv_nor_eliminate
       | .xor => .bv_xnor_eliminate
     push ⟨rule, [.node x, .node y], [], .step⟩
-  | .slicing .. => emitWordResult n k (checkBy .bv_bitwise_slicing n k)
-  | .extractNot .. => emitWordResult n k (rewriteBy "bv-extract-not" n)
-  | .extractExtract .. => emitWordResult n k (rewriteBy "bv-extract-extract" n)
-  | .subEliminate .. => emitWordResult n k (rewriteBy "bv-sub-eliminate" n)
-  | .zeroExtend .. => emitWordResult n k (rewriteBy "bv-zero-extend-eliminate" n)
-  | .shlConst .. => emitWordResult n k (rewriteBy "bv-shl-by-const-1" n)
-  | .lshrConst .. => emitWordResult n k (rewriteBy "bv-lshr-by-const-1" n)
-  | .ashrConst .. => emitWordResult n k (rewriteBy "bv-ashr-by-const-1" n)
+  | .slicing .. => push ⟨.bv_bitwise_slicing, [.node (Node.eqNode n k)], [], .step⟩
+  | .extractNot .. => emitWordResult n k (rewriteByNodes "bv-extract-not" n)
+  | .extractExtract .. => emitWordResult n k (rewriteByNodes "bv-extract-extract" n)
+  | .subEliminate .. => emitWordResult n k (rewriteByNodes "bv-sub-eliminate" n)
+  | .zeroExtend .. => emitWordResult n k (rewriteByNodes "bv-zero-extend-eliminate" n)
+  | .shlConst .. => emitWordResult n k (rewriteByNodes "bv-shl-by-const-1" n)
+  | .lshrConst .. => emitWordResult n k (rewriteByNodes "bv-lshr-by-const-1" n)
+  | .ashrConst .. => emitWordResult n k (rewriteByNodes "bv-ashr-by-const-1" n)
 
 end Telos.BvExtractProof
 

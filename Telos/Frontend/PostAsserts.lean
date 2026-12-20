@@ -1,3 +1,4 @@
+import Telos.Frontend.ProofCheck
 import Std.Data.HashMap
 import Std.Data.HashSet
 import Telos.Frontend.Script
@@ -198,18 +199,17 @@ def printPostAsserts (sc : Script) (out : Array Node) (defs : List Node) : Strin
   "\n".intercalate lines ++ "\n"
 
 /-- The CPC proof of the preprocessing `p` of the assertions `as`, printed in
-parentheses as cvc5's `get-proof` prints a proof; with `check`, first checked
-by Logos. -/
+parentheses as cvc5's `get-proof` prints a proof; with `check`, validate
+the printed text before returning it. -/
 def ppProof (sc : Script) (as : List Node) (p : Preprocess.Pipeline (Preprocess.inputNode as))
     (check : Bool) : Except String String := do
   let steps ← Profile.time "proof" (fun _ => "emit") fun _ =>
     Proof.emitProof p (X := Preprocess.preprocessExt)
   if steps.isEmpty then throw "preprocessing did not change the assertions"
-  if check then
-    let _ ← Profile.time "proof" (fun _ => "check") fun _ =>
-      Proof.checkProof steps (eqFormula (Preprocess.inputNode as) p.1)
   let text := Profile.time "proof" (fun _ => "print") fun _ =>
     Proof.renderShared sc.names sc.decls steps (Preprocess.inputNode as) p.1
+  if check then
+    Profile.time "proof" (fun _ => "check") fun _ => ProofCheck.validate text
   return "(\n" ++ text ++ ")\n"
 
 /-- The result of `--post-asserts`: the output, and the proof if requested. -/

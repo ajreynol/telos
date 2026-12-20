@@ -6,7 +6,7 @@ import Telos.Rewriter.Rules.Pattern
 
 `RuleSpec.firstMatch` tries, in turn, each way the left-hand side of a rule matches a node,
 and `RuleSpec.applyNodes` turns a match into a certified rewrite. Theory rewrites use only node
-certificates. Proof export can supply a separate handler for other rules.
+certificates. Proof export uses `firstMatch` to recover rule arguments.
 This file is untrusted (see `Pattern.lean`).
 -/
 
@@ -89,7 +89,7 @@ abbrev Subst := Array (Option Binding)
 
 /-- Whether two bindings are the same run of children or node. The seed of a
 list only gives the type of its nil, so it is not compared: the first binding
-is kept, and a nil of the wrong type would be rejected by the checker. -/
+is kept. The rule’s native side conditions still have to hold. -/
 def Binding.same : Binding → Binding → Bool
   | .list k es _, .list k' es' _ => k == k' && es == es'
   | b, b' => b == b'
@@ -862,10 +862,8 @@ private def pullUpStep (op : BitOp) (split : PullUp) (n : Node) : Option (Rw n) 
         (args.extract (i + 1) args.size).toList) n then return r
   none
 
-/-- Match on nodes before folding `int_to_bv` applications. Only proof
-reconstruction and the rule database supply a handler for additional matches. -/
-def applyRaw (r : RuleSpec) (n : Node) (prove : Option PremiseProver := none)
-    (other : PMatch → Option (Rw n) := fun _ => none) : Option (Rw n) :=
+/-- Match on nodes before folding `int_to_bv` applications. -/
+def applyRaw (r : RuleSpec) (n : Node) (prove : Option PremiseProver := none) : Option (Rw n) :=
   let pull := fun op split =>
     Profile.time "static: side conditions" (fun _ => r.name) (fun _ => pullUpStep op split n)
   match r.rule with
@@ -1073,7 +1071,7 @@ def applyRaw (r : RuleSpec) (n : Node) (prove : Option PremiseProver := none)
     | .str_substr_concat2 => substrConcatTailStep n mt
     | _ => match TRule.ofRule r.rule with
       | some tr => r.staticStep tr n mt
-      | none => other mt
+      | none => none
 
 /-- Fold symbolic bit-vector literals on the certified right-hand side. -/
 def finish {n : Node} (rw : Rw n) : Rw n :=

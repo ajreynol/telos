@@ -18,10 +18,9 @@ functions (by `theoryOf`), and `distinct`.
   constants (`distinct-true`), and otherwise, for at most 10 children, the
   conjunction of the pairwise disequalities (`blastDistinct`, `distinct-elim`).
   Cardinality and distinct primitive literals use `DistinctCheck`. Small
-  lists of nullary constructors, empty sets or literal singletons expand
-  to pairwise disequalities.
-  Other compound constants still use the CPC checker. Repeated children and
-  the expansion into disequalities have their own certificates (`distinctDup`, `distinctElim`).
+  lists of compound constants also expand to pairwise disequalities.
+  Repeated children and the expansion into disequalities have their own
+  certificates (`distinctDup`, `distinctElim`).
 
 Not ported:
 * "uninterpreted constants are all distinct": telos has no uninterpreted
@@ -51,14 +50,6 @@ private def distinctResult (value : Bool) (n : Node) : Option (Rw n) :=
     some ⟨m, .static (.distinct value) h (.refl m)⟩
   else none
 
-/-- After `distinctElim`, constructor clashes or set membership witnesses
-can discharge each disequality on nodes. -/
-private def simpleConstant : Node → Bool
-  | .app (.node .APPLY_CONSTRUCTOR (.const (.dtCons ..))) #[] => true
-  | .const (.emptySet _) => true
-  | .app (.kind .SET_SINGLETON) #[c] => (DistinctCheck.literalType c).isSome
-  | _ => false
-
 /-- cvc5's `TheoryUfRewriter::rewriteDistinct`. -/
 def rewriteDistinct (n : Node) (cs : Array Node) : Option (Rw n) :=
   if ((cs[0]? >>= Node.typeHint).map (cardLessThan · cs.size)).getD false then distinctResult false n
@@ -67,9 +58,7 @@ def rewriteDistinct (n : Node) (cs : Array Node) : Option (Rw n) :=
     (distinctResult true n).orElse fun _ =>
       (findDup cs).bind fun (i, j) => distinctDup n i j
   else if let some (i, j) := findDup cs then distinctDup n i j
-  else if cs.all (·.isConst) then
-    if cs.size ≤ 10 && cs.all simpleConstant then distinctElim n
-    else checkBy .distinct_true n mkTrue
+  -- Constructor clashes and set membership witnesses can discharge the pairs.
   else if cs.size ≤ 10 then distinctElim n
   else none
 

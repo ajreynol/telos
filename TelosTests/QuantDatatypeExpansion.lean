@@ -1,5 +1,5 @@
+import TelosTests.ProofCheck
 import Telos.Rewriter.Rewrite
-import Telos.Core.Proof.Emit
 import Telos.Solver.Theory.Quantifiers.LemmaProof
 
 /-! Tester-guided datatype expansion preserves the remaining binders, avoids
@@ -20,9 +20,9 @@ private def q : Node := forallNode #[d] body
 
 private def checks (n expected : Node) : Bool :=
   let r := rewriteCert n
-  r.1 == expected && (Proof.proofOf r rewriterExt).isOk
+  r.1 == expected && Proof.checkRewrite r rewriterExt
 
-#guard (dtVarExpand q).any fun r => (Proof.proofOf r rewriterExt).isOk
+#guard (dtVarExpand q).any fun r => Proof.checkRewrite r rewriterExt
 #guard checks q (forallNode #[mkBoundVar "@dtexpand.0" .integer]
   (applyUF p #[mkBoundVar "@dtexpand.0" .integer]))
 
@@ -45,10 +45,10 @@ private def checks (n expected : Node) : Bool :=
 private def patterns : Node := mkNode .INST_PATTERN_LIST #[mkNode .INST_PATTERN #[selector]]
 private def patterned : Node := mkNode .FORALL #[mkNode .BOUND_VAR_LIST #[d], body, patterns]
 
-#guard (dtVarExpand patterned).any fun r => (Proof.proofOf r rewriterExt).isOk
+#guard (dtVarExpand patterned).any fun r => Proof.checkRewrite r rewriterExt
 #guard
   let r := rewriteCert patterned (strictUserPatterns := true)
-  r.1.getChildren[0]? == some (mkNode .BOUND_VAR_LIST #[d]) && (Proof.proofOf r rewriterExt).isOk
+  r.1.getChildren[0]? == some (mkNode .BOUND_VAR_LIST #[d]) && Proof.checkRewrite r rewriterExt
 
 -- An unguarded datatype variable does not request this rewrite.
 #guard (dtVarExpand (forallNode #[d] (applyUF p #[selector]))).isNone

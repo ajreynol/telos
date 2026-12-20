@@ -1,3 +1,4 @@
+import TelosTests.ProofCheck
 import Telos.Solver.Theory.Strings.LemmaProof
 import Telos.Solver.Theory.Arith.Nl.LemmaProof
 import Telos.Solver.Theory.Datatypes.LemmaProof
@@ -17,7 +18,7 @@ open Telos Node Solver
 private def staticProof (lem : Node) (p : EqProof) : Bool :=
   match p with
   | .symm (.staticT proc n m _) =>
-    EqProof.check #[] p == some (lem, mkTrue) && decide (ProvesEq (proc.cmds n m) n m)
+    EqProof.check #[] p == some (lem, mkTrue) && Telos.Proof.checkStatic proc n m
   | _ => false
 
 private def check (id : String) (lem : Node) : Bool :=
@@ -132,7 +133,7 @@ private def eagerOf (t : Node) : Node := (StringsLemma.eager t).getD mkTrue
 #guard
   match Preprocess.stringsPpRewrite (mkNode .STRING_FROM_CODE #[idx]) with
   | some (_, some ⟨m, .static (p@(.stringEagerReduction _)) _ (.refl _)⟩) =>
-    m == eagerOf (mkNode .STRING_FROM_CODE #[idx]) && decide (ProvesEq (p.cmds mkTrue m) mkTrue m)
+    m == eagerOf (mkNode .STRING_FROM_CODE #[idx]) && Telos.Proof.checkStatic p mkTrue m
   | _ => false
 
 /-! Reductions of the extended functions, in CPC's form (skolems of terms not
@@ -228,7 +229,7 @@ private def listType : TypeNode :=
   let conc := eqNode t (DType.getInstCons t listType 1)
   match Datatypes.LemmaProof.testerInst tester conc with
   | some (p@(.staticT proc n m _)) =>
-    EqProof.check #[] p == some (tester, conc) && decide (ProvesEq (proc.cmds n m) n m)
+    EqProof.check #[] p == some (tester, conc) && Telos.Proof.checkStatic proc n m
   | _ => false
 #guard
   let t := Node.var "xs" listType
@@ -269,7 +270,7 @@ private def leaf := DType.mkCons treeType 0 #[]
     { id := "DATATYPES_CYCLE", conf := lits, cycle := #[(child, inner, 1), (root, outer, 0)] }
   match (Uf.EE.conflictOfDt {} lits cf).run' {} with
   | .ok (as, p@(.trans _ (.cert n m (.static proc@(.dtRewrite (.cycle [0, 1])) ..)))) =>
-    EqProof.checkConflict as p && decide (ProvesEq (proc.cmds n m) n m)
+    EqProof.checkConflict as p && Telos.Proof.checkStatic proc n m
   | _ => false
 
 #guard DtRewrite.check (.cycle [1]) (eqNode root (branch child root)) mkFalse
@@ -339,7 +340,7 @@ private def outer := forallNode #[x] (patterned x)
   let lem := eqNode outer bare
   match Quantifiers.LemmaProof.prove { id := "QUANTIFIERS_REDUCE_ALPHA_EQ", lem } with
   | some p@(.eqTrue (.cert n m (.static proc@(.quantRewrite .patterns) ..))) =>
-    EqProof.check #[] p == some (lem, mkTrue) && decide (ProvesEq (proc.cmds n m) n m)
+    EqProof.check #[] p == some (lem, mkTrue) && Telos.Proof.checkStatic proc n m
   | _ => false
 #guard !(QuantRewrite.sameModuloPatterns outer (forallNode #[y] (patterned x)))
 #guard !(QuantRewrite.sameModuloPatterns (mkNode .ADD #[x, y, one]) (mkNode .ADD #[x, y]))
@@ -426,13 +427,13 @@ private def concatContainment {n : Node} (r : Option (Rw n)) (v : Node) : Bool :
   let a : Node := .var "a" (.sequence .integer)
   let b : Node := .var "b" (.sequence .integer)
   let n := StrOverlap.contains (mkNode .STRING_CONCAT #[a, b]) b
-  let prove : PremiseProver := fun p _ => rewriteBy "str-contains-refl" p
-  concatContainment (rewriteByWith prove "str-contains-concat-find" n) mkTrue
+  let prove : PremiseProver := fun p _ => rewriteByNodes "str-contains-refl" p
+  concatContainment (rewriteByNodes "str-contains-concat-find" n (some prove)) mkTrue
 #guard
   let a : Node := .const (.string [97])
   let b : Node := .const (.string [98])
   let n := StrOverlap.contains a (mkNode .STRING_CONCAT #[a, b])
-  concatContainment (rewriteBy "str-contains-concat-find-contra" n) mkFalse
+  concatContainment (rewriteByNodes "str-contains-concat-find-contra" n) mkFalse
 
 -- Replay both the typed empty tail and a typed tail with a component.
 #guard
@@ -441,7 +442,7 @@ private def concatContainment {n : Node} (r : Option (Rw n)) (v : Node) : Bool :
   let c : Node := .var "c" (.sequence (.sequence .boolean))
   [[], [c]].all fun cs =>
     let n := LenConcat.lhs a b cs
-    (rewriteBy "str-len-concat-rec" n).any fun r =>
+    (rewriteByNodes "str-len-concat-rec" n).any fun r =>
       let native := match r.2 with | .static (.lenConcat ..) .. => true | _ => false
       native && r.1 == LenConcat.rhs a b cs &&
         (Telos.Proof.cmdsOf r).any (fun cmds => decide (ProvesEq (cmds.foldr .cons .nil) n r.1))
@@ -451,7 +452,7 @@ private def isContainsSplit {n m : Node} : Certified n m → Bool
   | _ => false
 
 private def checkedSplit (c : ContainsSplitChar) : Bool :=
-  (rewriteBy "str-contains-split-char" c.lhs).any fun r =>
+  (rewriteByNodes "str-contains-split-char" c.lhs).any fun r =>
     isContainsSplit r.2 && r.1 == c.rhs &&
       (Telos.Proof.cmdsOf r).any (fun cmds => decide (ProvesEq (cmds.foldr .cons .nil) c.lhs r.1))
 
@@ -468,7 +469,7 @@ private def isSubstrConcatTail {n m : Node} : Certified n m → Bool
   | _ => false
 
 private def checkedSubstr (c : SubstrConcatTail) (prove : Option PremiseProver := none) : Bool :=
-  ((findRule? "str-substr-concat2").bind (·.apply c.lhs prove)).any fun r =>
+  (rewriteByNodes "str-substr-concat2" c.lhs prove).any fun r =>
     isSubstrConcatTail r.2 && r.1 == c.rhs &&
       (Telos.Proof.cmdsOf r).any (fun cmds => decide (ProvesEq (cmds.foldr .cons .nil) c.lhs r.1))
 

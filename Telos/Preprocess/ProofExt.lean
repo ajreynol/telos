@@ -53,7 +53,7 @@ partial def splitFacts (n : Node) (p : Nat) (acc : Std.HashMap Key Nat) :
     let mut acc := acc
     for h : i in [0:cs.size] do
       if acc.contains ⟨cs[i]⟩ then continue
-      let q ← stepE .and_elim [.Numeral (Int.ofNat i)] [p]
+      let q ← stepN .and_elim [.node (.const (.integer i))] [p]
       acc ← splitFacts cs[i] q acc
     return acc
   | _ => return acc
@@ -64,7 +64,7 @@ partial def buildConj (F : Std.HashMap Key Nat) (b : Node) : EmitM Nat := do
   if let some p := F.get? ⟨b⟩ then return p
   if b == mkTrue then return ← trueE
   match b with
-  | .app (.kind .AND) cs => stepE .and_intro [] (← cs.toList.mapM (buildConj F))
+  | .app (.kind .AND) cs => stepN .and_intro [] (← cs.toList.mapM (buildConj F))
   | _ => throw "reorg: a conjunct of one side is not one of the other"
 
 /-- `(=> a b)`: assume `a`, its conjuncts, `b`, `scope`. -/
@@ -91,11 +91,11 @@ def valOf (n : Node) : CPM (Option Bool) := do
 (at `pp`): `propagateBackward`'s rules. -/
 def bwdFact (P : Node) (pv : Bool) (pp : Nat) (c : Node) (v : Bool) : CPM (Option Nat) := do
   let cs := P.getChildren
-  let idx := Term.Numeral (Int.ofNat (cs.toList.idxOf c))
+  let idx := PArg.node (.const (.integer (cs.toList.idxOf c)))
   match P.getKind with
-  | .AND => if pv then some <$> CPM.lift (stepE .and_elim [idx] [pp]) else andHoldout P pp c
-  | .OR => if pv then orHoldout P pp c else some <$> CPM.lift (stepE .not_or_elim [idx] [pp])
-  | .NOT => if pv then return some pp else some <$> CPM.lift (stepE .not_not_elim [] [pp])
+  | .AND => if pv then some <$> CPM.lift (stepN .and_elim [idx] [pp]) else andHoldout P pp c
+  | .OR => if pv then orHoldout P pp c else some <$> CPM.lift (stepN .not_or_elim [idx] [pp])
+  | .NOT => if pv then return some pp else some <$> CPM.lift (stepN .not_not_elim [] [pp])
   | .ITE =>
     let #[cn, t, e] := cs | return none
     match ← valOf cn with
@@ -122,8 +122,8 @@ def bwdFact (P : Node) (pv : Bool) (pp : Nat) (c : Node) (v : Bool) : CPM (Optio
       else if !v && c == x then byClause .implies_elim pp [(y, false)]
       else return none
     else
-      if v && c == x then some <$> CPM.lift (stepE .not_implies_elim1 [] [pp])
-      else if !v && c == y then some <$> CPM.lift (stepE .not_implies_elim2 [] [pp])
+      if v && c == x then some <$> CPM.lift (stepN .not_implies_elim1 [] [pp])
+      else if !v && c == y then some <$> CPM.lift (stepN .not_implies_elim2 [] [pp])
       else return none
   | .XOR =>
     let #[x, y] := cs | return none
@@ -224,7 +224,7 @@ def learnE (L : LearnPlan) (n m : Node) : EmitM Nat := do
   let pa ← assumeE n
   let mut conjs := #[]
   for i in [0:cs.size] do
-    conjs := conjs.push (← stepE .and_elim [.Numeral (Int.ofNat i)] [pa])
+    conjs := conjs.push (← stepN .and_elim [.node (.const (.integer i))] [pa])
   let (facts, st) ← (traceFacts L conjs).run {}
   if m == mkFalse then
     -- the last item contradicts the value its node had
@@ -237,7 +237,7 @@ def learnE (L : LearnPlan) (n m : Node) : EmitM Nat := do
       | .const (.boolean false) => pure p
       | node =>
         match st.assign.get? ⟨node⟩ with
-        | some (_, q) => stepE .contra [] (if it.value then [p, q] else [q, p])
+        | some (_, q) => stepN .contra [] (if it.value then [p, q] else [q, p])
         | none => throw "learn: no conflict"
     return ← falseOfE (← scopeE f)
   let lits ← L.lits.toList.mapM fun t => match facts[t]? with
@@ -247,7 +247,7 @@ def learnE (L : LearnPlan) (n m : Node) : EmitM Nat := do
   let pm ← assumeE m
   let mut es := #[]
   for i in [0:cs.size] do
-    es := es.push (← stepE .and_elim [.Numeral (Int.ofNat i)] [pm])
+    es := es.push (← stepN .and_elim [.node (.const (.integer i))] [pm])
   let i₂ ← scopeE (← andIntroE es.toList)
   equivOfN n m i₁ i₂
 
@@ -264,9 +264,9 @@ abbrev TriEM := StateT TriState EmitM
 /-- The fact `(= lhs rhs)` of entry `E`, from the fact of its conjunct `d`. -/
 def entryFact (E : Entry) (d : Node) (pd : Nat) : EmitM Nat :=
   if d == eqNode E.lhs E.rhs then pure pd
-  else if d == eqNode E.rhs E.lhs then stepE .symm [] [pd]
-  else if E.lhs == d && E.rhs == mkTrue then stepE .true_intro [] [pd]
-  else if d == notNode E.lhs && E.rhs == mkFalse then stepE .false_intro [] [pd]
+  else if d == eqNode E.rhs E.lhs then stepN .symm [] [pd]
+  else if E.lhs == d && E.rhs == mkTrue then stepN .true_intro [] [pd]
+  else if d == notNode E.lhs && E.rhs == mkFalse then stepN .false_intro [] [pd]
   else throw "tri: an entry is not its conjunct"
 
 /-- The fact of entry `e` (memoized). -/
@@ -290,12 +290,12 @@ partial def justE (P : TriPlan) (k : Node) (j : Nat) : TriEM Nat := do
       match P.justs[k']? with
       | some K => if K.a == K.b then pure ef else do
           let kf ← justE P k k'
-          (stepE .trans [] [ef, kf] : EmitM Nat)
+          (stepN .trans [] [ef, kf] : EmitM Nat)
       | none => throw "tri: no justification"
     | .trans l r =>
       let p ← justE P k l
       let q ← justE P k r
-      (stepE .trans [] [p, q] : EmitM Nat)
+      (stepN .trans [] [p, q] : EmitM Nat)
     | .congr ks =>
       let .app op _ := J.a | throw "tri: congruence of an atom"
       let eqs ← ks.toList.mapM (justE P k)
@@ -325,23 +325,23 @@ def triE (P : TriPlan) (n k : Node) (rwFacts : Array Nat) : EmitM Nat := do
   let pk ← assumeE k
   let mut dF := #[]
   for i in [0:ds.size] do
-    dF := dF.push (some (← stepE .and_elim [.Numeral (Int.ofNat i)] [pk]))
+    dF := dF.push (some (← stepN .and_elim [.node (.const (.integer i))] [pk]))
   let run₁ : TriEM (List Nat) := (List.range cs.size).mapM fun i => do
     let eq ← chainE P k rwFacts i cs[i]!
     let some (some di) := (← get).conj[i]? | throw "tri: no conjunct"
-    let back ← (stepE .symm [] [eq] : EmitM Nat)
-    (stepE .eq_resolve [] [di, back] : EmitM Nat)
+    let back ← (stepN .symm [] [eq] : EmitM Nat)
+    (stepN .eq_resolve [] [di, back] : EmitM Nat)
   let (ps, _) ← run₁.run { conj := dF }
   let i₁ ← scopeE (← andIntroE ps)
   -- `(=> n k)`: the conjuncts of the result from the last one down
   let pn ← assumeE n
   let mut cF := #[]
   for i in [0:cs.size] do
-    cF := cF.push (← stepE .and_elim [.Numeral (Int.ofNat i)] [pn])
+    cF := cF.push (← stepN .and_elim [.node (.const (.integer i))] [pn])
   let run₂ : TriEM Unit := do
     for i in (List.range cs.size).reverse do
       let eq ← chainE P k rwFacts i cs[i]!
-      let di ← (stepE .eq_resolve [] [cF[i]!, eq] : EmitM Nat)
+      let di ← (stepN .eq_resolve [] [cF[i]!, eq] : EmitM Nat)
       modify fun s => { s with conj := s.conj.set! i (some di) }
   let ((), st) ← run₂.run { conj := Array.replicate ds.size none }
   let ds' ← st.conj.toList.mapM fun

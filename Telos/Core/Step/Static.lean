@@ -42,21 +42,14 @@ import Telos.Core.Theory.Strings.Inference
 /-!
 # Statically justified steps
 
-A `Certified.static p` step rewrites `n` to `m` without running Logos's checker.
-`p : StaticProc` names the procedure. For each procedure:
+A `Certified.static p` step rewrites `n` to `m` using the procedure's native
+side condition `p.Ok n m`. Its CPC specification is `p.cmds n m`.
+In `verification/TelosProofs/Core/Step/Static.lean`, `StaticProc.provesEq`
+establishes `p.Ok n m → ProvesEq (p.cmds n m) n m` for `Certified.equiv`.
 
-* `p.Ok n m` is its side condition, cheap to decide; the theory rewriter decides
-  it (or builds it by construction) before taking the step;
-* `p.cmds n m` is the CPC command list the step stands for. It is not run; proof
-  output prints it;
-* `verification/TelosProofs/Core/Step/Static.lean` proves
-  `p.Ok n m → ProvesEq (p.cmds n m) n m` (`StaticProc.provesEq`), so
-  `Certified.equiv` covers the step, and the printed commands are accepted.
-
-To add a procedure: a constructor here with its `Ok` and `cmds` cases, its code
-in a module below `Telos.Core.Step.Certified` (as `Telos/Core/Theory/Arith/PolyNorm.lean`),
-and its case of `StaticProc.provesEq`. Nothing else changes: the driver, the
-proof printer and `Certified.equiv` handle every procedure alike.
+For proof export, `Proof.emitStatic` emits the corresponding steps directly
+from nodes. When adding a procedure, cover both the specification and the
+emitter and check the emitted equation independently in the tests.
 -/
 
 open Eo

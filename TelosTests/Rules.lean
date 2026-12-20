@@ -1,3 +1,4 @@
+import TelosTests.ProofCheck
 import Telos
 
 /-!
@@ -5,7 +6,7 @@ import Telos
 
 Each generated rule is applied to its own left-hand side, instantiated with fresh
 variables of one type (Boolean, Int, Real, …, or `(Set Int)`) (and `:list` variables with zero and with two elements). The
-certified step must succeed: this catches generator and matcher mistakes, which
+node check or an independent check of the emitted rule must succeed. This catches generator and matcher mistakes, which
 would otherwise only show up as missed rewrites. Rules that cannot fire on fresh
 variables are listed in `expectedToFail`, and tested on concrete instances below.
 -/
@@ -30,6 +31,23 @@ def freshSubst (r : RuleSpec) (T : TypeNode) (listLen : Nat) : Subst :=
       | some k => .list k ((List.range listLen).map fun j => .var s!"l{i}_{j}" Ti)
       | none => .node (.var s!"v{i}" Ti)
 
+/-- Rules used only to elaborate a proof can be checked directly against
+the generated right-hand side. No checker result becomes a rewrite. -/
+private def exportOk (r : RuleSpec) (n : Node) : Bool :=
+  (r.firstMatch n none fun mt => do
+    let rhs ← match r.rule with
+      | .sets_minus_self | .sets_is_empty_elim => do
+        let .node a ← mt.1[0]?.join | none
+        let .set t ← a.checkedType | none
+        let e := if r.rule matches .sets_minus_self then EmptySetRule.minusSelf else .isEmpty
+        some (e.rhs a t)
+      | .bv_xor_simplify_1 | .bv_xor_simplify_2 | .bv_xor_simplify_3 =>
+        (BvNorm.matchRule n r.name).map (·.1)
+      | _ => r.rhsNode mt.1 <|> r.strRhs.bind (·.instantiate mt.1)
+    let .ok (_, st) := (r.emit mt).run {} | none
+    guard (Proof.nodeArgs st.steps && Proof.proves st.steps n rhs)
+    return ()).isSome
+
 /-- Whether the rule fires on its fresh left-hand side, with variables of some
 type (all of the same type). -/
 def firesOnFresh (r : RuleSpec) (listLen : Nat) : Bool :=
@@ -38,14 +56,14 @@ def firesOnFresh (r : RuleSpec) (listLen : Nat) : Bool :=
     | some n =>
       -- It fires, or its left-hand side matches and only a premise does not hold
       -- on fresh variables.
-      (r.apply n).isSome ||
+      (r.applyNodes n).isSome || (TRule.ofRule r.rule).isNone && exportOk r n ||
         (!(matchPat (Array.replicate r.numVars none) r.lhs n).isEmpty && (r.firstMatch n none some).isNone &&
           !r.premises.isEmpty)
     | none => false
 
 /-- Rules that do not fire on fresh variables of one type: their premises do not
 hold there, or their variables have different types, or their right-hand sides
-use kinds that `Node.ofEo` cannot read back yet. -/
+require more specific instances. -/
 def expectedToFail : List String :=
   ["arith-eq-elim-real", "arith-eq-elim-int",
    "bool-not-true", "bool-not-false", "ite-neg-branch", "eq-cond-deq",
@@ -104,15 +122,15 @@ def selfTestFailures (listLen : Nat) : List String :=
 
 /-- The result of rewriting `n` by a rule. -/
 def rw? (name : String) (n : Node) : Option Node :=
-  (rewriteBy name n).map (·.1)
+  (rewriteByNodes name n).map (·.1)
 
 def c : Node := .var "c" .boolean
 
--- The solver handles De Morgan in NNF. Only full database lookup should
--- reconstruct the CPC proof for this rule.
+-- De Morgan is handled in NNF. We can independently emit its database
+-- rule without making the proof exporter a rewrite strategy.
 #guard (let n := notNode (orNode c (.var "d" .boolean))
         (rewriteByNodes "bool-or-de-morgan" n).isNone &&
-        (rewriteBy "bool-or-de-morgan" n).isSome)
+        (findRule? "bool-or-de-morgan").any (exportOk · n))
 
 def t : Node := .var "t" .integer
 def int (i : Int) : Node := .const (.integer i)

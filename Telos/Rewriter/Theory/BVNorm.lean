@@ -193,13 +193,12 @@ def negAdd (n : Node) : Option Node :=
     some (naryNode .BITVECTOR_ADD (cs.toList.map fun c => mkNode .BITVECTOR_NEG #[c]))
   | _ => none
 
-/-- Compare polynomials on nodes first. The general checker can also handle
-identities that require more expansion than the node procedure allows. -/
+/-- Accept identities that the bounded polynomial expansion establishes. -/
 def polyStep (f : Node → Option Node) : (m : Node) → Option (Rw m) := fun m => do
   let r ← f m
   if r == m then none
   else if h : BvPoly.check m r = true then some ⟨r, .semantic .bvPoly h (.refl r)⟩
-  else checkBy .bv_poly_norm m r
+  else none
 
 /-! ## Bitwise rules -/
 

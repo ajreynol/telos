@@ -419,16 +419,10 @@ theorem includes_sound [LogosFacts] {a b : Node} (h : includes a b = true) :
     __eo_ite (__eo_eq (__re_flatten (.Boolean true) a.toEo) (__re_flatten (.Boolean true) b.toEo)) (.Boolean true)
       (__str_re_includes_rec (__re_flatten (.Boolean true) a.toEo) (__re_flatten (.Boolean true) b.toEo)) =
         .Boolean true := by
-  unfold includes at h
-  split at h
-  · rename_i v hv
-    subst v
-    simp only [nodeSearch, bind, Option.bind_eq_some_iff] at hv
-    obtain ⟨r, hr, s, hs, h⟩ := hv
-    rw [flatSound hr, flatSound hs]
-    exact search_sound h
-  · simp only [Profile.time, beq_iff_eq] at h
-    exact search_sound h
+  simp only [includes, beq_iff_eq, nodeSearch, bind, Option.bind_eq_some_iff] at h
+  obtain ⟨r, hr, s, hs, h⟩ := h
+  rw [flatSound hr, flatSound hs]
+  exact search_sound h
 
 /-! ## The steps -/
 

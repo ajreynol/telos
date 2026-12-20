@@ -1,8 +1,6 @@
 import Telos.Core.Theory.Strings.ReInclNodes
 import Std.Data.HashMap
 import Cpc.Logos
-import Telos.Core.Node.SmtTypeFast
-import Telos.Core.Native.StringsCore
 
 /-!
 # Inclusion of regular expressions
@@ -15,9 +13,8 @@ cvc5's `RegExpEntail::regExpIncludes` has. The step is then `StaticProc.reIncl`
 (`Telos/Core/Step/Static.lean`), and `verification/TelosProofs/Core/Theory/Strings/ReIncl.lean`
 proves the result of each decided comparison, including a blocked test.
 
-Both representations use the same memoized search. Flattening keeps each
-symbolic string as a single token. A blocked CPC test ends the search,
-whereas an unsupported comparison can still use CPC terms.
+Flattening keeps each symbolic string as a single token. An unsupported
+comparison or a blocked test cannot establish inclusion.
 -/
 
 open Eo
@@ -25,26 +22,6 @@ open Eo
 namespace Telos.ReIncl
 
 open ReComposite
-
-@[csimp] theorem reFlatten_csimp : @Eo.__re_flatten = @NativeStrings.__re_flatten := by
-  funext a b; exact (NativeStrings.__re_flatten_same a b).symm
-
-@[csimp] theorem includesBaseRec_csimp :
-    @Eo.__str_re_includes_base_rec = @NativeStrings.__str_re_includes_base_rec := by
-  funext a b; exact (NativeStrings.__str_re_includes_base_rec_same a b).symm
-
-@[csimp] theorem unboundWildcard_csimp :
-    @Eo.__re_is_unbound_wildcard = @NativeStrings.__re_is_unbound_wildcard := by
-  funext a; exact (NativeStrings.__re_is_unbound_wildcard_same a).symm
-
-/-- A hash of a term's outer constructors, up to the depth given. -/
-def hashTerm : Nat → Term → UInt64
-  | 0, _ => 3
-  | n + 1, .Apply f x => mixHash (hashTerm n f) (hashTerm n x)
-  | _, .UOp op => mixHash 5 (UInt64.ofNat op.ctorIdx)
-  | _, .String s => mixHash 7 (hash s)
-  | _, .UConst i _ => mixHash 11 (UInt64.ofNat i)
-  | _, _ => 13
 
 inductive Leaf where
   | done (result : Option Bool)
@@ -82,9 +59,6 @@ class Ops (α : Type) where
 def eqFlat (a b : Flat) : Bool :=
   @decide (a = b) (withPtrEqDecEq withPtrEq (fun _ _ _ _ => rfl) a b fun _ => inferInstance)
 
-def eqTerm (a b : Term) : Bool :=
-  @decide (a = b) (withPtrEqDecEq withPtrEq (fun _ _ _ _ => rfl) a b fun _ => inferInstance)
-
 instance flatOps : Ops Flat where
   key := hashFlat 8
   same := eqFlat
@@ -108,40 +82,6 @@ instance flatOps : Ops Flat where
     | r, .atom (.literal (.char c)) => .ofResult (r.char? c.val)
     | .epsilon, _ | .atom (.literal _), _ => .done (some false)
     | .atom (.range l h), .atom (.range i j) => rangeLeaf l h i j
-    | _, _ => .search
-
-def emp : Term := .Apply (.UOp .str_to_re) (.String [])
-def cat (a b : Term) : Term := .Apply (.Apply (.UOp .re_concat) a) b
-def sigmaStar : Term := .Apply (.UOp .re_mult) (cat (.UOp .re_allchar) emp)
-
-def boolean? : Term → Option Bool
-  | .Boolean v => some v
-  | _ => none
-
-instance termOps : Ops Term where
-  key := hashTerm 14
-  same := eqTerm
-  same_iff := by simp [eqTerm]
-  equal? a b := some (eqTerm a b)
-  valid := fun t => match t with | .Stuck => false | _ => true
-  epsilon := emp
-  single := cat (.UOp .re_allchar) emp
-  universal := sigmaStar
-  link := cat
-  split? k r := match k, r with
-    | .concat, .Apply (.Apply (.UOp .re_concat) a) b
-    | .union, .Apply (.Apply (.UOp .re_union) a) b
-    | .inter, .Apply (.Apply (.UOp .re_inter) a) b => some (a, b)
-    | _, _ => none
-  body? r := match r with
-    | .Apply (.UOp .re_mult) b => some b
-    | _ => none
-  wild r := boolean? (__re_is_unbound_wildcard r)
-  leaf a b := match a, b with
-    | _, .Apply (.UOp .str_to_re) _ => .done (boolean? (__str_re_includes_base_rec a b))
-    | .Apply (.UOp .str_to_re) _, _ => .done (some false)
-    | .Apply (.Apply (.UOp .re_range) _) _, .Apply (.Apply (.UOp .re_range) _) _ =>
-      .done (boolean? (__str_re_includes_base_rec a b))
     | _, _ => .search
 
 open Ops
@@ -279,12 +219,9 @@ def search (a b : α) : Option Bool := (orElse (eqv a b) (recF fuel a b) {}).1.m
 def nodeSearch (a b : Node) : Option Bool := do
   search (← flat? a) (← flat? b)
 
-/-- Fall back only if the node search cannot decide the inclusion. -/
+/-- Only an affirmative result of the node search certifies inclusion. -/
 def includes (a b : Node) : Bool :=
-  match nodeSearch a b with
-  | some answer => answer
-  | none => Profile.time "strategy: regex inclusion fallback" (fun _ => a.shapeName ++ " / " ++ b.shapeName) fun _ =>
-    search (__re_flatten (.Boolean true) a.toEo) (__re_flatten (.Boolean true) b.toEo) == some true
+  nodeSearch a b == some true
 
 /-- The rule, the node and the result of the inclusion of `s` in `r`. -/
 def rule (inter : Bool) : CRule := if inter then .re_inter_inclusion else .re_union_inclusion

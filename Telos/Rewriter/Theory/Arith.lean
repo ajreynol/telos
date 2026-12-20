@@ -11,10 +11,10 @@ unary `-`, `to_real` and division by a constant, and the normalization of `>=`
 and `<=` to `(>= sum c)` or `(not (>= sum c))`.
 
 Normal forms are computed here, by unverified code that follows cvc5's `Sum`
-(`addition.cpp`), and each is certified by CPC: terms by `arith_poly_norm`,
+(`addition.cpp`), and each uses a native certificate. Proofs use `arith_poly_norm` for terms,
 inequalities by `arith_poly_norm_rel` (with an `arith_poly_norm` premise) and the
 RARE rules `arith-elim-leq`, `arith-leq-norm` and `arith-int-geq-tighten`. A
-normal form the checker rejects is not used.
+normal form without a native justification is discarded.
 
 Differences from cvc5:
 
@@ -44,8 +44,7 @@ def isArithTerm (n : Node) : Bool :=
   | _ => false
 
 /-- The normal form of an arithmetic term. When `ArithNormOk` holds, the step is
-justified statically (`StaticProc.arithNorm`); otherwise it is checked by
-`arith_poly_norm`. -/
+justified statically (`StaticProc.arithNorm`). -/
 def normalizeTerm (n : Node) (o : NodeOrder := {}) : Option (Rw n) :=
   let p := Profile.time "strategy: arith normal form" (fun _ => "term") fun _ => polyOf n
   let m := p.toNode (isReal n) o
@@ -54,7 +53,7 @@ def normalizeTerm (n : Node) (o : NodeOrder := {}) : Option (Rw n) :=
       (fun _ => decide (ArithNormOk n p m)) = true then
     -- (`k` is given: otherwise it is `arithNorm n o`, computed again)
     some ⟨m, .static (k := m) (.arithNorm o) ⟨rfl, of_decide_eq_true h⟩ (.refl m)⟩
-  else checkBy .arith_poly_norm n m
+  else none
 
 /-- `(to_real c)` for a constant `c`: the real constant, by `evaluate`. -/
 def rewriteToReal (n : Node) : Option (Rw n) :=

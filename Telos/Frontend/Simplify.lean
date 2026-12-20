@@ -1,3 +1,4 @@
+import Telos.Core.Proof.Shared
 import Telos.Frontend.ProofCheck
 import Telos.Core.Node.CheckedType
 import Telos.Frontend.Script
@@ -38,14 +39,10 @@ def simplify (sc : Script) (q : Query) (withProof : Bool) (strictUserPatterns : 
       let r := rewriteCert t (strictUserPatterns := strictUserPatterns)
       let proof := if withProof then
         some (do
-          let p ← Proof.proofOf r rewriterExt
-          let text := p.render sc.names sc.decls t r.1
-          -- Parse the printed proof and check it again with Telos's checker.
-          match ProofCheck.check text with
-          -- In parentheses, as cvc5's `get-proof` prints a proof.
-          | .ok .correct => pure ("(\n" ++ text ++ ")\n")
-          | .ok _ => throw "internal error: Logos does not accept the printed proof"
-          | .error e => throw s!"internal error: Logos cannot parse the printed proof: {e}")
+          let steps ← Proof.emitProof r rewriterExt
+          let text := Proof.renderShared sc.names sc.decls steps t r.1
+          ProofCheck.validate text
+          pure ("(\n" ++ text ++ ")\n"))
         else none
       { source := q.source, output := .ok (r.1.toSmtLibLet sc.dtNames), proof }
 

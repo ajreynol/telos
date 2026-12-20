@@ -123,8 +123,8 @@ private theorem chainElim (op : UserOp) (nil : Term)
     (xs : List Term) :
     __eo_list_singleton_elim (.UOp op) (eoRightAssocNil op nil xs) =
       __eo_list_singleton_elim_2 (eoRightAssocNil op nil xs) := by
-  unfold __eo_list_singleton_elim
-  rw [__eo_is_list.eq_3 _ _ (by simp) (chain_ne_stuck op hn _), getChainNil op nil hBase]
+  rw [__eo_list_singleton_elim.eq_1, __eo_is_list.eq_3 _ _ (by simp) (chain_ne_stuck op hn _),
+    getChainNil op nil hBase]
   simp [__eo_requires, __eo_is_ok, native_ite, native_teq, native_not, hn]
 
 private theorem toEo_typedNary {k : Kind} {op : UserOp} (hk : k.eoShape = .rightAssocNil op .typed)

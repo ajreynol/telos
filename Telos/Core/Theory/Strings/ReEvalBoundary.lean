@@ -27,15 +27,6 @@ def empty : Node := .const (.string [])
 
 def replacement (t : Node) : Node := mkNode .STRING_CONCAT #[empty, t, empty]
 
-def handles (rule : Rule) : Node → Bool
-  | .app (.kind k) ⟨[.const (.string w), _, t]⟩ =>
-    k == rule.kind && match rule with
-    | .indexOf => match t with
-      | .const (.integer i) => i < 0 || (w.length : Int) ≤ i
-      | _ => false
-    | .replace | .replaceAll => w.isEmpty
-  | _ => false
-
 def indexValue? (len i : Int) (r : Node) : Option Node :=
   if i < 0 || len < i then some (.const (.integer (-1)))
   else if i == len then (ReNullable.nullable? r).map (fun b => .const (.integer (if b then i else -1)))

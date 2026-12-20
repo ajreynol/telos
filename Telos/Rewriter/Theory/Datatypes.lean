@@ -80,8 +80,8 @@ def byDtTester (inst : Bool) (n m : Node) : Option (Rw n) :=
         (fun _ => decide (m = DtTester.rhs inst s d i t ∧ DtTester.Check inst s d i t n m)) = true then
       let hok := of_decide_eq_true h
       some ⟨m, .static (.dtTester inst s d i t) ⟨rfl, hok.1, hok.2⟩ (.refl _)⟩
-    else if inst then checkBy .dt_inst n m else none
-  | n => if inst then checkBy .dt_inst n m else none
+    else none
+  | _ => none
 
 /-- cvc5's `rewriteTester`. -/
 def rewriteTester (n : Node) : RewriteResponse n :=

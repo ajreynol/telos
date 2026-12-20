@@ -62,9 +62,12 @@ result. The same checks apply whether or not the user requests a CPC proof.
 | --- | --- | --- |
 | Static | Test a condition on nodes | The condition implies that the CPC checker accepts the step |
 | Semantic | Test a condition on nodes | The condition implies equivalence in Logos's semantics |
-| Replayed | Run telos's CPC checker and compare the proven equality with the proposed rewrite | The checker agrees with Logos's sound checker |
 
-Static and semantic steps build CPC commands only for proof output.
+A rule without a native justification declines the rewrite. The
+[emitter](../Telos/Core/Proof/Emit.lean) uses nodes, sorts and operand lists
+to reconstruct steps when a proof is requested. Static command lists are
+specifications for the verification proofs. [Tests](../TelosTests/ProofCheck.lean)
+independently check the emitted steps against the exact equation.
 [Writing a theory rewriter](theory-rewriters.md) covers how to implement
 and verify these steps.
 
@@ -129,8 +132,8 @@ proves that every successful result agrees with the SMT type of the
 translated node. This is a one-way guarantee. The proof uses the existing
 typing lemmas in [`SmtTypeFast.lean`](../Telos/Core/Node/SmtTypeFast.lean).
 Their SMT types and the interpretation `TypeNode.asTy` do not enter the
-native check. Proof output still uses `Node.smtTypeF`, which can fall back
-to translation.
+native check. The shared proof printer uses a `Node.CheckCache` when
+computing typed list terminators.
 
 ### Remaining runtime dependencies
 
@@ -144,13 +147,13 @@ of term or type construction.
 | Rewriting, preprocessing and solving | Logos | 0 |
 | [Proof printer](../Telos/Core/Proof/Eunoia.lean) | `Eo.parserOps` for operator names | 1 |
 | [Proof reader](../Telos/Frontend/ProofCheck.lean) | `Eo.parseProof` for checking printed proofs | 1 |
-| [Bit-vector proof export and rule database tests](../Telos/Rewriter/Rules/Replay.lean) | telos's `applyCmds` | 1 |
-| [Theory rewrites](../Telos/Rewriter/Theory/Common.lean) | telos's `applyCmdsToFormula` | 1 |
+| Rewriting, preprocessing and solving | CPC replay | 0 |
 
-The inventory counts both CPC replay sites under the rewriter. The solver
-uses `rewriteByNodes` for RARE rules. Only the theory fallback can still
-replay a CPC step while solving. Other code still translates nodes to
-`Eo.Term` or uses telos's copies of Logos functions.
+The rewriter uses `rewriteByNodes` for RARE rules. [Proof export](../Telos/Rewriter/Rules/Emit.lean)
+can reconstruct the arguments and premise references for a matched rule.
+It never runs the rule to discover its result. The shared printer still
+constructs Logos terms, and the frontend parses and checks printed proofs
+for simplification and for preprocessing with `--check-proof`.
 
 Model lookup compares a declared Telos sort with the type already stored
 in a model entry. Tuple selection checks the fields on the existing value.
@@ -166,11 +169,9 @@ in telos's own specification files, including ordinary node operations.
 
 1. Migrate model values, function tables and model keys to Telos sorts.
    Keep the correspondence with Logos's model in the verification proofs.
-2. Represent proof requests with Telos rules and node arguments. Move CPC
-   rule names, term construction and command emission behind proof export.
-3. Remove the remaining [theory replay](../Telos/Rewriter/Theory/Common.lean)
-   and string and regex translation paths. A node rule can decline a
-   rewrite when it cannot establish its side conditions.
+2. Separate the remaining CPC names and verification specifications from
+   the solver and translate nodes directly to printed syntax.
+3. Extend native rules where unsupported inputs now cause a missed rewrite.
 
 Run `python3 scripts/logos-runtime.py --scope all --files --symbols` for
 static references after proof erasure. CI checks the baseline with

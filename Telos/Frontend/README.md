@@ -46,7 +46,11 @@ and [theory-event fixtures](../../test/theory-events/README.md).
 preprocessing with `--post-asserts`. Use `--proof-dir DIR` to save the
 proofs as `.cpc` files. In a solving script, `get-proof` and
 `--dump-proofs` give a full CPC refutation from the input assertions.
-The correctness theorems apply independently of proof export.
+Proofs of rewrites and preprocessing can use `define` for shared subterms.
+The checker infers intermediate conclusions from the rules and premises.
+Telos checks the printed proof for each simplification, and for preprocessing
+when `--check-proof` is given. The correctness theorems apply independently
+of proof export.
 
 The full proof connects preprocessing, the CNF translation (CPC's
 `cnf_*` and elimination rules), theory conflicts and lemmas (the equality
