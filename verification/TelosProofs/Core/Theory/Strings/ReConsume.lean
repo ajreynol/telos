@@ -1,3 +1,4 @@
+import Telos.Core.Node.CheckedTypeSound
 import Telos.Core.Theory.Strings.ReConsume
 import TelosProofs.Core.Node.EoNe
 import TelosProofs.Core.Theory.Strings.Multiset
@@ -2030,7 +2031,7 @@ private theorem eval [LogosFacts] {n m : Node} (h : Ok n m) (hm : m.smtType ≠ 
 theorem provesEq [LogosFacts] {n m : Node} (h : Ok n m) : ProvesEq (cmds n m) n m := by
   have hb : HasBoolType (eqFormula n m) := by
     rw [← toEo_eq]
-    exact (smtTypeF_eq _).symm.trans h.choose_spec.2.2
+    exact checkedBool_sound h.choose_spec.2.2
   have ht := hb
   rw [HasBoolType, typeof_eqFormula, typeof_eq_eq_bool_iff] at ht
   refine provesEq_one (cmdTranslationOk_of_args ⟨?_, trivial⟩) (eval h (ht.2 ▸ ht.1)) hb

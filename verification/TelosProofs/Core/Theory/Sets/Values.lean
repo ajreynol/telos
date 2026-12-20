@@ -12,16 +12,16 @@ open Node Template AciProof
 def Values (T : TypeNode) (xs : List Node) : Prop := ∀ x ∈ xs, value T x = true
 
 theorem valueTyped {T : TypeNode} {x : Node} (h : value T x = true) :
-    DtRewrite.typedAs x T = true := by
+    Node.typedAs x T = true := by
   rw [value.eq_def] at h
   exact (Bool.and_eq_true_iff.mp h).1
 
 theorem valueAlive {T : TypeNode} {x : Node} (h : value T x = true) : x.toEo ≠ .Stuck :=
-  toEo_ne_stuck (by rw [Node.smtTypeF_eq]; exact DtRewrite.typedAs_wellTyped (valueTyped h))
+  toEo_ne_stuck (by rw [Node.smtTypeF_eq]; exact Node.typedAs_wellTyped (valueTyped h))
 
 theorem valueType [LogosFacts] {T : TypeNode} {x : Node} (h : value T x = true) :
     __eo_typeof x.toEo = T.toEo :=
-  DtRewrite.typeOf (n := x) (T := T) (beq_iff_eq.mp (valueTyped h))
+  DtRewrite.typeOf (n := x) (T := T) (typedAs_sound (valueTyped h))
 
 def one (x : Node) := mkNode .SET_SINGLETON #[x]
 def joinSet (x s : Node) := mkNode .SET_UNION #[one x, s]

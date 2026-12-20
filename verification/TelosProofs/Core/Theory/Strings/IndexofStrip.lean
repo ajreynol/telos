@@ -18,11 +18,18 @@ theorem equiv [LogosFacts] {c : IndexofStrip} (h : c.check = true)
     (hb : c.bound.WellTyped → c.bound.Equiv mkTrue)
     (hp : c.contains.WellTyped → c.contains.Equiv mkTrue) :
     c.lhs.Equiv c.rhs := by
-  simp only [check, Bool.and_eq_true_iff, beq_iff_eq, smtTypeF_eq] at h
-  obtain ⟨⟨⟨⟨⟨⟨⟨hc, ht⟩, hz⟩, hm⟩, hn'⟩, hb'⟩, hp'⟩, hty⟩ := h
+  simp only [check, Bool.and_eq_true, beq_iff_eq, allCheckedBool_eq, List.all_cons,
+    List.all_nil, and_true] at h
+  obtain ⟨⟨⟨hc, hz⟩, hm⟩, hn', hb', hp', hty⟩ := h
   obtain ⟨E, ha, hs, hall⟩ := LenConcat.check_sound hc
   have hd := hall c.second (by simp)
-  have ht' := ht.trans ha
+  have ht' := hall c.needle (by simp)
+  have hz : c.start.smtType = .Int := checkedType_sound hz
+  have hm : c.offset.smtType = .Int := checkedType_sound hm
+  have hn' := checkedBool_sound hn'
+  have hb' := checkedBool_sound hb'
+  have hp' := checkedBool_sound hp'
+  have hty := checkedBool_sound hty
   have sa := toEo_ne_stuck (a := c.first) (by simp [smtTypeF_eq, ha])
   have sd := toEo_ne_stuck (a := c.second) (by simp [smtTypeF_eq, hd])
   have st := toEo_ne_stuck (a := c.needle) (by simp [smtTypeF_eq, ht'])

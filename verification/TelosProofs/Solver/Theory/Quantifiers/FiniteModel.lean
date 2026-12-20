@@ -48,7 +48,7 @@ private theorem finiteLookup {M : Model} (h : M.finiteValuesOk = true)
     {x T v} (hv : M.lookup x T = some v) : M.finiteValueOk v = true := by
   unfold Model.finiteValuesOk at h
   simp only [Bool.and_eq_true] at h
-  unfold Model.lookup at hv
+  unfold Model.lookup Model.lookupBy at hv
   split at hv
   · rename_i y U w hf
     cases hv
@@ -68,7 +68,7 @@ theorem finiteSmtModel_wf [LogosFacts] {M : Model} (hc : M.constsOk = true) (ht 
     LogosFacts.type_default_ok (finiteSortDom M) (finiteSortDom_wf M) T hT
   refine ⟨hw.1, ?_, ?_, finiteSortDom_wf M⟩
   · intro isVar s T hT
-    simp only [finiteSmtModel, toSmtModelE, Model.Env.lookup]
+    simp only [finiteSmtModel, toSmtModelE, Model.Env.lookup, Model.Env.lookupBy]
     split
     · exact (default T hT).2
     · split
@@ -382,11 +382,11 @@ theorem evalFinite_sound [LogosFacts] (M : Model) :
       simp only [finiteSmtModel, native_model_lookup, model_key, toSmtModelE, Bool.false_eq_true,
         ↓reduceIte]
       change (match M.lookup (keyName x) (tyS T) with | some w => toVal w | none => _) = toVal v
-      rw [show M.lookup (keyName x) (tyS T) = some v from heval]
+      rw [Model.const_lookup (M := M) (x := x) (T := T) (v := v) heval]
     | boundVar x T =>
       rw [toSmt_boundVar, __smtx_model_eval.eq_def]
       simp only [finiteSmtModel, native_model_var_lookup, toSmtModelE, ↓reduceIte,
-        show env.lookup (native_string_lit x) (tyS T) = some v from heval]
+        Model.Env.boundVar_lookup (env := env) (x := x) (T := T) (v := v) heval]
     | skolem => cases heval
     | app o cs =>
       cases o with
@@ -418,7 +418,7 @@ theorem evalFinite_sound [LogosFacts] (M : Model) :
               · rw [toSmt_var, __smtx_model_eval.eq_def]
                 simp only [native_model_lookup, model_key, toSmtModelE, Bool.false_eq_true, ↓reduceIte]
                 change (match M.lookup (keyName f) (tyS T) with | some w => toVal w | none => _) = toVal head
-                rw [show M.lookup (keyName f) (tyS T) = some head from hf]
+                rw [Model.const_lookup hf]
               · rw [applyAll_withoutOobSeqNth]
                 simpa [hf, ha] using heval
       | kind k =>

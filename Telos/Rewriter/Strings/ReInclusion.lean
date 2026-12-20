@@ -60,8 +60,8 @@ private def join (a b : Component) : Component :=
     let p := mem a.x a.regex
     let q := mem b.x b.regex
     let u := mem x g
-    if h : a.x.smtTypeF = .Seq .Char ∧ ok p q u then
-      let r : Rw mkTrue := ⟨lemma p q u, .static (.reConcat a.x a.regex b.x b.regex) ⟨rfl, rfl, h⟩ (.refl _)⟩
+    if h : a.x.checkedType = some .string ∧ ok p q u then
+      let r : Rw mkTrue := ⟨lemma p q u, .static (.reConcat a.x a.regex b.x b.regex) ⟨rfl, rfl, h.1, h.2⟩ (.refl _)⟩
       let r ← discharge r (← a.prove ())
       Rw.reverse u (← discharge r (← b.prove ()))
     else none
@@ -94,8 +94,8 @@ private def conclude (n x g r : Node) (p : Certified (mem x g) mkTrue)
   let a := mem x g
   let b := mem x s
   let u := inter x g s
-  if h : x.smtTypeF = .Seq .Char ∧ ok a b u then
-    let pr : Rw mkTrue := ⟨lemma a b u, .static (.reInter x g s) ⟨rfl, rfl, h⟩ (.refl _)⟩
+  if h : x.checkedType = some .string ∧ ok a b u then
+    let pr : Rw mkTrue := ⟨lemma a b u, .static (.reInter x g s) ⟨rfl, rfl, h.1, h.2⟩ (.refl _)⟩
     let pr ← discharge pr p
     let pr ← pr.next? fun m => Rw.congrArg m 0 (byTemplate .reInComp [x, r])
     let pr ← pr.next? fun m => Rw.congrArg m 1 fun t => do

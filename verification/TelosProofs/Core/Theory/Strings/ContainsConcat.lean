@@ -1,3 +1,5 @@
+import TelosProofs.Core.Theory.Strings.Ext
+import Telos.Core.Node.CheckedTypeSound
 import Telos.Core.Theory.Strings.ContainsConcat
 import TelosProofs.Core.Theory.Booleans.AciNorm
 import TelosProofs.Core.Theory.Strings.LenConcat
@@ -15,19 +17,15 @@ open Node Template AciProof QuantBinderProof
 private theorem check_sound {c : ContainsConcat} (h : c.check = true) :
     ∃ E, c.piece.smtType = .Seq E ∧ simpleTy (.Seq E) = true ∧
       2 ≤ c.parts.length ∧ ∀ n ∈ c.other :: c.parts, n.smtType = .Seq E := by
-  unfold check at h
-  split at h
-  next E he =>
-    simp only [Bool.and_eq_true_iff, decide_eq_true_eq, List.all_eq_true, beq_iff_eq] at h
-    obtain ⟨⟨hs, hl⟩, ht⟩ := h
-    rw [smtTypeF_eq] at he
-    refine ⟨E, he, hs, hl, fun n hn => ?_⟩
-    by_cases hn' : n = c.piece
-    · rwa [hn']
-    · have hm : n ∈ c.other :: c.before ++ c.after := by
-        simpa [parts, hn', List.mem_append, or_assoc] using hn
-      simpa only [smtTypeF_eq] using ht n hm
-  next => cases h
+  simp only [check, Bool.and_eq_true, decide_eq_true_eq, Option.any_eq_true] at h
+  obtain ⟨hl, t, hsort, ht⟩ := h
+  obtain ⟨hp, E, he, hs⟩ := StringsExtProof.seqSort_ty hsort
+  refine ⟨E, hp.trans he, hs, hl, fun n hn => ?_⟩
+  by_cases hn' : n = c.piece
+  · exact hn' ▸ hp.trans he
+  · have hm : n ∈ c.other :: c.before ++ c.after := by
+      simpa [parts, hn', List.mem_append, or_assoc] using hn
+    exact (smtTypeF_eq _).symm.trans ((allCheckedAs_sound ht n hm).trans he)
 
 theorem contains_toEo (x y : Node) :
     (StrOverlap.contains x y).toEo = eoApp2 .str_contains x.toEo y.toEo := toEo_spine2 rfl _ _

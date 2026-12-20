@@ -363,9 +363,11 @@ theorem provesEq [LogosFacts] {s : Bool} {a b n m : Node} {w : Nat}
     (h : (StaticProc.bvMulOverflow s a b w).Ok n m) :
     ProvesEq (StaticProc.cmds (.bvMulOverflow s a b w) n m) n m := by
   obtain ⟨rfl, rfl, ha, hb, hw, hbound, he⟩ := h
+  have ha := Node.checkedWidth_sound ha
+  have hb := Node.checkedWidth_sound hb
   have hEq : termTy (eqFormula (lhs s a b) (rhs s a b w)) = .Bool := by
-    rw [← Template.toEo_eq, termTy_toEo, ← smtTypeF_eq]
-    exact he
+    rw [← Template.toEo_eq, termTy_toEo]
+    exact Node.checkedBool_sound he
   have hm : (rhs s a b w).toEo ≠ .Stuck := by
     apply toEo_ne_stuck
     rw [smtTypeF_eq]

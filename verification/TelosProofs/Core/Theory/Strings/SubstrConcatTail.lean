@@ -13,7 +13,8 @@ open Node Template LenConcat AciProof
 
 private theorem types {c : SubstrConcatTail} (h : c.check = true) :
     (LenConcat.check c.first c.second c.rest = true ∧ c.start.smtType = .Int) ∧ c.count.smtType = .Int := by
-  simpa only [check, Bool.and_eq_true_iff, beq_iff_eq, smtTypeF_eq] using h
+  simp only [check, Bool.and_eq_true, beq_iff_eq] at h
+  exact ⟨⟨h.1.1, checkedType_sound h.1.2⟩, checkedType_sound h.2⟩
 
 private theorem premise_toEo (c : SubstrConcatTail) :
     c.premise.toEo = eoApp2 .geq c.start.toEo (lenNode c.first).toEo :=

@@ -1,4 +1,5 @@
 import Telos.Solver.Theory.Model
+import Telos.Core.Node.CheckedType
 
 /-!
 # Model-based quantifier instantiation
@@ -12,14 +13,8 @@ After cvc5's `InstStrategyMbqi` (`src/theory/quantifiers/inst_strategy_mbqi.cpp`
 
 namespace Telos.Solver.Quantifiers.Mbqi
 
-open Smtm SmtEval
-
 def scalarType (T : TypeNode) : Bool :=
   T == .boolean || T == .integer || T == .real || T.isBitVector
-
-def scalarSmtType : SmtType → Bool
-  | .Bool | .Int | .Real | .BitVec _ => true
-  | _ => false
 
 def scalarNode : MVal → Option Node
   | .bool b => some (Node.mkBool b)
@@ -47,7 +42,7 @@ def tableTerm (M : Model) : List Node → MVal → Option Node
   | _ :: _, _ => none
 
 /-- A binder's Logos name and type, and the corresponding query constant. -/
-abbrev Binding := (native_String × SmtType) × Node
+abbrev Binding := (String × TypeNode) × Node
 
 def supported (k : Kind) : Bool :=
   match k with
@@ -61,7 +56,8 @@ def supported (k : Kind) : Bool :=
 
 def scalarPreserving (t : Node) (compiled : Option Node) : Option Node := do
   let t' ← compiled
-  if scalarSmtType t.smtTypeF && t.smtTypeF == t'.smtTypeF then some t' else none
+  let T ← t.checkedType
+  if scalarType T && t'.checkedType == some T then some t' else none
 
 /-- Substitute the elements of a set constant in the candidate model. -/
 def specializeMember (M : Model) (visit : Node → Option Node) (cs : Array Node) : Option Node := do
@@ -77,7 +73,7 @@ def specializeStep (M : Model) (bs : List Binding) (visit : Node → Option Node
   | .const (.integer i) => some (.const (.integer i))
   | .const (.rational q) => some (.const (.rational q))
   | .const (.bitVector w v) => some (.const (.bitVector w v))
-  | .boundVar x T => (bs.find? (·.1 == (native_string_lit x, tyS T))).map (·.2)
+  | .boundVar x T => (bs.find? (·.1 == (x, T))).map (·.2)
   | .var x T => (M.const x T).bind scalarNode
   | .app (.node k f) cs =>
     if k != .APPLY_UF || cs.isEmpty then none else
@@ -110,14 +106,15 @@ structure Query where
 def bindings (vs : Array Node) : Option (List Binding) :=
   vs.toList.zipIdx.mapM fun
     | (.boundVar x T, i) =>
-      if scalarType T then some ((native_string_lit x, tyS T), .var s!"@mbqi.{i}" T)
+      if scalarType T then some ((x, T), .var s!"@mbqi.{i}" T)
       else none
     | _ => none
 
-def bindingKey (binding : Binding) : native_String × SmtType :=
+/-- Each generated query constant has its own name, independent of its sort. -/
+def bindingKey (binding : Binding) : List Nat :=
   match binding.2 with
-  | .var x T => (keyName x, tyS T)
-  | _ => ([], .None)
+  | .var x _ => keyName x
+  | _ => []
 
 def query (M : Model) (q : Node) : Option Query := do
   let .app (.kind .FORALL) cs := q | none
@@ -126,7 +123,7 @@ def query (M : Model) (q : Node) : Option Query := do
     let bs ← bindings vs
     if !(bs.map bindingKey).Nodup then none else
       let p ← specialize M bs.reverse Model.fuel body
-      if p.smtTypeF != .Bool then none else
+      if !p.checkedBool then none else
         return { vars := (bs.map (·.2)).toArray, formula := Node.notNode p }
 
 /-- A final candidate with bit-vector universal conjuncts can use the ground

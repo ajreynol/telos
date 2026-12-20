@@ -34,9 +34,7 @@ theorem TRule.premOk_equiv [LogosFacts] {r : TRule} {args : List Node} {ps : Lis
   have hB : HasBoolType (__eo_cmd_step_proven (provenState (r.premTerms (args.map Node.toEo))) r.rule
       (r.argList args) (idxList r.premPats.length)) := by
     rw [hstep]
-    have := hS.2.2.1
-    rw [Node.smtTypeF_eq] at this
-    rw [← Template.toEo_eq]; exact this
+    rw [← Template.toEo_eq]; exact Node.checkedBool_sound hS.2.2.1
   have := LogosFacts.step_sound _ _ _ _ hvalid hT hB
   rw [hstep] at this
   exact (Node.equiv_iff_termEquiv _ _).2 this

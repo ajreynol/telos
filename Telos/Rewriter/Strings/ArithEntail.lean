@@ -258,7 +258,7 @@ def geqZero (t : Node) : Node := mkNode .GEQ #[t, zero]
 private partial def lengthIntroRwM (n : Node) : RwM (Rw n) := do
   if let some r := (← get).find n then return r
   let r ← match n with
-    | .app op _ => if op.eoShape.isChildCongruent then rewriteChildren lengthIntroRwM n else pure (.id n)
+    | .app op _ => if op.isChildCongruent then rewriteChildren lengthIntroRwM n else pure (.id n)
     | _ => pure (.id n)
   let r := if r.1 == n then Rw.id n else r
   let m := r.1

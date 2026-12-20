@@ -1,6 +1,6 @@
 import Std.Data.HashSet
 import Telos.Core.Node.Key
-import Telos.Core.Node.SmtTypeFast
+import Telos.Core.Node.CheckedType
 
 /-!
 # `aci_norm`
@@ -20,8 +20,6 @@ The step is then `StaticProc.aci` (`Telos/Core/Step/Static.lean`), and
 `verification/TelosProofs/Core/Theory/Booleans/AciNorm.lean` proves that Logos
 accepts the command.
 -/
-
-open Smtm
 
 namespace Telos.Aci
 
@@ -46,25 +44,21 @@ def mode? : Kind → Option Mode
 its translation is then Logos's `__eo_nil`. `none` where telos does not decide
 the step: on other types, and on bit-vectors of `2^32` bits or more (Logos's
 nil of `bvand`, `bvor` and `bvxor` is stuck). -/
-def nil? (k : Kind) (T : SmtType) : Option (Node → Bool) :=
+def nil? (k : Kind) (T : TypeNode) : Option (Node → Bool) :=
   match k, T with
-  | .AND, .Bool => some (· = .const (.boolean true))
-  | .OR, .Bool => some (· = .const (.boolean false))
-  | .REGEXP_UNION, .RegLan => some (· = .app (.kind .REGEXP_NONE) #[])
-  | .REGEXP_INTER, .RegLan => some (· = .app (.kind .REGEXP_ALL) #[])
-  | .REGEXP_CONCAT, .RegLan => some (· = .app (.kind .STRING_TO_REGEXP) #[.const (.string [])])
-  | .BITVECTOR_CONCAT, .BitVec w => if w < 4294967296 then some (· = .const (.bitVector 0 0)) else none
-  | .BITVECTOR_AND, .BitVec w =>
+  | .AND, .boolean => some (· = .const (.boolean true))
+  | .OR, .boolean => some (· = .const (.boolean false))
+  | .REGEXP_UNION, .regExp => some (· = .app (.kind .REGEXP_NONE) #[])
+  | .REGEXP_INTER, .regExp => some (· = .app (.kind .REGEXP_ALL) #[])
+  | .REGEXP_CONCAT, .regExp => some (· = .app (.kind .STRING_TO_REGEXP) #[.const (.string [])])
+  | .BITVECTOR_CONCAT, .bitVector (.ofNat w) => if w < 4294967296 then some (· = .const (.bitVector 0 0)) else none
+  | .BITVECTOR_AND, .bitVector (.ofNat w) =>
     if w < 4294967296 then some (· = .const (.bitVector w (2 ^ w - 1))) else none
-  | .BITVECTOR_OR, .BitVec w | .BITVECTOR_XOR, .BitVec w =>
+  | .BITVECTOR_OR, .bitVector (.ofNat w) | .BITVECTOR_XOR, .bitVector (.ofNat w) =>
     if w < 4294967296 then some (· = .const (.bitVector w 0)) else none
-  | .STRING_CONCAT, .Seq .Char => some (· = .const (.string []))
-  -- Compare with the canonical element type used for the typed nil.
-  | .STRING_CONCAT, .Seq E =>
-    let elem := TypeNode.ofSmt E
-    some fun c => match c with
-      | .const (.emptySeq U) => elem = some U
-      | _ => false
+  | .STRING_CONCAT, .string => some (· = .const (.string []))
+  | .STRING_CONCAT, t@(.sequence e) =>
+    if t.valid then some (· = .const (.emptySeq e)) else none
   | _, _ => none
 
 /-- The operands of `n` for the operator `k` whose nil is a node for which
@@ -107,16 +101,17 @@ operands of `m`. -/
 def okDir (n m : Node) : Bool :=
   match n with
   | .app (.kind k) cs =>
-    match mode? k, nil? k n.smtTypeF with
-    | some md, some isNil => 2 ≤ cs.size && same md (leaves k isNil n) (leaves k isNil m)
-    | _, _ => false
+    (mode? k).any fun md =>
+      n.checkedType.any fun t =>
+        (nil? k t).any fun isNil =>
+          2 ≤ cs.size && same md (leaves k isNil n) (leaves k isNil m)
   | _ => false
 
 /-- The side condition of a step from `n` to `m`, decided in time linear in the
 operands: either side is an application with the operands of the other, and
 `(= n m)` is well typed. -/
 def check (n m : Node) : Bool :=
-  (okDir n m || okDir m n) && (Node.eqNode n m).smtTypeF = .Bool
+  (okDir n m || okDir m n) && (Node.eqNode n m).checkedBool
 
 /-- The side condition of a step from `n` to `m`. -/
 def Ok (n m : Node) : Prop := check n m = true
@@ -129,6 +124,6 @@ namespace Telos.AciConcat
 
 /-- `(str.++ cs…)` is a concatenation of strings, whose nil is `""`. -/
 def isConcat (cs : Array Node) : Bool :=
-  2 ≤ cs.size && cs[0]?.any fun c => c.smtTypeF = .Seq .Char
+  2 ≤ cs.size && cs[0]?.any fun c => c.checkedType == some .string
 
 end Telos.AciConcat

@@ -1,4 +1,4 @@
-import Telos.Core.Node.SmtTypeFast
+import Telos.Core.Node.CheckedType
 
 /-! RARE rewrites at one position in a sum or product. The prefix and
 suffix remain lists of nodes until the proof is printed. -/
@@ -48,14 +48,14 @@ def premises : NumericList → List (Node × Node)
 
 def Shape : NumericList → Prop
   | .modOverMod _ d xs a ys =>
-    1 ≤ (xs ++ ys).length ∧ ∀ t ∈ d :: a :: (xs ++ ys), t.smtTypeF = .Int
+    1 ≤ (xs ++ ys).length ∧ allCheckedAs .integer (d :: a :: (xs ++ ys)) = true
   | .ultAddOne x xs ys w =>
-    1 ≤ (xs ++ ys).length ∧ ∀ t ∈ x :: one w :: (xs ++ ys), t.smtTypeF = .BitVec w
+    1 ≤ (xs ++ ys).length ∧ allCheckedAs (.bitVector w) (x :: one w :: (xs ++ ys)) = true
 
 instance (c : NumericList) : Decidable c.Shape := by cases c <;> unfold Shape <;> infer_instance
 
 def Ok (c : NumericList) : Prop :=
-  c.Shape ∧ (eqNode c.lhs c.rhs).smtTypeF = .Bool ∧ ∀ p ∈ c.premises, p.1.WellTyped
+  c.Shape ∧ (eqNode c.lhs c.rhs).checkedBool = true ∧ allChecked (c.premises.map Prod.fst) = true
 
 instance (c : NumericList) : Decidable c.Ok := by unfold Ok; infer_instance
 

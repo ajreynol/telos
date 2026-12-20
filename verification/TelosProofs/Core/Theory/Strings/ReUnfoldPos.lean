@@ -1,3 +1,4 @@
+import Telos.Core.Node.CheckedTypeSound
 import TelosProofs.Core.Theory.Strings.ReUnfoldNeg
 
 /-! Positive membership. The component calculation returns both the string
@@ -199,7 +200,7 @@ private theorem catPos {s a b c : Node} {rs : List Node} (hs : s.toEo ≠ .Stuck
     split at h
     · rename_i hx
       cases h
-      rw [smtTypeF_eq] at hx
+      have hx : x.smtType = .Seq .Char := checkedType_sound hx
       rw [reChain_cons, __mk_re_unfold_pos.eq_3 _ _ _ hs, ← reChain_cons, wholeEval hs hp]
       have hcat : (mkNode .STRING_CONCAT (x :: y :: ys).toArray).toEo = LenConcat.tail (x :: y :: ys) :=
         LenConcat.toEo_concat hx

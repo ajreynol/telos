@@ -31,8 +31,8 @@ theorem miniscopeIte_step {n m : Node} (h : miniscopeIteOk n m = true) :
   next vs a t e =>
     simp only [Bool.and_eq_true_iff, beq_iff_eq, List.all_eq_true] at h
     obtain ⟨⟨⟨⟨rfl, hv⟩, ht⟩, he⟩, hc⟩ := h
-    have hts := Template.toEo_ne_stuck (a := t) (by rw [ht]; decide)
-    have hes := Template.toEo_ne_stuck (a := e) (by rw [he]; decide)
+    have hts := Template.toEo_ne_stuck (a := t) (by rw [checked_bool ht]; decide)
+    have hes := Template.toEo_ne_stuck (a := e) (by rw [checked_bool he]; decide)
     have hfree := QuantFreeVars.sound hc (targets hv) []
     have hforall (body : Node) := binderEo (k := .FORALL) (Or.inl rfl) vs body [] (by decide)
     change __eo_prog_quant_miniscope_ite

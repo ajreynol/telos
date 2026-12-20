@@ -1,3 +1,4 @@
+import Telos.Core.Node.CheckedTypeSound
 import Telos.Core.Theory.Strings.Overlap
 import TelosProofs.Core.Theory.Strings.WordChain
 import TelosProofs.Core.Theory.Strings.LenConcat
@@ -85,7 +86,7 @@ private theorem noOverlapRev (x y : List Nat) (h : disjoint x.reverse y.reverse 
   simp
 
 private theorem strTy {n : Node} (h : isString n = true) : n.smtType = .Seq .Char :=
-  (smtTypeF_eq n).symm.trans (beq_iff_eq.mp h)
+  checkedType_sound (t := .string) (beq_iff_eq.mp h)
 
 private theorem strNe {n : Node} (h : isString n = true) : n.toEo ≠ .Stuck :=
   toEo_ne_stuck (by rw [smtTypeF_eq, strTy h]; decide)
@@ -212,7 +213,7 @@ theorem provesEq [LogosFacts] {rule : Rule} {n m : Node} (h : Ok rule n m) : Pro
   obtain ⟨hs, ht⟩ := Bool.and_eq_true_iff.mp h
   have hb : HasBoolType (eqFormula n m) := by
     rw [← toEo_eq]
-    exact (smtTypeF_eq _).symm.trans (beq_iff_eq.mp ht)
+    exact checkedBool_sound ht
   refine provesEq_one (cmdTranslationOk_of_args ⟨?_, trivial⟩ (hr := by cases rule <;> rfl))
     (eval (beq_iff_eq.mp hs)) hb
   rw [eoHasSmtTranslation, hb]; simp

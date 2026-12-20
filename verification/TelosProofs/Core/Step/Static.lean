@@ -53,9 +53,10 @@ namespace Telos
 open Eo Smtm SmtEval Node Template in
 /-- **A purification step is a CPC step**: `skolem_intro` gives
 `(= (@purify n) n)`, and `symm` turns it around. -/
-theorem purify_provesEq [LogosFacts] {n m : Node} (h : m = mkPurifySkolem n ∧ n.smtTypeF ≠ .None) :
+theorem purify_provesEq [LogosFacts] {n m : Node} (h : m = mkPurifySkolem n ∧ n.checkedType.isSome = true) :
     ProvesEq (StaticProc.purifyCmds m) n m := by
   obtain ⟨rfl, hT⟩ := h
+  have hT := Node.checked_ne_none hT
   rw [smtTypeF_eq] at hT
   have hk : (mkPurifySkolem n).toEo = Term.Apply (Term.UOp UserOp._at_purify) n.toEo := by
     rw [mkPurifySkolem, skolem_toEo]; rfl
@@ -73,9 +74,10 @@ theorem purify_provesEq [LogosFacts] {n m : Node} (h : m = mkPurifySkolem n ∧ 
 open Eo Smtm SmtEval Node Template in
 /-- **The purification lemma is a CPC step.** -/
 theorem purifyLemma_provesEq [LogosFacts] {k n m : Node}
-    (h : n = mkTrue ∧ m = eqNode (mkPurifySkolem k) k ∧ k.smtTypeF ≠ .None) :
+    (h : n = mkTrue ∧ m = eqNode (mkPurifySkolem k) k ∧ k.checkedType.isSome = true) :
     ProvesEq (StaticProc.cmds (.purifyLemma k) n m) n m := by
   obtain ⟨rfl, rfl, hT⟩ := h
+  have hT := Node.checked_ne_none hT
   rw [smtTypeF_eq] at hT
   have hk : (mkPurifySkolem k).toEo = Term.Apply (Term.UOp UserOp._at_purify) k.toEo := by
     rw [mkPurifySkolem, skolem_toEo]; rfl
@@ -97,9 +99,10 @@ theorem purifyLemma_provesEq [LogosFacts] {k n m : Node}
 open Eo Smtm SmtEval Node Template in
 /-- **The `ite_eq` lemma is a CPC step.** -/
 theorem iteLemma_provesEq [LogosFacts] {c t e n m : Node}
-    (h : n = mkTrue ∧ m = StaticProc.iteLemmaOf c t e ∧ (mkNode .ITE #[c, t, e]).smtTypeF ≠ .None) :
+    (h : n = mkTrue ∧ m = StaticProc.iteLemmaOf c t e ∧ (mkNode .ITE #[c, t, e]).checkedType.isSome = true) :
     ProvesEq (StaticProc.cmds (.iteLemma c t e) n m) n m := by
   obtain ⟨rfl, rfl, hT⟩ := h
+  have hT := Node.checked_ne_none hT
   rw [smtTypeF_eq] at hT
   have h3 : ∀ x y z : Node, (mkNode .ITE #[x, y, z]).toEo =
       Term.Apply (Term.Apply (Term.Apply (Term.UOp UserOp.ite) x.toEo) y.toEo) z.toEo := by
@@ -139,10 +142,11 @@ open Eo Smtm SmtEval Node Template in
 /-- **The native conclusion of `arith_reduction` is a CPC step**
 (`ArithRedProof.predOf_toEo`). -/
 theorem arithRed_provesEq [LogosFacts] {t n m : Node}
-    (h : n = mkTrue ∧ m = ArithRed.predOf t ∧ ArithRed.Ok t = true ∧ t.smtTypeF ≠ .None ∧
-      m.smtTypeF = .Bool) :
+    (h : n = mkTrue ∧ m = ArithRed.predOf t ∧ ArithRed.Ok t = true ∧ t.checkedType.isSome = true ∧
+      m.checkedBool = true) :
     ProvesEq (StaticProc.cmds (.arithRed t) n m) n m := by
   obtain ⟨rfl, rfl, hok, ht, hb⟩ := h
+  have ht := Node.checked_ne_none ht
   have hs : t.toEo ≠ .Stuck := toEo_ne_stuck ht
   refine provesEq_lemma ?_ ?_ ?_
   · refine Telos.cmdTranslationOk_of_args ⟨?_, trivial⟩
@@ -152,7 +156,7 @@ theorem arithRed_provesEq [LogosFacts] {t n m : Node}
     unfold __eo_prog_arith_reduction; split
     · rename_i h; exact absurd h hs
     · exact (ArithRedProof.predOf_toEo hok).symm
-  · rw [← smtTypeF_eq]; exact hb
+  · exact checkedBool_sound hb
 
 open Eo Smtm SmtEval Node ArithRedProof in
 private theorem ubvRange_program [LogosFacts] {b : Node} {w : Nat}
@@ -175,6 +179,7 @@ theorem ubvRange_provesEq [LogosFacts] {b n m : Node} {w : Nat}
     (h : (StaticProc.ubvRange b w).Ok n m) :
     ProvesEq (StaticProc.cmds (.ubvRange b w) n m) n m := by
   obtain ⟨rfl, rfl, hb, hw, hm⟩ := h
+  have hb := checkedWidth_sound hb
   rw [smtTypeF_eq] at hb
   refine provesEq_lemma (r := .ubv_to_int_range)
     (args := .cons (mkNode .BITVECTOR_UBV_TO_INT #[b]).toEo .nil) ?_ ?_ ?_
@@ -183,7 +188,7 @@ theorem ubvRange_provesEq [LogosFacts] {b n m : Node} {w : Nat}
     rw [toEo_k1 (op := .ubv_to_int) rfl, termTyG_ubv_to_int, termTy_toEo, hb]
     simp [__smtx_typeof_bv_op_1_ret]
   · exact ubvRange_program hb hw
-  · exact (smtTypeF_eq _).symm.trans hm
+  · exact Node.checkedBool_sound hm
 
 open Eo Smtm SmtEval Node Template ArithRedProof in
 private theorem numeral_translation (i : Int) : eoHasSmtTranslation (.Numeral i) := by
@@ -196,7 +201,7 @@ theorem sbvElim_provesEq [LogosFacts] {b n m : Node} {w : Nat}
     (h : (StaticProc.sbvElim b w).Ok n m) :
     ProvesEq (StaticProc.cmds (.sbvElim b w) n m) n m := by
   obtain ⟨rfl, rfl, hb, hw, hEq⟩ := h
-  have hbT : b.smtType = .BitVec w := (smtTypeF_eq _).symm.trans hb
+  have hbT : b.smtType = .BitVec w := (smtTypeF_eq _).symm.trans (checkedWidth_sound hb)
   let n := mkNode .BITVECTOR_SBV_TO_INT #[b]
   let m := SbvElim.rhs b w
   let i : Node := .const (.integer ((w : Int) - 1))
@@ -233,7 +238,7 @@ theorem sbvElim_provesEq [LogosFacts] {b n m : Node} {w : Nat}
       Int.toNat_natCast, hz]
   have hEqT : HasBoolType (eqFormula n m) := by
     rw [← Template.toEo_eq]
-    exact (smtTypeF_eq _).symm.trans hEq
+    exact Node.checkedBool_sound hEq
   have eqInt {a d : Node} (ha : termTy a.toEo = .Int) (hd : termTy d.toEo = .Int) :
       HasBoolType (eqFormula a d) := by
     unfold HasBoolType
@@ -259,7 +264,7 @@ theorem sbvElim_provesEq [LogosFacts] {b n m : Node} {w : Nat}
   let sz : CState := .cons (.proven (eqFormula z Z)) sZ
   have hprog : __eo_cmd_step_proven sz .uf_sbv_to_int_elim args (.cons 2 (.cons 0 .nil)) =
       eqFormula n m := by
-    have hbN : b.toEo ≠ .Stuck := toEo_ne_stuck (by rw [hb]; simp)
+    have hbN : b.toEo ≠ .Stuck := toEo_ne_stuck (by rw [smtTypeF_eq, hbT]; simp)
     change __eo_prog_uf_sbv_to_int_elim b.toEo (.Numeral ((w : Int) - 1)) (.Numeral (2 ^ w))
       (.pf (eqFormula i I)) (.pf (eqFormula z Z)) = _
     rw [eqFormula, eqFormula, eoApp2, eoApp2, hI, hZ, hi, hz]
@@ -318,8 +323,8 @@ theorem ubvGeq_provesEq [LogosFacts] {b n m : Node} {c : Int} {w : Nat}
     (h : (StaticProc.ubvGeq b c w).Ok n m) :
     ProvesEq (StaticProc.cmds (.ubvGeq b c w) n m) n m := by
   obtain ⟨rfl, rfl, hb, hEq⟩ := h
-  have hbT : b.smtType = .BitVec w := (smtTypeF_eq _).symm.trans hb
-  have hbN : b.toEo ≠ .Stuck := toEo_ne_stuck (by rw [hb]; simp)
+  have hbT : b.smtType = .BitVec w := (smtTypeF_eq _).symm.trans (checkedWidth_sound hb)
+  have hbN : b.toEo ≠ .Stuck := toEo_ne_stuck (by rw [smtTypeF_eq, hbT]; simp)
   let n := UbvGeq.lhs b c
   let m := UbvGeq.rhs b c w
   let B := mkNode .BITVECTOR_SIZE #[b]
@@ -339,7 +344,7 @@ theorem ubvGeq_provesEq [LogosFacts] {b n m : Node} {c : Int} {w : Nat}
     rfl
   have hEqT : HasBoolType (eqFormula n m) := by
     rw [← Template.toEo_eq]
-    exact (smtTypeF_eq _).symm.trans hEq
+    exact Node.checkedBool_sound hEq
   have hEval : __eo_prog_evaluate B.toEo = eqFormula B W := by
     rw [eqFormula, eoApp2, hB, hW]
     show __eo_mk_apply _ (__run_evaluate _) = _
@@ -430,7 +435,10 @@ private theorem bvXorComm_provesEq {a b : Node} {w : Nat} {n m : Node}
     (h : (StaticProc.bvXorComm a b w).Ok n m) :
     ProvesEq ((StaticProc.bvXorComm a b w).cmds n m) n m := by
   obtain ⟨rfl, rfl, ha, hb, hw, he⟩ := h
-  rw [smtTypeF_eq] at ha hb he
+  have ha := checkedWidth_sound ha
+  have hb := checkedWidth_sound hb
+  have he := checkedBool_sound he
+  rw [smtTypeF_eq] at ha hb
   have hA := toEo_ne_stuck (a := a) (by rw [smtTypeF_eq, ha]; simp)
   have hB := toEo_ne_stuck (a := b) (by rw [smtTypeF_eq, hb]; simp)
   refine provesEq_one ?_ ?_ (by simpa only [Node.smtType, Node.toSmt, toEo_eq] using he)
@@ -445,7 +453,11 @@ private theorem bvXorSolve_provesEq {a b c : Node} {w : Nat} {n m : Node}
     (h : (StaticProc.bvXorSolve a b c w).Ok n m) :
     ProvesEq ((StaticProc.bvXorSolve a b c w).cmds n m) n m := by
   obtain ⟨rfl, rfl, ha, hb, hc, hw, he⟩ := h
-  rw [smtTypeF_eq] at ha hb hc he
+  have ha := checkedWidth_sound ha
+  have hb := checkedWidth_sound hb
+  have hc := checkedWidth_sound hc
+  have he := checkedBool_sound he
+  rw [smtTypeF_eq] at ha hb hc
   have hA := toEo_ne_stuck (a := a) (by rw [smtTypeF_eq, ha]; simp)
   have hB := toEo_ne_stuck (a := b) (by rw [smtTypeF_eq, hb]; simp)
   have hC := toEo_ne_stuck (a := c) (by rw [smtTypeF_eq, hc]; simp)
@@ -470,9 +482,12 @@ private theorem arithEqElim_provesEq [LogosFacts] {int : Bool} {a b n m : Node}
     (h : (StaticProc.arithEqElim int a b).Ok n m) :
     ProvesEq ((StaticProc.arithEqElim int a b).cmds n m) n m := by
   obtain ⟨rfl, rfl, ha, hb, he⟩ := h
+  have ha := checked_ne_none ha
+  have hb := checked_ne_none hb
+  have he := checkedBool_sound he
   have hA := toEo_ne_stuck (a := a) ha
   have hB := toEo_ne_stuck (a := b) hb
-  rw [smtTypeF_eq] at ha hb he
+  rw [smtTypeF_eq] at ha hb
   have hty := by simpa only [Node.smtType, Node.toSmt, toEo_eq] using he
   have hc : __eo_prog_arith_eq_elim_int a.toEo b.toEo =
       eqFormula (eqNode a b) (StaticProc.arithEqElimOf a b) := by
@@ -498,6 +513,7 @@ open Eo Node Template ScopedLemma in
 theorem split_provesEq [LogosFacts] {x n m : Node} (h : (StaticProc.split x).Ok n m) :
     ProvesEq ((StaticProc.split x).cmds n m) n m := by
   obtain ⟨rfl, rfl, hx⟩ := h
+  have hx := checked_bool hx
   have hs : x.toEo ≠ .Stuck := neStuck (by rw [hx]; simp)
   rw [smtTypeF_eq] at hx
   have ht : (orNode x (notNode x)).smtType = .Bool := by
@@ -513,11 +529,8 @@ theorem split_provesEq [LogosFacts] {x n m : Node} (h : (StaticProc.split x).Ok 
 open Eo Smtm SmtEval Node Template PolyNorm in
 theorem arithPoly_provesEq [LogosFacts] {n m : Node} (h : StaticProc.arithPoly.Ok n m) :
     ProvesEq (StaticProc.arithPoly.cmds n m) n m := by
-  obtain ⟨ht, he, hp⟩ := h
-  rw [smtTypeF_eq] at ht
-  have heq : __smtx_typeof (__eo_to_smt (eqFormula n m)) = .Bool := by
-    rw [← Template.toEo_eq]
-    exact (smtTypeF_eq _).symm.trans he
+  obtain ⟨hs, hp⟩ := h
+  obtain ⟨ht, heq⟩ := PolyNorm.sameArithSort_sound hs
   exact provesEq_one (cmdTranslationOk_of_args ⟨by rw [eoHasSmtTranslation, heq]; simp, trivial⟩)
     (prog_poly_norm_eq (polyEq_get_norm ht heq hp)) heq
 
@@ -526,7 +539,7 @@ private theorem seqEval_provesEq [LogosFacts] {n m : Node} (h : StaticProc.seqEv
     ProvesEq (StaticProc.seqEval.cmds n m) n m := by
   have hb : HasBoolType (eqFormula n m) := by
     rw [← toEo_eq]
-    exact (smtTypeF_eq _).symm.trans h.2
+    exact checkedBool_sound h.2
   refine provesEq_one (cmdTranslationOk_of_args ⟨?_, trivial⟩) ?_ hb
   · rw [eoHasSmtTranslation, hb]; simp
   · have hm : m.smtTypeF ≠ .None := by
@@ -544,7 +557,7 @@ private theorem reEqElim_provesEq [LogosFacts] {a b n m : Node}
   obtain ⟨rfl, rfl, hc, ht⟩ := h
   have hb : HasBoolType (eqFormula (eqNode a b) (StaticProc.reEqElimOf a b)) := by
     rw [← toEo_eq]
-    exact (smtTypeF_eq _).symm.trans ht
+    exact Node.checkedBool_sound ht
   refine provesEq_one (cmdTranslationOk_of_args ⟨?_, trivial⟩) ?_ hb
   · rw [eoHasSmtTranslation, hb]; simp
   · change __eo_prog_re_eq_elim (eqFormula _ _) = _
@@ -566,7 +579,7 @@ private theorem seqEmptyLen_provesEq [LogosFacts] {T : TypeNode} {n m : Node}
   obtain ⟨rfl, rfl, ht⟩ := h
   have hb : HasBoolType (eqFormula (LenConcat.lenNode (.const (.emptySeq T))) (.const (.integer 0))) := by
     rw [← toEo_eq]
-    exact (smtTypeF_eq _).symm.trans ht
+    exact Node.checkedBool_sound ht
   refine provesEq_one (cmdTranslationOk_of_args ⟨?_, trivial⟩) ?_ hb
   · rw [eoHasSmtTranslation, hb]; simp
   · change __eo_prog_seq_eval_op (eqFormula _ _) = _

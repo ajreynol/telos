@@ -106,7 +106,11 @@ private theorem isolate {a b c d p : Int} (ha : a = a % p) (hb : b = b % p)
 theorem equiv [LogosFacts] {s : Scale} {w : Nat} {x r n m : Node} (h : Ok s w x r n m) :
     n.Equiv m := by
   obtain ⟨rfl, rfl, _, _, _, hInv, hx, hr, hn, hm⟩ := h
-  rw [smtTypeF_eq] at hx hr hn hm
+  have hx := checkedWidth_sound hx
+  have hr := checkedWidth_sound hr
+  rw [smtTypeF_eq] at hx hr
+  have hn := checkedBool_sound hn
+  have hm := checkedBool_sound hm
   have hinv : (s.factor * s.inverse.factor) % (2 : Int) ^ w = 1 := by
     simpa only [Nat.cast_pow, Nat.cast_ofNat] using hInv
   have hp : 1 < (2 : Int) ^ w :=

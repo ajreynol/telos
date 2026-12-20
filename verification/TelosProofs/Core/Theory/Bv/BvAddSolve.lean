@@ -1,3 +1,4 @@
+import Telos.Core.Node.CheckedTypeSound
 import TelosProofs.Core.Congruence
 import TelosProofs.Core.Template
 import Telos.Core.Theory.Bv.BvAddSolve
@@ -100,19 +101,20 @@ theorem evalNary [LogosFacts] (w : Nat) (M : SmtModel) (hM : model_wf M)
 
 theorem permutation_equiv [LogosFacts] {n m : Node} (h : permutationOk n m = true) : n.Equiv m := by
   unfold permutationOk at h
-  generalize hn : n.smtTypeF = W at h
+  generalize hn : n.checkedWidth = W at h
   split at h
   next k cs l ds w =>
-    simp only [Bool.and_eq_true_iff, Bool.or_eq_true, beq_iff_eq, decide_eq_true_eq,
-      Array.all_eq_true_iff_forall_mem] at h
+    simp only [Bool.and_eq_true_iff, Bool.or_eq_true, beq_iff_eq, decide_eq_true_eq] at h
     obtain ⟨⟨⟨⟨⟨⟨hk, rfl⟩, _⟩, hl⟩, hm⟩, ht⟩, hp⟩ := h
+    have hn := checkedWidth_sound hn
+    have hm := checkedWidth_sound hm
     rw [smtTypeF_eq] at hn hm
     refine (Node.equiv_iff _ _).2 ⟨by unfold Node.WellTyped; rw [hn]; simp, hn.trans hm.symm, ?_⟩
     intro M hM
     have ty : ∀ t ∈ cs.toList, t.smtType = .BitVec w := by
       intro t hm
       rw [← smtTypeF_eq]
-      exact ht t (by simpa using hm)
+      exact allCheckedAs_sound ht t hm
     have hlen : 2 ≤ cs.toList.length := by simpa using hl
     have h1 := evalNary w M hM hk cs.toList hlen ty
     have h2 := evalNary w M hM hk ds.toList (hp.length_eq ▸ hlen)
@@ -156,12 +158,13 @@ private theorem isolate {a b s p : Int} (ha : a = a % p) (hb : b = b % p) :
 theorem equiv [LogosFacts] {w : Nat} {before : List Node} {x : Node}
     {after : List Node} {r n m : Node} (h : Ok w before x after r n m) : n.Equiv m := by
   obtain ⟨rfl, rfl, _, ht, hn, hm⟩ := h
-  rw [smtTypeF_eq] at hn hm
+  have hn := checkedBool_sound hn
+  have hm := checkedBool_sound hm
   refine (Node.equiv_iff _ _).2 ⟨by unfold Node.WellTyped; rw [hn]; simp, hn.trans hm.symm, ?_⟩
   intro M hM
   have ty (t : Node) (h : t ∈ x :: r :: before ++ after) : t.smtType = .BitVec w := by
     rw [← smtTypeF_eq]
-    exact ht t h
+    exact allCheckedAs_sound ht t h
   have htySum : ∀ t ∈ before ++ x :: after, t.smtType = .BitVec w := by
     intro t h
     apply ty

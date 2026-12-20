@@ -1,9 +1,10 @@
 import Cpc.Logos
-import Telos.Core.Node.SmtTypeFast
+import Telos.Core.Node.ToEo
+import Telos.Core.Node.CheckedType
 
 /-! Constant overlap checks for string rewrites. -/
 
-open Eo Smtm
+open Eo
 
 namespace Telos.StrOverlap
 
@@ -29,7 +30,7 @@ def contains (s t : Node) : Node := mkNode .STRING_CONTAINS #[s, t]
 
 def str (w : List Nat) : Node := .const (.string w)
 
-def isString (n : Node) : Bool := n.smtTypeF == .Seq .Char
+def isString (n : Node) : Bool := n.checkedType == some .string
 
 inductive Rule where
   | splitContains
@@ -76,7 +77,7 @@ def rhs? : Rule → Node → Option Node
   | _, _ => none
 
 def check (rule : Rule) (n m : Node) : Bool :=
-  rhs? rule n == some m && (eqNode n m).smtTypeF == .Bool
+  rhs? rule n == some m && (eqNode n m).checkedBool
 
 def Ok (rule : Rule) (n m : Node) : Prop := check rule n m = true
 

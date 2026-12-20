@@ -2,7 +2,7 @@ import Telos.Core.Theory.Strings.ReNullable
 
 /-! Regex search and replacement when there are no characters to scan. -/
 
-open Eo Smtm
+open Eo
 
 namespace Telos.ReEvalBoundary
 
@@ -56,7 +56,7 @@ def rhs? (rule : Rule) : Node → Option Node
   | _ => none
 
 def check (rule : Rule) (n m : Node) : Bool :=
-  rhs? rule n == some m && (eqNode n m).smtTypeF == .Bool
+  rhs? rule n == some m && (eqNode n m).checkedBool
 
 def Ok (rule : Rule) (n m : Node) : Prop := check rule n m = true
 

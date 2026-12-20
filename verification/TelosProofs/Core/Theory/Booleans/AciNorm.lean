@@ -1,3 +1,4 @@
+import Telos.Core.Node.CheckedTypeSound
 import TelosProofs.Core.Template
 import Telos.Core.Step.Static
 
@@ -1042,13 +1043,14 @@ theorem nilC_eq {c0 : Node} {e : Term} (h : c0.toEo = e) : ∀ c : Node, decide 
 /-- What the proof needs of a kind that telos normalizes, on operands of type
 `T`: its operator, the translation of its applications and of its nil nodes. -/
 theorem kind_data {k : Kind} {md : Mode} {T : SmtType} {isNil : Node → Bool}
-    (hmd : Aci.mode? k = some md) (hnil : Aci.nil? k T = some isNil) :
+    (hmd : Aci.mode? k = some md) {t : TypeNode} (hnil : Aci.nil? k t = some isNil) (ht : T = t.asTy) :
     ∃ op nil, op ∈ aciOps ∧ md = modeOf op ∧ k.eoShape = .rightAssocNil op nil ∧
       (∀ x, ROf op T x → nil.eval op x = eOf op T) ∧ (∀ c, isNil c = true → c.toEo = eOf op T) ∧
       (∀ t, termTy t = T → ROf op T t) ∧ (∀ w, T = .BitVec w → w < 4294967296) ∧
       (∀ E, T = .Seq E → op = .str_concat) := by
+  subst T
   unfold Aci.nil? at hnil
-  split at hnil
+  split at hnil <;> try simp only [TypeNode.asTy, Int.toNat_ofNat]
   · obtain rfl := Option.some.inj hnil
     obtain rfl : md = .set := by simpa [Aci.mode?] using hmd.symm
     exact ⟨.and, .const (.Boolean true), by simp [aciOps], rfl, rfl, fun _ _ => rfl,
@@ -1115,22 +1117,19 @@ theorem kind_data {k : Kind} {md : Mode} {T : SmtType} {isNil : Node → Bool}
     refine ⟨.str_concat, .typed, by simp [aciOps], rfl, rfl, fun x hx => ?_,
       nilC_eq (by rw [Node.toEo]; rfl), fun t h => h, (fun _ h => by cases h), fun _ _ => rfl⟩
     show typedNilOfType .str_concat (termTy x) = _; rw [show termTy x = _ from hx]; rfl
-  · rename_i E hE
+  · rename_i E
+    split at hnil <;> try contradiction
+    rename_i hv
     obtain rfl := Option.some.inj hnil
     obtain rfl : md = .list := by simpa [Aci.mode?] using hmd.symm
-    refine ⟨.str_concat, .typed, by simp [aciOps], rfl, rfl, fun x hx => ?_, fun c hc => ?_,
+    refine ⟨.str_concat, .typed, by simp [aciOps], rfl, rfl, fun x hx => ?_, nilC_eq ?_,
       fun t h => h, (fun _ h => by cases h), fun _ _ => rfl⟩
     · show typedNilOfType .str_concat (termTy x) = _; rw [show termTy x = _ from hx]; rfl
-    · simp only at hc
-      split at hc
-      · rename_i U
-        have he := of_decide_eq_true hc
-        have h : TypeNode.ofSmt (.Seq E) = some (.sequence U) := by
-          rw [TypeNode.ofSmt.eq_def]; split <;> simp_all
-        change _ = typedNilOfType .str_concat (.Seq E)
-        rw [typedNil_seq hE, Node.toEo]
-        simp [Const.toEo, TypeNode.eoOfSmt, h]
-      · cases hc
+    · have hr := (TypeNode.valid_sound _ hv).roundtrip
+      rw [TypeNode.asTy] at hr
+      change _ = typedNilOfType .str_concat (.Seq E.asTy)
+      rw [typedNil_seq E.asTy_ne_char, Node.toEo]
+      simp [Const.toEo, TypeNode.eoOfSmt, hr]
   · cases hnil
 
 theorem ty_op {op : UserOp} (hop : op = .and ∨ op = .or) (x y : Term) :
@@ -1274,19 +1273,11 @@ theorem okDir_prog [LogosFacts] {a b : Node} (hd : Aci.okDir a b = true) (hab : 
     split at hd
     · exact ⟨_, _, rfl⟩
     · cases hd
-  obtain ⟨md, hmd⟩ : ∃ md, Aci.mode? k = some md := by
-    cases h : Aci.mode? k
-    · simp [Aci.okDir, h] at hd
-    · exact ⟨_, rfl⟩
-  obtain ⟨isNil, hnil⟩ : ∃ f, Aci.nil? k (Node.app (.kind k) cs).smtTypeF = some f := by
-    cases h : Aci.nil? k (Node.app (.kind k) cs).smtTypeF
-    · simp [Aci.okDir, hmd, h] at hd
-    · exact ⟨_, rfl⟩
-  simp only [Aci.okDir, hmd, hnil, Bool.and_eq_true, decide_eq_true_eq] at hd
-  obtain ⟨hs, hsame⟩ := hd
-  rw [Node.smtTypeF_eq] at hnil
-  generalize hT : (Node.app (.kind k) cs).smtType = T at hnil hab hT0
-  obtain ⟨op, nil, hop, rfl, hshape, hnilE, hnilC, hR, hbw, hseq⟩ := kind_data hmd hnil
+  simp only [Aci.okDir, Option.any_eq_true, Bool.and_eq_true, decide_eq_true_eq] at hd
+  obtain ⟨md, hmd, t, ht, isNil, hnil, hs, hsame⟩ := hd
+  have hty := Node.checkedType_sound ht
+  generalize hT : (Node.app (.kind k) cs).smtType = T at hty hab hT0
+  obtain ⟨op, nil, hop, rfl, hshape, hnilE, hnilC, hR, hbw, hseq⟩ := kind_data hmd hnil hty
   have inv := invOf hop hT0
   have hTa : termTy (Node.app (.kind k) cs).toEo = T := by rw [Node.termTy_toEo]; exact hT
   have hTb : termTy b.toEo = T := by rw [Node.termTy_toEo]; exact hab.symm
@@ -1326,8 +1317,7 @@ theorem aci_provesEq [LogosFacts] {n m : Node} (h : Aci.Ok n m) : ProvesEq (Stat
   simp only [Aci.check, Bool.and_eq_true, Bool.or_eq_true] at hc
   obtain ⟨hdir, hty⟩ := hc
   have hty' : __smtx_typeof (__eo_to_smt (eqFormula n m)) = SmtType.Bool := by
-    rw [smtTypeF_eq, decide_eq_true_eq] at hty
-    rw [← Template.toEo_eq]; exact hty
+    rw [← Template.toEo_eq]; exact checkedBool_sound hty
   have hEq := hty'
   rw [typeof_eqFormula] at hEq
   obtain ⟨hne, hnm⟩ := typeof_eq_inv hEq

@@ -25,7 +25,7 @@ def isLength : Node → Bool
 /-- With signs disabled this checks that the CPC test returns a Boolean.
 Both operands of CPC's disjunction for replacement must be defined. -/
 def polynomial (signs : Bool) (a : Node) : Bool :=
-  a.smtTypeF == .Int && (Arith.polyOf a).all fun (xs, c) =>
+  a.checkedType == some .integer && (Arith.polyOf a).all fun (xs, c) =>
     (!signs || decide (0 ≤ c)) && xs.all isLength
 
 def ge (a b : Node) := polynomial true (sub a b)
@@ -58,13 +58,13 @@ def fromInt (i y : Node) (under : Bool) : Bool :=
 
 def lengthBound (s y : Node) (under : Bool) : Bool :=
   match s with
-  | .app (.kind .STRING_SUBSTR) ⟨[x, i, c]⟩ => i.smtTypeF == .Int && c.smtTypeF == .Int && substr x i c y under
-  | .app (.kind .STRING_REPLACE) ⟨[x, t, r]⟩ => (len x).smtTypeF == .Int && replace x t r y under
-  | .app (.kind .STRING_ITOS) ⟨[i]⟩ => i.smtTypeF == .Int && fromInt i y under
+  | .app (.kind .STRING_SUBSTR) ⟨[x, i, c]⟩ => i.checkedType == some .integer && c.checkedType == some .integer && substr x i c y under
+  | .app (.kind .STRING_REPLACE) ⟨[x, t, r]⟩ => (len x).checkedType == some .integer && replace x t r y under
+  | .app (.kind .STRING_ITOS) ⟨[i]⟩ => i.checkedType == some .integer && fromInt i y under
   | _ => false
 
 def bound (x y : Node) (under : Bool) : Bool :=
-  y.smtTypeF == .Int &&
+  y.checkedType == some .integer &&
   match x with
   | .app (.kind .STRING_LENGTH) ⟨[s]⟩ => lengthBound s y under
   | .app (.kind .STRING_INDEXOF) ⟨[s, t, _]⟩ =>
@@ -74,7 +74,7 @@ def bound (x y : Node) (under : Bool) : Bool :=
   | _ => false
 
 def summand (x y : Node) : Bool :=
-  x.smtTypeF == .Int && y.smtTypeF == .Int &&
+  x.checkedType == some .integer && y.checkedType == some .integer &&
     (x == y || match x, y with
       | .app (.kind .MULT) ⟨[.const (.integer i), a]⟩, .app (.kind .MULT) ⟨[.const (.integer j), b]⟩ =>
         i == j && bound a b (decide (0 ≤ i))
@@ -92,7 +92,7 @@ def lower (x y : Node) : Bool :=
   | _, _ => summand x y
 
 def check (approx : Bool) (n m : Node) : Bool :=
-  (eqNode n m).smtTypeF == .Bool &&
+  (eqNode n m).checkedBool &&
   match n with
   | .app (.kind .GEQ) ⟨[x, .const (.integer 0)]⟩ =>
     if approx then

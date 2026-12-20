@@ -30,28 +30,31 @@ set_option linter.internalConstructors false
 abbrev TL (nil : Term) (xs : List Term) : Term :=
   eoRightAssocNil UserOp._at__at_TypedList_cons nil xs
 
-/-- The elements of a typed list with an element type are well typed. -/
+/-- A typed list has a typed terminator and well-typed elements. -/
 theorem tl_elems_typed (nil : Term) : ∀ xs : List Term,
-    __eo_to_smt_typed_list_elem_type (TL nil xs) ≠ SmtType.None → ∀ x ∈ xs, HasSmtType x
-  | [], _ => by simp
+    __eo_to_smt_typed_list_elem_type (TL nil xs) ≠ SmtType.None →
+      __eo_to_smt_typed_list_elem_type nil ≠ SmtType.None ∧ ∀ x ∈ xs, HasSmtType x
+  | [], h => ⟨h, by simp⟩
   | x :: xs, h => by
     simp only [TL, eoRightAssocNil, eoApp2, __eo_to_smt_typed_list_elem_type, native_ite,
       native_Teq] at h
     by_cases he : __smtx_typeof (__eo_to_smt x) =
         __eo_to_smt_typed_list_elem_type (eoRightAssocNil UserOp._at__at_TypedList_cons nil xs)
     · simp only [he, decide_true, ite_true] at h
-      intro y hy
+      obtain ⟨hn, ht⟩ := tl_elems_typed nil xs h
+      refine ⟨hn, fun y hy => ?_⟩
       rcases List.mem_cons.1 hy with rfl | hy
       · unfold HasSmtType; rw [he]; exact h
-      · exact tl_elems_typed nil xs h y hy
+      · exact ht y hy
     · simp [he] at h
 
 theorem typeof_none : __smtx_typeof SmtTerm.None = SmtType.None := by
   rw [__smtx_typeof.eq_def]
 
-/-- **The elements of a well-typed `distinct` are well typed.** -/
-theorem distinct_children (xs : List Term)
-    (h : HasSmtType ((AppShape.typedList UserOp.distinct).toEo xs)) : ∀ x ∈ xs, HasSmtType x := by
+theorem distinct_typed (xs : List Term)
+    (h : HasSmtType ((AppShape.typedList UserOp.distinct).toEo xs)) :
+    __eo_to_smt_typed_list_elem_type (typedNil ._at__at_TypedList_cons (xs.headD .Stuck)) ≠ .None ∧
+      ∀ x ∈ xs, HasSmtType x := by
   simp only [AppShape.toEo] at h
   split at h
   · simp only [eoApp1, HasSmtType, __eo_to_smt, native_ite, native_Teq] at h
@@ -60,6 +63,11 @@ theorem distinct_children (xs : List Term)
     · simp only [he, decide_true, ite_true] at h; exact absurd typeof_none h
     · exact tl_elems_typed _ xs he
   · exact absurd typeof_none (by simpa [HasSmtType, __eo_to_smt] using h)
+
+/-- **The elements of a well-typed `distinct` are well typed.** -/
+theorem distinct_children (xs : List Term)
+    (h : HasSmtType ((AppShape.typedList UserOp.distinct).toEo xs)) : ∀ x ∈ xs, HasSmtType x :=
+  (distinct_typed xs h).2
 
 /-! ## Types -/
 

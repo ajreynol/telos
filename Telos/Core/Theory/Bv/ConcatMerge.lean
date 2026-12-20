@@ -54,16 +54,16 @@ def rhs? (cs : Array Node) : Option Node :=
   else none
 
 def Ok (cs : Array Node) (n m : Node) : Prop :=
-  n = .app (.kind .BITVECTOR_CONCAT) cs ∧ rhs? cs = some m ∧ n.smtTypeF = m.smtTypeF
+  n = .app (.kind .BITVECTOR_CONCAT) cs ∧ rhs? cs = some m ∧ n.sameCheckedType m = true
 
 instance (cs : Array Node) (n m : Node) : Decidable (Ok cs n m) := by unfold Ok; infer_instance
 
 def WholeOk (n m : Node) : Prop :=
-  ∃ w, width? m = some (w + 1) ∧ n = extractNode w 0 m ∧ n.smtTypeF = m.smtTypeF
+  ∃ w, width? m = some (w + 1) ∧ n = extractNode w 0 m ∧ n.sameCheckedType m = true
 
 instance (n m : Node) : Decidable (WholeOk n m) :=
   match h : width? m with
-  | some (w + 1) => decidable_of_iff (n = extractNode w 0 m ∧ n.smtTypeF = m.smtTypeF)
+  | some (w + 1) => decidable_of_iff (n = extractNode w 0 m ∧ n.sameCheckedType m = true)
       ⟨fun h' => ⟨w, h, h'⟩, fun ⟨w', h₁, h₂⟩ => by
         rw [h] at h₁; obtain rfl : w = w' := by simpa using h₁
         exact h₂⟩

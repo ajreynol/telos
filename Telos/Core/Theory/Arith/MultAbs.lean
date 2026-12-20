@@ -53,11 +53,11 @@ def ok (p : Plan) : Bool :=
   let fs := p.expanded
   let x := product fs Factor.x
   let y := product fs Factor.y
-  let T := x.smtTypeF
   p.factors.all (fun f => 0 < f.copies) && 2 ≤ fs.length && fs.head?.map Factor.strict == some p.strict &&
-    isArith T && y.smtTypeF == T &&
-    fs.all (fun f => (p.strict || !f.strict) && f.x.smtTypeF == T && f.y.smtTypeF == T) &&
-    (absLit p.strict x y).smtTypeF == .Bool
+    (x.checkedType.any fun t =>
+      numeric t && y.checkedType == some t &&
+        fs.all fun f => (p.strict || !f.strict) && f.x.checkedType == some t && f.y.checkedType == some t) &&
+    (absLit p.strict x y).checkedBool
 
 end Plan
 

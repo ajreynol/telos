@@ -1,3 +1,4 @@
+import Telos.Core.Node.CheckedTypeSound
 import TelosProofs.Core.Theory.Strings.Lemmas
 import Telos.Core.Theory.Strings.Reduce
 
@@ -44,29 +45,27 @@ private theorem termTy_occur_index (a b c : Term) :
     SmtTerm._at_strings_occur_index (__eo_to_smt a) (__eo_to_smt b) (__eo_to_smt c) from rfl, __smtx_typeof.eq_def]
 
 private theorem intArg_ty {x : Node} (h : intArg x = true) : termTy x.toEo = .Int := by
-  rw [termTy_toEo, ← smtTypeF_eq]; exact of_decide_eq_true h
+  rw [termTy_toEo]; exact checkedType_sound (t := .integer) (eq_of_beq h)
 
 private theorem strArg_ty {x : Node} (h : strArg x = true) : termTy x.toEo = .Seq .Char := by
-  rw [termTy_toEo, ← smtTypeF_eq]; exact of_decide_eq_true h
+  rw [termTy_toEo]; exact checkedType_sound (t := .string) (eq_of_beq h)
 
 private theorem reArg_ty {x : Node} (h : reArg x = true) : termTy x.toEo = .RegLan := by
-  rw [termTy_toEo, ← smtTypeF_eq]; exact of_decide_eq_true h
+  rw [termTy_toEo]; exact checkedType_sound (t := .regExp) (eq_of_beq h)
 
 private theorem seqArg_ty {x : Node} (h : seqArg x = true) :
     ∃ E, termTy x.toEo = .Seq E ∧ simpleTy (.Seq E) = true := by
-  rw [termTy_toEo, ← smtTypeF_eq]
-  unfold seqArg at h
-  split at h
-  · exact ⟨_, by assumption, h⟩
-  · contradiction
+  obtain ⟨t, ht⟩ := Option.isSome_iff_exists.mp h
+  obtain ⟨ha, E, he, hs⟩ := seqSort_ty ht
+  exact ⟨E, (termTy_toEo _).trans (ha.trans he), hs⟩
 
 private theorem sameSeq_ty {x y : Node} (h : sameSeq x y = true) :
     ∃ E, termTy x.toEo = .Seq E ∧ termTy y.toEo = .Seq E ∧ simpleTy (.Seq E) = true := by
-  unfold sameSeq at h
-  rw [Bool.and_eq_true] at h
-  obtain ⟨E, hE, hs⟩ := seqArg_ty h.1
-  refine ⟨E, hE, ?_, hs⟩
-  rw [termTy_toEo, ← smtTypeF_eq, of_decide_eq_true h.2, smtTypeF_eq, ← termTy_toEo, hE]
+  simp only [sameSeq, Option.any_eq_true, beq_iff_eq] at h
+  obtain ⟨t, ht, hy⟩ := h
+  obtain ⟨ha, E, he, hs⟩ := seqSort_ty ht
+  rw [termTy_toEo, termTy_toEo, ha, checkedType_sound hy, he]
+  exact ⟨E, rfl, rfl, hs⟩
 
 /-! ### The replacement word of `str.update` -/
 
@@ -377,9 +376,11 @@ theorem pred_eq [LogosFacts] {t F : Node} (he : reduceExtfCpc t = some F) (hok :
 theorem reduction_provesEq [LogosFacts] {t n m : Node} (h : (StaticProc.stringReduction t).Ok n m) :
     ProvesEq ((StaticProc.stringReduction t).cmds n m) n m := by
   obtain ⟨rfl, he, hok, hm⟩ := h
+  have hm := checked_bool hm
   unfold ok at hok
-  simp only [Bool.and_eq_true, decide_eq_true_eq] at hok
+  simp only [Bool.and_eq_true] at hok
   obtain ⟨⟨ht, hcl⟩, hargs⟩ := hok
+  have ht := checked_ne_none ht
   obtain ⟨red, rfl, hred⟩ := pred_eq he hargs
   have hA : (Reduce.and #[red, t.eqNode t.mkPurifySkolem]).toEo =
       .Apply (.Apply (.UOp .and) red.toEo)
@@ -406,7 +407,8 @@ theorem contains_provesEq [LogosFacts] {x y n m : Node}
     ProvesEq ((StaticProc.stringContains x y).cmds n m) n m := by
   obtain ⟨rfl, rfl, hxy, ht, hm⟩ := h
   obtain ⟨E, hx, hy, hs⟩ := sameSeq_ty hxy
-  rw [smtTypeF_eq] at ht hm
+  have ht := checkedBool_sound ht
+  have hm := checkedBool_sound hm
   refine provesEq_lemma (cmdTranslationOk_of_args ⟨?_, trivial⟩) ?_ hm
   · change (Reduce.contains x y).smtType ≠ .None
     rw [ht]; simp
@@ -429,8 +431,11 @@ theorem decompose_provesEq [LogosFacts] {x k n m : Node}
     ProvesEq ((StaticProc.stringDecompose x k).cmds n m) n m := by
   obtain ⟨rfl, rfl, hseq, hk, hp, hq, hc, hpcl, hqcl⟩ := h
   obtain ⟨E, hx, hs⟩ := seqArg_ty hseq
-  have hks := neStuck (a := k) (by rw [hk]; simp)
-  rw [smtTypeF_eq] at hk hp hq hc
+  have hks := neStuck (a := k) (checked_ne_none (by simp [hk]))
+  have hk : k.smtType = .Int := checkedType_sound hk
+  have hp := checkedBool_sound hp
+  have hq := checkedBool_sound hq
+  have hc := checkedBool_sound hc
   have hb : termTy (.Boolean false) ≠ .None := by rw [termTy_boolean]; simp
   refine provesEq_scoped2 (cmdTranslationOk_of_args ⟨hb, trivial⟩) hp hpcl hq hqcl ?_ hc
   show __eo_prog_string_decompose (.Boolean false) (Proof.pf (nonneg k).toEo) (Proof.pf (bound x k).toEo) = _

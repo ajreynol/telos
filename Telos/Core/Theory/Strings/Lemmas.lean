@@ -1,3 +1,4 @@
+import Telos.Core.Theory.Strings.ConcatEq
 import Telos.Core.Theory.Strings.Ext
 
 /-! The length split for strings and sequences, injectivity of character
@@ -13,13 +14,7 @@ def lengthPos (s e : Node) : Node :=
   let z := Node.const (.integer 0)
   orNode (andNode (eqNode l z) (eqNode s e)) (mkNode .GT #[l, z])
 
-/-- The empty word must have the type of the term being split. For a
-sequence its explicit element sort also supplies the type for CPC. -/
-def emptyOk (s e : Node) : Bool :=
-  match s.smtTypeF, e with
-  | .Seq .Char, .const (.string []) => true
-  | .Seq E, .const (.emptySeq T) => decide ((Node.const (.emptySeq T)).smtTypeF = .Seq E)
-  | _, _ => false
+def emptyOk (s e : Node) : Bool := ConcatEq.nilFor s == some e
 
 def code (s : Node) : Node := mkNode .STRING_TO_CODE #[s]
 
@@ -61,7 +56,7 @@ def nonEmptyOk (s t : Node) : Bool :=
   (match t with
     | .const (.string []) | .const (.emptySeq _) => true
     | _ => false) &&
-  decide ((nonEmptyHyp s t).smtTypeF = .Bool) && decide ((nonEmpty s).smtTypeF = .Bool) &&
+  (nonEmptyHyp s t).checkedBool && (nonEmpty s).checkedBool &&
   QuantFreeVars.closed (nonEmptyHyp s t)
 
 end Telos.StringsLemma

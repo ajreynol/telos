@@ -49,8 +49,9 @@ def arithRedRw (n : Node) : (lo : Option Node) →
 def arithPpRewrite (n : Node) : Option (Rw n × Option (Rw mkTrue)) := do
   if !arithEliminates n then none
   let L := ArithRed.predOf n
-  if h : ArithRed.Ok n = true ∧ n.smtTypeF ≠ .None ∧ L.smtTypeF = .Bool then
-    return arithRedRw n (ArithRed.lemmaOf n) (.static (.arithRed n) ⟨rfl, rfl, h.1, h.2.1, h.2.2⟩ (.refl _))
+  if h : ArithRed.Ok n = true ∧ n.checkedType.isSome ∧ L.checkedBool then
+    return arithRedRw n (ArithRed.lemmaOf n) (.static (.arithRed n)
+      ⟨rfl, rfl, h.1, h.2.1, h.2.2⟩ (.refl _))
   none
 
 end Telos.Preprocess

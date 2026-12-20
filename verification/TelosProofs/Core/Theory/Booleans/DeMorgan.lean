@@ -56,8 +56,10 @@ private theorem ty_not {t : Term} (h : termTy t = .Bool) : termTy (eoApp1 .not t
 theorem provesEq [LogosFacts] {conj : Bool} {a b : Node} {cs : List Node} {n m : Node}
     (h : Ok conj a b cs n m) : ProvesEq (cmds conj a b cs) n m := by
   obtain ⟨rfl, rfl, hs⟩ := h
-  have hs' : ∀ x ∈ a :: b :: cs, x.smtType = .Bool := fun x hx => by
-    simpa only [smtTypeF_eq] using hs x hx
+  have hs' : ∀ x ∈ a :: b :: cs, x.smtType = .Bool := by
+    change allCheckedBool _ = true at hs
+    rw [allCheckedBool_eq, List.all_eq_true] at hs
+    exact fun x hx => checkedBool_sound (hs x hx)
   have ha := hs' a (by simp)
   have hb := hs' b (by simp)
   have hc : termTy (tail conj cs) = .Bool := ty_tail conj fun x hx => hs' x (by simp [hx])
@@ -160,7 +162,9 @@ private theorem tr (t : Term) (ht : termTy t = .Bool) : eoHasSmtTranslation t :=
 theorem provesEq [LogosFacts] {c : BoolList} {n m : Node}
     (h : c.Ok n m) : ProvesEq c.cmds n m := by
   obtain ⟨rfl, rfl, hs, ht⟩ := h
-  simp only [smtTypeF_eq] at hs ht
+  rw [allCheckedBool_eq, List.all_eq_true] at hs
+  have hs : ∀ x ∈ c.args, x.smtType = .Bool := fun x hx => checkedBool_sound (hs x hx)
+  have ht := checkedBool_sound ht
   change termTy (eqNode c.lhs c.rhs).toEo = _ at ht
   rw [toEo_eq] at ht
   cases c with

@@ -35,10 +35,9 @@ def rhs (c : IndexofStrip) : Node :=
   mkNode .ADD #[lenNode c.first, mkNode .STRING_INDEXOF #[c.second, c.needle, c.offset]]
 
 def check (c : IndexofStrip) : Bool :=
-  LenConcat.check c.first c.second [] && c.needle.smtTypeF == c.first.smtTypeF &&
-    c.start.smtTypeF == .Int && c.offset.smtTypeF == .Int &&
-    c.nonneg.smtTypeF == .Bool && c.bound.smtTypeF == .Bool && c.contains.smtTypeF == .Bool &&
-    (eqNode c.lhs c.rhs).smtTypeF == .Bool
+  LenConcat.check c.first c.second [c.needle] &&
+    c.start.checkedType == some .integer && c.offset.checkedType == some .integer &&
+    allCheckedBool [c.nonneg, c.bound, c.contains, eqNode c.lhs c.rhs]
 
 end IndexofStrip
 end Telos

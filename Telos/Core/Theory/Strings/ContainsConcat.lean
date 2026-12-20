@@ -1,3 +1,4 @@
+import Telos.Core.Theory.Strings.Ext
 import Telos.Core.Theory.Strings.Overlap
 
 /-! Containment of, or in, a concatenation using the fact for one component. -/
@@ -25,11 +26,8 @@ def lhs (c : ContainsConcat) : Node := c.contains c.concat
 def rhs (c : ContainsConcat) : Node := .const (.boolean !c.contra)
 
 def check (c : ContainsConcat) : Bool :=
-  match c.piece.smtTypeF with
-  | .Seq E =>
-    simpleTy (.Seq E) && decide (2 ≤ c.parts.length) &&
-      (c.other :: c.before ++ c.after).all (fun n => n.smtTypeF == .Seq E)
-  | _ => false
+  decide (2 ≤ c.parts.length) && (StringsExt.seqSort? c.piece).any fun t =>
+    Node.allCheckedAs t (c.other :: c.before ++ c.after)
 
 end ContainsConcat
 end Telos

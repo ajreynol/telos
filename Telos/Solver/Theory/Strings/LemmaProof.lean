@@ -124,12 +124,13 @@ def proveBase (id : String) (lem : Node) (o : NodeOrder := {}) : Option Need := 
   | "STRINGS_REGISTER_TERM", l@(.app (.kind .AND) #[.app (.kind .OR) _, _]) =>
     let t ← eagerTerm? l
     -- a static step on the nodes (`StringsLemma.eager`)
-    if h : StringsLemma.eager t = some lem ∧ t.smtTypeF ≠ .None ∧ lem.smtTypeF = .Bool then
-      checkedN lem (.symm (.ofStatic (.stringEagerReduction t) Node.mkTrue lem ⟨rfl, h⟩))
+    if h : StringsLemma.eager t = some lem ∧ t.checkedType.isSome ∧ lem.checkedBool then
+      checkedN lem (.symm (.ofStatic (.stringEagerReduction t) Node.mkTrue lem
+        ⟨rfl, h.1, h.2.1, h.2.2⟩))
     else none
   | "STRINGS_DEQ_EXTENSIONALITY", .app (.kind .IMPLIES) #[.app (.kind .NOT) #[.app (.kind .EQUAL) #[s, t]], _] =>
     -- a static step on the nodes (`StringsExt`)
-    let str := s.smtTypeF matches .Seq .Char
+    let str := s.checkedType == some .string
     if hL : lem = StringsExt.lemma str s t then
       if hok : StringsExt.ok str s t = true then
         checkedN lem (.symm (.ofStatic (.stringExt str s t) Node.mkTrue lem ⟨rfl, hL, hok⟩))
@@ -154,8 +155,9 @@ def proveBase (id : String) (lem : Node) (o : NodeOrder := {}) : Option Need := 
     | none => none
   | "STRINGS_CODE_INJ", .app (.kind .OR) #[.app (.kind .EQUAL) #[.app (.kind .STRING_TO_CODE) #[t], _], _,
       .app (.kind .EQUAL) #[_, s']] =>
-    if h : lem = StringsLemma.codeInj t s' ∧ t.smtTypeF ≠ .None ∧ s'.smtTypeF ≠ .None ∧ lem.smtTypeF = .Bool then
-      checkedN lem (.symm (.ofStatic (.stringCodeInj t s') Node.mkTrue lem ⟨rfl, h⟩))
+    if h : lem = StringsLemma.codeInj t s' ∧ t.checkedType.isSome ∧ s'.checkedType.isSome ∧ lem.checkedBool then
+      checkedN lem (.symm (.ofStatic (.stringCodeInj t s') Node.mkTrue lem
+        ⟨rfl, h.1, h.2.1, h.2.2.1, h.2.2.2⟩))
     else none
   -- a reduction (`STRING_REDUCTION`), its skolems those of CPC's, rewritten
   | "STRINGS_REDUCTION", .app (.kind .AND) cs =>
@@ -164,8 +166,9 @@ def proveBase (id : String) (lem : Node) (o : NodeOrder := {}) : Option Need := 
     match hF : Strings.reduceExtfCpc t with
     | none => none
     | some F =>
-      if h : StringsReduce.ok t = true ∧ F.smtTypeF = .Bool then
-        let p : EqProof := .symm (.ofStatic (.stringReduction t) Node.mkTrue F ⟨rfl, hF, h⟩)
+      if h : StringsReduce.ok t = true ∧ F.checkedBool then
+        let p : EqProof := .symm (.ofStatic (.stringReduction t) Node.mkTrue F
+          ⟨rfl, hF, h.1, h.2⟩)
         if F == lem then checkedN lem p
         else some (.reduction F p)
       else none
@@ -189,8 +192,9 @@ def proveBase (id : String) (lem : Node) (o : NodeOrder := {}) : Option Need := 
       viaRw o (Node.eqNode lk cur) ceq (.eqTrue q)
     checkedN lem (← andIntro lem #[p1, p2])
   | "STRINGS_REGISTER_TERM_ATOMIC", .app (.kind .OR) #[.app (.kind .AND) #[_, .app (.kind .EQUAL) #[n, e]], _] =>
-    if h : lem = StringsLemma.lengthPos n e ∧ StringsLemma.emptyOk n e = true ∧ lem.smtTypeF = .Bool then
-      checkedN lem (.symm (.ofStatic (.stringLengthPos n e) Node.mkTrue lem ⟨rfl, h⟩))
+    if h : lem = StringsLemma.lengthPos n e ∧ StringsLemma.emptyOk n e = true ∧ lem.checkedBool then
+      checkedN lem (.symm (.ofStatic (.stringLengthPos n e) Node.mkTrue lem
+        ⟨rfl, h.1, h.2.1, h.2.2⟩))
     else none
   -- a split on a literal, `(or l (not l))`: `split` (or the rewriter)
   | "STRINGS_LEN_SPLIT", _ | "STRINGS_LEN_SPLIT_EMP", _ | "STRINGS_DEQ_LENGTH_SP", _

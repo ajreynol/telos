@@ -46,9 +46,10 @@ def arithEqSplit : (n : Node) → Option (Rw n)
       | some .real, some .real => some false
       | _, _ => none
     let m := StaticProc.arithEqElimOf a b
-    if h : a.smtTypeF ≠ .None ∧ b.smtTypeF ≠ .None ∧ (eqNode (eqNode a b) m).smtTypeF = .Bool then
+    if h : a.checkedType.isSome ∧ b.checkedType.isSome ∧ (eqNode (eqNode a b) m).checkedBool then
       let r : Rw (.app (.kind .EQUAL) #[a, b]) :=
-        ⟨m, .static (.arithEqElim int a b) ⟨rfl, rfl, h.1, h.2.1, h.2.2⟩ (.refl m)⟩
+        ⟨m, .static (.arithEqElim int a b)
+          ⟨rfl, rfl, h.1, h.2.1, h.2.2⟩ (.refl m)⟩
       return r.trans (← byAci m (mkNode .AND #[mkNode .LEQ #[a, b], mkNode .GEQ #[a, b]]))
     else none
   | _ => none
@@ -57,13 +58,15 @@ def arithEqSplit : (n : Node) → Option (Rw n)
 integer inequality. -/
 def rewriteUbvGeq : (n : Node) → Option (Rw n)
   | .app (.kind .GEQ) #[.app (.kind .BITVECTOR_UBV_TO_INT) #[b], .const (.integer c)] => do
-    let .BitVec w := b.smtTypeF | none
-    if w ≥ 4294967296 then none else
-    let n := UbvGeq.lhs b c
-    let m := UbvGeq.rhs b c w
-    if h : b.smtTypeF = .BitVec w ∧ (eqNode n m).smtTypeF = .Bool then
-      some ⟨m, .static (.ubvGeq b c w) ⟨rfl, rfl, h.1, h.2⟩ (.refl m)⟩
-    else none
+    match hw : b.checkedWidth with
+    | none => none
+    | some w =>
+      if w ≥ 4294967296 then none else
+      let n := UbvGeq.lhs b c
+      let m := UbvGeq.rhs b c w
+      if h : (eqNode n m).checkedBool then
+        some ⟨m, .static (.ubvGeq b c w) ⟨rfl, rfl, hw, h⟩ (.refl m)⟩
+      else none
   | _ => none
 
 /-- The theory's `ppStaticRewrite` of a node. -/

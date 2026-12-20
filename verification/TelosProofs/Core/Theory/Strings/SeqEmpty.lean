@@ -83,9 +83,10 @@ private theorem step {c : SeqEmpty} {X : Term} (h : ∀ a ∈ c.args, a.WellType
 
 theorem equiv [LogosFacts] {c : SeqEmpty} (h : c.Ok) (hp : ∀ p ∈ c.premise, p.1.Equiv p.2) :
     c.lhs.Equiv c.rhs := by
-  obtain ⟨hn, hN, hb, ha, _⟩ := h
-  rw [smtTypeF_eq] at hn hb
-  simp only [smtTypeF_eq] at hN
+  obtain ⟨hn, hb, ha, _⟩ := h
+  obtain ⟨hn, hN, _⟩ := ConcatEq.nilFor_sound hn
+  have hb := checkedBool_sound hb
+  have ha := allChecked_sound ha
   obtain ⟨E, hs⟩ : ∃ E, c.s.smtType = .Seq E := by
     cases ht : c.s.smtType <;> simp [ht, ConcatEq.nilOf] at hn ⊢
   rw [hs] at hn hN

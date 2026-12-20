@@ -1,3 +1,4 @@
+import Telos.Core.Node.CheckedTypeSound
 import Telos.Core.Theory.Strings.ReComposite
 import TelosProofs.Core.Theory.Strings.ReAtom
 import TelosProofs.Core.Theory.Strings.Multiset
@@ -1697,14 +1698,14 @@ private theorem eval {n m : Node} {input : List Nat × Regex} (hi : input? n = s
   · cases hi
 
 theorem provesEq [LogosFacts] {n m : Node} (h : Ok n m) : ProvesEq (ReAtom.cmds n m) n m := by
-  have ⟨ht, he⟩ : (eqNode n m).smtTypeF = .Bool ∧
+  have ⟨ht, he⟩ : (eqNode n m).checkedBool = true ∧
       __eo_prog_str_in_re_eval (eqFormula n m) = eqFormula n m := by
     rcases h with ⟨input, hi, h⟩ | ⟨b, hs, rfl, ht⟩
-    · exact ⟨beq_iff_eq.mp (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp h).1).2, eval hi h⟩
+    · exact ⟨(Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp h).1).2, eval hi h⟩
     · exact ⟨ht, singleEval hs⟩
   have hb : HasBoolType (eqFormula n m) := by
     rw [← toEo_eq]
-    exact (smtTypeF_eq _).symm.trans ht
+    exact checkedBool_sound ht
   refine provesEq_one (cmdTranslationOk_of_args ⟨?_, trivial⟩) he hb
   rw [eoHasSmtTranslation, hb]; simp
 

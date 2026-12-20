@@ -338,13 +338,15 @@ def ufRangeCheck : EngineM Unit := do
   modify fun s => { s with ufRangeHead := st.ufConversions.size }
   for i in [st.ufRangeHead:st.ufConversions.size] do
     let some (.app (.kind .BITVECTOR_UBV_TO_INT) #[b]) := st.ufConversions[i]? | continue
-    let .BitVec w := b.smtTypeF | continue
-    if hw : w < 4294967296 then
-      let lem := StaticProc.ubvRangeOf b w
-      if h : b.smtTypeF = .BitVec w ∧ lem.smtTypeF = .Bool then
-        let p := EqProof.symm (EqProof.ofStatic (.ubvRange b w) Node.mkTrue lem
-          ⟨rfl, rfl, h.1, hw, h.2⟩)
-        ufConversionLemma "UF_ARITH_BV_CONV_RANGE" lem p
+    match hb : b.checkedWidth with
+    | none => continue
+    | some w =>
+      if hw : w < 4294967296 then
+        let lem := StaticProc.ubvRangeOf b w
+        if h : lem.checkedBool then
+          let p := EqProof.symm (EqProof.ofStatic (.ubvRange b w) Node.mkTrue lem
+            ⟨rfl, rfl, hb, hw, h⟩)
+          ufConversionLemma "UF_ARITH_BV_CONV_RANGE" lem p
   flushLemmas
 
 /-- `Theory::check` of one theory: for UF, its facts are asserted to the

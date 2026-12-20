@@ -1,5 +1,6 @@
 import Cpc.Logos
-import Telos.Core.Node.SmtTypeFast
+import Telos.Core.Node.CheckedType
+import Telos.Core.Node.ToEo
 
 open Eo
 
@@ -22,7 +23,7 @@ def rhs (conj : Bool) (a b : Node) (cs : List Node) : Node :=
   Node.mkNode (kind (!conj)) #[Node.notNode a, Node.notNode (rest conj b cs)]
 
 def BoolArgs (a b : Node) (cs : List Node) : Prop :=
-  ∀ x ∈ a :: b :: cs, x.smtTypeF = .Bool
+  Node.allCheckedBool (a :: b :: cs) = true
 
 instance (a b : Node) (cs : List Node) : Decidable (BoolArgs a b cs) := by
   unfold BoolArgs
@@ -66,7 +67,7 @@ def args : BoolList → List Node
   | .distrib a b cs d ds => a :: b :: d :: (cs ++ ds)
 
 def Ok (c : BoolList) (n m : Node) : Prop :=
-  n = c.lhs ∧ m = c.rhs ∧ (∀ x ∈ c.args, x.smtTypeF = .Bool) ∧ (eqNode n m).smtTypeF = .Bool
+  n = c.lhs ∧ m = c.rhs ∧ allCheckedBool c.args = true ∧ (eqNode n m).checkedBool = true
 
 instance (c : BoolList) (n m : Node) : Decidable (c.Ok n m) := by unfold Ok; infer_instance
 

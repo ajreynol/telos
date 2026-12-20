@@ -1,3 +1,4 @@
+import Telos.Core.Node.CheckedTypeSound
 import Telos.Rewriter.Theory.Common
 import Telos.Rewriter.Rewriter
 
@@ -138,9 +139,9 @@ partial def eqDistinctConsts (a b : Node) (n : Node) : Option (Rw n) := do
     let r ← r.next? fun m => Rw.congrArg m 1 constMember
     let r ← r.next? RuleSpec.evalStatic
     if hf : r.1 = mkFalse then
-      if ht : (eqNode a b).smtTypeF = .Bool then
-        if hp : p.WellTyped then
-          return ⟨mkFalse, hn.symm ▸ Certified.setNe x ht hp (hf ▸ r.2) (.refl _)⟩
+      if ht : (eqNode a b).checkedBool then
+        if hp : p.checkedType.isSome then
+          return ⟨mkFalse, hn.symm ▸ Certified.setNe x (Node.checked_bool ht) (Node.checkedType_wellTyped hp) (hf ▸ r.2) (.refl _)⟩
   none
 
 private partial def constMember (n : Node) : Option (Rw n) := do

@@ -1,3 +1,4 @@
+import Telos.Core.Node.CheckedTypeSound
 import Telos.Core.Theory.Strings.ReSigma
 import TelosProofs.Core.Theory.Strings.ReLoop
 import TelosProofs.Core.Theory.Arith.ArithRed
@@ -191,7 +192,7 @@ theorem provesEq [LogosFacts] {starred : Bool} {n m : Node} (h : Ok starred n m)
   obtain ⟨hs, ht⟩ := Bool.and_eq_true_iff.mp h
   have hb : HasBoolType (eqFormula n m) := by
     rw [← toEo_eq]
-    exact (smtTypeF_eq _).symm.trans (beq_iff_eq.mp ht)
+    exact checkedBool_sound ht
   have ⟨hn, he⟩ : n.smtType ≠ .None ∧ n.smtType = m.smtType := by
     have hb' := hb
     rw [HasBoolType, typeof_eqFormula, typeof_eq_eq_bool_iff] at hb'
@@ -363,7 +364,7 @@ private theorem concatStarEval {n m : Node} (h : concatStarRhs? n = some m) (hm 
       let rhs := mkNode .AND ((a :: b :: cs).map (membership · r)).toArray
       change __eo_prog_str_in_re_concat_star_char (eqFormula (membership s r) rhs) =
         eqFormula (membership s r) rhs
-      have hs := LenConcat.toEo_concat (a := a) (b := b) (cs := cs) ((smtTypeF_eq a).symm.trans (beq_iff_eq.mp ha))
+      have hs := LenConcat.toEo_concat (a := a) (b := b) (cs := cs) (checkedType_sound (t := .string) (beq_iff_eq.mp ha))
       have hr : r.toEo ≠ .Stuck := by rw [starEo]; simp
       have hout : rhs.toEo = chain .and (.Boolean true) ((a :: b :: cs).map fun x =>
           eoApp2 .str_in_re x.toEo r.toEo) := by
@@ -388,7 +389,7 @@ theorem concatStar_provesEq [LogosFacts] {n m : Node} (h : concatStarOk n m) :
   obtain ⟨hs, ht⟩ := Bool.and_eq_true_iff.mp h
   have hb : HasBoolType (eqFormula n m) := by
     rw [← toEo_eq]
-    exact (smtTypeF_eq _).symm.trans (beq_iff_eq.mp ht)
+    exact checkedBool_sound ht
   have hm : m.toEo ≠ .Stuck := by
     have hb' := hb
     rw [HasBoolType, typeof_eqFormula, typeof_eq_eq_bool_iff] at hb'

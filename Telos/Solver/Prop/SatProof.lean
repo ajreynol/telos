@@ -4,6 +4,7 @@ import Telos.Solver.Theory.Uf.EqProof
 import Telos.Solver.Theory.Arith.Linear.LinCert
 import Telos.Solver.Theory.Bv.BitBlast
 import Telos.Core.Node.FastType
+import Telos.Core.Node.CheckedType
 import Telos.Core.Node.Print
 import Telos.Core.Node.Shared
 
@@ -33,8 +34,6 @@ the hints.
 `verification/TelosProofs/Solver/Prop/SatProof.lean`: a certificate that checks
 refutes the input formulas.
 -/
-
-open Eo Smtm SmtEval
 
 namespace Telos.Solver.SatProof
 
@@ -157,7 +156,7 @@ structure Cert where
   deriving Inhabited
 
 /-- A literal is a formula (its Logos translation has type `Bool`). -/
-def isBool (l : Node) : Bool := l.smtTypeF == .Bool
+def isBool (l : Node) : Bool := l.checkedBool
 
 /-- The children of a node. -/
 def children : Node → List Node
@@ -214,19 +213,19 @@ compared by structure would walk each equal copy of a DAG (the bit-blaster's
 replayed circuits are such copies). -/
 private structure BoolTreeCache where
   trees : PtrMemo boolTree := {}
-  types : Node.TypingCache := {}
+  types : Node.CheckCache := {}
 
 private instance : Subsingleton BoolTreeCache :=
   ⟨fun ⟨a, b⟩ ⟨c, d⟩ => by rw [Subsingleton.elim a c, Subsingleton.elim b d]⟩
 
 /-- All the literals and Tseitin definitions of a certificate share one
-typing traversal. A fallback here is exactly the one in `smtTypeF`. -/
+typing traversal, including repeated subformulas across clauses. -/
 private def isBoolM (n : Node) : StateM BoolTreeCache { b // b = isBool n } :=
   modifyGet fun s =>
     let types := s.types
     let s := { s with types := {} }
-    let (⟨ty, ht⟩, types) := (Node.readKept n).run types
-    (⟨ty.ty?.getD n.smtTypeR == .Bool, by rw [ht]; rfl⟩, { s with types })
+    let (⟨ty, ht⟩, types) := (Node.readChecked n).run types
+    (⟨ty.type? == some .boolean, by rw [ht]; rfl⟩, { s with types })
 
 private instance (n : Node) : Inhabited (BoolTreeOf n) := ⟨⟨boolTree n, rfl⟩⟩
 
@@ -741,11 +740,11 @@ def rupWith (hint : Option (Array Nat)) (db : Array Clause) (c : Clause) : Bool 
 
 /-- Learned clauses can share arbitrarily large subterms, just like the
 original clauses. Reuse the same type checks throughout propagation. -/
-def checkLiteralTypes (c : Clause) (types : Node.TypingCache) : Bool × Node.TypingCache :=
+def checkLiteralTypes (c : Clause) (types : Node.CheckCache) : Bool × Node.CheckCache :=
   let (ok, cache) := (allCached (p := isBool) isBoolM c.toList).run { types }
   (ok.val, cache.types)
 
-theorem checkLiteralTypes_eq (c : Clause) (types : Node.TypingCache) :
+theorem checkLiteralTypes_eq (c : Clause) (types : Node.CheckCache) :
     checkLiteralTypes c types = (c.all isBool, {}) := by
   apply Prod.ext
   · unfold checkLiteralTypes
@@ -755,7 +754,7 @@ theorem checkLiteralTypes_eq (c : Clause) (types : Node.TypingCache) :
 
 /-- Check learned clauses, adding each accepted one to the watcher. -/
 def checkLearnedWith (w : Watcher) (db : Array Clause) (learned : List Clause)
-    (types : Node.TypingCache := {}) : Bool :=
+    (types : Node.CheckCache := {}) : Bool :=
   match learned with
   | [] => rupWith (w.trace #[]).1 db #[]
   | c :: cs =>
@@ -775,7 +774,7 @@ def rupIn (hint : Array Nat) (db : Array Clause) (c : Clause) : Bool :=
 /-- Each learned clause follows by unit propagation from the clauses before it
 that its hint names, and so does the empty clause, by the last hint. -/
 def checkHinted (db : Array Clause) (learned : List Clause) (hints : List (Array Nat))
-    (types : Node.TypingCache := {}) : Bool :=
+    (types : Node.CheckCache := {}) : Bool :=
   match learned, hints with
   | [], [h] => rupIn h db #[]
   | c :: cs, h :: hs =>

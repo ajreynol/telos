@@ -48,9 +48,7 @@ theorem trueIn_iff (N : SmtModel) (l : Node) :
     TrueIn N l.toEo ↔ __smtx_model_eval N l.toSmt = SmtValue.Boolean true := Iff.rfl
 
 theorem boolVal_of_isBool {N : SmtModel} (hN : model_wf N) {l : Node} (h : isBool l = true) : BoolVal N l := by
-  unfold isBool at h
-  rw [Node.smtTypeF_eq] at h
-  exact LogosFacts.eval_bool N _ hN (by simpa [Node.smtType] using h)
+  exact LogosFacts.eval_bool N _ hN (Node.checkedBool_sound h)
 
 omit [LogosFacts] in
 theorem eval_notNode (N : SmtModel) (x : Node) :
@@ -514,9 +512,7 @@ theorem theory_sat {N : SmtModel} (hN : model_wf N) {A : Array Node} {p : EqProo
   by_contra hne
   have hbA : ∀ a ∈ A.toList, isBool a = true := fun a ha =>
     (Array.all_eq_true_iff_forall_mem.1 hb) a (Array.mem_toList_iff.1 ha)
-  refine checkConflict_sound A p hc (fun l hl => by
-    have := hbA l hl; unfold isBool at this; rw [Node.smtTypeF_eq] at this
-    exact by simpa [HasBoolType, Node.toSmt, Node.smtType] using this) N hN ?_
+  refine checkConflict_sound A p hc (fun l hl => Node.checkedBool_sound (hbA l hl)) N hN ?_
   intro a ha
   rcases lit_or_negate (boolVal_of_isBool hN (hbA a ha)) with h | h
   · exact h
@@ -589,7 +585,7 @@ theorem linCert_sound {N : SmtModel} (hN : model_wf N) : ∀ (p : LinCert) (A : 
   | .cut l pos neg, A, h, hA => by
     simp only [LinCert.check, Bool.and_eq_true, beq_iff_eq] at h
     obtain ⟨⟨hb, hpos⟩, hneg⟩ := h
-    have hbv : BoolVal N l := boolVal_of_isBool hN (by unfold isBool; simpa using hb)
+    have hbv : BoolVal N l := boolVal_of_isBool hN hb
     rcases lit_or_negate hbv with h1 | h1
     · exact linCert_sound hN pos _ hpos (push_true hA h1)
     · exact linCert_sound hN neg _ hneg (push_true hA h1)
@@ -607,14 +603,14 @@ theorem linCert_sound {N : SmtModel} (hN : model_wf N) : ∀ (p : LinCert) (A : 
         have := (Array.all_eq_true_iff_forall_mem.1 hall) c (Array.mem_toList_iff.1 hc)
         obtain ⟨e, he, hec⟩ := Array.any_eq_true'.1 this
         exact ⟨e, Array.mem_toList_iff.2 he, by simpa using hec⟩
-      have hsub' : ∀ e ∈ subs.toList, e.1.smtTypeF = SmtType.Bool ∧ e.2.check (A.push (negate e.1)) = true := by
+      have hsub' : ∀ e ∈ subs.toList, e.1.checkedBool = true ∧ e.2.check (A.push (negate e.1)) = true := by
         intro e he
         have := (Array.all_eq_true_iff_forall_mem.1 hsub) ⟨e, Array.mem_toList_iff.1 he⟩ (by simp)
         simpa using this
       have hbool : ∀ c ∈ cs.toList, BoolVal N c := by
         intro c hc
         obtain ⟨e, he, rfl⟩ := hentry c hc
-        exact boolVal_of_isBool hN (by unfold isBool; simpa using (hsub' e he).1)
+        exact boolVal_of_isBool hN (hsub' e he).1
       obtain ⟨hband, hiff⟩ := and_sem hbool h2
       -- the conjunction is false
       have hfalse : ¬ TrueIn N (Node.app (.kind .AND) cs).toEo := by

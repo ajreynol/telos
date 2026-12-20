@@ -23,8 +23,9 @@ open Node
 /-- `t` rewritten to its purification skolem `(@purify t)`: `skolem_intro`, then
 `symm`, statically (`StaticProc.purify`), for a well-typed `t`. -/
 def purifyStep (t : Node) : Option (Rw t) :=
-  if h : t.smtTypeF ≠ .None then
-    some ⟨mkPurifySkolem t, .static .purify (show StaticProc.Ok .purify t (mkPurifySkolem t) from ⟨rfl, h⟩)
+  if h : t.checkedType.isSome then
+    some ⟨mkPurifySkolem t, .static .purify (show StaticProc.Ok .purify t (mkPurifySkolem t) from
+        ⟨rfl, h⟩)
       (.refl _)⟩
   else none
 

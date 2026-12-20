@@ -2,7 +2,7 @@ import Telos.Core.Theory.Strings.ReSigma
 
 /-! Decide membership of the empty string, including stars with symbolic bodies. -/
 
-open Eo Smtm
+open Eo
 
 namespace Telos.ReNullable
 
@@ -33,7 +33,7 @@ def rhs? : Node → Option Node
   | _ => none
 
 def check (n m : Node) : Bool :=
-  rhs? n == some m && (eqNode n m).smtTypeF == .Bool
+  rhs? n == some m && (eqNode n m).checkedBool
 
 def Ok (n m : Node) : Prop := check n m = true
 

@@ -21,8 +21,8 @@ def stringsPpRewrite (n : Node) : Option (Rw n × Option (Rw mkTrue)) := do
   if n.getKind != .STRING_FROM_CODE then none
   let lem : Option (Rw mkTrue) := match he : StringsLemma.eager n with
     | some m =>
-      if h : n.smtTypeF ≠ .None ∧ m.smtTypeF = .Bool then
-        some ⟨m, .static (.stringEagerReduction n) ⟨rfl, he, h⟩ (.refl m)⟩
+      if h : n.checkedType.isSome ∧ m.checkedBool then
+        some ⟨m, .static (.stringEagerReduction n) ⟨rfl, he, h.1, h.2⟩ (.refl m)⟩
       else none
     | none => none
   return (← purifyStep n, lem)

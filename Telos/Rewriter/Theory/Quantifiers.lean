@@ -1,3 +1,4 @@
+import Telos.Core.Node.CheckedTypeSound
 import Telos.Rewriter.Theory.Common
 import Telos.Rewriter.Rewriter
 import Telos.Rewriter.Theory.Nnf
@@ -77,12 +78,11 @@ def mkForall (vs : Array Node) (body : Node) : Node :=
 /-- Rewrite the body of a quantifier by `f` (`Certified.congrBody`). -/
 def congrBody? : (n : Node) → ((b : Node) → Rw b) → Option (Rw n)
   | .app (.kind k) ⟨vs :: body :: pats⟩, f =>
-    if hq : decide (k.isQuantifier = true ∧ body.WellTyped) = true then
+    if hq : k.isQuantifier = true ∧ body.checkedType.isSome then
       let b := f body
       if b.1 == body then none
       else
-        have hq := of_decide_eq_true hq
-        some ⟨.app (.kind k) ⟨vs :: b.1 :: pats⟩, .congrBody hq.1 hq.2 b.2 (.refl _)⟩
+        some ⟨.app (.kind k) ⟨vs :: b.1 :: pats⟩, .congrBody hq.1 (Node.checkedType_wellTyped hq.2) b.2 (.refl _)⟩
     else none
   | _, _ => none
 

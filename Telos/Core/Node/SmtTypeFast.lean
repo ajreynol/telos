@@ -349,9 +349,10 @@ theorem termTy_str_rev (a : Term) : termTy (Term.Apply (Term.UOp UserOp.str_rev)
     __smtx_typeof_seq_op_1 (termTy a) := by
   unfold termTy; rw [show __eo_to_smt (Term.Apply (Term.UOp UserOp.str_rev) a) = (SmtTerm.str_rev (__eo_to_smt a)) from rfl, __smtx_typeof.eq_def]
 
-/-- The application of a declared constant (Logos translates it as it is). -/
+/-- A head for which translation preserves the application spine. -/
 inductive UHead : Term → Prop
   | uconst (i : native_Nat) (T : Term) : UHead (Term.UConst i T)
+  | bvar (s : native_String) (T : Term) : UHead (Term.Var (Term.String s) T)
   | dtcons (s : native_String) (dd : DatatypeDecl) (i : native_Nat) : UHead (Term.DtCons s dd i)
   | app {g : Term} (x : Term) : UHead g → UHead (Term.Apply g x)
 
@@ -360,13 +361,16 @@ application is translated as an SMT application. -/
 theorem toSmt_apply_apply_uhead {g x : Term} (h : UHead g) (y : Term) :
     __eo_to_smt (Term.Apply (Term.Apply g x) y) =
       SmtTerm.Apply (__eo_to_smt (Term.Apply g x)) (__eo_to_smt y) := by
-  rcases h with _ | _ | ⟨_, h⟩
+  rcases h with _ | _ | _ | ⟨_, h⟩
   · rfl
   · rfl
-  rcases h with _ | _ | ⟨_, h⟩
+  · rfl
+  rcases h with _ | _ | _ | ⟨_, h⟩
   · rfl
   · rfl
-  rcases h with _ | _ | ⟨_, h⟩
+  · rfl
+  rcases h with _ | _ | _ | ⟨_, h⟩
+  · rfl
   · rfl
   · rfl
   rename_i g _ _
@@ -375,8 +379,7 @@ theorem toSmt_apply_apply_uhead {g x : Term} (h : UHead g) (y : Term) :
 theorem toSmt_apply_uhead {f : Term} (h : UHead f) (y : Term) :
     __eo_to_smt (Term.Apply f y) = SmtTerm.Apply (__eo_to_smt f) (__eo_to_smt y) := by
   induction h generalizing y with
-  | uconst => rfl
-  | dtcons => rfl
+  | uconst | bvar | dtcons => rfl
   | app x hg _ => exact toSmt_apply_apply_uhead hg y
 
 theorem typeof_apply_uhead {f : Term} (h : UHead f) (y : Term) :
@@ -386,6 +389,9 @@ theorem typeof_apply_uhead {f : Term} (h : UHead f) (y : Term) :
   cases h with
   | uconst i T =>
     rw [show __eo_to_smt (Term.UConst i T) = SmtTerm.UConst (native_uconst_id i) (__eo_to_smt_type T) from rfl,
+      __smtx_typeof.eq_def (SmtTerm.Apply _ _)]
+  | bvar s T =>
+    rw [show __eo_to_smt (Term.Var (Term.String s) T) = SmtTerm.Var s (__eo_to_smt_type T) from rfl,
       __smtx_typeof.eq_def (SmtTerm.Apply _ _)]
   | dtcons s dd i =>
     rw [show __eo_to_smt (Term.DtCons s dd i) = native_ite (__eo_to_smt_reserved_datatype_name s) SmtTerm.None
@@ -2305,6 +2311,28 @@ theorem appKept_sound {k : Kind} {cs : Array Node} (hc : ∀ c ∈ cs.toList, Ke
         rw [toEo_app]; exact kindTy_sound h
     · trivial
 
+private theorem uf_apply_ok {f : Node} {cs : Array Node} {k : KeptTy} {ks : List KeptTy}
+    {F : SmtType} (hc : ∀ c ∈ cs.toList, KeptOk c c.kept)
+    (heq : cs.toList.map kept = k :: ks) (hh : UHead f.toEo)
+    (hn : isFnSkolemTerm f.toEo = false) (hF : f.smtType = F) :
+    KeptOk (.app (.node .APPLY_UF f) cs) (match KeptTy.tys (k :: ks) with
+      | some ts => .ty (ts.foldl __smtx_typeof_apply F)
+      | none => .none) := by
+  split
+  · rename_i ts hts'
+    rw [← heq] at hts'
+    have hts := keptTys_sound hc hts'
+    subst hts
+    show termTy (Node.app (.node .APPLY_UF f) cs).toEo = _
+    have hne : 1 ≤ cs.toList.length := by
+      have := congrArg List.length heq
+      simp at this; simp; omega
+    rw [toEo_app]
+    simp only [Op.eoShape, nodeEoShape, hn, Bool.false_eq_true, ↓reduceIte, AppShape.toEo,
+      Arity.accepts, List.length_map, hne, decide_true]
+    rw [termTy_foldl_uhead _ hh, map_toEo_ty, termTy_toEo, hF]
+  · trivial
+
 /-- **What a node keeps is right.** -/
 theorem kept_sound : ∀ t : Node, KeptOk t t.kept
   | .const (.integer n) => by
@@ -2395,22 +2423,12 @@ theorem kept_sound : ∀ t : Node, KeptOk t t.kept
           · trivial
         · rename_i F k' ks heq
           obtain ⟨⟨i, Ty, he⟩, hF⟩ := hf
-          split
-          · rename_i ts hts'
-            rw [← heq] at hts'
-            have hts := keptTys_sound (fun c hm => kept_sound c) hts'
-            subst hts
-            show termTy (Node.app (.node .APPLY_UF f) cs).toEo = _
-            have hne : 1 ≤ cs.toList.length := by
-              have := congrArg List.length heq
-              simp at this; simp; omega
-            rw [toEo_app]
-            simp only [Op.eoShape, nodeEoShape, he, isFnSkolemTerm, Bool.false_eq_true, ↓reduceIte, AppShape.toEo,
-              Arity.accepts, List.length_map, hne, decide_true]
-            rw [termTy_foldl_uhead _ (UHead.uconst i Ty), map_toEo_ty]
-            have : termTy (Term.UConst i Ty) = F := by rw [← hF, ← termTy_toEo, he]
-            rw [this]
-          · trivial
+          exact uf_apply_ok (fun c hm => kept_sound c) heq (by rw [he]; exact .uconst i Ty)
+            (by rw [he]; rfl) hF
+        · rename_i F k' ks heq
+          obtain ⟨⟨s, Ty, he, _, _⟩, hF⟩ := hf
+          exact uf_apply_ok (fun c hm => kept_sound c) heq (by rw [he]; exact .bvar s Ty)
+            (by rw [he]; rfl) hF
         · trivial
       · -- the datatype operators
         have hc : ∀ c ∈ cs.toList, KeptOk c c.kept := fun c hm => kept_sound c

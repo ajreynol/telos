@@ -1,3 +1,4 @@
+import Telos.Core.Node.CheckedTypeSound
 import TelosProofs.Core.Step.Lemma
 import TelosProofs.Core.Theory.Booleans.AciNorm
 
@@ -18,6 +19,19 @@ open Eo Smtm SmtEval Node Template
 namespace StringsExtProof
 
 open ScopedLemma
+
+theorem seqSort_ty {x : Node} {t : TypeNode} (h : StringsExt.seqSort? x = some t) :
+    x.smtType = t.asTy ∧ ∃ E, t.asTy = .Seq E ∧ simpleTy (.Seq E) = true := by
+  unfold StringsExt.seqSort? at h
+  split at h
+  · cases h
+    exact ⟨checkedType_sound (by assumption), .Char, rfl, rfl⟩
+  · split at h
+    · rename_i hv
+      cases h
+      exact ⟨checkedType_sound (by assumption), _, rfl, (TypeNode.valid_sound _ hv).simple⟩
+    · cases h
+  · cases h
 
 theorem len_toEo (s : Node) :
     (StringsExt.len s).toEo = Term.Apply (Term.UOp UserOp.str_len) s.toEo :=
@@ -51,21 +65,31 @@ theorem at_toEo_seq (x k : Node) : (StringsExt.at_ false x k).toEo =
 
 /-- The element disequality of `__str_mk_ext_deq`, by the type of `s`. -/
 theorem mkExtDeq [LogosFacts] {str : Bool} {s t : Node} (ht : t.toEo ≠ .Stuck)
-    (hE : StringsExt.elemOk str s.smtType = true) :
+    (hE : StringsExt.elemOk str s = true) :
     __str_mk_ext_deq s.toEo t.toEo (StringsExt.diff s t).toEo (__eo_typeof s.toEo) =
       (notNode (eqNode (StringsExt.at_ str s (StringsExt.diff s t))
         (StringsExt.at_ str t (StringsExt.diff s t)))).toEo := by
   have hk : (StringsExt.diff s t).toEo ≠ .Stuck := by rw [diff_toEo]; simp
-  unfold StringsExt.elemOk at hE
-  split at hE
+  simp only [StringsExt.elemOk, Option.any_eq_true, beq_iff_eq] at hE
+  obtain ⟨t', ht', rfl⟩ := hE
+  unfold StringsExt.seqSort? at ht'
+  split at ht'
   · rename_i hT
-    subst hE
+    cases ht'
+    have hT : s.smtType = .Seq .Char := checkedType_sound hT
+    change __str_mk_ext_deq _ _ _ _ = (notNode (eqNode (StringsExt.at_ true _ _) (StringsExt.at_ true _ _))).toEo
     have hs : s.toEo ≠ .Stuck := toEo_ne_stuck (by rw [smtTypeF_eq, hT]; simp)
     rw [AciProof.typeof_str (by rw [termTy_toEo]; exact hT), not_toEo, eq_toEo, at_toEo_str, at_toEo_str]
     exact __str_mk_ext_deq.eq_4 _ _ _ hs ht hk
-  · rename_i E hC hT
-    simp only [Bool.and_eq_true, Bool.not_eq_true'] at hE
-    obtain ⟨rfl, hsimp⟩ := hE
+  · rename_i e hT
+    split at ht'
+    case isFalse => cases ht'
+    rename_i hv
+    cases ht'
+    have hT : s.smtType = .Seq e.asTy := checkedType_sound hT
+    have hsimp := (TypeNode.valid_sound _ hv).simple
+    rw [TypeNode.asTy] at hsimp
+    change __str_mk_ext_deq _ _ _ _ = (notNode (eqNode (StringsExt.at_ false _ _) (StringsExt.at_ false _ _))).toEo
     have hs : s.toEo ≠ .Stuck := toEo_ne_stuck (by rw [smtTypeF_eq, hT]; simp)
     have hrt := eoOfSmt_simple hsimp
     rw [AciProof.typeof_seq (by rw [termTy_toEo]; exact hT) hrt, not_toEo, eq_toEo, at_toEo_seq,
@@ -75,9 +99,9 @@ theorem mkExtDeq [LogosFacts] {str : Bool} {s t : Node} (ht : t.toEo ≠ .Stuck)
     have hXC : X ≠ .UOp .Char := by
       rintro rfl
       simp [__eo_to_smt_type, __smtx_typeof_guard, native_ite, native_Teq] at hrt
-      exact hC hrt.symm
+      exact e.asTy_ne_char hrt.symm
     exact __str_mk_ext_deq.eq_5 _ _ _ _ hXC hs ht hk
-  · exact absurd hE (by simp)
+  · cases ht'
 
 end StringsExtProof
 
@@ -86,9 +110,11 @@ theorem stringExt_provesEq [LogosFacts] {str : Bool} {s t n m : Node}
     (h : (StaticProc.stringExt str s t).Ok n m) :
     ProvesEq ((StaticProc.stringExt str s t).cmds n m) n m := by
   obtain ⟨rfl, rfl, hok⟩ := h
-  simp only [StringsExt.ok, Bool.and_eq_true, decide_eq_true_eq] at hok
+  simp only [StringsExt.ok, Bool.and_eq_true] at hok
   obtain ⟨⟨⟨⟨hH, hC⟩, ht⟩, hE⟩, hcl⟩ := hok
-  rw [smtTypeF_eq] at hH hC hE
+  have hH := checkedBool_sound hH
+  have hC := checkedBool_sound hC
+  have ht := checked_ne_none ht
   refine provesEq_scoped (cmdTranslationOk_of_args ⟨⟩) hH hcl ?_ hC
   show __eo_prog_string_ext (Proof.pf _) = _
   simp only [StringsExt.hyp, not_toEo, eq_toEo, nth0]

@@ -1,3 +1,4 @@
+import Telos.Core.Node.CheckedTypeSound
 import TelosProofs.Core.Theory.Sets.Values
 import TelosProofs.Core.Step.Lemma
 
@@ -193,7 +194,7 @@ theorem provesEq [LogosFacts] {n m : Node} (h : check n m = true) :
   obtain ⟨ht, hs⟩ := Bool.and_eq_true_iff.mp h
   have heq : HasBoolType (eqFormula n m) := by
     rw [← Template.toEo_eq]
-    exact (smtTypeF_eq _).symm.trans (beq_iff_eq.mp ht)
+    exact checkedBool_sound ht
   rw [StaticProc.cmds]
   refine provesEq_one (cmdTranslationOk_of_args ⟨by rw [eoHasSmtTranslation, heq]; simp, trivial⟩) ?_ heq
   change __eo_prog_sets_eval_op (eqFormula _ _) = _

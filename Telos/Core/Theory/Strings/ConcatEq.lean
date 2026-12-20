@@ -1,3 +1,4 @@
+import Telos.Core.Node.CheckedType
 import Telos.Core.Node.EoNe
 import Telos.Core.Theory.Quantifiers.FreeVars
 
@@ -14,33 +15,37 @@ CPC compares the elements as terms (`__eo_eq`), and the nodes are compared as
 nodes. Two equal nodes have the same term; the first two that differ must not
 (`Node.eoNe`), or CPC would strip them too. A side is a list when it is an
 application of `str.++` (of two elements or more) or the nil of its type
-(`nilOf`); any other side must be known to be none (`Node.eoView`). The proof
+(`nilFor`); any other side must be known to be none (`Node.eoView`). The proof
 that the step is a CPC step is in
 `verification/TelosProofs/Core/Theory/Strings/ConcatEq.lean`.
 -/
-
-open Smtm
 
 namespace Telos.ConcatEq
 
 open Node
 
-/-- The nil of `str.++` for lists of type `T`: the empty string, or the empty
-sequence of the element type. -/
-def nilOf : SmtType → Option Node
-  | .Seq .Char => some (.const (.string []))
-  | .Seq E => (TypeNode.ofSmt E).map fun U => .const (.emptySeq U)
+/-- The empty word uses the original Telos element sort. -/
+def emptyOf : TypeNode → Option Node
+  | .string => some (.const (.string []))
+  | t@(.sequence e) => if t.valid then some (.const (.emptySeq e)) else none
   | _ => none
+
+/-- Keep the common sort available for checking the rest of a list. -/
+def typedEmpty? (s : Node) : Option (TypeNode × Node) := do
+  let t ← s.checkedType
+  return (t, ← emptyOf t)
+
+def nilFor (s : Node) : Option Node := s.checkedType.bind emptyOf
 
 /-- The elements of `s`, of type `T`, as a `str.++` list with the nil `N`:
 none for the nil, the children of an application of `str.++` (each of type
 `T`), and `s` itself for a term that is no list. `none` when `s` may be a list
 otherwise. -/
-def elems (T : SmtType) (N s : Node) : Option (List Node) :=
+def elems (T : TypeNode) (N s : Node) : Option (List Node) :=
   if s = N then some [] else
   match s with
   | .app (.kind .STRING_CONCAT) cs =>
-    if 2 ≤ cs.size ∧ cs.all (fun c => decide (c.smtTypeF = T)) then some cs.toList else none
+    if 2 ≤ cs.size ∧ allCheckedAs T cs.toList then some cs.toList else none
   | _ =>
     match s.eoView with
     | some (k, _) =>
@@ -68,9 +73,8 @@ def revIf (rev : Bool) (l : List Node) : List Node := if rev then l.reverse else
 /-- **The conclusion of `concat_eq`** with the premise `(= s t)`, stripping
 from the end when `rev`. -/
 def conc? (rev : Bool) (s t : Node) : Option Node := do
-  let T := s.smtTypeF
-  let N ← nilOf T
-  if N.smtTypeF ≠ T ∨ t.smtTypeF ≠ T then none
+  let (T, N) ← typedEmpty? s
+  if t.checkedType ≠ some T then none
   let xs ← elems T N s
   let ys ← elems T N t
   let (xs', ys') ← strip (revIf rev xs) (revIf rev ys)
@@ -82,7 +86,7 @@ def hyp (s t : Node) : Node := Node.eqNode s t
 /-- What the step asks besides its conclusion: the premise and the
 conclusion are well typed, and the premise is closed. -/
 def ok (s t C : Node) : Bool :=
-  decide ((hyp s t).smtTypeF = .Bool) && decide (C.smtTypeF = .Bool) && QuantFreeVars.closed (hyp s t)
+  (hyp s t).checkedBool && C.checkedBool && QuantFreeVars.closed (hyp s t)
 
 /-- The lemma `(=> (= s t) C)`. -/
 def lemma (s t C : Node) : Node := Node.mkNode .IMPLIES #[hyp s t, C]
@@ -91,9 +95,7 @@ def lemma (s t C : Node) : Node := Node.mkNode .IMPLIES #[hyp s t, C]
 
 /-- The first element of the side `s` as a `str.++` list (the last, for `rev`). -/
 def head? (rev : Bool) (s : Node) : Option Node := do
-  let T := s.smtTypeF
-  let N ← nilOf T
-  if N.smtTypeF ≠ T then none
+  let (T, N) ← typedEmpty? s
   let xs ← elems T N s
   (revIf rev xs).head?
 
@@ -107,8 +109,8 @@ first elements of `s` and `t`; the premises and the conclusion well typed, and
 the premises closed. -/
 def unifyOk (rev : Bool) (s t s₁ t₁ : Node) : Bool :=
   decide (head? rev s = some s₁) && decide (head? rev t = some t₁) &&
-    decide ((hyp s t).smtTypeF = .Bool) && decide ((lenEq s₁ t₁).smtTypeF = .Bool) &&
-    decide ((Node.eqNode s₁ t₁).smtTypeF = .Bool) &&
+    (hyp s t).checkedBool && (lenEq s₁ t₁).checkedBool &&
+    (Node.eqNode s₁ t₁).checkedBool &&
     QuantFreeVars.closed (hyp s t) && QuantFreeVars.closed (lenEq s₁ t₁)
 
 /-- The lemma `(=> (= s t) (=> (= (str.len s₁) (str.len t₁)) (= s₁ t₁)))`. -/
@@ -143,10 +145,10 @@ def csplit? (rev : Bool) (t s u : Node) : Option Node :=
 `(not (= (str.len u) 0))` concludes `C` (`csplit?`); the premises and `C` well
 typed, `s` and the rest strings, the premises closed. -/
 def csplitOk (rev : Bool) (t s u C : Node) : Bool :=
-  decide (csplit? rev t s u = some C) && decide (s.smtTypeF = .Seq .Char) &&
-    decide ((csplitRest rev u).smtTypeF = .Seq .Char) &&
-    decide ((hyp t s).smtTypeF = .Bool) && decide ((lenNonZero u).smtTypeF = .Bool) &&
-    decide (C.smtTypeF = .Bool) &&
+  decide (csplit? rev t s u = some C) && decide (s.checkedType = some .string) &&
+    decide ((csplitRest rev u).checkedType = some .string) &&
+    (hyp t s).checkedBool && (lenNonZero u).checkedBool &&
+    C.checkedBool &&
     QuantFreeVars.closed (hyp t s) && QuantFreeVars.closed (lenNonZero u)
 
 /-- The lemma `(=> (= t s) (=> (not (= (str.len u) 0)) C))`. -/
@@ -183,17 +185,17 @@ def splitConc (rev : Bool) (N a b : Node) : Node :=
 the sides' type); the premises and `C` well typed, the nil and the rest of the
 sides' type, the premises closed. -/
 def splitOk (rev : Bool) (t s a b C : Node) : Bool :=
-  match nilOf t.smtTypeF with
-  | some N =>
+  match typedEmpty? t with
+  | some (T, N) =>
     decide (head? rev t = some a) && decide (head? rev s = some b) && decide (C = splitConc rev N a b) &&
-      decide (N.smtTypeF = t.smtTypeF) && decide ((splitRest rev a b).smtTypeF = t.smtTypeF) &&
-      decide ((hyp t s).smtTypeF = .Bool) && decide ((lenNe a b).smtTypeF = .Bool) &&
-      decide (C.smtTypeF = .Bool) && QuantFreeVars.closed (hyp t s) && QuantFreeVars.closed (lenNe a b)
+      decide ((splitRest rev a b).checkedType = some T) &&
+      (hyp t s).checkedBool && (lenNe a b).checkedBool &&
+      C.checkedBool && QuantFreeVars.closed (hyp t s) && QuantFreeVars.closed (lenNe a b)
   | none => false
 
 /-- The conclusion of `concat_split` on `t` and `s` with the heads `a` and `b`. -/
 def split? (rev : Bool) (t a b : Node) : Option Node :=
-  (nilOf t.smtTypeF).map fun N => splitConc rev N a b
+  (nilFor t).map fun N => splitConc rev N a b
 
 /-- The lemma `(=> (= t s) (=> (not (= (str.len a) (str.len b))) C))`. -/
 def splitLemma (t s a b C : Node) : Node :=

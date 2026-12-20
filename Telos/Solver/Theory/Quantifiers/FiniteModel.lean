@@ -53,7 +53,7 @@ def evalFinite (M : Model) (env : Env) : Nat → Node → Option MVal
   | 0, _ => none
   | _ + 1, .const (.boolean b) => some (.bool b)
   | _ + 1, .var x T => M.const x T
-  | _ + 1, .boundVar x T => env.lookup (native_string_lit x) (tyS T)
+  | _ + 1, .boundVar x T => env.boundVar x T
   | n + 1, .app (.node k f) cs =>
     if k != .APPLY_UF || cs.isEmpty then none else
       match f with

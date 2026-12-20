@@ -1,3 +1,4 @@
+import Telos.Core.Node.CheckedTypeSound
 import Telos.Core.Theory.Strings.ReSearch
 import TelosProofs.Core.Theory.Strings.ReComposite
 import TelosProofs.Core.Theory.Strings.ReEvalBoundary
@@ -194,10 +195,10 @@ private theorem eval {n m : Node} (h : IndexOk n m) :
 
 theorem indexProvesEq [LogosFacts] {n m : Node} (h : IndexOk n m) :
     ProvesEq (ReEvalBoundary.cmds .indexOf n m) n m := by
-  have ht : (eqNode n m).smtTypeF = .Bool := h.choose_spec.2.2
+  have ht : (eqNode n m).checkedBool = true := h.choose_spec.2.2
   have hb : HasBoolType (eqFormula n m) := by
     rw [← toEo_eq]
-    exact (smtTypeF_eq _).symm.trans ht
+    exact checkedBool_sound ht
   refine provesEq_one (cmdTranslationOk_of_args ⟨?_, trivial⟩) (eval h) hb
   rw [eoHasSmtTranslation, hb]; simp
 
@@ -327,7 +328,7 @@ theorem replaceProvesEq [LogosFacts] {n m : Node} (h : ReplaceOk n m) :
     ProvesEq (ReEvalBoundary.cmds .replace n m) n m := by
   have hb : HasBoolType (eqFormula n m) := by
     rw [← toEo_eq]
-    exact (smtTypeF_eq _).symm.trans h.choose_spec.2.2
+    exact checkedBool_sound h.choose_spec.2.2
   have ht := hb
   rw [HasBoolType, typeof_eqFormula, typeof_eq_eq_bool_iff] at ht
   refine provesEq_one (cmdTranslationOk_of_args ⟨?_, trivial⟩) (evalReplace h ht.1 (ht.2 ▸ ht.1)) hb

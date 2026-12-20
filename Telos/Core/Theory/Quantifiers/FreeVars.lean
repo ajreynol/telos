@@ -1,5 +1,6 @@
 import Telos.Core.Node.NodeEq
-import Telos.Core.Node.SmtTypeFast
+import Telos.Core.Node.CheckedType
+import Telos.Core.Node.TypeRules
 import Std.Data.HashSet
 
 /-!
@@ -14,8 +15,6 @@ scan checks them in a fresh scope.
 conflicts' literals have no free variables, as Logos's checker asks of each
 assumption (`__eo_is_closed`), on the nodes.
 -/
-
-open Eo Smtm
 
 namespace Telos.QuantFreeVars
 
@@ -62,22 +61,50 @@ def Scope.bind : Scope → List Node → Scope
   | .bound vs, bs => .bound (vs ∪ Std.HashSet.ofList (bs.map binderKey))
   | .avoiding ts vs, bs => .avoiding ts (vs ∪ Std.HashSet.ofList (bs.map binderKey))
 
-/-- Types for which the right-associated operator has a nil. -/
-def hasTypedNil : UserOp → SmtType → Bool
-  | .plus, .Int | .plus, .Real | .mult, .Int | .mult, .Real => true
-  -- the empty sequence, with the sequence's sort
-  | .str_concat, T@(.Seq _) => (TypeNode.ofSmt T).isSome
-  | .concat, .BitVec _ | .bvand, .BitVec _ | .bvor, .BitVec _ | .bvxor, .BitVec _
-  | .bvadd, .BitVec _ | .bvmul, .BitVec _ => true
+/-- Kinds encoded with an implicit, sort-dependent list terminator. -/
+def _root_.Telos.Kind.hasTypedList : Kind → Bool
+  | .ADD | .MULT | .BITVECTOR_CONCAT | .BITVECTOR_AND | .BITVECTOR_OR | .BITVECTOR_XOR
+  | .BITVECTOR_ADD | .BITVECTOR_MULT | .STRING_CONCAT | .DISTINCT => true
+  | _ => false
+
+def _root_.Telos.Kind.hasFixedList : Kind → Bool
+  | .AND | .OR | .REGEXP_CONCAT | .REGEXP_INTER | .REGEXP_UNION => true
+  | _ => false
+
+def _root_.Telos.Kind.isRightAssocNil (k : Kind) : Bool :=
+  k.hasFixedList || (k.hasTypedList && k != .DISTINCT)
+
+/-- Only a typed list needs the first operand's sort. The other
+arguments are scanned for free variables in the usual way. -/
+def firstChecked (cs : Array Node) : Option TypeNode := cs[0]?.bind checkedType
+
+def acceptsHead : Kind → TypeNode → Bool
+  | .ADD, .integer | .ADD, .real | .MULT, .integer | .MULT, .real => true
+  | .STRING_CONCAT, .string => true
+  | .STRING_CONCAT, t@(.sequence _) | .DISTINCT, t => t.valid
+  | .BITVECTOR_CONCAT, .bitVector _ | .BITVECTOR_AND, .bitVector _
+  | .BITVECTOR_OR, .bitVector _ | .BITVECTOR_XOR, .bitVector _
+  | .BITVECTOR_ADD, .bitVector _ | .BITVECTOR_MULT, .bitVector _ => true
   | _, _ => false
 
-/-- Local checks for applications with fixed heads. -/
-def shapeOk (cs : Array Node) : AppShape → Bool
-  | .spine _ a => a.accepts cs.size
-  | .rightAssocNil _ (.const _) => 2 ≤ cs.size
-  | .rightAssocNil op .typed => 2 ≤ cs.size && hasTypedNil op (cs[0]?.map smtTypeF |>.getD .None)
-  | .typedList _ => 2 ≤ cs.size && (TypeNode.ofSmt (cs[0]?.map smtTypeF |>.getD .None)).isSome
-  | _ => false
+/-- During substitution the rebuilt application must preserve the
+implicit sort. A scan of a single application needs no second operand list. -/
+def kindOk (k : Kind) (cs : Array Node) (other : Option (Array Node) := none) : Bool :=
+  if k.hasTypedList then
+    2 ≤ cs.size && (firstChecked cs).any fun t =>
+      acceptsHead k t && other.all (fun ds => firstChecked ds == some t)
+  else if k.hasFixedList then 2 ≤ cs.size
+  else (kindOp k).any fun p => cs.size == p.2
+
+/-- Check only the number of integer indices and children. -/
+def indexedOk : Kind → List Int → Nat → Bool
+  | .BITVECTOR_EXTRACT, [_, _], 1 | .REGEXP_LOOP, [_, _], 1
+  | .REGEXP_REPEAT, [_], 1 | .INT_TO_BITVECTOR, [_], 1
+  | .TUPLE_SELECT, [_], 1 | .TUPLE_UPDATE, [_], 2
+  | .BITVECTOR_REPEAT, [_], 1 | .BITVECTOR_ZERO_EXTEND, [_], 1
+  | .BITVECTOR_SIGN_EXTEND, [_], 1 | .BITVECTOR_ROTATE_LEFT, [_], 1
+  | .BITVECTOR_ROTATE_RIGHT, [_], 1 => true
+  | _, _, _ => false
 
 def constOk : Const → Bool
   | .dtCons (.datatype ..) _ | .dtSel (.datatype ..) _ _ => true
@@ -119,19 +146,14 @@ def children (scope : Scope) : (n : Node) → Option (List {c : Node // sizeOf c
   | .var .. => some []
   | v@(.boundVar ..) => if scope.accepts (binderKey v) then some [] else none
   | .skolem id cs =>
-    if id == .QUANTIFIERS_SKOLEMIZE then
-      if cs.size == 2 then some (skolemChildren id cs) else none
-    else if id == .RE_UNFOLD_POS_COMPONENT then
-      if cs.size == 3 then some (skolemChildren id cs) else none
-    else if shapeOk cs id.eoShape then some (skolemChildren id cs)
-    else none
+    if cs.size == id.numCacheVals then some (skolemChildren id cs) else none
   | .app (.kind k) cs =>
     let args := appChildren (.kind k) cs
     if k == .FORALL || k == .EXISTS then
       if binderOk cs.toList then some ((args.drop 1).take 1) else none
-    else if shapeOk cs k.eoShape then some args else none
+    else if kindOk k cs then some args else none
   | .app (.indexed k is) cs =>
-    if shapeOk cs (indexedEoShape k is.toList) then some (appChildren (.indexed k is) cs)
+    if indexedOk k is.toList cs.size then some (appChildren (.indexed k is) cs)
     else none
   | .app (.node k f) cs =>
     if nodeOpOk k f cs.size then

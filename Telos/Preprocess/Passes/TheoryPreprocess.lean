@@ -132,9 +132,10 @@ def childContext (n : Node) (val : Nat) : Nat :=
 def iteLemma (n : Node) : Option (Rw mkTrue) :=
   match n with
   | .app (.kind .ITE) #[c, t, e] =>
-    if h : (mkNode .ITE #[c, t, e]).smtTypeF ≠ .None then
+    if h : (mkNode .ITE #[c, t, e]).checkedType.isSome then
       let L := StaticProc.iteLemmaOf c t e
-      some ⟨L, .static (.iteLemma c t e) (show StaticProc.Ok (.iteLemma c t e) mkTrue L from ⟨rfl, rfl, h⟩)
+      some ⟨L, .static (.iteLemma c t e) (show StaticProc.Ok (.iteLemma c t e) mkTrue L from
+          ⟨rfl, rfl, h⟩)
         (.refl L)⟩
     else none
   | _ => none
@@ -142,9 +143,10 @@ def iteLemma (n : Node) : Option (Rw mkTrue) :=
 /-- The lemma `(= (@purify n) n)` (`skolem_intro`), statically
 (`StaticProc.purifyLemma`) when `n` is well typed. -/
 def purifyLemma (n : Node) : Option (Rw mkTrue) :=
-  if h : n.smtTypeF ≠ .None then
+  if h : n.checkedType.isSome then
     let L := eqNode (mkPurifySkolem n) n
-    some ⟨L, .static (.purifyLemma n) (show StaticProc.Ok (.purifyLemma n) mkTrue L from ⟨rfl, rfl, h⟩)
+    some ⟨L, .static (.purifyLemma n) (show StaticProc.Ok (.purifyLemma n) mkTrue L from
+          ⟨rfl, rfl, h⟩)
       (.refl L)⟩
   else none
 

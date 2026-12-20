@@ -31,25 +31,27 @@ noncomputable def zero : SmtType → SmtValue
   | .Int => .Numeral 0
   | _ => .Real 0
 
-private theorem evalZero (M : SmtModel) (x : Node) : val M (zeroOf x) = zero x.smtTypeF := by
+private theorem evalZero (M : SmtModel) (x : Node) (ha : checkedArith x = true) :
+    val M (zeroOf x) = zero x.smtTypeF := by
   unfold val zeroOf
-  cases ht : x.smtTypeF <;> simp only [isInt, Bool.false_eq_true, ite_false, ite_true,
+  rw [checkedInt_eq ha]
+  rcases checked_cases ha with ht | ht <;> simp only [ht, isInt, Bool.false_eq_true, ite_false, ite_true,
     Node.toSmt, toEo_intC, toEo_ratC, __eo_to_smt, zero] <;>
     rw [__smtx_model_eval.eq_def] <;> simp [native_rat_to_real]
 
-private theorem signLit_eval (M : SmtModel) (x : Node) (p : Bool) :
+private theorem signLit_eval (M : SmtModel) (x : Node) (p : Bool) (ha : checkedArith x = true) :
     TrueIn M (signLit p x).toEo ↔
     (if p then __smtx_model_eval_gt else __smtx_model_eval_lt)
       (val M x) (zero x.smtTypeF) = .Boolean true := by
   cases p
   · simp only [signLit, Bool.false_eq_true, ite_false, toEo_k2 (k := .LT) (op := .lt) rfl]
     change __smtx_model_eval M (.lt x.toSmt (zeroOf x).toSmt) = _ ↔ _
-    rw [__smtx_model_eval.eq_def, ← evalZero M x]
+    rw [__smtx_model_eval.eq_def, ← evalZero M x ha]
   · simp only [signLit, ite_true, toEo_k2 (k := .GT) (op := .gt) rfl]
     change __smtx_model_eval M (.gt x.toSmt (zeroOf x).toSmt) = _ ↔ _
-    rw [__smtx_model_eval.eq_def, ← evalZero M x]
+    rw [__smtx_model_eval.eq_def, ← evalZero M x ha]
 
-theorem nonzero_eval (M : SmtModel) (x : Node)
+theorem nonzero_eval (M : SmtModel) (x : Node) (ha : checkedArith x = true)
     (h : TrueIn M (notNode (eqNode x (zeroOf x))).toEo) :
     val M x ≠ zero x.smtTypeF := by
   rw [toEo_notN, toEo_eqN] at h
@@ -59,7 +61,7 @@ theorem nonzero_eval (M : SmtModel) (x : Node)
   rw [__smtx_model_eval.eq_def] at h
   simp only at h
   change __smtx_model_eval_not (__smtx_model_eval_eq (val M x) (val M (zeroOf x))) = _ at h
-  rw [evalZero] at h
+  rw [evalZero M x ha] at h
   intro he
   rw [he] at h
   unfold zero at h
@@ -68,10 +70,10 @@ theorem nonzero_eval (M : SmtModel) (x : Node)
 variable [LogosFacts] {M : SmtModel}
 
 private theorem signLit_true (hM : model_wf M) {x : Node} {p : Bool}
-    (ht : isArith x.smtTypeF = true) :
+    (ht : checkedArith x = true) :
     TrueIn M (signLit p x).toEo ↔ Signed x.smtTypeF (val M x) p := by
-  rw [signLit_eval]
-  rcases arith_cases ht with he | he
+  rw [signLit_eval M x p ht]
+  rcases checked_cases ht with he | he
   · obtain ⟨i, hi⟩ := LogosFacts.eval_int M x.toSmt hM (smtType_of he)
     rw [he, val, hi]
     cases p <;> simp [zero, __smtx_model_eval_gt, __smtx_model_eval_lt, native_zlt] <;>
@@ -81,11 +83,11 @@ private theorem signLit_true (hM : model_wf M) {x : Node} {p : Bool}
     cases p <;> simp [zero, __smtx_model_eval_gt, __smtx_model_eval_lt, native_rlt] <;>
       exact ⟨fun h => .real h, fun h => by cases h; assumption⟩
 
-private theorem signed_nonzero (hM : model_wf M) {x : Node} (ht : isArith x.smtTypeF = true)
+private theorem signed_nonzero (hM : model_wf M) {x : Node} (ht : checkedArith x = true)
     (h : TrueIn M (notNode (eqNode x (zeroOf x))).toEo) :
     ∃ p, Signed x.smtTypeF (val M x) p := by
-  have hn := nonzero_eval M x h
-  rcases arith_cases ht with he | he
+  have hn := nonzero_eval M x ht h
+  rcases checked_cases ht with he | he
   · obtain ⟨i, hi⟩ := LogosFacts.eval_int M x.toSmt hM (smtType_of he)
     rw [he, val, hi] at hn ⊢
     have hi0 : i ≠ 0 := fun h => hn (by rw [h]; rfl)
@@ -139,7 +141,7 @@ termination_by xs.length
 
 private theorem sign_sound (hM : model_wf M) {T : SmtType} (ht : isArith T = true)
     {ls xs : List Node} {p : Bool} (hl : ∀ l ∈ ls, TrueIn M l.toEo)
-    (hx : ∀ x ∈ xs, x.smtTypeF = T) (h : productSign ls xs = some p) :
+    (hx : ∀ x ∈ xs, x.smtTypeF = T ∧ checkedArith x = true) (h : productSign ls xs = some p) :
     Signed T (chain M T xs) p := by
   induction ls generalizing xs p with
   | nil =>
@@ -152,8 +154,7 @@ private theorem sign_sound (hM : model_wf M) {T : SmtType} (ht : isArith T = tru
     | cons x xs =>
       have lh := hl l (by simp)
       have hl' := fun t hm => hl t (List.mem_cons_of_mem _ hm)
-      have he := hx x (by simp)
-      have ha : isArith x.smtTypeF = true := he.symm ▸ ht
+      obtain ⟨he, ha⟩ := hx x (by simp)
       have tail {b : Bool} (hb : Signed x.smtTypeF (val M x) b)
           {ys : List Node} (hs : ys ⊆ xs) {q : Bool} (hr : productSign ls (stripPairs x ys) = some q) :
           Signed T (chain M T ys) q := by
@@ -256,9 +257,13 @@ theorem sign_equiv {h u n m : Node} (hok : (SemProc.arithMultSign h u).Ok n m)
   unfold signOk at hc
   split at hc
   next cs =>
-    simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq, Array.all_eq_true_iff_forall_mem,
-      Option.any_eq_true] at hc
-    obtain ⟨⟨⟨⟨hlen, ht⟩, hxs⟩, ha⟩, p, hr, hb, rfl⟩ := hc
+    simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq, Option.any_eq_true] at hc
+    obtain ⟨hlen, t, hu, ⟨⟨ht, hxs⟩, ha⟩, p, hr, hb, rfl⟩ := hc
+    have ha := checked_bool ha
+    have hb := checked_bool hb
+    have ht' : checkedArith (.app (.kind .MULT) cs) = true := by
+      rw [checkedArith, hu]
+      exact ht
     refine (Node.equiv_iff _ _).2 ⟨hn, ?_, ?_⟩
     · apply Eq.trans _ smtType_true.symm
       unfold toSmt
@@ -266,10 +271,15 @@ theorem sign_equiv {h u n m : Node} (hok : (SemProc.arithMultSign h u).Ok n m)
       rw [smtTypeF_eq] at ha hb
       exact (termTy_imp _ _).trans (by rw [termTy_toEo, termTy_toEo, ha, hb]; rfl)
     · intro M hM
-      have hv := imp_true hM ha hb fun hh => (signLit_true hM ht).mpr (by
-        have hx := fun x (hm : x ∈ cs.toList) => hxs x (by simpa using hm)
-        rw [val_product M hlen hx]
-        exact sign_sound hM ht (literals_true hM ha hh) hx hr)
+      have hv := imp_true hM ha hb fun hh => (signLit_true hM ht').mpr (by
+        have hx := allCheckedAs_sound hxs
+        rw [val_product M hlen hx, checked_smtTypeF hu]
+        apply sign_sound hM (numeric_sound ht) (literals_true hM ha hh) _ hr
+        intro x hm
+        refine ⟨hx x hm, ?_⟩
+        rw [allCheckedAs_eq, List.all_eq_true] at hxs
+        rw [checkedArith, eq_of_beq (hxs x hm)]
+        exact ht)
       unfold val at hv
       rw [hv, toSmt_mkTrue, eval_true]
       exact LogosFacts.value_rel_refl _

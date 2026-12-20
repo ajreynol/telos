@@ -1,3 +1,4 @@
+import Telos.Core.Node.CheckedTypeSound
 import Telos.Core.Theory.Strings.Multiset
 import TelosProofs.Core.Theory.Strings.WordChain
 import TelosProofs.Core.Theory.Strings.LenConcat
@@ -314,7 +315,7 @@ private def Describes (over : Bool) (t : Term) (as : List Atom) : Prop :=
         __str_flatten (eoApp2 .str_concat t tail) = strList (as.map Atom.term ++ ts)
 
 private theorem stringOfCheck {n : Node} (h : isString n = true) : termTy n.toEo = .Seq .Char :=
-  (smtTypeF_eq n).symm.trans (beq_iff_eq.mp h)
+  checkedType_sound (t := .string) (beq_iff_eq.mp h)
 
 private def head : Term → Term
   | .Apply f _ => head f
@@ -747,15 +748,15 @@ private theorem eval [LogosFacts] {n m : Node} (h : Ok n m) :
   · cases h
 
 theorem provesEq [LogosFacts] {n m : Node} (h : Ok n m) : ProvesEq (cmds n m) n m := by
-  have ht : (eqNode n m).smtTypeF = .Bool := by
+  have ht : (eqNode n m).checkedBool = true := by
     unfold Ok check at h
     split at h
     · have ha := (Bool.and_eq_true_iff.mp h).1
-      exact beq_iff_eq.mp (Bool.and_eq_true_iff.mp ha).2
+      exact (Bool.and_eq_true_iff.mp ha).2
     · cases h
   have hb : HasBoolType (eqFormula n m) := by
     rw [← toEo_eq]
-    exact (smtTypeF_eq _).symm.trans ht
+    exact checkedBool_sound ht
   refine provesEq_one (cmdTranslationOk_of_args ⟨?_, trivial⟩) (eval h) hb
   rw [eoHasSmtTranslation, hb]; simp
 

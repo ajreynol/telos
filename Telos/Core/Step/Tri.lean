@@ -1,7 +1,5 @@
 import Telos.Core.Theory.Quantifiers.FreeVars
 import Telos.Core.Node.DecEq
-import Telos.Core.Node.SmtTypeFast
-import Telos.Core.Check.Closed
 
 /-!
 # Triangular substitution steps
@@ -35,8 +33,6 @@ its congruence holds model by model too, since the entries are closed, so they
 hold whatever the values of the bound variables.
 -/
 
-open Eo
-
 namespace Telos
 
 instance : LawfulBEq Node where
@@ -50,9 +46,7 @@ the binders, and the applications of declared functions, of datatype
 constructors and selectors, and of testers and updaters. (Operators without a CPC
 counterpart are never well typed, so they are included.) -/
 def Op.childrenTypedOfParent : Op → Bool
-  | .kind k => match k.eoShape with
-    | .binderList | .binder _ => false
-    | _ => true
+  | .kind k => !k.isQuantifier && k != .BOUND_VAR_LIST
   | .indexed _ _ => true
   | .node .APPLY_UF (.var _ _) => true
   | .node .APPLY_UF (.skolem id cs) => id.isFn && cs.size == id.numCacheVals
@@ -61,54 +55,32 @@ def Op.childrenTypedOfParent : Op → Bool
   | .node .APPLY_TESTER _ | .node .APPLY_UPDATER _ => true
   | _ => false
 
-/-- The CPC head of an application is not that of a quantifier, so neither is
-the application (nor any prefix of its spine). Nor is it that of a `lambda`,
-which Logos also treats as a binder (telos builds none). -/
-def headQuantFree : Term → Bool
-  | .UOp .forall | .UOp .exists | .UOp .lambda => false
-  | .Apply (.UOp .forall) _ | .Apply (.UOp .exists) _ | .Apply (.UOp .lambda) _ => false
-  | .Apply (.Apply (.UOp .forall) _) _ | .Apply (.Apply (.UOp .exists) _) _ => false
+/-- Rewriting descends into term arguments. Binders have a separate rule,
+and a distinct list is rewritten as a whole. -/
+def Op.isChildCongruent : Op → Bool
+  | .kind k => !k.isQuantifier && k != .BOUND_VAR_LIST && k != .DISTINCT
   | _ => true
 
-/-- Shapes whose congruence holds model by model: spines with a head that is not
-a quantifier, the `:right-assoc-nil` operators of `isChildCongruent`, `distinct`,
-and operators without a CPC counterpart (whose applications are never well
-typed). -/
-def AppShape.substCongruent : AppShape → Bool
-  | .spine head _ => headQuantFree head
-  | .rightAssocNil op (.const _) => op == UserOp.and || op == UserOp.or || op.isReNary
-  | .rightAssocNil op .typed => op == UserOp.plus || op == UserOp.mult || op.isTypedNary
-  | .typedList op => op == UserOp.distinct
-  | .none => true
-  | _ => false
-
-/-- Substitution may go below `op`. -/
-def Op.substOk (op : Op) : Bool :=
-  op.eoShape.substCongruent && op.childrenTypedOfParent
+/-- Every operator with the child-typing guarantee also admits
+substitution. In particular, no translation of a function is needed. -/
+def Op.substOk (op : Op) : Bool := op.childrenTypedOfParent
 
 /-! ## Closed nodes -/
 
-/-- The constants whose translation is closed and not stuck. -/
-def Const.groundOk : Const → Bool
-  | .emptySet _ | .emptySeq _ => false
-  | .dtCons (.datatype ..) _ | .dtSel (.datatype ..) _ _ => true
-  | .dtCons .. | .dtSel .. => false
+/-- Operator nodes store their head separately from their children. -/
+def Op.groundHead : Op → Bool
+  | .node _ (.var ..) => true
+  | .node _ (.const c) => QuantFreeVars.constOk c
+  | .node _ f => QuantFreeVars.closed f
   | _ => true
 
-/-- `n`'s translation is closed given that its children's are (and that it is
-well typed, for the nil of a typed operator): a constant, a declared constant, or
-an application below which substitution may go, with an accepted number of
-children and a closed head (or nil). -/
+/-- On a well-typed application, the implicit list terminator is closed.
+Check only the operator here and reuse the children's groundness checks. -/
 def Node.groundLocal : Node → Bool
-  | .const c => c.groundOk
+  | .const c => QuantFreeVars.constOk c
   | .var .. => true
   | .boundVar .. | .skolem .. => false
-  | .app op cs =>
-    op.substOk && match op.eoShape with
-      | .spine head arity => arity.accepts cs.size && Closed.isClosed head
-      | .rightAssocNil _ (.const t) => 2 ≤ cs.size && Closed.isClosed t
-      | .rightAssocNil o .typed => 2 ≤ cs.size && o != UserOp.str_concat
-      | _ => false
+  | .app op _ => op.substOk && op.groundHead
 
 /-- A node with the indices of its children in a `GroundOrder`. Nodes for which
 local checks do not suffice are checked for closure as a whole. -/
@@ -116,13 +88,13 @@ structure GroundItem where
   node : Node
   kids : Array Nat
 
-/-- A local check uses the children's earlier entries. For other nodes (including
-binders, skolems and typed sequence concatenations), scan for free variables. -/
+/-- A local check uses the children's earlier entries. A whole subterm
+can also be supplied without child entries and scanned for free variables. -/
 def groundItemOk (order : Array GroundItem) (g : Nat) : Bool :=
   match order[g]? with
   | none => false
   | some it =>
-    if !it.node.groundLocal then
+    if !it.node.groundLocal || (it.kids.isEmpty && !it.node.getChildren.isEmpty) then
       it.kids.isEmpty && QuantFreeVars.closed it.node
     else
       it.kids.size == it.node.getChildren.size &&

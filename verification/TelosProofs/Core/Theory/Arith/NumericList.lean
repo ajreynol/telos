@@ -1,3 +1,4 @@
+import Telos.Core.Node.CheckedTypeSound
 import Telos.Core.Theory.Arith.NumericList
 import TelosProofs.Core.Congruence
 import TelosProofs.Core.Step.Lemma
@@ -104,7 +105,9 @@ private theorem modEo (a d : Node) : (modTotal a d).toEo = eoApp2 .mod_total a.t
 
 private theorem modStep {mul : Bool} {d a : Node} {xs ys : List Node}
     (h : (modOverMod mul d xs a ys).Shape) : (modOverMod mul d xs a ys).StepOk := by
-  simp only [Shape, smtTypeF_eq, List.forall_mem_cons, List.forall_mem_append, List.length_append] at h
+  rw [Shape] at h
+  have h := And.intro h.1 (allCheckedAs_sound h.2)
+  simp only [smtTypeF_eq, TypeNode.asTy, List.forall_mem_cons, List.forall_mem_append, List.length_append] at h
   obtain ⟨hl, hd, ha, hx, hy⟩ := h
   have ht : (modTotal a d).smtType = .Int := by
     rw [← termTy_toEo, modEo, eoApp2, termTy_mod_total, termTy_toEo, ha, termTy_toEo, hd]
@@ -160,7 +163,9 @@ private theorem ultEo (a b : Node) : (ult a b).toEo = eoApp2 .bvult a.toEo b.toE
 
 private theorem ultStep {x : Node} {xs ys : List Node} {w : Nat}
     (h : (ultAddOne x xs ys w).Shape) : (ultAddOne x xs ys w).StepOk := by
-  simp only [Shape, smtTypeF_eq, List.forall_mem_cons, List.forall_mem_append] at h
+  rw [Shape] at h
+  have h := And.intro h.1 (allCheckedAs_sound h.2)
+  simp only [smtTypeF_eq, TypeNode.asTy, Int.toNat_natCast, List.forall_mem_cons, List.forall_mem_append] at h
   obtain ⟨hl, ht, ho, hx, hy⟩ := h
   have H := bvSpec w
   have hlen : 2 ≤ (xs ++ one w :: ys).length := by
@@ -210,7 +215,7 @@ theorem equiv [LogosFacts] {c : NumericList} (h : c.Ok)
     exact (Node.equiv_iff_termEquiv _ _).mp (hp p hm)
   have hbool : HasBoolType (eqFormula c.lhs c.rhs) := by
     rw [← toEo_eq]
-    exact (smtTypeF_eq _).symm.trans h.2.1
+    exact checkedBool_sound h.2.1
   have he := LogosFacts.step_sound _ _ _ _ hv htrans (by rw [hstep]; exact hbool)
   rw [hstep] at he
   exact (Node.equiv_iff_termEquiv _ _).mpr he

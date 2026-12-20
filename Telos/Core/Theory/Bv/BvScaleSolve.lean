@@ -31,8 +31,8 @@ def Ok (s : Scale) (w : Nat) (t r n m : Node) : Prop :=
   n = eqNode (s.lhsTerm w t) r ∧ m = eqNode t (s.inverse.lhsTerm w r) ∧
     0 < w ∧ w < 4294967296 ∧ s.factor % 2 = 1 ∧
     (s.factor * s.inverse.factor) % (2 ^ w : Nat) = 1 ∧
-    t.smtTypeF = .BitVec w ∧ r.smtTypeF = .BitVec w ∧
-    n.smtTypeF = .Bool ∧ m.smtTypeF = .Bool
+    t.checkedWidth = some w ∧ r.checkedWidth = some w ∧
+    n.checkedBool = true ∧ m.checkedBool = true
 
 instance (s : Scale) (w : Nat) (t r n m : Node) : Decidable (Ok s w t r n m) := by
   unfold Ok

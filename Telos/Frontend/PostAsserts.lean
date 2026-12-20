@@ -6,6 +6,7 @@ import Telos.Preprocess.Preprocess
 import Telos.Preprocess.ProofExt
 import Telos.Core.Proof.Shared
 import Telos.Core.Node.Shared
+import Telos.Core.Node.CheckedType
 
 /-!
 # `-o post-asserts`
@@ -137,9 +138,9 @@ def castMixedArith (n : Node) : Node :=
     else .app op cs
 
 /-- The assertions of the script, as nodes (`define-fun`s expanded): what the
-solver's correctness theorems are about. Each must be a formula: of type
-`Bool`, by telos's type and by Logos's (`smtTypeF`, which is Logos's type of
-its translation, `Node.smtTypeF_eq`). -/
+solver's correctness theorems are about. The hint gives a source location
+for an obviously non-Boolean assertion. Check all assertions with one shared
+typing cache before passing them to the solver. -/
 def inputAssertions (sc : Script) : Except String (List Node) := do
   let as ← sc.assertions.mapM fun a => match a.node with
     | .ok n =>
@@ -147,8 +148,8 @@ def inputAssertions (sc : Script) : Except String (List Node) := do
       if n.typeHint == some .boolean then pure n
       else throw s!"the assertion is not a well-typed formula: {a.source}"
     | .error e => throw s!"{e}: {a.source}"
-  if as.all (·.smtTypeF == .Bool) then return as
-  else throw "an assertion is not a formula in Logos's typing"
+  if Node.allCheckedBool as then return as
+  else throw "an assertion is not a well-typed formula"
 
 /-- The assertions of `sc`, and the preprocessing options for its logic and
 the user's options `u`. -/

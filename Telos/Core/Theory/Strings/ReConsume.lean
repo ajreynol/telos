@@ -5,7 +5,7 @@ import Telos.Core.Theory.Strings.ReSigma
 
 /-! Consume string atoms against regex concatenations, repetitions, unions and intersections. -/
 
-open Eo Smtm
+open Eo
 
 namespace Telos.ReConsume
 
@@ -424,7 +424,7 @@ def rhs? (s : List Atom) : Pattern → Option (Option Node)
     | some (ss, rs) => if rs.isEmpty then some (ReSigma.membership (stringResult ss) star) else none
 
 def Ok (n m : Node) : Prop :=
-  ∃ input, input? n = some input ∧ rhs? input.1 input.2 = some (some m) ∧ (eqNode n m).smtTypeF = .Bool
+  ∃ input, input? n = some input ∧ rhs? input.1 input.2 = some (some m) ∧ (eqNode n m).checkedBool = true
 
 def cmds (n m : Node) : CCmdList :=
   .cons (.step .str_in_re_consume (.cons (eqFormula n m) .nil) .nil) .nil

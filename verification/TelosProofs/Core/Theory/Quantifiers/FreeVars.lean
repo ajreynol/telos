@@ -1,3 +1,4 @@
+import Telos.Core.Node.CheckedTypeSound
 import Telos.Core.Theory.Quantifiers.FreeVars
 import TelosProofs.Core.Theory.Quantifiers.BinderList
 
@@ -492,6 +493,71 @@ theorem constClean {names c} (h : constOk c = true) : Clean names c.toEo := by
     simp only [Const.toEo]
     exact .atom ha ⟨by intro bs _; apply eoClosedLeaf <;> simp, by simp⟩
 
+/-- Types for which the right-associated operator has a nil. -/
+noncomputable def hasTypedNil : UserOp → SmtType → Bool
+  | .plus, .Int | .plus, .Real | .mult, .Int | .mult, .Real => true
+  -- the empty sequence, with the sequence's sort
+  | .str_concat, T@(.Seq _) => (TypeNode.ofSmt T).isSome
+  | .concat, .BitVec _ | .bvand, .BitVec _ | .bvor, .BitVec _ | .bvxor, .BitVec _
+  | .bvadd, .BitVec _ | .bvmul, .BitVec _ => true
+  | _, _ => false
+
+/-- Local checks for applications with fixed heads. -/
+noncomputable def shapeOk (cs : Array Node) : AppShape → Bool
+  | .spine _ a => a.accepts cs.size
+  | .rightAssocNil _ (.const _) => 2 ≤ cs.size
+  | .rightAssocNil op .typed => 2 ≤ cs.size && hasTypedNil op (cs[0]?.map smtTypeF |>.getD .None)
+  | .typedList _ => 2 ≤ cs.size && (TypeNode.ofSmt (cs[0]?.map smtTypeF |>.getD .None)).isSome
+  | _ => false
+
+theorem firstChecked_sound {cs : Array Node} {t : TypeNode} (ht : firstChecked cs = some t) :
+    (cs[0]?.map smtTypeF).getD .None = t.asTy := by
+  obtain ⟨x, hx, ht⟩ := Option.bind_eq_some_iff.mp ht
+  simp [hx, checked_smtTypeF ht]
+
+private theorem head_shape {k : Kind} {t : TypeNode} {cs : Array Node}
+    (hk : acceptsHead k t = true) (ht : firstChecked cs = some t) (hs : 2 ≤ cs.size) :
+    shapeOk cs k.eoShape = true := by
+  have he := firstChecked_sound ht
+  unfold acceptsHead at hk
+  split at hk <;> try contradiction
+  all_goals simp only [Kind.eoShape, shapeOk, he, hs, decide_true, Bool.true_and]
+  all_goals first
+    | rfl
+    | (rw [(TypeNode.valid_sound _ hk).roundtrip]; rfl)
+    | (have hr := (TypeNode.valid_sound _ hk).roundtrip
+       rw [TypeNode.asTy] at hr
+       rw [TypeNode.asTy, hasTypedNil, hr]; rfl)
+    | (simp [TypeNode.asTy, hasTypedNil, TypeNode.ofSmt])
+
+theorem kindOk_shape {k : Kind} {cs : Array Node} (h : kindOk k cs = true) :
+    shapeOk cs k.eoShape = true := by
+  unfold kindOk at h
+  split at h
+  · simp only [Bool.and_eq_true, decide_eq_true_eq, Option.any_eq_true, Option.all_none,
+      and_true] at h
+    obtain ⟨hs, _, ht, hk⟩ := h
+    exact head_shape hk ht hs
+  split at h
+  · rename_i hf
+    cases k <;> first | contradiction | exact h
+  · rw [Option.any_eq_true] at h
+    obtain ⟨⟨op, n⟩, hk, hn⟩ := h
+    rw [kindOp_shape hk]
+    simpa [shapeOk, Arity.accepts] using hn
+
+theorem indexedOk_shape {k : Kind} {is : List Int} {cs : Array Node}
+    (h : indexedOk k is cs.size = true) :
+    shapeOk cs (indexedEoShape k is) = true := by
+  unfold indexedOk at h
+  split at h <;> try contradiction
+  all_goals simp_all [indexedEoShape, shapeOk, Arity.accepts]
+
+theorem skolem_shape {id : SkolemId} {cs : Array Node}
+    (hq : ¬(id == .QUANTIFIERS_SKOLEMIZE) = true) (hr : ¬(id == .RE_UNFOLD_POS_COMPONENT) = true)
+    (h : (cs.size == id.numCacheVals) = true) : shapeOk cs id.eoShape = true := by
+  cases id <;> simp_all [shapeOk, SkolemId.eoShape, SkolemId.numCacheVals, Arity.accepts]
+
 theorem typedNilAtom {op T} (h : hasTypedNil op T = true) : Atom (typedNilOfType op T) := by
   unfold hasTypedNil at h
   split at h
@@ -528,7 +594,7 @@ theorem typedNilClean {names op T} (h : hasTypedNil op T = true) :
        simp only [typedNilOfType]
        exact .atom ha ⟨by intro bs _; apply eoClosedLeaf <;> simp, by simp⟩)
 
-private theorem cleanTypedListNil {names T} (h : (TypeNode.ofSmt T).isSome = true) :
+theorem cleanTypedListNil {names T} (h : (TypeNode.ofSmt T).isSome = true) :
     Clean names (typedNilOfType ._at__at_TypedList_cons T) := by
   have ht : T ≠ .None := by rintro rfl; simp [TypeNode.ofSmt] at h
   rw [typedNilOfType, ite_eq_right ht, TypeNode.eoOfSmt]
@@ -543,7 +609,7 @@ theorem firstType_eq (cs : Array Node) :
   | nil => rfl
   | cons c cs => simpa [smtTypeF_eq] using (termTy_toEo c)
 
-private def Ready (names : Scope) : AppShape → Prop
+def Ready (names : Scope) : AppShape → Prop
   | .spine head _ => Clean names head
   | .rightAssocNil op (.const head) => Clean names head ∧ NotBinder op
   | .rightAssocNil op .typed | .typedList op => NotBinder op
@@ -580,7 +646,7 @@ private theorem shapeClean {names cs shape} (hr : Ready names shape) (hs : shape
     exact .app (.uop _ hr) (Clean.chain (cleanTypedListNil hn) (by simp [NotBinder]) _ hc)
   | binderList | binder | none => cases hs
 
-private theorem kindReady (names : Scope) (k : Kind) : Ready names k.eoShape := by
+theorem kindReady (names : Scope) (k : Kind) : Ready names k.eoShape := by
   cases k <;> simp only [Kind.eoShape, Ready]
   all_goals first
     | trivial
@@ -599,7 +665,7 @@ private theorem kindReady (names : Scope) (k : Kind) : Ready names k.eoShape := 
        · simp [NotBinder])
     | simp [NotBinder]
 
-private theorem indexedReady (names : Scope) (k : Kind) (is : List Int) :
+theorem indexedReady (names : Scope) (k : Kind) (is : List Int) :
     Ready names (indexedEoShape k is) := by
   unfold indexedEoShape
   split <;> first
@@ -683,13 +749,13 @@ theorem check_clean (names : Scope) (n : Node) (h : scan names n = true) :
     rw [scan, children, binderKey] at h
     split at h <;> simp_all
   | skolem id cs =>
+    have hsize : (cs.size == id.numCacheVals) = true := by
+      rw [scan, children] at h
+      split at h <;> simp_all
+    have hl := hc _ (by rw [children, ite_eq_left hsize])
     by_cases hid : (id == .QUANTIFIERS_SKOLEMIZE) = true
     · obtain rfl := beq_iff_eq.mp hid
-      have hsize : (cs.size == 2) = true := by
-        rw [scan, children, ite_eq_left hid] at h
-        split at h <;> simp_all
-      have hl := hc _ (by rw [children, ite_eq_left hid, ite_eq_left hsize])
-      have hlen : cs.toList.length = 2 := by simpa using beq_iff_eq.mp hsize
+      have hlen : cs.toList.length = 2 := by simpa [SkolemId.numCacheVals] using beq_iff_eq.mp hsize
       obtain ⟨q, i, he⟩ := List.length_eq_two.mp hlen
       have hq : Clean (.bound {}) q.toEo := by
         apply hl
@@ -702,11 +768,7 @@ theorem check_clean (names : Scope) (n : Node) (h : scan names n = true) :
       exact .uop2 _ hq hi
     by_cases hre : (id == .RE_UNFOLD_POS_COMPONENT) = true
     · obtain rfl := beq_iff_eq.mp hre
-      have hsize : (cs.size == 3) = true := by
-        rw [scan, children, ite_eq_right hid, ite_eq_left hre] at h
-        split at h <;> simp_all
-      have hl := hc _ (by rw [children, ite_eq_right hid, ite_eq_left hre, ite_eq_left hsize])
-      have hlen : cs.toList.length = 3 := by simpa using beq_iff_eq.mp hsize
+      have hlen : cs.toList.length = 3 := by simpa [SkolemId.numCacheVals] using beq_iff_eq.mp hsize
       obtain ⟨a, b, c, he⟩ : ∃ a b c, cs.toList = [a, b, c] := by
         match cs.toList, hlen with
         | [a, b, c], _ => exact ⟨a, b, c, rfl⟩
@@ -722,19 +784,16 @@ theorem check_clean (names : Scope) (n : Node) (h : scan names n = true) :
       rw [Node.toEo]
       simp only [Array.toList_attach, List.attachWith_map_val, he, List.map_cons, List.map_nil, SkolemId.toEo]
       exact .uop3 _ ha hb hc
-    · have hs : shapeOk cs id.eoShape = true := by
-        rw [scan, children, ite_eq_right hid, ite_eq_right hre] at h
-        split at h <;> simp_all
-      have hcs := hc _ (by rw [children, ite_eq_right hid, ite_eq_right hre, ite_eq_left hs])
-      have hl : ∀ c ∈ cs.toList, Clean names c.toEo := by
-        simpa [childScope?, hid, hre, skolemChildren, List.map_map, List.attach_map_val] using hcs
+    · have hs := skolem_shape hid hre hsize
+      have hclean : ∀ c ∈ cs.toList, Clean names c.toEo := by
+        simpa [childScope?, hid, hre, skolemChildren, List.map_map, List.attach_map_val] using hl
       rw [Node.toEo]
       simp only [Array.toList_attach, List.attachWith_map_val]
       unfold SkolemId.toEo
       split
       · cases hs
       · cases hs
-      · exact shapeClean (skolemReady names _) hs (cleanMap hl)
+      · exact shapeClean (skolemReady names _) hs (cleanMap hclean)
   | app op cs =>
     cases op with
     | kind k =>
@@ -747,22 +806,22 @@ theorem check_clean (names : Scope) (n : Node) (h : scan names n = true) :
         apply cleanBinder hk hlist hrest hv
         have hi := hbody body (by simp [appChildren, hlist])
         cases names <;> simpa [childScope?, hlist, hk, Scope.bind] using hi
-      · have hs : shapeOk cs k.eoShape = true := by
+      · have hs : kindOk k cs = true := by
           rw [scan, children, ite_eq_right hk] at h
           split at h <;> simp_all
         have hl := hc _ (by rw [children, ite_eq_right hk, ite_eq_left hs])
         rw [toEo_app]
-        apply shapeClean (kindReady names k) hs
+        apply shapeClean (kindReady names k) (kindOk_shape hs)
         have hscope : (childScope? names (.app (.kind k) cs)).getD names = names := by
           cases names <;> simp [childScope?, hk] <;> (split <;> rfl)
         exact cleanMap (by simpa [hscope, appChildren, List.map_map, List.attach_map_val] using hl)
     | indexed k is =>
-      have hs : shapeOk cs (indexedEoShape k is.toList) = true := by
+      have hs : indexedOk k is.toList cs.size = true := by
         rw [scan, children] at h
         split at h <;> simp_all
       have hl := hc _ (by rw [children, ite_eq_left hs])
       rw [toEo_app]
-      apply shapeClean (indexedReady names k is.toList) hs
+      apply shapeClean (indexedReady names k is.toList) (indexedOk_shape hs)
       exact cleanMap (by simpa [childScope?, appChildren, List.map_map, List.attach_map_val] using hl)
     | node k f =>
       have hs : nodeOpOk k f cs.size = true := by
@@ -850,12 +909,16 @@ theorem closed_noFree {n : Node} {vars vs} (h : closed n = true) (hv : Targets v
     __contains_atomic_term_list_free_rec n.toEo (eoList vs) .__eo_List_nil = .Boolean false :=
   (check_clean (.bound {}) n h).noFree (Or.inl rfl) hv [] (by simp [InScope]) (by simp)
 
+theorem Clean.eoClosed_empty {t} (h : Clean (.bound {}) t) :
+    __eo_is_closed_rec t .__eo_List_nil = .Boolean true :=
+  h.eoClosed rfl [] (fun k hk => by simp at hk) (by simp)
+
 /-- A node that the scan finds closed has a closed CPC term, as Logos's checker
 asks of each assumption. -/
 theorem closed_sound {n : Node} (h : closed n = true) : __eo_is_closed n.toEo = .Boolean true := by
   have hc := check_clean (.bound {}) n h
   rw [__eo_is_closed.eq_2 _ hc.neStuck]
-  exact hc.eoClosed rfl [] (fun k hk => by simp at hk) (by simp)
+  exact hc.eoClosed_empty
 
 /-- CPC substitution uses its own closedness test for the same closed nodes. -/
 theorem closed_substitute {n : Node} (h : closed n = true) :

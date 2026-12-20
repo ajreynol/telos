@@ -393,7 +393,7 @@ def StaticProc.Ok : StaticProc → Node → Node → Prop
   | .dtTester inst s d i t, n, m => DtTester.Ok inst s d i t n m
   | .reEqElim a b, n, m =>
     n = Node.eqNode a b ∧ m = StaticProc.reEqElimOf a b ∧ QuantFreeVars.closed n = true ∧
-      (Node.eqNode n m).smtTypeF = .Bool
+      (Node.eqNode n m).checkedBool = true
   | .reIncl inter r s, n, m => ReIncl.Ok inter r s n m
   | .reLoop, n, m => ReLoop.Ok n m
   | .reSigma starred, n, m => ReSigma.Ok starred n m
@@ -412,47 +412,47 @@ def StaticProc.Ok : StaticProc → Node → Node → Prop
   | .seqEval, n, m => SeqEval.Ok n m
   | .seqEmptyLen T, n, m =>
     n = LenConcat.lenNode (.const (.emptySeq T)) ∧ m = .const (.integer 0) ∧
-      (Node.eqNode n m).smtTypeF = .Bool
+      (Node.eqNode n m).checkedBool = true
   | .evalConst, n, m => EvalConst.Ok n m
   | .evalConstRev, n, m => EvalConst.Ok m n
-  | .purify, n, m => m = Node.mkPurifySkolem n ∧ n.smtTypeF ≠ .None
+  | .purify, n, m => m = Node.mkPurifySkolem n ∧ n.checkedType.isSome = true
   | .iteLemma c t e, n, m =>
-    n = Node.mkTrue ∧ m = StaticProc.iteLemmaOf c t e ∧ (Node.mkNode .ITE #[c, t, e]).smtTypeF ≠ .None
+    n = Node.mkTrue ∧ m = StaticProc.iteLemmaOf c t e ∧ (Node.mkNode .ITE #[c, t, e]).checkedType.isSome = true
   | .purifyLemma k, n, m =>
-    n = Node.mkTrue ∧ m = Node.eqNode (Node.mkPurifySkolem k) k ∧ k.smtTypeF ≠ .None
+    n = Node.mkTrue ∧ m = Node.eqNode (Node.mkPurifySkolem k) k ∧ k.checkedType.isSome = true
   | .arithMultBound pos k u x y, n, m =>
     n = Node.mkTrue ∧ m = ArithMult.bound pos k u x y ∧ ArithMult.boundOk pos k u x y = true
   | .arithMultTangent x y a b geq, n, m =>
     n = ArithMult.tangentLhs x y a b geq ∧ m = ArithMult.tangentRhs x y a b geq ∧
       ArithMult.tangentOk x y a b geq = true
   | .arithRed t, n, m =>
-    n = Node.mkTrue ∧ m = ArithRed.predOf t ∧ ArithRed.Ok t = true ∧ t.smtTypeF ≠ .None ∧
-      m.smtTypeF = .Bool
+    n = Node.mkTrue ∧ m = ArithRed.predOf t ∧ ArithRed.Ok t = true ∧ t.checkedType.isSome = true ∧
+      m.checkedBool = true
   | .ubvRange b w, n, m =>
-    n = Node.mkTrue ∧ m = StaticProc.ubvRangeOf b w ∧ b.smtTypeF = .BitVec w ∧
-      w < 4294967296 ∧ m.smtTypeF = .Bool
+    n = Node.mkTrue ∧ m = StaticProc.ubvRangeOf b w ∧ b.checkedWidth = some w ∧
+      w < 4294967296 ∧ m.checkedBool = true
   | .sbvElim b w, n, m =>
-    n = Node.mkNode .BITVECTOR_SBV_TO_INT #[b] ∧ m = SbvElim.rhs b w ∧ b.smtTypeF = .BitVec w ∧
-      w < 4294967296 ∧ (Node.eqNode n m).smtTypeF = .Bool
+    n = Node.mkNode .BITVECTOR_SBV_TO_INT #[b] ∧ m = SbvElim.rhs b w ∧ b.checkedWidth = some w ∧
+      w < 4294967296 ∧ (Node.eqNode n m).checkedBool = true
   | .ubvGeq b c w, n, m =>
-    n = UbvGeq.lhs b c ∧ m = UbvGeq.rhs b c w ∧ b.smtTypeF = .BitVec w ∧ (Node.eqNode n m).smtTypeF = .Bool
+    n = UbvGeq.lhs b c ∧ m = UbvGeq.rhs b c w ∧ b.checkedWidth = some w ∧ (Node.eqNode n m).checkedBool = true
   | .bvConvert dir arg w, n, m =>
-    n = BvConvert.lhs dir arg w ∧ m = BvConvert.rhs dir arg w ∧ arg.smtTypeF = dir.argType w ∧
-      w < 4294967296 ∧ (Node.eqNode n m).smtTypeF = .Bool
+    n = BvConvert.lhs dir arg w ∧ m = BvConvert.rhs dir arg w ∧ arg.checkedType = some (dir.argType w) ∧
+      w < 4294967296 ∧ (Node.eqNode n m).checkedBool = true
   | .bvMulOverflow s a b w, n, m =>
     n = MulOverflow.lhs s a b ∧ m = MulOverflow.rhs s a b w ∧
-      a.smtTypeF = .BitVec w ∧ b.smtTypeF = .BitVec w ∧
-      0 < w ∧ w + 1 < 4294967296 ∧ (Node.eqNode n m).smtTypeF = .Bool
+      a.checkedWidth = some w ∧ b.checkedWidth = some w ∧
+      0 < w ∧ w + 1 < 4294967296 ∧ (Node.eqNode n m).checkedBool = true
   | .bvXorComm a b w, n, m =>
-    n = bvXor a b ∧ m = bvXor b a ∧ a.smtTypeF = .BitVec w ∧ b.smtTypeF = .BitVec w ∧
-      w < 4294967296 ∧ (Node.eqNode n m).smtTypeF = .Bool
+    n = bvXor a b ∧ m = bvXor b a ∧ a.checkedWidth = some w ∧ b.checkedWidth = some w ∧
+      w < 4294967296 ∧ (Node.eqNode n m).checkedBool = true
   | .bvXorSolve a b c w, n, m =>
     n = Node.mkTrue ∧ m = bvXorEquation a b c ∧
-      a.smtTypeF = .BitVec w ∧ b.smtTypeF = .BitVec w ∧ c.smtTypeF = .BitVec w ∧
-      w < 4294967296 ∧ (Node.eqNode n m).smtTypeF = .Bool
+      a.checkedWidth = some w ∧ b.checkedWidth = some w ∧ c.checkedWidth = some w ∧
+      w < 4294967296 ∧ (Node.eqNode n m).checkedBool = true
   | .arithEqElim _ a b, n, m =>
-    n = Node.eqNode a b ∧ m = StaticProc.arithEqElimOf a b ∧ a.smtTypeF ≠ .None ∧
-      b.smtTypeF ≠ .None ∧ (Node.eqNode n m).smtTypeF = .Bool
+    n = Node.eqNode a b ∧ m = StaticProc.arithEqElimOf a b ∧ a.checkedType.isSome = true ∧
+      b.checkedType.isSome = true ∧ (Node.eqNode n m).checkedBool = true
   | .arraysRow contra a i e j, n, m =>
     n = Node.mkTrue ∧ m = ArraysLemma.row contra a i e j ∧ ArraysLemma.rowOk contra a i e j = true
   | .arraysExt a b, n, m => n = Node.mkTrue ∧ m = ArraysLemma.ext a b ∧ ArraysLemma.extOk a b = true
@@ -462,20 +462,20 @@ def StaticProc.Ok : StaticProc → Node → Node → Prop
   | .setsChooseMember a E, n, m =>
     n = Node.mkTrue ∧ m = SetsLemma.chooseMember a E ∧ SetsLemma.chooseMemberOk a E = true
   | .setsExt a b, n, m => n = Node.mkTrue ∧ m = SetsLemma.ext a b ∧ SetsLemma.extOk a b = true
-  | .quantAlpha vs ts, n, m => QuantLemma.alpha? n vs ts = some m ∧ (Node.eqNode n m).smtTypeF = .Bool
+  | .quantAlpha vs ts, n, m => QuantLemma.alpha? n vs ts = some m ∧ (Node.eqNode n m).checkedBool = true
   | .quantInstantiate q ts body, n, m =>
     n = Node.mkTrue ∧ m = Node.mkNode .IMPLIES #[q, body] ∧ QuantLemma.instantiateOk q ts body = true
   | .quantSkolemize q conc, n, m =>
     n = Node.mkTrue ∧ m = Node.mkNode .IMPLIES #[Node.notNode q, conc] ∧ QuantLemma.skolemizeOk q conc = true
   | .stringExt str s t, n, m => n = Node.mkTrue ∧ m = StringsExt.lemma str s t ∧ StringsExt.ok str s t = true
   | .stringLengthPos s e, n, m =>
-    n = Node.mkTrue ∧ m = StringsLemma.lengthPos s e ∧ StringsLemma.emptyOk s e = true ∧ m.smtTypeF = .Bool
+    n = Node.mkTrue ∧ m = StringsLemma.lengthPos s e ∧ StringsLemma.emptyOk s e = true ∧ m.checkedBool = true
   | .stringCodeInj s t, n, m =>
-    n = Node.mkTrue ∧ m = StringsLemma.codeInj s t ∧ s.smtTypeF ≠ .None ∧ t.smtTypeF ≠ .None ∧ m.smtTypeF = .Bool
+    n = Node.mkTrue ∧ m = StringsLemma.codeInj s t ∧ s.checkedType.isSome = true ∧ t.checkedType.isSome = true ∧ m.checkedBool = true
   | .stringEagerReduction t, n, m =>
-    n = Node.mkTrue ∧ StringsLemma.eager t = some m ∧ t.smtTypeF ≠ .None ∧ m.smtTypeF = .Bool
+    n = Node.mkTrue ∧ StringsLemma.eager t = some m ∧ t.checkedType.isSome = true ∧ m.checkedBool = true
   | .stringReduction t, n, m =>
-    n = Node.mkTrue ∧ StringsReduce.reduceExtfCpc t = some m ∧ StringsReduce.ok t = true ∧ m.smtTypeF = .Bool
+    n = Node.mkTrue ∧ StringsReduce.reduceExtfCpc t = some m ∧ StringsReduce.ok t = true ∧ m.checkedBool = true
   | .reUnfoldPos s r c, n, m =>
     n = Node.mkTrue ∧ m = ReUnfold.lemma true s r c ∧ ReUnfold.pos? s r = some c ∧ ReUnfold.ok true s r c = true
   | .reUnfoldNeg s r c fixed, n, m =>
@@ -486,28 +486,28 @@ def StaticProc.Ok : StaticProc → Node → Node → Prop
       StringsLemma.nonEmptyOk s t = true
   | .stringContains x y, n, m =>
     n = Node.mkTrue ∧ m = StringsReduce.eagerContainsCpc x y ∧ StringsReduce.sameSeq x y = true ∧
-      (StringsReduce.Reduce.contains x y).smtTypeF = .Bool ∧ m.smtTypeF = .Bool
+      (StringsReduce.Reduce.contains x y).checkedBool = true ∧ m.checkedBool = true
   | .seqUnitInj x y, n, m =>
     n = Node.mkTrue ∧ m = Node.mkNode .IMPLIES #[unitEq x y, Node.eqNode x y] ∧
-      (unitEq x y).smtTypeF = .Bool ∧ QuantFreeVars.closed (unitEq x y) = true ∧ (Node.eqNode x y).smtTypeF = .Bool
+      (unitEq x y).checkedBool = true ∧ QuantFreeVars.closed (unitEq x y) = true ∧ (Node.eqNode x y).checkedBool = true
   | .reInter x r s, n, m =>
-    n = Node.mkTrue ∧ m = lemma (mem x r) (mem x s) (inter x r s) ∧ x.smtTypeF = .Seq .Char ∧
+    n = Node.mkTrue ∧ m = lemma (mem x r) (mem x s) (inter x r s) ∧ x.checkedType = some .string ∧
       ok (mem x r) (mem x s) (inter x r s)
   | .reConcat x r y s, n, m =>
-    n = Node.mkTrue ∧ m = lemma (mem x r) (mem y s) (concat x r y s) ∧ x.smtTypeF = .Seq .Char ∧
+    n = Node.mkTrue ∧ m = lemma (mem x r) (mem y s) (concat x r y s) ∧ x.checkedType = some .string ∧
       ok (mem x r) (mem y s) (concat x r y s)
   | .stringDecompose x k, n, m =>
     n = Node.mkTrue ∧ m = lemma (nonneg k) (bound x k) (decompose x k) ∧
-      StringsReduce.seqArg x = true ∧ k.smtTypeF = .Int ∧ ok (nonneg k) (bound x k) (decompose x k)
+      StringsReduce.seqArg x = true ∧ k.checkedType = some .integer ∧ ok (nonneg k) (bound x k) (decompose x k)
   | .concatLprop rev t s a b N, n, m =>
     n = Node.mkTrue ∧ m = lemma (ConcatEq.hyp t s) (longer a b) (lprop rev N a b) ∧
       ConcatEq.head? rev t = some a ∧ ConcatEq.head? rev s = some b ∧
-      ConcatEq.nilOf t.smtTypeF = some N ∧ N.smtTypeF = t.smtTypeF ∧
-      (ConcatEq.splitRest rev a b).smtTypeF = t.smtTypeF ∧ ok (ConcatEq.hyp t s) (longer a b) (lprop rev N a b)
+      ConcatEq.nilFor t = some N ∧
+      (ConcatEq.splitRest rev a b).checkedType = t.checkedType ∧ ok (ConcatEq.hyp t s) (longer a b) (lprop rev N a b)
   | .concatCprop rev t s u w v, n, m =>
     n = Node.mkTrue ∧ m = ConcatEq.csplitLemma t s u (cprop rev u w v) ∧
       ConcatEq.head? rev t = some u ∧ second? rev t = some (.const (.string v)) ∧
-      ConcatEq.head? rev s = some (.const (.string w)) ∧ t.smtTypeF = .Seq .Char ∧
+      ConcatEq.head? rev s = some (.const (.string w)) ∧ t.checkedType = some .string ∧
       2 ≤ w.length ∧ w.length < 4294967296 ∧ v.length < 4294967296 ∧
       ok (ConcatEq.hyp t s) (ConcatEq.lenNonZero u) (cprop rev u w v)
   | .concatSplit rev t s a b C, n, m =>
@@ -519,7 +519,7 @@ def StaticProc.Ok : StaticProc → Node → Node → Prop
   | .concatEq rev s t C, n, m =>
     n = Node.mkTrue ∧ m = ConcatEq.lemma s t C ∧ ConcatEq.conc? rev s t = some C ∧ ConcatEq.ok s t C = true
   | .split x, n, m =>
-    n = Node.mkTrue ∧ m = Node.orNode x (Node.notNode x) ∧ x.smtTypeF = .Bool
+    n = Node.mkTrue ∧ m = Node.orNode x (Node.notNode x) ∧ x.checkedBool = true
   | .dtSplit s d t, n, m =>
     n = Node.mkTrue ∧ m = DtTester.split s d t ∧ DtTester.splitOk s d t m = true
 

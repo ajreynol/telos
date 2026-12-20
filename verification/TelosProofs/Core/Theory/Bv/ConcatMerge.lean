@@ -113,7 +113,7 @@ private theorem merge_sound [LogosFacts] {M : SmtModel} (hM : model_wf M) :
 theorem equiv [LogosFacts] {cs : Array Node} {n m : Node} (h : Ok cs n m) (hn : n.WellTyped) :
     n.Equiv m := by
   obtain ⟨rfl, hr, ht⟩ := h
-  rw [Node.smtTypeF_eq, Node.smtTypeF_eq] at ht
+  have ht := Node.sameCheckedType_sound ht
   refine (Node.equiv_iff _ _).2 ⟨hn, ht, fun M hM => ?_⟩
   unfold rhs? at hr
   split at hr
@@ -145,7 +145,7 @@ theorem equiv [LogosFacts] {cs : Array Node} {n m : Node} (h : Ok cs n m) (hn : 
 
 theorem wholeEquiv [LogosFacts] {n m : Node} (h : WholeOk n m) (hn : n.WellTyped) : n.Equiv m := by
   obtain ⟨w, hw, rfl, ht⟩ := h
-  rw [Node.smtTypeF_eq, Node.smtTypeF_eq] at ht
+  have ht := Node.sameCheckedType_sound ht
   refine (Node.equiv_iff _ _).2 ⟨hn, ht, fun M hM => ?_⟩
   obtain ⟨x, hx⟩ := evalWord hM hw
   rw [eval_extract w 0 (w + 1) (by omega) (by omega) hx, hx]

@@ -30,7 +30,6 @@ Logos's soundness of the rule's step, from valid premises
 -/
 
 open Eo
-open Smtm
 
 namespace Telos
 
@@ -58,27 +57,28 @@ def premTerms (r : TRule) (xs : List Term) : List Term :=
 Its binary literals require a width below 2^32. -/
 def bvHeadOk (r : TRule) (args : List Node) : Bool :=
   r.bvHeads.all fun p =>
-    match (p.inst args).map Node.smtTypeF with
-    | some (.BitVec w) => w < 4294967296
+    match (p.inst args).bind Node.checkedWidth with
+    | some w => w < 4294967296
     | _ => false
 
 /-- A polymorphic concatenation needs a representable sequence type.
 A sum starting with a length or index needs the integer zero terminator. -/
 def strHeadsOk (r : TRule) (args : List Node) : Bool :=
   r.strHeads.all fun (k, p) =>
-    match k, (p.inst args).map Node.smtTypeF with
-    | .STRING_CONCAT, some (.Seq e) => simpleTy (.Seq e)
-    | .ADD, some .Int => true
+    match k, (p.inst args).bind Node.checkedType with
+    | .STRING_CONCAT, some .string => true
+    | .STRING_CONCAT, some t@(.sequence _) => t.valid
+    | .ADD, some .integer => true
     | _, _ => false
 
 /-- The side condition of a step from `n` to `m` with the arguments `args`,
 premises aside: the sides are the rule's, the equation and the arguments are
 well typed, and the arguments have the types the program needs (`argTys`) and
 are well typed as elements where Logos's side condition asks it (`wfArgs`).
-Decided by `smtTypeF`, without translating to Logos. -/
+All checks use the instantiated nodes and their Telos sorts. -/
 def SidesOk (r : TRule) (args : List Node) (n m : Node) : Prop :=
-  r.lhs args = some n ∧ r.rhs args = some m ∧ (Node.eqNode n m).smtTypeF = .Bool ∧
-    (∀ a ∈ args, a.smtTypeF ≠ .None) ∧ tysOk r.argTys args = true ∧ wfOk r.wfArgs args = true ∧
+  r.lhs args = some n ∧ r.rhs args = some m ∧ (Node.eqNode n m).checkedBool = true ∧
+    Node.allChecked args = true ∧ tysOk r.argTys args = true ∧ wfOk r.wfArgs args = true ∧
     r.bvHeadOk args = true ∧ r.strHeadsOk args = true
 
 /-- The side condition of a step by a rule with no premises (`StaticProc.template`). -/
@@ -88,7 +88,7 @@ def Ok (r : TRule) (args : List Node) (n m : Node) : Prop :=
 /-- The side condition of a step by a rule from the premises `ps`
 (`Certified.prem`): `SidesOk`, and `ps` are the rule's premises, well typed. -/
 def PremOk (r : TRule) (args : List Node) (ps : List (Node × Node)) (n m : Node) : Prop :=
-  r.SidesOk args n m ∧ r.prems args = some ps ∧ ∀ p ∈ ps, (Node.eqNode p.1 p.2).smtTypeF = .Bool
+  r.SidesOk args n m ∧ r.prems args = some ps ∧ ∀ p ∈ ps, (Node.eqNode p.1 p.2).checkedBool = true
 
 instance (r : TRule) (args : List Node) (n m : Node) : Decidable (r.SidesOk args n m) := by
   unfold SidesOk; infer_instance

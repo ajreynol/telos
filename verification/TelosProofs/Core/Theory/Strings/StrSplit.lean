@@ -203,14 +203,11 @@ noncomputable def els (M : SmtModel) (cs : List Node) : List SmtValue :=
 
 omit [LogosFacts] in
 theorem isConcat_of {c d : Node} {rest : List Node} (hc : __smtx_typeof c.toSmt = SmtType.Seq SmtType.Char) :
-    AciConcat.isConcat ⟨c :: d :: rest⟩ = true := by
-  simp only [AciConcat.isConcat, Bool.and_eq_true, decide_eq_true_eq]
-  refine ⟨by simp, ?_⟩
-  simp only [List.getElem?_toArray, List.getElem?_cons_zero, Option.any_some, decide_eq_true_eq]
-  rw [Node.smtTypeF_eq]; exact hc
+    AciConcatProof.IsConcat ⟨c :: d :: rest⟩ :=
+  ⟨by simp, c, rfl, hc⟩
 
 omit [LogosFacts] in
-theorem toSmt_concat {cs : List Node} (hc : AciConcat.isConcat ⟨cs⟩ = true) :
+theorem toSmt_concat {cs : List Node} (hc : AciConcatProof.IsConcat ⟨cs⟩) :
     (Node.app (.kind .STRING_CONCAT) ⟨cs⟩).toSmt = __eo_to_smt (chain (cs.map Node.toEo)) := by
   unfold Node.toSmt; rw [AciConcatProof.toEo_concat hc]
 
@@ -254,13 +251,14 @@ theorem concat_types {as : List Node} (hc : AciConcat.isConcat ⟨as⟩ = true)
     (h : __smtx_typeof (Node.app (.kind .STRING_CONCAT) ⟨as⟩).toSmt ≠ SmtType.None) :
     __smtx_typeof (Node.app (.kind .STRING_CONCAT) ⟨as⟩).toSmt = SmtType.Seq SmtType.Char ∧
       ∀ c ∈ as, __smtx_typeof c.toSmt = SmtType.Seq SmtType.Char := by
+  have hc := AciConcatProof.isConcat_sound hc
   rw [toSmt_concat hc] at h ⊢
-  obtain ⟨hs, hf⟩ := by simpa only [AciConcat.isConcat, Bool.and_eq_true, decide_eq_true_eq] using hc
+  obtain ⟨hs, hf⟩ := hc
   match as, hs, hf with
   | a :: l, _, hf =>
     have ha : __smtx_typeof (__eo_to_smt a.toEo) = SmtType.Seq SmtType.Char := by
-      simp only [List.getElem?_toArray, List.getElem?_cons_zero, Option.any_some, decide_eq_true_eq] at hf
-      rw [Node.smtTypeF_eq] at hf; exact hf
+      change a.smtType = _
+      simpa using hf
     have hty := chain_char ha (by simpa using h)
     simp only [List.map_cons] at hty ⊢
     refine ⟨hty, fun c hc => ?_⟩
@@ -273,7 +271,7 @@ theorem concat_eval (M : SmtModel) (hM : model_wf M) {as : List Node} (hc : AciC
       __smtx_model_eval M (Node.app (.kind .STRING_CONCAT) ⟨as⟩).toSmt =
         SmtValue.Seq (native_pack_seq SmtType.Char (els M as)) := by
   have hty := (concat_types hc h).1
-  rw [toSmt_concat hc] at hty ⊢
+  rw [toSmt_concat (AciConcatProof.isConcat_sound hc)] at hty ⊢
   obtain ⟨h₁, h₂⟩ := chain_sem M hM _ hty
   refine ⟨fun c hc => (h₁ c.toEo (List.mem_map_of_mem hc)).2, ?_⟩
   rw [h₂, els, List.flatMap_map]; rfl

@@ -25,7 +25,7 @@ private theorem simpleName_rt {s : native_String} (h : simpleName s = true) :
   simp only [native_string_lit, String.toList_ofList, List.map_map]
   exact (List.map_congr_left (g := id) h.2).trans (List.map_id _)
 
-private theorem simpleDatatype_ofSmt {s : native_String} {d : SmtDatatypeDecl}
+theorem simpleDatatype_ofSmt {s : native_String} {d : SmtDatatypeDecl}
     (hs : simpleName s = true) (hd : simpleBlockName s d = true) :
     TypeNode.ofSmt (.Datatype s d) =
       TypeNode.datatype (String.ofList (s.map Char.ofNat)) <$> TypeNode.dtDeclOfSmt d := by
@@ -48,7 +48,7 @@ private theorem simpleDatatype_ofSmt {s : native_String} {d : SmtDatatypeDecl}
   · rename_i _ hn _
     exact False.elim (hn s d rfl)
 
-private def tupleSmt (c : SmtDatatypeCons) : SmtType :=
+def tupleSmt (c : SmtDatatypeCons) : SmtType :=
   .Datatype (native_string_lit "@Tuple") (__eo_to_smt_tuple_decl (.sum c .null))
 
 -- Checking each field once suffices for the well-formedness test on every
@@ -70,7 +70,7 @@ private theorem tupleFields_wf : ∀ (c : SmtDatatypeCons), simpleTupleFields c 
     · intro dd
       rw [__smtx_dt_cons_wf_rec.eq_2 _ _ _ hn, ht.1, ht.2, hw]; rfl
 
-private theorem tuple_wf {c : SmtDatatypeCons} (h : simpleTupleFields c = true) :
+theorem tuple_wf {c : SmtDatatypeCons} (h : simpleTupleFields c = true) :
     __smtx_type_wf (tupleSmt c) = true := by
   obtain ⟨hi, hw⟩ := tupleFields_wf c h
   simp [tupleSmt, __eo_to_smt_tuple_decl, __smtx_type_wf, __smtx_type_wf_component,

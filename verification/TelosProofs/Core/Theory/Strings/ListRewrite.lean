@@ -11,6 +11,10 @@ namespace Telos
 
 open Node Template AciProof
 
+private theorem regexes_sound {xs : List Node} (h : allCheckedAs .regExp xs = true) :
+    ∀ x ∈ xs, x.smtType = .RegLan := by
+  simpa only [smtTypeF_eq, TypeNode.asTy] using allCheckedAs_sound h
+
 namespace ReSplit
 
 private def op (inter : Bool) : UserOp := if inter then .re_inter else .re_union
@@ -65,7 +69,8 @@ private theorem memEo (s r : Node) :
 theorem provesEq [LogosFacts] {i : Bool} {s a b : Node} {cs : List Node} {n m : Node}
     (h : Ok i s a b cs n m) : ProvesEq (StaticProc.cmds (.reSplit i s a b cs) n m) n m := by
   obtain ⟨rfl, rfl, hs, hr⟩ := h
-  simp only [smtTypeF_eq] at hs hr
+  have hs : s.smtType = .Seq .Char := checkedType_sound hs
+  have hr := regexes_sound hr
   have ha := hr a (by simp)
   have hb := hr b (by simp)
   have ht := tail_type i (xs := cs) fun x hx => hr x (by simp [hx])
@@ -121,7 +126,8 @@ open ReSplit (op tail listOp tail_type combine_type toEo_op memEo)
 
 private theorem types {c : ReConstElim} (h : c.check = true) :
     c.str.smtType = .Seq .Char ∧ ∀ r ∈ c.regex :: c.rest, r.smtType = .RegLan := by
-  simpa only [check, decide_eq_true_eq, smtTypeF_eq] using h
+  simp only [check, Bool.and_eq_true, beq_iff_eq] at h
+  exact ⟨checkedType_sound h.1, regexes_sound h.2⟩
 
 private theorem bool_toEo (b : Bool) : (Node.const (.boolean b)).toEo = .Boolean b := by
   rw [Node.toEo]; rfl
@@ -312,7 +318,8 @@ theorem provesEq [LogosFacts] {dropEmpty : Bool} {xs ys : List Node} {n m : Node
     (h : Ok dropEmpty xs ys n m) :
     ProvesEq (StaticProc.cmds (.reStarUnion dropEmpty xs ys) n m) n m := by
   obtain ⟨rfl, rfl, hn, hargs, ht⟩ := h
-  simp only [smtTypeF_eq] at hargs ht
+  have hargs := regexes_sound hargs
+  have ht := checkedBool_sound ht
   change termTy (eqNode (lhs dropEmpty xs ys) (rhs dropEmpty xs ys)).toEo = _ at ht
   rw [toEo_eq] at ht
   have he (x : Node) : (mkNode .REGEXP_UNION ⟨xs ++ x :: ys⟩).toEo = tail false (xs ++ x :: ys) := by
@@ -357,7 +364,8 @@ private theorem types {c : ReInterConflict} (h : c.check = true) :
     c.s.smtType = .Seq .Char ∧ c.t.smtType = .Seq .Char ∧
     (∀ x ∈ c.before ++ c.middle ++ c.after, x.smtType = .RegLan) ∧
     (eqNode c.lhs rhs).smtType = .Bool := by
-  simpa only [check, decide_eq_true_eq, smtTypeF_eq] using h
+  simp only [check, Bool.and_eq_true, beq_iff_eq] at h
+  exact ⟨checkedType_sound h.1.1.1, checkedType_sound h.1.1.2, regexes_sound h.1.2, checkedBool_sound h.2⟩
 
 theorem premise_wellTyped {c : ReInterConflict} (h : c.check = true) : c.premise.WellTyped := by
   obtain ⟨hs, ht, _⟩ := types h

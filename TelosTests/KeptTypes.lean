@@ -1,3 +1,5 @@
+import Telos.Core.Node.CheckedType
+import Telos.Core.Node.EoNe
 import Telos.Core.Node.FastType
 import Telos.Core.Node.SmtTypeFast
 import Telos.Core.Theory.Booleans.AciNorm
@@ -12,7 +14,7 @@ namespace TelosTests.KeptTypes
 open Telos Node Smtm SmtEval
 
 private def keeps (n : Node) (T : SmtType) : Bool :=
-  n.fastTy == some T && __smtx_typeof n.toSmt == T
+  n.fastTy == some T && n.checkedType == TypeNode.ofSmt T && __smtx_typeof n.toSmt == T
 
 private def distinct (a b : TypeNode) : Node :=
   mkNode .DISTINCT #[.var "a" a, .var "b" b]
@@ -44,7 +46,8 @@ private def forest := TypeNode.datatype "Forest" trees
 -- Normalization removes only the empty sequence of the canonical type.
 #guard Id.run do
   let a := Node.var "a" (.sequence tree)
-  let some isNil := Aci.nil? .STRING_CONCAT a.smtTypeF | return false
+  let some t := a.checkedType | return false
+  let some isNil := Aci.nil? .STRING_CONCAT t | return false
   let empty := Node.const (.emptySeq tree)
   return isNil empty && !isNil (.const (.emptySeq forest)) &&
     Aci.check (mkNode .STRING_CONCAT #[empty, a, empty]) a
@@ -83,6 +86,52 @@ private def result (z : Node) : Node :=
 -- sharing even though no typing result is stored in the node.
 #guard ((List.range 40).foldl (fun t _ => andNode t t) mkTrue).fastTy == some .Bool
 #guard (mkNode .OR (Array.replicate 16384 mkFalse)).fastTy == some .Bool
+
+#guard ((List.range 40).foldl (fun t _ => andNode t t) mkTrue).checkedBool
+#guard (mkNode .OR (Array.replicate 16384 mkFalse)).checkedBool
+
+-- The same sub-sort is used twice at each level. Both declaration checks
+-- and implicit list terminators should reuse those sub-sorts.
+#guard Id.run do
+  let t := (List.range 38).foldl (fun t _ => TypeNode.array t t) .integer
+  return t.valid && checkKind .DISTINCT [t, t] == some .boolean
+
+#guard !(applyUF mkTrue #[]).sameCheckedType (applyUF mkFalse #[])
+
+-- Free and bound applications consume a curried sort one argument at a time.
+#guard Id.run do
+  let ty := TypeNode.function .integer (.function .boolean .regExp)
+  let fs : List Node := [.var "f" ty, .boundVar "f" ty]
+  return fs.all fun f =>
+    keeps (applyUF f #[index]) (.FunType .Bool .RegLan) &&
+    keeps (applyUF f #[index, mkTrue]) .RegLan &&
+    keeps (applyUF f #[index, index]) .None &&
+    (applyUF f #[index, mkTrue, mkTrue]).checkedType.isNone &&
+    (applyUF f #[]).checkedType.isNone
+
+-- Binder lists are checked in context. A variable's name alone does not
+-- determine its sort.
+#guard Id.run do
+  let x := Node.boundVar "x" .integer
+  let y := Node.boundVar "x" .boolean
+  let vs := mkNode .BOUND_VAR_LIST #[x, y]
+  let q := mkNode .FORALL #[vs, y]
+  return vs.checkedType.isNone && keeps q .Bool &&
+    (mkNode .FORALL #[vs, x]).checkedType.isNone &&
+    (mkNode .EXISTS #[mkNode .BOUND_VAR_LIST #[index], y]).checkedType.isNone &&
+    (Node.skolem .QUANTIFIERS_SKOLEMIZE #[q, index]).checkedBool &&
+    (Node.skolem .QUANTIFIERS_SKOLEMIZE #[q, .const (.integer 2)]).checkedType.isNone
+
+#guard (mkNode .ITE #[mkTrue, mkTrue, index]).checkedType.isNone
+#guard (mkNode .ADD #[mkTrue, mkTrue]).checkedType.isNone
+#guard (Node.const (.bitVector 2 4)).checkedType.isNone
+#guard (Node.const (.string [0x30000])).checkedType.isNone
+#guard (Node.var "bad" (.bitVector (-1))).checkedType.isNone
+#guard (Node.var "bad" (.tuple .integer .boolean)).checkedType.isNone
+#guard (Node.var "bad" (.array .regExp .boolean)).checkedType.isNone
+#guard (Node.var "bad" (.sequence (.function .integer .integer))).checkedType.isNone
+#guard (Node.var "bad" (box (.typeRef "Unknown"))).checkedType.isNone
+#guard (Node.var "bad" (box (.typeRef "Bøx"))).checkedType.isNone
 
 -- Both propagation modes must check every learned literal, even when the
 -- database already contains a contradiction. A name alone cannot key a type.
@@ -125,7 +174,7 @@ private def word : Node := .var "w" (.bitVector 8)
 #guard keeps (.const (.emptySet (.typeRef "@Tuple"))) .None
 
 private def hintAgrees (t : Node) : Bool :=
-  t.typeHint.isSome && t.typeHint == TypeNode.ofSmt (__smtx_typeof t.toSmt)
+  t.typeHint.isSome && t.checkedType == t.typeHint && t.typeHint == TypeNode.ofSmt (__smtx_typeof t.toSmt)
 
 #guard Id.run do
   let unit := mkNode .TUPLE_UNIT #[]
@@ -137,6 +186,11 @@ private def hintAgrees (t : Node) : Bool :=
     mkNode .REGEXP_INTER #[re, all], mkIndexedNode .REGEXP_REPEAT #[2] #[re],
     mkIndexedNode .REGEXP_LOOP #[1, 3] #[re], mkNode .POW2 #[index],
     mkNode .INTS_LOG2 #[index], mkNode .INTS_ISPOW2 #[index]].all hintAgrees
+
+-- These two skolems have dedicated syntax, even at the expected arity.
+#guard !SkolemId.QUANTIFIERS_SKOLEMIZE.spineAccepts 2
+#guard !SkolemId.RE_UNFOLD_POS_COMPONENT.spineAccepts 3
+#guard SkolemId.PURIFY.spineAccepts 1 && !SkolemId.PURIFY.spineAccepts 2
 
 open QuantFreeVars
 

@@ -1,7 +1,5 @@
-import Cpc.Logos
-import Telos.Core.Node.ToEo
 import Telos.Core.Node.FastType
-import Telos.Core.Node.SmtTypeFast
+import Telos.Core.Node.CheckedType
 import Telos.Core.Node.Order
 import Telos.Core.Node.NodeOrder
 import Telos.Core.Node.DecEq
@@ -20,8 +18,6 @@ same polynomial value as `n`, so that CPC's `arith_poly_norm` accepts
 `(= n (arithNorm n))` (given the conditions of `ArithNormOk`). It stays below
 `Telos.Core.Step.Certified` so that certified rewrites can name it.
 -/
-
-open Eo Smtm
 
 namespace Telos.Arith
 
@@ -341,22 +337,27 @@ def Poly.toNode (real : Bool) (p : Poly) (o : NodeOrder := {}) : Node :=
 /-- The normal form of an arithmetic term. -/
 def arithNorm (n : Node) (o : NodeOrder := {}) : Node := (polyOf n).toNode (isReal n) o
 
+/-- Both sides of a polynomial identity have the same arithmetic sort. -/
+def sameArithSort (a b : Node) : Bool :=
+  a.checkedType.any fun t =>
+    (t == .integer || t == .real) && b.checkedType == some t
+
+def PolyEqOk (a b : Node) : Prop :=
+  sameArithSort a b = true ∧ List.Perm (polyOf a) (polyOf b)
+
+instance (a b : Node) : Decidable (PolyEqOk a b) := by unfold PolyEqOk; infer_instance
+
 /-- The conditions under which `(= n m)`, for `m = arithNorm n` and `p = polyOf n`,
 is statically known to be an `arith_poly_norm` step, all cheap to decide: `n`
 has an arithmetic type, the equation is well typed, and an integer normal form
 has integer coefficients. `p` and `m` are arguments so that they are computed
 once. -/
 def ArithNormOk (n : Node) (p : Poly) (m : Node) : Prop :=
-  (n.smtType = .Int ∨ n.smtType = .Real) ∧
-    __smtx_typeof (__eo_to_smt (eqFormula n m)) = .Bool ∧
-    (isReal n = true ∨ p.all (·.2.isInt) = true)
+  sameArithSort n m = true ∧ (isReal n = true ∨ p.all (·.2.isInt) = true)
 
-/-- Decided with `smtTypeF`, without translating to Logos (`smtTypeF_eq`). -/
-instance (n : Node) (p : Poly) (m : Node) : Decidable (ArithNormOk n p m) :=
-  let T := n.smtTypeF
-  decidable_of_iff ((T = .Int ∨ T = .Real) ∧ __smtx_typeof_eq T m.smtTypeF = .Bool ∧
-      (isReal n = true ∨ p.all (·.2.isInt) = true))
-    (by simp only [T, ArithNormOk, Node.typeof_eqFormula, Node.smtTypeF_eq])
+instance (n : Node) (p : Poly) (m : Node) : Decidable (ArithNormOk n p m) := by
+  unfold ArithNormOk
+  infer_instance
 
 def isRelation : Kind → Bool
   | .LT | .LEQ | .EQUAL | .GEQ | .GT => true
@@ -424,24 +425,10 @@ monomials (decided natively, without Logos's normalizer), and the step has the
 shape that Logos's `arith_poly_norm_rel` program accepts (`relShapeOk`, decided
 on the nodes, without translating them). -/
 def ArithRelOk (n m a b : Node) : Prop :=
-  (a.smtType = .Int ∨ a.smtType = .Real) ∧
-    __smtx_typeof (__eo_to_smt (eqFormula a b)) = .Bool ∧
-    List.Perm (polyOf a) (polyOf b) ∧
-    __smtx_typeof (__eo_to_smt (eqFormula n m)) = .Bool ∧
-    relShapeOk n m a b = true
+  PolyEqOk a b ∧ (eqNode n m).checkedBool = true ∧ relShapeOk n m a b = true
 
-/-- Decided with `smtTypeF`, without translating to Logos (`smtTypeF_eq`). -/
-instance (n m a b : Node) : Decidable (ArithRelOk n m a b) :=
-  let T := a.smtTypeF
-  decidable_of_iff ((T = .Int ∨ T = .Real) ∧ __smtx_typeof_eq T b.smtTypeF = .Bool ∧
-      List.Perm (polyOf a) (polyOf b) ∧ __smtx_typeof_eq n.smtTypeF m.smtTypeF = .Bool ∧
-      relShapeOk n m a b = true)
-    (by simp only [T, ArithRelOk, Node.typeof_eqFormula, Node.smtTypeF_eq])
-
-def PolyEqOk (a b : Node) : Prop :=
-  (a.smtTypeF = .Int ∨ a.smtTypeF = .Real) ∧ (Node.eqNode a b).smtTypeF = .Bool ∧
-    List.Perm (polyOf a) (polyOf b)
-
-instance (a b : Node) : Decidable (PolyEqOk a b) := by unfold PolyEqOk; infer_instance
+instance (n m a b : Node) : Decidable (ArithRelOk n m a b) := by
+  unfold ArithRelOk
+  infer_instance
 
 end Telos.Arith

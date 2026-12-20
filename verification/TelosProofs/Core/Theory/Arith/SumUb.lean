@@ -52,10 +52,12 @@ private theorem valid {x : Node} (h : x.Equiv mkTrue) : Valid x.toEo := by
 theorem equiv {s : ArithSum} (h : s.check = true)
     (hl : s.left.Equiv mkTrue) (hr : s.right.Equiv mkTrue) :
     s.result.Equiv mkTrue := by
-  simp only [check, Bool.and_eq_true, beq_iff_eq] at h
-  obtain ⟨⟨⟨⟨ha, hb⟩, -⟩, -⟩, ht⟩ := h
-  rw [smtTypeF_eq] at ht
-  have he := step ha hb
+  simp only [check, Bool.and_eq_true, Option.any_eq_true, beq_iff_eq, allCheckedBool_eq,
+    List.all_cons, List.all_nil, Bool.and_true] at h
+  obtain ⟨⟨t, ha, hn, hb⟩, -, -, ht⟩ := h
+  have ht := checkedBool_sound ht
+  have he := step (s := s) (by rw [checked_smtTypeF ha]; exact numeric_sound hn)
+    ((checked_smtTypeF hb).trans (checked_smtTypeF ha).symm)
   have hp : ∀ p ∈ [s.left.toEo, s.right.toEo], Valid p := by
     simp only [List.mem_cons, List.not_mem_nil, or_false]
     rintro _ (rfl | rfl)

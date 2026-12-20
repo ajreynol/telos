@@ -1,4 +1,4 @@
-import Telos.Core.Node.SmtTypeFast
+import Telos.Core.Node.CheckedType
 
 /-! Checks for the conditional lemmas added by static learning. -/
 
@@ -44,11 +44,11 @@ def branch (lower : Bool) (x m a : Node) : Bool :=
 def bounds (a : Node) : Node → Bool
   | .app (.kind r) ⟨[.app (.kind .ITE) ⟨[c, x, y]⟩, m]⟩ =>
     let lower := r == .GEQ
-    (lower || r == .LEQ) && c.smtTypeF == .Bool && branch lower x m a && branch lower y m a
+    (lower || r == .LEQ) && c.checkedBool && branch lower x m a && branch lower y m a
   | _ => false
 
 def check (l : Node) : Bool :=
-  l.smtTypeF == .Bool && match l with
+  l.checkedBool && match l with
     | .app (.kind .IMPLIES) ⟨[a, b]⟩ => diamond? a == some b || bounds a b
     | _ => false
 

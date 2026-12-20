@@ -1,3 +1,4 @@
+import Telos.Core.Node.CheckedTypeSound
 import TelosProofs.Solver.Theory.Model
 import TelosProofs.Solver.Frontend
 import TelosProofs.Preprocess.Preprocess
@@ -332,16 +333,14 @@ private theorem extractCongr (N Q : SmtModel) (hi lo : Int) (a b : Node)
 
 private theorem scalarPreserving_some {t u : Node} {r : Option Node}
     (h : scalarPreserving t r = some u) :
-    r = some u ∧ scalarSmtType t.smtTypeF = true ∧ t.smtTypeF = u.smtTypeF := by
-  cases r with
-  | none => cases h
-  | some v =>
-    change (if scalarSmtType t.smtTypeF && t.smtTypeF == v.smtTypeF then some v else none) = some u at h
-    split at h
-    · rename_i hs
-      cases h
-      simpa only [Bool.and_eq_true, beq_iff_eq, true_and] using hs
-    · cases h
+    r = some u ∧ t.WellTyped ∧ t.smtTypeF = u.smtTypeF := by
+  unfold scalarPreserving at h
+  obtain ⟨v, hr, h⟩ := Option.bind_eq_some_iff.mp h
+  obtain ⟨T, ht, h⟩ := Option.bind_eq_some_iff.mp h
+  simp at h
+  obtain ⟨⟨_, hu⟩, rfl⟩ := h
+  exact ⟨hr, Node.checkedType_wellTyped (by simp [ht]),
+    (Node.checked_smtTypeF ht).trans (Node.checked_smtTypeF hu).symm⟩
 
 private abbrev Source (M : Model) (N : SmtModel) : Prop :=
   N.nativeFuns = tableFun M ∧
@@ -458,19 +457,14 @@ private theorem evalApplyChain (N : SmtModel) : ∀ (xs : List SmtTerm) (f : Smt
 private theorem specialize_sound [LogosFacts] (M : Model) (N Q : SmtModel) (bs : List Binding)
     (hs : Source M N) (hN : model_wf N)
     (hb : ∀ key b, bs.find? (·.1 == key) = some b →
-      value Q b.2 = native_model_var_lookup N key.1 key.2) :
+      value Q b.2 = native_model_var_lookup N (native_string_lit key.1) (tyS key.2)) :
     ∀ (n : Nat) (t p : Node), specialize M bs n t = some p →
       Related N Q t p ∧ value N t ≠ .NotValue
   | 0, _, _, h => by cases h
   | n + 1, t, p, h => by
     rw [specialize] at h
     obtain ⟨hstep, hscalar, htype⟩ := scalarPreserving_some h
-    have hnone : __smtx_typeof t.toSmt ≠ .None := by
-      intro he
-      rw [Node.smtTypeF_eq] at hscalar
-      change scalarSmtType (__smtx_typeof t.toSmt) = true at hscalar
-      rw [he] at hscalar
-      cases hscalar
+    have hnone : __smtx_typeof t.toSmt ≠ .None := hscalar
     have hval : value N t ≠ .NotValue := by
       intro hv
       have hty := LogosFacts.eval_typed N t.toSmt hN hnone
@@ -630,22 +624,25 @@ private theorem findKey_unique {bs : List Binding} (hn : (bs.map bindingKey).Nod
 private noncomputable def queryModel (N : SmtModel) (bs : List Binding) : SmtModel :=
   { N with values := fun k =>
       if k.isVar then N.values k else
-        match bs.find? (fun b => bindingKey b == (k.name, k.ty)) with
-        | some b => native_model_var_lookup N b.1.1 b.1.2
+        match bs.find? (fun b => bindingKey b == k.name) with
+        | some b =>
+          if tyS b.1.2 = k.ty then native_model_var_lookup N (native_string_lit b.1.1) (tyS b.1.2)
+          else N.values k
         | none => N.values k }
 
 private theorem queryModel_wf {N : SmtModel} (hN : model_wf N) (bs : List Binding)
-    (ht : ∀ b ∈ bs, (bindingKey b).2 = b.1.2) : model_wf (queryModel N bs) := by
+    : model_wf (queryModel N bs) := by
   have hval : ∀ (k : SmtModelKey), ∃ k', k'.ty = k.ty ∧ (queryModel N bs).values k = N.values k' := by
     intro k
     by_cases hv : k.isVar = true
     · exact ⟨k, rfl, by simp [queryModel, hv]⟩
-    · cases hf : bs.find? (fun b => bindingKey b == (k.name, k.ty)) with
+    · cases hf : bs.find? (fun b => bindingKey b == k.name) with
       | none => exact ⟨k, rfl, by simp [queryModel, hv, hf]⟩
       | some b =>
-        have hkey : bindingKey b = (k.name, k.ty) := by simpa using List.find?_some hf
-        refine ⟨⟨true, b.1.1, b.1.2⟩, ?_, by simp [queryModel, hv, hf, native_model_var_lookup]⟩
-        exact (ht b (List.mem_of_find?_eq_some hf)).symm.trans (congrArg Prod.snd hkey)
+        by_cases he : tyS b.1.2 = k.ty
+        · exact ⟨⟨true, native_string_lit b.1.1, tyS b.1.2⟩, he,
+            by simp [queryModel, hv, hf, he, native_model_var_lookup]⟩
+        · exact ⟨k, rfl, by simp [queryModel, hv, hf, he]⟩
   refine ⟨?_, ?_, hN.2.2.1, hN.2.2.2⟩
   · intro v x T hT
     obtain ⟨⟨v', x', T'⟩, h, he⟩ := hval ⟨v, x, T⟩
@@ -661,7 +658,7 @@ private theorem queryModel_wf {N : SmtModel} (hN : model_wf N) (bs : List Bindin
     exact hN.2.1 v' x' T hT
 
 private abbrev BindingOk (b : Binding) : Prop :=
-  ∃ x T, b.2 = Node.var x T ∧ b.1.2 = tyS T
+  ∃ x T, b.2 = Node.var x T ∧ b.1.2 = T
 
 private theorem bindings_ok {vs : Array Node} {bs : List Binding} (h : bindings vs = some bs) :
     (∀ v ∈ vs.toList, ∃ x T, v = Node.boundVar x T) ∧ ∀ b ∈ bs, BindingOk b := by
@@ -702,17 +699,18 @@ private theorem bindings_ok {vs : Array Node} {bs : List Binding} (h : bindings 
   exact hl a (hzip ▸ ha)
 
 private theorem queryBinding {bs : List Binding} (hn : (bs.map bindingKey).Nodup)
-    (hok : ∀ b ∈ bs, BindingOk b) (N : SmtModel) (key : native_String × SmtType) (b : Binding)
+    (hok : ∀ b ∈ bs, BindingOk b) (N : SmtModel) (key : String × TypeNode) (b : Binding)
     (hf : bs.reverse.find? (·.1 == key) = some b) :
-    value (queryModel N bs) b.2 = native_model_var_lookup N key.1 key.2 := by
+    value (queryModel N bs) b.2 = native_model_var_lookup N (native_string_lit key.1) (tyS key.2) := by
   have hm : b ∈ bs := by simpa using List.mem_of_find?_eq_some hf
   have hkey : b.1 = key := by simpa using List.find?_some hf
   obtain ⟨x, T, he, ht⟩ := hok b hm
   have hfind := findKey_unique hn hm
-  rw [show bindingKey b = (keyName x, tyS T) by simp [bindingKey, he]] at hfind
+  rw [show bindingKey b = keyName x by simp [bindingKey, he]] at hfind
   unfold value
   rw [he, toSmt_var, __smtx_model_eval.eq_def]
-  simp [native_model_lookup, queryModel, model_key, hfind, hkey]
+  subst key
+  simp [native_model_lookup, queryModel, model_key, hfind, ht]
 
 /-- The sub-solver is a run of the solver on the query's assertions. (A lemma, as
 the elaborator would unfold the solver to see it.) -/
@@ -792,13 +790,9 @@ private theorem checkUniversal [LogosFacts] (M : Model) (vs : Array Node) (body 
     value (toSmtModel M) (Node.mkNode .FORALL #[Node.mkNode .BOUND_VAR_LIST vs, body]) =
       .Boolean true := by
   obtain ⟨hvs, hb⟩ := bindings_ok hbs
-  have htype : ∀ b ∈ bs, (bindingKey b).2 = b.1.2 := by
-    intro b hm
-    obtain ⟨x, T, he, ht⟩ := hb b hm
-    simp [bindingKey, he, ht]
   have hbody (N : SmtModel) (hN : model_wf N) (hs : Source M N) : value N body = .Boolean true := by
     have hspec := specialize_sound M N (queryModel N bs) bs.reverse hs hN (queryBinding hd hb N) _ _ _ hp
-    exact hspec.1.2.trans (checkQuery _ (queryModel_wf hN bs htype) p ht hquery)
+    exact hspec.1.2.trans (checkQuery _ (queryModel_wf hN bs) p ht hquery)
   have hall := checkBinders M body hbody vs.toList hvs (toSmtModel M) hM ⟨rfl, fun _ _ => rfl⟩
   have hbvl : (Node.mkNode .BOUND_VAR_LIST vs).toEo = eoList (vs.toList.map Node.toEo) := by
     change (Node.app (.kind .BOUND_VAR_LIST) vs).toEo = _
@@ -844,8 +838,7 @@ private theorem query_sound [LogosFacts] {M : Model} {a : Node} {q : Query}
           · cases hq
           · rename_i ht
             cases hq
-            have htb : p.smtTypeF = .Bool := by simpa using ht
-            rw [Node.smtTypeF_eq] at htb
+            have htb := Node.checkedBool_sound (n := p) (by simpa using ht)
             exact checkUniversal M vs body (Bool.eq_false_of_not_eq_true hne) bs hbs
               (by simpa using hd) p hp htb h hM
     · cases hq
@@ -858,8 +851,7 @@ theorem satisfiesMbqi_sound [LogosFacts] {M : Model} {as : List Node} (h : satis
   simp only [satisfiesMbqi, Bool.and_eq_true, List.all_eq_true, beq_iff_eq] at h
   obtain ⟨⟨⟨⟨hc, ht⟩, hshape⟩, htype⟩, he⟩ := h
   have hM := toSmtModel_wf hc ht
-  rw [Node.smtTypeF_eq] at htype
-  refine ⟨hM, ((conjuncts_sem _ hshape).2 htype _ hM).2 ?_⟩
+  refine ⟨hM, ((conjuncts_sem _ hshape).2 (Node.checkedBool_sound htype) _ hM).2 ?_⟩
   intro a ha
   have h := he a ha
   rw [Bool.or_eq_true] at h

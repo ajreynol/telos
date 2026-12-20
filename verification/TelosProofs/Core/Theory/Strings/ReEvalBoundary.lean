@@ -1,3 +1,4 @@
+import Telos.Core.Node.CheckedTypeSound
 import Telos.Core.Theory.Strings.ReEvalBoundary
 import TelosProofs.Core.Theory.Strings.ReNullable
 
@@ -195,7 +196,7 @@ theorem provesEq [LogosFacts] {rule : Rule} {n m : Node} (h : Ok rule n m) : Pro
   obtain ⟨hs, ht⟩ := Bool.and_eq_true_iff.mp h
   have hb : HasBoolType (eqFormula n m) := by
     rw [← toEo_eq]
-    exact (smtTypeF_eq _).symm.trans (beq_iff_eq.mp ht)
+    exact checkedBool_sound ht
   have hn : n.smtType ≠ .None := by
     have he := hb
     rw [HasBoolType, typeof_eqFormula, typeof_eq_eq_bool_iff] at he

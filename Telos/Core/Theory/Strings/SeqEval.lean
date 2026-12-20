@@ -12,25 +12,23 @@ Search only skips a position when CPC can establish a mismatch there.
 Extraction can stop before an unknown suffix.
 -/
 
-open Smtm
-
 namespace Telos.SeqEval
 
 open Node ConcatEq
 
-def parts? (T : SmtType) (N s : Node) : Option (List Node) :=
-  if s.smtTypeF = T then elems T N s else none
+def parts? (T : TypeNode) (N s : Node) : Option (List Node) :=
+  if s.checkedType = some T then elems T N s else none
 
 def element? : Node → Option Node
   | .app (.kind .SEQ_UNIT) ⟨[x]⟩ => some x
   | _ => none
 
-def units? (T : SmtType) (N s : Node) : Option (List Node) := do
+def units? (T : TypeNode) (N s : Node) : Option (List Node) := do
   let xs ← parts? T N s
   if xs.all (fun x => (element? x).isSome) then some xs else none
 
-def finish? (T : SmtType) (N : Node) (xs : List Node) : Option Node :=
-  if xs.all (fun x => decide (x.smtTypeF = T)) then some (mkList N xs) else none
+def finish? (T : TypeNode) (N : Node) (xs : List Node) : Option Node :=
+  if allCheckedAs T xs then some (mkList N xs) else none
 
 def nth? : List Node → Int → Option Node
   | [], _ => none
@@ -77,7 +75,7 @@ def compareSetElems? (U : TypeNode) (cmp : Node → Node → Option Bool) (a b :
 /-- Compare only when the first operand has the element type supplied
 by the enclosing set or sequence. -/
 def atType? (cmp : Node → Node → Option Bool) (T : TypeNode) (a b : Node) : Option Bool :=
-  if DtRewrite.typedAs a T then cmp a b else none
+  if Node.typedAs a T then cmp a b else none
 
 /-- Compare leaves of constructor applications, including the case
 where the whole value is a leaf. Only a certified Boolean lets an
@@ -86,18 +84,14 @@ def compareLeaf? (cmp : Node → Node → Option Bool) (a b : Node) : Option Boo
   let T ← a.typeHint
   match T with
   | .set U =>
-    if !DtRewrite.typedAs a (.set U) then none
+    if !Node.typedAs a (.set U) then none
     if SetEval.value (.set U) a && SetEval.value (.set U) b then
       return SetEval.apart (.set U) a b
     compareSetElems? U (atType? cmp U) a b
   | .sequence U =>
-    if !DtRewrite.typedAs a (.sequence U) then none
-    let .Seq E := a.smtTypeF | none
-    if E = .Char then none
-    let N ← nilOf (.Seq E)
-    if N.smtTypeF = .Seq E then
-      compareUnits? (atType? cmp U) (← parts? (.Seq E) N a) (← parts? (.Seq E) N b)
-    else none
+    if !Node.typedAs a (.sequence U) then none
+    let N ← emptyOf (.sequence U)
+    compareUnits? (atType? cmp U) (← parts? (.sequence U) N a) (← parts? (.sequence U) N b)
   | _ => DtRewrite.opaqueComparison a b
 
 /-- Each recursive comparison of set members or sequence units descends
@@ -167,7 +161,7 @@ def replaceAll? (ys zs : List Node) : List Node → Int → Option (List Node)
       return x :: (← replaceAll? ys zs xs 0)
     replaceAll? ys zs xs (skip - 1)
 
-def evalAt? (T : SmtType) (N : Node) : Node → Option Node
+def evalAt? (T : TypeNode) (N : Node) : Node → Option Node
   | .app (.kind .SEQ_NTH) ⟨[s, .const (.integer i)]⟩ => do
     nth? (← units? T N s) i
   | .app (.kind .STRING_REV) ⟨[s]⟩ => do
@@ -207,12 +201,11 @@ def evalAt? (T : SmtType) (N : Node) : Node → Option Node
 
 def eval? (n : Node) : Option Node := do
   let s ← n.getChildren[0]?
-  let .Seq E := s.smtTypeF | none
-  if E = .Char then none
-  let N ← nilOf (.Seq E)
-  if N.smtTypeF = .Seq E then evalAt? (.Seq E) N n else none
+  let .sequence e ← s.checkedType | none
+  let N ← emptyOf (.sequence e)
+  evalAt? (.sequence e) N n
 
 def Ok (n m : Node) : Prop :=
-  eval? n = some m ∧ (eqNode n m).smtTypeF = .Bool
+  eval? n = some m ∧ (eqNode n m).checkedBool
 
 end Telos.SeqEval

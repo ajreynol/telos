@@ -2,7 +2,7 @@ import Lean.Data.PersistentHashMap
 import Telos.Frontend.Atom
 import Telos.Frontend.Sexp
 import Telos.Core.Node.Key
-import Telos.Core.Node.SmtTypeFast
+import Telos.Core.Node.CheckedType
 import Telos.Frontend.SmtOpsGen
 
 /-!
@@ -198,7 +198,7 @@ def lookup1 (locals : Scope) (a : String) : M (Option Entry) :=
 def resolve (ns : List Node) : Option Node :=
   match ns with
   | [n] => some n
-  | ns => ns.find? (·.getTypeF.isSome) <|> ns.head?
+  | ns => ns.find? (·.checkedType.isSome) <|> ns.head?
 
 /-! ## Sorts -/
 
@@ -494,7 +494,7 @@ def instOp (T : TypeNode) (i : Nat) (j : Option Nat) : M Node := do
 
 /-- The instance of datatype `k` of block `t` that is the type of `a`. -/
 def instanceOfArg (t k : Nat) (a : Node) : M TypeNode := do
-  match a.getTypeF with
+  match a.checkedType with
   | some T@(.datatype nm _) =>
     match (← get).instOf[nm]? with
     | some (t', k', _) => if t' == t && k' == k then return T else throw "an argument of another datatype"
@@ -549,7 +549,7 @@ def inferInstance (t k i : Nat) (args : Array Node) : M TypeNode := do
   if sels.length != args.size then throw s!"{c} is applied to {args.size} arguments"
   let mut σ : Array (Option TypeNode) := Array.replicate m.params.length none
   for ((_, ty), a) in sels.zip args.toList do
-    let some A := a.getTypeF | throw s!"an ill-typed argument of {c}"
+    let some A := a.checkedType | throw s!"an ill-typed argument of {c}"
     σ ← matchSort t m.params σ ty A
   let some as := σ.toList.mapM id
     | throw s!"the sort of {c} is not determined by its arguments; ascribe it with as"

@@ -171,17 +171,17 @@ private theorem lengthOk {s y : Node} {u : Bool} (hy : y.toEo ≠ .Stuck) (h : l
   unfold lengthBound at h
   split at h <;> simp only [Bool.and_eq_true, beq_iff_eq, Bool.false_eq_true] at h
   · rw [ScopedLemma.toEo_spine3 (op := .str_substr) rfl]
-    exact substrOk h.1.1 h.1.2 hy h.2
+    exact substrOk (checked_smtTypeF h.1.1) (checked_smtTypeF h.1.2) hy h.2
   · rw [ScopedLemma.toEo_spine3 (op := .str_replace) rfl]
-    exact replaceOk h.1 hy h.2
+    exact replaceOk (checked_smtTypeF h.1) hy h.2
   · rw [toEo_spine1 (op := .str_from_int) rfl]
-    exact fromIntOk h.1 hy h.2
+    exact fromIntOk (checked_smtTypeF h.1) hy h.2
 
 private theorem boundOk {x y : Node} {u : Bool} (h : bound x y u = true) :
     __str_arith_entail_is_approx x.toEo y.toEo (.Boolean u) = .Boolean true := by
   unfold bound at h
   obtain ⟨ht, he⟩ := Bool.and_eq_true_iff.mp h
-  have hy := alive (beq_iff_eq.mp ht)
+  have hy := alive (checked_smtTypeF (t := .integer) (beq_iff_eq.mp ht))
   split at he
   · rw [toEo_spine1 (op := .str_len) rfl]
     apply approxOf (by simp) hy
@@ -237,7 +237,7 @@ private theorem summandOk {x y : Node} (h : summand x y = true) :
     __str_arith_entail_is_approx x.toEo y.toEo (.Boolean true) = .Boolean true := by
   simp only [summand, Bool.and_eq_true, beq_iff_eq, Bool.or_eq_true] at h
   obtain ⟨⟨hx, _⟩, he | he⟩ := h
-  · subst y; exact approxRefl (alive hx)
+  · subst y; exact approxRefl (alive (checked_smtTypeF hx))
   split at he
   · next =>
     simp only [Bool.and_eq_true, beq_iff_eq] at he
@@ -275,7 +275,7 @@ private theorem lowerOk {x y : Node} (h : lower x y = true) :
   split at h
   · have hh := (Bool.and_eq_true_iff.mp h).1
     simp only [summand, Bool.and_eq_true, beq_iff_eq] at hh
-    rw [sumEo hh.1.1, sumEo hh.1.2]
+    rw [sumEo (checked_smtTypeF hh.1.1), sumEo (checked_smtTypeF hh.1.2)]
     exact pairsOk h
   · exact summandOk h
 
@@ -291,7 +291,7 @@ theorem provesEq [LogosFacts] {approx : Bool} {n m : Node} (h : check approx n m
   obtain ⟨ht, hstep⟩ := Bool.and_eq_true_iff.mp h
   have heq : HasBoolType (eqFormula n m) := by
     rw [← Template.toEo_eq]
-    exact (smtTypeF_eq _).symm.trans (beq_iff_eq.mp ht)
+    exact checkedBool_sound ht
   rw [StaticProc.cmds]
   split at hstep
   · cases approx

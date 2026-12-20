@@ -1,4 +1,4 @@
-import Telos.Core.Node.SmtTypeFast
+import Telos.Core.Node.CheckedType
 import Telos.Core.Theory.Quantifiers.FreeVars
 
 /-!
@@ -41,17 +41,20 @@ def conc (str : Bool) (s t : Node) : Node :=
 
 def lemma (str : Bool) (s t : Node) : Node := mkNode .IMPLIES #[hyp s t, conc str s t]
 
-/-- Whether `str` is the element access of `CPC` for the type of `s`: strings,
-or a sequence of other elements whose type has a CPC term. -/
-def elemOk (str : Bool) (T : Smtm.SmtType) : Bool :=
-  match T with
-  | .Seq .Char => str
-  | .Seq E => !str && simpleTy (.Seq E)
-  | _ => false
+/-- The checked sort of a word, including the element sort used by
+the empty sequence at the end of a concatenation. -/
+def seqSort? (x : Node) : Option TypeNode :=
+  match x.checkedType with
+  | some .string => some .string
+  | some t@(.sequence _) => if t.valid then some t else none
+  | _ => none
+
+def elemOk (str : Bool) (s : Node) : Bool :=
+  (seqSort? s).any fun t => (t == .string) == str
 
 /-- What the proof of `lemma` needs of its terms. -/
 def ok (str : Bool) (s t : Node) : Bool :=
-  decide ((hyp s t).smtTypeF = .Bool) && decide ((conc str s t).smtTypeF = .Bool) &&
-    decide (t.smtTypeF ≠ .None) && elemOk str s.smtTypeF && QuantFreeVars.closed (hyp s t)
+  (hyp s t).checkedBool && (conc str s t).checkedBool &&
+    t.checkedType.isSome && elemOk str s && QuantFreeVars.closed (hyp s t)
 
 end Telos.StringsExt

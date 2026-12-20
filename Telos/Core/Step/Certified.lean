@@ -1,3 +1,4 @@
+import Telos.Core.Node.CheckedTypeSound
 import Telos.Core.Node.OfEo
 import Telos.Core.Node.DecEq
 import Telos.Core.Node.TermEq
@@ -69,12 +70,12 @@ inductive Certified : Node → Node → Type
   /-- A rewrite of the child `i` of an application whose operator is congruent
   in its children (`Node.Equiv.congr`), all of which are well typed. -/
   | congrArg {op : Op} {cs : Array Node} {m : Node} (i : Nat) (c' : Node) (hi : i < cs.size) :
-      op.eoShape.isChildCongruent = true →
+      op.isChildCongruent = true →
       (op.childrenTypedOfParent = true ∨ ∀ c ∈ cs.toList, c.WellTyped) →
       Certified cs[i] c' → Certified (.app op (cs.set i c')) m → Certified (.app op cs) m
   /-- A rewrite of every child of such an application. -/
   | congr {op : Op} {cs ds : Array Node} {m : Node} (hsize : cs.size = ds.size) :
-      op.eoShape.isChildCongruent = true →
+      op.isChildCongruent = true →
       (op.childrenTypedOfParent = true ∨ ∀ c ∈ cs.toList, c.WellTyped) →
       ((i : Nat) → (hi : i < cs.size) → Certified cs[i] (ds[i]'(hsize ▸ hi))) →
       Certified (.app op ds) m → Certified (.app op cs) m
@@ -235,7 +236,7 @@ def id (n : Node) : Rw n := ⟨n, .refl n⟩
 def alpha (r : Node) (vs ts : List Node) : Option (Rw r) :=
   match hr : QuantLemma.alpha? r vs ts with
   | some m =>
-    if ht : (Node.eqNode r m).smtTypeF = .Bool then
+    if ht : (Node.eqNode r m).checkedBool then
       some ⟨m, .static (.quantAlpha vs ts) ⟨hr, ht⟩ (.refl m)⟩
     else none
   | none => none
@@ -243,7 +244,7 @@ def alpha (r : Node) (vs ts : List Node) : Option (Rw r) :=
 /-- Reverse a rewrite whose result is the requested starting node. -/
 def reverse (a : Node) {b : Node} (r : Rw b) : Option (Rw a) :=
   if h : r.1 = a then
-    if ht : b.WellTyped then some ⟨b, .symm ht (h ▸ r.2) (.refl b)⟩ else none
+    if ht : b.checkedType.isSome then some ⟨b, .symm (Node.checkedType_wellTyped ht) (h ▸ r.2) (.refl b)⟩ else none
   else none
 
 instance (n : Node) : Inhabited (Rw n) := ⟨id n⟩
@@ -254,7 +255,7 @@ def trans {n : Node} (r : Rw n) (s : Rw r.1) : Rw n := ⟨s.1, r.2.trans s.2⟩
 /-- Rewrite every child of `.app op cs` by `f`, when the operator is congruent in
 its children and they are all well typed. Each child is rewritten once. -/
 def congr (op : Op) (cs : Array Node) (f : (c : Node) → Rw c)
-    (hop : op.eoShape.isChildCongruent = true)
+    (hop : op.isChildCongruent = true)
     (hwt : op.childrenTypedOfParent = true ∨ ∀ c ∈ cs.toList, c.WellTyped) :
     Rw (.app op cs) :=
   let rs : Array ((c : Node) × Rw c) := cs.map fun c => ⟨c, f c⟩
@@ -283,7 +284,7 @@ private def sameChildResults (rs : List ((c : Node) × Rw c)) :
 /-- `congr` with the rewrites of the children given in order, as a list.
 Reuse a supplied application if the child results match its children. -/
 def congrList (op : Op) (cs : Array Node) (rs : List ((c : Node) × Rw c))
-    (hrs : rs.map (·.1) = cs.toList) (hop : op.eoShape.isChildCongruent = true)
+    (hrs : rs.map (·.1) = cs.toList) (hop : op.isChildCongruent = true)
     (hwt : op.childrenTypedOfParent = true ∨ ∀ c ∈ cs.toList, c.WellTyped)
     (original : Option {n : Node // n = .app op cs} := none) : Rw (.app op cs) :=
   -- (in an array: the certificate's readers look up each child by its index)

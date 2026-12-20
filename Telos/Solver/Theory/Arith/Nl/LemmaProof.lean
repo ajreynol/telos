@@ -48,7 +48,7 @@ partial def substProof (σ : Node → Option EqProof × Option Node) (t : Node) 
   | _ =>
     match t with
     | .app op cs =>
-      if !op.eoShape.substCongruent then none else
+      if !op.substOk then none else
       let rs := cs.map (substProof σ)
       if rs.all Option.isNone then none
       else

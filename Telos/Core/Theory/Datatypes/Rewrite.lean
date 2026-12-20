@@ -6,7 +6,7 @@ import Telos.Core.Theory.Quantifiers.FreeVars
 
 /-! Native side conditions for datatype and tuple rewrites. -/
 
-open Eo Smtm
+open Eo
 
 namespace Telos.DtRewrite
 
@@ -72,9 +72,6 @@ def consEqRhs? (a b : Node) : Option Node := do
     let bs ← tupleElems? b
     if as.length == bs.length then some (fieldEqualities as bs) else none
 
-def typedAs (t : Node) (T : TypeNode) : Bool :=
-  varTy T == some t.smtTypeF
-
 def constantClash : Const → Const → Option Bool
   | .boolean a, .boolean b => some (a != b)
   | .integer a, .integer b => some (a != b)
@@ -100,7 +97,7 @@ def opaqueSort : TypeNode → Bool
 def opaqueComparison (a b : Node) : Option Bool := do
   if opaqueHead a || opaqueHead b then
     let T ← a.typeHint
-    if opaqueSort T && typedAs a T && b.smtTypeF != .None then some false else none
+    if opaqueSort T && typedAs a T && b.checkedType.isSome then some false else none
   else none
 
 /-- Compare literals and constructor fields. The caller supplies the
@@ -108,13 +105,13 @@ comparison for leaves of other theories. A field that cannot be
 compared stops the scan before later fields. -/
 def clashWith? (leaf : Node → Node → Option Bool) (a b : Node) : Option Bool :=
   if a == b then
-    if a.smtTypeF == .None then none else some false
+    if a.checkedType.isSome then some false else none
   else
     match a, b with
     | .const a, .const b => constantClash a b
     | a@(.app (.node .APPLY_CONSTRUCTOR (.const (.dtCons T i))) as),
         b@(.app (.node .APPLY_CONSTRUCTOR (.const (.dtCons U j))) bs) =>
-      if T == U && typedAs a T && b.smtTypeF != .None && (T.dtFields? i).isSome && (T.dtFields? j).isSome then
+      if T == U && typedAs a T && b.checkedType.isSome && (T.dtFields? i).isSome && (T.dtFields? j).isSome then
         if i != j then some true
         else if as.size == bs.size then
           (as.attach.toList.zip bs.toList).foldlM
@@ -123,7 +120,7 @@ def clashWith? (leaf : Node → Node → Option Bool) (a b : Node) : Option Bool
       else none
     | a@(.app (.kind .TUPLE) ⟨[x, xs]⟩), b@(.app (.kind .TUPLE) ⟨[y, ys]⟩) => do
       let T@(.tuple ..) ← a.typeHint | none
-      if typedAs a T && b.smtTypeF != .None then
+      if typedAs a T && b.checkedType.isSome then
         if ← clashWith? leaf x y then some true else clashWith? leaf xs ys
       else none
     | _, _ => leaf a b
@@ -224,8 +221,8 @@ def shapeOk : Rule → Node → Node → Bool
   | .consEq => consEqOk
   | .consClash => consClashOk
   | .condDeq t a b => fun n m =>
-    n == condDeqLhs t a b && m == condDeqRhs t a b && t.smtTypeF != .None &&
-      clash? a b == some true && (eqNode (eqNode a b) mkFalse).smtTypeF == .Bool
+    n == condDeqLhs t a b && m == condDeqRhs t a b && t.checkedType.isSome &&
+      clash? a b == some true && (eqNode (eqNode a b) mkFalse).checkedBool
   | .collapseSelector => fun n m => collapseSelectorRhs? n == some m
   | .collapseTester => fun n m => collapseTesterRhs? n == some m
   | .collapseUpdater => fun n m => collapseUpdaterRhs? n == some m
@@ -237,7 +234,7 @@ def shapeOk : Rule → Node → Node → Bool
   | .cycle path => cycleOk path
 
 def check (r : Rule) (n m : Node) : Bool :=
-  shapeOk r n m && (eqNode n m).smtTypeF == .Bool
+  shapeOk r n m && (eqNode n m).checkedBool
 
 def Ok (r : Rule) (n m : Node) : Prop := check r n m = true
 

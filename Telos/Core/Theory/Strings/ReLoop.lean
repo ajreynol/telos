@@ -1,9 +1,10 @@
 import Cpc.Logos
-import Telos.Core.Node.SmtTypeFast
+import Telos.Core.Node.ToEo
+import Telos.Core.Node.CheckedType
 
 /-! Structural expansion of a bounded regular-expression loop. -/
 
-open Eo Smtm
+open Eo
 
 namespace Telos.ReLoop
 
@@ -24,13 +25,13 @@ def expand (r : Node) (lower : Nat) : Nat → Node
 def rhs? : Node → Option Node
   | .app (.indexed .REGEXP_LOOP ⟨[l, u]⟩) ⟨[r]⟩ =>
     let span := u - l
-    if 0 ≤ l && 0 ≤ span && l < 4294967296 && span < 4294967296 && r.smtTypeF == .RegLan then
+    if 0 ≤ l && 0 ≤ span && l < 4294967296 && span < 4294967296 && r.checkedType == some .regExp then
       some (expand r l.toNat span.toNat)
     else none
   | _ => none
 
 def check (n m : Node) : Bool :=
-  rhs? n == some m && (eqNode n m).smtTypeF == .Bool
+  rhs? n == some m && (eqNode n m).checkedBool
 
 def Ok (n m : Node) : Prop := check n m = true
 

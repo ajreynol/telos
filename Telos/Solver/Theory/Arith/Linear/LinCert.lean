@@ -1,5 +1,5 @@
 import Telos.Solver.Theory.Uf.EqProof
-import Telos.Core.Node.SmtTypeFast
+import Telos.Core.Node.CheckedType
 import Telos.Core.RatFast
 
 /-!
@@ -35,7 +35,6 @@ made real (`to_real`): an integer bound `d > 0` is `d - 1 ≥ 0`, which is how
 integer reasoning (tightening, branches, cuts) is certified.
 -/
 
-open Eo Smtm SmtEval
 
 namespace Telos.Solver
 
@@ -89,10 +88,10 @@ def diseqParts : Node → Option (Node × Node)
   | _ => none
 
 /-- A term of type `Real`. -/
-def isRealTerm (t : Node) : Bool := t.smtTypeF == SmtType.Real
+def isRealTerm (t : Node) : Bool := t.checkedType == some .real
 
 /-- A term of type `Int`. -/
-def isIntTerm (t : Node) : Bool := t.smtTypeF == SmtType.Int
+def isIntTerm (t : Node) : Bool := t.checkedType == some .integer
 
 /-- A rational constant. -/
 def ratNode (q : Rat) : Node := .const (.rational q)
@@ -137,7 +136,7 @@ normalizes each of its subterms in turn. -/
 def sumRefuted (S : Node) (strict : Bool) : Bool :=
   match Telos.Arith.normalizeTerm S with
   | some ⟨.const (.rational k), _⟩ =>
-    decide S.WellTyped && (if strict then decide (k ≤ 0) else decide (k < 0))
+    S.checkedType.isSome && (if strict then decide (k ≤ 0) else decide (k < 0))
   | _ => false
 
 /-- A Farkas combination of literals of `A` checks: its sum is a constant that
@@ -147,7 +146,7 @@ def checkFarkas (A : Array Node) (cs : Array (Node × Rat)) : Bool :=
   match cs.mapM (farkasEntry A) with
   | some ts =>
     !ts.isEmpty && (sumRefuted (farkasSum ts) (ts.any (·.2)) ||
-      (let F := farkasAtom ts; decide F.WellTyped && Telos.rewrite F == Node.mkFalse))
+      (let F := farkasAtom ts; F.checkedType.isSome && Telos.rewrite F == Node.mkFalse))
   | none => false
 
 /-- A refutation of a set of linear-arithmetic literals. -/
@@ -180,13 +179,13 @@ def LinCert.check (A : Array Node) : LinCert → Bool
         lt.check (A.push (Node.mkNode .LT #[a, b])) && gt.check (A.push (Node.mkNode .GT #[a, b]))
     | none => false
   | .cut l pos neg =>
-    l.smtTypeF == SmtType.Bool && pos.check (A.push l) && neg.check (A.push (negate l))
+    l.checkedBool && pos.check (A.push l) && neg.check (A.push (negate l))
   | .cases l subs =>
     match notAndParts l with
     | some cs =>
       A.contains l && (cs.all fun c => subs.any fun e => decide (e.1 = c)) &&
         subs.attach.all fun ⟨(c, p), _⟩ =>
-          c.smtTypeF == SmtType.Bool && p.check (A.push (negate c))
+          c.checkedBool && p.check (A.push (negate c))
     | none => false
 termination_by p => sizeOf p
 decreasing_by

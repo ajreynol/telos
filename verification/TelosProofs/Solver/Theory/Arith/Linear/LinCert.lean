@@ -1,6 +1,7 @@
 import TelosProofs.Solver.Theory.Model
 import TelosProofs.Solver.Theory.Uf.EqProof
 import Telos.Solver.Theory.Arith.Linear.LinCert
+import Telos.Core.Node.CheckedTypeSound
 
 /-!
 # Linear-arithmetic refutations are sound
@@ -35,9 +36,7 @@ def RVal (N : SmtModel) (t : Node) (r : ℝ) : Prop := __smtx_model_eval N t.toS
 
 theorem real_of_isRealTerm {N : SmtModel} (hN : model_wf N) {t : Node} (h : isRealTerm t = true) :
     ∃ r, RVal N t r := by
-  unfold isRealTerm at h
-  rw [Node.smtTypeF_eq] at h
-  exact LogosFacts.eval_real N _ hN (by simpa [Node.smtType] using h)
+  exact LogosFacts.eval_real N _ hN (Node.checkedType_sound (t := .real) (eq_of_beq h))
 
 omit [LogosFacts] in
 theorem toSmt_two {k : Kind} {op : UserOp} (hk : k.eoShape = .spine (Term.UOp op) (.exactly 2)) (a b : Node) :
@@ -49,11 +48,6 @@ theorem toSmt_two {k : Kind} {op : UserOp} (hk : k.eoShape = .spine (Term.UOp op
 omit [LogosFacts] in
 theorem eval_ratNode (N : SmtModel) (q : Rat) : RVal N (ratNode q) (q : ℝ) := by
   simpa [RVal, ratNode, Node.toSmt, Node.toEo, Const.toEo, native_rat_to_real] using eval_rational_term N q
-
-omit [LogosFacts] in
-theorem typeof_ratNode (q : Rat) : __smtx_typeof (ratNode q).toSmt = SmtType.Real := by
-  simp only [ratNode, Node.toSmt, Node.toEo, Const.toEo]
-  rw [show __eo_to_smt (Term.Rational q) = SmtTerm.Rational q from rfl, __smtx_typeof.eq_def]
 
 omit [LogosFacts] in
 theorem eval_mult' (N : SmtModel) (x y : SmtTerm) :
@@ -68,13 +62,13 @@ theorem eval_plus' (N : SmtModel) (x y : SmtTerm) :
 omit [LogosFacts] in
 /-- A product of two reals, the first a real constant (which gives the typed nil). -/
 theorem eval_mult2 {N : SmtModel} {x y : Node} {rx ry : ℝ} (hx : RVal N x rx) (hy : RVal N y ry)
-    (hT : __smtx_typeof x.toSmt = SmtType.Real) :
+    (hT : x.checkedType = some .real) :
     RVal N (Node.mkNode .MULT #[x, y]) (rx * ry) := by
   unfold RVal Node.mkNode
   unfold Node.toSmt
   rw [toEo_typedChain (op := UserOp.mult) rfl _ (by simp)]
   have hnil := eval_typedNil N .MULT UserOp.mult x (.rat 1) (.inr ⟨rfl, rfl⟩)
-    (by rw [Node.smtTypeF_eq]; show Model.chainNil _ (__smtx_typeof _) = _; rw [hT]; rfl)
+    (by rw [hT]; rfl)
   have hl : (#[x, y].toList.map Node.toEo) = [x.toEo, y.toEo] := rfl
   have h0 : #[x, y][0] = x := rfl
   rw [hl, h0, eoRightAssocNil, eoRightAssocNil, eoRightAssocNil]
@@ -97,7 +91,7 @@ theorem eval_sub {N : SmtModel} {a b : Node} {ra rb : ℝ} (ha : RVal N a ra) (h
 omit [LogosFacts] in
 theorem eval_linTerm {N : SmtModel} {q : Rat} {a b : Node} {ra rb : ℝ} (ha : RVal N a ra) (hb : RVal N b rb) :
     RVal N (linTerm q a b) ((q : ℝ) * (ra - rb)) :=
-  eval_mult2 (eval_ratNode N q) (eval_sub ha hb) (typeof_ratNode q)
+  eval_mult2 (eval_ratNode N q) (eval_sub ha hb) (by rw [ratNode, Node.checkedType, Node.checkType]; rfl)
 
 omit [LogosFacts] in
 /-- A sum of nonnegative reals is nonnegative, and positive if one is. -/
@@ -234,9 +228,7 @@ def IVal (N : SmtModel) (t : Node) (i : Int) : Prop := __smtx_model_eval N t.toS
 
 theorem int_of_isIntTerm {N : SmtModel} (hN : model_wf N) {t : Node} (h : isIntTerm t = true) :
     ∃ i, IVal N t i := by
-  unfold isIntTerm at h
-  rw [Node.smtTypeF_eq] at h
-  exact LogosFacts.eval_int N _ hN (by simpa [Node.smtType] using h)
+  exact LogosFacts.eval_int N _ hN (Node.checkedType_sound (t := .integer) (eq_of_beq h))
 
 omit [LogosFacts] in
 theorem eval_isub {N : SmtModel} {a b : Node} {ia ib : Int} (ha : IVal N a ia) (hb : IVal N b ib) :
@@ -273,7 +265,7 @@ omit [LogosFacts] in
 theorem eval_intLinTerm {N : SmtModel} {q : Rat} {a b : Node} {ia ib : Int} (ha : IVal N a ia) (hb : IVal N b ib)
     (strict : Bool) :
     RVal N (intLinTerm q a b strict) ((q : ℝ) * (((ia - ib : Int) : ℝ) - (if strict then 1 else 0))) :=
-  eval_mult2 (eval_ratNode N q) (eval_intDiff ha hb strict) (typeof_ratNode q)
+  eval_mult2 (eval_ratNode N q) (eval_intDiff ha hb strict) (by rw [ratNode, Node.checkedType, Node.checkType]; rfl)
 
 omit [LogosFacts] in
 theorem eval_igeq {N : SmtModel} {ds : Array Node} (h : ds.size = 2) {x y : Int} (hx : IVal N ds[0] x) (hy : IVal N ds[1] y) :
@@ -466,7 +458,7 @@ theorem sumRefuted_sound {S : Node} {strict : Bool} (h : sumRefuted S strict = t
   · rename_i k cert _
     simp only [Bool.and_eq_true, decide_eq_true_eq] at h
     obtain ⟨hwt, hk⟩ := h
-    have hrel := ((Node.equiv_iff _ _).1 (cert.equiv hwt)).2.2 N hN
+    have hrel := ((Node.equiv_iff _ _).1 (cert.equiv (Node.checkedType_wellTyped hwt))).2.2 N hN
     have hc : __smtx_model_eval N (Node.const (.rational k)).toSmt = SmtValue.Real (k : ℝ) := eval_ratNode N k
     rw [hv, hc] at hrel
     have hvk : v = (k : ℝ) := valueRel_real hrel
@@ -500,7 +492,7 @@ theorem checkFarkas_sound {A : Array Node} {cs : Array (Node × Rat)} (h : check
       have : tl ≠ [] := by rintro rfl; simp at hne
       simp [xs]; exact List.length_pos_of_ne_nil this
     have hnil := eval_typedNil N .ADD UserOp.plus (ratNode 0) (.rat 0) (.inl ⟨rfl, rfl⟩)
-      (by rw [Node.smtTypeF_eq]; show Model.chainNil _ (__smtx_typeof _) = _; rw [typeof_ratNode]; rfl)
+      (by rw [ratNode, Node.checkedType, Node.checkType]; rfl)
     have h0 : xs[0] = ratNode 0 := by simp [xs]
     rw [← h0] at hnil
     have hnil' : __smtx_model_eval N (__eo_to_smt (typedNil UserOp.plus xs[0].toEo)) = SmtValue.Real 0 := by
@@ -547,7 +539,7 @@ theorem checkFarkas_sound {A : Array Node} {cs : Array (Node × Rat)} (h : check
         simpa using hs0
     -- but it rewrites to `false`
     have hc := CondEquiv.of_equiv (Φ := fun _ => True)
-      (rewrite_correct_of_logos (farkasAtom tl.toArray) (of_decide_eq_true hwt))
+      (rewrite_correct_of_logos (farkasAtom tl.toArray) (Node.checkedType_wellTyped hwt))
     rw [hrw, toEo_false] at hc
     have := (bool_of_condEquiv hc).2 N hN trivial
     rw [show __eo_to_smt (farkasAtom tl.toArray).toEo = (farkasAtom tl.toArray).toSmt from rfl, hF] at this

@@ -5,16 +5,10 @@ types of implicit list terminators and checks for capture at each binder. -/
 
 namespace Telos.QuantSubstitute
 
-open Eo Smtm Node QuantFreeVars
+open Node QuantFreeVars
 
-def firstType (cs : Array Node) : SmtType :=
-  (cs[0]?.map smtTypeF).getD .None
-
-def compatible (shape : AppShape) (cs ds : Array Node) : Bool :=
-  shapeOk cs shape && shapeOk ds shape &&
-    match shape with
-    | .rightAssocNil _ .typed | .typedList _ => firstType cs == firstType ds
-    | _ => true
+def compatible (k : Kind) (cs ds : Array Node) : Bool :=
+  cs.size == ds.size && kindOk k cs (some ds)
 
 abbrev Bindings := List (BinderKey × Node)
 
@@ -53,7 +47,7 @@ def layout (σ : Substitution) (bound : List BinderKey) : (n : Node) → Option 
       if QuantFreeVars.check {} (.skolem id cs) then some (fixed (.skolem id cs)) else none
     else
       some ⟨skolemChildren id cs, fun ds =>
-        if compatible id.eoShape cs ds.toArray then some (.skolem id ds.toArray) else none, []⟩
+        if cs.size == id.numCacheVals && ds.length == id.numCacheVals then some (.skolem id ds.toArray) else none, []⟩
   | .app (.kind k) cs =>
     if k == .FORALL || k == .EXISTS then do
       let (vs, _, rest) ← binderParts cs.toList
@@ -68,11 +62,10 @@ def layout (σ : Substitution) (bound : List BinderKey) : (n : Node) → Option 
       else none
     else
       some ⟨appChildren (.kind k) cs, fun ds =>
-        if compatible k.eoShape cs ds.toArray then some (.app (.kind k) ds.toArray) else none, []⟩
+        if compatible k cs ds.toArray then some (.app (.kind k) ds.toArray) else none, []⟩
   | .app (.indexed k is) cs =>
-    let shape := indexedEoShape k is.toList
     some ⟨appChildren (.indexed k is) cs, fun ds =>
-      if compatible shape cs ds.toArray then some (.app (.indexed k is) ds.toArray) else none, []⟩
+      if cs.size == ds.length && indexedOk k is.toList cs.size then some (.app (.indexed k is) ds.toArray) else none, []⟩
   | .app (.node k f) cs =>
     if nodeOpOk k f cs.size then
       some ⟨⟨f, by simp [Node.app.sizeOf_spec, Op.node.sizeOf_spec]; omega⟩ :: appChildren (.node k f) cs,

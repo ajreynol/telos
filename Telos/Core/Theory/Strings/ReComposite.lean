@@ -4,8 +4,6 @@ import Telos.Core.Theory.Strings.ReNullable
 
 /-! Regex membership by derivatives on constant expressions. -/
 
-open Smtm
-
 namespace Telos.ReComposite
 
 open Node
@@ -334,11 +332,11 @@ def input? : Node → Option (List Nat × Regex)
   | _ => none
 
 def check (input : List Nat × Regex) (n m : Node) : Bool :=
-  (input.1.length : Int) < 4294967296 && (eqNode n m).smtTypeF == .Bool &&
+  (input.1.length : Int) < 4294967296 && (eqNode n m).checkedBool &&
     (accepts? input.1 input.2).map mkBool == some m
 
 def Ok (n m : Node) : Prop :=
   (∃ input, input? n = some input ∧ check input n m = true) ∨
-  (∃ b, single? n = some (.value b) ∧ mkBool b = m ∧ (eqNode n m).smtTypeF = .Bool)
+  (∃ b, single? n = some (.value b) ∧ mkBool b = m ∧ (eqNode n m).checkedBool = true)
 
 end Telos.ReComposite

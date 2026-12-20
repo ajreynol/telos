@@ -2182,13 +2182,31 @@ theorem eq_types {T U : SmtType} (h : __smtx_typeof_eq T U = .Bool) : T = U := b
   cases T <;> simp_all [native_ite, native_Teq]
   all_goals (split at h <;> simp_all)
 
+theorem sameArithSort_sound {a b : Node} (h : sameArithSort a b = true) :
+    (a.smtType = .Int ∨ a.smtType = .Real) ∧
+    __smtx_typeof (__eo_to_smt (eqFormula a b)) = .Bool := by
+  simp only [sameArithSort, Option.any_eq_true, Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at h
+  obtain ⟨t, ha, ht, hb⟩ := h
+  rw [Node.typeof_eqFormula, Node.checkedType_sound ha, Node.checkedType_sound hb]
+  rcases ht with rfl | rfl
+  · exact ⟨.inl rfl, rfl⟩
+  · exact ⟨.inr rfl, rfl⟩
+
+theorem checkedEq_sound {a b : Node} (h : (a.eqNode b).checkedBool = true) :
+    __smtx_typeof (__eo_to_smt (eqFormula a b)) = .Bool := by
+  have ht := Node.checkedBool_sound h
+  unfold Node.smtType Node.toSmt at ht
+  rw [show (a.eqNode b).toEo = eqFormula a b by rw [Node.eqNode, Node.mkNode, Node.toEo_app]; rfl] at ht
+  exact ht
+
 /-- **telos's arithmetic normal form is accepted by `arith_poly_norm`**: under
 `ArithNormOk`, `n` and `arithNorm n` have the same Logos normal form, which is
 not stuck. -/
 theorem arithNorm_get_norm {n : Node} {o : NodeOrder} (h : ArithNormOk n (polyOf n) (arithNorm n o)) :
     __get_arith_poly_norm n.toEo ≠ .Stuck ∧
       __get_arith_poly_norm n.toEo = __get_arith_poly_norm (arithNorm n o).toEo := by
-  obtain ⟨hty, heq, hint⟩ := h
+  obtain ⟨hs, hint⟩ := h
+  obtain ⟨hty, heq⟩ := sameArithSort_sound hs
   have hn : ArithTy (smtty n.toEo) := hty
   have hmn : smtty n.toEo = smtty (arithNorm n o).toEo := by
     have : smtty (eqFormula n (arithNorm n o)) = .Bool := heq
@@ -2237,7 +2255,7 @@ theorem arithNorm_provesEq_of_typeof {n : Node} {o : NodeOrder} (h : ArithNormOk
   · refine CmdListTranslationOk.cons _ _ ?_ CmdListTranslationOk.nil
     refine Telos.cmdTranslationOk_of_args ⟨?_, trivial⟩
     show __smtx_typeof (__eo_to_smt (eqFormula n (arithNorm n o))) ≠ .None
-    rw [h.2.1]; simp
+    rw [(sameArithSort_sound h.1).2]; simp
   · rw [hrun]; rfl
   · rw [hrun]; rfl
 
@@ -2410,7 +2428,9 @@ types of the two equations (derived from their SMT types in `ArithNorm.lean`). -
 theorem arithRel_provesEq_of_typeof {n m a b : Node} (h : ArithRelOk n m a b)
     (htyP : __eo_typeof (eqFormula a b) = .Bool) (htyF : __eo_typeof (eqFormula n m) = .Bool) :
     ProvesEq (StaticProc.arithRelCmds n m a b) n m := by
-  obtain ⟨hty, heq, hp, hF, hshape⟩ := h
+  obtain ⟨⟨hs, hp⟩, hF, hshape⟩ := h
+  obtain ⟨hty, heq⟩ := sameArithSort_sound hs
+  have hF := checkedEq_sound hF
   have hrel := relShapeOk_prog hshape
   have hP := prog_poly_norm_eq (polyEq_get_norm hty heq hp)
   have hbP := is_bool_type_of_typeof (eqFormula_ne_stuck a b) htyP

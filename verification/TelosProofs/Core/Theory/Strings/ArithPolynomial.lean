@@ -132,8 +132,8 @@ private theorem goodResult {signs : Bool} (p : Term) (hw : WfPoly p)
 theorem polynomialResult {a : Node} {signs : Bool} (h : polynomial signs a = true) :
     ∃ b, __str_arith_entail_simple_rec (__get_arith_poly_norm a.toEo) = .Boolean b ∧
       (signs = true → b = true) := by
-  simp only [polynomial, Bool.and_eq_true, beq_iff_eq, smtTypeF_eq] at h
-  have hn := get_norm_ne_stuck a.toEo (.inl h.1)
+  simp only [polynomial, Bool.and_eq_true, beq_iff_eq] at h
+  have hn := get_norm_ne_stuck a.toEo (.inl (Node.checkedType_sound h.1))
   have hw := get_norm_wf a.toEo hn
   apply goodResult _ hw
   rw [← polyVal_eq_sumE _ hw.1, ← V, (polyOf_val a hn).2]

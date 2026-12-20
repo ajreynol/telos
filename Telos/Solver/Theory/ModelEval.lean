@@ -34,18 +34,27 @@ namespace Telos.Solver
 
 namespace Model
 
-/-- The value of the symbol named `x` of Logos type `T`: among the other
-symbols, then the constants (as `toSmtModel` looks it up). -/
-def lookup (M : Model) (x : native_String) (T : SmtType) : Option MVal :=
-  match (M.others.find? fun (y, U, _) => y == x && U == T) with
+/-- Compare a declared sort with the type already stored in a model entry.
+A successful conversion must preserve the original model type. -/
+def sameSort (t : TypeNode) (u : SmtType) : Bool :=
+  simpleTy u && TypeNode.ofSmt u == some t
+
+/-- Search the auxiliary symbols first, then the named constants. -/
+def lookupBy (M : Model) (x : native_String) (accept : SmtType → Bool) : Option MVal :=
+  match (M.others.find? fun (y, U, _) => y == x && accept U) with
   | some (_, _, v) => some v
   | none =>
     match M.consts.get? x with
-    | some (T', v) => if T' == T then some v else none
+    | some (U, v) => if accept U then some v else none
     | none => none
 
-/-- The value of the constant `x` of type `T`. -/
-def const (M : Model) (x : String) (T : TypeNode) : Option MVal := M.lookup (keyName x) (tyS T)
+/-- Lookup by the type of an existing model symbol. -/
+def lookup (M : Model) (x : native_String) (T : SmtType) : Option MVal :=
+  M.lookupBy x (· == T)
+
+/-- Lookup by a variable's declared Telos sort. -/
+def const (M : Model) (x : String) (T : TypeNode) : Option MVal :=
+  if T.valid then M.lookupBy (keyName x) (sameSort T) else none
 
 /-- The name and declaration of a user datatype. -/
 def datatypeOf? : TypeNode → Option (native_String × SmtDatatypeDecl)
@@ -196,16 +205,12 @@ def seqEmptyValue : SmtType → Option MVal
   | .Seq E => some (.qempty E)
   | _ => none
 
-/-- The neutral element of a sum, product or concatenation, of the type of
-its first argument (the typed nil, `typedNilOfType`). -/
-def chainNil : Kind → SmtType → Option MVal
-  | .ADD, .Int => some (.int 0)
-  | .ADD, .Real => some (.rat 0)
-  | .MULT, .Int => some (.int 1)
-  | .MULT, .Real => some (.rat 1)
-  | .STRING_CONCAT, .Seq .Char => some (.str [])
-  | .STRING_CONCAT, .Seq E =>
-    (TypeNode.ofSmt (.Seq E)).bind fun t => seqEmptyValue (tyS t)
+/-- The neutral element of a sum or product follows the first operand. -/
+def chainNil : Kind → Option TypeNode → Option MVal
+  | .ADD, some .integer => some (.int 0)
+  | .ADD, some .real => some (.rat 0)
+  | .MULT, some .integer => some (.int 1)
+  | .MULT, some .real => some (.rat 1)
   | _, _ => none
 
 /-- `str.substr`, as Logos's `native_seq_extract`. -/
@@ -250,6 +255,19 @@ def chainV (f : MVal → MVal → Option MVal) (nil : MVal) : List MVal → Opti
   | [] => some nil
   | v :: vs => (chainV f nil vs).bind (f v)
 
+/-- The last sequence already has a terminator. Keep it instead of
+converting the first argument's sort to build another empty sequence. -/
+def concatSeq : List MVal → Option MVal
+  | [] => none
+  | [v] => if v.seqElems.isSome then some v else none
+  | v :: w :: vs => (concatSeq (w :: vs)).bind (concatV v)
+
+def combineConcat (x : Node) (vs : List MVal) : Option MVal :=
+  match x.checkedType with
+  | some .string => chainV concatV (.str []) vs
+  | some t@(.sequence _) => if t.valid then concatSeq vs else none
+  | _ => none
+
 def bvBinV (f : Int → Int → Int) : MVal → MVal → Option MVal
   | .bv w a _, .bv u b _ => if w = u then some (MVal.bvOfInt w (f a b)) else none
   | _, _ => none
@@ -273,7 +291,7 @@ def isBvModelKind : Kind → Bool
 
 def bvChain (f : Int → Int → Int) (initial : Int) (cs : Array Node) (vs : List MVal) : Option MVal := do
   if vs.length < 2 then none else
-  let .BitVec w := (cs[0]?.getD default).smtTypeF | none
+  let some w := (cs[0]?.getD default).checkedWidth | none
   chainV (bvBinV f) (MVal.bvOfInt w initial) vs
 
 def combineBv (k : Kind) (cs : Array Node) (vs : List MVal) : Option MVal :=
@@ -298,7 +316,7 @@ def combineBv (k : Kind) (cs : Array Node) (vs : List MVal) : Option MVal :=
     if w = v then some (if c = 1 then t else e) else none
   | .BITVECTOR_CONCAT, vs => do
     if vs.length < 2 then none else
-    let .BitVec _ := (cs[0]?.getD default).smtTypeF | none
+    let some _ := (cs[0]?.getD default).checkedWidth | none
     chainV bvConcatV (MVal.bvZero 0) vs
   | .BITVECTOR_UBV_TO_INT, [.bv _ x _] => some (.int x)
   | .BITVECTOR_SBV_TO_INT, [.bv w x _] =>
@@ -458,29 +476,41 @@ def tupleRest (r : MVal) (m : Nat) : Nat → MVal → Option MVal
   | n + 1, f =>
     (tupleRest r m n f).bind fun g => (r.argNth n m).bind fun x => if x.notValue then none else some (.app g x)
 
-/-- The tuple of the value `a`, of type `U`, and the fields of the tuple `r`, of
-type `T` (`__eo_to_smt_tuple_prepend`). -/
-def tupleV (U T : SmtType) (a r : MVal) : Option MVal :=
-  match T with
-  | .Datatype s (.cons s2 (.sum c .null) .nil) =>
-    if s == tupleName && s2 == tupleName &&
-        __smtx_type_wf (.Datatype tupleName (__eo_to_smt_tuple_decl (.sum (.cons U c) .null))) &&
-        r.head == .dtc tupleName (__eo_to_smt_tuple_decl (.sum c .null)) 0 && !a.notValue then
-      tupleRest r (__smtx_dt_num_sels (__smtx_dd_lookup tupleName (__eo_to_smt_tuple_decl (.sum c .null))) 0)
-        (__smtx_dt_num_sels (.sum c .null) 0)
-        (.app (.dtc tupleName (__eo_to_smt_tuple_decl (.sum (.cons U c) .null)) 0) a)
+/-- Match the fields already in the model's tuple constructor with the
+checked Telos sort and count them for positional selection. -/
+def tupleArity? : TypeNode → SmtDatatypeCons → Option Nat
+  | .unitTuple, .unit => some 0
+  | .tuple t ts, .cons u us =>
+    if t.componentKind && t.valid && sameSort t u then (tupleArity? ts us).map Nat.succ
+    else none
+  | _, _ => none
+
+def tupleInfo? (x : Node) (v : MVal) : Option (SmtDatatypeCons × Nat) :=
+  match v.head with
+  | .dtc s (.cons s' (.sum fields .null) .nil) 0 =>
+    if s == tupleName && s' == tupleName then do
+      return (fields, ← tupleArity? (← x.checkedType) fields)
     else none
   | _ => none
 
-/-- The field `i` of the tuple `v`, of type `T` (`__eo_to_smt_tuple_select`). -/
-def tupleSel (T : SmtType) (i : Int) (v : MVal) : Option MVal :=
-  match T with
-  | .Datatype s (.cons s2 d .nil) =>
-    if s == tupleName && s2 == tupleName && decide (0 ≤ i) &&
-        v.head == .dtc tupleName (__eo_to_smt_tuple_decl d) 0 then
-      v.argNth i.toNat (__smtx_dt_num_sels (__smtx_dd_lookup tupleName (__eo_to_smt_tuple_decl d)) 0)
-    else none
-  | _ => none
+/-- Prepend the new field to the model value's existing declaration. -/
+def tupleV (x y : Node) (a r : MVal) : Option MVal := do
+  let (fields, size) ← tupleInfo? y r
+  let u := a.ty
+  if (x.checkedType.any fun t => t.componentKind && t.valid && sameSort t u) && !a.notValue then
+    let dd := __eo_to_smt_tuple_decl (.sum (.cons u fields) .null)
+    tupleRest r size size (.app (.dtc tupleName dd 0) a)
+  else none
+
+def tupleSel (x : Node) (i : Int) (v : MVal) : Option MVal := do
+  if 0 ≤ i then
+    let (_, size) ← tupleInfo? x v
+    v.argNth i.toNat size
+  else none
+
+/-- Check the sort of a term against a type already present in its value. -/
+def hasSort (n : Node) (u : SmtType) : Bool :=
+  n.checkedType.any fun t => sameSort t u && t.valid
 
 /-- The value of a connective (or equality, or `ite`, or an arithmetic, string,
 set or regular expression operation) of kind `k` on the values `vs` of its
@@ -500,13 +530,13 @@ def combine (k : Kind) (cs : Array Node) (vs : List MVal) : Option MVal :=
   | .EQUAL, [a, b] => if a.isRe then (if a.veq b then some (.bool true) else none) else some (.bool (a.veq b))
   | .ITE, [.bool c, a, b] => some (if c then a else b)
   | .ADD, vs => if 2 ≤ vs.length then
-      (chainNil .ADD (cs[0]?.getD default).smtTypeF).bind fun nil => chainV plusV nil vs
+      (chainNil .ADD (cs[0]?.getD default).checkedType).bind fun nil => chainV plusV nil vs
     else none
   | .MULT, vs => if 2 ≤ vs.length then
-      (chainNil .MULT (cs[0]?.getD default).smtTypeF).bind fun nil => chainV multV nil vs
+      (chainNil .MULT (cs[0]?.getD default).checkedType).bind fun nil => chainV multV nil vs
     else none
   | .STRING_CONCAT, vs => if 2 ≤ vs.length then
-      (chainNil .STRING_CONCAT (cs[0]?.getD default).smtTypeF).bind fun nil => chainV concatV nil vs
+      combineConcat (cs[0]?.getD default) vs
     else none
   | .SUB, [a, b] => subV a b
   | .DIVISION, [a, b] => divV a b
@@ -539,8 +569,8 @@ def combine (k : Kind) (cs : Array Node) (vs : List MVal) : Option MVal :=
     | _ => none
   | .SET_IS_SINGLETON, [s] =>
     match s.ty with
-    | .Set T =>
-      if s.isSet && (cs[0]?.getD default).smtTypeF == .Set T then
+    | ty@(.Set _) =>
+      if s.isSet && hasSort (cs[0]?.getD default) ty then
       match s.elems with
       | [] => some (.bool false)
       | e :: es =>
@@ -552,11 +582,11 @@ def combine (k : Kind) (cs : Array Node) (vs : List MVal) : Option MVal :=
   | .SET_CHOOSE, [s] =>
     match s.elems with
     | e :: es =>
-      if s.isSet && e.isPrim && es.all (e.veq ·) && s.ty == (cs[0]?.getD default).smtTypeF &&
+      if s.isSet && e.isPrim && es.all (e.veq ·) && hasSort (cs[0]?.getD default) s.ty &&
           s.ty == .Set e.ty then some e
       else none
     | [] => none
-  | .TUPLE, [a, r] => tupleV (cs[0]?.getD default).smtTypeF (cs[1]?.getD default).smtTypeF a r
+  | .TUPLE, [a, r] => tupleV (cs[0]?.getD default) (cs[1]?.getD default) a r
   | .TUPLE_UNIT, [] => some (.dtc tupleName (__eo_to_smt_tuple_decl (.sum .unit .null)) 0)
   | .SELECT, [a, k] =>
     match a.ty with
@@ -577,7 +607,7 @@ where
 values `vs` of its children `cs`. -/
 def combineIdx (k : Kind) (is : List Int) (cs : Array Node) (vs : List MVal) : Option MVal :=
   match k, is, vs with
-  | .TUPLE_SELECT, [i], [v] => tupleSel (cs[0]?.getD default).smtTypeF i v
+  | .TUPLE_SELECT, [i], [v] => tupleSel (cs[0]?.getD default) i v
   | .REGEXP_REPEAT, [i], [.re r] => some (.re (r.exp i.toNat))
   | .REGEXP_LOOP, [i, j], [.re r] => some (.re (TRe.loop i j r))
   | .BITVECTOR_EXTRACT, [hi, lo], [.bv w x hx] =>
@@ -605,12 +635,7 @@ def combineIdx (k : Kind) (is : List Int) (cs : Array Node) (vs : List MVal) : O
 /-- The arguments of `distinct` have one type, including the type of the
 implicit list terminator. -/
 def distinctTyped (cs : Array Node) : Bool :=
-  let T := (cs[0]?.map Node.smtTypeF).getD .None
-  match TypeNode.ofSmt T with
-  | some t =>
-    let s := t.sortTyping
-    s.wellFormed && (s.type != .None) && (s.type == T) && cs.all (fun c => c.smtTypeF == T)
-  | none => false
+  (Node.app (.kind .DISTINCT) cs).checkedBool
 
 /-- The values are pairwise distinct. -/
 def distinctVals : List MVal → Bool
@@ -622,9 +647,16 @@ the innermost first (as Logos's `native_model_push` stacks them). -/
 abbrev Env := List (native_String × SmtType × MVal)
 
 /-- The value of the bound variable `x` of Logos type `T`: the innermost. -/
-def Env.lookup : Env → native_String → SmtType → Option MVal
+def Env.lookupBy : Env → native_String → (SmtType → Bool) → Option MVal
   | [], _, _ => none
-  | (y, U, v) :: env, x, T => if y == x && U == T then some v else Env.lookup env x T
+  | (y, U, v) :: env, x, accept =>
+    if y == x && accept U then some v else Env.lookupBy env x accept
+
+def Env.lookup (env : Env) (x : native_String) (T : SmtType) : Option MVal :=
+  env.lookupBy x (· == T)
+
+def Env.boundVar (env : Env) (x : String) (T : TypeNode) : Option MVal :=
+  if T.valid then env.lookupBy (native_string_lit x) (sameSort T) else none
 
 /-- The list without the values equal (`veq`) to a later one. -/
 def dedupVals : List MVal → List MVal
@@ -741,7 +773,7 @@ mutual
     | .const (.emptySeq T) => (seqEmptyValue (tyS (.sequence T)), S)
     | .const (.emptySet T) => (if tyS T == .None then none else some (.sempty (tyS T)), S)
     | .var x T => (M.const x T, S)
-    | .boundVar x T => (env.lookup (native_string_lit x) (tyS T), S)
+    | .boundVar x T => (env.boundVar x T, S)
     -- the purification skolem of `t` is `t`
     | .skolem .PURIFY cs =>
       match cs.toList with
@@ -865,7 +897,7 @@ def checkGoals (all : Bool) (check : Node → Memo → Bool × Memo) : List Node
 /-- Use a decisive Boolean operand only when every operand has Boolean type.
 This lets model validation discharge an `or` without evaluating its other
 operands, and dually for `and`. -/
-def boolChainOk (cs : Array Node) : Bool := 2 ≤ cs.size && cs.all (·.smtTypeF == .Bool)
+def boolChainOk (cs : Array Node) : Bool := 2 ≤ cs.size && Node.allCheckedBool cs.toList
 
 /-- Check a Boolean goal using the checker for its immediate subgoals. -/
 def checkGoalNode (M : Model) (n : Nat) (check : Bool → Node → Memo → Bool × Memo)

@@ -1,3 +1,4 @@
+import Telos.Core.Node.CheckedTypeSound
 import TelosProofs.Core.Step.Lemma
 import TelosProofs.Core.Theory.Datatypes.Shape
 
@@ -19,9 +20,11 @@ theorem chooseMember_provesEq [LogosFacts] {a n m : Node} {E : TypeNode}
     (h : (StaticProc.setsChooseMember a E).Ok n m) :
     ProvesEq ((StaticProc.setsChooseMember a E).cmds n m) n m := by
   obtain ⟨rfl, rfl, hok⟩ := h
-  simp only [chooseMemberOk, Bool.and_eq_true, beq_iff_eq, bne_iff_ne] at hok
+  simp only [chooseMemberOk, Bool.and_eq_true] at hok
   obtain ⟨⟨ha, hc⟩, ht⟩ := hok
-  rw [smtTypeF_eq] at ht hc
+  have ha := typedAs_sound ha
+  have hc := checkedType_wellTyped hc
+  have ht := checkedBool_sound ht
   refine provesEq_lemma (cmdTranslationOk_of_args ⟨hc, trivial⟩) ?_ ht
   show __eo_prog_sets_choose_member _ = _
   rw [chooseMember, orNode, or2_toEo, eq_toEo, member_toEo, choose_toEo,
@@ -32,9 +35,10 @@ theorem ext_provesEq [LogosFacts] {a b n m : Node}
     (h : (StaticProc.setsExt a b).Ok n m) :
     ProvesEq ((StaticProc.setsExt a b).cmds n m) n m := by
   obtain ⟨rfl, rfl, hok⟩ := h
-  simp only [extOk, Bool.and_eq_true, beq_iff_eq] at hok
+  simp only [extOk, allCheckedBool_eq, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hok
   obtain ⟨⟨hh, hf⟩, hc⟩ := hok
-  rw [smtTypeF_eq] at hh hf
+  have hh := checkedBool_sound hh
+  have hf := checkedBool_sound hf
   refine provesEq_scoped (cmdTranslationOk_of_args ⟨⟩) hh hc ?_ hf
   show __eo_prog_sets_ext (Proof.pf _) = _
   simp only [extHyp, extConc, not_toEo, eq_toEo, member_toEo, nth0, skolem_toEo]
@@ -75,7 +79,12 @@ private theorem empty_toEo (E : TypeNode) :
 
 theorem provesEq [LogosFacts] {r : EmptySetRule} {x n m : Node} {E : TypeNode}
     (h : r.Ok x E n m) : ProvesEq (r.cmds x E) n m := by
-  obtain ⟨rfl, rfl, hx, he, hsort, hee, ht⟩ := h
+  obtain ⟨rfl, rfl, hx, hsort, hee, ht⟩ := h
+  have hx := checked_ne_none hx
+  have he : (empty E).smtTypeF ≠ .None := by
+    rw [smtTypeF_eq]
+    exact typedAs_wellTyped hsort
+  have hsort := typedAs_sound hsort
   have hxS := neStuck hx
   have hxT : __eo_translatable_term x.toEo = true := by
     rw [smtTypeF_eq] at hx
@@ -86,7 +95,8 @@ theorem provesEq [LogosFacts] {r : EmptySetRule} {x n m : Node} {E : TypeNode}
   have hsT : __eo_translatable_type (TypeNode.set E).toEo = true := by
     obtain ⟨hS, hw⟩ := varTy_sound hsort
     rw [__eo_translatable_type, hS, hw]
-  rw [smtTypeF_eq] at hee ht
+  have hee := checkedBool_sound hee
+  have ht := checkedBool_sound ht
   change termTy (eqNode (empty E) (empty E)).toEo = _ at hee
   change termTy (eqNode (r.lhs x E) (r.rhs x E)).toEo = _ at ht
   rw [toEo_eq] at hee ht

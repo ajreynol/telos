@@ -301,7 +301,7 @@ def result (inter : Bool) : Node :=
 /-- The side condition of a step from `n` to `m`: `r` is included in `s`, resp.
 includes it. -/
 def Ok (inter : Bool) (r s n m : Node) : Prop :=
-  n = node inter r s ∧ m = result inter ∧ (Node.eqNode n m).smtTypeF = .Bool ∧
+  n = node inter r s ∧ m = result inter ∧ (Node.eqNode n m).checkedBool = true ∧
     (if inter then includes s r else includes r s) = true
 
 instance (inter : Bool) (r s n m : Node) : Decidable (Ok inter r s n m) := by

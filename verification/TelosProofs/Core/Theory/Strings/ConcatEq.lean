@@ -1,3 +1,4 @@
+import Telos.Core.Node.CheckedTypeSound
 import TelosProofs.Core.Node.EoNe
 import TelosProofs.Core.Step.Lemma
 import TelosProofs.Core.Theory.Strings.WordChain
@@ -183,6 +184,51 @@ theorem ofSmt_seq {E : SmtType} (hC : E ≠ .Char) :
     TypeNode.ofSmt (.Seq E) = TypeNode.sequence <$> TypeNode.ofSmt E := by
   cases E <;> first | exact absurd rfl hC | simp [TypeNode.ofSmt]
 
+/-- The empty node required by the CPC encoding of a sequence sort. -/
+noncomputable def nilOf : SmtType → Option Node
+  | .Seq .Char => some (.const (.string []))
+  | .Seq E => (TypeNode.ofSmt E).map fun U => .const (.emptySeq U)
+  | _ => none
+
+theorem emptyOf_sound {T : TypeNode} {N : Node} (h : emptyOf T = some N) :
+    (∃ E, T.asTy = .Seq E) ∧ simpleTy T.asTy = true ∧
+      nilOf T.asTy = some N ∧ N.smtType = T.asTy := by
+  unfold emptyOf at h
+  split at h
+  · cases h
+    exact ⟨⟨.Char, rfl⟩, rfl, rfl, checkedType_sound (t := .string)
+      (by simp [checkedType, checkType, Checked.constant, Checked.type?])⟩
+  · rename_i e
+    split at h
+    · rename_i hv
+      cases h
+      have he := TypeNode.valid_sound _ hv
+      have hv' : e.valid = true := by
+        rw [TypeNode.valid, Bool.and_eq_true] at hv
+        exact hv.2
+      refine ⟨⟨e.asTy, rfl⟩, he.simple, ?_, checkedType_sound ?_⟩
+      · rw [TypeNode.asTy, nilOf.eq_2 _ e.asTy_ne_char,
+          (TypeNode.valid_sound e hv').roundtrip]
+        rfl
+      · simp [checkedType, checkType, Checked.constant, hv, Checked.type?]
+    · cases h
+  · cases h
+
+theorem typedEmpty_sound {s N : Node} {T : TypeNode} (h : typedEmpty? s = some (T, N)) :
+    s.smtType = T.asTy ∧ emptyOf T = some N := by
+  simp only [typedEmpty?, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+    Option.some.injEq, Prod.mk.injEq] at h
+  obtain ⟨t, ht, n, hn, rfl, rfl⟩ := h
+  exact ⟨checkedType_sound ht, hn⟩
+
+theorem nilFor_sound {s N : Node} (h : nilFor s = some N) :
+    nilOf s.smtType = some N ∧ N.smtType = s.smtType ∧
+      ∀ k : Node, k.checkedType = s.checkedType → k.smtType = s.smtType := by
+  obtain ⟨t, ht, hn⟩ := Option.bind_eq_some_iff.mp h
+  rw [checkedType_sound ht, ht]
+  obtain ⟨_, _, hn, hN⟩ := emptyOf_sound hn
+  exact ⟨hn, hN, fun _ hk => checkedType_sound hk⟩
+
 theorem nilFacts [LogosFacts] {T : SmtType} {N : Node} (hN : nilOf T = some N) (hT : N.smtType = T) :
     NilFacts T N := by
   unfold nilOf at hN
@@ -242,7 +288,7 @@ theorem NilFacts.sort [LogosFacts] {s N : Node} {E : SmtType} (F : NilFacts (.Se
 /-- **A side as Logos's list**: `__eo_list_singleton_intro` of its term is the
 list of the terms of its elements, each of type `T`. -/
 theorem intro [LogosFacts] {T : SmtType} {N s : Node} {xs : List Node} (F : NilFacts T N)
-    (he : elems T N s = some xs) (hT : s.smtType = T) (hs : s.toEo ≠ .Stuck) :
+    {U : TypeNode} (he : elems U N s = some xs) (hu : T = U.asTy) (hT : s.smtType = T) (hs : s.toEo ≠ .Stuck) :
     __eo_list_singleton_intro (.UOp .str_concat) s.toEo =
       chain .str_concat (typedNilOfType .str_concat T) (xs.map toEo) ∧
     ∀ x ∈ xs, termTy x.toEo = T := by
@@ -263,7 +309,7 @@ theorem intro [LogosFacts] {T : SmtType} {N s : Node} {xs : List Node} (F : NilF
         have hty : ∀ x ∈ cs.toList, termTy x.toEo = T := by
           intro x hx
           rw [termTy_toEo, ← smtTypeF_eq]
-          exact of_decide_eq_true ((Array.all_eq_true_iff_forall_mem.mp hall) x (by simpa using hx))
+          exact (allCheckedAs_sound hall x hx).trans hu.symm
         refine ⟨?_, hty⟩
         rw [toEo_ra (k := .STRING_CONCAT) rfl hsz]
         obtain ⟨c, rest, hcs⟩ : ∃ c rest, cs.toList = c :: rest := by
@@ -324,22 +370,21 @@ theorem prog [LogosFacts] {rev : Bool} {s t C : Node} (hc : conc? rev s t = some
   obtain ⟨hs0, hst⟩ := typeof_eq_inv' hEq
   unfold conc? at hc
   simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at hc
-  obtain ⟨N, hN, hc⟩ := hc
+  obtain ⟨⟨T, N⟩, hN, hc⟩ := hc
   split at hc
   · cases hc
-  rename_i hty
-  simp only [not_or, Decidable.not_not] at hty
-  obtain ⟨hNT, htT⟩ := hty
   simp only [Option.pure_def, Option.bind_eq_some_iff] at hc
   obtain ⟨xs, hxs, ys, hys, ⟨xs', ys'⟩, hstrip, hC⟩ := hc
   dsimp only at hC
   obtain rfl := (Option.some.inj hC).symm
-  simp only [smtTypeF_eq] at hN hNT htT hxs hys
-  have F := nilFacts hN hNT
+  obtain ⟨hsT, he⟩ := typedEmpty_sound hN
+  obtain ⟨_, _, hn, hnt⟩ := emptyOf_sound he
+  rw [← hsT] at hn hnt
+  have F := nilFacts hn hnt
   have hsS : s.toEo ≠ .Stuck := ne_of_ty (by rw [termTy_toEo]; exact hs0)
   have htS : t.toEo ≠ .Stuck := ne_of_ty (by rw [termTy_toEo, ← hst]; exact hs0)
-  obtain ⟨hIs, hxT⟩ := intro F hxs rfl hsS
-  obtain ⟨hIt, hyT⟩ := intro F hys htT htS
+  obtain ⟨hIs, hxT⟩ := intro F hxs hsT rfl hsS
+  obtain ⟨hIt, hyT⟩ := intro F hys hsT hst.symm htS
   have hxT' : ∀ x ∈ revIf rev xs, termTy x.toEo = s.smtType := by
     intro x hx; apply hxT; unfold revIf at hx; split at hx <;> simpa using hx
   have hyT' : ∀ y ∈ revIf rev ys, termTy y.toEo = s.smtType := by
@@ -373,9 +418,10 @@ theorem provesEq [LogosFacts] {rev : Bool} {s t C n m : Node}
     (h : (StaticProc.concatEq rev s t C).Ok n m) :
     ProvesEq ((StaticProc.concatEq rev s t C).cmds n m) n m := by
   obtain ⟨rfl, rfl, hc, hok⟩ := h
-  simp only [ok, Bool.and_eq_true, decide_eq_true_eq] at hok
+  simp only [ok, Bool.and_eq_true] at hok
   obtain ⟨⟨hh, hC⟩, hcl⟩ := hok
-  rw [smtTypeF_eq] at hh hC
+  have hh := checkedBool_sound hh
+  have hC := checkedBool_sound hC
   have hb : termTy (.Boolean rev) ≠ .None := by rw [termTy_boolean]; simp
   refine provesEq_scoped (cmdTranslationOk_of_args ⟨hb, trivial⟩) hh hcl ?_ hC
   show __eo_prog_concat_eq (.Boolean rev) (Proof.pf _) = _
@@ -397,16 +443,12 @@ theorem head_spec [LogosFacts] {rev : Bool} {s s₁ : Node} (hh : head? rev s = 
         (__eo_list_singleton_intro (.UOp .str_concat) s.toEo)) (.Numeral 0) = s₁.toEo := by
   unfold head? at hh
   simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at hh
-  obtain ⟨N, hN, hh⟩ := hh
-  split at hh
-  · cases hh
-  rename_i hT
-  simp only [Decidable.not_not] at hT
-  simp only [Option.bind_eq_some_iff] at hh
-  obtain ⟨xs, hxs, hh⟩ := hh
-  simp only [smtTypeF_eq] at hN hT hxs
-  have F := nilFacts hN hT
-  obtain ⟨hI, -⟩ := intro F hxs rfl (ne_of_ty (by rw [termTy_toEo]; exact hs))
+  obtain ⟨⟨T, N⟩, hN, xs, hxs, hh⟩ := hh
+  obtain ⟨hsT, he⟩ := typedEmpty_sound hN
+  obtain ⟨_, _, hn, hnt⟩ := emptyOf_sound he
+  rw [← hsT] at hn hnt
+  have F := nilFacts hn hnt
+  obtain ⟨hI, -⟩ := intro F hxs hsT rfl (ne_of_ty (by rw [termTy_toEo]; exact hs))
   rw [hI, ite_rev F.list]
   cases hl : revIf rev xs with
   | nil => rw [hl] at hh; cases hh
@@ -425,7 +467,9 @@ theorem unify_provesEq [LogosFacts] {rev : Bool} {s t s₁ t₁ n m : Node}
   obtain ⟨rfl, rfl, hok⟩ := h
   simp only [unifyOk, Bool.and_eq_true, decide_eq_true_eq] at hok
   obtain ⟨⟨⟨⟨⟨⟨hs, ht⟩, hH⟩, hL⟩, hC⟩, hc₁⟩, hc₂⟩ := hok
-  rw [smtTypeF_eq] at hH hL hC
+  have hH := checkedBool_sound hH
+  have hL := checkedBool_sound hL
+  have hC := checkedBool_sound hC
   have hb : termTy (.Boolean rev) ≠ .None := by rw [termTy_boolean]; simp
   refine provesEq_scoped2 (cmdTranslationOk_of_args ⟨hb, trivial⟩) hH hc₁ hL hc₂ ?_ hC
   show __eo_prog_concat_unify (.Boolean rev) (Proof.pf (hyp s t).toEo) (Proof.pf (lenEq s₁ t₁).toEo) = _
@@ -455,16 +499,12 @@ theorem head_ty [LogosFacts] {rev : Bool} {s s₁ : Node} (hh : head? rev s = so
     (hs : s.smtType ≠ .None) : termTy s₁.toEo = s.smtType := by
   unfold head? at hh
   simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at hh
-  obtain ⟨N, hN, hh⟩ := hh
-  split at hh
-  · cases hh
-  rename_i hT
-  simp only [Decidable.not_not] at hT
-  simp only [Option.bind_eq_some_iff] at hh
-  obtain ⟨xs, hxs, hh⟩ := hh
-  simp only [smtTypeF_eq] at hN hT hxs
-  have F := nilFacts hN hT
-  obtain ⟨-, hxT⟩ := intro F hxs rfl (ne_of_ty (by rw [termTy_toEo]; exact hs))
+  obtain ⟨⟨T, N⟩, hN, xs, hxs, hh⟩ := hh
+  obtain ⟨hsT, he⟩ := typedEmpty_sound hN
+  obtain ⟨_, _, hn, hnt⟩ := emptyOf_sound he
+  rw [← hsT] at hn hnt
+  have F := nilFacts hn hnt
+  obtain ⟨-, hxT⟩ := intro F hxs hsT rfl (ne_of_ty (by rw [termTy_toEo]; exact hs))
   apply hxT
   have := List.mem_of_mem_head? hh
   unfold revIf at this; split at this <;> simpa using this
@@ -556,7 +596,11 @@ theorem csplit_provesEq [LogosFacts] {rev : Bool} {t s u C n m : Node}
   obtain ⟨rfl, rfl, hok⟩ := h
   simp only [csplitOk, Bool.and_eq_true, decide_eq_true_eq] at hok
   obtain ⟨⟨⟨⟨⟨⟨⟨hc, hS⟩, hk⟩, hH⟩, hL⟩, hC⟩, hc₁⟩, hc₂⟩ := hok
-  rw [smtTypeF_eq] at hS hk hH hL hC
+  have hS := checkedType_sound hS
+  have hk := checkedType_sound hk
+  have hH := checkedBool_sound hH
+  have hL := checkedBool_sound hL
+  have hC := checkedBool_sound hC
   have hb : termTy (.Boolean rev) ≠ .None := by rw [termTy_boolean]; simp
   refine provesEq_scoped2 (cmdTranslationOk_of_args ⟨hb, trivial⟩) hH hc₁ hL hc₂ ?_ hC
   show __eo_prog_concat_csplit (.Boolean rev) (Proof.pf (hyp t s).toEo) (Proof.pf (lenNonZero u).toEo) = _
@@ -640,11 +684,16 @@ theorem split_provesEq [LogosFacts] {rev : Bool} {t s a b C n m : Node}
   obtain ⟨rfl, rfl, hok⟩ := h
   unfold splitOk at hok
   split at hok
-  · rename_i N hN
+  · rename_i T N hN
     simp only [Bool.and_eq_true, decide_eq_true_eq] at hok
-    obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨ha, hb⟩, rfl⟩, hNT⟩, hk⟩, hH⟩, hL⟩, hC⟩, hc₁⟩, hc₂⟩ := hok
-    rw [smtTypeF_eq] at hN hNT hk hH hL hC
-    rw [smtTypeF_eq] at hNT hk
+    obtain ⟨⟨⟨⟨⟨⟨⟨⟨ha, hb⟩, rfl⟩, hk⟩, hH⟩, hL⟩, hC⟩, hc₁⟩, hc₂⟩ := hok
+    obtain ⟨ht, he⟩ := typedEmpty_sound hN
+    obtain ⟨_, _, hN, hNT⟩ := emptyOf_sound he
+    have hk := checkedType_sound hk
+    rw [← ht] at hN hNT hk
+    have hH := checkedBool_sound hH
+    have hL := checkedBool_sound hL
+    have hC := checkedBool_sound hC
     have hb' : termTy (.Boolean rev) ≠ .None := by rw [termTy_boolean]; simp
     refine provesEq_scoped2 (cmdTranslationOk_of_args ⟨hb', trivial⟩) hH hc₁ hL hc₂ ?_ hC
     show __eo_prog_concat_split (.Boolean rev) (Proof.pf (hyp t s).toEo) (Proof.pf (lenNe a b).toEo) = _

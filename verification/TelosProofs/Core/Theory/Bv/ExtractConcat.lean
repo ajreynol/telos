@@ -1,3 +1,4 @@
+import Telos.Core.Node.CheckedTypeSound
 import TelosProofs.Core.Step.Semantic
 import TelosProofs.Core.Theory.Bv.Eval
 import Telos.Core.Theory.Bv.ExtractConcat
@@ -12,12 +13,7 @@ namespace Telos.ExtractConcat
 open BvEval
 
 theorem width_type {n : Node} {w : Nat} (h : width? n = some w) : n.smtType = .BitVec w := by
-  unfold width? at h
-  split at h
-  · rename_i w' ht
-    obtain rfl := Option.some.inj h
-    rwa [Node.smtTypeF_eq] at ht
-  · cases h
+  exact (Node.smtTypeF_eq n).symm.trans (Node.checkedWidth_sound h)
 
 /-- A well-typed word has a `BitVec` value. -/
 theorem evalWord [LogosFacts] {M : SmtModel} (hM : model_wf M) {n : Node} {w : Nat}
@@ -138,7 +134,7 @@ theorem chain_eq {cs : Array Node} (hs : 2 ≤ cs.size) {w : Nat} (h : width? cs
 theorem equiv [LogosFacts] {hi lo : Int} {cs : Array Node} {n m : Node} (h : Ok hi lo cs n m)
     (hn : n.WellTyped) : n.Equiv m := by
   obtain ⟨rfl, hr, ht⟩ := h
-  rw [Node.smtTypeF_eq, Node.smtTypeF_eq] at ht
+  have ht := Node.sameCheckedType_sound ht
   refine (Node.equiv_iff _ _).2 ⟨hn, ht, fun M hM => ?_⟩
   unfold rhs? at hr
   split at hr

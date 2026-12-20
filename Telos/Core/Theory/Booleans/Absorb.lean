@@ -17,23 +17,20 @@ either direction, and `verification/TelosProofs/Core/Theory/Booleans/Absorb.lean
 proves that Logos accepts the command.
 -/
 
-open Eo
-open Smtm
-
 namespace Telos.Absorb
 
 /-- The zero of the operator `k` for operands of type `T`. `none` where Logos's
 `absorb` does not apply; on bit-vectors of `2^32` bits or more, where the nil of
 `bvand` and `bvor` (needed to translate the application) is stuck; and on
 bit-vectors of width 0, where the zero is the nil. -/
-def zero? (k : Kind) (T : SmtType) : Option Node :=
+def zero? (k : Kind) (T : TypeNode) : Option Node :=
   match k, T with
-  | .AND, .Bool => some (.const (.boolean false))
-  | .OR, .Bool => some (.const (.boolean true))
-  | .REGEXP_UNION, .RegLan => some (.app (.kind .REGEXP_ALL) #[])
-  | .REGEXP_INTER, .RegLan | .REGEXP_CONCAT, .RegLan => some (.app (.kind .REGEXP_NONE) #[])
-  | .BITVECTOR_OR, .BitVec w => if 0 < w ∧ w < 4294967296 then some (.const (.bitVector w (2 ^ w - 1))) else none
-  | .BITVECTOR_AND, .BitVec w => if 0 < w ∧ w < 4294967296 then some (.const (.bitVector w 0)) else none
+  | .AND, .boolean => some (.const (.boolean false))
+  | .OR, .boolean => some (.const (.boolean true))
+  | .REGEXP_UNION, .regExp => some (.app (.kind .REGEXP_ALL) #[])
+  | .REGEXP_INTER, .regExp | .REGEXP_CONCAT, .regExp => some (.app (.kind .REGEXP_NONE) #[])
+  | .BITVECTOR_OR, .bitVector (.ofNat w) => if 0 < w ∧ w < 4294967296 then some (.const (.bitVector w (2 ^ w - 1))) else none
+  | .BITVECTOR_AND, .bitVector (.ofNat w) => if 0 < w ∧ w < 4294967296 then some (.const (.bitVector w 0)) else none
   | _, _ => none
 
 /-- Whether `z` is one of the operands of `n` for the operator `k`, as
@@ -51,11 +48,9 @@ its operands, and `(= n z)` is well typed. -/
 def check (n z : Node) : Bool :=
   match n with
   | .app (.kind k) cs =>
-    let T := n.smtTypeF
-    match Aci.mode? k, Aci.nil? k T, zero? k T with
-    | some _, some _, some z' =>
-      2 ≤ cs.size && z == z' && occurs k z n && (Node.eqNode n z).smtTypeF = .Bool
-    | _, _, _ => false
+    (Aci.mode? k).isSome && n.checkedType.any fun t =>
+      (zero? k t).any fun z' =>
+        2 ≤ cs.size && z == z' && occurs k z n && (Node.eqNode n z).checkedBool
   | _ => false
 
 /-- The side condition of a step from `n` to `m`: `m` is the zero absorbing

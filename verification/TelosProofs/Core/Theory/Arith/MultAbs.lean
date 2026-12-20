@@ -122,7 +122,7 @@ private def ValidFactor (M : SmtModel) (s : Bool) (f : Factor) : Prop :=
 
 private theorem factor_valid (hM : model_wf M) {T : SmtType} (ht : isArith T = true)
     {s : Bool} {f : Factor} (hk : (s || !f.strict) = true)
-    (hx : f.x.smtTypeF = T) (hy : f.y.smtTypeF = T)
+    (hx : f.x.smtTypeF = T) (hy : f.y.smtTypeF = T) (hnum : checkedArith f.x = true)
     (hp : ∀ l ∈ f.premises s, TrueIn M l.toEo) : ValidFactor M s f := by
   have ha := numeric hM ht hx
   have hc := (abs_true f.strict ha (numeric hM ht hy)).mp (hp f.lit (by
@@ -131,7 +131,7 @@ private theorem factor_valid (hM : model_wf M) {T : SmtType} (ht : isArith T = t
   refine ⟨hc, ?_, by intro h; simpa [h] using hk⟩
   intro hs
   cases hf : f.strict
-  · have hz := nonzero_eval M f.x (hp f.nonzero (by simp [Factor.premises, Factor.needsGuard, hs, hf]))
+  · have hz := nonzero_eval M f.x hnum (hp f.nonzero (by simp [Factor.premises, Factor.needsGuard, hs, hf]))
     rw [hx] at hz
     exact mag_pos ha hz
   · simp only [hf, ite_true] at hc
@@ -188,16 +188,20 @@ private theorem compare_products {s : Bool} {fs : List Factor}
 premise for several copies needs just one proof of its truth. -/
 theorem sound (hM : model_wf M) {p : Plan} (hok : p.ok = true)
     (hp : ∀ l ∈ p.premises, TrueIn M l.toEo) : TrueIn M p.conclusion.toEo := by
-  simp only [Plan.ok, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq, List.all_eq_true] at hok
-  obtain ⟨⟨⟨⟨⟨⟨_, hlen⟩, hfirst⟩, ht⟩, _⟩, hfs⟩, _⟩ := hok
-  obtain ⟨hx, he⟩ := mag_product hM ht hlen Factor.x (fun f hf => (hfs f hf).1.2)
-  obtain ⟨hy, he'⟩ := mag_product hM ht hlen Factor.y (fun f hf => (hfs f hf).2)
+  simp only [Plan.ok, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq, List.all_eq_true,
+    Option.any_eq_true] at hok
+  obtain ⟨⟨⟨⟨_, hlen⟩, hfirst⟩, hsort⟩, _⟩ := hok
+  obtain ⟨t, _, ⟨hn, _⟩, hfs⟩ := hsort
+  have ht := numeric_sound hn
+  obtain ⟨hx, he⟩ := mag_product hM ht hlen Factor.x (fun f hf => checked_smtTypeF (hfs f hf).1.2)
+  obtain ⟨hy, he'⟩ := mag_product hM ht hlen Factor.y (fun f hf => checked_smtTypeF (hfs f hf).2)
   unfold conclusion
   rw [abs_true _ hx hy, he, he']
   apply compare_products hfirst
   intro f hf
   obtain ⟨⟨hk, ha⟩, hb⟩ := hfs f hf
-  refine factor_valid hM ht hk ha hb ?_
+  refine factor_valid hM ht hk (checked_smtTypeF ha) (checked_smtTypeF hb) ?_ ?_
+  · rw [checkedArith, ha]; exact hn
   intro l hl
   obtain ⟨g, hg, hm⟩ := List.mem_flatMap.mp hf
   obtain rfl := List.eq_of_mem_replicate hm
@@ -205,9 +209,6 @@ theorem sound (hM : model_wf M) {p : Plan} (hok : p.ok = true)
 
 omit [LogosFacts] in
 theorem bool_type {p : Plan} (hok : p.ok = true) : HasBoolType p.conclusion.toEo := by
-  simp only [Plan.ok, Bool.and_eq_true, beq_iff_eq] at hok
-  have ht : p.conclusion.smtTypeF = .Bool := hok.2
-  rw [smtTypeF_eq] at ht
-  exact ht
+  exact checkedBool_sound (n := p.conclusion) (Bool.and_eq_true_iff.mp hok).2
 
 end Telos.MultAbs

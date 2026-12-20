@@ -1,5 +1,6 @@
 import Telos.Solver.Theory.Quantifiers.FiniteModel
 import Telos.Frontend.Script
+import Telos.Core.Node.CheckedType
 
 /-!
 # Printing models, as cvc5 does
@@ -185,7 +186,7 @@ partial def uvalsOf (M : Model) (s : Nat) : List Nat :=
 
 /-- The `define-fun` of a declared symbol `x` (with its node, for its type). -/
 def defineFun (C : PrintCtx) (x : String) (n : Node) : Option String := do
-  let T ← n.getType
+  let T ← n.checkedType
   let (args, R) := funSig T
   let v := (C.M.const x T).orElse fun _ =>
     if args.isEmpty then defaultOf T else none
@@ -232,7 +233,7 @@ def printValues (sc : Script) (M : Model) (ts : List Query)
   let mut out : Array String := #[]
   for q in ts do
     let t ← q.node
-    let some T := t.getType | throw s!"a term without a type: {q.source}"
+    let some T := t.checkedType | throw s!"a term without a type: {q.source}"
     let v := if finiteModelFind then M.evalFinite [] Model.fuel t else M.eval t
     let some v := v | throw s!"a term the model does not evaluate: {q.source}"
     out := out.push s!"({q.source} {valueStr C T v})"

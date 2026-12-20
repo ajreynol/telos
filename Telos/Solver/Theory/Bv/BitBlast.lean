@@ -1,4 +1,4 @@
-import Telos.Core.Node.SmtTypeFast
+import Telos.Core.Node.CheckedType
 import Telos.Core.Node.Key
 import Std.Tactic.BVDecide.Bitblast
 
@@ -13,7 +13,6 @@ cvc5's counterpart is its bit-blasting solver (`src/theory/bv/bv_solver_bitblast
 which blasts into its SAT solver; this circuit is telos's own.
 -/
 
-open Eo Smtm
 open Std.Tactic.BVDecide Std.Sat
 
 namespace Telos.Solver.Bv.BitBlast
@@ -48,10 +47,7 @@ def Inputs.ofTerms (terms : Array Node) : Inputs :=
   { terms, ids := terms.zipIdx.foldl (fun ids (n, i) => ids.insert ⟨n⟩ i) {} }
 
 /-- The width of a BV term, including terms belonging to another theory. -/
-def width? (n : Node) : Option Nat :=
-  match n.smtTypeF with
-  | .BitVec w => some w
-  | _ => none
+def width? (n : Node) : Option Nat := n.checkedWidth
 
 def inputExpr (inputs : Inputs) (w : Nat) (n : Node) : Option (BVExpr w) :=
   match inputs.ids.get? ⟨n⟩ with

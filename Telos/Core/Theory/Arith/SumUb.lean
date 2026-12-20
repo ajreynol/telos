@@ -24,8 +24,8 @@ def result (s : ArithSum) :=
   mkNode s.kind #[mkNode .ADD #[s.a, s.c], mkNode .ADD #[s.b, s.d]]
 
 def check (s : ArithSum) : Bool :=
-  ArithRed.isArith s.a.smtTypeF && s.b.smtTypeF == s.a.smtTypeF &&
-    s.left.smtTypeF == .Bool && s.right.smtTypeF == .Bool && s.result.smtTypeF == .Bool
+  (s.a.checkedType.any fun t => ArithRed.numeric t && s.b.checkedType == some t) &&
+    allCheckedBool [s.left, s.right, s.result]
 
 end ArithSum
 

@@ -2,8 +2,6 @@ import Telos.Core.Theory.Strings.ReComposite
 
 /-! Find the first regex match on a string literal using native derivatives. -/
 
-open Smtm
-
 namespace Telos.ReSearch
 
 open Node ReComposite
@@ -46,7 +44,7 @@ def indexRhs? (input : IndexInput) : Option Node := do
   else none
 
 def IndexOk (n m : Node) : Prop :=
-  ∃ input, indexInput? n = some input ∧ indexRhs? input = some m ∧ (eqNode n m).smtTypeF = .Bool
+  ∃ input, indexInput? n = some input ∧ indexRhs? input = some m ∧ (eqNode n m).checkedBool = true
 
 structure ReplaceInput where
   word : List Nat
@@ -70,6 +68,6 @@ def replaceRhs? (input : ReplaceInput) : Option Node := do
   else none
 
 def ReplaceOk (n m : Node) : Prop :=
-  ∃ input, replaceInput? n = some input ∧ replaceRhs? input = some m ∧ (eqNode n m).smtTypeF = .Bool
+  ∃ input, replaceInput? n = some input ∧ replaceRhs? input = some m ∧ (eqNode n m).checkedBool = true
 
 end Telos.ReSearch

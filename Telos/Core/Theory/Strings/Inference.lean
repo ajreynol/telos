@@ -40,7 +40,7 @@ def lprop (rev : Bool) (N a b : Node) : Node :=
 
 /-- The next component of the concatenation, after the nonempty one. -/
 def second? (rev : Bool) (t : Node) : Option Node := do
-  let xs ← ConcatEq.elems (.Seq .Char) emptyWord t
+  let xs ← ConcatEq.elems .string emptyWord t
   (ConcatEq.revIf rev xs)[1]?
 
 /-- Discard one character before checking overlaps, since `u` is nonempty. -/
@@ -61,7 +61,7 @@ def cprop (rev : Bool) (u : Node) (w v : List Nat) : Node :=
 def lemma (p q c : Node) : Node := mkNode .IMPLIES #[p, mkNode .IMPLIES #[q, c]]
 
 def ok (p q c : Node) : Prop :=
-  p.smtTypeF = .Bool ∧ q.smtTypeF = .Bool ∧ c.smtTypeF = .Bool ∧
+  p.checkedBool ∧ q.checkedBool ∧ c.checkedBool ∧
     QuantFreeVars.closed p = true ∧ QuantFreeVars.closed q = true
 
 instance (p q c : Node) : Decidable (ok p q c) := by unfold ok; infer_instance

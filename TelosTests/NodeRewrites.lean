@@ -278,7 +278,8 @@ private def distinctStep (cs : Array Node) (value : Bool) : Bool := Id.run do
 #guard distinctStep #[bv 1 0, bv 1 1, .var "one" (.bitVector 1)] false
 #guard distinctStep #[bv 2 0, bv 2 1, bv 2 2, bv 2 3] true
 #guard distinctStep #[bv 2 0, bv 2 1, bv 2 2, bv 2 3, bv 2 0] false
-#guard !DistinctCheck.tooMany 3 (.BitVec 4294967295)
+#guard !DistinctCheck.tooMany 3 (.bitVector 4294967295)
+#guard !DistinctCheck.tooMany 3 (.bitVector (-1))
 #guard !DistinctCheck.check true (mkNode .DISTINCT #[int 1, int 2, int 1]) mkTrue
 #guard !DistinctCheck.check true (mkNode .DISTINCT #[int 1, mkTrue]) mkTrue
 #guard !DistinctCheck.check false (mkNode .DISTINCT #[mkTrue, mkFalse, int 1]) mkFalse
@@ -349,6 +350,9 @@ private def str : Node := .var "str" .string
 private def longer := mkNode .STRING_CONCAT #[str, .const (.string [97])]
 
 #guard groundItemOk #[⟨longer, #[]⟩] 0
+#guard longer.groundLocal && groundItemOk
+  #[⟨str, #[]⟩, ⟨.const (.string [97]), #[]⟩, ⟨longer, #[0, 1]⟩] 2
+#guard !groundItemOk #[⟨str, #[]⟩, ⟨longer, #[0, 0]⟩] 1
 #guard groundItemOk #[⟨.const (.emptySet .integer), #[]⟩] 0
 #guard groundItemOk #[⟨mkPurifySkolem x, #[]⟩] 0
 #guard !groundItemOk #[⟨mkNode .STRING_CONCAT #[.boundVar "b" .string, str], #[]⟩] 0
@@ -1976,6 +1980,12 @@ private def bvIte (c t e : Node) := mkNode .BITVECTOR_ITE #[c, t, e]
 private def rot (k : Kind) (i : Int) (a : Node) := mkIndexedNode k #[i] #[a]
 
 #guard evals (mkNode .BITVECTOR_SIZE #[word]) (int 8)
+#guard
+  let p := Pat.app .BITVECTOR_SIZE [.var 0]
+  p.foldBvSize #[some (.node (extract 6 2 word))] matches .const (.integer 5)
+#guard
+  let p := Pat.app .BITVECTOR_SIZE [.var 0]
+  p.foldBvSize #[some (.node (extract 8 0 word))] matches .app .BITVECTOR_SIZE [.var 0]
 #guard evals (mkNode .INTS_MODULUS #[int (-3), int 8]) (int 5)
 #guard evals (mkNode .SUB #[int 1, int 3]) (int (-2))
 #guard (RuleSpec.evalStatic (mkNode .INTS_MODULUS #[int 3, int 0])).isNone

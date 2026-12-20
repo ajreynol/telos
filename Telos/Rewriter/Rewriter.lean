@@ -1,3 +1,4 @@
+import Telos.Core.Node.CheckedTypeSound
 import Std.Data.DHashMap
 import Std.Data.HashMap
 import Telos.Core.Step.Certified
@@ -214,13 +215,13 @@ def rewriteChildren {m : Type → Type} [Monad m] (f : (c : Node) → m (Rw c)) 
     (reverse : Bool := false) : m (Rw n) :=
   match hn : n with
   | .app op cs =>
-    if hop : op.eoShape.isChildCongruent then
+    if hop : op.isChildCongruent then
       let typed := op.childrenTypedOfParent = true ∨ Profile.time "types"
-        (fun _ => "driver: children well typed") (fun _ => decide (∀ c ∈ cs.toList, c.WellTyped)) = true
+        (fun _ => "driver: children well typed") (fun _ => Node.allChecked cs.toList) = true
       if hwt : typed then do
         let ⟨rs, hrs⟩ ← if reverse then mapChildrenRev f cs.toList else mapChildren f cs.toList
         let hwt' : op.childrenTypedOfParent = true ∨ ∀ c ∈ cs.toList, c.WellTyped :=
-          hwt.imp (fun h => h) of_decide_eq_true
+          hwt.imp (fun h => h) Node.allChecked_sound
         -- Keep the original DAG node when the children have the same result.
         -- The congruence certificate still records their intermediate steps.
         return Rw.congrList op cs rs hrs hop hwt' (original := some ⟨n, hn⟩)
@@ -229,17 +230,18 @@ def rewriteChildren {m : Type → Type} [Monad m] (f : (c : Node) → m (Rw c)) 
       match hop' : op, hcs : cs with
       | .kind k, ⟨vs :: body :: pats⟩ =>
         if hq : Profile.time "types" (fun _ => "driver: quantifier body well typed")
-            (fun _ => decide (k.isQuantifier = true ∧ body.WellTyped)) = true then do
+            (fun _ => k.isQuantifier && body.checkedType.isSome) = true then do
           let b ← f body
-          have hq := of_decide_eq_true hq
+          have hq := Bool.and_eq_true_iff.mp hq
+          have hbody := Node.checkedType_wellTyped hq.2
           if h : b.1 = body then
             have hn' : n = .app (.kind k) ⟨vs :: body :: pats⟩ := by
               simpa only [hop', hcs] using hn
             let tail := cast (congrArg (fun src => Certified src n) hn') (.refl n)
             let cert := cast (congrArg (Certified body) h) b.2
-            return ⟨n, .congrBody hq.1 hq.2 cert tail⟩
+            return ⟨n, .congrBody hq.1 hbody cert tail⟩
           let result := Node.app (.kind k) ⟨vs :: b.1 :: pats⟩
-          return ⟨result, .congrBody hq.1 hq.2 b.2 (.refl result)⟩
+          return ⟨result, .congrBody hq.1 hbody b.2 (.refl result)⟩
         else return .id _
       | _, _ => return .id _
   | _ => return .id _

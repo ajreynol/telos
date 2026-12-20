@@ -347,11 +347,61 @@ private theorem indexedReady (σ : Plan) (bound : List BinderKey) (k : Kind) (is
 private theorem skolemReady (σ : Plan) (bound : List BinderKey) (id : SkolemId) : Ready σ bound id.eoShape := by
   cases id <;> simp only [SkolemId.eoShape, Ready] <;> first | trivial | exact opResult _
 
+noncomputable def firstType (cs : Array Node) : SmtType :=
+  (cs[0]?.map smtTypeF).getD .None
+
+noncomputable def compatibleShape (shape : AppShape) (cs ds : Array Node) : Bool :=
+  shapeOk cs shape && shapeOk ds shape &&
+    match shape with
+    | .rightAssocNil _ .typed | .typedList _ => firstType cs == firstType ds
+    | _ => true
+
+private theorem compatible_sound {k : Kind} {cs ds : Array Node}
+    (h : compatible k cs ds = true) : compatibleShape k.eoShape cs ds = true := by
+  unfold compatible at h
+  obtain ⟨hsize, hk⟩ := Bool.and_eq_true_iff.mp h
+  have hsize := eq_of_beq hsize
+  simp only [compatibleShape, Bool.and_eq_true]
+  by_cases ht : k.hasTypedList = true
+  · simp only [kindOk, ht, ↓reduceIte, Bool.and_eq_true, Option.any_eq_true,
+      Option.all_some, beq_iff_eq] at hk
+    obtain ⟨hn, t, hc, ha, hd⟩ := hk
+    refine ⟨⟨kindOk_shape ?_, kindOk_shape ?_⟩, ?_⟩
+    · simpa [kindOk, ht, hn, hc] using ha
+    · simpa [kindOk, ht, ← hsize, hn, hd] using ha
+    · have he : firstType cs = firstType ds :=
+        (firstChecked_sound hc).trans (firstChecked_sound hd).symm
+      split <;> simp [he]
+  · have hc : kindOk k cs = true := by simpa [kindOk, ht] using hk
+    have hd : kindOk k ds = true := by simpa [kindOk, ht, ← hsize] using hk
+    refine ⟨⟨kindOk_shape hc, kindOk_shape hd⟩, ?_⟩
+    cases k <;> first | rfl | contradiction
+
+private theorem skolem_compatible {id : SkolemId} {cs ds : Array Node}
+    (hid : ¬(id == .QUANTIFIERS_SKOLEMIZE || id == .RE_UNFOLD_POS_COMPONENT) = true)
+    (hc : (cs.size == id.numCacheVals && ds.size == id.numCacheVals) = true) :
+    compatibleShape id.eoShape cs ds = true := by
+  simp only [Bool.or_eq_true, not_or] at hid
+  rw [Bool.and_eq_true] at hc
+  simp only [compatibleShape, skolem_shape hid.1 hid.2 hc.1, skolem_shape hid.1 hid.2 hc.2,
+    Bool.true_and]
+  cases id <;> rfl
+
+private theorem indexed_compatible {k : Kind} {is : List Int} {cs ds : Array Node}
+    (hc : (cs.size == ds.size && indexedOk k is cs.size) = true) :
+    compatibleShape (indexedEoShape k is) cs ds = true := by
+  rw [Bool.and_eq_true, beq_iff_eq] at hc
+  have hd := hc.2
+  rw [hc.1] at hd
+  simp only [compatibleShape, indexedOk_shape hc.2, indexedOk_shape hd, Bool.true_and]
+  split <;> try rfl
+  all_goals rename_i he; unfold indexedEoShape at he; split at he <;> contradiction
+
 private theorem shapeResult {σ bound shape} {cs ds : Array Node} (hf : Ready σ bound shape)
-    (hc : compatible shape cs ds = true)
+    (hc : compatibleShape shape cs ds = true)
     (hs : List.Forall₂ (Result σ bound) (cs.toList.map Node.toEo) (ds.toList.map Node.toEo)) :
     Result σ bound (shape.toEo (cs.toList.map Node.toEo)) (shape.toEo (ds.toList.map Node.toEo)) := by
-  simp only [compatible, Bool.and_eq_true_iff] at hc
+  simp only [compatibleShape, Bool.and_eq_true_iff] at hc
   obtain ⟨⟨hc, hd⟩, ht⟩ := hc
   cases shape with
   | spine head arity =>
@@ -398,7 +448,7 @@ private theorem nodeOpResult {σ bound k f} {cs ds : Array Node} (h : nodeOpOk k
       Result σ bound ((AppShape.spine a arity).toEo (cs.toList.map Node.toEo))
         ((AppShape.spine a arity).toEo (ds.toList.map Node.toEo)) := by
     have hd : arity.accepts ds.size = true := by rwa [← hlen]
-    exact shapeResult ha (by simp [compatible, shapeOk, hc, hd]) hs
+    exact shapeResult ha (by simp [compatibleShape, shapeOk, hc, hd]) hs
   unfold nodeEoShape
   split
   · apply applySpine hf
@@ -502,6 +552,8 @@ private theorem runResult (σ : Plan) (bound : List BinderKey) (n m : Node)
       split at hb
       next hc =>
         cases hb
+        have hc : compatibleShape id.eoShape cs ds.toArray = true :=
+          skolem_compatible hid (by simpa using hc)
         have hready := shapeResult (skolemReady σ bound id) hc
           (by simpa [skolemChildren, List.map_map, List.attach_map_val] using hs)
         have hshape : ∀ es : List Term, id.toEo es = id.eoShape.toEo es := by
@@ -580,7 +632,7 @@ private theorem runResult (σ : Plan) (bound : List BinderKey) (n m : Node)
         next hc =>
           cases hb
           rw [toEo_app, toEo_app]
-          exact shapeResult (kindReady _ _ k) hc
+          exact shapeResult (kindReady _ _ k) (compatible_sound hc)
             (by simpa [appChildren, List.map_map, List.attach_map_val] using hs)
         next => cases hb
     | indexed k is =>
@@ -590,7 +642,8 @@ private theorem runResult (σ : Plan) (bound : List BinderKey) (n m : Node)
       next hc =>
         cases hb
         rw [toEo_app, toEo_app]
-        exact shapeResult (indexedReady _ _ k is.toList) hc
+        exact shapeResult (cs := cs) (ds := ds.toArray) (indexedReady _ _ k is.toList)
+          (indexed_compatible (by simpa using hc))
           (by simpa [appChildren, List.map_map, List.attach_map_val] using hs)
       next => cases hb
     | node k f =>

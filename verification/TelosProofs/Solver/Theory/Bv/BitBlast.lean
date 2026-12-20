@@ -1,6 +1,7 @@
 import TelosProofs.Core.Step.Semantic
 import TelosProofs.Core.Theory.Bv.Eval
 import Telos.Solver.Theory.Bv.BitBlast
+import Telos.Core.Node.CheckedTypeSound
 import Lean.Data.RArray
 
 /-! The circuit output links used in a SAT refutation preserve SMT semantics. -/
@@ -18,13 +19,8 @@ variable [LogosFacts]
 
 private theorem width_type {n : Node} {w : Nat} (h : width? n = some w) :
     __smtx_typeof n.toSmt = .BitVec w := by
-  unfold width? at h
-  split at h
-  · rename_i w' ht
-    have hw : w' = w := Option.some.inj h
-    subst w'
-    rwa [Node.smtTypeF_eq] at ht
-  · cases h
+  have ht := Node.checkedWidth_sound h
+  rwa [Node.smtTypeF_eq] at ht
 
 private theorem evalWord {M : SmtModel} (hM : model_wf M) {n : Node} {w : Nat}
     (h : width? n = some w) :

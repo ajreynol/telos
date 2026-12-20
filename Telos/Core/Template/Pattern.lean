@@ -11,7 +11,7 @@ the node is the term for the translated arguments
 (`TPat.toEo_inst`, `verification/TelosProofs/Core/Template.lean`).
 -/
 
-open Eo Smtm
+open Eo
 
 namespace Telos
 
@@ -42,7 +42,7 @@ def inst (xs : List Node) : TPat → Option Node
   | .bvConcat ps => do
     let cs ← instList xs ps
     let some c := cs.head? | none
-    let .BitVec _ := c.smtTypeF | none
+    let some _ := c.checkedWidth | none
     return .app (.kind .BITVECTOR_CONCAT) cs.toArray
   | .app k ps => (instList xs ps).map fun cs => .app (.kind k) cs.toArray
 
@@ -89,29 +89,18 @@ end
 end TPat
 
 /-- Whether the arguments have the SMT types `tys` asks for (`none`: any). -/
-def tysOk : List (Option SmtType) → List Node → Bool
-  | some T :: ts, a :: as => a.smtTypeF == T && tysOk ts as
+def tysOk : List (Option TypeNode) → List Node → Bool
+  | some T :: ts, a :: as => a.checkedType == some T && tysOk ts as
   | none :: ts, _ :: as => tysOk ts as
   | _, _ => true
-
-/-- `tysOk` for the argument terms. -/
-def TysOkT : List (Option SmtType) → List Term → Prop
-  | some T :: ts, x :: xs => __smtx_typeof (__eo_to_smt x) = T ∧ TysOkT ts xs
-  | none :: ts, _ :: xs => TysOkT ts xs
-  | _, _ => True
 
 /-- Whether the arguments `ws` marks are well typed as elements of a set or a
 sequence (Logos's `wfElem` side condition). -/
 def wfOk : List Bool → List Node → Bool
-  | true :: ws, a :: as => __smtx_type_wf_component a.smtTypeF && wfOk ws as
+  | true :: ws, a :: as =>
+    (a.checkedType.any fun t => t.componentKind && t.valid) && wfOk ws as
   | false :: ws, _ :: as => wfOk ws as
   | _, _ => true
-
-/-- `wfOk` for the argument terms. -/
-def WfOkT : List Bool → List Term → Prop
-  | true :: ws, x :: xs => __smtx_type_wf_component (__smtx_typeof (__eo_to_smt x)) = true ∧ WfOkT ws xs
-  | false :: ws, _ :: xs => WfOkT ws xs
-  | _, _ => True
 
 /-- `[0, 1, …, k-1]`: premises `0` to `k-1`, the first on top of the state. -/
 def idxList (k : Nat) : CIndexList :=

@@ -1,4 +1,5 @@
 import Cpc.Logos
+import Telos.Core.Node.CheckedType
 import Telos.Core.Node.SmtTypeFast
 
 /-! Static certificates for testers and constructor case splits. -/
@@ -20,7 +21,7 @@ def split (s : String) (d : DtDecl) (t : Node) : Node :=
 
 def splitOk (s : String) (d : DtDecl) (t m : Node) : Bool :=
   2 ≤ ((d.lookup? s).map Dt.numConstructors).getD 0 &&
-    varTy (.datatype s d) == some t.smtTypeF && m.smtTypeF == .Bool
+    t.typedAs (.datatype s d) && m.checkedBool
 
 def constructor? (s : String) (d : DtDecl) (i : Nat) : Option DtCons :=
   (d.lookup? s).bind (fun dt => dt.toList[i]?)
@@ -42,8 +43,7 @@ def ShapeOk (inst : Bool) (s : String) (d : DtDecl) (i : Nat) : Prop :=
   else (d.lookup? s).map Dt.numConstructors = some 1
 
 def Check (inst : Bool) (s : String) (d : DtDecl) (i : Nat) (t n m : Node) : Prop :=
-  ShapeOk inst s d i ∧ varTy (.datatype s d) = some t.smtTypeF ∧
-    n.smtTypeF = .Bool ∧ m.smtTypeF = .Bool
+  ShapeOk inst s d i ∧ t.typedAs (.datatype s d) ∧ n.checkedBool ∧ m.checkedBool
 
 instance (inst : Bool) (s : String) (d : DtDecl) (i : Nat) (t n m : Node) :
     Decidable (Check inst s d i t n m) := by

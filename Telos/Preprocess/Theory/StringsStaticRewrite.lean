@@ -50,7 +50,7 @@ def reEqualityElim (n : Node) : Option (Rw n) := do
     if a.typeHint != some .regExp || b.typeHint != some .regExp then none
     let m := StaticProc.reEqElimOf a b
     if hc : QuantFreeVars.closed n = true then
-      if ht : (eqNode n m).smtTypeF = .Bool then
+      if ht : (eqNode n m).checkedBool then
         return ⟨m, .static (.reEqElim a b) ⟨hn, rfl, hc, ht⟩ (.refl m)⟩
     none
   | _ => none

@@ -43,7 +43,7 @@ def posCat (s : Node) (rs : List Node) : Option Node :=
   let (xs, ms) := parts s (mkNode .REGEXP_CONCAT rs.toArray) 0 rs
   match xs with
   | x :: y :: ys =>
-    if x.smtTypeF = .Seq .Char then
+    if x.checkedType = some .string then
       let eq := eqNode s (mkNode .STRING_CONCAT (x :: y :: ys).toArray)
       some (if ms.isEmpty then eq else mkNode .AND (eq :: ms).toArray)
     else none
@@ -107,8 +107,7 @@ def hyp (pos : Bool) (s r : Node) : Node :=
 def lemma (pos : Bool) (s r c : Node) : Node := mkNode .IMPLIES #[hyp pos s r, c]
 
 def ok (pos : Bool) (s r c : Node) : Bool :=
-  decide ((hyp pos s r).smtTypeF = .Bool) && decide (c.smtTypeF = .Bool) &&
-    decide (s.smtTypeF ≠ .None) && r.getChildren.all (fun x => decide (x.smtTypeF ≠ .None)) &&
-    QuantFreeVars.closed (hyp pos s r)
+  (hyp pos s r).checkedBool && c.checkedBool &&
+    s.checkedType.isSome && allChecked r.getChildren.toList && QuantFreeVars.closed (hyp pos s r)
 
 end Telos.ReUnfold

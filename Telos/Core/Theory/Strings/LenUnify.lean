@@ -46,9 +46,9 @@ def positive (p : Node) : Node := mkNode .GT #[lenNode p, .const (.integer 0)]
 def check (c : LenUnify) : Bool :=
   AciConcat.isConcat (c.parts.map Prod.fst).toArray &&
     AciConcat.isConcat (c.parts.map replace).toArray &&
-    c.y.smtTypeF == .Seq .Char && c.masked.smtTypeF == .Seq .Char &&
-    c.lhs.smtTypeF == .Bool && c.rhs.smtTypeF == .Bool && !c.zeros.isEmpty &&
-    c.zeros.all fun z => (bound z.2 c.x).smtTypeF == .Bool && (bound z.2 c.y).smtTypeF == .Bool
+    c.y.checkedType == some .string && c.masked.checkedType == some .string &&
+    c.lhs.checkedBool && c.rhs.checkedBool && !c.zeros.isEmpty &&
+    c.zeros.all fun z => (bound z.2 c.x).checkedBool && (bound z.2 c.y).checkedBool
 
 end LenUnify
 end Telos

@@ -1,3 +1,4 @@
+import TelosProofs.Core.Theory.Strings.ConcatEq
 import TelosProofs.Core.Theory.Strings.Ext
 
 /-! The empty word in `string_length_pos`, the disjunction of
@@ -10,26 +11,13 @@ open Eo Smtm Node Template ScopedLemma StringsExtProof
 
 theorem emptyOk_eo [LogosFacts] {s e : Node} (h : emptyOk s e = true) :
     s.smtType ≠ .None ∧ __seq_empty (__eo_typeof s.toEo) = e.toEo ∧ e.toEo ≠ .Stuck := by
-  unfold emptyOk at h
-  rw [smtTypeF_eq] at h
-  split at h
-  · rename_i hs
-    rw [AciProof.typeof_str (by rw [termTy_toEo]; exact hs), Node.toEo, Const.toEo]
-    exact ⟨by rw [hs]; simp, rfl, by simp⟩
-  · rename_i E T hs
-    have hn : s.smtType ≠ .None := by rw [hs]; simp
-    have ht := of_decide_eq_true h
-    rw [smtTypeF_eq, ← termTy_toEo, Node.toEo, Const.toEo, termTy_seq_empty] at ht
-    have he := AciProof.seqEmpty_inv ht
-    have hty : __eo_typeof s.toEo = (TypeNode.sequence T).toEo :=
-      LogosFacts.eo_typeof_of_smt _ _ hn (by rw [he]; exact LogosFacts.seq_type_wf _ _ hn hs)
-        (by rw [he]; exact hs)
-    have hT : T.toEo ≠ .UOp .Char := by cases T <;> simp [TypeNode.toEo]
-    rw [hty, Node.toEo, Const.toEo, TypeNode.toEo]
-    refine ⟨hn, ?_, by simp⟩
-    unfold __seq_empty
-    split <;> simp_all
-  · contradiction
+  have hn : ConcatEq.nilFor s = some e := eq_of_beq h
+  obtain ⟨hN, ht, _⟩ := ConcatEq.nilFor_sound hn
+  have F := ConcatEq.nilFacts hN ht
+  obtain ⟨T, hs, _⟩ := Option.bind_eq_some_iff.mp hn
+  have hw : s.smtType ≠ .None := by rw [checkedType_sound hs]; exact T.asTy_ne
+  exact ⟨hw, (F.empty _ (termTy_toEo s)).trans F.toEo.symm,
+    toEo_ne_stuck (by rw [smtTypeF_eq, ht]; exact hw)⟩
 
 private theorem gtEo (a b : Node) :
     (mkNode .GT #[a, b]).toEo = .Apply (.Apply (.UOp .gt) a.toEo) b.toEo := toEo_spine2 rfl _ _
@@ -38,7 +26,7 @@ theorem lengthPos_provesEq [LogosFacts] {s e n m : Node} (h : (StaticProc.string
     ProvesEq ((StaticProc.stringLengthPos s e).cmds n m) n m := by
   obtain ⟨rfl, rfl, hok, ht⟩ := h
   obtain ⟨hs, he, hne⟩ := emptyOk_eo hok
-  rw [smtTypeF_eq] at ht
+  have ht := checkedBool_sound ht
   refine provesEq_lemma (cmdTranslationOk_of_args ⟨hs, trivial⟩) ?_ ht
   show __eo_prog_string_length_pos _ = _
   rw [__eo_prog_string_length_pos.eq_2 _ (neStuck (by rw [smtTypeF_eq]; exact hs)), he]
@@ -50,9 +38,10 @@ theorem nonEmpty_provesEq [LogosFacts] {s t n m : Node}
     (h : (StaticProc.stringLengthNonEmpty s t).Ok n m) :
     ProvesEq ((StaticProc.stringLengthNonEmpty s t).cmds n m) n m := by
   obtain ⟨rfl, rfl, hok⟩ := h
-  simp only [nonEmptyOk, Bool.and_eq_true, decide_eq_true_eq] at hok
+  simp only [nonEmptyOk, Bool.and_eq_true] at hok
   obtain ⟨⟨⟨ht, hH⟩, hC⟩, hcl⟩ := hok
-  rw [smtTypeF_eq] at hH hC
+  have hH := checkedBool_sound hH
+  have hC := checkedBool_sound hC
   refine provesEq_scoped (cmdTranslationOk_of_args ⟨⟩) hH hcl ?_ hC
   show __eo_prog_string_length_non_empty (Proof.pf _) = _
   have he : __str_is_empty t.toEo = .Boolean true := by
@@ -69,7 +58,9 @@ private theorem codeEo (s : Node) : (code s).toEo = .Apply (.UOp .str_to_code) s
 theorem codeInj_provesEq [LogosFacts] {s t n m : Node} (h : (StaticProc.stringCodeInj s t).Ok n m) :
     ProvesEq ((StaticProc.stringCodeInj s t).cmds n m) n m := by
   obtain ⟨rfl, rfl, hs, ht, hm⟩ := h
-  rw [smtTypeF_eq] at hm
+  have hs := checked_ne_none hs
+  have ht := checked_ne_none ht
+  have hm := checkedBool_sound hm
   refine provesEq_lemma (cmdTranslationOk_of_args ⟨?_, ?_, trivial⟩) ?_ hm
   · change s.smtType ≠ .None
     rwa [← smtTypeF_eq]
@@ -99,7 +90,8 @@ private theorem string_toEo : (Node.const (.string [])).toEo = Term.String [] :=
 theorem eager_provesEq [LogosFacts] {t n m : Node} (h : (StaticProc.stringEagerReduction t).Ok n m) :
     ProvesEq ((StaticProc.stringEagerReduction t).cmds n m) n m := by
   obtain ⟨rfl, he, ht, hm⟩ := h
-  rw [smtTypeF_eq] at hm
+  replace ht := checked_ne_none ht
+  replace hm := checkedBool_sound hm
   refine provesEq_lemma (cmdTranslationOk_of_args ⟨?_, trivial⟩) ?_ hm
   · change t.smtType ≠ .None
     rwa [← smtTypeF_eq]

@@ -11,9 +11,10 @@ namespace Telos.SubstrInclude
 open Node Template LenConcat AciProof
 
 private theorem types {c : SubstrInclude} (h : c.check = true) :
-    (checkTyped c.first c.second c.rest = true ∧ c.start.smtType = .Int) ∧
+    (LenConcat.check c.first c.second c.rest = true ∧ c.start.smtType = .Int) ∧
       c.count.smtType = .Int := by
-  simpa only [check, Bool.and_eq_true_iff, beq_iff_eq, smtTypeF_eq] using h
+  simp only [check, Bool.and_eq_true, beq_iff_eq] at h
+  exact ⟨⟨h.1.1, checkedType_sound h.1.2⟩, checkedType_sound h.2⟩
 
 private theorem geq_toEo (x y : Node) :
     (mkNode .GEQ #[x, y]).toEo = eoApp2 .geq x.toEo y.toEo :=

@@ -124,13 +124,15 @@ theorem bv_ones {w : Nat} (hw : w < 4294967296) :
 
 /-- What the proof needs of the zero of a kind, on operands of type `T`. -/
 theorem zero_data [LogosFacts] {k : Kind} {T : SmtType} {z : Node} {isNil : Node → Bool} {op : UserOp}
-    {nil : Nil} (hz : Absorb.zero? k T = some z) (hnil : Aci.nil? k T = some isNil)
+    {nil : Nil} {t : TypeNode} (hz : Absorb.zero? k t = some z) (hnil : Aci.nil? k t = some isNil)
+    (ht : T = t.asTy)
     (hshape : k.eoShape = .rightAssocNil op nil) :
     (∀ x y, ROf op T x → __get_zero (.Apply (.Apply (.UOp op) x) y) = z.toEo) ∧
       (∀ g x y, z.toEo ≠ .Apply (.Apply g x) y) ∧ z.toEo ≠ eOf op T ∧ z.toEo ≠ .Stuck ∧
       isNil z = false ∧ ∀ E, T ≠ .Seq E := by
+  subst T
   unfold Absorb.zero? at hz
-  split at hz
+  split at hz <;> try simp only [TypeNode.asTy, Int.toNat_ofNat]
   · obtain rfl := Option.some.inj hz
     have hs : Kind.AND.eoShape = .rightAssocNil .and (.const (.Boolean true)) := rfl
     rw [hs] at hshape; cases hshape
@@ -180,7 +182,7 @@ theorem zero_data [LogosFacts] {k : Kind} {T : SmtType} {z : Node} {isNil : Node
         | succ v => have := pow2_pos v; rw [pow_succ]; omega
       have h0 : (Node.const (.bitVector w (2 ^ w - 1))).toEo = .Binary w (2 ^ w - 1) := by rw [Node.toEo]; rfl
       refine ⟨fun x y hx => ?_, fun _ _ _ => by rw [h0]; nofun,
-        by rw [h0]; simp [eOf, typedNilOfType, hne], by rw [h0]; simp, by simp [hne], (fun _ h => by cases h)⟩
+        by rw [h0]; simp [eOf, TypeNode.asTy, typedNilOfType, hne], by rw [h0]; simp, by simp [hne], (fun _ h => by cases h)⟩
       have hx' : Node.termTy x = .BitVec w := hx
       rw [h0]; simp only [__get_zero, typeof_bv hx', __bv_bitwidth]; exact bv_ones hw.2
     · cases hz
@@ -197,12 +199,18 @@ theorem zero_data [LogosFacts] {k : Kind} {T : SmtType} {z : Node} {isNil : Node
         | succ v => have := pow2_pos v; rw [pow_succ]; omega
       have h0 : (Node.const (.bitVector w 0)).toEo = .Binary w 0 := by rw [Node.toEo]; rfl
       refine ⟨fun x y hx => ?_, fun _ _ _ => by rw [h0]; nofun,
-        by rw [h0]; simp [eOf, typedNilOfType, Ne.symm hne], by rw [h0]; simp, by simp [Ne.symm hne],
+        by rw [h0]; simp [eOf, TypeNode.asTy, typedNilOfType, Ne.symm hne], by rw [h0]; simp, by simp [Ne.symm hne],
         (fun _ h => by cases h)⟩
       have hx' : Node.termTy x = .BitVec w := hx
       rw [h0]; simp only [__get_zero, typeof_bv hx', __bv_bitwidth]; exact bv_zero hw.2
     · cases hz
   · cases hz
+
+private theorem nil_of_zero {k : Kind} {t : TypeNode} {z : Node}
+    (hz : Absorb.zero? k t = some z) : ∃ isNil, Aci.nil? k t = some isNil := by
+  unfold Absorb.zero? at hz
+  split at hz <;> first | contradiction | exact ⟨_, rfl⟩ |
+    (split at hz <;> first | contradiction | rename_i h; simp [Aci.nil?, h.2])
 
 /-- **`Absorb.check` gives Logos's `absorb`**, on a well-typed equation. -/
 theorem check_prog [LogosFacts] {a z : Node} (hd : Absorb.check a z = true) :
@@ -213,31 +221,20 @@ theorem check_prog [LogosFacts] {a z : Node} (hd : Absorb.check a z = true) :
     split at hd
     · exact ⟨_, _, rfl⟩
     · cases hd
-  obtain ⟨md, hmd⟩ : ∃ md, Aci.mode? k = some md := by
-    cases h : Aci.mode? k
-    · simp [Absorb.check, h] at hd
-    · exact ⟨_, rfl⟩
-  obtain ⟨isNil, hnil⟩ : ∃ f, Aci.nil? k (Node.app (.kind k) cs).smtTypeF = some f := by
-    cases h : Aci.nil? k (Node.app (.kind k) cs).smtTypeF
-    · simp [Absorb.check, hmd, h] at hd
-    · exact ⟨_, rfl⟩
-  obtain ⟨z', hz'⟩ : ∃ z', Absorb.zero? k (Node.app (.kind k) cs).smtTypeF = some z' := by
-    cases h : Absorb.zero? k (Node.app (.kind k) cs).smtTypeF
-    · simp [Absorb.check, hmd, hnil, h] at hd
-    · exact ⟨_, rfl⟩
-  simp only [Absorb.check, hmd, hnil, hz', Bool.and_eq_true, decide_eq_true_eq] at hd
-  obtain ⟨⟨⟨hs, hzz⟩, hocc⟩, hty⟩ := hd
+  simp only [Absorb.check, Option.any_eq_true, Option.isSome_iff_exists, Bool.and_eq_true,
+    decide_eq_true_eq] at hd
+  obtain ⟨⟨md, hmd⟩, t, ht, z', hz', ⟨⟨hs, hzz⟩, hocc⟩, hty⟩ := hd
+  obtain ⟨isNil, hnil⟩ := nil_of_zero hz'
   obtain rfl : z = z' := of_decide_eq_true hzz
   have hty' : __smtx_typeof (__eo_to_smt (eqFormula (.app (.kind k) cs) z)) = .Bool := by
-    rw [Node.smtTypeF_eq] at hty
-    rw [← Template.toEo_eq]; exact hty
+    rw [← Template.toEo_eq]; exact Node.checkedBool_sound hty
   have hEq := hty'
   rw [Node.typeof_eqFormula] at hEq
   obtain ⟨hne, -⟩ := typeof_eq_inv hEq
-  rw [Node.smtTypeF_eq] at hnil hz'
-  generalize hT : (Node.app (.kind k) cs).smtType = T at hnil hz' hne
-  obtain ⟨op, nil, hop, -, hshape, hnilE, hnilC, hR, hbw, -⟩ := kind_data hmd hnil
-  obtain ⟨hget, hzapp, hze, hzs, hzn, hnseq⟩ := zero_data hz' hnil hshape
+  have hsort := Node.checkedType_sound ht
+  generalize hT : (Node.app (.kind k) cs).smtType = T at hsort hne
+  obtain ⟨op, nil, hop, -, hshape, hnilE, hnilC, hR, hbw, -⟩ := kind_data hmd hnil hsort
+  obtain ⟨hget, hzapp, hze, hzs, hzn, hnseq⟩ := zero_data hz' hnil hsort hshape
   have inv := invOf hop hne
   have hTa : Node.termTy (Node.app (.kind k) cs).toEo = T := by rw [Node.termTy_toEo]; exact hT
   obtain ⟨hc, hRc, -⟩ := toEo_chain hshape hnilE inv hs (hR _ hTa)

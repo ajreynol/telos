@@ -24,7 +24,7 @@ variable [LogosFacts]
 theorem arithNorm_provesEq {n : Node} {o : NodeOrder} (h : ArithNormOk n (polyOf n) (arithNorm n o)) :
     ProvesEq (StaticProc.arithNormCmds n o) n (arithNorm n o) := by
   apply PolyNorm.arithNorm_provesEq_of_typeof h
-  exact LogosFacts.eo_typeof_bool _ h.2.1
+  exact LogosFacts.eo_typeof_bool _ (PolyNorm.sameArithSort_sound h.1).2
 
 /-- The Eunoia type of a well-typed equation of nodes is `Bool`. -/
 theorem eo_typeof_eqFormula {a b : Node} (h : __smtx_typeof (__eo_to_smt (eqFormula a b)) = SmtType.Bool) :
@@ -33,6 +33,7 @@ theorem eo_typeof_eqFormula {a b : Node} (h : __smtx_typeof (__eo_to_smt (eqForm
 
 theorem arithRel_provesEq {n m a b : Node} (h : ArithRelOk n m a b) :
     ProvesEq (StaticProc.arithRelCmds n m a b) n m :=
-  PolyNorm.arithRel_provesEq_of_typeof h (eo_typeof_eqFormula h.2.1) (eo_typeof_eqFormula h.2.2.2.1)
+  PolyNorm.arithRel_provesEq_of_typeof h (eo_typeof_eqFormula (PolyNorm.sameArithSort_sound h.1.1).2)
+    (eo_typeof_eqFormula (PolyNorm.checkedEq_sound h.2.1))
 
 end Telos

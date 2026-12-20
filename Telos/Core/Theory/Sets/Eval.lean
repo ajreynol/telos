@@ -32,7 +32,7 @@ def literal : TypeNode → Node → Bool
   | _, _ => false
 
 def value (T : TypeNode) (x : Node) : Bool :=
-  DtRewrite.typedAs x T &&
+  Node.typedAs x T &&
     match T with
     | .set E => (elems E x).any fun xs => xs.all (value E)
     | _ => literal T x
@@ -75,7 +75,7 @@ def result (k : Kind) (T : TypeNode) (xs ys zs : List Node) : Bool :=
   | _ => false
 
 def check (n m : Node) : Bool :=
-  (eqNode n m).smtTypeF == .Bool &&
+  (eqNode n m).checkedBool &&
   match n with
   | .app (.kind k) ⟨[a, b]⟩ =>
     match a.typeHint with

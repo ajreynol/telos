@@ -184,7 +184,7 @@ macro "typed3s" : tactic => `(tactic| first | typedN | exact typed_store x y z h
 /-- Children of the applications of an operator kind. -/
 theorem kind_children {k : Kind} (hc : (Op.kind k).childrenTypedOfParent = true) :
     ∀ xs : List Term, Typed (k.eoShape.toEo xs) → ∀ x ∈ xs, Typed x := by
-  cases k <;> simp only [Op.childrenTypedOfParent, Kind.eoShape, Bool.false_eq_true] at hc
+  cases k <;> simp [Op.childrenTypedOfParent, Kind.isQuantifier] at hc
   all_goals first
     | exact none_shape
     | exact distinct_children

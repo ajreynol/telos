@@ -1,3 +1,4 @@
+import Telos.Core.Node.CheckedTypeSound
 import Telos.Rewriter.Rules.Rules
 import Telos.Core.Node.Order
 
@@ -109,8 +110,8 @@ def byReIndexOf (n : Node) : Option (Option (Rw n)) :=
     match hr : ReSearch.indexRhs? input with
     | none => none
     | some m =>
-      if h : (Node.eqNode n m).smtTypeF == .Bool then
-        have accepted : ReSearch.IndexOk n m := ⟨input, hi, hr, beq_iff_eq.mp h⟩
+      if h : (Node.eqNode n m).checkedBool then
+        have accepted : ReSearch.IndexOk n m := ⟨input, hi, hr, h⟩
         some ⟨m, .static .reIndexOf accepted (.refl m)⟩
       else none
 
@@ -122,8 +123,8 @@ def byReReplace (n : Node) : Option (Option (Rw n)) :=
     match hr : ReSearch.replaceRhs? input with
     | none => none
     | some m =>
-      if h : (Node.eqNode n m).smtTypeF == .Bool then
-        have accepted : ReSearch.ReplaceOk n m := ⟨input, hi, hr, beq_iff_eq.mp h⟩
+      if h : (Node.eqNode n m).checkedBool then
+        have accepted : ReSearch.ReplaceOk n m := ⟨input, hi, hr, h⟩
         some ⟨m, .static .reReplace accepted (.refl m)⟩
       else none
 
@@ -135,8 +136,8 @@ def byReReplaceAll (n : Node) : Option (Option (Rw n)) :=
     match hr : ReReplaceAll.rhs? input with
     | none => none
     | some m =>
-      if h : (Node.eqNode n m).smtTypeF == .Bool then
-        have accepted : ReReplaceAll.Ok n m := ⟨input, hi, hr, beq_iff_eq.mp h⟩
+      if h : (Node.eqNode n m).checkedBool then
+        have accepted : ReReplaceAll.Ok n m := ⟨input, hi, hr, h⟩
         some ⟨m, .static .reReplaceAll accepted (.refl m)⟩
       else none
 
@@ -160,8 +161,8 @@ private def byReComposite (n m : Node) : Option (Rw n) :=
       | none => byChecker .str_in_re_eval n m
       | some .stuck => none
       | some (.value b) =>
-        if h : Node.mkBool b = m ∧ (Node.eqNode n m).smtTypeF = .Bool then
-          some ⟨m, .static .reComposite (.inr ⟨b, hs, h⟩) (.refl m)⟩
+        if h : Node.mkBool b = m ∧ (Node.eqNode n m).checkedBool then
+          some ⟨m, .static .reComposite (.inr ⟨b, hs, h.1, h.2⟩) (.refl m)⟩
         else none
   | some input =>
     Profile.time "static: side conditions" (fun _ => "str_in_re_eval") fun _ =>
@@ -180,8 +181,8 @@ def byReConsume (n : Node) : Option (Option (Rw n)) :=
     | some none => some none
     | some (some m) => some <|
       if m == n then none
-      else if ht : (Node.eqNode n m).smtTypeF == .Bool then
-        have accepted : ReConsume.Ok n m := ⟨input, hi, hr, beq_iff_eq.mp ht⟩
+      else if ht : (Node.eqNode n m).checkedBool then
+        have accepted : ReConsume.Ok n m := ⟨input, hi, hr, ht⟩
         some ⟨m, .static .reConsume accepted (.refl m)⟩
       else none
 
@@ -236,13 +237,17 @@ and width as the certificate. The product needs one extra bit. -/
 def byMulOverflow (s : Bool) (n : Node) : Option (Rw n) := do
   let .app (.kind _) ⟨[a, b]⟩ := n | none
   if hn : n = MulOverflow.lhs s a b then
-    let .BitVec w := a.smtTypeF | none
-    if h : a.smtTypeF = .BitVec w ∧ b.smtTypeF = .BitVec w ∧ 0 < w ∧ w + 1 < 4294967296 then
-      let m := MulOverflow.rhs s a b w
-      if he : (Node.eqNode n m).smtTypeF = .Bool then
-        some ⟨m, .static (.bvMulOverflow s a b w) ⟨hn, rfl, h.1, h.2.1, h.2.2.1, h.2.2.2, he⟩ (.refl m)⟩
+    match ha : a.checkedWidth with
+    | none => none
+    | some w =>
+      if h : b.checkedWidth = some w ∧ 0 < w ∧ w + 1 < 4294967296 then
+        let m := MulOverflow.rhs s a b w
+        if he : (Node.eqNode n m).checkedBool then
+          some ⟨m, .static (.bvMulOverflow s a b w)
+            ⟨hn, rfl, ha, h.1,
+              h.2.1, h.2.2, he⟩ (.refl m)⟩
+        else none
       else none
-    else none
   else none
 
 /-- Rewrite `n` to `m`, validated by a CPC rule that takes the equation
@@ -301,11 +306,11 @@ def checkBy (r : CRule) (n m : Node) : Option (Rw n) :=
   | .str_overlap_endpoints_replace => byStrOverlap .replace n m
   | .str_ctn_multiset_subset =>
     let ty := match n with
-      | .app (.kind .STRING_CONTAINS) ⟨[hay, _]⟩ => hay.smtTypeF
-      | _ => .None
+      | .app (.kind .STRING_CONTAINS) ⟨[hay, _]⟩ => hay.checkedType
+      | _ => none
     match ty with
-    | .Seq .Char => byStrMultiset n m
-    | .Seq _ =>
+    | some .string => byStrMultiset n m
+    | some (.sequence _) =>
       if SeqMultiset.handles n then
         (missingUnit n m).map fun p => ⟨m, p⟩
       else (missingUnitInConcat n m).orElse fun _ => byChecker .str_ctn_multiset_subset n m
@@ -333,8 +338,9 @@ def byReLoop (n : Node) : Option (Rw n) :=
   Profile.time "static: side conditions" (fun _ => "re_loop_elim") fun _ =>
     match hr : ReLoop.rhs? n with
     | some m =>
-      if h : (Node.eqNode n m).smtTypeF == .Bool then
-        have hok : ReLoop.Ok n m := Bool.and_eq_true_iff.mpr ⟨beq_iff_eq.mpr hr, h⟩
+      if h : (Node.eqNode n m).checkedBool then
+        have hok : ReLoop.Ok n m := Bool.and_eq_true_iff.mpr
+          ⟨beq_iff_eq.mpr hr, h⟩
         some ⟨m, .static .reLoop hok (.refl m)⟩
       else none
     | none => none

@@ -315,7 +315,7 @@ theorem bvars_cons (k : KeptTy) (ks : List KeptTy) :
 /-- The type of `(f t₁ … tₙ)`, from what `f` and the arguments keep. -/
 def apply : KeptTy → List KeptTy → KeptTy
   | .fn A R, [k] => if k.ty? = some A then .ty R else .none
-  | .uf F, k :: ks =>
+  | .uf F, k :: ks | .bvar F, k :: ks =>
     match tys (k :: ks) with
     | some ts => .ty (ts.foldl __smtx_typeof_apply F)
     | Option.none => .none

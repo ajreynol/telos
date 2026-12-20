@@ -1,3 +1,4 @@
+import Telos.Core.Node.CheckedTypeSound
 import TelosProofs.Core.Theory.Strings.ListRewrite
 
 /-! Reconstruct the two list arguments around a pair of regex operands.
@@ -97,14 +98,16 @@ private theorem contract (xs : List Node) (a b d : Node) (ys : List Node) (hd : 
 theorem provesEq [LogosFacts] {c : Step} {xs ys : List Node} {n m : Node}
     (h : c.Ok xs ys n m) : ProvesEq (StaticProc.cmds (.reConcatPair c xs ys) n m) n m := by
   obtain ⟨rfl, rfl, hc, hxy, ht⟩ := h
-  simp only [smtTypeF_eq, List.forall_mem_append] at hxy ht
+  have ht := checkedBool_sound ht
+  have hxy := allCheckedAs_sound hxy
+  simp only [smtTypeF_eq, TypeNode.asTy, List.forall_mem_append] at hxy
   change termTy (eqNode (c.lhs xs ys) (c.rhs xs ys)).toEo = _ at ht
   rw [toEo_eq] at ht
   have hx : termTy (tail xs) ≠ .None := by rw [tail_type hxy.1]; simp
   have hy : termTy (tail ys) ≠ .None := by rw [tail_type hxy.2]; simp
   cases c with
   | swap r =>
-    simp only [Step.typed, beq_iff_eq, smtTypeF_eq] at hc
+    have hc : r.smtType = .RegLan := checkedType_sound (t := .regExp) (beq_iff_eq.mp hc)
     have hr := toEo_ne_stuck (a := r) (by simp [smtTypeF_eq, hc])
     rw [StaticProc.cmds]
     refine provesEq_one ?_ ?_ ht
@@ -119,7 +122,7 @@ theorem provesEq [LogosFacts] {c : Step} {xs ys : List Node} {n m : Node}
         eqFormula, pairEo, pairEo]
       rfl
   | repeatStar r =>
-    simp only [Step.typed, beq_iff_eq, smtTypeF_eq] at hc
+    have hc : r.smtType = .RegLan := checkedType_sound (t := .regExp) (beq_iff_eq.mp hc)
     have hr := toEo_ne_stuck (a := r) (by simp [smtTypeF_eq, hc])
     rw [StaticProc.cmds]
     refine provesEq_one ?_ ?_ ht
@@ -128,7 +131,9 @@ theorem provesEq [LogosFacts] {c : Step} {xs ys : List Node} {n m : Node}
       rw [__eo_prog_re_concat_star_repeat.eq_4 _ _ _ (tail_ne _) hr (tail_ne _), ← starEo]
       exact contract xs (star r) (star r) (star r) ys (by simp [starEo])
   | merge s t =>
-    simp only [Step.typed, Bool.and_eq_true_iff, beq_iff_eq, smtTypeF_eq] at hc
+    simp only [Step.typed, Bool.and_eq_true_iff, beq_iff_eq] at hc
+    have hc : s.smtType = .Seq .Char ∧ t.smtType = .Seq .Char :=
+      ⟨checkedType_sound hc.1, checkedType_sound hc.2⟩
     have hs := toEo_ne_stuck (a := s) (by simp [smtTypeF_eq, hc.1])
     have hu := toEo_ne_stuck (a := t) (by simp [smtTypeF_eq, hc.2])
     rw [StaticProc.cmds]
@@ -146,10 +151,12 @@ namespace Nullable
 private theorem types {c : Nullable} (h : c.check = true) :
     (c.regex.smtType = .RegLan ∧ (∀ x ∈ c.before, x.smtType = .RegLan) ∧
       ∀ x ∈ c.after, x.smtType = .RegLan) ∧ HasBoolType (eqFormula c.lhs c.rhs) := by
-  simp only [check, decide_eq_true_eq, smtTypeF_eq, List.forall_mem_cons, List.forall_mem_append] at h
-  refine ⟨h.1, ?_⟩
+  obtain ⟨ht, hb⟩ := Bool.and_eq_true_iff.mp h
+  have ht := allCheckedAs_sound ht
+  simp only [smtTypeF_eq, List.forall_mem_cons, List.forall_mem_append] at ht
+  refine ⟨ht, ?_⟩
   rw [← toEo_eq]
-  exact h.2
+  exact checkedBool_sound hb
 
 private theorem premiseEo (c : Nullable) :
     c.premise.toEo = eoApp2 .str_in_re (.String []) c.regex.toEo := by

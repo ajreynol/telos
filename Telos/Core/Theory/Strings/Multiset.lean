@@ -1,10 +1,11 @@
 import Cpc.Logos
+import Telos.Core.Node.ToEo
 import Std.Data.HashMap.Basic
-import Telos.Core.Node.SmtTypeFast
+import Telos.Core.Node.CheckedType
 
 /-! Reject containment when a required character occurs too few times in the haystack. -/
 
-open Eo Smtm
+open Eo
 
 namespace Telos.StrMultiset
 
@@ -24,7 +25,7 @@ instance : LawfulBEq Atom :=
   { eq_of_beq := by intro x y h; cases x <;> cases y <;> simp_all [BEq.beq]
     rfl := by intro x; cases x <;> simp [BEq.beq] }
 
-def isString (n : Node) : Bool := n.smtTypeF == .Seq .Char
+def isString (n : Node) : Bool := n.checkedType == some .string
 
 def opaqueKind (over : Bool) : Kind → Bool
   | .ITE | .STRING_UPDATE | .STRING_CHARAT | .STRING_REPLACE_ALL | .STRING_REPLACE_RE |
@@ -89,7 +90,7 @@ def hasDeficit (hay needle : List Atom) : Bool :=
 def check (n m : Node) : Bool :=
   match n with
   | .app (.kind .STRING_CONTAINS) ⟨[hay, needle]⟩ =>
-    m == mkFalse && isString hay && (eqNode n m).smtTypeF == .Bool &&
+    m == mkFalse && isString hay && (eqNode n m).checkedBool &&
     match atoms? true hay, atoms? false needle with
     | some hs, some ns => hasDeficit hs ns
     | _, _ => false

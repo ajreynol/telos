@@ -42,7 +42,7 @@ def rhs (c : SubstrInclude) : Node := match c.rule with
     mkNode .STRING_CONCAT #[c.first, part]
 
 def check (c : SubstrInclude) : Bool :=
-  checkTyped c.first c.second c.rest && c.start.smtTypeF == .Int && c.count.smtTypeF == .Int
+  LenConcat.check c.first c.second c.rest && c.start.checkedType == some .integer && c.count.checkedType == some .integer
 
 end SubstrInclude
 end Telos

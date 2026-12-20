@@ -5,7 +5,7 @@ import Telos.Core.Theory.Quantifiers.Substitute
 
 /-! Native side conditions for quantifier rewrites. -/
 
-open Eo Smtm
+open Eo
 
 namespace Telos.QuantRewrite
 
@@ -103,14 +103,14 @@ def sameBinders (xs ys : List Node) : Bool :=
 
 def existsElimOk : Node → Node → Bool
   | .app (.kind .EXISTS) ⟨[.app (.kind .BOUND_VAR_LIST) vs, body]⟩, m =>
-    body.smtTypeF == .Bool && m == notNode (forallNode vs (notNode body))
+    body.checkedBool && m == notNode (forallNode vs (notNode body))
   | _, _ => false
 
 def varReorderingOk : Node → Node → Bool
   | .app (.kind .FORALL) ⟨.app (.kind .BOUND_VAR_LIST) xs :: body :: pats⟩,
       .app (.kind .FORALL) ⟨.app (.kind .BOUND_VAR_LIST) ys :: other :: pats'⟩ =>
     pats.length ≤ 1 && pats'.length ≤ 1 &&
-      body == other && body.smtTypeF == .Bool && xs.toList.all isBoundVar &&
+      body == other && body.checkedBool && xs.toList.all isBoundVar &&
       sameBinders xs.toList ys.toList
   | _, _ => false
 
@@ -141,7 +141,7 @@ def mergePrenexOk : Node → Node → Bool
   | n@(.app (.kind k) _), m =>
     (k == .FORALL || k == .EXISTS) &&
       let (vs, body) := mergeBinders k n
-      !vs.isEmpty && !hasBinaryHead k body && body.smtTypeF == .Bool &&
+      !vs.isEmpty && !hasBinaryHead k body && body.checkedBool &&
         m == mkNode k #[mkNode .BOUND_VAR_LIST vs.toArray, body]
   | _, _ => false
 
@@ -177,7 +177,7 @@ def binderSet (xs : List Node) : Std.HashSet QuantFreeVars.BinderKey :=
 def miniscopeIteOk : Node → Node → Bool
   | .app (.kind .FORALL) ⟨[.app (.kind .BOUND_VAR_LIST) vs, .app (.kind .ITE) ⟨[a, t, e]⟩]⟩, m =>
     m == iteNode a (forallNode vs t) (forallNode vs e) &&
-      vs.toList.all isBoundVar && t.smtTypeF == .Bool && e.smtTypeF == .Bool &&
+      vs.toList.all isBoundVar && t.checkedBool && e.checkedBool &&
       QuantFreeVars.check (binderSet vs.toList) a
   | _, _ => false
 
@@ -300,7 +300,7 @@ def shapeOk : Rule → Node → Node → Bool
   | .dtSplit => dtSplitOk
 
 def check (r : Rule) (n m : Node) : Bool :=
-  shapeOk r n m && (eqNode n m).smtTypeF == .Bool
+  shapeOk r n m && (eqNode n m).checkedBool
 
 def Ok (r : Rule) (n m : Node) : Prop := check r n m = true
 

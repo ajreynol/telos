@@ -7,9 +7,9 @@ namespace Telos.ArithMult
 
 open Node ArithRed ArithRedProof Eo Smtm SmtEval
 
-private theorem translated {x : Node} (h : isArith x.smtTypeF = true) : x.smtType ≠ .None := by
+private theorem translated {x : Node} (h : checkedArith x = true) : x.smtType ≠ .None := by
   rw [← smtTypeF_eq]
-  rcases arith_cases h with ht | ht <;> simp [ht]
+  rcases checked_cases h with ht | ht <;> simp [ht]
 
 private theorem mulEo (a b : Node) :
     (mul a b).toEo = .Apply (.Apply (.UOp .mult) a.toEo)
@@ -18,23 +18,23 @@ private theorem mulEo (a b : Node) :
 
 variable [LogosFacts]
 
-private theorem mkMul {a : Node} (ha : isArith a.smtTypeF = true) (b : Node) :
+private theorem mkMul {a : Node} (ha : checkedArith a = true) (b : Node) :
     __eo_mk_apply (.Apply (.UOp .mult) a.toEo) (__eo_mk_apply (.Apply (.UOp .mult) b.toEo)
       (__eo_nil (.UOp .mult) (__eo_typeof a.toEo))) = (mul a b).toEo := by
   rw [mulEo, typedNil]
   change _ = Term.Apply _ (.Apply _ (typedNilOfType .mult a.smtType))
-  rcases arith_cases ha with ht | ht
+  rcases checked_cases ha with ht | ht
   · rw [typeof_int ht, smtType_of ht]; rfl
   · rw [typeof_real ht, smtType_of ht]; rfl
 
-private theorem mkAdd {a b : Node} (ha : isArith a.smtTypeF = true) (hb : b.toEo ≠ .Stuck) :
+private theorem mkAdd {a b : Node} (ha : checkedArith a = true) (hb : b.toEo ≠ .Stuck) :
     __eo_mk_apply (__eo_mk_apply (.UOp .plus) a.toEo)
       (__eo_mk_apply (__eo_mk_apply (.UOp .plus) b.toEo)
         (__eo_nil (.UOp .plus) (__eo_typeof a.toEo))) = (mkNode .ADD #[a, b]).toEo := by
   rw [mkApp (by simp) (ne_stuck_arith ha), mkApp (by simp) hb,
     toEo_typed2 (k := .ADD) (op := .plus) rfl, typedNil]
   change _ = Term.Apply _ (.Apply _ (typedNilOfType .plus a.smtType))
-  rcases arith_cases ha with ht | ht
+  rcases checked_cases ha with ht | ht
   · rw [typeof_int ht, smtType_of ht]; rfl
   · rw [typeof_real ht, smtType_of ht]; rfl
 
@@ -42,7 +42,7 @@ theorem tangent_provesEq {x y a b n m : Node} {geq : Bool}
     (h : (StaticProc.arithMultTangent x y a b geq).Ok n m) :
     ProvesEq ((StaticProc.arithMultTangent x y a b geq).cmds n m) n m := by
   obtain ⟨rfl, rfl, hok⟩ := h
-  simp only [tangentOk, Bool.and_eq_true, beq_iff_eq] at hok
+  simp only [tangentOk, Bool.and_eq_true] at hok
   obtain ⟨⟨⟨⟨⟨hx, hy⟩, ha⟩, hb⟩, hbx⟩, ht⟩ := hok
   refine Template.provesEq_one ?_ ?_ ?_
   · refine cmdTranslationOk_of_args
@@ -64,7 +64,7 @@ theorem tangent_provesEq {x y a b n m : Node} {geq : Bool}
         toEo_k2 (k := .SUB) (op := .neg) rfl,
         toEo_typed2 (k := .ADD) (op := .plus) rfl, mulEo, __eo_mk_apply]
   · rw [← Template.toEo_eq]
-    exact (smtTypeF_eq _).symm.trans ht
+    exact checkedBool_sound ht
 
 theorem bound_provesEq {pos : Bool} {k : Kind} {u x y n m : Node}
     (h : (StaticProc.arithMultBound pos k u x y).Ok n m) :
@@ -72,7 +72,8 @@ theorem bound_provesEq {pos : Bool} {k : Kind} {u x y n m : Node}
   obtain ⟨rfl, rfl, hok⟩ := h
   simp only [boundOk, Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at hok
   obtain ⟨⟨⟨hk, hu⟩, hs⟩, ht⟩ := hok
-  rw [smtTypeF_eq] at ht hs
+  have ht := checkedBool_sound ht
+  have hs := checkedBool_sound hs
   have hne := ne_stuck_arith hu
   have hz : (zeroOf u).toEo ≠ .Stuck := by
     unfold zeroOf; split <;> simp [toEo_intC, toEo_ratC]

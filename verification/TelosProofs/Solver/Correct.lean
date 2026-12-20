@@ -58,11 +58,8 @@ theorem inputAssertions_bool {sc : Script} {as : List Node} (h : inputAssertions
       simp only [Except.ok.injEq] at h
       subst h
       intro a ha
-      have := List.all_eq_true.1 hall a ha
-      simp only [beq_iff_eq] at this
-      unfold HasBoolType
-      rw [← this, Node.smtTypeF_eq]
-      rfl
+      rw [Node.allCheckedBool_eq] at hall
+      exact Node.checkedBool_sound (List.all_eq_true.1 hall a ha)
     · simp at h
 
 /-- `ppInput` reads the assertions by `inputAssertions`. -/

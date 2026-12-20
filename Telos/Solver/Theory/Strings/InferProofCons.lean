@@ -139,7 +139,7 @@ partial def normSkolems (t : Node) : RwS (Node × Option EqProof) := do
       | none => return (t, none)
       | some (_, pk') => return (k, compose q (some (.symm pk')))
   | .app op cs =>
-    if !op.eoShape.substCongruent then return (t, none)
+    if !op.substOk then return (t, none)
     let rs ← cs.mapM normSkolems
     if rs.all (·.2.isNone) then return (t, none)
     else return (.app op (rs.map (·.1)), some (.congAt t (rs.map (·.2))))
@@ -155,7 +155,7 @@ partial def bridgeSkolems (a b : Node) : RwS (Option EqProof) := do
     return compose qa (compose m (qb.map .symm))
   match a, b with
   | .app op cs, .app op' ds =>
-    if op == op' && cs.size == ds.size && op.eoShape.substCongruent then
+    if op == op' && cs.size == ds.size && op.substOk then
       let mut args : Array (Option EqProof) := #[]
       for (c, d) in cs.zip ds do
         if c == d then args := args.push none
@@ -271,7 +271,7 @@ private partial def extfSubst (eqs : Std.HashMap Key (Node × Nat))
   modify (·.insert key none)
   let mut result := none
   if let .app op cs := t then
-    if op.eoShape.substCongruent then
+    if op.substOk then
       let childDepth := match t.getKind with
         | .NOT | .EQUAL | .STRING_CONCAT => depth
         | _ => depth + 1
@@ -464,11 +464,12 @@ def eagerBranch (c : Node) (i : Nat) : M (Node × Nat) := do
   let .app (.kind .STRING_CONTAINS) #[x, y] := c | throw "expected containment"
   let pol := (← get).A[i]? == some c
   let lem := eagerContainsCpc x y
-  if h : StringsReduce.sameSeq x y = true ∧ (StringsReduce.Reduce.contains x y).smtTypeF = .Bool ∧ lem.smtTypeF = .Bool then
+  if h : StringsReduce.sameSeq x y = true ∧ (StringsReduce.Reduce.contains x y).checkedBool ∧ lem.checkedBool then
     let .app (.kind .ITE) #[_, a, b] := lem | throw "expected a conditional reduction"
     let br := if pol then a else b
     let sel := Node.mkNode .ITE #[Node.mkBool pol, a, b]
-    let pl : EqProof := .symm (.ofStatic (.stringContains x y) Node.mkTrue lem ⟨rfl, rfl, h⟩)
+    let pl : EqProof := .symm (.ofStatic (.stringContains x y) Node.mkTrue lem
+      ⟨rfl, rfl, h.1, h.2.1, h.2.2⟩)
     let ps : EqProof := .trans (.symm (.congAt lem #[some (.assume i), none, none])) pl
     return ← litFact (.trans (.trans (.rw br) (.symm (.rw sel))) ps)
   throw "ill-typed containment"
@@ -480,11 +481,11 @@ def concatLprop (rev : Bool) (e l : Nat) : M (Node × Nat) := do
   let some (.app (.kind .EQUAL) #[t, s]) := A[e]? | throw "expected equality"
   let some (.app (.kind .GT) #[.app (.kind .STRING_LENGTH) #[a], .app (.kind .STRING_LENGTH) #[b]]) :=
     A[l]? | throw "expected a strict length comparison"
-  match hn : ConcatEq.nilOf t.smtTypeF with
+  match hn : ConcatEq.nilFor t with
   | some N =>
     let L := lemma (ConcatEq.hyp t s) (longer a b) (lprop rev N a b)
     if h : ConcatEq.head? rev t = some a ∧ ConcatEq.head? rev s = some b ∧
-        N.smtTypeF = t.smtTypeF ∧ (ConcatEq.splitRest rev a b).smtTypeF = t.smtTypeF ∧
+        (ConcatEq.splitRest rev a b).checkedType = t.checkedType ∧
         ok (ConcatEq.hyp t s) (longer a b) (lprop rev N a b) then
       let p := EqProof.ofStatic (.concatLprop rev t s a b N) Node.mkTrue L ⟨rfl, rfl, h.1, h.2.1, hn, h.2.2⟩
       return ← lemmaFact L (.symm p) [e, l]
@@ -503,11 +504,12 @@ def concatCprop (rev : Bool) (e l : Nat) : M (Node × Nat) := do
   let some (.const (.string w)) := ConcatEq.head? rev s | throw "expected a leading constant"
   let C := cprop rev u w v
   if h : ConcatEq.head? rev t = some u ∧ second? rev t = some (.const (.string v)) ∧
-      ConcatEq.head? rev s = some (.const (.string w)) ∧ t.smtTypeF = .Seq .Char ∧
+      ConcatEq.head? rev s = some (.const (.string w)) ∧ t.checkedType = some .string ∧
       2 ≤ w.length ∧ w.length < 4294967296 ∧ v.length < 4294967296 ∧
       ok (ConcatEq.hyp t s) (ConcatEq.lenNonZero u) C then
     let L := ConcatEq.csplitLemma t s u C
-    let p := EqProof.ofStatic (.concatCprop rev t s u w v) Node.mkTrue L ⟨rfl, rfl, h⟩
+    let p := EqProof.ofStatic (.concatCprop rev t s u w v) Node.mkTrue L
+      ⟨rfl, rfl, h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2⟩
     return ← lemmaFact L (.symm p) [e, l]
   throw "invalid constant propagation"
 
@@ -515,8 +517,9 @@ open StringsInference in
 /-- Split off the first `k` characters of `x` using the nonnegativity and length premises. -/
 def decomposeAt (x k : Node) (i j : Nat) : M (Node × Nat) := do
   let L := lemma (nonneg k) (bound x k) (decompose x k)
-  if h : StringsReduce.seqArg x = true ∧ k.smtTypeF = .Int ∧ ok (nonneg k) (bound x k) (decompose x k) then
-    let p := EqProof.ofStatic (.stringDecompose x k) Node.mkTrue L ⟨rfl, rfl, h⟩
+  if h : StringsReduce.seqArg x = true ∧ k.checkedType = some .integer ∧ ok (nonneg k) (bound x k) (decompose x k) then
+    let p := EqProof.ofStatic (.stringDecompose x k) Node.mkTrue L
+      ⟨rfl, rfl, h.1, h.2.1, h.2.2⟩
     return ← lemmaFact L (.symm p) [i, j]
   throw "invalid decomposition"
 
@@ -528,14 +531,16 @@ def combineMemberships (isInter : Bool) (i j : Nat) : M (Node × Nat) := do
   let some (.app (.kind .STRING_IN_REGEXP) #[x, r]) := A[i]? | throw "expected a membership"
   let some (.app (.kind .STRING_IN_REGEXP) #[y, s]) := A[j]? | throw "expected a membership"
   if isInter then
-    if h : x = y ∧ x.smtTypeF = .Seq .Char ∧ ok (mem x r) (mem x s) (inter x r s) then
+    if h : x = y ∧ x.checkedType = some .string ∧ ok (mem x r) (mem x s) (inter x r s) then
       let L := lemma (mem x r) (mem x s) (inter x r s)
-      let p := EqProof.ofStatic (.reInter x r s) Node.mkTrue L ⟨rfl, rfl, h.2⟩
+      let p := EqProof.ofStatic (.reInter x r s) Node.mkTrue L
+        ⟨rfl, rfl, h.2.1, h.2.2⟩
       return ← lemmaFact L (.symm p) [i, j]
   else
-    if h : x.smtTypeF = .Seq .Char ∧ ok (mem x r) (mem y s) (concat x r y s) then
+    if h : x.checkedType = some .string ∧ ok (mem x r) (mem y s) (concat x r y s) then
       let L := lemma (mem x r) (mem y s) (concat x r y s)
-      let p := EqProof.ofStatic (.reConcat x r y s) Node.mkTrue L ⟨rfl, rfl, h⟩
+      let p := EqProof.ofStatic (.reConcat x r y s) Node.mkTrue L
+        ⟨rfl, rfl, h.1, h.2⟩
       return ← lemmaFact L (.symm p) [i, j]
   throw "invalid membership premises"
 
@@ -697,7 +702,7 @@ partial def purifyOriginalM (t : Node) : StateM (Std.HashMap Key (Option (EqProo
       | some (q, u') => pure (some (.trans pk q, u'))
       | none => pure (some (pk, u))
     | .app op cs =>
-      if !op.eoShape.substCongruent then pure none else do
+      if !op.substOk then pure none else do
       let rs ← cs.mapM purifyOriginalM
       if rs.all Option.isNone then pure none
       else pure (some (.congAt t (rs.map (·.map (·.1))), .app op ((cs.zip rs).map fun (c, r) => (r.map (·.2)).getD c)))
@@ -1281,8 +1286,10 @@ def prove (id : String) (P : Array Node) (conc : Node) : RwS (Option (Node × Eq
       let .app (.kind .EQUAL) #[.app (.kind .SEQ_UNIT) #[x], .app (.kind .SEQ_UNIT) #[y]] := h
         | throw "expected an equality of units"
       let L := Node.mkNode .IMPLIES #[StringsInference.unitEq x y, Node.eqNode x y]
-      if hok : (StringsInference.unitEq x y).smtTypeF = .Bool ∧ QuantFreeVars.closed (StringsInference.unitEq x y) = true ∧ (Node.eqNode x y).smtTypeF = .Bool then
-        let q := EqProof.ofStatic (.seqUnitInj x y) Node.mkTrue L ⟨rfl, rfl, hok⟩
+      if hok : (StringsInference.unitEq x y).checkedBool ∧
+          QuantFreeVars.closed (StringsInference.unitEq x y) = true ∧ (Node.eqNode x y).checkedBool then
+        let q := EqProof.ofStatic (.seqUnitInj x y) Node.mkTrue L
+          ⟨rfl, rfl, hok.1, hok.2.1, hok.2.2⟩
         let (_, c) ← lemmaFact L (.symm q) [p]
         closeImplies h conc c
       else throw "invalid unit equality"

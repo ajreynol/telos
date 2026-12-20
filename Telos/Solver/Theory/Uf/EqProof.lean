@@ -106,7 +106,7 @@ def ofRw {n : Node} (r : Rw n) : EqProof := .cert n r.1 r.2
 skolem has the same type as `t`, so an ill-typed term cannot be certified. -/
 def purify (t : Node) : EqProof :=
   .symm (.staticT .purify t (Node.mkPurifySkolem t) (Thunk.mk fun _ =>
-    ⟨decide (t.smtTypeF ≠ .None), fun h => ⟨rfl, of_decide_eq_true h⟩⟩))
+    ⟨t.checkedType.isSome, fun h => ⟨rfl, h⟩⟩))
 
 /-- What an assumption gives. -/
 def assumptionEq (l : Node) : Node × Node :=
@@ -144,7 +144,7 @@ def check (A : Array Node) : EqProof → Option (Node × Node)
     let root ← A[src.root]?
     let t ← follow root src.path
     let .app op cs := t | none
-    if !op.eoShape.substCongruent || !op.childrenTypedOfParent then none
+    if !op.substOk then none
     if args.size != cs.size then none
     let ds ← checkArgs A cs args.toList 0
     some (t, .app op ds.toArray)
@@ -168,18 +168,18 @@ def check (A : Array Node) : EqProof → Option (Node × Node)
     let l ← ls[k]?
     if checkFalses A (ls.toList.eraseIdx k) qs then some (l, Node.mkTrue) else none
   | .congAt t args => do
-    if !decide t.WellTyped then none
+    if !t.checkedType.isSome then none
     let .app op cs := t | none
-    if !op.eoShape.substCongruent || !op.childrenTypedOfParent then none
+    if !op.substOk then none
     if args.size != cs.size then none
     let ds ← checkArgs A cs args.toList 0
     some (t, .app op ds.toArray)
-  | .rw t => if decide t.WellTyped then some (t, Telos.rewrite t) else none
-  | .rwAt o t => if decide t.WellTyped then some (t, Telos.rewrite t o) else none
+  | .rw t => if t.checkedType.isSome then some (t, Telos.rewrite t) else none
+  | .rwAt o t => if t.checkedType.isSome then some (t, Telos.rewrite t o) else none
   | .staticT _ n m ok => if ok.get.1 then some (n, m) else none
-  | .cert n m _ => if decide n.WellTyped then some (n, m) else none
+  | .cert n m _ => if n.checkedType.isSome then some (n, m) else none
   | .implies h F q =>
-    if closedAssumptions #[h] && decide (h.smtType = .Bool) && check #[h] q == some (assumptionEq F) then
+    if closedAssumptions #[h] && h.checkedBool && check #[h] q == some (assumptionEq F) then
       some (assumptionEq (.app (.kind .IMPLIES) #[h, F]))
     else none
   | .multAbs plan qs =>

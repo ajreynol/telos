@@ -20,10 +20,10 @@ private theorem instTypes_sound [LogosFacts] {vs ts : List Node} (h : instTypes 
     cases ts with
     | nil => cases v <;> simp [instTypes] at h
     | cons t ts =>
-      cases v <;> simp only [instTypes, Bool.and_eq_true_iff, beq_iff_eq, bne_iff_ne] at h
+      cases v <;> simp only [instTypes, Bool.and_eq_true_iff] at h
       all_goals try contradiction
       rename_i x T
-      obtain ⟨⟨ht, hty⟩, hvs⟩ := h
+      obtain ⟨ht, hvs⟩ := h
       obtain ⟨hl, hv, htrans, hi⟩ := instTypes_sound hvs
       refine ⟨by simp [hl], ?_, ?_, ?_⟩
       · intro v hm
@@ -31,10 +31,9 @@ private theorem instTypes_sound [LogosFacts] {vs ts : List Node} (h : instTypes 
         · rfl
         · exact hv v hm
       · refine ⟨?_, htrans⟩
-        show t.smtType ≠ .None
-        rwa [← smtTypeF_eq]
+        exact typedAs_wellTyped ht
       · rw [List.map_cons, List.map_cons, eoList, eoList, Node.toEo, __is_instantiation,
-          DtRewrite.typeOf hty, requires_self (DtRewrite.sortNotStuck T), hi]
+          DtRewrite.typeOf (typedAs_sound ht), requires_self (DtRewrite.sortNotStuck T), hi]
 termination_by vs.length
 
 private theorem substRun {vs ts : List Node} {body F : Node} {rename : Bool}
@@ -86,7 +85,7 @@ private theorem validVars_sound [LogosFacts] {vs : List Node} (h : validVars vs 
     __eo_and (__is_var_list (eoList (vs.map Node.toEo)))
       (__eo_eq (__eo_list_setof .__eo_List_cons (eoList (vs.map Node.toEo)))
         (eoList (vs.map Node.toEo))) = .Boolean true := by
-  simp only [validVars, Bool.and_eq_true_iff, List.all_eq_true, bne_iff_ne] at h
+  simp only [validVars, Bool.and_eq_true_iff, List.all_eq_true] at h
   obtain ⟨ha, hd⟩ := h
   have hv := fun v hm => (ha v hm).1
   have hn := QuantRewrite.nodupBinderTerms hv (QuantRewrite.distinctBinders_sound hd).1
@@ -103,8 +102,7 @@ private theorem validVars_sound [LogosFacts] {vs : List Node} (h : validVars vs 
     obtain ⟨hv, ht⟩ := ha v (by simp)
     obtain ⟨hs, hi⟩ := ih (fun t hm => ha t (List.mem_cons_of_mem _ hm))
     refine ⟨⟨?_, hs⟩, ?_⟩
-    · show v.smtType ≠ .None
-      rwa [← smtTypeF_eq]
+    · exact checkedType_wellTyped ht
     · rw [List.map_cons, eoList, __is_var_list, boundTerm hv]
       exact hi
 
@@ -134,6 +132,7 @@ theorem alpha_provesEq [LogosFacts] {vs ts : List Node} {n m : Node}
     (h : (StaticProc.quantAlpha vs ts).Ok n m) :
     ProvesEq ((StaticProc.quantAlpha vs ts).cmds n m) n m := by
   obtain ⟨hr, ht⟩ := h
+  have ht := Node.checked_bool ht
   unfold alpha? at hr
   split at hr
   next hg =>
@@ -197,13 +196,13 @@ private theorem mkSkolems (q : Node) (hq : q.toEo ≠ .Stuck) (xs : List Term) (
 
 private theorem not_closed {q : Node} (hc : closed q = true) : closed (notNode q) = true := by
   rw [closed, scan]
-  simp [notNode, mkNode, children, shapeOk, Kind.eoShape, Arity.accepts, appChildren, childScope?]
+  simp [notNode, mkNode, children, kindOk, Kind.hasTypedList, Kind.hasFixedList, kindOp, appChildren, childScope?]
   split <;> exact hc
 
 private theorem check_skolem {q : Node} (hc : closed q = true) (i : Nat) :
     check {} (skolemAt q i) = true := by
   rw [check, scan]
-  simp only [skolemAt, children, beq_self_eq_true, Array.size, List.length_cons, List.length_nil,
+  simp only [skolemAt, children, SkolemId.numCacheVals, beq_self_eq_true, Array.size, List.length_cons, List.length_nil,
     ite_true, childScope?, Bool.true_or, Option.getD_some, skolemChildren, List.all_map,
     Function.comp_def]
   apply List.all_eq_true.mpr
@@ -223,12 +222,13 @@ theorem instantiate_provesEq [LogosFacts] {q : Node} {ts : List Node} {F n m : N
   next cs =>
     split at hok
     next vs body rest hp =>
-      simp only [Bool.and_eq_true_iff, beq_iff_eq] at hok
+      simp only [Bool.and_eq_true_iff] at hok
       obtain ⟨⟨⟨⟨⟨⟨hr, hq⟩, hf⟩, hc⟩, ht⟩, hcheck⟩, hs⟩ := hok
       obtain ⟨hlen, hvars, htrans, hinst⟩ := instTypes_sound ht
       obtain rfl : cs = ⟨.app (.kind .BOUND_VAR_LIST) vs :: body :: rest⟩ :=
         Array.toList_inj.mp (QuantSubstitute.binderParts_shape hp)
-      rw [smtTypeF_eq] at hq hf
+      have hq := checkedBool_sound hq
+      have hf := checkedBool_sound hf
       refine provesEq_scoped (r := .instantiate) ?_ hq hc ?_ hf
       · change __eo_translatable_list (eoList (ts.map Node.toEo)) = true
         exact (eo_translatable_list_eq_true _).mpr htrans
@@ -251,7 +251,7 @@ theorem skolemize_provesEq [LogosFacts] {q F n m : Node}
     split at hok
     next vs body rest hp =>
       dsimp only at hok
-      simp only [Bool.and_eq_true_iff, beq_iff_eq] at hok
+      simp only [Bool.and_eq_true_iff] at hok
       obtain ⟨⟨⟨⟨⟨⟨hr, hq⟩, hf⟩, hc⟩, hav⟩, hd⟩, hs⟩ := hok
       have hv := List.all_eq_true.mp hav
       have hn := QuantRewrite.nodupBinderTerms hv (QuantRewrite.distinctBinders_sound hd).1
@@ -270,7 +270,8 @@ theorem skolemize_provesEq [LogosFacts] {q F n m : Node}
         rw [← he]
         simpa only [List.length_map, Array.length_toList, Int.natCast_zero] using
           mkSkolems q hne (vs.toList.map Node.toEo) 0
-      rw [smtTypeF_eq] at hq hf
+      have hq := checkedBool_sound hq
+      have hf := checkedBool_sound hf
       refine provesEq_scoped (r := .skolemize) (args := .nil) rfl hq (not_closed hc) ?_ hf
       show __eo_prog_skolemize (Proof.pf (notNode q).toEo) = _
       rw [ScopedLemma.not_toEo, he, eoApp2, __eo_prog_skolemize.eq_1]

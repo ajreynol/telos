@@ -2,8 +2,6 @@ import Telos.Core.Theory.Strings.Multiset
 
 /-! Empty-sequence containment when the needle is a singleton sequence. -/
 
-open Eo Smtm
-
 namespace Telos.SeqMultiset
 
 open Node
@@ -14,7 +12,7 @@ def handles : Node → Bool
   | _ => false
 
 def check (n m : Node) : Bool :=
-  handles n && m == mkFalse && (eqNode n m).smtTypeF == .Bool
+  handles n && m == mkFalse && (eqNode n m).checkedBool
 
 def Ok (n m : Node) : Prop := check n m = true
 

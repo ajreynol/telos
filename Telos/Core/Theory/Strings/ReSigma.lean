@@ -2,7 +2,7 @@ import Telos.Core.Theory.Strings.ReLoop
 
 /-! Membership in a concatenation of `re.allchar` and `(re.* re.allchar)`. -/
 
-open Eo Smtm
+open Eo
 
 namespace Telos.ReSigma
 
@@ -49,7 +49,7 @@ def rhs? (starred : Bool) : Node → Option Node
 def rule (starred : Bool) : CRule := if starred then .str_in_re_sigma_star else .str_in_re_sigma
 
 def check (starred : Bool) (n m : Node) : Bool :=
-  rhs? starred n == some m && (eqNode n m).smtTypeF == .Bool
+  rhs? starred n == some m && (eqNode n m).checkedBool
 
 def Ok (starred : Bool) (n m : Node) : Prop := check starred n m = true
 
@@ -81,13 +81,13 @@ decreasing_by
 def concatStarRhs? : Node → Option Node
   | .app (.kind .STRING_IN_REGEXP)
       ⟨[.app (.kind .STRING_CONCAT) ⟨a :: b :: cs⟩, r@(.app (.kind .REGEXP_STAR) ⟨[body]⟩)]⟩ =>
-    if a.smtTypeF == .Seq .Char && fixedLength? body == some 1 then
+    if a.checkedType == some .string && fixedLength? body == some 1 then
       some (mkNode .AND ((a :: b :: cs).map (membership · r)).toArray)
     else none
   | _ => none
 
 def concatStarCheck (n m : Node) : Bool :=
-  concatStarRhs? n == some m && (eqNode n m).smtTypeF == .Bool
+  concatStarRhs? n == some m && (eqNode n m).checkedBool
 
 def concatStarOk (n m : Node) : Prop := concatStarCheck n m = true
 

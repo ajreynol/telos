@@ -1,6 +1,6 @@
 import Cpc.Logos
 import Telos.Core.Native.StringEval
-import Telos.Core.Node.SmtTypeFast
+import Telos.Core.Node.CheckedType
 import Telos.Core.RatFast
 
 /-!
@@ -79,8 +79,8 @@ def foldBits (f : Int → Int → Int → Int) (w : Nat) (nil : Int) : List Node
 
 def bitChain (f : Int → Int → Int → Int) (nil : Nat → Int) : List Node → Option Node
   | cs@(x :: _ :: _) =>
-    match x.smtTypeF with
-    | .BitVec w =>
+    match x.checkedWidth with
+    | some w =>
       if w < 4294967296 then
         (foldBits f w (nil w) cs).map fun v => .const (.bitVector w v)
       else none
@@ -103,12 +103,12 @@ def concatBits : List Node → Option (Int × Int)
 /-- Bit-vector operations over literals. The width query only needs the operand's type. -/
 def bvValue : Kind → List Node → Option Node
   | .BITVECTOR_SIZE, [x] =>
-    match x.smtTypeF with
-    | .BitVec w => some (.const (.integer w))
+    match x.checkedWidth with
+    | some w => some (.const (.integer w))
     | _ => none
   | .BITVECTOR_CONCAT, cs@(x :: _ :: _) =>
-    match x.smtTypeF with
-    | .BitVec _ => (concatBits cs).map fun (w, v) => .const (.bitVector w v)
+    match x.checkedWidth with
+    | some _ => (concatBits cs).map fun (w, v) => .const (.bitVector w v)
     | _ => none
   | .BITVECTOR_NOT, [.const (.bitVector w v)] =>
     if 0 ≤ w && w < 4294967296 then
@@ -252,7 +252,7 @@ def value : Node → Option Node
 
 /-- The side condition of a step from `n` to its value `m`: `m` is the value,
 and `(= n m)` is well typed. -/
-def Ok (n m : Node) : Prop := value n = some m ∧ (Node.eqNode n m).smtTypeF = .Bool
+def Ok (n m : Node) : Prop := value n = some m ∧ (Node.eqNode n m).checkedBool = true
 
 instance (n m : Node) : Decidable (Ok n m) := by unfold Ok; infer_instance
 

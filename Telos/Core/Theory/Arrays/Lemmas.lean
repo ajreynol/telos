@@ -1,4 +1,3 @@
-import Telos.Core.Node.SmtTypeFast
 import Telos.Core.Theory.Quantifiers.FreeVars
 
 /-!
@@ -41,11 +40,9 @@ def row (contra : Bool) (a i e j : Node) : Node :=
 
 /-- What the proof of `row` needs of its terms. -/
 def rowOk (contra : Bool) (a i e j : Node) : Bool :=
-  decide ((rowHyp contra a i e j).smtTypeF = .Bool) &&
-    decide ((rowConc contra a i e j).smtTypeF = .Bool) &&
-    decide (a.smtTypeF ≠ .None) && decide (i.smtTypeF ≠ .None) && decide (j.smtTypeF ≠ .None) &&
-    decide ((select (store a i e) j).smtTypeF ≠ .None) &&
-    QuantFreeVars.closed (rowHyp contra a i e j)
+  let hyp := rowHyp contra a i e j
+  allCheckedBool [hyp, rowConc contra a i e j] &&
+    allChecked [a, i, j, select (store a i e) j] && QuantFreeVars.closed hyp
 
 def extHyp (a b : Node) : Node := notNode (eqNode a b)
 
@@ -55,14 +52,13 @@ def extConc (a b : Node) : Node :=
 def ext (a b : Node) : Node := mkNode .IMPLIES #[extHyp a b, extConc a b]
 
 def extOk (a b : Node) : Bool :=
-  decide ((extHyp a b).smtTypeF = .Bool) && decide ((extConc a b).smtTypeF = .Bool) &&
+  allCheckedBool [extHyp a b, extConc a b] &&
     QuantFreeVars.closed (extHyp a b)
 
 /-- `(= (select (store a i e) i) e)`. -/
 def row1 (a i e : Node) : Node := eqNode (select (store a i e) i) e
 
 def row1Ok (a i e : Node) : Bool :=
-  decide ((row1 a i e).smtTypeF = .Bool) && decide (i.smtTypeF ≠ .None) &&
-    decide ((select (store a i e) i).smtTypeF ≠ .None)
+  (row1 a i e).checkedBool && allChecked [i, select (store a i e) i]
 
 end Telos.ArraysLemma

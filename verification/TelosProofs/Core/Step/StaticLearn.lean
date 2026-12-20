@@ -1,3 +1,4 @@
+import Telos.Core.Node.CheckedTypeSound
 import Telos.Core.Step.StaticLearn
 import TelosProofs.Core.Step.Tri
 import TelosProofs.Core.Theory.Arith.ArithRed
@@ -169,7 +170,7 @@ private theorem ofBounds [LogosFacts] {M : SmtModel} (hM : model_wf M) {a b : No
       rcases hr with rfl | rfl <;> rfl
     have e : Holds M (mkNode (if lower then .GEQ else .LEQ) #[iteNode c x y, m]) := by
       apply (comparison M lower _ _).2
-      rw [smtTypeF_eq] at hc
+      have hc := Node.checkedBool_sound hc
       obtain ⟨v, hv⟩ := LogosFacts.eval_bool M c.toSmt hM hc
       have hi : val M (iteNode c x y) = __smtx_model_eval_ite (.Boolean v) (val M x) (val M y) := by
         unfold val Node.toSmt
@@ -211,7 +212,7 @@ private theorem implication [LogosFacts] {M : SmtModel} (hM : model_wf M) {a b :
 theorem equiv [LogosFacts] {l : Node} (h : check l) : mkTrue.Equiv l := by
   unfold check at h
   obtain ⟨ht, h⟩ := Bool.and_eq_true_iff.mp h
-  rw [beq_iff_eq, smtTypeF_eq] at ht
+  have ht := Node.checkedBool_sound ht
   refine (Node.equiv_iff _ _).2 ⟨?_, ?_, fun M hM => ?_⟩
   · simp [WellTyped, smtType, toSmt_mkTrue, typeof_true]
   · rw [toSmt_mkTrue, typeof_true]

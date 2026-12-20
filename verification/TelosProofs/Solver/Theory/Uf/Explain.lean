@@ -377,7 +377,7 @@ theorem edgeFull_sound {C : ExCtx} {n : Nat} (hF : QF C n) (hA : QA C n) (cur ne
     by_cases hop : (op != op') = true
     · rw [ite_t hop] at h; exact absurd h bind_failure
     rw [ite_f hop] at h
-    by_cases hsh : (!(op.eoShape.substCongruent && op.childrenTypedOfParent)) = true
+    by_cases hsh : (!op.substOk) = true
     · rw [ite_t hsh] at h; exact absurd h bind_failure
     rw [ite_f hsh] at h
     by_cases hty : (!C.typedBelowRoot (Node.app op cs)) = true
@@ -399,7 +399,7 @@ theorem edgeFull_sound {C : ExCtx} {n : Nat} (hF : QF C n) (hA : QA C n) (cur ne
     have hop' : op = op' := by simpa using hop
     subst hop'
     have hsh' : op.eoShape.substCongruent = true ∧ op.childrenTypedOfParent = true := by
-      simpa using hsh
+      simpa [Op.substOk_eq] using hsh
     have hty' : C.typedBelowRoot (.app op cs) = true := by simpa using hty
     have hm' := (by simpa using hm : argsMatch cs ds _ = true)
     rw [hcur, hnext]

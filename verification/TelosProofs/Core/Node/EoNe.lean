@@ -1,3 +1,4 @@
+import Telos.Core.Node.CheckedTypeSound
 import TelosProofs.Core.Template
 import Telos.Core.Node.EoNe
 
@@ -332,8 +333,11 @@ theorem spineSkAcc {id : SkolemId} (hid : id.isEoOther = false) (xs : List Term)
   unfold skCheck at hc
   split at hc
   · rename_i o ar heq
-    simp only [SkolemId.spineAccepts, heq] at hacc
-    simp only [heq, AppShape.toEo, hacc, ↓reduceIte]
+    have har : ar.accepts xs.length = true := by
+      cases id <;> simp_all [SkolemId.spineAccepts, SkolemId.isEoOther, SkolemId.eoShape,
+        SkolemId.numCacheVals, Arity.accepts]
+      all_goals rw [← heq.2]; rfl
+    simp only [heq, AppShape.toEo, har, ↓reduceIte]
     exact ⟨o, rfl, beq_iff_eq.mp hc⟩
   · rw [hid] at hc; cases hc
   · cases hc
@@ -400,11 +404,12 @@ theorem view_spec {n : Node} {k : EoKey} {xs : List Node} (hv : n.eoView = some 
     split at hv
     · cases hv
     · rename_i hid
-      simp only [Bool.or_eq_true, Bool.not_eq_true', not_or] at hid
+      have hacc : id.spineAccepts cs.size = true := by simpa using hid
       simp only [Option.some.injEq, Prod.mk.injEq] at hv
       obtain ⟨rfl, rfl⟩ := hv
-      have hid1 : id.isEoOther = false := by simpa using hid.1
-      obtain ⟨o, he, ho⟩ := spineSkAcc hid1 (cs.toList.map Node.toEo) (by simpa using hid.2)
+      have hid1 : id.isEoOther = false := by
+        simpa using (Bool.and_eq_true_iff.mp hacc).1
+      obtain ⟨o, he, ho⟩ := spineSkAcc hid1 (cs.toList.map Node.toEo) (by simpa using hacc)
       rw [Node.toEo_app] at hs ⊢
       simp only [Op.eoShape, nodeEoShape, Node.skolem_toEo, spine_skolem hid1] at hs ⊢
       rw [he] at hs ⊢
@@ -431,8 +436,10 @@ theorem eoNeF_sound : ∀ (fuel : Nat) (a b : Node), Node.eoNeF fuel a b = true 
   | 0, _, _, h => by simp [Node.eoNeF] at h
   | fuel + 1, a, b, h => by
     unfold Node.eoNeF at h
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+    simp only [Bool.and_eq_true] at h
     obtain ⟨⟨ha, hb⟩, h⟩ := h
+    have ha := Node.checked_ne_none ha
+    have hb := Node.checked_ne_none hb
     split at h
     · rename_i ka xs kb ys hva hvb
       intro heq

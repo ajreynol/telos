@@ -74,7 +74,7 @@ def mergeStrRuns (n : Node) : Option (Rw n) := do
     let r ← byAci n (mkNode .REGEXP_CONCAT grouped)
     r.next? fun m => match m with
       | .app op ds =>
-        if hop : op.eoShape.isChildCongruent = true then
+        if hop : op.isChildCongruent = true then
           if hwt : op.childrenTypedOfParent = true then some (Rw.congr op ds merge hop (.inl hwt))
           else none
         else none

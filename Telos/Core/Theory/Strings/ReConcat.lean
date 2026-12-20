@@ -33,12 +33,12 @@ def Step.rhs (c : Step) (xs ys : List Node) : Node := match c with
   | .merge s t => single xs (literal (mkNode .STRING_CONCAT #[s, t])) ys
 
 def Step.typed : Step → Bool
-  | .swap r | .repeatStar r => r.smtTypeF == .RegLan
-  | .merge s t => s.smtTypeF == .Seq .Char && t.smtTypeF == .Seq .Char
+  | .swap r | .repeatStar r => r.checkedType == some .regExp
+  | .merge s t => s.checkedType == some .string && t.checkedType == some .string
 
 def Step.Ok (c : Step) (xs ys : List Node) (n m : Node) : Prop :=
   n = c.lhs xs ys ∧ m = c.rhs xs ys ∧ c.typed = true ∧
-    (∀ x ∈ xs ++ ys, x.smtTypeF = .RegLan) ∧ (eqNode n m).smtTypeF = .Bool
+    allCheckedAs .regExp (xs ++ ys) = true ∧ (eqNode n m).checkedBool = true
 
 instance (c : Step) (xs ys : List Node) (n m : Node) : Decidable (c.Ok xs ys n m) := by
   unfold Step.Ok
@@ -64,8 +64,7 @@ def lhs (c : Nullable) :=
 def rhs (c : Nullable) := single c.before universal c.after
 
 def check (c : Nullable) : Bool :=
-  decide ((∀ x ∈ c.regex :: (c.before ++ c.after), x.smtTypeF = .RegLan) ∧
-    (eqNode c.lhs c.rhs).smtTypeF = .Bool)
+  allCheckedAs .regExp (c.regex :: (c.before ++ c.after)) && (eqNode c.lhs c.rhs).checkedBool
 
 end Nullable
 end Telos.ReConcat

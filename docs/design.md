@@ -109,13 +109,28 @@ translation or SMT typing. Quantifier scopes identify variables by name
 and native sort. Strategies can ask `Node.typeHint` for a native sort on
 well-typed input. A hint cannot certify a rewrite.
 
-Checked typing still uses Logos's SMT types. `Node.fastTy` in
-[`SmtTypeFast.lean`](../Telos/Core/Node/SmtTypeFast.lean) computes the result on
-demand. Indexed operators use the integer indices stored in the node.
-Each query shares subterm results. The SAT certificate checker shares a
-typing cache across clause checks. Independent queries can still repeat work.
-`Node.fastTy_sound` proves agreement with the translation when these rules
-apply. `Node.smtTypeF` still has a translation fallback for uncovered terms.
+### Checking terms
+
+[`Node.checkedType`](../Telos/Core/Node/CheckedType.lean) returns a Telos
+`TypeNode` when it can establish the type. It checks declarations, operands,
+indices and binder structure directly on nodes. A malformed or unsupported
+term returns `none`. The caller must handle this result. The checker has no
+translation fallback. In particular, two failed checks do not establish
+that two operands have the same type.
+
+The frontend, preprocessing passes, rewrite rules and solver certificates
+use these checks. A query shares results for subterms and declared sorts.
+Use `Node.allChecked`, `Node.allCheckedAs` or `Node.allCheckedBool` to share
+the traversal across a list. SAT certificate checking keeps a
+`Node.CheckCache` across clauses. Independent queries can repeat work.
+
+[`Node.checkedType_sound`](../Telos/Core/Node/CheckedTypeSound.lean)
+proves that every successful result agrees with the SMT type of the
+translated node. This is a one-way guarantee. The proof uses the existing
+typing lemmas in [`SmtTypeFast.lean`](../Telos/Core/Node/SmtTypeFast.lean).
+Their SMT types and the interpretation `TypeNode.asTy` do not enter the
+native check. Proof output still uses `Node.smtTypeF`, which can fall back
+to translation.
 
 ### Remaining runtime dependencies
 
@@ -136,6 +151,12 @@ The inventory counts both CPC replay sites under the rewriter. The solver
 uses `rewriteByNodes` for RARE rules. Only the theory fallback can still
 replay a CPC step while solving. Other code still translates nodes to
 `Eo.Term` or uses telos's copies of Logos functions.
+
+Model lookup compares a declared Telos sort with the type already stored
+in a model entry. Tuple selection checks the fields on the existing value.
+The [model representation](../Telos/Solver/Theory/ModelValue.lean) still
+carries SMT types and datatype declarations. Model construction, value
+typing and witness enumeration still use them.
 The [baseline](../scripts/logos-runtime-baseline.json) counts
 declarations that handle these terms separately from calls to Logos.
 The stricter `--check-no-spec` check also counts calls to functions defined
@@ -143,9 +164,8 @@ in telos's own specification files, including ordinary node operations.
 
 ### Next steps
 
-1. Give checked typing and model values native representations. Move
-   the correspondence with Logos's SMT types and the translation proofs
-   to verification.
+1. Migrate model values, function tables and model keys to Telos sorts.
+   Keep the correspondence with Logos's model in the verification proofs.
 2. Represent proof requests with Telos rules and node arguments. Move CPC
    rule names, term construction and command emission behind proof export.
 3. Remove the remaining [theory replay](../Telos/Rewriter/Theory/Common.lean)

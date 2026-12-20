@@ -28,7 +28,7 @@ def rhs (c : SubstrConcatTail) : Node :=
   mkNode .STRING_SUBSTR #[LenConcat.concatOf c.second c.rest, c.offset, c.count]
 
 def check (c : SubstrConcatTail) : Bool :=
-  LenConcat.check c.first c.second c.rest && c.start.smtTypeF == .Int && c.count.smtTypeF == .Int
+  LenConcat.check c.first c.second c.rest && c.start.checkedType == some .integer && c.count.checkedType == some .integer
 
 end SubstrConcatTail
 end Telos

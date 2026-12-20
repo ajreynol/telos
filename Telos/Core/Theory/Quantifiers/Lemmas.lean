@@ -10,7 +10,7 @@ def bindings (vs ts : List Node) : QuantSubstitute.Bindings :=
   (vs.zip ts).map fun (v, t) => (binderKey v, t)
 
 def validVars (vs : List Node) : Bool :=
-  vs.all (fun v => isBoundVar v && v.smtTypeF != .None) &&
+  vs.all (fun v => isBoundVar v && v.checkedType.isSome) &&
     QuantRewrite.distinctBinders (vs.map binderKey) {}
 
 /-- Neither the old nor the new names may occur free. Other variables
@@ -24,7 +24,7 @@ def alpha? (n : Node) (vs ts : List Node) : Option Node :=
 def instTypes : List Node → List Node → Bool
   | [], [] => true
   | .boundVar _ T :: vs, t :: ts =>
-    t.smtTypeF != .None && varTy T == some t.smtTypeF && instTypes vs ts
+    t.typedAs T && instTypes vs ts
   | _, _ => false
 
 /-- The solver substitutes in trigger annotations too. CPC sees only the
@@ -37,7 +37,7 @@ def instantiateOk (q : Node) (ts : List Node) (F : Node) : Bool :=
   | .app (.kind .FORALL) cs =>
     match QuantSubstitute.binderParts cs.toList with
     | some (vs, body, rest) =>
-      rest.length ≤ 1 && q.smtTypeF == .Bool && F.smtTypeF == .Bool && closed q &&
+      rest.length ≤ 1 && q.checkedBool && F.checkedBool && closed q &&
         instTypes vs.toList ts && ts.all (check {}) &&
         substOk vs.toList ts body F
     | none => false
@@ -55,7 +55,7 @@ def skolemizeOk (q F : Node) : Bool :=
     match QuantSubstitute.binderParts cs.toList with
     | some (vs, body, rest) =>
       let ts := skolems q 0 vs.size
-      rest.length ≤ 1 && (notNode q).smtTypeF == .Bool && F.smtTypeF == .Bool &&
+      rest.length ≤ 1 && (notNode q).checkedBool && F.checkedBool &&
         closed q && vs.toList.all isBoundVar &&
         QuantRewrite.distinctBinders (vs.toList.map binderKey) {} &&
         substOk vs.toList ts (notNode body) F

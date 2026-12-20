@@ -65,9 +65,9 @@ def premise (c : SeqEmpty) : Option (Node × Node) := match c.op with
   | .lenZero | .indexSelf _ => none
 
 def Ok (c : SeqEmpty) : Prop :=
-  ConcatEq.nilOf c.s.smtTypeF = some c.empty ∧ c.empty.smtTypeF = c.s.smtTypeF ∧
-    (eqNode c.lhs c.rhs).smtTypeF = .Bool ∧ (∀ a ∈ c.args, a.WellTyped) ∧
-    ∀ p ∈ c.premise, p.1.WellTyped
+  ConcatEq.nilFor c.s = some c.empty ∧
+    (eqNode c.lhs c.rhs).checkedBool ∧ Node.allChecked c.args ∧
+    ∀ p ∈ c.premise, p.1.checkedType.isSome
 
 instance (c : SeqEmpty) : Decidable c.Ok := by unfold Ok; infer_instance
 

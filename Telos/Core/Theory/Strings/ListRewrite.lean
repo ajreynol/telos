@@ -26,7 +26,7 @@ def rhs (inter : Bool) (s a b : Node) (cs : List Node) : Node :=
 
 def Ok (inter : Bool) (s a b : Node) (cs : List Node) (n m : Node) : Prop :=
   n = lhs inter s a b cs ∧ m = rhs inter s a b cs ∧
-    s.smtTypeF = .Seq .Char ∧ ∀ r ∈ a :: b :: cs, r.smtTypeF = .RegLan
+    s.checkedType = some .string ∧ allCheckedAs .regExp (a :: b :: cs)
 
 instance (inter : Bool) (s a b : Node) (cs : List Node) (n m : Node) :
     Decidable (Ok inter s a b cs n m) := by unfold Ok; infer_instance
@@ -68,7 +68,7 @@ def rhs (c : ReConstElim) : Node := match c.rule with
   | .whole member => if member then c.literal else mkNode .REGEXP_NONE #[]
 
 def check (c : ReConstElim) : Bool :=
-  decide (c.str.smtTypeF = .Seq .Char ∧ ∀ r ∈ c.regex :: c.rest, r.smtTypeF = .RegLan)
+  c.str.checkedType == some .string && allCheckedAs .regExp (c.regex :: c.rest)
 
 end ReConstElim
 
@@ -89,7 +89,7 @@ def rhs (dropEmpty : Bool) (xs ys : List Node) : Node :=
 
 def Ok (dropEmpty : Bool) (xs ys : List Node) (n m : Node) : Prop :=
   n = lhs dropEmpty xs ys ∧ m = rhs dropEmpty xs ys ∧ xs ++ ys ≠ [] ∧
-    (∀ x ∈ xs ++ ys, x.smtTypeF = .RegLan) ∧ (eqNode n m).smtTypeF = .Bool
+    allCheckedAs .regExp (xs ++ ys) ∧ (eqNode n m).checkedBool
 
 instance (dropEmpty : Bool) (xs ys : List Node) (n m : Node) :
     Decidable (Ok dropEmpty xs ys n m) := by unfold Ok; infer_instance
@@ -117,9 +117,9 @@ def rhs := mkNode .REGEXP_NONE #[]
 def premise (c : ReInterConflict) := eqNode c.s c.t
 
 def check (c : ReInterConflict) : Bool :=
-  decide (c.s.smtTypeF = .Seq .Char ∧ c.t.smtTypeF = .Seq .Char ∧
-    (∀ x ∈ c.before ++ c.middle ++ c.after, x.smtTypeF = .RegLan) ∧
-    (eqNode c.lhs rhs).smtTypeF = .Bool)
+  c.s.checkedType == some .string && c.t.checkedType == some .string &&
+    allCheckedAs .regExp (c.before ++ c.middle ++ c.after) &&
+    (eqNode c.lhs rhs).checkedBool
 
 end ReInterConflict
 
@@ -135,7 +135,7 @@ def rhs (a : Node) (cs : List Node) (z : Node) : Node :=
   mkNode .STRING_CONCAT #[rev z, rev (LenConcat.concatOf a cs)]
 
 def check (a : Node) (cs : List Node) (z : Node) : Bool :=
-  LenConcat.checkTyped a z cs
+  LenConcat.check a z cs
 
 def Ok (a : Node) (cs : List Node) (z n m : Node) : Prop :=
   n = lhs a cs z ∧ m = rhs a cs z ∧ check a cs z = true

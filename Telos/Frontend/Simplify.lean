@@ -1,4 +1,5 @@
 import Telos.Frontend.ProofCheck
+import Telos.Core.Node.CheckedType
 import Telos.Frontend.Script
 import Telos.Core.Node.PrintLet
 import Telos.Rewriter.Rewrite
@@ -31,7 +32,7 @@ def simplify (sc : Script) (q : Query) (withProof : Bool) (strictUserPatterns : 
   match q.node with
   | .error e => { source := q.source, output := .error e }
   | .ok t =>
-    if !decide t.WellTyped then
+    if t.checkedType.isNone then
       { source := q.source, output := .error "the term is not well typed" }
     else
       let r := rewriteCert t (strictUserPatterns := strictUserPatterns)

@@ -1,5 +1,5 @@
 import Cpc.Logos
-import Telos.Core.Node.SmtTypeFast
+import Telos.Core.Node.CheckedType
 
 /-!
 # Symbolic integer and bit-vector conversions
@@ -12,15 +12,15 @@ concatenates bits from high to low, taking bit `i` from the residue modulo
 
 namespace Telos.BvConvert
 
-open Node Smtm
+open Node
 
 inductive Direction where
   | toInt
   | toBv
 
-def Direction.argType : Direction → Nat → SmtType
-  | .toInt, w => .BitVec w
-  | .toBv, _ => .Int
+def Direction.argType : Direction → Nat → TypeNode
+  | .toInt, w => .bitVector w
+  | .toBv, _ => .integer
 
 def lhs : Direction → Node → Nat → Node
   | .toInt, b, _ => mkNode .BITVECTOR_UBV_TO_INT #[b]

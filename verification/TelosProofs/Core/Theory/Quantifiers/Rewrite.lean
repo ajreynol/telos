@@ -92,7 +92,7 @@ private theorem existsElim_step {n m : Node} (h : existsElimOk n m = true) :
   next vs body =>
     simp only [Bool.and_eq_true_iff, beq_iff_eq] at h
     obtain ⟨ht, rfl⟩ := h
-    have hb := Template.toEo_ne_stuck (a := body) (by rw [ht]; decide)
+    have hb := Template.toEo_ne_stuck (a := body) (by rw [checked_bool ht]; decide)
     change __eo_prog_exists_elim
       (eqFormula (existsNode vs body) (notNode (forallNode vs (notNode body)))) =
         eqFormula (existsNode vs body) (notNode (forallNode vs (notNode body)))
@@ -109,7 +109,7 @@ private theorem reordering_step {n m : Node} (h : varReorderingOk n m = true) :
     simp only [Bool.and_eq_true_iff, beq_iff_eq] at h
     obtain ⟨⟨⟨⟨⟨hl, hl'⟩, he⟩, ht⟩, hv⟩, hp⟩ := h
     subst other
-    have hb := Template.toEo_ne_stuck (a := body) (by rw [ht]; decide)
+    have hb := Template.toEo_ne_stuck (a := body) (by rw [checked_bool ht]; decide)
     have hx : ∀ t ∈ xs.toList.map Node.toEo, t ≠ .Stuck := by
       rintro _ hm
       obtain ⟨v, hv', rfl⟩ := List.mem_map.mp hm
@@ -225,7 +225,7 @@ private theorem mergePrenex_step {n m : Node} (h : mergePrenexOk n m = true) :
         List.isEmpty_eq_false_iff] at h'
       obtain ⟨hk, ⟨⟨⟨hne, hhead⟩, ht⟩, hm⟩⟩ := h'
       obtain ⟨xs, f, hf⟩ := mergeOrigin hk (n := n) (by rw [he]; exact hne)
-      have hg := mergeBinders_prog hk n [] (by rw [he]; exact hhead) (by rw [he]; exact ht)
+      have hg := mergeBinders_prog hk n [] (by rw [he]; exact hhead) (by rw [he]; exact checked_bool ht)
       simp only [he, List.nil_append] at hg
       subst m
       have hr := binderEo hk vs.toArray body [] (by decide)
@@ -250,7 +250,7 @@ theorem provesEq [LogosFacts] {r : Rule} {n m : Node} (h : Ok r n m) : ProvesEq 
   obtain ⟨hs, ht⟩ := Bool.and_eq_true_iff.mp h
   have ht' : HasBoolType (eqFormula n m) := by
     rw [← Template.toEo_eq]
-    exact (smtTypeF_eq _).symm.trans (beq_iff_eq.mp ht)
+    exact checkedBool_sound ht
   have harg : cArgListTranslationOk (.cons (eqFormula n m) .nil) :=
     ⟨by rw [eoHasSmtTranslation, ht']; simp, trivial⟩
   cases r

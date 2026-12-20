@@ -1,4 +1,4 @@
-import Telos.Core.Node.SmtTypeFast
+import Telos.Core.Node.CheckedType
 import Telos.Core.Node.Key
 
 /-!
@@ -54,12 +54,12 @@ def expand (w : Nat) (rec : Node → Poly) (n : Node) : Poly :=
   | .app (.kind k) cs =>
     match k, cs.toList with
     | .BITVECTOR_NEG, [x] =>
-      if x.smtTypeF = .BitVec w then neg (rec x) else atom n
+      if x.checkedWidth = some w then neg (rec x) else atom n
     | .BITVECTOR_SUB, [x, y] =>
-      if x.smtTypeF = .BitVec w ∧ y.smtTypeF = .BitVec w then rec x ++ neg (rec y) else atom n
+      if x.checkedWidth = some w ∧ y.checkedWidth = some w then rec x ++ neg (rec y) else atom n
     | _, _ =>
       if (k = .BITVECTOR_ADD ∨ k = .BITVECTOR_MULT) ∧ 2 ≤ cs.size ∧ cs.size ≤ 2048 ∧
-          (∀ c ∈ cs.toList, c.smtTypeF = .BitVec w) then
+          allCheckedAs (.bitVector w) cs.toList = true then
         (chain (k == .BITVECTOR_MULT) (cs.toList.map rec)).getD (atom n)
       else atom n
   | _ => atom n
@@ -103,9 +103,9 @@ def vanishes (w : Nat) (p : Poly) : Bool :=
   (p.foldr collect []).all fun a => a.2 % modulus == 0
 
 def check (n m : Node) : Bool :=
-  match n.smtTypeF with
-  | .BitVec w =>
-    0 < w && m.smtTypeF == .BitVec w &&
+  match n.checkedWidth with
+  | some w =>
+    0 < w && m.checkedWidth == some w &&
       let t := normalize w [n, m]
       vanishes w (lookup t n ++ neg (lookup t m))
   | _ => false
@@ -113,8 +113,8 @@ def check (n m : Node) : Bool :=
 /-- Rewriting an equality preserves the difference of its two sides,
 possibly up to sign when the rewriter exchanges the sides. -/
 def EqOk (w : Nat) (flip : Bool) (l r a b n m : Node) : Prop :=
-  n = eqNode l r ∧ m = eqNode a b ∧ n.smtTypeF = .Bool ∧ m.smtTypeF = .Bool ∧
-    0 < w ∧ (∀ x ∈ [l, r, a, b], x.smtTypeF = .BitVec w) ∧
+  n = eqNode l r ∧ m = eqNode a b ∧ n.checkedBool = true ∧ m.checkedBool = true ∧
+    0 < w ∧ allCheckedAs (.bitVector w) [l, r, a, b] = true ∧
     let t := normalize w [l, r, a, b]
     let lhs := lookup t l ++ neg (lookup t r)
     let rhs := if flip then lookup t b ++ neg (lookup t a) else lookup t a ++ neg (lookup t b)

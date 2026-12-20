@@ -23,8 +23,8 @@ def bound (pos : Bool) (k : Kind) (m x y : Node) : Node :=
 
 def boundOk (pos : Bool) (k : Kind) (m x y : Node) : Bool :=
   (k == .EQUAL || k == .LT || k == .LEQ || k == .GT || k == .GEQ) &&
-    isArith m.smtTypeF && (mkNode k #[x, y]).smtTypeF == .Bool &&
-    (bound pos k m x y).smtTypeF == .Bool
+    checkedArith m && (mkNode k #[x, y]).checkedBool &&
+    (bound pos k m x y).checkedBool
 
 /-- Compare `x*y` with its tangent plane at `(a,b)`. -/
 def tangentLhs (x y a b : Node) (geq : Bool) : Node :=
@@ -40,8 +40,8 @@ def tangent (x y a b : Node) (geq : Bool) : Node :=
   eqNode (tangentLhs x y a b geq) (tangentRhs x y a b geq)
 
 def tangentOk (x y a b : Node) (geq : Bool) : Bool :=
-  isArith x.smtTypeF && isArith y.smtTypeF && isArith a.smtTypeF && isArith b.smtTypeF &&
-    isArith (mul b x).smtTypeF && (tangent x y a b geq).smtTypeF == .Bool
+  checkedArith x && checkedArith y && checkedArith a && checkedArith b &&
+    checkedArith (mul b x) && (tangent x y a b geq).checkedBool
 
 /-- Each additional pair of a nonzero factor preserves the product's sign. -/
 def stripPairs (x : Node) : List Node → List Node
@@ -69,9 +69,10 @@ def literals : Node → List Node
 def signOk (h m n : Node) : Bool :=
   match m with
   | .app (.kind .MULT) cs =>
-    2 ≤ cs.size && isArith m.smtTypeF && cs.all (fun x => x.smtTypeF == m.smtTypeF) &&
-      h.smtTypeF == .Bool && (productSign (literals h) cs.toList).any fun pos =>
-        (signLit pos m).smtTypeF == .Bool && n == mkNode .IMPLIES #[h, signLit pos m]
+    2 ≤ cs.size && m.checkedType.any fun t =>
+      numeric t && allCheckedAs t cs.toList && h.checkedBool &&
+        (productSign (literals h) cs.toList).any fun pos =>
+          (signLit pos m).checkedBool && n == mkNode .IMPLIES #[h, signLit pos m]
   | _ => false
 
 end Telos.ArithMult

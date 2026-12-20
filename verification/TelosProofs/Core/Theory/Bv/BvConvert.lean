@@ -1,3 +1,4 @@
+import Telos.Core.Node.CheckedTypeSound
 import TelosProofs.Core.Theory.Arith.ArithRed
 import TelosProofs.Core.Native.EvalConst
 import Telos.Core.Step.Static
@@ -251,9 +252,9 @@ theorem provesEq [LogosFacts] {dir : BvConvert.Direction} {a n m : Node} {w : Na
     ProvesEq (StaticProc.cmds (.bvConvert dir a w) n m) n m := by
   obtain ⟨rfl, rfl, ha, hw, he⟩ := h
   have hEq : termTy (eqFormula (BvConvert.lhs dir a w) (BvConvert.rhs dir a w)) = .Bool := by
-    rw [← Template.toEo_eq, termTy_toEo, ← smtTypeF_eq]
-    exact he
-  have haN : a.toEo ≠ .Stuck := toEo_ne_stuck (by rw [ha]; cases dir <;> simp [BvConvert.Direction.argType])
+    rw [← Template.toEo_eq, termTy_toEo]
+    exact Node.checkedBool_sound he
+  have haN : a.toEo ≠ .Stuck := toEo_ne_stuck (Node.checked_ne_none (by simp [ha]))
   have hmN : (BvConvert.rhs dir a w).toEo ≠ .Stuck := by
     apply toEo_ne_stuck
     have hEq' := hEq
@@ -266,7 +267,9 @@ theorem provesEq [LogosFacts] {dir : BvConvert.Direction} {a n m : Node} {w : Na
     show termTy _ ≠ _
     rw [hEq]; simp
   · cases dir
-    · exact uintProgram ((smtTypeF_eq _).symm.trans ha) hw haN hmN
-    · exact intProgram ((smtTypeF_eq _).symm.trans ha) hw haN hmN
+    · have ht := Node.checkedType_sound ha
+      simp [BvConvert.Direction.argType, TypeNode.asTy] at ht
+      exact uintProgram ht hw haN hmN
+    · exact intProgram (Node.checkedType_sound ha) hw haN hmN
 
 end Telos.BvConvertProof

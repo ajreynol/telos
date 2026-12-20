@@ -660,7 +660,7 @@ private theorem sides_sound [LogosFacts] (hM : model_wf M) {r : WordRule} {n m :
 theorem equiv [LogosFacts] {r : WordRule} {n m : Node} (h : r.Ok n m) (hn : n.WellTyped) :
     n.Equiv m := by
   obtain ⟨hs, ht⟩ := h
-  rw [Node.smtTypeF_eq, Node.smtTypeF_eq] at ht
+  have ht := Node.sameCheckedType_sound ht
   refine (Node.equiv_iff _ _).2 ⟨hn, ht, fun M hM => ?_⟩
   rw [sides_sound hM hs]
   exact LogosFacts.value_rel_refl _

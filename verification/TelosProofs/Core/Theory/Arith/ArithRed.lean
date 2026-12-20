@@ -1,3 +1,4 @@
+import Telos.Core.Node.CheckedTypeSound
 import TelosProofs.Core.Native.EvalConst
 import Telos.Core.Theory.Arith.ArithRed
 
@@ -77,9 +78,38 @@ theorem smtType_of {x : Node} {S : SmtType} (h : x.smtTypeF = S) : x.smtType = S
 theorem ne_stuck_of {x : Node} {S : SmtType} (h : x.smtTypeF = S) (hS : S ≠ .None) :
     x.toEo ≠ .Stuck := toEo_ne_stuck (by rw [h]; exact hS)
 
+noncomputable def isArith : SmtType → Bool
+  | .Int | .Real => true
+  | _ => false
+
+noncomputable def isInt : SmtType → Bool
+  | .Int => true
+  | _ => false
+
+theorem numeric_sound {t : TypeNode} (ht : numeric t = true) :
+    isArith t.asTy = true := by
+  cases t <;> first | contradiction | rfl
+
+theorem checked_numeric {x : Node} (h : checkedArith x = true) : isArith x.smtTypeF = true := by
+  rw [checkedArith, Option.any_eq_true] at h
+  obtain ⟨t, hx, ht⟩ := h
+  rw [checked_smtTypeF hx]
+  exact numeric_sound ht
+
+theorem checkedInt_eq {x : Node} (h : checkedArith x = true) :
+    checkedInt x = isInt x.smtTypeF := by
+  rw [checkedArith, Option.any_eq_true] at h
+  obtain ⟨t, hx, ht⟩ := h
+  rw [checkedInt, hx, checked_smtTypeF hx]
+  cases t <;> first | contradiction | rfl
+
 theorem arith_cases {x : Node} (h : isArith x.smtTypeF = true) :
     x.smtTypeF = .Int ∨ x.smtTypeF = .Real := by
   revert h; unfold isArith; split <;> simp_all
+
+theorem checked_cases {x : Node} (h : checkedArith x = true) :
+    x.smtTypeF = .Int ∨ x.smtTypeF = .Real :=
+  arith_cases (checked_numeric h)
 
 theorem toEo_divz (a : Node) : (applyUF (mkSkolem .DIV_BY_ZERO #[]) #[a]).toEo =
     .Apply (.UOp ._at_div_by_zero) a.toEo :=
@@ -201,33 +231,33 @@ theorem typeof_real {x : Node} (h : x.smtTypeF = .Real) : __eo_typeof x.toEo = .
     (by simp [__eo_to_smt_type, __smtx_type_wf, __smtx_type_wf_component, __smtx_type_wf_rec,
       SmtEval.native_and, __smtx_inhabited_type]) hx
 
-theorem toReal_toEo {x : Node} (h : isArith x.smtTypeF = true) :
+theorem toReal_toEo {x : Node} (h : checkedArith x = true) :
     (toReal x).toEo = __eo_ite (__eo_eq (__eo_typeof x.toEo) (.UOp .Int))
       (.Apply (.UOp .to_real) x.toEo) x.toEo := by
-  rcases arith_cases h with hx | hx
-  · simp [toReal, isInt, hx, typeof_int hx, toEo_k1 (k := .TO_REAL) rfl, __eo_eq, __eo_ite,
+  rcases checked_cases h with hx | hx
+  · simp [toReal, checkedInt_eq h, isInt, hx, typeof_int hx, toEo_k1 (k := .TO_REAL) rfl, __eo_eq, __eo_ite,
       native_teq, native_ite]
-  · simp [toReal, isInt, hx, typeof_real hx, __eo_eq, __eo_ite, native_teq, native_ite]
+  · simp [toReal, checkedInt_eq h, isInt, hx, typeof_real hx, __eo_eq, __eo_ite, native_teq, native_ite]
 
-theorem zeroOf_toEo {x : Node} (h : isArith x.smtTypeF = true) :
+theorem zeroOf_toEo {x : Node} (h : checkedArith x = true) :
     (zeroOf x).toEo = __arith_mk_zero (__eo_typeof x.toEo) := by
-  rcases arith_cases h with hx | hx
-  · simp [zeroOf, isInt, hx, typeof_int hx, toEo_intC, __arith_mk_zero]
-  · simp [zeroOf, isInt, hx, typeof_real hx, toEo_ratC, __arith_mk_zero, native_mk_rational]
+  rcases checked_cases h with hx | hx
+  · simp [zeroOf, checkedInt_eq h, isInt, hx, typeof_int hx, toEo_intC, __arith_mk_zero]
+  · simp [zeroOf, checkedInt_eq h, isInt, hx, typeof_real hx, toEo_ratC, __arith_mk_zero, native_mk_rational]
 
-theorem typeof_arith {x : Node} (h : isArith x.smtTypeF = true) :
+theorem typeof_arith {x : Node} (h : checkedArith x = true) :
     __eo_typeof x.toEo = if isInt x.smtTypeF then .UOp .Int else .UOp .Real := by
-  rcases arith_cases h with hx | hx
+  rcases checked_cases h with hx | hx
   · simp [isInt, hx, typeof_int hx]
   · simp [isInt, hx, typeof_real hx]
 
 omit [LogosFacts] in
-theorem ne_stuck_arith {x : Node} (h : isArith x.smtTypeF = true) : x.toEo ≠ .Stuck :=
-  toEo_ne_stuck (by rcases arith_cases h with hx | hx <;> rw [hx] <;> simp)
+theorem ne_stuck_arith {x : Node} (h : checkedArith x = true) : x.toEo ≠ .Stuck :=
+  toEo_ne_stuck (by rcases checked_cases h with hx | hx <;> rw [hx] <;> simp)
 
 omit [LogosFacts] in
-theorem int_of {x : Node} (h : isInt x.smtTypeF = true) : x.smtTypeF = .Int := by
-  revert h; unfold isInt; split <;> simp_all
+theorem int_of {x : Node} (h : checkedInt x = true) : x.smtTypeF = .Int :=
+  checked_smtTypeF (t := .integer) (eq_of_beq h)
 
 omit [LogosFacts] in
 theorem divTotalLemma_gen {a b k : Node} (h : ∀ i, b ≠ .const (.integer i)) :
@@ -302,18 +332,18 @@ theorem predOf_toEo {t : Node} (hok : Ok t = true) :
   · -- abs
     rename_i u
     have hs := ne_stuck_arith hok
-    rcases arith_cases hok with hu | hu
+    rcases checked_cases hok with hu | hu
     all_goals simp [mkNode, eqNode, iteNode, Node.toEo_app, Op.eoShape, Kind.eoShape, AppShape.toEo,
-      Arity.accepts, __arith_reduction_pred, zeroOf, isInt, hu, typeof_arith hok, mkApp, hs,
+      Arity.accepts, __arith_reduction_pred, zeroOf, checkedInt_eq hok, isInt, hu, typeof_arith hok, mkApp, hs,
       toEo_intC, toEo_ratC, __arith_mk_zero, native_mk_rational]
   · -- /
     rename_i u v
     simp only [Bool.and_eq_true] at hok
     have hus := ne_stuck_arith hok.1
     have hvs := ne_stuck_arith hok.2
-    rcases arith_cases hok.1 with hu | hu <;> rcases arith_cases hok.2 with hv | hv
+    rcases checked_cases hok.1 with hu | hu <;> rcases checked_cases hok.2 with hv | hv
     all_goals simp [mkNode, eqNode, iteNode, Node.toEo_app, Op.eoShape, Kind.eoShape, AppShape.toEo,
-      Arity.accepts, __arith_reduction_pred, zeroOf, toReal, isInt, hu, hv, typeof_arith hok.1,
+      Arity.accepts, __arith_reduction_pred, zeroOf, toReal, checkedInt_eq hok.1, checkedInt_eq hok.2, isInt, hu, hv, typeof_arith hok.1,
       typeof_arith hok.2, mkApp, hus, hvs, toEo_intC, toEo_ratC, __arith_mk_zero, toEo_divz,
       __eo_eq, __eo_ite, native_teq, native_ite, native_mk_rational]
   · -- /_total
@@ -321,21 +351,21 @@ theorem predOf_toEo {t : Node} (hok : Ok t = true) :
     simp only [Bool.and_eq_true] at hok
     have hus := ne_stuck_arith hok.1
     have hvs := ne_stuck_arith hok.2
-    rcases arith_cases hok.2 with hv | hv
+    rcases checked_cases hok.2 with hv | hv
     · have hvT : __smtx_typeof (__eo_to_smt v.toEo) = _ := smtType_of hv
       have hr := typeof_tm_real (ty_to_real hvT)
       have hn := ty_to_real hvT
-      rcases arith_cases hok.1 with hu | hu
+      rcases checked_cases hok.1 with hu | hu
       all_goals simp [mkNode, eqNode, notNode, Node.toEo_app, Op.eoShape, Kind.eoShape,
         AppShape.toEo, Arity.accepts, Nil.eval, eoRightAssocNil, eoApp2, __arith_reduction_pred,
-        toReal, isInt, hu, hv, typeof_arith hok.1, typeof_arith hok.2, mkApp, hus, hvs, toEo_ratC,
+        toReal, checkedInt_eq hok.1, checkedInt_eq hok.2, isInt, hu, hv, typeof_arith hok.1, typeof_arith hok.2, mkApp, hus, hvs, toEo_ratC,
         toEo_purifyN, typedNil, typedNilOfType, hn, hr, __eo_eq, __eo_ite, native_teq, native_ite,
         __eo_nil, __eo_nil_mult, __arith_mk_one, native_mk_rational]
     · have hvT : __smtx_typeof (__eo_to_smt v.toEo) = _ := smtType_of hv
-      rcases arith_cases hok.1 with hu | hu
+      rcases checked_cases hok.1 with hu | hu
       all_goals simp [mkNode, eqNode, notNode, Node.toEo_app, Op.eoShape, Kind.eoShape,
         AppShape.toEo, Arity.accepts, Nil.eval, eoRightAssocNil, eoApp2, __arith_reduction_pred,
-        toReal, isInt, hu, hv, typeof_arith hok.1, typeof_arith hok.2, mkApp, hus, hvs, toEo_ratC,
+        toReal, checkedInt_eq hok.1, checkedInt_eq hok.2, isInt, hu, hv, typeof_arith hok.1, typeof_arith hok.2, mkApp, hus, hvs, toEo_ratC,
         toEo_purifyN, typedNil, typedNilOfType, hvT, __eo_eq, __eo_ite, native_teq, native_ite,
         __eo_nil, __eo_nil_mult, __arith_mk_one, native_mk_rational]
   · -- div

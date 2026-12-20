@@ -1,3 +1,4 @@
+import Telos.Core.Node.CheckedTypeSound
 import Telos.Rewriter.Rules.Pattern
 
 /-!
@@ -45,11 +46,11 @@ def congrArg (n : Node) (i : Nat) (f : (c : Node) → Option (Rw c)) : Option (R
   match n with
   | .app op cs =>
     if hi : i < cs.size then
-      if hop : op.eoShape.isChildCongruent = true then
+      if hop : op.isChildCongruent = true then
         if hwt : op.childrenTypedOfParent = true ∨ Profile.time "types"
-            (fun _ => "congrArg: children well typed") (fun _ => decide (∀ c ∈ cs.toList, c.WellTyped)) = true then
+            (fun _ => "congrArg: children well typed") (fun _ => Node.allChecked cs.toList) = true then
           (f cs[i]).map fun ⟨c', hc⟩ =>
-            ⟨.app op (cs.set i c'), .congrArg i c' hi hop (hwt.imp (fun h => h) of_decide_eq_true) hc (.refl _)⟩
+            ⟨.app op (cs.set i c'), .congrArg i c' hi hop (hwt.imp (fun h => h) Node.allChecked_sound) hc (.refl _)⟩
         else none
       else none
     else none
@@ -69,7 +70,7 @@ def lenConcatStatic (n : Node) : Option (Rw n) :=
   match n with
   | .app (.kind .STRING_LENGTH) ⟨[.app (.kind .STRING_CONCAT) ⟨a :: b :: cs⟩]⟩ =>
     if h : Profile.time "static: side conditions" (fun _ => "str-len-concat-rec")
-        (fun _ => LenConcat.checkTyped a b cs) = true then
+        (fun _ => LenConcat.check a b cs) = true then
       some ⟨LenConcat.rhs a b cs, .static (.lenConcat a b cs) ⟨rfl, rfl, h⟩ (.refl _)⟩
     else none
   | _ => none
@@ -232,16 +233,14 @@ partial def Pat.instantiateList (σ : Subst) (ps : List Pat) (sym : Bool := fals
 
 end
 
-/-- `p` with each `(@bvsize x)` in it written as the width of `x` under `σ`,
-from its kept type: evaluating a premise then does not type its bit-vector
-arguments again, which are DAGs. (Only a guess is made from it: the checker
-checks the premise.) It follows the pattern, not the term: the premises have
-`@bvsize` below arithmetic, comparisons and bit-vector operations. -/
+/-- Fold each `(@bvsize x)` in a premise using the native width of the
+instantiated operand. If the width is unavailable, leave the pattern intact.
+The premise still needs its own certificate. -/
 partial def Pat.foldBvSize (σ : Subst) (p : Pat) : Pat :=
   match p with
   | .app .BITVECTOR_SIZE [q] =>
-    match (q.instantiate σ (sym := true)).bind Node.fastTy with
-    | some (.BitVec w) => .const (.integer w)
+    match (q.instantiate σ (sym := true)).bind Node.checkedWidth with
+    | some w => .const (.integer w)
     | _ => p
   | .app k ps => .app k (ps.map (Pat.foldBvSize σ))
   | .elim k ps => .elim k (ps.map (Pat.foldBvSize σ))
@@ -351,8 +350,8 @@ def PremiseProver.cert (f : PremiseProver) (p v : Node) : Option (Certified p v)
 Keep the proof on nodes until export, including when used as a premise. -/
 def PremiseProver.certEq (f : PremiseProver) (a b : Node) : Option (Certified a b) := do
   let c ← f.cert (Node.eqNode a b) Node.mkTrue
-  if h : (Node.eqNode a b).WellTyped then
-    some (.ofEq (.symm h c (.refl _)) (.refl _))
+  if h : (Node.eqNode a b).checkedType.isSome then
+    some (.ofEq (.symm (Node.checkedType_wellTyped h) c (.refl _)) (.refl _))
   else none
 
 /-- The Boolean constant of a premise `(= p true)` or `(= p false)`. -/
@@ -368,7 +367,7 @@ partial def seqLengthStatic (n : Node) : Option (Rw n) := do
   match he : n with
   | .app (.kind .STRING_LENGTH) #[.const (.emptySeq T)] =>
     let m := Node.const (.integer 0)
-    if h : (Node.eqNode n m).smtTypeF = .Bool then
+    if h : (Node.eqNode n m).checkedBool then
       some ⟨m, .static (.seqEmptyLen T) ⟨he, rfl, h⟩ (.refl _)⟩
     else none
   | .app (.kind .STRING_LENGTH) #[.app (.kind .SEQ_UNIT) #[x]] =>
@@ -474,9 +473,7 @@ partial def foldIntToBv (n : Node) : Rw n :=
 more children, and so is a node telos builds. -/
 partial def Pat.fullApps (σ : Subst) : Pat → Bool
   | .app k ps => ps.all (Pat.fullApps σ) &&
-    (match k.eoShape with
-      | .rightAssocNil .. => 2 ≤ ((Pat.instantiateList σ ps true).getD []).length
-      | _ => true)
+    (!k.isRightAssocNil || 2 ≤ ((Pat.instantiateList σ ps true).getD []).length)
   | .indexed _ is ps => is.all (Pat.fullApps σ) && ps.all (Pat.fullApps σ)
   | .elim _ ps => ps.all (Pat.fullApps σ)
   | .bvLit v w => Pat.fullApps σ v && Pat.fullApps σ w
@@ -569,7 +566,7 @@ private def seqEmptyStep (tr : TRule) (args : List Node) (n : Node) (mt : PMatch
     | .strLenEqZeroBase, [] => some .lenZero
     | .strIndexofSelf, [i] => some (.indexSelf i)
     | _, _ => none
-  let c : SeqEmpty := ⟨s, ← ConcatEq.nilOf s.smtTypeF, op⟩
+  let c : SeqEmpty := ⟨s, ← ConcatEq.nilFor s, op⟩
   if hn : c.lhs = n then
     if hc : c.Ok then
       let ps ← seqEmptyPremise mt c.premise
@@ -703,7 +700,7 @@ private def strConcatPremise (prove : Option PremiseProver) (a b : Node) :
     let viaValue : Option (Certified a b) := do
       let r ← evalStatic a
       let s ← evalTo b r.1
-      if h : b.WellTyped then return r.2.trans (.symm h s (.refl _))
+      if h : b.checkedType.isSome then return r.2.trans (.symm (Node.checkedType_wellTyped h) s (.refl _))
       none
     viaValue <|> prove.bind (·.certEq a b)
   | .const (.boolean _) => evalTo a b <|> prove.bind (·.cert a b)
@@ -727,7 +724,7 @@ private def premiseProofs (cert : (a b : Node) → Option (Certified a b)) (ps :
 /-- CPC writes both `bv-ult-add-one` premises with the value on the left. -/
 private def reverseEval (a b : Node) : Option (Certified a b) := do
   let p ← evalTo b a
-  if hb : b.WellTyped then return .symm hb p (.refl _)
+  if hb : b.checkedType.isSome then return .symm (Node.checkedType_wellTyped hb) p (.refl _)
   none
 
 private def numericListStep (r : RuleSpec) (n : Node)
@@ -761,13 +758,13 @@ private def replaceFirstStep (n a : Node) (xs : List Node) (s r : Node)
     let c := replaceFirst a xs s r pre.1 post.1
     if hn : c.lhs = n then
       if hc : c.Ok then
-        if hp : (beforeMatch a s).WellTyped then
-          if hq : (afterMatch a s).WellTyped then
+        if hp : (beforeMatch a s).checkedType.isSome then
+          if hq : (afterMatch a s).checkedType.isSome then
             let ps : (i : Nat) → (hi : i < c.premises.length) →
                 Certified c.premises[i].1 c.premises[i].2
               | 0, _ => found
-              | 1, _ => .symm hp pre.2 (.refl _)
-              | 2, _ => .symm hq post.2 (.refl _)
+              | 1, _ => .symm (Node.checkedType_wellTyped hp) pre.2 (.refl _)
+              | 2, _ => .symm (Node.checkedType_wellTyped hq) post.2 (.refl _)
               | _+3, hi => nomatch hi
             return ⟨c.rhs, hn ▸ .strConcat c hc ps (.refl _)⟩
     none
@@ -873,13 +870,13 @@ def applyRaw (r : RuleSpec) (n : Node) (prove : Option PremiseProver := none)
     Profile.time "static: side conditions" (fun _ => r.name) (fun _ => pullUpStep op split n)
   match r.rule with
   | .distinct_binary_elim =>
-    if n.getChildren.size == 2 && n.smtTypeF == .Bool then distinctElim n else none
+    if n.getChildren.size == 2 && n.checkedBool then distinctElim n else none
   | .bv_ult_add_one => numericListStep r n reverseEval fun get => do
     let some (.node x) := get 0 | none
     let some (.list .BITVECTOR_ADD xs _) := get 1 | none
     let some (.list .BITVECTOR_ADD ys _) := get 2 | none
     let some (.node (.const (.bitVector _ 1))) := get 3 | none
-    let .BitVec w := x.smtTypeF | none
+    let w ← x.checkedWidth
     return .ultAddOne x xs ys w
   | .arith_mod_over_mod | .arith_mod_over_mod_mult =>
     numericListStep r n (fun a b => evalTo a b <|> prove.bind (·.cert a b)) fun get => do
@@ -946,7 +943,7 @@ def applyRaw (r : RuleSpec) (n : Node) (prove : Option PremiseProver := none)
     let some (.node s) := get 0 | none
     let some (.node a) := get 1 | none
     let some (.list .STRING_CONCAT xs _) := get 2 | none
-    let empty ← ConcatEq.nilOf s.smtTypeF
+    let empty ← ConcatEq.nilFor s
     return .unifyBase (r.rule matches .str_concat_unify_base_rev) s a xs empty
   | .str_concat_clash | .str_concat_clash_rev => strConcatStep r n prove fun get => do
     let some (.node a) := get 0 | none

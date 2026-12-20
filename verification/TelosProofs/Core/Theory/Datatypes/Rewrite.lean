@@ -16,14 +16,14 @@ private theorem condDeq_provesEq [LogosFacts] {t a b n m : Node}
     ProvesEq (cmds (.condDeq t a b) n m) n m := by
   simp only [shapeOk, Bool.and_eq_true_iff, beq_iff_eq] at hs
   obtain ⟨⟨⟨⟨rfl, rfl⟩, htne⟩, hclash⟩, hty⟩ := hs
-  have htn : t.smtTypeF ≠ .None := fun he => by simp [he] at htne
+  have htn := checked_ne_none htne
   let x := eqNode a b
   let prem := eqFormula x mkFalse
   let arg := CArgList.cons t.toEo (.cons a.toEo (.cons b.toEo .nil))
   have hpre : HasBoolType prem := by
     change HasBoolType (eqFormula (eqNode a b) mkFalse)
     rw [← Template.toEo_eq]
-    exact (smtTypeF_eq _).symm.trans hty
+    exact checkedBool_sound hty
   have hxa : HasBoolType (eqFormula a b) := by
     have heq : x.smtType = mkFalse.smtType := by
       unfold HasBoolType prem at hpre
@@ -87,7 +87,7 @@ theorem provesEq [LogosFacts] {r : Rule} {n m : Node} (h : Ok r n m) : ProvesEq 
   obtain ⟨hs, ht⟩ := Bool.and_eq_true_iff.mp h
   have hb : HasBoolType (eqFormula n m) := by
     rw [← Template.toEo_eq]
-    exact (smtTypeF_eq _).symm.trans (beq_iff_eq.mp ht)
+    exact checkedBool_sound ht
   have harg : cArgListTranslationOk (.cons (eqFormula n m) .nil) :=
     ⟨by rw [eoHasSmtTranslation, hb]; simp, trivial⟩
   have hn : n.WellTyped := by

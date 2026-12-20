@@ -1,3 +1,4 @@
+import Telos.Core.Node.CheckedTypeSound
 import Telos.Core.Theory.Strings.LenUnify
 import TelosProofs.Core.Theory.Strings.StrSplit
 import TelosProofs.Core.Theory.Strings.Entail
@@ -136,8 +137,12 @@ theorem equiv [LogosFacts] (c : LenUnify) (hc : c.check = true)
     (z : ∀ i (hi : i < c.zeros.size), (bound c.zeros[i].2 c.y).WellTyped →
       (bound c.zeros[i].2 c.y).Equiv (notNode (positive c.zeros[i].1)))
     (k : c.masked.WellTyped → c.masked.Equiv c.kept) : c.lhs.Equiv c.rhs := by
-  simp only [check, Bool.and_eq_true, beq_iff_eq, smtTypeF_eq, Array.all_eq_true] at hc
+  simp only [check, Bool.and_eq_true, beq_iff_eq, Array.all_eq_true] at hc
   obtain ⟨⟨⟨⟨⟨⟨⟨ha, hb⟩, hy⟩, hm⟩, hl⟩, hr⟩, hne⟩, ht⟩ := hc
+  have hl := checkedBool_sound hl
+  have hr := checkedBool_sound hr
+  have hm : c.masked.smtType = .Seq .Char := checkedType_sound hm
+  have hy : c.y.smtType = .Seq .Char := checkedType_sound hy
   have hm' : c.masked.WellTyped := by simp [WellTyped, hm]
   have hy' : c.y.WellTyped := by simp [WellTyped, hy]
   refine (Node.equiv_iff _ _).2 ⟨by simp [WellTyped, hl], hl.trans hr.symm, fun M hM => ?_⟩
@@ -158,6 +163,8 @@ theorem equiv [LogosFacts] (c : LenUnify) (hc : c.check = true)
         intro j hj
         obtain ⟨i, hi, rfl⟩ := Array.getElem_of_mem hj
         obtain ⟨tx, ty⟩ := ht i hi
+        have tx := checkedBool_sound tx
+        have ty := checkedBool_sound ty
         exact forceEmpty hM (component hp hj) hxy (g i hi (by simp [WellTyped, tx]))
           (z i hi (by simp [WellTyped, ty]))
       rw [same hz] at he

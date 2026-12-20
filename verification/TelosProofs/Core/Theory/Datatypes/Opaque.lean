@@ -170,12 +170,12 @@ theorem opaqueComparison_sound [LogosFacts] {a b : Node} {v : Bool} (h : opaqueC
     split at h
     next htyped =>
       cases h
-      simp only [Bool.and_eq_true, bne_iff_ne] at htyped
+      simp only [Bool.and_eq_true] at htyped
       obtain ⟨⟨hsort, hty⟩, hb⟩ := htyped
       have ha := Template.toEo_ne_stuck (by rw [smtTypeF_eq]; exact typedAs_wellTyped hty)
-      have hb := Template.toEo_ne_stuck hb
+      have hb := Template.toEo_ne_stuck (checked_ne_none hb)
       have ho := (Bool.or_eq_true_iff.mp hhead).imp (opaqueTerm ha) (opaqueTerm hb)
-      rw [compareTerms, typeOf (beq_iff_eq.mp hty), typeFalse ha hb ho hsort, eo_eq ha hb]
+      rw [compareTerms, typeOf (typedAs_sound hty), typeFalse ha hb ho hsort, eo_eq ha hb]
       cases decide (b.toEo = a.toEo) <;> rfl
     next => cases h
   next => cases h

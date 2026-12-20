@@ -163,26 +163,26 @@ theorem clashWith_sound [LogosFacts] {leaf : Node → Node → Option Bool}
   · rw [clashWith?.eq_def, ite_eq_left he] at h
     obtain rfl := beq_iff_eq.mp he
     split at h
-    · cases h
     next hn =>
       cases h
-      rw [compareTerms, eo_eq_self (Template.toEo_ne_stuck (fun ht => hn (beq_iff_eq.mpr ht))), eo_ite_true]
+      rw [compareTerms, eo_eq_self (Template.toEo_ne_stuck (checked_ne_none hn)), eo_ite_true]
+    · cases h
   · rw [clashWith?.eq_def, ite_eq_right he] at h
     split at h
     · exact constCompare h
     · rename_i T i as U j bs
       split at h
       next hh =>
-        simp only [Bool.and_eq_true_iff, bne, Bool.not_eq_true', beq_iff_eq] at hh
+        simp only [Bool.and_eq_true_iff, beq_iff_eq] at hh
         obtain ⟨⟨⟨⟨he, ht⟩, hb⟩, hi⟩, hj⟩ := hh
         subst U
         cases T <;> try cases hi
         rename_i s d
-        have htype := typeOf (beq_iff_eq.mp ht)
+        have htype := typeOf (typedAs_sound ht)
         have ha := Template.toEo_ne_stuck (by rw [smtTypeF_eq]; exact typedAs_wellTyped ht)
         have hb := Template.toEo_ne_stuck
           (a := .app (.node .APPLY_CONSTRUCTOR (.const (.dtCons (.datatype s d) j))) bs)
-          (fun he => by simp [he] at hb)
+          (checked_ne_none hb)
         rw [consEo] at htype ha hb
         rw [TypeNode.toEo] at htype
         rw [consEo, consEo]
@@ -220,8 +220,8 @@ theorem clashWith_sound [LogosFacts] {leaf : Node → Node → Option Bool}
         rename_i f fs
         split at h
         next hh =>
-          simp only [Bool.and_eq_true_iff, bne, Bool.not_eq_true'] at hh
-          have htype := typeOf (beq_iff_eq.mp hh.1 : varTy (.tuple f fs) = some (mkNode .TUPLE #[x, xs]).smtTypeF)
+          simp only [Bool.and_eq_true_iff] at hh
+          have htype := typeOf (typedAs_sound hh.1 : varTy (.tuple f fs) = some (mkNode .TUPLE #[x, xs]).smtTypeF)
           have body : SpineCmp (eoApp2 .tuple x.toEo xs.toEo) (eoApp2 .tuple y.toEo ys.toEo) v := by
             have start : SpineCmp (.UOp .tuple) (.UOp .tuple) false := by
               simpa using baseCmp (by simp) (by simp) (by simp) (by simp) tupleCtorOk tupleCtorOk

@@ -1,5 +1,5 @@
 import Cpc.Logos
-import Telos.Core.Node.SmtTypeFast
+import Telos.Core.Node.ToEo
 import Telos.Core.Theory.Quantifiers.FreeVars
 
 /-! Set choice and extensionality, shared by the theory engine and its certificates. -/
@@ -18,8 +18,7 @@ def chooseMember (a : Node) (E : TypeNode) : Node :=
 
 /-- The empty set must use the sort that CPC infers for `a`. -/
 def chooseMemberOk (a : Node) (E : TypeNode) : Bool :=
-  varTy (.set E) == some a.smtTypeF && (choose a).smtTypeF != .None &&
-    (chooseMember a E).smtTypeF == .Bool
+  a.typedAs (.set E) && (choose a).checkedType.isSome && (chooseMember a E).checkedBool
 
 def extHyp (a b : Node) : Node := notNode (eqNode a b)
 
@@ -31,7 +30,7 @@ def extConc (a b : Node) : Node :=
 def ext (a b : Node) : Node := mkNode .IMPLIES #[extHyp a b, extConc a b]
 
 def extOk (a b : Node) : Bool :=
-  (extHyp a b).smtTypeF == .Bool && (extConc a b).smtTypeF == .Bool &&
+  allCheckedBool [extHyp a b, extConc a b] &&
     QuantFreeVars.closed (extHyp a b)
 
 end Telos.SetsLemma
@@ -71,9 +70,8 @@ def rhs (r : EmptySetRule) (x : Node) (E : TypeNode) : Node :=
   | .isEmpty => eqNode x (empty E)
 
 def Ok (r : EmptySetRule) (x : Node) (E : TypeNode) (n m : Node) : Prop :=
-  n = r.lhs x E ∧ m = r.rhs x E ∧ x.smtTypeF ≠ .None ∧ (empty E).smtTypeF ≠ .None ∧
-    varTy (.set E) = some (empty E).smtTypeF ∧ (eqNode (empty E) (empty E)).smtTypeF = .Bool ∧
-    (eqNode n m).smtTypeF = .Bool
+  n = r.lhs x E ∧ m = r.rhs x E ∧ x.checkedType.isSome = true ∧ (empty E).typedAs (.set E) = true ∧
+    (eqNode (empty E) (empty E)).checkedBool = true ∧ (eqNode n m).checkedBool = true
 
 instance (r : EmptySetRule) (x : Node) (E : TypeNode) (n m : Node) : Decidable (r.Ok x E n m) := by
   unfold Ok

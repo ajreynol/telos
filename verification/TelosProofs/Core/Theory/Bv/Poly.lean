@@ -123,6 +123,7 @@ private theorem value_expand (f : Node → Poly)
     subst cs
     split
     next hx =>
+      have hx := checkedWidth_sound hx
       rw [smtTypeF_eq] at hx
       rw [value_neg]
       apply (ih x hx).neg.trans
@@ -141,6 +142,7 @@ private theorem value_expand (f : Node → Poly)
     subst cs
     split
     next h =>
+      have h := And.intro (checkedWidth_sound h.1) (checkedWidth_sound h.2)
       simp only [smtTypeF_eq] at h
       rw [value_append, value_neg, ← sub_eq_add_neg]
       exact ((ih x h.1).sub (ih y h.2)).trans
@@ -150,6 +152,7 @@ private theorem value_expand (f : Node → Poly)
     split
     next h =>
       obtain ⟨hk, hl, _, ht⟩ := h
+      have ht : ∀ x ∈ cs.toList, x.smtTypeF = .BitVec w := allCheckedAs_sound ht
       simp only [smtTypeF_eq] at ht
       cases hp : chain (k == .BITVECTOR_MULT) (cs.toList.map f) with
       | none => simp [value_atom]
@@ -197,11 +200,13 @@ private theorem diff_zero {p q : Poly} (h : vanishes w (p ++ neg q) = true) :
 
 theorem equiv {n m : Node} (h : check n m = true) : n.Equiv m := by
   unfold check at h
-  generalize hn : n.smtTypeF = W at h
+  generalize hn : n.checkedWidth = W at h
   split at h
   next w =>
     simp only [Bool.and_eq_true_iff, beq_iff_eq] at h
     obtain ⟨⟨_, hm⟩, hz⟩ := h
+    have hn := checkedWidth_sound hn
+    have hm := checkedWidth_sound hm
     rw [smtTypeF_eq] at hn hm
     refine (Node.equiv_iff _ _).2 ⟨by unfold Node.WellTyped; rw [hn]; simp, hn.trans hm.symm, ?_⟩
     intro M hM
@@ -227,8 +232,11 @@ private theorem difference_iff {x y a b d : Int}
 theorem eq_equiv {flip : Bool} {l r a b n m : Node} (h : EqOk w flip l r a b n m) :
     n.Equiv m := by
   obtain ⟨rfl, rfl, hn, hm, _, ht, hz⟩ := h
+  have hn := checkedBool_sound hn
+  have hm := checkedBool_sound hm
+  have ht : ∀ x ∈ [l, r, a, b], x.smtTypeF = .BitVec w := allCheckedAs_sound ht
   simp only [smtTypeF_eq, List.forall_mem_cons, List.not_mem_nil, false_implies,
-    forall_const, and_true] at ht hn hm
+    forall_const, and_true] at ht
   obtain ⟨hl, hr, ha, hb⟩ := ht
   refine (Node.equiv_iff _ _).2 ⟨by unfold Node.WellTyped; rw [hn]; simp, hn.trans hm.symm, ?_⟩
   intro M hM

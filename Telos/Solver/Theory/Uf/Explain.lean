@@ -162,7 +162,7 @@ mutual
       let .app op cs := t | fail
       let .app op' ds := u | fail
       if op != op' then fail
-      if !(op.eoShape.substCongruent && op.childrenTypedOfParent) then fail
+      if !op.substOk then fail
       if !C.typedBelowRoot t then fail
       -- the arguments: a prefix (or the operator, or the left side of an
       -- equality), and the last

@@ -129,29 +129,31 @@ theorem singleton {b : Node} {cs : List Node} {E : SmtType} (hb : b.smtType = .S
       toEo_concat hb]
     rfl
 
+private theorem checked_concat {a b : Node} {cs : List Node} (h : check a b cs = true) :
+    ∃ E N, a.smtType = .Seq E ∧ simpleTy (.Seq E) = true ∧
+      ConcatEq.nilOf (.Seq E) = some N ∧ N.smtType = .Seq E ∧
+        ∀ c ∈ b :: cs, c.smtType = .Seq E := by
+  unfold check at h
+  split at h
+  · rename_i T N ht
+    obtain ⟨ha, he⟩ := ConcatEq.typedEmpty_sound ht
+    obtain ⟨⟨E, hE⟩, hs, hn, hN⟩ := ConcatEq.emptyOf_sound he
+    have hall := Node.allCheckedAs_sound h
+    simp only [Node.smtTypeF_eq, hE] at ha hs hn hN hall
+    exact ⟨E, N, ha, hs, hn, hN, hall⟩
+  · contradiction
+
 theorem check_sound {a b : Node} {cs : List Node} (h : check a b cs = true) :
     ∃ E, a.smtType = .Seq E ∧ simpleTy (.Seq E) = true ∧
       ∀ c ∈ b :: cs, c.smtType = .Seq E := by
-  unfold check at h
-  split at h
-  next E he =>
-    simp only [Bool.and_eq_true_iff, List.all_eq_true, beq_iff_eq, smtTypeF_eq] at h
-    exact ⟨E, (smtTypeF_eq _).symm.trans he, h.1, h.2⟩
-  next => cases h
+  obtain ⟨E, _, ha, hs, _, _, hall⟩ := checked_concat h
+  exact ⟨E, ha, hs, hall⟩
 
-theorem checkTyped_sound {a z : Node} {cs : List Node} (h : LenConcat.checkTyped a z cs = true) :
+theorem checkTyped_sound {a z : Node} {cs : List Node} (h : LenConcat.check a z cs = true) :
     ∃ E N, a.smtType = .Seq E ∧ ConcatEq.nilOf (.Seq E) = some N ∧ N.smtType = .Seq E ∧
       z.smtType = .Seq E ∧ ∀ x ∈ cs, x.smtType = .Seq E := by
-  unfold LenConcat.checkTyped at h
-  split at h
-  next E he =>
-    cases hn : ConcatEq.nilOf (.Seq E) with
-    | none => simp [hn] at h
-    | some N =>
-      simp only [hn, Option.any_some, Bool.and_eq_true, beq_iff_eq, List.all_eq_true,
-        List.forall_mem_cons, smtTypeF_eq] at h
-      exact ⟨E, N, (smtTypeF_eq _).symm.trans he, hn, h⟩
-  next => contradiction
+  obtain ⟨E, N, ha, _, hn, hN, hall⟩ := checked_concat h
+  exact ⟨E, N, ha, hn, hN, List.forall_mem_cons.mp hall⟩
 
 end LenConcat
 

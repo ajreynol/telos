@@ -1,3 +1,4 @@
+import Telos.Core.Node.CheckedTypeSound
 import Telos.Core.Theory.Strings.ReLoop
 import TelosProofs.Core.Theory.Booleans.AciNorm
 import TelosProofs.Core.Theory.Quantifiers.BinderList
@@ -112,6 +113,7 @@ private theorem eval [LogosFacts] {n m : Node} (h : rhs? n = some m) (hm : m.toE
       cases h
       simp only [Bool.and_eq_true_iff, decide_eq_true_eq, beq_iff_eq] at hs
       obtain ⟨⟨⟨⟨hl, hd⟩, hlim⟩, hbound⟩, ht⟩ := hs
+      have ht : r.smtTypeF = .RegLan := checked_smtTypeF ht
       have hr := Template.toEo_ne_stuck (by rw [ht]; decide)
       have htype : __eo_typeof r.toEo = .UOp .RegLan := typeof_reglan (by rw [termTy_toEo, ← smtTypeF_eq, ht])
       change __eo_prog_re_loop_elim (eqFormula (mkIndexedNode .REGEXP_LOOP #[l,u] #[r])
@@ -136,7 +138,7 @@ theorem provesEq [LogosFacts] {n m : Node} (h : Ok n m) : ProvesEq (cmds n m) n 
   obtain ⟨hs, ht⟩ := Bool.and_eq_true_iff.mp h
   have hb : HasBoolType (eqFormula n m) := by
     rw [← Template.toEo_eq]
-    exact (smtTypeF_eq _).symm.trans (beq_iff_eq.mp ht)
+    exact checkedBool_sound ht
   have hm : m.toEo ≠ .Stuck := by
     rw [HasBoolType, typeof_eqFormula] at hb
     obtain ⟨hn, he⟩ := (typeof_eq_eq_bool_iff _ _).mp hb

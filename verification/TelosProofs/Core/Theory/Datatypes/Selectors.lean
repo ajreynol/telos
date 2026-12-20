@@ -65,7 +65,7 @@ theorem tupleInst_step [LogosFacts] {t n m : Node} (h : shapeOk (.tupleInst t) n
     simp only [shapeOk, hs, Bool.and_eq_true, beq_iff_eq] at h
     obtain ⟨rfl, rfl⟩ := h
     obtain ⟨ha, rfl⟩ := tupleSort_spec hs
-    have ht := typeOf (beq_iff_eq.mp ha : varTy (TypeNode.mkTuple fs) = some t.smtTypeF)
+    have ht := typeOf (typedAs_sound ha : varTy (TypeNode.mkTuple fs) = some t.smtTypeF)
     have hx := Template.toEo_ne_stuck (by rw [smtTypeF_eq]; exact typedAs_wellTyped ha)
     have hi : __mk_dt_inst_tuple (TypeNode.mkTuple fs).toEo t.toEo = (tupleInst t fs.length).toEo := by
       rw [tupleInst, List.range_eq_range']
@@ -135,7 +135,7 @@ private theorem collapseSelectorEval [LogosFacts] {n m : Node} (h : collapseSele
           rename_i s d
           obtain ⟨dt, c, hd, hi, he⟩ := fieldsSpec hf
           have hm : (cs.toList.map Node.toEo)[j]? = some m.toEo := by rw [List.getElem?_map, Array.getElem?_toList, h]; rfl
-          have htype := typeOf (beq_iff_eq.mp ht : varTy (.datatype s d) = some t.smtTypeF)
+          have htype := typeOf (typedAs_sound ht : varTy (.datatype s d) = some t.smtTypeF)
           rw [consApp_spec hc, consEo] at htype
           refine ⟨selTerm s d i j, t.toEo, ?_, ?_⟩
           · exact selectorEo s d i j t
@@ -165,7 +165,7 @@ private theorem collapseSelectorEval [LogosFacts] {n m : Node} (h : collapseSele
             | cons a cs => exact ⟨a, cs, rfl⟩
           have hcast : (j.toNat : Int) = j := Int.toNat_of_nonneg hj.1
           have hm : ((a :: cs).map Node.toEo)[j.toNat]? = some m.toEo := by rw [List.getElem?_map, h]; rfl
-          have htype := typeOf (beq_iff_eq.mp ha : varTy (TypeNode.mkTuple (f :: fs)) = some t.smtTypeF)
+          have htype := typeOf (typedAs_sound ha : varTy (TypeNode.mkTuple (f :: fs)) = some t.smtTypeF)
           rw [tupleElems_spec hc] at htype
           refine ⟨.UOp1 .tuple_select (.Numeral j), t.toEo, tupleSelectorEo j t, ?_⟩
           have hs := tupleGetSelectors (f := f) (fs := fs) (a := a) (r := mkTupleNode cs)
@@ -277,7 +277,7 @@ theorem collapseTester_step [LogosFacts] {n m : Node} (h : shapeOk .collapseTest
         rename_i s d
         obtain ⟨dt, c, hd, he⟩ := constructorExists hi
         have hlt := (List.getElem?_eq_some_iff.mp he).1
-        have htype := typeOf (beq_iff_eq.mp ht : varTy (.datatype s d) = some t.smtTypeF)
+        have htype := typeOf (typedAs_sound ht : varTy (.datatype s d) = some t.smtTypeF)
         rw [eqFormula, testerEo, eoApp2, __eo_prog_dt_collapse_tester.eq_1,
           htype, TypeNode.toEo, dtFindCtor hd hlt, consApp_spec hc, consEo, dtEqCons _ _ hi hk]
         have hm' : (mkBool (i == k)).toEo = .Boolean (i == k) := by rw [mkBool, Node.toEo, Const.toEo]

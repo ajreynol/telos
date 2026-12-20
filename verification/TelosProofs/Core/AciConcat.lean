@@ -1,4 +1,5 @@
 import TelosProofs.Core.Template
+import Telos.Core.Node.CheckedTypeSound
 
 /-!
 # Concatenations of strings as Eunoia lists
@@ -26,17 +27,23 @@ def chain (l : List Term) : Term := eoRightAssocNil .str_concat nil l
 
 theorem chain_cons (x : Term) (l : List Term) : chain (x :: l) = .Apply (.Apply f x) (chain l) := rfl
 
-theorem toEo_concat {cs : Array Node} (h : AciConcat.isConcat cs = true) :
+def IsConcat (cs : Array Node) : Prop :=
+  2 ≤ cs.size ∧ ∃ a, cs[0]? = some a ∧ a.smtType = .Seq .Char
+
+theorem isConcat_sound {cs : Array Node} (h : AciConcat.isConcat cs = true) : IsConcat cs := by
+  simp only [AciConcat.isConcat, Bool.and_eq_true, decide_eq_true_eq, Option.any_eq_true,
+    beq_iff_eq] at h
+  obtain ⟨hs, a, ha, ht⟩ := h
+  exact ⟨hs, a, ha, Node.checkedType_sound ht⟩
+
+theorem toEo_concat {cs : Array Node} (h : IsConcat cs) :
     (Node.app (.kind .STRING_CONCAT) cs).toEo = chain (cs.toList.map Node.toEo) := by
-  unfold AciConcat.isConcat at h
-  simp only [Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨hs, hc⟩ := h
   obtain ⟨l⟩ := cs
   match l, hs, hc with
   | a :: b :: l, _, hc =>
     have ha : a.smtType = .Seq .Char := by
-      simp at hc
-      rwa [Node.smtTypeF_eq] at hc
+      simpa using hc
     rw [Node.toEo_app]
     show eoRightAssocNil .str_concat (typedNil .str_concat a.toEo) _ = _
     rw [Node.typedNil_eq, termTy_toEo, ha]

@@ -1,4 +1,4 @@
-import Telos.Core.Node.SmtTypeFast
+import Telos.Core.Node.CheckedType
 
 /-!
 # The conclusion of `arith_reduction`, natively
@@ -21,26 +21,24 @@ constant or a term whose translation is not a numeral (`notNumeral`).
 
 namespace Telos.ArithRed
 
-open Smtm Node
+open Node
 
-/-- An arithmetic type. -/
-def isArith : SmtType → Bool
-  | .Int | .Real => true
+def numeric : TypeNode → Bool
+  | .integer | .real => true
   | _ => false
 
-/-- The type `Int`. -/
-def isInt : SmtType → Bool
-  | .Int => true
-  | _ => false
+def checkedArith (x : Node) : Bool := x.checkedType.any numeric
+
+def checkedInt (x : Node) : Bool := x.checkedType == some .integer
 
 def intC (i : Int) : Node := .const (.integer i)
 def ratC (q : Rat) : Node := .const (.rational q)
 
 /-- `0` of the type of `u`: `$arith_mk_zero`. -/
-def zeroOf (u : Node) : Node := if isInt u.smtTypeF then intC 0 else ratC 0
+def zeroOf (u : Node) : Node := if checkedInt u then intC 0 else ratC 0
 
 /-- `u` as a real: `(to_real u)` for an integer `u`. -/
-def toReal (u : Node) : Node := if isInt u.smtTypeF then mkNode .TO_REAL #[u] else u
+def toReal (u : Node) : Node := if checkedInt u then mkNode .TO_REAL #[u] else u
 
 /-- A term whose translation is not a numeral, by its shape. -/
 def notNumeral : Node → Bool
@@ -120,12 +118,12 @@ def divisorOk : Node → Bool
 def Ok (t : Node) : Bool :=
   match t with
   | .app (.kind .IS_INTEGER) ⟨[u]⟩ | .app (.kind .TO_INTEGER) ⟨[u]⟩ | .app (.kind .ABS) ⟨[u]⟩ =>
-    isArith u.smtTypeF
+    checkedArith u
   | .app (.kind .DIVISION) ⟨[u, v]⟩ | .app (.kind .DIVISION_TOTAL) ⟨[u, v]⟩
   | .app (.kind .INTS_DIVISION) ⟨[u, v]⟩ | .app (.kind .INTS_MODULUS) ⟨[u, v]⟩ =>
-    isArith u.smtTypeF && isArith v.smtTypeF
+    checkedArith u && checkedArith v
   | .app (.kind .INTS_DIVISION_TOTAL) ⟨[a, b]⟩ | .app (.kind .INTS_MODULUS_TOTAL) ⟨[a, b]⟩ =>
-    isInt a.smtTypeF && isInt b.smtTypeF && divisorOk b
+    checkedInt a && checkedInt b && divisorOk b
   | _ => false
 
 end Telos.ArithRed

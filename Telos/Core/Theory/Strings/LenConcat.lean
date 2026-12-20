@@ -29,23 +29,16 @@ def lhs (a b : Node) (cs : List Node) : Node := lenNode (.app (.kind .STRING_CON
 def rhs (a b : Node) (cs : List Node) : Node :=
   .app (.kind .ADD) #[lenNode a, lenNode (concatOf b cs)]
 
-/-- The components have the same simple sequence type. -/
+/-- The first operand determines the empty word. Check the remaining
+components against the same native string or sequence sort. -/
 def check (a b : Node) (cs : List Node) : Bool :=
-  match a.smtTypeF with
-  | .Seq E => simpleTy (.Seq E) && (b :: cs).all (fun c => c.smtTypeF == .Seq E)
-  | _ => false
-
-/-- Check the actual empty sequence so datatype elements are supported too. -/
-def checkTyped (a b : Node) (cs : List Node) : Bool :=
-  match a.smtTypeF with
-  | .Seq e =>
-    (ConcatEq.nilOf (.Seq e)).any (fun t => t.smtTypeF == .Seq e) &&
-      (b :: cs).all (fun t => t.smtTypeF == .Seq e)
-  | _ => false
+  match ConcatEq.typedEmpty? a with
+  | some (t, _) => Node.allCheckedAs t (b :: cs)
+  | none => false
 
 /-- The side condition of a step from `n` to `m`. -/
 def Ok (a b : Node) (cs : List Node) (n m : Node) : Prop :=
-  n = lhs a b cs ∧ m = rhs a b cs ∧ checkTyped a b cs = true
+  n = lhs a b cs ∧ m = rhs a b cs ∧ check a b cs = true
 
 /-- The list variable's term, including the empty sequence of its type. -/
 def tail (cs : List Node) (T : SmtType := .Seq .Char) : Term :=

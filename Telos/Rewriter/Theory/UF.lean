@@ -30,7 +30,7 @@ Not ported:
 
 Deviation: the children of a `distinct` with more than 10 children are not
 rewritten, since its shape has no congruence proof yet
-(`AppShape.isChildCongruent`). Smaller ones are expanded before their children
+(`Op.isChildCongruent`). Smaller ones are expanded before their children
 are rewritten, as in cvc5.
 -/
 
@@ -43,10 +43,7 @@ open Node
 /-- Whether the number of values of type `T` is less than `k` (cvc5's
 `isCardinalityLessThan`, for the types `DISTINCT_CARD_CONFLICT` handles). -/
 def cardLessThan (T : TypeNode) (k : Nat) : Bool :=
-  match T with
-  | .boolean => DistinctCheck.tooMany k .Bool
-  | .bitVector w => w ≥ 0 && DistinctCheck.tooMany k (.BitVec w.toNat)
-  | _ => false
+  DistinctCheck.tooMany k T
 
 private def distinctResult (value : Bool) (n : Node) : Option (Rw n) :=
   let m := Node.const (.boolean value)
@@ -113,14 +110,17 @@ def rewriteBVToInt (n : Node) : Option (Rw n) :=
 range size from the unsigned value when that bit is set. -/
 def rewriteSignedBVToInt : (n : Node) → Option (Rw n)
   | .app (.kind .BITVECTOR_SBV_TO_INT) #[b] => do
-    let .BitVec w := b.smtTypeF | none
-    if hw : w < 4294967296 then
-      let m := SbvElim.rhs b w
-      let n := mkNode .BITVECTOR_SBV_TO_INT #[b]
-      if h : b.smtTypeF = .BitVec w ∧ (eqNode n m).smtTypeF = .Bool then
-        some ⟨m, .static (.sbvElim b w) ⟨rfl, rfl, h.1, hw, h.2⟩ (.refl m)⟩
+    match hb : b.checkedWidth with
+    | none => none
+    | some w =>
+      if hw : w < 4294967296 then
+        let m := SbvElim.rhs b w
+        let n := mkNode .BITVECTOR_SBV_TO_INT #[b]
+        if h : (eqNode n m).checkedBool then
+          some ⟨m, .static (.sbvElim b w)
+            ⟨rfl, rfl, hb, hw, h⟩ (.refl m)⟩
+        else none
       else none
-    else none
   | _ => none
 
 /-- Build the full expansion and its certificate, for preprocessing or a
@@ -129,14 +129,14 @@ def reduceConversion (dir : BvConvert.Direction) (arg : Node) (w : Nat) : Option
   if hw : w < 4294967296 then
     let n := BvConvert.lhs dir arg w
     let m := BvConvert.rhs dir arg w
-    if h : arg.smtTypeF = dir.argType w ∧ (eqNode n m).smtTypeF = .Bool then
+    if h : arg.checkedType = some (dir.argType w) ∧ (eqNode n m).checkedBool then
       some ⟨m, .static (.bvConvert dir arg w) ⟨rfl, rfl, h.1, hw, h.2⟩ (.refl m)⟩
     else none
   else none
 
 def expandConversion : (n : Node) → Option (Rw n)
   | .app (.kind .BITVECTOR_UBV_TO_INT) #[b] => do
-    let .BitVec w := b.smtTypeF | none
+    let w ← b.checkedWidth
     reduceConversion .toInt b w
   | .app (.indexed .INT_TO_BITVECTOR #[w]) #[n] =>
     if hw : 0 ≤ w then

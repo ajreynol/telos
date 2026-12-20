@@ -2,8 +2,6 @@ import Telos.Core.Theory.Strings.ReSearch
 
 /-! Replace successive nonempty matches of a constant regex. -/
 
-open Smtm
-
 namespace Telos.ReReplaceAll
 
 open Node ReComposite ReSearch
@@ -37,6 +35,6 @@ def rhs? (input : ReplaceInput) : Option Node :=
   else none
 
 def Ok (n m : Node) : Prop :=
-  ∃ input, input? n = some input ∧ rhs? input = some m ∧ (eqNode n m).smtTypeF = .Bool
+  ∃ input, input? n = some input ∧ rhs? input = some m ∧ (eqNode n m).checkedBool = true
 
 end Telos.ReReplaceAll

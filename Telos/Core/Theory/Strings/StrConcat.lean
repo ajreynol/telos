@@ -172,37 +172,37 @@ def premises : StrConcat → List (Node × Node)
   | .replaceOne _ _ _ s _ => [(lenNode s, one)]
   | .stripInt front _ _ _ s => [(boundary front s, mkFalse)]
 
-def Strings (xs : List Node) : Prop := ∀ x ∈ xs, x.smtTypeF = .Seq .Char
+def Strings (xs : List Node) : Prop := Node.allCheckedAs .string xs
 
 instance (xs : List Node) : Decidable (Strings xs) := by unfold Strings; infer_instance
 
 def Shape : StrConcat → Prop
-  | .unify _ s a xs b ys => checkTyped s a (b :: (xs ++ ys))
-  | .unifyBase _ s a xs empty => checkTyped s a xs ∧ ConcatEq.nilOf s.smtTypeF = some empty
-  | .clash _ a xs b ys => xs ≠ [] ∧ ys ≠ [] ∧ checkTyped a b (xs ++ ys)
-  | .clash2 _ a b ys => ys ≠ [] ∧ checkTyped a b ys
+  | .unify _ s a xs b ys => LenConcat.check s a (b :: (xs ++ ys))
+  | .unifyBase _ s a xs empty => LenConcat.check s a xs ∧ ConcatEq.nilFor s = some empty
+  | .clash _ a xs b ys => xs ≠ [] ∧ ys ≠ [] ∧ LenConcat.check a b (xs ++ ys)
+  | .clash2 _ a b ys => ys ≠ [] ∧ LenConcat.check a b ys
   | .convertCase _ a b xs => Strings (a :: b :: xs)
-  | .nthFirst x b xs => checkTyped (unitOf x) b xs ∧ x.smtTypeF ≠ .None
-  | .nthAfter a xs x ys i => checkTyped a (unitOf x) (xs ++ ys) ∧ x.smtTypeF ≠ .None ∧ i.smtTypeF = .Int
-  | .updateFirst a xs i r => xs ≠ [] ∧ checkTyped a r xs ∧ i.smtTypeF = .Int
-  | .replacePrefixConcat a xs ys r => xs ≠ [] ∧ checkTyped a r (xs ++ ys)
+  | .nthFirst x b xs => LenConcat.check (unitOf x) b xs ∧ x.checkedType.isSome
+  | .nthAfter a xs x ys i => LenConcat.check a (unitOf x) (xs ++ ys) ∧ x.checkedType.isSome ∧ i.checkedType = some .integer
+  | .updateFirst a xs i r => xs ≠ [] ∧ LenConcat.check a r xs ∧ i.checkedType = some .integer
+  | .replacePrefixConcat a xs ys r => xs ≠ [] ∧ LenConcat.check a r (xs ++ ys)
   | .toInt xs s ys => 2 ≤ (xs ++ s :: ys).length ∧ Strings (xs ++ s :: ys)
   | .base _ a b xs => xs ≠ [] ∧ Strings (a :: b :: xs)
   | .compare _ pre a b xs ys =>
     2 ≤ (pre ++ a :: xs).length ∧ 2 ≤ (pre ++ b :: ys).length ∧ Strings (a :: b :: (pre ++ xs ++ ys))
-  | .split a b xs s | .strip a b xs s | .replacePrefix a b xs s => checkTyped a b (s :: xs)
-  | .indexFirst a xs s i => xs ≠ [] ∧ checkTyped a s xs ∧ i.smtTypeF = .Int
-  | .indexTooLong _ hay equal extra xs i => checkTyped hay equal (extra :: xs) ∧ i.smtTypeF = .Int
-  | .replaceFirst a xs s r pre post => xs ≠ [] ∧ checkTyped a s (r :: pre :: post :: xs)
-  | .indexFind xs s b ys => checkTyped s b (xs ++ ys)
-  | .replaceFind xs s ys r => 2 ≤ (xs ++ s :: ys).length ∧ checkTyped s r (xs ++ ys)
-  | .replaceOne xs a ys s r => checkTyped a s (r :: (xs ++ ys))
-  | .stripInt _ i b xs s => i.smtTypeF = .Int ∧ Strings (b :: s :: xs)
+  | .split a b xs s | .strip a b xs s | .replacePrefix a b xs s => LenConcat.check a b (s :: xs)
+  | .indexFirst a xs s i => xs ≠ [] ∧ LenConcat.check a s xs ∧ i.checkedType = some .integer
+  | .indexTooLong _ hay equal extra xs i => LenConcat.check hay equal (extra :: xs) ∧ i.checkedType = some .integer
+  | .replaceFirst a xs s r pre post => xs ≠ [] ∧ LenConcat.check a s (r :: pre :: post :: xs)
+  | .indexFind xs s b ys => LenConcat.check s b (xs ++ ys)
+  | .replaceFind xs s ys r => 2 ≤ (xs ++ s :: ys).length ∧ LenConcat.check s r (xs ++ ys)
+  | .replaceOne xs a ys s r => LenConcat.check a s (r :: (xs ++ ys))
+  | .stripInt _ i b xs s => i.checkedType = some .integer ∧ Strings (b :: s :: xs)
 
 instance (c : StrConcat) : Decidable c.Shape := by cases c <;> unfold Shape <;> infer_instance
 
 def Ok (c : StrConcat) : Prop :=
-  c.Shape ∧ (eqNode c.lhs c.rhs).smtTypeF = .Bool ∧ ∀ p ∈ c.premises, p.1.WellTyped
+  c.Shape ∧ (eqNode c.lhs c.rhs).checkedBool ∧ Node.allChecked (c.premises.map Prod.fst)
 
 instance (c : StrConcat) : Decidable c.Ok := by unfold Ok; infer_instance
 

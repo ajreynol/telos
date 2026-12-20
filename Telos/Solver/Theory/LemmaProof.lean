@@ -86,7 +86,7 @@ def sameCast (a b : Node) : Option EqProof := do
 /-- The case split of a Boolean formula, checked on nodes. -/
 def split (x : Node) : Option EqProof :=
   let lem := Node.orNode x (Node.notNode x)
-  if h : x.smtTypeF = .Bool then
+  if h : x.checkedBool then
     some (.symm (.ofStatic (.split x) Node.mkTrue lem ⟨rfl, rfl, h⟩))
   else none
 

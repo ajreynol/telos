@@ -1,3 +1,4 @@
+import Telos.Core.Node.CheckedTypeSound
 import Telos.Core.Theory.Strings.Regex
 import Telos.Rewriter.Theory.Common
 import Telos.Rewriter.Rewriter
@@ -116,7 +117,7 @@ def seqEval (n : Node) : Option (Rw n) := do
   if n.getKind == .STRING_LENGTH then return ← seqLengthStatic n
   match h : SeqEval.eval? n with
   | some m =>
-    if ht : (eqNode n m).smtTypeF = .Bool then
+    if ht : (eqNode n m).checkedBool then
       return ⟨m, .static .seqEval ⟨h, ht⟩ (.refl _)⟩
     none
   | none => none
@@ -129,11 +130,11 @@ def seqValuesDistinct (rw : (m : Node) → Rw m) (n : Node) : Option (Rw n) := d
     if !isSeqOp n then none
     match h : SeqNe.premise? a b with
     | some p =>
-      if ht : (eqNode a b).smtTypeF = .Bool then
-        if hp : p.WellTyped then
+      if ht : (eqNode a b).checkedBool then
+        if hp : p.checkedType.isSome then
           let r := if let some r := RuleSpec.evalStatic p then r else rw p
           if hf : r.1 = mkFalse then
-            return ⟨mkFalse, hn.symm ▸ Certified.seqNe ht h hp (hf ▸ r.2) (.refl _)⟩
+            return ⟨mkFalse, hn.symm ▸ Certified.seqNe (Node.checked_bool ht) h (Node.checkedType_wellTyped hp) (hf ▸ r.2) (.refl _)⟩
       none
     | none => none
   | _ => none

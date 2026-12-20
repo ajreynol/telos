@@ -13,7 +13,8 @@ open Node Template AciProof ConcatEq
 theorem unit_provesEq [LogosFacts] {x y n m : Node} (h : (StaticProc.seqUnitInj x y).Ok n m) :
     ProvesEq ((StaticProc.seqUnitInj x y).cmds n m) n m := by
   obtain ⟨rfl, rfl, hp, hcl, hc⟩ := h
-  rw [smtTypeF_eq] at hp hc
+  have hp := checkedBool_sound hp
+  have hc := checkedBool_sound hc
   refine provesEq_scoped (cmdTranslationOk_of_args ⟨⟩) hp hcl ?_ hc
   show __eo_prog_string_seq_unit_inj (Proof.pf (unitEq x y).toEo) = _
   have he : ∀ a, (mkNode .SEQ_UNIT #[a]).toEo = .Apply (.UOp .seq_unit) a.toEo :=
@@ -26,7 +27,10 @@ private theorem mem_eo (x r : Node) :
 theorem inter_provesEq [LogosFacts] {x r s n m : Node} (h : (StaticProc.reInter x r s).Ok n m) :
     ProvesEq ((StaticProc.reInter x r s).cmds n m) n m := by
   obtain ⟨rfl, rfl, hx, hp, hq, hc, hpc, hqc⟩ := h
-  rw [smtTypeF_eq] at hp hq hc
+  have hx : x.smtTypeF = .Seq .Char := checked_smtTypeF hx
+  have hp := checkedBool_sound hp
+  have hq := checkedBool_sound hq
+  have hc := checkedBool_sound hc
   refine provesEq_scoped2 (cmdTranslationOk_of_args ⟨⟩) hp hpc hq hqc ?_ hc
   show __eo_prog_re_inter (Proof.pf (mem x r).toEo) (Proof.pf (mem x s).toEo) = _
   have hxs := ScopedLemma.neStuck (a := x) (by rw [hx]; simp)
@@ -37,7 +41,10 @@ theorem inter_provesEq [LogosFacts] {x r s n m : Node} (h : (StaticProc.reInter 
 theorem concat_provesEq [LogosFacts] {x r y s n m : Node} (h : (StaticProc.reConcat x r y s).Ok n m) :
     ProvesEq ((StaticProc.reConcat x r y s).cmds n m) n m := by
   obtain ⟨rfl, rfl, hx, hp, hq, hc, hpc, hqc⟩ := h
-  rw [smtTypeF_eq] at hx hp hq hc
+  have hx : x.smtType = .Seq .Char := checkedType_sound hx
+  have hp := checkedBool_sound hp
+  have hq := checkedBool_sound hq
+  have hc := checkedBool_sound hc
   refine provesEq_scoped2 (cmdTranslationOk_of_args ⟨⟩) hp hpc hq hqc ?_ hc
   show __eo_prog_re_concat (Proof.pf (__eo_mk_premise_list (.UOp .and) (.cons 1 (.cons 0 .nil))
     (.cons (.assume_push (mem y s).toEo) (.cons (.assume_push (mem x r).toEo) .nil)))) = _
@@ -52,8 +59,12 @@ theorem concat_provesEq [LogosFacts] {x r y s n m : Node} (h : (StaticProc.reCon
 theorem lprop_provesEq [LogosFacts] {rev : Bool} {t s a b N n m : Node}
     (h : (StaticProc.concatLprop rev t s a b N).Ok n m) :
     ProvesEq ((StaticProc.concatLprop rev t s a b N).cmds n m) n m := by
-  obtain ⟨rfl, rfl, ha, hb, hn, hnt, hk, hp, hq, hc, hpc, hqc⟩ := h
-  simp only [smtTypeF_eq] at hn hnt hk hp hq hc
+  obtain ⟨rfl, rfl, ha, hb, hn, hk, hp, hq, hc, hpc, hqc⟩ := h
+  obtain ⟨hn, hnt, same⟩ := nilFor_sound hn
+  have hk := same _ hk
+  have hp := checkedBool_sound hp
+  have hq := checkedBool_sound hq
+  have hc := checkedBool_sound hc
   have hrev : termTy (.Boolean rev) ≠ .None := by rw [termTy_boolean]; simp
   refine provesEq_scoped2 (cmdTranslationOk_of_args ⟨hrev, trivial⟩) hp hpc hq hqc ?_ hc
   show __eo_prog_concat_lprop (.Boolean rev) (Proof.pf (hyp t s).toEo) (Proof.pf (longer a b).toEo) = _
@@ -92,7 +103,7 @@ private theorem second_spec [LogosFacts] {rev : Bool} {t a : Node}
   unfold second? at h
   simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
   obtain ⟨xs, hxs, h⟩ := h
-  obtain ⟨hi, -⟩ := ConcatEq.intro strNil hxs ht (ne_of_ty (by rw [termTy_toEo, ht]; simp))
+  obtain ⟨hi, -⟩ := ConcatEq.intro strNil hxs rfl ht (ne_of_ty (by rw [termTy_toEo, ht]; simp))
   rw [hi, ite_rev strNil.list]
   cases hl : revIf rev xs with
   | nil => rw [hl] at h; cases h
@@ -150,7 +161,10 @@ theorem cprop_provesEq [LogosFacts] {rev : Bool} {t s u n m : Node} {w v : List 
     (h : (StaticProc.concatCprop rev t s u w v).Ok n m) :
     ProvesEq ((StaticProc.concatCprop rev t s u w v).cmds n m) n m := by
   obtain ⟨rfl, rfl, hu, hv, hw, ht, h2, hw', hv', hp, hq, hc, hpc, hqc⟩ := h
-  rw [smtTypeF_eq] at ht hp hq hc
+  have ht : t.smtType = .Seq .Char := checkedType_sound ht
+  have hp := checkedBool_sound hp
+  have hq := checkedBool_sound hq
+  have hc := checkedBool_sound hc
   have hrev : termTy (.Boolean rev) ≠ .None := by rw [termTy_boolean]; simp
   refine provesEq_scoped2 (cmdTranslationOk_of_args ⟨hrev, trivial⟩) hp hpc hq hqc ?_ hc
   show __eo_prog_concat_cprop (.Boolean rev) (Proof.pf (hyp t s).toEo) (Proof.pf (lenNonZero u).toEo) = _

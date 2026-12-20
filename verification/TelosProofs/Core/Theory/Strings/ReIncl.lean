@@ -1,3 +1,4 @@
+import Telos.Core.Node.CheckedTypeSound
 import TelosProofs.Core.Theory.Strings.ReInclNodes
 import TelosProofs.Core.Template
 import TelosProofs.Core.Theory.Strings.LenConcat
@@ -480,8 +481,7 @@ theorem reIncl_provesEq [LogosFacts] {inter : Bool} {r s n m : Node} (h : ReIncl
     ProvesEq ((StaticProc.reIncl inter r s).cmds n m) n m := by
   obtain ⟨rfl, rfl, hty, hi⟩ := h
   have hty' : __smtx_typeof (__eo_to_smt (eqFormula (node inter r s) (result inter))) = SmtType.Bool := by
-    rw [Node.smtTypeF_eq] at hty
-    rw [← toEo_eq]; exact hty
+    rw [← toEo_eq]; exact Node.checkedBool_sound hty
   have ht : eoHasSmtTranslation (eqFormula (node inter r s) (result inter)) := by
     rw [eoHasSmtTranslation, hty']; simp
   cases inter

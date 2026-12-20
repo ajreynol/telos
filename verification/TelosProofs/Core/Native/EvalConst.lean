@@ -1,3 +1,4 @@
+import Telos.Core.Node.CheckedTypeSound
 import TelosProofs.Core.Template
 import TelosProofs.Core.AciConcat
 import TelosProofs.Core.Theory.Bv.Eval
@@ -161,6 +162,7 @@ private theorem run_bitChain {k : Kind} {cs : List Node} {m : Node} {nil : Nat �
       split at h
       · obtain ⟨v, hv, rfl⟩ := Option.map_eq_some_iff.mp h
         rw [BvEval.toEo_chain _ (by simp) hk, Node.typedNil_eq, Node.termTy_toEo]
+        have hw := Node.checkedWidth_sound hw
         rw [Node.smtTypeF_eq] at hw
         change __run_evaluate (eoRightAssocNil op (typedNilOfType op x.smtType)
           ((x :: y :: rest).map Node.toEo)) = _
@@ -427,6 +429,7 @@ private theorem bvValue_eval [LogosFacts] {k : Kind} {cs : List Node} {m : Node}
     split at hv
     · rename_i w hw
       obtain rfl := Option.some.inj hv
+      have hw := Node.checkedWidth_sound hw
       rw [Node.smtTypeF_eq] at hw
       rw [toEo_spine1 (op := ._at_bvsize) rfl, __run_evaluate]
       simpa only [Node.toEo, Const.toEo] using bitwidth hw
@@ -438,6 +441,7 @@ private theorem bvValue_eval [LogosFacts] {k : Kind} {cs : List Node} {m : Node}
       simp only [Option.map_eq_some_iff] at hv
       obtain ⟨⟨u, v⟩, h, rfl⟩ := hv
       rw [BvEval.toEo_chain _ (by simp) (op := .concat) rfl, Node.typedNil_eq, Node.termTy_toEo]
+      have hw := Node.checkedWidth_sound hw
       rw [Node.smtTypeF_eq] at hw
       change __run_evaluate (eoRightAssocNil .concat (typedNilOfType .concat x.smtType)
         ((x :: y :: rest).map Node.toEo)) = _
@@ -862,12 +866,10 @@ theorem value_eval [LogosFacts] {n m : Node} (hv : value n = some m) (hn : n.smt
           simp only [List.map_cons] at e
           rw [e] at hn
           exact concat_head_typed hn (by simp)
-        have hc : AciConcat.isConcat ⟨x :: y :: rest⟩ = true := by
+        have hc : AciConcatProof.IsConcat ⟨x :: y :: rest⟩ := by
           simp only [List.map_cons] at e
           rw [e]
-          simp only [AciConcat.isConcat, Bool.and_eq_true, decide_eq_true_eq]
-          refine ⟨by simp, ?_⟩
-          simpa using hs
+          exact ⟨by simp, _, rfl, (Node.smtTypeF_eq _).symm.trans hs⟩
         rw [AciConcatProof.toEo_concat hc, e]
         simp only [List.map_map]
         have : ((fun c : Node => c.toEo) ∘ fun s : List Nat => Node.const (.string s)) = Term.String := by
@@ -1002,7 +1004,7 @@ private theorem evalConst_step [LogosFacts] {n m : Node} (h : EvalConst.Ok n m) 
     __smtx_typeof (__eo_to_smt (eqFormula n m)) = SmtType.Bool := by
   obtain ⟨hv, hty⟩ := h
   have hty' : __smtx_typeof (__eo_to_smt (eqFormula n m)) = SmtType.Bool := by
-    rw [Node.smtTypeF_eq] at hty; rw [← toEo_eq]; exact hty
+    rw [← toEo_eq]; exact Node.checkedBool_sound hty
   have hsides := typeof_eq_sides (by rw [← Node.typeof_eqFormula]; exact hty')
   have hn : n.smtTypeF ≠ SmtType.None := by rw [Node.smtTypeF_eq]; exact hsides.1
   have hm : m.smtTypeF ≠ SmtType.None := by rw [Node.smtTypeF_eq]; exact hsides.2

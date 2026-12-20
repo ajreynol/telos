@@ -1,3 +1,4 @@
+import Telos.Core.Node.CheckedTypeSound
 import TelosProofs.Core.Theory.Strings.Ext
 import TelosProofs.Core.Theory.Strings.ReSigma
 
@@ -161,10 +162,10 @@ private theorem negEval {s r c : Node} {f : Option Bool} (hs : s.toEo ≠ .Stuck
 theorem ok_sound {pos : Bool} {s r c : Node} (h : ok pos s r c = true) :
     (hyp pos s r).smtType = .Bool ∧ c.smtType = .Bool ∧ s.toEo ≠ .Stuck ∧
     (∀ x ∈ r.getChildren.toList, x.toEo ≠ .Stuck) ∧ QuantFreeVars.closed (hyp pos s r) = true := by
-  simp only [ok, Bool.and_eq_true, decide_eq_true_eq, Array.all_eq_true_iff_forall_mem] at h
+  simp only [ok, Bool.and_eq_true, allChecked_eq, List.all_eq_true] at h
   obtain ⟨⟨⟨⟨hh, hc⟩, hs⟩, ht⟩, hcl⟩ := h
-  rw [smtTypeF_eq] at hh hc
-  exact ⟨hh, hc, neStuck hs, fun x hx => neStuck (ht x (by simpa using hx)), hcl⟩
+  exact ⟨checkedBool_sound hh, checkedBool_sound hc, neStuck (checked_ne_none hs),
+    fun x hx => neStuck (checked_ne_none (ht x hx)), hcl⟩
 
 theorem neg_provesEq [LogosFacts] {s r c n m : Node} {f : Option Bool}
     (h : (StaticProc.reUnfoldNeg s r c f).Ok n m) :

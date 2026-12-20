@@ -1,3 +1,4 @@
+import Telos.Core.Node.CheckedTypeSound
 import TelosProofs.Core.LogosFacts
 import Telos.Core.Step.Certified
 import TelosProofs.Core.Template.Rules
@@ -182,6 +183,7 @@ theorem TPat.toEo_inst {xs : List Node} : ∀ {p : TPat} {n : Node},
       split at h
       · rename_i w hw
         obtain rfl := Option.some.inj h
+        have hw := Node.checkedWidth_sound hw
         rw [Node.smtTypeF_eq] at hw
         change __smtx_typeof (__eo_to_smt c.toEo) = .BitVec w at hw
         rw [Node.toEo_app, TPat.term, ← TPat.toEo_instList hc]
@@ -207,7 +209,7 @@ theorem TPat.toEo_instList {xs : List Node} : ∀ {ps : List TPat} {cs : List No
 
 end
 
-theorem tysOkT_of : ∀ {tys : List (Option SmtType)} {args : List Node},
+theorem tysOkT_of : ∀ {tys : List (Option TypeNode)} {args : List Node},
     tysOk tys args = true → TysOkT tys (args.map Node.toEo)
   | [], _, _ => by simp [TysOkT]
   | some _ :: _, [], _ => by simp [TysOkT]
@@ -215,8 +217,7 @@ theorem tysOkT_of : ∀ {tys : List (Option SmtType)} {args : List Node},
   | some T :: ts, a :: as, h => by
     simp only [tysOk, Bool.and_eq_true, beq_iff_eq] at h
     obtain ⟨ha, h⟩ := h
-    rw [Node.smtTypeF_eq] at ha
-    exact ⟨ha, tysOkT_of (tys := ts) (args := as) h⟩
+    exact ⟨Node.checkedType_sound ha, tysOkT_of (tys := ts) (args := as) h⟩
   | none :: ts, a :: as, h => by
     simp only [tysOk] at h
     show TysOkT ts (as.map Node.toEo)
@@ -231,8 +232,12 @@ theorem wfOkT_of : ∀ {ws : List Bool} {args : List Node},
   | true :: ws, a :: as, h => by
     simp only [wfOk, Bool.and_eq_true] at h
     obtain ⟨ha, h⟩ := h
-    rw [Node.smtTypeF_eq] at ha
-    exact ⟨ha, wfOkT_of (ws := ws) (args := as) h⟩
+    rw [Option.any_eq_true] at ha
+    obtain ⟨t, ht, hv⟩ := ha
+    obtain ⟨hk, hv⟩ := Bool.and_eq_true_iff.mp hv
+    have hw := (t.valid_sound hv).component hk
+    rw [← Node.checkedType_sound ht] at hw
+    exact ⟨hw, wfOkT_of (ws := ws) (args := as) h⟩
   | false :: ws, a :: as, h => by
     simp only [wfOk] at h
     show WfOkT ws (as.map Node.toEo)
@@ -258,7 +263,8 @@ private theorem TRule.bvHeadOkT_of [LogosFacts] {r : TRule} {args : List Node}
   split at h
   next w he =>
     change Nat at w
-    obtain ⟨c, hc, ht⟩ := Option.map_eq_some_iff.1 he
+    obtain ⟨c, hc, ht⟩ := Option.bind_eq_some_iff.1 he
+    have ht := Node.checkedWidth_sound ht
     rw [Node.smtTypeF_eq] at ht
     rw [← TPat.toEo_inst hc]
     refine ⟨w, ht, ?_⟩
@@ -274,18 +280,22 @@ private theorem TRule.strHeadsOkT_of [LogosFacts] {r : TRule} {args : List Node}
   have hh := List.all_eq_true.mp h (k, p) hp
   dsimp only at hh ⊢
   split at hh
-  · next e he =>
-    obtain ⟨c, hc, ht⟩ := Option.map_eq_some_iff.1 he
-    rw [Node.smtTypeF_eq] at ht
-    rw [← TPat.toEo_inst hc]
-    change __smtx_typeof (__eo_to_smt c.toEo) = .Seq e at ht
-    simp only [StrHeadOkT, typedNil, ht]
-    exact AciProof.concatNil (a := c.toEo) ht hh
   · next he =>
-    obtain ⟨c, hc, ht⟩ := Option.map_eq_some_iff.1 he
+    obtain ⟨c, hc, ht⟩ := Option.bind_eq_some_iff.1 he
     rw [← TPat.toEo_inst hc]
-    rw [Node.smtTypeF_eq] at ht
-    exact ht
+    have ht : __smtx_typeof (__eo_to_smt c.toEo) = .Seq .Char := Node.checkedType_sound ht
+    simp only [StrHeadOkT, typedNil, ht]
+    exact AciProof.concatNil (a := c.toEo) ht rfl
+  · next e he =>
+    obtain ⟨c, hc, ht⟩ := Option.bind_eq_some_iff.1 he
+    rw [← TPat.toEo_inst hc]
+    have ht : __smtx_typeof (__eo_to_smt c.toEo) = .Seq e.asTy := Node.checkedType_sound ht
+    simp only [StrHeadOkT, typedNil, ht]
+    exact AciProof.concatNil (a := c.toEo) ht (TypeNode.valid_sound _ hh).simple
+  · next he =>
+    obtain ⟨c, hc, ht⟩ := Option.bind_eq_some_iff.1 he
+    rw [← TPat.toEo_inst hc]
+    exact Node.checkedType_sound ht
   · contradiction
 
 /-- The rule's step, from its premises for the arguments, is the equation of
@@ -295,6 +305,7 @@ theorem TRule.sides_step [LogosFacts] {r : TRule} {args : List Node} {n m : Node
       __eo_cmd_step_proven (provenState (r.premTerms (args.map Node.toEo))) r.rule (r.argList args)
         (idxList r.premPats.length) = eqFormula n m := by
   obtain ⟨hl, hr, -, ha, hi, hwf, hb, hc⟩ := h
+  have ha := Node.allChecked_sound ha
   unfold TRule.lhs at hl
   unfold TRule.rhs at hr
   split at hl
@@ -302,11 +313,11 @@ theorem TRule.sides_step [LogosFacts] {r : TRule} {args : List Node} {n m : Node
     simp only [hlen, ↓reduceIte] at hr
     have hs : ∀ x ∈ args.map Node.toEo, x ≠ .Stuck := by
       simp only [List.mem_map]
-      rintro _ ⟨a, hm, rfl⟩; exact toEo_ne_stuck (ha a hm)
+      rintro _ ⟨a, hm, rfl⟩; exact toEo_ne_stuck (by rw [Node.smtTypeF_eq]; exact ha a hm)
     have hT : ∀ x ∈ args.map Node.toEo, eoHasSmtTranslation x := by
       simp only [List.mem_map]
       rintro _ ⟨a, hm, rfl⟩
-      have := ha a hm; rw [Node.smtTypeF_eq] at this; exact this
+      exact ha a hm
     have := TRule.prog_eq r (args.map Node.toEo) (by simp [hlen]) hs (tysOkT_of hi) (wfOkT_of hwf) hT
       (TRule.bvHeadOkT_of hb) (TRule.strHeadsOkT_of hc)
     refine ⟨this.1, ?_⟩
@@ -322,9 +333,7 @@ theorem TRule.step_eq [LogosFacts] {r : TRule} {args : List Node} {n m : Node} (
 
 theorem TRule.typeof_of_ok {r : TRule} {args : List Node} {n m : Node} (h : r.Ok args n m) :
     __smtx_typeof (__eo_to_smt (eqFormula n m)) = SmtType.Bool := by
-  have := h.2.2.2.1
-  rw [Node.smtTypeF_eq] at this
-  rw [← toEo_eq]; exact this
+  rw [← toEo_eq]; exact Node.checkedBool_sound h.2.2.2.1
 
 /-- The premises' formulas are the equations of their instances. -/
 theorem TRule.premTerms_of {args : List Node} :

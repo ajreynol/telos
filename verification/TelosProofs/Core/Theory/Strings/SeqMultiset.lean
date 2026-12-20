@@ -1,3 +1,4 @@
+import Telos.Core.Node.CheckedTypeSound
 import Telos.Core.Theory.Strings.SeqMultiset
 import TelosProofs.Core.Theory.Booleans.AciNorm
 import TelosProofs.Core.Theory.Arith.ArithRed
@@ -16,10 +17,10 @@ private def seqEmpty (T : Term) : Term := .UOp1 .seq_empty (seqTy T)
 private def seqUnit (e : Term) : Term := eoApp1 .seq_unit e
 private def typedNil (T : Term) : Term := .Apply (.UOp ._at__at_TypedList_nil) (seqTy T)
 
-private theorem hasBool {n m : Node} (h : (eqNode n m).smtTypeF = .Bool) :
+private theorem hasBool {n m : Node} (h : (eqNode n m).checkedBool = true) :
     HasBoolType (eqFormula n m) := by
   rw [← toEo_eq]
-  exact (smtTypeF_eq _).symm.trans h
+  exact checkedBool_sound h
 
 private theorem containsTypes {a b : Term} (h : termTy (eoApp2 .str_contains a b) = .Bool) :
     termTy a ≠ .None ∧ termTy b = termTy a := by
@@ -101,7 +102,7 @@ private theorem eval [LogosFacts] {n m : Node} (h : Ok n m) :
   obtain ⟨hL, hB⟩ := Bool.and_eq_true_iff.mp h
   obtain ⟨hs, hm⟩ := Bool.and_eq_true_iff.mp hL
   obtain rfl := beq_iff_eq.mp hm
-  have hb := hasBool (beq_iff_eq.mp hB)
+  have hb := hasBool hB
   unfold handles at hs
   split at hs
   · rename_i T x
@@ -129,7 +130,7 @@ private theorem eval [LogosFacts] {n m : Node} (h : Ok n m) :
   · cases hs
 
 theorem provesEq [LogosFacts] {n m : Node} (h : Ok n m) : ProvesEq (StrMultiset.cmds n m) n m := by
-  have hb := hasBool (beq_iff_eq.mp (Bool.and_eq_true_iff.mp h).2)
+  have hb := hasBool (Bool.and_eq_true_iff.mp h).2
   refine provesEq_one (cmdTranslationOk_of_args ⟨?_, trivial⟩) (eval h) hb
   rw [eoHasSmtTranslation, hb]; simp
 

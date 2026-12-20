@@ -99,7 +99,7 @@ private theorem collapseCtor [LogosFacts] {s : String} {d : DtDecl} {i j k : Nat
       (if k == i then .app (.node .APPLY_CONSTRUCTOR (.const (.dtCons (.datatype s d) i))) (cs.set! j u)
         else t : Node).toEo := by
   obtain ⟨dt, c, hd, he, hg⟩ := fieldsSpec hk
-  have htype := typeOf (beq_iff_eq.mp ht : varTy (.datatype s d) = some t.smtTypeF)
+  have htype := typeOf (typedAs_sound ht : varTy (.datatype s d) = some t.smtTypeF)
   have hw := typedAs_wellTyped ht
   rw [consApp_spec hc, consEo, TypeNode.toEo] at htype
   rw [consApp_spec hc] at hw
@@ -251,7 +251,7 @@ private theorem eliminationCtor [LogosFacts] (s : String) (d : DtDecl) (i j : Na
   let c := ctorTerm s d i
   obtain ⟨dt, dc, hd, hc, he⟩ := fieldsSpec hf
   have hlen : fs.length = dc.toList.length := by rw [← he, List.length_map]
-  have htype := typeOf (beq_iff_eq.mp ht : varTy (.datatype s d) = some t.smtTypeF)
+  have htype := typeOf (typedAs_sound ht : varTy (.datatype s d) = some t.smtTypeF)
   have htne := Template.toEo_ne_stuck (by rw [smtTypeF_eq]; exact typedAs_wellTyped ht)
   have hcform : __dt_get_selectors (__eo_typeof t.toEo) c =
       eoList ((List.range' 0 fs.length).map (selTerm s d i)) := by
@@ -293,7 +293,7 @@ private theorem eliminationTuple [LogosFacts] (j : Nat) (t u : Node) (fs : List 
       .Boolean true := by
   rcases fs with _ | ⟨f, fs⟩
   · simp at hj
-  · have htype := typeOf (beq_iff_eq.mp ht : varTy (TypeNode.mkTuple (f :: fs)) = some t.smtTypeF)
+  · have htype := typeOf (typedAs_sound ht : varTy (TypeNode.mkTuple (f :: fs)) = some t.smtTypeF)
     rw [__mk_dt_updater_elim_conc.eq_2 _ _ _ _ hm, htype]
     have hsel : __dt_get_selectors (TypeNode.mkTuple (f :: fs)).toEo (.UOp .tuple) =
         eoList ((List.range' 0 (f :: fs).length).map tupleSel) := by

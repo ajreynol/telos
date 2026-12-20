@@ -1,9 +1,10 @@
 import Cpc.Logos
-import Telos.Core.Node.SmtTypeFast
+import Telos.Core.Node.ToEo
+import Telos.Core.Node.CheckedType
 
 /-! Membership in an alphabet, a character range, or the language of all strings. -/
 
-open Eo Smtm
+open Eo
 
 namespace Telos.ReAtom
 
@@ -51,7 +52,7 @@ def rhs? : Node → Option Node
   | _ => none
 
 def check (n m : Node) : Bool :=
-  rhs? n == some m && (eqNode n m).smtTypeF == .Bool
+  rhs? n == some m && (eqNode n m).checkedBool
 
 def Ok (n m : Node) : Prop := check n m = true
 

@@ -201,7 +201,7 @@ def sides : WordRule → Option (Node × Node)
     | none => none
 
 def Ok (r : WordRule) (n m : Node) : Prop :=
-  r.sides = some (n, m) ∧ n.smtTypeF = m.smtTypeF
+  r.sides = some (n, m) ∧ n.sameCheckedType m = true
 
 instance (r : WordRule) (n m : Node) : Decidable (r.Ok n m) := by unfold Ok; infer_instance
 

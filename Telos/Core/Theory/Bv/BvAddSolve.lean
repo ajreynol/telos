@@ -1,5 +1,6 @@
+import Telos.Core.Node.ToEo
 import Cpc.Logos
-import Telos.Core.Node.SmtTypeFast
+import Telos.Core.Node.CheckedType
 
 /-! Isolating a summand of a bit-vector equality. -/
 
@@ -11,10 +12,10 @@ open Node
 
 /-- A permutation of the operands of a modular sum or product. -/
 def permutationOk (n m : Node) : Bool :=
-  match n, m, n.smtTypeF with
-  | .app (.kind k) cs, .app (.kind l) ds, .BitVec w =>
+  match n, m, n.checkedWidth with
+  | .app (.kind k) cs, .app (.kind l) ds, some w =>
     (k == .BITVECTOR_ADD || k == .BITVECTOR_MULT) && k == l && 0 < w &&
-      2 ≤ cs.size && m.smtTypeF == .BitVec w && cs.all (fun c => c.smtTypeF == .BitVec w) &&
+      2 ≤ cs.size && m.checkedWidth == some w && allCheckedAs (.bitVector w) cs.toList &&
       decide (cs.toList.Perm ds.toList)
   | _, _, _ => false
 
@@ -34,8 +35,8 @@ def rhs (w : Nat) (before : List Node) (x : Node) (after : List Node) (r : Node)
 
 def Ok (w : Nat) (before : List Node) (x : Node) (after : List Node) (r n m : Node) : Prop :=
   n = lhs w before x after r ∧ m = rhs w before x after r ∧ 0 < w ∧
-    (∀ t ∈ x :: r :: before ++ after, t.smtTypeF = .BitVec w) ∧
-    n.smtTypeF = .Bool ∧ m.smtTypeF = .Bool
+    allCheckedAs (.bitVector w) (x :: r :: before ++ after) = true ∧
+    n.checkedBool = true ∧ m.checkedBool = true
 
 instance (w : Nat) (before : List Node) (x : Node) (after : List Node) (r n m : Node) :
     Decidable (Ok w before x after r n m) := by

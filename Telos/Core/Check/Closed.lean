@@ -68,15 +68,4 @@ def termClosed (t : Term) : { r : Term // r = Eo.__eo_is_closed t } :=
     rw [hr, ← __eo_is_closed_same]
     cases t <;> first | rfl | simp [closedAtRoot, __eo_is_closed, __eo_is_closed_rec]⟩
 
-/-- Whether `t` is closed: `__eo_is_closed t` is true. -/
-def isClosed (t : Term) : Bool :=
-  (termClosed t).1 matches .Boolean true
-
-theorem isClosed_eq (t : Term) : isClosed t = (Eo.__eo_is_closed t == .Boolean true) := by
-  have h := (termClosed t).2
-  unfold isClosed
-  generalize (termClosed t).1 = r at h ⊢
-  subst h
-  split <;> simp_all
-
 end Telos.Closed

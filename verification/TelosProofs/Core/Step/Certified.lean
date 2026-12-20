@@ -166,13 +166,13 @@ theorem Certified.equiv {n m : Node} (h : Certified n m) (hn : n.WellTyped) : n.
       rw [Array.toList_set]
       exact forall₂_set _ i c' (by simpa using hi)
         (fun y hy => Node.Equiv.refl y (hwt y hy)) (by simpa using hci)
-    have h₁ := Node.Equiv.congr hop hn hch
+    have h₁ := Node.Equiv.congr (op.isChildCongruent_eq ▸ hop) hn hch
     exact h₁.trans (ih h₁.wellTyped_right)
   | @congr op cs ds m hsize hop hwt' _ _ ihc ih =>
     have hwt := hwt'.elim (fun hc => ChildTyping.children_wellTyped hc hn) id
     have hch : List.Forall₂ Node.Equiv cs.toList ds.toList :=
       forall₂_of_getElem hsize fun i hi => ihc i hi (hwt _ (Array.getElem_mem_toList hi))
-    have h₁ := Node.Equiv.congr hop hn hch
+    have h₁ := Node.Equiv.congr (op.isChildCongruent_eq ▸ hop) hn hch
     exact h₁.trans (ih h₁.wellTyped_right)
   | static p h _ ih =>
     have h₁ := ProvesEq.equiv (StaticProc.provesEq p _ _ h)
@@ -189,7 +189,7 @@ theorem Certified.equiv {n m : Node} (h : Certified n m) (hn : n.WellTyped) : n.
       intro p hp
       obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hp
       have hi' : i < ps.length := by simpa using hi
-      have hwt := wellTyped_of_eq (h.2.2 _ hp)
+      have hwt := wellTyped_of_eq (Node.checked_bool (h.2.2 _ hp))
       simp only [List.getElem_map] at hwt ⊢
       exact (iha i hi' hwt.1).trans (ihb i hi' hwt.2).symm
     have h₁ := TRule.premOk_equiv h hps
@@ -204,17 +204,17 @@ theorem Certified.equiv {n m : Node} (h : Certified n m) (hn : n.WellTyped) : n.
     have h₁ := c.equiv hc (ihp (c.premise_wellTyped hc))
     exact h₁.trans (ih h₁.wellTyped_right)
   | seqEmpty c hc _ _ ihp ih =>
-    have h₁ := c.equiv hc fun p hp => ihp p hp (hc.2.2.2.2 _ hp)
+    have h₁ := c.equiv hc fun p hp => ihp p hp (Node.checkedType_wellTyped (hc.2.2.2 _ hp))
     exact h₁.trans (ih h₁.wellTyped_right)
   | numericList c hc _ _ ihp ih =>
     have h₁ := c.equiv hc fun p hp => by
       obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hp
-      exact ihp i hi (hc.2.2 _ hp)
+      exact ihp i hi (Node.allChecked_sound hc.2.2 _ (List.mem_map_of_mem hp))
     exact h₁.trans (ih h₁.wellTyped_right)
   | strConcat c hc _ _ ihp ih =>
     have h₁ := c.equiv hc fun p hp => by
       obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hp
-      exact ihp i hi (hc.2.2 _ hp)
+      exact ihp i hi (Node.allChecked_sound hc.2.2 _ (List.mem_map_of_mem hp))
     exact h₁.trans (ih h₁.wellTyped_right)
   | substrInclude c hc _ _ ihp ih =>
     have h₁ := c.equiv hc (ihp (c.premise_wellTyped hc))
@@ -252,9 +252,11 @@ theorem Certified.equiv {n m : Node} (h : Certified n m) (hn : n.WellTyped) : n.
     exact h₁.trans (ih h₁.wellTyped_right)
   | arithSum s h _ _ _ ihl ihr ih =>
     have ht := h
-    simp only [ArithSum.check, Bool.and_eq_true, beq_iff_eq, Node.smtTypeF_eq] at ht
-    have h₁ := ArithSum.equiv h (ihl (by simp [Node.WellTyped, ht.1.1.2]))
-      (ihr (by simp [Node.WellTyped, ht.1.2]))
+    simp only [ArithSum.check, Bool.and_eq_true, Node.allCheckedBool_eq, List.all_cons] at ht
+    have hl := Node.checkedBool_sound ht.2.1
+    have hr := Node.checkedBool_sound ht.2.2.1
+    have h₁ := ArithSum.equiv h (ihl (by simp [Node.WellTyped, hl]))
+      (ihr (by simp [Node.WellTyped, hr]))
     exact h₁.trans (ih h₁.wellTyped_right)
   | @congrBody k vs body body' m pats hk hb _ _ ihb ih =>
     have hk' : k = .FORALL ∨ k = .EXISTS := by cases k <;> simp_all [Kind.isQuantifier]

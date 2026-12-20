@@ -34,6 +34,72 @@ namespace Telos
 
 set_option linter.unusedSectionVars false
 
+/-- The CPC head of an application is not that of a quantifier, so neither is
+the application (nor any prefix of its spine). Nor is it that of a `lambda`,
+which Logos also treats as a binder (telos builds none). -/
+noncomputable def headQuantFree : Term → Bool
+  | .UOp .forall | .UOp .exists | .UOp .lambda => false
+  | .Apply (.UOp .forall) _ | .Apply (.UOp .exists) _ | .Apply (.UOp .lambda) _ => false
+  | .Apply (.Apply (.UOp .forall) _) _ | .Apply (.Apply (.UOp .exists) _) _ => false
+  | _ => true
+
+/-- Shapes whose congruence holds model by model: spines with a head that is not
+a quantifier, the `:right-assoc-nil` operators of `isChildCongruent`, `distinct`,
+and operators without a CPC counterpart (whose applications are never well
+typed). -/
+noncomputable def AppShape.substCongruent : AppShape → Bool
+  | .spine head _ => headQuantFree head
+  | .rightAssocNil op (.const _) => op == UserOp.and || op == UserOp.or || op.isReNary
+  | .rightAssocNil op .typed => op == UserOp.plus || op == UserOp.mult || op.isTypedNary
+  | .typedList op => op == UserOp.distinct
+  | .none => true
+  | _ => false
+
+theorem Op.isChildCongruent_eq (op : Op) :
+    op.isChildCongruent = op.eoShape.isChildCongruent := by
+  cases op with
+  | kind k => cases k <;> rfl
+  | indexed k is => rw [Op.eoShape, indexedEoShape.eq_def]; split <;> rfl
+  | node k f => cases k <;> rfl
+
+private theorem headQuantFree_apply {f : Term} (h : headQuantFree f = true) (x : Term) :
+    headQuantFree (.Apply f x) = true := by
+  rw [headQuantFree.eq_def]
+  split <;> first | rfl | contradiction | (rename_i he; cases he; contradiction)
+
+private theorem headQuantFree_spine {f : Term} (hf : headQuantFree f = true)
+    (a : Arity) (xs : List Term) : headQuantFree ((AppShape.spine f a).toEo xs) = true := by
+  rw [AppShape.toEo]
+  split
+  · rename_i ha
+    clear ha a
+    induction xs generalizing f with
+    | nil => exact hf
+    | cons x xs ih => exact ih (headQuantFree_apply hf x)
+  · rfl
+
+private theorem skolem_quantFree (id : SkolemId) (cs : Array Node) :
+    headQuantFree (Node.skolem id cs).toEo = true := by
+  rw [Node.skolem_toEo, SkolemId.toEo.eq_def]
+  split <;> try rfl
+  rename_i i _ _ _ _
+  cases i <;> first | rfl | (rw [SkolemId.eoShape]; exact headQuantFree_spine (by rfl) _ _)
+
+theorem Op.substOk_eq (op : Op) :
+    op.substOk = (op.eoShape.substCongruent && op.childrenTypedOfParent) := by
+  unfold substOk
+  cases op with
+  | kind k => cases k <;> rfl
+  | indexed k is => rw [Op.eoShape, indexedEoShape.eq_def]; split <;> rfl
+  | node k f =>
+    rw [Op.childrenTypedOfParent.eq_def]
+    split <;> try contradiction
+    all_goals first
+      | exact (Bool.and_false _).symm
+      | (rename_i he; cases he; first | rfl |
+          simp [Op.eoShape, nodeEoShape, AppShape.substCongruent, skolem_quantFree])
+    all_goals rw [Node.toEo]; rfl
+
 /-! ## Closed terms -/
 
 /-- `t` is closed in the empty context (Logos's `__eo_is_closed`, without the
@@ -67,15 +133,6 @@ theorem is_closed_of_closed {t : Term} (hs : t ≠ Term.Stuck) (h : ClosedT t) :
 theorem closed_uop (op : UserOp) : ClosedT (Term.UOp op) := by
   unfold ClosedT; rw [__eo_is_closed_rec.eq_def]
 
-theorem closed_numeral (n : native_Int) : ClosedT (Term.Numeral n) := by
-  unfold ClosedT; rw [__eo_is_closed_rec.eq_def]
-
-theorem closed_rational (q : native_Rat) : ClosedT (Term.Rational q) := by
-  unfold ClosedT; rw [__eo_is_closed_rec.eq_def]
-
-theorem closed_binary (w v : native_Int) : ClosedT (Term.Binary w v) := by
-  unfold ClosedT; rw [__eo_is_closed_rec.eq_def]
-
 /-- A closed head of a spine that is not (part of) a quantifier or a `lambda`. -/
 def SpineHeadOk (h : Term) : Prop :=
   ClosedT h ∧ h ≠ Term.UOp UserOp.forall ∧ h ≠ Term.UOp UserOp.exists ∧ h ≠ Term.UOp UserOp.lambda ∧
@@ -98,8 +155,8 @@ theorem closed_spine : ∀ (xs : List Term) {h : Term}, SpineHeadOk h →
     closed_spine xs (spineHeadOk_apply hh (hx x (by simp))) (fun y hy => hx y (by simp [hy]))
 
 theorem spineHeadOk_of {h : Term} (hq : headQuantFree h = true)
-    (hc : __eo_is_closed h = Term.Boolean true) : SpineHeadOk h := by
-  refine ⟨closed_of_is_closed hc, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    (hc : ClosedT h) : SpineHeadOk h := by
+  refine ⟨hc, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro e; subst e; simp [headQuantFree] at hq
   · intro e; subst e; simp [headQuantFree] at hq
   · intro e; subst e; simp [headQuantFree] at hq
@@ -160,34 +217,62 @@ theorem nil_typed {op : UserOp} (hrest : ∀ {x r : Term}, HasSmtType (eoApp2 op
   | [], h => h
   | _ :: xs, h => nil_typed hrest xs (hrest h)
 
-theorem closed_typedNil {op : UserOp} (hop : op = UserOp.plus ∨ op = UserOp.mult ∨ op.isBvNary = true)
-    (T : SmtType) (h : typedNilOfType op T ≠ Term.Stuck) : ClosedT (typedNilOfType op T) := by
-  have key : ∀ t : Term, (t = Term.Stuck ∨ (∃ n, t = Term.Numeral n) ∨ (∃ q, t = Term.Rational q) ∨
-      ∃ w v, t = Term.Binary w v) → t ≠ Term.Stuck → ClosedT t := by
-    rintro t (rfl | ⟨n, rfl⟩ | ⟨q, rfl⟩ | ⟨w, v, rfl⟩) hs
-    · exact absurd rfl hs
-    · exact closed_numeral n
-    · exact closed_rational q
-    · exact closed_binary w v
-  refine key _ ?_ h
-  simp only [UserOp.isBvNary, Bool.or_eq_true, beq_iff_eq] at hop
-  rcases hop with rfl | rfl | ((((rfl | rfl) | rfl) | rfl) | rfl) | rfl <;>
-    cases T <;> simp [typedNilOfType]
+open QuantFreeVars in
+private theorem closed_typedNil [LogosFacts] {op : UserOp} {T : SmtType}
+    (hop : (op = UserOp.plus ∨ op = UserOp.mult) ∨ op.isTypedNary = true)
+    (h : HasSmtType (typedNilOfType op T)) : ClosedT (typedNilOfType op T) := by
+  suffices hasTypedNil op T = true from (typedNilClean this).eoClosed_empty
+  unfold typedNilOfType at h
+  split at h <;> try rfl
+  · simp [hasTypedNil, TypeNode.ofSmt]
+  · rename_i E _
+    rw [TypeNode.eoOfSmt] at h
+    cases ht : TypeNode.ofSmt (.Seq E) with
+    | some _ => simp [hasTypedNil, ht]
+    | none =>
+      rw [ht] at h
+      apply False.elim
+      apply h
+      change Node.termTy (.UOp1 .seq_empty .Stuck) = _
+      rw [Node.termTy_seq_empty, __eo_to_smt_type.eq_def]
+      rfl
+  · simp [UserOp.isTypedNary, UserOp.isBvNary] at hop
+  · exact absurd h not_translation_stuck
+
+open QuantFreeVars in
+private theorem closed_listNil {T : SmtType}
+    (h : __eo_to_smt_typed_list_elem_type (typedNilOfType ._at__at_TypedList_cons T) ≠ .None) :
+    ClosedT (typedNilOfType ._at__at_TypedList_cons T) := by
+  suffices (TypeNode.ofSmt T).isSome = true from (cleanTypedListNil this).eoClosed_empty
+  rw [typedNilOfType] at h
+  split at h
+  · exact absurd rfl h
+  · cases ht : TypeNode.ofSmt T with
+    | some => rfl
+    | none =>
+      rw [TypeNode.eoOfSmt, ht] at h
+      have he (b : Bool) : native_ite b SmtType.None SmtType.None = SmtType.None := by
+        cases b <;> rfl
+      simp [__eo_to_smt_typed_list_elem_type, __eo_to_smt_type, he] at h
 
 theorem closed_uconst (i : native_Nat) (T : Term) : ClosedT (Term.UConst i T) := by
   unfold ClosedT; rw [__eo_is_closed_rec.eq_def]
 
-theorem closed_const {c : Const} (h : c.groundOk = true) : ClosedT c.toEo := by
-  cases c with
-  | dtCons T i =>
-    cases T <;> simp [Const.groundOk] at h
-    simp only [Const.toEo]; unfold ClosedT; rw [__eo_is_closed_rec.eq_def]
-  | dtSel T i j =>
-    cases T <;> simp [Const.groundOk] at h
-    simp only [Const.toEo]; unfold ClosedT; rw [__eo_is_closed_rec.eq_def]
-  | emptySet T => simp [Const.groundOk] at h
-  | emptySeq T => simp [Const.groundOk] at h
-  | _ => simp only [Const.toEo]; unfold ClosedT; rw [__eo_is_closed_rec.eq_def]
+open QuantFreeVars in
+private theorem groundHead_ready {op : Op} (h : op.groundHead = true) :
+    Ready (.bound {}) op.eoShape := by
+  cases op with
+  | kind k => exact kindReady _ k
+  | indexed k is => exact indexedReady _ k _
+  | node k f =>
+    have hf : Clean (.bound {}) f.toEo := by
+      apply check_clean
+      cases f with
+      | const c => rw [scan, children, ite_eq_left (show constOk c = true from h)]; rfl
+      | var => rw [scan, children]; rfl
+      | _ => exact h
+    rw [Op.eoShape, nodeEoShape.eq_def]
+    split <;> first | exact hf | exact Clean.uop1 _ hf | trivial
 
 variable [LogosFacts]
 
@@ -218,7 +303,9 @@ theorem groundOrder_closed (order : Array GroundItem)
   · simp only [Bool.and_eq_true] at hg'
     exact closed_of_is_closed (QuantFreeVars.closed_sound hg'.2)
   rename_i hloc
-  simp at hloc
+  have hloc : order[g].node.groundLocal = true := by
+    by_contra h
+    simp [h] at hloc
   simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true, List.mem_range] at hg'
   obtain ⟨hsz, hkids⟩ := hg'
   -- the children are closed, when well typed
@@ -240,55 +327,56 @@ theorem groundOrder_closed (order : Array GroundItem)
     exact ih _ hkg hkn htc
   generalize order[g].node = u at hloc ht hch
   cases u with
-  | const c => simp only [Node.toEo]; exact closed_const (by simpa [Node.groundLocal] using hloc)
+  | const c => rw [Node.toEo]; exact (QuantFreeVars.constClean hloc).eoClosed_empty
   | var n T => simp only [Node.toEo]; exact closed_uconst _ _
   | boundVar => simp [Node.groundLocal] at hloc
   | skolem => simp [Node.groundLocal] at hloc
   | app op cs =>
     have htc := children_typed_subst (by
-      simp only [Node.groundLocal, Op.substOk, Bool.and_eq_true] at hloc; exact hloc.1.2) ht
+      simp only [Node.groundLocal, Op.substOk_eq, Bool.and_eq_true] at hloc; exact hloc.1.2) ht
     have hcl : ∀ x ∈ cs.toList.map Node.toEo, ClosedT x := by
       intro x hx
       obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hx
       exact hch c (by simpa [Node.getChildren] using hc) (htc c hc)
     rw [Node.toEo_app] at ht ⊢
-    simp only [Node.groundLocal, Op.substOk, Bool.and_eq_true] at hloc
-    obtain ⟨⟨hsc, _⟩, hsh⟩ := hloc
-    generalize op.eoShape = sh at hsc hsh ht ⊢
+    simp only [Node.groundLocal, Op.substOk_eq, Bool.and_eq_true] at hloc
+    obtain ⟨⟨hsc, _⟩, hh⟩ := hloc
+    have hr := groundHead_ready hh
+    generalize op.eoShape = sh at hsc hr ht ⊢
     cases sh with
     | spine head arity =>
-      simp only [Bool.and_eq_true, Closed.isClosed_eq, beq_iff_eq] at hsh
-      simp only [AppShape.toEo, List.length_map, Array.length_toList, hsh.1, ite_true] at ht ⊢
-      exact closed_spine _ (spineHeadOk_of hsc hsh.2) hcl
+      rw [AppShape.toEo] at ht ⊢
+      split at ht <;> try exact absurd ht not_translation_stuck
+      rename_i hsz
+      rw [ite_eq_left hsz]
+      exact closed_spine _ (spineHeadOk_of hsc (QuantFreeVars.Clean.eoClosed_empty hr)) hcl
     | rightAssocNil op' nil =>
       obtain ⟨hf, he, hl⟩ := substCongruent_ne hsc
+      rw [AppShape.toEo] at ht ⊢
+      split at ht <;> try exact absurd ht not_translation_stuck
+      rename_i hsz
+      rw [ite_eq_left hsz]
+      refine closed_rightAssocNil hf he hl ?_ _ hcl
       cases nil with
-      | const t =>
-        simp only [Bool.and_eq_true, decide_eq_true_eq, Closed.isClosed_eq, beq_iff_eq] at hsh
-        simp only [AppShape.toEo, List.length_map, Array.length_toList, hsh.1, ite_true,
-          Nil.eval] at ht ⊢
-        exact closed_rightAssocNil hf he hl (closed_of_is_closed hsh.2) _ hcl
+      | const t => exact (show QuantFreeVars.Clean (.bound {}) t from hr.1).eoClosed_empty
       | typed =>
-        simp only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq] at hsh
-        simp only [AppShape.toEo, List.length_map, Array.length_toList, hsh.1, ite_true,
-          Nil.eval] at ht ⊢
         simp only [AppShape.substCongruent, Bool.or_eq_true, beq_iff_eq] at hsc
         have hrest : ∀ {x r : Term}, HasSmtType (eoApp2 op' x r) → HasSmtType r := by
           rcases hsc with hpm | hty
           · exact translation_rest_arith hpm
           · exact fun h => (typed_nary_args hty h).2
-        have hnil := nil_typed hrest _ ht
-        have hop : op' = UserOp.plus ∨ op' = UserOp.mult ∨ op'.isBvNary = true := by
-          rcases hsc with (h | h) | h
-          · exact Or.inl h
-          · exact Or.inr (Or.inl h)
-          · simp only [UserOp.isTypedNary, Bool.or_eq_true, beq_iff_eq] at h
-            exact Or.inr (Or.inr (h.resolve_right hsh.2))
-        refine closed_rightAssocNil hf he hl ?_ _ hcl
-        exact closed_typedNil hop _ (fun e => not_translation_stuck (by unfold typedNil at hnil; rw [e] at hnil; exact hnil))
+        exact closed_typedNil hsc (nil_typed hrest _ ht)
+    | typedList o =>
+      obtain rfl : o = UserOp.distinct := eq_of_beq hsc
+      have hn := (distinct_typed _ ht).1
+      rw [AppShape.toEo] at ht ⊢
+      split at ht <;> try exact absurd ht not_translation_stuck
+      rename_i hsz
+      rw [ite_eq_left hsz]
+      exact closed_apply (by simp) (by simp) (by simp) (closed_uop _)
+        (closed_rightAssocNil (by simp) (by simp) (by simp) (closed_listNil hn) _ hcl)
     | none =>
       simp only [AppShape.toEo] at ht; exact absurd ht ChildTyping.typed_stuck
-    | typedList _ => simp at hsh
     | _ => simp [AppShape.substCongruent] at hsc
 
 /-! ## Booleans -/
@@ -596,9 +684,9 @@ theorem justs_sound (P : TriPlan) (k : Node)
     obtain ⟨⟨⟨⟨hop, hsub⟩, hsz⟩, hks⟩, hall⟩ := hok
     subst hop
     have htc := children_typed_subst (by
-      simp only [Op.substOk, Bool.and_eq_true] at hsub; exact hsub.2) ha
+      simp only [Op.substOk_eq, Bool.and_eq_true] at hsub; exact hsub.2) ha
     rw [Node.toEo_app] at ha ⊢; rw [Node.toEo_app]
-    refine shape_condCongr hΦ _ (by simp only [Op.substOk, Bool.and_eq_true] at hsub; exact hsub.1) ?_ ha
+    refine shape_condCongr hΦ _ (by simp only [Op.substOk_eq, Bool.and_eq_true] at hsub; exact hsub.1) ?_ ha
     rw [List.forall₂_map_left_iff, List.forall₂_map_right_iff, List.forall₂_iff_get]
     refine ⟨by simpa using hsz, fun t h₁ h₂ => ?_⟩
     have ht : t < ks.size := by rw [hks]; simpa using h₁

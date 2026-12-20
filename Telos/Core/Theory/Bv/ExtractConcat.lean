@@ -1,4 +1,4 @@
-import Telos.Core.Node.SmtTypeFast
+import Telos.Core.Node.CheckedType
 
 /-!
 # Extracting from a concatenation
@@ -12,14 +12,9 @@ children. Its soundness is `ExtractConcat.equiv`
 the steps by those rules (`Telos/Rewriter/Theory/BVExtractProof.lean`).
 -/
 
-open Smtm
-
 namespace Telos.ExtractConcat
 
-def width? (n : Node) : Option Nat :=
-  match n.smtTypeF with
-  | .BitVec w => some w
-  | _ => none
+abbrev width? := Node.checkedWidth
 
 def extractNode (hi lo : Nat) (c : Node) : Node :=
   .app (.indexed .BITVECTOR_EXTRACT #[(hi : Int), (lo : Int)]) #[c]
@@ -55,7 +50,7 @@ def rhs? (hi lo : Int) (cs : Array Node) : Option Node :=
   else none
 
 def Ok (hi lo : Int) (cs : Array Node) (n m : Node) : Prop :=
-  n = lhs hi lo cs ∧ rhs? hi lo cs = some m ∧ n.smtTypeF = m.smtTypeF
+  n = lhs hi lo cs ∧ rhs? hi lo cs = some m ∧ n.sameCheckedType m = true
 
 instance (hi lo : Int) (cs : Array Node) (n m : Node) : Decidable (Ok hi lo cs n m) := by
   unfold Ok; infer_instance

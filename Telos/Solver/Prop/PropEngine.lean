@@ -1124,7 +1124,7 @@ def checkMbqiQuery (q : Quantifiers.Mbqi.Query) : Quantifiers.Mbqi.Answer :=
 query for universals that ordinary evaluation does not settle. -/
 def satisfiesMbqi (M : Model) (as : List Node) : Bool :=
   let input := Preprocess.inputNode as
-  M.constsOk && M.tablesOk && input.andShapeOk && input.smtTypeF == .Bool &&
+  M.constsOk && M.tablesOk && input.andShapeOk && input.checkedBool &&
     input.conjuncts.all fun a => M.satisfies [a] ||
     ((Quantifiers.Mbqi.query M a).any fun q => (mbqiSubsolve q.formula).answer == .unsat)
 

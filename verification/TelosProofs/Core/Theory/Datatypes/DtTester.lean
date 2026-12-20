@@ -1,3 +1,4 @@
+import Telos.Core.Node.CheckedTypeSound
 import Telos.Core.Theory.Datatypes.DtTester
 import TelosProofs.Core.Theory.Booleans.AciNorm
 import TelosProofs.Core.Step.Lemma
@@ -228,13 +229,14 @@ private theorem foldApplyNe (xs : List Term) (t : Term) (ht : t ≠ .Stuck) :
 theorem provesEq [LogosFacts] {inst : Bool} {s : String} {d : DtDecl} {i : Nat} {t n m : Node}
     (h : Ok inst s d i t n m) : ProvesEq (cmds inst n m) n m := by
   obtain ⟨rfl, rfl, hshape, htype, hl, hr⟩ := h
-  have ht := (type_of htype).2
+  have ht := (type_of (typedAs_sound htype)).2
   have hx : t.toEo ≠ .Stuck := by
     intro h
     rw [h] at ht
     cases ht
   have heq : termTy (eqFormula (lhs s d i t) (rhs inst s d i t)) = .Bool := by
-    rw [smtTypeF_eq] at hl hr
+    have hl := checkedBool_sound hl
+    have hr := checkedBool_sound hr
     rw [termTy, typeof_eqFormula, hl, hr]
     rfl
   cases hd : d.lookup? s with
@@ -304,11 +306,11 @@ private theorem mkSplit_toEo (s : String) (d : DtDecl) (t : Node) (hx : t.toEo �
 theorem split_provesEq [LogosFacts] {s d t n m} (h : (StaticProc.dtSplit s d t).Ok n m) :
     ProvesEq ((StaticProc.dtSplit s d t).cmds n m) n m := by
   obtain ⟨rfl, rfl, h⟩ := h
-  simp only [splitOk, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at h
+  simp only [splitOk, Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨⟨hcount, htype⟩, hbool⟩ := h
-  obtain ⟨hn, ht⟩ := type_of htype
+  obtain ⟨hn, ht⟩ := type_of (typedAs_sound htype)
   have hx := toEo_ne_stuck (by rwa [smtTypeF_eq] : t.smtTypeF ≠ .None)
-  rw [smtTypeF_eq] at hbool
+  have hbool := checkedBool_sound hbool
   refine provesEq_lemma (cmdTranslationOk_of_args ⟨hn, trivial⟩) ?_ hbool
   cases hd : d.lookup? s with
   | none => simp [hd] at hcount

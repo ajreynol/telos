@@ -10,14 +10,6 @@ namespace Telos.DtRewrite
 
 open Node AciProof QuantBinderProof
 
-theorem typedAs_wellTyped {t : Node} {T : TypeNode} (h : typedAs t T = true) : t.WellTyped := by
-  have hw := (varTy_sound (beq_iff_eq.mp h)).2
-  change t.smtType ≠ .None
-  rw [← smtTypeF_eq]
-  intro hn
-  rw [hn] at hw
-  simp [__smtx_type_wf, __smtx_type_wf_component, __smtx_inhabited_type, native_and] at hw
-
 theorem typeOf [LogosFacts] {n : Node} {T : TypeNode} (h : varTy T = some n.smtTypeF) :
     __eo_typeof n.toEo = T.toEo := by
   obtain ⟨ht, hw⟩ := varTy_sound h

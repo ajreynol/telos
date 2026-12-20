@@ -112,9 +112,16 @@ private def StepOk (c : StrConcat) : Prop :=
   __eo_cmd_step_proven (provenState c.facts) c.rule c.args (idxList c.premises.length) =
     eqFormula c.lhs c.rhs
 
+private theorem strings_sound {xs : List Node} (h : Strings xs) :
+    ∀ x ∈ xs, x.smtType = .Seq .Char := by
+  intro x hx
+  rw [← smtTypeF_eq]
+  exact allCheckedAs_sound (t := .string) (ns := xs) h _ hx
+
 private theorem toInt_step {xs ys : List Node} {s : Node} (h : (toInt xs s ys).Shape) :
     (toInt xs s ys).StepOk := by
-  simp only [Shape, Strings, smtTypeF_eq] at h
+  simp only [Shape] at h
+  have h := And.intro h.1 (strings_sound h.2)
   have he := catEo h.1 h.2
   simp only [List.forall_mem_append, List.forall_mem_cons] at h
   obtain ⟨_, hx, hs, hy⟩ := h
@@ -133,8 +140,10 @@ private theorem toInt_step {xs ys : List Node} {s : Node} (h : (toInt xs s ys).S
 
 private theorem base_step {left : Bool} {xs : List Node} {a b : Node}
     (h : (base left a b xs).Shape) : (base left a b xs).StepOk := by
-  simp only [Shape, Strings, smtTypeF_eq, List.forall_mem_cons] at h
-  obtain ⟨hne, ha, hb, hx⟩ := h
+  obtain ⟨hne, hs⟩ := h
+  have h := strings_sound hs
+  simp only [List.forall_mem_cons] at h
+  obtain ⟨ha, hb, hx⟩ := h
   have haS := toEo_ne_stuck (a := a) (by simp [smtTypeF_eq, ha])
   have hbS := toEo_ne_stuck (a := b) (by simp [smtTypeF_eq, hb])
   have ht : a.WellTyped := by simp [WellTyped, ha]
@@ -165,8 +174,10 @@ private theorem base_step {left : Bool} {xs : List Node} {a b : Node}
 
 private theorem compare_step {v : Bool} {pre xs ys : List Node} {a b : Node}
     (h : (compare v pre a b xs ys).Shape) : (compare v pre a b xs ys).StepOk := by
-  simp only [Shape, Strings, smtTypeF_eq, List.forall_mem_cons, List.forall_mem_append] at h
-  obtain ⟨hl, hr, ha, hb, ⟨hp, hx⟩, hy⟩ := h
+  obtain ⟨hl, hr, hs⟩ := h
+  have h := strings_sound hs
+  simp only [List.forall_mem_cons, List.forall_mem_append] at h
+  obtain ⟨ha, hb, ⟨hp, hx⟩, hy⟩ := h
   have he := catEo hl (List.forall_mem_append.mpr ⟨hp, List.forall_mem_cons.mpr ⟨ha, hx⟩⟩)
   have hf := catEo hr (List.forall_mem_append.mpr ⟨hp, List.forall_mem_cons.mpr ⟨hb, hy⟩⟩)
   have haS := toEo_ne_stuck (a := a) (by simp [smtTypeF_eq, ha])
@@ -201,7 +212,7 @@ open LenConcat (concatOf tail_ne)
 
 /-- The type of the empty terminator is needed even when the matched list is empty. -/
 private theorem pieces [LogosFacts] {a b : Node} {xs : List Node}
-    (h : LenConcat.checkTyped a b xs = true) :
+    (h : LenConcat.check a b xs = true) :
     ∃ E, a.smtType = .Seq E ∧ b.smtType = .Seq E ∧
       termTy (typedNilOfType .str_concat (.Seq E)) = .Seq E ∧ ∀ x ∈ xs, x.smtType = .Seq E := by
   obtain ⟨E, N, ha, hn, hN, hb, hx⟩ := LenConcat.checkTyped_sound h
@@ -250,7 +261,8 @@ private theorem changeCaseTy (lower : Bool) {s : Node} (hs : s.smtType = .Seq .C
 
 private theorem convertCase_step {lower : Bool} {a b : Node} {xs : List Node}
     (h : (convertCase lower a b xs).Shape) : (convertCase lower a b xs).StepOk := by
-  simp only [Shape, Strings, smtTypeF_eq, List.forall_mem_cons] at h
+  have h := strings_sound h
+  simp only [List.forall_mem_cons] at h
   obtain ⟨ha, hb, hx⟩ := h
   refine ⟨cmdTranslationOk_of_args ⟨seqTr ha, seqTr hb, tail_tr hx, trivial⟩
     (by cases lower <;> rfl), ?_⟩
@@ -273,8 +285,8 @@ private theorem convertCase_step {lower : Bool} {a b : Node} {xs : List Node}
 
 private theorem updateFirst_step [LogosFacts] {a i r : Node} {xs : List Node}
     (h : (updateFirst a xs i r).Shape) : (updateFirst a xs i r).StepOk := by
-  simp only [Shape, smtTypeF_eq] at h
   obtain ⟨hne, hc, hi⟩ := h
+  have hi : i.smtType = .Int := checkedType_sound hi
   obtain ⟨E, ha, hr, hn, hx⟩ := pieces hc
   have ht := LenConcat.tail_type_of_nil hn hx
   have hiS := toEo_ne_stuck (a := i) (by simp [smtTypeF_eq, hi])
@@ -366,8 +378,8 @@ private theorem replacePrefix_step [LogosFacts] {a b r : Node} {xs : List Node}
 
 private theorem indexFirst_step [LogosFacts] {a s i : Node} {xs : List Node}
     (h : (indexFirst a xs s i).Shape) : (indexFirst a xs s i).StepOk := by
-  simp only [Shape, smtTypeF_eq] at h
   obtain ⟨hne, hc, hi⟩ := h
+  have hi : i.smtType = .Int := checkedType_sound hi
   obtain ⟨E, ha, hs, hn, hx⟩ := pieces hc
   have ht := LenConcat.tail_type_of_nil hn hx
   have hiS := toEo_ne_stuck (a := i) (by simp [smtTypeF_eq, hi])
@@ -387,8 +399,8 @@ private theorem indexFirst_step [LogosFacts] {a s i : Node} {xs : List Node}
 
 private theorem indexTooLong_step [LogosFacts] {rev : Bool} {a b s i : Node} {xs : List Node}
     (h : (indexTooLong rev a b s xs i).Shape) : (indexTooLong rev a b s xs i).StepOk := by
-  simp only [Shape, smtTypeF_eq] at h
   obtain ⟨hc, hi⟩ := h
+  have hi : i.smtType = .Int := checkedType_sound hi
   obtain ⟨E, ha, hb, hn, hxs⟩ := pieces hc
   obtain ⟨hs, hx⟩ := List.forall_mem_cons.mp hxs
   have ht := LenConcat.tail_type_of_nil hn hx
@@ -504,11 +516,11 @@ private theorem nthFirst_step [LogosFacts] {x b : Node} {xs : List Node}
   obtain ⟨E, hu, hb, hn, hx⟩ := pieces (a := unitOf x) (b := b) (xs := xs) h.1
   have ht : termTy (LenConcat.tail (b :: xs) (.Seq E)) = .Seq E :=
     tail_type_of_nil hn (List.forall_mem_cons.mpr ⟨hb, hx⟩)
-  have hw : x.WellTyped := by rw [WellTyped, ← smtTypeF_eq]; exact h.2
+  have hw : x.WellTyped := checkedType_wellTyped h.2
   refine ⟨cmdTranslationOk_of_args ⟨hw, seqTr (by rw [hb]; exact ht), trivial⟩, ?_⟩
   show __eo_prog_seq_nth_concat_unit x.toEo (LenConcat.tail (b :: xs) b.smtType) =
     eqFormula (nth (cat (unitOf x :: b :: xs)) zero) x
-  rw [hb, __eo_prog_seq_nth_concat_unit.eq_3 _ _ (toEo_ne_stuck h.2) (tail_ne _),
+  rw [hb, __eo_prog_seq_nth_concat_unit.eq_3 _ _ (toEo_ne_stuck (a := x) (checked_ne_none h.2)) (tail_ne _),
     eqFormula, nth, toEo_k2 (op := .seq_nth) rfl, catForm hu (by simp), unitEo, zero, intEo]
   rfl
 
@@ -518,10 +530,10 @@ private theorem nthAfter_step [LogosFacts] {a x i : Node} {xs ys : List Node}
   obtain ⟨hx, hy⟩ := List.forall_mem_append.mp hxy
   have ht := tail_type_of_nil hn hx
   have hu := tail_type_of_nil hn hy
-  have hxS := toEo_ne_stuck (a := x) h.2.1
-  have hiS := toEo_ne_stuck (a := i) (by rw [show i.smtTypeF = .Int from h.2.2]; simp)
-  have hw : x.WellTyped := by rw [WellTyped, ← smtTypeF_eq]; exact h.2.1
-  have hi : i.WellTyped := by rw [WellTyped, ← smtTypeF_eq, show i.smtTypeF = .Int from h.2.2]; simp
+  have hxS := toEo_ne_stuck (a := x) (checked_ne_none h.2.1)
+  have hiS := toEo_ne_stuck (a := i) (by rw [show i.smtTypeF = .Int from checked_smtTypeF h.2.2]; simp)
+  have hw : x.WellTyped := checkedType_wellTyped h.2.1
+  have hi : i.WellTyped := by rw [WellTyped, ← smtTypeF_eq, show i.smtTypeF = .Int from checked_smtTypeF h.2.2]; simp
   refine ⟨cmdTranslationOk_of_args ⟨seqTr ha, seqTr (by rw [ha]; exact ht), hw,
     seqTr (by rw [ha]; exact hu), hi, trivial⟩, ?_⟩
   show __eo_prog_seq_nth_concat_unit_gen a.toEo (LenConcat.tail xs a.smtType) x.toEo
@@ -637,8 +649,11 @@ private theorem itosTy {i : Node} (hi : i.smtType = .Int) : (itos i).smtType = .
 
 private theorem stripInt_step {front : Bool} {i b s : Node} {xs : List Node}
     (h : (stripInt front i b xs s).Shape) : (stripInt front i b xs s).StepOk := by
-  simp only [Shape, Strings, List.forall_mem_cons, smtTypeF_eq] at h
-  obtain ⟨hi, hb, hs, hx⟩ := h
+  obtain ⟨hi, h⟩ := h
+  have hi : i.smtType = .Int := checkedType_sound hi
+  have h := strings_sound h
+  simp only [List.forall_mem_cons] at h
+  obtain ⟨hb, hs, hx⟩ := h
   have hiS := toEo_ne_stuck (a := i) (by simp [smtTypeF_eq, hi])
   have hwt : i.WellTyped := by simp [WellTyped, hi]
   have ha := itosTy hi
@@ -714,7 +729,8 @@ private theorem unifyBase_step [LogosFacts] {rev : Bool} {s a empty : Node} {xs 
     (h : (unifyBase rev s a xs empty).Shape) : (unifyBase rev s a xs empty).StepOk := by
   obtain ⟨hty, he⟩ := h
   obtain ⟨E, N, hs, hn, hN, ha, hx⟩ := LenConcat.checkTyped_sound hty
-  rw [smtTypeF_eq, hs, hn] at he
+  have he := (ConcatEq.nilFor_sound he).1
+  rw [hs, hn] at he
   injection he with he
   subst empty
   have F := ConcatEq.nilFacts hn hN
@@ -836,7 +852,7 @@ theorem equiv [LogosFacts] {c : StrConcat} (h : c.Ok)
     exact (Node.equiv_iff_termEquiv _ _).mp (hp p hm)
   have hbool : HasBoolType (eqFormula c.lhs c.rhs) := by
     rw [← toEo_eq]
-    exact (smtTypeF_eq _).symm.trans h.2.1
+    exact checkedBool_sound h.2.1
   have he := LogosFacts.step_sound _ _ _ _ hv htrans (by rw [hstep]; exact hbool)
   rw [hstep] at he
   exact (Node.equiv_iff_termEquiv _ _).mpr he

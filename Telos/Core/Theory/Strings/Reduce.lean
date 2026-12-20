@@ -1,3 +1,4 @@
+import Telos.Core.Node.CheckedType
 import Telos.Core.Theory.Strings.ReUnfold
 import Telos.Core.Theory.Strings.Lemmas
 import Telos.Core.Node.FastType
@@ -334,24 +335,16 @@ def eagerContainsCpc (x y : Node) : Node :=
 
 /-! ## The side condition of the static step -/
 
-/-- A string argument, or a sequence of elements of a simple sort (whose CPC
-type the translation reads back, `simpleTy`). -/
-def seqArg (x : Node) : Bool :=
-  match x.smtTypeF with
-  | .Seq E => simpleTy (.Seq E)
-  | _ => false
+def seqArg (x : Node) : Bool := (StringsExt.seqSort? x).isSome
 
-/-- A string argument. -/
-def strArg (x : Node) : Bool := decide (x.smtTypeF = .Seq .Char)
+def strArg (x : Node) : Bool := x.checkedType == some .string
 
-/-- An integer argument. -/
-def intArg (x : Node) : Bool := decide (x.smtTypeF = .Int)
+def intArg (x : Node) : Bool := x.checkedType == some .integer
 
-/-- A regular expression argument. -/
-def reArg (x : Node) : Bool := decide (x.smtTypeF = .RegLan)
+def reArg (x : Node) : Bool := x.checkedType == some .regExp
 
 /-- Two arguments of the same sequence type. -/
-def sameSeq (x y : Node) : Bool := seqArg x && decide (y.smtTypeF = x.smtTypeF)
+def sameSeq (x y : Node) : Bool := (StringsExt.seqSort? x).any (fun t => y.checkedType == some t)
 
 /-- A term whose CPC term is neither a string nor a sequence value: a constant
 symbol, a purification skolem, or an application of an uninterpreted function
@@ -408,6 +401,6 @@ def argsOk (t : Node) : Bool :=
 /-- What the proof of `string_reduction` needs of the reduced term `t`: it is
 well typed and closed (CPC's `$is_closed`), and its arguments are as `argsOk`
 says. -/
-def ok (t : Node) : Bool := decide (t.smtTypeF ≠ .None) && QuantFreeVars.closed t && argsOk t
+def ok (t : Node) : Bool := t.checkedType.isSome && QuantFreeVars.closed t && argsOk t
 
 end Telos.StringsReduce

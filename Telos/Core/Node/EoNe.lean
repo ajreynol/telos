@@ -1,4 +1,5 @@
-import Telos.Core.Node.SmtTypeFast
+import Telos.Core.Node.CheckedType
+import Telos.Core.Node.ConstId
 
 /-!
 # Nodes whose CPC terms differ
@@ -56,9 +57,7 @@ def SkolemId.isEoOther : SkolemId → Bool
 /-- Whether the skolem `id` with `n` cache values has a term: its CPC form is a
 spine that takes `n` arguments. -/
 def SkolemId.spineAccepts (id : SkolemId) (n : Nat) : Bool :=
-  match id.eoShape with
-  | .spine _ ar => ar.accepts n
-  | _ => false
+  !id.isEoOther && n == id.numCacheVals
 
 namespace Node
 
@@ -78,7 +77,7 @@ def eoView : Node → Option (EoKey × List Node)
   | .app (.node .APPLY_UF (.var name _)) xs => some (.var (constId name), xs.toList)
   | .app (.node .APPLY_UF (.boundVar name _)) xs => some (.bound (name.toList.map Char.toNat), xs.toList)
   | .app (.node .APPLY_UF (.skolem id cs)) xs =>
-    if id.isEoOther || !id.spineAccepts cs.size then none else some (.skolem id, cs.toList ++ xs.toList)
+    if !id.spineAccepts cs.size then none else some (.skolem id, cs.toList ++ xs.toList)
   | _ => none
 
 /-- How deep `Node.eoNe` looks. -/
@@ -88,7 +87,7 @@ def eoNeDepth : Nat := 64
 def eoNeF : Nat → Node → Node → Bool
   | 0, _, _ => false
   | fuel + 1, a, b =>
-    decide (a.smtTypeF ≠ .None) && decide (b.smtTypeF ≠ .None) &&
+    a.checkedType.isSome && b.checkedType.isSome &&
     match a.eoView, b.eoView with
     | some (ka, xs), some (kb, ys) =>
       ka != kb || xs.length != ys.length || (xs.zip ys).any fun (x, y) => eoNeF fuel x y
