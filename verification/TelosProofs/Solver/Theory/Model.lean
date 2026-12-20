@@ -2804,26 +2804,58 @@ theorem eval_dtSel (N : SmtModel) {tail : SmtTerm} {v w : MVal} {s : native_Stri
   simp only [native_veq, decide_true, ↓reduceIte]
   exact toVal_argNth _ _ _ hw
 
-theorem tupleRest_sound (N : SmtModel) {tail : SmtTerm} {v : MVal} {s : native_String} {dd : SmtDatatypeDecl}
+/-- The translation appends the first `n` fields by selecting each one
+from the original tuple of arity `m`. -/
+private def tuplePrefix (r : MVal) (m : Nat) : Nat → MVal → Option MVal
+  | 0, f => some f
+  | n + 1, f =>
+    (tuplePrefix r m n f).bind fun g =>
+      (r.argNth n m).bind fun x => if x.notValue then none else some (.app g x)
+
+omit [LogosFacts] in
+private theorem tuplePrefix_app (r x f : MVal) {m n : Nat} (h : n ≤ m) :
+    tuplePrefix (.app r x) (m + 1) n f = tuplePrefix r m n f := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    rw [tuplePrefix, tuplePrefix, ih (by omega)]
+    simp [MVal.argNth, show n ≠ m by omega]
+
+omit [LogosFacts] in
+/-- The single traversal agrees with all the selectors, including on
+incomplete applications and invalid fields. -/
+private theorem tupleRest_eq (v f : MVal) (m : Nat) :
+    Model.tupleRest v m f = tuplePrefix v m m f := by
+  induction m generalizing v with
+  | zero => simp [Model.tupleRest, tuplePrefix]
+  | succ m ih =>
+    rw [tuplePrefix]
+    cases v with
+    | app r x =>
+      rw [Model.tupleRest, ih, tuplePrefix_app _ _ _ (Nat.le_refl m)]
+      cases tuplePrefix r m m f <;> simp [MVal.argNth] <;> split <;> rfl
+    | _ => simp [Model.tupleRest, MVal.argNth]
+
+theorem tuplePrefix_sound (N : SmtModel) {tail : SmtTerm} {v : MVal} {s : native_String} {dd : SmtDatatypeDecl}
     {d : SmtDatatype} (hs : s = native_string_lit "@Tuple")
     (ht : __smtx_model_eval N tail = toVal v) (hh : toVal v.head = .DtCons s dd 0) :
     ∀ (n : Nat) (acc a b : SmtTerm) (f x r : MVal), acc = SmtTerm.Apply a b →
       __smtx_model_eval N acc = toVal (.app f x) →
-      Model.tupleRest v (__smtx_dt_num_sels (__smtx_dd_lookup s dd) 0) n (.app f x) = some r →
+      tuplePrefix v (__smtx_dt_num_sels (__smtx_dd_lookup s dd) 0) n (.app f x) = some r →
       __smtx_model_eval N (__eo_to_smt_tuple_prepend_rec dd d tail n acc) = toVal r ∧
         (∃ a b, __eo_to_smt_tuple_prepend_rec dd d tail n acc = SmtTerm.Apply a b) ∧ ∃ f x, r = .app f x
   | 0, acc, a, b, f, x, r, hacc, he, h => by
-    simp only [Model.tupleRest, Option.some.injEq] at h
+    simp only [tuplePrefix, Option.some.injEq] at h
     subst h
     exact ⟨he, ⟨a, b, hacc⟩, ⟨f, x, rfl⟩⟩
   | n + 1, acc, a, b, f, x, r, hacc, he, h => by
-    simp only [Model.tupleRest, Option.bind_eq_some_iff] at h
+    simp only [tuplePrefix, Option.bind_eq_some_iff] at h
     obtain ⟨g, hg, y, hy, h⟩ := h
     split at h
     · cases h
     rename_i hnv
     cases h
-    obtain ⟨ih, ⟨a', b', hab⟩, f', x', rfl⟩ := tupleRest_sound N hs ht hh n acc a b f x g hacc he hg
+    obtain ⟨ih, ⟨a', b', hab⟩, f', x', rfl⟩ := tuplePrefix_sound N hs ht hh n acc a b f x g hacc he hg
     refine ⟨?_, ⟨_, _, rfl⟩, ⟨_, _, rfl⟩⟩
     have hsel := eval_dtSel N ht hh hy
     subst hs
@@ -2892,7 +2924,8 @@ theorem tupleV_sound (N : SmtModel) {x y : Node} {a r v : MVal}
       simp only [__eo_to_smt_tuple_decl, __eo_to_smt_tuple_prepend_of_type, native_streq, native_and,
         native_ite, decide_true, Bool.and_self] at hwf ⊢
       rw [hwf]
-      refine (tupleRest_sound N rfl ht hh _ _ _ _ _ _ _ rfl ?_ hv).1
+      rw [tupleRest_eq] at hv
+      refine (tuplePrefix_sound N rfl ht hh _ _ _ _ _ _ _ rfl ?_ hv).1
       have e : ∀ s dd z, __smtx_model_eval N (SmtTerm.Apply (SmtTerm.DtCons s dd native_nat_zero) z) =
           __smtx_model_eval_apply N (.DtCons s dd native_nat_zero) (__smtx_model_eval N z) := by
         intro s dd z; rw [__smtx_model_eval.eq_def]; simp only; rw [__smtx_model_eval.eq_def]

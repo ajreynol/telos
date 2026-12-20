@@ -52,6 +52,17 @@ private def onlyC : Node :=
   let b := labels.zipIdx.foldl (fun b (s, i) => setConst s .integer (.int i) b) {}
   labels.zipIdx.all fun (s, i) => b.model.const s .integer == some (.int i)
 
+-- Tuple assembly preserves declaration order and rejects missing fields.
+#guard Id.run do
+  let T := TypeNode.mkTuple [.boolean, .integer, .string]
+  let some D := ModelDatatype.of? T | return false
+  let xs := [MVal.bool true, .int 42, .str [97]]
+  let head := MVal.dtc D 0
+  let tail := MVal.mkDt D 0 xs
+  let bad := MVal.sins (.int 0) (.sempty ⟨.boolean, rfl⟩)
+  return Model.tupleRest tail 3 head == some tail && (Model.tupleRest tail 4 head).isNone &&
+    (Model.tupleRest (.app tail bad) 1 head).isNone
+
 -- A name and sort alone do not validate a malformed value.
 #guard
   let bad := MVal.qcons (.int 0) (.qempty ⟨.boolean, rfl⟩)

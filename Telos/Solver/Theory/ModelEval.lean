@@ -433,12 +433,13 @@ def evalOobSeqNth (M : Model) (k : Kind) (vs : List MVal) : Option MVal :=
 
 /-! #### Tuples -/
 
-/-- `f` applied to the fields `0` to `n - 1` of the tuple `r`, which has `m`
-(`__eo_to_smt_tuple_prepend_rec`). -/
-def tupleRest (r : MVal) (m : Nat) : Nat → MVal → Option MVal
-  | 0, f => some f
-  | n + 1, f =>
-    (tupleRest r m n f).bind fun g => (r.argNth n m).bind fun x => if x.notValue then none else some (.app g x)
+/-- Apply `f` to the last `n` fields, in declaration order. Peel one
+application per field, walking the tuple only once. -/
+def tupleRest : MVal → Nat → MVal → Option MVal
+  | _, 0, f => some f
+  | .app r x, n + 1, f =>
+    if x.notValue then none else (tupleRest r n f).map (.app · x)
+  | _, _ + 1, _ => none
 
 /-- Count the fields of a checked tuple without rebuilding its field list. -/
 def tupleArity : TypeNode → Nat
@@ -462,7 +463,7 @@ def tupleV (x y : Node) (a r : MVal) : Option MVal := do
       have hv : (TypeNode.tuple t D.val).valid = true := by
         rw [TypeNode.valid, h, Bool.true_and]
         exact D.property.1
-      tupleRest r size size (.app (.dtc ⟨.tuple t D.val, hv, rfl⟩ 0) a)
+      tupleRest r size (.app (.dtc ⟨.tuple t D.val, hv, rfl⟩ 0) a)
     else none
   else none
 
