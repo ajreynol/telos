@@ -32,7 +32,7 @@ inductive StepKind where
   | pop
   deriving DecidableEq, Inhabited
 
-/-- Step arguments remain in Telos form until the printer translates them. -/
+/-- Step arguments use Telos nodes, sorts and operator kinds. -/
 inductive PArg where
   | node (n : Node)
   | sort (t : TypeNode)
@@ -40,7 +40,7 @@ inductive PArg where
   Other resolution lists are printed in full. -/
   | nodes (xs : List Node) (share : Bool := true)
   /-- A run of operands, including the empty run, with its terminator. -/
-  | list (op : UserOp) (nil : Node) (xs : List Node)
+  | list (op : Kind) (nil : Node) (xs : List Node)
   /-- Bit-blast steps can mention an indexed bit and a packed word before
   they have been related to the Boolean circuit. -/
   | bit (i : Nat) (n : Node)
@@ -50,25 +50,25 @@ inductive PArg where
 instance : Inhabited PArg := ⟨.node .mkFalse⟩
 
 /-- The identity for a typed CPC operand list, in the original Telos sort. -/
-def listNil? (op : UserOp) (t : TypeNode) : Option Node :=
+def listNil? (op : Kind) (t : TypeNode) : Option Node :=
   match op, t with
-  | .plus, .integer => some (.const (.integer 0))
-  | .mult, .integer => some (.const (.integer 1))
-  | .plus, .real => some (.const (.rational 0))
-  | .mult, .real => some (.const (.rational 1))
-  | .str_concat, t => ConcatEq.emptyOf t
-  | .concat, .bitVector _ => some (.const (.bitVector 0 0))
-  | .bvand, .bitVector (.ofNat w) => some (.const (.bitVector w (2 ^ w - 1)))
-  | .bvor, .bitVector w | .bvxor, .bitVector w | .bvadd, .bitVector w => some (.const (.bitVector w 0))
-  | .bvmul, .bitVector w => some (.const (.bitVector w (if w == 0 then 0 else 1)))
+  | .ADD, .integer => some (.const (.integer 0))
+  | .MULT, .integer => some (.const (.integer 1))
+  | .ADD, .real => some (.const (.rational 0))
+  | .MULT, .real => some (.const (.rational 1))
+  | .STRING_CONCAT, t => ConcatEq.emptyOf t
+  | .BITVECTOR_CONCAT, .bitVector _ => some (.const (.bitVector 0 0))
+  | .BITVECTOR_AND, .bitVector (.ofNat w) => some (.const (.bitVector w (2 ^ w - 1)))
+  | .BITVECTOR_OR, .bitVector w | .BITVECTOR_XOR, .bitVector w | .BITVECTOR_ADD, .bitVector w => some (.const (.bitVector w 0))
+  | .BITVECTOR_MULT, .bitVector w => some (.const (.bitVector w (if w == 0 then 0 else 1)))
   | _, _ => none
 
 def PArg.reList (inter : Bool) (xs : List Node) : PArg :=
-  if inter then .list .re_inter (.mkNode .REGEXP_ALL #[]) xs
-  else .list .re_union (.mkNode .REGEXP_NONE #[]) xs
+  if inter then .list .REGEXP_INTER (.mkNode .REGEXP_ALL #[]) xs
+  else .list .REGEXP_UNION (.mkNode .REGEXP_NONE #[]) xs
 
 def PArg.reConcat (xs : List Node) : PArg :=
-  .list .re_concat (.mkNode .STRING_TO_REGEXP #[.const (.string [])]) xs
+  .list .REGEXP_CONCAT (.mkNode .STRING_TO_REGEXP #[.const (.string [])]) xs
 
 /-- A proof step, with premises given by position in the proof. -/
 structure Step where
@@ -92,7 +92,7 @@ abbrev EmitM := StateT EmitState (Except String)
 /-- Compute the typed end once for all list arguments of a sequence rule. -/
 private def wordArgs (seed : Node) : EmitM (TypeNode × (List Node → PArg)) := do
   let some (t, nil) := ConcatEq.typedEmpty? seed | throw "expected a string or sequence"
-  return (t, PArg.list .str_concat nil)
+  return (t, PArg.list .STRING_CONCAT nil)
 
 /-- Add a step; return its position. (By `modifyGet`, so that the arrays are
 updated in place, not copied.) -/
@@ -136,7 +136,7 @@ def emitStatic (p : StaticProc) (n m : Node) (reverse : Bool := false) : EmitM N
   let underHyp := fun (as : List Node) (rule : CRule) (args : List PArg) => emitLemma reverse rule args as
   let flag := fun b => [PArg.node (.mkBool b)]
   let int := fun i => PArg.node (.const (.integer i))
-  let bools := fun b => PArg.list (DeMorgan.op b) (.mkBool b)
+  let bools := fun b => PArg.list (DeMorgan.kind b) (.mkBool b)
   match p with
   | .distinct b => eq (if b then .distinct_true else .distinct_card_conflict)
   | .arithNorm _ | .arithPoly => eq .arith_poly_norm
@@ -507,11 +507,11 @@ private partial def emitChainSteps (X : Ext) : {n m : Node} → Certified n m �
       facts := facts.push (← closeChain c.premises[i].1 ch)
     let (rule, args) : CRule × List PArg := match c with
       | .modOverMod mul d xs a ys =>
-        let list := PArg.list (if mul then .mult else .plus) (.const (.integer (if mul then 1 else 0)))
+        let list := PArg.list (if mul then .MULT else .ADD) (.const (.integer (if mul then 1 else 0)))
         (if mul then .arith_mod_over_mod_mult else .arith_mod_over_mod,
           [.node d, list xs, .node a, list ys])
       | .ultAddOne x xs ys w =>
-        let list := PArg.list .bvadd (.const (.bitVector w 0))
+        let list := PArg.list .BITVECTOR_ADD (.const (.bitVector w 0))
         (.bv_ult_add_one, [.node x, list xs, list ys, .node (NumericList.one w), .node (.const (.integer w))])
     let f ← push ⟨rule, args, facts.toList, .step⟩
     return #[f] ++ (← emitChainWith X rest)
@@ -527,7 +527,7 @@ private partial def emitChainSteps (X : Ext) : {n m : Node} → Certified n m �
       | .replaceFirst a .. | .replacePrefix a .. | .indexFind _ a .. | .replaceFind _ a ..
       | .replaceOne _ a .. => wordArgs a
       | .convertCase .. | .toInt .. | .base .. | .compare .. | .stripInt .. =>
-        pure (.string, PArg.list .str_concat (.const (.string [])))
+        pure (.string, PArg.list .STRING_CONCAT (.const (.string [])))
     let (rule, args) : CRule × List PArg := match c with
       | .unify rev s a xs b ys =>
         (if rev then .str_concat_unify_rev else .str_concat_unify,

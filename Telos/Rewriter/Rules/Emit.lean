@@ -14,25 +14,14 @@ private def Binding.arg? : Binding → Option PArg
   | .node n => some (.node n)
   | .list k xs seed => do
     match k with
-    | .OR => return .list .or .mkFalse xs
-    | .AND => return .list .and .mkTrue xs
+    | .OR => return .list k .mkFalse xs
+    | .AND => return .list k .mkTrue xs
     | .REGEXP_INTER => return .reList true xs
     | .REGEXP_UNION => return .reList false xs
     | .REGEXP_CONCAT => return .reConcat xs
     | _ =>
-      let op ← match k with
-        | .STRING_CONCAT => some Eo.UserOp.str_concat
-        | .ADD => some .plus
-        | .MULT => some .mult
-        | .BITVECTOR_CONCAT => some .concat
-        | .BITVECTOR_AND => some .bvand
-        | .BITVECTOR_OR => some .bvor
-        | .BITVECTOR_XOR => some .bvxor
-        | .BITVECTOR_MULT => some .bvmul
-        | .BITVECTOR_ADD => some .bvadd
-        | _ => none
       let t ← (xs.head? <|> seed).bind Node.checkedType
-      return .list op (← listNil? op t) xs
+      return .list k (← listNil? k t) xs
 
 private def RuleSpec.arguments? (r : RuleSpec) (σ : Subst) : Option (List PArg) := do
   let args ← r.args.mapM fun i => σ[i]?.join.bind Binding.arg?

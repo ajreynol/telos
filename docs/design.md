@@ -132,28 +132,37 @@ proves that every successful result agrees with the SMT type of the
 translated node. This is a one-way guarantee. The proof uses the existing
 typing lemmas in [`SmtTypeFast.lean`](../Telos/Core/Node/SmtTypeFast.lean).
 Their SMT types and the interpretation `TypeNode.asTy` do not enter the
-native check. The shared proof printer uses a `Node.CheckCache` when
-computing typed list terminators.
+native check.
 
 ### Remaining runtime dependencies
 
 The [compiled inventory](../scripts/logos-runtime.py) counts each named
-reference once after Lean erases proofs. Both direct Logos references are
-in proof printing and checking. These counts do not establish the absence
-of term or type construction.
+reference once after Lean erases proofs. The remaining direct Logos call
+is in the proof reader. These counts alone do not establish the absence of
+term or type construction.
 
 | Caller | Target | Sites |
 | --- | --- | ---: |
-| Rewriting, preprocessing and solving | Logos | 0 |
-| [Proof printer](../Telos/Core/Proof/Eunoia.lean) | `Eo.parserOps` for operator names | 1 |
+| Rewriting, preprocessing, solving and proof printing | Logos | 0 |
 | [Proof reader](../Telos/Frontend/ProofCheck.lean) | `Eo.parseProof` for checking printed proofs | 1 |
 | Rewriting, preprocessing and solving | CPC replay | 0 |
 
 The rewriter uses `rewriteByNodes` for RARE rules. [Proof export](../Telos/Rewriter/Rules/Emit.lean)
 can reconstruct the arguments and premise references for a matched rule.
-It never runs the rule to discover its result. The shared printer still
-constructs Logos terms, and the frontend parses and checks printed proofs
-for simplification and for preprocessing with `--check-proof`.
+It never runs the rule to discover its result.
+
+The [shared printer](../Telos/Core/Proof/Shared.lean) collects declarations
+and names repeated closed subterms directly on the Telos node graph.
+[Proof syntax](../Telos/Core/Proof/Eunoia.lean) uses `Kind.smtLibName`,
+`SkolemId.name` and the reader's sort and datatype names. Steps still
+carry CPC rule identifiers. Rendering a proof builds no Logos terms or SMT
+types. The [reference printer](../ReaderCheck/Eunoia.lean) and the
+[test translation of proof arguments](../TelosTests/ProofCheck.lean)
+serve only the reader comparison and tests.
+
+The frontend parses and checks the printed text whenever simplification
+produces a proof and for preprocessing with `--check-proof`. This separate
+check still constructs Logos terms.
 
 The [model](../Telos/Solver/Theory/ModelValue.lean) uses Telos sorts for
 constants, auxiliary symbols, function tables and aggregate values. A
@@ -183,7 +192,7 @@ in telos's own specification files, including ordinary node operations.
 ### Next steps
 
 1. Separate the remaining CPC names and verification specifications from
-   the solver and translate nodes directly to printed syntax.
+   the solver and isolate checking of printed proofs.
 2. Extend native rules where unsupported inputs now cause a missed rewrite.
 
 Run `python3 scripts/logos-runtime.py --scope all --files --symbols` for

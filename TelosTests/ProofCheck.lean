@@ -20,6 +20,27 @@ end Telos
 
 namespace Telos.Proof
 
+/-- Translate proof arguments for the independent checker. The printer uses
+the nodes and sorts directly, so this check does not depend on its output. -/
+partial def PArg.toEo : PArg → Term
+  | .node n => n.toEo
+  | .sort t => t.toEo
+  | .nodes xs _ => eoList (xs.map Node.toEo)
+  | .list k nil xs =>
+    match k.eoShape with
+    | .rightAssocNil op _ => eoRightAssocNil op nil.toEo (xs.map Node.toEo)
+    | _ => .Stuck
+  | .bit i n => .Apply (.UOp1 ._at_bit (.Numeral i)) n.toEo
+  | .word bits => eoRightAssocNil ._at_from_bools (.Binary 0 0) (bits.map PArg.toEo)
+  | .app op args =>
+    let ts := args.map PArg.toEo
+    match op.eoShape, args with
+    | .rightAssocNil head _, .word bits :: _ =>
+      match listNil? op.getKind (.bitVector bits.length) with
+      | some nil => eoRightAssocNil head nil.toEo ts
+      | none => .Stuck
+    | shape, _ => shape.toEo ts
+
 private def toArgList : List Term → CArgList
   | [] => .nil
   | t :: ts => .cons t (toArgList ts)

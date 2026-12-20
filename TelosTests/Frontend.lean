@@ -1,3 +1,4 @@
+import ReaderCheck.Eunoia
 import TelosTests.ProofCheck
 import Telos
 
@@ -226,6 +227,69 @@ private def quantifiedWitness : Node :=
   return valueStr (PrintCtx.of sc {}) T v == "(link (as endC (Chain (_ BitVec 8) String)))" &&
     Eunoia.printSort sc.names U == "(Chain (BitVec 8) (Seq Char))" &&
     Eunoia.print sc.names U.toEo == Eunoia.printSort sc.names U) == some true
+
+-- The first spelling in the CPC parser table is the canonical one.
+-- Several sequence operators have both string and sequence spellings.
+#guard Id.run do
+  let mut seen : Std.HashSet Kind := {}
+  for decl in SmtOps.decls do
+    match decl.head with
+    | .kind k | .nested k | .indexed k =>
+      if seen.contains k then continue
+      if k.smtLibName != decl.name then return false
+      seen := seen.insert k
+    | .skolem id => if id.name != decl.name then return false
+    | _ => pure ()
+  return true
+
+-- Open terms outside their binder use @var. The nearest variable of
+-- the same name may have a different sort. Patterns are omitted.
+#guard
+  let x := Node.boundVar "x" .integer
+  let y := Node.boundVar "x" .boolean
+  let inner := Node.mkNode .EXISTS #[.mkNode .BOUND_VAR_LIST #[y],
+    .mkNode .OR #[y, .eqNode x (.const (.integer 1))]]
+  let outer := Node.mkNode .FORALL #[.mkNode .BOUND_VAR_LIST #[x], inner,
+    .mkNode .INST_PATTERN_LIST #[.mkNode .INST_PATTERN #[x]]]
+  let sk := Node.skolem .STRINGS_STOI_RESULT #[.var "s" .string]
+  let args := [x, y, inner, outer, Node.app (.node .APPLY_UF sk) #[x],
+    Node.mkIndexedNode .BITVECTOR_EXTRACT #[4, 2] #[.var "v" (.bitVector 8)],
+    Node.mkNode .DISTINCT #[x, .const (.integer 0), .const (.integer 1)],
+    Node.mkTupleNode [x, .const (.string [34, 955]), .const (.bitVector 0 0)]]
+  args.all fun n => Eunoia.printNode {} n == Eunoia.print {} n.toEo
+
+-- A defined tuple tail is expanded in a larger tuple. Its elements can
+-- still refer to definitions, including the first element of the tail.
+#guard
+  let a := Node.mkNode .NOT #[.mkTrue]
+  let tail := Node.mkTupleNode [a]
+  let names := ({} : Std.HashMap Key String).insert ⟨a⟩ "@t1" |>.insert ⟨tail⟩ "@t2"
+  Eunoia.printNode {} tail names == "@t2" &&
+    Eunoia.printNode {} (.mkNode .TUPLE #[.mkFalse, tail]) names == "(tuple false @t1)"
+
+-- A function skolem carries its cache arguments before the operands.
+-- Already defined cache arguments can be shared too.
+#guard
+  let a := Node.mkNode .STRING_LENGTH #[.var "s" .string]
+  let f := Node.skolem .STRINGS_ITOS_RESULT #[a]
+  let n := Node.app (.node .APPLY_UF f) #[.const (.integer 0)]
+  let names := ({} : Std.HashMap Key String).insert ⟨a⟩ "@t1"
+  Eunoia.printNode {} n names == "(@strings_itos_result @t1 0)"
+
+-- Check the syntax of proof-only arguments against the CPC translation,
+-- including empty runs, a singleton run and operators on packed words.
+#guard
+  let v := Node.var "v" (.bitVector 2)
+  let word := Proof.PArg.word [.bit 1 v, .bit 0 v]
+  let args : List Proof.PArg := [
+    .nodes [], .nodes [.mkTrue, .mkFalse] false,
+    .list .OR .mkFalse [], .list .AND .mkTrue [.mkFalse],
+    .list .ADD (.const (.integer 0)) [.const (.integer 1), .const (.integer 2)],
+    .word [], word, .app (.indexed .BITVECTOR_EXTRACT #[1, 0]) [word],
+    .app (.kind .BITVECTOR_AND) [word, word]]
+  let expected := " ".intercalate (args.map fun a => Eunoia.print {} a.toEo)
+  let proof := Proof.renderRefutation {} [] #[{rule := .refl, args, premises := []}] 0
+  proof == "(\n(step @p0 false :rule refl :args (" ++ expected ++ "))\n)"
 
 -- The proof printer writes native sorts in the CPC signature's syntax.
 #guard
