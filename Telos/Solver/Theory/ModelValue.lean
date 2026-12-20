@@ -4,7 +4,6 @@ import Std.Data.HashMap
 import Std.Data.HashSet
 import Telos.Core.Node.Key
 import Telos.Core.Node.FastType
-import Telos.Core.Node.ToEo
 import Telos.Solver.Theory.Strings.Regex
 
 /-!
@@ -33,12 +32,7 @@ These values are telos's own: cvc5's model (`TheoryModel`,
 `src/theory/theory_model.cpp`) holds nodes.
 -/
 
-open Eo SmtEval
-
 namespace Telos.Solver
-
-/-- The name of the Logos symbol of the constant `x` (`native_uconst_id`). -/
-def keyName (x : String) : native_String := Smtm.native_uconst_id (constId x)
 
 /-- Function values are compared structurally, so each sort must round trip
 through the interpretation. The proof of validity is erased. -/
@@ -363,14 +357,24 @@ structure FunTable where
   default : MVal
   deriving Inhabited
 
+/-- Symbol keys in a model. Auxiliary functions are distinguished by their
+operation and indices. Only verification assigns Logos names to these keys. -/
+inductive ModelSymbol where
+  | const (name : String)
+  | wrongSel (constructor field : Nat)
+  | divByZero
+  | modByZero
+  | qdivByZero
+  | oobSeqNth
+  deriving DecidableEq, Hashable, Inhabited
+
 structure Model where
   /-- Declared sorts and values indexed by symbol name. -/
-  consts : Std.HashMap native_String (TypeNode × MVal) := {}
+  consts : Std.HashMap ModelSymbol (TypeNode × MVal) := {}
   funs : Array FunTable := #[]
-  /-- Other symbols of the model, by name and type: the functions that give
-  the values of selectors applied to the wrong constructor
-  (`native_wrong_apply_sel_id`). -/
-  others : Array (native_String × TypeNode × MVal) := #[]
+  /-- Sort-specific entries, including selectors on the wrong constructor
+  and the functions of division by zero. -/
+  others : Array (ModelSymbol × TypeNode × MVal) := #[]
   /-- The values of out-of-bounds sequence reads, grouped by sequence value. -/
   oobSeqNth : List (MVal × List (Int × MVal)) := []
   /-- In a finite model certificate, the elements of each uninterpreted sort

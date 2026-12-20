@@ -24,11 +24,10 @@ some values of its variables among those of the model (`candidates`). A
 
 Constructors, testers and selectors evaluate as in Logos; a selector applied to
 the wrong constructor applies the model's function for those applications,
-which Logos names `@wrong_apply_sel_i_j` (`wrongSelName`), kept with the
-model's other symbols (`Model.others`).
+keyed by the constructor and field indices and the selector's sort.
 -/
 
-open Eo SmtEval
+open SmtEval
 
 namespace Telos.Solver
 
@@ -38,7 +37,7 @@ namespace Model
 def matchesSort (v : MVal) (t : TypeNode) : Bool := v.sort? == some t
 
 /-- Search the auxiliary symbols first, then the named constants. -/
-def lookupBy (M : Model) (x : native_String) (accept : TypeNode → Bool) : Option MVal :=
+def lookupBy (M : Model) (x : ModelSymbol) (accept : TypeNode → Bool) : Option MVal :=
   match (M.others.find? fun (y, U, _) => y == x && accept U) with
   | some (_, _, v) => some v
   | none =>
@@ -47,24 +46,16 @@ def lookupBy (M : Model) (x : native_String) (accept : TypeNode → Bool) : Opti
     | none => none
 
 /-- Lookup by a declared sort, including internal function symbols. -/
-def lookupSort (M : Model) (x : native_String) (T : TypeNode) : Option MVal :=
+def lookupSort (M : Model) (x : ModelSymbol) (T : TypeNode) : Option MVal :=
   if T.valid then M.lookupBy x (· == T) else none
 
 def const (M : Model) (x : String) (T : TypeNode) : Option MVal :=
-  M.lookupSort (keyName x) T
+  M.lookupSort (.const x) T
 
 /-- User-declared constructors, testers and selectors carry their own sort. -/
 def userDatatype? : TypeNode → Option ModelDatatype
   | T@(.datatype ..) => ModelDatatype.of? T
   | _ => none
-
-/-- The name of the function of the wrong applications of selector `j` of
-constructor `i` (Logos's `native_wrong_apply_sel_id`, which lives with Logos's
-model semantics, outside what telos imports; the two are the same,
-`wrongSelName_eq`). -/
-def wrongSelName (n m : Nat) : native_String :=
-  (native_string_lit "@wrong_apply_sel_") ++ (native_string_lit (toString n)) ++ (native_string_lit "_") ++
-    (native_string_lit (toString m))
 
 /-- The function used when a selector is applied to a different constructor. -/
 def wrongSelSort (D : TypeNode) (i j : Nat) : Option TypeNode := do
@@ -72,7 +63,7 @@ def wrongSelSort (D : TypeNode) (i j : Nat) : Option TypeNode := do
   return .function D field
 
 def lookupWrongSel (M : Model) (D : TypeNode) (i j : Nat) : Option MVal := do
-  M.lookupSort (wrongSelName i j) (← wrongSelSort D i j)
+  M.lookupSort (.wrongSel i j) (← wrongSelSort D i j)
 
 /-- Apply a function value to an argument. -/
 def apply (M : Model) (f a : MVal) : Option MVal :=
@@ -90,13 +81,6 @@ def apply (M : Model) (f a : MVal) : Option MVal :=
   | _ => none
 
 
-/-- The names of Logos's functions of division by zero
-(`native_div_by_zero_id`, `native_mod_by_zero_id`, `native_qdiv_by_zero_id`;
-equal, `divByZeroName_eq`). -/
-def divByZeroName : native_String := native_string_lit "@div_by_zero"
-def modByZeroName : native_String := native_string_lit "@mod_by_zero"
-def qdivByZeroName : native_String := native_string_lit "@qdiv_by_zero"
-
 /-- Integer division and modulus, total or not, and division by zero, as
 Logos evaluates them: by a nonzero integer, `native_div_total` and
 `native_mod_total`; by zero, the model's functions `@div_by_zero`,
@@ -106,15 +90,15 @@ dividend. `none` for the other operations (`combine`'s). -/
 def divMod? (M : Model) (k : Kind) (vs : List MVal) : Option (Option MVal) :=
   match k, vs with
   | .INTS_DIVISION, [.int a, .int b] =>
-    some (if b == 0 then (M.lookupSort divByZeroName (.function .integer .integer)).bind (M.apply · (.int a))
+    some (if b == 0 then (M.lookupSort .divByZero (.function .integer .integer)).bind (M.apply · (.int a))
           else some (.int (native_div_total a b)))
   | .INTS_MODULUS, [.int a, .int b] =>
-    some (if b == 0 then (M.lookupSort modByZeroName (.function .integer .integer)).bind (M.apply · (.int a))
+    some (if b == 0 then (M.lookupSort .modByZero (.function .integer .integer)).bind (M.apply · (.int a))
           else some (.int (native_mod_total a b)))
   | .INTS_DIVISION_TOTAL, [.int a, .int b] => some (some (.int (native_div_total a b)))
   | .INTS_MODULUS_TOTAL, [.int a, .int b] => some (some (.int (native_mod_total a b)))
   | .DIVISION, [.rat a, .rat b] =>
-    if b == 0 then some ((M.lookupSort qdivByZeroName (.function .real .real)).bind (M.apply · (.rat a)))
+    if b == 0 then some ((M.lookupSort .qdivByZero (.function .real .real)).bind (M.apply · (.rat a)))
     else none
   | _, _ => none
 
@@ -437,11 +421,9 @@ def combineSeq (k : Kind) (vs : List MVal) : Option MVal :=
       r.seqElems.map fun (_, repl) => .mkSeq T (SequencePattern.replaceAll xs pat repl)
   | _, _ => none
 
-/-- The reserved map for out-of-bounds `seq.nth` values. -/
-def oobSeqNthName : native_String := native_string_lit "@oob_seq_nth"
-
+/-- Look up an explicit interpretation of the reserved map for out-of-bounds reads. -/
 def lookupOobSeqNth (M : Model) (T : ModelElement) : Option MVal :=
-  M.lookupBy oobSeqNthName (· == .array (.sequence T.val) (.array .integer T.val))
+  M.lookupBy .oobSeqNth (· == .array (.sequence T.val) (.array .integer T.val))
 
 /-- Evaluate an out-of-bounds read using the choices recorded for this model.
 An explicit interpretation of the reserved model symbol takes priority. -/

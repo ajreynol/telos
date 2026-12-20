@@ -62,7 +62,7 @@ private def predicates := "
   let p := Node.var "p" (.function .integer .boolean)
   let q := Node.mkNode .FORALL #[Node.mkNode .BOUND_VAR_LIST #[x], .app (.node .APPLY_UF p) #[x]]
   let model : Model :=
-    { consts := ({} : Std.HashMap _ _).insert (keyName "p") (.function .integer .boolean, .fn 0 ⟨.integer, rfl⟩ ⟨.boolean, rfl⟩)
+    { consts := ({} : Std.HashMap _ _).insert (.const "p") (.function .integer .boolean, .fn 0 ⟨.integer, rfl⟩ ⟨.boolean, rfl⟩)
       funs := #[{ dom := ⟨.integer, rfl⟩, rng := ⟨.boolean, rfl⟩, entries := [(.int 3, .bool false)], default := .bool true }] }
   !satisfiesMbqi model [q] &&
     match (Quantifiers.Mbqi.query model q).map checkMbqiQuery with

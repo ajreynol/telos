@@ -3,7 +3,7 @@ import Telos
 open Telos Telos.Frontend Telos.Solver
 
 private def singleton : Model :=
-  { consts := ({} : Std.HashMap _ _).insert (keyName "c") (.sort 1, .uval 1 0) }
+  { consts := ({} : Std.HashMap _ _).insert (.const "c") (.sort 1, .uval 1 0) }
 
 private def onlyC : Node :=
   let T : TypeNode := .sort 1
@@ -17,13 +17,13 @@ private def onlyC : Node :=
   !withExtra.satisfiesFinite [onlyC]
 
 #guard
-  let invalid := { singleton with consts := singleton.consts.insert (keyName "c") (.sort 1, .uval 1 2) }
+  let invalid := { singleton with consts := singleton.consts.insert (.const "c") (.sort 1, .uval 1 2) }
   !invalid.satisfiesFinite [onlyC]
 
 -- A model can store several entries under the same name. The sort must
 -- match, and the innermost matching binder shadows older bindings.
 #guard
-  let m := { singleton with others := #[(keyName "c", .integer, .int 8), (keyName "c", .sort 1, .uval 1 1)] }
+  let m := { singleton with others := #[(.const "c", .integer, .int 8), (.const "c", .sort 1, .uval 1 1)] }
   m.const "c" .integer == some (.int 8) && m.const "c" (.sort 1) == some (.uval 1 1) &&
     (m.const "c" (.sort 2)).isNone && (m.const "c" (.bitVector (-1))).isNone
 
@@ -33,12 +33,31 @@ private def onlyC : Node :=
   env.boundVar "x" .integer == some (.int 7) && env.boundVar "x" .boolean == some (.bool true) &&
     (env.boundVar "x" .real).isNone && (env.boundVar "X" .integer).isNone
 
+-- A user's spelling cannot alias an auxiliary function. The indices of a
+-- wrong-constructor selector are local to its declaration.
+#guard Id.run do
+  let T := TypeNode.function .integer .integer
+  let (some div, b) := (tableOf .divByZero T []).run {} | return false
+  let (some user, b) := (tableOf (.const "@div_by_zero") T []).run b | return false
+  let box (t : TypeNode) := TypeNode.datatype "Box"
+    (.cons "Box" (.sum .unit (.sum (.cons t .unit) .null)) .nil)
+  let sel (t : TypeNode) := tableOf (.wrongSel 1 0) (.function (box t) t) []
+  let (some i, b) := (sel .integer).run b | return false
+  let (some j, b) := (sel .boolean).run b | return false
+  let (same, _) := (sel .integer).run b
+  return user != div && i != j && same == some i
+
+#guard
+  let labels := ["", "x", "x\u0000", "é", "α", "αβ", "αβγ", "@u.0", "@oob_seq_nth"]
+  let b := labels.zipIdx.foldl (fun b (s, i) => setConst s .integer (.int i) b) {}
+  labels.zipIdx.all fun (s, i) => b.model.const s .integer == some (.int i)
+
 -- A curried function has a distinct default table for unobserved prefixes.
 -- Both its declaration and its table must agree with the function value.
 #guard Id.run do
   let T : TypeNode := .function (.sort 1) (.function .integer .boolean)
-  let (_, b) := (addEntry "f" T [.uval 1 0, .int 7] (.bool true)).run {}
-  let (some fid, b) := (tableOf "f" T []).run b | return false
+  let (_, b) := (addEntry (.const "f") T [.uval 1 0, .int 7] (.bool true)).run {}
+  let (some fid, b) := (tableOf (.const "f") T []).run b | return false
   let some t := b.model.funs[fid]? | return false
   let f := MVal.fn fid t.dom t.rng
   let m := (setConst "f" T f b).model
@@ -53,7 +72,7 @@ private def onlyC : Node :=
 #guard
   let bad : TypeNode := .bitVector (-1)
   let m : Model := {}
-  let (fid, b) := (tableOf "f" (.function .integer (.function bad .boolean)) []).run {}
+  let (fid, b) := (tableOf (.const "f") (.function .integer (.function bad .boolean)) []).run {}
   fid.isNone && b.model.funs.isEmpty && (m.candidates bad).isEmpty &&
     (m.candidates (.set bad)).isEmpty && (m.candidates (.set (.bitVector 3))).length == 2
 
@@ -94,7 +113,7 @@ private def onlyC : Node :=
   let s := MVal.qempty ⟨.integer, rfl⟩
   let m : Model := { oobSeqNth := [(s, [(3, .int 42)])] }
   let key (e : TypeNode) := TypeNode.array (.sequence e) (.array .integer e)
-  let override (e : TypeNode) := { m with others := #[(Model.oobSeqNthName, key e, .int 0)] }
+  let override (e : TypeNode) := { m with others := #[(.oobSeqNth, key e, .int 0)] }
   let read (m : Model) := m.evalOobSeqNth .SEQ_NTH [s, .int 3]
   read m == some (.int 42) && read (override .boolean) == some (.int 42) &&
     (read (override .integer)).isNone

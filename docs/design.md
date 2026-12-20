@@ -165,7 +165,10 @@ and arity of datatypes and tuples.
 The [soundness proof](../verification/TelosProofs/Solver/Theory/Model.lean)
 interprets these keys and values in Logos. The SMT types and datatype
 declarations, including `MVal.ty`, live on the verification side of this
-boundary. Model lookup still uses Logos symbol names.
+boundary. Model lookup uses the input names of constants and binders.
+Auxiliary functions have distinct `ModelSymbol` keys. Only the soundness
+proof encodes these as Logos names. The proof also establishes that MBQI's
+binder positions give distinct query constants.
 
 The [baseline](../scripts/logos-runtime-baseline.json) counts
 declarations that handle these terms separately from calls to Logos.

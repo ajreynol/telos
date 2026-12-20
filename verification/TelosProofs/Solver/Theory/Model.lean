@@ -898,12 +898,15 @@ private noncomputable def seqNthMap (T : SmtType) : List (MVal × List (Int × M
     if hasValueType s (.Seq T) then upd m (toVal s) (.Map (seqNthIndexMap T entries)) else m
 
 noncomputable def defaultSymbol (M : Model) (name : native_String) (ty : SmtType) : SmtValue :=
-  if name == Model.oobSeqNthName && !M.oobSeqNth.isEmpty then
+  if name == native_oob_seq_nth_id && !M.oobSeqNth.isEmpty then
     match ty with
     | .Map (.Seq T) (.Map .Int U) =>
       if T == U then .Map (seqNthMap T M.oobSeqNth) else __smtx_type_default ty
     | _ => __smtx_type_default ty
   else __smtx_type_default ty
+
+/-- The name of the Logos symbol of the constant `x` (`native_uconst_id`). -/
+def keyName (x : String) : native_String := Smtm.native_uconst_id (constId x)
 
 section
 omit [LogosFacts]
@@ -994,20 +997,98 @@ theorem decimal_inj {n m : Nat} (h : toString n = toString m) : n = m := by
   simp only [String.toList_ofList, Nat.toDigits, readDecimal_digits _ _ _ (Nat.lt_succ_self _)] at h'
   exact h'
 
+private theorem decimalName_inj {n m : Nat}
+    (h : native_string_lit (toString n) = native_string_lit (toString m)) : n = m := by
+  apply decimal_inj
+  rw [← beq_iff_eq, ← TypeNode.streq, native_streq, decide_eq_true_eq]
+  exact h
+
 /-- Distinct Telos constants give distinct Logos model keys. -/
 theorem keyName_inj {x y : String} (h : keyName x = keyName y) : x = y := by
   unfold keyName native_uconst_id at h
-  have hh := List.append_cancel_left h
-  apply constId_inj
-  apply decimal_inj
-  rw [← beq_iff_eq, ← TypeNode.streq, native_streq, decide_eq_true_eq]
-  exact hh
+  exact constId_inj (decimalName_inj (List.append_cancel_left h))
+
+/-- The symbol names used in the Logos interpretation. -/
+def ModelSymbol.name : ModelSymbol → native_String
+  | .const x => keyName x
+  | .wrongSel c j => native_wrong_apply_sel_id c j
+  | .divByZero => native_div_by_zero_id
+  | .modByZero => native_mod_by_zero_id
+  | .qdivByZero => native_qdiv_by_zero_id
+  | .oobSeqNth => native_oob_seq_nth_id
+
+private theorem decimal_no_sep (n : Nat) : 95 ∉ native_string_lit (toString n) := by
+  have digits (fuel n : Nat) (ds : List Char) (h : 95 ∉ ds.map Char.toNat) :
+      95 ∉ (Nat.toDigitsCore 10 fuel n ds).map Char.toNat := by
+    induction fuel generalizing n ds with
+    | zero => exact h
+    | succ fuel ih =>
+      have hd : ∀ i : Fin 10, 95 ≠ (Nat.digitChar i.val).toNat := by decide
+      have h' : 95 ∉ ((Nat.digitChar (n % 10)) :: ds).map Char.toNat := by
+        simp only [List.map_cons, List.mem_cons, not_or]
+        exact ⟨hd ⟨_, by omega⟩, h⟩
+      rw [Nat.toDigitsCore]
+      split
+      · exact h'
+      · exact ih _ _ h'
+  change 95 ∉ (String.ofList (Nat.toDigits 10 n)).toList.map Char.toNat
+  rw [String.toList_ofList, Nat.toDigits]
+  exact digits _ _ _ (by simp)
+
+private theorem sep_inj {xs ys us vs : List Nat} (hx : 95 ∉ xs) (hy : 95 ∉ ys)
+    (h : xs ++ (95 :: us) = ys ++ (95 :: vs)) : xs = ys ∧ us = vs := by
+  induction xs generalizing ys with
+  | nil =>
+    cases ys with
+    | nil => simpa using h
+    | cons y ys =>
+      simp only [List.nil_append, List.cons_append, List.cons.injEq] at h
+      exact False.elim (hy (List.mem_cons.mpr (.inl h.1)))
+  | cons x xs ih =>
+    cases ys with
+    | nil =>
+      simp only [List.nil_append, List.cons_append, List.cons.injEq] at h
+      exact False.elim (hx (List.mem_cons.mpr (.inl h.1.symm)))
+    | cons y ys =>
+      simp only [List.cons_append, List.cons.injEq] at h
+      obtain ⟨rfl, h⟩ := h
+      obtain ⟨rfl, rfl⟩ := ih (fun hm => hx (List.mem_cons_of_mem _ hm))
+        (fun hm => hy (List.mem_cons_of_mem _ hm)) h
+      exact ⟨rfl, rfl⟩
+
+private theorem ModelSymbol.name_inj {a b : ModelSymbol} (h : a.name = b.name) : a = b := by
+  -- Each kind of symbol has a different character after the leading '@'.
+  let tag : ModelSymbol → Nat
+    | .const _ => 'u'.toNat
+    | .wrongSel .. => 'w'.toNat
+    | .divByZero => 'd'.toNat
+    | .modByZero => 'm'.toNat
+    | .qdivByZero => 'q'.toNat
+    | .oobSeqNth => 'o'.toNat
+  have tagName (s : ModelSymbol) : s.name[1]? = some (tag s) := by cases s <;> rfl
+  have ht : tag a = tag b := Option.some.inj ((tagName a).symm.trans (by rw [h, tagName]))
+  cases a <;> cases b <;> try rfl
+  all_goals simp only [tag] at ht
+  all_goals try exact absurd ht (by decide)
+  · exact congrArg _ (keyName_inj h)
+  · rename_i i j i' j'
+    simp only [ModelSymbol.name, native_wrong_apply_sel_id, List.append_assoc] at h
+    have hh := List.append_cancel_left h
+    obtain ⟨hi, hj⟩ := sep_inj (us := native_string_lit (toString j))
+      (vs := native_string_lit (toString j')) (decimal_no_sep i) (decimal_no_sep i') hh
+    rw [decimalName_inj hi, decimalName_inj hj]
+
+/-- Only the interpretation needs an inverse of the symbol encoding. -/
+noncomputable def Model.lookup (M : Model) (x : native_String) (T : SmtType) : Option MVal :=
+  open Classical in
+  if h : ∃ s : ModelSymbol, s.name = x then M.lookupBy h.choose (Model.sameSort · T) else none
+
+private theorem lookup_name (M : Model) (s : ModelSymbol) (T : SmtType) :
+    M.lookup s.name T = M.lookupBy s (Model.sameSort · T) := by
+  have h : ∃ y : ModelSymbol, y.name = s.name := ⟨s, rfl⟩
+  rw [Model.lookup, dite_eq_left h, ModelSymbol.name_inj h.choose_spec]
 
 end
-
-/-- Interpret a Logos symbol key using the model's native declarations. -/
-def Model.lookup (M : Model) (x : native_String) (T : SmtType) : Option MVal :=
-  M.lookupBy x (Model.sameSort · T)
 
 def Model.oobSeqNthType (T : SmtType) : SmtType := .Map (.Seq T) (.Map .Int T)
 
@@ -1050,7 +1131,7 @@ private theorem sameSort_native {t : TypeNode} (ht : t.valid = true) :
 
 omit [LogosFacts] in
 private theorem lookupOobSeqNth_eq (M : Model) (T : ModelElement) :
-    M.lookupOobSeqNth T = M.lookup Model.oobSeqNthName (Model.oobSeqNthType T.val.asTy) := by
+    M.lookupOobSeqNth T = M.lookup native_oob_seq_nth_id (Model.oobSeqNthType T.val.asTy) := by
   let U := TypeNode.array (.sequence T.val) (.array .integer T.val)
   have hv : U.valid = true := by
     have ht := T.property
@@ -1059,7 +1140,7 @@ private theorem lookupOobSeqNth_eq (M : Model) (T : ModelElement) :
     rfl
   have he : Model.oobSeqNthType T.val.asTy = tyS U := by
     rw [tyS_eq, (U.valid_sound hv).translation]; rfl
-  rw [he, Model.lookup, sameSort_native hv]
+  rw [he, show native_oob_seq_nth_id = ModelSymbol.oobSeqNth.name from rfl, lookup_name, sameSort_native hv]
   rfl
 
 /-- Interpret the native environment at a Logos variable key. -/
@@ -1214,28 +1295,38 @@ private theorem entry_ty {v : MVal} {t : TypeNode} {T : SmtType}
   exact (matchesSort_ty ht hv).trans hm.symm
 
 omit [LogosFacts] in
-/-- A symbol looked up has a value of its type. -/
-theorem lookup_ty {M : Model} (h : M.constsOk = true) {x : native_String} {T : SmtType} {v : MVal}
-    (hk : M.lookup x T = some v) : v.ty = T := by
-  obtain ⟨hc, ho⟩ := Bool.and_eq_true_iff.mp h
-  unfold Model.lookup Model.lookupBy at hk
+/-- Read the same entry when checking its type and its finite-domain membership. -/
+theorem lookup_mem {M : Model} {x : native_String} {T : SmtType} {v : MVal}
+    (hk : M.lookup x T = some v) :
+    ∃ s U, Model.sameSort U T = true ∧ ((s, U, v) ∈ M.consts.toList ∨ (s, U, v) ∈ M.others) := by
+  unfold Model.lookup at hk
+  split at hk
+  case isFalse => cases hk
+  unfold Model.lookupBy at hk
   split at hk
   · rename_i y U w hf
     cases hk
     have hm := Array.find?_some hf
-    change (y == x && Model.sameSort U T) = true at hm
-    exact entry_ty (Array.all_eq_true_iff_forall_mem.mp ho _ (Array.mem_of_find?_eq_some hf))
-      (Bool.and_eq_true_iff.mp hm).2
+    dsimp only at hm
+    exact ⟨y, U, (Bool.and_eq_true_iff.mp hm).2,
+      .inr (Array.mem_of_find?_eq_some hf)⟩
   · split at hk
     · rename_i t w hc'
       split at hk
       · rename_i hm
         cases hk
-        have mem : (x, (t, v)) ∈ M.consts.toList :=
-          Std.HashMap.mem_toList_iff_getElem?_eq_some.2 (by simpa using hc')
-        exact entry_ty (List.all_eq_true.mp hc _ mem) hm
+        exact ⟨_, t, hm, .inl (Std.HashMap.mem_toList_iff_getElem?_eq_some.2 hc')⟩
       · cases hk
     · cases hk
+
+omit [LogosFacts] in
+/-- A symbol looked up has a value of its type. -/
+theorem lookup_ty {M : Model} (h : M.constsOk = true) {x : native_String} {T : SmtType} {v : MVal}
+    (hk : M.lookup x T = some v) : v.ty = T := by
+  obtain ⟨hc, ho⟩ := Bool.and_eq_true_iff.mp h
+  obtain ⟨s, U, hm, hmem | hmem⟩ := lookup_mem hk
+  · exact entry_ty (List.all_eq_true.mp hc _ hmem) hm
+  · exact entry_ty (Array.all_eq_true_iff_forall_mem.mp ho _ hmem) hm
 
 omit [LogosFacts] in
 theorem tablesOk_get {M : Model} (h : M.tablesOk = true) {k : Nat} {t : FunTable}
@@ -1318,12 +1409,12 @@ theorem toSmt_var (x : String) (T : TypeNode) :
   rw [tyS_eq, Node.toSmt, Node.toEo]; rfl
 
 omit [LogosFacts] in
-theorem Model.lookupSort_lookup {M : Model} {x : native_String} {T : TypeNode} {v : MVal}
-    (h : M.lookupSort x T = some v) : M.lookup x (tyS T) = some v := by
+theorem Model.lookupSort_lookup {M : Model} {x : ModelSymbol} {T : TypeNode} {v : MVal}
+    (h : M.lookupSort x T = some v) : M.lookup x.name (tyS T) = some v := by
   unfold Model.lookupSort at h
   split at h
   · rename_i ht
-    rw [Model.lookup, sameSort_native ht]
+    rw [lookup_name, sameSort_native ht]
     exact h
   · cases h
 
@@ -4080,7 +4171,7 @@ omit [LogosFacts] in
 private theorem lookupWrongSel_eq {M : Model} {a : String} {d : DtDecl} {i j : Nat} {v : MVal}
     (hd : (TypeNode.datatype a d).valid = true)
     (h : M.lookupWrongSel (.datatype a d) i j = some v) :
-    M.lookup (Model.wrongSelName i j)
+    M.lookup (native_wrong_apply_sel_id i j)
       (.FunType (.Datatype (native_string_lit a) (__eo_to_smt_datatype_decl d.toEo))
         (__smtx_ret_typeof_sel (native_string_lit a) (__eo_to_smt_datatype_decl d.toEo) i j)) = some v := by
   simp only [Model.lookupWrongSel, Model.wrongSelSort, Bind.bind, pure, Option.bind_eq_some_iff,
@@ -4149,17 +4240,7 @@ theorem lookup_sound {M : Model} {x : native_String} {T : SmtType} {v : MVal} (h
     native_model_lookup (toSmtModelE M env) x T = toVal v := by
   simp only [native_model_lookup, model_key, toSmtModelE, Bool.false_eq_true, ↓reduceIte, h]
 
-omit [LogosFacts] in
-theorem wrongSelName_eq (i j : Nat) : Model.wrongSelName i j = native_wrong_apply_sel_id i j := rfl
-
 /-! ### The evaluation -/
-
-omit [LogosFacts] in
-theorem divByZeroName_eq : Model.divByZeroName = native_div_by_zero_id := rfl
-omit [LogosFacts] in
-theorem modByZeroName_eq : Model.modByZeroName = native_mod_by_zero_id := rfl
-omit [LogosFacts] in
-theorem qdivByZeroName_eq : Model.qdivByZeroName = native_qdiv_by_zero_id := rfl
 
 /-- **Integer division and modulus, and division by zero, are Logos's**
 (`Model.divMod?`): by a nonzero integer, Logos's total operations; by zero,
@@ -4186,9 +4267,9 @@ theorem divMod_sound (M : Model) {k : Kind} {cs : Array Node} {vs : List MVal} {
       have hb' : b = 0 := by simpa using hb
       subst hb'
       simp only [toVal, __smtx_model_eval_eq, native_veq, decide_true, __smtx_model_eval_ite]
-      have hlookup : M.lookup Model.divByZeroName (.FunType .Int .Int) = some fv :=
+      have hlookup : M.lookup native_div_by_zero_id (.FunType .Int .Int) = some fv :=
         Model.lookupSort_lookup hl
-      rw [← divByZeroName_eq, lookup_sound hlookup]
+      rw [lookup_sound hlookup]
       exact apply_sound ha
     · rename_i hb
       have hb' : b ≠ 0 := by simpa using hb
@@ -4211,9 +4292,9 @@ theorem divMod_sound (M : Model) {k : Kind} {cs : Array Node} {vs : List MVal} {
       have hb' : b = 0 := by simpa using hb
       subst hb'
       simp only [toVal, __smtx_model_eval_eq, native_veq, decide_true, __smtx_model_eval_ite]
-      have hlookup : M.lookup Model.modByZeroName (.FunType .Int .Int) = some fv :=
+      have hlookup : M.lookup native_mod_by_zero_id (.FunType .Int .Int) = some fv :=
         Model.lookupSort_lookup hl
-      rw [← modByZeroName_eq, lookup_sound hlookup]
+      rw [lookup_sound hlookup]
       exact apply_sound ha
     · rename_i hb
       have hb' : b ≠ 0 := by simpa using hb
@@ -4262,9 +4343,9 @@ theorem divMod_sound (M : Model) {k : Kind} {cs : Array Node} {vs : List MVal} {
       simp only [toVal, __smtx_to_real_coerce, __smtx_model_eval_eq, native_veq, native_mk_real,
         __smtx_model_eval_ite]
       simp only [Rat.cast_zero, Int.cast_zero, Int.cast_one, zero_div, decide_true]
-      have hlookup : M.lookup Model.qdivByZeroName (.FunType .Real .Real) = some fv :=
+      have hlookup : M.lookup native_qdiv_by_zero_id (.FunType .Real .Real) = some fv :=
         Model.lookupSort_lookup hl
-      rw [← qdivByZeroName_eq, lookup_sound hlookup]
+      rw [lookup_sound hlookup]
       exact apply_sound ha
     · cases h
   · cases h
@@ -4378,7 +4459,7 @@ private theorem evalOobSeqNth_sound (M : Model) {k : Kind} {cs : Array Node} {vs
       simp only [hseq, lookupOobSeqNth_eq] at h
       revert h
       let P := (0 ≤ i && i.toNat < es.length) || s.sort? != some (.sequence T.val) ||
-        (M.lookup Model.oobSeqNthName (Model.oobSeqNthType T.val.asTy)).isSome
+        (M.lookup native_oob_seq_nth_id (Model.oobSeqNthType T.val.asTy)).isSome
       change (if P then none else _) = some r → _
       intro h
       split at h
@@ -4387,8 +4468,8 @@ private theorem evalOobSeqNth_sound (M : Model) {k : Kind} {cs : Array Node} {vs
         have ht : s.sort? = some (.sequence T.val) := by
           by_contra hn
           exact hguards (by simp [P, hn])
-        have hnone : M.lookup Model.oobSeqNthName (Model.oobSeqNthType T.val.asTy) = none := by
-          cases hlookup : M.lookup Model.oobSeqNthName (Model.oobSeqNthType T.val.asTy)
+        have hnone : M.lookup native_oob_seq_nth_id (Model.oobSeqNthType T.val.asTy) = none := by
+          cases hlookup : M.lookup native_oob_seq_nth_id (Model.oobSeqNthType T.val.asTy)
           · rfl
           · exact (hguards (by simp [P, hlookup])).elim
         have hbound : i < 0 ∨ (es.length : Int) ≤ i := by
@@ -4408,7 +4489,6 @@ private theorem evalOobSeqNth_sound (M : Model) {k : Kind} {cs : Array Node} {vs
           | cons => rfl
         have hmap : native_model_lookup (toSmtModelE M env) native_oob_seq_nth_id (Model.oobSeqNthType T.val.asTy)
             = .Map (seqNthMap T.val.asTy M.oobSeqNth) := by
-          rw [← show Model.oobSeqNthName = native_oob_seq_nth_id from rfl]
           simp only [native_model_lookup, model_key, toSmtModelE, Bool.false_eq_true, ↓reduceIte, hnone]
           simp [defaultSymbol, hnotEmpty, Model.oobSeqNthType]
         have hst : __smtx_typeof_seq_value (native_pack_seq T.val.asTy (es.map toVal)) = .Seq T.val.asTy := by
@@ -5038,7 +5118,7 @@ theorem evNode_sound (M : Model) (n : Nat) (IH : EvOk M n) (t : Node) (S : Model
           | none => simp [hl] at h
           | some fv =>
             simp only [hl, Option.bind_some] at h
-            rw [← wrongSelName_eq, lookup_sound (lookupWrongSel_eq hd hl)]
+            rw [lookup_sound (lookupWrongSel_eq hd hl)]
             exact apply_sound h
     · exact ⟨hS, fun v h => by cases h⟩
   · -- a nullary constructor

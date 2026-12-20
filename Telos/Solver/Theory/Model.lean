@@ -28,8 +28,6 @@ The model is a chain of modules, each importing the one before it:
 this module.
 -/
 
-open Eo SmtEval
-
 namespace Telos.Solver
 
 /-! ## Building a model -/
@@ -170,7 +168,7 @@ def rangeAfter : TypeNode → Nat → TypeNode
 structure Builder where
   model : Model := {}
   /-- The table of each function symbol and each prefix of argument values. -/
-  tables : Std.HashMap (String × List Nat) Nat := {}
+  tables : Std.HashMap (ModelSymbol × TypeNode × List Nat) Nat := {}
   /-- The values, by index, for the keys of `tables`. -/
   valIndex : Array MVal := #[]
 
@@ -199,13 +197,13 @@ def valueIndex (v : MVal) : StateM Builder Nat := do
 
 /-- The table of `f` (of type `T`) after the arguments `pre`, created if
 needed. -/
-def tableOf (f : String) (T : TypeNode) (pre : List MVal) : StateM Builder (Option Nat) := do
-  let key ← pre.mapM valueIndex
-  if let some fid := (← get).tables.get? (f, key) then return some fid
+def tableOf (f : ModelSymbol) (T : TypeNode) (pre : List MVal) : StateM Builder (Option Nat) := do
+  let key := (f, T, ← pre.mapM valueIndex)
+  if let some fid := (← get).tables.get? key then return some fid
   let T@(.function ..) := rangeAfter T pre.length | return none
   if h : T.valid then
     let some (.fn fid ..) ← tableDefault ⟨T, h⟩ 64 | return none
-    modify fun b => { b with tables := b.tables.insert (f, key) fid }
+    modify fun b => { b with tables := b.tables.insert key fid }
     return some fid
   else return none
 
@@ -217,7 +215,7 @@ def addToTable (fid : Nat) (a v : MVal) : StateM Builder Unit := do
   modify fun b => { b with model := { b.model with funs } }
 
 /-- Record that `f` maps the arguments `args` to `v`. -/
-def addEntry (f : String) (T : TypeNode) (args : List MVal) (v : MVal) : StateM Builder Unit :=
+def addEntry (f : ModelSymbol) (T : TypeNode) (args : List MVal) (v : MVal) : StateM Builder Unit :=
   go [] args
 where
   go (pre : List MVal) : List MVal → StateM Builder Unit
@@ -746,24 +744,22 @@ partial def selectorsOf (ns : List Node) : List (TypeNode × Nat × Nat) :=
   ((ns.forM go).run ({}, #[])).2.2.toList
 
 /-- A selector on the wrong constructor is an uninterpreted function. -/
-private def selectorFunction (D : TypeNode) (c j : Nat) : Option (String × native_String × TypeNode) := do
-  let .datatype s _ := D | none
-  return (s!"\u0000wrong {c} {j} " ++ s, Model.wrongSelName c j, ← Model.wrongSelSort D c j)
+private def selectorFunction (D : TypeNode) (c j : Nat) : Option (ModelSymbol × TypeNode) := do
+  return (.wrongSel c j, ← Model.wrongSelSort D c j)
 
-/-- The function of division by zero of a skolem (cvc5's `@int_div_by_zero`,
-`@mod_by_zero`, `@div_by_zero`): Logos's name for it and its type. -/
-def byZeroFn : SkolemId → Option (native_String × TypeNode)
-  | .INT_DIV_BY_ZERO => some (Model.divByZeroName, .function .integer .integer)
-  | .MOD_BY_ZERO => some (Model.modByZeroName, .function .integer .integer)
-  | .DIV_BY_ZERO => some (Model.qdivByZeroName, .function .real .real)
+/-- The model symbol and sort for a division-by-zero skolem. -/
+def byZeroFn : SkolemId → Option (ModelSymbol × TypeNode)
+  | .INT_DIV_BY_ZERO => some (.divByZero, .function .integer .integer)
+  | .MOD_BY_ZERO => some (.modByZero, .function .integer .integer)
+  | .DIV_BY_ZERO => some (.qdivByZero, .function .real .real)
   | _ => none
 
 /-- The functions of division by zero that the divisions of `ns` use. -/
-partial def byZeroOf (ns : List Node) : List (native_String × TypeNode) :=
-  let rec go (n : Node) : StateM (Std.HashSet Key × Array (native_String × TypeNode)) Unit := do
+partial def byZeroOf (ns : List Node) : List (ModelSymbol × TypeNode) :=
+  let rec go (n : Node) : StateM (Std.HashSet Key × Array (ModelSymbol × TypeNode)) Unit := do
     if (← get).1.contains ⟨n⟩ then return
     modify fun (s, a) => (s.insert ⟨n⟩, a)
-    let f : Option (native_String × TypeNode) := match n.getKind with
+    let f : Option (ModelSymbol × TypeNode) := match n.getKind with
       | .INTS_DIVISION => byZeroFn .INT_DIV_BY_ZERO
       | .INTS_MODULUS => byZeroFn .MOD_BY_ZERO
       | .DIVISION => byZeroFn .DIV_BY_ZERO
@@ -774,7 +770,7 @@ partial def byZeroOf (ns : List Node) : List (native_String × TypeNode) :=
 
 /-- Set the value of a constant. -/
 def setConst (x : String) (T : TypeNode) (v : MVal) (b : Builder) : Builder :=
-  { b with model := { b.model with consts := b.model.consts.insert (keyName x) (T, v) } }
+  { b with model := { b.model with consts := b.model.consts.insert (.const x) (T, v) } }
 
 /-- The relevant terms (`Theory::computeRelevantTerms`): the subterms of the
 asserted literals. Model construction considers only these, as cvc5's model
@@ -799,8 +795,8 @@ def buildModelWithValues (ee : Uf.EE.EqualityEngine) (vals : Std.HashMap Nat MVa
     (arith : Array (Node × Rat)) (asserted : Array Node) (bv : Array (Node × MVal) := #[]) : Model := Id.run do
   let mut b : Builder := {}
   let valOf (t : Node) : Option MVal := (ee.nodeIds.get? ⟨t⟩).bind fun j => vals.get? (Uf.EE.find ee j)
-  -- the functions of the wrong applications of selectors: their keys
-  let mut wrong : Array (String × native_String × TypeNode) := #[]
+  -- Auxiliary functions can share a symbol across different declared sorts.
+  let mut aux : Array (ModelSymbol × TypeNode) := #[]
   let mut seqReads : Array (Node × Node × MVal) := #[]
   -- the constants and applications of the engine that are relevant
   for h : i in [0:ee.nodes.size] do
@@ -817,42 +813,39 @@ def buildModelWithValues (ee : Uf.EE.EqualityEngine) (vals : Std.HashMap Nat MVa
       if let (.const (.dtSel D c j), some vx) := (f, valOf x) then
         if let .dtc U i := vx.head then
           if i == c && U.val == D then continue
-        if let some entry@(key, _, T) := selectorFunction D c j then
-          if !wrong.any (·.1 == key) then wrong := wrong.push entry
+        if let some entry@(key, T) := selectorFunction D c j then
+          if !aux.contains entry then aux := aux.push entry
           b := ((addEntry key T [vx] v).run b).2
     | .app (.node .APPLY_UF (.skolem id #[])) #[x] =>
-      -- a division by zero: an entry of Logos's function of it
-      if let (some (name, T), some vx) := (byZeroFn id, valOf x) then
-        let key := "\u0000byzero " ++ String.ofList (name.map Char.ofNat)
-        if !wrong.any (·.1 == key) then wrong := wrong.push (key, name, T)
+      if let (some entry@(key, T), some vx) := (byZeroFn id, valOf x) then
+        if !aux.contains entry then aux := aux.push entry
         b := ((addEntry key T [vx] v).run b).2
     | _ => match ufApp? t with
       | some (f, T, cs) =>
         let args := cs.toList.filterMap valOf
         if args.length == cs.size then
-          b := ((addEntry f T args v).run b).2
+          b := ((addEntry (.const f) T args v).run b).2
       | none => pure ()
   -- every selector applied in the input has one, so that each of its
   -- applications evaluates (to the table's default when the engine has no
   -- entry)
   -- every function of division by zero the input uses has one, too
-  for (name, T) in byZeroOf inputs do
-    let key := "\u0000byzero " ++ String.ofList (name.map Char.ofNat)
-    if !wrong.any (·.1 == key) then wrong := wrong.push (key, name, T)
+  for entry in byZeroOf inputs do
+    if !aux.contains entry then aux := aux.push entry
   for (D, c, j) in selectorsOf inputs do
-    if let some entry@(key, _, _) := selectorFunction D c j then
-      if !wrong.any (·.1 == key) then wrong := wrong.push entry
-  for (key, name, T) in wrong do
+    if let some entry := selectorFunction D c j then
+      if !aux.contains entry then aux := aux.push entry
+  for (key, T) in aux do
     let (fid, b') := (tableOf key T []).run b
     b := b'
     if let some fid := fid then
       let t := b.model.funs[fid]!
-      b := { b with model := { b.model with others := b.model.others.push (name, T, .fn fid t.dom t.rng) } }
+      b := { b with model := { b.model with others := b.model.others.push (key, T, .fn fid t.dom t.rng) } }
   -- the function symbols: their top table
   for f in syms do
     if let .var x T := f then
       if let .function _ _ := T then
-        let (fid, b') := (tableOf x T []).run b
+        let (fid, b') := (tableOf (.const x) T []).run b
         b := b'
         if let some fid := fid then
           let t := b.model.funs[fid]!

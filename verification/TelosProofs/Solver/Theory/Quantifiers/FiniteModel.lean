@@ -48,18 +48,9 @@ private theorem finiteLookup {M : Model} (h : M.finiteValuesOk = true)
     {x T v} (hv : M.lookup x T = some v) : M.finiteValueOk v = true := by
   unfold Model.finiteValuesOk at h
   simp only [Bool.and_eq_true] at h
-  unfold Model.lookup Model.lookupBy at hv
-  split at hv
-  · rename_i y U w hf
-    cases hv
-    exact (Array.all_eq_true_iff_forall_mem.1 h.1.2) _ (Array.mem_of_find?_eq_some hf)
-  · split at hv
-    · rename_i U w hc
-      split at hv
-      · cases hv
-        exact (List.all_eq_true.1 h.1.1) _ (Std.HashMap.mem_toList_iff_getElem?_eq_some.2 hc)
-      · cases hv
-    · cases hv
+  obtain ⟨_, _, _, hmem | hmem⟩ := lookup_mem hv
+  · exact (List.all_eq_true.1 h.1.1) _ hmem
+  · exact (Array.all_eq_true_iff_forall_mem.1 h.1.2) _ hmem
 
 theorem finiteSmtModel_wf [LogosFacts] {M : Model} (hc : M.constsOk = true) (ht : M.tablesOk = true)
     (h : M.finiteValuesOk = true) : model_wf (finiteSmtModel M) := by
