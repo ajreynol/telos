@@ -258,6 +258,19 @@ private def quantifiedWitness : Node :=
     Node.mkTupleNode [x, .const (.string [34, 955]), .const (.bitVector 0 0)]]
   args.all fun n => Eunoia.printNode {} n == Eunoia.print {} n.toEo
 
+-- A bound variable and an uninterpreted sort can have the same name.
+-- The inner declaration still uses the sort, and the body the variable.
+#guard Id.run do
+  let .ok sc := readScript "(declare-sort U 0)
+    (simplify (forall ((U Int)) (exists ((x U)) (= U 0))))" | return false
+  let [q] := sc.queries | return false
+  let .ok n := q.node | return false
+  let t := Eunoia.printNode sc.names n
+  let text := s!"(declare-sort U 0) (assume @a {t}) (assume @b (not {t}))
+    (step @s false :rule contra :premises (@a @b))"
+  return t.contains "(_ (_ forall (@list (@var \"U\" Int)))" &&
+    (ProofCheck.check text).toOption == some .correct
+
 -- A defined tuple tail is expanded in a larger tuple. Its elements can
 -- still refer to definitions, including the first element of the tail.
 #guard

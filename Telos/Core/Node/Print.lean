@@ -301,6 +301,9 @@ structure Eunoia.Names where
   /-- The names of sorts, datatype constructors and selectors. -/
   dt : DtNames := {}
   overloaded : Std.HashSet String := {}
+  /-- Sort names that an ordinary Eunoia binder would hide. Only forced
+  when a quantified proof is printed. -/
+  sortNames : Thunk (Std.HashSet String) := Thunk.mk fun _ => {}
   /-- Print the concrete datatype blocks used by the checker, including its
   instances of parametric declarations. Used by datatype split proofs. -/
   monomorphicDatatypes : Bool := false

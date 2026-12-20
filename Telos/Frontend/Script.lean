@@ -759,7 +759,12 @@ def Prepared.build (p : Prepared) (reads : Array (Except String Node)) (st : Ela
     | .inr (false, is) => .getValue (is.map fun i => (byItem.get? i).getD ⟨"", .error "internal error: a lost term"⟩)
   let declared := declaredR.reverse
   let dtNames := mkDtNames p.dts st
-  { decls := p.decls.toList, names := { dt := dtNames }, queries := queriesR.reverse, dtNames,
+  let sorts := st.sorts
+  let dts := p.dts
+  let sortNames := Thunk.mk fun _ =>
+    let names := sorts.foldl (fun names d => names.insert (Elab.varName d.1)) ({} : Std.HashSet String)
+    dts.foldl (fun names d => names.insert (Elab.varName d.1)) names
+  { decls := p.decls.toList, names := { dt := dtNames, sortNames }, queries := queriesR.reverse, dtNames,
     declaredSorts := st.declaredSorts,
     assertions := assertionsR.reverse, logic := p.logic, decision := p.decision,
     symbols := p.symbols.toList, declared, commands, produceModels := p.produceModels,

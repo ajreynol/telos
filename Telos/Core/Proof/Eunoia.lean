@@ -130,6 +130,13 @@ where
       if k == .FORALL || k == .EXISTS then
         let some (Node.app (.kind .BOUND_VAR_LIST) vs) := cs[0]? | return out ++ "<unprintable>"
         let some body := cs[1]? | return out ++ "<unprintable>"
+        -- SMT-LIB has a separate namespace for sorts. An Eunoia binder
+        -- would capture later uses of a sort of the same name. Apply the
+        -- quantifier to its explicit variable list without opening a scope.
+        if vs.any (fun | .boundVar x _ => N.sortNames.get.contains x | _ => false) then
+          let start := out ++ s!"(_ (_ {k.smtLibName} (@list"
+          let vars := vs.foldl (fun acc v => write [] (acc.push ' ') v) start
+          return (write bound (vars ++ ")) ") body).push ')'
         let decls := vs.toList.map fun
           | .boundVar x T => s!"({symbol x} {printSort N T})"
           | _ => "<unprintable>"
