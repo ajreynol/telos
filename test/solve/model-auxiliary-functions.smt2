@@ -1,0 +1,10 @@
+; Each underspecified operation needs its own interpretation in the model.
+(set-logic ALL)
+(set-option :produce-models true)
+(declare-datatypes ((L 0)) (((nil) (cons (hd Int) (tl L)))))
+(assert (= (hd nil) 12))
+(assert (= (div 7 0) 13))
+(assert (= (mod 7 0) 14))
+(assert (= (/ 7.0 0.0) 15.5))
+(check-sat)
+(get-value ((hd nil) (div 7 0) (mod 7 0) (/ 7.0 0.0)))

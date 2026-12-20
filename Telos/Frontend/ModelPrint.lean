@@ -33,8 +33,6 @@ Printing is not verified: the model is certified by evaluating the input in it
 (`Model.satisfies`), and printing only shows it.
 -/
 
-open Eo Smtm SmtEval
-
 namespace Telos.Frontend
 
 open Solver
@@ -128,24 +126,20 @@ partial def valueStr (C : PrintCtx) (T : TypeNode) (v : MVal) : String :=
       else
         "(" ++ " ".intercalate (name :: (fields.zip args).map fun (F, a) => valueStr C F a) ++ ")"
     | _ => "?"
-  | .aconst _ d, T =>
-    let E := match T with
-      | .array _ E => E
-      | _ => .boolean
-    s!"((as const {T.toSmtLibWith C.N}) {valueStr C E d})"
-  | v@(.astore ..), T =>
+  | v@(.aconst ..), T | v@(.astore ..), T =>
     -- (as its canonical map: the last store at each index, and none of the
     -- default)
     let (I, E) := match T with
       | .array I E => (I, E)
       | _ => (.boolean, .boolean)
-    v.aentries.foldl (init := valueStr C T (.aconst .None v.adflt)) fun acc (i, e) =>
+    let base := s!"((as const {T.toSmtLibWith C.N}) {valueStr C E v.adflt})"
+    v.aentries.foldl (init := base) fun acc (i, e) =>
       s!"(store {acc} {valueStr C I i} {valueStr C E e})"
-  | .fn fid _ _, T =>
+  | v@(.fn ..), T =>
     -- a function value, as a lambda of its table
     let (args, R) := funSig T
     let vars := (List.range args.length).map fun k => s!"_arg_{k + 1}"
-    s!"(lambda ({" ".intercalate ((vars.zip args).map fun (x, A) => s!"({x} {A.toSmtLibWith C.N})")}) {funBody C (args.zip vars) R (.fn fid .None .None)})"
+    s!"(lambda ({" ".intercalate ((vars.zip args).map fun (x, A) => s!"({x} {A.toSmtLibWith C.N})")}) {funBody C (args.zip vars) R v})"
 
 
 /-- The body of a function's `define-fun`: its table on the arguments `xs`
@@ -168,7 +162,7 @@ partial def funBody (C : PrintCtx) (xs : List (TypeNode × String)) (R : TypeNod
 end
 
 /-- The default value of a type (for a symbol the model has none for). -/
-def defaultOf (T : TypeNode) : Option MVal := defaultValue (tyS T)
+def defaultOf (T : TypeNode) : Option MVal := defaultValue T
 
 /-- The values of the uninterpreted sort `s` that occur in the model. -/
 partial def uvalsOf (M : Model) (s : Nat) : List Nat :=

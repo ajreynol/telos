@@ -166,12 +166,13 @@ private theorem finiteTy_value (v : SmtValue) (h : finiteTypeTail (__smtx_typeof
   | _ => contradiction
 termination_by sizeOf v
 
-private theorem finiteDomain_exact {M : Model} {T : SmtType} {vs : List MVal}
+private theorem finiteDomain_exact {M : Model} {T : TypeNode} {vs : List MVal}
     (h : M.finiteDomain T = some vs) (w : SmtValue) :
-    (__smtx_typeof_value w = T ∧ __smtx_value_canonical (finiteSortDom M) w = true) ↔
+    (__smtx_typeof_value w = tyS T ∧ __smtx_value_canonical (finiteSortDom M) w = true) ↔
       ∃ v ∈ vs, toVal v = w := by
   cases T <;> simp only [Model.finiteDomain, Option.some.injEq, reduceCtorEq] at h
-  · subst vs
+  · change (__smtx_typeof_value w = .Bool ∧ _) ↔ _
+    subst vs
     constructor
     · rintro ⟨ht, -⟩
       have hv := finiteTy_value w (by rw [ht]; rfl)
@@ -182,6 +183,7 @@ private theorem finiteDomain_exact {M : Model} {T : SmtType} {vs : List MVal}
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hv
       rcases hv with rfl | rfl <;> exact ⟨rfl, rfl⟩
   · rename_i s
+    change (__smtx_typeof_value w = .USort s ∧ _) ↔ _
     subst vs
     simp only [List.mem_map]
     constructor
@@ -198,11 +200,11 @@ private theorem finiteDomain_exact {M : Model} {T : SmtType} {vs : List MVal}
       exact ⟨rfl, finiteValue_canonical (by simpa [Model.finiteValueOk] using hi)⟩
 
 private theorem finiteSmtModel_push (M : Model) (env : Model.Env) (x : native_String)
-    (T : SmtType) (v : MVal) :
-    native_model_push (finiteSmtModel M env) x T (toVal v) =
+    (T : TypeNode) (v : MVal) (ht : T.valid = true) :
+    native_model_push (finiteSmtModel M env) x (tyS T) (toVal v) =
       finiteSmtModel M ((x, T, v) :: env) := by
   have h := congrArg (fun N : SmtModel => { N with usortDom := finiteSortDom M })
-    (toSmtModelE_push { M with oobSeqNth := [] } env x T v)
+    (toSmtModelE_push { M with oobSeqNth := [] } env x T v ht)
   exact h
 
 private theorem mapM_rel {α β : Type} {f : α → Option β} {P : α → β → Prop}
@@ -264,10 +266,12 @@ private theorem evalFiniteBinders_sound (M : Model) (all : Bool) (body : Node)
       rfl
   | .boundVar x T :: vs, env, b, h => by
     simp only [Model.evalFiniteBinders] at h
-    cases hd : M.finiteDomain (tyS T) with
+    cases hd : M.finiteDomain T with
     | none => simp [hd] at h
     | some vals =>
-      let f := fun v => M.evalFiniteBinders all check ((native_string_lit x, tyS T, v) :: env) vs
+      have hvalid : T.valid = true := by
+        cases T <;> first | rfl | contradiction
+      let f := fun v => M.evalFiniteBinders all check ((native_string_lit x, T, v) :: env) vs
       cases hm : vals.mapM f with
       | none =>
         rw [hd] at h
@@ -283,7 +287,7 @@ private theorem evalFiniteBinders_sound (M : Model) (all : Bool) (body : Node)
             __smtx_model_eval (native_model_push N (native_string_lit x) (tyS T) (toVal v)) F =
               .Boolean (if all then !p else p) := by
           intro v p hp
-          rw [finiteSmtModel_push]
+          rw [finiteSmtModel_push _ _ _ _ _ hvalid]
           exact evalFiniteBinders_sound M all body check hc vs _ _ hp
         have hex : (∃ w, __smtx_typeof_value w = tyS T ∧
             __smtx_value_canonical (finiteSortDom M) w = true ∧

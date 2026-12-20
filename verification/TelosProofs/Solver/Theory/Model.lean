@@ -51,7 +51,7 @@ is `badArr`. -/
 noncomputable def toVal : MVal → SmtValue
   | .bool b => .Boolean b
   | .uval s i => .UValue s (i : ℝ)
-  | .fn fid d r => .Fun ((fid : ℝ) + 1) d r
+  | .fn fid d r => .Fun ((fid : ℝ) + 1) (tyS d.val) (tyS r.val)
   | .dtc s dd i => .DtCons s dd i
   | .app f a => .Apply (toVal f) (toVal a)
   | .int i => .Numeral i
@@ -617,7 +617,7 @@ noncomputable def tableFun (M : Model) (e : ModelId) (A B : SmtType) (i : SmtVal
   if h : ∃ k : ℕ, e = (k : ℝ) + 1 then
     match M.funs[Classical.choose h]? with
     | some t =>
-      if t.dom = A ∧ t.rng = B then
+      if tyS t.dom.val = A ∧ tyS t.rng.val = B then
         match t.entries.find? (fun p => decide (toVal p.1 = i)) with
         | some (_, v) => toVal v
         | none => toVal t.default
@@ -648,6 +648,31 @@ noncomputable def defaultSymbol (M : Model) (name : native_String) (ty : SmtType
     | _ => __smtx_type_default ty
   else __smtx_type_default ty
 
+/-- Interpret a Logos symbol key using the model's native declarations. -/
+def Model.lookup (M : Model) (x : native_String) (T : SmtType) : Option MVal :=
+  M.lookupBy x (Model.sameSort · T)
+
+def Model.oobSeqNthType (T : SmtType) : SmtType := .Map (.Seq T) (.Map .Int T)
+
+omit [LogosFacts] in
+private theorem lookupOobSeqNth_eq (M : Model) (T : SmtType) :
+    M.lookupOobSeqNth T = M.lookup Model.oobSeqNthName (Model.oobSeqNthType T) := by
+  unfold Model.lookupOobSeqNth Model.lookup Model.oobSeqNthType
+  congr 1
+  funext t
+  have hs : (simpleTy (.Seq T) && simpleTy T) = simpleTy T := by
+    cases T <;> simp [simpleTy]
+  have he : TypeNode.ofSmt (.Map (.Seq T) (.Map .Int T)) =
+      (TypeNode.ofSmt T).map (fun e => TypeNode.array (.sequence e) (.array .integer e)) := by
+    simp only [TypeNode.ofSmt, Seq.seq]
+    cases h : TypeNode.ofSmt T with
+    | none => simp
+    | some e =>
+      have he : TypeNode.ofSmt (.Seq T) = some (.sequence e) := by
+        cases T <;> simp only [TypeNode.ofSmt] at h ⊢ <;> simp_all
+      simp [he]
+  simp only [Model.sameSort, simpleTy, Bool.true_and, hs, he]
+
 /-- **The Logos model of a model.** -/
 noncomputable def toSmtModel (M : Model) : SmtModel where
   values k :=
@@ -657,6 +682,37 @@ noncomputable def toSmtModel (M : Model) : SmtModel where
     | none => defaultSymbol M k.name k.ty
   nativeFuns := tableFun M
   usortDom := fun _ => Set.univ
+
+omit [LogosFacts] in
+theorem Model.sameSort_eq {t : TypeNode} (ht : t.valid = true) :
+    Model.sameSort t = (· == tyS t) := by
+  have ht := t.valid_sound ht
+  funext u
+  apply Bool.eq_iff_iff.mpr
+  simp only [Model.sameSort, Bool.and_eq_true, beq_iff_eq, tyS_eq]
+  constructor
+  · rintro ⟨hs, hu⟩
+    obtain ⟨v, hv, he⟩ := Node.simpleTy_rt _ hs
+    rw [hu] at hv
+    cases hv
+    exact he.symm
+  · rintro rfl
+    rw [ht.translation]
+    exact ⟨ht.simple, ht.roundtrip⟩
+
+omit [LogosFacts] in
+private theorem sameSort_native {t : TypeNode} (ht : t.valid = true) :
+    (fun u => Model.sameSort u (tyS t)) = (· == t) := by
+  have hv := t.valid_sound ht
+  funext u
+  apply Bool.eq_iff_iff.mpr
+  simp only [Model.sameSort, tyS_eq, hv.translation, hv.simple, hv.roundtrip,
+    Bool.true_and, beq_iff_eq, Option.some.injEq]
+  exact eq_comm
+
+/-- Interpret the native environment at a Logos variable key. -/
+def Model.Env.lookup (env : Model.Env) (x : native_String) (T : SmtType) : Option MVal :=
+  env.lookupBy x (Model.sameSort · T)
 
 /-- `toSmtModel`, with the values of the bound variables of `env` pushed
 (`native_model_push`, `toSmtModelE_push`). -/
@@ -679,8 +735,9 @@ theorem toSmtModelE_nil (M : Model) : toSmtModelE M [] = toSmtModel M := by
 
 omit [LogosFacts] in
 /-- Pushing a value on the model of `env` gives that of the longer `env`. -/
-theorem toSmtModelE_push (M : Model) (env : Model.Env) (s : native_String) (T : SmtType) (v : MVal) :
-    native_model_push (toSmtModelE M env) s T (toVal v) = toSmtModelE M ((s, T, v) :: env) := by
+theorem toSmtModelE_push (M : Model) (env : Model.Env) (s : native_String) (T : TypeNode) (v : MVal)
+    (ht : T.valid = true) :
+    native_model_push (toSmtModelE M env) s (tyS T) (toVal v) = toSmtModelE M ((s, T, v) :: env) := by
   simp only [native_model_push, toSmtModelE]
   congr 1
   funext k
@@ -688,16 +745,16 @@ theorem toSmtModelE_push (M : Model) (env : Model.Env) (s : native_String) (T : 
   cases isVar with
   | false => simp
   | true =>
-    by_cases h : name = s ∧ ty = T
+    by_cases h : name = s ∧ ty = tyS T
     · obtain ⟨rfl, rfl⟩ := h
-      simp [Model.Env.lookup, Model.Env.lookupBy]
-    · have h1 : ¬ ({ isVar := true, name := name, ty := ty } : SmtModelKey) = { isVar := true, name := s, ty := T } := by
+      simp [Model.Env.lookup, Model.Env.lookupBy, Model.sameSort_eq ht]
+    · have h1 : ¬ ({ isVar := true, name := name, ty := ty } : SmtModelKey) = { isVar := true, name := s, ty := tyS T } := by
         intro e; cases e; exact h ⟨rfl, rfl⟩
-      have h2 : (s == name && T == ty) = false := by
+      have h2 : (s == name && ty == tyS T) = false := by
         rw [Bool.eq_false_iff]; intro e
         simp only [Bool.and_eq_true, beq_iff_eq] at e
-        exact h ⟨e.1.symm, e.2.symm⟩
-      simp only [h1, ↓reduceIte, Model.Env.lookup, Model.Env.lookupBy, h2, Bool.false_eq_true]
+        exact h ⟨e.1.symm, e.2⟩
+      simp only [h1, ↓reduceIte, Model.Env.lookup, Model.Env.lookupBy, Model.sameSort_eq ht, h2, Bool.false_eq_true]
 
 omit [LogosFacts] in
 theorem usort_dom_wf_univ : usort_dom_wf (fun _ => (Set.univ : Set ModelId)) := by
@@ -782,51 +839,64 @@ theorem type_wf_range {A B : SmtType} (h : __smtx_type_wf (SmtType.FunType A B) 
   exact h.2
 
 omit [LogosFacts] in
-theorem constsOk_get {M : Model} (h : M.constsOk = true) {k : native_String} {T : SmtType} {v : MVal}
-    (hk : M.consts.get? k = some (T, v)) : v.ty = T := by
-  unfold Model.constsOk at h
-  simp only [Bool.and_eq_true] at h
-  have h := h.1
-  rw [List.all_eq_true] at h
-  have hm : (k, (T, v)) ∈ M.consts.toList := Std.HashMap.mem_toList_iff_getElem?_eq_some.2 (by simpa using hk)
-  simpa using h _ hm
+private theorem modelSort_inj {a b : ModelSort} :
+    tyS a.val = tyS b.val ↔ a = b := by
+  refine ⟨fun he => Subtype.ext ?_, by rintro rfl; rfl⟩
+  have ha := a.val.valid_sound a.property
+  have hb := b.val.valid_sound b.property
+  rw [tyS_eq, tyS_eq, ha.translation, hb.translation] at he
+  exact Option.some.inj (ha.roundtrip.symm.trans ((congrArg TypeNode.ofSmt he).trans hb.roundtrip))
+
+omit [LogosFacts] in
+theorem matchesSort_ty {v : MVal} {T : TypeNode} (ht : T.valid = true)
+    (h : Model.matchesSort v T = true) : v.ty = tyS T := by
+  cases v <;> simp only [Model.matchesSort, Model.sameSort_eq ht, beq_iff_eq] at h
+  all_goals first | exact h | subst T
+  all_goals rw [tyS_eq, (TypeNode.valid_sound _ ht).translation, TypeNode.asTy, MVal.ty]
+  all_goals try rfl
+  rename_i fid d r
+  rw [tyS_eq, tyS_eq, (d.val.valid_sound d.property).translation, (r.val.valid_sound r.property).translation]
+
+omit [LogosFacts] in
+private theorem entry_ty {v : MVal} {t : TypeNode} {T : SmtType}
+    (h : (t.valid && Model.matchesSort v t) = true) (hm : Model.sameSort t T = true) :
+    v.ty = T := by
+  obtain ⟨ht, hv⟩ := Bool.and_eq_true_iff.mp h
+  rw [Model.sameSort_eq ht, beq_iff_eq] at hm
+  exact (matchesSort_ty ht hv).trans hm.symm
 
 omit [LogosFacts] in
 /-- A symbol looked up has a value of its type. -/
 theorem lookup_ty {M : Model} (h : M.constsOk = true) {x : native_String} {T : SmtType} {v : MVal}
     (hk : M.lookup x T = some v) : v.ty = T := by
-  unfold Model.constsOk at h
-  simp only [Bool.and_eq_true] at h
+  obtain ⟨hc, ho⟩ := Bool.and_eq_true_iff.mp h
   unfold Model.lookup Model.lookupBy at hk
   split at hk
   · rename_i y U w hf
     cases hk
-    have hm := Array.mem_of_find?_eq_some hf
-    have hp := Array.find?_some hf
-    simp only [Bool.and_eq_true, beq_iff_eq] at hp
-    rw [Array.all_eq_true_iff_forall_mem] at h
-    have := h.2 _ hm
-    simp only [beq_iff_eq] at this
-    rw [this, hp.2]
+    have hm := Array.find?_some hf
+    change (y == x && Model.sameSort U T) = true at hm
+    exact entry_ty (Array.all_eq_true_iff_forall_mem.mp ho _ (Array.mem_of_find?_eq_some hf))
+      (Bool.and_eq_true_iff.mp hm).2
   · split at hk
-    · rename_i T' w hc
+    · rename_i t w hc'
       split at hk
-      · rename_i hT
+      · rename_i hm
         cases hk
-        rw [← beq_iff_eq.1 hT]
-        exact constsOk_get (by unfold Model.constsOk; simp only [Bool.and_eq_true]; exact h) hc
+        have mem : (x, (t, v)) ∈ M.consts.toList :=
+          Std.HashMap.mem_toList_iff_getElem?_eq_some.2 (by simpa using hc')
+        exact entry_ty (List.all_eq_true.mp hc _ mem) hm
       · cases hk
     · cases hk
 
 omit [LogosFacts] in
 theorem tablesOk_get {M : Model} (h : M.tablesOk = true) {k : Nat} {t : FunTable}
     (hk : M.funs[k]? = some t) :
-    (∀ p ∈ t.entries, p.2.ty = t.rng) ∧ t.default.ty = t.rng := by
-  unfold Model.tablesOk at h
-  rw [Array.all_eq_true_iff_forall_mem] at h
-  have := h t (Array.mem_of_getElem? hk)
-  simp only [Bool.and_eq_true, List.all_eq_true, beq_iff_eq] at this
-  exact ⟨fun p hp => this.1 p hp, this.2⟩
+    (∀ p ∈ t.entries, p.2.ty = tyS t.rng.val) ∧ t.default.ty = tyS t.rng.val := by
+  have ok := Array.all_eq_true_iff_forall_mem.mp h t (Array.mem_of_getElem? hk)
+  obtain ⟨entries, dflt⟩ := Bool.and_eq_true_iff.mp ok
+  exact ⟨fun p hp => matchesSort_ty t.rng.property (List.all_eq_true.mp entries p hp),
+    matchesSort_ty t.rng.property dflt⟩
 
 /-- **The Logos model is well formed.** -/
 theorem toSmtModel_wf {M : Model} (hc : M.constsOk = true) (ht : M.tablesOk = true) :
@@ -900,31 +970,19 @@ theorem toSmt_var (x : String) (T : TypeNode) :
   rw [tyS_eq, Node.toSmt, Node.toEo]; rfl
 
 omit [LogosFacts] in
-theorem Model.sameSort_eq {t : TypeNode} (ht : t.valid = true) :
-    Model.sameSort t = (· == tyS t) := by
-  have ht := t.valid_sound ht
-  funext u
-  apply Bool.eq_iff_iff.mpr
-  simp only [Model.sameSort, Bool.and_eq_true, beq_iff_eq, tyS_eq]
-  constructor
-  · rintro ⟨hs, hu⟩
-    obtain ⟨v, hv, he⟩ := Node.simpleTy_rt _ hs
-    rw [hu] at hv
-    cases hv
-    exact he.symm
-  · rintro rfl
-    rw [ht.translation]
-    exact ⟨ht.simple, ht.roundtrip⟩
+theorem Model.lookupSort_lookup {M : Model} {x : native_String} {T : TypeNode} {v : MVal}
+    (h : M.lookupSort x T = some v) : M.lookup x (tyS T) = some v := by
+  unfold Model.lookupSort at h
+  split at h
+  · rename_i ht
+    rw [Model.lookup, sameSort_native ht]
+    exact h
+  · cases h
 
 omit [LogosFacts] in
 theorem Model.const_lookup {M : Model} {x : String} {T : TypeNode} {v : MVal}
-    (h : M.const x T = some v) : M.lookup (keyName x) (tyS T) = some v := by
-  unfold Model.const at h
-  split at h
-  · rename_i ht
-    rw [Model.sameSort_eq ht] at h
-    exact h
-  · cases h
+    (h : M.const x T = some v) : M.lookup (keyName x) (tyS T) = some v :=
+  Model.lookupSort_lookup h
 
 omit [LogosFacts] in
 theorem Model.Env.boundVar_lookup {env : Model.Env} {x : String} {T : TypeNode} {v : MVal}
@@ -932,7 +990,7 @@ theorem Model.Env.boundVar_lookup {env : Model.Env} {x : String} {T : TypeNode} 
   unfold Model.Env.boundVar at h
   split at h
   · rename_i ht
-    rw [Model.sameSort_eq ht] at h
+    rw [Model.Env.lookup, sameSort_native ht]
     exact h
   · cases h
 
@@ -1336,6 +1394,9 @@ theorem veq_iff (a b : MVal) : MVal.veq a b = true ↔ toVal a = toVal b := by
     · have ha : a.isSet = false := by simp_all
       have hb : b.isSet = false := by simp_all
       cases a <;> cases b <;> simp [MVal.isSet, MVal.isArr] at ha hb hnA
+      case fn.fn =>
+        rw [MVal.veq.eq_def]
+        simp [MVal.isArr, MVal.isSet, toVal, modelSort_inj]
       case app.app f x g y =>
         rw [MVal.veq.eq_def]
         simp only [MVal.isArr, Bool.or_self, Bool.false_eq_true, ↓reduceDIte, MVal.isSet, Bool.or_self, Bool.false_eq_true, ↓reduceIte, Bool.and_eq_true]
@@ -3490,7 +3551,7 @@ theorem apply_sound_withDom (dom : SmtUSortDom) {M : Model} {f a g : MVal} (h : 
         simp only [Bool.and_eq_true, beq_iff_eq] at hty
         obtain ⟨rfl, rfl⟩ := hty
         have e1 : __smtx_model_eval_apply ({ toSmtModelE M env with usortDom := dom }) (toVal (.fn fid t.dom t.rng)) (toVal a) =
-            native_eval_fun_apply ({ toSmtModelE M env with usortDom := dom }) ((fid : ℝ) + 1) t.dom t.rng (toVal a) := by
+            native_eval_fun_apply ({ toSmtModelE M env with usortDom := dom }) ((fid : ℝ) + 1) (tyS t.dom.val) (tyS t.rng.val) (toVal a) := by
           have hnv := toVal_ne_notValue a (by simpa using hna)
           simp only [toVal]
           generalize toVal a = w at hnv ⊢
@@ -3620,6 +3681,34 @@ private theorem selOf?_eq (T : TypeNode) (i j : Nat) :
   | _ => rfl
 
 omit [LogosFacts] in
+private theorem lookupWrongSel_eq {M : Model} {D : TypeNode} {i j k l : Nat}
+    {s : native_String} {dd : SmtDatatypeDecl} {v : MVal}
+    (hc : Model.selOf? (.const (.dtSel D k l)) = some (s, dd, i, j))
+    (h : M.lookupWrongSel D i j = some v) :
+    M.lookup (Model.wrongSelName i j)
+      (.FunType (.Datatype s dd) (__smtx_ret_typeof_sel s dd i j)) = some v := by
+  cases D with
+  | datatype a d =>
+    simp only [Model.selOf?, Model.datatypeOf?, TypeNode.smtBlock_translation] at hc
+    split at hc
+    · cases hc
+    cases hc
+    simp only [Model.lookupWrongSel, Model.wrongSelSort, Bind.bind, pure, Option.bind_eq_some_iff,
+      Option.some.injEq] at h
+    obtain ⟨_, ⟨xs, hx, t, ht, rfl⟩, hl⟩ := h
+    have hv : (TypeNode.function (.datatype a d) t).valid = true := by
+      unfold Model.lookupSort at hl
+      split at hl
+      · assumption
+      · cases hl
+    have hd := (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp hv).1).2
+    have hl' := Model.lookupSort_lookup hl
+    rw [tyS_eq, (TypeNode.valid_sound _ hv).translation, TypeNode.asTy, TypeNode.asTy] at hl'
+    rw [Node.dt_selector_result hd hx ht]
+    exact hl'
+  | _ => cases hc
+
+omit [LogosFacts] in
 /-- A constructor that has a Logos term is a `Term.DtCons`. -/
 theorem dtCons_toEo {T : TypeNode} {i : Nat} {c : native_String × SmtDatatypeDecl × Nat}
     (h : Model.consOf? (Node.const (.dtCons T i)) = some c) :
@@ -3739,7 +3828,9 @@ theorem divMod_sound (M : Model) {k : Kind} {cs : Array Node} {vs : List MVal} {
       have hb' : b = 0 := by simpa using hb
       subst hb'
       simp only [toVal, __smtx_model_eval_eq, native_veq, decide_true, __smtx_model_eval_ite]
-      rw [← divByZeroName_eq, lookup_sound hl]
+      have hlookup : M.lookup Model.divByZeroName (.FunType .Int .Int) = some fv :=
+        Model.lookupSort_lookup hl
+      rw [← divByZeroName_eq, lookup_sound hlookup]
       exact apply_sound ha
     · rename_i hb
       have hb' : b ≠ 0 := by simpa using hb
@@ -3762,7 +3853,9 @@ theorem divMod_sound (M : Model) {k : Kind} {cs : Array Node} {vs : List MVal} {
       have hb' : b = 0 := by simpa using hb
       subst hb'
       simp only [toVal, __smtx_model_eval_eq, native_veq, decide_true, __smtx_model_eval_ite]
-      rw [← modByZeroName_eq, lookup_sound hl]
+      have hlookup : M.lookup Model.modByZeroName (.FunType .Int .Int) = some fv :=
+        Model.lookupSort_lookup hl
+      rw [← modByZeroName_eq, lookup_sound hlookup]
       exact apply_sound ha
     · rename_i hb
       have hb' : b ≠ 0 := by simpa using hb
@@ -3811,7 +3904,9 @@ theorem divMod_sound (M : Model) {k : Kind} {cs : Array Node} {vs : List MVal} {
       simp only [toVal, __smtx_to_real_coerce, __smtx_model_eval_eq, native_veq, native_mk_real,
         __smtx_model_eval_ite]
       simp only [Rat.cast_zero, Int.cast_zero, Int.cast_one, zero_div, decide_true]
-      rw [← qdivByZeroName_eq, lookup_sound hl]
+      have hlookup : M.lookup Model.qdivByZeroName (.FunType .Real .Real) = some fv :=
+        Model.lookupSort_lookup hl
+      rw [← qdivByZeroName_eq, lookup_sound hlookup]
       exact apply_sound ha
     · cases h
   · cases h
@@ -3922,7 +4017,7 @@ private theorem evalOobSeqNth_sound (M : Model) {k : Kind} {cs : Array Node} {vs
     | none => simp [hseq] at h
     | some pair =>
       rcases pair with ⟨T, es⟩
-      rw [hseq] at h
+      simp only [hseq, lookupOobSeqNth_eq] at h
       revert h
       let P := (0 ≤ i && i.toNat < es.length) || s.ty != .Seq T ||
         (M.lookup Model.oobSeqNthName (Model.oobSeqNthType T)).isSome
@@ -4007,10 +4102,14 @@ theorem mem_dedupVals {v : MVal} : ∀ {l : List MVal}, v ∈ Model.dedupVals l 
       · exact List.mem_cons_of_mem _ (mem_dedupVals h)
 
 omit [LogosFacts] in
-theorem candidates_ty {M : Model} {T : SmtType} {v : MVal} (h : v ∈ M.candidates T) : v.ty = T := by
+theorem candidates_ty {M : Model} {T : TypeNode} {v : MVal} (h : v ∈ M.candidates T) :
+    T.valid = true ∧ v.ty = tyS T := by
   unfold Model.candidates at h
-  have := List.mem_filter.1 (mem_dedupVals h)
-  simpa using this.2
+  split at h
+  · cases h
+  · rename_i ht
+    have valid : T.valid = true := by simpa using ht
+    exact ⟨valid, matchesSort_ty valid (List.mem_filter.1 (mem_dedupVals h)).2⟩
 
 omit [LogosFacts] in
 /-- The Logos translation of a chain of `exists` binders. -/
@@ -4246,11 +4345,12 @@ private theorem witnessWith_sound (M : Model) (n : Nat) (IH : EvOk M n) (pol : B
     · cases h
     obtain ⟨v, hmem, hw⟩ := List.exists_of_findSome?_eq_some h
     have ih := witnessWith_sound M n IH pol body levels rest _ _ (depth + 1) hw
-    rw [← toSmtModelE_push] at ih
+    obtain ⟨ht, hv⟩ := candidates_ty hmem
+    rw [← toSmtModelE_push _ _ _ _ _ ht] at ih
     simp only [List.map_cons, eoList]
     rw [show (Node.boundVar x T).toEo = Term.Var (Term.String (native_string_lit x)) T.toEo by rw [Node.toEo]]
     simp only [__eo_to_smt_exists, ← tyS_eq]
-    exact eval_exists_cons _ _ _ _ _ (by rw [typeof_toVal]; exact candidates_ty hmem)
+    exact eval_exists_cons _ _ _ _ _ (by rw [typeof_toVal]; exact hv)
       (canonical_toVal v) ih
   | .const _ :: _, _, _, _, h | .var .. :: _, _, _, _, h
   | .skolem .. :: _, _, _, _, h | .app .. :: _, _, _, _, h => by
@@ -4573,12 +4673,11 @@ theorem evNode_sound (M : Model) (n : Nat) (IH : EvOk M n) (t : Node) (S : Model
           exact toVal_argNth _ _ _ h
         · rename_i hh
           simp only [hh, Bool.false_eq_true, ↓reduceIte]
-          cases hl : M.lookup (Model.wrongSelName ic jc) (Model.wrongSelType sc ddc ic jc) with
+          cases hl : M.lookupWrongSel T ic jc with
           | none => simp [hl] at h
           | some fv =>
             simp only [hl, Option.bind_some] at h
-            rw [← wrongSelName_eq, show SmtType.FunType (SmtType.Datatype sc ddc) (__smtx_ret_typeof_sel sc ddc ic jc)
-              = Model.wrongSelType sc ddc ic jc from rfl, lookup_sound hl]
+            rw [← wrongSelName_eq, lookup_sound (lookupWrongSel_eq hc hl)]
             exact apply_sound h
     · exact ⟨hS, fun v h => by cases h⟩
   · -- a nullary constructor

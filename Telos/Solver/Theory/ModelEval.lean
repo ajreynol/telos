@@ -34,13 +34,27 @@ namespace Telos.Solver
 
 namespace Model
 
-/-- Compare a declared sort with the type already stored in a model entry.
-A successful conversion must preserve the original model type. -/
+/-- Compare a native sort with a type from a theory that still uses SMT
+types. Only accept types with a faithful round trip. -/
 def sameSort (t : TypeNode) (u : SmtType) : Bool :=
   simpleTy u && TypeNode.ofSmt u == some t
 
+/-- Compare scalars and functions directly with their declared sorts.
+Aggregate values still have SMT-typed payloads. -/
+def matchesSort (v : MVal) (t : TypeNode) : Bool :=
+  match v with
+  | .bool _ => t == .boolean
+  | .uval s _ => t == .sort s
+  | .fn _ d r => t == .function d.val r.val
+  | .int _ => t == .integer
+  | .rat _ => t == .real
+  | .bv w .. => t == .bitVector w
+  | .str _ => t == .string
+  | .re _ => t == .regExp
+  | _ => sameSort t v.ty
+
 /-- Search the auxiliary symbols first, then the named constants. -/
-def lookupBy (M : Model) (x : native_String) (accept : SmtType → Bool) : Option MVal :=
+def lookupBy (M : Model) (x : native_String) (accept : TypeNode → Bool) : Option MVal :=
   match (M.others.find? fun (y, U, _) => y == x && accept U) with
   | some (_, _, v) => some v
   | none =>
@@ -48,13 +62,12 @@ def lookupBy (M : Model) (x : native_String) (accept : SmtType → Bool) : Optio
     | some (U, v) => if accept U then some v else none
     | none => none
 
-/-- Lookup by the type of an existing model symbol. -/
-def lookup (M : Model) (x : native_String) (T : SmtType) : Option MVal :=
-  M.lookupBy x (· == T)
+/-- Lookup by a declared sort, including internal function symbols. -/
+def lookupSort (M : Model) (x : native_String) (T : TypeNode) : Option MVal :=
+  if T.valid then M.lookupBy x (· == T) else none
 
-/-- Lookup by a variable's declared Telos sort. -/
 def const (M : Model) (x : String) (T : TypeNode) : Option MVal :=
-  if T.valid then M.lookupBy (keyName x) (sameSort T) else none
+  M.lookupSort (keyName x) T
 
 /-- The name and declaration of a user datatype. -/
 def datatypeOf? : TypeNode → Option (native_String × SmtDatatypeDecl)
@@ -81,10 +94,13 @@ def wrongSelName (n m : Nat) : native_String :=
   (native_string_lit "@wrong_apply_sel_") ++ (native_string_lit (toString n)) ++ (native_string_lit "_") ++
     (native_string_lit (toString m))
 
-/-- The Logos type of the function of the wrong applications of selector `j`
-of constructor `i` of `s`. -/
-def wrongSelType (s : native_String) (dd : SmtDatatypeDecl) (i j : Nat) : SmtType :=
-  .FunType (.Datatype s dd) (__smtx_ret_typeof_sel s dd i j)
+/-- The function used when a selector is applied to a different constructor. -/
+def wrongSelSort (D : TypeNode) (i j : Nat) : Option TypeNode := do
+  let field ← (← D.dtFields? i)[j]?
+  return .function D field
+
+def lookupWrongSel (M : Model) (D : TypeNode) (i j : Nat) : Option MVal := do
+  M.lookupSort (wrongSelName i j) (← wrongSelSort D i j)
 
 /-- Apply a function value to an argument. -/
 def apply (M : Model) (f a : MVal) : Option MVal :=
@@ -118,15 +134,15 @@ dividend. `none` for the other operations (`combine`'s). -/
 def divMod? (M : Model) (k : Kind) (vs : List MVal) : Option (Option MVal) :=
   match k, vs with
   | .INTS_DIVISION, [.int a, .int b] =>
-    some (if b == 0 then (M.lookup divByZeroName (.FunType .Int .Int)).bind (M.apply · (.int a))
+    some (if b == 0 then (M.lookupSort divByZeroName (.function .integer .integer)).bind (M.apply · (.int a))
           else some (.int (native_div_total a b)))
   | .INTS_MODULUS, [.int a, .int b] =>
-    some (if b == 0 then (M.lookup modByZeroName (.FunType .Int .Int)).bind (M.apply · (.int a))
+    some (if b == 0 then (M.lookupSort modByZeroName (.function .integer .integer)).bind (M.apply · (.int a))
           else some (.int (native_mod_total a b)))
   | .INTS_DIVISION_TOTAL, [.int a, .int b] => some (some (.int (native_div_total a b)))
   | .INTS_MODULUS_TOTAL, [.int a, .int b] => some (some (.int (native_mod_total a b)))
   | .DIVISION, [.rat a, .rat b] =>
-    if b == 0 then some ((M.lookup qdivByZeroName (.FunType .Real .Real)).bind (M.apply · (.rat a)))
+    if b == 0 then some ((M.lookupSort qdivByZeroName (.function .real .real)).bind (M.apply · (.rat a)))
     else none
   | _, _ => none
 
@@ -140,11 +156,13 @@ def applyAll (M : Model) (f : MVal) : List MVal → Option MVal
 /-- The tables are well typed: their entries and their defaults have the
 table's range. -/
 def tablesOk (M : Model) : Bool :=
-  M.funs.all fun t => t.entries.all (fun (_, v) => v.ty == t.rng) && t.default.ty == t.rng
+  M.funs.all fun t =>
+    t.entries.all (fun (_, v) => matchesSort v t.rng.val) && matchesSort t.default t.rng.val
 
 /-- Each constant, and each other symbol, has a value of its type. -/
 def constsOk (M : Model) : Bool :=
-  (M.consts.toList.all fun (_, T, v) => v.ty == T) && M.others.all fun (_, T, v) => v.ty == T
+  (M.consts.toList.all fun (_, T, v) => T.valid && matchesSort v T) &&
+    M.others.all fun (_, T, v) => T.valid && matchesSort v T
 
 /-- The memo of the evaluation: the value of each node evaluated, if any. -/
 abbrev Memo := Std.HashMap Key (Option MVal)
@@ -444,10 +462,12 @@ def combineSeq (k : Kind) (vs : List MVal) : Option MVal :=
       r.seqElems.map fun (_, repl) => .mkSeq T (SequencePattern.replaceAll xs pat repl)
   | _, _ => none
 
-/-- The name and type of Logos's map for out-of-bounds `seq.nth` values. -/
+/-- The reserved map for out-of-bounds `seq.nth` values. -/
 def oobSeqNthName : native_String := native_string_lit "@oob_seq_nth"
 
-def oobSeqNthType (T : SmtType) : SmtType := .Map (.Seq T) (.Map .Int T)
+def lookupOobSeqNth (M : Model) (T : SmtType) : Option MVal :=
+  M.lookupBy oobSeqNthName fun t =>
+    simpleTy T && (TypeNode.ofSmt T).map (fun e => .array (.sequence e) (.array .integer e)) == some t
 
 /-- Evaluate an out-of-bounds read using the choices recorded for this model.
 An explicit interpretation of the reserved model symbol takes priority. -/
@@ -456,7 +476,7 @@ def evalOobSeqNth (M : Model) (k : Kind) (vs : List MVal) : Option MVal :=
   | .SEQ_NTH, [s, .int i] => do
     let (T, es) ← s.seqElems
     if (0 ≤ i && i.toNat < es.length) || s.ty != .Seq T ||
-        (M.lookup oobSeqNthName (oobSeqNthType T)).isSome then none
+        (M.lookupOobSeqNth T).isSome then none
     else
       let (_, entries) ← M.oobSeqNth.find? fun (seq, _) => seq.ty == .Seq T && seq.veq s
       (entries.find? fun (j, v) => j == i && v.ty == T).map (·.2)
@@ -642,41 +662,39 @@ def distinctVals : List MVal → Bool
   | [] => true
   | v :: vs => vs.all (fun w => !(v.veq w)) && distinctVals vs
 
-/-- The values of the bound variables in scope: name, Logos type and value,
+/-- The values of the bound variables in scope: name, declared sort and value,
 the innermost first (as Logos's `native_model_push` stacks them). -/
-abbrev Env := List (native_String × SmtType × MVal)
+abbrev Env := List (native_String × TypeNode × MVal)
 
-/-- The value of the bound variable `x` of Logos type `T`: the innermost. -/
-def Env.lookupBy : Env → native_String → (SmtType → Bool) → Option MVal
+/-- Find the innermost binding of the indicated name and sort. -/
+def Env.lookupBy : Env → native_String → (TypeNode → Bool) → Option MVal
   | [], _, _ => none
   | (y, U, v) :: env, x, accept =>
     if y == x && accept U then some v else Env.lookupBy env x accept
 
-def Env.lookup (env : Env) (x : native_String) (T : SmtType) : Option MVal :=
-  env.lookupBy x (· == T)
-
 def Env.boundVar (env : Env) (x : String) (T : TypeNode) : Option MVal :=
-  if T.valid then env.lookupBy (native_string_lit x) (sameSort T) else none
+  if T.valid then env.lookupBy (native_string_lit x) (· == T) else none
 
 /-- The list without the values equal (`veq`) to a later one. -/
 def dedupVals : List MVal → List MVal
   | [] => []
   | v :: vs => let r := dedupVals vs; if r.any (v.veq ·) then r else v :: r
 
-/-- The witnesses tried for a bound variable of Logos type `T`: values from
+/-- The witnesses tried for a bound variable of sort `T`: values from
 the model together with small ground values of that type. -/
-def candidates (M : Model) (T : SmtType) : List MVal :=
+def candidates (M : Model) (T : TypeNode) : List MVal :=
+  if !T.valid then [] else
   let bvDefaults := match T with
-    | .BitVec w => [MVal.bvZero w]
-    | .Set (.BitVec w) =>
-      let empty := MVal.sempty (.BitVec w)
-      [empty, .sins (MVal.bvZero w) empty]
+    | .bitVector w => [MVal.bvZero w.toNat]
+    | .set (.bitVector w) =>
+      let empty := MVal.sempty (.BitVec w.toNat)
+      [empty, .sins (MVal.bvZero w.toNat) empty]
     | _ => []
   let vs := [MVal.bool true, .bool false, .int 0, .int 1, .int (-1), .rat 0, .rat 1, .str []] ++
     bvDefaults ++
     M.consts.toList.map (·.2.2) ++
     M.funs.toList.flatMap fun t => t.default :: t.entries.flatMap fun (a, b) => [a, b]
-  dedupVals (vs.filter (·.ty == T))
+  dedupVals (vs.filter (matchesSort · T))
 
 /-- The last binder position on which each subterm can depend. Names are used
 conservatively, including names that a nested binder shadows. -/
@@ -827,14 +845,14 @@ mutual
         | (none, S) => (none, S)
         | (some v, S) => (some (.bool (v.head == .dtc s dd i)), S)
       | _, _ => (none, S)
-    | .app (.node .APPLY_SELECTOR f@(.const (.dtSel ..))) cs =>
+    | .app (.node .APPLY_SELECTOR f@(.const (.dtSel D ..))) cs =>
       match selOf? f, cs.toList with
       | some (s, dd, i, j), [x] =>
         match ev M env n x S with
         | (none, S) => (none, S)
         | (some v, S) =>
           (if v.head == .dtc s dd i then v.argNth j (__smtx_dt_num_sels (__smtx_dd_lookup s dd) i)
-           else (M.lookup (wrongSelName i j) (wrongSelType s dd i j)).bind (M.apply · v), S)
+           else (M.lookupWrongSel D i j).bind (M.apply · v), S)
       | _, _ => (none, S)
     | .const (.dtCons ..) => (consOf? t |>.map fun (s, dd, i) => .dtc s dd i, S)
     | _ => (none, S)
@@ -862,8 +880,8 @@ mutual
     | .boundVar x T :: rest =>
       let eval (t : Node) : StateM Memo (Option MVal) := fun memo => ev M env n t memo
       if boolValue ((witnessValue levels depth eval body).run' {}) == some (!pol) then none else
-        (M.candidates (tyS T)).findSome? fun v =>
-          witnessWith M ((native_string_lit x, tyS T, v) :: env) n pol body levels (depth + 1) rest
+        (M.candidates T).findSome? fun v =>
+          witnessWith M ((native_string_lit x, T, v) :: env) n pol body levels (depth + 1) rest
     | _ :: _ => none
   termination_by l => (n, 1, l.length)
 

@@ -303,7 +303,7 @@ partial def exhaustiveInstantiate (rd : Round) (q : Node) (bs : Array (Node × B
           let M ← candidate
           let value ← M.get.eval set
           let T ← v.typeHint
-          if !value.isSet || value.ty != .Set (tyS T) then none else
+          if !value.isSet || !Model.matchesSort value (.set T) then none else
             let elems := (Model.dedupVals value.elems).toArray
             if elems.size == 1 && elems[0]!.isPrim then
               some (1, fun _ => some (c.rewrite (Node.mkNode .SET_CHOOSE #[set])))
@@ -339,15 +339,14 @@ private def finiteCounterexamples (M : Model) (reps : Array (Node × MVal))
   | [] =>
     if M.evalFinite env Model.fuel body == some (.bool false) then tryInst terms else pure false
   | .boundVar x T :: tail =>
-    let ty := tyS T
-    let values : Array (Node × MVal) := match ty with
-      | .Bool => #[(Node.mkFalse, .bool false), (Node.mkTrue, .bool true)]
-      | .USort s =>
-        let vals := reps.filter fun (_, v) => v.ty == ty
+    let values : Array (Node × MVal) := match T with
+      | .boolean => #[(Node.mkFalse, .bool false), (Node.mkTrue, .bool true)]
+      | .sort s =>
+        let vals := reps.filter fun (_, v) => match v with | .uval i _ => i == s | _ => false
         if vals.isEmpty then #[(.var s!"@ground_term.{T.toSmtLib}" T, .uval s 0)] else vals
       | _ => #[]
     for (term, v) in values do
-      if ← finiteCounterexamples M reps body tail ((SmtEval.native_string_lit x, ty, v) :: env)
+      if ← finiteCounterexamples M reps body tail ((SmtEval.native_string_lit x, T, v) :: env)
           (terms.push term) tryInst then return true
     return false
   | _ :: _ => return false

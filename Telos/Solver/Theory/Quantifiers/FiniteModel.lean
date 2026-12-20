@@ -13,7 +13,7 @@ the certificate is telos's own.
 
 namespace Telos.Solver.Model
 
-open Smtm SmtEval
+open SmtEval
 
 def sortElements (M : Model) (s : Nat) : List Nat :=
   0 :: (M.usortElements.get? s).getD []
@@ -31,9 +31,9 @@ def finiteValuesOk (M : Model) : Bool :=
       M.finiteValueOk t.default && t.entries.all fun (a, b) =>
         M.finiteValueOk a && M.finiteValueOk b)
 
-def finiteDomain (M : Model) : SmtType → Option (List MVal)
-  | .Bool => some [.bool false, .bool true]
-  | .USort s => some ((M.sortElements s).map (.uval s))
+def finiteDomain (M : Model) : TypeNode → Option (List MVal)
+  | .boolean => some [.bool false, .bool true]
+  | .sort s => some ((M.sortElements s).map (.uval s))
   | _ => none
 
 /-- Evaluate the body under the Cartesian product of its binders' domains.
@@ -42,10 +42,9 @@ def evalFiniteBinders (M : Model) (forall_ : Bool) (body : Env → Option Bool)
     (env : Env) : List Node → Option Bool
   | [] => body env
   | .boundVar x T :: vs => do
-    let ty := tyS T
-    let values ← M.finiteDomain ty
+    let values ← M.finiteDomain T
     let outcomes ← values.mapM fun v =>
-      M.evalFiniteBinders forall_ body ((native_string_lit x, ty, v) :: env) vs
+      M.evalFiniteBinders forall_ body ((native_string_lit x, T, v) :: env) vs
     return if forall_ then outcomes.all id else outcomes.any id
   | _ :: _ => none
 

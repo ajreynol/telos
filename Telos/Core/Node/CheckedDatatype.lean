@@ -415,6 +415,15 @@ theorem dt_tester {s : String} {d : DtDecl} {i : Nat} {xs : List TypeNode}
   simp [testerType, TypeNode.reserved (TypeNode.valid_decl hv).1, TypeNode.smtBlock_translation,
     TypeNode.asTy, hc.ctor, __smtx_typeof_guard, __smtx_typeof_apply, native_ite, native_Teq, hn]
 
+/-- The resolved field also determines the range of the function used
+for a selector on the wrong constructor. -/
+theorem dt_selector_result {s : String} {d : DtDecl} {i j : Nat} {xs : List TypeNode} {t : TypeNode}
+    (hv : (TypeNode.datatype s d).valid = true)
+    (h : (TypeNode.datatype s d).dtFields? i = some xs)
+    (ht : xs[j]? = some t) :
+    __smtx_ret_typeof_sel (native_string_lit s) (__eo_to_smt_datatype_decl d.toEo) i j = t.asTy :=
+  (dt_constructor hv h).sel j t ht
+
 theorem dt_selector {s : String} {d : DtDecl} {i j : Nat} {xs : List TypeNode} {t : TypeNode}
     (hv : (TypeNode.datatype s d).valid = true)
     (h : (TypeNode.datatype s d).dtFields? i = some xs)

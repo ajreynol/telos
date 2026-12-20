@@ -1,4 +1,5 @@
 import Telos.Solver.Expr.DType
+import Telos.Core.Node.CheckedType
 import Std.Data.HashMap
 import Std.Data.HashSet
 import Telos.Core.Node.Key
@@ -23,11 +24,10 @@ function of two arguments maps the first to a function of one. A datatype
 value is shaped as Logos's: a constructor (`dtc`) applied to its arguments
 one at a time (`app`).
 
-To make the correspondence with Logos's model semantics direct
-(`verification/TelosProofs/Solver/Theory/Model.lean`):
-- the constants are keyed as Logos keys them: by the name of their Logos symbol
-  (`keyName`), with their Logos type;
-- function values carry their Logos types.
+Constants, auxiliary symbols and function tables store the declared Telos
+sorts. A function value and its table carry the same validated domain and
+range. The interpretation of those sorts belongs to the model soundness
+proof (`verification/TelosProofs/Solver/Theory/Model.lean`).
 
 These values are telos's own: cvc5's model (`TheoryModel`,
 `src/theory/theory_model.cpp`) holds nodes.
@@ -46,13 +46,19 @@ theorem tyS_eq (T : TypeNode) : tyS T = __eo_to_smt_type T.toEo :=
 /-- The name of the Logos symbol of the constant `x` (`native_uconst_id`). -/
 def keyName (x : String) : native_String := native_uconst_id (constId x)
 
+/-- Function values are compared structurally, so each sort must round trip
+through the interpretation. The proof of validity is erased. -/
+abbrev ModelSort := { t : TypeNode // t.valid = true }
+
+instance : Inhabited ModelSort := ⟨⟨.boolean, rfl⟩⟩
+
 /-- A value of a model. -/
 inductive MVal where
   | bool (b : Bool)
   /-- The `i`-th element of the uninterpreted sort `s` (Logos's `UValue`). -/
   | uval (s : Nat) (i : Nat)
-  /-- The function of the table `fid` (`FunTable`), of Logos type `dom → rng`. -/
-  | fn (fid : Nat) (dom rng : SmtType)
+  /-- The function of the table `fid` (`FunTable`), of type `dom → rng`. -/
+  | fn (fid : Nat) (dom rng : ModelSort)
   /-- Constructor `i` of the datatype `s` of the block `dd` (Logos's
   `DtCons`). -/
   | dtc (s : native_String) (dd : SmtDatatypeDecl) (i : Nat)
@@ -154,7 +160,7 @@ type has none. -/
 def MVal.ty : MVal → SmtType
   | .bool _ => .Bool
   | .uval s _ => .USort s
-  | .fn _ d r => .FunType d r
+  | .fn _ d r => .FunType (tyS d.val) (tyS r.val)
   | .dtc s dd i => consType s dd i
   | .app f a => __smtx_typeof_apply_value f.ty a.ty
   | .int _ => .Int
@@ -341,21 +347,20 @@ def MVal.argNth : MVal → Nat → Nat → Option MVal
   | _, _, _ => none
 
 structure FunTable where
-  dom : SmtType
-  rng : SmtType
+  dom : ModelSort
+  rng : ModelSort
   entries : List (MVal × MVal)
   default : MVal
   deriving Inhabited
 
 structure Model where
-  /-- The constants, by the name of their Logos symbol: their Logos type and
-  their value. -/
-  consts : Std.HashMap native_String (SmtType × MVal) := {}
+  /-- Declared sorts and values indexed by symbol name. -/
+  consts : Std.HashMap native_String (TypeNode × MVal) := {}
   funs : Array FunTable := #[]
   /-- Other symbols of the model, by name and type: the functions that give
   the values of selectors applied to the wrong constructor
   (`native_wrong_apply_sel_id`). -/
-  others : Array (native_String × SmtType × MVal) := #[]
+  others : Array (native_String × TypeNode × MVal) := #[]
   /-- The values of out-of-bounds sequence reads, grouped by sequence value. -/
   oobSeqNth : List (MVal × List (Int × MVal)) := []
   /-- In a finite model certificate, the elements of each uninterpreted sort

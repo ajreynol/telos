@@ -3,7 +3,7 @@ import Telos
 open Telos Telos.Frontend Telos.Solver
 
 private def singleton : Model :=
-  { consts := ({} : Std.HashMap _ _).insert (keyName "c") (.USort 1, .uval 1 0) }
+  { consts := ({} : Std.HashMap _ _).insert (keyName "c") (.sort 1, .uval 1 0) }
 
 private def onlyC : Node :=
   let T : TypeNode := .sort 1
@@ -17,21 +17,67 @@ private def onlyC : Node :=
   !withExtra.satisfiesFinite [onlyC]
 
 #guard
-  let invalid := { singleton with consts := singleton.consts.insert (keyName "c") (.USort 1, .uval 1 2) }
+  let invalid := { singleton with consts := singleton.consts.insert (keyName "c") (.sort 1, .uval 1 2) }
   !invalid.satisfiesFinite [onlyC]
 
 -- A model can store several entries under the same name. The sort must
 -- match, and the innermost matching binder shadows older bindings.
 #guard
-  let m := { singleton with others := #[(keyName "c", .Int, .int 8), (keyName "c", .USort 1, .uval 1 1)] }
+  let m := { singleton with others := #[(keyName "c", .integer, .int 8), (keyName "c", .sort 1, .uval 1 1)] }
   m.const "c" .integer == some (.int 8) && m.const "c" (.sort 1) == some (.uval 1 1) &&
     (m.const "c" (.sort 2)).isNone && (m.const "c" (.bitVector (-1))).isNone
 
 #guard
   let x := SmtEval.native_string_lit "x"
-  let env : Model.Env := [(x, .Bool, .bool true), (x, .Int, .int 7), (x, .Int, .int 9)]
+  let env : Model.Env := [(x, .boolean, .bool true), (x, .integer, .int 7), (x, .integer, .int 9)]
   env.boundVar "x" .integer == some (.int 7) && env.boundVar "x" .boolean == some (.bool true) &&
     (env.boundVar "x" .real).isNone
+
+-- A curried function has a distinct default table for unobserved prefixes.
+-- Both its declaration and its table must agree with the function value.
+#guard Id.run do
+  let T : TypeNode := .function (.sort 1) (.function .integer .boolean)
+  let (_, b) := (addEntry "f" T [.uval 1 0, .int 7] (.bool true)).run {}
+  let (some fid, b) := (tableOf "f" T []).run b | return false
+  let some t := b.model.funs[fid]? | return false
+  let f := MVal.fn fid t.dom t.rng
+  let m := (setConst "f" T f b).model
+  let wrong : TypeNode := .function (.sort 2) (.function .integer .boolean)
+  return m.tablesOk && m.constsOk && m.const "f" T == some f &&
+    (m.const "f" wrong).isNone && !(setConst "f" wrong f b).model.constsOk &&
+    m.applyAll f [.uval 1 0, .int 7] == some (.bool true) &&
+    m.applyAll f [.uval 1 0, .int 8] == some (.bool false) &&
+    m.applyAll f [.uval 1 1, .int 7] == some (.bool false) &&
+    (m.apply (.fn fid ⟨.integer, rfl⟩ t.rng) (.int 0)).isNone
+
+#guard
+  let bad : TypeNode := .bitVector (-1)
+  let m : Model := {}
+  let (fid, b) := (tableOf "f" (.function .integer (.function bad .boolean)) []).run {}
+  fid.isNone && b.model.funs.isEmpty && (m.candidates bad).isEmpty &&
+    (m.candidates (.set bad)).isEmpty && (m.candidates (.set (.bitVector 3))).length == 2
+
+-- The tail selector on nil needs a table whose range resolves the recursive
+-- reference back to the full List declaration.
+#guard
+  let D := TypeNode.datatype "List"
+    (.cons "List" (.sum .unit (.sum (.cons .integer (.cons (.typeRef "List") .unit)) .null)) .nil)
+  let nil := Node.const (.dtCons D 0)
+  let tail := Node.app (.node .APPLY_SELECTOR (.const (.dtSel D 1 1))) #[nil]
+  let m := buildModel {} {} [] [] [tail]
+  m.constsOk && m.tablesOk && Model.wrongSelSort D 1 1 == some (.function D D) &&
+    (m.lookupWrongSel D 1 0).isNone && (m.eval tail).isSome && m.eval tail == m.eval nil
+
+-- An out-of-bounds choice is used only when there is no explicit symbol
+-- with the corresponding nested array sort.
+#guard
+  let s := MVal.qempty .Int
+  let m : Model := { oobSeqNth := [(s, [(3, .int 42)])] }
+  let key (e : TypeNode) := TypeNode.array (.sequence e) (.array .integer e)
+  let override (e : TypeNode) := { m with others := #[(Model.oobSeqNthName, key e, .int 0)] }
+  let read (m : Model) := m.evalOobSeqNth .SEQ_NTH [s, .int 3]
+  read m == some (.int 42) && read (override .boolean) == some (.int 42) &&
+    (read (override .integer)).isNone
 
 -- Tuple selection checks the fields on the model value, including
 -- their order. The declaration alone cannot justify a mismatched value.

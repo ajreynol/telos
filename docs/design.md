@@ -155,11 +155,16 @@ It never runs the rule to discover its result. The shared printer still
 constructs Logos terms, and the frontend parses and checks printed proofs
 for simplification and for preprocessing with `--check-proof`.
 
-Model lookup compares a declared Telos sort with the type already stored
-in a model entry. Tuple selection checks the fields on the existing value.
-The [model representation](../Telos/Solver/Theory/ModelValue.lean) still
-carries SMT types and datatype declarations. Model construction, value
-typing and witness enumeration still use them.
+The [model](../Telos/Solver/Theory/ModelValue.lean) stores Telos sorts for
+constants, auxiliary symbols, function values and tables. Quantifier
+environments and witness search use the binder's declared sort. The
+[soundness proof](../verification/TelosProofs/Solver/Theory/Model.lean)
+relates these keys to Logos model lookup. Checking a function signature
+once lets nested tables share the validated sorts.
+
+Sets, sequences and arrays still store SMT types. Datatype and tuple
+values still store SMT declarations. Constructing these values and
+computing their types with `MVal.ty` remain runtime dependencies.
 The [baseline](../scripts/logos-runtime-baseline.json) counts
 declarations that handle these terms separately from calls to Logos.
 The stricter `--check-no-spec` check also counts calls to functions defined
@@ -167,8 +172,8 @@ in telos's own specification files, including ordinary node operations.
 
 ### Next steps
 
-1. Migrate model values, function tables and model keys to Telos sorts.
-   Keep the correspondence with Logos's model in the verification proofs.
+1. Migrate the remaining aggregate values and their type checks to Telos
+   sorts. Keep the correspondence with Logos in the verification proofs.
 2. Separate the remaining CPC names and verification specifications from
    the solver and translate nodes directly to printed syntax.
 3. Extend native rules where unsupported inputs now cause a missed rewrite.

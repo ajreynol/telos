@@ -123,7 +123,7 @@ private theorem tableTerm_sound [LogosFacts] (M : Model) (N Q : SmtModel) (hf : 
         rw [tableTerm_sound M N Q hf args table.default d hr hdef]
         simp only [List.map_cons, List.foldl]
         have happ : __smtx_model_eval_apply N (toVal (.fn fid table.dom table.rng)) (value Q a) =
-            native_eval_fun_apply N ((fid : ℝ) + 1) table.dom table.rng (value Q a) := by
+            native_eval_fun_apply N ((fid : ℝ) + 1) (tyS table.dom.val) (tyS table.rng.val) (value Q a) := by
           simp only [toVal]
           generalize value Q a = w at hv ⊢
           cases w <;> simp_all [__smtx_model_eval_apply]
