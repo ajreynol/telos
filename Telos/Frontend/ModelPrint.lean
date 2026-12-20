@@ -89,7 +89,7 @@ def funSig : TypeNode → List TypeNode × TypeNode
 private def constructorParts : MVal → List MVal → Option (ModelDatatype × Nat × List (TypeNode × MVal))
   | .app f a, args => constructorParts f (a :: args)
   | .dtc D i, args => do
-    let fields ← D.fields? i
+    let fields ← D.val.constructorFields? i
     guard (fields.length == args.length)
     return (D, i, fields.zip args)
   | _, _ => none

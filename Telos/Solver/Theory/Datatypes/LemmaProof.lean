@@ -69,7 +69,7 @@ def prove (id : String) (lem : Node) : Option EqProof := do
   | "DATATYPES_INST", .app (.kind .EQUAL) #[t, r] =>
     -- a tuple and the tuple of its fields: `dt_inst`, with no tester
     if let some T := DType.dtType? t then
-      if DType.isTupleType T && (DType.consApp? t).isNone then
+      if T.isTuple && (DType.consApp? t).isNone then
         if h : DtRewrite.check (.tupleInst t) Node.mkTrue lem = true then
           return .symm (.ofStatic (.dtRewrite (.tupleInst t)) Node.mkTrue lem h)
         else none

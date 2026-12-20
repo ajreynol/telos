@@ -349,6 +349,15 @@ def mkNode (k : Kind) (children : Array Node) : Node := .app (.kind k) children
 def mkIndexedNode (k : Kind) (indices : Array Int) (children : Array Node) : Node :=
   .app (.indexed k indices) children
 
+/-- The fields of a tuple, in order. -/
+def tupleElems? : Node → Option (List Node)
+  | .app (.kind .TUPLE_UNIT) ⟨[]⟩ => some []
+  | .app (.kind .TUPLE) ⟨[a, r]⟩ => (a :: ·) <$> tupleElems? r
+  | _ => none
+
+def mkTupleNode (es : List Node) : Node :=
+  es.foldr (fun a r => mkNode .TUPLE #[a, r]) (mkNode .TUPLE_UNIT #[])
+
 def mkTrue : Node := .const (.boolean true)
 def mkFalse : Node := .const (.boolean false)
 def mkBool (b : Bool) : Node := .const (.boolean b)

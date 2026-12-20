@@ -38,7 +38,7 @@ def dsplitRegister (q : Node) : EM Unit := do
   if mode == .disabled || ((pats? q).any hasPattern) then return
   for (v, i) in (quantVars q).toList.zipIdx do
     let some T := v.typeHint | continue
-    if !T.isDatatype && !DType.isTupleType T then continue
+    if !T.isDatatype && !T.isTuple then continue
     let finite := DType.isFiniteType T
     let eligible := match mode with
       | .disabled => false

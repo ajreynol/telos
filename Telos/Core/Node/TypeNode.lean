@@ -131,6 +131,10 @@ def isDatatype : TypeNode → Bool
   | .datatype .. => true
   | _ => false
 
+def isTuple : TypeNode → Bool
+  | .unitTuple | .tuple .. => true
+  | _ => false
+
 /-- The field types of a tuple type. -/
 def tupleFields? : TypeNode → Option (List TypeNode)
   | .unitTuple => some []
@@ -156,6 +160,13 @@ def dtFields? (T : TypeNode) (i : Nat) : Option (List TypeNode) := do
   let .datatype _ decl := T | none
   let c ← (← T.dtConstructors?)[i]?
   return c.toList.map (resolveIn decl)
+
+/-- Constructor fields in application order. Tuple sorts have one
+implicit constructor, indexed by zero. -/
+def constructorFields? (T : TypeNode) (i : Nat) : Option (List TypeNode) :=
+  if T.isTuple then
+    if i == 0 then T.tupleFields? else none
+  else T.dtFields? i
 
 end TypeNode
 

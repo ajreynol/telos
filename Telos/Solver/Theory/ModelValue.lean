@@ -145,16 +145,10 @@ def MVal.isSeqV : MVal → Bool
   | .qempty _ | .qcons .. => true
   | _ => false
 
-/-- Constructor fields in application order, including the implicit tuple constructor. -/
-def ModelDatatype.fields? (D : ModelDatatype) (i : Nat) : Option (List TypeNode) :=
-  if D.val.isTuple then
-    if i == 0 then D.val.tupleFields? else none
-  else D.val.dtFields? i
-
 /-- Check a value with the argument sorts collected so far. Only constructors
 can take arguments. A completed application has its constructor's result sort. -/
 def MVal.sortWith : MVal → List TypeNode → Option TypeNode
-  | .dtc D i, args => if D.fields? i == some args then some D.val else none
+  | .dtc D i, args => if D.val.constructorFields? i == some args then some D.val else none
   | .app f x, args => (x.sortWith []).bind fun t => f.sortWith (t :: args)
   | .bool _, [] => some .boolean
   | .uval s _, [] => some (.sort s)

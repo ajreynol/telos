@@ -39,14 +39,7 @@ def consApp? : Node → Option (TypeNode × Nat × Array Node)
   | .app (.node .APPLY_CONSTRUCTOR (.const (.dtCons T i))) cs => some (T, i, cs)
   | _ => none
 
-/-- The fields of a tuple, in order. -/
-def tupleElems? : Node → Option (List Node)
-  | .app (.kind .TUPLE_UNIT) ⟨[]⟩ => some []
-  | .app (.kind .TUPLE) ⟨[a, r]⟩ => (a :: ·) <$> tupleElems? r
-  | _ => none
-
-def mkTupleNode (es : List Node) : Node :=
-  es.foldr (fun a r => mkNode .TUPLE #[a, r]) (mkNode .TUPLE_UNIT #[])
+export Node (tupleElems? mkTupleNode)
 
 /-- Reconstruct a tuple from its projections, in field order. -/
 def tupleInst (t : Node) (arity : Nat) : Node :=

@@ -1,6 +1,5 @@
 import Telos.Core.Node.FastType
 import Telos.Core.Node.Key
-import Telos.Rewriter.Theory.Datatypes
 
 /-!
 # Datatype types and terms
@@ -28,14 +27,9 @@ Codatatypes and sygus datatypes are outside safe mode, so recursive singletons
 
 namespace Telos.Solver.DType
 
-/-- A tuple type. -/
-def isTupleType : TypeNode → Bool
-  | .tuple .. | .unitTuple => true
-  | _ => false
-
 /-- The field types of constructor `i` of a datatype or tuple type. -/
 def fieldTypes? (T : TypeNode) (i : Nat) : Option (List TypeNode) :=
-  if isTupleType T then (if i == 0 then T.tupleFields? else none) else T.dtFields? i
+  T.constructorFields? i
 
 /-- `CardinalityClass`, in cvc5's order. -/
 inductive CardClass where
@@ -111,20 +105,23 @@ def consCardClass (T : TypeNode) (i : Nat) : CardClass := (consInfo [T] T i).1
 def hasFiniteExternalArgType (T : TypeNode) (i : Nat) : Bool := (consInfo [T] T i).2
 
 def numConstructors (T : TypeNode) : Nat :=
-  if isTupleType T then 1 else (T.dtConstructors?.map List.length).getD 0
+  if T.isTuple then 1 else (T.dtConstructors?.map List.length).getD 0
 
-def numFields (T : TypeNode) (i : Nat) : Nat := ((fieldTypes? T i).map List.length).getD 0
+def numFields (T : TypeNode) (i : Nat) : Nat :=
+  match T with
+  | .datatype .. => ((T.dtConstructors?.bind (·[i]?)).map (·.toList.length)).getD 0
+  | _ => ((fieldTypes? T i).map List.length).getD 0
 
 /-! ## Terms -/
 
 /-- The constructor `i` of `T` applied to `args` (`mkApplyCons`). -/
 def mkCons (T : TypeNode) (i : Nat) (args : Array Node) : Node :=
-  if isTupleType T then DatatypesRewriter.mkTupleNode args.toList
+  if T.isTuple then Node.mkTupleNode args.toList
   else .app (.node .APPLY_CONSTRUCTOR (.const (.dtCons T i))) args
 
 /-- Selector `j` of constructor `i` of `T`, applied to `n`. -/
 def mkSel (T : TypeNode) (i j : Nat) (n : Node) : Node :=
-  if isTupleType T then .app (.indexed .TUPLE_SELECT #[Int.ofNat j]) #[n]
+  if T.isTuple then .app (.indexed .TUPLE_SELECT #[Int.ofNat j]) #[n]
   else .app (.node .APPLY_SELECTOR (.const (.dtSel T i j))) #[n]
 
 /-- The tester of constructor `i` of `T`, applied to `n` (`mkTester`). -/
@@ -133,16 +130,11 @@ def mkTester (n : Node) (T : TypeNode) (i : Nat) : Node :=
 
 /-- `getInstCons`: constructor `i` applied to the selectors of `n`. -/
 def getInstCons (n : Node) (T : TypeNode) (i : Nat) : Node :=
-  match T with
-  | .datatype s d => DtTester.instCons s d i n
-  | .tuple .. | .unitTuple => DtRewrite.tupleInst n (numFields T i)
-  | _ => mkCons T i ((Array.range (numFields T i)).map fun j => mkSel T i j n)
+  mkCons T i ((Array.range (numFields T i)).map fun j => mkSel T i j n)
 
 /-- `mkSplit`: the disjunction of the testers of `n`. -/
 def mkSplit (n : Node) (T : TypeNode) : Node :=
-  let ts := match T with
-    | .datatype s d => DtTester.splitTesters s d n
-    | _ => (Array.range (numConstructors T)).map (mkTester n T)
+  let ts := (Array.range (numConstructors T)).map (mkTester n T)
   if ts.size == 1 then ts[0]! else .app (.kind .OR) ts
 
 /-- The tester index and argument of a tester application (`isTester`). -/
@@ -156,7 +148,7 @@ def consApp? : Node → Option (TypeNode × Nat × Array Node)
   | .app (.node .APPLY_CONSTRUCTOR (.const (.dtCons T i))) cs => some (T, i, cs)
   | n@(.app (.kind .TUPLE) _) | n@(.app (.kind .TUPLE_UNIT) _) => do
     let T ← n.typeHint
-    let es ← DatatypesRewriter.tupleElems? n
+    let es ← n.tupleElems?
     some (T, 0, es.toArray)
   | _ => none
 

@@ -536,7 +536,7 @@ def splitStep (n : Node) : EEM Bool := do
       match eqc with
       | some { selectors := true, .. } => pure ()
       | _ => return false
-  if isTupleType T then
+  if T.isTuple then
     -- (a tuple has no tester)
     addPendingInference (Node.eqNode n (getInstCons n T 0)) "DATATYPES_INST" Node.mkTrue (hasFiniteExternalArgType T 0)
     return false

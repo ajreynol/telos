@@ -115,11 +115,11 @@ private theorem constructor_type (T : SmtType) (d : SmtDatatype) (i : Nat) :
 
 omit [LogosFacts] in
 private theorem dtc_ty {D : ModelDatatype} {i : Nat} {args : List TypeNode}
-    (h : D.fields? i = some args) :
+    (h : D.val.constructorFields? i = some args) :
     (MVal.dtc D i).ty = args.foldr (fun t r => .DtcAppType t.asTy r) D.val.asTy := by
   rw [MVal.ty, constructor_type, D.asTy]
   rcases D with ⟨T, ht, hk⟩
-  simp only [ModelDatatype.fields?] at h
+  simp only [TypeNode.constructorFields?] at h
   split at h
   · rename_i hu
     split at h

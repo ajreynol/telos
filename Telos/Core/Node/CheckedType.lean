@@ -39,10 +39,6 @@ def TypeNode.componentKind : TypeNode → Bool
   | .function .. | .regExp => false
   | _ => true
 
-def TypeNode.isTuple : TypeNode → Bool
-  | .unitTuple | .tuple .. => true
-  | _ => false
-
 mutual
 
 def TypeNode.valid : TypeNode → Bool
