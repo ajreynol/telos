@@ -152,7 +152,7 @@ def defaultValue (T : TypeNode) : Option MVal :=
   | .string => some (.str [])
   | .sequence E => some (.qempty (tyS E))
   | .array I E => (defaultValue E).bind fun d =>
-    let v := MVal.aconst (tyS I) d
+    let v := MVal.aconst I d
     if v.ty != badArrTy then some v else none
   | _ => none
 
@@ -570,7 +570,7 @@ def classValues (ee : Uf.EE.EqualityEngine) (arith : Array (Node × Rat) := #[])
     let key : Key := ⟨ee.arrays.mayRep ee.nodes[i]⟩
     if mayDefault.contains key then continue
     let mut d := defaultValue E
-    if !I.isBoolean && !I.isBitVector then
+    if !finiteArrIdx I then
       for k in [0:64] do
         let v? : Option MVal := match E with
           | .integer => some (.int k)
@@ -635,7 +635,7 @@ def classValues (ee : Uf.EE.EqualityEngine) (arith : Array (Node × Rat) := #[])
           -- stored to at the index of each read of the class
           -- (`TheoryArrays::collectModelValues`)
           (mayDefault.get? ⟨ee.arrays.mayRep ee.nodes[r]!⟩ <|> defaultValue E).bind fun d =>
-            (reads.getD r []).foldlM (init := MVal.aconst (tyS I) d) fun acc (jc, rc) => do
+            (reads.getD r []).foldlM (init := MVal.aconst I d) fun acc (jc, rc) => do
               let iv ← value fuel fresh jc
               let rv ← value fuel fresh rc
               pure (MVal.astore acc iv rv)

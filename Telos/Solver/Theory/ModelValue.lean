@@ -89,9 +89,9 @@ inductive MVal where
   (`TRe.ceq`), as Logos's values are, but `=` on them is not evaluated: Logos's
   is the equality of their languages. -/
   | re (r : TRe)
-  /-- The array of index type `I` (a Logos type) whose every element is `d`
+  /-- The array of index sort `I` whose every element is `d`
   (Logos's map with default `d`). -/
-  | aconst (I : SmtType) (d : MVal)
+  | aconst (I : TypeNode) (d : MVal)
   /-- The array `a` stored to at the index `i` with `e` (Logos's map `a` updated
   at `i` to `e`). An array is compared with another by its elements, as Logos
   compares them (`MVal.veq`), not structurally. -/
@@ -124,15 +124,15 @@ def MVal.isAtom : MVal → Bool
   | _ => false
 
 /-- The index types supported by the array evaluator. -/
-def arrIdxOk : SmtType → Bool
-  | .Int | .Real | .USort _ | .Bool | .BitVec _ => true
-  | .Seq .Char => true
+def arrIdxOk : TypeNode → Bool
+  | .integer | .real | .sort _ | .boolean | .string => true
+  | .bitVector w => 0 ≤ w
   | _ => false
 
 /-- Canonical arrays over finite index types use the default of the element
 type as their map default. -/
-def finiteArrIdx : SmtType → Bool
-  | .Bool | .BitVec _ => true
+def finiteArrIdx : TypeNode → Bool
+  | .boolean | .bitVector _ => true
   | _ => false
 
 /-- Logos's default value of the value's type (`__smtx_type_default`), for the
@@ -180,7 +180,7 @@ def MVal.ty : MVal → SmtType
       | _ => .None
     else .None
   | .aconst I d =>
-    if arrIdxOk I && d.ty != .None && d.ty != badArrTy && (!finiteArrIdx I || d.isTypeDefault) then .Map I d.ty
+    if arrIdxOk I && d.ty != .None && d.ty != badArrTy && (!finiteArrIdx I || d.isTypeDefault) then .Map (tyS I) d.ty
     else badArrTy
   | .astore a i e =>
     match a.ty with

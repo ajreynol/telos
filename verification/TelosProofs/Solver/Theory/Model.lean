@@ -79,7 +79,7 @@ noncomputable def toVal : MVal → SmtValue
       | _ => .Seq (.cons (toVal e) (.empty .None))
     else .Seq (.cons (toVal e) (.empty .None))
   | .aconst I d =>
-    if (MVal.aconst I d).ty != badArrTy then .Map (SmtMap.default I (toVal d)) else badArr
+    if (MVal.aconst I d).ty != badArrTy then .Map (SmtMap.default (tyS I) (toVal d)) else badArr
   | .astore a i e =>
     if (MVal.astore a i e).ty != badArrTy then
       match toVal a with
@@ -349,16 +349,22 @@ theorem usort_not_finite (s : Nat) : native_usort_finite univ s = false := by
   exact Set.infinite_univ (α := ℝ)
 
 omit [LogosFacts] in
+private theorem idx_ty {I : TypeNode} (h : arrIdxOk I = true) : tyS I = I.asTy := by
+  have hv : I.valid = true := by cases I <;> first | rfl | exact h | contradiction
+  rw [tyS_eq, (I.valid_sound hv).translation]
+
+omit [LogosFacts] in
 /-- The finiteness test on supported array index types. -/
-theorem idx_finite {I : SmtType} (h : arrIdxOk I = true) :
-    __smtx_is_finite_type univ I = finiteArrIdx I := by
-  cases I <;> simp_all [arrIdxOk, finiteArrIdx, __smtx_is_finite_type,
+theorem idx_finite {I : TypeNode} (h : arrIdxOk I = true) :
+    __smtx_is_finite_type univ (tyS I) = finiteArrIdx I := by
+  rw [idx_ty h]
+  cases I <;> simp_all [arrIdxOk, finiteArrIdx, TypeNode.asTy, __smtx_is_finite_type,
     __smtx_type_bounded, native_ite, native_not, native_or, usort_not_finite]
 
 omit [LogosFacts] in
 /-- The condition of a well-typed constant array. -/
-theorem aconst_ty {I : SmtType} {d : MVal} (h : (MVal.aconst I d).ty ≠ badArrTy) :
-    (MVal.aconst I d).ty = .Map I d.ty ∧ arrIdxOk I = true ∧ d.ty ≠ .None ∧ d.ty ≠ badArrTy ∧
+theorem aconst_ty {I : TypeNode} {d : MVal} (h : (MVal.aconst I d).ty ≠ badArrTy) :
+    (MVal.aconst I d).ty = .Map (tyS I) d.ty ∧ arrIdxOk I = true ∧ d.ty ≠ .None ∧ d.ty ≠ badArrTy ∧
       (finiteArrIdx I = false ∨ d.isTypeDefault = true) := by
   simp only [MVal.ty] at h ⊢
   split at h
@@ -407,7 +413,7 @@ theorem isTypeDefault_toVal : ∀ {d : MVal}, d.isTypeDefault = true → d.ty �
     obtain ⟨hty, -, hd1, hd2, -⟩ := aconst_ty hw
     have hdd : d.isTypeDefault = true := by simpa [MVal.isTypeDefault] using h
     obtain ⟨ih1, ih2⟩ := isTypeDefault_toVal hdd hd1 hd2
-    have hv : toVal (.aconst I d) = .Map (SmtMap.default I (toVal d)) := by
+    have hv : toVal (.aconst I d) = .Map (SmtMap.default (tyS I) (toVal d)) := by
       simp only [toVal, show ((MVal.aconst I d).ty != badArrTy) = true by simpa using hw, ↓reduceIte]
     rw [hv, hty]
     refine ⟨?_, by simp⟩
@@ -418,7 +424,7 @@ theorem isTypeDefault_toVal : ∀ {d : MVal}, d.isTypeDefault = true → d.ty �
     simp [MVal.isTypeDefault] at h
 
 omit [LogosFacts] in
-theorem toVal_badArr_aconst {I : SmtType} {d : MVal} (hw : (MVal.aconst I d).ty = badArrTy) :
+theorem toVal_badArr_aconst {I : TypeNode} {d : MVal} (hw : (MVal.aconst I d).ty = badArrTy) :
     toVal (.aconst I d) = badArr := by
   simp only [toVal, show ((_ : MVal).ty != badArrTy) = false by simpa using hw, ↓reduceIte, Bool.false_eq_true]
 
@@ -559,7 +565,7 @@ theorem toVal_props4 : ∀ v : MVal,
       · rw [hv]; exact badArr_props.2
       · rw [hw] at hT; cases hT; exact absurd rfl hI
     · obtain ⟨hty, hok, hdN, hdB, hdef⟩ := aconst_ty hw
-      have hm : ArrMap (.aconst I d) I d.ty (SmtMap.default I (toVal d)) := by
+      have hm : ArrMap (.aconst I d) (tyS I) d.ty (SmtMap.default (tyS I) (toVal d)) := by
         refine ⟨?_, ?_, ?_, rfl, fun w => rfl⟩
         · simp only [toVal, show ((MVal.aconst I d).ty != badArrTy) = true by simpa using hw, ↓reduceIte]
         · simp only [__smtx_map_canonical, __smtx_map_default_canonical, hd2, native_and, Bool.and_true]
@@ -1131,7 +1137,7 @@ theorem arr_shape (v : MVal) (h : v.isArr = true) :
     by_cases hw : (MVal.aconst I d).ty = badArrTy
     · exact .inl hw
     · obtain ⟨hty, hok, -⟩ := aconst_ty hw
-      exact .inr ⟨I, d.ty, hty, by intro e; subst e; simp [arrIdxOk] at hok⟩
+      exact .inr ⟨tyS I, d.ty, hty, by rw [idx_ty hok]; exact I.asTy_ne⟩
   · rename_i a i e
     by_cases hw : (MVal.astore a i e).ty = badArrTy
     · exact .inl hw

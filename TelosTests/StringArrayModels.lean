@@ -7,7 +7,7 @@ open Telos Telos.Solver
 
 namespace TelosTests.StringArrayModels
 
-private def base : MVal := .aconst (.Seq .Char) (.int 0)
+private def base : MVal := .aconst .string (.int 0)
 private def a : MVal := .astore base (.str [65]) (.int 7)
 
 #guard base.ty == .Map (.Seq .Char) .Int
@@ -21,5 +21,12 @@ private def a : MVal := .astore base (.str [65]) (.int 7)
 #guard !(MVal.str [196608]).isAtom
 #guard (MVal.astore base (.str [196608]) (.int 7)).ty == badArrTy
 #guard (Model.combine .SELECT #[] [a, .str [196608]]).isNone
+
+-- Finite index sorts require the canonical default. A malformed width
+-- must never be interpreted as the zero-width sort.
+#guard Model.matchesSort (.aconst (.bitVector 0) (.int 0)) (.array (.bitVector 0) .integer)
+#guard (MVal.aconst (.bitVector (-1)) (.int 0)).ty == badArrTy
+#guard (MVal.aconst .boolean (.int 7)).ty == badArrTy
+#guard Model.matchesSort (.aconst .integer (.int 7)) (.array .integer .integer)
 
 end TelosTests.StringArrayModels
