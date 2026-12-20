@@ -1,8 +1,6 @@
 import Std.Data.HashMap
 import Std.Data.HashSet
 import Telos.Core.Node.Key
-import Telos.Core.Step.Certified
-import Telos.Solver.Theory.Uf.EqProof
 
 /-!
 # The state of the theory of strings
@@ -196,10 +194,8 @@ structure State where
   /-- The internal facts asserted, with their inference and explanation, for the
   certificates. -/
   facts : Std.HashMap Key (List (String × Node)) := {}
-  /-- The CPC proofs of the internal facts (`InferProofCons.prove`), by formula (the
-  implication of the conclusion by the premises), each by its inference, with
-  its premises and conclusion: made at the first use, with the solver's proof
-  cache (`Uf.EE.ProofCache`), and then shared by the certificates. -/
+  /-- Inference names, premises and conclusions for internal facts, keyed
+  by the implication. The solver builds the proof on first use. -/
   factProofs : Std.HashMap Key (List (String × Array Node × Node)) := {}
   /-- The premises of the lemmas sent, before their explanation, for the
   certificates. -/

@@ -3,6 +3,7 @@ import Std.Data.HashSet
 import Telos.Core.Node.Key
 import Telos.Core.Node.Order
 import Telos.Core.Node.NodeOrder
+import Telos.Rewriter.Rewrite
 import Telos.Solver.Theory.Event
 import Telos.Solver.Theory.Datatypes.State
 import Telos.Solver.Theory.Sets.State
