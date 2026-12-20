@@ -66,8 +66,7 @@ partial def internArg (a : PArg) : StateM InternState PArg := do
   match a with
   | .node n => return .node (← intern n)
   | .sort _ => return a
-  | .nodes _ false => return a
-  | .nodes xs true => return .nodes (← xs.mapM intern)
+  | .nodes xs => return .nodes (← xs.mapM intern)
   | .list op nil xs => return .list op nil (← xs.mapM intern)
   | .bit i n => return .bit i (← intern n)
   | .word bits => return .word (← bits.mapM internArg)
@@ -76,8 +75,7 @@ partial def internArg (a : PArg) : StateM InternState PArg := do
 private partial def argNodes : PArg → List Node
   | .node n | .bit _ n => [n]
   | .sort _ => []
-  | .nodes _ false => []
-  | .nodes xs true | .list _ _ xs => xs
+  | .nodes xs | .list _ _ xs => xs
   | .word args | .app _ args => args.flatMap argNodes
 
 structure ShareState where
@@ -123,8 +121,8 @@ For nonempty runs the CPC parser supplies the terminator. -/
 private partial def printArg (N : Eunoia.Names) (names : Std.HashMap Key String) : PArg → String
   | .node n => Eunoia.printNode N n names
   | .sort t => Eunoia.printSort N t
-  | .nodes [] _ => "@list.nil"
-  | .nodes xs share => app "@list" (xs.map fun x => Eunoia.printNode N x (if share then names else {}))
+  | .nodes [] => "@list.nil"
+  | .nodes xs => app "@list" (xs.map fun x => Eunoia.printNode N x names)
   | .list _ nil [] => Eunoia.printNode N nil
   | .list k _ xs => app k.smtLibName (xs.map fun x => Eunoia.printNode N x names)
   | .bit i n => s!"(@bit {i} {Eunoia.printNode N n names})"

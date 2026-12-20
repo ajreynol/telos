@@ -361,7 +361,7 @@ the literals of `c` over the clauses `db` (as `rup` does), then
 literals it needs; `none` if propagation finds no conflict. The clause
 derived is the part of `c` that the resolution keeps (a subset: CPC's
 `chain_m_resolution` weakens to a clause of two literals or more only). -/
-def resolveRup (db : Array DClause) (c : Array Node) (sharePivots : Bool := false) :
+def resolveRup (db : Array DClause) (c : Array Node) :
     EmitM (Option DClause) := do
   -- the true literals, with the clause that propagated each (`none`: assumed)
   let mut val : Std.HashMap Key (Option Nat) := {}
@@ -404,15 +404,15 @@ def resolveRup (db : Array DClause) (c : Array Node) (sharePivots : Bool := fals
     -- the conflict clause is in `c`
     return some db[k]!
   return some ⟨kept, ← push ⟨.chain_m_resolution,
-    [.node target, .nodes pols.toList false, .nodes lits.toList sharePivots], prems.toList, .step⟩⟩
+    [.node target, .nodes pols.toList, .nodes lits.toList], prems.toList, .step⟩⟩
 
 private def emitLearned (base : Array DClause) (learned : Array SatProof.Clause)
     (circuit : Bool) : EmitM (Array DClause × Nat) := do
   let resolve (db : Array DClause) (index : UnitIndex) (c : SatProof.Clause) := do
     if circuit then
       if let some core := index.core db.size c then
-        if let some d ← resolveRup (core.map fun i => db[i]!) c true then return some d
-    resolveRup db c circuit
+        if let some d ← resolveRup (core.map fun i => db[i]!) c then return some d
+    resolveRup db c
   let mut db := base
   let mut index := if circuit then UnitIndex.ofClauses (base.map (·.lits)) else {}
   for c in learned do

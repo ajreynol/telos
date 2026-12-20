@@ -57,7 +57,7 @@ private partial def collect (n : Node) : StateM Collected Unit := do
 private partial def collectArg : PArg → StateM Collected Unit
   | .node n | .bit _ n => collect n
   | .sort T => collectType T
-  | .nodes ns _ => ns.forM collect
+  | .nodes ns => ns.forM collect
   | .list _ nil ns => ns.forM collect *> collect nil
   | .app (.node _ f) args => collect f *> args.forM collectArg
   | .app _ args | .word args => args.forM collectArg

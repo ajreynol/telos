@@ -36,9 +36,8 @@ inductive StepKind where
 inductive PArg where
   | node (n : Node)
   | sort (t : TypeNode)
-  /-- A CPC list. Instantiations and circuit pivots use shared names.
-  Other resolution lists are printed in full. -/
-  | nodes (xs : List Node) (share : Bool := true)
+  /-- A CPC list. Its elements share definitions with the rest of the proof. -/
+  | nodes (xs : List Node)
   /-- A run of operands, including the empty run, with its terminator. -/
   | list (op : Kind) (nil : Node) (xs : List Node)
   /-- Bit-blast steps can mention an indexed bit and a packed word before

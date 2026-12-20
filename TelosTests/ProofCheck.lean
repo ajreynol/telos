@@ -25,7 +25,7 @@ the nodes and sorts directly, so this check does not depend on its output. -/
 partial def PArg.toEo : PArg → Term
   | .node n => n.toEo
   | .sort t => t.toEo
-  | .nodes xs _ => eoList (xs.map Node.toEo)
+  | .nodes xs => eoList (xs.map Node.toEo)
   | .list k nil xs =>
     match k.eoShape with
     | .rightAssocNil op _ => eoRightAssocNil op nil.toEo (xs.map Node.toEo)

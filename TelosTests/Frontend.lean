@@ -282,7 +282,7 @@ private def quantifiedWitness : Node :=
   let v := Node.var "v" (.bitVector 2)
   let word := Proof.PArg.word [.bit 1 v, .bit 0 v]
   let args : List Proof.PArg := [
-    .nodes [], .nodes [.mkTrue, .mkFalse] false,
+    .nodes [], .nodes [.mkTrue, .mkFalse],
     .list .OR .mkFalse [], .list .AND .mkTrue [.mkFalse],
     .list .ADD (.const (.integer 0)) [.const (.integer 1), .const (.integer 2)],
     .word [], word, .app (.indexed .BITVECTOR_EXTRACT #[1, 0]) [word],
@@ -290,6 +290,17 @@ private def quantifiedWitness : Node :=
   let expected := " ".intercalate (args.map fun a => Eunoia.print {} a.toEo)
   let proof := Proof.renderRefutation {} [] #[{rule := .refl, args, premises := []}] 0
   proof == "(\n(step @p0 false :rule refl :args (" ++ expected ++ "))\n)"
+
+-- A resolution pivot can refer to the same definition as the inputs.
+#guard Id.run do
+  let p := Node.eqNode (.var "a" .integer) (.const (.integer 0))
+  let q := Node.notNode p
+  let input (n : Node) : Proof.Step := ⟨.refl, [.node n], [], .step⟩
+  let db : Array DClause := #[⟨#[p], 0⟩, ⟨#[q], 1⟩]
+  let .ok (some _, st) := (resolveRup db #[]).run {steps := #[input p, input q]} | return false
+  let text := Proof.renderRefutation {} ["(declare-const a Int)"] st.steps 2
+  return text.contains "(@list @t1)" &&
+    (ProofCheck.check ((text.drop 2).dropEnd 2).toString).toOption == some .correct
 
 -- The proof printer writes native sorts in the CPC signature's syntax.
 #guard
