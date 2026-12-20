@@ -194,6 +194,75 @@ def MVal.sortWith : MVal → List TypeNode → Option TypeNode
 /-- The Telos sort of a complete, well-typed model value. -/
 def MVal.sort? (v : MVal) : Option TypeNode := v.sortWith []
 
+private theorem idx_valid {I : TypeNode} (h : arrIdxOk I = true) :
+    I.componentKind = true ∧ I.valid = true := by
+  cases I <;> first | contradiction | exact ⟨rfl, rfl⟩ | exact ⟨rfl, h⟩
+
+theorem MVal.sortWith_valid {v : MVal} {args : List TypeNode} {T : TypeNode}
+    (h : v.sortWith args = some T) : T.valid = true := by
+  induction v generalizing args T with
+  | dtc D i =>
+    rw [MVal.sortWith] at h
+    split at h <;> cases h
+    exact D.property.1
+  | app f a ihf _ =>
+    rw [MVal.sortWith, Option.bind_eq_some_iff] at h
+    obtain ⟨_, _, hf⟩ := h
+    exact ihf hf
+  | fn _ d r =>
+    cases args with
+    | cons => contradiction
+    | nil =>
+      rw [MVal.sortWith] at h
+      split at h <;> cases h
+      rename_i hd
+      simp [TypeNode.valid, hd, d.property, r.property]
+  | qcons _ _ _ ih | sins _ _ _ ih | astore _ _ _ ih _ _ =>
+    cases args with
+    | cons => contradiction
+    | nil =>
+      rw [MVal.sortWith] at h
+      split at h
+      · rename_i ht
+        split at h <;> cases h
+        exact ih ht
+      · cases h
+  | aconst I d ih =>
+    cases args with
+    | cons => contradiction
+    | nil =>
+      rw [MVal.sortWith] at h
+      split at h
+      · rename_i E he
+        split at h <;> cases h
+        rename_i hg
+        simp only [Bool.and_eq_true] at hg
+        obtain ⟨hi, ht⟩ := idx_valid hg.1.1
+        simp [TypeNode.valid, hi, ht, hg.1.2, ih he]
+      · cases h
+  | sempty E | qempty E =>
+    cases args <;> simp only [MVal.sortWith, Option.some.injEq, reduceCtorEq] at h
+    subst T
+    exact E.property
+  | _ =>
+    cases args <;> simp only [MVal.sortWith, Option.some.injEq, reduceCtorEq] at h
+    subst T
+    simp [TypeNode.valid]
+
+/-- The result of a successful sort check may be reused without validating
+a datatype block again. -/
+theorem MVal.sort_valid {v : MVal} {T : TypeNode} (h : v.sort? = some T) :
+    T.valid = true := MVal.sortWith_valid (args := []) h
+
+/-- Use the value's validated sort for a new collection, checking just
+the restriction on which kinds of sort may be components. -/
+def MVal.elementSort? (v : MVal) : Option ModelElement :=
+  match h : v.sort? with
+  | some t =>
+    if hc : t.componentKind then some ⟨t, by rw [hc, Bool.true_and, sort_valid h]⟩
+    else none
+  | none => none
+
 /-- Primitive values that are canonical independently of the interpretation. -/
 def MVal.isPrim : MVal → Bool
   | .bool _ | .int _ | .rat _ | .bv .. | .str _ => true

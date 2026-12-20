@@ -115,8 +115,8 @@ def tablesOk (M : Model) : Bool :=
 
 /-- Each constant, and each other symbol, has a value of its type. -/
 def constsOk (M : Model) : Bool :=
-  (M.consts.toList.all fun (_, T, v) => T.valid && matchesSort v T) &&
-    M.others.all fun (_, T, v) => T.valid && matchesSort v T
+  (M.consts.toList.all fun (_, T, v) => matchesSort v T) &&
+    M.others.all fun (_, T, v) => matchesSort v T
 
 /-- The memo of the evaluation: the value of each node evaluated, if any. -/
 abbrev Memo := Std.HashMap Key (Option MVal)
@@ -178,7 +178,7 @@ def seqEmptyValue (E : TypeNode) : Option MVal := (ModelElement.of? E).map .qemp
 def setEmptyValue (E : TypeNode) : Option MVal := (ModelElement.of? E).map .sempty
 
 def singleton (x : MVal) : Option MVal :=
-  (x.sort?.bind ModelElement.of?).map fun T => .sins x (.sempty T)
+  x.elementSort?.map fun T => .sins x (.sempty T)
 
 /-- The neutral element of a sum or product follows the first operand. -/
 def chainNil : Kind → Option TypeNode → Option MVal
@@ -396,7 +396,7 @@ def seqUpdate (l : List MVal) (i : Int) (m : List MVal) : List MVal :=
 children; `none` for strings, and for the others (`seq.nth` out of bounds too). -/
 def combineSeq (k : Kind) (vs : List MVal) : Option MVal :=
   match k, vs with
-  | .SEQ_UNIT, [x] => (x.sort?.bind ModelElement.of?).map fun T => .qcons x (.qempty T)
+  | .SEQ_UNIT, [x] => x.elementSort?.map fun T => .qcons x (.qempty T)
   | .STRING_LENGTH, [s] => s.seqElems.map fun (_, l) => .int l.length
   | .STRING_REV, [s] => s.seqElems.map fun (T, l) => .mkSeq T l.reverse
   | .SEQ_NTH, [s, .int i] => s.seqElems.bind fun (_, l) => if 0 ≤ i then l[i.toNat]? else none
@@ -525,7 +525,7 @@ def combine (k : Kind) (cs : Array Node) (vs : List MVal) : Option MVal :=
   | .STRING_TO_LOWER, [.str w] => some (.str ((w.map MVal.clampChar).map charToLower))
   | .STRING_TO_UPPER, [.str w] => some (.str ((w.map MVal.clampChar).map charToUpper))
   | .SET_SINGLETON, [x] => singleton x
-  | .SET_INSERT, [x, s] => (singleton x).bind fun a => setOp a s fun _ => some (.sins x s)
+  | .SET_INSERT, [x, s] => if (MVal.sins x s).sort?.isSome then some (.sins x s) else none
   | .SET_UNION, [a, b] => setOp a b fun _ => some (b.insAll a.elems)
   | .SET_INTER, [a, b] => setOp a b fun T =>
     some ((MVal.sempty T).insAll (a.elems.filter fun e => b.elems.any (e.veq ·)))
@@ -552,8 +552,7 @@ def combine (k : Kind) (cs : Array Node) (vs : List MVal) : Option MVal :=
     | e :: es =>
       match s.sort? with
       | some (.set T) =>
-        if s.isSet && e.isPrim && es.all (e.veq ·) && hasSort (cs[0]?.getD default) (.set T) &&
-            e.sort? == some T then some e
+        if s.isSet && e.isPrim && es.all (e.veq ·) && hasSort (cs[0]?.getD default) (.set T) then some e
         else none
       | _ => none
     | [] => none
@@ -570,9 +569,9 @@ def combine (k : Kind) (cs : Array Node) (vs : List MVal) : Option MVal :=
 where
   /-- An operation on two well-typed sets of one type `T`. -/
   setOp (a b : MVal) (f : ModelElement → Option MVal) : Option MVal :=
-    match a.sort?, b.sort? with
+    match ha : a.sort?, b.sort? with
     | some (.set T), some (.set U) =>
-      if a.isSet && b.isSet && T == U then (ModelElement.of? T).bind f else none
+      if a.isSet && b.isSet && T == U then f ⟨T, MVal.sort_valid ha⟩ else none
     | _, _ => none
 
 /-- The value of an indexed operator of kind `k`, of indices `is`, on the

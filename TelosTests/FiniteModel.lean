@@ -52,6 +52,13 @@ private def onlyC : Node :=
   let b := labels.zipIdx.foldl (fun b (s, i) => setConst s .integer (.int i) b) {}
   labels.zipIdx.all fun (s, i) => b.model.const s .integer == some (.int i)
 
+-- A name and sort alone do not validate a malformed value.
+#guard
+  let bad := MVal.qcons (.int 0) (.qempty ⟨.boolean, rfl⟩)
+  let c := (setConst "xs" (.sequence .boolean) bad {}).model
+  let aux : Model := { others := #[(.oobSeqNth, .sequence .boolean, bad)] }
+  !c.constsOk && !aux.constsOk
+
 -- A curried function has a distinct default table for unobserved prefixes.
 -- Both its declaration and its table must agree with the function value.
 #guard Id.run do

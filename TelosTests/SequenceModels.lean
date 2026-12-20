@@ -34,6 +34,13 @@ private def eval (k : Kind) (vs : List MVal) := Model.combineSeq k vs
 #guard (eval .STRING_CONTAINS [.str [65], .str [65]]).isNone
 #guard (eval .STRING_INDEXOF [seq [1], seq [1], .bool true]).isNone
 
+#guard
+  let values := MVal.sempty ⟨.sequence .integer, rfl⟩
+  let x := seq [1, 2]
+  Model.combine .SET_INSERT #[] [x, values] == some (.sins x values) &&
+    (Model.combine .SET_INSERT #[] [.str [65], values]).isNone &&
+    (Model.combine .SET_INSERT #[] [x, .sins (.int 3) values]).isNone
+
 -- An untyped tail has a distinct interpretation from every checked empty
 -- sequence, even if the prefix elements coincide.
 #guard
@@ -46,6 +53,12 @@ private def eval (k : Kind) (vs : List MVal) := Model.combineSeq k vs
   let other := MVal.sins (.int 1) (.sempty ⟨.boolean, rfl⟩)
   bad.notValue && bad.veq other && !(bad.veq (.sempty ⟨.integer, rfl⟩)) &&
     (Model.singleton bad).isNone && (eval .SEQ_UNIT [bad]).isNone
+
+#guard
+  let f := MVal.fn 0 ⟨.integer, rfl⟩ ⟨.boolean, rfl⟩
+  let r := MVal.re .empty
+  [f, r].all fun x =>
+    x.sort?.isSome && (Model.singleton x).isNone && (eval .SEQ_UNIT [x]).isNone
 
 #guard
   let arr := MVal.aconst .integer (.int 0)

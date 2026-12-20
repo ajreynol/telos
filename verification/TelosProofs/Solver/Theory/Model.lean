@@ -131,31 +131,26 @@ private theorem dtc_ty {D : ModelDatatype} {i : Nat} {args : List TypeNode}
   · cases T <;> first | contradiction | exact Node.dt_constructor_type ht h
 
 omit [LogosFacts] in
-private theorem idx_valid {I : TypeNode} (h : arrIdxOk I = true) :
-    I.componentKind = true ∧ I.valid = true := by
-  cases I <;> first | contradiction | exact ⟨rfl, rfl⟩ | exact ⟨rfl, h⟩
-
-omit [LogosFacts] in
 /-- Each pending argument accounts for one constructor arrow in the
 semantic type. A complete value has none. -/
 private theorem sortWith_sound {v : MVal} {args : List TypeNode} {T : TypeNode}
     (h : v.sortWith args = some T) :
     T.valid = true ∧ v.ty = args.foldr (fun t r => .DtcAppType t.asTy r) T.asTy := by
+  refine ⟨MVal.sortWith_valid h, ?_⟩
   induction v generalizing args T with
   | dtc D i =>
     rw [MVal.sortWith] at h
     split at h
     · rename_i he
       cases h
-      exact ⟨D.property.1, dtc_ty (beq_iff_eq.mp he)⟩
+      exact dtc_ty (beq_iff_eq.mp he)
     · cases h
   | app f a ihf iha =>
     rw [MVal.sortWith, Option.bind_eq_some_iff] at h
     obtain ⟨U, hu, hf⟩ := h
-    obtain ⟨hv, ht⟩ := ihf hf
-    have he := (iha hu).2
+    have ht := ihf hf
+    have he := iha hu
     simp only [List.foldr_cons, List.foldr_nil] at ht he
-    refine ⟨hv, ?_⟩
     simp [MVal.ty, ht, he, __smtx_typeof_apply_value, __smtx_typeof_guard, native_ite,
       native_Teq, U.asTy_ne]
   | fn fid d r =>
@@ -164,11 +159,10 @@ private theorem sortWith_sound {v : MVal} {args : List TypeNode} {T : TypeNode}
     | nil =>
       rw [MVal.sortWith] at h
       split at h
-      · rename_i hd
-        cases h
-        exact ⟨by simp [TypeNode.valid, hd, d.property, r.property],
-          by rw [MVal.ty, tyS_eq, tyS_eq, (d.val.valid_sound d.property).translation,
-            (r.val.valid_sound r.property).translation]; rfl⟩
+      · cases h
+        rw [MVal.ty, tyS_eq, tyS_eq, (d.val.valid_sound d.property).translation,
+          (r.val.valid_sound r.property).translation]
+        rfl
       · cases h
   | qcons e s ihe ihs =>
     cases args with
@@ -181,67 +175,30 @@ private theorem sortWith_sound {v : MVal} {args : List TypeNode} {T : TypeNode}
         · rename_i hg
           cases h
           obtain ⟨hseq, he⟩ := Bool.and_eq_true_iff.mp hg
-          obtain ⟨hv, ht⟩ := ihs hs
-          have he' := (ihe (beq_iff_eq.mp he)).2
+          have ht := ihs hs
+          have he' := ihe (beq_iff_eq.mp he)
           simp only [List.foldr_nil, TypeNode.asTy] at ht he' ⊢
-          exact ⟨hv, by simp [MVal.ty, hseq, ht, he']⟩
+          simp [MVal.ty, hseq, ht, he']
         · cases h
       · cases h
-  | sins e s ihe ihs =>
+  | sins e s _ _ | aconst e s _ | astore e s _ _ _ _ =>
     cases args with
     | cons => contradiction
     | nil =>
-      have hs : (MVal.sins e s).sort? = some T := h
-      refine ⟨?_, by simp [MVal.ty, hs]⟩
-      rw [MVal.sortWith] at h
-      split at h
-      · rename_i t ht
-        split at h
-        · cases h; exact (ihs ht).1
-        · cases h
-      · cases h
-  | aconst I d ih =>
-    cases args with
-    | cons => contradiction
-    | nil =>
-      have hs : (MVal.aconst I d).sort? = some T := h
-      refine ⟨?_, by simp [MVal.ty, hs]⟩
-      rw [MVal.sortWith] at h
-      split at h
-      · rename_i E he
-        split at h
-        · rename_i hg
-          cases h
-          simp only [Bool.and_eq_true] at hg
-          obtain ⟨hi, ht⟩ := idx_valid hg.1.1
-          simp [TypeNode.valid, hi, ht, hg.1.2, (ih he).1]
-        · cases h
-      · cases h
-  | astore a i e iha _ _ =>
-    cases args with
-    | cons => contradiction
-    | nil =>
-      have hs : (MVal.astore a i e).sort? = some T := h
-      refine ⟨?_, by simp [MVal.ty, hs]⟩
-      rw [MVal.sortWith] at h
-      split at h
-      · rename_i I E ht
-        split at h
-        · cases h; exact (iha ht).1
-        · cases h
-      · cases h
+      change MVal.sort? _ = some T at h
+      simp [MVal.ty, h]
   | sempty E | qempty E =>
     cases args <;> simp only [MVal.sortWith, Option.some.injEq, reduceCtorEq] at h
     subst T
-    exact ⟨E.property, rfl⟩
+    rfl
   | bv w n hn =>
     cases args <;> simp only [MVal.sortWith, Option.some.injEq, reduceCtorEq] at h
     subst T
-    exact ⟨by simp [TypeNode.valid], by simp [MVal.ty, TypeNode.asTy]⟩
+    simp [MVal.ty, TypeNode.asTy]
   | _ =>
     cases args <;> simp only [MVal.sortWith, Option.some.injEq, reduceCtorEq] at h
     subst T
-    exact ⟨rfl, rfl⟩
+    rfl
 
 omit [LogosFacts] in
 theorem sort_sound {v : MVal} {T : TypeNode} (h : v.sort? = some T) :
@@ -1288,9 +1245,9 @@ theorem matchesSort_ty {v : MVal} {T : TypeNode} (ht : T.valid = true)
 
 omit [LogosFacts] in
 private theorem entry_ty {v : MVal} {t : TypeNode} {T : SmtType}
-    (h : (t.valid && Model.matchesSort v t) = true) (hm : Model.sameSort t T = true) :
+    (hv : Model.matchesSort v t = true) (hm : Model.sameSort t T = true) :
     v.ty = T := by
-  obtain ⟨ht, hv⟩ := Bool.and_eq_true_iff.mp h
+  have ht := MVal.sort_valid (beq_iff_eq.mp hv : v.sort? = some t)
   rw [Model.sameSort_eq ht, beq_iff_eq] at hm
   exact (matchesSort_ty ht hv).trans hm.symm
 
@@ -1998,6 +1955,15 @@ theorem set_result {r : MVal} {T : SmtType} {m : SmtMap} (hr : SetMap r T m) {m'
   rw [hr.val, LogosFacts.map_ext univ m' m hc hr.canon (by rw [hl, hr.leaf]) hk]
 
 omit [LogosFacts] in
+private theorem MVal.elementSort_eq (v : MVal) :
+    v.elementSort? = v.sort?.bind ModelElement.of? := by
+  unfold MVal.elementSort?
+  split
+  · rename_i t ht
+    simp only [ht, Option.bind_some, ModelElement.of?, sort_valid ht, Bool.and_true]
+  · rename_i ht; rw [ht]; rfl
+
+omit [LogosFacts] in
 private theorem element_of {T : TypeNode} {E : ModelElement} (h : ModelElement.of? T = some E) :
     E.val = T := by
   unfold ModelElement.of? at h
@@ -2006,7 +1972,7 @@ private theorem element_of {T : TypeNode} {E : ModelElement} (h : ModelElement.o
 
 theorem singleton_sound {x r : MVal} (h : Model.singleton x = some r) :
     __smtx_model_eval_set_singleton (toVal x) = toVal r := by
-  simp only [Model.singleton, Option.map_eq_some_iff, Option.bind_eq_some_iff] at h
+  simp only [Model.singleton, MVal.elementSort_eq, Option.map_eq_some_iff, Option.bind_eq_some_iff] at h
   obtain ⟨E, ⟨T, ht, he⟩, rfl⟩ := h
   obtain rfl := element_of he
   have hv := insert_sort (s := .sempty E) rfl rfl ht
@@ -2028,12 +1994,10 @@ theorem setOp_sound {a b r : MVal} {f : ModelElement → Option MVal} (h : Model
     · rename_i hc
       simp only [Bool.and_eq_true, beq_iff_eq] at hc
       obtain ⟨⟨ha, hb⟩, rfl⟩ := hc
-      obtain ⟨E, hE, hr⟩ := Option.bind_eq_some_iff.mp h
-      obtain rfl := element_of hE
-      obtain ⟨ma, hma⟩ := (toVal_props a).2.2 E.val.asTy ha (sort_sound hT).2
-      obtain ⟨mb, hmb⟩ := (toVal_props b).2.2 E.val.asTy hb (sort_sound hU).2
+      obtain ⟨ma, hma⟩ := (toVal_props a).2.2 T.asTy ha (sort_sound hT).2
+      obtain ⟨mb, hmb⟩ := (toVal_props b).2.2 T.asTy hb (sort_sound hU).2
       rw [hma.val, hmb.val]
-      exact hop E ma mb ha hb hT hU hma hmb r hr
+      exact hop ⟨T, MVal.sort_valid hT⟩ ma mb ha hb hT hU hma hmb r h
     · cases h
   · cases h
 
@@ -2051,6 +2015,35 @@ theorem union_sound {a b r : MVal} (h : Model.combine.setOp a b (fun _ => some (
     hma.lookup, hmb.lookup, hmr.lookup, hel]
   by_cases h1 : ∃ e ∈ a.elems, toVal e = v <;> simp [native_ite, native_veq, h1, List.mem_append, or_and_right,
     exists_or]
+
+/-- For Logos, inserting a value is union with a singleton. The native
+evaluation can check the final set directly. -/
+private theorem insert_sound {x s r : MVal}
+    (h : (if (MVal.sins x s).sort?.isSome then some (MVal.sins x s) else none) = some r) :
+    __smtx_model_eval_set_union (__smtx_model_eval_set_singleton (toVal x)) (toVal s) = toVal r := by
+  split at h
+  · rename_i hw
+    cases h
+    obtain ⟨_, ht⟩ := Option.isSome_iff_exists.mp hw
+    obtain ⟨T, rfl, hs, hT, hx⟩ := sins_sort ht
+    let E : ModelElement := ⟨T, MVal.sort_valid hT⟩
+    have he : (T.componentKind && T.valid) = true := E.property
+    have hone : Model.singleton x = some (.sins x (.sempty E)) := by
+      simp [Model.singleton, MVal.elementSort_eq, hx, ModelElement.of?, he, E]
+    rw [singleton_sound hone]
+    apply union_sound
+    have ht' := insert_sort (s := .sempty E) rfl rfl (T := T) hx
+    unfold Model.combine.setOp
+    split
+    · rename_i A B ha hb
+      rw [ht'] at ha
+      rw [hT] at hb
+      cases ha
+      cases hb
+      rw [ite_eq_left (by rw [hs, beq_self_eq_true]; rfl)]
+      rfl
+    · grind
+  · cases h
 
 theorem any_veq_iff (e : MVal) (l : List MVal) :
     l.any (e.veq ·) = true ↔ ∃ f ∈ l, toVal f = toVal e := by
@@ -2243,7 +2236,7 @@ theorem isSingleton_sound (N : SmtModel) {s r : MVal} {T : SmtType}
           · exact ⟨e, rfl, (veq_iff e f).1 (List.all_eq_true.1 hu f hf)⟩
         · rintro ⟨f, rfl, h⟩; exact ⟨f, Or.inl rfl, h⟩
       have hone : Model.singleton e = some (.sins e (.sempty E)) := by
-        simp [Model.singleton, hev, ModelElement.of?, E.property]
+        simp [Model.singleton, MVal.elementSort_eq, hev, ModelElement.of?, E.property]
       rw [← hd, singleton_sound hone, hse]
       simp [native_veq, toVal]
     · simp only [hel, Bool.eq_false_iff.2 hu, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
@@ -3709,10 +3702,8 @@ theorem combine_sound_in (N : SmtModel) {k : Kind} {cs : Array Node} {vs : List 
             = SmtTerm.set_union (SmtTerm.set_singleton (__eo_to_smt x)) (__eo_to_smt y) from fun _ _ => rfl, __smtx_model_eval.eq_def]
           simp only; rw [show ∀ t, __smtx_model_eval N (SmtTerm.set_singleton t) =
             __smtx_model_eval_set_singleton (__smtx_model_eval N t) by intro t; rw [__smtx_model_eval.eq_def]]
-          obtain ⟨a, ha, h⟩ := Option.bind_eq_some_iff.mp h
-          rw [← Node.toSmt, ← Node.toSmt, h0, h1, singleton_sound ha]
-          obtain ⟨E, _, rfl⟩ := Option.map_eq_some_iff.mp ha
-          exact union_sound h)
+          rw [← Node.toSmt, ← Node.toSmt, h0, h1]
+          exact insert_sound h)
        | (rw [toSmt_bin (op := UserOp.set_inter) rfl hs, show ∀ x y, __eo_to_smt (Term.Apply (Term.Apply (Term.UOp UserOp.set_inter) x) y)
             = SmtTerm.set_inter (__eo_to_smt x) (__eo_to_smt y) from fun _ _ => rfl, __smtx_model_eval.eq_def]
           simp only; rw [← Node.toSmt, ← Node.toSmt, h0, h1]; exact inter_sound h)
@@ -3789,8 +3780,9 @@ theorem combine_sound_in (N : SmtModel) {k : Kind} {cs : Array Node} {vs : List 
             · rename_i T hT
               split at h
               · rename_i hc
-                simp only [Bool.and_eq_true, beq_iff_eq] at hc
-                obtain ⟨⟨⟨⟨hset, hp⟩, hes⟩, hty⟩, heT⟩ := hc
+                simp only [Bool.and_eq_true] at hc
+                obtain ⟨⟨⟨hset, hp⟩, hes⟩, hty⟩ := hc
+                have heT := elems_sort hset hT _ (by rw [hel]; exact List.mem_cons_self ..)
                 have ht : __smtx_typeof (__eo_to_smt cs[0].toEo) = .Set T.asTy := by
                   have h1 : cs[0]?.getD default = cs[0] := by simp [hs]
                   rw [h1] at hty
@@ -4601,7 +4593,7 @@ theorem combineSeq_sound (N : SmtModel) {k : Kind} {cs : Array Node} {vs : List 
   unfold Model.combineSeq at h
   split at h
   · -- `seq.unit`
-    simp only [Option.map_eq_some_iff, Option.bind_eq_some_iff] at h
+    simp only [MVal.elementSort_eq, Option.map_eq_some_iff, Option.bind_eq_some_iff] at h
     obtain ⟨E, ⟨T, ht, he⟩, rfl⟩ := h
     obtain rfl := element_of he
     have hs : cs.size = 1 := by simpa using hlen
