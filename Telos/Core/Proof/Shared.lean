@@ -206,9 +206,7 @@ declarations, the definitions of the shared terms, the assumption
 `(not (= t s))`, the steps (without conclusions), and `false` by `contra`. -/
 def renderShared (N : Eunoia.Names) (decls : List String) (steps : Array Step) (t s : Node) :
     String := Id.run do
-  let (N, decls) := DatatypePrelude.prepare N decls
-    (fun _ => (Node.eqNode t s).toEo :: steps.toList.flatMap (fun st => st.args.map PArg.toEo))
-    (steps.any (fun st => match st.rule with | .quant_dt_split => true | _ => false))
+  let (N, decls) := DatatypePrelude.prepare N decls steps (some (Node.eqNode t s))
   let ((goal, steps), _) := Profile.time "print" (fun _ => "intern") fun _ => (do
       let g ← intern (Node.mkNode .EQUAL #[t, s])
       let ss ← steps.mapM fun st => do return { st with args := ← st.args.mapM internArg }
@@ -248,18 +246,7 @@ of the shared terms, the first `inputs` steps (whose one argument is a formula)
 as `assume`s, the others as steps, the last stating its conclusion, `false`. -/
 def renderRefutation (N : Eunoia.Names) (decls : List String) (steps : Array Step) (inputs : Nat)
     (concls : Std.HashMap Nat Node := {}) : String := Id.run do
-  let mut hasSplit := false
-  let mut instances := #[]
-  for st in steps do
-    match st.rule with
-    | .quant_dt_split =>
-      hasSplit := true
-      break  -- the prelude will scan all arguments
-    | .instantiate => for a in st.args do instances := instances.push a.toEo
-    | _ => pure ()
-  let (N, decls) := DatatypePrelude.prepare N decls
-    (fun _ => steps.toList.flatMap (fun st => st.args.map PArg.toEo) ++ concls.toList.map (fun (_, n) => n.toEo))
-    hasSplit instances.toList
+  let (N, decls) := DatatypePrelude.prepare N decls steps (concls := concls)
   let ((steps, concls), _) := Profile.time "print" (fun _ => "intern") fun _ => (do
       let ss ← steps.mapM fun st => do return { st with args := ← st.args.mapM internArg }
       let cs ← concls.toList.mapM fun (i, n) => do return (i, ← intern n)

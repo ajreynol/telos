@@ -1,4 +1,5 @@
 import Telos.Core.Proof.Eunoia
+import Telos.Core.Proof.Emit
 
 /-!
 # Concrete datatype declarations in CPC proofs
@@ -10,8 +11,6 @@ print those same blocks when a split proof uses parametric datatypes.
 No proof rule or checker definition changes.
 -/
 
-open Eo
-
 namespace Telos.Proof.DatatypePrelude
 
 private def members : DtDecl → List (String × Dt)
@@ -19,10 +18,10 @@ private def members : DtDecl → List (String × Dt)
   | .cons s d ds => (s, d) :: members ds
 
 private structure Collected where
-  seen : Std.HashSet Node.TermKey := {}
+  seen : Std.HashSet Key := {}
   blocksSeen : Std.HashSet DtDecl := {}
   blocks : Array DtDecl := #[]
-  consts : Array (Nat × Term) := #[]
+  consts : Array (String × TypeNode) := #[]
   parametric : Bool := false
 
 private partial def collectType : TypeNode → StateM Collected Unit
@@ -38,21 +37,30 @@ private partial def collectType : TypeNode → StateM Collected Unit
     modify fun s => { s with blocks := s.blocks.push block }
   | _ => pure ()
 
-private partial def collect (t : Term) : StateM Collected Unit := do
-  let key : Node.TermKey := ⟨t, Node.termHash t⟩
-  if (← get).seen.contains key then return
-  modify fun s => { s with seen := s.seen.insert key }
-  match t with
-  | .Apply a b | .Var a b | .DtcAppType a b => collect a *> collect b
-  | .UOp1 _ a => collect a
-  | .UOp2 _ a b => collect a *> collect b
-  | .UOp3 _ a b c => collect a *> collect b *> collect c
-  | .UConst i T =>
-    modify fun s => { s with consts := s.consts.push (i, T) }
-    collect T
-  | .DatatypeType name block | .DtCons name block _ | .DtSel name block _ _ =>
-    if let some T := TypeNode.ofEo (.DatatypeType name block) then collectType T
-  | _ => pure ()
+/-- Follow the printed parts of the native proof DAG. The operator of a
+datatype application or a function call carries its declaration. Patterns
+on quantifiers are omitted from CPC proofs. -/
+private partial def collect (n : Node) : StateM Collected Unit := do
+  if (← get).seen.contains ⟨n⟩ then return
+  modify fun s => { s with seen := s.seen.insert ⟨n⟩ }
+  match n with
+  | .var x T =>
+    modify fun s => { s with consts := s.consts.push (x, T) }
+    collectType T
+  | .boundVar _ T | .const (.dtCons T _) | .const (.dtSel T _ _)
+  | .const (.emptySet T) | .const (.emptySeq T) => collectType T
+  | .const _ => pure ()
+  | .app (.node _ f) cs => collect f *> cs.forM collect
+  | .app (.kind .FORALL) cs | .app (.kind .EXISTS) cs => (cs.take 2).forM collect
+  | .app _ cs | .skolem _ cs => cs.forM collect
+
+private partial def collectArg : PArg → StateM Collected Unit
+  | .node n | .bit _ n => collect n
+  | .sort T => collectType T
+  | .nodes ns _ => ns.forM collect
+  | .list _ nil ns => ns.forM collect *> collect nil
+  | .app (.node _ f) args => collect f *> args.forM collectArg
+  | .app _ args | .word args => args.forM collectArg
 
 private def sortName (decl : String) : Option String :=
   match readSexps decl with
@@ -75,26 +83,34 @@ private def printBlock (N : Eunoia.Names) (block : DtDecl) : String :=
 For other proofs, scan only the instantiation arguments. Enumerative
 instantiation can supply a fresh constant for a sort without a ground term.
 These constants must be declared before shared definitions can refer to them. -/
-def prepare (N : Eunoia.Names) (decls : List String) (terms : Unit → List Term)
-    (hasSplit : Bool) (instances : List Term := []) : Eunoia.Names × List String := Id.run do
-  if !hasSplit && instances.isEmpty then return (N, decls)
-  let ((), s) := ((if hasSplit then terms () else instances).forM collect).run {}
+def prepare (N : Eunoia.Names) (decls : List String) (steps : Array Step)
+    (goal : Option Node := none) (concls : Std.HashMap Nat Node := {}) :
+    Eunoia.Names × List String := Id.run do
+  let hasSplit := steps.any (fun st => st.rule matches .quant_dt_split)
+  if !hasSplit && !steps.any (fun st => st.rule matches .instantiate) then return (N, decls)
+  let scan : StateM Collected Unit := do
+    if hasSplit then
+      if let some n := goal then collect n
+    for st in steps do
+      if hasSplit || (st.rule matches .instantiate) then st.args.forM collectArg
+    if hasSplit then
+      for (_, n) in concls do collect n
+  let ((), s) := scan.run {}
   if !hasSplit || !s.parametric then
     let mut extra := #[]
-    for (i, T) in s.consts do
-      let name := Node.constName i
+    for (name, T) in s.consts do
       if !name.startsWith "@ground_term." then continue
       let start := s!"(declare-const {Eunoia.symbol name} "
       if !decls.any (·.startsWith start) then
-        extra := extra.push s!"{start}{Eunoia.print N T})"
+        extra := extra.push s!"{start}{Eunoia.printSort N T})"
     return (N, decls ++ extra.toList)
-  let taken := decls.filterMap sortName ++ s.consts.toList.map (fun (i, _) => Node.constName i) ++
+  let taken := decls.filterMap sortName ++ s.consts.toList.map (·.1) ++
     s.blocks.toList.flatMap (fun b => (members b).map (·.1))
   let mut next := 0
   while taken.any (·.startsWith s!"@telos.dt.{next}.") do next := next + 1
   let N := { N with monomorphicDatatypes := true, monomorphicPrefix := s!"@telos.dt.{next}." }
-  let constants := s.consts.toList.map fun (i, T) =>
-    s!"(declare-const {Eunoia.symbol (Node.constName i)} {Eunoia.print N T})"
+  let constants := s.consts.toList.map fun (name, T) =>
+    s!"(declare-const {Eunoia.symbol name} {Eunoia.printSort N T})"
   return (N, decls.filter (fun d => (sortName d).isSome) ++ s.blocks.toList.map (printBlock N) ++ constants)
 
 end Telos.Proof.DatatypePrelude
