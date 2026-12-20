@@ -33,18 +33,12 @@ These values are telos's own: cvc5's model (`TheoryModel`,
 `src/theory/theory_model.cpp`) holds nodes.
 -/
 
-open Eo Smtm SmtEval
+open Eo SmtEval
 
 namespace Telos.Solver
 
-/-- Compute the SMT type of a sort without a CPC translation. -/
-def tyS (T : TypeNode) : SmtType := T.sortTyping.type
-
-theorem tyS_eq (T : TypeNode) : tyS T = __eo_to_smt_type T.toEo :=
-  congrArg SortTyping.type (TypeNode.sortTyping_eq T)
-
 /-- The name of the Logos symbol of the constant `x` (`native_uconst_id`). -/
-def keyName (x : String) : native_String := native_uconst_id (constId x)
+def keyName (x : String) : native_String := Smtm.native_uconst_id (constId x)
 
 /-- Function values are compared structurally, so each sort must round trip
 through the interpretation. The proof of validity is erased. -/
@@ -58,6 +52,12 @@ abbrev ModelDatatype := { t : TypeNode // t.valid = true ∧ (t.isDatatype || t.
 def ModelDatatype.of? (T : TypeNode) : Option ModelDatatype :=
   if h : T.valid && (T.isDatatype || T.isTuple) then some ⟨T, Bool.and_eq_true_iff.mp h⟩
   else none
+
+/-- A set or sequence element sort, checked once at its introduction. -/
+abbrev ModelElement := { t : TypeNode // (t.componentKind && t.valid) = true }
+
+def ModelElement.of? (T : TypeNode) : Option ModelElement :=
+  if h : T.componentKind && T.valid then some ⟨T, h⟩ else none
 
 /-- A value of a model. -/
 inductive MVal where
@@ -77,17 +77,17 @@ inductive MVal where
   | rat (q : Rat)
   /-- A bit-vector's width and unsigned payload. -/
   | bv (width value : Nat) (fits : value < 2 ^ width)
-  /-- The empty set of elements of Logos type `T` (Logos's `Set` of the map
+  /-- The empty set of elements of sort `T` (Logos's `Set` of the map
   with default `false`). -/
-  | sempty (T : SmtType)
+  | sempty (T : ModelElement)
   /-- The set `s` with the element `e` (Logos's map `s` updated at `e` to
   `true`). A set is compared with another by its elements, as Logos compares
   them (`MVal.veq`), not structurally. -/
   | sins (e s : MVal)
   /-- A string, of code points (Logos's `Seq` of `Char`s). -/
   | str (w : List Nat)
-  /-- The empty sequence of elements of Logos type `T` (Logos's `Seq`). -/
-  | qempty (T : SmtType)
+  /-- The empty sequence of elements of sort `T` (Logos's `Seq`). -/
+  | qempty (T : ModelElement)
   /-- The sequence of the element `e`, then the sequence `s` (anything else in its
   place is as the empty sequence of type `None`). -/
   | qcons (e s : MVal)
@@ -108,10 +108,6 @@ inductive MVal where
 is `0`. The model's strings are of valid characters; the clamp makes every
 `str` a well-typed Logos string. -/
 def MVal.clampChar (c : Nat) : Nat := if c < 196608 then c else 0
-
-/-- The Logos type of constructor `i` of the datatype `s` of `dd`. -/
-def consType (s : native_String) (dd : SmtDatatypeDecl) (i : Nat) : SmtType :=
-  __smtx_typeof_dt_cons_value_rec (SmtType.Datatype s dd) (__smtx_dt_resolve (__smtx_dd_lookup s dd) dd) i
 
 /-- Whether a value is a set. -/
 def MVal.isSet : MVal → Bool
@@ -152,50 +148,57 @@ def MVal.isTypeDefault : MVal → Bool
   | .aconst _ d => d.isTypeDefault
   | _ => false
 
-/-- The type of an array that is not well typed (Logos's map of default
-`NotValue`, which no well-typed array has). -/
-def badArrTy : SmtType := .Map .None .None
-
 /-- Whether a value is a sequence (but a string). -/
 def MVal.isSeqV : MVal → Bool
   | .qempty _ | .qcons .. => true
   | _ => false
 
-/-- The Logos type of a value; a set whose elements are not all of its element
-type has none. -/
-def MVal.ty : MVal → SmtType
-  | .bool _ => .Bool
-  | .uval s _ => .USort s
-  | .fn _ d r => .FunType (tyS d.val) (tyS r.val)
-  | .dtc D i =>
-    match tyS D.val with
-    | .Datatype s dd => consType s dd i
-    | _ => .None
-  | .app f a => __smtx_typeof_apply_value f.ty a.ty
-  | .int _ => .Int
-  | .rat _ => .Real
-  | .bv w .. => .BitVec w
-  | .str _ => .Seq .Char
-  | .re _ => .RegLan
-  | .qempty T => .Seq T
-  | .qcons e s =>
-    let U := if s.isSeqV then s.ty else .Seq .None
-    if SmtType.Seq e.ty == U then U else .None
-  | .sempty T => .Set T
-  | .sins e s =>
-    if s.isSet then
-      match s.ty with
-      | .Set T => if e.ty == T then .Set T else .None
-      | _ => .None
-    else .None
-  | .aconst I d =>
-    if arrIdxOk I && d.ty != .None && d.ty != badArrTy && (!finiteArrIdx I || d.isTypeDefault) then .Map (tyS I) d.ty
-    else badArrTy
-  | .astore a i e =>
-    match a.ty with
-    | .Map I U =>
-      if a.isArr && I != .None && i.isAtom && i.ty == I && e.ty == U then .Map I U else badArrTy
-    | _ => badArrTy
+/-- Constructor fields in application order, including the implicit tuple constructor. -/
+def ModelDatatype.fields? (D : ModelDatatype) (i : Nat) : Option (List TypeNode) :=
+  if D.val.isTuple then
+    if i == 0 then D.val.tupleFields? else none
+  else D.val.dtFields? i
+
+/-- Check a value with the argument sorts collected so far. Only constructors
+can take arguments. A completed application has its constructor's result sort. -/
+def MVal.sortWith : MVal → List TypeNode → Option TypeNode
+  | .dtc D i, args => if D.fields? i == some args then some D.val else none
+  | .app f x, args => (x.sortWith []).bind fun t => f.sortWith (t :: args)
+  | .bool _, [] => some .boolean
+  | .uval s _, [] => some (.sort s)
+  | .fn _ d r, [] => if d.val.componentKind then some (.function d.val r.val) else none
+  | .int _, [] => some .integer
+  | .rat _, [] => some .real
+  | .bv w .., [] => some (.bitVector w)
+  | .str _, [] => some .string
+  | .re _, [] => some .regExp
+  | .qempty E, [] => some (.sequence E.val)
+  | .qcons e s, [] =>
+    match s.sortWith [] with
+    | some (.sequence t) =>
+      if s.isSeqV && e.sortWith [] == some t then some (.sequence t) else none
+    | _ => none
+  | .sempty E, [] => some (.set E.val)
+  | .sins e s, [] =>
+    match s.sortWith [] with
+    | some (.set t) => if s.isSet && e.sortWith [] == some t then some (.set t) else none
+    | _ => none
+  | .aconst I d, [] =>
+    match d.sortWith [] with
+    | some E =>
+      if arrIdxOk I && E.componentKind && (!finiteArrIdx I || d.isTypeDefault) then some (.array I E)
+      else none
+    | none => none
+  | .astore a i e, [] =>
+    match a.sortWith [] with
+    | some (.array I E) =>
+      if a.isArr && i.isAtom && i.sortWith [] == some I && e.sortWith [] == some E then some (.array I E)
+      else none
+    | _ => none
+  | _, _ => none
+
+/-- The Telos sort of a complete, well-typed model value. -/
+def MVal.sort? (v : MVal) : Option TypeNode := v.sortWith []
 
 /-- Primitive values that are canonical independently of the interpretation. -/
 def MVal.isPrim : MVal → Bool
@@ -260,21 +263,21 @@ compared structurally. -/
 def MVal.veq (a b : MVal) : Bool :=
   if hA : a.isArr || b.isArr then
     if hb : a.isArr && b.isArr then
-      let wa := a.ty != badArrTy
-      let wb := b.ty != badArrTy
+      let wa := a.sort?.isSome
+      let wb := b.sort?.isSome
       if wa && wb then
         have ha : a.isArr = true := by simp_all
         have hb : b.isArr = true := by simp_all
-        a.ty == b.ty && MVal.veq a.adflt b.adflt &&
+        a.sort? == b.sort? && MVal.veq a.adflt b.adflt &&
           (a.akeys ++ b.akeys).all (fun k => MVal.veq (a.aget k) (b.aget k))
       else !wa && !wb
     else false
   else if a.isSet || b.isSet then
     if !(a.isSet && b.isSet) then false else
-    let wa := a.ty != .None
-    let wb := b.ty != .None
+    let wa := a.sort?.isSome
+    let wb := b.sort?.isSome
     if wa && wb then
-      a.ty == b.ty &&
+      a.sort? == b.sort? &&
         a.elems.attach.all (fun ⟨e, _⟩ => b.elems.attach.any fun ⟨f, _⟩ => MVal.veq e f) &&
         b.elems.attach.all (fun ⟨f, _⟩ => a.elems.attach.any fun ⟨e, _⟩ => MVal.veq f e)
     else !wa && !wb
@@ -284,9 +287,7 @@ def MVal.veq (a b : MVal) : Bool :=
     | .re x, .re y => x.ceq y
     | .qempty T, .qempty U => T == U
     | .qcons e s, .qcons f t => MVal.veq e f &&
-      (if s.isSeqV then (if t.isSeqV then MVal.veq s t else s == .qempty .None)
-       else if t.isSeqV then t == .qempty .None else true)
-    | .str w, .qempty T | .qempty T, .str w => w.isEmpty && T == .Char
+      (if s.isSeqV then t.isSeqV && MVal.veq s t else !t.isSeqV)
     | a, b => a == b
 termination_by sizeOf a + sizeOf b
 decreasing_by
@@ -326,19 +327,19 @@ def MVal.bvOfInt (width : Nat) (value : Int) : MVal :=
 /-- An ill-typed set, whose Logos value is `NotValue`: no function or
 constructor applies to it (Logos's application of anything to `NotValue` is
 `NotValue`). -/
-def MVal.notValue (v : MVal) : Bool := v.isSet && v.ty == .None
+def MVal.notValue (v : MVal) : Bool := v.isSet && v.sort?.isNone
 
 /-- The set with the elements `es` added to `s`. -/
 def MVal.insAll (s : MVal) (es : List MVal) : MVal := es.foldr .sins s
 
 /-- The element type and the elements of a sequence. -/
-def MVal.seqElems : MVal → Option (SmtType × List MVal)
+def MVal.seqElems : MVal → Option (ModelElement × List MVal)
   | .qempty T => some (T, [])
   | .qcons e s => s.seqElems.map fun (T, l) => (T, e :: l)
   | _ => none
 
 /-- The sequence of the elements `l`, of type `T`. -/
-def MVal.mkSeq (T : SmtType) (l : List MVal) : MVal := l.foldr .qcons (.qempty T)
+def MVal.mkSeq (T : ModelElement) (l : List MVal) : MVal := l.foldr .qcons (.qempty T)
 
 /-- Constructor `i` of `D` applied to `args`. -/
 def MVal.mkDt (D : ModelDatatype) (i : Nat) (args : List MVal) : MVal :=

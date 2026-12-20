@@ -155,16 +155,18 @@ It never runs the rule to discover its result. The shared printer still
 constructs Logos terms, and the frontend parses and checks printed proofs
 for simplification and for preprocessing with `--check-proof`.
 
-The [model](../Telos/Solver/Theory/ModelValue.lean) stores Telos sorts for
-constants, auxiliary symbols, function values and tables. Quantifier
-environments and witness search use the binder's declared sort. The
-[soundness proof](../verification/TelosProofs/Solver/Theory/Model.lean)
-relates these keys to Logos model lookup. Checking a function signature
-once lets nested tables share the validated sorts.
+The [model](../Telos/Solver/Theory/ModelValue.lean) uses Telos sorts for
+constants, auxiliary symbols, function tables and aggregate values. A
+function and its nested tables share validated sorts. Quantifier environments
+and witness search use the binder's declared sort. `MVal.sort?` checks the
+component sorts of sets, sequences and arrays and the constructor fields
+and arity of datatypes and tuples.
 
-Sets, sequences and arrays still store SMT types. Datatype and tuple
-values still store SMT declarations. Constructing these values and
-computing their types with `MVal.ty` remain runtime dependencies.
+The [soundness proof](../verification/TelosProofs/Solver/Theory/Model.lean)
+interprets these keys and values in Logos. The SMT types and datatype
+declarations, including `MVal.ty`, live on the verification side of this
+boundary. Model lookup still uses Logos symbol names.
+
 The [baseline](../scripts/logos-runtime-baseline.json) counts
 declarations that handle these terms separately from calls to Logos.
 The stricter `--check-no-spec` check also counts calls to functions defined
@@ -172,11 +174,9 @@ in telos's own specification files, including ordinary node operations.
 
 ### Next steps
 
-1. Migrate the remaining aggregate values and their type checks to Telos
-   sorts. Keep the correspondence with Logos in the verification proofs.
-2. Separate the remaining CPC names and verification specifications from
+1. Separate the remaining CPC names and verification specifications from
    the solver and translate nodes directly to printed syntax.
-3. Extend native rules where unsupported inputs now cause a missed rewrite.
+2. Extend native rules where unsupported inputs now cause a missed rewrite.
 
 Run `python3 scripts/logos-runtime.py --scope all --files --symbols` for
 static references after proof erasure. CI checks the baseline with

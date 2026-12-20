@@ -28,30 +28,14 @@ which Logos names `@wrong_apply_sel_i_j` (`wrongSelName`), kept with the
 model's other symbols (`Model.others`).
 -/
 
-open Eo Smtm SmtEval
+open Eo SmtEval
 
 namespace Telos.Solver
 
 namespace Model
 
-/-- Compare a native sort with a type from a theory that still uses SMT
-types. Only accept types with a faithful round trip. -/
-def sameSort (t : TypeNode) (u : SmtType) : Bool :=
-  simpleTy u && TypeNode.ofSmt u == some t
-
-/-- Compare scalars and functions directly with their declared sorts.
-Aggregate values still have SMT-typed payloads. -/
-def matchesSort (v : MVal) (t : TypeNode) : Bool :=
-  match v with
-  | .bool _ => t == .boolean
-  | .uval s _ => t == .sort s
-  | .fn _ d r => t == .function d.val r.val
-  | .int _ => t == .integer
-  | .rat _ => t == .real
-  | .bv w .. => t == .bitVector w
-  | .str _ => t == .string
-  | .re _ => t == .regExp
-  | _ => sameSort t v.ty
+/-- Compare the native value sort with a declaration. -/
+def matchesSort (v : MVal) (t : TypeNode) : Bool := v.sort? == some t
 
 /-- Search the auxiliary symbols first, then the named constants. -/
 def lookupBy (M : Model) (x : native_String) (accept : TypeNode → Bool) : Option MVal :=
@@ -206,10 +190,13 @@ def leqV : MVal → MVal → Option MVal
   | .rat a, .rat b => some (.bool (decide (a ≤ b)))
   | _, _ => none
 
-/-- The empty sequence of a translated sort. -/
-def seqEmptyValue : SmtType → Option MVal
-  | .Seq E => some (.qempty E)
-  | _ => none
+/-- Only a valid component sort can label a collection. -/
+def seqEmptyValue (E : TypeNode) : Option MVal := (ModelElement.of? E).map .qempty
+
+def setEmptyValue (E : TypeNode) : Option MVal := (ModelElement.of? E).map .sempty
+
+def singleton (x : MVal) : Option MVal :=
+  (x.sort?.bind ModelElement.of?).map fun T => .sins x (.sempty T)
 
 /-- The neutral element of a sum or product follows the first operand. -/
 def chainNil : Kind → Option TypeNode → Option MVal
@@ -428,7 +415,7 @@ def seqUpdate (l : List MVal) (i : Int) (m : List MVal) : List MVal :=
 children; `none` for strings, and for the others (`seq.nth` out of bounds too). -/
 def combineSeq (k : Kind) (vs : List MVal) : Option MVal :=
   match k, vs with
-  | .SEQ_UNIT, [x] => some (.qcons x (.qempty x.ty))
+  | .SEQ_UNIT, [x] => (x.sort?.bind ModelElement.of?).map fun T => .qcons x (.qempty T)
   | .STRING_LENGTH, [s] => s.seqElems.map fun (_, l) => .int l.length
   | .STRING_REV, [s] => s.seqElems.map fun (T, l) => .mkSeq T l.reverse
   | .SEQ_NTH, [s, .int i] => s.seqElems.bind fun (_, l) => if 0 ≤ i then l[i.toNat]? else none
@@ -453,9 +440,8 @@ def combineSeq (k : Kind) (vs : List MVal) : Option MVal :=
 /-- The reserved map for out-of-bounds `seq.nth` values. -/
 def oobSeqNthName : native_String := native_string_lit "@oob_seq_nth"
 
-def lookupOobSeqNth (M : Model) (T : SmtType) : Option MVal :=
-  M.lookupBy oobSeqNthName fun t =>
-    simpleTy T && (TypeNode.ofSmt T).map (fun e => .array (.sequence e) (.array .integer e)) == some t
+def lookupOobSeqNth (M : Model) (T : ModelElement) : Option MVal :=
+  M.lookupBy oobSeqNthName (· == .array (.sequence T.val) (.array .integer T.val))
 
 /-- Evaluate an out-of-bounds read using the choices recorded for this model.
 An explicit interpretation of the reserved model symbol takes priority. -/
@@ -463,11 +449,11 @@ def evalOobSeqNth (M : Model) (k : Kind) (vs : List MVal) : Option MVal :=
   match k, vs with
   | .SEQ_NTH, [s, .int i] => do
     let (T, es) ← s.seqElems
-    if (0 ≤ i && i.toNat < es.length) || s.ty != .Seq T ||
+    if (0 ≤ i && i.toNat < es.length) || s.sort? != some (.sequence T.val) ||
         (M.lookupOobSeqNth T).isSome then none
     else
-      let (_, entries) ← M.oobSeqNth.find? fun (seq, _) => seq.ty == .Seq T && seq.veq s
-      (entries.find? fun (j, v) => j == i && v.ty == T).map (·.2)
+      let (_, entries) ← M.oobSeqNth.find? fun (seq, _) => seq.sort? == some (.sequence T.val) && seq.veq s
+      (entries.find? fun (j, v) => j == i && v.sort? == some T.val).map (·.2)
   | _, _ => none
 
 /-! #### Tuples -/
@@ -511,9 +497,9 @@ def tupleSel (x : Node) (i : Int) (v : MVal) : Option MVal := do
     v.argNth i.toNat size
   else none
 
-/-- Check the sort of a term against a type already present in its value. -/
-def hasSort (n : Node) (u : SmtType) : Bool :=
-  n.checkedType.any fun t => sameSort t u && t.valid
+/-- Check the declared sort of a term against its value. -/
+def hasSort (n : Node) (T : TypeNode) : Bool :=
+  n.checkedType == some T
 
 /-- The value of a connective (or equality, or `ite`, or an arithmetic, string,
 set or regular expression operation) of kind `k` on the values `vs` of its
@@ -559,20 +545,20 @@ def combine (k : Kind) (cs : Array Node) (vs : List MVal) : Option MVal :=
   | .STRING_SUBSTR, [.str w, .int i, .int n] => some (.str (strExtract w i n))
   | .STRING_TO_LOWER, [.str w] => some (.str ((w.map MVal.clampChar).map charToLower))
   | .STRING_TO_UPPER, [.str w] => some (.str ((w.map MVal.clampChar).map charToUpper))
-  | .SET_SINGLETON, [x] => some (.sins x (.sempty x.ty))
-  | .SET_INSERT, [x, s] => setOp (.sins x (.sempty x.ty)) s fun _ => some (.sins x s)
+  | .SET_SINGLETON, [x] => singleton x
+  | .SET_INSERT, [x, s] => (singleton x).bind fun a => setOp a s fun _ => some (.sins x s)
   | .SET_UNION, [a, b] => setOp a b fun _ => some (b.insAll a.elems)
   | .SET_INTER, [a, b] => setOp a b fun T =>
     some ((MVal.sempty T).insAll (a.elems.filter fun e => b.elems.any (e.veq ·)))
   | .SET_MINUS, [a, b] => setOp a b fun T =>
     some ((MVal.sempty T).insAll (a.elems.filter fun e => !b.elems.any (e.veq ·)))
   | .SET_MEMBER, [x, s] =>
-    match s.ty with
-    | .Set _ => if s.isSet then some (.bool (s.elems.any (x.veq ·))) else none
+    match s.sort? with
+    | some (.set _) => if s.isSet then some (.bool (s.elems.any (x.veq ·))) else none
     | _ => none
   | .SET_IS_SINGLETON, [s] =>
-    match s.ty with
-    | ty@(.Set _) =>
+    match s.sort? with
+    | some ty@(.set _) =>
       if s.isSet && hasSort (cs[0]?.getD default) ty then
       match s.elems with
       | [] => some (.bool false)
@@ -585,25 +571,29 @@ def combine (k : Kind) (cs : Array Node) (vs : List MVal) : Option MVal :=
   | .SET_CHOOSE, [s] =>
     match s.elems with
     | e :: es =>
-      if s.isSet && e.isPrim && es.all (e.veq ·) && hasSort (cs[0]?.getD default) s.ty &&
-          s.ty == .Set e.ty then some e
-      else none
+      match s.sort? with
+      | some (.set T) =>
+        if s.isSet && e.isPrim && es.all (e.veq ·) && hasSort (cs[0]?.getD default) (.set T) &&
+            e.sort? == some T then some e
+        else none
+      | _ => none
     | [] => none
   | .TUPLE, [a, r] => tupleV (cs[0]?.getD default) (cs[1]?.getD default) a r
   | .TUPLE_UNIT, [] => some (.dtc ⟨.unitTuple, rfl, rfl⟩ 0)
   | .SELECT, [a, k] =>
-    match a.ty with
-    | .Map I _ => if a.isArr && I != .None && k.isAtom && k.ty == I then some (a.aget k) else none
+    match a.sort? with
+    | some (.array I _) => if a.isArr && k.isAtom && k.sort? == some I then some (a.aget k) else none
     | _ => none
-  | .STORE, [a, i, e] => if (MVal.astore a i e).ty != badArrTy then some (.astore a i e) else none
+  | .STORE, [a, i, e] => if (MVal.astore a i e).sort?.isSome then some (.astore a i e) else none
   -- `(divisible k t)`: `(= (mod_total t k) 0)`, as Logos evaluates it
   | .DIVISIBLE, [.int k, .int t] => some (.bool (native_mod_total t k == 0))
   | _, _ => none
 where
   /-- An operation on two well-typed sets of one type `T`. -/
-  setOp (a b : MVal) (f : SmtType → Option MVal) : Option MVal :=
-    match a.ty, b.ty with
-    | .Set T, .Set U => if a.isSet && b.isSet && T == U then f T else none
+  setOp (a b : MVal) (f : ModelElement → Option MVal) : Option MVal :=
+    match a.sort?, b.sort? with
+    | some (.set T), some (.set U) =>
+      if a.isSet && b.isSet && T == U then (ModelElement.of? T).bind f else none
     | _, _ => none
 
 /-- The value of an indexed operator of kind `k`, of indices `is`, on the
@@ -670,7 +660,7 @@ def candidates (M : Model) (T : TypeNode) : List MVal :=
   let bvDefaults := match T with
     | .bitVector w => [MVal.bvZero w.toNat]
     | .set (.bitVector w) =>
-      let empty := MVal.sempty (.BitVec w.toNat)
+      let empty := MVal.sempty ⟨.bitVector w.toNat, by simp [TypeNode.componentKind, TypeNode.valid]; omega⟩
       [empty, .sins (MVal.bvZero w.toNat) empty]
     | _ => []
   let vs := [MVal.bool true, .bool false, .int 0, .int 1, .int (-1), .rat 0, .rat 1, .str []] ++
@@ -771,8 +761,8 @@ mutual
     | .const (.rational q) => (some (.rat q), S)
     | .const (.bitVector w v) => (MVal.ofBvLiteral w v, S)
     | .const (.string w) => (if w.all (fun c => decide (c < 196608)) then some (.str w) else none, S)
-    | .const (.emptySeq T) => (seqEmptyValue (tyS (.sequence T)), S)
-    | .const (.emptySet T) => (if tyS T == .None then none else some (.sempty (tyS T)), S)
+    | .const (.emptySeq T) => (seqEmptyValue T, S)
+    | .const (.emptySet T) => (setEmptyValue T, S)
     | .var x T => (M.const x T, S)
     | .boundVar x T => (env.boundVar x T, S)
     -- the purification skolem of `t` is `t`

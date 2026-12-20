@@ -63,7 +63,7 @@ def scalarPreserving (t : Node) (compiled : Option Node) : Option Node := do
 def specializeMember (M : Model) (visit : Node → Option Node) (cs : Array Node) : Option Node := do
   let [a, .var x T] := cs.toList | none
   let s ← M.const x T
-  let .Set _ := s.ty | none
+  let some (.set _) := s.sort? | none
   if !s.isSet then none else
     let a ← visit a
     tableCases scalarNode a Node.mkFalse (s.elems.map fun e => (e, .bool true))

@@ -28,7 +28,7 @@ The model is a chain of modules, each importing the one before it:
 this module.
 -/
 
-open Eo Smtm SmtEval
+open Eo SmtEval
 
 namespace Telos.Solver
 
@@ -103,7 +103,9 @@ def valueAt : Nat → TypeNode → Nat → Option MVal
   | _ + 1, .real, k => some (.rat k)
   | _ + 1, .bitVector w, k => MVal.ofBvLiteral w k
   | _ + 1, .string, k => some (.str (List.replicate k 97))
-  | f + 1, .sequence E, k => (valueAt f E 0).map fun v => .mkSeq (tyS E) (List.replicate k v)
+  | f + 1, .sequence E, k => do
+    let T ← ModelElement.of? E
+    return .mkSeq T (List.replicate k (← valueAt f E 0))
   | f + 1, T, k =>
     let cs := (consesOf T).zipIdx
     match cs.find? (fun (fs, _) => fs.contains T) with
@@ -147,12 +149,12 @@ def defaultValue (T : TypeNode) : Option MVal :=
   | .real => some (.rat 0)
   | .bitVector w => if w < 0 then none else some (MVal.bvZero w.toNat)
   | .datatype .. | .unitTuple | .tuple .. => groundValue 16 T
-  | .set E => some (.sempty (tyS E))
+  | .set E => Model.setEmptyValue E
   | .string => some (.str [])
-  | .sequence E => some (.qempty (tyS E))
+  | .sequence E => Model.seqEmptyValue E
   | .array I E => (defaultValue E).bind fun d =>
     let v := MVal.aconst I d
-    if v.ty != badArrTy then some v else none
+    if v.sort?.isSome then some v else none
   | _ => none
 
 /-- The function and arguments of an application of a declared function. -/
@@ -625,10 +627,10 @@ def classValues (ee : Uf.EE.EqualityEngine) (arith : Array (Node × Rat) := #[])
             | .const (.emptySeq _) => some []
             | _ => (id? c).bind fun rc =>
               if rc == r then none else (value fuel fresh rc).bind fun v => v.seqElems.map (·.2)
-          parts.map fun ps => .mkSeq (tyS E) ps.flatten
+          parts.bind fun ps => (ModelElement.of? E).map fun T => .mkSeq T ps.flatten
         | some (.set E) =>
           -- a set: the values of its members (`collectModelValues`)
-          ((members.getD r []).mapM (value fuel fresh)).map (MVal.sempty (tyS E)).insAll
+          (Model.setEmptyValue E).bind fun s => ((members.getD r []).mapM (value fuel fresh)).map s.insAll
         | some (.array I E) =>
           -- an array: the default of its class of arrays that may become equal,
           -- stored to at the index of each read of the class
@@ -655,7 +657,7 @@ def classValues (ee : Uf.EE.EqualityEngine) (arith : Array (Node × Rat) := #[])
   for r in seqReps do
     if !seqAtomic r then continue
     let some (.sequence E) := ee.nodes[r]!.typeHint | continue
-    let elemTy := tyS E
+    let some elemTy := ModelElement.of? E | continue
     let L := (lenOf r).getD 0
     if L > 100000 then continue
     if infiniteType 16 E then
@@ -882,7 +884,7 @@ def buildModelWithValues (ee : Uf.EE.EqualityEngine) (vals : Std.HashMap Nat MVa
     let some seq := b.model.eval s <|> valOf s | continue
     let some (.int i) := b.model.eval j <|> valOf j | continue
     let some (T, es) := seq.seqElems | continue
-    if (0 ≤ i && i.toNat < es.length) || seq.ty != .Seq T || v.ty != T then continue
+    if (0 ≤ i && i.toNat < es.length) || seq.sort? != some (.sequence T.val) || v.sort? != some T.val then continue
     let entries := ((b.model.oobSeqNth.find? (·.1.veq seq)).map (·.2)).getD []
     let rest := b.model.oobSeqNth.filter fun (s', _) => !s'.veq seq
     let oobSeqNth := (seq, (i, v) :: entries) :: rest

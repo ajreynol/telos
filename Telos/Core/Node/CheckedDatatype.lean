@@ -405,6 +405,29 @@ theorem constructor_apply {s : String} {d : DtDecl} {i : Nat} {xs : List TypeNod
     native_ite, Bool.false_eq_true, ↓reduceIte, __smtx_typeof_guard_wf, hc.wf, hc.ctor]
   exact apply_arrows _ _
 
+/-- The result type and pending fields of a checked constructor value. -/
+theorem dt_constructor_type {s : String} {d : DtDecl} {i : Nat} {xs : List TypeNode}
+    (hv : (TypeNode.datatype s d).valid = true)
+    (h : (TypeNode.datatype s d).dtFields? i = some xs) :
+    let a := native_string_lit s
+    let dd := __eo_to_smt_datatype_decl d.toEo
+    __smtx_typeof_dt_cons_rec (.Datatype a dd) (__smtx_dt_resolve (__smtx_dd_lookup a dd) dd) i =
+      xs.foldr (fun t r => .DtcAppType t.asTy r) (.Datatype a dd : SmtType) :=
+  (dt_constructor hv h).ctor
+
+/-- Tuple values have the same constructor typing rule with a single constructor. -/
+theorem tuple_constructor_type {t : TypeNode} {xs : List TypeNode} (hv : t.valid = true)
+    (h : t.tupleFields? = some xs) :
+    let a := native_string_lit "@Tuple"
+    let dd := __eo_to_smt_tuple_decl (.sum t.tupleFields .null)
+    __smtx_typeof_dt_cons_rec (.Datatype a dd) (__smtx_dt_resolve (__smtx_dd_lookup a dd) dd) 0 =
+      xs.foldr (fun u r => .DtcAppType u.asTy r) (.Datatype a dd : SmtType) := by
+  obtain ⟨he, hc, hxs⟩ := tupleFields_ok hv h
+  have hw := (t.valid_sound hv).wf
+  rw [he] at hw
+  rw [hc]
+  exact (tuple_constructor xs hw hxs).ctor
+
 /-- A selector applied to the right constructor indexes the native field list. -/
 theorem dt_arity {s : String} {d : DtDecl} {i : Nat} {xs : List TypeNode}
     (hv : (TypeNode.datatype s d).valid = true)

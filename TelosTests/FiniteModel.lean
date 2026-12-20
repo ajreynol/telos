@@ -79,10 +79,19 @@ private def onlyC : Node :=
   return !a.veq b && a.veq a && m.eval (empty (.typeRef "Unknown")) == none &&
     (m.eval (.const (.dtCons (.datatype "@Tuple" .nil) 0))).isNone
 
+-- The field list determines both the arity and order of an application.
+#guard Id.run do
+  let T := TypeNode.mkTuple [.integer, .boolean]
+  let some D := ModelDatatype.of? T | return false
+  let pair := MVal.mkDt D 0 [.int 3, .bool true]
+  return pair.sort? == some T && (MVal.dtc D 0).sort?.isNone &&
+    (MVal.mkDt D 0 [.int 3]).sort?.isNone && (MVal.app pair (.int 0)).sort?.isNone &&
+    (MVal.mkDt D 0 [.bool true, .int 3]).sort?.isNone && (MVal.dtc D 1).sort?.isNone
+
 -- An out-of-bounds choice is used only when there is no explicit symbol
 -- with the corresponding nested array sort.
 #guard
-  let s := MVal.qempty .Int
+  let s := MVal.qempty ⟨.integer, rfl⟩
   let m : Model := { oobSeqNth := [(s, [(3, .int 42)])] }
   let key (e : TypeNode) := TypeNode.array (.sequence e) (.array .integer e)
   let override (e : TypeNode) := { m with others := #[(Model.oobSeqNthName, key e, .int 0)] }
@@ -105,7 +114,7 @@ private def onlyC : Node :=
 
 #guard
   let s := Node.var "s" (.set .integer)
-  let v := MVal.sins (.int 1) (.sempty .Int)
+  let v := MVal.sins (.int 1) (.sempty ⟨.integer, rfl⟩)
   Model.combine .SET_IS_SINGLETON #[s] [v] == some (.bool true) &&
     Model.combine .SET_CHOOSE #[s] [v] == some (.int 1) &&
     (Model.combine .SET_CHOOSE #[Node.var "s" (.set .boolean)] [v]).isNone

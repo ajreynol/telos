@@ -7,7 +7,7 @@ open Telos Telos.Solver
 
 namespace TelosTests.SequenceModels
 
-private def seq (xs : List Int) : MVal := .mkSeq .Int (xs.map MVal.int)
+private def seq (xs : List Int) : MVal := .mkSeq ⟨.integer, rfl⟩ (xs.map MVal.int)
 private def eval (k : Kind) (vs : List MVal) := Model.combineSeq k vs
 
 #guard eval .STRING_CONTAINS [seq [1, 2, 3], seq [2, 3]] == some (.bool true)
@@ -26,12 +26,31 @@ private def eval (k : Kind) (vs : List MVal) := Model.combineSeq k vs
 
 -- Set values with different insertion orders represent the same sequence element.
 #guard
-  let a := MVal.sins (.int 1) (.sins (.int 2) (.sempty .Int))
-  let b := MVal.sins (.int 2) (.sins (.int 1) (.sempty .Int))
-  eval .STRING_CONTAINS [.mkSeq (.Set .Int) [a], .mkSeq (.Set .Int) [b]] == some (.bool true)
+  let a := MVal.sins (.int 1) (.sins (.int 2) (.sempty ⟨.integer, rfl⟩))
+  let b := MVal.sins (.int 2) (.sins (.int 1) (.sempty ⟨.integer, rfl⟩))
+  eval .STRING_CONTAINS [.mkSeq ⟨.set .integer, rfl⟩ [a], .mkSeq ⟨.set .integer, rfl⟩ [b]] == some (.bool true)
 
 -- Strings still use the string evaluator, and malformed arguments are rejected.
 #guard (eval .STRING_CONTAINS [.str [65], .str [65]]).isNone
 #guard (eval .STRING_INDEXOF [seq [1], seq [1], .bool true]).isNone
+
+-- An untyped tail has a distinct interpretation from every checked empty
+-- sequence, even if the prefix elements coincide.
+#guard
+  let bad := MVal.qcons (.int 1) (.int 0)
+  bad.sort?.isNone && !bad.veq (seq [1]) && bad.veq (.qcons (.int 1) (.bool false)) &&
+    !(seq []).veq (.str []) && (MVal.qcons (.bool true) (seq [])).sort?.isNone
+
+#guard
+  let bad := MVal.sins (.bool true) (.sempty ⟨.integer, rfl⟩)
+  let other := MVal.sins (.int 1) (.sempty ⟨.boolean, rfl⟩)
+  bad.notValue && bad.veq other && !(bad.veq (.sempty ⟨.integer, rfl⟩)) &&
+    (Model.singleton bad).isNone && (eval .SEQ_UNIT [bad]).isNone
+
+#guard
+  let arr := MVal.aconst .integer (.int 0)
+  let values := MVal.mkSeq ⟨.array .integer .integer, rfl⟩ [arr, .astore arr (.int 1) (.int 2)]
+  values.sort? == some (.sequence (.array .integer .integer)) &&
+    ((Model.singleton values).bind MVal.sort?) == some (.set (.sequence (.array .integer .integer)))
 
 end TelosTests.SequenceModels

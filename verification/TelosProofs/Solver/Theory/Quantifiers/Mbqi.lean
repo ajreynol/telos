@@ -406,7 +406,7 @@ private theorem specializeMember_sound [LogosFacts] (M : Model) (N Q : SmtModel)
           change __smtx_model_eval N (.set_member a.toSmt (.var x T : Node).toSmt) = _
           rw [__smtx_model_eval.eq_def]
         rw [hm, (hv _ _ hb).2, sourceConst hs hset]
-        exact (evalSetCases Q b (by simpa using hs') he hc).symm
+        exact (evalSetCases (T := E.asTy) Q b (by simpa using hs') (sort_sound he).2 hc).symm
     · cases h
   · cases h
 
