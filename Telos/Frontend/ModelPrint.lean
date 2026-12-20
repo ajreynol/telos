@@ -117,7 +117,7 @@ partial def valueStr (C : PrintCtx) (T : TypeNode) (v : MVal) : String :=
     | es => "(seq.++ " ++ " ".intercalate es ++ ")"
   | v@(.dtc ..), T | v@(.app ..), T =>
     match v.head with
-    | .dtc _ _ i =>
+    | .dtc _ i =>
       let fields := (T.dtFields? i).getD []
       let args := (List.range fields.length).filterMap fun k => v.argNth k fields.length
       let name := C.N.consName T i

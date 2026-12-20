@@ -68,6 +68,17 @@ private def onlyC : Node :=
   m.constsOk && m.tablesOk && Model.wrongSelSort D 1 1 == some (.function D D) &&
     (m.lookupWrongSel D 1 0).isNone && (m.eval tail).isSome && m.eval tail == m.eval nil
 
+-- Constructor indices and names can coincide across different declarations.
+#guard Id.run do
+  let box (t : TypeNode) := TypeNode.datatype "Box"
+    (.cons "Box" (.sum .unit (.sum (.cons t .unit) .null)) .nil)
+  let m : Model := {}
+  let empty (t : TypeNode) := Node.const (.dtCons (box t) 0)
+  let some a := m.eval (empty .integer) | return false
+  let some b := m.eval (empty .boolean) | return false
+  return !a.veq b && a.veq a && m.eval (empty (.typeRef "Unknown")) == none &&
+    (m.eval (.const (.dtCons (.datatype "@Tuple" .nil) 0))).isNone
+
 -- An out-of-bounds choice is used only when there is no explicit symbol
 -- with the corresponding nested array sort.
 #guard

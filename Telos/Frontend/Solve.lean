@@ -205,8 +205,8 @@ def modelRejection (N : DtNames) (M : Solver.Model) (as : List Node) : Solver.Un
         | .rat q => toString q
         | .uval s i => s!"@u{s}_{i}"
         | .fn fid .. => s!"@table{fid}"
-        | .dtc s _ i =>
-          let s := String.ofList (s.map Char.ofNat)
+        | .dtc D i =>
+          let s := match D.val with | .datatype s _ => s | _ => "@Tuple"
           (N.cons (DtNames.baseName s) i).getD s!"{s}.c{i}"
         | .app f a => s!"({showV f} {showV a})"
         | .aconst _ d => s!"(const {showV d})"

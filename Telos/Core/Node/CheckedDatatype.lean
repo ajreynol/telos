@@ -405,6 +405,13 @@ theorem constructor_apply {s : String} {d : DtDecl} {i : Nat} {xs : List TypeNod
     native_ite, Bool.false_eq_true, ↓reduceIte, __smtx_typeof_guard_wf, hc.wf, hc.ctor]
   exact apply_arrows _ _
 
+/-- A selector applied to the right constructor indexes the native field list. -/
+theorem dt_arity {s : String} {d : DtDecl} {i : Nat} {xs : List TypeNode}
+    (hv : (TypeNode.datatype s d).valid = true)
+    (h : (TypeNode.datatype s d).dtFields? i = some xs) :
+    __smtx_dt_num_sels (__smtx_dd_lookup (native_string_lit s) (__eo_to_smt_datatype_decl d.toEo)) i =
+      xs.length := (dt_constructor hv h).size
+
 theorem dt_tester {s : String} {d : DtDecl} {i : Nat} {xs : List TypeNode}
     (hv : (TypeNode.datatype s d).valid = true)
     (h : (TypeNode.datatype s d).dtFields? i = some xs) :

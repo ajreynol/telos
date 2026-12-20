@@ -44,6 +44,35 @@ noncomputable abbrev upd (m : SmtMap) (i e : SmtValue) : SmtMap :=
 `NotValue` over no type, which no well-typed array, and no other value, has. -/
 def badArr : SmtValue := .Map (SmtMap.default .None .NotValue)
 
+/-- The interpretation of a checked constructor declaration. -/
+private def ModelDatatype.smtName (D : ModelDatatype) : native_String :=
+  match D.val with
+  | .datatype s _ => native_string_lit s
+  | _ => native_string_lit "@Tuple"
+
+private noncomputable def ModelDatatype.smtDecl (D : ModelDatatype) : SmtDatatypeDecl :=
+  match D.val with
+  | .datatype _ d => __eo_to_smt_datatype_decl d.toEo
+  | _ => __eo_to_smt_tuple_decl (.sum D.val.tupleFields .null)
+
+omit [LogosFacts] in
+private theorem ModelDatatype.asTy (D : ModelDatatype) :
+    D.val.asTy = .Datatype D.smtName D.smtDecl := by
+  rcases D with ⟨t, _, h⟩
+  cases t <;> first | rfl | contradiction
+
+omit [LogosFacts] in
+private theorem modelDatatype_inj {a b : ModelDatatype} :
+    a.smtName = b.smtName ∧ a.smtDecl = b.smtDecl ↔ a = b := by
+  constructor
+  · rintro ⟨hn, hd⟩
+    have he : a.val.asTy = b.val.asTy := by rw [a.asTy, b.asTy, hn, hd]
+    have ha := a.val.valid_sound a.property.1
+    have hb := b.val.valid_sound b.property.1
+    exact Subtype.ext (Option.some.inj (ha.roundtrip.symm.trans ((congrArg TypeNode.ofSmt he).trans hb.roundtrip)))
+  · rintro rfl
+    exact ⟨rfl, rfl⟩
+
 /-- The Logos value of a value. A set is the empty map updated to `true` at
 each of its elements, in order; an ill-typed one is `NotValue`. An array is the
 map of its default updated at each of its indices, in order; an ill-typed one
@@ -52,7 +81,7 @@ noncomputable def toVal : MVal → SmtValue
   | .bool b => .Boolean b
   | .uval s i => .UValue s (i : ℝ)
   | .fn fid d r => .Fun ((fid : ℝ) + 1) (tyS d.val) (tyS r.val)
-  | .dtc s dd i => .DtCons s dd i
+  | .dtc D i => .DtCons D.smtName D.smtDecl i
   | .app f a => .Apply (toVal f) (toVal a)
   | .int i => .Numeral i
   | .rat q => .Real (q : ℝ)
@@ -445,7 +474,11 @@ theorem toVal_props4 : ∀ v : MVal,
     __smtx_typeof_value (toVal v) = v.ty ∧ __smtx_value_canonical univ (toVal v) = true ∧
       (∀ T, v.isSet = true → v.ty = .Set T → ∃ m, SetMap v T m) ∧
       (∀ I U, v.isArr = true → v.ty = .Map I U → I ≠ .None → ∃ m, ArrMap v I U m)
-  | .bool _ | .int _ | .rat _ | .dtc .. => by
+  | .dtc D i => by
+    refine ⟨?_, rfl, fun _ h => by contradiction, fun _ _ h => by contradiction⟩
+    rw [MVal.ty, tyS_eq, (D.val.valid_sound D.property.1).translation, D.asTy]
+    rfl
+  | .bool _ | .int _ | .rat _ => by
     refine ⟨?_, ?_, fun _ h => by simp [MVal.isSet] at h, fun _ _ h _ _ => by simp [MVal.isArr] at h⟩ <;> simp [toVal, MVal.ty, __smtx_typeof_value, __smtx_value_canonical] <;> rfl
   | .bv w v hv => by
     have h : (v : Int) % (2 : Int) ^ w = (v : Int) := Int.emod_eq_of_lt (by omega) (by exact_mod_cast hv)
@@ -1400,6 +1433,9 @@ theorem veq_iff (a b : MVal) : MVal.veq a b = true ↔ toVal a = toVal b := by
     · have ha : a.isSet = false := by simp_all
       have hb : b.isSet = false := by simp_all
       cases a <;> cases b <;> simp [MVal.isSet, MVal.isArr] at ha hb hnA
+      case dtc.dtc =>
+        rw [MVal.veq.eq_def]
+        simp [MVal.isArr, MVal.isSet, toVal, ← and_assoc, modelDatatype_inj]
       case fn.fn =>
         rw [MVal.veq.eq_def]
         simp [MVal.isArr, MVal.isSet, toVal, modelSort_inj]
@@ -2277,8 +2313,8 @@ omit [LogosFacts] in
   rw [MVal.veq.eq_def]; simp [MVal.isSet, MVal.isArr]
 
 /-- Comparing with a constructor is structural. -/
-theorem veq_dtc (v : MVal) (s : native_String) (dd : SmtDatatypeDecl) (i : Nat) :
-    v.veq (.dtc s dd i) = (v == .dtc s dd i) := by
+theorem veq_dtc (v : MVal) (D : ModelDatatype) (i : Nat) :
+    v.veq (.dtc D i) = (v == .dtc D i) := by
   rw [MVal.veq.eq_def]
   cases v <;> simp [MVal.isSet, MVal.isArr]
 
@@ -2305,27 +2341,26 @@ theorem toVal_argNth : ∀ (v : MVal) (n npos : Nat) {w : MVal}, v.argNth n npos
     simp [MVal.argNth] at h
 
 theorem eval_apply_cons_toVal (M : SmtModel) (hv a : MVal)
-    (h : (∃ s dd i, hv = .dtc s dd i) ∨ ∃ f x, hv = .app f x) (ha : a.notValue = false) :
+    (h : (∃ D i, hv = .dtc D i) ∨ ∃ f x, hv = .app f x) (ha : a.notValue = false) :
     __smtx_model_eval_apply M (toVal hv) (toVal a) = SmtValue.Apply (toVal hv) (toVal a) := by
   have hnv := toVal_ne_notValue a ha
   generalize toVal a = w at hnv ⊢
-  rcases h with ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> cases w <;> simp_all [toVal, __smtx_model_eval_apply]
+  rcases h with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> cases w <;> simp_all [toVal, __smtx_model_eval_apply]
 
 /-! ### Tuples -/
 
 theorem eval_dtSel (N : SmtModel) {tail : SmtTerm} {v w : MVal} {s : native_String} {dd : SmtDatatypeDecl} {j : Nat}
-    (ht : __smtx_model_eval N tail = toVal v) (hh : v.head = .dtc s dd 0)
+    (ht : __smtx_model_eval N tail = toVal v) (hh : toVal v.head = .DtCons s dd 0)
     (hw : v.argNth j (__smtx_dt_num_sels (__smtx_dd_lookup s dd) 0) = some w) :
     __smtx_model_eval N (SmtTerm.Apply (SmtTerm.DtSel s dd native_nat_zero j) tail) = toVal w := by
   rw [__smtx_model_eval.eq_def]
   simp only [__smtx_model_eval_dt_sel, ht, toVal_head, native_ite, hh]
-  rw [show toVal (.dtc s dd 0) = SmtValue.DtCons s dd native_nat_zero from rfl]
   simp only [native_veq, decide_true, ↓reduceIte]
   exact toVal_argNth _ _ _ hw
 
 theorem tupleRest_sound (N : SmtModel) {tail : SmtTerm} {v : MVal} {s : native_String} {dd : SmtDatatypeDecl}
     {d : SmtDatatype} (hs : s = native_string_lit "@Tuple")
-    (ht : __smtx_model_eval N tail = toVal v) (hh : v.head = .dtc s dd 0) :
+    (ht : __smtx_model_eval N tail = toVal v) (hh : toVal v.head = .DtCons s dd 0) :
     ∀ (n : Nat) (acc a b : SmtTerm) (f x r : MVal), acc = SmtTerm.Apply a b →
       __smtx_model_eval N acc = toVal (.app f x) →
       Model.tupleRest v (__smtx_dt_num_sels (__smtx_dd_lookup s dd) 0) n (.app f x) = some r →
@@ -2355,48 +2390,34 @@ theorem tupleRest_sound (N : SmtModel) {tail : SmtTerm} {v : MVal} {s : native_S
     rfl
 
 omit [LogosFacts] in
-private theorem field_sort {t : TypeNode} {u : SmtType}
-    (h : (t.componentKind && t.valid && Model.sameSort t u) = true) :
-    t.asTy = u ∧ simpleTy u = true ∧ __smtx_type_wf_component u = true := by
-  simp only [Bool.and_eq_true] at h
-  obtain ⟨⟨hk, hv⟩, he⟩ := h
-  have ht := t.valid_sound hv
-  rw [Model.sameSort_eq hv, beq_iff_eq, tyS_eq, ht.translation] at he
-  subst u
-  exact ⟨rfl, ht.simple, ht.component hk⟩
+private theorem tupleArity_sound (t : TypeNode) :
+    Model.tupleArity t = __smtx_dtc_num_sels t.tupleFields := by
+  cases t <;> try rfl
+  case tuple a r =>
+    rw [Model.tupleArity, TypeNode.tupleFields, __smtx_dtc_num_sels, tupleArity_sound r]
 
 omit [LogosFacts] in
-private theorem tupleArity_sound {t : TypeNode} {c : SmtDatatypeCons} {size : Nat}
-    (h : Model.tupleArity? t c = some size) :
-    t.isTuple = true ∧ t.tupleFields = c ∧ simpleTupleFields c = true ∧ size = __smtx_dtc_num_sels c := by
-  fun_induction Model.tupleArity? t c generalizing size
-  · cases h
-    exact ⟨rfl, rfl, rfl, rfl⟩
-  · rename_i t ts u us ht ih
-    obtain ⟨n, hn, rfl⟩ := Option.map_eq_some_iff.mp h
-    obtain ⟨he, hs, hw⟩ := field_sort ht
-    obtain ⟨_, hfields, hc, rfl⟩ := ih hn
-    exact ⟨rfl, by rw [TypeNode.tupleFields, he, hfields], by simp [simpleTupleFields, hs, hw, hc], rfl⟩
-  all_goals cases h
-
-omit [LogosFacts] in
-private theorem tupleInfo_sound {x : Node} {v : MVal} {c : SmtDatatypeCons} {size : Nat}
-    (h : Model.tupleInfo? x v = some (c, size)) :
-    x.smtType = Node.tupleSmt c ∧ simpleTupleFields c = true ∧ size = __smtx_dtc_num_sels c ∧
-      v.head = .dtc Model.tupleName (__eo_to_smt_tuple_decl (.sum c .null)) 0 := by
+private theorem tupleInfo_sound {x : Node} {v : MVal} {D : ModelDatatype} {size : Nat}
+    (h : Model.tupleInfo? x v = some (D, size)) :
+    x.smtType = Node.tupleSmt D.val.tupleFields ∧ simpleTupleFields D.val.tupleFields = true ∧
+    size = __smtx_dtc_num_sels D.val.tupleFields ∧
+    toVal v.head = .DtCons (native_string_lit "@Tuple")
+      (__eo_to_smt_tuple_decl (.sum D.val.tupleFields .null)) 0 := by
   unfold Model.tupleInfo? at h
   split at h
-  · rename_i s s' cs hh
+  · rename_i A hh
     split at h
     · rename_i he
-      obtain ⟨rfl, rfl⟩ := (by simpa only [Bool.and_eq_true, beq_iff_eq] using he :
-        s = Model.tupleName ∧ s' = Model.tupleName)
-      simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq,
-        Prod.mk.injEq] at h
-      obtain ⟨t, ht, n, hn, rfl, rfl⟩ := h
-      obtain ⟨htup, he, hc, hs⟩ := tupleArity_sound hn
-      refine ⟨?_, hc, hs, hh⟩
-      rw [Node.checkedType_sound ht, TypeNode.asTy_tuple htup, he]
+      cases h
+      obtain ⟨htup, ht⟩ := Bool.and_eq_true_iff.mp he
+      have hd := TypeNode.asTy_tuple htup
+      refine ⟨(Node.checkedType_sound (beq_iff_eq.mp ht)).trans hd, ?_, tupleArity_sound _, ?_⟩
+      · have hs := (D.val.valid_sound D.property.1).simple
+        simpa [hd, Node.tupleSmt, simpleTy, simpleTuple, __eo_to_smt_tuple_decl] using hs
+      · rw [hh, toVal]
+        rw [D.asTy] at hd
+        obtain ⟨hn, hd⟩ := SmtType.Datatype.inj hd
+        rw [hn, hd]
     · cases h
   · cases h
 
@@ -2405,29 +2426,36 @@ theorem tupleV_sound (N : SmtModel) {x y : Node} {a r v : MVal}
     (hv : Model.tupleV x y a r = some v) :
     __smtx_model_eval N (__eo_to_smt_tuple_prepend x.toSmt x.smtType y.toSmt) = toVal v := by
   simp only [Model.tupleV, Option.bind_eq_bind, Option.bind_eq_some_iff] at hv
-  obtain ⟨⟨c, size⟩, hi, hv⟩ := hv
+  obtain ⟨⟨D, size⟩, hi, t, hx, hv⟩ := hv
   obtain ⟨hT, hfields, rfl, hh⟩ := tupleInfo_sound hi
   dsimp only at hv
   split at hv
   · rename_i hc
-    obtain ⟨hx, hnv⟩ := Bool.and_eq_true_iff.mp hc
-    rw [Option.any_eq_true] at hx
-    obtain ⟨t, ht', he⟩ := hx
-    obtain ⟨he, hs, hw⟩ := field_sort he
-    have hwf := Node.tuple_wf (c := .cons a.ty c) (by simp [simpleTupleFields, hs, hw, hfields])
-    rw [(Node.checkedType_sound ht').trans he]
-    unfold __eo_to_smt_tuple_prepend
-    rw [show __smtx_typeof y.toSmt = _ from hT]
-    unfold Node.tupleSmt at hwf ⊢
-    simp only [__eo_to_smt_tuple_decl, __eo_to_smt_tuple_prepend_of_type, native_streq, native_and,
-      native_ite, decide_true, Bool.and_self] at hwf ⊢
-    rw [hwf]
-    refine (tupleRest_sound N rfl ht hh _ _ _ _ _ _ _ rfl ?_ hv).1
-    have e : ∀ s dd z, __smtx_model_eval N (SmtTerm.Apply (SmtTerm.DtCons s dd native_nat_zero) z) =
-        __smtx_model_eval_apply N (.DtCons s dd native_nat_zero) (__smtx_model_eval N z) := by
-      intro s dd z; rw [__smtx_model_eval.eq_def]; simp only; rw [__smtx_model_eval.eq_def]
-    rw [e, ha]
-    exact eval_apply_cons_toVal N (.dtc _ _ 0) a (Or.inl ⟨_, _, _, rfl⟩) (by simpa using hnv)
+    split at hv
+    · rename_i hv'
+      obtain ⟨hm, hnv⟩ := Bool.and_eq_true_iff.mp hv'
+      obtain ⟨⟨hk, hvT⟩, _⟩ := (by simpa only [Bool.and_eq_true] using hc :
+        (t.componentKind = true ∧ t.valid = true) ∧ D.val.isTuple = true)
+      have hty := t.valid_sound hvT
+      have hwf := Node.tuple_wf (c := .cons t.asTy D.val.tupleFields)
+        (by simp [simpleTupleFields, hty.simple, hty.component hk, hfields])
+      rw [Node.checkedType_sound hx]
+      unfold __eo_to_smt_tuple_prepend
+      rw [show __smtx_typeof y.toSmt = _ from hT]
+      unfold Node.tupleSmt at hwf ⊢
+      simp only [__eo_to_smt_tuple_decl, __eo_to_smt_tuple_prepend_of_type, native_streq, native_and,
+        native_ite, decide_true, Bool.and_self] at hwf ⊢
+      rw [hwf]
+      refine (tupleRest_sound N rfl ht hh _ _ _ _ _ _ _ rfl ?_ hv).1
+      have e : ∀ s dd z, __smtx_model_eval N (SmtTerm.Apply (SmtTerm.DtCons s dd native_nat_zero) z) =
+          __smtx_model_eval_apply N (.DtCons s dd native_nat_zero) (__smtx_model_eval N z) := by
+        intro s dd z; rw [__smtx_model_eval.eq_def]; simp only; rw [__smtx_model_eval.eq_def]
+      rw [e, ha]
+      have hd : (TypeNode.tuple t D.val).valid = true := by
+        rw [TypeNode.valid, hc, Bool.true_and]; exact D.property.1
+      exact eval_apply_cons_toVal N (.dtc ⟨.tuple t D.val, hd, rfl⟩ 0) a (Or.inl ⟨_, _, rfl⟩)
+        (by simpa using hnv)
+    · cases hv
   · cases hv
 
 theorem tupleSel_sound (N : SmtModel) {x : Node} {i : Int} {v w : MVal}
@@ -3653,96 +3681,59 @@ theorem toSmt_foldl_dhead : ∀ (xs : List Term) {f : Term}, DHead f →
     rw [toSmt_foldl_dhead xs (DHead.app x hf), toSmt_apply_dhead hf]
 
 omit [LogosFacts] in
-private theorem consOf?_eq (T : TypeNode) (i : Nat) :
-    Model.consOf? (.const (.dtCons T i)) =
-      match (Node.const (.dtCons T i)).toSmt with
-      | .DtCons s d j => some (s, d, j)
-      | _ => none := by
-  rw [Node.toSmt, Node.toEo]
+private theorem userDatatype_spec {T : TypeNode} {D : ModelDatatype} (h : Model.userDatatype? T = some D) :
+    ∃ s d, ∃ hv : (TypeNode.datatype s d).valid = true,
+      T = .datatype s d ∧ D = ⟨.datatype s d, hv, rfl⟩ := by
   cases T with
   | datatype s d =>
-    rw [show (Const.dtCons (.datatype s d) i).toEo = .DtCons (native_string_lit s) d.toEo i from rfl]
-    rw [show __eo_to_smt (.DtCons (native_string_lit s) d.toEo i) =
-      native_ite (__eo_to_smt_reserved_datatype_name (native_string_lit s)) .None
-        (.DtCons (native_string_lit s) (__eo_to_smt_datatype_decl d.toEo) i) from rfl]
-    simp only [Model.consOf?, Model.datatypeOf?, TypeNode.smtBlock_translation, native_ite]
-    split <;> rfl
-  | _ => rfl
+    simp only [Model.userDatatype?, ModelDatatype.of?] at h
+    split at h
+    · rename_i hc
+      cases h
+      exact ⟨_, _, (Bool.and_eq_true_iff.mp hc).1, rfl, rfl⟩
+    · cases h
+  | _ => cases h
 
 omit [LogosFacts] in
-private theorem selOf?_eq (T : TypeNode) (i j : Nat) :
-    Model.selOf? (.const (.dtSel T i j)) =
-      match (Node.const (.dtSel T i j)).toSmt with
-      | .DtSel s d k l => some (s, d, k, l)
-      | _ => none := by
+private theorem dtCons_toSmt {s : String} {d : DtDecl} (hv : (TypeNode.datatype s d).valid = true) (i : Nat) :
+    (Node.const (.dtCons (.datatype s d) i)).toSmt =
+      .DtCons (native_string_lit s) (__eo_to_smt_datatype_decl d.toEo) i := by
   rw [Node.toSmt, Node.toEo]
-  cases T with
-  | datatype s d =>
-    rw [show (Const.dtSel (.datatype s d) i j).toEo = .DtSel (native_string_lit s) d.toEo i j from rfl]
-    rw [show __eo_to_smt (.DtSel (native_string_lit s) d.toEo i j) =
-      native_ite (__eo_to_smt_reserved_datatype_name (native_string_lit s)) .None
-        (.DtSel (native_string_lit s) (__eo_to_smt_datatype_decl d.toEo) i j) from rfl]
-    simp only [Model.selOf?, Model.datatypeOf?, TypeNode.smtBlock_translation, native_ite]
-    split <;> rfl
-  | _ => rfl
+  change native_ite (__eo_to_smt_reserved_datatype_name (native_string_lit s)) SmtTerm.None
+    (.DtCons (native_string_lit s) (__eo_to_smt_datatype_decl d.toEo) i) = _
+  rw [TypeNode.reserved (TypeNode.valid_decl hv).1]
+  rfl
 
 omit [LogosFacts] in
-private theorem lookupWrongSel_eq {M : Model} {D : TypeNode} {i j k l : Nat}
-    {s : native_String} {dd : SmtDatatypeDecl} {v : MVal}
-    (hc : Model.selOf? (.const (.dtSel D k l)) = some (s, dd, i, j))
-    (h : M.lookupWrongSel D i j = some v) :
+private theorem dtSel_toSmt {s : String} {d : DtDecl} (hv : (TypeNode.datatype s d).valid = true)
+    (i j : Nat) :
+    (Node.const (.dtSel (.datatype s d) i j)).toSmt =
+      .DtSel (native_string_lit s) (__eo_to_smt_datatype_decl d.toEo) i j := by
+  rw [Node.toSmt, Node.toEo]
+  change native_ite (__eo_to_smt_reserved_datatype_name (native_string_lit s)) SmtTerm.None
+    (.DtSel (native_string_lit s) (__eo_to_smt_datatype_decl d.toEo) i j) = _
+  rw [TypeNode.reserved (TypeNode.valid_decl hv).1]
+  rfl
+
+omit [LogosFacts] in
+private theorem lookupWrongSel_eq {M : Model} {a : String} {d : DtDecl} {i j : Nat} {v : MVal}
+    (hd : (TypeNode.datatype a d).valid = true)
+    (h : M.lookupWrongSel (.datatype a d) i j = some v) :
     M.lookup (Model.wrongSelName i j)
-      (.FunType (.Datatype s dd) (__smtx_ret_typeof_sel s dd i j)) = some v := by
-  cases D with
-  | datatype a d =>
-    simp only [Model.selOf?, Model.datatypeOf?, TypeNode.smtBlock_translation] at hc
-    split at hc
-    · cases hc
-    cases hc
-    simp only [Model.lookupWrongSel, Model.wrongSelSort, Bind.bind, pure, Option.bind_eq_some_iff,
-      Option.some.injEq] at h
-    obtain ⟨_, ⟨xs, hx, t, ht, rfl⟩, hl⟩ := h
-    have hv : (TypeNode.function (.datatype a d) t).valid = true := by
-      unfold Model.lookupSort at hl
-      split at hl
-      · assumption
-      · cases hl
-    have hd := (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp hv).1).2
-    have hl' := Model.lookupSort_lookup hl
-    rw [tyS_eq, (TypeNode.valid_sound _ hv).translation, TypeNode.asTy, TypeNode.asTy] at hl'
-    rw [Node.dt_selector_result hd hx ht]
-    exact hl'
-  | _ => cases hc
-
-omit [LogosFacts] in
-/-- A constructor that has a Logos term is a `Term.DtCons`. -/
-theorem dtCons_toEo {T : TypeNode} {i : Nat} {c : native_String × SmtDatatypeDecl × Nat}
-    (h : Model.consOf? (Node.const (.dtCons T i)) = some c) :
-    ∃ a d, (Node.const (.dtCons T i)).toEo = Term.DtCons a d i := by
-  by_cases hd : ∃ s d, T = .datatype s d
-  · obtain ⟨s, d, rfl⟩ := hd
-    exact ⟨_, _, by simp only [Node.toEo, Const.toEo]; rfl⟩
-  · exfalso
-    have e : (Node.const (.dtCons T i)).toEo = Term.Stuck := by
-      cases T <;> simp_all [Node.toEo, Const.toEo]
-    have e2 : (Node.const (.dtCons T i)).toSmt = SmtTerm.None := by
-      unfold Node.toSmt; rw [e]; rfl
-    simp [consOf?_eq, e2] at h
-
-omit [LogosFacts] in
-/-- A selector that has a Logos term is a `Term.DtSel`. -/
-theorem dtSel_toEo {T : TypeNode} {i j : Nat} {c : native_String × SmtDatatypeDecl × Nat × Nat}
-    (h : Model.selOf? (Node.const (.dtSel T i j)) = some c) :
-    ∃ a d, (Node.const (.dtSel T i j)).toEo = Term.DtSel a d i j := by
-  by_cases hd : ∃ s d, T = .datatype s d
-  · obtain ⟨s, d, rfl⟩ := hd
-    exact ⟨_, _, by simp only [Node.toEo, Const.toEo]; rfl⟩
-  · exfalso
-    have e : (Node.const (.dtSel T i j)).toEo = Term.Stuck := by
-      cases T <;> simp_all [Node.toEo, Const.toEo]
-    have e2 : (Node.const (.dtSel T i j)).toSmt = SmtTerm.None := by
-      unfold Node.toSmt; rw [e]; rfl
-    simp [selOf?_eq, e2] at h
+      (.FunType (.Datatype (native_string_lit a) (__eo_to_smt_datatype_decl d.toEo))
+        (__smtx_ret_typeof_sel (native_string_lit a) (__eo_to_smt_datatype_decl d.toEo) i j)) = some v := by
+  simp only [Model.lookupWrongSel, Model.wrongSelSort, Bind.bind, pure, Option.bind_eq_some_iff,
+    Option.some.injEq] at h
+  obtain ⟨_, ⟨xs, hx, t, ht, rfl⟩, hl⟩ := h
+  have hv : (TypeNode.function (.datatype a d) t).valid = true := by
+    unfold Model.lookupSort at hl
+    split at hl
+    · assumption
+    · cases hl
+  have hl' := Model.lookupSort_lookup hl
+  rw [tyS_eq, (TypeNode.valid_sound _ hv).translation, TypeNode.asTy, TypeNode.asTy] at hl'
+  rw [Node.dt_selector_result hd hx ht]
+  exact hl'
 
 omit [LogosFacts] in
 theorem toSmt_cons (f : Node) (cs : Array Node) (hf : DHead f.toEo) :
@@ -3777,7 +3768,7 @@ theorem toSmt_selector (f x : Node) (cs : Array Node) (hcs : cs.toList = [x]) {a
 theorem eval_chain (M : Model) : ∀ (vs : List MVal) (ts : List SmtTerm) (h : SmtTerm) (hv : MVal),
     List.Forall₂ (fun t v => __smtx_model_eval (toSmtModelE M env) t = toVal v) ts vs →
     ((∃ s dd i, h = SmtTerm.DtCons s dd i) ∨ ∃ a b, h = SmtTerm.Apply a b) →
-    ((∃ s dd i, hv = .dtc s dd i) ∨ ∃ f x, hv = .app f x) →
+    ((∃ D i, hv = .dtc D i) ∨ ∃ f x, hv = .app f x) →
     __smtx_model_eval (toSmtModelE M env) h = toVal hv → (∀ v ∈ vs, v.notValue = false) →
     __smtx_model_eval (toSmtModelE M env) (ts.foldl SmtTerm.Apply h) = toVal (vs.foldl .app hv)
   | [], [], _, _, .nil, _, _, hh, _ => hh
@@ -4601,14 +4592,11 @@ theorem evNode_sound (M : Model) (n : Nat) (IH : EvOk M n) (t : Node) (S : Model
           refine applyAll_sound vs _ _ fv v ?_ (Or.inl ⟨_, _, toSmt_var f T⟩) (eval_var hf) h
           exact (List.forall₂_map_left_iff).2 hvs
   · -- a constructor applied
-    rename_i _ T idx cs
+    rename_i T idx cs
     split
     · exact ⟨hS, fun v h => by cases h⟩
-    · rename_i sc ddc ic hc
-      obtain ⟨a, d, he⟩ := dtCons_toEo hc
-      have hsmt : (Node.const (.dtCons T idx)).toSmt = SmtTerm.DtCons sc ddc ic := by
-        rw [consOf?_eq] at hc
-        split at hc <;> simp_all
+    · rename_i D hc
+      obtain ⟨a, d, hd, rfl, rfl⟩ := userDatatype_spec hc
       obtain ⟨hS1, hv1⟩ := evList_sound M n IH cs.toList S hS
       rcases e1 : M.evList env n cs.toList S with ⟨r1, S1⟩
       rw [e1] at hS1 hv1
@@ -4622,20 +4610,21 @@ theorem evNode_sound (M : Model) (n : Nat) (IH : EvOk M n) (t : Node) (S : Model
         · cases h
         rename_i hna
         cases h
-        rw [toSmt_cons _ cs (he ▸ DHead.dtcons a d idx), hsmt]
+        have he : DHead (Node.const (.dtCons (.datatype a d) idx)).toEo := by
+          rw [Node.toEo]
+          exact DHead.dtcons (native_string_lit a) d.toEo idx
+        rw [toSmt_cons _ cs he, dtCons_toSmt hd]
         refine eval_chain M vs _ _ _ ((List.forall₂_map_left_iff).2 (hv1 vs rfl))
-          (Or.inl ⟨_, _, _, rfl⟩) (Or.inl ⟨_, _, _, rfl⟩) ?_ ?_
+          (Or.inl ⟨_, _, _, rfl⟩) (Or.inl ⟨_, _, rfl⟩) ?_ ?_
         · rw [__smtx_model_eval.eq_def]; rfl
         · intro w hw
           simp only [List.any_eq_true, not_exists, not_and, Bool.not_eq_true] at hna
           exact hna w hw
   · -- a tester applied
-    rename_i _ T idx cs
+    rename_i T idx cs
     split
-    · rename_i sc ddc ic x hc hcs
-      have hsmt : (Node.const (.dtCons T idx)).toSmt = SmtTerm.DtCons sc ddc ic := by
-        rw [consOf?_eq] at hc
-        split at hc <;> simp_all
+    · rename_i D x hc hcs
+      obtain ⟨a, d, hd, rfl, rfl⟩ := userDatatype_spec hc
       obtain ⟨hS1, hv1⟩ := IH env x S hS
       rcases e1 : M.ev env n x S with ⟨r1, S1⟩
       rw [e1] at hS1 hv1
@@ -4645,21 +4634,21 @@ theorem evNode_sound (M : Model) (n : Nat) (IH : EvOk M n) (t : Node) (S : Model
       | some w =>
         refine ⟨hS1, fun v h => ?_⟩
         cases h
-        rw [toSmt_tester _ x cs hcs, hsmt]
-        show __smtx_model_eval _ (SmtTerm.Apply (SmtTerm.DtTester sc ddc ic) _) = _
+        rw [toSmt_tester _ x cs hcs, dtCons_toSmt hd]
+        show __smtx_model_eval _ (SmtTerm.Apply (SmtTerm.DtTester (native_string_lit a) (__eo_to_smt_datatype_decl d.toEo) idx) _) = _
         rw [__smtx_model_eval.eq_def]
         simp only [__smtx_model_eval_dt_tester, hv1 w rfl, toVal_head]
-        rw [show SmtValue.DtCons sc ddc ic = toVal (.dtc sc ddc ic) from rfl, veq_toVal, veq_dtc]
+        rw [show SmtValue.DtCons (native_string_lit a) (__eo_to_smt_datatype_decl d.toEo) idx =
+              toVal (.dtc ⟨.datatype a d, hd, rfl⟩ idx) from rfl, veq_toVal, veq_dtc]
         rfl
     · exact ⟨hS, fun v h => by cases h⟩
   · -- a selector applied
-    rename_i _ T idx jdx cs
+    rename_i T idx jdx cs
     split
-    · rename_i sc ddc ic jc x hc hcs
-      obtain ⟨a, d, he⟩ := dtSel_toEo hc
-      have hsmt : (Node.const (.dtSel T idx jdx)).toSmt = SmtTerm.DtSel sc ddc ic jc := by
-        rw [selOf?_eq] at hc
-        split at hc <;> simp_all
+    · rename_i D fields x hc hfields hcs
+      obtain ⟨a, d, hd, rfl, rfl⟩ := userDatatype_spec hc
+      have he : (Node.const (.dtSel (.datatype a d) idx jdx)).toEo =
+          Term.DtSel (native_string_lit a) d.toEo idx jdx := by rw [Node.toEo]; rfl
       obtain ⟨hS1, hv1⟩ := IH env x S hS
       rcases e1 : M.ev env n x S with ⟨r1, S1⟩
       rw [e1] at hS1 hv1
@@ -4669,36 +4658,35 @@ theorem evNode_sound (M : Model) (n : Nat) (IH : EvOk M n) (t : Node) (S : Model
       | some w =>
         refine ⟨hS1, fun v h => ?_⟩
         dsimp only at h
-        rw [toSmt_selector _ x cs hcs he, hsmt]
+        rw [toSmt_selector _ x cs hcs he, dtSel_toSmt hd]
         rw [__smtx_model_eval.eq_def]
         simp only [__smtx_model_eval_dt_sel, hv1 w rfl, toVal_head, native_ite]
-        rw [show SmtValue.DtCons sc ddc ic = toVal (.dtc sc ddc ic) from rfl, veq_toVal, veq_dtc]
+        rw [show SmtValue.DtCons (native_string_lit a) (__eo_to_smt_datatype_decl d.toEo) idx =
+              toVal (.dtc ⟨.datatype a d, hd, rfl⟩ idx) from rfl, veq_toVal, veq_dtc]
         split at h
         · rename_i hh
           simp only [hh, ↓reduceIte]
+          rw [Node.dt_arity hd hfields]
           exact toVal_argNth _ _ _ h
         · rename_i hh
           simp only [hh, Bool.false_eq_true, ↓reduceIte]
-          cases hl : M.lookupWrongSel T ic jc with
+          cases hl : M.lookupWrongSel (.datatype a d) idx jdx with
           | none => simp [hl] at h
           | some fv =>
             simp only [hl, Option.bind_some] at h
-            rw [← wrongSelName_eq, lookup_sound (lookupWrongSel_eq hc hl)]
+            rw [← wrongSelName_eq, lookup_sound (lookupWrongSel_eq hd hl)]
             exact apply_sound h
     · exact ⟨hS, fun v h => by cases h⟩
   · -- a nullary constructor
     rename_i T idx
     refine ⟨hS, fun v h => ?_⟩
-    cases hc : Model.consOf? (Node.const (.dtCons T idx)) with
+    cases hc : Model.userDatatype? T with
     | none => simp [hc] at h
-    | some c =>
-      rcases c with ⟨sc, ddc, ic⟩
+    | some D =>
       simp only [hc, Option.map_some, Option.some.injEq] at h
       subst h
-      have hsmt : (Node.const (.dtCons T idx)).toSmt = SmtTerm.DtCons sc ddc ic := by
-        rw [consOf?_eq] at hc
-        split at hc <;> simp_all
-      rw [hsmt, __smtx_model_eval.eq_def]; rfl
+      obtain ⟨a, d, hd, rfl, rfl⟩ := userDatatype_spec hc
+      rw [dtCons_toSmt hd, __smtx_model_eval.eq_def]; rfl
   · exact ⟨hS, fun v h => by cases h⟩
 
 /-- **The evaluation is sound**, at every fuel. -/

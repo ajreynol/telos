@@ -52,6 +52,13 @@ abbrev ModelSort := { t : TypeNode // t.valid = true }
 
 instance : Inhabited ModelSort := ⟨⟨.boolean, rfl⟩⟩
 
+/-- A checked user datatype or tuple. Only the Telos sort is stored. -/
+abbrev ModelDatatype := { t : TypeNode // t.valid = true ∧ (t.isDatatype || t.isTuple) = true }
+
+def ModelDatatype.of? (T : TypeNode) : Option ModelDatatype :=
+  if h : T.valid && (T.isDatatype || T.isTuple) then some ⟨T, Bool.and_eq_true_iff.mp h⟩
+  else none
+
 /-- A value of a model. -/
 inductive MVal where
   | bool (b : Bool)
@@ -59,9 +66,8 @@ inductive MVal where
   | uval (s : Nat) (i : Nat)
   /-- The function of the table `fid` (`FunTable`), of type `dom → rng`. -/
   | fn (fid : Nat) (dom rng : ModelSort)
-  /-- Constructor `i` of the datatype `s` of the block `dd` (Logos's
-  `DtCons`). -/
-  | dtc (s : native_String) (dd : SmtDatatypeDecl) (i : Nat)
+  /-- Constructor `i` of the datatype or tuple `D`. -/
+  | dtc (D : ModelDatatype) (i : Nat)
   /-- A value applied to another: a constructor to its arguments, one at a
   time (Logos's `Apply`). -/
   | app (f a : MVal)
@@ -161,7 +167,10 @@ def MVal.ty : MVal → SmtType
   | .bool _ => .Bool
   | .uval s _ => .USort s
   | .fn _ d r => .FunType (tyS d.val) (tyS r.val)
-  | .dtc s dd i => consType s dd i
+  | .dtc D i =>
+    match tyS D.val with
+    | .Datatype s dd => consType s dd i
+    | _ => .None
   | .app f a => __smtx_typeof_apply_value f.ty a.ty
   | .int _ => .Int
   | .rat _ => .Real
@@ -331,9 +340,9 @@ def MVal.seqElems : MVal → Option (SmtType × List MVal)
 /-- The sequence of the elements `l`, of type `T`. -/
 def MVal.mkSeq (T : SmtType) (l : List MVal) : MVal := l.foldr .qcons (.qempty T)
 
-/-- Constructor `i` of `s` applied to `args`. -/
-def MVal.mkDt (s : native_String) (dd : SmtDatatypeDecl) (i : Nat) (args : List MVal) : MVal :=
-  args.foldl .app (.dtc s dd i)
+/-- Constructor `i` of `D` applied to `args`. -/
+def MVal.mkDt (D : ModelDatatype) (i : Nat) (args : List MVal) : MVal :=
+  args.foldl .app (.dtc D i)
 
 /-- The head of an application (`__smtx_apply_head_value`). -/
 def MVal.head : MVal → MVal

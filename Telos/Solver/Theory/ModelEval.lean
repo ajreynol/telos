@@ -69,21 +69,9 @@ def lookupSort (M : Model) (x : native_String) (T : TypeNode) : Option MVal :=
 def const (M : Model) (x : String) (T : TypeNode) : Option MVal :=
   M.lookupSort (keyName x) T
 
-/-- The name and declaration of a user datatype. -/
-def datatypeOf? : TypeNode → Option (native_String × SmtDatatypeDecl)
-  | .datatype s d =>
-    let name := native_string_lit s
-    if __eo_to_smt_reserved_datatype_name name then none else some (name, d.smtLayout.smt)
-  | _ => none
-
-/-- The datatype and index of a constructor. -/
-def consOf? : Node → Option (native_String × SmtDatatypeDecl × Nat)
-  | .const (.dtCons T i) => (datatypeOf? T).map fun (s, d) => (s, d, i)
-  | _ => none
-
-/-- The datatype and indices of a selector. -/
-def selOf? : Node → Option (native_String × SmtDatatypeDecl × Nat × Nat)
-  | .const (.dtSel T i j) => (datatypeOf? T).map fun (s, d) => (s, d, i, j)
+/-- User-declared constructors, testers and selectors carry their own sort. -/
+def userDatatype? : TypeNode → Option ModelDatatype
+  | T@(.datatype ..) => ModelDatatype.of? T
   | _ => none
 
 /-- The name of the function of the wrong applications of selector `j` of
@@ -482,12 +470,7 @@ def evalOobSeqNth (M : Model) (k : Kind) (vs : List MVal) : Option MVal :=
       (entries.find? fun (j, v) => j == i && v.ty == T).map (·.2)
   | _, _ => none
 
-/-! #### Tuples
-
-A tuple is a value of Logos's datatype `@Tuple`, with one constructor. -/
-
-/-- The name of the tuple datatypes and their constructor. -/
-def tupleName : native_String := native_string_lit "@Tuple"
+/-! #### Tuples -/
 
 /-- `f` applied to the fields `0` to `n - 1` of the tuple `r`, which has `m`
 (`__eo_to_smt_tuple_prepend_rec`). -/
@@ -496,30 +479,30 @@ def tupleRest (r : MVal) (m : Nat) : Nat → MVal → Option MVal
   | n + 1, f =>
     (tupleRest r m n f).bind fun g => (r.argNth n m).bind fun x => if x.notValue then none else some (.app g x)
 
-/-- Match the fields already in the model's tuple constructor with the
-checked Telos sort and count them for positional selection. -/
-def tupleArity? : TypeNode → SmtDatatypeCons → Option Nat
-  | .unitTuple, .unit => some 0
-  | .tuple t ts, .cons u us =>
-    if t.componentKind && t.valid && sameSort t u then (tupleArity? ts us).map Nat.succ
-    else none
-  | _, _ => none
+/-- Count the fields of a checked tuple without rebuilding its field list. -/
+def tupleArity : TypeNode → Nat
+  | .tuple _ r => tupleArity r + 1
+  | _ => 0
 
-def tupleInfo? (x : Node) (v : MVal) : Option (SmtDatatypeCons × Nat) :=
+/-- The term and the value must have the same tuple declaration. -/
+def tupleInfo? (x : Node) (v : MVal) : Option (ModelDatatype × Nat) :=
   match v.head with
-  | .dtc s (.cons s' (.sum fields .null) .nil) 0 =>
-    if s == tupleName && s' == tupleName then do
-      return (fields, ← tupleArity? (← x.checkedType) fields)
+  | .dtc D 0 =>
+    if D.val.isTuple && x.checkedType == some D.val then some (D, tupleArity D.val)
     else none
   | _ => none
 
 /-- Prepend the new field to the model value's existing declaration. -/
 def tupleV (x y : Node) (a r : MVal) : Option MVal := do
-  let (fields, size) ← tupleInfo? y r
-  let u := a.ty
-  if (x.checkedType.any fun t => t.componentKind && t.valid && sameSort t u) && !a.notValue then
-    let dd := __eo_to_smt_tuple_decl (.sum (.cons u fields) .null)
-    tupleRest r size size (.app (.dtc tupleName dd 0) a)
+  let (D, size) ← tupleInfo? y r
+  let t ← x.checkedType
+  if h : t.componentKind && t.valid && D.val.isTuple then
+    if matchesSort a t && !a.notValue then
+      have hv : (TypeNode.tuple t D.val).valid = true := by
+        rw [TypeNode.valid, h, Bool.true_and]
+        exact D.property.1
+      tupleRest r size size (.app (.dtc ⟨.tuple t D.val, hv, rfl⟩ 0) a)
+    else none
   else none
 
 def tupleSel (x : Node) (i : Int) (v : MVal) : Option MVal := do
@@ -607,7 +590,7 @@ def combine (k : Kind) (cs : Array Node) (vs : List MVal) : Option MVal :=
       else none
     | [] => none
   | .TUPLE, [a, r] => tupleV (cs[0]?.getD default) (cs[1]?.getD default) a r
-  | .TUPLE_UNIT, [] => some (.dtc tupleName (__eo_to_smt_tuple_decl (.sum .unit .null)) 0)
+  | .TUPLE_UNIT, [] => some (.dtc ⟨.unitTuple, rfl, rfl⟩ 0)
   | .SELECT, [a, k] =>
     match a.ty with
     | .Map I _ => if a.isArr && I != .None && k.isAtom && k.ty == I then some (a.aget k) else none
@@ -831,30 +814,30 @@ mutual
         match evList M env n cs.toList S with
         | (none, S) => (none, S)
         | (some vs, S) => (if vs.isEmpty then none else M.applyAll fv vs, S)
-    | .app (.node .APPLY_CONSTRUCTOR f@(.const (.dtCons ..))) cs =>
-      match consOf? f with
+    | .app (.node .APPLY_CONSTRUCTOR (.const (.dtCons T i))) cs =>
+      match userDatatype? T with
       | none => (none, S)
-      | some (s, dd, i) =>
+      | some D =>
         match evList M env n cs.toList S with
         | (none, S) => (none, S)
-        | (some vs, S) => (if vs.any (·.notValue) then none else some (MVal.mkDt s dd i vs), S)
-    | .app (.node .APPLY_TESTER f@(.const (.dtCons ..))) cs =>
-      match consOf? f, cs.toList with
-      | some (s, dd, i), [x] =>
+        | (some vs, S) => (if vs.any (·.notValue) then none else some (MVal.mkDt D i vs), S)
+    | .app (.node .APPLY_TESTER (.const (.dtCons T i))) cs =>
+      match userDatatype? T, cs.toList with
+      | some D, [x] =>
         match ev M env n x S with
         | (none, S) => (none, S)
-        | (some v, S) => (some (.bool (v.head == .dtc s dd i)), S)
+        | (some v, S) => (some (.bool (v.head == .dtc D i)), S)
       | _, _ => (none, S)
-    | .app (.node .APPLY_SELECTOR f@(.const (.dtSel D ..))) cs =>
-      match selOf? f, cs.toList with
-      | some (s, dd, i, j), [x] =>
+    | .app (.node .APPLY_SELECTOR (.const (.dtSel T i j))) cs =>
+      match userDatatype? T, T.dtFields? i, cs.toList with
+      | some D, some fields, [x] =>
         match ev M env n x S with
         | (none, S) => (none, S)
         | (some v, S) =>
-          (if v.head == .dtc s dd i then v.argNth j (__smtx_dt_num_sels (__smtx_dd_lookup s dd) i)
-           else (M.lookupWrongSel D i j).bind (M.apply · v), S)
-      | _, _ => (none, S)
-    | .const (.dtCons ..) => (consOf? t |>.map fun (s, dd, i) => .dtc s dd i, S)
+          (if v.head == .dtc D i then v.argNth j fields.length
+           else (M.lookupWrongSel T i j).bind (M.apply · v), S)
+      | _, _, _ => (none, S)
+    | .const (.dtCons T i) => ((userDatatype? T).map fun D => .dtc D i, S)
     | _ => (none, S)
   termination_by (n, 3, 0)
 

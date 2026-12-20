@@ -91,7 +91,7 @@ partial def constOfValue (T : TypeNode) (v : MVal) : Option Node :=
     if width == (w : Int) then some (.const (.bitVector width v)) else none
   | .string, .str w => some (.const (.string w))
   | T, v => do
-    let .dtc _ _ i := v.head | none
+    let .dtc _ i := v.head | none
     let fs ← DType.fieldTypes? T i
     let rec args (v : MVal) (acc : List MVal) : List MVal := match v with
       | .app f a => args f (a :: acc)

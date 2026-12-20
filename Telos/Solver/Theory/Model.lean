@@ -44,10 +44,9 @@ private def consesOf (T : TypeNode) : List (List TypeNode) :=
     (T.dtConstructors?.getD []).map fun c => c.toList.map (TypeNode.resolveIn dd)
   | _ => T.tupleFields?.toList
 
-/-- Only the constructor stored in a value still needs the SMT declaration. -/
+/-- Construct a value with the resolved Telos datatype or tuple sort. -/
 private def dtValue (T : TypeNode) (i : Nat) (args : List MVal) : Option MVal := do
-  let .Datatype s dd := tyS T | none
-  return MVal.mkDt s dd i args
+  return MVal.mkDt (← ModelDatatype.of? T) i args
 
 mutual
   /-- A value of a type of depth `d + 1` at most, by the first constructor
@@ -814,10 +813,8 @@ def buildModelWithValues (ee : Uf.EE.EqualityEngine) (vals : Std.HashMap Nat MVa
       -- a selector applied to another constructor: an entry of the function
       -- of its wrong applications
       if let (.const (.dtSel D c j), some vx) := (f, valOf x) then
-        -- The selector's argument has sort D, so its constructor index
-        -- identifies the constructor within this declaration.
-        if let .dtc _ _ i := vx.head then
-          if i == c then continue
+        if let .dtc U i := vx.head then
+          if i == c && U.val == D then continue
         if let some entry@(key, _, T) := selectorFunction D c j then
           if !wrong.any (·.1 == key) then wrong := wrong.push entry
           b := ((addEntry key T [vx] v).run b).2
