@@ -4081,7 +4081,7 @@ theorem eval_apply_of {g x : SmtTerm} (M : SmtModel)
 /-- **An application of a function value has its value.** -/
 theorem apply_sound_withDom (dom : SmtUSortDom) {M : Model} {f a g : MVal} (h : M.apply f a = some g) :
     __smtx_model_eval_apply ({ toSmtModelE M env with usortDom := dom }) (toVal f) (toVal a) = toVal g := by
-  unfold Model.apply at h
+  unfold Model.apply FunTable.entry? at h
   split at h
   · cases h
   rename_i hna

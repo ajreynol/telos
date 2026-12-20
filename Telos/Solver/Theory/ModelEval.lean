@@ -72,7 +72,7 @@ def apply (M : Model) (f a : MVal) : Option MVal :=
     match M.funs[fid]? with
     | some t =>
       if t.dom == dom && t.rng == rng then
-        match t.entries.find? (·.1.veq a) with
+        match t.entry? a with
         | some (_, v) => some v
         | none => some t.default
       else none

@@ -37,11 +37,11 @@ private def onlyC : Node :=
 -- wrong-constructor selector are local to its declaration.
 #guard Id.run do
   let T := TypeNode.function .integer .integer
-  let (some div, b) := (tableOf .divByZero T []).run {} | return false
-  let (some user, b) := (tableOf (.const "@div_by_zero") T []).run b | return false
+  let (some div, b) := (tableOf .divByZero T).run {} | return false
+  let (some user, b) := (tableOf (.const "@div_by_zero") T).run b | return false
   let box (t : TypeNode) := TypeNode.datatype "Box"
     (.cons "Box" (.sum .unit (.sum (.cons t .unit) .null)) .nil)
-  let sel (t : TypeNode) := tableOf (.wrongSel 1 0) (.function (box t) t) []
+  let sel (t : TypeNode) := tableOf (.wrongSel 1 0) (.function (box t) t)
   let (some i, b) := (sel .integer).run b | return false
   let (some j, b) := (sel .boolean).run b | return false
   let (same, _) := (sel .integer).run b
@@ -75,7 +75,7 @@ private def onlyC : Node :=
 #guard Id.run do
   let T : TypeNode := .function (.sort 1) (.function .integer .boolean)
   let (_, b) := (addEntry (.const "f") T [.uval 1 0, .int 7] (.bool true)).run {}
-  let (some fid, b) := (tableOf (.const "f") T []).run b | return false
+  let (some fid, b) := (tableOf (.const "f") T).run b | return false
   let some t := b.model.funs[fid]? | return false
   let f := MVal.fn fid t.dom t.rng
   let m := (setConst "f" T f b).model
@@ -90,9 +90,33 @@ private def onlyC : Node :=
 #guard
   let bad : TypeNode := .bitVector (-1)
   let m : Model := {}
-  let (fid, b) := (tableOf (.const "f") (.function .integer (.function bad .boolean)) []).run {}
+  let (fid, b) := (tableOf (.const "f") (.function .integer (.function bad .boolean))).run {}
   fid.isNone && b.model.funs.isEmpty && (m.candidates bad).isEmpty &&
     (m.candidates (.set bad)).isEmpty && (m.candidates (.set (.bitVector 3))).length == 2
+
+-- A different representation of the same argument must extend the
+-- original subtable. Both applications remain reachable through either
+-- representation, and the first entry wins on a repeated argument.
+private def sharedTable (D : TypeNode) (s t : MVal) : Bool := Id.run do
+  let T := TypeNode.function D (.function .integer .boolean)
+  let f := ModelSymbol.const "f"
+  let (_, b) := (addEntry f T [s, .int 7] (.bool true)).run {}
+  let (_, b) := (addEntry f T [t, .int 8] (.bool true)).run b
+  let (_, b) := (addEntry f T [t, .int 7] (.bool false)).run b
+  let (some fid, b) := (tableOf f T).run b | return false
+  let some tbl := b.model.funs[fid]? | return false
+  let v := MVal.fn fid tbl.dom tbl.rng
+  return b.model.tablesOk && b.model.funs.size == 3 && tbl.entries.length == 1 &&
+    b.model.applyAll v [t, .int 7] == some (.bool true) &&
+    b.model.applyAll v [s, .int 8] == some (.bool true)
+
+#guard
+  let e := MVal.sempty ⟨.integer, rfl⟩
+  sharedTable (.set .integer) (e.insAll [.int 1, .int 2]) (e.insAll [.int 2, .int 1])
+
+#guard
+  let a := MVal.aconst .integer (.int 0)
+  sharedTable (.array .integer .integer) a (.astore a (.int 2) (.int 0))
 
 -- Completing declarations preserves existing assignments and creates just
 -- one table per argument, even if the declaration occurs twice.

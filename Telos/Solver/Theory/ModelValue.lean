@@ -543,4 +543,63 @@ def Model.withDefaults (M : Model) (declared : List (String × Node)) : Model :=
       if let some v := v then m := { m with consts := m.consts.insert (.const x) (T, v) }
   return m
 
+/-- Shared lookup for constructing and applying a curried function. -/
+@[inline] def FunTable.entry? (t : FunTable) (a : MVal) : Option (MVal × MVal) :=
+  t.entries.find? (·.1.veq a)
+
+/-! ## Building function tables -/
+
+structure Builder where
+  model : Model := {}
+  /-- Only the root of a curried function needs a symbol. Its entries
+  themselves link each argument value to the corresponding subtable. -/
+  tables : Std.HashMap (ModelSymbol × TypeNode) Nat := {}
+
+/-- Set the value of a constant. -/
+def setConst (x : String) (T : TypeNode) (v : MVal) (b : Builder) : Builder :=
+  { b with model := { b.model with consts := b.model.consts.insert (.const x) (T, v) } }
+
+private def newTable (T : ModelSort) : StateM Builder (Option MVal) :=
+  modifyGet fun b =>
+    let (v, model) := (Model.tableDefault T).run b.model
+    (v, { b with model })
+
+/-- Get or create the root table of a function of the given sort. -/
+def tableOf (f : ModelSymbol) (T : TypeNode) : StateM Builder (Option Nat) := do
+  if let some fid := (← get).tables.get? (f, T) then return some fid
+  let .function .. := T | return none
+  if h : T.valid then
+    let some (.fn fid ..) ← newTable ⟨T, h⟩ | return none
+    modify fun b => { b with tables := b.tables.insert (f, T) fid }
+    return some fid
+  else return none
+
+/-- Append a previously unseen argument, retaining declaration order. -/
+private def appendEntry (fid : Nat) (a v : MVal) : StateM Builder Unit := do
+  let funs ← modifyGet fun b => (b.model.funs, { b with model := { b.model with funs := #[] } })
+  let funs := funs.modify fid fun t => { t with entries := t.entries ++ [(a, v)] }
+  modify fun b => { b with model := { b.model with funs } }
+
+/-- Record an application, following existing entries with the same value
+equality as `Model.apply`. Allocate a subtable only for a new prefix. -/
+def addEntry (f : ModelSymbol) (T : TypeNode) (args : List MVal) (v : MVal) : StateM Builder Unit := do
+  if args.isEmpty then return
+  let some fid ← tableOf f T | return
+  go fid args
+where
+  go (fid : Nat) : List MVal → StateM Builder Unit
+    | [] => pure ()
+    | a :: rest => do
+      let some t := (← get).model.funs[fid]? | return
+      match t.entry? a with
+      | some (_, .fn sub ..) => go sub rest
+      | some _ => return
+      | none =>
+        if rest.isEmpty then appendEntry fid a v
+        else
+          let .function .. := t.rng.val | return
+          let some child@(.fn sub ..) ← newTable t.rng | return
+          appendEntry fid a child
+          go sub rest
+
 end Telos.Solver

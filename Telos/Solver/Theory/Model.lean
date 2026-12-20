@@ -99,61 +99,6 @@ def ufApp? : Node → Option (String × TypeNode × Array Node)
   | .app (.node .APPLY_UF (.var f T)) cs => some (f, T, cs)
   | _ => none
 
-/-- The range of a function type after `k` arguments. -/
-def rangeAfter : TypeNode → Nat → TypeNode
-  | .function _ r, k + 1 => rangeAfter r k
-  | T, _ => T
-
-structure Builder where
-  model : Model := {}
-  /-- The table of each function symbol and each prefix of argument values. -/
-  tables : Std.HashMap (ModelSymbol × TypeNode × List Nat) Nat := {}
-  /-- The values, by index, for the keys of `tables`. -/
-  valIndex : Array MVal := #[]
-
-/-- The index of a value, for the keys of the tables. -/
-def valueIndex (v : MVal) : StateM Builder Nat := do
-  match (← get).valIndex.idxOf? v with
-  | some i => return i
-  | none => modifyGet fun b => (b.valIndex.size, { b with valIndex := b.valIndex.push v })
-
-/-- The table of `f` (of type `T`) after the arguments `pre`, created if
-needed. -/
-def tableOf (f : ModelSymbol) (T : TypeNode) (pre : List MVal) : StateM Builder (Option Nat) := do
-  let key := (f, T, ← pre.mapM valueIndex)
-  if let some fid := (← get).tables.get? key then return some fid
-  let T@(.function ..) := rangeAfter T pre.length | return none
-  if h : T.valid then
-    let some (.fn fid ..) ← modifyGet fun b =>
-      let (v, model) := (Model.tableDefault ⟨T, h⟩).run b.model
-      (v, { b with model }) | return none
-    modify fun b => { b with tables := b.tables.insert key fid }
-    return some fid
-  else return none
-
-/-- Add an entry to a table, if it has none for the argument. -/
-def addToTable (fid : Nat) (a v : MVal) : StateM Builder Unit := do
-  let funs ← modifyGet fun b => (b.model.funs, { b with model := { b.model with funs := #[] } })
-  let funs := funs.modify fid fun t =>
-    if t.entries.any (·.1.veq a) then t else { t with entries := t.entries ++ [(a, v)] }
-  modify fun b => { b with model := { b.model with funs } }
-
-/-- Record that `f` maps the arguments `args` to `v`. -/
-def addEntry (f : ModelSymbol) (T : TypeNode) (args : List MVal) (v : MVal) : StateM Builder Unit :=
-  go [] args
-where
-  go (pre : List MVal) : List MVal → StateM Builder Unit
-    | [] => pure ()
-    | [a] => do
-      let some fid ← tableOf f T pre | return
-      addToTable fid a v
-    | a :: rest => do
-      let some fid ← tableOf f T pre | return
-      let some sub ← tableOf f T (pre ++ [a]) | return
-      let some t := (← get).model.funs[sub]? | return
-      addToTable fid a (.fn sub t.dom t.rng)
-      go (pre ++ [a]) rest
-
 /-- The value of a class of the equality engine that is not a datatype's,
 given by its representative. -/
 def classValue (ee : Uf.EE.EqualityEngine) (rep : Nat) : Option MVal :=
@@ -692,10 +637,6 @@ partial def byZeroOf (ns : List Node) : List (ModelSymbol × TypeNode) :=
     if let .app _ cs := n then for c in cs do go c
   ((ns.forM go).run ({}, #[])).2.2.toList
 
-/-- Set the value of a constant. -/
-def setConst (x : String) (T : TypeNode) (v : MVal) (b : Builder) : Builder :=
-  { b with model := { b.model with consts := b.model.consts.insert (.const x) (T, v) } }
-
 /-- The relevant terms (`Theory::computeRelevantTerms`): the subterms of the
 asserted literals. Model construction considers only these, as cvc5's model
 equality engine does. -/
@@ -760,7 +701,7 @@ def buildModelWithValues (ee : Uf.EE.EqualityEngine) (vals : Std.HashMap Nat MVa
     if let some entry := selectorFunction D c j then
       if !aux.contains entry then aux := aux.push entry
   for (key, T) in aux do
-    let (fid, b') := (tableOf key T []).run b
+    let (fid, b') := (tableOf key T).run b
     b := b'
     if let some fid := fid then
       let t := b.model.funs[fid]!
@@ -769,7 +710,7 @@ def buildModelWithValues (ee : Uf.EE.EqualityEngine) (vals : Std.HashMap Nat MVa
   for f in syms do
     if let .var x T := f then
       if let .function _ _ := T then
-        let (fid, b') := (tableOf (.const x) T []).run b
+        let (fid, b') := (tableOf (.const x) T).run b
         b := b'
         if let some fid := fid then
           let t := b.model.funs[fid]!
