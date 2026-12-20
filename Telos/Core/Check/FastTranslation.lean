@@ -28,19 +28,6 @@ use them. A step's side condition is Logos's generated check, compiled with
 
 open Eo Smtm SmtEval
 
-namespace Telos
-
-/-- The side condition of a step of a rule that asks of its arguments only that
-they translate (the default of Logos's generated check, `hr` by `rfl`). -/
-theorem cmdTranslationOk_of_args {r : CRule} {args : CArgList} {premises : CIndexList}
-    (h : cArgListTranslationOk args)
-    (hr : __eo_translatable_rule_args r args = __eo_translatable_args args := by rfl) :
-    cmdTranslationOk (CCmd.step r args premises) := by
-  show __eo_translatable_rule_args r args = true
-  rw [hr, cArgListTranslationOk_iff]; exact h
-
-end Telos
-
 namespace Telos.FastTr
 
 open Telos.Node (termTy termTyCached termTyCached_eq)

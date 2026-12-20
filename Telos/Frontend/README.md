@@ -48,9 +48,20 @@ proofs as `.cpc` files. In a solving script, `get-proof` and
 `--dump-proofs` give a full CPC refutation from the input assertions.
 Proofs of rewrites and preprocessing can use `define` for shared subterms.
 The checker infers intermediate conclusions from the rules and premises.
-Telos checks the printed proof for each simplification, and for preprocessing
-when `--check-proof` is given. The correctness theorems apply independently
-of proof export.
+The correctness theorems apply independently of proof export.
+
+By default telos exports the proof directly. Add `--check-proof` to check
+each proof before printing it or writing its file. This works with all the
+modes above and with `--theory-events`. The CLI passes the commands inside
+the outer parentheses to a separate `logos` process. It prefers the pinned
+checker built by `lake build Cpc/logos` in the Lake build tree and otherwise
+uses `logos` on `PATH`. A missing checker or any verdict other than a successful
+`correct` stops export with a nonzero status. Earlier output is preserved.
+
+```sh
+lake build telos Cpc/logos
+.lake/build/bin/telos --proof --check-proof test/rewriter/bool.smt2
+```
 
 The full proof connects preprocessing, the CNF translation (CPC's
 `cnf_*` and elimination rules), theory conflicts and lemmas (the equality

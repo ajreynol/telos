@@ -3,11 +3,11 @@ import Telos.Core.Check.FastCheck
 import Telos.Core.Check.FastTranslation
 
 /-!
-# Checking printed CPC proofs
+# Checking printed CPC proofs in tests
 
-Parse the printed text again, then check the parsed assumptions and commands
-with the cached CPC checker. The verdict
-includes both translation side conditions, even for a valid refutation.
+Parse the exported text in tests, then check the parsed assumptions and commands
+with the cached CPC checker. The verdict includes both translation side
+conditions, even for a valid refutation.
 -/
 
 namespace Telos.Frontend.ProofCheck
@@ -68,7 +68,7 @@ theorem check_eq (text : String) : check text = logos_check_proof text := by
   | error => rfl
   | ok p => cases p; simp only [verdict_eq]
 
-/-- Check the artifact that will actually be returned to the caller. -/
+/-- Check the commands from a printed proof. -/
 def validate (text : String) : Except String Unit :=
   match check text with
   | .ok .correct => pure ()

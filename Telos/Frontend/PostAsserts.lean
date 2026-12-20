@@ -1,4 +1,3 @@
-import Telos.Frontend.ProofCheck
 import Std.Data.HashMap
 import Std.Data.HashSet
 import Telos.Frontend.Script
@@ -41,9 +40,8 @@ pipeline, `Telos/Preprocess/Pipeline.lean`), in which the skolems are their
 CPC terms (`(@purify t)` for `@purify_k`). It is built from the pipeline's
 certificate after preprocessing (`Proof.emitProof` with
 `Preprocess.preprocessExt`), printed with shared terms defined once
-(`Proof.renderShared`), and checked by Logos only on request (`check`). The
-output does not depend on whether a proof is produced (`postAssertsFull`
-computes it from the same pipeline, and the proof only from it).
+(`Proof.renderShared`). The output does not depend on whether a proof is
+produced (`postAssertsFull_output`).
 -/
 
 namespace Telos.Frontend
@@ -178,17 +176,14 @@ def printPostAsserts (sc : Script) (out : Array Node) (defs : List Node) : Strin
   "\n".intercalate lines ++ "\n"
 
 /-- The CPC proof of the preprocessing `p` of the assertions `as`, printed in
-parentheses as cvc5's `get-proof` prints a proof; with `check`, validate
-the printed text before returning it. -/
-def ppProof (sc : Script) (as : List Node) (p : Preprocess.Pipeline (Preprocess.inputNode as))
-    (check : Bool) : Except String String := do
+parentheses as cvc5's `get-proof` prints a proof. -/
+def ppProof (sc : Script) (as : List Node) (p : Preprocess.Pipeline (Preprocess.inputNode as)) :
+    Except String String := do
   let steps ← Profile.time "proof" (fun _ => "emit") fun _ =>
     Proof.emitProof p (X := Preprocess.preprocessExt)
   if steps.isEmpty then throw "preprocessing did not change the assertions"
   let text := Profile.time "proof" (fun _ => "print") fun _ =>
     Proof.renderShared sc.names sc.decls steps (Preprocess.inputNode as) p.1
-  if check then
-    Profile.time "proof" (fun _ => "check") fun _ => ProofCheck.validate text
   return "(\n" ++ text ++ ")\n"
 
 /-- The result of `--post-asserts`: the output, and the proof if requested. -/
@@ -198,10 +193,9 @@ structure PPResult where
 
 /-- Preprocess the assertions of `sc` and print the result as cvc5's
 `-o post-asserts` does, with the user's options `u` and the defaults of the
-script's logic (`ALL` if it has none); with `withProof`, also its CPC proof
-(checked by Logos with `check`). The output is computed from the pipeline
-alone, whatever the other arguments (`postAssertsFull_output`). -/
-def postAssertsFull (sc : Script) (u : Preprocess.UserOptions := {}) (withProof check : Bool := false) :
+script's logic (`ALL` if it has none). With `withProof`, include the CPC
+proof. The output is computed from the pipeline alone (`postAssertsFull_output`). -/
+def postAssertsFull (sc : Script) (u : Preprocess.UserOptions := {}) (withProof : Bool := false) :
     PPResult :=
   match ppInput sc u with
   | .error e => { output := .error e }
@@ -210,15 +204,15 @@ def postAssertsFull (sc : Script) (u : Preprocess.UserOptions := {}) (withProof 
     else
       let p := Preprocess.preprocessCert as opts (inputOrder sc as)
       { output := .ok (printPostAsserts sc (Preprocess.Pipeline.assertions p) (Preprocess.Pipeline.defs p))
-        proof := if withProof then some (ppProof sc as p check) else none }
+        proof := if withProof then some (ppProof sc as p) else none }
 
 /-- The output of `--post-asserts`. -/
 def postAsserts (sc : Script) (u : Preprocess.UserOptions := {}) : Except String String :=
   (postAssertsFull sc u).output
 
-/-- The output does not depend on whether a proof is produced, or checked. -/
-theorem postAssertsFull_output (sc : Script) (u : Preprocess.UserOptions) (b₁ c₁ b₂ c₂ : Bool) :
-    (postAssertsFull sc u b₁ c₁).output = (postAssertsFull sc u b₂ c₂).output := by
+/-- The output does not depend on whether a proof is produced. -/
+theorem postAssertsFull_output (sc : Script) (u : Preprocess.UserOptions) (b₁ b₂ : Bool) :
+    (postAssertsFull sc u b₁).output = (postAssertsFull sc u b₂).output := by
   unfold postAssertsFull
   split <;> (try split) <;> rfl
 

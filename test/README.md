@@ -27,7 +27,11 @@ the printed proofs of their `unsat` answers, the full proofs of `solve/` and
 of `rewriter/cvc5-holes/` and `rewriter/cvc5-trust/`, and the rewriter's proofs
 of `rewriter/`. Each step lists every run, with its result and times
 (`--verbose`). Ethos is built at
-the commit the pinned Logos pins (`scripts/build-ethos.sh`). Dispatch CI
+the commit the pinned Logos pins (`scripts/build-ethos.sh`).
+`scripts/check/proof-cli.sh` exercises `--check-proof` with standalone Logos
+on the rewriter and preprocessing fixtures and tests failure handling for
+files and script responses. Run it after `lake build telos Cpc/logos`.
+Dispatch CI
 manually for the standalone Logos checks of printed `unsat` proofs, the other
 fixture suites and Lean verification. [CI workflow](../.github/workflows/ci.yml)
 

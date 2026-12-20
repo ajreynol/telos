@@ -38,9 +38,7 @@ jobs:
           restore-keys: build-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lake-manifest.json') }}-
       # the solver, the build-time tests (`#guard`) and the fuzzer
       - run: lake build telos TelosTests telos-fuzz
-      # Ethos, at the commit the pinned Logos pins, checks the proofs telos
-      # prints, independently of telos's own checking (scripts/build-ethos.sh;
-      # the build is kept in .lake, so the cache above carries it).
+      # Ethos checks the exported proofs independently. Cache its build in .lake.
       - name: Build Ethos
         run: |
           sudo apt-get update
@@ -58,9 +56,10 @@ jobs:
           python3 scripts/check/full-proofs.py --verbose --ethos "$ETHOS"
           test/rewriter/cvc5-holes/*.smt2 test/rewriter/cvc5-trust/*.smt2
 
-      - name: Build the standalone Logos checker
-        if: github.event_name == 'workflow_dispatch'
-        run: lake build Cpc/logos
+      - name: Check proof export with the standalone Logos checker
+        run: |
+          lake build Cpc/logos
+          scripts/check/proof-cli.sh
       - name: Solver regressions' unsat proofs checked by Logos's checker
         if: github.event_name == 'workflow_dispatch'
         run: python3 scripts/testbed.py check --verbose --proofs
@@ -93,13 +92,11 @@ jobs:
           for f in test/rewriter/*.smt2; do
             .lake/build/bin/telos "$f" | diff - "${f%.smt2}.expected"
           done
-      - name: Preprocessing gives the expected output, with proofs that Logos accepts
+      - name: Preprocessing gives the expected output without proofs
         if: github.event_name == 'workflow_dispatch'
         run: |
           for f in test/preprocess/*.smt2; do
             .lake/build/bin/telos --post-asserts "$f" | diff - "${f%.smt2}.expected"
-            .lake/build/bin/telos --post-asserts --proof-dir "$RUNNER_TEMP/proof" --check-proof "$f" \
-              | diff - "${f%.smt2}.expected"
           done
 
       - name: The theory engine gives the expected events

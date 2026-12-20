@@ -52,10 +52,14 @@ structure RunOptions where
 whether there was an error. -/
 structure RunOutput where
   out : Array String := #[]
+  /-- Only these responses are proofs, even if an echo or a model looks like one. -/
+  proofIndices : Std.HashSet Nat := {}
   err : Array String := #[]
   failed : Bool := false
 
 def RunOutput.print (o : RunOutput) (s : String) : RunOutput := { o with out := o.out.push s }
+def RunOutput.printProof (o : RunOutput) (s : String) : RunOutput :=
+  { o with out := o.out.push s, proofIndices := o.proofIndices.insert o.out.size }
 def RunOutput.note (o : RunOutput) (s : String) : RunOutput := { o with err := o.err.push s }
 def RunOutput.error (o : RunOutput) (e : String) : RunOutput :=
   { o with out := o.out.push s!"(error \"{e.replace "\"" "\"\""}\")", failed := true }
@@ -99,7 +103,7 @@ def runScript (sc : Script) (o : RunOptions) : RunOutput := Id.run do
           | none => res := res.error "no model"
         if o.dumpProofs && r.answer == .unsat then
           match fullProof sc o.pp pre.assertions r o.proofConclusions pre.proof with
-          | .ok p => res := res.print p
+          | .ok p => res := res.printProof p
           | .error e => res := res.error s!"no proof: {e}"
     | .getModel =>
       if !models then res := res.error "cannot get model unless model generation is enabled (try --produce-models)"
@@ -121,7 +125,7 @@ def runScript (sc : Script) (o : RunOptions) : RunOutput := Id.run do
           if r.answer != .unsat then
             res := res.error "cannot get proof unless immediately preceded by UNSAT response"
           else match fullProof sc o.pp pre.assertions r o.proofConclusions pre.proof with
-            | .ok p => res := res.print p
+            | .ok p => res := res.printProof p
             | .error e => res := res.error s!"no proof: {e}"
         | _, _ => res := res.error "cannot get proof unless immediately preceded by UNSAT response"
     | .simplify q =>
@@ -130,7 +134,7 @@ def runScript (sc : Script) (o : RunOptions) : RunOutput := Id.run do
       | .ok out => res := res.print out
       | .error e => res := res.error s!"{e}: {q.source}"
       match r.proof with
-      | some (.ok text) => res := res.print (text.trimAsciiEnd.toString)
+      | some (.ok text) => res := res.printProof text.trimAsciiEnd.toString
       | some (.error e) => res := res.note s!"telos: no proof for {q.source}: {e}"; res := { res with failed := true }
       | none => pure ()
     | .echo s => res := res.print s

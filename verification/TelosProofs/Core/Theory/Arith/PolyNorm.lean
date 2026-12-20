@@ -8,6 +8,7 @@ import Telos.Core.Step.StaticCommands
 import Telos.Core.Node.CheckedTypeSound
 import Telos.Core.Theory.Arith.PolyNorm
 import Telos.Core.Step.Certified
+import TelosProofs.Core.LogosFacts
 import TelosProofs.Core.TermOrder
 
 /-!

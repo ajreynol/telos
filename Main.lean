@@ -4,10 +4,10 @@ import Telos
 # `telos`: an SMT solver, rewriter and preprocessor, proven correct with respect to a specification
 
 ```
-telos [--dump-models] [--dump-proofs] [--produce-models] [--produce-proofs] [--proof] [PREPROCESSING OPTIONS] FILE
-telos --proof-dir DIR [--profile] FILE
-telos --post-asserts [PREPROCESSING OPTIONS] [--proof [--check-proof]] [--proof-dir DIR] [--profile] FILE
-telos --theory-events [--theory-events-ee] [--trigger] [--no-preprocess] [--no-cvc5-order] [--via-sat] [--proof] [--proof-dir DIR] [PREPROCESSING OPTIONS] FILE
+telos [--dump-models] [--dump-proofs] [--produce-models] [--produce-proofs] [--proof] [--check-proof] [PREPROCESSING OPTIONS] FILE
+telos --proof-dir DIR [--check-proof] [--profile] FILE
+telos --post-asserts [PREPROCESSING OPTIONS] [--proof] [--proof-dir DIR] [--check-proof] [--profile] FILE
+telos --theory-events [--theory-events-ee] [--trigger] [--no-preprocess] [--no-cvc5-order] [--via-sat] [--proof] [--proof-dir DIR] [--check-proof] [PREPROCESSING OPTIONS] FILE
 telos --replay TRACE [--theory-events-ee] FILE
 ```
 
@@ -28,7 +28,12 @@ each result is followed by a CPC proof of `(= t result)` in Eunoia syntax; with
 `--proof-dir DIR`, the proof of the `i`-th query is written to `DIR/proof-i.cpc`
 instead. A proof is a refutation of `(not (= t result))`, in parentheses as
 cvc5's `get-proof` prints it; without the outer parentheses it is a Eunoia
-file, which Ethos and the `logos` executable check. telos prints only proofs that Logos's checker accepts.
+file, which Ethos and the `logos` executable check.
+
+With `--check-proof`, run the standalone `logos` checker on each proof before
+printing or writing it. This applies to all proof output, including `get-proof`.
+Build the pinned checker with `lake build Cpc/logos` or put `logos` on PATH.
+
 With `--profile`, a table of where the time went is printed to standard error;
 with `--profile-after SECS` also, that table so far after `SECS` seconds, for a
 run that does not end. Both need a profiling build (`scripts/build-profile.sh`).
@@ -48,9 +53,8 @@ logic (`Telos/Preprocess/Options.lean`): `--simplification=none|batch`,
 output is followed by a CPC proof that the conjunction of the input assertions
 (and `true`, twice) equals that of the output assertions and definitions, with
 skolems as their CPC terms; with `--proof-dir DIR`, it is written to
-`DIR/proof.cpc`. Shared terms are `define`d once. The proof is not checked by
-telos unless `--check-proof` is given (by Logos's checker, which is slow on
-large proofs); Ethos checks it. The output is the same with or without a proof
+`DIR/proof.cpc`. Shared terms are `define`d once.
+The output is the same with or without a proof
 (`postAssertsFull_output`; for `simplify`, `simplify_output`).
 
 With `--theory-events`, `FILE` is a benchmark whose preprocessed assertions are
@@ -143,7 +147,7 @@ def parseArgs : List String → Options → Except String Options
     else parseArgs rest { o with file := some f }
 
 def usage : String :=
-  "usage: telos [--dump-models] [--dump-proofs] [--produce-models] [--produce-proofs] [--proof] [PREPROCESSING OPTIONS] [--profile] FILE\n       telos --proof-dir DIR FILE\n       telos --post-asserts [PREPROCESSING OPTIONS] [--proof [--check-proof]] [--proof-dir DIR] [--profile] FILE\n       telos --theory-events [--theory-events-ee] [--trigger] [--no-preprocess] [--no-cvc5-order] [--proof] [--proof-dir DIR] [PREPROCESSING OPTIONS] FILE\n       telos --replay TRACE [--theory-events-ee] FILE\n       telos --dimacs FILE"
+  "usage: telos [--dump-models] [--dump-proofs] [--produce-models] [--produce-proofs] [--proof] [--check-proof] [PREPROCESSING OPTIONS] [--profile] FILE\n       telos --proof-dir DIR [--check-proof] FILE\n       telos --post-asserts [PREPROCESSING OPTIONS] [--proof] [--proof-dir DIR] [--check-proof] [--profile] FILE\n       telos --theory-events [--theory-events-ee] [--trigger] [--no-preprocess] [--no-cvc5-order] [--proof] [--proof-dir DIR] [--check-proof] [PREPROCESSING OPTIONS] FILE\n       telos --replay TRACE [--theory-events-ee] FILE\n       telos --dimacs FILE"
 
 /-- The cvc5 options of the command line and of the script's `set-option`s
 (an unknown key in a script is not one: cvc5 answers `unsupported`), checked
@@ -160,6 +164,47 @@ def applyCvc5Options (cli : Array Cvc5Opt.Setting) (sc : Script) (o : Options) :
                   produceProofs := a.produceProofs.getD o.produceProofs,
                   dumpModels := a.dumpModels.getD o.dumpModels,
                   dumpProofs := a.dumpProofs.getD o.dumpProofs }
+
+/-- Prefer the pinned checker when running from the Lake build tree. -/
+private def logosCommand : IO String := do
+  if let some lake := (← IO.appDir).parent.bind (·.parent) then
+    if lake.fileName == some ".lake" then
+      let exe := lake / "packages" / "Cpc" / ".lake" / "build" / "bin" / "logos"
+      if ← exe.pathExists then return exe.toString
+  return "logos"
+
+/-- Check the exact commands inside the SMT-LIB response in a separate process.
+Only the standalone checker's complete, successful verdict allows export. -/
+private def checkPrintedProof (text : String) : IO Bool := do
+  let proof := text.trimAsciiEnd
+  unless proof.startsWith "(\n" && proof.endsWith "\n)" do
+    IO.eprintln "telos: --check-proof: malformed proof response"
+    return false
+  let cmd ← logosCommand
+  try
+    IO.FS.withTempFile fun h path => do
+      h.putStr ((proof.drop 2).dropEnd 1).toString
+      h.flush
+      (← IO.getStdout).flush
+      let r ← IO.Process.output { cmd, args := #[path.toString] }
+      if r.exitCode == 0 && r.stdout.trimAscii == "correct" then return true
+      if r.exitCode == 255 then
+        IO.eprintln s!"telos: --check-proof: cannot run {cmd} (lake build Cpc/logos)"
+      else
+        IO.eprintln s!"telos: --check-proof: {cmd} returned {r.exitCode} ({r.stdout.trimAscii})"
+      IO.eprint r.stderr
+      return false
+  catch e =>
+    IO.eprintln s!"telos: --check-proof: cannot check with {cmd} (lake build Cpc/logos): {e}"
+    return false
+
+private def writeProof (opts : Options) (text : String) : IO Bool := do
+  if opts.checkProof then
+    unless ← checkPrintedProof text do return false
+  match opts.proofDir with
+  | some d => IO.FS.createDirAll d; IO.FS.writeFile s!"{d}/proof.cpc" text
+  | none => IO.print text
+  return true
 
 def main (args : List String) : IO UInt32 := do
   -- cvc5's options (`Cvc5Options.lean`), then telos's own
@@ -206,9 +251,7 @@ def main (args : List String) : IO UInt32 := do
       if let some e := unc then IO.eprintln s!"telos: {e}"
       match proof with
       | some (.ok text) =>
-        match opts.proofDir with
-        | some d => IO.FS.createDirAll d; IO.FS.writeFile s!"{d}/proof.cpc" text
-        | none => IO.print text
+        unless ← writeProof opts text do return 1
       | some (.error e) => IO.eprintln s!"telos: no proof: {e}"; return 1
       | none => pure ()
       if opts.profile then Profile.report
@@ -226,7 +269,10 @@ def main (args : List String) : IO UInt32 := do
       simplifyProofs := opts.proof
       proofConclusions := opts.proofConclusions }
     let r := runScript sc ro
-    for l in r.out do IO.println l
+    for h : i in [0:r.out.size] do
+      if opts.checkProof && r.proofIndices.contains i then
+        unless ← checkPrintedProof r.out[i] do return 1
+      IO.println r.out[i]
     for l in r.err do IO.eprintln l
     if opts.profile then Profile.report
     return if r.failed then 1 else 0
@@ -241,7 +287,7 @@ def main (args : List String) : IO UInt32 := do
     | .error e => IO.eprintln s!"telos: {e}"; return 1
   if opts.postAsserts then
     let withProof := opts.proof || opts.proofDir.isSome
-    let r := postAssertsFull sc opts.pp withProof opts.checkProof
+    let r := postAssertsFull sc opts.pp withProof
     let out ← Profile.measure "total" "preprocess" fun _ => r.output
     match out with
     | .ok out => IO.print out
@@ -249,9 +295,7 @@ def main (args : List String) : IO UInt32 := do
     let mut status : UInt32 := 0
     match ← Profile.measure "total" "proof" fun _ => r.proof with
     | some (.ok text) =>
-      match opts.proofDir with
-      | some d => IO.FS.createDirAll d; IO.FS.writeFile s!"{d}/proof.cpc" text
-      | none => IO.print text
+      unless ← writeProof opts text do return 1
     | some (.error e) => IO.eprintln s!"telos: no proof: {e}"; status := 1
     | none => pure ()
     if opts.profile then Profile.report
@@ -268,6 +312,8 @@ def main (args : List String) : IO UInt32 := do
       status := 1
     match r.proof with
     | some (.ok text) =>
+      if opts.checkProof then
+        unless ← checkPrintedProof text do return 1
       match opts.proofDir with
       | some d => IO.FS.writeFile s!"{d}/proof-{i}.cpc" text
       | none => IO.print text

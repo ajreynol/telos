@@ -99,9 +99,11 @@ bit-vector overflow predicates. See the
 [preprocessor documentation](Telos/Preprocess/README.md).
 
 **Proof export and diagnostics.** Use `--proof` for CPC proofs of rewriting
-and preprocessing results, or `--proof-dir DIR` to save proofs to files. The
-proofs can be checked independently with Ethos, including full `unsat` proofs
-from solver scripts.
+and preprocessing results, or `--proof-dir DIR` to save proofs to files.
+Proof export skips validation by default. To check each proof before export,
+build the standalone Logos checker with `lake build Cpc/logos` and add
+`--check-proof`. This also works for full `unsat` proofs from solver scripts.
+Ethos can check the exported proofs independently.
 
 Use `--solve` for just the solver answer, `--theory-events` for a cvc5-style
 trace, and `--replay TRACE` to run telos's theories on cvc5's recorded trace.

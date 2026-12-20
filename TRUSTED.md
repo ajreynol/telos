@@ -125,9 +125,10 @@ code that turns text into terms, and terms into text, is not covered:
 - **Proof output** (`Telos/Core/Proof/`, `Telos/Core/RuleNames.lean`,
   `Telos/Preprocess/ProofExt.lean`, `Telos/Solver/Theory/Uf/EqProofCpc.lean`).
   Printed proofs are meant for external checkers such as Ethos or Logos.
-  telos checks a rewriter proof with its compiled checker before printing it.
-  It checks a preprocessing proof only with `--check-proof`, and it does not
-  check printed refutations itself.
+  By default telos exports the rendered commands directly. With
+  `--check-proof`, the CLI runs the standalone Logos executable on each
+  proof and requires its `correct` verdict before export. This optional
+  check is separate from the verified checks on native certificates.
 
 ## Tools
 

@@ -3,8 +3,8 @@
 
 Runs `telos --proof-dir` on SMT-LIB scripts of `(simplify t)` queries, then checks
 every proof it prints with Ethos, against the CPC signature of the pinned Logos
-checkout. Telos checks each proof before printing and checks the parsed text
-again with its cached CPC checker. Ethos checks the output independently.
+checkout. This checks ordinary export independently of the CLI's optional
+standalone Logos check (`--check-proof`).
 
 With `--fuzz N`, the queries are N random terms from `telos-fuzz` instead.
 

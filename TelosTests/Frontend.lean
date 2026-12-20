@@ -1,11 +1,12 @@
 import ReaderCheck.Eunoia
 import TelosTests.ProofCheck
+import TelosTests.PrintedProof
 import Telos
 
 /-!
 # Tests of the front end and of proof output
 
-Telos checks the printed refutation with `ProofCheck.check`.
+These tests check the printed refutation with `ProofCheck.check`.
 `scripts/check/proofs.py` independently checks the proofs with Ethos.
 -/
 
@@ -90,12 +91,14 @@ def script : String := "
 (simplify (str.len s))
 "
 
-/-- The output of each query, and whether its proof was printed. -/
+/-- The output of each query, and whether Logos accepts its printed proof. -/
 def results : Option (List (Except String String × Bool)) := do
   let sc ← (readScript script).toOption
   return sc.queries.map fun q =>
     let r := simplify sc q true
-    (r.output, match r.proof with | some (.ok _) => true | _ => false)
+    (r.output, match r.proof with
+      | some (.ok text) => (ProofCheck.validate ((text.drop 2).dropEnd 2).toString).isOk
+      | _ => false)
 
 #guard (results.map fun rs => rs.map (·.1.toOption)) == some [
   some "a",

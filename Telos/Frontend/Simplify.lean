@@ -1,5 +1,4 @@
 import Telos.Core.Proof.Shared
-import Telos.Frontend.ProofCheck
 import Telos.Core.Node.CheckedType
 import Telos.Frontend.Script
 import Telos.Core.Node.PrintLet
@@ -13,10 +12,6 @@ Rewrites the term of each `(simplify t)` of a script (`Telos/Frontend/Script.lea
 as cvc5 does, optionally with its CPC proof.
 -/
 
-open Eo
-open Logos
-open SmtEval
-
 namespace Telos.Frontend
 
 /-- The result of simplifying one term. -/
@@ -28,7 +23,7 @@ structure Result where
 as cvc5's `get-proof` prints a proof. -/
   proof : Option (Except String String) := none
 
-/-- Rewrite `t` and optionally print and check its CPC proof. -/
+/-- Rewrite `t` and optionally print its CPC proof. -/
 def simplify (sc : Script) (q : Query) (withProof : Bool) (strictUserPatterns : Bool := false) : Result :=
   match q.node with
   | .error e => { source := q.source, output := .error e }
@@ -41,7 +36,6 @@ def simplify (sc : Script) (q : Query) (withProof : Bool) (strictUserPatterns : 
         some (do
           let steps ← Proof.emitProof r rewriterExt
           let text := Proof.renderShared sc.names sc.decls steps t r.1
-          ProofCheck.validate text
           pure ("(\n" ++ text ++ ")\n"))
         else none
       { source := q.source, output := .ok (r.1.toSmtLibLet sc.dtNames), proof }

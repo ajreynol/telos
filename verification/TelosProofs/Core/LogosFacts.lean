@@ -32,6 +32,15 @@ open SmtEval
 
 namespace Telos
 
+/-- The side condition of a step of a rule that asks of its arguments only that
+they translate (the default of Logos's generated check, `hr` by `rfl`). -/
+theorem cmdTranslationOk_of_args {r : CRule} {args : CArgList} {premises : CIndexList}
+    (h : cArgListTranslationOk args)
+    (hr : __eo_translatable_rule_args r args = __eo_translatable_args args := by rfl) :
+    cmdTranslationOk (CCmd.step r args premises) := by
+  show __eo_translatable_rule_args r args = true
+  rw [hr, cArgListTranslationOk_iff]; exact h
+
 /-- Logos's `smt_value_rel`: the values are equal (extensionally, for regular
 languages). -/
 def SmtValueRel (v w : SmtValue) : Prop :=
