@@ -85,6 +85,15 @@ def funSig : TypeNode → List TypeNode × TypeNode
   | .function a r => let (as, R) := funSig r; (a :: as, R)
   | T => ([], T)
 
+/-- Read the constructor and its arguments in declaration order. -/
+private def constructorParts : MVal → List MVal → Option (ModelDatatype × Nat × List (TypeNode × MVal))
+  | .app f a, args => constructorParts f (a :: args)
+  | .dtc D i, args => do
+    let fields ← D.fields? i
+    guard (fields.length == args.length)
+    return (D, i, fields.zip args)
+  | _, _ => none
+
 mutual
 /-- The value `v` of type `T`, in SMT-LIB syntax, as cvc5 prints values. -/
 partial def valueStr (C : PrintCtx) (T : TypeNode) (v : MVal) : String :=
@@ -115,17 +124,16 @@ partial def valueStr (C : PrintCtx) (T : TypeNode) (v : MVal) : String :=
     match ((v.seqElems.map (·.2)).getD []).map fun e => s!"(seq.unit {valueStr C E e})" with
     | [e] => e
     | es => "(seq.++ " ++ " ".intercalate es ++ ")"
-  | v@(.dtc ..), T | v@(.app ..), T =>
-    match v.head with
-    | .dtc _ i =>
-      let fields := (T.dtFields? i).getD []
-      let args := (List.range fields.length).filterMap fun k => v.argNth k fields.length
-      let name := C.N.consName T i
+  | v@(.dtc ..), _ | v@(.app ..), _ =>
+    match constructorParts v [] with
+    | some (D, i, args) =>
+      let name := if D.val.isTuple then "tuple" else C.N.consName D.val i
       if args.isEmpty then
-        if C.N.isParametric T then s!"(as {name} {T.toSmtLibWith C.N})" else name
+        if D.val.isTuple then "tuple.unit"
+        else if C.N.isParametric D.val then s!"(as {name} {D.val.toSmtLibWith C.N})" else name
       else
-        "(" ++ " ".intercalate (name :: (fields.zip args).map fun (F, a) => valueStr C F a) ++ ")"
-    | _ => "?"
+        "(" ++ " ".intercalate (name :: args.map fun (F, a) => valueStr C F a) ++ ")"
+    | none => "?"
   | v@(.aconst ..), T | v@(.astore ..), T =>
     -- (as its canonical map: the last store at each index, and none of the
     -- default)
@@ -170,7 +178,7 @@ partial def uvalsOf (M : Model) (s : Nat) : List Nat :=
   let rec go (v : MVal) : List Nat := match v with
     | .uval s' i => if s' == s then [i] else []
     | .app f a => go f ++ go a
-    | .sins e r => go e ++ go r
+    | .sins e r | .qcons e r => go e ++ go r
     | .aconst _ d => go d
     | .astore a i e => go a ++ go i ++ go e
     | _ => []

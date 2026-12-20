@@ -1,0 +1,5 @@
+sat
+(
+(define-fun pair () (Tuple Int Bool) (tuple 42 true))
+)
+((pair (tuple 42 true)) (tuple.unit tuple.unit) ((tuple 7) (tuple 7)) ((tuple pair (tuple false 2)) (tuple (tuple 42 true) (tuple false 2))) ((seq.unit pair) (seq.unit (tuple 42 true))))

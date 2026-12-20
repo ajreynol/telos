@@ -17,7 +17,7 @@ script's first comment, when it has one, says what it tests.
   `models`, `dump-models`, `model-preprocessed`, `arrays-models`,
   `arrays-bool-index`, `arrays-string-index`, `arrays-distinct-classes`, `bv-purify-slice-model`,
   `opaque-bv-unknown`, `seq-nth-out-of-bounds`, `set-choose`,
-  `set-choose-string`, `sequence-pattern-values`, `tuples`.
+  `set-choose-string`, `sequence-pattern-values`, `tuples`, `tuple-outputs`.
 - Theories: arrays (`arrays-row-unsat`), bit-vectors (`opaque-bv-arrays`,
   `distinct-blast`, `bv-shared-sum`), nonlinear arithmetic (`nl-compare-pattern-skolem`,
   `nl-flatten-cyclic-subst`, `nl-cong-product-prefix`), sets (`set-choose-unsat`), sequences

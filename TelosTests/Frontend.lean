@@ -213,6 +213,12 @@ private def quantifiedWitness : Node :=
   | some (.bool true) => true
   | _ => false
 
+-- Representatives can occur solely as elements of a sequence.
+#guard
+  let s := Solver.MVal.mkSeq ⟨.sort 1, rfl⟩ [.uval 1 7, .uval 1 3, .uval 1 7]
+  let M := (Solver.setConst "s" (.sequence (.sort 1)) s {}).model
+  uvalsOf M 1 == [3, 7] && (uvalsOf M 2).isEmpty
+
 private def unsupportedUniversal : Node :=
   Node.mkNode .FORALL #[Node.mkNode .BOUND_VAR_LIST #[Node.boundVar "x" .integer], Node.mkTrue]
 
