@@ -383,6 +383,59 @@ def forallNode (vars : Array Node) (body : Node) : Node :=
 def existsNode (vars : Array Node) (body : Node) : Node :=
   mkNode .EXISTS #[mkNode .BOUND_VAR_LIST vars, body]
 
+/-- The conjuncts of `n`: the conjuncts of a conjunction, flattened, without
+`true`; any other node is its own conjunct. -/
+def conjuncts : Node → List Node
+  | .app (.kind .AND) cs => cs.attach.toList.flatMap fun ⟨c, _⟩ => conjuncts c
+  | .const (.boolean true) => []
+  | n => [n]
+termination_by n => sizeOf n
+decreasing_by have := Array.sizeOf_lt_of_mem ‹_›; simp_all; omega
+
+/-- The conjuncts of `n`, then `acc`. -/
+private def conjunctsInto : Node → List Node → List Node
+  | .app (.kind .AND) cs, acc => cs.attach.foldr (fun ⟨c, _⟩ acc => conjunctsInto c acc) acc
+  | .const (.boolean true), acc => acc
+  | n, acc => n :: acc
+termination_by n => sizeOf n
+decreasing_by have := Array.sizeOf_lt_of_mem ‹_›; simp_all; omega
+
+private theorem conjunctsInto_eq (n : Node) (acc : List Node) :
+    conjunctsInto n acc = conjuncts n ++ acc := by
+  fun_induction conjuncts n generalizing acc with
+  | case1 cs ih =>
+    rw [conjunctsInto, ← Array.foldr_toList]
+    have key : ∀ (l : List {c // c ∈ cs}) (acc : List Node),
+        l.foldr (fun ⟨c, _⟩ acc => conjunctsInto c acc) acc =
+          (l.flatMap fun ⟨c, _⟩ => conjuncts c) ++ acc := by
+      intro l acc
+      induction l with
+      | nil => rfl
+      | cons c l hl => simp [hl, ih c.1 c.2]
+    exact key _ _
+  | case2 => simp [conjunctsInto]
+  | case3 n h₁ h₂ => simp [conjunctsInto]
+
+private def conjunctsFast (n : Node) : List Node := conjunctsInto n []
+
+/-- Compiled code collects the conjuncts in one list: `flatMap` copies them once
+for each conjunction they are below, which is quadratic in deep ones. -/
+@[csimp] private theorem conjuncts_eq_fast : @conjuncts = @conjunctsFast := by
+  funext n; simp [conjunctsFast, conjunctsInto_eq]
+
+/-- Every conjunction of `n`, at the conjunction levels, has at least two
+conjuncts (as a conjunction must, to translate). -/
+def andShapeOk : Node → Bool
+  | .app (.kind .AND) cs => 2 ≤ cs.size && cs.attach.all fun ⟨c, _⟩ => andShapeOk c
+  | _ => true
+termination_by n => sizeOf n
+decreasing_by have := Array.sizeOf_lt_of_mem ‹_›; simp_all; omega
+
+/-- Whether `n` is a conjunction `(and …)`. -/
+def isAndApp : Node → Bool
+  | .app (.kind .AND) _ => true
+  | _ => false
+
 end Node
 
 end Telos

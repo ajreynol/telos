@@ -1,9 +1,5 @@
-import Telos.Solver.Expr.DType
-import Telos.Core.Node.CheckedType
 import Std.Data.HashMap
-import Std.Data.HashSet
-import Telos.Core.Node.Key
-import Telos.Core.Node.FastType
+import Telos.Core.Node.CheckedType
 import Telos.Solver.Theory.Strings.Regex
 
 /-!

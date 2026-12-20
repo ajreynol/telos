@@ -1,3 +1,4 @@
+import Telos.Solver.Theory.Model
 import Telos.Solver.Theory.TheoryPreprocessor
 import Telos.Solver.Theory.Quantifiers.LemmaProof
 

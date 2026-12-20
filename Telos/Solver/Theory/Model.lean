@@ -1,3 +1,4 @@
+import Telos.Solver.Expr.DType
 import Telos.Solver.Theory.ModelEval
 import Telos.Solver.Theory.Uf.EqualityEngine
 
@@ -927,6 +928,17 @@ def buildModel (ee : Uf.EE.EqualityEngine) (relevant : Std.HashSet Key) (syms : 
     (arith : Array (Node × Rat) := #[]) (asserted : Array Node := #[])
     (bv : Array (Node × MVal) := #[]) : Model :=
   buildModelWithValues ee (classValues ee arith (bv := bv)) relevant syms defs inputs arith asserted bv
+
+/-- The finite interpretation of the equality engine's classes and function tables. -/
+def buildFiniteModel (ee : Uf.EE.EqualityEngine) (vals : Std.HashMap Nat MVal) (syms : List Node)
+    (defs : List (Node × Node)) (inputs : List Node) (asserted : Array Node)
+    (bv : Array (Node × MVal) := #[]) : Model :=
+  let model := buildModelWithValues ee vals (relevantTerms asserted) syms defs inputs #[] asserted bv
+  let usortElements := vals.fold (fun dom _ v => match v with
+    | .uval s (i + 1) => dom.alter s fun vs => some ((i + 1) :: vs.getD [])
+    | .uval s 0 => if dom.contains s then dom else dom.insert s []
+    | _ => dom) ({} : Std.HashMap Nat (List Nat))
+  { model with usortElements := usortElements.map fun _ vs => vs.mergeSort }
 
 /-- The free constants of nodes. -/
 partial def freeConsts (ns : List Node) : List Node :=

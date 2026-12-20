@@ -1,3 +1,4 @@
+import Telos.Solver.Theory.Model
 import Telos.Solver.Theory.Quantifiers.FiniteModel
 import Telos.Frontend.Script
 import Telos.Core.Node.CheckedType

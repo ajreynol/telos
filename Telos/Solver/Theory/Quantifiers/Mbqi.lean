@@ -1,5 +1,5 @@
-import Telos.Solver.Theory.Model
-import Telos.Core.Node.CheckedType
+import Telos.Core.Node.FastType
+import Telos.Solver.Theory.ModelEval
 
 /-!
 # Model-based quantifier instantiation
@@ -41,7 +41,7 @@ def tableTerm (M : Model) : List Node → MVal → Option Node
       tableCases (tableTerm M args) a d t.entries
   | _ :: _, _ => none
 
-/-- A binder's Logos name and type, and the corresponding query constant. -/
+/-- A binder's name and declared sort, and the corresponding query constant. -/
 abbrev Binding := (String × TypeNode) × Node
 
 def supported (k : Kind) : Bool :=

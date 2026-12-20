@@ -160,7 +160,10 @@ constants, auxiliary symbols, function tables and aggregate values. A
 function and its nested tables share validated sorts. Quantifier environments
 and witness search use the binder's declared sort. `MVal.sort?` checks the
 component sorts of sets, sequences and arrays and the constructor fields
-and arity of datatypes and tuples.
+and arity of datatypes and tuples. The value definitions, evaluator,
+sequence operations, finite-domain checking and MBQI queries build with
+Lean, Std and native Telos modules alone. Model construction also imports
+the equality engine. Model printing imports the script reader.
 
 The [soundness proof](../verification/TelosProofs/Solver/Theory/Model.lean)
 interprets these keys and values in Logos. The SMT types and datatype

@@ -1,5 +1,5 @@
 import Telos.Solver.Theory.EngineState
-import Telos.Solver.Theory.Quantifiers.FiniteModel
+import Telos.Solver.Theory.Model
 import Telos.Solver.Theory.Datatypes.LemmaProof
 import Telos.Solver.Theory.Sets.LemmaProof
 import Telos.Solver.Theory.Arrays.LemmaProof

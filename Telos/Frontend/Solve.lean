@@ -1,3 +1,4 @@
+import Telos.Solver.Theory.Model
 import Telos.Frontend.PostAsserts
 import Telos.Solver.Theory.TheoryEngine
 import Telos.Solver.Prop.PropEngine
