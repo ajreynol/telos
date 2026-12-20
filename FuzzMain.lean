@@ -256,11 +256,11 @@ def dtNames : DtNames where
     | "Pair", 0, 0 => some "first" | "Pair", 0, 1 => some "second"
     | "PL", 1, 0 => some "phd" | "PL", 1, 1 => some "ptl"
     | _, _, _ => none
-  sort i := if i == 0 then some "U" else none
-  template d := match d with
-    | "Pair" => some (2, [[.param 0, .param 1]])
-    | "PL" => some (1, [[], [.param 0, .app "PL" [.param 0]]])
-    | _ => none
+  sort i := if i == 0 then some ("U", []) else none
+  instArgs s := match s with
+    | ".par_1_Pair" => [.integer, colorT]
+    | ".par_2_PL" => [.integer]
+    | _ => []
 
 def dtApp (k : Kind) (c : Const) (cs : Array Node) : Node := .app (.node k (.const c)) cs
 def lstNil : Node := dtApp .APPLY_CONSTRUCTOR (.dtCons lstT 0) #[]

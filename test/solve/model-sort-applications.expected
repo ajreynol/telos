@@ -1,0 +1,13 @@
+sat
+(
+; cardinality of |My A| is 1
+; rep: (as |@_My A__0| |My A|)
+; cardinality of U is 2
+; rep: (as @U_0 U)
+; rep: (as @U_1 U)
+(define-fun t () (S |My A|) (as |@(S _My A_)_0| (S |My A|)))
+(define-fun x () U (as @U_1 U))
+(define-fun y () U (as @U_0 U))
+(define-fun z () (S (S U)) (as |@(S (S U))_0| (S (S U))))
+)
+((t (as |@(S _My A_)_0| (S |My A|))) (z (as |@(S (S U))_0| (S (S U)))) (x (as @U_1 U)) (y (as @U_0 U)))

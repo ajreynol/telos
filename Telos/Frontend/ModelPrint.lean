@@ -20,9 +20,8 @@ The model of a `sat` answer (`Telos/Solver/Theory/Model.lean`), printed as cvc5'
 )
 ```
 
-The declared symbols are printed in declaration order: for an uninterpreted
-sort, its cardinality in the model and its values; for a constant or a
-function, its value, as a `define-fun`. A function's value is its table, as
+Print each declared sort's cardinality and representatives, followed by the
+constants and functions as `define-fun` commands in declaration order. A function's value is its table, as
 nested `ite`s over its arguments, one argument at a time (Logos's functions are
 curried). Values are printed against their types, so that a nullary
 constructor of a parametric datatype is `(as nil (List Int))`. A symbol the
@@ -71,7 +70,9 @@ def reStr : TRe → String
   | .comp a => s!"(re.comp {reStr a})"
 
 /-- The name of the value `i` of the uninterpreted sort named `U`. -/
-def uvalName (U : String) (i : Nat) : String := s!"(as @{U}_{i} {U})"
+def uvalName (U : String) (i : Nat) : String :=
+  let name := Eunoia.symbol s!"@{U.replace "|" "_"}_{i}"
+  s!"(as {name} {U})"
 
 structure PrintCtx where
   N : DtNames
@@ -235,22 +236,13 @@ def PrintCtx.of (sc : Script) (M : Model) (finiteModelFind : Bool := false) : Pr
 
 /-- **The model, as cvc5's `get-model` prints it.** -/
 def printModel (sc : Script) (C : PrintCtx) : String := Id.run do
-  let declared : Std.HashMap String Node := sc.declared.foldl (fun m (x, n) => m.insert x n) {}
   let mut lines : Array String := #["("]
-  let mut sortId := 0
-  for sym in sc.symbols do
-    let isSort := sym.decl.startsWith "(declare-sort"
-    if isSort then
-      sortId := sortId + 1
-      let some U := sym.names.head? | continue
-      let count := max 1 (C.indices.get.getD sortId {}).size
-      lines := lines.push s!"; cardinality of {U} is {count}"
-      for i in [:count] do lines := lines.push s!"; rep: {uvalName (Eunoia.symbol U) i}"
-      continue
-    if sym.decl.startsWith "(declare-datatype" then continue
-    for x in sym.names do
-      let some n := declared.get? x | continue
-      if let some d := defineFun C x n then lines := lines.push d
+  for (U, sortId) in sc.declaredSorts do
+    let count := max 1 (C.indices.get.getD sortId {}).size
+    lines := lines.push s!"; cardinality of {U} is {count}"
+    for i in [:count] do lines := lines.push s!"; rep: {uvalName (Eunoia.symbol U) i}"
+  for (x, n) in sc.declared do
+    if let some d := defineFun C x n then lines := lines.push d
   lines := lines.push ")"
   return "\n".intercalate lines.toList
 

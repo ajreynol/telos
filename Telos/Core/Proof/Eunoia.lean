@@ -125,7 +125,10 @@ partial def printSort (N : Names) : TypeNode → String
   | .sequence e => s!"(Seq {printSort N e})"
   | .set e => s!"(Set {printSort N e})"
   | .function a r => s!"(-> {printSort N a} {printSort N r})"
-  | .sort i => symbol ((N.sort i).getD s!"@sort{i}")
+  | .sort i => match N.dt.sort i with
+    | none => s!"@sort{i}"
+    | some (s, []) => symbol s
+    | some (s, args) => "(" ++ " ".intercalate (symbol s :: args.map (printSort N)) ++ ")"
   | .datatype s _ => datatypeName N (printSort N) s
   | .typeRef s => symbol (if N.monomorphicDatatypes then s else DtNames.baseName s)
   | T@(.tuple ..) =>
@@ -156,7 +159,7 @@ partial def printIn (N : Names) (bound : List Term) (t : Term) : String :=
   | .__eo_List => "@List"
   | .__eo_List_nil => "@list.nil"
   | .__eo_List_cons => "@list"
-  | .USort i => symbol ((N.sort i).getD s!"@sort{i}")
+  | .USort i => printSort N (.sort i)
   -- An instance of a parametric datatype (`.par_k_D`) is written `(D T₁ … Tₙ)`.
   | .DatatypeType s _ => datatypeName N (printSort N) (nativeStringToString s)
   | .DatatypeTypeRef s =>

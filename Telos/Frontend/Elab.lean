@@ -126,8 +126,10 @@ def opTable : Std.HashMap String (Array Decl) :=
 structure State where
   /-- The declarations, `define`s and datatypes read so far. -/
   globals : Globals := {}
-  /-- The number of uninterpreted sorts (Logos's `USort`, from `1`). -/
-  sortCount : Nat := 0
+  /-- Sort declarations and applications share one numbering, from 1. -/
+  sorts : Array (String × List TypeNode) := #[]
+  /-- Only declarations of arity zero name a domain of the model. -/
+  declaredSorts : Array (String × Nat) := #[]
   /-- The nodes built, so that equal nodes are shared. -/
   interned : Std.HashMap Key Node := {}
   /-- The bound variables built, by name and sort as written (built once, as
@@ -262,8 +264,11 @@ def maxInstances : Nat := 10000
 /-- The sort of the application of the sort constructor `id` to `args`. -/
 def sortInstance (id : Nat) (args : List TypeNode) : M TypeNode := do
   if let some T := (← get).sortInsts[(id, args)]? then return T
-  let i := (← get).sortCount + 1
-  modify fun st => { st with sortCount := i, sortInsts := st.sortInsts.insert (id, args) (.sort i) }
+  let some (name, _) := (← get).sorts[id - 1]? | throw "unknown sort constructor"
+  let i := (← get).sorts.size + 1
+  modify fun st => { st with
+    sorts := st.sorts.push (name, args),
+    sortInsts := st.sortInsts.insert (id, args) (.sort i) }
   return .sort i
 
 /-- What a field of instance `src` refers to with datatype `k` of block `t`
@@ -920,15 +925,22 @@ inductive Input where
   | cmd (s : Sexp)
   | term (t : Sexp)
 
+/-- Record the actual number of the declaration, including any earlier
+applications of sort constructors in the count. -/
+private def declareSort (x : String) (k : Nat) : M Unit := do
+  let i := (← get).sorts.size + 1
+  modify fun st => { st with
+    sorts := st.sorts.push (x, []),
+    declaredSorts := if k == 0 then st.declaredSorts.push (x, i) else st.declaredSorts }
+  bind x (if k == 0 then .sort (.sort i) else .sortCons i k)
+
 /-- Read a command: a declaration or a definition. Others are ignored. A
 declared constant is returned. -/
 def command (s : Sexp) : M (Option Node) := do
   match s with
   | .expr [.atom "declare-const", .atom x, ty] =>
     if (ty matches .atom "Type") && ((← get).globals.find? "Type").isNone then
-      let i := (← get).sortCount + 1
-      modify fun st => { st with sortCount := i }
-      bind x (.sort (.sort i))
+      declareSort x 0
       return none
     let n ← intern (.var x (← readSort {} ty))
     bind x (.term n)
@@ -939,9 +951,7 @@ def command (s : Sexp) : M (Option Node) := do
     return some n
   | .expr [.atom "declare-sort", .atom x, .atom k] =>
     let some k := k.toNat? | throw s!"bad sort arity {k}"
-    let i := (← get).sortCount + 1
-    modify fun st => { st with sortCount := i }
-    bind x (if k == 0 then .sort (.sort i) else .sortCons i k)
+    declareSort x k
     return none
   | .expr [.atom "declare-datatypes", .expr ds, .expr bodies] =>
     let heads ← ds.mapM fun

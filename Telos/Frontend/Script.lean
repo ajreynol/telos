@@ -116,6 +116,8 @@ structure Script where
   names : Eunoia.Names
   queries : List Query
   dtNames : DtNames := {}
+  /-- Declared uninterpreted sorts of arity zero and their reader IDs. -/
+  declaredSorts : Array (String × Nat) := #[]
   assertions : List Assertion := []
   /-- The logic of `set-logic`. -/
   logic : Option String := none
@@ -540,7 +542,9 @@ def readConstructors (cs : Sexp) : Except String DtDeclared := do
 types that do not occur in any constant's declaration. -/
 def mkDtNames (dts : Array (String × DtDeclared)) (st : Elab.State) : DtNames :=
   let instOf := st.instOf
-  { cons := fun d i => (dts.find? (·.1 == d)) >>= fun (_, dd) => dd.cons[i]? |>.map (·.1)
+  let sorts := st.sorts
+  { sort := fun i => sorts[i - 1]?
+    cons := fun d i => (dts.find? (·.1 == d)) >>= fun (_, dd) => dd.cons[i]? |>.map (·.1)
     sel := fun d i j => (dts.find? (·.1 == d)) >>= fun (_, dd) => dd.cons[i]? >>= fun (_, ss) => ss[j]? |>.map (·.1)
     instArgs := fun s => ((instOf.get? s).map (·.2.2)).getD [] }
 
@@ -555,9 +559,8 @@ partial def hasFnValue (macros : List String) : Sexp → Bool
 of terms (`Elab.readInputs`), whose results are the items (`Prepared.items`) in order. -/
 structure Prepared where
   decls : Array String := #[]
-  /-- The declared constants (and functions), and sorts, in order. -/
+  /-- The declared constants and functions in order. -/
   consts : Array String := #[]
-  sorts : Array String := #[]
   dts : Array (String × DtDeclared) := #[]
   /-- The terms read (assertions, queries, the terms of `get-value`, the
   declared constants), in order, with their sources. -/
@@ -582,7 +585,7 @@ def prepareScript (input : String) (cvc5Output : Bool := false) : Except String 
   let ss := Profile.time "frontend" (fun _ => "desugar") fun _ => desugar ss
   let mut decls := #[]
   let mut consts : Array String := #[]
-  let mut sorts : Array String := #[]
+  let mut typeDeclared := false
   let mut dts : Array (String × DtDeclared) := #[]
   -- the sources of the terms read (assertions, queries, the terms of
   -- `get-value`, the declared constants), in order
@@ -667,9 +670,9 @@ def prepareScript (input : String) (cvc5Output : Bool := false) : Except String 
         -- a sort (Eunoia's `(declare-const x Type)`), unless `Type` is a sort the
         -- script declared, as Logos's parser reads it then: its constants are
         -- numbered with the others (`constName`)
-        let isSort := (ty matches .atom "Type") && !sorts.contains "Type"
+        let isSort := (ty matches .atom "Type") && !typeDeclared
         direct := direct.push (.cmd s)
-        if isSort then sorts := sorts.push x else consts := consts.push x
+        if isSort then typeDeclared := typeDeclared || x == "Type" else consts := consts.push x
         decls := decls.push (sexpText s)
         symbols := symbols.push ⟨[x], sexpText (.expr [.atom "declare-fun", .atom x, .expr [], ty])⟩
         if !isSort then
@@ -684,7 +687,7 @@ def prepareScript (input : String) (cvc5Output : Bool := false) : Except String 
         items := items.push (.decl, x)
       | .expr [.atom "declare-sort", .atom x, _] =>
         direct := direct.push (.cmd s)
-        sorts := sorts.push x
+        typeDeclared := typeDeclared || x == "Type"
         let src := sexpText s
         decls := decls.push src
         symbols := symbols.push ⟨[x], src⟩
@@ -732,7 +735,7 @@ def prepareScript (input : String) (cvc5Output : Bool := false) : Except String 
         else throw s!"unsupported command: {sexpText s}"
       | _ => throw s!"unsupported command: {sexpText s}"
     | _ => throw s!"unsupported command: {sexpText s}"
-  return { decls, consts, sorts, dts, items, cmds, produceModels,
+  return { decls, consts, dts, items, cmds, produceModels,
            produceProofs, options, logic, decision, symbols, inputs := direct }
 
 /-- The script, from the nodes of its items (or why each was not read). -/
@@ -755,9 +758,9 @@ def Prepared.build (p : Prepared) (reads : Array (Except String Node)) (st : Ela
     | .inr (true, is) => .simplify (byItem.get? (is.headD 0) |>.getD ⟨"", .error "internal error: a lost query"⟩)
     | .inr (false, is) => .getValue (is.map fun i => (byItem.get? i).getD ⟨"", .error "internal error: a lost term"⟩)
   let declared := declaredR.reverse
-  let dtNames := { mkDtNames p.dts st with sort := fun i => p.sorts[i - 1]? }
-  let names : Eunoia.Names := { sort := fun i => p.sorts[i - 1]?, dt := dtNames }
-  { decls := p.decls.toList, names, queries := queriesR.reverse, dtNames,
+  let dtNames := mkDtNames p.dts st
+  { decls := p.decls.toList, names := { dt := dtNames }, queries := queriesR.reverse, dtNames,
+    declaredSorts := st.declaredSorts,
     assertions := assertionsR.reverse, logic := p.logic, decision := p.decision,
     symbols := p.symbols.toList, declared, commands, produceModels := p.produceModels,
     produceProofs := p.produceProofs, options := p.options }

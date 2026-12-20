@@ -165,8 +165,8 @@ the script's `declare-datatypes`. -/
 structure DtNames where
   cons : String → Nat → Option String := fun _ _ => none
   sel : String → Nat → Nat → Option String := fun _ _ _ => none
-  /-- The names of uninterpreted sorts, which Logos numbers. -/
-  sort : Nat → Option String := fun _ => none
+  /-- The constructor and closed arguments of each numbered sort. -/
+  sort : Nat → Option (String × List TypeNode) := fun _ => none
   /-- The closed arguments of an instance, including parameters that occur
   only in other instances or in no field at all. -/
   instArgs : String → List TypeNode := fun _ => []
@@ -188,7 +188,10 @@ def DtNames.baseName (s : String) : String := (parInstanceOf s).getD s
 /-- A type in SMT-LIB syntax, with `N` naming uninterpreted sorts and the
 instances of parametric datatypes. -/
 partial def TypeNode.toSmtLibWith (N : DtNames) : TypeNode → String
-  | .sort i => (N.sort i).getD s!"U{i}"
+  | .sort i => match N.sort i with
+    | none => s!"U{i}"
+    | some (s, []) => s
+    | some (s, args) => "(" ++ String.intercalate " " (s :: args.map (·.toSmtLibWith N)) ++ ")"
   | .array i e => s!"(Array {i.toSmtLibWith N} {e.toSmtLibWith N})"
   | .sequence e => s!"(Seq {e.toSmtLibWith N})"
   | .set e => s!"(Set {e.toSmtLibWith N})"
@@ -295,8 +298,7 @@ their names (`constId`), and variables are bound: they are printed as
 `(@var "x" T)` outside their binder (the signature's
 `(define @var ((s String) (T Type)) (eo::var s T))`). -/
 structure Eunoia.Names where
-  sort : Nat → Option String := fun _ => none
-  /-- The names of datatype constructors and selectors. -/
+  /-- The names of sorts, datatype constructors and selectors. -/
   dt : DtNames := {}
   overloaded : Std.HashSet String := {}
   /-- Print the concrete datatype blocks used by the checker, including its
