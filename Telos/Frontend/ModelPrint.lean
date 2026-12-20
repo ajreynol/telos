@@ -76,9 +76,12 @@ def uvalName (U : String) (i : Nat) : String := s!"(as @{U}_{i} {U})"
 structure PrintCtx where
   N : DtNames
   M : Model
-  /-- The number of a value of an uninterpreted sort, as printed: cvc5's
-  values of a sort are `@U_0`, `@U_1`, …, in order. -/
-  uIdx : Nat → Nat → Nat := fun _ i => i
+  /-- Dense printed indices, computed once if a sort is printed. -/
+  indices : Thunk (Std.HashMap Nat (Std.HashMap Nat Nat)) := Thunk.mk fun _ => {}
+
+/-- The number of a value of sort `s` in the displayed model. -/
+def PrintCtx.uIdx (C : PrintCtx) (s i : Nat) : Nat :=
+  (C.indices.get.getD s {}).getD i i
 
 /-- The argument types and the range of a function type. -/
 def funSig : TypeNode → List TypeNode × TypeNode
@@ -169,19 +172,32 @@ partial def funBody (C : PrintCtx) (xs : List (TypeNode × String)) (R : TypeNod
   | _ :: _, v => valueStr C R v
 end
 
-/-- The values of the uninterpreted sort `s` that occur in the model. -/
-partial def uvalsOf (M : Model) (s : Nat) : List Nat :=
-  if M.usortElements.contains s then M.sortElements s else
-  let rec go (v : MVal) : List Nat := match v with
-    | .uval s' i => if s' == s then [i] else []
-    | .app f a => go f ++ go a
-    | .sins e r | .qcons e r => go e ++ go r
-    | .aconst _ d => go d
-    | .astore a i e => go a ++ go i ++ go e
-    | _ => []
-  let fromConsts := M.consts.toList.flatMap fun (_, _, v) => go v
-  let fromFuns := M.funs.toList.flatMap fun t => go t.default ++ t.entries.flatMap fun (a, b) => go a ++ go b
-  (fromConsts ++ fromFuns).foldl (fun acc i => if acc.contains i then acc else acc ++ [i]) [] |>.mergeSort
+/-- Assign dense indices to the elements of each uninterpreted sort, in
+increasing order. For a finite certificate respect its explicit domain.
+Sequence reads outside the bounds can introduce elements of their own. -/
+def uvalIndices (M : Model) : Std.HashMap Nat (Std.HashMap Nat Nat) := Id.run do
+  let mut seen := {}
+  for (_, _, v) in M.consts do seen := collect v seen
+  for (_, _, v) in M.others do seen := collect v seen
+  for t in M.funs do
+    seen := collect t.default seen
+    for (a, v) in t.entries do seen := collect v (collect a seen)
+  for (seq, entries) in M.oobSeqNth do
+    seen := collect seq seen
+    for (_, v) in entries do seen := collect v seen
+  let mut result := seen.map fun _ elems => number elems.toList.mergeSort
+  for (s, _) in M.usortElements do result := result.insert s (number (M.sortElements s))
+  return result
+where
+  number (xs : List Nat) : Std.HashMap Nat Nat :=
+    xs.foldl (fun m i => m.insert i m.size) {}
+  collect (v : MVal) (acc : Std.HashMap Nat (Std.HashSet Nat)) : Std.HashMap Nat (Std.HashSet Nat) :=
+    match v with
+    | .uval s i => acc.alter s fun xs => some ((xs.getD {}).insert i)
+    | .app a b | .sins a b | .qcons a b => collect b (collect a acc)
+    | .aconst _ d => collect d acc
+    | .astore a i e => collect e (collect i (collect a acc))
+    | _ => acc
 
 /-- The `define-fun` of a declared symbol `x` (with its node, for its type). -/
 def defineFun (C : PrintCtx) (x : String) (n : Node) : Option String := do
@@ -197,7 +213,7 @@ def defineFun (C : PrintCtx) (x : String) (n : Node) : Option String := do
 /-- The context of printing the model `M`. -/
 def PrintCtx.of (sc : Script) (M : Model) : PrintCtx :=
   let M := M.withDefaults sc.declared
-  { N := sc.dtNames, M, uIdx := fun s i => ((uvalsOf M s).idxOf? i).getD i }
+  { N := sc.dtNames, M, indices := Thunk.mk fun _ => uvalIndices M }
 
 /-- **The model, as cvc5's `get-model` prints it.** -/
 def printModel (sc : Script) (C : PrintCtx) : String := Id.run do
@@ -209,10 +225,9 @@ def printModel (sc : Script) (C : PrintCtx) : String := Id.run do
     if isSort then
       sortId := sortId + 1
       let some U := sym.names.head? | continue
-      let vs := uvalsOf C.M sortId
-      let vs := if vs.isEmpty then [0] else vs
-      lines := lines.push s!"; cardinality of {U} is {vs.length}"
-      for i in vs do lines := lines.push s!"; rep: {uvalName (Eunoia.symbol U) (C.uIdx sortId i)}"
+      let count := max 1 (C.indices.get.getD sortId {}).size
+      lines := lines.push s!"; cardinality of {U} is {count}"
+      for i in [:count] do lines := lines.push s!"; rep: {uvalName (Eunoia.symbol U) i}"
       continue
     if sym.decl.startsWith "(declare-datatype" then continue
     for x in sym.names do

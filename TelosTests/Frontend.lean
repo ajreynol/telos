@@ -217,7 +217,16 @@ private def quantifiedWitness : Node :=
 #guard
   let s := Solver.MVal.mkSeq ⟨.sort 1, rfl⟩ [.uval 1 7, .uval 1 3, .uval 1 7]
   let M := (Solver.setConst "s" (.sequence (.sort 1)) s {}).model
-  uvalsOf M 1 == [3, 7] && (uvalsOf M 2).isEmpty
+  let indices := uvalIndices M
+  let us := indices.getD 1 {}
+  us.size == 2 && us.get? 3 == some 0 && us.get? 7 == some 1 && !indices.contains 2
+
+-- The finite certificate's order takes precedence over the values seen
+-- in tables, and includes zero even when no declaration refers to it.
+#guard
+  let M : Solver.Model := { usortElements := ({} : Std.HashMap Nat (List Nat)).insert 1 [8, 4] }
+  let us := (uvalIndices M).getD 1 {}
+  us.size == 3 && us.get? 0 == some 0 && us.get? 8 == some 1 && us.get? 4 == some 2
 
 private def unsupportedUniversal : Node :=
   Node.mkNode .FORALL #[Node.mkNode .BOUND_VAR_LIST #[Node.boundVar "x" .integer], Node.mkTrue]

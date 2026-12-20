@@ -1,0 +1,8 @@
+sat
+(
+; cardinality of U is 2
+; rep: (as @U_0 U)
+; rep: (as @U_1 U)
+(define-fun s () (Seq U) (as seq.empty (Seq U)))
+)
+(((seq.nth s 0) (as @U_1 U)) ((seq.nth s 1) (as @U_0 U)))

@@ -1,0 +1,10 @@
+; The only observed elements of U are out-of-bounds reads.
+(set-logic ALL)
+(set-option :produce-models true)
+(declare-sort U 0)
+(declare-const s (Seq U))
+(assert (= s (as seq.empty (Seq U))))
+(assert (distinct (seq.nth s 0) (seq.nth s 1)))
+(check-sat)
+(get-model)
+(get-value ((seq.nth s 0) (seq.nth s 1)))
