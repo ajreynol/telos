@@ -228,6 +228,15 @@ private def quantifiedWitness : Node :=
   let us := (uvalIndices M).getD 1 {}
   us.size == 3 && us.get? 0 == some 0 && us.get? 8 == some 1 && us.get? 4 == some 2
 
+-- With finite model finding, a datatype can be checked by ordinary
+-- evaluation. Its fields can include elements absent from the finite domain.
+#guard
+  let M : Solver.Model := { usortElements := ({} : Std.HashMap Nat (List Nat)).insert 1 [8] }
+  let T := TypeNode.mkTuple [.sort 1, .sort 1, .sort 1]
+  let v := Solver.dtValue T 0 [.uval 1 3, .uval 1 8, .uval 1 0]
+  let us := (uvalIndices M v.toList).getD 1 {}
+  us.size == 3 && us.get? 0 == some 0 && us.get? 8 == some 1 && us.get? 3 == some 2
+
 -- The implicit default for another index must not alias the only recorded
 -- element when both are printed. Repeated queries share the evaluation.
 #guard

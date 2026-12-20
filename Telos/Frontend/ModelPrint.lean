@@ -175,9 +175,9 @@ partial def funBody (C : PrintCtx) (xs : List (TypeNode × String)) (R : TypeNod
   | _ :: _, v => valueStr C R v
 end
 
-/-- Assign dense indices to the elements of each uninterpreted sort, in
-increasing order. For a finite certificate respect its explicit domain.
-Sequence reads outside the bounds can introduce elements of their own. -/
+/-- Assign dense indices to the elements of each uninterpreted sort. Keep
+the finite certificate's explicit domain first. Ordinary evaluation can also
+return elements nested in datatypes or chosen for out-of-bounds reads. -/
 def uvalIndices (M : Model) (results : List MVal := []) : Std.HashMap Nat (Std.HashMap Nat Nat) := Id.run do
   let mut seen := {}
   for v in results do seen := collect v seen
@@ -189,12 +189,14 @@ def uvalIndices (M : Model) (results : List MVal := []) : Std.HashMap Nat (Std.H
   for (seq, entries) in M.oobSeqNth do
     seen := collect seq seen
     for (_, v) in entries do seen := collect v seen
-  let mut result := seen.map fun _ elems => number elems.toList.mergeSort
-  for (s, _) in M.usortElements do result := result.insert s (number (M.sortElements s))
+  let mut result : Std.HashMap Nat (Std.HashMap Nat Nat) := {}
+  for (s, _) in M.usortElements do result := result.insert s (number {} (M.sortElements s))
+  for (s, elems) in seen do
+    result := result.insert s (number (result.getD s {}) elems.toList.mergeSort)
   return result
 where
-  number (xs : List Nat) : Std.HashMap Nat Nat :=
-    xs.foldl (fun m i => m.insert i m.size) {}
+  number (indices : Std.HashMap Nat Nat) (xs : List Nat) : Std.HashMap Nat Nat :=
+    xs.foldl (fun m i => m.insertIfNew i m.size) indices
   collect (v : MVal) (acc : Std.HashMap Nat (Std.HashSet Nat)) : Std.HashMap Nat (Std.HashSet Nat) :=
     match v with
     | .uval s i => acc.alter s fun xs => some ((xs.getD {}).insert i)
