@@ -12,24 +12,13 @@ Library code that Lean specialized while compiling a Logos module (a map with
 String keys, made for Logos's parser and reused by telos) is not Logos code: it
 is not counted, but the Logos functions it calls are, as its caller's.
 
-Sites are grouped by caller: solving, and the front end and proof printing
-(Main.lean, Telos/Frontend/, Telos/Core/Proof/), where translating to Logos is
-allowed (docs/design.md, Roadmap). --check-baseline fails when a group's count
-by purpose is above logos-runtime-baseline.json, that is, on new run-time Logos
-calls; after removing some, record the lower counts with --update-baseline.
-CI runs it.
-
-It also counts the places that use Logos terms (the inductive types of namespace
-`Eo`: `Term`, the CPC commands, ...): the declarations of telos's compiled code
-that translate nodes to Logos terms, read terms back into nodes, or work on them,
-by area. The goal is to remove these translations while solving (docs/design.md,
-End goal). --check-baseline also fails when an area has more of them than
-recorded. The front end is exempt from this term count because it uses terms
-only to check and print proofs on request.
-
-Also count solving code's calls into Telos's CPC replay helpers by caller
-file. A single site can serve many rules. These are calls to Telos, counted
-separately from Logos references. --check-baseline enforces both counts.
+CI checks Logos references by purpose for both solving and the front end
+(including proof export). It also counts declarations that handle Logos terms
+and types by area and calls to Telos's CPC replay helpers by caller file.
+For Main, trace named references to uses of terms and types separately from
+uses of CPC rule and operator identifiers. A single site
+can serve many rules. --check-baseline fails when a count increases. After
+removing sites, record the lower counts with --update-baseline.
 
 By default builds all production Lean modules first (no verification/Mathlib
 build), then reports calls from category (2). --scope all also reports callers
@@ -116,7 +105,7 @@ def term_area(module: str) -> str:
     if category_of(path) == "spec":
         return "TCB/spec: the translation"
     if path == "Main.lean" or path.startswith("Telos/Frontend/"):
-        return "front end (proof checking and printing, on request)"
+        return "front end"
     if path.startswith("Telos/Core/Proof/"):
         return "proof printing"
     if path.startswith(("Telos/Core/Native/", "Telos/Core/Check/", "Telos/Core/LogosNative")):
@@ -130,9 +119,6 @@ def term_area(module: str) -> str:
     if path.startswith("Telos/Solver/"):
         return "solver certificates"
     return "rewriter and preprocessing steps"
-
-
-FREE_AREAS = {"front end (proof checking and printing, on request)"}
 
 
 def source_decl(name: str) -> str:
@@ -151,7 +137,7 @@ def is_replay(row: dict) -> bool:
     """Count entry into the replay API, not calls within its implementation."""
     if row["target_module"] not in {"Telos.Core.Step.Certified", "Telos.Core.Check.FastCheck"}:
         return False
-    return (group(row) == "solving" and source_decl(row["callee"]) in REPLAY_API
+    return (source_decl(row["callee"]) in REPLAY_API
             and source_decl(row["caller"]) not in REPLAY_API)
 
 
@@ -168,8 +154,7 @@ def term_places(rows: list[dict]) -> dict[str, dict[str, set[str]]]:
 
 
 def term_counts(places) -> dict[str, int]:
-    return {area: sum(len(ds) for ds in mods.values()) for area, mods in sorted(places.items())
-            if area not in FREE_AREAS}
+    return {area: sum(len(ds) for ds in mods.values()) for area, mods in sorted(places.items())}
 
 
 def by_purpose(rows: list[dict]) -> dict[str, dict[str, int]]:
@@ -179,15 +164,9 @@ def by_purpose(rows: list[dict]) -> dict[str, dict[str, int]]:
     return dict(counts)
 
 
-def spec_paths(rows: list[dict], logos_spec: set[str]) -> dict[str, list[str]]:
-    """One shortest named-reference path to a spec function, including cycles."""
-    reverse = defaultdict(set)
-    paths = {}
-    for row in rows:
-        caller, callee = row["caller"], row["callee"]
-        reverse[callee].add(caller)
-        if is_spec(row["target_module"], logos_spec):
-            paths[callee] = [callee]
+def paths_to(reverse, targets: set[str]) -> dict[str, list[str]]:
+    """One shortest named-reference path to a target, including cycles."""
+    paths = {name: [name] for name in targets}
     todo = deque(sorted(paths))
     while todo:
         callee = todo.popleft()
@@ -199,9 +178,16 @@ def spec_paths(rows: list[dict], logos_spec: set[str]) -> dict[str, list[str]]:
 
 
 def analyze(rows: list[dict], logos_spec: set[str], scope: str) -> dict:
+    main = {r["caller"] for r in rows if r["module"] == "Main"}
     term_rows = [r for r in rows if "term_use" in r]
     rows = [r for r in rows if "term_use" not in r]
-    paths = spec_paths(rows, logos_spec)
+    reverse = defaultdict(set)
+    for row in rows:
+        reverse[row["callee"]].add(row["caller"])
+    paths = paths_to(reverse, {r["callee"] for r in rows if is_spec(r["target_module"], logos_spec)})
+    # Follow through the specification and unused-by-default helpers too.
+    terms = paths_to(reverse, {r["caller"] for r in term_rows if r["term_use"] != "identifier"})
+    main_paths = [terms[name] for name in sorted(main & terms.keys())]
     logos, library, boundary, replay = [], [], [], []
     for row in rows:
         category = category_of(module_path(row["module"]))
@@ -227,6 +213,7 @@ def analyze(rows: list[dict], logos_spec: set[str], scope: str) -> dict:
             "replay_sites": len(replay), "replay": replay,
             "library_specialization_sites": len(library), "library_specializations": library,
             "spec_boundary_sites": len(boundary), "spec_boundary": boundary,
+            "main_term_paths": main_paths,
             "term_places": {area: {m: sorted(ds) for m, ds in sorted(mods.items())}
                             for area, mods in sorted(term_places(term_rows).items())}}
 
@@ -238,9 +225,9 @@ def report(data: dict, *, symbols: bool, files: bool, sites: bool):
     print("Includes unused compiled definitions; excludes constructors, types and proofs.\n")
     titles = {"solving": "Solving", FRONT_END: "Front end and proof printing "
               "(Main.lean, Telos/Frontend/, Telos/Core/Proof/)", "TCB/spec": "(1) TCB/spec"}
-    # Keep the solving total visible when the last checker call is gone.
+    # Keep both production totals visible at zero.
     for g, title in titles.items():
-        if g != "solving" and g not in data["by_purpose"]:
+        if g == "TCB/spec" and g not in data["by_purpose"]:
             continue
         counts = data["by_purpose"].get(g, {})
         print(title + ":")
@@ -263,13 +250,15 @@ def report(data: dict, *, symbols: bool, files: bool, sites: bool):
         print("\nBy caller file:")
         for module, count in sorted(Counter(r["module"] for r in rows).items()):
             print(f"  {count:>6}  {module_path(module)}")
-    print(f"\n{REPLAY} in solving (calls to Telos's checker helpers): {data['replay_sites']} sites")
+    print(f"\n{REPLAY} (calls to Telos's checker helpers): {data['replay_sites']} sites")
     if files:
         for path, count in replay_counts(data["replay"]).items():
             print(f"  {count:>6}  {path}")
     places = data["term_places"]
-    print(f"\n{TERMS}: declarations that translate nodes to Logos terms (`Eo.*`), read them back "
-          "or work on them")
+    print(f"\nMain declarations reaching Logos terms or types: {len(data['main_term_paths'])}")
+    for path in data["main_term_paths"]:
+        print("  " + " -> ".join(path))
+    print(f"\n{TERMS}: all compiled declarations using terms, types or identifiers")
     for area, mods in places.items():
         print(f"  {area:<60} {sum(len(ds) for ds in mods.values()):>5} in {len(mods)} files")
     if files:
@@ -305,8 +294,8 @@ def report(data: dict, *, symbols: bool, files: bool, sites: bool):
 def baseline_counts(data: dict) -> dict[str, dict[str, int]]:
     counts = by_purpose([r for r in data["logos"] if r["category"] == "solver"])
     counts[REPLAY] = replay_counts(data["replay"])
-    counts[TERMS] = {area: sum(len(ds) for ds in mods.values())
-                     for area, mods in data["term_places"].items() if area not in FREE_AREAS}
+    counts[TERMS] = term_counts(data["term_places"])
+    counts[TERMS]["reachable from Main (excluding identifiers)"] = len(data["main_term_paths"])
     return counts
 
 

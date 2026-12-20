@@ -79,6 +79,17 @@ def raw := r#"a " /- literal -/ -- literal"# -- comment
         self.assertEqual(runtime.analyze(rows, {"Cpc.SmtTyping"}, "all")["logos_sites"], 2)
         self.assertEqual(runtime.analyze(rows[:3], {"Cpc.SmtTyping"}, "solver")["spec_boundary_sites"], 0)
 
+    def test_main_reaches_terms_via_helpers(self):
+        rows = [
+            dict(module="Main", caller="main", target_module="Telos.Frontend.Example", callee="print"),
+            dict(module="Telos.Frontend.Example", caller="print", target_module="Telos.Core.Example",
+                 callee="emit"),
+            dict(module="Telos.Core.Example", caller="emit", callee="Eo.Term.Boolean", term_use="on terms"),
+            dict(module="Telos.Core.Example", caller="unused", callee="Eo.Term.Boolean", term_use="on terms"),
+        ]
+        data = runtime.analyze(rows, set(), "solver")
+        self.assertEqual(data["main_term_paths"], [["main", "print", "emit"]])
+
     def test_replay_counts_entry_sites_by_file(self):
         api = "Telos.Core.Step.Certified"
         checker = "Telos.Core.Check.FastCheck"
@@ -98,12 +109,14 @@ def raw := r#"a " /- literal -/ -- literal"# -- comment
                 row(api, "applyCmdsToFormula", caller="applyCmdsTo"),
                 row(api, "FastCheck.runFromEmpty", checker, "applyCmds"),
                 row(checker, "FastCheck.run", checker, "FastCheck.runFromEmpty"),
-                row("Telos.Frontend.ProofCheck", "FastCheck.run", checker)]
+                row("Telos.Frontend.Example", "FastCheck.run", checker),
+                {**call, "module": "Telos.Frontend.Example", "term_use": "on terms"}]
         data = runtime.analyze(rows, set(), "solver")
         self.assertEqual(data["logos_sites"], 0)
-        self.assertEqual(data["replay_sites"], 6)
+        self.assertEqual(data["replay_sites"], 7)
+        self.assertEqual(runtime.baseline_counts(data)[runtime.TERMS]["front end"], 1)
         self.assertEqual(runtime.baseline_counts(data)[runtime.REPLAY], {
-            "Telos/Core/Step/Certified.lean": 1,
+            "Telos/Core/Step/Certified.lean": 1, "Telos/Frontend/Example.lean": 1,
             "Telos/Preprocess/Example.lean": 1, "Telos/Rewriter/Example.lean": 2,
             "Telos/Solver/Example.lean": 2,
         })
@@ -135,12 +148,15 @@ def raw := r#"a " /- literal -/ -- literal"# -- comment
             # the references to Logos's functions.
             source = root / "Main.lean"
             source.write_text('''import Cpc.SmtTranslate
+import Cpc.Logos
 namespace Telos.AuditFixture
 @[noinline] def direct (t : Eo.Term) := Smtm.__smtx_typeof (__eo_to_smt t)
 theorem proofOnly (t : Eo.Term) : Smtm.__smtx_typeof (__eo_to_smt t) = Smtm.__smtx_typeof (__eo_to_smt t) := rfl
 @[noinline] def higher (ts : List Smtm.SmtTerm) := ts.map Smtm.__smtx_typeof
 @[noinline] def implicitDecision (t : Eo.Term) := decide (t = Eo.Term.Boolean true)
 @[noinline] def constructorOnly := Eo.Term.Boolean true
+@[noinline] def typeOnly := Smtm.SmtType.Bool
+@[noinline] def ruleOnly := Eo.CRule.refl
 end Telos.AuditFixture
 ''')
             compiled = subprocess.run(["lake", "env", "lean", "--root=" + tmp,
@@ -160,6 +176,13 @@ end Telos.AuditFixture
             self.assertFalse(any("constructorOnly" in r["caller"] for r in own))
             # building a Logos term, or matching on one, is a use of Logos terms
             self.assertTrue(any("constructorOnly" in r["caller"] for r in terms))
+            self.assertTrue(any("typeOnly" in r["caller"] for r in terms))
+            self.assertTrue(any("ruleOnly" in r["caller"] and r["term_use"] == "identifier"
+                                for r in terms))
+            reached = [path[0] for path in runtime.analyze(rows, set(), "solver")["main_term_paths"]]
+            self.assertTrue(any("constructorOnly" in name for name in reached))
+            self.assertTrue(any("typeOnly" in name for name in reached))
+            self.assertFalse(any("ruleOnly" in name for name in reached))
             self.assertTrue(any("implicitDecision" in r["caller"] for r in terms))
             self.assertTrue(any(r["callee"] == "__eo_to_smt" for r in own))
             self.assertTrue(any("higher" in r["caller"] and r["callee"] == "Smtm.__smtx_typeof" for r in own))

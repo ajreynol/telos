@@ -27,7 +27,10 @@ Run them from anywhere; each finds the repository from its own path.
   `test-inventory.py`: lines of code, the trusted base, and where the solver
   runs Logos or uses Logos terms. `logos-runtime.py --check-baseline` (in CI)
   guards compiled Logos references by purpose, calls into Telos's CPC replay
-  helpers by caller file, and declarations that use Logos terms by area.
+  helpers by caller file, and declarations that use Logos terms, types or
+  identifiers by area. It also checks for named paths from `Main` to terms
+  and types. This includes constructors and pattern matches and excludes
+  uses of only rule and operator identifiers.
   After removing sites, record the lower counts in `logos-runtime-baseline.json`
   with `--update-baseline`.
 - `build-profile.sh`: telos with the profiling probes, in `.lake/profile`.

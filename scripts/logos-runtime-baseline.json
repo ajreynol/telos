@@ -1,15 +1,14 @@
 {
-  "front end and proof printing": {
-    "parser/elaborator": 1
-  },
   "CPC replay": {},
   "Logos terms": {
-    "TCB/spec: the translation": 22,
+    "TCB/spec: the translation": 34,
+    "front end": 16,
     "proof printing": 13,
     "reading terms back into nodes": 41,
     "rewriter and preprocessing steps": 112,
     "solver certificates": 8,
-    "term machinery: checker, copies of Logos functions": 1521,
-    "typing and term helpers": 88
+    "term machinery: checker, copies of Logos functions": 1660,
+    "typing and term helpers": 249,
+    "reachable from Main (excluding identifiers)": 0
   }
 }

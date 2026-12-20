@@ -144,16 +144,17 @@ The rewriter can use it without importing the inverse translation in `OfEo`.
 
 ### Remaining runtime dependencies
 
-The [compiled inventory](../scripts/logos-runtime.py) counts each named
-reference once after Lean erases proofs. The remaining direct Logos call
-is in the proof reader. These counts alone do not establish the absence of
-term or type construction.
+The [compiled inventory](../scripts/logos-runtime.py) counts named
+references after Lean erases proofs. It also follows named references
+from `Main` to uses of Logos terms and types, including constructors.
+The latter check distinguishes rule and operator identifiers from terms.
+It cannot resolve calls through arbitrary function values.
 
-| Caller | Target | Sites |
+| Compiled code | Target | Sites |
 | --- | --- | ---: |
-| Rewriting, preprocessing, solving and proof printing | Logos | 0 |
-| [Proof reader](../Telos/Frontend/ProofCheck.lean) | `Eo.parseProof` for checking printed proofs | 1 |
-| Rewriting, preprocessing and solving | CPC replay | 0 |
+| Rewriting, preprocessing, solving, frontend and proof export | Logos functions | 0 |
+| Same callers | CPC replay helpers | 0 |
+| Named paths from `Main` | Logos terms or types | 0 |
 
 The rewriter uses `rewriteByNodes` for RARE rules. [Proof export](../Telos/Rewriter/Rules/Emit.lean)
 can reconstruct the arguments and premise references for a matched rule.
@@ -168,9 +169,12 @@ types. The [reference printer](../ReaderCheck/Eunoia.lean) and the
 [test translation of proof arguments](../TelosTests/ProofCheck.lean)
 serve only the reader comparison and tests.
 
-The frontend parses and checks the printed text whenever simplification
-produces a proof and for preprocessing with `--check-proof`. This separate
-check still constructs Logos terms.
+The CLI exports the rendered commands directly. With `--check-proof`,
+it passes those commands to the standalone Logos checker before releasing
+each proof. Parsing and checking the commands then construct Logos terms
+in the checker process. The [test checker](../TelosTests/PrintedProof.lean)
+proves that its cached verdict agrees with Logos. CI also checks exported
+proofs independently with Ethos.
 
 The [model](../Telos/Solver/Theory/ModelValue.lean) uses Telos sorts for
 constants, auxiliary symbols, function tables and aggregate values. A
@@ -193,14 +197,16 @@ proof encodes these as Logos names. The proof also establishes that MBQI's
 binder positions give distinct query constants.
 
 The [baseline](../scripts/logos-runtime-baseline.json) counts
-declarations that handle these terms separately from calls to Logos.
+all compiled declarations that handle Logos terms, types or identifiers by
+area, including helpers used only by verification. It tracks paths from
+`Main` separately.
 The stricter `--check-no-spec` check also counts calls to functions defined
 in telos's own specification files, including ordinary node operations.
 
 ### Next steps
 
 1. Separate the remaining CPC names and verification specifications from
-   the solver and isolate checking of printed proofs.
+   the solver.
 2. Extend native rules where unsupported inputs now cause a missed rewrite.
 
 Run `python3 scripts/logos-runtime.py --scope all --files --symbols` for
