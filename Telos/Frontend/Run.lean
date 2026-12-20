@@ -90,7 +90,7 @@ def runScript (sc : Script) (o : RunOptions) : RunOutput := Id.run do
       | .ok (pre, r) =>
         last := some r
         if models && r.answer == .sat then
-          view := r.model.map fun m => Thunk.mk fun _ => PrintCtx.of sc m
+          view := r.model.map fun m => Thunk.mk fun _ => PrintCtx.of sc m o.pp.finiteModelFind
         res := res.print r.answer.name
         if let some w := unknownReason r then res := res.note s!"telos: {w}"
         if o.dumpModels && r.answer == .sat then
@@ -110,7 +110,7 @@ def runScript (sc : Script) (o : RunOptions) : RunOutput := Id.run do
       if !models then res := res.error "cannot get value unless model generation is enabled (try --produce-models)"
       else match view with
         | some ctx =>
-          match printValues ctx.get ts o.pp.finiteModelFind with
+          match printValues ctx.get ts with
           | .ok s => res := res.print s
           | .error e => res := res.error e
         | none => res := res.error "cannot get value unless after a SAT response"

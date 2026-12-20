@@ -228,6 +228,18 @@ private def quantifiedWitness : Node :=
   let us := (uvalIndices M).getD 1 {}
   us.size == 3 && us.get? 0 == some 0 && us.get? 8 == some 1 && us.get? 4 == some 2
 
+-- The implicit default for another index must not alias the only recorded
+-- element when both are printed. Repeated queries share the evaluation.
+#guard
+  let T := TypeNode.sort 1
+  let m : Solver.Model := { oobSeqNth := [(.qempty ⟨T, rfl⟩, [(3, .uval 1 7)])] }
+  let nth := Node.mkNode .SEQ_NTH #[.const (.emptySeq T), .const (.integer 4)]
+  let q : Query := ⟨"q", .ok nth⟩
+  let sc : Script := { decls := [], names := {}, queries := [], commands := [.getValue [q, q]] }
+  let ctx := PrintCtx.of sc m
+  ctx.values.size == 1 && ctx.uIdx 1 0 == 0 && ctx.uIdx 1 7 == 1 &&
+    (printValues ctx [q, q]).toOption == some "((q (as @U1_0 U1)) (q (as @U1_0 U1)))"
+
 private def unsupportedUniversal : Node :=
   Node.mkNode .FORALL #[Node.mkNode .BOUND_VAR_LIST #[Node.boundVar "x" .integer], Node.mkTrue]
 

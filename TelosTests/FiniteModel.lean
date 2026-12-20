@@ -171,7 +171,10 @@ private def sharedTable (D : TypeNode) (s t : MVal) : Bool := Id.run do
   let override (e : TypeNode) := { m with others := #[(.oobSeqNth, key e, .int 0)] }
   let read (m : Model) := m.evalOobSeqNth .SEQ_NTH [s, .int 3]
   read m == some (.int 42) && read (override .boolean) == some (.int 42) &&
-    (read (override .integer)).isNone
+    (read (override .integer)).isNone && read {} == some (.int 0) &&
+    m.evalOobSeqNth .SEQ_NTH [s, .int 4] == some (.int 0) &&
+    m.evalOobSeqNth .SEQ_NTH [.qempty ⟨.string, rfl⟩, .int (-1)] == some (.str []) &&
+    (m.evalOobSeqNth .SEQ_NTH [.qcons (.int 4) s, .int 0]).isNone
 
 -- Tuple selection checks the fields on the model value, including
 -- their order. The declaration alone cannot justify a mismatched value.

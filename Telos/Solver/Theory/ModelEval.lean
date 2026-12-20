@@ -418,8 +418,9 @@ def combineSeq (k : Kind) (vs : List MVal) : Option MVal :=
 def lookupOobSeqNth (M : Model) (T : ModelElement) : Option MVal :=
   M.lookupBy .oobSeqNth (· == .array (.sequence T.val) (.array .integer T.val))
 
-/-- Evaluate an out-of-bounds read using the choices recorded for this model.
-An explicit interpretation of the reserved model symbol takes priority. -/
+/-- Evaluate an out-of-bounds read using the recorded choice or the
+canonical default. An explicit interpretation of the reserved symbol
+takes priority over both. -/
 def evalOobSeqNth (M : Model) (k : Kind) (vs : List MVal) : Option MVal :=
   match k, vs with
   | .SEQ_NTH, [s, .int i] => do
@@ -427,8 +428,11 @@ def evalOobSeqNth (M : Model) (k : Kind) (vs : List MVal) : Option MVal :=
     if (0 ≤ i && i.toNat < es.length) || s.sort? != some (.sequence T.val) ||
         (M.lookupOobSeqNth T).isSome then none
     else
-      let (_, entries) ← M.oobSeqNth.find? fun (seq, _) => seq.sort? == some (.sequence T.val) && seq.veq s
-      (entries.find? fun (j, v) => j == i && v.sort? == some T.val).map (·.2)
+      let entries := ((M.oobSeqNth.find? fun (seq, _) =>
+        seq.sort? == some (.sequence T.val) && seq.veq s).map Prod.snd).getD []
+      match entries.find? fun (j, v) => j == i && v.sort? == some T.val with
+      | some (_, v) => some v
+      | none => canonicalDefault? T.val
   | _, _ => none
 
 /-! #### Tuples -/

@@ -507,6 +507,13 @@ def groundValue : Nat → TypeNode → Option MVal
 /-- The default value of a type, if it has one in the model. -/
 def defaultValue (T : TypeNode) : Option MVal := defaultWith (groundValue 16) T
 
+/-- Return a default only when the native sort and the canonical value
+both agree. In particular, an arbitrary inhabitant of a datatype is
+insufficient for an unrecorded read. -/
+def canonicalDefault? (T : TypeNode) : Option MVal := do
+  let v ← defaultValue T
+  if v.isTypeDefault && v.sort? == some T then some v else none
+
 /-- A function gets one fresh table per argument. Its default is built
 from the range, using the same construction for every declaration. -/
 def Model.tableDefault (T : ModelSort) : StateM Model (Option MVal) := do

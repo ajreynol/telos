@@ -76,6 +76,9 @@ def uvalName (U : String) (i : Nat) : String := s!"(as @{U}_{i} {U})"
 structure PrintCtx where
   N : DtNames
   M : Model
+  /-- Each well-typed query is evaluated once, with its original spelling
+  retained separately for printing. -/
+  values : Std.HashMap Key (TypeNode × Option MVal) := {}
   /-- Dense printed indices, computed once if a sort is printed. -/
   indices : Thunk (Std.HashMap Nat (Std.HashMap Nat Nat)) := Thunk.mk fun _ => {}
 
@@ -175,8 +178,9 @@ end
 /-- Assign dense indices to the elements of each uninterpreted sort, in
 increasing order. For a finite certificate respect its explicit domain.
 Sequence reads outside the bounds can introduce elements of their own. -/
-def uvalIndices (M : Model) : Std.HashMap Nat (Std.HashMap Nat Nat) := Id.run do
+def uvalIndices (M : Model) (results : List MVal := []) : Std.HashMap Nat (Std.HashMap Nat Nat) := Id.run do
   let mut seen := {}
+  for v in results do seen := collect v seen
   for (_, _, v) in M.consts do seen := collect v seen
   for (_, _, v) in M.others do seen := collect v seen
   for t in M.funs do
@@ -210,10 +214,22 @@ def defineFun (C : PrintCtx) (x : String) (n : Node) : Option String := do
     | none => "?"
   return s!"(define-fun {Eunoia.symbol x} ({header}) {R.toSmtLibWith C.N} {body})"
 
-/-- The context of printing the model `M`. -/
-def PrintCtx.of (sc : Script) (M : Model) : PrintCtx :=
+/-- Include query results in the displayed domain. A default returned by a
+query can be the only occurrence of an element of an uninterpreted sort. -/
+def PrintCtx.of (sc : Script) (M : Model) (finiteModelFind : Bool := false) : PrintCtx := Id.run do
+  let queries := sc.commands.flatMap fun
+    | .getValue ts => ts.filterMap fun q => q.node.toOption
+    | _ => []
   let M := M.withDefaults sc.declared
-  { N := sc.dtNames, M, indices := Thunk.mk fun _ => uvalIndices M }
+  let mut values : Std.HashMap Key (TypeNode × Option MVal) := {}
+  for n in queries do
+    if values.contains ⟨n⟩ then continue
+    let t := castMixedArith n
+    let some T := t.checkedType | continue
+    let v := if finiteModelFind then M.evalFinite [] Model.fuel t else M.eval t
+    values := values.insert ⟨n⟩ (T, v)
+  let indices := Thunk.mk fun _ => uvalIndices M (values.toList.filterMap (·.2.2))
+  return { N := sc.dtNames, M, values, indices }
 
 /-- **The model, as cvc5's `get-model` prints it.** -/
 def printModel (sc : Script) (C : PrintCtx) : String := Id.run do
@@ -237,14 +253,10 @@ def printModel (sc : Script) (C : PrintCtx) : String := Id.run do
   return "\n".intercalate lines.toList
 
 /-- **The values of terms, as cvc5's `get-value` prints them**: `((t v) …)`. -/
-def printValues (C : PrintCtx) (ts : List Query)
-    (finiteModelFind : Bool := false) : Except String String := do
-  let M := C.M
+def printValues (C : PrintCtx) (ts : List Query) : Except String String := do
   let mut out : Array String := #[]
   for q in ts do
-    let t := castMixedArith (← q.node)
-    let some T := t.checkedType | throw s!"a term without a type: {q.source}"
-    let v := if finiteModelFind then M.evalFinite [] Model.fuel t else M.eval t
+    let some (T, v) := C.values.get? ⟨← q.node⟩ | throw s!"a term without a type: {q.source}"
     let some v := v | throw s!"a term the model does not evaluate: {q.source}"
     out := out.push s!"({q.source} {valueStr C T v})"
   return "(" ++ " ".intercalate out.toList ++ ")"

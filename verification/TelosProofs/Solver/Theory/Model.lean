@@ -4461,43 +4461,71 @@ private theorem seq_nth_oob (T : SmtType) (l : List MVal) (i : Int) (d : SmtValu
       omega
     · exact hi
 
-private theorem seqNthIndexMap_lookup (T : SmtType) (i : Int) (r : MVal) :
+omit [LogosFacts] in
+private theorem canonicalDefault_sound {t : TypeNode} {v : MVal} (h : canonicalDefault? t = some v) :
+    toVal v = __smtx_type_default t.asTy := by
+  simp only [canonicalDefault?, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
+  obtain ⟨v, _, h⟩ := h
+  split at h
+  · cases h
+    rename_i hc
+    obtain ⟨hd, ht⟩ := Bool.and_eq_true_iff.mp hc
+    have hv := (sort_sound (beq_iff_eq.mp ht)).2
+    rw [← hv]
+    exact (isTypeDefault_toVal hd (by rw [hv]; exact t.asTy_ne) (by rw [hv]; exact asTy_ne_bad _)).1
+  · cases h
+
+private theorem defaultSymbol_oob (M : Model) {t : TypeNode} (ht : t.valid = true) :
+    defaultSymbol M native_oob_seq_nth_id (Model.oobSeqNthType t.asTy) =
+      .Map (seqNthMap t.asTy M.oobSeqNth) := by
+  cases he : M.oobSeqNth with
+  | cons => simp [defaultSymbol, Model.oobSeqNthType, he]
+  | nil =>
+    have hw := (t.valid_sound ht).wf
+    have hd : __smtx_type_default t.asTy ≠ .NotValue := by
+      intro hn
+      have hh := (default_ok hw).1
+      rw [hn] at hh
+      exact t.asTy_ne (by simpa [__smtx_typeof_value] using hh.symm)
+    simp [defaultSymbol, he, Model.oobSeqNthType, __smtx_type_default, native_ite, native_veq,
+      hd, seqNthMap, seqNthIndexMap, seqNthDefault, hw]
+
+private theorem seqNthIndexMap_lookup (T : SmtType) (i : Int) :
     ∀ entries : List (Int × MVal),
-      (entries.find? fun (j, v) => j == i && hasValueType v T).map (·.2) = some r →
-      __smtx_map_lookup (seqNthIndexMap T entries) (.Numeral i) = toVal r
-  | [], h => by simp at h
-  | (j, v) :: rest, h => by
+      __smtx_map_lookup (seqNthIndexMap T entries) (.Numeral i) =
+        match entries.find? fun (j, v) => j == i && hasValueType v T with
+        | some (_, v) => toVal v
+        | none => seqNthDefault T
+  | [] => by simp [seqNthIndexMap, __smtx_map_lookup]
+  | (j, v) :: rest => by
     by_cases ht : hasValueType v T = true
     · simp only [seqNthIndexMap, ht, ↓reduceIte]
       have hc := (seqNthIndexMap_ok T rest).1
       by_cases hi : j = i
       · subst j
-        simp [ht] at h
-        subst r
-        exact LogosFacts.map_lookup_update_same univ _ _ _ hc
+        rw [LogosFacts.map_lookup_update_same univ _ _ _ hc]
+        simp [ht]
       · rw [LogosFacts.map_lookup_update_other univ _ _ _ _ hc (by simp [native_veq, hi])]
-        exact seqNthIndexMap_lookup T i r rest (by simpa [List.find?_cons, hi] using h)
-    · simp only [seqNthIndexMap, ht]
-      exact seqNthIndexMap_lookup T i r rest (by simpa [List.find?_cons, ht] using h)
+        simpa [List.find?_cons, hi] using seqNthIndexMap_lookup T i rest
+    · simpa [seqNthIndexMap, ht, List.find?_cons] using seqNthIndexMap_lookup T i rest
 
-private theorem seqNthMap_lookup (T : SmtType) (s : MVal) {p : MVal × List (Int × MVal)} :
+private theorem seqNthMap_lookup (T : SmtType) (s : MVal) :
     ∀ entries : List (MVal × List (Int × MVal)),
-      (entries.find? fun (w, _) => hasValueType w (.Seq T) && w.veq s) = some p →
-      __smtx_map_lookup (seqNthMap T entries) (toVal s) = .Map (seqNthIndexMap T p.2)
-  | [], h => by simp at h
-  | (w, indexes) :: rest, h => by
+      __smtx_map_lookup (seqNthMap T entries) (toVal s) =
+        .Map (seqNthIndexMap T (((entries.find? fun (w, _) =>
+          hasValueType w (.Seq T) && w.veq s).map Prod.snd).getD []))
+  | [] => by simp [seqNthMap, __smtx_map_lookup]
+  | (w, indexes) :: rest => by
     by_cases ht : hasValueType w (.Seq T) = true
     · simp only [seqNthMap, ht, ↓reduceIte]
       have hc := (seqNthMap_ok T rest).1
       by_cases hw : w.veq s = true
-      · simp [ht, hw] at h
-        subst p
+      · simp [ht, hw]
         rw [← (veq_iff _ _).1 hw]
         exact LogosFacts.map_lookup_update_same univ _ _ _ hc
       · rw [LogosFacts.map_lookup_update_other univ _ _ _ _ hc (by simp [veq_toVal, hw])]
-        exact seqNthMap_lookup T s rest (by simpa [List.find?_cons, hw] using h)
-    · simp only [seqNthMap, ht]
-      exact seqNthMap_lookup T s rest (by simpa [List.find?_cons, ht] using h)
+        simpa [List.find?_cons, hw] using seqNthMap_lookup T s rest
+    · simpa [seqNthMap, ht, List.find?_cons] using seqNthMap_lookup T s rest
 
 private theorem evalOobSeqNth_sound (M : Model) {k : Kind} {cs : Array Node} {vs : List MVal} {r : MVal}
     (hv : Vals M env cs.toList vs) (h : M.evalOobSeqNth k vs = some r) :
@@ -4536,18 +4564,11 @@ private theorem evalOobSeqNth_sound (M : Model) {k : Kind} {cs : Array Node} {vs
             have hi' : i.toNat < es.length := by omega
             exact hguards (by simp [P, hi, hi'])
           · left; omega
-        change ((M.oobSeqNth.find? fun (w, _) => w.sort? == some (.sequence T.val) && w.veq s).bind fun p =>
-          (p.2.find? fun (j, v) => j == i && v.sort? == some T.val).map (·.2)) = some r at h
-        simp only [Option.bind_eq_some_iff, Prod.exists] at h
-        obtain ⟨w, entries, hseqs, hentry⟩ := h
-        have hnotEmpty : M.oobSeqNth.isEmpty = false := by
-          cases he : M.oobSeqNth with
-          | nil => simp [he] at hseqs
-          | cons => rfl
+        have htT := (Bool.and_eq_true_iff.mp T.property).2
         have hmap : native_model_lookup (toSmtModelE M env) native_oob_seq_nth_id (Model.oobSeqNthType T.val.asTy)
             = .Map (seqNthMap T.val.asTy M.oobSeqNth) := by
           simp only [native_model_lookup, model_key, toSmtModelE, Bool.false_eq_true, ↓reduceIte, hnone]
-          simp [defaultSymbol, hnotEmpty, Model.oobSeqNthType]
+          exact defaultSymbol_oob M htT
         have hst : __smtx_typeof_seq_value (native_pack_seq T.val.asTy (es.map toVal)) = .Seq T.val.asTy := by
           have hh := typeof_toVal s
           rw [toVal_seqElems hseq] at hh
@@ -4561,10 +4582,15 @@ private theorem evalOobSeqNth_sound (M : Model) {k : Kind} {cs : Array Node} {vs
         have he := hasValueType_eq (Bool.and_eq_true_iff.mp T.property).2
         have hu := hasValueType_eq (T := .sequence T.val) T.property
         simp only [TypeNode.asTy] at hu
-        simp only [← he] at hentry
-        simp only [← hu] at hseqs
-        rw [← toVal_seqElems hseq, seqNthMap_lookup T.val.asTy s _ hseqs]
-        exact seqNthIndexMap_lookup T.val.asTy i r entries hentry
+        rw [← toVal_seqElems hseq, seqNthMap_lookup]
+        simp only [seqNthIndexMap_lookup, hu, he, seqNthDefault, (T.val.valid_sound htT).wf, ↓reduceIte]
+        split at h
+        · rename_i hfound
+          cases h
+          rw [hfound]
+        · rename_i hmissing
+          rw [hmissing]
+          exact (canonicalDefault_sound h).symm
   · cases h
 
 theorem evList_sound (M : Model) (n : Nat) (IH : EvOk M n) : ∀ (l : List Node) (S : Model.Memo),
