@@ -108,6 +108,32 @@ that prenexing merges, for example), and then the others are hidden. -/
 def isVisible (bound : List Term) (s : SmtEval.native_String) (t : Term) : Bool :=
   (bound.find? fun | .Var (.String s') _ => s' == s | _ => false) == some t
 
+/-- Print the reader's native sort arguments without rebuilding a Logos
+datatype declaration for each occurrence. -/
+private def datatypeName (N : Names) (render : TypeNode → String) (s : String) : String :=
+  if N.monomorphicDatatypes then symbol s else
+  let d := symbol (DtNames.baseName s)
+  match N.dt.instArgs s with
+  | [] => d
+  | args => "(" ++ " ".intercalate (d :: args.map render) ++ ")"
+
+/-- A native sort in the CPC signature's syntax. -/
+partial def printSort (N : Names) : TypeNode → String
+  | .string => "(Seq Char)"
+  | .bitVector w => s!"(BitVec {w})"
+  | .array i e => s!"(Array {printSort N i} {printSort N e})"
+  | .sequence e => s!"(Seq {printSort N e})"
+  | .set e => s!"(Set {printSort N e})"
+  | .function a r => s!"(-> {printSort N a} {printSort N r})"
+  | .sort i => symbol ((N.sort i).getD s!"@sort{i}")
+  | .datatype s _ => datatypeName N (printSort N) s
+  | .typeRef s => symbol (if N.monomorphicDatatypes then s else DtNames.baseName s)
+  | T@(.tuple ..) =>
+    match T.tupleFields? with
+    | some fs => "(" ++ " ".intercalate ("Tuple" :: fs.map (printSort N)) ++ ")"
+    | none => T.toSmtLib
+  | T => T.toSmtLib
+
 /-- Print a term in Eunoia syntax. `bound` are the variables of the enclosing
 binders, the nearest first. -/
 partial def printIn (N : Names) (bound : List Term) (t : Term) : String :=
@@ -132,25 +158,18 @@ partial def printIn (N : Names) (bound : List Term) (t : Term) : String :=
   | .__eo_List_cons => "@list"
   | .USort i => symbol ((N.sort i).getD s!"@sort{i}")
   -- An instance of a parametric datatype (`.par_k_D`) is written `(D T₁ … Tₙ)`.
-  | .DatatypeType s _ =>
-    let d := nativeStringToString s
-    match if N.monomorphicDatatypes then none else parInstanceOf d with
-    | some base =>
-      match TypeNode.ofEo t >>= N.dt.instArgs 8 with
-      | some (a :: as) => "(" ++ " ".intercalate (symbol base :: (a :: as).map (print N ∘ TypeNode.toEo)) ++ ")"
-      | _ => (N.dt.parType d).getD (symbol base)
-    | none => symbol d
+  | .DatatypeType s _ => datatypeName N (printSort N) (nativeStringToString s)
   | .DatatypeTypeRef s =>
     symbol (if N.monomorphicDatatypes then nativeStringToString s else DtNames.baseName (nativeStringToString s))
   -- A nullary constructor of a parametric datatype is written with its type,
   -- `(as C (D T₁ … Tₙ))`, as cvc5 does, so that the parser can pick the
   -- instance; applied, or as the argument of a tester, it is bare (`consSym`,
   -- `printIndex`).
-  | .DtCons s d i =>
+  | .DtCons s _ i =>
     let c := consSym s i
-    match TypeNode.ofEo (.DatatypeType s d) with
-    | some T => if !N.monomorphicDatatypes && N.dt.isParametric T then s!"(as {c} {print N (.DatatypeType s d)})" else c
-    | none => c
+    let d := nativeStringToString s
+    if N.monomorphicDatatypes || (N.dt.instArgs d).isEmpty then c
+    else s!"(as {c} {datatypeName N (printSort N) d})"
   | .DtSel s _ i j =>
     let d := nativeStringToString s
     symbol (if N.monomorphicDatatypes then monomorphicSelName N d i j
@@ -228,7 +247,7 @@ where
       let some T := TypeNode.ofEo (.DatatypeType s d) | return c
       if N.dt.isParametric T then return c
       let some fields := T.dtFields? i | return c
-      return s!"(as {c} {print N (TypeNode.mkFunctionType fields T).toEo})"
+      return s!"(as {c} {printSort N (TypeNode.mkFunctionType fields T)})"
     | t => print N t
   headName (info : OpInfo) (h : Term) : String :=
     if info.indexArity == 0 then info.name

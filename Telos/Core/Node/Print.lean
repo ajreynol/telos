@@ -159,13 +159,6 @@ def Kind.smtLibName : Kind → String
   | .TUPLE_UPDATE => "tuple.update"
   | k => toString (repr k)
 
-/-- A field type of a parametric datatype as declared: a parameter, or a sort
-applied to field types. -/
-inductive TypeTemplate where
-  | param (k : Nat)
-  | app (head : String) (args : List TypeTemplate)
-  deriving Inhabited
-
 /-- The names of datatype constructors and selectors, which `TypeNode` does not
 record (as in Logos): by datatype name and position. The front end fills it from
 the script's `declare-datatypes`. -/
@@ -174,13 +167,9 @@ structure DtNames where
   sel : String → Nat → Nat → Option String := fun _ _ _ => none
   /-- The names of uninterpreted sorts, which Logos numbers. -/
   sort : Nat → Option String := fun _ => none
-  /-- For a parametric datatype, by name: its number of parameters, and the
-  field types of its constructors as declared, over the parameters. -/
-  template : String → Option (Nat × List (List TypeTemplate)) := fun _ => none
-  /-- An instance of a parametric datatype (`.par_k_D`) as the script writes
-  it, `(D T₁ … Tₙ)`, when a declared symbol has it: for an instance that its
-  fields do not determine (a parameter that no field uses). -/
-  parType : String → Option String := fun _ => none
+  /-- The closed arguments of an instance, including parameters that occur
+  only in other instances or in no field at all. -/
+  instArgs : String → List TypeNode := fun _ => []
 
 /-- The datatype `D` that a Logos instance name `.par_k_D` instantiates (Logos's
 parser names the instances of parametric datatypes so). -/
@@ -196,37 +185,6 @@ def parInstanceOf (s : String) : Option String :=
 /-- The source name of a datatype, for an instance its parametric datatype's. -/
 def DtNames.baseName (s : String) : String := (parInstanceOf s).getD s
 
-/-- The parameters of an instance of a parametric datatype, found by matching
-the instance's field types with the declared ones (`fuel` bounds the instances
-of other datatypes looked into). A parameter that no field uses is not found. -/
-partial def DtNames.instArgs (N : DtNames) (fuel : Nat) (T : TypeNode) : Option (List TypeNode) := do
-  let .datatype s _ := T | none
-  let d ← parInstanceOf s
-  let (arity, cons) ← N.template d
-  let mut σ : Array (Option TypeNode) := Array.replicate arity none
-  for (fts, i) in cons.zipIdx do
-    let fs ← T.dtFields? i
-    for (tt, F) in fts.zip fs do
-      σ := unify fuel T σ tt F
-  σ.toList.mapM id
-where
-  unify (fuel : Nat) (self : TypeNode) (σ : Array (Option TypeNode)) :
-      TypeTemplate → TypeNode → Array (Option TypeNode)
-    | .param k, F => if (σ[k]?).join.isNone && k < σ.size then σ.set! k (some F) else σ
-    | .app h args, F =>
-      let sub : Option (List TypeNode) := match h, F with
-        | "Array", .array i e => some [i, e]
-        | "Set", .set e => some [e]
-        | "Seq", .sequence e => some [e]
-        | "Tuple", F => F.tupleFields?
-        | h, F@(.datatype s' _) =>
-          if F == self || fuel == 0 || parInstanceOf s' != some h then none
-          else N.instArgs (fuel - 1) F
-        | _, _ => none
-      match sub with
-      | some Fs => (args.zip Fs).foldl (fun σ (a, F) => unify fuel self σ a F) σ
-      | none => σ
-
 /-- A type in SMT-LIB syntax, with `N` naming uninterpreted sorts and the
 instances of parametric datatypes. -/
 partial def TypeNode.toSmtLibWith (N : DtNames) : TypeNode → String
@@ -235,13 +193,11 @@ partial def TypeNode.toSmtLibWith (N : DtNames) : TypeNode → String
   | .sequence e => s!"(Seq {e.toSmtLibWith N})"
   | .set e => s!"(Set {e.toSmtLibWith N})"
   | .function a r => s!"(-> {a.toSmtLibWith N} {r.toSmtLibWith N})"
-  | T@(.datatype s _) =>
-    match parInstanceOf s with
-    | some d =>
-      match N.instArgs 8 T with
-      | some [] | none => (N.parType s).getD d
-      | some as => "(" ++ String.intercalate " " (d :: as.map (·.toSmtLibWith N)) ++ ")"
-    | none => s
+  | .datatype s _ =>
+    let d := DtNames.baseName s
+    match N.instArgs s with
+    | [] => d
+    | args => "(" ++ String.intercalate " " (d :: args.map (·.toSmtLibWith N)) ++ ")"
   | .typeRef s => DtNames.baseName s
   | T@(.tuple ..) =>
     match T.tupleFields? with
@@ -252,9 +208,7 @@ partial def TypeNode.toSmtLibWith (N : DtNames) : TypeNode → String
 /-- Whether a datatype is an instance of a parametric datatype with parameters,
 whose constructors cvc5 prints with their type, `(as C T)`. -/
 def DtNames.isParametric (N : DtNames) : TypeNode → Bool
-  | .datatype s _ => match parInstanceOf s >>= N.template with
-    | some (arity, _) => arity > 0
-    | none => false
+  | .datatype s _ => !(N.instArgs s).isEmpty
   | _ => false
 
 def DtNames.consName (N : DtNames) : TypeNode → Nat → String

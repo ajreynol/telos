@@ -972,27 +972,29 @@ def command (s : Sexp) : M (Option Node) := do
 /-- Read the inputs in order: the node of each term, and of each declared
 constant, in order. The error of a term is its own; the error of a
 declaration fails the whole script. -/
-def run (inputs : Array Input) : Except String (Array (Except String Node)) := do
-  let go : M (Array (Except String Node)) := do
-    let mut out := #[]
-    for i in inputs do
-      match i with
-      | .cmd s =>
-        if let .error e := checkAtoms s then throw e
-        let n ← tryCatch (command s) fun e =>
-          let src := sexpText s
-          let src := if src.length ≤ 200 then src else (src.take 200).toString ++ "…"
-          throw s!"failed to parse command {src}: {e}"
-        if let some n := n then out := out.push (.ok n)
-      | .term t =>
-        try
-          if let .error e := checkAtoms t then throw e
-          let n ← readTerm {} t
-          out := out.push (.ok n)
-        catch e =>
-          out := out.push (.error e)
-    return out
-  match go.run {} with
+def readInputs (inputs : Array Input) : M (Array (Except String Node)) := do
+  let mut out := #[]
+  for i in inputs do
+    match i with
+    | .cmd s =>
+      if let .error e := checkAtoms s then throw e
+      let n ← tryCatch (command s) fun e =>
+        let src := sexpText s
+        let src := if src.length ≤ 200 then src else (src.take 200).toString ++ "…"
+        throw s!"failed to parse command {src}: {e}"
+      if let some n := n then out := out.push (.ok n)
+    | .term t =>
+      try
+        if let .error e := checkAtoms t then throw e
+        let n ← readTerm {} t
+        out := out.push (.ok n)
+      catch e =>
+        out := out.push (.error e)
+  return out
+
+/-- Read just the nodes when no names are needed for printing. -/
+def run (inputs : Array Input) : Except String (Array (Except String Node)) :=
+  match (readInputs inputs).run {} with
   | .ok out _ => .ok out
   | .error e _ => .error e
 

@@ -213,6 +213,27 @@ private def quantifiedWitness : Node :=
   | some (.bool true) => true
   | _ => false
 
+-- Neither parameter is determined by a nonrecursive field. The field's
+-- instance also has no declaration of its own in the script.
+#guard (show Option Bool from do
+  let sc ← (readScript "
+    (declare-datatype Chain (par (X Y) ((endC) (link (next (Chain Y X))))))
+    (declare-const x (Chain String (_ BitVec 8)))").toOption
+  let [(_, .var _ T)] := sc.declared | none
+  let [U] ← T.constructorFields? 1 | none
+  let stop ← Solver.dtValue U 0 []
+  let v ← Solver.dtValue T 1 [stop]
+  return valueStr (PrintCtx.of sc {}) T v == "(link (as endC (Chain (_ BitVec 8) String)))" &&
+    Eunoia.printSort sc.names U == "(Chain (BitVec 8) (Seq Char))" &&
+    Eunoia.print sc.names U.toEo == Eunoia.printSort sc.names U) == some true
+
+-- The proof printer writes native sorts in the CPC signature's syntax.
+#guard
+  let ts : List TypeNode := [.boolean, .integer, .real, .regExp, .string, .sort 1, .bitVector 8,
+    .array .boolean (.set .string), .sequence .integer, .function .boolean (.function .real .integer),
+    .unitTuple, .mkTuple [.string, .bitVector 8]]
+  ts.all fun t => Eunoia.printSort {} t == Eunoia.print {} t.toEo
+
 -- Representatives can occur solely as elements of a sequence.
 #guard
   let s := Solver.MVal.mkSeq ⟨.sort 1, rfl⟩ [.uval 1 7, .uval 1 3, .uval 1 7]

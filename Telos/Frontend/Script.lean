@@ -507,14 +507,6 @@ partial def cvc5Numerals (env : NumEnv) (fold real : Bool) (s : Sexp) : Sexp :=
     | Sexp.expr xs => Sexp.expr (xs.map (cvc5Numerals env fold false))
     | a => a
 
-/-- A declared field type, over the parameters `ps` of a parametric datatype. -/
-partial def typeTemplate (ps : List String) : Sexp → TypeTemplate
-  | .atom a => match ps.idxOf? a with
-    | some k => .param k
-    | none => .app a []
-  | .expr (.atom h :: args) => .app h (args.map (typeTemplate ps))
-  | s => .app (sexpText s) []
-
 /-- A datatype declaration as read: its constructors, each with its name and
 its selectors' names and declared types, and the names of its parameters. -/
 structure DtDeclared where
@@ -544,15 +536,13 @@ def readConstructors (cs : Sexp) : Except String DtDeclared := do
     | c => throw s!"bad constructor: {sexpText c}"
   return { cons, params }
 
-/-- The names of datatype constructors and selectors, by datatype, and the
-templates of the parametric ones. -/
-def mkDtNames (dts : Array (String × DtDeclared)) : DtNames where
-  cons d i := (dts.find? (·.1 == d)) >>= fun (_, dd) => dd.cons[i]? |>.map (·.1)
-  sel d i j := (dts.find? (·.1 == d)) >>= fun (_, dd) => dd.cons[i]? >>= fun (_, ss) => ss[j]? |>.map (·.1)
-  template d := (dts.find? (·.1 == d)) >>= fun (_, dd) =>
-    if dd.params.isEmpty then none
-    else some (dd.params.length,
-      dd.cons.toList.map fun (_, ss) => ss.toList.map fun (_, ty) => typeTemplate dd.params ty)
+/-- Use the instances that the term reader built, including nested field
+types that do not occur in any constant's declaration. -/
+def mkDtNames (dts : Array (String × DtDeclared)) (st : Elab.State) : DtNames :=
+  let instOf := st.instOf
+  { cons := fun d i => (dts.find? (·.1 == d)) >>= fun (_, dd) => dd.cons[i]? |>.map (·.1)
+    sel := fun d i j => (dts.find? (·.1 == d)) >>= fun (_, dd) => dd.cons[i]? >>= fun (_, ss) => ss[j]? |>.map (·.1)
+    instArgs := fun s => ((instOf.get? s).map (·.2.2)).getD [] }
 
 /-- The term has a macro with arguments as a value (not applied), or an element
 `@S_i` of a sort. -/
@@ -561,37 +551,9 @@ partial def hasFnValue (macros : List String) : Sexp → Bool
   | .expr (.atom _ :: args) => args.any (hasFnValue macros)
   | .expr xs => xs.any (hasFnValue macros)
 
-/-- The names of the instances of parametric datatypes, as the declarations
-of the constants `declared` write them. -/
-def withParTypes (ss : List Sexp) (declared : List (String × Node)) (dtNames : DtNames) : DtNames :=
-  let declTypes : Std.HashMap String Sexp := ss.foldl (init := {}) fun m s => match s with
-    | .expr [.atom "declare-const", .atom x, ty] => m.insert x ty
-    | .expr [.atom "declare-fun", .atom x, .expr args, ret] =>
-      m.insert x (if args.isEmpty then ret else .expr (.atom "->" :: args ++ [ret]))
-    | _ => m
-  let rec instTypes (T : TypeNode) (ty : Sexp) (acc : List (String × String)) : List (String × String) :=
-    match T, ty with
-    | .function a r, .expr (.atom "->" :: a' :: rest) =>
-      let r' := match rest with
-        | [r'] => r'
-        | rs => .expr (.atom "->" :: rs)
-      instTypes r r' (instTypes a a' acc)
-    | .datatype s _, ty => if (parInstanceOf s).isSome then (s, sexpText ty) :: acc else acc
-    | _, _ => acc
-  termination_by sizeOf T
-  -- (the type of a declared constant is the one in its node: `getType` would
-  -- type it through Logos, which walks a datatype's whole declaration)
-  let parTypes : List (String × String) := declared.foldl (init := []) fun acc (x, n) =>
-    match n, declTypes.get? x with
-    | .var _ T, some ty => instTypes T ty acc
-    | _, _ => acc
-  { dtNames with parType := fun s => (parTypes.find? (·.1 == s)).map (·.2) }
-
 /-- A script read up to its terms: its commands, and the inputs of the reader
-of terms (`Elab.run`), whose results are the items (`Prepared.items`) in order. -/
+of terms (`Elab.readInputs`), whose results are the items (`Prepared.items`) in order. -/
 structure Prepared where
-  /-- The commands, after `desugar`. -/
-  commands : List Sexp
   decls : Array String := #[]
   /-- The declared constants (and functions), and sorts, in order. -/
   consts : Array String := #[]
@@ -770,11 +732,11 @@ def prepareScript (input : String) (cvc5Output : Bool := false) : Except String 
         else throw s!"unsupported command: {sexpText s}"
       | _ => throw s!"unsupported command: {sexpText s}"
     | _ => throw s!"unsupported command: {sexpText s}"
-  return { commands := ss, decls, consts, sorts, dts, items, cmds, produceModels,
+  return { decls, consts, sorts, dts, items, cmds, produceModels,
            produceProofs, options, logic, decision, symbols, inputs := direct }
 
 /-- The script, from the nodes of its items (or why each was not read). -/
-def Prepared.build (p : Prepared) (reads : Array (Except String Node)) : Script := Id.run do
+def Prepared.build (p : Prepared) (reads : Array (Except String Node)) (st : Elab.State) : Script := Id.run do
   let mut queriesR : List Query := []
   let mut assertionsR : List Assertion := []
   let mut byItem : Std.HashMap Nat Query := {}
@@ -793,17 +755,18 @@ def Prepared.build (p : Prepared) (reads : Array (Except String Node)) : Script 
     | .inr (true, is) => .simplify (byItem.get? (is.headD 0) |>.getD ⟨"", .error "internal error: a lost query"⟩)
     | .inr (false, is) => .getValue (is.map fun i => (byItem.get? i).getD ⟨"", .error "internal error: a lost term"⟩)
   let declared := declaredR.reverse
-  let dtNames := withParTypes p.commands declared { mkDtNames p.dts with sort := fun i => p.sorts[i - 1]? }
+  let dtNames := { mkDtNames p.dts st with sort := fun i => p.sorts[i - 1]? }
   let names : Eunoia.Names := { sort := fun i => p.sorts[i - 1]?, dt := dtNames }
   { decls := p.decls.toList, names, queries := queriesR.reverse, dtNames,
     assertions := assertionsR.reverse, logic := p.logic, decision := p.decision,
     symbols := p.symbols.toList, declared, commands, produceModels := p.produceModels,
     produceProofs := p.produceProofs, options := p.options }
 
-/-- Read a script (`prepareScript`), its terms directly (`Elab.run`). -/
+/-- Read a script (`prepareScript`), its terms directly (`Elab.readInputs`). -/
 def readScript (input : String) (cvc5Output : Bool := false) : Except String Script := do
   let p ← prepareScript input cvc5Output
-  let reads ← Profile.time "frontend" (fun _ => "read terms") fun _ => Elab.run p.inputs
-  return p.build reads
+  match Profile.time "frontend" (fun _ => "read terms") fun _ => (Elab.readInputs p.inputs).run {} with
+  | .ok reads st => return p.build reads st
+  | .error e _ => throw e
 
 end Telos.Frontend

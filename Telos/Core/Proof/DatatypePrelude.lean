@@ -66,7 +66,7 @@ private def printBlock (N : Eunoia.Names) (block : DtDecl) : String :=
   let bodies := ds.map fun (name, d) =>
     let cs := d.toList.zipIdx.map fun (c, i) =>
       let fs := c.toList.zipIdx.map fun (F, j) =>
-        s!"({Eunoia.monomorphicSelName N name i j} {Eunoia.print N F.toEo})"
+        s!"({Eunoia.monomorphicSelName N name i j} {Eunoia.printSort N F})"
       "(" ++ " ".intercalate (Eunoia.monomorphicConsName N name i :: fs) ++ ")"
     "(" ++ " ".intercalate cs ++ ")"
   s!"(declare-datatypes ({" ".intercalate types}) ({" ".intercalate bodies}))"
