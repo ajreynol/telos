@@ -927,4 +927,39 @@ def eval (M : Model) (t : Node) : Option MVal := (M.ev [] fuel t {}).1
 
 end Model
 
+/-- A selector on the wrong constructor is an uninterpreted function. -/
+def selectorFunction (D : TypeNode) (c j : Nat) : Option (ModelSymbol × TypeNode) := do
+  return (.wrongSel c j, ← Model.wrongSelSort D c j)
+
+/-- The model symbol and sort for a division-by-zero skolem. -/
+def byZeroFn : SkolemId → Option (ModelSymbol × TypeNode)
+  | .INT_DIV_BY_ZERO => some (.divByZero, .function .integer .integer)
+  | .MOD_BY_ZERO => some (.modByZero, .function .integer .integer)
+  | .DIV_BY_ZERO => some (.qdivByZero, .function .real .real)
+  | _ => none
+
+/-- The underspecified functions used by these terms. Visit shared
+subterms once, retaining first-use order within each group. -/
+partial def auxiliaryFunctions (ns : List Node) : Array (ModelSymbol × TypeNode) :=
+  let rec go (n : Node) :
+      StateM (Std.HashSet Key × Array (ModelSymbol × TypeNode) × Array (ModelSymbol × TypeNode)) Unit := do
+    if (← get).1.contains ⟨n⟩ then return
+    modify fun (s, ds, ss) => (s.insert ⟨n⟩, ds, ss)
+    if let .app op cs := n then
+      match op with
+      | .node .APPLY_SELECTOR (.const (.dtSel T i j)) =>
+        if let some entry := selectorFunction T i j then
+          modify fun (s, ds, ss) => (s, ds, if ss.contains entry then ss else ss.push entry)
+      | _ =>
+        let f := match op.getKind with
+          | .INTS_DIVISION => byZeroFn .INT_DIV_BY_ZERO
+          | .INTS_MODULUS => byZeroFn .MOD_BY_ZERO
+          | .DIVISION => byZeroFn .DIV_BY_ZERO
+          | _ => none
+        if let some entry := f then
+          modify fun (s, ds, ss) => (s, if ds.contains entry then ds else ds.push entry, ss)
+      for c in cs do go c
+  let (_, divisions, selectors) := ((ns.forM go).run ({}, #[], #[])).2
+  divisions ++ selectors
+
 end Telos.Solver

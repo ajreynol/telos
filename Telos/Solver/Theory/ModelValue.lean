@@ -531,18 +531,30 @@ def Model.tableDefault (T : ModelSort) : StateM Model (Option MVal) := do
 termination_by T.val
 decreasing_by simp; omega
 
-/-- Complete the interpretation of declarations absent from the assertions.
+/-- Complete the interpretation of declarations and auxiliary functions absent from the assertions.
 The solver's assignments and table indices are preserved. -/
-def Model.withDefaults (M : Model) (declared : List (String × Node)) : Model := Id.run do
+def Model.withDefaults (M : Model) (declared : List (String × Node))
+    (aux : Array (ModelSymbol × TypeNode) := #[]) : Model := Id.run do
   let mut m := M
   for (x, n) in declared do
     if m.consts.contains (.const x) then continue
     let .var _ T := n | continue
-    if h : T.valid then
-      let (v, m') := (Model.tableDefault ⟨T, h⟩).run m
-      m := m'
-      if let some v := v then m := { m with consts := m.consts.insert (.const x) (T, v) }
+    m := add m (.const x) T
+  for (key, T) in aux do
+    if m.others.any (fun (k, U, _) => k == key && U == T) then continue
+    m := add m key T
   return m
+where
+  add (m : Model) (key : ModelSymbol) (T : TypeNode) : Model :=
+    if h : T.valid then
+      let (v, m) := (Model.tableDefault ⟨T, h⟩).run m
+      match v with
+      | none => m
+      | some v =>
+        match key with
+        | .const _ => { m with consts := m.consts.insert key (T, v) }
+        | _ => { m with others := m.others.push (key, T, v) }
+    else m
 
 /-- Shared lookup for constructing and applying a curried function. -/
 @[inline] def FunTable.entry? (t : FunTable) (a : MVal) : Option (MVal × MVal) :=

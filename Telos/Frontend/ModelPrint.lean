@@ -220,7 +220,7 @@ def PrintCtx.of (sc : Script) (M : Model) (finiteModelFind : Bool := false) : Pr
   let queries := sc.commands.flatMap fun
     | .getValue ts => ts.filterMap fun q => q.node.toOption
     | _ => []
-  let M := M.withDefaults sc.declared
+  let M := M.withDefaults sc.declared (auxiliaryFunctions queries)
   let mut values : Std.HashMap Key (TypeNode × Option MVal) := {}
   for n in queries do
     if values.contains ⟨n⟩ then continue

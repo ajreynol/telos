@@ -600,43 +600,6 @@ def classValues (ee : Uf.EE.EqualityEngine) (arith : Array (Node × Rat) := #[])
     if let some v := value 64 fresh r then out := out.insert r v
   return out
 
-/-- The selectors applied in nodes. -/
-partial def selectorsOf (ns : List Node) : List (TypeNode × Nat × Nat) :=
-  let rec go (n : Node) : StateM (Std.HashSet Key × Array (TypeNode × Nat × Nat)) Unit := do
-    if (← get).1.contains ⟨n⟩ then return
-    modify fun (s, a) => (s.insert ⟨n⟩, a)
-    if let .app (.node .APPLY_SELECTOR f) _ := n then
-      if let .const (.dtSel T i j) := f then
-        let sel := (T, i, j)
-        modify fun (s, a) => (s, if a.contains sel then a else a.push sel)
-    if let .app _ cs := n then for c in cs do go c
-  ((ns.forM go).run ({}, #[])).2.2.toList
-
-/-- A selector on the wrong constructor is an uninterpreted function. -/
-private def selectorFunction (D : TypeNode) (c j : Nat) : Option (ModelSymbol × TypeNode) := do
-  return (.wrongSel c j, ← Model.wrongSelSort D c j)
-
-/-- The model symbol and sort for a division-by-zero skolem. -/
-def byZeroFn : SkolemId → Option (ModelSymbol × TypeNode)
-  | .INT_DIV_BY_ZERO => some (.divByZero, .function .integer .integer)
-  | .MOD_BY_ZERO => some (.modByZero, .function .integer .integer)
-  | .DIV_BY_ZERO => some (.qdivByZero, .function .real .real)
-  | _ => none
-
-/-- The functions of division by zero that the divisions of `ns` use. -/
-partial def byZeroOf (ns : List Node) : List (ModelSymbol × TypeNode) :=
-  let rec go (n : Node) : StateM (Std.HashSet Key × Array (ModelSymbol × TypeNode)) Unit := do
-    if (← get).1.contains ⟨n⟩ then return
-    modify fun (s, a) => (s.insert ⟨n⟩, a)
-    let f : Option (ModelSymbol × TypeNode) := match n.getKind with
-      | .INTS_DIVISION => byZeroFn .INT_DIV_BY_ZERO
-      | .INTS_MODULUS => byZeroFn .MOD_BY_ZERO
-      | .DIVISION => byZeroFn .DIV_BY_ZERO
-      | _ => none
-    if let some fT := f then modify fun (s, a) => (s, if a.contains fT then a else a.push fT)
-    if let .app _ cs := n then for c in cs do go c
-  ((ns.forM go).run ({}, #[])).2.2.toList
-
 /-- The relevant terms (`Theory::computeRelevantTerms`): the subterms of the
 asserted literals. Model construction considers only these, as cvc5's model
 equality engine does. -/
@@ -695,11 +658,8 @@ def buildModelWithValues (ee : Uf.EE.EqualityEngine) (vals : Std.HashMap Nat MVa
   -- applications evaluates (to the table's default when the engine has no
   -- entry)
   -- every function of division by zero the input uses has one, too
-  for entry in byZeroOf inputs do
+  for entry in auxiliaryFunctions inputs do
     if !aux.contains entry then aux := aux.push entry
-  for (D, c, j) in selectorsOf inputs do
-    if let some entry := selectorFunction D c j then
-      if !aux.contains entry then aux := aux.push entry
   for (key, T) in aux do
     let (fid, b') := (tableOf key T).run b
     b := b'
