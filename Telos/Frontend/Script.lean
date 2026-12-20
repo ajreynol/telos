@@ -1,5 +1,7 @@
 import Telos.Core.Node.Print
 import Telos.Core.Node.Key
+import Telos.Core.Node.FastType
+import Telos.Core.Node.Shared
 import Telos.Frontend.Elab
 import Telos.Core.Profile
 
@@ -39,6 +41,27 @@ names; the front end reads them from the declarations, for printing
 open Logos
 
 namespace Telos.Frontend
+
+/-- SMT-LIB's implicit casts of mixed arithmetic, as cvc5's parser makes them
+(Logos's typing has none): an integer argument of `/`, or of an operation or
+comparison with a real argument, or a branch of an `ite` with a real one, is
+cast with `to_real` (an integer constant becomes the rational); `to_real` of a
+real is dropped. Untrusted: the theorems are about the result. -/
+def castMixedArith (n : Node) : Node :=
+  n.rebuild fun op cs =>
+    let k := op.getKind
+    let isR := fun (c : Node) => c.typeHint == some .real
+    let isI := fun (c : Node) => c.typeHint == some .integer
+    let toR := fun (c : Node) => if !isI c then c else match c with
+      | .const (.integer i) => .const (.rational i)
+      | c => Node.mkNode .TO_REAL #[c]
+    if k == .TO_REAL && cs.size == 1 && isR cs[0]! then cs[0]!
+    else if k == .DIVISION then .app op (cs.map toR)
+    else if [Kind.ADD, .SUB, .MULT, .LT, .LEQ, .GT, .GEQ, .EQUAL, .DISTINCT].contains k &&
+        cs.any isR && cs.any isI then .app op (cs.map toR)
+    else if k == .ITE && cs.size == 3 && ((isR cs[1]! && isI cs[2]!) || (isI cs[1]! && isR cs[2]!)) then
+      .app op #[cs[0]!, toR cs[1]!, toR cs[2]!]
+    else .app op cs
 
 /-- One `(simplify t)` of a script, read back. -/
 structure Query where

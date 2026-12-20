@@ -227,7 +227,7 @@ def printValues (C : PrintCtx) (ts : List Query)
   let M := C.M
   let mut out : Array String := #[]
   for q in ts do
-    let t ← q.node
+    let t := castMixedArith (← q.node)
     let some T := t.checkedType | throw s!"a term without a type: {q.source}"
     let v := if finiteModelFind then M.evalFinite [] Model.fuel t else M.eval t
     let some v := v | throw s!"a term the model does not evaluate: {q.source}"
