@@ -83,15 +83,38 @@ structure ShareState where
   parents. -/
   refs : Std.HashMap Key Nat := {}
   seen : Std.HashSet Key := {}
+  generated : Array (String × TypeNode) := #[]
+
+/-- Function skolem cache values are leading operands in the printed
+application. Quantifier patterns are omitted. -/
+private def printedChildren : Node → Array Node
+  | .app (.node .APPLY_UF (.skolem _ vs)) cs => vs ++ cs
+  | .app (.kind .FORALL) cs | .app (.kind .EXISTS) cs => cs.take 2
+  | .skolem _ cs | .app _ cs => cs
+  | _ => #[]
 
 /-- Count the occurrences of the subterms of `n`, visiting each node once. -/
 partial def countRefs (n : Node) : StateM ShareState Unit := do
   modify fun s => { s with refs := s.refs.insert ⟨n⟩ (s.refs.getD ⟨n⟩ 0 + 1) }
   if (← get).seen.contains ⟨n⟩ then return
   modify fun s => { s with seen := s.seen.insert ⟨n⟩ }
-  match n with
-  | .skolem _ cs | .app _ cs => for c in cs do countRefs c
-  | _ => pure ()
+  if let .var name T := n then
+    if name.startsWith "@ground_term." || name.startsWith "@ic." || name.startsWith "@ce." then
+      modify fun s => { s with generated := s.generated.push (name, T) }
+  for c in printedChildren n do countRefs c
+
+/-- Enumeration and counterexample-guided instantiation introduce fresh
+constants. A proof may first use one inside a shared definition, even
+when it never occurs in an instantiation argument. -/
+private def ShareState.declarations (s : ShareState) (N : Eunoia.Names)
+    (decls : List String) : List String := Id.run do
+  if s.generated.isEmpty || N.monomorphicDatatypes then return decls
+  let mut extra := #[]
+  for (name, T) in s.generated do
+    let start := s!"(declare-const {Eunoia.symbol name} "
+    if !decls.any (·.startsWith start) then
+      extra := extra.push s!"{start}{Eunoia.printSort N T})"
+  return decls ++ extra.toList
 
 private structure PrintState where
   seen : Std.HashSet Key := {}
@@ -104,9 +127,7 @@ private partial def defineShared (N : Eunoia.Names) (refs : Std.HashMap Key Nat)
     (closed : Std.HashSet Key) (n : Node) : StateM PrintState Unit := do
   if (← get).seen.contains ⟨n⟩ then return
   modify fun s => { s with seen := s.seen.insert ⟨n⟩ }
-  let cs := match n with
-    | .skolem _ cs | .app _ cs => cs
-    | _ => #[]
+  let cs := printedChildren n
   if cs.isEmpty then return
   for c in cs do defineShared N refs closed c
   if refs.getD ⟨n⟩ 0 < 2 || !closed.contains ⟨n⟩ || n.typeHint.isNone then return
@@ -152,6 +173,7 @@ def renderShared (N : Eunoia.Names) (decls : List String) (steps : Array Step) (
       return (g, ss) : StateM InternState _).run {}
   let roots := #[goal] ++ steps.flatMap fun st => (st.args.flatMap argNodes).toArray
   let ((), sh) := Profile.time "print" (fun _ => "count") fun _ => (roots.forM countRefs).run {}
+  let decls := sh.declarations N decls
   let closed := Profile.time "print" (fun _ => "closed") fun _ => closedNodes roots
   let mut ps : PrintState := {}
   let mut lines : Array String := #[]
@@ -192,6 +214,7 @@ def renderRefutation (N : Eunoia.Names) (decls : List String) (steps : Array Ste
       StateM InternState _).run {}
   let roots := steps.flatMap (fun st => (st.args.flatMap argNodes).toArray) ++ concls.toArray.map (·.2)
   let ((), sh) := Profile.time "print" (fun _ => "count") fun _ => (roots.forM countRefs).run {}
+  let decls := sh.declarations N decls
   let closed := Profile.time "print" (fun _ => "closed") fun _ => closedNodes roots
   let mut ps : PrintState := {}
   let mut lines : Array String := #[]

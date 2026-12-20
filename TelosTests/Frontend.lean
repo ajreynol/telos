@@ -302,6 +302,17 @@ private def quantifiedWitness : Node :=
   return text.contains "(@list @t1)" &&
     (ProofCheck.check ((text.drop 2).dropEnd 2).toString).toOption == some .correct
 
+-- The only occurrence of a fresh instantiation constant can be inside a
+-- shared application. Existing declarations must not be duplicated.
+#guard
+  let x := Node.var "@ic.0.0" (.bitVector 4)
+  let p := Node.mkIndexedNode .BITVECTOR_EXTRACT #[1, 1] #[x]
+  let steps : Array Proof.Step := #[⟨.refl, [.node p, .node p], [], .step⟩]
+  let decl := "(declare-const @ic.0.0 (BitVec 4))"
+  let text := Proof.renderRefutation {} [] steps 0
+  text.startsWith ("(\n" ++ decl ++ "\n(define @t1 ") &&
+    text == Proof.renderRefutation {} [decl] steps 0
+
 -- The proof printer writes native sorts in the CPC signature's syntax.
 #guard
   let ts : List TypeNode := [.boolean, .integer, .real, .regExp, .string, .sort 1, .bitVector 8,

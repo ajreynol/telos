@@ -79,31 +79,17 @@ private def printBlock (N : Eunoia.Names) (block : DtDecl) : String :=
     "(" ++ " ".intercalate cs ++ ")"
   s!"(declare-datatypes ({" ".intercalate types}) ({" ".intercalate bodies}))"
 
-/-- A split proof's concrete datatype declarations and the matching printer.
-For other proofs, scan only the instantiation arguments. Enumerative
-instantiation can supply a fresh constant for a sort without a ground term.
-These constants must be declared before shared definitions can refer to them. -/
+/-- A split proof's concrete datatype declarations and the matching printer. -/
 def prepare (N : Eunoia.Names) (decls : List String) (steps : Array Step)
     (goal : Option Node := none) (concls : Std.HashMap Nat Node := {}) :
     Eunoia.Names × List String := Id.run do
-  let hasSplit := steps.any (fun st => st.rule matches .quant_dt_split)
-  if !hasSplit && !steps.any (fun st => st.rule matches .instantiate) then return (N, decls)
+  if !steps.any (fun st => st.rule matches .quant_dt_split) then return (N, decls)
   let scan : StateM Collected Unit := do
-    if hasSplit then
-      if let some n := goal then collect n
-    for st in steps do
-      if hasSplit || (st.rule matches .instantiate) then st.args.forM collectArg
-    if hasSplit then
-      for (_, n) in concls do collect n
+    if let some n := goal then collect n
+    for st in steps do st.args.forM collectArg
+    for (_, n) in concls do collect n
   let ((), s) := scan.run {}
-  if !hasSplit || !s.parametric then
-    let mut extra := #[]
-    for (name, T) in s.consts do
-      if !name.startsWith "@ground_term." then continue
-      let start := s!"(declare-const {Eunoia.symbol name} "
-      if !decls.any (·.startsWith start) then
-        extra := extra.push s!"{start}{Eunoia.printSort N T})"
-    return (N, decls ++ extra.toList)
+  if !s.parametric then return (N, decls)
   let taken := decls.filterMap sortName ++ s.consts.toList.map (·.1) ++
     s.blocks.toList.flatMap (fun b => (members b).map (·.1))
   let mut next := 0
