@@ -964,7 +964,7 @@ private theorem lookupOobSeqNth_eq (M : Model) (T : ModelElement) :
 
 /-- Interpret the native environment at a Logos variable key. -/
 def Model.Env.lookup (env : Model.Env) (x : native_String) (T : SmtType) : Option MVal :=
-  env.lookupBy x (Model.sameSort · T)
+  env.lookupBy (fun y => native_streq (native_string_lit y) x) (Model.sameSort · T)
 
 /-- `toSmtModel`, with the values of the bound variables of `env` pushed
 (`native_model_push`, `toSmtModelE_push`). -/
@@ -987,9 +987,9 @@ theorem toSmtModelE_nil (M : Model) : toSmtModelE M [] = toSmtModel M := by
 
 omit [LogosFacts] in
 /-- Pushing a value on the model of `env` gives that of the longer `env`. -/
-theorem toSmtModelE_push (M : Model) (env : Model.Env) (s : native_String) (T : TypeNode) (v : MVal)
+theorem toSmtModelE_push (M : Model) (env : Model.Env) (s : String) (T : TypeNode) (v : MVal)
     (ht : T.valid = true) :
-    native_model_push (toSmtModelE M env) s (tyS T) (toVal v) = toSmtModelE M ((s, T, v) :: env) := by
+    native_model_push (toSmtModelE M env) (native_string_lit s) (tyS T) (toVal v) = toSmtModelE M ((s, T, v) :: env) := by
   simp only [native_model_push, toSmtModelE]
   congr 1
   funext k
@@ -997,14 +997,14 @@ theorem toSmtModelE_push (M : Model) (env : Model.Env) (s : native_String) (T : 
   cases isVar with
   | false => simp
   | true =>
-    by_cases h : name = s ∧ ty = tyS T
+    by_cases h : name = native_string_lit s ∧ ty = tyS T
     · obtain ⟨rfl, rfl⟩ := h
-      simp [Model.Env.lookup, Model.Env.lookupBy, Model.sameSort_eq ht]
-    · have h1 : ¬ ({ isVar := true, name := name, ty := ty } : SmtModelKey) = { isVar := true, name := s, ty := tyS T } := by
+      simp [Model.Env.lookup, Model.Env.lookupBy, native_streq, Model.sameSort_eq ht]
+    · have h1 : ¬ ({ isVar := true, name := name, ty := ty } : SmtModelKey) = { isVar := true, name := native_string_lit s, ty := tyS T } := by
         intro e; cases e; exact h ⟨rfl, rfl⟩
-      have h2 : (s == name && ty == tyS T) = false := by
+      have h2 : (native_streq (native_string_lit s) name && ty == tyS T) = false := by
         rw [Bool.eq_false_iff]; intro e
-        simp only [Bool.and_eq_true, beq_iff_eq] at e
+        simp only [Bool.and_eq_true, native_streq, decide_eq_true_eq, beq_iff_eq] at e
         exact h ⟨e.1.symm, e.2⟩
       simp only [h1, ↓reduceIte, Model.Env.lookup, Model.Env.lookupBy, Model.sameSort_eq ht, h2, Bool.false_eq_true]
 
@@ -1238,7 +1238,7 @@ theorem Model.Env.boundVar_lookup {env : Model.Env} {x : String} {T : TypeNode} 
   unfold Model.Env.boundVar at h
   split at h
   · rename_i ht
-    rw [Model.Env.lookup, sameSort_native ht]
+    simp only [Model.Env.lookup, sameSort_native ht, TypeNode.streq]
     exact h
   · cases h
 

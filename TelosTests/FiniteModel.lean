@@ -28,10 +28,10 @@ private def onlyC : Node :=
     (m.const "c" (.sort 2)).isNone && (m.const "c" (.bitVector (-1))).isNone
 
 #guard
-  let x := SmtEval.native_string_lit "x"
+  let x := "x"
   let env : Model.Env := [(x, .boolean, .bool true), (x, .integer, .int 7), (x, .integer, .int 9)]
   env.boundVar "x" .integer == some (.int 7) && env.boundVar "x" .boolean == some (.bool true) &&
-    (env.boundVar "x" .real).isNone
+    (env.boundVar "x" .real).isNone && (env.boundVar "X" .integer).isNone
 
 -- A curried function has a distinct default table for unobserved prefixes.
 -- Both its declaration and its table must agree with the function value.

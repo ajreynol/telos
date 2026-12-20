@@ -346,7 +346,7 @@ private def finiteCounterexamples (M : Model) (reps : Array (Node × MVal))
         if vals.isEmpty then #[(.var s!"@ground_term.{T.toSmtLib}" T, .uval s 0)] else vals
       | _ => #[]
     for (term, v) in values do
-      if ← finiteCounterexamples M reps body tail ((SmtEval.native_string_lit x, T, v) :: env)
+      if ← finiteCounterexamples M reps body tail ((x, T, v) :: env)
           (terms.push term) tryInst then return true
     return false
   | _ :: _ => return false

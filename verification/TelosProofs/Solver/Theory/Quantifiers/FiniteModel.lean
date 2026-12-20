@@ -199,9 +199,9 @@ private theorem finiteDomain_exact {M : Model} {T : TypeNode} {vs : List MVal}
     · rintro ⟨v, ⟨i, hi, rfl⟩, rfl⟩
       exact ⟨rfl, finiteValue_canonical (by simpa [Model.finiteValueOk] using hi)⟩
 
-private theorem finiteSmtModel_push (M : Model) (env : Model.Env) (x : native_String)
+private theorem finiteSmtModel_push (M : Model) (env : Model.Env) (x : String)
     (T : TypeNode) (v : MVal) (ht : T.valid = true) :
-    native_model_push (finiteSmtModel M env) x (tyS T) (toVal v) =
+    native_model_push (finiteSmtModel M env) (native_string_lit x) (tyS T) (toVal v) =
       finiteSmtModel M ((x, T, v) :: env) := by
   have h := congrArg (fun N : SmtModel => { N with usortDom := finiteSortDom M })
     (toSmtModelE_push { M with oobSeqNth := [] } env x T v ht)
@@ -271,7 +271,7 @@ private theorem evalFiniteBinders_sound (M : Model) (all : Bool) (body : Node)
     | some vals =>
       have hvalid : T.valid = true := by
         cases T <;> first | rfl | contradiction
-      let f := fun v => M.evalFiniteBinders all check ((native_string_lit x, T, v) :: env) vs
+      let f := fun v => M.evalFiniteBinders all check ((x, T, v) :: env) vs
       cases hm : vals.mapM f with
       | none =>
         rw [hd] at h

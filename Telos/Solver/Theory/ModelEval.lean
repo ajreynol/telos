@@ -637,16 +637,16 @@ def distinctVals : List MVal → Bool
 
 /-- The values of the bound variables in scope: name, declared sort and value,
 the innermost first (as Logos's `native_model_push` stacks them). -/
-abbrev Env := List (native_String × TypeNode × MVal)
+abbrev Env := List (String × TypeNode × MVal)
 
 /-- Find the innermost binding of the indicated name and sort. -/
-def Env.lookupBy : Env → native_String → (TypeNode → Bool) → Option MVal
+def Env.lookupBy : Env → (String → Bool) → (TypeNode → Bool) → Option MVal
   | [], _, _ => none
-  | (y, U, v) :: env, x, accept =>
-    if y == x && accept U then some v else Env.lookupBy env x accept
+  | (y, U, v) :: env, named, accept =>
+    if named y && accept U then some v else Env.lookupBy env named accept
 
 def Env.boundVar (env : Env) (x : String) (T : TypeNode) : Option MVal :=
-  if T.valid then env.lookupBy (native_string_lit x) (· == T) else none
+  if T.valid then env.lookupBy (· == x) (· == T) else none
 
 /-- The list without the values equal (`veq`) to a later one. -/
 def dedupVals : List MVal → List MVal
@@ -854,7 +854,7 @@ mutual
       let eval (t : Node) : StateM Memo (Option MVal) := fun memo => ev M env n t memo
       if boolValue ((witnessValue levels depth eval body).run' {}) == some (!pol) then none else
         (M.candidates T).findSome? fun v =>
-          witnessWith M ((native_string_lit x, T, v) :: env) n pol body levels (depth + 1) rest
+          witnessWith M ((x, T, v) :: env) n pol body levels (depth + 1) rest
     | _ :: _ => none
   termination_by l => (n, 1, l.length)
 

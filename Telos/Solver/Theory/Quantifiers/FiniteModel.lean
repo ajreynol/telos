@@ -13,8 +13,6 @@ the certificate is telos's own.
 
 namespace Telos.Solver.Model
 
-open SmtEval
-
 def sortElements (M : Model) (s : Nat) : List Nat :=
   0 :: (M.usortElements.get? s).getD []
 
@@ -44,7 +42,7 @@ def evalFiniteBinders (M : Model) (forall_ : Bool) (body : Env → Option Bool)
   | .boundVar x T :: vs => do
     let values ← M.finiteDomain T
     let outcomes ← values.mapM fun v =>
-      M.evalFiniteBinders forall_ body ((native_string_lit x, T, v) :: env) vs
+      M.evalFiniteBinders forall_ body ((x, T, v) :: env) vs
     return if forall_ then outcomes.all id else outcomes.any id
   | _ :: _ => none
 
