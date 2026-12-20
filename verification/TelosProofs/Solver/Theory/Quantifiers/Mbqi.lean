@@ -610,6 +610,12 @@ private theorem checkBinders (M : Model) (body : Node)
       cases hw
     · rfl
 
+/-- Each generated query constant has its own name, independent of its sort. -/
+private def bindingKey (binding : Binding) : List Nat :=
+  match binding.2 with
+  | .var x _ => keyName x
+  | _ => []
+
 private theorem findKey_unique {bs : List Binding} (hn : (bs.map bindingKey).Nodup)
     {b : Binding} (hb : b ∈ bs) : bs.find? (fun c => bindingKey c == bindingKey b) = some b := by
   induction bs with
@@ -661,9 +667,11 @@ private abbrev BindingOk (b : Binding) : Prop :=
   ∃ x T, b.2 = Node.var x T ∧ b.1.2 = T
 
 private theorem bindings_ok {vs : Array Node} {bs : List Binding} (h : bindings vs = some bs) :
-    (∀ v ∈ vs.toList, ∃ x T, v = Node.boundVar x T) ∧ ∀ b ∈ bs, BindingOk b := by
+    (∀ v ∈ vs.toList, ∃ x T, v = Node.boundVar x T) ∧
+      (∀ b ∈ bs, BindingOk b) ∧ (bs.map bindingKey).Nodup := by
   unfold bindings at h
-  have hf := mapM_rel (P := fun a b => (∃ x T, a.1 = Node.boundVar x T) ∧ BindingOk b) (by
+  have hf := mapM_rel (P := fun a b => (∃ x T, a.1 = Node.boundVar x T) ∧
+      BindingOk b ∧ bindingKey b = keyName s!"@mbqi.{a.2}") (by
     intro a b h
     obtain ⟨a, i⟩ := a
     cases a <;> try cases h
@@ -671,7 +679,7 @@ private theorem bindings_ok {vs : Array Node} {bs : List Binding} (h : bindings 
     change (if scalarType T then some _ else none) = some b at h
     split at h
     · cases h
-      exact ⟨⟨x, T, rfl⟩, ⟨_, T, rfl, rfl⟩⟩
+      exact ⟨⟨x, T, rfl⟩, ⟨_, T, rfl, rfl⟩, rfl⟩
     · cases h) h
   clear h
   generalize hzip : vs.toList.zipIdx = zs at hf
@@ -691,9 +699,21 @@ private theorem bindings_ok {vs : Array Node} {bs : List Binding} (h : bindings 
     | cons hd _ ih =>
       intro b hb
       rcases List.mem_cons.1 hb with rfl | hb
-      · exact hd.2
+      · exact hd.2.1
       · exact ih _ hb
-  refine ⟨fun v hv => ?_, hr⟩
+  have keys : bs.map bindingKey = (zs.map Prod.snd).map (fun i => keyName s!"@mbqi.{i}") := by
+    clear hzip vs hl hr
+    induction hf with
+    | nil => rfl
+    | cons hd _ ih => rw [List.map_cons, hd.2.2, ih, List.map_cons, List.map_cons]
+  have hd : (bs.map bindingKey).Nodup := by
+    rw [keys, ← hzip, List.zipIdx_map_snd, List.Nodup, List.pairwise_map]
+    apply List.Pairwise.imp _ (List.nodup_range' 1)
+    intro i j hij he
+    apply hij
+    apply decimal_inj
+    exact (String.append_right_inj "@mbqi.").mp (keyName_inj he)
+  refine ⟨fun v hv => ?_, hr, hd⟩
   have hm : v ∈ (vs.toList.zipIdx.map Prod.fst) := by simpa using hv
   obtain ⟨a, ha, rfl⟩ := List.mem_map.1 hm
   exact hl a (hzip ▸ ha)
@@ -783,13 +803,13 @@ private theorem checkQuery [LogosFacts] (N : SmtModel) (hN : model_wf N) (p : No
 
 private theorem checkUniversal [LogosFacts] (M : Model) (vs : Array Node) (body : Node)
     (hne : vs.isEmpty = false) (bs : List Binding) (hbs : bindings vs = some bs)
-    (hd : (bs.map bindingKey).Nodup) (p : Node)
+    (p : Node)
     (hp : specialize M bs.reverse Model.fuel body = some p)
     (ht : HasBoolType p.toEo) (hquery : (mbqiSubsolve (Node.notNode p)).answer = .unsat)
     (hM : model_wf (toSmtModel M)) :
     value (toSmtModel M) (Node.mkNode .FORALL #[Node.mkNode .BOUND_VAR_LIST vs, body]) =
       .Boolean true := by
-  obtain ⟨hvs, hb⟩ := bindings_ok hbs
+  obtain ⟨hvs, hb, hd⟩ := bindings_ok hbs
   have hbody (N : SmtModel) (hN : model_wf N) (hs : Source M N) : value N body = .Boolean true := by
     have hspec := specialize_sound M N (queryModel N bs) bs.reverse hs hN (queryBinding hd hb N) _ _ _ hp
     exact hspec.1.2.trans (checkQuery _ (queryModel_wf hN bs) p ht hquery)
@@ -830,17 +850,13 @@ private theorem query_sound [LogosFacts] {M : Model} {a : Node} {q : Query}
       · cases hq
       · rename_i hne
         obtain ⟨bs, hbs, hq⟩ := Option.bind_eq_some_iff.1 hq
+        obtain ⟨p, hp, hq⟩ := Option.bind_eq_some_iff.1 hq
         split at hq
         · cases hq
-        · rename_i hd
-          obtain ⟨p, hp, hq⟩ := Option.bind_eq_some_iff.1 hq
-          split at hq
-          · cases hq
-          · rename_i ht
-            cases hq
-            have htb := Node.checkedBool_sound (n := p) (by simpa using ht)
-            exact checkUniversal M vs body (Bool.eq_false_of_not_eq_true hne) bs hbs
-              (by simpa using hd) p hp htb h hM
+        · rename_i ht
+          cases hq
+          have htb := Node.checkedBool_sound (n := p) (by simpa using ht)
+          exact checkUniversal M vs body (Bool.eq_false_of_not_eq_true hne) bs hbs p hp htb h hM
     · cases hq
   · cases hq
 

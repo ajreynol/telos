@@ -47,6 +47,15 @@ private def predicates := "
     let sc ← readScript predicates
     solve sc { mbqi := true }).toOption == some .sat
 
+-- Fresh constants depend on the binder position, including across decimal
+-- boundaries and when the input already uses a generated-looking name.
+#guard
+  let xs := (List.range 12).map fun i => Node.boundVar s!"@mbqi.{11 - i}" .integer
+  let q := Node.mkNode .FORALL #[Node.mkNode .BOUND_VAR_LIST xs.toArray, Node.eqNode xs[0]! xs[11]!]
+  match Quantifiers.Mbqi.query {} q with
+  | some r => r.vars.toList == (List.range 12).map fun i => Node.var s!"@mbqi.{i}" .integer
+  | none => false
+
 -- A non-default table entry defeats the candidate model.
 #guard
   let x := Node.boundVar "x" .integer

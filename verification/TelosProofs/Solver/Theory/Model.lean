@@ -905,6 +905,106 @@ noncomputable def defaultSymbol (M : Model) (name : native_String) (ty : SmtType
     | _ => __smtx_type_default ty
   else __smtx_type_default ty
 
+section
+omit [LogosFacts]
+
+/-- Recover the digits of a name from its bijective base-`b` encoding, starting
+with the last character. Each digit is in `[1,b]`, even for a NUL. -/
+private theorem nameDigits_inj (b : Nat) (xs ys : List Char)
+    (hx : ∀ c ∈ xs, c.toNat < b) (hy : ∀ c ∈ ys, c.toNat < b)
+    (h : xs.foldl (fun a c => a * b + (c.toNat + 1)) 0 =
+         ys.foldl (fun a c => a * b + (c.toNat + 1)) 0) : xs = ys := by
+  suffices ∀ (xs ys : List Char), (∀ c ∈ xs, c.toNat < b) → (∀ c ∈ ys, c.toNat < b) →
+      xs.reverse.foldl (fun a c => a * b + (c.toNat + 1)) 0 =
+        ys.reverse.foldl (fun a c => a * b + (c.toNat + 1)) 0 → xs = ys by
+    simpa using this xs.reverse ys.reverse (by simpa) (by simpa) (by simpa)
+  intro xs
+  induction xs with
+  | nil =>
+    intro ys _ _ h
+    cases ys with
+    | nil => rfl
+    | cons => simp only [List.reverse_nil, List.foldl_nil, List.reverse_cons,
+      List.foldl_append, List.foldl_cons] at h; omega
+  | cons x xs ih =>
+    intro ys hx hy h
+    cases ys with
+    | nil => simp only [List.reverse_nil, List.foldl_nil, List.reverse_cons,
+      List.foldl_append, List.foldl_cons] at h; omega
+    | cons y ys =>
+      simp only [List.reverse_cons, List.foldl_append, List.foldl_cons, List.foldl_nil] at h
+      simp only [List.forall_mem_cons] at hx hy
+      have digits {m n : Nat} (he : m * b + (x.toNat + 1) = n * b + (y.toNat + 1)) :
+          m = n ∧ x = y := by
+        have hm : m = n := by
+          rcases Nat.lt_trichotomy m n with h | h | h
+          · have := Nat.mul_le_mul_right b h
+            rw [Nat.succ_mul] at this
+            omega
+          · exact h
+          · have := Nat.mul_le_mul_right b h
+            rw [Nat.succ_mul] at this
+            omega
+        subst n
+        exact ⟨rfl, Char.toNat_inj.mp (by omega)⟩
+      obtain ⟨ha, rfl⟩ := digits h
+      rw [ih ys hx.2 hy.2 ha]
+
+private theorem constId_inj {x y : String} (h : constId x = constId y) : x = y := by
+  have unicode (c : Char) : c.toNat < 0x110000 := by
+    have hv := c.valid
+    simp only [UInt32.isValidChar, Char.toNat_val] at hv
+    omega
+  apply String.toList_inj.mp
+  unfold constId at h
+  split at h <;> split at h
+  · rename_i hx hy
+    simp only [List.all_eq_true, decide_eq_true_eq] at hx hy
+    exact nameDigits_inj 128 _ _ hx hy (by omega)
+  · omega
+  · omega
+  · exact nameDigits_inj 0x110000 _ _ (fun c _ => unicode c) (fun c _ => unicode c) (by omega)
+
+private def readDecimal (ds : List Char) (n : Nat) : Nat :=
+  ds.foldl (fun a c => 10 * a + (c.toNat - 48)) n
+
+private theorem readDecimal_digits (fuel n : Nat) (ds : List Char) (h : n < fuel) :
+    readDecimal (Nat.toDigitsCore 10 fuel n ds) 0 = readDecimal ds n := by
+  induction fuel generalizing n ds with
+  | zero => omega
+  | succ fuel ih =>
+    have digit : (Nat.digitChar (n % 10)).toNat - 48 = n % 10 := by
+      have hd : ∀ d : Fin 10, (Nat.digitChar d.val).toNat - 48 = d.val := by decide
+      exact hd ⟨n % 10, by omega⟩
+    rw [Nat.toDigitsCore]
+    split
+    · simp only [readDecimal, List.foldl_cons, digit]
+      congr 1
+      omega
+    · rw [ih _ _ (by omega)]
+      simp only [readDecimal, List.foldl_cons, digit]
+      congr 1
+      omega
+
+/-- Decimal indices printed by Logos identify their underlying naturals. -/
+theorem decimal_inj {n m : Nat} (h : toString n = toString m) : n = m := by
+  have h' := congrArg (fun s : String => readDecimal s.toList 0) h
+  change readDecimal (String.ofList (Nat.toDigits 10 n)).toList 0 =
+    readDecimal (String.ofList (Nat.toDigits 10 m)).toList 0 at h'
+  simp only [String.toList_ofList, Nat.toDigits, readDecimal_digits _ _ _ (Nat.lt_succ_self _)] at h'
+  exact h'
+
+/-- Distinct Telos constants give distinct Logos model keys. -/
+theorem keyName_inj {x y : String} (h : keyName x = keyName y) : x = y := by
+  unfold keyName native_uconst_id at h
+  have hh := List.append_cancel_left h
+  apply constId_inj
+  apply decimal_inj
+  rw [← beq_iff_eq, ← TypeNode.streq, native_streq, decide_eq_true_eq]
+  exact hh
+
+end
+
 /-- Interpret a Logos symbol key using the model's native declarations. -/
 def Model.lookup (M : Model) (x : native_String) (T : SmtType) : Option MVal :=
   M.lookupBy x (Model.sameSort · T)

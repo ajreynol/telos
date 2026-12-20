@@ -110,21 +110,14 @@ def bindings (vs : Array Node) : Option (List Binding) :=
       else none
     | _ => none
 
-/-- Each generated query constant has its own name, independent of its sort. -/
-def bindingKey (binding : Binding) : List Nat :=
-  match binding.2 with
-  | .var x _ => keyName x
-  | _ => []
-
 def query (M : Model) (q : Node) : Option Query := do
   let .app (.kind .FORALL) cs := q | none
   let [.app (.kind .BOUND_VAR_LIST) vs, body] := cs.toList | none
   if vs.isEmpty then none else
     let bs ← bindings vs
-    if !(bs.map bindingKey).Nodup then none else
-      let p ← specialize M bs.reverse Model.fuel body
-      if !p.checkedBool then none else
-        return { vars := (bs.map (·.2)).toArray, formula := Node.notNode p }
+    let p ← specialize M bs.reverse Model.fuel body
+    if !p.checkedBool then none else
+      return { vars := (bs.map (·.2)).toArray, formula := Node.notNode p }
 
 /-- A final candidate with bit-vector universal conjuncts can use the ground
 counterexample checker even when MBQI is disabled during search. -/
