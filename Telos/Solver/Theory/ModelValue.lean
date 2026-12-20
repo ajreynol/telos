@@ -513,4 +513,34 @@ def groundValue : Nat → TypeNode → Option MVal
 /-- The default value of a type, if it has one in the model. -/
 def defaultValue (T : TypeNode) : Option MVal := defaultWith (groundValue 16) T
 
+/-- A function gets one fresh table per argument. Its default is built
+from the range, using the same construction for every declaration. -/
+def Model.tableDefault (T : ModelSort) : StateM Model (Option MVal) := do
+  match T with
+  | ⟨.function d r, h⟩ =>
+    have hv : (d.componentKind = true ∧ d.valid = true) ∧ r.valid = true := by
+      simpa only [TypeNode.valid, Bool.and_eq_true] using h
+    let dom : ModelSort := ⟨d, hv.1.2⟩
+    let rng : ModelSort := ⟨r, hv.2⟩
+    let some dflt ← Model.tableDefault rng | return none
+    modifyGet fun m =>
+      let v := MVal.fn m.funs.size dom rng
+      (some v, { m with funs := m.funs.push ⟨dom, rng, [], dflt⟩ })
+  | _ => return defaultValue T.val
+termination_by T.val
+decreasing_by simp; omega
+
+/-- Complete the interpretation of declarations absent from the assertions.
+The solver's assignments and table indices are preserved. -/
+def Model.withDefaults (M : Model) (declared : List (String × Node)) : Model := Id.run do
+  let mut m := M
+  for (x, n) in declared do
+    if m.consts.contains (.const x) then continue
+    let .var _ T := n | continue
+    if h : T.valid then
+      let (v, m') := (Model.tableDefault ⟨T, h⟩).run m
+      m := m'
+      if let some v := v then m := { m with consts := m.consts.insert (.const x) (T, v) }
+  return m
+
 end Telos.Solver

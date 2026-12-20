@@ -83,6 +83,19 @@ private def onlyC : Node :=
   fid.isNone && b.model.funs.isEmpty && (m.candidates bad).isEmpty &&
     (m.candidates (.set bad)).isEmpty && (m.candidates (.set (.bitVector 3))).length == 2
 
+-- Completing declarations preserves existing assignments and creates just
+-- one table per argument, even if the declaration occurs twice.
+#guard Id.run do
+  let R := TypeNode.mkTuple [.string, .integer]
+  let T : TypeNode := .function .integer (.function .boolean R)
+  let f : Node := .var "f" T
+  let m := singleton.withDefaults [("c", .var "c" (.sort 1)), ("f", f), ("f", f),
+    ("bad", .var "bad" (.function (.bitVector (-1)) .integer))]
+  let some v := m.const "f" T | return false
+  return m.tablesOk && m.constsOk && m.consts.size == 2 && m.funs.size == 2 &&
+    m.const "c" (.sort 1) == singleton.const "c" (.sort 1) &&
+    m.applyAll v [.int 4, .bool true] == defaultValue R
+
 -- The tail selector on nil needs a table whose range resolves the recursive
 -- reference back to the full List declaration.
 #guard

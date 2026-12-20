@@ -111,23 +111,6 @@ structure Builder where
   /-- The values, by index, for the keys of `tables`. -/
   valIndex : Array MVal := #[]
 
-/-- A default value for a checked sort. A function gets a fresh table
-whose default is built recursively from its range. -/
-private def tableDefault (T : ModelSort) : Nat → StateM Builder (Option MVal)
-  | 0 => pure (defaultValue T.val)
-  | fuel + 1 => do
-    match T with
-    | ⟨.function d r, h⟩ =>
-      have hv : (d.componentKind = true ∧ d.valid = true) ∧ r.valid = true := by
-        simpa only [TypeNode.valid, Bool.and_eq_true] using h
-      let dom : ModelSort := ⟨d, hv.1.2⟩
-      let rng : ModelSort := ⟨r, hv.2⟩
-      let some dflt ← tableDefault rng fuel | return none
-      modifyGet fun b =>
-        let v := MVal.fn b.model.funs.size dom rng
-        (some v, { b with model := { b.model with funs := b.model.funs.push ⟨dom, rng, [], dflt⟩ } })
-    | _ => return defaultValue T.val
-
 /-- The index of a value, for the keys of the tables. -/
 def valueIndex (v : MVal) : StateM Builder Nat := do
   match (← get).valIndex.idxOf? v with
@@ -141,7 +124,9 @@ def tableOf (f : ModelSymbol) (T : TypeNode) (pre : List MVal) : StateM Builder 
   if let some fid := (← get).tables.get? key then return some fid
   let T@(.function ..) := rangeAfter T pre.length | return none
   if h : T.valid then
-    let some (.fn fid ..) ← tableDefault ⟨T, h⟩ 64 | return none
+    let some (.fn fid ..) ← modifyGet fun b =>
+      let (v, model) := (Model.tableDefault ⟨T, h⟩).run b.model
+      (v, { b with model }) | return none
     modify fun b => { b with tables := b.tables.insert key fid }
     return some fid
   else return none

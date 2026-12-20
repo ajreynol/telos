@@ -75,6 +75,8 @@ def runScript (sc : Script) (o : RunOptions) : RunOutput := Id.run do
   -- the result of solving, once
   let mut solved : Option (Except String (PreparedAssertions × Solver.Result)) := none
   let mut last : Option Solver.Result := none
+  -- Prepare the declared symbols once, on the first request for model output.
+  let mut view : Option (Thunk PrintCtx) := none
   for c in sc.commands do
     match c with
     | .checkSat =>
@@ -82,15 +84,18 @@ def runScript (sc : Script) (o : RunOptions) : RunOutput := Id.run do
         | some s => s
         | none => solveScriptPrepared sc o.pp (wantProof := proofs) (viaSat := o.viaSat) (events := false)
       solved := some s
+      view := none
       match s with
       | .error e => res := res.error e; last := none
       | .ok (pre, r) =>
         last := some r
+        if models && r.answer == .sat then
+          view := r.model.map fun m => Thunk.mk fun _ => PrintCtx.of sc m
         res := res.print r.answer.name
         if let some w := unknownReason r then res := res.note s!"telos: {w}"
         if o.dumpModels && r.answer == .sat then
-          match r.model with
-          | some M => res := res.print (printModel sc M)
+          match view with
+          | some ctx => res := res.print (printModel sc ctx.get)
           | none => res := res.error "no model"
         if o.dumpProofs && r.answer == .unsat then
           match fullProof sc o.pp pre.assertions r o.proofConclusions pre.proof with
@@ -98,22 +103,16 @@ def runScript (sc : Script) (o : RunOptions) : RunOutput := Id.run do
           | .error e => res := res.error s!"no proof: {e}"
     | .getModel =>
       if !models then res := res.error "cannot get model unless model generation is enabled (try --produce-models)"
-      else match last with
-        | some r =>
-          match r.answer, r.model with
-          | .sat, some M => res := res.print (printModel sc M)
-          | _, _ => res := res.error "cannot get model unless after a SAT response"
+      else match view with
+        | some ctx => res := res.print (printModel sc ctx.get)
         | none => res := res.error "cannot get model unless after a SAT response"
     | .getValue ts =>
       if !models then res := res.error "cannot get value unless model generation is enabled (try --produce-models)"
-      else match last with
-        | some r =>
-          match r.answer, r.model with
-          | .sat, some M =>
-            match printValues sc M ts o.pp.finiteModelFind with
-            | .ok s => res := res.print s
-            | .error e => res := res.error e
-          | _, _ => res := res.error "cannot get value unless after a SAT response"
+      else match view with
+        | some ctx =>
+          match printValues ctx.get ts o.pp.finiteModelFind with
+          | .ok s => res := res.print s
+          | .error e => res := res.error e
         | none => res := res.error "cannot get value unless after a SAT response"
     | .getProof =>
       if !proofs then res := res.error "cannot get proof unless proofs are enabled (try --produce-proofs)"

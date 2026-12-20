@@ -1,0 +1,14 @@
+sat
+((x 0) (pair (tuple 0 "")) ((unused x true) ""))
+(
+(define-fun x () Int 0)
+(define-fun pair () (Tuple Int String) (tuple 0 ""))
+(define-fun seqpair () (Tuple (Seq Int) Bool) (tuple (as seq.empty (Seq Int)) false))
+(define-fun a () (Array Int (Tuple (Array Bool Int) Int)) ((as const (Array Int (Tuple (Array Bool Int) Int))) (tuple ((as const (Array Bool Int)) 0) 0)))
+(define-fun b () Box (box ""))
+(define-fun ss () (Array Bool (Set String)) ((as const (Array Bool (Set String))) (as set.empty (Set String))))
+(define-fun ww () (Array Bool String) ((as const (Array Bool String)) ""))
+(define-fun qq () (Array Bool (Seq Int)) ((as const (Array Bool (Seq Int))) (as seq.empty (Seq Int))))
+(define-fun unused ((_arg_1 Int) (_arg_2 Bool)) String "")
+)
+((seqpair (tuple (as seq.empty (Seq Int)) false)) ((select a x) (tuple ((as const (Array Bool Int)) 0) 0)) (b (box "")) ((select ss true) (as set.empty (Set String))) ((select ww false) "") ((select qq true) (as seq.empty (Seq Int))) ((unused 5 false) ""))

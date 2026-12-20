@@ -1,4 +1,3 @@
-import Telos.Solver.Theory.Model
 import Telos.Solver.Theory.Quantifiers.FiniteModel
 import Telos.Frontend.Script
 import Telos.Core.Node.CheckedType
@@ -170,9 +169,6 @@ partial def funBody (C : PrintCtx) (xs : List (TypeNode × String)) (R : TypeNod
   | _ :: _, v => valueStr C R v
 end
 
-/-- The default value of a type (for a symbol the model has none for). -/
-def defaultOf (T : TypeNode) : Option MVal := defaultValue T
-
 /-- The values of the uninterpreted sort `s` that occur in the model. -/
 partial def uvalsOf (M : Model) (s : Nat) : List Nat :=
   if M.usortElements.contains s then M.sortElements s else
@@ -191,24 +187,20 @@ partial def uvalsOf (M : Model) (s : Nat) : List Nat :=
 def defineFun (C : PrintCtx) (x : String) (n : Node) : Option String := do
   let T ← n.checkedType
   let (args, R) := funSig T
-  let v := (C.M.const x T).orElse fun _ =>
-    if args.isEmpty then defaultOf T else none
   let xs := (List.range args.length).map fun k => s!"_arg_{k + 1}"
   let header := " ".intercalate ((xs.zip args).map fun (y, A) => s!"({y} {A.toSmtLibWith C.N})")
-  let body := match v with
+  let body := match C.M.const x T with
     | some v => if args.isEmpty then valueStr C T v else funBody C (args.zip xs) R v
-    | none => match defaultOf R with
-      | some d => valueStr C R d
-      | none => "?"
+    | none => "?"
   return s!"(define-fun {Eunoia.symbol x} ({header}) {R.toSmtLibWith C.N} {body})"
 
 /-- The context of printing the model `M`. -/
 def PrintCtx.of (sc : Script) (M : Model) : PrintCtx :=
+  let M := M.withDefaults sc.declared
   { N := sc.dtNames, M, uIdx := fun s i => ((uvalsOf M s).idxOf? i).getD i }
 
 /-- **The model, as cvc5's `get-model` prints it.** -/
-def printModel (sc : Script) (M : Model) : String := Id.run do
-  let C := PrintCtx.of sc M
+def printModel (sc : Script) (C : PrintCtx) : String := Id.run do
   let declared : Std.HashMap String Node := sc.declared.foldl (fun m (x, n) => m.insert x n) {}
   let mut lines : Array String := #["("]
   let mut sortId := 0
@@ -217,7 +209,7 @@ def printModel (sc : Script) (M : Model) : String := Id.run do
     if isSort then
       sortId := sortId + 1
       let some U := sym.names.head? | continue
-      let vs := uvalsOf M sortId
+      let vs := uvalsOf C.M sortId
       let vs := if vs.isEmpty then [0] else vs
       lines := lines.push s!"; cardinality of {U} is {vs.length}"
       for i in vs do lines := lines.push s!"; rep: {uvalName (Eunoia.symbol U) (C.uIdx sortId i)}"
@@ -230,9 +222,9 @@ def printModel (sc : Script) (M : Model) : String := Id.run do
   return "\n".intercalate lines.toList
 
 /-- **The values of terms, as cvc5's `get-value` prints them**: `((t v) …)`. -/
-def printValues (sc : Script) (M : Model) (ts : List Query)
+def printValues (C : PrintCtx) (ts : List Query)
     (finiteModelFind : Bool := false) : Except String String := do
-  let C := PrintCtx.of sc M
+  let M := C.M
   let mut out : Array String := #[]
   for q in ts do
     let t ← q.node
