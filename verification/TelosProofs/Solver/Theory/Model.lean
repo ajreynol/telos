@@ -3305,6 +3305,30 @@ private theorem bvChain_sound (N : SmtModel) {k : Kind} {op : UserOp}
       rfl
     · cases h
 
+omit [LogosFacts] in
+/-- The sign-bit cases of Logos's arithmetic definition of signed conversion. -/
+private theorem signedValue_eq {w x : Nat} (hx : x < 2 ^ w) :
+    native_binary_uts w x = (BitVec.ofNatLT x hx).toInt := by
+  cases w with
+  | zero =>
+    have : x = 0 := by simpa using hx
+    subst x
+    rfl
+  | succ w =>
+    have pred : ((w + 1 : Nat) : Int) + -1 = w := by omega
+    simp only [native_binary_uts, native_Int, native_zplus, native_zmult, native_zneg, native_mod_total,
+      native_int_pow2, native_zexp_total, pred, Int.natCast_nonneg, not_lt.mpr, ↓reduceIte,
+      Int.toNat_natCast, BitVec.toInt_eq_toNat_cond, BitVec.toNat_ofNatLT]
+    have hm : (x : Int) % 2 ^ w = ↑(x % 2 ^ w) := by simp
+    rw [hm, Nat.pow_succ]
+    rw [Nat.pow_succ] at hx
+    split
+    · rw [Nat.mod_eq_of_lt (show x < 2 ^ w by omega)]
+      omega
+    · rw [Nat.mod_eq_sub_mod (show 2 ^ w ≤ x by omega),
+        Nat.mod_eq_of_lt (show x - 2 ^ w < 2 ^ w by omega)]
+      omega
+
 private theorem combineBv_sound (N : SmtModel) {k : Kind} {cs : Array Node} {vs : List MVal} {r : MVal}
     (hv : ValsIn N cs.toList vs) (h : Model.combineBv k cs vs = some r) :
     __smtx_model_eval N (Node.app (.kind k) cs).toSmt = toVal r := by
@@ -3508,7 +3532,7 @@ private theorem combineBv_sound (N : SmtModel) {k : Kind} {cs : Array Node} {vs 
     change __smtx_model_eval N (.sbv_to_int cs[0].toSmt) = _
     rw [__smtx_model_eval.eq_def]
     simp only [(List.forall₂_cons.1 hv).1, toVal, __smtx_model_eval_sbv_to_int]
-    rfl
+    exact congrArg SmtValue.Numeral (signedValue_eq _)
   · obtain ⟨op, hop, h⟩ := Option.bind_eq_some_iff.1 h
     split at h
     · rename_i he
@@ -4275,7 +4299,7 @@ theorem divMod_sound (M : Model) {k : Kind} {cs : Array Node} {vs : List MVal} {
       have hb' : b ≠ 0 := by simpa using hb
       cases h
       simp [toVal, __smtx_model_eval_eq, native_veq, hb', __smtx_model_eval_ite,
-        __smtx_model_eval_div_total]
+        __smtx_model_eval_div_total, native_div_total]
   · -- `mod`
     rename_i a b
     have hs : cs.size = 2 := by simpa using hlen
@@ -4300,7 +4324,7 @@ theorem divMod_sound (M : Model) {k : Kind} {cs : Array Node} {vs : List MVal} {
       have hb' : b ≠ 0 := by simpa using hb
       cases h
       simp [toVal, __smtx_model_eval_eq, native_veq, hb', __smtx_model_eval_ite,
-        __smtx_model_eval_mod_total]
+        __smtx_model_eval_mod_total, native_mod_total]
   · -- `div_total`
     rename_i a b
     have hs : cs.size = 2 := by simpa using hlen

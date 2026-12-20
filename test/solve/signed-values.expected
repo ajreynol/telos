@@ -1,0 +1,3 @@
+sat
+(((sbv_to_int x) (- 128)) ((ubv_to_int x) 128) ((sbv_to_int #b01111111) 127) ((sbv_to_int #b1) (- 1)) ((sbv_to_int #b0) 0))
+(((div (sbv_to_int x) 3) (- 43)) ((mod (sbv_to_int x) 3) 1) ((str.from_int (ubv_to_int x)) "128") ((str.from_int (sbv_to_int x)) ""))

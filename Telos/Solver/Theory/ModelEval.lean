@@ -27,8 +27,6 @@ the wrong constructor applies the model's function for those applications,
 keyed by the constructor and field indices and the selector's sort.
 -/
 
-open SmtEval
-
 namespace Telos.Solver
 
 namespace Model
@@ -91,12 +89,12 @@ def divMod? (M : Model) (k : Kind) (vs : List MVal) : Option (Option MVal) :=
   match k, vs with
   | .INTS_DIVISION, [.int a, .int b] =>
     some (if b == 0 then (M.lookupSort .divByZero (.function .integer .integer)).bind (M.apply · (.int a))
-          else some (.int (native_div_total a b)))
+          else some (.int (a / b)))
   | .INTS_MODULUS, [.int a, .int b] =>
     some (if b == 0 then (M.lookupSort .modByZero (.function .integer .integer)).bind (M.apply · (.int a))
-          else some (.int (native_mod_total a b)))
-  | .INTS_DIVISION_TOTAL, [.int a, .int b] => some (some (.int (native_div_total a b)))
-  | .INTS_MODULUS_TOTAL, [.int a, .int b] => some (some (.int (native_mod_total a b)))
+          else some (.int (a % b)))
+  | .INTS_DIVISION_TOTAL, [.int a, .int b] => some (some (.int (a / b)))
+  | .INTS_MODULUS_TOTAL, [.int a, .int b] => some (some (.int (a % b)))
   | .DIVISION, [.rat a, .rat b] =>
     if b == 0 then some ((M.lookupSort .qdivByZero (.function .real .real)).bind (M.apply · (.rat a)))
     else none
@@ -296,8 +294,7 @@ def combineBv (k : Kind) (cs : Array Node) (vs : List MVal) : Option MVal :=
     let some _ := (cs[0]?.getD default).checkedWidth | none
     chainV bvConcatV (MVal.bvZero 0) vs
   | .BITVECTOR_UBV_TO_INT, [.bv _ x _] => some (.int x)
-  | .BITVECTOR_SBV_TO_INT, [.bv w x _] =>
-    some (.int (2 * (x % native_int_pow2 ((w : Int) - 1)) - x))
+  | .BITVECTOR_SBV_TO_INT, [.bv _ x hx] => some (.int (BitVec.ofNatLT x hx).toInt)
   | k, [.bv w x hx, .bv v y hy] => do
     let op ← Bv.BitBlast.wordBinOp k
     if h : v = w then
@@ -381,7 +378,7 @@ def combineStr (k : Kind) (vs : List MVal) : Option MVal :=
   | .STRING_UPDATE, [.str w, .int i, .str u] => some (.str (strUpdate w i u))
   | .STRING_FROM_CODE, [.int i] => validStr (if 0 ≤ i && decide (i.toNat < 196608) then [i.toNat] else [])
   | .STRING_STOI, [.str w] => some (.int (strToInt (w.map MVal.clampChar)))
-  | .STRING_ITOS, [.int i] => validStr (if i < 0 then [] else native_string_lit (toString i))
+  | .STRING_ITOS, [.int i] => validStr (if i < 0 then [] else (toString i).toList.map Char.toNat)
   | _, _ => none
 
 /-- `native_seq_extract`. -/
@@ -568,7 +565,7 @@ def combine (k : Kind) (cs : Array Node) (vs : List MVal) : Option MVal :=
     | _ => none
   | .STORE, [a, i, e] => if (MVal.astore a i e).sort?.isSome then some (.astore a i e) else none
   -- `(divisible k t)`: `(= (mod_total t k) 0)`, as Logos evaluates it
-  | .DIVISIBLE, [.int k, .int t] => some (.bool (native_mod_total t k == 0))
+  | .DIVISIBLE, [.int k, .int t] => some (.bool (t % k == 0))
   | _, _ => none
 where
   /-- An operation on two well-typed sets of one type `T`. -/
