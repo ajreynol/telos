@@ -1,4 +1,5 @@
 import Cpc.Parser
+import Telos.Core.Proof.Eunoia
 import Telos.Frontend.Script
 
 /-!

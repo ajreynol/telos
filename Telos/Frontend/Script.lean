@@ -1,8 +1,5 @@
-import Telos.Core.Node.OfEo
 import Telos.Core.Node.Print
 import Telos.Core.Node.Key
-import Telos.Core.Proof.Eunoia
-import Telos.Core.Node.SmtTypeFast
 import Telos.Frontend.Elab
 import Telos.Core.Profile
 
@@ -39,9 +36,7 @@ names; the front end reads them from the declarations, for printing
 (`DtNames`).
 -/
 
-open Eo
 open Logos
-open SmtEval
 
 namespace Telos.Frontend
 

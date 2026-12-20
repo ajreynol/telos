@@ -1,3 +1,4 @@
+import Std.Data.HashSet.Basic
 import Telos.Core.Node.Node
 
 /-!
@@ -333,5 +334,20 @@ selectors. -/
 def Node.toSmtLib (n : Node) : String := n.toSmtLibWith {}
 
 instance : ToString Node := ⟨Node.toSmtLib⟩
+
+/-- Names for the uninterpreted sorts of a problem, which Logos numbers, and
+for datatype constructors and selectors. Declared constants are numbered by
+their names (`constId`), and variables are bound: they are printed as
+`(@var "x" T)` outside their binder (the signature's
+`(define @var ((s String) (T Type)) (eo::var s T))`). -/
+structure Eunoia.Names where
+  sort : Nat → Option String := fun _ => none
+  /-- The names of datatype constructors and selectors. -/
+  dt : DtNames := {}
+  overloaded : Std.HashSet String := {}
+  /-- Print the concrete datatype blocks used by the checker, including its
+  instances of parametric declarations. Used by datatype split proofs. -/
+  monomorphicDatatypes : Bool := false
+  monomorphicPrefix : String := "@telos.dt."
 
 end Telos

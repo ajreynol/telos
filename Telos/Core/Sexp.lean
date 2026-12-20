@@ -12,6 +12,13 @@ def isSimpleSymbol (s : String) : Bool :=
   !s.isEmpty && !s.front.isDigit && s.all fun (c : Char) =>
     c.isAlphanum || "~!@$%^&*_-+=<>.?/".contains c
 
+/-- A symbol, quoted with `|…|` unless it is a simple symbol. -/
+def Eunoia.symbol (s : String) : String :=
+  if isSimpleSymbol s then s
+  -- (a name read as written, quoted already)
+  else if 2 ≤ s.length && s.front == '|' && s.back == '|' then s
+  else "|" ++ s ++ "|"
+
 private def endsSymbol (c : Char) : Bool :=
   c.isWhitespace || c == '(' || c == ')' || c == ';' || c == '|' || c == '"'
 

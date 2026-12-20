@@ -163,7 +163,9 @@ component sorts of sets, sequences and arrays and the constructor fields
 and arity of datatypes and tuples. The value definitions, evaluator,
 sequence operations, finite-domain checking and MBQI queries build with
 Lean, Std and native Telos modules alone. Model construction also imports
-the equality engine. Model printing imports the script reader.
+the equality engine. The script reader and model printer depend on
+`Logos.Sexp` for S-expressions. Neither imports the CPC parser or the
+proof printer.
 
 The [soundness proof](../verification/TelosProofs/Solver/Theory/Model.lean)
 interprets these keys and values in Logos. The SMT types and datatype

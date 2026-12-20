@@ -75,28 +75,6 @@ def opTable : Std.TreeMap Term OpInfo NativeArithmetic.termCmp :=
                    typedNil := d.arity matches .rightAssocNil .typed,
                    isBinder := d.binder.isSome, argList }
 
-/-- Names for the uninterpreted sorts of a problem, which Logos numbers, and
-for datatype constructors and selectors. Declared constants are numbered by
-their names (`constId`), and variables are bound: they are printed as
-`(@var "x" T)` outside their binder (the signature's
-`(define @var ((s String) (T Type)) (eo::var s T))`). -/
-structure Names where
-  sort : Nat → Option String := fun _ => none
-  /-- The names of datatype constructors and selectors. -/
-  dt : DtNames := {}
-  overloaded : Std.HashSet String := {}
-  /-- Print the concrete datatype blocks used by the checker, including its
-  instances of parametric declarations. Used by datatype split proofs. -/
-  monomorphicDatatypes : Bool := false
-  monomorphicPrefix : String := "@telos.dt."
-
-/-- A symbol, quoted with `|…|` unless it is a simple symbol. -/
-def symbol (s : String) : String :=
-  if isSimpleSymbol s then s
-  -- (a name read as written, quoted already)
-  else if 2 ≤ s.length && s.front == '|' && s.back == '|' then s
-  else "|" ++ s ++ "|"
-
 /-- Concrete constructor names contain only simple symbol characters, even
 when the datatype's source name contains spaces or quotation bars. -/
 def monomorphicConsName (N : Names) (name : String) (i : Nat) : String :=
