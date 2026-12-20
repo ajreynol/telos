@@ -33,51 +33,6 @@ namespace Telos.Solver
 
 /-! ## Building a model -/
 
-/-! ### Values of datatypes -/
-
-/-- Resolve recursive fields against their declaration block. Tuples have
-one constructor whose fields are the tuple components. -/
-private def consesOf (T : TypeNode) : List (List TypeNode) :=
-  match T with
-  | .datatype _ dd =>
-    (T.dtConstructors?.getD []).map fun c => c.toList.map (TypeNode.resolveIn dd)
-  | _ => T.tupleFields?.toList
-
-/-- Construct a value with the resolved Telos datatype or tuple sort. -/
-private def dtValue (T : TypeNode) (i : Nat) (args : List MVal) : Option MVal := do
-  return MVal.mkDt (← ModelDatatype.of? T) i args
-
-mutual
-  /-- A value of a type of depth `d + 1` at most, by the first constructor
-  with such values of its fields (each of least depth). -/
-  def groundAt : Nat → TypeNode → Option MVal
-    | _, .boolean => some (.bool false)
-    | _, .sort s => some (.uval s 0)
-    | _, .integer => some (.int 0)
-    | _, .real => some (.rat 0)
-    | _, .bitVector w => if w < 0 then none else some (MVal.bvZero w.toNat)
-    | 0, T =>
-      (consesOf T).zipIdx.findSome? fun (fs, i) =>
-        if fs.isEmpty then dtValue T i [] else none
-    | d + 1, T =>
-      (consesOf T).zipIdx.findSome? fun (fs, i) =>
-        (fs.mapM (groundMin d)).bind (dtValue T i)
-  termination_by d _ => (d, 0)
-
-  /-- A value of a type of least depth, at most `d + 1`. -/
-  def groundMin : Nat → TypeNode → Option MVal
-    | 0, T => groundAt 0 T
-    | d + 1, T => (groundMin d T).orElse fun _ => groundAt (d + 1) T
-  termination_by d _ => (d, 1)
-end
-
-/-- A value of a type: `false`, the first element of a sort, a datatype value
-of least depth (within `fuel`; the first constructor among those of that
-depth), so that it does not depend on the fuel. -/
-def groundValue : Nat → TypeNode → Option MVal
-  | 0, _ => none
-  | f + 1, T => groundMin f T
-
 /-- The type has infinitely many values (within `fuel`): a sort, or a datatype
 with a constructor that has a field of the datatype (or, for mutually recursive
 datatypes, of one of `seen`, which it is in) or of an infinite type. -/
@@ -138,23 +93,6 @@ def consValueAt (f : Nat) (T : TypeNode) (i k : Nat) : Option MVal :=
     match vary with
     | some F => (valueAt.fieldValues f F fs (valueAt f F k)).bind (dtValue T i)
     | none => if k == 0 then (fs.mapM (groundValue f)).bind (dtValue T i) else none
-
-/-- The default value of a type, if it has one in the model. -/
-def defaultValue (T : TypeNode) : Option MVal :=
-  match T with
-  | .boolean => some (.bool false)
-  | .sort s => some (.uval s 0)
-  | .integer => some (.int 0)
-  | .real => some (.rat 0)
-  | .bitVector w => if w < 0 then none else some (MVal.bvZero w.toNat)
-  | .datatype .. | .unitTuple | .tuple .. => groundValue 16 T
-  | .set E => Model.setEmptyValue E
-  | .string => some (.str [])
-  | .sequence E => Model.seqEmptyValue E
-  | .array I E => (defaultValue E).bind fun d =>
-    let v := MVal.aconst I d
-    if v.sort?.isSome then some v else none
-  | _ => none
 
 /-- The function and arguments of an application of a declared function. -/
 def ufApp? : Node → Option (String × TypeNode × Array Node)

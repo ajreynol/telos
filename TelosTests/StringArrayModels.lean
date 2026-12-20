@@ -29,4 +29,15 @@ private def a : MVal := .astore base (.str [65]) (.int 7)
 #guard (MVal.aconst .boolean (.int 7)).sort?.isNone
 #guard Model.matchesSort (.aconst .integer (.int 7)) (.array .integer .integer)
 
+#guard defaultValue (.array .boolean .string) == some (.aconst .boolean (.str []))
+#guard (MVal.aconst .boolean (.str [65])).sort?.isNone
+#guard (MVal.aconst .boolean (.qcons (.int 1) (.qempty ⟨.integer, rfl⟩))).sort?.isNone
+#guard (MVal.aconst .boolean (.sins (.int 1) (.sempty ⟨.integer, rfl⟩))).sort?.isNone
+
+-- Defaults must have the requested sort even inside constructors.
+private def nested := TypeNode.mkTuple [.string, .array .boolean (.set .integer),
+  .array (.bitVector 1) (.sequence .boolean)]
+#guard ((defaultValue nested).bind MVal.sort?) == some nested
+#guard (defaultValue (.array .integer (.sequence (.bitVector (-1))))).isNone
+
 end TelosTests.StringArrayModels

@@ -619,8 +619,16 @@ theorem isTypeDefault_toVal : ∀ {d : MVal}, d.isTypeDefault = true → d.ty �
     refine ⟨?_, by simp⟩
     simp only [__smtx_type_default, ← ih1, native_ite, native_veq]
     simp [ih2]
-  | .dtc .., h, _, _ | .app .., h, _, _ | .fn .., h, _, _ | .sempty _, h, _, _ | .sins .., h, _, _
-  | .str _, h, _, _ | .qempty _, h, _, _ | .qcons .., h, _, _ | .re _, h, _, _ | .astore .., h, _, _ => by
+  | .str w, h, _, _ => by
+    cases w with
+    | nil =>
+      simp [toVal, MVal.ty, __smtx_type_default, native_pack_string]
+      rfl
+    | cons => contradiction
+  | .sempty _, _, _, _ | .qempty _, _, _, _ => by
+    simp [toVal, MVal.ty, __smtx_type_default]
+  | .dtc .., h, _, _ | .app .., h, _, _ | .fn .., h, _, _ | .sins .., h, _, _
+  | .qcons .., h, _, _ | .re _, h, _, _ | .astore .., h, _, _ => by
     simp [MVal.isTypeDefault] at h
 
 omit [LogosFacts] in

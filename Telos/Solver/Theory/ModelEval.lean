@@ -173,11 +173,6 @@ def leqV : MVal → MVal → Option MVal
   | .rat a, .rat b => some (.bool (decide (a ≤ b)))
   | _, _ => none
 
-/-- Only a valid component sort can label a collection. -/
-def seqEmptyValue (E : TypeNode) : Option MVal := (ModelElement.of? E).map .qempty
-
-def setEmptyValue (E : TypeNode) : Option MVal := (ModelElement.of? E).map .sempty
-
 def singleton (x : MVal) : Option MVal :=
   x.elementSort?.map fun T => .sins x (.sempty T)
 

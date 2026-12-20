@@ -127,14 +127,16 @@ def finiteArrIdx : TypeNode → Bool
   | .boolean | .bitVector _ => true
   | _ => false
 
-/-- Logos's default value of the value's type (`__smtx_type_default`), for the
-types whose default is an atom, and arrays of them. -/
+/-- Logos's default value of the value's type (`__smtx_type_default`), for
+atoms, empty collections and arrays of them. -/
 def MVal.isTypeDefault : MVal → Bool
   | .bool b => !b
   | .int i => i == 0
   | .rat q => q == 0
   | .uval _ i => i == 0
   | .bv _ v _ => v == 0
+  | .str w => w.isEmpty
+  | .sempty _ | .qempty _ => true
   | .aconst _ d => d.isTypeDefault
   | _ => false
 
@@ -446,5 +448,69 @@ structure Model where
   besides its default element `0`. -/
   usortElements : Std.HashMap Nat (List Nat) := {}
   deriving Inhabited
+
+/-! ## Default values -/
+
+/-- Resolve recursive fields against their declaration block. Tuples have
+one constructor whose fields are the tuple components. -/
+def consesOf (T : TypeNode) : List (List TypeNode) :=
+  match T with
+  | .datatype _ dd =>
+    (T.dtConstructors?.getD []).map fun c => c.toList.map (TypeNode.resolveIn dd)
+  | _ => T.tupleFields?.toList
+
+/-- Construct a value with the resolved Telos datatype or tuple sort. -/
+def dtValue (T : TypeNode) (i : Nat) (args : List MVal) : Option MVal := do
+  return MVal.mkDt (← ModelDatatype.of? T) i args
+
+/-- Only a valid component sort can label a collection. -/
+def Model.seqEmptyValue (E : TypeNode) : Option MVal := (ModelElement.of? E).map .qempty
+
+def Model.setEmptyValue (E : TypeNode) : Option MVal := (ModelElement.of? E).map .sempty
+
+/-- Build a default from the sort, using `ground` at datatype and tuple fields. -/
+private def defaultWith (ground : TypeNode → Option MVal) (T : TypeNode) : Option MVal :=
+  match T with
+  | .boolean => some (.bool false)
+  | .sort s => some (.uval s 0)
+  | .integer => some (.int 0)
+  | .real => some (.rat 0)
+  | .bitVector w => if w < 0 then none else some (MVal.bvZero w.toNat)
+  | .datatype .. | .unitTuple | .tuple .. => ground T
+  | .set E => Model.setEmptyValue E
+  | .string => some (.str [])
+  | .sequence E => Model.seqEmptyValue E
+  | .array I E => (defaultWith ground E).bind fun d =>
+    let v := MVal.aconst I d
+    if v.sort?.isSome then some v else none
+  | _ => none
+
+mutual
+  /-- Build a value using at most `d + 1` levels of constructors. Fields of
+  other sorts use the same defaults as top-level declarations. -/
+  def groundAt : Nat → TypeNode → Option MVal
+    | 0, T => defaultWith (fun D =>
+        (consesOf D).zipIdx.findSome? fun (fs, i) =>
+          if fs.isEmpty then dtValue D i [] else none) T
+    | d + 1, T => defaultWith (fun D =>
+        (consesOf D).zipIdx.findSome? fun (fs, i) =>
+          (fs.mapM (groundMin d)).bind (dtValue D i)) T
+  termination_by d _ => (d, 0)
+
+  /-- A value of a type of least depth, at most `d + 1`. -/
+  def groundMin : Nat → TypeNode → Option MVal
+    | 0, T => groundAt 0 T
+    | d + 1, T => (groundMin d T).orElse fun _ => groundAt (d + 1) T
+  termination_by d _ => (d, 1)
+end
+
+/-- A value of least constructor depth within `fuel`, preferring the first
+constructor among those of that depth. -/
+def groundValue : Nat → TypeNode → Option MVal
+  | 0, _ => none
+  | f + 1, T => groundMin f T
+
+/-- The default value of a type, if it has one in the model. -/
+def defaultValue (T : TypeNode) : Option MVal := defaultWith (groundValue 16) T
 
 end Telos.Solver
