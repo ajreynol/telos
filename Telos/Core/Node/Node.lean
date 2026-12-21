@@ -119,6 +119,17 @@ def ofString (s : String) : Const := .string (s.toList.map Char.toNat)
 
 end Const
 
+/-- The number of the declared constant `name` (`Term.UConst`). Different names
+have different numbers, so constants are identified by name, as in SMT-LIB: an
+ASCII name is twice the numeral of its codes in bijective base `128` (digits `1`
+to `128`), and another name twice that of its code points in bijective base
+`0x110000`, plus one. Logos names a constant by its number in decimal
+(`native_uconst_id`), which is fast below `2^64`: so ASCII names of up to 8
+characters, the usual ones, have small numbers. -/
+def constId (name : String) : Nat :=
+  if name.toList.all (fun c : Char => c.toNat < 128) then 2 * name.toList.foldl (fun acc c => acc * 128 + (c.toNat + 1)) 0
+  else 2 * name.toList.foldl (fun acc c => acc * 0x110000 + (c.toNat + 1)) 0 + 1
+
 mutual
 
 inductive Node where

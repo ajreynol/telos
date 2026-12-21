@@ -14,8 +14,8 @@ builds on it.
   the results of native checks on nodes, including typing checks. The
   proofs in `verification/TelosProofs/Core/Step/` establish soundness and
   relate these checks to the semantics of the translated terms.
-  `StaticCommands.lean` supplies the CPC specifications to verification
-  and tests.
+  [`StaticCommands.lean`](Step/StaticCommands.lean) supplies the CPC
+  specifications of template and theory steps to verification and tests.
 - `Native/` contains literal evaluation and the generated SMT operations
   used for typing. [`LogosNative.lean`](LogosNative.lean) supplies equality
   tests and primitives.
@@ -28,3 +28,9 @@ builds on it.
   arithmetic's polynomial normal form (`Arith/PolyNorm.lean`, cvc5's
   `rewriter::Sum`) and string entailments.
 - `RuleNames.lean` (generated), `Profile.lean`.
+
+Import the translations (`Telos.Core.Node.ToEo` and `Telos.Core.Node.TypeToEo`),
+`Telos.Core.Node.SmtTypeFast` and `Telos.Core.Step.StaticCommands` directly
+in verification or tests. The `Telos` module leaves them out. The independent
+checker in [`TelosTests/Check/`](../../TelosTests/Check/) uses the same term
+operations as [`ReaderCheck/`](../../ReaderCheck/).

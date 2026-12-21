@@ -1,6 +1,5 @@
 import Cpc.Logos
 import Telos.Core.Node.CheckedType
-import Telos.Core.Node.SmtTypeFast
 
 /-! Static certificates for testers and constructor case splits. -/
 
@@ -52,8 +51,5 @@ instance (inst : Bool) (s : String) (d : DtDecl) (i : Nat) (t n m : Node) :
 
 def Ok (inst : Bool) (s : String) (d : DtDecl) (i : Nat) (t n m : Node) : Prop :=
   n = lhs s d i t ∧ m = rhs inst s d i t ∧ Check inst s d i t n m
-
-def cmds (inst : Bool) (n m : Node) : CCmdList :=
-  .cons (.step (rule inst) (.cons (eqFormula n m) .nil) .nil) .nil
 
 end Telos.DtTester

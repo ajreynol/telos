@@ -1,7 +1,6 @@
 import Cpc.Logos
 import Telos.Core.Node.EoNe
 import Telos.Core.Node.FastType
-import Telos.Core.Node.SmtTypeFast
 import Telos.Core.Theory.Quantifiers.FreeVars
 
 /-! Native side conditions for datatype and tuple rewrites. -/
@@ -230,12 +229,5 @@ def check (r : Rule) (n m : Node) : Bool :=
   shapeOk r n m && (eqNode n m).checkedBool
 
 def Ok (r : Rule) (n m : Node) : Prop := check r n m = true
-
-def cmds (r : Rule) (n m : Node) : CCmdList :=
-  match r with
-  | .condDeq t a b =>
-    .cons (.step .dt_cons_eq_clash (.cons (eqFormula (eqNode a b) mkFalse) .nil) .nil)
-      (.cons (.step .eq_cond_deq (.cons t.toEo (.cons a.toEo (.cons b.toEo .nil))) (.cons 0 .nil)) .nil)
-  | _ => .cons (.step r.cpc (.cons (eqFormula n m) .nil) .nil) .nil
 
 end Telos.DtRewrite

@@ -1,6 +1,5 @@
 import Cpc.Logos
 import Telos.Core.Node.Key
-import Telos.Core.Node.SmtTypeFast
 import Telos.Core.Theory.Quantifiers.Substitute
 
 /-! Native side conditions for quantifier rewrites. -/
@@ -303,13 +302,5 @@ def check (r : Rule) (n m : Node) : Bool :=
   shapeOk r n m && (eqNode n m).checkedBool
 
 def Ok (r : Rule) (n m : Node) : Prop := check r n m = true
-
-def cmds (r : Rule) (n m : Node) : CCmdList :=
-  match r with
-  | .patterns => .cons (.step .refl (.cons n.toEo .nil) .nil) .nil
-  | .splitPrenex =>
-    .cons (.step .quant_merge_prenex (.cons (eqFormula m n) .nil) .nil)
-      (.cons (.step .symm .nil (.cons 0 .nil)) .nil)
-  | r => .cons (.step r.cpc (.cons (eqFormula n m) .nil) .nil) .nil
 
 end Telos.QuantRewrite

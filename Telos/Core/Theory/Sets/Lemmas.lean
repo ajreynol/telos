@@ -1,5 +1,3 @@
-import Cpc.Logos
-import Telos.Core.Node.ToEo
 import Telos.Core.Theory.Quantifiers.FreeVars
 
 /-! Set choice and extensionality, shared by the theory engine and its certificates. -/
@@ -37,7 +35,7 @@ end Telos.SetsLemma
 
 namespace Telos
 
-open Eo Node
+open Node
 
 /-- Rules with a set sort argument and at most one operand other than
 the empty set. Each binary identity uses reflexivity on the empty set. -/
@@ -76,26 +74,6 @@ def Ok (r : EmptySetRule) (x : Node) (E : TypeNode) (n m : Node) : Prop :=
 instance (r : EmptySetRule) (x : Node) (E : TypeNode) (n m : Node) : Decidable (r.Ok x E n m) := by
   unfold Ok
   infer_instance
-
-def cmds (r : EmptySetRule) (x : Node) (E : TypeNode) : CCmdList :=
-  let e := (empty E).toEo
-  let ty := (TypeNode.set E).toEo
-  let one (rule : CRule) : CCmdList :=
-    .cons (.step rule (.cons x.toEo (.cons ty .nil)) .nil) .nil
-  let two (rule : CRule) (a b : Term) : CCmdList :=
-    .cons (.step .refl (.cons e .nil) .nil)
-      (.cons (.step rule (.cons a (.cons b (.cons ty .nil))) (.cons 0 .nil)) .nil)
-  match r with
-  | .unionL => two .sets_union_emp1 e x.toEo
-  | .unionR => two .sets_union_emp2 x.toEo e
-  | .interL => two .sets_inter_emp1 e x.toEo
-  | .interR => two .sets_inter_emp2 x.toEo e
-  | .minusL => two .sets_minus_emp1 e x.toEo
-  | .minusR => two .sets_minus_emp2 x.toEo e
-  | .member => two .sets_member_emp x.toEo e
-  | .eqSingleton => two .sets_eq_singleton_emp e x.toEo
-  | .isEmpty => one .sets_is_empty_elim
-  | .minusSelf => one .sets_minus_self
 
 end EmptySetRule
 end Telos

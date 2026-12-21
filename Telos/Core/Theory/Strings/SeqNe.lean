@@ -1,4 +1,4 @@
-import Telos.Core.Node.SmtTypeFast
+import Telos.Core.Node.NodeEq
 
 /-! A witness that two sequence values have different lengths or disagree
 at an element. Only the proof printer needs CPC's `distinct_values`. -/

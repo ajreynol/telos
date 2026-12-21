@@ -1,3 +1,4 @@
+import Cpc.Logos
 import Telos.Core.Theory.Strings.ReLoop
 
 /-! Membership in a concatenation of `re.allchar` and `(re.* re.allchar)`. -/
@@ -53,9 +54,6 @@ def check (starred : Bool) (n m : Node) : Bool :=
 
 def Ok (starred : Bool) (n m : Node) : Prop := check starred n m = true
 
-def cmds (starred : Bool) (n m : Node) : CCmdList :=
-  .cons (.step (rule starred) (.cons (eqFormula n m) .nil) .nil) .nil
-
 /-- A length shared by all operands of a union or intersection. -/
 def sharedLength : List Nat → Option Nat
   | [] => none
@@ -90,8 +88,5 @@ def concatStarCheck (n m : Node) : Bool :=
   concatStarRhs? n == some m && (eqNode n m).checkedBool
 
 def concatStarOk (n m : Node) : Prop := concatStarCheck n m = true
-
-def concatStarCmds (n m : Node) : CCmdList :=
-  .cons (.step .str_in_re_concat_star_char (.cons (eqFormula n m) .nil) .nil) .nil
 
 end Telos.ReSigma

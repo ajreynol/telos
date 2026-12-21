@@ -1,5 +1,4 @@
 import Cpc.Logos
-import Telos.Core.Node.ToEo
 import Telos.Core.Node.CheckedType
 
 /-! Constant overlap checks for string rewrites. -/
@@ -80,8 +79,5 @@ def check (rule : Rule) (n m : Node) : Bool :=
   rhs? rule n == some m && (eqNode n m).checkedBool
 
 def Ok (rule : Rule) (n m : Node) : Prop := check rule n m = true
-
-def cmds (rule : Rule) (n m : Node) : CCmdList :=
-  .cons (.step rule.cpc (.cons (eqFormula n m) .nil) .nil) .nil
 
 end Telos.StrOverlap

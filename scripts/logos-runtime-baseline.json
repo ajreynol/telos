@@ -4,7 +4,7 @@
     "TCB/spec: the translation": 34,
     "front end": 16,
     "proof printing": 13,
-    "rewriter and preprocessing steps": 112,
+    "rewriter and preprocessing steps": 104,
     "solver certificates": 8,
     "term machinery: checker, copies of Logos functions": 179,
     "typing and term helpers": 200,

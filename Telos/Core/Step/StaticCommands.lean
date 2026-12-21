@@ -1,4 +1,5 @@
 import Cpc.TranslationChecks
+import Telos.Core.Node.SmtTypeFast
 import Telos.Core.Step.Static
 
 /-!
@@ -24,6 +25,186 @@ fact proven is `(= n m)`. These are the hypotheses of Logos's
 def ProvesEq (cs : CCmdList) (n m : Node) : Prop :=
   CmdListTranslationOk cs ∧ __eo_state_is_closed (runFromEmpty cs) = true ∧
     __eo_state_proven_nth (runFromEmpty cs) 0 = eqFormula n m
+
+/-- The Eunoia type `(Seq Char)`, the type argument of a template rule for strings. -/
+def strTy : Term := Term.Apply (Term.UOp UserOp.Seq) (Term.UOp UserOp.Char)
+
+/-- Argument terms as a CPC argument list. -/
+def argListT : List Term → CArgList
+  | [] => .nil
+  | x :: xs => .cons x (argListT xs)
+
+namespace TRule
+
+/-- The CPC interpretation of the string sort for verification. -/
+def tyArgs : TRule → List (Nat × Term) := tyArgsWith strTy
+
+/-- The arguments as a CPC argument list, with the type arguments (`tyArgs`). -/
+def argList (r : TRule) (args : List Node) : CArgList := argListT (insertAt r.tyArgs (args.map Node.toEo))
+
+/-- `[r args]`, then, with `rev`, `symm` of it: `(= rhs lhs)`. -/
+def cmds (r : TRule) (args : List Node) (rev : Bool) : CCmdList :=
+  .cons (.step r.rule (r.argList args) .nil)
+    (if rev then .cons (.step .symm .nil (.cons 0 .nil)) .nil else .nil)
+
+end TRule
+
+namespace DeMorgan
+
+def tail (conj : Bool) (cs : List Node) : Term :=
+  eoRightAssocNil (op conj) (.Boolean conj) (cs.map Node.toEo)
+
+def cmds (conj : Bool) (a b : Node) (cs : List Node) : CCmdList :=
+  .cons (.step (rule conj) (.cons a.toEo (.cons b.toEo (.cons (tail conj cs) .nil))) .nil) .nil
+
+end DeMorgan
+
+namespace BoolList
+
+open DeMorgan
+
+def cmds : BoolList → CCmdList
+  | .complement conj negFirst pre x mid post =>
+    let r := if conj then (if negFirst then CRule.bool_and_conf2 else .bool_and_conf)
+      else (if negFirst then .bool_or_taut2 else .bool_or_taut)
+    .cons (.step r (.cons (tail conj pre) (.cons x.toEo
+      (.cons (tail conj mid) (.cons (tail conj post) .nil)))) .nil) .nil
+  | .distrib a b cs d ds =>
+    .cons (.step .bool_or_and_distrib (.cons a.toEo (.cons b.toEo
+      (.cons (tail true cs) (.cons d.toEo (.cons (tail false ds) .nil))))) .nil) .nil
+
+end BoolList
+
+namespace DtTester
+
+def cmds (inst : Bool) (n m : Node) : CCmdList :=
+  .cons (.step (rule inst) (.cons (eqFormula n m) .nil) .nil) .nil
+
+end DtTester
+
+namespace DtRewrite
+
+open Node
+
+def cmds (r : Rule) (n m : Node) : CCmdList :=
+  match r with
+  | .condDeq t a b =>
+    .cons (.step .dt_cons_eq_clash (.cons (eqFormula (eqNode a b) mkFalse) .nil) .nil)
+      (.cons (.step .eq_cond_deq (.cons t.toEo (.cons a.toEo (.cons b.toEo .nil))) (.cons 0 .nil)) .nil)
+  | _ => .cons (.step r.cpc (.cons (eqFormula n m) .nil) .nil) .nil
+
+end DtRewrite
+
+namespace QuantRewrite
+
+def cmds (r : Rule) (n m : Node) : CCmdList :=
+  match r with
+  | .patterns => .cons (.step .refl (.cons n.toEo .nil) .nil) .nil
+  | .splitPrenex =>
+    .cons (.step .quant_merge_prenex (.cons (eqFormula m n) .nil) .nil)
+      (.cons (.step .symm .nil (.cons 0 .nil)) .nil)
+  | r => .cons (.step r.cpc (.cons (eqFormula n m) .nil) .nil) .nil
+
+end QuantRewrite
+
+namespace EmptySetRule
+
+open Node
+
+def cmds (r : EmptySetRule) (x : Node) (E : TypeNode) : CCmdList :=
+  let e := (empty E).toEo
+  let ty := (TypeNode.set E).toEo
+  let one (rule : CRule) : CCmdList :=
+    .cons (.step rule (.cons x.toEo (.cons ty .nil)) .nil) .nil
+  let two (rule : CRule) (a b : Term) : CCmdList :=
+    .cons (.step .refl (.cons e .nil) .nil)
+      (.cons (.step rule (.cons a (.cons b (.cons ty .nil))) (.cons 0 .nil)) .nil)
+  match r with
+  | .unionL => two .sets_union_emp1 e x.toEo
+  | .unionR => two .sets_union_emp2 x.toEo e
+  | .interL => two .sets_inter_emp1 e x.toEo
+  | .interR => two .sets_inter_emp2 x.toEo e
+  | .minusL => two .sets_minus_emp1 e x.toEo
+  | .minusR => two .sets_minus_emp2 x.toEo e
+  | .member => two .sets_member_emp x.toEo e
+  | .eqSingleton => two .sets_eq_singleton_emp e x.toEo
+  | .isEmpty => one .sets_is_empty_elim
+  | .minusSelf => one .sets_minus_self
+
+end EmptySetRule
+
+namespace LenConcat
+
+open Node Smtm
+
+/-- The list variable's term, including the empty sequence of its type. -/
+def tail (cs : List Node) (T : SmtType := .Seq .Char) : Term :=
+  eoRightAssocNil UserOp.str_concat (typedNilOfType .str_concat T) (cs.map Node.toEo)
+
+/-- The rewrite step, with the tail ending in the concatenation's typed nil. -/
+def cmds (a b : Node) (cs : List Node) : CCmdList :=
+  .cons (.step .str_len_concat_rec (.cons a.toEo (.cons b.toEo (.cons (tail cs a.smtTypeF) .nil))) .nil) .nil
+
+end LenConcat
+
+namespace StrMultiset
+
+def cmds (n m : Node) : CCmdList :=
+  .cons (.step .str_ctn_multiset_subset (.cons (eqFormula n m) .nil) .nil) .nil
+
+end StrMultiset
+
+namespace StrOverlap
+
+def cmds (rule : Rule) (n m : Node) : CCmdList :=
+  .cons (.step rule.cpc (.cons (eqFormula n m) .nil) .nil) .nil
+
+end StrOverlap
+
+namespace ReAtom
+
+def cmds (n m : Node) : CCmdList :=
+  .cons (.step .str_in_re_eval (.cons (eqFormula n m) .nil) .nil) .nil
+
+end ReAtom
+
+namespace ReConsume
+
+def cmds (n m : Node) : CCmdList :=
+  .cons (.step .str_in_re_consume (.cons (eqFormula n m) .nil) .nil) .nil
+
+end ReConsume
+
+namespace ReEvalBoundary
+
+def cmds (rule : Rule) (n m : Node) : CCmdList :=
+  .cons (.step rule.cpc (.cons (eqFormula n m) .nil) .nil) .nil
+
+end ReEvalBoundary
+
+namespace ReLoop
+
+def cmds (n m : Node) : CCmdList :=
+  .cons (.step .re_loop_elim (.cons (eqFormula n m) .nil) .nil) .nil
+
+end ReLoop
+
+namespace ReNullable
+
+def cmds (n m : Node) : CCmdList :=
+  .cons (.step .str_in_re_eval (.cons (eqFormula n m) .nil) .nil) .nil
+
+end ReNullable
+
+namespace ReSigma
+
+def cmds (starred : Bool) (n m : Node) : CCmdList :=
+  .cons (.step (rule starred) (.cons (eqFormula n m) .nil) .nil) .nil
+
+def concatStarCmds (n m : Node) : CCmdList :=
+  .cons (.step .str_in_re_concat_star_char (.cons (eqFormula n m) .nil) .nil) .nil
+
+end ReSigma
 
 namespace SbvElim
 

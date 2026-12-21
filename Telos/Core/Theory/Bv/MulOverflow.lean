@@ -1,4 +1,4 @@
-import Telos.Core.Node.SmtTypeFast
+import Telos.Core.Node.Node
 
 /-!
 # Bit-vector multiplication overflow

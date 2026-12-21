@@ -13,7 +13,9 @@ import subprocess
 import tempfile
 import unittest
 
-from lean_inventory import ROOT, category_of, inline_proof_lines, logos_spec_modules, mask_comments
+from lean_inventory import (
+    ROOT, category_of, imports, inline_proof_lines, logos_spec_modules, mask_comments, module_path,
+)
 
 spec = importlib.util.spec_from_file_location("logos_runtime", ROOT / "scripts/logos-runtime.py")
 runtime = importlib.util.module_from_spec(spec)
@@ -78,6 +80,22 @@ def raw := r#"a " /- literal -/ -- literal"# -- comment
         self.assertEqual(data["spec_boundary"][0]["path"], ["solve", "check", "helper", "typeof"])
         self.assertEqual(runtime.analyze(rows, {"Cpc.SmtTyping"}, "all")["logos_sites"], 2)
         self.assertEqual(runtime.analyze(rows[:3], {"Cpc.SmtTyping"}, "solver")["spec_boundary_sites"], 0)
+
+    def test_main_excludes_translation_and_command_specs(self):
+        # Follow imports even when Lean would erase every use of a module.
+        specs = {"Telos.Core.Node.ToEo", "Telos.Core.Node.TypeToEo",
+                 "Telos.Core.Node.SmtTypeFast", "Telos.Core.Step.StaticCommands"}
+        seen = set()
+        pending = ["Main"]
+        while pending:
+            module = pending.pop()
+            if module in seen:
+                continue
+            seen.add(module)
+            for dep in imports(ROOT / module_path(module)):
+                self.assertNotIn(dep, specs, f"{module} imports {dep}")
+                if dep == "Telos" or dep.startswith("Telos."):
+                    pending.append(dep)
 
     def test_main_reaches_terms_via_helpers(self):
         rows = [

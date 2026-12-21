@@ -1,10 +1,6 @@
-import Cpc.Logos
-import Telos.Core.Node.ToEo
 import Telos.Core.Node.CheckedType
 
 /-! Structural expansion of a bounded regular-expression loop. -/
-
-open Eo
 
 namespace Telos.ReLoop
 
@@ -34,8 +30,5 @@ def check (n m : Node) : Bool :=
   rhs? n == some m && (eqNode n m).checkedBool
 
 def Ok (n m : Node) : Prop := check n m = true
-
-def cmds (n m : Node) : CCmdList :=
-  .cons (.step .re_loop_elim (.cons (eqFormula n m) .nil) .nil) .nil
 
 end Telos.ReLoop

@@ -2,8 +2,6 @@ import Telos.Core.Theory.Bv.BvAddSolve
 
 /-! Isolating a negated or scaled term of a bit-vector equality. -/
 
-open Eo
-
 namespace Telos.BvScaleSolve
 
 open Node
@@ -37,9 +35,6 @@ def Ok (s : Scale) (w : Nat) (t r n m : Node) : Prop :=
 instance (s : Scale) (w : Nat) (t r n m : Node) : Decidable (Ok s w t r n m) := by
   unfold Ok
   infer_instance
-
-def cmds (s : Scale) (w : Nat) (t r : Node) : CCmdList :=
-  BvAddSolve.polyEqCmds w s.factor (s.lhsTerm w t) r t (s.inverse.lhsTerm w r)
 
 /-- The coefficient of `a` in the final extended Euclidean remainder.
 The two coefficients track `a` in the initial operands `m` and `a`. -/

@@ -25,6 +25,8 @@ code.
   `Node.lean`). The translation must match how cvc5 prints each term in CPC.
   Most of it is a table that gives each operator's CPC symbol and arity. The
   parts written by hand need the closest review:
+  - the numbering of free constants (`constId` in `Node.lean`), shared with
+    the printer and native comparisons of constant names.
   - the nil terminators of n-ary operators such as `+` and `str.++`
     (`typedNilOfType`);
   - skolems, each of which is the CPC term that cvc5 prints, such as

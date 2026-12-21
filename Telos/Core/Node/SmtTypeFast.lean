@@ -15,9 +15,9 @@ the same type on the node itself, for the common kinds, by the same rules as
 Logos's `__smtx_typeof`, applied to the types of the children. On any other
 node it falls back to `smtType`, for that node only.
 
-`smtTypeF_eq` proves that the two are equal, so `smtTypeF` can replace
-`smtType` in anything decided at run time. The instance `decWellTyped` below
-does so for `WellTyped`, which the rewriter decides at every step.
+`smtTypeF_eq` proves that the two are equal. Verification and the independent
+checker use this interpretation. The rewriter checks native sorts with
+`Node.checkedType` in `CheckedType.lean`.
 -/
 
 open Eo

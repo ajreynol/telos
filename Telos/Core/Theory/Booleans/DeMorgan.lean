@@ -1,6 +1,5 @@
 import Cpc.Logos
 import Telos.Core.Node.CheckedType
-import Telos.Core.Node.ToEo
 
 open Eo
 
@@ -31,12 +30,6 @@ instance (a b : Node) (cs : List Node) : Decidable (BoolArgs a b cs) := by
 
 def Ok (conj : Bool) (a b : Node) (cs : List Node) (n m : Node) : Prop :=
   n = lhs conj a b cs ∧ m = rhs conj a b cs ∧ BoolArgs a b cs
-
-def tail (conj : Bool) (cs : List Node) : Term :=
-  eoRightAssocNil (op conj) (.Boolean conj) (cs.map Node.toEo)
-
-def cmds (conj : Bool) (a b : Node) (cs : List Node) : CCmdList :=
-  .cons (.step (rule conj) (.cons a.toEo (.cons b.toEo (.cons (tail conj cs) .nil))) .nil) .nil
 
 end Telos.DeMorgan
 
@@ -70,16 +63,6 @@ def Ok (c : BoolList) (n m : Node) : Prop :=
   n = c.lhs ∧ m = c.rhs ∧ allCheckedBool c.args = true ∧ (eqNode n m).checkedBool = true
 
 instance (c : BoolList) (n m : Node) : Decidable (c.Ok n m) := by unfold Ok; infer_instance
-
-def cmds : BoolList → CCmdList
-  | .complement conj negFirst pre x mid post =>
-    let r := if conj then (if negFirst then CRule.bool_and_conf2 else .bool_and_conf)
-      else (if negFirst then .bool_or_taut2 else .bool_or_taut)
-    .cons (.step r (.cons (tail conj pre) (.cons x.toEo
-      (.cons (tail conj mid) (.cons (tail conj post) .nil)))) .nil) .nil
-  | .distrib a b cs d ds =>
-    .cons (.step .bool_or_and_distrib (.cons a.toEo (.cons b.toEo
-      (.cons (tail true cs) (.cons d.toEo (.cons (tail false ds) .nil))))) .nil) .nil
 
 end BoolList
 end Telos

@@ -1,11 +1,7 @@
-import Cpc.Logos
-import Telos.Core.Node.ToEo
 import Std.Data.HashMap.Basic
 import Telos.Core.Node.CheckedType
 
 /-! Reject containment when a required character occurs too few times in the haystack. -/
-
-open Eo
 
 namespace Telos.StrMultiset
 
@@ -97,8 +93,5 @@ def check (n m : Node) : Bool :=
   | _ => false
 
 def Ok (n m : Node) : Prop := check n m = true
-
-def cmds (n m : Node) : CCmdList :=
-  .cons (.step .str_ctn_multiset_subset (.cons (eqFormula n m) .nil) .nil) .nil
 
 end Telos.StrMultiset

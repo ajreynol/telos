@@ -1,3 +1,4 @@
+import Telos.Core.Node.ToEo
 import Telos.Core.Theory.Quantifiers.Rewrite
 
 /-! Identifying the head of a binary application from its node. -/

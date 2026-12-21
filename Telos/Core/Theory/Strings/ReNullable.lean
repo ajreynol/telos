@@ -2,8 +2,6 @@ import Telos.Core.Theory.Strings.ReSigma
 
 /-! Decide membership of the empty string, including stars with symbolic bodies. -/
 
-open Eo
-
 namespace Telos.ReNullable
 
 open Node
@@ -36,8 +34,5 @@ def check (n m : Node) : Bool :=
   rhs? n == some m && (eqNode n m).checkedBool
 
 def Ok (n m : Node) : Prop := check n m = true
-
-def cmds (n m : Node) : CCmdList :=
-  .cons (.step .str_in_re_eval (.cons (eqFormula n m) .nil) .nil) .nil
 
 end Telos.ReNullable

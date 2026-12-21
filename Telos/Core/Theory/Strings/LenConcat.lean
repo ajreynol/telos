@@ -1,5 +1,3 @@
-import Cpc.Logos
-import Telos.Core.Node.SmtTypeFast
 import Telos.Core.Theory.Strings.ConcatEq
 
 /-!
@@ -10,9 +8,6 @@ import Telos.Core.Theory.Strings.ConcatEq
 variable to a list term, so it is not a template rule (`TRule`), and the step is
 its own static procedure, `StaticProc.lenConcat` (`Telos/Core/Step/Static.lean`).
 -/
-
-open Eo
-open Smtm
 
 namespace Telos.LenConcat
 
@@ -39,13 +34,5 @@ def check (a b : Node) (cs : List Node) : Bool :=
 /-- The side condition of a step from `n` to `m`. -/
 def Ok (a b : Node) (cs : List Node) (n m : Node) : Prop :=
   n = lhs a b cs ∧ m = rhs a b cs ∧ check a b cs = true
-
-/-- The list variable's term, including the empty sequence of its type. -/
-def tail (cs : List Node) (T : SmtType := .Seq .Char) : Term :=
-  eoRightAssocNil UserOp.str_concat (typedNilOfType .str_concat T) (cs.map Node.toEo)
-
-/-- The rewrite step, with the tail ending in the concatenation's typed nil. -/
-def cmds (a b : Node) (cs : List Node) : CCmdList :=
-  .cons (.step .str_len_concat_rec (.cons a.toEo (.cons b.toEo (.cons (tail cs a.smtTypeF) .nil))) .nil) .nil
 
 end Telos.LenConcat

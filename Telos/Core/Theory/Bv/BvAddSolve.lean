@@ -1,10 +1,6 @@
-import Telos.Core.Node.ToEo
-import Cpc.Logos
 import Telos.Core.Node.CheckedType
 
 /-! Isolating a summand of a bit-vector equality. -/
-
-open Eo
 
 namespace Telos.BvAddSolve
 
@@ -42,16 +38,5 @@ instance (w : Nat) (before : List Node) (x : Node) (after : List Node) (r n m : 
     Decidable (Ok w before x after r n m) := by
   unfold Ok
   infer_instance
-
-/-- CPC compares the two differences after multiplication by odd coefficients. -/
-def polyEqCmds (w : Nat) (c : Int) (l r a b : Node) : CCmdList :=
-  let scaledDiff (c : Int) (x y : Node) := mkNode .BITVECTOR_MULT
-    #[.const (.bitVector w (c % (2 ^ w : Nat))), mkNode .BITVECTOR_SUB #[x, y]]
-  .cons (.step .bv_poly_norm (.cons (eqFormula (scaledDiff 1 l r) (scaledDiff c a b)) .nil) .nil)
-    (.cons (.step .bv_poly_norm_eq (.cons (eqFormula (eqNode l r) (eqNode a b)) .nil)
-      (.cons 0 .nil)) .nil)
-
-def cmds (w : Nat) (before : List Node) (x : Node) (after : List Node) (r : Node) : CCmdList :=
-  polyEqCmds w 1 (sum w (before ++ x :: after)) r x (difference w before after r)
 
 end Telos.BvAddSolve

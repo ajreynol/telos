@@ -17,7 +17,7 @@ The rules are generated from the rule specs by `scripts/gen/templates.py`
 builds the equation of its patterns.
 
 A rule over sequences whose program takes the type `(Seq T)` as an argument is
-taken for strings: its type arguments are `(Seq Char)` (`TRule.tyArgs`), the
+taken for strings: its type arguments are `(Seq Char)` (`TRule.tyArgsWith`), the
 arguments they are the type of are asked to be strings (`TRule.argTys`), and its
 right-hand side is the one for strings, as in `str-substr-empty-range`, whose
 `($seq_empty (Seq @T0))` is `""`.
@@ -27,8 +27,6 @@ such a rule takes certified rewrites that prove the premises (`Certified.prem`):
 Logos's soundness of the rule's step, from valid premises
 (`LogosFacts.step_sound`), makes it an equivalence.
 -/
-
-open Eo
 
 namespace Telos
 
@@ -47,10 +45,6 @@ def prems (r : TRule) (args : List Node) : Option (List (Node × Node)) :=
   if args.length = r.arity then
     r.premPats.mapM fun (a, b) => do return (← a.inst args, ← b.inst args)
   else none
-
-/-- The premises as CPC formulas, for the argument terms `xs`. -/
-def premTerms (r : TRule) (xs : List Term) : List Term :=
-  r.premPats.map fun (a, b) => eoApp2 UserOp.eq (a.term xs) (b.term xs)
 
 /-- CPC constructs each terminator from the type of its first operand.
 Its binary literals require a width below 2^32. -/
@@ -98,14 +92,6 @@ instance (r : TRule) (args : List Node) (n m : Node) : Decidable (r.Ok args n m)
 instance (r : TRule) (args : List Node) (ps : List (Node × Node)) (n m : Node) :
     Decidable (r.PremOk args ps n m) := by
   unfold PremOk; infer_instance
-
-/-- The arguments as a CPC argument list, with the type arguments (`tyArgs`). -/
-def argList (r : TRule) (args : List Node) : CArgList := argListT (insertAt r.tyArgs (args.map Node.toEo))
-
-/-- `[r args]`, then, with `rev`, `symm` of it: `(= rhs lhs)`. -/
-def cmds (r : TRule) (args : List Node) (rev : Bool) : CCmdList :=
-  .cons (.step r.rule (r.argList args) .nil)
-    (if rev then .cons (.step .symm .nil (.cons 0 .nil)) .nil else .nil)
 
 end TRule
 

@@ -100,6 +100,23 @@ also applies to local copies of Logos functions.
 
 ### Build dependencies
 
+Follow the imports from `Main.lean` to identify executable code. The solver,
+rewriter, preprocessor and frontend use Telos nodes and sorts. Only Core
+imports `Cpc` or `Logos` directly. Code in `Telos/` cannot import the
+verification project, `TelosTests/` or `ReaderCheck/`.
+
+The tests and verification proofs share the node and sort translations
+(`ToEo`, `TypeToEo`), their typing lemmas (`SmtTypeFast`) and the CPC
+specifications of static steps (`StaticCommands`). They import these modules
+explicitly. CI [checks the import paths](../scripts/test-inventory.py)
+from `Main` to keep these modules out of the executable, including paths
+through Core. Lake can still compile them as part of the Core library.
+
+The rewriter instantiates [template patterns](../Telos/Core/Template/Pattern.lean)
+as nodes. Their [CPC interpretation](../verification/TelosProofs/Core/Template/Pattern.lean)
+lives with the generated proofs. Proof export and verification share
+`TRule.tyArgsWith` to insert type arguments in the same positions.
+
 Run `lake env lean --run scripts/LogosImports.lean --files` after building
 `Telos`. Each column counts modules in the import closure of `Telos`.
 A direct import names a Logos module. A direct reference names a Logos

@@ -1,5 +1,5 @@
 import Telos.Core.Native.LogosStrings
-import Telos.Core.Node.SmtTypeFast
+import Telos.Core.Node.Node
 
 /-! Literal string evaluation on lists of code points. CPC expands some
 operations into lists of characters or decimal positions. Its list repetition
