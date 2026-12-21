@@ -30,8 +30,6 @@ Differences from cvc5:
   them, for a constant denominator, only when both have it.
 -/
 
-open Eo
-
 namespace Telos.Arith
 
 open Node

@@ -44,8 +44,6 @@ The exporter reports missing proofs for unsupported steps. The answer is
 certified independently of export. A CPC checker verifies the resulting proof.
 -/
 
-open Eo
-
 namespace Telos.Frontend
 
 open Proof Solver SatProof
@@ -119,7 +117,7 @@ def isBoolEq : Node → Bool
 fact is at `q`, as `inputClauses f neg` has them: by the elimination rules of
 the connectives above them. -/
 partial def inputClausesOf (f : Node) (neg : Bool) (q : Nat) : EmitM (List DClause) := do
-  let one (r : CRule) (raw : List Node) : EmitM (List DClause) := do
+  let one (r : RuleId) (raw : List Node) : EmitM (List DClause) := do
     let c ← push ⟨r, [], [q], .step⟩
     return [← normalize c raw]
   let unit : EmitM (List DClause) := do
@@ -169,7 +167,7 @@ partial def inputClausesOf (f : Node) (neg : Bool) (q : Nat) : EmitM (List DClau
 rules of its connective, each without premises. -/
 def defClausesOf (n : Node) : EmitM (List DClause) := do
   let nn := Node.notNode n
-  let ax (r : CRule) (args : List PArg) (raw : List Node) : EmitM DClause := do
+  let ax (r : RuleId) (args : List PArg) (raw : List Node) : EmitM DClause := do
     let c ← push ⟨r, args, [], .step⟩
     normalize c raw
   match n with

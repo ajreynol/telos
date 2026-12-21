@@ -31,7 +31,7 @@ theorem TRule.premOk_equiv [LogosFacts] {r : TRule} {args : List Node} {ps : Lis
     simp only [List.mem_map]
     rintro _ ⟨p, hm, rfl⟩
     exact (Node.equiv_iff_termEquiv _ _).1 (hps p hm)
-  have hB : HasBoolType (__eo_cmd_step_proven (provenState (r.premTerms (args.map Node.toEo))) r.rule
+  have hB : HasBoolType (__eo_cmd_step_proven (provenState (r.premTerms (args.map Node.toEo))) r.rule.toCpc
       (r.argList args) (idxList r.premPats.length)) := by
     rw [hstep]
     rw [← Template.toEo_eq]; exact Node.checkedBool_sound hS.2.2.1

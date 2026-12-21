@@ -14,8 +14,6 @@ side also lets proof export recover intermediate results directly from the
 substitution. The generator and matcher are untrusted.
 -/
 
-open Eo
-
 namespace Telos
 
 /-- The pattern of a rule's left-hand side, in telos kinds. -/
@@ -57,14 +55,11 @@ structure Premise where
   other : Option Pat := none
   deriving Repr
 
-/-- A rule shown by its Eunoia name (in place of Logos's derived `Repr`). -/
-instance (priority := high) : Repr CRule := ⟨fun r _ => ruleName r⟩
-
 /-- One CPC rewrite rule, as far as finding its applications goes. -/
 structure RuleSpec where
   /-- The Eunoia name of the rule, for example `bool-double-not-elim`. -/
   name : String
-  rule : CRule
+  rule : RuleId
   /-- The number of pattern variables. -/
   numVars : Nat
   /-- The rule's `:args`, as pattern variables, in order. -/

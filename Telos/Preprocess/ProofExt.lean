@@ -38,7 +38,7 @@ by Logos with `--check-proof`.
 
 namespace Telos.Preprocess
 
-open Eo Node Proof
+open Node Proof
 
 /-! ## Reorganizing conjunctions -/
 
@@ -176,7 +176,7 @@ def fwdFact (P : Node) (v : Bool) : CPM (Option Nat) := do
     let #[x, y] := cs | return none
     let (some vx, some vy) := (← valOf x, ← valOf y) | return none
     let rule := match vx, vy with
-      | true, true => CRule.cnf_equiv_neg2
+      | true, true => RuleId.cnf_equiv_neg2
       | false, false => .cnf_equiv_neg1
       | true, false => .cnf_equiv_pos1
       | false, true => .cnf_equiv_pos2
@@ -191,7 +191,7 @@ def fwdFact (P : Node) (v : Bool) : CPM (Option Nat) := do
     let #[x, y] := cs | return none
     let (some vx, some vy) := (← valOf x, ← valOf y) | return none
     let rule := match vx, vy with
-      | true, false => CRule.cnf_xor_neg1
+      | true, false => RuleId.cnf_xor_neg1
       | false, true => .cnf_xor_neg2
       | false, false => .cnf_xor_pos1
       | true, true => .cnf_xor_pos2

@@ -20,12 +20,12 @@ private def facts (c : SeqEmpty) :=
 
 private theorem translatable {c : SeqEmpty} (h : ∀ a ∈ c.args, a.WellTyped)
     (hsort : __eo_translatable_type (TypeNode.eoOfSmt c.s.smtType) = true) :
-    cmdTranslationOk (.step c.template.rule c.terms (idxList c.facts.length)) := by
+    cmdTranslationOk (.step c.template.rule.toCpc c.terms (idxList c.facts.length)) := by
   have ht (x : Node) (hx : x ∈ c.args) : __eo_translatable_term x.toEo = true :=
     (eo_translatable_term_eq_true _).mpr (h x hx)
   obtain ⟨s, empty, op⟩ := c
   cases op <;> simp only [args, List.mem_cons, List.not_mem_nil, or_false] at ht <;>
-    simp_all [terms, args, template, TRule.rule, cmdTranslationOk, argListT, native_and_eq_true]
+    simp_all [terms, args, template, TRule.rule, RuleId.toCpc, cmdTranslationOk, argListT, native_and_eq_true]
 
 private theorem boolEo (b : Bool) : (Node.const (.boolean b)).toEo = .Boolean b := by
   rw [Node.toEo]; rfl
@@ -36,7 +36,7 @@ private theorem intEo (i : Int) : (Node.const (.integer i)).toEo = .Numeral i :=
 private theorem step {c : SeqEmpty} {X : Term} (h : ∀ a ∈ c.args, a.WellTyped)
     (hs : TypeNode.eoOfSmt c.s.smtType = .Apply (.UOp .Seq) X)
     (he : __seq_empty (.Apply (.UOp .Seq) X) = c.empty.toEo) (hne : c.empty.toEo ≠ .Stuck) :
-    __eo_cmd_step_proven (provenState c.facts) c.template.rule c.terms (idxList c.facts.length) =
+    __eo_cmd_step_proven (provenState c.facts) c.template.rule.toCpc c.terms (idxList c.facts.length) =
       eqFormula c.lhs c.rhs := by
   have ht (x : Node) (hx : x ∈ c.args) : x.toEo ≠ .Stuck :=
     toEo_ne_stuck (by rw [smtTypeF_eq]; exact h x hx)

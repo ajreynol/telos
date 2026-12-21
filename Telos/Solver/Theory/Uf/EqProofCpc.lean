@@ -37,8 +37,6 @@ cvc5 turns its `EqProof` into proof steps likewise (`EqProof::addToProof`,
 `src/theory/uf/eq_proof.cpp`).
 -/
 
-open Eo
-
 namespace Telos.Solver
 
 open Proof
@@ -46,7 +44,7 @@ open Proof
 /-- The fact `(= a b)` for what the literal `l` at position `p` gives as an
 assumption. -/
 def asEq (l : Node) (p : Nat) : EmitM Nat := do
-  let rule : Option CRule := match l with
+  let rule : Option RuleId := match l with
     | .app (.kind .EQUAL) cs => if cs.size = 2 then none else some .true_intro
     | .app (.kind .NOT) cs => if cs.size = 1 then some .false_intro else some .true_intro
     | _ => some .true_intro
@@ -57,7 +55,7 @@ def asEq (l : Node) (p : Nat) : EmitM Nat := do
 /-- The fact `F`, from the fact at position `p` for what `F` gives as an
 assumption (`EqProof.assumptionEq F`): the reverse of `asEq`. -/
 def ofAssumptionEq (F : Node) (p : Nat) : EmitM Nat := do
-  let rule : Option CRule := match F with
+  let rule : Option RuleId := match F with
     | .app (.kind .EQUAL) cs => if cs.size = 2 then none else some .true_elim
     | .app (.kind .NOT) cs => if cs.size = 1 then some .false_elim else some .true_elim
     | _ => some .true_elim

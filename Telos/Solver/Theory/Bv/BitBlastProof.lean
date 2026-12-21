@@ -13,8 +13,6 @@ cvc5 proves its bit-blasting as it goes (`BitblastProofGenerator`,
 AIG without proofs, and builds them at export, from the words of the atoms.
 -/
 
-open Eo
-
 namespace Telos.Solver.Bv.BitBlastProof
 
 open Proof Solver

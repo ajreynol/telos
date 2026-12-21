@@ -161,7 +161,7 @@ private theorem evalReplaceAll (r t : Node) (hn : (mkNode .STRING_REPLACE_RE_ALL
   rfl
 
 private theorem eval {rule : Rule} {n m : Node} (h : rhs? rule n = some m) (hn : n.smtType ≠ .None) :
-    __eo_cmd_step_proven CState.nil rule.cpc (.cons (eqFormula n m) .nil) .nil = eqFormula n m := by
+    __eo_cmd_step_proven CState.nil rule.ruleId.toCpc (.cons (eqFormula n m) .nil) .nil = eqFormula n m := by
   unfold rhs? at h
   split at h
   · rename_i k w r t

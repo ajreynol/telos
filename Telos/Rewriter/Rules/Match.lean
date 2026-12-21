@@ -11,8 +11,6 @@ certificates. Proof export uses `firstMatch` to recover rule arguments.
 This file is untrusted (see `Pattern.lean`).
 -/
 
-open Eo
-
 namespace Telos
 
 /-- `(distinct x₁ … xₙ)` to its disequalities (`blastDistinct`), by

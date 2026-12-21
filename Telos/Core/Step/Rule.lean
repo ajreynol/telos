@@ -9,23 +9,21 @@ Proof emission and rewrite labels share these choices. The theory checks
 compute their results on nodes without selecting a CPC rule.
 -/
 
-open Eo
-
 namespace Telos
 
 /-- `arith_eq_elim_int` for integers, `arith_eq_elim_real` for reals. -/
-def StaticProc.arithEqElimRule (int : Bool) : CRule :=
+def StaticProc.arithEqElimRule (int : Bool) : RuleId :=
   if int then .arith_eq_elim_int else .arith_eq_elim_real
 
-def DeMorgan.rule (conj : Bool) : CRule := if conj then .bool_and_de_morgan else .bool_or_de_morgan
+def DeMorgan.rule (conj : Bool) : RuleId := if conj then .bool_and_de_morgan else .bool_or_de_morgan
 
-def BvConvert.Direction.rule : BvConvert.Direction → CRule
+def BvConvert.Direction.rule : BvConvert.Direction → RuleId
   | .toInt => .ubv_to_int_elim
   | .toBv => .int_to_bv_elim
 
-def DtTester.rule (inst : Bool) : CRule := if inst then .dt_inst else .dt_collapse_tester_singleton
+def DtTester.rule (inst : Bool) : RuleId := if inst then .dt_inst else .dt_collapse_tester_singleton
 
-def DtRewrite.Rule.cpc : DtRewrite.Rule → CRule
+def DtRewrite.Rule.ruleId : DtRewrite.Rule → RuleId
   | .consEq => .dt_cons_eq
   | .consClash => .dt_cons_eq_clash
   | .condDeq .. => .eq_cond_deq
@@ -36,7 +34,7 @@ def DtRewrite.Rule.cpc : DtRewrite.Rule → CRule
   | .tupleInst _ => .dt_inst
   | .cycle _ => .dt_cycle
 
-def QuantRewrite.Rule.cpc : QuantRewrite.Rule → CRule
+def QuantRewrite.Rule.ruleId : QuantRewrite.Rule → RuleId
   | .patterns => .refl
   | .existsElim => .exists_elim
   | .varReordering => .quant_var_reordering
@@ -48,20 +46,20 @@ def QuantRewrite.Rule.cpc : QuantRewrite.Rule → CRule
   | .varElimEq => .quant_var_elim_eq
   | .dtSplit => .quant_dt_split
 
-def StrOverlap.Rule.cpc : StrOverlap.Rule → CRule
+def StrOverlap.Rule.ruleId : StrOverlap.Rule → RuleId
   | .splitContains => .str_overlap_split_ctn
   | .contains => .str_overlap_endpoints_ctn
   | .indexOf => .str_overlap_endpoints_indexof
   | .replace => .str_overlap_endpoints_replace
 
-def ReEvalBoundary.Rule.cpc : ReEvalBoundary.Rule → CRule
+def ReEvalBoundary.Rule.ruleId : ReEvalBoundary.Rule → RuleId
   | .indexOf => .str_indexof_re_eval
   | .replace => .str_replace_re_eval
   | .replaceAll => .str_replace_re_all_eval
 
-def ReIncl.rule (inter : Bool) : CRule := if inter then .re_inter_inclusion else .re_union_inclusion
+def ReIncl.rule (inter : Bool) : RuleId := if inter then .re_inter_inclusion else .re_union_inclusion
 
-def ReSigma.rule (starred : Bool) : CRule := if starred then .str_in_re_sigma_star else .str_in_re_sigma
+def ReSigma.rule (starred : Bool) : RuleId := if starred then .str_in_re_sigma_star else .str_in_re_sigma
 
 def SeqEmpty.template (c : SeqEmpty) : TRule := match c.op with
   | .range .. => .strSubstrEmptyRange

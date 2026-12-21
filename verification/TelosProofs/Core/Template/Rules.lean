@@ -7271,8 +7271,8 @@ that are not stuck, have SMT translations, and have the types `argTys` asks. -/
 theorem prog_eq (r : TRule) (xs : List Term) (hl : xs.length = r.arity)
     (hs : ∀ x ∈ xs, x ≠ .Stuck) (ht : TysOkT r.argTys xs) (hw : WfOkT r.wfArgs xs)
     (hT : ∀ x ∈ xs, eoHasSmtTranslation x) (hb : r.BvHeadOkT xs) (hc : r.StrHeadsOkT xs) :
-    cmdTranslationOk (.step r.rule (argListT (insertAt r.tyArgs xs)) (idxList r.premPats.length)) ∧
-      __eo_cmd_step_proven (provenState (r.premTerms xs)) r.rule (argListT (insertAt r.tyArgs xs))
+    cmdTranslationOk (.step r.rule.toCpc (argListT (insertAt r.tyArgs xs)) (idxList r.premPats.length)) ∧
+      __eo_cmd_step_proven (provenState (r.premTerms xs)) r.rule.toCpc (argListT (insertAt r.tyArgs xs))
         (idxList r.premPats.length) =
         eoApp2 UserOp.eq (r.lhsPat.term xs) (r.rhsPat.term xs) :=
   match r with

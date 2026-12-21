@@ -10,8 +10,6 @@ Strategies propose a result and certify it using checks on Telos nodes.
 An unsupported rule or a failed side condition leaves the input unchanged.
 -/
 
-open Eo
-
 namespace Telos
 
 /-- Rewrite by a named CPC rewrite rule. -/
@@ -47,14 +45,14 @@ def byTemplatePrem (r : TRule) (args : List Node) {a b : Node} (p : Certified a 
 
 /-- Rewrite by a native quantifier check, including splitting a merged binder. -/
 def byQuantRewrite (r : QuantRewrite.Rule) (n m : Node) : Option (Rw n) :=
-  if h : Profile.time "static: side conditions" (fun _ => ruleName r.cpc)
+  if h : Profile.time "static: side conditions" (fun _ => ruleName r.ruleId)
       (fun _ => QuantRewrite.check r n m) = true then
     some ⟨m, .static (.quantRewrite r) h (.refl m)⟩
   else none
 
 /-- Rewrite by a native datatype check. -/
 def byDtRewrite (r : DtRewrite.Rule) (n m : Node) : Option (Rw n) :=
-  if h : Profile.time "static: side conditions" (fun _ => ruleName r.cpc)
+  if h : Profile.time "static: side conditions" (fun _ => ruleName r.ruleId)
       (fun _ => DtRewrite.check r n m) = true then
     some ⟨m, .static (.dtRewrite r) h (.refl m)⟩
   else none
@@ -134,7 +132,7 @@ def byReReplaceAll (n : Node) : Option (Rw n) :=
       else none
 
 private def byStrOverlap (r : StrOverlap.Rule) (n m : Node) : Option (Rw n) :=
-  if h : Profile.time "static: side conditions" (fun _ => ruleName r.cpc)
+  if h : Profile.time "static: side conditions" (fun _ => ruleName r.ruleId)
       (fun _ => StrOverlap.check r n m) = true then
     some ⟨m, .static (.strOverlap r) h (.refl m)⟩
   else none
@@ -244,7 +242,7 @@ def byMulOverflow (s : Bool) (n : Node) : Option (Rw n) := do
 
 /-- Certify the proposed equation using the node check for the named rule.
 An unrecognized rule cannot certify a rewrite. -/
-def checkBy (r : CRule) (n m : Node) : Option (Rw n) :=
+def checkBy (r : RuleId) (n m : Node) : Option (Rw n) :=
   match r with
   | .aci_norm => byAci n m
   | .absorb => byAbsorb n m

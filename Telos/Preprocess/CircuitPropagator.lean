@@ -27,7 +27,7 @@ children are `and_elim` and `not_or_elim`. A failed derivation stops the proof
 
 namespace Telos.Preprocess
 
-open Eo Node Proof
+open Node Proof
 
 structure CPState where
   /-- The value of each assigned node, and the position of its fact. -/
@@ -73,11 +73,11 @@ def resolveOut (p : Nat) (elims : List (Node × Bool)) : CPM (Option Nat) := do
   return some p
 
 /-- A clause by `rule` on the premise at `p`, then `resolveOut`. -/
-def byClause (rule : CRule) (p : Nat) (elims : List (Node × Bool)) : CPM (Option Nat) := do
+def byClause (rule : RuleId) (p : Nat) (elims : List (Node × Bool)) : CPM (Option Nat) := do
   resolveOut (← CPM.lift (stepN rule [] [p])) elims
 
 /-- A clause by the premise-free CNF rule `rule` on `P` (with optional index), then `resolveOut`. -/
-def byAxiom (rule : CRule) (P : Node) (idx : Option Nat) (elims : List (Node × Bool)) :
+def byAxiom (rule : RuleId) (P : Node) (idx : Option Nat) (elims : List (Node × Bool)) :
     CPM (Option Nat) := do
   let args : List PArg := [.node P] ++ (idx.map fun i => [.node (.const (.integer i))]).getD []
   resolveOut (← CPM.lift (stepN rule args [])) elims
@@ -180,7 +180,7 @@ def factOf (n : Node) : CPM (Option (Node × Nat)) := do
 (or (not x) (not y)), with `k` resolved away. -/
 def eqOther (pp : Nat) (pv : Bool) (k : Node) (vk first : Bool) : CPM (Option Nat) :=
   let rule := match pv, vk, first with
-    | true, true, true => CRule.equiv_elim1
+    | true, true, true => RuleId.equiv_elim1
     | true, false, true => .equiv_elim2
     | true, true, false => .equiv_elim2
     | true, false, false => .equiv_elim1
@@ -193,7 +193,7 @@ def eqOther (pp : Nat) (pv : Bool) (k : Node) (vk first : Bool) : CPM (Option Na
 `not_xor_elim1` (or x (not y)), `not_xor_elim2` (or (not x) y). -/
 def xorSide (pp : Nat) (pv : Bool) (k : Node) (vk first : Bool) : CPM (Option Nat) :=
   let rule := match pv, vk, first with
-    | true, true, _ => CRule.xor_elim2
+    | true, true, _ => RuleId.xor_elim2
     | true, false, _ => .xor_elim1
     | false, true, true => .not_xor_elim2
     | false, false, true => .not_xor_elim1
@@ -328,7 +328,7 @@ def propagateForward (child : Node) (cv : Bool) : CPM Unit := do
         -- `cnf_equiv_neg2`: (or (= x y) (not x) (not y)); `neg1`: (or (= x y) x y);
         -- `pos1`: (or (not (= x y)) (not x) y); `pos2`: (or (not (= x y)) x (not y))
         let rule := match vx, vy with
-          | true, true => CRule.cnf_equiv_neg2
+          | true, true => RuleId.cnf_equiv_neg2
           | false, false => .cnf_equiv_neg1
           | true, false => .cnf_equiv_pos1
           | false, true => .cnf_equiv_pos2
@@ -358,7 +358,7 @@ def propagateForward (child : Node) (cv : Bool) : CPM Unit := do
         -- `cnf_xor_neg1`: (or (xor x y) (not x) y); `neg2`: (or (xor x y) x (not y));
         -- `pos1`: (or (not (xor x y)) x y); `pos2`: (or (not (xor x y)) (not x) (not y))
         let rule := match vx, vy with
-          | true, false => CRule.cnf_xor_neg1
+          | true, false => RuleId.cnf_xor_neg1
           | false, true => .cnf_xor_neg2
           | false, false => .cnf_xor_pos1
           | true, true => .cnf_xor_pos2

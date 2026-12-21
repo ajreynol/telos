@@ -2,12 +2,10 @@
 import Telos.Core.RuleNames
 import Telos.Core.Template.Rules
 
-open Eo
-
 namespace Telos.TRule
 
 /-- The CPC rule. -/
-def rule : TRule → CRule
+def rule : TRule → RuleId
   | .arithDivTotalZeroReal => .arith_div_total_zero_real
   | .arithDivTotalZeroInt => .arith_div_total_zero_int
   | .arithIntDivTotal => .arith_int_div_total
@@ -366,7 +364,7 @@ def rule : TRule → CRule
   | .ufSbvToIntElim => .uf_sbv_to_int_elim
 
 /-- The template rule of a CPC rule, if it is one. -/
-def ofRule : CRule → Option TRule
+def ofRule : RuleId → Option TRule
   | .arith_div_total_zero_real => some .arithDivTotalZeroReal
   | .arith_div_total_zero_int => some .arithDivTotalZeroInt
   | .arith_int_div_total => some .arithIntDivTotal

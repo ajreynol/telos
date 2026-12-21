@@ -60,7 +60,7 @@ def toCmds (steps : Array Step) : List CCmd := Id.run do
     let prems := s.premises.foldr (fun p acc => .cons (rel p) acc) .nil
     match s.kind with
     | .step =>
-      cmds := cmds.push (.step s.rule (toArgList (s.args.map PArg.toEo)) prems)
+      cmds := cmds.push (.step s.rule.toCpc (toArgList (s.args.map PArg.toEo)) prems)
       slot := slot.push height
       height := height + 1
     | .assume =>
@@ -69,7 +69,7 @@ def toCmds (steps : Array Step) : List CCmd := Id.run do
       slot := slot.push height
       height := height + 1
     | .pop =>
-      cmds := cmds.push (.step_pop s.rule (toArgList (s.args.map PArg.toEo)) prems)
+      cmds := cmds.push (.step_pop s.rule.toCpc (toArgList (s.args.map PArg.toEo)) prems)
       -- the conclusion replaces the last open assumption and the facts above it
       let k := open_.back?.getD 0
       open_ := open_.pop

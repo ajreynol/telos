@@ -1,6 +1,7 @@
 import Cpc.TranslationChecks
 import Telos.Core.Node.SmtTypeFast
 import Telos.Core.Step.Rule
+import Telos.Core.Step.RuleToCpc
 
 /-!
 # CPC specifications of static rewrites
@@ -44,7 +45,7 @@ def argList (r : TRule) (args : List Node) : CArgList := argListT (insertAt r.ty
 
 /-- `[r args]`, then, with `rev`, `symm` of it: `(= rhs lhs)`. -/
 def cmds (r : TRule) (args : List Node) (rev : Bool) : CCmdList :=
-  .cons (.step r.rule (r.argList args) .nil)
+  .cons (.step r.rule.toCpc (r.argList args) .nil)
     (if rev then .cons (.step .symm .nil (.cons 0 .nil)) .nil else .nil)
 
 end TRule
@@ -57,7 +58,7 @@ def tail (conj : Bool) (cs : List Node) : Term :=
   eoRightAssocNil (op conj) (.Boolean conj) (cs.map Node.toEo)
 
 def cmds (conj : Bool) (a b : Node) (cs : List Node) : CCmdList :=
-  .cons (.step (rule conj) (.cons a.toEo (.cons b.toEo (.cons (tail conj cs) .nil))) .nil) .nil
+  .cons (.step (rule conj).toCpc (.cons a.toEo (.cons b.toEo (.cons (tail conj cs) .nil))) .nil) .nil
 
 end DeMorgan
 
@@ -80,7 +81,7 @@ end BoolList
 namespace DtTester
 
 def cmds (inst : Bool) (n m : Node) : CCmdList :=
-  .cons (.step (rule inst) (.cons (eqFormula n m) .nil) .nil) .nil
+  .cons (.step (rule inst).toCpc (.cons (eqFormula n m) .nil) .nil) .nil
 
 end DtTester
 
@@ -93,7 +94,7 @@ def cmds (r : Rule) (n m : Node) : CCmdList :=
   | .condDeq t a b =>
     .cons (.step .dt_cons_eq_clash (.cons (eqFormula (eqNode a b) mkFalse) .nil) .nil)
       (.cons (.step .eq_cond_deq (.cons t.toEo (.cons a.toEo (.cons b.toEo .nil))) (.cons 0 .nil)) .nil)
-  | _ => .cons (.step r.cpc (.cons (eqFormula n m) .nil) .nil) .nil
+  | _ => .cons (.step r.ruleId.toCpc (.cons (eqFormula n m) .nil) .nil) .nil
 
 end DtRewrite
 
@@ -105,7 +106,7 @@ def cmds (r : Rule) (n m : Node) : CCmdList :=
   | .splitPrenex =>
     .cons (.step .quant_merge_prenex (.cons (eqFormula m n) .nil) .nil)
       (.cons (.step .symm .nil (.cons 0 .nil)) .nil)
-  | r => .cons (.step r.cpc (.cons (eqFormula n m) .nil) .nil) .nil
+  | r => .cons (.step r.ruleId.toCpc (.cons (eqFormula n m) .nil) .nil) .nil
 
 end QuantRewrite
 
@@ -159,7 +160,7 @@ end StrMultiset
 namespace StrOverlap
 
 def cmds (rule : Rule) (n m : Node) : CCmdList :=
-  .cons (.step rule.cpc (.cons (eqFormula n m) .nil) .nil) .nil
+  .cons (.step rule.ruleId.toCpc (.cons (eqFormula n m) .nil) .nil) .nil
 
 end StrOverlap
 
@@ -180,7 +181,7 @@ end ReConsume
 namespace ReEvalBoundary
 
 def cmds (rule : Rule) (n m : Node) : CCmdList :=
-  .cons (.step rule.cpc (.cons (eqFormula n m) .nil) .nil) .nil
+  .cons (.step rule.ruleId.toCpc (.cons (eqFormula n m) .nil) .nil) .nil
 
 end ReEvalBoundary
 
@@ -201,7 +202,7 @@ end ReNullable
 namespace ReSigma
 
 def cmds (starred : Bool) (n m : Node) : CCmdList :=
-  .cons (.step (rule starred) (.cons (eqFormula n m) .nil) .nil) .nil
+  .cons (.step (rule starred).toCpc (.cons (eqFormula n m) .nil) .nil) .nil
 
 def concatStarCmds (n m : Node) : CCmdList :=
   .cons (.step .str_in_re_concat_star_char (.cons (eqFormula n m) .nil) .nil) .nil
@@ -315,7 +316,7 @@ def StaticProc.cmds : StaticProc → Node → Node → CCmdList
   | .deMorgan conj a b cs, _, _ => DeMorgan.cmds conj a b cs
   | .dtTester inst _ _ _ _, n, m => DtTester.cmds inst n m
   | .reEqElim _ _, n, m => .cons (.step .re_eq_elim (.cons (eqFormula n m) .nil) .nil) .nil
-  | .reIncl inter _ _, n, m => .cons (.step (ReIncl.rule inter) (.cons (eqFormula n m) .nil) .nil) .nil
+  | .reIncl inter _ _, n, m => .cons (.step (ReIncl.rule inter).toCpc (.cons (eqFormula n m) .nil) .nil) .nil
   | .reLoop, n, m => ReLoop.cmds n m
   | .reSigma starred, n, m => ReSigma.cmds starred n m
   | .reConcatStar, n, m => ReSigma.concatStarCmds n m
@@ -351,7 +352,7 @@ def StaticProc.cmds : StaticProc → Node → Node → CCmdList
     StaticProc.lemmaCmds (.step .ubv_to_int_range (.cons t.toEo .nil) .nil)
   | .sbvElim b w, _, _ => SbvElim.cmds b w
   | .ubvGeq b c w, _, _ => UbvGeq.cmds b c w
-  | .bvConvert dir _ _, n, m => .cons (.step dir.rule (.cons (eqFormula n m) .nil) .nil) .nil
+  | .bvConvert dir _ _, n, m => .cons (.step dir.rule.toCpc (.cons (eqFormula n m) .nil) .nil) .nil
   | .bvMulOverflow s _ _ _, n, m =>
     .cons (.step (if s then .bv_smulo_elim else .bv_umulo_elim) (.cons (eqFormula n m) .nil) .nil) .nil
   | .bvXorComm a b _, _, _ =>
@@ -360,7 +361,7 @@ def StaticProc.cmds : StaticProc → Node → Node → CCmdList
     .cons (.step .bv_eq_xor_solve (argListT [a.toEo, b.toEo, c.toEo]) .nil)
       (.cons (.step .symm .nil (.cons 0 .nil)) .nil)
   | .arithEqElim int a b, _, _ =>
-    .cons (.step (StaticProc.arithEqElimRule int) (argListT [a.toEo, b.toEo]) .nil) .nil
+    .cons (.step (StaticProc.arithEqElimRule int).toCpc (argListT [a.toEo, b.toEo]) .nil) .nil
   | .arraysRow false a i e j, _, _ =>
     StaticProc.scopedCmds (ArraysLemma.rowHyp false a i e j) .arrays_read_over_write
       (.cons (ArraysLemma.select (ArraysLemma.store a i e) j).toEo .nil)

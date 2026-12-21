@@ -23,8 +23,6 @@ cvc5 proves its lemmas as each theory's inference manager sends them, with
 proofs on; these certificates are telos's own, by the same CPC rules.
 -/
 
-open Eo
-
 namespace Telos.Solver.LemmaProof
 
 /-- An implication `(=> h F)` proven by `q` under `h`: `EqProof.implies`, when

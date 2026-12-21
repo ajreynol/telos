@@ -30,8 +30,6 @@ Deviations from cvc5: cvc5 orders the sides of equalities by node id; telos by
 its term order (`Node.lt`).
 -/
 
-open Eo
-
 namespace Telos
 
 namespace DatatypesRewriter

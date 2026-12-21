@@ -176,7 +176,7 @@ private theorem replaceEval (s t r : Node) (c₁ c₂ d₁ d₂ : List Nat)
   rfl
 
 private theorem eval {rule : Rule} {n m : Node} (h : rhs? rule n = some m) :
-    __eo_cmd_step_proven CState.nil rule.cpc (.cons (eqFormula n m) .nil) .nil = eqFormula n m := by
+    __eo_cmd_step_proven CState.nil rule.ruleId.toCpc (.cons (eqFormula n m) .nil) .nil = eqFormula n m := by
   unfold rhs? at h
   split at h
   · rename_i a c b d

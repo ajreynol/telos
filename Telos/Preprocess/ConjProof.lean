@@ -12,10 +12,10 @@ of facts on the proof stack. Certified rewrites are embedded by `rwFact`.
 
 namespace Telos.Preprocess
 
-open Eo Node Proof
+open Node Proof
 
 /-- Push a step whose arguments may be nodes (`PArg`). -/
-def stepN (r : CRule) (args : List PArg) (prems : List Nat) : EmitM Nat :=
+def stepN (r : RuleId) (args : List PArg) (prems : List Nat) : EmitM Nat :=
   push ⟨r, args, prems, .step⟩
 
 /-- `assume_push t`. -/
