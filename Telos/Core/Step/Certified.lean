@@ -1,7 +1,6 @@
 import Telos.Core.Node.CheckedType
 import Telos.Core.Node.Shared
 import Telos.Core.Node.DecEq
-import Telos.Core.RuleNames
 import Telos.Core.Profile
 import Telos.Core.Step.Static
 import Telos.Core.Step.Semantic

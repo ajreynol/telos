@@ -1,10 +1,7 @@
-import Cpc.Logos
 import Telos.Core.Node.Key
 import Telos.Core.Theory.Quantifiers.Substitute
 
 /-! Native side conditions for quantifier rewrites. -/
-
-open Eo
 
 namespace Telos.QuantRewrite
 
@@ -22,18 +19,6 @@ inductive Rule where
   | miniscopeOr
   | varElimEq
   | dtSplit
-
-def Rule.cpc : Rule → CRule
-  | .patterns => .refl
-  | .existsElim => .exists_elim
-  | .varReordering => .quant_var_reordering
-  | .miniscopeAnd => .quant_miniscope_and
-  | .mergePrenex | .splitPrenex => .quant_merge_prenex
-  | .unusedVars => .quant_unused_vars
-  | .miniscopeIte => .quant_miniscope_ite
-  | .miniscopeOr => .quant_miniscope_or
-  | .varElimEq => .quant_var_elim_eq
-  | .dtSplit => .quant_dt_split
 
 export QuantFreeVars (isBoundVar)
 

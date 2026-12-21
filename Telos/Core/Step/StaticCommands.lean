@@ -1,6 +1,6 @@
 import Cpc.TranslationChecks
 import Telos.Core.Node.SmtTypeFast
-import Telos.Core.Step.Static
+import Telos.Core.Step.Rule
 
 /-!
 # CPC specifications of static rewrites
@@ -50,6 +50,8 @@ def cmds (r : TRule) (args : List Node) (rev : Bool) : CCmdList :=
 end TRule
 
 namespace DeMorgan
+
+def op (conj : Bool) : UserOp := if conj then .and else .or
 
 def tail (conj : Bool) (cs : List Node) : Term :=
   eoRightAssocNil (op conj) (.Boolean conj) (cs.map Node.toEo)

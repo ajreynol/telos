@@ -1,15 +1,8 @@
-import Cpc.Logos
 import Telos.Core.Node.CheckedType
-
-open Eo
 
 namespace Telos.DeMorgan
 
 def kind (conj : Bool) : Kind := if conj then .AND else .OR
-
-def op (conj : Bool) : UserOp := if conj then .and else .or
-
-def rule (conj : Bool) : CRule := if conj then .bool_and_de_morgan else .bool_or_de_morgan
 
 def lhs (conj : Bool) (a b : Node) (cs : List Node) : Node :=
   Node.notNode (Node.mkNode (kind conj) ⟨a :: b :: cs⟩)

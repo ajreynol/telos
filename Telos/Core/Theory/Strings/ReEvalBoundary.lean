@@ -2,8 +2,6 @@ import Telos.Core.Theory.Strings.ReNullable
 
 /-! Regex search and replacement when there are no characters to scan. -/
 
-open Eo
-
 namespace Telos.ReEvalBoundary
 
 open Node
@@ -17,11 +15,6 @@ def Rule.kind : Rule → Kind
   | .indexOf => .STRING_INDEXOF_RE
   | .replace => .STRING_REPLACE_RE
   | .replaceAll => .STRING_REPLACE_RE_ALL
-
-def Rule.cpc : Rule → CRule
-  | .indexOf => .str_indexof_re_eval
-  | .replace => .str_replace_re_eval
-  | .replaceAll => .str_replace_re_all_eval
 
 def empty : Node := .const (.string [])
 

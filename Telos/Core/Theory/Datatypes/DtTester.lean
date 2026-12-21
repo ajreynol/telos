@@ -1,9 +1,6 @@
-import Cpc.Logos
 import Telos.Core.Node.CheckedType
 
 /-! Static certificates for testers and constructor case splits. -/
-
-open Eo
 
 namespace Telos.DtTester
 
@@ -34,8 +31,6 @@ def instCons (s : String) (d : DtDecl) (i : Nat) (t : Node) : Node :=
 
 def rhs (inst : Bool) (s : String) (d : DtDecl) (i : Nat) (t : Node) : Node :=
   if inst then Node.eqNode t (instCons s d i t) else Node.mkTrue
-
-def rule (inst : Bool) : CRule := if inst then .dt_inst else .dt_collapse_tester_singleton
 
 def ShapeOk (inst : Bool) (s : String) (d : DtDecl) (i : Nat) : Prop :=
   if inst then (constructor? s d i).isSome = true

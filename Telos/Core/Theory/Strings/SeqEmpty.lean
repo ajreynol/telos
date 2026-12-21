@@ -1,4 +1,3 @@
-import Telos.Core.Template.Rules
 import Telos.Core.Theory.Strings.StrConcat
 
 /-! Rules whose result contains the empty sequence of the first argument's type.
@@ -24,16 +23,6 @@ structure SeqEmpty where
 namespace SeqEmpty
 
 open Node StrConcat LenConcat
-
-def template (c : SeqEmpty) : TRule := match c.op with
-  | .range .. => .strSubstrEmptyRange
-  | .start .. => .strSubstrEmptyStart
-  | .negative .. => .strSubstrEmptyStartNeg
-  | .nested .. => .strSubstrSubstrStartGeqLen
-  | .short .. => .strSubstrCharStartEqLen
-  | .containsChar .. => .strContainsChar
-  | .lenZero => .strLenEqZeroBase
-  | .indexSelf .. => .strIndexofSelf
 
 def args (c : SeqEmpty) : List Node := c.s :: match c.op with
   | .range i n | .start i n | .negative i n => [i, n]

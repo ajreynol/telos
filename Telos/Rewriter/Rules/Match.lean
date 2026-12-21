@@ -1,4 +1,5 @@
 import Telos.Core.Node.CheckedType
+import Telos.Core.Template.RuleIds
 import Telos.Rewriter.Rules.Pattern
 
 /-!

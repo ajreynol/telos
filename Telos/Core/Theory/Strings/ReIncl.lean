@@ -1,6 +1,5 @@
 import Telos.Core.Theory.Strings.ReInclNodes
 import Std.Data.HashMap
-import Cpc.Logos
 
 /-!
 # Inclusion of regular expressions
@@ -16,8 +15,6 @@ proves the result of each decided comparison, including a blocked test.
 Flattening keeps each symbolic string as a single token. An unsupported
 comparison or a blocked test cannot establish inclusion.
 -/
-
-open Eo
 
 namespace Telos.ReIncl
 
@@ -222,9 +219,6 @@ def nodeSearch (a b : Node) : Option Bool := do
 /-- Only an affirmative result of the node search certifies inclusion. -/
 def includes (a b : Node) : Bool :=
   nodeSearch a b == some true
-
-/-- The rule, the node and the result of the inclusion of `s` in `r`. -/
-def rule (inter : Bool) : CRule := if inter then .re_inter_inclusion else .re_union_inclusion
 
 /-- `(re.inter r (re.comp s))`, or `(re.union r (re.comp s))`. -/
 def node (inter : Bool) (r s : Node) : Node :=

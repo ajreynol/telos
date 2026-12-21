@@ -1,6 +1,6 @@
 import Init.Data.Array.BinSearch
 import Telos.Core.Step.Certified
-import Telos.Core.RuleNames
+import Telos.Core.Step.Rule
 import Telos.Core.Profile
 
 /-!

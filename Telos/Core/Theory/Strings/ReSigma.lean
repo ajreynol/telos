@@ -1,9 +1,6 @@
-import Cpc.Logos
 import Telos.Core.Theory.Strings.ReLoop
 
 /-! Membership in a concatenation of `re.allchar` and `(re.* re.allchar)`. -/
-
-open Eo
 
 namespace Telos.ReSigma
 
@@ -46,8 +43,6 @@ def rhs? (starred : Bool) : Node → Option Node
     let (count, extra) ← bounds (!starred) rs
     if starred && count == 0 then none else some (result starred s count extra)
   | _ => none
-
-def rule (starred : Bool) : CRule := if starred then .str_in_re_sigma_star else .str_in_re_sigma
 
 def check (starred : Bool) (n m : Node) : Bool :=
   rhs? starred n == some m && (eqNode n m).checkedBool

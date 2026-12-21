@@ -1,11 +1,8 @@
-import Cpc.Logos
 import Telos.Core.Node.EoNe
 import Telos.Core.Node.FastType
 import Telos.Core.Theory.Quantifiers.FreeVars
 
 /-! Native side conditions for datatype and tuple rewrites. -/
-
-open Eo
 
 namespace Telos.DtRewrite
 
@@ -21,17 +18,6 @@ inductive Rule where
   | updaterElim
   | tupleInst (t : Node)
   | cycle (path : List Nat)
-
-def Rule.cpc : Rule → CRule
-  | .consEq => .dt_cons_eq
-  | .consClash => .dt_cons_eq_clash
-  | .condDeq .. => .eq_cond_deq
-  | .collapseSelector => .dt_collapse_selector
-  | .collapseTester => .dt_collapse_tester
-  | .collapseUpdater => .dt_collapse_updater
-  | .updaterElim => .dt_updater_elim
-  | .tupleInst _ => .dt_inst
-  | .cycle _ => .dt_cycle
 
 /-- A constructor application with the datatype, constructor index and fields. -/
 def consApp? : Node → Option (TypeNode × Nat × Array Node)

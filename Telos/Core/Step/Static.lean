@@ -252,10 +252,6 @@ def StaticProc.bvXor (a b : Node) : Node := Node.mkNode .BITVECTOR_XOR #[a, b]
 def StaticProc.arithEqElimOf (a b : Node) : Node :=
   Node.mkNode .AND #[Node.mkNode .GEQ #[a, b], Node.mkNode .LEQ #[a, b]]
 
-/-- `arith_eq_elim_int` for integers, `arith_eq_elim_real` for reals. -/
-def StaticProc.arithEqElimRule (int : Bool) : Eo.CRule :=
-  if int then .arith_eq_elim_int else .arith_eq_elim_real
-
 def StaticProc.bvXorEquation (a b c : Node) : Node :=
   Node.eqNode (Node.eqNode (bvXor a b) c) (Node.eqNode a (bvXor c b))
 

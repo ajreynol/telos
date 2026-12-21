@@ -1,9 +1,6 @@
-import Cpc.Logos
 import Telos.Core.Node.CheckedType
 
 /-! Constant overlap checks for string rewrites. -/
-
-open Eo
 
 namespace Telos.StrOverlap
 
@@ -36,12 +33,6 @@ inductive Rule where
   | contains
   | indexOf
   | replace
-
-def Rule.cpc : Rule → CRule
-  | .splitContains => .str_overlap_split_ctn
-  | .contains => .str_overlap_endpoints_ctn
-  | .indexOf => .str_overlap_endpoints_indexof
-  | .replace => .str_overlap_endpoints_replace
 
 def splitResult (a b d : Node) : Node := mkNode .OR #[contains a d, contains b d]
 

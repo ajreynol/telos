@@ -1,4 +1,3 @@
-import Cpc.Logos
 import Telos.Core.Node.CheckedType
 
 /-!
@@ -50,9 +49,5 @@ def rhs : Direction → Node → Nat → Node
   | .toBv, _, 0 => .const (.bitVector 0 0)
   | .toBv, n, 1 => intBit n 0
   | .toBv, n, w + 2 => mkNode .BITVECTOR_CONCAT (intBits n (w + 2)).toArray
-
-def Direction.rule : Direction → Eo.CRule
-  | .toInt => .ubv_to_int_elim
-  | .toBv => .int_to_bv_elim
 
 end Telos.BvConvert

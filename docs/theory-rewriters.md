@@ -145,7 +145,8 @@ establishes that the corresponding CPC commands prove the same equation.
 1. Define the procedure and a decidable side condition below
    `Telos.Core.Step.Certified`, as in `Telos/Core/Theory/Arith/PolyNorm.lean`.
 2. Add a `StaticProc` constructor and its `Ok` case in
-   `Telos/Core/Step/Static.lean`. Add the corresponding `cmds` case in
+   `Telos/Core/Step/Static.lean`. Keep any shared CPC rule selection in
+   `Telos/Core/Step/Rule.lean`. Add the corresponding `cmds` case in
    `Telos/Core/Step/StaticCommands.lean` for verification and tests.
 3. Have the rewriter return `some ⟨m, .static p h (.refl m)⟩` with a proof
    `h` of the condition. Return `none` if it cannot establish the condition.
@@ -159,8 +160,9 @@ For a **template rule**, a RARE rule whose sides, and those of its premises,
 are patterns of fixed-arity applications over its arguments
 (`bool-double-not-elim`, `str-contains-emp`), nothing is written by hand:
 `scripts/gen/templates.py` generates the rule (`Telos/Core/Template/Rules.lean`)
-from its spec, and the proof that its program builds the equation of its
-patterns (`TelosProofs/Core/Template/Rules.lean`). A rule whose generated proof
+from its spec, the mapping to CPC identifiers (`Telos/Core/Template/RuleIds.lean`)
+and the proof that its program builds the equation of its patterns
+(`TelosProofs/Core/Template/Rules.lean`). A rule whose generated proof
 does not go through is listed in the script's `EXCLUDE`, with the reason. The
 RARE matcher then takes every step by a rule without premises statically
 (`StaticProc.template`, `RuleSpec.staticStep`; `byTemplateRev` right to left),
