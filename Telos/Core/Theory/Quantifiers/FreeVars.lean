@@ -1,6 +1,5 @@
 import Telos.Core.Node.NodeEq
 import Telos.Core.Node.CheckedType
-import Telos.Core.Node.TypeRules
 import Std.Data.HashSet
 
 /-!
@@ -87,6 +86,38 @@ def acceptsHead : Kind → TypeNode → Bool
   | .BITVECTOR_ADD, .bitVector _ | .BITVECTOR_MULT, .bitVector _ => true
   | _, _ => false
 
+/-- Check the child count for an ordinary application. Lists and indexed
+operators have their own checks. `fixedArityOk_eq` in the verification project
+relates this table to `kindOp`. -/
+def fixedArityOk (k : Kind) (n : Nat) : Bool :=
+  match k with
+  | .TUPLE_UNIT | .REGEXP_NONE | .REGEXP_ALL | .REGEXP_ALLCHAR => n == 0
+  | .NOT | .NEG | .ABS | .TO_REAL | .TO_INTEGER | .IS_INTEGER | .POW2 | .INTS_LOG2
+  | .INTS_ISPOW2 | .STRING_LENGTH | .STRING_IS_DIGIT | .STRING_ITOS | .STRING_STOI
+  | .STRING_TO_CODE | .STRING_FROM_CODE | .STRING_TO_LOWER | .STRING_TO_UPPER
+  | .STRING_REV | .SEQ_UNIT | .STRING_TO_REGEXP | .REGEXP_STAR | .REGEXP_PLUS
+  | .REGEXP_OPT | .REGEXP_COMPLEMENT | .SET_SINGLETON | .SET_CHOOSE | .SET_IS_EMPTY
+  | .SET_IS_SINGLETON | .BITVECTOR_UBV_TO_INT | .BITVECTOR_SBV_TO_INT | .BITVECTOR_NOT
+  | .BITVECTOR_NEG | .BITVECTOR_REDOR | .BITVECTOR_REDAND | .BITVECTOR_NEGO
+  | .BITVECTOR_SIZE => n == 1
+  | .EQUAL | .TUPLE | .IMPLIES | .XOR | .SUB | .DIVISION | .INTS_DIVISION
+  | .INTS_MODULUS | .DIVISION_TOTAL | .INTS_DIVISION_TOTAL | .INTS_MODULUS_TOTAL | .LT
+  | .LEQ | .GT | .GEQ | .DIVISIBLE | .SELECT | .STRING_CHARAT | .STRING_CONTAINS
+  | .STRING_LT | .STRING_LEQ | .STRING_PREFIX | .STRING_SUFFIX | .SEQ_NTH
+  | .STRING_IN_REGEXP | .REGEXP_DIFF | .REGEXP_RANGE | .SET_UNION | .SET_INTER
+  | .SET_MINUS | .SET_MEMBER | .SET_SUBSET | .SET_INSERT | .BITVECTOR_NAND
+  | .BITVECTOR_NOR | .BITVECTOR_XNOR | .BITVECTOR_COMP | .BITVECTOR_SUB
+  | .BITVECTOR_UDIV | .BITVECTOR_UREM | .BITVECTOR_SDIV | .BITVECTOR_SREM
+  | .BITVECTOR_SMOD | .BITVECTOR_SHL | .BITVECTOR_LSHR | .BITVECTOR_ASHR
+  | .BITVECTOR_ULT | .BITVECTOR_ULE | .BITVECTOR_UGT | .BITVECTOR_UGE | .BITVECTOR_SLT
+  | .BITVECTOR_SLE | .BITVECTOR_SGT | .BITVECTOR_SGE | .BITVECTOR_ULTBV
+  | .BITVECTOR_SLTBV | .BITVECTOR_UADDO | .BITVECTOR_SADDO | .BITVECTOR_UMULO
+  | .BITVECTOR_SMULO | .BITVECTOR_USUBO | .BITVECTOR_SSUBO | .BITVECTOR_SDIVO => n == 2
+  | .ITE | .STRING_SUBSTR | .STRING_UPDATE | .STRING_INDEXOF | .STRING_INDEXOF_RE
+  | .STRING_REPLACE | .STRING_REPLACE_ALL | .STRING_REPLACE_RE | .STRING_REPLACE_RE_ALL
+  | .STORE | .BITVECTOR_ITE => n == 3
+  | _ => false
+
 /-- During substitution the rebuilt application must preserve the
 implicit sort. A scan of a single application needs no second operand list. -/
 def kindOk (k : Kind) (cs : Array Node) (other : Option (Array Node) := none) : Bool :=
@@ -94,7 +125,7 @@ def kindOk (k : Kind) (cs : Array Node) (other : Option (Array Node) := none) : 
     2 ≤ cs.size && (firstChecked cs).any fun t =>
       acceptsHead k t && other.all (fun ds => firstChecked ds == some t)
   else if k.hasFixedList then 2 ≤ cs.size
-  else (kindOp k).any fun p => cs.size == p.2
+  else fixedArityOk k cs.size
 
 /-- Check only the number of integer indices and children. -/
 def indexedOk : Kind → List Int → Nat → Bool

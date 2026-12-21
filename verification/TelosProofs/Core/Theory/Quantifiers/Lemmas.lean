@@ -196,7 +196,8 @@ private theorem mkSkolems (q : Node) (hq : q.toEo ≠ .Stuck) (xs : List Term) (
 
 private theorem not_closed {q : Node} (hc : closed q = true) : closed (notNode q) = true := by
   rw [closed, scan]
-  simp [notNode, mkNode, children, kindOk, Kind.hasTypedList, Kind.hasFixedList, kindOp, appChildren, childScope?]
+  simp [notNode, mkNode, children, kindOk, Kind.hasTypedList, Kind.hasFixedList, fixedArityOk,
+    appChildren, childScope?]
   split <;> exact hc
 
 private theorem check_skolem {q : Node} (hc : closed q = true) (i : Nat) :

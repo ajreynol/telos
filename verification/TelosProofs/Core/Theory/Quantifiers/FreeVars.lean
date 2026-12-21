@@ -530,6 +530,10 @@ private theorem head_shape {k : Kind} {t : TypeNode} {cs : Array Node}
        rw [TypeNode.asTy, hasTypedNil, hr]; rfl)
     | (simp [TypeNode.asTy, hasTypedNil, TypeNode.ofSmt])
 
+private theorem fixedArityOk_eq (k : Kind) (n : Nat) :
+    fixedArityOk k n = (kindOp k).any (fun p => n == p.2) := by
+  cases k <;> rfl
+
 theorem kindOk_shape {k : Kind} {cs : Array Node} (h : kindOk k cs = true) :
     shapeOk cs k.eoShape = true := by
   unfold kindOk at h
@@ -541,7 +545,7 @@ theorem kindOk_shape {k : Kind} {cs : Array Node} (h : kindOk k cs = true) :
   split at h
   · rename_i hf
     cases k <;> first | contradiction | exact h
-  · rw [Option.any_eq_true] at h
+  · rw [fixedArityOk_eq, Option.any_eq_true] at h
     obtain ⟨⟨op, n⟩, hk, hn⟩ := h
     rw [kindOp_shape hk]
     simpa [shapeOk, Arity.accepts] using hn
