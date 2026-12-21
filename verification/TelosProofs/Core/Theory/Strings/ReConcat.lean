@@ -1,4 +1,4 @@
-import Telos.Core.Node.CheckedTypeSound
+import TelosProofs.Core.Node.CheckedTypeSound
 import TelosProofs.Core.Theory.Strings.ListRewrite
 
 /-! Reconstruct the two list arguments around a pair of regex operands.

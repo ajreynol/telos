@@ -1,4 +1,4 @@
-import Telos.Core.Node.CheckedTypeSound
+import TelosProofs.Core.Node.CheckedTypeSound
 import Telos.Core.Theory.Strings.ReConsume
 import TelosProofs.Core.Node.EoNe
 import TelosProofs.Core.Theory.Strings.Multiset

@@ -128,7 +128,7 @@ Use `Node.allChecked`, `Node.allCheckedAs` or `Node.allCheckedBool` to share
 the traversal across a list. SAT certificate checking keeps a
 `Node.CheckCache` across clauses. Independent queries can repeat work.
 
-[`Node.checkedType_sound`](../Telos/Core/Node/CheckedTypeSound.lean)
+[`Node.checkedType_sound`](../verification/TelosProofs/Core/Node/CheckedTypeSound.lean)
 proves that every successful result agrees with the SMT type of the
 translated node. This is a one-way guarantee. The proof uses the existing
 typing lemmas in [`SmtTypeFast.lean`](../Telos/Core/Node/SmtTypeFast.lean).

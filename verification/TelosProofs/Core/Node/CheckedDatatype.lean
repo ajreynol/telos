@@ -1,4 +1,4 @@
-import Telos.Core.Node.CheckedSort
+import TelosProofs.Core.Node.CheckedSort
 
 /-!
 # Typing of datatype and tuple operators

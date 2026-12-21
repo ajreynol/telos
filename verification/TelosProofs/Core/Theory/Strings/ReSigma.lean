@@ -1,4 +1,4 @@
-import Telos.Core.Node.CheckedTypeSound
+import TelosProofs.Core.Node.CheckedTypeSound
 import Telos.Core.Theory.Strings.ReSigma
 import TelosProofs.Core.Theory.Strings.ReLoop
 import TelosProofs.Core.Theory.Arith.ArithRed

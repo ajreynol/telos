@@ -1,4 +1,4 @@
-import Telos.Core.Node.CheckedTypeSound
+import TelosProofs.Core.Node.CheckedTypeSound
 import Telos.Preprocess.Pipeline
 import Telos.Solver.Theory.Model
 import TelosProofs.Core.Step.Learn

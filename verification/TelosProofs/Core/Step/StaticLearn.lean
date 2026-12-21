@@ -1,4 +1,4 @@
-import Telos.Core.Node.CheckedTypeSound
+import TelosProofs.Core.Node.CheckedTypeSound
 import Telos.Core.Step.StaticLearn
 import TelosProofs.Core.Step.Tri
 import TelosProofs.Core.Theory.Arith.ArithRed

@@ -1,5 +1,5 @@
 import TelosProofs.Core.Template
-import Telos.Core.Node.CheckedTypeSound
+import TelosProofs.Core.Node.CheckedTypeSound
 
 /-!
 # Concatenations of strings as Eunoia lists

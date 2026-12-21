@@ -1,4 +1,4 @@
-import Telos.Core.Node.CheckedTypeSound
+import TelosProofs.Core.Node.CheckedTypeSound
 import TelosProofs.Core.Theory.Strings.Lemmas
 import Telos.Core.Theory.Strings.Reduce
 

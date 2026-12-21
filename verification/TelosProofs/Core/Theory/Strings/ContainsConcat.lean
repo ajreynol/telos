@@ -1,5 +1,5 @@
 import TelosProofs.Core.Theory.Strings.Ext
-import Telos.Core.Node.CheckedTypeSound
+import TelosProofs.Core.Node.CheckedTypeSound
 import Telos.Core.Theory.Strings.ContainsConcat
 import TelosProofs.Core.Theory.Booleans.AciNorm
 import TelosProofs.Core.Theory.Strings.LenConcat

@@ -1,4 +1,4 @@
-import Telos.Core.Node.CheckedTypeSound
+import TelosProofs.Core.Node.CheckedTypeSound
 import Telos.Core.Theory.Strings.ReSearch
 import TelosProofs.Core.Theory.Strings.ReComposite
 import TelosProofs.Core.Theory.Strings.ReEvalBoundary

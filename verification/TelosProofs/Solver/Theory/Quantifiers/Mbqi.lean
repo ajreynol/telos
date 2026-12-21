@@ -1,4 +1,4 @@
-import Telos.Core.Node.CheckedTypeSound
+import TelosProofs.Core.Node.CheckedTypeSound
 import TelosProofs.Solver.Theory.Model
 import TelosProofs.Solver.Frontend
 import TelosProofs.Preprocess.Preprocess

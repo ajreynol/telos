@@ -1,4 +1,4 @@
-import Telos.Core.Node.CheckedTypeSound
+import TelosProofs.Core.Node.CheckedTypeSound
 import TelosProofs.Core.Theory.Strings.ReUnfoldNeg
 
 /-! Positive membership. The component calculation returns both the string

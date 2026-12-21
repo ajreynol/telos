@@ -1,4 +1,4 @@
-import Telos.Core.Node.CheckedDatatype
+import TelosProofs.Core.Node.CheckedDatatype
 
 /-!
 # Soundness of application typing

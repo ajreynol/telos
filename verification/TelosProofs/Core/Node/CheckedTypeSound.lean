@@ -1,5 +1,5 @@
 import Telos.Core.Node.SmtTypeFast
-import Telos.Core.Node.CheckedRules
+import TelosProofs.Core.Node.CheckedRules
 
 /-!
 # Checked node sorts agree with the specification

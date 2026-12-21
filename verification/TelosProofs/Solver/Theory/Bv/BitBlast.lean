@@ -1,7 +1,7 @@
 import TelosProofs.Core.Step.Semantic
 import TelosProofs.Core.Theory.Bv.Eval
 import Telos.Solver.Theory.Bv.BitBlast
-import Telos.Core.Node.CheckedTypeSound
+import TelosProofs.Core.Node.CheckedTypeSound
 import Lean.Data.RArray
 
 /-! The circuit output links used in a SAT refutation preserve SMT semantics. -/

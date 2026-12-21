@@ -288,7 +288,7 @@ def main():
              "__eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, "
              "__eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg, "
              "TRule.tyArgs, insertAt, strTy, __seq_empty")
-    pf = [hdr, "import TelosProofs.Core.LogosFacts\nimport Telos.Core.Node.CheckedSort\nimport Telos.Core.Template\n\n",
+    pf = [hdr, "import TelosProofs.Core.LogosFacts\nimport TelosProofs.Core.Node.CheckedSort\nimport Telos.Core.Template\n\n",
           "/-! Each template rule's step is its patterns' equation (`TRule.prog_eq`). -/\n\n",
           "open Eo Smtm\n\nset_option linter.unusedSimpArgs false\n\nnamespace Telos\n\n",
           """/-- `tysOk` for the argument terms. -/

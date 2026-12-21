@@ -1,4 +1,4 @@
-import Telos.Core.Node.CheckedTypeSound
+import TelosProofs.Core.Node.CheckedTypeSound
 import TelosProofs.Core.Step.Semantic
 import TelosProofs.Core.Theory.Bv.Eval
 import Telos.Core.Theory.Bv.ExtractConcat

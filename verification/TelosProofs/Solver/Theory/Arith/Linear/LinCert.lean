@@ -1,7 +1,7 @@
 import TelosProofs.Solver.Theory.Model
 import TelosProofs.Solver.Theory.Uf.EqProof
 import Telos.Solver.Theory.Arith.Linear.LinCert
-import Telos.Core.Node.CheckedTypeSound
+import TelosProofs.Core.Node.CheckedTypeSound
 
 /-!
 # Linear-arithmetic refutations are sound

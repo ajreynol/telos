@@ -1,4 +1,4 @@
-import Telos.Core.Node.CheckedTypeSound
+import TelosProofs.Core.Node.CheckedTypeSound
 import Telos.Core.Theory.Datatypes.DtTester
 import TelosProofs.Core.Theory.Booleans.AciNorm
 import TelosProofs.Core.Step.Lemma

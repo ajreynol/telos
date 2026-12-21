@@ -1,4 +1,4 @@
-import Telos.Core.Node.CheckedTypeSound
+import TelosProofs.Core.Node.CheckedTypeSound
 import Telos.Core.Theory.Quantifiers.FreeVars
 import TelosProofs.Core.Theory.Quantifiers.BinderList
 

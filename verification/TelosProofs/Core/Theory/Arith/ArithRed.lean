@@ -1,4 +1,4 @@
-import Telos.Core.Node.CheckedTypeSound
+import TelosProofs.Core.Node.CheckedTypeSound
 import TelosProofs.Core.Native.EvalConst
 import Telos.Core.Theory.Arith.ArithRed
 

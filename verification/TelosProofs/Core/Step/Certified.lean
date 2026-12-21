@@ -1,4 +1,4 @@
-import Telos.Core.Node.CheckedTypeSound
+import TelosProofs.Core.Node.CheckedTypeSound
 import TelosProofs.Core.Theory.Arith.NumericList
 import TelosProofs.Core.Congruence
 import TelosProofs.Core.Step.Static

@@ -1,4 +1,4 @@
-import Telos.Core.Node.CheckedTypeSound
+import TelosProofs.Core.Node.CheckedTypeSound
 import TelosProofs.Core.Theory.Strings.ReInclNodes
 import TelosProofs.Core.Template
 import TelosProofs.Core.Theory.Strings.LenConcat
