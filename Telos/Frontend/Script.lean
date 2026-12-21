@@ -38,8 +38,6 @@ names; the front end reads them from the declarations, for printing
 (`DtNames`).
 -/
 
-open Logos
-
 namespace Telos.Frontend
 
 /-- SMT-LIB's implicit casts of mixed arithmetic, as cvc5's parser makes them

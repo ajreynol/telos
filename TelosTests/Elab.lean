@@ -31,7 +31,7 @@ the front end's rewriting of numerals). -/
 private def readsAll (script : String) : Bool :=
   match Logos.Sexp.Parser.manySexps!.run script with
   | .ok ss =>
-    let inputs := ss.toArray.map fun
+    let inputs := (ss.map ReaderCheck.ofLogosSexp).toArray.map fun
       | .expr [.atom "assert", t] => Elab.Input.term t
       | s => .cmd s
     match Elab.run inputs with

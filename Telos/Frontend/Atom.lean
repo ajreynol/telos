@@ -135,7 +135,7 @@ private def checkAtom (a : String) : Except String Unit := do
     throw s!"Error: {a} is not a symbol; a symbol with other characters has to \
               be quoted, as in |{a}|"
 
-def checkAtoms : Logos.Sexp → Except String Unit
+def checkAtoms : Sexp → Except String Unit
   | .atom a => checkAtom a
   | .expr ss => do for _h : s in ss do checkAtoms s
 

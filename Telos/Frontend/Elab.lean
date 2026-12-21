@@ -37,8 +37,6 @@ error of the term).
 namespace Telos.Frontend.Elab
 
 open Telos.Frontend.SmtOps
-open Logos
-
 /-- What a symbol stands for. -/
 inductive Entry where
   /-- A term: a declared constant, a bound variable, a `let`, a `define`

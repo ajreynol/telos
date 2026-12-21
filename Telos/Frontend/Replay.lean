@@ -25,8 +25,6 @@ The events of the theories outside safe mode, which telos does not model, are
 skipped. There is no answer: it is the SAT solver's.
 -/
 
-open Logos
-
 namespace Telos.Frontend
 
 open Solver

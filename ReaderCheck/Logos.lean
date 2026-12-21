@@ -19,11 +19,20 @@ in declaration order; that numbering is replayed to map constants back to
 their names (`nameConsts`), so that they become `Node.var`s.
 -/
 
-open Eo Logos SmtEval
+open Eo SmtEval
 
 namespace Telos.ReaderCheck
 
 open Telos.Frontend
+
+/-- Use Logos syntax only at the independent parser boundary. -/
+def toLogosSexp : Sexp → Logos.Sexp
+  | .atom s => .atom s
+  | .expr xs => .expr (xs.map toLogosSexp)
+
+def ofLogosSexp : Logos.Sexp → Sexp
+  | .atom s => .atom s
+  | .expr xs => .expr (xs.map ofLogosSexp)
 
 /-- Renumber the constants the parser numbered in declaration order by their
 names (`constId`), as `Node.toEo` numbers them. -/
@@ -144,7 +153,7 @@ partial def readAttrs : List Sexp → Except String (List AnnotElem)
   | .atom ":named" :: .atom _ :: rest => readAttrs rest
   -- (cvc5 ignores these)
   | .atom ":skolemid" :: _ :: rest | .atom ":weight" :: _ :: rest => readAttrs rest
-  | a :: _ => throw s!"unsupported attribute: {a.serialize}"
+  | a :: _ => throw s!"unsupported attribute: {sexpText a}"
 
 /-- `s` without its annotations, and the annotated quantifiers in it. -/
 partial def stripAnnots (fs : List Frame) (s : Sexp) : Except String (Sexp × Array Annot) := do
@@ -172,7 +181,7 @@ partial def stripAnnots (fs : List Frame) (s : Sexp) : Except String (Sexp × Ar
       let (cs, as) ← stripList fs [bs, body]
       return (.expr (.atom q :: cs), as)
   | .expr [.atom "!", t, .atom ":named", .atom _] => stripAnnots fs t
-  | .expr (.atom "!" :: _) => throw s!"unsupported annotation: {s.serialize}"
+  | .expr (.atom "!" :: _) => throw s!"unsupported annotation: {sexpText s}"
   | .expr cs =>
     let (cs', as) ← stripList fs cs
     return (.expr cs', as)
@@ -258,17 +267,18 @@ def parserInputs (p : Prepared) : Except String (Array Logos.Parser.Input × Arr
       while let some (.decl, _) := p.items[item]? do item := item + 1
       let (t, as) ← stripAnnots [] t
       annots := annots ++ as.map ({ · with item })
-      out := out.push (.term t)
+      out := out.push (.term (toLogosSexp t))
       item := item + 1
     | .cmd (.expr [.atom "declare-datatype", .atom name, body]) =>
       let dd ← readConstructors body
       let arity := Sexp.atom (toString dd.params.length)
-      out := out.push (.command (.expr [.atom "declare-datatypes", .expr [.expr [.atom name, arity]], .expr [body]]))
+      out := out.push (.command (toLogosSexp (.expr [.atom "declare-datatypes",
+        .expr [.expr [.atom name, arity]], .expr [body]])))
     | .cmd (.expr [.atom "define-fun", f, args, _, body]) =>
-      out := out.push (.command (.expr [.atom "define", f, args, body]))
-    | .cmd s => out := out.push (.command s)
+      out := out.push (.command (toLogosSexp (.expr [.atom "define", f, args, body])))
+    | .cmd s => out := out.push (.command (toLogosSexp s))
   for a in annots do
-    for r in a.reads do out := out.push (.term r)
+    for r in a.reads do out := out.push (.term (toLogosSexp r))
   return (out, annots)
 
 /-- The items of the script as Logos's parser reads them (`none` for a

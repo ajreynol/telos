@@ -1,10 +1,12 @@
-import Logos.Sexp
-
 /-! S-expression input shared by SMT-LIB scripts, theory traces and the proof printer. -/
 
 namespace Telos
 
-open Logos
+/-- Parsed syntax. Atoms retain their original spelling, including quotes. -/
+inductive Sexp where
+  | atom (text : String)
+  | expr (items : List Sexp)
+  deriving Repr, BEq, Inhabited
 
 /-- The spelling of an unquoted SMT-LIB symbol, before checking for
 reserved words and literals such as `-5`. -/

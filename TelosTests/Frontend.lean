@@ -1,4 +1,5 @@
 import ReaderCheck.Eunoia
+import ReaderCheck.Logos
 import TelosTests.ProofCheck
 import TelosTests.PrintedProof
 import Telos
@@ -17,7 +18,7 @@ namespace TelosTests.Frontend
 -- Check the token boundaries and byte offsets used by scripts and traces.
 private def readerAgrees (text : String) : Bool :=
   match readSexps text, Logos.Sexp.Parser.manySexps!.run text with
-  | .ok xs, .ok ys => xs == ys
+  | .ok xs, .ok ys => xs == ys.map ReaderCheck.ofLogosSexp
   | .error x, .error y => x == y
   | _, _ => false
 
@@ -47,7 +48,7 @@ private def readerAgrees (text : String) : Bool :=
   let examples : List Logos.Sexp := [
     .atom "|a b|", .expr [], .expr [.atom "a", .expr [.atom "\"x\"\"λ\"", .expr []]],
     .expr [.atom "declare-fun", .atom "f", .expr [], .expr [.atom "Set", .atom "Int"]]]
-  examples.all fun s => sexpText s == s.serialize
+  examples.all fun s => sexpText (ReaderCheck.ofLogosSexp s) == s.serialize
 
 -- Premises refer to the input assumptions in file order. Keep the parser
 -- error, failed refutation and missing SMT translation separate.
