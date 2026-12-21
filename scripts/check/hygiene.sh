@@ -32,12 +32,14 @@ fi
 spec_files=(Telos/Core/Node/Kind.lean Telos/Core/Node/TypeNode.lean Telos/Core/Node/SkolemId.lean
   Telos/Core/Node/TypeRules.lean Telos/Core/Node/TypeToEo.lean Telos/Core/Node/KindTy.lean Telos/Core/Node/Node.lean
   Telos/Core/Node/ToEo.lean verification/TelosProofs/Core/Spec.lean
-  Telos/Core/LogosNative.lean Telos/Core/Native/SmtGen.lean Telos/Core/CopyEq.lean)
+  Telos/Core/LogosNative.lean Telos/Core/Native/Primitives.lean Telos/Core/Native/SmtGen.lean Telos/Core/CopyEq.lean)
 spec_imports='^(Telos\.Core\.Node\.(Kind|TypeNode|SkolemId|TypeRules|TypeToEo|KindTy|Node|ToEo)|Telos\.Core\.(LogosNative|Native\.SmtGen|CopyEq)|Std\.Data\.HashMap|Cpc\.(LogosTerm|SmtEval|SmtSyntax|SmtTyping|SmtTranslate|SmtModel|Spec))$'
 while IFS=: read -r file line text; do
   mod=$(sed -E 's/^[[:space:]]*(public[[:space:]]+)?import[[:space:]]+(all[[:space:]]+)?//; s/[[:space:]]+$//' <<<"${text}")
   # The proof tactic imports Lean, not any Logos implementation.
   if [ "${file}" = Telos/Core/CopyEq.lean ] && [ "${mod}" = Lean ]; then continue; fi
+  # The primitive definitions used by LogosNative have no imports.
+  if [ "${file}" = Telos/Core/LogosNative.lean ] && [ "${mod}" = Telos.Core.Native.Primitives ]; then continue; fi
   if ! LC_ALL=C grep -qE "${spec_imports}" <<<"${mod}"; then
     echo "error: ${file}:${line}: ${mod} is outside the allowed specification dependencies (TRUSTED.md)" >&2
     status=1

@@ -22,6 +22,21 @@ runtime = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(runtime)
 
 
+def telos_imports(*roots):
+    """Follow source imports, including dependencies erased by the compiler."""
+    seen = set()
+    pending = list(roots)
+    while pending:
+        module = pending.pop()
+        if module in seen:
+            continue
+        seen.add(module)
+        for dep in imports(ROOT / module_path(module)):
+            yield module, dep
+            if dep == "Telos" or dep.startswith("Telos."):
+                pending.append(dep)
+
+
 class InventoryTests(unittest.TestCase):
     def test_comments_strings_and_positions(self):
         text = 'def s := "-- /- \\" -/" -- comment\n/- outer\n /- nested -/\n-/ def x := 1\n'
@@ -82,20 +97,20 @@ def raw := r#"a " /- literal -/ -- literal"# -- comment
         self.assertEqual(runtime.analyze(rows[:3], {"Cpc.SmtTyping"}, "solver")["spec_boundary_sites"], 0)
 
     def test_main_excludes_translation_and_command_specs(self):
-        # Follow imports even when Lean would erase every use of a module.
         specs = {"Telos.Core.Node.ToEo", "Telos.Core.Node.TypeToEo",
-                 "Telos.Core.Node.SmtTypeFast", "Telos.Core.Step.StaticCommands"}
-        seen = set()
-        pending = ["Main"]
-        while pending:
-            module = pending.pop()
-            if module in seen:
-                continue
-            seen.add(module)
-            for dep in imports(ROOT / module_path(module)):
-                self.assertNotIn(dep, specs, f"{module} imports {dep}")
-                if dep == "Telos" or dep.startswith("Telos."):
-                    pending.append(dep)
+                 "Telos.Core.Node.SmtTypeFast", "Telos.Core.Node.TypeRules",
+                 "Telos.Core.Native.SmtGen", "Telos.Core.Step.StaticCommands"}
+        allowed = {("Telos.Core.RuleNames", "Cpc.Logos"), ("Telos.Core.Sexp", "Logos.Sexp")}
+        for module, dep in telos_imports("Main"):
+            self.assertNotIn(dep, specs, f"{module} imports {dep}")
+            if dep.split(".")[0] in ("Cpc", "Logos"):
+                self.assertIn((module, dep), allowed)
+
+    def test_native_checks_have_no_logos_import_path(self):
+        theories = (".".join(p.relative_to(ROOT).with_suffix("").parts)
+                    for p in (ROOT / "Telos/Core/Theory").rglob("*.lean"))
+        for module, dep in telos_imports("Telos.Core.Step.Certified", *theories):
+            self.assertNotIn(dep.split(".")[0], ("Cpc", "Logos"), f"{module} imports {dep}")
 
     def test_main_reaches_terms_via_helpers(self):
         rows = [

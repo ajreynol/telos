@@ -1,4 +1,3 @@
-import Cpc.Logos
 import Telos.Core.Native.StringEval
 import Telos.Core.Node.CheckedType
 import Telos.Core.RatFast
@@ -29,6 +28,8 @@ the operand's type even when the operand is symbolic.
 -/
 
 namespace Telos.EvalConst
+
+open LogosNative
 
 /-- The integers of `cs`, if they are all integer constants. -/
 def ints : List Node → Option (List Int)
@@ -95,7 +96,7 @@ def concatBits : List Node → Option (Int × Int)
     match concatBits cs with
     | some (u, z) =>
       if 0 ≤ w + u && w + u < 4294967296 then
-        some (w + u, SmtEval.native_binary_concat w v u z % SmtEval.native_int_pow2 (w + u))
+        some (w + u, native_binary_concat w v u z % native_int_pow2 (w + u))
       else none
     | none => none
   | _ => none
@@ -112,14 +113,14 @@ def bvValue : Kind → List Node → Option Node
     | _ => none
   | .BITVECTOR_NOT, [.const (.bitVector w v)] =>
     if 0 ≤ w && w < 4294967296 then
-      some (.const (.bitVector w (SmtEval.native_binary_not w v % SmtEval.native_int_pow2 w)))
+      some (.const (.bitVector w (native_binary_not w v % native_int_pow2 w)))
     else none
   | .BITVECTOR_NEG, [.const (.bitVector w v)] =>
-    if 0 ≤ w && w < 4294967296 then some (.const (.bitVector w (-v % SmtEval.native_int_pow2 w)))
+    if 0 ≤ w && w < 4294967296 then some (.const (.bitVector w (-v % native_int_pow2 w)))
     else none
-  | .BITVECTOR_AND, cs => bitChain SmtEval.native_binary_and (fun w => 2 ^ w - 1) cs
-  | .BITVECTOR_OR, cs => bitChain SmtEval.native_binary_or (fun _ => 0) cs
-  | .BITVECTOR_XOR, cs => bitChain SmtEval.native_binary_xor (fun _ => 0) cs
+  | .BITVECTOR_AND, cs => bitChain native_binary_and (fun w => 2 ^ w - 1) cs
+  | .BITVECTOR_OR, cs => bitChain native_binary_or (fun _ => 0) cs
+  | .BITVECTOR_XOR, cs => bitChain native_binary_xor (fun _ => 0) cs
   | .BITVECTOR_ADD, cs => bitChain (fun _ a b => a + b) (fun _ => 0) cs
   | .BITVECTOR_MULT, cs => bitChain (fun _ a b => a * b) (fun w => 1 % 2 ^ w) cs
   | .BITVECTOR_SUB, [.const (.bitVector w a), .const (.bitVector u b)] =>
@@ -191,24 +192,24 @@ def valueOf : Kind → List Node → Option Node
   | .ABS, [.const (.rational q)] => some (.const (.rational (if q < 0 then -q else q)))
   | .STRING_LENGTH, [.const (.string s)] => some (.const (.integer s.length))
   | .STRING_CONTAINS, [.const (.string s), .const (.string t)] =>
-    some (bool (decide (0 ≤ Eo.native_str_indexof s t 0)))
+    some (bool (decide (0 ≤ native_str_indexof s t 0)))
   | .IMPLIES, [.const (.boolean a), .const (.boolean b)] => some (bool (!a || b))
   | .XOR, [.const (.boolean a), .const (.boolean b)] => some (bool (a != b))
   | .AND, cs@(_ :: _ :: _) => (foldBools (· && ·) true cs).map bool
   | .OR, cs@(_ :: _ :: _) => (foldBools (· || ·) false cs).map bool
   | .STRING_TO_CODE, [.const (.string s)] =>
-    some (.const (.integer (if Eo.native_str_len s = 1 then SmtEval.native_str_to_code s else -1)))
+    some (.const (.integer (if native_str_len s = 1 then native_str_to_code s else -1)))
   | .STRING_SUBSTR, [.const (.string s), .const (.integer i), .const (.integer k)] =>
-    some (.const (.string (Eo.native_str_substr s i (i + k + -1 + -i + 1))))
+    some (.const (.string (native_str_substr s i (i + k + -1 + -i + 1))))
   | .STRING_REPLACE, [.const (.string s), .const (.string t), .const (.string u)] =>
-    let j := Eo.native_str_indexof s t 0
-    let e := j + Eo.native_str_len t
+    let j := native_str_indexof s t 0
+    let e := j + native_str_len t
     some (.const (.string (if j < 0 then s else
-      Eo.native_str_concat (Eo.native_str_concat (Eo.native_str_substr s 0 (j + -1 + -0 + 1)) u)
-        (Eo.native_str_substr s e (Eo.native_str_len s + -e + 1)))))
+      native_str_concat (native_str_concat (native_str_substr s 0 (j + -1 + -0 + 1)) u)
+        (native_str_substr s e (native_str_len s + -e + 1)))))
   | .STRING_INDEXOF, [.const (.string s), .const (.string t), .const (.integer i)] =>
-    let l := Eo.native_str_len s
-    let j := Eo.native_str_indexof (Eo.native_str_substr s i (l + -i + 1)) t 0
+    let l := native_str_len s
+    let j := native_str_indexof (native_str_substr s i (l + -i + 1)) t 0
     some (.const (.integer (if i < 0 then -1 else if l < i then -1 else if j < 0 then j else i + j)))
   | .ADD, cs@(_ :: _ :: _) =>
     match ints cs with

@@ -101,13 +101,22 @@ also applies to local copies of Logos functions.
 ### Build dependencies
 
 Follow the imports from `Main.lean` to identify executable code. The solver,
-rewriter, preprocessor and frontend use Telos nodes and sorts. Only Core
-imports `Cpc` or `Logos` directly. Code in `Telos/` cannot import the
+rewriter, preprocessor and frontend use Telos nodes and sorts. There are two direct
+imports of the Logos package in this graph. [RuleNames](../Telos/Core/RuleNames.lean)
+uses `Cpc.Logos` for CPC rule identifiers and [Sexp](../Telos/Core/Sexp.lean)
+uses `Logos.Sexp` for S-expressions. Code in `Telos/` cannot import the
 verification project, `TelosTests/` or `ReaderCheck/`.
 
+[Certified steps](../Telos/Core/Step/Certified.lean) and all of `Core/Theory/`
+have no import path to Logos. Keep the choice of CPC rule identifiers in
+[Step/Rule](../Telos/Core/Step/Rule.lean) or the generated
+[template mappings](../Telos/Core/Template/RuleIds.lean). The node evaluator
+calls [literal operations](../Telos/Core/Native/Primitives.lean) directly.
+The checker imports the proofs that these operations agree with Logos.
+
 The tests and verification proofs share the node and sort translations
-(`ToEo`, `TypeToEo`), their typing lemmas (`SmtTypeFast`) and the CPC
-specifications of static steps (`StaticCommands`). They import these modules
+(`ToEo`, `TypeToEo`), SMT typing rules and lemmas (`TypeRules`, `SmtGen`,
+`SmtTypeFast`) and the CPC specifications of static steps (`StaticCommands`). They import these modules
 explicitly. CI [checks the import paths](../scripts/test-inventory.py)
 from `Main` to keep these modules out of the executable, including paths
 through Core. Lake can still compile them as part of the Core library.

@@ -4,6 +4,7 @@ import TelosProofs.Core.AciConcat
 import TelosProofs.Core.Theory.Bv.Eval
 import TelosProofs.Core.Native.StringEval
 import Telos.Core.Native.EvalConst
+import Telos.Core.Native.LogosStrings
 
 /-!
 # Evaluation of an operator over constants is a CPC step
@@ -274,7 +275,8 @@ private theorem run_concatBits {cs : List Node} {w v : Int} (h : concatBits cs =
         simp only [List.map_cons, eoRightAssocNil, eoApp2, Node.toEo, Const.toEo]
         rw [__run_evaluate, run_binary, ih hz]
         simp [__eo_concat, __eo_mk_binary, native_zplus, native_ite, native_zleq,
-          hw.1, native_mod_total]
+          hw.1, native_mod_total, ← LogosNative.native_binary_concat_csimp,
+          ← LogosNative.native_int_pow2_csimp]
       · cases h
     · cases h
 
@@ -424,7 +426,10 @@ private theorem bvValue_eval [LogosFacts] {k : Kind} {cs : List Node} {m : Node}
     (hv : bvValue k cs = some m) :
     __run_evaluate (Node.app (.kind k) ⟨cs⟩).toEo = m.toEo := by
   unfold bvValue at hv
-  split at hv <;> try simp only [Option.some.injEq, reduceCtorEq] at hv
+  split at hv <;> try simp only [Option.some.injEq, reduceCtorEq,
+    ← LogosNative.native_int_pow2_csimp, ← LogosNative.native_binary_not_csimp,
+    ← LogosNative.native_binary_and_csimp, ← LogosNative.native_binary_or_csimp,
+    ← LogosNative.native_binary_xor_csimp] at hv
   · -- @bvsize also works for symbolic operands
     split at hv
     · rename_i w hw
@@ -625,7 +630,10 @@ theorem value_eval [LogosFacts] {n m : Node} (hv : value n = some m) (hn : n.smt
   | .app (.kind k) ⟨cs⟩, hv =>
     simp only [value] at hv
     unfold valueOf at hv
-    split at hv <;> try simp only [Option.some.injEq, reduceCtorEq] at hv
+    split at hv <;> try simp only [Option.some.injEq, reduceCtorEq,
+      ← LogosNative.native_str_indexof_csimp, ← LogosNative.native_str_len_csimp,
+      ← LogosNative.native_str_to_code_csimp, ← LogosNative.native_str_substr_csimp,
+      ← LogosNative.native_str_concat_csimp] at hv
     · -- not
       subst hv
       rw [toEo_spine1 rfl]
@@ -802,10 +810,12 @@ theorem value_eval [LogosFacts] {n m : Node} (hv : value n = some m) (hn : n.smt
       intro a b t ht
       rw [eoApp2, __run_evaluate, run_boolean, ht]; rfl
     · -- str.to_code
+      rename_i s
       subst hv
       rw [toEo_spine1 rfl]
       simp only [__run_evaluate, run_string, __eo_len, __eo_eq, __eo_ite, __eo_to_z, __eo_is_z,
         __eo_is_z_internal, Node.toEo, Const.toEo]
+      change _ = Term.Numeral (if native_str_len s = 1 then native_str_to_code s else -1)
       split <;> simp_all [native_teq, native_ite, native_zeq, native_and, native_not, eq_comm]
     · -- str.substr
       subst hv

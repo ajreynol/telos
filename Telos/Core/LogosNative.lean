@@ -1,25 +1,21 @@
 import Cpc.LogosTerm
 import Cpc.SmtSyntax
 import Cpc.SmtTyping
+import Telos.Core.Native.Primitives
 
 /-!
 # Logos's equalities and primitives, compiled in telos
 
-Logos's data types derive their decidable equality, and `SmtEval` defines
-primitives on numbers and strings. Telos's code that compares terms or SMT
-types, or calls a primitive, would run Logos's compiled code. This module
-derives the same equalities (SMT types are compared by address first) and
-copies the primitives, and its `@[csimp]` lemmas make the code compiled after
-it (in the modules that import it) call these instead: a decider equals
-Logos's as any two decisions of a proposition do, a primitive by definition.
-It also gives Logos's typing of an application and of an equality
-(`__smtx_typeof_apply`, `__smtx_typeof_eq`) by these equalities.
+The checker compares Logos terms and SMT types and runs primitives on
+numbers and strings. The `@[csimp]` lemmas here let the compiler use Telos's
+equalities and primitives, including the functions in `Native.Primitives`
+that the node evaluator calls directly. SMT type equality compares addresses
+first. These equalities also implement the typing rules for application
+and equality (`__smtx_typeof_apply` and `__smtx_typeof_eq`).
 
-The typing rules below `Node` import it through `Native/SmtGen`, so
-`Node.fastTy` uses the same equalities and primitives as the rest of telos.
-It depends only on Logos's specification; the replacements are proved equal
-and do not change the meaning of the specification files (TRUSTED.md).
-`scripts/logos-runtime.py` counts the calls that miss these replacements.
+The typing rules for translated nodes import this module through
+`Native.SmtGen`. Each replacement is proved equal to the specification
+(see `TRUSTED.md`).
 
 Elaboration is unchanged. Logos's instances are registered again here, at a
 higher priority, so that they, not the ones derived here, are found by the code
@@ -220,21 +216,17 @@ attribute [instance high] Eo.instReprUserOp Eo.instReprUserOp1 Eo.instReprUserOp
   show (⟨Eo.instReprUserOp3.repr⟩ : Repr UserOp3) = ⟨instReprUserOp3_telos.repr⟩
   rw [h]
 
-/-! ## Primitives -/
+/-! ## Primitives (including those shared with the node evaluator) -/
 
-def native_string_lit (s : String) : List Nat := s.toList.map Char.toNat
 @[csimp] theorem native_string_lit_csimp : @SmtEval.native_string_lit = @native_string_lit := rfl
 
-def native_zeq (x y : Int) : Bool := decide (x = y)
 @[csimp] theorem native_zeq_csimp : @SmtEval.native_zeq = @native_zeq := rfl
 
 def native_zleq (x y : Int) : Bool := decide (x ≤ y)
 @[csimp] theorem native_zleq_csimp : @SmtEval.native_zleq = @native_zleq := rfl
 
-def native_zexp_total (x y : Int) : Int := if y < 0 then 0 else x ^ y.toNat
 @[csimp] theorem native_zexp_total_csimp : @SmtEval.native_zexp_total = @native_zexp_total := rfl
 
-def native_int_pow2 (n : Int) : Int := native_zexp_total 2 n
 @[csimp] theorem native_int_pow2_csimp : @SmtEval.native_int_pow2 = @native_int_pow2 := rfl
 
 def native_streq (x y : List Nat) : Bool := decide (x = y)
@@ -244,16 +236,10 @@ def native_z_max_code_point : Int := 196607
 @[csimp] theorem native_z_max_code_point_csimp :
     @SmtEval.native_z_max_code_point = @native_z_max_code_point := rfl
 
-def native_char_valid (c : Nat) : Bool := decide ((c : Int) ≤ 196607)
 @[csimp] theorem native_char_valid_csimp : @SmtEval.native_char_valid = @native_char_valid := rfl
 
-def native_string_valid (s : List Nat) : Bool := s.all native_char_valid
 @[csimp] theorem native_string_valid_csimp : @SmtEval.native_string_valid = @native_string_valid := rfl
 
-def native_str_to_code (s : List Nat) : Int :=
-  match s with
-  | [c] => if native_char_valid c then Int.ofNat c else -1
-  | _ => -1
 @[csimp] theorem native_str_to_code_csimp : @SmtEval.native_str_to_code = @native_str_to_code := rfl
 
 def native_not (x : Bool) : Bool := Bool.not x
@@ -286,8 +272,6 @@ def native_div_total (x y : Int) : Int := x / y
 def native_mod_total (x y : Int) : Int := x % y
 @[csimp] theorem native_mod_total_csimp : @SmtEval.native_mod_total = @native_mod_total := rfl
 
-def native_piand (w x y : Int) : Int :=
-  ((BitVec.ofInt (Int.toNat w) x) &&& (BitVec.ofInt (Int.toNat w) y)).toInt
 @[csimp] theorem native_piand_csimp : @SmtEval.native_piand = @native_piand := rfl
 
 def native_mk_rational (x y : Int) : Rat := x / y
@@ -314,30 +298,21 @@ def native_to_int (x : Rat) : Int := Rat.floor x
 def native_to_real (x : Int) : Rat := native_mk_rational x 1
 @[csimp] theorem native_to_real_csimp : @SmtEval.native_to_real = @native_to_real := rfl
 
-def impl_native_pior (w x y : Int) : Int :=
-  ((BitVec.ofInt (Int.toNat w) x) ||| (BitVec.ofInt (Int.toNat w) y)).toInt
 @[csimp] theorem impl_native_pior_csimp : @SmtEval.impl_native_pior = @impl_native_pior := rfl
 
-def impl_native_pixor (w x y : Int) : Int :=
-  ((BitVec.ofInt (Int.toNat w) x) ^^^ (BitVec.ofInt (Int.toNat w) y)).toInt
 @[csimp] theorem impl_native_pixor_csimp : @SmtEval.impl_native_pixor = @impl_native_pixor := rfl
 
-def native_binary_and (w n1 n2 : Int) : Int := if native_zeq w 0 then 0 else native_piand w n1 n2
 @[csimp] theorem native_binary_and_csimp : @SmtEval.native_binary_and = @native_binary_and := rfl
 
-def native_binary_or (w n1 n2 : Int) : Int := if native_zeq w 0 then 0 else impl_native_pior w n1 n2
 @[csimp] theorem native_binary_or_csimp : @SmtEval.native_binary_or = @native_binary_or := rfl
 
-def native_binary_xor (w n1 n2 : Int) : Int := if native_zeq w 0 then 0 else impl_native_pixor w n1 n2
 @[csimp] theorem native_binary_xor_csimp : @SmtEval.native_binary_xor = @native_binary_xor := rfl
 
-def native_binary_not (w n : Int) : Int := native_int_pow2 w + -(n + 1)
 @[csimp] theorem native_binary_not_csimp : @SmtEval.native_binary_not = @native_binary_not := rfl
 
 def native_binary_max (w : Int) : Int := native_int_pow2 w + -1
 @[csimp] theorem native_binary_max_csimp : @SmtEval.native_binary_max = @native_binary_max := rfl
 
-def native_binary_concat (_w1 n1 w2 n2 : Int) : Int := n1 * native_int_pow2 w2 + n2
 @[csimp] theorem native_binary_concat_csimp : @SmtEval.native_binary_concat = @native_binary_concat := rfl
 
 def native_binary_extract (_w n _x1 x2 : Int) : Int := n / native_int_pow2 x2
@@ -353,14 +328,7 @@ def native_nat_to_int (x : Nat) : Int := Int.ofNat x
 def native_nateq (x y : Nat) : Bool := decide (x = y)
 @[csimp] theorem native_nateq_csimp : @SmtEval.native_nateq = @native_nateq := rfl
 
-def native_str_from_code (i : Int) : List Nat :=
-  if (0 <= i && (native_char_valid (Int.toNat i))) then [Int.toNat i] else native_string_lit ""
 @[csimp] theorem native_str_from_code_csimp : @SmtEval.native_str_from_code = @native_str_from_code := rfl
-
-def native_string_prefix_eq : List Nat → List Nat → Bool
-  | [], _ => true
-  | _ :: _, [] => false
-  | c :: cs, d :: ds => decide (c = d) && native_string_prefix_eq cs ds
 
 theorem native_string_prefix_eq_same (x y : List Nat) :
     native_string_prefix_eq x y = SmtEval.native_string_prefix_eq x y := by

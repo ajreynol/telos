@@ -1,4 +1,5 @@
 import Telos.Core.Native.StringEval
+import Telos.Core.Native.LogosStrings
 import TelosProofs.Core.Theory.Strings.WordChain
 
 /-! The character lists used by CPC give the same values as the node evaluator. -/
@@ -53,7 +54,7 @@ private theorem evalDigits (s : List Nat) (p n : Int) :
       (__str_to_int_eval_rec (ofWord s) (.Numeral (p * 10)) (.Numeral (d * p + n))) (.Numeral (-1)) = _
     have hd : (decide (d < 10) && !decide (d < 0)) = decide (0 ≤ d ∧ d < 10) := by
       by_cases h : d < 0 <;> simp [h, le_of_not_gt, not_le_of_gt]
-    rw [hd, ih, readDigits]
+    rw [hd, ih, readDigits, ← LogosNative.native_str_to_code_csimp]
     by_cases h : 0 ≤ d ∧ d < 10
     · rw [decide_eq_true h, eo_ite_true, ite_eq_left h]
     · rw [decide_eq_false h, eo_ite_false, ite_eq_right h]
@@ -245,7 +246,8 @@ private theorem evalUpdate (s t : List Nat) (i : Int) :
   have e (l : Int) : -i + l + -1 + -0 + 1 = l - i := by omega
   have f : i + -1 + -0 + 1 = i := by omega
   simp only [__eo_len, __eo_gt, native_zlt, __eo_or, native_or, __eo_neg, native_zneg, __eo_add,
-    native_zplus, __eo_extract, __eo_concat, native_str_concat, e, f, update]
+    native_zplus, __eo_extract, __eo_concat, native_str_concat, e, f, update,
+    ← LogosNative.native_str_len_csimp, ← LogosNative.native_str_substr_csimp]
   by_cases h : i < 0 <;> by_cases hl : native_str_len s < i <;>
     simp [h, hl, eo_ite_true, eo_ite_false, sub_eq_add_neg]
 
@@ -253,11 +255,14 @@ theorem value_eval {k : Kind} {cs : List Node} {m : Node} (hv : valueOf k cs = s
     __run_evaluate (Node.app (.kind k) ⟨cs⟩).toEo = m.toEo := by
   unfold valueOf at hv
   split at hv
-  · obtain rfl := Option.some.inj hv
+  · simp only [← LogosNative.native_str_len_csimp, ← LogosNative.native_str_substr_csimp] at hv
+    obtain rfl := Option.some.inj hv
     rw [toEo_spine2 rfl]
     simp [__run_evaluate, __eo_extract, __eo_len, __eo_add, __eo_eq, native_teq, native_zplus,
       native_zneg, eq_comm, Node.toEo, Const.toEo]
+    rfl
   · rename_i s t
+    simp only [← LogosNative.native_str_len_csimp, ← LogosNative.native_str_substr_csimp] at hv
     obtain rfl := Option.some.inj hv
     rw [toEo_spine2 rfl]
     have he (a b : Int) : a + -1 + -(a + -b) + 1 = b := by omega

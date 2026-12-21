@@ -1,4 +1,4 @@
-import Telos.Core.Native.LogosStrings
+import Telos.Core.Native.Primitives
 import Telos.Core.Node.Node
 
 /-! Literal string evaluation on lists of code points. CPC expands some
@@ -7,7 +7,7 @@ operator requires the length of each such list to fit in 32 bits. -/
 
 namespace Telos.StringEval
 
-open Eo SmtEval
+open LogosNative
 
 def leq : List Nat → List Nat → Bool
   | [], _ => true
