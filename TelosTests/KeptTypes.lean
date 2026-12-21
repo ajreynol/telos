@@ -35,6 +35,20 @@ private def forest := TypeNode.datatype "Forest" trees
 #guard keeps (distinct (box tree) (box tree)) .Bool
 #guard keeps (distinct (box .boolean) (box .integer)) .None
 
+-- Sharing the block check still requires membership of each requested sort.
+#guard !(TypeNode.datatype "Missing" trees).valid
+#guard !(TypeNode.datatype "Tree" (.cons "Tree" (.sum .unit .null) trees)).valid
+#guard !(TypeNode.datatype "Tree" (.cons "@Reserved" (.sum .unit .null) trees)).valid
+#guard DtDecl.userName "" && DtDecl.userName "Δ@x" && !DtDecl.userName "@Δ"
+
+-- Each block has two references to the same previous sort. Rechecking all
+-- the fields at every use would visit the leaf exponentially many times.
+#guard Id.run do
+  let t := (List.range 38).foldl (fun t i =>
+    let name := "Pair" ++ toString i
+    TypeNode.datatype name (.cons name (.sum (.cons t (.cons t .unit)) .null) .nil)) tree
+  return t.valid
+
 -- The typed empty sequence and the outer purification use the same datatype.
 #guard Id.run do
   let a := Node.var "a" (.sequence tree)

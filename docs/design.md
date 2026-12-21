@@ -148,7 +148,10 @@ translation fallback. In particular, two failed checks do not establish
 that two operands have the same type.
 
 The frontend, preprocessing passes, rewrite rules and solver certificates
-use these checks. A query shares results for subterms and declared sorts.
+use these checks. Each `TypeNode` stores its native validity bit. The first
+sort constructed from a datatype block checks the block's field types,
+scope and productivity. All sorts in the block share the resulting set of
+valid names and check their own membership. A query shares results for subterms.
 Use `Node.allChecked`, `Node.allCheckedAs` or `Node.allCheckedBool` to share
 the traversal across a list. SAT certificate checking keeps a
 `Node.CheckCache` across clauses. Independent queries can repeat work.

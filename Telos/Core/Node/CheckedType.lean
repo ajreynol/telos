@@ -1,4 +1,3 @@
-import Std.Data.HashSet
 import Telos.Core.Node.NodeEq
 
 /-!
@@ -12,68 +11,6 @@ Here a successful check must establish the type without that assumption.
 
 namespace Telos
 
-/-- The prefix `@` is reserved for internal datatypes, including tuples. -/
-def DtDecl.userName (s : String) : Bool :=
-  match s.toList with
-  | [] => true
-  | c :: _ => c != '@'
-
-def DtDecl.names : DtDecl → Std.HashSet String
-  | .nil => {}
-  | .cons s _ ds => ds.names.insert s
-
-/-- A constructor can supply a witness if each recursive field already
-has one. Other fields are checked separately as component sorts. -/
-def DtCons.productive (known : Std.HashSet String) : DtCons → Bool
-  | .unit => true
-  | .cons (.typeRef s) rest => known.contains s && rest.productive known
-  | .cons _ rest => rest.productive known
-
-def Dt.productive (known : Std.HashSet String) : Dt → Bool
-  | .null => false
-  | .sum c rest => c.productive known || rest.productive known
-
-/-- Function and regular language sorts are only legal at the outer level
-of a type or in a function's range. -/
-def TypeNode.componentKind : TypeNode → Bool
-  | .function .. | .regExp => false
-  | _ => true
-
-mutual
-
-def TypeNode.valid : TypeNode → Bool
-  | .boolean | .integer | .real | .string | .regExp | .unitTuple | .sort _ => true
-  | .typeRef _ => false
-  | .bitVector w => 0 ≤ w
-  | .array i e => i.componentKind && i.valid && e.componentKind && e.valid
-  | .sequence e | .set e => e.componentKind && e.valid
-  | .function a r => a.componentKind && a.valid && r.valid
-  | .tuple h r => h.componentKind && h.valid && r.isTuple && r.valid
-  | .datatype s d =>
-    DtDecl.userName s && (d.checkNames d.names).any (·.contains s)
-
-/-- Declarations are ordered by the reader. A field can refer to any name
-in the block, but a witness may only use names from the checked suffix. -/
-def DtDecl.checkNames (full : Std.HashSet String) : DtDecl → Option (Std.HashSet String)
-  | .nil => some {}
-  | .cons s d rest => do
-    let known ← rest.checkNames full
-    guard (DtDecl.userName s && !known.contains s && d.checkFields full && d.productive known)
-    return known.insert s
-
-def Dt.checkFields (full : Std.HashSet String) : Dt → Bool
-  | .null => true
-  | .sum c rest => c.checkFields full && rest.checkFields full
-
-def DtCons.checkFields (full : Std.HashSet String) : DtCons → Bool
-  | .unit => true
-  | .cons t rest =>
-    (match t with
-     | .typeRef s => DtDecl.userName s && full.contains s
-     | _ => t.componentKind && t.valid) && rest.checkFields full
-
-end
-
 /-- Checks frequently compare the very same declared sort on two operands. -/
 private def TypeNode.decEqPtr (a b : TypeNode) : Decidable (a = b) :=
   withPtrEqDecEq withPtrEq (fun _ _ _ _ => rfl) a b fun _ => inferInstance
@@ -82,42 +19,6 @@ private def TypeNode.decEqPtr (a b : TypeNode) : Decidable (a = b) :=
   funext fun _ => funext fun _ => Subsingleton.elim _ _
 
 namespace Node
-
-private abbrev ValidOf (t : TypeNode) := { b : Bool // b = t.valid }
-private instance (t : TypeNode) : Inhabited (ValidOf t) := ⟨⟨t.valid, rfl⟩⟩
-
-private partial def readValid (t : TypeNode) : StateM (PtrMemo TypeNode.valid) (ValidOf t) :=
-  PtrMemo.memo id (fun s g => g s) t
-    (TypeNode.decEqPtr · t) fun _ => do
-      match h : t with
-      | .array i e =>
-        let ⟨a, ha⟩ ← readValid i
-        let ⟨b, hb⟩ ← readValid e
-        return ⟨i.componentKind && a && e.componentKind && b, by rw [h, TypeNode.valid, ha, hb]⟩
-      | .function a r =>
-        let ⟨x, hx⟩ ← readValid a
-        let ⟨y, hy⟩ ← readValid r
-        return ⟨a.componentKind && x && y, by rw [h, TypeNode.valid, hx, hy]⟩
-      | .tuple a r =>
-        let ⟨x, hx⟩ ← readValid a
-        let ⟨y, hy⟩ ← readValid r
-        return ⟨a.componentKind && x && r.isTuple && y, by rw [h, TypeNode.valid, hx, hy]⟩
-      | .sequence e | .set e =>
-        let ⟨b, hb⟩ ← readValid e
-        return ⟨e.componentKind && b, by rw [h, TypeNode.valid, hb]⟩
-      | _ => return ⟨t.valid, rfl⟩
-
-/-- Sorts in implicit list terminators can share subtrees, just like the
-sorts of declared symbols. Use the same traversal for both. -/
-private def validShared (t : TypeNode) : ValidOf t :=
-  if t matches .array .. | .function .. | .tuple .. | .sequence .. | .set .. then
-    (readValid t).run' {}
-  else ⟨t.valid, rfl⟩
-
-private def validSort (t : TypeNode) : Bool := (validShared t).1
-
-@[csimp] private theorem valid_csimp : @TypeNode.valid = @validSort :=
-  funext fun t => (validShared t).property.symm
 
 /-- An operator with one fixed signature. -/
 def fixedArgs (args : List TypeNode) (res : TypeNode) (ts : List TypeNode) : Option TypeNode :=
@@ -441,14 +342,9 @@ def checkType : Node → Checked
   | .app (.indexed k is) cs => .indexed k is (cs.attach.toList.map fun ⟨c, _⟩ => checkType c)
   | .app (.node k f) cs => .termApp k f (checkType f) (cs.attach.toList.map fun ⟨c, _⟩ => checkType c)
 
-/-- Reuse the result for each shared subterm and each declared sort across
-the formulas in a batch. The cache carries only native checks. -/
-structure CheckCache where
-  nodes : PtrMemo checkType := {}
-  sorts : PtrMemo TypeNode.valid := {}
-
-instance : Subsingleton CheckCache :=
-  ⟨fun ⟨a, b⟩ ⟨c, d⟩ => by rw [Subsingleton.elim a c, Subsingleton.elim b d]⟩
+/-- Reuse the result for each shared subterm across the formulas in a batch.
+Validity of declared sorts is already shared by the sorts themselves. -/
+abbrev CheckCache := PtrMemo checkType
 
 private abbrev CheckM := StateM CheckCache
 private abbrev CheckedOf (t : Node) := { c : Checked // c = t.checkType }
@@ -459,21 +355,11 @@ private instance (n : Node) : Inhabited (CheckedOf n) := ⟨⟨n.checkType, rfl�
 private instance (ns : List Node) (acc : List Checked) : Inhabited (CheckedList ns acc) :=
   ⟨⟨acc.reverse ++ ns.map checkType, rfl⟩⟩
 
-private def checkSort (t : TypeNode) : CheckM (ValidOf t) := fun state =>
-  let (r, sorts) := (readValid t).run state.sorts
-  (r, { state with sorts })
-
 mutual
 
 private partial def checkTypeM (n : Node) : CheckM (CheckedOf n) :=
-  PtrMemo.memo (·.nodes) (fun s g => { s with nodes := g s.nodes }) n (Node.same n) fun _ => do
+  PtrMemo.memo id (fun s g => g s) n (Node.same n) fun _ => do
     match h : n with
-    | .var _ t =>
-      let ⟨b, hb⟩ ← checkSort t
-      return ⟨if b then .symbol t else .invalid, by rw [h, checkType, hb]⟩
-    | .boundVar _ t =>
-      let ⟨b, hb⟩ ← checkSort t
-      return ⟨if b then .bound t else .invalid, by rw [h, checkType, hb]⟩
     | .skolem id cs =>
       let ⟨xs, hx⟩ ← checkChildrenM cs.toList []
       return ⟨.skolem id xs, by simp [h, hx, checkType]⟩
@@ -490,7 +376,7 @@ private partial def checkTypeM (n : Node) : CheckM (CheckedOf n) :=
         return ⟨.termApp k f op xs, by simp [h, ho, hx, checkType]⟩
       else
         return ⟨.termApp k f .invalid xs, by simp [h, hx, checkType, Checked.termApp, hk]⟩
-    | .const _ => return ⟨n.checkType, rfl⟩
+    | .const _ | .var .. | .boundVar .. => return ⟨n.checkType, rfl⟩
 
 -- Tail call even for very wide applications.
 private partial def checkChildrenM : (ns : List Node) → (acc : List Checked) →
@@ -505,7 +391,7 @@ end
 def readChecked (n : Node) : StateM CheckCache { c // c = n.checkType } := checkTypeM n
 
 private def queryChecked (n : Node) : CheckedOf n :=
-  if n matches .const _ then ⟨n.checkType, rfl⟩ else (checkTypeM n).run' {}
+  if n matches .const _ | .var .. | .boundVar .. then ⟨n.checkType, rfl⟩ else (checkTypeM n).run' {}
 
 private def checkShared (n : Node) : Checked := (queryChecked n).1
 

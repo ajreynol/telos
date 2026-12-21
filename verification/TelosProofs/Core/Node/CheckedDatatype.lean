@@ -300,7 +300,7 @@ private theorem lookup_fields (s : String) (d : DtDecl) {f : Dt} {full known : S
   match d with
   | .nil => contradiction
   | .cons n x ds =>
-    rw [DtDecl.checkNames] at hc
+    rw [DtDecl.checkNames, DtDecl.checkCons] at hc
     simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at hc
     obtain ⟨ks, hk, hc⟩ := hc
     simp only [guard] at hc
@@ -323,7 +323,7 @@ private theorem resolve_field (d : DtDecl) (hd : d.checkNames d.names = some d.n
     __smtx_dtc_resolve (.cons (__eo_to_smt_type x.toEo) xs) (__eo_to_smt_datatype_decl d.toEo) =
       .cons (x.resolveIn d).asTy (__smtx_dtc_resolve xs (__eo_to_smt_datatype_decl d.toEo)) := by
   split at h <;> rw [Bool.and_eq_true] at h
-  · simp [TypeNode.resolveIn, TypeNode.valid, h.1, hd, h.2, TypeNode.toEo, __eo_to_smt_type,
+  · simp [TypeNode.resolveIn, TypeNode.valid, DtDecl.checkedNames_eq, h.1, hd, h.2, TypeNode.toEo, __eo_to_smt_type,
       TypeNode.reserved h.1, native_ite, __smtx_dtc_resolve, TypeNode.asTy]
   · rename_i hn
     have hv := x.valid_sound h.2

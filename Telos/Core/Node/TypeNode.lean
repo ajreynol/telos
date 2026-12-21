@@ -1,3 +1,4 @@
+import Std.Data.HashSet
 import Telos.Core.Node.Kind
 
 /-!
@@ -16,11 +17,25 @@ of constructors, each a list of field types, in which the block's own datatypes
 are `typeRef`s. Constructors and selectors have no names here, as in Logos;
 their names are only for printing (`DtNames`, `Telos/Core/Node/Print.lean`).
 
-Types contain only their native components. CPC translation and SMT validation
-are explicit operations in `TypeToEo`.
+A sort stores the result of its native validity check. Each datatype in a
+mutually recursive block shares the block's checked names. CPC translation
+and SMT validation remain separate operations in `TypeToEo`.
 -/
 
 namespace Telos
+
+/-- The prefix `@` is reserved for internal datatypes, including tuples. -/
+def DtDecl.userName (s : String) : Bool :=
+  s.front? != some '@'
+
+/-- A field can refer to any name in the block, but a witness may only
+use names from the already checked suffix. -/
+def DtDecl.checkCons (s : String) (fields productive : Std.HashSet String → Bool)
+    (suffix : Std.HashSet String → Option (Std.HashSet String)) (full : Std.HashSet String) :
+    Option (Std.HashSet String) := do
+  let known ← suffix full
+  guard (DtDecl.userName s && !known.contains s && fields full && productive known)
+  return known.insert s
 
 mutual
 
@@ -56,27 +71,85 @@ inductive TypeNode where
   `rest` after it, as Eunoia writes `(Tuple T₁ … Tₙ)`: `(Tuple T₁ (Tuple T₂ …
   UnitTuple))` (Logos's `Tuple`, a `:right-assoc-nil` type constructor). -/
   | tuple (head : TypeNode) (rest : TypeNode)
+with
+  /-- Function and regular language sorts are only legal at the outer level
+  of a type or in a function's range. -/
+  @[computed_field] componentKind : TypeNode → Bool
+    | .function .. | .regExp => false
+    | _ => true
+  @[computed_field] isTuple : TypeNode → Bool
+    | .unitTuple | .tuple .. => true
+    | _ => false
+  @[computed_field] valid : TypeNode → Bool
+    | .boolean | .integer | .real | .string | .regExp | .unitTuple | .sort _ => true
+    | .typeRef _ => false
+    | .bitVector w => 0 ≤ w
+    | .array i e => i.componentKind && i.valid && e.componentKind && e.valid
+    | .sequence e | .set e => e.componentKind && e.valid
+    | .function a r => a.componentKind && a.valid && r.valid
+    | .tuple h r => h.componentKind && h.valid && r.isTuple && r.valid
+    | .datatype s d =>
+      DtDecl.userName s && d.checkedNames.get.any (·.contains s)
 
 /-- A block of datatypes, by name (Logos's `DatatypeDecl`). -/
 inductive DtDecl where
   | nil
   | cons (name : String) (dt : Dt) (rest : DtDecl)
+with
+  /-- Delay the traversal to avoid keeping a set for every suffix. -/
+  @[computed_field] collectNames : DtDecl → Unit → Std.HashSet String
+    | .nil => fun _ => {}
+    | .cons s _ ds => fun _ => (ds.collectNames ()).insert s
+  @[computed_field] checkNames : DtDecl → Std.HashSet String → Option (Std.HashSet String)
+    | .nil => fun _ => some {}
+    | .cons s d rest => DtDecl.checkCons s d.checkFields d.productive rest.checkNames
+  /-- Force the check once for the whole block when constructing its first sort. -/
+  @[computed_field] checkedNames : DtDecl → Thunk (Option (Std.HashSet String))
+    | .nil => .pure (some {})
+    | .cons s d rest => Thunk.mk fun _ =>
+      DtDecl.checkCons s d.checkFields d.productive rest.checkNames ((rest.collectNames ()).insert s)
 
 /-- The constructors of a datatype (Logos's `Datatype`). -/
 inductive Dt where
   | null
   | sum (c : DtCons) (rest : Dt)
+with
+  /-- A constructor supplies a witness if each recursive field already has one. -/
+  @[computed_field] productive : Dt → Std.HashSet String → Bool
+    | .null => fun _ => false
+    | .sum c rest => fun known => c.productive known || rest.productive known
+  @[computed_field] checkFields : Dt → Std.HashSet String → Bool
+    | .null => fun _ => true
+    | .sum c rest => fun full => c.checkFields full && rest.checkFields full
 
 /-- The field types of a constructor (Logos's `DatatypeCons`). -/
 inductive DtCons where
   | unit
   | cons (field : TypeNode) (rest : DtCons)
+with
+  @[computed_field] productive : DtCons → Std.HashSet String → Bool
+    | .unit => fun _ => true
+    | .cons t rest => fun known =>
+      (match t with
+       | .typeRef s => known.contains s
+       | _ => true) && rest.productive known
+  @[computed_field] checkFields : DtCons → Std.HashSet String → Bool
+    | .unit => fun _ => true
+    | .cons t rest => fun full =>
+      (match t with
+       | .typeRef s => DtDecl.userName s && full.contains s
+       | _ => t.componentKind && t.valid) && rest.checkFields full
 
 end
 
 deriving instance DecidableEq, Repr, Inhabited, Hashable, Ord for TypeNode, DtDecl, Dt, DtCons
 
 namespace DtDecl
+
+def names (d : DtDecl) : Std.HashSet String := d.collectNames ()
+
+theorem checkedNames_eq (d : DtDecl) : d.checkedNames.get = d.checkNames d.names := by
+  cases d <;> rfl
 
 /-- The datatype of this name. -/
 def lookup? : DtDecl → String → Option Dt
@@ -129,10 +202,6 @@ def getRangeType : TypeNode → TypeNode
 
 def isDatatype : TypeNode → Bool
   | .datatype .. => true
-  | _ => false
-
-def isTuple : TypeNode → Bool
-  | .unitTuple | .tuple .. => true
   | _ => false
 
 /-- The field types of a tuple type. -/

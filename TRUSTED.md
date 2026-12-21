@@ -43,6 +43,10 @@ particular, they do not use Logos's checker or rules, and a check in CI
 (`scripts/check/hygiene.sh`) enforces this. Some code next to the
 specification is proven correct, so it adds nothing to the trusted base:
 
+- the native sort checks stored in `TypeNode.lean`. The theorem
+  `TypeNode.valid_sound` in `verification/TelosProofs/Core/Node/CheckedSort.lean`
+  proves that a successful check gives a valid translation, including for
+  mutually recursive datatypes.
 - the on-demand typing query (`Node.fastTy` in `SmtTypeFast.lean`, using the rules
   in `KindTy.lean` and `TypeRules.lean`). Whenever it returns a type,
   `Node.fastTy_sound` proves it is the Logos type of the node's translation.

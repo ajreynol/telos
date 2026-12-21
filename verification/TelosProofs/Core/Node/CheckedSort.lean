@@ -68,7 +68,7 @@ theorem reserved {s : String} (h : DtDecl.userName s = true) :
   cases he : s.toList with
   | nil => simp [native_string_lit, he, native_string_prefix_eq]
   | cons c cs =>
-    simp [DtDecl.userName, he] at h
+    simp [DtDecl.userName, String.front?_eq, he] at h
     simp [native_string_lit, he, native_string_prefix_eq]
     intro heq
     apply h
@@ -178,7 +178,7 @@ private theorem consValid {s : String} {d : Dt} {rest : DtDecl} {full known : St
     (hs : DtDecl.userName s = true) (fresh : known.contains s = false) (hd : DtOk full d)
     (hp : d.productive known = true) (hr : DeclOk full known rest) :
     DeclOk full (known.insert s) (.cons s d rest) := by
-  refine ⟨by rw [hr.names, DtDecl.names], ?_, ?_, ?_, ?_⟩
+  refine ⟨by rw [hr.names]; rfl, ?_, ?_, ?_, ?_⟩
   · intro t
     obtain ⟨scope, inh⟩ := hr.scope t
     simp only [DtDecl.toEo, __eo_to_smt_datatype_decl, __smtx_dd_has_dt, native_or, streq,
@@ -233,8 +233,10 @@ private theorem fieldValid {t : TypeNode} {rest : DtCons} {full : Std.HashSet St
   · intro known D scope
     rw [DtCons.toEo, __eo_to_smt_datatype_cons, ht.translation,
       __smtx_dt_cons_inhabited.eq_2 _ _ _ hn, hw.1, hr.productive known D scope,
-      DtCons.productive.eq_3 _ _ _ hn']
-    rfl
+      DtCons.productive]
+    split
+    · exact (hn' _ rfl).elim
+    · rfl
   · simp [DtCons.toEo, __eo_to_smt_datatype_cons, ht.translation, dtConsOfSmt,
       ht.roundtrip, hr.roundtrip, Seq.seq]
 
@@ -304,7 +306,7 @@ theorem valid_sound : ∀ t : TypeNode, t.valid = true → ValidTy t
     simp only [valid, Bool.and_eq_true] at h
     exact tupleValid (valid_sound a h.1.1.2) h.1.1.1 (valid_sound r h.2) h.1.2
   | .datatype s d, h => by
-    simp only [valid, Bool.and_eq_true, Option.any_eq_true] at h
+    simp only [valid, DtDecl.checkedNames_eq, Bool.and_eq_true, Option.any_eq_true] at h
     obtain ⟨hs, known, hd, hk⟩ := h
     exact declValid (decl_sound d d.names known hd) hs hk
 
@@ -319,7 +321,7 @@ private theorem decl_sound : ∀ (d : DtDecl) (full known : Std.HashSet String),
     · intro D _ _
       rfl
   | .cons s d rest, full, known, h => by
-    rw [DtDecl.checkNames] at h
+    rw [DtDecl.checkNames, DtDecl.checkCons] at h
     cases e : rest.checkNames full with
     | none => rw [e] at h; contradiction
     | some ks =>
@@ -373,7 +375,7 @@ end
 
 theorem valid_decl {s : String} {d : DtDecl} (hv : (datatype s d).valid = true) :
     DtDecl.userName s = true ∧ d.checkNames d.names = some d.names ∧ d.names.contains s = true := by
-  simp only [valid, Bool.and_eq_true, Option.any_eq_true] at hv
+  simp only [valid, DtDecl.checkedNames_eq, Bool.and_eq_true, Option.any_eq_true] at hv
   obtain ⟨hs, ks, hk, hm⟩ := hv
   have he := (decl_sound _ _ _ hk).names
   subst ks

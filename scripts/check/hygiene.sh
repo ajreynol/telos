@@ -36,6 +36,8 @@ spec_files=(Telos/Core/Node/Kind.lean Telos/Core/Node/TypeNode.lean Telos/Core/N
 spec_imports='^(Telos\.Core\.Node\.(Kind|TypeNode|SkolemId|TypeRules|TypeToEo|KindTy|Node|ToEo)|Telos\.Core\.(LogosNative|Native\.SmtGen|CopyEq)|Std\.Data\.HashMap|Cpc\.(LogosTerm|SmtEval|SmtSyntax|SmtTyping|SmtTranslate|SmtModel|Spec))$'
 while IFS=: read -r file line text; do
   mod=$(sed -E 's/^[[:space:]]*(public[[:space:]]+)?import[[:space:]]+(all[[:space:]]+)?//; s/[[:space:]]+$//' <<<"${text}")
+  # Native datatype validation shares the checked names of a declaration block.
+  if [ "${file}" = Telos/Core/Node/TypeNode.lean ] && [ "${mod}" = Std.Data.HashSet ]; then continue; fi
   # The proof tactic imports Lean, not any Logos implementation.
   if [ "${file}" = Telos/Core/CopyEq.lean ] && [ "${mod}" = Lean ]; then continue; fi
   # The primitive definitions used by LogosNative have no imports.
