@@ -7,7 +7,7 @@ import Telos.Core.Native.SmtGen
 
 `ruleArgsWith` is Logos's `__eo_translatable_rule_args` with the check of each
 kind of argument a parameter; Logos's is it at Logos's checks
-(`ruleArgs_eq_with`). See `Telos/Core/Check/FastTranslation.lean`.
+(`ruleArgs_eq_with`). See `TelosTests/Check/FastTranslation.lean`.
 -/
 
 open Eo Smtm SmtEval

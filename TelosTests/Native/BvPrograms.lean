@@ -1,4 +1,4 @@
-import Telos.Core.Native.StringsCore
+import TelosTests.Native.StringsCore
 
 /-! Equivalence of the executable programs of the bit-vector rules computed by
 programs (`bv_bitwise_slicing`, `bv_repeat_elim`, `bv_smulo_elim`, `StringsGen.lean`) and

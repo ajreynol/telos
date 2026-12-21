@@ -1,7 +1,7 @@
 import Cpc.Parser
-import Telos.Core.Check.CheckType
-import Telos.Core.Native.TermOrder
-import Telos.Core.Node.OfEo
+import ReaderCheck.Check.CheckType
+import ReaderCheck.Native.TermOrder
+import ReaderCheck.Node.OfEo
 import Telos.Core.Node.SmtTypeFast
 import Telos.Core.Proof.Eunoia
 

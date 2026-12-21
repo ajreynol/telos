@@ -92,7 +92,7 @@ def raw := r#"a " /- literal -/ -- literal"# -- comment
 
     def test_replay_counts_entry_sites_by_file(self):
         api = "Telos.Core.Step.Certified"
-        checker = "Telos.Core.Check.FastCheck"
+        checker = "TelosTests.Check.FastCheck"
 
         def row(module, callee, target=api, caller="example"):
             return dict(module=module, caller="Telos." + caller, target_module=target,

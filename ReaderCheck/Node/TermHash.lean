@@ -1,5 +1,5 @@
 import Std.Data.HashMap
-import Telos.Core.Node.TermEq
+import ReaderCheck.Node.TermEq
 
 /-!
 # Hashes of CPC terms

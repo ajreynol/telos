@@ -139,8 +139,9 @@ Logos's (`Node/`, cvc5's `src/expr/node.h` in part), the steps it certifies
 by Logos's checker (`Step/`: `Certified`, and the static, semantic,
 triangular and learned steps), fast native versions of Logos's programs,
 proven equal to them (`Native/`), the template rules (`Template.lean`,
-`Template/`), running Logos's checker fast (`Check/`), proof output
-(`Proof/`), and the helpers of one theory that the steps share (`Theory/`).
+`Template/`), proof output (`Proof/`), and the helpers of one theory that
+the steps share (`Theory/`). The independent checker lives in
+`TelosTests/Check/`. It shares term operations with `ReaderCheck/`.
 
 ## Rewriting (`Telos/Rewriter/`)
 

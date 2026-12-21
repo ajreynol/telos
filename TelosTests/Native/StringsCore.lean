@@ -1,4 +1,4 @@
-import Telos.Core.Native.StringsRe
+import TelosTests.Native.StringsRe
 
 /-! Equivalence of the executable programs of the core rules of the strings
 solver (`concat_eq`, `concat_split`, `re_unfold_pos`, …, `StringsGen.lean`)

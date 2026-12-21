@@ -58,12 +58,9 @@ proven sound.
 
 **Rewriting and preprocessing.** Every rewrite is a chain of certified steps
 (`Telos/Core/Step/`). telos takes a step only if a run-time check passes, and
-that check is proven to imply equivalence (`Certified.equiv`). There are three
-kinds of step:
+that check is proven to imply equivalence (`Certified.equiv`). The two
+kinds of basic step are
 
-- **Replayed** (`Certified.step`): telos writes the step as a CPC proof and
-  checks it with a compiled checker that is proven equivalent to Logos's
-  (`Telos/Core/Native/Rules.lean`). Logos proves its checker sound.
 - **Static** (`Certified.static`): telos checks a side condition on its own
   terms. A theorem proves once that the condition implies that Logos's
   checker accepts the step (`StaticProc.provesEq`). No checker runs. The CPC
@@ -83,9 +80,12 @@ trusted:
 - the table of CPC rewrite rules (`Telos/Rewriter/Rules/Generated.lean`), the
   script that generates it (`scripts/gen/rules.py`) and the matcher
   (`Telos/Rewriter/Rules/Match.lean`);
-- the translation from Logos terms back to telos terms
-  (`Telos/Core/Node/OfEo.lean`), the term order (`Order.lean`) and the printer
-  (`Print.lean`).
+- the term order (`Order.lean`) and the printer (`Print.lean`).
+
+The reader comparison and tests translate Logos terms back to nodes
+(`ReaderCheck/Node/OfEo.lean`). The independent checker in
+`TelosTests/Check/` replays CPC steps with a dispatcher proved equivalent to
+Logos's (`TelosTests/Native/Rules.lean`). These checks run outside the solver.
 
 **Solving.** None of the solver is trusted. This covers the SAT solver and
 the CNF conversion (`Telos/Solver/Prop/`), the equality engine, the theory

@@ -1,9 +1,9 @@
 import Lean
-import Telos.Core.Node.TermEq
-import Telos.Core.Native.Arithmetic
-import Telos.Core.Native.Eval
-import Telos.Core.Native.ReplayGen
-import Telos.Core.Native.AciNormFast
+import ReaderCheck.Node.TermEq
+import ReaderCheck.Native.Arithmetic
+import TelosTests.Native.Eval
+import TelosTests.Native.ReplayGen
+import TelosTests.Native.AciNormFast
 import Cpc.Logos
 
 /-!

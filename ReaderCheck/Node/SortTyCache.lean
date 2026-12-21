@@ -1,4 +1,4 @@
-import Telos.Core.Node.TermMemo
+import ReaderCheck.Node.TermMemo
 import Telos.Core.Native.SmtGen
 import Telos.Core.Node.TypeToEo
 import Telos.Core.Profile

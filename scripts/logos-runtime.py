@@ -108,10 +108,8 @@ def term_area(module: str) -> str:
         return "front end"
     if path.startswith("Telos/Core/Proof/"):
         return "proof printing"
-    if path.startswith(("Telos/Core/Native/", "Telos/Core/Check/", "Telos/Core/LogosNative")):
+    if path.startswith(("Telos/Core/Native/", "Telos/Core/LogosNative")):
         return "term machinery: checker, copies of Logos functions"
-    if path == "Telos/Core/Node/OfEo.lean":
-        return "reading terms back into nodes"
     if path.startswith("Telos/Core/Node/") or path == "Telos/Core/RuleNames.lean":
         return "typing and term helpers"
     if path.startswith("Telos/Solver/Theory/Model"):
@@ -135,7 +133,7 @@ def source_decl(name: str) -> str:
 
 def is_replay(row: dict) -> bool:
     """Count entry into the replay API, not calls within its implementation."""
-    if row["target_module"] not in {"Telos.Core.Step.Certified", "Telos.Core.Check.FastCheck"}:
+    if row["target_module"] not in {"Telos.Core.Step.Certified", "TelosTests.Check.FastCheck"}:
         return False
     return (source_decl(row["callee"]) in REPLAY_API
             and source_decl(row["caller"]) not in REPLAY_API)

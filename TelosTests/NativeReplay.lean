@@ -1,4 +1,4 @@
-import Telos.Core.Native.Rules
+import TelosTests.Native.Rules
 
 /-! Exercise the compiled CPC dispatcher, including the two ways it reads
 premises. The equality proofs in `NativeRules` cover arbitrary commands. -/

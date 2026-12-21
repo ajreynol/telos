@@ -1,8 +1,8 @@
-import Telos.Core.Check.CheckType
-import Telos.Core.Check.Closed
-import Telos.Core.Check.BvPolyNorm
-import Telos.Core.Native.AndElim
-import Telos.Core.Native.Rules
+import ReaderCheck.Check.CheckType
+import TelosTests.Check.Closed
+import TelosTests.Check.BvPolyNorm
+import TelosTests.Native.AndElim
+import TelosTests.Native.Rules
 
 /-! Run Logos's commands with shared caches for types and conjunction views,
 the closedness of assumptions checked on shared terms (`Closed.termClosed`),

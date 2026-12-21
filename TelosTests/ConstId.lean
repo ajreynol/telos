@@ -1,4 +1,4 @@
-import Telos.Core.Node.OfEo
+import ReaderCheck.Node.OfEo
 open Telos Telos.Node
 
 /-! `constName` inverts `constId`, whose ASCII names of up to 8 characters

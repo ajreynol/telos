@@ -14,7 +14,8 @@ licence are in licenses/cvc5-COPYING; see the cvc5 repository for its authors.
 
 Some files are generated from the sources of Logos
 (https://github.com/cvc5/logos), and say so at the top: those of its checker's
-programs in Telos/Core/Native, Telos/Core/Check/TranslatableGen.lean, the rule
+programs in Telos/Core/Native, ReaderCheck/Native, TelosTests/Native and
+TelosTests/Check/TranslatableGen.lean, the rule
 tables in Telos/Rewriter/Rules, Telos/Core/Template/Rules.lean and
 Telos/Core/RuleNames.lean, and Telos/Frontend/SmtOpsGen.lean. Logos is
 copyright (C) 2026 by its authors and contributors and their institutional

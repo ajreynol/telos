@@ -1,5 +1,5 @@
 import Cpc.Logos
-import Telos.Core.Node.TermMemo
+import ReaderCheck.Node.TermMemo
 
 open Eo SmtEval
 

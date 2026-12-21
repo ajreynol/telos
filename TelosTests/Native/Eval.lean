@@ -1,6 +1,6 @@
-import Telos.Core.Native.ArithmeticGen
-import Telos.Core.Node.TermMemo
-import Telos.Core.Check.CheckType
+import ReaderCheck.Native.ArithmeticGen
+import ReaderCheck.Node.TermMemo
+import ReaderCheck.Check.CheckType
 
 /-! Evaluate common CPC operations with one cache for their shared arguments.
 The operators are telos's copies of Logos's (`NativeArithmetic`), equal to them

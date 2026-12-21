@@ -1,7 +1,7 @@
-import Telos.Core.Node.TermMemo
-import Telos.Core.Node.TermEq
+import ReaderCheck.Node.TermMemo
+import ReaderCheck.Node.TermEq
 import Telos.Core.CopyEq
-import Telos.Core.Native.Arithmetic
+import ReaderCheck.Native.Arithmetic
 
 /-! # Native checks for quantifier rules
 

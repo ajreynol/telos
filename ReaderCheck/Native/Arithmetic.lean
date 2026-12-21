@@ -1,4 +1,4 @@
-import Telos.Core.Native.ArithmeticGen
+import ReaderCheck.Native.ArithmeticGen
 
 /-! Equivalence of the executable copies in `ArithmeticGen` (arithmetic, the
 evaluator's operators, closedness, bit-vector

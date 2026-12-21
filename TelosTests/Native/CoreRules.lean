@@ -1,4 +1,4 @@
-import Telos.Core.Native.BvPrograms
+import TelosTests.Native.BvPrograms
 
 /-! Equivalence of the executable programs of rules whose side conditions
 compare large shared terms (`eq_resolve`, `and_intro`, `arith_sum_ub`,

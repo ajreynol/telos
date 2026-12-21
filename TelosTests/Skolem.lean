@@ -1,5 +1,5 @@
 import Telos
-import Telos.Core.Node.OfEo
+import ReaderCheck.Node.OfEo
 
 /-!
 # Tests of skolems

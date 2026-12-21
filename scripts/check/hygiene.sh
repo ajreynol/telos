@@ -69,8 +69,14 @@ while IFS=: read -r file line text; do
 done < <(find Telos/Solver/Prop/Minisat -name '*.lean' -print0 |
   xargs -0 grep -nHE '^[[:space:]]*(public[[:space:]]+)?import[[:space:]]+(all[[:space:]]+)?Telos\.Solver\.' |
   grep -vE ':[[:space:]]*(public[[:space:]]+)?import[[:space:]]+(all[[:space:]]+)?Telos\.Solver\.Prop\.Minisat\.' || true)
-# Telos reads terms and literals itself. ReaderCheck compares the two readers.
-layer_check Telos 'ReaderCheck\b'
+# Proofs, independent checkers and tests depend on Telos in one direction.
+# Only Core imports Logos directly. The other layers use the Telos API.
+for path in Main.lean Telos.lean Telos; do
+  layer_check "$path" '(ReaderCheck|TelosTests|TelosProofs|TelosFull)\b'
+done
+for path in Main.lean Telos.lean Telos/{Frontend,Preprocess,Rewriter,Solver}; do
+  layer_check "$path" '(Cpc|Logos)\b'
+done
 for f in Telos/Core/Sexp.lean Telos/Frontend/{Sexp,Atom,Script,Elab,SmtOpsGen}.lean; do
   if LC_ALL=C grep -nHE "^[[:space:]]*(public[[:space:]]+)?import[[:space:]]+(all[[:space:]]+)?(Cpc\.(Api|Parser)|Logos\.Parser(\.[[:alnum:]_.]+)?)[[:space:]]*$" "$f"; then
     echo "error: ${f} imports Logos's parser: telos reads terms itself (Telos/Frontend/Elab.lean)" >&2

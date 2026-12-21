@@ -1,4 +1,4 @@
-import Telos.Core.Node.SortTyCache
+import ReaderCheck.Node.SortTyCache
 import Telos.Core.Node.SmtTypeFast
 
 /-!

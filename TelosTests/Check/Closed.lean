@@ -1,6 +1,6 @@
 import Std.Data.HashMap
-import Telos.Core.Native.Arithmetic
-import Telos.Core.Node.TermMemo
+import ReaderCheck.Native.Arithmetic
+import ReaderCheck.Node.TermMemo
 
 /-!
 # Closed terms

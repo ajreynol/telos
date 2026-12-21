@@ -1,5 +1,5 @@
-import Telos.Core.Node.TermTyCache
-import Telos.Core.Check.TranslatableGen
+import ReaderCheck.Node.TermTyCache
+import TelosTests.Check.TranslatableGen
 import Cpc.TranslationChecks
 
 /-!
@@ -104,7 +104,7 @@ def translatableWfElemF (t : Term) : native_Bool := __smtx_type_wf_component (te
 Logos compiles `__eo_translatable_cmd` against its own checks, which the
 `@[csimp]` lemmas above do not reach. `cmdF` is it with the fast checks, through
 the generated copy of the match on the rule (`ruleArgsWith`,
-`Telos/Core/Check/TranslatableGen.lean`). -/
+`TelosTests/Check/TranslatableGen.lean`). -/
 
 /-- `__eo_translatable_list_from`, with `termTyCached`. -/
 def listFromF (b : native_Bool) : Term → native_Bool

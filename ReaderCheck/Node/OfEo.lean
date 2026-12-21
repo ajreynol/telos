@@ -1,7 +1,7 @@
 import Telos.Core.Node.ToEo
-import Telos.Core.Node.TermTyCache
+import ReaderCheck.Node.TermTyCache
 import Telos.Core.Node.Key
-import Telos.Core.Node.TermHash
+import ReaderCheck.Node.TermHash
 import Std.Data.HashSet
 
 /-!

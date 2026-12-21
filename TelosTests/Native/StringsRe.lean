@@ -1,4 +1,4 @@
-import Telos.Core.Native.Strings
+import TelosTests.Native.Strings
 
 /-! Equivalence of the executable programs of regular expressions and sequence
 evaluation (`$str_re_consume`, `$seq_eval`, `$str_fixed_len_re` and their

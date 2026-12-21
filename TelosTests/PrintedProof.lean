@@ -1,6 +1,6 @@
 import Cpc.Api
-import Telos.Core.Check.FastCheck
-import Telos.Core.Check.FastTranslation
+import TelosTests.Check.FastCheck
+import TelosTests.Check.FastTranslation
 
 /-!
 # Checking printed CPC proofs in tests

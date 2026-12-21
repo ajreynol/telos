@@ -1,5 +1,5 @@
-import Telos.Core.Check.CheckType
-import Telos.Core.Native.Arithmetic
+import ReaderCheck.Check.CheckType
+import ReaderCheck.Native.Arithmetic
 
 /-!
 # `bv_poly_norm` on shared terms

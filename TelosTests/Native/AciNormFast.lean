@@ -1,4 +1,4 @@
-import Telos.Core.Native.StringsGen
+import TelosTests.Native.StringsGen
 
 /-! `aci_norm` of concatenations in linear time.
 

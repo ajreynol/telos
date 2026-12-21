@@ -1,6 +1,6 @@
 import Telos.Core.Step.StaticCommands
-import Telos.Core.Check.FastCheck
-import Telos.Core.Check.FastTranslation
+import TelosTests.Check.FastCheck
+import TelosTests.Check.FastTranslation
 import Telos.Core.Proof.Shared
 
 /-! Independently replay exported steps in tests, including the translation

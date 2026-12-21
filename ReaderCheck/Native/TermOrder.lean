@@ -1,6 +1,6 @@
 import Std.Data.HashMap
-import Telos.Core.Native.TermOrderGen
-import Telos.Core.Node.TermMemo
+import ReaderCheck.Native.TermOrderGen
+import ReaderCheck.Node.TermMemo
 
 /-! Logos's term order (`termCmp`, copied in `TermOrderGen.lean`) on shared
 terms. There is no cvc5 counterpart: cvc5 orders nodes by their ids.

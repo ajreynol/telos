@@ -1,4 +1,4 @@
-import Telos.Core.Node.TermMemo
+import ReaderCheck.Node.TermMemo
 
 open Eo
 

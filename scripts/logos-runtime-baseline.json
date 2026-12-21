@@ -4,11 +4,10 @@
     "TCB/spec: the translation": 34,
     "front end": 16,
     "proof printing": 13,
-    "reading terms back into nodes": 41,
     "rewriter and preprocessing steps": 112,
     "solver certificates": 8,
-    "term machinery: checker, copies of Logos functions": 1660,
-    "typing and term helpers": 249,
+    "term machinery: checker, copies of Logos functions": 179,
+    "typing and term helpers": 200,
     "reachable from Main (excluding identifiers)": 0
   }
 }

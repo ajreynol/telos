@@ -1,6 +1,6 @@
-import Telos.Core.Node.TermEq
-import Telos.Core.Node.SortTyCache
-import Telos.Core.Native.EvalGen
+import ReaderCheck.Node.TermEq
+import ReaderCheck.Node.SortTyCache
+import ReaderCheck.Native.EvalGen
 import Cpc.Logos
 
 /-!

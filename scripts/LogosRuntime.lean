@@ -183,7 +183,8 @@ unsafe def main (args : List String) : IO Unit := do
         ("form", toJson form)] ++ extra)
     for (callee, argc) in calls body do
       let target := owner env owners callee
-      if !relevant target then continue
+      -- Also flag a call back into the independent checker if it is reimported.
+      if !relevant target && target != `TelosTests.Check.FastCheck then continue
       if let some (.ctorInfo _) := env.find? callee then continue
       if let some lib := libraryModule? env owners callee then
         -- Library code, reported under its own module (`specialized_in` says

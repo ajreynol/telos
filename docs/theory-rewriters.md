@@ -24,7 +24,7 @@ differential fuzzing, not proved.
 |---|---|---|
 | Operator kinds | `Telos/Core/Node/Kind.lean` (`Kind`, `Kind.theoryId`) | no |
 | CPC form of each kind | `Telos/Core/Node/ToEo.lean` (`Kind.eoShape`) | **yes, specification** |
-| Reading CPC terms back | `Telos/Core/Node/OfEo.lean` | no |
+| Reading CPC terms back | `ReaderCheck/Node/OfEo.lean` | no |
 | Printing | `Telos/Core/Node/Print.lean` | no (not covered by the theorem) |
 | Rule table | `scripts/gen/rules.py` → `Telos/Rewriter/Rules/Generated.lean` | no |
 | The rewriter | `Telos/Rewriter/Theory/<Theory>.lean` | no |

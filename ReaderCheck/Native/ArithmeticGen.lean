@@ -2,8 +2,8 @@
 -- Do not edit. Regenerate with: python3 scripts/gen/native-arithmetic.py
 import Cpc.Logos
 import Telos.Core.RatFast
-import Telos.Core.Node.TermEq
-import Telos.Core.Native.TermOrder
+import ReaderCheck.Node.TermEq
+import ReaderCheck.Native.TermOrder
 
 open Eo SmtEval
 
