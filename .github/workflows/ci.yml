@@ -19,6 +19,27 @@ jobs:
       - run: python3 scripts/test-inventory.py
       - run: python3 scripts/loc-summary.py
 
+  standalone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: leanprover/lean-action@v1
+        with:
+          auto-config: false
+          build: false
+          test: false
+          lint: false
+          use-github-cache: false
+      - name: Build and run the solver without Logos
+        run: |
+          test ! -d .lake/packages/Cpc
+          lake -f standalone.toml --no-cache build
+          test ! -d .lake/packages/Cpc
+          .lake/standalone/bin/telos --dump-proofs test/solve/proof-bool.smt2 > result
+          head -n 1 result | diff - test/solve/proof-bool.expected
+          grep -q '^(step .* false :rule ' result
+
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 45

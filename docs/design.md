@@ -100,26 +100,25 @@ also applies to local copies of Logos functions.
 
 ### Build dependencies
 
-Follow the imports from `Main.lean` to identify executable code. The solver,
-rewriter, preprocessor and frontend use Telos nodes and sorts. There are two direct
-imports of the Logos package in this graph. [RuleNames](../Telos/Core/RuleNames.lean)
-uses `Cpc.Logos` for CPC rule identifiers and [Sexp](../Telos/Core/Sexp.lean)
-uses `Logos.Sexp` for S-expressions. Code in `Telos/` cannot import the
-verification project, `TelosTests/` or `ReaderCheck/`.
+Follow the imports from `Main.lean` to identify executable code. No module
+in that graph may import `Cpc`, `Logos`, the verification project, `TelosTests`
+or `ReaderCheck`. CI [checks the imports](../scripts/test-inventory.py) and
+builds the same entry point with [standalone.toml](../standalone.toml) in
+a fresh checkout without the Logos package.
 
-[Certified steps](../Telos/Core/Step/Certified.lean) and all of `Core/Theory/`
-have no import path to Logos. Keep the choice of CPC rule identifiers in
+The matcher and proof printer use [`RuleId`](../Telos/Core/RuleNames.lean).
+The rule generator reads the pinned CPC signature and emits the labels,
+their printed names and a [conversion to `Eo.CRule`](../Telos/Core/Step/RuleToCpc.lean)
+for verification and tests. Keep the choice of labels in
 [Step/Rule](../Telos/Core/Step/Rule.lean) or the generated
-[template mappings](../Telos/Core/Template/RuleIds.lean). The node evaluator
-calls [literal operations](../Telos/Core/Native/Primitives.lean) directly.
-The checker imports the proofs that these operations agree with Logos.
+[template mappings](../Telos/Core/Template/RuleIds.lean).
+The node evaluator calls [literal operations](../Telos/Core/Native/Primitives.lean)
+directly. The checker imports the proofs that these operations agree with Logos.
 
-The tests and verification proofs share the node and sort translations
-(`ToEo`, `TypeToEo`), SMT typing rules and lemmas (`TypeRules`, `SmtGen`,
-`SmtTypeFast`) and the CPC specifications of static steps (`StaticCommands`). They import these modules
-explicitly. CI [checks the import paths](../scripts/test-inventory.py)
-from `Main` to keep these modules out of the executable, including paths
-through Core. Lake can still compile them as part of the Core library.
+Tests and verification share the node and sort translations (`ToEo`, `TypeToEo`),
+SMT typing rules and lemmas (`TypeRules`, `SmtGen`, `SmtTypeFast`) and CPC command
+specifications (`StaticCommands`). They import these modules explicitly.
+The default Lake configuration can still build them as part of Core.
 
 The rewriter instantiates [template patterns](../Telos/Core/Template/Pattern.lean)
 as nodes. Their [CPC interpretation](../verification/TelosProofs/Core/Template/Pattern.lean)
@@ -210,9 +209,10 @@ component sorts of sets, sequences and arrays and the constructor fields
 and arity of datatypes and tuples. The value definitions, evaluator,
 sequence operations, finite-domain checking and MBQI queries build with
 Lean, Std and native Telos modules alone. Model construction also imports
-the equality engine. The script reader and model printer depend on
-`Logos.Sexp` for S-expressions. Neither imports the CPC parser or the
-proof printer.
+the equality engine. The script reader and model printer use
+[Telos S-expressions](../Telos/Core/Sexp.lean). The independent reader
+comparison converts them to Logos syntax in
+[ReaderCheck](../ReaderCheck/Logos.lean).
 
 The [soundness proof](../verification/TelosProofs/Solver/Theory/Model.lean)
 interprets these keys and values in Logos. The SMT types and datatype

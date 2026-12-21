@@ -96,15 +96,14 @@ def raw := r#"a " /- literal -/ -- literal"# -- comment
         self.assertEqual(runtime.analyze(rows, {"Cpc.SmtTyping"}, "all")["logos_sites"], 2)
         self.assertEqual(runtime.analyze(rows[:3], {"Cpc.SmtTyping"}, "solver")["spec_boundary_sites"], 0)
 
-    def test_main_excludes_translation_and_command_specs(self):
+    def test_main_excludes_logos_and_verification_helpers(self):
         specs = {"Telos.Core.Node.ToEo", "Telos.Core.Node.TypeToEo",
                  "Telos.Core.Node.SmtTypeFast", "Telos.Core.Node.TypeRules",
-                 "Telos.Core.Native.SmtGen", "Telos.Core.Step.StaticCommands"}
-        allowed = {("Telos.Core.RuleNames", "Cpc.Logos"), ("Telos.Core.Sexp", "Logos.Sexp")}
+                 "Telos.Core.Native.SmtGen", "Telos.Core.Step.StaticCommands",
+                 "Telos.Core.Step.RuleToCpc"}
         for module, dep in telos_imports("Main"):
             self.assertNotIn(dep, specs, f"{module} imports {dep}")
-            if dep.split(".")[0] in ("Cpc", "Logos"):
-                self.assertIn((module, dep), allowed)
+            self.assertNotIn(dep.split(".")[0], ("Cpc", "Logos"), f"{module} imports {dep}")
 
     def test_native_checks_have_no_logos_import_path(self):
         theories = (".".join(p.relative_to(ROOT).with_suffix("").parts)

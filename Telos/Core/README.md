@@ -14,7 +14,8 @@ builds on it.
   the results of native checks on nodes, including typing checks. The
   proofs in `verification/TelosProofs/Core/Step/` establish soundness and
   relate these checks to the semantics of the translated terms.
-  [`Rule.lean`](Step/Rule.lean) maps rewrite choices to CPC identifiers.
+  [`Rule.lean`](Step/Rule.lean) maps rewrite choices to native `RuleId` labels.
+  [`RuleToCpc.lean`](Step/RuleToCpc.lean) converts them to `Eo.CRule` for checking.
   [`StaticCommands.lean`](Step/StaticCommands.lean) supplies the CPC
   specifications of template and theory steps to verification and tests.
 - `Native/` contains literal evaluation. The evaluator and the checker
@@ -30,7 +31,8 @@ builds on it.
   arithmetic's polynomial normal form (`Arith/PolyNorm.lean`, cvc5's
   `rewriter::Sum`) and string entailments. Both these helpers and
   `Step.Certified` must build without any imports of Logos, even indirectly.
-- `RuleNames.lean` (generated), `Profile.lean`.
+- `RuleNames.lean` contains the generated labels and their printed names.
+  `Sexp.lean` parses native S-expressions. `Profile.lean` supports profiling.
 
 Import the translations (`Telos.Core.Node.ToEo` and `Telos.Core.Node.TypeToEo`),
 `Telos.Core.Node.SmtTypeFast` and `Telos.Core.Step.StaticCommands` directly

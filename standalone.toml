@@ -1,0 +1,11 @@
+name = "Telos"
+defaultTargets = ["telos"]
+buildDir = ".lake/standalone"
+moreLeanArgs = ["-DwarningAsError=true"]
+
+[[lean_lib]]
+name = "Telos"
+
+[[lean_exe]]
+name = "telos"
+root = "Main"

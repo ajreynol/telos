@@ -137,6 +137,11 @@ Evaluating with `native_decide` relies on Lean's compiler. See the
 
 ## Building
 
+With only the pinned Lean toolchain, run `lake -f standalone.toml build`
+to build `.lake/standalone/bin/telos`. This uses the same `Main.lean` and
+checked-in rule tables. Solving, model output and CPC proof export work
+without Logos. The optional `--check-proof` flag needs the `logos` executable.
+
 `lake build` builds the solver and the build-time Lean tests. The solver
 build is independent of Mathlib. The proofs live in a separate Lake project
 under [`verification/`](verification/README.md), which uses Mathlib.

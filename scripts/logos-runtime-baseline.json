@@ -2,12 +2,9 @@
   "CPC replay": {},
   "Logos terms": {
     "TCB/spec: the translation": 34,
-    "front end": 16,
-    "proof printing": 13,
-    "rewriter and preprocessing steps": 103,
-    "solver certificates": 8,
+    "rewriter and preprocessing steps": 35,
     "term machinery: checker, copies of Logos functions": 179,
-    "typing and term helpers": 200,
+    "typing and term helpers": 199,
     "reachable from Main (excluding identifiers)": 0
   }
 }

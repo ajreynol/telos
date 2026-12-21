@@ -5,7 +5,11 @@ Commands in this guide run from the repository root. See the
 
 ## Repository layout
 
-telos has two Lake projects. The root package, `Telos`, depends on Logos's
+The [standalone configuration](../standalone.toml) builds the executable
+from the import graph of `Main` using Lean and Std alone. Run
+`lake -f standalone.toml build` for this check.
+
+The default configuration of the root package, `Telos`, depends on Logos's
 `Cpc` package and builds without Mathlib. Its libraries follow the order
 below. Each library imports only earlier layers, which
 [`scripts/check/hygiene.sh`](../scripts/check/hygiene.sh) checks.
