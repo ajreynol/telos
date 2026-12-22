@@ -1,4 +1,3 @@
-; COMMAND-LINE: --strings-exp
 (set-logic QF_SLIA)
 (set-info :status unsat)
 ; The second membership below is included in the first. It must not be marked

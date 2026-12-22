@@ -4,17 +4,20 @@ import Telos.Preprocess.Options
 /-!
 # cvc5's options on telos's command line
 
-telos accepts the options cvc5 accepts in safe mode (`--safe-mode=safe`), on
-the command line and in `set-option`, with cvc5's syntax (`--key=value`,
-`--key value`, `--no-key`, aliases, short options) and its rules for safe mode
-(`SolverEngine::setOption`): no trace messages, no expert option, no regular
-option that does not support proofs (`no_support`), and at most one regular
-option (on the command line and in `set-option` together). The options are
-cvc5's (`Cvc5OptionsGen.lean`, generated from cvc5's option definitions).
+telos reads the options cvc5 accepts in safe mode (`--safe-mode=safe`), on the
+command line and in `set-option`, with cvc5's syntax (`--key=value`,
+`--key value`, `--no-key`, aliases, short options), and allows one regular
+option as safe mode does (`SolverEngine::setOption`). The options are cvc5's
+(`Cvc5OptionsGen.lean`, generated from cvc5's option definitions).
 
-`apply` handles implemented options and accepts cvc5's default settings.
-`sat-solver` and `strings-exp` are compatibility no-ops. Other settings
-produce an error that names the option.
+No option is silently ignored. telos
+
+- implements it (`apply`);
+- won't support it (`wontSupport`, with the reason): any use is an error; or
+- may support it some day: all the others. Setting cvc5's default is accepted,
+  as that is what telos does, and any other value is an error.
+
+`docs/cvc5-options.txt` lists them (`Help.lean`).
 -/
 
 namespace Telos.Frontend.Cvc5Opt
@@ -30,6 +33,10 @@ def find? (name : String) : Option Spec :=
   table.find? fun s => s.key == name || s.aliases.contains name
 
 def findShort? (c : Char) : Option Spec := table.find? (·.short == some c)
+
+/-- The error for a name that safe mode refuses. -/
+def checkRefused (name : String) : Except String Unit :=
+  if refused.contains name then .error s!"cvc5 does not allow the option {name} in safe mode" else .ok ()
 
 /-- The value `v` of the option `s`, checked as cvc5 checks it. -/
 def normalize (s : Spec) (v : String) : Except String String :=
@@ -47,7 +54,7 @@ def normalize (s : Spec) (v : String) : Except String String :=
       else .ok (toString n)
   | .real | .string => .ok v
   | .mode vs =>
-    if vs.contains v then .ok v else .error s!"unknown option for --{s.key}: `{v}'.  Try --{s.key}=help."
+    if vs.contains v then .ok v else .error s!"unknown option for --{s.key}: `{v}'.  The values are {", ".intercalate vs}."
 
 /-- The output tags of `-o` that telos's own command line handles. -/
 def telosOutputTags : List String := ["post-asserts", "theory-events", "theory-events-ee", "trigger"]
@@ -71,6 +78,9 @@ where
         | [n] => (n, none)
         | n :: vs => (n, some ("=".intercalate vs))
         | [] => (body, none)
+      do
+      checkRefused name
+      if name.startsWith "no-" then checkRefused (name.drop 3).toString
       match find? name with
       | some s =>
         match s.type, val? with
@@ -104,30 +114,49 @@ where
       else go more ss (a :: rest)
     else go more ss (a :: rest)
 
-/-- `SolverEngine::setOption`'s rules for safe mode, over the options as set
-in order (the command line's, then the script's). -/
-def checkSafe (ss : Array Setting) : Except String Unit := do
+/-- The options telos won't support, by reason. The other options that `apply`
+does not implement are ones it may support some day. -/
+def wontSupport : List (String × List String) := [
+  ("telos has one SAT solver and one equality engine, and strings are always fully enabled",
+    ["sat-solver", "bv-sat-solver", "prop-proof-mode", "ee-mode", "strings-exp"]),
+  ("telos certifies every answer, so there is no check to turn on or off",
+    ["check-models", "debug-check-models", "check-model-subsolver", "model-verify", "check-proofs",
+     "proof-check", "check-unsat-cores", "check-synth-sol", "check-interpolants", "check-abducts"]),
+  ("telos's proofs have one form",
+    ["proof-granularity", "proof-chain-m-res", "opt-res-reconstruction-size", "proof-print-reference",
+     "proof-print-conclusion"]),
+  ("telos reads and writes only SMT-LIB 2.6, with one parser",
+    ["lang", "output-lang", "strict-parsing", "fresh-declarations"]),
+  ("telos has its own diagnostics and help (telos --help)",
+    ["verbosity", "verbose", "quiet", "stats", "stats-all", "stats-internal", "stats-every-query",
+     "show-config", "copyright", "help-regular", "help-option-categories", "interactive", "early-exit",
+     "parse-only", "preprocess-only"]),
+  ("SyGuS, abduction and interpolation are out of scope",
+    ["sygus", "sygus-out", "sygus-simple-sym-break", "sygus-rewriter", "sygus-sym-break-pbe", "sygus-fair",
+     "sygus-abort-size", "sygus-si", "sygus-si-rcons", "sygus-si-abort", "sygus-unif-pi",
+     "sygus-repair-const", "sygus-core-connective", "sygus-repair-const-timeout", "sygus-enum",
+     "sygus-min-grammar", "sygus-add-const-grammar", "sygus-grammar-cons", "sygus-inv-templ", "sygus-pbe",
+     "sygus-eval-unfold", "sygus-stream", "cegis-sample", "sygus-verify-timeout",
+     "sygus-expr-miner-check-timeout", "produce-abducts", "produce-interpolants", "interpolants-mode"]),
+  ("safe mode has no cylindrical algebraic coverings",
+    ["nl-cov-linear-model"])]
+
+/-- Why telos won't support the option, if it won't. -/
+def wontSupport? (key : String) : Option String :=
+  (wontSupport.find? (·.2.contains key)).map (·.1)
+
+/-- Check the options as set in order (the command line's, then the script's):
+none that telos won't support, and safe mode's one regular option. -/
+def checkSettings (ss : Array Setting) : Except String Unit := do
   let mut regular : Option Setting := none
   for st in ss do
     let some s := find? st.key | continue
-    if s.key == "trace" then throw "cannot use trace messages in safe mode"
-    if s.key == "safe-mode" then
-      if st.value != "safe" then throw s!"telos runs in safe mode only (--safe-mode={st.value})"
-      continue
-    if s.key == "strings-exp" then continue  -- compatibility no-op
-    match s.category with
-    | .expert =>
-      let hint := if st.value == s.default then
-          s!" The value for {s.key} is already its current value ({st.value}). Omitting this option may avoid this exception."
-        else ""
-      throw s!"expert option {s.key} cannot be set in safe mode.{hint}"
-    | .regular =>
-      if !s.noSupport.isEmpty then
-        throw s!"cannot set option {s.key} in safe mode, as this option does not support {", ".intercalate s.noSupport}"
+    if let some why := wontSupport? s.key then
+      throw s!"telos does not support the option {s.key}: {why}"
+    if s.regular then
       match regular with
       | none => regular := some st
       | some r => throw s!"cannot set two regular options ({r.key} and {s.key}) in safe mode."
-    | _ => pure ()
 
 /-- What the options set give telos's run. -/
 structure Applied where
@@ -138,11 +167,8 @@ structure Applied where
   dumpProofs : Option Bool := none
   deriving Repr
 
-/-- The languages of the input and output telos reads and writes. -/
-def smtLangs : List String := ["auto", "smt2", "smt2.6", "smt", "smtlib", "smtlib2", "smtlib2.6", "smt-lib", "smt-lib-2", "smt-lib-2.6"]
-
-/-- Apply the implemented options, accept the compatibility no-ops and cvc5's
-default settings, and report an error for other settings. -/
+/-- Apply the implemented options. The others may only be set to cvc5's
+default, which is what telos does. -/
 def apply (ss : Array Setting) (a : Applied := {}) : Except String Applied := do
   let mut a := a
   for st in ss do
@@ -186,17 +212,8 @@ def apply (ss : Array Setting) (a : Applied := {}) : Except String Applied := do
       | "produce-proofs" => pure { a with produceProofs := some b }
       | "dump-models" => pure { a with dumpModels := some b }
       | "dump-proofs" => pure { a with dumpProofs := some b }
-      -- (telos checks the certificate of every answer: its models and proofs)
-      | "check-models" | "check-proofs" => pure a
-      -- (telos prints no diagnostics, at any verbosity)
-      | "quiet" | "verbose" | "verbosity" => pure a
-      | "lang" | "output-lang" => if smtLangs.contains st.value then pure a else unimplemented
-      | "safe-mode" => pure a
-      | "sat-solver" | "strings-exp" => pure a
-      -- (telos's engine is cvc5's with the central equality engine, its target
-      -- configuration, `docs/theory-engine-plan.md`; the answers are the same
-      -- with the distributed one, cvc5's default)
-      | "ee-mode" => pure a
+      -- (cvc5's default, but telos takes one query)
+      | "incremental" => unimplemented
       | _ => if st.value == s.default then pure a else unimplemented
   return a
 

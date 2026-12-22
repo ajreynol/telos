@@ -321,7 +321,7 @@ the earlier definitions kept; with proofs, cvc5 keeps every definition as
 solved). `scripts/fuzz/pp.py` now runs cvc5 with
 `--produce-proofs` and static learning, and with `--logics` gives each random
 benchmark its smallest logic, and with `--options` one random option on both
-sides. `strings-exp` is accepted and has no effect. Not ported: the regular options
+sides. Not ported: the regular options
 for passes outside this list (`solve-real-as-int`, eager bit-blasting), the
 quantifier rewriter's options, and `--produce-models`
 (which restricts which variables may be eliminated).

@@ -4,9 +4,9 @@ import Telos.Frontend.Cvc5Options
 # The help on options
 
 `telos --help` lists the cvc5 options telos supports, and `telos --help-cvc5`
-compares them with all that cvc5 accepts in safe mode. Neither has a list of its
-own: each option of cvc5's table is tried on `Cvc5Opt.apply`, which decides what
-telos accepts. `docs/cvc5-options.txt` records `--help-cvc5`, and CI checks it.
+sorts all that cvc5 accepts in safe mode into those telos implements, may support
+and won't support. An option is implemented if `Cvc5Opt.apply` accepts a value
+other than its default, and `Cvc5Opt.wontSupport` has the ones telos won't. `docs/cvc5-options.txt` records `--help-cvc5`, and CI checks it.
 -/
 
 namespace Telos.Frontend.Help
@@ -39,23 +39,13 @@ def entry (syn help : String) : String :=
 def group (title : String) (es : List (String × String)) : String :=
   title ++ ":\n" ++ String.join (es.map fun (s, h) => entry s h)
 
-/-- How telos takes a cvc5 option. -/
-inductive Support where
-  /-- Some value other than the default changes the run. -/
-  | implemented
-  /-- Other values are accepted, but change nothing. -/
-  | noEffect
-  /-- Only the default value is accepted. -/
-  | unimplemented
-  deriving BEq
-
 /-- The values to try for an option, other than its default. -/
 def candidates (s : Spec) : List String :=
   (match s.type with
     | .bool => ["true", "false"]
     | .int _ _ => ["0", "1", "2"]
     | .real => ["0.5", "1.0"]
-    | .string => ["smt2"]
+    | .string => ["ALL"]
     | .mode vs => vs).filter fun v => v != s.default && (normalize s v).isOk
 
 /-- The candidate values telos accepts. -/
@@ -65,18 +55,18 @@ def accepted (s : Spec) : List String :=
   else if s.key == "output" then telosOutputTags
   else (candidates s).filter fun v => (apply #[{ key := s.key, value := v }]).isOk
 
-def support (s : Spec) : Support :=
-  let vs := accepted s
-  if vs.isEmpty then .unimplemented
-  else if s.key == "help" || s.key == "output" then .implemented
-  else if vs.any fun v => match apply #[{ key := s.key, value := v }] with
-      | .ok a => a != {}
-      | .error _ => false then .implemented
-  else .noEffect
+/-- `Main` reads these, not `apply`. -/
+def readByMain (s : Spec) : Bool := s.key == "help" || s.key == "output"
 
-/-- The options cvc5 accepts in safe mode (`checkSafe`). -/
-def safeOptions : List Spec :=
-  table.toList.filter fun s => s.category == .common || (s.category == .regular && s.noSupport.isEmpty)
+def implemented (s : Spec) : Bool := !(accepted s).isEmpty
+
+/-- Every value accepted other than the default changes the run: none is
+silently ignored. (`TelosTests/Cvc5Options.lean`) -/
+def hasEffect (s : Spec) : Bool :=
+  readByMain s || (accepted s).all fun v =>
+    match apply #[{ key := s.key, value := v }] with
+    | .ok a => a != {}
+    | .error _ => false
 
 /-- The option as written on the command line, with the values telos accepts. -/
 def synopsis (s : Spec) : String :=
@@ -94,34 +84,38 @@ def synopsis (s : Spec) : String :=
   | some c => if s.key == "output" then name else s!"{name}, -{c}"
   | none => name
 
-private def regularMark (s : Spec) : String := if s.category == .regular then " [r]" else ""
+private def regularMark (s : Spec) : String := if s.regular then " [r]" else ""
 
 /-- The cvc5 options with an effect in telos, for `--help`. -/
 def cvc5Supported : String :=
-  let on := safeOptions.filter fun s => support s == .implemented && s.key != "help" && s.key != "output"
+  let on := table.toList.filter fun s => implemented s && !readByMain s
   group "Options shared with cvc5 (also with set-option)"
     (on.map fun s =>
       -- cvc5's text can point to `--key=help`, which telos does not have
       (synopsis s, (s.help.splitOn s!", see --{s.key}=help").headD "" ++ regularMark s)) ++
   "\n[r] marks cvc5's regular options: as in cvc5's safe mode, at most one can be set.\n"
 
-/-- cvc5's safe-mode options by how telos takes them, for `--help-cvc5`. -/
+/-- cvc5's safe-mode options by how telos takes them, for `--help-cvc5`.
+`scripts/testbed.py` reads the last section. -/
 def cvc5Report : String :=
-  let sect (title : String) (k : Support) : String :=
-    let os := safeOptions.filter (support · == k)
-    s!"{title} ({os.length}):\n" ++ String.join (os.map fun s =>
-      let missing := match s.type with
-        | .mode _ =>
-          let ok := accepted s
-          if ok.isEmpty then [] else (candidates s).filter (!ok.contains ·)
-        | _ => []
-      s!"  {synopsis s}{regularMark s}\n" ++
-        if missing.isEmpty then "" else s!"      not implemented: {", ".intercalate missing}\n")
-  s!"cvc5's safe-mode options in telos (cvc5 {cvc5Rev})\n\n" ++
-  sect "Implemented" .implemented ++ "\n" ++
-  sect "Accepted, without effect" .noEffect ++ "\n" ++
-  sect "Not implemented: only cvc5's default value is accepted" .unimplemented ++
-  "\n[r] marks regular options, of which safe mode allows one. Not listed: the\n" ++
-  s!"{table.size - safeOptions.length} options that safe mode excludes.\n"
+  let (on, off) := table.toList.partition implemented
+  let (wont, maybe) := off.partition fun s => (wontSupport? s.key).isSome
+  let line (s : Spec) : String :=
+    let missing := match s.type with
+      | .mode _ =>
+        let ok := accepted s
+        if ok.isEmpty then [] else (candidates s).filter (!ok.contains ·)
+      | _ => []
+    s!"  {synopsis s}{regularMark s}\n" ++
+      if missing.isEmpty then "" else s!"      not implemented: {", ".intercalate missing}\n"
+  let lines (os : List Spec) := String.join (os.map line)
+  s!"cvc5's safe-mode options in telos (cvc5 {cvc5Rev})\n" ++
+  "[r] marks regular options, of which safe mode allows one.\n\n" ++
+  s!"Implemented ({on.length}):\n" ++ lines on ++
+  s!"\nMay be supported in the future ({maybe.length}); until then, only cvc5's default is accepted\n(and no use of --incremental):\n" ++
+  lines maybe ++
+  s!"\nWon't be supported ({wont.length}); any use is an error:\n" ++
+  String.join (wontSupport.map fun (why, keys) =>
+    s!"\n {why}:\n" ++ lines (wont.filter (keys.contains ·.key)))
 
 end Telos.Frontend.Help

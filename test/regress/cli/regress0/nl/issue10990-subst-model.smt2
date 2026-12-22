@@ -1,6 +1,5 @@
 ; EXPECT: sat
 (set-logic ALL)
-(set-option :check-models true)
 (declare-fun a () Real)
 (define-fun b () Real 1.0)
 (declare-fun c () Real)

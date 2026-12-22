@@ -28,15 +28,21 @@ variable a distinct name, as in
 
 ## Script options and diagnostic modes
 
-Safe-mode validation uses the pinned cvc5 option table in
-`Cvc5Options.lean`. Scripts can use at most one regular option, and options
-must have proof support. Expert options and options telos has yet to implement
-produce an error.
+The options are those cvc5 accepts in safe mode, from the pinned cvc5
+(`Cvc5OptionsGen.lean`). At most one regular option can be set. `--help` lists
+the ones telos implements and telos's own. `--help-cvc5` lists them all in three
+groups, and telos silently ignores none of them:
 
-`--help` lists telos's own options and the ones it shares with cvc5.
-`--help-cvc5` lists every option cvc5 accepts in safe mode as implemented,
-accepted without effect, or not implemented. `Help.lean` finds this by trying
-each option on `Cvc5Opt.apply`. After a change to the options, record it with
+- **Implemented**, in `Cvc5Opt.apply`.
+- **May be supported in the future.** Only cvc5's default value is accepted,
+  since that is what telos does. (`--incremental`, on by default in cvc5, is
+  an error.)
+- **Won't be supported**, with the reason, in `Cvc5Opt.wontSupport`. Any use is
+  an error. Tests must not set these, and the testbed drops them from cvc5's
+  regressions.
+
+An option that is in neither `apply` nor `wontSupport`, such as a new one of
+cvc5's, is in the second group. After a change, record the groups with
 `telos --help-cvc5 > docs/cvc5-options.txt`, which CI compares.
 
 `--solve` prints the solver answer after preprocessing. `--theory-events`

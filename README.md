@@ -46,10 +46,10 @@ with optional model and proof commands afterward. Scripts outside this scope
 produce an error. That includes incremental use (`push`, `pop`, `reset`,
 assertions after `check-sat`) and other queries such as `check-sat-assuming`,
 `get-unsat-core`, `get-abduct`, `get-interpolant`, `get-qe`, and SyGuS.
-Options follow cvc5's safe-mode rules. A script can set at most one regular
-option, and each option must have proof support and be implemented by telos.
-Expert options are excluded. `telos --help` lists the supported options, and
-[`docs/cvc5-options.txt`](docs/cvc5-options.txt) compares them with cvc5's.
+Options are those of cvc5's safe mode, which allows at most one regular option.
+Setting an option telos does not support is an error. `telos --help` lists the
+supported ones, and [`docs/cvc5-options.txt`](docs/cvc5-options.txt) also those
+that telos may support in the future and those it won't.
 
 ## Usage
 

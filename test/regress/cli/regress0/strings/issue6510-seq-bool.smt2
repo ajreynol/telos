@@ -1,4 +1,3 @@
-; COMMAND-LINE: -q
 ; EXPECT: sat
 (set-logic ALL)
 (declare-fun e () (Seq Bool))

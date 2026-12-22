@@ -1,4 +1,3 @@
-; COMMAND-LINE: --ee-mode=central
 ; EXPECT: unsat
 (set-logic QF_AUFLIA)
 (declare-fun a () (Array Int Int))

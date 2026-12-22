@@ -6,7 +6,7 @@ open Telos Telos.Frontend Telos.Solver
 #guard
   (do
     let (ss, _) ← Cvc5Opt.parseCli ["--no-cbqi", "--user-pat=strict"]
-    Cvc5Opt.checkSafe ss
+    Cvc5Opt.checkSettings ss
     let opts := (← Cvc5Opt.apply ss).pp
     return opts.cbqi == some false && opts.strictUserPatterns).toOption == some true
 

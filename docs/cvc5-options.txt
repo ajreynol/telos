@@ -1,4 +1,5 @@
 cvc5's safe-mode options in telos (cvc5 eb3d845132)
+[r] marks regular options, of which safe mode allows one.
 
 Implemented (25):
   --[no-]arith-rewrite-equalities [r]
@@ -29,19 +30,8 @@ Implemented (25):
   --[no-]strings-fmf [r]
   --[no-]eager-arith-bv-conv [r]
 
-Accepted, without effect (10):
-  --lang=VALUE, -L
-  --verbosity=N
-  --verbose, -v
-  --quiet, -q
-  --output-lang=VALUE
-  --sat-solver=minisat|cadical
-  --[no-]check-models
-  --[no-]check-proofs
-  --[no-]strings-exp [r]
-  --ee-mode=distributed|central [r]
-
-Not implemented: only cvc5's default value is accepted (144):
+May be supported in the future (86); until then, only cvc5's default is accepted
+(and no use of --incremental):
   --nl-ext=none|light|full
   --[no-]nl-ext-factor [r]
   --[no-]nl-ext-flatten-mon [r]
@@ -50,53 +40,25 @@ Not implemented: only cvc5's default value is accepted (144):
   --[no-]nl-ext-tf-tplanes [r]
   --[no-]nl-ext-rewrite [r]
   --[no-]arith-brab [r]
-  --nl-cov-linear-model=none|initial|persistent [r]
   --[no-]arrays-eager-index [r]
   --[no-]incremental, -i
-  --[no-]stats
-  --[no-]stats-all
-  --[no-]stats-internal
-  --[no-]stats-every-query [r]
-  --[no-]parse-only
-  --[no-]preprocess-only
   --tlimit=N
   --tlimit-per=N
-  --bv-sat-solver=cryptominisat|cadical|kissat [r]
   --bitblast=lazy|eager [r]
   --[no-]bv-eager-eval [r]
-  --sygus-simple-sym-break=none|basic|agg [r]
-  --sygus-rewriter=none|basic|extended [r]
-  --[no-]sygus-sym-break-pbe [r]
-  --sygus-fair=direct|dt-size|dt-height-bound|dt-size-bound|none [r]
-  --sygus-abort-size=N [r]
   --version, -V
-  --help-regular, -H
-  --help-option-categories
-  --show-config
-  --copyright
   --seed=N, -s
-  --[no-]early-exit
-  --[no-]interactive
   --[no-]dump-instantiations
   --[no-]dump-unsat-cores [r]
   --[no-]dump-unsat-cores-lemmas [r]
   --[no-]dump-difficulty [r]
   --[no-]print-success
-  --[no-]strict-parsing
   --[no-]global-declarations [r]
-  --[no-]fresh-declarations [r]
   --force-logic=VALUE
   --expr-depth=N
   --dag-thresh=N
   --model-u-print=decl-sort-and-fun|decl-fun|dt|none [r]
   --[no-]bv-print-consts-as-indexed-symbols [r]
-  --[no-]proof-print-conclusion
-  --proof-check=eager|eager-simple|lazy|none
-  --proof-granularity=macro|rewrite|theory-rewrite|dsl-rewrite|dsl-rewrite-strict
-  --[no-]proof-chain-m-res [r]
-  --[no-]opt-res-reconstruction-size [r]
-  --[no-]proof-print-reference
-  --prop-proof-mode=proof|sat-external-prove [r]
   --sat-random-seed=N [r]
   --preregister-mode=eager|lazy [r]
   --miniscope-quant=off|conj|fv|conj-and-fv|agg [r]
@@ -128,6 +90,92 @@ Not implemented: only cvc5's default value is accepted (144):
   --[no-]inst-no-entail [r]
   --ieval=off|use|use-learn [r]
   --sub-cbqi-timeout=N
+  --[no-]cegqi-innermost [r]
+  --[no-]quant-alpha-equiv [r]
+  --[no-]inst-local [r]
+  --[no-]sygus-inst [r]
+  --model-cores=none|simple|non-implied [r]
+  --[no-]produce-learned-literals [r]
+  --[no-]produce-unsat-cores
+  --[no-]print-cores-full [r]
+  --[no-]produce-unsat-assumptions
+  --[no-]produce-difficulty [r]
+  --[no-]produce-assignments [r]
+  --[no-]produce-assertions [r]
+  --[no-]solve-real-as-int [r]
+  --timeout-core-timeout=N
+  --[no-]strings-check-entail-len [r]
+  --strings-process-loop-mode=full|simple|simple-abort|none|abort [r]
+  --[no-]strings-mbr [r]
+  --[no-]strings-eager-eval [r]
+  --strings-alpha-card=N
+  --[no-]strings-deq-ext [r]
+  --[no-]strings-eager-solver [r]
+  --[no-]strings-regexp-inclusion [r]
+  --[no-]condense-function-values
+  --default-function-value-mode=first|first-enum|hole
+  --uf-ss-abort-card=N [r]
+  --uf-ss=full|no-minimal|none [r]
+  --[no-]uf-ss-fair [r]
+  --[no-]uf-lazy-ll [r]
+
+Won't be supported (68); any use is an error:
+
+ telos has one SAT solver and one equality engine, and strings are always fully enabled:
+  --bv-sat-solver=cryptominisat|cadical|kissat [r]
+  --prop-proof-mode=proof|sat-external-prove [r]
+  --sat-solver=minisat|cadical
+  --[no-]strings-exp [r]
+  --ee-mode=distributed|central [r]
+
+ telos certifies every answer, so there is no check to turn on or off:
+  --proof-check=eager|eager-simple|lazy|none
+  --[no-]check-models
+  --[no-]model-verify [r]
+  --[no-]debug-check-models
+  --[no-]check-model-subsolver
+  --[no-]check-proofs
+  --[no-]check-unsat-cores
+  --[no-]check-synth-sol
+  --[no-]check-interpolants
+  --[no-]check-abducts
+
+ telos's proofs have one form:
+  --[no-]proof-print-conclusion
+  --proof-granularity=macro|rewrite|theory-rewrite|dsl-rewrite|dsl-rewrite-strict
+  --[no-]proof-chain-m-res [r]
+  --[no-]opt-res-reconstruction-size [r]
+  --[no-]proof-print-reference
+
+ telos reads and writes only SMT-LIB 2.6, with one parser:
+  --lang=VALUE, -L
+  --[no-]strict-parsing
+  --[no-]fresh-declarations [r]
+  --output-lang=VALUE
+
+ telos has its own diagnostics and help (telos --help):
+  --verbosity=N
+  --verbose, -v
+  --quiet, -q
+  --[no-]stats
+  --[no-]stats-all
+  --[no-]stats-internal
+  --[no-]stats-every-query [r]
+  --[no-]parse-only
+  --[no-]preprocess-only
+  --help-regular, -H
+  --help-option-categories
+  --show-config
+  --copyright
+  --[no-]early-exit
+  --[no-]interactive
+
+ SyGuS, abduction and interpolation are out of scope:
+  --sygus-simple-sym-break=none|basic|agg [r]
+  --sygus-rewriter=none|basic|extended [r]
+  --[no-]sygus-sym-break-pbe [r]
+  --sygus-fair=direct|dt-size|dt-height-bound|dt-size-bound|none [r]
+  --sygus-abort-size=N [r]
   --[no-]sygus [r]
   --sygus-out=status|status-and-def|sygus-standard [r]
   --sygus-si=none|use|all [r]
@@ -148,44 +196,9 @@ Not implemented: only cvc5's default value is accepted (144):
   --cegis-sample=none|use|trust [r]
   --sygus-verify-timeout=N
   --sygus-expr-miner-check-timeout=N
-  --[no-]cegqi-innermost [r]
-  --[no-]quant-alpha-equiv [r]
-  --[no-]inst-local [r]
-  --[no-]sygus-inst [r]
-  --[no-]model-verify [r]
-  --[no-]debug-check-models
-  --[no-]check-model-subsolver
-  --model-cores=none|simple|non-implied [r]
-  --[no-]produce-learned-literals [r]
-  --[no-]produce-unsat-cores
-  --[no-]print-cores-full [r]
-  --[no-]check-unsat-cores
-  --[no-]produce-unsat-assumptions
-  --[no-]produce-difficulty [r]
-  --[no-]check-synth-sol
-  --[no-]produce-assignments [r]
-  --[no-]produce-assertions [r]
-  --[no-]solve-real-as-int [r]
   --[no-]produce-interpolants [r]
   --interpolants-mode=default|assumptions|conjecture|shared|all [r]
   --[no-]produce-abducts [r]
-  --[no-]check-interpolants
-  --[no-]check-abducts
-  --timeout-core-timeout=N
-  --[no-]strings-check-entail-len [r]
-  --strings-process-loop-mode=full|simple|simple-abort|none|abort [r]
-  --[no-]strings-mbr [r]
-  --[no-]strings-eager-eval [r]
-  --strings-alpha-card=N
-  --[no-]strings-deq-ext [r]
-  --[no-]strings-eager-solver [r]
-  --[no-]strings-regexp-inclusion [r]
-  --[no-]condense-function-values
-  --default-function-value-mode=first|first-enum|hole
-  --uf-ss-abort-card=N [r]
-  --uf-ss=full|no-minimal|none [r]
-  --[no-]uf-ss-fair [r]
-  --[no-]uf-lazy-ll [r]
 
-[r] marks regular options, of which safe mode allows one. Not listed: the
-351 options that safe mode excludes.
+ safe mode has no cylindrical algebraic coverings:
+  --nl-cov-linear-model=none|initial|persistent [r]

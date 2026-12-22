@@ -33,8 +33,8 @@ Each `; COMMAND-LINE:` of a regression is a run of its own (as cvc5's
 `run_regression.py`), with the same options for cvc5 and telos; an entry is the
 file, followed by its options if it has any. cvc5 runs in safe mode with them
 (an entry whose options safe mode refuses is left out), and so does telos,
-which accepts cvc5's safe-mode options (`Telos/Frontend/Cvc5Options.lean`) and
-refuses one it does not implement (`unsupported/option`). Each line has the
+which refuses an option it does not implement (`unsupported/option`). Neither
+gets the options telos won't support (`docs/cvc5-options.txt`). Each line has the
 options, the expected answer, and cvc5's answer and time.
 
 **The record** (`test/testbed/results.tsv`): the tested Telos revision, cvc5
@@ -94,22 +94,37 @@ BAD = ("WRONG", "crash", "cert-sat/model-false", "cert-unsat/broken", "cert-unsa
 # that the test bed does not use, for cvc5 and telos alike: they do not change
 # what is solved on a single query (the declarations' scoping, what is produced
 # or printed for other commands, cvc5's own checks, verbosity, a time limit,
-# which the test bed sets). The value is whether the option takes an argument.
-IGNORED = {
-    "incremental": False, "global-declarations": False, "fresh-declarations": False,
+# which the test bed sets), and the options telos won't support, which choose
+# among cvc5's own solvers and outputs (`wont_support`). The value is whether the
+# option takes an argument.
+OPTIONS = ROOT / "docs/cvc5-options.txt"
+
+
+def wont_support():
+    """The options telos won't support, from the last section of `OPTIONS`, and
+    their short forms: ({name: takes an argument}, {letter: name})."""
+    section = OPTIONS.read_text().split("\nWon't be supported", 1)[1]
+    names, shorts = {}, {}
+    for name, arg, short in re.findall(r"^  --(?:\[no-\])?([\w-]+)(=\S+)?(?:, -(\w))?", section, re.M):
+        names[name] = bool(arg)
+        if short:
+            shorts[short] = name
+    return names, shorts
+
+
+WONT_SUPPORT, WONT_SUPPORT_SHORT = wont_support()
+IGNORED = WONT_SUPPORT | {
+    "incremental": False, "global-declarations": False,
     "produce-unsat-cores": False, "produce-difficulty": False, "produce-learned-literals": False,
-    "produce-abducts": False, "produce-interpolants": False, "produce-assignments": False,
+    "produce-assignments": False,
     "produce-unsat-assumptions": False, "produce-assertions": False,
     "dump-instantiations": False, "dump-unsat-cores": False, "dump-difficulty": False,
     "model-cores": True, "model-u-print": True, "default-function-value-mode": True,
-    "output": True, "output-lang": True, "stats": False, "stats-all": False,
-    "check-models": False, "debug-check-models": False, "check-proofs": False, "check-unsat-cores": False,
-    "proof-check": True, "proof-granularity": True,
-    "quiet": False, "verbose": False, "verbosity": True, "print-success": False,
+    "output": True, "print-success": False, "print-inst": True, "print-inst-full": False,
     "tlimit": True, "tlimit-per": True, "rlimit": True, "rlimit-per": True,
 }
 # the short forms among them
-IGNORED_SHORT = {"o": "output", "q": "quiet", "v": "verbose"}
+IGNORED_SHORT = WONT_SUPPORT_SHORT | {"o": "output", "i": "incremental"}
 
 
 def used_options(line):
@@ -129,6 +144,11 @@ def used_options(line):
             if IGNORED[IGNORED_SHORT[t[1]]]:
                 i += 1
             continue
+        elif re.fullmatch(r"-[A-Za-z]{2,}", t):
+            # grouped Boolean short options (`-qm`)
+            t = "-" + "".join(c for c in t[1:] if c not in IGNORED_SHORT)
+            if t == "-":
+                continue
         out.append(t)
     return " ".join(shlex.quote(t) for t in out)
 

@@ -1,4 +1,3 @@
-; COMMAND-LINE: --ee-mode=central
 ; EXPECT: sat
 (set-logic QF_SLIA)
 (declare-fun x () String)

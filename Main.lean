@@ -192,14 +192,14 @@ def help : String :=
   "\n" ++ "\n".intercalate own ++ "\n" ++ Help.cvc5Supported
 
 /-- The cvc5 options of the command line and of the script's `set-option`s
-(an unknown key in a script is not one: cvc5 answers `unsupported`), checked
-by cvc5's rules for safe mode, and applied to the options of the run. -/
+checked (`Cvc5Opt.checkSettings`) and applied to the options of the run. -/
 def applyCvc5Options (cli : Array Cvc5Opt.Setting) (sc : Script) (o : Options) : Except String Options := do
   let mut all := cli
   for (k, v) in sc.options do
-    let some s := Cvc5Opt.find? k | continue
+    Cvc5Opt.checkRefused k
+    let some s := Cvc5Opt.find? k | continue  -- `main` answers `unsupported`
     all := all.push { key := s.key, value := ← Cvc5Opt.normalize s v }
-  Cvc5Opt.checkSafe all
+  Cvc5Opt.checkSettings all
   let a ← Cvc5Opt.apply all { pp := o.pp }
   return { o with pp := a.pp,
                   produceModels := a.produceModels.getD o.produceModels,
@@ -278,6 +278,9 @@ def main (args : List String) : IO UInt32 := do
   let opts ← match applyCvc5Options cvc5Opts sc opts with
     | .ok o => pure o
     | .error e => IO.eprintln s!"telos: option: {e}"; return 1
+  -- SMT-LIB's answer to an option the solver does not have, as cvc5's
+  for (k, _) in sc.options do
+    if (Cvc5Opt.find? k).isNone then IO.println "unsupported"
   if let some t := opts.replay then
     let trace ← IO.FS.readFile t
     match replayScript input trace opts.theoryEventsEE with
