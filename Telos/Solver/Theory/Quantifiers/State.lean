@@ -518,7 +518,8 @@ def setTermInactive (n : Node) : M Unit :=
 /-- `TermDb::reset` at full effort and last call: the round's data cleared.
 cvc5 also marks the terms of the facts relevant here (`setHasTerm`); telos marks
 them when each fact is asserted, at its level (`Engine.markRelevant`), which
-gives the same relevant terms at each reset. -/
+gives the same relevant terms at each reset. The terms of the facts that
+theories infer are marked by both when the fact is asserted. -/
 def resetTermDb : M Unit :=
   modifyRd fun r => { r with funTrie := {}, ufTermsDone := {}, eqcTrie := {}, argReps := {}, relDom := {} }
 

@@ -32,4 +32,5 @@
 (assert 1 THEORY_ARITH (not (= x y)))
 (check 1 THEORY_ARITH EFFORT_STANDARD)
 (conflict 1 THEORY_ARITH ARITH_CONF_TRICHOTOMY (let ((_let_1 (+ x (* (- 1) y)))) (and (not (= x y)) (not (>= _let_1 1)) (>= _let_1 0))))
+(conflict-clause 1 THEORY_ARITH ARITH_CONF_TRICHOTOMY (let ((_let_1 (+ x (* (- 1) y)))) (not (and (not (>= _let_1 1)) (>= _let_1 0) (not (= x y))))))
 unsat

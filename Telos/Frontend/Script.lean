@@ -171,11 +171,11 @@ where
       | none => .atom a
     | .expr xs => .expr (xs.map (subst σ))
 
-/-- A quoted symbol `|x|` of a simple symbol `x`, as `x`. -/
+/-- A quoted symbol `|x|` that needs no bars, as `x`. -/
 def unquote (a : String) : String :=
   if 3 ≤ a.length && a.front == '|' && a.back == '|' then
     let x := ((a.drop 1).dropEnd 1).toString
-    if isSimpleSymbol x then x else a
+    if isUnquotedSymbol x && !Elab.reserved x then x else a
   else a
 
 /-- The terms named by `(! t :named n)` in `s`, outside binders. -/

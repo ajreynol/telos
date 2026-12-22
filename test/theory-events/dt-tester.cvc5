@@ -7,9 +7,11 @@
 (check 1 THEORY_UF EFFORT_STANDARD)
 (propagate 1 THEORY_BUILTIN (= nil y))
 (propagate 1 THEORY_BUILTIN (= nil y))
+(assert 1 THEORY_DATATYPES (= nil y))
 (propagate 1 THEORY_BUILTIN (= nil y))
 (propagate 1 THEORY_BUILTIN (= nil y))
 (check 1 THEORY_DATATYPES EFFORT_STANDARD)
 (propagate 1 THEORY_BUILTIN ((_ is cons) y))
 (conflict 1 THEORY_DATATYPES DATATYPES_TESTER_CONFLICT (and ((_ is cons) y) (= nil y)))
+(conflict-clause 1 THEORY_DATATYPES DATATYPES_TESTER_CONFLICT (not (and ((_ is cons) y) (= nil y))))
 unsat

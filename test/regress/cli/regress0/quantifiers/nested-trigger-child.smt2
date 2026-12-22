@@ -1,0 +1,16 @@
+; EXPECT: unsat
+; The nested pattern has a candidate only for one of the terms.
+(set-logic UF)
+(declare-sort U 0)
+(declare-fun f (U U) U)
+(declare-fun g (U) U)
+(declare-fun p (U U) Bool)
+(declare-const a U)
+(declare-const b U)
+(declare-const c U)
+(declare-const d U)
+(assert (forall ((x U) (y U)) (! (p x (f x (g y))) :pattern ((f x (g y))))))
+(assert (not (p a (f a c))))
+(assert (not (p b (f b d))))
+(assert (= (g a) d))
+(check-sat)

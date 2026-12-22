@@ -46,6 +46,7 @@
 (propagate 2 THEORY_BUILTIN (not (set.member z A)))
 (propagate 2 THEORY_BUILTIN (set.member z @purify_2))
 (conflict 2 THEORY_SETS SETS_MEM_EQ_CONFLICT (and (set.member z @purify_2) (= @purify_2 (as set.empty (Set E)))))
+(conflict-clause 2 THEORY_SETS SETS_MEM_EQ_CONFLICT (let ((_let_1 (set.minus (set.singleton z) (set.inter A C)))) (not (and (set.member z @purify_2) (= (as set.empty (Set E)) _let_1) (= _let_1 @purify_2)))))
 (pop 1)
 (assert 1 THEORY_SETS (not (set.member z @purify_2)))
 (assert 1 THEORY_SETS (set.member z A))

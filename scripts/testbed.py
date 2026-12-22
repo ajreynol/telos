@@ -69,7 +69,8 @@ import cvc5pin  # noqa: E402
 TELOS = ROOT / ".lake/build/bin/telos"
 # What telos ports: cvc5's MiniSat and its central equality engine (cvc5's
 # defaults are CaDiCaL and the distributed engine).
-CVC5_OPTS = ["--safe-mode=safe", "--sat-solver=minisat", "--ee-mode=central"]
+EE_MODE = "--ee-mode=central"
+CVC5_OPTS = ["--safe-mode=safe", "--sat-solver=minisat", EE_MODE]
 LOGOS_PACKAGE = ROOT / ".lake/packages/Cpc"
 LOGOS = LOGOS_PACKAGE / ".lake/build/bin/logos"
 # The CPC signature, for Ethos (`check --ethos`), as Logos's pin has it.
@@ -296,7 +297,14 @@ def compile_list(a):
     cands, why = candidates(base)
 
     def one(c):
-        st, out, err, secs = run([a.cvc5, *CVC5_OPTS, *shlex.split(c[1]), input_file(base, c[0])], a.timeout)
+        def solve(opts):
+            return run([a.cvc5, *opts, *shlex.split(c[1]), input_file(base, c[0])], a.timeout)
+
+        st, out, err, secs = solve(CVC5_OPTS)
+        # Safe mode allows one regular option, and the equality engine's is one:
+        # a regression with its own runs with cvc5's default engine.
+        if st is not None and "cannot set two regular options" in (out + err).lower():
+            st, out, err, secs = solve([o for o in CVC5_OPTS if o != EE_MODE])
         if st is None:
             return c, "timeout", secs, ""
         # (a get-value with no models, for want of the regression's options, is no matter)

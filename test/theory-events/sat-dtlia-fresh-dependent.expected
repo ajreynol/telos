@@ -40,6 +40,7 @@
 (propagate 2 THEORY_BUILTIN (not (= inil l)))
 (propagate 2 THEORY_BUILTIN (not (= inil l)))
 (propagate 2 THEORY_BUILTIN (not (= inil l)))
+(assert 2 THEORY_DATATYPES (not (= inil l)))
 (check 2 THEORY_ARITH EFFORT_STANDARD)
 (check 2 THEORY_DATATYPES EFFORT_STANDARD)
 (propagate 2 THEORY_BUILTIN ((_ is icons) l))

@@ -1,0 +1,5 @@
+true
+(str.contains x "a")
+(str.contains x "a1b")
+false
+(str.++ "b" (str.from_int n) x)

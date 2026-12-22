@@ -118,15 +118,15 @@ def withPats (ipl : Node) : Node → Option Node
     some (.app (.kind .NOT) #[.app (.kind .FORALL) #[vs, body, ipl]])
   | _ => none
 
-/-- The step `f` on the quantifier `n` without its pattern list; with `keep`,
-the list put back on the result. -/
-def viaStripped (n : Node) (keep : Bool) (f : (m : Node) → Option (Rw m)) : Option (Rw n) := do
+/-- The step `f` on the quantifier `n` without its pattern list, the list put
+back on the results that `keep` accepts. -/
+def viaStripped (n : Node) (keep : Node → Bool) (f : (m : Node) → Option (Rw m)) : Option (Rw n) := do
   let ipl ← pats? n
   let s := stripPats n
   let r₀ ← f s
   let c ← byQuantRewrite .patterns n s
   let r ← c.next? fun m => if h : s = m then some (h ▸ r₀) else none
-  if !keep then return r
+  if !keep r.1 then return r
   r.next? fun m => match withPats ipl m with
     | some m' => byQuantRewrite .patterns m m'
     | none => some (Rw.id m)
@@ -402,10 +402,12 @@ def condSplit (n : Node) : Option (Rw n) := do
 `x` eliminated. Certified as cvc5's proofs do: `x` moved last
 (`quant_var_reordering`) and split off (`quant-merge-prenex`, reversed), the
 disjunct moved first (`aci_norm`) and written `(not (= x t))` using its
-equality certificate, then `quant-var-elim-eq`. -/
-def varElim (rw : (m : Node) → Rw m) (n : Node) : Option (Rw n) := do
+equality certificate, then `quant-var-elim-eq`. Only an `eligible` variable is
+eliminated. -/
+def varElim (rw : (m : Node) → Rw m) (n : Node) (eligible : Node → Bool := fun _ => true) :
+    Option (Rw n) := do
   let (_, vs, body) ← quant? n
-  let (i, x, t, proof) ← findVarElim vs body
+  let (i, x, t, proof) ← findVarElim (vs.filter eligible) body
   let others := vs.filter (· != x)
   let disjuncts := if body.getKind == .OR then body.getChildren else #[body]
   let d := disjuncts[i]!
@@ -698,11 +700,12 @@ Certified as cvc5's proofs do: `v` split off as for variable elimination, the
 `(or (forall (v) E) K)` (`quant-miniscope-or`), `(forall (v) E)` to `false` by
 `refute`, and `(or false K)` to `K` (`aci_norm`). For one bound, the value of
 `v` makes it constant (`falsifier`, and `rw` rewrites it to `false`); for
-several, it is `ineqChain`. -/
-def ineqElim (rw : (m : Node) → Rw m) (n : Node) : Option (Rw n) := do
+several, it is `ineqChain`. Only an `eligible` variable is eliminated. -/
+def ineqElim (rw : (m : Node) → Rw m) (n : Node) (eligible : Node → Bool := fun _ => true) :
+    Option (Rw n) := do
   let (_, vs, body) ← quant? n
   let disjuncts := if body.getKind == .OR then body.getChildren else #[body]
-  let (v, small, bds) ← ineqVar vs disjuncts
+  let (v, small, bds) ← ineqVar (vs.filter eligible) disjuncts
   let real := Arith.isReal v
   let elim := bds.map (·.idx)
   let lits := (bds.map (·.lit)).toArray
@@ -945,10 +948,60 @@ def prenex (n : Node) : Option (Rw n) := do
   if b == b₁ then return ← prenexBare n
   (byQuantRewrite .patterns n (mkQuant k xs b)).bind (·.next? prenexBare)
 
+/-- The variables that occur in the body of a quantifier. -/
+def bodyVars (n : Node) : List Node := ((quant? n).map (·.2.2.vars)).getD []
+
+/-- `(forall vs F)` with those of its variables that are `used`, or `F` itself
+when none is (`computeArgVec2`). Certified by moving the others last
+(`quant_var_reordering`) and splitting them off (`quant-merge-prenex`,
+reversed). -/
+def dropUnusedPats (used : Node → Bool) (n : Node) : Option (Rw n) := do
+  let (_, vs, body) ← quant? n
+  let (active, unused) := vs.partition used
+  if unused.isEmpty then none
+  if active.isEmpty then return ← dropUnused n
+  let vs' := active ++ unused
+  let r ← if vs == vs' then some (Rw.id n)
+    else byQuantRewrite .varReordering n (mkQuant .FORALL vs' body)
+  let r ← r.next? fun m =>
+    byQuantRewrite .splitPrenex m (mkQuant .FORALL active (mkQuant .FORALL unused body))
+  r.next? fun m => congrBody? m fun q => (dropUnused q).getD (Rw.id q)
+
+/-- `COMPUTE_VAR_ELIMINATION` on a quantifier with the pattern list `ipl`. The
+patterns are kept as written while the body has a variable: substituting into
+them could make them unusable. So when the variable eliminated occurs in them,
+one that does not is eliminated instead, if there is one. The attributes alone
+(a `:qid`) are dropped.
+
+For an equality, cvc5 looks for variables in the body with the solved literal
+`(not (= t t))` still there, so in effect in the body before the step. -/
+def varElimPats (rw : (m : Node) → Rw m) (n ipl : Node) : Option (Rw n) :=
+  if !hasPattern ipl then
+    let drop (_ : Node) := false
+    (viaStripped n drop (varElim rw)).orElse fun _ => viaStripped n drop (ineqElim rw)
+  else
+    let iplVars := ipl.vars
+    let absent (v : Node) : Bool := !iplVars.contains v
+    let before := bodyVars (stripPats n)
+    let hasVar (used : List Node) (m : Node) : Bool :=
+      ((quant? m).map (·.2.1.any used.contains)).getD false
+    let dropFrom (used : List Node) {m : Node} (r : Rw m) : Rw m :=
+      if !hasVar used r.1 then (r.next? dropUnused).getD r
+      else (r.next? (dropUnusedPats fun v => used.contains v || iplVars.contains v)).getD r
+    match viaStripped n (hasVar before) (varElim rw) with
+    | none => viaStripped n (fun m => hasVar (bodyVars m) m) (ineqElim rw · absent)
+    | some r =>
+      let left := ((stripPats r.1).getChildren[0]?.map (·.getChildren)).getD #[]
+      let vs := ((quant? (stripPats n)).map (·.2.1)).getD #[]
+      if (pats? r.1).isNone || vs.all (fun v => absent v || left.contains v) then some r
+      else
+        (viaStripped n (hasVar before) fun m => (varElim rw m absent).map (dropFrom before)).orElse
+          fun _ => viaStripped n (fun m => hasVar (bodyVars m) m) fun m =>
+            (ineqElim rw m absent).map fun r => dropFrom (bodyVars r.1) r
+
 /-- `rewriteForall` on a quantifier with patterns (cvc5's `doOperation`): the
-steps that keep them (`COMPUTE_ELIM_SYMBOLS`, `COMPUTE_COND_SPLIT`), those that
-drop them (variable elimination: `computeOperation` keeps them only if no
-variable goes); no miniscoping or prenexing with a pattern
+steps that keep them (`COMPUTE_ELIM_SYMBOLS`, `COMPUTE_COND_SPLIT`, variable
+elimination: `varElimPats`), those that drop them; no miniscoping or prenexing with a pattern
 (`miniscope-quant-user`, `prenex-quant-user` off), unless the body has no
 variable. -/
 def rewriteForallPats (rw : (m : Node) → Rw m) (n : Node) (ipl : Node)
@@ -968,12 +1021,11 @@ def rewriteForallPats (rw : (m : Node) → Rw m) (n : Node) (ipl : Node)
         fun _ => congrBody? n Nnf.nnf,
         -- (the list is kept when only unused variables go, a quantifier the
         -- result: `computeArgVec2`, `mkForAll`; a split drops it)
-        fun _ => if structural then viaStripped n true miniscope else none,
-        fun _ => if structural && !strict then viaStripped n false prenex else none,
-        fun _ => if strict then none else viaStripped n false (varElim rw),
-        fun _ => if patterned then none else viaStripped n false (ineqElim rw),
+        fun _ => if structural then viaStripped n (fun _ => true) miniscope else none,
+        fun _ => if structural && !strict then viaStripped n (fun _ => false) prenex else none,
+        fun _ => if strict then none else varElimPats rw n ipl,
         fun _ => if strict then none else dtVarExpand n,
-        fun _ => if strict then none else viaStripped n true condSplit]
+        fun _ => if strict then none else viaStripped n (fun _ => true) condSplit]
 
 def rewriteForall (rw : (m : Node) → Rw m) (n : Node)
     (strictUserPatterns : Bool := false) : RewriteResponse n :=
@@ -1011,7 +1063,7 @@ def rewriteExists (n : Node) : RewriteResponse n :=
   | none =>
     -- with patterns, kept (`EXISTS_ELIM`)
     if (pats? n).isSome then
-      respond .REWRITE_AGAIN_FULL (viaStripped n true fun m => match quant? m with
+      respond .REWRITE_AGAIN_FULL (viaStripped n (fun _ => true) fun m => match quant? m with
         | some (_, vs, body) => byQuantRewrite .existsElim m (notNode (mkQuant .FORALL vs (notNode body)))
         | none => none)
     else .done n

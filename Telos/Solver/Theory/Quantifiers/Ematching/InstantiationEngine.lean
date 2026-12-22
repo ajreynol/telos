@@ -230,10 +230,15 @@ mutual
     let some mp := gn.matchPattern | return -2
     if gn.cg.isNone then return -2
     let c ← gctx
-    let mut success := true
-    let mut prev : Array Nat := #[]
     let mcs := mp.getChildren
     let tcs := t.getChildren
+    -- each nested pattern must have a candidate in the class of its argument,
+    -- before a variable is bound
+    for i in [0:gn.children.size] do
+      if !(← emResetGen gn.children[i]! (some tcs[gn.childIndex[i]!]!)) || (← inConflict) then
+        return -1
+    let mut success := true
+    let mut prev : Array Nat := #[]
     for i in [0:mcs.size] do
       let ct := gn.childTypes[i]!
       if ct ≥ 0 then
@@ -270,12 +275,7 @@ mutual
           if !(← imSet v tm) then success := false
           else if addToPrev then prev := prev.push v
     let mut ret : Int := -1
-    if success then
-      for i in [0:gn.children.size] do
-        if !(← emResetGen gn.children[i]! (some tcs[gn.childIndex[i]!]!)) then
-          success := false
-          break
-      if success then ret ← emContinue g
+    if success then ret ← emContinue g
     if ret < 0 then
       for v in prev do imReset v
     return ret
@@ -365,12 +365,23 @@ partial def simpleRec (s : Simple) (argIndex : Nat) (tat : Trie) : GM Unit := do
     return
   if let some (_, v) := s.varNum.find? (·.1 == argIndex) then
     if v != -1 then
+      -- a ground argument after the variable: its edge is followed first, so
+      -- that the variable is bound only to what has it
+      let next := argIndex + 1
+      let ground : Option Node := match cs[next]?, s.varNum.find? (·.1 == next) with
+        | some g, none => some (c.rep g)
+        | some g, some (_, v') => if v' == -1 then some (c.rep g) else none
+        | none, _ => none
+      let next := if ground.isSome then next + 1 else next
       for (k, child) in tat.data do
+        let some child := (match ground with
+          | some g => child.find? c.lt g
+          | none => some child) | continue
         let vn := v.toNat
         let wasSet := (← get).m[vn]!.isSome
         if !(← imSet vn k) then continue
         if ← inConflict then break
-        simpleRec s (argIndex + 1) child
+        simpleRec s next child
         if !wasSet then imReset vn
         if ← inConflict then break
       return

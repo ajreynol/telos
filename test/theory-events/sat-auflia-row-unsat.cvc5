@@ -51,7 +51,8 @@
 (propagate 2 THEORY_BUILTIN (= i k))
 (propagate 2 THEORY_BUILTIN (= i k))
 (conflict 2 THEORY_BUILTIN EQ_CONSTANT_MERGE (let ((_let_1 (store a i 5))) (let ((_let_2 (select (store _let_1 j 7) k))) (and (= _let_2 (select _let_1 k)) (= i k) (= _let_2 3)))))
-(explain 2 (not (= (select a k) (select (store a i 5) k))) (let ((_let_1 (store a i 5))) (let ((_let_2 (select (store _let_1 j 7) k))) (and (= _let_2 3) (not (= (select a k) 3)) (= _let_2 (select _let_1 k))))))
+(conflict-clause 2 THEORY_BUILTIN EQ_CONSTANT_MERGE (let ((_let_1 (store a i 5))) (let ((_let_2 (select (store _let_1 j 7) k))) (not (and (= _let_2 (select _let_1 k)) (= i k) (= _let_2 3))))))
+(explain 2 (not (= (select a k) (select (store a i 5) k))) (let ((_let_1 (store a i 5))) (let ((_let_2 (select (store _let_1 j 7) k))) (and (not (= (select a k) 3)) (= _let_2 3) (= _let_2 (select _let_1 k))))))
 (pop 1)
 (prereg 1 (>= (+ j (* (- 1) k)) 0))
 (prereg 1 (>= (+ j (* (- 1) k)) 1))
@@ -67,4 +68,5 @@
 (propagate 1 THEORY_BUILTIN (= j k))
 (propagate 1 THEORY_BUILTIN (= j k))
 (conflict 1 THEORY_BUILTIN EQ_CONSTANT_MERGE (and (= j k) (= (select (store (store a i 5) j 7) k) 3)))
+(conflict-clause 1 THEORY_BUILTIN EQ_CONSTANT_MERGE (not (and (= j k) (= (select (store (store a i 5) j 7) k) 3))))
 unsat

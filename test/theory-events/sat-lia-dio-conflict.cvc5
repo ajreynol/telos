@@ -18,4 +18,5 @@
 (check 1 THEORY_ARITH EFFORT_STANDARD)
 (check 1 THEORY_ARITH EFFORT_FULL)
 (conflict 1 THEORY_ARITH ARITH_BLACK_BOX (let ((_let_1 (+ (* 2 w) (* (- 2) x) y))) (let ((_let_2 (+ (* 3 w) (* (- 1) x) (* 3 y)))) (and (not (>= w 0)) (>= w (- 1)) (not (>= _let_2 (- 3))) (>= _let_2 (- 4)) (not (>= _let_1 0)) (>= _let_1 (- 1))))))
+(conflict-clause 1 THEORY_ARITH ARITH_BLACK_BOX (let ((_let_1 (+ (* 2 w) (* (- 2) x) y))) (let ((_let_2 (+ (* 3 w) (* (- 1) x) (* 3 y)))) (not (and (not (>= w 0)) (>= w (- 1)) (not (>= _let_2 (- 3))) (>= _let_2 (- 4)) (not (>= _let_1 0)) (>= _let_1 (- 1)))))))
 unsat

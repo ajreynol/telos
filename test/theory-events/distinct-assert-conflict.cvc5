@@ -14,6 +14,7 @@
 (check 3 THEORY_UF EFFORT_STANDARD)
 (propagate 3 THEORY_BUILTIN (not (= x1 x2)))
 (conflict 3 THEORY_UF UF_DISTINCT_DEQ (and (= x5 x8) (distinct x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11)))
+(conflict-clause 3 THEORY_UF UF_DISTINCT_DEQ (not (and (= x5 x8) (distinct x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11))))
 (pop 2)
 (pop 1)
 (assert 1 THEORY_UF (distinct x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11))

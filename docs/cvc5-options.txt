@@ -1,4 +1,4 @@
-cvc5's safe-mode options in telos (cvc5 eb3d845132)
+cvc5's safe-mode options in telos (cvc5 8290dee7cb)
 [r] marks regular options, of which safe mode allows one.
 
 Implemented (25):
@@ -119,7 +119,7 @@ May be supported in the future (86); until then, only cvc5's default is accepted
   --[no-]uf-ss-fair [r]
   --[no-]uf-lazy-ll [r]
 
-Won't be supported (68); any use is an error:
+Won't be supported (67); any use is an error:
 
  telos has one SAT solver and one equality engine, and strings are always fully enabled:
   --bv-sat-solver=cryptominisat|cadical|kissat [r]
@@ -142,7 +142,6 @@ Won't be supported (68); any use is an error:
 
  telos's proofs have one form:
   --[no-]proof-print-conclusion
-  --proof-granularity=macro|rewrite|theory-rewrite|dsl-rewrite|dsl-rewrite-strict
   --[no-]proof-chain-m-res [r]
   --[no-]opt-res-reconstruction-size [r]
   --[no-]proof-print-reference

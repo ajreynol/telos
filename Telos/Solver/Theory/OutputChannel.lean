@@ -54,6 +54,12 @@ def markKey (T : Theory) (lit : Node) : Key :=
   else if T == .THEORY_ARRAYS then ⟨Node.mkNode .OR #[lit]⟩
   else ⟨lit⟩
 
+/-- The key that records that the theory of the type of the equality `lit`
+received it, for a theory that explains by the central equality engine and does
+not own the equality. (An equality has one such theory, and a unary `xor`
+cannot be a literal.) -/
+def typeMarkKey (lit : Node) : Key := ⟨Node.mkNode .XOR #[lit]⟩
+
 /-- An equality literal with its sides swapped. -/
 def flipEq : Node → Node
   | .app (.kind .EQUAL) #[a, b] => Node.eqNode b a
@@ -124,12 +130,25 @@ def assertShared (T : Theory) (lit : Node) : EngineM Unit := do
   -- (cvc5's record is keyed by the literal itself; the flipped equality is
   -- also taken as given while telos's orientation of equalities between
   -- applications only approximates cvc5's node ids)
-  let marked := (← get).markedBuiltin
-  if marked.contains (markKey T norm) then return
-  if !(← read).stringsSolver && marked.contains (markKey T (flipEq norm)) then return
-  modify fun s => { s with markedBuiltin := s.markedBuiltin.insert (markKey T norm),
-                           sharedLog := s.sharedLog.push (.markedBuiltin (markKey T norm)),
-                           factsAsserted := true,
+  let c ← read
+  let mark (key : Node → Key) : EngineM Bool := do
+    let marked := (← get).markedBuiltin
+    if marked.contains (key norm) then return false
+    if !c.stringsSolver && marked.contains (key (flipEq norm)) then return false
+    modify fun s => { s with markedBuiltin := s.markedBuiltin.insert (key norm),
+                             sharedLog := s.sharedLog.push (.markedBuiltin (key norm)) }
+    return true
+  let mut doAssert ← mark (markKey T)
+  -- The mark of a theory that uses the central equality engine only records
+  -- whether that engine knows the literal. If the owner of the equality is not
+  -- the theory of its type (`--theoryof-mode=term`), that theory gets it too.
+  if markKey T norm == ⟨norm⟩ then
+    let atom := (atomOf norm).1
+    let typeT := (atom.getChildren[0]?.bind (·.typeHint)).map fun ty =>
+      Theory.ofTheoryId (Preprocess.typeTheoryOf c.usortArrays ty)
+    if typeT == some T && c.theoryOf atom != T then doAssert ← mark typeMarkKey
+  if !doAssert then return
+  modify fun s => { s with factsAsserted := true,
                            used := if s.used.contains T then s.used else s.used.push T }
   emit (.assert (← level) T norm)
   if T == .THEORY_ARITH then
@@ -181,7 +200,11 @@ def processNotes (notes : Array Uf.EE.Note) : EngineM Unit := do
           modify fun s => { s with satLemmaQueue := s.satLemmaQueue.push (Uf.EE.mkAnd exp, true, some (.constants a b), pure none),
                                    outputUsed := true, lemmasAdded := true }
       modify fun s => { s with inConflict := true, theoryConflict := true }
-    | .fact T id lit exp => emit (.fact (← level) T id lit exp)
+    | .fact T id lit exp =>
+      emit (.fact (← level) T id lit exp)
+      -- the terms of a fact that a theory infers are relevant too
+      -- (`Valuation::notifyInternalFact`)
+      markRelevant (atomOf lit).1
     | .skolem k => emit (.skolem k)
     | .lemma T id lem =>
       emit (.lemma (← level) T id lem)
@@ -220,6 +243,8 @@ def processNotes (notes : Array Uf.EE.Note) : EngineM Unit := do
       -- there (a replay skips the trace's copy)
       if tag == Theory.THEORY_DATATYPES.tag then
         assertShared .THEORY_DATATYPES lit
+      else if tag == Theory.THEORY_SETS.tag && (← read).theories.contains .THEORY_SETS then
+        assertShared .THEORY_SETS lit
       else if tag == Theory.THEORY_ARITH.tag && (← read).arithSolver then
         assertShared .THEORY_ARITH lit
       else if tag == Theory.THEORY_STRINGS.tag && (← read).stringsSolver then

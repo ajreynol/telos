@@ -1,7 +1,7 @@
-# cvc5 1.4.3.dev+main@a307c0f79e [git a307c0f79e on branch main]
-# cvc5 inputs 7ad5bafeb4702c37c24050d214f87e09e398b3ca
+# cvc5 1.5.1.dev+main@8290dee7cb [git 8290dee7cb on branch main]
+# cvc5 inputs 8290dee7cb474f29862b9165c7c69a7d7fc47535
 # timeout 20
-# regressions /home/andrew-reynolds/ai-dev/cvc5-ai/test/regress/cli
+# regressions /home/andrew-reynolds/ai-dev/tmp/cvc5-main/test/regress/cli
 # file	options	expected	cvc5 (safe mode)	seconds
 regress0/arith-bv-conv-ineq-rewrites.smt2		unsat	unsat	0.0
 regress0/arith/arith-eq.smt2		unsat	unsat	0.0
@@ -19,14 +19,19 @@ regress0/arith/bug569.smt2		unsat	unsat	0.0
 regress0/arith/dd-10890-round-robin.smt2		sat	sat	0.0
 regress0/arith/dd_59_static_learn.smt2		unsat	unsat	0.0
 regress0/arith/dd_cs_dekker.smt2		unsat	unsat	0.0
+regress0/arith/dio-lemma-to-real-eq.smt2		unsat	unsat	0.0
 regress0/arith/div-chainable.smt2		sat	sat	0.0
+regress0/arith/div-to-real-const-proof.smt2		unsat	unsat	0.0
 regress0/arith/div.01.smt2		unsat	unsat	0.0
 regress0/arith/div.02.smt2		sat	sat	0.0
 regress0/arith/div.04.smt2		unsat	unsat	0.0
 regress0/arith/div.05.smt2		sat	sat	0.0
 regress0/arith/div.07.smt2		unsat	unsat	0.0
 regress0/arith/divisible-unsat.smt2		unsat	unsat	0.0
+regress0/arith/int-eq-conflict-mixed-sum.smt2		unsat	unsat	0.0
 regress0/arith/int-eq-conflict-simple.smt2		unsat	unsat	0.0
+regress0/arith/int-geq-tighten-mixed-sum.smt2		unsat	unsat	0.0
+regress0/arith/int-geq-tighten-mixed-sum2.smt2		unsat	unsat	0.0
 regress0/arith/int-geq-tighten-simple.smt2		unsat	unsat	0.0
 regress0/arith/integers/arith-int-014.cvc.smt2		sat	sat	0.0
 regress0/arith/integers/arith-int-015.cvc.smt2		sat	sat	0.0
@@ -46,13 +51,16 @@ regress0/arith/issue8805-mixed-var-elim.smt2		sat	sat	0.0
 regress0/arith/issue9427-cdiv-neg.smt2		unsat	unsat	0.1
 regress0/arith/issue9643.smt2		sat	sat	0.0
 regress0/arith/ite-lift.smt2		unsat	unsat	0.0
+regress0/arith/lazy-prereg-to-int-rewrite.smt2	--preregister-mode=lazy	unsat	unsat	0.0
 regress0/arith/mod-neg-rewrite.smt2		unsat	unsat	0.0
 regress0/arith/mod-simp.smt2		unsat	unsat	0.0
 regress0/arith/mod.01.smt2		sat	sat	0.0
 regress0/arith/mult.01.smt2		unsat	unsat	0.0
 regress0/arith/non-normal.smt2		sat	sat	0.0
-regress0/arith/proj-issue301-is-int-abs.smt2		sat	sat	0.0
+regress0/arith/proj-issue301-is-int-abs.smt2		sat	sat	9.6
 regress0/arith/proj-issue780-arith-mult-pf.smt2		unsat	unsat	0.0
+regress0/arith/static-learn-iteconst-flip-eq.smt2		unsat	unsat	0.0
+regress0/arith/static-learn-iteconst-flip.smt2		unsat	unsat	0.0
 regress0/arr1.smt2		unsat	unsat	0.0
 regress0/arrays/arrays0.smt2		unsat	unsat	0.0
 regress0/arrays/arrays1.smt2		unsat	unsat	0.0
@@ -75,6 +83,7 @@ regress0/arrays/issue12805-to-real-index-3.smt2		sat	sat	0.0
 regress0/arrays/issue12805-to-real-index.smt2		sat	sat	0.0
 regress0/arrays/issue13040-to-real-index-2.smt2		unsat	unsat	0.0
 regress0/arrays/issue13040-to-real-index.smt2		unsat	unsat	0.0
+regress0/arrays/issue13215-pp-row.smt2		unsat	unsat	0.0
 regress0/arrays/issue3813-massign-assert.smt2		sat	sat	0.0
 regress0/arrays/issue3814.smt2		sat	sat	0.0
 regress0/arrays/issue4240.smt2		sat	sat	0.0
@@ -102,6 +111,7 @@ regress0/aufbv/dd_644_ph7.smt2		unsat	unsat	0.0
 regress0/aufbv/issue3687-check-models-small.smt2		sat	sat	0.0
 regress0/aufbv/issue3737.smt2		sat	sat	0.0
 regress0/auflia/bug336.smt2		unsat	unsat	0.0
+regress0/block-model-invalidates-model.smt2		sat	sat	0.0
 regress0/bool/issue6717-ite-rewrite.smt2		sat	sat	0.0
 regress0/boolean-terms-bug-array.smt2		sat	sat	0.0
 regress0/boolean-terms.cvc.smt2		sat	sat	0.0
@@ -129,6 +139,8 @@ regress0/bug596.cvc.smt2		sat	sat	0.0
 regress0/bug596b.cvc.smt2		sat	sat	0.0
 regress0/bug639.smt2		unsat	unsat	0.0
 regress0/buggy-ite.smt2		sat	sat	0.0
+regress0/bv/ackermann-lemma-proof-nested.smt2	--bitblast=eager	unsat	unsat	0.0
+regress0/bv/ackermann-lemma-proof.smt2	--bitblast=eager	unsat	unsat	0.0
 regress0/bv/ackermann2.smt2	--bitblast=eager	unsat	unsat	0.0
 regress0/bv/ackermann4.smt2	--bitblast=eager	sat	sat	0.0
 regress0/bv/bitwise-and-simp.smt2		unsat	unsat	0.0
@@ -146,6 +158,7 @@ regress0/bv/bvsmod.smt2		unsat	unsat	0.0
 regress0/bv/bvule-elim-conv.smt2		sat	sat	0.0
 regress0/bv/bvult-large-triv.smt2		unsat	unsat	0.0
 regress0/bv/concat-extract-merge-adj-ex.smt2		unsat	unsat	0.0
+regress0/bv/concat-extract-merge-elab.smt2		unsat	unsat	0.0
 regress0/bv/core/constant_core.smt2		unsat	unsat	0.0
 regress0/bv/dd.773_sqlite3.smt2		unsat	unsat	0.0
 regress0/bv/dd.kmdf_osrusbfx2_exe_testapp.c.smt2		unsat	unsat	0.0
@@ -270,6 +283,7 @@ regress0/bv/inequality02.smt2		unsat	unsat	0.0
 regress0/bv/inequality03.smt2		unsat	unsat	0.0
 regress0/bv/inequality04.smt2		unsat	unsat	0.0
 regress0/bv/inequality05.smt2		sat	sat	0.0
+regress0/bv/issue11397.smt2		unsat	unsat	0.0
 regress0/bv/issue12336-xor-simp-s.smt2		unsat	unsat	0.0
 regress0/bv/issue12336-xor-simp.smt2		unsat	unsat	0.0
 regress0/bv/issue13039-2-concat.smt2		sat	sat	0.0
@@ -292,6 +306,7 @@ regress0/bv/proj-issue438-prerewrite-fixed-point.smt2		unsat	unsat	0.0
 regress0/bv/redand.smt2		sat	sat	0.0
 regress0/bv/redor.smt2		sat	sat	0.0
 regress0/bv/sizecheck.cvc.smt2		sat	sat	0.0
+regress0/bv/static-learn-pow2-proof.smt2		unsat	unsat	0.0
 regress0/bv/ubv-to-int-range.smt2		unsat	unsat	0.0
 regress0/bv/unsound1-reduced.smt2		sat	sat	0.0
 regress0/bv2nat-logic.smt2		sat	sat	0.0
@@ -316,6 +331,7 @@ regress0/datatypes/canExp-dtPendingMerge.smt2		unsat	unsat	0.0
 regress0/datatypes/cdt-enum-type-mismatch.smt2		sat	sat	0.0
 regress0/datatypes/conqueue-dt-enum-iloop.smt2		sat	sat	0.0
 regress0/datatypes/dd.pair-real-bool-const-conf.smt2		sat	sat	0.0
+regress0/datatypes/define-sort-param-dt.smt2		sat	sat	0.0
 regress0/datatypes/dt-2.6.smt2		sat	sat	0.0
 regress0/datatypes/dt-cons-eq-simple.smt2		unsat	unsat	0.0
 regress0/datatypes/dt-different-params.smt2		unsat	unsat	0.0
@@ -325,7 +341,9 @@ regress0/datatypes/dt-param-card4-bool-sat.smt2		sat	sat	0.0
 regress0/datatypes/dt-param-simple-unsat.smt2		unsat	unsat	0.0
 regress0/datatypes/dt-regular-nested-param.smt2		sat	sat	0.0
 regress0/datatypes/dt-sel-2.6.smt2		unsat	unsat	0.0
+regress0/datatypes/dt-tester-parametric-nullary.smt2		unsat	unsat	0.0
 regress0/datatypes/eq-clash-rec-find.smt2		unsat	unsat	0.0
+regress0/datatypes/eq-cond-deq-cons-proof.smt2		unsat	unsat	0.0
 regress0/datatypes/example-dailler-min.smt2		sat	sat	0.0
 regress0/datatypes/is_test.smt2		unsat	unsat	0.0
 regress0/datatypes/issue12794-inst-dropped-lemma.smt2		sat	sat	0.0
@@ -408,10 +426,11 @@ regress0/named-expr-use.smt2		unsat	unsat	0.0
 regress0/nl/all-logic.smt2		unsat	unsat	0.0
 regress0/nl/coeff-sat.smt2		sat	sat	0.0
 regress0/nl/combined-uf.smt2		unsat	unsat	0.0
-regress0/nl/dd_aprove496_nl_ext.smt2		sat	sat	0.1
-regress0/nl/issue10990-subst-model.smt2		sat	sat	0.0
-regress0/nl/issue11080-uf-div-perf.smt2		sat	sat	0.1
-regress0/nl/issue11535-mod-mult-factor.smt2		unsat	unsat	0.0
+regress0/nl/dd_aprove496_nl_ext.smt2		sat	sat	0.0
+regress0/nl/issue10990-subst-model.smt2		sat	timeout	20.0
+regress0/nl/issue11080-uf-div-perf.smt2		sat	timeout	20.0
+regress0/nl/issue11535-mod-mult-factor.smt2		unsat	unsat	0.1
+regress0/nl/issue11758.smt2		sat	sat	0.0
 regress0/nl/issue12239-subtype-elim.smt2		unsat	unsat	0.0
 regress0/nl/issue12296.smt2		sat	sat	0.0
 regress0/nl/issue12408-nl-fm.smt2		sat	sat	0.1
@@ -425,7 +444,7 @@ regress0/nl/issue8691-msum-subtypes.smt2		sat	sat	0.0
 regress0/nl/issue8692-idem-flatten.smt2		sat	sat	0.0
 regress0/nl/issue8744-int.smt2		sat	sat	0.0
 regress0/nl/issue8744-real.smt2		sat	sat	0.0
-regress0/nl/issue9420-mod-abs.smt2		unsat	unsat	0.0
+regress0/nl/issue9420-mod-abs.smt2		unsat	unsat	0.1
 regress0/nl/magnitude-wrong-1020-m.smt2	--nl-ext=full	sat	sat	0.0
 regress0/nl/mult-po.smt2	--nl-ext=full	sat	sat	0.0
 regress0/nl/nia-wrong-tl.smt2	--nl-ext=full	sat	sat	0.0
@@ -438,8 +457,9 @@ regress0/nl/proj-issue788-check-model.smt2		sat	sat	0.0
 regress0/nl/real-as-int.smt2	--solve-real-as-int	sat	sat	0.0
 regress0/nl/real-div-ufnra.smt2	--nl-ext=full --simplification=none	sat	sat	0.0
 regress0/nl/subs0-unsat-confirm.smt2	--nl-ext=full	unsat	unsat	0.0
+regress0/nl/subtype-elim-mult-pos-mixed.smt2		unsat	unsat	0.0
 regress0/nl/tpp-fail-pf-012921.smt2		unsat	unsat	0.0
-regress0/nl/very-easy-sat.smt2	--nl-ext=full	sat	sat	0.0
+regress0/nl/very-easy-sat.smt2	--nl-ext=full	sat	timeout	20.0
 regress0/nl/very-simple-unsat.smt2	--nl-ext=full	unsat	unsat	0.0
 regress0/opt-abd-no-use.smt2		sat	sat	0.0
 regress0/parallel-let.smt2		unsat	unsat	0.0
@@ -471,7 +491,6 @@ regress0/parser/non-strict-real-vs-int.smt2		sat	sat	0.0
 regress0/parser/quoted-define-fun.smt2		sat	sat	0.0
 regress0/parser/rational-tok.smt2		sat	sat	0.0
 regress0/parser/real-numerals.smt2		sat	sat	0.0
-regress0/parser/strict-numeral.smt2		sat	sat	0.0
 regress0/parser/strict-parsing-mixed-arith-3b.smt2		sat	sat	0.0
 regress0/parser/strings20.smt2		sat	sat	0.0
 regress0/parser/strings25.smt2		sat	sat	0.0
@@ -524,9 +543,13 @@ regress0/printer/unsat-core-dagify.smt2	--print-cores-full	unsat	unsat	0.0
 regress0/proj-issue750-real-to-int-safe.smt2		sat	sat	0.0
 regress0/proofs/RF-11-aci-norm-ndet.smt2		unsat	unsat	0.0
 regress0/proofs/alethe-contra-or-premise.smt2		unsat	unsat	0.0
+regress0/proofs/alpha-card-128-from-code.smt2	--strings-alpha-card=128	unsat	unsat	0.0
+regress0/proofs/alpha-card-128-to-code.smt2	--strings-alpha-card=128	unsat	unsat	0.0
 regress0/proofs/alpha-eq-bv-reorder-1.smt2		unsat	unsat	0.0
 regress0/proofs/alpha-eq-bv-reorder-2.smt2		unsat	unsat	0.0
 regress0/proofs/arith-dio-lemma-diseq-tighten.smt2		unsat	unsat	0.0
+regress0/proofs/arith-dio-lemma-gcd-conflict-bounds.smt2		unsat	unsat	0.0
+regress0/proofs/arith-dio-lemma-gcd-conflict.smt2		unsat	unsat	0.0
 regress0/proofs/arith-div-const-to-real.smt2		unsat	unsat	0.0
 regress0/proofs/arith-div-int-to-real.smt2		unsat	unsat	0.0
 regress0/proofs/arith-div-total-int-to-real.smt2		unsat	unsat	0.0
@@ -545,6 +568,7 @@ regress0/proofs/bvrewrite-extract.smt2		unsat	unsat	0.0
 regress0/proofs/bvrewrite-ite.smt2		unsat	unsat	0.0
 regress0/proofs/bvrewrite-shlbyconst.smt2		unsat	unsat	0.0
 regress0/proofs/com-galois-rewrite.smt2		unsat	unsat	0.0
+regress0/proofs/cpc-define-fun-sharing.smt2		unsat	unsat	0.0
 regress0/proofs/dd.1004_attack_star_union_char.smt2		unsat	unsat	0.0
 regress0/proofs/dd.63058_aa742630eef64f949de269382c1f9035_25_UFDTNIA.smt2		unsat	unsat	0.0
 regress0/proofs/dd.S715-026__dic_loop__ordering_buffers.adb_11_83_range_check___00.smt2		unsat	unsat	0.0
@@ -557,7 +581,7 @@ regress0/proofs/dd_BitsTricks-scala-9-xsimp.smt2		unsat	unsat	0.0
 regress0/proofs/dd_M301_array_norm_op.smt2		unsat	unsat	0.0
 regress0/proofs/dd_N627_fun_const.smt2		unsat	unsat	0.0
 regress0/proofs/dd_RND_6_22-subtypes-msum.smt2		unsat	unsat	0.0
-regress0/proofs/dd_ada_open.smt2		unsat	unsat	0.1
+regress0/proofs/dd_ada_open.smt2		unsat	unsat	0.0
 regress0/proofs/dd_alpha_eq_qpattern.smt2		unsat	unsat	0.0
 regress0/proofs/dd_bug787_beta_reduce.smt2		unsat	unsat	0.0
 regress0/proofs/dd_check_cc_bvxor_xsimp.smt2		unsat	unsat	0.0
@@ -571,6 +595,8 @@ regress0/proofs/dd_issue3481_beta_red.smt2		unsat	unsat	0.0
 regress0/proofs/dd_pf_739.smt2		unsat	unsat	0.0
 regress0/proofs/dd_spark_nnf_pf.smt2		unsat	unsat	0.0
 regress0/proofs/dd_textbook-sumeven-arith-rcons.smt2	--enum-inst	unsat	unsat	0.0
+regress0/proofs/define-fun-capture.smt2		unsat	unsat	0.0
+regress0/proofs/define-fun-inst.smt2		unsat	unsat	0.0
 regress0/proofs/dsl-cong-eval-cr.smt2		unsat	unsat	0.0
 regress0/proofs/dsl-no-eval.smt2		unsat	unsat	0.0
 regress0/proofs/dsl-rule-comp-types.smt2		unsat	unsat	0.0
@@ -578,8 +604,12 @@ regress0/proofs/dt-block-nested-ref.smt2		unsat	unsat	0.0
 regress0/proofs/dt-collapse-updater.smt2		unsat	unsat	0.0
 regress0/proofs/dt-cons-eq-clash-qfdt.smt2		unsat	unsat	0.0
 regress0/proofs/dt-cons-eq-clash-ufdt.smt2		unsat	unsat	0.0
+regress0/proofs/dt-inst-tuple-eq-refl.smt2		unsat	unsat	0.0
+regress0/proofs/dt-inst-tuple-nested.smt2		unsat	unsat	0.0
 regress0/proofs/dt-inst-tuple-no-tester.smt2		unsat	unsat	0.0
 regress0/proofs/dt-label-exh-cyclic-eq.smt2		unsat	unsat	0.0
+regress0/proofs/eo-re-inter-inclusion-comp.smt2		unsat	unsat	0.0
+regress0/proofs/eo-str-safe-approx-from-int-order.smt2		unsat	unsat	0.0
 regress0/proofs/equal-eval-rw_340.smt2		unsat	unsat	0.0
 regress0/proofs/eval-rhs.smt2		unsat	unsat	0.0
 regress0/proofs/exists-shadow-simple.smt2		unsat	unsat	0.0
@@ -595,10 +625,9 @@ regress0/proofs/issue12254-pf-arith-cm.smt2	--decision=stoponly --produce-proofs
 regress0/proofs/issue12255-cyclic-arith-rcons.smt2	--produce-proofs	sat	sat	0.0
 regress0/proofs/issue12355-cm-mixed-arith.smt2		unsat	unsat	0.0
 regress0/proofs/issue12574-check-proofs-int-to-bv.smt2		unsat	unsat	0.0
-regress0/proofs/issue12631-check-proofs-arith.smt2		sat	sat	0.3
 regress0/proofs/issue12632-datatypes-check-proofs.smt2		unsat	unsat	0.0
 regress0/proofs/issue12670-dt-ite-check-proofs.smt2		unsat	unsat	0.0
-regress0/proofs/issue12696-check-proofs-subtype.smt2		unsat	unsat	0.1
+regress0/proofs/issue12696-check-proofs-subtype.smt2		unsat	unsat	0.0
 regress0/proofs/issue12697-check-proofs-arith.smt2		unsat	unsat	0.0
 regress0/proofs/issue12708-check-proofs-arith-cm.smt2		unsat	unsat	0.0
 regress0/proofs/issue12709-open-sat-proof.smt2		unsat	unsat	0.0
@@ -615,12 +644,18 @@ regress0/proofs/issue9927.smt2		unsat	unsat	0.0
 regress0/proofs/lfsc-test-1.smt2		unsat	unsat	0.0
 regress0/proofs/macro-eq-const-eq.smt2		unsat	unsat	0.0
 regress0/proofs/macro-quant-prenex-simple.smt2		unsat	unsat	0.0
+regress0/proofs/mbqi-purify-uninterpreted-value.smt2	--mbqi	unsat	unsat	0.0
+regress0/proofs/mbqi-purify-uninterpreted-value.smt2	--mbqi-enum	unsat	unsat	0.0
 regress0/proofs/mod-total-256.smt2		unsat	unsat	0.0
 regress0/proofs/mod-total-mult.smt2		unsat	unsat	0.0
 regress0/proofs/no-proof-uc.smt2		unsat	unsat	0.0
 regress0/proofs/open-pf-datatypes.smt2		unsat	unsat	0.0
 regress0/proofs/pfcheck-ufdt-distro.smt2		unsat	unsat	0.0
 regress0/proofs/pfcheck_rw_441.smt2		unsat	unsat	0.0
+regress0/proofs/printer-bv-indexed-consts.smt2	--bv-print-consts-as-indexed-symbols	unsat	unsat	0.0
+regress0/proofs/printer-expr-depth.smt2	--expr-depth=1	unsat	unsat	0.0
+regress0/proofs/printer-unquoted-numeral-symbol.smt2		unsat	unsat	0.0
+regress0/proofs/printer-unquoted-reserved-symbol.smt2		unsat	unsat	0.0
 regress0/proofs/proj-issue326-nl-bounds-check.smt2		sat	sat	0.0
 regress0/proofs/proj-issue342-eager-checking-no-proof-checking.smt2		unsat	unsat	0.0
 regress0/proofs/proj-issue492-skolem-lemma-pf.smt2		sat	sat	0.0
@@ -640,11 +675,27 @@ regress0/proofs/qgu-fuzz-2-bool-chainres-checking.smt2		unsat	unsat	0.0
 regress0/proofs/qgu-fuzz-3-chainres-checking.smt2		unsat	unsat	0.0
 regress0/proofs/qgu-fuzz-4-bool-chainres-postprocessing-singleton.smt2		unsat	unsat	0.0
 regress0/proofs/qgu-fuzz-5-bool-open-sat.smt2		unsat	unsat	0.0
+regress0/proofs/re-char-in-str-star.smt2		unsat	unsat	0.0
 regress0/proofs/re-concat-star-repeat-fixpoint.smt2		unsat	unsat	0.0
 regress0/proofs/re-emp-star-eval.smt2		unsat	unsat	0.0
+regress0/proofs/re-inter-const-const-conflict.smt2		unsat	unsat	0.0
+regress0/proofs/re-inter-const-elim.smt2		unsat	unsat	0.0
 regress0/proofs/re-range-empty.smt2		unsat	unsat	0.0
 regress0/proofs/re-range-refl.smt2		unsat	unsat	0.0
+regress0/proofs/re-union-const-elim.smt2		unsat	unsat	0.0
 regress0/proofs/shadow_quant.smt2		unsat	unsat	0.0
+regress0/proofs/str-contains-cnst-split-leq-one.smt2		unsat	unsat	0.0
+regress0/proofs/str-contains-repl-self-tgt-leq-one.smt2		unsat	unsat	0.0
+regress0/proofs/str-contains-strip-from-int.smt2		unsat	unsat	0.0
+regress0/proofs/str-ctn-const-split-macro.smt2		unsat	unsat	0.0
+regress0/proofs/str-deq-ext-nf-issue779.smt2	--strings-deq-ext	unsat	unsat	0.4
+regress0/proofs/str-eq-len-unify-prefix-poly-norm.smt2		unsat	unsat	0.0
+regress0/proofs/str-i-cycle-e-const-component.smt2	--no-strings-eager-solver	unsat	unsat	0.0
+regress0/proofs/str-indexof-len.smt2		unsat	unsat	0.0
+regress0/proofs/str-indexof-strip-char-pre.smt2		unsat	unsat	0.0
+regress0/proofs/str-indexof-strip-const-prefix-macro.smt2		unsat	unsat	0.0
+regress0/proofs/str-indexof-strip-prefix-len.smt2		unsat	unsat	0.0
+regress0/proofs/str-leq-id.smt2		unsat	unsat	0.0
 regress0/proofs/str-term-276-indexof-eval.smt2		unsat	unsat	0.0
 regress0/proofs/subtype-elim-1.smt2		unsat	unsat	0.0
 regress0/proofs/subtype-elim-2.smt2		unsat	unsat	0.0
@@ -654,6 +705,9 @@ regress0/proofs/var-eq-elim-tester-simple.smt2		unsat	unsat	0.0
 regress0/prop/cadical_bug8.smt2		sat	sat	0.0
 regress0/prop/red-psyco-134.smt2		sat	sat	0.0
 regress0/quantifiers/ARI176e1.smt2		unsat	unsat	0.0
+regress0/quantifiers/alpha-eq-proof-and-or-eq.smt2		unsat	unsat	0.0
+regress0/quantifiers/alpha-eq-proof-comm.smt2		unsat	unsat	0.0
+regress0/quantifiers/alpha-eq-proof-eq-symm-crash.smt2		unsat	unsat	0.0
 regress0/quantifiers/alpha-eq-var-reorder.smt2		unsat	unsat	0.0
 regress0/quantifiers/ari056.smt2	--cegqi	unsat	unsat	0.0
 regress0/quantifiers/bug269.smt2	--full-saturate-quant	unsat	unsat	0.0
@@ -698,12 +752,13 @@ regress0/quantifiers/floor.smt2		unsat	unsat	0.0
 regress0/quantifiers/inst-when-last-call-delay.smt2	--inst-when=last-call-delay	unsat	unsat	0.0
 regress0/quantifiers/is-int.smt2		unsat	unsat	0.0
 regress0/quantifiers/issue10104-gcd-exists-2.smt2		unsat	unsat	0.1
-regress0/quantifiers/issue10104-gcd-exists.smt2		unsat	unsat	0.1
+regress0/quantifiers/issue10104-gcd-exists.smt2		unsat	unsat	0.0
 regress0/quantifiers/issue11066-fresh-binders-err.smt2		unsat	unsat	0.0
 regress0/quantifiers/issue11968-rd-typed.smt2	--enum-inst --mbqi	unsat	unsat	0.0
 regress0/quantifiers/issue12252-var-elim-shadow-min.smt2		unsat	unsat	0.0
 regress0/quantifiers/issue12252-var-elim-shadow.smt2		unsat	unsat	0.0
 regress0/quantifiers/issue13111-debug-check-models.smt2		sat	sat	0.0
+regress0/quantifiers/issue13353-var-elim-pattern.smt2		unsat	unsat	0.0
 regress0/quantifiers/issue1805.smt2		unsat	unsat	0.0
 regress0/quantifiers/issue2031-bv-var-elim.smt2		unsat	unsat	0.0
 regress0/quantifiers/issue2035.smt2	--inst-when=full --full-saturate-quant	unsat	unsat	0.0
@@ -720,17 +775,21 @@ regress0/quantifiers/issue8466-syqi-bool.smt2	--sygus-inst	sat	sat	0.0
 regress0/quantifiers/issue8575-bv2nat.smt2		unsat	unsat	0.0
 regress0/quantifiers/issue8609-subtype-assert.smt2		unsat	unsat	0.0
 regress0/quantifiers/issue8821-enum-interleave-types.smt2	--enum-inst-interleave	unsat	unsat	0.0
-regress0/quantifiers/issue8848-dvd-plus.smt2		unsat	unsat	0.1
-regress0/quantifiers/issue8912-syqi-arr-const.smt2	--sygus-inst	unsat	unsat	0.2
+regress0/quantifiers/issue8848-dvd-plus.smt2		unsat	unsat	0.2
+regress0/quantifiers/issue8912-syqi-arr-const.smt2	--sygus-inst	unsat	unsat	0.0
 regress0/quantifiers/issue9070-syqi-model.smt2	--sygus-inst	sat	sat	0.0
 regress0/quantifiers/issue9640-vts-iff.smt2		unsat	unsat	0.0
+regress0/quantifiers/mbqi-mixed-int-real-isolate.smt2	--mbqi	unsat	unsat	0.0
 regress0/quantifiers/mbqi-simple.smt2	--mbqi	sat	sat	0.0
 regress0/quantifiers/merge-shadow.smt2		unsat	unsat	0.0
+regress0/quantifiers/miniscope-ite-qid-unused-var.smt2		unsat	unsat	0.0
 regress0/quantifiers/miniscope-ite.smt2		unsat	unsat	0.0
 regress0/quantifiers/mix-match.smt2	--enum-inst	unsat	unsat	0.0
 regress0/quantifiers/mix-simp.smt2		sat	sat	0.0
 regress0/quantifiers/nested-delta.smt2		sat	sat	0.0
 regress0/quantifiers/nested-inf.smt2		sat	sat	0.0
+regress0/quantifiers/prenex-attr-qid.smt2		unsat	unsat	0.0
+regress0/quantifiers/prenex-user-unused-var.smt2	--prenex-quant-user	unsat	unsat	0.0
 regress0/quantifiers/proj-issue283-abs-exists.smt2		sat	sat	0.0
 regress0/quantifiers/proj-issue283-abs.smt2		unsat	unsat	0.0
 regress0/quantifiers/proj-issue284-ite-alpha-equiv-exists.smt2		sat	sat	0.0
@@ -746,9 +805,20 @@ regress0/quantifiers/rew-to-scala.smt2		unsat	unsat	0.0
 regress0/quantifiers/selector-trigger.smt2		unsat	unsat	0.0
 regress0/quantifiers/simp-typ-test.smt2		unsat	unsat	0.0
 regress0/quantifiers/ufnia-fv-delta.smt2	--full-saturate-quant	unsat	unsat	0.0
+regress0/quantifiers/var-elim-ineq-keep-lit.smt2	--miniscope-quant=off	unsat	unsat	0.0
+regress0/quantifiers/var-elim-ineq-nested-keep-lit.smt2	--miniscope-quant=conj	unsat	unsat	0.0
+regress0/quantifiers/var-elim-ineq-real.smt2		unsat	unsat	0.0
 regress0/quantifiers/var-elim-ineq-simple.smt2		unsat	unsat	0.0
+regress0/quantifiers/var-elim-pattern-proof.smt2		unsat	unsat	0.0
 regress0/quoted-symbols.smt2		sat	sat	0.0
 regress0/rels/rel_conflict_0.cvc.smt2		unsat	unsat	0.0
+regress0/seq/const-seq-ctn-len-ineq-proof.smt2		unsat	unsat	0.0
+regress0/seq/const-seq-eq-len-proof.smt2		unsat	unsat	0.0
+regress0/seq/const-seq-eq-prefix-proof.smt2		unsat	unsat	0.0
+regress0/seq/const-seq-indexof-find-proof.smt2		unsat	unsat	0.0
+regress0/seq/const-seq-len-concat-proof.smt2		unsat	unsat	0.0
+regress0/seq/const-seq-replace-find-proof.smt2		unsat	unsat	0.0
+regress0/seq/i-cycle-proof.smt2		unsat	unsat	0.0
 regress0/seq/intseq.smt2		unsat	unsat	0.0
 regress0/seq/issue11924-semi-eval-unk.smt2		sat	sat	0.0
 regress0/seq/issue4370-bool-terms.smt2		sat	sat	0.0
@@ -807,11 +877,13 @@ regress0/sets/choose-reduction-pf.smt2		unsat	unsat	0.0
 regress0/sets/choose-set-of-sets.smt2		sat	sat	0.0
 regress0/sets/dt-simp-mem.smt2		sat	sat	0.0
 regress0/sets/emptyset.smt2		unsat	unsat	0.0
+regress0/sets/eq-conflict-singleton-empty.smt2		unsat	unsat	0.0
 regress0/sets/eqtest.smt2		unsat	unsat	0.0
 regress0/sets/error1.smt2		sat	sat	0.0
 regress0/sets/error2.smt2		unsat	unsat	0.0
 regress0/sets/eval-test.smt2		unsat	unsat	0.0
 regress0/sets/insert.smt2		sat	sat	0.0
+regress0/sets/is-empty-const-proof.smt2		unsat	unsat	0.0
 regress0/sets/issue13092-model-relevant-rep.smt2		sat	sat	0.0
 regress0/sets/jan24/deepmeas0.hs.fqout.cvc4.47.smt2		unsat	unsat	0.0
 regress0/sets/jan24/deepmeas0.hs.fqout.small.smt2		unsat	unsat	0.0
@@ -823,6 +895,7 @@ regress0/sets/jan30/UniqueZipper.hs.fqout.minimized1832.smt2		unsat	unsat	0.0
 regress0/sets/mar2014/sharing-preregister.smt2		unsat	unsat	0.0
 regress0/sets/mar2014/small.smt2	--simplification=none	unsat	unsat	0.0
 regress0/sets/mar2014/smaller.smt2	--simplification=none	sat	sat	0.0
+regress0/sets/member-const-dt-proof.smt2		unsat	unsat	0.0
 regress0/sets/proj-issue177.smt2		sat	sat	0.0
 regress0/sets/proj-issue720.smt2		sat	sat	0.0
 regress0/sets/rec_copy_loop_check_heap_access_43_4.smt2		unsat	unsat	0.0
@@ -853,6 +926,9 @@ regress0/simple-uf.smt2		unsat	unsat	0.0
 regress0/smallcnf.cvc.smt2		sat	sat	0.0
 regress0/smt2output.smt2	-m	sat	sat	0.0
 regress0/strings/652-substr-len-norm.smt2		unsat	unsat	0.0
+regress0/strings/alpha-card-256-unsat-set-option.smt2		unsat	unsat	0.0
+regress0/strings/alpha-card-256-unsat.smt2	--strings-alpha-card=256	unsat	unsat	0.0
+regress0/strings/alpha-card-model.smt2	--strings-alpha-card=128	sat	sat	0.0
 regress0/strings/bug001.smt2		sat	sat	0.0
 regress0/strings/bug002.smt2		sat	sat	0.0
 regress0/strings/bug612.smt2		unsat	unsat	0.0
@@ -866,10 +942,14 @@ regress0/strings/complement-simple.smt2		sat	sat	0.0
 regress0/strings/concat-emp-dsl-rew.smt2		unsat	unsat	0.0
 regress0/strings/concat-none-dsl-rew.smt2		unsat	unsat	0.0
 regress0/strings/cprop-splice.smt2		unsat	unsat	0.0
+regress0/strings/ctn-concat-char-proof.smt2		unsat	unsat	0.0
+regress0/strings/ctn-concat-com-non-ctn-proof.smt2		unsat	unsat	0.0
 regress0/strings/ctn-decompose-3-sym-nf.smt2		unsat	unsat	0.0
 regress0/strings/ctn-decompose-3-sym.smt2		unsat	unsat	0.0
 regress0/strings/ctn-repl-to-ctn.smt2		unsat	unsat	0.0
 regress0/strings/ctn-split-no-overlap.smt2		unsat	unsat	0.0
+regress0/strings/ctn-trans-proof-nested.smt2		unsat	unsat	0.0
+regress0/strings/ctn-trans-proof.smt2		unsat	unsat	0.0
 regress0/strings/dd.instance12194.smt2		unsat	unsat	0.0
 regress0/strings/dd.instance46612.smt2		unsat	unsat	0.0
 regress0/strings/dd.instance51542.smt2		unsat	unsat	0.0
@@ -893,10 +973,12 @@ regress0/strings/denghan-instance56567.smt2		unsat	unsat	0.0
 regress0/strings/digit-mem-dsl-rew.smt2		unsat	unsat	0.0
 regress0/strings/distinct-witness-id.smt2		sat	sat	0.0
 regress0/strings/eager-red-str-to-int.smt2		unsat	unsat	0.0
+regress0/strings/eq-nctn-word-proof.smt2		unsat	unsat	0.0
 regress0/strings/escchar.smt2		sat	sat	0.0
 regress0/strings/escchar_25.smt2		sat	sat	0.0
 regress0/strings/eval-leading-zeroes.smt2		unsat	unsat	0.0
 regress0/strings/ext-op-re-eval-simple-test.smt2		unsat	unsat	0.0
+regress0/strings/f-const-dup-lhs-proof.smt2		unsat	unsat	0.0
 regress0/strings/from-int-eval.smt2		unsat	unsat	0.0
 regress0/strings/gen-esc-seq.smt2	--produce-models	sat	sat	0.0
 regress0/strings/hconst-092618.smt2		sat	sat	0.0
@@ -904,17 +986,19 @@ regress0/strings/idof-rewrites.smt2		sat	sat	0.0
 regress0/strings/idof-same.smt2		unsat	unsat	0.0
 regress0/strings/idof-sem.smt2		sat	sat	0.0
 regress0/strings/ilc-like.smt2		sat	sat	0.0
+regress0/strings/indexof-eval-start-bounds.smt2		unsat	unsat	0.0
 regress0/strings/indexof-len-oob.smt2		unsat	unsat	0.0
 regress0/strings/indexof-len-oob2.smt2		unsat	unsat	0.0
 regress0/strings/indexof-prefix-concat.smt2		unsat	unsat	0.0
+regress0/strings/indexof-re-oob-proof.smt2		unsat	unsat	0.0
 regress0/strings/indexof-sym-simp.smt2		unsat	unsat	0.0
 regress0/strings/indexof_re-start-index.smt2		unsat	unsat	0.0
 regress0/strings/indexof_re.smt2		unsat	unsat	0.0
 regress0/strings/instance13131.smt2		unsat	unsat	0.0
 regress0/strings/instance15449.smt2		unsat	unsat	0.0
 regress0/strings/is_digit_simple.smt2		sat	sat	0.0
-regress0/strings/issue11164-double-purify.smt2		unsat	unsat	0.3
-regress0/strings/issue11197-str-ipc.smt2		unsat	unsat	0.3
+regress0/strings/issue11164-double-purify.smt2		unsat	unsat	0.1
+regress0/strings/issue11197-str-ipc.smt2		unsat	unsat	0.1
 regress0/strings/issue11710-numeric-max.smt2		sat	sat	0.0
 regress0/strings/issue1189.smt2		unsat	unsat	0.0
 regress0/strings/issue11890-eec-model.smt2		sat	sat	0.1
@@ -923,6 +1007,7 @@ regress0/strings/issue12241-aci.smt2		unsat	unsat	0.0
 regress0/strings/issue12797-re-unfold-proof.smt2		unsat	unsat	0.1
 regress0/strings/issue12863-re-inc-neg.smt2		unsat	unsat	0.0
 regress0/strings/issue12905-arith-cm-alias.smt2		sat	sat	0.0
+regress0/strings/issue13216-cadical-cegqi-decide.smt2		unsat	unsat	0.0
 regress0/strings/issue3497.smt2		sat	sat	0.0
 regress0/strings/issue3657-evalLeq.smt2		sat	sat	0.0
 regress0/strings/issue4070.smt2		sat	sat	0.0
@@ -960,6 +1045,8 @@ regress0/strings/model-code-point.smt2	--produce-models	sat	sat	0.0
 regress0/strings/model-friendly.smt2	--produce-models	sat	sat	0.0
 regress0/strings/model001.smt2		sat	sat	0.0
 regress0/strings/more-eval-tests.smt2		unsat	unsat	0.0
+regress0/strings/n-endpoint-eq-proof-central.smt2		unsat	unsat	0.2
+regress0/strings/n-endpoint-eq-proof.smt2		unsat	unsat	0.0
 regress0/strings/ncontrib-rewrites.smt2		unsat	unsat	0.0
 regress0/strings/nctn-concat-eq.smt2		unsat	unsat	0.0
 regress0/strings/nctn-concat.smt2		unsat	unsat	0.0
@@ -993,9 +1080,12 @@ regress0/strings/re-in-rewrite.smt2		unsat	unsat	0.0
 regress0/strings/re-include-union.smt2		unsat	unsat	0.0
 regress0/strings/re-inclusion-am-pf.smt2		sat	sat	0.0
 regress0/strings/re-inter-all.smt2		unsat	unsat	0.0
+regress0/strings/re-inter-const-conflict-nonconst.smt2		unsat	unsat	0.0
 regress0/strings/re-inter-inclusion-flat.smt2		unsat	unsat	0.0
 regress0/strings/re-inter-inclusion-range.smt2		unsat	unsat	0.0
+regress0/strings/re-inter-inclusion-star.smt2		unsat	unsat	0.0
 regress0/strings/re-inter-inclusion-union.smt2		unsat	unsat	0.0
+regress0/strings/re-loop-eval-proof.smt2		unsat	unsat	0.0
 regress0/strings/re-mem-eval-large.smt2		unsat	unsat	0.0
 regress0/strings/re-mem-include-rewrite.smt2		unsat	unsat	0.0
 regress0/strings/re-none-rewrites.smt2		unsat	unsat	0.0
@@ -1014,12 +1104,14 @@ regress0/strings/regexp_inclusion.smt2		unsat	unsat	0.0
 regress0/strings/regexp_inclusion_reduction.smt2		sat	sat	0.0
 regress0/strings/repl-all-non-const-range.smt2		sat	sat	0.0
 regress0/strings/repl-rewrites2.smt2		unsat	unsat	0.0
+regress0/strings/repl-subst-idx-proof.smt2		unsat	unsat	0.0
 regress0/strings/replace-all-const-find.smt2		unsat	unsat	0.0
 regress0/strings/replace-all-find-pre.smt2		unsat	unsat	0.0
 regress0/strings/replace-all-rew-more.smt2		unsat	unsat	0.0
 regress0/strings/replace-const.smt2		sat	sat	0.0
 regress0/strings/replace-find-base.smt2		unsat	unsat	0.0
 regress0/strings/replace-prefix-concat.smt2		unsat	unsat	0.0
+regress0/strings/replaceall-eval-nonliteral.smt2		unsat	unsat	0.0
 regress0/strings/replaceall-eval.smt2		sat	sat	0.0
 regress0/strings/rewrites-re-concat.smt2		unsat	unsat	0.0
 regress0/strings/rw_508_suffixof.smt2		unsat	unsat	0.0
@@ -1043,7 +1135,7 @@ regress0/strings/str-pred-small-rw_593.smt2		unsat	unsat	0.0
 regress0/strings/str-pred-small-rw_831.smt2		unsat	unsat	0.0
 regress0/strings/str-repl-find-pre.smt2		unsat	unsat	0.0
 regress0/strings/str-rev-simple.smt2		sat	sat	0.0
-regress0/strings/str-term-small-rw_1005.smt2		unsat	unsat	0.2
+regress0/strings/str-term-small-rw_1005.smt2		unsat	unsat	0.1
 regress0/strings/str-term-small-rw_593.smt2		unsat	unsat	0.0
 regress0/strings/str003.smt2		unsat	unsat	0.0
 regress0/strings/str004.smt2		unsat	unsat	0.0
@@ -1053,7 +1145,11 @@ regress0/strings/string-endpoint-rewrite-test.smt2		unsat	unsat	0.0
 regress0/strings/strings-charat.cvc.smt2		unsat	unsat	0.0
 regress0/strings/strings-ext.smt2	--strings-deq-ext --enum-inst	unsat	unsat	0.0
 regress0/strings/strings-native-simple.cvc.smt2		sat	sat	0.0
+regress0/strings/strip-endpoint-from-int-proof.smt2		unsat	unsat	0.0
 regress0/strings/strip-endpoint-itos.smt2		sat	sat	0.0
+regress0/strings/strip-endpoint-overlap-proof.smt2		unsat	unsat	0.0
+regress0/strings/strip-endpoint-replace-multi-proof.smt2		unsat	unsat	0.0
+regress0/strings/sub-matching-unsat-24.smt2		unsat	unsat	0.6
 regress0/strings/substr-rewrites.smt2		unsat	unsat	0.0
 regress0/strings/to-lower-idem.smt2		unsat	unsat	0.0
 regress0/strings/to-upper-idem.smt2		unsat	unsat	0.0
@@ -1121,12 +1217,12 @@ regress1/arith/issue4985b-model-success.smt2		sat	sat	0.0
 regress1/arith/issue7252-arith-sanity.smt2		sat	sat	0.0
 regress1/arith/issue789.smt2		sat	sat	0.0
 regress1/arith/issue9126-nb-alloc.smt2		sat	sat	0.0
-regress1/arith/issue9427-cdiv-def.smt2		unsat	unsat	0.2
+regress1/arith/issue9427-cdiv-def.smt2		unsat	unsat	0.1
 regress1/arith/mod.02.smt2		unsat	unsat	0.0
 regress1/arith/mod.03.smt2		sat	sat	0.0
-regress1/arith/problem__003.smt2		sat	sat	0.1
+regress1/arith/problem__003.smt2		sat	sat	0.2
 regress1/aufbv/bug580.smt2		sat	sat	0.0
-regress1/auflia/bug330.smt2		unsat	unsat	0.1
+regress1/auflia/bug330.smt2		unsat	unsat	0.0
 regress1/bug296.smt2		unsat	unsat	0.0
 regress1/bug425.cvc.smt2		sat	sat	0.0
 regress1/bug507.smt2		sat	sat	0.0
@@ -1139,7 +1235,8 @@ regress1/bv/bv2nat-types.smt2		sat	sat	0.0
 regress1/bv/cmu-rdk-3.smt2		sat	sat	0.0
 regress1/bv/dd_bug787_dsl_fixed_pt.smt2		unsat	unsat	0.0
 regress1/bv/decision-weight00.smt2		sat	sat	0.0
-regress1/bv/divtest.smt2		unsat	unsat	0.1
+regress1/bv/divtest.smt2		unsat	unsat	0.0
+regress1/bv/issue10520.smt2		sat	sat	0.3
 regress1/bv/issue3776.smt2		sat	sat	0.0
 regress1/bv/issue3958.smt2		sat	sat	0.0
 regress1/bv/issue9517-conv-arith-deq.smt2		sat	sat	0.0
@@ -1154,14 +1251,13 @@ regress1/datatypes/dt-param-card4-unsat.smt2		unsat	unsat	0.0
 regress1/datatypes/issue8124-real-int-cg.smt2		sat	sat	0.0
 regress1/datatypes/manos-model.smt2		unsat	unsat	0.0
 regress1/datatypes/proj-issue433-tester-merge-pf.smt2		unsat	unsat	0.0
-regress1/datatypes/tuple_projection.smt2		sat	sat	0.0
 regress1/decision/issue5454-2.smt2	--decision=justification	sat	sat	0.0
 regress1/decision/issue5454-3.smt2	--decision=justification	sat	sat	0.0
 regress1/decision/issue5454.smt2	--decision=justification	sat	sat	0.0
 regress1/decision/jh-test1.smt2	--decision=justification	sat	sat	0.0
 regress1/decision/wishue149-2.smt2	--decision=justification	sat	sat	0.0
 regress1/decision/wishue149-3.smt2	--decision=justification	sat	sat	0.0
-regress1/fmf/LeftistHeap.scala-8-ncm.smt2	--finite-model-find	sat	sat	0.2
+regress1/fmf/LeftistHeap.scala-8-ncm.smt2	--finite-model-find	sat	sat	0.1
 regress1/fmf/PUZ001+1.smt2	--finite-model-find	unsat	unsat	0.0
 regress1/fmf/agree467.smt2	--finite-model-find	unsat	unsat	0.0
 regress1/fmf/alg202+1.smt2	--finite-model-find	unsat	unsat	0.0
@@ -1209,9 +1305,9 @@ regress1/nl/coeff-unsat-base.smt2	--nl-ext=full	unsat	unsat	0.0
 regress1/nl/coeff-unsat.smt2	--nl-ext=full	unsat	unsat	0.0
 regress1/nl/combine.smt2	--nl-ext=full	unsat	unsat	0.0
 regress1/nl/disj-eval.smt2	--nl-ext=full	sat	sat	0.0
-regress1/nl/dist-big.smt2	--nl-ext=full	sat	sat	0.0
+regress1/nl/dist-big.smt2	--nl-ext=full	sat	timeout	20.0
 regress1/nl/div-mod-partial.smt2	--nl-ext=full --nl-ext-tplanes	sat	sat	0.0
-regress1/nl/issue10000.smt2		sat	sat	0.0
+regress1/nl/issue10000.smt2		sat	timeout	20.0
 regress1/nl/issue11386-2-nl-cov-cyclic.smt2		sat	sat	0.0
 regress1/nl/issue11386-3-nl-cov-cyclic.smt2		sat	sat	0.0
 regress1/nl/issue12376-nl-comp-pf.smt2		unsat	unsat	0.1
@@ -1224,12 +1320,12 @@ regress1/nl/issue5662-nl-tc.smt2	--no-sygus-inst	sat	sat	0.0
 regress1/nl/issue8963-to-real-model.smt2	--decision=internal	sat	sat	0.0
 regress1/nl/issue9164-2.smt2		sat	sat	0.0
 regress1/nl/issue9164.smt2		sat	sat	0.0
-regress1/nl/issue9183-1.smt2		sat	sat	0.0
+regress1/nl/issue9183-1.smt2		sat	timeout	20.0
 regress1/nl/issue9183-3.smt2	--decision=stoponly	sat	sat	0.0
 regress1/nl/issue9183-4.smt2	--sygus-inst	sat	sat	0.0
 regress1/nl/issue9183-5.smt2		sat	sat	0.0
-regress1/nl/issue9472-2-cmv.smt2		sat	sat	0.0
-regress1/nl/issue9999.smt2		sat	sat	0.2
+regress1/nl/issue9472-2-cmv.smt2		sat	sat	0.1
+regress1/nl/issue9999.smt2		sat	timeout	20.0
 regress1/nl/learned-rewrite-int-mod-range.smt2		unsat	unsat	0.0
 regress1/nl/nl-eq-infer.smt2		unsat	unsat	0.0
 regress1/nl/nl-help-unsat-quant.smt2	--nl-ext=full	unsat	unsat	0.0
@@ -1237,7 +1333,7 @@ regress1/nl/nl-unk-quant.smt2	--nl-ext=full	unsat	unsat	0.0
 regress1/nl/nl_uf_lalt.smt2	--decision=justification	unsat	unsat	0.0
 regress1/nl/ones.smt2	--nl-ext=full	unsat	unsat	0.0
 regress1/nl/poly-1025.smt2	--nl-ext=full	sat	sat	0.0
-regress1/nl/proj-issue215.smt2		sat	sat	0.5
+regress1/nl/proj-issue215.smt2		sat	sat	0.0
 regress1/nl/proj-issue232.smt2		sat	sat	0.1
 regress1/nl/proj-issue251.smt2		sat	sat	0.0
 regress1/nl/proj-issue253.smt2		sat	sat	0.0
@@ -1246,7 +1342,7 @@ regress1/nl/proj-issue280.smt2		sat	sat	0.0
 regress1/nl/proj-issue282.smt2		sat	sat	0.0
 regress1/nl/proj-issue286.smt2		sat	sat	0.0
 regress1/nl/proj-issue290.smt2		sat	sat	0.0
-regress1/nl/proj-issue292.smt2		sat	sat	0.0
+regress1/nl/proj-issue292.smt2		sat	sat	0.1
 regress1/nl/proj-issue294.smt2		sat	sat	0.0
 regress1/nl/proj-issue297.smt2		sat	sat	0.0
 regress1/nl/proj-issue302.smt2		sat	sat	0.0
@@ -1268,7 +1364,7 @@ regress1/proofs/alpha-eq-var-shadow-name-only.smt2		unsat	unsat	0.0
 regress1/proofs/alpha-eq-var-shadow-name-only2.smt2		unsat	unsat	0.0
 regress1/proofs/alpha-eq-var-shadow.smt2		unsat	unsat	0.0
 regress1/proofs/base-lfsc-treesize.smt2		unsat	unsat	0.0
-regress1/proofs/dd.SEQ035_size5.smt2		unsat	unsat	0.0
+regress1/proofs/dd.SEQ035_size5.smt2		unsat	unsat	0.1
 regress1/proofs/dd.sll2c_insert_unequal.i_123.smt2		unsat	unsat	0.0
 regress1/proofs/dd.verisec_sendmail__tTflag_arr_one_loop_false-unreach-call_true-termination.i_7.smt2		unsat	unsat	0.0
 regress1/proofs/eq-engine-corner-case-constants-disequal.smt2	--produce-proofs	sat	sat	0.1
@@ -1282,7 +1378,7 @@ regress1/proofs/qgu-fuzz-arrays-1-dd-te-auto.smt2		unsat	unsat	0.0
 regress1/proofs/quant-alpha-eq.smt2		unsat	unsat	0.0
 regress1/proofs/sat-trivial-cycle.smt2		unsat	unsat	0.0
 regress1/proofs/str-ovf-dd.smt2		unsat	unsat	0.0
-regress1/quantifiers/006-cbqi-ite.smt2		unsat	unsat	0.2
+regress1/quantifiers/006-cbqi-ite.smt2		unsat	unsat	0.3
 regress1/quantifiers/015-psyco-pp.smt2		sat	sat	0.1
 regress1/quantifiers/AdditiveMethods_OwnedResults.Mz.smt2		unsat	unsat	0.0
 regress1/quantifiers/Arrays_Q1-noinfer.smt2		unsat	unsat	0.0
@@ -1303,7 +1399,7 @@ regress1/quantifiers/dd.bug812-ieval.smt2	--enum-inst --ieval=use	unsat	unsat	0.
 regress1/quantifiers/dd.prob_00691_024339__38669730.smt2		unsat	unsat	0.0
 regress1/quantifiers/dd2.prob_00691_024339__38669730.smt2		unsat	unsat	0.0
 regress1/quantifiers/dd_RNDPRE_4_28-subtype-elim.smt2		unsat	unsat	0.0
-regress1/quantifiers/dd_full_xor-rcons-open.smt2		unsat	unsat	0.1
+regress1/quantifiers/dd_full_xor-rcons-open.smt2		unsat	unsat	0.0
 regress1/quantifiers/dd_ghc_macro_quant_prenex.smt2		unsat	unsat	0.0
 regress1/quantifiers/ddatv-delta2.smt2		unsat	unsat	0.0
 regress1/quantifiers/dt-tc-opt-small.smt2	--mbqi	sat	sat	0.0
@@ -1315,7 +1411,8 @@ regress1/quantifiers/florian-case-ax.smt2		unsat	unsat	0.0
 regress1/quantifiers/gauss_init_0030.fof.smt2		unsat	unsat	0.0
 regress1/quantifiers/inst-ground-term.smt2	--enum-inst	unsat	unsat	0.0
 regress1/quantifiers/inst-prop-simp.smt2		unsat	unsat	0.0
-regress1/quantifiers/inv-conds.smt2		unsat	unsat	1.6
+regress1/quantifiers/inv-conds.smt2		unsat	unsat	1.3
+regress1/quantifiers/issue10313.smt2		unsat	unsat	0.1
 regress1/quantifiers/issue10346-ieval-index-conflict.smt2		unsat	unsat	0.0
 regress1/quantifiers/issue10373-cegqi-abs.smt2		unsat	unsat	0.0
 regress1/quantifiers/issue12323-quant-rewrite-body-min.smt2		unsat	unsat	0.0
@@ -1343,8 +1440,9 @@ regress1/quantifiers/issue8344-cegqi-string-witness.smt2		unsat	unsat	0.0
 regress1/quantifiers/issue8456-syqi-ic.smt2	--sygus-inst	unsat	unsat	0.0
 regress1/quantifiers/issue8497-syqi-str-fmf.smt2	--sygus-inst	sat	sat	0.0
 regress1/quantifiers/issue8572-sygus-inst-ic-purify.smt2	--sygus-inst	unsat	unsat	0.0
+regress1/quantifiers/issue8736.smt2		unsat	unsat	0.6
 regress1/quantifiers/issue8881-rd-types.smt2	--produce-models	sat	sat	0.0
-regress1/quantifiers/issue9427-cdiv-axiom.smt2		unsat	unsat	0.3
+regress1/quantifiers/issue9427-cdiv-axiom.smt2		unsat	unsat	0.4
 regress1/quantifiers/issue993.smt2		unsat	unsat	0.0
 regress1/quantifiers/issue9989-syqi-nwf.smt2	--sygus-inst	unsat	unsat	0.0
 regress1/quantifiers/javafe.ast.StmtVec.009.smt2		unsat	unsat	0.1
@@ -1356,8 +1454,8 @@ regress1/quantifiers/mix-coeff.smt2		unsat	unsat	0.0
 regress1/quantifiers/opisavailable-12.smt2		unsat	unsat	0.0
 regress1/quantifiers/parametric-lists.smt2		unsat	unsat	0.0
 regress1/quantifiers/pivc-deq-cong.smt2	--enum-inst	unsat	unsat	0.0
-regress1/quantifiers/prenex-scholl-smt08_RNDPRE_RNDPRE_4_6.smt2		unsat	unsat	0.1
-regress1/quantifiers/proj-issue214-nia-div-zero-ite.smt2		sat	sat	0.9
+regress1/quantifiers/prenex-scholl-smt08_RNDPRE_RNDPRE_4_6.smt2		unsat	unsat	0.2
+regress1/quantifiers/proj-issue214-nia-div-zero-ite.smt2		sat	sat	14.8
 regress1/quantifiers/proj-issue295.smt2	--sygus-inst	sat	sat	0.0
 regress1/quantifiers/psyco-001-bv.smt2		sat	sat	0.0
 regress1/quantifiers/psyco-196.smt2		sat	sat	0.1
@@ -1411,7 +1509,6 @@ regress1/sets/issue5942-witness.smt2		sat	sat	0.0
 regress1/sets/lemmabug-ListElts317minimized.smt2		sat	sat	0.0
 regress1/sets/remove_check_free_31_6.smt2		unsat	unsat	0.0
 regress1/sets/sharingbug.smt2		sat	sat	0.0
-regress1/sets/univ-set-uf-elim.smt2		sat	sat	0.0
 regress1/strings/artemis-0512-nonterm.smt2		unsat	unsat	0.0
 regress1/strings/at001.smt2		sat	sat	0.0
 regress1/strings/bug615.smt2		sat	sat	0.0
@@ -1443,20 +1540,21 @@ regress1/strings/instance7075-delta.smt2		sat	sat	0.0
 regress1/strings/issue10058.smt2		unsat	unsat	0.1
 regress1/strings/issue10195.smt2		sat	sat	0.0
 regress1/strings/issue10196.smt2	--sygus-inst	unsat	unsat	0.0
+regress1/strings/issue11010.smt2		sat	sat	0.3
 regress1/strings/issue1105.smt2		sat	sat	0.0
 regress1/strings/issue12147-idof-same.smt2		unsat	unsat	0.0
 regress1/strings/issue1684-regex.smt2		sat	sat	0.0
 regress1/strings/issue2060.smt2		sat	sat	0.0
-regress1/strings/issue2429-code.smt2		sat	sat	0.2
+regress1/strings/issue2429-code.smt2		sat	sat	0.0
 regress1/strings/issue2981.smt2		sat	sat	0.0
 regress1/strings/issue3090.smt2		unsat	unsat	0.0
 regress1/strings/issue3217.smt2		unsat	unsat	0.0
-regress1/strings/issue3272.smt2		sat	sat	0.0
+regress1/strings/issue3272.smt2		sat	sat	0.1
 regress1/strings/issue3357.smt2		unsat	unsat	0.0
 regress1/strings/issue4379.smt2		sat	sat	0.0
 regress1/strings/issue4608-re-derive.smt2		sat	sat	0.0
 regress1/strings/issue4701_substr_splice.smt2		sat	sat	0.0
-regress1/strings/issue4735.smt2	--strings-fmf	sat	sat	0.1
+regress1/strings/issue4735.smt2	--strings-fmf	sat	sat	0.0
 regress1/strings/issue4735_2.smt2	--strings-fmf	sat	sat	0.0
 regress1/strings/issue4759-comp-delta.smt2		unsat	unsat	0.0
 regress1/strings/issue5330.smt2		sat	sat	0.0
@@ -1471,8 +1569,8 @@ regress1/strings/issue5940-skc-len-conc.smt2		sat	sat	0.0
 regress1/strings/issue6057-replace-re-all-jiwonparc.smt2		unsat	unsat	0.0
 regress1/strings/issue6057-replace-re.smt2		sat	sat	0.0
 regress1/strings/issue6075-repl-len-one-rr.smt2		unsat	unsat	0.0
-regress1/strings/issue6101-2.smt2		unsat	unsat	0.1
-regress1/strings/issue6101.smt2		unsat	unsat	0.1
+regress1/strings/issue6101-2.smt2		unsat	unsat	0.3
+regress1/strings/issue6101.smt2		unsat	unsat	0.3
 regress1/strings/issue6132-non-unique-skolem.smt2		sat	sat	0.0
 regress1/strings/issue6142-repl-inv-rew.smt2		sat	sat	0.0
 regress1/strings/issue6180-2-proxy-vars.smt2		unsat	unsat	0.0
@@ -1500,7 +1598,7 @@ regress1/strings/issue8944-sygus-inst.smt2	--sygus-inst	sat	sat	0.0
 regress1/strings/issue8970-strip-sym-len.smt2		sat	sat	0.0
 regress1/strings/issue8975-1.smt2		sat	sat	0.0
 regress1/strings/issue8975-2.smt2	--decision=internal	sat	sat	0.0
-regress1/strings/issue8975-3.smt2	--decision=internal	sat	sat	0.4
+regress1/strings/issue8975-3.smt2	--decision=internal	sat	sat	0.2
 regress1/strings/issue8981-2-strings-deq-ext-nth.smt2		sat	sat	0.0
 regress1/strings/issue8981-strings-deq-ext-nth.smt2		sat	sat	0.0
 regress1/strings/issue9003-deq-split.smt2		sat	sat	0.0
@@ -1532,7 +1630,7 @@ regress1/strings/pre_ctn_no_skolem_share.smt2		sat	sat	0.0
 regress1/strings/prefix-min-conflict.smt2		unsat	unsat	0.0
 regress1/strings/proj-issue281.smt2		sat	sat	0.0
 regress1/strings/proj-issue779-2-extr.smt2		unsat	unsat	0.2
-regress1/strings/proj-issue779-2-icycle.smt2		unsat	unsat	0.2
+regress1/strings/proj-issue779-2-icycle.smt2		unsat	unsat	0.3
 regress1/strings/proj-issue783-inorm-cycle.smt2		unsat	unsat	0.4
 regress1/strings/proj-issue784-cycle-best-content.smt2		unsat	unsat	0.1
 regress1/strings/prop-engine-order.smt2		sat	sat	0.1
@@ -1553,7 +1651,7 @@ regress1/strings/repl-empty-sem.smt2		sat	sat	0.0
 regress1/strings/repl-soundness-sem.smt2		unsat	unsat	0.0
 regress1/strings/replaceall-len.smt2		sat	sat	0.1
 regress1/strings/replaceall-replace.smt2		sat	sat	0.1
-regress1/strings/rev-conv1.smt2		sat	sat	0.0
+regress1/strings/rev-conv1.smt2		sat	sat	0.1
 regress1/strings/rev-ex1.smt2		sat	sat	0.0
 regress1/strings/rev-ex2.smt2		unsat	unsat	0.0
 regress1/strings/rev-ex3.smt2		unsat	unsat	0.0
@@ -1565,7 +1663,7 @@ regress1/strings/seq-cardinality.smt2		unsat	unsat	0.0
 regress1/strings/seq-quant-infinite-branch.smt2		unsat	unsat	0.0
 regress1/strings/simple-re-consume.smt2		sat	sat	0.0
 regress1/strings/ss-combine-large-substr.smt2		unsat	unsat	0.0
-regress1/strings/stoi-solve.smt2		sat	sat	0.0
+regress1/strings/stoi-solve.smt2		sat	sat	0.1
 regress1/strings/str-code-sat.smt2		sat	sat	0.0
 regress1/strings/str-code-unsat-2.smt2		unsat	unsat	0.0
 regress1/strings/str-code-unsat-3.smt2		unsat	unsat	0.0
@@ -1606,18 +1704,18 @@ regress1/sym/sym5.smt2		unsat	unsat	0.0
 regress1/sym/sym6.smt2		sat	sat	0.0
 regress1/sym/sym7-uf.smt2		sat	sat	0.0
 regress1/trim.cvc.smt2	--finite-model-find	sat	sat	0.0
-regress1/ubv-sbv-sat.smt2		sat	sat	0.1
+regress1/ubv-sbv-sat.smt2		sat	sat	0.0
 regress1/ubv-sbv-unsat.smt2		unsat	unsat	0.0
-regress1/uf2.smt2		unsat	unsat	0.1
+regress1/uf2.smt2		unsat	unsat	0.0
 regress1/uflia/FIREFLY_luke_1b_e2_3049_e7_1173.ec.minimized.smt2		sat	sat	0.0
 regress1/uflia/microwave21.ec.minimized.smt2		unsat	unsat	0.0
 regress1/uflia/simple_cyclic2.smt2		sat	sat	0.0
 regress2/DTP_k2_n35_c175_s15.smt2		sat	sat	0.1
-regress2/bug812.smt2		unsat	unsat	0.1
-regress2/hash_sat_06_19.smt2		sat	sat	0.0
-regress2/hash_sat_07_17.smt2		sat	sat	0.0
-regress2/hash_sat_09_09.smt2		sat	sat	0.0
-regress2/hash_sat_10_09.smt2		sat	sat	0.0
+regress2/bug812.smt2		unsat	unsat	0.2
+regress2/hash_sat_06_19.smt2		sat	sat	0.2
+regress2/hash_sat_07_17.smt2		sat	sat	0.4
+regress2/hash_sat_09_09.smt2		sat	sat	0.4
+regress2/hash_sat_10_09.smt2		sat	sat	0.3
 regress2/hole7.cvc.smt2		unsat	unsat	0.0
 regress2/issue3687-check-models.smt2		sat	sat	0.2
 regress2/javafe.ast.StandardPrettyPrint.319_no_forall.smt2		sat	sat	0.1
@@ -1632,7 +1730,7 @@ regress2/quantifiers/dd10_sdlx-fix-4.smt2		unsat	unsat	0.1
 regress2/quantifiers/dd_net_policy.smt2		sat	sat	0.0
 regress2/quantifiers/issue3481-unsat1.smt2	--full-saturate-quant	unsat	unsat	0.1
 regress2/quantifiers/javafe.ast.StandardPrettyPrint.319.smt2		unsat	unsat	0.1
-regress2/quantifiers/javafe.ast.WhileStmt.447.smt2		unsat	unsat	0.0
+regress2/quantifiers/javafe.ast.WhileStmt.447.smt2		unsat	unsat	0.1
 regress2/quantifiers/javafe.tc.CheckCompilationUnit.001.smt2	--ieval=use-learn	unsat	unsat	0.1
 regress2/quantifiers/javafe.tc.FlowInsensitiveChecks.682.smt2		unsat	unsat	0.1
 regress2/quantifiers/nunchaku2309663.nun.min.smt2	--finite-model-find	unsat	unsat	0.1

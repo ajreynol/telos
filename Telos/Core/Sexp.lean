@@ -14,9 +14,16 @@ def isSimpleSymbol (s : String) : Bool :=
   !s.isEmpty && !s.front.isDigit && s.all fun (c : Char) =>
     c.isAlphanum || "~!@$%^&*_-+=<>.?/".contains c
 
-/-- A symbol, quoted with `|…|` unless it is a simple symbol. -/
+/-- Whether a symbol is read back as itself without bars. As cvc5's
+`quoteSymbol`, `!`, `par` and what starts as a negative number (`-1`) are not:
+proof readers take signed literals. -/
+def isUnquotedSymbol (s : String) : Bool :=
+  isSimpleSymbol s && s != "!" && s != "par" &&
+    !(s.front == '-' && ((s.drop 1).front?.any Char.isDigit))
+
+/-- A symbol, quoted with `|…|` unless it is read back without. -/
 def Eunoia.symbol (s : String) : String :=
-  if isSimpleSymbol s then s
+  if isUnquotedSymbol s then s
   -- (a name read as written, quoted already)
   else if 2 ≤ s.length && s.front == '|' && s.back == '|' then s
   else "|" ++ s ++ "|"

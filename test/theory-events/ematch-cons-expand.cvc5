@@ -18,7 +18,7 @@
 (fact 1 THEORY_DATATYPES DATATYPES_SPLIT ((_ is mk) (g 0)) true)
 (fact 1 THEORY_DATATYPES DATATYPES_INST (let ((_let_1 (g 0))) (= _let_1 (mk (fa _let_1) (fb _let_1)))) ((_ is mk) (g 0)))
 (check 1 THEORY_QUANTIFIERS EFFORT_FULL)
-(lemma 1 THEORY_QUANTIFIERS QUANTIFIERS_INST_E_MATCHING (let ((_let_1 (g 0))) (let ((_let_2 (fa _let_1))) (=> (forall ((x Int) (y Int)) (! (or (not (P (mk x y))) (Q x)) :pattern ((P (mk x y))))) (or (not (P (mk _let_2 (fb _let_1)))) (Q _let_2))))))
+(lemma 1 THEORY_QUANTIFIERS QUANTIFIERS_INST_CBQI_CONFLICT (let ((_let_1 (g 0))) (let ((_let_2 (fa _let_1))) (=> (forall ((x Int) (y Int)) (! (or (not (P (mk x y))) (Q x)) :pattern ((P (mk x y))))) (or (not (P (mk _let_2 (fb _let_1)))) (Q _let_2))))))
 (prereg 1 (let ((_let_1 (g 0))) (P (mk (fa _let_1) (fb _let_1)))))
 (propagate 1 THEORY_BUILTIN (let ((_let_1 (g 0))) (P (mk (fa _let_1) (fb _let_1)))))
 (explain 1 (let ((_let_1 (g 0))) (P (mk (fa _let_1) (fb _let_1)))) (P (g 0)))

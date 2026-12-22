@@ -9,7 +9,7 @@
 # A commit of cvc5 main. Its code is what telos's port follows. Its options are
 # the ones telos accepts (`Telos/Frontend/Cvc5OptionsGen.lean`), and its
 # regressions are what the test bed runs (`test/testbed/`).
-commit = "eb3d845132eae6363a40aa8c7c25aa77af2e2381"
+commit = "8290dee7cb474f29862b9165c7c69a7d7fc47535"
 
 # The Logos commit that `commit` pins (`LOGOS_VERSION` in cvc5's
 # `contrib/get-logos-checker`). cvc5 pins Logos, not the other way round: Logos
@@ -26,4 +26,4 @@ logos = "84912200716d4905103e5cd504c2f9322e164c0c"
 [reference]
 repository = "https://github.com/cvc5/cvc5"
 branch = "main"
-commit = "eb3d845132eae6363a40aa8c7c25aa77af2e2381"
+commit = "8290dee7cb474f29862b9165c7c69a7d7fc47535"

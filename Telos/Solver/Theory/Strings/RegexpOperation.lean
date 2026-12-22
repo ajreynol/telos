@@ -201,7 +201,8 @@ partial def regExpIncludesC (r₁ r₂ : Node) : StateM (Std.HashMap (Key × Key
   if k₁ == .REGEXP_STAR then
     retSet := true
     let b := r₁.getChildren[0]!
-    if b.getKind == .REGEXP_ALLCHAR then ret := true
+    -- (an inclusion shown above, of a component of the intersection `r₂`, is kept)
+    if ret || b.getKind == .REGEXP_ALLCHAR then ret := true
     else ret ← regExpIncludesC b (if k₂ == .REGEXP_STAR then r₂.getChildren[0]! else r₂)
   else if k₁ == .STRING_TO_REGEXP then retSet := true
   else if k₁ == .REGEXP_RANGE && isCharacterRange r₁ then

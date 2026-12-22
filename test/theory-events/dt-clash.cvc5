@@ -11,9 +11,11 @@
 (check 1 THEORY_UF EFFORT_STANDARD)
 (propagate 1 THEORY_BUILTIN (= nil z))
 (propagate 1 THEORY_BUILTIN (= nil z))
+(assert 1 THEORY_DATATYPES (= nil z))
 (propagate 1 THEORY_BUILTIN (= nil z))
 (propagate 1 THEORY_BUILTIN (= nil z))
 (propagate 1 THEORY_BUILTIN (= a b))
 (propagate 1 THEORY_BUILTIN (= a b))
 (conflict 1 THEORY_DATATYPES DATATYPES_CLASH_CONFLICT (and (= z (cons a z)) (= nil z)))
+(conflict-clause 1 THEORY_DATATYPES DATATYPES_CLASH_CONFLICT (not (and (= z (cons a z)) (= nil z))))
 unsat

@@ -123,7 +123,7 @@ def wontSupport : List (String × List String) := [
     ["check-models", "debug-check-models", "check-model-subsolver", "model-verify", "check-proofs",
      "proof-check", "check-unsat-cores", "check-synth-sol", "check-interpolants", "check-abducts"]),
   ("telos's proofs have one form",
-    ["proof-granularity", "proof-chain-m-res", "opt-res-reconstruction-size", "proof-print-reference",
+    ["proof-chain-m-res", "opt-res-reconstruction-size", "proof-print-reference",
      "proof-print-conclusion"]),
   ("telos reads and writes only SMT-LIB 2.6, with one parser",
     ["lang", "output-lang", "strict-parsing", "fresh-declarations"]),

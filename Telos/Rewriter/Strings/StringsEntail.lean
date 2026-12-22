@@ -232,6 +232,8 @@ def stripOne (r : Nat) (n2 : List Node) :
       | none =>
         if n1cmp.getKind == .STRING_ITOS then
           match word? n2[index1]! with
+          -- (the empty word occurs in every string: nothing goes)
+          | some [] => (false, n1, nb, ne, changed)
           | some t =>
             if n1.length == 1 then (!Word.isNumber t, n1, nb, ne, changed)
             else

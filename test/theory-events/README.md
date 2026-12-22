@@ -6,15 +6,14 @@ Each `NAME.smt2` is a benchmark for `telos --theory-events`:
   checked by CI;
 - `NAME.cvc5` is cvc5's trace, recorded with the reference build of the cvc5
   pin (`cvc5.toml`, `[reference]`):
-  `cvc5 --safe-mode=safe --ee-mode=central --produce-proofs -o theory-events NAME.smt2`.
-  The traces recorded before the pin are of a cvc5 built from `7ad5bafeb4`
-  with the theory-events patch, so record them again when they disagree.
+  `cvc5 --safe-mode=safe --ee-mode=central --sat-solver=minisat --produce-proofs -o theory-events NAME.smt2`
+  (telos ports MiniSat; cvc5's default SAT solver is CaDiCaL). Record them all
+  again when the pin moves.
 
 `scripts/fuzz/solve.py --recorded --strict test/theory-events/*.smt2` compares the two
 without cvc5, as CI does: every supported case has the same events as cvc5.
 The `sat-*` cases have SAT structure, which telos's SAT solver (a port of
-cvc5's MiniSat) solves: their traces are recorded with `--sat-solver=minisat`
-added (cvc5's default SAT solver is CaDiCaL), with the logic's decision mode:
+cvc5's MiniSat) solves, with the logic's decision mode:
 stop-only for QF_LRA (`sat-lra-ite` has skolem definitions that become
 relevant, `sat-lra-ite-unsat` is a certified `unsat` with them), and justification where the script sets it
 (`sat-uf-justification`). Their `sat` answers are certified by

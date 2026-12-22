@@ -80,5 +80,6 @@
 (check 1 THEORY_UF EFFORT_STANDARD)
 (check 1 THEORY_SETS EFFORT_STANDARD)
 (conflict 1 THEORY_BUILTIN EQ_CONSTANT_MERGE (let ((_let_1 (set.singleton x))) (let ((_let_2 (set.union _let_1 (set.minus _let_1 (set.singleton y))))) (let ((_let_3 (set.inter C (set.inter C D)))) (and (not (= _let_3 @purify_3)) (= _let_2 _let_3) (= _let_2 @purify_3))))))
+(conflict-clause 1 THEORY_BUILTIN EQ_CONSTANT_MERGE (let ((_let_1 (set.singleton x))) (let ((_let_2 (set.union _let_1 (set.minus _let_1 (set.singleton y))))) (let ((_let_3 (set.inter C (set.inter C D)))) (not (and (not (= _let_3 @purify_3)) (= _let_2 _let_3) (= _let_2 @purify_3)))))))
 (explain 1 (= (set.inter C (set.inter C D)) @purify_3) (let ((_let_1 (set.singleton x))) (let ((_let_2 (set.union _let_1 (set.minus _let_1 (set.singleton y))))) (and (= _let_2 @purify_3) (= _let_2 (set.inter C (set.inter C D)))))))
 unsat

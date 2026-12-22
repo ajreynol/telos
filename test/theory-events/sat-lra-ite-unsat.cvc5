@@ -15,4 +15,5 @@
 (assert 1 THEORY_ARITH (not (>= (+ (* (- 1) x) (* (- 1) y) (* (- 1) z)) (- 2))))
 (check 1 THEORY_ARITH EFFORT_STANDARD)
 (conflict 1 THEORY_ARITH ARITH_CONF_SIMPLEX (let ((_let_1 (* (- 1) z))) (let ((_let_2 (* (- 1) x))) (and (not (>= (+ _let_2 (* (- 1) y) _let_1) (- 2))) (not (>= (+ x z) (- 1))) (>= (+ _let_2 (* (- 2) y) _let_1) (- 2))))))
+(conflict-clause 1 THEORY_ARITH ARITH_CONF_SIMPLEX (let ((_let_1 (* (- 1) z))) (let ((_let_2 (* (- 1) x))) (not (and (not (>= (+ _let_2 (* (- 1) y) _let_1) (- 2))) (not (>= (+ x z) (- 1))) (>= (+ _let_2 (* (- 2) y) _let_1) (- 2)))))))
 unsat

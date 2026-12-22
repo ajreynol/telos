@@ -14,4 +14,5 @@
 (propagate 1 THEORY_BUILTIN (= (f b) (f (f a))))
 (propagate 1 THEORY_BUILTIN (= a (f a)))
 (conflict 1 THEORY_BUILTIN EQ_CONSTANT_MERGE (let ((_let_1 (f a))) (let ((_let_2 (f b))) (and (not (P _let_2)) (= _let_2 (f _let_1)) (= a _let_1) (P _let_1)))))
+(conflict-clause 1 THEORY_BUILTIN EQ_CONSTANT_MERGE (let ((_let_1 (f a))) (let ((_let_2 (f b))) (not (and (not (P _let_2)) (= _let_2 (f _let_1)) (= a _let_1) (P _let_1))))))
 unsat
