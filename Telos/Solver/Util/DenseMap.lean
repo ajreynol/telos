@@ -45,11 +45,16 @@ private def grow (m : DenseMap α) (x : Nat) : DenseMap α :=
                 image := m.image ++ Array.replicate (x + 1 - m.image.size) default }
 
 /-- `set`: a new key goes at the end of the list. -/
-@[inline] def set (m : DenseMap α) (x : Nat) (v : α) : DenseMap α :=
-  let m := m.grow x
-  let m := if m.isKey x then m
-    else { m with pos := m.pos.set! x (some m.list.size), list := m.list.push x }
-  { m with image := m.image.set! x v }
+def set (m : DenseMap α) (x : Nat) (v : α) : DenseMap α :=
+  -- (not inlined, so that `v` is computed before the map is taken from where it
+  -- is; and the size is read before the push: each array changes in place)
+  let ⟨list, pos, image⟩ := m.grow x
+  match pos[x]? with
+  | some (some _) => ⟨list, pos, image.set! x v⟩
+  | _ =>
+    let n := list.size
+    let pos := pos.set! x (some n)
+    ⟨list.push x, pos, image.set! x v⟩
 
 /-- Update the value of the key `x`. -/
 @[inline] def modify (m : DenseMap α) (x : Nat) (f : α → α) : DenseMap α :=

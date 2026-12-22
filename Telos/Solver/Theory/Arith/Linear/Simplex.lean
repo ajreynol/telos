@@ -65,8 +65,8 @@ def raiseConflict (c : Nat) (id : String) : ArithM Unit :=
 
 /-! ## The error set -/
 
-def inconsistent (s : State) (x : Nat) : Bool := !s.assignmentIsConsistent x
-def inError (s : State) (x : Nat) : Bool := s.errInfo.isKey x
+@[inline] def inconsistent (s : State) (x : Nat) : Bool := !s.assignmentIsConsistent x
+@[inline] def inError (s : State) (x : Nat) : Bool := s.errInfo.isKey x
 def signalVariable (x : Nat) : ArithM Unit := modify fun s => { s with signals := s.signals.push x }
 
 /-- `computeDiff`: how far the assignment is from the violated bound. -/
@@ -86,23 +86,27 @@ def focusBefore (s : State) (v u : Nat) : Bool :=
 
 /-- `topFocusVariable`. -/
 def topFocusVariable (s : State) : Option Nat :=
-  s.focus.foldl (fun best v => match best with
+  s.focus.keys.foldl (fun best v => match best with
     | none => some v
     | some b => if focusBefore s v b then some v else best) none
 
-def setAmount (x : Nat) : ArithM Unit :=
-  modify fun s => { s with errInfo := s.errInfo.modify x fun e => { e with amount := some (computeDiff s x) } }
+/-- Set the amount of the variable `x` in error. (Not inlined, so that the amount
+is computed before the update.) -/
+@[noinline] def setAmountTo (s : State) (x : Nat) (d : DeltaRational) : State :=
+  { s with errInfo := s.errInfo.modify x fun e => { e with amount := some d } }
+
+def setAmount (x : Nat) : ArithM Unit := modify fun s => setAmountTo s x (computeDiff s x)
 
 /-- `setSelectionRule`: the amounts of the variables in focus are recomputed. -/
 def setSelectionRule (r : SelectionRule) : ArithM Unit := do
   if r == (← get).selectionRule then return
   if r == .minimumAmount then
-    for v in (← get).focus do
+    for v in (← get).focus.keys do
       if ((← get).errInfo.get v).inFocus then setAmount v
   modify fun s => { s with selectionRule := r }
 
 def removeFromFocus (x : Nat) : ArithM Unit :=
-  modify fun s => { s with focus := s.focus.filter (· != x) }
+  modify fun s => { s with focus := s.focus.remove x }
 
 /-- `ErrorSet::update`. -/
 def updateErr (x : Nat) : ArithM Unit := do
@@ -121,13 +125,14 @@ def transitionIntoError (x : Nat) : ArithM Unit := do
   modify fun s => { s with errInfo := s.errInfo.set x { var := x, violated := c, sgn := if vilb then 1 else -1 } }
   if (← get).selectionRule == .minimumAmount then setAmount x
   modify fun s => { s with errInfo := s.errInfo.modify x (fun e => { e with inFocus := true }),
-                           focus := s.focus.push x }
+                           focus := s.focus.add x }
 
 /-- `popSignal`. -/
 def popSignal : ArithM Int := do
+  let back ← modifyGet fun s =>
+    let back := s.signals.back!
+    (back, { s with signals := s.signals.pop })
   let s ← get
-  let back := s.signals.back!
-  modify fun s => { s with signals := s.signals.pop }
   if inError s back then
     let ei := s.errInfo.get back
     let focusSgn := if ei.inFocus then ei.sgn else 0
@@ -149,11 +154,11 @@ def popSignal : ArithM Int := do
 /-- `reduceToSignals`: every variable in error becomes a signal. -/
 def reduceToSignals : ArithM Unit := do
   for x in (← get).errInfo.keys do signalVariable x
-  modify fun s => { s with errInfo := s.errInfo.purge, focus := #[], outOfFocus := #[] }
+  modify fun s => { s with errInfo := s.errInfo.purge, focus := s.focus.purge, outOfFocus := #[] }
 
 /-- `ErrorSet::clear`. -/
 def clearErrorSet : ArithM Unit :=
-  modify fun s => { s with signals := #[], errInfo := s.errInfo.purge, focus := #[] }
+  modify fun s => { s with signals := #[], errInfo := s.errInfo.purge, focus := s.focus.purge }
 
 /-! ## The linear equality module -/
 
@@ -187,9 +192,12 @@ def processBoundsQueueTracking : ArithM Unit := do
 variables'. -/
 def updateUntracked (x : Nat) (v : DeltaRational) : ArithM Unit := do
   let diff := v - (← get).assignment x
-  for id in (← get).tableau.colEntries x do
+  -- (the tableau does not change here)
+  let mut cur := (← get).tableau.cols[x]!.head
+  while cur != noEntry do
     let s ← get
-    let e := s.tableau.entry id
+    let e := s.tableau.entry cur
+    cur := e.nextCol
     let xj := s.tableau.rowIndexToBasic e.row
     modify fun s => s.setAssignment xj (s.assignment xj + diff * e.coeff)
     signalVariable xj
@@ -203,9 +211,11 @@ def updateTracked (x : Nat) (v : DeltaRational) : ArithM Unit := do
   modify fun s => s.setAssignment x v
   let after := ((← get).var x).atBoundCounts
   let anyChange := before != after
-  for id in (← get).tableau.colEntries x do
+  let mut cur := (← get).tableau.cols[x]!.head
+  while cur != noEntry do
     let s ← get
-    let e := s.tableau.entry id
+    let e := s.tableau.entry cur
+    cur := e.nextCol
     let xj := s.tableau.rowIndexToBasic e.row
     let xjBefore := (s.var xj).atBoundCounts
     modify fun s => s.setAssignment xj (s.assignment xj + diff * e.coeff)
@@ -368,16 +378,21 @@ def processSignals : ArithM Bool := do
     let _ ← popSignal
   return !(← get).conflictVariables.isEmpty
 
+/-- Whether the pivot of `xi` uses the variable order, for its number of pivots in
+this round; if not, one more is counted. -/
+@[noinline] def countPivot (xi : Nat) : ArithM Bool := modifyGet fun s =>
+  let n := s.pivotsInRound.count xi
+  if n ≥ s.opts.pivotThreshold then (true, s)
+  else (false, { s with pivotsInRound := s.pivotsInRound.set xi (n + 1) })
+
 /-- `searchForFeasibleSolution`: at most `n` pivots; whether a conflict was
 found. -/
 def searchForFeasibleSolution (n : Nat) : ArithM Bool := do
   let mut remaining := n
   while remaining > 0 && !(← get).focus.isEmpty do
-    let s ← get
-    let some xi := topFocusVariable s | return false
+    let some xi := topFocusVariable (← get) | return false
     remaining := remaining - 1
-    let useVarOrder := s.pivotsInRound.count xi ≥ s.opts.pivotThreshold
-    if !useVarOrder then modify fun s => { s with pivotsInRound := s.pivotsInRound.add xi }
+    let useVarOrder ← countPivot xi
     let pref := if useVarOrder then Pref.minVarOrder else .minBoundAndColLength
     let s ← get
     if (s.var xi).cmpAssignmentLB < 0 then

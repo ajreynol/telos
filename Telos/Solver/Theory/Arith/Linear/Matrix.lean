@@ -83,7 +83,7 @@ structure Tableau where
 
 namespace Tableau
 
-def entry (m : Tableau) (id : Nat) : Entry := m.entries[id]!
+@[inline] def entry (m : Tableau) (id : Nat) : Entry := m.entries[id]!
 
 /-- `MatrixEntryVector::newEntry`. -/
 private def newEntryId (m : Tableau) : Tableau × Nat :=
@@ -207,8 +207,8 @@ def colEntries (m : Tableau) (c : Nat) : Array Nat := Id.run do
 
 def numRows (m : Tableau) : Nat := m.rows.size
 def numColumns (m : Tableau) : Nat := m.cols.size
-def rowLength (m : Tableau) (r : Nat) : Nat := m.rows[r]!.size
-def colLength (m : Tableau) (c : Nat) : Nat := m.cols[c]!.size
+@[inline] def rowLength (m : Tableau) (r : Nat) : Nat := m.rows[r]!.size
+@[inline] def colLength (m : Tableau) (c : Nat) : Nat := m.cols[c]!.size
 
 /-- `increaseSize`: a new column. -/
 def increaseSize (m : Tableau) : Tableau := { m with cols := m.cols.push {} }
@@ -249,59 +249,73 @@ def clearBuffer (m : Tableau) : Tableau := Id.run do
 /-- The entry of the buffered row in column `c`, if any. -/
 @[inline] private def bufferedAt (m : Tableau) (c : Nat) : Nat := m.bufEntry[c]?.getD noEntry
 
+/-- The first walk of `rowPlusBufferTimesConstant`, along the row `to` from the
+entry `cur`. The rows are walked by their links, each next entry read before the
+current one changes (as cvc5's iterators: a removed entry keeps its links, and no
+entry is added to `to` during this walk, nor to the buffered row during the
+second); each entry's fields are read before it is changed, so that it is changed
+in place. (The walks are recursive functions, not loops, which would build a
+tuple of their variables at each entry.) -/
+private partial def addToShared {σ : Type} (cb : Option (CoeffCallback σ)) (to : Nat) (mult : Rat)
+    (cur : Nat) (used : Array Bool) (m : Tableau) (s : σ) : Array Bool × Tableau × σ :=
+  if cur == noEntry then (used, m, s) else
+  let ⟨coeff, col, next⟩ : Rat × Nat × Nat := let e := m.entries[cur]!; (e.coeff, e.col, e.nextRow)
+  let bid := m.bufferedAt col
+  if bid == noEntry then addToShared cb to mult next used m s else
+  let used := used.set! col true
+  let c := coeff + mult * m.entries[bid]!.coeff
+  let old := ratSgn coeff
+  let new := ratSgn c
+  let m := { m with entries := m.entries.modify cur fun x => { x with coeff := c } }
+  let s := match cb with
+    | some cb => if old != new then cb.update s to col old new else s
+    | none => s
+  addToShared cb to mult next used (if new == 0 then m.removeEntry cur else m) s
+
+/-- The second walk, along the buffered row: its entries that `to` lacks. -/
+private partial def addMissing {σ : Type} (cb : Option (CoeffCallback σ)) (to : Nat) (mult : Rat)
+    (cur : Nat) (used : Array Bool) (m : Tableau) (s : σ) : Array Bool × Tableau × σ :=
+  if cur == noEntry then (used, m, s) else
+  let ⟨coeff, col, next⟩ : Rat × Nat × Nat := let e := m.entries[cur]!; (e.coeff, e.col, e.nextRow)
+  if used[col]! then addMissing cb to mult next (used.set! col false) m s else
+  let c := mult * coeff
+  let s := match cb with
+    | some cb => cb.update s to col 0 (ratSgn c)
+    | none => s
+  addMissing cb to mult next used (m.addEntry to col c) s
+
 /-- `rowPlusBufferTimesConstant`: `to += mult · buffered row`, with the
 callback when one is given (cvc5 has two versions; without a callback, an
 entry is removed whenever its coefficient becomes zero, with one, when its
 sign changes to zero, which is the same). -/
 def rowPlusBufferTimesConstant {σ : Type} (cb : Option (CoeffCallback σ)) (m : Tableau) (s : σ)
-    (to : Nat) (mult : Rat) : Tableau × σ := Id.run do
+    (to : Nat) (mult : Rat) : Tableau × σ :=
   -- the flags, out of the tableau, so that they are changed in place
-  let mut used := m.bufUsed
-  let mut m := { m with bufUsed := #[] }
-  let mut s := s
-  -- the rows are walked by their links, each next entry read before the
-  -- current one changes (as cvc5's iterators: a removed entry keeps its links,
-  -- and no entry is added to `to` during the first walk, nor to the buffered
-  -- row during the second); each entry's fields are read before it is changed,
-  -- so that it is changed in place
-  let mut cur := m.rows[to]!.head
-  while cur != noEntry do
-    let id := cur
-    let e := m.entries[id]!
-    let col := e.col
-    let coeff := e.coeff
-    cur := e.nextRow
-    let bid := m.bufferedAt col
-    if bid != noEntry then
-      used := used.set! col true
-      let old := ratSgn coeff
-      let c := coeff + mult * m.entries[bid]!.coeff
-      m := { m with entries := m.entries.modify id fun x => { x with coeff := c } }
-      let new := ratSgn c
-      if let some cb := cb then
-        if old != new then s := cb.update s to col old new
-      if new == 0 then m := m.removeEntry id
-  cur := m.rows[m.rowInMergeBuffer]!.head
-  while cur != noEntry do
-    let e := m.entries[cur]!
-    let col := e.col
-    let coeff := e.coeff
-    cur := e.nextRow
-    if used[col]! then
-      used := used.set! col false
-    else
-      let c := mult * coeff
-      m := m.addEntry to col c
-      if let some cb := cb then s := cb.update s to col 0 (ratSgn c)
-  return ({ m with bufUsed := used }, s)
+  let used := m.bufUsed
+  let m := { m with bufUsed := #[] }
+  let (used, m, s) := addToShared cb to mult m.rows[to]!.head used m s
+  let (used, m, s) := addMissing cb to mult m.rows[m.rowInMergeBuffer]!.head used m s
+  ({ m with bufUsed := used }, s)
 
 /-- `findOnRow`. -/
 def findOnRow (m : Tableau) (r col : Nat) : Nat :=
-  ((m.rowEntries r).find? fun id => (m.entry id).col == col).getD noEntry
+  Id.run do
+  let mut cur := m.rows[r]!.head
+  while cur != noEntry do
+    let e := m.entries[cur]!
+    if e.col == col then return cur
+    cur := e.nextRow
+  return noEntry
 
 /-- `findOnCol`. -/
 def findOnCol (m : Tableau) (r col : Nat) : Nat :=
-  ((m.colEntries col).find? fun id => (m.entry id).row == r).getD noEntry
+  Id.run do
+  let mut cur := m.cols[col]!.head
+  while cur != noEntry do
+    let e := m.entries[cur]!
+    if e.row == r then return cur
+    cur := e.nextCol
+  return noEntry
 
 /-- `findEntryID`: along the shorter of the row and the column. -/
 def findEntryId (m : Tableau) (r col : Nat) : Nat :=
@@ -336,9 +350,9 @@ def removeRow (m : Tableau) (r : Nat) : Tableau :=
 
 /-! ## The tableau -/
 
-def isBasic (m : Tableau) (v : Nat) : Bool := m.basic2Row.isKey v
-def basicToRowIndex (m : Tableau) (x : Nat) : Nat := m.basic2Row.get x
-def rowIndexToBasic (m : Tableau) (r : Nat) : Nat := m.row2Basic.get r
+@[inline] def isBasic (m : Tableau) (v : Nat) : Bool := m.basic2Row.isKey v
+@[inline] def basicToRowIndex (m : Tableau) (x : Nat) : Nat := m.basic2Row.get x
+@[inline] def rowIndexToBasic (m : Tableau) (r : Nat) : Nat := m.row2Basic.get r
 /-- The basic variables, in `d_basic2RowIndex`'s order (`beginBasic`). -/
 def basics (m : Tableau) : Array Nat := m.basic2Row.keys
 def basicRowEntries (m : Tableau) (x : Nat) : Array Nat := m.rowEntries (m.basicToRowIndex x)

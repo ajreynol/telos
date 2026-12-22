@@ -33,11 +33,14 @@ def addInChange (b : BoundCounts) (sgn : Int) (before after : BoundCounts) : Bou
   else if sgn > 0 then ⟨b.lb + after.lb - before.lb, b.ub + after.ub - before.ub⟩
   else b
 /-- `addInSgn`. -/
-def addInSgn (b bc : BoundCounts) (before after : Int) : BoundCounts :=
-  let b := if before < 0 then ⟨b.lb - bc.ub, b.ub - bc.lb⟩
-    else if before > 0 then ⟨b.lb - bc.lb, b.ub - bc.ub⟩ else b
-  if after < 0 then ⟨b.lb + bc.ub, b.ub + bc.lb⟩
-  else if after > 0 then ⟨b.lb + bc.lb, b.ub + bc.ub⟩ else b
+@[inline] def addInSgn (b bc : BoundCounts) (before after : Int) : BoundCounts :=
+  -- (each count by itself, so that only the result is built)
+  let ⟨lb, ub⟩ := b
+  let ⟨l, u⟩ := bc
+  let lb := if before < 0 then lb - u else if before > 0 then lb - l else lb
+  let ub := if before < 0 then ub - l else if before > 0 then ub - u else ub
+  ⟨if after < 0 then lb + u else if after > 0 then lb + l else lb,
+   if after < 0 then ub + l else if after > 0 then ub + u else ub⟩
 end BoundCounts
 
 /-- `BoundsInfo`: the bounds a variable is at, and those it has. -/
@@ -201,11 +204,11 @@ structure VarInfo where
   deriving Inhabited
 
 namespace VarInfo
-def atBoundCounts (v : VarInfo) : BoundCounts :=
+@[inline] def atBoundCounts (v : VarInfo) : BoundCounts :=
   ⟨if v.cmpAssignmentLB == 0 then 1 else 0, if v.cmpAssignmentUB == 0 then 1 else 0⟩
-def hasBoundCounts (v : VarInfo) : BoundCounts :=
+@[inline] def hasBoundCounts (v : VarInfo) : BoundCounts :=
   ⟨if v.lb.isSome then 1 else 0, if v.ub.isSome then 1 else 0⟩
-def boundsInfo (v : VarInfo) : BoundsInfo := ⟨v.atBoundCounts, v.hasBoundCounts⟩
+@[inline] def boundsInfo (v : VarInfo) : BoundsInfo := ⟨v.atBoundCounts, v.hasBoundCounts⟩
 end VarInfo
 
 end Telos.Solver.Arith

@@ -132,7 +132,7 @@ structure State where
   errInfo : DenseMap ErrInfo := {}
   /-- The variables in focus (`d_focus`, a heap whose top is the least by the
   selection rule, a total order: a set suffices). -/
-  focus : Array Nat := #[]
+  focus : DenseSet := {}
   outOfFocus : Array Nat := #[]
   signals : Array Nat := #[]
   selectionRule : SelectionRule := .minimumAmount
@@ -182,6 +182,8 @@ structure State where
   propListHead : Nat := 0
   /-- `d_updatedBounds`. -/
   updatedBounds : DenseSet := {}
+  /-- `d_candidateRows`: empty between the propagations (kept for its room). -/
+  candidateRows : DenseSet := {}
   /-- The solver's rewrite cache, lent to arithmetic while it runs (`withArith`). -/
   rwc : RwCache := {}
   deriving Inhabited
@@ -197,6 +199,12 @@ instance : MonadRwCache ArithM where
     (a, { s with rwc := c })
 
 namespace State
+
+/-! The accessors are inlined: a call that is given the whole state, inside an
+update of it (`{ s with f := g s }`), would keep the state shared during the
+update, so that every field's reference count changes and an array that the
+update changes is copied. (The predicates on proofs are not: their results are
+used after an update of the constraints, and must be computed before it.) -/
 
 /-! ## Node ids -/
 
@@ -216,38 +224,38 @@ def ageOf (n : Node) : ArithM Nat := do
 
 /-! ## The partial model -/
 
-def numVars (s : State) : Nat := s.vars.size
-def var (s : State) (x : Nat) : VarInfo := s.vars[x]!
-def assignment (s : State) (x : Nat) : DeltaRational := (s.var x).assignment
-def lowerBound? (s : State) (x : Nat) : Option Nat := (s.var x).lb
-def upperBound? (s : State) (x : Nat) : Option Nat := (s.var x).ub
-def constraint (s : State) (c : Nat) : Constraint := s.constraints[c]!
-def isInteger (s : State) (x : Nat) : Bool := (s.var x).type == .integer
-def isAuxiliary (s : State) (x : Nat) : Bool := (s.var x).auxiliary
-def hasArithVar (s : State) (n : Node) : Bool := s.nodeToVar.contains ⟨n⟩
-def asArithVar? (s : State) (n : Node) : Option Nat := s.nodeToVar.get? ⟨n⟩
-def asNode (s : State) (x : Nat) : Node := (s.var x).node
+@[inline] def numVars (s : State) : Nat := s.vars.size
+@[inline] def var (s : State) (x : Nat) : VarInfo := s.vars[x]!
+@[inline] def assignment (s : State) (x : Nat) : DeltaRational := (s.var x).assignment
+@[inline] def lowerBound? (s : State) (x : Nat) : Option Nat := (s.var x).lb
+@[inline] def upperBound? (s : State) (x : Nat) : Option Nat := (s.var x).ub
+@[inline] def constraint (s : State) (c : Nat) : Constraint := s.constraints[c]!
+@[inline] def isInteger (s : State) (x : Nat) : Bool := (s.var x).type == .integer
+@[inline] def isAuxiliary (s : State) (x : Nat) : Bool := (s.var x).auxiliary
+@[inline] def hasArithVar (s : State) (n : Node) : Bool := s.nodeToVar.contains ⟨n⟩
+@[inline] def asArithVar? (s : State) (n : Node) : Option Nat := s.nodeToVar.get? ⟨n⟩
+@[inline] def asNode (s : State) (x : Nat) : Node := (s.var x).node
 
-def getUpperBound (s : State) (x : Nat) : DeltaRational := (s.constraint (s.var x).ub.get!).value
-def getLowerBound (s : State) (x : Nat) : DeltaRational := (s.constraint (s.var x).lb.get!).value
+@[inline] def getUpperBound (s : State) (x : Nat) : DeltaRational := (s.constraint (s.var x).ub.get!).value
+@[inline] def getLowerBound (s : State) (x : Nat) : DeltaRational := (s.constraint (s.var x).lb.get!).value
 
 /-- `cmpToLowerBound`. -/
-def cmpToLowerBound (s : State) (x : Nat) (c : DeltaRational) : Int :=
+@[inline] def cmpToLowerBound (s : State) (x : Nat) (c : DeltaRational) : Int :=
   match (s.var x).lb with
   | none => 1
   | some lb => c.cmp (s.constraint lb).value
 
 /-- `cmpToUpperBound`. -/
-def cmpToUpperBound (s : State) (x : Nat) (c : DeltaRational) : Int :=
+@[inline] def cmpToUpperBound (s : State) (x : Nat) (c : DeltaRational) : Int :=
   match (s.var x).ub with
   | none => -1
   | some ub => c.cmp (s.constraint ub).value
 
-def assignmentIsConsistent (s : State) (x : Nat) : Bool :=
+@[inline] def assignmentIsConsistent (s : State) (x : Nat) : Bool :=
   let v := s.var x; v.cmpAssignmentLB ≥ 0 && v.cmpAssignmentUB ≤ 0
-def strictlyBelowUpperBound (s : State) (x : Nat) : Bool := (s.var x).cmpAssignmentUB < 0
-def strictlyAboveLowerBound (s : State) (x : Nat) : Bool := (s.var x).cmpAssignmentLB > 0
-def boundsInfo (s : State) (x : Nat) : BoundsInfo := (s.var x).boundsInfo
+@[inline] def strictlyBelowUpperBound (s : State) (x : Nat) : Bool := (s.var x).cmpAssignmentUB < 0
+@[inline] def strictlyAboveLowerBound (s : State) (x : Nat) : Bool := (s.var x).cmpAssignmentLB > 0
+@[inline] def boundsInfo (s : State) (x : Nat) : BoundsInfo := (s.var x).boundsInfo
 
 /-- `addToBoundQueue`. -/
 def addToBoundQueue (s : State) (v : Nat) (prev : BoundsInfo) : State :=
@@ -266,8 +274,8 @@ def setVarAssignment (s : State) (x : Nat) (a : DeltaRational) : State :=
   let lbChanged := cmpLB != vi.cmpAssignmentLB && (cmpLB == 0 || vi.cmpAssignmentLB == 0)
   let ubChanged := cmpUB != vi.cmpAssignmentUB && (cmpUB == 0 || vi.cmpAssignmentUB == 0)
   let prev := vi.boundsInfo
-  let s := { s with vars := s.vars.set! x { vi with assignment := a, cmpAssignmentUB := cmpUB,
-                                                    cmpAssignmentLB := cmpLB } }
+  let s := { s with vars := s.vars.modify x fun v =>
+    { v with assignment := a, cmpAssignmentUB := cmpUB, cmpAssignmentLB := cmpLB } }
   if lbChanged || ubChanged then s.addToBoundQueue x prev else s
 
 /-- `ArithVariables::setAssignment(x, r)`: an assignment not known to be consistent (the safe one is kept). -/

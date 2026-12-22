@@ -30,7 +30,7 @@ instance : Coe Rat DeltaRational := ⟨fun c => { c }⟩
 def ofRat (c : Rat) : DeltaRational := { c }
 
 /-- The sign of a rational, as cvc5's `sgn`. -/
-def ratSgn (q : Rat) : Int := if q < 0 then -1 else if q == 0 then 0 else 1
+def ratSgn (q : Rat) : Int := if q.num < 0 then -1 else if q.num == 0 then 0 else 1
 
 def infinitesimalSgn (d : DeltaRational) : Int := ratSgn d.k
 def infinitesimalIsZero (d : DeltaRational) : Bool := d.k == 0
@@ -40,10 +40,15 @@ def isZero (d : DeltaRational) : Bool := d.c == 0 && d.k == 0
 /-- The sign: of `c`, or of `k` if `c` is zero. -/
 def sgn (d : DeltaRational) : Int := let s := ratSgn d.c; if s == 0 then d.infinitesimalSgn else s
 
+/-- -1, 0 or 1; integers are compared as such. -/
+@[inline] private def ratCmp (a b : Rat) : Int :=
+  if a.den == 1 && b.den == 1 then if a.num < b.num then -1 else if a.num == b.num then 0 else 1
+  else if a < b then -1 else if b < a then 1 else 0
+
 /-- `cmp`: -1, 0 or 1. -/
 def cmp (a b : DeltaRational) : Int :=
-  if a.c < b.c then -1 else if b.c < a.c then 1
-  else if a.k < b.k then -1 else if b.k < a.k then 1 else 0
+  let c := ratCmp a.c b.c
+  if c != 0 then c else ratCmp a.k b.k
 
 instance : Add DeltaRational := ⟨fun a b => ⟨a.c + b.c, a.k + b.k⟩⟩
 instance : Neg DeltaRational := ⟨fun a => ⟨-a.c, -a.k⟩⟩

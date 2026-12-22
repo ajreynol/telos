@@ -121,6 +121,25 @@ def sub (a b : Rat) : Rat :=
     · rw [reduce_eq]; exact Rat.sub_def a b
     · rfl
 
+/-- `Rat.blt` (`a < b`). -/
+def blt (a b : Rat) : Bool := if a.den = 1 ∧ b.den = 1 then a.num < b.num else Rat.blt a b
+
+@[csimp] theorem blt_csimp : @Rat.blt = @blt := by
+  funext a b
+  unfold blt
+  split
+  · next h =>
+    rw [Bool.eq_iff_iff]
+    simp only [Rat.blt, h.1, h.2]
+    split
+    · next h => simp only [Bool.and_eq_true, decide_eq_true_eq, true_iff] at h ⊢; omega
+    · split
+      · next h => simp only [h]
+      · split
+        · next h => simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.false_eq_true, false_iff] at h ⊢; omega
+        · simp
+  · rfl
+
 /-! The instances, which `a * b` names. -/
 
 @[reducible] def instMul : Mul Rat := ⟨mul⟩

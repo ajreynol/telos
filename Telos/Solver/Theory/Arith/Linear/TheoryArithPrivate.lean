@@ -1037,12 +1037,15 @@ def tryToPropagateRow (r : Nat) (rowUp : Bool) (v : Nat) (vUb : Bool) (bound : D
   | none => return false
 
 /-- `rowLacksBound`: the first entry whose variable lacks the bound. -/
-def rowLacksBound (s : State) (r : Nat) (rowUb : Bool) : Option Entry :=
-  (s.tableau.rowEntries r).findSome? fun id =>
-    let e := s.tableau.entry id
+def rowLacksBound (s : State) (r : Nat) (rowUb : Bool) : Option Entry := Id.run do
+  let mut cur := s.tableau.rows[r]!.head
+  while cur != noEntry do
+    let e := s.tableau.entry cur
     let selectUb := rowUb == (ratSgn e.coeff > 0)
     let has := if selectUb then (s.var e.col).ub.isSome else (s.var e.col).lb.isSome
-    if has then none else some e
+    if !has then return some e
+    cur := e.nextRow
+  return none
 
 /-- `attemptSingleton`. -/
 def attemptSingleton (r : Nat) (rowUp : Bool) : ArithM Bool := do
@@ -1085,20 +1088,21 @@ def propagateCandidateRow (r : Nat) : ArithM Unit := do
 
 /-- `propagateCandidatesNew`: the rows of the updated bounds' variables. -/
 def propagateCandidatesNew : ArithM Unit := do
-  let s ← get
-  if s.updatedBounds.isEmpty then return
+  if (← get).updatedBounds.isEmpty then return
   -- `dumpUpdatedBoundsToRows`
-  let mut rows : DenseSet := {}
+  let mut rows ← modifyGet fun s => (s.candidateRows, { s with candidateRows := {} })
+  let s ← get
   for v in s.updatedBounds.keys do
     if s.tableau.isBasic v then rows := rows.add (s.tableau.basicToRowIndex v)
     else
-      for id in s.tableau.colEntries v do rows := rows.add (s.tableau.entry id).row
+      rows := s.tableau.foldCol v rows fun rows _ e => rows.add e.row
   modify fun s => { s with updatedBounds := s.updatedBounds.purge }
   if !rows.isEmpty then processBoundsQueueTracking
   while !rows.isEmpty do
     let r := rows.back
     rows := rows.popBack
     propagateCandidateRow r
+  modify fun s => { s with candidateRows := rows }
 
 /-- `TheoryArithPrivate::propagate`: row bound propagation after a `sat`
 relaxation, then the constraint database's propagations not asserted. -/
