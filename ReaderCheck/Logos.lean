@@ -9,8 +9,8 @@ telos reads the terms of a script directly (`Telos/Frontend/Elab.lean`), as
 Logos's parser reads them. This is the other path, kept off telos: the terms
 read through Logos's parser, then translated to nodes (`Node.ofEo`), to check
 that the two readers agree (`telos-reader-check`, `ReaderCheckMain.lean`).
-Logos's `readInputs` freshens shadowed variables. Compare their binding sites
-and report the cases telos rejects to prevent capture separately.
+Logos's `readInputs` freshens every shadowed variable, telos only those that
+would be captured, so compare binding sites rather than names.
 
 `Logos.Parser.readInputs` reads declarations and SMT-LIB terms in order. It
 handles `let` bindings, reports declared constants, and keeps errors local to
@@ -342,7 +342,13 @@ partial def firstDiff (a b : Node) : Node × Node :=
       | _, _ => (a, b)
   | _, _ => (a, b)
 
-/-- Allow Logos's fresh names for shadowed binders. Each variable occurrence
+/-- The name a variable was renamed from: without the suffixes `!N`. -/
+private partial def baseName (x : String) : String :=
+  match (x.splitOn "!").reverse with
+  | n :: y :: ys => if n.toNat?.isSome then baseName ("!".intercalate (y :: ys).reverse) else x
+  | _ => x
+
+/-- Allow either reader's fresh names for shadowed binders. Each variable occurrence
 must refer to the same binder on both sides, including in patterns. Cache
 shared subterms only within the same scope. -/
 private partial def sameBindings (logos direct : Node) : Bool :=
@@ -373,9 +379,9 @@ where
           if t != s then return false
           if u != v then
             let shadowed := inner.any fun
-              | (.boundVar w _, _) => w == v
+              | (.boundVar w _, _) => baseName w == baseName v
               | _ => false
-            unless shadowed && u.startsWith (v ++ "!") && (u.drop (v.length + 1)).toNat?.isSome do
+            unless shadowed && baseName u == baseName v do
               return false
           inner := (x, y) :: inner
         return (((cs.zip ds).extract 1).allM fun (c, d) => go inner c d).run' {}
@@ -385,16 +391,9 @@ where
       (cs.zip ds).allM fun (c, d) => go env c d
     | _, _ => return a == b
 
-/-- A capture can be reported for an individual term or while reading
-the body of a parameterless definition, which fails the command. -/
-private def captureError (e : String) : Bool :=
-  (e.startsWith "rebinding " || (e.startsWith "failed to parse command " && e.contains ": rebinding ")) &&
-    e.contains " would capture a free variable in "
-
-/-- Report a capture refusal separately, still checking the remaining items. -/
+/-- The first item read differently, as an error; otherwise `agree`. -/
 def compareReads (items : Array (ItemKind × String)) (old new : Array (Except String Node)) :
     Except String String := do
-  let mut result := "agree"
   for i in [0:items.size] do
     let src := (items[i]!).2
     let src := if src.length ≤ 200 then src else (src.take 200).toString ++ "…"
@@ -406,28 +405,22 @@ def compareReads (items : Array (ItemKind × String)) (old new : Array (Except S
         throw s!"reader mismatch on item {i} ({src}):\n logos:  {a}\n direct: {b}\n at logos:  {shw x}\n at direct: {shw y}"
     | some (.error _), some (.error _) => pure ()
     | some (.ok a), some (.error e) =>
-      if captureError e then
-        result := s!"capture refused: {e}"
-        continue
       throw s!"reader mismatch on item {i} ({src}): logos reads {a}, direct fails: {e}"
     | some (.error e), some (.ok b) =>
       throw s!"reader mismatch on item {i} ({src}): direct reads {b}, logos fails: {e}"
     | _, _ => throw s!"reader mismatch: item {i} ({src}) is missing"
-  return result
-
+  return "agree"
 
 /-- Check that the direct reader reads the items of a script as Logos's
 parser does: the first item read differently, as an error; otherwise
-`agree`, `capture refused` if telos rejects a possible capture, or `both refuse`
-with the direct reader's error if neither reads the script. -/
+`agree`, or `both refuse` with the direct reader's error if neither reads the
+script. -/
 def check (input : String) : Except String String := do
   let p ← prepareScript input
   let (direct, logos) ← match Elab.run p.inputs, logosReads p with
     | .ok d, .ok l => pure (d, l)
     | .error e, .error _ => return s!"both refuse: {e}"
-    | .error e, .ok _ =>
-      if captureError e then return s!"capture refused: {e}"
-      throw s!"the direct reader refuses the script, Logos's parser reads it: {e}"
+    | .error e, .ok _ => throw s!"the direct reader refuses the script, Logos's parser reads it: {e}"
     | .ok _, .error e => throw s!"Logos's parser refuses the script, the direct reader reads it: {e}"
   -- (a declared constant Logos's path does not read as itself is not compared)
   let direct := direct.mapIdx fun i r => match logos[i]? with

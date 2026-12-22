@@ -88,34 +88,66 @@ private def shadowing := "
   | [a], [b] => (ReaderCheck.compareReads #[(.assert, "")] #[.ok a] #[.ok b]).toOption.isNone
   | _, _ => false
 
--- Capture is a term error. The next assertion still has its own scope.
-private def rejectsCapture (script origin : String) : Bool :=
-  match readScript (script ++ " (assert true)") with
-  | .ok sc => match sc.assertions.map Assertion.node with
-    | [.error e, .ok n] => e == s!"rebinding x of sort Int would capture a free variable in {origin}" &&
-        n == Node.mkTrue
-    | _ => false
+-- The last assertion reads as `expected`, with a warning about each of `warned`.
+private def renames (script expected : String) (warned : List String) : Bool :=
+  agree script &&
+  match readScript script with
+  | .ok sc => sc.assertions.getLast?.bind (·.node.toOption) == (nodes expected).head? &&
+      sc.warnings.size == warned.length &&
+      (sc.warnings.toList.zip warned).all fun (w, x) =>
+        w.startsWith s!"constructing a fresh variable for {x} since "
   | .error _ => false
 
 -- Check every active value, even if unused or hidden. A parallel binding
 -- sees the outer x, including when spelled |x|.
-#guard [
-  "(assert (forall ((x Int) (x!1 Int)) (let ((y x)) (exists ((x Int)) (= y x)))))",
-  "(assert (forall ((x Int)) (let ((y (+ x 1))) (forall ((x Int)) true))))",
-  "(assert (forall ((x Int)) (let ((y x)) (let ((y false)) (exists ((x Int)) y)))))",
-  "(assert (forall ((x Int)) (let ((y (exists ((z Int)) (= x z)))) (exists ((x Int)) y))))",
+#guard renames
+  "(assert (forall ((x Int)) (let ((y x)) (exists ((x Int)) (= y x)))))"
+  "(assert (forall ((x Int)) (exists ((x!1 Int)) (= x x!1))))" ["x"]
+#guard renames
+  "(assert (forall ((x Int) (x!1 Int)) (let ((y x)) (exists ((x Int)) (= y x x!1)))))"
+  "(assert (forall ((x Int) (x!1 Int)) (exists ((x!2 Int)) (= x x!2 x!1))))" ["x"]
+#guard renames
+  "(assert (forall ((x Int)) (let ((y (+ x 1))) (forall ((x Int)) true))))"
+  "(assert (forall ((x Int)) (forall ((x!1 Int)) true)))" ["x"]
+#guard renames
+  "(assert (forall ((x Int)) (let ((y x)) (let ((y false)) (exists ((x Int)) y)))))"
+  "(assert (forall ((x Int)) (exists ((x!1 Int)) false)))" ["x"]
+#guard renames
+  "(assert (forall ((x Int)) (let ((y (exists ((z Int)) (= x z)))) (exists ((x Int)) (and y (= x 0))))))"
+  "(assert (forall ((x Int)) (exists ((x!1 Int)) (and (exists ((z Int)) (= x z)) (= x!1 0)))))" ["x"]
+#guard renames
   "(assert (forall ((x Int)) (let ((x false) (y |x|)) (exists ((x Int)) (= x y)))))"
-].all (rejectsCapture · "let binding y")
+  "(assert (forall ((x Int)) (exists ((x!1 Int)) (= x!1 x))))" ["x"]
 
-#guard rejectsCapture "
+-- A later binder, inner or in the same list, must not capture the renamed
+-- variable. That is not about a `let` value, so there is no other warning.
+#guard renames
+  "(assert (forall ((x Int)) (let ((y x)) (exists ((x Int)) (forall ((x!1 Int)) (= y x x!1))))))"
+  "(assert (forall ((x Int)) (exists ((x!1 Int)) (forall ((x!1!1 Int)) (= x x!1 x!1!1)))))" ["x"]
+#guard renames
+  "(assert (forall ((x Int)) (let ((y x)) (exists ((x Int) (x!1 Int)) (= y x x!1)))))"
+  "(assert (forall ((x Int)) (exists ((x!1 Int) (x!1!1 Int)) (= x x!1 x!1!1))))" ["x"]
+
+-- Each name is reported once, however often it is renamed.
+#guard renames
+  "(assert (forall ((x Int)) (let ((y x)) (exists ((x Int)) (exists ((x Int)) (= y x))))))"
+  "(assert (forall ((x Int)) (exists ((x!1 Int)) (exists ((x!2 Int)) (= x x!2)))))" ["x"]
+
+-- Expanding a macro renames without a warning, as in cvc5.
+#guard renames "
 (define-fun under ((z Int)) Bool (exists ((x Int)) (= z x)))
-(assert (forall ((x Int)) (under x)))
-" "argument z of under"
+(assert (forall ((x Int)) (under (+ x 1))))
+" "(assert (forall ((x Int)) (exists ((x!1 Int)) (= (+ x 1) x!1))))" []
 
 #guard
   let s := "(define-fun k () Bool (forall ((x Int)) (let ((y x)) (exists ((x Int)) (= x y)))))"
-  (readScript s).toOption.isNone &&
-    (ReaderCheck.check s).toOption.any (·.startsWith "capture refused:")
+  ReaderCheck.check s matches .ok "agree"
+
+-- Patterns follow the renaming.
+#guard
+  let s := fun (b : String) => "(declare-fun f (Int Int) Bool) (assert (forall ((x Int)) " ++ b ++ "))"
+  nodes (s "(let ((y x)) (forall ((x Int)) (! (f y x) :pattern ((f y x)))))") ==
+    nodes (s "(forall ((x!1 Int)) (! (f x x!1) :pattern ((f x x!1))))")
 
 -- A different sort, a variable bound inside a value, and a binder in
 -- another parallel value cannot capture x.

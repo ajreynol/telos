@@ -15,16 +15,22 @@ What cvc5's `src/main/`, `src/smt/` and parser do for telos.
 
 ## Bound variables
 
-telos keeps the names of quantified variables. A nested quantifier may reuse
-a name unless it binds a variable that occurs free in an enclosing `let`
-value. The name and sort must both match. As in Kairos, the check applies
-even if the body never uses that value. telos also checks the arguments it
-substitutes when expanding a `define-fun`.
+telos keeps the names of quantified variables, and follows cvc5 when a nested
+quantifier reuses one. If the variable, of the same name and sort, occurs free
+in an enclosing `let` value, the inner binder gets a fresh variable, and telos
+warns on standard error. As in cvc5, this applies even if the body never uses
+that value. For example, telos reads
 
-For example, telos rejects `(forall ((x Int)) (let ((y x)) (exists ((x Int)) (= y x))))`.
-The inner `x` would capture the outer `x` when expanding `y`. Give the inner
-variable a distinct name, as in
-`(forall ((x Int)) (let ((y x)) (exists ((z Int)) (= y z))))`.
+    (forall ((x Int)) (let ((y x)) (exists ((x Int)) (= y x))))
+
+as `(forall ((x Int)) (exists ((x!1 Int)) (= x x!1)))`, with the warning
+
+    telos: warning: constructing a fresh variable for x since this symbol occurs in a let term that is present in the current context. Use -q to avoid this warning.
+
+Each variable name is reported once. A binder that would capture a variable of
+an argument when a `define-fun` is expanded is renamed without a warning.
+`-q` (`--quiet`) silences warnings; errors and the reason for an `unknown`
+are still printed.
 
 ## Script options and diagnostic modes
 

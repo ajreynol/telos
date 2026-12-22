@@ -6,8 +6,7 @@ import ReaderCheck.Logos
 `telos-reader-check FILE…` reads the terms of each SMT-LIB script both
 directly, as telos does (`Telos/Frontend/Elab.lean`), and through Logos's
 parser (`ReaderCheck/Logos.lean`), and prints `FILE<TAB>agree`, `FILE<TAB>both
-refuse: …`, `FILE<TAB>capture refused: …` when telos rejects a potential
-capture, or `FILE<TAB>mismatch: …` with the first item read differently.
+refuse: …`, or `FILE<TAB>mismatch: …` with the first item read differently.
 It exits with 1 if any file mismatches. telos does not link Logos's parser for
 reading; this tool is how the two are kept in agreement
 (`scripts/check/reader.sh` runs it over the test files).

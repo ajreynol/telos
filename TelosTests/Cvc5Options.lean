@@ -22,8 +22,11 @@ private def fails (args : List String) : Bool := !(run args).isOk
     keys.all fun k => table.any fun s => s.key == k && !Help.implemented s
 
 -- They are refused whatever the value, their default included.
-#guard fails ["--sat-solver=minisat"] && fails ["--sat-solver=cadical"] && fails ["-q"]
+#guard fails ["--sat-solver=minisat"] && fails ["--sat-solver=cadical"]
 #guard fails ["--check-models"] && fails ["--no-check-models"] && fails ["--strings-exp"]
+
+-- `-q` silences warnings, and may be repeated.
+#guard (run ["-q", "--quiet"]).toOption.any (·.quiet) && (run []).toOption.any (!·.quiet) && fails ["-v"]
 
 -- One that may be supported can be set to its default, except where telos does otherwise.
 #guard !fails ["--nl-ext=full"] && fails ["--nl-ext=light"] && fails ["--incremental"]

@@ -135,6 +135,8 @@ structure Script where
   /-- Every `(set-option :key value)`, in order (`Cvc5Options.lean` checks and
   applies them with the command line's). -/
   options : Array (String × String) := #[]
+  /-- The reader's warnings (`Elab.State.warnings`), silenced by `-q`. -/
+  warnings : Array String := #[]
 
 def ignored : List String := ["set-option", "set-info", "exit"]
 
@@ -766,7 +768,7 @@ def Prepared.build (p : Prepared) (reads : Array (Except String Node)) (st : Ela
     declaredSorts := st.declaredSorts,
     assertions := assertionsR.reverse, logic := p.logic, decision := p.decision,
     symbols := p.symbols.toList, declared, commands, produceModels := p.produceModels,
-    produceProofs := p.produceProofs, options := p.options }
+    produceProofs := p.produceProofs, options := p.options, warnings := st.warnings }
 
 /-- Read a script (`prepareScript`), its terms directly (`Elab.readInputs`). -/
 def readScript (input : String) (cvc5Output : Bool := false) : Except String Script := do

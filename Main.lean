@@ -100,6 +100,8 @@ structure Options where
   pp : Preprocess.UserOptions := {}
   dumpModels : Bool := false
   dumpProofs : Bool := false
+  /-- `-q`: print no warnings. -/
+  quiet : Bool := false
   produceModels : Bool := false
   produceProofs : Bool := false
   proofConclusions : Bool := false
@@ -205,7 +207,8 @@ def applyCvc5Options (cli : Array Cvc5Opt.Setting) (sc : Script) (o : Options) :
                   produceModels := a.produceModels.getD o.produceModels,
                   produceProofs := a.produceProofs.getD o.produceProofs,
                   dumpModels := a.dumpModels.getD o.dumpModels,
-                  dumpProofs := a.dumpProofs.getD o.dumpProofs }
+                  dumpProofs := a.dumpProofs.getD o.dumpProofs,
+                  quiet := a.quiet }
 
 /-- Prefer the pinned checker when running from the Lake build tree. -/
 private def kairosCommand : IO String := do
@@ -278,6 +281,8 @@ def main (args : List String) : IO UInt32 := do
   let opts ← match applyCvc5Options cvc5Opts sc opts with
     | .ok o => pure o
     | .error e => IO.eprintln s!"telos: option: {e}"; return 1
+  unless opts.quiet do
+    for w in sc.warnings do IO.eprintln s!"telos: warning: {w}"
   -- SMT-LIB's answer to an option the solver does not have, as cvc5's
   for (k, _) in sc.options do
     if (Cvc5Opt.find? k).isNone then IO.println "unsupported"

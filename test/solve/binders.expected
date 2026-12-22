@@ -1,1 +1,1 @@
-(error "rebinding x of sort U would capture a free variable in let binding y: (forall ((x U)) (let ((y x)) (forall ((x U)) (= y x))))")
+unsat

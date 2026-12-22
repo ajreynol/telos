@@ -1,9 +1,10 @@
 cvc5's safe-mode options in telos (cvc5 8290dee7cb)
 [r] marks regular options, of which safe mode allows one.
 
-Implemented (25):
+Implemented (26):
   --[no-]arith-rewrite-equalities [r]
   --[no-]arith-static-learning [r]
+  --quiet, -q
   -o post-asserts|theory-events|theory-events-ee|trigger
       not implemented: inst, inst-strategy, oracles, sygus, sygus-grammar, sygus-enumerator, sygus-sol-gterm, raw-benchmark, learned-lits, subs, pre-asserts, deep-restart, incomplete, lemmas, trusted-proof-steps, timeout-core-benchmark, unsat-core-benchmark, unsat-core-lemmas-benchmark, unsat-core-lemmas, portfolio, block-model, options-auto, rare-db, rare-db-expert, normalize
   --rlimit=N
@@ -119,7 +120,7 @@ May be supported in the future (86); until then, only cvc5's default is accepted
   --[no-]uf-ss-fair [r]
   --[no-]uf-lazy-ll [r]
 
-Won't be supported (67); any use is an error:
+Won't be supported (66); any use is an error:
 
  telos has one SAT solver and one equality engine, and strings are always fully enabled:
   --bv-sat-solver=cryptominisat|cadical|kissat [r]
@@ -155,7 +156,6 @@ Won't be supported (67); any use is an error:
  telos has its own diagnostics and help (telos --help):
   --verbosity=N
   --verbose, -v
-  --quiet, -q
   --[no-]stats
   --[no-]stats-all
   --[no-]stats-internal

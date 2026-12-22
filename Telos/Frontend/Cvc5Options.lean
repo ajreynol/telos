@@ -128,7 +128,7 @@ def wontSupport : List (String × List String) := [
   ("telos reads and writes only SMT-LIB 2.6, with one parser",
     ["lang", "output-lang", "strict-parsing", "fresh-declarations"]),
   ("telos has its own diagnostics and help (telos --help)",
-    ["verbosity", "verbose", "quiet", "stats", "stats-all", "stats-internal", "stats-every-query",
+    ["verbosity", "verbose", "stats", "stats-all", "stats-internal", "stats-every-query",
      "show-config", "copyright", "help-regular", "help-option-categories", "interactive", "early-exit",
      "parse-only", "preprocess-only"]),
   ("SyGuS, abduction and interpolation are out of scope",
@@ -165,6 +165,8 @@ structure Applied where
   produceProofs : Option Bool := none
   dumpModels : Option Bool := none
   dumpProofs : Option Bool := none
+  /-- `-q`: print no warnings. -/
+  quiet : Bool := false
   deriving Repr
 
 /-- Apply the implemented options. The others may only be set to cvc5's
@@ -211,6 +213,7 @@ def apply (ss : Array Setting) (a : Applied := {}) : Except String Applied := do
       | "produce-models" => pure { a with produceModels := some b }
       | "produce-proofs" => pure { a with produceProofs := some b }
       | "dump-models" => pure { a with dumpModels := some b }
+      | "quiet" => pure { a with quiet := b }
       | "dump-proofs" => pure { a with dumpProofs := some b }
       -- (cvc5's default, but telos takes one query)
       | "incremental" => unimplemented

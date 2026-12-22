@@ -23,9 +23,11 @@ sorts or an ascription, and a generic selector, tester or updater from its
 argument's. A sort constructor gives a sort per application.
 `telos-reader-check` (`ReaderCheck/`) checks the reader against Logos's parser.
 
-Unlike Logos's `readInputs`, keep bound variables' names. As in Kairos,
-reject a binder that would capture a free variable of an enclosing `let`
-value. Macro arguments are substituted as terms too, so check them likewise.
+Unlike Logos's `readInputs`, keep bound variables' names. As in cvc5, only a
+binder that would capture a free variable of an enclosing `let` value gets a
+fresh variable, with a warning (`State.warnings`). A binder that would capture
+one of a macro's arguments is renamed too, without a warning, as cvc5 does when
+it expands the macro.
 
 Annotations of quantifiers (`:pattern`, `:no-pattern`, `:qid`) are read here
 too, into the quantifier's pattern list. CPC terms omit patterns.
@@ -79,26 +81,27 @@ are hidden in the lookup table. -/
 structure Scope where
   bindings : Lean.PersistentHashMap String Entry := {}
   binders : Std.HashSet Key := {}
-  values : List (String × Node) := []
+  /-- The values of the enclosing `let`s. -/
+  lets : List Node := []
+  /-- The arguments of the macro being expanded, and the variables renamed. -/
+  args : List Node := []
 
 def Scope.insert (s : Scope) (name : String) (e : Entry) : Scope :=
   { s with bindings := s.bindings.insert name e }
 
 /-- Only values read under a binder can carry a bound variable. -/
-def Scope.substitute (s : Scope) (name : String) (n : Node) (fn : Option String := none) : Scope :=
+def Scope.insertLet (s : Scope) (name : String) (n : Node) : Scope :=
   let s := s.insert name (.term n)
-  if s.binders.isEmpty then s else
-  let origin := match fn with
-    | none => s!"let binding {name}"
-    | some f => s!"argument {name} of {f}"
-  { s with values := (origin, n) :: s.values }
+  if s.binders.isEmpty then s else { s with lets := n :: s.lets }
 
-/-- Only a repeated variable (same name and sort) can be captured. Check
-all active values, even unused ones. Visit each shared subterm once, stopping
-at quantifiers that bind the variable within the value itself. -/
-partial def Scope.capture? (s : Scope) (v : Node) : Option String :=
-  if !s.binders.contains ⟨v⟩ then none else
-  ((s.values.findM? fun (value : String × Node) => free value.2).run' {}).map Prod.fst
+def Scope.insertArg (s : Scope) (name : String) (n : Node) : Scope :=
+  let s := s.insert name (.term n)
+  if s.binders.isEmpty then s else { s with args := n :: s.args }
+
+/-- Does the variable `v` occur free in one of the terms? Visit each shared
+subterm once, stopping at quantifiers that bind `v` within the term itself. -/
+partial def occursFree (v : Node) (ns : List Node) : Bool :=
+  (ns.anyM free).run' {}
 where
   free (n : Node) : StateM (Std.HashSet Key) Bool := do
     if n == v then return true
@@ -111,6 +114,15 @@ where
     | .app (.node _ f) cs => return (← free f) || (← cs.anyM free)
     | .app _ cs | .skolem _ cs => cs.anyM free
     | _ => return false
+
+/-- A variable of `v`'s sort, named after it, that no enclosing binder binds:
+one of these names must be unused. -/
+def Scope.fresh (s : Scope) (v : Node) : Node := Id.run do
+  let .boundVar x T := v | return v
+  for i in [1 : s.binders.size + 2] do
+    let w := .boundVar s!"{x}!{i}" T
+    if !s.binders.contains ⟨w⟩ then return w
+  return v
 
 /-- The declared symbols, in their canonical spelling, each with its
 declarations, the latest first: SMT-LIB allows overloading (as Logos's
@@ -148,6 +160,8 @@ structure State where
   /-- The constructors (`j = 0`) and selectors (`j = k + 1`) of instances, by
   instance name, built once. -/
   dtOps : Std.HashMap (String × Nat × Nat) Node := {}
+  /-- Warnings about the terms read, each once. -/
+  warnings : Array String := #[]
 
 /-- The reader's monad. An `EStateM` keeps no copy of the state to restore on
 an error (no `Backtrackable` instance), so the maps of the state are updated
@@ -165,6 +179,12 @@ def intern (n : Node) : M Node := do
     | none => (n, interned.insert ⟨n⟩ n)
   modify fun s => { s with interned }
   return m
+
+/-- cvc5's warning (`ParserState::bindBoundVarsCtx`), without its advice to set
+`fresh-binders`, which safe mode refuses. -/
+def warnFresh (x : String) : M Unit := modify fun s =>
+  let w := s!"constructing a fresh variable for {x} since this symbol occurs in a let term that is present in the current context. Use -q to avoid this warning."
+  if s.warnings.contains w then s else { s with warnings := s.warnings.push w }
 
 def mkApp (op : Op) (cs : Array Node) : M Node := intern (.app op cs)
 
@@ -609,7 +629,7 @@ partial def readTerm (locals : Scope) (s : Sexp) : M Node := do
       let x := canon (← symbol x)
       if seen.contains x then throw s!"repeated let binding {x}"
       seen := x :: seen
-      inner := inner.substitute x (← readTerm locals t)
+      inner := inner.insertLet x (← readTerm locals t)
     readTerm inner body
   | .expr [.atom q, .expr vs, body] =>
     if q == "forall" || q == "exists" then
@@ -685,7 +705,7 @@ partial def app (locals : Scope) (s : Sexp) : M Node := do
       -- the body, in the scope of its definition (the global one) with the
       -- parameters bound to the arguments
       let outer : Scope := { binders := locals.binders }
-      let scope := (ps.zip args).foldl (fun m (p, a) => m.substitute p a (some name)) outer
+      let scope := (ps.zip args).foldl (fun m (p, a) => m.insertArg p a) outer
       return ← readTerm scope body
     let args ← argsS.toArray.mapM (readTerm locals)
     let bound ← es.filterMapM fun e => do
@@ -788,8 +808,14 @@ partial def quant (locals : Scope) (k : Kind) (vs : List Sexp) (body : Sexp) : M
         let bvars ← modifyGet fun s => (s.bvars, { s with bvars := {} })
         modify fun s => { s with bvars := bvars.insert key bv }
         pure bv
-    if let some origin := locals.capture? bv then
-      throw s!"rebinding {x} of sort {key.2} would capture a free variable in {origin}"
+    -- only a repeated variable (same name and sort) can be captured
+    let repeated := inner.binders.contains ⟨bv⟩
+    let inArg := repeated && occursFree bv inner.args
+    let inLet := repeated && !inArg && occursFree bv inner.lets
+    if inLet then warnFresh x
+    let bv ← if inArg || inLet then intern (inner.fresh bv) else pure bv
+    -- an inner binder must not capture the renamed variable either
+    if inArg || inLet then inner := { inner with args := bv :: inner.args }
     bvs := bvs.push bv
     inner := inner.insert (canon x) (.term bv)
     inner := { inner with binders := inner.binders.insert ⟨bv⟩ }

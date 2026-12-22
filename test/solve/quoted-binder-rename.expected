@@ -1,1 +1,1 @@
-(error "rebinding |#x!1| of sort Int would capture a free variable in let binding y: (forall ((|#x!1| Int)) (let ((y (f |#x!1|))) (forall ((|#x!1| Int)) (> (+ y (f |#x!1|)) c))))")
+unsat
