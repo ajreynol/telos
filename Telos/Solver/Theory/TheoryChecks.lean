@@ -298,7 +298,7 @@ def nlFullCheck : EngineM Unit := do
   let vals := (Arith.modelValues (← get).arith).filter fun (n, _) =>
     termSet.contains ⟨n⟩ && (c.theoryOf n == .THEORY_ARITH || shared.contains n)
   let r ← withNl (Arith.Nl.checkFullEffort vals termSet)
-  modify fun s => { s with nl := { s.nl with sent := #[] }, nlModel := r }
+  modify fun s => { s with nl := { s.nl with sent := #[] }, nlModel := r.map ({ values := · }) }
   if (← get).nl.incomplete then
     let l ← level
     emit (.modelUnsound l .THEORY_ARITH "ARITH_NL")

@@ -54,7 +54,7 @@ def arithModelOf (c : Config) (e : State) : Array (Node × Rat) :=
   let lin := (Arith.modelValues e.arith).filter fun (n, _) => termSet.contains ⟨n⟩
   match e.nlModel with
   | none => lin
-  | some nl =>
+  | some { values := nl, .. } =>
     let lin := (lin.filter fun (n, _) => !Arith.Nl.isNlMult n).map fun (n, q) =>
       ((nl.find? (·.1 == n)).map (·)).getD (n, q)
     -- (a value the extension made up, for a term with none, stands only if the

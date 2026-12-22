@@ -132,6 +132,12 @@ structure Saved where
   stringsFmfIndex : Nat
   deriving Inhabited
 
+/-- The values of the nonlinear extension's model, in its order and by term
+(theory combination asks for the value of one term at a time). -/
+structure NlValues where
+  values : Array (Node × Rat)
+  byTerm : Std.HashMap Key Rat := values.foldl (fun h (n, q) => h.insert ⟨n⟩ q) {}
+
 /-- An undo entry of the shared terms database and the propagation marks (cvc5's
 context-dependent maps). -/
 inductive SharedUndo where
@@ -171,7 +177,7 @@ structure State where
   modelUnsoundWhy : Option (String × String) := none
   /-- The model of arithmetic as the nonlinear extension repaired it, at its
   last full-effort check (`d_arithModelCache`). -/
-  nlModel : Option (Array (Node × Rat)) := none
+  nlModel : Option NlValues := none
   /-- The SAT context level. -/
   level : Nat := 0
   assignment : Assignment := {}

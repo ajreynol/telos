@@ -132,14 +132,16 @@ def emitLemma (l : Lemma) : EM Bool := do
 /-- `Instantiate::addInstantiation`: false if the instance is entailed, recorded,
 or its lemma was sent. -/
 def addInstantiation (rd : Round) (q : Node) (terms : Array Node) (id : String) : EM (Bool × Round) := do
+  -- (cvc5 looks for the recorded instance after the entailment check; the
+  -- answer is the same, and E-matching finds most instances again each round)
+  let key : Key := ⟨Node.mkNode .AND (#[q] ++ terms)⟩
+  if (← get).st.insts.contains key then return (false, rd)
   let vs := quantVars q
   let subs : Subs := (vs.zip terms).foldl (fun m (v, t) => m.insert ⟨v⟩ t) {}
   -- (`inst-no-entail`)
   let (ent, rd) ← if (← ectx).instLastCallOnly then pure (false, rd)
     else runM rd (isEntailed (quantBody q) subs false true)
   if ent then return (false, rd)
-  let key : Key := ⟨Node.mkNode .AND (#[q] ++ terms)⟩
-  if (← get).st.insts.contains key then return (false, rd)
   modify fun e => { e with st := { e.st with insts := e.st.insts.insert key } }
   let body := substitute vs terms (quantBody q)
   let c ← ectx

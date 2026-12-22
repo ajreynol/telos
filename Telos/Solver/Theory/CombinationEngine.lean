@@ -70,8 +70,7 @@ def equalityStatus (a b : Node) : EngineM Arith.EqStatus := do
     -- repaired, if it decides the equality, else in the linear solver's
     if let some m := s.nlModel then
       if a != b then
-        let vals : Std.HashMap Key Rat := m.foldl (fun h (n, q) => h.insert ⟨n⟩ q) {}
-        if let (some x, some y) := (Arith.valueIn vals a, Arith.valueIn vals b) then
+        if let (some x, some y) := (Arith.valueIn m.byTerm a, Arith.valueIn m.byTerm b) then
           return if x == y then .trueInModel else .falseInModel
     return ← withArith (Arith.equalityStatus a b)
   -- Without a value from the bit-blaster, BV equality is unknown. Distinct
@@ -197,15 +196,14 @@ def setsCarePairs : EngineM (Array (Node × Node)) := do
 
 /-- `TheoryArith::getCandidateModelValue`, for the care graph of arrays: the
 value of an arithmetic term in the model the nonlinear extension repaired, or
-in the linear solver's assignment; none for the other terms. -/
-def candidateValue (t : Node) : EngineM (Option Node) := do
+in the linear solver's assignment (with this `δ`); none for the other terms. -/
+def candidateValue (δ : Thunk Rat) (t : Node) : EngineM (Option Node) := do
   let isInt := t.typeHint == some .integer
   if !(isInt || t.typeHint == some .real) || !(← read).arithSolver then return none
   let mk (q : Rat) : Node := if isInt then .const (.integer q.floor) else .const (.rational q)
   if let some m := (← get).nlModel then
-    let vals : Std.HashMap Key Rat := m.foldl (fun h (n, q) => h.insert ⟨n⟩ q) {}
-    if let some q := Arith.valueIn vals t then return some (mk q)
-  return (← withArith (Arith.candidateValue t)).map mk
+    if let some q := Arith.valueIn m.byTerm t then return some (mk q)
+  return (← withArith (Arith.candidateValue δ t)).map mk
 
 /-- `TheoryArrays::checkPair`: the pair of the indices of two reads, unless
 the reads or their indices are known equal or disequal, their arrays cannot
@@ -245,10 +243,13 @@ def arraysCarePairs : EngineM (Array (Node × Node)) := do
   let tag := Theory.THEORY_ARRAYS.tag
   let mut out := #[]
   let mut constReads := a.constReads
+  -- (the pass does not change the assignment)
+  let arith := (← get).arith
+  let δ := Thunk.mk fun _ => Arith.deltaValueForTotalOrder arith
   for r1 in a.reads do
     let .app _ #[_, x] := r1 | continue
     let some xs := eeTriggerRep? (← get).ee x tag | continue
-    let xv ← if xs.isConst then pure (some xs) else candidateValue xs
+    let xv ← if xs.isConst then pure (some xs) else candidateValue δ xs
     match xv with
     | some v =>
       match constReads.get? ⟨v⟩ with
