@@ -6,7 +6,8 @@ What cvc5's `src/main/`, `src/smt/` and parser do for telos.
 - `Run.lean`: running a script, as cvc5 does (`check-sat`, `get-model`, ...);
   `ModelPrint.lean`, `Simplify.lean`.
 - `Cvc5Options.lean`: cvc5's options on telos's command line, with
-  `Cvc5OptionsGen.lean` generated from cvc5's option definitions.
+  `Cvc5OptionsGen.lean` generated from cvc5's option definitions; `Help.lean`:
+  the help on them.
 - `FullProof.lean`, `BvCongruence.lean`: full CPC proofs of `unsat`.
 - Test modes, compared with cvc5's: `PostAsserts.lean` (`-o post-asserts`),
   `Solve.lean` (`--theory-events`), `Replay.lean` (`--replay`).
@@ -31,6 +32,12 @@ Safe-mode validation uses the pinned cvc5 option table in
 `Cvc5Options.lean`. Scripts can use at most one regular option, and options
 must have proof support. Expert options and options telos has yet to implement
 produce an error.
+
+`--help` lists telos's own options and the ones it shares with cvc5.
+`--help-cvc5` lists every option cvc5 accepts in safe mode as implemented,
+accepted without effect, or not implemented. `Help.lean` finds this by trying
+each option on `Cvc5Opt.apply`. After a change to the options, record it with
+`telos --help-cvc5 > docs/cvc5-options.txt`, which CI compares.
 
 `--solve` prints the solver answer after preprocessing. `--theory-events`
 also prints events at the theory solvers' interface, as cvc5 does with

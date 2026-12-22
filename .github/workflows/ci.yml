@@ -59,6 +59,8 @@ jobs:
           restore-keys: build-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lake-manifest.json') }}-
       # the solver, the build-time tests (`#guard`) and the fuzzer
       - run: lake build telos TelosTests telos-fuzz
+      - name: The comparison with cvc5's options is up to date
+        run: .lake/build/bin/telos --help-cvc5 | diff docs/cvc5-options.txt -
       # Ethos checks the exported proofs independently. Cache its build in .lake.
       - name: Build Ethos
         run: |

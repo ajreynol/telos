@@ -48,7 +48,8 @@ assertions after `check-sat`) and other queries such as `check-sat-assuming`,
 `get-unsat-core`, `get-abduct`, `get-interpolant`, `get-qe`, and SyGuS.
 Options follow cvc5's safe-mode rules. A script can set at most one regular
 option, and each option must have proof support and be implemented by telos.
-Expert options are excluded.
+Expert options are excluded. `telos --help` lists the supported options, and
+[`docs/cvc5-options.txt`](docs/cvc5-options.txt) compares them with cvc5's.
 
 ## Usage
 

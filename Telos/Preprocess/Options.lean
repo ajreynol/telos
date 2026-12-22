@@ -273,29 +273,4 @@ partial def ppTheoryOf (termBased : Bool) (n : Node) (usortArrays : Bool := fals
         else if t₁.cvc5Index < t₂.cvc5Index then t₁ else t₂
   | n => theoryOfOwned usortArrays n
 
-/-- A Boolean option of cvc5's command line (`--name`, `--no-name`,
-`--name=true|false`) with the name `name`, if `arg` is one. -/
-def boolOption? (name arg : String) : Option Bool :=
-  if arg == s!"--{name}" || arg == s!"--{name}=true" then some true
-  else if arg == s!"--no-{name}" || arg == s!"--{name}=false" then some false
-  else none
-
-/-- The user option `arg`, if it is one of the preprocessor's. -/
-def UserOptions.parseArg (u : UserOptions) (arg : String) : Option UserOptions :=
-  if arg == "--simplification=none" then some { u with simplification := some false }
-  else if arg == "--simplification=batch" then some { u with simplification := some true }
-  else if let some b := boolOption? "arith-rewrite-equalities" arg then
-    some { u with arithRewriteEq := some b }
-  else if let some b := boolOption? "static-learning" arg then
-    some { u with staticLearning := some b }
-  else if let some b := boolOption? "arith-static-learning" arg then
-    some { u with arithStaticLearning := some b }
-  else if let some b := boolOption? "repeat-simp" arg then
-    some { u with repeatSimp := some b }
-  else if arg == "--trace-events" then some { u with traceEvents := true }
-  else if arg.startsWith "--decision=" then
-    let m := (arg.drop "--decision=".length).toString
-    if ["internal", "justification", "stoponly"].contains m then some { u with decision := some m } else none
-  else none
-
 end Telos.Preprocess

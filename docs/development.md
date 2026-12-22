@@ -113,7 +113,8 @@ from the reference.
 
 1. Set `commit` and `logos`, and set the `[reference]` revision to `commit`.
 2. Build cvc5 at the reference revision and run the [fuzzers](../scripts/README.md#differential-fuzzing) with it.
-3. Regenerate the options with `scripts/gen/options.py`, the testbed list and
+3. Regenerate the options with `scripts/gen/options.py`, their comparison with
+   `telos --help-cvc5 > docs/cvc5-options.txt`, the testbed list and
    record with `scripts/testbed.py compile` followed by `scripts/testbed.py run
    --update`, and the [recorded theory traces](../test/theory-events/README.md).
 4. Fix any remaining differences until `scripts/check/cvc5-pin.py --strict` passes.

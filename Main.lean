@@ -3,13 +3,7 @@ import Telos
 /-!
 # `telos`: an SMT solver, rewriter and preprocessor, proven correct with respect to a specification
 
-```
-telos [--dump-models] [--dump-proofs] [--produce-models] [--produce-proofs] [--proof] [--check-proof] [PREPROCESSING OPTIONS] FILE
-telos --proof-dir DIR [--check-proof] [--profile] FILE
-telos --post-asserts [PREPROCESSING OPTIONS] [--proof] [--proof-dir DIR] [--check-proof] [--profile] FILE
-telos --theory-events [--theory-events-ee] [--trigger] [--no-preprocess] [--no-cvc5-order] [--via-sat] [--proof] [--proof-dir DIR] [--check-proof] [PREPROCESSING OPTIONS] FILE
-telos --replay TRACE [--theory-events-ee] FILE
-```
+`telos [OPTIONS] FILE`; `telos --help` lists the options.
 
 Reads an SMT-LIB script (`-` for standard input) and runs its commands in
 order, printing what cvc5 prints (`Telos/Frontend/Run.lean`): the answer of
@@ -48,8 +42,8 @@ equivalent, with the definitions of the variables solved by non-clausal
 simplification, to that of the input assertions (`Telos.preprocess_correct`).
 The preprocessing options are cvc5's, with cvc5's defaults for the script's
 logic (`Telos/Preprocess/Options.lean`): `--simplification=none|batch`,
-`--[no-]arith-rewrite-equalities`, `--[no-]static-learning`,
-`--[no-]arith-static-learning` and `--[no-]repeat-simp`. With `--proof`, the
+`--[no-]arith-rewrite-equalities`, `--[no-]static-learning` and
+`--[no-]arith-static-learning`. With `--proof`, the
 output is followed by a CPC proof that the conjunction of the input assertions
 (and `true`, twice) equals that of the output assertions and definitions, with
 skolems as their CPC terms; with `--proof-dir DIR`, it is written to
@@ -110,44 +104,92 @@ structure Options where
   produceProofs : Bool := false
   proofConclusions : Bool := false
 
-def parseArgs : List String → Options → Except String Options
-  | [], o => .ok o
-  | "--proof" :: rest, o => parseArgs rest { o with proof := true }
-  | "--dump-models" :: rest, o => parseArgs rest { o with dumpModels := true }
-  | "--dump-proofs" :: rest, o => parseArgs rest { o with dumpProofs := true }
-  | "--proof-conclusions" :: rest, o => parseArgs rest { o with proofConclusions := true }
-  | "--produce-models" :: rest, o => parseArgs rest { o with produceModels := true }
-  | "--produce-proofs" :: rest, o => parseArgs rest { o with produceProofs := true }
-  | "-o" :: "post-asserts" :: rest, o => parseArgs rest { o with postAsserts := true }
-  | "-o" :: "theory-events" :: rest, o => parseArgs rest { o with theoryEvents := true }
-  | "-o" :: "theory-events-ee" :: rest, o => parseArgs rest { o with theoryEventsEE := true }
-  | "-o" :: "trigger" :: rest, o => parseArgs rest { o with triggers := true }
-  | "--profile" :: rest, o => parseArgs rest { o with profile := true }
-  | "--profile-after" :: n :: rest, o => match n.toNat? with
-    | some k => parseArgs rest { o with profile := true, profileAfter := some k }
-    | none => .error s!"--profile-after: not a number of seconds: {n}"
-  | "--check-proof" :: rest, o => parseArgs rest { o with checkProof := true }
-  | "--post-asserts" :: rest, o => parseArgs rest { o with postAsserts := true }
-  | "--theory-events" :: rest, o => parseArgs rest { o with theoryEvents := true }
-  | "--theory-events-ee" :: rest, o => parseArgs rest { o with theoryEventsEE := true }
-  | "--trigger" :: rest, o => parseArgs rest { o with triggers := true }
-  | "--solve" :: rest, o => parseArgs rest { o with solve := true }
-  | "--no-preprocess" :: rest, o => parseArgs rest { o with noPreprocess := true }
-  | "--via-sat" :: rest, o => parseArgs rest { o with viaSat := true }
-  | "--dimacs" :: rest, o => parseArgs rest { o with dimacs := true }
-  | "--no-cvc5-order" :: rest, o => parseArgs rest { o with noCvc5Order := true }
-  | "--replay" :: t :: rest, o => parseArgs rest { o with replay := some t }
-  | ["--replay"], _ => .error "--replay needs a trace file"
-  | "--proof-dir" :: d :: rest, o => parseArgs rest { o with proofDir := some d }
-  | ["--proof-dir"], _ => .error "--proof-dir needs a directory"
-  | f :: rest, o =>
-    if let some pp := o.pp.parseArg f then parseArgs rest { o with pp }
-    else if f.startsWith "-" && f != "-" then .error s!"unknown option {f}"
-    else if o.file.isSome then .error "only one input file is accepted"
-    else parseArgs rest { o with file := some f }
+/-- One of telos's own options. `parseArgs` and `--help` both read this table. -/
+structure OwnOption where
+  name : String
+  /-- What the help calls the option's argument, if it takes one. -/
+  arg : Option String := none
+  help : String
+  /-- The run's options with this one set, given its argument (or `""`). -/
+  set : String → Options → Except String Options
 
-def usage : String :=
-  "usage: telos [--dump-models] [--dump-proofs] [--produce-models] [--produce-proofs] [--proof] [--check-proof] [PREPROCESSING OPTIONS] [--profile] FILE\n       telos --proof-dir DIR [--check-proof] FILE\n       telos --post-asserts [PREPROCESSING OPTIONS] [--proof] [--proof-dir DIR] [--check-proof] [--profile] FILE\n       telos --theory-events [--theory-events-ee] [--trigger] [--no-preprocess] [--no-cvc5-order] [--proof] [--proof-dir DIR] [--check-proof] [PREPROCESSING OPTIONS] FILE\n       telos --replay TRACE [--theory-events-ee] FILE\n       telos --dimacs FILE"
+private def flag (name help : String) (set : Options → Options) : OwnOption :=
+  { name, help, set := fun _ o => .ok (set o) }
+
+/-- telos's own options, by heading. The options it shares with cvc5 are in
+`Telos/Frontend/Cvc5Options.lean`. -/
+def ownOptions : List (String × List OwnOption) := [
+  ("Modes (the default runs the script's commands)", [
+    flag "--solve" "print only the answer, whatever the script's commands"
+      fun o => { o with solve := true },
+    flag "--post-asserts" "print the assertions after preprocessing (also -o post-asserts)"
+      fun o => { o with postAsserts := true },
+    flag "--theory-events" "solve, printing the theory solvers' events (also -o theory-events)"
+      fun o => { o with theoryEvents := true },
+    { name := "--replay", arg := some "TRACE"
+      help := "drive the theory solvers with cvc5's theory events on the preprocessed FILE"
+      set := fun t o => .ok { o with replay := some t } },
+    flag "--dimacs" "solve a DIMACS file with the SAT solver alone"
+      fun o => { o with dimacs := true }]),
+  ("Proofs", [
+    flag "--proof" "print a CPC proof of each simplify, or of --post-asserts or --theory-events"
+      fun o => { o with proof := true },
+    { name := "--proof-dir", arg := some "DIR"
+      help := "write those proofs to files in DIR instead"
+      set := fun d o => .ok { o with proofDir := some d } },
+    flag "--check-proof" "check each proof with the logos executable before printing or writing it"
+      fun o => { o with checkProof := true },
+    flag "--proof-conclusions" "state the conclusion of each clause in full proofs"
+      fun o => { o with proofConclusions := true }]),
+  ("Debugging", [
+    flag "--theory-events-ee" "with --theory-events or --replay, also print the equality engine's events (also -o theory-events-ee)"
+      fun o => { o with theoryEventsEE := true },
+    flag "--trigger" "with --theory-events, also print the triggers of E-matching (also -o trigger)"
+      fun o => { o with triggers := true },
+    flag "--no-preprocess" "with --theory-events, do not preprocess the assertions"
+      fun o => { o with noPreprocess := true },
+    flag "--no-cvc5-order" "with --theory-events, do not imitate cvc5's order of nodes"
+      fun o => { o with noCvc5Order := true },
+    flag "--via-sat" "use the SAT solver even for a conjunction of literals"
+      fun o => { o with viaSat := true },
+    flag "--trace-events" "print each theory event to standard error as it happens"
+      fun o => { o with pp := { o.pp with traceEvents := true } },
+    flag "--profile" "print where the time went (needs scripts/build-profile.sh)"
+      fun o => { o with profile := true },
+    { name := "--profile-after", arg := some "SECS"
+      help := "--profile, and also print the profile so far after SECS seconds"
+      set := fun n o => match n.toNat? with
+        | some k => .ok { o with profile := true, profileAfter := some k }
+        | none => .error s!"--profile-after: not a number of seconds: {n}" }])]
+
+/-- Read the arguments that are not cvc5's: telos's own options and the file. -/
+partial def parseArgs : List String → Options → Except String Options
+  | [], o => .ok o
+  | "-o" :: tag :: rest, o =>
+    if Cvc5Opt.telosOutputTags.contains tag then parseArgs (s!"--{tag}" :: rest) o
+    else .error s!"unknown output tag {tag}"
+  | a :: rest, o =>
+    match (ownOptions.flatMap (·.2)).find? (·.name == a) with
+    | some s => match s.arg, rest with
+      | none, _ => do parseArgs rest (← s.set "" o)
+      | some _, v :: rest => do parseArgs rest (← s.set v o)
+      | some arg, [] => .error s!"{a} needs an argument ({arg})"
+    | none =>
+      if a.startsWith "-" && a != "-" then .error s!"unknown option {a}"
+      else if o.file.isSome then .error "only one input file is accepted"
+      else parseArgs rest { o with file := some a }
+
+def usage : String := "usage: telos [OPTIONS] FILE\nTry 'telos --help' for the options."
+
+def help : String :=
+  let own := ownOptions.map fun (title, os) =>
+    Help.group title (os.map fun s => (s.name ++ (s.arg.map (" " ++ ·)).getD "", s.help))
+  "usage: telos [OPTIONS] FILE\n\n" ++
+  "Runs the SMT-LIB script FILE ('-' for standard input).\n\n" ++
+  Help.group "Help" [
+    ("--help, -h", "print this message"),
+    ("--help-cvc5", "list cvc5's safe-mode options and whether telos supports them")] ++
+  "\n" ++ "\n".intercalate own ++ "\n" ++ Help.cvc5Supported
 
 /-- The cvc5 options of the command line and of the script's `set-option`s
 (an unknown key in a script is not one: cvc5 answers `unsupported`), checked
@@ -211,6 +253,8 @@ def main (args : List String) : IO UInt32 := do
   let (cvc5Opts, args) ← match Cvc5Opt.parseCli args with
     | .ok r => pure r
     | .error e => IO.eprintln s!"telos: option: {e}"; return 2
+  if cvc5Opts.any (·.key == "help") then IO.print help; return 0
+  if args.contains "--help-cvc5" then IO.print Help.cvc5Report; return 0
   let opts ← match parseArgs args {} with
     | .ok o => pure o
     | .error e => IO.eprintln s!"telos: {e}\n{usage}"; return 2

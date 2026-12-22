@@ -70,3 +70,4 @@ import Telos.Frontend.FullProof
 import Telos.Frontend.Run
 import Telos.Frontend.Cvc5OptionsGen
 import Telos.Frontend.Cvc5Options
+import Telos.Frontend.Help

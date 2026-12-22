@@ -7,8 +7,9 @@ Each option has its key (the long name without its argument), its aliases and
 short name, its category (`common`, `regular`, `expert`, `undocumented`), its
 type (Boolean, integer with bounds, real, string, or one of a list of modes),
 its default (as cvc5 compares values: `true`/`false`, a mode's name, a number),
-what it does not support (`no_support`, which safe mode refuses), and whether a
-Boolean option has a `--no-` form.
+what it does not support (`no_support`, which safe mode refuses), whether a
+Boolean option has a `--no-` form, and cvc5's help text
+(empty for the options safe mode refuses).
 
 The options are those of the pinned cvc5 commit (`cvc5.toml`), read with git
 from a cvc5 checkout that has it fetched, whatever the checkout's branch.
@@ -80,10 +81,14 @@ def spec(o):
     cat = o.get("category", "regular")
     short = o.get("short")
     alt = o.get("alternate", True) if typ == "bool" else False
+    # telos only shows the help of the options safe mode accepts
+    safe = cat in ("common", "regular") and not o.get("no_support")
+    help_text = " ".join(o.get("help", "").split()) if safe else ""
     return (f"  {{ key := {lean_str(key)}, aliases := {lean_list(o.get('alias', []))}, "
             f"short := {('some ' + repr(short)) if short else 'none'}, "
             f"category := .{cat}, type := {t}, default := {lean_str(default)}, "
-            f"noSupport := {lean_list(o.get('no_support', []))}, alternate := {'true' if alt else 'false'} }}")
+            f"noSupport := {lean_list(o.get('no_support', []))}, alternate := {'true' if alt else 'false'}, "
+            f"help := {lean_str(help_text)} }}")
 
 
 def generate(src):
@@ -127,7 +132,8 @@ inductive OptType where
 
 /-- An option: its key, aliases and short name, its category and type, its
 default (as cvc5 compares values), what it does not support (safe mode refuses
-those), and whether a Boolean option has a `--no-` form. -/
+those), whether a Boolean option has a `--no-` form, and cvc5's help text
+(empty for the options safe mode refuses). -/
 structure Spec where
   key : String
   aliases : List String
@@ -137,6 +143,7 @@ structure Spec where
   default : String
   noSupport : List String
   alternate : Bool
+  help : String
   deriving Repr, Inhabited
 
 /-- The cvc5 version the table is from. -/
