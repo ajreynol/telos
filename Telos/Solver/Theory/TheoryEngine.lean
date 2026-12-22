@@ -51,7 +51,7 @@ may belong to another theory's facts only), with the nonlinear extension's
 repaired values, the monomials dropped. -/
 def arithModelOf (c : Config) (e : State) : Array (Node × Rat) :=
   let termSet := ((arithTermSet.run c).run e).1
-  let lin := (Arith.modelValues e.arith).filter fun (n, _) => termSet.contains ⟨n⟩
+  let lin := (Arith.modelValues e.arith e.arithShared).filter fun (n, _) => termSet.contains ⟨n⟩
   match e.nlModel with
   | none => lin
   | some { values := nl, .. } =>

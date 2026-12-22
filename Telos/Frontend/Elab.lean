@@ -162,6 +162,11 @@ structure State where
   dtOps : Std.HashMap (String × Nat × Nat) Node := {}
   /-- Warnings about the terms read, each once. -/
   warnings : Array String := #[]
+  /-- The values bound by the `let`s of the term being read, in the order read;
+  and those of each result of `readInputs`. Only for the order of node ids
+  (`NodeOrder.ofInput`): cvc5's parser creates a value where it is bound. -/
+  letValues : Array Node := #[]
+  itemLets : Array (Array Node) := #[]
 
 /-- The reader's monad. An `EStateM` keeps no copy of the state to restore on
 an error (no `Backtrackable` instance), so the maps of the state are updated
@@ -629,7 +634,9 @@ partial def readTerm (locals : Scope) (s : Sexp) : M Node := do
       let x := canon (← symbol x)
       if seen.contains x then throw s!"repeated let binding {x}"
       seen := x :: seen
-      inner := inner.insertLet x (← readTerm locals t)
+      let v ← readTerm locals t
+      modify fun s => { s with letValues := s.letValues.push v }
+      inner := inner.insertLet x v
     readTerm inner body
   | .expr [.atom q, .expr vs, body] =>
     if q == "forall" || q == "exists" then
@@ -1008,6 +1015,8 @@ constant, in order. The error of a term is its own; the error of a
 declaration fails the whole script. -/
 def readInputs (inputs : Array Input) : M (Array (Except String Node)) := do
   let mut out := #[]
+  let endItem : M Unit := modify fun s =>
+    { s with itemLets := s.itemLets.push s.letValues, letValues := #[] }
   for i in inputs do
     match i with
     | .cmd s =>
@@ -1016,7 +1025,9 @@ def readInputs (inputs : Array Input) : M (Array (Except String Node)) := do
         let src := sexpText s
         let src := if src.length ≤ 200 then src else (src.take 200).toString ++ "…"
         throw s!"failed to parse command {src}: {e}"
-      if let some n := n then out := out.push (.ok n)
+      if let some n := n then
+        out := out.push (.ok n)
+        endItem
     | .term t =>
       try
         if let .error e := checkAtoms t then throw e
@@ -1024,6 +1035,7 @@ def readInputs (inputs : Array Input) : M (Array (Except String Node)) := do
         out := out.push (.ok n)
       catch e =>
         out := out.push (.error e)
+      endItem
   return out
 
 /-- Read just the nodes when no names are needed for printing. -/

@@ -161,6 +161,20 @@ def number (c : Cache) (o : NodeOrder) (t : Node) : {m : Node // m = t} × Cache
   | none => (⟨t, rfl⟩,
       ⟨map, ({ o with overlay := created }.extend t).overlay, nodes.insert ⟨t⟩ ⟨t, rfl⟩, known⟩)
 
+/-- Number what cvc5's rewriter creates for a term `t` it leaves unchanged. That
+is a new node for a product, a `NONLINEAR_MULT`, and for an arithmetic term with
+an integral real constant, which it builds as an integer (`NodeOrder.cvx`): the
+latter is noted by numbering `t` itself, whose id in `o` stays the one in use,
+and `PassOrder.addCreated` numbers the converted term at its place. -/
+def numberUnchanged (c : Cache) (o : NodeOrder) (t : Node) : Cache :=
+  if o.isStructural then c
+  else if NodeOrder.isProduct t then (c.number o t).2
+  else if NodeOrder.rewriterShape t && NodeOrder.hasIntegralRat t then
+    let ⟨map, created, nodes, known⟩ := c
+    if created.contains ⟨t⟩ then ⟨map, created, nodes, known⟩
+    else ⟨map, created.insert ⟨t⟩ (o.fresh.size + created.size), nodes, known⟩
+  else c
+
 /-- The order `o`, with the nodes created so far after its own. -/
 def order (c : Cache) (o : NodeOrder) : NodeOrder :=
   if o.isStructural then o else { o with overlay := c.created }
@@ -264,15 +278,38 @@ def postRewriteLoop (R : NodeOrder → List CacheMap → TheoryId → TheoryRewr
       else return r.toRw.trans (← full r.node)
     | .REWRITE_AGAIN_FULL => return r.toRw.trans (← full r.node)
 
+/-- Whether `n` is a sum with a sum among its terms. -/
+def isNestedSum (n : Node) : Bool :=
+  match n with
+  | .app (.kind .ADD) cs => cs.any (·.getKind == .ADD)
+  | _ => false
+
+/-- The terms of the nested sum `n`, each once, from the last created: the order
+in which cvc5 rewrites them, as its pre-rewrite flattens the sum into them
+(`flattenAndCollectSum`, which takes the node with the largest id first). -/
+def sumTerms (o : NodeOrder) (n : Node) : Array Node :=
+  (collect n ({}, #[])).2.qsort fun a b => o.lt b a
+where
+  collect (t : Node) (acc : Std.HashSet Key × Array Node) : Std.HashSet Key × Array Node :=
+    let ⟨seen, out⟩ := acc
+    if seen.contains ⟨t⟩ then (seen, out) else
+    let seen := seen.insert ⟨t⟩
+    match t with
+    | .app (.kind .ADD) cs => cs.attach.foldl (fun acc ⟨c, _⟩ => collect c acc) (seen, out)
+    | .const _ => (seen, out)
+    | _ => (seen, out.push t)
+
 /-- cvc5's `Rewriter::rewriteTo`, with the theory rewriters `R` for an order of
 node ids, the order `o` of the nodes that exist, and fuel, and the rewrite
 cache. `R` gets the tables of the cache, for the rewrites the theory rewriters do
 as sub-steps (`rewriteWith`). Each node is numbered when cvc5 creates it: the result of a pre-rewrite,
-the node with its children rewritten, the result of a post-rewrite. -/
+the node with its children rewritten, the result of a post-rewrite. The terms of
+a nested sum are rewritten before it, so that they are numbered in cvc5's order
+(`sumTerms`); in a sum inside it (`inSum`), they already are. -/
 def rewriteWithM (R : NodeOrder → List CacheMap → TheoryId → TheoryRewriter) (o : NodeOrder) :
-    Nat → (n : Node) → RwM (Rw n)
-  | 0, n => return .id n
-  | fuel + 1, n => do
+    Nat → (n : Node) → (inSum : Bool := false) → RwM (Rw n)
+  | 0, n, _ => return .id n
+  | fuel + 1, n, inSum => do
     -- (a rewrite kept from an earlier call is of nodes this one has not numbered)
     if let some r := (← get).find n then return ← numberRw o r
     let full := fun m => rewriteWithM R o fuel m
@@ -280,9 +317,14 @@ def rewriteWithM (R : NodeOrder → List CacheMap → TheoryId → TheoryRewrite
       let c ← get
       pure (preRewriteLoop (R o (c.map :: c.known)) fuel n)
     let pre ← numberRw o pre
-    let mid ← numberRw o (← rewriteChildren full pre.1)
+    let nested := inSum || (!o.isStructural && isNestedSum pre.1)
+    if nested && !inSum then
+      for t in sumTerms ((← get).order o) pre.1 do let _ ← full t
+    let child := fun m => rewriteWithM R o fuel m (nested && m.getKind == .ADD)
+    let mid ← numberRw o (← rewriteChildren child pre.1)
     let post ← postRewriteLoop R o full fuel mid.1
     let r := pre.trans (mid.trans post)
+    if r.1 == n then modify (·.numberUnchanged o n)
     modify (·.insert n r)
     return r
 

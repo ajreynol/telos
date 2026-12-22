@@ -74,6 +74,22 @@ structure Assertion where
   source : String
   /-- The term as a node, or why it could not be read. -/
   node : Except String Node
+  /-- `node` with the implicit casts of mixed arithmetic (`castMixedArith`). -/
+  cast : Except String Node
+  /-- The values its `let`s bind, in the order read (`Elab.State.letValues`),
+  with the casts. -/
+  lets : Array Node
+
+/-- An assertion read as `node`, whose `let`s bind the values `lets`. The casts
+are made in all of them at once, so that the values and the assertion share
+their terms in memory: the order of node ids is looked up for the terms of the
+assertion, and two copies are equal only by a comparison in full. -/
+def Assertion.ofRead (source : String) (node : Except String Node) (lets : Array Node) : Assertion :=
+  match node with
+  | .error e => ⟨source, node, .error e, #[]⟩
+  | .ok n =>
+    let cs := (castMixedArith (Node.mkNode .AND (lets.push n))).getChildren
+    ⟨source, node, .ok (cs.back?.getD n), cs.pop⟩
 
 /-- A declared symbol: its name and its declaration as cvc5 prints it in a
 benchmark (`declare-fun`, `declare-sort`, `declare-datatypes`). A datatype
@@ -751,7 +767,7 @@ def Prepared.build (p : Prepared) (reads : Array (Except String Node)) (st : Ela
       let q : Query := ⟨src, r⟩
       byItem := byItem.insert i q
       if k == .simplify then queriesR := q :: queriesR
-    | .assert => assertionsR := ⟨src, r⟩ :: assertionsR
+    | .assert => assertionsR := .ofRead src r (st.itemLets[i]?.getD #[]) :: assertionsR
     | .decl => if let .ok n := r then declaredR := (src, n) :: declaredR
   let commands := p.cmds.toList.map fun
     | .inl c => c

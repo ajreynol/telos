@@ -245,7 +245,8 @@ def arraysCarePairs : EngineM (Array (Node × Node)) := do
   let mut constReads := a.constReads
   -- (the pass does not change the assignment)
   let arith := (← get).arith
-  let δ := Thunk.mk fun _ => Arith.deltaValueForTotalOrder arith
+  let shared := (← get).arithShared
+  let δ := Thunk.mk fun _ => Arith.deltaValueForTotalOrder arith shared
   for r1 in a.reads do
     let .app _ #[_, x] := r1 | continue
     let some xs := eeTriggerRep? (← get).ee x tag | continue

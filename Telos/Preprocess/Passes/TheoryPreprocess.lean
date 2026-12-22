@@ -276,10 +276,12 @@ def preprocessAssertion (a : Node) : TppM (Rw a) := do
   return r
 
 /-- The `theory-preprocess` pass: each assertion replaced by its preprocessed
-form, then the lemmas added. It also returns the integer skolems it introduced. -/
+form, then the lemmas added. It also returns the integer skolems it introduced,
+and the nodes the rewriter created, in order (`Cache.created`): the traversal
+takes the children of a node from the last, which the certificate does not tell. -/
 def Pipeline.theoryPreprocess {input : Node} (p : Pipeline input) (o : NodeOrder := {})
-    (strictUserPatterns eagerArithBvConv : Bool := false) : Pipeline input × Array Node :=
-  if Pipeline.inConflict p then (p, #[])
+    (strictUserPatterns eagerArithBvConv : Bool := false) : Pipeline input × Array Node × FreshIds :=
+  if Pipeline.inConflict p then (p, #[], {})
   else
     -- the assertions in order (not the definitions slot), with the state threaded
     let as := (Pipeline.assertions p).toList
@@ -288,6 +290,6 @@ def Pipeline.theoryPreprocess {input : Node} (p : Pipeline input) (o : NodeOrder
       pure (⟨a, r⟩ : (c : Node) × Rw c)).run { order := o, strictUserPatterns, eagerArithBvConv }
     let q := p.applyAssertionRewrites rs.toArray
     let lems := Profile.time "tpp" (fun _ => "splitLemma") fun _ => st.allLemmas.toList.flatMap splitLemma
-    (Pipeline.conflict? (Pipeline.pushLemmas q lems), st.newSkolems)
+    (Pipeline.conflict? (Pipeline.pushLemmas q lems), st.newSkolems, st.rwCache.created)
 
 end Telos.Preprocess

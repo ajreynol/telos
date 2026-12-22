@@ -14,8 +14,8 @@ puts `(g z z)` before `(f w)` when the input mentions it first.
 
 `NodeOrder` approximates the ids as cvc5's parser creates them: the declared
 constants in their order of declaration, then the terms of the input
-assertions in the order of their first occurrence, children before parents and
-left to right. A term not in the table was created later, by preprocessing or
+assertions in the order of their first occurrence (the value of a `let` occurs
+where it is bound), children before parents and left to right. A term not in the table was created later, by preprocessing or
 solving: it comes after the terms of the table, and two such terms are compared
 by `Node.lt`.
 
@@ -327,13 +327,16 @@ next): `0` to `8`, as their orientation in shared equalities shows. -/
 def solverConstants : List Node := (List.range 9).map fun (i : Nat) => Node.const (.integer (Int.ofNat i))
 
 /-- The order of an input: the declared constants `decls`, in order, and the
-assertions `as`, in order, with the solvers' constants (`solverConstants`)
-after the first. -/
-def ofInput (decls : List String) (as : List Node) (consName : Node → Option String := fun _ => none) :
+assertions, in order, with the solvers' constants (`solverConstants`) after the
+first. Each assertion is given as the terms the parser creates for it, in order:
+the values of its `let`s, then itself. -/
+def ofInput (decls : List String) (as : List (List Node)) (consName : Node → Option String := fun _ => none) :
     NodeOrder :=
   let ids := match as with
     | [] => {}
-    | a :: rest => rest.foldl visit (solverConstants.foldl visit (visit {} a))
+    | a :: rest =>
+      let all := List.foldl (fun ids t => visit ids t)
+      rest.foldl all (all (all {} a) solverConstants)
   let decl := decls.zipIdx.foldl (fun m (x, i) => if m.contains x then m else m.insert x i) {}
   -- the nullary constructors of the input, at their names' places
   let declNodes := ids.fold (init := {}) fun (m : Std.HashMap Key Nat) k _ =>

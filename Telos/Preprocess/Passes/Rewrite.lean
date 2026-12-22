@@ -16,16 +16,17 @@ namespace Telos.Preprocess
 
 /-- Rewrite every assertion, with the order of node ids `o`. As in cvc5, the pass
 stops at an assertion that rewrites to `false`: those after it stay as they are,
-which are often most of the terms of the input. -/
+which are often most of the terms of the input. Also the nodes that the rewriter
+created, numbered in the order of their creation (`Cache.created`). -/
 def Pipeline.rewrite {input : Node} (p : Pipeline input) (o : NodeOrder := {})
-    (strictUserPatterns : Bool := false) : Pipeline input :=
-  if p.inConflict then p else
+    (strictUserPatterns : Bool := false) : Pipeline input × FreshIds :=
+  if p.inConflict then (p, {}) else
     let visit (n : Node) : StateM (Cache × Bool) ((c : Node) × Rw c) := fun (cache, conflict) =>
       if conflict then (⟨n, .id n⟩, cache, conflict)
       else
         let (r, cache) := rewriteCertCached cache n o strictUserPatterns
         (⟨n, r⟩, cache, r.1 == Node.mkFalse)
-    let rs := (p.assertions.toList.mapM visit).run' ({}, false)
-    (p.applyAssertionRewrites rs.toArray).conflict?
+    let (rs, cache, _) := (p.assertions.toList.mapM visit).run ({}, false)
+    ((p.applyAssertionRewrites rs.toArray).conflict?, cache.created)
 
 end Telos.Preprocess

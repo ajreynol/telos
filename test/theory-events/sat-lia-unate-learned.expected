@@ -1,0 +1,10 @@
+(prereg 0 true)
+(prereg 0 false)
+(prereg 1 (>= c 0))
+(prereg 1 (>= c 10001))
+(lemma 1 THEORY_ARITH ARITH_UNATE (or (not (>= c 10001)) (>= c 0)))
+(assert 1 THEORY_ARITH (>= c 0))
+(assert 1 THEORY_ARITH (not (>= c 10001)))
+(check 1 THEORY_ARITH EFFORT_STANDARD)
+(check 1 THEORY_ARITH EFFORT_FULL)
+sat

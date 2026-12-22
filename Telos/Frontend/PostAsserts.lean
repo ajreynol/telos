@@ -120,9 +120,8 @@ solver's correctness theorems are about. The hint gives a source location
 for an obviously non-Boolean assertion. Check all assertions with one shared
 typing cache before passing them to the solver. -/
 def inputAssertions (sc : Script) : Except String (List Node) := do
-  let as ← sc.assertions.mapM fun a => match a.node with
+  let as ← sc.assertions.mapM fun a => match a.cast with
     | .ok n =>
-      let n := castMixedArith n
       if n.typeHint == some .boolean then pure n
       else throw s!"the assertion is not a well-typed formula: {a.source}"
     | .error e => throw s!"{e}: {a.source}"
@@ -144,7 +143,8 @@ assertions in the order cvc5's parser creates them. The nodes that
 preprocessing creates are added from its certificate (`PassOrder`,
 `Frontend.preprocessed`). -/
 def inputOrder (sc : Script) (as : List Node) : NodeOrder :=
-  NodeOrder.ofInput (sc.symbols.flatMap (·.names)) as fun
+  let lets := sc.assertions.map (·.lets.toList)
+  NodeOrder.ofInput (sc.symbols.flatMap (·.names)) (lets.zipWith (fun ls a => ls ++ [a]) as) fun
     | .app (.node .APPLY_CONSTRUCTOR (.const (.dtCons T i))) #[] =>
       match T with
       | .datatype s _ => sc.dtNames.cons (DtNames.baseName s) i

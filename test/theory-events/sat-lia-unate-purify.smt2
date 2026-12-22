@@ -1,0 +1,11 @@
+; Theory preprocessing visits the children of a node from the last to the first.
+(set-logic QF_LIA)
+(declare-const p Bool)
+(declare-const q Bool)
+(declare-const x Int)
+(declare-const y Int)
+(declare-const z Int)
+(declare-const u Int)
+(declare-const v Int)
+(assert (>= (ite (= (ite p x y) 0) z (ite (= (ite p x y) 16) u v)) 4))
+(check-sat)

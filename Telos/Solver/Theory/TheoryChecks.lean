@@ -300,7 +300,7 @@ def nlFullCheck : EngineM Unit := do
   let termSet ← arithTermSet
   let c ← read
   let shared := (← get).arithShared
-  let vals := (Arith.modelValues (← get).arith).filter fun (n, _) =>
+  let vals := (Arith.modelValues (← get).arith shared).filter fun (n, _) =>
     termSet.contains ⟨n⟩ && (c.theoryOf n == .THEORY_ARITH || shared.contains n)
   let r ← withNl (Arith.Nl.checkFullEffort vals termSet)
   modify fun s => { s with nl := { s.nl with sent := #[] }, nlModel := r.map ({ values := · }) }

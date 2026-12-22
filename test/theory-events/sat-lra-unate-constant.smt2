@@ -1,0 +1,11 @@
+; An atom with an integral constant, after a substitution.
+(set-logic QF_LRA)
+(declare-const U Real)
+(declare-const V Real)
+(declare-const u Real)
+(declare-const v Real)
+(declare-const p Bool)
+(declare-const q Bool)
+(assert (= V (- v (* 6.0 u))))
+(assert (not (and (<= (- 6.0) V) (>= 3.0 V) p)))
+(check-sat)

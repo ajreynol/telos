@@ -68,6 +68,11 @@ partial def below (s : MT) (r : Nat) : Nat × MT :=
     loop p s
   else (p / w, s)
 
+/-- `Random::pickWithProb`. -/
+def pickWithProb (s : MT) (probability : Float) : Bool × MT :=
+  let (r, s) := s.below 1000
+  (r < (probability * 1000).toUInt64.toNat, s)
+
 end MT
 
 /-- `std::shuffle` with the generator (libstdc++). -/

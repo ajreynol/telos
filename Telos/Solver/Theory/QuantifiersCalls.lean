@@ -60,7 +60,7 @@ def quantCtx (assignment : Array Minisat.LBool := #[]) (includeReps : Bool := tr
   let candidate := if c.satMode && (c.fmfBound || c.mbqi.isSome) then some <| Thunk.mk fun _ =>
     let inputs := s.asserted.toList
     buildModel ee (relevantTerms s.asserted) (freeConsts inputs) [] inputs
-      (Arith.modelValues s.arith) s.asserted bv.get
+      (Arith.modelValues s.arith s.arithShared) s.asserted bv.get
     else none
   let mbqi := c.mbqi.bind fun solve => candidate.map fun candidate =>
     fun q => match Quantifiers.Mbqi.query candidate.get q with

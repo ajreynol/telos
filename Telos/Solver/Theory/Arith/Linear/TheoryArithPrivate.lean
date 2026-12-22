@@ -1075,12 +1075,19 @@ def attemptFull (r : Nat) (rowUp : Bool) : ArithM Bool := do
     if ← tryToPropagateRow r rowUp e.col vUb implied then any := true
   return any
 
-/-- `propagateCandidateRow` (cvc5 skips rows of 16 entries or more at random,
-which telos does not). -/
+/-- Whether the propagation of a row of `len` entries is skipped: at random, the
+more often the longer it is, from 16 entries on (`arithPropagateMaxLength`). -/
+def skipLongRow (len : Nat) : ArithM Bool :=
+  if len < 16 then return false
+  else modifyGet fun s =>
+    let (skip, rng) := s.rng.pickWithProb (1.0 - 16.0 / len.toFloat)
+    (skip, { s with rng })
+
+/-- `propagateCandidateRow`. -/
 def propagateCandidateRow (r : Nat) : ArithM Unit := do
-  let s ← get
-  let has := (s.btracking.get r).hasBounds
-  let len := s.tableau.rowLength r
+  let len := (← get).tableau.rowLength r
+  if ← skipLongRow len then return
+  let has := ((← get).btracking.get r).hasBounds
   if has.lb == len then let _ ← attemptFull r false
   else if has.lb + 1 == len then let _ ← attemptSingleton r false
   if has.ub == len then let _ ← attemptFull r true
@@ -1182,10 +1189,13 @@ def separatingDelta (res : Rat) (a b : DeltaRational) : Rat :=
     if ratio < res then ratio else res
 
 /-- `deltaValueForTotalOrder`: a value of `δ` that keeps the order of the
-assignments, the bounds and the disequalities' values (half the least
-separating value, at most 2). -/
-def deltaValueForTotalOrder (s : State) : Rat := Id.run do
-  let mut vals : Array DeltaRational := s.diseqQueue.map fun c => (s.constraint c).value
+assignments, the bounds and the values of the disequalities and of the `shared`
+terms (half the least separating value, at most 2). Only neighbours in the order
+are compared, so a value between two others can make `δ` larger: with a shared
+`0`, `-δ` and `1` do not bound it. -/
+def deltaValueForTotalOrder (s : State) (shared : Array Node) : Rat := Id.run do
+  let mut vals : Array DeltaRational :=
+    s.diseqQueue.map (fun c => (s.constraint c).value) ++ shared.filterMap (deltaValue s)
   for x in [0:s.numVars] do
     vals := vals.push (s.assignment x)
     if let some lb := (s.var x).lb then vals := vals.push (s.constraint lb).value
@@ -1206,9 +1216,9 @@ def candidateValue (δ : Thunk Rat) (t : Node) : ArithM (Option Rat) := do
   return (deltaValue (← get) t).map (·.substituteDelta δ.get)
 
 /-- `collectModelValues`: the values of the variables that are not slacks, with
-`δ` substituted. -/
-def modelValues (s : State) : Array (Node × Rat) :=
-  let δ := deltaValueForTotalOrder s
+`δ` substituted (`shared`: the shared terms, `deltaValueForTotalOrder`). -/
+def modelValues (s : State) (shared : Array Node) : Array (Node × Rat) :=
+  let δ := deltaValueForTotalOrder s shared
   (Array.range s.numVars).filterMap fun x =>
     if s.isAuxiliary x then none else some (s.asNode x, (s.assignment x).substituteDelta δ)
 

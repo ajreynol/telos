@@ -34,17 +34,17 @@ def preprocessCertWithOrder (as : List Node) (opts : PPOptions := {}) (o : NodeO
     Pipeline (inputNode as) × PassOrder :=
   let pass {α : Type} (name : String) (f : Unit → α) : α := Profile.time "pass" (fun _ => name) f
   let p := pass "init" fun _ => Pipeline.init as
-  let p := pass "rewrite" fun _ => Pipeline.rewrite p o opts.strictUserPatterns
+  let (p, created) := pass "rewrite" fun _ => Pipeline.rewrite p o opts.strictUserPatterns
   -- (each pass after the first sees the nodes the passes before it created,
   -- after the input's: cvc5's node ids)
-  let po : PassOrder := { order := o }
+  let po := ({ order := o } : PassOrder).addCreated created
   -- `simplifyAssertions`: non-clausal simplification, twice with `repeat-simp`
   let simplify (p : Pipeline (inputNode as)) (po : PassOrder) :
       Pipeline (inputNode as) × PassOrder × Array Node :=
     let po := po.update p
-    let (p, lits) := pass "non-clausal-simp" fun _ =>
+    let (p, lits, created) := pass "non-clausal-simp" fun _ =>
       Pipeline.nonClausalSimpB p opts.termBased po.order opts.strictUserPatterns
-    (p, po, lits)
+    (p, po.addCreated created, lits)
   let simplifyAssertions (p : Pipeline (inputNode as)) (po : PassOrder) :
       Pipeline (inputNode as) × PassOrder × Array Node :=
     if !opts.simplification then (p, po, #[]) else
@@ -62,13 +62,13 @@ def preprocessCertWithOrder (as : List Node) (opts : PPOptions := {}) (o : NodeO
       (p, po)
     else (p, po)
   let po := po.update p
-  let p := pass "rewrite (2)" fun _ => Pipeline.rewrite p po.order opts.strictUserPatterns
-  let po := po.update p
+  let (p, created) := pass "rewrite (2)" fun _ => Pipeline.rewrite p po.order opts.strictUserPatterns
+  let po := (po.addCreated created).update p
   let p := pass "static-rewrite" fun _ => Pipeline.staticRewrite p opts po.order
   let po := po.update p
-  let (p, skolems) := pass "theory-preprocess" fun _ =>
+  let (p, skolems, created) := pass "theory-preprocess" fun _ =>
     Pipeline.theoryPreprocess p po.order opts.strictUserPatterns opts.eagerArithBvConv
-  (p, po.add skolems)
+  (p, (po.add skolems).addCreated created)
 
 /-- The certified result of preprocessing. -/
 def preprocessCert (as : List Node) (opts : PPOptions := {}) (o : NodeOrder := {}) :

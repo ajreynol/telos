@@ -335,7 +335,7 @@ def bvModelOfAssignment (e : State) (assignment : Array Minisat.LBool) : Array (
 def modelThunk (s : State) (bv : Thunk (Array (Node × MVal)) := Thunk.pure #[]) :
     Thunk (Std.HashMap Nat MVal × Std.HashMap Key Rat) :=
   Thunk.mk fun _ =>
-    let arith := Arith.modelValues s.arith
+    let arith := Arith.modelValues s.arith s.arithShared
     (classValues s.ee arith (bv := bv.get), arith.foldl (fun m (t, q) => m.insert ⟨t⟩ q) {})
 
 /-- The proof of an `ARITH_EQUIV_ATOM` lemma `(= lit atom)`, two equalities

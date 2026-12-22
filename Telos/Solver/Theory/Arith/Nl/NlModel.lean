@@ -198,7 +198,12 @@ def addSubstitution (v s : Node) : ModelM Bool := do
   modify fun m => { m with subs := { vars := m.subs.vars.push v, subs := newSubs.push s } }
   return true
 
-/-- `solveEqualitySimple`. -/
+/-- `solveEqualitySimple`. Where no variable can be solved for, a factor of a
+product gets its value, and the rest is tried again. cvc5 takes the factors (and
+the variables to solve for) from a hash set, which gives a few elements from the
+last inserted to the first. telos does the same, but takes a factor that a
+product repeats before the others: `(= (* a b b) 1)` is linear once `b` has a
+value, but not once `a` has one. -/
 partial def solveEqualitySimple (eq : Node) : ModelM Bool := do
   let mut seq := eq
   if !(← get).subs.isEmpty then
@@ -216,6 +221,7 @@ partial def solveEqualitySimple (eq : Node) : ModelM Bool := do
   let mut c : Rat := 0
   let mut uncVars : Array Node := #[]
   let mut uncFactors : Array Node := #[]
+  let mut repeated : Array Node := #[]
   let addU := fun (xs : Array Node) (x : Node) => if xs.contains x then xs else xs.push x
   for (k, coeff) in msum do
     let cv := MSum.coeffVal coeff
@@ -224,7 +230,10 @@ partial def solveEqualitySimple (eq : Node) : ModelM Bool := do
     | some v =>
       if isNlMult v then
         valid := false
-        for f in v.getChildren do uncFactors := addU uncFactors f
+        let fs := v.getChildren
+        for f in fs do
+          uncFactors := addU uncFactors f
+          if fs.count f > 1 then repeated := addU repeated f
       else if !v.isVar || (var.isSome && var != some v) then
         if valid then
           valid := false
@@ -238,7 +247,7 @@ partial def solveEqualitySimple (eq : Node) : ModelM Bool := do
         b := cv
         var := some v
   if !valid then
-    for uv in uncVars do
+    for uv in uncVars.reverse do
       if uv.isVar && !(← hasAssignment uv) then
         let (res, veqc, slv) := MSum.isolate uv msum .EQUAL
         if res != 0 then
@@ -247,7 +256,7 @@ partial def solveEqualitySimple (eq : Node) : ModelM Bool := do
             let ret ← addSubstitution uv slv
             if ret then modify fun m => { m with solved := m.solved.insert ⟨eq⟩ uv }
             return ret
-    for uvf in uncFactors do
+    for uvf in repeated.reverse ++ uncFactors.reverse do
       if uvf.isVar && !(← hasAssignment uvf) then
         let v ← concreteValue uvf
         if !v.isConst then return false

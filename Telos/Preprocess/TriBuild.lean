@@ -69,6 +69,15 @@ def share (n : Node) : TriM Node :=
     | some m => (m, s)
     | none => (n, { s with nodes := s.nodes.insert ⟨n⟩ n })
 
+/-- Number `n`, which substitution has just built, as a node created now
+(`Cache.number`). A term that is then in normal form already is not built again
+by the rewriter. -/
+def number (n : Node) : TriM Unit :=
+  modify fun s =>
+    let c := s.rwCache
+    let s := { s with rwCache := {} }
+    { s with rwCache := (c.number s.order n).2 }
+
 /-- The reflexive justification of `n`. -/
 def refl (n : Node) : TriM Nat := do
   if let some j := (← get).reflIdx.get? ⟨n⟩ then return j
@@ -118,7 +127,9 @@ partial def substPatsT (σ : TSubst) (n : Node) : TriM Node := do
     | _ => return n
 
 /-- `SubstitutionMap::apply` of `σ` to `n`: the justification relating `n` to
-the result, or `none` if `n` is unchanged. -/
+the result, or `none` if `n` is unchanged. The children are visited from the
+last to the first, as cvc5's traversal with a stack does, and each term built is
+numbered (`TriM.number`). -/
 partial def substJ (σ : TSubst) (n : Node) : SubstM (Option Nat) := do
   if let some r := (← get).get? ⟨n⟩ then return r
   let r ← match σ.get? ⟨n⟩ with
@@ -127,7 +138,7 @@ partial def substJ (σ : TSubst) (n : Node) : SubstM (Option Nat) := do
       match n with
       | .app op cs =>
         if op.substOk then do
-          let ks ← cs.mapM (substJ σ)
+          let ks := (← cs.reverse.mapM (substJ σ)).reverse
           if ks.all (·.isNone) then pure none
           else
             let kids ← (cs.zip ks).mapM fun (c, k) => match k with
@@ -135,6 +146,7 @@ partial def substJ (σ : TSubst) (n : Node) : SubstM (Option Nat) := do
               | none => liftM (TriM.refl c)
             let Js ← kids.mapM fun j => liftM (TriM.just j)
             let n' ← liftM (TriM.share (.app op (Js.map (·.b))))
+            liftM (TriM.number n')
             let minPos := Js.foldl (fun m J => min m J.minPos) noPos
             some <$> rebuilt ⟨n, n', minPos, .congr kids⟩
         else if op == .kind .FORALL || op == .kind .EXISTS then do
