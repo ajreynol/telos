@@ -47,6 +47,9 @@ specification is proven correct, so it adds nothing to the trusted base:
   `TypeNode.valid_sound` in `verification/TelosProofs/Core/Node/CheckedSort.lean`
   proves that a successful check gives a valid translation, including for
   mutually recursive datatypes.
+- the type stored in each node (`Node.checkType` in `Node.lean`, using the
+  rules in `CheckedRules.lean`). `Node.checkedType_sound` proves that a type it
+  returns is the Logos type of the node's translation.
 - the on-demand typing query (`Node.fastTy` in `SmtTypeFast.lean`, using the rules
   in `KindTy.lean` and `TypeRules.lean`). Whenever it returns a type,
   `Node.fastTy_sound` proves it is the Logos type of the node's translation.

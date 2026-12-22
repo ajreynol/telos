@@ -1,6 +1,7 @@
 import Telos.Core.Node.Kind
 import Telos.Core.Node.TypeNode
 import Telos.Core.Node.SkolemId
+import Telos.Core.Node.CheckedRules
 
 /-!
 # Nodes
@@ -119,6 +120,46 @@ def ofString (s : String) : Const := .string (s.toList.map Char.toNat)
 
 end Const
 
+namespace Node.Checked
+
+def constant : Const → Checked
+  | .boolean _ => .term .boolean
+  | .integer i => .numeral i
+  | .rational _ => .term .real
+  | .string xs => if xs.all (· ≤ 0x2ffff) then .term .string else .invalid
+  | .bitVector w v =>
+    if 0 ≤ w ∧ 0 ≤ v ∧ v < (2 : Int) ^ w.toNat then .term (.bitVector w) else .invalid
+  | .emptySet t => if t.set.valid then .term t.set else .invalid
+  | .emptySeq t => if t.sequence.valid then .term t.sequence else .invalid
+  | .dtCons t@(.datatype ..) i => if t.valid && t.dtFields? i == some [] then .term t else .invalid
+  | _ => .invalid
+
+/-- An operator carries its own declaration. The symbol need not be a
+well-typed term on its own (e.g., a non-nullary constructor). -/
+def datatypeApp : Kind → Const → List TypeNode → Checked
+  | .APPLY_CONSTRUCTOR, .dtCons t@(.datatype ..) i, ts =>
+    if t.valid && t.dtFields? i == some ts then .term t else .invalid
+  | .APPLY_TESTER, .dtCons t@(.datatype ..) i, [u] =>
+    if t == u && t.valid && (t.dtFields? i).isSome then .term .boolean else .invalid
+  | .APPLY_SELECTOR, .dtSel t@(.datatype ..) i j, [u] =>
+    if t == u && t.valid then ofType ((t.dtFields? i).bind (·[j]?)) else .invalid
+  | .APPLY_UPDATER, .dtSel t@(.datatype ..) i j, [u, v] =>
+    if t == u && t.valid && (t.dtFields? i).bind (·[j]?) == some v then .term t else .invalid
+  | _, _, _ => .invalid
+
+/-- The application of a term operator, of type `op`. Datatype operators are
+constants (`sym`). -/
+def termApp (k : Kind) (op : Checked) (sym : Option Const) (cs : List Checked) : Checked :=
+  match cs.mapM type? with
+  | none => .invalid
+  | some ts =>
+    if k == .APPLY_UF then applySymbol op ts
+    else match sym with
+      | some c => datatypeApp k c ts
+      | none => .invalid
+
+end Node.Checked
+
 /-- The number of the declared constant `name` (`Term.UConst`). Different names
 have different numbers, so constants are identified by name, as in SMT-LIB: an
 ASCII name is twice the numeral of its codes in bijective base `128` (digits `1`
@@ -183,6 +224,22 @@ with
       match op with
       | .indexed .INT_TO_BITVECTOR _ => true
       | _ => cs.any (·.intToBv)
+  /-- The type of a node, checked once, when the node is built, from those of
+  its children (`Telos/Core/Node/CheckedRules.lean`). So typing a node is
+  constant time, however large the term it shares, as cvc5 keeps a type in
+  each node. -/
+  @[computed_field] checkType : Node → Node.Checked
+    | .const c => .constant c
+    | .var _ t => if t.valid then .symbol t else .invalid
+    | .boundVar _ t => if t.valid then .bound t else .invalid
+    | .skolem id cs => .skolem id (cs.foldr (fun c acc => c.checkType :: acc) [])
+    | .app op cs =>
+      let ts := cs.foldr (fun c acc => c.checkType :: acc) []
+      match op with
+      | .kind k => .app k ts
+      | .indexed k is => .indexed k is ts
+      | .node k f =>
+        .termApp k f.checkType (match f with | .const c => some c | _ => none) ts
 
 /-- The operator of an application (cvc5's API `Op`). -/
 inductive Op where

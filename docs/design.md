@@ -133,8 +133,8 @@ path can pass through shared modules without any such reference in the
 caller. These counts overlap.
 
 `TypeNode` and `Node` contain only Telos data. Constructing a node computes
-its hash and two flags used for term ordering. It performs no CPC
-translation or SMT typing. Quantifier scopes identify variables by name
+its hash, two flags used for term ordering, and its native type
+(`Node.checkType`). It performs no CPC translation or SMT typing. Quantifier scopes identify variables by name
 and native sort. Strategies can ask `Node.typeHint` for a native sort on
 well-typed input. A hint cannot certify a rewrite.
 
@@ -151,10 +151,10 @@ The frontend, preprocessing passes, rewrite rules and solver certificates
 use these checks. Each `TypeNode` stores its native validity bit. The first
 sort constructed from a datatype block checks the block's field types,
 scope and productivity. All sorts in the block share the resulting set of
-valid names and check their own membership. A query shares results for subterms.
-Use `Node.allChecked`, `Node.allCheckedAs` or `Node.allCheckedBool` to share
-the traversal across a list. SAT certificate checking keeps a
-`Node.CheckCache` across clauses. Independent queries can repeat work.
+valid names and check their own membership. Each `Node` likewise stores its
+checked type, computed from those of its children when the node is built
+([`CheckedRules.lean`](../Telos/Core/Node/CheckedRules.lean)). So a query
+takes constant time, and no caller needs a cache of types.
 
 [`Node.checkedType_sound`](../verification/TelosProofs/Core/Node/CheckedTypeSound.lean)
 proves that every successful result agrees with the SMT type of the

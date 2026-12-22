@@ -6,7 +6,7 @@ import Telos.Core.Theory.Booleans.AciNorm
 import Telos.Core.Theory.Quantifiers.FreeVars
 import Telos.Solver.Prop.SatProof
 
-/-! Check on-demand typing against the types of the translated nodes.
+/-! Check native typing against the types of the translated nodes.
 Going through `smtType` here would use the compiler replacement `smtTypeF`. -/
 
 namespace TelosTests.KeptTypes
@@ -97,7 +97,7 @@ private def result (z : Node) : Node :=
 #guard (applyUF (.skolem .STRINGS_OCCUR_INDEX #[xs, zs]) #[index]).fastTy.isNone
 
 -- The input shares both arguments at every level. Typing must preserve that
--- sharing even though no typing result is stored in the node.
+-- sharing.
 #guard ((List.range 40).foldl (fun t _ => andNode t t) mkTrue).fastTy == some .Bool
 #guard (mkNode .OR (Array.replicate 16384 mkFalse)).fastTy == some .Bool
 

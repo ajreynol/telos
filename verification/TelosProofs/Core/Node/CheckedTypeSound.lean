@@ -271,8 +271,8 @@ private theorem apply_symbol_matches {op fk ks ts} (hf : Matches op fk)
       rw [show _ = _ from hf, KeptTy.apply, ht]
       exact congrArg some (applyArgs_ok he)
 
-private theorem datatype_matches {k f ks ts} (ht : KeptTy.tys ks = some (ts.map TypeNode.asTy)) :
-    Matches (datatypeApp k f ts) (termKept k f f.kept ks) := by
+private theorem datatype_matches {k c ks ts} (ht : KeptTy.tys ks = some (ts.map TypeNode.asTy)) :
+    Matches (datatypeApp k c ts) (termKept k (.const c) (Node.const c).kept ks) := by
   unfold datatypeApp
   split <;> try exact True.intro
   · split <;> try exact True.intro
@@ -306,9 +306,9 @@ private theorem datatype_matches {k f ks ts} (ht : KeptTy.tys ks = some (ts.map 
     simp [termKept, nil_types hn, hk, hk', dt_updater hv hs hu, Matches]
     rfl
 
-private theorem term_matches {cs ks} (k : Kind) {f : Node} (hf : Matches f.checkType f.kept)
-    (hc : Children cs ks) :
-    Matches (termApp k f f.checkType cs) (termKept k f f.kept ks) := by
+private theorem term_matches {cs ks} (k : Kind) {f : Node} {sym : Option Const}
+    (hs : ∀ c, sym = some c → f = .const c) (hf : Matches f.checkType f.kept) (hc : Children cs ks) :
+    Matches (termApp k f.checkType sym cs) (termKept k f f.kept ks) := by
   unfold termApp
   split <;> try exact True.intro
   rename_i ts ht
@@ -317,7 +317,10 @@ private theorem term_matches {cs ks} (k : Kind) {f : Node} (hf : Matches f.check
     unfold termKept
     rw [ite_eq_left he]
     exact apply_symbol_matches hf (hc.types ht)
-  · exact datatype_matches (hc.types ht)
+  · split <;> try exact True.intro
+    rename_i c
+    rw [hs c rfl]
+    exact datatype_matches (hc.types ht)
 
 
 private theorem children_matches (ns : List Node) (h : ∀ n ∈ ns, Matches n.checkType n.kept) :
@@ -350,8 +353,10 @@ theorem matches_kept : ∀ n : Node, Matches n.checkType n.kept
     simp [checkType, kept]
     exact indexed_matches k is (children_matches cs.toList (fun n _ => matches_kept n))
   | .app (.node k f) cs => by
-    simp [checkType, kept]
-    exact term_matches k (matches_kept f) (children_matches cs.toList (fun n _ => matches_kept n))
+    rw [checkType.eq_def]
+    simp [kept]
+    refine term_matches k ?_ (matches_kept f) (children_matches cs.toList (fun n _ => matches_kept n))
+    cases f <;> simp
 termination_by n => sizeOf n
 decreasing_by
   all_goals first

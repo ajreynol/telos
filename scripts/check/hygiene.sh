@@ -30,10 +30,10 @@ fi
 # __eo_typeof, __eo_nil). Also audit the proven compiler replacements imported
 # by the typing rules: they must stay below the checker too.
 spec_files=(Telos/Core/Node/Kind.lean Telos/Core/Node/TypeNode.lean Telos/Core/Node/SkolemId.lean
-  Telos/Core/Node/TypeRules.lean Telos/Core/Node/TypeToEo.lean Telos/Core/Node/KindTy.lean Telos/Core/Node/Node.lean
+  Telos/Core/Node/CheckedRules.lean Telos/Core/Node/TypeRules.lean Telos/Core/Node/TypeToEo.lean Telos/Core/Node/KindTy.lean Telos/Core/Node/Node.lean
   Telos/Core/Node/ToEo.lean verification/TelosProofs/Core/Spec.lean
   Telos/Core/LogosNative.lean Telos/Core/Native/Primitives.lean Telos/Core/Native/SmtGen.lean Telos/Core/CopyEq.lean)
-spec_imports='^(Telos\.Core\.Node\.(Kind|TypeNode|SkolemId|TypeRules|TypeToEo|KindTy|Node|ToEo)|Telos\.Core\.(LogosNative|Native\.SmtGen|CopyEq)|Std\.Data\.HashMap|Cpc\.(LogosTerm|SmtEval|SmtSyntax|SmtTyping|SmtTranslate|SmtModel|Spec))$'
+spec_imports='^(Telos\.Core\.Node\.(Kind|TypeNode|SkolemId|CheckedRules|TypeRules|TypeToEo|KindTy|Node|ToEo)|Telos\.Core\.(LogosNative|Native\.SmtGen|CopyEq)|Std\.Data\.HashMap|Cpc\.(LogosTerm|SmtEval|SmtSyntax|SmtTyping|SmtTranslate|SmtModel|Spec))$'
 while IFS=: read -r file line text; do
   mod=$(sed -E 's/^[[:space:]]*(public[[:space:]]+)?import[[:space:]]+(all[[:space:]]+)?//; s/[[:space:]]+$//' <<<"${text}")
   # Native datatype validation shares the checked names of a declaration block.
