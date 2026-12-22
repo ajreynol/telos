@@ -398,6 +398,21 @@ instance : MonadRwCache EngineM where
 def engineOrder : EngineM NodeOrder :=
   return { (← read).order with fresh := (← get).ee.freshIds }
 
+/-- Take the rewrite cache, to lend it to a theory's state. (Before anything that
+keeps a copy of the engine's state, so that it is updated in place.) -/
+def takeRwCache : EngineM RwCache := modifyGet fun s =>
+  let ⟨rw, facts⟩ := s.pcache
+  (rw, { s with pcache := { rw := {}, facts } })
+
+/-- Give the rewrite cache back. -/
+def putRwCache (rw : RwCache) : EngineM Unit :=
+  let ⟨map, memo⟩ := rw
+  modify fun s => { s with pcache := { s.pcache with rw := ⟨map, memo.bounded⟩ } }
+
+/-- The rewrite of `t` in the engine's order of nodes (`engineOrder`). -/
+def engineRewrite (t : Node) : EngineM Node := do
+  rewriteAt t (← engineOrder) (← read).strictUserPatterns
+
 def emit (e : Event) : EngineM Unit := do
   -- (the lemmas' and conflicts' theories and ids, to name those whose clauses
   -- lack a certificate, `SatSource` labels)
@@ -462,11 +477,12 @@ def runEE (x : Uf.EE.EEM α) : EngineM (α × Array Uf.EE.Note) := do
   -- the engine's conflict flag, which is context dependent, is the source of truth
   let (ee, inConflict) ← modifyGet fun s => ((s.ee, s.inConflict), { s with ee := default })
   -- (the rewrite cache lent to the engine meanwhile)
-  let rwc ← modifyGet fun s => (s.pcache.rw, { s with pcache := { s.pcache with rw := {} } })
+  let rwc ← takeRwCache
   let (a, ee) := (x.run ctx).run { ee with notes := #[], teConflict := inConflict, rwc }
   let notes := ee.notes
   let rwc := ee.rwc
-  modify fun s => { s with ee := { ee with notes := #[], rwc := {} }, pcache := { s.pcache with rw := rwc } }
+  modify fun s => { s with ee := { ee with notes := #[], rwc := {} } }
+  putRwCache rwc
   return (a, notes)
 
 end Telos.Solver

@@ -225,10 +225,11 @@ def processNotes (notes : Array Uf.EE.Note) : EngineM Unit := do
               -- on strings problems); the rest, when a refutation uses it
               let pp ← withPCache (Uf.EE.lemmaPremiseProofs ee lem ps)
               pure do
-                if let some p ← (Strings.LemmaProof.prove id lem { ord with fresh } : RwS _) then return some p
-                match pp with
-                | .ok pp => return (← Uf.EE.lemmaOfStringsFrom lem id pp).toOption
-                | .error _ => return none
+                -- (from the inference's own premises first: the explained ones
+                -- are more, and do not say which of them it is about)
+                if let .ok pp := pp then
+                  if let .ok p ← Uf.EE.lemmaOfStringsFrom lem id pp then return some p
+                (Strings.LemmaProof.prove id lem { ord with fresh } : RwS _)
             | none => pure do return ← (Strings.LemmaProof.prove id lem { ord with fresh } : RwS _)
           else if T == .THEORY_SETS then pure fun c => (Sets.LemmaProof.prove id lem ord, c)
           else if T == .THEORY_ARRAYS then pure fun c => (Arrays.LemmaProof.prove id lem, c)
@@ -421,10 +422,12 @@ def withArith (x : Arith.ArithM α) : EngineM α := do
   -- and the arithmetic state does not keep it after, so that both update it in
   -- place)
   let f ← modifyGet fun s => (s.ee.freshIds, { s with ee := { s.ee with freshIds := {} } })
-  let st := { st with opts := { c.arith with order := { c.arith.order with fresh := f } } }
+  let rwc ← takeRwCache
+  let st := { st with opts := { c.arith with order := { c.arith.order with fresh := f } }, rwc }
   let (a, st) := x.run st
   let f := st.opts.order.fresh
-  let st := { st with opts := { st.opts with order := { st.opts.order with fresh := {} } } }
+  putRwCache st.rwc
+  let st := { st with opts := { st.opts with order := { st.opts.order with fresh := {} } }, rwc := {} }
   modify fun s => { s with ee := { s.ee with freshIds := f } }
   let outs := st.outputs
   modify fun s => { s with arith := { st with outputs := #[] } }

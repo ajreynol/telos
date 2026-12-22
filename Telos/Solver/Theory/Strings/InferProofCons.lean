@@ -44,6 +44,8 @@ direction) are tried in turn; the first proof that checks is kept.
 
 namespace Telos.Solver.Strings.InferProofCons
 
+open LemmaProof (rwEq)
+
 open Proof ProofStepBuffer
 
 /-! ## Terms -/
@@ -79,8 +81,8 @@ def replaceHead (t : Node) (hs : Array Node) (rev : Bool) : Node :=
 
 /-- `(t, t')` for the rewrite `t'` of `t`, if it differs. -/
 def rwProof (t : Node) : RwS (Node × Option EqProof) := do
-  let r ← rewriteC t
-  return if r == t then (t, none) else (r, some (.rw t))
+  let r ← rewriteCertC t
+  return if r.1 == t then (t, none) else (r.1, some (.ofRw r))
 
 def compose : Option EqProof → Option EqProof → Option EqProof
   | none, q => q
@@ -90,7 +92,7 @@ def compose : Option EqProof → Option EqProof → Option EqProof
 /-- A proof of `(a, b)` for nodes with the same rewrite: by the rewriter. -/
 def sameRw (a b : Node) : RwS (Option (Option EqProof)) := do
   if a == b then return some none
-  else if (← rewriteC a) == (← rewriteC b) then return some (some (.trans (.rw a) (.symm (.rw b))))
+  else if (← rewriteC a) == (← rewriteC b) then return some (some (.trans (← rwEq a) (.symm (← rwEq b))))
   else return none
 
 /-- `(k, t)` for the purification skolem `k` of `t`. -/
@@ -227,12 +229,29 @@ def substOrder (R : Array Nat) : M (Array Nat) := do
     | _ => 0
   return R.qsort fun i j => size i > size j || (size i == size j && i < j)
 
+/-- `t` and its subterms. -/
+def subterms (t : Node) : Std.HashSet Key := Id.run do
+  let mut seen : Std.HashSet Key := {}
+  let mut work := #[t]
+  while !work.isEmpty do
+    let c := work.back!
+    work := work.pop
+    if seen.contains ⟨c⟩ then continue
+    seen := seen.insert ⟨c⟩
+    work := work ++ c.getChildren
+  return seen
+
 /-- `(t, t')` for `t'` the rewrite of `t` with the substitution of the known
-equalities `R` applied in turn (`SBA_SEQUENTIAL`). -/
-def substRw (R : Array Nat) (t : Node) : M (Node × Option EqProof) := do
-  let R ← substOrder R
+equalities `R` applied in turn (`SBA_SEQUENTIAL`), made once for each `R` and `t`. -/
+partial def substRw (R : Array Nat) (t : Node) : M (Node × Option EqProof) := do
+  if let some r := (← get).substs.get? (R, ⟨t⟩) then return r
+  let r ← go (← substOrder R)
+  modify fun k => { k with substs := k.substs.insert (R, ⟨t⟩) r }
+  return r
+where go (R : Array Nat) : M (Node × Option EqProof) := do
   let A := (← get).A
   let mut cur := t
+  let mut here := subterms t
   let mut acc : Option EqProof := none
   -- in turn, until nothing changes (an equality may bring a term that an
   -- earlier one replaces; one that brings its own left hand side is used once)
@@ -245,9 +264,11 @@ def substRw (R : Array Nat) (t : Node) : M (Node × Option EqProof) := do
       -- (a constant replaces the other side)
       let (x, y, p) : Node × Node × EqProof :=
         if x.isConst && !y.isConst then (y, x, .symm (.assume i)) else (x, y, .assume i)
+      if !here.contains ⟨x⟩ then continue
       if let some q := substOne x y p cur then
         let some (_, c') := EqProof.check A q | continue
         cur := c'
+        here := subterms cur
         acc := compose acc (some q)
         changed := true
         if occurs x y then used := used.push i
@@ -308,7 +329,7 @@ private def extfProof (A : Array Node) (n : Nat) (conc : Node) (maxDepth : Nat) 
     | .app (.kind .NOT) #[a] => (a, false)
     | a => (a, true)
   let (r, p) ← extfRewrite A (List.range n) 0 maxDepth atom
-  if r == Node.mkBool pol then return p.orElse (fun _ => some (.rw atom))
+  if r == Node.mkBool pol then return some (← p.getDM (rwEq atom))
   if !pol && r.getKind == .EQUAL then
     if let some q := StringsRewriter.byRuleE rewriteCert "str-eq-len-false" r then
       if q.1 == Node.mkFalse then return compose p (some (EqProof.ofRw q))
@@ -353,7 +374,7 @@ def lengthFact (R : Array Nat) (L : Node) : M Nat := do
         | .app (.kind .NOT) #[a] => (a, false)
         | a => (a, true)
       if (← rewriteC atom) != Node.mkBool pol then throw "a length premise that does not follow"
-      pure (EqProof.rw atom)
+      rwEq atom
   let (F, i) ← litFact q
   if F != L then throw "a length premise of another form"
   return i
@@ -383,7 +404,7 @@ def nonEmptyLengths : M Unit := do
         let e := Node.eqNode s t
         let e' := Node.eqNode t s
         if (← rewriteC e) == (← rewriteC e') then
-          let (_, j) ← litFact (.trans (.rw e') (.trans (.symm (.rw e)) (.assume i)))
+          let (_, j) ← litFact (.trans (← rwEq e') (.trans (.symm (← rwEq e)) (.assume i)))
           let _ ← lengthNonEmpty j
     | _ => pure ()
 
@@ -471,7 +492,7 @@ def eagerBranch (c : Node) (i : Nat) : M (Node × Nat) := do
     let pl : EqProof := .symm (.ofStatic (.stringContains x y) Node.mkTrue lem
       ⟨rfl, rfl, h.1, h.2.1, h.2.2⟩)
     let ps : EqProof := .trans (.symm (.congAt lem #[some (.assume i), none, none])) pl
-    return ← litFact (.trans (.trans (.rw br) (.symm (.rw sel))) ps)
+    return ← litFact (.trans (.trans (← rwEq br) (.symm (← rwEq sel))) ps)
   throw "ill-typed containment"
 
 open StringsInference in
@@ -629,7 +650,7 @@ private def lengthSumConflict (r c : Node) (v : Int) (eq : EqProof) : M Nat := d
   let some q := substOne r c eq P | throw "a length bound on another sum"
   let some (_, P') := EqProof.check (← get).A q | throw "a substitution that does not check"
   if (← rewriteC P') != Node.mkFalse then throw "a length bound that does not refute the constant"
-  let p := EqProof.trans (.symm (EqProof.ofRw rP)) (.trans q (.rw P'))
+  let p := EqProof.trans (.symm (EqProof.ofRw rP)) (.trans q (← rwEq P'))
   return (← litFact (.symm p)).2
 
 /-- The known fact `conc` from the known fact `C` (index `j`): by
@@ -645,8 +666,9 @@ def conclude (C : Node) (j : Nat) (conc : Node) (R : Array Nat := #[]) : M Nat :
     -- cvc5's extended equality rewriting, `rewriteStrEqualityExt`, a certified
     -- rewrite)
     let ra ← rewriteC atom
+    let pa ← rwEq atom
     let byRw : Option EqProof :=
-      if ra == Node.mkBool (!pol) then some (.rw atom)
+      if ra == Node.mkBool (!pol) then some pa
       else if pol && atom.getKind == .EQUAL then do
         let r ← Preprocess.strEqualityExt atom
         if r.1 != Node.mkFalse then none
@@ -678,8 +700,8 @@ def conclude (C : Node) (j : Nat) (conc : Node) (R : Array Nat := #[]) : M Nat :
     if C' != conc && (← rewriteC C') != (← rewriteC conc) then throw "a conclusion that does not bridge"
     let pEq : EqProof := EqProof.ofRw r
     -- `(conc, C')`, then `(C', C)`, then `C`
-    let toC' : EqProof := if C' == conc then .symm pEq
-      else .trans (.rw conc) (.trans (.symm (.rw C')) (.symm pEq))
+    let toC' : EqProof ← if C' == conc then pure (.symm pEq)
+      else pure (.trans (← rwEq conc) (.trans (.symm (← rwEq C')) (.symm pEq)))
     let (F, i) ← litFact (.trans toC' pc)
     if F != conc then throw "a conclusion of another form"
     return i
@@ -917,7 +939,7 @@ def coreSteps (k : Kind) (n : Nat) (m : Nat) (flip rev : Bool) (conc : Node) : M
         let some qd := substOne r c toC P | continue
         let some (_, P') := EqProof.check A qd | continue
         if (← rewriteC P') != Node.mkFalse then continue
-        let (_, i) ← litFact (.symm (.trans (.symm pP) (.trans qd (.rw P'))))
+        let (_, i) ← litFact (.symm (.trans (.symm pP) (.trans qd (← rwEq P'))))
         return i
     throw "no length beyond its bound"
   if k == .eqRew then
@@ -1001,7 +1023,7 @@ def coreSteps (k : Kind) (n : Nat) (m : Nat) (flip rev : Bool) (conc : Node) : M
       | _ => throw "no length premise"
     let P := Node.mkNode .GEQ #[l, zero]
     -- The rewriter, then the certified length-bound procedure.
-    let nonneg : EqProof ← if (← rewriteC P) == Node.mkTrue then pure (.rw P)
+    let nonneg : EqProof ← if (← rewriteC P) == Node.mkTrue then rwEq P
       else match ArithEntail.proveGeq P with
         | some r => pure (EqProof.ofRw r)
         | none => throw "a length that is not known to be nonnegative"
@@ -1207,7 +1229,7 @@ def proveReInter (P : Array Node) : RwS (Option (Node × Node × EqProof)) := do
           let tgt := Node.mkNode .STRING_IN_REGEXP #[a, Node.mkNode .REGEXP_COMPLEMENT #[r]]
           if (← rewriteC tgt) != (← rewriteC l) then throw "a complement that does not rewrite"
           let notTrue : EqProof := .trans (.congAt l #[some (atomProof l i)]) (.rw (Node.notNode Node.mkFalse))
-          let (_, j) ← litFact (.trans (.rw tgt) (.trans (.symm (.rw l)) notTrue))
+          let (_, j) ← litFact (.trans (← rwEq tgt) (.trans (.symm (← rwEq l)) notTrue))
           pure (a, Node.mkNode .REGEXP_COMPLEMENT #[r], atomProof tgt j)
         | _ => continue
       let m := Node.mkNode .STRING_IN_REGEXP #[a, r]
@@ -1328,6 +1350,9 @@ def prove (id : String) (P : Array Node) (conc : Node) : RwS (Option (Node × Eq
   let mains := ((List.range P.size).filter fun i => match P[i]! with
     | .app (.kind .EQUAL) #[x, _] => Strings.isStringLike x
     | _ => false) ++ derived.toList
+  -- (from the last: the solver gives the equality it infers from after those that
+  -- explain it)
+  let mains := mains.reverse
   let tries := mains.flatMap fun m => [false, true].flatMap fun rev => [false, true].map fun flip => (k, m, rev, flip)
   -- (substitution and rewriting: for a conflict, each main equality; else once)
   let srTries := if conc == Node.mkFalse then mains.map fun m => (Kind.sr, m, false, false) else [(Kind.sr, 0, false, false)]
@@ -1373,7 +1398,7 @@ def modusPonens (F : Node) (pF pH : EqProof) : RwS (Option EqProof) := do
   let t := Node.mkNode .IMPLIES #[Node.mkTrue, C]
   if (← rewriteC t) != (← rewriteC C) then return none
   let q : EqProof := .trans (.symm (.congAt F #[some pH, none])) pF
-  return some (.trans (.trans (.rw C) (.symm (.rw t))) q)
+  return some (.trans (.trans (← rwEq C) (.symm (← rwEq t))) q)
 
 /-- A proof of the conclusion of a core inference, from its certificate (`prove`)
 and proofs of `(pᵢ, true)` for its premises `P`. -/
@@ -1391,7 +1416,7 @@ def proveFrom (id : String) (P : Array Node) (ps : Array EqProof) (conc : Node) 
     let some (C, c) ← proveReInter P | return none
     let some q ← proveFromProof (some c) P ps | return none
     -- `(false, C)`, then `(C, true)`
-    return some (.trans (.symm (.rw C)) q)
+    return some (.trans (.symm (← rwEq C)) q)
   proveFromProof (← prove id P conc) P ps
 
 /-- The certificate of `(=> h conc)`, for `h` the conjunction of `E`, from a

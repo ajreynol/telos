@@ -93,24 +93,46 @@ def rewriteCert (t : Node) (o : NodeOrder := {}) (strictUserPatterns : Bool := f
 def rewrite (t : Node) (o : NodeOrder := {}) (strictUserPatterns : Bool := false) : Node :=
   (rewriteCert t o strictUserPatterns).1
 
-/-- A cache of `rewrite` with the structural order, kept by the solver for the
-whole run, as cvc5's rewriter keeps its cache. Each entry carries the proof
-that it is the rewrite of its node, so that a lookup is `rewrite` (no trust).
-It keeps only nodes, not the certificates of the rewrites. -/
+/-- The solver's rewrites, each with its certificate (so that a lookup needs no
+trust), kept for the whole run as cvc5's rewriter keeps its cache: `map` in the
+structural order, for proofs, and `memo` in cvc5's order of nodes.
+
+A rewrite of `memo` stays as it was first computed, although the order has more
+nodes later: as in cvc5, whose cache also keeps the first. -/
 structure RwCache where
-  map : Std.HashMap Key ((t : Node) × {r : Node // r = rewrite t}) := {}
+  map : CacheMap := {}
+  memo : CacheMap := {}
 
 instance : Inhabited RwCache := ⟨{}⟩
 
-/-- `rewrite t`, from the cache or computed and added to it. -/
-def RwCache.rewrite (c : RwCache) (t : Node) : {r : Node // r = Telos.rewrite t} × RwCache :=
-  match c.map.get? ⟨t⟩ with
-  | some ⟨t', r⟩ => if h : t' = t then (⟨r.1, h ▸ r.2⟩, c) else miss
-  | none => miss
-where
-  miss : {r : Node // r = Telos.rewrite t} × RwCache :=
-    let r := Telos.rewrite t
-    (⟨r, rfl⟩, ⟨c.map.insert ⟨t⟩ ⟨t, r, rfl⟩⟩)
+/-- The most rewrites that each part of the solver's cache keeps. Each has its
+certificate, so that a long run could otherwise fill the memory. -/
+def maxRewrites : Nat := 20000
+
+/-- The rewrites `m`, dropped if there are too many: they are computed again when
+needed. -/
+def CacheMap.bounded (m : CacheMap) : CacheMap := if m.size > maxRewrites then {} else m
+
+/-- The certified rewrite of `t` in the structural order, from `map` or computed
+with the rewrites of its subterms in `map`, and added to it. -/
+def RwCache.rewrite (c : RwCache) (t : Node) : Rw t × RwCache :=
+  match Cache.findIn c.map t with
+  | some r => (r, c)
+  | none =>
+    let ⟨map, memo⟩ := c
+    let (r, k) := rewriteCertCached { map := map.bounded } t
+    (r, ⟨k.map, memo⟩)
+
+/-- The certified rewrite of `t` in the order `o`, from `memo` or computed with
+the rewrites of its subterms in `memo`, and added to it. -/
+def RwCache.rewriteAt (c : RwCache) (t : Node) (o : NodeOrder) (strictUserPatterns : Bool := false) :
+    Rw t × RwCache :=
+  match Cache.findIn c.memo t with
+  | some r => (r, c)
+  | none =>
+    let ⟨map, memo⟩ := c
+    let (r, k) := rewriteCertCached { map := memo } t o strictUserPatterns
+    (r, ⟨map, k.map⟩)
 
 /-- A monad that keeps a rewrite cache (`RwCache`). -/
 class MonadRwCache (m : Type → Type) where
@@ -134,6 +156,21 @@ instance {m : Type → Type} [Monad m] [MonadRwCache m] : MonadRwCache (OptionT 
 /-- `rewrite t` (with the structural order), with the monad's rewrite cache. -/
 def rewriteC {m : Type → Type} [MonadRwCache m] (t : Node) : m Node :=
   MonadRwCache.modifyGetRw fun c => let (r, c) := c.rewrite t; (r.1, c)
+
+/-- The certified rewrite of `t` (with the structural order), with the monad's
+rewrite cache. -/
+def rewriteCertC {m : Type → Type} [MonadRwCache m] (t : Node) : m (Rw t) :=
+  MonadRwCache.modifyGetRw (·.rewrite t)
+
+/-- The certified rewrite of `t` in the order `o`, with the monad's rewrite cache. -/
+def rewriteCertAt {m : Type → Type} [MonadRwCache m] (t : Node) (o : NodeOrder)
+    (strictUserPatterns : Bool := false) : m (Rw t) :=
+  MonadRwCache.modifyGetRw (·.rewriteAt t o strictUserPatterns)
+
+/-- The rewrite of `t` in the order `o`, with the monad's rewrite cache. -/
+def rewriteAt {m : Type → Type} [MonadRwCache m] (t : Node) (o : NodeOrder)
+    (strictUserPatterns : Bool := false) : m Node :=
+  MonadRwCache.modifyGetRw fun c => let (r, c) := c.rewriteAt t o strictUserPatterns; (r.1, c)
 
 /-- A computation with a rewrite cache. -/
 abbrev RwS := StateM RwCache

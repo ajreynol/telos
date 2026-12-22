@@ -110,6 +110,21 @@ abbrev EM := StateT Eng (StateT Out (ReaderT Ctx Id))
 
 @[inline] def ectx : EM Ctx := (read : ReaderT Ctx Id Ctx)
 
+instance : MonadRwCache EM where
+  modifyGetRw f := modifyGet fun e =>
+    -- (the cache taken out first, so that it is updated in place)
+    let st := e.st
+    let e := { e with st := default }
+    let c := st.rwc
+    let st := { st with rwc := {} }
+    let (a, c) := f c
+    (a, { e with st := { st with rwc := c } })
+
+/-- The rewrite of `t` in the current order of nodes. -/
+def erw (t : Node) : EM Node := do
+  let c ← ectx
+  rewriteAt t c.orderNow c.strictUserPatterns
+
 /-- Run an operation of the term database and the round's data. -/
 @[inline] def runM (rd : Round) (x : M α) : EM (α × Round) := do
   let c ← ectx
@@ -153,7 +168,7 @@ def addInstantiation (rd : Round) (q : Node) (terms : Array Node) (id : String) 
   let fresh := c.order.numberFreshRewrite fresh lem₀
   modify fun e => { e with fresh }
   let o := { c.order with fresh }
-  let lem := c.rewriteAt o lem₀
+  let lem ← rewriteAt lem₀ o c.strictUserPatterns
   return (← emitLemma { id, lem, inst := some (q, terms, lem₀), order := some o }, rd)
 
 /-- `QuantifiersEngine::reduceQuantifier`: `q` is alpha-equivalent to a formula

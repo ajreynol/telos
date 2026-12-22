@@ -67,14 +67,16 @@ partial def hasBvConversion (n : Node) : Bool :=
 removed (and the theories' `ppRewrite`), certified; the lemmas of the
 skolems it introduced, each with a proof of `(F, true)` (`skolem_intro`,
 `ite_eq`); and the certificate of `(= lem lem')`. -/
-def lemmaPreprocess (lem : Node) (rewrites : Cache := {}) :
+def lemmaPreprocess (lem : Node) :
     EngineM (Node × Array (Node × Option EqProof) × Option EqProof) := do
   let st ← modifyGet fun s => (s.tpp, { s with tpp := {} })
+  let ⟨map, memo⟩ ← takeRwCache
   let c ← read
   let st := { st with order := ← engineOrder, solving := true, strictUserPatterns := c.strictUserPatterns,
-                      eagerArithBvConv := c.eagerArithBvConv, rwCache := rewrites }
+                      eagerArithBvConv := c.eagerArithBvConv, rwCache := { map := memo } }
   let (r, st) := (Preprocess.preprocessAssertion lem).run st
   let lems := st.allLemmas
+  putRwCache ⟨map, st.rwCache.map⟩
   modify fun s => { s with ee := { s.ee with freshIds := st.order.fresh }
                            tpp := { st with order := {}, allLemmas := #[], newSkolems := #[], rwCache := {} } }
   let skl := lems.map fun l =>

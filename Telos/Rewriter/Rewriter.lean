@@ -28,7 +28,8 @@ Differences from cvc5:
 * Recursion instead of cvc5's explicit stack. The rewrite cache (`Cache`) lasts
   for one call of `rewriteWith`, where cvc5's lasts for the whole run; the
   rewrites a theory rewriter asks for meanwhile can read it (`Cache.known`).
-  `rewriteCertCached` keeps it between calls, as non-clausal simplification does.
+  `rewriteCertCached` keeps it between calls, as preprocessing passes do, and
+  the solver keeps its rewrites for the whole run (`RwCache.memo`).
 * Children are rewritten only when each is well typed: for the operators of
   `Op.childrenTypedOfParent` this is proved (`ChildTyping.children_wellTyped`),
   and for the others it is checked at run time. Under a quantifier only the body
@@ -272,7 +273,8 @@ def rewriteWithM (R : NodeOrder → List CacheMap → TheoryId → TheoryRewrite
     Nat → (n : Node) → RwM (Rw n)
   | 0, n => return .id n
   | fuel + 1, n => do
-    if let some r := (← get).find n then return r
+    -- (a rewrite kept from an earlier call is of nodes this one has not numbered)
+    if let some r := (← get).find n then return ← numberRw o r
     let full := fun m => rewriteWithM R o fuel m
     let pre ← do
       let c ← get

@@ -214,8 +214,10 @@ def withNl (x : Arith.Nl.NlM α) : EngineM α := do
   let ctx ← nlCtx
   let st ← modifyGet fun s => (s.nl, { s with nl := {} })
   let (a, st) := (x.run ctx).run st
-  -- The next call can have a different node order after more terms are registered.
-  modify fun s => { s with nl := { st with model := { st.model with rewrites := {} } } }
+  -- The next call can have more nodes: only the rewrites are kept, not the
+  -- numbers of the nodes made in this one.
+  let st := { st with model := { st.model with rewrites := { map := st.model.rewrites.map.bounded } } }
+  modify fun s => { s with nl := st }
   return a
 
 /-- `TheoryInferenceManager::lemma` of a lemma of the nonlinear extension:
@@ -224,7 +226,10 @@ and the clauses, with the lemma's certificate (`Arith.Nl.LemmaProof.prove`); whe
 was sent. -/
 def nlSend (l : Arith.Nl.Lemma) : EngineM Bool := do
   let c ← read
-  let r := Telos.rewrite l.lem { c.arith.order with fresh := (← get).ee.freshIds }
+  -- (the lemma's nodes exist before it is rewritten, as in `satLemma`: the solver
+  -- keeps this rewrite)
+  let o ← withEE (Uf.EE.numbered l.lem)
+  let r ← rewriteAt l.lem { c.arith.order with fresh := o.fresh } c.strictUserPatterns
   if (← get).arith.lemmasSent.contains ⟨r⟩ then return false
   modify fun s => { s with arith := { s.arith with lemmasSent := s.arith.lemmasSent.insert ⟨r⟩ } }
   emit (.lemma (← level) .THEORY_ARITH l.id l.lem)

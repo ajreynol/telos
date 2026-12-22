@@ -96,7 +96,7 @@ def quantCtx (assignment : Array Minisat.LBool := #[]) (includeReps : Bool := tr
            enumInst := c.enumInst, enumInstSum := c.enumInstSum
            quantDsplit := if c.theories.contains .THEORY_DATATYPES then c.quantDsplit else .disabled
            hasTerm := fun t => ee.nodeIds.contains ⟨t⟩, rep, areEqual, areDisequal, members,
-           order := c.order, rewriteAt := fun o t => Telos.rewrite t o c.strictUserPatterns,
+           order := c.order, orderNow := ord,
            lt := fun a b => match ord.id? a, ord.id? b with
              | some i, some j => i < j
              | _, _ => Uf.EE.ageLt ee.nodeIds a b c.declOrder c.order,
@@ -115,9 +115,12 @@ def quantRun (x : Quantifiers.EM α) (flush : EngineM Unit := pure ()) (assignme
   -- (the engine's part first: the context captures the state, which must not
   -- share it)
   let q ← modifyGet fun s => (s.quant, { s with quant := {} })
+  let rwc ← takeRwCache
   let ctx ← quantCtx assignment includeReps
-  let q := { q with fresh := (← get).ee.freshIds }
+  let q := { q with fresh := (← get).ee.freshIds, st := { q.st with rwc } }
   let ((a, q), out) := ((x.run q).run {}).run ctx
+  putRwCache q.st.rwc
+  let q := { q with st := { q.st with rwc := {} } }
   modify fun s => { s with quant := { q with fresh := {} }, ee := { s.ee with freshIds := q.fresh } }
   processNotes (out.skolems.map Uf.EE.Note.skolem)
   -- the triggers made (`-o trigger`), printed when made, before the lemmas

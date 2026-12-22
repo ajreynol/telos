@@ -116,7 +116,7 @@ def bintRegister (q : Node) : EM Unit := do
   modify fun e => { e with bintBounds := e.bintBounds.insert ⟨q⟩ bs }
   for (_, domain) in bs do
     let .intRange l u := domain | continue
-    let r := c.rewrite (Node.mkNode .SUB #[u, l])
+    let r ← erw (Node.mkNode .SUB #[u, l])
     if r.isConst || hasBoundVar r then continue
     if (← get).bintRanges.contains r then continue
     modify fun e => { e with bintRanges := e.bintRanges.push r }

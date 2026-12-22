@@ -90,7 +90,9 @@ structure NlModel where
   subs : ArithSubs := {}
   /-- The node order (for monomial sums and the rewriter). -/
   order : NodeOrder := {}
-  /-- Rewrites for the fixed node order of the current nonlinear check. -/
+  /-- The nonlinear extension's rewrites, and the nodes created in this call. Its
+  own, not the solver's (`RwCache`): it rewrites candidate lemmas before their
+  nodes are numbered, and the solver keeps the first rewrite of a term. -/
   rewrites : Telos.Cache := {}
   deriving Inhabited
 

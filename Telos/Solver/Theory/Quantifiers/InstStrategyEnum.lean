@@ -490,7 +490,7 @@ def addInstantiationExpFail (rd : Round) (q : Node) (terms : Array Node) (id : S
   let c ← ectx
   let vs := quantVars q
   let body := quantBody q
-  let ibody := c.rewrite (substitute vs terms body)
+  let ibody ← erw (substitute vs terms body)
   let mut terms := terms
   let mut subs : Subs := (vs.zip terms).foldl (fun m (v, t) => m.insert ⟨v⟩ t) {}
   let mut rd := rd
@@ -505,7 +505,7 @@ def addInstantiationExpFail (rd : Round) (q : Node) (terms : Array Node) (id : S
       let (ent, rd') ← runM rd (isEntailed body subs false true)
       rd := rd'
       success := ent
-    if !success then success := c.rewrite (substitute vs terms body) == ibody
+    if !success then success := (← erw (substitute vs terms body)) == ibody
     if success then mask := mask.set! ii false
     else
       subs := subs.insert ⟨vs[ii]!⟩ prev

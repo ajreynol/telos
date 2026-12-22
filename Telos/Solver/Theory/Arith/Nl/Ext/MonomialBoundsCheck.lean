@@ -61,7 +61,14 @@ def addBound (x : Node) (b : Bound) : NlM Unit := do
   let o := (← read).order
   modify fun s =>
     let bs := (s.ci.get? ⟨x⟩).getD #[]
-    let i := (bs.findIdx? fun b' => boundLt o b b').getD bs.size
+    -- the first bound after `b`, by bisection (the bounds are in order)
+    let i := Id.run do
+      let mut lo := 0
+      let mut hi := bs.size
+      while lo < hi do
+        let mid := (lo + hi) / 2
+        if boundLt o b bs[mid]! then hi := mid else lo := mid + 1
+      return lo
     { s with ci := s.ci.insert ⟨x⟩ (bs.insertIdx! i b) }
 
 /-- `mkSameType`. -/

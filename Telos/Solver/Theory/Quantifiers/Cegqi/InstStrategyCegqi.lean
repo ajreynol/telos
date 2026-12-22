@@ -246,7 +246,7 @@ structure CegEnv where
 
 abbrev CM := ReaderT CegEnv (StateT CegState EM)
 
-def crw (n : Node) : CM Node := return (← read).ctx.rewrite n
+def crw (n : Node) : CM Node := (erw n : EM Node)
 
 /-- `computeProgVars`: the variables in `n`, and whether it is ineligible. -/
 partial def progVars (n : Node) : CM (Array Node × Bool) := do
@@ -800,7 +800,7 @@ partial def registerCbqiLemma (q : Node) : EM Unit := do
   let fresh := c.order.numberFreshRewrite (ics.foldl c.order.numberFresh fresh) ce
   modify fun en => { en with cegInsts := en.cegInsts.insert ⟨q⟩ { id, inputVars := ics },
                              st := { en.st with anyInstConst := true }, fresh }
-  let lem := c.rewriteAt { c.order with fresh } ce
+  let lem ← rewriteAt ce { c.order with fresh } c.strictUserPatterns
   let _ ← emitLemma { id := "QUANTIFIERS_CEGQI_CEX", lem, ceGuard := some g }
   -- `registerCounterexampleLemma`: the variables, with those of the lemma's
   -- preprocessing, the reals before the integers
@@ -814,7 +814,7 @@ partial def registerCbqiLemma (q : Node) : EM Unit := do
     | _ => vars := vars.push s
   let ints := vars.filter isIntTerm
   let ordered := vars.filter (!isIntTerm ·) ++ ints
-  let (atoms, nested) := (pp ++ pp.map c.rewrite).foldl (fun (as, b) f =>
+  let (atoms, nested) := (pp ++ (← pp.mapM fun f => erw f)).foldl (fun (as, b) f =>
     let (as', b') := collectCeAtoms f
     (as'.fold (fun s k => s.insert k) as, b || b')) ({}, false)
   let inst : CegInst := { id, inputVars := ics, vars := ordered, ceAtoms := atoms, nested }
@@ -828,7 +828,7 @@ partial def registerCbqiLemma (q : Node) : EM Unit := do
     let mut deps := #[]
     for p in parents do deps := (deps.push p).push (ceLit (← cegId p))
     let lem := Node.mkNode .IMPLIES #[g, Node.mkNode .AND deps]
-    let _ ← emitLemma { id := "QUANTIFIERS_CEGQI_CEX_DEP", lem := c.rewrite lem }
+    let _ ← emitLemma { id := "QUANTIFIERS_CEGQI_CEX_DEP", lem := ← erw lem }
   for q' in topQuants lem do
     if ← doCbqi q' then registerCbqiLemma q'
   modify fun en => { en with ceLits := en.ceLits.push g, ceBools := en.ceBools ++

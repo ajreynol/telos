@@ -60,7 +60,7 @@ def intConst (k : Int) : Node := .const (.integer k)
 created after those numbered). -/
 def rw (n : Node) : EEM Node := do
   if let some r := (← st).rwCache.get? ⟨n⟩ then return r
-  let r := Telos.rewrite n (← numbered n)
+  let r ← rewriteAt n (← numbered n)
   modifyStrings fun s =>
     let m := s.rwCache
     let s := { s with rwCache := {} }

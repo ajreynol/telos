@@ -106,7 +106,7 @@ def normalAtom (atom : Node) (o : NodeOrder) : Node :=
 /-- `outputTrustedLemma`: use the rewrite both to identify the lemma and to
 build its certificate when the certificate is over the normalized literals. -/
 private def sendLemmaUsing (id : String) (lem : Node) (certify : Node → Option LinCert) : ArithM Bool := do
-  let r := Telos.rewrite lem (← get).opts.order
+  let r ← rewriteAt lem (← get).opts.order
   if (← get).lemmasSent.contains ⟨r⟩ then return false
   let cert := certify r
   modify fun s => { s with lemmasSent := s.lemmasSent.insert ⟨r⟩, outputs := s.outputs.push (.lemma id lem cert) }
@@ -517,7 +517,7 @@ def constraintFromFactQueue (fact : Node) : ArithM (Option Nat) := do
       let (isDistinct, eq) := match fact with
         | .app (.kind .NOT) #[a] => (true, a)
         | a => (false, a)
-      let reEq := Telos.rewrite eq (← get).opts.order
+      let reEq ← rewriteAt eq (← get).opts.order
       if reEq == Node.mkTrue || reEq == Node.mkFalse then
         -- a false one (`(not true)`, or `false`) is a conflict by itself
         -- (`raiseBlackBoxConflict`), refuted by its Farkas combination; a true
@@ -742,15 +742,15 @@ def branchIntegerVariable (x : Nat) : ArithM Node := do
   let fl := r.floor
   let ce := r.ceil
   let nearest := if ce - r > r - fl then fl else ce
-  let ub := Telos.rewrite (Node.mkNode .LEQ #[var, intNode (nearest - 1)]) (← get).opts.order
-  let lb := Telos.rewrite (Node.mkNode .GEQ #[var, intNode (nearest + 1)]) (← get).opts.order
+  let ub ← rewriteAt (Node.mkNode .LEQ #[var, intNode (nearest - 1)]) (← get).opts.order
+  let lb ← rewriteAt (Node.mkNode .GEQ #[var, intNode (nearest + 1)]) (← get).opts.order
   let right := Node.mkNode .OR #[ub, lb]
-  let eq := Telos.rewrite (Node.mkNode .EQUAL #[var, intNode nearest]) (← get).opts.order
+  let eq ← rewriteAt (Node.mkNode .EQUAL #[var, intNode nearest]) (← get).opts.order
   let eq := match eq with
     | .app (.kind .EQUAL) _ => ppRewriteEq s.opts.rewriteEq eq s.opts.order
     | _ => eq
   -- `ensureLiteral` preprocesses (rewrites) it
-  let lit := Telos.rewrite eq (← get).opts.order
+  let lit ← rewriteAt eq (← get).opts.order
   modify fun s => { s with outputs := s.outputs.push (.ensureLiteral lit) |>.push (.phase lit true) }
   return Node.mkNode .OR #[lit, right]
 
@@ -847,7 +847,7 @@ def dioCutting : ArithM (Option Node) := do
   if f.isConstant then return none
   let (p, k) := dioPolyNode d f
   let c := intNode (-k)
-  return some (Telos.rewrite (Node.mkNode .OR #[Node.mkNode .LEQ #[p, c], Node.mkNode .GEQ #[p, c]]) (← get).opts.order)
+  return some (← rewriteAt (Node.mkNode .OR #[Node.mkNode .LEQ #[p, c], Node.mkNode .GEQ #[p, c]]) (← get).opts.order)
 
 /-- `roundRobinBranch`: the lemmas of the next integer violation. -/
 def roundRobinBranch : ArithM (Array Node) := do

@@ -37,7 +37,10 @@ def nodeLt (a b : Node) : EEM Bool := do
 def sortNodes (xs : Array Node) : EEM (Array Node) := do
   let o := (← read).order
   let o : NodeOrder := { o with fresh := (← get).freshIds }
-  return xs.qsort fun a b => o.lt a b
+  if o.isStructural then return xs.qsort Node.lt
+  -- (the id of each node looked up once)
+  let ys := (xs.map fun x => (o.id? x, x)).qsort fun a b => NodeOrder.lt.ltIds a.2 b.2 a.1 b.1
+  return ys.map (·.2)
 
 /-- `TheoryState::areEqual`. -/
 def areEq (a b : Node) : EEM Bool := do

@@ -182,9 +182,19 @@ structure State where
   propListHead : Nat := 0
   /-- `d_updatedBounds`. -/
   updatedBounds : DenseSet := {}
+  /-- The solver's rewrite cache, lent to arithmetic while it runs (`withArith`). -/
+  rwc : RwCache := {}
   deriving Inhabited
 
 abbrev ArithM := StateM State
+
+instance : MonadRwCache ArithM where
+  modifyGetRw f := modifyGet fun s =>
+    -- (the cache taken out first, so that it is updated in place)
+    let c := s.rwc
+    let s := { s with rwc := {} }
+    let (a, c) := f c
+    (a, { s with rwc := c })
 
 namespace State
 

@@ -197,14 +197,14 @@ def getAssertions : NlM (Array Node) := do
           | .GT => updLower b true
           | _ => do let b' ← updLower b false; updUpper b' false
         -- an equality when both bounds meet
-        b := match b.lower, b.upper with
+        b ← match b.lower, b.upper with
           | some (lv, false, _, lo), some (uv, false, _, uo) =>
             if lv == uv then
               let eq := if lo == uo then lo else Node.eqNode lhs (mkConstOf lhs lv)
-              let eq := Telos.rewrite eq o
-              { lower := some (lv, false, eq, lo), upper := some (uv, false, eq, uo) }
-            else b
-          | _, _ => b
+              let eq ← liftModel (NlModel.rwAt eq o)
+              pure { lower := some (lv, false, eq, lo), upper := some (uv, false, eq, uo) }
+            else pure b
+          | _, _ => pure b
         match i with
         | some i => bounds := bounds.set! i (lhs, b)
         | none =>
@@ -273,7 +273,7 @@ def checkFullEffort (vals : Array (Node × Rat)) (termSet : Std.HashSet Key) :
   let ctx ← read
   let o := ctx.order
   let valNodes := vals.map fun (n, q) => (n, mkConstOf n q)
-  modify fun s => { s with model := NlModel.reset o valNodes }
+  modify fun s => { s with model := { NlModel.reset o valNodes with rewrites := s.model.rewrites } }
   let mut pre : Array (Node × Node) := #[]
   for st in ctx.shared do pre := pre.push (st, ← absValue st)
   let sat ← modelBasedRefinement termSet

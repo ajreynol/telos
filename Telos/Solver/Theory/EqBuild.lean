@@ -36,6 +36,7 @@ cvc5's counterpart is its `eq::EqProof` and `ProofEqEngine`
 namespace Telos.Solver.Uf.EE
 
 open Telos.Solver
+open _root_.Telos.Solver.LemmaProof (rwEq)
 
 /-- What the builder knows: the engine, the index of each assumption, all the
 asserted literals, and, for each of their subterms, a literal it occurs in. -/
@@ -250,7 +251,7 @@ mutual
         let .app op _ := t | return none
         let t' := Node.app op ds
         if (← rewriteC t') != v then return none
-        let p : EqProof := if args.all (·.isNone) then .rw t else .trans (.congAt t args) (.rw t')
+        let p : EqProof ← if args.all (·.isNone) then rwEq t else pure (.trans (.congAt t args) (← rwEq t'))
         return some (if tFirst then p else .symm p)
       if let some p ← evaluated then return p
       -- an equality whose sides are equal to distinct constructor constants is
@@ -270,7 +271,7 @@ mutual
       let px ← proveIds C ix (find ee ix)
       let py ← proveIds C iy (find ee iy)
       let eq := Node.eqNode cx cy
-      let v ← if values then pure (EqProof.rw eq)
+      let v ← if values then rwEq eq
         else
           let some r := byDtRewrite .consClash eq Node.mkFalse | throw "constructor terms do not clash"
           pure (EqProof.ofRw r)
@@ -304,9 +305,9 @@ mutual
     let b := nodeTerm ee next
     if (← rewriteC t₁) != (← rewriteC a) then return none
     if (← rewriteC t₂) != (← rewriteC b) then return none
-    let p := EqProof.trans (.rw a) (.symm (.rw t₁))
+    let p := EqProof.trans (← rwEq a) (.symm (← rwEq t₁))
     let p := EqProof.trans p (.congAt t₁ #[some q, last])
-    return some (.trans p (.trans (.rw t₂) (.symm (.rw b))))
+    return some (.trans p (.trans (← rwEq t₂) (.symm (← rwEq b))))
 
   /-- The argument proofs of two applications merged by one congruence edge. -/
   partial def appArgs (C : BuildCtx) (cur next : Nat) : BuildM (Array (Option EqProof)) := do
@@ -391,11 +392,11 @@ mutual
       if (← rewriteC t) != (← rewriteC conc) then throw s!"an internal fact of {id} the rewriter does not decide"
       -- `(t, true)`, then `(rewrite t, true)`, then `(conc, true)`
       let tTrue : EqProof := .trans (.symm (.congAt L #[some ph, none])) pL
-      return .fromTrue (.trans (.rw conc) (.trans (.symm (.rw t)) tTrue))
+      return .fromTrue (.trans (← rwEq conc) (.trans (.symm (← rwEq t)) tTrue))
     -- `(conc, true)` by rewriting (`MACRO_SR_PRED_INTRO`)
     let byRewrite : BuildM EqProof := do
       if (← rewriteC conc) != Node.mkTrue then throw s!"an internal fact of {id} the rewriter does not prove"
-      return .fromTrue (.rw conc)
+      return .fromTrue (← rwEq conc)
     match id with
     | "ARRAYS_READ_OVER_WRITE_1" =>
       -- `(= (select (store a i e) i) e)`
@@ -487,7 +488,7 @@ mutual
         throw "a singleton equality the rewriter does not decide"
       if (← rewriteC conc) != (← rewriteC m₂) then
         throw "a singleton equality the rewriter does not decide"
-      let t : EqProof := .trans (.rw conc) (.trans (.symm (.rw m₂)) (.trans (.symm (.congAt m₁ #[none, some p])) (.rw m₁)))
+      let t : EqProof := .trans (← rwEq conc) (.trans (.symm (← rwEq m₂)) (.trans (.symm (.congAt m₁ #[none, some p])) (← rwEq m₁)))
       return .fromTrue t
     | "SETS_MEM_EQ" | "SETS_EQ_MEM" =>
       -- `(set.member x s)` with `s` equal to `{e}`: `(set.member x {e})`, which is
@@ -508,7 +509,7 @@ mutual
       let q : EqProof := match ← proveT C s sg with
         | some ps => .trans (.symm (.congAt atom #[none, some ps])) pa
         | none => pa
-      return .fromTrue (.trans (.rw conc) (.trans (.symm (.rw m')) q))
+      return .fromTrue (.trans (← rwEq conc) (.trans (.symm (← rwEq m')) q))
     | _ =>
       if id.startsWith "STRINGS_" then
         -- a core inference of strings: its premises from the engine, and its
@@ -594,7 +595,7 @@ mutual
           if (← rewriteC ec) != Node.mkFalse then throw "a disequality of constants the rewriter does not decide"
           let pa ← proveIds C i ia
           let pb ← proveIds C j ib
-          return .trans (.congAt (Node.eqNode a b) #[pa, pb]) (.rw ec)
+          return .trans (.congAt (Node.eqNode a b) #[pa, pb]) (← rwEq ec)
       let (x, _) := C.ee.deducedReasons[lo + k]!
       let some p ← proveIds C x C.ee.falseId | throw "an empty disequality reason"
       let .app (.kind .EQUAL) #[l, r] := C.ee.nodes[x]! | throw "a disequality reason that is not an equality"
@@ -608,7 +609,7 @@ mutual
           let pb ← side b l
           let e' := Node.eqNode r l
           if (← rewriteC e') != (← rewriteC (Node.eqNode l r)) then throw "a disequality reason for the other orientation"
-          pure (.trans (.congAt e #[pa, pb]) (.trans (.rw e') (.trans (.symm (.rw (Node.eqNode l r))) p)))
+          pure (.trans (.congAt e #[pa, pb]) (.trans (← rwEq e') (.trans (.symm (← rwEq (Node.eqNode l r))) p)))
     let (x, y) := C.ee.deducedReasons[lo]!
     if y != C.ee.falseId then throw "a disequality reason is not a merge with false"
     let some p ← proveIds C x y | throw "an empty disequality reason"
@@ -619,7 +620,7 @@ mutual
     -- (rewritten only for the other orientation)
     if e' == Node.eqNode b a then
       if (← rewriteC e) == (← rewriteC e') then
-        return .trans (.rw e) (.trans (.symm (.rw e')) p)
+        return .trans (← rwEq e) (.trans (.symm (← rwEq e')) p)
     throw "a disequality reason for the other orientation"
 
 
@@ -732,7 +733,7 @@ def conflictOfConstants (ee : EqualityEngine) (lits : Array Node) (E : Array Nod
     -- equality to `false`
     let e := Node.eqNode t₁ t₂
     if (← rewriteC e) == Node.mkFalse then
-      return .trans (.symm (.eqTrue p)) (.rw e)
+      return .trans (.symm (.eqTrue p)) (← rwEq e)
     throw "a merge of constants that are not distinct values"
 
 /-- A proof of `(true, false)` from a proof `p` of `(x, b)` and one `q` of
@@ -865,7 +866,7 @@ def conflictOfSets (ee : EqualityEngine) (lits : Array Node) (id : String) (conf
       let q : EqProof := match ← proveT C s t with
         | some ps => .trans (.symm (.congAt atom #[none, some ps])) pa
         | none => pa
-      return .trans (.symm q) (.rw m')
+      return .trans (.symm q) (← rwEq m')
     match id with
     | "SETS_EQ_CONFLICT" =>
       let .app (.kind .EQUAL) #[a, b] := conf | throw "a conflict without an equality"
@@ -875,7 +876,7 @@ def conflictOfSets (ee : EqualityEngine) (lits : Array Node) (id : String) (conf
       let .app (.kind .SET_SINGLETON) #[x] := sg | throw "a conflict without a singleton"
       let atom := Node.mkNode .SET_MEMBER #[x, sg]
       if (← rewriteC atom) != Node.mkTrue then throw "a conflict the rewriter does not decide"
-      memberConflict atom e (.rw atom)
+      memberConflict atom e (← rwEq atom)
     | "SETS_MEM_EQ_CONFLICT" | "SETS_EQ_MEM_CONFLICT" | "SETS_DOWN_CLOSURE" =>
       let some atom := parts.find? fun l => match l with | .app (.kind .SET_MEMBER) _ => true | _ => false
         | throw "a conflict without a membership"

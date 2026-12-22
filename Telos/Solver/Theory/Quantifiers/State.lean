@@ -4,7 +4,7 @@ import Telos.Core.Node.Key
 import Telos.Core.Node.FastType
 import Telos.Core.Node.NodeOrder
 import Telos.Solver.Theory.Event
-import Telos.Rewriter.Rewriter
+import Telos.Rewriter.Rewrite
 import Telos.Rewriter.Theory.Quantifiers
 import Telos.Preprocess.Options
 import Telos.Solver.Theory.Quantifiers.FiniteModel
@@ -47,6 +47,7 @@ structure Ctx where
   /-- The representatives of the equality engine's classes, in its order
   (`EqClassesIterator`). -/
   reps : Thunk (Array Node)
+  /-- The rewriter, without a cache: for the few pure uses. -/
   rewrite : Node → Node
   /-- `rewrite`, with the rewriter's cache (`rewriteCertCached`): the rewrite,
   and the cache after it. -/
@@ -55,9 +56,10 @@ structure Ctx where
   order (`EqClassIterator`). -/
   members : Node → Array Node := fun n => #[n]
   /-- cvc5's node order (`NodeOrder`, without the nodes made while solving),
-  and the rewriter at an order (for instances, whose nodes are numbered). -/
+  to which an instance's nodes are added before it is rewritten. -/
   order : NodeOrder := {}
-  rewriteAt : NodeOrder → Node → Node := fun _ n => n
+  /-- `order`, with the nodes made while solving. -/
+  orderNow : NodeOrder := {}
   /-- The model at last call: the value of an integer term, and of a formula. -/
   modelInt : Node → Option Int := fun _ => none
   modelBool : Node → Option Bool := fun _ => none
@@ -238,6 +240,9 @@ structure State where
   bintSaved : Array (Array (Bool × Nat)) := #[]
   /-- The trail and list sizes saved at each push. -/
   saved : Array (Nat × Nat × Nat) := #[]
+  /-- The solver's rewrite cache, lent to the quantifiers engine while it runs
+  (`quantRun`). -/
+  rwc : RwCache := {}
   deriving Inhabited
 
 namespace State
@@ -290,8 +295,8 @@ structure Round where
   /-- The term database found disequal congruent terms (`notifyInConflict`). -/
   inConflict : Bool := false
   /-- The rewriter's cache (`Ctx.rewriteCached`) for the terms `evaluateTerm`
-  builds, in this round (whose context, and so whose node order, is fixed), as
-  cvc5's rewriter keeps its cache. -/
+  builds: the nodes created in this round (whose context, and so whose node
+  order, is fixed). Its rewrites are the solver's (`State.rwc`). -/
   rwCache : Telos.Cache := {}
   deriving Inhabited
 
@@ -712,13 +717,14 @@ partial def evaluateTerm (n : Node) (subs : Subs) (subsRep : Bool) (reqHasTerm :
             ret := some (c.rep nn); found := true; req := false
         if !found then
           let t := Node.app op args
-          let r ← modifyGetThe S fun s =>
-            let rd := s.rd
-            let s := { s with rd := default }
+          let r ← modifyGetThe S fun ⟨st, rd⟩ =>
             let m := rd.rwCache
             let rd := { rd with rwCache := {} }
-            let (r, m) := c.rewriteCached m t
-            (r, { s with rd := { rd with rwCache := m } })
+            let ⟨map, memo⟩ := st.rwc
+            let st := { st with rwc := {} }
+            let (r, m) := c.rewriteCached { m with map := memo } t
+            let memo := m.map
+            (r, ⟨{ st with rwc := ⟨map, memo⟩ }, { rd with rwCache := { m with map := {} } }⟩)
           ret := some (match r with
             | .app (.kind .EQUAL) #[a, b] => if c.areDisequal a b then Node.mkFalse else r
             | _ => r)

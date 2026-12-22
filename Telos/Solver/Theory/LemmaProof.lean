@@ -31,6 +31,11 @@ def implies (h F : Node) (q : EqProof) : Option EqProof :=
   if EqProof.check #[h] q != some (EqProof.assumptionEq F) then none else
   some (.implies h F q)
 
+/-- A proof of `(t, t')` for the rewrite `t'` of `t`, with the monad's rewrite
+cache: its certificate, so that checking the proof does not rewrite again. -/
+def rwEq {m : Type → Type} [Monad m] [MonadRwCache m] (t : Node) : m EqProof :=
+  return .ofRw (← rewriteCertC t)
+
 /-! ## Relating formulas -/
 
 /-- `t` with its arithmetic equalities in normal form

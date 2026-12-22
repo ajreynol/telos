@@ -368,8 +368,8 @@ partial def bintDecision : PropM (Option Lit) := do
     repeat
       let eng := (← getThe PropState).eng
       let ord := { c.arith.order with fresh := eng.ee.freshIds }
-      let lit := Telos.rewrite (if cur == 0 then Node.mkNode .LT #[r, .const (.integer 0)]
-        else Node.mkNode .LEQ #[r, .const (.integer ((cur : Int) - 1))]) ord
+      let lit ← onEngine (rewriteAt (if cur == 0 then Node.mkNode .LT #[r, .const (.integer 0)]
+        else Node.mkNode .LEQ #[r, .const (.integer ((cur : Int) - 1))]) ord)
       -- (`getLiteral`'s `ensureLiteral`: the literal is the preprocessed one)
       let lit ← onEngineF (ensureLiteralPP lit)
       let l ← satLit lit

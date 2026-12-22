@@ -314,14 +314,11 @@ partial def satLemma (lem : Node) (isConflict : Bool) (kind : Option Pending) (p
     let order ← withEE (Uf.EE.numbered lem)
     -- cvc5 already has the registered quantifier in its rewrite cache.
     -- Rewriting it with the current node order can create another SAT atom.
-    let rewrites : Cache := match kind with
-      | some (.quant (some q) _) => ({} : Cache).insert q (Rw.id q)
-      | _ => {}
-    let (lem, splitRewrite) :=
-      if rewrites.isEmpty then (Telos.rewrite lem order c.strictUserPatterns, none)
-      else
-        let r := (rewriteCertCached rewrites lem order c.strictUserPatterns).1
-        (r.1, if r.1 == lem then none else some (EqProof.ofRw r))
+    let isSplit := match kind with | some (.quant (some _) _) => true | _ => false
+    if let some (.quant (some q) _) := kind then
+      MonadRwCache.modifyGetRw fun k => let ⟨map, memo⟩ := k; ((), ⟨map, memo.insert ⟨q⟩ (Rw.id q)⟩)
+    let r ← rewriteCertAt lem order c.strictUserPatterns
+    let (lem, splitRewrite) := (r.1, if !isSplit || r.1 == lem then none else some (EqProof.ofRw r))
     let ids := (← get).ee.nodeIds
     let isQuant := match kind with | some (.quant ..) => true | _ => false
     let lem := if c.cvc5Order && !isQuant then
@@ -332,7 +329,7 @@ partial def satLemma (lem : Node) (isConflict : Bool) (kind : Option Pending) (p
     -- (the instances of quantifiers may have arithmetic operators to eliminate)
     let (lemF, skLems, tppProof) ← if !isArith && (hasTermFormula lem ||
         (isQuant && hasArithOperator lem) || (c.eagerArithBvConv && hasBvConversion lem)) then
-      lemmaPreprocess lem rewrites
+      lemmaPreprocess lem
       else pure (lem, #[], none)
     let lemF ← internC lemF
     let skLems ← skLems.mapM fun (F, q) => return (← internC F, q)
@@ -352,9 +349,9 @@ partial def satLemma (lem : Node) (isConflict : Bool) (kind : Option Pending) (p
           -- theory's rewrite order.
           let original := litsOf lem₀
           let arithOrder := { c.arith.order with fresh := (← get).ee.freshIds }
-          let lits₀ := if p.check (original.map negate) then original else
-            let rewritten := litsOf (Telos.rewrite lem₀ arithOrder)
-            if p.check (rewritten.map negate) then rewritten else lits
+          let lits₀ ← if p.check (original.map negate) then pure original else do
+            let rewritten := litsOf (← rewriteAt lem₀ arithOrder)
+            pure (if p.check (rewritten.map negate) then rewritten else lits)
           if lits₀.all lits.contains then newSatSource (.arith (some (negated, p)))
           else
             -- each relates to one of the clause by its rewrite
@@ -423,7 +420,7 @@ partial def arraysDecisions : EngineM Unit := do
     (s.ee.arrays.pendingDecisions, { s with ee := { s.ee with arrays := { s.ee.arrays with pendingDecisions := #[] } } })
   for eq in q do
     -- (rewritten, with cvc5's orientation, as `ensureLiteral` preprocesses it)
-    let e := Telos.rewrite eq (← engineOrder)
+    let e ← engineRewrite eq
     let ids := (← get).ee.nodeIds
     let e := if c.cvc5Order then orientEqs ids e c.declOrder else e
     if c.satMode then
@@ -457,11 +454,11 @@ partial def flushLemmas : EngineM Unit := do
         let ids := (← get).ee.nodeIds
         let decl := (← read).declOrder
         let ord := (← read).order
-        let atom := match atom with
+        let atom ← match atom with
           | .app (.kind .EQUAL) #[l, r] =>
-            if l.typeHint == some .integer || l.typeHint == some .real then Telos.rewrite atom ord
-            else if Uf.EE.ageLt ids r l decl then Node.eqNode r l else atom
-          | _ => Telos.rewrite atom ord
+            if l.typeHint == some .integer || l.typeHint == some .real then rewriteAt atom ord
+            else pure (if Uf.EE.ageLt ids r l decl then Node.eqNode r l else atom)
+          | _ => rewriteAt atom ord
         preRegister atom
 
 end

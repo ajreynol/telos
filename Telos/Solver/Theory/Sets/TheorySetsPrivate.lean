@@ -142,7 +142,7 @@ def holds (atom : Node) (pol : Bool) : EEM Bool := do
 /-- `TheoryInferenceManager::trustedLemma`, with the cache of the lemmas sent
 (by rewritten lemma). -/
 def trustedLemma (lem : Node) (id : String) : EEM Bool := do
-  let key : Key := ⟨Telos.rewrite lem { (← read).order with fresh := (← get).freshIds }⟩
+  let key : Key := ⟨← rewriteAt lem { (← read).order with fresh := (← get).freshIds }⟩
   if (← st).lemmaCache.contains key then return false
   modifySets fun s => { s with lemmaCache := s.lemmaCache.insert key, sentLemmas := s.sentLemmas + 1 }
   note (.lemma setsTheory id lem)
@@ -517,8 +517,7 @@ def checkDownwardsClosure : m Unit := do
       for (_, mem) in smem do
         let .app (.kind .SET_MEMBER) #[x, S] := mem | continue
         if S != nv then
-          let o ← ops.run do return (← read).order
-          let nmem := Telos.rewrite (Node.mkNode .SET_MEMBER #[x, nv]) o
+          let nmem ← ops.run do rewriteAt (Node.mkNode .SET_MEMBER #[x, nv]) (← read).order
           ops.run (assertInference nmem "SETS_DOWN_CLOSURE" #[mem, Node.eqNode S nv])
           if ← ops.run inConflict then return
 

@@ -15,6 +15,8 @@ solver builds proofs this way in
 
 namespace Telos.Solver.ProofStepBuffer
 
+open LemmaProof (rwEq)
+
 /-- The facts known in a proof under construction: each formula with its
 certificate (a proof of what it gives as an assumption, `EqProof.assumptionEq`,
 from the assumptions of the proof). -/
@@ -30,6 +32,9 @@ structure Known where
   /-- With `largest`, the size of an equality is that of the side it replaces
   (rather than of its larger side). -/
   byReplaced : Bool := false
+  /-- The terms substituted and rewritten so far, by the equalities used
+  (`InferProofCons.substRw`). -/
+  substs : Std.HashMap (Array Nat × Key) (Node × Option EqProof) := {}
   deriving Inhabited
 
 abbrev M := StateT Known (ExceptT String RwS)
@@ -85,7 +90,7 @@ def mp (L : Node) (pL pF : EqProof) : M (Node × EqProof) := do
   let t := Node.mkNode .IMPLIES #[Node.mkTrue, X]
   if (← rewriteC t) != (← rewriteC X) then throw "modus ponens that the rewriter does not undo"
   let q : EqProof := .trans (.symm (.congAt L #[some (toTrue F pF), none])) pL
-  return (X, .trans (.trans (.rw X) (.symm (.rw t))) q)
+  return (X, .trans (.trans (← rwEq X) (.symm (← rwEq t))) q)
 
 /-- The conclusion `C` of a lemma `L = (=> F₁ (=> F₂ … C))`, with a proof `pL` of
 `(L, true)`, from the known facts `prems` (`F₁`, `F₂`, …): it becomes known. -/
@@ -166,7 +171,7 @@ def notNotElim (j : Nat) : M (Node × Nat) := do
   if (← rewriteC nn) != (← rewriteC x) then throw "a double negation the rewriter does not remove"
   -- `(nn, true)` from `((not x), false)`, then `(x, true)`
   let t : EqProof := .trans (.congAt nn #[some (.assume j)]) (.rw (Node.notNode Node.mkFalse))
-  litFact (.trans (.trans (.rw x) (.symm (.rw nn))) t)
+  litFact (.trans (.trans (← rwEq x) (.symm (← rwEq nn))) t)
 
 /-- `F` from the known `(= F true)` (`true_elim`). -/
 def trueElim (j : Nat) : M (Node × Nat) := do
