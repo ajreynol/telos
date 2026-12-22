@@ -54,7 +54,7 @@ fuzzing, and profiling.
 
 Push and pull-request CI runs hygiene and generated-file checks, builds the
 solver, and runs the bundled level 0 regressions. Manual CI also runs the
-wider fixture suites and checks printed CPC proofs with the standalone Logos
+wider fixture suites and checks printed CPC proofs with the standalone Kairos
 executable. Its Lean verification job builds the soundness theorems against
 `LogosFacts` and builds the unconditional `TelosFull` theorems when Logos's
 published proof build is available at the pinned revision. The workflow
@@ -82,6 +82,10 @@ writes `Telos/Rewriter/Rules/Generated.lean`. CI checks that the generated
 rules are current. The native generator updates the verified copies of CPC
 programs. The symbol generator reads the operator heads in `Eo.parserOps`.
 If the CPC signature has changed, update the cvc5 pin below as well.
+
+`scripts/build-kairos.sh` pins the proof checker Kairos, and refuses a Kairos
+commit that refines another Logos commit than telos's. Move its
+`KAIROS_VERSION` together with the Logos pin.
 
 To develop against a local Logos checkout, temporarily replace the
 `git` and `rev` entries with `path = "../logos"` and

@@ -28,11 +28,12 @@ of `rewriter/cvc5-holes/` and `rewriter/cvc5-trust/`, and the rewriter's proofs
 of `rewriter/`. Each step lists every run, with its result and times
 (`--verbose`). Ethos is built at
 the commit the pinned Logos pins (`scripts/build-ethos.sh`).
-`scripts/check/proof-cli.sh` exercises `--check-proof` with standalone Logos
+`scripts/check/proof-cli.sh` exercises `--check-proof` with Kairos
 on the rewriter and preprocessing fixtures and tests failure handling for
-files and script responses. Run it after `lake build telos Cpc/logos`.
+files and script responses. Run it after `lake build telos`
+and `scripts/build-kairos.sh`.
 Dispatch CI
-manually for the standalone Logos checks of printed `unsat` proofs, the other
+manually for the Kairos checks of printed `unsat` proofs, the other
 fixture suites and Lean verification. [CI workflow](../.github/workflows/ci.yml)
 
 Both bundled runs work locally.
@@ -41,7 +42,6 @@ Both bundled runs work locally.
 lake build telos
 python3 scripts/testbed.py check --level 0
 python3 scripts/testbed.py check --ethos "$(scripts/build-ethos.sh)"
-lake build Cpc/logos
 python3 scripts/testbed.py check --proofs
 ```
 

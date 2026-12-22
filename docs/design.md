@@ -198,9 +198,9 @@ types. The [reference printer](../ReaderCheck/Eunoia.lean) and the
 serve only the reader comparison and tests.
 
 The CLI exports the rendered commands directly. With `--check-proof`,
-it passes those commands to the standalone Logos checker before releasing
-each proof. Parsing and checking the commands then construct Logos terms
-in the checker process. The [test checker](../TelosTests/PrintedProof.lean)
+it passes those commands to the standalone Kairos checker before releasing
+each proof. Kairos is proven to accept only refutations that Logos accepts,
+and is not part of telos or of its proofs. The [test checker](../TelosTests/PrintedProof.lean)
 proves that its cached verdict agrees with Logos. CI also checks exported
 proofs independently with Ethos.
 

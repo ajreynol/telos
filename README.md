@@ -102,8 +102,9 @@ bit-vector overflow predicates. See the
 **Proof export and diagnostics.** Use `--proof` for CPC proofs of rewriting
 and preprocessing results, or `--proof-dir DIR` to save proofs to files.
 Proof export skips validation by default. To check each proof before export,
-build the standalone Logos checker with `lake build Cpc/logos` and add
-`--check-proof`. This also works for full `unsat` proofs from solver scripts.
+build the [Kairos](https://github.com/cvc5/kairos) checker with
+`scripts/build-kairos.sh` and add `--check-proof`. This also works for full
+`unsat` proofs from solver scripts.
 Ethos can check the exported proofs independently.
 
 Use `--solve` for just the solver answer, `--theory-events` for a cvc5-style
@@ -141,7 +142,7 @@ Evaluating with `native_decide` relies on Lean's compiler. See the
 With only the pinned Lean toolchain, run `lake -f standalone.toml build`
 to build `.lake/standalone/bin/telos`. This uses the same `Main.lean` and
 checked-in rule tables. Solving, model output and CPC proof export work
-without Logos. The optional `--check-proof` flag needs the `logos` executable.
+without Logos. The optional `--check-proof` flag needs the `kairos` executable.
 
 `lake build` builds the solver and the build-time Lean tests. The solver
 build is independent of Mathlib. The proofs live in a separate Lake project

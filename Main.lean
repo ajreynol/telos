@@ -22,11 +22,11 @@ each result is followed by a CPC proof of `(= t result)` in Eunoia syntax; with
 `--proof-dir DIR`, the proof of the `i`-th query is written to `DIR/proof-i.cpc`
 instead. A proof is a refutation of `(not (= t result))`, in parentheses as
 cvc5's `get-proof` prints it; without the outer parentheses it is a Eunoia
-file, which Ethos and the `logos` executable check.
+file, which Ethos and the `kairos` executable check.
 
-With `--check-proof`, run the standalone `logos` checker on each proof before
+With `--check-proof`, run the standalone `kairos` checker on each proof before
 printing or writing it. This applies to all proof output, including `get-proof`.
-Build the pinned checker with `lake build Cpc/logos` or put `logos` on PATH.
+Build the pinned checker with `scripts/build-kairos.sh` or put `kairos` on PATH.
 
 With `--profile`, a table of where the time went is printed to standard error;
 with `--profile-after SECS` also, that table so far after `SECS` seconds, for a
@@ -137,7 +137,7 @@ def ownOptions : List (String × List OwnOption) := [
     { name := "--proof-dir", arg := some "DIR"
       help := "write those proofs to files in DIR instead"
       set := fun d o => .ok { o with proofDir := some d } },
-    flag "--check-proof" "check each proof with the logos executable before printing or writing it"
+    flag "--check-proof" "check each proof with the kairos executable before printing or writing it"
       fun o => { o with checkProof := true },
     flag "--proof-conclusions" "state the conclusion of each clause in full proofs"
       fun o => { o with proofConclusions := true }]),
@@ -208,12 +208,12 @@ def applyCvc5Options (cli : Array Cvc5Opt.Setting) (sc : Script) (o : Options) :
                   dumpProofs := a.dumpProofs.getD o.dumpProofs }
 
 /-- Prefer the pinned checker when running from the Lake build tree. -/
-private def logosCommand : IO String := do
+private def kairosCommand : IO String := do
   if let some lake := (← IO.appDir).parent.bind (·.parent) then
     if lake.fileName == some ".lake" then
-      let exe := lake / "packages" / "Cpc" / ".lake" / "build" / "bin" / "logos"
+      let exe := lake / "kairos" / "bin" / "kairos"
       if ← exe.pathExists then return exe.toString
-  return "logos"
+  return "kairos"
 
 /-- Check the exact commands inside the SMT-LIB response in a separate process.
 Only the standalone checker's complete, successful verdict allows export. -/
@@ -222,7 +222,7 @@ private def checkPrintedProof (text : String) : IO Bool := do
   unless proof.startsWith "(\n" && proof.endsWith "\n)" do
     IO.eprintln "telos: --check-proof: malformed proof response"
     return false
-  let cmd ← logosCommand
+  let cmd ← kairosCommand
   try
     IO.FS.withTempFile fun h path => do
       h.putStr ((proof.drop 2).dropEnd 1).toString
@@ -231,13 +231,13 @@ private def checkPrintedProof (text : String) : IO Bool := do
       let r ← IO.Process.output { cmd, args := #[path.toString] }
       if r.exitCode == 0 && r.stdout.trimAscii == "correct" then return true
       if r.exitCode == 255 then
-        IO.eprintln s!"telos: --check-proof: cannot run {cmd} (lake build Cpc/logos)"
+        IO.eprintln s!"telos: --check-proof: cannot run {cmd} (scripts/build-kairos.sh)"
       else
         IO.eprintln s!"telos: --check-proof: {cmd} returned {r.exitCode} ({r.stdout.trimAscii})"
       IO.eprint r.stderr
       return false
   catch e =>
-    IO.eprintln s!"telos: --check-proof: cannot check with {cmd} (lake build Cpc/logos): {e}"
+    IO.eprintln s!"telos: --check-proof: cannot check with {cmd} (scripts/build-kairos.sh): {e}"
     return false
 
 private def writeProof (opts : Options) (text : String) : IO Bool := do

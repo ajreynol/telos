@@ -66,13 +66,14 @@ The correctness theorems apply independently of proof export.
 By default telos exports the proof directly. Add `--check-proof` to check
 each proof before printing it or writing its file. This works with all the
 modes above and with `--theory-events`. The CLI passes the commands inside
-the outer parentheses to a separate `logos` process. It prefers the pinned
-checker built by `lake build Cpc/logos` in the Lake build tree and otherwise
-uses `logos` on `PATH`. A missing checker or any verdict other than a successful
+the outer parentheses to a separate `kairos` process. It prefers the pinned
+checker built by `scripts/build-kairos.sh` in the Lake build tree and otherwise
+uses `kairos` on `PATH`. A missing checker or any verdict other than a successful
 `correct` stops export with a nonzero status. Earlier output is preserved.
 
 ```sh
-lake build telos Cpc/logos
+lake build telos
+scripts/build-kairos.sh
 .lake/build/bin/telos --proof --check-proof test/rewriter/bool.smt2
 ```
 

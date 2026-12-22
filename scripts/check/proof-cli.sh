@@ -39,8 +39,8 @@ reject() {
 reject --produce-proofs "$tmp/script.smt2"  # missing checker
 echo unchanged > "$tmp/proof-0.cpc"
 for verdict in 'incorrect 1' 'incomplete 2' 'correct 1' 'unexpected 0'; do
-  printf '#!/bin/sh\necho %s\nexit %s\n' "${verdict% *}" "${verdict#* }" > "$tmp/logos"
-  chmod +x "$tmp/logos"
+  printf '#!/bin/sh\necho %s\nexit %s\n' "${verdict% *}" "${verdict#* }" > "$tmp/kairos"
+  chmod +x "$tmp/kairos"
   reject --proof-dir "$tmp" "$tmp/script.smt2"
   grep -qx unchanged "$tmp/proof-0.cpc"
   reject --proof "$tmp/script.smt2"

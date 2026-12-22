@@ -19,7 +19,8 @@ Run them from anywhere; each finds the repository from its own path.
 - `fuzz/`: differential testing against cvc5: the rewriter (`fuzz.py`,
   `lemmas.py`), the preprocessor (`pp.py`), the SAT solver (`sat.py`), the
   theory engine (`solve.py`), and rewrites cvc5 cannot prove (`find-holes.py`).
-- `build-ethos.sh`, `fetch-logos-build.sh`: the external checkers' builds.
+- `build-ethos.sh`, `build-kairos.sh`: the external proof checkers' builds.
+- `fetch-logos-build.sh`: Logos's published proof build, for `verification/`.
 - `LogosImports.lean` reports direct imports, references in declarations
   (including types and proofs) and import paths to the Logos package.
   Build `Telos` first. Add `--files` to list the individual modules.

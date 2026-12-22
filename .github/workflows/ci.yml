@@ -79,11 +79,11 @@ jobs:
           python3 scripts/check/full-proofs.py --verbose --ethos "$ETHOS"
           test/rewriter/cvc5-holes/*.smt2 test/rewriter/cvc5-trust/*.smt2
 
-      - name: Check proof export with the standalone Logos checker
+      - name: Check proof export with the Kairos checker
         run: |
-          lake build Cpc/logos
+          scripts/build-kairos.sh
           scripts/check/proof-cli.sh
-      - name: Solver regressions' unsat proofs checked by Logos's checker
+      - name: Solver regressions' unsat proofs checked by Kairos
         if: github.event_name == 'workflow_dispatch'
         run: python3 scripts/testbed.py check --verbose --proofs
       - name: Runtime inventory and compiler regression checks

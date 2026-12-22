@@ -130,9 +130,9 @@ code that turns text into terms, and terms into text, is not covered:
   but the result is still correct for the term telos read.
 - **Proof output** (`Telos/Core/Proof/`, `Telos/Core/RuleNames.lean`,
   `Telos/Preprocess/ProofExt.lean`, `Telos/Solver/Theory/Uf/EqProofCpc.lean`).
-  Printed proofs are meant for external checkers such as Ethos or Logos.
+  Printed proofs are meant for external checkers such as Ethos or Kairos.
   By default telos exports the rendered commands directly. With
-  `--check-proof`, the CLI runs the standalone Logos executable on each
+  `--check-proof`, the CLI runs the standalone Kairos executable on each
   proof and requires its `correct` verdict before export. This optional
   check is separate from the verified checks on native certificates.
 
@@ -203,4 +203,4 @@ Logos's proofs in [`TelosFull`](verification/TelosFull/Main.lean).
 On every push, [CI](.github/workflows/ci.yml) checks the solver's answers on
 its regressions and checks the printed proofs with Ethos. Run manually, it also
 builds the theorems and checks the printed refutations with
-Logos's standalone checker.
+Kairos, a separate checker that telos's theorems do not depend on.

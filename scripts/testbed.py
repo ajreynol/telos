@@ -45,7 +45,7 @@ certified. Other results include the codes of Telos's `unknown`, `timeout`,
 
 **The bundled regressions** (`test/regress/cli`): each run must give the expected
 answer. With `--proofs`, each `unsat` proof must also be accepted by the
-standalone Logos checker. Build it with `lake build Cpc/logos`.
+Kairos checker (built by `scripts/build-kairos.sh`).
 """
 
 import argparse
@@ -72,7 +72,7 @@ TELOS = ROOT / ".lake/build/bin/telos"
 EE_MODE = "--ee-mode=central"
 CVC5_OPTS = ["--safe-mode=safe", "--sat-solver=minisat", EE_MODE]
 LOGOS_PACKAGE = ROOT / ".lake/packages/Cpc"
-LOGOS = LOGOS_PACKAGE / ".lake/build/bin/logos"
+BUILD_KAIROS = ROOT / "scripts/build-kairos.sh"
 # The CPC signature, for Ethos (`check --ethos`), as Logos's pin has it.
 SIGNATURE = LOGOS_PACKAGE / "install/defs/Cpc.cached.eo"
 BED = ROOT / "test/testbed"
@@ -410,10 +410,10 @@ def do_run(a):
         sys.exit(1)
 
 
-def check_proof(args, proof_file, timeout, logos, ethos, times):
+def check_proof(args, proof_file, timeout, kairos, ethos, times):
     """Return the failure reason, if the printed proof does not check: with
-    Logos's checker if `logos`, and with Ethos if `ethos` (its path). Appends
-    to `times` the time of each step, as (name, seconds)."""
+    Kairos if `kairos`, and with Ethos if `ethos` (their paths). Appends to
+    `times` the time of each step, as (name, seconds)."""
     status, out, err, secs = run([str(TELOS), "--dump-proofs", *args], timeout)
     times.append(("proof", secs))
     if status is None:
@@ -426,8 +426,8 @@ def check_proof(args, proof_file, timeout, logos, ethos, times):
 
     proof_file.write_text(proof + "\n")
     checkers = []
-    if logos:
-        checkers.append(("Logos", [str(LOGOS), str(proof_file)]))
+    if kairos:
+        checkers.append(("Kairos", [kairos, str(proof_file)]))
     if ethos:
         checkers.append(("Ethos", [ethos, f"--include={SIGNATURE}", str(proof_file)]))
     for name, cmd in checkers:
@@ -444,8 +444,9 @@ def check_proof(args, proof_file, timeout, logos, ethos, times):
 def do_check(a):
     if not TELOS.is_file():
         sys.exit("error: build telos first: lake build telos")
-    if a.proofs and not LOGOS.is_file():
-        sys.exit("error: build Logos first: lake build Cpc/logos")
+    # (built now if it is not, or if it is of another pin)
+    kairos = subprocess.run([str(BUILD_KAIROS)], stdout=subprocess.PIPE, text=True,
+                            check=True).stdout.strip() if a.proofs else None
     if a.ethos and not (shutil.which(a.ethos) and SIGNATURE.is_file()):
         sys.exit(f"error: no Ethos at {a.ethos}, or no CPC signature at {SIGNATURE}")
     rows = []
@@ -483,7 +484,7 @@ def do_check(a):
                 answers += 1
                 failure = None
                 if (a.proofs or a.ethos) and want == "unsat":
-                    failure = check_proof(args, proof_file, a.timeout, a.proofs, a.ethos, times)
+                    failure = check_proof(args, proof_file, a.timeout, kairos, a.ethos, times)
                     if failure is None:
                         proofs += 1
             answer = "timeout" if status is None else (out.strip().split("\n")[0] or f"exit {status}")
@@ -500,7 +501,7 @@ def do_check(a):
     results = [answers_result]
     if a.proofs or a.ethos:
         expected_proofs = sum(want == "unsat" for _, _, want in rows)
-        checkers = " and ".join(n for n, on in (("Logos", a.proofs), ("Ethos", a.ethos)) if on)
+        checkers = " and ".join(n for n, on in (("Kairos", a.proofs), ("Ethos", a.ethos)) if on)
         results.append(f"{checkers} accepted {proofs}/{expected_proofs} printed proofs")
     total = sum(r[3] for r in table)
     results.append(f"telos solving time: {total:.1f} s in all")
@@ -591,7 +592,7 @@ def main():
     r.add_argument("--filter", help="only the files that match this regular expression")
     ck = sub.add_parser("check", help="run the bundled solver regressions")
     ck.add_argument("--level", type=int, choices=(0, 1, 2), default=2, help="highest regression level to run")
-    ck.add_argument("--proofs", action="store_true", help="check printed unsat proofs with Logos")
+    ck.add_argument("--proofs", action="store_true", help="check printed unsat proofs with Kairos")
     ck.add_argument("--ethos", metavar="PATH", help="check printed unsat proofs with this Ethos too")
     ck.add_argument("-v", "--verbose", action="store_true",
                     help="print each run: its result, answer and times")
