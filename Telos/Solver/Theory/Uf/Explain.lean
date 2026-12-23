@@ -12,9 +12,9 @@ computes it (`getExplanation`), with a theorem that it is sound
 (`verification/TelosProofs/Solver/Theory/Uf/Explain.lean`): the reasons it returns imply
 the equality. There is no separate certificate.
 
-It follows the path that the breadth-first search of the equality graph finds
-(`findPath`), from the end back to the start, as cvc5 does, and appends the
-reasons in cvc5's order. Each edge is justified on the spot:
+It follows the path between the two nodes in the equality graph (`findPath`),
+from the end back to the start, as cvc5 does, and appends the reasons in cvc5's
+order. Each edge is justified on the spot:
 - an asserted edge by its reason, which must relate the edge's two terms
   (`EqProof.assumptionEq`);
 - a congruence edge between two applications by the explanations of their
@@ -85,7 +85,7 @@ structure ExCtx where
 
 def ExCtx.node (C : ExCtx) (i : Nat) : Node := C.ee.nodes[i]!
 
-def ExCtx.app (C : ExCtx) (i : Nat) : Option FunApp := (C.ee.apps[i]!).map (·.1)
+def ExCtx.app (C : ExCtx) (i : Nat) : Option FunApp := C.ee.app? i
 
 /-- `t` is reached from a root along a path of operators whose children are
 well typed when they are. -/

@@ -1,3 +1,4 @@
+import Telos.Core.InPlace
 import Telos.Solver.Util.Random
 import Std.Data.HashMap
 import Std.Data.HashSet
@@ -218,7 +219,7 @@ partial def noteAges (s : State) (n : Node) : State :=
   let s := match n with
     | .app _ cs => cs.foldl noteAges s
     | _ => s
-  { s with age := s.age.insert ⟨n⟩ s.age.size }
+  inPlace (fun s => { s with age := let n' := s.age.size; s.age.insert ⟨n⟩ n' }) s
 
 /-- The id of a node (a new one if it has none). -/
 def ageOf (n : Node) : ArithM Nat := do
@@ -263,7 +264,8 @@ def ageOf (n : Node) : ArithM Nat := do
 
 /-- `addToBoundQueue`. -/
 def addToBoundQueue (s : State) (v : Nat) (prev : BoundsInfo) : State :=
-  if s.enqueueingBoundCounts && !s.boundsQueue.isKey v then { s with boundsQueue := s.boundsQueue.set v prev }
+  if s.enqueueingBoundCounts && !s.boundsQueue.isKey v then
+    inPlace (fun s => { s with boundsQueue := s.boundsQueue.set v prev }) s
   else s
 
 /-! Updates in place, not inlined (see `Entry.setNextRow`). -/
@@ -290,20 +292,22 @@ def setVarAssignment (s : State) (x : Nat) (a : DeltaRational) : State :=
   let lbChanged := cmpLB != vi.cmpAssignmentLB && (cmpLB == 0 || vi.cmpAssignmentLB == 0)
   let ubChanged := cmpUB != vi.cmpAssignmentUB && (cmpUB == 0 || vi.cmpAssignmentUB == 0)
   let prev := vi.boundsInfo
-  let s := { s with vars := s.vars.modify x (VarInfo.setAssignment a cmpUB cmpLB) }
+  let s := inPlace (fun s => { s with vars := s.vars.modify x (VarInfo.setAssignment a cmpUB cmpLB) }) s
   if lbChanged || ubChanged then s.addToBoundQueue x prev else s
 
 /-- `ArithVariables::setAssignment(x, r)`: an assignment not known to be consistent (the safe one is kept). -/
 def setAssignment (s : State) (x : Nat) (r : DeltaRational) : State :=
   let s := if s.safeAssignment.isKey x then s
-    else { s with safeAssignment := s.safeAssignment.set x (s.assignment x) }
-  { s with deltaIsSafe := false }.setVarAssignment x r
+    else
+      let a := s.assignment x
+      inPlace (fun s => { s with safeAssignment := s.safeAssignment.set x a }) s
+  (inPlace (fun s => { s with deltaIsSafe := false }) s).setVarAssignment x r
 
 /-- `ArithVariables::setAssignment(x, safe, r)`. -/
 def setAssignment2 (s : State) (x : Nat) (safe r : DeltaRational) : State :=
-  let s := if safe == r then { s with safeAssignment := s.safeAssignment.remove x }
-    else { s with safeAssignment := s.safeAssignment.set x safe }
-  { s with deltaIsSafe := false }.setVarAssignment x r
+  let s := if safe == r then inPlace (fun s => { s with safeAssignment := s.safeAssignment.remove x }) s
+    else inPlace (fun s => { s with safeAssignment := s.safeAssignment.set x safe }) s
+  (inPlace (fun s => { s with deltaIsSafe := false }) s).setVarAssignment x r
 
 /-- `getSafeAssignment`. -/
 def getSafeAssignment (s : State) (x : Nat) : DeltaRational :=
@@ -579,16 +583,16 @@ def pop (s : State) : State := Id.run do
   -- the watches
   while s.proofs.size > m.proofs do
     let r := s.proofs.back!
-    s := { s with proofs := s.proofs.pop,
-                  constraints := s.constraints.modify r.constraint (Constraint.setCrid none) }
+    s := inPlace (fun s => { s with proofs := s.proofs.pop,
+                                    constraints := s.constraints.modify r.constraint (Constraint.setCrid none) }) s
   while s.canBePropagatedW.size > m.canBePropagated do
     let c := s.canBePropagatedW.back!
-    s := { s with canBePropagatedW := s.canBePropagatedW.pop,
-                  constraints := s.constraints.modify c (Constraint.setProp false) }
+    s := inPlace (fun s => { s with canBePropagatedW := s.canBePropagatedW.pop,
+                                    constraints := s.constraints.modify c (Constraint.setProp false) }) s
   while s.assertionOrderW.size > m.assertionOrder do
     let c := s.assertionOrderW.back!
-    s := { s with assertionOrderW := s.assertionOrderW.pop,
-                  constraints := s.constraints.modify c Constraint.unassert }
+    s := inPlace (fun s => { s with assertionOrderW := s.assertionOrderW.pop,
+                                    constraints := s.constraints.modify c Constraint.unassert }) s
   s := { s with antecedents := s.antecedents.shrink m.antecedents,
                 toPropagate := s.toPropagate.shrink m.toPropagate,
                 toPropagateHead := m.toPropagateHead,

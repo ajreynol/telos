@@ -1,3 +1,4 @@
+import Telos.Core.InPlace
 import Telos.Solver.Theory.EngineState
 import Telos.Solver.Theory.Model
 import Telos.Solver.Theory.Datatypes.LemmaProof
@@ -25,7 +26,7 @@ solver, unless it is already true there; a false one puts the engine in
 conflict. -/
 def propagate (T : Theory) (lit : Node) : EngineM Unit := do
   emit (.propagate (← level) T lit)
-  modify fun s => { s with outputUsed := true }
+  modifyInPlace fun s => { s with outputUsed := true }
   if (← get).inConflict then return
   let (atom, pol) := atomOf lit
   if (← read).sharing then
@@ -33,16 +34,20 @@ def propagate (T : Theory) (lit : Node) : EngineM Unit := do
     if let .app (.kind .EQUAL) _ := atom then
       if !(← get).registered.contains ⟨atom⟩ then return
     if (← get).markedSat.contains ⟨lit⟩ then return
-    modify fun s => { s with markedSat := s.markedSat.insert ⟨lit⟩, sharedLog := s.sharedLog.push (.marked ⟨lit⟩) }
+    modifyInPlace fun s => { s with markedSat := s.markedSat.insert ⟨lit⟩, sharedLog := s.sharedLog.push (.marked ⟨lit⟩) }
   match (← get).assignment.get? ⟨atom⟩ with
   | some v =>
     if v == pol then return
-    modify fun s => { s with inConflict := true }
+    modifyInPlace fun s => { s with inConflict := true }
   | none => pure ()
   if !(← get).propagator.contains ⟨lit⟩ then
-    modify fun s => { s with propagator := s.propagator.insert ⟨lit⟩ T,
-                             sharedLog := s.sharedLog.push (.propagator ⟨lit⟩) }
-  modify fun s => { s with propagated := s.propagated.push lit }
+    modifyInPlace fun s => { s with propagator := s.propagator.insert ⟨lit⟩ T,
+                                    sharedLog := s.sharedLog.push (.propagator ⟨lit⟩) }
+  modifyInPlace fun s => { s with propagated := s.propagated.push lit }
+
+/-- The theories `ts` and `T`. -/
+def addTheory (ts : Array Theory) (T : Theory) : Array Theory :=
+  if ts.contains T then ts else ts.push T
 
 /-- The key of a literal in the record of the literals given to theories
 (`markPropagation`, by `theoryExpPropagation`): the theories that explain by
@@ -96,7 +101,7 @@ def markRelevant (lit : Node) : EngineM Unit := do
 
 /-- Give a BV atom its circuit link at the next SAT synchronization. -/
 def queueBvAtom (atom : Node) : EngineM Unit :=
-  modify fun s =>
+  modifyInPlace fun s =>
     let key : Key := ⟨atom⟩
     if s.bvSeen.contains key then s
     else { s with bvSeen := s.bvSeen.insert key, bvPending := s.bvPending.push atom }
@@ -110,7 +115,7 @@ def assertShared (T : Theory) (lit : Node) : EngineM Unit := do
   if (← rewriteC lit) == Node.mkFalse then
     emit (.conflict (← level) T "CONFLICT_REWRITE_LIT" Node.mkFalse)
     let why := "a conflict of a shared literal that rewrites to false, which is not certified yet"
-    modify fun s => { s with inConflict := true, theoryConflict := true, cert := .error why }
+    modifyInPlace fun s => { s with inConflict := true, theoryConflict := true, cert := .error why }
     if (← read).satMode then
       let kind := match lit with
         | .app (.kind .EQUAL) #[a, b] => some (.constants a b)
@@ -120,8 +125,8 @@ def assertShared (T : Theory) (lit : Node) : EngineM Unit := do
       -- (explained by the shared solver, as cvc5 marks it propagated by it:
       -- its receiver may have propagated the literal too)
       let (exp, _) ← runEE (Uf.EE.explainLit lit)
-      modify fun s => { s with satLemmaQueue := s.satLemmaQueue.push (Uf.EE.mkAnd exp, true, kind, pure none),
-                               outputUsed := true, lemmasAdded := true }
+      modifyInPlace fun s => { s with satLemmaQueue := s.satLemmaQueue.push (Uf.EE.mkAnd exp, true, kind, pure none),
+                                      outputUsed := true, lemmasAdded := true }
     return
   let norm := lit
   -- A shared word equality must constrain the bit-blaster even when its
@@ -135,8 +140,8 @@ def assertShared (T : Theory) (lit : Node) : EngineM Unit := do
     let marked := (← get).markedBuiltin
     if marked.contains (key norm) then return false
     if !c.stringsSolver && marked.contains (key (flipEq norm)) then return false
-    modify fun s => { s with markedBuiltin := s.markedBuiltin.insert (key norm),
-                             sharedLog := s.sharedLog.push (.markedBuiltin (key norm)) }
+    modifyInPlace fun s => { s with markedBuiltin := s.markedBuiltin.insert (key norm),
+                                    sharedLog := s.sharedLog.push (.markedBuiltin (key norm)) }
     return true
   let mut doAssert ← mark (markKey T)
   -- The mark of a theory that uses the central equality engine only records
@@ -148,18 +153,17 @@ def assertShared (T : Theory) (lit : Node) : EngineM Unit := do
       Theory.ofTheoryId (Preprocess.typeTheoryOf c.usortArrays ty)
     if typeT == some T && c.theoryOf atom != T then doAssert ← mark typeMarkKey
   if !doAssert then return
-  modify fun s => { s with factsAsserted := true,
-                           used := if s.used.contains T then s.used else s.used.push T }
+  modifyInPlace fun s => { s with factsAsserted := true, used := addTheory s.used T }
   emit (.assert (← level) T norm)
   markRelevant norm
   if T == .THEORY_ARITH then
-    modify fun s => { s with sharedArith := s.sharedArith.insert ⟨norm⟩,
-                             sharedLog := s.sharedLog.push (.sharedArith ⟨norm⟩),
-                             arithFacts := s.arithFacts.push norm }
-  if T == .THEORY_DATATYPES then modify fun s => { s with dtFacts := s.dtFacts.push norm }
-  if T == .THEORY_SETS then modify fun s => { s with setsFacts := s.setsFacts.push norm }
-  if T == .THEORY_ARRAYS then modify fun s => { s with arraysFacts := s.arraysFacts.push norm }
-  if T == .THEORY_STRINGS then modify fun s => { s with stringsFacts := s.stringsFacts.push norm }
+    modifyInPlace fun s => { s with sharedArith := s.sharedArith.insert ⟨norm⟩,
+                                    sharedLog := s.sharedLog.push (.sharedArith ⟨norm⟩),
+                                    arithFacts := s.arithFacts.push norm }
+  if T == .THEORY_DATATYPES then modifyInPlace fun s => { s with dtFacts := s.dtFacts.push norm }
+  if T == .THEORY_SETS then modifyInPlace fun s => { s with setsFacts := s.setsFacts.push norm }
+  if T == .THEORY_ARRAYS then modifyInPlace fun s => { s with arraysFacts := s.arraysFacts.push norm }
+  if T == .THEORY_STRINGS then modifyInPlace fun s => { s with stringsFacts := s.stringsFacts.push norm }
 
 /-- Process the notes of the central equality engine
 (`EqEngineManagerCentral`): its propagations and conflicts are
@@ -172,7 +176,7 @@ def processNotes (notes : Array Uf.EE.Note) : EngineM Unit := do
       if (← read).finiteModelFind then
         if let some (.sort s) := t.typeHint then
           if !(← get).ufCardSorts.contains s then
-            modify fun st => { st with ufCardSorts := st.ufCardSorts.push s }
+            modifyInPlace fun st => { st with ufCardSorts := st.ufCardSorts.push s }
       -- (`TermRegistry::eqNotifyNewClass`)
       if (← read).quantSolver then quantTermDb (Quantifiers.addTerm t)
     | .merge a b =>
@@ -184,14 +188,14 @@ def processNotes (notes : Array Uf.EE.Note) : EngineM Unit := do
     | .constantMerge a b =>
       -- `eqNotifyConstantTermMerge`: the conflict, explained now or by `run`
       if (← read).defer then
-        modify fun s => { s with pending := some (.constants a b) }
+        modifyInPlace fun s => { s with pending := some (.constants a b) }
       else
         let (exp, _) ← runEE (Uf.EE.explainLit (Node.eqNode a b))
         emit (.conflict (← level) .THEORY_BUILTIN "EQ_CONSTANT_MERGE" (Uf.EE.mkAnd exp))
         if (← read).satMode then
-          modify fun s => { s with satLemmaQueue := s.satLemmaQueue.push (Uf.EE.mkAnd exp, true, some (.constants a b), pure none),
-                                   outputUsed := true, lemmasAdded := true }
-      modify fun s => { s with inConflict := true, theoryConflict := true }
+          modifyInPlace fun s => { s with satLemmaQueue := s.satLemmaQueue.push (Uf.EE.mkAnd exp, true, some (.constants a b), pure none),
+                                          outputUsed := true, lemmasAdded := true }
+      modifyInPlace fun s => { s with inConflict := true, theoryConflict := true }
     | .fact T id lit exp =>
       emit (.fact (← level) T id lit exp)
       -- the terms of a fact that a theory infers are relevant too
@@ -226,11 +230,11 @@ def processNotes (notes : Array Uf.EE.Note) : EngineM Unit := do
           else if T == .THEORY_SETS then pure fun c => (Sets.LemmaProof.prove id lem ord, c)
           else if T == .THEORY_ARRAYS then pure fun c => (Arrays.LemmaProof.prove id lem, c)
           else pure fun c => (Datatypes.LemmaProof.prove id lem, c)
-        modify fun s => { s with satLemmaQueue := s.satLemmaQueue.push (lem, false, none, proof),
-                                 outputUsed := true, lemmasAdded := true }
+        modifyInPlace fun s => { s with satLemmaQueue := s.satLemmaQueue.push (lem, false, none, proof),
+                                        outputUsed := true, lemmasAdded := true }
       else
-        modify fun s => { s with lemmaSent := true, lemmaQueue := s.lemmaQueue.push lem,
-                                 lemmasAdded := true }
+        modifyInPlace fun s => { s with lemmaSent := true, lemmaQueue := s.lemmaQueue.push lem,
+                                        lemmasAdded := true }
     | .sharedEq tag lit =>
       -- `propagateSharedEquality`: asserted to the theory of the tag, then and
       -- there (a replay skips the trace's copy)
@@ -263,13 +267,13 @@ def processNotes (notes : Array Uf.EE.Note) : EngineM Unit := do
         let exp := if T == .THEORY_SETS then
             (ee.sets.conflict.map fun (_, _, a) => Uf.EE.mkAnd a).getD exp
           else exp
-        modify fun s => { s with satLemmaQueue := s.satLemmaQueue.push (exp, true, kind, pure none),
-                                 outputUsed := true, lemmasAdded := true }
+        modifyInPlace fun s => { s with satLemmaQueue := s.satLemmaQueue.push (exp, true, kind, pure none),
+                                        outputUsed := true, lemmasAdded := true }
       let why := s!"a conflict of {T.name}, which is not certified yet"
-      modify fun s => { s with inConflict := true, theoryConflict := true, cert := .error why }
+      modifyInPlace fun s => { s with inConflict := true, theoryConflict := true, cert := .error why }
       if (← read).defer && T == .THEORY_DATATYPES then
         if let some cf := (← get).ee.dt.conflict then
-          modify fun s => { s with pending := some (.dt cf) }
+          modifyInPlace fun s => { s with pending := some (.dt cf) }
 
 /-- Run an operation of the equality engine and process its notes. -/
 def withEE (x : Uf.EE.EEM α) : EngineM α := do
@@ -368,18 +372,18 @@ def arithOutput (o : Arith.Output) : EngineM Unit := do
       let fr := (← get).ee.freshIds
       let proof : Uf.EE.PCM (Option EqProof) :=
         fun c => (if id == "ARITH_EQUIV_ATOM" then equivAtomProof { ao with fresh := fr } lem else none, c)
-      modify fun s => { s with satLemmaQueue := s.satLemmaQueue.push (lem, false, cert.map .arith, proof),
-                               outputUsed := true, lemmasAdded := true }
+      modifyInPlace fun s => { s with satLemmaQueue := s.satLemmaQueue.push (lem, false, cert.map .arith, proof),
+                                      outputUsed := true, lemmasAdded := true }
     else
-      modify fun s => { s with lemmaSent := true, lemmaQueue := s.lemmaQueue.push lem, lemmasAdded := true }
+      modifyInPlace fun s => { s with lemmaSent := true, lemmaQueue := s.lemmaQueue.push lem, lemmasAdded := true }
   | .conflict id exp cert =>
     -- `TheoryEngine::conflict`: each conflict is printed and is a clause
     emit (.conflict (← level) .THEORY_ARITH id exp)
     if (← read).satMode then
-      modify fun s => { s with satLemmaQueue := s.satLemmaQueue.push (exp, true, cert.map .arith, pure none),
-                               outputUsed := true, lemmasAdded := true }
+      modifyInPlace fun s => { s with satLemmaQueue := s.satLemmaQueue.push (exp, true, cert.map .arith, pure none),
+                                      outputUsed := true, lemmasAdded := true }
     let why := s!"a conflict of THEORY_ARITH, which is not certified yet"
-    modify fun s => { s with inConflict := true, theoryConflict := true, cert := .error why }
+    modifyInPlace fun s => { s with inConflict := true, theoryConflict := true, cert := .error why }
   | .propagate lit => do
     propagate .THEORY_ARITH lit
     -- an equality goes to the shared terms database too, now
@@ -389,8 +393,8 @@ def arithOutput (o : Arith.Output) : EngineM Unit := do
     if c.sharing && atom.getKind == .EQUAL && !(← get).inConflict then
       let k : Key := ⟨lit⟩
       if !(← get).markedBuiltin.contains k then
-        modify fun s => { s with markedBuiltin := s.markedBuiltin.insert k,
-                                 sharedLog := s.sharedLog.push (.markedBuiltin k) }
+        modifyInPlace fun s => { s with markedBuiltin := s.markedBuiltin.insert k,
+                                        sharedLog := s.sharedLog.push (.markedBuiltin k) }
         withEE (do let _ ← Uf.EE.assertEquality atom pol lit)
   | .scopePop => emit (.pop (← level))
   | .demandRestart => do
@@ -398,8 +402,23 @@ def arithOutput (o : Arith.Output) : EngineM Unit := do
     let k ← level
     if c.satMode && k > 1 then
       if c.traceEvents then dbgTrace s!"(restart {k} THEORY_ARITH ARITH_DEMAND_RESTART)" fun _ => pure ()
-      modify fun s => { s with arithRestart := true, outputUsed := true, lemmasAdded := true }
+      modifyInPlace fun s => { s with arithRestart := true, outputUsed := true, lemmasAdded := true }
   | .phase .. | .ensureLiteral _ => pure ()  -- (`flushArithDeferred`)
+
+/-- The state of the linear solver with the options `opts` and the rewrite cache
+`rwc`, for a call. -/
+@[noinline] def Arith.State.lend (st : Arith.State) (opts : Arith.Options) (rwc : RwCache) : Arith.State :=
+  { st with opts, rwc }
+
+/-- After a call: the numbers of the nodes built, the rewrite cache, the outputs,
+and the state without them. -/
+@[noinline] def Arith.State.takeBack (st : Arith.State) :
+    FreshIds × RwCache × Array Arith.Output × Arith.State :=
+  let f := st.opts.order.fresh
+  let rwc := st.rwc
+  let outs := st.outputs
+  (f, rwc, outs, { st with opts := { st.opts with order := { st.opts.order with fresh := {} } }, rwc := {},
+                           outputs := #[] })
 
 /-- Run an operation of the linear solver, and act on its outputs in order:
 its lemmas (`TheoryInferenceManager::trustedLemma`) go to the CNF stream, as
@@ -415,22 +434,19 @@ def withArith (x : Arith.ArithM α) : EngineM α := do
   -- place)
   let f ← modifyGet fun s => (s.ee.freshIds, { s with ee := { s.ee with freshIds := {} } })
   let rwc ← takeRwCache
-  let st := { st with opts := { c.arith with order := { c.arith.order with fresh := f } }, rwc }
-  let (a, st) := x.run st
-  let f := st.opts.order.fresh
-  putRwCache st.rwc
-  let st := { st with opts := { st.opts with order := { st.opts.order with fresh := {} } }, rwc := {} }
-  modify fun s => { s with ee := { s.ee with freshIds := f } }
-  let outs := st.outputs
-  modify fun s => { s with arith := { st with outputs := #[] } }
+  let (a, st) := x.run (st.lend { c.arith with order := { c.arith.order with fresh := f } } rwc)
+  let unsupported := st.unsupported
+  let (f, rwc, outs, st) := st.takeBack
+  putRwCache rwc
+  modifyInPlace fun s => { s with ee := { s.ee with freshIds := f }, arith := st }
   for o in outs do
     let deferring := !(← get).arithDeferred.isEmpty || match o with
       | .ensureLiteral _ => true
       | _ => false
-    if deferring then modify fun s => { s with arithDeferred := s.arithDeferred.push o }
+    if deferring then modifyInPlace fun s => { s with arithDeferred := s.arithDeferred.push o }
     else arithOutput o
-  if let some why := st.unsupported then
-    modify fun s => { s with satError := s.satError <|> some (.unsupported s!"arithmetic: {why}") }
+  if let some why := unsupported then
+    modifyInPlace fun s => { s with satError := s.satError <|> some (.unsupported s!"arithmetic: {why}") }
   return a
 
 end Telos.Solver

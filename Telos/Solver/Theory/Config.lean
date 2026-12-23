@@ -193,7 +193,14 @@ def Config.ufSolver (c : Config) : Bool :=
 /-- Theory combination is on (`LogicInfo::isSharingEnabled`): more than one
 theory other than the builtin, Boolean and quantifier theories. -/
 def Config.sharing (c : Config) : Bool :=
-  (c.theories.filter fun T => ![.THEORY_BUILTIN, .THEORY_BOOL, .THEORY_QUANTIFIERS].contains T).length > 1
+  several c.theories false
+where
+  /-- There are two such theories in the list, or one if `found`. -/
+  several : List Theory → Bool → Bool
+    | [], _ => false
+    | .THEORY_BUILTIN :: ts, found | .THEORY_BOOL :: ts, found | .THEORY_QUANTIFIERS :: ts, found =>
+      several ts found
+    | _ :: ts, found => found || several ts true
 
 /-- The linear arithmetic solver is on (`Telos/Solver/Theory/Arith/`): arithmetic
 is enabled. -/

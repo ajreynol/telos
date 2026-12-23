@@ -298,10 +298,10 @@ partial def satLemma (lem : Node) (isConflict : Bool) (kind : Option Pending) (p
             | none => (lits.map negate, none)
           newSatSource (.derived (#[main] ++ (← stepClauses exp (steps.filter (·.arith)))))
     let lbl := ((← get).lemmaIds.get? ⟨lem⟩).getD "a theory conflict"
-    modify fun s => { s with srcLabels := s.srcLabels.insert src lbl }
+    modifyInPlace fun s => { s with srcLabels := s.srcLabels.insert src lbl }
     withCnf (Cnf.convertAndAssert (cnfHostWith notifySatLiteral c) (Uf.EE.mkAnd exp) false (negated := true) src)
     -- (`PropEngine::assertLemmasInternal` notifies the decision engine)
-    modify fun s => { s with decisionQueue := s.decisionQueue.push (Node.notNode (Uf.EE.mkAnd exp)) }
+    modifyInPlace fun s => { s with decisionQueue := s.decisionQueue.push (Node.notNode (Uf.EE.mkAnd exp)) }
   else
     -- (before its nodes are numbered, so that the numbers are found by the copies
     -- that the engine has)
@@ -376,18 +376,18 @@ partial def satLemma (lem : Node) (isConflict : Bool) (kind : Option Pending) (p
             if lemF == lem then some (lem, q)
             else tppProof.map fun p => (lemF, .trans (.symm p) q))
     let lbl := ((← get).lemmaIds.get? ⟨lem₀⟩).getD "a theory lemma"
-    modify fun s => { s with srcLabels := s.srcLabels.insert src lbl }
+    modifyInPlace fun s => { s with srcLabels := s.srcLabels.insert src lbl }
     withCnf (Cnf.convertAndAssert (cnfHostWith notifySatLiteral c) lemF false (src := src))
-    modify fun s => { s with decisionQueue := s.decisionQueue.push lemF }
+    modifyInPlace fun s => { s with decisionQueue := s.decisionQueue.push lemF }
     -- the skolems' lemmas (`assertLemmasInternal`): skolem definitions of the
     -- decision engine, which waits until they are relevant
     for (F, q) in skLems do
       let ssrc ← newSatSource (.lemma (pure (q.map (F, ·))))
-      modify fun s => { s with srcLabels := s.srcLabels.insert ssrc s!"{lbl} (a skolem's lemma)" }
+      modifyInPlace fun s => { s with srcLabels := s.srcLabels.insert ssrc s!"{lbl} (a skolem's lemma)" }
       withCnf (Cnf.convertAndAssert (cnfHostWith notifySatLiteral c) F false (src := ssrc))
       match skolemOfDefinition F with
-      | some k => if c.decision != .internal then modify fun s => { s with skDefs := s.skDefs.insert ⟨k⟩ F }
-      | none => modify fun s => { s with decisionQueue := s.decisionQueue.push F }
+      | some k => if c.decision != .internal then modifyInPlace fun s => { s with skDefs := s.skDefs.insert ⟨k⟩ F }
+      | none => modifyInPlace fun s => { s with decisionQueue := s.decisionQueue.push F }
     if let some g := ceGuard then
       emit (.phase (← level) g true)
       withCnf (Cnf.preferPhase g true)

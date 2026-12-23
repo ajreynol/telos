@@ -42,7 +42,7 @@ def quantCtx (assignment : Array Minisat.LBool := #[]) (includeReps : Bool := tr
     let mut j := i
     for _ in [0:ee.nodes.size] do
       if !ee.isInternal[j]! then out := out.push ee.nodes[j]!
-      j := ee.enodes[j]!.next
+      j := ee.nexts[j]!
       if j == i then break
     return out
   let bv := Thunk.mk fun _ => if assignment.isEmpty then #[] else bvModelOfAssignment s assignment
@@ -121,7 +121,7 @@ def quantRun (x : Quantifiers.EM α) (flush : EngineM Unit := pure ()) (assignme
   let ((a, q), out) := ((x.run q).run {}).run ctx
   putRwCache q.st.rwc
   let q := { q with st := { q.st with rwc := {} } }
-  modify fun s => { s with quant := { q with fresh := {} }, ee := { s.ee with freshIds := q.fresh } }
+  modifyInPlace fun s => { s with quant := { q with fresh := {} }, ee := { s.ee with freshIds := q.fresh } }
   processNotes (out.skolems.map Uf.EE.Note.skolem)
   -- the triggers made (`-o trigger`), printed when made, before the lemmas
   -- pending (`doPending`)
@@ -137,17 +137,17 @@ def quantRun (x : Quantifiers.EM α) (flush : EngineM Unit := pure ()) (assignme
       -- The proof's split starts with reordered binders. The equality sent
       -- to SAT starts with the registered quantifier.
       let splitOf := l.dsplit.bind fun _ => l.lem.getChildren[0]?
-      modify fun s => { s with satLemmaQueue := s.satLemmaQueue.push (l.lem, false,
-                               some (.quant splitOf l.ceGuard), fun c => (Quantifiers.LemmaProof.prove l, c)),
-                               outputUsed := true, lemmasAdded := true }
+      modifyInPlace fun s => { s with satLemmaQueue := s.satLemmaQueue.push (l.lem, false,
+                                      some (.quant splitOf l.ceGuard), fun c => (Quantifiers.LemmaProof.prove l, c)),
+                                      outputUsed := true, lemmasAdded := true }
     else
-      modify fun s => { s with lemmaSent := true, lemmaQueue := s.lemmaQueue.push l.lem, lemmasAdded := true }
+      modifyInPlace fun s => { s with lemmaSent := true, lemmaQueue := s.lemmaQueue.push l.lem, lemmasAdded := true }
     flush
   if out.modelUnsound then
     let l ← level
     emit (.modelUnsound l .THEORY_QUANTIFIERS "QUANTIFIERS")
-    modify fun s => { s with modelUnsoundAt := s.modelUnsoundAt.orElse fun _ => some l }
-  if out.markUsed then modify fun s => { s with outputUsed := true }
+    modifyInPlace fun s => { s with modelUnsoundAt := s.modelUnsoundAt.orElse fun _ => some l }
+  if out.markUsed then modifyInPlace fun s => { s with outputUsed := true }
   return a
 
 /-- `SkolemDefManager::notifyAsserted`: the definitions of the skolems of an

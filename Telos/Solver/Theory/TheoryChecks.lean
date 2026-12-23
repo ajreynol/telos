@@ -189,7 +189,7 @@ def eeClasses (ee : Uf.EE.EqualityEngine) : Array (Array Node) := Id.run do
     let mut j := i
     for _ in [0:ee.nodes.size] do
       if !ee.isInternal[j]! then cls := cls.push ee.nodes[j]!
-      j := ee.enodes[j]!.next
+      j := ee.nexts[j]!
       if j == i then break
     out := out.push cls
   return out

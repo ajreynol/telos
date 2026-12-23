@@ -1,3 +1,4 @@
+import Telos.Core.InPlace
 import Telos.Solver.Theory.CombinationEngine
 
 /-!
@@ -234,7 +235,7 @@ def satPropagate : EngineM SatResult := do
     | some v =>
       if v != pol then
         -- the explanation, and the event, are left to `run`
-        modify fun s => { s with pending := some (.prop lit) }
+        modifyInPlace fun s => { s with pending := some (.prop lit) }
         return .conflict
     | none =>
       assign lit

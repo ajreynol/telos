@@ -576,7 +576,8 @@ separate certificate (`Telos/Solver/Theory/Uf/Explain.lean`, and its proofs in
 
 `EE.qFull`/`EE.qArgs`, with `EE.explainLitV` for literals, is the explanation,
 computed as cvc5's `getExplanation` computes it:
-- the same breadth-first path (`findPath`), from its end back;
+- the same path of the equality graph (`findPath`; the graph is a forest, so it
+  is the one that cvc5's breadth-first search finds), from its end back;
 - the reasons in cvc5's order;
 - a cache of completed queries.
 

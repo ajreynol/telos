@@ -366,7 +366,7 @@ def classTerms (r : Node) : EEM (Array Node) := do
   let mut j := i
   repeat
     if !s.isInternal[j]! then out := out.push s.nodes[j]!
-    j := s.enodes[j]!.next
+    j := s.nexts[j]!
     if j == i then break
   return out
 

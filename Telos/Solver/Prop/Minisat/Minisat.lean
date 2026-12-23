@@ -504,6 +504,15 @@ does not.) -/
 def abstractLevel (s : Solver) (v : Var) : Nat :=
   ((1 : UInt32) <<< ((s.level v).toNat % 32).toUInt32).toNat
 
+/-- The explanation `out` of the value of `x`, as a clause, is its reason. -/
+@[noinline] def addReason (x : Var) (out : Array Lit) (id : Nat) (s : Solver) : CRef × Solver :=
+  let (cr, s) := alloc s out true id
+  let vd := s.vardata
+  let s := { s with vardata := #[] }
+  let s := { s with vardata := vd.modify x fun d => { d with reason := cr },
+                    clausesRemovable := s.clausesRemovable.push cr }
+  (cr, attachClause s cr)
+
 /-- `reason`: the reason of `x`, explaining a theory propagation (a lazy
 reason) as a clause, which is added. -/
 def reason (x : Var) : m CRef := do
@@ -529,12 +538,7 @@ def reason (x : Var) : m CRef := do
       out := out.push e
       prev := e
     if out.size == 1 then out := out.push (Lit.mk 0 true)
-    let (cr, s) := alloc s out true id
-    let vd := s.vardata
-    let s := { s with vardata := #[] }
-    let s := { s with vardata := vd.modify x fun d => { d with reason := cr },
-                      clausesRemovable := s.clausesRemovable.push cr }
-    (cr, attachClause s cr)
+    addReason x out id s
 
 /-- `SatProofManager::explainLit`, for the explanations it asks of the
 theories: the reason of the true literal `p` (which a theory explains, if it

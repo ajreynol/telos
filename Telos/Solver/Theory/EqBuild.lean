@@ -121,8 +121,8 @@ def spineDepth (ee : EqualityEngine) (i : Nat) : Nat := Id.run do
   let mut i := i
   let mut d := 0
   for _ in [0:ee.nodes.size] do
-    match ee.apps[i]! with
-    | some (f, _) =>
+    match ee.app? i with
+    | some f =>
       i := f.a
       d := d + 1
     | none => break
@@ -237,7 +237,7 @@ mutual
       | none => return .congAt a args
     | .reflexivity =>
       let eqId := if cur == ee.trueId then next else cur
-      let some (f, _) := ee.apps[eqId]! | throw "a reflexivity edge without an equality"
+      let some f := ee.app? eqId | throw "a reflexivity edge without an equality"
       let some p ← proveIds C f.a f.b | throw "a reflexivity of identical terms"
       let q := EqProof.eqTrue p
       return if cur == ee.trueId then .symm q else q
@@ -294,8 +294,8 @@ mutual
   partial def assocPrefix (C : BuildCtx) (cur next : Nat) (k : Kind) (cs ds : Array Node)
       (always : Bool) : BuildM (Option EqProof) := do
     let ee := C.ee
-    let some (f₁, _) := ee.apps[cur]! | return none
-    let some (f₂, _) := ee.apps[next]! | return none
+    let some f₁ := ee.app? cur | return none
+    let some f₂ := ee.app? next | return none
     if f₁.a == f₂.a || cs.size < 2 || ds.size < 2 then return none
     if cs.size < 3 && ds.size < 3 then return none
     -- (both prefixes congruent argument by argument: the usual case)
@@ -321,8 +321,8 @@ mutual
   /-- The argument proofs of two applications merged by one congruence edge. -/
   partial def appArgs (C : BuildCtx) (cur next : Nat) : BuildM (Array (Option EqProof)) := do
     let ee := C.ee
-    let some (f₁, _) := ee.apps[cur]! | throw "a congruence edge without an application"
-    let some (f₂, _) := ee.apps[next]! | throw "a congruence edge without an application"
+    let some f₁ := ee.app? cur | throw "a congruence edge without an application"
+    let some f₂ := ee.app? next | throw "a congruence edge without an application"
     let last ← proveIds C f₁.b f₂.b
     match f₁.type with
     | .equality =>
@@ -344,8 +344,8 @@ mutual
     let mut acc : Array (Option EqProof) := Array.replicate k none
     for (cur, next, edge) in path do
       if edge.type != .congruence then throw "internal nodes merged other than by congruence"
-      let some (f₁, _) := C.ee.apps[cur]! | throw "no application"
-      let some (f₂, _) := C.ee.apps[next]! | throw "no application"
+      let some f₁ := C.ee.app? cur | throw "no application"
+      let some f₂ := C.ee.app? next | throw "no application"
       let last ← proveIds C f₁.b f₂.b
       let pre ← congArgs C f₁.a f₂.a (k - 1)
       let step := pre.push last

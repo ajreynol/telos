@@ -1,3 +1,4 @@
+import Telos.Core.InPlace
 import Std.Data.HashMap
 import Std.Data.HashSet
 import Telos.Core.Node.Key
@@ -10,6 +11,7 @@ import Telos.Solver.Theory.Sets.State
 import Telos.Solver.Theory.Arrays.State
 import Telos.Solver.Theory.Strings.State
 import Telos.Solver.Theory.Uf.DistinctState
+import Telos.Solver.Theory.Uf.Lookup
 
 /-!
 # The equality engine
@@ -29,8 +31,7 @@ cvc5's (`Telos/Solver/Theory/Event.lean`) depend on its details:
   class's, then the first candidate's;
 - triggers fire in the order of the merged class's nodes, each node's newest
   first;
-- explanations follow cvc5's breadth-first search of the equality graph, with
-  the edges of a node newest first.
+- explanations follow the paths of the equality graph (`findPath`).
 
 What is not ported yet:
 - trigger terms (shared terms, `addTriggerTerm`) and the trigger-term sets of
@@ -56,29 +57,13 @@ the engine is already in conflict (`notifyTriggerPredicate`).
 
 namespace Telos.Solver.Uf.EE
 
-/-- The kind of an application node (`FunctionApplicationType`). -/
-inductive AppType where
-  | equality
-  | uninterpreted
-  | interpreted
-  /-- A proper prefix `f(t₁, …, tᵢ)` of an application of `f` to more arguments.
-  It is not the application itself: an n-ary `f` may have the term `f(t₁, …, tᵢ)`
-  too, which may be equal to a term `g(s₁, …, sⱼ)`, and then the congruence of
-  `f(t₁, …, tᵢ, t)` and `g(s₁, …, sⱼ, t)` would be unsound (cvc5 #13437). -/
-  | prefixUninterpreted
-  /-- The same, of an interpreted application. -/
-  | prefixInterpreted
-  deriving DecidableEq, Hashable, Inhabited, Repr
-
 /-- `FunctionApplication`: the application of `a` to `b`, or the equality of `a`
 and `b`. -/
 structure FunApp where
   type : AppType
   a : Nat
   b : Nat
-  deriving DecidableEq, Hashable, Inhabited, Repr
-
-instance : BEq FunApp := ⟨fun x y => decide (x = y)⟩
+  deriving Inhabited
 
 /-- Why two nodes were merged (`MergeReasonType`). -/
 inductive MergeReason where
@@ -96,49 +81,16 @@ structure Candidate where
   reason : Node
   deriving Inhabited
 
-/-- A node of the union-find structure (`EqualityNode`): its representative,
-the next node of its class (a ring), the size of its class (meaningful at the
-representative), and the head of its use list. -/
-structure ENode where
-  find : Nat
-  next : Nat
-  size : Nat := 1
-  useList : Option Nat := none
-  deriving Inhabited
-
-structure UseNode where
-  app : Nat
-  next : Option Nat
-  deriving Inhabited
-
-/-- An edge of the equality graph. Edges come in pairs `2k`, `2k+1`, one for
-each direction. -/
+/-- An edge of the equality graph, which joins two nodes: why they are equal. -/
 structure Edge where
-  node : Nat
-  next : Option Nat
   type : MergeReason
   reason : Node
-  deriving Inhabited
-
-/-- One half of a trigger: the class of its side, and the next trigger of the
-same node. Triggers come in pairs `2k`, `2k+1`, one for each side. -/
-structure Trigger where
-  classId : Nat
-  next : Option Nat
   deriving Inhabited
 
 structure TriggerInfo where
   trigger : Node
   polarity : Bool
   deriving Inhabited
-
-/-! Updates in place, not inlined: in `xs.modify i fun n => { n with .. }`, Lean's
-code tests whether the element is shared before it takes the element out of the
-array, and so always allocates a new one. -/
-
-@[noinline] def ENode.setFind (c : Nat) (n : ENode) : ENode := { n with find := c }
-@[noinline] def ENode.setUseList (u : Option Nat) (n : ENode) : ENode := { n with useList := u }
-@[noinline] def Trigger.setClass (c : Nat) (t : Trigger) : Trigger := { t with classId := c }
 
 /-- What the engine tells its owner, in order (`EqualityEngineNotify`). -/
 inductive Note where
@@ -222,21 +174,45 @@ def lastTag : Nat := 63
 structure EqualityEngine where
   nodes : Array Node := #[]
   nodeIds : Std.HashMap Key Nat := {}
-  /-- The original and normalized application of each application node. -/
-  apps : Array (Option (FunApp × FunApp)) := #[]
-  enodes : Array ENode := #[]
-  useNodes : Array UseNode := #[]
-  /-- The newest edge of each node. -/
-  graph : Array (Option Nat) := #[]
+  -- cvc5's records `EqualityNode`, `UseListNode`, `EqualityEdge` and `Trigger`
+  -- are here arrays of numbers, one for each field, since a record in an array
+  -- is behind a pointer. A *link* to the entry `k` is `k + 1`; `0` is no link.
+  /-- The application of each application node, as added (cvc5's `d_original`):
+  its type, and its parts. The first part is a link, `0` for other nodes. -/
+  appTypes : Array AppType := #[]
+  appFuns : Array Nat := #[]
+  appArgs : Array Nat := #[]
+  /-- The class of each node, by its representative (`d_findId`). -/
+  finds : Array Nat := #[]
+  /-- The next node in the ring of the class (`d_nextId`). -/
+  nexts : Array Nat := #[]
+  /-- The number of nodes of the class of each representative. -/
+  sizes : Array Nat := #[]
+  /-- The newest use of each node, a link. -/
+  useLists : Array Nat := #[]
+  /-- The application of each use, and the link to the next use of the node. -/
+  useApps : Array Nat := #[]
+  useNexts : Array Nat := #[]
+  /-- The equality graph is a forest (an edge joins two classes), kept as rooted
+  trees, a tree for each class: the link of each node to the edge to its parent.
+  The edge `e` of `edges` is `2e` from its first node to its second, and
+  `2e + 1` back. -/
+  parents : Array Nat := #[]
   edges : Array Edge := #[]
-  /-- The newest trigger of each node. -/
-  nodeTriggers : Array (Option Nat) := #[]
-  triggers : Array Trigger := #[]
+  /-- The target of each directed edge. -/
+  targets : Array Nat := #[]
+  /-- The newest trigger of each node, a link. -/
+  nodeTriggers : Array Nat := #[]
+  /-- Triggers come in pairs `2k`, `2k + 1`, one for each side: the class of the
+  side, and the link to the next trigger of the same node. -/
+  triggerClasses : Array Nat := #[]
+  triggerNexts : Array Nat := #[]
   triggerInfos : Array TriggerInfo := #[]
   isConstant : Array Bool := #[]
   isInternal : Array Bool := #[]
   isEquality : Array Bool := #[]
-  lookup : Std.HashMap FunApp Nat := {}
+  /-- The applications, by the classes of their parts. -/
+  lookup : Lookup := {}
   queue : Array Candidate := #[]
   qhead : Nat := 0
   inPropagate : Bool := false
@@ -260,8 +236,6 @@ structure EqualityEngine where
   /-- The merges, in order (`d_assertedEqualities`): the class kept and the
   class merged into it, or `none` for a merge of constants. -/
   assertedEqs : Array (Option (Nat × Nat)) := #[]
-  /-- The lookups stored, in order (`d_applicationLookups`). -/
-  appLookups : Array FunApp := #[]
   /-- The disequalities whose reasons were stored, in order
   (`d_deducedDisequalities`). -/
   deducedDiseqs : Array (Nat × Nat) := #[]
@@ -386,7 +360,16 @@ def modifyArrays (f : Arrays.State → Arrays.State) : EEM Unit := do
   let st ← modifyGet fun s => (s.arrays, { s with arrays := {} })
   modify fun s => { s with arrays := f st }
 
-def find (ee : EqualityEngine) (id : Nat) : Nat := ee.enodes[id]!.find
+@[inline] def find (ee : EqualityEngine) (id : Nat) : Nat := ee.finds[id]!
+
+/-- The application of the node `id`, if it is one. -/
+def EqualityEngine.app? (ee : EqualityEngine) (id : Nat) : Option FunApp :=
+  let f := ee.appFuns[id]!
+  if f == 0 then none else some { type := ee.appTypes[id]!, a := f - 1, b := ee.appArgs[id]! }
+
+/-- The application of the application node `id`. -/
+@[inline] def EqualityEngine.app! (ee : EqualityEngine) (id : Nat) : FunApp :=
+  { type := ee.appTypes[id]!, a := ee.appFuns[id]! - 1, b := ee.appArgs[id]! }
 
 def getFind (id : Nat) : EEM Nat := do return find (← get) id
 
@@ -403,35 +386,43 @@ def newNode (t : Node) : EEM Nat :=
     (id, { s with
       nodes := s.nodes.push t
       nodeIds := s.nodeIds.insert ⟨t⟩ id
-      apps := s.apps.push none
-      enodes := s.enodes.push { find := id, next := id }
-      graph := s.graph.push none
-      nodeTriggers := s.nodeTriggers.push none
+      appTypes := s.appTypes.push default
+      appFuns := s.appFuns.push 0
+      appArgs := s.appArgs.push 0
+      finds := s.finds.push id
+      nexts := s.nexts.push id
+      sizes := s.sizes.push 1
+      useLists := s.useLists.push 0
+      parents := s.parents.push 0
+      nodeTriggers := s.nodeTriggers.push 0
       termTriggers := s.termTriggers.push none
       isConstant := s.isConstant.push false
       isInternal := s.isInternal.push true
       isEquality := s.isEquality.push false
       toEvaluate := s.toEvaluate.push 0 })
 
-/-- `storeApplicationLookup`: `funId` is the application of its normalized
-form; an equality of a class with itself is true, of two constants false. -/
-def storeApplicationLookup (norm : FunApp) (funId : Nat) : EEM Unit := do
-  modify fun s => { s with lookup := s.lookup.insert norm funId,
-                           appLookups := s.appLookups.push norm }
-  if norm.type == .equality then
+/-- `storeApplicationLookup`: `funId` is the application of the class `a` to
+`b`; an equality of a class with itself is true, of two constants false. -/
+def storeApplicationLookup (type : AppType) (a b funId : Nat) : EEM Unit := do
+  modify fun s => { s with lookup := s.lookup.insert (Lookup.key type a b) funId }
+  if type == .equality then
     let s ← get
-    if norm.a == norm.b then
+    if a == b then
       enqueue { t1 := funId, t2 := s.trueId, type := .reflexivity, reason := Node.mkTrue }
-    else if s.isConstant[norm.a]! && s.isConstant[norm.b]! then
+    else if s.isConstant[a]! && s.isConstant[b]! then
       enqueue { t1 := funId, t2 := s.falseId, type := .constants, reason := Node.mkTrue }
 
 /-- `usedIn`: `funId` uses the node `id`. -/
 def usedIn (id funId : Nat) : EEM Unit :=
   modify fun s =>
-    let u := s.useNodes.size
-    let old := s.enodes[id]!.useList
-    { s with useNodes := s.useNodes.push { app := funId, next := old }
-             enodes := s.enodes.modify id (ENode.setUseList (some u)) }
+    -- (what the update reads comes first: the fields of `{ s with .. }` are
+    -- computed in the order of the structure, and a field read after its update
+    -- is copied)
+    let u := s.useApps.size + 1
+    let old := s.useLists[id]!
+    { s with useApps := s.useApps.push funId
+             useNexts := s.useNexts.push old
+             useLists := s.useLists.set! id u }
 
 /-- `newApplicationNode`: the application of `t₁` to `t₂` (or their equality),
 for the term `original`; merged by congruence with an existing application of
@@ -439,27 +430,66 @@ the same classes. -/
 def newApplicationNode (original : Node) (t₁ t₂ : Nat) (type : AppType) : EEM Nat := do
   let funId ← newNode original
   let s ← get
-  let orig : FunApp := { type, a := t₁, b := t₂ }
-  let norm : FunApp := { type, a := find s t₁, b := find s t₂ }
-  let existing := s.lookup.get? norm
-  modify fun s => { s with apps := s.apps.set! funId (some (orig, norm)) }
-  match existing with
-  | none => storeApplicationLookup norm funId
-  | some other => enqueue { t1 := funId, t2 := other, type := .congruence, reason := Node.mkTrue }
+  let a := find s t₁
+  let b := find s t₂
+  let existing := s.lookup.find (Lookup.key type a b)
+  modify fun s => { s with appTypes := s.appTypes.set! funId type,
+                           appFuns := s.appFuns.set! funId (t₁ + 1),
+                           appArgs := s.appArgs.set! funId t₂ }
+  if existing == 0 then storeApplicationLookup type a b funId
+  else enqueue { t1 := funId, t2 := existing - 1, type := .congruence, reason := Node.mkTrue }
   usedIn t₁ funId
   usedIn t₂ funId
   return funId
 
-/-- `addGraphEdge`. -/
+/-- Make `x` the root of its tree, then the child of the node that the edge of
+the link `p` goes to: the edges from `x` to the old root are turned around. -/
+partial def reroot (targets : Array Nat) (x p : Nat) (parents : Array Nat) : Array Nat :=
+  let old := parents[x]!
+  let parents := parents.set! x p
+  if old == 0 then parents
+  else reroot targets targets[old - 1]! (((old - 1) ^^^ 1) + 1) parents
+
+/-- `addGraphEdge`: an edge between two classes. The tree of the smaller one is
+put below the other. -/
 def addGraphEdge (t₁ t₂ : Nat) (type : MergeReason) (reason : Node) : EEM Unit :=
   modify fun s =>
-    let e := s.edges.size
-    let g1 := s.graph[t₁]!
-    let g2 := s.graph[t₂]!
-    { s with
-      edges := (s.edges.push { node := t₂, next := g1, type, reason }).push
-        { node := t₁, next := g2, type, reason }
-      graph := (s.graph.set! t₁ (some e)).set! t₂ (some (e + 1)) }
+    let e := s.targets.size
+    let s := { s with edges := s.edges.push { type, reason },
+                      targets := (s.targets.push t₂).push t₁ }
+    { s with parents :=
+        if s.sizes[find s t₁]! < s.sizes[find s t₂]! then reroot s.targets t₁ (e + 1) s.parents
+        else reroot s.targets t₂ (e + 2) s.parents }
+
+/-- The depth of a node in its tree, added to `d`, and the root. -/
+partial def depthRoot (ee : EqualityEngine) (x : Nat) (d : Nat := 0) : Nat × Nat :=
+  let p := ee.parents[x]!
+  if p == 0 then (d, x) else depthRoot ee ee.targets[p - 1]! (d + 1)
+
+/-- The path from `x` to `y`, of depths `dx` and `dy` in the same tree: the
+deeper one goes to its parent until they meet. `up` and `down` are the edges
+before `x` and after `y`. -/
+partial def climb (ee : EqualityEngine) (x y dx dy : Nat) (up : Array (Nat × Nat × Edge))
+    (down : List (Nat × Nat × Edge)) : Option (Array (Nat × Nat × Edge)) :=
+  if x == y then some (up.appendList down)
+  else if dx ≥ dy then
+    let p := ee.parents[x]!
+    if p == 0 then none else
+    let z := ee.targets[p - 1]!
+    climb ee z y (dx - 1) dy (up.push (x, z, ee.edges[(p - 1) / 2]!)) down
+  else
+    let p := ee.parents[y]!
+    if p == 0 then none else
+    let z := ee.targets[p - 1]!
+    climb ee x z dx (dy - 1) up ((z, y, ee.edges[(p - 1) / 2]!) :: down)
+
+/-- The edges of the path from `t₁` to `t₂` in the equality graph, in order, as
+(source, target, edge). The graph is a forest, so this is the path that cvc5's
+`getExplanation` finds, by a breadth-first search of the class. -/
+def findPath (ee : EqualityEngine) (t₁ t₂ : Nat) : Option (Array (Nat × Nat × Edge)) :=
+  let (d₁, r₁) := depthRoot ee t₁
+  let (d₂, r₂) := depthRoot ee t₂
+  if r₁ == r₂ then climb ee t₁ t₂ d₁ d₂ #[] [] else none
 
 def hasPropagatedDiseq (l r : Nat) : EEM Bool := do
   return (← get).propagatedDiseqs.contains (l, r)
@@ -588,18 +618,16 @@ def getDisequalities (allowConstants : Bool) (c : Nat) (tags : Nat) : EEM (Array
   let mut out : Array TaggedEq := #[]
   let mut visited : Std.HashSet Nat := {}
   let mut cur := c
-  let mut fuel := (← get).enodes.size + 1
+  let mut fuel := (← get).finds.size + 1
   repeat
     if fuel == 0 then break
     fuel := fuel - 1
     let s ← get
-    let mut u := s.enodes[cur]!.useList
-    while h : u.isSome do
-      let uid := u.get h
-      let use := s.useNodes[uid]!
-      let funId := use.app
-      let fn := (s.apps[funId]!.map (·.1)).getD default
-      if fn.type == .equality && find s funId == find s s.falseId then
+    let mut u := s.useLists[cur]!
+    while u != 0 do
+      let funId := s.useApps[u - 1]!
+      if s.appTypes[funId]! == .equality && find s funId == find s s.falseId then
+        let fn := s.app! funId
         let (toCompare, lhs) := if fn.b == cur then (fn.a, true) else (fn.b, false)
         let rep := find s toCompare
         if rep == c then return #[]
@@ -609,8 +637,8 @@ def getDisequalities (allowConstants : Bool) (c : Nat) (tags : Nat) : EEM (Array
             if let some ts := s.termTriggers[rep]! then
               if TSet.tags (some ts) &&& tags != 0 then
                 out := out.push { eqId := funId, tset := ts, lhs }
-      u := use.next
-    cur := s.enodes[cur]!.next
+      u := s.useNexts[u - 1]!
+    cur := s.nexts[cur]!
     if s.done || cur == c then break
   return out
 
@@ -624,7 +652,7 @@ def propagateTriggerTermDiseqs (tags : Nat) (ts : Option TSet) (diseqs : Array T
     if (← get).done then break
     let common := TSet.tags (some d.tset) &&& tags
     let s ← get
-    let fn := (s.apps[d.eqId]!.map (·.1)).getD default
+    let fn := s.app! d.eqId
     let (toCompare, myCompare) := if d.lhs then (fn.a, fn.b) else (fn.b, fn.a)
     if find s toCompare == find s myCompare then return !(← get).done
     for tag in tagList common do
@@ -645,10 +673,42 @@ def propagateTriggerTermDiseqs (tags : Nat) (ts : Option TSet) (diseqs : Array T
 /-- `subtermEvaluates`: one more child of the interpreted application `id` is
 equal to a constant; with none left, it is evaluated. -/
 def subtermEvaluates (id : Nat) : EEM Unit :=
-  modify fun s =>
+  modifyInPlace fun s =>
     let n := s.toEvaluate[id]! - 1
     { s with toEvaluate := s.toEvaluate.set! id n, evalLog := s.evalLog.push id,
              evalQueue := if n == 0 then s.evalQueue.push id else s.evalQueue }
+
+/-- The triggers of a node, from the link `t`, when its class becomes `c`:
+their classes, and those whose other side is in `c` too, fired. -/
+partial def moveTriggers (nexts : Array Nat) (c t : Nat) (classes fired : Array Nat) :
+    Array Nat × Array Nat :=
+  if t == 0 then (classes, fired) else
+  let other := classes[(t - 1) ^^^ 1]!
+  if other != classes[t - 1]! then
+    moveTriggers nexts c nexts[t - 1]! (classes.set! (t - 1) c)
+      (if other == c then fired.push (t - 1) else fired)
+  else moveTriggers nexts c nexts[t - 1]! classes fired
+
+/-- The nodes of the ring of `c₂`, from `cur`, into the class `c₁`: the classes
+of the nodes, and of their triggers, and the triggers fired. -/
+partial def moveClass (nexts nodeTriggers triggerNexts : Array Nat) (c₁ c₂ cur : Nat)
+    (finds classes fired : Array Nat) : Array Nat × Array Nat × Array Nat :=
+  let finds := finds.set! cur c₁
+  let t := nodeTriggers[cur]!
+  let (classes, fired) := if t == 0 then (classes, fired) else
+    moveTriggers triggerNexts c₁ t classes fired
+  let cur := nexts[cur]!
+  if cur == c₂ then (finds, classes, fired)
+  else moveClass nexts nodeTriggers triggerNexts c₁ c₂ cur finds classes fired
+
+/-- The nodes of `c₂` into the class `c₁`, and the triggers fired. -/
+@[noinline] def moveInto (c₁ c₂ : Nat) (s : EqualityEngine) : Array Nat × EqualityEngine :=
+  let finds := s.finds
+  let classes := s.triggerClasses
+  let s := { s with finds := #[], triggerClasses := #[] }
+  let (finds, triggerClasses, fired) :=
+    moveClass s.nexts s.nodeTriggers s.triggerNexts c₁ c₂ c₂ finds classes #[]
+  (fired, { s with finds, triggerClasses })
 
 /-- `merge`: the class `c₂` into the class `c₁`. Returns the triggers fired. -/
 def merge (c₁ c₂ : Nat) : EEM (Array Nat × Bool) := do
@@ -671,52 +731,36 @@ def merge (c₁ c₂ : Nat) : EEM (Array Nat × Bool) := do
     else pure (#[], #[])
   let doNotify := find s (s.nodeIds.getD ⟨n₁⟩ 0) == c₁ && find s (s.nodeIds.getD ⟨n₂⟩ 0) == c₂
   -- update the representative of the nodes of class 2, and fire triggers
-  let mut fired : Array Nat := #[]
-  let mut cur := c₂
-  repeat
-    modify fun s => { s with enodes := s.enodes.modify cur (ENode.setFind c₁) }
-    let mut t := (← get).nodeTriggers[cur]!
-    while h : t.isSome do
-      let tid := t.get h
-      let s ← get
-      let trig := s.triggers[tid]!
-      let other := s.triggers[tid ^^^ 1]!
-      if other.classId != trig.classId then
-        modify fun s => { s with triggers := s.triggers.modify tid (Trigger.setClass c₁) }
-        if other.classId == c₁ then fired := fired.push tid
-      t := trig.next
-    cur := (← get).enodes[cur]!.next
-    if cur == c₂ then break
+  let fired ← modifyGet (moveInto c₁ c₂)
   -- update the lookups of the applications using class 2
   if !(← get).isEquality[c₂]! then
+    let mut cur := c₂
     repeat
-      let mut u := (← get).enodes[cur]!.useList
-      while h : u.isSome do
-        let uid := u.get h
+      let mut u := (← get).useLists[cur]!
+      while u != 0 do
         let s ← get
-        let use := s.useNodes[uid]!
-        let funId := use.app
-        let fn := (s.apps[funId]!.map (·.2)).getD default
+        let funId := s.useApps[u - 1]!
+        let next := s.useNexts[u - 1]!
+        let type := s.appTypes[funId]!
         -- an interpreted application with one more child equal to a constant
-        if (fn.type == .interpreted || fn.type == .prefixInterpreted) && const₁ && !s.isInternal[cur]! then
+        if const₁ && (type == .interpreted || type == .prefixInterpreted) && !s.isInternal[cur]! then
           subtermEvaluates (s.nodeIds.getD ⟨s.nodes[funId]!⟩ funId)
         let s ← get
-        let norm : FunApp := { type := fn.type, a := find s fn.a, b := find s fn.b }
-        match s.lookup.get? norm with
-        | some other =>
-          if find s funId != find s other then
-            enqueue { t1 := funId, t2 := other, type := .congruence, reason := Node.mkTrue }
-        | none => storeApplicationLookup norm funId
-        u := use.next
-      cur := (← get).enodes[cur]!.next
+        let a := find s (s.appFuns[funId]! - 1)
+        let b := find s s.appArgs[funId]!
+        let other := s.lookup.find (Lookup.key type a b)
+        if other == 0 then storeApplicationLookup type a b funId
+        else if find s funId != find s (other - 1) then
+          enqueue { t1 := funId, t2 := other - 1, type := .congruence, reason := Node.mkTrue }
+        u := next
+      cur := (← get).nexts[cur]!
       if cur == c₂ then break
   -- merge the rings
-  modify fun s =>
-    let e₁ := s.enodes[c₁]!
-    let e₂ := s.enodes[c₂]!
-    let e₁' : ENode := { e₁ with next := e₂.next, size := e₁.size + e₂.size }
-    let e₂' : ENode := { e₂ with next := e₁.next }
-    { s with enodes := (s.enodes.set! c₁ e₁').set! c₂ e₂' }
+  modifyInPlace fun s =>
+    let n₁ := s.nexts[c₁]!
+    let n₂ := s.nexts[c₂]!
+    { s with nexts := (s.nexts.set! c₁ n₂).set! c₂ n₁,
+             sizes := s.sizes.set! c₁ (s.sizes[c₁]! + s.sizes[c₂]!) }
   if doNotify then notify (.merge n₁ n₂)
   -- the disequalities of the trigger terms
   if !(← propagateTriggerTermDiseqs only₁ ts₁ diseqs₂) then return (fired, false)
@@ -757,16 +801,16 @@ def evaluateTerm (id : Nat) : EEM Node := do
 value of each application added with `addT`) and the merge queue. -/
 def propagateWith (addT : Node → EEM Unit) : EEM Unit := do
   if (← get).inPropagate then return
-  modify fun s => { s with inPropagate := true }
+  modifyInPlace fun s => { s with inPropagate := true }
   repeat
     let s ← get
     if s.qhead ≥ s.queue.size && s.evalQueue.isEmpty then break
     if s.done then
-      modify fun s => { s with queue := #[], qhead := 0, evalQueue := #[] }
+      modifyInPlace fun s => { s with queue := #[], qhead := 0, evalQueue := #[] }
       continue
     if !s.evalQueue.isEmpty then
       let q := s.evalQueue
-      modify fun s => { s with evalQueue := #[] }
+      modifyInPlace fun s => { s with evalQueue := #[] }
       for id in q do
         let v ← evaluateTerm id
         addT v
@@ -774,7 +818,7 @@ def propagateWith (addT : Node → EEM Unit) : EEM Unit := do
         enqueue { t1 := id, t2 := vid, type := .constants, reason := Node.mkTrue }
       continue
     let cand := s.queue[s.qhead]!
-    modify fun s => { s with qhead := s.qhead + 1 }
+    modifyInPlace fun s => { s with qhead := s.qhead + 1 }
     let s ← get
     let c₁ := find s cand.t1
     let c₂ := find s cand.t2
@@ -782,8 +826,8 @@ def propagateWith (addT : Node → EEM Unit) : EEM Unit := do
     addGraphEdge cand.t1 cand.t2 cand.type cand.reason
     let s ← get
     if s.isConstant[c₁]! && s.isConstant[c₂]! then
-      modify fun s => { s with done := true, teConflict := true,
-                               assertedEqs := s.assertedEqs.push none }
+      modifyInPlace fun s => { s with done := true, teConflict := true,
+                                      assertedEqs := s.assertedEqs.push none }
       note (.constantMerge s.nodes[c₁]! s.nodes[c₂]!)
       continue
     let into :=
@@ -791,12 +835,12 @@ def propagateWith (addT : Node → EEM Unit) : EEM Unit := do
         if s.isInternal[c₁]! then c₂ else c₁
       else if s.isConstant[c₂]! != s.isConstant[c₁]! then
         if s.isConstant[c₂]! then c₂ else c₁
-      else if s.enodes[c₂]!.size > s.enodes[c₁]!.size then c₂
+      else if s.sizes[c₂]! > s.sizes[c₁]! then c₂
       else c₁
     let other := if into == c₂ then c₁ else c₂
-    modify fun s => { s with assertedEqs := s.assertedEqs.push (some (into, other)) }
+    modifyInPlace fun s => { s with assertedEqs := s.assertedEqs.push (some (into, other)) }
     let (fired, ok) ← merge into other
-    if !ok then modify fun s => { s with done := true }
+    if !ok then modifyInPlace fun s => { s with done := true }
     for tid in fired do
       if (← get).done then break
       let info := (← get).triggerInfos[tid]!
@@ -813,8 +857,8 @@ def propagateWith (addT : Node → EEM Unit) : EEM Unit := do
             else pure true
           else notifyTriggerPredicate info.trigger info.polarity
         | _ => notifyTriggerPredicate info.trigger info.polarity
-      if !ok then modify fun s => { s with done := true }
-  modify fun s => { s with inPropagate := false, queue := #[], qhead := 0 }
+      if !ok then modifyInPlace fun s => { s with done := true }
+  modifyInPlace fun s => { s with inPropagate := false, queue := #[], qhead := 0 }
 
 /-- The node of the operator `f` of an application of kind `k`. A tester's is
 not its constructor's: in cvc5 they are different nodes (`is_C` and `C`), and
@@ -852,8 +896,8 @@ partial def addTermInternal (t : Node) (isOperator : Bool := false) : EEM Unit :
       addTermInternal l
       addTermInternal r
       let res ← newApplicationNode t (← nodeId l) (← nodeId r) .equality
-      modify fun s => { s with isInternal := s.isInternal.set! res false,
-                               isConstant := s.isConstant.set! res false }
+      modifyInPlace fun s => { s with isInternal := s.isInternal.set! res false,
+                                      isConstant := s.isConstant.set! res false }
       pure res
     | _ => do
       -- (an operator is a leaf: a tester's, which has its constructor below it,
@@ -879,22 +923,22 @@ partial def addTermInternal (t : Node) (isOperator : Bool := false) : EEM Unit :
             | false, _ => .prefixUninterpreted
           res ← newApplicationNode t res (← nodeId c) type
         let res' := res
-        modify fun s => { s with isInternal := s.isInternal.set! res' false,
-                                 isConstant := s.isConstant.set! res' (isConstNode t) }
+        modifyInPlace fun s => { s with isInternal := s.isInternal.set! res' false,
+                                        isConstant := s.isConstant.set! res' (isConstNode t) }
         if interp then
           -- the children not yet equal to constants
-          modify fun s => { s with toEvaluate := s.toEvaluate.set! res' cs.size }
+          modifyInPlace fun s => { s with toEvaluate := s.toEvaluate.set! res' cs.size }
           for c in cs do
             let s ← get
             if s.isConstant[find s (s.nodeIds.getD ⟨c⟩ 0)]! then subtermEvaluates res'
         pure res
       | none => do
         let res ← newNode t
-        modify fun s => { s with isInternal := s.isInternal.set! res isOperator,
-                                 isConstant := s.isConstant.set! res (!isOperator && isConstNode t) }
+        modifyInPlace fun s => { s with isInternal := s.isInternal.set! res isOperator,
+                                        isConstant := s.isConstant.set! res (!isOperator && isConstNode t) }
         pure res
   match t with
-  | .app (.kind .EQUAL) _ => modify fun s => { s with isEquality := s.isEquality.set! result true }
+  | .app (.kind .EQUAL) _ => modifyInPlace fun s => { s with isEquality := s.isEquality.set! result true }
   | _ =>
     notify (.newClass t)
     -- constants are trigger terms for every tag (`d_constantsAreTriggers`)
@@ -937,18 +981,18 @@ def areDisequal (t₁ t₂ : Node) (ensureProof : Bool) : EEM Bool := do
   let falseClass := find s s.falseId
   let check (a b : Nat) (x y : Nat) : EEM Bool := do
     let s ← get
-    match s.lookup.get? { type := .equality, a, b } with
-    | some e =>
+    let e := s.lookup.find (Lookup.key .equality a b)
+    if e != 0 then
+      let e := e - 1
       if find s e == falseClass then
         if ensureProof then
-          let orig := (s.apps[e]!.map (·.1)).getD default
+          let orig := s.app! e
           pushReason x orig.a
           pushReason e s.falseId
           pushReason y orig.b
           storePropagatedDiseq lastTag i₁ i₂
         return true
-      return false
-    | none => return false
+    return false
   if ← check c₁ c₂ i₁ i₂ then return true
   check c₂ c₁ i₂ i₁
 
@@ -967,9 +1011,8 @@ def EqualityEngine.knownDisequal (s : EqualityEngine) (t₁ t₂ : Node) : Bool 
   if s.isConstant[c₁]! && s.isConstant[c₂]! && c₁ != c₂ then true else
   let falseClass := find s s.falseId
   let check (a b : Nat) : Bool :=
-    match s.lookup.get? { type := .equality, a, b } with
-    | some e => find s e == falseClass
-    | none => false
+    let e := s.lookup.find (Lookup.key .equality a b)
+    e != 0 && find s (e - 1) == falseClass
   check c₁ c₂ || check c₂ c₁
 
 /-- `addTriggerEqualityInternal`. -/
@@ -979,14 +1022,13 @@ def addTriggerEqualityInternal (t₁ t₂ trigger : Node) (polarity : Bool) : EE
   let c₁ := find s (s.nodeIds.getD ⟨t₁⟩ 0)
   let c₂ := find s (s.nodeIds.getD ⟨t₂⟩ 0)
   modify fun s =>
-    let id := s.triggers.size
-    let p₁ := s.nodeTriggers[c₁]!
-    let s := { s with triggers := s.triggers.push { classId := c₁, next := p₁ },
-                      triggerInfos := s.triggerInfos.push { trigger, polarity } }
-    let p₂ := s.nodeTriggers[c₂]!
-    { s with triggers := s.triggers.push { classId := c₂, next := p₂ },
-             triggerInfos := s.triggerInfos.push { trigger, polarity },
-             nodeTriggers := (s.nodeTriggers.set! c₁ (some id)).set! c₂ (some (id + 1)) }
+    let id := s.triggerClasses.size
+    let t₁ := s.nodeTriggers[c₁]!
+    let t₂ := s.nodeTriggers[c₂]!
+    { s with triggerClasses := (s.triggerClasses.push c₁).push c₂,
+             triggerNexts := (s.triggerNexts.push t₁).push t₂,
+             triggerInfos := (s.triggerInfos.push { trigger, polarity }).push { trigger, polarity },
+             nodeTriggers := (s.nodeTriggers.set! c₁ (id + 1)).set! c₂ (id + 2) }
 
 /-- `addTriggerEquality`. -/
 def addTriggerEquality (eq : Node) : EEM Unit := do
@@ -1104,56 +1146,30 @@ partial def getExplanation (ee : EqualityEngine) (t₁ t₂ : Nat) :
   if (← get).1.contains (t₁, t₂) then return
   modify fun (c, r) => (c.insert (t₁, t₂), r)
   if t₁ == t₂ then return
-  -- breadth-first search: (node, edge reaching it, index of its parent)
-  let mut queue : Array (Nat × Option Nat × Nat) := #[(t₁, none, 0)]
-  let mut idx := 0
-  while idx < queue.size do
-    let (cur, curEdge, _) := queue[idx]!
-    let mut e := ee.graph[cur]!
-    while h : e.isSome do
-      let eid := e.get h
-      let edge := ee.edges[eid]!
-      let backward := match curEdge with
-        | some ce => (eid ||| 1) == (ce ||| 1)
-        | none => false
-      if !backward then
-        if edge.node == t₂ then
-          -- reconstruct the path, from t₂ back to t₁
-          let mut ce : Option Nat := some eid
-          let mut ci := idx
-          while h' : ce.isSome do
-            let ceid := ce.get h'
-            let (curNode, reachEdge, prev) := queue[ci]!
-            let ed := ee.edges[ceid]!
-            let edgeNode := ed.node
-            match ed.type with
-            | .congruence =>
-              let f₁ := (ee.apps[curNode]!.map (·.1)).getD default
-              let f₂ := (ee.apps[edgeNode]!.map (·.1)).getD default
-              getExplanation ee f₁.a f₂.a
-              getExplanation ee f₁.b f₂.b
-            | .reflexivity =>
-              let eqId := if curNode == ee.trueId then edgeNode else curNode
-              let f := (ee.apps[eqId]!.map (·.1)).getD default
-              getExplanation ee f.a f.b
-            | .constants =>
-              -- the non-constant side's arguments are explained to be the
-              -- constants they are equal to
-              let interpreted := if isConstNode ee.nodes[curNode]! then ee.nodes[edgeNode]!
-                else ee.nodes[curNode]!
-              let args := match interpreted with
-                | .app _ cs => cs
-                | _ => #[]
-              for c in args do
-                let cid := ee.nodeIds.getD ⟨c⟩ 0
-                getExplanation ee cid (find ee cid)
-            | .equality => modify fun (c, r) => (c, r.push ed.reason)
-            ce := reachEdge
-            ci := prev
-          return
-        queue := queue.push (edge.node, some eid, idx)
-      e := edge.next
-    idx := idx + 1
+  let some path := findPath ee t₁ t₂ | return
+  -- from `t₂` back to `t₁`
+  for (cur, next, edge) in path.toList.reverse do
+    match edge.type with
+    | .congruence =>
+      let f₁ := ee.app! cur
+      let f₂ := ee.app! next
+      getExplanation ee f₁.a f₂.a
+      getExplanation ee f₁.b f₂.b
+    | .reflexivity =>
+      let eqId := if cur == ee.trueId then next else cur
+      let f := ee.app! eqId
+      getExplanation ee f.a f.b
+    | .constants =>
+      -- the non-constant side's arguments are explained to be the constants
+      -- they are equal to
+      let interpreted := if isConstNode ee.nodes[cur]! then ee.nodes[next]! else ee.nodes[cur]!
+      let args := match interpreted with
+        | .app _ cs => cs
+        | _ => #[]
+      for c in args do
+        let cid := ee.nodeIds.getD ⟨c⟩ 0
+        getExplanation ee cid (find ee cid)
+    | .equality => modify fun (c, r) => (c, r.push edge.reason)
 
 /-- The explanation of the equality or disequality of `t₁` and `t₂`
 (`explainEquality`), appended to `out`. -/
@@ -1205,8 +1221,8 @@ def mkAnd (as : Array Node) : Node :=
 
 /-- The counters now. -/
 def counters (s : EqualityEngine) : Counters :=
-  { nodes := s.nodes.size, assertedEqs := s.assertedEqs.size, lookups := s.appLookups.size,
-    triggers := s.triggers.size, deducedDiseqs := s.deducedDiseqs.size,
+  { nodes := s.nodes.size, assertedEqs := s.assertedEqs.size, lookups := s.lookup.log.size,
+    triggers := s.triggerClasses.size, deducedDiseqs := s.deducedDiseqs.size,
     deducedReasons := s.deducedReasonsSize, propLog := s.propLog.size, tsetLog := s.tsetLog.size,
     evalLog := s.evalLog.size, done := s.done }
 
@@ -1221,32 +1237,35 @@ def push (s : EqualityEngine) : EqualityEngine :=
   { s with saved := s.saved.push (counters s), dt := dt.push, sets := sets.push, strings := strs.push,
            arrays := arrs.push, distinct := dist.push }
 
+/-- The triggers of a node, from the link `t`, back to the class `c`. -/
+partial def undoTriggers (nexts : Array Nat) (c t : Nat) (classes : Array Nat) : Array Nat :=
+  if t == 0 then classes
+  else undoTriggers nexts c nexts[t - 1]! (classes.set! (t - 1) c)
+
+/-- The nodes of the ring of `c`, from `cur`, and their triggers, back to the
+class `c`. -/
+partial def undoClass (nexts nodeTriggers triggerNexts : Array Nat) (c cur : Nat)
+    (finds classes : Array Nat) : Array Nat × Array Nat :=
+  let finds := finds.set! cur c
+  let classes := undoTriggers triggerNexts c nodeTriggers[cur]! classes
+  let cur := nexts[cur]!
+  if cur == c then (finds, classes)
+  else undoClass nexts nodeTriggers triggerNexts c cur finds classes
+
 /-- `undoMerge`: separate the class `c₂` from the class `c₁` it was merged
 into. -/
-def undoMerge (s : EqualityEngine) (c₁ c₂ : Nat) : EqualityEngine := Id.run do
-  let e₁ := s.enodes[c₁]!
-  let e₂ := s.enodes[c₂]!
+def undoMerge (s : EqualityEngine) (c₁ c₂ : Nat) : EqualityEngine :=
   -- the same swap of the rings as the merge, and the size back
-  let e₁' : ENode := { e₁ with next := e₂.next, size := e₁.size - e₂.size }
-  let e₂' : ENode := { e₂ with next := e₁.next }
-  let mut s := { s with enodes := (s.enodes.set! c₁ e₁').set! c₂ e₂' }
-  let mut cur := c₂
-  let mut fuel := s.enodes.size
-  while fuel > 0 do
-    fuel := fuel - 1
-    s := { s with enodes := s.enodes.modify cur (ENode.setFind c₂) }
-    let mut t := s.nodeTriggers[cur]!
-    let mut tf := s.triggers.size
-    while tf > 0 do
-      tf := tf - 1
-      match t with
-      | none => break
-      | some tid =>
-        s := { s with triggers := s.triggers.modify tid (Trigger.setClass c₂) }
-        t := s.triggers[tid]!.next
-    cur := s.enodes[cur]!.next
-    if cur == c₂ then break
-  return s
+  let n₁ := s.nexts[c₁]!
+  let n₂ := s.nexts[c₂]!
+  let finds := s.finds
+  let classes := s.triggerClasses
+  let s := { s with nexts := (s.nexts.set! c₁ n₂).set! c₂ n₁,
+                    sizes := s.sizes.set! c₁ (s.sizes[c₁]! - s.sizes[c₂]!),
+                    finds := #[], triggerClasses := #[] }
+  let (finds, triggerClasses) :=
+    undoClass s.nexts s.nodeTriggers s.triggerNexts c₂ c₂ finds classes
+  { s with finds, triggerClasses }
 
 /-- `backtrack`: undo what came after the counters `c`, in cvc5's order. -/
 def backtrack (s : EqualityEngine) (c : Counters) : EqualityEngine := Id.run do
@@ -1257,32 +1276,28 @@ def backtrack (s : EqualityEngine) (c : Counters) : EqualityEngine := Id.run do
       let i := s.assertedEqs.size - 1 - k
       if let some (l, r) := s.assertedEqs[i]! then s := undoMerge s l r
     s := { s with assertedEqs := s.assertedEqs.shrink c.assertedEqs }
-    let keep := 2 * c.assertedEqs
-    let mut i := s.edges.size
-    while i ≥ keep + 2 do
-      i := i - 2
-      let e₁ := s.edges[i]!
-      let e₂ := s.edges[i + 1]!
-      s := { s with graph := (s.graph.set! e₂.node e₁.next).set! e₁.node e₂.next }
-    s := { s with edges := s.edges.shrink keep }
+    -- (the trees stay as they are but for the edges removed: which node is the
+    -- root of a tree does not matter)
+    for k in [0:s.edges.size - c.assertedEqs] do
+      let e := 2 * (s.edges.size - 1 - k)
+      let t₁ := s.targets[e + 1]!
+      let child := if s.parents[t₁]! == e + 1 then t₁ else s.targets[e]!
+      s := { s with parents := s.parents.set! child 0 }
+    s := { s with edges := s.edges.shrink c.assertedEqs, targets := s.targets.shrink (2 * c.assertedEqs) }
   -- the trigger sets of the classes
   if c.tsetLog < s.tsetLog.size then
     for k in [0:s.tsetLog.size - c.tsetLog] do
       let (cls, old) := s.tsetLog[s.tsetLog.size - 1 - k]!
       s := { s with termTriggers := s.termTriggers.set! cls old }
     s := { s with tsetLog := s.tsetLog.shrink c.tsetLog }
-  if c.triggers < s.triggers.size then
-    for k in [0:s.triggers.size - c.triggers] do
-      let i := s.triggers.size - 1 - k
-      let t := s.triggers[i]!
-      s := { s with nodeTriggers := s.nodeTriggers.set! t.classId t.next }
-    s := { s with triggers := s.triggers.shrink c.triggers,
+  if c.triggers < s.triggerClasses.size then
+    for k in [0:s.triggerClasses.size - c.triggers] do
+      let i := s.triggerClasses.size - 1 - k
+      s := { s with nodeTriggers := s.nodeTriggers.set! s.triggerClasses[i]! s.triggerNexts[i]! }
+    s := { s with triggerClasses := s.triggerClasses.shrink c.triggers,
+                  triggerNexts := s.triggerNexts.shrink c.triggers,
                   triggerInfos := s.triggerInfos.shrink c.triggers }
-  if c.lookups < s.appLookups.size then
-    for k in [0:s.appLookups.size - c.lookups] do
-      let i := s.appLookups.size - 1 - k
-      s := { s with lookup := s.lookup.erase s.appLookups[i]! }
-    s := { s with appLookups := s.appLookups.shrink c.lookups }
+  if c.lookups < s.lookup.log.size then s := { s with lookup := s.lookup.shrink c.lookups }
   -- the interpreted applications' counts
   if c.evalLog < s.evalLog.size then
     for k in [0:s.evalLog.size - c.evalLog] do
@@ -1293,18 +1308,20 @@ def backtrack (s : EqualityEngine) (c : Counters) : EqualityEngine := Id.run do
     for k in [0:s.nodes.size - c.nodes] do
       let i := s.nodes.size - 1 - k
       s := { s with nodeIds := s.nodeIds.erase ⟨s.nodes[i]!⟩ }
-      if let some (orig, _) := s.apps[i]! then
+      if s.appFuns[i]! != 0 then
         -- remove the application from the use lists of its arguments, b then a
-        for x in [orig.b, orig.a] do
-          let top := s.useNodes[s.useNodes.size - 1]!
-          s := { s with enodes := s.enodes.modify x (ENode.setUseList top.next),
-                        useNodes := s.useNodes.pop }
+        for x in [s.appArgs[i]!, s.appFuns[i]! - 1] do
+          s := { s with useLists := s.useLists.set! x s.useNexts[s.useNexts.size - 1]!,
+                        useApps := s.useApps.pop, useNexts := s.useNexts.pop }
     let n := c.nodes
     s := { s with toEvaluate := s.toEvaluate.shrink n }
-    s := { s with nodes := s.nodes.shrink n, apps := s.apps.shrink n, nodeTriggers := s.nodeTriggers.shrink n,
+    s := { s with nodes := s.nodes.shrink n, appTypes := s.appTypes.shrink n, appFuns := s.appFuns.shrink n,
+                  appArgs := s.appArgs.shrink n, nodeTriggers := s.nodeTriggers.shrink n,
                   isConstant := s.isConstant.shrink n, isEquality := s.isEquality.shrink n,
                   termTriggers := s.termTriggers.shrink n,
-                  isInternal := s.isInternal.shrink n, graph := s.graph.shrink n, enodes := s.enodes.shrink n }
+                  isInternal := s.isInternal.shrink n, parents := s.parents.shrink n,
+                  finds := s.finds.shrink n, nexts := s.nexts.shrink n, sizes := s.sizes.shrink n,
+                  useLists := s.useLists.shrink n }
   if c.deducedDiseqs < s.deducedDiseqs.size then
     for k in [0:s.deducedDiseqs.size - c.deducedDiseqs] do
       let i := s.deducedDiseqs.size - 1 - k

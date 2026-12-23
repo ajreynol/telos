@@ -1,3 +1,4 @@
+import Telos.Core.InPlace
 import Telos.Solver.Theory.Arith.Linear.State
 
 /-!
@@ -103,10 +104,10 @@ def setSelectionRule (r : SelectionRule) : ArithM Unit := do
   if r == .minimumAmount then
     for v in (← get).focus.keys do
       if ((← get).errInfo.get v).inFocus then setAmount v
-  modify fun s => { s with selectionRule := r }
+  modifyInPlace fun s => { s with selectionRule := r }
 
 def removeFromFocus (x : Nat) : ArithM Unit :=
-  modify fun s => { s with focus := s.focus.remove x }
+  modifyInPlace fun s => { s with focus := s.focus.remove x }
 
 /-- `ErrorSet::update`. -/
 def updateErr (x : Nat) : ArithM Unit := do
@@ -115,17 +116,17 @@ def updateErr (x : Nat) : ArithM Unit := do
 /-- `transitionVariableOutOfError`. -/
 def transitionOutOfError (x : Nat) : ArithM Unit := do
   if ((← get).errInfo.get x).inFocus then removeFromFocus x
-  modify fun s => { s with errInfo := s.errInfo.remove x }
+  modifyInPlace fun s => { s with errInfo := s.errInfo.remove x }
 
 /-- `transitionVariableIntoError`. -/
 def transitionIntoError (x : Nat) : ArithM Unit := do
   let s ← get
   let vilb := (s.var x).cmpAssignmentLB < 0
   let c := if vilb then (s.var x).lb.get! else (s.var x).ub.get!
-  modify fun s => { s with errInfo := s.errInfo.set x { var := x, violated := c, sgn := if vilb then 1 else -1 } }
+  modifyInPlace fun s => { s with errInfo := s.errInfo.set x { var := x, violated := c, sgn := if vilb then 1 else -1 } }
   if (← get).selectionRule == .minimumAmount then setAmount x
-  modify fun s => { s with errInfo := s.errInfo.modify x (fun e => { e with inFocus := true }),
-                           focus := s.focus.add x }
+  modifyInPlace fun s => { s with errInfo := s.errInfo.modify x (fun e => { e with inFocus := true }),
+                                  focus := s.focus.add x }
 
 /-- `popSignal`. -/
 def popSignal : ArithM Int := do
@@ -142,8 +143,8 @@ def popSignal : ArithM Int := do
       let currSgn : Int := if vilb then 1 else -1
       if currSgn != ei.sgn then
         let c := if vilb then (s.var back).lb.get! else (s.var back).ub.get!
-        modify fun s => { s with errInfo := s.errInfo.modify back fun e =>
-          { e with violated := c, sgn := currSgn, amount := none } }
+        modifyInPlace fun s => { s with errInfo := s.errInfo.modify back fun e =>
+                                        { e with violated := c, sgn := currSgn, amount := none } }
       updateErr back
     else transitionOutOfError back
     return focusSgn
@@ -208,7 +209,7 @@ def updateTracked (x : Nat) (v : DeltaRational) : ArithM Unit := do
   let s ← get
   let diff := v - s.assignment x
   let before := (s.var x).atBoundCounts
-  modify fun s => s.setAssignment x v
+  modifyInPlace fun s => s.setAssignment x v
   let after := ((← get).var x).atBoundCounts
   let anyChange := before != after
   let mut cur := (← get).tableau.cols[x]!.head
@@ -218,12 +219,14 @@ def updateTracked (x : Nat) (v : DeltaRational) : ArithM Unit := do
     cur := e.nextCol
     let xj := s.tableau.rowIndexToBasic e.row
     let xjBefore := (s.var xj).atBoundCounts
-    modify fun s => s.setAssignment xj (s.assignment xj + diff * e.coeff)
+    modifyInPlace fun s => s.setAssignment xj (s.assignment xj + diff * e.coeff)
     let xjAfter := ((← get).var xj).atBoundCounts
     let sgn := ratSgn e.coeff
-    modify fun s => { s with btracking := s.btracking.modify e.row fun bi =>
-      let bi := if anyChange then { bi with atBounds := bi.atBounds.addInChange sgn before after } else bi
-      if xjBefore != xjAfter then { bi with atBounds := bi.atBounds.addInChange (-1) xjBefore xjAfter } else bi }
+    modifyInPlace fun s =>
+      { s with btracking := s.btracking.modify e.row fun bi =>
+          let bi := if anyChange then { bi with atBounds := bi.atBounds.addInChange sgn before after } else bi
+          if xjBefore != xjAfter then
+            { bi with atBounds := bi.atBounds.addInChange (-1) xjBefore xjAfter } else bi }
     signalVariable xj
 
 /-- `LinearEqualityModule::update`. -/
@@ -406,12 +409,12 @@ def searchForFeasibleSolution (n : Nat) : ArithM Bool := do
 
 /-- `dualFindModel`. -/
 def dualFindModel (exact : Bool) : ArithM Status := do
-  modify fun s => { s with pivots := 0 }
+  modifyInPlace fun s => { s with pivots := 0 }
   if (← get).errInfo.isEmpty && (← get).signals.isEmpty then return .sat
   reduceToSignals
   setSelectionRule .varOrder
   if ← processSignals then
-    modify fun s => { s with conflictVariables := s.conflictVariables.purge }
+    modifyInPlace fun s => { s with conflictVariables := s.conflictVariables.purge }
     return .unsat
   if (← get).errInfo.isEmpty then return .sat
   let mut result := Status.unknown
@@ -432,7 +435,7 @@ def dualFindModel (exact : Bool) : ArithM Status := do
       setSelectionRule .varOrder
       if ← searchForFeasibleSolution limit.toNat then result := .unsat
   if result == .unknown && (← get).errInfo.isEmpty then result := .sat
-  modify fun s => { s with pivotsInRound := s.pivotsInRound.purge, conflictVariables := s.conflictVariables.purge }
+  modifyInPlace fun s => { s with pivotsInRound := s.pivotsInRound.purge, conflictVariables := s.conflictVariables.purge }
   return result
 
 end Telos.Solver.Arith

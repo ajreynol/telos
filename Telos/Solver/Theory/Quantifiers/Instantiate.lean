@@ -1,3 +1,4 @@
+import Telos.Core.InPlace
 import Telos.Solver.Theory.Quantifiers.QuantConflictFind
 import Telos.Solver.Theory.Quantifiers.Ematching.Trigger
 import Telos.Solver.Theory.Quantifiers.AlphaEquivalence
@@ -157,7 +158,7 @@ def addInstantiation (rd : Round) (q : Node) (terms : Array Node) (id : String) 
   let (ent, rd) ← if (← ectx).instLastCallOnly then pure (false, rd)
     else runM rd (isEntailed (quantBody q) subs false true)
   if ent then return (false, rd)
-  modify fun e => { e with st := { e.st with insts := e.st.insts.insert key } }
+  modifyInPlace fun e => { e with st := { e.st with insts := e.st.insts.insert key } }
   let body := substitute vs terms (quantBody q)
   let c ← ectx
   let lem₀ := Node.mkNode .IMPLIES #[q, body]
@@ -166,7 +167,7 @@ def addInstantiation (rd : Round) (q : Node) (terms : Array Node) (id : String) 
   -- (taken out of the state, so that it is updated in place)
   let fresh ← modifyGet fun e => (e.fresh, { e with fresh := {} })
   let fresh := c.order.numberFreshRewrite fresh lem₀
-  modify fun e => { e with fresh }
+  modifyInPlace fun e => { e with fresh }
   let o := { c.order with fresh }
   let lem ← rewriteAt lem₀ o c.strictUserPatterns
   return (← emitLemma { id, lem, inst := some (q, terms, lem₀), order := some o }, rd)
@@ -185,14 +186,14 @@ def reduceQuantifier (q : Node) : EM Bool := do
         pure true
       else pure false
     | none =>
-      modify fun e => { e with alpha := { e.alpha with trie := e.alpha.trie.insert key q } }
+      modifyInPlace fun e => { e with alpha := { e.alpha with trie := e.alpha.trie.insert key q } }
       pure false
-  modify fun e => { e with alpha := { e.alpha with red := e.alpha.red.insert ⟨q⟩ red } }
+  modifyInPlace fun e => { e with alpha := { e.alpha with red := e.alpha.red.insert ⟨q⟩ red } }
   return red
 
 /-- `FirstOrderModel::markRelevant`. -/
 def markRelevant (q : Node) : EM Unit :=
-  modify fun e =>
+  modifyInPlace fun e =>
     if e.st.lastRlv == some q then e else
     { e with st := { e.st with rlvVec := (e.st.rlvVec.filter (· != q)).push q, lastRlv := some q } }
 

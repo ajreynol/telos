@@ -1,3 +1,4 @@
+import Telos.Core.InPlace
 import Telos.Solver.Theory.SharedTermsDatabase
 
 /-!
@@ -26,20 +27,19 @@ partial def assertFact (lit : Node) (fromSat : Bool := true) (to : Option Theory
   -- of equalities follows cvc5's node ids closely enough to keep them apart,
   -- as cvc5 does)
   if marked.contains (markKey T lit) || (!c.stringsSolver && marked.contains (markKey T (flipEq lit))) then return
-  modify fun s => { s with markedBuiltin := s.markedBuiltin.insert (markKey T lit),
-                           sharedLog := s.sharedLog.push (.markedBuiltin (markKey T lit)) }
+  modifyInPlace fun s => { s with markedBuiltin := s.markedBuiltin.insert (markKey T lit),
+                                  sharedLog := s.sharedLog.push (.markedBuiltin (markKey T lit)) }
   emit (.assert (← level) T lit)
-  modify fun s => { s with factsAsserted := true,
-                           used := if s.used.contains T then s.used else s.used.push T }
+  modifyInPlace fun s => { s with factsAsserted := true, used := addTheory s.used T }
   -- (whatever the theory: the term database reads the facts of all)
   markRelevant lit
-  if T == .THEORY_UF then modify fun s => { s with ufFacts := s.ufFacts.push lit }
-  if T == .THEORY_DATATYPES then modify fun s => { s with dtFacts := s.dtFacts.push lit }
-  if T == .THEORY_SETS then modify fun s => { s with setsFacts := s.setsFacts.push lit }
-  if T == .THEORY_ARRAYS then modify fun s => { s with arraysFacts := s.arraysFacts.push lit }
-  if T == .THEORY_STRINGS then modify fun s => { s with stringsFacts := s.stringsFacts.push lit }
-  if T == .THEORY_ARITH then modify fun s => { s with arithFacts := s.arithFacts.push lit }
-  if T == .THEORY_QUANTIFIERS then modify fun s => { s with quantFacts := s.quantFacts.push lit }
+  if T == .THEORY_UF then modifyInPlace fun s => { s with ufFacts := s.ufFacts.push lit }
+  if T == .THEORY_DATATYPES then modifyInPlace fun s => { s with dtFacts := s.dtFacts.push lit }
+  if T == .THEORY_SETS then modifyInPlace fun s => { s with setsFacts := s.setsFacts.push lit }
+  if T == .THEORY_ARRAYS then modifyInPlace fun s => { s with arraysFacts := s.arraysFacts.push lit }
+  if T == .THEORY_STRINGS then modifyInPlace fun s => { s with stringsFacts := s.stringsFacts.push lit }
+  if T == .THEORY_ARITH then modifyInPlace fun s => { s with arithFacts := s.arithFacts.push lit }
+  if T == .THEORY_QUANTIFIERS then modifyInPlace fun s => { s with quantFacts := s.quantFacts.push lit }
   if c.satMode && T == .THEORY_BV then queueBvAtom atom
   -- BV uses the equality engine in lazy bit-blasting. Equalities participate
   -- in congruence as well as in the bit-blasted constraints.
@@ -52,8 +52,8 @@ partial def assertFact (lit : Node) (fromSat : Bool := true) (to : Option Theory
   if fromSat && c.sharing && atom.getKind == .EQUAL && (T == .THEORY_ARITH || T == .THEORY_ARRAYS) then
     let k : Key := ⟨lit⟩
     if !(← get).markedBuiltin.contains k then
-      modify fun s => { s with markedBuiltin := s.markedBuiltin.insert k,
-                               sharedLog := s.sharedLog.push (.markedBuiltin k) }
+      modifyInPlace fun s => { s with markedBuiltin := s.markedBuiltin.insert k,
+                                      sharedLog := s.sharedLog.push (.markedBuiltin k) }
       let (_, pol) := atomOf lit
       withEE (do let _ ← Uf.EE.assertEquality atom pol lit)
   -- a literal of arrays that is not an equality (a read of Booleans), which
@@ -62,8 +62,8 @@ partial def assertFact (lit : Node) (fromSat : Bool := true) (to : Option Theory
   if fromSat && c.sharing && atom.getKind != .EQUAL && T == .THEORY_ARRAYS then
     let k : Key := ⟨lit⟩
     if !(← get).markedBuiltin.contains k then
-      modify fun s => { s with markedBuiltin := s.markedBuiltin.insert k,
-                               sharedLog := s.sharedLog.push (.markedBuiltin k) }
+      modifyInPlace fun s => { s with markedBuiltin := s.markedBuiltin.insert k,
+                                      sharedLog := s.sharedLog.push (.markedBuiltin k) }
   -- the atoms requested on this one (`d_atomRequests`): asserted to their
   -- theories, and to the shared solver (`THEORY_BUILTIN`)
   if fromSat && c.sharing && atom.getKind == .EQUAL then
@@ -74,16 +74,16 @@ partial def assertFact (lit : Node) (fromSat : Bool := true) (to : Option Theory
       assertFact toAssert (fromSat := false) (to := some T')
       let k : Key := ⟨toAssert⟩
       if !(← get).markedBuiltin.contains k && !(← get).inConflict then
-        modify fun s => { s with markedBuiltin := s.markedBuiltin.insert k,
-                                 sharedLog := s.sharedLog.push (.markedBuiltin k) }
+        modifyInPlace fun s => { s with markedBuiltin := s.markedBuiltin.insert k,
+                                        sharedLog := s.sharedLog.push (.markedBuiltin k) }
         withEE (do let _ ← Uf.EE.assertEquality a pol toAssert)
 
 /-- The SAT solver assigns `lit` and asserts it. -/
 def assign (lit : Node) : EngineM Unit := do
   let (atom, pol) := atomOf lit
-  modify fun s => { s with assignment := s.assignment.insert ⟨atom⟩ pol,
-                           assignTrail := s.assignTrail.push ⟨atom⟩,
-                           asserted := s.asserted.push lit }
+  modifyInPlace fun s => { s with assignment := s.assignment.insert ⟨atom⟩ pol,
+                                  assignTrail := s.assignTrail.push ⟨atom⟩,
+                                  asserted := s.asserted.push lit }
   assertFact lit
 
 /-! ## Context levels -/

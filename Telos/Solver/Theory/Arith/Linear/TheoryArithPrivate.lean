@@ -1,3 +1,4 @@
+import Telos.Core.InPlace
 import Telos.Rewriter.Rewrite
 import Telos.Core.Node.Print
 import Telos.Solver.Theory.Arith.Linear.Cert
@@ -190,7 +191,7 @@ def split (c : Nat) : ArithM Node := do
   let diseq := (s.constraint eq).negation
   let some (.app (.kind .EQUAL) #[l, r]) := (s.constraint eq).literal | return Node.mkTrue
   let mark := fun (k : Constraint) => { k with split := true }
-  modify fun s => { s with constraints := (s.constraints.modify eq mark).modify diseq mark }
+  modifyInPlace fun s => { s with constraints := (s.constraints.modify eq mark).modify diseq mark }
   return .app (.kind .OR) #[.app (.kind .LEQ) #[l, r], .app (.kind .GEQ) #[l, r]]
 
 def hasLiteral (c : Nat) : ArithM Bool := return ((← get).constraint c).literal.isSome
@@ -524,7 +525,7 @@ def constraintFromFactQueue (fact : Node) : ArithM (Option Nat) := do
         -- one is ignored
         if (reEq == Node.mkTrue) == isDistinct then
           let cert := ([#[(fact, (1 : Rat))], #[(fact, -1)]].find? (checkFarkas #[fact])).map LinCert.farkas
-          modify fun s => { s with blackBox := s.blackBox <|> some (fact, cert) }
+          modifyInPlace fun s => { s with blackBox := s.blackBox <|> some (fact, cert) }
         return none
       if !(← isSetup reEq) then setupAtom reEq
       pure ((← get).lookup (if isDistinct then Node.notNode reEq else reEq))
@@ -532,8 +533,8 @@ def constraintFromFactQueue (fact : Node) : ArithM (Option Nat) := do
   let s ← get
   if (s.constraint c).assertedToTheTheory then return none
   let inConflict := s.negationHasProof c
-  modify fun s => s.setAssertedToTheTheory c fact
-  if !(← get).hasProof c then modify fun s => s.setAssumption c
+  modifyInPlace fun s => s.setAssertedToTheTheory c fact
+  if !(← get).hasProof c then modifyInPlace fun s => s.setAssumption c
   if inConflict then
     raiseConflict (← negationOfC c) "ARITH_CONF_FACT_QUEUE"
     return none
@@ -555,8 +556,8 @@ def preCheck (newFacts : Bool) : ArithM Unit :=
 
 /-- `revertOutOfConflict`. -/
 def revertOutOfConflict : ArithM Unit :=
-  modify fun s => { s.revertAssignmentChanges with updatedBounds := s.updatedBounds.purge,
-                                                   propList := #[], propListHead := 0 }
+  modifyInPlace fun s =>
+    { s.revertAssignmentChanges with updatedBounds := s.updatedBounds.purge, propList := #[], propListHead := 0 }
 
 /-- `outputConflicts`: each conflict's explanation. -/
 def outputConflicts : ArithM Unit := do
@@ -646,18 +647,18 @@ def popPropList : ArithM (Option Nat) := do
 
 /-- `solveRealRelaxation` (the dual simplex only: `useApprox` is off). -/
 def solveRealRelaxation (full : Bool) : ArithM Bool := do
-  modify fun s => { s with enqueueingBoundCounts := false }
+  modifyInPlace fun s => { s with enqueueingBoundCounts := false }
   processBoundsQueueTracking
-  modify fun s => { s with areTracking := true }
+  modifyInPlace fun s => { s with areTracking := true }
   let st ← dualFindModel full  -- `noPivotLimit`: full effort (`restrictedPivots`)
-  modify fun s => { s with qflraStatus := st }
+  modifyInPlace fun s => { s with qflraStatus := st }
   -- `solveRelaxationOrPanic`: a second pass when unknown
   if (← get).qflraStatus == .unknown then
     let st ← dualFindModel false
-    modify fun s => { s with qflraStatus := st }
+    modifyInPlace fun s => { s with qflraStatus := st }
   if full && (← get).qflraStatus == .unknown then
     unsupported "the simplex does not finish at full effort"
-  modify fun s => { s with areTracking := false, enqueueingBoundCounts := true }
+  modifyInPlace fun s => { s with areTracking := false, enqueueingBoundCounts := true }
   return false
 
 /-- `splitDisequalities`. -/
@@ -860,11 +861,11 @@ def postCheck (full : Bool) : ArithM Bool := do
     while (← get).learnedBoundsHead < (← get).learnedBounds.size do
       let s ← get
       let c := s.learnedBounds[s.learnedBoundsHead]!
-      modify fun s => { s with learnedBoundsHead := s.learnedBoundsHead + 1 }
+      modifyInPlace fun s => { s with learnedBoundsHead := s.learnedBoundsHead + 1 }
       let _ ← assertionCases c
       if ← anyConflict then break
   if ← anyConflict then
-    modify fun s => { s.commitAssignmentChanges with qflraStatus := .unsat }
+    modifyInPlace fun s => { s.commitAssignmentChanges with qflraStatus := .unsat }
     revertOutOfConflict
     outputConflicts
     return true
@@ -872,9 +873,9 @@ def postCheck (full : Bool) : ArithM Bool := do
   let useSimplex := (← get).qflraStatus != .sat
   if useSimplex then emitted ← solveRealRelaxation full
   match (← get).qflraStatus with
-  | .sat | .unknown => modify fun s => s.commitAssignmentChanges
+  | .sat | .unknown => modifyInPlace fun s => s.commitAssignmentChanges
   | .unsat =>
-    modify fun s => s.commitAssignmentChanges
+    modifyInPlace fun s => s.commitAssignmentChanges
     revertOutOfConflict
     outputConflicts
     emitted := true
@@ -892,10 +893,10 @@ def postCheck (full : Bool) : ArithM Bool := do
       | .disequality => pure ()
     if ← anyConflict then
       revertOutOfConflict
-      modify fun s => { s with qflraStatus := .unsat }
+      modifyInPlace fun s => { s with qflraStatus := .unsat }
       outputConflicts
       emitted := true
-  modify fun s => { s with propList := #[], propListHead := 0 }
+  modifyInPlace fun s => { s with propList := #[], propListHead := 0 }
   if !emitted && full then emitted ← splitDisequalities
   -- (`hasIntegerModel` moves the round robin: only called then)
   let intViolation ← if !emitted && full then (do let h ← hasIntegerModel; pure !h) else pure false
@@ -903,13 +904,13 @@ def postCheck (full : Bool) : ArithM Bool := do
     -- the Diophantine solver (`callDioSolver`, `dioCutting`)
     if let some (conflict, cert) ← callDioSolver then
       revertOutOfConflict
-      modify fun s => { s with blackBox := s.blackBox <|> some (conflict, cert) }
+      modifyInPlace fun s => { s with blackBox := s.blackBox <|> some (conflict, cert) }
       outputConflicts
       emitted := true
     if !emitted && (← get).hasDoneWorkSinceCut then
       if ← getDioCuttingResource then
         if let some lem ← dioCutting then
-          modify fun s => { s with hasDoneWorkSinceCut := false, cutCount := s.cutCount + 1 }
+          modifyInPlace fun s => { s with hasDoneWorkSinceCut := false, cutCount := s.cutCount + 1 }
           if ← sendLemma "ARITH_DIO_CUT" lem (orCert lem) then emitted := true
     -- branch and bound (`roundRobinBranch`), until a lemma that was not sent
     -- before
@@ -918,7 +919,7 @@ def postCheck (full : Bool) : ArithM Bool := do
       if emitted then break
       let mut tryNew := false
       let lems ← roundRobinBranch
-      modify fun s => { s with cutCount := s.cutCount + 1 }
+      modifyInPlace fun s => { s with cutCount := s.cutCount + 1 }
       for lem in lems do
         if tried.contains ⟨lem⟩ then continue
         tried := tried.insert ⟨lem⟩
@@ -926,10 +927,11 @@ def postCheck (full : Bool) : ArithM Bool := do
         if ← sendLemmaUsing "ARITH_BB_LEMMA" lem orCert then emitted := true
       if !emitted then
         let n := (← get).numVars
-        modify fun s => { s with nextIntegerCheckVar := if s.nextIntegerCheckVar + 1 == n then 0 else s.nextIntegerCheckVar + 1 }
+        let next := (← get).nextIntegerCheckVar + 1
+        modifyInPlace fun s => { s with nextIntegerCheckVar := if next == n then 0 else next }
       if emitted || !tryNew then break
     if (← get).cutCount ≥ (← get).opts.maxCutsInContext then
-      modify fun s => { s with outputs := s.outputs.push .demandRestart }
+      modifyInPlace fun s => { s with outputs := s.outputs.push .demandRestart }
   return emitted
 
 /-! ## Row bound propagation (`propagateCandidatesNew`) -/
@@ -1115,14 +1117,14 @@ def propagateCandidatesNew : ArithM Unit := do
 relaxation, then the constraint database's propagations not asserted. -/
 def propagate : ArithM Unit := do
   if (← get).qflraStatus == .sat && !(← get).updatedBounds.isEmpty then propagateCandidatesNew
-  else modify fun s => { s with updatedBounds := s.updatedBounds.purge }
+  else modifyInPlace fun s => { s with updatedBounds := s.updatedBounds.purge }
   while (← get).toPropagateHead < (← get).toPropagate.size do
     let s ← get
     let c := s.toPropagate[s.toPropagateHead]!
-    modify fun s => { s with toPropagateHead := s.toPropagateHead + 1 }
+    modifyInPlace fun s => { s with toPropagateHead := s.toPropagateHead + 1 }
     let k := s.constraint c
     if !k.assertedToTheTheory then
-      modify fun s => { s with outputs := s.outputs.push (.propagate k.literal.get!) }
+      modifyInPlace fun s => { s with outputs := s.outputs.push (.propagate k.literal.get!) }
 
 /-! ## The model -/
 
