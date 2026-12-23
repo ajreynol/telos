@@ -70,7 +70,8 @@ theorem solveScript_unsat (sc : Script) (u : UserOptions) (ee pp wp co vs te ev 
       have hu' : r0.answer = .unsat := by
         split at hu
         · exact hu
-        · split at hu <;> simp_all
+        · repeat' split at hu
+          all_goals simp_all
       rw [← hr] at hu'
       exact Solver.runSat_refutes _ _ hu' M hM (fun f hf => (hout f hf).2)
     · split at h

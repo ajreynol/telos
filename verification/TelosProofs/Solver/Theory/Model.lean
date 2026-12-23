@@ -2136,6 +2136,40 @@ theorem member_sound {x s r : MVal}
     · cases h
   · cases h
 
+omit [LogosFacts] in
+private theorem canonicalDefault_sound {t : TypeNode} {v : MVal} (h : canonicalDefault? t = some v) :
+    toVal v = __smtx_type_default t.asTy := by
+  simp only [canonicalDefault?, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
+  obtain ⟨v, _, h⟩ := h
+  split at h
+  · cases h
+    rename_i hc
+    obtain ⟨hd, ht⟩ := Bool.and_eq_true_iff.mp hc
+    have hv := (sort_sound (beq_iff_eq.mp ht)).2
+    rw [← hv]
+    exact (isTypeDefault_toVal hd (by rw [hv]; exact t.asTy_ne) (by rw [hv]; exact asTy_ne_bad _)).1
+  · cases h
+
+/-- The choice from the empty set is the default of the sort of its elements. -/
+theorem choose_empty_sound (N : SmtModel) {s r : MVal} {T : TypeNode} (hs : s.isSet = true)
+    (hel : s.elems = []) (hT : s.ty = .Set T.asTy) (h : canonicalDefault? T = some r) :
+    __smtx_map_diff N (toVal s) (.Set (SmtMap.default T.asTy (.Boolean false))) = toVal r := by
+  obtain ⟨m, hm⟩ := (toVal_props s).2.2 T.asTy hs hT
+  have hlk : ∀ i, __smtx_map_lookup m i = .Boolean false := by
+    intro i
+    rw [hm.lookup]
+    simp [hel]
+  have hex : ¬ ∃ i : SmtValue, __smtx_typeof_value i = T.asTy ∧ __smtx_value_canonical N.usortDom i = true ∧
+      native_veq (__smtx_map_lookup m i)
+        (__smtx_map_lookup (SmtMap.default T.asTy (.Boolean false)) i) = false := by
+    rintro ⟨i, -, -, hi⟩
+    simp [hlk, __smtx_map_lookup, native_veq] at hi
+  rw [hm.val]
+  simp only [__smtx_map_diff, hm.typed, __smtx_typeof_map_value, __smtx_typeof_value]
+  simp only [native_Teq, native_and, native_ite, decide_true, Bool.and_self, ite_true]
+  rw [dite_eq_right hex]
+  exact (canonicalDefault_sound h).symm
+
 /-- **The element of a singleton set** is what `set.choose` gives in any model. -/
 theorem choose_sound (N : SmtModel) {s r : MVal} {T : SmtType} (hs : s.isSet = true)
     {e : MVal} {es : List MVal} (hel : s.elems = e :: es) (hp : e.isPrim = true)
@@ -3835,7 +3869,23 @@ theorem combine_sound_in (N : SmtModel) {k : Kind} {cs : Array Node} {vs : List 
                 exact choose_sound N hset hel hp hes (sort_sound hT).2 (sort_sound heT).2 (Option.some.inj h)
               · cases h
             · cases h
-          · cases h)
+          · rename_i hel
+            split at h
+            · rename_i T hT
+              split at h
+              · rename_i hc
+                obtain ⟨hset, hty⟩ := Bool.and_eq_true_iff.1 hc
+                have ht : __smtx_typeof (__eo_to_smt cs[0].toEo) = .Set T.asTy := by
+                  have h1 : cs[0]?.getD default = cs[0] := by simp [hs]
+                  rw [h1] at hty
+                  exact Model.hasSort_sound hty
+                rw [ht, ← Node.toSmt, h0]
+                simp only [__eo_to_smt_set_elem_type]
+                rw [show __smtx_model_eval N (SmtTerm.set_empty T.asTy) =
+                    .Set (SmtMap.default T.asTy (.Boolean false)) by rw [__smtx_model_eval.eq_def]]
+                exact choose_empty_sound N hset hel (sort_sound hT).2 h
+              · cases h
+            · cases h)
        | (rw [toSmt_un (op := UserOp.str_len) rfl hs, show ∀ x, __eo_to_smt (Term.Apply (Term.UOp UserOp.str_len) x)
             = SmtTerm.str_len (__eo_to_smt x) from fun _ => rfl, __smtx_model_eval.eq_def]
           simp only; rw [← Node.toSmt, h0]
@@ -4460,20 +4510,6 @@ private theorem seq_nth_oob (T : SmtType) (l : List MVal) (i : Int) (d : SmtValu
       simp [native_zplus, native_zneg] at h ⊢
       omega
     · exact hi
-
-omit [LogosFacts] in
-private theorem canonicalDefault_sound {t : TypeNode} {v : MVal} (h : canonicalDefault? t = some v) :
-    toVal v = __smtx_type_default t.asTy := by
-  simp only [canonicalDefault?, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨v, _, h⟩ := h
-  split at h
-  · cases h
-    rename_i hc
-    obtain ⟨hd, ht⟩ := Bool.and_eq_true_iff.mp hc
-    have hv := (sort_sound (beq_iff_eq.mp ht)).2
-    rw [← hv]
-    exact (isTypeDefault_toVal hd (by rw [hv]; exact t.asTy_ne) (by rw [hv]; exact asTy_ne_bad _)).1
-  · cases h
 
 private theorem defaultSymbol_oob (M : Model) {t : TypeNode} (ht : t.valid = true) :
     defaultSymbol M native_oob_seq_nth_id (Model.oobSeqNthType t.asTy) =

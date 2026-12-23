@@ -547,7 +547,9 @@ def combine (k : Kind) (cs : Array Node) (vs : List MVal) : Option MVal :=
         if one && !e.isPrim then none else some (.bool one)
       else none
     | _ => none
-  -- The element of a singleton, when it is canonical in every model.
+  -- The element of a singleton, when it is canonical in every model, or the
+  -- default of the sort for the empty set (the choice of `map_diff` when there
+  -- is no difference). The choice from more elements is fixed, but not known.
   | .SET_CHOOSE, [s] =>
     match s.elems with
     | e :: es =>
@@ -556,7 +558,11 @@ def combine (k : Kind) (cs : Array Node) (vs : List MVal) : Option MVal :=
         if s.isSet && e.isPrim && es.all (e.veq ·) && hasSort (cs[0]?.getD default) (.set T) then some e
         else none
       | _ => none
-    | [] => none
+    | [] =>
+      match s.sort? with
+      | some (.set T) =>
+        if s.isSet && hasSort (cs[0]?.getD default) (.set T) then canonicalDefault? T else none
+      | _ => none
   | .TUPLE, [a, r] => tupleV (cs[0]?.getD default) (cs[1]?.getD default) a r
   | .TUPLE_UNIT, [] => some (.dtc ⟨.unitTuple, rfl, rfl⟩ 0)
   | .SELECT, [a, k] =>

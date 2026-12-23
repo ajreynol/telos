@@ -1,0 +1,11 @@
+; The choice from a set is known in a model if the set has one element, or none.
+(set-logic ALL)
+(set-option :produce-models true)
+(declare-const s (Set Int))
+(declare-const t (Set Int))
+(declare-const i Int)
+(assert (= 1 (set.choose t)))
+(assert (not (= t (set.minus t s))))
+(assert (= i (set.choose (as set.empty (Set Int)))))
+(check-sat)
+(get-value (i t (set.choose t) (set.choose (as set.empty (Set Int)))))

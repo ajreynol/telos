@@ -1,0 +1,2 @@
+sat
+((l (cons 5 nil)) (((_ update hd) m 7) (cons 7 nil)) (((_ update hd) nil 7) nil) ((hd ((_ update hd) l 9)) 9) (((_ tuple.update 0) p 4) (tuple 4 true)))

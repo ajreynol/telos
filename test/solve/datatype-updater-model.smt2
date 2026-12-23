@@ -1,0 +1,12 @@
+; The model evaluator has no updates of datatypes or tuples: they are expanded.
+(set-logic ALL)
+(set-option :produce-models true)
+(declare-datatypes ((Lst 0)) (((cons (hd Int) (tl Lst)) (nil))))
+(declare-const l Lst)
+(declare-const m Lst)
+(declare-const p (Tuple Int Bool))
+(assert (= m (cons 3 nil)))
+(assert (= ((_ update hd) m 5) l))
+(assert (= p (tuple 1 true)))
+(check-sat)
+(get-value (l ((_ update hd) m 7) ((_ update hd) nil 7) (hd ((_ update hd) l 9)) ((_ tuple.update 0) p 4)))

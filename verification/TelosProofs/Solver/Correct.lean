@@ -191,13 +191,18 @@ theorem solveScript_sat (sc : Script) (u : UserOptions) (ee pp wp co vs te ev : 
   · simp at h
   · -- whichever solved it, the answer is `sat` only if the model satisfies the
     -- input
-    have key (o : NodeOrder) (r0 : Solver.Result) (w : Solver.Unknown) :
+    have key (o : NodeOrder) (r0 : Solver.Result) (w : Solver.Unknown) (alt : Option Solver.Model) :
         let pre := prepareAssertions as opts pp o wp
         let M := answerModel r0 as pre u.finiteModelFind
         (if r0.answer != .sat then r0 else
           if acceptsInput M as pre u.finiteModelFind
               (u.mbqi || u.fmfBound || Solver.Quantifiers.Mbqi.hasBvBinder as) then
-            { r0 with model := some M } else rejectModel r0 w).answer = .sat →
+            { r0 with model := some M } else
+          match alt with
+          | some M' => if acceptsInput M' as pre u.finiteModelFind
+              (u.mbqi || u.fmfBound || Solver.Quantifiers.Mbqi.hasBvBinder as) then
+              { r0 with model := some M' } else rejectModel r0 w
+          | none => rejectModel r0 w).answer = .sat →
           ∃ M, model_wf M ∧ TrueIn M (inputNode as).toEo := by
       dsimp only
       intro hs
@@ -207,17 +212,23 @@ theorem solveScript_sat (sc : Script) (u : UserOptions) (ee pp wp co vs te ev : 
       · split at hs
         · rename_i hsat
           exact acceptsInput_sound hb hsat
-        · rw [rejectModel_answer] at hs
-          cases hs
+        · split at hs
+          · split at hs
+            · rename_i hsat
+              exact acceptsInput_sound hb hsat
+            · rw [rejectModel_answer] at hs
+              cases hs
+          · rw [rejectModel_answer] at hs
+            cases hs
     split at h
     · try simp only [Except.ok.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, rfl⟩ := h
-      exact key _ _ _ hs
+      exact key _ _ _ _ hs
     · split at h
       · simp at h
       · try simp only [Except.ok.injEq, Prod.mk.injEq] at h
         obtain ⟨rfl, rfl⟩ := h
-        exact key _ _ _ hs
+        exact key _ _ _ _ hs
 
 /-- `solve` is `solveScript`'s answer, with no events. -/
 theorem solve_ok {sc : Script} {u : UserOptions} {vs : Bool} {a : Solver.Answer}

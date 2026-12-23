@@ -1,6 +1,7 @@
 import Telos.Solver.Theory.Model
 import Telos.Frontend.PostAsserts
 import Telos.Rewriter.EvalForm
+import Telos.Frontend.ChoiceModel
 import Telos.Solver.Theory.TheoryEngine
 import Telos.Solver.Prop.PropEngine
 import Telos.Solver.Theory.Uf.EqProofCpc
@@ -314,6 +315,25 @@ def answerModel (r : Solver.Result) (as : List Node) (pre : PreparedAssertions)
   else
     buildModel r.ee (relevantTerms r.asserted) syms pre.definitions as r.arithModel r.asserted r.bvModel
 
+/-- The rounds of the search for another model (`modelWithChoices`). -/
+def choiceResourceLimit : Nat := 1000
+
+/-- A model of the assertions that determines the choices of `set.choose`
+(`choiceConstraints`), if the search finds one within its limit. It is a
+candidate: the caller checks it on the input. -/
+def modelWithChoices (as : List Node) (opts : Preprocess.PPOptions) (preprocess : Bool) (order : NodeOrder)
+    (cfg : Solver.Config) (finiteModelFind : Bool) : Option Solver.Model :=
+  match choiceConstraints as with
+  | [] => none
+  | cs =>
+    let as' := as ++ cs
+    let pre := prepareAssertions as' opts preprocess order
+    let limit := (cfg.resourceLimit.getD choiceResourceLimit).min choiceResourceLimit
+    let r := Solver.runSat { cfg with
+      order := pre.order, arith := { cfg.arith with order := pre.order }, resourceLimit := some limit,
+      wantProof := false, events := false, eeEvents := false, traceEvents := false, triggerEvents := false } pre.assertions
+    if r.answer == .sat then some (answerModel r as' pre finiteModelFind) else none
+
 /-- Solve the assertions of `sc` and project the preprocessing outputs and the
 engine's result. A conjunction of literals goes to the engine alone
 (`Solver.run`), and to the SAT solver too if a theory sends a lemma; anything
@@ -361,11 +381,15 @@ def solveScriptWith {α : Type} (finish : PreparedAssertions → Solver.Result �
     pure (if r.answer == .unknown && !(r.why.any fun w => w.isCertFailure || w.isResourceOut) then
       Solver.runSat { cfg with resourceLimit := cfg.resourceLimit.map (· - r.resourcesUsed) } out else r)
   -- a `sat` stands only if its model satisfies the input assertions
+  let accepts (M : Solver.Model) : Bool :=
+    acceptsInput M as pre u.finiteModelFind (u.mbqi || u.fmfBound || Quantifiers.Mbqi.hasBvBinder as)
   let r := if r.answer != .sat then r else
     let M := answerModel r as pre u.finiteModelFind
-    if acceptsInput M as pre u.finiteModelFind (u.mbqi || u.fmfBound || Quantifiers.Mbqi.hasBvBinder as) then
-      { r with model := some M }
-    else rejectModel r (rejectionWhy sc.dtNames r M as out)
+    if accepts M then { r with model := some M } else
+    match modelWithChoices as opts preprocess order cfg u.finiteModelFind with
+    | some M' => if accepts M' then { r with model := some M' } else
+        rejectModel r (rejectionWhy sc.dtNames r M as out)
+    | none => rejectModel r (rejectionWhy sc.dtNames r M as out)
   return finish pre r
 
 /-- Solve a script and keep its preprocessing outputs for proof export. -/

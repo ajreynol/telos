@@ -315,12 +315,15 @@ partial def satLemma (lem : Node) (isConflict : Bool) (kind : Option Pending) (p
     -- cvc5 already has the registered quantifier in its rewrite cache.
     -- Rewriting it with the current node order can create another SAT atom.
     let isSplit := match kind with | some (.quant (some _) _) => true | _ => false
+    let isQuant := match kind with | some (.quant ..) => true | _ => false
     if let some (.quant (some q) _) := kind then
       MonadRwCache.modifyGetRw fun k => let ⟨map, memo⟩ := k; ((), ⟨map, memo.insert ⟨q⟩ (Rw.id q)⟩)
     let r ← rewriteCertAt lem order c.strictUserPatterns
+    -- (the rewrite in the solver's node order, which the default order, that of
+    -- `LemmaProof.forFormula`, may not give)
+    let ordered := if isQuant || r.1 == lem then none else some (r.1, EqProof.ofRw r)
     let (lem, splitRewrite) := (r.1, if !isSplit || r.1 == lem then none else some (EqProof.ofRw r))
     let ids := (← get).ee.nodeIds
-    let isQuant := match kind with | some (.quant ..) => true | _ => false
     let lem := if c.cvc5Order && !isQuant then
       orientEqs ids lem c.declOrder else lem
     -- `TheoryPreprocessor::preprocessLemma`, when the lemma has term formulas
@@ -368,7 +371,8 @@ partial def satLemma (lem : Node) (isConflict : Bool) (kind : Option Pending) (p
         newSatSource (.lemma do
           return (← proof).bind (fun p => match splitRewrite with
             | some r => some (.trans (.symm r) p)
-            | none => LemmaProof.forFormula lem₀ lem p (checked := !isQuant)) |>.bind fun q =>
+            | none => LemmaProof.forFormula lem₀ lem p (checked := !isQuant) <|>
+                ordered.bind fun (l, r) => LemmaProof.forFormula l lem (.trans (.symm r) p)) |>.bind fun q =>
             if lemF == lem then some (lem, q)
             else tppProof.map fun p => (lemF, .trans (.symm p) q))
     let lbl := ((← get).lemmaIds.get? ⟨lem₀⟩).getD "a theory lemma"

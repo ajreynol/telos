@@ -1,0 +1,2 @@
+sat
+((i 0) (t (set.singleton 1)) ((set.choose t) 1) ((set.choose (as set.empty (Set Int))) 0))
