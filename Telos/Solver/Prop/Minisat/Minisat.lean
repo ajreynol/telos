@@ -55,7 +55,9 @@ structure Clause where
   removable : Bool
   /-- The assertion level of the clause (always 0 here). -/
   level : Nat := 0
-  activity : Float := 0
+  /-- In single precision, as MiniSat's: which clauses `reduceDB` removes
+  depends on the rounding. -/
+  activity : Float32 := 0
   deleted : Bool := false
   deriving Inhabited
 
@@ -148,9 +150,6 @@ structure CertInfo where
 structure Solver where
   /-- Keep level-0 false literals in clauses (proofs on). -/
   needProof : Bool := true
-  /-- Remove the satisfied problem clauses at level 0 (when MiniSat is not
-  incremental: cvc5 makes it incremental with the justification heuristic). -/
-  removeSatisfied : Bool := true
   ok : Bool := true
   clauses : Array Clause := #[]
   clausesPersistent : Array CRef := #[]
@@ -493,10 +492,10 @@ termination_by i
 def claBumpActivity (s : Solver) (cr : CRef) : Solver := Id.run do
   let cs := s.clauses
   let mut s := { s with clauses := #[] }
-  let mut cs := cs.modify cr fun c => { c with activity := c.activity + s.claInc }
-  if cs[cr]!.activity > claLimit then
+  let mut cs := cs.modify cr fun c => { c with activity := (c.activity.toFloat + s.claInc).toFloat32 }
+  if cs[cr]!.activity.toFloat > claLimit then
     for r in s.clausesRemovable do
-      cs := cs.modify r fun c => { c with activity := c.activity * claScale }
+      cs := cs.modify r fun c => { c with activity := (c.activity.toFloat * claScale).toFloat32 }
     s := { s with claInc := s.claInc * claScale }
   return { s with clauses := cs }
 
@@ -515,7 +514,9 @@ def reason (x : Var) : m CRef := do
   let (expl, id) ← TheoryProxy.explainPropagation l
   modifyGetThe Solver fun s => Id.run do
     let expl := sort (lemmaLt s) expl
-    -- drop duplicates and level-0 literals, after the first
+    -- Drop duplicates, after the first literal. (cvc5 means to drop the level-0
+    -- literals also, but tests `user_level(var(e) == 0)` for `user_level(var(e)) == 0`,
+    -- which never holds, so it keeps them: their number counts in `simpDBProps`.)
     let mut out : Array Lit := #[]
     let mut prev := Lit.undef
     for i in [0:expl.size] do
@@ -525,7 +526,6 @@ def reason (x : Var) : m CRef := do
         prev := e
         continue
       if e == prev then continue
-      if s.level e.var == 0 then continue
       out := out.push e
       prev := e
     if out.size == 1 then out := out.push (Lit.mk 0 true)
@@ -1107,7 +1107,7 @@ def reduceDB : m Unit := do
     for i in [0:sorted.size] do
       let cr := sorted[i]!
       let c := s.clauses[cr]!
-      if c.lits.size > 2 && !locked s cr && (i < sorted.size / 2 || c.activity < extraLim) then
+      if c.lits.size > 2 && !locked s cr && (i < sorted.size / 2 || c.activity.toFloat < extraLim) then
         s := removeClause s cr
       else kept := kept.push cr
     return { s with clausesRemovable := kept }
@@ -1122,9 +1122,11 @@ def rebuildOrderHeap (s : Solver) : Solver :=
   let s := { s with orderHeap := {} }
   { s with orderHeap := h.build s.activity vs.toArray }
 
-/-- `simplify`: at level 0, remove the satisfied learned clauses (and not the
-others: MiniSat keeps them when it is incremental, which cvc5's is not, so
-they are removed too). -/
+/-- `simplify`: at level 0, remove the satisfied learned clauses, and rebuild the
+heap. The satisfied problem clauses stay: cvc5's `SimpSolver` sets
+`remove_satisfied` to false, and only variable elimination, which is off with
+proofs, sets it to true. (They count in `simpDBProps`, and so in when the heap is
+next rebuilt, which decides among equally active variables.) -/
 def simplify : m Bool := do
   if !(← st).ok then return false
   let confl ← propagate .withoutTheory
@@ -1137,13 +1139,10 @@ def simplify : m Bool := do
   if s.trail.size == s.simpDBAssigns || s.simpDBProps > 0 then return true
   upd fun s => Id.run do
     let mut s := s
-    for list in (if s.removeSatisfied then [true, false] else [true]) do
-      let cs := if list then s.clausesRemovable else s.clausesPersistent
-      let mut kept := #[]
-      for cr in cs do
-        if satisfied s cr then s := removeClause s cr else kept := kept.push cr
-      s := if list then { s with clausesRemovable := kept } else { s with clausesPersistent := kept }
-    s := rebuildOrderHeap s
+    let mut kept := #[]
+    for cr in s.clausesRemovable do
+      if satisfied s cr then s := removeClause s cr else kept := kept.push cr
+    s := rebuildOrderHeap { s with clausesRemovable := kept }
     return { s with simpDBAssigns := s.trail.size,
                     simpDBProps := s.clausesLiterals + s.learntsLiterals }
   return true

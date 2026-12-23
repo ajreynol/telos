@@ -401,13 +401,20 @@ def theoryCheck (T : Theory) (e : Effort) : EngineM Unit := do
     withArith (Arith.preCheck newFacts)
     repeat
       let s ← get
-      if s.arithHead ≥ s.arithFacts.size then break
+      if s.inConflict || s.arithHead ≥ s.arithFacts.size then break
       let fact := s.arithFacts[s.arithHead]!
       modify fun s => { s with arithHead := s.arithHead + 1 }
       withArith (Arith.assertFact fact)
       -- a lemma (a disequality's split) goes to the CNF stream at once, which
       -- preregisters its atoms before the facts and the check go on
       flushLemmas
+      -- an equality goes to the central equality engine as well
+      -- (`EqualitySolver::preNotifyFact`). With theory combination it is there
+      -- already (`assertFact`). A conflict there ends the loop, and `postCheck`
+      -- still runs, as in cvc5
+      let (atom, pol) := atomOf fact
+      if !(← read).sharing && atom.getKind == .EQUAL then
+        withEE (do let _ ← Uf.EE.assertEquality atom pol fact)
     -- (`TheoryArith::postCheck` at full effort: the buffered lemmas of the
     -- last full check are dropped)
     if e == .full then modify fun st => { st with nl := { st.nl with pending := #[], waiting := #[] } }

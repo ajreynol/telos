@@ -1,0 +1,8 @@
+(set-logic QF_LIA)
+(declare-const x Int)
+(declare-const y Int)
+(declare-const z Int)
+(declare-const p Bool)
+(declare-const q Bool)
+(assert (or (not (>= (ite q (ite p 0 z) (ite (>= y 2) 0 z)) (ite q 2 3)))))
+(check-sat)
