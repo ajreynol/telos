@@ -310,7 +310,7 @@ def answerModel (r : Solver.Result) (as : List Node) (pre : PreparedAssertions)
     (finiteModelFind : Bool) : Solver.Model :=
   let syms := freeConsts as
   if finiteModelFind then
-    buildFiniteModel r.ee (classValues r.ee #[] true r.bvModel) syms pre.definitions as r.asserted r.bvModel
+    buildFiniteModel r.ee (classValues r.ee #[] true r.bvModel (some (relevantTerms r.asserted))) syms pre.definitions as r.asserted r.bvModel
   else
     buildModel r.ee (relevantTerms r.asserted) syms pre.definitions as r.arithModel r.asserted r.bvModel
 

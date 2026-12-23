@@ -1,6 +1,7 @@
 import Telos.Solver.Expr.DType
 import Telos.Solver.Theory.ModelEval
 import Telos.Solver.Theory.Uf.EqualityEngine
+import Telos.Rewriter.EvalForm
 
 /-!
 # Building a model
@@ -134,14 +135,53 @@ private def fillBvClasses (classes : Array (Nat × Nat)) (values : Std.HashMap N
     else values := values.insert i (MVal.bvZero w)
   return values
 
+/-- The relevant terms `relevant` with the reads that the array rules add to them
+(`TheoryArrays::computeRelevantTerms`): of each relevant store at its index
+(`RIntro1`), and of a relevant read over the relevant stores that its array is
+equal to or that are made from it (`RIntro2`). Other reads are of literals that
+the search did not assert, and their values in the engine mean nothing. -/
+def relevantReads (ee : Uf.EE.EqualityEngine) (relevant : Std.HashSet Key) : Std.HashSet Key := Id.run do
+  let id? (t : Node) : Option Nat := (ee.nodeIds.get? ⟨t⟩).map (Uf.EE.find ee)
+  let mut out := relevant
+  let mut work : Array (Node × Node) := #[]
+  -- the relevant stores, by the class of the store and by that of its array
+  let mut stores : Std.HashMap Nat (List (Node × Node × Node)) := {}
+  for h : i in [0:ee.nodes.size] do
+    let t := ee.nodes[i]
+    if ee.isInternal[i]! || !relevant.contains ⟨t⟩ then continue
+    match t with
+    | .app (.kind .SELECT) #[a, j] => work := work.push (a, j)
+    | .app (.kind .STORE) #[a, j, _] =>
+      for r in [some (Uf.EE.find ee i), id? a].reduceOption.eraseDups do
+        stores := stores.insert r ((t, a, j) :: stores.getD r [])
+      let read := Node.mkNode .SELECT #[t, j]
+      if !out.contains ⟨read⟩ then
+        out := out.insert ⟨read⟩
+        work := work.push (t, j)
+    | _ => pure ()
+  while !work.isEmpty do
+    let (a, j) := work.back!
+    work := work.pop
+    let some r := id? a | continue
+    for (t, b, k) in stores.getD r [] do
+      if (id? k).isSome && id? k == id? j then continue
+      for x in [t, b] do
+        let read := Node.mkNode .SELECT #[x, j]
+        if out.contains ⟨read⟩ || !ee.nodeIds.contains ⟨read⟩ then continue
+        out := out.insert ⟨read⟩
+        work := work.push (x, j)
+  return out
+
 /-- **The values of the classes** of the equality engine, by representative,
 as cvc5's model builder gives them (`TheoryDatatypes::collectModelInfo`): a
 class of a datatype with a constructor term has the constructor applied to the
 values of its arguments' classes; one with none (the theory did not need to
 split it) a value of its own, distinct from the others', whose constructor is
-not one its testers exclude; the others as `classValue`. -/
+not one its testers exclude; the others as `classValue`. The values of arrays
+are those of their reads in `relevant`, if given. -/
 def classValues (ee : Uf.EE.EqualityEngine) (arith : Array (Node × Rat) := #[])
-    (finiteSorts : Bool := false) (bv : Array (Node × MVal) := #[]) : Std.HashMap Nat MVal := Id.run do
+    (finiteSorts : Bool := false) (bv : Array (Node × MVal) := #[])
+    (relevant : Option (Std.HashSet Key) := none) : Std.HashMap Nat MVal := Id.run do
   let n := ee.nodes.size
   let find (i : Nat) := Uf.EE.find ee i
   let id? (t : Node) : Option Nat := (ee.nodeIds.get? ⟨t⟩).map find
@@ -419,8 +459,9 @@ def classValues (ee : Uf.EE.EqualityEngine) (arith : Array (Node × Rat) := #[])
   -- the reads of each class of arrays: the classes of their indices and of
   -- the reads, by representative (`TheoryArrays::collectModelValues`)
   let mut reads : Std.HashMap Nat (List (Nat × Nat)) := {}
+  let termSet := relevant.map (relevantReads ee)
   for h : i in [0:n] do
-    if ee.isInternal[i]! then continue
+    if ee.isInternal[i]! || termSet.any (!·.contains ⟨ee.nodes[i]⟩) then continue
     if let .app (.kind .SELECT) #[x, j] := ee.nodes[i] then
       if let (some xr, some jr) := (id? x, id? j) then
         let rs := reads.getD xr []
@@ -612,6 +653,24 @@ partial def relevantTerms (asserted : Array Node) : Std.HashSet Key :=
     | _ => pure ()
   ((asserted.forM go).run {}).2
 
+/-- Give the variables of the definitions `defs` the values of their terms, in
+passes: a definition may use one that comes later. Those with no value are
+returned. -/
+def defineAll (b : Builder) (defs : List (Node × Node)) : Builder × List (Node × Node) := Id.run do
+  let mut b := b
+  let mut pending := defs
+  for _ in [0:defs.length] do
+    if pending.isEmpty then break
+    let mut rest := #[]
+    for (x, t) in pending do
+      if let .var name T := x then
+        match b.model.eval t with
+        | some v => b := setConst name T v b
+        | none => rest := rest.push (x, t)
+    if rest.size == pending.length then break
+    pending := rest.toList
+  return (b, pending)
+
 /-- **Build a model** from the equality engine's classes of the relevant terms
 `relevant`, for the free constants `syms` of the input assertions `inputs`,
 and the definitions `defs` (`x := t`) of the variables solved by
@@ -707,16 +766,13 @@ def buildModelWithValues (ee : Uf.EE.EqualityEngine) (vals : Std.HashMap Nat MVa
     let rest := b.model.oobSeqNth.filter fun (s', _) => !s'.veq seq
     let oobSeqNth := (seq, (i, v) :: entries) :: rest
     b := { b with model := { b.model with oobSeqNth } }
-  -- (in passes: a definition may use one that comes later)
-  let mut pending := defs
-  for _ in [0:defs.length] do
-    if pending.isEmpty then break
-    let mut rest := []
-    for (x, t) in pending do
-      if let .var name T := x then
-        match b.model.eval t with
-        | some v => b := setConst name T v b
-        | none => rest := rest ++ [(x, t)]
+  let (b₁, rest) := defineAll b defs
+  b := b₁
+  let mut pending := rest
+  -- (those left may have operators that only their forms for evaluation define)
+  if !pending.isEmpty then
+    let (b₂, rest) := defineAll b (pending.map fun (x, t) => (x, (evalForm t).1))
+    b := b₂
     pending := rest
   -- A purification skolem of a slice of `x` (`@purify ((_ extract hi lo) x)`,
   -- from a solved BV slice) evaluates as that slice of `x`. So `x`'s definition
@@ -751,7 +807,7 @@ def buildModel (ee : Uf.EE.EqualityEngine) (relevant : Std.HashSet Key) (syms : 
     (defs : List (Node × Node)) (inputs : List Node)
     (arith : Array (Node × Rat) := #[]) (asserted : Array Node := #[])
     (bv : Array (Node × MVal) := #[]) : Model :=
-  buildModelWithValues ee (classValues ee arith (bv := bv)) relevant syms defs inputs arith asserted bv
+  buildModelWithValues ee (classValues ee arith (bv := bv) (relevant := some relevant)) relevant syms defs inputs arith asserted bv
 
 /-- The finite interpretation of the equality engine's classes and function tables. -/
 def buildFiniteModel (ee : Uf.EE.EqualityEngine) (vals : Std.HashMap Nat MVal) (syms : List Node)
