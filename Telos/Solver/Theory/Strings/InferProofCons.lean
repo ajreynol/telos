@@ -241,6 +241,11 @@ def subterms (t : Node) : Std.HashSet Key := Id.run do
     work := work ++ c.getChildren
   return seen
 
+/-- `x` is a skolem, and `y` a term that is neither a skolem, a constant nor a
+concatenation. -/
+def definesSkolem (x y : Node) : Bool :=
+  (purifyEq x).isSome && (purifyEq y).isNone && !y.isConst && y.getKind != .STRING_CONCAT
+
 /-- `(t, t')` for `t'` the rewrite of `t` with the substitution of the known
 equalities `R` applied in turn (`SBA_SEQUENTIAL`), made once for each `R` and `t`. -/
 partial def substRw (R : Array Nat) (t : Node) : M (Node × Option EqProof) := do
@@ -250,6 +255,7 @@ partial def substRw (R : Array Nat) (t : Node) : M (Node × Option EqProof) := d
   return r
 where go (R : Array Nat) : M (Node × Option EqProof) := do
   let A := (← get).A
+  let toSkolem := (← get).toSkolem
   let mut cur := t
   let mut here := subterms t
   let mut acc : Option EqProof := none
@@ -263,7 +269,8 @@ where go (R : Array Nat) : M (Node × Option EqProof) := do
       let some (.app (.kind .EQUAL) #[x, y]) := A[i]? | continue
       -- (a constant replaces the other side)
       let (x, y, p) : Node × Node × EqProof :=
-        if x.isConst && !y.isConst then (y, x, .symm (.assume i)) else (x, y, .assume i)
+        if x.isConst && !y.isConst || toSkolem && definesSkolem x y then (y, x, .symm (.assume i))
+        else (x, y, .assume i)
       if !here.contains ⟨x⟩ then continue
       if let some q := substOne x y p cur then
         let some (_, c') := EqProof.check A q | continue
@@ -734,6 +741,23 @@ partial def purifyOriginalM (t : Node) : StateM (Std.HashMap Key (Option (EqProo
 
 def purifyOriginal (t : Node) : Option (EqProof × Node) := ((purifyOriginalM t).run {}).1
 
+/-- `conclude`, or else by the original forms of `C` and `conc`, when they have the
+same rewrite: their skolems may purify terms that differ only in skolems. -/
+def concludeSplit (C : Node) (j : Nat) (conc : Node) (R : Array Nat) : M Nat := do
+  tryCatch (conclude C j conc R) fun err => do
+    if !(← get).toSkolem then throw err
+    let original (t : Node) : Node × Option EqProof := match purifyOriginal t with
+      | some (p, u) => (u, some p)
+      | none => (t, none)
+    let (C', p) := original C
+    let (conc', q) := original conc
+    if (← rewriteC C') != (← rewriteC conc') then throw err
+    let same := EqProof.trans (← rwEq conc') (.symm (← rwEq C'))
+    let toC := (compose (compose q (some same)) (p.map .symm)).getD same
+    let (F, i) ← litFact (.trans toC (atomProof C j))
+    if F != conc then throw err
+    return i
+
 /-- `substRw`, with each equality of `R` used once, in the direction whose side
 occurs in the term (the premises' orientation is the equality engine's, not
 the one the proof needs). -/
@@ -1139,11 +1163,11 @@ def coreSteps (k : Kind) (n : Nat) (m : Nat) (flip rev : Bool) (conc : Node) : M
     let li ← lengthFact R (Node.notNode (Node.eqNode (len ht) zero))
     let (C, c) ← if k == .csplit then concatCsplit rev e li
       else concatCprop rev e li
-    conclude C c conc R
+    concludeSplit C c conc R
   | .split =>
     let li ← lengthFact R (Node.notNode (Node.eqNode (len ht) (len hs)))
     let (C, c) ← concatSplit rev e li
-    conclude C c conc R
+    concludeSplit C c conc R
   | .lprop =>
     let li ← lengthFact R (Node.mkNode .GT #[len ht, len hs])
     let (C, c) ← concatLprop rev e li
@@ -1365,6 +1389,7 @@ def prove (id : String) (P : Array Node) (conc : Node) : RwS (Option (Node × Eq
   let orders : List Known := if P.size ≤ 8 then [{}, { largest := true }, { largest := true, byReplaced := true }]
     else [{}]
   let orders := if k == .eq then orders ++ [{ keepVars := true }] else orders
+  let orders := if k == .csplit || k == .split then orders ++ [{ largest := true, toSkolem := true }] else orders
   for cfg in orders do
    for (k, m, rev, flip) in tries do
     let act : M (Node × EqProof) := do

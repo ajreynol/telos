@@ -61,6 +61,13 @@ inductive AppType where
   | equality
   | uninterpreted
   | interpreted
+  /-- A proper prefix `f(t₁, …, tᵢ)` of an application of `f` to more arguments.
+  It is not the application itself: an n-ary `f` may have the term `f(t₁, …, tᵢ)`
+  too, which may be equal to a term `g(s₁, …, sⱼ)`, and then the congruence of
+  `f(t₁, …, tᵢ, t)` and `g(s₁, …, sⱼ, t)` would be unsound (cvc5 #13437). -/
+  | prefixUninterpreted
+  /-- The same, of an interpreted application. -/
+  | prefixInterpreted
   deriving DecidableEq, Hashable, Inhabited, Repr
 
 /-- `FunctionApplication`: the application of `a` to `b`, or the equality of `a`
@@ -683,7 +690,7 @@ def merge (c₁ c₂ : Nat) : EEM (Array Nat × Bool) := do
         let funId := use.app
         let fn := (s.apps[funId]!.map (·.2)).getD default
         -- an interpreted application with one more child equal to a constant
-        if fn.type == .interpreted && const₁ && !s.isInternal[cur]! then
+        if (fn.type == .interpreted || fn.type == .prefixInterpreted) && const₁ && !s.isInternal[cur]! then
           subtermEvaluates (s.nodeIds.getD ⟨s.nodes[funId]!⟩ funId)
         let s ← get
         let norm : FunApp := { type := fn.type, a := find s fn.a, b := find s fn.b }
@@ -852,9 +859,17 @@ partial def addTermInternal (t : Node) (isOperator : Bool := false) : EEM Unit :
         let interp := match t with
           | .app (.kind k) _ => ik k
           | _ => false
+        let mut left := cs.size
         for c in cs do
           addTermInternal c
-          res ← newApplicationNode t res (← nodeId c) (if interp then .interpreted else .uninterpreted)
+          left := left - 1
+          -- (only the last application is `t`; the others are its prefixes)
+          let type : AppType := match interp, left with
+            | true, 0 => .interpreted
+            | true, _ => .prefixInterpreted
+            | false, 0 => .uninterpreted
+            | false, _ => .prefixUninterpreted
+          res ← newApplicationNode t res (← nodeId c) type
         let res' := res
         modify fun s => { s with isInternal := s.isInternal.set! res' false,
                                  isConstant := s.isConstant.set! res' (isConstNode t) }

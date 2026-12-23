@@ -1,4 +1,4 @@
-cvc5's safe-mode options in telos (cvc5 8290dee7cb)
+cvc5's safe-mode options in telos (cvc5 244089096a)
 [r] marks regular options, of which safe mode allows one.
 
 Implemented (26):

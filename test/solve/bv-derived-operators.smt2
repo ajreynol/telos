@@ -1,0 +1,17 @@
+; The operators that the rewriter eliminates have values too: in the check of the
+; model, also below an `ite` that preprocessing names, and in `get-value`.
+(set-logic QF_BV)
+(set-option :produce-models true)
+(declare-const x (_ BitVec 8))
+(declare-const y (_ BitVec 8))
+(declare-const z (_ BitVec 8))
+(assert (= x #x80))
+(assert (= y #x01))
+(assert (not (bvsaddo x (ite (bvumulo z z) y z))))
+(assert (bvsle z (ite (bvsge x z) x y)))
+(check-sat)
+(get-value ((bvsle x y) (bvsge x y) (bvsgt x y) (bvule x y) (bvuge x y) (bvugt x y)))
+(get-value ((bvnand x y) (bvnor x y) (bvxnor x y) (bvsdiv x y) (bvsrem x y) (bvsmod x y)))
+(get-value ((bvuaddo x y) (bvsaddo x y) (bvumulo x y) (bvsmulo x y) (bvusubo x y) (bvssubo x y) (bvsdivo x y) (bvnego x)))
+(get-value (((_ rotate_left 2) x) ((_ rotate_right 2) x) ((_ repeat 2) x) (bvredor x) (bvredand x)))
+(get-value ((distinct x (ite (bvsaddo x y) x y)) (ite (bvsle x y) x y)))

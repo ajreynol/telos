@@ -1,0 +1,6 @@
+sat
+(((bvsle x y) true) ((bvsge x y) false) ((bvsgt x y) false) ((bvule x y) false) ((bvuge x y) true) ((bvugt x y) true))
+(((bvnand x y) #b11111111) ((bvnor x y) #b01111110) ((bvxnor x y) #b01111110) ((bvsdiv x y) #b10000000) ((bvsrem x y) #b00000000) ((bvsmod x y) #b00000000))
+(((bvuaddo x y) false) ((bvsaddo x y) false) ((bvumulo x y) false) ((bvsmulo x y) false) ((bvusubo x y) false) ((bvssubo x y) true) ((bvsdivo x y) false) ((bvnego x) true))
+((((_ rotate_left 2) x) #b00000010) (((_ rotate_right 2) x) #b00100000) (((_ repeat 2) x) #b1000000010000000) ((bvredor x) #b1) ((bvredand x) #b0))
+(((distinct x (ite (bvsaddo x y) x y)) true) ((ite (bvsle x y) x y) #b10000000))

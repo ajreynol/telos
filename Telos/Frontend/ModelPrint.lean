@@ -1,6 +1,7 @@
 import Telos.Solver.Theory.Quantifiers.FiniteModel
 import Telos.Frontend.Script
 import Telos.Core.Node.CheckedType
+import Telos.Rewriter.EvalForm
 
 /-!
 # Printing models, as cvc5 does
@@ -229,7 +230,10 @@ def PrintCtx.of (sc : Script) (M : Model) (finiteModelFind : Bool := false) : Pr
     if values.contains ⟨n⟩ then continue
     let t := castMixedArith n
     let some T := t.checkedType | continue
-    let v := if finiteModelFind then M.evalFinite [] Model.fuel t else M.eval t
+    let eval := fun t => if finiteModelFind then M.evalFinite [] Model.fuel t else M.eval t
+    -- as cvc5's `getValue`, expand and rewrite the term: the model has values
+    -- for the operators that this keeps (`bvult`, but not `bvsle` or `bvnand`)
+    let v := eval t <|> eval (evalForm t).1
     values := values.insert ⟨n⟩ (T, v)
   let indices := Thunk.mk fun _ => uvalIndices M (values.toList.filterMap (·.2.2))
   return { N := sc.dtNames, M, values, indices }

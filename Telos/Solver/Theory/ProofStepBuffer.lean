@@ -32,6 +32,9 @@ structure Known where
   /-- With `largest`, the size of an equality is that of the side it replaces
   (rather than of its larger side). -/
   byReplaced : Bool := false
+  /-- An equality of a skolem and a term that is not a concatenation replaces the
+  term, not the skolem: another premise may rewrite inside the term. -/
+  toSkolem : Bool := false
   /-- The terms substituted and rewritten so far, by the equalities used
   (`InferProofCons.substRw`). -/
   substs : Std.HashMap (Array Nat × Key) (Node × Option EqProof) := {}

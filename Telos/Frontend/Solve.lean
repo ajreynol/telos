@@ -1,5 +1,6 @@
 import Telos.Solver.Theory.Model
 import Telos.Frontend.PostAsserts
+import Telos.Rewriter.EvalForm
 import Telos.Solver.Theory.TheoryEngine
 import Telos.Solver.Prop.PropEngine
 import Telos.Solver.Theory.Uf.EqProofCpc
@@ -292,6 +293,19 @@ def acceptsPrepared (M : Solver.Model) (as : List Node) (pre : PreparedAssertion
   if finiteModelFind then M.satisfies as || M.satisfiesFinite as
   else M.satisfies as || pre.conjunction.any (fun p => M.satisfies [p])
 
+/-- The input as one assertion of the operators that the model evaluates
+(`evalForm`). Preprocessing also removes the others, but it names terms by
+skolems, whose values are those of the terms as they were in the input. -/
+def evalAssertions (as : List Node) : List Node := [(evalForm (Preprocess.inputNode as)).1]
+
+/-- The model is accepted for the input, or for its form for evaluation, which is
+equivalent to it. -/
+def acceptsInput (M : Solver.Model) (as : List Node) (pre : PreparedAssertions)
+    (finiteModelFind mbqi : Bool) : Bool :=
+  acceptsPrepared M as pre finiteModelFind || (mbqi && Solver.satisfiesMbqi M as) ||
+    let as' := evalAssertions as
+    M.satisfies as' || (mbqi && Solver.satisfiesMbqi M as')
+
 def answerModel (r : Solver.Result) (as : List Node) (pre : PreparedAssertions)
     (finiteModelFind : Bool) : Solver.Model :=
   let syms := freeConsts as
@@ -349,8 +363,7 @@ def solveScriptWith {α : Type} (finish : PreparedAssertions → Solver.Result �
   -- a `sat` stands only if its model satisfies the input assertions
   let r := if r.answer != .sat then r else
     let M := answerModel r as pre u.finiteModelFind
-    if acceptsPrepared M as pre u.finiteModelFind ||
-        ((u.mbqi || u.fmfBound || Quantifiers.Mbqi.hasBvBinder as) && satisfiesMbqi M as) then
+    if acceptsInput M as pre u.finiteModelFind (u.mbqi || u.fmfBound || Quantifiers.Mbqi.hasBvBinder as) then
       { r with model := some M }
     else rejectModel r (rejectionWhy sc.dtNames r M as out)
   return finish pre r

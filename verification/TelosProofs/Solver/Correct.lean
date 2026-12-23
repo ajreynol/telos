@@ -138,6 +138,47 @@ theorem acceptsPrepared_sound {M : Solver.Model} {as : List Node} {opts : PPOpti
     · exact ⟨Solver.toSmtModel M, accepts_sound (opts := opts) (pp := pp) (o := o) hb (by simp [accepts, hm])⟩
     · exact ⟨Solver.finiteSmtModel M, Solver.satisfiesFinite_sound hm⟩
 
+/-- The assertions of a true conjunction are true. -/
+theorem inputNode_true {N : SmtModel} {as : List Node} (hwf : model_wf N) (hb : HasBoolType (inputNode as).toEo)
+    (h : TrueIn N (inputNode as).toEo) : ∀ a ∈ as, TrueIn N a.toEo := by
+  intro a ha
+  have hsize : 2 ≤ (as ++ [Node.mkTrue, Node.mkTrue]).toArray.size := by simp
+  exact (and_good hwf hsize ⟨hb, h⟩ a (by simp [ha])).2
+
+/-- A model of the form of the assertions for evaluation is a model of them. -/
+theorem evalAssertions_sound {N : SmtModel} {as : List Node} (hb : ∀ a ∈ as, HasBoolType a.toEo)
+    (hwf : model_wf N) (h : TrueIn N (evalForm (inputNode as)).1.toEo) :
+    TrueIn N (inputNode as).toEo := by
+  have hIb : HasBoolType (inputNode as).toEo := inputNode_bool hb
+  have heq := (evalForm (inputNode as)).2.equiv (Solver.wellTyped_of_bool hIb)
+  obtain ⟨-, -, hval⟩ := (Node.equiv_iff _ _).1 heq
+  have hrel := hval _ hwf
+  obtain ⟨c, hc⟩ := LogosFacts.eval_bool _ _ hwf hIb
+  have hc' : __smtx_model_eval N (inputNode as).toSmt = SmtValue.Boolean c := hc
+  have hP : __smtx_model_eval N (evalForm (inputNode as)).1.toSmt = SmtValue.Boolean true := h
+  rw [hc', hP] at hrel
+  have := valueRel_bool hrel
+  show __smtx_model_eval _ (inputNode as).toSmt = _
+  rw [hc', this]
+
+/-- A model that the solver accepts for its input shows that it is satisfiable. -/
+theorem acceptsInput_sound {M : Solver.Model} {as : List Node} {opts : PPOptions} {pp : Bool} {o : NodeOrder}
+    {keepProof finiteModelFind mbqi : Bool} (hb : ∀ a ∈ as, HasBoolType a.toEo)
+    (h : acceptsInput M as (prepareAssertions as opts pp o keepProof) finiteModelFind mbqi = true) :
+    ∃ N, model_wf N ∧ TrueIn N (inputNode as).toEo := by
+  simp only [acceptsInput, Bool.or_eq_true, Bool.and_eq_true] at h
+  rcases h with (h | ⟨-, h⟩) | h | ⟨-, h⟩
+  · exact acceptsPrepared_sound hb h
+  · exact ⟨_, Solver.Quantifiers.Mbqi.satisfiesMbqi_sound h⟩
+  · have hwf := (Solver.satisfies_sound h).1
+    exact ⟨_, hwf, evalAssertions_sound hb hwf (Solver.satisfies_mem h _ (by simp [evalAssertions]))⟩
+  · have hs := Solver.Quantifiers.Mbqi.satisfiesMbqi_sound h
+    have hbool : HasBoolType (inputNode (evalAssertions as)).toEo := by
+      simp only [Solver.satisfiesMbqi, Bool.and_eq_true] at h
+      exact Node.checkedBool_sound h.1.2
+    have hmem : (evalForm (inputNode as)).1 ∈ evalAssertions as := by simp [evalAssertions]
+    exact ⟨_, hs.1, evalAssertions_sound hb hs.1 (inputNode_true hs.1 hbool hs.2 _ hmem)⟩
+
 /-- **`solveScript`'s `sat` answers are correct**: the assertions are
 satisfiable, in the Logos model of the model found. -/
 theorem solveScript_sat (sc : Script) (u : UserOptions) (ee pp wp co vs te ev : Bool)
@@ -154,8 +195,8 @@ theorem solveScript_sat (sc : Script) (u : UserOptions) (ee pp wp co vs te ev : 
         let pre := prepareAssertions as opts pp o wp
         let M := answerModel r0 as pre u.finiteModelFind
         (if r0.answer != .sat then r0 else
-          if acceptsPrepared M as pre u.finiteModelFind ||
-              ((u.mbqi || u.fmfBound || Solver.Quantifiers.Mbqi.hasBvBinder as) && Solver.satisfiesMbqi M as) then
+          if acceptsInput M as pre u.finiteModelFind
+              (u.mbqi || u.fmfBound || Solver.Quantifiers.Mbqi.hasBvBinder as) then
             { r0 with model := some M } else rejectModel r0 w).answer = .sat →
           ∃ M, model_wf M ∧ TrueIn M (inputNode as).toEo := by
       dsimp only
@@ -165,10 +206,7 @@ theorem solveScript_sat (sc : Script) (u : UserOptions) (ee pp wp co vs te ev : 
         simp [hs] at hne
       · split at hs
         · rename_i hsat
-          rw [Bool.or_eq_true, Bool.and_eq_true] at hsat
-          rcases hsat with hsat | ⟨_, hsat⟩
-          · exact acceptsPrepared_sound hb hsat
-          · exact ⟨_, Solver.Quantifiers.Mbqi.satisfiesMbqi_sound hsat⟩
+          exact acceptsInput_sound hb hsat
         · rw [rejectModel_answer] at hs
           cases hs
     split at h
