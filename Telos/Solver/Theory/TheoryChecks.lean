@@ -213,11 +213,11 @@ def nlCtx : EngineM Arith.Nl.Ctx := do
 def withNl (x : Arith.Nl.NlM α) : EngineM α := do
   let ctx ← nlCtx
   let st ← modifyGet fun s => (s.nl, { s with nl := {} })
-  let (a, st) := (x.run ctx).run st
+  let (a, st) := (x.run ctx).run { st with fresh := ctx.order.fresh }
   -- The next call can have more nodes: only the rewrites are kept, not the
   -- numbers of the nodes made in this one.
   let st := { st with model := { st.model with rewrites := { map := st.model.rewrites.map.bounded } } }
-  modify fun s => { s with nl := st }
+  modify fun s => { s with nl := { st with fresh := {} }, ee := { s.ee with freshIds := st.fresh } }
   return a
 
 /-- `TheoryInferenceManager::lemma` of a lemma of the nonlinear extension:

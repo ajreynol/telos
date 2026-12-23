@@ -703,6 +703,8 @@ def neg_free(e):
             q = Fraction(e)
             return str(q.numerator) if q.denominator == 1 else f"{q.numerator}/{q.denominator}"
         return e
+    if len(e) == 2 and e[0] == "-" and isinstance(e[1], str) and re.fullmatch(r"\d+(\.0|/1)", e[1]):
+        e = ["-", e[1][:-2]]  # an integral real: `(- 1.0)`, `(- 1/1)`
     n = num_atom(e)
     if n is not None:
         return str(n)

@@ -36,6 +36,9 @@ def registerConstraint (atom : Node) : NlM Unit := do
     let (res, coeff, rhs) := MSum.isolate m msum atom.getKind
     if res != 0 then
       let ty := if res == -1 then reverseKind atom.getKind else atom.getKind
+      -- (the bounds are sorted by these nodes, which exist from here on)
+      if let some c := coeff then number c
+      number rhs
       infos := infos.push (m, { rhs, coeff, type := ty })
   modify fun s => { s with cInfo := s.cInfo.insert ⟨atom⟩ infos, cMax := s.cMax.insert ⟨atom⟩ maxM }
 
@@ -58,7 +61,7 @@ def boundLt (o : NodeOrder) (x y : Bound) : Bool :=
   MSum.keyLt o x.coeff y.coeff || (x.coeff == y.coeff && o.lt x.rhs y.rhs)
 
 def addBound (x : Node) (b : Bound) : NlM Unit := do
-  let o := (← read).order
+  let o ← currentOrder
   modify fun s =>
     let bs := (s.ci.get? ⟨x⟩).getD #[]
     -- the first bound after `b`, by bisection (the bounds are in order)

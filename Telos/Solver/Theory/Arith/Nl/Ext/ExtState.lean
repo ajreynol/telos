@@ -139,6 +139,9 @@ structure NlState where
   cRegistered : Std.HashSet Key := {}
   cInfo : Std.HashMap Key (Array (Node × CInfo)) := {}
   cMax : Std.HashMap Key (Array Node) := {}
+  /-- The numbers of the terms created during solving: the engine's (`freshIds`),
+  given and taken back by each call. -/
+  fresh : FreshIds := {}
   /-- `d_tangent_val_bound`. -/
   tangentVal : Std.HashMap (Nat × Key × Key) Node := {}
   factorSkolems : Std.HashMap Key Node := {}
@@ -176,6 +179,17 @@ def liftModel (x : ModelM α) : NlM α := do
   let (a, m) := x.run m
   modify fun s => { s with model := m }
   return a
+
+/-- Number the subterms of `t` not numbered yet, as nodes created now. -/
+def number (t : Node) : NlM Unit := do
+  let o := (← read).order
+  modify fun s =>
+    let f := s.fresh
+    let s := { s with fresh := {} }
+    { s with fresh := o.numberFresh f t }
+
+/-- The node order, with the terms numbered in this call. -/
+def currentOrder : NlM NodeOrder := return { (← read).order with fresh := (← get).fresh }
 
 def rw (t : Node) : NlM Node := do liftModel (NlModel.rwAt t (← read).order)
 def absValue (n : Node) : NlM Node := liftModel (NlModel.abstractValue n)

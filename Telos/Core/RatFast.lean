@@ -72,6 +72,8 @@ private theorem reduce_eq (num : Int) (den : Nat) (h : den ≠ 0) : reduce num d
 
 def mul (a b : Rat) : Rat :=
   if a.den = 1 ∧ b.den = 1 then int (a.num * b.num)
+  else if a.den = 1 ∧ a.num = 1 then b
+  else if b.den = 1 ∧ b.num = 1 then a
   else if small a && small b then
     reduce (a.num * b.num) (a.den * b.den) (Nat.mul_ne_zero a.den_nz b.den_nz)
   else Rat.mul a b
@@ -95,9 +97,17 @@ def sub (a b : Rat) : Rat :=
   · next h =>
     show a * b = _
     rw [int_eq, Rat.intCast_mul, ← eq_int a h.1, ← eq_int b h.2]
-  · split
-    · rw [reduce_eq]; exact Rat.mul_def a b
-    · rfl
+  split
+  · next h =>
+    show a * b = _
+    rw [eq_int a h.1, h.2]; exact Rat.one_mul b
+  split
+  · next h =>
+    show a * b = _
+    rw [eq_int b h.1, h.2]; exact Rat.mul_one a
+  split
+  · rw [reduce_eq]; exact Rat.mul_def a b
+  · rfl
 
 @[csimp] theorem add_csimp : @Rat.add = @add := by
   funext a b

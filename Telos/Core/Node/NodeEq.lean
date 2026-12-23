@@ -14,7 +14,8 @@ subterms, so it compares them as trees. That costs exponentially many
 comparisons when the copies share subterms within themselves, as the arguments
 of nested skolems do.
 
-`Node.decEqShared` compares each pair of subterms once: it remembers the pairs
+`Node.decEqShared` compares two shallow nodes (`shallow`) child by child, which
+is cheaper than keeping a memo, and for others each pair of subterms once: it remembers the pairs
 found equal by their addresses, during one comparison (`PtrPairs`, whose results
 are proven not to depend on the addresses). The `@[csimp]` lemmas make
 it the compiled equality of nodes in each module that imports this one.
@@ -78,7 +79,16 @@ private partial def listEqM : (l m : List Node) → StateM EqMemo (Decidable (l 
 
 end
 
-@[noinline] private def decEqCopies (a b : Node) : Decidable (a = b) := (eqM a b).run' {}
+/-- Whether the term has at most `d` levels of applications (constants and
+variables have none): few enough to compare it as a tree. -/
+private def shallow : Nat → Node → Bool
+  | 0, .app .. | 0, .skolem .. => false
+  | d + 1, .app o cs => (match o with | .node _ f => shallow d f | _ => true) && cs.all (shallow d)
+  | d + 1, .skolem _ cs => cs.all (shallow d)
+  | _, _ => true
+
+@[noinline] private def decEqCopies (a b : Node) : Decidable (a = b) :=
+  if shallow 3 a then Node.decEq a b else (eqM a b).run' {}
 
 /-- `Node.decEq`, comparing each pair of shared subterms once. The memo is
 made only for nodes that are not the same in memory and have equal hashes. -/

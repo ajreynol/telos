@@ -1,0 +1,10 @@
+; The bounds of u come in the order in which their right-hand sides were first built.
+(set-logic QF_NRA)
+(declare-fun u () Real)
+(declare-fun v () Real)
+(assert (<= (+ (* (- 3.0) u) (* 2.0 v)) (/ 1 100)))
+(assert (>= (+ (* (/ 981 200) u) (* (- 3.0) v)) (/ 1 100)))
+(assert (>= (+ (* 2.0 u) (* (/ 1 100) v)) (- 3.0)))
+(assert (>= (+ (* (- 3.0) u) (* (- (/ 1 50)) v)) (/ 1 100)))
+(assert (> (* u v) (/ 981 200)))
+(check-sat)

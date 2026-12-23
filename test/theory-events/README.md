@@ -45,6 +45,8 @@ of the values of a `let` in a nested sum (`sat-lia-unate-let`), of substitution
 theory preprocessing (`sat-lia-unate-purify`), and of the terms that the rewriter
 leaves unchanged but cvc5 builds again: an atom with an integral constant
 (`sat-lra-unate-constant`) and a product (`sat-nia-unate-product`).
+`sat-nra-bound-order` checks the order in which the nonlinear extension multiplies
+the bounds of a term.
 `sat-sets-*` exercise the theory of sets (`Telos/Solver/Theory/Sets/TheorySetsPrivate.lean`): the
 disequality lemma `SETS_DEQ` (`sat-sets-deq`), with the upward closure and the
 proxies (`sat-sets-up-closure`), a conflict of a member of a set equal to the

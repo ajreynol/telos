@@ -4,6 +4,7 @@ import Telos.Core.Node.Order
 import Telos.Core.Node.NodeOrder
 import Telos.Core.Node.DecEq
 import Telos.Core.Profile
+import Telos.Core.RatFast
 
 /-!
 # Polynomial normal forms of arithmetic terms
