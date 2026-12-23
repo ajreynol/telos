@@ -166,13 +166,13 @@ theorem Certified.equiv {n m : Node} (h : Certified n m) (hn : n.WellTyped) : n.
       rw [Array.toList_set]
       exact forall₂_set _ i c' (by simpa using hi)
         (fun y hy => Node.Equiv.refl y (hwt y hy)) (by simpa using hci)
-    have h₁ := Node.Equiv.congr (op.isChildCongruent_eq ▸ hop) hn hch
+    have h₁ := Node.Equiv.congr_op hop hn hch
     exact h₁.trans (ih h₁.wellTyped_right)
   | @congr op cs ds m hsize hop hwt' _ _ ihc ih =>
     have hwt := hwt'.elim (fun hc => ChildTyping.children_wellTyped hc hn) Node.allChecked_sound
     have hch : List.Forall₂ Node.Equiv cs.toList ds.toList :=
       forall₂_of_getElem hsize fun i hi => ihc i hi (hwt _ (Array.getElem_mem_toList hi))
-    have h₁ := Node.Equiv.congr (op.isChildCongruent_eq ▸ hop) hn hch
+    have h₁ := Node.Equiv.congr_op hop hn hch
     exact h₁.trans (ih h₁.wellTyped_right)
   | static p h _ ih =>
     have h₁ := ProvesEq.equiv (StaticProc.provesEq p _ _ h)

@@ -27,10 +27,8 @@ Not ported:
   constants.
 * lambdas, `HO_APPLY`, and beta reduction.
 
-Deviation: the children of a `distinct` with more than 10 children are not
-rewritten, since its shape has no congruence proof yet
-(`Op.isChildCongruent`). Smaller ones are expanded before their children
-are rewritten, as in cvc5.
+A `distinct` with at most 10 children is expanded before its children are
+rewritten, as in cvc5.
 -/
 
 namespace Telos

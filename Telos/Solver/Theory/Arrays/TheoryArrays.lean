@@ -84,7 +84,7 @@ def areDiseq (a b : Node) (ensureProof : Bool := false) : EEM Bool := do
 
 /-- The rewrite of a term built during solving. -/
 def rw (t : Node) : EEM Node := do
-  rewriteAt t { (← read).order with fresh := (← get).freshIds }
+  rewriteAt t (← numbered t)
 
 /-! ## The inference manager -/
 

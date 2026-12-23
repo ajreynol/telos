@@ -23,13 +23,14 @@ namespace Word
 /-- The first position at or after `start` where `t` occurs in `s`
 (`String::find`). -/
 def find (s t : List Nat) (start : Nat := 0) : Option Nat :=
-  (List.range (s.length + 1)).find? fun i => i ≥ start && t.isPrefixOf (s.drop i)
+  let i := LogosNative.native_str_indexof s t start
+  if i < 0 then none else some i.toNat
 
 /-- cvc5's `String::rfind`: the number of characters after the last
 occurrence of `t` in `s` (where `t` occurs in the reversed `s`). -/
 def rfind (s t : List Nat) : Option Nat :=
   if s.length < t.length then none else
-  (List.range (s.length - t.length + 1)).find? fun i => t.reverse.isPrefixOf (s.reverse.drop i)
+  find s.reverse t.reverse
 
 def pre (s : List Nat) (k : Nat) : List Nat := s.take k
 def suffix (s : List Nat) (k : Nat) : List Nat := s.drop (s.length - k)
@@ -165,15 +166,18 @@ def componentContains (ctn : Ctn) (isExt : Bool) (n1 n2 : List Node)
   | m :: ms =>
     if n1.length < n2.length then none else
     let diff := n1.length - n2.length
+    -- (for constant-time access)
+    let a1 := n1.toArray
+    let ams := ms.toArray
     (List.range (diff + 1)).findSome? fun i =>
-      match componentContainsBase ctn isExt n1[i]! m 1 (computeRemainder && remainderDir != 1) with
+      match componentContainsBase ctn isExt a1[i]! m 1 (computeRemainder && remainderDir != 1) with
       | none => none
       | some (rbFirst, _) =>
         -- the inner components must be equal, and the last a prefix
         let k := ms.length
-        let inner := (List.range (k - 1)).all fun j => n1[i + j + 1]! == ms[j]!
+        let inner := (List.range (k - 1)).all fun j => a1[i + j + 1]! == ams[j]!
         if !inner then none else
-        match componentContainsBase ctn isExt n1[i + k]! ms[k - 1]! (-1)
+        match componentContainsBase ctn isExt a1[i + k]! ams[k - 1]! (-1)
             (computeRemainder && remainderDir != -1) with
         | none => none
         | some (_, reLast) =>

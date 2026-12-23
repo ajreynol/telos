@@ -31,25 +31,15 @@ partial def assertFact (lit : Node) (fromSat : Bool := true) (to : Option Theory
   emit (.assert (← level) T lit)
   modify fun s => { s with factsAsserted := true,
                            used := if s.used.contains T then s.used else s.used.push T }
-  if T == .THEORY_UF then
-    modify fun s => { s with ufFacts := s.ufFacts.push lit }
-    markRelevant lit
-  if T == .THEORY_DATATYPES then
-    modify fun s => { s with dtFacts := s.dtFacts.push lit }
-    markRelevant lit
-  if T == .THEORY_SETS then
-    modify fun s => { s with setsFacts := s.setsFacts.push lit }
-    markRelevant lit
+  -- (whatever the theory: the term database reads the facts of all)
+  markRelevant lit
+  if T == .THEORY_UF then modify fun s => { s with ufFacts := s.ufFacts.push lit }
+  if T == .THEORY_DATATYPES then modify fun s => { s with dtFacts := s.dtFacts.push lit }
+  if T == .THEORY_SETS then modify fun s => { s with setsFacts := s.setsFacts.push lit }
   if T == .THEORY_ARRAYS then modify fun s => { s with arraysFacts := s.arraysFacts.push lit }
-  if T == .THEORY_STRINGS then
-    modify fun s => { s with stringsFacts := s.stringsFacts.push lit }
-    markRelevant lit
-  if T == .THEORY_ARITH then
-    modify fun s => { s with arithFacts := s.arithFacts.push lit }
-    markRelevant lit
-  if T == .THEORY_QUANTIFIERS then
-    modify fun s => { s with quantFacts := s.quantFacts.push lit }
-    markRelevant lit
+  if T == .THEORY_STRINGS then modify fun s => { s with stringsFacts := s.stringsFacts.push lit }
+  if T == .THEORY_ARITH then modify fun s => { s with arithFacts := s.arithFacts.push lit }
+  if T == .THEORY_QUANTIFIERS then modify fun s => { s with quantFacts := s.quantFacts.push lit }
   if c.satMode && T == .THEORY_BV then queueBvAtom atom
   -- BV uses the equality engine in lazy bit-blasting. Equalities participate
   -- in congruence as well as in the bit-blasted constraints.

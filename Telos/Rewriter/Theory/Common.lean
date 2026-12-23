@@ -330,9 +330,19 @@ def distinctDup (n : Node) (i j : Nat) : Option (Rw n) :=
     some ⟨Node.mkFalse, .semantic (.distinctDup i j) h (.refl _)⟩
   else none
 
-/-- The length of a string or sequence concatenation, by `str-len-concat-rec`. -/
+/-- The length of a string or sequence concatenation, by `str-len-concat-rec`,
+which takes off the first component. A long concatenation is split in two halves
+(by `aci_norm`): taking its components off one by one would build, and rewrite,
+all its suffixes. -/
 def byLenConcat (n : Node) : Option (Rw n) :=
-  lenConcatStatic n
+  let cs := (n.getChildren[0]?.map Node.getChildren).getD #[]
+  let halves : Option (Rw n) := do
+    if cs.size ≤ 16 then none
+    let half := fun ds => Node.mkNode .STRING_CONCAT ds
+    let g := half #[half (cs.extract 0 (cs.size / 2)), half (cs.extract (cs.size / 2) cs.size)]
+    let r ← Rw.congrArg n 0 fun c => if c.getKind == .STRING_CONCAT then byAci c g else none
+    r.next? lenConcatStatic
+  halves.orElse fun _ => lenConcatStatic n
 
 /-- The inclusion of two regular expressions, by `re-inter-inclusion` (with
 `inter`, from `(re.inter r (re.comp s))`) or `re-union-inclusion`, statically. -/

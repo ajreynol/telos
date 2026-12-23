@@ -1,3 +1,4 @@
+import Std.Data.HashSet
 import Std.Data.HashMap
 import Std.Data.TreeMap
 import Telos.Core.Node.Key
@@ -268,22 +269,27 @@ partial def numberFresh (o : NodeOrder) (fresh : FreshIds) (t : Node) : FreshIds
 /-- The nodes cvc5's arithmetic rewriter creates on the way to the rewrite of
 `t`, in order: for `(> a c)` (`c` an integer), `(<= a c)`, `(not (<= a c))`,
 then, rewriting the former, `(>= a c+1)` and `(not (>= a c+1))`. -/
-partial def rewriteIntermediates (acc : Array Node) (t : Node) : Array Node :=
-  match t with
-  | .app (.kind k) cs =>
-    let acc := cs.foldl rewriteIntermediates acc
-    match k, cs with
-    | .GT, #[a, .const (.integer c)] =>
-      let le := Node.app (.kind .LEQ) #[a, .const (.integer c)]
-      let ge := Node.app (.kind .GEQ) #[a, .const (.integer (c + 1))]
-      acc ++ #[le, .app (.kind .NOT) #[le], ge, .app (.kind .NOT) #[ge]]
-    | _, _ => acc
-  | _ => acc
+partial def rewriteIntermediates (t : Node) : Array Node :=
+  (go t (#[], {})).1
+where
+  /-- With the applications visited, each of which adds its nodes once. -/
+  go (t : Node) : Array Node × Std.HashSet Key → Array Node × Std.HashSet Key
+  | (acc, seen) => match t with
+    | .app (.kind k) cs =>
+      if seen.contains ⟨t⟩ then (acc, seen) else
+      let (acc, seen) := cs.foldl (fun s c => go c s) (acc, seen.insert ⟨t⟩)
+      match k, cs with
+      | .GT, #[a, .const (.integer c)] =>
+        let le := Node.app (.kind .LEQ) #[a, .const (.integer c)]
+        let ge := Node.app (.kind .GEQ) #[a, .const (.integer (c + 1))]
+        (acc ++ #[le, .app (.kind .NOT) #[le], ge, .app (.kind .NOT) #[ge]], seen)
+      | _, _ => (acc, seen)
+    | _ => (acc, seen)
 
 /-- `numberFresh` of `t`, then of the nodes its rewrite creates
 (`rewriteIntermediates`). -/
 def numberFreshRewrite (o : NodeOrder) (fresh : FreshIds) (t : Node) : FreshIds :=
-  (rewriteIntermediates #[] t).foldl o.numberFresh (o.numberFresh fresh t)
+  (rewriteIntermediates t).foldl o.numberFresh (o.numberFresh fresh t)
 
 /-- The order with the subterms of `t` that it does not number yet numbered
 after the others (`numberFresh`), as nodes a rewrite creates: children first,

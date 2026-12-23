@@ -1,3 +1,4 @@
+import Telos.Core.Node.Walk
 import Telos.Solver.Theory.Model
 import Telos.Frontend.PostAsserts
 import Telos.Rewriter.EvalForm
@@ -302,10 +303,10 @@ def evalAssertions (as : List Node) : List Node := [(evalForm (Preprocess.inputN
 /-- The model is accepted for the input, or for its form for evaluation, which is
 equivalent to it. -/
 def acceptsInput (M : Solver.Model) (as : List Node) (pre : PreparedAssertions)
-    (finiteModelFind mbqi : Bool) : Bool :=
-  acceptsPrepared M as pre finiteModelFind || (mbqi && Solver.satisfiesMbqi M as) ||
+    (finiteModelFind : Bool) : Bool :=
+  acceptsPrepared M as pre finiteModelFind || Solver.satisfiesMbqi M as ||
     let as' := evalAssertions as
-    M.satisfies as' || (mbqi && Solver.satisfiesMbqi M as')
+    M.satisfies as' || Solver.satisfiesMbqi M as'
 
 def answerModel (r : Solver.Result) (as : List Node) (pre : PreparedAssertions)
     (finiteModelFind : Bool) : Solver.Model :=
@@ -338,13 +339,14 @@ def modelWithChoices (as : List Node) (opts : Preprocess.PPOptions) (preprocess 
 engine's result. A conjunction of literals goes to the engine alone
 (`Solver.run`), and to the SAT solver too if a theory sends a lemma; anything
 else to the SAT solver and the engine (`Solver.runSat`), as do conjunctions
-with `viaSat`. -/
-def solveScriptWith {α : Type} (finish : PreparedAssertions → Solver.Result → α)
-    (sc : Script) (u : Preprocess.UserOptions) (eeEvents preprocess wantProof cvc5Order
-      viaSat triggerEvents events models : Bool) : Except String α := do
+with `viaSat`. With `models`, arrays reason as cvc5's do with `produce-models`.
+`used` is what an earlier attempt used of the resource limit. -/
+def solveScriptOnce (sc : Script) (u : Preprocess.UserOptions) (eeEvents preprocess wantProof cvc5Order
+      viaSat triggerEvents events models : Bool) (used : Nat := 0) :
+    Except String (PreparedAssertions × Solver.Result) := do
   let theories ← enabledTheories (sc.logic.getD "ALL")
   let (usortArrays, arraysEagerIndex, arraysOptLinear) :=
-    Solver.arraysOptionsOf (sc.logic.getD "ALL") (models || sc.produceModels)
+    Solver.arraysOptionsOf (sc.logic.getD "ALL") models
   let (opts, as) ← ppInput sc u
   let order := orderFor cvc5Order sc as
   let pre := prepareAssertions as opts preprocess order wantProof
@@ -370,7 +372,7 @@ def solveScriptWith {α : Type} (finish : PreparedAssertions → Solver.Result �
                                 fmfBound := u.fmfBound,
                                 mbqi := Option.guard (fun _ => u.mbqi) checkMbqiQuery,
                                 decision := Solver.decisionModeOf (sc.logic.getD "ALL") (u.decision <|> sc.decision),
-                                resourceLimit := u.resourceLimit,
+                                resourceLimit := u.resourceLimit.map (· - used),
                                 declOrder := (sc.symbols.flatMap (·.names)).zipIdx.foldl
                                   (fun m (x, i) => m.insert x i) {} }
   let r ← if useSat cfg out viaSat then pure (Solver.runSat cfg out) else do
@@ -382,7 +384,7 @@ def solveScriptWith {α : Type} (finish : PreparedAssertions → Solver.Result �
       Solver.runSat { cfg with resourceLimit := cfg.resourceLimit.map (· - r.resourcesUsed) } out else r)
   -- a `sat` stands only if its model satisfies the input assertions
   let accepts (M : Solver.Model) : Bool :=
-    acceptsInput M as pre u.finiteModelFind (u.mbqi || u.fmfBound || Quantifiers.Mbqi.hasBvBinder as)
+    acceptsInput M as pre u.finiteModelFind
   let r := if r.answer != .sat then r else
     let M := answerModel r as pre u.finiteModelFind
     if accepts M then { r with model := some M } else
@@ -390,22 +392,34 @@ def solveScriptWith {α : Type} (finish : PreparedAssertions → Solver.Result �
     | some M' => if accepts M' then { r with model := some M' } else
         rejectModel r (rejectionWhy sc.dtNames r M as out)
     | none => rejectModel r (rejectionWhy sc.dtNames r M as out)
-  return finish pre r
+  return (pre, r)
 
-/-- Solve a script and keep its preprocessing outputs for proof export. -/
+/-- Whether arrays may reason otherwise when models are produced. -/
+def hasArrays (as : List Node) : Bool :=
+  as.any fun a => a.anySubterm fun t => t.getKind == .STORE || t.getKind == .SELECT
+
+/-- `solveScriptOnce`, with cvc5's reasoning about arrays for `models`, or, if it
+is not given, without `produce-models` first: that is much faster on some inputs
+(it leaves out lemmas that only a model needs), and the model is checked anyway.
+If it is rejected, once more with it. -/
 def solveScriptPrepared (sc : Script) (u : Preprocess.UserOptions := {}) (eeEvents : Bool := false)
     (preprocess : Bool := true) (wantProof : Bool := false) (cvc5Order : Bool := true)
-    (viaSat : Bool := false) (triggerEvents : Bool := false) (events : Bool := true) (models : Bool := true) :
-    Except String (PreparedAssertions × Solver.Result) :=
-  solveScriptWith Prod.mk sc u eeEvents preprocess wantProof cvc5Order viaSat triggerEvents events models
+    (viaSat : Bool := false) (triggerEvents : Bool := false) (events : Bool := true)
+    (models : Option Bool := none) : Except String (PreparedAssertions × Solver.Result) := do
+  let once (models : Bool) (used : Nat) :=
+    solveScriptOnce sc u eeEvents preprocess wantProof cvc5Order viaSat triggerEvents events models used
+  let first ← once (models.getD false) 0
+  if models.isNone && first.2.why.any (·.isCertFailure) && hasArrays first.1.assertions then
+    once true first.2.resourcesUsed
+  else return first
 
 /-- Solve a script and return the assertions given to the engine with its result. -/
 def solveScript (sc : Script) (u : Preprocess.UserOptions := {}) (eeEvents : Bool := false)
     (preprocess : Bool := true) (wantProof : Bool := false) (cvc5Order : Bool := true)
-    (viaSat : Bool := false) (triggerEvents : Bool := false) (events : Bool := true) (models : Bool := true) :
-    Except String (List Node × Solver.Result) :=
-  solveScriptWith (fun pre result => (pre.assertions, result)) sc u eeEvents preprocess wantProof cvc5Order
-    viaSat triggerEvents events models
+    (viaSat : Bool := false) (triggerEvents : Bool := false) (events : Bool := true)
+    (models : Option Bool := none) : Except String (List Node × Solver.Result) := do
+  let (pre, r) ← solveScriptPrepared sc u eeEvents preprocess wantProof cvc5Order viaSat triggerEvents events models
+  return (pre.assertions, r)
 
 /-- Why the answer is `unknown`, with its code (`[code] detail`): it was not
 certified, or the solver did not decide it. -/
@@ -441,7 +455,7 @@ def theoryEvents (sc : Script) (u : Preprocess.UserOptions := {}) (eeEvents : Bo
     Except String (String × Option String × Option (Except String String)) := do
   -- (models as cvc5 makes them only with `produce-models`, which changes how
   -- arrays reason, `arraysOptionsOf`: telos makes one for every `sat`)
-  let (out, r) ← solveScript sc u eeEvents preprocess withProof cvc5Order viaSat triggerEvents (models := false)
+  let (out, r) ← solveScript sc u eeEvents preprocess withProof cvc5Order viaSat triggerEvents (models := some sc.produceModels)
   -- the skolems of the input, then those that lemmas introduced
   let σ := (namedSkolems sc.dtNames (out ++ r.events.toList.flatMap Event.nodes)).map fun (k, v, _) => (k, v)
   let lines := (r.events.toList.map fun e => (e.map (substSkolems σ)).print sc.dtNames).filter (· != "")

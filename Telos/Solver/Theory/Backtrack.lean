@@ -54,9 +54,10 @@ def popTo (k : Nat) : EngineM Unit := do
   let mut mb₀ := mb₀
   for k' in [0:log.size - sv.sharedLog] do
     match log[log.size - 1 - k']! with
-    | .atomTerms a old => at₀ := match old with
-      | some v => at₀.insert a v
-      | none => at₀.erase a
+    | .atomTerms a => at₀ := at₀.alter a fun
+      | some ts => if ts.size ≤ 1 then none else some ts.pop
+      | none => none
+    | .atomNotified a => modify fun s => { s with atomNotified := s.atomNotified.erase a }
     | .termTheories key old => tt₀ := match old with
       | some v => tt₀.insert key v
       | none => tt₀.erase key

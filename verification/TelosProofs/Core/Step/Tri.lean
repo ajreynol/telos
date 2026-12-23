@@ -1,5 +1,6 @@
 import TelosProofs.Core.Theory.Quantifiers.FreeVars
 import TelosProofs.Core.CondEquiv
+import TelosProofs.Core.DistinctCong
 import TelosProofs.Core.QuantCong
 import TelosProofs.Core.ChildTyping
 import TelosProofs.Core.Step.Semantic
@@ -55,12 +56,33 @@ noncomputable def AppShape.substCongruent : AppShape → Bool
   | .none => true
   | _ => false
 
-theorem Op.isChildCongruent_eq (op : Op) :
-    op.isChildCongruent = op.eoShape.isChildCongruent := by
+theorem Op.isChildCongruent_shape {op : Op} (h : op.isChildCongruent = true) :
+    op.eoShape.isChildCongruent = true ∨ op = .kind .DISTINCT := by
   cases op with
-  | kind k => cases k <;> rfl
-  | indexed k is => rw [Op.eoShape, indexedEoShape.eq_def]; split <;> rfl
-  | node k f => cases k <;> rfl
+  | kind k => cases k <;> first | exact .inr rfl | exact .inl h
+  | indexed k is => left; rw [Op.eoShape, indexedEoShape.eq_def]; split <;> rfl
+  | node k f => left; cases k <;> rfl
+
+/-- **Congruence** for the operators whose children are rewritten: by shape
+(`Node.Equiv.congr`), or the congruence of `distinct`. -/
+theorem Node.Equiv.congr_op [LogosFacts] {op : Op} (hop : op.isChildCongruent = true)
+    {cs ds : Array Node} (hwt : (Node.app op cs).WellTyped)
+    (h : List.Forall₂ Node.Equiv cs.toList ds.toList) :
+    (Node.app op cs).Equiv (Node.app op ds) := by
+  rcases Op.isChildCongruent_shape hop with hs | rfl
+  · exact Node.Equiv.congr hs hwt h
+  · rw [Node.equiv_iff_termEquiv, Node.toEo_app, Node.toEo_app]
+    have hwt' : HasSmtType ((Op.kind .DISTINCT).eoShape.toEo (cs.toList.map Node.toEo)) := by
+      have := hwt
+      unfold Node.WellTyped Node.smtType Node.toSmt at this
+      rw [Node.toEo_app] at this
+      exact this
+    have hc := condEquiv_distinct (Φ := fun _ => True) (xs := cs.toList.map Node.toEo)
+      (ys := ds.toList.map Node.toEo) (by
+        rw [List.forall₂_map_left_iff, List.forall₂_map_right_iff]
+        exact h.imp fun _ _ hcd => CondEquiv.of_equiv hcd) hwt'
+    exact (termEquiv_iff _ _).2 ⟨(hasBoolType_mkEq_iff _ _).1 hc.1,
+      fun M hM => (trueIn_mkEq_iff M _ _).1 (hc.2 M hM trivial)⟩
 
 private theorem headQuantFree_apply {f : Term} (h : headQuantFree f = true) (x : Term) :
     headQuantFree (.Apply f x) = true := by

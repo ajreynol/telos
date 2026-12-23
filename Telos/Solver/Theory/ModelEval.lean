@@ -1,3 +1,4 @@
+import Telos.Core.Theory.Strings.Search
 import Telos.Core.Node.Key
 import Telos.Solver.Theory.ModelSeq
 import Telos.Solver.Theory.Bv.BitBlast
@@ -359,15 +360,15 @@ of the string searched for. -/
 def combineStr (k : Kind) (vs : List MVal) : Option MVal :=
   match k, vs with
   | .STRING_CHARAT, [.str w, .int i] => some (.str (strExtract w i 1))
-  | .STRING_CONTAINS, [.str w, .str u] => some (.bool (decide (0 ≤ TRe.indexOf w (TRe.ofList u) 0)))
+  | .STRING_CONTAINS, [.str w, .str u] => some (.bool (decide (0 ≤ TRe.indexOfStr w u 0)))
   | .STRING_PREFIX, [.str u, .str w] => some (.bool ((MVal.str u).veq (.str (strExtract w 0 u.length))))
   | .STRING_SUFFIX, [.str u, .str w] =>
     some (.bool ((MVal.str u).veq (.str (strExtract w (w.length + -(u.length : Int)) u.length))))
   | .STRING_LT, [.str w, .str u] => some (.bool (strLt w u))
   | .STRING_LEQ, [.str w, .str u] => some (.bool ((MVal.str w).veq (.str u) || strLt w u))
-  | .STRING_INDEXOF, [.str w, .str u, .int i] => some (.int (TRe.indexOf w (TRe.ofList u) i))
+  | .STRING_INDEXOF, [.str w, .str u, .int i] => some (.int (TRe.indexOfStr w u i))
   | .STRING_INDEXOF_RE, [.str w, .re r, .int i] => some (.int (TRe.indexOf w r i))
-  | .STRING_REPLACE, [.str w, .str u, .str z] => some (.str (TRe.replace w (TRe.ofList u) z))
+  | .STRING_REPLACE, [.str w, .str u, .str z] => some (.str (TRe.replaceStr w u z))
   | .STRING_REPLACE_RE, [.str w, .re r, .str z] => some (.str (TRe.replace w r z))
   | .STRING_REPLACE_ALL, [.str w, .str u, .str z] => some (.str (TRe.replaceAll w (TRe.ofList u) z))
   | .STRING_REPLACE_RE_ALL, [.str w, .re r, .str z] => some (.str (TRe.replaceAll w r z))

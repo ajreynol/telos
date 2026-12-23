@@ -1,3 +1,4 @@
+import Telos.Core.Node.Walk
 import Std.Data.HashMap
 import Std.Data.HashSet
 import Telos.Preprocess.Pipeline
@@ -155,15 +156,23 @@ def addLemma (l : Option (Rw mkTrue)) : TppM Unit :=
 
 /-- Number the integer purification skolems before normalizing arithmetic
 products and bounds that use them. The traversal treats skolems as leaves. -/
-partial def numberIntegerSkolems (n : Node) : TppM Unit := do
-  let order := (← get).order
-  if order.isStructural then return
-  match n with
-  | .skolem .PURIFY _ =>
-    if n.typeHint == some .integer && (order.id? n).isNone then
-      modify fun s => { s.number n with newSkolems := s.newSkolems.push n }
-  | .app _ cs => cs.forM numberIntegerSkolems
-  | _ => pure ()
+def numberIntegerSkolems (n : Node) : TppM Unit := do
+  if (← get).order.isStructural then return
+  let mut seen : Std.HashSet Key := {}
+  -- (a stack, its top the first child)
+  let mut work := #[n]
+  while !work.isEmpty do
+    let cur := work.back!
+    work := work.pop
+    match cur with
+    | .skolem .PURIFY _ =>
+      if cur.typeHint == some .integer && ((← get).order.id? cur).isNone then
+        modify fun s => { s.number cur with newSkolems := s.newSkolems.push cur }
+    | .app _ cs =>
+      if !seen.contains ⟨cur⟩ then
+        seen := seen.insert ⟨cur⟩
+        work := work ++ cs.reverse
+    | _ => pure ()
 
 /-- `RemoveTermFormulas::runCurrent`: `n` replaced by its purification skolem,
 if it is a non-Boolean `ite`, or a Boolean term inside a term (`inTerm`) that is
@@ -195,11 +204,7 @@ def ppRewrite (n : Node) (eagerArithBvConv : Bool := false) : Option (Rw n × Op
   | _ => none
 
 /-- Whether `n` has a purification skolem. -/
-partial def hasPurify : Node → Bool
-  | .skolem .PURIFY _ => true
-  | .skolem _ cs => cs.any hasPurify
-  | .app _ cs => cs.any hasPurify
-  | _ => false
+def hasPurify (n : Node) : Bool := n.anySubterm (· matches .skolem .PURIFY _)
 
 /-- `preprocessWithProof`: `ppRewrite`, except for equalities, then rewriting. -/
 def preprocessWithProof (n : Node) : TppM (Rw n) := do

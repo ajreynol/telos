@@ -1,3 +1,4 @@
+import Telos.Core.Node.Walk
 import Telos.Solver.Theory.Arith.Nl.Ext.MonomialCheck
 
 /-!
@@ -43,9 +44,8 @@ def registerConstraint (atom : Node) : NlM Unit := do
   modify fun s => { s with cInfo := s.cInfo.insert ⟨atom⟩ infos, cMax := s.cMax.insert ⟨atom⟩ maxM }
 
 /-- `hasNewMonomials`: a monomial in `n` not among `existing`. -/
-partial def hasNewMonomials (n : Node) (existing : Array Node) : Bool :=
-  if isNlMult n then !existing.contains n
-  else n.getChildren.any (hasNewMonomials · existing)
+def hasNewMonomials (n : Node) (existing : Array Node) : Bool :=
+  n.anySubterm (fun t => isNlMult t && !existing.contains t) fun t => isNlMult t || t matches .skolem ..
 
 /-- `SortNonlinearDegree`: by degree, then node order. -/
 def sortByDegree (ms : Array Node) : NlM (Array Node) := do

@@ -3182,7 +3182,7 @@ theorem combineStr_sound_in (N : SmtModel) {k : Kind} {cs : Array Node} {vs : Li
        | (rw [toSmt_bin (op := UserOp.str_contains) rfl hs, show ∀ x y, __eo_to_smt (Term.Apply (Term.Apply (Term.UOp UserOp.str_contains) x) y)
             = SmtTerm.str_contains (__eo_to_smt x) (__eo_to_smt y) from fun _ _ => rfl, __smtx_model_eval.eq_def]
           simp only; rw [← Node.toSmt, ← Node.toSmt, h0, h1]
-          simp only [strV, __smtx_model_eval_str_contains, unpack_pack, native_seq_contains, native_seq_indexof, ← TRe.ofList_toS, TRe.indexOf_toS, boolV]; try rfl)
+          simp only [strV, __smtx_model_eval_str_contains, unpack_pack, native_seq_contains, native_seq_indexof, TRe.indexOfStr_eq, ← TRe.ofList_toS, TRe.indexOf_toS, boolV]; try rfl)
        | (rw [toSmt_bin (op := UserOp.str_prefixof) rfl hs, show ∀ x y, __eo_to_smt (Term.Apply (Term.Apply (Term.UOp UserOp.str_prefixof) x) y)
             = SmtTerm.str_prefixof (__eo_to_smt x) (__eo_to_smt y) from fun _ _ => rfl, __smtx_model_eval.eq_def]
           simp only; rw [← Node.toSmt, ← Node.toSmt, h0, h1]
@@ -3218,7 +3218,7 @@ theorem combineStr_sound_in (N : SmtModel) {k : Kind} {cs : Array Node} {vs : Li
             __eo_to_smt (Term.Apply (Term.Apply (Term.Apply (Term.UOp UserOp.str_indexof) x) y) z)
               = SmtTerm.str_indexof (__eo_to_smt x) (__eo_to_smt y) (__eo_to_smt z) from fun _ _ _ => rfl, __smtx_model_eval.eq_def]
           simp only; rw [← Node.toSmt, ← Node.toSmt, ← Node.toSmt, h0, h1, h2]
-          simp only [strV, intV, __smtx_model_eval_str_indexof, unpack_pack, native_seq_indexof, ← TRe.ofList_toS, TRe.indexOf_toS])
+          simp only [strV, intV, __smtx_model_eval_str_indexof, unpack_pack, native_seq_indexof, TRe.indexOfStr_eq, ← TRe.ofList_toS, TRe.indexOf_toS])
        | (rw [toSmt_tern (op := UserOp.str_indexof_re) rfl hs, show ∀ x y z,
             __eo_to_smt (Term.Apply (Term.Apply (Term.Apply (Term.UOp UserOp.str_indexof_re) x) y) z)
               = SmtTerm.str_indexof_re (__eo_to_smt x) (__eo_to_smt y) (__eo_to_smt z) from fun _ _ _ => rfl, __smtx_model_eval.eq_def]
@@ -3228,7 +3228,7 @@ theorem combineStr_sound_in (N : SmtModel) {k : Kind} {cs : Array Node} {vs : Li
             __eo_to_smt (Term.Apply (Term.Apply (Term.Apply (Term.UOp UserOp.str_replace) x) y) z)
               = SmtTerm.str_replace (__eo_to_smt x) (__eo_to_smt y) (__eo_to_smt z) from fun _ _ _ => rfl, __smtx_model_eval.eq_def]
           simp only; rw [← Node.toSmt, ← Node.toSmt, ← Node.toSmt, h0, h1, h2]
-          simp only [strV, __smtx_model_eval_str_replace, unpack_pack, elem_pack, native_seq_replace, ← TRe.ofList_toS, TRe.replace_toS])
+          simp only [strV, __smtx_model_eval_str_replace, unpack_pack, elem_pack, native_seq_replace, TRe.replaceStr_eq, ← TRe.ofList_toS, TRe.replace_toS])
        | (rw [toSmt_tern (op := UserOp.str_replace_re) rfl hs, show ∀ x y z,
             __eo_to_smt (Term.Apply (Term.Apply (Term.Apply (Term.UOp UserOp.str_replace_re) x) y) z)
               = SmtTerm.str_replace_re (__eo_to_smt x) (__eo_to_smt y) (__eo_to_smt z) from fun _ _ _ => rfl, __smtx_model_eval.eq_def]

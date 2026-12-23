@@ -1,0 +1,15 @@
+; The read over the store is an ite, lifted over the equality with null
+; (cvc5's computeProcessTerms).
+(set-logic AUFLIA)
+(declare-sort R 0)
+(declare-sort P 0)
+(declare-const null R)
+(declare-const p0 P)
+(declare-const p1 P)
+(declare-const ref (Array P R))
+(declare-fun ok (R) Bool)
+(assert (forall ((p P)) (or (= null (select (store ref p0 null) p)) (ok (select ref p)))))
+(assert (not (= p0 p1)))
+(assert (not (= null (select ref p1))))
+(assert (not (ok (select ref p1))))
+(check-sat)

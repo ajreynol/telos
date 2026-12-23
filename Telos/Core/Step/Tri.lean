@@ -55,10 +55,9 @@ def Op.childrenTypedOfParent : Op → Bool
   | .node .APPLY_TESTER _ | .node .APPLY_UPDATER _ => true
   | _ => false
 
-/-- Rewriting descends into term arguments. Binders have a separate rule,
-and a distinct list is rewritten as a whole. -/
+/-- Rewriting descends into term arguments. Binders have a separate rule. -/
 def Op.isChildCongruent : Op → Bool
-  | .kind k => !k.isQuantifier && k != .BOUND_VAR_LIST && k != .DISTINCT
+  | .kind k => !k.isQuantifier && k != .BOUND_VAR_LIST
   | _ => true
 
 /-- Every operator with the child-typing guarantee also admits

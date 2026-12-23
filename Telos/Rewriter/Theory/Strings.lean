@@ -167,17 +167,17 @@ def mkConcat : List Node → Node
 /-- The children of cvc5's `rewriteConcat` result: nested concatenations are
 spliced in, adjacent constants are merged, and empty constants are dropped. -/
 def concatNormChildren (cs : List Node) : List Node :=
-  let push (out : List Node) (pre : Option (List Nat)) : List Node :=
-    match pre with
-    | some w => if w.isEmpty then out else out ++ [mkWord w]
-    | none => out
+  -- (the words of the current run are joined once, at its end)
+  let push (out : Array Node) (run : Array (List Nat)) : Array Node :=
+    let w := run.toList.flatten
+    if w.isEmpty then out else out.push (mkWord w)
   let flat := cs.flatMap fun c => if c.getKind == .STRING_CONCAT then c.getChildren.toList else [c]
-  let (out, pre) := flat.foldl (init := (([] : List Node), (none : Option (List Nat))))
-    fun (out, pre) c =>
+  let (out, run) := flat.foldl (init := ((#[] : Array Node), (#[] : Array (List Nat))))
+    fun (out, run) c =>
       match word? c with
-      | some w => (out, some ((pre.getD []) ++ w))
-      | none => (push out pre ++ [c], none)
-  push out pre
+      | some w => (out, run.push w)
+      | none => ((push out run).push c, #[])
+  (push out run).toList
 
 /-- cvc5's `rewriteConcat`, certified: `aci_norm` to flatten and to group each
 run of constants into a concatenation of its own, `evaluate` for each group,
@@ -191,14 +191,11 @@ def rewriteConcat (n : Node) : Option (Rw n) := do
   if cs.all (·.isConst) then return ← byEvaluate n
   -- The flattened children, with each run of two or more constants grouped.
   let flat := cs.flatMap fun c => if c.getKind == .STRING_CONCAT then c.getChildren.toList else [c]
-  let runs : List (List Node) := flat.foldl (init := []) fun acc c =>
-    match acc.getLast?, c.isConst with
-    | some last, true =>
-      if last.all (·.isConst) then acc.dropLast ++ [last ++ [c]] else acc ++ [[c]]
-    | _, _ => acc ++ [[c]]
-  let grouped := runs.map fun run => match run with
-    | [c] => c
-    | run => mkNode .STRING_CONCAT run.toArray
+  let group (out : Array Node) (run : Array Node) : Array Node :=
+    if run.size ≤ 1 then out ++ run else out.push (mkNode .STRING_CONCAT run)
+  let (out, run) := flat.foldl (init := ((#[] : Array Node), (#[] : Array Node))) fun (out, run) c =>
+    if c.isConst then (out, run.push c) else ((group out run).push c, #[])
+  let grouped := (group out run).toList
   let g := mkConcat grouped
   let r ← aci n g
   -- Evaluate each group.
@@ -628,7 +625,8 @@ def rewriteContains (rw : (m : Node) → Rw m) (n : Node) : Option (Rw n) :=
         | _, _ => none,
       -- `CTN_STRIP_ENDPT`
       fun _ => (stripEndpoints rw n).map some,
-      fun _ => nc2.findSome? fun c =>
+      -- (each component once)
+      fun _ => nc2.eraseDups.findSome? fun c =>
         -- `CTN_CONCAT_COM_NON_CTN`
         if nc2.length > 1 && ctn a c == some false then
           some (byRuleE rw "str-contains-concat-find-contra" n)

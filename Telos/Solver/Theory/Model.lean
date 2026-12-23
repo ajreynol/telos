@@ -172,6 +172,35 @@ def relevantReads (ee : Uf.EE.EqualityEngine) (relevant : Std.HashSet Key) : Std
         work := work.push (x, j)
   return out
 
+/-- The reads of each class of arrays, `reads` (the classes of the indices and of
+the elements), with those that the theory did not make because arrays were
+optimized as linear (`State.optLinear`), as only a model needs them: a store has
+the reads of the array it is made from. They come first, so that its own reads
+replace them where the indices have the same value. -/
+partial def completeReads (ee : Uf.EE.EqualityEngine) (relevant : Node → Bool)
+    (reads : Std.HashMap Nat (List (Nat × Nat))) : Std.HashMap Nat (List (Nat × Nat)) := Id.run do
+  -- the classes of the arrays that the stores of each class are made from
+  let mut below : Std.HashMap Nat (List Nat) := {}
+  for h : i in [0:ee.nodes.size] do
+    if let .app (.kind .STORE) #[a, _, _] := ee.nodes[i] then
+      if ee.isInternal[i]! || !relevant ee.nodes[i] then continue
+      let some ra := (ee.nodeIds.get? ⟨a⟩).map (Uf.EE.find ee) | continue
+      let r := Uf.EE.find ee i
+      let bs := below.getD r []
+      if !bs.contains ra then below := below.insert r (ra :: bs)
+  let rec go (r : Nat) : StateM (Std.HashMap Nat (List (Nat × Nat))) (List (Nat × Nat)) := do
+    if let some rs := (← get).get? r then return rs
+    let own := reads.getD r []
+    -- (its own in the meantime, should it be below itself)
+    modify (·.insert r own)
+    let mut inherited := []
+    for b in below.getD r [] do inherited := inherited ++ (← go b)
+    let all := inherited.filter (fun (j, _) => !own.any (·.1 == j)) ++ own
+    modify (·.insert r all)
+    return all
+  let (_, all) := (below.keys.forM fun r => discard (go r)).run {}
+  return all.fold (fun m r rs => m.insert r rs) reads
+
 /-- **The values of the classes** of the equality engine, by representative,
 as cvc5's model builder gives them (`TheoryDatatypes::collectModelInfo`): a
 class of a datatype with a constructor term has the constructor applied to the
@@ -466,6 +495,8 @@ def classValues (ee : Uf.EE.EqualityEngine) (arith : Array (Node × Rat) := #[])
       if let (some xr, some jr) := (id? x, id? j) then
         let rs := reads.getD xr []
         if !rs.any (·.1 == jr) then reads := reads.insert xr (rs ++ [(jr, find i)])
+  if ee.arrays.optLinear then
+    reads := completeReads ee (fun t => termSet.all (·.contains ⟨t⟩)) reads
   -- the default of each class of arrays that may become equal
   -- (`d_mayEqualEqualityEngine`): the next value of the element type that no
   -- other such class has (`TypeSet::nextTypeEnum`), so that arrays that cannot

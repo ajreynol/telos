@@ -322,11 +322,13 @@ partial def evalStatic (t : Node) : Option (Rw t) :=
       r.next? fun m => match m.getChildren[i]? with
         | some c => if c.isConst then some (Rw.id m) else Rw.congrArg m i evalStatic
         | none => none
-  let v ← EvalConst.value r.1
-  if h : Profile.time "static: side conditions" (fun _ => "evaluate")
-      (fun _ => decide (EvalConst.Ok r.1 v)) = true then
-    some (r.trans ⟨v, .static .evalConst (show EvalConst.Ok r.1 v from of_decide_eq_true h) (.refl v)⟩)
-  else none
+  match hv : EvalConst.value r.1 with
+  | some v =>
+    if h : Profile.time "static: side conditions" (fun _ => "evaluate")
+        (fun _ => (Node.eqNode r.1 v).checkedBool) = true then
+      some (r.trans ⟨v, .static .evalConst (show EvalConst.Ok r.1 v from ⟨hv, h⟩) (.refl v)⟩)
+    else none
+  | none => none
 
 end RuleSpec
 

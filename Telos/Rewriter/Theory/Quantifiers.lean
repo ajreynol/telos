@@ -1,3 +1,4 @@
+import Telos.Core.Node.Walk
 import Telos.Core.Node.CheckedType
 import Telos.Rewriter.Theory.Common
 import Telos.Rewriter.Rewriter
@@ -34,6 +35,8 @@ in stages. Ported so far:
 * datatype variable expansion (`computeDtVarExpand`): split a variable with a
   negated constructor tester among the body's disjuncts (`quant-dt-split`);
 * conditional splitting (`computeCondSplit`, `condSplit`);
+* reads over stores as `ite`s, and `ite`s lifted over equalities
+  (`computeProcessTerms`, `processTerms`);
 * prenexing (`computePrenex`, cvc5's default `SIMPLE` mode, `prenex`): the
   quantifiers in positive positions of the body are pulled into the quantifier,
   certified by miniscoping backwards (`prenexRev`) and `quant-merge-prenex`.
@@ -767,8 +770,7 @@ def miniscope (n : Node) : Option (Rw n) := do
 /-! ### Prenexing (`COMPUTE_PRENEX`, cvc5's default `SIMPLE` mode) -/
 
 /-- Whether `n` contains a quantifier (cvc5's `hasClosure`). -/
-partial def hasQuant (n : Node) : Bool :=
-  (quant? n).isSome || n.getChildren.any hasQuant
+def hasQuant (n : Node) : Bool := n.anySubterm (fun t => (quant? t).isSome) (· matches .skolem ..)
 
 /-- The bound variables occurring free in `n`, and how many quantifiers of `n`
 bind each variable (as a tree). -/
@@ -999,8 +1001,61 @@ def varElimPats (rw : (m : Node) → Rw m) (n ipl : Node) : Option (Rw n) :=
           fun _ => viaStripped n (fun m => hasVar (bodyVars m) m) fun m =>
             (ineqElim rw m absent).map fun r => dropFrom (bodyVars r.1) r
 
+/-- A `select` over a `store`. -/
+def isSelectOverStore : Node → Bool
+  | .app (.kind .SELECT) #[.app (.kind .STORE) _, _] => true
+  | _ => false
+
+/-- An equality of `t` with an `ite` that becomes simpler lifted over it (the
+mode `simple` of `ite-lift-quant`): one of its branches is `t`, or is a constant
+as `t` is. -/
+def liftsIte (t ite : Node) : Bool :=
+  match ite with
+  | .app (.kind .ITE) #[_, a, b] =>
+    t.getKind != .ITE && (t == a || t == b || (t.isConst && (a.isConst || b.isConst)))
+  | _ => false
+
+/-- An equality with an `ite` to lift on its left (`liftsIte`). -/
+def liftsLeft : Node → Bool
+  | .app (.kind .EQUAL) #[a, b] => liftsIte b a
+  | _ => false
+
+/-- An equality with an `ite` to lift on its right. -/
+def liftsRight : Node → Bool
+  | .app (.kind .EQUAL) #[a, b] => liftsIte a b
+  | _ => false
+
+/-- The step of `computeProcessTerms` on a term whose children are processed: a
+`select` over a `store` is split on the equality of the indices
+(`array-read-over-write-split`), and with `lift` an `ite` is lifted over an
+equality (`eq-ite-lift`). -/
+def processTerm (lift : Bool) (n : Node) : Option (Rw n) :=
+  if isSelectOverStore n then byRule "array-read-over-write-split" n
+  else if lift && liftsLeft n then byRule "eq-ite-lift" n
+  else if lift && liftsRight n then (byRule "eq-symm" n).bind (·.next? (byRule "eq-ite-lift"))
+  else none
+
+/-- `processTerm` on the terms of `n`, below quantifiers too. -/
+partial def processBody (lift : Bool) (n : Node) : StateM CacheMap (Rw n) := do
+  if let some r := Cache.findIn (← get) n then return r
+  let r ← rewriteChildren (processBody lift) n
+  let r ← match processTerm lift r.1 with
+    -- (the `select` from the array below the `store` may be over a `store`)
+    | some s => pure (r.trans (s.trans (← rewriteChildren (processBody lift) s.1)))
+    | none => pure r
+  modify (·.insert ⟨n⟩ r)
+  return r
+
+/-- cvc5's `computeProcessTerms`: the reads over stores of the body as `ite`s, so
+that its patterns and instances are reads of the arrays themselves, and the
+`ite`s over equalities, for standard quantifiers. -/
+def processTerms (n : Node) (standard : Bool := true) : Option (Rw n) :=
+  let applies (t : Node) : Bool := isSelectOverStore t || (standard && (liftsLeft t || liftsRight t))
+  if !n.anySubterm applies then none else
+  congrBody? n fun b => ((processBody standard b).run' {}).run
+
 /-- `rewriteForall` on a quantifier with patterns (cvc5's `doOperation`): the
-steps that keep them (`COMPUTE_ELIM_SYMBOLS`, `COMPUTE_COND_SPLIT`, variable
+steps that keep them (`COMPUTE_ELIM_SYMBOLS`, `COMPUTE_PROCESS_TERMS`, `COMPUTE_COND_SPLIT`, variable
 elimination: `varElimPats`), those that drop them; no miniscoping or prenexing with a pattern
 (`miniscope-quant-user`, `prenex-quant-user` off), unless the body has no
 variable. -/
@@ -1022,6 +1077,7 @@ def rewriteForallPats (rw : (m : Node) → Rw m) (n : Node) (ipl : Node)
         -- (the list is kept when only unused variables go, a quantifier the
         -- result: `computeArgVec2`, `mkForAll`; a split drops it)
         fun _ => if structural then viaStripped n (fun _ => true) miniscope else none,
+        fun _ => processTerms n,
         fun _ => if structural && !strict then viaStripped n (fun _ => false) prenex else none,
         fun _ => if strict then none else varElimPats rw n ipl,
         fun _ => if strict then none else dtVarExpand n,
@@ -1036,7 +1092,8 @@ def rewriteForall (rw : (m : Node) → Rw m) (n : Node)
   | some (_, _, body) =>
     -- one the theory of strings made is not standard (`isStandard`)
     if n.isBoundedForall && !body.isConst then
-      respond .REWRITE_AGAIN_FULL <| firstOf [fun _ => congrBody? n Nnf.nnf, fun _ => condSplit n]
+      respond .REWRITE_AGAIN_FULL <| firstOf [fun _ => congrBody? n Nnf.nnf,
+        fun _ => processTerms n (standard := false), fun _ => condSplit n]
     else
     match mergePrenex n with
     | some ⟨m, h⟩ => ⟨.REWRITE_AGAIN_FULL, m, h⟩
@@ -1048,6 +1105,7 @@ def rewriteForall (rw : (m : Node) → Rw m) (n : Node)
         respond .REWRITE_AGAIN_FULL <| firstOf [
           fun _ => congrBody? n Nnf.nnf,  -- COMPUTE_ELIM_SYMBOLS
           fun _ => miniscope n,           -- COMPUTE_MINISCOPING
+          fun _ => processTerms n,        -- COMPUTE_PROCESS_TERMS
           fun _ => prenex n,              -- COMPUTE_PRENEX
           fun _ => varElim rw n,          -- COMPUTE_VAR_ELIMINATION
           fun _ => ineqElim rw n,         -- (its inequality part)

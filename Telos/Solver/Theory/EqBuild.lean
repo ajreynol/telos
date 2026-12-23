@@ -57,6 +57,9 @@ another asserted literal: that literal is then added to the assumptions. -/
 structure BuildState where
   A : Array Node
   paths : Std.HashMap Key SubPath
+  /-- The proofs made so far, by the ends of their paths (the cache of cvc5's
+  `getExplanation`), outside the proofs of internal facts. -/
+  proofs : Std.HashMap (Nat × Nat) EqProof := {}
 
 /-- The solver's caches for its certificates, kept for the whole run (in the
 engine's state): the rewrite cache, and the CPC proofs of the internal facts of
@@ -109,7 +112,7 @@ def pathTo (C : BuildCtx) (t : Node) : BuildM SubPath := do
   let lit := C.lits[j]!
   modify fun st =>
     let A := st.A.push lit
-    { A, paths := subtermPaths A st.paths (A.size - 1) }
+    { st with A, paths := subtermPaths A st.paths (A.size - 1) }
   let some p := (← get).paths.get? ⟨t⟩ | throw "a congruence term is not below its literal"
   return p
 
@@ -150,11 +153,17 @@ mutual
   fails if the builder cannot justify an edge. -/
   partial def proveIds (C : BuildCtx) (t₁ t₂ : Nat) : BuildM (Option EqProof) := do
     if t₁ == t₂ then return none
+    let cached := C.active.isEmpty
+    if cached then
+      if let some p := (← get).proofs.get? (t₁, t₂) then return some p
     let some path := findPath C.ee t₁ t₂ | throw "no path in the equality graph"
     let mut acc : Option EqProof := none
     for (cur, next, edge) in path do
       let p ← proveEdge C cur next edge
       acc := composeArg acc (some p)
+    if cached then
+      if let some p := acc then
+        modify fun st => { st with proofs := st.proofs.insert (t₁, t₂) p }
     return acc
 
   /-- A proof of `(nodes[cur], nodes[next])` for one edge. -/

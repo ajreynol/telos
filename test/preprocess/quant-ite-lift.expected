@@ -1,0 +1,16 @@
+;; post-asserts start
+(set-logic AUFLIA)
+(declare-sort R 0)
+(declare-sort P 0)
+(declare-fun null () R)
+(declare-fun p0 () P)
+(declare-fun p1 () P)
+(declare-fun ref () (Array P R))
+(declare-fun ok (R) Bool)
+(assert (forall ((p P)) (let ((_let_1 (select ref p))) (or (ok _let_1) (= p0 p) (= null _let_1)))))
+(assert (not (= p0 p1)))
+(assert (not (= null (select ref p1))))
+(assert (not (ok (select ref p1))))
+(assert true)
+(check-sat)
+;; post-asserts end

@@ -734,14 +734,15 @@ private theorem queryBinding {bs : List Binding} (hn : (bs.map bindingKey).Nodup
 
 /-- The sub-solver is a run of the solver on the query's assertions. (A lemma, as
 the elaborator would unfold the solver to see it.) -/
-private theorem mbqiSubsolve_eq (q : Node) : ∃ c, mbqiSubsolve q = runSat c (mbqiAssertions q) := by
+private theorem mbqiSubsolve_eq (q : Node) (limit : Option Nat) :
+    ∃ c, mbqiSubsolve q limit = runSat c (mbqiAssertions q) := by
   unfold mbqiSubsolve
   generalize Quantifiers.Mbqi.groundTheories q = g
   obtain ⟨arith, bv⟩ := g
   exact ⟨_, rfl⟩
 
-private theorem checkQuery [LogosFacts] (N : SmtModel) (hN : model_wf N) (p : Node)
-    (ht : HasBoolType p.toEo) (h : (mbqiSubsolve (Node.notNode p)).answer = .unsat) :
+private theorem checkQuery [LogosFacts] (N : SmtModel) (hN : model_wf N) (p : Node) (limit : Option Nat)
+    (ht : HasBoolType p.toEo) (h : (mbqiSubsolve (Node.notNode p) limit).answer = .unsat) :
     value N p = .Boolean true := by
   obtain ⟨b, hb⟩ := LogosFacts.eval_bool N _ hN ht
   cases b with
@@ -793,7 +794,7 @@ private theorem checkQuery [LogosFacts] (N : SmtModel) (hN : model_wf N) (p : No
     change SmtValueRel (value N input) (value N out) at hr
     rw [hiv, hc] at hr
     have hov : TrueIn N out.toEo := hc.trans (congrArg SmtValue.Boolean (valueRel_bool hr).symm)
-    obtain ⟨c', hc'⟩ := mbqiSubsolve_eq f
+    obtain ⟨c', hc'⟩ := mbqiSubsolve_eq f limit
     rw [hc'] at h
     apply runSat_refutes _ _ h N hN
     intro t hm
@@ -805,14 +806,15 @@ private theorem checkUniversal [LogosFacts] (M : Model) (vs : Array Node) (body 
     (hne : vs.isEmpty = false) (bs : List Binding) (hbs : bindings vs = some bs)
     (p : Node)
     (hp : specialize M bs.reverse Model.fuel body = some p)
-    (ht : HasBoolType p.toEo) (hquery : (mbqiSubsolve (Node.notNode p)).answer = .unsat)
+    (ht : HasBoolType p.toEo) {limit : Option Nat}
+    (hquery : (mbqiSubsolve (Node.notNode p) limit).answer = .unsat)
     (hM : model_wf (toSmtModel M)) :
     value (toSmtModel M) (Node.mkNode .FORALL #[Node.mkNode .BOUND_VAR_LIST vs, body]) =
       .Boolean true := by
   obtain ⟨hvs, hb, hd⟩ := bindings_ok hbs
   have hbody (N : SmtModel) (hN : model_wf N) (hs : Source M N) : value N body = .Boolean true := by
     have hspec := specialize_sound M N (queryModel N bs) bs.reverse hs hN (queryBinding hd hb N) _ _ _ hp
-    exact hspec.1.2.trans (checkQuery _ (queryModel_wf hN bs) p ht hquery)
+    exact hspec.1.2.trans (checkQuery _ (queryModel_wf hN bs) p _ ht hquery)
   have hall := checkBinders M body hbody vs.toList hvs (toSmtModel M) hM ⟨rfl, fun _ _ => rfl⟩
   have hbvl : (Node.mkNode .BOUND_VAR_LIST vs).toEo = eoList (vs.toList.map Node.toEo) := by
     change (Node.app (.kind .BOUND_VAR_LIST) vs).toEo = _
@@ -837,7 +839,8 @@ private theorem checkUniversal [LogosFacts] (M : Model) (vs : Array Node) (body 
   rfl
 
 private theorem query_sound [LogosFacts] {M : Model} {a : Node} {q : Query}
-    (hq : query M a = some q) (h : (mbqiSubsolve q.formula).answer = .unsat)
+    (hq : query M a = some q) {limit : Option Nat}
+    (h : (mbqiSubsolve q.formula limit).answer = .unsat)
     (hM : model_wf (toSmtModel M)) : TrueIn (toSmtModel M) a.toEo := by
   unfold query at hq
   split at hq
@@ -876,7 +879,7 @@ theorem satisfiesMbqi_sound [LogosFacts] {M : Model} {as : List Node} (h : satis
   · cases hq : query M a with
     | none => simp [hq] at hs
     | some q =>
-      have hu : (mbqiSubsolve q.formula).answer = .unsat := by simpa [hq] using hs
+      have hu : (mbqiSubsolve q.formula (some mbqiCheckLimit)).answer = .unsat := by simpa [hq] using hs
       exact query_sound hq hu hM
 
 end Telos.Solver.Quantifiers.Mbqi

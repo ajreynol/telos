@@ -2264,7 +2264,7 @@ private def pullUpSteps (k : Kind) (name : String) : Bool := Id.run do
     (r.rule matches .bv_xor_ones | .bv_concat_merge_const | .bv_mult_pow2_1 | .bv_mult_pow2_2)
 
 #guard staticRule "bv-ult-ones" (bin .BITVECTOR_ULT word (bv 8 255))
-  (bin .DISTINCT word (mkIndexedNode .INT_TO_BITVECTOR #[8] #[int 255]))
+  (bin .DISTINCT word (bv 8 255))
 #guard (byRule "bv-ult-ones" (bin .BITVECTOR_ULT word (bv 8 254))).isNone
 #guard (byRule "bv-ult-ones" (bin .BITVECTOR_ULT word (bv 4 15))).isNone
 

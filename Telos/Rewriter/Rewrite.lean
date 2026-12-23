@@ -50,7 +50,7 @@ def theoryRewriterAt (o : NodeOrder := {}) (depth : Nat) (strictUserPatterns : B
   match depth with
   | 0 => fun t => match t with
     | .THEORY_ARRAYS =>
-      .arrays (rewriteWith (fun _ => baseTheoryRewriterWith (.strings Rw.id o) o strictUserPatterns) indexFuel known)
+      .arrays (rewriteWith (fun _ => baseTheoryRewriterWith (.strings Rw.id o) o strictUserPatterns) indexFuel known) o
     | .THEORY_QUANTIFIERS =>
       .quantifiers (rewriteWith (fun _ => baseTheoryRewriterWith (.strings Rw.id o) o strictUserPatterns)
         indexFuel known) strictUserPatterns
@@ -59,7 +59,7 @@ def theoryRewriterAt (o : NodeOrder := {}) (depth : Nat) (strictUserPatterns : B
     let strings := TheoryRewriter.strings
       (rewriteWith (fun known => theoryRewriterAt o k strictUserPatterns known) indexFuel known) o
     fun t => match t with
-    | .THEORY_ARRAYS => .arrays (rewriteWith (fun _ => baseTheoryRewriterWith strings o strictUserPatterns) indexFuel known)
+    | .THEORY_ARRAYS => .arrays (rewriteWith (fun _ => baseTheoryRewriterWith strings o strictUserPatterns) indexFuel known) o
     | .THEORY_QUANTIFIERS =>
       .quantifiers (rewriteWith (fun _ => baseTheoryRewriterWith strings o strictUserPatterns) indexFuel known)
         strictUserPatterns

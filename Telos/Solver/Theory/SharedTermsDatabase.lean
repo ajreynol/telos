@@ -20,9 +20,28 @@ def Config.typeTheory (c : Config) (T : TypeNode) : Theory :=
 solvers handle. -/
 def isFiniteType (T : TypeNode) : Bool := DType.isFiniteType T
 
-def theoryBit (T : Theory) : Nat := 1 <<< (Theory.all.idxOf T)
+/-- A set of theories is a number, with a bit for each. -/
+def theoryBit : Theory → Nat
+  | .THEORY_BUILTIN => 1
+  | .THEORY_BOOL => 2
+  | .THEORY_UF => 4
+  | .THEORY_ARITH => 8
+  | .THEORY_BV => 16
+  | .THEORY_ARRAYS => 32
+  | .THEORY_DATATYPES => 64
+  | .THEORY_SETS => 128
+  | .THEORY_STRINGS => 256
+  | .THEORY_QUANTIFIERS => 512
 
-def hasTheory (set : Nat) (T : Theory) : Bool := (set >>> (Theory.all.idxOf T)) % 2 == 1
+def hasTheory (set : Nat) (T : Theory) : Bool := set &&& theoryBit T != 0
+
+/-- The type of a term. `Node.typeHint` goes down a chain of `store`s, `select`s
+or skolems each time, so the type kept in the node comes first for those. -/
+def sharedType (n : Node) : Option TypeNode :=
+  match n with
+  | .app (.kind .STORE) _ | .app (.kind .SELECT) _ | .skolem .. =>
+    n.checkedType.orElse fun _ => n.typeHint
+  | _ => n.typeHint
 
 /-- `isAlreadyVisited` of the preregistration visitor. -/
 def isAlreadyVisited (c : Config) (visited : Nat) (cur parent : Node) : Bool :=
@@ -32,7 +51,7 @@ def isAlreadyVisited (c : Config) (visited : Nat) (cur parent : Node) : Bool :=
   else
     let pt := c.theoryOf parent
     if !hasTheory visited pt then false
-    else match cur.typeHint with
+    else match sharedType cur with
       | some T => if ct == pt && !isFiniteType T then true else hasTheory visited (c.typeTheory T)
       | none => ct == pt
 
@@ -68,13 +87,15 @@ def addSharedTerm (atom term : Node) (theories : Nat) : EngineM Unit := do
   let s ← get
   match s.termTheories.get? k with
   | none =>
-    let old := s.atomTerms.get? ⟨atom⟩
     modify fun s => { s with
-      atomTerms := s.atomTerms.insert ⟨atom⟩ ((old.getD #[]).push term),
+      atomTerms := s.atomTerms.alter ⟨atom⟩ fun old => some ((old.getD #[]).push term),
       termTheories := s.termTheories.insert k theories,
-      sharedLog := (s.sharedLog.push (.atomTerms ⟨atom⟩ old)).push (.termTheories k none) }
+      atomNotified := s.atomNotified.erase ⟨atom⟩,
+      sharedLog := (s.sharedLog.push (.atomTerms ⟨atom⟩)).push (.termTheories k none) }
   | some old =>
+    if theories ||| old == old then return
     modify fun s => { s with termTheories := s.termTheories.insert k (theories ||| old),
+                             atomNotified := s.atomNotified.erase ⟨atom⟩,
                              sharedLog := s.sharedLog.push (.termTheories k (some old)) }
 
 /-- `SharedSolver::preNotifySharedFact`: the theories sharing the terms of the
@@ -82,12 +103,15 @@ atom, not yet notified, are notified (`Theory::addSharedTerm`, which makes them
 trigger terms of the central equality engine), and so is the shared terms
 database (`markNotified`). -/
 def preNotifySharedFact (atom : Node) : EngineM Unit := do
+  -- (every one of them was, since the atom was last asserted)
+  if (← get).atomNotified.contains ⟨atom⟩ then return
   let some terms := (← get).atomTerms.get? ⟨atom⟩ | return
   for term in terms do
     let s ← get
     let all := s.termTheories.getD (⟨atom⟩, ⟨term⟩) 0
     let old := s.notified.get? ⟨term⟩
     let newly := all ^^^ (all &&& old.getD 0)
+    if newly == 0 then continue
     -- `Theory::addSharedTerm`, of each theory: `notifySharedTerm` (arithmetic
     -- sets the term up), then the trigger term, for the theories with an
     -- equality engine
@@ -108,11 +132,12 @@ def preNotifySharedFact (atom : Node) : EngineM Unit := do
       if (T == .THEORY_UF || T == .THEORY_DATATYPES || arith || sets || strs || arrs || bv) then
         withEE (Uf.EE.addTriggerTerm term T.tag)
     -- `SharedTermsDatabase::markNotified`: the trigger terms again
-    if newly != 0 then
-      modify fun s => { s with notified := s.notified.insert ⟨term⟩ (newly ||| old.getD 0),
-                               sharedLog := s.sharedLog.push (.notified ⟨term⟩ old) }
-      for T in Theory.all do
-        if hasTheory newly T then withEE (Uf.EE.addTriggerTerm term T.tag)
+    modify fun s => { s with notified := s.notified.insert ⟨term⟩ (newly ||| old.getD 0),
+                             sharedLog := s.sharedLog.push (.notified ⟨term⟩ old) }
+    for T in Theory.all do
+      if hasTheory newly T then withEE (Uf.EE.addTriggerTerm term T.tag)
+  modify fun s => { s with atomNotified := s.atomNotified.insert ⟨atom⟩,
+                           sharedLog := s.sharedLog.push (.atomNotified ⟨atom⟩) }
 
 /-- Add a registered atom to the roots of the explanations. -/
 def addRoot (atom : Node) : EngineM Unit := do

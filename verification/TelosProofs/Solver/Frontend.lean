@@ -49,6 +49,24 @@ namespace Frontend
 
 open Preprocess
 
+/-- `solveScript`'s result is that of one of its attempts. -/
+theorem solveScript_once {sc : Script} {u : UserOptions} {ee pp wp co vs te ev : Bool} {mo : Option Bool}
+    {out : List Node} {r : Solver.Result} (h : solveScript sc u ee pp wp co vs te ev mo = .ok (out, r)) :
+    ∃ m used pre, solveScriptOnce sc u ee pp wp co vs te ev m used = .ok (pre, r) ∧ out = pre.assertions := by
+  simp only [solveScript, solveScriptPrepared, bind, Except.bind, pure, Except.pure] at h
+  split at h
+  · simp at h
+  · rename_i x hx
+    simp only [Except.ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    split at hx
+    · simp at hx
+    · rename_i first hf
+      split at hx
+      · exact ⟨_, _, _, hx, rfl⟩
+      · obtain rfl := Except.ok.inj hx
+        exact ⟨_, _, _, hf, rfl⟩
+
 /-- **Correctness of `unsat`.** If telos answers `unsat` on a script whose
 assertions are Boolean, no well-formed model satisfies the input assertions. -/
 theorem solveScript_unsat (sc : Script) (u : UserOptions) (ee pp wp co vs te ev : Bool)
@@ -59,7 +77,9 @@ theorem solveScript_unsat (sc : Script) (u : UserOptions) (ee pp wp co vs te ev 
   intro M hM hv
   have hout := engineAssertions_sound hM as opts pp (orderFor co sc as) hb hv
   rw [← prepareAssertions_assertions as opts pp (orderFor co sc as) wp] at hout
-  simp only [solveScript, solveScriptWith, hin, bind, Except.bind, pure, Except.pure] at h
+  obtain ⟨m, used, pre, h', rfl⟩ := solveScript_once h
+  replace h := h'
+  simp only [solveScriptOnce, hin, bind, Except.bind, pure, Except.pure] at h
   split at h
   · simp at h
   · split at h

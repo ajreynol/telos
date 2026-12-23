@@ -38,32 +38,30 @@ def subtermPaths (A : Array Node) (m : Std.HashMap Key SubPath := {}) (start : N
 /-- The edges of a path from `t₁` to `t₂` in the equality graph, in order, as
 (source, target, edge), by the breadth-first search of `getExplanation`. -/
 def findPath (ee : EqualityEngine) (t₁ t₂ : Nat) : Option (Array (Nat × Nat × Edge)) := Id.run do
-  let mut queue : Array (Nat × Option Nat × Nat) := #[(t₁, none, 0)]
+  -- the queue, in three arrays: a node, one more than the edge that reached it
+  -- (0 for the first), and the entry it was reached from
+  let mut nodes : Array Nat := #[t₁]
+  let mut edges : Array Nat := #[0]
+  let mut prevs : Array Nat := #[0]
   let mut idx := 0
-  while idx < queue.size do
-    let (cur, curEdge, _) := queue[idx]!
-    let mut e := ee.graph[cur]!
+  while idx < nodes.size do
+    let curEdge := edges[idx]!
+    let mut e := ee.graph[nodes[idx]!]!
     while h : e.isSome do
       let eid := e.get h
       let edge := ee.edges[eid]!
-      let backward := match curEdge with
-        | some ce => (eid ||| 1) == (ce ||| 1)
-        | none => false
-      if !backward then
+      if curEdge == 0 || (eid ||| 1) != ((curEdge - 1) ||| 1) then
         if edge.node == t₂ then
-          let mut out : Array (Nat × Nat × Edge) := #[(cur, t₂, edge)]
+          let mut out : Array (Nat × Nat × Edge) := #[(nodes[idx]!, t₂, edge)]
           let mut ci := idx
-          let mut fuel := queue.size
-          while fuel > 0 do
-            fuel := fuel - 1
-            let (n, reach, prev) := queue[ci]!
-            match reach with
-            | some r =>
-              out := out.push ((queue[prev]!).1, n, ee.edges[r]!)
-              ci := prev
-            | none => break
+          while edges[ci]! != 0 do
+            let prev := prevs[ci]!
+            out := out.push (nodes[prev]!, nodes[ci]!, ee.edges[edges[ci]! - 1]!)
+            if prev < ci then ci := prev else break
           return some out.reverse
-        queue := queue.push (edge.node, some eid, idx)
+        nodes := nodes.push edge.node
+        edges := edges.push (eid + 1)
+        prevs := prevs.push idx
       e := edge.next
     idx := idx + 1
   return none

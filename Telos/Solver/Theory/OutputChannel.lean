@@ -151,23 +151,15 @@ def assertShared (T : Theory) (lit : Node) : EngineM Unit := do
   modify fun s => { s with factsAsserted := true,
                            used := if s.used.contains T then s.used else s.used.push T }
   emit (.assert (← level) T norm)
+  markRelevant norm
   if T == .THEORY_ARITH then
     modify fun s => { s with sharedArith := s.sharedArith.insert ⟨norm⟩,
-                             sharedLog := s.sharedLog.push (.sharedArith ⟨norm⟩) }
-  if T == .THEORY_DATATYPES then
-    modify fun s => { s with dtFacts := s.dtFacts.push norm }
-    markRelevant norm
-  if T == .THEORY_SETS then
-    modify fun s => { s with setsFacts := s.setsFacts.push norm }
-    markRelevant norm
+                             sharedLog := s.sharedLog.push (.sharedArith ⟨norm⟩),
+                             arithFacts := s.arithFacts.push norm }
+  if T == .THEORY_DATATYPES then modify fun s => { s with dtFacts := s.dtFacts.push norm }
+  if T == .THEORY_SETS then modify fun s => { s with setsFacts := s.setsFacts.push norm }
   if T == .THEORY_ARRAYS then modify fun s => { s with arraysFacts := s.arraysFacts.push norm }
-  if T == .THEORY_STRINGS then
-    modify fun s => { s with stringsFacts := s.stringsFacts.push norm }
-    markRelevant norm
-  if T == .THEORY_ARITH then
-    modify fun s => { s with arithFacts := s.arithFacts.push norm }
-    markRelevant norm
-
+  if T == .THEORY_STRINGS then modify fun s => { s with stringsFacts := s.stringsFacts.push norm }
 
 /-- Process the notes of the central equality engine
 (`EqEngineManagerCentral`): its propagations and conflicts are

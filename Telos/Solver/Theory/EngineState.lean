@@ -141,7 +141,9 @@ structure NlValues where
 /-- An undo entry of the shared terms database and the propagation marks (cvc5's
 context-dependent maps). -/
 inductive SharedUndo where
-  | atomTerms (atom : Key) (old : Option (Array Node))
+  /-- A shared term was added to those of the atom, the last. -/
+  | atomTerms (atom : Key)
+  | atomNotified (atom : Key)
   | termTheories (k : Key × Key) (old : Option Nat)
   | notified (t : Key) (old : Option Nat)
   | marked (lit : Key)
@@ -252,6 +254,8 @@ structure State where
   each atom, the theories that share each, and those already notified. -/
   atomTerms : Std.HashMap Key (Array Node) := {}
   termTheories : Std.HashMap (Key × Key) Nat := {}
+  /-- The atoms whose shared terms were all notified (`preNotifySharedFact`). -/
+  atomNotified : Std.HashSet Key := {}
   notified : Std.HashMap Key Nat := {}
   /-- The literals propagated to the SAT solver, and those asserted to the
   central equality engine's theories (`d_propagationMap`, by target). -/

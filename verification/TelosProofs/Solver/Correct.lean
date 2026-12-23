@@ -163,11 +163,11 @@ theorem evalAssertions_sound {N : SmtModel} {as : List Node} (hb : ∀ a ∈ as,
 
 /-- A model that the solver accepts for its input shows that it is satisfiable. -/
 theorem acceptsInput_sound {M : Solver.Model} {as : List Node} {opts : PPOptions} {pp : Bool} {o : NodeOrder}
-    {keepProof finiteModelFind mbqi : Bool} (hb : ∀ a ∈ as, HasBoolType a.toEo)
-    (h : acceptsInput M as (prepareAssertions as opts pp o keepProof) finiteModelFind mbqi = true) :
+    {keepProof finiteModelFind : Bool} (hb : ∀ a ∈ as, HasBoolType a.toEo)
+    (h : acceptsInput M as (prepareAssertions as opts pp o keepProof) finiteModelFind = true) :
     ∃ N, model_wf N ∧ TrueIn N (inputNode as).toEo := by
-  simp only [acceptsInput, Bool.or_eq_true, Bool.and_eq_true] at h
-  rcases h with (h | ⟨-, h⟩) | h | ⟨-, h⟩
+  simp only [acceptsInput, Bool.or_eq_true] at h
+  rcases h with (h | h) | h | h
   · exact acceptsPrepared_sound hb h
   · exact ⟨_, Solver.Quantifiers.Mbqi.satisfiesMbqi_sound h⟩
   · have hwf := (Solver.satisfies_sound h).1
@@ -186,7 +186,9 @@ theorem solveScript_sat (sc : Script) (u : UserOptions) (ee pp wp co vs te ev : 
     (hs : r.answer = .sat) {opts : PPOptions} {as : List Node}
     (hin : ppInput sc u = .ok (opts, as)) (hb : ∀ a ∈ as, HasBoolType a.toEo) :
     ∃ M, model_wf M ∧ TrueIn M (inputNode as).toEo := by
-  simp only [solveScript, solveScriptWith, hin, bind, Except.bind, pure, Except.pure] at h
+  obtain ⟨m, used, pre, h', rfl⟩ := solveScript_once h
+  replace h := h'
+  simp only [solveScriptOnce, hin, bind, Except.bind, pure, Except.pure] at h
   split at h
   · simp at h
   · -- whichever solved it, the answer is `sat` only if the model satisfies the
@@ -195,12 +197,10 @@ theorem solveScript_sat (sc : Script) (u : UserOptions) (ee pp wp co vs te ev : 
         let pre := prepareAssertions as opts pp o wp
         let M := answerModel r0 as pre u.finiteModelFind
         (if r0.answer != .sat then r0 else
-          if acceptsInput M as pre u.finiteModelFind
-              (u.mbqi || u.fmfBound || Solver.Quantifiers.Mbqi.hasBvBinder as) then
+          if acceptsInput M as pre u.finiteModelFind then
             { r0 with model := some M } else
           match alt with
-          | some M' => if acceptsInput M' as pre u.finiteModelFind
-              (u.mbqi || u.fmfBound || Solver.Quantifiers.Mbqi.hasBvBinder as) then
+          | some M' => if acceptsInput M' as pre u.finiteModelFind then
               { r0 with model := some M' } else rejectModel r0 w
           | none => rejectModel r0 w).answer = .sat →
           ∃ M, model_wf M ∧ TrueIn M (inputNode as).toEo := by
@@ -250,7 +250,9 @@ theorem solve_ok {sc : Script} {u : UserOptions} {vs : Bool} {a : Solver.Answer}
 theorem solveScript_ppInput {sc : Script} {u : UserOptions} {ee pp wp co vs te ev : Bool}
     {out : List Node} {r : Solver.Result} (h : solveScript sc u ee pp wp co vs te ev = .ok (out, r)) :
     ∃ opts as, ppInput sc u = .ok (opts, as) := by
-  simp only [solveScript, solveScriptWith, bind, Except.bind, pure, Except.pure] at h
+  obtain ⟨m, used, pre, h', rfl⟩ := solveScript_once h
+  replace h := h'
+  simp only [solveScriptOnce, bind, Except.bind, pure, Except.pure] at h
   split at h
   · simp at h
   · split at h

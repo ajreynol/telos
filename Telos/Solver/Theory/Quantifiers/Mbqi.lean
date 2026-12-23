@@ -119,14 +119,6 @@ def query (M : Model) (q : Node) : Option Query := do
     if !p.checkedBool then none else
       return { vars := (bs.map (·.2)).toArray, formula := Node.notNode p }
 
-/-- A final candidate with bit-vector universal conjuncts can use the ground
-counterexample checker even when MBQI is disabled during search. -/
-def hasBvBinder (as : List Node) : Bool :=
-  as.any fun a => a.conjuncts.any fun
-    | .app (.kind .FORALL) #[.app (.kind .BOUND_VAR_LIST) vs, _] =>
-      vs.any fun v => v.typeHint.any TypeNode.isBitVector
-    | _ => false
-
 /-- The arithmetic and bit-vector theories used by a specialized query. -/
 def groundTheories (q : Node) : Bool × Bool := Id.run do
   let mut arith := false

@@ -1894,7 +1894,8 @@ tables and solves the ground counterexample query. The subsolver handles
 Boolean logic, linear integer and real arithmetic, and bit-vectors. A
 counterexample produces a certified `QUANTIFIERS_INST_MBQI` instance. The
 model checker also uses checked refutations of these queries for universal
-conjuncts in a final candidate, including bit-vector candidates from CEGQI.
+conjuncts in every final candidate, with or without `--mbqi`, each within a
+fixed number of rounds (`mbqiCheckLimit`).
 `TelosProofs/Solver/Theory/Quantifiers/Mbqi.lean` proves that each refutation validates its
 conjunct in the candidate model. CEGQI defaults off with MBQI and can still
 be set explicitly. MBQI enumeration and nested quantifier bodies are outside
@@ -2216,9 +2217,11 @@ equivalence (expert). Ported in `Telos/Solver/Theory/Arrays/TheoryArrays.lean`, 
   quantifier-free or has no UF (`Env::setUninterpretedSortOwner`, which changes
   `theoryOf`); no eager index splitting with UF and arithmetic,
   quantifier-free; no linear optimization when models are produced. telos makes
-  a model for every `sat`, so it solves without the linear optimization (as
-  cvc5 with `--produce-models`), but compares events (`--theory-events`) with
-  cvc5's default.
+  a model for every `sat`, but solves with the linear optimization first, which
+  searches far less on some inputs (`solveScriptPrepared`): the model builder
+  adds the reads that it leaves out (`completeReads`: a store has the reads of
+  the array it is made from), and the model is checked. If it is rejected, telos
+  solves once more without the optimization, as cvc5 does with `--produce-models`.
 - **The engine.** Arrays explains its own propagations
   (`Theory::expUsingCentralEqualityEngine`): an equality asserted to it is
   marked apart from the central equality engine's theories and also goes to the

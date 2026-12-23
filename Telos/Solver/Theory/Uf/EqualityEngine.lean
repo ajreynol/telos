@@ -553,7 +553,15 @@ def notifyTriggerTermEquality (tag : Nat) (t₁ t₂ : Node) (value : Bool) : EE
   -- cvc5 orients by node ids, the older term first: approximated by the order
   -- in which the engine met the terms
   let ids := (← get).nodeIds
-  let (a, b) := if (← read).cvc5Order && ageLt ids t₂ t₁ (← read).declOrder (← read).order then (t₂, t₁) else (t₁, t₂)
+  let c ← read
+  let older : Bool := c.cvc5Order &&
+    -- (by the numbers of the terms made during solving too, if they have them;
+    -- not a constant made then, which cvc5 has had since the declarations)
+    let o := { c.order with fresh := (← get).freshIds }
+    match (if t₁.isConst || t₂.isConst then none else o.id? t₁), o.id? t₂ with
+    | some i, some j => j < i
+    | _, _ => ageLt ids t₂ t₁ c.declOrder c.order
+  let (a, b) := if older then (t₂, t₁) else (t₁, t₂)
   let eq := Node.eqNode a b
   let lit := if value then eq else Node.notNode eq
   if (← get).teConflict then return false

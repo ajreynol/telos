@@ -47,10 +47,10 @@ partial def orientEqs (ids : Std.HashMap Key Nat) (n : Node) (decl : Std.HashMap
   match n with
   | .app (.kind .EQUAL) #[l, r] =>
     if l.typeHint == some .boolean then .app (.kind .EQUAL) #[orientEqs ids l decl, orientEqs ids r decl]
-    -- (an arithmetic equality is oriented by its normal form, a set or string
-    -- equality by node order, by the rewriter)
+    -- (an arithmetic equality is oriented by its normal form, a set, string or
+    -- array equality by node order, by the rewriter)
     else if l.typeHint == some .integer || l.typeHint == some .real then n
-    else if (match l.typeHint with | some (.set _) | some .string => true | _ => false) then n
+    else if (match l.typeHint with | some (.set _) | some .string | some (.array ..) => true | _ => false) then n
     else if Uf.EE.ageLt ids r l decl then Node.eqNode r l else n
   | .app (.kind k) cs =>
     if Cnf.isConnective n || k == .NOT then .app (.kind k) (cs.map (orientEqs ids · decl)) else n
@@ -180,7 +180,7 @@ partial def sharedVisit (atom : Node) : EngineM Unit := do
       if cur != parent then
         let pt := c.theoryOf parent
         ths := ths.push pt
-        match cur.typeHint with
+        match sharedType cur with
         | some T => if ct != pt || isFiniteType T then ths := ths.push (c.typeTheory T)
         | none => pure ()
       for T in ths do

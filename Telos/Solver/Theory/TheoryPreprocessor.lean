@@ -1,3 +1,4 @@
+import Telos.Core.Node.Walk
 import Telos.Solver.Theory.AssertFact
 
 /-!
@@ -33,35 +34,39 @@ def skolemOfDefinition (f : Node) : Option Node :=
   | _ => none
 
 /-- The lemma has what term formula removal purifies: a non-Boolean `ite`, or
-a Boolean term (not a constant) inside a term. -/
-partial def hasTermFormula (n : Node) (inTerm : Bool := false) : Bool :=
-  (n.getKind == .ITE && n.typeHint != some .boolean) ||
-  (inTerm && n.typeHint == some .boolean && !n.isConst && !isPurifySkolem n) ||
-  (!n.getKind.isQuantifier &&
-    n.getChildren.any (hasTermFormula · (inTerm || Preprocess.hasNestedTermChildren n)))
+a Boolean term (not a constant) inside a term. Each subterm is visited once
+inside a term and once outside one. -/
+def hasTermFormula (n : Node) (inTerm : Bool := false) : Bool := Id.run do
+  let mut seen : Std.HashSet (Key × Bool) := {}
+  let mut work := #[(n, inTerm)]
+  while !work.isEmpty do
+    let (cur, inTerm) := work.back!
+    work := work.pop
+    if seen.contains (⟨cur⟩, inTerm) then continue
+    seen := seen.insert (⟨cur⟩, inTerm)
+    let isBool := cur.typeHint == some .boolean
+    if (cur.getKind == .ITE && !isBool) || (inTerm && isBool && !cur.isConst && !isPurifySkolem cur) then
+      return true
+    if cur.getKind.isQuantifier then continue
+    let below := inTerm || Preprocess.hasNestedTermChildren cur
+    for c in cur.getChildren do work := work.push (c, below)
+  return false
+
+/-- Not to be searched for what preprocessing eliminates. -/
+private def opaqueTerm (n : Node) : Bool :=
+  n.getKind.isQuantifier || n matches .skolem ..
 
 /-- Whether `n` has an operator that the theory of arithmetic's `ppRewrite`
 eliminates, not below quantifiers. -/
-def hasArithOperator (n : Node) : Bool := Id.run do
-  let mut seen : Std.HashSet Key := {}
-  let mut work := #[n]
-  while !work.isEmpty do
-    let cur := work.back!
-    work := work.pop
-    if seen.contains ⟨cur⟩ then continue
-    seen := seen.insert ⟨cur⟩
-    let k := cur.getKind
-    if k == .FORALL || k == .EXISTS then continue
-    if k == .INTS_DIVISION || k == .INTS_DIVISION_TOTAL || k == .INTS_MODULUS || k == .INTS_MODULUS_TOTAL ||
-        k == .DIVISION || k == .DIVISION_TOTAL || k == .ABS || k == .TO_INTEGER || k == .IS_INTEGER then return true
-    match cur with
-    | .app _ cs => work := work ++ cs
-    | _ => pure ()
-  return false
+def hasArithOperator (n : Node) : Bool :=
+  n.anySubterm (stop := opaqueTerm) fun t => match t.getKind with
+    | .INTS_DIVISION | .INTS_DIVISION_TOTAL | .INTS_MODULUS | .INTS_MODULUS_TOTAL
+    | .DIVISION | .DIVISION_TOTAL | .ABS | .TO_INTEGER | .IS_INTEGER => true
+    | _ => false
 
 /-- Conversions that UF's eager preprocessing expands. -/
-partial def hasBvConversion (n : Node) : Bool :=
-  Uf.conversionKind n.getKind || (!n.getKind.isQuantifier && n.getChildren.any hasBvConversion)
+def hasBvConversion (n : Node) : Bool :=
+  n.anySubterm (Uf.conversionKind ·.getKind) opaqueTerm
 
 /-- `TheoryPreprocessor::preprocessLemma`: the lemma with its term formulas
 removed (and the theories' `ppRewrite`), certified; the lemmas of the

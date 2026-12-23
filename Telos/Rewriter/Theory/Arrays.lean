@@ -15,12 +15,12 @@ rules for arrays:
 * `store` of the array's own `select` is the array (`array-store-self`), and a
   `store` over a `store` to the same index replaces it (`array-store-overwrite`);
 * in post-rewriting, a `store` over a `store` to a distinct constant index that
-  comes later in the term order is swapped below it (`array-store-swap`), so
+  comes later in the order of node ids is swapped below it (`array-store-swap`), so
   that the indices of a chain of `store`s are sorted. cvc5 moves the `store` down
   the chain at once; telos swaps once and rewrites again (`REWRITE_AGAIN_FULL`),
   which reaches the same normal form;
 * equalities of arrays: `true` for equal sides (`eq-refl`), and in
-  post-rewriting oriented by the term order (`eq-symm`).
+  post-rewriting oriented by the order of node ids (`eq-symm`).
 
 Deviations from cvc5:
 
@@ -33,8 +33,6 @@ Deviations from cvc5:
 * Constant arrays (`store_all`, `((as const (Array Int Int)) 0)`) have no CPC
   counterpart in Logos, so `select` over them and the normalization of constant
   arrays are not ported.
-* cvc5 orders indices and the sides of equalities by node id; telos by its term
-  order (`Node.lt`).
 -/
 
 namespace Telos
@@ -93,7 +91,8 @@ def rewriteSelect (eqRw : (m : Node) → Rw m) (pre : Bool) (n : Node) : Rewrite
   else ⟨.REWRITE_DONE, r.1, r.2⟩
 
 /-- cvc5's `postRewrite` and `preRewrite` for `store`. -/
-def rewriteStore (eqRw : (m : Node) → Rw m) (pre : Bool) (n : Node) : RewriteResponse n :=
+def rewriteStore (eqRw : (m : Node) → Rw m) (pre : Bool) (n : Node) (o : NodeOrder := {}) :
+    RewriteResponse n :=
   match n.getChildren with
   | #[a, i, v] =>
     -- store(a, i, select(a, i)) = a
@@ -120,23 +119,23 @@ def rewriteStore (eqRw : (m : Node) → Rw m) (pre : Bool) (n : Node) : RewriteR
           | none => .done n
         -- store(store(a, j, w), i, v) = store(store(a, i, v), j, w) when i
         -- comes before j
-        | .distinctConsts => if !pre && i.lt j then swap (byRule "array-store-swap" n) else .done n
+        | .distinctConsts => if !pre && o.lt i j then swap (byRule "array-store-swap" n) else .done n
         | .distinctBy p =>
-          if !pre && i.lt j then swap (byTemplatePrem .arrayStoreSwap [t, j, i, w, v] p n)
+          if !pre && o.lt i j then swap (byTemplatePrem .arrayStoreSwap [t, j, i, w, v] p n)
           else .done n
         | .unknown => .done n
       | _, _ => .done n
   | _ => .done n
 
 /-- cvc5's rewrites of equalities of arrays. -/
-def rewriteEqual (pre : Bool) (n : Node) : RewriteResponse n :=
+def rewriteEqual (o : NodeOrder) (pre : Bool) (n : Node) : RewriteResponse n :=
   match n.getChildren with
   | #[a, b] =>
     if a == b then
       match byRule "eq-refl" n with
       | some ⟨m, h⟩ => ⟨.REWRITE_DONE, m, h⟩
       | none => .done n
-    else if !pre && b.lt a then
+    else if !pre && o.lt b a then
       match byRule "eq-symm" n with
       | some ⟨m, h⟩ => ⟨.REWRITE_DONE, m, h⟩
       | none => .done n
@@ -145,19 +144,19 @@ def rewriteEqual (pre : Bool) (n : Node) : RewriteResponse n :=
 
 /-- The rewrite of `n`, with `eqRw` the rewriter for the equalities of
 indices (cvc5's `mkEqNode`). -/
-def rewrite (eqRw : (m : Node) → Rw m) (pre : Bool) (n : Node) : RewriteResponse n :=
+def rewrite (o : NodeOrder) (eqRw : (m : Node) → Rw m) (pre : Bool) (n : Node) : RewriteResponse n :=
   match n.getKind with
   | .SELECT => rewriteSelect eqRw pre n
-  | .STORE => rewriteStore eqRw pre n
-  | .EQUAL => rewriteEqual pre n
+  | .STORE => rewriteStore eqRw pre n o
+  | .EQUAL => rewriteEqual o pre n
   | _ => .done n
 
 end ArraysRewriter
 
 /-- cvc5's `TheoryArraysRewriter`, with `eqRw` the rewriter for equalities of
-indices. -/
-def TheoryRewriter.arrays (eqRw : (m : Node) → Rw m) : TheoryRewriter where
-  preRewrite := ArraysRewriter.rewrite eqRw true
-  postRewrite := ArraysRewriter.rewrite eqRw false
+indices, and `o` the order of node ids. -/
+def TheoryRewriter.arrays (eqRw : (m : Node) → Rw m) (o : NodeOrder := {}) : TheoryRewriter where
+  preRewrite := ArraysRewriter.rewrite o eqRw true
+  postRewrite := ArraysRewriter.rewrite o eqRw false
 
 end Telos

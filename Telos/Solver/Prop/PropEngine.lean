@@ -479,7 +479,7 @@ instance : TheoryProxy PropM where
       let p ← getThe PropState
       let lvl ← onEngine (return (← get).level)
       match Cnf.getNode? p.eng.cnf l with
-      | some n => dbgTrace s!"(decide {lvl} {if req then "theory" else "sat"} {n.toSmtLib})" fun _ => pure ()
+      | some n => dbgTrace s!"(decide {lvl} {if req then "theory" else "sat"} {n.toSmtLibLet {}})" fun _ => pure ()
       | none => pure ()
 
 /-! ## Solving -/
@@ -1111,12 +1111,12 @@ for the original query variables. -/
 def mbqiAssertions (q : Node) : List Node :=
   [(Preprocess.preprocessCert [q] {}).1]
 
-def mbqiSubsolve (q : Node) : Result :=
+def mbqiSubsolve (q : Node) (resourceLimit : Option Nat := none) : Result :=
   let (arith, bv) := Quantifiers.Mbqi.groundTheories q
   let logic := if bv then (if arith then "QF_BVLIRA" else "QF_BV") else "QF_LIRA"
   let theories := if bv then (enabledTheories logic).toOption.getD [] else [.THEORY_BOOL, .THEORY_ARITH]
   let c : Config := { theories, events := false, pureArith := !bv, pureBv := bv && !arith,
-                      arith := arithOptionsOf logic, decision := decisionModeOf logic }
+                      arith := arithOptionsOf logic, decision := decisionModeOf logic, resourceLimit }
   runSat c (mbqiAssertions q)
 
 def checkMbqiQuery (q : Quantifiers.Mbqi.Query) : Quantifiers.Mbqi.Answer :=
@@ -1133,12 +1133,15 @@ def checkMbqiQuery (q : Quantifiers.Mbqi.Query) : Quantifiers.Mbqi.Answer :=
     return .instanceAt terms
   | .unknown => .unknown
 
+/-- The rounds of the search for a counterexample to one universal. -/
+def mbqiCheckLimit : Nat := 20000
+
 /-- Check each original assertion, using a refutation of the counterexample
 query for universals that ordinary evaluation does not settle. -/
 def satisfiesMbqi (M : Model) (as : List Node) : Bool :=
   let input := Preprocess.inputNode as
   M.constsOk && M.tablesOk && input.andShapeOk && input.checkedBool &&
     input.conjuncts.all fun a => M.satisfies [a] ||
-    ((Quantifiers.Mbqi.query M a).any fun q => (mbqiSubsolve q.formula).answer == .unsat)
+    ((Quantifiers.Mbqi.query M a).any fun q => (mbqiSubsolve q.formula (some mbqiCheckLimit)).answer == .unsat)
 
 end Telos.Solver
