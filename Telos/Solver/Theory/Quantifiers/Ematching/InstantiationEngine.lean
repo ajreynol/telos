@@ -47,7 +47,10 @@ abbrev GM := StateT GSt EM
 @[inline] def inConflict : GM Bool := return (← get).rd.inConflict
 
 @[inline] def gen (g : Nat) : GM Gen := return (← get).gens[g]!
-@[inline] def modGen (g : Nat) (f : Gen → Gen) : GM Unit := modify fun s => { s with gens := s.gens.modify g f }
+/-- Apply `f` to the generator `g`. (Neither inlined nor specialized, so that it is
+changed in place; see `QDyn.modMg`.) -/
+@[noinline, nospecialize] def GSt.modGen (g : Nat) (f : Gen → Gen) (s : GSt) : GSt := { s with gens := s.gens.modify g f }
+@[inline] def modGen (g : Nat) (f : Gen → Gen) : GM Unit := modify (·.modGen g f)
 
 /-- `InstMatch::set`: a variable already set must be equal. -/
 @[inline] def imSet (i : Nat) (n : Node) : GM Bool := do

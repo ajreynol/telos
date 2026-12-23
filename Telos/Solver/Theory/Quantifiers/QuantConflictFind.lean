@@ -360,7 +360,12 @@ abbrev QM := ReaderT QEnv (StateT QSt M)
 @[inline] def modD (f : QDyn → QDyn) : QM Unit := modify fun s => { s with d := f s.d }
 @[inline] def mgS (g : Nat) : QM MGStatic := return (← qi).mgs[g]!
 @[inline] def mgD (g : Nat) : QM MGDyn := return (← dyn).mg[g]!
-@[inline] def modMg (g : Nat) (f : MGDyn → MGDyn) : QM Unit := modD fun d => { d with mg := d.mg.modify g f }
+/-- Apply `f` to the match generator `g`. (Neither inlined nor specialized, so that
+the generator is changed in place: with `f` inlined, Lean's code tests whether the
+generator is shared before it takes it out of the array, and always copies it.) -/
+@[noinline, nospecialize] def QDyn.modMg (g : Nat) (f : MGDyn → MGDyn) (d : QDyn) : QDyn :=
+  { d with mg := d.mg.modify g f }
+@[inline] def modMg (g : Nat) (f : MGDyn → MGDyn) : QM Unit := modD (·.modMg g f)
 @[inline] def ctx : QM Ctx := liftM (read : M Ctx)
 @[inline] def lt : QM (Node → Node → Bool) := return (← ctx).lt
 

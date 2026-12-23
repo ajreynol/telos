@@ -125,6 +125,14 @@ structure TriggerInfo where
   polarity : Bool
   deriving Inhabited
 
+/-! Updates in place, not inlined: in `xs.modify i fun n => { n with .. }`, Lean's
+code tests whether the element is shared before it takes the element out of the
+array, and so always allocates a new one. -/
+
+@[noinline] def ENode.setFind (c : Nat) (n : ENode) : ENode := { n with find := c }
+@[noinline] def ENode.setUseList (u : Option Nat) (n : ENode) : ENode := { n with useList := u }
+@[noinline] def Trigger.setClass (c : Nat) (t : Trigger) : Trigger := { t with classId := c }
+
 /-- What the engine tells its owner, in order (`EqualityEngineNotify`). -/
 inductive Note where
   | newClass (t : Node)
@@ -416,7 +424,7 @@ def usedIn (id funId : Nat) : EEM Unit :=
     let u := s.useNodes.size
     let old := s.enodes[id]!.useList
     { s with useNodes := s.useNodes.push { app := funId, next := old }
-             enodes := s.enodes.modify id fun n => { n with useList := some u } }
+             enodes := s.enodes.modify id (ENode.setUseList (some u)) }
 
 /-- `newApplicationNode`: the application of `t₁` to `t₂` (or their equality),
 for the term `original`; merged by congruence with an existing application of
@@ -651,7 +659,7 @@ def merge (c₁ c₂ : Nat) : EEM (Array Nat × Bool) := do
   let mut fired : Array Nat := #[]
   let mut cur := c₂
   repeat
-    modify fun s => { s with enodes := s.enodes.modify cur fun n => { n with find := c₁ } }
+    modify fun s => { s with enodes := s.enodes.modify cur (ENode.setFind c₁) }
     let mut t := (← get).nodeTriggers[cur]!
     while h : t.isSome do
       let tid := t.get h
@@ -659,7 +667,7 @@ def merge (c₁ c₂ : Nat) : EEM (Array Nat × Bool) := do
       let trig := s.triggers[tid]!
       let other := s.triggers[tid ^^^ 1]!
       if other.classId != trig.classId then
-        modify fun s => { s with triggers := s.triggers.modify tid fun x => { x with classId := c₁ } }
+        modify fun s => { s with triggers := s.triggers.modify tid (Trigger.setClass c₁) }
         if other.classId == c₁ then fired := fired.push tid
       t := trig.next
     cur := (← get).enodes[cur]!.next
@@ -1203,7 +1211,7 @@ def undoMerge (s : EqualityEngine) (c₁ c₂ : Nat) : EqualityEngine := Id.run 
   let mut fuel := s.enodes.size
   while fuel > 0 do
     fuel := fuel - 1
-    s := { s with enodes := s.enodes.modify cur fun n => { n with find := c₂ } }
+    s := { s with enodes := s.enodes.modify cur (ENode.setFind c₂) }
     let mut t := s.nodeTriggers[cur]!
     let mut tf := s.triggers.size
     while tf > 0 do
@@ -1211,7 +1219,7 @@ def undoMerge (s : EqualityEngine) (c₁ c₂ : Nat) : EqualityEngine := Id.run 
       match t with
       | none => break
       | some tid =>
-        s := { s with triggers := s.triggers.modify tid fun x => { x with classId := c₂ } }
+        s := { s with triggers := s.triggers.modify tid (Trigger.setClass c₂) }
         t := s.triggers[tid]!.next
     cur := s.enodes[cur]!.next
     if cur == c₂ then break
@@ -1266,7 +1274,7 @@ def backtrack (s : EqualityEngine) (c : Counters) : EqualityEngine := Id.run do
         -- remove the application from the use lists of its arguments, b then a
         for x in [orig.b, orig.a] do
           let top := s.useNodes[s.useNodes.size - 1]!
-          s := { s with enodes := s.enodes.modify x fun n => { n with useList := top.next },
+          s := { s with enodes := s.enodes.modify x (ENode.setUseList top.next),
                         useNodes := s.useNodes.pop }
     let n := c.nodes
     s := { s with toEvaluate := s.toEvaluate.shrink n }

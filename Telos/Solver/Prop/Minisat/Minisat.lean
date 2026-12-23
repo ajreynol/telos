@@ -350,6 +350,26 @@ def detachClause (s : Solver) (cr : CRef) : Solver :=
   if c.removable then { s with learntsLiterals := s.learntsLiterals - c.lits.size }
   else { s with clausesLiterals := s.clausesLiterals - c.lits.size }
 
+/-! Updates in place, not inlined: in `xs.modify i fun d => { d with .. }`, Lean's
+code tests whether the element is shared before it takes the element out of the
+array, and so always allocates a new one (for a clause, with a copy of its
+literals). -/
+
+@[noinline] private def VarData.unassign (d : VarData) : VarData := { d with trailIndex := -1 }
+
+/-- Exchange the first two literals of `c`, `falseLit` and `first`. -/
+@[noinline] private def Clause.swapWatches (first falseLit : Lit) (c : Clause) : Clause :=
+  let lits := c.lits
+  let c := { c with lits := #[] }
+  { c with lits := (lits.set! 0 first).set! 1 falseLit }
+
+/-- `l`, the literal in position `k`, becomes the watch in position 1 in place of
+`falseLit`; `first` is the other watch. -/
+@[noinline] private def Clause.moveWatch (first falseLit l : Lit) (k : Nat) (c : Clause) : Clause :=
+  let lits := c.lits
+  let c := { c with lits := #[] }
+  { c with lits := ((lits.set! 0 first).set! 1 l).set! k falseLit }
+
 /-- `removeClause`. -/
 def removeClause (s : Solver) (cr : CRef) : Solver :=
   let s := detachClause s cr
@@ -399,7 +419,7 @@ private def unassign (activity : FloatArray) (decision : Array Bool) (trail : Ar
         else polarity
       let heap := if !heap.inHeap x && decision[x]! then heap.insert activity x else heap
       unassign activity decision trail lim (assigns.set! x .undef)
-        (vardata.modify x fun d => { d with trailIndex := -1 }) polarity heap c
+        (vardata.modify x VarData.unassign) polarity heap c
 
 /-- `cancelUntil`: backtrack to decision level `lvl`. -/
 def cancelUntil (lvl : Nat) : m Unit := do
@@ -736,20 +756,11 @@ private partial def scan (theory : Array Bool) (level : Nat) (clauses : Array Cl
       let k := if firstValue == .tt then c.size else findWatch assigns c 2
       if k < c.size then
         let l := c[k]!
-        let clauses := clauses.modify cr fun cl =>
-          let lits := cl.lits
-          let cl := { cl with lits := #[] }
-          let lits := if swap then lits.set! 0 first else lits
-          { cl with lits := (lits.set! 1 l).set! k falseLit }
+        let clauses := clauses.modify cr (Clause.moveWatch first falseLit l k)
         scan theory level clauses (watches.modify l.neg.x (·.push w)) assigns vardata trail qhead p
           ws (i + 1) kept props
       else
-        let clauses := if swap then
-            clauses.modify cr fun cl =>
-              let lits := cl.lits
-              let cl := { cl with lits := #[] }
-              { cl with lits := (lits.set! 0 first).set! 1 falseLit }
-          else clauses
+        let clauses := if swap then clauses.modify cr (Clause.swapWatches first falseLit) else clauses
         let ws := if kept != i || first != wt.blocker then ws.set! kept w else ws
         if firstValue == .tt then
           scan theory level clauses watches assigns vardata trail qhead p ws (i + 1) (kept + 1) props

@@ -34,6 +34,18 @@ structure Entry where
   coeff : Rat := 0
   deriving Inhabited, Repr
 
+/-! The updates of an entry are functions of their own, not inlined, so that they
+change it in place. Lean compiles `xs.modify i fun e => { e with f := x }` to code
+that tests whether the element is shared before it takes the element out of the
+array; so it always finds it shared, and allocates a new one. -/
+
+@[noinline] def Entry.setNextRow (x : Nat) (e : Entry) : Entry := { e with nextRow := x }
+@[noinline] def Entry.setNextCol (x : Nat) (e : Entry) : Entry := { e with nextCol := x }
+@[noinline] def Entry.setPrevRow (x : Nat) (e : Entry) : Entry := { e with prevRow := x }
+@[noinline] def Entry.setPrevCol (x : Nat) (e : Entry) : Entry := { e with prevCol := x }
+@[noinline] def Entry.setCoeff (x : Rat) (e : Entry) : Entry := { e with coeff := x }
+@[noinline] def Entry.clear (e : Entry) : Entry := { e with row := noEntry, col := noEntry }
+
 def Entry.blank (e : Entry) : Bool := e.row == noEntry
 
 /-- `MatrixVector`: the head of a list, and its length. -/
@@ -108,8 +120,8 @@ private def rowInsert (m : Tableau) (r id : Nat) : Tableau :=
   let rows := m.rows
   let m := { m with entries := #[], rows := #[] }
   let v := rows[r]!
-  let entries := entries.modify id fun e => { e with nextRow := v.head }
-  let entries := if v.head != noEntry then entries.modify v.head fun e => { e with prevRow := id } else entries
+  let entries := entries.modify id (Entry.setNextRow v.head)
+  let entries := if v.head != noEntry then entries.modify v.head (Entry.setPrevRow id) else entries
   { m with entries, rows := rows.set! r { head := id, size := v.size + 1 } }
 
 private def colInsert (m : Tableau) (c id : Nat) : Tableau :=
@@ -117,8 +129,8 @@ private def colInsert (m : Tableau) (c id : Nat) : Tableau :=
   let cols := m.cols
   let m := { m with entries := #[], cols := #[] }
   let v := cols[c]!
-  let entries := entries.modify id fun e => { e with nextCol := v.head }
-  let entries := if v.head != noEntry then entries.modify v.head fun e => { e with prevCol := id } else entries
+  let entries := entries.modify id (Entry.setNextCol v.head)
+  let entries := if v.head != noEntry then entries.modify v.head (Entry.setPrevCol id) else entries
   { m with entries, cols := cols.set! c { head := id, size := v.size + 1 } }
 
 private def rowRemove (m : Tableau) (r id : Nat) : Tableau :=
@@ -128,8 +140,8 @@ private def rowRemove (m : Tableau) (r id : Nat) : Tableau :=
   let v := rows[r]!
   let e := entries[id]!
   let head := if v.head == id then e.nextRow else v.head
-  let entries := if e.prevRow != noEntry then entries.modify e.prevRow fun x => { x with nextRow := e.nextRow } else entries
-  let entries := if e.nextRow != noEntry then entries.modify e.nextRow fun x => { x with prevRow := e.prevRow } else entries
+  let entries := if e.prevRow != noEntry then entries.modify e.prevRow (Entry.setNextRow e.nextRow) else entries
+  let entries := if e.nextRow != noEntry then entries.modify e.nextRow (Entry.setPrevRow e.prevRow) else entries
   { m with entries, rows := rows.set! r { head, size := v.size - 1 } }
 
 private def colRemove (m : Tableau) (c id : Nat) : Tableau :=
@@ -139,8 +151,8 @@ private def colRemove (m : Tableau) (c id : Nat) : Tableau :=
   let v := cols[c]!
   let e := entries[id]!
   let head := if v.head == id then e.nextCol else v.head
-  let entries := if e.prevCol != noEntry then entries.modify e.prevCol fun x => { x with nextCol := e.nextCol } else entries
-  let entries := if e.nextCol != noEntry then entries.modify e.nextCol fun x => { x with prevCol := e.prevCol } else entries
+  let entries := if e.prevCol != noEntry then entries.modify e.prevCol (Entry.setNextCol e.nextCol) else entries
+  let entries := if e.nextCol != noEntry then entries.modify e.nextCol (Entry.setPrevCol e.prevCol) else entries
   { m with entries, cols := cols.set! c { head, size := v.size - 1 } }
 
 /-- `addEntry`: a new entry at the head of its row and of its column. -/
@@ -163,7 +175,7 @@ def removeEntry (m : Tableau) (id : Nat) : Tableau :=
   let entries := m.entries
   let freed := m.freed
   let m := { m with entries := #[], freed := #[] }
-  { m with entries := entries.modify id (fun x => { x with row := noEntry, col := noEntry }),
+  { m with entries := entries.modify id Entry.clear,
            freed := freed.push id }
 
 /-- A fold over the entries of row `r`, from its head (`RowIterator`), by
@@ -249,6 +261,15 @@ def clearBuffer (m : Tableau) : Tableau := Id.run do
 /-- The entry of the buffered row in column `c`, if any. -/
 @[inline] private def bufferedAt (m : Tableau) (c : Nat) : Nat := m.bufEntry[c]?.getD noEntry
 
+/-- Set the coefficient of an entry. (Not inlined, so that the tableau is changed in place.) -/
+@[noinline] private def setCoeff (m : Tableau) (id : Nat) (c : Rat) : Tableau :=
+  { m with entries := m.entries.modify id (Entry.setCoeff c) }
+
+/-- Multiply the coefficient of an entry by `q`. -/
+@[noinline] private def scaleEntry (m : Tableau) (id : Nat) (q : Rat) : Tableau :=
+  let c := (m.entry id).coeff * q
+  m.setCoeff id c
+
 /-- The first walk of `rowPlusBufferTimesConstant`, along the row `to` from the
 entry `cur`. The rows are walked by their links, each next entry read before the
 current one changes (as cvc5's iterators: a removed entry keeps its links, and no
@@ -266,7 +287,7 @@ private partial def addToShared {σ : Type} (cb : Option (CoeffCallback σ)) (to
   let c := coeff + mult * m.entries[bid]!.coeff
   let old := ratSgn coeff
   let new := ratSgn c
-  let m := { m with entries := m.entries.modify cur fun x => { x with coeff := c } }
+  let m := m.setCoeff cur c
   let s := match cb with
     | some cb => if old != new then cb.update s to col old new else s
     | none => s
@@ -338,7 +359,7 @@ def manipulateRowEntry {σ : Type} (cb : CoeffCallback σ) (m : Tableau) (s : σ
     else
       let e := m.entry id
       let t := e.coeff + c
-      ({ m with entries := m.entries.modify id fun x => { x with coeff := t } }, id, ratSgn e.coeff, ratSgn t)
+      (m.setCoeff id t, id, ratSgn e.coeff, ratSgn t)
   let s := if old != new then cb.update s r col old new else s
   let m := if new == 0 then m.removeEntry id else m
   (m, s)
@@ -381,8 +402,7 @@ private def rowPivot {σ : Type} (cb : CoeffCallback σ) (m : Tableau) (s : σ) 
   let r := m.basicToRowIndex basicOld
   let a := (m.entry (m.findOnRow r basicNew)).coeff
   let negInv := -(1 / a)
-  let m := (m.rowEntries r).foldl (fun m id =>
-    { m with entries := m.entries.modify id fun e => { e with coeff := e.coeff * negInv } }) m
+  let m := (m.rowEntries r).foldl (fun m id => m.scaleEntry id negInv) m
   let m := { m with basic2Row := (m.basic2Row.remove basicOld).set basicNew r,
                     row2Basic := m.row2Basic.set r basicNew }
   (m, cb.multiplyRow s r (-(ratSgn a)))

@@ -266,6 +266,18 @@ def addToBoundQueue (s : State) (v : Nat) (prev : BoundsInfo) : State :=
   if s.enqueueingBoundCounts && !s.boundsQueue.isKey v then { s with boundsQueue := s.boundsQueue.set v prev }
   else s
 
+/-! Updates in place, not inlined (see `Entry.setNextRow`). -/
+
+@[noinline] def VarInfo.setAssignment (a : DeltaRational) (ub lb : Int) (v : VarInfo) : VarInfo :=
+  { v with assignment := a, cmpAssignmentUB := ub, cmpAssignmentLB := lb }
+@[noinline] def VarInfo.decPush (v : VarInfo) : VarInfo := { v with pushCount := v.pushCount - 1 }
+@[noinline] def Constraint.setLiteral (n : Node) (k : Constraint) : Constraint := { k with literal := some n }
+@[noinline] def Constraint.setProp (b : Bool) (k : Constraint) : Constraint := { k with canBePropagated := b }
+@[noinline] def Constraint.setCrid (c : Option Nat) (k : Constraint) : Constraint := { k with crid := c }
+@[noinline] def Constraint.assert (order : Nat) (witness : Node) (k : Constraint) : Constraint :=
+  { k with assertionOrder := some order, witness := some witness }
+@[noinline] def Constraint.unassert (k : Constraint) : Constraint := { k with assertionOrder := none, witness := none }
+
 /-- `VarInfo::setAssignment`, and the bound queue. -/
 def setVarAssignment (s : State) (x : Nat) (a : DeltaRational) : State :=
   let vi := s.var x
@@ -278,8 +290,7 @@ def setVarAssignment (s : State) (x : Nat) (a : DeltaRational) : State :=
   let lbChanged := cmpLB != vi.cmpAssignmentLB && (cmpLB == 0 || vi.cmpAssignmentLB == 0)
   let ubChanged := cmpUB != vi.cmpAssignmentUB && (cmpUB == 0 || vi.cmpAssignmentUB == 0)
   let prev := vi.boundsInfo
-  let s := { s with vars := s.vars.modify x fun v =>
-    { v with assignment := a, cmpAssignmentUB := cmpUB, cmpAssignmentLB := cmpLB } }
+  let s := { s with vars := s.vars.modify x (VarInfo.setAssignment a cmpUB cmpLB) }
   if lbChanged || ubChanged then s.addToBoundQueue x prev else s
 
 /-- `ArithVariables::setAssignment(x, r)`: an assignment not known to be consistent (the safe one is kept). -/
@@ -441,7 +452,7 @@ ones only map to it. -/
 def setLiteral (s : State) (c : Nat) (n : Node) : State :=
   let s := { s with nodeToConstraint := s.nodeToConstraint.insert ⟨n⟩ c }
   if (s.constraint c).literal.isSome then s
-  else { s with constraints := s.constraints.modify c fun k => { k with literal := some n } }
+  else { s with constraints := s.constraints.modify c (Constraint.setLiteral n) }
 
 def lookup (s : State) (lit : Node) : Option Nat := s.nodeToConstraint.get? ⟨lit⟩
 
@@ -472,7 +483,7 @@ def addLiteral (s : State) (lit nlit : Node) : State × Nat :=
 
 /-- `pushCanBePropagatedWatch` (`setCanBePropagated`). -/
 def setCanBePropagated (s : State) (c : Nat) : State :=
-  { s with constraints := s.constraints.modify c (fun k => { k with canBePropagated := true }),
+  { s with constraints := s.constraints.modify c (Constraint.setProp true),
            canBePropagatedW := s.canBePropagatedW.push c }
 
 /-- `setPreregistered`. -/
@@ -482,13 +493,12 @@ def setPreregistered (s : State) (c : Nat) : State :=
 
 /-- `pushAssertionOrderWatch` (`setAssertedToTheTheory`). -/
 def setAssertedToTheTheory (s : State) (c : Nat) (witness : Node) : State :=
-  { s with constraints := s.constraints.modify c (fun k =>
-             { k with assertionOrder := some s.assertionOrderW.size, witness := some witness }),
+  { s with constraints := s.constraints.modify c (Constraint.assert s.assertionOrderW.size witness),
            assertionOrderW := s.assertionOrderW.push c }
 
 /-- `pushConstraintRule`. -/
 def pushConstraintRule (s : State) (r : ConstraintRule) : State :=
-  { s with constraints := s.constraints.modify r.constraint (fun k => { k with crid := some s.proofs.size }),
+  { s with constraints := s.constraints.modify r.constraint (Constraint.setCrid (some s.proofs.size)),
            proofs := s.proofs.push r }
 
 def rule (s : State) (c : Nat) : Option ConstraintRule := (s.constraint c).crid.map (s.proofs[·]!)
@@ -560,25 +570,25 @@ def pop (s : State) : State := Id.run do
     let (x, old) := s.lbRevert.back!
     s := { s with lbRevert := s.lbRevert.pop }
     s := s.setVarLowerBound x old
-    s := { s with vars := s.vars.modify x fun v => { v with pushCount := v.pushCount - 1 } }
+    s := { s with vars := s.vars.modify x VarInfo.decPush }
   while s.ubRevert.size > m.ubRevert do
     let (x, old) := s.ubRevert.back!
     s := { s with ubRevert := s.ubRevert.pop }
     s := s.setVarUpperBound x old
-    s := { s with vars := s.vars.modify x fun v => { v with pushCount := v.pushCount - 1 } }
+    s := { s with vars := s.vars.modify x VarInfo.decPush }
   -- the watches
   while s.proofs.size > m.proofs do
     let r := s.proofs.back!
     s := { s with proofs := s.proofs.pop,
-                  constraints := s.constraints.modify r.constraint fun k => { k with crid := none } }
+                  constraints := s.constraints.modify r.constraint (Constraint.setCrid none) }
   while s.canBePropagatedW.size > m.canBePropagated do
     let c := s.canBePropagatedW.back!
     s := { s with canBePropagatedW := s.canBePropagatedW.pop,
-                  constraints := s.constraints.modify c fun k => { k with canBePropagated := false } }
+                  constraints := s.constraints.modify c (Constraint.setProp false) }
   while s.assertionOrderW.size > m.assertionOrder do
     let c := s.assertionOrderW.back!
     s := { s with assertionOrderW := s.assertionOrderW.pop,
-                  constraints := s.constraints.modify c fun k => { k with assertionOrder := none, witness := none } }
+                  constraints := s.constraints.modify c Constraint.unassert }
   s := { s with antecedents := s.antecedents.shrink m.antecedents,
                 toPropagate := s.toPropagate.shrink m.toPropagate,
                 toPropagateHead := m.toPropagateHead,
