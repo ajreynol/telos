@@ -1,0 +1,8 @@
+; A conflict of the Diophantine solver with a product among its variables.
+(set-logic ALL)
+(declare-const u Int)
+(declare-const r Real)
+(assert (<= 0 u))
+(assert (or (= r 2.0) (= r 0.0)))
+(assert (= (* u (to_int r)) 7))
+(check-sat)

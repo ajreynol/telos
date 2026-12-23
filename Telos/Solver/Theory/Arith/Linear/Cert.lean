@@ -194,6 +194,17 @@ def eqEntry (lits : Array Node) (P : Telos.Arith.Poly) (w : Rat) : Option (Node 
     let q := w / alpha
     if r == .eq || q ≥ 0 then some (l, q) else none
 
+/-- `P` with the products among its variables (a nonlinear monomial is one
+variable of the solver) as monomials of their factors, as in the polynomials of
+the literals. -/
+def expandProducts (P : Telos.Arith.Poly) : Telos.Arith.Poly :=
+  if P.all fun (m, _) => m.all (·.getKind != .MULT) then P else
+  P.foldl (fun acc (m, c) =>
+    let Q := match m with
+      | [t] => Telos.Arith.polyOf t
+      | _ => [(m, 1)]
+    Telos.Arith.Poly.add acc (Telos.Arith.Poly.scale Q c)) []
+
 /-- The certificate of a conflict of the Diophantine solver: the input
 equations `Pⱼ = 0` (with their constraints) combine, with the weights `μⱼ`,
 into `E = g Q + k = 0`, where `Q` has coprime integer coefficients and `g`
@@ -202,6 +213,7 @@ not an integer, a cut on `Q ≥ ⌈r⌉`: then `Q - ⌈r⌉ ≥ 0` and `-(Q - r)
 to `r - ⌈r⌉ < 0`; otherwise `Q ≤ ⌈r⌉ - 1` (an integer) and `Q - r = 0` sum to
 `⌈r⌉ - 1 - r < 0`. -/
 def dioConflictCert (s : State) (ins : Array (Array Nat × Telos.Arith.Poly × Rat)) : Option LinCert :=
+  let ins := ins.map fun (cs, P, mu) => (cs, expandProducts P, mu)
   let cons := ins.foldl (fun acc (cs, _, _) => acc ++ cs) #[]
   withLits s none cons.toList #[] fun ls => do
     -- the literals of each input's constraints

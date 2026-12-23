@@ -81,8 +81,9 @@ inductive BaseTag where
 /-- The explanation of a propagated literal: the verified explanation
 (`Uf.EE.explainLitV`), or else the equality engine's; and the certificate of the
 clause it makes (the literal, or the negation of a reason), which refutes the
-reasons with the literal's negation. -/
-def satExplainQuiet (lit : Node) : EngineM (Array Node × BaseTag) := do
+reasons with the literal's negation. The literals `late` are not to be reasons
+(`explainAllSteps`). -/
+def satExplainQuiet (lit : Node) (late : Array Node := #[]) : EngineM (Array Node × BaseTag) := do
   let c ← read
   -- (the theory that propagated it explains it)
   let byArith := match (← get).propagator.get? ⟨lit⟩ with
@@ -90,7 +91,7 @@ def satExplainQuiet (lit : Node) : EngineM (Array Node × BaseTag) := do
     | none => c.theoryOf (atomOf lit).1 == .THEORY_ARITH
   if c.arithSolver && byArith then
     -- the linear solver's explanation, and its certificate
-    let (exp, steps) ← explainAllSteps #[lit] false true
+    let (exp, steps) ← explainAllSteps #[lit] false true (late := late)
     let cert ← withArith (Arith.explainCert lit)
     if steps.isEmpty then return (exp, .theory (cert.map (.arith (exp.push (negate lit)) ·)))
     -- the certificate is over the linear solver's own explanation, which the
@@ -102,12 +103,12 @@ def satExplainQuiet (lit : Node) : EngineM (Array Node × BaseTag) := do
   -- that another theory propagated, such as a shared equality of arithmetic,
   -- is explained in turn)
   let asg := (← get).assignment
-  let fromSat (l : Node) : Bool := let (a, p) := atomOf l; asg.get? ⟨a⟩ == some p
+  let fromSat (l : Node) : Bool := let (a, p) := atomOf l; asg.get? ⟨a⟩ == some p && !late.contains l
   let (exp, steps) ← match (Uf.EE.explainLitV (← exCtx) lit).filter (·.all fromSat) with
     | some exp => pure (exp, #[])
     | none =>
       modify fun s => { s with unverifiedExplains := s.unverifiedExplains + 1 }
-      explainAllSteps #[lit] false true
+      explainAllSteps #[lit] false true (late := late)
   let ee := (← get).ee
   -- (from the literals of the clause only, and those the linear solver
   -- explained)
@@ -118,19 +119,13 @@ def satExplainQuiet (lit : Node) : EngineM (Array Node × BaseTag) := do
     fun (A, q) => SatProof.Just.theory A q
   if cert.isNone then
     if let some (exp', cs) ← derivedClauses #[lit] false
-        (fun ee lits => Uf.EE.conflictOfPropagation ee (lits.push (negate lit)) lits lit (negate lit) true) then
+        (fun ee lits => Uf.EE.conflictOfPropagation ee (lits.push (negate lit)) lits lit (negate lit) true) late then
       if exp' == exp then return (exp, .derived cs)
   if ariths.isEmpty then return (exp, .theory cert)
   let main := match cert with
     | some j@(.theory A _) => (A.map negate, some j)
     | _ => ((lits.map negate).push lit, none)
   return (exp, .derived (#[main] ++ (← stepClauses exp ariths)))
-
-/-- `TheoryEngine::getExplanation`, as the SAT solver asks for it. -/
-def satExplain (lit : Node) : EngineM (Array Node × BaseTag) := do
-  let (exp, cert) ← satExplainQuiet lit
-  emit (.explain (← level) lit (Uf.EE.mkAnd exp))
-  return (exp, cert)
 
 /-! ## The SAT solver's side -/
 
@@ -383,6 +378,23 @@ partial def bintDecision : PropM (Option Lit) := do
       | .tt => set (true, cur); break
   return none
 
+/-- `TheoryEngine::getExplanation`: the explanation of the literal `n` (`l` for
+the SAT solver), from literals assigned before it if it is true. A fact that a
+theory inferred can become a literal of the SAT solver after `n` was propagated
+from it: it is then explained in turn. As a reason, it would come after its
+consequence on the trail, which conflict analysis cannot handle. -/
+partial def explainEarlier (l : Lit) (n : Node) (late : Array Node := #[]) :
+    PropM (Array Node × BaseTag) := do
+  let r ← onEngine (satExplainQuiet n late)
+  let mut late' := late
+  if (← getThe Minisat.Solver).value l == .tt then
+    for e in r.1 do
+      let v := (← satLit e).var
+      let sat ← getThe Minisat.Solver
+      if sat.trailIndex v > sat.trailIndex l.var && !late'.contains e then late' := late'.push e
+  if late'.size == late.size then return r
+  explainEarlier l n late'
+
 instance : TheoryProxy PropM where
   spendSearchStep := do
     if (← read).resourceLimit.isNone then return true
@@ -402,7 +414,8 @@ instance : TheoryProxy PropM where
     lits.mapM satLit
   explainPropagation l := do
     let n ← satNode l
-    let (exp, tag) ← onEngineF (satExplain n)
+    let (exp, tag) ← explainEarlier l n
+    onEngineF do emit (.explain (← level) n (Uf.EE.mkAnd exp))
     let mut out := #[l]
     for e in (if exp.isEmpty then #[Node.mkTrue] else exp) do out := out.push (← satLit e).neg
     let clause := out
@@ -550,7 +563,7 @@ def explainLevelZero : PropM Unit := do
     let d := s.vardata[p.var]!
     if d.level == 0 && d.reason == Minisat.CRef.lazy then
       let n ← satNode p
-      let (exp, tag) ← onEngine (satExplainQuiet n)
+      let (exp, tag) ← explainEarlier p n
       let mut out := #[p]
       for e in (if exp.isEmpty then #[Node.mkTrue] else exp) do out := out.push (← satLit e).neg
       let clause := out

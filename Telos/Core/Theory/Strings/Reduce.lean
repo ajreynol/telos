@@ -368,7 +368,7 @@ value length (`$str_value_len`), which is one only for a word of length one,
 given the shape of `r`. A concatenation whose first element is a `seq.unit`
 (a sequence value of several elements) is not supported. -/
 def updWordOk : Node → Bool
-  | .const (.string _) => true
+  | .const (.string _) | .const (.emptySeq _) => true
   | .app (.kind .SEQ_UNIT) ⟨[_]⟩ => true
   | .app (.kind .STRING_CONCAT) ⟨c :: _⟩ => notUnit c
   | r => knownHead r

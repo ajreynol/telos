@@ -29,8 +29,11 @@ With `record`, also the steps: each literal the linear solver explained, and
 each literal the equality engine explained that is one of `lits` or of a linear
 solver's explanation (the others are below an explanation of the equality
 engine, which proves them from the literals of the SAT solver); with
-`recordAll`, those too. -/
-def explainAllSteps (lits : Array Node) (all : Bool) (record : Bool) (recordAll : Bool := false) :
+`recordAll`, those too. The literals `late` are explained although the SAT
+solver asserted them: it did so after the literal to explain
+(`TheoryEngine::d_propagationMap` has a timestamp for this). -/
+def explainAllSteps (lits : Array Node) (all : Bool) (record : Bool) (recordAll : Bool := false)
+    (late : Array Node := #[]) :
     EngineM (Array Node × Array ExplainStep) := do
   let asg := (← get).assignment
   let fromSat (l : Node) : Bool :=
@@ -56,7 +59,7 @@ def explainAllSteps (lits : Array Node) (all : Bool) (record : Bool) (recordAll 
     -- assigned after what arithmetic propagated from it)
     let sa := (← get).sharedArith
     let shared := c.arithSolver && sa.contains ⟨l⟩
-    if !forced && !shared && fromSat l then
+    if !forced && !shared && fromSat l && !late.contains l then
       if !out.contains l then out := out.push l
       continue
     match l with
@@ -96,6 +99,10 @@ def explainAllSteps (lits : Array Node) (all : Bool) (record : Bool) (recordAll 
               steps := steps.push { lit := l, exp := e, arith := true, cert := ← withArith (Arith.explainCert l) }
             todo := todo ++ e.map (·, true)
             continue
+        -- (a late literal with no other explanation stays)
+        if late.contains l && exp.contains l then
+          if !out.contains l then out := out.push l
+          continue
         if record && !forced && (top || recordAll) then steps := steps.push { lit := l, exp, arith := false }
         todo := todo ++ exp.map (·, false)
   return (out, steps)
@@ -180,9 +187,9 @@ clauses (`BaseTag.derived`): when the literals of the SAT solver alone do not
 give the refutation `refute` (an equality of the graph was asserted for a
 literal that the engine had propagated itself). -/
 def derivedClauses (lits : Array Node) (all : Bool)
-    (refute : Uf.EE.EqualityEngine → Array Node → Uf.EE.PCM (Except String (Array Node × EqProof))) :
-    EngineM (Option (Array Node × Array (Array Node × Option SatProof.Just))) := do
-  let (exp, steps) ← explainAllSteps lits all true true
+    (refute : Uf.EE.EqualityEngine → Array Node → Uf.EE.PCM (Except String (Array Node × EqProof)))
+    (late : Array Node := #[]) : EngineM (Option (Array Node × Array (Array Node × Option SatProof.Just))) := do
+  let (exp, steps) ← explainAllSteps lits all true true late
   let ee := (← get).ee
   match ← withPCache (refute ee (exp ++ steps.map (·.lit))) with
   | .ok (A, q) =>

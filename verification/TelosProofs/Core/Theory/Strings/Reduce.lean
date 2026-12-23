@@ -200,6 +200,10 @@ private theorem upd_valueLen {y : Node} (h : updWordOk y = true) (hy : y.toEo �
       simp [__str_value_len, __eo_ite, __eo_is_str, __eo_is_str_internal, __eo_len, native_str_len,
         __eo_is_eq, oneWord, native_ite, native_teq, native_and, native_not]
     all_goals norm_cast
+  · simp [Node.toEo, Const.toEo, TypeNode.toEo, __str_value_len, __eo_is_eq, oneWord, native_teq, native_and,
+      native_not, __eo_ite, __eo_is_str, __eo_is_str_internal, __eo_requires, __is_seq_const,
+      __is_seq_const_rec, __eo_list_len, __eo_list_len_rec, __eo_is_list, __eo_get_nil_rec, __eo_is_list_nil,
+      __eo_is_list_nil_str_concat, __eo_is_ok, native_ite]
   · simp [Node.toEo_app, Op.eoShape, Kind.eoShape, AppShape.toEo, Arity.accepts, __str_value_len,
       __eo_is_eq, oneWord, native_teq, native_and, native_not]
   · rename_i c rest

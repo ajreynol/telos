@@ -80,7 +80,7 @@ classes. Each module imports the one before it:
 | `strings/theory_strings_preprocess.cpp` (`reduce`) | `Strings/Reduce.lean` |
 | `strings/regexp_operation.cpp`, `strings/regexp_entail.cpp` | `Strings/RegexpOperation.lean` |
 | the regular expressions of model values (telos's own) | `Strings/Regex.lean` |
-| `strings/infer_proof_cons.cpp` | `Strings/InferProofCons.lean` |
+| `strings/infer_proof_cons.cpp` | `Strings/InferProofCons.lean`, `Strings/InferProofSteps.lean` |
 | `quantifiers_engine.cpp`, `quantifiers/theory_quantifiers.cpp` | `Quantifiers/QuantifiersEngine.lean`, `Quantifiers/State.lean` |
 | `quantifiers/instantiate.cpp` | `Quantifiers/Instantiate.lean` |
 | `quantifiers/alpha_equivalence.cpp` | `Quantifiers/AlphaEquivalence.lean` |
