@@ -65,7 +65,7 @@ cover the last two:
 
 | Step | From → to | Code | Status |
 |---|---|---|---|
-| Reading | SMT-LIB text → telos terms (`Node`) | `Frontend.inputAssertions` (`Telos/Frontend/`) | not verified, tested against Logos's parser |
+| Reading | SMT-LIB text → telos terms (`Node`) | `Frontend.readScript` and `Frontend.inputAssertions` (`Telos/Frontend/`) | not verified, tested against Logos's parser |
 | Translation | telos term → Logos term | `Node.toEo` (`Telos/Core/Node/ToEo.lean`) | trusted specification |
 | Semantics | Logos term → value in a model | Logos (`Cpc/Spec.lean`, `Cpc/SmtModel.lean`) | trusted specification |
 
@@ -166,6 +166,39 @@ them.
   telos makes cvc5's inferences in cvc5's order. This is not proved.
 - **Printed proofs.** These exist for external auditing, and the theorems do
   not rely on them.
+
+## What Noesis proves about the input text
+
+Suppose a script asserts `p` and `(not q)` for two Boolean constants. If a
+reader mistook `q` for `p`, the solver could correctly refute the assertions
+it received even though the script is satisfiable.
+[Noesis tests this case](https://github.com/ajreynol/noesis/blob/f924cec439dd9abf4d5df85d82e64471eb0a6bf4/probes/telos/SolverTests.lean#L190-L195)
+by passing in a different parsed script.
+
+Noesis reads the SMT-LIB text independently. Before preprocessing, it
+compares the entire list of assertions, in order, with the Logos translations
+of the nodes returned by `Frontend.inputAssertions`. A mismatch stops the
+call before solving.
+
+For a [single-query fragment over Boolean and integer constants](https://github.com/ajreynol/noesis/blob/f924cec439dd9abf4d5df85d82e64471eb0a6bf4/docs/spec.md#shared-problem-fragment),
+Lean proves [two results about `Noesis.TelosSolver.solve`](https://github.com/ajreynol/noesis/blob/f924cec439dd9abf4d5df85d82e64471eb0a6bf4/probes/telos/TelosSolver.lean#L132-L138).
+
+- `sat` means some assignment of values of the declared sorts satisfies
+  every assertion in the text.
+- `unsat` means every assertion has a value under every such assignment
+  and no such assignment satisfies them all.
+
+An error or `unknown` gives no verdict. The theorems do not cover printed
+models or proofs. Noesis needs a CPC signature but no proof file.
+The `telos --check-proof` option checks exported proofs with Kairos and
+does not run Noesis.
+
+**Reproducing the result.** The [Noesis `f924cec` tests](https://github.com/ajreynol/noesis/blob/f924cec439dd9abf4d5df85d82e64471eb0a6bf4/docs/spec.md#telos-solving)
+used [telos `819001a`](https://github.com/ajreynol/telos/commit/819001aef844cbbc0989fc1c0cc8d78b07b7b2d3).
+That version of Noesis needs an update for this checkout. Its
+[`inputAssertions_read` lemma](https://github.com/ajreynol/noesis/blob/f924cec439dd9abf4d5df85d82e64471eb0a6bf4/probes/telos/TelosSolver.lean#L140-L151)
+assumes that [`inputAssertions`](../Telos/Frontend/PostAsserts.lean)
+checks `Assertion.node` directly. It now checks `Assertion.cast`.
 
 ## Checking the proofs
 
