@@ -139,6 +139,13 @@ code that turns text into terms, and terms into text, is not covered:
   proof and requires its `correct` verdict before export. This optional
   check is separate from the verified checks on native certificates.
 
+**Input text checked by Noesis.** The [separate Noesis theorems](verification/README.md#what-noesis-proves-about-the-input-text)
+state their conclusions in [Noesis's specification of SMT-LIB](https://github.com/ajreynol/noesis/blob/f924cec439dd9abf4d5df85d82e64471eb0a6bf4/docs/frontend.md#10-what-has-to-be-trusted).
+Its grammar and its semantics for Booleans and integers define what the
+text means. A bug in telos's reader or `Node.toEo` can cause the comparison
+to fail. Neither has to be trusted to interpret the text. Applying the
+results to a file also relies on correct UTF-8 decoding.
+
 ## Tools
 
 - The Lean 4 kernel, compiler, runtime and core library
