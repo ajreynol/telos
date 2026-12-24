@@ -148,14 +148,10 @@ Telos pins cvc5 in `cvc5.toml` (README, "cvc5"). Both `commit` and
 `[reference]` are now `94cdee7037` on cvc5 main. It pins Logos `db89a2b5`,
 whose CPC signature is the same as Telos's Logos `0f941182`. The move from
 the deleted `theoryEvents-1` branch (`e3d9c1adc9`) to main happened on
-2026-12-11, after #13308. The recordings below predate these changes.
+2026-12-11, after #13308.
 
-Moving the pin means regenerating what `scripts/check/cvc5-pin.py` lists as
-stale, and `test/theory-events/*.cvc5`. Most of these traces were recorded with
-cvc5 `7ad5bafeb4`. Against the fork's build, and equally against main, telos
-differs on 8 of 52 (`dt-clash`, `dt-cycle`, `dt-tester`, `sat-dt-lemmas`,
-`sat-dt-lemmas-2`, `sat-dtlia-constant-fact`, `sat-dtlia-fresh-dependent`,
-`sat-dtlia-needcheck`), all with datatypes. In `dt-clash`, `dt-cycle` and
-`dt-tester`, cvc5 now asserts an equality to datatypes that the recorded trace
-does not have; the cause has not been looked into. (`ematch-cons-expand` also
-differs unless cvc5 is run with `--no-cbqi`, as it was recorded.)
+When moving the pin, regenerate the [testbed recordings](test/README.md)
+and the [theory traces](test/theory-events/README.md). At `94cdee7037` all
+66 traces matched the checked-in `test/theory-events/*.cvc5` files byte for
+byte, including the datatype cases and `ematch-cons-expand` with the default
+CBQI setting.

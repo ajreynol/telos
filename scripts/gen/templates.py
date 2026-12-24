@@ -401,6 +401,15 @@ def StrHeadsOkT (r : TRule) (xs : List Term) : Prop :=
         if r["add_one"]:
             # The integer nil in (+ 1 e) is determined by the first summand.
             pf.append("    have hOne : __smtx_typeof (__eo_to_smt (.Numeral 1)) = .Int := by rfl\n")
+        if r["name"] == "str-replace-strip-char-post":
+            # CPC uses the empty string for the concatenation headed by str.replace.
+            pf.append("""    have hrep : __smtx_typeof (__eo_to_smt
+        (.Apply (.Apply (.Apply (.UOp .str_replace) x0) x2) x3)) = .Seq .Char := by
+      change __smtx_typeof_seq_op_3 (__smtx_typeof (__eo_to_smt x0))
+        (__smtx_typeof (__eo_to_smt x2)) (__smtx_typeof (__eo_to_smt x3)) = _
+      rw [ht.1, ht.2.2.1, ht.2.2.2.1]
+      rfl
+""")
         if r["name"] == "arith-int-geq-tighten":
             # The nil of (+ (to_int c) 1) depends on the type of (to_int c).
             pf.append("""    have hi : __smtx_typeof (__eo_to_smt (.Apply (.UOp .to_int) x1)) = .Int := by

@@ -18,7 +18,7 @@ out=$(printf '%s\0' "${files[@]}" | xargs -0 -P "${JOBS:-8}" -n 1 sh -c \
   'r=$(timeout '"${TIMEOUT:-120}"' '"$bin"' "$1" 2>&1) || [ -n "$r" ] || r="$1	timeout or crash"; printf "%s\n" "$r" | head -c 2000; echo' _)
 agree=$(grep -c "	agree$" <<<"$out")
 refuse=$(grep -c "	both refuse" <<<"$out")
-bad=$(grep -v "	agree$\|	both refuse\|^$" <<<"$out")
+bad=$(grep -Ev "	agree$|	both refuse|^$" <<<"$out")
 echo "${#files[@]} files: ${agree} agree, ${refuse} refused by both"
 if [ -n "$bad" ]; then
   echo "$bad"

@@ -5107,6 +5107,12 @@ theorem prog_eq_strReplaceStripCharPost (xs : List Term) (hl : xs.length = 4)
     have hc0 := hc (.STRING_CONCAT, .app .STRING_REPLACE [.var 0, .var 2, .var 3]) (List.Mem.head _)
     simp only [StrHeadOkT] at hc0
     clear hc
+    have hrep : __smtx_typeof (__eo_to_smt
+        (.Apply (.Apply (.Apply (.UOp .str_replace) x0) x2) x3)) = .Seq .Char := by
+      change __smtx_typeof_seq_op_3 (__smtx_typeof (__eo_to_smt x0))
+        (__smtx_typeof (__eo_to_smt x2)) (__smtx_typeof (__eo_to_smt x3)) = _
+      rw [ht.1, ht.2.2.1, ht.2.2.2.1]
+      rfl
     simp_all [TRule.lhsPat, TRule.rhsPat, TRule.argTys, TPat.term, TPat.termList, Kind.eoShape, AppShape.toEo, Arity.accepts, eoApp2, eoRightAssocNil, Nil.eval, typedNil, typedNilOfType, Const.toEo, TysOkT, SmtEval.native_mk_rational, TRule.premTerms, TRule.premPats, __eo_requires, __eo_eq, __eo_and, native_teq, SmtEval.native_and, SmtEval.native_ite, SmtEval.native_not, provenState, __eo_state_proven_nth, __eo_StateObj_proven, SmtEval.native_zplus, SmtEval.native_zneg, TRule.tyArgs, insertAt, strTy, __seq_empty, __eo_mk_apply, eoApp1, __eo_prog_str_replace_strip_char_post]
 
 theorem prog_eq_strReplaceStripPrefix (xs : List Term) (hl : xs.length = 4)

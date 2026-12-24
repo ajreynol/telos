@@ -398,7 +398,7 @@ def do_run(a):
     if a.update and not a.filter:
         RECORD.write_text(f"# telos {git_revision(ROOT)}\n# cvc5 inputs {git_revision(base)}\n"
                           f"# timeout {a.timeout}\n# jobs {a.jobs}\n# file\tresult\tseconds\tmessage\n" + "".join(
-            f"{f}\t{g[0]}\t{g[1]:.1f}\t{g[2][:300]}".rstrip("\t") + "\n"
+            f"{f}\t{g[0]}\t{g[1]:.1f}\t{g[2][:300]}".rstrip() + "\n"
             for f, g in sorted(new.items())))
     report(rows, {f: (g[0], g[1], g[2]) for f, g in new.items()}, a.show)
     changed = [(f, old[f][0], new[f][0]) for f in new if f in old and old[f][0] != new[f][0]]

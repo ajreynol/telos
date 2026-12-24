@@ -97,7 +97,8 @@ def expectedToFail : List String :=
 /-- Rules that fail on fresh variables with empty lists only: the left-hand side
 is then an n-ary application with one child, which is not a term. -/
 def expectedToFailEmptyLists : List String :=
-  ["str-replace-prefix-concat", "str-replace-find-pre", "str-indexof-prefix-concat",
+  ["arith-mod-two-square",
+   "str-replace-prefix-concat", "str-replace-find-pre", "str-indexof-prefix-concat",
    "str-leq-concat-false", "str-leq-concat-true", "re-union-all", "re-inter-all",
    "re-star-union-char", "re-star-union-drop-emp"]
 
@@ -134,6 +135,13 @@ def c : Node := .var "c" .boolean
 
 def t : Node := .var "t" .integer
 def int (i : Int) : Node := .const (.integer i)
+
+-- With no other summands the outer addition disappears. Check the two
+-- corresponding CPC rules on a square alone and with one extra summand.
+#guard (findRule? "arith-mod-two-square-1").any fun r =>
+  exportOk r (mkNode .INTS_MODULUS_TOTAL #[mkNode .MULT #[t, t], int 2])
+#guard (findRule? "arith-mod-two-square").any fun r =>
+  exportOk r (mkNode .INTS_MODULUS_TOTAL #[mkNode .ADD #[mkNode .MULT #[t, t], int 1], int 2])
 
 -- Arrays.
 def arr : Node := .var "A" (.array .integer .integer)
