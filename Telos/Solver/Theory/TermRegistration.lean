@@ -114,6 +114,9 @@ partial def theoryPreRegister (T : Theory) (t : Node) : EngineM Unit := do
         emit (.phase (← level) n pol)
         if c.satMode then withCnf (Cnf.preferPhase n pol) }
     Strings.preRegisterTerm ops t
+  -- (a lemma of the preregistration, such as `ARITH_EQUIV_ATOM`, gets its clauses
+  -- now, before those of the formula whose atom is preregistered)
+  if !(← get).satLemmaQueue.isEmpty then flushLemmas
 
 /-- `PreRegisterVisitor::visit`: preregister `cur` with its theory, its
 parent's, and its type's when they differ or the type is finite. -/
@@ -261,7 +264,12 @@ partial def satLemma (lem : Node) (isConflict : Bool) (kind : Option Pending) (p
     let conf := match lem with
       | .app (.kind .AND) cs => cs
       | l => #[l]
-    let (exp, steps) ← explainAllSteps conf true true
+    -- (the literals of a conflict of a theory that explains by the central
+    -- equality engine are those of the equality engine)
+    let ofEE := match kind with
+      | some (.constants ..) | some (.dt ..) | some (.sets ..) | some (.strings ..) | some (.distinct ..) => true
+      | _ => false
+    let (exp, steps) ← explainAllSteps conf true true (ofEE := ofEE)
     -- its certificate, from the literals of the clause only, and the literals
     -- the linear solver explained
     let ee := (← get).ee
@@ -288,7 +296,7 @@ partial def satLemma (lem : Node) (isConflict : Bool) (kind : Option Pending) (p
             | none => .arith A p
           newSatSource (.derived (#[(A.map negate, some main)] ++ (← stepClauses exp steps)))
       | _ =>
-        let full ← if cert.isSome then pure none else derivedClauses conf true refute
+        let full ← if cert.isSome then pure none else derivedClauses conf true refute (ofEE := ofEE)
         if let some (exp', cs) := full then
           newSatSource (if exp' == exp then .derived cs else .theory none)
         else if ints.isEmpty then newSatSource (.theory cert)

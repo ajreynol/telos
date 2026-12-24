@@ -87,7 +87,7 @@ def satExplainQuiet (lit : Node) (late : Array Node := #[]) : EngineM (Array Nod
   let c ← read
   -- (the theory that propagated it explains it)
   let byArith := match (← get).propagator.get? ⟨lit⟩ with
-    | some T => T == .THEORY_ARITH
+    | some (T, _) => T == .THEORY_ARITH
     | none => c.theoryOf (atomOf lit).1 == .THEORY_ARITH
   if c.arithSolver && byArith then
     -- the linear solver's explanation, and its certificate
@@ -100,10 +100,13 @@ def satExplainQuiet (lit : Node) (late : Array Node := #[]) : EngineM (Array Nod
     let main := ((e₀.map negate).push lit, cert.map (.arith (e₀.push (negate lit)) ·))
     return (exp, .derived (#[main] ++ (← stepClauses exp steps)))
   -- (the verified explanation, if its literals are all the SAT solver's: one
-  -- that another theory propagated, such as a shared equality of arithmetic,
-  -- is explained in turn)
+  -- that another theory propagated, such as a shared equality of arithmetic or
+  -- one that arithmetic gave to the equality engine, is explained in turn)
   let asg := (← get).assignment
-  let fromSat (l : Node) : Bool := let (a, p) := atomOf l; asg.get? ⟨a⟩ == some p && !late.contains l
+  let given := (← get).givenByArith
+  let fromSat (l : Node) : Bool :=
+    let (a, p) := atomOf l
+    asg.get? ⟨a⟩ == some p && !late.contains l && !given.contains ⟨l⟩
   let (exp, steps) ← match (Uf.EE.explainLitV (← exCtx) lit).filter (·.all fromSat) with
     | some exp => pure (exp, #[])
     | none =>

@@ -68,6 +68,7 @@ def popTo (k : Nat) : EngineM Unit := do
     | .markedBuiltin l => mb₀ := mb₀.erase l
     | .sharedArith l => modify fun s => { s with sharedArith := s.sharedArith.erase l }
     | .propagator l => modify fun s => { s with propagator := s.propagator.erase l }
+    | .givenByArith l => modify fun s => { s with givenByArith := s.givenByArith.erase l }
   modify fun s => { s with atomTerms := at₀, termTheories := tt₀, notified := nt₀, markedSat := ms₀,
                            markedBuiltin := mb₀, sharedLog := log.shrink sv.sharedLog }
   -- the atoms registered above level `k`

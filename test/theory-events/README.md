@@ -47,6 +47,10 @@ leaves unchanged but cvc5 builds again: an atom with an integral constant
 (`sat-lra-unate-constant`) and a product (`sat-nia-unate-product`).
 `sat-nra-bound-order` checks the order in which the nonlinear extension multiplies
 the bounds of a term.
+`sat-nia-one-conflict`, `sat-nia-explain-before` and `sat-nia-product-variable`
+check that the arithmetic check stops at its first conflict, that a propagation is
+explained by the literals asserted before it, and that a product is one variable
+of the linear solver.
 `sat-lia-constant-merge` has a conflict of the central equality engine in a pure
 arithmetic logic (`EQ_CONSTANT_MERGE`), before the simplex's.
 `sat-sets-*` exercise the theory of sets (`Telos/Solver/Theory/Sets/TheorySetsPrivate.lean`): the

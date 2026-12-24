@@ -23,9 +23,15 @@ def negOne : Node := .const (.integer (-1))
 /-- `d_order_points`. -/
 def orderPoints : Array Node := #[negOne, zero, one]
 
+/-- `registerMonomial`; the quotients are nodes created now. -/
 def register (n : Node) : NlM Unit := do
   let o := (← read).order
-  modify fun s => { s with mdb := s.mdb.register o n }
+  let quotients ← modifyGet fun s =>
+    let db := s.mdb
+    let s := { s with mdb := {} }
+    let (db, qs) := db.register o n
+    (qs, { s with mdb := db })
+  for q in quotients do number q
 
 def nlInit (xts : Array Node) : NlM Unit := do
   modify fun s => { s with ms := #[], msVars := #[], mterms := #[], tplaneRefine := {},

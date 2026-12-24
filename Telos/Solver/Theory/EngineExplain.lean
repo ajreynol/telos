@@ -21,6 +21,18 @@ structure ExplainStep where
   cert : Option LinCert := none
   deriving Inhabited
 
+/-- A literal that `explainAllSteps` is to explain. -/
+structure ToExplain where
+  lit : Node
+  /-- It is one of those given, or of an explanation of the linear solver. -/
+  top : Bool
+  /-- It is a literal of the equality engine. -/
+  inEE : Bool
+  /-- The time when the literal it explains was propagated: literals the SAT
+  solver asserted later are no reasons (`NodeTheoryPair::d_timestamp`). -/
+  before : Nat
+  deriving Inhabited
+
 /-- The explanation of literals as literals the SAT solver asserted: each
 literal that it did not assert (all of them, with `all`; else all but the
 first) is explained by the equality engine, in turn, until all are;
@@ -31,9 +43,13 @@ solver's explanation (the others are below an explanation of the equality
 engine, which proves them from the literals of the SAT solver); with
 `recordAll`, those too. The literals `late` are explained although the SAT
 solver asserted them: it did so after the literal to explain
-(`TheoryEngine::d_propagationMap` has a timestamp for this). -/
+(`TheoryEngine::d_propagationMap` has a timestamp for this). With `ofEE`, `lits`
+are literals of the equality engine, as those of its explanations are: one that
+arithmetic gave it (`givenByArith`) is explained by arithmetic, although the SAT
+solver asserted it after, and so are the reasons that the SAT solver asserted
+after. -/
 def explainAllSteps (lits : Array Node) (all : Bool) (record : Bool) (recordAll : Bool := false)
-    (late : Array Node := #[]) :
+    (late : Array Node := #[]) (ofEE : Bool := false) :
     EngineM (Array Node × Array ExplainStep) := do
   let asg := (← get).assignment
   let fromSat (l : Node) : Bool :=
@@ -41,16 +57,21 @@ def explainAllSteps (lits : Array Node) (all : Bool) (record : Bool) (recordAll 
     asg.get? ⟨a⟩ == some p
   let mut out : Array Node := #[]
   let mut steps : Array ExplainStep := #[]
-  -- each literal, and whether it is one of `lits` or of an arithmetic explanation
-  let mut todo : Array (Node × Bool) := lits.map (·, true)
-  let mut seen : Std.HashSet Key := {}
+  let now := (← get).asserted.size
+  let mut todo : Array ToExplain := lits.map (⟨·, true, ofEE, now⟩)
+  if !all then
+    -- (the literal to explain was propagated to the SAT solver)
+    if let some l := lits[0]? then
+      if let some (_, t) := (← get).propagator.get? ⟨l⟩ then todo := todo.set! 0 ⟨l, true, ofEE, t⟩
+  -- (a literal is explained again for an earlier time)
+  let mut seen : Std.HashMap Key Nat := {}
   let mut i := 0
   while i < todo.size do
-    let (l, top) := todo[i]!
+    let ⟨l, top, inEE, before⟩ := todo[i]!
     let forced := !all && i == 0
     i := i + 1
-    if seen.contains ⟨l⟩ then continue
-    seen := seen.insert ⟨l⟩
+    if let some t := seen.get? ⟨l⟩ then if t ≤ before then continue
+    seen := seen.insert ⟨l⟩ before
     if l == Node.mkTrue || l == Node.notNode Node.mkFalse then continue
     let c ← read
     -- (a shared literal that the equality engine asserted to arithmetic is
@@ -59,21 +80,25 @@ def explainAllSteps (lits : Array Node) (all : Bool) (record : Bool) (recordAll 
     -- assigned after what arithmetic propagated from it)
     let sa := (← get).sharedArith
     let shared := c.arithSolver && sa.contains ⟨l⟩
-    if !forced && !shared && fromSat l && !late.contains l then
+    let given := (← get).givenByArith.get? ⟨l⟩
+    let ofArith := inEE && c.arithSolver && given.any (· ≤ before)
+    let late := late.contains l || before < now &&
+      ((← get).markedBuiltin.get? (if inEE then ⟨l⟩ else markKey (c.theoryOf (atomOf l).1) l)).any (· > before)
+    if !forced && !shared && !ofArith && fromSat l && !late then
       if !out.contains l then out := out.push l
       continue
     match l with
-    | .app (.kind .AND) cs => todo := todo ++ cs.map (·, top)
+    | .app (.kind .AND) cs => todo := todo ++ cs.map (⟨·, top, inEE, before⟩)
     | _ =>
       -- (by the theory that propagated it, `d_propagationMap`; else by the
       -- theory of its atom)
       let byArith := match (← get).propagator.get? ⟨l⟩ with
-        | some T => T == .THEORY_ARITH
+        | some (T, _) => T == .THEORY_ARITH
         | none => c.theoryOf (atomOf l).1 == .THEORY_ARITH
       -- (the literal to explain, if arithmetic propagated it, is arithmetic's,
       -- though the equality engine shared it back after)
-      let mine := forced && (← get).propagator.get? ⟨l⟩ == some .THEORY_ARITH
-      let arithExp ← if c.arithSolver && byArith && (mine || !shared) then withArith (Arith.explain l)
+      let mine := forced && ((← get).propagator.get? ⟨l⟩).any (·.1 == .THEORY_ARITH)
+      let arithExp ← if c.arithSolver && (ofArith || byArith && (mine || !shared)) then withArith (Arith.explain l)
         else pure #[]
       -- (a literal arithmetic has no explanation of, such as one it does not
       -- know, is the equality engine's)
@@ -82,7 +107,8 @@ def explainAllSteps (lits : Array Node) (all : Bool) (record : Bool) (recordAll 
         let e := arithExp
         if record && !forced then
           steps := steps.push { lit := l, exp := e, arith := true, cert := ← withArith (Arith.explainCert l) }
-        todo := todo ++ e.map (·, true)
+        let before := if ofArith then given.getD before else before
+        todo := todo ++ e.map (⟨·, true, false, before⟩)
       else
         let (exp, _) ← runEE (Uf.EE.explainLit l)
         -- (a shared literal that the SAT solver asserted to the equality
@@ -97,14 +123,14 @@ def explainAllSteps (lits : Array Node) (all : Bool) (record : Bool) (recordAll 
           if !e.isEmpty && !e.contains l then
             if record && !forced then
               steps := steps.push { lit := l, exp := e, arith := true, cert := ← withArith (Arith.explainCert l) }
-            todo := todo ++ e.map (·, true)
+            todo := todo ++ e.map (⟨·, true, false, before⟩)
             continue
         -- (a late literal with no other explanation stays)
-        if late.contains l && exp.contains l then
+        if late && exp.contains l then
           if !out.contains l then out := out.push l
           continue
         if record && !forced && (top || recordAll) then steps := steps.push { lit := l, exp, arith := false }
-        todo := todo ++ exp.map (·, false)
+        todo := todo ++ exp.map (⟨·, false, true, before⟩)
   return (out, steps)
 
 def explainAll (lits : Array Node) (all : Bool) : EngineM (Array Node) :=
@@ -188,8 +214,9 @@ give the refutation `refute` (an equality of the graph was asserted for a
 literal that the engine had propagated itself). -/
 def derivedClauses (lits : Array Node) (all : Bool)
     (refute : Uf.EE.EqualityEngine → Array Node → Uf.EE.PCM (Except String (Array Node × EqProof)))
-    (late : Array Node := #[]) : EngineM (Option (Array Node × Array (Array Node × Option SatProof.Just))) := do
-  let (exp, steps) ← explainAllSteps lits all true true late
+    (late : Array Node := #[]) (ofEE : Bool := false) :
+    EngineM (Option (Array Node × Array (Array Node × Option SatProof.Just))) := do
+  let (exp, steps) ← explainAllSteps lits all true true late ofEE
   let ee := (← get).ee
   match ← withPCache (refute ee (exp ++ steps.map (·.lit))) with
   | .ok (A, q) =>

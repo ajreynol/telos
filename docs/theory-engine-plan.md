@@ -1728,7 +1728,15 @@ propagation of the SAT solver goes through the literals the other theories
 propagated (`explainAllSteps`); each step is a clause of the certificate with
 its own justification (the linear solver's certificate of its explanation, or
 the proof builder's), and the clause of the conflict follows from them by unit
-propagation (it is put first among the learned clauses). A literal is
+propagation (it is put first among the learned clauses). A literal is explained
+only by literals asserted before it was propagated (`d_propagationMapTimestamp`;
+a later one is explained in turn), and an equality that arithmetic gave to the
+equality engine before the SAT solver had it is explained by arithmetic
+(`givenByArith`). After a conflict, no more facts are asserted, and what
+arithmetic still propagates after its own is dropped. A lemma that a theory sends
+while it preregisters an atom (`ARITH_EQUIV_ATOM`) gets its clauses at once, before
+those of the formula being converted: the order of the clauses is that of
+MiniSat's watch lists. A literal is
 explained by the theory that propagated it (`d_propagationMap`: the shared
 solver's literals asserted to arithmetic are the equality engine's, and a SAT
 propagation is explained by its propagator), which fixed explanations that
@@ -1946,7 +1954,10 @@ certified by `skolem_intro`). Fidelity notes:
   are ordered by the post-order of the body's substitution (cvc5's node ids);
 - regeneration shuffles the multi-trigger terms with cvc5's `Random`
   (`Telos/Solver/Util/Random.lean`: `mt19937_64` seeded with `~0`, libstdc++'s
-  `std::shuffle`, checked against the C++);
+  `std::shuffle`, checked against the C++). As in cvc5 (`Random::getRandom`),
+  one generator serves quantifiers, the row skipping of linear arithmetic and
+  the flattening check of the nonlinear extension: the linear arithmetic state
+  has it, and lends it to the other two;
 - an instance's nodes are numbered as the substitution creates them before its
   rewrite (the equality engine's `freshIds`), for the orientation of its
   equalities; the lemma cache starts with `true` (`TheoryInferenceManager`), so
@@ -2136,8 +2147,16 @@ State: `ExtTheory`'s terms and their activity in the SAT context
 (`NlState.push`, `pop`); its lemmas, the terms inactive for good and the initial
 sign lemmas sent, in the user context; the monomial and constraint databases,
 the tangent planes' points, the factoring skolems and `d_mono_diff` for good.
-The flattening check shuffles with a generator of its own, seeded as cvc5's
-(cvc5 shares one `Random` with its other users).
+
+The bounds of a term are tried in the order of the node ids of their right-hand
+sides, so the ids decide the search. The nodes a check creates are numbered as
+cvc5 creates them, those of inferences that are not sent included (`rw`): the
+quotients of a monomial when it is registered (`registerMonomialSubset`), the
+monomials of a multiplied-out product in the order of `distributeMultiplication`
+(`numberDistributed`), and the products `(* c v)` of a coefficient and a value
+that the evaluation in the model builds (`NlModel.products`). The factors of a
+product are not variables of the linear solver unless they occur elsewhere
+(`setupVariableList`).
 
 ### Certificates
 
@@ -2182,7 +2201,9 @@ which cvc5 times out; none differ.
 ### Not yet
 
 - Fidelity: the node order of monomials and coefficients is approximated, as
-  elsewhere; `BoundInference`'s new bounds come after the facts in cvc5's
+  elsewhere. cvc5 with proofs also numbers the nodes that its proof rules build,
+  such as the `(* -1 x)` of the Farkas step of a split, which telos does not:
+  the order of two bounds may then differ. `BoundInference`'s new bounds come after the facts in cvc5's
   `unordered_set` order, which telos cannot reproduce (it uses the order of
   their terms); the arithmetic model cache of `getEqualityStatus` after a
   repair (telos uses the linear assignment).

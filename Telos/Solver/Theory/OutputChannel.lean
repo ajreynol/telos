@@ -41,7 +41,7 @@ def propagate (T : Theory) (lit : Node) : EngineM Unit := do
     modifyInPlace fun s => { s with inConflict := true }
   | none => pure ()
   if !(← get).propagator.contains ⟨lit⟩ then
-    modifyInPlace fun s => { s with propagator := s.propagator.insert ⟨lit⟩ T,
+    modifyInPlace fun s => { s with propagator := s.propagator.insert ⟨lit⟩ (T, s.asserted.size),
                                     sharedLog := s.sharedLog.push (.propagator ⟨lit⟩) }
   modifyInPlace fun s => { s with propagated := s.propagated.push lit }
 
@@ -140,7 +140,7 @@ def assertShared (T : Theory) (lit : Node) : EngineM Unit := do
     let marked := (← get).markedBuiltin
     if marked.contains (key norm) then return false
     if !c.stringsSolver && marked.contains (key (flipEq norm)) then return false
-    modifyInPlace fun s => { s with markedBuiltin := s.markedBuiltin.insert (key norm),
+    modifyInPlace fun s => { s with markedBuiltin := s.markedBuiltin.insert (key norm) s.asserted.size,
                                     sharedLog := s.sharedLog.push (.markedBuiltin (key norm)) }
     return true
   let mut doAssert ← mark (markKey T)
@@ -383,8 +383,12 @@ def arithOutput (o : Arith.Output) : EngineM Unit := do
       modifyInPlace fun s => { s with satLemmaQueue := s.satLemmaQueue.push (exp, true, cert.map .arith, pure none),
                                       outputUsed := true, lemmasAdded := true }
     let why := s!"a conflict of THEORY_ARITH, which is not certified yet"
-    modifyInPlace fun s => { s with inConflict := true, theoryConflict := true, cert := .error why }
+    modifyInPlace fun s => { s with inConflict := true, theoryConflict := true, arithNotified := true,
+                                    cert := .error why }
   | .propagate lit => do
+    -- (`TheoryInferenceManager::propagateLit`: nothing after a conflict that
+    -- arithmetic knows of, such as one that its last propagation led to)
+    if (← get).inConflict && (← get).arithNotified then return
     propagate .THEORY_ARITH lit
     -- an equality goes to the shared terms database too, now
     -- (`assertToTheory(literal, literal, THEORY_BUILTIN, theory)`)
@@ -393,9 +397,12 @@ def arithOutput (o : Arith.Output) : EngineM Unit := do
     if c.sharing && atom.getKind == .EQUAL && !(← get).inConflict then
       let k : Key := ⟨lit⟩
       if !(← get).markedBuiltin.contains k then
-        modifyInPlace fun s => { s with markedBuiltin := s.markedBuiltin.insert k,
-                                        sharedLog := s.sharedLog.push (.markedBuiltin k) }
+        modifyInPlace fun s =>
+          { s with markedBuiltin := s.markedBuiltin.insert k s.asserted.size,
+                   givenByArith := s.givenByArith.insert k s.asserted.size,
+                   sharedLog := (s.sharedLog.push (.markedBuiltin k)).push (.givenByArith k) }
         withEE (do let _ ← Uf.EE.assertEquality atom pol lit)
+    modifyInPlace fun s => { s with arithNotified := s.inConflict }
   | .scopePop => emit (.pop (← level))
   | .demandRestart => do
     let c ← read

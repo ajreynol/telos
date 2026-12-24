@@ -479,7 +479,7 @@ structure EmData where
   /-- The triggers of the user patterns of each formula (`d_user_gen`). -/
   userGen : Std.HashMap Key (Array Nat) := {}
   /-- cvc5's random numbers (`Random::getRandom`). -/
-  rng : MT := MT.cvc5
+  rng : MT := default
   deriving Inhabited
 
 /-- The selection state of `q`: its variables, and the nodes of its body

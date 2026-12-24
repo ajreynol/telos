@@ -23,8 +23,8 @@ Differences from cvc5:
   (`(+ r (to_real x))`, which is also how cvc5 prints that sum).
 * Monomials are ordered by node ids (`LeafNodeComparator`'s last case) as
   `NodeOrder` approximates them: the order of first occurrence in the input,
-  then telos's structural term order for the terms created later. The products
-  of a nonlinear monomial are in the structural order (`sortLeaves`).
+  then that of the terms created later (`Cache.created`, `numberDistributed`),
+  and telos's structural term order for those without a number.
 * The sides of a division are made real only when both are integers
   (`(/ x y)` is `(/ (to_real x) (to_real y))`), and `to_real` is removed from
   them, for a constant denominator, only when both have it.
@@ -41,10 +41,44 @@ def isArithTerm (n : Node) : Bool :=
   | .ADD | .SUB | .NEG | .MULT | .DIVISION => true
   | _ => false
 
+/-- The factors of a product, through the products and `to_real`s in it, after
+those of `acc` (cvc5's `flatten`). -/
+partial def flatFactors (acc : Array Node) : Node → Array Node
+  | .app (.kind .MULT) cs => cs.foldl flatFactors acc
+  | .app (.kind .TO_REAL) #[a] => flatFactors acc a
+  | t => acc.push t
+
+/-- The order `o` with the monomials of a product `n` of sums numbered as cvc5's
+`distributeMultiplication` creates them: it multiplies a sum by the next one term
+by term, in the order of the sums, and by the factors that are not sums last. -/
+def numberDistributed (n : Node) (o : NodeOrder) : NodeOrder := Id.run do
+  if o.isStructural || n.getKind != .MULT then return o
+  let factors := flatFactors #[] n
+  if !factors.any (·.getKind == .ADD) then return o
+  let mut o := o
+  let mut base := Poly.const 1
+  let mut sum := Poly.const 1
+  for f in factors do
+    if f.getKind == .ADD then
+      let mut next : Array (Mono × Rat) := #[]
+      for s in sum.sorted o do
+        for c in f.getChildren do
+          for e in Poly.products [s] (polyOf c) do
+            o := create o e.1
+            next := next.push e
+      sum := Poly.addAll [] next.toList
+    else base := base.mul (polyOf f)
+  for s in sum.sorted o do
+    for e in Poly.products base [s] do o := create o e.1
+  return o
+where
+  create (o : NodeOrder) (m : Mono) : NodeOrder := if m.length < 2 then o else o.extend (monoKey m)
+
 /-- The normal form of an arithmetic term. When `ArithNormOk` holds, the step is
 justified statically (`StaticProc.arithNorm`). -/
 def normalizeTerm (n : Node) (o : NodeOrder := {}) : Option (Rw n) :=
   let p := Profile.time "strategy: arith normal form" (fun _ => "term") fun _ => polyOf n
+  let o := numberDistributed n o
   let m := p.toNode (isReal n) o
   if m == n then none
   else if h : Profile.time "static: side conditions" (fun _ => "arith_poly_norm")

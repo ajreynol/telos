@@ -94,6 +94,9 @@ structure NlModel where
   own, not the solver's (`RwCache`): it rewrites candidate lemmas before their
   nodes are numbered, and the solver keeps the first rewrite of a term. -/
   rewrites : Telos.Cache := {}
+  /-- The products of a coefficient and a value built by `value`, not numbered
+  yet: the bounds of a constant (`(* -1 -5)`) are such nodes. -/
+  products : Array Node := #[]
   deriving Inhabited
 
 abbrev ModelM := StateM NlModel
@@ -141,6 +144,8 @@ partial def value (n : Node) (concrete : Bool) : ModelM Node := do
         else
           let vs ← cs.mapM (value · concrete)
           let app : Node := .app op vs
+          if op == .kind .MULT && cs[0]!.isConst then
+            modify fun m => { m with products := m.products.push app }
           match evalConst app with
           | some v => pure v
           | none => rw app

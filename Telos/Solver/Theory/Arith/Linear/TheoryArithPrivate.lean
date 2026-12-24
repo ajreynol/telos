@@ -45,20 +45,13 @@ def setupVariable (n : Node) : ArithM Unit := do
   let _ ← requestArithVar n false (Telos.Arith.isInt n)
   markSetup n
 
-/-- `setupVariableList`: the variables of a monomial's variable part. A
-product of several variables is nonlinear: a variable of its own in a
-nonlinear logic (`d_foundNl`), which a linear logic rejects. -/
+/-- `setupVariableList`: the variable of a monomial's variable part. A product of
+several variables is nonlinear: one variable in a nonlinear logic, whose factors
+are not set up (`VarList::singleton` holds of it), which a linear logic
+rejects. -/
 def setupVariableList (m : Node) : ArithM Unit := do
-  match m with
-  | .app (.kind .MULT) cs =>
-    for v in cs do
-      let v := Poly.removeToReal v
-      if !(← isSetup v) && (constVal? v).isNone then setupVariable v
-    if (← get).opts.nonlinear then
-      let _ ← requestArithVar m false (Telos.Arith.isInt m)
-      markSetup m
-    else unsupported s!"a nonlinear term: {m.toSmtLib}"
-  | _ => if !(← isSetup m) then setupVariable m
+  if m.getKind == .MULT && !(← get).opts.nonlinear then unsupported s!"a nonlinear term: {m.toSmtLib}"
+  else setupVariable m
 
 /-- `LinearEqualityModule::computeRowValue`. -/
 def computeRowValue (s : State) (x : Nat) (useSafe : Bool) : DeltaRational :=
@@ -295,7 +288,10 @@ def explainCert (lit : Node) : ArithM (Option LinCert) := do
 /-! ## Asserting facts -/
 
 /-- `anyConflict`. -/
-def anyConflict : ArithM Bool := return !(← get).conflicts.isEmpty || (← get).blackBox.isSome
+def State.anyConflict (s : State) : Bool := !s.conflicts.isEmpty || s.blackBox.isSome
+
+@[inherit_doc State.anyConflict]
+def anyConflict : ArithM Bool := return (← get).anyConflict
 
 def isTrueC (c : Nat) : ArithM Bool := return (← get).isTrue c
 def negationOfC (c : Nat) : ArithM Nat := return ((← get).constraint c).negation

@@ -213,11 +213,12 @@ def nlCtx : EngineM Arith.Nl.Ctx := do
 def withNl (x : Arith.Nl.NlM α) : EngineM α := do
   let ctx ← nlCtx
   let st ← modifyGet fun s => (s.nl, { s with nl := {} })
-  let (a, st) := (x.run ctx).run { st with fresh := ctx.order.fresh }
+  let (a, st) := (x.run ctx).run { st with fresh := ctx.order.fresh, rng := (← get).arith.rng }
   -- The next call can have more nodes: only the rewrites are kept, not the
   -- numbers of the nodes made in this one.
   let st := { st with model := { st.model with rewrites := { map := st.model.rewrites.map.bounded } } }
-  modify fun s => { s with nl := { st with fresh := {} }, ee := { s.ee with freshIds := st.fresh } }
+  modifyInPlace fun s => { s with nl := { st with fresh := {} }, ee := { s.ee with freshIds := st.fresh },
+                                  arith := { s.arith with rng := st.rng } }
   return a
 
 /-- `TheoryInferenceManager::lemma` of a lemma of the nonlinear extension:
@@ -397,11 +398,14 @@ def theoryCheck (T : Theory) (e : Effort) : EngineM Unit := do
     if e == .full && !(← get).inConflict then setsPostCheck
   if T == .THEORY_ARITH && (← read).arithSolver then
     -- `Theory::check`: `preCheck`, the facts (`preNotifyFact`), `postCheck`
+    modifyInPlace fun s => { s with arithNotified := false }
     let newFacts := (← get).arithHead < (← get).arithFacts.size
     withArith (Arith.preCheck newFacts)
     repeat
       let s ← get
-      if s.inConflict || s.arithHead ≥ s.arithFacts.size then break
+      -- (a conflict of the linear solver ends the loop: `raiseConflict` notifies
+      -- the theory's state, so that a check reports one conflict of a fact)
+      if s.inConflict || s.arith.anyConflict || s.arithHead ≥ s.arithFacts.size then break
       let fact := s.arithFacts[s.arithHead]!
       modify fun s => { s with arithHead := s.arithHead + 1 }
       withArith (Arith.assertFact fact)

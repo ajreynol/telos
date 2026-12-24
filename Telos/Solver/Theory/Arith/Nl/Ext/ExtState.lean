@@ -148,7 +148,8 @@ structure NlState where
   /-- `d_mono_diff`. -/
   monoDiff : Std.HashMap (Key × Key) Node := {}
   checkCounter : Nat := 0
-  rng : MT := MT.cvc5
+  /-- The solver's random numbers, given and taken back by each call. -/
+  rng : MT := default
   -- of a check
   model : NlModel := {}
   ms : Array Node := #[]
@@ -174,12 +175,6 @@ structure NlState where
 
 abbrev NlM := ReaderT Ctx (StateM NlState)
 
-def liftModel (x : ModelM α) : NlM α := do
-  let m ← modifyGet fun s => (s.model, { s with model := {} })
-  let (a, m) := x.run m
-  modify fun s => { s with model := m }
-  return a
-
 /-- Number the subterms of `t` not numbered yet, as nodes created now. -/
 def number (t : Node) : NlM Unit := do
   let o := (← read).order
@@ -188,10 +183,26 @@ def number (t : Node) : NlM Unit := do
     let s := { s with fresh := {} }
     { s with fresh := o.numberFresh f t }
 
+/-- Run `x` on the model, and number the products it built. -/
+def liftModel (x : ModelM α) : NlM α := do
+  let m ← modifyGet fun s => (s.model, { s with model := {} })
+  let (a, m) := x.run m
+  let products := m.products
+  modify fun s => { s with model := { m with products := #[] } }
+  for p in products do number p
+  return a
+
 /-- The node order, with the terms numbered in this call. -/
 def currentOrder : NlM NodeOrder := return { (← read).order with fresh := (← get).fresh }
 
-def rw (t : Node) : NlM Node := do liftModel (NlModel.rwAt t (← read).order)
+/-- The rewrite of `t`. Both are nodes created now, also if `t` is a part of an
+inference that is not sent: the products that its rewrite creates have their
+numbers from here on. -/
+def rw (t : Node) : NlM Node := do
+  number t
+  let r ← liftModel (NlModel.rwAt t (← currentOrder))
+  number r
+  return r
 def absValue (n : Node) : NlM Node := liftModel (NlModel.abstractValue n)
 def concValue (n : Node) : NlM Node := liftModel (NlModel.concreteValue n)
 

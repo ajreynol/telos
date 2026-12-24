@@ -347,9 +347,10 @@ partial def addTerm (o : NodeOrder) (db : MonomialDb) (n : Node) (reps : Array N
 def sortBy (xs : Array Node) (lt : Node → Node → Bool) : Array Node :=
   (xs.toList.mergeSort fun a b => !lt b a).toArray
 
-/-- `registerMonomial`: a monomial, a variable or the constant `1`. -/
-def register (o : NodeOrder) (db : MonomialDb) (n : Node) : MonomialDb := Id.run do
-  if db.registered.contains ⟨n⟩ then return db
+/-- `registerMonomial`: a monomial, a variable or the constant `1`. Also the
+quotients that this creates, in order. -/
+def register (o : NodeOrder) (db : MonomialDb) (n : Node) : MonomialDb × Array Node := Id.run do
+  if db.registered.contains ⟨n⟩ then return (db, #[])
   let mut db := { db with monomials := db.monomials.push n, registered := db.registered.insert ⟨n⟩ }
   let (e, vl, d) : Array (Node × Nat) × Array Node × Nat :=
     if isNlMult n then
@@ -370,7 +371,7 @@ def register (o : NodeOrder) (db : MonomialDb) (n : Node) : MonomialDb := Id.run
   let (idx, pairs) := addTerm o db n vl db.index .equal 0
   db := { db with index := idx }
   for (a, b) in pairs do db := db.registerSubset a b
-  return db
+  return (db, pairs.filterMap fun (a, b) => db.containUMult.get? (⟨a⟩, ⟨b⟩))
 
 /-- `getContainsDiff a b`: `b / a`, as a `MULT`. -/
 def containsDiff? (db : MonomialDb) (a b : Node) : Option Node := db.containMult.get? (⟨a⟩, ⟨b⟩)

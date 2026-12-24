@@ -17,7 +17,8 @@ to the theory of its atom. -/
 partial def assertFact (lit : Node) (fromSat : Bool := true) (to : Option Theory := none) : EngineM Unit := do
   let (atom, _) := atomOf lit
   let c ← read
-  if !isTheoryAtom c atom then return
+  -- (in conflict, nothing to do)
+  if !isTheoryAtom c atom || (← get).inConflict then return
   if fromSat && c.sharing then preNotifySharedFact atom
   -- the literal is marked as asserted to the central equality engine's
   -- theories; a theory is not given it twice (`markPropagation`)
@@ -27,7 +28,7 @@ partial def assertFact (lit : Node) (fromSat : Bool := true) (to : Option Theory
   -- of equalities follows cvc5's node ids closely enough to keep them apart,
   -- as cvc5 does)
   if marked.contains (markKey T lit) || (!c.stringsSolver && marked.contains (markKey T (flipEq lit))) then return
-  modifyInPlace fun s => { s with markedBuiltin := s.markedBuiltin.insert (markKey T lit),
+  modifyInPlace fun s => { s with markedBuiltin := s.markedBuiltin.insert (markKey T lit) s.asserted.size,
                                   sharedLog := s.sharedLog.push (.markedBuiltin (markKey T lit)) }
   emit (.assert (← level) T lit)
   modifyInPlace fun s => { s with factsAsserted := true, used := addTheory s.used T }
@@ -52,7 +53,7 @@ partial def assertFact (lit : Node) (fromSat : Bool := true) (to : Option Theory
   if fromSat && c.sharing && atom.getKind == .EQUAL && (T == .THEORY_ARITH || T == .THEORY_ARRAYS) then
     let k : Key := ⟨lit⟩
     if !(← get).markedBuiltin.contains k then
-      modifyInPlace fun s => { s with markedBuiltin := s.markedBuiltin.insert k,
+      modifyInPlace fun s => { s with markedBuiltin := s.markedBuiltin.insert k s.asserted.size,
                                       sharedLog := s.sharedLog.push (.markedBuiltin k) }
       let (_, pol) := atomOf lit
       withEE (do let _ ← Uf.EE.assertEquality atom pol lit)
@@ -62,7 +63,7 @@ partial def assertFact (lit : Node) (fromSat : Bool := true) (to : Option Theory
   if fromSat && c.sharing && atom.getKind != .EQUAL && T == .THEORY_ARRAYS then
     let k : Key := ⟨lit⟩
     if !(← get).markedBuiltin.contains k then
-      modifyInPlace fun s => { s with markedBuiltin := s.markedBuiltin.insert k,
+      modifyInPlace fun s => { s with markedBuiltin := s.markedBuiltin.insert k s.asserted.size,
                                       sharedLog := s.sharedLog.push (.markedBuiltin k) }
   -- the atoms requested on this one (`d_atomRequests`): asserted to their
   -- theories, and to the shared solver (`THEORY_BUILTIN`)
@@ -74,7 +75,7 @@ partial def assertFact (lit : Node) (fromSat : Bool := true) (to : Option Theory
       assertFact toAssert (fromSat := false) (to := some T')
       let k : Key := ⟨toAssert⟩
       if !(← get).markedBuiltin.contains k && !(← get).inConflict then
-        modifyInPlace fun s => { s with markedBuiltin := s.markedBuiltin.insert k,
+        modifyInPlace fun s => { s with markedBuiltin := s.markedBuiltin.insert k s.asserted.size,
                                         sharedLog := s.sharedLog.push (.markedBuiltin k) }
         withEE (do let _ ← Uf.EE.assertEquality a pol toAssert)
 

@@ -150,6 +150,7 @@ inductive SharedUndo where
   | markedBuiltin (lit : Key)
   | sharedArith (lit : Key)
   | propagator (lit : Key)
+  | givenByArith (lit : Key)
   deriving Inhabited
 
 structure State where
@@ -258,15 +259,24 @@ structure State where
   atomNotified : Std.HashSet Key := {}
   notified : Std.HashMap Key Nat := {}
   /-- The literals propagated to the SAT solver, and those asserted to the
-  central equality engine's theories (`d_propagationMap`, by target). -/
+  central equality engine's theories (`d_propagationMap`, by target), each of
+  these with its time: the number of literals asserted by then, it included
+  (`d_propagationMapTimestamp`). -/
   markedSat : Std.HashSet Key := {}
-  markedBuiltin : Std.HashSet Key := {}
+  markedBuiltin : Std.HashMap Key Nat := {}
   /-- The literals the shared solver asserted to arithmetic: the equality
   engine explains them (`d_propagationMap` has them from `THEORY_BUILTIN`). -/
   sharedArith : Std.HashSet Key := {}
   /-- The theory that propagated each literal to the SAT solver first, which
-  explains it (`d_propagationMap`). -/
-  propagator : Std.HashMap Key Theory := {}
+  explains it, and the time (`d_propagationMap`). -/
+  propagator : Std.HashMap Key (Theory × Nat) := {}
+  /-- The equalities that arithmetic gave to the central equality engine before
+  the SAT solver did, which arithmetic explains there, each with the time
+  (`d_propagationMap`, from `THEORY_ARITH` to `THEORY_BUILTIN`). -/
+  givenByArith : Std.HashMap Key Nat := {}
+  /-- Arithmetic knows of the engine's conflict (its `TheoryState` is notified),
+  and propagates nothing more. -/
+  arithNotified : Bool := false
   sharedLog : Array SharedUndo := #[]
   /-- The lemmas sent, whose atoms are to be preregistered (`flushLemmas`). -/
   lemmaQueue : Array Node := #[]

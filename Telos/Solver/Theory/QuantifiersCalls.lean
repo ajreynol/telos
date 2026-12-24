@@ -117,11 +117,13 @@ def quantRun (x : Quantifiers.EM α) (flush : EngineM Unit := pure ()) (assignme
   let q ← modifyGet fun s => (s.quant, { s with quant := {} })
   let rwc ← takeRwCache
   let ctx ← quantCtx assignment includeReps
-  let q := { q with fresh := (← get).ee.freshIds, st := { q.st with rwc } }
+  let q := { q with fresh := (← get).ee.freshIds, st := { q.st with rwc },
+                    em := { q.em with rng := (← get).arith.rng } }
   let ((a, q), out) := ((x.run q).run {}).run ctx
   putRwCache q.st.rwc
   let q := { q with st := { q.st with rwc := {} } }
-  modifyInPlace fun s => { s with quant := { q with fresh := {} }, ee := { s.ee with freshIds := q.fresh } }
+  modifyInPlace fun s => { s with quant := { q with fresh := {} }, ee := { s.ee with freshIds := q.fresh },
+                                  arith := { s.arith with rng := q.em.rng } }
   processNotes (out.skolems.map Uf.EE.Note.skolem)
   -- the triggers made (`-o trigger`), printed when made, before the lemmas
   -- pending (`doPending`)

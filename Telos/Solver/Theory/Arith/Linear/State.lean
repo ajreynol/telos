@@ -187,7 +187,8 @@ structure State where
   /-- `d_candidateRows`: empty between the propagations (kept for its room). -/
   candidateRows : DenseSet := {}
   /-- cvc5's random numbers (`Random::getRandom`), for the rows to propagate.
-  (cvc5 has one generator for all its theories.) -/
+  cvc5 has one generator for all its theories: the nonlinear extension and the
+  quantifiers engine borrow this one while they run (`withNl`, `quantRun`). -/
   rng : MT := MT.cvc5
   /-- The solver's rewrite cache, lent to arithmetic while it runs (`withArith`). -/
   rwc : RwCache := {}
