@@ -1,5 +1,6 @@
 import Telos.Core.Theory.Strings.ConcatEq
 import Telos.Core.Theory.Strings.Ext
+import Telos.Core.Theory.Strings.ReSigma
 
 /-! The length split for strings and sequences, injectivity of character
 codes and the eager reductions, shared by the strings solver, the strings
@@ -26,8 +27,8 @@ def alphaCard : Int := 196608
 
 /-- The eager reduction of `t`, CPC's `string_eager_reduction`: the code of the
 character of `(str.from_code n)` (`TheoryStrings::ppRewrite`), and the range of
-a code, the bounds of an index and of the integer of a string
-(`utils::eagerReduce`). -/
+a code, the bounds of an index and of the integer of a string, and the length of
+a member of a regular expression of a fixed length (`utils::eagerReduce`). -/
 def eager (t : Node) : Option Node :=
   let negOne := Node.const (.integer (-1))
   match t with
@@ -42,6 +43,9 @@ def eager (t : Node) : Option Node :=
   | .app (.kind .STRING_INDEXOF) ⟨[x, _, n]⟩ | .app (.kind .STRING_INDEXOF_RE) ⟨[x, _, n]⟩ =>
     some (andNode (orNode (eqNode t negOne) (mkNode .GEQ #[t, n])) (mkNode .LEQ #[t, StringsExt.len x]))
   | .app (.kind .STRING_STOI) ⟨[_]⟩ => some (mkNode .GEQ #[t, negOne])
+  | .app (.kind .STRING_IN_REGEXP) ⟨[s, r]⟩ =>
+    (ReSigma.fixedLength? r).map fun (k : Nat) =>
+      mkNode .IMPLIES #[t, eqNode (StringsExt.len s) (.const (.integer k))]
   | _ => none
 
 /-- The premise of `string_length_non_empty`: `(not (= s t))`. -/

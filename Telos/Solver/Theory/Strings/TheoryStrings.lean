@@ -221,11 +221,11 @@ def addArithmeticBound (e : EqcInfo) (t : Node) (isLower : Bool) : EqcInfo × Op
   return (e, none)
 
 /-- `SolverState::setPendingMergeConflict`. -/
-def setPendingMergeConflict (conf : Node) (id : String) : EEM Unit :=
+def setPendingMergeConflict (conf : Node) (id : String) (isSuf : Bool) : EEM Unit :=
   let premises := match conf with
     | .app (.kind .AND) cs => cs
     | c => #[c]
-  modifyStrings fun s => s.setPendingConflict id premises
+  modifyStrings fun s => s.setPendingConflict id premises isSuf
 
 /-- `addEndpointsToEqcInfo`: the constant endpoints of a concatenation `concat`
 (by `t`) added to the information of `eqc`. -/
@@ -238,7 +238,7 @@ def addEndpointsToEqcInfo (t concat eqc : Node) : EEM Bool := do
     let (e, conf) := addEndpointConst e t (some c) (r == 1)
     modifyStrings fun s => s.setEqcInfo eqc e
     if let some conf := conf then
-      setPendingMergeConflict conf "STRINGS_PREFIX_CONFLICT"
+      setPendingMergeConflict conf "STRINGS_PREFIX_CONFLICT" (r == 1)
       return true
   return false
 
@@ -289,7 +289,7 @@ def notifyMerge (t₁ t₂ : Node) : EEM Unit := do
     let (e, conf) := if str then addEndpointConst e₁ n none (i == 1) else addArithmeticBound e₁ n (i == 0)
     e₁ := e
     if let some conf := conf then
-      setPendingMergeConflict conf (if str then "STRINGS_PREFIX_CONFLICT" else "STRINGS_ARITH_BOUND_CONFLICT")
+      setPendingMergeConflict conf (if str then "STRINGS_PREFIX_CONFLICT" else "STRINGS_ARITH_BOUND_CONFLICT") (i == 1)
       break
   e₁ := { e₁ with
     lengthTerm := e₂.lengthTerm.orElse fun _ => e₁.lengthTerm
@@ -330,11 +330,64 @@ def interpretedKind (k : Kind) : Bool := congruenceKind k && k != .SEQ_NTH
 
 /-! ## Facts -/
 
-/-- `notifyFact`: a pending conflict is sent (`processConflict`; the
-minimization of a prefix conflict needs regular expressions). -/
+/-- `InferenceManager::mkPrefixExplainMin`: the equalities, of the assumptions
+that explain what `x` is equal to, that suffice for its first characters to
+differ from those of the constant `word` (its last characters, `isSuf`). From
+`x`, a term is replaced by what an unused assumption equates it to, and else a
+concatenation by its components. `none` if that finds no difference, or needs
+all the assumptions. -/
+partial def prefixExplainMin (x : Node) (word : List Nat) (assumptions : Array Node) (isSuf : Bool) :
+    Option (Array Node) :=
+  let orient (w : List Nat) := if isSuf then w.reverse else w
+  -- `getExplanationMap`: the last equality of each term
+  let emap : Std.HashMap Key Node := assumptions.foldl (init := {}) fun m e => match e with
+    | .app (.kind .EQUAL) #[a, b] => (m.insert ⟨a⟩ e).insert ⟨b⟩ e
+    | _ => m
+  -- an unused equality of `c`, and its other side
+  let next (c : Node) (used : Array Node) : Option (Node × Node) := match emap.get? ⟨c⟩ with
+    | some e@(.app _ #[a, b]) => if used.contains e then none else some (e, if a == c then b else a)
+    | _ => none
+  let rec go (todo : List Node) (word : List Nat) (used : Array Node) : Option (Array Node) :=
+    match todo, word with
+    | [], _ | _, [] => none
+    | c :: todo, _ =>
+      if let some w := word? c then
+        let w := orient w
+        let k := min w.length word.length
+        if w.take k != word.take k then some used else go todo (word.drop k) used
+      else if let some (e, d) := next c used then go (d :: todo) word (used.push e)
+      else match c with
+        | .app (.kind .STRING_CONCAT) cs => go ((if isSuf then cs.reverse else cs).toList ++ todo) word used
+        | _ => none
+  (go [x] (orient word) #[]).filter (·.size < assumptions.size)
+
+/-- The minimization of a prefix conflict (`processConflict`). Its premises are
+at most two memberships and an equality `(= x y)`: if one side is constant by
+itself, and the other by a membership in a regular expression, the equality is
+replaced by the part of its explanation that the conflict needs. -/
+def minimizePrefixConflict (premises : Array Node) (isSuf : Bool) : EEM (Option (Array Node)) := do
+  let some eq@(.app (.kind .EQUAL) #[a, b]) := premises.back? | return none
+  let memberships := premises.pop
+  let regExpOf (x : Node) : Option Node := memberships.findSome? fun
+    | .app (.kind .STRING_IN_REGEXP) #[s, r] => if s == x then some r else none
+    | _ => none
+  let (x, r) ← match regExpOf a, regExpOf b with
+    | some r, none => pure (a, r)
+    | none, some r => pure (b, r)
+    | _, _ => return none
+  let some word := (constantEndpoint r isSuf).bind word? | return none
+  let some used := prefixExplainMin x word (← explainLit eq) isSuf | return none
+  return some (memberships ++ used.foldl (fun acc e => flattenAnd e acc) #[])
+
+/-- `notifyFact`: a pending conflict is sent (`processConflict`), minimized if
+it is a prefix conflict that can be. -/
 def processPendingConflict : EEM Unit := do
   if (← get).teConflict then return
-  let some (id, premises) := (← st).pendingConflict | return
+  let some (id, premises, isSuf) := (← st).pendingConflict | return
+  let least ← if id == "STRINGS_PREFIX_CONFLICT" then minimizePrefixConflict premises isSuf else pure none
+  let (id, premises) := match least with
+    | some premises => ("STRINGS_PREFIX_CONFLICT_MIN", premises)
+    | none => (id, premises)
   let mut exp : Array Node := #[]
   for p in premises do
     for a in ← explainLit p do
@@ -434,7 +487,8 @@ def registerTermLemma (n : Node) : m (Option Node) := do
 
 /-- `utils::eagerReduce`, for the terms other than strings
 (`STRING_EAGER_REDUCTION`): the range of a code, the bounds of an index and of
-an integer of a string, shared with the certificate (`StringsLemma.eager`).
+an integer of a string, and the length of a member of a regular expression of a
+fixed length, shared with the certificate (`StringsLemma.eager`).
 (`str.contains` is not reduced eagerly; `seq.nth` comes with sequences;
 `str.from_code` is reduced by preprocessing.) -/
 def eagerReduce (t : Node) : Option Node :=

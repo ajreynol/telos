@@ -25,7 +25,7 @@ Only the proof exporter constructs the two implications and applies
   components replaced, rewrites to that of the others;
 - under the conjunction, the same replacement gives the equality back.
 
-Also `rewriteViaStrEqLenUnify`'s split (`SPLIT_EQ`, `strEqLenUnify`): a semantic
+Also `rewriteViaStrEqLenUnify`'s split (`SPLIT_EQ*`, `strEqLenUnify`): a semantic
 step (`SemProc.strSplit`, `Telos/Core/Theory/Strings/StrSplit.lean`), proven an equivalence
 once, so no checker runs; `strSplitE` prints its CPC proof, as cvc5 elaborates
 `MACRO_STR_EQ_LEN_UNIFY`.
@@ -122,11 +122,13 @@ the left. -/
 def strEqLenUnifyPrefix (n : Node) : Option (Rw n) :=
   (strEqLenUnifyPrefixAt n 0).orElse fun _ => strEqLenUnifyPrefixAt n 1
 
-/-- The split of `rewriteViaStrEqLenUnify`: the first prefixes, by the number
-of components, `(i, j)` whose lengths are entailed equal, in cvc5's order of
-search; `none` if there is none, or if cvc5 would first strip a prefix by the
-length of the other (`SPLIT_EQ_STRIP_R`, `SPLIT_EQ_STRIP_L`, not ported). -/
-def lenUnifySplit (v₀ v₁ : List Node) : Option (Nat × Nat) := Id.run do
+/-- The split of `rewriteViaStrEqLenUnify`: the components of the two sides and
+the first prefixes, by the number of components, `(i, j)` whose lengths are
+entailed equal, in cvc5's order of search. The components are the given ones
+(`SPLIT_EQ`), unless a prefix ends inside of a constant when it is stripped by
+the length of the other: that constant is then in two pieces
+(`SPLIT_EQ_STRIP_R`, `SPLIT_EQ_STRIP_L`). -/
+def lenUnifySplit (v₀ v₁ : List Node) : Option (List Node × List Node × Nat × Nat) := Id.run do
   let mut startRhs := 0
   for i in [0:v₀.length + 1] do
     let pfx₀ := v₀.take i
@@ -135,34 +137,38 @@ def lenUnifySplit (v₀ v₁ : List Node) : Option (Nat × Nat) := Id.run do
       if (i == 0 && j == 0) || (i == v₀.length && j == v₁.length) then continue
       let pfx₁ := v₁.take j
       let len₁ := lenNode (StringsEntail.mkConcat pfx₁)
-      if ArithEntail.checkEq len₀ len₁ then return some (i, j)
+      if ArithEntail.checkEq len₀ len₁ then return some (v₀, v₁, i, j)
       else if ArithEntail.check2 len₁ len₀ true then
-        if let some (_, _, c) := stripSymbolicLength pfx₁ true len₀ then
-          if c == ArithEntail.zero then return none
+        if let some (pre, rest, c) := stripSymbolicLength pfx₁ true len₀ then
+          if c == ArithEntail.zero then return some (v₀, pre ++ rest ++ v₁.drop j, i, pre.length)
         break
       else if ArithEntail.check2 len₀ len₁ true then
-        if let some (_, _, c) := stripSymbolicLength pfx₀ true len₁ then
-          if c == ArithEntail.zero then return none
+        if let some (pre, rest, c) := stripSymbolicLength pfx₀ true len₁ then
+          if c == ArithEntail.zero then return some (pre ++ rest ++ v₀.drop i, v₁, pre.length, j)
         startRhs := j + 1
   return none
 
-/-- `rewriteViaStrEqLenUnify` (`SPLIT_EQ`): `(= (str.++ x₁ … xₙ) (str.++ y₁ … yₘ))`
+/-- `rewriteViaStrEqLenUnify` (`SPLIT_EQ*`): `(= (str.++ x₁ … xₙ) (str.++ y₁ … yₘ))`
 is `(and (= P₀ P₁) (= S₀ S₁))` for the prefixes `P₀ = x₁ … xᵢ`, `P₁ = y₁ … yⱼ`
 of lengths entailed equal and the suffixes `S₀`, `S₁`: a semantic step
 (`SemProc.strSplit`, `Telos/Core/Theory/Strings/StrSplit.lean`), whose side condition asks
 for the lengths' equality for a reason read off the components
 (`StrSplit.lenEq`); a split that cvc5 finds by more arithmetic is not taken.
+Before it, a constant that the split cuts is put in two pieces (`regroup`).
 (Only the splits with non-empty prefixes and suffixes.) -/
 def strEqLenUnify (n : Node) : Option (Rw n) := do
   let #[a, b] := n.getChildren | none
   if a.getKind != .STRING_CONCAT || b.getKind != .STRING_CONCAT then none
   let v₀ := a.getChildren.toList
   let v₁ := b.getChildren.toList
-  let (i, j) ← lenUnifySplit v₀ v₁
-  let m := StrSplit.target v₀ v₁ i j
-  if h : SemProc.check (.strSplit i j) n m = true then
-    some ⟨m, .semantic (.strSplit i j) (SemProc.check_ok h) (.refl m)⟩
-  else none
+  let (w₀, w₁, i, j) ← lenUnifySplit v₀ v₁
+  let r ← Rw.congrArg n 0 fun c => regroup c (StringsEntail.mkConcat w₀)
+  let r ← r.next? fun k => Rw.congrArg k 1 fun c => regroup c (StringsEntail.mkConcat w₁)
+  let m := StrSplit.target w₀ w₁ i j
+  r.next? fun k =>
+    if h : SemProc.check (.strSplit i j) k m = true then
+      some ⟨m, .semantic (.strSplit i j) (SemProc.check_ok h) (.refl m)⟩
+    else none
 
 /-- The CPC proof of `(= n m)` for a `SemProc.strSplit` step, as cvc5
 elaborates `MACRO_STR_EQ_LEN_UNIFY`: each side regrouped as `(str.++ P S)`

@@ -45,24 +45,12 @@ def ratStr (q : Rat) : String :=
   if q.den == 1 then (if q.num < 0 then s!"(- {-q.num}.0)" else s!"{q.num}.0")
   else s!"(/ {intStr q.num} {q.den})"
 
-def hexDigits (n : Nat) : String :=
-  let ds := Nat.toDigits 16 n
-  String.ofList ds
-
-/-- A string literal, as cvc5 prints it: `"` doubled, characters outside the
-printable ASCII range (and `\`) as `\u{…}`. -/
-def strLit (w : List Nat) : String :=
-  "\"" ++ String.join (w.map fun c =>
-    if c == 34 then "\"\""
-    else if 32 ≤ c && c ≤ 126 && c != 92 then (Char.ofNat c).toString
-    else s!"\\u\{{hexDigits c}}") ++ "\""
-
 /-- A regular expression value. -/
 def reStr : TRe → String
   | .empty => "re.none"
   | .epsilon => "(str.to_re \"\")"
-  | .char c => s!"(str.to_re {strLit [c]})"
-  | .range a b => s!"(re.range {strLit [a]} {strLit [b]})"
+  | .char c => s!"(str.to_re {stringLit [c]})"
+  | .range a b => s!"(re.range {stringLit [a]} {stringLit [b]})"
   | .allchar => "re.allchar"
   | .concat a b => s!"(re.++ {reStr a} {reStr b})"
   | .union a b => s!"(re.union {reStr a} {reStr b})"
@@ -111,7 +99,7 @@ partial def valueStr (C : PrintCtx) (T : TypeNode) (v : MVal) : String :=
   | .int i, _ => intStr i
   | .rat q, _ => ratStr q
   | .bv w v _, _ => (Node.const (.bitVector w v)).toSmtLib
-  | .str w, _ => strLit w
+  | .str w, _ => stringLit w
   | .re r, _ => reStr r
   | .uval s i, T => uvalName (T.toSmtLibWith C.N) (C.uIdx s i)
   | .sempty _, T => s!"(as set.empty {T.toSmtLibWith C.N})"

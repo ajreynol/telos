@@ -30,6 +30,15 @@ where
     | .unitTuple => ""
     | T => s!" {T.toSmtLib}"
 
+/-- A string literal, as cvc5 prints it: `"` doubled, and characters outside of
+the printable ASCII range, and `\`, as `\u{…}`. (A `\` left as it is could start
+an escape sequence.) -/
+def stringLit (w : List Nat) : String :=
+  "\"" ++ String.join (w.map fun c =>
+    if c == 34 then "\"\""
+    else if 32 ≤ c && c ≤ 126 && c != 92 then (Char.ofNat c).toString
+    else "\\u{" ++ String.ofList (Nat.toDigits 16 c) ++ "}") ++ "\""
+
 def Const.toSmtLib : Const → String
   | .boolean b => if b then "true" else "false"
   -- Arithmetic literals as single tokens, as Eunoia writes them and as cvc5 prints
@@ -39,7 +48,7 @@ def Const.toSmtLib : Const → String
   | .bitVector w v =>
     -- `#b…`, as cvc5 prints bit-vector constants.
     "#b" ++ String.ofList ((List.range w.toNat).reverse.map fun i => if v.toNat.testBit i then '1' else '0')
-  | .string s => "\"" ++ String.ofList (s.map Char.ofNat) ++ "\""
+  | .string s => stringLit s
   | .emptySet T => s!"(as set.empty {(TypeNode.set T).toSmtLib})"
   | .emptySeq T => s!"(as seq.empty {(TypeNode.sequence T).toSmtLib})"
   | .dtCons _ i => s!"<constructor {i}>"

@@ -30,8 +30,8 @@ to a universal equality of memberships. The CPC rule requires the original
 equality to be closed and fixes the new variable's name, preventing capture.
 
 The length-based unification `rewriteViaStrEqLenUnifyPrefix`
-and its split `rewriteViaStrEqLenUnify` (`SPLIT_EQ`; not its stripping cases)
-(`Telos/Preprocess/Theory/StringsLenUnify.lean`).
+and its split `rewriteViaStrEqLenUnify` (`SPLIT_EQ*`) are in
+`Telos/Preprocess/Theory/StringsLenUnify.lean`.
 -/
 
 namespace Telos.Preprocess

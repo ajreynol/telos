@@ -1745,8 +1745,8 @@ orders a sum of lengths), the orientation of some inequalities, a few
 `explain` events; cvc5 times out on 1 (a looping word equation, on which
 telos answers `unknown`). The length-based unification
 `rewriteViaStrEqLenUnifyPrefix` is ported and certified
-(`Telos/Preprocess/Theory/StringsLenUnify.lean`); of `rewriteViaStrEqLenUnify`,
-the split (`SPLIT_EQ`) is ported, not the stripping cases. cvc5's node ids, as the engine approximates them (`NodeOrder`): each
+(`Telos/Preprocess/Theory/StringsLenUnify.lean`), and so is
+`rewriteViaStrEqLenUnify` (`SPLIT_EQ*`). cvc5's node ids, as the engine approximates them (`NodeOrder`): each
 preprocessing pass sees the nodes the passes before it created
 (`Pipeline.order`); the arithmetic rewriter numbers the nodes of the term it
 rewrites that the order lacks, in their order of occurrence

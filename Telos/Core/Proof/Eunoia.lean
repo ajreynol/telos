@@ -21,13 +21,6 @@ def monomorphicConsName (N : Names) (name : String) (i : Nat) : String :=
 def monomorphicSelName (N : Names) (name : String) (i j : Nat) : String :=
   s!"{monomorphicConsName N name i}.s{j}"
 
-/-- An SMT-LIB string literal for a list of code points. -/
-def stringLit (cs : List Nat) : String :=
-  "\"" ++ String.join (cs.map fun c =>
-    if c == 34 then "\"\""
-    else if 32 ≤ c ∧ c ≤ 126 then (Char.ofNat c).toString
-    else "\\u{" ++ String.ofList (Nat.toDigits 16 c) ++ "}") ++ "\""
-
 /-- `#b…`: a bit-vector literal of the given width. -/
 def binaryLit (w v : Int) : String :=
   let w := w.toNat

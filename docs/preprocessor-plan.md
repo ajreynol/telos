@@ -205,9 +205,9 @@ that bind its variables (`bv-ult-add-one`). Strings: `ppRewrite` purifies
 (`Theory/StringsStaticRewrite.lean`): `EQ_NCTN` (`str-eq-ctn-full-false*`),
 `EQ_NFIX` and `STR_EQ_UNIFY` (constants split at the ends with `regroup`, then
 `str-concat-unify`/`-clash`), and the `str.replace` cases (`str-eq-repl-*`);
-cvc5 trusts this step and elaborates it, telos certifies each case. Not ported:
-the stripping cases of `rewriteViaStrEqLenUnify` (its split, `SPLIT_EQ`, and
-`rewriteViaStrEqLenUnifyPrefix` are ported). `RE_EQ_ELIM` is ported by CPC's
+cvc5 trusts this step and elaborates it, telos certifies each case.
+`rewriteViaStrEqLenUnify` (`SPLIT_EQ*`) and `rewriteViaStrEqLenUnifyPrefix` are
+ported too. `RE_EQ_ELIM` is ported by CPC's
 `re_eq_elim`: a closed regular expression equality becomes a universal equality
 of memberships, with the binder required by the rule. Sets and UF have no
 `ppRewrite` on telos's input; arrays' (`select` over `store` and store
@@ -241,10 +241,8 @@ non-clausal simplification, as cvc5 keeps its top-level substitutions; set
 constants in normal form are constants for constant propagation. What
 differs: the order of skolems, lemmas and children of stores and `or`s (node
 ids), the solved monomial of an arithmetic equality between two terms with
-the same coefficient (node ids), `IDOF_NORM_PREFIX` (no CPC rule), the
-stripping cases of strings' length-based unification and a few other string
-equalities, and
-copies of quantifiers that cvc5 keeps apart with fresh variables.
+the same coefficient (node ids), `IDOF_NORM_PREFIX` (no CPC rule), a few
+string equalities, and copies of quantifiers that cvc5 keeps apart with fresh variables.
 
 The pipeline reorganizes the conjunction when splitting assertions or adding
 `true` placeholders for lemmas. The original CPC `aci_norm` check was cubic

@@ -202,8 +202,8 @@ structure State where
   lemmaPremises : Std.HashMap Key (Array Node) := {}
   /-- `d_pendingConflict` (context dependent): a conflict found while the
   equality engine merges (the eager solver's), sent after the fact: its
-  inference, and its premises. -/
-  pendingConflict : Option (String × Array Node) := none
+  inference, its premises, and whether it is about a suffix (`d_idRev`). -/
+  pendingConflict : Option (String × Array Node × Bool) := none
   /-- The last conflict of the theory: its inference, the conflict sent, and
   its premises before their explanation (for the certificate). -/
   conflict : Option (String × Node × Array Node) := none
@@ -298,9 +298,9 @@ def activeExt (s : State) (k : Option Kind := none) : Array Node :=
   s.extTerms.filter fun n => (k.isNone || some n.getKind == k) && s.isActiveExt n
 
 /-- `setPendingConflict`: the first one only, on the trail. -/
-def setPendingConflict (s : State) (id : String) (premises : Array Node) : State :=
+def setPendingConflict (s : State) (id : String) (premises : Array Node) (isSuf : Bool) : State :=
   if s.pendingConflict.isSome then s else
-  { s with pendingConflict := some (id, premises), trail := s.trail.push .pendingConflict }
+  { s with pendingConflict := some (id, premises, isSuf), trail := s.trail.push .pendingConflict }
 
 /-- A new level (nothing to save if the theory is off: `popTo` then does nothing). -/
 def push (s : State) : State :=

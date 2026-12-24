@@ -1,5 +1,6 @@
 import TelosProofs.Core.Theory.Strings.ConcatEq
 import TelosProofs.Core.Theory.Strings.Ext
+import TelosProofs.Core.Theory.Strings.ReSigma
 
 /-! The empty word in `string_length_pos`, the disjunction of
 `string_code_inj` and the formulas of `string_eager_reduction` agree with the
@@ -98,7 +99,7 @@ theorem eager_provesEq [LogosFacts] {t n m : Node} (h : (StaticProc.stringEagerR
   show __eo_prog_string_eager_reduction _ = _
   rw [__eo_prog_string_eager_reduction.eq_2 _ (neStuck ht)]
   unfold eager at he
-  split at he <;> (try contradiction) <;> cases he
+  split at he <;> (try contradiction) <;> (try cases he)
   · rename_i a
     have hT : (Node.app (.kind .STRING_FROM_CODE) ⟨[a]⟩).toEo = .Apply (.UOp .str_from_code) a.toEo :=
       toEo_spine1 rfl a
@@ -123,5 +124,14 @@ theorem eager_provesEq [LogosFacts] {t n m : Node} (h : (StaticProc.stringEagerR
     have hT : (Node.app (.kind .STRING_STOI) ⟨[a]⟩).toEo = .Apply (.UOp .str_to_int) a.toEo :=
       toEo_spine1 rfl a
     simp only [hT, __mk_str_eager_reduction, geq_toEo, const_int_toEo]
+  · rename_i s r
+    obtain ⟨k, hk, rfl⟩ := Option.map_eq_some_iff.mp he
+    have hT : (Node.app (.kind .STRING_IN_REGEXP) ⟨[s, r]⟩).toEo =
+        .Apply (.Apply (.UOp .str_in_re) s.toEo) r.toEo := toEo_spine2 rfl s r
+    have hI (a b : Node) : (mkNode .IMPLIES #[a, b]).toEo = .Apply (.Apply (.UOp .imp) a.toEo) b.toEo :=
+      toEo_spine2 rfl a b
+    simp only [hT, hI, __mk_str_eager_reduction, ReSigma.fixedLength_sound r k hk, eq_toEo, len_toEo,
+      const_int_toEo]
+    rfl
 
 end Telos.StringsLemma

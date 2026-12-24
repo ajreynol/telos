@@ -80,6 +80,7 @@ def eagerTerm? (lem : Node) : Option Node :=
   | .app (.kind .ITE) #[_, _, .app (.kind .EQUAL) #[t, _]] => some t
   | .app (.kind .AND) #[.app (.kind .OR) #[.app (.kind .EQUAL) #[t, _], _], _] => some t
   | .app (.kind .GEQ) #[t, _] => some t
+  | .app (.kind .IMPLIES) #[t@(.app (.kind .STRING_IN_REGEXP) _), _] => some t
   | _ => none
 
 /-- The purification skolems of constants in a node. -/
@@ -121,7 +122,8 @@ def proveBase (id : String) (lem : Node) (o : NodeOrder := {}) : Option Need := 
   match id, lem with
   -- an eager reduction (`STRING_EAGER_REDUCTION`)
   | "STRINGS_REGISTER_TERM", l@(.app (.kind .ITE) _) | "STRINGS_REGISTER_TERM", l@(.app (.kind .GEQ) _)
-  | "STRINGS_REGISTER_TERM", l@(.app (.kind .AND) #[.app (.kind .OR) _, _]) =>
+  | "STRINGS_REGISTER_TERM", l@(.app (.kind .AND) #[.app (.kind .OR) _, _])
+  | "STRINGS_REGISTER_TERM", l@(.app (.kind .IMPLIES) _) =>
     let t ← eagerTerm? l
     -- a static step on the nodes (`StringsLemma.eager`)
     if h : StringsLemma.eager t = some lem ∧ t.checkedType.isSome ∧ lem.checkedBool then
