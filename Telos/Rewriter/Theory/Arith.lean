@@ -114,6 +114,7 @@ def rewriteIntsDivModTotal (n : Node) : Option (Rw n) :=
   let name (s : String) := (if isDiv then "arith-int-div-total-" else "arith-int-mod-total-") ++ s
   match n.getChildren with
   | #[t, d] =>
+    if intConst? t == some 0 && intConst? d != some 0 then byRule (name "zero-num") n else
     match intConst? d with
     | some 0 => byRule (name "zero") n
     | some 1 => byRule (name "one") n
@@ -423,6 +424,11 @@ where
 
 /-! ## The rewriter -/
 
+def isZero : Node → Bool
+  | .const (.integer i) => i == 0
+  | .const (.rational q) => q == 0
+  | _ => false
+
 def preRewrite (n : Node) : RewriteResponse n :=
   let r : Option (Rw n) := match n.getKind with
     | .GT => byRule "arith-elim-gt" n
@@ -433,6 +439,9 @@ def preRewrite (n : Node) : RewriteResponse n :=
       match n.getChildren with
       | #[.app (.kind .TO_REAL) #[_], .app (.kind .TO_REAL) #[_]] => rewriteDivToReal n
       | _ => none
+    -- cvc5's `preRewriteMult`: a product with a zero factor, whose other factors
+    -- are then not visited (so their products get no node ids here)
+    | .MULT => if n.getChildren.any isZero then normalizeTerm n else none
     | _ => none
   match r with
   | some ⟨m, h⟩ => ⟨.REWRITE_DONE, m, h⟩

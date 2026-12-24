@@ -62,6 +62,7 @@ import Telos.Solver.Prop.Minisat.Minisat
 import Telos.Solver.Prop.Minisat.Dimacs
 import Telos.Solver.Prop.CnfStream
 import Telos.Solver.Prop.PropEngine
+import Telos.Frontend.DefinitionOrder
 import Telos.Frontend.PostAsserts
 import Telos.Frontend.Solve
 import Telos.Frontend.Replay

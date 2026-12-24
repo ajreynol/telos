@@ -32,8 +32,8 @@ Differences from cvc5:
   the solver keeps its rewrites for the whole run (`RwCache.memo`).
 * Children are rewritten only when each is well typed: for the operators of
   `Op.childrenTypedOfParent` this is proved (`ChildTyping.children_wellTyped`),
-  and for the others it is checked at run time. Under a quantifier only the body
-  is rewritten.
+  and for the others it is checked at run time. Under a quantifier the body is
+  rewritten, and then its patterns (`rewritePatterns`).
 * A `RewriteResponse n` carries a certificate that its node is CPC-provably equal
   to `n` (`Certified`). Theory rewriters therefore cannot return an unjustified
   result, and need no proof of their own. The driver chains these certificates
@@ -161,23 +161,27 @@ def number (c : Cache) (o : NodeOrder) (t : Node) : {m : Node // m = t} × Cache
   | none => (⟨t, rfl⟩,
       ⟨map, ({ o with overlay := created }.extend t).overlay, nodes.insert ⟨t⟩ ⟨t, rfl⟩, known⟩)
 
+/-- The order `o`, with the nodes created so far after its own. -/
+def order (c : Cache) (o : NodeOrder) : NodeOrder :=
+  if o.isStructural then o else { o with overlay := c.created }
+
 /-- Number what cvc5's rewriter creates for a term `t` it leaves unchanged. That
-is a new node for a product, a `NONLINEAR_MULT`, and for an arithmetic term with
-an integral real constant, which it builds as an integer (`NodeOrder.cvx`): the
+is a new node for a product, a `NONLINEAR_MULT`, for a term that contains one
+(`NodeOrder.isRebuilt`), and for a term of arithmetic with an integral real constant
+(`NodeOrder.isConverted`), which it builds as an integer (`NodeOrder.cvx`): the
 latter is noted by numbering `t` itself, whose id in `o` stays the one in use,
 and `PassOrder.addCreated` numbers the converted term at its place. -/
 def numberUnchanged (c : Cache) (o : NodeOrder) (t : Node) : Cache :=
   if o.isStructural then c
   else if NodeOrder.isProduct t then (c.number o t).2
-  else if NodeOrder.rewriterShape t && NodeOrder.hasIntegralRat t then
+  else if (c.order o).isRebuilt t then
+    let ⟨map, created, nodes, known⟩ := c
+    ⟨map, ({ o with overlay := created }.extendRebuilt t).overlay, nodes, known⟩
+  else if NodeOrder.isConverted t then
     let ⟨map, created, nodes, known⟩ := c
     if created.contains ⟨t⟩ then ⟨map, created, nodes, known⟩
     else ⟨map, created.insert ⟨t⟩ (o.fresh.size + created.size), nodes, known⟩
   else c
-
-/-- The order `o`, with the nodes created so far after its own. -/
-def order (c : Cache) (o : NodeOrder) : NodeOrder :=
-  if o.isStructural then o else { o with overlay := c.created }
 
 end Cache
 
@@ -258,6 +262,23 @@ def rewriteChildren {m : Type → Type} [Monad m] (f : (c : Node) → m (Rw c)) 
       | _, _ => return .id _
   | _ => return .id _
 
+/-- The quantifier `n` with the terms of its patterns rewritten by `f`, as cvc5
+rewrites all the children of a node: E-matching compares them with rewritten
+terms. The CPC term of `n` does not have the patterns, so the step needs no proof
+of these rewrites (`QuantRewrite.Rule.patterns`). -/
+def rewritePatterns {m : Type → Type} [Monad m] (f : (c : Node) → m (Rw c)) (n : Node) : m (Rw n) := do
+  let .app (.kind k) #[vs, body, .app (.kind .INST_PATTERN_LIST) ps] := n | return .id n
+  let ps' ← ps.mapM fun p => match p with
+    | .app (.kind pk) ts => do
+      if pk != .INST_PATTERN && pk != .INST_NO_PATTERN then return p
+      return .app (.kind pk) (← ts.mapM fun t => return (← f t).1)
+    | p => return p
+  if ps' == ps then return .id n
+  let r := Node.app (.kind k) #[vs, body, .app (.kind .INST_PATTERN_LIST) ps']
+  if h : QuantRewrite.check .patterns n r = true then
+    return ⟨r, .static (.quantRewrite .patterns) h (.refl r)⟩
+  else return .id n
+
 /-- Post-rewrite at the top. `full` rewrites a node from the start, for
 `REWRITE_AGAIN_FULL` and for results that belong to another theory. -/
 def postRewriteLoop (R : NodeOrder → List CacheMap → TheoryId → TheoryRewriter) (o : NodeOrder)
@@ -322,6 +343,7 @@ def rewriteWithM (R : NodeOrder → List CacheMap → TheoryId → TheoryRewrite
       for t in sumTerms ((← get).order o) pre.1 do let _ ← full t
     let child := fun m => rewriteWithM R o fuel m (nested && m.getKind == .ADD)
     let mid ← numberRw o (← rewriteChildren child pre.1)
+    let mid := mid.trans (← numberRw o (← rewritePatterns full mid.1))
     let post ← postRewriteLoop R o full fuel mid.1
     let r := pre.trans (mid.trans post)
     if r.1 == n then modify (·.numberUnchanged o n)

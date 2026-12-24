@@ -51,6 +51,16 @@ the bounds of a term.
 check that the arithmetic check stops at its first conflict, that a propagation is
 explained by the literals asserted before it, and that a product is one variable
 of the linear solver.
+`sat-nia-zero-product` and `sat-uflra-converted` check the node ids of the terms
+beside a zero product, and of those with an integral real constant.
+The `quant-*` cases have quantified formulas. The terms cvc5 creates for them, and
+the order of their node ids: a trigger in a `define-fun`
+(`quant-definition-trigger`), the instances of definitions
+(`quant-definition-order`), the terms of a trigger, rewritten
+(`quant-pattern-rewrite`), an equality of datatypes (`quant-datatype-equality`)
+and a division with an instantiation constant (`quant-div-product`). `quant-last-call`
+runs the quantifiers check after the lemmas of the last call, and
+`quant-split-certificate` needs the steps of the equality engine in its certificate.
 `sat-lia-constant-merge` has a conflict of the central equality engine in a pure
 arithmetic logic (`EQ_CONSTANT_MERGE`), before the simplex's.
 `sat-sets-*` exercise the theory of sets (`Telos/Solver/Theory/Sets/TheorySetsPrivate.lean`): the

@@ -199,14 +199,16 @@ def check (e : Effort) (assignment : Array Minisat.LBool := #[]) : EngineM Unit 
       !(← get).inConflict then
     emit (.check (← level) .THEORY_STRINGS .lastCall)
     stringsLastCall
+  -- (also after a lemma of the theories' last call, such as the buffered ones)
   let st ← get
-  if lastCall && (← read).quantSolver && !st.inConflict && !(st.outputUsed || st.lemmasAdded) then
+  if lastCall && (← read).quantSolver && !st.inConflict then
     let ee := st.ee
     let mut all : Array Node := #[]
     for i in [0:ee.nodes.size] do
       if !ee.isInternal[i]! then all := all.push ee.nodes[i]!
     let all' := all
-    quantRun (Quantifiers.check .lastCall false all') flushLemmas assignment
+    let needCheck := st.outputUsed || st.lemmasAdded
+    quantRun (Quantifiers.check .lastCall needCheck all' modelFailed) flushLemmas assignment
     flushLemmas
 
 /-- The explanation of a propagated literal (`TheoryEngine::getExplanation`,

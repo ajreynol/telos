@@ -28,7 +28,7 @@ def baseTheoryRewriterWith (strings : TheoryRewriter) (o : NodeOrder := {})
   | .THEORY_BV => .bv
   | .THEORY_STRINGS => strings
   | .THEORY_SETS => .sets o
-  | .THEORY_DATATYPES => .datatypes
+  | .THEORY_DATATYPES => .datatypes o
   | .THEORY_QUANTIFIERS => .quantifiers Rw.id strictUserPatterns
   | _ => .trivial
 

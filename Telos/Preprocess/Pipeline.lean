@@ -213,9 +213,11 @@ structure CertNodesS where
   let ⟨acc, cnt, seen, certs, cvxs⟩ := s
   ⟨acc.push t, cnt + 1, seen, certs, cvxs⟩
 
-/-- `s` with `cvx t` when the rewriter builds `t` (`NodeOrder.pushCvx`). -/
-@[inline] def CertNodesS.cvx (s : CertNodesS) (t : Node) : CertNodesS :=
-  if NodeOrder.rewriterShape t && NodeOrder.hasIntegralRat t then
+/-- `s` with `cvx t` when the rewriter builds `t` (`NodeOrder.cvx`). With
+`created`, `t` is known to be a node of the rewriter's (`NodeOrder.isConverted`);
+otherwise it is, if its shape is of arithmetic. -/
+@[inline] def CertNodesS.cvx (s : CertNodesS) (t : Node) (created : Bool := false) : CertNodesS :=
+  if NodeOrder.hasIntegralRat t && (NodeOrder.rewriterShape t || (created && NodeOrder.isConverted t)) then
     let ⟨acc, cnt, seen, certs, cvxs⟩ := s
     let (t', cvxs) := (NodeOrder.cvxM t).run cvxs
     ⟨acc.push t', cnt + 1, seen, certs, cvxs⟩
@@ -325,7 +327,7 @@ def PassOrder.addCreated (s : PassOrder) (created : FreshIds) : PassOrder :=
   let ts := created.map.foldl (fun acc k i => acc.push (i, k.node)) (#[] : Array (Nat × Node))
   let ts := ts.qsort fun a b => a.1 < b.1
   let ⟨order, walk⟩ := s
-  let ⟨acc, cnt, seen, certs, cvxs⟩ := ts.foldl (fun s (_, t) => (s.push t).cvx t) walk
+  let ⟨acc, cnt, seen, certs, cvxs⟩ := ts.foldl (fun s (_, t) => (s.push t).cvx t true) walk
   ⟨acc.foldl NodeOrder.add order, ⟨#[], cnt, seen, certs, cvxs⟩⟩
 
 /-- `s` with the nodes `ts` numbered after its own. -/

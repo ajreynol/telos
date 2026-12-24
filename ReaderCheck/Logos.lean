@@ -411,12 +411,22 @@ def compareReads (items : Array (ItemKind × String)) (old new : Array (Except S
     | _, _ => throw s!"reader mismatch: item {i} ({src}) is missing"
   return "agree"
 
+/-- The script without the annotations of the quantifiers in its definitions:
+Logos's parser has no place for them, and they are not in the script's items to
+be read on the side (`stripAnnots`), but wherever a definition is used. -/
+def plainDefinitions (p : Prepared) : Except String Prepared := do
+  let inputs ← p.inputs.mapM fun
+    | .cmd (.expr [.atom "define-fun", f, args, T, body]) => do
+      return .cmd (.expr [.atom "define-fun", f, args, T, (← stripAnnots [] body).1])
+    | i => return i
+  return { p with inputs }
+
 /-- Check that the direct reader reads the items of a script as Logos's
 parser does: the first item read differently, as an error; otherwise
 `agree`, or `both refuse` with the direct reader's error if neither reads the
-script. -/
+script. The triggers of definitions are not compared (`plainDefinitions`). -/
 def check (input : String) : Except String String := do
-  let p ← prepareScript input
+  let p ← plainDefinitions (← prepareScript input)
   let (direct, logos) ← match Elab.run p.inputs, logosReads p with
     | .ok d, .ok l => pure (d, l)
     | .error e, .error _ => return s!"both refuse: {e}"

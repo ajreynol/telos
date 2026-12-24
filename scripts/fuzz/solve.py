@@ -102,6 +102,12 @@ ANSWERS = {"sat", "unsat", "unknown"}
 OUTPUTS = {"fact", "lemma", "conflict", "propagate", "explain", "phase", "model-unsound", "trigger", "no-trigger",
            "refutation-unsound", "ee-new-class", "ee-merge", "ee-diseq"}
 SKOLEM = re.compile(r"@([a-z_]+?)_(\d+)\b")
+# The names of counterexample-guided instantiation: its constants (cvc5's
+# `INST_CONSTANT_7`, telos's `@ic.0.1`), and the literal its lemma starts with
+# (`g_4` and `@ce.0`).
+INST_CONSTANT = re.compile(r"\bINST_CONSTANT_\d+|@ic\.\d+\.\d+")
+CE_LEMMA = re.compile(r" QUANTIFIERS_CEGQI_CEX \(or \(not ([^\s()]+)\)")
+SYMBOL = re.compile(r"[^\s()]+")
 
 UF_PRELUDE = """(set-logic QF_UF)
 (declare-sort U 0)
@@ -724,11 +730,19 @@ def print_sexpr(e):
 
 
 def parse_events(text):
-    """The events of a trace (as parsed s-expressions, skolems renumbered), and
-    the answer."""
+    """The events of a trace (as parsed s-expressions, skolems, instantiation
+    constants and counterexample literals renumbered), and the answer."""
     names = {}
+    generated = {}
 
     def renumber(line):
+        m = CE_LEMMA.search(line)
+        if m:
+            generated.setdefault(m.group(1), f"@ce_#{len(generated) + 1}")
+        for m in INST_CONSTANT.finditer(line):
+            generated.setdefault(m.group(0), f"@ic_#{len(generated) + 1}")
+        if generated:
+            line = SYMBOL.sub(lambda m: generated.get(m.group(0), m.group(0)), line)
         for m in SKOLEM.finditer(line):
             names.setdefault(m.group(0), f"@{m.group(1)}_#{len(names) + 1}")
         return SKOLEM.sub(lambda m: names[m.group(0)], line)
@@ -747,9 +761,9 @@ def parse_events(text):
                 # their position in the binder (cvc5 may name them internally)
                 q = fuzz.let_free(e[1])
                 if len(q) == 3 and q[0] in ("forall", "exists"):
-                    names = {d[0]: f"@tv_{i}" for i, d in enumerate(q[1]) if isinstance(d, list)}
+                    tvs = {d[0]: f"@tv_{i}" for i, d in enumerate(q[1]) if isinstance(d, list)}
                     def ren(t):
-                        return names.get(t, t) if isinstance(t, str) else [ren(c) for c in t]
+                        return tvs.get(t, t) if isinstance(t, str) else [ren(c) for c in t]
                     e = [e[0], e[1], ren(fuzz.let_free(e[2]))] + e[3:]
             # terms are the arguments after the kind, level, theory and id
             events.append(tuple(norm_term(x) if isinstance(x, list) else x for x in e))

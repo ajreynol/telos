@@ -77,7 +77,8 @@ structure Assertion where
   /-- `node` with the implicit casts of mixed arithmetic (`castMixedArith`). -/
   cast : Except String Node
   /-- The values its `let`s bind, in the order read (`Elab.State.letValues`),
-  with the casts. -/
+  with the casts. In a script with definitions, as cvc5's parser reads them,
+  and then the assertion so read (`Elab.readParsed`). -/
   lets : Array Node
 
 /-- An assertion read as `node`, whose `let`s bind the values `lets`. The casts
@@ -151,6 +152,12 @@ structure Script where
   /-- Every `(set-option :key value)`, in order (`Cvc5Options.lean` checks and
   applies them with the command line's). -/
   options : Array (String × String) := #[]
+  /-- The definitions as cvc5's parser reads them, each with the number of
+  assertions before it, for the order of node ids (`DefinitionOrder.lean`). -/
+  definitions : Array (Nat × Elab.Definition) := #[]
+  /-- The declared constructors without fields, as terms (`Elab.State.nullaryCons`),
+  also for the order of node ids. -/
+  nullaryCons : List Node := []
   /-- The reader's warnings (`Elab.State.warnings`), silenced by `-q`. -/
   warnings : Array String := #[]
 
@@ -249,8 +256,12 @@ partial def stripNames : Sexp → Sexp
   | .expr xs => .expr (xs.map stripNames)
   | a => a
 
-/-- `s` without any annotation. -/
+/-- `s` without any annotation but those of quantifiers (their patterns). -/
 partial def stripAttrs : Sexp → Sexp
+  | .expr [.atom q, .expr vs, .expr (.atom "!" :: t :: as)] =>
+    if q == "forall" || q == "exists" then
+      .expr [.atom q, .expr vs, .expr (.atom "!" :: stripAttrs t :: as)]
+    else .expr [.atom q, stripAttrs (.expr vs), stripAttrs t]
   | .expr (.atom "!" :: t :: _) => stripAttrs t
   | .expr xs => .expr (xs.map stripAttrs)
   | a => a
@@ -591,6 +602,10 @@ structure Prepared where
   symbols : Array Symbol := #[]
   /-- The inputs of the reader of terms: the declarations, and the items' terms. -/
   inputs : Array Elab.Input := #[]
+  /-- The names of terms (`(! t :named n)`), definitions that cvc5's parser
+  expands; and whether there are others. -/
+  named : List String := []
+  hasDefinitions : Bool := false
 
 /-- Read a script up to its terms. Numerals in positions of type `Real` are
 reals (`cvc5Numerals`). With `cvc5Output`, the script is cvc5's output (its
@@ -598,6 +613,9 @@ preprocessed assertions, a replayed trace), whose constants are read as cvc5
 prints them. -/
 def prepareScript (input : String) (cvc5Output : Bool := false) : Except String Prepared := do
   let ss ← Profile.time "frontend" (fun _ => "read s-expressions") fun _ => readSexps input
+  let named := ss.flatMap fun
+    | .expr [.atom "assert", t] | .expr [.atom "define-fun", _, .expr [], _, t] => (namedTerms t).map (·.1)
+    | _ => []
   let ss := Profile.time "frontend" (fun _ => "desugar") fun _ => desugar ss
   let mut decls := #[]
   let mut consts : Array String := #[]
@@ -752,10 +770,20 @@ def prepareScript (input : String) (cvc5Output : Bool := false) : Except String 
       | _ => throw s!"unsupported command: {sexpText s}"
     | _ => throw s!"unsupported command: {sexpText s}"
   return { decls, consts, dts, items, cmds, produceModels,
-           produceProofs, options, logic, decision, symbols, inputs := direct }
+           produceProofs, options, logic, decision, symbols, inputs := direct, named,
+           hasDefinitions := ss.any fun
+             | .expr (.atom "define-fun" :: .atom f :: _) => !named.contains f
+             | _ => false }
 
 /-- The script, from the nodes of its items (or why each was not read). -/
 def Prepared.build (p : Prepared) (reads : Array (Except String Node)) (st : Elab.State) : Script := Id.run do
+  -- the terms as cvc5's parser reads them, if it reads them otherwise (only for
+  -- the order of node ids: without them on an error)
+  let (definitions, parsed) := if !p.hasDefinitions then (#[], #[]) else
+    match (Elab.readParsed p.inputs p.named.contains).run st with
+    | .ok r _ => r
+    | .error .. => (#[], #[])
+  let mut asserts := 0
   let mut queriesR : List Query := []
   let mut assertionsR : List Assertion := []
   let mut byItem : Std.HashMap Nat Query := {}
@@ -767,7 +795,10 @@ def Prepared.build (p : Prepared) (reads : Array (Except String Node)) (st : Ela
       let q : Query := ⟨src, r⟩
       byItem := byItem.insert i q
       if k == .simplify then queriesR := q :: queriesR
-    | .assert => assertionsR := .ofRead src r (st.itemLets[i]?.getD #[]) :: assertionsR
+    | .assert =>
+      let lets := if definitions.isEmpty then st.itemLets[i]? else parsed[asserts]?
+      asserts := asserts + 1
+      assertionsR := .ofRead src r (lets.getD #[]) :: assertionsR
     | .decl => if let .ok n := r then declaredR := (src, n) :: declaredR
   let commands := p.cmds.toList.map fun
     | .inl c => c
@@ -781,10 +812,12 @@ def Prepared.build (p : Prepared) (reads : Array (Except String Node)) (st : Ela
     let names := sorts.foldl (fun names d => names.insert (Elab.varName d.1)) ({} : Std.HashSet String)
     dts.foldl (fun names d => names.insert (Elab.varName d.1)) names
   { decls := p.decls.toList, names := { dt := dtNames, sortNames }, queries := queriesR.reverse, dtNames,
-    declaredSorts := st.declaredSorts,
+    declaredSorts := st.declaredSorts, nullaryCons := if p.dts.isEmpty then [] else st.nullaryCons,
     assertions := assertionsR.reverse, logic := p.logic, decision := p.decision,
     symbols := p.symbols.toList, declared, commands, produceModels := p.produceModels,
-    produceProofs := p.produceProofs, options := p.options, warnings := st.warnings }
+    produceProofs := p.produceProofs, options := p.options, warnings := st.warnings,
+    definitions := definitions.map fun (i, d) =>
+      (i, { d with terms := (castMixedArith (Node.mkNode .AND (d.terms.push Node.mkTrue))).getChildren.pop }) }
 
 /-- Read a script (`prepareScript`), its terms directly (`Elab.readInputs`). -/
 def readScript (input : String) (cvc5Output : Bool := false) : Except String Script := do

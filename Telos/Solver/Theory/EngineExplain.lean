@@ -178,8 +178,10 @@ def rewriteClause (lit lit₀ : Node) : Option (Array Node × SatProof.Just) :=
 /-- The clauses of the steps of an explanation (`explainAllSteps`) whose
 literals of the SAT solver are `out`, with their certificates: for a literal
 the linear solver explained, its explanation and the literal; for one the
-equality engine explained, the literal from `out` and the literals the linear
-solver explained (from the literals of the clause only). With them, the clause
+equality engine explained, the literal from that explanation, or else from
+`out` and the literals the linear solver explained (from the literals of the
+clause only). The latter may name a literal that the step itself serves to
+explain, which gives no unit propagation. With them, the clause
 of a certificate over the literals explained gives the clause over `out` by
 unit propagation. -/
 def stepClauses (out : Array Node) (steps : Array ExplainStep) :
@@ -192,20 +194,18 @@ def stepClauses (out : Array Node) (steps : Array ExplainStep) :
     if st.arith then
       return ((st.exp.map negate).push st.lit, st.cert.map (.arith (st.exp.push (negate st.lit))))
     else
-      let E := (out ++ ints).filter (· != st.lit)
-      match ← Uf.EE.conflictOfPropagation ee (E.push (negate st.lit)) E st.lit (negate st.lit) true with
+      let prove (E : Array Node) := Uf.EE.conflictOfPropagation ee (E.push (negate st.lit)) E st.lit (negate st.lit) true
+      -- from the equality engine's own explanation, if later steps explain its
+      -- literals (so that no steps explain each other)
+      let known := out ++ (steps.extract (i + 1) steps.size).map (·.lit)
+      let E := (st.exp.flatMap fun l => match l with
+        | .app (.kind .AND) cs => cs
+        | l => #[l]).filter (· != Node.mkTrue)
+      if E.all known.contains then
+        if let .ok (A, q) ← prove E then return (A.map negate, some (.theory A q))
+      match ← prove ((out ++ ints).filter (· != st.lit)) with
       | .ok (A, q) => return (A.map negate, some (.theory A q))
-      | .error _ =>
-        -- from the equality engine's own explanation, if later steps explain its
-        -- literals (so that no steps explain each other)
-        let known := out ++ (steps.extract (i + 1) steps.size).map (·.lit)
-        let E' := (st.exp.flatMap fun l => match l with
-          | .app (.kind .AND) cs => cs
-          | l => #[l]).filter (· != Node.mkTrue)
-        if !E'.all known.contains then return ((E.map negate).push st.lit, none)
-        match ← Uf.EE.conflictOfPropagation ee (E'.push (negate st.lit)) E' st.lit (negate st.lit) true with
-        | .ok (A, q) => return (A.map negate, some (.theory A q))
-        | .error _ => return ((E.map negate).push st.lit, none)
+      | .error _ => return ((E.map negate).push st.lit, none)
 
 /-- The conflict of the literals `lits`, refuted by the equality engine from the
 literals that its explanation reached (`explainAllSteps`, each recorded), as

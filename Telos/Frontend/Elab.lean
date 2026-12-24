@@ -168,6 +168,15 @@ structure State where
   letValues : Array Node := #[]
   itemLets : Array (Array Node) := #[]
 
+/-- The terms of the declared constructors without fields (of datatypes that are
+not parametric). -/
+def State.nullaryCons (s : State) : List Node :=
+  s.globals.foldl (init := []) fun cs _ es => es.foldl (init := cs) fun cs e =>
+    match e with
+    | .cons T i op => if (T.dtConstructors?.bind (·[i]?)).any (·.toList.isEmpty) then
+        .app (.node .APPLY_CONSTRUCTOR op) #[] :: cs else cs
+    | _ => cs
+
 /-- The reader's monad. An `EStateM` keeps no copy of the state to restore on
 an error (no `Backtrackable` instance), so the maps of the state are updated
 in place: an error leaves only nodes built and cached. -/
@@ -1037,6 +1046,50 @@ def readInputs (inputs : Array Input) : M (Array (Except String Node)) := do
         out := out.push (.error e)
       endItem
   return out
+
+/-- A definition (`define-fun`) as cvc5's parser reads it: the symbol, its
+parameters, and the terms built for the body: the values of its `let`s, then
+the body, with the defined symbols in it not expanded. -/
+structure Definition where
+  fn : Node
+  params : Array Node
+  terms : Array Node
+  deriving Inhabited
+
+/-- Read the inputs again, after `readInputs`, as cvc5's parser does: the
+defined symbols as declared ones, which it expands only after parsing (but not
+those `inlined`, the named terms). The definitions, each with the number of
+terms read before it; and for each term, the values of its `let`s, then itself.
+Only for the order of node ids (`Frontend.definitionOrder`). -/
+def readParsed (inputs : Array Input) (inlined : String → Bool) :
+    M (Array (Nat × Definition) × Array (Array Node)) := do
+  let mut defs := #[]
+  let mut terms := #[]
+  let read (t : Sexp) : M (Array Node × Node) := do
+    modify fun s => { s with letValues := #[] }
+    let n ← readTerm {} t
+    return ((← get).letValues, n)
+  for i in inputs do
+    match i with
+    | .cmd (.expr [.atom "define-fun", .atom f, .expr ps, ret, body]) =>
+      if inlined f then continue
+      let sorts := ps.filterMap fun | .expr [_, ty] => some ty | _ => none
+      modify fun s => { s with globals := s.globals.erase (canon f) }
+      let some fn ← command (.expr [.atom "declare-fun", .atom f, .expr sorts, ret]) | throw "a definition"
+      if ps.isEmpty then
+        let (lets, b) ← read body
+        defs := defs.push (terms.size, { fn, params := #[], terms := lets.push b })
+      else
+        -- (in a quantifier over the parameters, which reads them as variables)
+        let (lets, q) ← read (.expr [.atom "forall", .expr ps, .expr [.atom "=", body, body]])
+        let .app _ #[.app _ params, .app _ sides] := q | throw "a definition"
+        let some b := sides[0]? | throw "a definition"
+        defs := defs.push (terms.size, { fn, params, terms := lets.push b })
+    | .cmd _ => continue
+    | .term t =>
+      let (lets, n) ← read t
+      terms := terms.push (lets.push n)
+  return (defs, terms)
 
 /-- Read just the nodes when no names are needed for printing. -/
 def run (inputs : Array Input) : Except String (Array (Except String Node)) :=

@@ -23,11 +23,8 @@ whole equation as its argument, with the result computed here:
   `dt-updater-elim`, see `collapseUpdater`);
 * equalities: `true` for equal sides (`eq-refl`), `false` when the sides clash
   (`utils::checkClash`: distinct constructors, or distinct constants, at the same
-  position; `dt-cons-eq-clash`), and otherwise oriented by the term order
-  (`eq-symm`).
-
-Deviations from cvc5: cvc5 orders the sides of equalities by node id; telos by
-its term order (`Node.lt`).
+  position; `dt-cons-eq-clash`), and otherwise oriented by node ids
+  (`NodeOrder`; `eq-symm`).
 -/
 
 namespace Telos
@@ -218,7 +215,7 @@ partial def consEq (n : Node) : Option (Rw n) := do
     else r.next? fun m => byAci m target
 
 /-- Equalities of datatypes (cvc5's `postRewrite`). -/
-def rewriteEqual (n : Node) : RewriteResponse n :=
+def rewriteEqual (o : NodeOrder) (n : Node) : RewriteResponse n :=
   match n.getChildren with
   | #[a, b] =>
     if a == b then respond .REWRITE_DONE (byRule "eq-refl" n)
@@ -226,17 +223,17 @@ def rewriteEqual (n : Node) : RewriteResponse n :=
       let clash := if checkClash a b then byDtRewrite .consClash n mkFalse else none
       match clash with
       | some ⟨m, h⟩ => ⟨.REWRITE_DONE, m, h⟩
-      | none => if b.lt a then respond .REWRITE_DONE (byRule "eq-symm" n) else .done n
+      | none => if o.lt b a then respond .REWRITE_DONE (byRule "eq-symm" n) else .done n
   | _ => .done n
 
-def postRewrite (n : Node) : RewriteResponse n :=
+def postRewrite (o : NodeOrder) (n : Node) : RewriteResponse n :=
   match n.getKind with
   | .APPLY_SELECTOR => rewriteSelector n
   | .APPLY_TESTER => rewriteTester n
   | .APPLY_UPDATER => rewriteUpdater n
   | .TUPLE_SELECT => rewriteTupleSelect n
   | .TUPLE_UPDATE => rewriteTupleUpdate n
-  | .EQUAL => rewriteEqual n
+  | .EQUAL => rewriteEqual o n
   | _ => .done n
 
 /-- cvc5's `preRewrite` only ascribes types to parametric constructors, which
@@ -246,8 +243,8 @@ def preRewrite (n : Node) : RewriteResponse n := .done n
 end DatatypesRewriter
 
 /-- cvc5's `DatatypesRewriter`. -/
-def TheoryRewriter.datatypes : TheoryRewriter where
+def TheoryRewriter.datatypes (o : NodeOrder := {}) : TheoryRewriter where
   preRewrite := DatatypesRewriter.preRewrite
-  postRewrite := DatatypesRewriter.postRewrite
+  postRewrite := DatatypesRewriter.postRewrite o
 
 end Telos

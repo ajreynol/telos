@@ -2,7 +2,9 @@
 
 What cvc5's `src/main/`, `src/smt/` and parser do for telos.
 
-- `Script.lean`, `Elab.lean`: reading SMT-LIB scripts and terms.
+- `Script.lean`, `Elab.lean`: reading SMT-LIB scripts and terms;
+  `DefinitionOrder.lean`: the order in which cvc5 creates the terms of a script
+  with definitions, for `NodeOrder`.
 - `Run.lean`: running a script, as cvc5 does (`check-sat`, `get-model`, ...);
   `ModelPrint.lean`, `Simplify.lean`.
 - `Cvc5Options.lean`: cvc5's options on telos's command line, with

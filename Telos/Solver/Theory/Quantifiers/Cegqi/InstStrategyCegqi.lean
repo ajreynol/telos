@@ -295,13 +295,21 @@ def msumOfPoly (p : _root_.Telos.Arith.Poly) : MSum :=
         some (Node.mkNode .MULT (vs.map fun v => if real then castToReal v else v).toArray)
     (t, some (Arith.Nl.mkConstQ c))).toArray
 
+/-- The polynomial of a side of an equality. Where cvc5 has an integer sum under
+one `to_real` (a real side whose terms and coefficients are integers), that is
+one monomial, for which no integer variable in it is solved. -/
+def polyOfEqSide (t : Node) : _root_.Telos.Arith.Poly :=
+  let p := _root_.Telos.Arith.polyOf t
+  let integral := isRealTerm t && !t.isConst && p.all fun (m, c) => c.den == 1 && m.all isIntTerm
+  if integral then [([t], 1)] else p
+
 /-- `getMonomialSumLit`. -/
 def msumLit (atom : Node) : Option MSum :=
+  let sum (side : Node → _root_.Telos.Arith.Poly) (a b : Node) : Option MSum :=
+    if isArithType a.typeHint then some (msumOfPoly ((side a).add ((side b).scale (-1)))) else none
   match atom with
-  | .app (.kind .GEQ) #[a, b] | .app (.kind .EQUAL) #[a, b] =>
-    if isArithType a.typeHint then
-      some (msumOfPoly ((_root_.Telos.Arith.polyOf a).add ((_root_.Telos.Arith.polyOf b).scale (-1))))
-    else none
+  | .app (.kind .GEQ) #[a, b] => sum _root_.Telos.Arith.polyOf a b
+  | .app (.kind .EQUAL) #[a, b] => sum polyOfEqSide a b
   | _ => none
 
 /-- `applySubstitution`: the result, and the coefficient it comes with. -/

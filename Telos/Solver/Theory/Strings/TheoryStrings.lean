@@ -335,17 +335,22 @@ that explain what `x` is equal to, that suffice for its first characters to
 differ from those of the constant `word` (its last characters, `isSuf`). From
 `x`, a term is replaced by what an unused assumption equates it to, and else a
 concatenation by its components. `none` if that finds no difference, or needs
-all the assumptions. -/
-partial def prefixExplainMin (x : Node) (word : List Nat) (assumptions : Array Node) (isSuf : Bool) :
-    Option (Array Node) :=
+all the assumptions. A term may have several equalities: the last is used, as
+cvc5 does, or with `every` the last one not used yet. -/
+partial def prefixExplainMin (x : Node) (word : List Nat) (assumptions : Array Node) (isSuf : Bool)
+    (every : Bool := false) : Option (Array Node) :=
   let orient (w : List Nat) := if isSuf then w.reverse else w
   -- `getExplanationMap`: the last equality of each term
-  let emap : Std.HashMap Key Node := assumptions.foldl (init := {}) fun m e => match e with
-    | .app (.kind .EQUAL) #[a, b] => (m.insert ⟨a⟩ e).insert ⟨b⟩ e
+  let emap : Std.HashMap Key (List Node) := assumptions.foldl (init := {}) fun m e => match e with
+    | .app (.kind .EQUAL) #[a, b] =>
+      let add (m : Std.HashMap Key (List Node)) (t : Node) :=
+        m.insert ⟨t⟩ (e :: if every then m.getD ⟨t⟩ [] else [])
+      add (add m a) b
     | _ => m
   -- an unused equality of `c`, and its other side
-  let next (c : Node) (used : Array Node) : Option (Node × Node) := match emap.get? ⟨c⟩ with
-    | some e@(.app _ #[a, b]) => if used.contains e then none else some (e, if a == c then b else a)
+  let next (c : Node) (used : Array Node) : Option (Node × Node) :=
+    match (emap.getD ⟨c⟩ []).find? (!used.contains ·) with
+    | some e@(.app _ #[a, b]) => some (e, if a == c then b else a)
     | _ => none
   let rec go (todo : List Node) (word : List Nat) (used : Array Node) : Option (Array Node) :=
     match todo, word with
@@ -364,19 +369,25 @@ partial def prefixExplainMin (x : Node) (word : List Nat) (assumptions : Array N
 /-- The minimization of a prefix conflict (`processConflict`). Its premises are
 at most two memberships and an equality `(= x y)`: if one side is constant by
 itself, and the other by a membership in a regular expression, the equality is
-replaced by the part of its explanation that the conflict needs. -/
+replaced by the part of its explanation that the conflict needs. So it is if
+both are constant by themselves, which cvc5 does not minimize: the first
+characters of a concatenation then conflict with choices for all the components
+of another, which would be tried one after the other. -/
 def minimizePrefixConflict (premises : Array Node) (isSuf : Bool) : EEM (Option (Array Node)) := do
   let some eq@(.app (.kind .EQUAL) #[a, b]) := premises.back? | return none
   let memberships := premises.pop
   let regExpOf (x : Node) : Option Node := memberships.findSome? fun
     | .app (.kind .STRING_IN_REGEXP) #[s, r] => if s == x then some r else none
     | _ => none
-  let (x, r) ← match regExpOf a, regExpOf b with
-    | some r, none => pure (a, r)
-    | none, some r => pure (b, r)
+  -- the terms to explain, with what makes them constant
+  let (sides, every) ← match regExpOf a, regExpOf b with
+    | some r, none => pure ([(a, r)], false)
+    | none, some r => pure ([(b, r)], false)
+    | none, none => pure ([(a, a), (b, b)], true)
     | _, _ => return none
-  let some word := (constantEndpoint r isSuf).bind word? | return none
-  let some used := prefixExplainMin x word (← explainLit eq) isSuf | return none
+  let assumptions ← explainLit eq
+  let some used := sides.findSome? fun (x, r) => do
+    prefixExplainMin x (← (constantEndpoint r isSuf).bind word?) assumptions isSuf every | return none
   return some (memberships ++ used.foldl (fun acc e => flattenAnd e acc) #[])
 
 /-- `notifyFact`: a pending conflict is sent (`processConflict`), minimized if

@@ -47,11 +47,11 @@ def setupVariable (n : Node) : ArithM Unit := do
 
 /-- `setupVariableList`: the variable of a monomial's variable part. A product of
 several variables is nonlinear: one variable in a nonlinear logic, whose factors
-are not set up (`VarList::singleton` holds of it), which a linear logic
-rejects. -/
+are not set up (`VarList::singleton` holds of it). In a linear logic the answer
+is `unknown`. -/
 def setupVariableList (m : Node) : ArithM Unit := do
   if m.getKind == .MULT && !(← get).opts.nonlinear then unsupported s!"a nonlinear term: {m.toSmtLib}"
-  else setupVariable m
+  setupVariable m
 
 /-- `LinearEqualityModule::computeRowValue`. -/
 def computeRowValue (s : State) (x : Nat) (useSafe : Bool) : DeltaRational :=

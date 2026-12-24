@@ -872,6 +872,27 @@ def isReInter (id : String) : Bool :=
 def provable (id : String) (P : Array Node) : Bool :=
   !P.isEmpty && (id == "STRINGS_UNIT_INJ" || (kindOf id).isSome)
 
+/-- The ends of the longest chain of equalities that `P` starts with (from
+either side of the first), if it has more than one, and a proof of their
+equality from `P`. Substitution cannot join them when two equalities of the
+chain define the same term. -/
+def equalityChain (P : Array Node) : Option (Node × Node × EqProof) := do
+  let .app (.kind .EQUAL) #[a, b] ← P[0]? | none
+  let from_ (x : Node) : Nat × Option (Node × EqProof) := Id.run do
+    let mut cur := x
+    let mut pf : Option EqProof := none
+    for h : i in [0:P.size] do
+      let .app (.kind .EQUAL) #[u, v] := P[i] | return (i, pf.map (cur, ·))
+      let step := if u == cur then some (v, EqProof.assume i) else if v == cur then some (u, .symm (.assume i)) else none
+      let some (next, q) := step | return (i, pf.map (cur, ·))
+      cur := next
+      pf := compose pf (some q)
+    return (P.size, pf.map (cur, ·))
+  let (n, x, r) := let (m, r) := from_ a; let (n, r') := from_ b; if m < n then (n, b, r') else (m, a, r)
+  if n < 2 then none
+  let (y, p) ← r
+  return (x, y, p)
+
 /-- **A certificate of `(=> (premiseFormula P) conc)`** for the core inference
 `id`: the formula, and a proof of it (`EqProof.implies`), checked. -/
 def prove (id : String) (P : Array Node) (conc : Node) : RwS (Option (Node × EqProof)) := do
@@ -923,7 +944,11 @@ def prove (id : String) (P : Array Node) (conc : Node) : RwS (Option (Node × Eq
         out := out.push next
         next := next + 1
     return out
-  let total := P.size + unfolds.foldl (fun a (_, isAnd) => a + (if isAnd then 2 else 1)) 0
+  -- without memberships, a minimized conflict starts with a chain of equalities
+  let chain := if id == "STRINGS_PREFIX_CONFLICT_MIN" && unfolds.isEmpty then equalityChain P else none
+  let derived := if chain.isSome then derived.push P.size else derived
+  let total := P.size + unfolds.foldl (fun a (_, isAnd) => a + (if isAnd then 2 else 1)) 0 +
+    (if chain.isSome then 1 else 0)
   let mains := ((List.range P.size).filter fun i => match P[i]! with
     | .app (.kind .EQUAL) #[x, _] => Strings.isStringLike x
     | _ => false) ++ derived.toList
@@ -955,6 +980,9 @@ def prove (id : String) (P : Array Node) (conc : Node) : RwS (Option (Node × Eq
       for (i, isAnd) in unfolds do
         let (_, j) ← reUnfoldPos i
         if isAnd then let _ ← andElim 0 j
+      if let some (x, y, p) := chain then
+        let facts ← get
+        let _ ← known (Node.eqNode x y) (substFacts facts.A facts.pf p)
       let c ← coreSteps k total m flip rev conc
       closeImplies h conc c
     match ← act.runC cfg with

@@ -404,8 +404,9 @@ def modelEngineCheck (rd : Round) : EM (Bool × Round) := do
 
 /-- `QuantifiersEngine::check`, at the effort `e`; `needCheck` is the theory
 engine's (`Valuation::needCheck`), `allTerms` the terms of the equality
-engine (for `shouldRecheck`). -/
-def check (e : Effort) (needCheck : Bool) (allTerms : Array Node) : EM Unit := do
+engine (for `shouldRecheck`). With `modelFailed`, no model can be built, and the
+modules stop where one of them needs it (`needsModel`). -/
+def check (e : Effort) (needCheck : Bool) (allTerms : Array Node) (modelFailed : Bool := false) : EM Unit := do
   let en ← get
   let st := en.st
   let mut unsound := false
@@ -429,7 +430,11 @@ def check (e : Effort) (needCheck : Bool) (allTerms : Array Node) : EM Unit := d
     if e != .standard then cegqiReset
     -- the modules' efforts: conflict, standard, model, last call
     let lemmasBefore := (← getThe Out).lemmas.size
+    let needsModel ← if modelFailed then
+        (if c.cegqi && (← st.asserted.anyM doCbqi) then pure 1 else pure 2)
+      else pure 4
     for qe in [0, 1, 2, 3] do
+      if qe == needsModel then break
       if qe == 0 && qcfNeeds then rd ← qcfCheck rd
       if qe == 0 && splitNeeds && !rd.inConflict then dsplitCheck
       if qe == 1 && emNeeds && !rd.inConflict then rd ← ematchCheck rd (e == .lastCall)

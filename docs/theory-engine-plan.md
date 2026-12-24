@@ -843,6 +843,22 @@ cvc5 creates them:
 - a term not in the table comes after those in it, and two such terms are in
   the structural order (`Node.lt`).
 
+Some nodes are created earlier or later than the terms of the script suggest:
+- the terms of the declared constructors without fields come with the
+  declarations, used or not (`NodeOrder.withConstructors`): cvc5's parser binds
+  their names to them;
+- in a script with definitions (`define-fun`), cvc5's parser does not expand
+  the defined symbols. The bodies of functions are expanded when they are
+  defined, and the assertions during preprocessing, so an instance is created
+  after all the input's terms. telos expands while it reads, and for the order
+  reads such a script a second time as cvc5 does (`Elab.readParsed`), then
+  numbers the terms of cvc5's expansion (`Frontend/DefinitionOrder.lean`);
+- the rewriter builds a product of non-constants as another kind of node than
+  the parser (`NONLINEAR_MULT`), and so each term that contains one again, even
+  if it leaves it unchanged (`isProduct`, `isRebuilt`, `nlKey`);
+- it also builds again a term with an integral real constant, or with such an
+  argument (`isConverted`).
+
 cvc5's arithmetic is mixed: its rewriter writes an integral constant of a real
 term as an integer, so its `(>= s 2)` is not the parser's (or a pass's)
 `(>= s 2.0)`, which telos cannot tell apart. A node is looked up by the node
@@ -1829,7 +1845,11 @@ the equality engine is its own explanation there.
   forms and the empty string (`STRINGS_RE_NF_CONFLICT`, `STRINGS_RE_DELTA`), and
   the positive unfolding (`STRINGS_RE_UNFOLD_POS`, with the skolems
   `@re_unfold_pos_component`); the eager solver's endpoints of positive
-  memberships in concatenations (`STRINGS_PREFIX_CONFLICT`);
+  memberships in concatenations (`STRINGS_PREFIX_CONFLICT`). As in cvc5, a
+  conflict of a membership uses only the equalities needed for the first
+  characters to differ (`STRINGS_PREFIX_CONFLICT_MIN`); telos also does this for
+  two terms, where cvc5 keeps the values of all the components and tries them
+  one after the other (`minimizePrefixConflict`, `equalityChain`);
 - certificates: `re_unfold_pos`, `string_code_inj`, `string_eager_reduction`,
   the symbolic definitions by `skolem_intro` and the rewriter, and the prefix
   conflicts of memberships by the equality of their unfolding, as cvc5's
@@ -1900,7 +1920,9 @@ binder at quantifier conflict effort. Its certificate uses
 during last call. For universal formulas with Boolean, arithmetic and
 bit-vector binders, it substitutes the candidate's constants and function
 tables and solves the ground counterexample query. The subsolver handles
-Boolean logic, linear integer and real arithmetic, and bit-vectors. A
+Boolean logic, integer and real arithmetic, and bit-vectors; its logic is
+nonlinear only if the query has a product or a division of terms that are not
+constants (`groundLogic`). A
 counterexample produces a certified `QUANTIFIERS_INST_MBQI` instance. The
 model checker also uses checked refutations of these queries for universal
 conjuncts in every final candidate, with or without `--mbqi`, each within a
@@ -1994,6 +2016,9 @@ not parsed then; now read, below), arrays, quantified arithmetic (step 3), nonli
   strategy, which skips formulas with user patterns; `:no-pattern` terms are
   excluded from selection; a `:qid` names the formula in the trigger output;
   a variable no pattern binds gets a term of its type (`getTermForType`).
+  The annotations in the body of a `define-fun` are kept, and the terms of a
+  pattern are rewritten as cvc5 rewrites them (`rewritePatterns`; patterns are
+  not in the CPC term of a formula).
 
 With `--user-pat=strict`, E-matching owns formulas with `:pattern` or
 `:no-pattern` annotations. The rewriter preserves their binders and patterns
@@ -2139,7 +2164,9 @@ shared terms, the linear model on the relevant terms (`collectAssertedTerms`)
 and the equality engine's classes. As in cvc5, the strategy's lemmas are
 buffered and sent at last call (`TheoryArith::needsCheckLastEffort`), before
 the quantifiers engine's last call, and dropped at the next full-effort check
-if they were not; an incomplete model (`setModelUnsound(ARITH_NL)`) makes a
+if they were not. The quantifiers engine's last call also runs after them; when
+no model could be built, it stops before the first effort that needs one
+(`modelFailed`); an incomplete model (`setModelUnsound(ARITH_NL)`) makes a
 `sat` answer `unknown`. A `sat` model takes the repaired values, the monomials
 evaluated from their factors.
 

@@ -1115,8 +1115,9 @@ def mbqiAssertions (q : Node) : List Node :=
   [(Preprocess.preprocessCert [q] {}).1]
 
 def mbqiSubsolve (q : Node) (resourceLimit : Option Nat := none) : Result :=
-  let (arith, bv) := Quantifiers.Mbqi.groundTheories q
-  let logic := if bv then (if arith then "QF_BVLIRA" else "QF_BV") else "QF_LIRA"
+  let { arith, nonlinear, bv } := Quantifiers.Mbqi.groundLogic q
+  let ira := if nonlinear then "NIRA" else "LIRA"
+  let logic := if bv then (if arith then "QF_BV" ++ ira else "QF_BV") else "QF_" ++ ira
   let theories := if bv then (enabledTheories logic).toOption.getD [] else [.THEORY_BOOL, .THEORY_ARITH]
   let c : Config := { theories, events := false, pureArith := !bv, pureBv := bv && !arith,
                       arith := arithOptionsOf logic, decision := decisionModeOf logic, resourceLimit }

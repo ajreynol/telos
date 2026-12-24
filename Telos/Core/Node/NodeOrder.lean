@@ -42,6 +42,8 @@ structure FreshIds where
   map : Std.TreeMap Key Nat keyCmp := {}
   /-- The number of entries: the next id (ids are only added, never changed). -/
   size : Nat := 0
+  /-- Some keys are of terms that contain a product (`nlKey`). -/
+  nl : Bool := false
   deriving Inhabited
 
 namespace FreshIds
@@ -50,7 +52,7 @@ namespace FreshIds
 @[inline] def contains (m : FreshIds) (k : Key) : Bool := m.map.contains k
 /-- Add `k` with id `v` (`k` is not in `m`, as at every use). -/
 @[inline] def insert (m : FreshIds) (k : Key) (v : Nat) : FreshIds :=
-  { map := m.map.insert k v, size := m.size + 1 }
+  { m with map := m.map.insert k v, size := m.size + 1 }
 
 end FreshIds
 
@@ -67,6 +69,8 @@ structure NodeOrder where
   ids : Std.HashMap Key Nat := {}
   /-- The number of terms of the input (the first ids). -/
   inputSize : Nat := 0
+  /-- `ids` has keys of terms that contain a product (`nlKey`). -/
+  nl : Bool := false
   /-- Terms created after all those of `ids`, numbered after them (`withLocal`):
   a small table, so that extending the order does not copy `ids`. -/
   fresh : FreshIds := {}
@@ -134,10 +138,13 @@ def rewriterShape : Node → Bool
   | .const (.rational _) => true
   | _ => false
 
-/-- `acc` with `cvx t` when the rewriter builds `t` and it has an integral
-real constant (otherwise `cvx t` is `t`, already in `acc`). -/
-def pushCvx (acc : Array Node) (t : Node) : Array Node :=
-  if rewriterShape t && hasIntegralRat t then acc.push (cvx t) else acc
+/-- Whether cvc5's rewriter makes `cvx t`, another node, of the rewritten term
+`t`: a term of arithmetic (`rewriterShape`) with an integral real constant, or a
+term with such an argument (`(f (+ 3.0 x))`), which it builds again. -/
+def isConverted (t : Node) : Bool :=
+  hasIntegralRat t && (rewriterShape t || match t with
+    | .app _ cs => cs.any fun c => !c.isConst && hasIntegralRat c
+    | _ => false)
 
 /-- Whether `t` is a product of non-constants, which cvc5's rewriter builds as
 a `NONLINEAR_MULT`: another node than the input's `MULT` of the same factors,
@@ -151,15 +158,43 @@ def nlTag : Node := .boundVar "@nonlinear_mult" .boolean
 
 /-- The key under which the table numbers the `NONLINEAR_MULT` of the product
 `t`: its factors in a fixed order (that of `Node.lt`, so that the products of
-the same factors in any order share it), marked by `nlTag`. -/
+the same factors in any order share it), marked by `nlTag`. For another term `t`
+of the input, the key of the node that the rewriter builds for it with the
+`NONLINEAR_MULT`s of the products in it. -/
 def nlKey (t : Node) : Node :=
-  .app (.kind .MULT) ((t.getChildren.toList.mergeSort fun a b => !Node.lt b a).toArray.push nlTag)
+  if isProduct t then
+    .app (.kind .MULT) ((t.getChildren.toList.mergeSort fun a b => !Node.lt b a).toArray.push nlTag)
+  else .app (.kind .MULT) #[t, nlTag]
+
+/-- Whether `k` is the `nlKey` of a term that is not a product. -/
+def isNlKey (k : Node) : Bool :=
+  match k with
+  | .app (.kind .MULT) #[_, .boundVar "@nonlinear_mult" _] => true
+  | _ => false
 
 /-- The id of a term created during solving: in `fresh`, then in `overlay`. -/
 def freshId? (o : NodeOrder) (t : Node) : Option Nat :=
   match o.fresh.find? ⟨t⟩ with
   | some i => some (i + o.decl.size + o.ids.size)
   | none => (o.overlay.find? ⟨t⟩).map (· + o.decl.size + o.ids.size + o.fresh.size)
+
+/-- The id of the node that the rewriter built for a term `t` of the input that
+contains a product and is not one (`nlKey`). -/
+def rebuiltId? (o : NodeOrder) (t : Node) : Option Nat :=
+  let k := nlKey t
+  match o.ids.get? ⟨k⟩ with
+  | some i => some (i + o.decl.size)
+  | none => o.freshId? k
+
+/-- Whether the rewriter builds another node for the term `t` of the input,
+which it leaves unchanged and is not a product: one of its children is a product,
+or such a term. -/
+def isRebuilt (o : NodeOrder) (t : Node) : Bool :=
+  match t with
+  | .app _ cs =>
+    cs.any (fun c => isProduct c || ((o.nl || o.overlay.nl) && (o.rebuiltId? c).isSome)) &&
+      (o.ids.get? ⟨t⟩).any (· < o.inputSize)
+  | _ => false
 
 /-- The approximate id of `t`, if it is in the table: of the node cvc5's
 rewriter builds for it (`cvx`; a node with an integral real constant is not a
@@ -180,6 +215,8 @@ def id? (o : NodeOrder) (t : Node) : Option Nat :=
         | some i => some (i + o.decl.size)
         | none => o.freshId? k
       else none
+    if nl.isSome then nl else
+    let nl := if o.nl || o.overlay.nl || o.fresh.nl then o.rebuiltId? t else none
     if nl.isSome then nl else
     let r := if hasIntegralRat t then
         (o.ids.get? ⟨cvx t⟩) <|> ((o.ids.get? ⟨t⟩).filter (· < o.inputSize))
@@ -203,11 +240,12 @@ where
 change as more are created: for an order that must not change during solving,
 as that of the factors of a product, whose node would otherwise change. A
 skolem keeps its id: it is numbered when it is introduced, before any term has
-it (`Preprocess.numberIntegerSkolems`). -/
+it (`Preprocess.numberIntegerSkolems`). So does a constant created during
+solving, as an instantiation constant (`registerCbqiLemma`). -/
 def ltStable (o : NodeOrder) (a b : Node) : Bool :=
   if o.isStructural then Node.lt a b else
   let id (t : Node) : Option Nat := match t with
-    | .skolem .. => o.id? t
+    | .skolem .. | .var .. => o.id? t
     | _ => { o with fresh := {}, overlay := {} }.id? t
   lt.ltIds a b (id a) (id b)
 
@@ -238,7 +276,16 @@ partial def visit (ids : Std.HashMap Key Nat) (t : Node) (nl : Bool := false) : 
 
 /-- Number `t`'s subterms not numbered yet (`visit`), as a node created after
 the ones numbered (by preprocessing, which creates its subterms first). -/
-def add (o : NodeOrder) (t : Node) : NodeOrder := { o with ids := visit o.ids t true }
+def add (o : NodeOrder) (t : Node) : NodeOrder :=
+  { o with ids := visit o.ids t true, nl := o.nl || isNlKey t }
+
+/-- The order with the node that the rewriter builds for `t` numbered
+(`isRebuilt`), after the others. -/
+def extendRebuilt (o : NodeOrder) (t : Node) : NodeOrder :=
+  let k : Key := ⟨nlKey t⟩
+  if o.ids.contains k || o.fresh.contains k || o.overlay.contains k then o else
+  let ov := o.overlay
+  { o with overlay := { ov.insert k (o.fresh.size + ov.size) with nl := true } }
 
 /-- `fresh` with the subterms of `t` that neither `o` nor `fresh` numbers, after
 them: the nodes of a term built during solving (a lemma, before its rewrite),
@@ -332,27 +379,40 @@ it does when the first assertion is processed (after it is parsed, before the
 next): `0` to `8`, as their orientation in shared equalities shows. -/
 def solverConstants : List Node := (List.range 9).map fun (i : Nat) => Node.const (.integer (Int.ofNat i))
 
+/-- The order of the declared constants, in order. -/
+def ofDecls (decls : List String) : NodeOrder :=
+  { decl := decls.zipIdx.foldl (fun m (x, i) => if m.contains x then m else m.insert x i) {} }
+
+/-- Number the subterms of `t` that are not (`visit`), as terms of the input. -/
+def parse (o : NodeOrder) (t : Node) : NodeOrder :=
+  let { decl, declNodes, ids, inputSize := _, fresh, overlay, nl } := o
+  let ids := visit ids t
+  { decl, declNodes, inputSize := ids.size, ids, fresh, overlay, nl }
+
+/-- The order with the nullary constructors at their names' places: those
+declared, `cons`, and those of the input (of instances of parametric datatypes). -/
+def withConstructors (o : NodeOrder) (cons : List Node) (consName : Node → Option String) : NodeOrder :=
+  let insert (m : Std.HashMap Key Nat) (c : Node) : Std.HashMap Key Nat :=
+    match (consName c).bind o.decl.get? with
+    | some i => m.insert ⟨c⟩ i
+    | none => m
+  let declNodes := o.ids.fold (init := cons.foldl insert {}) fun m k _ =>
+    match k.node with
+    | .app (.node .APPLY_CONSTRUCTOR _) #[] => insert m k.node
+    | _ => m
+  { o with declNodes }
+
 /-- The order of an input: the declared constants `decls`, in order, and the
 assertions, in order, with the solvers' constants (`solverConstants`) after the
 first. Each assertion is given as the terms the parser creates for it, in order:
 the values of its `let`s, then itself. -/
-def ofInput (decls : List String) (as : List (List Node)) (consName : Node → Option String := fun _ => none) :
-    NodeOrder :=
-  let ids := match as with
-    | [] => {}
-    | a :: rest =>
-      let all := List.foldl (fun ids t => visit ids t)
-      rest.foldl all (all (all {} a) solverConstants)
-  let decl := decls.zipIdx.foldl (fun m (x, i) => if m.contains x then m else m.insert x i) {}
-  -- the nullary constructors of the input, at their names' places
-  let declNodes := ids.fold (init := {}) fun (m : Std.HashMap Key Nat) k _ =>
-    match k.node with
-    | .app (.node .APPLY_CONSTRUCTOR _) #[] =>
-      match (consName k.node).bind decl.get? with
-      | some i => m.insert k i
-      | none => m
-    | _ => m
-  { decl, declNodes, ids := ids, inputSize := ids.size }
+def ofInput (decls : List String) (as : List (List Node)) (cons : List Node := [])
+    (consName : Node → Option String := fun _ => none) : NodeOrder :=
+  let all := List.foldl parse
+  let o := match as with
+    | [] => ofDecls decls
+    | a :: rest => rest.foldl all (all (all (ofDecls decls) a) solverConstants)
+  o.withConstructors cons consName
 
 end NodeOrder
 

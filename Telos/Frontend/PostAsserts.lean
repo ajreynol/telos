@@ -1,6 +1,7 @@
 import Std.Data.HashMap
 import Std.Data.HashSet
 import Telos.Frontend.Script
+import Telos.Frontend.DefinitionOrder
 import Telos.Core.Node.PrintLet
 import Telos.Preprocess.Preprocess
 import Telos.Preprocess.ProofExt
@@ -139,17 +140,24 @@ def ppInput (sc : Script) (u : Preprocess.UserOptions) :
 
 /-- cvc5's node ids for the script `sc` with the assertions `as`,
 approximated (`NodeOrder`): the declared symbols, then the terms of the
-assertions in the order cvc5's parser creates them. The nodes that
+assertions in the order cvc5's parser creates them (`DefinitionOrder.lean` for
+a script with definitions). The nodes that
 preprocessing creates are added from its certificate (`PassOrder`,
 `Frontend.preprocessed`). -/
 def inputOrder (sc : Script) (as : List Node) : NodeOrder :=
-  let lets := sc.assertions.map (·.lets.toList)
-  NodeOrder.ofInput (sc.symbols.flatMap (·.names)) (lets.zipWith (fun ls a => ls ++ [a]) as) fun
+  let decls := sc.symbols.flatMap (·.names)
+  let consName : Node → Option String := fun
     | .app (.node .APPLY_CONSTRUCTOR (.const (.dtCons T i))) #[] =>
       match T with
       | .datatype s _ => sc.dtNames.cons (DtNames.baseName s) i
       | _ => none
     | _ => none
+  if sc.definitions.isEmpty then
+    let lets := sc.assertions.map (·.lets.toList)
+    NodeOrder.ofInput decls (lets.zipWith (fun ls a => ls ++ [a]) as) sc.nullaryCons consName
+  else
+    (DefinitionOrder.number (.ofDecls decls) sc.definitions (sc.assertions.toArray.map (·.lets)) as).withConstructors
+      sc.nullaryCons consName
 
 /-- Print the preprocessed assertions `out` and definitions `defs` as cvc5's
 `-o post-asserts` does. -/

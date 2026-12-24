@@ -48,6 +48,7 @@ def supported (k : Kind) : Bool :=
   match k with
   | .NOT | .AND | .OR | .IMPLIES | .XOR | .ITE | .EQUAL
   | .ADD | .MULT | .SUB | .NEG | .TO_REAL | .LT | .LEQ | .GT | .GEQ
+  | .ABS | .INTS_DIVISION_TOTAL | .INTS_MODULUS_TOTAL
   | .BITVECTOR_ADD | .BITVECTOR_MULT | .BITVECTOR_SUB | .BITVECTOR_NEG
   | .BITVECTOR_AND | .BITVECTOR_OR | .BITVECTOR_XOR | .BITVECTOR_NOT | .BITVECTOR_CONCAT
   | .BITVECTOR_SHL | .BITVECTOR_LSHR | .BITVECTOR_ASHR | .BITVECTOR_UDIV | .BITVECTOR_UREM
@@ -119,22 +120,32 @@ def query (M : Model) (q : Node) : Option Query := do
     if !p.checkedBool then none else
       return { vars := (bs.map (·.2)).toArray, formula := Node.notNode p }
 
-/-- The arithmetic and bit-vector theories used by a specialized query. -/
-def groundTheories (q : Node) : Bool × Bool := Id.run do
-  let mut arith := false
-  let mut bv := false
+/-- What a query needs of the solver: arithmetic, products or divisions of
+terms that are not constants, bit-vectors. -/
+structure GroundLogic where
+  arith : Bool := false
+  nonlinear : Bool := false
+  bv : Bool := false
+
+def groundLogic (q : Node) : GroundLogic := Id.run do
+  let mut l : GroundLogic := {}
   let mut pending := #[q]
   let mut seen : Std.HashSet Key := {}
-  while !pending.isEmpty && !(arith && bv) do
+  while !pending.isEmpty do
     let t := pending.back!
     pending := pending.pop
     if seen.contains ⟨t⟩ then continue
     seen := seen.insert ⟨t⟩
-    arith := arith || t.getKind.theoryId == .THEORY_ARITH ||
-      t.typeHint == some .integer || t.typeHint == some .real
-    bv := bv || t.getKind.theoryId == .THEORY_BV || t.typeHint.any TypeNode.isBitVector
+    let nonlinear := match t with
+      | .app (.kind .MULT) cs => (cs.filter (!·.isConst)).size > 1
+      | .app (.kind .INTS_DIVISION_TOTAL) #[_, d] | .app (.kind .INTS_MODULUS_TOTAL) #[_, d] => !d.isConst
+      | _ => false
+    l := { arith := l.arith || t.getKind.theoryId == .THEORY_ARITH ||
+             t.typeHint == some .integer || t.typeHint == some .real
+           nonlinear := l.nonlinear || nonlinear
+           bv := l.bv || t.getKind.theoryId == .THEORY_BV || t.typeHint.any TypeNode.isBitVector }
     pending := pending ++ t.getChildren
-  return (arith, bv)
+  return l
 
 inductive Answer where
   | unknown

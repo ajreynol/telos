@@ -1,0 +1,10 @@
+; An equality of datatypes is ordered by node ids.
+(set-logic UFDTLIA)
+(declare-sort P 0)
+(declare-datatypes ((D 0)) (((A (a0 Int)) (B))))
+(declare-fun d (P) D)
+(declare-fun r (P) Bool)
+(declare-fun c () P)
+(assert (forall ((s P)) (! (= (d s) (ite (r s) (A 1) (A 2))) :pattern ((d s)))))
+(assert (= (d c) B))
+(check-sat)

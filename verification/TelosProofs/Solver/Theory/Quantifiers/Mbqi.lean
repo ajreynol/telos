@@ -271,6 +271,9 @@ private theorem supportedCongr (N Q : SmtModel) {k : Kind} {xs ys : List Node}
   case' NOT => refine unaryCongr N Q rfl __smtx_model_eval_not ?_ h
   case' NEG => refine unaryCongr N Q rfl __smtx_model_eval_uneg ?_ h
   case' TO_REAL => refine unaryCongr N Q rfl __smtx_model_eval_to_real ?_ h
+  case' ABS => refine unaryCongr N Q rfl __smtx_model_eval_abs ?_ h
+  case' INTS_DIVISION_TOTAL => refine binaryCongr N Q rfl __smtx_model_eval_div_total ?_ h
+  case' INTS_MODULUS_TOTAL => refine binaryCongr N Q rfl __smtx_model_eval_mod_total ?_ h
   case' EQUAL => refine binaryCongr N Q rfl __smtx_model_eval_eq ?_ h
   case' IMPLIES => refine binaryCongr N Q rfl __smtx_model_eval_imp ?_ h
   case' XOR => refine binaryCongr N Q rfl __smtx_model_eval_xor ?_ h
@@ -737,8 +740,8 @@ the elaborator would unfold the solver to see it.) -/
 private theorem mbqiSubsolve_eq (q : Node) (limit : Option Nat) :
     ∃ c, mbqiSubsolve q limit = runSat c (mbqiAssertions q) := by
   unfold mbqiSubsolve
-  generalize Quantifiers.Mbqi.groundTheories q = g
-  obtain ⟨arith, bv⟩ := g
+  generalize Quantifiers.Mbqi.groundLogic q = g
+  obtain ⟨arith, nonlinear, bv⟩ := g
   exact ⟨_, rfl⟩
 
 private theorem checkQuery [LogosFacts] (N : SmtModel) (hN : model_wf N) (p : Node) (limit : Option Nat)
