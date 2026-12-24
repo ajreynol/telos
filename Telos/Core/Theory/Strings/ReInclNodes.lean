@@ -186,9 +186,11 @@ decreasing_by all_goals subst_vars; simp_wf; decreasing_tactic
 end
 
 /-- A blocked derivative stops the search, even inside a star. -/
-def Flat.char? (c : Nat) (r : Flat) : Option Verdict := do
-  if r.blocked then return .stuck
-  return (← r.operand? c).test
+def Flat.char? (c : Nat) (r : Flat) : Option Verdict :=
+  if r.blocked then some .stuck else
+  match constant? r with
+  | some re => (acceptsChar? c re).map .value
+  | none => (r.operand? c).map Residual.test
 
 /-- A prefix of single-character wildcards followed by a universal star. -/
 def unbound : Flat → Bool

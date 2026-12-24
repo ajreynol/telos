@@ -52,7 +52,7 @@ def isAlreadyVisited (c : Config) (visited : Nat) (cur parent : Node) : Bool :=
     let pt := c.theoryOf parent
     if !hasTheory visited pt then false
     else match sharedType cur with
-      | some T => if ct == pt && !isFiniteType T then true else hasTheory visited (c.typeTheory T)
+      | some T => hasTheory visited (c.typeTheory T) || (ct == pt && !isFiniteType T)
       | none => ct == pt
 
 /-- `PreRegisterVisitor::alreadyVisited`. -/

@@ -100,6 +100,30 @@ def derive? (c : Nat) : Regex → Option Regex
     if nullable a then mergeAC? .union (← derive? c b) left else some left
   | .binary k a b => do mergeAC? k (← derive? c a) (← derive? c b)
 
+/-- Whether a regex accepts the word of one character: the nullability of its
+derivative, without building the derivative (`acceptsChar?`). -/
+def acceptsChar (c : Nat) : Regex → Bool
+  | .empty | .word [] => false
+  | .all | .allchar => true
+  | .word (x :: xs) => c == x && xs.isEmpty
+  | .range lo hi => ReAtom.inside lo c hi
+  | .star a => acceptsChar c a
+  | .complement a => !acceptsChar c a
+  | .binary .concat a b => (acceptsChar c a && nullable b) || (nullable a && acceptsChar c b)
+  | .binary .union a b => acceptsChar c a || acceptsChar c b
+  | .binary .inter a b => acceptsChar c a && acceptsChar c b
+
+/-- The operands of each operator form a list with its terminator, so the regex
+has a derivative. -/
+def proper : Regex → Bool
+  | .star a | .complement a => proper a
+  | .binary op a b => proper a && proper b && (hasHead op b || b == op.nil)
+  | _ => true
+
+/-- `(derive? c r).map nullable`, for a proper list by one pass over the regex. -/
+def acceptsChar? (c : Nat) (r : Regex) : Option Bool :=
+  if proper r then some (acceptsChar c r) else (derive? c r).map nullable
+
 def accepts? : List Nat → Regex → Option Bool
   | [], r => some (nullable r)
   | _ :: _, .empty => some false

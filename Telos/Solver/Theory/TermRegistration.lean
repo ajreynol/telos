@@ -129,7 +129,9 @@ partial def visitPrereg (cur parent : Node) : EngineM Unit := do
     let pt := c.theoryOf parent
     ths := ths.push pt
     match cur.typeHint with
-    | some T => if ct != pt || isFiniteType T then ths := ths.push (c.typeTheory T)
+    | some T =>
+      let tt := c.typeTheory T
+      if ct != pt || (tt != ct && isFiniteType T) then ths := ths.push tt
     | none => pure ()
   for T in ths do
     if !hasTheory visited T then
@@ -184,7 +186,9 @@ partial def sharedVisit (atom : Node) : EngineM Unit := do
         let pt := c.theoryOf parent
         ths := ths.push pt
         match sharedType cur with
-        | some T => if ct != pt || isFiniteType T then ths := ths.push (c.typeTheory T)
+        | some T =>
+          let tt := c.typeTheory T
+          if ct != pt || (tt != ct && isFiniteType T) then ths := ths.push tt
         | none => pure ()
       for T in ths do
         if !hasTheory vis T then

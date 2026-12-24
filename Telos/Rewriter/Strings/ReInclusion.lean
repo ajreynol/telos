@@ -113,9 +113,9 @@ Check inclusion before proving membership. The scoped string lemmas require
 closed premises. -/
 def inReInclusion (n : Node) : Option (Rw n) := do
   let #[x, r] := n.getChildren | none
-  if n.vars.any (·.getKind == .BOUND_VARIABLE) then none
   let comps := if x.getKind == .STRING_CONCAT then x.getChildren.toList else [x]
   if !comps.any (fun c => c.isConst || c.getKind == .STRING_ITOS) then none
+  if n.vars.any (·.getKind == .BOUND_VARIABLE) then none
   let cs := comps.map Inclusion.generalizeComponent
   let g := match cs with
     | [c] => c.regex

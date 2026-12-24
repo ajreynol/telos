@@ -1162,9 +1162,10 @@ def reInterUnionConstElim (rw : (m : Node) → Rw m) (n : Node) : Option (Rw n) 
   let isInter := nk == .REGEXP_INTER
   let cs := n.getChildren.toList
   let isStr := fun (c : Node) => c.getKind == .STRING_TO_REGEXP
-  let consts := cs.filter fun c => isConstRe c && isStr c
-  let others := cs.filter fun c => isConstRe c && !isStr c
-  if consts.isEmpty || others.isEmpty then none
+  let consts := cs.filter fun c => isStr c && isConstRe c
+  if consts.isEmpty then none
+  let others := cs.filter fun c => !isStr c && isConstRe c
+  if others.isEmpty then none
   let mem := fun (c r : Node) =>
     let m := mkNode .STRING_IN_REGEXP #[c.getChildren[0]!, r]
     if (inReEval m tt).isSome then some true

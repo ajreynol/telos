@@ -63,12 +63,12 @@ mutual
     match T with
     | .sort _ => .interpretedOne
     | .boolean | .bitVector _ => .finite
-    | .datatype .. =>
+    | .datatype _ decl =>
       if busy.contains T then .infinite else
       match T.dtConstructors? with
       | some cs =>
         let base : CardClass := if cs.length == 1 then .one else .finite
-        (List.range cs.length).foldl (fun c i => c.max (consInfo (T :: busy) T i).1) base
+        cs.foldl (fun c con => c.max (fieldsInfo (T :: busy) (con.toList.map (TypeNode.resolveIn decl))).1) base
       | none => .infinite
     | .tuple .. | .unitTuple => (consInfo busy T 0).1
     | .array i e =>
@@ -89,7 +89,10 @@ mutual
   constructor `i` of `T`, and whether it has an argument that is (interpreted)
   finite and not a datatype. -/
   partial def consInfo (busy : List TypeNode) (T : TypeNode) (i : Nat) : CardClass × Bool :=
-    let fields := (fieldTypes? T i).getD []
+    fieldsInfo busy ((fieldTypes? T i).getD [])
+
+  /-- `consInfo`, of the types of the constructor's fields. -/
+  partial def fieldsInfo (busy fields : List TypeNode) : CardClass × Bool :=
     fields.foldl (fun (c, ext) tc =>
       let cc := cardClass busy tc
       (c.max cc, ext || (cc != .infinite && !tc.isDatatype))) (.one, false)

@@ -1,3 +1,4 @@
+import TelosProofs.Core.Theory.Strings.ReAcceptsChar
 import Telos.Core.Theory.Strings.ReIncl
 import TelosProofs.Core.Theory.Strings.ReComposite
 import TelosProofs.Core.Theory.Strings.ReConsume
@@ -518,9 +519,17 @@ private theorem charOk {r : Flat} {c : Nat} {v : Verdict} (h : r.char? c = some 
   · rename_i hb
     cases h
     rw [blockedOk c hb]; rfl
-  obtain ⟨d, hd, h⟩ := Option.bind_eq_some_iff.mp h
-  cases h
-  exact (operandOk hd).test
+  split at h
+  · rename_i re hr
+    rw [acceptsChar?_eq, Option.map_map] at h
+    obtain ⟨d, hd, h⟩ := Option.map_eq_some_iff.mp h
+    cases h
+    have ho : r.operand? c = some (.ofRegex d) := by rw [Flat.operand?.eq_def, hr]; simp [hd]
+    rw [(operandOk ho).test]
+    cases d <;> rfl
+  · obtain ⟨d, hd, h⟩ := Option.map_eq_some_iff.mp h
+    cases h
+    exact (operandOk hd).test
 
 private theorem wordLeaf (r : Flat) (w : List Nat) (hw : (w.length : Int) < 4294967296)
     (ans : Option Verdict)

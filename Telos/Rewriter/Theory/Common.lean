@@ -170,7 +170,9 @@ def byReConsume (n : Node) : Option (Option (Rw n)) :=
     | none => none
     | some none => some none
     | some (some m) => some <|
-      if m == n then none
+      -- (nothing was consumed: the rebuilt term is the same one, but a copy, which
+      -- its hash tells without comparing two large terms)
+      if m.hash == n.hash then none
       else if ht : (Node.eqNode n m).checkedBool then
         have accepted : ReConsume.Ok n m := ⟨input, hi, hr, ht⟩
         some ⟨m, .static .reConsume accepted (.refl m)⟩

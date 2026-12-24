@@ -26,12 +26,11 @@ builds, and every normal form is certified whatever the order.
 
 namespace Telos
 
-/-- The order of the keys of `FreshIds`: by hash (kept in each node), then,
-for different nodes with the same hash, structurally. -/
-def keyCmp (a b : Key) : Ordering :=
-  match compare a.node.hash b.node.hash with
-  | .eq => a.node.cmp b.node
-  | o => o
+/-- The order of the keys of `FreshIds`: by hash (kept in each node). Two terms
+with the same hash of 64 bits would share an id, which is as good as any (the
+order is untrusted); telling them apart would compare each term looked up with
+the copy of it in the table. -/
+def keyCmp (a b : Key) : Ordering := compare a.node.hash b.node.hash
 
 /-- The ids of the terms created during solving. A persistent map (a balanced
 tree): orders taken during solving (by lemmas, models, contexts) share it, and

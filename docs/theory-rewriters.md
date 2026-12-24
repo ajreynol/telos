@@ -362,7 +362,10 @@ An empty word needs only a nullability test. For a complement,
 contains symbolic expressions. For example, a star always accepts the
 empty word, so its complement always rejects it. A single character can
 match a star exactly when it matches the body. For a constant regex,
-`ReComposite.accepts?` computes membership by derivatives. A constant
+`ReComposite.accepts?` computes membership by derivatives. The inclusion
+search asks about one character at a time, for which
+`ReComposite.acceptsChar` gives the nullability of the derivative without
+building it (`acceptsChar?_eq`). A constant
 prefix can also reject the character or consume it and leave a symbolic
 suffix to test for nullability.
 
