@@ -1506,6 +1506,10 @@ def __str_is_compatible : Term -> Term -> Term
   | (Term.Apply (Term.Apply (Term.UOp UserOp.str_concat) c1) xs1), (Term.Apply (Term.Apply (Term.UOp UserOp.str_concat) __eo_lv_c1_2) xs2) => (__eo_ite (__eo_eq c1 __eo_lv_c1_2) (__str_is_compatible xs1 xs2) (__eo_l_1___str_is_compatible (Term.Apply (Term.Apply (Term.UOp UserOp.str_concat) c1) xs1) (Term.Apply (Term.Apply (Term.UOp UserOp.str_concat) __eo_lv_c1_2) xs2)))
   | __eo_dv_1, __eo_dv_2 => (__eo_l_1___str_is_compatible __eo_dv_1 __eo_dv_2)
 
+def __str_tail : Term -> Term
+  | (Term.Apply (Term.Apply (Term.UOp UserOp.str_concat) c) s) => s
+  | _ => Term.Stuck
+
 def __str_overlap_rec : Term -> Term -> Term
   | Term.Stuck , _  => Term.Stuck
   | _ , Term.Stuck  => Term.Stuck
@@ -1551,7 +1555,7 @@ def __eo_prog_concat_csplit : Term -> Proof -> Proof -> Term
     let _v4 := (__eo_mk_apply (Term.UOp UserOp.str_concat) _v1)
     let _v5 := (Term.Apply (Term.UOp UserOp._at_purify) (Term.Apply (Term.Apply _v3 (Term.Numeral 0)) _v2))
     let _v6 := (__eo_list_singleton_intro (Term.UOp UserOp.str_concat) t)
-    (__eo_requires (__eo_list_nth (Term.UOp UserOp.str_concat) (__eo_ite rev (__eo_list_rev (Term.UOp UserOp.str_concat) _v6) _v6) (Term.Numeral 0)) u (__eo_requires (__eo_is_eq (__eo_len _v1) (Term.Numeral 1)) (Term.Boolean true) (__eo_mk_apply (Term.Apply (Term.UOp UserOp.eq) u) (__eo_ite rev (__eo_mk_apply (Term.Apply (Term.UOp UserOp.str_concat) _v5) (__eo_mk_apply _v4 (__eo_nil (Term.UOp UserOp.str_concat) (__eo_typeof _v5)))) (__eo_mk_apply _v4 (__eo_mk_apply (Term.Apply (Term.UOp UserOp.str_concat) (Term.Apply (Term.UOp UserOp._at_purify) (Term.Apply (Term.Apply _v3 (Term.Numeral 1)) _v2))) (__eo_nil (Term.UOp UserOp.str_concat) (__eo_typeof _v1))))))))
+    (__eo_requires (__eo_list_nth (Term.UOp UserOp.str_concat) (__eo_ite rev (__eo_list_rev (Term.UOp UserOp.str_concat) _v6) _v6) (Term.Numeral 0)) u (__eo_requires (__eo_is_eq (__str_value_len _v1) (Term.Numeral 1)) (Term.Boolean true) (__eo_mk_apply (Term.Apply (Term.UOp UserOp.eq) u) (__eo_ite rev (__eo_mk_apply (Term.Apply (Term.UOp UserOp.str_concat) _v5) (__eo_mk_apply _v4 (__eo_nil (Term.UOp UserOp.str_concat) (__eo_typeof _v5)))) (__eo_mk_apply _v4 (__eo_mk_apply (Term.Apply (Term.UOp UserOp.str_concat) (Term.Apply (Term.UOp UserOp._at_purify) (Term.Apply (Term.Apply _v3 (Term.Numeral 1)) _v2))) (__eo_nil (Term.UOp UserOp.str_concat) (__eo_typeof _v1))))))))
   | _, _, _ => Term.Stuck
 
 def __eo_prog_concat_split : Term -> Proof -> Proof -> Term
@@ -1589,20 +1593,21 @@ def __eo_prog_concat_cprop : Term -> Proof -> Proof -> Term
   | rev, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) t) s)), (Proof.pf (Term.Apply (Term.UOp UserOp.not) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.UOp UserOp.str_len) tc)) (Term.Numeral 0)))) =>
     let _v0 := (__eo_list_singleton_intro (Term.UOp UserOp.str_concat) t)
     let _v1 := (__eo_ite rev (__eo_list_rev (Term.UOp UserOp.str_concat) _v0) _v0)
-    let _v2 := (__str_flatten (__eo_list_singleton_intro (Term.UOp UserOp.str_concat) (__eo_list_nth (Term.UOp UserOp.str_concat) _v1 (Term.Numeral 1))))
-    let _v3 := (__eo_list_singleton_intro (Term.UOp UserOp.str_concat) s)
-    let _v4 := (__eo_list_nth (Term.UOp UserOp.str_concat) (__eo_ite rev (__eo_list_rev (Term.UOp UserOp.str_concat) _v3) _v3) (Term.Numeral 0))
-    let _v5 := (__eo_len _v4)
-    let _v6 := (__str_flatten (__eo_list_singleton_intro (Term.UOp UserOp.str_concat) (__eo_ite rev (__eo_extract _v4 (Term.Numeral 0) (__eo_add _v5 (Term.Numeral (-2 : native_Int)))) (__eo_extract _v4 (Term.Numeral 1) _v5))))
-    let _v7 := (__eo_add (Term.Numeral 1) (__str_overlap_rec (__eo_ite rev (__eo_list_rev (Term.UOp UserOp.str_concat) _v6) _v6) (__eo_ite rev (__eo_list_rev (Term.UOp UserOp.str_concat) _v2) _v2)))
-    let _v8 := (__eo_mk_apply (Term.UOp UserOp.str_substr) _v4)
+    let _v2 := (__eo_list_nth (Term.UOp UserOp.str_concat) _v1 (Term.Numeral 1))
+    let _v3 := (__str_flatten (__eo_list_singleton_intro (Term.UOp UserOp.str_concat) _v2))
+    let _v4 := (__eo_list_singleton_intro (Term.UOp UserOp.str_concat) s)
+    let _v5 := (__eo_list_nth (Term.UOp UserOp.str_concat) (__eo_ite rev (__eo_list_rev (Term.UOp UserOp.str_concat) _v4) _v4) (Term.Numeral 0))
+    let _v6 := (__str_flatten (__eo_list_singleton_intro (Term.UOp UserOp.str_concat) _v5))
+    let _v7 := (__eo_add (Term.Numeral 1) (__str_overlap_rec (__str_tail (__eo_ite rev (__eo_list_rev (Term.UOp UserOp.str_concat) _v6) _v6)) (__eo_ite rev (__eo_list_rev (Term.UOp UserOp.str_concat) _v3) _v3)))
+    let _v8 := (__eo_mk_apply (Term.UOp UserOp.str_substr) _v5)
     let _v9 := (__eo_mk_apply (__eo_mk_apply _v8 (Term.Numeral 0)) _v7)
     let _v10 := (__eo_mk_apply (Term.UOp UserOp.str_len) _v9)
     let _v11 := (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp.str_len) tc))
     let _v12 := (Term.Apply (Term.UOp UserOp.str_substr) tc)
-    let _v13 := (__eo_mk_apply (__eo_mk_apply _v8 (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.neg) (__eo_mk_apply (Term.UOp UserOp.str_len) _v4)) _v7)) _v7)
+    let _v13 := (__eo_mk_apply (__eo_mk_apply _v8 (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.neg) (__eo_mk_apply (Term.UOp UserOp.str_len) _v5)) _v7)) _v7)
     let _v14 := (__eo_mk_apply (Term.UOp UserOp._at_purify) (__eo_mk_apply (Term.Apply _v12 (Term.Numeral 0)) (__eo_mk_apply _v11 (__eo_mk_apply (Term.UOp UserOp.str_len) _v13))))
-    (__eo_requires (__eo_list_nth (Term.UOp UserOp.str_concat) _v1 (Term.Numeral 0)) tc (__eo_mk_apply (Term.Apply (Term.UOp UserOp.eq) tc) (__eo_ite rev (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.str_concat) _v14) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.str_concat) _v13) (__eo_nil (Term.UOp UserOp.str_concat) (__eo_typeof _v14)))) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.str_concat) _v9) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.str_concat) (__eo_mk_apply (Term.UOp UserOp._at_purify) (__eo_mk_apply (__eo_mk_apply _v12 _v10) (__eo_mk_apply _v11 _v10)))) (__eo_nil (Term.UOp UserOp.str_concat) (__eo_typeof _v9)))))))
+    let _v15 := (__str_value_len _v5)
+    (__eo_requires (__eo_gt _v15 (Term.Numeral 0)) (Term.Boolean true) (__eo_requires (__eo_or (__eo_is_eq _v15 (Term.Numeral 1)) (__eo_is_z (__str_value_len _v2))) (Term.Boolean true) (__eo_requires (__eo_list_nth (Term.UOp UserOp.str_concat) _v1 (Term.Numeral 0)) tc (__eo_mk_apply (Term.Apply (Term.UOp UserOp.eq) tc) (__eo_ite rev (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.str_concat) _v14) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.str_concat) _v13) (__eo_nil (Term.UOp UserOp.str_concat) (__eo_typeof _v14)))) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.str_concat) _v9) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.str_concat) (__eo_mk_apply (Term.UOp UserOp._at_purify) (__eo_mk_apply (__eo_mk_apply _v12 _v10) (__eo_mk_apply _v11 _v10)))) (__eo_nil (Term.UOp UserOp.str_concat) (__eo_typeof _v9)))))))))
   | _, _, _ => Term.Stuck
 
 def __eo_prog_string_decompose : Term -> Proof -> Proof -> Term

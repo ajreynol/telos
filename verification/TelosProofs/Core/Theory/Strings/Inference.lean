@@ -117,41 +117,30 @@ private theorem second_spec [LogosFacts] {rev : Bool} {t a : Node}
         chain_cons, chain_cons]
       rfl
 
-private theorem cutLast {w : List Nat} (h : 2 ≤ w.length) :
-    __eo_extract (.String w) (.Numeral 0) (__eo_add (__eo_len (.String w)) (.Numeral (-2))) =
-      .String (w.take (w.length - 1)) := by
-  change Term.String (native_str_substr w 0 (((w.length : Int) + (-2)) + -0 + 1)) = _
-  have hs : ((w.length : Int) + (-2)) + -0 + 1 = (w.length : Int) - 1 := by omega
-  rw [hs]
-  simp [native_str_substr, native_str_len, show ¬ (w.length : Int) - 1 ≤ 0 by omega,
-    show w ≠ [] by intro hw; simp [hw] at h]
-
-private theorem cutFirst {w : List Nat} (h : 2 ≤ w.length) :
-    __eo_extract (.String w) (.Numeral 1) (__eo_len (.String w)) = .String (w.drop 1) := by
-  change Term.String (native_str_substr w 1 ((w.length : Int) + -1 + 1)) = _
-  rw [show (w.length : Int) + -1 + 1 = (w.length : Int) by omega]
-  simp [native_str_substr, native_str_len, show w ≠ [] by intro hw; simp [hw] at h,
-    show ¬ (w.length : Int) ≤ 1 by omega]
+private theorem wordTail (w : List Nat) (h : 0 < w.length) :
+    __str_tail (WordChain.ofWord w) = WordChain.ofWord (w.drop 1) := by
+  cases w with
+  | nil => cases h
+  | cons => rfl
 
 private theorem overlapEval (rev : Bool) {w v : List Nat} (h : 2 ≤ w.length)
     (hw : w.length < 4294967296) (hv : v.length < 4294967296) :
     let f := fun z => __str_flatten (__eo_list_singleton_intro (.UOp .str_concat) z)
-    let x := f (__eo_ite (.Boolean rev)
-      (__eo_extract (.String w) (.Numeral 0) (__eo_add (__eo_len (.String w)) (.Numeral (-2))))
-      (__eo_extract (.String w) (.Numeral 1) (__eo_len (.String w))))
+    let x := f (.String w)
     let y := f (.String v)
-    __eo_add (.Numeral 1) (__str_overlap_rec (__eo_ite (.Boolean rev) (__eo_list_rev (.UOp .str_concat) x) x)
+    __eo_add (.Numeral 1) (__str_overlap_rec
+      (__str_tail (__eo_ite (.Boolean rev) (__eo_list_rev (.UOp .str_concat) x) x))
       (__eo_ite (.Boolean rev) (__eo_list_rev (.UOp .str_concat) y) y)) = .Numeral (overlapLen rev w v) := by
   dsimp only
+  rw [WordChain.flatten w (by omega), WordChain.flatten v (by omega)]
   cases rev
   · simp only [eo_ite_false]
-    rw [cutFirst h, WordChain.flatten _ (by simp; omega), WordChain.flatten v (by omega), StrOverlap.offsetEval]
+    rw [wordTail w (by omega), StrOverlap.offsetEval]
     simp [overlapLen, __eo_add, native_zplus]
   · simp only [eo_ite_true]
-    rw [cutLast h, WordChain.flatten _ (by simp; omega), WordChain.flatten v (by omega),
-      WordChain.rev, WordChain.rev, StrOverlap.offsetEval]
+    rw [WordChain.rev, WordChain.rev, wordTail w.reverse (by rw [List.length_reverse]; omega),
+      List.drop_reverse, StrOverlap.offsetEval]
     simp [overlapLen, __eo_add, native_zplus]
-
 
 private theorem strNilOfTerm [LogosFacts] {a : Term} (h : termTy a = .Seq .Char) :
     __eo_nil (.UOp .str_concat) (__eo_typeof a) = .String [] := by
@@ -175,9 +164,16 @@ theorem cprop_provesEq [LogosFacts] {rev : Bool} {t s u n m : Node} {w v : List 
   have huS := ne_of_ty (t := u.toEo) (by rw [huT]; simp)
   have he : ∀ a, (Node.const (.string a)).toEo = .String a := by intro a; rw [Node.toEo]; rfl
   have hwT : termTy (Term.String w) = .Seq .Char := by rw [← he, head_ty hw (hts ▸ ht0), ← hts, ht]
+  have hlen (x : List Nat) : __str_value_len (.String x) = .Numeral x.length := rfl
+  have hpos : __eo_gt (__str_value_len (.String w)) (.Numeral 0) = .Boolean true := by
+    rw [hlen, __eo_gt, native_zlt, decide_eq_true (show (0 : Int) < w.length by omega)]
+  have hconst : __eo_or (__eo_is_eq (__str_value_len (.String w)) (.Numeral 1))
+      (__eo_is_z (__str_value_len (.String v))) = .Boolean true := by
+    rw [hlen, hlen, show __eo_is_z (.Numeral v.length) = .Boolean true from rfl]
+    simp [__eo_is_eq, __eo_or, native_or]
   rw [hyp, ScopedLemma.eq_toEo, lenNonZero_toEo, __eo_prog_concat_cprop.eq_2 _ _ _ _ (by simp),
     head_spec hu ht0, second_spec hv ht, head_spec hw (hts ▸ ht0), QuantBinderProof.requires_self huS,
-    he, he, overlapEval rev h2 hw' hv']
+    he, he, hpos, requires_true, hconst, requires_true, overlapEval rev h2 hw' hv']
   have hn : ∀ a, typedNil .str_concat a = typedNilOfType .str_concat (termTy a) := fun _ => rfl
   cases rev <;>
     simp (disch := simp [huS, termTy_str_substr, termTy_numeral, termTy_str_len, termTy_neg, termTy_purify,

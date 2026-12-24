@@ -100,8 +100,8 @@ private def args : StrConcat → CArgList
     argListT [LenConcat.tail xs s.smtType, s.toEo, LenConcat.tail ys s.smtType, b.toEo]
   | .replaceFind xs s ys r =>
     argListT [s.toEo, r.toEo, LenConcat.tail xs s.smtType, LenConcat.tail ys s.smtType]
-  | .replaceOne xs a ys s r =>
-    argListT [a.toEo, s.toEo, r.toEo, LenConcat.tail xs a.smtType, LenConcat.tail ys a.smtType]
+  | .replaceOne xs a ys u s r =>
+    argListT [a.toEo, s.toEo, r.toEo, LenConcat.tail xs a.smtType, LenConcat.tail ys a.smtType, u.toEo]
   | .stripInt true i b xs s => argListT [i.toEo, b.toEo, tail xs, s.toEo]
   | .stripInt false i b xs s => argListT [tail xs, b.toEo, i.toEo, s.toEo]
 
@@ -612,31 +612,37 @@ private theorem replaceFind_step [LogosFacts] {s r : Node} {xs ys : List Node}
   simp (disch := first | exact tail_ne _ | exact seqNe hs | exact seqNe hr | exact seqNe hp |
     exact restNe (replaceTy hp hs hr) | simp) only [mk_apply, hsingle, eqFormula, eoApp2, replaceEo, hl]
 
-private theorem replaceOne_step [LogosFacts] {a s r : Node} {xs ys : List Node}
-    (h : (replaceOne xs a ys s r).Shape) : (replaceOne xs a ys s r).StepOk := by
+private theorem replaceOne_step [LogosFacts] {a u s r : Node} {xs ys : List Node}
+    (h : (replaceOne xs a ys u s r).Shape) : (replaceOne xs a ys u s r).StepOk := by
   simp only [Shape] at h
   obtain ⟨E, N, ha, hn, hN, hs, hxy⟩ := LenConcat.checkTyped_sound h
   obtain ⟨hr, hxy⟩ := List.forall_mem_cons.mp hxy
+  obtain ⟨hu, hxy⟩ := List.forall_mem_cons.mp hxy
   obtain ⟨hx, hy⟩ := List.forall_mem_append.mp hxy
   have F := ConcatEq.nilFacts hn hN
   have hnil : termTy (typedNilOfType .str_concat (.Seq E)) = .Seq E := by rw [← F.toEo, termTy_toEo, hN]
   have ht := tail_type_of_nil hnil hx
-  have hu := tail_type_of_nil hnil hy
+  have hys := tail_type_of_nil hnil hy
   have hp := aroundTy hnil ha hx hy
   have hrep := replaceTy hp hs hr
   have hrepNil := F.nil (replace (around xs a ys) s r).toEo hrep
   rw [replaceEo] at hrepNil
-  have hl : (cat (xs ++ a :: (ys ++ [a]))).toEo = LenConcat.tail (xs ++ a :: (ys ++ [a])) (.Seq E) :=
+  have hl : (cat (xs ++ a :: (ys ++ [u]))).toEo = LenConcat.tail (xs ++ a :: (ys ++ [u])) (.Seq E) :=
     LenConcat.toEo_concat_list (by simp; omega) (List.forall_mem_append.mpr
-      ⟨hx, List.forall_mem_cons.mpr ⟨ha, List.forall_mem_append.mpr ⟨hy, by simp [ha]⟩⟩⟩)
+      ⟨hx, List.forall_mem_cons.mpr ⟨ha, List.forall_mem_append.mpr ⟨hy, by simp [hu]⟩⟩⟩)
   refine ⟨cmdTranslationOk_of_args ⟨seqTr ha, seqTr hs, seqTr hr, seqTr (by rw [ha]; exact ht),
-    seqTr (by rw [ha]; exact hu), trivial⟩, ?_⟩
+    seqTr (by rw [ha]; exact hys), seqTr hu, trivial⟩, ?_⟩
   show __eo_prog_str_replace_one_pre a.toEo s.toEo r.toEo (LenConcat.tail xs a.smtType)
-      (LenConcat.tail ys a.smtType) (.pf (eqFormula (lenNode s) one)) =
-    eqFormula (replace (cat (xs ++ a :: (ys ++ [a]))) s r) (cat [replace (around xs a ys) s r, a])
-  simp only [ha, eqFormula, eoApp2, toEo_len, one, intEo, catPair a [] hrep, replaceEo, hl]
-  rw [__eo_prog_str_replace_one_pre.eq_6 _ _ _ _ _ _ (seqNe ha) (seqNe hs) (seqNe hr)
-    (tail_ne _) (tail_ne _), eo_eq_self (seqNe hs), requires_true, F.nil _ ht,
+      (LenConcat.tail ys a.smtType) u.toEo (.pf (eqFormula (mkNode .LEQ #[lenNode s, one]) mkTrue))
+      (.pf (eqFormula (contains a u) mkTrue)) =
+    eqFormula (replace (cat (xs ++ a :: (ys ++ [u]))) s r) (cat [replace (around xs a ys) s r, u])
+  simp only [ha, eqFormula, eoApp2, toEo_len, one, intEo, catPair u [] hrep, replaceEo, hl,
+    mkTrue, boolEo, contains, toEo_k2 (op := .str_contains) (k := .STRING_CONTAINS) rfl,
+    toEo_k2 (op := .leq) (k := .LEQ) rfl]
+  rw [__eo_prog_str_replace_one_pre.eq_7 _ _ _ _ _ _ _ _ _ (seqNe ha) (seqNe hs) (seqNe hr)
+    (tail_ne _) (tail_ne _) (seqNe hu), eo_eq_self (seqNe hs), eo_eq_self (seqNe ha), eo_eq_self (seqNe hu)]
+  change __eo_requires (.Boolean true) (.Boolean true) _ = _
+  rw [requires_true, F.nil _ ht,
     mk_apply (by simp) F.list.ne, appendLast, mk_apply (by simp) (tail_ne _), appendPiece, appendPiece,
     aroundEo ha hx]
   simp (disch := first | exact tail_ne _ | exact seqNe hs | exact seqNe hr | exact seqNe hp | exact F.list.ne | simp)

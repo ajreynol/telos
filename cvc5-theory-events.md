@@ -145,8 +145,8 @@ patch on the pinned commit; it has no use for it yet.
 ## Telos's cvc5 pin
 
 Telos pins cvc5 in `cvc5.toml` (README, "cvc5"). Both `commit` and
-`[reference]` are now `eb3d845132` on cvc5 main. It pins Logos `84912200`,
-whose CPC signature is the same as Telos's Logos `0da292a9`. The move from
+`[reference]` are now `94cdee7037` on cvc5 main. It pins Logos `db89a2b5`,
+whose CPC signature is the same as Telos's Logos `0f941182`. The move from
 the deleted `theoryEvents-1` branch (`e3d9c1adc9`) to main happened on
 2026-12-11, after #13308. The recordings below predate these changes.
 

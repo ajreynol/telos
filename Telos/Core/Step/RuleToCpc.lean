@@ -173,10 +173,12 @@ def RuleId.toCpc : RuleId → Eo.CRule
   | .arith_int_div_total => .arith_int_div_total
   | .arith_int_div_total_one => .arith_int_div_total_one
   | .arith_int_div_total_zero => .arith_int_div_total_zero
+  | .arith_int_div_total_zero_num => .arith_int_div_total_zero_num
   | .arith_int_div_total_neg => .arith_int_div_total_neg
   | .arith_int_mod_total => .arith_int_mod_total
   | .arith_int_mod_total_one => .arith_int_mod_total_one
   | .arith_int_mod_total_zero => .arith_int_mod_total_zero
+  | .arith_int_mod_total_zero_num => .arith_int_mod_total_zero_num
   | .arith_int_mod_total_neg => .arith_int_mod_total_neg
   | .arith_int_div_total_over_mod => .arith_int_div_total_over_mod
   | .arith_elim_gt => .arith_elim_gt
@@ -197,6 +199,8 @@ def RuleId.toCpc : RuleId → Eo.CRule
   | .arith_mod_over_mod_1 => .arith_mod_over_mod_1
   | .arith_mod_over_mod => .arith_mod_over_mod
   | .arith_mod_over_mod_mult => .arith_mod_over_mod_mult
+  | .arith_mod_two_square_1 => .arith_mod_two_square_1
+  | .arith_mod_two_square => .arith_mod_two_square
   | .arith_int_eq_conflict => .arith_int_eq_conflict
   | .arith_int_geq_tighten => .arith_int_geq_tighten
   | .arith_divisible_elim => .arith_divisible_elim
@@ -449,6 +453,8 @@ def RuleId.toCpc : RuleId → Eo.CRule
   | .str_concat_unify_rev => .str_concat_unify_rev
   | .str_concat_unify_base => .str_concat_unify_base
   | .str_concat_unify_base_rev => .str_concat_unify_base_rev
+  | .str_prefixof_concat_clash => .str_prefixof_concat_clash
+  | .str_suffixof_concat_clash => .str_suffixof_concat_clash
   | .str_prefixof_elim => .str_prefixof_elim
   | .str_suffixof_elim => .str_suffixof_elim
   | .str_prefixof_eq => .str_prefixof_eq
@@ -483,6 +489,8 @@ def RuleId.toCpc : RuleId → Eo.CRule
   | .str_replace_prefix => .str_replace_prefix
   | .str_replace_prefix_concat => .str_replace_prefix_concat
   | .str_replace_strip_char_pre => .str_replace_strip_char_pre
+  | .str_replace_strip_char_post => .str_replace_strip_char_post
+  | .str_replace_strip_prefix => .str_replace_strip_prefix
   | .str_replace_no_contains => .str_replace_no_contains
   | .str_replace_find_base => .str_replace_find_base
   | .str_replace_find_first_concat => .str_replace_find_first_concat
@@ -497,6 +505,7 @@ def RuleId.toCpc : RuleId → Eo.CRule
   | .str_replace_all_empty => .str_replace_all_empty
   | .str_replace_all_id => .str_replace_all_id
   | .str_replace_all_self => .str_replace_all_self
+  | .str_replace_re_empty_match => .str_replace_re_empty_match
   | .str_replace_re_none => .str_replace_re_none
   | .str_replace_re_all_none => .str_replace_re_all_none
   | .str_len_concat_rec => .str_len_concat_rec
@@ -540,6 +549,10 @@ def RuleId.toCpc : RuleId → Eo.CRule
   | .str_leq_concat_true => .str_leq_concat_true
   | .str_leq_concat_base_1 => .str_leq_concat_base_1
   | .str_leq_concat_base_2 => .str_leq_concat_base_2
+  | .str_leq_concat_unify => .str_leq_concat_unify
+  | .str_leq_concat_unify_base_1 => .str_leq_concat_unify_base_1
+  | .str_leq_concat_unify_base_2 => .str_leq_concat_unify_base_2
+  | .str_leq_total => .str_leq_total
   | .str_lt_elim => .str_lt_elim
   | .str_from_int_no_ctn_nondigit => .str_from_int_no_ctn_nondigit
   | .str_substr_ctn_contra => .str_substr_ctn_contra
@@ -554,6 +567,8 @@ def RuleId.toCpc : RuleId → Eo.CRule
   | .str_contains_repl_self_tgt_leq_one => .str_contains_repl_self_tgt_leq_one
   | .str_contains_repl_self => .str_contains_repl_self
   | .str_contains_repl_tgt => .str_contains_repl_tgt
+  | .str_contains_repl_all_char => .str_contains_repl_all_char
+  | .str_contains_repl_all_char_false => .str_contains_repl_all_char_false
   | .str_repl_repl_len_id => .str_repl_repl_len_id
   | .str_repl_repl_src_tgt_no_ctn => .str_repl_repl_src_tgt_no_ctn
   | .str_repl_repl_tgt_self => .str_repl_repl_tgt_self

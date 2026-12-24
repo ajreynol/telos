@@ -701,8 +701,9 @@ def rewriteReplaceInternal (rw : (m : Node) → Rw m) (n : Node) : Option (Optio
     else none
   | _ => none
 
-/-- `(str.replace (str.++ ts t ss t) s r)` is
-`(str.++ (str.replace (str.++ ts t ss) s r) t)` for a character `s`
+/-- `(str.replace (str.++ ts t ss u) s r)` is
+`(str.++ (str.replace (str.++ ts t ss) s r) u)` when `t` contains `u`
+and `s` has length at most one
 (`str-replace-one-pre`), `k` times, each on the inner replacement. -/
 def replaceOnePre (rw : (m : Node) → Rw m) : Nat → (m : Node) → Option (Rw m)
   | 0, m => some (Rw.id m)

@@ -12,9 +12,8 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-# The commit of cvc5/kairos. It must pin the same Logos commit as telos's
-# `lakefile.toml` (checked below): move the two together.
-KAIROS_VERSION="4c5fc3dd04365243395bc76b9ff902c9f7ba0232"
+# Kairos must refine the same Logos checker that telos uses.
+KAIROS_VERSION="71693286a469e6668909cd5fb28753a2088b4ea9"
 
 root="$(pwd)/.lake/kairos"
 exe="${root}/bin/kairos"
@@ -35,8 +34,14 @@ if [ ! -x "${exe}" ] || [ "$(cat "${stamp}" 2>/dev/null)" != "${want}" ]; then
 print(next(p["rev"] for p in json.load(open(sys.argv[1]))["packages"] if p["name"] == "Cpc"))' \
     "${src}/lake-manifest.json")"
   if [ "${refines}" != "${logos}" ]; then
-    echo "error: Kairos ${KAIROS_VERSION} refines Logos ${refines}, but telos pins ${logos}" >&2
-    exit 1
+    # Logos can advance its proofs without changing the checker. Compare the
+    # pinned trees, including the signature, parser, semantics and toolchain.
+    pkg=.lake/packages/Cpc
+    if ! git -C "${pkg}" merge-base --is-ancestor "${refines}" "${logos}" ||
+       ! git -C "${pkg}" diff --quiet "${refines}" "${logos}" -- . ':!Cpc/Proofs/' ':!docs/' ':!scripts/'; then
+      echo "error: cannot confirm identical Logos checkers for Kairos (${refines}) and telos (${logos})" >&2
+      exit 1
+    fi
   fi
   (cd "${src}" && lake build kairos) >&2
   mkdir -p "${root}/bin"

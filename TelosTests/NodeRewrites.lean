@@ -965,13 +965,26 @@ private def searchStep (name : String) (n expected : Node) : Bool := Id.run do
 #guard strConcatStep "str-replace-find-pre"
   (replace (concat #[str, u]) str u) (concat #[replace str str u, u])
 #guard (byRule "str-replace-find-pre" (replace (concat #[str, u]) (lit "b") u)).isNone
-#guard strConcatStep "str-replace-one-pre"
+
+-- The last component can be a proper substring of an earlier one. Check
+-- both premises independently, including symbolic containment by reflexivity.
+#guard searchStep "str-replace-one-pre"
   (replace (concat #[str, str]) (lit "β") u) (concat #[replace str (lit "β") u, str])
+#guard strConcatStep "str-replace-one-pre"
+  (replace (concat #[lit "abc", str, lit "b"]) (lit "b") u)
+  (concat #[replace (concat #[lit "abc", str]) (lit "b") u, lit "b"])
+#guard strConcatStep "str-replace-one-pre"
+  (replace (concat #[lit "abc", lit "b"]) (lit "") u)
+  (concat #[replace (lit "abc") (lit "") u, lit "b"])
 #guard searchStep "str-replace-one-pre"
   (replace (seqOf #[y, x, y, x]) (unitOf y) singleton)
   (concat #[replace (seqOf #[y, x, y]) (unitOf y) singleton, singleton])
-#guard (byRule "str-replace-one-pre" (replace (concat #[str, str]) (lit "ab") u)).isNone
-#guard (byRule "str-replace-one-pre" (replace (concat #[str, u]) (lit "a") u)).isNone
+#guard (byRule "str-replace-one-pre" (replace (concat #[lit "abc", lit "b"]) (lit "ab") u)).isNone
+#guard (byRule "str-replace-one-pre" (replace (concat #[lit "abc", lit "d"]) (lit "a") u)).isNone
+#guard (StringsRewriter.byRuleE (fun t => rewriteCert t) "str-replace-one-pre"
+  (replace (concat #[str, str]) (lit "ab") u)).isNone
+#guard (StringsRewriter.byRuleE (fun t => rewriteCert t) "str-replace-one-pre"
+  (replace (concat #[str, u]) (lit "a") u)).isNone
 
 -- The tested end of the needle must be a nondigit.
 #guard searchStep "str-contains-strip-from-int-pre"

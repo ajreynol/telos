@@ -1003,7 +1003,8 @@ def applyRaw (r : RuleSpec) (n : Node) (prove : Option PremiseProver := none) : 
     let some (.node t) := get 2 | none
     let some (.list .STRING_CONCAT xs _) := get 3 | none
     let some (.list .STRING_CONCAT ys _) := get 4 | none
-    return .replaceOne xs a ys s t
+    let some (.node u) := get 5 | none
+    return .replaceOne xs a ys u s t
   | .str_contains_strip_from_int_pre | .str_contains_strip_from_int_post =>
     let front := r.rule matches .str_contains_strip_from_int_pre
     strConcatStep r n prove fun get => do

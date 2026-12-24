@@ -161,6 +161,7 @@
 (simplify (str.indexof (str.++ "b" s "a") s 0))
 (simplify (str.replace (str.++ s t s) t "r"))
 (simplify (str.replace (str.++ s s) "a" "b"))
+(simplify (str.replace (str.++ s "abc" t "b") (str.at s 1) t))
 (simplify (str.replace (str.++ s t s) "ab" "r"))
 (simplify (str.contains (str.++ (str.from_int x) s) "a"))
 (simplify (str.contains (str.++ s (str.from_int x)) "ab"))

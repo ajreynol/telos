@@ -543,9 +543,9 @@ def __run_evaluate : Term -> Term
   | (Term.Apply (Term.Apply (Term.Apply (Term.UOp UserOp.str_indexof) sx) sy) n) =>
     let _v0 := (__run_evaluate sx)
     let _v1 := (__eo_len _v0)
-    let _v2 := (__eo_find (__eo_to_str (__eo_extract _v0 n _v1)) (__eo_to_str (__run_evaluate sy)))
-    let _v3 := (__run_evaluate n)
-    (__eo_ite (__eo_is_neg _v3) (Term.Numeral (-1 : native_Int)) (__eo_ite (__eo_gt _v3 _v1) (Term.Numeral (-1 : native_Int)) (__eo_ite (__eo_is_neg _v2) _v2 (__eo_add n _v2))))
+    let _v2 := (__run_evaluate n)
+    let _v3 := (__eo_find (__eo_to_str (__eo_extract _v0 _v2 _v1)) (__eo_to_str (__run_evaluate sy)))
+    (__eo_ite (__eo_is_neg _v2) (Term.Numeral (-1 : native_Int)) (__eo_ite (__eo_gt _v2 _v1) (Term.Numeral (-1 : native_Int)) (__eo_ite (__eo_is_neg _v3) _v3 (__eo_add _v2 _v3))))
   | (Term.Apply (Term.UOp UserOp.str_to_code) ssx) =>
     let _v0 := (__run_evaluate ssx)
     let _v1 := (__eo_len _v0)
@@ -553,7 +553,7 @@ def __run_evaluate : Term -> Term
   | (Term.Apply (Term.UOp UserOp.str_from_code) n) =>
     let _v0 := (__run_evaluate n)
     let _v1 := (__eo_is_z _v0)
-    (__eo_ite _v1 (__eo_ite (__eo_ite _v1 (__eo_ite (__eo_ite (__eo_eq (Term.Numeral native_z_max_code_point) _v0) (Term.Boolean true) (__eo_gt (Term.Numeral native_z_max_code_point) _v0)) (__eo_not (__eo_is_neg _v0)) (Term.Boolean false)) (Term.Boolean false)) (__eo_to_str n) (Term.String [])) (Term.Apply (Term.UOp UserOp.str_from_code) n))
+    (__eo_ite _v1 (__eo_ite (__eo_ite _v1 (__eo_ite (__eo_ite (__eo_eq (Term.Numeral native_z_max_code_point) _v0) (Term.Boolean true) (__eo_gt (Term.Numeral native_z_max_code_point) _v0)) (__eo_not (__eo_is_neg _v0)) (Term.Boolean false)) (Term.Boolean false)) (__eo_to_str _v0) (Term.String [])) (Term.Apply (Term.UOp UserOp.str_from_code) n))
   | (Term.Apply (Term.UOp UserOp.str_to_int) ssx) =>
     let _v0 := (__run_evaluate ssx)
     (__eo_ite (__eo_is_str _v0) (__eo_ite (__eo_eq _v0 (Term.String [])) (Term.Numeral (-1 : native_Int)) (__str_to_int_eval_rec (__eo_list_rev (Term.UOp UserOp.str_concat) (__str_flatten (__eo_list_singleton_intro (Term.UOp UserOp.str_concat) _v0))) (Term.Numeral 1) (Term.Numeral 0))) (__eo_mk_apply (Term.UOp UserOp.str_to_int) _v0))

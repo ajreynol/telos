@@ -40,8 +40,9 @@ inductive StrConcat where
   /-- A component known to occur bounds the search for the first match. -/
   | indexFind (xs : List Node) (s b : Node) (ys : List Node)
   | replaceFind (xs : List Node) (s : Node) (ys : List Node) (r : Node)
-  /-- A repeated final component cannot contain the first match of a single character. -/
-  | replaceOne (xs : List Node) (a : Node) (ys : List Node) (s r : Node)
+  /-- When the needle has length at most one and `a` contains `u`, the final
+  `u` can be left out of the search for the first match. -/
+  | replaceOne (xs : List Node) (a : Node) (ys : List Node) (u s r : Node)
   /-- Strip a decimal conversion at a nondigit boundary. -/
   | stripInt (front : Bool) (i b : Node) (xs : List Node) (s : Node)
 
@@ -121,7 +122,7 @@ def lhs : StrConcat → Node
   | .replacePrefix a b xs r => replace (cat (a :: b :: xs)) a r
   | .indexFind xs s b ys => indexOf (cat (xs ++ s :: b :: ys)) s zero
   | .replaceFind xs s ys r => replace (cat (xs ++ s :: ys)) s r
-  | .replaceOne xs a ys s r => replace (cat (xs ++ a :: (ys ++ [a]))) s r
+  | .replaceOne xs a ys u s r => replace (cat (xs ++ a :: (ys ++ [u]))) s r
   | .stripInt true i b xs s => contains (cat (itos i :: b :: xs)) s
   | .stripInt false i b xs s => contains (cat (xs ++ [b, itos i])) s
 
@@ -143,7 +144,7 @@ def rhs : StrConcat → Node
   | .replacePrefix _ b xs r => cat (r :: b :: xs)
   | .indexFind xs s .. => indexOf (around xs s []) s zero
   | .replaceFind xs s ys r => concatOf (replace (around xs s []) s r) ys
-  | .replaceOne xs a ys s r => cat [replace (around xs a ys) s r, a]
+  | .replaceOne xs a ys u s r => cat [replace (around xs a ys) s r, u]
   | .stripInt true _ b xs s => contains (concatOf b xs) s
   | .stripInt false _ b xs s => contains (around xs b []) s
 
@@ -169,7 +170,7 @@ def premises : StrConcat → List (Node × Node)
   | .replaceFirst a _ s _ pre post =>
     [(mkNode .GEQ #[indexOf a s zero, zero], mkTrue), (pre, beforeMatch a s), (post, afterMatch a s)]
   | .replacePrefix .. | .indexFind .. | .replaceFind .. => []
-  | .replaceOne _ _ _ s _ => [(lenNode s, one)]
+  | .replaceOne _ a _ u s _ => [(mkNode .LEQ #[lenNode s, one], mkTrue), (contains a u, mkTrue)]
   | .stripInt front _ _ _ s => [(boundary front s, mkFalse)]
 
 def Strings (xs : List Node) : Prop := Node.allCheckedAs .string xs
@@ -196,7 +197,7 @@ def Shape : StrConcat → Prop
   | .replaceFirst a xs s r pre post => xs ≠ [] ∧ LenConcat.check a s (r :: pre :: post :: xs)
   | .indexFind xs s b ys => LenConcat.check s b (xs ++ ys)
   | .replaceFind xs s ys r => 2 ≤ (xs ++ s :: ys).length ∧ LenConcat.check s r (xs ++ ys)
-  | .replaceOne xs a ys s r => LenConcat.check a s (r :: (xs ++ ys))
+  | .replaceOne xs a ys u s r => LenConcat.check a s (r :: u :: (xs ++ ys))
   | .stripInt _ i b xs s => i.checkedType = some .integer ∧ Strings (b :: s :: xs)
 
 instance (c : StrConcat) : Decidable c.Shape := by cases c <;> unfold Shape <;> infer_instance

@@ -171,10 +171,12 @@ inductive RuleId where
   | arith_int_div_total
   | arith_int_div_total_one
   | arith_int_div_total_zero
+  | arith_int_div_total_zero_num
   | arith_int_div_total_neg
   | arith_int_mod_total
   | arith_int_mod_total_one
   | arith_int_mod_total_zero
+  | arith_int_mod_total_zero_num
   | arith_int_mod_total_neg
   | arith_int_div_total_over_mod
   | arith_elim_gt
@@ -195,6 +197,8 @@ inductive RuleId where
   | arith_mod_over_mod_1
   | arith_mod_over_mod
   | arith_mod_over_mod_mult
+  | arith_mod_two_square_1
+  | arith_mod_two_square
   | arith_int_eq_conflict
   | arith_int_geq_tighten
   | arith_divisible_elim
@@ -447,6 +451,8 @@ inductive RuleId where
   | str_concat_unify_rev
   | str_concat_unify_base
   | str_concat_unify_base_rev
+  | str_prefixof_concat_clash
+  | str_suffixof_concat_clash
   | str_prefixof_elim
   | str_suffixof_elim
   | str_prefixof_eq
@@ -481,6 +487,8 @@ inductive RuleId where
   | str_replace_prefix
   | str_replace_prefix_concat
   | str_replace_strip_char_pre
+  | str_replace_strip_char_post
+  | str_replace_strip_prefix
   | str_replace_no_contains
   | str_replace_find_base
   | str_replace_find_first_concat
@@ -495,6 +503,7 @@ inductive RuleId where
   | str_replace_all_empty
   | str_replace_all_id
   | str_replace_all_self
+  | str_replace_re_empty_match
   | str_replace_re_none
   | str_replace_re_all_none
   | str_len_concat_rec
@@ -538,6 +547,10 @@ inductive RuleId where
   | str_leq_concat_true
   | str_leq_concat_base_1
   | str_leq_concat_base_2
+  | str_leq_concat_unify
+  | str_leq_concat_unify_base_1
+  | str_leq_concat_unify_base_2
+  | str_leq_total
   | str_lt_elim
   | str_from_int_no_ctn_nondigit
   | str_substr_ctn_contra
@@ -552,6 +565,8 @@ inductive RuleId where
   | str_contains_repl_self_tgt_leq_one
   | str_contains_repl_self
   | str_contains_repl_tgt
+  | str_contains_repl_all_char
+  | str_contains_repl_all_char_false
   | str_repl_repl_len_id
   | str_repl_repl_src_tgt_no_ctn
   | str_repl_repl_tgt_self
@@ -809,10 +824,12 @@ def ruleName : RuleId → String
   | .arith_int_div_total => "arith-int-div-total"
   | .arith_int_div_total_one => "arith-int-div-total-one"
   | .arith_int_div_total_zero => "arith-int-div-total-zero"
+  | .arith_int_div_total_zero_num => "arith-int-div-total-zero-num"
   | .arith_int_div_total_neg => "arith-int-div-total-neg"
   | .arith_int_mod_total => "arith-int-mod-total"
   | .arith_int_mod_total_one => "arith-int-mod-total-one"
   | .arith_int_mod_total_zero => "arith-int-mod-total-zero"
+  | .arith_int_mod_total_zero_num => "arith-int-mod-total-zero-num"
   | .arith_int_mod_total_neg => "arith-int-mod-total-neg"
   | .arith_int_div_total_over_mod => "arith-int-div-total-over-mod"
   | .arith_elim_gt => "arith-elim-gt"
@@ -833,6 +850,8 @@ def ruleName : RuleId → String
   | .arith_mod_over_mod_1 => "arith-mod-over-mod-1"
   | .arith_mod_over_mod => "arith-mod-over-mod"
   | .arith_mod_over_mod_mult => "arith-mod-over-mod-mult"
+  | .arith_mod_two_square_1 => "arith-mod-two-square-1"
+  | .arith_mod_two_square => "arith-mod-two-square"
   | .arith_int_eq_conflict => "arith-int-eq-conflict"
   | .arith_int_geq_tighten => "arith-int-geq-tighten"
   | .arith_divisible_elim => "arith-divisible-elim"
@@ -1085,6 +1104,8 @@ def ruleName : RuleId → String
   | .str_concat_unify_rev => "str-concat-unify-rev"
   | .str_concat_unify_base => "str-concat-unify-base"
   | .str_concat_unify_base_rev => "str-concat-unify-base-rev"
+  | .str_prefixof_concat_clash => "str-prefixof-concat-clash"
+  | .str_suffixof_concat_clash => "str-suffixof-concat-clash"
   | .str_prefixof_elim => "str-prefixof-elim"
   | .str_suffixof_elim => "str-suffixof-elim"
   | .str_prefixof_eq => "str-prefixof-eq"
@@ -1119,6 +1140,8 @@ def ruleName : RuleId → String
   | .str_replace_prefix => "str-replace-prefix"
   | .str_replace_prefix_concat => "str-replace-prefix-concat"
   | .str_replace_strip_char_pre => "str-replace-strip-char-pre"
+  | .str_replace_strip_char_post => "str-replace-strip-char-post"
+  | .str_replace_strip_prefix => "str-replace-strip-prefix"
   | .str_replace_no_contains => "str-replace-no-contains"
   | .str_replace_find_base => "str-replace-find-base"
   | .str_replace_find_first_concat => "str-replace-find-first-concat"
@@ -1133,6 +1156,7 @@ def ruleName : RuleId → String
   | .str_replace_all_empty => "str-replace-all-empty"
   | .str_replace_all_id => "str-replace-all-id"
   | .str_replace_all_self => "str-replace-all-self"
+  | .str_replace_re_empty_match => "str-replace-re-empty-match"
   | .str_replace_re_none => "str-replace-re-none"
   | .str_replace_re_all_none => "str-replace-re-all-none"
   | .str_len_concat_rec => "str-len-concat-rec"
@@ -1176,6 +1200,10 @@ def ruleName : RuleId → String
   | .str_leq_concat_true => "str-leq-concat-true"
   | .str_leq_concat_base_1 => "str-leq-concat-base-1"
   | .str_leq_concat_base_2 => "str-leq-concat-base-2"
+  | .str_leq_concat_unify => "str-leq-concat-unify"
+  | .str_leq_concat_unify_base_1 => "str-leq-concat-unify-base-1"
+  | .str_leq_concat_unify_base_2 => "str-leq-concat-unify-base-2"
+  | .str_leq_total => "str-leq-total"
   | .str_lt_elim => "str-lt-elim"
   | .str_from_int_no_ctn_nondigit => "str-from-int-no-ctn-nondigit"
   | .str_substr_ctn_contra => "str-substr-ctn-contra"
@@ -1190,6 +1218,8 @@ def ruleName : RuleId → String
   | .str_contains_repl_self_tgt_leq_one => "str-contains-repl-self-tgt-leq-one"
   | .str_contains_repl_self => "str-contains-repl-self"
   | .str_contains_repl_tgt => "str-contains-repl-tgt"
+  | .str_contains_repl_all_char => "str-contains-repl-all-char"
+  | .str_contains_repl_all_char_false => "str-contains-repl-all-char-false"
   | .str_repl_repl_len_id => "str-repl-repl-len-id"
   | .str_repl_repl_src_tgt_no_ctn => "str-repl-repl-src-tgt-no-ctn"
   | .str_repl_repl_tgt_self => "str-repl-repl-tgt-self"

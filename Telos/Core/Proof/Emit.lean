@@ -570,8 +570,8 @@ private partial def emitChainSteps (X : Ext) : {n m : Node} → Certified n m �
           [tail xs, .node s, tail ys, .node b])
       | .replaceFind xs s ys r => (.str_replace_find_pre,
           [.node s, .node r, tail xs, tail ys])
-      | .replaceOne xs a ys s r => (.str_replace_one_pre,
-          [.node a, .node s, .node r, tail xs, tail ys])
+      | .replaceOne xs a ys u s r => (.str_replace_one_pre,
+          [.node a, .node s, .node r, tail xs, tail ys, .node u])
       | .stripInt true i b xs s => (.str_contains_strip_from_int_pre, [.node i, .node b, tail xs, .node s])
       | .stripInt false i b xs s => (.str_contains_strip_from_int_post, [tail xs, .node b, .node i, .node s])
     let f ← push ⟨rule, args, facts.toList, .step⟩

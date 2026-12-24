@@ -11,10 +11,12 @@ def rule : TRule → RuleId
   | .arithIntDivTotal => .arith_int_div_total
   | .arithIntDivTotalOne => .arith_int_div_total_one
   | .arithIntDivTotalZero => .arith_int_div_total_zero
+  | .arithIntDivTotalZeroNum => .arith_int_div_total_zero_num
   | .arithIntDivTotalNeg => .arith_int_div_total_neg
   | .arithIntModTotal => .arith_int_mod_total
   | .arithIntModTotalOne => .arith_int_mod_total_one
   | .arithIntModTotalZero => .arith_int_mod_total_zero
+  | .arithIntModTotalZeroNum => .arith_int_mod_total_zero_num
   | .arithIntModTotalNeg => .arith_int_mod_total_neg
   | .arithIntDivTotalOverMod => .arith_int_div_total_over_mod
   | .arithElimGt => .arith_elim_gt
@@ -249,6 +251,8 @@ def rule : TRule → RuleId
   | .strAtElim => .str_at_elim
   | .strReplaceSelf => .str_replace_self
   | .strReplaceId => .str_replace_id
+  | .strReplaceStripCharPost => .str_replace_strip_char_post
+  | .strReplaceStripPrefix => .str_replace_strip_prefix
   | .strReplaceNoContains => .str_replace_no_contains
   | .strReplaceFindBase => .str_replace_find_base
   | .strReplaceEmpty => .str_replace_empty
@@ -259,6 +263,7 @@ def rule : TRule → RuleId
   | .strReplaceAllEmpty => .str_replace_all_empty
   | .strReplaceAllId => .str_replace_all_id
   | .strReplaceAllSelf => .str_replace_all_self
+  | .strReplaceReEmptyMatch => .str_replace_re_empty_match
   | .strReplaceReNone => .str_replace_re_none
   | .strReplaceReAllNone => .str_replace_re_all_none
   | .strLenEqZeroBase => .str_len_eq_zero_base
@@ -287,6 +292,7 @@ def rule : TRule → RuleId
   | .strLeqEmpty => .str_leq_empty
   | .strLeqEmptyEq => .str_leq_empty_eq
   | .strLeqId => .str_leq_id
+  | .strLeqTotal => .str_leq_total
   | .strLtElim => .str_lt_elim
   | .strFromIntNoCtnNondigit => .str_from_int_no_ctn_nondigit
   | .strSubstrCtnContra => .str_substr_ctn_contra
@@ -301,6 +307,8 @@ def rule : TRule → RuleId
   | .strContainsReplSelfTgtLeqOne => .str_contains_repl_self_tgt_leq_one
   | .strContainsReplSelf => .str_contains_repl_self
   | .strContainsReplTgt => .str_contains_repl_tgt
+  | .strContainsReplAllChar => .str_contains_repl_all_char
+  | .strContainsReplAllCharFalse => .str_contains_repl_all_char_false
   | .strReplReplLenId => .str_repl_repl_len_id
   | .strReplReplSrcTgtNoCtn => .str_repl_repl_src_tgt_no_ctn
   | .strReplReplTgtSelf => .str_repl_repl_tgt_self
@@ -370,10 +378,12 @@ def ofRule : RuleId → Option TRule
   | .arith_int_div_total => some .arithIntDivTotal
   | .arith_int_div_total_one => some .arithIntDivTotalOne
   | .arith_int_div_total_zero => some .arithIntDivTotalZero
+  | .arith_int_div_total_zero_num => some .arithIntDivTotalZeroNum
   | .arith_int_div_total_neg => some .arithIntDivTotalNeg
   | .arith_int_mod_total => some .arithIntModTotal
   | .arith_int_mod_total_one => some .arithIntModTotalOne
   | .arith_int_mod_total_zero => some .arithIntModTotalZero
+  | .arith_int_mod_total_zero_num => some .arithIntModTotalZeroNum
   | .arith_int_mod_total_neg => some .arithIntModTotalNeg
   | .arith_int_div_total_over_mod => some .arithIntDivTotalOverMod
   | .arith_elim_gt => some .arithElimGt
@@ -608,6 +618,8 @@ def ofRule : RuleId → Option TRule
   | .str_at_elim => some .strAtElim
   | .str_replace_self => some .strReplaceSelf
   | .str_replace_id => some .strReplaceId
+  | .str_replace_strip_char_post => some .strReplaceStripCharPost
+  | .str_replace_strip_prefix => some .strReplaceStripPrefix
   | .str_replace_no_contains => some .strReplaceNoContains
   | .str_replace_find_base => some .strReplaceFindBase
   | .str_replace_empty => some .strReplaceEmpty
@@ -618,6 +630,7 @@ def ofRule : RuleId → Option TRule
   | .str_replace_all_empty => some .strReplaceAllEmpty
   | .str_replace_all_id => some .strReplaceAllId
   | .str_replace_all_self => some .strReplaceAllSelf
+  | .str_replace_re_empty_match => some .strReplaceReEmptyMatch
   | .str_replace_re_none => some .strReplaceReNone
   | .str_replace_re_all_none => some .strReplaceReAllNone
   | .str_len_eq_zero_base => some .strLenEqZeroBase
@@ -646,6 +659,7 @@ def ofRule : RuleId → Option TRule
   | .str_leq_empty => some .strLeqEmpty
   | .str_leq_empty_eq => some .strLeqEmptyEq
   | .str_leq_id => some .strLeqId
+  | .str_leq_total => some .strLeqTotal
   | .str_lt_elim => some .strLtElim
   | .str_from_int_no_ctn_nondigit => some .strFromIntNoCtnNondigit
   | .str_substr_ctn_contra => some .strSubstrCtnContra
@@ -660,6 +674,8 @@ def ofRule : RuleId → Option TRule
   | .str_contains_repl_self_tgt_leq_one => some .strContainsReplSelfTgtLeqOne
   | .str_contains_repl_self => some .strContainsReplSelf
   | .str_contains_repl_tgt => some .strContainsReplTgt
+  | .str_contains_repl_all_char => some .strContainsReplAllChar
+  | .str_contains_repl_all_char_false => some .strContainsReplAllCharFalse
   | .str_repl_repl_len_id => some .strReplReplLenId
   | .str_repl_repl_src_tgt_no_ctn => some .strReplReplSrcTgtNoCtn
   | .str_repl_repl_tgt_self => some .strReplReplTgtSelf

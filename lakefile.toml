@@ -4,12 +4,12 @@ defaultTargets = ["Telos", "TelosTests", "telos"]
 
 # Logos, the CPC checker. Only its root package `Cpc` is required here, so the
 # rewriter builds without Mathlib. Keep `rev` in sync with the
-# `LogosVerification` requirement in verification/lakefile.toml. This pin
-# matches Kairos.
+# `LogosVerification` requirement in verification/lakefile.toml. The checker
+# must match Kairos's (scripts/build-kairos.sh).
 [[require]]
 name = "Cpc"
 git = "https://github.com/cvc5/logos"
-rev = "0da292a9ae331fabc740e39e9d805ddea9ec515d"
+rev = "0f9411822731b9e258bee7462826597af6ec798d"
 
 # One library per layer, each depending only on the ones above it
 # (`scripts/check/hygiene.sh` checks the imports):

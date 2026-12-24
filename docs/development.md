@@ -72,20 +72,25 @@ then update the Lake dependencies.
 lake update Cpc
 lake -d verification update LogosVerification
 python3 scripts/gen/rules.py
+python3 scripts/gen/templates.py
+python3 scripts/gen/translatable.py
 python3 scripts/gen/native-arithmetic.py
+python3 scripts/gen/term-order.py
 python3 scripts/gen/smt-ops.py
 scripts/check/reader.sh
 ```
 
 The rule generator reads the CPC signature in the pinned Logos checkout and
-writes `Telos/Rewriter/Rules/Generated.lean`. CI checks that the generated
-rules are current. The native generator updates the verified copies of CPC
-programs. The symbol generator reads the operator heads in `Eo.parserOps`.
+writes `Telos/Rewriter/Rules/Generated.lean`. Run the template generator next
+so the template rules and their proofs use the new table. The other generators
+update translation checks, native CPC programs, term order proofs and the
+SMT-LIB symbol table. CI checks that the generated files are current.
 If the CPC signature has changed, update the cvc5 pin below as well.
 
-`scripts/build-kairos.sh` pins the proof checker Kairos, and refuses a Kairos
-commit that refines another Logos commit than telos's. Move its
-`KAIROS_VERSION` together with the Logos pin.
+`scripts/build-kairos.sh` pins the proof checker Kairos. Move its
+`KAIROS_VERSION` together with the Logos pin. If telos pins a later Logos
+commit, the script uses the checkout from `lake update Cpc` to verify that
+only `Cpc/Proofs/`, `docs/` or `scripts/` changed.
 
 To develop against a local Logos checkout, temporarily replace the
 `git` and `rev` entries with `path = "../logos"` and

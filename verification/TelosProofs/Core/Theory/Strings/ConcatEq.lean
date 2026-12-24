@@ -560,8 +560,7 @@ theorem csplit_prog [LogosFacts] {rev : Bool} {t s u C : Node} (hc : csplit? rev
       have hcE : (Node.const (.string [ch])).toEo = .String [ch] := by rw [Node.toEo]; rfl
       have hcT : termTy (Term.String [ch]) = .Seq .Char := by
         rw [← hcE, head_ty hcs (hts ▸ ht0), hS]
-      have hlen : __eo_is_eq (__eo_len (Term.String [ch])) (Term.Numeral 1) = .Boolean true := by
-        simp [__eo_len, __eo_is_eq, native_str_len, native_teq, native_and, native_not]
+      have hlen : __eo_is_eq (__str_value_len (.String [ch])) (.Numeral 1) = .Boolean true := rfl
       have hnil := strNil.nil _ hcT
       have hkn := strNil.nil _ hk
       have hstr : typedNilOfType .str_concat (.Seq .Char) = .String [] := by

@@ -26,7 +26,7 @@ rev = "v4.36.0"
 [[require]]
 name = "LogosVerification"
 git = "https://github.com/cvc5/logos"
-rev = "0da292a9ae331fabc740e39e9d805ddea9ec515d"
+rev = "0f9411822731b9e258bee7462826597af6ec798d"
 subDir = "verification"
 
 [[require]]

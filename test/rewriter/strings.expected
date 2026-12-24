@@ -141,6 +141,7 @@ re.none
 (str.indexof (str.++ "b" s) s 0)
 (str.++ (str.replace (str.++ s t) t "r") s)
 (str.++ (str.replace s "a" "b") s)
+(str.++ (str.replace (str.++ s "abc" t) (str.substr s 1 1) t) "b")
 (str.replace (str.++ s t s) "ab" "r")
 (str.contains s "a")
 (str.contains s "ab")
