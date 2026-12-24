@@ -316,6 +316,25 @@ def answerModel (r : Solver.Result) (as : List Node) (pre : PreparedAssertions)
   else
     buildModel r.ee (relevantTerms r.asserted) syms pre.definitions as r.arithModel r.asserted r.bvModel
 
+/-- cvc5's `SmtDriver::verifyUnknownModel`: an `unknown` is `sat` if the
+candidate model satisfies the input. Not attempted if the resources ran out, as in
+cvc5, nor for an answer whose certificate failed. -/
+def verifyUnknownModel (r : Solver.Result) (as : List Node) (pre : PreparedAssertions)
+    (finiteModelFind : Bool) : Solver.Result :=
+  if r.answer != .unknown || r.why.any (fun w => w.isResourceOut || w.isCertFailure) then r else
+  let M := answerModel r as pre finiteModelFind
+  if acceptsInput M as pre finiteModelFind then { r with answer := .sat, why := none, model := some M } else r
+
+theorem verifyUnknownModel_unsat {r : Solver.Result} {as : List Node} {pre : PreparedAssertions} {fmf : Bool}
+    (h : (verifyUnknownModel r as pre fmf).answer = .unsat) : r.answer = .unsat := by
+  unfold verifyUnknownModel at h
+  dsimp only at h
+  split at h
+  · exact h
+  · split at h
+    · cases h
+    · exact h
+
 /-- The rounds of the search for another model (`modelWithChoices`). -/
 def choiceResourceLimit : Nat := 1000
 
@@ -385,7 +404,7 @@ def solveScriptOnce (sc : Script) (u : Preprocess.UserOptions) (eeEvents preproc
   -- a `sat` stands only if its model satisfies the input assertions
   let accepts (M : Solver.Model) : Bool :=
     acceptsInput M as pre u.finiteModelFind
-  let r := if r.answer != .sat then r else
+  let r := if r.answer != .sat then (if u.modelVerify then verifyUnknownModel r as pre u.finiteModelFind else r) else
     let M := answerModel r as pre u.finiteModelFind
     if accepts M then { r with model := some M } else
     match modelWithChoices as opts preprocess order cfg u.finiteModelFind with

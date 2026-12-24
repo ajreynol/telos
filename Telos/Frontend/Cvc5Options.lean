@@ -120,7 +120,7 @@ def wontSupport : List (String × List String) := [
   ("telos has one SAT solver and one equality engine, and strings are always fully enabled",
     ["sat-solver", "bv-sat-solver", "prop-proof-mode", "ee-mode", "strings-exp"]),
   ("telos certifies every answer, so there is no check to turn on or off",
-    ["check-models", "debug-check-models", "check-model-subsolver", "model-verify", "check-proofs",
+    ["check-models", "debug-check-models", "check-model-subsolver", "check-proofs",
      "proof-check", "check-unsat-cores", "check-synth-sol", "check-interpolants", "check-abducts"]),
   ("telos's proofs have one form",
     ["proof-chain-m-res", "opt-res-reconstruction-size", "proof-print-reference",
@@ -164,6 +164,7 @@ structure Applied where
   produceModels : Option Bool := none
   produceProofs : Option Bool := none
   dumpModels : Option Bool := none
+  modelVerify : Option Bool := none
   dumpProofs : Option Bool := none
   /-- `-q`: print no warnings. -/
   quiet : Bool := false
@@ -213,6 +214,7 @@ def apply (ss : Array Setting) (a : Applied := {}) : Except String Applied := do
       | "produce-models" => pure { a with produceModels := some b }
       | "produce-proofs" => pure { a with produceProofs := some b }
       | "dump-models" => pure { a with dumpModels := some b }
+      | "model-verify" => pure { a with modelVerify := some b }
       | "quiet" => pure { a with quiet := b }
       | "dump-proofs" => pure { a with dumpProofs := some b }
       -- (cvc5's default, but telos takes one query)

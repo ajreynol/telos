@@ -1,7 +1,7 @@
 cvc5's safe-mode options in telos (cvc5 94cdee7037)
 [r] marks regular options, of which safe mode allows one.
 
-Implemented (26):
+Implemented (27):
   --[no-]arith-rewrite-equalities [r]
   --[no-]arith-static-learning [r]
   --quiet, -q
@@ -27,6 +27,7 @@ Implemented (26):
   --simplification=none|batch [r]
   --[no-]static-learning [r]
   --[no-]produce-models, -m
+  --[no-]model-verify [r]
   --[no-]produce-proofs
   --[no-]strings-fmf [r]
   --[no-]eager-arith-bv-conv [r]
@@ -120,7 +121,7 @@ May be supported in the future (86); until then, only cvc5's default is accepted
   --[no-]uf-ss-fair [r]
   --[no-]uf-lazy-ll [r]
 
-Won't be supported (66); any use is an error:
+Won't be supported (65); any use is an error:
 
  telos has one SAT solver and one equality engine, and strings are always fully enabled:
   --bv-sat-solver=cryptominisat|cadical|kissat [r]
@@ -132,7 +133,6 @@ Won't be supported (66); any use is an error:
  telos certifies every answer, so there is no check to turn on or off:
   --proof-check=eager|eager-simple|lazy|none
   --[no-]check-models
-  --[no-]model-verify [r]
   --[no-]debug-check-models
   --[no-]check-model-subsolver
   --[no-]check-proofs

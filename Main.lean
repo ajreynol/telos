@@ -203,10 +203,12 @@ def applyCvc5Options (cli : Array Cvc5Opt.Setting) (sc : Script) (o : Options) :
     all := all.push { key := s.key, value := ← Cvc5Opt.normalize s v }
   Cvc5Opt.checkSettings all
   let a ← Cvc5Opt.apply all { pp := o.pp }
-  return { o with pp := a.pp,
-                  produceModels := a.produceModels.getD o.produceModels,
+  let produceModels := a.produceModels.getD o.produceModels
+  let dumpModels := a.dumpModels.getD o.dumpModels
+  return { o with pp := { a.pp with modelVerify := a.modelVerify.getD true && (produceModels || dumpModels) },
+                  produceModels,
                   produceProofs := a.produceProofs.getD o.produceProofs,
-                  dumpModels := a.dumpModels.getD o.dumpModels,
+                  dumpModels,
                   dumpProofs := a.dumpProofs.getD o.dumpProofs,
                   quiet := a.quiet }
 

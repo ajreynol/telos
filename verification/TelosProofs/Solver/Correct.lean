@@ -196,7 +196,8 @@ theorem solveScript_sat (sc : Script) (u : UserOptions) (ee pp wp co vs te ev : 
     have key (o : NodeOrder) (r0 : Solver.Result) (w : Solver.Unknown) (alt : Option Solver.Model) :
         let pre := prepareAssertions as opts pp o wp
         let M := answerModel r0 as pre u.finiteModelFind
-        (if r0.answer != .sat then r0 else
+        (if r0.answer != .sat then
+          (if u.modelVerify then verifyUnknownModel r0 as pre u.finiteModelFind else r0) else
           if acceptsInput M as pre u.finiteModelFind then
             { r0 with model := some M } else
           match alt with
@@ -208,7 +209,16 @@ theorem solveScript_sat (sc : Script) (u : UserOptions) (ee pp wp co vs te ev : 
       intro hs
       split at hs
       · rename_i hne
-        simp [hs] at hne
+        split at hs
+        · unfold verifyUnknownModel at hs
+          dsimp only at hs
+          split at hs
+          · simp [hs] at hne
+          · split at hs
+            · rename_i hsat
+              exact acceptsInput_sound hb hsat
+            · simp [hs] at hne
+        · simp [hs] at hne
       · split at hs
         · rename_i hsat
           exact acceptsInput_sound hb hsat

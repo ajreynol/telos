@@ -169,6 +169,9 @@ structure UserOptions where
   rlimit : Nat := 0
   /-- Per-query resource limit. Zero is unlimited. -/
   rlimitPer : Nat := 0
+  /-- After `unknown`, answer `sat` if the candidate model satisfies the input:
+  cvc5's `--model-verify`, which needs `--produce-models`. -/
+  modelVerify : Bool := false
   /-- `--trace-events`: each theory-engine event printed to standard error as
   it happens (for debugging a run that does not end). -/
   traceEvents : Bool := false
