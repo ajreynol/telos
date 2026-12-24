@@ -44,7 +44,7 @@ namespace Telos.Frontend
 (Logos's typing has none): an integer argument of `/`, or of an operation or
 comparison with a real argument, or a branch of an `ite` with a real one, is
 cast with `to_real` (an integer constant becomes the rational); `to_real` of a
-real is dropped. Untrusted: the theorems are about the result. -/
+real is dropped. Not part of the theorems, which are about the result (`TRUSTED.md`). -/
 def castMixedArith (n : Node) : Node :=
   n.rebuild fun op cs =>
     let k := op.getKind

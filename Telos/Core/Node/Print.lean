@@ -4,7 +4,7 @@ import Telos.Core.Node.Node
 /-!
 # Printing nodes in SMT-LIB syntax
 
-For tests, debugging and differential testing against cvc5. Untrusted.
+For tests, debugging and differential testing against cvc5. Not part of the theorems (`TRUSTED.md`).
 -/
 
 namespace Telos

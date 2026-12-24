@@ -2,9 +2,10 @@
 
 telos is an SMT solver written in Lean. Lean's kernel checks theorems that
 state what its answers mean. This page gives those theorems, explains why the
-answers can be trusted, and says what the theorems rely on and what they do
-not cover. For an overview of telos, see the [front page](../README.md). For
-the full list of what is trusted, see [`TRUSTED.md`](../TRUSTED.md). Paths
+answers can be trusted, and says what the theorems rely on and what is not
+part of them. For an overview of telos, see the [front page](../README.md).
+[`TRUSTED.md`](../TRUSTED.md) sorts all of telos's code into what is trusted,
+what does not need to be trusted, and what is not part of the theorems. Paths
 are relative to the repository root.
 
 ## The theorems
@@ -29,8 +30,10 @@ theorem Telos.preprocess_correct (as : List Node) (h : (Preprocess.inputNode as)
 
 `Frontend.solve sc u vs` is what `telos --solve` runs on the script `sc`, with
 the user's options `u`. The same file proves the general forms
-`solveScript_unsat_correct` and `solveScript_sat_correct`, which hold for every
-option of the solver's pipeline, including `telos --theory-events`.
+`solveScript_unsat_correct` and `solveScript_sat_correct`. They hold for every
+option of the solver's pipeline except its `models` argument, which they leave
+at its default. They apply to the result that plain `telos FILE` gets from the
+solver. They do not cover `telos --theory-events`, which sets `models`.
 
 ## What they mean
 
@@ -60,12 +63,12 @@ In words, telos reads the script's assertions, conjoins them, and translates
 the conjunction to a Logos term. `unsat` means that this term is false in every
 well-formed model. `sat` means that it is true in at least one.
 
-An answer's meaning therefore passes through three steps, and the theorems
-cover the last two:
+An answer's meaning therefore passes through three steps. The theorems are
+stated with the last two, which are trusted. The first is not part of them:
 
 | Step | From → to | Code | Status |
 |---|---|---|---|
-| Reading | SMT-LIB text → telos terms (`Node`) | `Frontend.readScript` and `Frontend.inputAssertions` (`Telos/Frontend/`) | not verified, tested against Logos's parser |
+| Reading | SMT-LIB text → telos terms (`Node`) | `Frontend.readScript` and `Frontend.inputAssertions` (`Telos/Frontend/`) | **not part of the theorems**, partly tested against Logos's parser |
 | Translation | telos term → Logos term | `Node.toEo` (`Telos/Core/Node/ToEo.lean`) | trusted specification |
 | Semantics | Logos term → value in a model | Logos (`Cpc/Spec.lean`, `Cpc/SmtModel.lean`) | trusted specification |
 
@@ -77,11 +80,11 @@ proof of `(= t s)` establishes exactly this.
 
 ## Why the answers can be trusted
 
-telos's search is not verified. This includes the SAT solver (a port of cvc5's
-MiniSat), the theory solvers and the model builder. Before telos gives an
-answer, a checker that is proven sound has to accept it. A bug in the search
-can make telos answer `unknown` or differ from cvc5. It cannot make telos give
-a wrong `sat` or `unsat`.
+telos's search is not verified, and it does not need to be trusted. This
+includes the SAT solver (a port of cvc5's MiniSat), the theory solvers and the
+model builder. Before telos gives an answer, a checker that is proven sound
+has to accept it. A bug in the search can make telos answer `unknown` or
+differ from cvc5. It cannot make telos give a wrong `sat` or `unsat`.
 
 **`unsat`** needs a certificate of the refutation, which a proven checker
 accepts (`SatProof.Cert.check_sound`,
@@ -105,8 +108,8 @@ proven procedure recomputes the explanation of the conflict
 
 **`sat`** needs a model that satisfies the input. telos builds a model
 (`Telos/Solver/Theory/Model.lean`) and evaluates the input assertions in it.
-The model builder is not verified. The evaluator is proven to compute Logos's
-evaluation (`Solver.satisfies_sound`).
+The model builder does not need to be trusted, because the evaluator is proven
+to compute Logos's evaluation (`Solver.satisfies_sound`).
 
 When a certificate does not check, telos says so. It answers `unknown` with a
 reason such as `cert-unsat/missing-proof` or `cert-sat/model-false`.
@@ -127,7 +130,7 @@ three kinds of step (`Telos/Core/Step/`):
 
 The ways of combining steps, such as congruence, transitivity and rules with
 premises, are also proven once. So the rewriting and preprocessing strategies
-are not trusted. A bug in them can make telos miss a rewrite. It cannot make
+do not need to be trusted. A bug in them can make telos miss a rewrite. It cannot make
 telos produce a term that is not equivalent.
 
 **Printed proofs.** With `--proof`, telos prints a CPC proof that Ethos or
@@ -154,18 +157,31 @@ requested, and this is proven (`simplify_output`, `postAssertsFull_output`).
 [`TRUSTED.md`](../TRUSTED.md) lists the files and what to check when reviewing
 them.
 
-## What they do not cover
+## What is not part of the theorems
 
-- **Reading and printing.** The theorems apply to the script as telos read it.
-  telos's SMT-LIB reader (`Telos/Frontend/`) is not verified, though
-  `telos-reader-check` tests it against Logos's parser. A bug in the reader
-  could make telos solve a different problem from the one written. Printing
-  the answer is not verified either.
-- **Completeness.** telos may answer `unknown`.
-- **Agreement with cvc5.** Differential fuzzing on cvc5's traces tests whether
-  telos makes cvc5's inferences in cvc5's order. This is not proved.
-- **Printed proofs.** These exist for external auditing, and the theorems do
-  not rely on them.
+The theorems start from the script as telos read it and end with the answer
+that `Frontend.solve` returns. A bug outside that range can make what you see
+wrong while every theorem still holds. These gaps need more work:
+
+- **Reading the script.** A bug in telos's SMT-LIB reader (`Telos/Frontend/`)
+  could make telos solve a different problem from the one written.
+- **Running the script.** No theorem says that the answer `telos FILE` prints
+  is the one the solver returned.
+- **Printed models.** `solve_sat_correct` says that a model exists, not that
+  the printed one is a model.
+- **Printed terms.** The rewriter's and preprocessor's theorems are about
+  terms, not about the text printed for them.
+- **Printed proofs.** An external checker can check them, but nothing compares
+  their assumptions with the script.
+- **The SAT solver alone.** `telos --dimacs` answers `unsat` without checking
+  a refutation.
+
+For each one, [`TRUSTED.md`](../TRUSTED.md#not-part-of-the-theorems) says what
+tests cover it today and what would close it.
+
+Two other things are not proven, but they cannot make an answer wrong. telos
+may answer `unknown`, and its search may differ from cvc5's, which differential
+fuzzing on cvc5's traces tests.
 
 ## What Noesis proves about the input text
 

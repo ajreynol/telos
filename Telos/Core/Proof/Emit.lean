@@ -14,7 +14,7 @@ child rewrites to the parent, and `trans` joins consecutive steps.
 The printer emits the resulting steps directly. No replay is needed to
 recover intermediate conclusions.
 
-Proof export is untrusted and independent of `rewrite_correct`.
+Proof export is not part of the theorems (`TRUSTED.md`), and they do not depend on it.
 -/
 
 namespace Telos.Proof

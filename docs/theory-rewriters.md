@@ -13,23 +13,26 @@ without writing new proofs. Static and semantic steps check conditions on nodes
 (`Certified.static`, `Certified.semantic`). An unsupported step returns `none`.
 Only the verification proofs and independent checks use CPC replay.
 
-So the strategy code, which decides *what* a node rewrites to, is untrusted. A
+So the strategy code, which decides *what* a node rewrites to, does not need to
+be trusted. A
 bug in it can make telos miss a rewrite or differ from cvc5, but never return a
 non-equivalent node. Match cvc5 as closely as possible. Agreement is tested by
 differential fuzzing, not proved.
 
 ## The parts of a theory
 
-| Part | File | Trusted? |
+[`TRUSTED.md`](../TRUSTED.md) explains the three answers in the last column.
+
+| Part | File | Does it need to be trusted? |
 |---|---|---|
-| Operator kinds | `Telos/Core/Node/Kind.lean` (`Kind`, `Kind.theoryId`) | no |
-| CPC form of each kind | `Telos/Core/Node/ToEo.lean` (`Kind.eoShape`) | **yes, specification** |
-| Reading CPC terms back | `ReaderCheck/Node/OfEo.lean` | no |
-| Printing | `Telos/Core/Node/Print.lean` | no (not covered by the theorem) |
+| Operator kinds | `Telos/Core/Node/Kind.lean` (`Kind`) | **yes**, the specification translates them |
+| CPC form of each kind | `Telos/Core/Node/ToEo.lean` (`Kind.eoShape`) | **yes**, specification |
+| Reading CPC terms back | `ReaderCheck/Node/OfEo.lean` | no, only tests use it |
+| Printing | `Telos/Core/Node/Print.lean` | **not part of the theorems**: a bug can print the wrong term |
 | Rule table | `scripts/gen/rules.py` → `Telos/Rewriter/Rules/Generated.lean` | no |
 | The rewriter | `Telos/Rewriter/Theory/<Theory>.lean` | no |
 | Registration | `Telos/Rewriter/Rewrite.lean` (`theoryRewriter`) | no |
-| Static steps (optional) | `Telos/Core/…` below `Telos.Core.Step.Certified` | no; proved in `verification/` |
+| Static steps (optional) | `Telos/Core/…` below `Telos.Core.Step.Certified` | no, proven in `verification/` |
 
 ### New kinds
 

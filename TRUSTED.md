@@ -1,12 +1,27 @@
 # Trusted base
 
-This page lists everything that telos's correctness theorems rely on without a
-proof. That means the definitions that say what the theorems mean, and the
-tools that check and run them. It also lists the parts of telos that are *not*
-trusted and explains why they need not be. For what the theorems state, see
-[What telos proves](verification/README.md).
+This page sorts the parts of telos by what a bug in them could do. For what the
+theorems state, see [What telos proves](verification/README.md).
 
-## The specification
+| | What it means | What a bug could do | What it needs |
+|---|---|---|---|
+| **[Trusted](#trusted)** | The theorems rest on it. | Make the theorems mean something else, or make the program differ from what they are about. | Review. Keep it small. |
+| **[Does not need to be trusted](#does-not-need-to-be-trusted)** | The theorems hold whatever it does. | Make telos slow, answer `unknown` or differ from cvc5. It cannot make an answer wrong. | Nothing. This is not a concern. |
+| **[Not part of the theorems](#not-part-of-the-theorems)** | The theorems say nothing about it. | Make what telos reads or prints wrong, while every theorem still holds. | More work. Only tests cover it today. |
+
+The last two are easy to confuse, because neither kind of code is proven
+correct. What separates them is whether something proven stands behind the
+code. A bug in the SAT solver cannot produce a wrong `unsat`, because a proven
+checker rejects the bad refutation. A bug in the reader can make telos solve a
+different problem from the one in the file, and no proven check notices.
+
+In telos's documentation and comments, *untrusted* always means the second
+kind, "does not need to be trusted". Code of the third kind is called "not part
+of the theorems".
+
+## Trusted
+
+### The specification
 
 These definitions say what the theorems *mean*. A mistake in them would make
 the theorems true of the wrong thing. Review them as specifications, not as
@@ -40,113 +55,9 @@ code.
 
 The translation and `Node.Equiv` use only Logos's specification. In
 particular, they do not use Logos's checker or rules, and a check in CI
-(`scripts/check/hygiene.sh`) enforces this. Some code next to the
-specification is proven correct, so it adds nothing to the trusted base:
+(`scripts/check/hygiene.sh`) enforces this.
 
-- the native sort checks stored in `TypeNode.lean`. The theorem
-  `TypeNode.valid_sound` in `verification/TelosProofs/Core/Node/CheckedSort.lean`
-  proves that a successful check gives a valid translation, including for
-  mutually recursive datatypes.
-- the type stored in each node (`Node.checkType` in `Node.lean`, using the
-  rules in `CheckedRules.lean`). `Node.checkedType_sound` proves that a type it
-  returns is the Logos type of the node's translation.
-- the on-demand typing query (`Node.fastTy` in `SmtTypeFast.lean`, using the rules
-  in `KindTy.lean` and `TypeRules.lean`). Whenever it returns a type,
-  `Node.fastTy_sound` proves it is the Logos type of the node's translation.
-- faster versions of Logos's functions that these files run
-  (`Native/SmtGen.lean`, `LogosNative.lean`), each proven equal to Logos's
-  definition.
-
-## Not trusted
-
-The rewriter, the preprocessor and the solver are outside the trusted base. A
-bug in any of them can make telos miss a rewrite, answer `unknown` or differ
-from cvc5. It cannot make telos return a term that is not equivalent, or give
-a wrong `sat` or `unsat`. Each result is checked at run time by code that is
-proven sound.
-
-**Rewriting and preprocessing.** Every rewrite is a chain of certified steps
-(`Telos/Core/Step/`). telos takes a step only if a run-time check passes, and
-that check is proven to imply equivalence (`Certified.equiv`). The two
-kinds of basic step are
-
-- **Static** (`Certified.static`): telos checks a side condition on its own
-  terms. A theorem proves once that the condition implies that Logos's
-  checker accepts the step (`StaticProc.provesEq`). No checker runs. The CPC
-  proof is built only when a proof is printed.
-- **Semantic** (`Certified.semantic`): telos checks a side condition. A
-  theorem proves once that the condition implies that the step preserves
-  equivalence in Logos's semantics (`SemProc.equiv`). No CPC proof is
-  involved unless a proof is printed.
-
-The ways of combining steps, such as congruence, substitution and rules with
-premises, are proven once in the same way. So none of the following is
-trusted:
-
-- the theories' rewriting strategies (`Telos/Rewriter/Theory/`) and the
-  rewriter's control flow;
-- the preprocessing passes (`Telos/Preprocess/`);
-- the table of CPC rewrite rules (`Telos/Rewriter/Rules/Generated.lean`), the
-  script that generates it (`scripts/gen/rules.py`) and the matcher
-  (`Telos/Rewriter/Rules/Match.lean`);
-- the term order (`Order.lean`) and the printer (`Print.lean`).
-
-The reader comparison and tests translate Logos terms back to nodes
-(`ReaderCheck/Node/OfEo.lean`). The independent checker in
-`TelosTests/Check/` replays CPC steps with a dispatcher proved equivalent to
-Logos's (`TelosTests/Native/Rules.lean`). These checks run outside the solver.
-
-**Solving.** None of the solver is trusted. This covers the SAT solver and
-the CNF conversion (`Telos/Solver/Prop/`), the equality engine, the theory
-solvers, the model builder, and the code that builds certificates
-(`Telos/Solver/Theory/EqBuild.lean`).
-
-- **`unsat`** stands only if a certificate of the refutation passes a proven
-  checker (`Telos/Solver/Prop/SatProof.lean`, `Cert.check_sound`). Each clause
-  that the SAT solver learned must follow from the clauses before it by unit
-  propagation. Each theory conflict or lemma must be certified in one of
-  three ways:
-  - by an explanation from input literals that a proven procedure recomputes
-    (`Telos/Solver/Theory/Uf/Explain.lean`, `EE.explainLitV_sound`). The
-    procedure checks each fact it uses, so it is sound whatever state the
-    equality engine is in;
-  - by a linear arithmetic certificate
-    (`Telos/Solver/Theory/Arith/Linear/LinCert.lean`): Farkas combinations,
-    case splits and cuts, checked on telos's terms;
-  - by an equality proof from input literals
-    (`Telos/Solver/Theory/Uf/EqProof.lean`), whose theory steps are of the
-    three kinds above.
-- **`sat`** stands only if telos's model (`Telos/Solver/Theory/Model.lean`)
-  satisfies the input assertions. telos evaluates them in the model with an
-  evaluator proven to agree with Logos's evaluation in a well-formed Logos
-  model (`Solver.satisfies_sound`).
-
-**Reading and printing.** The theorems are about telos's terms (`Node`). The
-code that turns text into terms, and terms into text, is not covered:
-
-- **The SMT-LIB front end** (`Telos/Frontend/Script.lean`, `Simplify.lean`)
-  and its reader of terms (`Telos/Frontend/Elab.lean`). The reader uses a
-  table of CPC's symbols (`SmtOpsGen.lean`) that is generated from Logos's
-  parser. The front end is not verified. A separate tool,
-  `telos-reader-check` (`ReaderCheck/`), tests it against Logos's parser. A
-  reading bug can make telos work on a different term from the one written,
-  but the result is still correct for the term telos read.
-- **Proof output** (`Telos/Core/Proof/`, `Telos/Core/RuleNames.lean`,
-  `Telos/Preprocess/ProofExt.lean`, `Telos/Solver/Theory/Uf/EqProofCpc.lean`).
-  Printed proofs are meant for external checkers such as Ethos or Kairos.
-  By default telos exports the rendered commands directly. With
-  `--check-proof`, the CLI runs the standalone Kairos executable on each
-  proof and requires its `correct` verdict before export. This optional
-  check is separate from the verified checks on native certificates.
-
-**Input text checked by Noesis.** The [separate Noesis theorems](verification/README.md#what-noesis-proves-about-the-input-text)
-state their conclusions in [Noesis's specification of SMT-LIB](https://github.com/ajreynol/noesis/blob/f924cec439dd9abf4d5df85d82e64471eb0a6bf4/docs/frontend.md#10-what-has-to-be-trusted).
-Its grammar and its semantics for Booleans and integers define what the
-text means. A bug in telos's reader or `Node.toEo` can cause the comparison
-to fail. Neither has to be trusted to interpret the text. Applying the
-results to a file also relies on correct UTF-8 decoding.
-
-## Tools
+### Tools
 
 - The Lean 4 kernel, compiler, runtime and core library
   (`leanprover/lean4:v4.36.0`). The kernel checks the proofs. The compiler and
@@ -156,7 +67,7 @@ results to a file also relies on correct UTF-8 decoding.
   recheck the proofs of imported modules. Building Logos's proofs locally
   removes this.
 
-## From the theorems to the executable
+### From the theorems to the executable
 
 The theorems are about Lean definitions, but what runs is their compiled code.
 Lean lets a definition carry a separate implementation that the compiler uses
@@ -196,7 +107,7 @@ telos's profiling code needs `unsafe` to time pure code. It is in
 `profiling/`, which is not part of telos, and it is built only into a separate
 executable for measurements (`scripts/build-profile.sh`).
 
-## Axioms
+### Axioms
 
 The proofs contain no `sorry` and declare no `axiom`. The only axioms they use
 are Lean's standard `propext`, `Classical.choice` and `Quot.sound`. The
@@ -210,7 +121,211 @@ The theorems use a few of Logos's theorems, restated in one place
 ([`LogosFacts`](verification/TelosProofs/Core/LogosFacts.lean)) and proven from
 Logos's proofs in [`TelosFull`](verification/TelosFull/Main.lean).
 
-On every push, [CI](.github/workflows/ci.yml) checks the solver's answers on
-its regressions and checks the printed proofs with Ethos. Run manually, it also
-builds the theorems and checks the printed refutations with
-Kairos, a separate checker that telos's theorems do not depend on.
+[CI](.github/workflows/ci.yml) builds the theorems and this audit only when it
+is run manually. On every push it runs the solver's regressions and checks
+the printed proofs with Ethos.
+
+## Does not need to be trusted
+
+None of the code in this section is a concern for correctness. A bug in it can
+make telos miss a rewrite, answer `unknown` or differ from cvc5. It cannot make
+telos return a term that is not equivalent, or give a wrong `sat` or `unsat`.
+There are two reasons for this. Either the code itself is proven, or it only
+makes proposals, and proven code checks each of them at run time.
+
+### Code that is proven
+
+- **The checkers** of refutations, models and rewrite steps, described below.
+- **Native code next to the specification**, each part proven to agree with
+  Logos:
+  - the sort checks in `TypeNode.lean`. The theorem `TypeNode.valid_sound` in
+    `verification/TelosProofs/Core/Node/CheckedSort.lean` proves that a
+    successful check gives a valid translation, including for mutually
+    recursive datatypes.
+  - the type stored in each node (`Node.checkType` in `Node.lean`, using the
+    rules in `CheckedRules.lean`). `Node.checkedType_sound` proves that a type
+    it returns is the Logos type of the node's translation.
+  - the on-demand typing query (`Node.fastTy` in `SmtTypeFast.lean`, using the
+    rules in `KindTy.lean` and `TypeRules.lean`). Whenever it returns a type,
+    `Node.fastTy_sound` proves it is the Logos type of the node's translation.
+  - faster versions of Logos's functions that these files run
+    (`Native/SmtGen.lean`, `LogosNative.lean`), each proven equal to Logos's
+    definition.
+
+### Rewriting and preprocessing
+
+Every rewrite is a chain of certified steps (`Telos/Core/Step/`). telos takes a
+step only if a run-time check passes, and that check is proven to imply
+equivalence (`Certified.equiv`). The two kinds of basic step are
+
+- **Static** (`Certified.static`): telos checks a side condition on its own
+  terms. A theorem proves once that the condition implies that Logos's
+  checker accepts the step (`StaticProc.provesEq`). No checker runs. The CPC
+  proof is built only when a proof is printed.
+- **Semantic** (`Certified.semantic`): telos checks a side condition. A
+  theorem proves once that the condition implies that the step preserves
+  equivalence in Logos's semantics (`SemProc.equiv`). No CPC proof is
+  involved unless a proof is printed.
+
+The ways of combining steps, such as congruence, substitution and rules with
+premises, are proven once in the same way. So none of the following needs to be
+trusted:
+
+- the theories' rewriting strategies (`Telos/Rewriter/Theory/`) and the
+  rewriter's control flow;
+- the preprocessing passes (`Telos/Preprocess/`);
+- the table of CPC rewrite rules (`Telos/Rewriter/Rules/Generated.lean`), the
+  script that generates it (`scripts/gen/rules.py`) and the matcher
+  (`Telos/Rewriter/Rules/Match.lean`);
+- the term orders (`Order.lean`, `NodeOrder.lean`).
+
+### Solving
+
+This covers the SAT solver and the CNF conversion (`Telos/Solver/Prop/`), the
+equality engine, the theory solvers, the model builder, and the code that
+builds certificates (`Telos/Solver/Theory/EqBuild.lean`).
+
+- **`unsat`** stands only if a certificate of the refutation passes a proven
+  checker (`Telos/Solver/Prop/SatProof.lean`, `Cert.check_sound`). Each clause
+  that the SAT solver learned must follow from the clauses before it by unit
+  propagation. Each theory conflict or lemma must be certified in one of
+  three ways:
+  - by an explanation from input literals that a proven procedure recomputes
+    (`Telos/Solver/Theory/Uf/Explain.lean`, `EE.explainLitV_sound`). The
+    procedure checks each fact it uses, so it is sound whatever state the
+    equality engine is in;
+  - by a linear arithmetic certificate
+    (`Telos/Solver/Theory/Arith/Linear/LinCert.lean`): Farkas combinations,
+    case splits and cuts, checked on telos's terms;
+  - by an equality proof from input literals
+    (`Telos/Solver/Theory/Uf/EqProof.lean`), whose theory steps are of the
+    three kinds above.
+- **`sat`** stands only if telos's model (`Telos/Solver/Theory/Model.lean`)
+  satisfies the input assertions. telos evaluates them in the model with an
+  evaluator proven to agree with Logos's evaluation in a well-formed Logos
+  model (`Solver.satisfies_sound`).
+
+The user's options (`Preprocess.UserOptions`) do not need to be trusted either.
+The theorems hold for every value of them, so misreading one cannot make an
+answer wrong.
+
+### Tests
+
+The tests, the fuzzers and the independent checker in `TelosTests/Check/` run
+outside the solver, and the theorems do not use them. They matter for the next
+section, where they are all there is.
+
+### What the theorems do not promise
+
+telos may answer `unknown`, run out of time, or differ from cvc5. No theorem
+rules this out, and fuzzing and the testbed track it. It is a limitation, not a
+risk: it cannot make an answer wrong.
+
+## Not part of the theorems
+
+The solver's theorems start from a script that telos has already read
+(`Frontend.Script`) and end with the answer that `Frontend.solve` returns.
+They say nothing about the steps from the file to that script, or from that
+answer to the screen. The gaps are listed with the most serious first.
+
+### Reading the script
+
+- **Code:** `Telos/Frontend/Script.lean` and `Elab.lean`, with a table of CPC's
+  symbols generated from Logos's parser (`SmtOpsGen.lean`), and
+  `Frontend.inputAssertions` in `PostAsserts.lean`.
+- **What can go wrong:** telos solves a different problem from the one in the
+  file. Its answer is right for the assertions it read and can be wrong for
+  the file. The theorems cannot notice, because their statement takes the
+  assertions from this same code.
+- **Covered today by:** `telos-reader-check` (`ReaderCheck/`), which compares
+  the terms telos reads with those that Logos's parser reads. CI runs it on
+  the files in `test/`, but only when started manually. It is a partial check.
+  Both sides start from telos's `prepareScript`, which splits the text, expands
+  definitions and types the numerals. The implicit casts from `Int` to `Real`
+  (`castMixedArith`) are not compared. Logos's parser is not verified either.
+  Beyond that, the testbed compares telos's answers with the expected ones.
+- **To close it:** prove that the assertions telos reads are those of the
+  text, in a specification of SMT-LIB that does not use telos's reader.
+  [Noesis](verification/README.md#what-noesis-proves-about-the-input-text) does
+  this for a small fragment, by checking telos's reading against its own at run
+  time. There, neither the reader nor `Node.toEo` has to be trusted to
+  interpret the text. What has to be is
+  [Noesis's specification](https://github.com/ajreynol/noesis/blob/f924cec439dd9abf4d5df85d82e64471eb0a6bf4/docs/frontend.md#10-what-has-to-be-trusted)
+  and the UTF-8 decoding of the file. Noesis needs an update to work with the
+  current telos.
+
+### Running the script
+
+- **Code:** `Main.lean`, and `runScript` in `Telos/Frontend/Run.lean`.
+- **What can go wrong:** telos prints something other than the answer that the
+  theorems are about. How close they come depends on the mode:
+  - `telos --solve` prints the answer of `Frontend.solve`. It answers for the
+    assertions alone, whatever the script's commands. If the script asks
+    `(check-sat-assuming (…))`, the assumptions are ignored without a warning.
+  - `telos FILE` runs the same solver through `runScript`. The general theorems
+    (`solveScript_unsat_correct` and `solveScript_sat_correct`) apply to the
+    result it gets, but no theorem says that this result is what it prints.
+  - `telos --theory-events` sets the solver's `models` argument, which the
+    general theorems leave at its default. So they do not cover it as stated.
+- **Covered today by:** the regressions, which compare the printed answers with
+  the expected ones.
+- **To close it:** state the general theorems for every value of `models`, and
+  prove that each `sat` and `unsat` in `runScript`'s output is the solver's
+  answer.
+
+### Printed models
+
+- **Code:** `Telos/Frontend/ModelPrint.lean` (`get-model`, `get-value`,
+  `--dump-models`).
+- **What can go wrong:** the printed model does not satisfy the assertions.
+  `solve_sat_correct` says that a model exists. It does not say that the model
+  telos prints is one, although the solver has checked that model before
+  printing it.
+- **Covered today by:** expected outputs in `test/solve/`. No test evaluates
+  the assertions in a printed model.
+- **To close it:** make the theorem name the model that the solver returns,
+  which its proof already constructs. Then check printed models with another
+  tool, or prove that they read back as the model.
+
+### Printed terms
+
+- **Code:** `Telos/Core/Node/Print.lean` and `PrintLet.lean`, and the printing
+  in `Simplify.lean` and `PostAsserts.lean`.
+- **What can go wrong:** `simplify` or `--post-asserts` prints a term other
+  than the one that `rewrite_correct` and `preprocess_correct` are about. Also,
+  `--post-asserts` prints skolems as declared constants, as cvc5 does, so the
+  text does not say what they stand for. The two theorems are also stated for
+  the default term order and rewriter options, which these modes can change,
+  although each result carries its own certificate.
+- **Covered today by:** fuzzing, which compares the output with cvc5's and asks
+  cvc5 whether rewritten terms are equivalent to their inputs, and by
+  expected outputs.
+- **To close it:** prove that reading a printed term gives the term back.
+
+### Printed proofs
+
+- **Code:** `Telos/Core/Proof/`, `Telos/Core/RuleNames.lean`,
+  `Telos/Preprocess/ProofExt.lean`, `Telos/Solver/Theory/Uf/EqProofCpc.lean`
+  and `Telos/Frontend/FullProof.lean`.
+- **What can go wrong:** telos prints a proof that does not check, or a proof
+  of something other than the input. An external checker such as Ethos or
+  Kairos catches the first. It does not catch the second, since it checks the
+  proof from the assumptions printed in the proof itself. telos's answers never
+  depend on printed proofs.
+- **Covered today by:** CI, which checks printed proofs with Ethos. With
+  `--check-proof`, telos runs Kairos on each proof and prints only those it
+  finds `correct`. By default a proof is printed without a check. Nothing
+  compares a proof's assumptions with the script.
+- **To close it:** compare the assumptions of a proof with the assertions of
+  the script, independently of telos.
+
+### The SAT solver alone
+
+- **Code:** `telos --dimacs` (`Telos/Solver/Prop/Minisat/Dimacs.lean`), a
+  development tool that runs the SAT solver on a DIMACS file.
+- **What can go wrong:** a wrong `unsat`. This mode checks no refutation, so
+  nothing proven stands behind the answer. For `sat`, it does check the
+  model against the clauses.
+- **Covered today by:** fuzzing against cvc5 (`scripts/fuzz/sat.py`).
+- **To close it:** check the refutation with the proven checker that SMT-LIB
+  input already uses.

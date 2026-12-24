@@ -20,9 +20,12 @@ cvc5's CPC proof format.
 Each `unsat` requires a checked refutation, and each `sat` requires a checked
 model. These guarantees apply whether or not you export a proof. telos can
 also answer [`unknown`](#when-telos-answers-unknown). The theorems rely on
-Logos's semantics, telos's translation to Logos, and Lean. They apply to the
-parsed assertions, with parsing and printing outside their scope. See
-[What telos proves](verification/README.md) and the [trusted base](TRUSTED.md).
+Logos's semantics, telos's translation to Logos, and Lean. The solver's search
+does not need to be trusted, because proven code checks its results.
+Reading the input file and printing the results are
+[not part of the theorems yet](TRUSTED.md#not-part-of-the-theorems), and only
+tests cover them. See [What telos proves](verification/README.md) and the
+[trusted base](TRUSTED.md).
 
 ## Scope
 

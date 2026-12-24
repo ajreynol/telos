@@ -81,8 +81,9 @@ holds in every well-formed model. The translation is part of the
 
 The [four correctness theorems](../verification/README.md#the-theorems)
 cover equivalence for rewriting and preprocessing and the meaning of
-`sat` and `unsat`. They apply to parsed assertions. Parsing and printing
-are tested separately against Logos's reader and independent CPC checkers.
+`sat` and `unsat`. They apply to the assertions as telos read them. Reading
+and printing are [not part of the theorems](../TRUSTED.md#not-part-of-the-theorems).
+Tests compare them with Logos's reader, cvc5 and independent CPC checkers.
 
 [Differential fuzzing](../scripts/README.md#differential-fuzzing) tests
 agreement with cvc5. It compares normal forms, accounts for differences in
