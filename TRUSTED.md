@@ -225,9 +225,9 @@ risk: it cannot make an answer wrong.
 
 The solver's theorems start from a script that telos has already read
 (`Frontend.Script`) and end with the answers in the output of
-`Frontend.runScript`. They say nothing about the step from the file to that script, or about the
-models, terms and proofs that telos prints. The gaps are listed with the most
-serious first.
+`Frontend.runScript`. They say nothing about the step from the file to that
+script, or about the models, terms and proofs that telos prints. The gaps are
+listed with the most serious first.
 
 ### Reading the script
 
@@ -238,13 +238,21 @@ serious first.
   file. Its answer is right for the assertions it read and can be wrong for
   the file. The theorems cannot notice, because their statement takes the
   assertions from this same code.
-- **Covered today by:** `telos-reader-check` (`ReaderCheck/`), which compares
-  the terms telos reads with those that Logos's parser reads. CI runs it on
-  the files in `test/`, but only when started manually. It is a partial check.
-  Both sides start from telos's `prepareScript`, which splits the text, expands
-  definitions and types the numerals. The implicit casts from `Int` to `Real`
-  (`castMixedArith`) are not compared. Logos's parser is not verified either.
-  Beyond that, the testbed compares telos's answers with the expected ones.
+- **Covered today by:** two comparisons with other readers, on the files in
+  `test/`.
+  - `scripts/check/reader-cvc5.py` has telos print the assertions it read
+    (`--pre-asserts`: those of the theorems, with the casts from `Int` to
+    `Real`), and asks cvc5 whether each is equivalent to the one in the file.
+    It uses no part of telos's reader. CI runs it on every push. It relies on
+    telos's printing of terms, on cvc5, and on a small reader of
+    s-expressions of its own.
+  - `telos-reader-check` (`ReaderCheck/`) compares the terms with those that
+    Logos's parser reads, whose meaning the specification gives. CI runs it only
+    when started manually. Both sides start from telos's `prepareScript`, which
+    splits the text, expands definitions and types the numerals, and the casts
+    (`castMixedArith`) are not compared.
+
+  These test the files they run on. They prove nothing about others.
 - **To close it:** prove that the assertions telos reads are those of the
   text, in a specification of SMT-LIB that does not use telos's reader.
   [Noesis](verification/README.md#what-noesis-proves-about-the-input-text) does

@@ -57,7 +57,7 @@ def normalize (s : Spec) (v : String) : Except String String :=
     if vs.contains v then .ok v else .error s!"unknown option for --{s.key}: `{v}'.  The values are {", ".intercalate vs}."
 
 /-- The output tags of `-o` that telos's own command line handles. -/
-def telosOutputTags : List String := ["post-asserts", "theory-events", "theory-events-ee", "trigger"]
+def telosOutputTags : List String := ["pre-asserts", "post-asserts", "theory-events", "theory-events-ee", "trigger"]
 
 /-- The cvc5 options of a command line, in order, and the other arguments
 (telos's own options and the input file). -/

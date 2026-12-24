@@ -83,6 +83,13 @@ def name(symbol):
     return symbol[1:-1] if symbol.startswith("|") else symbol
 
 
+def logic_of(script):
+    """The logic of the script, and whether it has reals and no integers, so that
+    `0` is a real."""
+    logic = next((c[1] for c in script if c[0] == "set-logic"), "ALL")
+    return logic, ("RA" in logic or "RDL" in logic) and "I" not in logic
+
+
 REP = re.compile(r"^; rep: (.*)$", re.M)
 
 
@@ -125,6 +132,10 @@ def enumerate_sorts(text, script, model):
     return [["declare-datatypes", [[symbol[s], "0"]], [[[v] for v in vs]]] for s, vs in values.items()]
 
 
+class Overloaded(Exception):
+    """The script overloads a name, which cvc5 does not read in definitions."""
+
+
 def with_model(script, text):
     """The commands of `script` with its declarations given their values in the
     printed model `text`, and the symbols that have none."""
@@ -132,10 +143,11 @@ def with_model(script, text):
     if not model or not isinstance(model[0], list) or model[0][:1] == ["error"]:
         raise ValueError(text[:100].strip() or "no model")
     model = model[0]
-    logic = next((c[1] for c in script if c[0] == "set-logic"), "ALL")
-    # `ALL` has every value a model may use, but reads `0` as an integer, which
-    # a logic with only reals reads as a real
-    reals = "RA" in logic and "I" not in logic
+    names = [name(c[1]) for c in script if c[0] in ("declare-fun", "declare-const")]
+    if len(set(names)) < len(names):
+        raise Overloaded
+    # `ALL` has every value a model may use, but reads `0` as an integer
+    logic, reals = logic_of(script)
     out = [["set-logic", logic if reals else "ALL"], *enumerate_sorts(text, script, model)]
     enumerated = {name(c[1][0][0]) for c in out[1:]}
     defs = {name(d[1]): d for d in model if isinstance(d, list) and d[0] == "define-fun"}
@@ -177,6 +189,8 @@ def check(path, cvc5, timeout, tmp):
         return "other", answer[:60]
     try:
         text, missing = with_model(script, rest)
+    except Overloaded:
+        return "undecided", "the script overloads a name"
     except (ValueError, IndexError) as e:
         return "error", f"telos's model is not well formed: {e}"
     query.write_text(text)

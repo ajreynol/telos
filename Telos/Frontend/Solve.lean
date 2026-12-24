@@ -372,8 +372,8 @@ def solveScriptOnce (sc : Script) (u : Preprocess.UserOptions) (eeEvents preproc
   let out := pre.assertions
   -- the order of the engine, with the nodes that preprocessing created
   let engOrder := pre.order
-  let named (n : Node) : String :=
-    (substSkolems ((namedSkolems sc.dtNames out).map fun (k, v, _) => (k, v)) n).toSmtLibLet sc.dtNames
+  let symbols := Thunk.mk fun _ => skolemSymbols sc.dtNames out
+  let named (n : Node) : String := (substSkolems symbols.get n).toSmtLibLet sc.dtNames
   let cfg : Solver.Config := { theories, termBased := opts.termBased, eeEvents, triggerEvents, events, wantProof, cvc5Order,
                                 usortArrays := usortArrays && !u.finiteModelFind,
                                 arraysEagerIndex, arraysOptLinear,
@@ -478,7 +478,7 @@ def theoryEvents (sc : Script) (u : Preprocess.UserOptions := {}) (eeEvents : Bo
   -- arrays reason, `arraysOptionsOf`: telos makes one for every `sat`)
   let (out, r) ← solveScript sc u eeEvents preprocess withProof cvc5Order viaSat triggerEvents (models := some sc.produceModels)
   -- the skolems of the input, then those that lemmas introduced
-  let σ := (namedSkolems sc.dtNames (out ++ r.events.toList.flatMap Event.nodes)).map fun (k, v, _) => (k, v)
+  let σ := skolemSymbols sc.dtNames (out ++ r.events.toList.flatMap Event.nodes)
   let lines := (r.events.toList.map fun e => (e.map (substSkolems σ)).print sc.dtNames).filter (· != "")
   let proof := if !withProof then none else
     match r.cert with

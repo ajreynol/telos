@@ -228,11 +228,16 @@ def lookup (locals : Scope) (a : String) : M (List Entry) := do
 def lookup1 (locals : Scope) (a : String) : M (Option Entry) :=
   return (← lookup locals a).head?
 
-/-- Logos's `resolve`: the first well-typed reading, else the first. -/
+/-- Logos's `resolve`: the first well-typed reading, else the first. A function,
+or a partial application of one, which SMT-LIB does not have, is no reading of
+an overloaded symbol: `(f a)` is the unary `f`, even if a binary one is declared
+after it. -/
 def resolve (ns : List Node) : Option Node :=
   match ns with
   | [n] => some n
-  | ns => ns.find? (·.checkedType.isSome) <|> ns.head?
+  | ns => ns.find? (fun n => match n.checkedType with
+      | none | some (.function ..) => false
+      | some _ => true) <|> ns.head?
 
 /-! ## Sorts -/
 

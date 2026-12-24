@@ -430,7 +430,8 @@ inductive ModelSymbol where
   deriving DecidableEq, Hashable, Inhabited
 
 structure Model where
-  /-- Declared sorts and values indexed by symbol name. -/
+  /-- Declared sorts and values indexed by symbol name. The other values of an
+  overloaded name are in `others`. -/
   consts : Std.HashMap ModelSymbol (TypeNode × MVal) := {}
   funs : Array FunTable := #[]
   /-- Sort-specific entries, including selectors on the wrong constructor
@@ -531,14 +532,24 @@ def Model.tableDefault (T : ModelSort) : StateM Model (Option MVal) := do
 termination_by T.val
 decreasing_by simp; omega
 
+/-- Set the value of the constant `x` of sort `T`. An overloaded name has a value
+for each of its sorts. -/
+def Model.setConst (m : Model) (x : String) (T : TypeNode) (v : MVal) : Model :=
+  match m.consts.get? (.const x) with
+  | some (U, _) =>
+    if U == T then { m with consts := m.consts.insert (.const x) (T, v) } else
+      { m with others := (m.others.filter fun (y, U, _) => !(y == .const x && U == T)).push (.const x, T, v) }
+  | none => { m with consts := m.consts.insert (.const x) (T, v) }
+
 /-- Complete the interpretation of declarations and auxiliary functions absent from the assertions.
 The solver's assignments and table indices are preserved. -/
 def Model.withDefaults (M : Model) (declared : List (String × Node))
     (aux : Array (ModelSymbol × TypeNode) := #[]) : Model := Id.run do
   let mut m := M
   for (x, n) in declared do
-    if m.consts.contains (.const x) then continue
     let .var _ T := n | continue
+    if (m.consts.get? (.const x)).any (·.1 == T) then continue
+    if m.others.any (fun (y, U, _) => y == .const x && U == T) then continue
     m := add m (.const x) T
   for (key, T) in aux do
     if m.others.any (fun (k, U, _) => k == key && U == T) then continue
@@ -552,7 +563,7 @@ where
       | none => m
       | some v =>
         match key with
-        | .const _ => { m with consts := m.consts.insert key (T, v) }
+        | .const x => m.setConst x T v
         | _ => { m with others := m.others.push (key, T, v) }
     else m
 
@@ -570,7 +581,7 @@ structure Builder where
 
 /-- Set the value of a constant. -/
 def setConst (x : String) (T : TypeNode) (v : MVal) (b : Builder) : Builder :=
-  { b with model := { b.model with consts := b.model.consts.insert (.const x) (T, v) } }
+  { b with model := b.model.setConst x T v }
 
 private def newTable (T : ModelSort) : StateM Builder (Option MVal) :=
   modifyGet fun b =>

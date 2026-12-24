@@ -10,6 +10,8 @@ Run them from anywhere; each finds the repository from its own path.
   - `proofs.py`, `full-proofs.py`: telos's CPC proofs, checked by Ethos (and
     Logos).
   - `models.py`: the models telos prints, evaluated by cvc5.
+  - `reader-cvc5.py`: the assertions as telos reads them, against the script, by
+    cvc5.
   - `reader.sh`: telos's reader of terms against Logos's parser.
   - `cvc5-pin.py`: the cvc5 pin (`cvc5.toml`) against the Logos pin, and what
     was recorded from another cvc5.
@@ -21,7 +23,8 @@ Run them from anywhere; each finds the repository from its own path.
   `lemmas.py`), the preprocessor (`pp.py`), the SAT solver (`sat.py`), the
   theory engine (`solve.py`), and rewrites cvc5 cannot prove (`find-holes.py`).
 - `build-ethos.sh`, `build-kairos.sh`: the external proof checkers' builds.
-- `fetch-cvc5.sh`: a release of cvc5, for `check/models.py`.
+- `fetch-cvc5.sh`: a release of cvc5, for `check/models.py` and
+  `check/reader-cvc5.py`.
 - `fetch-logos-build.sh`: Logos's published proof build, for `verification/`.
 - `LogosImports.lean` reports direct imports, references in declarations
   (including types and proofs) and import paths to the Logos package.
@@ -57,6 +60,7 @@ scripts/build-ethos.sh
 python3 scripts/check/proofs.py --fuzz 500
 python3 scripts/check/full-proofs.py test/solve/*.smt2 test/theory-events/*.smt2
 python3 scripts/check/models.py --cvc5 "$(scripts/fetch-cvc5.sh)" test/solve/*.smt2
+python3 scripts/check/reader-cvc5.py --cvc5 "$(scripts/fetch-cvc5.sh)" test/solve/*.smt2
 scripts/check/reader.sh
 python3 scripts/check/cvc5-pin.py --cvc5-src ~/cvc5
 ```

@@ -158,8 +158,8 @@ def replayScript (input trace : String) (eeEvents : Bool := false) : Except Stri
   let nodes ← Profile.time "replay" (fun _ => "terms to nodes") fun _ => sc.queries.toArray.mapM fun q => q.node
   let nodes := if sks.isEmpty then nodes else nodes.map (substVars sks)
   -- telos's skolems printed with cvc5's names
-  let names : List (Node × Node) := sks.filterMap fun (name, k) =>
-    (k.typeHint).map fun T => (k, Node.var name T)
+  let names : Std.HashMap Key Node := .ofList (sks.reverse.filterMap fun (name, k) =>
+    (k.typeHint).map fun T => (⟨k⟩, Node.var name T))
   let node (i : Nat) : Except String Node :=
     match nodes[i]? with
     | some n => .ok n

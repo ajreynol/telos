@@ -5,8 +5,8 @@ Implemented (27):
   --[no-]arith-rewrite-equalities [r]
   --[no-]arith-static-learning [r]
   --quiet, -q
-  -o post-asserts|theory-events|theory-events-ee|trigger
-      not implemented: inst, inst-strategy, oracles, sygus, sygus-grammar, sygus-enumerator, sygus-sol-gterm, raw-benchmark, learned-lits, subs, pre-asserts, deep-restart, incomplete, lemmas, trusted-proof-steps, timeout-core-benchmark, unsat-core-benchmark, unsat-core-lemmas-benchmark, unsat-core-lemmas, portfolio, block-model, options-auto, rare-db, rare-db-expert, normalize
+  -o pre-asserts|post-asserts|theory-events|theory-events-ee|trigger
+      not implemented: inst, inst-strategy, oracles, sygus, sygus-grammar, sygus-enumerator, sygus-sol-gterm, raw-benchmark, learned-lits, subs, deep-restart, incomplete, lemmas, trusted-proof-steps, timeout-core-benchmark, unsat-core-benchmark, unsat-core-lemmas-benchmark, unsat-core-lemmas, portfolio, block-model, options-auto, rare-db, rare-db-expert, normalize
   --rlimit=N
   --rlimit-per=N
   --decision=internal|justification|stoponly

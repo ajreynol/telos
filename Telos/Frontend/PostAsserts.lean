@@ -47,9 +47,17 @@ produced (`postAssertsFull_output`).
 
 namespace Telos.Frontend
 
-/-- The symbols of an SMT-LIB text: its tokens other than parentheses. -/
+/-- The symbols of an SMT-LIB text: its tokens other than parentheses, a quoted
+symbol (`|a b|`) or a string as one. -/
 def tokens (s : String) : List String :=
-  ((s.replace "(" " ").replace ")" " ").splitOn " " |>.filter (!·.isEmpty)
+  let (ts, t, _) := s.foldl (init := (([] : List String), "", none)) fun (ts, t, quote) c =>
+    match quote with
+    | some q => if c == q then ((t.push c) :: ts, "", none) else (ts, t.push c, quote)
+    | none =>
+      if c == '|' || c == '"' then (t :: ts, String.singleton c, some c)
+      else if c == '(' || c == ')' || c.isWhitespace then (if t.isEmpty then ts else t :: ts, "", none)
+      else (ts, t.push c, none)
+  (t :: ts).filter (!·.isEmpty)
 
 /-- The declarations needed by the texts `ts`: those of the symbols they use,
 and of the symbols those declarations use, in the order of `syms`. Linear in
@@ -76,21 +84,37 @@ def usedSymbols (syms : List Symbol) (ts : List String) : List Symbol := Id.run 
         work := work ++ (tokens d).toArray
   return syms.toList.filter fun s => usedDecls.contains s.decl
 
-/-- The skolems of `n` that are not inside another skolem, in order of first
-occurrence, with repetitions. -/
-partial def topSkolems : Node → List Node
-  | k@(.skolem ..) => [k]
-  | .app op cs =>
-    (match op with | .node _ f => topSkolems f | _ => []) ++ cs.toList.flatMap topSkolems
-  | _ => []
+/-- The skolems of the nodes `ns` that are not inside another skolem, each once,
+in order of first occurrence. Each shared subterm is visited once. -/
+partial def topSkolems (ns : List Node) : Array Node :=
+  (ns.foldl (fun st n => go n st) (({} : Std.HashSet Key), #[])).2
+where
+  go (n : Node) (st : Std.HashSet Key × Array Node) : Std.HashSet Key × Array Node :=
+    match n with
+    | .skolem .. => if st.1.contains ⟨n⟩ then st else (st.1.insert ⟨n⟩, st.2.push n)
+    | .app op cs =>
+      if st.1.contains ⟨n⟩ then st else
+      let st := (st.1.insert ⟨n⟩, st.2)
+      cs.foldl (fun st c => go c st) (match op with | .node _ f => go f st | _ => st)
+    | _ => st
 
-/-- `n` with each skolem of `σ` replaced by its symbol. -/
-partial def substSkolems (σ : List (Node × Node)) : Node → Node
-  | k@(.skolem ..) => (σ.lookup k).getD k
-  | .app op cs =>
-    let op := match op with | .node k f => .node k (substSkolems σ f) | op => op
-    .app op (cs.map (substSkolems σ))
-  | n => n
+/-- `n` with each skolem of `σ` replaced by its symbol. Each shared subterm is
+visited once, and stays shared. -/
+partial def substSkolems (σ : Std.HashMap Key Node) (n : Node) : Node :=
+  if σ.isEmpty then n else (go n).run' {}
+where
+  go (n : Node) : StateM (Std.HashMap Key Node) Node := do
+    match n with
+    | .skolem .. => return σ.getD ⟨n⟩ n
+    | .app op cs =>
+      if let some r := (← get)[(⟨n⟩ : Key)]? then return r
+      let op ← match op with
+        | .node k f => .node k <$> go f
+        | op => pure op
+      let r := .app op (← cs.mapM go)
+      modify (·.insert ⟨n⟩ r)
+      return r
+    | n => return n
 
 /-- The declaration of a symbol of type `T`, a function for an arrow type. -/
 def declareFun (N : DtNames) (name : String) (T : TypeNode) : String :=
@@ -103,18 +127,20 @@ def declareFun (N : DtNames) (name : String) (T : TypeNode) : String :=
 /-- The skolems of the nodes `ns`, each with the symbol that names it
 (`@purify_1`, …, numbered in order of first occurrence) and its declaration. -/
 def namedSkolems (N : DtNames) (ns : List Node) : List (Node × Node × String) :=
-  let ks := (ns.flatMap topSkolems).foldl (fun acc k => if acc.contains k then acc else acc ++ [k]) []
-  ks.zipIdx.filterMap fun (k, i) => do
+  (topSkolems ns).toList.zipIdx.filterMap fun (k, i) => do
     let .skolem id _ := k | none
     let T ← k.typeHint
     let name := s!"{id.name}_{i + 1}"
     return (k, Node.var name T, declareFun N name T)
 
+/-- The symbol of each skolem of the nodes `ns` (`namedSkolems`). -/
+def skolemSymbols (N : DtNames) (ns : List Node) : Std.HashMap Key Node :=
+  .ofList ((namedSkolems N ns).map fun (k, v, _) => (⟨k⟩, v))
+
 /-- The skolems of the assertions `ns` named as symbols (`@purify_1`, …), and
 their declarations. -/
 def nameSkolems (N : DtNames) (ns : List Node) : List Node × List String :=
-  let named := namedSkolems N ns
-  (ns.map (substSkolems (named.map fun (k, v, _) => (k, v))), named.map (·.2.2))
+  (ns.map (substSkolems (skolemSymbols N ns)), (namedSkolems N ns).map (·.2.2))
 
 /-- The assertions of the script, as nodes (`define-fun`s expanded): what the
 solver's correctness theorems are about. The hint gives a source location
@@ -166,9 +192,9 @@ def inputOrder (sc : Script) (as : List Node) : NodeOrder :=
     (DefinitionOrder.number (.ofDecls decls) late sc.definitions (sc.assertions.toArray.map (·.lets)) as).withConstructors
       sc.nullaryCons consName
 
-/-- Print the preprocessed assertions `out` and definitions `defs` as cvc5's
-`-o post-asserts` does. -/
-def printPostAsserts (sc : Script) (out : Array Node) (defs : List Node) : String :=
+/-- Print the assertions `out` and definitions `defs` as cvc5's `-o post-asserts`
+does (or `-o pre-asserts`, the tag). -/
+def printPostAsserts (sc : Script) (out : Array Node) (defs : List Node) (tag : String := "post-asserts") : String :=
   -- the definitions `(= x t)`, printed as `define-fun`s; skolems named in both
   let defPairs := defs.filterMap fun
     | .app (.kind .EQUAL) #[.var x T, t] => some (x, T, t)
@@ -185,10 +211,37 @@ def printPostAsserts (sc : Script) (out : Array Node) (defs : List Node) : Strin
   let decls := (Profile.time "print" (fun _ => "usedSymbols") fun _ => usedSymbols sc.symbols (asserts ++ defLines)).filter fun s =>
     !s.names.any defined.contains
   let isType (s : Symbol) := s.decl.startsWith "(declare-sort" || s.decl.startsWith "(declare-datatype"
-  let lines := [";; post-asserts start", s!"(set-logic {sc.logic.getD "ALL"})"] ++
+  let lines := [s!";; {tag} start", s!"(set-logic {sc.logic.getD "ALL"})"] ++
     (decls.filter isType ++ decls.filter (!isType ·)).map (·.decl) ++ defLines ++ skolemDecls ++
-    asserts ++ ["(check-sat)", ";; post-asserts end"]
+    asserts ++ ["(check-sat)", s!";; {tag} end"]
   "\n".intercalate lines ++ "\n"
+
+/-- The symbols of `sc`, the constants and functions with the types they were
+read with, not as written. -/
+def readSymbols (sc : Script) : List Symbol := Id.run do
+  let mut left := sc.declared
+  let mut out := #[]
+  for s in sc.symbols do
+    match s.names with
+    | [x] =>
+      -- (an overloaded name has a declaration for each type, in order)
+      if let some (_, n@(.var _ T)) := left.find? (·.1 == x) then
+        if s.decl.startsWith "(declare-fun" then
+          left := left.erase (x, n)
+          let args := " ".intercalate (T.getArgTypes.map (·.toSmtLibWith sc.dtNames))
+          out := out.push { s with decl := s!"(declare-fun {x} ({args}) {T.getRangeType.toSmtLibWith sc.dtNames})" }
+          continue
+      out := out.push s
+    | _ => out := out.push s
+  return out.toList
+
+/-- The output of `--pre-asserts`: the assertions as telos reads them, which the
+solver's correctness theorems are about, before preprocessing. The definitions
+are expanded. `scripts/check/reader-cvc5.py` compares them with the script. -/
+def preAsserts (sc : Script) : Except String String := do
+  sc.checkQueries
+  let as ← inputAssertions sc
+  return printPostAsserts { sc with symbols := readSymbols sc } as.toArray [] (tag := "pre-asserts")
 
 /-- The CPC proof of the preprocessing `p` of the assertions `as`, printed in
 parentheses as cvc5's `get-proof` prints a proof. -/

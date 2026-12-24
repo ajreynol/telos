@@ -14,8 +14,8 @@ order, printing what cvc5 prints (`Telos/Frontend/Run.lean`): the answer of
 `--dump-models` (`--dump-proofs`), the model (the proof) is printed after each
 `sat` (`unsat`), as cvc5 does; with `--proof-conclusions`, the full proof
 states the conclusion of each clause, as telos has it (for debugging: the
-checker then reports the first that differs). `-o post-asserts` and `-o theory-events` are
-`--post-asserts` and `--theory-events`.
+checker then reports the first that differs). `-o pre-asserts`, `-o post-asserts` and
+`-o theory-events` are `--pre-asserts`, `--post-asserts` and `--theory-events`.
 
 For `(simplify t)`, telos prints the rewrite of `t`, as cvc5 does. With `--proof`,
 each result is followed by a CPC proof of `(= t result)` in Eunoia syntax; with
@@ -34,6 +34,9 @@ run that does not end. Both need a profiling build (`scripts/build-profile.sh`).
 
 Every result is equivalent to its input (`Telos.rewrite_correct`), with or
 without proofs.
+
+With `--pre-asserts`, telos prints the assertions of the script as it reads them,
+as cvc5 does with `-o pre-asserts` (with definitions expanded).
 
 With `--post-asserts`, `FILE` is a benchmark (declarations, assertions and
 `check-sat`), and telos prints its assertions after preprocessing, as cvc5 does
@@ -84,6 +87,7 @@ structure Options where
   file : Option String := none
   profile : Bool := false
   profileAfter : Option Nat := none
+  preAsserts : Bool := false
   postAsserts : Bool := false
   theoryEvents : Bool := false
   theoryEventsEE : Bool := false
@@ -124,6 +128,8 @@ def ownOptions : List (String × List OwnOption) := [
   ("Modes (the default runs the script's commands)", [
     flag "--solve" "print only the answer, whatever the script's commands"
       fun o => { o with solve := true },
+    flag "--pre-asserts" "print the assertions as read, before preprocessing (also -o pre-asserts)"
+      fun o => { o with preAsserts := true },
     flag "--post-asserts" "print the assertions after preprocessing (also -o post-asserts)"
       fun o => { o with postAsserts := true },
     flag "--theory-events" "solve, printing the theory solvers' events (also -o theory-events)"
@@ -312,6 +318,10 @@ def main (args : List String) : IO UInt32 := do
       return 0
     | .error e => IO.eprintln s!"telos: {e}"; return 1
   -- running the script, as cvc5 does
+  if opts.preAsserts then
+    match preAsserts sc with
+    | .ok out => IO.print out; return 0
+    | .error e => IO.eprintln s!"telos: {e}"; return 1
   if !opts.solve && !opts.postAsserts && opts.proofDir.isNone then
     let ro : RunOptions := {
       pp := opts.pp

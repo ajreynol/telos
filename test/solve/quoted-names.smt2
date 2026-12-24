@@ -1,0 +1,10 @@
+; names that need their bars, in every place where telos prints a name
+(set-logic UFLIA)
+(set-option :produce-models true)
+(declare-sort |my sort| 0)
+(declare-fun |a b| (|my sort| Int) Int)
+(declare-const |#c| Int)
+(declare-const |(u)| |my sort|)
+(assert (not (forall ((|x y| Int) (|;z| |my sort|)) (> (|a b| |;z| |x y|) |#c|))))
+(assert (> (|a b| |(u)| 0) |#c|))
+(check-sat)

@@ -281,11 +281,17 @@ def parserInputs (p : Prepared) : Except String (Array Logos.Parser.Input × Arr
     for r in a.reads do out := out.push (.term (toLogosSexp r))
   return (out, annots)
 
+/-- Logos's configuration, but that a term of a function type is no reading of an
+overloaded symbol (`Elab.resolve`). -/
+def config :=
+  { parserConfig with builder := { parserBuilder with
+      wellTyped := some fun t => !(t.type.get matches .Apply (.Apply .FunType _) _) } }
+
 /-- The items of the script as Logos's parser reads them (`none` for a
 declared constant it does not read as that constant). -/
 def logosReads (p : Prepared) : Except String (Array (Option (Except String Node))) := do
   let (inputs, annots) ← parserInputs p
-  let results ← Id.run (Logos.Parser.readInputs parserConfig inputs.toList).run
+  let results ← Id.run (Logos.Parser.readInputs config inputs.toList).run
   let terms := results.filterMap id |>.map (fun r => r.map (·.value))
   unless terms.length == p.items.size + (annots.map (·.reads.length)).sum do
     throw "reader mismatch: unexpected number of terms from Logos"

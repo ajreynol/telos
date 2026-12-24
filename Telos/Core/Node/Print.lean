@@ -1,3 +1,4 @@
+import Telos.Core.Sexp
 import Std.Data.HashSet.Basic
 import Telos.Core.Node.Node
 
@@ -257,7 +258,8 @@ def Node.toSmtLibTop (N : DtNames) (pc : Node → String) : Node → String
   | .const (.emptySet T) => s!"(as set.empty {(TypeNode.set T).toSmtLibWith N})"
   | .const (.emptySeq T) => s!"(as seq.empty {(TypeNode.sequence T).toSmtLibWith N})"
   | .const c => c.toSmtLib
-  | .var n _ | .boundVar n _ => n
+  | .var n _ => n
+  | .boundVar n _ => Eunoia.symbol n
   | .skolem id #[] => id.name
   | .skolem id cs =>
     "(" ++ String.intercalate " " (id.name :: cs.toList.map pc) ++ ")"
@@ -281,7 +283,7 @@ def Node.toSmtLibTop (N : DtNames) (pc : Node → String) : Node → String
     s!"({k.smtLibName} {pc bvl} (! {pc body} " ++ String.intercalate " " (ps.toList.map attr) ++ "))"
   | .app (.kind .BOUND_VAR_LIST) vs =>
     "(" ++ String.intercalate " " (vs.toList.map fun
-      | .boundVar n T => s!"({n} {T.toSmtLibWith N})"
+      | .boundVar n T => s!"({Eunoia.symbol n} {T.toSmtLibWith N})"
       | v => pc v) ++ ")"
   | .app (.kind k) #[] => k.smtLibName
   | .app op cs =>
