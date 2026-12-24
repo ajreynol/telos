@@ -1,0 +1,12 @@
+; the atoms of a pending lemma are preregistered before the next lemma is sent
+(set-logic QF_UFDTLIA)
+(declare-sort U 0)
+(declare-datatypes ((box 0)) (((mk (elts U) (len Int)))))
+(declare-fun a () box)
+(declare-fun b () box)
+(declare-fun c () box)
+(declare-fun f (box) Int)
+(assert (> (f a) (f b)))
+(assert (= (len b) (len c)))
+(assert (= (elts a) (elts c)))
+(check-sat)

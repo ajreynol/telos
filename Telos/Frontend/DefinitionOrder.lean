@@ -20,27 +20,33 @@ follows it, for the order of node ids (`NodeOrder.ids`):
 The assertions as telos expands them have the bodies as written: they are
 numbered so too, before the nodes with the rewritten bodies.
 
-Untrusted, as is `NodeOrder`: the assertions solved do not depend on it.
+It also finds each instance of a function with the instance of the rewritten body
+(`NodeOrder.instances`), by which preprocessing replaces it.
+
+Untrusted, as is `NodeOrder`: the assertions solved do not depend on it, and the
+replacement is a certified rewrite.
 -/
 
 namespace Telos.Frontend.DefinitionOrder
 
-/-- The nodes built, each shared with the copy that the input has of it, and
-those built by an expansion, in order. -/
+/-- The nodes built, each shared with the copy that the input has of it, those
+built by an expansion, in order, and the instances of functions expanded, also
+those in the bodies of others. -/
 structure State where
   shared : Std.HashMap Key Node := {}
   created : Array Node := #[]
+  insts : Array Node := #[]
 
 abbrev M := StateM State
 
 /-- With the results of a traversal, by node. -/
 abbrev Memo := StateT (Std.HashMap Key Node) M
 
-def mkApp (op : Op) (cs : Array Node) : M Node := modifyGet fun ⟨shared, created⟩ =>
+def mkApp (op : Op) (cs : Array Node) : M Node := modifyGet fun ⟨shared, created, insts⟩ =>
   let n := Node.app op cs
   match shared[(⟨n⟩ : Key)]? with
-  | some m => (m, ⟨shared, created.push m⟩)
-  | none => (n, ⟨shared.insert ⟨n⟩ n, created.push n⟩)
+  | some m => (m, ⟨shared, created.push m, insts⟩)
+  | none => (n, ⟨shared.insert ⟨n⟩ n, created.push n, insts⟩)
 
 /-- Share the subterms of `n`. -/
 partial def share (m : Std.HashMap Key Node) (n : Node) : Std.HashMap Key Node :=
@@ -67,10 +73,26 @@ partial def substitute (σ : Std.HashMap Key Node) (t : Node) : Memo Node := do
     return r
   | t => return σ.getD ⟨t⟩ t
 
-/-- The definitions: of functions, their parameters and bodies, and of constants. -/
+/-- A function defined: its parameters, its body expanded, and the instances of
+functions expanded in it. -/
+structure Fn where
+  params : Array Node
+  body : Node
+  insts : Array Node
+
+/-- The definitions: of functions, and of constants. -/
 structure Defs where
-  fns : Std.HashMap Key (Array Node × Node) := {}
+  fns : Std.HashMap Key Fn := {}
   consts : Std.HashMap Key Node := {}
+
+/-- `f` on instances: the nodes built are not in the order (cvc5 has no such
+nodes, if they are of the body before its rewrite). -/
+def onInstances (f : Node → Memo Node) (ts : Array Node) : Memo (Array Node) := do
+  if ts.isEmpty then return ts
+  let n := (← getThe State).created.size
+  let ts ← ts.mapM f
+  modifyThe State fun ⟨shared, created, insts⟩ => ⟨shared, created.shrink n, insts⟩
+  return ts
 
 /-- `t` with the functions `fns` and the constants `consts` expanded, built from
 the last child to the first. -/
@@ -85,9 +107,11 @@ partial def expandIn (d : Defs) (t : Node) : Memo Node := do
       let r ← if cs' == cs then pure t else mkApp op cs'
       match op with
       | .node .APPLY_UF f => match d.fns[(⟨f⟩ : Key)]? with
-        | some (xs, b) =>
+        | some ⟨xs, b, ts⟩ =>
           let σ := (xs.zip cs').foldl (fun m (x, c) => m.insert ⟨x⟩ c) ({} : Std.HashMap Key Node)
-          (substitute σ b).run' {}
+          let (r, ts) ← (do return (← substitute σ b, ← onInstances (substitute σ) ts) : Memo _).run' {}
+          modifyThe State fun ⟨shared, created, insts⟩ => ⟨shared, created, insts.push r ++ ts⟩
+          pure r
         | none => pure r
       | _ => pure r
     | t => match d.consts[(⟨t⟩ : Key)]? with
@@ -96,26 +120,52 @@ partial def expandIn (d : Defs) (t : Node) : Memo Node := do
   modify (·.insert ⟨t⟩ r)
   return r
 
-/-- `t` with the functions expanded, and then the constants. -/
+/-- `t` with the functions expanded, and then the constants. The instances
+expanded are those of the state. -/
 def expand (d : Defs) (t : Node) : M Node := do
+  modify fun ⟨shared, created, _⟩ => ⟨shared, created, #[]⟩
   let t ← if d.fns.isEmpty then pure t else (expandIn { d with consts := {} } t).run' {}
-  if d.consts.isEmpty then return t else (expandIn { d with fns := {} } t).run' {}
+  if d.consts.isEmpty then return t else
+  let ts := (← get).insts
+  let (t, ts) ← (do
+    let d := { d with fns := {} }
+    return (← expandIn d t, ← onInstances (expandIn d) ts) : Memo _).run' {}
+  modify fun ⟨shared, created, _⟩ => ⟨shared, created, ts⟩
+  return t
+
+/-- Expand the constants in the instances of the state. -/
+def expandInstances (d : Defs) : M Unit := do
+  let ts ← (onInstances (expandIn { d with fns := {} }) (← get).insts).run' {}
+  modify fun ⟨shared, created, _⟩ => ⟨shared, created, ts⟩
+
+/-- The instances `ts` expanded with bodies as written, each once, with those of
+`ts'`, expanded with rewritten bodies, where they differ. (The two expansions of
+a term visit it in the same order.) -/
+def pairs (ts ts' : Array Node) (m : Std.HashMap Key Node := {}) : Std.HashMap Key Node :=
+  if ts.size != ts'.size then m else
+  (ts.zip ts').foldl (fun m (t, t') => if t == t' then m else m.insertIfNew ⟨t⟩ t') m
 
 /-- The order `o` of the declared symbols with the terms of the script numbered:
-`defs`, each with the number of assertions before it, and the assertions as the
+the symbols declared after a term (`late`), each with the numbers of assertions
+and of definitions before it; `defs`, each with the number of assertions before it, and the assertions as the
 parser builds them (`parsed`: the values of the `let`s, then the assertion) and
 as telos expands them (`as`). -/
-def number (o : NodeOrder) (defs : Array (Nat × Elab.Definition)) (parsed : Array (Array Node))
+def number (o : NodeOrder) (late : Array (Nat × Nat × List Node)) (defs : Array (Nat × Elab.Definition)) (parsed : Array (Array Node))
     (as : List Node) : NodeOrder := Id.run do
   let mut o := o
   let mut st : State := { shared := as.foldl share {} }
+  let mut insts : Std.HashMap Key Node := {}
   -- the definitions as written, and with rewritten bodies
   let mut raw : Defs := {}
   let mut rw : Defs := {}
   let mut first := true
   let mut k := 0
+  let mut l := 0
   for i in [0:parsed.size + 1] do
     while k < defs.size && defs[k]!.1 ≤ i do
+      while l < late.size && late[l]!.1 ≤ i && late[l]!.2.1 ≤ k do
+        o := late[l]!.2.2.foldl (·.parse ·) o
+        l := l + 1
       let (_, d) := defs[k]!
       k := k + 1
       o := d.terms.foldl (·.parse ·) o
@@ -123,8 +173,10 @@ def number (o : NodeOrder) (defs : Array (Nat × Elab.Definition)) (parsed : Arr
       first := false
       let some b := d.terms.back? | continue
       if d.params.isEmpty then
-        let (b₁, st₁) := (expand { raw with consts := {} } b).run st
-        let (b₂, st₂) := (expand { rw with consts := {} } b).run st₁
+        -- (its instances, unlike it, with the constants expanded)
+        let (b₁, st₁) := (do let b ← expand { raw with consts := {} } b; expandInstances raw; return b : M _).run st
+        let (b₂, st₂) := (do let b ← expand { rw with consts := {} } b; expandInstances rw; return b : M _).run st₁
+        insts := pairs st₁.insts st₂.insts insts
         st := st₂
         raw := { raw with consts := raw.consts.insert ⟨d.fn⟩ b₁ }
         rw := { rw with consts := rw.consts.insert ⟨d.fn⟩ b₂ }
@@ -134,21 +186,28 @@ def number (o : NodeOrder) (defs : Array (Nat × Elab.Definition)) (parsed : Arr
         o := st₂.created.foldl (·.parse ·) o
         let b₂ := Telos.rewrite b₂ o
         o := o.add b₂
+        let ts := (pairs st₁.insts st₂.insts).toArray
         st := { st₂ with shared := share st₂.shared b₂, created := #[] }
-        raw := { raw with fns := raw.fns.insert ⟨d.fn⟩ (d.params, b₁) }
-        rw := { rw with fns := rw.fns.insert ⟨d.fn⟩ (d.params, b₂) }
+        raw := { raw with fns := raw.fns.insert ⟨d.fn⟩ ⟨d.params, b₁, ts.map (·.1.node)⟩ }
+        rw := { rw with fns := rw.fns.insert ⟨d.fn⟩ ⟨d.params, b₂, ts.map (·.2)⟩ }
+    while l < late.size && late[l]!.1 ≤ i do
+      o := late[l]!.2.2.foldl (·.parse ·) o
+      l := l + 1
     if let some ts := parsed[i]? then
       o := ts.foldl (·.parse ·) o
       if first then o := NodeOrder.solverConstants.foldl (·.parse ·) o
       first := false
   for (ts, a) in parsed.toList.zip as do
     if let some t := ts.back? then
+      let mut ts : Array Node := #[]
       for d in [raw, rw] do
         let (_, st') := (expand d t).run { st with created := #[] }
+        insts := pairs ts st'.insts insts
+        ts := st'.insts
         st := st'
         o := st.created.foldl (·.parse ·) o
     -- (what the expansions do not have, as a renamed variable)
     o := o.parse a
-  return o
+  return { o with instances := insts }
 
 end Telos.Frontend.DefinitionOrder

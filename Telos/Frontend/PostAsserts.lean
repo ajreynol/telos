@@ -139,24 +139,31 @@ def ppInput (sc : Script) (u : Preprocess.UserOptions) :
   return (opts, as)
 
 /-- cvc5's node ids for the script `sc` with the assertions `as`,
-approximated (`NodeOrder`): the declared symbols, then the terms of the
-assertions in the order cvc5's parser creates them (`DefinitionOrder.lean` for
-a script with definitions). The nodes that
+approximated (`NodeOrder`): the symbols and the terms of the assertions in the
+order cvc5's parser creates them (`DefinitionOrder.lean` for a script with
+definitions). The nodes that
 preprocessing creates are added from its certificate (`PassOrder`,
 `Frontend.preprocessed`). -/
 def inputOrder (sc : Script) (as : List Node) : NodeOrder :=
-  let decls := sc.symbols.flatMap (·.names)
+  -- the symbols declared before all terms, and the others at their places
+  let (early, late) := sc.symbols.partition fun s => s.asserts == 0 && s.defs == 0
+  let decls := early.flatMap (·.names)
   let consName : Node → Option String := fun
     | .app (.node .APPLY_CONSTRUCTOR (.const (.dtCons T i))) #[] =>
       match T with
       | .datatype s _ => sc.dtNames.cons (DtNames.baseName s) i
       | _ => none
     | _ => none
+  let late : Array (Nat × Nat × List Node) := if late.isEmpty then #[] else
+    let add := fun (m : Std.HashMap String (List Node)) (x, n) => m.insert x (n :: m.getD x [])
+    let terms := (sc.declared ++ sc.nullaryCons.filterMap fun c => (consName c).map (·, c)).foldl add {}
+    late.toArray.map fun s => (s.asserts, s.defs, s.names.flatMap fun x => terms.getD x [])
   if sc.definitions.isEmpty then
     let lets := sc.assertions.map (·.lets.toList)
-    NodeOrder.ofInput decls (lets.zipWith (fun ls a => ls ++ [a]) as) sc.nullaryCons consName
+    NodeOrder.ofInput decls (lets.zipWith (fun ls a => ls ++ [a]) as) (late.map fun (i, _, ts) => (i, ts))
+      sc.nullaryCons consName
   else
-    (DefinitionOrder.number (.ofDecls decls) sc.definitions (sc.assertions.toArray.map (·.lets)) as).withConstructors
+    (DefinitionOrder.number (.ofDecls decls) late sc.definitions (sc.assertions.toArray.map (·.lets)) as).withConstructors
       sc.nullaryCons consName
 
 /-- Print the preprocessed assertions `out` and definitions `defs` as cvc5's

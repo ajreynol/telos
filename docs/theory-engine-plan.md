@@ -853,6 +853,18 @@ Some nodes are created earlier or later than the terms of the script suggest:
   after all the input's terms. telos expands while it reads, and for the order
   reads such a script a second time as cvc5 does (`Elab.readParsed`), then
   numbers the terms of cvc5's expansion (`Frontend/DefinitionOrder.lean`);
+- cvc5 rewrites the body of a `define-fun` with parameters before it instantiates
+  it, so an instance is not the rewrite of the raw one: the `and`s of its body are
+  already flat, its conditions already ordered by the parameters. `DefinitionOrder`
+  pairs each raw instance with the instance of the rewritten body
+  (`NodeOrder.instances`), and the pass `apply-substs` replaces one by the other
+  (`Pipeline.rewriteInstances`), certified by their common rewrite;
+- a symbol declared after an assertion is created there, after the solver's
+  constants (`0`, `1`, …), which come with the first assertion (`NodeOrder.ofInput`,
+  `late`);
+- the variables that prenexing pulls and those of miniscoped conjuncts are new
+  (`QuantifiersRewriter.freshVar`), so they come after the variables of the input
+  in a sum or product.
 - the rewriter builds a product of non-constants as another kind of node than
   the parser (`NONLINEAR_MULT`), and so each term that contains one again, even
   if it leaves it unchanged (`isProduct`, `isRebuilt`, `nlKey`);

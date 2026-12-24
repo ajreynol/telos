@@ -59,7 +59,7 @@ end FreshIds
 /-- cvc5's node ids, approximated (see the module docstring). The empty order
 is `Node.lt`. -/
 structure NodeOrder where
-  /-- The declared constants, by name, in order of declaration. -/
+  /-- The constants declared before all terms, by name, in order of declaration. -/
   decl : Std.HashMap String Nat := {}
   /-- The nullary constructors, as terms, with the place of their names in the
   declarations: cvc5's parser creates their terms with their datatypes. -/
@@ -79,6 +79,10 @@ structure NodeOrder where
   arithmetic keep the order they were made with (`StaticProc.arithNorm`), so a
   hash table would be copied whole at the next insertion. -/
   overlay : FreshIds := {}
+  /-- The instances of `define-fun`s in the input, expanded, each with the
+  instance of the rewritten body, where they differ: cvc5 rewrites the body of a
+  definition before it is instantiated (`Pipeline.rewriteInstances`). -/
+  instances : Std.HashMap Key Node := {}
   deriving Inhabited
 
 instance : Repr NodeOrder := ⟨fun o _ => s!"<NodeOrder: {o.decl.size} declared, {o.ids.size} terms>"⟩
@@ -385,9 +389,9 @@ def ofDecls (decls : List String) : NodeOrder :=
 
 /-- Number the subterms of `t` that are not (`visit`), as terms of the input. -/
 def parse (o : NodeOrder) (t : Node) : NodeOrder :=
-  let { decl, declNodes, ids, inputSize := _, fresh, overlay, nl } := o
+  let { decl, declNodes, ids, inputSize := _, fresh, overlay, nl, instances } := o
   let ids := visit ids t
-  { decl, declNodes, inputSize := ids.size, ids, fresh, overlay, nl }
+  { decl, declNodes, inputSize := ids.size, ids, fresh, overlay, nl, instances }
 
 /-- The order with the nullary constructors at their names' places: those
 declared, `cons`, and those of the input (of instances of parametric datatypes). -/
@@ -405,14 +409,19 @@ def withConstructors (o : NodeOrder) (cons : List Node) (consName : Node → Opt
 /-- The order of an input: the declared constants `decls`, in order, and the
 assertions, in order, with the solvers' constants (`solverConstants`) after the
 first. Each assertion is given as the terms the parser creates for it, in order:
-the values of its `let`s, then itself. -/
-def ofInput (decls : List String) (as : List (List Node)) (cons : List Node := [])
-    (consName : Node → Option String := fun _ => none) : NodeOrder :=
-  let all := List.foldl parse
-  let o := match as with
-    | [] => ofDecls decls
-    | a :: rest => rest.foldl all (all (all (ofDecls decls) a) solverConstants)
-  o.withConstructors cons consName
+the values of its `let`s, then itself. `late` are the symbols declared after the
+first assertion, each with the number of assertions before it. -/
+def ofInput (decls : List String) (as : List (List Node)) (late : Array (Nat × List Node) := #[])
+    (cons : List Node := []) (consName : Node → Option String := fun _ => none) : NodeOrder := Id.run do
+  let mut o := ofDecls decls
+  let mut k := 0
+  for (a, i) in as.zipIdx do
+    while k < late.size && late[k]!.1 ≤ i do
+      o := late[k]!.2.foldl parse o
+      k := k + 1
+    o := a.foldl parse o
+    if i == 0 then o := solverConstants.foldl parse o
+  return o.withConstructors cons consName
 
 end NodeOrder
 

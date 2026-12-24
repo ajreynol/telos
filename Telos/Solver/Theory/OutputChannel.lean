@@ -132,14 +132,11 @@ def assertShared (T : Theory) (lit : Node) : EngineM Unit := do
   -- A shared word equality must constrain the bit-blaster even when its
   -- equality-engine assertion was already recorded by another theory.
   if T == .THEORY_BV && (← read).satMode then queueBvAtom (atomOf norm).1
-  -- (cvc5's record is keyed by the literal itself; the flipped equality is
-  -- also taken as given while telos's orientation of equalities between
-  -- applications only approximates cvc5's node ids)
+  -- (cvc5's record is keyed by the literal itself: a flipped equality is another)
   let c ← read
   let mark (key : Node → Key) : EngineM Bool := do
     let marked := (← get).markedBuiltin
     if marked.contains (key norm) then return false
-    if !c.stringsSolver && marked.contains (key (flipEq norm)) then return false
     modifyInPlace fun s => { s with markedBuiltin := s.markedBuiltin.insert (key norm) s.asserted.size,
                                     sharedLog := s.sharedLog.push (.markedBuiltin (key norm)) }
     return true

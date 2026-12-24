@@ -1,0 +1,11 @@
+; a symbol declared after an assertion is newer than the solver's constants
+(set-logic QF_UFLIA)
+(declare-fun f (Int) Int)
+(declare-fun x () Int)
+(assert (> (f x) 2))
+(declare-fun y () Int)
+(declare-fun z () Int)
+(assert (and (>= y 3) (<= y 3) (<= z (f y)) (>= z (f 3))))
+(assert (or (= (f z) 7) (not (= (f (f y)) 7))))
+(assert (not (= (f z) (f (f 3)))))
+(check-sat)

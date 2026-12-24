@@ -318,6 +318,14 @@ def PassOrder.update {input : Node} (s : PassOrder) (p : Pipeline input) : PassO
     let ⟨acc, cnt, seen, certs, cvxs⟩ := (certNodesS walk p.2).1
     ⟨acc.foldl NodeOrder.add order, ⟨#[], cnt, seen, certs, cvxs⟩⟩
 
+/-- `s` without the nodes that `p`'s certificate has so far: `update` will not
+number them. -/
+def PassOrder.skip {input : Node} (s : PassOrder) (p : Pipeline input) : PassOrder :=
+  if s.order.isStructural then s else
+  let ⟨order, walk⟩ := s
+  let ⟨_, cnt, _, certs, cvxs⟩ := (certNodesS walk p.2).1
+  ⟨order, ⟨#[], cnt, {}, certs, cvxs⟩⟩
+
 /-- `s` with the nodes `created` by the rewriter in a pass, in the order of their
 creation. (`update`, after it, finds the other nodes of the pass: the
 certificate does not tell the order in which the terms of a nested sum were

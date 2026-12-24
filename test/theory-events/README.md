@@ -61,6 +61,12 @@ the order of their node ids: a trigger in a `define-fun`
 and a division with an instantiation constant (`quant-div-product`). `quant-last-call`
 runs the quantifiers check after the lemmas of the last call, and
 `quant-split-certificate` needs the steps of the equality engine in its certificate.
+The body of a definition is rewritten before it is instantiated
+(`quant-definition-body`), the variables pulled by prenexing and those of miniscoped
+conjuncts are new (`quant-new-variables`), and a constant made while solving is newer
+than a term of the input (`quant-constant-order`). `uflia-late-declaration` has symbols
+declared after an assertion, and `sat-dt-pending-lemmas` several lemmas of one datatypes
+check, sent one at a time.
 `sat-lia-constant-merge` has a conflict of the central equality engine in a pure
 arithmetic logic (`EQ_CONSTANT_MERGE`), before the simplex's.
 `sat-sets-*` exercise the theory of sets (`Telos/Solver/Theory/Sets/TheorySetsPrivate.lean`): the

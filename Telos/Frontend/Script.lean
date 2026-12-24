@@ -94,10 +94,13 @@ def Assertion.ofRead (source : String) (node : Except String Node) (lets : Array
 
 /-- A declared symbol: its name and its declaration as cvc5 prints it in a
 benchmark (`declare-fun`, `declare-sort`, `declare-datatypes`). A datatype
-declaration declares several names. -/
+declaration declares several names. With the numbers of assertions and of
+definitions before it, for the order of node ids. -/
 structure Symbol where
   names : List String
   decl : String
+  asserts : Nat := 0
+  defs : Nat := 0
 
 /-- What an item of the script (a term read) is (`Prepared.items`). -/
 inductive ItemKind where
@@ -632,6 +635,10 @@ def prepareScript (input : String) (cvc5Output : Bool := false) : Except String 
   let mut logic : Option String := none
   let mut decision : Option String := none
   let mut symbols : Array Symbol := #[]
+  -- the symbols placed (`Symbol.asserts`), and the assertions and definitions so far
+  let mut placed := 0
+  let mut asserts := 0
+  let mut defs := 0
   let mut checkSat := false
   -- the arithmetic types of the symbols (of the return types of functions)
   let mut numEnv : NumEnv := {}
@@ -641,6 +648,12 @@ def prepareScript (input : String) (cvc5Output : Bool := false) : Except String 
     | .expr [.atom "define-fun", .atom f, .expr (_ :: _), _, _] => some f
     | _ => none
   for s in ss do
+    for i in [placed:symbols.size] do symbols := symbols.modify i ({ · with asserts, defs })
+    placed := symbols.size
+    match s with
+    | .expr (.atom "assert" :: _) => asserts := asserts + 1
+    | .expr (.atom "define-fun" :: .atom f :: _) => if !named.contains f then defs := defs + 1
+    | _ => pure ()
     let s := unaryOps s
     let s : Sexp := match s with
       | .expr [.atom "assert", t] => .expr [.atom "assert", cvc5Numerals numEnv cvc5Output false t]
@@ -708,7 +721,7 @@ def prepareScript (input : String) (cvc5Output : Bool := false) : Except String 
         direct := direct.push (.cmd s)
         if isSort then typeDeclared := typeDeclared || x == "Type" else consts := consts.push x
         decls := decls.push (sexpText s)
-        symbols := symbols.push ⟨[x], sexpText (.expr [.atom "declare-fun", .atom x, .expr [], ty])⟩
+        symbols := symbols.push { names := [x], decl := sexpText (.expr [.atom "declare-fun", .atom x, .expr [], ty]) }
         if !isSort then
           items := items.push (.decl, x)
       | .expr [.atom "declare-fun", .atom x, .expr args, ret] =>
@@ -717,14 +730,14 @@ def prepareScript (input : String) (cvc5Output : Bool := false) : Except String 
         -- Eunoia has no `declare-fun`; a function is a constant of arrow type.
         let ty := if args.isEmpty then ret else .expr (.atom "->" :: args ++ [ret])
         decls := decls.push (sexpText (.expr [.atom "declare-const", .atom x, ty]))
-        symbols := symbols.push ⟨[x], sexpText s⟩
+        symbols := symbols.push { names := [x], decl := sexpText s }
         items := items.push (.decl, x)
       | .expr [.atom "declare-sort", .atom x, _] =>
         direct := direct.push (.cmd s)
         typeDeclared := typeDeclared || x == "Type"
         let src := sexpText s
         decls := decls.push src
-        symbols := symbols.push ⟨[x], src⟩
+        symbols := symbols.push { names := [x], decl := src }
       | .expr [.atom "declare-datatypes", .expr ds, .expr bodies] =>
         if ds.length != bodies.length then throw s!"bad datatype declaration: {sexpText s}"
         direct := direct.push (.cmd s)
@@ -738,7 +751,7 @@ def prepareScript (input : String) (cvc5Output : Bool := false) : Except String 
           | _ => throw s!"bad datatype declaration: {sexpText s}"
         let src := sexpText s
         decls := decls.push src
-        symbols := symbols.push ⟨names, src⟩
+        symbols := symbols.push { names := names, decl := src }
       | .expr [.atom "declare-datatype", .atom name, body] =>
         let dd ← readConstructors body
         dts := dts.push (name, dd)
@@ -747,7 +760,7 @@ def prepareScript (input : String) (cvc5Output : Bool := false) : Except String 
         let arity := Sexp.atom (toString dd.params.length)
         let src := sexpText (.expr [.atom "declare-datatypes", .expr [.expr [.atom name, arity]], .expr [body]])
         decls := decls.push src
-        symbols := symbols.push ⟨name :: dd.consNames, src⟩
+        symbols := symbols.push { names := name :: dd.consNames, decl := src }
       -- a macro: its uses are expanded where read
       | .expr [.atom "define-fun", .atom _, .expr _, _, _] =>
         direct := direct.push (.cmd s)
@@ -769,6 +782,7 @@ def prepareScript (input : String) (cvc5Output : Bool := false) : Except String 
         else throw s!"unsupported command: {sexpText s}"
       | _ => throw s!"unsupported command: {sexpText s}"
     | _ => throw s!"unsupported command: {sexpText s}"
+  for i in [placed:symbols.size] do symbols := symbols.modify i ({ · with asserts, defs })
   return { decls, consts, dts, items, cmds, produceModels,
            produceProofs, options, logic, decision, symbols, inputs := direct, named,
            hasDefinitions := ss.any fun

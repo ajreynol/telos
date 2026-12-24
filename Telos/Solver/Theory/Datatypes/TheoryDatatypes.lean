@@ -456,6 +456,22 @@ mutual
     modifyDt fun d => { d with pendingFacts := #[] }
 end
 
+/-- One step of `doPendingLemmas`: send the pending lemma `i`. Whether there was
+one; after the last, there are none. The theory engine calls it before
+`process`, so that the atoms of a lemma are preregistered before the next is
+sent (`dtProcess`). -/
+def sendPendingLemma (i : Nat) : EEM Bool := do
+  let d ← st
+  if i == 0 && (d.processingLemmas || d.pendingLemmas.isEmpty || (← inConflict)) then return false
+  match d.pendingLemmas[i]? with
+  | some l =>
+    modifyDt fun d => { d with processingLemmas := true }
+    let _ ← sendLemma l.conc l.exp l.id
+    return true
+  | none =>
+    modifyDt fun d => { d with pendingLemmas := #[], processingLemmas := false }
+    return false
+
 /-! ## Registration and checks -/
 
 /-- `preRegisterTerm`. -/
@@ -545,38 +561,9 @@ def splitStep (n : Node) : EEM Bool := do
     return false
   sendLemma (mkSplit n T) Node.mkTrue "DATATYPES_SPLIT"
 
-/-- `checkSplit`, within the engine: see the theory engine's `dtPostCheck`,
-which sends the lemma of a class before going on, as its atoms are
-preregistered then. -/
-def checkSplit : EEM Unit := do
-  for n in ← classes do
-    if ← splitStep n then return
-
-/-- `preCheck`. -/
-def preCheck : EEM Unit := do
-  process
-  reset
-
-/-- `postCheck`; `needCheck` is whether a lemma was sent in this round of
-checks (`TheoryEngine::needCheck`). -/
-def postCheck (full : Bool) : EEM Unit := do
-  process
-  if !full || (← inConflict) || (← st).sentLemmas > 0 || (← st).lemmasAdded then return
-  repeat
-    reset
-    checkCycles
-    process
-    if (← inConflict) || (← st).sentLemmas > 0 then return
-    if (← st).sentFacts == 0 then
-      reset
-      checkSplit
-      if (← st).sentLemmas > 0 then modifyDt fun d => { d with pendingFacts := #[] }
-      else process
-    let d ← st
-    if (← inConflict) || d.sentLemmas > 0 || d.sentFacts == 0 then break
-
 /-- `Theory::check`'s processing of one fact: asserted to the engine, with the
-fact as its reason, then notified. -/
+fact as its reason, then notified (and then the pending inferences are to be
+processed, `dtProcess`). -/
 def assertFact (fact : Node) : EEM Unit := do
   let (atom, pol) := match fact with
     | .app (.kind .NOT) #[a] => (a, false)
@@ -584,7 +571,7 @@ def assertFact (fact : Node) : EEM Unit := do
   match atom with
   | .app (.kind .EQUAL) _ => let _ ← assertEquality atom pol fact
   | _ => let _ ← assertPredicate atom pol fact
-  notifyFact atom pol fact false process
+  notifyFact atom pol fact false (pure ())
 
 /-- The kinds the theory adds to the equality engine (`finishInit`). -/
 def congruenceKind (k : Kind) : Bool :=

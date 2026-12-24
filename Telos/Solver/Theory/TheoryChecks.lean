@@ -80,11 +80,18 @@ def withEEF (x : Uf.EE.EEM α) : EngineM α := do
   flushLemmas
   return a
 
+/-- `InferenceManager::process` of the theory of datatypes, at the level of the
+engine: each pending lemma is sent, and its atoms preregistered, before the next. -/
+def dtProcess : EngineM Unit := do
+  let mut i := 0
+  while ← withEEF (Datatypes.sendPendingLemma i) do i := i + 1
+  withEEF Datatypes.process
+
 /-- The theory of datatypes' `postCheck`, at the level of the engine: a lemma
 of `checkSplit` is sent, and its atoms preregistered (which may process the
 theory's pending facts), before the checks go on, as in cvc5. -/
 def dtPostCheck (full : Bool) : EngineM Unit := do
-  withEEF Datatypes.process
+  dtProcess
   let conflict : EngineM Bool := do return (← get).inConflict || (← get).ee.teConflict
   let dt : EngineM Datatypes.State := do return (← get).ee.dt
   -- (`Valuation::needCheck`: the output channel was used, or a lemma added, in
@@ -92,7 +99,8 @@ def dtPostCheck (full : Bool) : EngineM Unit := do
   if !full || (← conflict) || (← dt).sentLemmas > 0 || (← get).outputUsed || (← get).lemmasAdded then
     return
   repeat
-    withEEF (do Datatypes.reset; Datatypes.checkCycles; Datatypes.process)
+    withEEF (do Datatypes.reset; Datatypes.checkCycles)
+    dtProcess
     if (← conflict) || (← dt).sentLemmas > 0 then return
     if (← dt).sentFacts == 0 then
       withEEF Datatypes.reset
@@ -100,7 +108,7 @@ def dtPostCheck (full : Bool) : EngineM Unit := do
       for n in classes do
         if ← withEEF (Datatypes.splitStep n) then break
       if (← dt).sentLemmas > 0 then withEEF (Uf.EE.modifyDt fun d => { d with pendingFacts := #[] })
-      else withEEF Datatypes.process
+      else dtProcess
     let d ← dt
     if (← conflict) || d.sentLemmas > 0 || d.sentFacts == 0 then break
 
@@ -362,13 +370,15 @@ def theoryCheck (T : Theory) (e : Effort) : EngineM Unit := do
   -- UF's check is the first of a round of checks: no lemma was sent in it yet
   if T == .THEORY_UF then withEEF (Uf.EE.modifyDt fun d => { d with lemmasAdded := false })
   if T == .THEORY_DATATYPES && (← read).dtSolver then
-    withEEF Datatypes.preCheck
+    dtProcess
+    withEEF Datatypes.reset
     repeat
       let s ← get
       if s.inConflict || s.dtHead ≥ s.dtFacts.size then break
       let fact := s.dtFacts[s.dtHead]!
       modify fun s => { s with dtHead := s.dtHead + 1 }
       withEEF (Datatypes.assertFact fact)
+      dtProcess
     dtPostCheck (e == .full)
   if T == .THEORY_STRINGS && (← read).stringsSolver then
     repeat

@@ -44,12 +44,14 @@ in stages. Ported so far:
 cvc5's steps run in order, the first that changes the quantifier winning
 (`computeOperation`). Eliminating shadowed variables is not ported yet.
 
-Deviations from cvc5: cvc5 gives the quantifiers created by miniscoping fresh
-bound variables (`BoundVarManager`), printed with the same names, and the
-variables pulled by prenexing fresh ones (`BOUND_VARIABLE_n`); telos renames a
-pulled variable only when it clashes. telos, like
-Logos, identifies bound variables by name and type, so they are the same
-variables. Instantiation patterns (which have no CPC counterpart) are kept or
+cvc5 gives the quantifiers created by miniscoping new bound variables
+(`BoundVarManager`), printed with the same names, and the variables pulled by
+prenexing new ones (`BOUND_VARIABLE_n`). telos, like Logos, identifies bound
+variables by name and type, so a new one is a new name (`v_1`, `freshVar`): new in
+the order of node ids, which decides the order of the terms with it. In the
+structural order, telos renames a pulled variable only when it clashes.
+
+Deviations from cvc5: instantiation patterns (which have no CPC counterpart) are kept or
 dropped as cvc5's steps do (`rewriteForallPats`).
 -/
 
@@ -744,26 +746,66 @@ def ineqElim (rw : (m : Node) → Rw m) (n : Node) (eligible : Node → Bool := 
     let r ← r.next? fun m => byQuantRewrite .splitPrenex m split
     r.next? fun m => congrBody? m fun q => (inner q).getD (Rw.id q)
 
+/-- Whether a variable exists already, in the order `o` of node ids: one that a
+rewrite makes must be another, since a variable is its name and type. (In the
+structural order all variables are new.) -/
+def isOld (o : NodeOrder) (v : Node) : Bool :=
+  !o.isStructural && ((o.id? v).isSome || match v with
+    | .boundVar name _ => o.decl.contains name
+    | _ => false)
+
+/-- A variable of `v`'s type that is not `taken`: `v_1`, `v_2`, … -/
+def freshVar (v : Node) (taken : Node → Bool) : Node := match v with
+  | .boundVar name T => Id.run do
+    let mut k := 1
+    let mut w := Node.boundVar s!"{name}_{k}" T
+    for _ in [0:10000] do
+      if !taken w then break
+      k := k + 1
+      w := Node.boundVar s!"{name}_{k}" T
+    return w
+  | _ => v
+
+/-- The quantifiers at the children `which` of `n` with new variables, as cvc5 gives the
+quantifiers of a conjunction, so that they do not share variables. (In the
+structural order they stay as they are.) -/
+def freshChildren (o : NodeOrder) (n : Node) (which : Array Bool) : Rw n :=
+  if o.isStructural then Rw.id n else
+  ((List.range n.getNumChildren).foldl (init := (Rw.id n, (n.vars.foldl (·.insert ·) {} : Std.HashSet Node)))
+    fun (r, used) i =>
+      match if which.getD i false then (r.1.getChildren[i]?).bind quant? else none with
+      | none => (r, used)
+      | some (_, vs, _) =>
+        let (ws, used') := vs.foldl (init := (#[], used)) fun (ws, used) v =>
+          let w := freshVar v fun w => used.contains w || isOld o w
+          (ws.push w, used.insert w)
+        match r.next? fun m => Rw.congrArg m i fun q => Rw.alpha q vs.toList ws.toList with
+        | some r => (r, used')
+        | none => (r, used)).1
+
 /-- cvc5's `computeMiniscoping`. -/
-def miniscope (n : Node) : Option (Rw n) := do
+def miniscope (o : NodeOrder) (n : Node) : Option (Rw n) := do
   let (_, vs, body) ← quant? n
   let uses (c : Node) : Bool :=
     let vars := c.vars
     vs.any vars.contains
+  let freshIn (which : Array Bool) (r : Rw n) : Rw n := r.trans (freshChildren o r.1 which)
   match body.getKind, body.getChildren with
   | .AND, cs =>
     -- `(and (forall vs F₁) …)`, then each conjunct without `vs` unquantified
     let r ← byQuantRewrite .miniscopeAnd n (mkNode .AND (cs.map (mkQuant .FORALL vs)))
-    (List.range cs.size).foldlM (init := r) fun r i =>
+    let r ← (List.range cs.size).foldlM (init := r) fun r i =>
       if uses cs[i]! then some r
       else r.next? fun m => Rw.congrArg m i dropUnused
+    return freshIn (cs.map uses) r
   | .ITE, #[c, t, e] =>
     if uses c then dropUnused n
     else
       let r ← byQuantRewrite .miniscopeIte n (iteNode c (mkQuant .FORALL vs t) (mkQuant .FORALL vs e))
-      [1, 2].foldlM (init := r) fun r i =>
+      let r ← [1, 2].foldlM (init := r) fun r i =>
         if uses #[c, t, e][i]! then some r
         else r.next? fun m => Rw.congrArg m i dropUnused
+      return freshIn (#[c, t, e].map uses) r
   | .OR, _ => (splitOr n).orElse fun _ => dropUnused n
   | _, _ => dropUnused n
 
@@ -794,25 +836,17 @@ structure PrenexSt where
   taken : Std.HashSet Node
   /-- All the variables of the quantifier, for fresh names. -/
   all : Std.HashSet Node
+  /-- Whether a variable exists elsewhere (`isOld`). -/
+  old : Node → Bool
   /-- Whether a quantifier was pulled from below a negation (not certified). -/
   underNot : Bool := false
 
-/-- A pulled variable: itself if it is not taken, else a fresh variable of the
-same type (`v_1`, `v_2`, …), as cvc5 gives each pulled variable a fresh one. -/
+/-- A pulled variable: itself if it is not taken, else a new variable of the
+same type (`freshVar`), as cvc5 gives each pulled variable a new one. -/
 def PrenexSt.fresh (v : Node) : StateM PrenexSt Node := do
   let st ← get
-  let v' := match v with
-    | .boundVar name T =>
-      if !st.taken.contains v then v
-      else Id.run do
-        let mut k := 1
-        let mut w := Node.boundVar s!"{name}_{k}" T
-        for _ in [0:10000] do
-          if !st.all.contains w && !st.taken.contains w then break
-          k := k + 1
-          w := Node.boundVar s!"{name}_{k}" T
-        return w
-    | _ => v
+  let v' := if !st.taken.contains v && !st.old v then v
+    else freshVar v fun w => st.all.contains w || st.taken.contains w || st.old w
   set { st with args := st.args.push v', taken := st.taken.insert v', all := st.all.insert v' }
   return v'
 
@@ -927,14 +961,14 @@ partial def stripPulled (pol : Bool) (b : Node) : Node :=
 /-- `COMPUTE_PRENEX`: `(forall xs F)` is `(forall xs ys F')`, for `F'` the
 prenexed `F` and `ys` its pulled variables: `F = (forall ys F')`
 (`prenexRev`, reversed) below the quantifier, then `quant-merge-prenex`. -/
-def prenexBare (n : Node) : Option (Rw n) := do
+def prenexBare (old : Node → Bool) (n : Node) : Option (Rw n) := do
   let (_, xs, b₁) ← quant? n
   if !hasQuant b₁ then none
   let ((), (free, counts)) := (binderInfo n).run ({}, {})
   let multi := counts.toList.filterMap fun (v, k) => if k > 1 then some v else none
   let taken := (multi.foldl (·.insert ·) free).insertMany xs
   let all : Std.HashSet Node := (n.vars.foldl (·.insert ·) {})
-  let (b₂, st) := (computePrenex true b₁).run { args := xs, taken, all }
+  let (b₂, st) := (computePrenex true b₁).run { args := xs, taken, all, old }
   let ys := st.args.extract xs.size st.args.size
   if ys.isEmpty || st.underNot then none
   let rev ← prenexRev ys b₁ b₂
@@ -943,12 +977,15 @@ def prenexBare (n : Node) : Option (Rw n) := do
   r.next? fun m => byQuantRewrite .mergePrenex m (mkQuant .FORALL (xs ++ ys) b₂)
 
 /-- `prenexBare`, once the annotations of the quantifiers it pulls are gone (which
-have no CPC counterpart: the same CPC term). -/
-def prenex (n : Node) : Option (Rw n) := do
+have no CPC counterpart: the same CPC term). The pulled variables are new in the
+order `o`, or if that cannot be certified, only distinct. -/
+def prenex (o : NodeOrder) (n : Node) : Option (Rw n) := do
   let (k, xs, b₁) ← quant? n
   let b := stripPulled true b₁
-  if b == b₁ then return ← prenexBare n
-  (byQuantRewrite .patterns n (mkQuant k xs b)).bind (·.next? prenexBare)
+  let pull (m : Node) : Option (Rw m) := (prenexBare (isOld o) m).orElse fun _ =>
+    if o.isStructural then none else prenexBare (fun _ => false) m
+  if b == b₁ then return ← pull n
+  (byQuantRewrite .patterns n (mkQuant k xs b)).bind (·.next? pull)
 
 /-- The variables that occur in the body of a quantifier. -/
 def bodyVars (n : Node) : List Node := ((quant? n).map (·.2.2.vars)).getD []
@@ -1059,7 +1096,7 @@ steps that keep them (`COMPUTE_ELIM_SYMBOLS`, `COMPUTE_PROCESS_TERMS`, `COMPUTE_
 elimination: `varElimPats`), those that drop them; no miniscoping or prenexing with a pattern
 (`miniscope-quant-user`, `prenex-quant-user` off), unless the body has no
 variable. -/
-def rewriteForallPats (rw : (m : Node) → Rw m) (n : Node) (ipl : Node)
+def rewriteForallPats (o : NodeOrder) (rw : (m : Node) → Rw m) (n : Node) (ipl : Node)
     (strictUserPatterns : Bool := false) : RewriteResponse n :=
   let n0 := stripPats n
   match quant? n0 with
@@ -1076,18 +1113,18 @@ def rewriteForallPats (rw : (m : Node) → Rw m) (n : Node) (ipl : Node)
         fun _ => congrBody? n Nnf.nnf,
         -- (the list is kept when only unused variables go, a quantifier the
         -- result: `computeArgVec2`, `mkForAll`; a split drops it)
-        fun _ => if structural then viaStripped n (fun _ => true) miniscope else none,
+        fun _ => if structural then viaStripped n (fun _ => true) (miniscope o) else none,
         fun _ => processTerms n,
-        fun _ => if structural && !strict then viaStripped n (fun _ => false) prenex else none,
+        fun _ => if structural && !strict then viaStripped n (fun _ => false) (prenex o) else none,
         fun _ => if strict then none else varElimPats rw n ipl,
         fun _ => if strict then none else dtVarExpand n,
         fun _ => if strict then none else viaStripped n (fun _ => true) condSplit]
 
-def rewriteForall (rw : (m : Node) → Rw m) (n : Node)
+def rewriteForall (o : NodeOrder) (rw : (m : Node) → Rw m) (n : Node)
     (strictUserPatterns : Bool := false) : RewriteResponse n :=
   match quant? n with
   | none => match pats? n with
-    | some ipl => rewriteForallPats rw n ipl strictUserPatterns
+    | some ipl => rewriteForallPats o rw n ipl strictUserPatterns
     | none => .done n
   | some (_, _, body) =>
     -- one the theory of strings made is not standard (`isStandard`)
@@ -1104,9 +1141,9 @@ def rewriteForall (rw : (m : Node) → Rw m) (n : Node)
         -- cvc5's steps, in order (`computeOperation`), the first that applies
         respond .REWRITE_AGAIN_FULL <| firstOf [
           fun _ => congrBody? n Nnf.nnf,  -- COMPUTE_ELIM_SYMBOLS
-          fun _ => miniscope n,           -- COMPUTE_MINISCOPING
+          fun _ => miniscope o n,         -- COMPUTE_MINISCOPING
           fun _ => processTerms n,        -- COMPUTE_PROCESS_TERMS
-          fun _ => prenex n,              -- COMPUTE_PRENEX
+          fun _ => prenex o n,            -- COMPUTE_PRENEX
           fun _ => varElim rw n,          -- COMPUTE_VAR_ELIMINATION
           fun _ => ineqElim rw n,         -- (its inequality part)
           fun _ => dtVarExpand n,         -- COMPUTE_DT_VAR_EXPAND
@@ -1131,18 +1168,20 @@ def preRewrite (n : Node) : RewriteResponse n :=
   | .FORALL | .EXISTS => respond .REWRITE_AGAIN_FULL (mergePrenex n)
   | _ => .done n
 
-def postRewrite (rw : (m : Node) → Rw m) (n : Node) (strictUserPatterns : Bool := false) : RewriteResponse n :=
+def postRewrite (o : NodeOrder) (rw : (m : Node) → Rw m) (n : Node) (strictUserPatterns : Bool := false) : RewriteResponse n :=
   match n.getKind with
   | .EXISTS => rewriteExists n
-  | .FORALL => rewriteForall rw n strictUserPatterns
+  | .FORALL => rewriteForall o rw n strictUserPatterns
   | _ => .done n
 
 end QuantifiersRewriter
 
 /-- cvc5's `QuantifiersRewriter`, in part (see the module documentation), with
-`rw` the rewriter for the literals of variable elimination. -/
-def TheoryRewriter.quantifiers (rw : (m : Node) → Rw m) (strictUserPatterns : Bool := false) : TheoryRewriter where
+`rw` the rewriter for the literals of variable elimination and `o` the order of
+node ids, which tells the variables that exist. -/
+def TheoryRewriter.quantifiers (rw : (m : Node) → Rw m) (o : NodeOrder) (strictUserPatterns : Bool := false) :
+    TheoryRewriter where
   preRewrite := QuantifiersRewriter.preRewrite
-  postRewrite := fun n => QuantifiersRewriter.postRewrite rw n strictUserPatterns
+  postRewrite := fun n => QuantifiersRewriter.postRewrite o rw n strictUserPatterns
 
 end Telos

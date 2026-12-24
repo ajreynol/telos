@@ -29,7 +29,7 @@ def baseTheoryRewriterWith (strings : TheoryRewriter) (o : NodeOrder := {})
   | .THEORY_STRINGS => strings
   | .THEORY_SETS => .sets o
   | .THEORY_DATATYPES => .datatypes o
-  | .THEORY_QUANTIFIERS => .quantifiers Rw.id strictUserPatterns
+  | .THEORY_QUANTIFIERS => .quantifiers Rw.id o strictUserPatterns
   | _ => .trivial
 
 /-- The fuel for the rewrites the theory rewriters do as sub-steps: the
@@ -53,7 +53,7 @@ def theoryRewriterAt (o : NodeOrder := {}) (depth : Nat) (strictUserPatterns : B
       .arrays (rewriteWith (fun _ => baseTheoryRewriterWith (.strings Rw.id o) o strictUserPatterns) indexFuel known) o
     | .THEORY_QUANTIFIERS =>
       .quantifiers (rewriteWith (fun _ => baseTheoryRewriterWith (.strings Rw.id o) o strictUserPatterns)
-        indexFuel known) strictUserPatterns
+        indexFuel known) o strictUserPatterns
     | t => baseTheoryRewriterWith (.strings Rw.id o) o strictUserPatterns t
   | k + 1 =>
     let strings := TheoryRewriter.strings
@@ -62,7 +62,7 @@ def theoryRewriterAt (o : NodeOrder := {}) (depth : Nat) (strictUserPatterns : B
     | .THEORY_ARRAYS => .arrays (rewriteWith (fun _ => baseTheoryRewriterWith strings o strictUserPatterns) indexFuel known) o
     | .THEORY_QUANTIFIERS =>
       .quantifiers (rewriteWith (fun _ => baseTheoryRewriterWith strings o strictUserPatterns) indexFuel known)
-        strictUserPatterns
+        o strictUserPatterns
     | t => baseTheoryRewriterWith strings o strictUserPatterns t
 
 /-- The rewriter of each theory, with the order of node ids `o`. Theories not
