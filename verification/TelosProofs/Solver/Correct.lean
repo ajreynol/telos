@@ -1,3 +1,4 @@
+import Telos.Frontend.Run
 import TelosProofs.Solver.Frontend
 import TelosProofs.Solver.Theory.Quantifiers.FiniteModel
 import TelosProofs.Solver.Theory.Quantifiers.Mbqi
@@ -181,8 +182,8 @@ theorem acceptsInput_sound {M : Solver.Model} {as : List Node} {opts : PPOptions
 
 /-- **`solveScript`'s `sat` answers are correct**: the assertions are
 satisfiable, in the Logos model of the model found. -/
-theorem solveScript_sat (sc : Script) (u : UserOptions) (ee pp wp co vs te ev : Bool)
-    {out : List Node} {r : Solver.Result} (h : solveScript sc u ee pp wp co vs te ev = .ok (out, r))
+theorem solveScript_sat (sc : Script) (u : UserOptions) (ee pp wp co vs te ev : Bool) (mo : Option Bool)
+    {out : List Node} {r : Solver.Result} (h : solveScript sc u ee pp wp co vs te ev mo = .ok (out, r))
     (hs : r.answer = .sat) {opts : PPOptions} {as : List Node}
     (hin : ppInput sc u = .ok (opts, as)) (hb : ∀ a ∈ as, HasBoolType a.toEo) :
     ∃ M, model_wf M ∧ TrueIn M (inputNode as).toEo := by
@@ -245,20 +246,16 @@ theorem solve_ok {sc : Script} {u : UserOptions} {vs : Bool} {a : Solver.Answer}
     (h : solve sc u vs = .ok a) :
     ∃ out r, solveScript sc u (viaSat := vs) (events := false) = .ok (out, r) ∧ r.answer = a := by
   unfold solve solveAnswer at h
-  simp only [bind, Except.bind, pure, Except.pure, Except.map] at h
-  split at h
-  · simp at h
-  · rename_i v hv
-    simp only [Except.ok.injEq] at h
-    split at hv
-    · simp at hv
-    · rename_i w hw
-      simp only [Except.ok.injEq] at hv
-      exact ⟨w.1, w.2, hw, by rw [← h, ← hv]⟩
+  cases hq : sc.checkQueries with
+  | error e => simp [hq, bind, Except.bind, Except.map] at h
+  | ok =>
+    cases hs : solveScript sc u (viaSat := vs) (events := false) with
+    | error e => simp [hq, hs, bind, Except.bind, Except.map] at h
+    | ok v => exact ⟨v.1, v.2, rfl, by simpa [hq, hs, bind, Except.bind, Except.map, pure, Except.pure] using h⟩
 
 /-- `solveScript` succeeds only once it has read the script. -/
-theorem solveScript_ppInput {sc : Script} {u : UserOptions} {ee pp wp co vs te ev : Bool}
-    {out : List Node} {r : Solver.Result} (h : solveScript sc u ee pp wp co vs te ev = .ok (out, r)) :
+theorem solveScript_ppInput {sc : Script} {u : UserOptions} {ee pp wp co vs te ev : Bool} {mo : Option Bool}
+    {out : List Node} {r : Solver.Result} (h : solveScript sc u ee pp wp co vs te ev mo = .ok (out, r)) :
     ∃ opts as, ppInput sc u = .ok (opts, as) := by
   obtain ⟨m, used, pre, h', rfl⟩ := solveScript_once h
   replace h := h'
@@ -270,29 +267,125 @@ theorem solveScript_ppInput {sc : Script} {u : UserOptions} {ee pp wp co vs te e
     · rename_i v hv
       exact ⟨v.1, v.2, hv⟩
 
-/-- **`unsat` is correct**, in Logos's semantics. -/
-theorem solve_unsat {sc : Script} {u : UserOptions} {vs : Bool} (h : solve sc u vs = .ok .unsat) :
-    sc.satisfiability false := by
-  obtain ⟨out, r, hs, ha⟩ := solve_ok h
-  obtain ⟨opts, as, hin⟩ := solveScript_ppInput hs
+/-- An `unsat` of `solveScript` means that the script is unsatisfiable. -/
+theorem answer_unsat {sc : Script} {u : UserOptions} {ee pp wp co vs te ev : Bool} {mo : Option Bool}
+    {out : List Node} {r : Solver.Result} (h : solveScript sc u ee pp wp co vs te ev mo = .ok (out, r))
+    (ha : r.answer = .unsat) : sc.satisfiability false := by
+  obtain ⟨opts, as, hin⟩ := solveScript_ppInput h
   have hia := ppInput_assertions hin
   have hb := inputAssertions_bool hia
   refine ⟨as, hia, smt_satisfiability.intro_false _ ?_⟩
   intro M hM
-  have hno := solveScript_unsat sc u false true false true vs false false hs ha hin hb M hM
+  have hno := solveScript_unsat sc u ee pp wp co vs te ev mo h ha hin hb M hM
   obtain ⟨b, hv⟩ := LogosFacts.eval_bool M _ hM (inputNode_bool hb)
   cases b
   · exact hv
   · exact absurd hv hno
 
+/-- A `sat` of `solveScript` means that the script is satisfiable. -/
+theorem answer_sat {sc : Script} {u : UserOptions} {ee pp wp co vs te ev : Bool} {mo : Option Bool}
+    {out : List Node} {r : Solver.Result} (h : solveScript sc u ee pp wp co vs te ev mo = .ok (out, r))
+    (ha : r.answer = .sat) : sc.satisfiability true := by
+  obtain ⟨opts, as, hin⟩ := solveScript_ppInput h
+  have hb := inputAssertions_bool (ppInput_assertions hin)
+  obtain ⟨M, hM, hv⟩ := solveScript_sat sc u ee pp wp co vs te ev mo h ha hin hb
+  exact ⟨as, ppInput_assertions hin, smt_satisfiability.intro_true _ ⟨M, hM, hv⟩⟩
+
+/-- **`unsat` is correct**, in Logos's semantics. -/
+theorem solve_unsat {sc : Script} {u : UserOptions} {vs : Bool} (h : solve sc u vs = .ok .unsat) :
+    sc.satisfiability false :=
+  have ⟨_, _, hs, ha⟩ := solve_ok h
+  answer_unsat hs ha
+
 /-- **`sat` is correct**, in Logos's semantics. -/
 theorem solve_sat {sc : Script} {u : UserOptions} {vs : Bool} (h : solve sc u vs = .ok .sat) :
-    sc.satisfiability true := by
-  obtain ⟨out, r, hs, ha⟩ := solve_ok h
-  obtain ⟨opts, as, hin⟩ := solveScript_ppInput hs
-  have hb := inputAssertions_bool (ppInput_assertions hin)
-  obtain ⟨M, hM, hv⟩ := solveScript_sat sc u false true false true vs false false hs ha hin hb
-  exact ⟨as, ppInput_assertions hin, smt_satisfiability.intro_true _ ⟨M, hM, hv⟩⟩
+    sc.satisfiability true :=
+  have ⟨_, _, hs, ha⟩ := solve_ok h
+  answer_sat hs ha
+
+/-! ## Running a script
+
+Each answer that `runScript` prints is the solver's, on the assertions of the
+script. -/
+
+section Run
+
+variable {a : Solver.Answer} {o : RunOutput}
+
+@[simp] private theorem mem_answer {b : Solver.Answer} :
+    .answer a ∈ (o.answer b).out ↔ .answer a ∈ o.out ∨ a = b := by simp [RunOutput.answer]
+@[simp] private theorem mem_proof {s : String} : .answer a ∈ (o.proof s).out ↔ .answer a ∈ o.out := by
+  simp [RunOutput.proof]
+@[simp] private theorem mem_text {s : String} : .answer a ∈ (o.text s).out ↔ .answer a ∈ o.out := by
+  simp [RunOutput.text]
+@[simp] private theorem mem_error {s : String} : .answer a ∈ (o.error s).out ↔ .answer a ∈ o.out := by
+  simp [RunOutput.error]
+@[simp] private theorem mem_note {s : String} : .answer a ∈ (o.note s).out ↔ .answer a ∈ o.out := Iff.rfl
+@[simp] private theorem mem_resultText {e : Except String String} :
+    .answer a ∈ (o.result .text e).out ↔ .answer a ∈ o.out := by cases e <;> simp [RunOutput.result]
+@[simp] private theorem mem_resultProof {e : Except String String} :
+    .answer a ∈ (o.result .proof e).out ↔ .answer a ∈ o.out := by cases e <;> simp [RunOutput.result]
+
+/-- A command prints no answer but the solver's. -/
+private theorem runCommand_answer {sc : Script} {o : RunOptions}
+    {solved : Thunk (Except String (PreparedAssertions × Solver.Result))} {st : RunState} {c : Command}
+    (h : .answer a ∈ (runCommand sc o solved st c).res.out) :
+    .answer a ∈ st.res.out ∨ ∃ pre r, solved.get = .ok (pre, r) ∧ r.answer = a := by
+  cases c <;> simp only [runCommand] at h
+  case checkSat =>
+    split at h
+    · exact .inl (by simpa using h)
+    · rename_i pre r hs
+      have : .answer a ∈ st.res.out ∨ a = r.answer := by
+        repeat' split at h
+        all_goals simpa using h
+      exact this.imp_right fun ha => ⟨pre, r, hs, ha.symm⟩
+  all_goals
+    refine .inl ?_
+    repeat' split at h
+    all_goals simpa using h
+
+/-- An answer that a script prints is the solver's. -/
+theorem runScript_answer {sc : Script} {o : RunOptions} (h : .answer a ∈ (runScript sc o).out) :
+    ∃ wp out r, solveScript sc o.pp (wantProof := wp) (viaSat := o.viaSat) (events := false) = .ok (out, r) ∧
+      r.answer = a := by
+  unfold runScript at h
+  dsimp only at h
+  generalize hs : Thunk.mk _ = solved at h
+  have key : ∀ (o' : RunOptions) (cs : List Command) (st : RunState),
+      .answer a ∈ (cs.foldl (runCommand sc o' solved) st).res.out →
+        .answer a ∈ st.res.out ∨ ∃ pre r, solved.get = .ok (pre, r) ∧ r.answer = a := by
+    intro o' cs
+    induction cs with
+    | nil => exact fun _ h => .inl h
+    | cons c cs ih =>
+      intro st h
+      rcases ih _ h with h | h
+      · exact runCommand_answer h
+      · exact .inr h
+  rcases key _ _ _ h with h | ⟨pre, r, hr, ha⟩
+  · simp at h
+  · subst hs
+    refine ⟨o.produceProofs || o.dumpProofs || sc.produceProofs, pre.assertions, r, ?_, ha⟩
+    unfold solveScript
+    simp only [Thunk.get] at hr
+    rw [hr]; rfl
+
+/-- **A printed `unsat` is correct**: if `telos FILE` answers `unsat`, the assertions
+of the script are unsatisfiable. -/
+theorem runScript_unsat {sc : Script} {o : RunOptions} (h : .answer .unsat ∈ (runScript sc o).out) :
+    sc.satisfiability false :=
+  have ⟨_, _, _, hs, ha⟩ := runScript_answer h
+  answer_unsat hs ha
+
+/-- **A printed `sat` is correct**: if `telos FILE` answers `sat`, the assertions of
+the script are satisfiable. -/
+theorem runScript_sat {sc : Script} {o : RunOptions} (h : .answer .sat ∈ (runScript sc o).out) :
+    sc.satisfiability true :=
+  have ⟨_, _, _, hs, ha⟩ := runScript_answer h
+  answer_sat hs ha
+
+end Run
 
 end Frontend
 

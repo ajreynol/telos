@@ -79,7 +79,7 @@ Logos term. Two nodes are equivalent when their equality is well typed and
 holds in every well-formed model. The translation is part of the
 [trusted base](../TRUSTED.md).
 
-The [four correctness theorems](../verification/README.md#the-theorems)
+The [correctness theorems](../verification/README.md#the-theorems)
 cover equivalence for rewriting and preprocessing and the meaning of
 `sat` and `unsat`. They apply to the assertions as telos read them. Reading
 and printing are [not part of the theorems](../TRUSTED.md#not-part-of-the-theorems).

@@ -123,7 +123,9 @@ inductive Command where
   | simplify (q : Query)
   | echo (s : String)
   | getInfo (key : String)
-  /-- A command telos does not support, with its source: an error when run. -/
+  /-- `check-sat-assuming`, with its source: a query telos does not support. -/
+  | checkSatAssuming (src : String)
+  /-- Another command telos does not support, with its source: an error when run. -/
   | unsupported (src : String)
   deriving Inhabited
 
@@ -772,10 +774,12 @@ def prepareScript (input : String) (cvc5Output : Bool := false) : Except String 
         if checkSat then throw "incremental scripts are not supported: an assertion after check-sat"
         direct := direct.push (.term t)
         items := items.push (.assert, sexpText t)
+      | .expr (.atom "check-sat-assuming" :: _) =>
+        cmds := cmds.push (.inl (.checkSatAssuming (sexpText s)))
       | .expr (.atom c :: _) =>
         -- commands that only produce output are reported when run
         if ["get-assertions", "get-assignment", "get-unsat-core", "get-unsat-assumptions",
-            "get-option", "check-sat-assuming", "get-difficulty", "get-learned-literals",
+            "get-option", "get-difficulty", "get-learned-literals",
             "get-timeout-core", "get-abduct", "get-interpolant", "get-qe", "block-model",
             "get-instantiations", "get-proof", "get-unsat-core-lemmas"].contains c then
           cmds := cmds.push (.inl (.unsupported (sexpText s)))
@@ -832,6 +836,13 @@ def Prepared.build (p : Prepared) (reads : Array (Except String Node)) (st : Ela
     produceProofs := p.produceProofs, options := p.options, warnings := st.warnings,
     definitions := definitions.map fun (i, d) =>
       (i, { d with terms := (castMixedArith (Node.mkNode .AND (d.terms.push Node.mkTrue))).getChildren.pop }) }
+
+/-- The modes that print one result for the assertions of the script, whatever its
+commands, refuse a `check-sat-assuming`: the result would ignore its assumptions. -/
+def Script.checkQueries (sc : Script) : Except String Unit :=
+  match sc.commands.findSome? fun | .checkSatAssuming src => some src | _ => none with
+  | some src => throw s!"unsupported command: {src}"
+  | none => return ()
 
 /-- Read a script (`prepareScript`), its terms directly (`Elab.readInputs`). -/
 def readScript (input : String) (cvc5Output : Bool := false) : Except String Script := do

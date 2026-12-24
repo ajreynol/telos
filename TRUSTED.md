@@ -224,9 +224,10 @@ risk: it cannot make an answer wrong.
 ## Not part of the theorems
 
 The solver's theorems start from a script that telos has already read
-(`Frontend.Script`) and end with the answer that `Frontend.solve` returns.
-They say nothing about the steps from the file to that script, or from that
-answer to the screen. The gaps are listed with the most serious first.
+(`Frontend.Script`) and end with the answers in the output of
+`Frontend.runScript`. They say nothing about the step from the file to that script, or about the
+models, terms and proofs that telos prints. The gaps are listed with the most
+serious first.
 
 ### Reading the script
 
@@ -254,38 +255,21 @@ answer to the screen. The gaps are listed with the most serious first.
   and the UTF-8 decoding of the file. Noesis needs an update to work with the
   current telos.
 
-### Running the script
-
-- **Code:** `Main.lean`, and `runScript` in `Telos/Frontend/Run.lean`.
-- **What can go wrong:** telos prints something other than the answer that the
-  theorems are about. How close they come depends on the mode:
-  - `telos --solve` prints the answer of `Frontend.solve`. It answers for the
-    assertions alone, whatever the script's commands. If the script asks
-    `(check-sat-assuming (…))`, the assumptions are ignored without a warning.
-  - `telos FILE` runs the same solver through `runScript`. The general theorems
-    (`solveScript_unsat_correct` and `solveScript_sat_correct`) apply to the
-    result it gets, but no theorem says that this result is what it prints.
-  - `telos --theory-events` sets the solver's `models` argument, which the
-    general theorems leave at its default. So they do not cover it as stated.
-- **Covered today by:** the regressions, which compare the printed answers with
-  the expected ones.
-- **To close it:** state the general theorems for every value of `models`, and
-  prove that each `sat` and `unsat` in `runScript`'s output is the solver's
-  answer.
-
 ### Printed models
 
 - **Code:** `Telos/Frontend/ModelPrint.lean` (`get-model`, `get-value`,
   `--dump-models`).
 - **What can go wrong:** the printed model does not satisfy the assertions.
-  `solve_sat_correct` says that a model exists. It does not say that the model
-  telos prints is one, although the solver has checked that model before
+  `runScript_sat_correct` says that a model exists. It does not say that the
+  model telos prints is one, although the solver has checked that model before
   printing it.
-- **Covered today by:** expected outputs in `test/solve/`. No test evaluates
-  the assertions in a printed model.
+- **Covered today by:** `scripts/check/models.py`, which CI runs on every push. It
+  puts each printed model back into its script and asks cvc5 whether the
+  assertions hold. It uses neither telos's reader nor its evaluator. The output
+  of `get-value` is only compared with expected outputs.
 - **To close it:** make the theorem name the model that the solver returns,
-  which its proof already constructs. Then check printed models with another
-  tool, or prove that they read back as the model.
+  which its proof already constructs, and prove that a printed model reads back
+  as that model.
 
 ### Printed terms
 
@@ -318,6 +302,18 @@ answer to the screen. The gaps are listed with the most serious first.
   compares a proof's assumptions with the script.
 - **To close it:** compare the assumptions of a proof with the assertions of
   the script, independently of telos.
+
+### The command line
+
+- **Code:** `Main.lean`, which reads the options and the file, chooses what to run
+  and prints the responses.
+- **What can go wrong:** little code is left here. The theorems cover each `sat`
+  and `unsat` among the responses of `runScript` (`telos FILE`), and the answers
+  of `solve` (`--solve`) and `solveScript` (`--theory-events`). `Main.lean` prints
+  these with `Response.toString` and `Answer.name`.
+- **Covered today by:** the regressions, which compare the printed answers with
+  the expected ones.
+- **To close it:** nothing planned. It is short enough to review.
 
 ### The SAT solver alone
 

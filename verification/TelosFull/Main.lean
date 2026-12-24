@@ -185,25 +185,39 @@ theorem solve_sat_correct {sc : Frontend.Script} {u : Preprocess.UserOptions} {v
     (h : Frontend.solve sc u vs = .ok .sat) : sc.satisfiability true :=
   Frontend.solve_sat h
 
-/-- `solve_unsat_correct` for `solveScript` with any options, except `models`
-(which `telos --theory-events` sets): if the engine answers `unsat` on a script whose
+/-- **A printed `unsat` is correct** (`telos FILE`): if running the script gives the
+answer `unsat`, its input is unsatisfiable in Logos's semantics. -/
+theorem runScript_unsat_correct {sc : Frontend.Script} {o : Frontend.RunOptions}
+    (h : .answer .unsat ∈ (Frontend.runScript sc o).out) : sc.satisfiability false :=
+  Frontend.runScript_unsat h
+
+/-- **A printed `sat` is correct** (`telos FILE`): if running the script gives the
+answer `sat`, its input is satisfiable in Logos's semantics. -/
+theorem runScript_sat_correct {sc : Frontend.Script} {o : Frontend.RunOptions}
+    (h : .answer .sat ∈ (Frontend.runScript sc o).out) : sc.satisfiability true :=
+  Frontend.runScript_sat h
+
+/-- `solve_unsat_correct` for `solveScript` with any options (also
+`telos --theory-events`): if the theory engine answers `unsat` on a script whose
 assertions are Boolean, no well-formed model satisfies them. -/
 theorem solveScript_unsat_correct (sc : Frontend.Script) (u : Preprocess.UserOptions) (ee pp wp co vs te ev : Bool)
-    {out : List Node} {r : Solver.Result} (h : Frontend.solveScript sc u ee pp wp co vs te ev = .ok (out, r))
+    (mo : Option Bool) {out : List Node} {r : Solver.Result}
+    (h : Frontend.solveScript sc u ee pp wp co vs te ev mo = .ok (out, r))
     (hu : r.answer = .unsat) {opts : Preprocess.PPOptions} {as : List Node}
     (hin : Frontend.ppInput sc u = .ok (opts, as)) (hb : ∀ a ∈ as, HasBoolType a.toEo) :
     ∀ M, model_wf M → ¬ TrueIn M (Preprocess.inputNode as).toEo :=
-  Frontend.solveScript_unsat sc u ee pp wp co vs te ev h hu hin hb
+  Frontend.solveScript_unsat sc u ee pp wp co vs te ev mo h hu hin hb
 
-/-- `solve_sat_correct` for `solveScript` with any options but `models`: if the theory
+/-- `solve_sat_correct` for `solveScript` with any options: if the theory
 engine answers `sat`, its model satisfies the assertions: they are true in a
 well-formed model. -/
 theorem solveScript_sat_correct (sc : Frontend.Script) (u : Preprocess.UserOptions) (ee pp wp co vs te ev : Bool)
-    {out : List Node} {r : Solver.Result} (h : Frontend.solveScript sc u ee pp wp co vs te ev = .ok (out, r))
+    (mo : Option Bool) {out : List Node} {r : Solver.Result}
+    (h : Frontend.solveScript sc u ee pp wp co vs te ev mo = .ok (out, r))
     (hs : r.answer = .sat) {opts : Preprocess.PPOptions} {as : List Node}
     (hin : Frontend.ppInput sc u = .ok (opts, as)) (hb : ∀ a ∈ as, HasBoolType a.toEo) :
     ∃ M, model_wf M ∧ TrueIn M (Preprocess.inputNode as).toEo :=
-  Frontend.solveScript_sat sc u ee pp wp co vs te ev h hs hin hb
+  Frontend.solveScript_sat sc u ee pp wp co vs te ev mo h hs hin hb
 
 end Telos
 
@@ -211,5 +225,7 @@ end Telos
 #assert_axioms Telos.preprocess_correct
 #assert_axioms Telos.solve_unsat_correct
 #assert_axioms Telos.solve_sat_correct
+#assert_axioms Telos.runScript_unsat_correct
+#assert_axioms Telos.runScript_sat_correct
 #assert_axioms Telos.solveScript_unsat_correct
 #assert_axioms Telos.solveScript_sat_correct

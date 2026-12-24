@@ -387,4 +387,11 @@ private def unsupportedUniversal : Node :=
   | some (.int 1) => true
   | _ => false
 
+-- a query with assumptions is not answered without them
+#guard
+  let script := "(set-logic QF_UF)(declare-const p Bool)(assert p)(check-sat-assuming ((not p)))"
+  match readScript script with
+  | .ok sc => (solve sc).toOption.isNone && (runScript sc {}).out.all fun r => !(r matches .answer _)
+  | .error _ => false
+
 end TelosTests.Frontend

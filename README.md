@@ -8,12 +8,12 @@ cvc5's safe mode.
 > **telos is not the successor of cvc5.** It is currently an experimental port,
 > and covers only a part of cvc5.
 
-Four theorems checked by Lean's kernel state what telos guarantees in the
+Theorems checked by Lean's kernel state what telos guarantees in the
 semantics of [Logos](https://github.com/cvc5/logos), the verified checker for
 cvc5's CPC proof format.
 
-- **`unsat` is correct.** The input assertions have no model (`Telos.solve_unsat_correct`).
-- **`sat` is correct.** The input assertions have a model (`Telos.solve_sat_correct`).
+- **`unsat` is correct.** The input assertions have no model (`Telos.runScript_unsat_correct`).
+- **`sat` is correct.** The input assertions have a model (`Telos.runScript_sat_correct`).
 - **Rewriting preserves meaning.** See `Telos.rewrite_correct`.
 - **Preprocessing preserves meaning.** See `Telos.preprocess_correct`.
 
@@ -22,7 +22,7 @@ model. These guarantees apply whether or not you export a proof. telos can
 also answer [`unknown`](#when-telos-answers-unknown). The theorems rely on
 Logos's semantics, telos's translation to Logos, and Lean. The solver's search
 does not need to be trusted, because proven code checks its results.
-Reading the input file and printing the results are
+Reading the input file and printing models, terms and proofs are
 [not part of the theorems yet](TRUSTED.md#not-part-of-the-theorems), and only
 tests cover them. See [What telos proves](verification/README.md) and the
 [trusted base](TRUSTED.md).

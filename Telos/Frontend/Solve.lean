@@ -452,6 +452,7 @@ def unknownReason (r : Solver.Result) : Option String :=
 why an answer was not certified, if it was not. -/
 def solveAnswer (sc : Script) (u : Preprocess.UserOptions := {}) (viaSat : Bool := false) :
     Except String (Solver.Answer × Option String) := do
+  sc.checkQueries
   let (_, r) ← solveScript sc u (viaSat := viaSat) (events := false)
   return (r.answer, unknownReason r)
 
@@ -472,6 +473,7 @@ def theoryEvents (sc : Script) (u : Preprocess.UserOptions := {}) (eeEvents : Bo
     (preprocess : Bool := true) (withProof : Bool := false) (cvc5Order : Bool := true)
     (viaSat : Bool := false) (triggerEvents : Bool := false) :
     Except String (String × Option String × Option (Except String String)) := do
+  sc.checkQueries
   -- (models as cvc5 makes them only with `produce-models`, which changes how
   -- arrays reason, `arraysOptionsOf`: telos makes one for every `sat`)
   let (out, r) ← solveScript sc u eeEvents preprocess withProof cvc5Order viaSat triggerEvents (models := some sc.produceModels)

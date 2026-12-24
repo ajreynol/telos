@@ -27,9 +27,10 @@ on; the exit status is then `1`. The script is solved once, at its first
 `check-sat`). Why an answer is `unknown` is printed on standard error
 (`Telos/Solver/Theory/Unknown.lean`).
 
-Only the answer is verified (`Telos.Frontend.solve_unsat`, `solve_sat`); the
-output around it shows the certificates: the model, which the input
-evaluates to true in, and the proof, which Ethos checks.
+Only the answers are verified: each `sat` and `unsat` that a script prints is
+correct for its assertions (`Telos.Frontend.runScript_sat`, `runScript_unsat`).
+The output around them is not part of the theorems (`TRUSTED.md`): the model,
+which the input evaluates to true in, and the proof, which Ethos checks.
 -/
 
 namespace Telos.Frontend
@@ -48,21 +49,45 @@ structure RunOptions where
   debugging: the checker then reports the first that differs). -/
   proofConclusions : Bool := false
 
+/-- What telos prints for a command. The answers are told apart from the rest, for
+the theorems about them (`runScript_unsat`, `runScript_sat`). -/
+inductive Response where
+  /-- The answer of a `check-sat`. -/
+  | answer (a : Solver.Answer)
+  /-- A CPC proof. -/
+  | proof (text : String)
+  | error (e : String)
+  /-- Anything else: a model, values, a term, an `echo`. -/
+  | text (s : String)
+  deriving Inhabited
+
+/-- The response as printed. -/
+def Response.toString : Response → String
+  | .answer a => a.name
+  | .proof s | .text s => s
+  | .error e => s!"(error \"{e.replace "\"" "\"\""}\")"
+
 /-- What running a script printed: on standard output, on standard error, and
 whether there was an error. -/
 structure RunOutput where
-  out : Array String := #[]
-  /-- Only these responses are proofs, even if an echo or a model looks like one. -/
-  proofIndices : Std.HashSet Nat := {}
+  out : Array Response := #[]
   err : Array String := #[]
   failed : Bool := false
 
-def RunOutput.print (o : RunOutput) (s : String) : RunOutput := { o with out := o.out.push s }
-def RunOutput.printProof (o : RunOutput) (s : String) : RunOutput :=
-  { o with out := o.out.push s, proofIndices := o.proofIndices.insert o.out.size }
-def RunOutput.note (o : RunOutput) (s : String) : RunOutput := { o with err := o.err.push s }
-def RunOutput.error (o : RunOutput) (e : String) : RunOutput :=
-  { o with out := o.out.push s!"(error \"{e.replace "\"" "\"\""}\")", failed := true }
+namespace RunOutput
+
+def answer (o : RunOutput) (a : Solver.Answer) : RunOutput := { o with out := o.out.push (.answer a) }
+def proof (o : RunOutput) (s : String) : RunOutput := { o with out := o.out.push (.proof s) }
+def text (o : RunOutput) (s : String) : RunOutput := { o with out := o.out.push (.text s) }
+def error (o : RunOutput) (e : String) : RunOutput := { o with out := o.out.push (.error e), failed := true }
+def note (o : RunOutput) (s : String) : RunOutput := { o with err := o.err.push s }
+
+/-- Print a result, or an error. -/
+def result (o : RunOutput) (print : RunOutput → String → RunOutput) : Except String String → RunOutput
+  | .ok s => print o s
+  | .error e => o.error e
+
+end RunOutput
 
 /-- The SMT-LIB value of `:reason-unknown`. -/
 def reasonUnknown (r : Solver.Result) : String :=
@@ -71,86 +96,90 @@ def reasonUnknown (r : Solver.Result) : String :=
   | some .resourceOut => "resourceout"
   | _ => "other"
 
-/-- **Run a script**, as cvc5 runs one. -/
-def runScript (sc : Script) (o : RunOptions) : RunOutput := Id.run do
-  let models := o.produceModels || o.dumpModels || sc.produceModels
-  let proofs := o.produceProofs || o.dumpProofs || sc.produceProofs
-  let mut res : RunOutput := {}
-  -- the result of solving, once
-  let mut solved : Option (Except String (PreparedAssertions × Solver.Result)) := none
-  let mut last : Option Solver.Result := none
-  -- Prepare the declared symbols once, on the first request for model output.
-  let mut view : Option (Thunk PrintCtx) := none
-  for c in sc.commands do
-    match c with
-    | .checkSat =>
-      let s := match solved with
-        | some s => s
-        | none => solveScriptPrepared sc o.pp (wantProof := proofs) (viaSat := o.viaSat) (events := false)
-      solved := some s
-      view := none
-      match s with
-      | .error e => res := res.error e; last := none
-      | .ok (pre, r) =>
-        last := some r
-        if models && r.answer == .sat then
-          view := r.model.map fun m => Thunk.mk fun _ => PrintCtx.of sc m o.pp.finiteModelFind
-        res := res.print r.answer.name
-        if let some w := unknownReason r then res := res.note s!"telos: {w}"
-        if o.dumpModels && r.answer == .sat then
+/-- The state of a run: what it printed, the result of the last `check-sat`, and its
+model for printing (the declared symbols are prepared once, when first needed). -/
+structure RunState where
+  res : RunOutput := {}
+  last : Option (PreparedAssertions × Solver.Result) := none
+  view : Option (Thunk PrintCtx) := none
+
+/-- Run a command. `solved` is the result of solving the script, computed once, at
+the first `check-sat`. -/
+def runCommand (sc : Script) (o : RunOptions) (solved : Thunk (Except String (PreparedAssertions × Solver.Result)))
+    (st : RunState) (c : Command) : RunState :=
+  let res := st.res
+  let getProof (pre : PreparedAssertions) (r : Solver.Result) : Except String String :=
+    (fullProof sc o.pp pre.assertions r o.proofConclusions pre.proof).mapError (s!"no proof: {·}")
+  match c with
+  | .checkSat =>
+    match solved.get with
+    | .error e => { res := res.error e }
+    | .ok (pre, r) =>
+      let view := if o.produceModels && r.answer == .sat then
+          r.model.map fun m => Thunk.mk fun _ => PrintCtx.of sc m o.pp.finiteModelFind
+        else none
+      let res := res.answer r.answer
+      let res := match unknownReason r with
+        | some w => res.note s!"telos: {w}"
+        | none => res
+      let res := if o.dumpModels && r.answer == .sat then
           match view with
-          | some ctx => res := res.print (printModel sc ctx.get)
-          | none => res := res.error "no model"
-        if o.dumpProofs && r.answer == .unsat then
-          match fullProof sc o.pp pre.assertions r o.proofConclusions pre.proof with
-          | .ok p => res := res.printProof p
-          | .error e => res := res.error s!"no proof: {e}"
-    | .getModel =>
-      if !models then res := res.error "cannot get model unless model generation is enabled (try --produce-models)"
-      else match view with
-        | some ctx => res := res.print (printModel sc ctx.get)
-        | none => res := res.error "cannot get model unless after a SAT response"
-    | .getValue ts =>
-      if !models then res := res.error "cannot get value unless model generation is enabled (try --produce-models)"
-      else match view with
-        | some ctx =>
-          match printValues ctx.get ts with
-          | .ok s => res := res.print s
-          | .error e => res := res.error e
-        | none => res := res.error "cannot get value unless after a SAT response"
-    | .getProof =>
-      if !proofs then res := res.error "cannot get proof unless proofs are enabled (try --produce-proofs)"
-      else match solved, last with
-        | some (.ok (pre, _)), some r =>
-          if r.answer != .unsat then
-            res := res.error "cannot get proof unless immediately preceded by UNSAT response"
-          else match fullProof sc o.pp pre.assertions r o.proofConclusions pre.proof with
-            | .ok p => res := res.printProof p
-            | .error e => res := res.error s!"no proof: {e}"
-        | _, _ => res := res.error "cannot get proof unless immediately preceded by UNSAT response"
-    | .simplify q =>
-      let r := simplify sc q o.simplifyProofs o.pp.strictUserPatterns
-      match r.output with
-      | .ok out => res := res.print out
-      | .error e => res := res.error s!"{e}: {q.source}"
-      match r.proof with
-      | some (.ok text) => res := res.printProof text.trimAsciiEnd.toString
-      | some (.error e) => res := res.note s!"telos: no proof for {q.source}: {e}"; res := { res with failed := true }
-      | none => pure ()
-    | .echo s => res := res.print s
-    | .getInfo key =>
-      match key with
+          | some ctx => res.text (printModel sc ctx.get)
+          | none => res.error "no model"
+        else res
+      let res := if o.dumpProofs && r.answer == .unsat then res.result .proof (getProof pre r) else res
+      { res, last := some (pre, r), view }
+  | .getModel =>
+    if !o.produceModels then
+      { st with res := res.error "cannot get model unless model generation is enabled (try --produce-models)" }
+    else match st.view with
+      | some ctx => { st with res := res.text (printModel sc ctx.get) }
+      | none => { st with res := res.error "cannot get model unless after a SAT response" }
+  | .getValue ts =>
+    if !o.produceModels then
+      { st with res := res.error "cannot get value unless model generation is enabled (try --produce-models)" }
+    else match st.view with
+      | some ctx => { st with res := res.result .text (printValues ctx.get ts) }
+      | none => { st with res := res.error "cannot get value unless after a SAT response" }
+  | .getProof =>
+    if !o.produceProofs then
+      { st with res := res.error "cannot get proof unless proofs are enabled (try --produce-proofs)" }
+    else match st.last with
+      | some (pre, r) =>
+        if r.answer == .unsat then { st with res := res.result .proof (getProof pre r) }
+        else { st with res := res.error "cannot get proof unless immediately preceded by UNSAT response" }
+      | none => { st with res := res.error "cannot get proof unless immediately preceded by UNSAT response" }
+  | .simplify q =>
+    let r := simplify sc q o.simplifyProofs o.pp.strictUserPatterns
+    let res := res.result .text (r.output.mapError (s!"{·}: {q.source}"))
+    match r.proof with
+    | some (.ok text) => { st with res := res.proof text.trimAsciiEnd.toString }
+    | some (.error e) =>
+      { st with res := { res.note s!"telos: no proof for {q.source}: {e}" with failed := true } }
+    | none => { st with res }
+  | .echo s => { st with res := res.text s }
+  | .getInfo key =>
+    let info : Except String String := match key with
       | ":reason-unknown" =>
-        match last with
-        | some r =>
-          if r.answer == .unknown then res := res.print s!"(:reason-unknown {reasonUnknown r})"
-          else res := res.error "Can't get-info :reason-unknown when the last result wasn't unknown!"
-        | none => res := res.error "Can't get-info :reason-unknown when the last result wasn't unknown!"
-      | ":name" => res := res.print "(:name \"telos\")"
-      | ":authors" => res := res.print "(:authors \"the telos authors\")"
-      | ":version" => res := res.print "(:version \"0.1\")"
-      | k => res := res.error s!"unsupported get-info key {k}"
-    | .unsupported src => res := res.error s!"unsupported command: {src}"
-  return res
+        match st.last with
+        | some (_, r) =>
+          if r.answer == .unknown then .ok s!"(:reason-unknown {reasonUnknown r})"
+          else .error "Can't get-info :reason-unknown when the last result wasn't unknown!"
+        | none => .error "Can't get-info :reason-unknown when the last result wasn't unknown!"
+      | ":name" => .ok "(:name \"telos\")"
+      | ":authors" => .ok "(:authors \"the telos authors\")"
+      | ":version" => .ok "(:version \"0.1\")"
+      | k => .error s!"unsupported get-info key {k}"
+    { st with res := res.result .text info }
+  | .checkSatAssuming src | .unsupported src => { st with res := res.error s!"unsupported command: {src}" }
+
+/-- **Run a script**, as cvc5 runs one. -/
+def runScript (sc : Script) (o : RunOptions) : RunOutput :=
+  let o := { o with
+    produceModels := o.produceModels || o.dumpModels || sc.produceModels
+    produceProofs := o.produceProofs || o.dumpProofs || sc.produceProofs }
+  let solved := Thunk.mk fun _ =>
+    solveScriptPrepared sc o.pp (wantProof := o.produceProofs) (viaSat := o.viaSat) (events := false)
+  (sc.commands.foldl (runCommand sc o solved) {}).res
 
 end Telos.Frontend

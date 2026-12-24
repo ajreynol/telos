@@ -14,12 +14,15 @@ The theorems are in [`verification/TelosFull/Main.lean`](TelosFull/Main.lean):
 
 | Theorem | Guarantee |
 |---|---|
-| `Telos.solve_unsat_correct` | If telos answers `unsat`, the input assertions have no model. |
-| `Telos.solve_sat_correct` | If telos answers `sat`, the input assertions have a model. |
+| `Telos.runScript_unsat_correct` | If `telos FILE` answers `unsat`, the input assertions have no model. |
+| `Telos.runScript_sat_correct` | If `telos FILE` answers `sat`, the input assertions have a model. |
+| `Telos.solve_unsat_correct`, `Telos.solve_sat_correct` | The same for `telos --solve`, and for calling the solver from Lean. |
 | `Telos.rewrite_correct` | Rewriting a well-typed term gives an equivalent term. |
 | `Telos.preprocess_correct` | The preprocessed assertions are equivalent to the input assertions. |
 
 ```lean
+theorem Telos.runScript_unsat_correct (h : .answer .unsat ∈ (Frontend.runScript sc o).out) : sc.satisfiability false
+theorem Telos.runScript_sat_correct   (h : .answer .sat   ∈ (Frontend.runScript sc o).out) : sc.satisfiability true
 theorem Telos.solve_unsat_correct (h : Frontend.solve sc u vs = .ok .unsat) : sc.satisfiability false
 theorem Telos.solve_sat_correct   (h : Frontend.solve sc u vs = .ok .sat)   : sc.satisfiability true
 theorem Telos.rewrite_correct (t : Node) (h : t.WellTyped) : t.Equiv (rewrite t)
@@ -28,12 +31,13 @@ theorem Telos.preprocess_correct (as : List Node) (h : (Preprocess.inputNode as)
     (Preprocess.inputNode as).Equiv (Preprocess.preprocessCert as opts).1
 ```
 
-`Frontend.solve sc u vs` is what `telos --solve` runs on the script `sc`, with
-the user's options `u`. The same file proves the general forms
-`solveScript_unsat_correct` and `solveScript_sat_correct`. They hold for every
-option of the solver's pipeline except its `models` argument, which they leave
-at its default. They apply to the result that plain `telos FILE` gets from the
-solver. They do not cover `telos --theory-events`, which sets `models`.
+`Frontend.runScript sc o` is what `telos FILE` runs on the script `sc`, with the
+user's options `o`. Its output `out` is the list of telos's responses. A response
+`.answer a` is the answer of a `check-sat`, as opposed to a model or an `echo`, so
+the theorems are about the answers that telos prints. `Frontend.solve sc u vs`
+is what `telos --solve` runs. The same file proves the general forms
+`solveScript_unsat_correct` and `solveScript_sat_correct`, which hold for every
+option of the solver's pipeline, including `telos --theory-events`.
 
 ## What they mean
 
@@ -159,20 +163,20 @@ them.
 
 ## What is not part of the theorems
 
-The theorems start from the script as telos read it and end with the answer
-that `Frontend.solve` returns. A bug outside that range can make what you see
+The theorems start from the script as telos read it and end with the answers
+that telos prints. A bug outside that range can make what you see
 wrong while every theorem still holds. These gaps need more work:
 
 - **Reading the script.** A bug in telos's SMT-LIB reader (`Telos/Frontend/`)
   could make telos solve a different problem from the one written.
-- **Running the script.** No theorem says that the answer `telos FILE` prints
-  is the one the solver returned.
-- **Printed models.** `solve_sat_correct` says that a model exists, not that
-  the printed one is a model.
+- **Printed models.** `runScript_sat_correct` says that a model exists, not that
+  the printed one is a model. CI checks printed models with cvc5.
 - **Printed terms.** The rewriter's and preprocessor's theorems are about
   terms, not about the text printed for them.
 - **Printed proofs.** An external checker can check them, but nothing compares
   their assumptions with the script.
+- **The command line.** `Main.lean` reads the options and prints the responses.
+  It is short enough to review.
 - **The SAT solver alone.** `telos --dimacs` answers `unsat` without checking
   a refutation.
 

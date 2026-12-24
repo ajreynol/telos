@@ -65,7 +65,7 @@ standard error as it happens, for a run that does not end. With
 `--no-cvc5-order`, the engine does not imitate cvc5's order of
 nodes, which only decides the form of what it produces (the orientation of
 equalities), so its events may differ from cvc5's. An `unsat` answer is certified: the input assertions are
-unsatisfiable (`Telos.solve_unsat_correct`); with `--proof` (or `--proof-dir
+unsatisfiable (`Telos.solveScript_unsat_correct`); with `--proof` (or `--proof-dir
 DIR`, writing `DIR/proof.cpc`), its CPC refutation of the literals follows.
 
 With `--replay TRACE`, `FILE` is cvc5's preprocessed form of a benchmark
@@ -323,10 +323,11 @@ def main (args : List String) : IO UInt32 := do
       simplifyProofs := opts.proof
       proofConclusions := opts.proofConclusions }
     let r := runScript sc ro
-    for h : i in [0:r.out.size] do
-      if opts.checkProof && r.proofIndices.contains i then
-        unless ← checkPrintedProof r.out[i] do return 1
-      IO.println r.out[i]
+    for c in r.out do
+      if let .proof text := c then
+        if opts.checkProof then
+          unless ← checkPrintedProof text do return 1
+      IO.println c.toString
     for l in r.err do IO.eprintln l
     if opts.profile then Profile.report
     return if r.failed then 1 else 0

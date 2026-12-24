@@ -73,6 +73,10 @@ jobs:
         run: python3 scripts/check/full-proofs.py --verbose --ethos "$ETHOS" test/solve/*.smt2
       - name: Rewriter proofs are accepted by Ethos
         run: python3 scripts/check/proofs.py --verbose --ethos "$ETHOS" test/rewriter/*.smt2
+      - name: Printed models satisfy the assertions, evaluated by cvc5
+        run: >-
+          python3 scripts/check/models.py --verbose --cvc5 "$(scripts/fetch-cvc5.sh)"
+          $(find test/regress/cli test/solve test/theory-events -name '*.smt2' | sort)
       # check-sat scripts, each refuting one rewrite cvc5 has no proof of
       - name: Full proofs of the cvc5-hole rewrites are accepted by Ethos
         run: >-

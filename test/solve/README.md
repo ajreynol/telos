@@ -6,7 +6,8 @@ Each `NAME.smt2` is a script that `telos NAME.smt2` runs as cvc5 would
 script's first comment, when it has one, says what it tests.
 
 - The front end: `commands` (the errors cvc5 gives without model or proof
-  generation, `echo`, `get-info`), `cvc5-options`, `resource-limit`,
+  generation, `echo`, `get-info`), `check-sat-assuming*` (not supported, in any
+  mode), `cvc5-options`, `resource-limit`,
   `unknown-reason` (an `unknown`, with `:reason-unknown`; telos says why on
   standard error), and the SMT-LIB notations read as cvc5 reads them:
   `notations`, `notations-binder`, `define-fun-numerals`, `dotted-symbols`,
@@ -14,7 +15,8 @@ script's first comment, when it has one, says what it tests.
   no variable of a `let` value or a macro argument (`binders`,
   `quoted-binder-rename`, `binder-rename-*`). telos rejects a `let` that binds
   a name twice (`let-repeated-numeral`).
-- Models (printed as cvc5 prints them, and checked against the input):
+- Models (printed as cvc5 prints them, and checked against the input;
+  `scripts/check/models.py` checks the printed text with cvc5):
   `models`, `dump-models`, `model-preprocessed`, `arrays-models`,
   `arrays-bool-index`, `arrays-string-index`, `arrays-distinct-classes`, `bv-purify-slice-model`,
   `opaque-bv-unknown`, `seq-nth-out-of-bounds`, `set-choose`,

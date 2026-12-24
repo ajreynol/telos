@@ -1,0 +1,1 @@
+(error "unsupported command: (check-sat-assuming ((not p)))")

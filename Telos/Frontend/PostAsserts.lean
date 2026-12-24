@@ -212,7 +212,7 @@ script's logic (`ALL` if it has none). With `withProof`, include the CPC
 proof. The output is computed from the pipeline alone (`postAssertsFull_output`). -/
 def postAssertsFull (sc : Script) (u : Preprocess.UserOptions := {}) (withProof : Bool := false) :
     PPResult :=
-  match ppInput sc u with
+  match sc.checkQueries *> ppInput sc u with
   | .error e => { output := .error e }
   | .ok (opts, as) =>
     if as.isEmpty then { output := .ok (printPostAsserts sc #[] []) }
