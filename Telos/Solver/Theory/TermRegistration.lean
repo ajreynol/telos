@@ -219,7 +219,6 @@ partial def preRegister (atom : Node) : EngineM Unit := do
   modify fun s => { s with registered := s.registered.insert ⟨atom⟩, registerLog := s.registerLog.push ⟨atom⟩ }
   if !isTheoryAtom (← read) atom then return
   emit (.prereg (← level) atom)
-  addRoot atom
   preRegisterQueued atom
 
 /-- `TheoryEngine::preRegister` of an atom that got a SAT literal, or again
@@ -229,7 +228,6 @@ partial def tePreRegister (atom : Node) : EngineM Unit := do
   if atom.isConst then return
   if !(← get).registered.contains ⟨atom⟩ then
     modify fun s => { s with registered := s.registered.insert ⟨atom⟩ }
-    addRoot atom
   preRegisterQueued atom
 
 /-- The queue of `TheoryEngine::preRegister`. -/
@@ -280,7 +278,7 @@ partial def satLemma (lem : Node) (isConflict : Bool) (kind : Option Pending) (p
     let ints := (steps.filter (·.arith)).map (·.lit)
     let lits := exp ++ ints
     let refute (ee : Uf.EE.EqualityEngine) (lits : Array Node) : Uf.EE.PCM (Except String (Array Node × EqProof)) := match kind with
-      | some (.constants a b) => Uf.EE.conflictOfConstants ee lits lits a b
+      | some (.constants a b) => Uf.EE.conflictOfConstants ee lits a b
       | some (.dt cf) => Uf.EE.conflictOfDt ee lits cf
       | some (.sets id conf) => Uf.EE.conflictOfSets ee lits id conf
       | some (.strings id ps) => Uf.EE.conflictOfStrings ee lits id ps
@@ -290,7 +288,7 @@ partial def satLemma (lem : Node) (isConflict : Bool) (kind : Option Pending) (p
     let src ← match kind with
       | some (.arith p) =>
         if let some q := complementary exp then newSatSource (.theory (some (exp, q)))
-        else if steps.isEmpty then newSatSource (.arith (some (exp, p)))
+        else if steps.isEmpty then newSatSource (.arith fun _ => some (exp, p))
         else
           -- the certificate refutes the conflict's literals, which the steps
           -- give from those of the clause
@@ -340,7 +338,7 @@ partial def satLemma (lem : Node) (isConflict : Bool) (kind : Option Pending) (p
       orientEqs ids lem c.declOrder else lem
     -- `TheoryPreprocessor::preprocessLemma`, when the lemma has term formulas
     -- (not for arithmetic's, which have none)
-    let isArith := match kind with | some (.arith _) => true | _ => false
+    let isArith := match kind with | some (.arith _) | some .arithClause => true | _ => false
     -- (the instances of quantifiers may have arithmetic operators to eliminate)
     let (lemF, skLems, tppProof) ← if !isArith && (hasTermFormula lem ||
         (isQuant && hasArithOperator lem) || (c.eagerArithBvConv && hasBvConversion lem)) then
@@ -349,16 +347,19 @@ partial def satLemma (lem : Node) (isConflict : Bool) (kind : Option Pending) (p
     let lemF ← internC lemF
     let skLems ← skLems.mapM fun (F, q) => return (← internC F, q)
     -- the formula's proof, from the lemma's
+    let litsOf (l : Node) : Array Node := match l with
+      | .app (.kind .OR) cs => cs
+      | l => #[l]
     let src ← match kind with
+      | some .arithClause =>
+        let lits := litsOf lem
+        newSatSource (.arith fun _ => (Arith.clauseCert lits).map (lits.map negate, ·))
       | some (.arith p) =>
         -- the clause's literals, whose negations the certificate refutes
-        let litsOf (l : Node) : Array Node := match l with
-          | .app (.kind .OR) cs => cs
-          | l => #[l]
         let lits := litsOf lem
         let negated := lits.map negate
         if let some q := complementary negated then newSatSource (.theory (some (negated, q)))
-        else if p.check negated then newSatSource (.arith (some (negated, p)))
+        else if p.check negated then newSatSource (.arith fun _ => some (negated, p))
         else
           -- Try the literals as the theory stated them, and only then in the
           -- theory's rewrite order.
@@ -367,7 +368,7 @@ partial def satLemma (lem : Node) (isConflict : Bool) (kind : Option Pending) (p
           let lits₀ ← if p.check (original.map negate) then pure original else do
             let rewritten := litsOf (← rewriteAt lem₀ arithOrder)
             pure (if p.check (rewritten.map negate) then rewritten else lits)
-          if lits₀.all lits.contains then newSatSource (.arith (some (negated, p)))
+          if lits₀.all lits.contains then newSatSource (.arith fun _ => some (negated, p))
           else
             -- each relates to one of the clause by its rewrite
             let rel := (lits₀.filter (!lits.contains ·)).map fun l₀ =>

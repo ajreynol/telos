@@ -189,7 +189,7 @@ partial def purifyOriginalM (t : Node) : StateM (Std.HashMap Key (Option (EqProo
       if !op.substOk then pure none else do
       let rs ← cs.mapM purifyOriginalM
       if rs.all Option.isNone then pure none
-      else pure (some (.congAt t (rs.map (·.map (·.1))), .app op ((cs.zip rs).map fun (c, r) => (r.map (·.2)).getD c)))
+      else pure (some (.cong t (rs.map (·.map (·.1))), .app op ((cs.zip rs).map fun (c, r) => (r.map (·.2)).getD c)))
     | _ => pure none
   modify (·.insert ⟨t⟩ r)
   return r
@@ -394,7 +394,7 @@ def coreSteps (k : Kind) (n : Nat) (m : Nat) (flip rev : Bool) (conc : Node) : M
       -- the length, of the term its skolem purifies, rewritten: `(x, r)`
       let (x', q₁) : Node × Option EqProof := match x with
         | .app (.kind .STRING_LENGTH) #[y] => match purifyEq y with
-          | some (u, pk) => (Node.mkNode .STRING_LENGTH #[u], some (.congAt x #[some pk]))
+          | some (u, pk) => (Node.mkNode .STRING_LENGTH #[u], some (.cong x #[some pk]))
           | none => (x, none)
         | _ => (x, none)
       let introduced := ArithEntail.lengthIntroRw x'
@@ -739,7 +739,7 @@ def proveReInter (P : Array Node) : RwS (Option (Node × Node × EqProof)) := do
           -- `(str.in_re a (re.comp r))`, which has the rewrite of `(not atom)`
           let tgt := Node.mkNode .STRING_IN_REGEXP #[a, Node.mkNode .REGEXP_COMPLEMENT #[r]]
           if (← rewriteC tgt) != (← rewriteC l) then throw "a complement that does not rewrite"
-          let notTrue : EqProof := .trans (.congAt l #[some (atomProof l i)]) (.rw (Node.notNode Node.mkFalse))
+          let notTrue : EqProof := .trans (.cong l #[some (atomProof l i)]) (.rw (Node.notNode Node.mkFalse))
           let (_, j) ← litFact (.trans (← rwEq tgt) (.trans (.symm (← rwEq l)) notTrue))
           pure (a, Node.mkNode .REGEXP_COMPLEMENT #[r], atomProof tgt j)
         | _ => continue
@@ -747,7 +747,7 @@ def proveReInter (P : Array Node) : RwS (Option (Node × Node × EqProof)) := do
       -- over `x`
       let (_, j) ← match toX a with
         | none => litFact pa
-        | some q => litFact (.trans (.symm (.congAt m #[some q, none])) pa)
+        | some q => litFact (.trans (.symm (.cong m #[some q, none])) pa)
       mems := mems.push (Node.mkNode .STRING_IN_REGEXP #[x, r], j)
     let some (first, j₀) := mems[0]? | throw "no membership"
     let mut cur := (first, j₀)
@@ -793,7 +793,7 @@ def proveNctn (P : Array Node) : RwS (Option (Node × EqProof)) := do
     let Mc := Node.mkNode .STRING_IN_REGEXP #[c, R]
     -- `(c, t)`, then the membership of `t`
     let ct : EqProof := if flip then .assume e else .symm (.assume e)
-    let (_, j) ← litFact (.trans (.congAt Mc #[compose (some ct) align, none]) (atomProof Mt m))
+    let (_, j) ← litFact (.trans (.cong Mc #[compose (some ct) align, none]) (atomProof Mt m))
     let f ← conclude Mc j Node.mkFalse
     closeImplies h Node.mkFalse f
   match ← act.runC {} with
@@ -832,13 +832,13 @@ def proveCtnTrans (P : Array Node) (conc : Node) : RwS (Option (Node × EqProof)
           let (.app (.kind .EQUAL) #[_, tx], jx) ← eagerBranch (Node.mkNode .STRING_CONTAINS #[x₁, y₁]) i
             | throw "no equality"
           let .app (.kind .STRING_CONCAT) #[_, _, _] := tx | throw "expected a concatenation"
-          let inY := EqProof.congAt tx #[none, compose (← same R y₁ y) (some (.assume jy)), none]
+          let inY := EqProof.cong tx #[none, compose (← same R y₁ y) (some (.assume jy)), none]
           let onX := compose (← same R x₂ x₁) (some (.trans (.assume jx) inY))
           let .app op cs := tx | throw "expected a concatenation"
           let atom := Node.mkNode .STRING_CONTAINS #[x₂, z₂]
           let holds := Node.mkNode .STRING_CONTAINS #[.app op (cs.set! 1 ty), z]
           if (← rewriteC holds) != Node.mkTrue then throw "a containment that does not rewrite to true"
-          let v : EqProof := .trans (.congAt atom #[onX, ← same R z₂ z]) (← rwEq holds)
+          let v : EqProof := .trans (.cong atom #[onX, ← same R z₂ z]) (← rwEq holds)
           let (_, k) ← litFact (.trans (.symm (.assume j)) v)
           return ← closeImplies h' Node.mkFalse k
         catch _ => pure ()
@@ -853,10 +853,10 @@ def proveCtnTrans (P : Array Node) (conc : Node) : RwS (Option (Node × EqProof)
       | .app (.kind .NOT) #[a] => (Node.notNode a, true)
       | l => (l, false)
     let args := (args.zip hs).map fun (q, (l, isNeg)) =>
-      if isNeg then q.map fun q => EqProof.trans (.congAt l #[some q]) (.rw (Node.notNode Node.mkFalse)) else q
+      if isNeg then q.map fun q => EqProof.trans (.cong l #[some q]) (.rw (Node.notNode Node.mkFalse)) else q
     let t := Node.mkNode .IMPLIES #[Node.mkNode .AND ((P.map fun _ => Node.mkTrue).push yz), Node.mkFalse]
     if (← rewriteC t) != (← rewriteC conc) then throw "a refutation of another form"
-    let toF := EqProof.congAt F #[some (.congAt h' (args.push none)), none]
+    let toF := EqProof.cong F #[some (.cong h' (args.push none)), none]
     let (C, c) ← litFact (.trans (.trans (← rwEq conc) (.symm (← rwEq t))) (.trans (.symm toF) pF))
     if C != conc then throw "a conclusion of another form"
     closeImplies h conc c
@@ -999,7 +999,7 @@ def andIntro (P : Array Node) (ps : Array EqProof) : Option EqProof := do
   if h : ps.size = 1 then return ps[0]
   let F := premiseFormula P
   let t := Node.mkNode .AND (P.map fun _ => Node.mkTrue)
-  some (.trans (.congAt F (ps.map some)) (.rw t))
+  some (.trans (.cong F (ps.map some)) (.rw t))
 
 /-- A proof of `(C, true)` from one of `(F, true)`, for `F = (=> H C)`, and one
 of `(H, true)`: congruence gives `((=> true C), true)`, which has the rewrite
@@ -1008,7 +1008,7 @@ def modusPonens (F : Node) (pF pH : EqProof) : RwS (Option EqProof) := do
   let .app (.kind .IMPLIES) #[_, C] := F | return none
   let t := Node.mkNode .IMPLIES #[Node.mkTrue, C]
   if (← rewriteC t) != (← rewriteC C) then return none
-  let q : EqProof := .trans (.symm (.congAt F #[some pH, none])) pF
+  let q : EqProof := .trans (.symm (.cong F #[some pH, none])) pF
   return some (.trans (.trans (← rwEq C) (.symm (← rwEq t))) q)
 
 /-- A proof of the conclusion of a core inference, from its certificate (`prove`)

@@ -158,26 +158,6 @@ theorem wellTyped_of_bool {t : Node} (h : HasBoolType t.toEo) : t.WellTyped := b
   show __smtx_typeof (__eo_to_smt t.toEo) ≠ _
   rw [h]; simp
 
-/-- **Paths** lead to well-typed subterms. -/
-theorem follow_wellTyped : ∀ (t : Node) (path : List Nat) (u : Node),
-    EqProof.follow t path = some u → t.WellTyped → u.WellTyped
-  | t, [], u, h, ht => by
-    simp only [EqProof.follow, Option.some.injEq] at h; exact h ▸ ht
-  | .app op cs, i :: is, u, h, ht => by
-    simp only [EqProof.follow] at h
-    split at h
-    · rename_i hc
-      split at h
-      · rename_i c hci
-        exact follow_wellTyped c is u h
-          (ChildTyping.children_wellTyped hc ht c (mem_of_getElem? hci))
-      · simp at h
-    · simp at h
-  | .const _, _ :: _, _, h, _ => by simp [EqProof.follow] at h
-  | .var .., _ :: _, _, h, _ => by simp [EqProof.follow] at h
-  | .boundVar .., _ :: _, _, h, _ => by simp [EqProof.follow] at h
-  | .skolem .., _ :: _, _, h, _ => by simp [EqProof.follow] at h
-
 omit [LogosFacts] in
 /-- An element of a list is its `k`-th or in the rest. -/
 theorem mem_or_eraseIdx {L : List Node} {k : Nat} {l x : Node} (hl : L[k]? = some l) (hx : x ∈ L) :
@@ -316,49 +296,53 @@ theorem check_sound (A : Array Node) (hT : ∀ l ∈ A.toList, HasBoolType l.toE
       subst hb
       exact (ihp hT hS _ _ hp).trans (ihq hT hS _ _ hq)
     · simp at h
-  | case4 A src args ih =>
+  | case4 A t args hwt _ =>
     intro hT hS a b h
-    simp only [EqProof.check, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-    obtain ⟨root, hroot, t, ht, h⟩ := h
+    simp only [EqProof.check, hwt, ↓reduceIte] at h
+    simp at h
+  | case5 A t args _ ih =>
+    intro hT hS a b h
+    simp only [EqProof.check, Option.bind_eq_bind] at h
     split at h
-    · rename_i op cs
-      split at h
-      · simp at h
-      · rename_i hsh
+    · simp at h
+    · split at h
+      · rename_i op cs hwt _
+        have hwt := Node.checkedType_wellTyped (n := .app op cs) (by simpa [Option.isSome_iff_ne_none] using hwt)
         split at h
         · simp at h
-        · rename_i hsz
-          simp only [Option.bind_eq_some_iff, Option.some.injEq, Prod.mk.injEq] at h
-          obtain ⟨ds, hds, rfl, rfl⟩ := h
-          have hsh : op.eoShape.substCongruent = true ∧ op.childrenTypedOfParent = true := by
-            simpa [Op.substOk_eq] using hsh
-          have hwt : (Node.app op cs).WellTyped :=
-            follow_wellTyped root src.path _ ht (wellTyped_of_bool (hT root (mem_of_getElem? hroot)))
-          have hcs := ChildTyping.children_wellTyped hsh.2 hwt
-          have hrel := ih cs hT hS ds hds hcs
-          have hlen : args.toList.length = cs.toList.length := by
-            simp only [Array.length_toList]; simpa using hsz
-          rw [List.drop_zero, hlen, List.take_length] at hrel
-          have hrel' : List.Forall₂ (CondEquiv (Holds A)) (cs.toList.map Node.toEo)
-              ((ds.toArray.toList).map Node.toEo) := by
-            simp only [List.forall₂_map_left_iff, List.forall₂_map_right_iff]
-            exact hrel
-          rw [Node.toEo_app, Node.toEo_app]
-          refine shape_condCongr hS _ hsh.1 hrel' ?_
-          have := hwt; unfold Node.WellTyped Node.smtType Node.toSmt at this
-          rwa [Node.toEo_app] at this
-    · simp at h
-  | case5 A p ih =>
+        · rename_i hsh
+          split at h
+          · simp at h
+          · rename_i hsz
+            simp only [Option.bind_eq_some_iff, Option.some.injEq, Prod.mk.injEq] at h
+            obtain ⟨ds, hds, rfl, rfl⟩ := h
+            have hsh : op.eoShape.substCongruent = true ∧ op.childrenTypedOfParent = true := by
+              simpa [Op.substOk_eq] using hsh
+            have hcs := ChildTyping.children_wellTyped hsh.2 hwt
+            have hrel := ih cs hT hS ds hds hcs
+            have hlen : args.toList.length = cs.toList.length := by
+              simp only [Array.length_toList]; simpa using hsz
+            rw [List.drop_zero, hlen, List.take_length] at hrel
+            have hrel' : List.Forall₂ (CondEquiv (Holds A)) (cs.toList.map Node.toEo)
+                ((ds.toArray.toList).map Node.toEo) := by
+              simp only [List.forall₂_map_left_iff, List.forall₂_map_right_iff]
+              exact hrel
+            rw [Node.toEo_app, Node.toEo_app]
+            refine shape_condCongr hS _ hsh.1 hrel' ?_
+            have := hwt; unfold Node.WellTyped Node.smtType Node.toSmt at this
+            rwa [Node.toEo_app] at this
+      · simp at h
+  | case6 A p ih =>
     intro hT hS a b h
     simp only [EqProof.check, Option.map_eq_some_iff, Prod.exists, Prod.mk.injEq] at h
     obtain ⟨x, y, hp, rfl, rfl⟩ := h
     have hxy := ih hT hS _ _ hp
     simp only [toEo_true, Node.eqNode, Node.mkNode, toEo_eqNode]
     exact condEquiv_true hxy.1 hxy.2
-  | case6 A F =>
+  | case7 A F =>
     intro _ _ _ _ h
     cases h
-  | case7 A p ih =>
+  | case8 A p ih =>
     intro hT hS a b h
     simp only [EqProof.check, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
     obtain ⟨⟨F, t⟩, hp, h⟩ := h
@@ -373,7 +357,7 @@ theorem check_sound (A : Array Node) (hT : ∀ l ∈ A.toList, HasBoolType l.toE
       have := lit_sound (Φ := Holds A) hb fun M hM hH => hev M hM hH
       rw [h] at this; exact this
     · simp at h
-  | case8 A i p ih =>
+  | case9 A i p ih =>
     intro hT hS a b h
     simp only [EqProof.check, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
     obtain ⟨⟨F, t⟩, hp, h⟩ := h
@@ -402,7 +386,7 @@ theorem check_sound (A : Array Node) (hT : ∀ l ∈ A.toList, HasBoolType l.toE
           exact condEquiv_true (hall _ hmem) fun M hM hH =>
             ((eval_andChain M hM _ hall).1 (hev M hM hH)) _ hmem
       · simp at h
-  | case9 A k p qs ih ihq =>
+  | case10 A k p qs ih ihq =>
     intro hT hS a b h
     simp only [EqProof.check, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
     obtain ⟨⟨F, t⟩, hp, h⟩ := h
@@ -449,75 +433,39 @@ theorem check_sound (A : Array Node) (hT : ∀ l ∈ A.toList, HasBoolType l.toE
             · exact hcv
           · simp at h
       · simp at h
-  | case10 A t args hwt _ =>
-    intro hT hS a b h
-    simp only [EqProof.check, hwt, ↓reduceIte] at h
-    simp at h
-  | case11 A t args _ ih =>
-    intro hT hS a b h
-    simp only [EqProof.check, Option.bind_eq_bind] at h
-    split at h
-    · simp at h
-    · split at h
-      · rename_i op cs hwt _
-        have hwt := Node.checkedType_wellTyped (n := .app op cs) (by simpa [Option.isSome_iff_ne_none] using hwt)
-        split at h
-        · simp at h
-        · rename_i hsh
-          split at h
-          · simp at h
-          · rename_i hsz
-            simp only [Option.bind_eq_some_iff, Option.some.injEq, Prod.mk.injEq] at h
-            obtain ⟨ds, hds, rfl, rfl⟩ := h
-            have hsh : op.eoShape.substCongruent = true ∧ op.childrenTypedOfParent = true := by
-              simpa [Op.substOk_eq] using hsh
-            have hcs := ChildTyping.children_wellTyped hsh.2 hwt
-            have hrel := ih cs hT hS ds hds hcs
-            have hlen : args.toList.length = cs.toList.length := by
-              simp only [Array.length_toList]; simpa using hsz
-            rw [List.drop_zero, hlen, List.take_length] at hrel
-            have hrel' : List.Forall₂ (CondEquiv (Holds A)) (cs.toList.map Node.toEo)
-                ((ds.toArray.toList).map Node.toEo) := by
-              simp only [List.forall₂_map_left_iff, List.forall₂_map_right_iff]
-              exact hrel
-            rw [Node.toEo_app, Node.toEo_app]
-            refine shape_condCongr hS _ hsh.1 hrel' ?_
-            have := hwt; unfold Node.WellTyped Node.smtType Node.toSmt at this
-            rwa [Node.toEo_app] at this
-      · simp at h
-  | case12 A t hwt =>
+  | case11 A t hwt =>
     intro hT hS a b h
     simp only [EqProof.check, hwt, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl⟩ := h
     exact CondEquiv.of_equiv (rewrite_correct_of_logos t (Node.checkedType_wellTyped hwt))
-  | case13 A t hwt =>
+  | case12 A t hwt =>
     intro hT hS a b h
     simp [EqProof.check, hwt] at h
-  | case14 A o t hwt =>
+  | case13 A o t hwt =>
     intro hT hS a b h
     simp only [EqProof.check, hwt, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl⟩ := h
     exact CondEquiv.of_equiv ((rewriteCert t o).2.equiv (Node.checkedType_wellTyped hwt))
-  | case15 A o t hwt =>
+  | case14 A o t hwt =>
     intro hT hS a b h
     simp [EqProof.check, hwt] at h
-  | case16 A p n m ok hc =>
+  | case15 A p n m ok hc =>
     intro hT hS a b h
     simp only [EqProof.check, hc, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl⟩ := h
     exact CondEquiv.of_equiv (ProvesEq.equiv (StaticProc.provesEq p _ _ (ok.get.2 hc)))
-  | case17 A p n m ok hc =>
+  | case16 A p n m ok hc =>
     intro hT hS a b h
     simp [EqProof.check, hc] at h
-  | case18 A n m c hwt =>
+  | case17 A n m c hwt =>
     intro hT hS a b h
     simp only [EqProof.check, hwt, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl⟩ := h
     exact CondEquiv.of_equiv (Certified.equiv c (Node.checkedType_wellTyped hwt))
-  | case19 A n m c hwt =>
+  | case18 A n m c hwt =>
     intro hT hS a b h
     simp [EqProof.check, hwt] at h
-  | case20 A h F q hc ih =>
+  | case19 A h F q hc ih =>
     intro hT hS a b hab
     simp only [EqProof.check, hc, ↓reduceIte, Option.some.injEq] at hab
     simp only [Bool.and_eq_true, beq_iff_eq] at hc
@@ -528,10 +476,10 @@ theorem check_sound (A : Array Node) (hT : ∀ l ∈ A.toList, HasBoolType l.toE
     obtain ⟨hIb, hIv⟩ := implies_valid hh hFb fun M hM hhM => hFv M hM (by simpa [Holds] using hhM)
     have := lit_sound (Φ := Holds A) hIb fun M hM _ => hIv M hM
     rw [hab] at this; exact this
-  | case21 A h F q hc _ =>
+  | case20 A h F q hc _ =>
     intro hT hS a b hab
     simp [EqProof.check, hc] at hab
-  | case22 A plan qs hc ih =>
+  | case21 A plan qs hc ih =>
     intro hT hS a b h
     simp only [EqProof.check, hc, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl⟩ := h
@@ -539,39 +487,39 @@ theorem check_sound (A : Array Node) (hT : ∀ l ∈ A.toList, HasBoolType l.toE
     rw [toEo_true]
     exact condEquiv_true (MultAbs.bool_type hc.1) fun M hM hA =>
       MultAbs.sound hM hc.1 (ih hT hS hc.2 M hM hA)
-  | case23 A plan qs hc _ =>
+  | case22 A plan qs hc _ =>
     intro hT hS a b hab
     simp [EqProof.check, hc] at hab
-  | case24 A =>
+  | case23 A =>
     rename_i _ _ _ l hl; simp at hl
-  | case25 A l ls q qs ihq ih =>
+  | case24 A l ls q qs ihq ih =>
     rename_i hT hS hf x hx
     simp only [EqProof.check.checkFalses, Bool.and_eq_true, beq_iff_eq] at hf
     rcases List.mem_cons.1 hx with rfl | hx
     · have := ihq hT hS _ _ hf.1; rwa [toEo_false] at this
     · exact ih hT hS hf.2 x hx
-  | case26 t A x h₁ h₂ =>
+  | case25 t A x h₁ h₂ =>
     rename_i _ _ hf _ _
     exfalso
     cases x <;> cases t <;> simp_all [EqProof.check.checkFalses]
-  | case27 A =>
+  | case26 A =>
     rename_i _ _ _ _ _ _ l hl
     simp at hl
-  | case28 A l ls q qs ihq ih =>
+  | case27 A l ls q qs ihq ih =>
     rename_i hT hS hc M hM hA x hx
     simp only [EqProof.check.checkLits, Bool.and_eq_true, beq_iff_eq] at hc
     rcases List.mem_cons.1 hx with rfl | hx
     · exact (lit_of_assumptionEq (ihq hT hS _ _ hc.1)).2 M hM hA
     · exact ih hT hS hc.2 M hM hA x hx
-  | case29 t A x h₁ h₂ =>
+  | case28 t A x h₁ h₂ =>
     rename_i _ _ hc _ _ _ _ _
     exfalso
     cases x <;> cases t <;> simp_all [EqProof.check.checkLits]
-  | case30 A cs i =>
+  | case29 A cs i =>
     rename_i _ _ ds h _
     simp only [EqProof.check.checkArgs, Option.some.injEq] at h
     subst h; simp
-  | case31 A cs rest i ih =>
+  | case30 A cs rest i ih =>
     rename_i hT hS ds h hcs
     simp only [EqProof.check.checkArgs, Option.bind_eq_bind, Option.bind_eq_some_iff,
       Option.some.injEq] at h
@@ -582,7 +530,7 @@ theorem check_sound (A : Array Node) (hT : ∀ l ∈ A.toList, HasBoolType l.toE
     refine List.Forall₂.cons ?_ (ih hT hS ds' hds' hcs)
     have hw := hcs _ (Array.mem_toList_iff.2 (Array.getElem_mem hi))
     exact CondEquiv.refl _ hw
-  | case32 A cs q rest i ihq ih =>
+  | case31 A cs q rest i ihq ih =>
     rename_i hT hS ds h hcs
     simp only [EqProof.check.checkArgs, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
     obtain ⟨c, hc, ⟨a, d⟩, hq, h⟩ := h

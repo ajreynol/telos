@@ -88,7 +88,7 @@ partial def bridge (a b : Node) : RwS (Option (Option EqProof)) := do
       for (c, d) in cs.zip ds do
         let some q ← bridge c d | return ← sameRw a b
         args := args.push q
-      return some (some (.congAt a args))
+      return some (some (.cong a args))
     else sameRw a b
   | _, _ => sameRw a b
 
@@ -114,7 +114,7 @@ partial def normSkolems (t : Node) : RwS (Node × Option EqProof) := do
     if !op.substOk then return (t, none)
     let rs ← cs.mapM normSkolems
     if rs.all (·.2.isNone) then return (t, none)
-    else return (.app op (rs.map (·.1)), some (.congAt t (rs.map (·.2))))
+    else return (.app op (rs.map (·.1)), some (.cong t (rs.map (·.2))))
   | _ => return (t, none)
 
 /-- A proof of `(a, b)`, for nodes that differ in their purification skolems,
@@ -134,7 +134,7 @@ partial def bridgeSkolems (a b : Node) : RwS (Option EqProof) := do
         else
           let some q ← bridgeSkolems c d | return ← direct
           args := args.push (some q)
-      return some (.congAt a args)
+      return some (.cong a args)
     else direct
   | _, _ => direct
 
@@ -145,7 +145,7 @@ partial def substOne (x y : Node) (p : EqProof) (t : Node) : Option EqProof :=
   match t with
   | .app _ cs =>
     let args := cs.map (substOne x y p)
-    if args.all (·.isNone) then none else some (.congAt t args)
+    if args.all (·.isNone) then none else some (.cong t args)
   | _ => none
 
 /-- Whether `x` occurs in `t` (each shared subterm visited once). -/
@@ -276,7 +276,7 @@ partial def extfSubst (eqs : Std.HashMap Key (Node × Nat))
       let args ← cs.mapM (extfSubst eqs minDepth maxDepth childDepth)
       if args.any Option.isSome then
         let ds := (cs.zip args).map fun (c, p) => (p.map (·.1)).getD c
-        result := some (.app op ds, .congAt t (args.map (·.map (·.2))))
+        result := some (.app op ds, .cong t (args.map (·.map (·.2))))
   let cur := (result.map (·.1)).getD t
   if depth ≥ minDepth then
     if let some (rhs, i) := eqs.get? ⟨cur⟩ then
@@ -468,7 +468,7 @@ def eagerBranch (c : Node) (i : Nat) : M (Node × Nat) := do
     let sel := Node.mkNode .ITE #[Node.mkBool pol, a, b]
     let pl : EqProof := .symm (.ofStatic (.stringContains x y) Node.mkTrue lem
       ⟨rfl, rfl, h.1, h.2.1, h.2.2⟩)
-    let ps : EqProof := .trans (.symm (.congAt lem #[some (.assume i), none, none])) pl
+    let ps : EqProof := .trans (.symm (.cong lem #[some (.assume i), none, none])) pl
     return ← litFact (.trans (.trans (← rwEq br) (.symm (← rwEq sel))) ps)
   throw "ill-typed containment"
 

@@ -79,16 +79,15 @@ theorem mem_of_any {lits : List Node} {l : Node} (h : lits.any (fun x => decide 
   obtain ⟨x, hx, rfl⟩ := h
   exact hx
 
-/-- The context of `certifyV` is good for reasons among the literals, closed. -/
-theorem good_of_lits {lits : List Node} {exp : Array Node} (ee : Uf.EE.EqualityEngine)
+/-- Reasons among the literals, closed, are good. -/
+theorem good_of_lits {lits : List Node} {exp : Array Node}
     (hT : ∀ l ∈ lits, HasBoolType l.toEo)
     (hsub : exp.all (fun l => lits.any (fun x => decide (x = l))) = true)
     (hcl : EqProof.closedAssumptions exp = true) :
-    Uf.EE.Good { ee, roots := lits.toArray, paths := Uf.EE.subtermPaths lits.toArray } exp := by
+    Uf.EE.Good exp := by
   have hs : ∀ l ∈ exp.toList, l ∈ lits := fun l hl =>
     mem_of_any ((Array.all_eq_true_iff_forall_mem.1 hsub) l (Array.mem_toList_iff.1 hl))
-  exact ⟨fun l hl => hT l (hs l hl), stable_of_closed hcl,
-    fun r hr => wellTyped_of_bool (hT r (by simpa using hr))⟩
+  exact ⟨fun l hl => hT l (hs l hl), stable_of_closed hcl⟩
 
 /-- **A conflict certified by the verified explanation refutes the literals.** -/
 theorem certifyV_sound {lits : List Node} {ee : Uf.EE.EqualityEngine} {p : Pending} {exp : Array Node}
@@ -105,7 +104,7 @@ theorem certifyV_sound {lits : List Node} {ee : Uf.EE.EqualityEngine} {p : Pendi
         simp only [Option.some.injEq] at h; subst h
         simp only [Bool.and_eq_true] at hg
         obtain ⟨⟨hsub, hneg⟩, hcl⟩ := hg
-        have hG := good_of_lits ee hT hsub hcl
+        have hG := good_of_lits hT hsub hcl
         have hH : Holds exp' M := fun l hl =>
           hall l (mem_of_any ((Array.all_eq_true_iff_forall_mem.1 hsub) l (Array.mem_toList_iff.1 hl)))
         exact not_both M lit (Uf.EE.explainLitV_sound hexp hG M hM hH) (hall _ (mem_of_any hneg))
@@ -127,7 +126,7 @@ theorem certifyV_sound {lits : List Node} {ee : Uf.EE.EqualityEngine} {p : Pendi
             simp only [Option.some.injEq] at h; subst h
             simp only [Bool.and_eq_true] at hg'
             obtain ⟨hsub, hcl⟩ := hg'
-            have hG := good_of_lits ee hT hsub hcl
+            have hG := good_of_lits hT hsub hcl
             have hH : Holds exp' M := fun l hl =>
               hall l (mem_of_any ((Array.all_eq_true_iff_forall_mem.1 hsub) l (Array.mem_toList_iff.1 hl)))
             rcases Uf.EE.runFull_sound hexp hG with he | hc
@@ -145,6 +144,7 @@ theorem certifyV_sound {lits : List Node} {ee : Uf.EE.EqualityEngine} {p : Pendi
     · simp at h
   | dt _ => simp [certifyV] at h
   | arith _ => simp [certifyV] at h
+  | arithClause => simp [certifyV] at h
   | sets _ _ => simp [certifyV] at h
   | strings _ _ => simp [certifyV] at h
   | quant => simp [certifyV] at h

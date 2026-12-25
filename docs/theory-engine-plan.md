@@ -901,7 +901,7 @@ agrees with cvc5's on 8 more of 300 `fuzz/pp.py --mixed` benchmarks.
 
 A conflict of the theory of datatypes, and a propagation whose explanation goes
 through its internal facts, are certified by the same certificates as UF's
-(`EqProof`), with five more steps:
+(`EqProof`), with four more steps:
 - `valid F cs`: a formula `F` proven by a CPC proof `cs` that Logos's checker
   accepts from the empty state. It is valid (`LogosFacts.checker_sound`).
   CPC's datatypes rules take their conclusion as their argument, so telos
@@ -909,9 +909,7 @@ through its internal facts, are certified by the same certificates as UF's
   `dt-cons-eq`, `dt-cons-eq-clash`, `dt-inst`, `dt_split`, `dt-cycle`,
   `dt-collapse-selector`, `dt-collapse-tester`,
   `dt-collapse-tester-singleton`;
-- `fromTrue`, `andElim`, `orElim`: Boolean reasoning on such formulas;
-- `congAt`: congruence on a term that no asserted literal has (one the theory
-  built), whose typing is checked instead.
+- `fromTrue`, `andElim`, `orElim`: Boolean reasoning on such formulas.
 
 The theory records how each internal fact was inferred, with its explanation.
 The builder (`EqBuild`) proves an edge whose reason is not an input literal
@@ -1769,9 +1767,11 @@ explained by the theory that propagated it (`d_propagationMap`: the shared
 solver's literals asserted to arithmetic are the equality engine's, and a SAT
 propagation is explained by its propagator), which fixed explanations that
 dropped such literals (and so conflict clauses that did not follow). The
-clause of an arithmetic lemma that the engine rewrites (oriented equalities)
-follows from the lemma's literals as the certificate has them, by their
-rewrites.
+clause of an arithmetic lemma is certified from its own literals, when a
+refutation uses it (`Arith.clauseCert`); only that of a row implication
+(`ARITH_ROW_IMPL`) has a certificate from the solver's state, for the lemma's
+literals before the engine rewrites them (oriented equalities), from which the
+clause follows by their rewrites.
 
 Testing: `fuzz/solve.py --theory strings` (QF_SLIA word equations with
 lengths). With the SAT solver, 100 benchmarks: 93 the same events as cvc5

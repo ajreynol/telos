@@ -91,8 +91,8 @@ def prove (id : String) (lem : Node) : Option EqProof := do
         continue
       if s != DType.mkSel T i j k then none
       -- `(sⱼ k) = (sⱼ t) = aⱼ`
-      args := args.push (some (.trans (.congAt s #[some pk]) (← collapse T i j t as[j]!)))
-    some (.eqTrue (.symm (.congAt r args)))
+      args := args.push (some (.trans (.cong s #[some pk]) (← collapse T i j t as[j]!)))
+    some (.eqTrue (.symm (.cong r args)))
   | "DATATYPES_INST", .app (.kind .IMPLIES) #[h, conc] =>
     -- `(= h conc)` by `dt-inst`, and `h`
     let v ← testerInst h conc
@@ -101,7 +101,7 @@ def prove (id : String) (lem : Node) : Option EqProof := do
     let (T, i, j, _) ← DType.selApp? s
     let (_, ci, cs) ← DType.consApp? c
     if ci != i || cs[j]? != some r then none
-    implies h conc (.trans (.congAt s #[some (.assume 0)]) (← collapse T i j c r))
+    implies h conc (.trans (.cong s #[some (.assume 0)]) (← collapse T i j c r))
   | _, _ => none
 
 end Telos.Solver.Datatypes.LemmaProof

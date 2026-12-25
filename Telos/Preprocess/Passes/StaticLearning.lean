@@ -237,10 +237,15 @@ def staticLemma (l : Node) : Option (Rw mkTrue) := do
   else
     let .app (.kind r) #[.app (.kind .ITE) #[c, a, b], k] := l | none
     let lift := if r == .GEQ then TRule.arithGeqIteLift else .arithLeqIteLift
-    let s ← byTemplate lift [c, a, b, k] l
-    let t := s.trans (rewriteCert s.1)
-    if t.1 == mkTrue then Rw.reverse mkTrue t
-    else (minMax l c a b k).bind (Rw.reverse mkTrue)
+    -- a bound of both branches: each comparison rewrites to `true`, whatever
+    -- the condition is, which is often large and need not be rewritten
+    let branches : Option (Rw l) := do
+      let s ← byTemplate lift [c, a, b, k] l
+      let holds (m : Node) : Option (Rw m) := some (rewriteCert m) |>.filter (·.1 == mkTrue)
+      let s ← s.next? fun m => Rw.congrArg m 1 holds
+      let s ← s.next? fun m => Rw.congrArg m 2 holds
+      s.next? (byTemplate .iteEqBranch [c, mkTrue])
+    (branches.orElse fun _ => minMax l c a b k).bind (Rw.reverse mkTrue)
 
 /-- The `static-learning` pass, with the bounds that non-clausal simplification's
 `ppAssert` saw. -/
@@ -256,10 +261,12 @@ def Pipeline.staticLearning {input : Node} (p : Pipeline input) (opts : PPOption
         conjs.foldl (init := s) fun s c =>
           let s := ufStaticLearning s c
           if opts.arithStaticLearning then arithStaticLearning s c else s
-    let lems := s.lemmas.toList.filterMap fun L =>
+    -- (the lemmas share a rewrite cache: they are about the same terms)
+    let visit (L : Node) : StateM Cache (Option (Rw mkTrue)) := do
       match staticLemma L with
-      | some r => some (r.trans (rewriteCert r.1 o opts.strictUserPatterns))
-      | none => Profile.time "static-learning" (fun _ => s!"unproven: {L.toSmtLib}") fun _ => none
+      | some r => return some (r.trans (← (rewriteCertCached · r.1 o opts.strictUserPatterns)))
+      | none => return Profile.time "static-learning" (fun _ => s!"unproven: {L.toSmtLib}") fun _ => none
+    let (lems, _) := (s.lemmas.toList.filterMapM visit).run {}
     Pipeline.pushLemmas p (lems.flatMap splitLemma)
 
 end Telos.Preprocess

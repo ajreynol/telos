@@ -79,7 +79,8 @@ inductive Status where
 /-- What the solver sends out. -/
 inductive Output where
   /-- A lemma, with the certificate of its clause (refuting the negations of
-  its literals), if any. -/
+  its literals) if this needs the solver's state; otherwise its literals are
+  enough to make one, when a refutation uses it (`clauseCert`). -/
   | lemma (id : String) (lem : Node) (cert : Option LinCert := none)
   /-- A conflict, with its certificate, if any. -/
   | conflict (id : String) (exp : Node) (cert : Option LinCert := none)

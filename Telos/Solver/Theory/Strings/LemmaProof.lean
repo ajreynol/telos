@@ -58,7 +58,7 @@ def andIntro (F : Node) (ps : Array EqProof) : Option EqProof := do
   let .app (.kind .AND) ls := F | none
   if ls.size != ps.size then none
   let t := Node.mkNode .AND (ls.map fun _ => Node.mkTrue)
-  some (.trans (.congAt F (ps.map some)) (.rw t))
+  some (.trans (.cong F (ps.map some)) (.rw t))
 
 /-- Check a proof of `(lem, true)`. -/
 def checked (lem : Node) (p : EqProof) : Option EqProof :=
@@ -180,7 +180,7 @@ def proveBase (id : String) (lem : Node) (o : NodeOrder := {}) : Option Need := 
     let p1 ← viaRw o (Node.eqNode k t) eq (.eqTrue pk)
     let lk := Node.mkNode .STRING_LENGTH #[k]
     let lt := Node.mkNode .STRING_LENGTH #[t]
-    let pl : EqProof := .congAt lk #[some pk]
+    let pl : EqProof := .cong lk #[some pk]
     let p2 ← (viaRw o (Node.eqNode lk lt) ceq (.eqTrue pl)).orElse fun _ => do
       -- (the lengths of the proxies of constants as theirs)
       let mut q := pl

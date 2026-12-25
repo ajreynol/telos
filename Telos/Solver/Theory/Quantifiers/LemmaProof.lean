@@ -18,7 +18,7 @@ are valid. `prove l` gives an `EqProof` of `(l.lem, true)` from no assumptions:
   (`QUANTIFIERS_GT_PURIFY`): `skolem_intro`;
 - the congruence of two terms the equality engine has disequal
   (`QUANTIFIERS_TDB_DEQ_CONG`): under the equalities of their arguments,
-  congruence on nodes (`EqProof.implies`, `EqProof.congAt`);
+  congruence on nodes (`EqProof.implies`, `EqProof.cong`);
 - an alpha-equivalence `(= q' q)` (`QUANTIFIERS_REDUCE_ALPHA_EQ`): `refl` when
   the two have the same CPC term (they differ in their annotations), else
   `alpha_equiv` of each to its canonical variables, then the order of the
@@ -207,7 +207,7 @@ def prove (l : Quantifiers.Lemma) : Option EqProof := do
       else
         args := args.push (some (.fromTrue (.andElim j (.assume 0))))
         j := j + 1
-    let p := EqProof.implies ante conc (.congAt a0 args)
+    let p := EqProof.implies ante conc (.cong a0 args)
     if EqProof.check #[] p == some (l.lem, Node.mkTrue) then return p
     none
   -- An alpha-equivalence. With aligned binders, prove the equality of the

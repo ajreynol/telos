@@ -27,14 +27,12 @@ The rules, with the conclusion each gives:
   `(x, false)` if it is `(not x)`, and `(l, true)` otherwise;
 - `symm p`: `(b, a)` from `p : (a, b)`;
 - `trans p q`: `(a, c)` from `p : (a, b)` and `q : (b, c)`;
-- `cong src args`: `(t, s)` for `t = (op c₁ … cₙ)` the node at the path `src`
-  below an assumption, and `s = (op d₁ … dₙ)`, where `dᵢ = cᵢ` if the `i`-th
-  argument proof is `none`, and `p : (cᵢ, dᵢ)` if it is `some p`. The path makes
-  `t` a subterm of a well-typed assumption, through operators whose children are
-  well typed when they are, so `t` is well typed. `op` must allow congruence
-  (`AppShape.substCongruent`), and its children must be well typed when the
-  application is (`Op.childrenTypedOfParent`), for the arguments without a
-  proof;
+- `cong t args`: `(t, s)` for `t = (op c₁ … cₙ)` and `s = (op d₁ … dₙ)`, where
+  `dᵢ = cᵢ` if the `i`-th argument proof is `none`, and `p : (cᵢ, dᵢ)` if it is
+  `some p`. `t` must be well typed, which is checked by the type it keeps
+  (`Node.checkedType`). `op` must allow congruence (`AppShape.substCongruent`),
+  and its children must be well typed when the application is
+  (`Op.childrenTypedOfParent`), for the arguments without a proof;
 - `eqTrue p`: `((= a b), true)` from `p : (a, b)`;
 - `hole F` is a pending internal fact. The checker rejects it until the
   builder replaces it with a proof of `F` (`EqBuild.fillHoles`).
@@ -42,8 +40,6 @@ The rules, with the conclusion each gives:
 - `andElim i p`: `(lᵢ, true)` from `p : ((and l₁ … lₙ), true)`;
 - `orElim k p qs`: `(lₖ, true)` from `p : ((or l₁ … lₙ), true)` and, in order,
   proofs `qs` of `(lᵢ, false)` for each `i ≠ k`;
-- `congAt t args`: `cong` for the application `t` given as such, rather than by
-  a path, when it is well typed (which is then checked);
 - `rw t`: `(t, s)` for `s` the rewrite of `t` (`Telos.rewrite`), when `t` is
   well typed. The rewriter is verified (`rewrite_correct`), so this holds in
   every model. It relates a lemma, as a theory states it, to its rewritten form,
@@ -58,24 +54,17 @@ The rules, with the conclusion each gives:
 
 namespace Telos.Solver
 
-/-- A path to a subterm: an assumption, and child indices from it. -/
-structure SubPath where
-  root : Nat
-  path : List Nat
-  deriving Inhabited, Repr
-
 inductive EqProof where
   | assume (i : Nat)
   | symm (p : EqProof)
   | trans (p q : EqProof)
-  | cong (src : SubPath) (args : Array (Option EqProof))
+  | cong (t : Node) (args : Array (Option EqProof))
   | eqTrue (p : EqProof)
   /-- Placeholder for a lazy string inference. Never accepted by `check`. -/
   | hole (F : Node)
   | fromTrue (p : EqProof)
   | andElim (i : Nat) (p : EqProof)
   | orElim (k : Nat) (p : EqProof) (qs : List EqProof)
-  | congAt (t : Node) (args : Array (Option EqProof))
   | rw (t : Node)
   /-- `t` and its rewrite in the node order `o` (`Telos.rewrite t o`). -/
   | rwAt (o : NodeOrder) (t : Node)
@@ -115,18 +104,6 @@ def assumptionEq (l : Node) : Node × Node :=
   | .app (.kind .NOT) cs => if h : cs.size = 1 then (cs[0], Node.mkFalse) else (l, Node.mkTrue)
   | _ => (l, Node.mkTrue)
 
-/-- The subterm at `path` below `t`, through operators whose children are well
-typed when they are. -/
-def follow : Node → List Nat → Option Node
-  | t, [] => some t
-  | .app op cs, i :: is =>
-    if op.childrenTypedOfParent then
-      match cs[i]? with
-      | some c => follow c is
-      | none => none
-    else none
-  | _, _ :: _ => none
-
 /-- The assumptions are closed, as Logos's checker asks of each (`__eo_is_closed`):
 checked on the nodes, by the free-variable scan (`QuantFreeVars.closed`). -/
 def closedAssumptions (A : Array Node) : Bool :=
@@ -140,9 +117,8 @@ def check (A : Array Node) : EqProof → Option (Node × Node)
     let (a, b) ← check A p
     let (b', c) ← check A q
     if b == b' then some (a, c) else none
-  | .cong src args => do
-    let root ← A[src.root]?
-    let t ← follow root src.path
+  | .cong t args => do
+    if !t.checkedType.isSome then none
     let .app op cs := t | none
     if !op.substOk then none
     if args.size != cs.size then none
@@ -167,13 +143,6 @@ def check (A : Array Node) : EqProof → Option (Node × Node)
     if ls.size < 2 then none
     let l ← ls[k]?
     if checkFalses A (ls.toList.eraseIdx k) qs then some (l, Node.mkTrue) else none
-  | .congAt t args => do
-    if !t.checkedType.isSome then none
-    let .app op cs := t | none
-    if !op.substOk then none
-    if args.size != cs.size then none
-    let ds ← checkArgs A cs args.toList 0
-    some (t, .app op ds.toArray)
   | .rw t => if t.checkedType.isSome then some (t, Telos.rewrite t) else none
   | .rwAt o t => if t.checkedType.isSome then some (t, Telos.rewrite t o) else none
   | .staticT _ n m ok => if ok.get.1 then some (n, m) else none

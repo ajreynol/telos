@@ -369,7 +369,10 @@ def arithOutput (o : Arith.Output) : EngineM Unit := do
       let fr := (← get).ee.freshIds
       let proof : Uf.EE.PCM (Option EqProof) :=
         fun c => (if id == "ARITH_EQUIV_ATOM" then equivAtomProof { ao with fresh := fr } lem else none, c)
-      modifyInPlace fun s => { s with satLemmaQueue := s.satLemmaQueue.push (lem, false, cert.map .arith, proof),
+      let kind := match cert with
+        | some p => some (.arith p)
+        | none => if id == "ARITH_EQUIV_ATOM" then none else some .arithClause
+      modifyInPlace fun s => { s with satLemmaQueue := s.satLemmaQueue.push (lem, false, kind, proof),
                                       outputUsed := true, lemmasAdded := true }
     else
       modifyInPlace fun s => { s with lemmaSent := true, lemmaQueue := s.lemmaQueue.push lem, lemmasAdded := true }

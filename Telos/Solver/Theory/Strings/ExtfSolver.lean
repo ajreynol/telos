@@ -201,10 +201,18 @@ def checkExtfInference (n nr c : Node) (info : ExtfInfo) (infos : Std.HashMap Ke
   let eqr ← rw (Node.eqNode nr c)
   if let .app (.kind .EQUAL) #[a, _] := eqr then
     if a.typeHint == some .string then
-      if let some r := Preprocess.strEqualityExt eqr then
-        if r.1 != eqr then
-          let conc ← rw r.1
-          let _ ← sendInternalInference info.exp conc "STRINGS_EXTF_EQ_REW"
+      let ext ← match (← st).eqExt.get? ⟨eqr⟩ with
+        | some ext => pure ext
+        | none => do
+          let ext := (Preprocess.strEqualityExt eqr).map (·.1) |>.filter (· != eqr)
+          modifyStrings fun s =>
+            let m := s.eqExt
+            let s := { s with eqExt := {} }
+            { s with eqExt := (if m.size > maxRewrites then {} else m).insert ⟨eqr⟩ ext }
+          pure ext
+      if let some e := ext then
+        let conc ← rw e
+        let _ ← sendInternalInference info.exp conc "STRINGS_EXTF_EQ_REW"
   return (info, ctns)
 
 /-- `ExtfSolver::checkExtfEval` at effort 0 or 1. -/

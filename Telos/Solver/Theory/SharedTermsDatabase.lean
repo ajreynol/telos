@@ -139,17 +139,4 @@ def preNotifySharedFact (atom : Node) : EngineM Unit := do
   modify fun s => { s with atomNotified := s.atomNotified.insert ⟨atom⟩,
                            sharedLog := s.sharedLog.push (.atomNotified ⟨atom⟩) }
 
-/-- Add a registered atom to the roots of the explanations. -/
-def addRoot (atom : Node) : EngineM Unit := do
-  -- take the array and the map out of the state, so that they are updated in place
-  let (atoms, paths) ← modifyGet fun s => ((s.atoms, s.atomPaths), { s with atoms := #[], atomPaths := {} })
-  let atoms := atoms.push atom
-  let paths := Uf.EE.subtermPaths atoms paths (atoms.size - 1)
-  modify fun s => { s with atoms, atomPaths := paths }
-
-/-- The context of the verified explanations. -/
-def exCtx : EngineM Uf.EE.ExCtx := do
-  let s ← get
-  return { ee := s.ee, roots := s.atoms, paths := s.atomPaths }
-
 end Telos.Solver

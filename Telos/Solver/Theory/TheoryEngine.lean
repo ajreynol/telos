@@ -340,7 +340,6 @@ def replayInput : Input → EngineM Unit
       if !(← get).registered.contains ⟨atom⟩ then
         emit (.prereg k atom)
         modify fun s => { s with registered := s.registered.insert ⟨atom⟩, registerLog := s.registerLog.push ⟨atom⟩ }
-        addRoot atom
         preRegisterAtom atom
   | .assert k T lit => do
     endCheckCall true
@@ -391,8 +390,8 @@ def replayInput : Input → EngineM Unit
   | .explain k lit => do
     endCheckCall false
     raiseTo k
-    -- the verified explanation, with the roots the asserted literals
-    match Uf.EE.explainLitV (← exCtx) lit with
+    -- the verified explanation
+    match Uf.EE.explainLitV (← get).ee lit with
     | some exp => emit (.explain k lit (Uf.EE.mkAnd exp))
     | none =>
       modify fun s => { s with unverifiedExplains := s.unverifiedExplains + 1 }
@@ -452,28 +451,24 @@ def certifies (lits : List Node) (A : Array Node) (p : EqProof) : Bool :=
 
 /-- **Certify a conflict** with the verified explanations
 (`Telos/Solver/Theory/Uf/Explain.lean`): its explanation, if the reasons are among the
-literals `lits` (which are the roots, for the typing of applications) and
-closed, and, for a propagation, the negation of the literal is among them too.
+literals `lits` and closed, and, for a propagation, the negation of the literal
+is among them too.
 (`verification/TelosProofs/Solver/Solve.lean`: then no well-formed model
 satisfies `lits`.) -/
 def certifyV (lits : List Node) (ee : Uf.EE.EqualityEngine) : Pending → Option (Array Node)
   | .prop lit =>
-    let roots := lits.toArray
-    let C : Uf.EE.ExCtx := { ee, roots, paths := Uf.EE.subtermPaths roots }
-    match Uf.EE.explainLitV C lit with
+    match Uf.EE.explainLitV ee lit with
     | some exp =>
       if exp.all (fun l => lits.any (fun x => decide (x = l))) &&
           lits.any (fun x => decide (x = negate lit)) && EqProof.closedAssumptions exp then some exp
       else none
     | none => none
   | .constants a b =>
-    let roots := lits.toArray
-    let C : Uf.EE.ExCtx := { ee, roots, paths := Uf.EE.subtermPaths roots }
     match ee.nodeIds.get? ⟨a⟩, ee.nodeIds.get? ⟨b⟩ with
     | some i, some j =>
-      if C.node i == a && C.node j == b &&
+      if ee.node i == a && ee.node j == b &&
           ((a == Node.mkTrue && b == Node.mkFalse) || (a == Node.mkFalse && b == Node.mkTrue)) then
-        match Uf.EE.runFull C i j with
+        match Uf.EE.runFull ee i j with
         | some exp =>
           if exp.all (fun l => lits.any (fun x => decide (x = l))) && EqProof.closedAssumptions exp then
             some exp
@@ -481,7 +476,7 @@ def certifyV (lits : List Node) (ee : Uf.EE.EqualityEngine) : Pending → Option
         | none => none
       else none
     | _, _ => none
-  | .dt _ | .arith _ | .sets .. | .strings .. => none
+  | .dt _ | .arith _ | .arithClause | .sets .. | .strings .. => none
   | .quant .. => none
   | .distinct .. | .distinctModel .. => none
 
@@ -501,9 +496,9 @@ where explainPendingC (s : State) : Pending → Array Node × Uf.EE.PCM (Except 
   | .constants a b =>
     let exp := ((Uf.EE.explainLit (Node.eqNode a b)).run { congruenceKinds := Uf.congruenceKind, value := fun _ => none }
       |>.run s.ee).1
-    (exp, Uf.EE.conflictOfConstants s.ee s.asserted exp a b)
+    (exp, Uf.EE.conflictOfConstants s.ee exp a b)
   | .dt cf => (#[], Uf.EE.conflictOfDt s.ee s.asserted cf)
-  | .arith _ => (#[], pure (.error "a conflict of linear arithmetic, outside the SAT solver"))
+  | .arith _ | .arithClause => (#[], pure (.error "a conflict of linear arithmetic, outside the SAT solver"))
   | .sets id conf => (#[], Uf.EE.conflictOfSets s.ee s.asserted id conf)
   | .strings id ps => (#[], Uf.EE.conflictOfStrings s.ee s.asserted id ps)
   | .quant .. => (#[], pure (.error "a lemma of the quantifiers engine is not a conflict"))
@@ -515,7 +510,7 @@ def Pending.event (k : Nat) (exp : Array Node) : Pending → Event
   | .prop lit => .explain k lit (Uf.EE.mkAnd exp)
   | .constants _ _ => .conflict k .THEORY_BUILTIN "EQ_CONSTANT_MERGE" (Uf.EE.mkAnd exp)
   | .dt cf => .conflict k .THEORY_DATATYPES cf.id (Uf.EE.mkAnd exp)
-  | .arith _ => .conflict k .THEORY_ARITH "" (Uf.EE.mkAnd exp)
+  | .arith _ | .arithClause => .conflict k .THEORY_ARITH "" (Uf.EE.mkAnd exp)
   | .sets id _ => .conflict k .THEORY_SETS id (Uf.EE.mkAnd exp)
   | .strings id _ => .conflict k .THEORY_STRINGS id (Uf.EE.mkAnd exp)
   | .quant .. => .conflict k .THEORY_QUANTIFIERS "" (Uf.EE.mkAnd exp)

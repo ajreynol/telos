@@ -6,7 +6,7 @@ import Telos.Solver.Theory.Uf.Explain
 
 `EE.qFull C n x y` (`Telos/Solver/Theory/Uf/Explain.lean`) appends reasons to the state's
 output. If it succeeds, then for every set of literals `L` that contains the
-output and is *good* (Boolean, with a stable condition, and well-typed roots),
+output and is *good* (Boolean, with a stable condition),
 the terms of `x` and `y` are equal in every well-formed model of `L`
 (`qFull_sound`). Likewise for the argument prefixes of internal nodes
 (`qArgs_sound`), position by position.
@@ -16,8 +16,8 @@ at fuel `n` give those of the edges and steps at fuel `n`, which give those of
 the queries at fuel `n + 1`. The claims hold whatever the engine's state: they
 rest only on the checks the explanation makes:
 - an asserted edge: its reason relates its terms (`assume_sound`);
-- a congruence edge: the application at `cur` is well typed (a path from a
-  root), its arguments are related as the explanations of the arguments say
+- a congruence edge: the application at `cur` is well typed (by the type it
+  keeps, `Node.checkedType`), its arguments are related as the explanations of the arguments say
   (`argsMatch`), so congruence under a stable condition relates the
   applications (`shape_condCongr`);
 - a reflexivity edge: `(= a b)` is well typed and `a`, `b` are related, so it
@@ -38,15 +38,13 @@ set_option linter.unusedSectionVars false
 
 variable [LogosFacts]
 
-/-- `L` is good for `C`: Boolean literals with a stable condition, and
-well-typed roots. -/
-structure Good (C : ExCtx) (L : Array Node) : Prop where
+/-- `L` is good: Boolean literals with a stable condition. -/
+structure Good (L : Array Node) : Prop where
   bool : ∀ l ∈ L.toList, HasBoolType l.toEo
   stable : StableCond (Holds L)
-  roots : ∀ r ∈ C.roots.toList, r.WellTyped
 
 /-- The claim of a query between terms. -/
-def FullOk (C : ExCtx) (L : Array Node) (x y : Nat) : Prop :=
+def FullOk (C : EqualityEngine) (L : Array Node) (x y : Nat) : Prop :=
   x = y ∨ CondEquiv (Holds L) (C.node x).toEo (C.node y).toEo
 
 def RelOk (L : Array Node) : Rel → Prop
@@ -61,8 +59,8 @@ def Ext (s : ExState) (L : Array Node) : Prop := ∀ l ∈ s.out.toList, l ∈ L
 def Sub (s s' : ExState) : Prop := ∀ l ∈ s.out.toList, l ∈ s'.out.toList
 
 /-- The caches hold proven claims, for every good extension of the output. -/
-def Inv (C : ExCtx) (s : ExState) : Prop :=
-  ∀ L, Ext s L → Good C L →
+def Inv (C : EqualityEngine) (s : ExState) : Prop :=
+  ∀ L, Ext s L → Good L →
     (∀ x y, s.fullCache.contains (x, y) = true → FullOk C L x y) ∧
     (∀ x y rs, s.argsCache.get? (x, y) = some rs → RelsOk L rs)
 
@@ -74,7 +72,7 @@ theorem sub_trans {a b c : ExState} (h₁ : Sub a b) (h₂ : Sub b c) : Sub a c 
 theorem ext_of_sub {s s' : ExState} {L : Array Node} (h : Sub s s') (hL : Ext s' L) : Ext s L :=
   fun l hl => hL l (h l hl)
 
-theorem inv_of_sub {C : ExCtx} {s s' : ExState} (hI : Inv C s) (h : Sub s s')
+theorem inv_of_sub {C : EqualityEngine} {s s' : ExState} (hI : Inv C s) (h : Sub s s')
     (hf : s'.fullCache = s.fullCache) (ha : s'.argsCache = s.argsCache) : Inv C s' := by
   intro L hL hG
   rw [hf, ha]
@@ -82,7 +80,7 @@ theorem inv_of_sub {C : ExCtx} {s s' : ExState} (hI : Inv C s) (h : Sub s s')
 
 /-! ## Claims -/
 
-theorem fullOk_trans {C : ExCtx} {L : Array Node} {x y z : Nat} (h₁ : FullOk C L x y)
+theorem fullOk_trans {C : EqualityEngine} {L : Array Node} {x y z : Nat} (h₁ : FullOk C L x y)
     (h₂ : FullOk C L y z) : FullOk C L x z := by
   rcases h₁ with rfl | h₁
   · exact h₂
@@ -90,14 +88,14 @@ theorem fullOk_trans {C : ExCtx} {L : Array Node} {x y z : Nat} (h₁ : FullOk C
     · exact .inr h₁
     · exact .inr (h₁.trans h₂)
 
-theorem fullOk_symm {C : ExCtx} {L : Array Node} {x y : Nat} (h : FullOk C L x y) :
+theorem fullOk_symm {C : EqualityEngine} {L : Array Node} {x y : Nat} (h : FullOk C L x y) :
     FullOk C L y x := by
   rcases h with rfl | h
   · exact .inl rfl
   · exact .inr (condEquiv_symm h)
 
 /-- A path whose steps hold, chained from `x` to `y`, makes `x` and `y` equal. -/
-theorem chain_sound {C : ExCtx} {L : Array Node} :
+theorem chain_sound {C : EqualityEngine} {L : Array Node} :
     ∀ (x : Nat) (path : List (Nat × Nat × Edge)) (y : Nat), chainOk x path y = true →
       (∀ st ∈ path, FullOk C L st.1 st.2.1) → FullOk C L x y
   | x, [], y, h, _ => by
@@ -154,7 +152,7 @@ theorem foldr_compose_sound {L : Array Node} :
 /-! ## Edges -/
 
 /-- An asserted edge: its reason, among `L`, relates its terms. -/
-theorem assumption_edge {C : ExCtx} {L : Array Node} (hG : Good C L) {r : Node} (hr : r ∈ L.toList)
+theorem assumption_edge {C : EqualityEngine} {L : Array Node} (hG : Good L) {r : Node} (hr : r ∈ L.toList)
     {cur next : Nat}
     (h : (EqProof.assumptionEq r == (C.node cur, C.node next) ||
       EqProof.assumptionEq r == (C.node next, C.node cur)) = true) : FullOk C L cur next := by
@@ -171,19 +169,6 @@ theorem typeof_eq_bool_of_ne {T U : SmtType} (h : __smtx_typeof_eq T U ≠ SmtTy
   by_cases hT : T = SmtType.None <;> by_cases hTU : T = U <;>
     simp_all [native_ite, native_Teq]
 
-/-- A term reached from a root is well typed. -/
-theorem typedBelowRoot_wellTyped {C : ExCtx} {L : Array Node} (hG : Good C L) {t : Node}
-    (h : C.typedBelowRoot t = true) : t.WellTyped := by
-  unfold ExCtx.typedBelowRoot at h
-  split at h
-  · rename_i p _
-    split at h
-    · rename_i r hr
-      have hf : EqProof.follow r p.path = some t := by simpa using h
-      exact follow_wellTyped r p.path t hf (hG.roots r (mem_of_getElem? hr))
-    · simp at h
-  · simp at h
-
 /-- A well-typed equality is Boolean. -/
 theorem hasBoolType_of_eq_wellTyped {a b : Node} (h : (Node.eqNode a b).WellTyped) :
     HasBoolType (mkEq a.toEo b.toEo) := by
@@ -197,11 +182,11 @@ theorem hasBoolType_of_eq_wellTyped {a b : Node} (h : (Node.eqNode a b).WellType
 
 /-- A reflexivity edge: a well-typed `(= a b)`, with `a` and `b` related, is
 `true`. -/
-theorem refl_edge {C : ExCtx} {L : Array Node} (hG : Good C L) {a b : Node}
-    (ht : C.typedBelowRoot (Node.eqNode a b) = true)
+theorem refl_edge {L : Array Node} {a b : Node}
+    (ht : (Node.eqNode a b).checkedType.isSome = true)
     (hab : a = b ∨ CondEquiv (Holds L) a.toEo b.toEo) :
     CondEquiv (Holds L) (Node.eqNode a b).toEo Node.mkTrue.toEo := by
-  have hb := hasBoolType_of_eq_wellTyped (typedBelowRoot_wellTyped hG ht)
+  have hb := hasBoolType_of_eq_wellTyped (Node.checkedType_wellTyped ht)
   rw [show (Node.eqNode a b).toEo = mkEq a.toEo b.toEo from toEo_eqNode a b, toEo_true]
   refine condEquiv_true hb fun M hM hH => ?_
   rcases hab with rfl | hab
@@ -236,14 +221,14 @@ theorem argsMatch_forall₂ {L : Array Node} {cs ds : Array Node} {rs : List Rel
     obtain ⟨rfl, rfl⟩ := hi
     exact hok
 
-/-- A congruence edge between applications: the application `t` is reached
-from a root, its operator allows congruence, and the arguments are related as
+/-- A congruence edge between applications: the application `t` is well typed,
+its operator allows congruence, and the arguments are related as
 the explanations of the arguments say. -/
-theorem congruence_edge {C : ExCtx} {L : Array Node} (hG : Good C L) {op : Op} {cs ds : Array Node}
+theorem congruence_edge {L : Array Node} (hG : Good L) {op : Op} {cs ds : Array Node}
     {rs : List Rel} (hsh : op.eoShape.substCongruent = true) (hc : op.childrenTypedOfParent = true)
-    (ht : C.typedBelowRoot (.app op cs) = true) (hm : argsMatch cs ds rs = true) (hrs : RelsOk L rs) :
+    (ht : (Node.app op cs).checkedType.isSome = true) (hm : argsMatch cs ds rs = true) (hrs : RelsOk L rs) :
     CondEquiv (Holds L) (Node.app op cs).toEo (Node.app op ds).toEo := by
-  have hwt := typedBelowRoot_wellTyped hG ht
+  have hwt := Node.checkedType_wellTyped ht
   have hcs := ChildTyping.children_wellTyped hc hwt
   have hrel := argsMatch_forall₂ hm hrs hcs
   rw [Node.toEo_app, Node.toEo_app]
@@ -291,22 +276,22 @@ theorem ite_f {α : Sort _} {c : Bool} {a b : α} (h : ¬ c = true) : (if c = tr
   simp [h]
 
 /-- The claims of the queries at fuel `n`. -/
-def QF (C : ExCtx) (n : Nat) : Prop :=
+def QF (C : EqualityEngine) (n : Nat) : Prop :=
   ∀ x y s s', qFull C n x y s = some ((), s') → Inv C s →
-    Inv C s' ∧ Sub s s' ∧ ∀ L, Ext s' L → Good C L → FullOk C L x y
+    Inv C s' ∧ Sub s s' ∧ ∀ L, Ext s' L → Good L → FullOk C L x y
 
-def QA (C : ExCtx) (n : Nat) : Prop :=
+def QA (C : EqualityEngine) (n : Nat) : Prop :=
   ∀ x y s rs s', qArgs C n x y s = some (rs, s') → Inv C s →
-    Inv C s' ∧ Sub s s' ∧ ∀ L, Ext s' L → Good C L → RelsOk L rs
+    Inv C s' ∧ Sub s s' ∧ ∀ L, Ext s' L → Good L → RelsOk L rs
 
 /-- A query that does not change the state's cache keeps the invariant. -/
-theorem inv_push {C : ExCtx} {s : ExState} (hI : Inv C s) (r : Node) :
+theorem inv_push {C : EqualityEngine} {s : ExState} (hI : Inv C s) (r : Node) :
     Inv C { s with out := s.out.push r } :=
   inv_of_sub hI (fun l hl => by simp [hl]) rfl rfl
 
-theorem preArgs_sound {C : ExCtx} {n : Nat} (hF : QF C n) (hA : QA C n) (f₁ f₂ : FunApp) (k : Nat)
+theorem preArgs_sound {C : EqualityEngine} {n : Nat} (hF : QF C n) (hA : QA C n) (f₁ f₂ : FunApp) (k : Nat)
     (s s' : ExState) (rs : List Rel) (h : preArgs C n f₁ f₂ k s = some (rs, s')) (hI : Inv C s) :
-    Inv C s' ∧ Sub s s' ∧ ∀ L, Ext s' L → Good C L → RelsOk L rs := by
+    Inv C s' ∧ Sub s s' ∧ ∀ L, Ext s' L → Good L → RelsOk L rs := by
   unfold preArgs at h
   cases hty : f₁.type
   · simp only [hty] at h
@@ -339,7 +324,7 @@ theorem bind_failure {α β : Type} {f : α → ExM β} {s s' : ExState} {b : β
   rw [Ne, bind_eq_some']; rintro ⟨_, _, h, _⟩; simp [fail_apply] at h
 
 /-- The relation of the last arguments, from their query. -/
-theorem last_rel {C : ExCtx} {L : Array Node} {x y : Nat} (h : FullOk C L x y) :
+theorem last_rel {C : EqualityEngine} {L : Array Node} {x y : Nat} (h : FullOk C L x y) :
     RelOk L (if (x == y) = true then Rel.same else .eq (C.node x) (C.node y)) := by
   split
   · trivial
@@ -348,16 +333,16 @@ theorem last_rel {C : ExCtx} {L : Array Node} {x y : Nat} (h : FullOk C L x y) :
     · exact absurd (by simp [heq]) hne
     · exact hc
 
-theorem edgeFull_sound {C : ExCtx} {n : Nat} (hF : QF C n) (hA : QA C n) (cur next : Nat) (e : Edge)
+theorem edgeFull_sound {C : EqualityEngine} {n : Nat} (hF : QF C n) (hA : QA C n) (cur next : Nat) (e : Edge)
     (s s' : ExState) (h : edgeFull C n cur next e s = some ((), s')) (hI : Inv C s) :
-    Inv C s' ∧ Sub s s' ∧ ∀ L, Ext s' L → Good C L → FullOk C L cur next := by
+    Inv C s' ∧ Sub s s' ∧ ∀ L, Ext s' L → Good L → FullOk C L cur next := by
   unfold edgeFull at h
   cases he : e.type <;> rw [he] at h <;> dsimp only at h
   · -- congruence
-    cases hf₁ : C.app cur with
+    cases hf₁ : C.app? cur with
     | none => rw [hf₁] at h; exact absurd h (by simp [fail_apply])
     | some f₁ =>
-    cases hf₂ : C.app next with
+    cases hf₂ : C.app? next with
     | none => rw [hf₁, hf₂] at h; exact absurd h (by simp [fail_apply])
     | some f₂ =>
     rw [hf₁, hf₂] at h
@@ -380,7 +365,7 @@ theorem edgeFull_sound {C : ExCtx} {n : Nat} (hF : QF C n) (hA : QA C n) (cur ne
     by_cases hsh : (!op.substOk) = true
     · rw [ite_t hsh] at h; exact absurd h bind_failure
     rw [ite_f hsh] at h
-    by_cases hty : (!C.typedBelowRoot (Node.app op cs)) = true
+    by_cases hty : (!(Node.app op cs).checkedType.isSome) = true
     · rw [ite_t hty] at h; exact absurd h bind_failure
     rw [ite_f hty] at h
     rw [bind_eq_some'] at h
@@ -400,7 +385,8 @@ theorem edgeFull_sound {C : ExCtx} {n : Nat} (hF : QF C n) (hA : QA C n) (cur ne
     subst hop'
     have hsh' : op.eoShape.substCongruent = true ∧ op.childrenTypedOfParent = true := by
       simpa [Op.substOk_eq] using hsh
-    have hty' : C.typedBelowRoot (.app op cs) = true := by simpa using hty
+    have hty' : (Node.app op cs).checkedType.isSome = true := by
+      simpa only [Bool.not_eq_true', Bool.not_eq_false] using hty
     have hm' := (by simpa using hm : argsMatch cs ds _ = true)
     rw [hcur, hnext]
     refine congruence_edge hG hsh'.1 hsh'.2 hty' hm' ?_
@@ -420,8 +406,8 @@ theorem edgeFull_sound {C : ExCtx} {n : Nat} (hF : QF C n) (hA : QA C n) (cur ne
       exact assumption_edge hG (hL _ (by simp)) hab
     · rw [ite_f hab] at h; exact absurd h (by simp [fail_apply])
   · -- reflexivity
-    generalize hk : (if (cur == C.ee.trueId) = true then next else cur) = k at h
-    cases hf : C.app k with
+    generalize hk : (if (cur == C.trueId) = true then next else cur) = k at h
+    cases hf : C.app? k with
     | none => rw [hf] at h; exact absurd h (by simp [fail_apply])
     | some f =>
     rw [hf] at h
@@ -429,45 +415,45 @@ theorem edgeFull_sound {C : ExCtx} {n : Nat} (hF : QF C n) (hA : QA C n) (cur ne
     by_cases h₁ : (f.type != AppType.equality) = true
     · rw [ite_t h₁] at h; exact absurd h bind_failure
     rw [ite_f h₁] at h
-    by_cases htrue : (C.node C.ee.trueId != Node.mkTrue) = true
+    by_cases htrue : (C.node C.trueId != Node.mkTrue) = true
     · rw [ite_t htrue] at h; exact absurd h bind_failure
     rw [ite_f htrue] at h
     by_cases heq : (C.node k != Node.eqNode (C.node f.a) (C.node f.b)) = true
     · rw [ite_t heq] at h; exact absurd h bind_failure
     rw [ite_f heq] at h
-    by_cases hty : (!C.typedBelowRoot (C.node k)) = true
+    by_cases hty : (!(C.node k).checkedType.isSome) = true
     · rw [ite_t hty] at h; exact absurd h bind_failure
     rw [ite_f hty] at h
-    by_cases hend : (!(cur == C.ee.trueId || next == C.ee.trueId)) = true
+    by_cases hend : (!(cur == C.trueId || next == C.trueId)) = true
     · rw [ite_t hend] at h; exact absurd h bind_failure
     rw [ite_f hend] at h
     obtain ⟨hI₁, hS₁, hC₁⟩ := hF _ _ _ _ h hI
     refine ⟨hI₁, hS₁, fun L hL hG => ?_⟩
-    have htrue' : C.node C.ee.trueId = Node.mkTrue := by simpa using htrue
+    have htrue' : C.node C.trueId = Node.mkTrue := by simpa using htrue
     have heq' : C.node k = Node.eqNode (C.node f.a) (C.node f.b) := by simpa using heq
-    have hty' : C.typedBelowRoot (Node.eqNode (C.node f.a) (C.node f.b)) = true := by
-      rw [← heq']; simpa using hty
+    have hty' : (Node.eqNode (C.node f.a) (C.node f.b)).checkedType.isSome = true := by
+      rw [← heq']; simpa only [Bool.not_eq_true', Bool.not_eq_false] using hty
     have hab : C.node f.a = C.node f.b ∨
         CondEquiv (Holds L) (C.node f.a).toEo (C.node f.b).toEo := by
       rcases hC₁ L hL hG with h' | h'
       · exact .inl (by rw [h'])
       · exact .inr h'
-    have hc := refl_edge hG hty' hab
+    have hc := refl_edge hty' hab
     rw [← heq', ← htrue'] at hc
-    by_cases hct : cur = C.ee.trueId
+    by_cases hct : cur = C.trueId
     · have : k = next := by rw [← hk]; simp [hct]
       subst this
       rw [hct]; exact .inr (condEquiv_symm hc)
     · have : k = cur := by rw [← hk]; simp [hct]
       subst this
-      have hnt : next = C.ee.trueId := by simpa [hct] using hend
+      have hnt : next = C.trueId := by simpa [hct] using hend
       rw [hnt]; exact .inr hc
   · -- constants
     exact absurd h (by simp [fail_apply])
 
-theorem stepsFull_sound {C : ExCtx} {n : Nat} (hF : QF C n) (hA : QA C n) :
+theorem stepsFull_sound {C : EqualityEngine} {n : Nat} (hF : QF C n) (hA : QA C n) :
     ∀ (path : List (Nat × Nat × Edge)) (s s' : ExState), stepsFull C n path s = some ((), s') →
-      Inv C s → Inv C s' ∧ Sub s s' ∧ ∀ L, Ext s' L → Good C L →
+      Inv C s → Inv C s' ∧ Sub s s' ∧ ∀ L, Ext s' L → Good L →
         ∀ st ∈ path, FullOk C L st.1 st.2.1
   | [], s, s', h, hI => by
     unfold stepsFull at h
@@ -485,28 +471,28 @@ theorem stepsFull_sound {C : ExCtx} {n : Nat} (hF : QF C n) (hA : QA C n) :
     · exact hC₁ L (ext_of_sub hS₂ hL) hG
     · exact hC₂ L hL hG st hst
 
-theorem edgeArgs_sound {C : ExCtx} {n : Nat} (hF : QF C n) (hA : QA C n) (cur next : Nat) (e : Edge)
+theorem edgeArgs_sound {C : EqualityEngine} {n : Nat} (hF : QF C n) (hA : QA C n) (cur next : Nat) (e : Edge)
     (s s' : ExState) (rs : List Rel) (h : edgeArgs C n cur next e s = some (rs, s')) (hI : Inv C s) :
-    Inv C s' ∧ Sub s s' ∧ ∀ L, Ext s' L → Good C L → RelsOk L rs := by
+    Inv C s' ∧ Sub s s' ∧ ∀ L, Ext s' L → Good L → RelsOk L rs := by
   unfold edgeArgs at h
   by_cases hty : (e.type != MergeReason.congruence) = true
   · rw [ite_t hty] at h; exact absurd h bind_failure
   rw [ite_f hty] at h
-  cases hf₁ : C.app cur with
+  cases hf₁ : C.app? cur with
   | none => rw [hf₁] at h; exact absurd h (by simp [fail_apply])
   | some f₁ =>
-  cases hf₂ : C.app next with
+  cases hf₂ : C.app? next with
   | none => rw [hf₁, hf₂] at h; exact absurd h (by simp [fail_apply])
   | some f₂ =>
   rw [hf₁, hf₂] at h
   dsimp only at h
   -- the prefix: the explanation of internal nodes, or nothing for the same operator
   have key : ∀ (m : ExM (List Rel)) (pre : List Rel → Prop),
-      (∀ s₁ ps, m s = some (ps, s₁) → Inv C s₁ ∧ Sub s s₁ ∧ ∀ L, Ext s₁ L → Good C L → RelsOk L ps) →
+      (∀ s₁ ps, m s = some (ps, s₁) → Inv C s₁ ∧ Sub s s₁ ∧ ∀ L, Ext s₁ L → Good L → RelsOk L ps) →
       (do let pre ← m; qFull C n f₁.b f₂.b
           pure (pre ++ [if (f₁.b == f₂.b) = true then Rel.same else Rel.eq (C.node f₁.b) (C.node f₂.b)])) s =
         some (rs, s') →
-      Inv C s' ∧ Sub s s' ∧ ∀ L, Ext s' L → Good C L → RelsOk L rs := by
+      Inv C s' ∧ Sub s s' ∧ ∀ L, Ext s' L → Good L → RelsOk L rs := by
     intro m _ hm h
     rw [bind_eq_some'] at h
     obtain ⟨pre, s₁, h₁, h⟩ := h
@@ -521,7 +507,7 @@ theorem edgeArgs_sound {C : ExCtx} {n : Nat} (hF : QF C n) (hA : QA C n) (cur ne
     · exact hC₁ L (ext_of_sub hS₂ hL) hG r hr
     · simp only [List.mem_singleton] at hr; subst hr
       exact last_rel (hC₂ L hL hG)
-  by_cases hp : (C.app f₁.a).isSome = true
+  by_cases hp : (C.app? f₁.a).isSome = true
   · rw [ite_t hp] at h
     exact key _ (fun _ => True) (fun s₁ ps h₁ => hA _ _ _ _ _ h₁ hI) h
   rw [ite_f hp] at h
@@ -533,10 +519,10 @@ theorem edgeArgs_sound {C : ExCtx} {n : Nat} (hF : QF C n) (hA : QA C n) (cur ne
     exact ⟨hI, sub_refl _, fun _ _ _ r hr => by simp at hr⟩
   · rw [ite_f ha] at h; exact absurd h bind_failure
 
-theorem stepsArgs_sound {C : ExCtx} {n : Nat} (hF : QF C n) (hA : QA C n) :
+theorem stepsArgs_sound {C : EqualityEngine} {n : Nat} (hF : QF C n) (hA : QA C n) :
     ∀ (path : List (Nat × Nat × Edge)) (s s' : ExState) (steps : List (List Rel)),
       stepsArgs C n path s = some (steps, s') →
-      Inv C s → Inv C s' ∧ Sub s s' ∧ ∀ L, Ext s' L → Good C L → ∀ st ∈ steps, RelsOk L st
+      Inv C s → Inv C s' ∧ Sub s s' ∧ ∀ L, Ext s' L → Good L → ∀ st ∈ steps, RelsOk L st
   | [], s, s', steps, h, hI => by
     unfold stepsArgs at h
     simp only [pure_apply, Option.some.injEq, Prod.mk.injEq] at h
@@ -558,7 +544,7 @@ theorem stepsArgs_sound {C : ExCtx} {n : Nat} (hF : QF C n) (hA : QA C n) :
     · exact hC₂ L hL hG st hst
 
 /-- The queries between terms at fuel `n + 1`. -/
-theorem qFull_succ {C : ExCtx} {n : Nat} (hF : QF C n) (hA : QA C n) : QF C (n + 1) := by
+theorem qFull_succ {C : EqualityEngine} {n : Nat} (hF : QF C n) (hA : QA C n) : QF C (n + 1) := by
   intro x y s s' h hI
   rw [qFull] at h
   by_cases hxy : (x == y) = true
@@ -578,7 +564,7 @@ theorem qFull_succ {C : ExCtx} {n : Nat} (hF : QF C n) (hA : QA C n) : QF C (n +
     obtain ⟨-, rfl⟩ := h
     exact ⟨hI, sub_refl _, fun L hL hG => (hI L hL hG).1 x y hc⟩
   rw [ite_f hc] at h
-  cases hp : findPath C.ee x y with
+  cases hp : findPath C x y with
   | none => rw [hp] at h; exact absurd h (by simp [fail_apply])
   | some path =>
   rw [hp] at h
@@ -592,7 +578,7 @@ theorem qFull_succ {C : ExCtx} {n : Nat} (hF : QF C n) (hA : QA C n) : QF C (n +
   obtain ⟨-, rfl⟩ := h
   obtain ⟨hI₂, hS₂, hC₂⟩ := stepsFull_sound hF hA _ _ _ h₂ hI
   have hchain : chainOk x path.toList y = true := by simpa using hch
-  have hclaim : ∀ L, Ext s₂ L → Good C L → FullOk C L x y := fun L hL hG =>
+  have hclaim : ∀ L, Ext s₂ L → Good L → FullOk C L x y := fun L hL hG =>
     chain_sound x path.toList y hchain fun st hst => hC₂ L hL hG st (List.mem_reverse.2 hst)
   refine ⟨?_, hS₂, hclaim⟩
   intro L hL hG
@@ -606,7 +592,7 @@ theorem qFull_succ {C : ExCtx} {n : Nat} (hF : QF C n) (hA : QA C n) : QF C (n +
   · exact hf a b hab
 
 /-- The queries between internal nodes at fuel `n + 1`. -/
-theorem qArgs_succ {C : ExCtx} {n : Nat} (hF : QF C n) (hA : QA C n) : QA C (n + 1) := by
+theorem qArgs_succ {C : EqualityEngine} {n : Nat} (hF : QF C n) (hA : QA C n) : QA C (n + 1) := by
   intro x y s rs s' h hI
   rw [qArgs] at h
   rw [bind_eq_some'] at h
@@ -623,7 +609,7 @@ theorem qArgs_succ {C : ExCtx} {n : Nat} (hF : QF C n) (hA : QA C n) : QA C (n +
   | none =>
   rw [hc] at h
   dsimp only at h
-  cases hp : findPath C.ee x y with
+  cases hp : findPath C x y with
   | none => rw [hp] at h; exact absurd h (by simp [fail_apply])
   | some path =>
   rw [hp] at h
@@ -651,7 +637,7 @@ theorem qArgs_succ {C : ExCtx} {n : Nat} (hF : QF C n) (hA : QA C n) : QA C (n +
   simp only [pure_apply, Option.some.injEq, Prod.mk.injEq] at h
   obtain ⟨rfl, rfl⟩ := h
   obtain ⟨hI₂, hS₂, hC₂⟩ := stepsArgs_sound hF hA _ _ _ _ h₂ hI
-  have hclaim : ∀ L, Ext s₂ L → Good C L → RelsOk L rs₁ := fun L hL hG =>
+  have hclaim : ∀ L, Ext s₂ L → Good L → RelsOk L rs₁ := fun L hL hG =>
     foldr_compose_sound steps.dropLast first rs₁ hfold
       (hC₂ L hL hG first (List.mem_of_getLast? hl))
       (fun st hst => hC₂ L hL hG st (List.dropLast_subset _ hst))
@@ -669,7 +655,7 @@ theorem qArgs_succ {C : ExCtx} {n : Nat} (hF : QF C n) (hA : QA C n) : QA C (n +
   · exact ha a b rs' hab
 
 /-- **The queries are sound**, at every fuel. -/
-theorem queries_sound (C : ExCtx) : ∀ n, QF C n ∧ QA C n
+theorem queries_sound (C : EqualityEngine) : ∀ n, QF C n ∧ QA C n
   | 0 => ⟨fun _ _ _ _ h => by rw [qFull] at h; exact absurd h (by simp [fail_apply]),
           fun _ _ _ _ _ h => by rw [qArgs] at h; exact absurd h (by simp [fail_apply])⟩
   | n + 1 =>
@@ -706,8 +692,8 @@ theorem mem_dedup {arr : Array Node} {l : Node} (h : l ∈ arr.toList) :
       · simp [h]
 
 /-- **A query from the empty state is sound**: its reasons make the terms equal. -/
-theorem runFull_sound {C : ExCtx} {x y : Nat} {exp : Array Node} (h : runFull C x y = some exp)
-    (hG : Good C exp) : FullOk C exp x y := by
+theorem runFull_sound {C : EqualityEngine} {x y : Nat} {exp : Array Node} (h : runFull C x y = some exp)
+    (hG : Good exp) : FullOk C exp x y := by
   unfold runFull at h
   simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, pure, Option.some.injEq] at h
   obtain ⟨⟨_, st⟩, hq, rfl⟩ := h
@@ -748,8 +734,8 @@ theorem eval_of_condEquiv_bool {L : Array Node} {t : Node} {b : Bool}
 
 /-- **A verified explanation is sound**: in every well-formed model of its
 reasons, the literal is true. -/
-theorem explainLitV_sound {C : ExCtx} {lit : Node} {exp : Array Node}
-    (h : explainLitV C lit = some exp) (hG : Good C exp) (M : SmtModel) (hM : model_wf M)
+theorem explainLitV_sound {C : EqualityEngine} {lit : Node} {exp : Array Node}
+    (h : explainLitV C lit = some exp) (hG : Good exp) (M : SmtModel) (hM : model_wf M)
     (hH : Holds exp M) : TrueIn M lit.toEo := by
   -- the predicate case, for an atom `atom` of polarity `pol` of `lit`
   have pred : ∀ atom pol, explainPredV C atom pol = some exp →
@@ -760,7 +746,7 @@ theorem explainLitV_sound {C : ExCtx} {lit : Node} {exp : Array Node}
     split at hp
     · rename_i i _
       dsimp only at hp
-      generalize hbdef : (if pol = true then C.ee.trueId else C.ee.falseId) = b at hp
+      generalize hbdef : (if pol = true then C.trueId else C.falseId) = b at hp
       split at hp
       · rename_i hg
         simp only [Bool.and_eq_true, beq_iff_eq, bne_iff_ne, ne_eq] at hg

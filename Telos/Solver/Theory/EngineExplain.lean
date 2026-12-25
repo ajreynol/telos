@@ -158,10 +158,10 @@ def rewriteClause (lit lit₀ : Node) : Option (Array Node × SatProof.Just) :=
     -- `(not a)` is `true` (`a` is `false`, assumption 0) or `false` (`a` is
     -- `true`); `a₀` the opposite (assumption 1)
     let q : EqProof := if pos then
-        let naTrue : EqProof := .trans (.congAt na #[some (.assume 0)]) (.rw (Node.notNode Node.mkFalse))
+        let naTrue : EqProof := .trans (.cong na #[some (.assume 0)]) (.rw (Node.notNode Node.mkFalse))
         .trans (.symm naTrue) (.trans same (.assume 1))
       else
-        let naFalse : EqProof := .trans (.congAt na #[some (isTrue 0 a)]) (.rw (Node.notNode Node.mkTrue))
+        let naFalse : EqProof := .trans (.cong na #[some (isTrue 0 a)]) (.rw (Node.notNode Node.mkTrue))
         .trans (.symm (isTrue 1 a₀)) (.trans (.symm same) naFalse)
     some (#[lit, negate lit₀], .theory A q)
   else

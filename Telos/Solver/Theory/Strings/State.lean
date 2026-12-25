@@ -213,6 +213,10 @@ structure State where
   extActive : Std.HashMap Key Bool := {}
   /-- `ExtfSolver::d_extfInferCache` (context dependent). -/
   extfInferCache : Std.HashSet Key := {}
+  /-- The extended rewrites of equalities (`Preprocess.strEqualityExt`) that
+  `checkExtfInference` made, which do not depend on the context: a term is
+  equal to the same constants again and again. -/
+  eqExt : Std.HashMap Key (Option Node) := {}
   /-- `CoreSolver::d_extDeq` (user context). -/
   extDeq : Std.HashSet Key := {}
   /-- `ExtTheory::d_ci_inactive` (user context): the terms inactive

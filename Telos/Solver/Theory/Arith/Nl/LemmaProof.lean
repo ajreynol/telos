@@ -54,7 +54,7 @@ partial def substProof (σ : Node → Option EqProof × Option Node) (t : Node) 
       else
         let args := rs.map (·.map (·.1))
         let cs' := (cs.zip rs).map fun (c, r) => (r.map (·.2)).getD c
-        some (.congAt t args, .app op cs')
+        some (.cong t args, .app op cs')
     | _ => none
 
 /-- The assumptions of a lemma `(=> h F)` as proofs: a conjunction's

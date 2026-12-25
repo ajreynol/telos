@@ -19,7 +19,6 @@ the certificate is the CPC fact `(= a b)`:
 - `andElim i`: `true_elim`, `and_elim i`, `true_intro`;
 - `orElim k`: `true_elim`, then `resolution` with each `(not lᵢ)` (from
   `false_elim`), and `true_intro`;
-- `congAt t`: as `cong`;
 - `rw t`: the CPC proof of the rewrite (`Proof.emitChain`), which fails if
   the rewrite has steps with no CPC proof (`Certified.semantic`);
 - `implies h F q`: `h` assumed, the steps of `q` from it, the fact `F` from
@@ -76,12 +75,6 @@ partial def emitEq (A : Array Node) (pos : Array Nat) : EqProof → EmitM Nat
     let a ← emitEq A pos p
     let b ← emitEq A pos q
     push ⟨.trans, [], [a, b], .step⟩
-  | .cong src args => do
-    let some root := A[src.root]? | throw "a path out of range"
-    let some t := EqProof.follow root src.path | throw "a path that leads nowhere"
-    let .app op cs := t | throw "a congruence on a non-application"
-    let eqs ← emitArgs A pos cs args.toList 0
-    congStep t op eqs
   | .eqTrue p => do let q ← emitEq A pos p; push ⟨.true_intro, [], [q], .step⟩
   | .hole _ => throw "unresolved internal fact in an equality proof"
   | .fromTrue p => do
@@ -106,7 +99,7 @@ partial def emitEq (A : Array Node) (pos : Array Nat) : EqProof → EmitM Nat
       let n ← push ⟨.false_elim, [], [e], .step⟩
       c ← push ⟨.resolution, [.node .mkTrue, .node ls[i]!], [c, n], .step⟩
     push ⟨.true_intro, [], [c], .step⟩
-  | .congAt t args => do
+  | .cong t args => do
     let .app op cs := t | throw "a congruence on a non-application"
     let eqs ← emitArgs A pos cs args.toList 0
     congStep t op eqs

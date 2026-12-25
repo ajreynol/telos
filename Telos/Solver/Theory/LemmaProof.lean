@@ -56,7 +56,7 @@ where
     | .app op cs =>
       let rs := cs.map normEqualities
       if rs.all (·.2.isNone) then (t, none)
-      else (.app op (rs.map (·.1)), some (.congAt t (rs.map (·.2))))
+      else (.app op (rs.map (·.1)), some (.cong t (rs.map (·.2))))
     | t => (t, none)
 
 /-- `t` rewritten, with its arithmetic equalities in normal form, and a proof of

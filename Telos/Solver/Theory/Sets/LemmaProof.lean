@@ -89,7 +89,7 @@ def atomProof (L : Array (Node × EqProof)) (t : Node) : Option EqProof :=
             let px ← eqProof L x x'
             let ps ← eqProof L s s'
             if px.isNone && ps.isNone then none
-            some (.trans (.congAt t #[px, ps]) p)
+            some (.trans (.cong t #[px, ps]) p)
         | _ => none
     | _ => none
 
@@ -105,7 +105,7 @@ partial def boolProof (A : Array Node) (L : Array (Node × EqProof)) (t : Node) 
       if k == .AND || k == .OR || k == .NOT then do
         let args := cs.map (boolProof A L)
         if args.all (·.isNone) then none
-        let q : EqProof := .congAt t args
+        let q : EqProof := .cong t args
         let (_, t') ← EqProof.check A q
         some (.trans q (.rw t'))
       else none
@@ -123,7 +123,7 @@ def prove (id : String) (lem : Node) (o : NodeOrder := {}) : Option EqProof := d
   | "SETS_PROXY_SINGLETON", .app (.kind .SET_MEMBER) #[e, k] =>
     let pk ← purifyEq k
     let s := Node.mkNode .SET_SINGLETON #[e]
-    let p1 : EqProof := .congAt lem #[none, some pk]
+    let p1 : EqProof := .cong lem #[none, some pk]
     let r ← memberRule e s
     checked lem (.trans p1 (.trans (.ofRw r) (.rw r.1)))
   | "SETS_CHOOSE_MEMBER", .app (.kind .OR) #[.app (.kind .EQUAL) #[a, .const (.emptySet E)], _] =>
@@ -144,7 +144,7 @@ def prove (id : String) (lem : Node) (o : NodeOrder := {}) : Option EqProof := d
         let .skolem .PURIFY #[s] := k | none
         let r ← memberRule x s
         let pb ← boolProof #[h] L r.1
-        some (.trans (.congAt conc #[none, some pk]) (.trans (.ofRw r) pb))
+        some (.trans (.cong conc #[none, some pk]) (.trans (.ofRw r) pb))
       | "SETS_DOWN_CLOSURE", _ =>
         -- `conc` is the rewrite of a membership in a set of the explanation
         L.findSome? fun (l, _) =>

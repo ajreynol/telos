@@ -26,11 +26,21 @@ builds, and every normal form is certified whatever the order.
 
 namespace Telos
 
-/-- The order of the keys of `FreshIds`: by hash (kept in each node). Two terms
-with the same hash of 64 bits would share an id, which is as good as any (the
-order is untrusted); telling them apart would compare each term looked up with
-the copy of it in the table. -/
-def keyCmp (a b : Key) : Ordering := compare a.node.hash b.node.hash
+/-- A term in the tables of the order, known by its hash (kept in each node).
+Two terms with the same hash of 64 bits would share an id, which is as good as
+any (the order is untrusted); telling them apart would compare each term looked
+up with the copy of it in the table. -/
+structure HashKey where
+  node : Node
+
+instance : BEq HashKey := ⟨fun a b => a.node.hash == b.node.hash⟩
+instance : Hashable HashKey := ⟨fun k => k.node.hash⟩
+
+/-- Ids of terms. -/
+abbrev IdTable := Std.HashMap HashKey Nat
+
+/-- The order of the keys of `FreshIds`: by hash, as `HashKey`. -/
+def keyCmp (a b : HashKey) : Ordering := compare a.node.hash b.node.hash
 
 /-- The ids of the terms created during solving. A persistent map (a balanced
 tree): orders taken during solving (by lemmas, models, contexts) share it, and
@@ -38,7 +48,7 @@ a later insert copies only a path of it, not the whole table, as a shared
 `Std.HashMap` would be. (Not `Lean.PersistentHashMap`: see
 `Telos/Frontend/NameMap.lean`.) -/
 structure FreshIds where
-  map : Std.TreeMap Key Nat keyCmp := {}
+  map : Std.TreeMap HashKey Nat keyCmp := {}
   /-- The number of entries: the next id (ids are only added, never changed). -/
   size : Nat := 0
   /-- Some keys are of terms that contain a product (`nlKey`). -/
@@ -47,10 +57,10 @@ structure FreshIds where
 
 namespace FreshIds
 
-@[inline] def find? (m : FreshIds) (k : Key) : Option Nat := m.map.get? k
-@[inline] def contains (m : FreshIds) (k : Key) : Bool := m.map.contains k
+@[inline] def find? (m : FreshIds) (k : HashKey) : Option Nat := m.map.get? k
+@[inline] def contains (m : FreshIds) (k : HashKey) : Bool := m.map.contains k
 /-- Add `k` with id `v` (`k` is not in `m`, as at every use). -/
-@[inline] def insert (m : FreshIds) (k : Key) (v : Nat) : FreshIds :=
+@[inline] def insert (m : FreshIds) (k : HashKey) (v : Nat) : FreshIds :=
   { m with map := m.map.insert k v, size := m.size + 1 }
 
 end FreshIds
@@ -62,10 +72,10 @@ structure NodeOrder where
   decl : Std.HashMap String Nat := {}
   /-- The nullary constructors, as terms, with the place of their names in the
   declarations: cvc5's parser creates their terms with their datatypes. -/
-  declNodes : Std.HashMap Key Nat := {}
+  declNodes : IdTable := {}
   /-- The other terms: of the input, in order of first occurrence, then those
   numbered after (`add`). -/
-  ids : Std.HashMap Key Nat := {}
+  ids : IdTable := {}
   /-- The number of terms of the input (the first ids). -/
   inputSize : Nat := 0
   /-- `ids` has keys of terms that contain a product (`nlKey`). -/
@@ -254,8 +264,7 @@ def ltStable (o : NodeOrder) (a b : Node) : Bool :=
 
 /-- `ids` with the `NONLINEAR_MULT` of `t` numbered, if `t` is a product whose
 one is not numbered yet (`nlKey`). -/
-def numberNl (ids : Std.HashMap Key Nat) (t : Node) (other : Std.HashMap Key Nat := {}) :
-    Std.HashMap Key Nat :=
+def numberNl (ids : IdTable) (t : Node) (other : IdTable := {}) : IdTable :=
   if !isProduct t then ids else
   let k := nlKey t
   if ids.contains ⟨k⟩ || other.contains ⟨k⟩ then ids else ids.insert ⟨k⟩ ids.size
@@ -264,7 +273,7 @@ def numberNl (ids : Std.HashMap Key Nat) (t : Node) (other : Std.HashMap Key Nat
 (the order in which cvc5's parser creates them). With `nl`, of nodes cvc5's
 rewriter built, also the `NONLINEAR_MULT` of their products (`numberNl`),
 which the parser's `MULT`s are not. -/
-partial def visit (ids : Std.HashMap Key Nat) (t : Node) (nl : Bool := false) : Std.HashMap Key Nat :=
+partial def visit (ids : IdTable) (t : Node) (nl : Bool := false) : IdTable :=
   if ids.contains ⟨t⟩ then (if nl then numberNl ids t else ids) else
   let ids := match t with
     | .app op cs =>
@@ -285,7 +294,7 @@ def add (o : NodeOrder) (t : Node) : NodeOrder :=
 /-- The order with the node that the rewriter builds for `t` numbered
 (`isRebuilt`), after the others. -/
 def extendRebuilt (o : NodeOrder) (t : Node) : NodeOrder :=
-  let k : Key := ⟨nlKey t⟩
+  let k : HashKey := ⟨nlKey t⟩
   if o.ids.contains k || o.fresh.contains k || o.overlay.contains k then o else
   let ov := o.overlay
   { o with overlay := { ov.insert k (o.fresh.size + ov.size) with nl := true } }
@@ -395,7 +404,7 @@ def parse (o : NodeOrder) (t : Node) : NodeOrder :=
 /-- The order with the nullary constructors at their names' places: those
 declared, `cons`, and those of the input (of instances of parametric datatypes). -/
 def withConstructors (o : NodeOrder) (cons : List Node) (consName : Node → Option String) : NodeOrder :=
-  let insert (m : Std.HashMap Key Nat) (c : Node) : Std.HashMap Key Nat :=
+  let insert (m : IdTable) (c : Node) : IdTable :=
     match (consName c).bind o.decl.get? with
     | some i => m.insert ⟨c⟩ i
     | none => m

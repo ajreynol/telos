@@ -107,7 +107,7 @@ def satExplainQuiet (lit : Node) (late : Array Node := #[]) : EngineM (Array Nod
   let fromSat (l : Node) : Bool :=
     let (a, p) := atomOf l
     asg.get? ⟨a⟩ == some p && !late.contains l && !given.contains ⟨l⟩
-  let (exp, steps) ← match (Uf.EE.explainLitV (← exCtx) lit).filter (·.all fromSat) with
+  let (exp, steps) ← match (Uf.EE.explainLitV (← get).ee lit).filter (·.all fromSat) with
     | some exp => pure (exp, #[])
     | none =>
       modify fun s => { s with unverifiedExplains := s.unverifiedExplains + 1 }
@@ -599,7 +599,7 @@ def baseClauses (p : PropState) : Option (Array BaseClause) :=
       | some (.input i) => some { clause, just := pure (some (.input i)) }
       | some (.theory cert) => some { clause, just := pure (cert.map fun (A, q) => .theory A q) }
       | some (.lemma cert) => some { clause, just := do return (← cert).map fun (F, q) => .lemma F q }
-      | some (.arith cert) => some { clause, just := pure (cert.map fun (A, q) => .arith A q) }
+      | some (.arith cert) => some { clause, just := fun c => ((cert ()).map fun (A, q) => .arith A q, c) }
       | some (.bv i) => some { clause, just := pure (some (.bv i)) }
       | none => some { clause }
     | .theory j => some { clause, just := fill j }

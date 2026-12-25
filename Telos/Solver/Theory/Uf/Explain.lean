@@ -2,7 +2,6 @@ import Std.Data.HashMap
 import Std.Data.HashSet
 import Telos.Solver.Theory.Uf.EqualityEngine
 import Telos.Solver.Theory.Uf.EqProof
-import Telos.Solver.Theory.Uf.EqPath
 
 /-!
 # Verified explanations
@@ -21,8 +20,7 @@ order. Each edge is justified on the spot:
   arguments. The engine curries applications, so the prefixes of arguments,
   the internal nodes, are explained position by position (`qArgs`). The
   argument terms found must be those of the applications, which must be
-  well typed: reached from an input literal (a root) along a path of operators
-  whose children are well typed when they are (`EqProof.follow`);
+  well typed, by the type that a node keeps (`Node.checkedType`);
 - a reflexivity edge, of `(= a b)` with `true`, by the explanation of `a` and
   `b`;
 - an edge of evaluated constants is not supported: the explanation fails.
@@ -76,25 +74,7 @@ abbrev ExM := StateT ExState Option
 /-- Fail (`failure`, as a plain function, which is simpler to reason about). -/
 def fail {α : Type} : ExM α := fun _ => none
 
-/-- What an explanation reads: the engine, the roots (input literals, for the
-typing of applications), and a path below a root to each of their subterms. -/
-structure ExCtx where
-  ee : EqualityEngine
-  roots : Array Node
-  paths : Std.HashMap Key SubPath
-
-def ExCtx.node (C : ExCtx) (i : Nat) : Node := C.ee.nodes[i]!
-
-def ExCtx.app (C : ExCtx) (i : Nat) : Option FunApp := C.ee.app? i
-
-/-- `t` is reached from a root along a path of operators whose children are
-well typed when they are. -/
-def ExCtx.typedBelowRoot (C : ExCtx) (t : Node) : Bool :=
-  match C.paths.get? ⟨t⟩ with
-  | some p => match C.roots[p.root]? with
-    | some r => EqProof.follow r p.path == some t
-    | none => false
-  | none => false
+def EqualityEngine.node (C : EqualityEngine) (i : Nat) : Node := C.nodes[i]!
 
 /-- The path is a chain from `x` to `y`. -/
 def chainOk : Nat → List (Nat × Nat × Edge) → Nat → Bool
@@ -113,12 +93,12 @@ def argsMatch (cs ds : Array Node) (rs : List Rel) : Bool :=
 
 mutual
   /-- Explain the equality of the terms of the nodes `x` and `y`. -/
-  def qFull (C : ExCtx) : Nat → Nat → Nat → ExM Unit
+  def qFull (C : EqualityEngine) : Nat → Nat → Nat → ExM Unit
     | 0, _, _ => fail
     | n + 1, x, y => do
       if x == y then return
       if (← get).fullCache.contains (x, y) then return
-      let some path := findPath C.ee x y | fail
+      let some path := findPath C x y | fail
       if !chainOk x path.toList y then fail
       stepsFull C n path.toList.reverse
       modify fun s => { s with fullCache := s.fullCache.insert (x, y) }
@@ -127,7 +107,7 @@ mutual
   /-- The relations of the first arguments of two applications with `k`
   arguments, from their first parts `f₁.a` and `f₂.a`: the left side of an
   equality, the operator (for one argument), or the prefix. -/
-  def preArgs (C : ExCtx) (n : Nat) (f₁ f₂ : FunApp) (k : Nat) : ExM (List Rel) :=
+  def preArgs (C : EqualityEngine) (n : Nat) (f₁ f₂ : FunApp) (k : Nat) : ExM (List Rel) :=
     match f₁.type with
     | .equality => do
       qFull C n f₁.a f₂.a
@@ -139,7 +119,7 @@ mutual
   termination_by (n, 2, 0)
 
   /-- The steps of a path between terms, the last first. -/
-  def stepsFull (C : ExCtx) (n : Nat) : List (Nat × Nat × Edge) → ExM Unit
+  def stepsFull (C : EqualityEngine) (n : Nat) : List (Nat × Nat × Edge) → ExM Unit
     | [] => pure ()
     | (cur, next, e) :: rest => do
       edgeFull C n cur next e
@@ -147,7 +127,7 @@ mutual
   termination_by l => (n, 4, l.length)
 
   /-- One edge between the terms of `cur` and `next`. -/
-  def edgeFull (C : ExCtx) (n : Nat) (cur next : Nat) (e : Edge) : ExM Unit :=
+  def edgeFull (C : EqualityEngine) (n : Nat) (cur next : Nat) (e : Edge) : ExM Unit :=
     match e.type with
     | .equality => do
       let ab := EqProof.assumptionEq e.reason
@@ -155,15 +135,15 @@ mutual
         modify fun s => { s with out := s.out.push e.reason }
       else fail
     | .congruence => do
-      let some f₁ := C.app cur | fail
-      let some f₂ := C.app next | fail
+      let some f₁ := C.app? cur | fail
+      let some f₂ := C.app? next | fail
       let t := C.node cur
       let u := C.node next
       let .app op cs := t | fail
       let .app op' ds := u | fail
       if op != op' then fail
       if !op.substOk then fail
-      if !C.typedBelowRoot t then fail
+      if !t.checkedType.isSome then fail
       -- the arguments: a prefix (or the operator, or the left side of an
       -- equality), and the last
       let pre ← preArgs C n f₁ f₂ cs.size
@@ -171,24 +151,24 @@ mutual
       let last := if f₁.b == f₂.b then Rel.same else .eq (C.node f₁.b) (C.node f₂.b)
       if !argsMatch cs ds (pre ++ [last]) then fail
     | .reflexivity => do
-      let eqId := if cur == C.ee.trueId then next else cur
-      let some f := C.app eqId | fail
+      let eqId := if cur == C.trueId then next else cur
+      let some f := C.app? eqId | fail
       if f.type != .equality then fail
-      if C.node C.ee.trueId != Node.mkTrue then fail
+      if C.node C.trueId != Node.mkTrue then fail
       if C.node eqId != Node.eqNode (C.node f.a) (C.node f.b) then fail
-      if !C.typedBelowRoot (C.node eqId) then fail
-      if !(cur == C.ee.trueId || next == C.ee.trueId) then fail
+      if !(C.node eqId).checkedType.isSome then fail
+      if !(cur == C.trueId || next == C.trueId) then fail
       qFull C n f.a f.b
     | .constants => fail
   termination_by (n, 3, 0)
 
   /-- Explain the equality of the argument prefixes of the internal nodes `x`
   and `y`: the relation of each position. -/
-  def qArgs (C : ExCtx) : Nat → Nat → Nat → ExM (List Rel)
+  def qArgs (C : EqualityEngine) : Nat → Nat → Nat → ExM (List Rel)
     | 0, _, _ => fail
     | n + 1, x, y => do
       if let some rs := (← get).argsCache.get? (x, y) then return rs
-      let some path := findPath C.ee x y | fail
+      let some path := findPath C x y | fail
       if !chainOk x path.toList y then fail
       let steps ← stepsArgs C n path.toList.reverse
       -- compose the steps, from the start of the path
@@ -200,7 +180,7 @@ mutual
   termination_by n => (n, 1, 0)
 
   /-- The steps of a path between internal nodes, the last first. -/
-  def stepsArgs (C : ExCtx) (n : Nat) : List (Nat × Nat × Edge) → ExM (List (List Rel))
+  def stepsArgs (C : EqualityEngine) (n : Nat) : List (Nat × Nat × Edge) → ExM (List (List Rel))
     | [] => pure []
     | (cur, next, e) :: rest => do
       let r ← edgeArgs C n cur next e
@@ -210,11 +190,11 @@ mutual
 
   /-- One congruence edge between internal nodes: the relation of each
   argument position. -/
-  def edgeArgs (C : ExCtx) (n : Nat) (cur next : Nat) (e : Edge) : ExM (List Rel) := do
+  def edgeArgs (C : EqualityEngine) (n : Nat) (cur next : Nat) (e : Edge) : ExM (List Rel) := do
     if e.type != .congruence then fail
-    let some f₁ := C.app cur | fail
-    let some f₂ := C.app next | fail
-    let pre ← if (C.app f₁.a).isSome then qArgs C n f₁.a f₂.a
+    let some f₁ := C.app? cur | fail
+    let some f₂ := C.app? next | fail
+    let pre ← if (C.app? f₁.a).isSome then qArgs C n f₁.a f₂.a
       else if f₁.a == f₂.a then pure [] else fail
     qFull C n f₁.b f₂.b
     let last := if f₁.b == f₂.b then Rel.same else .eq (C.node f₁.b) (C.node f₂.b)
@@ -225,11 +205,7 @@ end
 /-- Enough fuel for the explanations of an engine: the depth of the recursion
 is at most its number of nodes (cvc5's equality graph is a forest, and each
 recursion goes to older edges). -/
-def ExCtx.fuel (C : ExCtx) : Nat := C.ee.nodes.size + 2
-
-/-- The context of the explanations of `ee`, with the roots `roots`. -/
-def exCtx (ee : EqualityEngine) (roots : Array Node) : ExCtx :=
-  { ee, roots, paths := subtermPaths roots }
+def EqualityEngine.fuel (C : EqualityEngine) : Nat := C.nodes.size + 2
 
 /-- The atom and polarity of a literal. -/
 def litAtom (lit : Node) : Node × Bool :=
@@ -239,24 +215,24 @@ def litAtom (lit : Node) : Node × Bool :=
 
 /-- Run a query from the empty state: its reasons, without duplicates, in
 order. -/
-def runFull (C : ExCtx) (x y : Nat) : Option (Array Node) := do
+def runFull (C : EqualityEngine) (x y : Nat) : Option (Array Node) := do
   let ((), st) ← qFull C C.fuel x y ExState.empty
   return st.out.foldl (fun acc a => if acc.contains a then acc else acc.push a) #[]
 
 /-- The reasons of `(= l r)`. -/
-def explainEqV (C : ExCtx) (l r : Node) : Option (Array Node) :=
-  match C.ee.nodeIds.get? ⟨l⟩, C.ee.nodeIds.get? ⟨r⟩ with
+def explainEqV (C : EqualityEngine) (l r : Node) : Option (Array Node) :=
+  match C.nodeIds.get? ⟨l⟩, C.nodeIds.get? ⟨r⟩ with
   | some i, some j => if C.node i == l && C.node j == r && l != r then runFull C i j else none
   | _, _ => none
 
 /-- The reasons of `(not (= l r))`: a disequality propagated by a trigger, the
 merge of the equality with `false`. -/
-def explainDiseqV (C : ExCtx) (l r : Node) : Option (Array Node) :=
-  match C.ee.nodeIds.get? ⟨l⟩, C.ee.nodeIds.get? ⟨r⟩ with
+def explainDiseqV (C : EqualityEngine) (l r : Node) : Option (Array Node) :=
+  match C.nodeIds.get? ⟨l⟩, C.nodeIds.get? ⟨r⟩ with
   | some i, some j =>
-    match C.ee.diseqReasons.get? (i, j) with
+    match C.diseqReasons.get? (i, j) with
     | some (lo, hi) =>
-      match C.ee.deducedReasons[lo]? with
+      match C.deducedReasons[lo]? with
       | some (x, y) =>
         if hi == lo + 1 && C.node x == Node.eqNode l r && C.node y == Node.mkFalse then runFull C x y
         else none
@@ -265,10 +241,10 @@ def explainDiseqV (C : ExCtx) (l r : Node) : Option (Array Node) :=
   | _, _ => none
 
 /-- The reasons of a predicate's value. -/
-def explainPredV (C : ExCtx) (atom : Node) (pol : Bool) : Option (Array Node) :=
-  match C.ee.nodeIds.get? ⟨atom⟩ with
+def explainPredV (C : EqualityEngine) (atom : Node) (pol : Bool) : Option (Array Node) :=
+  match C.nodeIds.get? ⟨atom⟩ with
   | some i =>
-    let b := if pol then C.ee.trueId else C.ee.falseId
+    let b := if pol then C.trueId else C.falseId
     if C.node b == Node.mkBool pol && C.node i == atom && i != b then runFull C i b else none
   | none => none
 
@@ -277,7 +253,7 @@ def explainPredV (C : ExCtx) (atom : Node) (pol : Bool) : Option (Array Node) :=
 duplicates, in order; `none` if the verified explanation does not apply (a
 reflexive equality, a disequality from several reasons, a merge of evaluated
 constants, or a failed check). -/
-def explainLitV (C : ExCtx) (lit : Node) : Option (Array Node) :=
+def explainLitV (C : EqualityEngine) (lit : Node) : Option (Array Node) :=
   let (atom, pol) := litAtom lit
   match atom with
   | .app (.kind .EQUAL) cs =>

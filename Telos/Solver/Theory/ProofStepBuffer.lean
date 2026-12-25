@@ -57,22 +57,16 @@ def proofOf (i : Nat) : M EqProof := do
   return p
 
 /-- `q`, a proof from the known facts `A` (as assumptions), with each of them
-replaced by its certificate `pf`: a proof from the assumptions of the proof. A
-congruence below a known fact (`EqProof.cong`) is at its term instead. -/
+replaced by its certificate `pf`: a proof from the assumptions of the proof. -/
 partial def substFacts (A : Array Node) (pf : Array EqProof) : EqProof → EqProof
   | .assume i => pf[i]?.getD (.assume i)
   | .symm p => .symm (substFacts A pf p)
   | .trans p q => .trans (substFacts A pf p) (substFacts A pf q)
-  | .cong src args =>
-    let args := args.map (·.map (substFacts A pf))
-    match A[src.root]?.bind (EqProof.follow · src.path) with
-    | some t => .congAt t args
-    | none => .cong src args
   | .eqTrue p => .eqTrue (substFacts A pf p)
   | .fromTrue p => .fromTrue (substFacts A pf p)
   | .andElim i p => .andElim i (substFacts A pf p)
   | .orElim k p qs => .orElim k (substFacts A pf p) (qs.map (substFacts A pf))
-  | .congAt t args => .congAt t (args.map (·.map (substFacts A pf)))
+  | .cong t args => .cong t (args.map (·.map (substFacts A pf)))
   | .multAbs plan qs => .multAbs plan (qs.map (substFacts A pf))
   -- (closed: `implies` is checked under its own assumption)
   | p => p
@@ -82,7 +76,7 @@ partial def substFacts (A : Array Node) (pf : Array EqProof) : EqProof → EqPro
 def toTrue (F : Node) (p : EqProof) : EqProof :=
   match F with
   | .app (.kind .EQUAL) #[_, _] => .eqTrue p
-  | .app (.kind .NOT) #[_] => .trans (.congAt F #[some p]) (.rw (Node.notNode Node.mkFalse))
+  | .app (.kind .NOT) #[_] => .trans (.cong F #[some p]) (.rw (Node.notNode Node.mkFalse))
   | _ => p
 
 /-- Modus ponens: a proof of `(X, true)` from one of `(L, true)` for
@@ -92,7 +86,7 @@ def mp (L : Node) (pL pF : EqProof) : M (Node × EqProof) := do
   let .app (.kind .IMPLIES) #[F, X] := L | throw "modus ponens on a non-implication"
   let t := Node.mkNode .IMPLIES #[Node.mkTrue, X]
   if (← rewriteC t) != (← rewriteC X) then throw "modus ponens that the rewriter does not undo"
-  let q : EqProof := .trans (.symm (.congAt L #[some (toTrue F pF), none])) pL
+  let q : EqProof := .trans (.symm (.cong L #[some (toTrue F pF), none])) pL
   return (X, .trans (.trans (← rwEq X) (.symm (← rwEq t))) q)
 
 /-- The conclusion `C` of a lemma `L = (=> F₁ (=> F₂ … C))`, with a proof `pL` of
@@ -150,7 +144,7 @@ def notOrElimProof : List Node → Nat → EqProof → Option EqProof
     let m := DeMorgan.rhs false a b cs
     if h : DeMorgan.BoolArgs a b cs then
       -- `((not (or a b cs)), true)`, then `((and (not a) (not rest)), true)`
-      let nt : EqProof := .trans (.congAt n #[some p]) (.rw (Node.notNode Node.mkFalse))
+      let nt : EqProof := .trans (.cong n #[some p]) (.rw (Node.notNode Node.mkFalse))
       let q : EqProof := .trans (.symm (.ofStatic (.deMorgan false a b cs) n m ⟨rfl, rfl, h⟩)) nt
       match k with
       | 0 => some (.fromTrue (.andElim 0 q))
@@ -173,7 +167,7 @@ def notNotElim (j : Nat) : M (Node × Nat) := do
   let some nn@(.app (.kind .NOT) #[.app (.kind .NOT) #[x]]) := (← get).A[j]? | throw "not_not_elim of another form"
   if (← rewriteC nn) != (← rewriteC x) then throw "a double negation the rewriter does not remove"
   -- `(nn, true)` from `((not x), false)`, then `(x, true)`
-  let t : EqProof := .trans (.congAt nn #[some (.assume j)]) (.rw (Node.notNode Node.mkFalse))
+  let t : EqProof := .trans (.cong nn #[some (.assume j)]) (.rw (Node.notNode Node.mkFalse))
   litFact (.trans (.trans (← rwEq x) (.symm (← rwEq nn))) t)
 
 /-- `F` from the known `(= F true)` (`true_elim`). -/

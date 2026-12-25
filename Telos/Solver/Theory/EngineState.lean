@@ -61,6 +61,9 @@ inductive Pending where
   | dt (cf : Datatypes.Conflict)
   /-- A conflict or a lemma of linear arithmetic, with its certificate. -/
   | arith (cert : LinCert)
+  /-- A lemma of linear arithmetic, certified from its literals
+  (`Arith.clauseCert`) when a refutation uses it. -/
+  | arithClause
   /-- A conflict of the theory of sets: its inference and the conflict sent. -/
   | sets (id : String) (conf : Node)
   /-- A conflict of the theory of strings: its inference and its premises
@@ -89,8 +92,8 @@ inductive SatSource where
   /-- The negation of a theory conflict, with its certificate, if any. -/
   | theory (cert : Option (Array Node × EqProof))
   /-- A conflict of linear arithmetic, or a lemma's clause, with its
-  certificate, if any (`SatProof.Just.arith`). -/
-  | arith (cert : Option (Array Node × LinCert))
+  certificate, if any (`SatProof.Just.arith`), made when a refutation uses it. -/
+  | arith (cert : Unit → Option (Array Node × LinCert))
   /-- The defining clauses of this BV atom's circuit output. -/
   | bv (i : Nat)
   /-- A clause that follows by unit propagation from these clauses, with their
@@ -214,10 +217,6 @@ structure State where
   unverifiedExplains : Nat := 0
   /-- The conflict left to `run`. -/
   pending : Option Pending := none
-  /-- The atoms registered, in order: the roots of the verified explanations
-  (`Uf.EE.explainLitV`), with a path below them to each of their subterms. -/
-  atoms : Array Node := #[]
-  atomPaths : Std.HashMap Key SubPath := {}
   /-- UF's facts, and how many it has processed. -/
   ufFacts : Array Node := #[]
   ufHead : Nat := 0
