@@ -13,7 +13,9 @@ semantics of [Logos](https://github.com/cvc5/logos), the verified checker for
 cvc5's CPC proof format.
 
 - **`unsat` is correct.** The input assertions have no model (`Telos.runScript_unsat_correct`).
-- **`sat` is correct.** The input assertions have a model (`Telos.runScript_sat_correct`).
+- **`sat` is correct.** The input assertions have a model (`Telos.runScript_sat_correct`),
+  and the model and values that telos prints are those of such a model, up to how
+  they are written (`Telos.runScript_model_correct`).
 - **Rewriting preserves meaning.** See `Telos.rewrite_correct`.
 - **Preprocessing preserves meaning.** See `Telos.preprocess_correct`.
 
@@ -22,7 +24,7 @@ model. These guarantees apply whether or not you export a proof. telos can
 also answer [`unknown`](#when-telos-answers-unknown). The theorems rely on
 Logos's semantics, telos's translation to Logos, and Lean. The solver's search
 does not need to be trusted, because proven code checks its results.
-Reading the input file and printing models, terms and proofs are
+Reading the input file, and how models, terms and proofs are written, are
 [not part of the theorems yet](TRUSTED.md#not-part-of-the-theorems), and only
 tests cover them. See [What telos proves](verification/README.md) and the
 [trusted base](TRUSTED.md).

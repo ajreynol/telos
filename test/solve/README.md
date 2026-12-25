@@ -21,7 +21,7 @@ script's first comment, when it has one, says what it tests.
   `arrays-bool-index`, `arrays-string-index`, `arrays-distinct-classes`, `bv-purify-slice-model`,
   `opaque-bv-unknown`, `seq-nth-out-of-bounds`, `set-choose`,
   `set-choose-string`, `sequence-pattern-values`, `signed-values`, `tuples`, `tuple-outputs`,
-  `model-defaults`, `model-query-functions`, `model-query-casts`, `model-auxiliary-functions`,
+  `model-defaults`, `finite-model-defaults`, `model-query-functions`, `model-query-casts`, `model-auxiliary-functions`,
   `model-sequence-domain`, `model-sort-applications`.
 - Theories: arrays (`arrays-row-unsat`), bit-vectors (`opaque-bv-arrays`,
   `distinct-blast`, `bv-shared-sum`), arithmetic with functions

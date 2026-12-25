@@ -25,12 +25,13 @@ Print each declared sort's cardinality and representatives, followed by the
 constants and functions as `define-fun` commands in declaration order. A function's value is its table, as
 nested `ite`s over its arguments, one argument at a time (Logos's functions are
 curried). Values are printed against their types, so that a nullary
-constructor of a parametric datatype is `(as nil (List Int))`. A symbol the
-model has no value for (one that the input does not constrain) has the default
-value of its type. `get-value` prints `((t v) …)`.
+constructor of a parametric datatype is `(as nil (List Int))`. `get-value`
+prints `((t v) …)`.
 
-Printing is not verified: the model is certified by evaluating the input in it
-(`Model.satisfies`), and printing only shows it.
+The model is the one that the solver returns, in which the input is true, and the
+values of terms are their values in it (`Telos.Frontend.runScript_model`). How
+they are written is not verified: that the text means the same model
+(`TRUSTED.md`).
 -/
 
 namespace Telos.Frontend
@@ -63,12 +64,20 @@ def uvalName (U : String) (i : Nat) : String :=
   let name := Eunoia.symbol s!"@{U.replace "|" "_"}_{i}"
   s!"(as {name} {U})"
 
+/-- What a model says of a term of `get-value`: the term with its casts
+(`castMixedArith`), its type, and its value if it is evaluated. As in cvc5's
+`getValue`, a term that is not evaluated is expanded and rewritten: the model has
+values for the operators that this keeps (`bvult`, but not `bvsle` or `bvnand`). -/
+def queryValue (M : Model) (n : Node) : Option (Node × TypeNode × Option MVal) :=
+  let t := castMixedArith n
+  t.checkedType.map fun T => (t, T, M.value t <|> M.value (evalForm t).1)
+
 structure PrintCtx where
   N : DtNames
   M : Model
   /-- Each well-typed query is evaluated once, with its original spelling
   retained separately for printing. -/
-  values : Std.HashMap Key (TypeNode × Option MVal) := {}
+  values : Std.DHashMap Key fun k => { v // queryValue M k.node = some v } := {}
   /-- Dense printed indices, computed once if a sort is printed. -/
   indices : Thunk (Std.HashMap Nat (Std.HashMap Nat Nat)) := Thunk.mk fun _ => {}
 
@@ -195,7 +204,12 @@ where
     | .astore a i e => collect e (collect i (collect a acc))
     | _ => acc
 
-/-- The `define-fun` of a declared symbol `x` (with its node, for its type). -/
+/-- The `define-fun` of a declared symbol `x` (with its node, for its type). The
+model has a value for each that the input needs, and for the others if it has a
+default of their sort (`Model.withDefaults`). It has none for a regular
+expression, an array indexed by arrays, or an array to a datatype from a finite
+index sort: these are printed as `?`. If only a finite model makes the index sort
+finite, the default that an infinite one would have is printed. -/
 def defineFun (C : PrintCtx) (x : String) (n : Node) : Option String := do
   let T ← n.checkedType
   let (args, R) := funSig T
@@ -203,28 +217,19 @@ def defineFun (C : PrintCtx) (x : String) (n : Node) : Option String := do
   let header := " ".intercalate ((xs.zip args).map fun (y, A) => s!"({y} {A.toSmtLibWith C.N})")
   let body := match C.M.const x T with
     | some v => if args.isEmpty then valueStr C T v else funBody C (args.zip xs) R v
-    | none => "?"
+    | none => (defaultValue R).elim "?" (valueStr C R)
   return s!"(define-fun {Eunoia.symbol x} ({header}) {R.toSmtLibWith C.N} {body})"
 
 /-- Include query results in the displayed domain. A default returned by a
 query can be the only occurrence of an element of an uninterpreted sort. -/
-def PrintCtx.of (sc : Script) (M : Model) (finiteModelFind : Bool := false) : PrintCtx := Id.run do
-  let queries := sc.commands.flatMap fun
-    | .getValue ts => ts.filterMap fun q => q.node.toOption
-    | _ => []
-  let M := M.withDefaults sc.declared (auxiliaryFunctions queries)
-  let mut values : Std.HashMap Key (TypeNode × Option MVal) := {}
-  for n in queries do
-    if values.contains ⟨n⟩ then continue
-    let t := castMixedArith n
-    let some T := t.checkedType | continue
-    let eval := fun t => if finiteModelFind then M.evalFinite [] Model.fuel t else M.eval t
-    -- as cvc5's `getValue`, expand and rewrite the term: the model has values
-    -- for the operators that this keeps (`bvult`, but not `bvsle` or `bvnand`)
-    let v := eval t <|> eval (evalForm t).1
-    values := values.insert ⟨n⟩ (T, v)
-  let indices := Thunk.mk fun _ => uvalIndices M (values.toList.filterMap (·.2.2))
-  return { N := sc.dtNames, M, values, indices }
+def PrintCtx.of (sc : Script) (M : Model) : PrintCtx :=
+  let values := sc.valueTerms.foldl (init := {}) fun values n =>
+    if values.contains ⟨n⟩ then values else
+      match h : queryValue M n with
+      | some v => values.insert ⟨n⟩ ⟨v, h⟩
+      | none => values
+  let indices := Thunk.mk fun _ => uvalIndices M (values.toList.filterMap (·.2.1.2.2))
+  { N := sc.dtNames, M, values, indices }
 
 /-- **The model, as cvc5's `get-model` prints it.** -/
 def printModel (sc : Script) (C : PrintCtx) : String := Id.run do
@@ -238,13 +243,23 @@ def printModel (sc : Script) (C : PrintCtx) : String := Id.run do
   lines := lines.push ")"
   return "\n".intercalate lines.toList
 
+/-- A value that `get-value` prints: the term as written and as read
+(`queryValue`), with its type. -/
+structure PrintedValue where
+  source : String
+  term : Node
+  type : TypeNode
+  value : MVal
+
+/-- The values of the terms of a `get-value`. -/
+def queryValues (C : PrintCtx) (ts : List Query) : Except String (List PrintedValue) :=
+  ts.mapM fun q => do
+    let some ⟨(term, type, v), _⟩ := C.values.get? ⟨← q.node⟩ | throw s!"a term without a type: {q.source}"
+    let some value := v | throw s!"a term the model does not evaluate: {q.source}"
+    return { source := q.source, term, type, value }
+
 /-- **The values of terms, as cvc5's `get-value` prints them**: `((t v) …)`. -/
-def printValues (C : PrintCtx) (ts : List Query) : Except String String := do
-  let mut out : Array String := #[]
-  for q in ts do
-    let some (T, v) := C.values.get? ⟨← q.node⟩ | throw s!"a term without a type: {q.source}"
-    let some v := v | throw s!"a term the model does not evaluate: {q.source}"
-    out := out.push s!"({q.source} {valueStr C T v})"
-  return "(" ++ " ".intercalate out.toList ++ ")"
+def printValues (C : PrintCtx) (vs : List PrintedValue) : String :=
+  "(" ++ " ".intercalate (vs.map fun v => s!"({v.source} {valueStr C v.type v.value})") ++ ")"
 
 end Telos.Frontend

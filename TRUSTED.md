@@ -51,7 +51,9 @@ code.
   - `Node.Equiv`, equivalence in Logos's semantics
     (`verification/TelosProofs/Core/Spec.lean`);
   - `Frontend.Script.satisfiability`, the satisfiability of a script's
-    assertions (`verification/TelosProofs/Solver/Correct.lean`).
+    assertions, and, for `runScript_model_correct` only,
+    `Frontend.Script.HasModel` and `Frontend.Response.Shows`
+    (`verification/TelosProofs/Solver/Correct.lean`).
 
 The translation and `Node.Equiv` use only Logos's specification. In
 particular, they do not use Logos's checker or rules, and a check in CI
@@ -271,17 +273,28 @@ listed with the most serious first.
 
 - **Code:** `Telos/Frontend/ModelPrint.lean` (`get-model`, `get-value`,
   `--dump-models`).
-- **What can go wrong:** the printed model does not satisfy the assertions.
-  `runScript_sat_correct` says that a model exists. It does not say that the
-  model telos prints is one, although the solver has checked that model before
-  printing it.
+- **What the theorems say:** `runScript_model_correct` covers the model up to its
+  text. The assertions are true in the model `M` that the solver returns, every
+  model that telos prints is `printModel` of that `M`, and every value that
+  `get-value` prints is `valueStr` of the value of the term in `M`.
+- **What can go wrong:** `printModel` or `valueStr` writes something else than
+  what `M` means (`Model.interp`), for instance the wrong number for an element of
+  an uninterpreted sort. Two things are known to be written differently:
+  - the comment `; cardinality of U is n` counts the elements that the model
+    mentions, as cvc5's does, also when the theorem reads `U` as infinite. It
+    reads `U` as finite only for a model that needs it, which only
+    `--finite-model-find` gives;
+  - a declared symbol that the input does not use can lack a value in `M`: a
+    regular expression, an array indexed by arrays, or an array to a datatype
+    from a finite sort. telos prints `?` for it, or a default if the index sort is
+    an uninterpreted one.
 - **Covered today by:** `scripts/check/models.py`, which CI runs on every push. It
   puts each printed model back into its script and asks cvc5 whether the
   assertions hold. It uses neither telos's reader nor its evaluator. The output
   of `get-value` is only compared with expected outputs.
-- **To close it:** make the theorem name the model that the solver returns,
-  which its proof already constructs, and prove that a printed model reads back
-  as that model.
+- **To close it:** define what the printed text means, and prove that it means
+  `M`. [Noesis](https://github.com/ajreynol/noesis) already defines the meaning of
+  `define-fun`.
 
 ### Printed terms
 

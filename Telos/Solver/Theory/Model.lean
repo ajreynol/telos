@@ -849,7 +849,7 @@ def buildFiniteModel (ee : Uf.EE.EqualityEngine) (vals : Std.HashMap Nat MVal) (
     | .uval s (i + 1) => dom.alter s fun vs => some ((i + 1) :: vs.getD [])
     | .uval s 0 => if dom.contains s then dom else dom.insert s []
     | _ => dom) ({} : Std.HashMap Nat (List Nat))
-  { model with usortElements := usortElements.map fun _ vs => vs.mergeSort }
+  { model with usortElements := usortElements.map fun _ vs => vs.mergeSort, finite := true }
 
 /-- The free constants of nodes. -/
 partial def freeConsts (ns : List Node) : List Node :=

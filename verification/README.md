@@ -16,6 +16,7 @@ The theorems are in [`verification/TelosFull/Main.lean`](TelosFull/Main.lean):
 |---|---|
 | `Telos.runScript_unsat_correct` | If `telos FILE` answers `unsat`, the input assertions have no model. |
 | `Telos.runScript_sat_correct` | If `telos FILE` answers `sat`, the input assertions have a model. |
+| `Telos.runScript_model_correct` | The model and the values printed after that `sat` are those of one such model. |
 | `Telos.solve_unsat_correct`, `Telos.solve_sat_correct` | The same for `telos --solve`, and for calling the solver from Lean. |
 | `Telos.rewrite_correct` | Rewriting a well-typed term gives an equivalent term. |
 | `Telos.preprocess_correct` | The preprocessed assertions are equivalent to the input assertions. |
@@ -23,6 +24,8 @@ The theorems are in [`verification/TelosFull/Main.lean`](TelosFull/Main.lean):
 ```lean
 theorem Telos.runScript_unsat_correct (h : .answer .unsat ∈ (Frontend.runScript sc o).out) : sc.satisfiability false
 theorem Telos.runScript_sat_correct   (h : .answer .sat   ∈ (Frontend.runScript sc o).out) : sc.satisfiability true
+theorem Telos.runScript_model_correct (h : .answer .sat   ∈ (Frontend.runScript sc o).out) :
+    ∃ M : Solver.Model, sc.HasModel M.interp ∧ ∀ c ∈ (Frontend.runScript sc o).out, c.Shows sc M
 theorem Telos.solve_unsat_correct (h : Frontend.solve sc u vs = .ok .unsat) : sc.satisfiability false
 theorem Telos.solve_sat_correct   (h : Frontend.solve sc u vs = .ok .sat)   : sc.satisfiability true
 theorem Telos.rewrite_correct (t : Node) (h : t.WellTyped) : t.Equiv (rewrite t)
@@ -75,6 +78,20 @@ stated with the last two, which are trusted. The first is not part of them:
 | Reading | SMT-LIB text → telos terms (`Node`) | `Frontend.readScript` and `Frontend.inputAssertions` (`Telos/Frontend/`) | **not part of the theorems**, partly tested against Logos's parser |
 | Translation | telos term → Logos term | `Node.toEo` (`Telos/Core/Node/ToEo.lean`) | trusted specification |
 | Semantics | Logos term → value in a model | Logos (`Cpc/Spec.lean`, `Cpc/SmtModel.lean`) | trusted specification |
+
+**Models.** `runScript_model_correct` names the model `M` of a `sat`, telos's own
+data structure (`Solver.Model`), and says two things about it:
+
+- `sc.HasModel M.interp`: the conjunction of the assertions is true in `M.interp`,
+  the well-formed Logos model that `M` stands for.
+- `c.Shows sc M`, for each response `c` of the run: if `c` is a model, it is `M`,
+  and its text is `printModel` of `M`. If `c` holds the values of a `get-value`,
+  each is equal to its term in `M.interp`, and the text is `printValues` of them.
+
+telos completes the model before it checks it: a declared symbol that the input
+does not mention gets a default value. So the model that is checked is the one
+that is printed. What the theorem does not say is that the printed text means
+`M` ([Printed models](../TRUSTED.md#printed-models)).
 
 **Equivalence.** The rewriter's and the preprocessor's theorems use
 `Node.Equiv` (`verification/TelosProofs/Core/Spec.lean`). `t.Equiv s` says
@@ -169,8 +186,8 @@ wrong while every theorem still holds. These gaps need more work:
 
 - **Reading the script.** A bug in telos's SMT-LIB reader (`Telos/Frontend/`)
   could make telos solve a different problem from the one written.
-- **Printed models.** `runScript_sat_correct` says that a model exists, not that
-  the printed one is a model. CI checks printed models with cvc5.
+- **The text of printed models.** `runScript_model_correct` is about the model that
+  telos prints, not about how it is written. CI checks the text with cvc5.
 - **Printed terms.** The rewriter's and preprocessor's theorems are about
   terms, not about the text printed for them.
 - **Printed proofs.** An external checker can check them, but nothing compares

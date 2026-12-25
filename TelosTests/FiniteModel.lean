@@ -223,6 +223,31 @@ private def twoElements := "
     let sc ← readScript (twoElements ++ "(assert (not (p b)))\n(check-sat)")
     solve sc { finiteModelFind := true }).toOption == some .unsat
 
+-- The model that is checked has values for the constants that the input does not
+-- mention. It is read as a finite one only if the input needs that.
+private def completed (facts : String) : Option Solver.Model := do
+  let sc ← (readScript ("
+(set-logic ALL)
+(declare-sort U 0)
+(declare-datatype D ((mk (sel U))))
+(declare-const c U)
+(declare-fun p (U) Bool)
+(declare-const i Int)
+(declare-const a (Array Int D))
+(declare-const b (Array U Int))
+(declare-fun g (Int) (Set U))
+(assert (p c))
+" ++ facts ++ "\n(check-sat)")).toOption
+  let (_, r) ← (solveScript sc { finiteModelFind := true }).toOption
+  let M ← r.model
+  guard (r.answer == .sat && M.tablesOk && M.constsOk && sc.declared.all fun
+    | (x, .var _ T) => (M.const x T).isSome
+    | _ => false)
+  return M
+
+#guard (completed "(assert (forall ((x U)) (= x c)))").any (·.finite)
+#guard (completed "").any (!·.finite)
+
 private def modelSize (facts : String) : Option Nat := do
   let sc ← (readScript ("
 (set-logic QF_UF)

@@ -13,15 +13,6 @@ the certificate is telos's own.
 
 namespace Telos.Solver.Model
 
-def sortElements (M : Model) (s : Nat) : List Nat :=
-  0 :: (M.usortElements.get? s).getD []
-
-/-- The fragment whose values are canonical in the finite interpretation. -/
-def finiteValueOk (M : Model) : MVal → Bool
-  | .bool _ | .fn .. => true
-  | .uval s i => (M.sortElements s).contains i
-  | _ => false
-
 def finiteValuesOk (M : Model) : Bool :=
   (M.consts.toList.all fun (_, _, v) => M.finiteValueOk v) &&
     (M.others.all fun (_, _, v) => M.finiteValueOk v) &&
@@ -82,5 +73,9 @@ def evalFinite (M : Model) (env : Env) : Nat → Node → Option MVal
 def satisfiesFinite (M : Model) (as : List Node) : Bool :=
   M.tablesOk && M.constsOk && M.finiteValuesOk &&
     as.all fun a => boolValue (M.evalFinite [] fuel a) == some true
+
+/-- The value of a term in the model's interpretation (`Model.finite`). -/
+def value (M : Model) (t : Node) : Option MVal :=
+  if M.finite then M.evalFinite [] fuel t else M.eval t
 
 end Telos.Solver.Model

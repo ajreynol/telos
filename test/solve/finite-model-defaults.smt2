@@ -1,0 +1,23 @@
+; A finite model gives values to the constants that the input does not mention
+; before it is checked.
+; telos: --finite-model-find
+(set-logic ALL)
+(set-option :produce-models true)
+(declare-sort U 0)
+(declare-datatype D ((mk (sel U))))
+(declare-fun p (U) Bool)
+(declare-const c U)
+(declare-const i Int)
+(declare-const s String)
+(declare-const b (_ BitVec 4))
+(declare-const d D)
+(declare-const a (Array Int D))
+(declare-const e (Array U Int))
+(declare-const f (Array U D))
+(declare-const q (Seq U))
+(declare-fun g (Int U) U)
+(assert (forall ((x U)) (or (p x) (= x c))))
+(assert (not (p c)))
+(check-sat)
+(get-model)
+(get-value (c (p c) (= c (as c U))))

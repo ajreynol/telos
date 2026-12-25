@@ -392,7 +392,7 @@ private def quantifiedWitness : Node :=
   let sc : Script := { decls := [], names := {}, queries := [], commands := [.getValue [q, q]] }
   let ctx := PrintCtx.of sc m
   ctx.values.size == 1 && ctx.uIdx 1 0 == 0 && ctx.uIdx 1 7 == 1 &&
-    (printValues ctx [q, q]).toOption == some "((q (as @U1_0 U1)) (q (as @U1_0 U1)))"
+    ((queryValues ctx [q, q]).map (printValues ctx)).toOption == some "((q (as @U1_0 U1)) (q (as @U1_0 U1)))"
 
 private def unsupportedUniversal : Node :=
   Node.mkNode .FORALL #[Node.mkNode .BOUND_VAR_LIST #[Node.boundVar "x" .integer], Node.mkTrue]

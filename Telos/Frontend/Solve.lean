@@ -293,46 +293,54 @@ def accepts (M : Solver.Model) (as : List Node) (opts : Preprocess.PPOptions) (p
     (o : NodeOrder) : Bool :=
   M.satisfies as || (preprocess && M.satisfies [(Preprocess.preprocessCert as opts o).1])
 
-/-- Check the input first, with the saved preprocessing result as a fallback. -/
-def acceptsPrepared (M : Solver.Model) (as : List Node) (pre : PreparedAssertions)
-    (finiteModelFind : Bool := false) : Bool :=
-  if finiteModelFind then M.satisfies as || M.satisfiesFinite as
-  else M.satisfies as || pre.conjunction.any (fun p => M.satisfies [p])
-
 /-- The input as one assertion of the operators that the model evaluates
 (`evalForm`). Preprocessing also removes the others, but it names terms by
 skolems, whose values are those of the terms as they were in the input. -/
 def evalAssertions (as : List Node) : List Node := [(evalForm (Preprocess.inputNode as)).1]
 
-/-- The model is accepted for the input, or for its form for evaluation, which is
-equivalent to it. -/
-def acceptsInput (M : Solver.Model) (as : List Node) (pre : PreparedAssertions)
-    (finiteModelFind : Bool) : Bool :=
-  acceptsPrepared M as pre finiteModelFind || Solver.satisfiesMbqi M as ||
-    let as' := evalAssertions as
-    M.satisfies as' || Solver.satisfiesMbqi M as'
+/-- The model satisfies the input's form for evaluation, which is equivalent to it. -/
+def acceptsEvalForm (M : Solver.Model) (as : List Node) : Bool :=
+  let as' := evalAssertions as
+  M.satisfies as' || Solver.satisfiesMbqi M as'
 
-def answerModel (r : Solver.Result) (as : List Node) (pre : PreparedAssertions)
+/-- The model, if it is accepted for the input: it satisfies the input, or what
+preprocessing or `evalForm` makes of it. A finite model that does not need its
+finite sorts is read with infinite ones: only `satisfiesFinite` checks the
+finite interpretation (`Model.finite`). -/
+def acceptModel? (M : Solver.Model) (as : List Node) (pre : PreparedAssertions) : Option Solver.Model :=
+  let I := { M with finite := false }
+  if I.satisfies as then some I
+  else if M.finite && M.satisfiesFinite as then some M
+  else if (!M.finite && pre.conjunction.any fun p => I.satisfies [p]) || Solver.satisfiesMbqi I as ||
+      acceptsEvalForm I as then some I
+  else none
+
+/-- The candidate model of an answer, with values for all that the script can ask
+for: the declared symbols and the functions behind the terms of `get-value`
+(division by zero, selectors on other constructors). So the model that is
+checked is the one that is printed. -/
+def answerModel (sc : Script) (r : Solver.Result) (as : List Node) (pre : PreparedAssertions)
     (finiteModelFind : Bool) : Solver.Model :=
   let syms := freeConsts as
-  if finiteModelFind then
-    buildFiniteModel r.ee (classValues r.ee #[] true r.bvModel (some (relevantTerms r.asserted))) syms pre.definitions as r.asserted r.bvModel
-  else
-    buildModel r.ee (relevantTerms r.asserted) syms pre.definitions as r.arithModel r.asserted r.bvModel
+  let M := if finiteModelFind then
+      buildFiniteModel r.ee (classValues r.ee #[] true r.bvModel (some (relevantTerms r.asserted))) syms pre.definitions as r.asserted r.bvModel
+    else
+      buildModel r.ee (relevantTerms r.asserted) syms pre.definitions as r.arithModel r.asserted r.bvModel
+  M.withDefaults sc.declared (auxiliaryFunctions sc.valueTerms)
 
 /-- cvc5's `SmtDriver::verifyUnknownModel`: an `unknown` is `sat` if the
 candidate model satisfies the input. Not attempted if the resources ran out, as in
 cvc5, nor for an answer whose certificate failed. -/
-def verifyUnknownModel (r : Solver.Result) (as : List Node) (pre : PreparedAssertions)
+def verifyUnknownModel (sc : Script) (r : Solver.Result) (as : List Node) (pre : PreparedAssertions)
     (finiteModelFind : Bool) : Solver.Result :=
   if r.answer != .unknown || r.why.any (fun w => w.isResourceOut || w.isCertFailure) then r else
-  let M := answerModel r as pre finiteModelFind
-  if acceptsInput M as pre finiteModelFind then { r with answer := .sat, why := none, model := some M } else r
+  match acceptModel? (answerModel sc r as pre finiteModelFind) as pre with
+  | some M => { r with answer := .sat, why := none, model := some M }
+  | none => r
 
-theorem verifyUnknownModel_unsat {r : Solver.Result} {as : List Node} {pre : PreparedAssertions} {fmf : Bool}
-    (h : (verifyUnknownModel r as pre fmf).answer = .unsat) : r.answer = .unsat := by
+theorem verifyUnknownModel_unsat {sc : Script} {r : Solver.Result} {as : List Node} {pre : PreparedAssertions}
+    {fmf : Bool} (h : (verifyUnknownModel sc r as pre fmf).answer = .unsat) : r.answer = .unsat := by
   unfold verifyUnknownModel at h
-  dsimp only at h
   split at h
   · exact h
   · split at h
@@ -345,7 +353,7 @@ def choiceResourceLimit : Nat := 1000
 /-- A model of the assertions that determines the choices of `set.choose`
 (`choiceConstraints`), if the search finds one within its limit. It is a
 candidate: the caller checks it on the input. -/
-def modelWithChoices (as : List Node) (opts : Preprocess.PPOptions) (preprocess : Bool) (order : NodeOrder)
+def modelWithChoices (sc : Script) (as : List Node) (opts : Preprocess.PPOptions) (preprocess : Bool) (order : NodeOrder)
     (cfg : Solver.Config) (finiteModelFind : Bool) : Option Solver.Model :=
   match choiceConstraints as with
   | [] => none
@@ -356,7 +364,7 @@ def modelWithChoices (as : List Node) (opts : Preprocess.PPOptions) (preprocess 
     let r := Solver.runSat { cfg with
       order := pre.order, arith := { cfg.arith with order := pre.order }, resourceLimit := some limit,
       wantProof := false, events := false, eeEvents := false, traceEvents := false, triggerEvents := false } pre.assertions
-    if r.answer == .sat then some (answerModel r as' pre finiteModelFind) else none
+    if r.answer == .sat then some (answerModel sc r as' pre finiteModelFind) else none
 
 /-- Solve the assertions of `sc` and project the preprocessing outputs and the
 engine's result. A conjunction of literals goes to the engine alone
@@ -406,14 +414,12 @@ def solveScriptOnce (sc : Script) (u : Preprocess.UserOptions) (eeEvents preproc
     pure (if r.answer == .unknown && !(r.why.any fun w => w.isCertFailure || w.isResourceOut) then
       Solver.runSat { cfg with resourceLimit := cfg.resourceLimit.map (· - r.resourcesUsed) } out else r)
   -- a `sat` stands only if its model satisfies the input assertions
-  let accepts (M : Solver.Model) : Bool :=
-    acceptsInput M as pre u.finiteModelFind
-  let r := if r.answer != .sat then (if u.modelVerify then verifyUnknownModel r as pre u.finiteModelFind else r) else
-    let M := answerModel r as pre u.finiteModelFind
-    if accepts M then { r with model := some M } else
-    match modelWithChoices as opts preprocess order cfg u.finiteModelFind with
-    | some M' => if accepts M' then { r with model := some M' } else
-        rejectModel r (rejectionWhy sc.dtNames r M as out)
+  let fmf := u.finiteModelFind
+  let r := if r.answer != .sat then (if u.modelVerify then verifyUnknownModel sc r as pre fmf else r) else
+    let M := answerModel sc r as pre fmf
+    match (acceptModel? M as pre).orElse fun _ =>
+        (modelWithChoices sc as opts preprocess order cfg fmf).bind (acceptModel? · as pre) with
+    | some M' => { r with model := some M' }
     | none => rejectModel r (rejectionWhy sc.dtNames r M as out)
   return (pre, r)
 

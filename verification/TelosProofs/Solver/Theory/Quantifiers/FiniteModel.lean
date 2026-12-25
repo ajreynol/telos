@@ -35,14 +35,63 @@ theorem finiteSortDom_wf (M : Model) : usort_dom_wf (finiteSortDom M) := by
     simpa using (M.sortElements s).toFinset.finite_toSet.image (fun i : Nat => (i : ModelId))
   exact (h hfinite).elim
 
-theorem finiteValue_canonical {M : Model} {v : MVal} (h : M.finiteValueOk v = true) :
-    __smtx_value_canonical (finiteSortDom M) (toVal v) = true := by
-  cases v <;> simp only [Model.finiteValueOk, Bool.false_eq_true] at h
-  · rfl
-  · rename_i s i
+theorem finiteValue_canonical [LogosFacts] {M : Model} : ∀ {v : MVal}, M.finiteValueOk v = true →
+    __smtx_value_canonical (finiteSortDom M) (toVal v) = true
+  | .bool _, _ | .fn .., _ | .int _, _ | .rat _, _ | .dtc .., _ => rfl
+  | .uval s i, h => by
     simpa [toVal, __smtx_value_canonical, native_usort_mem, finiteSortDom] using
-      (show ∃ j ∈ M.sortElements s, (j : ModelId) = (i : ModelId) from ⟨i, by simpa using h, rfl⟩)
-  · rfl
+      (show ∃ j ∈ M.sortElements s, (j : ModelId) = (i : ModelId) from
+        ⟨i, by simpa [Model.finiteValueOk] using h, rfl⟩)
+  | .bv w v hv, _ => by simpa only [toVal, __smtx_value_canonical] using canonical_toVal (.bv w v hv)
+  | .str w, _ => by
+    simp only [toVal, __smtx_value_canonical, native_pack_string]
+    exact pack_chars_canonical _ _ (clamp_all w)
+  | .sempty T, _ => by
+    simp [toVal, __smtx_value_canonical, __smtx_map_canonical, __smtx_map_default_canonical,
+      __smtx_map_get_default, __smtx_typeof_value, __smtx_type_default, native_ite, native_and, native_veq]
+  | .qempty T, _ => by simp [toVal, __smtx_value_canonical, __smtx_seq_canonical]
+  | .app f a, h => by
+    simp only [Model.finiteValueOk, Bool.and_eq_true] at h
+    simp only [toVal, __smtx_value_canonical, native_and, finiteValue_canonical h.1,
+      finiteValue_canonical h.2, Bool.and_self]
+  | .qcons e s, h => by
+    simp only [Model.finiteValueOk, Bool.and_eq_true] at h
+    have he := finiteValue_canonical h.1
+    have hs := finiteValue_canonical h.2
+    simp only [toVal]
+    split
+    · split
+      · rename_i q hq
+        rw [hq] at hs
+        simpa [__smtx_value_canonical, __smtx_seq_canonical, native_and, he] using hs
+      · simp [__smtx_value_canonical, __smtx_seq_canonical, native_and, he]
+    · simp [__smtx_value_canonical, __smtx_seq_canonical, native_and, he]
+  | .aconst I d, h => by
+    by_cases hw : (MVal.aconst I d).ty = badArrTy
+    · rw [toVal_badArr_aconst hw]
+      simp [badArr, __smtx_value_canonical, __smtx_map_canonical, __smtx_map_default_canonical,
+        __smtx_is_finite_type, __smtx_type_bounded, native_ite, native_and]
+    · obtain ⟨-, hok, hdN, hdB, hdef⟩ := aconst_ty hw
+      have hd : M.finiteValueOk d = true := by
+        cases I <;> simp_all [Model.finiteValueOk]
+      have hc := finiteValue_canonical hd
+      have hv : toVal (.aconst I d) = .Map (SmtMap.default (tyS I) (toVal d)) := by
+        simp only [toVal, show ((MVal.aconst I d).ty != badArrTy) = true by simpa using hw, ↓reduceIte]
+      rw [hv]
+      simp only [__smtx_value_canonical, __smtx_map_canonical, hc, native_and, Bool.and_true]
+      by_cases hdd : d.isTypeDefault = true
+      · obtain ⟨h1, -⟩ := isTypeDefault_toVal hdd hdN hdB
+        rw [__smtx_map_default_canonical, typeof_toVal, ← h1]
+        simp [native_ite, native_veq]
+      · have hi : __smtx_is_finite_type (finiteSortDom M) (tyS I) = false := by
+          have hf : finiteArrIdx I = false := hdef.resolve_right hdd
+          have ht : tyS I = I.asTy := by
+            have hI : I.valid = true := by cases I <;> first | rfl | exact hok | contradiction
+            rw [tyS_eq, (I.valid_sound hI).translation]
+          rw [ht]
+          cases I <;> simp_all [Model.finiteValueOk, arrIdxOk, finiteArrIdx, TypeNode.asTy,
+            __smtx_is_finite_type, __smtx_type_bounded]
+        simp [__smtx_map_default_canonical, hi, native_ite]
 
 private theorem finiteLookup {M : Model} (h : M.finiteValuesOk = true)
     {x T v} (hv : M.lookup x T = some v) : M.finiteValueOk v = true := by
@@ -157,7 +206,7 @@ private theorem finiteTy_value (v : SmtValue) (h : finiteTypeTail (__smtx_typeof
   | _ => contradiction
 termination_by sizeOf v
 
-private theorem finiteDomain_exact {M : Model} {T : TypeNode} {vs : List MVal}
+private theorem finiteDomain_exact [LogosFacts] {M : Model} {T : TypeNode} {vs : List MVal}
     (h : M.finiteDomain T = some vs) (w : SmtValue) :
     (__smtx_typeof_value w = tyS T ∧ __smtx_value_canonical (finiteSortDom M) w = true) ↔
       ∃ v ∈ vs, toVal v = w := by
@@ -237,7 +286,7 @@ private theorem mapM_defined {α β : Type} {f : α → Option β} {l : List α}
     · exact ⟨b, h⟩
     · exact ih hm
 
-private theorem evalFiniteBinders_sound (M : Model) (all : Bool) (body : Node)
+private theorem evalFiniteBinders_sound [LogosFacts] (M : Model) (all : Bool) (body : Node)
     (check : Model.Env → Option Bool)
     (hc : ∀ env b, check env = some b →
       __smtx_model_eval (finiteSmtModel M env) body.toSmt = .Boolean b) :
@@ -322,7 +371,7 @@ private theorem evalFiniteBinders_sound (M : Model) (all : Bool) (body : Node)
   | .skolem .. :: _, _, _, h | .app .. :: _, _, _, h => by
     cases h
 
-private theorem evalFiniteQuant_sound (M : Model) (env : Model.Env) (k : Kind)
+private theorem evalFiniteQuant_sound [LogosFacts] (M : Model) (env : Model.Env) (k : Kind)
     {vs : Array Node} {body : Node} {check : Model.Env → Option Bool}
     (hc : ∀ env b, check env = some b →
       __smtx_model_eval (finiteSmtModel M env) body.toSmt = .Boolean b)
@@ -482,5 +531,22 @@ theorem satisfiesFinite_sound [LogosFacts] {M : Model} {as : List Node}
   rcases (by simpa using ha : a ∈ as ∨ a = Node.mkTrue) with ha | rfl
   · exact evalFinite_sound M _ [] a (.bool true) (Model.boolValue_beq_true (he a ha))
   · exact evalsTo_const _ true
+
+/-- **The interpretation of a model**: its uninterpreted sorts have just the
+elements that it lists, or infinitely many (`Model.finite`). -/
+noncomputable def Model.interp (M : Model) : SmtModel :=
+  if M.finite then finiteSmtModel M else toSmtModel M
+
+/-- The value computed for a term is its value in the interpretation. -/
+theorem value_sound [LogosFacts] {M : Model} {t : Node} {v : MVal} (h : M.value t = some v) :
+    __smtx_model_eval M.interp t.toSmt = toVal v := by
+  unfold Model.value at h
+  unfold Model.interp
+  split at h
+  · rename_i hf
+    simpa only [hf, ↓reduceIte] using evalFinite_sound M _ [] t v h
+  · rename_i hf
+    simpa only [hf, Bool.false_eq_true, ↓reduceIte, toSmtModelE_nil] using
+      (ev_sound M Model.fuel [] t {} (memoOk_empty M [])).2 v h
 
 end Telos.Solver

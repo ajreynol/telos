@@ -167,6 +167,12 @@ structure Script where
   /-- The reader's warnings (`Elab.State.warnings`), silenced by `-q`. -/
   warnings : Array String := #[]
 
+/-- The terms of the script's `get-value` commands. -/
+def Script.valueTerms (sc : Script) : List Node :=
+  sc.commands.flatMap fun
+    | .getValue ts => ts.filterMap fun q => q.node.toOption
+    | _ => []
+
 def ignored : List String := ["set-option", "set-info", "exit"]
 
 /-! ## Commands and notations read as others

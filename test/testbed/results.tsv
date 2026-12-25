@@ -1298,7 +1298,7 @@ regress1/fmf/cons-sets-bounds.smt2 --fmf-bound	intentional	0.0	telos: unknown [i
 regress1/fmf/datatypes-ufinite-nested.smt2 --finite-model-find	intentional	0.0	telos: unknown [intentional] THEORY_QUANTIFIERS declared the model incomplete (QUANTIFIERS), as cvc5 does
 regress1/fmf/datatypes-ufinite.smt2 --finite-model-find	intentional	0.0	telos: unknown [intentional] THEORY_QUANTIFIERS declared the model incomplete (QUANTIFIERS), as cvc5 does
 regress1/fmf/dd_nun-0208-to-nmc.smt2 --finite-model-find	intentional	0.0	telos: unknown [intentional] THEORY_QUANTIFIERS declared the model incomplete (QUANTIFIERS), as cvc5 does
-regress1/fmf/dt-proper-model.smt2 --finite-model-find	cert-sat/not-evaluated	0.0	telos: unknown [cert-sat/not-evaluated] the model does not satisfy the input: (forall ((x U) (y U)) (= x y)) is not evaluated (with )
+regress1/fmf/dt-proper-model.smt2 --finite-model-find	solved	0.0	sat
 regress1/fmf/fmf-bound-2dim.smt2 --fmf-bound	solved	0.1	sat
 regress1/fmf/fore19-exp2-core.smt2	solved	0.0	unsat
 regress1/fmf/german169.smt2 --finite-model-find	intentional	0.0	telos: unknown [intentional] THEORY_QUANTIFIERS declared the model incomplete (QUANTIFIERS), as cvc5 does

@@ -442,7 +442,25 @@ structure Model where
   /-- In a finite model certificate, the elements of each uninterpreted sort
   besides its default element `0`. -/
   usortElements : Std.HashMap Nat (List Nat) := {}
+  /-- How to read the uninterpreted sorts: they have just the elements of
+  `usortElements` and `0`, or else infinitely many. -/
+  finite : Bool := false
   deriving Inhabited
+
+def Model.sortElements (M : Model) (s : Nat) : List Nat :=
+  0 :: (M.usortElements.get? s).getD []
+
+/-- The values that are canonical in the finite interpretation. Values that only
+the evaluator builds (`sins`, `astore`) are left out. -/
+def Model.finiteValueOk (M : Model) : MVal → Bool
+  | .bool _ | .fn .. | .int _ | .rat _ | .bv .. | .str _ | .dtc .. | .sempty _ | .qempty _ => true
+  | .uval s i => (M.sortElements s).contains i
+  | .app f a => M.finiteValueOk f && M.finiteValueOk a
+  | .qcons e s => M.finiteValueOk e && M.finiteValueOk s
+  -- an array over a finite sort has the default element as its map's default
+  | .aconst (.sort _) d => d.isTypeDefault && M.finiteValueOk d
+  | .aconst _ d => M.finiteValueOk d
+  | .re _ | .sins .. | .astore .. => false
 
 /-! ## Default values -/
 
@@ -516,7 +534,8 @@ def canonicalDefault? (T : TypeNode) : Option MVal := do
   if v.isTypeDefault && v.sort? == some T then some v else none
 
 /-- A function gets one fresh table per argument. Its default is built
-from the range, using the same construction for every declaration. -/
+from the range, using the same construction for every declaration. A finite
+model gets only values of its interpretation. -/
 def Model.tableDefault (T : ModelSort) : StateM Model (Option MVal) := do
   match T with
   | ⟨.function d r, h⟩ =>
@@ -528,7 +547,9 @@ def Model.tableDefault (T : ModelSort) : StateM Model (Option MVal) := do
     modifyGet fun m =>
       let v := MVal.fn m.funs.size dom rng
       (some v, { m with funs := m.funs.push ⟨dom, rng, [], dflt⟩ })
-  | _ => return defaultValue T.val
+  | _ =>
+    let m ← get
+    return (defaultValue T.val).filter fun v => !m.finite || m.finiteValueOk v
 termination_by T.val
 decreasing_by simp; omega
 

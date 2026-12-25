@@ -197,6 +197,15 @@ theorem runScript_sat_correct {sc : Frontend.Script} {o : Frontend.RunOptions}
     (h : .answer .sat ∈ (Frontend.runScript sc o).out) : sc.satisfiability true :=
   Frontend.runScript_sat h
 
+/-- **The model behind a printed `sat`** (`telos FILE`): if running the script gives
+the answer `sat`, there is one model `M`, whose interpretation is a model of the
+script's input in Logos's semantics, such that every model printed is `M` and every
+value printed is that of its term in `M`. -/
+theorem runScript_model_correct {sc : Frontend.Script} {o : Frontend.RunOptions}
+    (h : .answer .sat ∈ (Frontend.runScript sc o).out) :
+    ∃ M : Solver.Model, sc.HasModel M.interp ∧ ∀ c ∈ (Frontend.runScript sc o).out, c.Shows sc M :=
+  Frontend.runScript_model h
+
 /-- `solve_unsat_correct` for `solveScript` with any options (also
 `telos --theory-events`): if the theory engine answers `unsat` on a script whose
 assertions are Boolean, no well-formed model satisfies them. -/
@@ -209,14 +218,14 @@ theorem solveScript_unsat_correct (sc : Frontend.Script) (u : Preprocess.UserOpt
   Frontend.solveScript_unsat sc u ee pp wp co vs te ev mo h hu hin hb
 
 /-- `solve_sat_correct` for `solveScript` with any options: if the theory
-engine answers `sat`, its model satisfies the assertions: they are true in a
-well-formed model. -/
+engine answers `sat`, the assertions are true in the model that it returns, which
+is well formed. -/
 theorem solveScript_sat_correct (sc : Frontend.Script) (u : Preprocess.UserOptions) (ee pp wp co vs te ev : Bool)
     (mo : Option Bool) {out : List Node} {r : Solver.Result}
     (h : Frontend.solveScript sc u ee pp wp co vs te ev mo = .ok (out, r))
     (hs : r.answer = .sat) {opts : Preprocess.PPOptions} {as : List Node}
     (hin : Frontend.ppInput sc u = .ok (opts, as)) (hb : ∀ a ∈ as, HasBoolType a.toEo) :
-    ∃ M, model_wf M ∧ TrueIn M (Preprocess.inputNode as).toEo :=
+    ∃ M, r.model = some M ∧ model_wf M.interp ∧ TrueIn M.interp (Preprocess.inputNode as).toEo :=
   Frontend.solveScript_sat sc u ee pp wp co vs te ev mo h hs hin hb
 
 end Telos
@@ -227,5 +236,6 @@ end Telos
 #assert_axioms Telos.solve_sat_correct
 #assert_axioms Telos.runScript_unsat_correct
 #assert_axioms Telos.runScript_sat_correct
+#assert_axioms Telos.runScript_model_correct
 #assert_axioms Telos.solveScript_unsat_correct
 #assert_axioms Telos.solveScript_sat_correct

@@ -1,0 +1,17 @@
+sat
+(
+; cardinality of U is 1
+; rep: (as @U_0 U)
+(define-fun p ((_arg_1 U)) Bool (ite (= _arg_1 (as @U_0 U)) false false))
+(define-fun c () U (as @U_0 U))
+(define-fun i () Int 0)
+(define-fun s () String "")
+(define-fun b () (_ BitVec 4) #b0000)
+(define-fun d () D (mk (as @U_0 U)))
+(define-fun a () (Array Int D) ((as const (Array Int D)) (mk (as @U_0 U))))
+(define-fun e () (Array U Int) ((as const (Array U Int)) 0))
+(define-fun f () (Array U D) ((as const (Array U D)) (mk (as @U_0 U))))
+(define-fun q () (Seq U) (as seq.empty (Seq U)))
+(define-fun g ((_arg_1 Int) (_arg_2 U)) U (as @U_0 U))
+)
+((c (as @U_0 U)) ((p c) false) ((= c c) true))

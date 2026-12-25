@@ -27,10 +27,11 @@ on; the exit status is then `1`. The script is solved once, at its first
 `check-sat`). Why an answer is `unknown` is printed on standard error
 (`Telos/Solver/Theory/Unknown.lean`).
 
-Only the answers are verified: each `sat` and `unsat` that a script prints is
+The answers are verified: each `sat` and `unsat` that a script prints is
 correct for its assertions (`Telos.Frontend.runScript_sat`, `runScript_unsat`).
-The output around them is not part of the theorems (`TRUSTED.md`): the model,
-which the input evaluates to true in, and the proof, which Ethos checks.
+So are the models and values that go with a `sat`, up to how they are written
+(`runScript_model`). The rest of the output is not part of the theorems
+(`TRUSTED.md`), as the proof, which Ethos checks.
 -/
 
 namespace Telos.Frontend
@@ -49,22 +50,27 @@ structure RunOptions where
   debugging: the checker then reports the first that differs). -/
   proofConclusions : Bool := false
 
-/-- What telos prints for a command. The answers are told apart from the rest, for
-the theorems about them (`runScript_unsat`, `runScript_sat`). -/
+/-- What telos prints for a command. The answers, models and values are told apart
+from the rest, for the theorems about them (`runScript_unsat`, `runScript_sat`,
+`runScript_model`). -/
 inductive Response where
   /-- The answer of a `check-sat`. -/
   | answer (a : Solver.Answer)
+  /-- The model `M`, and how it is printed. -/
+  | model (M : Solver.Model) (text : String)
+  /-- The values of terms, and how they are printed. -/
+  | values (vs : List PrintedValue) (text : String)
   /-- A CPC proof. -/
   | proof (text : String)
   | error (e : String)
-  /-- Anything else: a model, values, a term, an `echo`. -/
+  /-- Anything else: a term, an `echo`. -/
   | text (s : String)
   deriving Inhabited
 
 /-- The response as printed. -/
 def Response.toString : Response → String
   | .answer a => a.name
-  | .proof s | .text s => s
+  | .model _ s | .values _ s | .proof s | .text s => s
   | .error e => s!"(error \"{e.replace "\"" "\"\""}\")"
 
 /-- What running a script printed: on standard output, on standard error, and
@@ -79,6 +85,14 @@ structure RunOutput where
 namespace RunOutput
 
 def answer (o : RunOutput) (a : Solver.Answer) : RunOutput := { o with out := o.out.push (.answer a) }
+/-- Print the model of `C`. -/
+def model (o : RunOutput) (sc : Script) (C : PrintCtx) : RunOutput :=
+  { o with out := o.out.push (.model C.M (printModel sc C)) }
+/-- Print the values of terms in the model of `C`, or an error. -/
+def values (o : RunOutput) (C : PrintCtx) (ts : List Query) : RunOutput :=
+  match queryValues C ts with
+  | .ok vs => { o with out := o.out.push (.values vs (printValues C vs)) }
+  | .error e => { o with out := o.out.push (.error e), failed := true }
 def proof (o : RunOutput) (s : String) : RunOutput := { o with out := o.out.push (.proof s) }
 def text (o : RunOutput) (s : String) : RunOutput := { o with out := o.out.push (.text s) }
 def error (o : RunOutput) (e : String) : RunOutput := { o with out := o.out.push (.error e), failed := true }
@@ -123,7 +137,7 @@ def runCommand (sc : Script) (o : RunOptions) (solve : Unit → Except String (P
     | .error e => { res := res.error e, solved }
     | .ok (pre, r) =>
       let view := if o.produceModels && r.answer == .sat then
-          r.model.map fun m => Thunk.mk fun _ => PrintCtx.of sc m o.pp.finiteModelFind
+          r.model.map fun m => Thunk.mk fun _ => PrintCtx.of sc m
         else none
       let res := res.answer r.answer
       let res := match unknownReason r with
@@ -131,7 +145,7 @@ def runCommand (sc : Script) (o : RunOptions) (solve : Unit → Except String (P
         | none => res
       let res := if o.dumpModels && r.answer == .sat then
           match view with
-          | some ctx => res.text (printModel sc ctx.get)
+          | some ctx => res.model sc ctx.get
           | none => res.error "no model"
         else res
       let res := if o.dumpProofs && r.answer == .unsat then res.result .proof (getProof pre r) else res
@@ -140,13 +154,13 @@ def runCommand (sc : Script) (o : RunOptions) (solve : Unit → Except String (P
     if !o.produceModels then
       { st with res := res.error "cannot get model unless model generation is enabled (try --produce-models)" }
     else match st.view with
-      | some ctx => { st with res := res.text (printModel sc ctx.get) }
+      | some ctx => { st with res := res.model sc ctx.get }
       | none => { st with res := res.error "cannot get model unless after a SAT response" }
   | .getValue ts =>
     if !o.produceModels then
       { st with res := res.error "cannot get value unless model generation is enabled (try --produce-models)" }
     else match st.view with
-      | some ctx => { st with res := res.result .text (printValues ctx.get ts) }
+      | some ctx => { st with res := res.values ctx.get ts }
       | none => { st with res := res.error "cannot get value unless after a SAT response" }
   | .getProof =>
     if !o.produceProofs then

@@ -36,6 +36,21 @@ satisfiable (`b = true`) or unsatisfiable (`b = false`) in Logos's semantics
 def Script.satisfiability (sc : Script) (b : Bool) : Prop :=
   ∃ as, inputAssertions sc = .ok as ∧ eo_satisfiability (Preprocess.inputNode as).toEo b
 
+/-- **`N` is a model of the script**: well formed, and it makes the conjunction of
+the script's assertions true. -/
+def Script.HasModel (sc : Script) (N : SmtModel) : Prop :=
+  ∃ as, inputAssertions sc = .ok as ∧ model_wf N ∧ TrueIn N (Preprocess.inputNode as).toEo
+
+/-- What a script prints shows the model `M`: a model is `M`, as `printModel`
+writes it, and the value of a term is its value in the interpretation of `M`
+(equal in Logos's sense, `SmtValueRel`). -/
+def Response.Shows (sc : Script) (M : Solver.Model) (c : Response) : Prop :=
+  match c with
+  | .model M' s => M' = M ∧ s = printModel sc (PrintCtx.of sc M)
+  | .values vs s => s = printValues (PrintCtx.of sc M) vs ∧
+      ∀ v ∈ vs, SmtValueRel (__smtx_model_eval M.interp v.term.toSmt) (Solver.toVal v.value)
+  | _ => True
+
 /-- An invariant of a loop over a list holds of its result. -/
 private theorem forIn_inv {α β : Type _} (P : β → Prop) (f : α → β → Id (ForInStep β))
     (hf : ∀ a b, P b → P (f a b).run.value) (l : List α) (b : β) (hb : P b) :
@@ -182,28 +197,6 @@ theorem accepts_sound {M : Solver.Model} {as : List Node} {opts : PPOptions} {pp
     show __smtx_model_eval _ (inputNode as).toSmt = _
     rw [hc', this]
 
-/-- The saved conjunction used by the solver is the result of preprocessing
-the input assertions. -/
-theorem acceptsPrepared_sound {M : Solver.Model} {as : List Node} {opts : PPOptions} {pp : Bool} {o : NodeOrder}
-    {keepProof finiteModelFind : Bool}
-    (hb : ∀ a ∈ as, HasBoolType a.toEo)
-    (h : acceptsPrepared M as (prepareAssertions as opts pp o keepProof) finiteModelFind = true) :
-    ∃ N, model_wf N ∧ TrueIn N (inputNode as).toEo := by
-  cases finiteModelFind
-  · refine ⟨Solver.toSmtModel M, accepts_sound (opts := opts) (pp := pp) (o := o) hb ?_⟩
-    simp only [acceptsPrepared, Bool.false_eq_true, ↓reduceIte, prepareAssertions] at h
-    split at h
-    · have ha : M.satisfies as = true := by simpa using h
-      simp [accepts, ha]
-    · rename_i hpre
-      have hpp : pp = true := by cases pp <;> simp_all
-      simpa [accepts, preprocessCert, hpp] using h
-  · have hm : M.satisfies as = true ∨ M.satisfiesFinite as = true := by
-      simpa only [acceptsPrepared, ↓reduceIte, Bool.or_eq_true] using h
-    rcases hm with hm | hm
-    · exact ⟨Solver.toSmtModel M, accepts_sound (opts := opts) (pp := pp) (o := o) hb (by simp [accepts, hm])⟩
-    · exact ⟨Solver.finiteSmtModel M, Solver.satisfiesFinite_sound hm⟩
-
 /-- The assertions of a true conjunction are true. -/
 theorem inputNode_true {N : SmtModel} {as : List Node} (hwf : model_wf N) (hb : HasBoolType (inputNode as).toEo)
     (h : TrueIn N (inputNode as).toEo) : ∀ a ∈ as, TrueIn N a.toEo := by
@@ -227,84 +220,115 @@ theorem evalAssertions_sound {N : SmtModel} {as : List Node} (hb : ∀ a ∈ as,
   show __smtx_model_eval _ (inputNode as).toSmt = _
   rw [hc', this]
 
-/-- A model that the solver accepts for its input shows that it is satisfiable. -/
-theorem acceptsInput_sound {M : Solver.Model} {as : List Node} {opts : PPOptions} {pp : Bool} {o : NodeOrder}
-    {keepProof finiteModelFind : Bool} (hb : ∀ a ∈ as, HasBoolType a.toEo)
-    (h : acceptsInput M as (prepareAssertions as opts pp o keepProof) finiteModelFind = true) :
-    ∃ N, model_wf N ∧ TrueIn N (inputNode as).toEo := by
-  simp only [acceptsInput, Bool.or_eq_true] at h
-  rcases h with (h | h) | h | h
-  · exact acceptsPrepared_sound hb h
-  · exact ⟨_, Solver.Quantifiers.Mbqi.satisfiesMbqi_sound h⟩
-  · have hwf := (Solver.satisfies_sound h).1
-    exact ⟨_, hwf, evalAssertions_sound hb hwf (Solver.satisfies_mem h _ (by simp [evalAssertions]))⟩
-  · have hs := Solver.Quantifiers.Mbqi.satisfiesMbqi_sound h
-    have hbool : HasBoolType (inputNode (evalAssertions as)).toEo := by
-      simp only [Solver.satisfiesMbqi, Bool.and_eq_true] at h
-      exact Node.checkedBool_sound h.1.2
-    have hmem : (evalForm (inputNode as)).1 ∈ evalAssertions as := by simp [evalAssertions]
-    exact ⟨_, hs.1, evalAssertions_sound hb hs.1 (inputNode_true hs.1 hbool hs.2 _ hmem)⟩
+/-- A model that the solver accepts for its input is a model of it. The saved
+conjunction used by the solver is the result of preprocessing the input. -/
+theorem acceptModel?_sound {M M' : Solver.Model} {as : List Node} {opts : PPOptions} {pp : Bool} {o : NodeOrder}
+    {keepProof : Bool} (hb : ∀ a ∈ as, HasBoolType a.toEo)
+    (h : acceptModel? M as (prepareAssertions as opts pp o keepProof) = some M') :
+    model_wf M'.interp ∧ TrueIn M'.interp (inputNode as).toEo := by
+  -- the models that are read with infinite sorts
+  have inf {I : Solver.Model} (hI : I.finite = false)
+      (h : model_wf (Solver.toSmtModel I) ∧ TrueIn (Solver.toSmtModel I) (inputNode as).toEo) :
+      model_wf I.interp ∧ TrueIn I.interp (inputNode as).toEo := by
+    simpa only [Solver.Model.interp, hI, Bool.false_eq_true, ↓reduceIte] using h
+  unfold acceptModel? at h
+  dsimp only at h
+  split at h
+  · rename_i hs
+    cases h
+    exact inf rfl (Solver.satisfies_sound hs)
+  · split at h
+    · rename_i hs
+      cases h
+      rw [Bool.and_eq_true] at hs
+      simpa only [Solver.Model.interp, hs.1, ↓reduceIte] using Solver.satisfiesFinite_sound hs.2
+    · split at h
+      · rename_i hs
+        cases h
+        refine inf rfl ?_
+        simp only [Bool.or_eq_true, Bool.and_eq_true] at hs
+        rcases hs with (⟨-, hs⟩ | hs) | hs
+        · refine accepts_sound (opts := opts) (pp := pp) (o := o) hb ?_
+          simp only [prepareAssertions] at hs
+          split at hs
+          · simp at hs
+          · rename_i hpre
+            have hpp : pp = true := by cases pp <;> simp_all
+            simpa [accepts, preprocessCert, hpp] using Or.inr hs
+        · exact Solver.Quantifiers.Mbqi.satisfiesMbqi_sound hs
+        · simp only [acceptsEvalForm, Bool.or_eq_true] at hs
+          have hmem : (evalForm (inputNode as)).1 ∈ evalAssertions as := by simp [evalAssertions]
+          rcases hs with hs | hs
+          · have hwf := (Solver.satisfies_sound hs).1
+            exact ⟨hwf, evalAssertions_sound hb hwf (Solver.satisfies_mem hs _ hmem)⟩
+          · have hm := Solver.Quantifiers.Mbqi.satisfiesMbqi_sound hs
+            have hbool : HasBoolType (inputNode (evalAssertions as)).toEo := by
+              simp only [Solver.satisfiesMbqi, Bool.and_eq_true] at hs
+              exact Node.checkedBool_sound hs.1.2
+            exact ⟨hm.1, evalAssertions_sound hb hm.1 (inputNode_true hm.1 hbool hm.2 _ hmem)⟩
+      · cases h
 
-/-- **`solveScript`'s `sat` answers are correct**: the assertions are
-satisfiable, in the Logos model of the model found. -/
+/-- Whichever part of the solver gave the result `r0`, the answer is `sat` only
+with a model that was accepted. -/
+private theorem sat_model {sc : Script} {u : UserOptions} {as : List Node} {opts : PPOptions} {pp : Bool}
+    {o : NodeOrder} {wp : Bool} (hb : ∀ a ∈ as, HasBoolType a.toEo) {pre : PreparedAssertions}
+    (hpre : pre = prepareAssertions as opts pp o wp) {r r0 : Solver.Result} {w : Solver.Unknown}
+    {alt : Option Solver.Model}
+    (h : r = if r0.answer != .sat then
+        (if u.modelVerify then verifyUnknownModel sc r0 as pre u.finiteModelFind else r0)
+      else match (acceptModel? (answerModel sc r0 as pre u.finiteModelFind) as pre).orElse fun _ =>
+          alt.bind (acceptModel? · as pre) with
+        | some M' => { r0 with model := some M' }
+        | none => rejectModel r0 w)
+    (hs : r.answer = .sat) :
+    ∃ M, r.model = some M ∧ model_wf M.interp ∧ TrueIn M.interp (inputNode as).toEo := by
+  subst hpre
+  have ok (M) (hr : r.model = some M)
+      (hM : ∃ M0, acceptModel? M0 as (prepareAssertions as opts pp o wp) = some M) :
+      ∃ M, r.model = some M ∧ model_wf M.interp ∧ TrueIn M.interp (inputNode as).toEo :=
+    have ⟨_, hM⟩ := hM
+    ⟨M, hr, acceptModel?_sound hb hM⟩
+  split at h
+  · rename_i hne
+    have hne : r0.answer ≠ .sat := by simpa using hne
+    split at h
+    · unfold verifyUnknownModel at h
+      split at h
+      · exact absurd (h ▸ hs) hne
+      · split at h
+        · rename_i M hM
+          exact ok M (by rw [h]) ⟨_, hM⟩
+        · exact absurd (h ▸ hs) hne
+    · exact absurd (h ▸ hs) hne
+  · split at h
+    · rename_i M hM
+      refine ok M (by rw [h]) ?_
+      rcases (Option.orElse_eq_some _ _ _).1 hM with hM | ⟨-, hM⟩
+      · exact ⟨_, hM⟩
+      · obtain ⟨M0, -, hM⟩ := Option.bind_eq_some_iff.1 hM
+        exact ⟨M0, hM⟩
+    · rw [h, rejectModel_answer] at hs
+      cases hs
+
+/-- **`solveScript`'s `sat` answers are correct**: the model that it returns is a
+model of the assertions. -/
 theorem solveScript_sat (sc : Script) (u : UserOptions) (ee pp wp co vs te ev : Bool) (mo : Option Bool)
     {out : List Node} {r : Solver.Result} (h : solveScript sc u ee pp wp co vs te ev mo = .ok (out, r))
     (hs : r.answer = .sat) {opts : PPOptions} {as : List Node}
     (hin : ppInput sc u = .ok (opts, as)) (hb : ∀ a ∈ as, HasBoolType a.toEo) :
-    ∃ M, model_wf M ∧ TrueIn M (inputNode as).toEo := by
+    ∃ M, r.model = some M ∧ model_wf M.interp ∧ TrueIn M.interp (inputNode as).toEo := by
   obtain ⟨m, used, pre, h', rfl⟩ := solveScript_once h
   replace h := h'
   simp only [solveScriptOnce, hin, bind, Except.bind, pure, Except.pure] at h
   split at h
   · simp at h
-  · -- whichever solved it, the answer is `sat` only if the model satisfies the
-    -- input
-    have key (o : NodeOrder) (r0 : Solver.Result) (w : Solver.Unknown) (alt : Option Solver.Model) :
-        let pre := prepareAssertions as opts pp o wp
-        let M := answerModel r0 as pre u.finiteModelFind
-        (if r0.answer != .sat then
-          (if u.modelVerify then verifyUnknownModel r0 as pre u.finiteModelFind else r0) else
-          if acceptsInput M as pre u.finiteModelFind then
-            { r0 with model := some M } else
-          match alt with
-          | some M' => if acceptsInput M' as pre u.finiteModelFind then
-              { r0 with model := some M' } else rejectModel r0 w
-          | none => rejectModel r0 w).answer = .sat →
-          ∃ M, model_wf M ∧ TrueIn M (inputNode as).toEo := by
-      dsimp only
-      intro hs
-      split at hs
-      · rename_i hne
-        split at hs
-        · unfold verifyUnknownModel at hs
-          dsimp only at hs
-          split at hs
-          · simp [hs] at hne
-          · split at hs
-            · rename_i hsat
-              exact acceptsInput_sound hb hsat
-            · simp [hs] at hne
-        · simp [hs] at hne
-      · split at hs
-        · rename_i hsat
-          exact acceptsInput_sound hb hsat
-        · split at hs
-          · split at hs
-            · rename_i hsat
-              exact acceptsInput_sound hb hsat
-            · rw [rejectModel_answer] at hs
-              cases hs
-          · rw [rejectModel_answer] at hs
-            cases hs
-    split at h
-    · try simp only [Except.ok.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, rfl⟩ := h
-      exact key _ _ _ _ hs
+  · split at h
+    · simp only [Except.ok.injEq, Prod.mk.injEq] at h
+      exact sat_model hb rfl h.2.symm hs
     · split at h
       · simp at h
-      · try simp only [Except.ok.injEq, Prod.mk.injEq] at h
-        obtain ⟨rfl, rfl⟩ := h
-        exact key _ _ _ _ hs
+      · simp only [Except.ok.injEq, Prod.mk.injEq] at h
+        exact sat_model hb rfl h.2.symm hs
 
 /-- `solve` is `solveScript`'s answer, with no events. -/
 theorem solve_ok {sc : Script} {u : UserOptions} {vs : Bool} {a : Solver.Answer}
@@ -347,14 +371,26 @@ theorem answer_unsat {sc : Script} {u : UserOptions} {ee pp wp co vs te ev : Boo
   · exact hv
   · exact absurd hv hno
 
+/-- A `sat` of `solveScript` comes with a model of the script. -/
+theorem answer_model {sc : Script} {u : UserOptions} {ee pp wp co vs te ev : Bool} {mo : Option Bool}
+    {out : List Node} {r : Solver.Result} (h : solveScript sc u ee pp wp co vs te ev mo = .ok (out, r))
+    (ha : r.answer = .sat) : ∃ M, r.model = some M ∧ sc.HasModel M.interp := by
+  obtain ⟨opts, as, hin⟩ := solveScript_ppInput h
+  have hia := ppInput_assertions hin
+  obtain ⟨M, hr, hM, hv⟩ := solveScript_sat sc u ee pp wp co vs te ev mo h ha hin (inputAssertions_bool hia)
+  exact ⟨M, hr, as, hia, hM, hv⟩
+
+omit [LogosFacts] in
+/-- A script with a model is satisfiable. -/
+theorem Script.HasModel.satisfiability {sc : Script} {N : SmtModel} : sc.HasModel N → sc.satisfiability true
+  | ⟨as, h, hM, hv⟩ => ⟨as, h, smt_satisfiability.intro_true _ ⟨N, hM, hv⟩⟩
+
 /-- A `sat` of `solveScript` means that the script is satisfiable. -/
 theorem answer_sat {sc : Script} {u : UserOptions} {ee pp wp co vs te ev : Bool} {mo : Option Bool}
     {out : List Node} {r : Solver.Result} (h : solveScript sc u ee pp wp co vs te ev mo = .ok (out, r))
-    (ha : r.answer = .sat) : sc.satisfiability true := by
-  obtain ⟨opts, as, hin⟩ := solveScript_ppInput h
-  have hb := inputAssertions_bool (ppInput_assertions hin)
-  obtain ⟨M, hM, hv⟩ := solveScript_sat sc u ee pp wp co vs te ev mo h ha hin hb
-  exact ⟨as, ppInput_assertions hin, smt_satisfiability.intro_true _ ⟨M, hM, hv⟩⟩
+    (ha : r.answer = .sat) : sc.satisfiability true :=
+  have ⟨_, _, h⟩ := answer_model h ha
+  h.satisfiability
 
 /-- **`unsat` is correct**, in Logos's semantics. -/
 theorem solve_unsat {sc : Script} {u : UserOptions} {vs : Bool} (h : solve sc u vs = .ok .unsat) :
@@ -371,69 +407,195 @@ theorem solve_sat {sc : Script} {u : UserOptions} {vs : Bool} (h : solve sc u vs
 /-! ## Running a script
 
 Each answer that `runScript` prints is the solver's, on the assertions of the
-script. -/
+script, and each model and value comes from the model of a `sat`. -/
 
 section Run
 
-variable {a : Solver.Answer} {o : RunOutput}
+/-- Where a response comes from, if `solve ()` is the result of solving the
+script: an answer is the solver's, and a model and values show the solver's model,
+the values as `queryValues` gives them. -/
+private def FromSolver (sc : Script) (solve : Unit → Except String (PreparedAssertions × Solver.Result)) :
+    Response → Prop
+  | .answer a => ∃ pre r, solve () = .ok (pre, r) ∧ r.answer = a
+  | .model M text => (∃ pre r, solve () = .ok (pre, r) ∧ r.answer = .sat ∧ r.model = some M) ∧
+      text = printModel sc (PrintCtx.of sc M)
+  | .values vs text => ∃ pre r M ts, solve () = .ok (pre, r) ∧ r.answer = .sat ∧ r.model = some M ∧
+      queryValues (PrintCtx.of sc M) ts = .ok vs ∧ text = printValues (PrintCtx.of sc M) vs
+  | _ => True
 
-@[simp] private theorem mem_answer {b : Solver.Answer} :
-    .answer a ∈ (o.answer b).out ↔ .answer a ∈ o.out ∨ a = b := by simp [RunOutput.answer]
-@[simp] private theorem mem_proof {s : String} : .answer a ∈ (o.proof s).out ↔ .answer a ∈ o.out := by
-  simp [RunOutput.proof]
-@[simp] private theorem mem_text {s : String} : .answer a ∈ (o.text s).out ↔ .answer a ∈ o.out := by
-  simp [RunOutput.text]
-@[simp] private theorem mem_error {s : String} : .answer a ∈ (o.error s).out ↔ .answer a ∈ o.out := by
-  simp [RunOutput.error]
-@[simp] private theorem mem_note {s : String} : .answer a ∈ (o.note s).out ↔ .answer a ∈ o.out := Iff.rfl
-@[simp] private theorem mem_resultText {e : Except String String} :
-    .answer a ∈ (o.result .text e).out ↔ .answer a ∈ o.out := by cases e <;> simp [RunOutput.result]
-@[simp] private theorem mem_resultProof {e : Except String String} :
-    .answer a ∈ (o.result .proof e).out ↔ .answer a ∈ o.out := by cases e <;> simp [RunOutput.result]
+/-- The responses of a run come from the solver, and so does the model kept for
+printing. -/
+private def RunOk (sc : Script) {solve : Unit → Except String (PreparedAssertions × Solver.Result)}
+    (st : RunState solve) : Prop :=
+  (∀ c ∈ st.res.out, FromSolver sc solve c) ∧
+    ∀ ctx, st.view = some ctx → ∃ pre r M, solve () = .ok (pre, r) ∧ r.answer = .sat ∧ r.model = some M ∧
+      ctx.get = PrintCtx.of sc M
 
-/-- A command prints no answer but the solver's. -/
-private theorem runCommand_answer {sc : Script} {o : RunOptions}
-    {solve : Unit → Except String (PreparedAssertions × Solver.Result)} {st : RunState solve} {c : Command}
-    (h : .answer a ∈ (runCommand sc o solve st c).res.out) :
-    .answer a ∈ st.res.out ∨ ∃ pre r, solve () = .ok (pre, r) ∧ r.answer = a := by
-  cases c <;> simp only [runCommand] at h
-  case checkSat =>
-    split at h
-    · exact .inl (by simpa using h)
+variable {sc : Script} {solve : Unit → Except String (PreparedAssertions × Solver.Result)}
+
+omit [LogosFacts] in
+/-- A result printed as text or as a proof comes from the solver, if what was
+printed before it does. -/
+private theorem result_ok {o : RunOutput} (h : ∀ c ∈ o.out, FromSolver sc solve c) (e : Except String String) :
+    (∀ c ∈ (o.result .text e).out, FromSolver sc solve c) ∧ ∀ c ∈ (o.result .proof e).out, FromSolver sc solve c := by
+  cases e <;> simp only [RunOutput.result, RunOutput.error, RunOutput.text, RunOutput.proof, Array.mem_push] <;>
+    exact ⟨fun c hc => hc.elim (h c) (· ▸ trivial), fun c hc => hc.elim (h c) (· ▸ trivial)⟩
+
+omit [LogosFacts] in
+/-- Values printed from the solver's model come from it. -/
+private theorem values_ok {o : RunOutput} (h : ∀ c ∈ o.out, FromSolver sc solve c) {pre r M}
+    (hs : solve () = .ok (pre, r)) (ha : r.answer = .sat) (hM : r.model = some M) (ts : List Query) :
+    ∀ c ∈ (o.values (PrintCtx.of sc M) ts).out, FromSolver sc solve c := by
+  unfold RunOutput.values
+  split <;> rename_i hv <;> simp only [Array.mem_push] <;> rintro c (hc | rfl)
+  · exact h c hc
+  · exact ⟨pre, r, M, ts, hs, ha, hM, hv, rfl⟩
+  · exact h c hc
+  · trivial
+
+omit [LogosFacts] in
+/-- The solver's model comes from it. -/
+private theorem model_ok {o : RunOutput} (h : ∀ c ∈ o.out, FromSolver sc solve c) {pre r M}
+    (hs : solve () = .ok (pre, r)) (ha : r.answer = .sat) (hM : r.model = some M) :
+    ∀ c ∈ (o.model sc (PrintCtx.of sc M)).out, FromSolver sc solve c := by
+  simp only [RunOutput.model, Array.mem_push]
+  rintro c (hc | rfl)
+  · exact h c hc
+  · exact ⟨⟨pre, r, hs, ha, hM⟩, rfl⟩
+
+omit [LogosFacts] in
+/-- So does the model that `--dump-models` prints after a `sat`. -/
+private theorem dumpModel_ok {out : RunOutput} (h : ∀ c ∈ out.out, FromSolver sc solve c)
+    {view : Option (Thunk PrintCtx)}
+    (hview : ∀ ctx, view = some ctx → ∃ pre r M, solve () = .ok (pre, r) ∧ r.answer = .sat ∧ r.model = some M ∧
+      ctx.get = PrintCtx.of sc M) (dump : Bool) :
+    ∀ c ∈ (if dump = true then
+      match (generalizing := false) view with
+      | some ctx => out.model sc ctx.get
+      | none => out.error "no model"
+      else out).out, FromSolver sc solve c := by
+  split
+  · cases view with
+    | some ctx =>
+      obtain ⟨pre, r, M, hs, ha, hM, hc⟩ := hview _ rfl
+      simp only [hc]
+      exact model_ok h hs ha hM
+    | none =>
+      simp only [RunOutput.error, Array.mem_push]
+      rintro c (hc | rfl)
+      · exact h c hc
+      · trivial
+  · exact h
+
+omit [LogosFacts] in
+private theorem runCommand_ok {o : RunOptions} {st : RunState solve} (h : RunOk sc st) (c : Command) :
+    RunOk sc (runCommand sc o solve st c) := by
+  obtain ⟨hres, hview⟩ := h
+  -- a response other than an answer, a model or values
+  have push {c : Response} (hc : FromSolver sc solve c) :
+      ∀ d ∈ st.res.out.push c, FromSolver sc solve d := fun d hd =>
+    (Array.mem_push.1 hd).elim (hres d) (· ▸ hc)
+  cases c with
+  | checkSat =>
+    simp only [runCommand]
+    split
+    · exact ⟨push (c := .error _) trivial, fun _ h => nomatch h⟩
     · rename_i pre r hs
-      have : .answer a ∈ st.res.out ∨ a = r.answer := by
-        repeat' split at h
-        all_goals simpa using h
       -- (what the state keeps is `solve ()`)
-      exact this.imp_right fun ha => ⟨pre, r, (Subtype.property (p := (· = solve ())) _).symm.trans hs, ha.symm⟩
-  all_goals
-    refine .inl ?_
-    repeat' split at h
-    all_goals simpa using h
+      replace hs : solve () = .ok (pre, r) := (Subtype.property (p := (· = solve ())) _).symm.trans hs
+      have hview' : ∀ ctx, (if (o.produceModels && r.answer == .sat) = true then
+            r.model.map fun m => Thunk.mk fun _ => PrintCtx.of sc m else none) = some ctx →
+          ∃ pre r M, solve () = .ok (pre, r) ∧ r.answer = .sat ∧ r.model = some M ∧ ctx.get = PrintCtx.of sc M := by
+        intro ctx hc
+        split at hc
+        · rename_i ha
+          obtain ⟨M, hM, rfl⟩ := Option.map_eq_some_iff.1 hc
+          simp only [Bool.and_eq_true, beq_iff_eq] at ha
+          exact ⟨pre, r, M, hs, ha.2, hM, rfl⟩
+        · cases hc
+      refine ⟨?_, hview'⟩
+      -- the note goes to standard error
+      have hnote : ∀ c ∈ (match unknownReason r with
+          | some w => (st.res.answer r.answer).note s!"telos: {w}"
+          | none => st.res.answer r.answer).out, FromSolver sc solve c := by
+        split <;> exact push (c := .answer r.answer) ⟨pre, r, hs, rfl⟩
+      dsimp only
+      split
+      · exact (result_ok (dumpModel_ok hnote hview' _) _).2
+      · exact dumpModel_ok hnote hview' _
+  | getModel =>
+    simp only [runCommand]
+    split
+    · exact ⟨push trivial, hview⟩
+    · split
+      · rename_i hc
+        obtain ⟨pre, r, M, hs, ha, hM, hc⟩ := hview _ hc
+        refine ⟨?_, hview⟩
+        dsimp only
+        rw [hc]
+        exact model_ok hres hs ha hM
+      · exact ⟨push trivial, hview⟩
+  | getValue ts =>
+    simp only [runCommand]
+    split
+    · exact ⟨push trivial, hview⟩
+    · split
+      · rename_i hc
+        obtain ⟨pre, r, M, hs, ha, hM, hc⟩ := hview _ hc
+        refine ⟨?_, hview⟩
+        dsimp only
+        rw [hc]
+        exact values_ok hres hs ha hM ts
+      · exact ⟨push trivial, hview⟩
+  | getProof =>
+    simp only [runCommand]
+    repeat' split
+    all_goals first
+      | exact ⟨push trivial, hview⟩
+      | exact ⟨(result_ok hres _).2, hview⟩
+  | simplify q =>
+    simp only [runCommand]
+    have ht := (result_ok (solve := solve) (sc := sc) hres
+      ((simplify sc q o.simplifyProofs o.pp.strictUserPatterns).output.mapError (s!"{·}: {q.source}"))).1
+    split
+    · refine ⟨?_, hview⟩
+      simp only [RunOutput.proof, Array.mem_push]
+      rintro c (hc | rfl)
+      · exact ht c hc
+      · trivial
+    · exact ⟨ht, hview⟩
+    · exact ⟨ht, hview⟩
+  | getInfo key => exact ⟨(result_ok hres _).1, hview⟩
+  | echo s | checkSatAssuming s | unsupported s => exact ⟨push trivial, hview⟩
 
-/-- An answer that a script prints is the solver's. -/
-theorem runScript_answer {sc : Script} {o : RunOptions} (h : .answer a ∈ (runScript sc o).out) :
-    ∃ wp out r, solveScript sc o.pp (wantProof := wp) (viaSat := o.viaSat) (events := false) = .ok (out, r) ∧
-      r.answer = a := by
-  unfold runScript at h
-  dsimp only at h
+/-- Each response of a script comes from the solver. -/
+private theorem runScript_ok {o : RunOptions} :
+    ∃ wp, ∀ c ∈ (runScript sc o).out, FromSolver sc (fun _ =>
+      solveScriptPrepared sc o.pp (wantProof := wp) (viaSat := o.viaSat) (events := false)) c := by
+  refine ⟨o.produceProofs || o.dumpProofs || sc.produceProofs, ?_⟩
   have key : ∀ (solve : Unit → Except String (PreparedAssertions × Solver.Result)) (o' : RunOptions)
-      (cs : List Command) (st : RunState solve),
-      .answer a ∈ (cs.foldl (runCommand sc o' solve) st).res.out →
-        .answer a ∈ st.res.out ∨ ∃ pre r, solve () = .ok (pre, r) ∧ r.answer = a := by
+      (cs : List Command) (st : RunState solve), RunOk sc st → RunOk sc (cs.foldl (runCommand sc o' solve) st) := by
     intro solve o' cs
     induction cs with
-    | nil => exact fun _ h => .inl h
-    | cons c cs ih =>
-      intro st h
-      rcases ih _ h with h | h
-      · exact runCommand_answer h
-      · exact .inr h
-  rcases key _ _ _ _ h with h | ⟨pre, r, hr, ha⟩
-  · simp at h
-  · refine ⟨o.produceProofs || o.dumpProofs || sc.produceProofs, pre.assertions, r, ?_, ha⟩
-    unfold solveScript
-    rw [hr]; rfl
+    | nil => exact fun _ h => h
+    | cons c cs ih => exact fun st h => ih _ (runCommand_ok h c)
+  exact (key _ _ _ _ ⟨by simp, by simp⟩).1
+
+omit [LogosFacts] in
+private theorem solveScript_ok {u : UserOptions} {ee pp wp co vs te ev : Bool} {mo : Option Bool}
+    {pre : PreparedAssertions} {r : Solver.Result}
+    (h : solveScriptPrepared sc u ee pp wp co vs te ev mo = .ok (pre, r)) :
+    solveScript sc u ee pp wp co vs te ev mo = .ok (pre.assertions, r) := by
+  unfold solveScript
+  rw [h]; rfl
+
+/-- An answer that a script prints is the solver's. -/
+theorem runScript_answer {o : RunOptions} {a : Solver.Answer} (h : .answer a ∈ (runScript sc o).out) :
+    ∃ wp out r, solveScript sc o.pp (wantProof := wp) (viaSat := o.viaSat) (events := false) = .ok (out, r) ∧
+      r.answer = a := by
+  obtain ⟨wp, hok⟩ := runScript_ok (sc := sc) (o := o)
+  obtain ⟨pre, r, hr, ha⟩ := hok _ h
+  exact ⟨wp, pre.assertions, r, solveScript_ok hr, ha⟩
 
 /-- **A printed `unsat` is correct**: if `telos FILE` answers `unsat`, the assertions
 of the script are unsatisfiable. -/
@@ -448,6 +610,89 @@ theorem runScript_sat {sc : Script} {o : RunOptions} (h : .answer .sat ∈ (runS
     sc.satisfiability true :=
   have ⟨_, _, _, hs, ha⟩ := runScript_answer h
   answer_sat hs ha
+
+omit [LogosFacts] in
+/-- Each result of a map comes from an element. -/
+private theorem mapM_ok {α β ε : Type _} {f : α → Except ε β} : ∀ {l : List α} {l' : List β},
+    l.mapM f = .ok l' → ∀ b ∈ l', ∃ a, f a = .ok b
+  | [], l', h => by
+    rw [List.mapM_nil] at h
+    cases h
+    simp
+  | a :: l, l', h => by
+    rw [List.mapM_cons] at h
+    simp only [bind, Except.bind] at h
+    split at h
+    · cases h
+    · rename_i b hb
+      split at h
+      · cases h
+      · rename_i bs hbs
+        cases h
+        intro c hc
+        rcases List.mem_cons.1 hc with rfl | hc
+        · exact ⟨a, hb⟩
+        · exact mapM_ok hbs c hc
+
+/-- The values of terms in a model are those of its interpretation. -/
+private theorem queryValues_sound {M : Solver.Model} (hM : model_wf M.interp) {ts : List Query}
+    {vs : List PrintedValue} (h : queryValues (PrintCtx.of sc M) ts = .ok vs) :
+    ∀ v ∈ vs, SmtValueRel (__smtx_model_eval M.interp v.term.toSmt) (Solver.toVal v.value) := by
+  intro v hv
+  obtain ⟨q, hq⟩ := mapM_ok h v hv
+  -- the value comes from `queryValue`
+  have key : ∃ n, queryValue M n = some (v.term, v.type, some v.value) := by
+    cases hn : q.node with
+    | error e => simp [hn, bind, Except.bind] at hq
+    | ok n =>
+      simp only [hn, bind, Except.bind] at hq
+      split at hq
+      · rename_i t T w hw _
+        split at hq
+        · cases hq
+          exact ⟨n, hw⟩
+        · cases hq
+      · cases hq
+  obtain ⟨n, hn⟩ := key
+  obtain ⟨T, hT, he⟩ := Option.map_eq_some_iff.1 hn
+  simp only [Prod.mk.injEq] at he
+  obtain ⟨ht, -, hv⟩ := he
+  rw [ht] at hT hv
+  rcases (Option.orElse_eq_some _ _ _).1 hv with hv | ⟨-, hv⟩
+  · rw [Solver.value_sound hv]
+    exact LogosFacts.value_rel_refl _
+  · have heq := (evalForm v.term).2.equiv (Node.checkedType_wellTyped (by simp [hT]))
+    have hrel := ((Node.equiv_iff _ _).1 heq).2.2 _ hM
+    rwa [Solver.value_sound hv] at hrel
+
+/-- **The model that goes with a printed `sat` is a model of the script**: if
+`telos FILE` answers `sat`, there is one model `M`, whose interpretation makes the
+assertions of the script true, such that every model that telos prints is `M` and
+every value that it prints is the value of the term in `M`. -/
+theorem runScript_model {o : RunOptions} (h : .answer .sat ∈ (runScript sc o).out) :
+    ∃ M : Solver.Model, sc.HasModel M.interp ∧ ∀ c ∈ (runScript sc o).out, c.Shows sc M := by
+  obtain ⟨wp, hok⟩ := runScript_ok (sc := sc) (o := o)
+  obtain ⟨pre, r, hr, ha⟩ := hok _ h
+  have hs : solveScript sc o.pp (wantProof := wp) (viaSat := o.viaSat) (events := false) = .ok (pre.assertions, r) := solveScript_ok hr
+  obtain ⟨M, hrM, hM⟩ := answer_model hs ha
+  refine ⟨M, hM, fun c hc => ?_⟩
+  -- the solver has one result
+  have same {pre' r' M'} (hr' : solveScriptPrepared sc o.pp (wantProof := wp) (viaSat := o.viaSat) (events := false)
+      = .ok (pre', r')) (hM' : r'.model = some M') : M' = M := by
+    cases hr.symm.trans hr'
+    exact Option.some.inj (hM'.symm.trans hrM)
+  have hf := hok c hc
+  cases c with
+  | model M' text =>
+    obtain ⟨⟨pre', r', hr', -, hM'⟩, ht⟩ := hf
+    cases same hr' hM'
+    exact ⟨rfl, ht⟩
+  | values vs text =>
+    obtain ⟨pre', r', M', ts, hr', -, hM', hv, ht⟩ := hf
+    cases same hr' hM'
+    obtain ⟨_, _, hwf, _⟩ := hM
+    exact ⟨ht, queryValues_sound hwf hv⟩
+  | answer _ | proof _ | error _ | text _ => trivial
 
 end Run
 
