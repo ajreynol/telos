@@ -113,8 +113,10 @@ Rules of thumb:
 - **Never assume a step applies.** Handle `none` by trying another native
   step or keeping the result so far.
 - **Strategy helpers need no proofs.** Use `Node.typeHint` for inexpensive
-  decisions and `Node.checkedType` when a checked sort is required. Use
-  `Node.lt` for orders.
+  decisions and `Node.checkedType` when a checked sort is required. Where cvc5
+  compares node ids, compare with the `NodeOrder` the rewriter is given
+  (`o.lt a b`). It falls back to `Node.lt` for nodes without a number. No
+  certificate may depend on the order.
 - **Rewrites to other kinds** should usually return `REWRITE_AGAIN_FULL`, as cvc5's
   `returnRewrite` does.
 - Register the rewriter in `theoryRewriter`.

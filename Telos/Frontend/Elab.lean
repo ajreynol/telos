@@ -162,10 +162,14 @@ structure State where
   dtOps : Std.HashMap (String × Nat × Nat) Node := {}
   /-- Warnings about the terms read, each once. -/
   warnings : Array String := #[]
-  /-- The values bound by the `let`s of the term being read, in the order read;
-  and those of each result of `readInputs`. Only for the order of node ids
-  (`NodeOrder.ofInput`): cvc5's parser creates a value where it is bound. -/
+  /-- The values bound by the `let`s of the term being read, in the order read,
+  each after the terms read before it (`before`); and those of each result of
+  `readInputs`. Only for the order of node ids (`NodeOrder.ofInput`): cvc5's
+  parser creates a value where it is bound. -/
   letValues : Array Node := #[]
+  /-- The terms read since the last `let` value that the term being read has as
+  its parts: arguments, and the variables of a quantifier. -/
+  before : Array Node := #[]
   itemLets : Array (Array Node) := #[]
 
 /-- The terms of the declared constructors without fields (of datatypes that are
@@ -649,7 +653,7 @@ partial def readTerm (locals : Scope) (s : Sexp) : M Node := do
       if seen.contains x then throw s!"repeated let binding {x}"
       seen := x :: seen
       let v ← readTerm locals t
-      modify fun s => { s with letValues := s.letValues.push v }
+      modify fun s => { s with letValues := (s.letValues ++ s.before).push v, before := #[] }
       inner := inner.insertLet x v
     readTerm inner body
   | .expr [.atom q, .expr vs, body] =>
@@ -722,13 +726,13 @@ partial def app (locals : Scope) (s : Sexp) : M Node := do
     if let some (.macro ps body) := es.head? then
       if argsS.length != ps.length then
         throw s!"{name} takes {ps.length} arguments but is applied to {argsS.length}"
-      let args ← argsS.mapM (readTerm locals)
+      let args ← readArgs locals argsS.toArray
       -- the body, in the scope of its definition (the global one) with the
       -- parameters bound to the arguments
       let outer : Scope := { binders := locals.binders }
-      let scope := (ps.zip args).foldl (fun m (p, a) => m.insertArg p a) outer
+      let scope := (ps.zip args.toList).foldl (fun m (p, a) => m.insertArg p a) outer
       return ← readTerm scope body
-    let args ← argsS.toArray.mapM (readTerm locals)
+    let args ← readArgs locals argsS.toArray
     let bound ← es.filterMapM fun e => do
       match e with
       | .sort _ | .macro .. | .ptype .. | .sortCons .. => pure none
@@ -759,14 +763,14 @@ partial def app (locals : Scope) (s : Sexp) : M Node := do
     -- (Logos's `parseUnderscoreApp`): `((_ divisible 2) x)` is `(divisible 2 x)`
     if !ds.any (·.indexArity == idxs.length) then
       return ← app locals (.expr (.atom name :: idxs ++ argsS))
-    let args ← argsS.toArray.mapM (readTerm locals)
+    let args ← readArgs locals argsS.toArray
     let some d := resolveOp ds idxs.length args.size
       | throw s!"no declaration of {name} takes {idxs.length} indices and {args.size} arguments"
     opApp name d idxs.toArray args
   | .expr [.atom "as", .atom name, ty] =>
     -- `((as C S) a …)`
     let op ← ascribeCons locals name ty
-    mkApp (.node .APPLY_CONSTRUCTOR op) (← argsS.toArray.mapM (readTerm locals))
+    mkApp (.node .APPLY_CONSTRUCTOR op) (← readArgs locals argsS.toArray)
   | _ => unsupported s!"the application {sexpText s}"
 
 /-- The application of the CPC symbol `d` with indices `idxs` to `args`. -/
@@ -814,6 +818,17 @@ partial def opApp (name : String) (d : Decl) (idxs : Array Sexp) (args : Array N
     ascribe {} name ty
   | .none => unsupported s!"the symbol {name}"
 
+/-- Read arguments in order. cvc5's parser has created those before a `let` when
+it reads the `let` (`State.before`). -/
+partial def readArgs (locals : Scope) (ts : Array Sexp) : M (Array Node) := do
+  let k := (← get).before.size
+  let args ← ts.mapM fun t => do
+    let n ← readTerm locals t
+    modify fun s => { s with before := s.before.push n }
+    return n
+  modify fun s => { s with before := s.before.shrink k }
+  return args
+
 /-- A quantifier, with its pattern list if annotated. -/
 partial def quant (locals : Scope) (k : Kind) (vs : List Sexp) (body : Sexp) : M Node := do
   let mut inner := locals
@@ -841,6 +856,7 @@ partial def quant (locals : Scope) (k : Kind) (vs : List Sexp) (body : Sexp) : M
     inner := inner.insert (canon x) (.term bv)
     inner := { inner with binders := inner.binders.insert ⟨bv⟩ }
   let bvl ← mkApp (.kind .BOUND_VAR_LIST) bvs
+  modify fun s => { s with before := s.before.push bvl }
   match body with
   | .expr (.atom "!" :: b :: attrs) =>
     let b ← readTerm inner b
@@ -1030,7 +1046,7 @@ declaration fails the whole script. -/
 def readInputs (inputs : Array Input) : M (Array (Except String Node)) := do
   let mut out := #[]
   let endItem : M Unit := modify fun s =>
-    { s with itemLets := s.itemLets.push s.letValues, letValues := #[] }
+    { s with itemLets := s.itemLets.push s.letValues, letValues := #[], before := #[] }
   for i in inputs do
     match i with
     | .cmd s =>
@@ -1071,7 +1087,7 @@ def readParsed (inputs : Array Input) (inlined : String → Bool) :
   let mut defs := #[]
   let mut terms := #[]
   let read (t : Sexp) : M (Array Node × Node) := do
-    modify fun s => { s with letValues := #[] }
+    modify fun s => { s with letValues := #[], before := #[] }
     let n ← readTerm {} t
     return ((← get).letValues, n)
   for i in inputs do

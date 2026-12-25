@@ -9,9 +9,8 @@ the nodes it owns that telos has: equalities over uninterpreted sorts and
 functions (by `theoryOf`), and `distinct`.
 
 * Equalities (`preRewrite`, `postRewrite`): `(= t t)` is `true` (`eq-refl`). The
-  post-rewrite orients the equality (`eq-symm`) so that the smaller side comes
-  first. cvc5 compares node ids; telos uses its fixed term order (`Node.lt`), as
-  the Boolean and arithmetic rewriters do.
+  post-rewrite orients the equality (`eq-symm`) so that the side with the smaller
+  node id comes first (`NodeOrder`), as the Boolean rewriter does.
 * `distinct` (`rewriteDistinct`, in both): `false` when there are more children
   than values of a Boolean or bit-vector type (`distinct-card-conflict`) or when a
   child repeats (`distinct-false`), `true` when all children are distinct

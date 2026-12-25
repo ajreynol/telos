@@ -162,6 +162,7 @@ partial def substJ (σ : TSubst) (n : Node) : SubstM (Option Nat) := do
             | none => liftM (TriM.refl body)
           let J ← liftM (TriM.just j)
           let n' ← liftM (TriM.share (.app op (#[cs[0]!, J.b] ++ pats)))
+          liftM (TriM.number n')
           some <$> rebuilt ⟨n, n', J.minPos, .body j⟩
         else do
           let ks ← cs.mapM (substJ σ)

@@ -289,9 +289,10 @@ partial def visit (ids : IdTable) (t : Node) (nl : Bool := false) : IdTable :=
   if nl then numberNl ids t else ids
 
 /-- Number `t`'s subterms not numbered yet (`visit`), as a node created after
-the ones numbered (by preprocessing, which creates its subterms first). -/
-def add (o : NodeOrder) (t : Node) : NodeOrder :=
-  { o with ids := visit o.ids t true, nl := o.nl || isNlKey t }
+the ones numbered (by preprocessing, which creates its subterms first). `built`
+as in `extend`. -/
+def add (o : NodeOrder) (t : Node) (built : Bool := true) : NodeOrder :=
+  { o with ids := visit o.ids t built, nl := o.nl || isNlKey t }
 
 /-- The order with the node that the rewriter builds for `t` numbered
 (`isRebuilt`), after the others. -/
@@ -354,8 +355,10 @@ def numberFreshRewrite (o : NodeOrder) (fresh : FreshIds) (t : Node) : FreshIds 
 
 /-- The order with the subterms of `t` that it does not number yet numbered
 after the others (`numberFresh`), as nodes a rewrite creates: children first,
-left to right. -/
-partial def extend (o : NodeOrder) (t : Node) : NodeOrder :=
+left to right. With `built`, the rewriter built `t`, so its products are
+`NONLINEAR_MULT`s (`nlKey`), and numbered; otherwise they are `MULT`s that it has
+not visited yet. -/
+partial def extend (o : NodeOrder) (t : Node) (built : Bool := true) : NodeOrder :=
   -- the new terms go to `overlay`, after `fresh`, which is not changed (it is
   -- shared with the solver, so an insert would copy it); `overlay` is taken
   -- out of `o` first, as `go` keeps `o`
@@ -365,7 +368,7 @@ partial def extend (o : NodeOrder) (t : Node) : NodeOrder :=
   let known (k : Node) : Bool := o.ids.contains ⟨k⟩ || o.fresh.contains ⟨k⟩
   let base := o.fresh.size
   let nl (m : FreshIds) (t : Node) : FreshIds :=
-    if !isProduct t then m else
+    if !built || !isProduct t then m else
     let k := nlKey t
     if m.contains ⟨k⟩ || known k then m else m.insert ⟨k⟩ (base + m.size)
   let rec go (m : FreshIds) (t : Node) : FreshIds :=

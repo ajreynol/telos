@@ -152,14 +152,20 @@ when it gets one, and the same sum would then be two terms.
 
 The result is `t`, as the copy in memory that was numbered first. The rewriter
 goes on with that one: it builds the same node from many terms, and two copies
-are equal only by a comparison in full, at each lookup of a node above them. -/
-def number (c : Cache) (o : NodeOrder) (t : Node) : {m : Node // m = t} × Cache :=
+are equal only by a comparison in full, at each lookup of a node above them.
+
+Without `built`, `t` is the result of a pre-rewrite, whose products are numbered
+when they are visited (`NodeOrder.extend`). -/
+def number (c : Cache) (o : NodeOrder) (t : Node) (built : Bool := true) : {m : Node // m = t} × Cache :=
   if o.isStructural then (⟨t, rfl⟩, c) else
   let ⟨map, created, nodes, known⟩ := c
   match nodes.get? ⟨t⟩ with
   | some m => (m, ⟨map, created, nodes, known⟩)
-  | none => (⟨t, rfl⟩,
-      ⟨map, ({ o with overlay := created }.extend t).overlay, nodes.insert ⟨t⟩ ⟨t, rfl⟩, known⟩)
+  | none =>
+    let created := ({ o with overlay := created }.extend t built).overlay
+    -- (a product that is still to be numbered is not entered)
+    let nodes := if built || !NodeOrder.isProduct t then nodes.insert ⟨t⟩ ⟨t, rfl⟩ else nodes
+    (⟨t, rfl⟩, ⟨map, created, nodes, known⟩)
 
 /-- The order `o`, with the nodes created so far after its own. -/
 def order (c : Cache) (o : NodeOrder) : NodeOrder :=
@@ -190,9 +196,9 @@ abbrev RwM := StateM Cache
 
 /-- The rewrite `r` of `n`, whose result is numbered (`Cache.number`) unless it
 is `n`, which is numbered already. -/
-def numberRw (o : NodeOrder) {n : Node} (r : Rw n) : RwM (Rw n) := do
+def numberRw (o : NodeOrder) {n : Node} (r : Rw n) (built : Bool := true) : RwM (Rw n) := do
   if h : r.1 = n then return ⟨n, cast (congrArg (Certified n) h) r.2⟩
-  let ⟨m, h⟩ ← modifyGet (·.number o r.1)
+  let ⟨m, h⟩ ← modifyGet (·.number o r.1 built)
   return ⟨m, cast (congrArg (Certified n) h.symm) r.2⟩
 
 /-- `mapChildren`'s loop: `acc` holds the rewrites of the children before
@@ -326,7 +332,9 @@ cache. `R` gets the tables of the cache, for the rewrites the theory rewriters d
 as sub-steps (`rewriteWith`). Each node is numbered when cvc5 creates it: the result of a pre-rewrite,
 the node with its children rewritten, the result of a post-rewrite. The terms of
 a nested sum are rewritten before it, so that they are numbered in cvc5's order
-(`sumTerms`); in a sum inside it (`inSum`), they already are. -/
+(`sumTerms`); in a sum inside it (`inSum`), they already are. So are the sides of
+`(> a b)`: cvc5 goes on with `(not (<= a b))` and visits `a` first, where the rule
+gives `(not (>= b a))`. -/
 def rewriteWithM (R : NodeOrder → List CacheMap → TheoryId → TheoryRewriter) (o : NodeOrder) :
     Nat → (n : Node) → (inSum : Bool := false) → RwM (Rw n)
   | 0, n, _ => return .id n
@@ -336,8 +344,10 @@ def rewriteWithM (R : NodeOrder → List CacheMap → TheoryId → TheoryRewrite
     let full := fun m => rewriteWithM R o fuel m
     let pre ← do
       let c ← get
-      pure (preRewriteLoop (R o (c.map :: c.known)) fuel n)
-    let pre ← numberRw o pre
+      pure (preRewriteLoop (R (c.order o) (c.map :: c.known)) fuel n)
+    let pre ← numberRw o pre (built := false)
+    if n.getKind == .GT && !o.isStructural then
+      for t in n.getChildren do let _ ← full t
     let nested := inSum || (!o.isStructural && isNestedSum pre.1)
     if nested && !inSum then
       for t in sumTerms ((← get).order o) pre.1 do let _ ← full t
@@ -345,8 +355,9 @@ def rewriteWithM (R : NodeOrder → List CacheMap → TheoryId → TheoryRewrite
     let mid ← numberRw o (← rewriteChildren child pre.1)
     let mid := mid.trans (← numberRw o (← rewritePatterns full mid.1))
     let post ← postRewriteLoop R o full fuel mid.1
+    -- (unchanged, or left as the pre-rewrite gave it: `p`, of `(ite c p p)`)
+    if post.1 == pre.1 then modify (·.numberUnchanged o pre.1)
     let r := pre.trans (mid.trans post)
-    if r.1 == n then modify (·.numberUnchanged o n)
     modify (·.insert n r)
     return r
 

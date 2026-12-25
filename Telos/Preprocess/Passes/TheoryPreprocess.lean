@@ -211,6 +211,7 @@ def preprocessWithProof (n : Node) : TppM (Rw n) := do
   if n.getKind == .EQUAL then return Rw.id n
   match ppRewrite n (← get).eagerArithBvConv with
   | some (r, lem) =>
+    for c in overflowConstants n do modify (·.number c)
     numberIntegerSkolems r.1
     addLemma lem
     let r := r.trans (← rewriteT r.1)

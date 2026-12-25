@@ -1,3 +1,4 @@
+import Telos.Core.Node.NodeOrder
 import Telos.Rewriter.Theory.Common
 
 /-!
@@ -21,9 +22,8 @@ computes cvc5's result natively, and the result is certified by a CPC step:
   `bv-or-simplify-*` and `bv-xor-simplify-*` (`x` with `(bvnot x)`, pairs in a
   `bvxor`). A result for which this finds no certificate is not used.
 
-cvc5 sorts children and orders its coefficient maps by node id; telos uses its
-term order (`Node.lt`) instead, so results can differ from cvc5's in the order of
-children.
+cvc5 sorts children and orders its coefficient maps by node id; so do these, by
+the order `o` they are given (`NodeOrder`). The certificates hold for any order.
 
 cvc5's `NegMult` is not ported: its `applies` tests whether the only child of the
 `bvneg` is a constant, rather than the last factor of the product, so it never
@@ -55,11 +55,14 @@ def naryNode (k : Kind) : List Node → Node
   | [c] => c
   | cs => mkNode k cs.toArray
 
-/-- Sort by the term order, as cvc5 sorts by node id. -/
-def sortNodes (cs : List Node) : List Node := cs.mergeSort fun a b => !b.lt a
+/-- Sort by node id. The nodes that `o` does not number were created by the rule,
+in the order of `cs`. -/
+def sortNodes (o : NodeOrder) (cs : List Node) : List Node :=
+  let o := cs.foldl (·.extend ·) o
+  cs.mergeSort fun a b => !o.lt b a
 
 /-- cvc5's `mkSortedNode`. -/
-def sortedNode (k : Kind) (cs : List Node) : Node := naryNode k (sortNodes cs)
+def sortedNode (o : NodeOrder) (k : Kind) (cs : List Node) : Node := naryNode k (sortNodes o cs)
 
 /-! ## Polynomial rules -/
 
@@ -117,19 +120,20 @@ def addToChildren (w : Nat) (term : Node) (coeff : Int) : List Node :=
     [mkNode .BITVECTOR_MULT (term.getChildren.push (mkBv w c))]
   else [mkNode .BITVECTOR_MULT #[term, mkBv w c]]
 
-/-- cvc5's `AddCombineLikeTerms`. The terms come in the term order, as cvc5's
-`std::map<Node, BitVector>` orders them by node id. -/
-def addCombineLikeTerms (n : Node) : Option Node := do
+/-- cvc5's `AddCombineLikeTerms`. The terms come in the order of their ids, as in
+cvc5's `std::map<Node, BitVector>`. -/
+def addCombineLikeTerms (o : NodeOrder) (n : Node) : Option Node := do
   let w ← width? n
   let (m, constSum) := n.getChildren.foldl (fun (m, s) c => updateCoefMap m s c) (([] : CoefMap), (0 : Int))
-  let sorted := m.mergeSort fun a b => !b.1.lt a.1
+  let o := m.foldl (fun o (t, _) => o.extend t) o
+  let sorted := m.mergeSort fun a b => !o.lt b.1 a.1
   let children := sorted.flatMap (fun (t, c) => addToChildren w t c) ++
     (if constSum % (2 ^ w : Nat) != 0 then [mkBv w constSum] else [])
   if children.length == n.getChildren.size then none
   else some (if children.isEmpty then mkBv w 0 else naryNode .BITVECTOR_ADD children)
 
 /-- cvc5's `MultSimplify`. -/
-def multSimplify (n : Node) : Option Node := do
+def multSimplify (o : NodeOrder) (n : Node) : Option Node := do
   let w ← width? n
   let mod := (2 ^ w : Nat)
   let (isNeg, constant, children, zero) := n.getChildren.foldl (init := (false, (1 : Int), ([] : List Node), false))
@@ -142,7 +146,7 @@ def multSimplify (n : Node) : Option Node := do
       | none => (neg, k, cs ++ [c], z)
   if zero then return mkBv w 0
   if children.isEmpty then return mkBv w (if isNeg then -constant else constant)
-  let children := sortNodes children
+  let children := sortNodes o children
   let (isNeg, children) :=
     if constant == mod - 1 then (!isNeg, children)
     else if constant != 1 then
@@ -221,7 +225,7 @@ def collect (cs : Array Node) (init : Int) (op : Int → Int → Int) : Int × C
       | _, _ => (k, m.insert c false)
 
 /-- cvc5's `AndSimplify` (`isAnd`) and `OrSimplify`. -/
-def andOrSimplify (isAnd : Bool) (n : Node) : Option Node := do
+def andOrSimplify (o : NodeOrder) (isAnd : Bool) (n : Node) : Option Node := do
   let w ← width? n
   let ones : Int := (2 ^ w : Nat) - 1
   let (neutral, zero) := if isAnd then (ones, 0) else (0, ones)
@@ -232,10 +236,10 @@ def andOrSimplify (isAnd : Bool) (n : Node) : Option Node := do
   let children := (if constant != neutral then [mkBv w constant] else []) ++
     counts.map fun (t, _, q) => if q > 0 then mkNode .BITVECTOR_NOT #[t] else t
   if children.isEmpty then return mkBv w neutral
-  return sortedNode n.getKind children
+  return sortedNode o n.getKind children
 
 /-- cvc5's `XorSimplify`. -/
-def xorSimplify (n : Node) : Option Node := do
+def xorSimplify (o : NodeOrder) (n : Node) : Option Node := do
   let w ← width? n
   let ones : Int := (2 ^ w : Nat) - 1
   let consts := n.getChildren.toList.filterMap bvValue?
@@ -254,7 +258,7 @@ def xorSimplify (n : Node) : Option Node := do
     | [] => []
     | c :: cs => [mkBv w (cs.foldl (fun a b => Int.ofNat (a.toNat ^^^ b.toNat)) c)]
   if children.isEmpty then return mkBv w 0
-  return sortedNode .BITVECTOR_XOR children
+  return sortedNode o .BITVECTOR_XOR children
 
 /-- cvc5's `XorZero`: the zero children removed. -/
 def xorZero (n : Node) : Option Node := do

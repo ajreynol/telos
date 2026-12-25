@@ -16,10 +16,9 @@ The result `(= a b)` is certified by `bv_poly_norm_eq`: `a - b` is `l - r` or
 its negation, as polynomials modulo `2^w` (the premise, by `bv_poly_norm`). A
 result `true` or `false` is the equality of two constants, then `evaluate`.
 
-cvc5 orders the coefficient maps and the two sides of the result by node id;
-telos uses its term order (`Node.lt`), as `BvNorm` does. The case
-`(= x (bvnot x))`, `false`, is `bv-not-neq` (after `eq-symm` for
-`(= (bvnot x) x)`).
+cvc5 orders the coefficient maps and the two sides of the result by node id, here
+by the order `o`. The case `(= x (bvnot x))`, `false`, is `bv-not-neq` (after
+`eq-symm` for `(= (bvnot x) x)`).
 -/
 
 namespace Telos.Preprocess
@@ -39,40 +38,41 @@ where
     | _ => m.getChildren.anyM go
 
 /-- The coefficient map and constant of one side (`updateCoefMap` over the
-children of a `bvadd`, or the side itself), its terms in the term order and
-its coefficients modulo `2^w`. -/
-def solveEqSide (w : Nat) (t : Node) : List (Node × Nat) × Nat :=
+children of a `bvadd`, or the side itself), its terms in the order `o`, which
+numbers those it does not have, and its coefficients modulo `2^w`. -/
+def solveEqSide (o : NodeOrder) (w : Nat) (t : Node) : NodeOrder × List (Node × Nat) × Nat :=
   let (m, c) := if t.getKind == .BITVECTOR_ADD then
       t.getChildren.foldl (fun (m, s) c => updateCoefMap m s c) (([] : CoefMap), (0 : Int))
     else updateCoefMap [] 0 t
   let md : Int := (2 ^ w : Nat)
-  ((m.mergeSort fun a b => !b.1.lt a.1).map fun (t, k) => (t, (k % md).toNat), (c % md).toNat)
+  let o := m.foldl (fun o (t, _) => o.extend t) o
+  (o, (m.mergeSort fun a b => !o.lt b.1 a.1).map fun (t, k) => (t, (k % md).toNat), (c % md).toNat)
 
 /-- The merge of the two coefficient maps: the children of each side, and
 whether a term occurs on both. -/
-def solveEqMerge (w : Nat) :
+def solveEqMerge (o : NodeOrder) (w : Nat) :
     List (Node × Nat) → List (Node × Nat) → List Node × List Node × Bool
   | [], [] => ([], [], false)
   | (t, c) :: ls, [] =>
-    let (l, r, ch) := solveEqMerge w ls []; (addToChildren w t c ++ l, r, ch)
+    let (l, r, ch) := solveEqMerge o w ls []; (addToChildren w t c ++ l, r, ch)
   | [], (t, c) :: rs =>
-    let (l, r, ch) := solveEqMerge w [] rs; (l, addToChildren w t c ++ r, ch)
+    let (l, r, ch) := solveEqMerge o w [] rs; (l, addToChildren w t c ++ r, ch)
   | (tl, cl) :: ls, (tr, cr) :: rs =>
     if tl == tr then
-      let (l, r, _) := solveEqMerge w ls rs
+      let (l, r, _) := solveEqMerge o w ls rs
       if cl > cr then (addToChildren w tl (cl - cr) ++ l, r, true)
       else if cr > cl then (l, addToChildren w tr (cr - cl) ++ r, true)
       else (l, r, true)
-    else if tl.lt tr then
-      let (l, r, ch) := solveEqMerge w ls ((tr, cr) :: rs); (addToChildren w tl cl ++ l, r, ch)
+    else if o.lt tl tr then
+      let (l, r, ch) := solveEqMerge o w ls ((tr, cr) :: rs); (addToChildren w tl cl ++ l, r, ch)
     else
-      let (l, r, ch) := solveEqMerge w ((tl, cl) :: ls) rs; (l, addToChildren w tr cr ++ r, ch)
+      let (l, r, ch) := solveEqMerge o w ((tl, cl) :: ls) rs; (l, addToChildren w tr cr ++ r, ch)
 termination_by ls rs => ls.length + rs.length
 
 /-- cvc5's `RewriteRule<SolveEq>`, `applies` then `apply`: the result, and a
 pair `(a, b)` with `a - b = ±(l - r)` that certifies it (the result itself, or
 for `true` and `false` two constants). -/
-def solveEq (n : Node) : Option (Node × Node × Node) := do
+def solveEq (o : NodeOrder) (n : Node) : Option (Node × Node × Node) := do
   let #[left, right] := n.getChildren | none
   if n.getKind != .EQUAL then none
   if left.isVar && !occursDag left right then none
@@ -83,9 +83,9 @@ def solveEq (n : Node) : Option (Node × Node × Node) := do
      (right.getKind == .BITVECTOR_NOT && right.getChildren[0]? == some left) then
     return (mkFalse, zero, zero)
   let md := 2 ^ w
-  let (lm, lc) := solveEqSide w left
-  let (rm, rc) := solveEqSide w right
-  let (cl, cr, changed) := solveEqMerge w lm rm
+  let (o, lm, lc) := solveEqSide o w left
+  let (o, rm, rc) := solveEqSide o w right
+  let (cl, cr, changed) := solveEqMerge o w lm rm
   let mut childrenLeft := cl
   let mut childrenRight := cr
   let mut changed := changed
@@ -116,7 +116,8 @@ def solveEq (n : Node) : Option (Node × Node × Node) := do
   let newRight := if childrenRight.isEmpty then zero else naryNode .BITVECTOR_ADD childrenRight
   if !changed then none
   if newLeft == newRight then return (mkTrue, zero, zero)
-  let res := if newLeft.lt newRight then eqNode newRight newLeft else eqNode newLeft newRight
+  let o := (o.extend newLeft).extend newRight
+  let res := if o.lt newLeft newRight then eqNode newRight newLeft else eqNode newLeft newRight
   let #[a, b] := res.getChildren | none
   return (res, a, b)
 
@@ -133,8 +134,8 @@ def bvPolyNormEq (n : Node) (w : Nat) (a b : Node) : Option (Rw n) := do
   (trySign false).orElse fun _ => trySign true
 
 /-- `TheoryBV::ppStaticRewrite`, certified. -/
-def bvStaticRewrite (n : Node) : Option (Rw n) := do
-  let (res, a, b) ← solveEq n
+def bvStaticRewrite (n : Node) (o : NodeOrder := {}) : Option (Rw n) := do
+  let (res, a, b) ← solveEq o n
   if let #[_, .app (.kind .BITVECTOR_NOT) _] := n.getChildren then
     if res == mkFalse && a == b then return ← byRule "bv-not-neq" n
   if let #[.app (.kind .BITVECTOR_NOT) _, _] := n.getChildren then

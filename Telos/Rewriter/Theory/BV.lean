@@ -70,16 +70,16 @@ def failEq : Step := fun m =>
   | _ => none
 
 /-- cvc5's `ReflexivityEq`: orient an equality so that the smaller side comes
-first. cvc5 compares node ids; telos uses its term order (`Node.lt`). -/
-def reflexivityEq : Step := fun m =>
+first, by node id. -/
+def reflexivityEq (o : NodeOrder) : Step := fun m =>
   match m.getChildren with
-  | #[a, b] => if b.lt a then byRule "eq-symm" m else none
+  | #[a, b] => if o.lt b a then byRule "eq-symm" m else none
   | _ => none
 
 /-- cvc5's `TheoryBVRewriter::RewriteEqual` (the same in pre- and
 post-rewriting). -/
-def rewriteEqual (n : Node) : RewriteResponse n :=
-  respond (linear n [failEq, rules ["eq-refl"], reflexivityEq]) .REWRITE_DONE
+def rewriteEqual (o : NodeOrder) (n : Node) : RewriteResponse n :=
+  respond (linear n [failEq, rules ["eq-refl"], reflexivityEq o]) .REWRITE_DONE
 
 /-- cvc5's `ConcatFlatten`: the children of nested `concat`s spliced in. Also
 drops empty bit-vectors, which cvc5 does not have but CPC rules can produce
@@ -289,15 +289,15 @@ def rewriteIte (n : Node) : RewriteResponse n :=
     rules ["bv-ite-merge-then-else"], rules ["bv-ite-merge-else-else"]]) .REWRITE_AGAIN_FULL
 
 /-- cvc5's `RewriteXor`. -/
-def rewriteXor (pre : Bool) (n : Node) : RewriteResponse n :=
-  orDone <| (tryRewrite n [evalConst, xorStep xorSimplify, xorStep xorZero,
+def rewriteXor (o : NodeOrder) (pre : Bool) (n : Node) : RewriteResponse n :=
+  orDone <| (tryRewrite n [evalConst, xorStep (xorSimplify o), xorStep xorZero,
       concatPullUp "xor"]).orElse
     fun _ => if pre then none else tryRewrite n [xorStep xorOnes, bitwiseSlicing .xor]
 
 /-- The rewrite of `n` by cvc5's rewrite table, in pre- or post-rewriting. -/
-def rewriteNode (pre : Bool) (n : Node) : RewriteResponse n :=
+def rewriteNode (o : NodeOrder) (pre : Bool) (n : Node) : RewriteResponse n :=
   match n.getKind with
-  | .EQUAL => rewriteEqual n
+  | .EQUAL => rewriteEqual o n
   | .BITVECTOR_ULT =>
     respond (linear n [evalConst, rules ["bv-ult-self"], rules ["bv-ult-one"],
       rules ["bv-ult-ones"], ultOnesLeft, rules ["bv-ult-zero-1", "bv-ult-zero-2"],
@@ -334,14 +334,14 @@ def rewriteNode (pre : Bool) (n : Node) : RewriteResponse n :=
     orDone <| (tryRewrite n [concatFlatten, concatExtractMerge]).orElse fun _ =>
       some (respond (linear n [concatConstants]) .REWRITE_AGAIN)
   | .BITVECTOR_AND =>
-    orDone <| tryRewrite n ([evalConst, bitwiseStep .and (andOrSimplify true),
+    orDone <| tryRewrite n ([evalConst, bitwiseStep .and (andOrSimplify o true),
       concatPullUp "and"] ++
       if pre then [] else [bitwiseSlicing .and])
   | .BITVECTOR_OR =>
-    orDone <| tryRewrite n ([evalConst, bitwiseStep .or (andOrSimplify false),
+    orDone <| tryRewrite n ([evalConst, bitwiseStep .or (andOrSimplify o false),
       concatPullUp "or"] ++
       if pre then [] else [bitwiseSlicing .or])
-  | .BITVECTOR_XOR => rewriteXor pre n
+  | .BITVECTOR_XOR => rewriteXor o pre n
   | .BITVECTOR_XNOR =>
     respond (linear n [negatedBitOp .xor]) .REWRITE_AGAIN_FULL .REWRITE_AGAIN_FULL
   | .BITVECTOR_NAND =>
@@ -356,12 +356,12 @@ def rewriteNode (pre : Bool) (n : Node) : RewriteResponse n :=
       respond (linear n [rules ["bv-comp-eliminate"]]) .REWRITE_AGAIN_FULL
     else respond (linear n [bvComp]) .REWRITE_AGAIN
   | .BITVECTOR_MULT =>
-    orDone <| tryRewrite n ([polyStep flattenAssocCommut, polyStep multSimplify] ++
+    orDone <| tryRewrite n ([polyStep flattenAssocCommut, polyStep (multSimplify o)] ++
       if pre then [] else [rules ["bv-mult-pow2-1", "bv-mult-pow2-2", "bv-mult-pow2-2b"],
         polyStep multDistribConst, polyStep multDistrib])
   | .BITVECTOR_ADD =>
     if pre then respond (linear n [polyStep flattenAssocCommut]) .REWRITE_DONE
-    else respond (linear n [polyStep flattenAssocCommut, polyStep addCombineLikeTerms])
+    else respond (linear n [polyStep flattenAssocCommut, polyStep (addCombineLikeTerms o)])
       .REWRITE_AGAIN_FULL
   | .BITVECTOR_SUB =>
     respond (linear n [subEliminate]) .REWRITE_AGAIN_FULL .REWRITE_AGAIN_FULL
@@ -423,8 +423,8 @@ where
 end BvRewriter
 
 /-- cvc5's `TheoryBVRewriter`. -/
-def TheoryRewriter.bv : TheoryRewriter where
-  preRewrite := BvRewriter.rewriteNode true
-  postRewrite := BvRewriter.rewriteNode false
+def TheoryRewriter.bv (o : NodeOrder := {}) : TheoryRewriter where
+  preRewrite := BvRewriter.rewriteNode o true
+  postRewrite := BvRewriter.rewriteNode o false
 
 end Telos

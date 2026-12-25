@@ -27,6 +27,16 @@ def ultAddOneApplies (n : Node) : Bool :=
     (a.isConst != b.isConst) && (one a || one b)
   | _, _ => false
 
+/-- The constants that cvc5 creates before the rest of the formula of an overflow
+predicate (`UaddoEliminate`, …). -/
+def overflowConstants (n : Node) : List Node :=
+  let bit (v : Int) : Node := .const (.bitVector 1 v)
+  match n.getKind with
+  | .BITVECTOR_UADDO | .BITVECTOR_SADDO => [bit 0, bit 1]
+  | .BITVECTOR_SMULO | .BITVECTOR_USUBO => [bit 1]
+  | .BITVECTOR_SSUBO => [bit 1, bit 0]
+  | _ => []
+
 /-- `TheoryBV::ppRewrite`. -/
 def bvPpRewrite (n : Node) : Option (Rw n) :=
   let r : Rw n := if ultAddOneApplies n then (byRule "bv-ult-add-one" n).getD (Rw.id n)

@@ -76,7 +76,7 @@ def ppStaticRewrite (opts : PPOptions) (n : Node) (o : NodeOrder := {}) : Option
     match ppTheoryOf opts.termBased n with
     | .THEORY_ARITH => if opts.arithRewriteEq then arithEqSplit n else Arith.normalizeEquality n o
     | .THEORY_DATATYPES => DatatypesRewriter.consEq n
-    | .THEORY_BV => bvStaticRewrite n
+    | .THEORY_BV => bvStaticRewrite n o
     | .THEORY_STRINGS =>
       match (n.getChildren[0]?).bind Node.typeHint with
       | some .string => strEqualityExt n

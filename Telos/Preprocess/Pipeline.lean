@@ -327,16 +327,16 @@ def PassOrder.skip {input : Node} (s : PassOrder) (p : Pipeline input) : PassOrd
   ⟨order, ⟨#[], cnt, {}, certs, cvxs⟩⟩
 
 /-- `s` with the nodes `created` by the rewriter in a pass, in the order of their
-creation. (`update`, after it, finds the other nodes of the pass: the
-certificate does not tell the order in which the terms of a nested sum were
-rewritten, `sumTerms`.) -/
+creation, which has the `NONLINEAR_MULT`s at their places. (`update`, after it,
+finds the other nodes of the pass: the certificate does not tell the order in
+which the terms of a nested sum were rewritten, `sumTerms`.) -/
 def PassOrder.addCreated (s : PassOrder) (created : FreshIds) : PassOrder :=
   if s.order.isStructural then s else
   let ts := created.map.foldl (fun acc k i => acc.push (i, k.node)) (#[] : Array (Nat × Node))
   let ts := ts.qsort fun a b => a.1 < b.1
   let ⟨order, walk⟩ := s
   let ⟨acc, cnt, seen, certs, cvxs⟩ := ts.foldl (fun s (_, t) => (s.push t).cvx t true) walk
-  ⟨acc.foldl NodeOrder.add order, ⟨#[], cnt, seen, certs, cvxs⟩⟩
+  ⟨acc.foldl (·.add · (built := false)) order, ⟨#[], cnt, seen, certs, cvxs⟩⟩
 
 /-- `s` with the nodes that the rewriter created in a pass (`addCreated`), and the
 rewrite cache for the next pass. -/

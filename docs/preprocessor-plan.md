@@ -384,8 +384,10 @@ preprocessing.
   numbering.
 - **Order-sensitive ports.** Non-clausal simplification depends on cvc5's
   traversal and hash orders in places. Where cvc5's choice depends on node
-  ids, telos uses its term order, as the rewriter does, and fuzzing compares up
-  to it.
+  ids, telos numbers its nodes as cvc5 creates them (`NodeOrder`, "Node order"
+  in `theory-engine-plan.md`). `scripts/fuzz/pp.py` compares up to the order, so
+  it does not show a difference of numbering; `test/preprocess/product-order.smt2`
+  and `equality-order.smt2` do.
 
 ## Risks
 
