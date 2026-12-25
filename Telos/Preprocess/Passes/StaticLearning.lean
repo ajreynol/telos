@@ -228,8 +228,9 @@ private def minMax (l c a b k : Node) : Option (Rw l) := do
       s.next? fun t => Rw.congrArg t 0 (byTemplateRev .arithElimLt [b, a])
     r.next? (byTemplate (if k == b then .arithMinLt1 else .arithMinLt2) [b, a])
 
-/-- Certify a learned formula before rewriting it for the pipeline. -/
-def staticLemma (l : Node) : Option (Rw mkTrue) := do
+/-- Certify a learned formula before rewriting it for the pipeline. `known` are
+the rewrites done so far, which have those of most of its terms. -/
+def staticLemma (l : Node) (known : CacheMap := {}) : Option (Rw mkTrue) := do
   if l.getKind == .IMPLIES then
     if h : StaticLearn.check l = true then
       return ⟨l, .semantic .staticLearn ⟨rfl, h⟩ (.refl l)⟩
@@ -241,17 +242,17 @@ def staticLemma (l : Node) : Option (Rw mkTrue) := do
     -- the condition is, which is often large and need not be rewritten
     let branches : Option (Rw l) := do
       let s ← byTemplate lift [c, a, b, k] l
-      let holds (m : Node) : Option (Rw m) := some (rewriteCert m) |>.filter (·.1 == mkTrue)
+      let holds (m : Node) : Option (Rw m) := some (rewriteCertCached { known := [known] } m).1 |>.filter (·.1 == mkTrue)
       let s ← s.next? fun m => Rw.congrArg m 1 holds
       let s ← s.next? fun m => Rw.congrArg m 2 holds
       s.next? (byTemplate .iteEqBranch [c, mkTrue])
     (branches.orElse fun _ => minMax l c a b k).bind (Rw.reverse mkTrue)
 
 /-- The `static-learning` pass, with the bounds that non-clausal simplification's
-`ppAssert` saw. -/
+`ppAssert` saw, and the rewrite cache `cache`; and the cache after it. -/
 def Pipeline.staticLearning {input : Node} (p : Pipeline input) (opts : PPOptions)
-    (bounds : Array Node) (o : NodeOrder := {}) : Pipeline input :=
-  if Pipeline.inConflict p then p
+    (bounds : Array Node) (o : NodeOrder := {}) (cache : Cache := {}) : Pipeline input × Cache :=
+  if Pipeline.inConflict p then (p, cache)
   else
     let s₀ : SLState := bounds.foldl SLState.addBound {}
     let s := (Pipeline.assertions p).foldl (init := s₀) fun s a =>
@@ -261,12 +262,11 @@ def Pipeline.staticLearning {input : Node} (p : Pipeline input) (opts : PPOption
         conjs.foldl (init := s) fun s c =>
           let s := ufStaticLearning s c
           if opts.arithStaticLearning then arithStaticLearning s c else s
-    -- (the lemmas share a rewrite cache: they are about the same terms)
     let visit (L : Node) : StateM Cache (Option (Rw mkTrue)) := do
-      match staticLemma L with
+      match staticLemma L (← get).map with
       | some r => return some (r.trans (← (rewriteCertCached · r.1 o opts.strictUserPatterns)))
       | none => return Profile.time "static-learning" (fun _ => s!"unproven: {L.toSmtLib}") fun _ => none
-    let (lems, _) := (s.lemmas.toList.filterMapM visit).run {}
-    Pipeline.pushLemmas p (lems.flatMap splitLemma)
+    let (lems, cache) := (s.lemmas.toList.filterMapM visit).run cache
+    (Pipeline.pushLemmas p (lems.flatMap splitLemma), cache)
 
 end Telos.Preprocess

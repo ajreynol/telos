@@ -459,8 +459,6 @@ def eeCtx : EngineM Uf.EE.Ctx := do
   let strs := (← read).stringsSolver
   let bv := (← read).theories.contains .THEORY_BV
   let arith := (← read).arithSolver
-  let ord := (← read).order
-  let strictUserPatterns := (← read).strictUserPatterns
   let base : Uf.EE.Ctx := { congruenceKinds := fun k => Uf.congruenceKind k || (arrs && Arrays.congruenceKind k) ||
                                                         (dt && Datatypes.congruenceKind k) ||
                                                         (sets && Sets.congruenceKind k) ||
@@ -469,7 +467,6 @@ def eeCtx : EngineM Uf.EE.Ctx := do
                             -- Arithmetic's `EqualitySolver::finishInit` registers NONLINEAR_MULT.
                             congruenceTerm := fun t => arith && Arith.Nl.isNlMult t,
                             interpretedKinds := fun k => Uf.conversionKind k || (strs && Strings.interpretedKind k),
-                            evaluate := fun t => Telos.rewrite t ord strictUserPatterns,
                             value := fun a => asg.get? ⟨a⟩, cvc5Order := (← read).cvc5Order,
                             declOrder := (← read).declOrder, order := (← read).order }
   -- UF gets merges from the central engine only with finite model finding

@@ -868,8 +868,15 @@ Some nodes are created earlier or later than the terms of the script suggest:
 - the rewriter builds a product of non-constants as another kind of node than
   the parser (`NONLINEAR_MULT`), and so each term that contains one again, even
   if it leaves it unchanged (`isProduct`, `isRebuilt`, `nlKey`);
+- it also makes the unit sequence of a constant a constant, another node, and so
+  builds again each term that contains one (`isRebuilt`);
 - it also builds again a term with an integral real constant, or with such an
   argument (`isConverted`).
+
+The preprocessing passes share one rewrite cache, as they do in cvc5: a term keeps
+its first rewrite, and the nodes that a pass created are numbered before the next
+one starts (`PassOrder.takeCreated`). The solver has its own (`RwCache`): starting
+it with the passes' rewrites saved no time, as it rewrites other terms.
 
 cvc5's arithmetic is mixed: its rewriter writes an integral constant of a real
 term as an integer, so its `(>= s 2)` is not the parser's (or a pass's)

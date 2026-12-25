@@ -302,8 +302,6 @@ structure Ctx where
   `interpreted`): an application whose children are all equal to constants is
   evaluated, by the rewriter, and merged with its value. -/
   interpretedKinds : Kind → Bool := fun _ => false
-  /-- The value of an interpreted application of constants (cvc5's rewriter). -/
-  evaluate : Node → Node := id
 
 abbrev EEM := ReaderT Ctx (StateM EqualityEngine)
 
@@ -796,7 +794,7 @@ def evaluateTerm (id : Nat) : EEM Node := do
     let cs' := cs.map fun c => match s.nodeIds.get? ⟨c⟩ with
       | some i => s.nodes[find s i]!
       | none => c
-    return (← read).evaluate (.app op cs')
+    rewriteC (.app op cs')
   | _ => return t
 
 /-- `propagate`: process the evaluation queue (`processEvaluationQueue`, the

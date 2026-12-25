@@ -200,12 +200,14 @@ def rebuiltId? (o : NodeOrder) (t : Node) : Option Nat :=
   | none => o.freshId? k
 
 /-- Whether the rewriter builds another node for the term `t` of the input,
-which it leaves unchanged and is not a product: one of its children is a product,
-or such a term. -/
+which it leaves unchanged and is not a product: `t` is the unit sequence of a
+constant, in cvc5 a constant (`rewriteSeqUnit`), or one of its children is a
+product or such a term. -/
 def isRebuilt (o : NodeOrder) (t : Node) : Bool :=
   match t with
-  | .app _ cs =>
-    cs.any (fun c => isProduct c || ((o.nl || o.overlay.nl) && (o.rebuiltId? c).isSome)) &&
+  | .app op cs =>
+    cs.any (fun c => isProduct c || (c.isConst && op matches .kind .SEQ_UNIT) ||
+        ((o.nl || o.overlay.nl) && (o.rebuiltId? c).isSome)) &&
       (o.ids.get? ⟨t⟩).any (· < o.inputSize)
   | _ => false
 

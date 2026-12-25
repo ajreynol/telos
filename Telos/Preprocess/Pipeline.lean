@@ -338,6 +338,12 @@ def PassOrder.addCreated (s : PassOrder) (created : FreshIds) : PassOrder :=
   let ⟨acc, cnt, seen, certs, cvxs⟩ := ts.foldl (fun s (_, t) => (s.push t).cvx t true) walk
   ⟨acc.foldl NodeOrder.add order, ⟨#[], cnt, seen, certs, cvxs⟩⟩
 
+/-- `s` with the nodes that the rewriter created in a pass (`addCreated`), and the
+rewrite cache for the next pass. -/
+def PassOrder.takeCreated (s : PassOrder) (c : Cache) : PassOrder × Cache :=
+  let ⟨map, created, nodes, known⟩ := c
+  (s.addCreated created, (⟨map, {}, nodes, known⟩ : Cache))
+
 /-- `s` with the nodes `ts` numbered after its own. -/
 def PassOrder.add (s : PassOrder) (ts : Array Node) : PassOrder :=
   if ts.isEmpty then s else

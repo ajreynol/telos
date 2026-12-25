@@ -1,0 +1,11 @@
+;; post-asserts start
+(set-logic ALL)
+(declare-fun x () (Seq Int))
+(declare-fun y () (Seq Int))
+(declare-fun s () (Seq Real))
+(declare-fun t () (Seq Real))
+(assert (not (= (= x (str.update x 2 (str.update x 0 y))) (= x (str.update x 2 (seq.unit 1))))))
+(assert (not (= (= s (str.++ t t)) (= s (str.++ (seq.unit 1/1) t)))))
+(assert true)
+(check-sat)
+;; post-asserts end

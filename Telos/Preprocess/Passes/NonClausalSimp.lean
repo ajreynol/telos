@@ -303,12 +303,14 @@ inductive LitClass where
 /-- Run a builder from `B`. -/
 def runTri {α : Type} (m : TriM α) (B : TriB) : Except String (α × TriB) := m.run B
 
-/-- The steps of the pass, without a CPC proof (steps 1 to 5 above); the
-literals given to `solveLit`; and the nodes the rewriter created, in order
-(`Cache.created`): the literals are simplified in the order they were learned,
-which the certificate does not tell. -/
+/-- The steps of the pass, without a CPC proof (steps 1 to 5 above), with the
+rewrite cache `cache`; the literals given to `solveLit`; and the cache after the
+pass, with the nodes the rewriter created, in order (`Cache.created`): the
+literals are simplified in the order they were learned, which the certificate
+does not tell. -/
 def ncsSteps {input : Node} (termBased : Bool) (p : Pipeline input) (o : NodeOrder := {})
-    (strictUserPatterns : Bool := false) : Except String (Pipeline input × Array Node × FreshIds) := do
+    (strictUserPatterns : Bool := false) (cache : Cache := {}) :
+    Except String (Pipeline input × Array Node × Cache) := do
   let .app (.kind .AND) cs := p.1 | throw "not a conjunction"
   let asserts := cs.pop
   let nA := asserts.size
@@ -319,7 +321,7 @@ def ncsSteps {input : Node} (termBased : Bool) (p : Pipeline input) (o : NodeOrd
     return ← (Profile.time "ncs" (fun _ => "learn (conflict)") fun _ =>
       p.next? fun m => if h : SemProc.check (.learn L) m mkFalse = true then
         some ⟨mkFalse, .semantic (.learn L) (SemProc.check_ok h) (.refl _)⟩ else none).elim
-      (throw "conflict: check failed") (fun q => pure (Pipeline.toConflict p q, #[], {}))
+      (throw "conflict: check failed") (fun q => pure (Pipeline.toConflict p q, #[], cache))
   let K := st.learned.size
   let litOf (h : Nat) : Node := LearnPlan.litOf (L.trace[L.lits[K - 1 - h]!]!)
   let C₁ := mkNode .AND (cs ++ L.lits.map fun t => LearnPlan.litOf L.trace[t]!)
@@ -329,7 +331,7 @@ def ncsSteps {input : Node} (termBased : Bool) (p : Pipeline input) (o : NodeOrd
     | throw "learn: check failed"
   -- 2. the learned literals, then the assertions
   let litPos (h : Nat) : Nat := nA + 1 + (K - 1 - h)
-  let mut B : TriB := { order := o, strictUserPatterns }
+  let mut B : TriB := { rwCache := cache, order := o, strictUserPatterns }
   let mut σn : TSubst := {}
   let mut σc : TSubst := {}
   let mut cls : Array LitClass := #[]
@@ -386,7 +388,7 @@ def ncsSteps {input : Node} (termBased : Bool) (p : Pipeline input) (o : NodeOrd
     | throw "tri: check failed"
   if conflict then
     let some p₃ := p₂.next? fun m => byAbsorb m mkFalse | throw "conflict"
-    return (Pipeline.toConflict p p₃, solvedLits, B.rwCache.created)
+    return (Pipeline.toConflict p p₃, solvedLits, B.rwCache)
   -- 3. reorganized: assertions, kept literals, constant propagations, equations
   let kept := (List.range K).filterMap fun h => match cls[h]? with
     | some LitClass.kept => some (litOf h) | _ => none
@@ -463,16 +465,17 @@ def ncsSteps {input : Node} (termBased : Bool) (p : Pipeline input) (o : NodeOrd
       else if h : SemProc.reorg.check m target = true then
         some ⟨target, .semantic .reorg (SemProc.check_ok h) (.refl _)⟩ else none
     | throw "reorg (2): check failed"
-  return (p₅, solvedLits, B₂.rwCache.created)
+  return (p₅, solvedLits, B₂.rwCache)
 
-/-- The `non-clausal-simp` pass, the literals given to `solveLit`, and the nodes
-the rewriter created (`ncsSteps`). -/
+/-- The `non-clausal-simp` pass with the rewrite cache `cache`, the literals given
+to `solveLit`, and the cache after it (`ncsSteps`; empty if the pass is skipped). -/
 def Pipeline.nonClausalSimpB {input : Node} (p : Pipeline input) (termBased : Bool := false)
-    (o : NodeOrder := {}) (strictUserPatterns : Bool := false) : Pipeline input × Array Node × FreshIds :=
-  if Pipeline.inConflict p then (p, #[], {})
+    (o : NodeOrder := {}) (strictUserPatterns : Bool := false) (cache : Cache := {}) :
+    Pipeline input × Array Node × Cache :=
+  if Pipeline.inConflict p then (p, #[], cache)
   else
-    match ncsSteps termBased p o strictUserPatterns with
-    | .ok (q, lits, created) => (Pipeline.conflictFrom? p q, lits, created)
+    match ncsSteps termBased p o strictUserPatterns cache with
+    | .ok (q, lits, cache) => (Pipeline.conflictFrom? p q, lits, cache)
     | .error e => Profile.time "ncs" (fun _ => s!"skipped: {e}") fun _ => (p, #[], {})
 
 /-- The `non-clausal-simp` pass. -/

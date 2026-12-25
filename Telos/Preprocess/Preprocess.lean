@@ -39,41 +39,48 @@ def preprocessCertWithOrder (as : List Node) (opts : PPOptions := {}) (o : NodeO
   -- (cvc5 does not create the nodes of this rewrite)
   let po := PassOrder.skip { order := { o with instances := {} } } p
   let o := po.order
-  let (p, created) := pass "rewrite" fun _ => Pipeline.rewrite p o opts.strictUserPatterns
-  -- (each pass after the first sees the nodes the passes before it created,
-  -- after the input's: cvc5's node ids)
-  let po := po.addCreated created
+  -- (the passes share the rewrite cache `rw`. Each pass after the first sees the
+  -- nodes the passes before it created, after the input's: cvc5's node ids)
+  let (p, rw) := Profile.time "pass" (fun _ => "rewrite") fun _ =>
+    Pipeline.rewrite p o opts.strictUserPatterns
+  let (po, rw) := po.takeCreated rw
   -- `simplifyAssertions`: non-clausal simplification, twice with `repeat-simp`
-  let simplify (p : Pipeline (inputNode as)) (po : PassOrder) :
-      Pipeline (inputNode as) × PassOrder × Array Node :=
+  let simplify (p : Pipeline (inputNode as)) (po : PassOrder) (rw : Cache) :
+      Pipeline (inputNode as) × PassOrder × Cache × Array Node :=
     let po := po.update p
-    let (p, lits, created) := pass "non-clausal-simp" fun _ =>
-      Pipeline.nonClausalSimpB p opts.termBased po.order opts.strictUserPatterns
-    (p, po.addCreated created, lits)
-  let simplifyAssertions (p : Pipeline (inputNode as)) (po : PassOrder) :
-      Pipeline (inputNode as) × PassOrder × Array Node :=
-    if !opts.simplification then (p, po, #[]) else
-    let (p, po, lits) := simplify p po
-    if !opts.repeatSimp then (p, po, lits) else
-    let (p, po, lits') := simplify p po
-    (p, po, lits ++ lits')
-  let (p, po, lits) := simplifyAssertions p po
-  let (p, po) := if opts.staticLearning then
+    let (p, lits, rw) := Profile.time "pass" (fun _ => "non-clausal-simp") fun _ =>
+      Pipeline.nonClausalSimpB p opts.termBased po.order opts.strictUserPatterns rw
+    let (po, rw) := po.takeCreated rw
+    (p, po, rw, lits)
+  let simplifyAssertions (p : Pipeline (inputNode as)) (po : PassOrder) (rw : Cache) :
+      Pipeline (inputNode as) × PassOrder × Cache × Array Node :=
+    if !opts.simplification then (p, po, rw, #[]) else
+    let (p, po, rw, lits) := simplify p po rw
+    if !opts.repeatSimp then (p, po, rw, lits) else
+    let (p, po, rw, lits') := simplify p po rw
+    (p, po, rw, lits ++ lits')
+  let (p, po, rw, lits) := simplifyAssertions p po rw
+  let (p, po, rw) := if opts.staticLearning then
       let po := po.update p
-      (pass "static-learning" fun _ => Pipeline.staticLearning p opts lits po.order, po)
-    else (p, po)
-  let (p, po) := if opts.repeatSimp then
-      let (p, po, _) := simplifyAssertions p po
-      (p, po)
-    else (p, po)
+      let (p, rw) := Profile.time "pass" (fun _ => "static-learning") fun _ =>
+        Pipeline.staticLearning p opts lits po.order rw
+      let (po, rw) := po.takeCreated rw
+      (p, po, rw)
+    else (p, po, rw)
+  let (p, po, rw) := if opts.repeatSimp then
+      let (p, po, rw, _) := simplifyAssertions p po rw
+      (p, po, rw)
+    else (p, po, rw)
   let po := po.update p
-  let (p, created) := pass "rewrite (2)" fun _ => Pipeline.rewrite p po.order opts.strictUserPatterns
-  let po := (po.addCreated created).update p
+  let (p, rw) := Profile.time "pass" (fun _ => "rewrite (2)") fun _ =>
+    Pipeline.rewrite p po.order opts.strictUserPatterns rw
+  let (po, rw) := po.takeCreated rw
+  let po := po.update p
   let p := pass "static-rewrite" fun _ => Pipeline.staticRewrite p opts po.order
   let po := po.update p
-  let (p, skolems, created) := pass "theory-preprocess" fun _ =>
-    Pipeline.theoryPreprocess p po.order opts.strictUserPatterns opts.eagerArithBvConv
-  (p, (po.add skolems).addCreated created)
+  let (p, skolems, rw) := Profile.time "pass" (fun _ => "theory-preprocess") fun _ =>
+    Pipeline.theoryPreprocess p po.order opts.strictUserPatterns opts.eagerArithBvConv rw
+  (p, (po.add skolems).addCreated rw.created)
 
 /-- The certified result of preprocessing. -/
 def preprocessCert (as : List Node) (opts : PPOptions := {}) (o : NodeOrder := {}) :

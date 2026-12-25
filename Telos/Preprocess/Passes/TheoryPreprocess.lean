@@ -282,19 +282,22 @@ def preprocessAssertion (a : Node) : TppM (Rw a) := do
 
 /-- The `theory-preprocess` pass: each assertion replaced by its preprocessed
 form, then the lemmas added. It also returns the integer skolems it introduced,
-and the nodes the rewriter created, in order (`Cache.created`): the traversal
-takes the children of a node from the last, which the certificate does not tell. -/
+and the rewrite cache `cache` after it, with the nodes the rewriter created, in
+order (`Cache.created`): the traversal takes the children of a node from the
+last, which the certificate does not tell. -/
 def Pipeline.theoryPreprocess {input : Node} (p : Pipeline input) (o : NodeOrder := {})
-    (strictUserPatterns eagerArithBvConv : Bool := false) : Pipeline input × Array Node × FreshIds :=
-  if Pipeline.inConflict p then (p, #[], {})
+    (strictUserPatterns eagerArithBvConv : Bool := false) (cache : Cache := {}) :
+    Pipeline input × Array Node × Cache :=
+  if Pipeline.inConflict p then (p, #[], cache)
   else
     -- the assertions in order (not the definitions slot), with the state threaded
     let as := (Pipeline.assertions p).toList
     let (rs, st) := (as.mapM fun a => do
       let r ← preprocessAssertion a
-      pure (⟨a, r⟩ : (c : Node) × Rw c)).run { order := o, strictUserPatterns, eagerArithBvConv }
+      pure (⟨a, r⟩ : (c : Node) × Rw c)).run
+        { order := o, strictUserPatterns, eagerArithBvConv, rwCache := cache }
     let q := p.applyAssertionRewrites rs.toArray
     let lems := Profile.time "tpp" (fun _ => "splitLemma") fun _ => st.allLemmas.toList.flatMap splitLemma
-    (Pipeline.conflict? (Pipeline.pushLemmas q lems), st.newSkolems, st.rwCache.created)
+    (Pipeline.conflict? (Pipeline.pushLemmas q lems), st.newSkolems, st.rwCache)
 
 end Telos.Preprocess
