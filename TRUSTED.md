@@ -240,7 +240,7 @@ listed with the most serious first.
   the file. The theorems cannot notice, because their statement takes the
   assertions from this same code.
 - **Covered today by:** two comparisons with other readers, on the files in
-  `test/`.
+  `test/`, and one that can be made for any file.
   - `scripts/check/reader-cvc5.py` has telos print the assertions it read
     (`--pre-asserts`: those of the theorems, with the casts from `Int` to
     `Real`), and asks cvc5 whether each is equivalent to the one in the file.
@@ -253,16 +253,19 @@ listed with the most serious first.
     splits the text, expands definitions and types the numerals, and the casts
     (`castMixedArith`) are not compared.
 
-  These test the files they run on. They prove nothing about others.
-- **To close it:** prove that the assertions telos reads are those of the
-  text, in a specification of SMT-LIB that does not use telos's reader.
-  [Noesis](verification/README.md#what-noesis-proves-about-the-input-text) does
-  this for a small fragment, by checking telos's reading against its own at run
-  time. There, neither the reader nor `Node.toEo` has to be trusted to
-  interpret the text. What has to be is
-  [Noesis's specification](https://github.com/ajreynol/noesis/blob/f924cec439dd9abf4d5df85d82e64471eb0a6bf4/docs/frontend.md#10-what-has-to-be-trusted)
-  and the UTF-8 decoding of the file. Noesis needs an update to work with the
-  current telos.
+    These two test the files they run on. They prove nothing about others.
+  - [Noesis](verification/README.md#what-noesis-proves-about-the-input-text)
+    reads the file itself and compares, when telos is run through it. Lean
+    proves that an answer then holds for the text of the file, so there neither
+    the reader nor `Node.toEo` has to be trusted to interpret the text. What has
+    to be is [Noesis's specification](https://github.com/ajreynol/noesis/blob/c5087552d456049a4a5a9cfe9bdf5f6c699aa477/docs/frontend.md#10-what-has-to-be-trusted),
+    Logos's semantics, and the UTF-8 decoding of the file. `telos FILE` does not
+    run Noesis.
+- **To close it:** prove the reader correct against Noesis's specification of
+  SMT-LIB, so that no comparison is needed. [Noesis plans this](https://github.com/ajreynol/noesis/blob/c5087552d456049a4a5a9cfe9bdf5f6c699aa477/docs/spec.md#what-comes-next).
+  Lean can prove nothing about a `partial` function, so those of the reader
+  (in `Script.lean`, `Elab.lean` and `DefinitionOrder.lean`) have to be defined
+  without it first.
 
 ### Printed models
 

@@ -126,6 +126,27 @@ def results : Option (List (Except String String × Bool)) := do
       (check-sat)"
     solve sc).toOption == some .unsat
 
+-- A sort that the script declares hides cvc5's of the same name: `(Set Bool)` has
+-- four elements only as cvc5's sort. (cvc5 reads its own, and answers `unsat`.)
+#guard
+  let distinct (decl sort : String) : Option Solver.Answer := (do
+    let sc ← readScript s!"(set-logic ALL) {decl} (declare-const a {sort}) (declare-const b {sort})
+      (declare-const c {sort}) (declare-const d {sort}) (declare-const e {sort})
+      (assert (distinct a b c d e)) (check-sat)"
+    solve sc).toOption
+  distinct "" "(Set Bool)" == some .unsat &&
+  [("(declare-sort Set 1)", "(Set Bool)"), ("(declare-sort Tuple 2)", "(Tuple Bool Bool)"),
+    ("(define-sort Set (X) (Array X Int))", "(Set Bool)"),
+    ("(declare-datatypes ((Set 1)) ((par (X) ((mk (fst X) (n Int))))))", "(Set Bool)"),
+    ("(declare-datatype Tuple (par (X Y) ((mk (fst X) (snd (Seq Y))))))", "(Tuple Bool Bool)")].all
+    fun (decl, sort) => distinct decl sort == some .sat
+
+-- No name is given to two sorts, nor to a sort and a parameter.
+#guard ["(declare-sort Int 0)", "(define-sort Bool () Int)", "(declare-sort U 0) (declare-sort |U| 0)",
+  "(declare-sort U 0) (define-sort M (U) (Array U U))", "(declare-datatype String ((c)))",
+  "(define-sort M () Int) (declare-datatypes ((L 1)) ((par (M) ((c (s M))))))"].all fun s =>
+    (readScript s).toOption.isNone
+
 -- A failed read can release the derived cache and still reuse the declared constants.
 #guard
   let x := Node.var "x" .boolean

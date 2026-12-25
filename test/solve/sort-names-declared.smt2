@@ -1,0 +1,10 @@
+; The names of cvc5's own sorts, declared by the script where the logic does not have them.
+(set-logic QF_UF)
+(declare-sort Int 0)
+(declare-sort Set 1)
+(declare-const a (Set Int))
+(declare-const b (Set Int))
+(declare-fun f ((Set Int)) Int)
+(assert (= a b))
+(assert (not (= (f a) (f b))))
+(check-sat)

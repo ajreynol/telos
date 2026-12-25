@@ -3,6 +3,7 @@ import Telos.Core.Node.Key
 import Telos.Core.Node.FastType
 import Telos.Core.Node.Shared
 import Telos.Frontend.Elab
+import Telos.Preprocess.Options
 import Telos.Core.Profile
 
 /-!
@@ -177,29 +178,92 @@ binders (`n` is then a `define-fun` after the command), a quoted symbol `|x|`
 of a simple symbol `x` (`x`), `(as c T)` of a Boolean or a declared symbol (`c`), and cvc5's legacy
 tester `(is-C t)` of a constructor `C` (`((_ is C) t)`). -/
 
-/-- `s` with the sort macros of `defs` (name, parameters, body) expanded. -/
-partial def expandSorts (defs : List (String × List String × Sexp)) (s : Sexp) : Sexp :=
-  if defs.isEmpty then s else
-  match s with
-  | .atom a => match defs.find? (·.1 == a) with
-    | some (_, [], body) => expandSorts defs body
-    | _ => s
-  | .expr (.atom h :: args) =>
-    let args := args.map (expandSorts defs)
-    match defs.find? (·.1 == h) with
-    | some (_, ps, body) =>
-      if ps.length == args.length && !ps.isEmpty then
-        expandSorts defs (subst (ps.zip args) body)
-      else if ps.isEmpty then .expr (expandSorts defs (.atom h) :: args)
-      else .expr (.atom h :: args)
-    | none => .expr (.atom h :: args)
-  | .expr xs => .expr (xs.map (expandSorts defs))
+/-- A sort macro (`define-sort`): its name, its parameters and its body, in which
+the macros before it are expanded. -/
+structure SortMacro where
+  name : String
+  params : List String
+  body : Sexp
+
+/-- The sort `s` with its macros expanded. No parameter has the name of a sort
+(`newSortNames`), so that an expansion captures nothing. -/
+def expandSort (ms : List SortMacro) : Sexp → Except String Sexp
+  | .atom a => match ms.find? (·.name == Elab.canon a) with
+    | some ⟨_, [], body⟩ => return body
+    | some _ => throw s!"the sort {a} is used without arguments"
+    | none => return .atom a
+  | .expr (.atom h :: args) => do
+    if h == "_" then return .expr (.atom h :: args)
+    let args ← args.attach.mapM fun ⟨x, _⟩ => expandSort ms x
+    let some m := ms.find? (·.name == Elab.canon h) | return .expr (.atom h :: args)
+    if m.params.isEmpty || m.params.length != args.length then
+      throw s!"{h} is applied to {args.length} sorts"
+    return subst (m.params.zip args) m.body
+  | s => return s
 where
   subst (σ : List (String × Sexp)) : Sexp → Sexp
-    | .atom a => match σ.find? (·.1 == a) with
-      | some (_, t) => t
-      | none => .atom a
-    | .expr xs => .expr (xs.map (subst σ))
+    | .atom a => ((σ.find? (·.1 == Elab.canon a)).map (·.2)).getD (.atom a)
+    | .expr xs => .expr (xs.attach.map fun ⟨x, _⟩ => subst σ x)
+
+/-- The variables of a binder, or the selectors of a constructor, with the
+macros of their sorts expanded. -/
+def expandSorted (ms : List SortMacro) (xs : List Sexp) : Except String (List Sexp) :=
+  xs.mapM fun
+    | .expr [x, T] => return .expr [x, ← expandSort ms T]
+    | x => return x
+
+/-- The term `s` with the macros of its sorts expanded: those of the variables
+of its quantifiers, and of `(as t T)`. A macro is no term, and a term may have
+its name. -/
+def expandTermSorts (ms : List SortMacro) : Sexp → Except String Sexp
+  | .atom a => return .atom a
+  | .expr xs => do
+    let ys ← xs.attach.mapM fun ⟨x, _⟩ => expandTermSorts ms x
+    match xs, ys with
+    | [.atom "as", _, T], [_, t, _] => return .expr [.atom "as", t, ← expandSort ms T]
+    | [.atom q, .expr vs, _], [_, _, body] =>
+      if q == "forall" || q == "exists" then
+        return .expr [.atom q, .expr (← expandSorted ms vs), body]
+      return .expr ys
+    | _, _ => return .expr ys
+
+/-- The command `s` with its sort macros expanded. -/
+def expandSorts (ms : List SortMacro) (s : Sexp) : Except String Sexp := do
+  if ms.isEmpty then return s
+  match s with
+  | .expr [.atom "declare-const", x, T] => return .expr [.atom "declare-const", x, ← expandSort ms T]
+  | .expr [.atom "declare-fun", f, .expr args, T] =>
+    return .expr [.atom "declare-fun", f, .expr (← args.mapM (expandSort ms)), ← expandSort ms T]
+  | .expr [.atom "define-const", x, T, t] =>
+    return .expr [.atom "define-const", x, ← expandSort ms T, ← expandTermSorts ms t]
+  | .expr [.atom "define-fun", f, .expr ps, T, t] =>
+    return .expr [.atom "define-fun", f, .expr (← expandSorted ms ps), ← expandSort ms T, ← expandTermSorts ms t]
+  | .expr [.atom "declare-datatype", x, body] => return .expr [.atom "declare-datatype", x, ← datatype body]
+  | .expr [.atom "declare-datatypes", ds, .expr bodies] =>
+    return .expr [.atom "declare-datatypes", ds, .expr (← bodies.mapM datatype)]
+  | s => expandTermSorts ms s
+where
+  datatype : Sexp → Except String Sexp
+    | .expr [.atom "par", ps, .expr cs] => return .expr [.atom "par", ps, .expr (← cs.mapM constructor)]
+    | .expr cs => return .expr (← cs.mapM constructor)
+    | s => return s
+  constructor : Sexp → Except String Sexp
+    | .expr (c :: sels) => return .expr (c :: (← expandSorted ms sels))
+    | c => return c
+
+/-- The names that the command `s` gives to sorts, and to parameters of sorts. -/
+def newSortNames : Sexp → List String × List String
+  | .expr [.atom "declare-sort", x, _] => (atoms [x], [])
+  | .expr [.atom "define-sort", x, .expr ps, _] => (atoms [x], atoms ps)
+  | .expr [.atom "declare-datatype", x, body] => (atoms [x], params body)
+  | .expr [.atom "declare-datatypes", .expr ds, .expr bodies] =>
+    (atoms (ds.filterMap fun | .expr (x :: _) => some x | _ => none), bodies.flatMap params)
+  | _ => ([], [])
+where
+  atoms (xs : List Sexp) : List String := xs.filterMap fun | .atom a => some (Elab.varName a) | _ => none
+  params : Sexp → List String
+    | .expr [.atom "par", .expr ps, _] => atoms ps
+    | _ => []
 
 /-- A quoted symbol `|x|` that needs no bars, as `x`. -/
 def unquote (a : String) : String :=
@@ -292,8 +356,10 @@ where
     | _ => none
 
 /-- **The commands, desugared** (see above). -/
-def desugar (ss : List Sexp) : List Sexp := Id.run do
-  let mut sorts : List (String × List String × Sexp) := []
+def desugar (ss : List Sexp) : Except String (List Sexp) := do
+  let mut macros : List SortMacro := []
+  -- the names of sorts, as cvc5's parser has them: none is given twice
+  let mut sorts : Std.HashSet String := sortsOf "ALL"
   let mut cons : List String := []
   -- the symbols `is-C` the script declares (not legacy testers)
   let mut userIs : List String := []
@@ -301,10 +367,15 @@ def desugar (ss : List Sexp) : List Sexp := Id.run do
   let mut declared : List String := []
   let atoms : Std.HashMap String Nat := ss.foldl countAtoms {}
   for s in ss do
+    if let .expr [.atom "set-logic", .atom l] := s then sorts := sortsOf l
+    let (names, params) := newSortNames s
+    if let some x := (names ++ params).find? sorts.contains then
+      throw s!"Symbol '{x}' previously declared as a type"
+    sorts := sorts.insertMany names
     match s with
     | .expr [.atom "define-sort", .atom n, .expr ps, body] =>
-      let ps := ps.filterMap fun | .atom p => some p | _ => none
-      sorts := (n, ps, expandSorts sorts body) :: sorts
+      let ps := ps.filterMap fun | .atom p => some (Elab.canon p) | _ => none
+      macros := ⟨Elab.canon n, ps, ← expandSort macros body⟩ :: macros
       continue
     | _ => pure ()
     match s with
@@ -317,7 +388,7 @@ def desugar (ss : List Sexp) : List Sexp := Id.run do
     | .expr (.atom d :: .atom x :: _) =>
       if d == "declare-fun" || d == "declare-const" then declared := unquote x :: declared
     | _ => pure ()
-    let s := termNotations (cons.filter (!userIs.contains ·)) declared (expandSorts sorts s)
+    let s := termNotations (cons.filter (!userIs.contains ·)) declared (← expandSorts macros s)
     let s := match s with
       | .expr [.atom "define-const", n, ty, t] => .expr [.atom "define-fun", n, .expr [], ty, t]
       | s => s
@@ -340,6 +411,9 @@ def desugar (ss : List Sexp) : List Sexp := Id.run do
     for (n, t) in names do
       out := out.push (.expr [.atom "define-fun", .atom n, .expr [], .atom "Bool", stripAttrs t])
   return out.toList
+where
+  sortsOf (logic : String) : Std.HashSet String :=
+    .ofList (((Preprocess.Logic.parse logic).toOption.getD {}).sortNames)
 
 /-- `(and t)`, `(or t)`, `(+ t)` and `(* t)` written as `t`, as cvc5's parser
 reads them (Logos's would read `(and t true)`, which telos does not). -/
@@ -621,7 +695,7 @@ def prepareScript (input : String) (cvc5Output : Bool := false) : Except String 
   let named := ss.flatMap fun
     | .expr [.atom "assert", t] | .expr [.atom "define-fun", _, .expr [], _, t] => (namedTerms t).map (·.1)
     | _ => []
-  let ss := Profile.time "frontend" (fun _ => "desugar") fun _ => desugar ss
+  let ss ← Profile.time "frontend" (fun _ => "desugar") fun _ => desugar ss
   let mut decls := #[]
   let mut consts : Array String := #[]
   let mut typeDeclared := false

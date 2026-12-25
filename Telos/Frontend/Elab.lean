@@ -332,35 +332,26 @@ def refInstance (t : Nat) (tpl : Template) (ex : Explore) (src : Option Nat) (k 
 
 mutual
 
+/-- A sort. One that the script declares hides cvc5's of the same name: `Set` is
+no name of SMT-LIB's, and `Int` is one only in the logics with integers. (cvc5
+reads its own `Set`, `Seq` and `Tuple` even then.) -/
 partial def readSort (locals : Scope) (s : Sexp) : M TypeNode := do
   match s with
   | .atom a =>
-    match a with
-    | "Bool" => return .boolean
-    | "Int" => return .integer
-    | "Real" => return .real
-    | "String" => return .string
-    | "RegLan" => return .regExp
-    | "UnitTuple" => return .unitTuple
-    | _ =>
-      match ← sortEntry locals a with
-      | some (.sort T) => return T
-      | some _ => throw s!"the sort {a} is used without arguments"
-      | none => throw s!"unknown sort {a}"
+    match ← sortEntry locals a, a with
+    | some (.sort T), _ => return T
+    | some _, _ => throw s!"the sort {a} is used without arguments"
+    | none, "Bool" => return .boolean
+    | none, "Int" => return .integer
+    | none, "Real" => return .real
+    | none, "String" => return .string
+    | none, "RegLan" => return .regExp
+    | none, "UnitTuple" => return .unitTuple
+    | none, _ => throw s!"unknown sort {a}"
   | .expr [.atom "_", .atom "BitVec", .atom w] =>
     match w.toInt? with
     | some n => return .bitVector n
     | _ => throw s!"bad sort {sexpText s}"
-  | .expr [.atom "Array", i, e] => return .array (← readSort locals i) (← readSort locals e)
-  | .expr [.atom "Seq", .atom "Char"] => return .string
-  | .expr [.atom "Seq", e] => return .sequence (← readSort locals e)
-  | .expr [.atom "Set", e] => return .set (← readSort locals e)
-  | .expr (.atom "->" :: args@(_ :: _ :: _)) =>
-    let ts ← args.mapM (readSort locals)
-    return (ts.dropLast.foldr .function (ts.getLast!))
-  | .expr (.atom "Tuple" :: args) =>
-    let ts ← args.mapM (readSort locals)
-    return ts.foldr .tuple .unitTuple
   | .expr (.atom h :: args@(_ :: _)) =>
     match ← sortEntry locals h with
     | some (.ptype t k) =>
@@ -371,7 +362,19 @@ partial def readSort (locals : Scope) (s : Sexp) : M TypeNode := do
     | some (.sortCons id n) =>
       if n != args.length then throw s!"{h} is applied to {args.length} sorts"
       sortInstance id (← args.mapM (readSort locals))
-    | _ => unsupported s!"the sort {sexpText s}"
+    | some _ => throw s!"{h} is applied to {args.length} sorts"
+    | none =>
+      match h, args with
+      | "Array", [i, e] => return .array (← readSort locals i) (← readSort locals e)
+      | "Seq", [e] =>
+        if e == .atom "Char" && (← sortEntry locals "Char").isNone then return .string
+        return .sequence (← readSort locals e)
+      | "Set", [e] => return .set (← readSort locals e)
+      | "Tuple", _ => return (← args.mapM (readSort locals)).foldr .tuple .unitTuple
+      | "->", _ :: _ :: _ =>
+        let ts ← args.mapM (readSort locals)
+        return ts.dropLast.foldr .function ts.getLast!
+      | _, _ => unsupported s!"the sort {sexpText s}"
   | _ => unsupported s!"the sort {sexpText s}"
 
 /-- The instance of datatype `k` of the parametric block `t` at the sorts
@@ -577,14 +580,12 @@ partial def matchSort (t : Nat) (params : List String) (σ : Array (Option TypeN
     if (← readSort {} s) == A then return σ else throw "a field of another sort"
   | .expr (.atom h :: args) =>
     if let some k' := member h then return ← matchAll σ args (← instArgs t k')
-    match h, A with
-    | "Array", .array i e => matchAll σ args [i, e]
-    | "Seq", .sequence e => matchAll σ args [e]
-    | "Set", .set e => matchAll σ args [e]
-    | _, _ =>
-      match ← sortEntry {} h with
-      | some (.ptype t' k') => matchAll σ args (← instArgs t' k')
-      | _ => if (← readSort {} s) == A then return σ else throw "a field of another sort"
+    match ← sortEntry {} h, h, A with
+    | some (.ptype t' k'), _, _ => matchAll σ args (← instArgs t' k')
+    | none, "Array", .array i e => matchAll σ args [i, e]
+    | none, "Seq", .sequence e => matchAll σ args [e]
+    | none, "Set", .set e => matchAll σ args [e]
+    | _, _, _ => if (← readSort {} s) == A then return σ else throw "a field of another sort"
   | _ => if (← readSort {} s) == A then return σ else throw "a field of another sort"
 
 /-- The instance of datatype `k` of block `t` whose constructor `i` takes

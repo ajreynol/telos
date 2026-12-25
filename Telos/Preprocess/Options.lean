@@ -120,6 +120,12 @@ def Logic.parse (s : String) : Except String Logic := do
       return { l with arrays := true }
     parseTheories s l false
 
+/-- The sorts that cvc5's parser defines in a logic (`Smt2State::setLogic`), so
+that a script may not declare them. -/
+def Logic.sortNames (l : Logic) : List String :=
+  ["Bool"] ++ (if l.integers || l.strings then ["Int"] else []) ++ (if l.reals then ["Real"] else []) ++
+    (if l.datatypes then ["UnitTuple"] else []) ++ (if l.strings then ["String", "RegLan"] else [])
+
 /-- `SetDefaults::widenLogic`, for the theories telos has. -/
 def Logic.widen (l : Logic) : Logic :=
   let l := if l.strings then

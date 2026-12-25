@@ -192,33 +192,52 @@ fuzzing on cvc5's traces tests.
 Suppose a script asserts `p` and `(not q)` for two Boolean constants. If a
 reader mistook `q` for `p`, the solver could correctly refute the assertions
 it received even though the script is satisfiable.
-[Noesis tests this case](https://github.com/ajreynol/noesis/blob/f924cec439dd9abf4d5df85d82e64471eb0a6bf4/probes/telos/SolverTests.lean#L190-L195)
+[Noesis tests this case](https://github.com/ajreynol/noesis/blob/c5087552d456049a4a5a9cfe9bdf5f6c699aa477/probes/telos/SolverTests.lean#L204)
 by passing in a different parsed script.
 
 Noesis reads the SMT-LIB text independently. Before preprocessing, it
 compares the entire list of assertions, in order, with the Logos translations
 of the nodes returned by `Frontend.inputAssertions`. A mismatch stops the
-call before solving.
+call before solving. An assertion that telos could not read does too
+(`Frontend.readScript_assertions_read`, in
+[`Correct.lean`](TelosProofs/Solver/Correct.lean)).
 
-For a [single-query fragment over Boolean and integer constants](https://github.com/ajreynol/noesis/blob/f924cec439dd9abf4d5df85d82e64471eb0a6bf4/docs/spec.md#shared-problem-fragment),
-Lean proves [two results about `Noesis.TelosSolver.solve`](https://github.com/ajreynol/noesis/blob/f924cec439dd9abf4d5df85d82e64471eb0a6bf4/probes/telos/TelosSolver.lean#L132-L138).
+For scripts with one query, Lean proves
+[two results about `Noesis.TelosTheories.solve`](https://github.com/ajreynol/noesis/blob/c5087552d456049a4a5a9cfe9bdf5f6c699aa477/probes/telos/TelosTheories.lean#L102-L107).
 
-- `sat` means some assignment of values of the declared sorts satisfies
-  every assertion in the text.
-- `unsat` means every assertion has a value under every such assignment
-  and no such assignment satisfies them all.
+- `sat` means some well-formed Logos model satisfies every assertion in the
+  text.
+- `unsat` means every assertion in the text has a value in every such model,
+  and none satisfies them all.
+
+They [cover](https://github.com/ajreynol/noesis/blob/c5087552d456049a4a5a9cfe9bdf5f6c699aa477/docs/spec.md#theories-through-logos)
+Booleans, integers, reals, functions, arrays, bit-vectors, strings, sequences,
+sets, tuples, datatypes and quantifiers, with the meaning that Logos gives the
+operators. For Booleans and integers alone,
+[a second pair of theorems](https://github.com/ajreynol/noesis/blob/c5087552d456049a4a5a9cfe9bdf5f6c699aa477/docs/spec.md#telos-solving) uses a
+meaning that Noesis defines itself, without Logos.
 
 An error or `unknown` gives no verdict. The theorems do not cover printed
-models or proofs. Noesis needs a CPC signature but no proof file.
-The `telos --check-proof` option checks exported proofs with Kairos and
-does not run Noesis.
+models or proofs. The `telos --check-proof` option checks exported proofs with
+Kairos and does not run Noesis.
 
-**Reproducing the result.** The [Noesis `f924cec` tests](https://github.com/ajreynol/noesis/blob/f924cec439dd9abf4d5df85d82e64471eb0a6bf4/docs/spec.md#telos-solving)
-used [telos `819001a`](https://github.com/ajreynol/telos/commit/819001aef844cbbc0989fc1c0cc8d78b07b7b2d3).
-That version of Noesis needs an update for this checkout. Its
-[`inputAssertions_read` lemma](https://github.com/ajreynol/noesis/blob/f924cec439dd9abf4d5df85d82e64471eb0a6bf4/probes/telos/TelosSolver.lean#L140-L151)
-assumes that [`inputAssertions`](../Telos/Frontend/PostAsserts.lean)
-checks `Assertion.node` directly. It now checks `Assertion.cast`.
+**How often the two agree.** On 2026-12-25, of the 2,257 problems in cvc5's
+`regress0` and `regress1` that its safe mode accepts, Noesis and telos read
+2,207 the same. Noesis gives no answer for the others: it refuses 35 of them,
+both refuse 10, telos refuses one, three are too large to compare, and one is
+read differently but with the same meaning.
+
+**Reproducing the result.** Build `TelosFull` as below. Then, in a checkout of
+Noesis:
+
+```sh
+lake build Noesis noesis
+probes/telos/run.sh /path/to/telos/verification theories solve problem.smt2
+```
+
+Noesis `c508755` was tested with telos `26f8a9e` and needs one change for this
+checkout: its proof of `solve_assertions_ok` follows an older version of telos's
+reader, and can use `readScript_assertions_read` instead.
 
 ## Checking the proofs
 
