@@ -30,7 +30,7 @@ script's first comment, when it has one, says what it tests.
   `proj-issue779-2-extr`), tuples (`tuples-unsat`).
 - Quantifiers: `alpha-equiv`, `alpha-equiv-mixed-bv`, `cegqi-*`, `enum-inst`,
   `quant-alpha-skolem`, `quant-dt-split`, `quant-datatype-expand-*`,
-  `quant-subst-patterns`, `quant-bv-overflow*`.
+  `quant-subst-patterns`, `quant-bv-overflow*`, `sat-quant-bv-operators`.
 - `proof-*`: `unsat` answers whose full CPC proofs (`--dump-proofs`) go through
   preprocessing, the CNF translation, a theory (Boolean, UF, LRA, LIA,
   datatypes, sequences, strings) and resolution. `scripts/check/full-proofs.py

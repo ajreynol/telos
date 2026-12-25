@@ -183,15 +183,18 @@ def modelRejection (N : DtNames) (M : Solver.Model) (as : List Node) : Solver.Un
   -- Do not repeat witness search while reporting a failed model check.
   let blocked (a : Node) : Bool := (Proof.hasBound a).run' {}
   let eval (a : Node) := if blocked a then none else M.eval a
+  -- (one with a quantifier only if the others are true)
+  let fails (cs : List Node) : Option Node :=
+    (cs.find? fun c => !blocked c && eval c != some (.bool true)).orElse fun _ => cs.find? blocked
   -- (into conjunctions: the first conjunct that is not true)
   let rec culprit (fuel : Nat) (a : Node) : Node :=
     match fuel, a with
     | fuel + 1, .app (.kind .AND) cs =>
-      match (cs.find? blocked).orElse (fun _ => cs.find? fun c => eval c != some (.bool true)) with
+      match fails cs.toList with
       | some c => culprit fuel c
       | none => a
     | _, _ => a
-  let why := match (as.find? blocked).orElse (fun _ => as.find? fun a => eval a != some (.bool true)) with
+  let why := match fails as with
     | some a =>
       let a := culprit 1000 a
       let cv := eval a
@@ -207,6 +210,7 @@ def modelRejection (N : DtNames) (M : Solver.Model) (as : List Node) : Solver.Un
         | .bool b => toString b
         | .int k => toString k
         | .rat q => toString q
+        | .bv w v _ => (Node.const (.bitVector w v)).toSmtLib
         | .uval s i => s!"@u{s}_{i}"
         | .fn fid .. => s!"@table{fid}"
         | .dtc D i =>

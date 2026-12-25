@@ -139,11 +139,12 @@ def registerQuantifier (q : Node) : EM Unit := do
   -- (E-matching's registration: the triggers of the user patterns)
   ematchRegister q
 
-/-- `preRegisterQuantifier`. -/
-def preRegister (q : Node) : EM Unit := do
-  if (← get).st.preregistered.contains ⟨q⟩ then return
+/-- `preRegisterQuantifier`: the literals to be decided true first, once the
+lemmas are sent. -/
+def preRegister (q : Node) : EM (Array Node) := do
+  if (← get).st.preregistered.contains ⟨q⟩ then return #[]
   modify fun e => { e with st := { e.st with preregistered := e.st.preregistered.insert ⟨q⟩ } }
-  if ← reduceQuantifier q then return
+  if ← reduceQuantifier q then return #[]
   registerQuantifier q
   cegqiPreRegister q
 

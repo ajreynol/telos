@@ -103,7 +103,11 @@ partial def theoryPreRegister (T : Theory) (t : Node) : EngineM Unit := do
     withEE (Arrays.preRegisterTerm t)
     arraysDecisions
   if T == .THEORY_QUANTIFIERS && (← read).quantSolver && t.getKind == .FORALL then
-    quantRun (Quantifiers.preRegister t) (includeReps := false)
+    let lits ← quantRun (Quantifiers.preRegister t) flushLemmas (includeReps := false)
+    if (← read).satMode then
+      for g in lits do
+        emit (.phase (← level) g true)
+        withCnf (Cnf.preferPhase g true)
   if T == .THEORY_STRINGS && (← read).stringsSolver then
     -- each lemma's atoms are preregistered as it is sent
     let c ← read
@@ -400,9 +404,6 @@ partial def satLemma (lem : Node) (isConflict : Bool) (kind : Option Pending) (p
       match skolemOfDefinition F with
       | some k => if c.decision != .internal then modifyInPlace fun s => { s with skDefs := s.skDefs.insert ⟨k⟩ F }
       | none => modifyInPlace fun s => { s with decisionQueue := s.decisionQueue.push F }
-    if let some g := ceGuard then
-      emit (.phase (← level) g true)
-      withCnf (Cnf.preferPhase g true)
 
 /-- `PropEngine::ensureLiteral`: the literal preprocessed
 (`getPreprocessedTerm`: term formula removal and the theories' preprocessing,

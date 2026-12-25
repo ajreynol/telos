@@ -304,6 +304,27 @@ private theorem supportedCongr (N Q : SmtModel) {k : Kind} {xs ys : List Node}
   case' BITVECTOR_UREM => refine binaryCongr N Q rfl __smtx_model_eval_bvurem ?_ h
   case' BITVECTOR_ULT => refine binaryCongr N Q rfl __smtx_model_eval_bvult ?_ h
   case' BITVECTOR_SLT => refine binaryCongr N Q rfl __smtx_model_eval_bvslt ?_ h
+  case' BITVECTOR_NEGO => refine unaryCongr N Q rfl __smtx_model_eval_bvnego ?_ h
+  case' BITVECTOR_NAND => refine binaryCongr N Q rfl __smtx_model_eval_bvnand ?_ h
+  case' BITVECTOR_NOR => refine binaryCongr N Q rfl __smtx_model_eval_bvnor ?_ h
+  case' BITVECTOR_XNOR => refine binaryCongr N Q rfl __smtx_model_eval_bvxnor ?_ h
+  case' BITVECTOR_COMP => refine binaryCongr N Q rfl __smtx_model_eval_bvcomp ?_ h
+  case' BITVECTOR_SDIV => refine binaryCongr N Q rfl __smtx_model_eval_bvsdiv ?_ h
+  case' BITVECTOR_SREM => refine binaryCongr N Q rfl __smtx_model_eval_bvsrem ?_ h
+  case' BITVECTOR_SMOD => refine binaryCongr N Q rfl __smtx_model_eval_bvsmod ?_ h
+  case' BITVECTOR_ULE => refine binaryCongr N Q rfl __smtx_model_eval_bvule ?_ h
+  case' BITVECTOR_UGT => refine binaryCongr N Q rfl __smtx_model_eval_bvugt ?_ h
+  case' BITVECTOR_UGE => refine binaryCongr N Q rfl __smtx_model_eval_bvuge ?_ h
+  case' BITVECTOR_SLE => refine binaryCongr N Q rfl __smtx_model_eval_bvsle ?_ h
+  case' BITVECTOR_SGT => refine binaryCongr N Q rfl __smtx_model_eval_bvsgt ?_ h
+  case' BITVECTOR_SGE => refine binaryCongr N Q rfl __smtx_model_eval_bvsge ?_ h
+  case' BITVECTOR_UADDO => refine binaryCongr N Q rfl __smtx_model_eval_bvuaddo ?_ h
+  case' BITVECTOR_SADDO => refine binaryCongr N Q rfl __smtx_model_eval_bvsaddo ?_ h
+  case' BITVECTOR_UMULO => refine binaryCongr N Q rfl __smtx_model_eval_bvumulo ?_ h
+  case' BITVECTOR_SMULO => refine binaryCongr N Q rfl __smtx_model_eval_bvsmulo ?_ h
+  case' BITVECTOR_USUBO => refine binaryCongr N Q rfl __smtx_model_eval_bvusubo ?_ h
+  case' BITVECTOR_SSUBO => refine binaryCongr N Q rfl __smtx_model_eval_bvssubo ?_ h
+  case' BITVECTOR_SDIVO => refine binaryCongr N Q rfl __smtx_model_eval_bvsdivo ?_ h
   case' BITVECTOR_ADD =>
     refine chainKindCongr N Q rfl __smtx_model_eval_bvadd ?_ (nilBitVec N Q _ (by simp)) h
   case' BITVECTOR_MULT =>

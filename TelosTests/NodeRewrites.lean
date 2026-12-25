@@ -2165,10 +2165,10 @@ private def times := bin .BITVECTOR_MULT
 private def minus := bin .BITVECTOR_SUB
 private def opp (x : Node) := mkNode .BITVECTOR_NEG #[x]
 
-#guard polyRule BvNorm.addCombineLikeTerms (plus word word) (times word (bv 8 2))
-#guard polyRule BvNorm.addCombineLikeTerms (plus word (opp word)) (bv 8 0)
-#guard polyRule BvNorm.addCombineLikeTerms (plus bit bit) zero
-#guard polyRule BvNorm.multSimplify (times word (bv 8 255)) (opp word)
+#guard polyRule (BvNorm.addCombineLikeTerms {}) (plus word word) (times word (bv 8 2))
+#guard polyRule (BvNorm.addCombineLikeTerms {}) (plus word (opp word)) (bv 8 0)
+#guard polyRule (BvNorm.addCombineLikeTerms {}) (plus bit bit) zero
+#guard polyRule (BvNorm.multSimplify {}) (times word (bv 8 255)) (opp word)
 #guard polyRule BvNorm.negSub (opp (minus word other)) (minus other word)
 #guard polyRule BvNorm.negAdd (opp (plus word other)) (plus (opp word) (opp other))
 #guard polyRule BvNorm.negIdemp (opp (opp word)) word

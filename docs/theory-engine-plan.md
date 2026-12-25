@@ -1922,7 +1922,11 @@ Modules:
   alpha-equivalence (`quant-alpha-equiv`), and the preprocessing that is on
   (prenexing, miniscoping, `var-elim-quant`, `var-ineq-elim-quant`).
 
-Not ported: word-level inversion in CEGQI (`cegqi-bv`, off in safe mode),
+Not ported: word-level inversion in CEGQI (`cegqi-bv`, off in safe mode), and
+the lemma that splits a counterexample variable under `extract` into pieces for
+it (`QUANTIFIERS_CEGQI_CEX_AUX`), which cvc5 still sends in safe mode: without
+the inversion the pieces only take their model values. Tried on 2026-12-25: more
+instances and time, the same `unsat` answers;
 `var-ent-eq-elim-quant` (off in safe mode); SyGuS instantiation, macros, `quant-sub-cbqi`
 (off by default); conjecture generation, induction, oracles (expert, off);
 pool instantiation (acts only on the non-standard `:pool`); higher-order

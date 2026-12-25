@@ -842,9 +842,15 @@ partial def registerCbqiLemma (q : Node) : EM Unit := do
   modify fun en => { en with ceLits := en.ceLits.push g, ceBools := en.ceBools ++
     (#[g] ++ ics.filter (·.typeHint == some .boolean)) }
 
-/-- `preRegisterQuantifier`. -/
-def cegqiPreRegister (q : Node) : EM Unit := do
-  if ← doCbqi q then registerCbqiLemma q
+/-- `preRegisterQuantifier`: the counterexample literals of the lemmas sent, to
+be decided true first (`addPendingPhaseRequirement`). -/
+def cegqiPreRegister (q : Node) : EM (Array Node) := do
+  if !(← doCbqi q) then return #[]
+  let n := (← get).ceLits.size
+  registerCbqiLemma q
+  let lits := (← get).ceLits
+  -- (a formula's literal is added after those of the formulas nested in it)
+  return (lits.extract n lits.size).reverse
 
 /-- `reset_round`: the active formulas; those whose counterexample literal is
 false are inactive, and only the innermost are considered. -/
