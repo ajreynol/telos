@@ -259,6 +259,13 @@ private def writeProof (opts : Options) (text : String) : IO Bool := do
   | none => IO.print text
   return true
 
+/-- End the process, with status 1 if there was an error. The last line, which is
+not reached, uses `r`: so `r` is not freed before the exit, which would take a while
+for a large state. -/
+private def exitWith (r : RunOutput) : IO UInt32 := do
+  let () ← IO.Process.exit (if r.failed then 1 else 0)
+  return r.out.size.toUInt32
+
 def main (args : List String) : IO UInt32 := do
   -- cvc5's options (`Cvc5Options.lean`), then telos's own
   let (cvc5Opts, args) ← match Cvc5Opt.parseCli args with
@@ -340,7 +347,7 @@ def main (args : List String) : IO UInt32 := do
       IO.println c.toString
     for l in r.err do IO.eprintln l
     if opts.profile then Profile.report
-    return if r.failed then 1 else 0
+    return ← exitWith r
   -- solving, the answer only (whatever the commands): with `--solve`
   if opts.solve then
     match solveAnswer sc opts.pp opts.viaSat with

@@ -1189,6 +1189,8 @@ def deltaValueForTotalOrder (s : State) (shared : Array Node) : Rat := Id.run do
     vals := vals.push (s.assignment x)
     if let some lb := (s.var x).lb then vals := vals.push (s.constraint lb).value
     if let some ub := (s.var x).ub then vals := vals.push (s.constraint ub).value
+  -- (as cvc5: with no infinitesimal part, no pair of values bounds `δ`)
+  if vals.all (·.k == 0) then return 1
   let sorted := vals.qsort (fun a b => a < b)
   let mut uniq : Array DeltaRational := #[]
   for v in sorted do

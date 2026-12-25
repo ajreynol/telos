@@ -1023,8 +1023,10 @@ def runSat (c : Config) (formulas : List Node) : Result :=
   let c := { c with satMode := true, defer := false }
   let (r, p) := ((propSolve formulas).run c).run {}
   let e := p.eng
+  -- (a proof needs the memory)
+  let engine := if c.wantProof then none else some e
   if let some why := e.satError then
-    { answer := .unknown, events := e.events, why := some why }
+    { answer := .unknown, events := e.events, engine, why := some why }
   else match r with
   | .sat =>
     -- the values of the SAT solver's own Boolean variables
@@ -1069,7 +1071,7 @@ def runSat (c : Config) (formulas : List Node) : Result :=
           e.bvInputs.terms.any (fun t => t.getKind.theoryId == .THEORY_BV && !t.isConst) then
         some (.notPorted "bit-vectors: an atom or word operation was left abstract")
       else none
-    { answer := if solved then .sat else .unknown, events := e.events, ee := e.ee, why, restsOnModel,
+    { answer := if solved then .sat else .unknown, events := e.events, engine, ee := e.ee, why, restsOnModel,
       asserted := e.asserted ++ bools,
       arithModel := if !arithOk then #[] else arithModelOf c e,
       bvModel := bvModelOf p }
@@ -1080,16 +1082,16 @@ def runSat (c : Config) (formulas : List Node) : Result :=
     -- Preserve the clause order of printed proofs.
     match buildCert p (ordered := c.wantProof) with
     | some cert =>
-      if cert.check inputs then { answer := .unsat, events := e.events, satCert := some (inputs, cert) }
+      if cert.check inputs then { answer := .unsat, events := e.events, engine, satCert := some (inputs, cert) }
       else match buildCert p (indexed := false) with
         | some retry =>
-          if retry.check inputs then { answer := .unsat, events := e.events, satCert := some (inputs, retry) }
-          else { answer := .unknown, events := e.events, why := some (diagnoseCert p inputs retry) }
-        | none => { answer := .unknown, events := e.events, why := some (diagnoseCert p inputs cert) }
-    | none => { answer := .unknown, events := e.events,
+          if retry.check inputs then { answer := .unsat, events := e.events, engine, satCert := some (inputs, retry) }
+          else { answer := .unknown, events := e.events, engine, why := some (diagnoseCert p inputs retry) }
+        | none => { answer := .unknown, events := e.events, engine, why := some (diagnoseCert p inputs cert) }
+    | none => { answer := .unknown, events := e.events, engine,
                 why := some (.internal "a clause of the SAT solver's refutation has no literals of terms") }
-  | .unknown => { answer := .unknown, events := e.events, why := some (.internal "the SAT solver stopped") }
-  | .resourceOut => { answer := .unknown, events := e.events, why := some .resourceOut }
+  | .unknown => { answer := .unknown, events := e.events, engine, why := some (.internal "the SAT solver stopped") }
+  | .resourceOut => { answer := .unknown, events := e.events, engine, why := some .resourceOut }
 
 end Telos.Solver
 

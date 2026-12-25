@@ -328,9 +328,9 @@ variable {a : Solver.Answer} {o : RunOutput}
 
 /-- A command prints no answer but the solver's. -/
 private theorem runCommand_answer {sc : Script} {o : RunOptions}
-    {solved : Thunk (Except String (PreparedAssertions × Solver.Result))} {st : RunState} {c : Command}
-    (h : .answer a ∈ (runCommand sc o solved st c).res.out) :
-    .answer a ∈ st.res.out ∨ ∃ pre r, solved.get = .ok (pre, r) ∧ r.answer = a := by
+    {solve : Unit → Except String (PreparedAssertions × Solver.Result)} {st : RunState solve} {c : Command}
+    (h : .answer a ∈ (runCommand sc o solve st c).res.out) :
+    .answer a ∈ st.res.out ∨ ∃ pre r, solve () = .ok (pre, r) ∧ r.answer = a := by
   cases c <;> simp only [runCommand] at h
   case checkSat =>
     split at h
@@ -339,7 +339,8 @@ private theorem runCommand_answer {sc : Script} {o : RunOptions}
       have : .answer a ∈ st.res.out ∨ a = r.answer := by
         repeat' split at h
         all_goals simpa using h
-      exact this.imp_right fun ha => ⟨pre, r, hs, ha.symm⟩
+      -- (what the state keeps is `solve ()`)
+      exact this.imp_right fun ha => ⟨pre, r, (Subtype.property (p := (· = solve ())) _).symm.trans hs, ha.symm⟩
   all_goals
     refine .inl ?_
     repeat' split at h
@@ -351,11 +352,11 @@ theorem runScript_answer {sc : Script} {o : RunOptions} (h : .answer a ∈ (runS
       r.answer = a := by
   unfold runScript at h
   dsimp only at h
-  generalize hs : Thunk.mk _ = solved at h
-  have key : ∀ (o' : RunOptions) (cs : List Command) (st : RunState),
-      .answer a ∈ (cs.foldl (runCommand sc o' solved) st).res.out →
-        .answer a ∈ st.res.out ∨ ∃ pre r, solved.get = .ok (pre, r) ∧ r.answer = a := by
-    intro o' cs
+  have key : ∀ (solve : Unit → Except String (PreparedAssertions × Solver.Result)) (o' : RunOptions)
+      (cs : List Command) (st : RunState solve),
+      .answer a ∈ (cs.foldl (runCommand sc o' solve) st).res.out →
+        .answer a ∈ st.res.out ∨ ∃ pre r, solve () = .ok (pre, r) ∧ r.answer = a := by
+    intro solve o' cs
     induction cs with
     | nil => exact fun _ h => .inl h
     | cons c cs ih =>
@@ -363,12 +364,10 @@ theorem runScript_answer {sc : Script} {o : RunOptions} (h : .answer a ∈ (runS
       rcases ih _ h with h | h
       · exact runCommand_answer h
       · exact .inr h
-  rcases key _ _ _ h with h | ⟨pre, r, hr, ha⟩
+  rcases key _ _ _ _ h with h | ⟨pre, r, hr, ha⟩
   · simp at h
-  · subst hs
-    refine ⟨o.produceProofs || o.dumpProofs || sc.produceProofs, pre.assertions, r, ?_, ha⟩
+  · refine ⟨o.produceProofs || o.dumpProofs || sc.produceProofs, pre.assertions, r, ?_, ha⟩
     unfold solveScript
-    simp only [Thunk.get] at hr
     rw [hr]; rfl
 
 /-- **A printed `unsat` is correct**: if `telos FILE` answers `unsat`, the assertions

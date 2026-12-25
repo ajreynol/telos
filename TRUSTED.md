@@ -87,8 +87,9 @@ rejects any. The executable still relies on a few that Lean itself provides:
     give the same result for any address. It is used only in
     `Telos/Core/PtrMemo.lean`. Those caches store each result together with a
     proof that it is the function's result, and they hide their contents
-    (`Squash`). A wrong address could cost time, but it could not change a
-    result.
+    (`Squash`). `ifSamePtr`, there too, only asks whether two objects are the
+    same in memory, for a result proven unique. A wrong address could cost
+    time, but it could not change a result.
 
   Where a cached result carries no such proof (`Node.ofEo`, `Node.rebuild`,
   the order of created nodes), telos keys the cache by hash and then compares

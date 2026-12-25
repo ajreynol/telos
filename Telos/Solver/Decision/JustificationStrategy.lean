@@ -43,7 +43,7 @@ def isTheoryAtom : Node → Bool
   | _ => true
 
 /-- The atom of a literal, and its polarity. -/
-def atomOf : Node → Node × Bool
+@[inline] def atomOf : Node → Node × Bool
   | .app (.kind .NOT) #[a] => (a, false)
   | n => (n, true)
 
@@ -179,26 +179,24 @@ def getCurrent : DecM (Option Info) := do
   return if s.size == 0 then none else some s.infos[s.size - 1]!
 
 /-- `getNextChildIndex` of the top frame. -/
-def nextChildIndex : DecM Nat := do
-  let s ← get
-  let i := s.infos[s.size - 1]!.child
-  set { s with infos := s.infos.modify (s.size - 1) fun f => { f with child := i + 1 } }
-  return i
+def nextChildIndex : DecM Nat :=
+  modifyGet fun s =>
+    let i := s.infos[s.size - 1]!.child
+    (i, { s with infos := s.infos.modify (s.size - 1) fun f => { f with child := i + 1 } })
 
 /-! ## Assertions -/
 
 /-- `AssertionList::getNextAssertion`. -/
-def nextAssertion (isLocal : Bool) : DecM (Option Node) := do
-  let s ← get
-  if isLocal then
-    if s.localIndex < s.locals.size then
-      set { s with localIndex := s.localIndex + 1 }
-      return some s.locals[s.localIndex]!
-    return none
-  if s.assertionIndex < s.assertions.size then
-    set { s with assertionIndex := s.assertionIndex + 1 }
-    return some s.assertions[s.assertionIndex]!
-  return none
+def nextAssertion (isLocal : Bool) : DecM (Option Node) :=
+  -- (the assertion is read before the state is changed, so in place)
+  modifyGet fun s =>
+    if isLocal then
+      match s.locals[s.localIndex]? with
+      | some a => (some a, { s with localIndex := s.localIndex + 1 })
+      | none => (none, s)
+    else match s.assertions[s.assertionIndex]? with
+      | some a => (some a, { s with assertionIndex := s.assertionIndex + 1 })
+      | none => (none, s)
 
 /-- `refreshCurrentAssertionFromList`: the next assertion not yet true. -/
 def refreshFromList (isLocal : Bool) : DecM Bool := do

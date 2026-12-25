@@ -442,6 +442,9 @@ structure Result where
   /-- The certificate of an `unsat` answer of the SAT solver: the input
   formulas and the refutation (`Telos/Solver/Prop/SatProof.lean`). -/
   satCert : Option (Array Node × SatProof.Cert) := none
+  /-- The engine's last state. Nothing reads it: it is kept for `telos` to exit
+  without freeing it, which takes a few percent of a short run. -/
+  engine : Option State := none
 
 /-- The certificate `(A, p)` refutes the literals `lits`: `p` proves
 `(true, false)` from the closed assumptions `A`, all of which are among

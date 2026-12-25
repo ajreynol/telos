@@ -73,6 +73,8 @@ structure RunOutput where
   out : Array Response := #[]
   err : Array String := #[]
   failed : Bool := false
+  /-- What the last answer came from, for `telos` to exit without freeing it. -/
+  last : Option (PreparedAssertions × Solver.Result) := none
 
 namespace RunOutput
 
@@ -96,24 +98,29 @@ def reasonUnknown (r : Solver.Result) : String :=
   | some .resourceOut => "resourceout"
   | _ => "other"
 
-/-- The state of a run: what it printed, the result of the last `check-sat`, and its
-model for printing (the declared symbols are prepared once, when first needed). -/
-structure RunState where
+/-- The state of a run: what it printed, the result `solve ()` of solving the
+script, if it was needed yet, the result of the last `check-sat`, and its model for
+printing (the declared symbols are prepared once, when first needed). (The result is
+not a `Thunk`: that would mark all of it as shared between threads.) -/
+structure RunState (solve : Unit → Except String (PreparedAssertions × Solver.Result)) where
   res : RunOutput := {}
+  solved : Option { r // r = solve () } := none
   last : Option (PreparedAssertions × Solver.Result) := none
   view : Option (Thunk PrintCtx) := none
 
-/-- Run a command. `solved` is the result of solving the script, computed once, at
-the first `check-sat`. -/
-def runCommand (sc : Script) (o : RunOptions) (solved : Thunk (Except String (PreparedAssertions × Solver.Result)))
-    (st : RunState) (c : Command) : RunState :=
+/-- Run a command. `solve` solves the script: once, at the first `check-sat`. -/
+def runCommand (sc : Script) (o : RunOptions) (solve : Unit → Except String (PreparedAssertions × Solver.Result))
+    (st : RunState solve) (c : Command) : RunState solve :=
   let res := st.res
   let getProof (pre : PreparedAssertions) (r : Solver.Result) : Except String String :=
     (fullProof sc o.pp pre.assertions r o.proofConclusions pre.proof).mapError (s!"no proof: {·}")
   match c with
   | .checkSat =>
-    match solved.get with
-    | .error e => { res := res.error e }
+    let solved := match st.solved with
+      | some r => r
+      | none => ⟨solve (), rfl⟩
+    match solved.1 with
+    | .error e => { res := res.error e, solved }
     | .ok (pre, r) =>
       let view := if o.produceModels && r.answer == .sat then
           r.model.map fun m => Thunk.mk fun _ => PrintCtx.of sc m o.pp.finiteModelFind
@@ -128,7 +135,7 @@ def runCommand (sc : Script) (o : RunOptions) (solved : Thunk (Except String (Pr
           | none => res.error "no model"
         else res
       let res := if o.dumpProofs && r.answer == .unsat then res.result .proof (getProof pre r) else res
-      { res, last := some (pre, r), view }
+      { res, solved, last := some (pre, r), view }
   | .getModel =>
     if !o.produceModels then
       { st with res := res.error "cannot get model unless model generation is enabled (try --produce-models)" }
@@ -178,8 +185,9 @@ def runScript (sc : Script) (o : RunOptions) : RunOutput :=
   let o := { o with
     produceModels := o.produceModels || o.dumpModels || sc.produceModels
     produceProofs := o.produceProofs || o.dumpProofs || sc.produceProofs }
-  let solved := Thunk.mk fun _ =>
+  let solve := fun _ =>
     solveScriptPrepared sc o.pp (wantProof := o.produceProofs) (viaSat := o.viaSat) (events := false)
-  (sc.commands.foldl (runCommand sc o solved) {}).res
+  let st := sc.commands.foldl (runCommand sc o solve) {}
+  { st.res with last := st.last }
 
 end Telos.Frontend

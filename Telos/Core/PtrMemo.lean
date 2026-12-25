@@ -18,9 +18,18 @@ function that is proven to have one result whatever the address is. Here:
 
 The state of a computation that uses a cache must then be a `Subsingleton` too:
 it has only such caches. A wrong address could cost time, not change a result.
+
+`ifSamePtr` has no cache: it only asks whether two objects are one in memory, for
+a result that is unique in the same sense.
 -/
 
 namespace Telos
+
+/-- A unique result about `a` and `b`: `same ()` if they are one object in memory,
+and else `other ()`. -/
+@[inline] def ifSamePtr {α γ : Type} [Subsingleton γ] (a b : α) (same other : Unit → γ) : γ :=
+  withPtrAddr a (fun ka => withPtrAddr b (fun kb => if ka == kb then same () else other ())
+    fun _ _ => Subsingleton.elim _ _) fun _ _ => Subsingleton.elim _ _
 
 /-- A cache of `f`, by the address of its arguments, which it keeps alive. -/
 structure PtrMemo {α β : Type} (f : α → β) where
