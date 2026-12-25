@@ -532,7 +532,7 @@ theorem arithPoly_provesEq [LogosFacts] {n m : Node} (h : StaticProc.arithPoly.O
   obtain ⟨hs, hp⟩ := h
   obtain ⟨ht, heq⟩ := PolyNorm.sameArithSort_sound hs
   exact provesEq_one (cmdTranslationOk_of_args ⟨by rw [eoHasSmtTranslation, heq]; simp, trivial⟩)
-    (prog_poly_norm_eq (polyEq_get_norm ht heq hp)) heq
+    (prog_poly_norm_eq (polyEq_get_norm ht heq (.perm hp))) heq
 
 open Eo Smtm Node Template in
 private theorem seqEval_provesEq [LogosFacts] {n m : Node} (h : StaticProc.seqEval.Ok n m) :

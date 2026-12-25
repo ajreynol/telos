@@ -511,6 +511,14 @@ nonzero rationals so the products have matching terminators. Inequalities
 also require matching signs. The verification project relates the node
 test to CPC's coefficient test and supplies the Logos operator mapping.
 
+The premise needs two terms with the same polynomial (`Arith.SamePoly`).
+There are two ways to show it. `polyNormRel` computes both polynomials and
+compares them. `scaledGeq`, for the normal form of an inequality, computes
+nothing: the bound `(>= s c)` was made from the polynomial of `(- a b)`,
+scaled and split at its constant (`Arith.ScaledDiff`), and
+`PolyNorm.V_scaledDiff` proves that such a difference has the scaled value.
+Only the types and the coefficients are checked when a step is made.
+
 Lessons from the arithmetic port:
 
 - The proof printer writes indexed operators with their indices as leading

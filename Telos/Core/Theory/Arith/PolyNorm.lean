@@ -360,6 +360,41 @@ instance (n : Node) (p : Poly) (m : Node) : Decidable (ArithNormOk n p m) := by
   unfold ArithNormOk
   infer_instance
 
+/-! ## Terms made from a scaled polynomial
+
+The rewriter makes the bound `(>= s c)` of `(>= a b)` from the polynomial of
+`(- a b)`: scaled, then split into its constant and the rest. So `(- s c)` is
+known to have the value of the scaled polynomial, and nothing has to be computed
+to check it. -/
+
+/-- `s` is a node of `p`: its normal form, or an integer one under `to_real`. -/
+inductive NodeOf (o : NodeOrder) (p : Poly) : Node → Prop where
+  | node {real : Bool} (h : (real || p.all (·.2.isInt)) = true) : NodeOf o p (p.toNode real o)
+  | toReal (h : p.all (·.2.isInt) = true) : NodeOf o p (mkNode .TO_REAL #[p.toNode false o])
+
+/-- `y` is a difference with the value of `μ * p`: `(- s c)` where `s - c` is
+`μ * p` split at its constant, or `(- c s)` where `s - c` is `- μ * p` so split. -/
+inductive ScaledDiff (o : NodeOrder) (p : Poly) (μ : Rat) : Node → Prop where
+  | sub {real : Bool} {s : Node} (hs : NodeOf o (p.scale μ).removeConstant s)
+      (hc : (real || (-(p.scale μ).constant).isInt) = true) :
+      ScaledDiff o p μ (mkNode .SUB #[s, constNode real (-(p.scale μ).constant)])
+  | flip {real : Bool} {s : Node} (hs : NodeOf o (p.scale (-μ)).removeConstant s)
+      (hc : (real || (-(p.scale (-μ)).constant).isInt) = true) :
+      ScaledDiff o p μ (mkNode .SUB #[constNode real (-(p.scale (-μ)).constant), s])
+  | toReal {y : Node} (h : ScaledDiff o p μ y) : ScaledDiff o p μ (mkNode .TO_REAL #[y])
+
+/-- `(* cx x)`, for a constant `cx`. -/
+def scaledNode (real : Bool) (cx : Rat) (x : Node) : Node := mkNode .MULT #[constNode real cx, x]
+
+/-- Two terms have the same polynomial: by computing both, or by the construction
+of one from the polynomial of the other. -/
+inductive SamePoly (a b : Node) : Prop where
+  | perm (h : List.Perm (polyOf a) (polyOf b)) : SamePoly a b
+  | scaled {o : NodeOrder} {real : Bool} {cx cy μ : Rat} {x y : Node}
+      (ha : a = scaledNode real cx x) (hb : b = scaledNode real cy y)
+      (hc : (real || cx.isInt && cy.isInt) = true) (hμ : cx = cy * μ)
+      (h : ScaledDiff o (polyOf x) μ y) : SamePoly a b
+
 def isRelation : Kind → Bool
   | .LT | .LEQ | .EQUAL | .GEQ | .GT => true
   | _ => false
@@ -421,15 +456,34 @@ def relShapeOk (n m a b : Node) : Bool :=
 /-- The conditions under which `(= n m)` follows from the premise `(= a b)` by
 `arith_poly_norm_rel`, with the premise statically known to be an
 `arith_poly_norm` step: `a` has an arithmetic type, both equations are well
-typed, `a` and `b` have the same telos polynomial up to the order of its
-monomials (decided natively, without Logos's normalizer), and the step has the
-shape that Logos's `arith_poly_norm_rel` program accepts (`relShapeOk`, decided
-on the nodes, without translating them). -/
+typed, `a` and `b` have the same telos polynomial, and the step has the
+shape that Logos's `arith_poly_norm_rel` program accepts (`relShapeOk`, on the
+nodes, without translating them). -/
 def ArithRelOk (n m a b : Node) : Prop :=
+  (sameArithSort a b = true ∧ SamePoly a b) ∧ (eqNode n m).checkedBool = true ∧ relShapeOk n m a b = true
+
+/-- `ArithRelOk`, decided by computing the polynomials of `a` and `b` (natively,
+without Logos's normalizer). -/
+def ArithRelCheck (n m a b : Node) : Prop :=
   PolyEqOk a b ∧ (eqNode n m).checkedBool = true ∧ relShapeOk n m a b = true
 
-instance (n m a b : Node) : Decidable (ArithRelOk n m a b) := by
-  unfold ArithRelOk
+instance (n m a b : Node) : Decidable (ArithRelCheck n m a b) := by
+  unfold ArithRelCheck
   infer_instance
+
+theorem ArithRelCheck.ok {n m a b : Node} (h : ArithRelCheck n m a b) : ArithRelOk n m a b :=
+  ⟨⟨h.1.1, .perm h.1.2⟩, h.2⟩
+
+/-- A step from `(>= a b)` to `(>= l r)` has the right shape, if `x` and `y` are
+their differences and the coefficients fit. -/
+theorem relShapeOk_geq {a b l r x y : Node} {real : Bool} {cx cy : Rat}
+    (hx : isDiffOf x a b = true) (hy : isDiffOf y l r = true)
+    (hc : relCoeffsOk .GEQ (constNode real cx) (constNode real cy) = true) :
+    relShapeOk (mkNode .GEQ #[a, b]) (mkNode .GEQ #[l, r]) (scaledNode real cx x) (scaledNode real cy y) = true := by
+  have parts : relParts? (mkNode .GEQ #[a, b]) (mkNode .GEQ #[l, r]) (scaledNode real cx x) (scaledNode real cy y) =
+      some ⟨.GEQ, a, b, l, r, constNode real cx, x, constNode real cy, y⟩ := by cases real <;> rfl
+  unfold relShapeOk
+  rw [parts]
+  simp [relPartsOk, hx, hy, hc, isRelation, mkNode, scaledNode]
 
 end Telos.Arith

@@ -2269,10 +2269,72 @@ open Telos.TermOrder Smtm Telos.Arith Telos.Node
 
 /-! ## Equations between terms with the same telos polynomial -/
 
-/-- If `a` and `b` have the same telos polynomial up to order (and `(= a b)` is
+/-- A polynomial is its constant and the rest. -/
+theorem constant_split : ∀ p : Poly, Keys p → embedT p = embedT p.removeConstant + C p.constant
+  | [], _ => by simp [Poly.removeConstant, Poly.constant]
+  | ([], c) :: q, hk => by
+    have hn : [] ∉ q.map Prod.fst := (List.nodup_cons.1 hk).1
+    have hq : q.filter (·.1 != []) = q := List.filter_eq_self.2 fun e he => by
+      obtain ⟨m, d⟩ := e
+      cases m with
+      | nil => exact absurd (List.mem_map_of_mem he) hn
+      | cons => rfl
+    have e₁ : Poly.removeConstant (([], c) :: q) = q := hq
+    have e₂ : Poly.constant (([], c) :: q) = c := rfl
+    rw [e₁, e₂]; simp [monoV]; ring
+  | (x :: xs, c) :: q, hk => by
+    have e₁ : Poly.removeConstant ((x :: xs, c) :: q) = (x :: xs, c) :: Poly.removeConstant q := rfl
+    have e₂ : Poly.constant ((x :: xs, c) :: q) = Poly.constant q := rfl
+    rw [e₁, e₂, embedT_cons, embedT_cons, constant_split q (List.nodup_cons.1 hk).2]; ring
+
+theorem V_nodeOf {o : NodeOrder} {p : Poly} {s : Node} (hs : NodeOf o p s) (h : NS s.toEo) :
+    V s.toEo = embedT p := by
+  cases hs with
+  | node hc => exact V_toNode (by simpa using hc) h
+  | toReal hc =>
+    rw [toEo_mkNode_to_real] at h ⊢
+    obtain ⟨h1, e⟩ := V_to_real h
+    rw [e, V_toNode (.inr hc) h1]
+
+/-- A difference made from the polynomial `p` scaled by `μ` has that value. -/
+theorem V_scaledDiff {o : NodeOrder} {p : Poly} {μ : Rat} {y : Node} (hk : Keys p) (hy : ScaledDiff o p μ y)
+    (h : NS y.toEo) : V y.toEo = C μ * embedT p := by
+  induction hy with
+  | sub hs hc =>
+    rw [mkNode, toEo_sub] at h ⊢
+    obtain ⟨h1, -, e⟩ := V_sub h
+    obtain ⟨ks, vs⟩ := scale_val p μ hk
+    rw [e, V_nodeOf hs h1, V_constNode (by simpa using hc), ← vs, constant_split _ ks]; simp
+  | flip hs hc =>
+    rw [mkNode, toEo_sub] at h ⊢
+    obtain ⟨-, h2, e⟩ := V_sub h
+    obtain ⟨ks, vs⟩ := scale_val p (-μ) hk
+    have hv : embedT (p.scale (-μ)) = - (C μ * embedT p) := by rw [vs]; simp
+    rw [constant_split _ ks] at hv
+    rw [e, V_nodeOf hs h2, V_constNode (by simpa using hc), ← neg_neg (C μ * embedT p), ← hv]; simp; ring
+  | toReal _ ih =>
+    rw [toEo_mkNode_to_real] at h ⊢
+    obtain ⟨h1, e⟩ := V_to_real h
+    rw [e, ih h1]
+
+theorem V_samePoly {a b : Node} (hp : SamePoly a b) (ha : NS a.toEo) (hb : NS b.toEo) : V a.toEo = V b.toEo := by
+  cases hp with
+  | perm hp => rw [(polyOf_val a ha).2, (polyOf_val b hb).2, embedT_perm hp]
+  | scaled ea eb hc hμ h =>
+    subst ea eb
+    have hc := Bool.or_eq_true_iff.1 hc
+    obtain ⟨-, hx, e₁⟩ := V_two_mult ha
+    obtain ⟨-, hy, e₂⟩ := V_two_mult hb
+    obtain ⟨kx, vx⟩ := polyOf_val _ hx
+    rw [scaledNode, e₁, scaledNode, e₂, V_scaledDiff kx h hy, vx,
+      V_constNode (hc.imp_right fun h => (Bool.and_eq_true_iff.1 h).1),
+      V_constNode (hc.imp_right fun h => (Bool.and_eq_true_iff.1 h).2), hμ]
+    simp; ring
+
+/-- If `a` and `b` have the same telos polynomial (and `(= a b)` is
 well typed, `a` arithmetic), they have the same Logos normal form, not stuck. -/
 theorem polyEq_get_norm {a b : Node} (hty : a.smtType = .Int ∨ a.smtType = .Real)
-    (heq : __smtx_typeof (__eo_to_smt (eqFormula a b)) = .Bool) (hp : List.Perm (polyOf a) (polyOf b)) :
+    (heq : __smtx_typeof (__eo_to_smt (eqFormula a b)) = .Bool) (hp : SamePoly a b) :
     __get_arith_poly_norm a.toEo ≠ .Stuck ∧ __get_arith_poly_norm a.toEo = __get_arith_poly_norm b.toEo := by
   have ha : ArithTy (smtty a.toEo) := hty
   have hab : smtty a.toEo = smtty b.toEo := by
@@ -2282,9 +2344,7 @@ theorem polyEq_get_norm {a b : Node} (hty : a.smtType = .Int ∨ a.smtType = .Re
   have hb : ArithTy (smtty b.toEo) := hab ▸ ha
   have ns_a := get_norm_ne_stuck _ ha
   have ns_b := get_norm_ne_stuck _ hb
-  refine ⟨ns_a, get_norm_eq_of_polyVal_eq ns_a ns_b ?_⟩
-  show V a.toEo = V b.toEo
-  rw [(polyOf_val a ns_a).2, (polyOf_val b ns_b).2, embedT_perm hp]
+  exact ⟨ns_a, get_norm_eq_of_polyVal_eq ns_a ns_b (V_samePoly hp ns_a ns_b)⟩
 
 theorem eqFormula_ne_stuck (a b : Node) : eqFormula a b ≠ .Stuck := by simp [eqFormula, eoApp2]
 

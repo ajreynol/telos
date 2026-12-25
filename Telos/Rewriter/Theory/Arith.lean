@@ -197,15 +197,51 @@ with `cx, cy > 0`. `x` and `y` are `(- a b)` and `(- s c)`, either wrapped in
 `to_real` to give them the same type. -/
 def polyNormRel (n : Node) (cx cy : Rat) (x y : Node) (target : Node) : Option (Rw n) :=
   let real := isReal x
-  let a := mkNode .MULT #[constNode real cx, x]
-  let b := mkNode .MULT #[constNode real cy, y]
+  let a := scaledNode real cx x
+  let b := scaledNode real cy y
   -- The premise `(= a b)` is justified statically when `ArithRelOk` holds.
   if h : Profile.time "static: side conditions" (fun _ => "arith_poly_norm_rel")
-      (fun _ => decide (ArithRelOk n target a b)) = true then
-    some ⟨target, .static (.arithRel a b) (show ArithRelOk n target a b from of_decide_eq_true h) (.refl _)⟩
+      (fun _ => decide (ArithRelCheck n target a b)) = true then
+    some ⟨target, .static (.arithRel a b) (of_decide_eq_true h).ok (.refl _)⟩
   else none
 
 def toReal (t : Node) : Node := if isInt t then mkNode .TO_REAL #[t] else t
+
+/-- `(>= a b) = (>= l r)` like `polyNormRel`, for a bound made from the polynomial
+of `x`, which is `(- a b)` (or that under `to_real`): `y`, which is `(- l r)`
+likewise, has the value of that polynomial times `μ = cx / cy` by construction
+(`ScaledDiff`). So no polynomial is computed: only the types and the
+coefficients are checked. -/
+def scaledGeq {a b l r x y : Node} {o : NodeOrder} {p : Poly} {μ : Rat} (cx cy : Rat)
+    (hp : p = polyOf x) (h : ScaledDiff o p μ y) (hx : isDiffOf x a b = true) (hy : isDiffOf y l r = true) :
+    Option (Rw (mkNode .GEQ #[a, b])) :=
+  let real := isReal x
+  let target := mkNode .GEQ #[l, r]
+  let u := scaledNode real cx x
+  let v := scaledNode real cy y
+  if hc : (real || cx.isInt && cy.isInt) = true ∧ cx = cy * μ ∧
+      relCoeffsOk .GEQ (constNode real cx) (constNode real cy) = true ∧
+      sameArithSort u v = true ∧ (eqNode (mkNode .GEQ #[a, b]) target).checkedBool = true then
+    some ⟨target, .static (.arithRel u v) (show ArithRelOk _ target u v from
+      ⟨⟨hc.2.2.2.1, .scaled rfl rfl hc.1 hc.2.1 (hp ▸ h)⟩, hc.2.2.2.2, relShapeOk_geq hx hy hc.2.2.1⟩) (.refl _)⟩
+  else none
+
+theorem polyOf_toReal (t : Node) : polyOf (toReal t) = polyOf t := by
+  unfold toReal
+  split
+  · simp [mkNode, polyOf]
+  · rfl
+
+theorem isDiffOf_sub (a b : Node) : isDiffOf (mkNode .SUB #[a, b]) a b = true := by simp [isDiffOf, mkNode]
+
+theorem isDiffOf_to_real (a b : Node) : isDiffOf (mkNode .TO_REAL #[mkNode .SUB #[a, b]]) a b = true := by
+  simp [isDiffOf, mkNode]
+
+theorem isDiffOf_toReal (a b : Node) : isDiffOf (toReal (mkNode .SUB #[a, b])) a b = true := by
+  unfold toReal
+  split
+  · exact isDiffOf_to_real a b
+  · exact isDiffOf_sub a b
 
 /-- `(>= c s) = (<= s c) = (not (>= s (+ c 1))) = (not (>= s c+1))`, for an
 integer `s` and an integer `c`. -/
@@ -215,21 +251,28 @@ def negTail (s : Node) (c : Rat) (t : Node) : Option (Rw t) := do
   let r ← r.next? (byRule "arith-leq-norm")
   r.next? fun t => Rw.congrArg t 0 fun g => Rw.congrArg g 1 byEvaluate
 
+/-- `scaledGeq` for a bound `(>= l r)` between integers: when `a` and `b` are real,
+the difference of `l` and `r` is made real. -/
+def scaledGeqInt {a b l r : Node} {o : NodeOrder} {p : Poly} {μ : Rat} (cx cy : Rat)
+    (hp : p = polyOf (mkNode .SUB #[a, b])) (h : ScaledDiff o p μ (mkNode .SUB #[l, r])) :
+    Option (Rw (mkNode .GEQ #[a, b])) :=
+  if isReal a then scaledGeq cx cy hp h.toReal (isDiffOf_sub a b) (isDiffOf_to_real l r)
+  else scaledGeq cx cy hp h (isDiffOf_sub a b) (isDiffOf_sub l r)
+
 /-- Rewrite `(>= a b)` to cvc5's normal form (`buildIntegerInequality`,
 `buildRealInequality`). -/
-def normalizeGeq (n : Node) (a b : Node) (o : NodeOrder := {}) : Option (Rw n) := do
-  let sum := Profile.time "strategy: arith normal form" (fun _ => "inequality") fun _ =>
-    (polyOf a).add ((polyOf b).scale (-1))
+def normalizeGeq (a b : Node) (o : NodeOrder := {}) : Option (Rw (mkNode .GEQ #[a, b])) := do
+  let x := mkNode .SUB #[a, b]
+  let ⟨sum, hsum⟩ : { p : Poly // p = polyOf x } :=
+    ⟨Profile.time "strategy: arith normal form" (fun _ => "inequality") fun _ =>
+      (polyOf a).add ((polyOf b).scale (-1)), by simp [x, mkNode, polyOf, Profile.time]⟩
   let terms := sum.removeConstant
-  let realSides := isReal a
   if terms.isEmpty then
     -- `a - b` is a constant `k`: (>= a b) = (>= 0 (- k)), then evaluate.
-    let real := realSides || !sum.isIntegral
-    let c := -sum.constant
+    let real := isReal a || !sum.isIntegral
     let zero := constNode real 0
-    let cN := constNode real c
-    let x := mkNode .SUB #[a, b]
-    let r ← polyNormRel n 1 1 x (mkNode .SUB #[zero, cN]) (mkNode .GEQ #[zero, cN])
+    let cN := constNode real (-sum.constant)
+    let r ← polyNormRel (mkNode .GEQ #[a, b]) 1 1 x (mkNode .SUB #[zero, cN]) (mkNode .GEQ #[zero, cN])
     r.next? byEvaluate
   else if sum.isIntegral then
     -- cvc5's normalizeGCDLCM, following the sign of the leading coefficient.
@@ -237,57 +280,53 @@ def normalizeGeq (n : Node) (a b : Node) (o : NodeOrder := {}) : Option (Rw n) :
     let den : Nat := terms.foldl (fun acc (_, c) => Nat.lcm acc c.den) 1
     let num : Nat := terms.foldl (fun acc (_, c) => Nat.gcd acc c.num.natAbs) 0
     let μ : Rat := (den : Rat) / (num : Rat)
-    let negate := lc < 0
-    let μ := if negate then -μ else μ
-    let scaled := sum.scale μ
-    let s := scaled.removeConstant.toNode false o
-    let c := -scaled.constant
-    let x := mkNode .SUB #[a, b]
-    if !negate then
-      if c.isInt then
-        -- (>= a b) = (>= s c)
-        let y := mkNode .SUB #[s, constNode false c]
-        let (x, y) := if realSides then (x, mkNode .TO_REAL #[y]) else (x, y)
-        polyNormRel n μ.num μ.den x y (mkNode .GEQ #[s, constNode false c])
-      else
-        -- (>= a b) = (>= (to_real s) c) = (>= s ⌈c⌉)
-        let sR := mkNode .TO_REAL #[s]
-        let target := mkNode .GEQ #[sR, constNode true c]
-        let r ← polyNormRel n μ.num μ.den (toReal x) (mkNode .SUB #[sR, constNode true c]) target
-        r.next? (byRule "arith-int-geq-tighten")
-    else
-      let μ := -μ
-      if c.isInt then
+    if lc < 0 then
+      -- `s - c` is `- μ (a - b)`
+      let p := sum.scale (-μ)
+      let s := p.removeConstant.toNode false o
+      let c := -p.constant
+      if h : (p.removeConstant.all (·.2.isInt) && c.isInt) = true then
         -- (>= a b) = (>= c s), then `negTail`
-        let cN := constNode false c
-        let y := mkNode .SUB #[cN, s]
-        let (x, y) := if realSides then (x, mkNode .TO_REAL #[y]) else (x, y)
-        let r ← polyNormRel n μ.num μ.den x y (mkNode .GEQ #[cN, s])
+        let r ← scaledGeqInt (l := constNode false c) (r := s) (o := o) (μ := μ) μ.num μ.den hsum
+          (.flip (.node (Bool.and_eq_true_iff.1 h).1) (Bool.and_eq_true_iff.1 h).2)
         r.next? (negTail s c)
       else
-        -- (>= a b) = (>= (to_real (- s)) (- c)) = (>= (- s) ⌈- c⌉) = (>= ⌊c⌋ s),
-        -- then `negTail`
-        let ns := (scaled.removeConstant.scale (-1)).toNode false o
-        let nsR := mkNode .TO_REAL #[ns]
-        let nc := constNode true (-c)
-        let r ← polyNormRel n μ.num μ.den (toReal x) (mkNode .SUB #[nsR, nc]) (mkNode .GEQ #[nsR, nc])
-        let r ← r.next? (byRule "arith-int-geq-tighten")
+        -- (>= a b) = (>= (- s) ⌈- c⌉) = (>= ⌊c⌋ s), then `negTail`
+        let r ← tighten a b sum hsum μ o
+        let ns := (sum.scale μ).removeConstant.toNode false o
         let k := constNode false (-c).ceil
         let fc := constNode false c.floor
         r.next? fun t => do
           let r ← polyNormRel t 1 1 (mkNode .SUB #[ns, k]) (mkNode .SUB #[fc, s]) (mkNode .GEQ #[fc, s])
           r.next? (negTail s c.floor)
+    else
+      -- `s - c` is `μ (a - b)`
+      let p := sum.scale μ
+      let c := -p.constant
+      if h : (p.removeConstant.all (·.2.isInt) && c.isInt) = true then
+        -- (>= a b) = (>= s c)
+        scaledGeqInt (l := p.removeConstant.toNode false o) (r := constNode false c) (o := o) (μ := μ) μ.num μ.den
+          hsum (.sub (.node (Bool.and_eq_true_iff.1 h).1) (Bool.and_eq_true_iff.1 h).2)
+      else tighten a b sum hsum μ o
   else
     -- cvc5's normalizeLCoeffAbsOne: divide by the absolute value of the leading
     -- coefficient.
     let lc := (sum.leadingCoeff? o).getD 1
     let l := if lc < 0 then -lc else lc
-    let scaled := sum.scale (1 / l)
-    let s := scaled.removeConstant.toNode true o
-    let c := -scaled.constant
-    let cN := constNode true c
-    polyNormRel n l.den l.num (mkNode .SUB #[toReal a, toReal b]) (mkNode .SUB #[s, cN])
-      (mkNode .GEQ #[s, cN])
+    let p := sum.scale (1 / l)
+    scaledGeq (l := p.removeConstant.toNode true o) (r := constNode true (-p.constant)) (o := o) (μ := 1 / l)
+      l.den l.num hsum (.sub (.node rfl) rfl) (isDiffOf_sub a b) (isDiffOf_sub _ _)
+where
+  /-- `(>= a b) = (>= (to_real s) c) = (>= s ⌈c⌉)`, where `s - c` is `μ (a - b)`. -/
+  tighten (a b : Node) (sum : Poly) (hsum : sum = polyOf (mkNode .SUB #[a, b])) (μ : Rat) (o : NodeOrder) :
+      Option (Rw (mkNode .GEQ #[a, b])) := do
+    let p := sum.scale μ
+    if h : p.removeConstant.all (·.2.isInt) = true then
+      let r ← scaledGeq (l := mkNode .TO_REAL #[p.removeConstant.toNode false o]) (r := constNode true (-p.constant))
+        (o := o) (μ := μ) μ.num μ.den (hsum.trans (polyOf_toReal _).symm) (.sub (.toReal h) rfl)
+        (isDiffOf_toReal a b) (isDiffOf_sub _ _)
+      r.next? (byRule "arith-int-geq-tighten")
+    else none
 
 /-- cvc5's `postRewriteAtom` for an equality of arithmetic terms: `true` for
 equal sides, and the value of an equality of constants. -/
@@ -403,14 +442,14 @@ def normalizeEquality (n : Node) (o : NodeOrder := {}) : Option (Rw n) := do
 
 /-- cvc5's `postRewriteAtom` for `>=` and `<=`. -/
 def rewriteIneq (n : Node) (o : NodeOrder := {}) : Option (Rw n) :=
-  match n.getKind, n.getChildren with
-  | .GEQ, #[a, b] => finish (normalizeGeq n a b o)
-  | .LEQ, #[_, _] =>
-    (byRule "arith-elim-leq" n).bind fun r => (r.next? fun t =>
-      match t.getChildren with
-      | #[a, b] => normalizeGeq t a b o
+  match n with
+  | .app (.kind .GEQ) #[a, b] => finish (normalizeGeq a b o)
+  | .app (.kind .LEQ) #[a, b] =>
+    (byRule "arith-elim-leq" (.app (.kind .LEQ) #[a, b])).bind fun r => (r.next? fun t =>
+      match t with
+      | .app (.kind .GEQ) #[a, b] => normalizeGeq a b o
       | _ => none) |> finish
-  | _, _ => none
+  | _ => none
 where
   /-- Evaluate a comparison of constants, and drop a rewrite that changes
   nothing. -/
