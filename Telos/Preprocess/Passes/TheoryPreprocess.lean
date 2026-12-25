@@ -203,6 +203,15 @@ def ppRewrite (n : Node) (eagerArithBvConv : Bool := false) : Option (Rw n × Op
   | .THEORY_UF => if eagerArithBvConv then (UfRewriter.expandConversion n).map (·, none) else none
   | _ => none
 
+/-- Whether `ppRewrite` eliminates `n`, by its operator (but for the conversions
+of `eagerArithBvConv`). -/
+def ppEliminates (n : Node) : Bool :=
+  match n.getKind with
+  | .BITVECTOR_UADDO | .BITVECTOR_SADDO | .BITVECTOR_UMULO | .BITVECTOR_SMULO
+  | .BITVECTOR_USUBO | .BITVECTOR_SSUBO | .APPLY_UPDATER | .TUPLE_UPDATE | .STRING_FROM_CODE => true
+  | .BITVECTOR_ULT => ultAddOneApplies n
+  | _ => arithEliminates n
+
 /-- Whether `n` has a purification skolem. -/
 def hasPurify (n : Node) : Bool := n.anySubterm (· matches .skolem .PURIFY _)
 

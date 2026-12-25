@@ -33,10 +33,11 @@ def skolemOfDefinition (f : Node) : Option Node :=
     else if isPurifySkolem b && b.typeHint == some .boolean then some b else none
   | _ => none
 
-/-- The lemma has what term formula removal purifies: a non-Boolean `ite`, or
-a Boolean term (not a constant) inside a term. Each subterm is visited once
+/-- Whether preprocessing changes the lemma: it has what term formula removal
+purifies, a non-Boolean `ite` or a Boolean term (not a constant) inside a term,
+or a term that a theory's `ppRewrite` eliminates. Each subterm is visited once
 inside a term and once outside one. -/
-def hasTermFormula (n : Node) (inTerm : Bool := false) : Bool := Id.run do
+def needsPreprocess (n : Node) (inTerm : Bool := false) : Bool := Id.run do
   let mut seen : Std.HashSet (Key × Bool) := {}
   let mut work := #[(n, inTerm)]
   while !work.isEmpty do
@@ -45,7 +46,8 @@ def hasTermFormula (n : Node) (inTerm : Bool := false) : Bool := Id.run do
     if seen.contains (⟨cur⟩, inTerm) then continue
     seen := seen.insert (⟨cur⟩, inTerm)
     let isBool := cur.typeHint == some .boolean
-    if (cur.getKind == .ITE && !isBool) || (inTerm && isBool && !cur.isConst && !isPurifySkolem cur) then
+    if (cur.getKind == .ITE && !isBool) || (inTerm && isBool && !cur.isConst && !isPurifySkolem cur) ||
+        Preprocess.ppEliminates cur then
       return true
     if cur.getKind.isQuantifier then continue
     let below := inTerm || Preprocess.hasNestedTermChildren cur
@@ -55,14 +57,6 @@ def hasTermFormula (n : Node) (inTerm : Bool := false) : Bool := Id.run do
 /-- Not to be searched for what preprocessing eliminates. -/
 private def opaqueTerm (n : Node) : Bool :=
   n.getKind.isQuantifier || n matches .skolem ..
-
-/-- Whether `n` has an operator that the theory of arithmetic's `ppRewrite`
-eliminates, not below quantifiers. -/
-def hasArithOperator (n : Node) : Bool :=
-  n.anySubterm (stop := opaqueTerm) fun t => match t.getKind with
-    | .INTS_DIVISION | .INTS_DIVISION_TOTAL | .INTS_MODULUS | .INTS_MODULUS_TOTAL
-    | .DIVISION | .DIVISION_TOTAL | .ABS | .TO_INTEGER | .IS_INTEGER => true
-    | _ => false
 
 /-- Conversions that UF's eager preprocessing expands. -/
 def hasBvConversion (n : Node) : Bool :=

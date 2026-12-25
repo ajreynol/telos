@@ -336,12 +336,11 @@ partial def satLemma (lem : Node) (isConflict : Bool) (kind : Option Pending) (p
     let ids := (← get).ee.nodeIds
     let lem := if c.cvc5Order && !isQuant then
       orientEqs ids lem c.declOrder else lem
-    -- `TheoryPreprocessor::preprocessLemma`, when the lemma has term formulas
-    -- (not for arithmetic's, which have none)
+    -- `TheoryPreprocessor::preprocessLemma`, when it changes the lemma (not
+    -- arithmetic's)
     let isArith := match kind with | some (.arith _) | some .arithClause => true | _ => false
-    -- (the instances of quantifiers may have arithmetic operators to eliminate)
-    let (lemF, skLems, tppProof) ← if !isArith && (hasTermFormula lem ||
-        (isQuant && hasArithOperator lem) || (c.eagerArithBvConv && hasBvConversion lem)) then
+    let (lemF, skLems, tppProof) ← if !isArith && (needsPreprocess lem ||
+        (c.eagerArithBvConv && hasBvConversion lem)) then
       lemmaPreprocess lem
       else pure (lem, #[], none)
     let lemF ← internC lemF

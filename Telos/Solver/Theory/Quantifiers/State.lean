@@ -74,8 +74,9 @@ structure Ctx where
   /-- The facts asserted to a theory. -/
   factsOf : Theory → Array Node := fun _ => #[]
   /-- The formulas of a lemma after `TheoryPreprocessor::preprocessLemma`: it,
-  and those of its skolems. -/
-  preprocess : Node → Array Node := fun n => #[n]
+  and those of its skolems, and their rewrites. The engine numbers the nodes of
+  the run after it, so the numbers so far are given. -/
+  preprocess : FreshIds → Node → Array Node := fun _ n => #[n]
   /-- Counterexample-guided instantiation (`cegqi`). -/
   cegqi : Bool := false
   /-- Pure bit-vector logic allows model values at full CEGQI effort. -/

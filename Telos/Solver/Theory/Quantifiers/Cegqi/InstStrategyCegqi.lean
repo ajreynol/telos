@@ -812,7 +812,7 @@ partial def registerCbqiLemma (q : Node) : EM Unit := do
   let _ ← emitLemma { id := "QUANTIFIERS_CEGQI_CEX", lem, ceGuard := some g }
   -- `registerCounterexampleLemma`: the variables, with those of the lemma's
   -- preprocessing, the reals before the integers
-  let pp := c.preprocess lem
+  let pp := c.preprocess (← get).fresh lem
   let qSyms := symbolsOf q
   let mut vars := ics
   for s in symbolsOf (Node.mkNode .AND pp) do
@@ -822,7 +822,7 @@ partial def registerCbqiLemma (q : Node) : EM Unit := do
     | _ => vars := vars.push s
   let ints := vars.filter isIntTerm
   let ordered := vars.filter (!isIntTerm ·) ++ ints
-  let (atoms, nested) := (pp ++ (← pp.mapM fun f => erw f)).foldl (fun (as, b) f =>
+  let (atoms, nested) := pp.foldl (fun (as, b) f =>
     let (as', b') := collectCeAtoms f
     (as'.fold (fun s k => s.insert k) as, b || b')) ({}, false)
   let inst : CegInst := { id, inputVars := ics, vars := ordered, ceAtoms := atoms, nested }

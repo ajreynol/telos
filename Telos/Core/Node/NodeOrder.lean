@@ -391,10 +391,12 @@ partial def extend (o : NodeOrder) (t : Node) (built : Bool := true) : NodeOrder
 from none). -/
 def withLocal (o : NodeOrder) (t : Node) : NodeOrder := { o with fresh := o.numberFresh {} t, overlay := {} }
 
-/-- The integer constants cvc5's theories create when they are built, which
-it does when the first assertion is processed (after it is parsed, before the
-next): `0` to `8`, as their orientation in shared equalities shows. -/
-def solverConstants : List Node := (List.range 9).map fun (i : Nat) => Node.const (.integer (Int.ofNat i))
+/-- The constants cvc5's theories create when they are built, which it does when
+the first assertion is processed (after it is parsed, before the next): the
+integers `0` to `8`, as their orientation in shared equalities shows, and the
+empty string. -/
+def solverConstants : List Node :=
+  (List.range 9).map (fun (i : Nat) => Node.const (.integer (Int.ofNat i))) ++ [.const (.string [])]
 
 /-- The order of the declared constants, in order. -/
 def ofDecls (decls : List String) : NodeOrder :=

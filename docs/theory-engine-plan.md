@@ -1793,7 +1793,7 @@ telos answers `unknown`). The length-based unification
 preprocessing pass sees the nodes the passes before it created
 (`Pipeline.order`); the arithmetic rewriter numbers the nodes of the term it
 rewrites that the order lacks, in their order of occurrence
-(`NodeOrder.extend`); the solvers' constants `0` to `8` come after the first
+(`NodeOrder.extend`); the solvers' constants `0` to `8` and `""` come after the first
 assertion (cvc5 builds its theories when it processes it); shared equalities
 between terms of the input or of preprocessing are oriented by these ids
 (`EE.ageLt`), and with strings an equality and its flip are distinct facts.

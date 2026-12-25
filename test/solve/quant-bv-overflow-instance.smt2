@@ -1,0 +1,10 @@
+; An overflow predicate in an instance found by E-matching.
+(set-logic ALL)
+(declare-sort U 0)
+(declare-fun g (U) (_ BitVec 4))
+(declare-fun P (U) Bool)
+(declare-const u U)
+(assert (P u))
+(assert (bvult (g u) #b0100))
+(assert (forall ((x U)) (=> (P x) (bvumulo (g x) #b0010))))
+(check-sat)

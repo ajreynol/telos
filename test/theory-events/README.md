@@ -64,7 +64,10 @@ runs the quantifiers check after the lemmas of the last call, and
 The body of a definition is rewritten before it is instantiated
 (`quant-definition-body`), the variables pulled by prenexing and those of miniscoped
 conjuncts are new (`quant-new-variables`), and a constant made while solving is newer
-than a term of the input (`quant-constant-order`). `uflia-late-declaration` has symbols
+than a term of the input (`quant-constant-order`). The empty string is a constant of the
+solver, created after the first assertion is parsed (`sat-string-empty-order`).
+`quant-cegqi-ite-atoms` instantiates with the atoms of a counterexample lemma that
+preprocessing gives an `ite`'s skolem. `uflia-late-declaration` has symbols
 declared after an assertion, and `sat-dt-pending-lemmas` several lemmas of one datatypes
 check, sent one at a time.
 `sat-lia-constant-merge` has a conflict of the central equality engine in a pure

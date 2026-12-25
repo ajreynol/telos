@@ -86,10 +86,16 @@ def quantCtx (assignment : Array Minisat.LBool := #[]) (includeReps : Bool := tr
              | .THEORY_DATATYPES => s.dtFacts
              | .THEORY_SETS => s.setsFacts
              | _ => #[]
-           preprocess := fun n =>
-             if !(hasTermFormula n || hasArithOperator n) then #[n] else
-             let ((f, sk, _), _) := ((lemmaPreprocess n).run c).run s
-             #[f] ++ sk.map (·.1)
+           preprocess := fun fresh n =>
+             if !needsPreprocess n then #[n] else
+             let run : EngineM (Array Node) := do
+               modify fun s => { s with ee := { s.ee with freshIds := fresh } }
+               let (f, sk, _) ← lemmaPreprocess n
+               let fs := #[f] ++ sk.map (·.1)
+               -- (rewritten here, where the new nodes have their numbers)
+               let order ← engineOrder
+               return fs ++ (← fs.mapM (rewriteAt · order c.strictUserPatterns))
+             ((run.run c).run s).1
            cegqi, pureBv := c.pureBv, instLastCallOnly
            cbqi := c.cbqi.getD (!instLastCallOnly)
            strictUserPatterns := c.strictUserPatterns
