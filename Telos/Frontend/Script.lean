@@ -404,7 +404,7 @@ scope is a persistent map: an input may nest thousands of `let`s (QF_BV/sage),
 whose scopes share all but their own bindings. -/
 structure NumEnv where
   globals : Std.HashMap String NumTy := {}
-  locals : Lean.PersistentHashMap String NumTy := {}
+  locals : NameMap NumTy := {}
 
 def NumEnv.lookup (e : NumEnv) (x : String) : Option NumTy :=
   (e.locals.find? x).orElse fun _ => e.globals[x]?

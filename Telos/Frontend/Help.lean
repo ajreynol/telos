@@ -86,8 +86,9 @@ def synopsis (s : Spec) : String :=
 
 private def regularMark (s : Spec) : String := if s.regular then " [r]" else ""
 
-/-- The cvc5 options with an effect in telos, for `--help`. -/
-def cvc5Supported : String :=
+/-- The cvc5 options with an effect in telos, for `--help`. (A function: a
+constant would be computed each time telos starts.) -/
+def cvc5Supported (_ : Unit) : String :=
   let on := table.toList.filter fun s => implemented s && !readByMain s
   group "Options shared with cvc5 (also with set-option)"
     (on.map fun s =>
@@ -97,7 +98,7 @@ def cvc5Supported : String :=
 
 /-- cvc5's safe-mode options by how telos takes them, for `--help-cvc5`.
 `scripts/testbed.py` reads the last section. -/
-def cvc5Report : String :=
+def cvc5Report (_ : Unit) : String :=
   let (on, off) := table.toList.partition implemented
   let (wont, maybe) := off.partition fun s => (wontSupport? s.key).isSome
   let line (s : Spec) : String :=

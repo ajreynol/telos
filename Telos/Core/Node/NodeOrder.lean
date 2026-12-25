@@ -35,8 +35,8 @@ def keyCmp (a b : Key) : Ordering := compare a.node.hash b.node.hash
 /-- The ids of the terms created during solving. A persistent map (a balanced
 tree): orders taken during solving (by lemmas, models, contexts) share it, and
 a later insert copies only a path of it, not the whole table, as a shared
-`Std.HashMap` would be. (Not `Lean.PersistentHashMap`: importing `Lean` adds
-its initialization, about 20ms, to every run.) -/
+`Std.HashMap` would be. (Not `Lean.PersistentHashMap`: see
+`Telos/Frontend/NameMap.lean`.) -/
 structure FreshIds where
   map : Std.TreeMap Key Nat keyCmp := {}
   /-- The number of entries: the next id (ids are only added, never changed). -/

@@ -189,7 +189,7 @@ partial def parseArgs : List String → Options → Except String Options
 
 def usage : String := "usage: telos [OPTIONS] FILE\nTry 'telos --help' for the options."
 
-def help : String :=
+def help (_ : Unit) : String :=
   let own := ownOptions.map fun (title, os) =>
     Help.group title (os.map fun s => (s.name ++ (s.arg.map (" " ++ ·)).getD "", s.help))
   "usage: telos [OPTIONS] FILE\n\n" ++
@@ -197,7 +197,7 @@ def help : String :=
   Help.group "Help" [
     ("--help, -h", "print this message"),
     ("--help-cvc5", "list cvc5's safe-mode options and whether telos supports them")] ++
-  "\n" ++ "\n".intercalate own ++ "\n" ++ Help.cvc5Supported
+  "\n" ++ "\n".intercalate own ++ "\n" ++ Help.cvc5Supported ()
 
 /-- The cvc5 options of the command line and of the script's `set-option`s
 checked (`Cvc5Opt.checkSettings`) and applied to the options of the run. -/
@@ -264,8 +264,8 @@ def main (args : List String) : IO UInt32 := do
   let (cvc5Opts, args) ← match Cvc5Opt.parseCli args with
     | .ok r => pure r
     | .error e => IO.eprintln s!"telos: option: {e}"; return 2
-  if cvc5Opts.any (·.key == "help") then IO.print help; return 0
-  if args.contains "--help-cvc5" then IO.print Help.cvc5Report; return 0
+  if cvc5Opts.any (·.key == "help") then IO.print (help ()); return 0
+  if args.contains "--help-cvc5" then IO.print (Help.cvc5Report ()); return 0
   let opts ← match parseArgs args {} with
     | .ok o => pure o
     | .error e => IO.eprintln s!"telos: {e}\n{usage}"; return 2

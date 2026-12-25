@@ -1,5 +1,5 @@
-import Lean.Data.PersistentHashMap
 import Telos.Frontend.Atom
+import Telos.Frontend.NameMap
 import Telos.Frontend.Sexp
 import Telos.Core.Node.Key
 import Telos.Core.Node.CheckedType
@@ -79,7 +79,7 @@ structure Template where
 /-- Keep enclosing binders and substituted values even when their names
 are hidden in the lookup table. -/
 structure Scope where
-  bindings : Lean.PersistentHashMap String Entry := {}
+  bindings : NameMap Entry := {}
   binders : Std.HashSet Key := {}
   /-- The values of the enclosing `let`s. -/
   lets : List Node := []
@@ -127,7 +127,7 @@ def Scope.fresh (s : Scope) (v : Node) : Node := Id.run do
 /-- The declared symbols, in their canonical spelling, each with its
 declarations, the latest first: SMT-LIB allows overloading (as Logos's
 parser, `resolve`). -/
-abbrev Globals := Lean.PersistentHashMap String (List Entry)
+abbrev Globals := NameMap (List Entry)
 
 /-- The SMT-LIB symbols of CPC, by name, in the order of Logos's table. -/
 def opTable : Std.HashMap String (Array Decl) :=
@@ -171,7 +171,7 @@ structure State where
 /-- The terms of the declared constructors without fields (of datatypes that are
 not parametric). -/
 def State.nullaryCons (s : State) : List Node :=
-  s.globals.foldl (init := []) fun cs _ es => es.foldl (init := cs) fun cs e =>
+  s.globals.values.foldl (init := []) fun cs es => es.foldl (init := cs) fun cs e =>
     match e with
     | .cons T i op => if (T.dtConstructors?.bind (·[i]?)).any (·.toList.isEmpty) then
         .app (.node .APPLY_CONSTRUCTOR op) #[] :: cs else cs

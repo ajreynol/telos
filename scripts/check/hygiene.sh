@@ -73,6 +73,14 @@ while IFS=: read -r file line text; do
 done < <(find Telos/Solver/Prop/Minisat -name '*.lean' -print0 |
   xargs -0 grep -nHE '^[[:space:]]*(public[[:space:]]+)?import[[:space:]]+(all[[:space:]]+)?Telos\.Solver\.' |
   grep -vE ':[[:space:]]*(public[[:space:]]+)?import[[:space:]]+(all[[:space:]]+)?Telos\.Solver\.Prop\.Minisat\.' || true)
+# A program with a module of Lean's own library initializes all of Lean, about
+# 20 ms, each time it starts (Telos/Frontend/NameMap.lean). Only the tactic that
+# the proofs use imports it.
+while IFS=: read -r file line text; do
+  echo "error: ${file}:${line}: ${text}: telos would initialize all of Lean at each start" >&2
+  status=1
+done < <(find Telos Main.lean -name '*.lean' ! -path Telos/Core/CopyEq.lean -print0 |
+  xargs -0 grep -nHE '^[[:space:]]*(public[[:space:]]+)?import[[:space:]]+(all[[:space:]]+)?Lean(\.|[[:space:]]|$)' || true)
 # Proofs, independent checkers and tests depend on Telos in one direction.
 # Only Core imports Logos directly. The other layers use the Telos API.
 for path in Main.lean Telos.lean Telos; do
