@@ -91,6 +91,11 @@ private def wordArgs (seed : Node) : EmitM (TypeNode × (List Node → PArg)) :=
   let some (t, nil) := ConcatEq.typedEmpty? seed | throw "expected a string or sequence"
   return (t, PArg.list .STRING_CONCAT nil)
 
+/-- The place on the stack of the last assumption among its first `k` facts. -/
+private def lastAssume (steps : Array Step) (stack : Array Nat) : Nat → Option Nat
+  | 0 => none
+  | k + 1 => if (steps[stack[k]!]! : Step).kind == .assume then some k else lastAssume steps stack k
+
 /-- Add a step; return its position. (By `modifyGet`, so that the arrays are
 updated in place, not copied.) -/
 def push (s : Step) : EmitM Nat := modifyGet fun st =>
@@ -98,8 +103,8 @@ def push (s : Step) : EmitM Nat := modifyGet fun st =>
   let stack := match s.kind with
     | .pop =>
       -- drop the facts down to (and including) the last assumption
-      match (st.stack.toList.reverse.findIdx? fun (j : Nat) => (st.steps[j]! : Step).kind == StepKind.assume) with
-      | some k => st.stack.take (st.stack.size - 1 - k)
+      match lastAssume st.steps st.stack st.stack.size with
+      | some k => st.stack.shrink k
       | none => st.stack
     | _ => st.stack
   (i, { st with steps := st.steps.push s, stack := stack.push i })

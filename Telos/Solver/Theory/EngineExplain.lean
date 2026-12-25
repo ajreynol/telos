@@ -175,6 +175,15 @@ def rewriteClause (lit lit₀ : Node) : Option (Array Node × SatProof.Just) :=
   -- rewrites for every such clause, most of which no refutation uses)
   some (#[lit, negate lit₀], .theory A q)
 
+/-- The steps of an explanation that a certificate over the literals of the SAT
+solver and those the linear solver explained needs: the linear solver's, and the
+equality engine's for the literals of these (a shared equality that the equality
+engine gave to arithmetic, which is no literal of the clause). -/
+def neededSteps (steps : Array ExplainStep) : Array ExplainStep :=
+  let ariths := steps.filter (·.arith)
+  if ariths.size == steps.size then steps else
+  steps.filter fun st => st.arith || ariths.any (·.exp.contains st.lit)
+
 /-- The clauses of the steps of an explanation (`explainAllSteps`) whose
 literals of the SAT solver are `out`, with their certificates: for a literal
 the linear solver explained, its explanation and the literal; for one the

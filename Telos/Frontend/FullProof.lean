@@ -404,21 +404,23 @@ def resolveRup (db : Array DClause) (c : Array Node) :
   return some ⟨kept, ← push ⟨.chain_m_resolution,
     [.node target, .nodes pols.toList, .nodes lits.toList], prems.toList, .step⟩⟩
 
-private def emitLearned (base : Array DClause) (learned : Array SatProof.Clause)
-    (circuit : Bool) : EmitM (Array DClause × Nat) := do
+/-- The steps of the learned clauses, and then of the empty clause. Each is
+resolved from the clauses that `UnitIndex.core` finds, in the order in which a
+scan of all the clauses would meet them, so that the steps are those of a scan. -/
+private def emitLearned (base : Array DClause) (learned : Array SatProof.Clause) :
+    EmitM (Array DClause × Nat) := do
   let resolve (db : Array DClause) (index : UnitIndex) (c : SatProof.Clause) := do
-    if circuit then
-      if let some core := index.core db.size c then
-        if let some d ← resolveRup (core.map fun i => db[i]!) c then return some d
+    if let some core := index.core db.size c then
+      if let some d ← resolveRup (core.map fun i => db[i]!) c then return some d
     resolveRup db c
   let mut db := base
-  let mut index := if circuit then UnitIndex.ofClauses (base.map (·.lits)) else {}
+  let mut index := UnitIndex.ofClauses (base.map (·.lits))
   for c in learned do
     let some d ← resolve db index c
       | throw "a learned clause that does not follow by unit propagation"
     db := db.push d
     if d.lits.isEmpty then return (db, d.pos)
-    if circuit then index := index.push d.lits
+    index := index.push d.lits
   let some ⟨_, q⟩ ← resolve db index #[]
     | throw "the empty clause does not follow by unit propagation"
   return (db, q)
@@ -470,7 +472,7 @@ private def circuitEq (a b : Node) : EmitM Nat := do
         doneDefs := doneDefs.insert ⟨n⟩
         db := db ++ (← defClausesOf n).toArray
       | _ => throw "a non-propositional clause in the BV circuit refutation"
-    return (← emitLearned db cert.learned true).2
+    return (← emitLearned db cert.learned).2
   return fact.pos
 
 /-- The facts of the literals of the conjunction-of-literals assertions `out`
@@ -542,7 +544,7 @@ private def satSteps (inputs : Array Node) (cert : SatProof.Cert)
   let (base, learned) := if doneBvs.isEmpty then (db, cert.learned)
     else Profile.time "emit" (fun _ => "share BV clauses") fun _ =>
       shareCircuitClauses db cert.learned
-  let (refutation, q) ← timedE "SAT resolution" (emitLearned base learned (!doneBvs.isEmpty))
+  let (refutation, q) ← timedE "SAT resolution" (emitLearned base learned)
   -- (the last step concludes `false`)
   let st ← get
   if st.steps.size == 0 || q + 1 != st.steps.size then

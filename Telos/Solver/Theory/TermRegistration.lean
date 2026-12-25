@@ -310,7 +310,7 @@ partial def satLemma (lem : Node) (isConflict : Bool) (kind : Option Pending) (p
           let main := match cert with
             | some (A, q) => (A.map negate, some (.theory A q))
             | none => (lits.map negate, none)
-          newSatSource (.derived (#[main] ++ (← stepClauses exp (steps.filter (·.arith)))))
+          newSatSource (.derived (#[main] ++ (← stepClauses exp (neededSteps steps))))
     let lbl := ((← get).lemmaIds.get? ⟨lem⟩).getD "a theory conflict"
     modifyInPlace fun s => { s with srcLabels := s.srcLabels.insert src lbl }
     withCnf (Cnf.convertAndAssert (cnfHostWith notifySatLiteral c) (Uf.EE.mkAnd exp) false (negated := true) src)

@@ -128,7 +128,7 @@ def satExplainQuiet (lit : Node) (late : Array Node := #[]) : EngineM (Array Nod
   let main := match cert with
     | some j@(.theory A _) => (A.map negate, some j)
     | _ => ((lits.map negate).push lit, none)
-  return (exp, .derived (#[main] ++ (← stepClauses exp ariths)))
+  return (exp, .derived (#[main] ++ (← stepClauses exp (neededSteps steps))))
 
 /-! ## The SAT solver's side -/
 

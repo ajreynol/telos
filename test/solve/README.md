@@ -24,7 +24,8 @@ script's first comment, when it has one, says what it tests.
   `model-defaults`, `model-query-functions`, `model-query-casts`, `model-auxiliary-functions`,
   `model-sequence-domain`, `model-sort-applications`.
 - Theories: arrays (`arrays-row-unsat`), bit-vectors (`opaque-bv-arrays`,
-  `distinct-blast`, `bv-shared-sum`), nonlinear arithmetic (`nl-compare-pattern-skolem`,
+  `distinct-blast`, `bv-shared-sum`), arithmetic with functions
+  (`shared-equality-explained`), nonlinear arithmetic (`nl-compare-pattern-skolem`,
   `nl-flatten-cyclic-subst`, `nl-cong-product-prefix`), sets (`set-choose-unsat`), sequences
   (`sequences`, `sequences-singleton-alphabet`), strings (`strings-*`,
   `proj-issue779-2-extr`), tuples (`tuples-unsat`).

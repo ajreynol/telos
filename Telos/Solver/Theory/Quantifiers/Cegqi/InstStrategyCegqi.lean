@@ -154,9 +154,15 @@ def subtermOf (t n : Node) : Bool := Id.run do
     | _ => pure ()
   return false
 
-/-- `n` with each `vars[i]` replaced by `subs[i]`, simultaneously. -/
-partial def substNodes (vars subs : Array Node) (n : Node) : Node :=
-  let σ : Std.HashMap Key Node := (vars.zip subs).foldl (fun m (v, t) => if m.contains ⟨v⟩ then m else m.insert ⟨v⟩ t) {}
+/-- A simultaneous substitution. -/
+abbrev Subst := Std.HashMap Key Node
+
+/-- `vars[i]` by `subs[i]`. -/
+def Subst.ofArrays (vars subs : Array Node) : Subst :=
+  (vars.zip subs).foldl (fun m (v, t) => if m.contains ⟨v⟩ then m else m.insert ⟨v⟩ t) {}
+
+/-- `σ` applied to `n`. -/
+partial def Subst.apply (σ : Subst) (n : Node) : Node :=
   let rec go (n : Node) : StateM (Std.HashMap Key Node) Node := do
     if let some t := σ.get? ⟨n⟩ then return t
     match n with
@@ -169,6 +175,34 @@ partial def substNodes (vars subs : Array Node) (n : Node) : Node :=
       return r
     | _ => return n
   ((go n).run {}).1
+
+/-- What is left of `fuel` after a visit of `n`, one for each application (as
+often as it occurs). -/
+private partial def visitFuel (n : Node) (fuel : Nat) : Nat :=
+  match n with
+  | .app _ cs => cs.foldl (fun fuel c => if fuel == 0 then 0 else visitFuel c fuel) (fuel - 1)
+  | _ => fuel
+
+/-- `n` with the variables of `σ` replaced, with no table. -/
+private partial def substFew (σ : Array (Node × Node)) (n : Node) : Node :=
+  match n with
+  | .app op cs =>
+    let ds := cs.map (substFew σ)
+    if ds == cs then n else .app op ds
+  | _ => match σ.find? (·.1 == n) with
+    | some (_, t) => t
+    | none => n
+
+/-- `σ.apply n`, where `occ` are the variables of `n` (`varsOf`). This is called
+for every literal at every step of the search for an instantiation, mostly for
+small terms with few of the variables: for these, no table is made. -/
+def Subst.applyOcc (σ : Subst) (occ : Array Node) (n : Node) : Node :=
+  -- (a selector that is a variable hides those of its argument)
+  if occ.any (· matches .app ..) then σ.apply n else
+  let few := occ.filterMap fun v => (σ.get? ⟨v⟩).map (v, ·)
+  if few.isEmpty then n
+  else if visitFuel n 100 == 0 then σ.apply n
+  else substFew few n
 
 /-! ## The instantiator -/
 
@@ -240,8 +274,9 @@ structure CegEnv where
   eqcs : Std.HashMap Key (Array Node)
   /-- The representatives of each type. -/
   typeEqcs : Std.HashMap (Option TypeNode) (Array Node)
-  /-- The literals of arithmetic, datatypes, and UF. -/
-  asserts : Theory → Array Node
+  /-- The literals of arithmetic, then of UF, that are inequalities or
+  equalities of arithmetic, each once. -/
+  arithLits : Array Node := #[]
   value : Node → Option Node
 
 abbrev CM := ReaderT CegEnv (StateT CegState EM)
@@ -312,13 +347,14 @@ def msumLit (atom : Node) : Option MSum :=
   | .app (.kind .EQUAL) #[a, b] => sum polyOfEqSide a b
   | _ => none
 
-/-- `applySubstitution`: the result, and the coefficient it comes with. -/
-def applySubst (intType : Bool) (n : Node) (vars subs : Array Node) (props : Array TProp) (nonBasic : Array Node)
-    (tryCoeff : Bool := true) : CM (Option (Node × Option Rat)) := do
+/-- `applySubstitution`: the result, and the coefficient it comes with (`σ` is
+`Subst.ofArrays vars subs`). -/
+def applySubst (intType : Bool) (n : Node) (vars subs : Array Node) (σ : Subst) (props : Array TProp)
+    (nonBasic : Array Node) (tryCoeff : Bool := true) : CM (Option (Node × Option Rat)) := do
   let n ← crw n
   let pvs ← varsOf n
   if pvs.all (!nonBasic.contains ·) then
-    let r := substNodes vars subs n
+    let r := σ.applyOcc pvs n
     return some (← if r == n then pure r else crw r, none)
   if !intType then
     -- with divisions
@@ -328,7 +364,7 @@ def applySubst (intType : Bool) (n : Node) (vars subs : Array Node) (props : Arr
       | some c =>
         nsubs := nsubs.push (← crw (Node.mkNode .TO_INTEGER #[Node.mkNode .MULT #[.const (.rational (1 / c)), castToReal s]]))
       | none => nsubs := nsubs.push s
-    let r := substNodes vars nsubs n
+    let r := (Subst.ofArrays vars nsubs).applyOcc pvs n
     return some (← if r == n then pure r else crw r, none)
   if !tryCoeff then return none
   let msum := msumOfPoly (_root_.Telos.Arith.polyOf n)
@@ -357,14 +393,15 @@ def applySubst (intType : Bool) (n : Node) (vars subs : Array Node) (props : Arr
   if vars.any (subtermOf · r) then return none
   return some (r, some cf)
 
-def applySf (intType : Bool) (n : Node) (sf : SolvedForm) (tryCoeff : Bool := true) : CM (Option (Node × Option Rat)) :=
-  applySubst intType n sf.vars sf.subs sf.props sf.nonBasic tryCoeff
+def applySf (intType : Bool) (n : Node) (sf : SolvedForm) (σ : Subst) (tryCoeff : Bool := true) :
+    CM (Option (Node × Option Rat)) :=
+  applySubst intType n sf.vars sf.subs σ sf.props sf.nonBasic tryCoeff
 
 /-- `applySubstitutionToLiteral`. -/
-def applyLit (lit : Node) (sf : SolvedForm) : CM (Option Node) := do
+def applyLit (lit : Node) (sf : SolvedForm) (σ : Subst) : CM (Option Node) := do
   let pvs ← varsOf lit
   if pvs.all (!sf.nonBasic.contains ·) then
-    let r := substNodes sf.vars sf.subs lit
+    let r := σ.applyOcc pvs lit
     return some (← if r == lit then pure r else crw r)
   let (atom, pol) := match lit with
     | .app (.kind .NOT) #[a] => (a, false)
@@ -376,7 +413,7 @@ def applyLit (lit : Node) (sf : SolvedForm) : CM (Option Node) := do
     | _ => none) | return none
   let l ← crw l
   if !(← eligible l) then return none
-  let some (l', _) ← applySf false l sf | return none
+  let some (l', _) ← applySf false l sf σ | return none
   let a := Node.mkNode k #[l', r]
   return some (← crw (if pol then a else Node.notNode a))
 
@@ -544,6 +581,7 @@ partial def constructBy (sf : SolvedForm) (pv : Node) : CM Bool := do
   let arith := isArithVar pv
   let dt := isDtVar pv
   let int := isIntTerm pv
+  let σ := Subst.ofArrays sf.vars sf.subs
   -- [1] terms equal to `pv`
   if dt then
     let pvr := if e.ctx.hasTerm pv then e.ctx.rep pv else pv
@@ -551,7 +589,7 @@ partial def constructBy (sf : SolvedForm) (pv : Node) : CM Bool := do
       for n in ts do
         if n == pv || !(← eligible n) then continue
         let ns : Option Node ← if (← varsOf n).isEmpty then pure (some n) else do
-          match ← applySf int n sf false with
+          match ← applySf int n sf σ false with
           | some (ns, _) => pure (if ← hasVar ns pv then none else some ns)
           | none => pure none
         if let some ns := ns then
@@ -573,7 +611,7 @@ partial def constructBy (sf : SolvedForm) (pv : Node) : CM Bool := do
       let mut lhs : Array (Node × Bool × Option Rat) := #[]
       for n in e.eqcs.getD ⟨r⟩ #[] do
         if !(← eligible n) then continue
-        let ns? ← if (← varsOf n).isEmpty then pure (some (n, none)) else applySf int n sf
+        let ns? ← if (← varsOf n).isEmpty then pure (some (n, none)) else applySf int n sf σ
         let some (ns, coeff) := ns? | continue
         let hv ← hasVar ns pv
         for (l, lv, lc) in lhs do
@@ -593,24 +631,12 @@ partial def constructBy (sf : SolvedForm) (pv : Node) : CM Bool := do
   if !arith || (← get).effort == 3 then return false
   let mut uppers : Array Bound := #[]
   let mut lowers : Array Bound := #[]
-  let mut seen : Std.HashSet Key := {}
-  for T in [Theory.THEORY_ARITH, Theory.THEORY_UF] do
-    for lit in e.asserts T do
-      if seen.contains ⟨lit⟩ then continue
-      seen := seen.insert ⟨lit⟩
-      let (atom, _) := match lit with
-        | .app (.kind .NOT) #[a] => (a, false)
-        | a => (a, true)
-      let isA := match atom with
-        | .app (.kind .GEQ) _ => true
-        | .app (.kind .EQUAL) #[a, _] => isArithType a.typeHint
-        | _ => false
-      if !isA then continue
-      let some slit ← applyLit lit sf | continue
-      if !(← hasVar slit pv) then continue
-      let (us, ls) ← processAssertion pv slit
-      uppers := uppers ++ us
-      lowers := lowers ++ ls
+  for lit in e.arithLits do
+    let some slit ← applyLit lit sf σ | continue
+    if !(← hasVar slit pv) then continue
+    let (us, ls) ← processAssertion pv slit
+    uppers := uppers ++ us
+    lowers := lowers ++ ls
   processBounds sf pv #[uppers, lowers]
 
 /-- `ArithInstantiator::processAssertion`: the upper and lower bounds of `pv`
@@ -716,9 +742,10 @@ partial def constructInc (pv n : Node) (prop : TProp) (sf : SolvedForm) : CM Boo
   modify fun s => { s with subsProc := s.subsProc.insert ⟨pv⟩ (done.push (n, prop.coeff)) }
   let nonBasic := if prop.basic then #[] else #[pv]
   let mut nsf := sf
+  let σ := Subst.ofArrays #[pv] #[n]
   for j in [0:sf.subs.size] do
     if !(← hasVar sf.subs[j]! pv) then continue
-    let some (t, c) ← applySubst (isIntTerm sf.vars[j]!) sf.subs[j]! #[pv] #[n] #[prop] nonBasic true | return false
+    let some (t, c) ← applySubst (isIntTerm sf.vars[j]!) sf.subs[j]! #[pv] #[n] σ #[prop] nonBasic true | return false
     nsf := { nsf with subs := nsf.subs.set! j t }
     if let some c := c then
       let p := nsf.props[j]!
@@ -929,15 +956,22 @@ def cegCheck (rd : Round) (q : Node) : EM (Bool × Round) := do
   let asserts (T : Theory) : Array Node :=
     (c.factsOf T).filter fun l => inst.nested || inst.ceAtoms.contains ⟨atomOf l⟩
   let value := cegValue c en.ceVals
-  let env : CegEnv := { q, inst, ctx := c, varSet, eqcs, typeEqcs, asserts, value }
+  let env : CegEnv := { q, inst, ctx := c, varSet, eqcs, typeEqcs, value }
   let body : CM Bool := do
     -- the eligible literals with a variable
-    let keep (ls : Array Node) : CM (Array Node) := ls.filterM fun l => do
-      let (vs, inelig) ← progVars l
-      return !inelig && !vs.isEmpty
-    let ar ← keep (asserts .THEORY_ARITH)
-    let uf ← keep (asserts .THEORY_UF)
-    withReader (fun e => { e with asserts := fun T => if T == .THEORY_ARITH then ar else if T == .THEORY_UF then uf else #[] }) do
+    let mut seen : Std.HashSet Key := {}
+    let mut arithLits := #[]
+    for T in [Theory.THEORY_ARITH, Theory.THEORY_UF] do
+      for lit in asserts T do
+        let isArith := match atomOf lit with
+          | .app (.kind .GEQ) _ => true
+          | .app (.kind .EQUAL) #[a, _] => isArithType a.typeHint
+          | _ => false
+        if !isArith || seen.contains ⟨lit⟩ then continue
+        seen := seen.insert ⟨lit⟩
+        let (vs, inelig) ← progVars lit
+        if !inelig && !vs.isEmpty then arithLits := arithLits.push lit
+    withReader ({ · with arithLits }) do
       for effort in [1, 3] do
         modify fun s => { s with effort, stackVars := #[], solved := {}, subsProc := {}, index := {}, active := #[] }
         if ← construct {} 0 then return true
