@@ -44,38 +44,41 @@ inductive MGType where
   | invalid | ground | pred | eq | var | boolVar | formula | tsym | tconstraint
   deriving BEq, Inhabited
 
+/-- What a position of a term matched holds (the term itself is at 0): a variable
+(`d_qni_var_num`), by number, or a ground term (`d_qni_gterm`). -/
+inductive MatchArg where
+  | var (v : Nat)
+  | term (t : Node)
+  deriving Inhabited
+
 /-- The static part of a match generator. -/
 structure MGStatic where
   type : MGType := .invalid
   n : Node := Node.mkTrue
   typeNot : Bool := false
   children : Array Nat := #[]
-  childrenOrder : Array Nat := #[]
-  /-- `d_qni_var_num`: the variable at each index (0 the term, `i` its argument
-  `i - 1`). -/
-  qniVarNum : Array (Nat × Nat) := #[]
-  /-- `d_qni_gterm`: the ground term at each index. -/
-  qniGterm : Array (Nat × Node) := #[]
-  qniSize : Nat := 0
+  /-- The children in the order in which they are matched (`d_children_order`). -/
+  ordered : Array Nat := #[]
+  args : Array MatchArg := #[]
   deriving Inhabited
 
 /-- The part of a match generator of a round. -/
 structure MGDyn where
   tgt : Bool := false
-  tgtOrig : Bool := false
-  wasSet : Bool := false
   childCounter : Int := -1
   useChildren : Bool := true
-  /-- `d_qn`: the tries matched so far (`none` for cvc5's `nullptr`). -/
-  qn : Array (Option Trie) := #[]
+  /-- There is a match with no term to match (cvc5's `nullptr` in `d_qn`). -/
+  ready : Bool := false
+  /-- `d_qn`: the tries matched so far. -/
+  qn : Array Trie := #[]
   /-- `d_qni`: the position in each trie's children. -/
   qni : Array Nat := #[]
   qniBound : Array (Nat × Nat) := #[]
   qniBoundCons : Array (Nat × Node) := #[]
   qniBoundConsVar : Array (Nat × Nat) := #[]
   binding : Bool := false
-  bindingIt : Nat := 0
-  groundEval : Array (Nat × Node) := #[]
+  /-- The value of a ground formula, if it has one (`d_ground_eval`). -/
+  ground : Option Bool := none
   deriving Inhabited
 
 /-- The static information of a quantified formula (`QuantInfo`). -/
@@ -87,11 +90,11 @@ structure QInfo where
   varTypes : Array (Option TypeNode) := #[]
   extraVar : Array Node := #[]
   tsymVars : Array Nat := #[]
-  /-- `d_var_mg`, sorted by variable. -/
-  varMg : Array (Nat × Nat) := #[]
+  /-- `d_var_mg`, by variable. -/
+  varMg : Array (Option Nat) := #[]
   /-- `d_var_rel_dom`: by variable, by operator (in node order), the argument
   positions. -/
-  varRelDom : Array (Nat × Array (Node × Array Nat)) := #[]
+  varRelDom : Array (Array (Node × Array Nat)) := #[]
   mgs : Array MGStatic := #[]
   root : Nat := 0
   registered : Std.HashSet Key := {}
@@ -102,6 +105,8 @@ namespace QInfo
 def isVar (qi : QInfo) (n : Node) : Bool := qi.varNum.contains ⟨n⟩
 def getVarNum (qi : QInfo) (n : Node) : Option Nat := qi.varNum.get? ⟨n⟩
 def numVars (qi : QInfo) : Nat := qi.vars.size
+/-- The generator of the variable `v`. -/
+def mgOf (qi : QInfo) (v : Nat) : Option Nat := (qi.varMg[v]?).join
 def valid (qi : QInfo) : Bool := qi.mgs[qi.root]!.type != .invalid
 
 end QInfo
@@ -175,15 +180,10 @@ partial def mkMatchGen (n : Node) (isVarGen : Bool) : BM Nat := do
   if isVarGen then
     if n.getKind == .ITE then return ← pushMg { type := .invalid, n }
     let vn := (qi.getVarNum n).get!
-    let mut vnum : Array (Nat × Nat) := #[(0, vn)]
-    let mut gterm : Array (Nat × Node) := #[]
-    let cs := n.getChildren
-    for j in [0:cs.size] do
-      match qi.getVarNum cs[j]! with
-      | some v => vnum := vnum.push (j + 1, v)
-      | none => gterm := gterm.push (j + 1, cs[j]!)
-    return ← pushMg { type := if isHandledUfTerm n then .var else .tsym, n, qniVarNum := vnum,
-                      qniGterm := gterm, qniSize := cs.size + 1 }
+    let args := n.getChildren.map fun c => match qi.getVarNum c with
+      | some v => MatchArg.var v
+      | none => .term c
+    return ← pushMg { type := if isHandledUfTerm n then .var else .tsym, n, args := #[.var vn] ++ args }
   if !hasBoundVar n then return ← pushMg { type := .ground, n }
   let (d, tnot) := match n with
     | .app (.kind .NOT) #[a] => (a, true)
@@ -202,11 +202,7 @@ partial def mkMatchGen (n : Node) (isVarGen : Bool) : BM Nat := do
   if isHandledUfTerm d then return ← pushMg { type := .pred, n := d, typeNot := tnot }
   if let .boundVar .. := d then return ← pushMg { type := .boolVar, n := d, typeNot := tnot }
   if d.getKind == .EQUAL then
-    let cs := d.getChildren
-    let mut gterm : Array (Nat × Node) := #[]
-    for i in [0:cs.size] do
-      if !hasBoundVar cs[i]! then gterm := gterm.push (i, cs[i]!)
-    return ← pushMg { type := .eq, n := d, typeNot := tnot, qniGterm := gterm }
+    return ← pushMg { type := .eq, n := d, typeNot := tnot }
   pushMg { type := .invalid, n := d, typeNot := tnot }
 
 /-- `collectBoundVar`. -/
@@ -255,7 +251,7 @@ partial def determineVariableOrder (g : Nat) (bvars : Array Nat) : BM (Array Nat
       bvars ← determineVariableOrder m.children[i]! bvars
       for v in (collectBoundVar qi qi.mgs[m.children[i]!]!.n #[] {}).1 do
         if !bvars.contains v then bvars := bvars.push v
-  modify fun qi => { qi with mgs := qi.mgs.modify g fun m => { m with childrenOrder := order } }
+  modify fun qi => { qi with mgs := qi.mgs.modify g fun m => { m with ordered := order.map (m.children[·]!) } }
   return bvars
 
 /-- `getPropagateVars`, and the formulas of each operator
@@ -286,6 +282,7 @@ def mkQInfo (q : Node) : M (QInfo × Array Node) := do
     registerNode body true true
     let root ← mkMatchGen body false
     modify fun qi => { qi with root }
+    modify fun qi => { qi with varMg := Array.replicate qi.vars.size none, varRelDom := Array.replicate qi.vars.size #[] }
     if (← get).valid then
       let nv := (← get).vars.size
       for j in [vs.size:nv] do
@@ -301,7 +298,7 @@ def mkQInfo (q : Node) : M (QInfo × Array Node) := do
         if (← get).mgs[g]!.type == .invalid then
           modify fun qi => { qi with mgs := qi.mgs.modify qi.root fun m => { m with type := .invalid, children := #[] } }
           break
-        modify fun qi => { qi with varMg := amSet natLt qi.varMg j g }
+        modify fun qi => { qi with varMg := qi.varMg.set! j (some g) }
         let _ ← determineVariableOrder g #[]
       if (← get).valid then
         let _ ← determineVariableOrder (← get).root #[]
@@ -316,10 +313,10 @@ def mkQInfo (q : Node) : M (QInfo × Array Node) := do
         if let some vn := (← get).getVarNum cs[k]! then
           let c ← read
           modify fun qi =>
-            let byOp := (amGet? qi.varRelDom vn).getD #[]
+            let byOp := qi.varRelDom[vn]!
             let ks := (amGet? byOp f).getD #[]
             let ks := if ks.contains k then ks else ks.push k
-            { qi with varRelDom := amSet natLt qi.varRelDom vn (amSet c.lt byOp f ks) }
+            { qi with varRelDom := qi.varRelDom.set! vn (amSet c.lt byOp f ks) }
     return fops
   let (fops, qi) ← act.run qi
   return (qi, fops)
@@ -330,9 +327,10 @@ def mkQInfo (q : Node) : M (QInfo × Array Node) := do
 structure QDyn where
   match_ : Array (Option Node)
   matchTerm : Array (Option Node)
-  varsSet : Std.HashSet Nat := {}
+  /-- The bound variables with a value (`d_vars_set`), and how many. -/
+  isSet : Array Bool
+  numSet : Nat := 0
   currVarDeq : Array (Nat × Array (Node × Nat)) := #[]
-  instMatch : Array (Option Node)
   mg : Array MGDyn
   unassigned : Array Nat := #[]
   unassignedTn : Array (Option TypeNode) := #[]
@@ -411,41 +409,25 @@ def getCurrentCanBeEqual (v : Nat) (n : Node) (chDiseq : Bool := false) : QM Boo
       if !(← ctx).areDisequal n cv then return false
   return true
 
-/-- `InstMatch::set`, without instantiation evaluation. -/
-@[inline] def instMatchSet (i : Nat) (n : Node) : QM Bool := do
-  match (← dyn).instMatch[i]! with
-  | some m => return (← ctx).areEqual m n
-  | none =>
-    modD fun d => { d with instMatch := d.instMatch.set! i (some n) }
-    return true
-
 /-- `setMatch`. -/
 def setMatch (v : Nat) (n : Node) (isGroundRep isGround : Bool) : QM Bool := do
   if !(← getCurrentCanBeEqual v n) then return false
   if isGroundRep then
-    if let some byOp := amGet? (← qi).varRelDom v then
-      for (f, ks) in byOp do
-        for k in ks do
-          if !(← (inRelevantDomain f k n : M _)) then return false
+    for (f, ks) in (← qi).varRelDom[v]! do
+      for k in ks do
+        if !(← (inRelevantDomain f k n : M _)) then return false
   let vv ← getVar v
   if isGround then
     if let .boundVar .. := vv then
-      if v < (← qi).nvars then
-        if (← dyn).instMatch[v]!.isSome then
-          modD fun d => { d with instMatch := d.instMatch.set! v none }
-        if !(← instMatchSet v n) then return false
-      modD fun d => { d with varsSet := d.varsSet.insert v }
+      if !(← dyn).isSet[v]! then
+        modD fun d => { d with isSet := d.isSet.set! v true, numSet := d.numSet + 1 }
   modD fun d => { d with match_ := d.match_.set! v (some n) }
   return true
 
 /-- `unsetMatch`. -/
 def unsetMatch (v : Nat) : QM Unit := do
-  let vv ← getVar v
-  if let .boundVar .. := vv then
-    if (← dyn).varsSet.contains v then
-      modD fun d => { d with varsSet := d.varsSet.erase v }
-      if v < (← qi).nvars then
-        modD fun d => { d with instMatch := d.instMatch.set! v none }
+  if (← dyn).isSet[v]! then
+    modD fun d => { d with isSet := d.isSet.set! v false, numSet := d.numSet - 1 }
   modD fun d => { d with match_ := d.match_.set! v none }
 
 /-- `addConstraint` (the internal form). -/
@@ -512,28 +494,20 @@ def isConstrainedVar (v : Nat) : QM Bool := do
   if d.match_.any (· == some vv) then return true
   return d.currVarDeq.any fun (_, deqs) => deqs.any (·.1 == vv)
 
-def varMgOf (v : Nat) : QM (Option Nat) := return amGet? (← qi).varMg v
-
 /-! #### Match generators in a round -/
 
 /-- `MatchGen::reset_round`. -/
 partial def mgResetRound (g : Nat) : QM Bool := do
-  modMg g fun m => { m with wasSet := false }
   for c in (← mgS g).children do
     if !(← mgResetRound c) then return false
   let s ← mgS g
-  let c ← ctx
   if s.type == .ground then
-    for i in [0, 1] do
-      if ← (isEntailed s.n {} false (i == 0) : M _) then
-        modMg g fun m => { m with groundEval := amSet natLt m.groundEval 0 (Node.mkBool (i == 0)) }
+    for pol in [true, false] do
+      if ← (isEntailed s.n {} false pol : M _) then modMg g fun m => { m with ground := some pol }
   else if s.type == .eq then
-    let cs := s.n.getChildren
-    for i in [0:cs.size] do
-      if !hasBoundVar cs[i]! then
-        let t ← (getEntailedTerm cs[i]! {} false : M _)
-        modMg g fun m => { m with groundEval := amSet natLt m.groundEval i (t.getD cs[i]!) }
-  let _ := c
+    -- (for the terms that this indexes: their values are not used)
+    for d in s.n.getChildren do
+      if !hasBoundVar d then let _ ← (getEntailedTerm d {} false : M _)
   modMg g fun m => { m with qniBoundCons := #[], qniBoundConsVar := #[], qniBound := #[] }
   return true
 
@@ -542,17 +516,15 @@ mutual
   partial def mgReset (g : Nat) (tgt : Bool) : QM Unit := do
     let s ← mgS g
     let t := if s.typeNot then !tgt else tgt
-    modMg g fun m => { m with tgt := t, qn := #[], qni := #[], qniBound := #[], childCounter := -1,
-                              useChildren := true, tgtOrig := t }
+    modMg g fun m => { m with tgt := t, ready := false, qn := #[], qni := #[], qniBound := #[],
+                              childCounter := -1, useChildren := true, binding := false }
     let q ← qi
     let c ← ctx
-    let complete := (← dyn).varsSet.size == q.nvars + q.extraVar.size
+    let complete := (← dyn).numSet == q.nvars + q.extraVar.size
     if s.type == .invalid then
       modMg g fun m => { m with useChildren := false }
     else if s.type == .ground then
-      let ge := amGet? (← mgD g).groundEval 0
-      modMg g fun m => { m with useChildren := false }
-      if ge == some (Node.mkBool t) then modMg g fun m => { m with childCounter := 0 }
+      modMg g fun m => { m with useChildren := false, childCounter := if m.ground == some t then 0 else -1 }
     else if complete then
       modMg g fun m => { m with useChildren := false, childCounter := 0 }
     else if s.type == .boolVar then
@@ -565,18 +537,19 @@ mutual
         modMg g fun m => { m with qniBound := amSet natLt m.qniBound 0 vn }
         let _ ← setMatch vn (Node.mkBool t) false true
         modMg g fun m => { m with childCounter := 0 }
-      if (← mgD g).childCounter == 0 then modMg g fun m => { m with qn := m.qn.push none }
+      modMg g fun m => { m with ready := m.childCounter == 0 }
     else if s.type == .var then
       let some f ← (getMatchOperator s.n : M _) | pure ()
       let trie ← (computeUfEqcTerms f : M _)
       if trie.data.isEmpty then
         modify fun st => { st with irrFunc := st.irrFunc.push f }
-      else modMg g fun m => { m with qn := m.qn.push (some trie) }
+      else modMg g fun m => { m with qn := #[trie] }
     else if s.type == .tsym || s.type == .tconstraint then
-      for (i, v) in s.qniVarNum do
+      for i in [0:s.args.size] do
+        let .var v := s.args[i]! | continue
         let rv ← getCurrentRepVar v
         if (← dyn).match_[rv]!.isNone then modMg g fun m => { m with qniBound := amSet natLt m.qniBound i rv }
-      modMg g fun m => { m with qn := m.qn.push none }
+      modMg g fun m => { m with ready := true }
     else if s.type == .pred || s.type == .eq then
       let mut nn : Array Node := #[]
       let mut vn : Array (Option Nat) := #[]
@@ -593,8 +566,7 @@ mutual
       else
         let cs := s.n.getChildren
         for i in [0, 1] do
-          let nc := (amGet? s.qniGterm i).getD cs[i]!
-          let ni ← getCurrentValue nc
+          let ni ← getCurrentValue cs[i]!
           nn := nn.push ni
           vn := vn.push (← match q.getVarNum ni with
             | some w => some <$> getCurrentRepVar w
@@ -618,261 +590,199 @@ mutual
                                     qniBoundConsVar := match vn[1]! with
                                       | some w => amSet natLt m.qniBoundConsVar vn[0]!.get! w
                                       | none => m.qniBoundConsVar }
-      if success then modMg g fun m => { m with qn := m.qn.push none }
+      if success then modMg g fun m => { m with ready := true }
     else
       -- a formula
-      if s.children.isEmpty then modMg g fun m => { m with qn := m.qn.push none }
+      if s.children.isEmpty then modMg g fun m => { m with ready := true }
       else if t && s.n.getKind == .FORALL then pure ()
       else if s.n.getKind == .FORALL && (← read).conflictEffort then pure ()
       else
         modMg g fun m => { m with childCounter := 0 }
         mgReset (← getChild g 0) t
-    modMg g fun m => { m with binding := false, wasSet := true }
 
   /-- The child at position `i` of the order. -/
-  partial def getChild (g : Nat) (i : Nat) : QM Nat := do
-    let s ← mgS g
-    return s.children[s.childrenOrder[i]!]!
+  partial def getChild (g : Nat) (i : Nat) : QM Nat := return (← mgS g).ordered[i]!
+end
 
-  /-- `MatchGen::doMatching`. -/
-  partial def doMatching (g : Nat) : QM Bool := do
-    let m ← mgD g
-    if m.qn.isEmpty then return false
-    if m.qn[0]!.isNone then
-      modMg g fun m => { m with qn := #[] }
-      return true
-    let s ← mgS g
-    let c ← ctx
-    let rec loop (fuel : Nat) : QM Unit := do
-      if fuel == 0 then return
-      let m ← mgD g
-      let mut invalidMatch := false
-      if m.qn.size == m.qni.size + 1 then
-        let index := m.qni.size
-        let mut val : Option Node := none
-        match amGet? s.qniVarNum index with
-        | some v =>
-          let repVar ← getCurrentRepVar v
-          match (← dyn).match_[repVar]! with
-          | some mv => val := some mv
-          | none =>
-            modMg g fun m => { m with qniBound := amSet natLt m.qniBound index repVar }
-            let tr := m.qn[index]!.get!
-            if h : 0 < tr.data.size then
-              let (k, sub) := tr.data[0]
-              modMg g fun m => { m with qni := m.qni.push 0 }
-              if k.typeHint == (← qi).varTypes[repVar]! && (← setMatch repVar k true true) then
-                if (← mgD g).qn.size < s.qniSize then
-                  modMg g fun m => { m with qn := m.qn.push (some sub) }
-              else invalidMatch := true
-            else
-              modMg g fun m => { m with qn := m.qn.pop }
-        | none => val := amGet? s.qniGterm index
-        if let some v := val then
-          let vr := c.rep v
-          let tr := m.qn[index]!.get!
-          if let some i := Trie.index? c.lt tr.data vr then
-            modMg g fun m => { m with qni := m.qni.push i }
-            if (← mgD g).qn.size < s.qniSize then
-              modMg g fun m => { m with qn := m.qn.push (some tr.data[i]!.2) }
-          else
-            modMg g fun m => { m with qn := m.qn.pop }
+/-- The loop of `MatchGen::doMatching`: the next match of the arguments `args` in
+the tries `qn`, at the positions `qni`, with the variables `bound` by it. -/
+partial def matchArgs (args : Array MatchArg) (qn : Array Trie) (qni : Array Nat) (bound : Array (Nat × Nat)) :
+    QM (Array Trie × Array Nat × Array (Nat × Nat)) := do
+  -- go on unless there is no match, or all the arguments match
+  let next (qn : Array Trie) (qni : Array Nat) (bound : Array (Nat × Nat)) (invalid : Bool) :=
+    if !qn.isEmpty && qni.size != args.size || invalid then matchArgs args qn qni bound
+    else return (qn, qni, bound)
+  if qn.size == qni.size + 1 then
+    -- the first match of the next argument
+    let index := qni.size
+    let tr := qn[index]!
+    let val ← match args[index]! with
+      | .term t => pure (Sum.inr t)
+      | .var v =>
+        let repVar ← getCurrentRepVar v
+        pure <| match (← dyn).match_[repVar]! with
+          | some mv => .inr mv
+          | none => .inl repVar
+    match val with
+    | .inl v =>
+      let bound := amSet natLt bound index v
+      if h : 0 < tr.data.size then
+        let (k, sub) := tr.data[0]
+        let qni := qni.push 0
+        if k.typeHint == (← qi).varTypes[v]! && (← setMatch v k true true) then
+          next (if qn.size < args.size then qn.push sub else qn) qni bound false
+        else next qn qni bound true
+      else next qn.pop qni bound false
+    | .inr t =>
+      if let some i := Trie.index? (← lt) tr.data ((← ctx).rep t) then
+        next (if qn.size < args.size then qn.push tr.data[i]!.2 else qn) (qni.push i) bound false
+      else next qn.pop qni bound false
+  else
+    -- the next match of the last argument
+    let index := qni.size - 1
+    match amGet? bound index with
+    | some v =>
+      let i := qni[index]! + 1
+      let tr := qn[index]!
+      if h : i < tr.data.size then
+        let (k, sub) := tr.data[i]
+        let qni := qni.set! index i
+        if ← setMatch v k true true then next (if qn.size < args.size then qn.push sub else qn) qni bound false
+        else next qn qni bound true
       else
-        let index := m.qni.size - 1
-        let mut success := false
-        match amGet? m.qniBound index with
-        | some bv =>
-          let ni := m.qni[index]! + 1
-          modMg g fun m => { m with qni := m.qni.set! index ni }
-          let tr := m.qn[index]!.get!
-          if h : ni < tr.data.size then
-            success := true
-            let (k, sub) := tr.data[ni]
-            if ← setMatch bv k true true then
-              if (← mgD g).qn.size < s.qniSize then
-                modMg g fun m => { m with qn := m.qn.push (some sub) }
-            else invalidMatch := true
-          else
-            unsetMatch bv
-            modD fun d => { d with matchTerm := d.matchTerm.set! bv none }
-        | none => pure ()
-        if !success then
-          modMg g fun m => { m with qn := m.qn.pop, qni := m.qni.pop }
-      let m ← mgD g
-      if (!m.qn.isEmpty && m.qni.size != s.qniSize) || invalidMatch then loop (fuel - 1)
-    loop 1000000
-    let m ← mgD g
-    if m.qni.size == s.qniSize then
-      -- the term matched
-      let mut tr := m.qn[0]!.get!
-      for i in [0:m.qni.size] do
-        tr := tr.data[m.qni[i]!]!.2
-      let t := tr.data[0]!.1
-      let v0 := (amGet? s.qniVarNum 0).get!
-      modD fun d => { d with matchTerm := d.matchTerm.set! v0 (some t) }
-      for (i, bv) in m.qniBound do
-        if i > 0 then
-          modD fun d => { d with matchTerm := d.matchTerm.set! bv (some t.getChildren[i - 1]!) }
-    return !(← mgD g).qn.isEmpty
+        unsetMatch v
+        modD fun d => { d with matchTerm := d.matchTerm.set! v none }
+        next qn.pop qni.pop bound false
+    | none => next qn.pop qni.pop bound false
 
+/-- `MatchGen::doMatching`. -/
+def doMatching (g : Nat) : QM Bool := do
+  let m ← mgD g
+  if m.ready then
+    modMg g fun m => { m with ready := false }
+    return true
+  if m.qn.isEmpty then return false
+  let args := (← mgS g).args
+  let (qn, qni, bound) := (m.qn, m.qni, m.qniBound)
+  -- (taken out of the generator, so that they are updated in place)
+  modMg g fun m => { m with qn := #[], qni := #[], qniBound := #[] }
+  let (qn, qni, bound) ← matchArgs args qn qni bound
+  let found := !qn.isEmpty
+  if found then
+    -- the term matched
+    let t := (qn.back!.data[qni.back!]!.2).data[0]!.1
+    if let some (MatchArg.var v) := args[0]? then
+      modD fun d => { d with matchTerm := d.matchTerm.set! v (some t) }
+    let cs := t.getChildren
+    for (i, v) in bound do
+      if i > 0 then modD fun d => { d with matchTerm := d.matchTerm.set! v (some cs[i - 1]!) }
+  modMg g fun m => { m with qn, qni, qniBound := bound }
+  return found
+
+mutual
   /-- `MatchGen::getNextMatch`. -/
   partial def getNextMatch (g : Nat) : QM Bool := do
-    let s ← mgS g
     let m ← mgD g
     if !m.useChildren then
-      if m.childCounter == 0 then
-        modMg g fun m => { m with childCounter := -1 }
-        return true
-      modMg g fun m => { m with wasSet := false }
-      return false
-    if s.type == .var || s.type == .eq || s.type == .pred || s.type == .boolVar ||
-        s.type == .tconstraint || s.type == .tsym then
-      let mut success := false
-      let mut terminate := false
-      repeat
-        let mut doReset := false
-        let mut doFail := false
-        if !(← mgD g).binding then
-          if ← doMatching g then
-            modMg g fun m => { m with binding := true, bindingIt := 0 }
-            doReset := true
-          else
-            success := false
-            terminate := true
-        else doFail := true
-        if (← mgD g).binding then
-          success := true
-          repeat
-            let m ← mgD g
-            if !((success && m.bindingIt < m.qniBound.size) || doFail) then break
-            let entry := m.qniBound[m.bindingIt]?
-            let vmg ← match entry with
-              | some (_, v) => if doFail then pure none else varMgOf v
-              | none => pure none
-            if doFail || (match entry with | some (i, _) => i != 0 && vmg.isSome | none => false) then
-              let gm := match vmg with
-                | some x => x
-                | none => 0
-              if doReset then mgReset gm true
-              let next ← if doFail then pure false else getNextMatch gm
-              if doFail || !next then
-                repeat
-                  let m ← mgD g
-                  if m.bindingIt == 0 then
-                    success := false
-                  else
-                    modMg g fun m => { m with bindingIt := m.bindingIt - 1 }
-                  let m ← mgD g
-                  let vmgs := (← qi).varMg
-                  let cont := success && (match m.qniBound[m.bindingIt]? with
-                    | some (i, v) => i == 0 || (amGet? vmgs v).isNone
-                    | none => false)
-                  if !cont then break
-                doReset := false
-                doFail := false
-              else
-                modMg g fun m => { m with bindingIt := m.bindingIt + 1 }
-                doReset := true
-            else
-              modMg g fun m => { m with bindingIt := m.bindingIt + 1 }
-              doReset := true
-          if !success then
-            modMg g fun m => { m with binding := false }
-          else
-            terminate := true
-            if (← mgD g).bindingIt == 0 then modMg g fun m => { m with binding := false }
-        if terminate then break
-      if !success then
-        if s.type == .eq || s.type == .pred then
+      if m.childCounter != 0 then return false
+      modMg g fun m => { m with childCounter := -1 }
+      return true
+    match (← mgS g).type with
+    | .var | .eq | .pred | .boolVar | .tconstraint | .tsym => nextBinding g
+    | .formula => nextFormula g m.tgt
+    | _ => return false
+
+  /-- The next match of a generator that binds variables: it matches a term or a
+  constraint, and then the terms of the variables bound, by their generators. -/
+  partial def nextBinding (g : Nat) : QM Bool := do
+    let m ← mgD g
+    let bound := m.qniBound
+    let found ← if m.binding then backFrom bound bound.size else do
+      if ← doMatching g then bindFrom (← mgD g).qniBound 0 true
+      else
+        -- no match is left
+        let type := (← mgS g).type
+        if type == .eq || type == .pred then
           let m ← mgD g
           for (v, cn) in m.qniBoundCons do
-            let w := amGet? m.qniBoundConsVar v
-            let _ ← addConstraintI v cn w m.tgt true
+            let _ ← addConstraintI v cn (amGet? m.qniBoundConsVar v) m.tgt true
           modMg g fun m => { m with qniBoundCons := #[], qniBoundConsVar := #[], qniBound := #[] }
         else
           for (_, v) in (← mgD g).qniBound do
             unsetMatch v
             modD fun d => { d with matchTerm := d.matchTerm.set! v none }
           modMg g fun m => { m with qniBound := #[] }
-      modMg g fun m => { m with wasSet := success }
-      return success
-    if s.type == .formula then
-      let mut success := false
-      let m ← mgD g
-      if m.childCounter < 0 then
-        if m.childCounter < -1 then modMg g fun m => { m with childCounter := -1 }
         return false
-      let k := s.n.getKind
-      let nch := s.children.size
-      let tgt := (← mgD g).tgt
-      while !success && (← mgD g).childCounter >= 0 do
-        let cc := (← mgD g).childCounter
-        if k == .OR || k == .AND then
-          if (k == .AND) == tgt then
-            if ← getNextMatch (← getChild g cc.toNat) then
-              if cc < (nch : Int) - 1 then
-                modMg g fun m => { m with childCounter := cc + 1 }
-                mgReset (← getChild g (cc + 1).toNat) tgt
-              else success := true
-            else modMg g fun m => { m with childCounter := cc - 1 }
-          else
-            if !(← getNextMatch (← getChild g cc.toNat)) then
-              if cc < (nch : Int) - 1 then
-                modMg g fun m => { m with childCounter := cc + 1 }
-                mgReset (← getChild g (cc + 1).toNat) tgt
-              else modMg g fun m => { m with childCounter := -1 }
-            else success := true
-        else if k == .EQUAL then
-          let mut cc := cc
-          if cc % 2 == 0 then
-            if ← getNextMatch (← getChild g 0) then
-              cc := cc + 1
-              modMg g fun m => { m with childCounter := cc }
-              mgReset (← getChild g 1) (cc == 1)
-            else
-              if cc == 0 then
-                cc := 2
-                modMg g fun m => { m with childCounter := 2 }
-                mgReset (← getChild g 0) !tgt
-              else
-                cc := -1
-                modMg g fun m => { m with childCounter := -1 }
-          if cc >= 0 && cc % 2 == 1 then
-            if ← getNextMatch (← getChild g 1) then success := true
-            else modMg g fun m => { m with childCounter := cc - 1 }
-        else if k == .ITE then
-          let mut cc := cc
-          if cc % 2 == 0 then
-            let index1 := if cc == 4 then 1 else 0
-            if ← getNextMatch (← getChild g index1) then
-              cc := cc + 1
-              modMg g fun m => { m with childCounter := cc }
-              let which := if cc == 5 then 2 else (if tgt == (cc == 1) then 1 else 2)
-              mgReset (← getChild g which) tgt
-            else
-              if cc == 4 then
-                cc := -1
-                modMg g fun m => { m with childCounter := -1 }
-              else
-                cc := cc + 2
-                modMg g fun m => { m with childCounter := cc }
-                mgReset (← getChild g (if cc == 2 then 0 else 1)) (if cc == 2 then !tgt else tgt)
-          if cc >= 0 && cc % 2 == 1 then
-            let index2 := if cc == 5 then 2 else (if tgt == (cc == 1) then 1 else 2)
-            if ← getNextMatch (← getChild g index2) then success := true
-            else modMg g fun m => { m with childCounter := cc - 1 }
-        else if k == .FORALL then
-          if ← getNextMatch (← getChild g cc.toNat) then success := true
-          else modMg g fun m => { m with childCounter := -1 }
-        else
-          modMg g fun m => { m with childCounter := -1 }
-      modMg g fun m => { m with wasSet := success }
-      return success
-    return false
+    modMg g fun m => { m with binding := found && !m.qniBound.isEmpty }
+    if found then return true else nextBinding g
+
+  /-- Match the terms of the variables of `bound` from position `i` on, of which
+  that at `i` is new (`reset`) or has its next match. -/
+  partial def bindFrom (bound : Array (Nat × Nat)) (i : Nat) (reset : Bool) : QM Bool := do
+    if h : i < bound.size then
+      let (k, v) := bound[i]
+      let gen := (← qi).mgOf v
+      match if k == 0 then none else gen with
+      | none => bindFrom bound (i + 1) true
+      | some gm =>
+        if reset then mgReset gm true
+        if ← getNextMatch gm then bindFrom bound (i + 1) true else backFrom bound i
+    else return true
+
+  /-- Go back to the last variable of `bound` before `i` that has a term to match. -/
+  partial def backFrom (bound : Array (Nat × Nat)) (i : Nat) : QM Bool := do
+    if i == 0 then return false
+    let (k, v) := bound[i - 1]!
+    if k == 0 || ((← qi).mgOf v).isNone then backFrom bound (i - 1) else bindFrom bound (i - 1) false
+
+  /-- The next match of a formula with the value `tgt`, from its children's. -/
+  partial def nextFormula (g : Nat) (tgt : Bool) : QM Bool := do
+    let cc := (← mgD g).childCounter
+    if cc < 0 then return false
+    let s ← mgS g
+    let child (i : Nat) : Nat := s.ordered[i]!
+    -- go on with the child counter `i`, where the child `c` starts, for `t`
+    let goto (i : Int) (c : Nat) (t : Bool) : QM Bool := do
+      modMg g fun m => { m with childCounter := i }
+      mgReset (child c) t
+      nextFormula g tgt
+    let back (i : Int) : QM Bool := do
+      modMg g fun m => { m with childCounter := i }
+      nextFormula g tgt
+    let i := cc.toNat
+    match s.n.getKind with
+    | .OR | .AND =>
+      let found ← getNextMatch (child i)
+      if (s.n.getKind == .AND) == tgt then
+        -- a match of all children
+        if !found then back (cc - 1)
+        else if i + 1 < s.children.size then goto (cc + 1) (i + 1) tgt
+        else return true
+      else if found then return true
+      else if i + 1 < s.children.size then goto (cc + 1) (i + 1) tgt
+      else back (-1)
+    | .EQUAL =>
+      -- 0, 1: the first child true (`tgt`); 2, 3: false
+      if i % 2 == 1 then
+        if ← getNextMatch (child 1) then return true else back (cc - 1)
+      else if ← getNextMatch (child 0) then goto (cc + 1) 1 (i == 0)
+      else if i == 0 then goto 2 0 !tgt
+      else back (-1)
+    | .ITE =>
+      -- 0, 1: the condition and its branch; 2, 3: its negation; 4, 5: both branches
+      let branch := if i / 2 == 2 then 2 else if tgt == (i / 2 == 0) then 1 else 2
+      if i % 2 == 1 then
+        if ← getNextMatch (child branch) then return true else back (cc - 1)
+      else if ← getNextMatch (child (if i == 4 then 1 else 0)) then goto (cc + 1) branch tgt
+      else if i == 4 then back (-1)
+      else goto (cc + 2) (if i == 0 then 0 else 1) (if i == 0 then !tgt else tgt)
+    | .FORALL => if ← getNextMatch (child i) then return true else back (-1)
+    | _ => back (-1)
 end
 
 /-- `isMatchSpurious`. -/
 def isMatchSpurious : QM Bool := do
+  if (← dyn).currVarDeq.isEmpty then return false
   let ce := (← read).conflictEffort
   for i in [0:(← qi).numVars] do
     if let some m := (← dyn).match_[i]! then
@@ -887,14 +797,14 @@ def revertMatch (assigned : Array Nat) : QM Unit := do
 has some). -/
 partial def completeMatch (assigned : Array Nat) : QM (Bool × Array Nat) := do
   let q ← qi
-  if (← dyn).varsSet.size == q.nvars + q.extraVar.size then return (true, assigned)
+  if (← dyn).numSet == q.nvars + q.extraVar.size then return (true, assigned)
   let mut assigned := assigned
   -- the unassigned variables: those with a generator first
   let mut ua : Array Nat := #[]
   let mut ub : Array Nat := #[]
   for i in [0:q.numVars] do
     if (← dyn).match_[i]!.isNone then
-      if (amGet? q.varMg i).isSome then ua := ua.push i else ub := ub.push i
+      if (q.mgOf i).isSome then ua := ua.push i else ub := ub.push i
       assigned := assigned.push i
   let un := ua ++ ub
   modD fun d => { d with unassigned := un, unassignedTn := un.map fun v => q.varTypes[v]!,
@@ -914,7 +824,7 @@ partial def completeMatch (assigned : Array Nat) : QM (Bool × Array Nat) := do
             if !(← isConstrainedVar v) then
               modD fun d => { d with unaEqcCount := d.unaEqcCount.push (-1) }
             else
-              mgReset (amGet? q.varMg v).get! true
+              mgReset (q.mgOf v).get! true
               modD fun d => { d with unaEqcCount := d.unaEqcCount.push 0 }
           else
             modD fun d => { d with unaEqcCount := d.unaEqcCount.push 0 }
@@ -925,7 +835,7 @@ partial def completeMatch (assigned : Array Nat) : QM (Bool × Array Nat) := do
               let v := d.unassigned[d.unaIndex]!
               if !(← isConstrainedVar v) then
                 modD fun d => { d with unaIndex := d.unaIndex + 1 }
-              else if ← getNextMatch (amGet? q.varMg v).get! then
+              else if ← getNextMatch (q.mgOf v).get! then
                 modD fun d => { d with unaIndex := d.unaIndex + 1 }
               else failed := true
             else
@@ -978,6 +888,6 @@ def isTConstraintSpurious (terms : Array Node) : QM Bool := do
     match ev with
     | none => return true
     | some e => if e == Node.mkTrue then return true
-  return (← get).d.match_.isEmpty && false
+  return false
 
 end Telos.Solver.Quantifiers

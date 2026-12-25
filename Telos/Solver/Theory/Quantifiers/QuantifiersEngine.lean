@@ -184,13 +184,13 @@ def checkQuantifiedFormula (rd : Round) (q : Node) (eqcs : Std.HashMap (Option T
   if !qi.valid then return (0, rd, #[])
   let nv := qi.numVars
   let d0 : QDyn := { match_ := Array.replicate nv none, matchTerm := Array.replicate nv none,
-                     instMatch := Array.replicate qi.nvars none,
+                     isSet := Array.replicate nv false,
                      mg := Array.replicate qi.mgs.size {} }
   let env : QEnv := { qi, eqcs, conflictEffort }
   -- `QuantInfo::reset_round`
   let resetRound : QM Bool := do
     if !(← mgResetRound qi.root) then return false
-    for (_, g) in qi.varMg do
+    for g in qi.varMg.filterMap id do
       if !(← mgResetRound g) then return false
     mgReset qi.root false
     return true
