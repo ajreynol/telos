@@ -28,7 +28,7 @@ script's first comment, when it has one, says what it tests.
   (`shared-equality-explained`), nonlinear arithmetic (`nl-compare-pattern-skolem`,
   `nl-flatten-cyclic-subst`, `nl-cong-product-prefix`), sets (`set-choose-unsat`), sequences
   (`sequences`, `sequences-singleton-alphabet`), strings (`strings-*`,
-  `proj-issue779-2-extr`), tuples (`tuples-unsat`).
+  `proj-issue779-2-extr`), datatypes (`datatype-selector-sum`), tuples (`tuples-unsat`).
 - Quantifiers: `alpha-equiv`, `alpha-equiv-mixed-bv`, `cegqi-*`, `enum-inst`,
   `quant-alpha-skolem`, `quant-dt-split`, `quant-datatype-expand-*`,
   `quant-subst-patterns`, `quant-bv-overflow*`, `sat-quant-bv-operators`.

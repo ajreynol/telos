@@ -224,12 +224,13 @@ def instantiate (n : Node) : EEM Bool := do
   return true
 
 /-- `collapseSelector`: a selector of the constructor term `c` is the
-constructor's argument, unless it is the selector of another constructor. -/
+constructor's argument, unless it is the selector of another constructor.
+(cvc5 rewrites the selector applied to `c`, which gives the argument as it is.) -/
 def collapseSelector (s c : Node) : EEM Unit := do
-  let some (T, i, j, a) := selApp? s | return
-  let some (_, ci, _) := consApp? c | return
+  let some (_, i, j, a) := selApp? s | return
+  let some (_, ci, cs) := consApp? c | return
   if i != ci then return
-  let rrs ← rewriteC (mkSel T i j c)
+  let some rrs := cs[j]? | return
   if s != rrs then
     let forceLemma := (dtType? s).isNone
     addPendingInference (Node.eqNode s rrs) "DATATYPES_COLLAPSE_SEL" (Node.eqNode a c) forceLemma
