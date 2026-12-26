@@ -112,7 +112,7 @@ def appliesTerm : Op → Bool
   | _ => false
 
 /-- Conversions of shared subterms within a traversal of the order's nodes. -/
-abbrev CvxCache := Std.HashMap Key Node
+abbrev CvxCache := Std.HashMap HashKey Node
 
 /-- The stateful conversion used by `cvx` and by the certificate traversal. -/
 partial def cvxM (t : Node) : StateM CvxCache Node := do
@@ -357,8 +357,10 @@ def numberFreshRewrite (o : NodeOrder) (fresh : FreshIds) (t : Node) : FreshIds 
 after the others (`numberFresh`), as nodes a rewrite creates: children first,
 left to right. With `built`, the rewriter built `t`, so its products are
 `NONLINEAR_MULT`s (`nlKey`), and numbered; otherwise they are `MULT`s that it has
-not visited yet. -/
-partial def extend (o : NodeOrder) (t : Node) (built : Bool := true) : NodeOrder :=
+not visited yet. `numbered` tells of some nodes that they need no number any more,
+faster than the tables do. -/
+@[specialize] partial def extend (o : NodeOrder) (t : Node) (built : Bool := true)
+    (numbered : Node → Bool := fun _ => false) : NodeOrder :=
   -- the new terms go to `overlay`, after `fresh`, which is not changed (it is
   -- shared with the solver, so an insert would copy it); `overlay` is taken
   -- out of `o` first, as `go` keeps `o`
@@ -372,7 +374,8 @@ partial def extend (o : NodeOrder) (t : Node) (built : Bool := true) : NodeOrder
     let k := nlKey t
     if m.contains ⟨k⟩ || known k then m else m.insert ⟨k⟩ (base + m.size)
   let rec go (m : FreshIds) (t : Node) : FreshIds :=
-    if m.contains ⟨t⟩ || known t then nl m t else
+    if numbered t then m else
+    if known t || m.contains ⟨t⟩ then nl m t else
     let m := match t with
       | .app op cs =>
         let m := match op with

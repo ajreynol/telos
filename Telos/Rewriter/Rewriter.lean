@@ -162,7 +162,7 @@ def number (c : Cache) (o : NodeOrder) (t : Node) (built : Bool := true) : {m : 
   match nodes.get? ⟨t⟩ with
   | some m => (m, ⟨map, created, nodes, known⟩)
   | none =>
-    let created := ({ o with overlay := created }.extend t built).overlay
+    let created := ({ o with overlay := created }.extend t built (nodes.contains ⟨·⟩)).overlay
     -- (a product that is still to be numbered is not entered)
     let nodes := if built || !NodeOrder.isProduct t then nodes.insert ⟨t⟩ ⟨t, rfl⟩ else nodes
     (⟨t, rfl⟩, ⟨map, created, nodes, known⟩)

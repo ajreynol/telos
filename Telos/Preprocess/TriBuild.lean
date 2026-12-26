@@ -107,8 +107,43 @@ end TriM
 /-- A substitution: the entry of each term. -/
 abbrev TSubst := Std.HashMap Key Nat
 
-/-- Results of `substJ`, by term: the justification, or `none` (unchanged). -/
-abbrev SubstCache := Std.HashMap Key (Option Nat)
+/-- Results of `substJ`, kept while the substitution grows: an entry for a term
+drops the results that depend on that term (`SubstCache.drop`), and no others. -/
+structure SubstCache where
+  /-- By term: the justification, or `none` (unchanged). -/
+  results : Std.HashMap Key (Option Nat) := {}
+  /-- By term, the terms whose result was computed from its result, or by looking
+  it up in the substitution. -/
+  users : Std.HashMap Key (Array Key) := {}
+  /-- The quantifiers with patterns, whose terms are not in `users`. -/
+  patterns : Array Key := #[]
+
+namespace SubstCache
+
+/-- The result of `n` depends on that of `t`. -/
+def use (c : SubstCache) (t n : Node) : SubstCache :=
+  let ⟨results, users, patterns⟩ := c
+  ⟨results, users.alter ⟨t⟩ fun us => some ((us.getD #[]).push ⟨n⟩), patterns⟩
+
+/-- Drop the results that depend on `t`, which gets an entry in the substitution. -/
+def drop (c : SubstCache) (t : Node) : SubstCache := Id.run do
+  let ⟨results, users, patterns⟩ := c
+  let mut results := results.erase ⟨t⟩
+  let mut users := users
+  let mut todo := patterns.push ⟨t⟩
+  for n in patterns do results := results.erase n
+  while h : todo.size > 0 do
+    let n := todo[todo.size - 1]
+    todo := todo.pop
+    let some us := users.get? n | continue
+    users := users.erase n
+    for u in us do
+      if results.contains u then
+        results := results.erase u
+        todo := todo.push u
+  return ⟨results, users, #[]⟩
+
+end SubstCache
 
 abbrev SubstM := StateT SubstCache TriM
 
@@ -131,14 +166,14 @@ the result, or `none` if `n` is unchanged. The children are visited from the
 last to the first, as cvc5's traversal with a stack does, and each term built is
 numbered (`TriM.number`). -/
 partial def substJ (σ : TSubst) (n : Node) : SubstM (Option Nat) := do
-  if let some r := (← get).get? ⟨n⟩ then return r
+  if let some r := (← get).results.get? ⟨n⟩ then return r
   let r ← match σ.get? ⟨n⟩ with
-    | some e => some <$> entryJ e
+    | some e => some <$> entryJ n e
     | none =>
       match n with
       | .app op cs =>
         if op.substOk then do
-          let ks := (← cs.reverse.mapM (substJ σ)).reverse
+          let ks := (← cs.reverse.mapM fun c => do modify (·.use c n); substJ σ c).reverse
           if ks.all (·.isNone) then pure none
           else
             let kids ← (cs.zip ks).mapM fun (c, k) => match k with
@@ -155,6 +190,8 @@ partial def substJ (σ : TSubst) (n : Node) : SubstM (Option Nat) := do
           -- left as they are
           let some body := cs[1]? | pure none
           let pats ← liftM ((cs.extract 2).mapM (substPatsT σ))
+          unless pats.isEmpty do modify fun s => { s with patterns := s.patterns.push ⟨n⟩ }
+          modify (·.use body n)
           let jb ← substJ σ body
           if jb.isNone && pats == cs.extract 2 then pure none else do
           let j ← match jb with
@@ -165,15 +202,17 @@ partial def substJ (σ : TSubst) (n : Node) : SubstM (Option Nat) := do
           liftM (TriM.number n')
           some <$> rebuilt ⟨n, n', J.minPos, .body j⟩
         else do
-          let ks ← cs.mapM (substJ σ)
+          let ks ← cs.mapM fun c => do modify (·.use c n); substJ σ c
           if ks.any (·.isSome) then throw "tri: substitution below an operator"
           pure none
       | _ => pure none
-  modify (·.insert ⟨n⟩ r)
+  modify fun ⟨results, users, patterns⟩ => ⟨results.insert ⟨n⟩ r, users, patterns⟩
   return r
 where
-  entryJ (e : Nat) : SubstM Nat := do
+  /-- The value of the entry `e`, for the result of `n`. -/
+  entryJ (n : Node) (e : Nat) : SubstM Nat := do
     let some E := (← liftM (get : TriM TriB)).entries[e]? | throw "tri: no entry"
+    modify (·.use E.rhs n)
     let kj ← match ← substJ σ E.rhs with
       | some j => pure j
       | none => liftM (TriM.refl E.rhs)
@@ -181,8 +220,9 @@ where
     liftM (TriM.addJust ⟨E.lhs, K.b, min E.pos K.minPos, .entry e kj⟩)
   rebuilt (J : Just) : SubstM Nat := do
     let j ← liftM (TriM.addJust J)
+    modify (·.use J.b J.a)
     let some e := σ.get? ⟨J.b⟩ | return j
-    let k ← entryJ e
+    let k ← entryJ J.a e
     let K ← liftM (TriM.just k)
     liftM (TriM.addJust ⟨J.a, K.b, min J.minPos K.minPos, .trans j k⟩)
 

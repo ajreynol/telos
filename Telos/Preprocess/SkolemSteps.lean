@@ -29,17 +29,17 @@ def purifyStep (t : Node) : Option (Rw t) :=
       (.refl _)⟩
   else none
 
-private partial def replaceRwM (t : Node) (r : Rw t) (n : Node) : RwM (Rw n) := do
-  if h : n = t then return h ▸ r
-  if let some cached := (← get).find n then return cached
-  let result ← rewriteChildren (replaceRwM t r) n
-  modify (·.insert n result)
-  return result
-
-/-- Rewrite the occurrences of `t` in `n` by congruence, visiting shared
-subterms once for this replacement. -/
-def replaceRw (t : Node) (r : Rw t) (n : Node) : Rw n :=
-  (replaceRwM t r n).run' {}
+/-- The lemma `l = (ite c (= t a) (= t b))` of the term `t = (ite c a b)` with `t`
+rewritten by `r`, by congruence. Nothing else in it is visited: `t` does not occur
+in its own subterms `c`, `a` and `b`. -/
+def replaceInIteLemma (t : Node) (r : Rw t) (l : Node) : Rw l :=
+  Id.run (rewriteChildren side l)
+where
+  side (n : Node) : Id (Rw n) :=
+    match n.getChildren[0]? with
+    | some x => if x == t then rewriteChildren left n else Rw.id n
+    | none => Rw.id n
+  left (n : Node) : Id (Rw n) := if h : n = t then h ▸ r else Rw.id n
 
 /-- The conjuncts of the lemma `l`, flattened, each a certified rewrite of
 `true` (`Certified.andElim`, CPC's `true_elim` and `and_elim`), so

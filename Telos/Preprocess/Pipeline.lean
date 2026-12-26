@@ -200,12 +200,13 @@ def connective : Op → Bool
 
 /-- The state of `certNodesS`: the nodes, their number, the products visited,
 the rewrites visited, and the shared conversions for ordering. The count
-can be read without keeping an earlier version of the array alive. -/
+can be read without keeping an earlier version of the array alive. Terms are known
+by their hashes, as in the order. -/
 structure CertNodesS where
   acc : Array Node
   cnt : Nat
-  seen : Std.HashSet Key
-  certs : Std.HashMap (Key × Key) Bool
+  seen : Std.HashSet HashKey
+  certs : Std.HashMap (HashKey × HashKey) Bool
   cvxs : NodeOrder.CvxCache
 
 /-- `s` with `t`. -/
@@ -245,7 +246,7 @@ shares certificates, and has one for a given rewrite: each rewrite `(n, m)` is
 visited once, its nodes numbered at its first occurrence (`NodeOrder.add`
 numbers a node once). With whether it added nodes, at its first visit. -/
 partial def certNodesS {n m : Node} (s : CertNodesS) (c : Certified n m) : CertNodesS × Bool :=
-  let k : Key × Key := (⟨n⟩, ⟨m⟩)
+  let k : HashKey × HashKey := (⟨n⟩, ⟨m⟩)
   let ⟨acc, cnt, seen, certs, cvxs⟩ := s
   match certs[k]? with
   | some grew => (⟨acc, cnt, seen, certs, cvxs⟩, grew)
@@ -288,7 +289,7 @@ partial def certNodesBody {n m : Node} (s : CertNodesS) (c : Certified n m) : Ce
     -- added, `pushProducts`)
     let (s, changed) := (List.finRange cs.size).foldl (fun (s, changed) j =>
       let d := ds[j.1]'(hsize ▸ j.2)
-      if cs[j.1] == d then (pushProducts s d, changed) else
+      if cs[j.1].hash == d.hash then (pushProducts s d, changed) else
       let (s, grew) := certNodesS s (hc j.1 j.2)
       if grew then (s.cvx d, true) else (s, changed)) (s, false)
     go (if connective op || !changed then s else s.push (.app op ds)) r

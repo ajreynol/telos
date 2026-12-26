@@ -50,10 +50,13 @@ namespace Telos.Preprocess
 
 open Node
 
+/-- The rewrites of nodes, by node and context. (Dependent, as `CacheMap`.) -/
+abbrev TppCache := Std.DHashMap (Key × Nat) fun k => Rw k.1.node
+
 /-- The state of cvc5's `TheoryPreprocessor`. -/
 structure TppState where
   /-- `d_cache`: the result for each node in each context. -/
-  cache : Std.HashMap (Key × Nat) ((n : Node) × Rw n) := {}
+  cache : TppCache := {}
   /-- `RemoveTermFormulas`'s skolem cache: the terms that have a skolem. -/
   purified : Std.HashSet Key := {}
   /-- The lemmas of the current assertion (`newLemmas`). -/
@@ -89,8 +92,7 @@ def TppState.number (s : TppState) (n : Node) : TppState :=
 that it is not shared and is updated in place (`{ s with f := s.f.insert … }`
 copies `s.f` on every update, which is quadratic). -/
 
-def updCache (f : Std.HashMap (Key × Nat) ((n : Node) × Rw n) →
-    Std.HashMap (Key × Nat) ((n : Node) × Rw n)) : TppM Unit :=
+def updCache (f : TppCache → TppCache) : TppM Unit :=
   modify fun s =>
     let c := s.cache
     let s := { s with cache := {} }
@@ -188,7 +190,7 @@ def removeTermFormulas (n : Node) (inTerm : Bool) : TppM (Option (Rw n)) := do
     updPurified (·.insert ⟨n⟩)
     addLemma <| Profile.time "tpp" (fun _ => "lemma") fun _ => if isIte then
         -- `ite_eq` proves `(ite c (= n t₁) (= n t₂))`; then `n` is purified
-        (iteLemma n).map fun l => l.trans (replaceRw n step l.1)
+        (iteLemma n).map fun l => l.trans (replaceInIteLemma n step l.1)
       else purifyLemma n
   return some step
 
@@ -236,9 +238,7 @@ def preprocessWithProof (n : Node) : TppM (Rw n) := do
 
 /-- The cached result for `n` in context `val`. -/
 def findCache (n : Node) (val : Nat) : TppM (Option (Rw n)) := do
-  match (← get).cache.get? (⟨n⟩, val) with
-  | some ⟨n', r⟩ => return if h : n' = n then some (h ▸ r) else none
-  | none => return none
+  return (← get).cache.get? (⟨n⟩, val)
 
 /-- `TheoryPreprocessor::theoryPreprocess`, for `n` in context `val`. -/
 partial def theoryPreprocess (n : Node) (val : Nat) : TppM (Rw n) := do
@@ -263,7 +263,7 @@ partial def theoryPreprocess (n : Node) (val : Nat) : TppM (Rw n) := do
         -- changed: traverse the result again
         let r₃ ← theoryPreprocess r₂.1 val
         pure (r₁.trans (r₂.trans r₃))
-  updCache (·.insert (⟨n⟩, val) ⟨n, res⟩)
+  updCache (·.insert (⟨n⟩, val) res)
   return res
 
 /-- `TheoryPreprocessor::preprocessInternal`: rewrite, then traverse. -/

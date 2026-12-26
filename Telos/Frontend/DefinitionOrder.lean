@@ -130,18 +130,29 @@ def expandIn (d : Defs) (t : Node) (n : Nat := d.consts.size) : Memo Node := do
 termination_by (n, sizeOf t)
 decreasing_by all_goals first | (apply Prod.Lex.left; omega) | (apply Prod.Lex.right; node_decreasing)
 
+/-- The results of `expand`, by node: of the functions, of the constants, and of
+the constants in the instances (whose nodes are not in the order). -/
+structure Expanded where
+  fns : Std.HashMap Key Node := {}
+  consts : Std.HashMap Key Node := {}
+  insts : Std.HashMap Key Node := {}
+
 /-- `t` with the functions expanded, and then the constants. The instances
-expanded are those of the state. -/
-def expand (d : Defs) (t : Node) : M Node := do
+expanded are those of the state, without those of the terms that `m` has the
+results of: `m` are the results of the same definitions on the terms before. -/
+def expandWith (d : Defs) (t : Node) (m : Expanded) : M (Node × Expanded) := do
+  let ⟨fns, consts, insts⟩ := m
   modify fun ⟨shared, created, _⟩ => ⟨shared, created, #[]⟩
-  let t ← if d.fns.isEmpty then pure t else (expandIn { d with consts := {} } t).run' {}
-  if d.consts.isEmpty then return t else
-  let ts := (← get).insts
-  let (t, ts) ← (do
-    let d := { d with fns := {} }
-    return (← expandIn d t, ← onInstances (expandIn d ·) ts) : Memo _).run' {}
+  let (t, fns) ← if d.fns.isEmpty then pure (t, fns) else (expandIn { d with consts := {} } t).run fns
+  if d.consts.isEmpty then return (t, ⟨fns, consts, insts⟩) else
+  let d := { d with fns := {} }
+  let (t, consts) ← (expandIn d t).run consts
+  let (ts, insts) ← (onInstances (expandIn d ·) (← get).insts).run insts
   modify fun ⟨shared, created, _⟩ => ⟨shared, created, ts⟩
-  return t
+  return (t, ⟨fns, consts, insts⟩)
+
+/-- `expandWith` without results of other terms. -/
+def expand (d : Defs) (t : Node) : M Node := Prod.fst <$> expandWith d t {}
 
 /-- Expand the constants in the instances of the state. -/
 def expandInstances (d : Defs) : M Unit := do
@@ -207,15 +218,18 @@ def number (o : NodeOrder) (late : Array (Nat × Nat × List Node)) (defs : Arra
       o := ts.foldl (·.parse ·) o
       if first then o := NodeOrder.solverConstants.foldl (·.parse ·) o
       first := false
+  -- (the definitions are the same for all assertions, which share terms)
+  let mut mraw : Expanded := {}
+  let mut mrw : Expanded := {}
   for (ts, a) in parsed.toList.zip as do
     if let some t := ts.back? then
-      let mut ts : Array Node := #[]
-      for d in [raw, rw] do
-        let (_, st') := (expand d t).run { st with created := #[] }
-        insts := pairs ts st'.insts insts
-        ts := st'.insts
-        st := st'
-        o := st.created.foldl (·.parse ·) o
+      let ((_, m₁), st₁) := (expandWith raw t mraw).run { st with created := #[] }
+      let ts₁ := st₁.insts
+      o := st₁.created.foldl (·.parse ·) o
+      let ((_, m₂), st₂) := (expandWith rw t mrw).run { st₁ with created := #[] }
+      insts := pairs ts₁ st₂.insts insts
+      o := st₂.created.foldl (·.parse ·) o
+      mraw := m₁; mrw := m₂; st := st₂
     -- (what the expansions do not have, as a renamed variable)
     o := o.parse a
   return { o with instances := insts }

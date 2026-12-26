@@ -334,6 +334,8 @@ def ncsSteps {input : Node} (termBased : Bool) (p : Pipeline input) (o : NodeOrd
   let mut B : TriB := { rwCache := cache, order := o, strictUserPatterns }
   let mut σn : TSubst := {}
   let mut σc : TSubst := {}
+  let mut cn : SubstCache := {}
+  let mut cc : SubstCache := {}
   let mut cls : Array LitClass := #[]
   let mut fin₁ : Array (Node × Array ChainStep) := #[]
   let mut conflict := false
@@ -342,8 +344,8 @@ def ncsSteps {input : Node} (termBased : Bool) (p : Pipeline input) (o : NodeOrd
     let l := litOf h
     if conflict then
       cls := cls.push .kept; fin₁ := fin₁.push (l, #[]); continue
-    let (((l', steps), _, _), B') ← runTri (simplifyJ σn σc {} {} l) B
-    B := B'
+    let (((l', steps), cn', cc'), B') ← runTri (simplifyJ σn σc cn cc l) B
+    B := B'; cn := cn'; cc := cc'
     if l' == mkTrue then
       cls := cls.push .drop; fin₁ := fin₁.push (l', steps)
     else if l' == mkFalse then
@@ -359,6 +361,7 @@ def ncsSteps {input : Node} (termBased : Bool) (p : Pipeline input) (o : NodeOrd
               pure (steps ++ st, e)) B
           B := B'
           σn := σn.insert ⟨x⟩ steps'.2
+          cn := cn.drop x
           cls := cls.push (.solved x t); fin₁ := fin₁.push (eq, steps'.1)
         | none =>
           match constProp? l' with
@@ -366,14 +369,13 @@ def ncsSteps {input : Node} (termBased : Bool) (p : Pipeline input) (o : NodeOrd
             let (e, B') ← runTri (TriM.entry t c (litPos h) l') B
             B := B'
             σc := σc.insert ⟨t⟩ e
+            cc := cc.drop t
             cls := cls.push (.cprop t c l'); fin₁ := fin₁.push (l', steps)
           | none => cls := cls.push .kept; fin₁ := fin₁.push (l, #[])
   let mut newA : Array (Node × Array ChainStep) := #[]
   if conflict then
     newA := asserts.map fun a => (a, #[])
   else
-    let mut cn : SubstCache := {}
-    let mut cc : SubstCache := {}
     for a in asserts do
       let ((r, cn', cc'), B') ← runTri (simplifyJ σn σc cn cc a) B
       B := B'; cn := cn'; cc := cc'

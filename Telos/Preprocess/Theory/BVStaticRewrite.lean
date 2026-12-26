@@ -75,8 +75,12 @@ for `true` and `false` two constants). -/
 def solveEq (o : NodeOrder) (n : Node) : Option (Node × Node × Node) := do
   let #[left, right] := n.getChildren | none
   if n.getKind != .EQUAL then none
+  let r ← solve left right
+  -- (tested last, as the result is seldom another equation: it visits all of a side)
   if left.isVar && !occursDag left right then none
   if right.isVar && !occursDag right left then none
+  return r
+where solve (left right : Node) : Option (Node × Node × Node) := do
   let w ← width? left
   let zero := mkBv w 0
   if (left.getKind == .BITVECTOR_NOT && left.getChildren[0]? == some right) ||

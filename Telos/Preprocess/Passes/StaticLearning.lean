@@ -51,6 +51,8 @@ structure SLState where
   cache : Std.HashSet Key := {}
   /-- The lemmas, in order. -/
   lemmas : Array Node := #[]
+  /-- The nodes visited that have a bound variable (`expr::hasBoundVar`). -/
+  bound : Std.HashSet Key := {}
 
 /-- The value of a numeral. -/
 def numeralValue? : Node → Option Rat
@@ -72,20 +74,13 @@ def SLState.addBound (s : SLState) (l : Node) : SLState :=
     | _, _ => s
   | _ => s
 
-/-- `expr::hasBoundVar`: `n` has a bound variable. -/
-def hasBoundVar (n : Node) : Bool := Id.run do
-  let mut stack := #[n]
-  let mut seen : Std.HashSet Key := {}
-  for _ in [0:1000000] do
-    let some m := stack.back? | return false
-    stack := stack.pop
-    if seen.contains ⟨m⟩ then continue
-    seen := seen.insert ⟨m⟩
-    match m with
-    | .boundVar .. => return true
-    | .app _ cs => stack := stack ++ cs
-    | _ => pure ()
-  return false
+/-- Note whether `n`, whose children have been visited, has a bound variable. -/
+def SLState.noteBound (s : SLState) (n : Node) : SLState :=
+  let has := match n with
+    | .boundVar .. => true
+    | .app _ cs => !s.bound.isEmpty && cs.any (s.bound.contains ⟨·⟩)
+    | _ => false
+  if has then { s with bound := s.bound.insert ⟨n⟩ } else s
 
 /-- A numeral of the type of `n` (an integer or a real). -/
 def numeralLike (n : Node) (q : Rat) : Node := Arith.constNode (Arith.isReal n) q
@@ -150,9 +145,10 @@ def iteConstant (s : SLState) (n : Node) : SLState :=
 
 /-- `ArithStaticLearner::process`. -/
 def arithProcess (s : SLState) (n : Node) : SLState :=
+  let s := s.noteBound n
   match n with
   | .app (.kind .ITE) #[c, a, b] =>
-    if hasBoundVar n then s else
+    if s.bound.contains ⟨n⟩ then s else
     let s := if c.getKind != .EQUAL then { s with lemmas := s.lemmas ++ (iteMinMax n).toArray } else s
     if (s.minMap.contains ⟨a⟩ && s.minMap.contains ⟨b⟩) ||
         (s.maxMap.contains ⟨a⟩ && s.maxMap.contains ⟨b⟩) then iteConstant s n

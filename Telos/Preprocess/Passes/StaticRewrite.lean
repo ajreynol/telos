@@ -91,7 +91,7 @@ def ppStaticRewrite (opts : PPOptions) (n : Node) (o : NodeOrder := {}) : Option
 were computed with. A rewrite computed with at least the remaining fuel is
 reused: a result is traversed again with one less, so a key with the fuel would
 traverse its subterms once per level. -/
-private abbrev StaticRewriteM := StateM (Std.HashMap Key (Nat × (n : Node) × Rw n))
+private abbrev StaticRewriteM := StateM (Std.DHashMap Key fun k => Nat × Rw k.node)
 
 /-- `StaticRewrite::rewriteAssertion`: rewrite the children first and then the
 node. Traverse any changed result with the remaining fuel. -/
@@ -100,10 +100,9 @@ private def staticRewriteM (opts : PPOptions) (o : NodeOrder) : Nat → (n : Nod
   | fuel + 1, n => do
     let key : Key := ⟨n⟩
     let cache ← get
-    let cached := Profile.time "static-rewrite" (fun _ => "cache lookup") fun _ => cache[key]?
-    if let some ⟨f, n', r⟩ := cached then
-      if fuel ≤ f then
-        if h : n' = n then return h ▸ r
+    let cached := Profile.time "static-rewrite" (fun _ => "cache lookup") fun _ => cache.get? key
+    if let some (f, r) := cached then
+      if fuel ≤ f then return r
     let r ← rewriteChildren (staticRewriteM opts o fuel) n
     let top := Profile.time "static-rewrite" (fun _ => "rule dispatch") fun _ => ppStaticRewrite opts r.1 o
     let r ← match top with
@@ -111,7 +110,7 @@ private def staticRewriteM (opts : PPOptions) (o : NodeOrder) : Nat → (n : Nod
         let next ← staticRewriteM opts o fuel s.1
         pure ((r.trans s).trans next)
       | none => pure r
-    modify (·.insert key ⟨fuel, n, r⟩)
+    modify (·.insert key (fuel, r))
     return r
 
 /-- The certified static rewrite of a single term. -/
