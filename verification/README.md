@@ -186,6 +186,8 @@ wrong while every theorem still holds. These gaps need more work:
 
 - **Reading the script.** A bug in telos's SMT-LIB reader (`Telos/Frontend/`)
   could make telos solve a different problem from the one written.
+  Only its first step, from characters to S-expressions, has a theorem
+  (`Lex.readSexps_eq`, in [`Core/Sexp.lean`](TelosProofs/Core/Sexp.lean)).
 - **The text of printed models.** `runScript_model_correct` is about the model that
   telos prints, not about how it is written. CI checks the text with cvc5.
 - **Printed terms.** The rewriter's and preprocessor's theorems are about

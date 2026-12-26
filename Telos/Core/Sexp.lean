@@ -32,7 +32,8 @@ def Eunoia.symbol (s : String) : String :=
   else if 2 ≤ s.length && s.front == '|' && s.back == '|' then s
   else "|" ++ s ++ "|"
 
-private def endsSymbol (c : Char) : Bool :=
+/-- Whether `c` ends a symbol or a literal without quotes. -/
+def endsSymbol (c : Char) : Bool :=
   c.isWhitespace || c == '(' || c == ')' || c == ';' || c == '|' || c == '"'
 
 /-- Read a sequence of S-expressions without recursing on nesting depth.

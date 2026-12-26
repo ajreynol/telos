@@ -268,6 +268,13 @@ listed with the most serious first.
   Nothing in the reader's code stands in the way: it uses no `partial` function,
   about which Lean could prove nothing (`TelosTests/ReaderTotal.lean` checks
   this).
+  - Done: the first step, from the characters to S-expressions. `Lex.readSexps_eq`
+    ([`Core/Sexp.lean`](verification/TelosProofs/Core/Sexp.lean)) says, for every
+    text, what `readSexps` reads, as a recursive function on the characters. That
+    this is what SMT-LIB's grammar says is for Noesis to state.
+  - Left: the steps from S-expressions to the script (`prepareScript`) and to
+    terms (`Elab.lean`). Until they are proven, the theorems about answers still
+    start from the script as telos read it.
 
 ### Printed models
 

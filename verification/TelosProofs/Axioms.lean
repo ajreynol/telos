@@ -1,3 +1,4 @@
+import TelosProofs.Core.Sexp
 import TelosProofs.Rewriter.Rewriter
 import TelosProofs.Preprocess.Preprocess
 import TelosProofs.Solver.Theory.Model
@@ -38,6 +39,7 @@ elab "#assert_axioms " id:ident : command => do
 #assert_axioms Telos.Frontend.runScript_sat
 #assert_axioms Telos.Frontend.runScript_model
 #assert_axioms Telos.Solver.Uf.EE.explainLitV_sound
+#assert_axioms Telos.Lex.readSexps_eq
 #assert_axioms Telos.Solver.run_unsat_sound
 #assert_axioms Telos.Frontend.solveScript_sat
 #assert_axioms Telos.Solver.satisfies_sound
