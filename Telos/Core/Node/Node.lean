@@ -105,14 +105,16 @@ def intHashFull (i : Int) : UInt64 :=
 at each evaluation. -/
 @[noinline] def pow62 : Nat := 2 ^ 62
 
-/-- The hash of a constant in a node: `Hashable.hash c`, but for integers and
-rationals of 62 bits or more, which are hashed by all their bits. -/
+/-- The hash of a constant in a node: `Hashable.hash c`, but for integers,
+rationals and bit-vectors of 62 bits or more, which are hashed by more than their
+low bits (`intHashFull`). -/
 def hashFull (c : Const) : UInt64 :=
   match c with
   | .integer i => if i.natAbs < pow62 then hash c else mixHash 1 (intHashFull i)
   | .rational q =>
     if q.num.natAbs < pow62 && q.den < pow62 then hash c
     else mixHash 2 (mixHash (intHashFull q.num) (intHashFull q.den))
+  | .bitVector w v => if v < pow62 then hash c else mixHash 3 (mixHash (hash w) (intHashFull v))
   | _ => hash c
 
 /-- A string constant from a Lean string. -/
