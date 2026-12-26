@@ -252,8 +252,8 @@ listed with the most serious first.
   - `telos-reader-check` (`ReaderCheck/`) compares the terms with those that
     Logos's parser reads, whose meaning the specification gives. CI runs it only
     when started manually. Both sides start from telos's `prepareScript`, which
-    splits the text, expands definitions and types the numerals, and the casts
-    (`castMixedArith`) are not compared.
+    splits the text and reads the commands, and telos's `castApp` makes the casts
+    on both.
 
     These two test the files they run on. They prove nothing about others.
   - [Noesis](verification/README.md#what-noesis-proves-about-the-input-text)

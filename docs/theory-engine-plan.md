@@ -1380,12 +1380,11 @@ The engine runs arithmetic through the SAT solver (its unate lemmas need it),
 and gives it its facts, checks, propagations and explanations as cvc5's
 `TheoryEngine` does; each conflict of arithmetic is an event and a clause.
 
-The front end reads a numeral in a position of type `Real` as a real
-(`cvc5Numerals`), as SMT-LIB does: CPC types it as an integer, so `(>= x 1)`
-for a real `x` is ill typed, and inside a connective Logos's parser makes it
-`Stuck`. Reading cvc5's output (`--no-preprocess`, replay), it also reads
-cvc5's constants as the literals they denote: `(- 1)`, and `(/ a b)` for a
-rational. The comparator writes both sides' constants alike.
+The front end types numerals as cvc5's parser does: as reals in a logic with
+reals and without integers, and as integers otherwise, which are cast next to reals
+(`castApp`), since CPC does not type `(>= x 1)` for a real `x`. Reading cvc5's
+output (`--no-preprocess`, replay), it also reads cvc5's constants as the literals
+they denote (`Elab.constant?`): `(- 1)`, and `(/ a b)` for a rational. The comparator writes both sides' constants alike.
 
 **`sat` is certified** by the model check, with the arithmetic solver's values
 of its variables (`modelValues`: `collectModelValues`, with `δ` from

@@ -1,0 +1,6 @@
+sat
+(
+(define-fun d () D (mk (- 3.0)))
+(define-fun c () Bool false)
+)
+(((sel d) (- 3.0)) ((/ (sel d) 2) (/ (- 3) 2)))

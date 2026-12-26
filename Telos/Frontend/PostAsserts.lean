@@ -147,7 +147,7 @@ solver's correctness theorems are about. The hint gives a source location
 for an obviously non-Boolean assertion. Check all assertions with one shared
 typing cache before passing them to the solver. -/
 def inputAssertions (sc : Script) : Except String (List Node) := do
-  let as ← sc.assertions.mapM fun a => match a.cast with
+  let as ← sc.assertions.mapM fun a => match a.node with
     | .ok n =>
       if n.typeHint == some .boolean then pure n
       else throw s!"the assertion is not a well-typed formula: {a.source}"

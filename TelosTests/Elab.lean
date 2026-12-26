@@ -26,8 +26,7 @@ private def atomAgrees (a : String) : Bool :=
   "\"\t\"", "\"λ\"", "\"\\u0041\\u{0}\\u{d800}\\u{2ffff}\"",
   "\"\\u{30000}\\u{}\\u{000001}\\u12\\u{a}\""].all atomAgrees
 
-/-- The direct reader reads every assertion of the script itself (without
-the front end's rewriting of numerals). -/
+/-- The direct reader reads every assertion of the script itself. -/
 private def readsAll (script : String) : Bool :=
   match Logos.Sexp.Parser.manySexps!.run script with
   | .ok ss =>
@@ -66,6 +65,42 @@ private def nodes (script : String) : List Node :=
 (assert (= (seq.len (as seq.empty (Seq Int))) 0))
 (assert (= r 1.5 (/ 3 2)))
 "
+
+/-- In the logic `logic`, `t` is read as `expected`, which has its casts written. -/
+private def numerals (logic t expected : String) : Bool :=
+  let decls := "
+(declare-const x Real) (declare-const n Int) (declare-const c Bool)
+(declare-fun f (Real) Real) (declare-fun h (Int) Int) (declare-fun h (Real) Int)
+(declare-const a (Array Int Real)) (declare-datatype D ((mk (sel Real))))
+(define-fun g ((y Real)) Real (+ y 1)) (define-fun k () Real 1)
+"
+  let read (logic t : String) := nodes s!"(set-logic {logic}){decls}(assert {t})"
+  (read logic t).length == 1 && read logic t == read "ALL" expected
+
+-- numerals are integers in a logic with integers, cast next to a real: a constant
+-- becomes the rational, and a term is cast as a whole
+#guard numerals "ALL" "(> x 1)" "(> x 1.0)"
+#guard numerals "ALL" "(> n 1 x)" "(and (> n 1) (> 1.0 x))"
+#guard numerals "ALL" "(= x (ite c 1 (- 3)))" "(= x (to_real (ite c 1 (- 3))))"
+#guard numerals "ALL" "(= x (+ n 1))" "(= x (to_real (+ n 1)))"
+#guard numerals "ALL" "(= x (/ n 2))" "(= x (/ (to_real n) 2.0))"
+#guard numerals "ALL" "(let ((y 5)) (and (= n y) (= x y)))" "(and (= n 5) (= x 5.0))"
+#guard numerals "ALL" "(= (to_real 1) (to_real x))" "(= (to_real 1) x)"
+-- where a real is declared, an integer is cast too, unless an overload takes it
+#guard numerals "ALL" "(= (f 2) (f n) k (g 3))" "(= (f 2.0) (f (to_real n)) 1.0 (+ 3.0 1.0))"
+#guard numerals "ALL" "(= x (select (store a 1 2) 3))" "(= x (select (store a 1 2.0) 3))"
+#guard numerals "ALL" "(= (h 1) (h x))" "(= (h 1) (h x))"
+-- in a logic with reals and without integers, numerals are reals
+#guard numerals "QF_AUFDTLRA" "(= x (ite c 1 (- 3)))" "(= x (ite c 1.0 (- 3.0)))"
+#guard numerals "QF_AUFDTLRA" "(= x (sel (mk 1)))" "(= x (sel (mk 1.0)))"
+#guard numerals "QF_AUFDTLRA" "(= 1 2)" "(= 1.0 2.0)"
+-- cvc5's output has constants that SMT-LIB writes as terms
+#guard
+  let read (cvc5Output : Bool) (t : String) :=
+    (readScript s!"(declare-const x Real)(assert {t})" cvc5Output).toOption.map
+      (·.assertions.map (·.node.toOption))
+  read true "(= x (* (- 1) (/ (- 3) 2) (- 1.0)))" == read false "(= x (* -1/1 -3/2 -1/1))" &&
+  read false "(= x (- 1))" == read false "(= x (to_real (- 1)))"
 
 -- Shadowing alone keeps the source name, even when Logos chooses x!2.
 private def shadowing := "

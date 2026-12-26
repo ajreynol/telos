@@ -64,13 +64,12 @@ def uvalName (U : String) (i : Nat) : String :=
   let name := Eunoia.symbol s!"@{U.replace "|" "_"}_{i}"
   s!"(as {name} {U})"
 
-/-- What a model says of a term of `get-value`: the term with its casts
-(`castMixedArith`), its type, and its value if it is evaluated. As in cvc5's
-`getValue`, a term that is not evaluated is expanded and rewritten: the model has
-values for the operators that this keeps (`bvult`, but not `bvsle` or `bvnand`). -/
+/-- What a model says of a term of `get-value`: the term, its type, and its value if
+it is evaluated. As in cvc5's `getValue`, a term that is not evaluated is expanded
+and rewritten: the model has values for the operators that this keeps (`bvult`, but
+not `bvsle` or `bvnand`). -/
 def queryValue (M : Model) (n : Node) : Option (Node × TypeNode × Option MVal) :=
-  let t := castMixedArith n
-  t.checkedType.map fun T => (t, T, M.value t <|> M.value (evalForm t).1)
+  n.checkedType.map fun T => (n, T, M.value n <|> M.value (evalForm n).1)
 
 structure PrintCtx where
   N : DtNames

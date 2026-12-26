@@ -254,18 +254,37 @@ where
 
 /-! ## The check -/
 
+/-- `s` with its numerals written as reals, for a logic without integers: Logos's
+parser does not depend on the logic. Those of `(_ f 1 …)` and `(_ BitVec 8)` are
+indices. -/
+def realNumerals : Sexp → Sexp
+  | .atom a => match Elab.literal a with
+    | some (.const (.integer i)) => .atom s!"{i}/1"
+    | _ => .atom a
+  | s@(.expr (.atom "_" :: _)) => s
+  | .expr xs => .expr (xs.attach.map fun ⟨x, _⟩ => realNumerals x)
+
+/-- `n` with the casts of mixed arithmetic, which Logos's parser does not make. -/
+def castMixedArith (n : Node) : Node :=
+  n.rebuild fun op cs => Id.run (castApp (m := Id) id op cs)
+
 /-- Use the same inputs as the direct reader. Translate the two declarations
 that Logos expects in Eunoia syntax, then append the annotation terms. -/
 def parserInputs (p : Prepared) : Except String (Array Logos.Parser.Input × Array Annot) := do
   let mut out : Array Logos.Parser.Input := #[]
   let mut annots : Array Annot := #[]
   let mut item := 0
+  let real := match Preprocess.Logic.parse (p.logic.getD "ALL") with
+    | .ok l => l.arith && !l.integers
+    | .error _ => false
+  let term (t : Sexp) : Sexp := if real then realNumerals t else t
   for i in p.inputs do
     match i with
+    | .cmd (.expr (.atom "set-logic" :: _)) => pure ()
     | .term t =>
       -- Declarations that produce an item are reported by `readInputs` itself.
       while let some (.decl, _) := p.items[item]? do item := item + 1
-      let (t, as) ← stripAnnots [] t
+      let (t, as) ← stripAnnots [] (term t)
       annots := annots ++ as.map ({ · with item })
       out := out.push (.term (toLogosSexp t))
       item := item + 1
@@ -275,16 +294,21 @@ def parserInputs (p : Prepared) : Except String (Array Logos.Parser.Input × Arr
       out := out.push (.command (toLogosSexp (.expr [.atom "declare-datatypes",
         .expr [.expr [.atom name, arity]], .expr [body]])))
     | .cmd (.expr [.atom "define-fun", f, args, _, body]) =>
-      out := out.push (.command (toLogosSexp (.expr [.atom "define", f, args, body])))
+      out := out.push (.command (toLogosSexp (.expr [.atom "define", f, args, term body])))
     | .cmd s => out := out.push (.command (toLogosSexp s))
   for a in annots do
     for r in a.reads do out := out.push (.term (toLogosSexp r))
   return (out, annots)
 
 /-- Logos's configuration, but that a term of a function type is no reading of an
-overloaded symbol (`Elab.resolve`). -/
+overloaded symbol (`Elab.resolve`), and that the end of a list is known also if its
+first element has no type before the casts (`castMixedArith`), as `(> x 1)` of a
+real `x`: it is a formula. -/
 def config :=
   { parserConfig with builder := { parserBuilder with
+      nil := fun op seed =>
+        let nil (seed : Option ParserTerm) : ParserTerm := parserBuilder.nil op seed
+        if (nil seed).value == Term.Stuck then nil (some (.ofTerm (.Boolean true))) else nil seed
       wellTyped := some fun t => !(t.type.get matches .Apply (.Apply .FunType _) _) } }
 
 /-- The items of the script as Logos's parser reads them (`none` for a
@@ -316,7 +340,7 @@ def logosReads (p : Prepared) : Except String (Array (Option (Except String Node
     for t in (aux.take k).reverse do
       let (r, c) := toNodeWith cache constName t
       cache := c
-      if let .ok n := r then nodes := n :: nodes
+      if let .ok n := r then nodes := castMixedArith n :: nodes
     aux := aux.drop k
     if nodes.length == k then
       if let some (q, patterns) := a.build nodes then
@@ -327,7 +351,7 @@ def logosReads (p : Prepared) : Except String (Array (Option (Except String Node
     let (r, c) := toNodeWith cache constName t
     cache := c
     match k with
-    | .simplify | .value | .assert => out := out.push (some (r.map (annotate σ)))
+    | .simplify | .value | .assert => out := out.push (some (r.map (annotate σ ∘ castMixedArith)))
     | .decl =>
       out := out.push (match r with
         | .ok n@(.var x _) => if x == src then some (.ok n) else none

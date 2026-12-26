@@ -41,27 +41,6 @@ names; the front end reads them from the declarations, for printing
 
 namespace Telos.Frontend
 
-/-- SMT-LIB's implicit casts of mixed arithmetic, as cvc5's parser makes them
-(Logos's typing has none): an integer argument of `/`, or of an operation or
-comparison with a real argument, or a branch of an `ite` with a real one, is
-cast with `to_real` (an integer constant becomes the rational); `to_real` of a
-real is dropped. Not part of the theorems, which are about the result (`TRUSTED.md`). -/
-def castMixedArith (n : Node) : Node :=
-  n.rebuild fun op cs =>
-    let k := op.getKind
-    let isR := fun (c : Node) => c.typeHint == some .real
-    let isI := fun (c : Node) => c.typeHint == some .integer
-    let toR := fun (c : Node) => if !isI c then c else match c with
-      | .const (.integer i) => .const (.rational i)
-      | c => Node.mkNode .TO_REAL #[c]
-    if k == .TO_REAL && cs.size == 1 && isR cs[0]! then cs[0]!
-    else if k == .DIVISION then .app op (cs.map toR)
-    else if [Kind.ADD, .SUB, .MULT, .LT, .LEQ, .GT, .GEQ, .EQUAL, .DISTINCT].contains k &&
-        cs.any isR && cs.any isI then .app op (cs.map toR)
-    else if k == .ITE && cs.size == 3 && ((isR cs[1]! && isI cs[2]!) || (isI cs[1]! && isR cs[2]!)) then
-      .app op #[cs[0]!, toR cs[1]!, toR cs[2]!]
-    else .app op cs
-
 /-- One `(simplify t)` of a script, read back. -/
 structure Query where
   /-- The term as written. -/
@@ -75,23 +54,10 @@ structure Assertion where
   source : String
   /-- The term as a node, or why it could not be read. -/
   node : Except String Node
-  /-- `node` with the implicit casts of mixed arithmetic (`castMixedArith`). -/
-  cast : Except String Node
-  /-- The values its `let`s bind, in the order read (`Elab.State.letValues`),
-  with the casts. In a script with definitions, as cvc5's parser reads them,
-  and then the assertion so read (`Elab.readParsed`). -/
+  /-- The values its `let`s bind, in the order read (`Elab.State.letValues`).
+  In a script with definitions, as cvc5's parser reads them, and then the
+  assertion so read (`Elab.readParsed`). -/
   lets : Array Node
-
-/-- An assertion read as `node`, whose `let`s bind the values `lets`. The casts
-are made in all of them at once, so that the values and the assertion share
-their terms in memory: the order of node ids is looked up for the terms of the
-assertion, and two copies are equal only by a comparison in full. -/
-def Assertion.ofRead (source : String) (node : Except String Node) (lets : Array Node) : Assertion :=
-  match node with
-  | .error e => ⟨source, node, .error e, #[]⟩
-  | .ok n =>
-    let cs := (castMixedArith (Node.mkNode .AND (lets.push n))).getChildren
-    ⟨source, node, .ok (cs.back?.getD n), cs.pop⟩
 
 /-- A declared symbol: its name and its declaration as cvc5 prints it in a
 benchmark (`declare-fun`, `declare-sort`, `declare-datatypes`). A datatype
@@ -436,253 +402,6 @@ def unaryOps : Sexp → Sexp
   | .expr xs => .expr (xs.attach.map fun ⟨x, _⟩ => unaryOps x)
   | a => a
 
-/-! ## cvc5's numerals
-
-cvc5 prints a constant of type `Real` with an integral value as an integer
-numeral (`1`), a negative constant as `(- 1)`, and a non-integral one as
-`(/ 3 2)` or `(/ (- 3) 2)`. Read as terms, these are ill typed in CPC next to
-reals (`(>= x 1)` for a real `x`), and they are not constants. When reading
-cvc5's output (`--no-preprocess`, replay), `cvc5Numerals` writes them as the
-literals they denote: `-1` for an integer, `3/2` (with `n/1` for an integral
-value) for a real, which Logos's parser reads as constants. -/
-
-/-- The arithmetic type of a term, as far as `cvc5Numerals` needs it. -/
-inductive NumTy where
-  | int | real | other
-  /-- An array, with the types of its indices and elements (a numeral read
-  or stored in it is a real where they are). -/
-  | array (idx elem : NumTy)
-  deriving BEq, Inhabited
-
-/-- The arithmetic type named by a sort. -/
-def NumTy.ofSort : Sexp → NumTy
-  | .atom "Int" => .int
-  | .atom "Real" => .real
-  | .expr [.atom "Array", i, e] => .array (NumTy.ofSort i) (NumTy.ofSort e)
-  | _ => .other
-
-/-- An integer numeral, `n` or `(- n)`. -/
-def intLit? : Sexp → Option Int
-  | .atom a => if !a.isEmpty && a.all Char.isDigit then a.toNat?.map Int.ofNat else none
-  | .expr [.atom "-", .atom a] =>
-    if !a.isEmpty && a.all Char.isDigit then a.toNat?.map (- Int.ofNat ·) else none
-  | _ => none
-
-/-- A rational literal as cvc5 prints one: an integer numeral, or `(/ a b)` of
-integer numerals with `b ≠ 0`. -/
-def ratLit? (s : Sexp) : Option Rat :=
-  match intLit? s with
-  | some i => some i
-  | none => match s with
-    | .expr [.atom "/", a, b] => do
-      let a ← intLit? a
-      let b ← intLit? b
-      if b == 0 then none else some ((a : Rat) / b)
-    | _ => none
-
-/-- The literal of a rational of type `Real`. -/
-def realAtom (q : Rat) : Sexp := .atom s!"{q.num}/{q.den}"
-
-/-- The operators whose arguments have one arithmetic type. -/
-def arithOps : List String := ["+", "-", "*", "<", "<=", ">", ">=", "=", "distinct", "abs"]
-
-/-- A declared symbol: the type of its results (`other` if overloaded with
-different ones), and the types of the arguments of each of its declarations. -/
-structure NumDecl where
-  ret : NumTy
-  args : List (List NumTy)
-
-/-- Is a numeral a real as the `i`-th of `n` arguments of the symbol? If one of
-its declarations takes an integer there, it is an integer, as cvc5 reads it. -/
-def NumDecl.realArg (d : NumDecl) (n i : Nat) : Bool :=
-  let is (T : NumTy) : Bool := d.args.any fun as => as.length == n && as[i]? == some T
-  is .real && !is .int
-
-/-- What a name is bound to: a term of some type, or a numeral (by a `let`),
-which `cvc5Numerals` puts in its places. -/
-inductive NumLocal where
-  | term (T : NumTy)
-  | numeral (t : Sexp)
-  deriving Inhabited
-
-/-- Numerical types of script declarations and the current binder scope. The
-scope is a persistent map: an input may nest thousands of `let`s (QF_BV/sage),
-whose scopes share all but their own bindings. -/
-structure NumEnv where
-  globals : Std.HashMap String NumDecl := {}
-  locals : NameMap NumLocal := {}
-  /-- Whether a numeral may be bound (else `numeral?` need not look for one). -/
-  numerals : Bool := false
-
-def NumEnv.lookup (e : NumEnv) (x : String) : Option NumTy :=
-  match e.locals.find? x with
-  | some (.term T) => some T
-  | some (.numeral _) => some .int
-  | none => e.globals[x]?.map (·.ret)
-
-/-- Bind `x`, hiding an outer binding of it. -/
-def NumEnv.bindLocal (e : NumEnv) (x : String) (T : NumTy) : NumEnv :=
-  { e with locals := e.locals.insert x (.term T) }
-
-/-- The numeral that a `let` binds to `x`. -/
-def NumEnv.numeral? (e : NumEnv) (x : String) : Option Sexp :=
-  if !e.numerals then none else
-  match e.locals.find? x with
-  | some (.numeral t) => some t
-  | _ => none
-
-/-- `s` with the numerals bound by `let`s in their places, where it may be a
-numeral or a rational literal (`ratLit?`) with them. -/
-def NumEnv.literal (e : NumEnv) : Sexp → Sexp
-  | .atom a => (e.numeral? a).getD (.atom a)
-  | .expr [.atom "-", a] => .expr [.atom "-", atom a]
-  | .expr [.atom "/", a, b] => .expr [.atom "/", minus a, minus b]
-  | s => s
-where
-  atom : Sexp → Sexp
-    | .atom a => (e.numeral? a).getD (.atom a)
-    | s => s
-  minus : Sexp → Sexp
-    | .expr [.atom "-", a] => .expr [.atom "-", atom a]
-    | s => atom s
-
-mutual
-  /-- The arithmetic type of `s`, for the types `env` of the symbols. -/
-  def numTy (env : NumEnv) : Sexp → NumTy
-    | .atom a =>
-      if !a.isEmpty && a.all Char.isDigit then .int
-      -- a decimal (`1.5`) or a fraction (`3/2`): digits with one `.` or `/`
-      -- (a symbol may contain `.` or `/`, as Verus's `lib!config.SIZE.?`)
-      else if (a.front.isDigit && a.all (fun c => c.isDigit || c == '.' || c == '/')
-          && (a.toList.filter (fun c => c == '.' || c == '/')).length == 1) then .real
-      else (env.lookup a).getD .other
-    | s@(.expr (.atom h :: args)) =>
-      if (ratLit? s).isSome then (if h == "/" then .real else .int)
-      else if h == "/" || h == "to_real" then .real
-      else if h == "to_int" then .int
-      else if h == "ite" then match args with
-        | [_, t, e] => let a := numTy env t; if a == .real || numTy env e == .real then .real else a
-        | _ => .other
-      else if h == "let" then match args with
-        | [.expr bs, body] => numTy (letEnv env bs) body
-        | _ => .other
-      else if h == "!" then match args with
-        | t :: _ => numTy env t
-        | _ => .other
-      else if ["+", "-", "*", "abs"].contains h then
-        if args.attach.any fun ⟨t, _⟩ => numTy env t == .real then .real
-        else if args.isEmpty then .other else .int
-      else if h == "select" then match args with
-        | a :: _ => match numTy env a with
-          | .array _ e => e
-          | _ => .other
-        | _ => .other
-      else if h == "store" then match args with
-        | a :: _ => numTy env a
-        | _ => .other
-      else (env.lookup h).getD .other
-    | _ => .other
-  termination_by s => sizeOf s
-  decreasing_by all_goals sexp_decreasing
-  /-- The symbols bound by a `let`. -/
-  def letEnv (env : NumEnv) (bs : List Sexp) : NumEnv :=
-    bs.attach.foldl (fun e ⟨b, h⟩ => match b, h with
-      | .expr [.atom x, t], _ => e.bindLocal x (numTy env t)
-      | _, _ => e) env
-  termination_by sizeOf bs
-  decreasing_by all_goals sexp_decreasing
-end
-
-/-- With the declaration of `name`, which may be overloaded. -/
-private def NumEnv.declare (e : NumEnv) (name : String) (args : List Sexp) (ret : Sexp) : NumEnv :=
-  let ret := NumTy.ofSort ret
-  let args := args.map NumTy.ofSort
-  { e with globals := e.globals.alter name fun
-      | none => some ⟨ret, [args]⟩
-      | some d => some ⟨if d.ret == ret then ret else .other, args :: d.args⟩ }
-
-/-- `s` with its numerals in positions of type `Real` written as real
-literals (SMT-LIB reads a numeral there as a real; CPC as an integer); `real`
-when `s` is in such a position. With `fold` (cvc5's output), its integer
-constants `(- n)` and rational constants `(/ a b)` are written as the literals
-they denote too. -/
-def cvc5Numerals (env : NumEnv) (fold real : Bool) (s : Sexp) : Sexp :=
-  let lit := env.literal s
-  let lit? : Option Rat := if fold then ratLit? lit else (intLit? lit).map (fun i => (i : Rat))
-  match lit? with
-  | some q =>
-    if real || q.den != 1 then realAtom q
-    else if fold then .atom (toString q.num) else lit
-  | none =>
-    match s with
-    | .expr (.atom h :: args) =>
-      let all (real : Bool) : List Sexp := args.attach.map fun ⟨t, _⟩ => cvc5Numerals env fold real t
-      if let some t := env.numeral? h then .expr (t :: all false)
-      else if arithOps.contains h then
-        .expr (.atom h :: all (args.any (numTy env · == .real) ||
-          (real && ["+", "-", "*", "abs"].contains h)))
-      else if h == "/" then .expr (.atom h :: all true)
-      else if h == "to_real" then .expr (.atom h :: all false)
-      else if h == "select" || h == "store" then
-        -- the index, and the stored element, by the array's type
-        let (it, et) := match args.head?.map (numTy env) with
-          | some (.array i e) => (i, e)
-          | _ => (.other, .other)
-        .expr (.atom h :: args.attach.zipIdx.map fun (⟨t, _⟩, k) =>
-          cvc5Numerals env fold (k != 0 && (if k == 1 then it else et) == .real) t)
-      else if let some d := env.globals[h]? then
-        let n := args.length
-        if d.args.any (·.contains .real) && (env.locals.find? h).isNone then
-          .expr (.atom h :: args.attach.zipIdx.map fun (⟨t, _⟩, i) =>
-            cvc5Numerals env fold (d.realArg n i) t)
-        else .expr (.atom h :: all false)
-      else if h == "ite" then match args with
-        | [c, t, e] =>
-          let r := real || numTy env t == .real || numTy env e == .real
-          .expr [.atom h, cvc5Numerals env fold false c, cvc5Numerals env fold r t,
-            cvc5Numerals env fold r e]
-        | _ => .expr (.atom h :: all false)
-      else if h == "let" then match args with
-        | [.expr bs, body] =>
-          -- (a `let` that binds a name twice is left as it is, for the
-          -- elaborator to refuse: the numerals would hide one of the bindings)
-          let names := bs.filterMap fun
-            | .expr [.atom x, _] => some x
-            | _ => none
-          if names.eraseDups.length != names.length then .expr (.atom h :: all false) else
-          -- a numeral bound by the `let` is put in its places, where its type
-          -- (`Int` or `Real`) is that of the place
-          let nums := bs.filterMap fun
-            | .expr [.atom x, t] =>
-              let t := env.literal t
-              if (intLit? t).isSome then some (x, t) else none
-            | _ => none
-          let bs' := bs.attach.filterMap fun ⟨b, h⟩ => match b, h with
-            | .expr [.atom x, t], _ =>
-              if nums.any (·.1 == x) then none
-              else some (.expr [.atom x, cvc5Numerals env fold false t])
-            | b, _ => some b
-          let env' := letEnv env bs
-          let env' := if nums.isEmpty then env' else { env' with
-            locals := nums.foldl (fun m (x, t) => m.insert x (.numeral t)) env'.locals
-            numerals := true }
-          let body := cvc5Numerals env' fold real body
-          if bs'.isEmpty then body else .expr [.atom h, .expr bs', body]
-        | _ => .expr (.atom h :: all false)
-      else if h == "forall" || h == "exists" || h == "lambda" then match args with
-        | .expr vs :: rest =>
-          -- the bound variables, with their sorts
-          let env' := vs.foldl (fun e v => match v with
-            | .expr [.atom x, ty] => e.bindLocal x (NumTy.ofSort ty)
-            | _ => e) env
-          .expr (.atom h :: .expr vs :: rest.attach.map fun ⟨t, _⟩ => cvc5Numerals env' fold false t)
-        | _ => .expr (.atom h :: all false)
-      else .expr (.atom h :: all false)
-    | .expr xs => .expr (xs.attach.map fun ⟨x, _⟩ => cvc5Numerals env fold false x)
-    | a => a
-termination_by sizeOf s
-decreasing_by all_goals sexp_decreasing
-
 /-- A datatype declaration as read: its constructors, each with its name and
 its selectors' names and declared types, and the names of its parameters. -/
 structure DtDeclared where
@@ -692,14 +411,6 @@ structure DtDeclared where
 /-- The names of the constructors and selectors of a declaration. -/
 def DtDeclared.consNames (dd : DtDeclared) : List String :=
   dd.cons.toList.flatMap fun (c, ss) => c :: ss.toList.map (·.1)
-
-/-- With the constructors of a datatype, which a function may overload: a
-numeral stays an integer in a field of type `Int`. (One in a field of type `Real`
-is cast later, with the other terms there.) -/
-private def NumEnv.declareCons (e : NumEnv) (dd : DtDeclared) : NumEnv :=
-  dd.cons.foldl (fun e (c, sels) =>
-    let int := fun | (_, .atom "Int") => Sexp.atom "Int" | _ => .atom "other"
-    e.declare c (sels.toList.map int) (.atom "other")) e
 
 /-- The constructors of a datatype declaration, `((C (s T) …) …)`, or
 `(par (P …) ((C (s T) …) …))` for a parametric one. -/
@@ -762,11 +473,8 @@ structure Prepared where
   named : List String := []
   hasDefinitions : Bool := false
 
-/-- Read a script up to its terms. Numerals in positions of type `Real` are
-reals (`cvc5Numerals`). With `cvc5Output`, the script is cvc5's output (its
-preprocessed assertions, a replayed trace), whose constants are read as cvc5
-prints them. -/
-def prepareScript (input : String) (cvc5Output : Bool := false) : Except String Prepared := do
+/-- Read a script up to its terms. -/
+def prepareScript (input : String) : Except String Prepared := do
   let ss ← Profile.time "frontend" (fun _ => "read s-expressions") fun _ => readSexps input
   let named := ss.flatMap fun
     | .expr [.atom "assert", t] | .expr [.atom "define-fun", _, .expr [], _, t] => (namedTerms t).map (·.1)
@@ -792,8 +500,6 @@ def prepareScript (input : String) (cvc5Output : Bool := false) : Except String 
   let mut asserts := 0
   let mut defs := 0
   let mut checkSat := false
-  -- the arithmetic types of the symbols (of the return types of functions)
-  let mut numEnv : NumEnv := {}
   -- the inputs of the direct reader: the declarations, and the items' terms
   let mut direct : Array Elab.Input := #[]
   let macros := ss.filterMap fun
@@ -807,26 +513,6 @@ def prepareScript (input : String) (cvc5Output : Bool := false) : Except String 
     | .expr (.atom "define-fun" :: .atom f :: _) => if !named.contains f then defs := defs + 1
     | _ => pure ()
     let s := unaryOps s
-    let s : Sexp := match s with
-      | .expr [.atom "assert", t] => .expr [.atom "assert", cvc5Numerals numEnv cvc5Output false t]
-      | .expr [.atom "simplify", t] => .expr [.atom "simplify", cvc5Numerals numEnv cvc5Output false t]
-      | .expr [.atom "define-fun", f, .expr ps, ret, t] =>
-        -- the parameters, with their sorts, shadow the symbols
-        let env := ps.foldl (fun e p => match p with
-          | .expr [.atom x, ty] => e.bindLocal x (NumTy.ofSort ty)
-          | _ => e) numEnv
-        .expr [.atom "define-fun", f, .expr ps, ret,
-          cvc5Numerals env cvc5Output (NumTy.ofSort ret == .real) t]
-      | s => s
-    match s with
-    | .expr [.atom "declare-const", .atom x, ty] => numEnv := numEnv.declare x [] ty
-    | .expr [.atom "define-fun", .atom x, .expr ps, ret, _] =>
-      let args := ps.filterMap fun | .expr [_, ty] => some ty | _ => none
-      numEnv := numEnv.declare x args ret
-    | .expr [.atom "declare-fun", .atom x, args, ret] =>
-      let args := match args with | .expr as => as | _ => []
-      numEnv := numEnv.declare x args ret
-    | _ => pure ()
     match s with
     | .expr [.atom "set-option", .atom ":decision", .atom m] => decision := some m
     | .expr [.atom "set-option", .atom ":produce-models", .atom v] => produceModels := v == "true"
@@ -844,7 +530,10 @@ def prepareScript (input : String) (cvc5Output : Bool := false) : Except String 
     | .expr (.atom c :: _) =>
       if ignored.contains c then continue
       match s with
-      | .expr [.atom "set-logic", .atom l] => logic := some l
+      | .expr [.atom "set-logic", .atom l] =>
+        logic := some l
+        -- (which tells what a numeral is)
+        direct := direct.push (.cmd s)
       | .expr [.atom "check-sat"] =>
         checkSat := true
         cmds := cmds.push (.inl .checkSat)
@@ -859,11 +548,9 @@ def prepareScript (input : String) (cvc5Output : Bool := false) : Except String 
           continue
         let mut is := []
         for t in ts do
-          let src := sexpText t
-          let t := cvc5Numerals numEnv cvc5Output false t
           direct := direct.push (.term t)
           is := is ++ [items.size]
-          items := items.push (.value, src)
+          items := items.push (.value, sexpText t)
         cmds := cmds.push (.inr (false, is))
       | .expr [.atom "declare-const", .atom x, ty] =>
         -- a sort (Eunoia's `(declare-const x Type)`), unless `Type` is a sort the
@@ -898,7 +585,6 @@ def prepareScript (input : String) (cvc5Output : Bool := false) : Except String 
           match d with
           | .expr [.atom name, .atom _] =>
             let dd ← readConstructors body
-            numEnv := numEnv.declareCons dd
             dts := dts.push (name, dd)
             names := names ++ name :: dd.consNames
           | _ => throw s!"bad datatype declaration: {sexpText s}"
@@ -907,7 +593,6 @@ def prepareScript (input : String) (cvc5Output : Bool := false) : Except String 
         symbols := symbols.push { names := names, decl := src }
       | .expr [.atom "declare-datatype", .atom name, body] =>
         let dd ← readConstructors body
-        numEnv := numEnv.declareCons dd
         dts := dts.push (name, dd)
         direct := direct.push (.cmd s)
         -- As `declare-datatypes`, which Logos's parser reads.
@@ -968,7 +653,7 @@ def Prepared.build (p : Prepared) (reads : Array (Except String Node)) (st : Ela
     | .assert =>
       let lets := if definitions.isEmpty then st.itemLets[i]? else parsed[asserts]?
       asserts := asserts + 1
-      assertionsR := .ofRead src r (lets.getD #[]) :: assertionsR
+      assertionsR := ⟨src, r, lets.getD #[]⟩ :: assertionsR
     | .decl => if let .ok n := r then declaredR := (src, n) :: declaredR
   let commands := p.cmds.toList.map fun
     | .inl c => c
@@ -985,9 +670,7 @@ def Prepared.build (p : Prepared) (reads : Array (Except String Node)) (st : Ela
     declaredSorts := st.declaredSorts, nullaryCons := if p.dts.isEmpty then [] else st.nullaryCons,
     assertions := assertionsR.reverse, logic := p.logic, decision := p.decision,
     symbols := p.symbols.toList, declared, commands, produceModels := p.produceModels,
-    produceProofs := p.produceProofs, options := p.options, warnings := st.warnings,
-    definitions := definitions.map fun (i, d) =>
-      (i, { d with terms := (castMixedArith (Node.mkNode .AND (d.terms.push Node.mkTrue))).getChildren.pop }) }
+    produceProofs := p.produceProofs, options := p.options, warnings := st.warnings, definitions }
 
 /-- The modes that print one result for the assertions of the script, whatever its
 commands, refuse a `check-sat-assuming`: the result would ignore its assumptions. -/
@@ -996,10 +679,13 @@ def Script.checkQueries (sc : Script) : Except String Unit :=
   | some src => throw s!"unsupported command: {src}"
   | none => return ()
 
-/-- Read a script (`prepareScript`), its terms directly (`Elab.readInputs`). -/
+/-- Read a script (`prepareScript`), its terms directly (`Elab.readInputs`). With
+`cvc5Output`, the script is cvc5's output (its preprocessed assertions, a replayed
+trace), whose constants are read as cvc5 prints them. -/
 def readScript (input : String) (cvc5Output : Bool := false) : Except String Script := do
-  let p ← prepareScript input cvc5Output
-  match Profile.time "frontend" (fun _ => "read terms") fun _ => (Elab.readInputs p.inputs).run {} with
+  let p ← prepareScript input
+  match Profile.time "frontend" (fun _ => "read terms") fun _ =>
+      (Elab.readInputs p.inputs).run { cvc5Output } with
   | .ok reads st => return p.build reads st
   | .error e _ => throw e
 

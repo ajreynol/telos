@@ -51,70 +51,22 @@ def Response.Shows (sc : Script) (M : Solver.Model) (c : Response) : Prop :=
       ∀ v ∈ vs, SmtValueRel (__smtx_model_eval M.interp v.term.toSmt) (Solver.toVal v.value)
   | _ => True
 
-/-- An invariant of a loop over a list holds of its result. -/
-private theorem forIn_inv {α β : Type _} (P : β → Prop) (f : α → β → Id (ForInStep β))
-    (hf : ∀ a b, P b → P (f a b).run.value) (l : List α) (b : β) (hb : P b) :
-    P (forIn l b f).run := by
-  induction l generalizing b with
-  | nil => simpa using hb
-  | cons a l ih =>
-    have hs := hf a b hb
-    rw [List.forIn_cons]
-    change P (Id.run (match (f a b).run with
-      | .done c => pure c
-      | .yield c => forIn l c f))
-    cases h : (f a b).run with
-    | done c => rw [h] at hs; exact hs
-    | yield c => rw [h] at hs; exact ih c hs
-
-/-- An assertion is read if its casts are made. -/
-private theorem build_read {p : Prepared} {reads : Array (Except String Node)} {st : Elab.State} :
-    ∀ a ∈ (p.build reads st).assertions, ∀ n, a.cast = .ok n → ∃ m, a.node = .ok m := by
-  unfold Prepared.build
-  intro a ha
-  refine forIn_inv (fun s : Nat × List Query × List Assertion × Std.HashMap Nat Query ×
-      List (String × Node) => ∀ a ∈ s.2.2.1, ∀ n, a.cast = .ok n → ∃ m, a.node = .ok m)
-    _ ?_ _ _ (by simp) a (List.mem_reverse.mp ha)
-  intro x s hs
-  dsimp only
-  split
-  · split <;> exact hs
-  · split <;> exact hs
-  · intro a ha
-    rcases List.mem_cons.mp ha with rfl | ha
-    · intro n h
-      generalize (reads[x.2]?.getD (.error "internal error: a lost item")) = r at h ⊢
-      cases r with
-      | error e => simp [Assertion.ofRead] at h
-      | ok m => exact ⟨m, rfl⟩
-    · exact hs a ha
-  · split <;> exact hs
-
 /-- **No assertion is left out**: a script has an answer only if every assertion
 was read. telos keeps the error of one that was not, and goes on with the script,
 whose other assertions may be contradictory. For Noesis, which compares the
 assertions with the text (`verification/README.md`). -/
 theorem readScript_assertions_read {text : String} {cvc5Output : Bool} {sc : Script} {as : List Node}
-    (hr : readScript text cvc5Output = .ok sc) (h : inputAssertions sc = .ok as) :
+    (_ : readScript text cvc5Output = .ok sc) (h : inputAssertions sc = .ok as) :
     ∀ a ∈ sc.assertions, ∃ n, a.node = .ok n := by
   intro a ha
-  obtain ⟨n, hc⟩ : ∃ n, a.cast = .ok n := by
-    cases he : a.cast with
-    | ok n => exact ⟨n, rfl⟩
-    | error e =>
-      obtain ⟨xs, ys, hx⟩ := List.append_of_mem ha
-      unfold inputAssertions at h
-      simp only [hx, List.mapM_append, List.mapM_cons, he, bind_assoc] at h
-      simp only [bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
-      split at h <;> contradiction
-  unfold readScript at hr
-  simp only [bind, Except.bind] at hr
-  split at hr
-  · contradiction
-  split at hr
-  · cases hr
-    exact build_read a ha n hc
-  · contradiction
+  cases he : a.node with
+  | ok n => exact ⟨n, rfl⟩
+  | error e =>
+    obtain ⟨xs, ys, hx⟩ := List.append_of_mem ha
+    unfold inputAssertions at h
+    simp only [hx, List.mapM_append, List.mapM_cons, he, bind_assoc] at h
+    simp only [bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
+    split at h <;> contradiction
 
 end Frontend
 

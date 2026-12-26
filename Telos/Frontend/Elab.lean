@@ -1,9 +1,11 @@
 import Telos.Frontend.Atom
+import Telos.Frontend.Cast
 import Telos.Frontend.NameMap
 import Telos.Frontend.Sexp
 import Telos.Core.Node.Key
 import Telos.Core.Node.CheckedType
 import Telos.Frontend.SmtOpsGen
+import Telos.Preprocess.Options
 
 /-!
 # Reading SMT-LIB terms into nodes
@@ -28,6 +30,10 @@ telos follows cvc5: two declarations of a name differ in the sorts of their
 arguments, or for constants in their sort, and an overloaded constant is
 ascribed its sort (`Entry.compatible`, `atom`); a definition has a name of its
 own (`bindNew`).
+
+A numeral is a real in a logic with reals and without integers, and an integer
+otherwise (`State.realNumerals`), and `mkApp` casts the integers next to reals
+(`castApp`), as cvc5's parser does.
 
 No function here is `partial`, so that theorems can be about them. What a term
 means depends only on the commands before it, and so does the body of a
@@ -64,8 +70,9 @@ inductive Entry where
   /-- Selector `j` of constructor `i` of the datatype `T`, and its node. -/
   | sel (T : TypeNode) (i j : Nat) (op : Node)
   /-- A `define` with parameters, read where it is used, as in the script after
-  its first `upto` commands: those before it. -/
-  | macro (upto : Nat) (params : List String) (body : Sexp)
+  its first `upto` commands: those before it. With whether each parameter, and the
+  result, is declared a `Real`, to which an integer is cast. -/
+  | macro (upto : Nat) (params : List (String × Bool)) (real : Bool) (body : Sexp)
   /-- Datatype `k` (of positive arity) of the parametric block `tpl`
   (`State.templates`), and its constructors and selectors: generic, each use
   is of the instance its arguments or an ascription determine. -/
@@ -163,6 +170,12 @@ structure State where
   globals : Globals := {}
   /-- The number of commands read. -/
   commands : Nat := 0
+  /-- A numeral is a real: the logic has reals and no integers (cvc5's
+  `Smt2State::mkRealOrIntFromNumeral`). -/
+  realNumerals : Bool := false
+  /-- The text is cvc5's output, whose constants `(- 1)` and `(/ 3 2)` are read as
+  constants, which SMT-LIB has only as terms. -/
+  cvc5Output : Bool := false
   /-- Sort declarations and applications share one numbering, from 1. -/
   sorts : Array (String × List TypeNode) := #[]
   /-- Only declarations of arity zero name a domain of the model. -/
@@ -238,7 +251,24 @@ def warnFresh (x : String) : M Unit := modify fun s =>
   let w := s!"constructing a fresh variable for {x} since this symbol occurs in a let term that is present in the current context. Use -q to avoid this warning."
   if s.warnings.contains w then s else { s with warnings := s.warnings.push w }
 
-def mkApp (op : Op) (cs : Array Node) : M Node := intern (.app op cs)
+/-- The constant that cvc5 prints as the application of `op` to `cs`. -/
+def constant? (op : Op) (cs : Array Node) : Option Node :=
+  let rat? : Node → Option Rat
+    | .const (.integer i) => some i
+    | .const (.rational q) => some q
+    | _ => none
+  match op, cs with
+  | .kind .NEG, #[.const (.integer i)] => some (.const (.integer (-i)))
+  | .kind .NEG, #[.const (.rational q)] => some (.const (.rational (-q)))
+  | .kind .DIVISION, #[a, b] => do
+    let q ← rat? b
+    if q == 0 then none else return .const (.rational ((← rat? a) / q))
+  | _, _ => none
+
+/-- An application, with the casts of mixed arithmetic. -/
+def mkApp (op : Op) (cs : Array Node) : M Node := do
+  if (← get).cvc5Output then if let some c := constant? op cs then return ← intern c
+  castApp intern op cs
 
 /-- The name of a variable: a symbol written with bars that it needs names
 what the bars enclose (as Logos's binders). -/
@@ -272,16 +302,19 @@ def lookup (upto : Nat) (locals : Scope) (a : String) : M (List Entry) := do
   | some e => return [e]
   | none => globalEntries upto a
 
-/-- Logos's `resolve`: the first well-typed reading, else the first. A function,
-or a partial application of one, which SMT-LIB does not have, is no reading of
-an overloaded symbol: `(f a)` is the unary `f`, even if a binary one is declared
-after it. -/
+/-- A term with a type. A function, or a partial application of one, which SMT-LIB
+does not have, is no reading of an overloaded symbol: `(f a)` is the unary `f`,
+even if a binary one is declared after it. -/
+def isReading (n : Node) : Bool :=
+  match n.checkedType with
+  | none | some (.function ..) => false
+  | some _ => true
+
+/-- Logos's `resolve`: the first well-typed reading, else the first. -/
 def resolve (ns : List Node) : Option Node :=
   match ns with
   | [n] => some n
-  | ns => ns.find? (fun n => match n.checkedType with
-      | none | some (.function ..) => false
-      | some _ => true) <|> ns.head?
+  | ns => ns.find? isReading <|> ns.head?
 
 /-! ## Sorts -/
 
@@ -662,10 +695,14 @@ def inferInstance (t k i : Nat) (args : Array Node) : M TypeNode := do
     | throw s!"the sort of {c} is not determined by its arguments; ascribe it with as"
   instanceOf maxNesting t k as
 
-/-- The application of a declared symbol (or a `let`, a bound variable). -/
-def applyEntry (name : String) (e : Entry) (args : Array Node) : M Node := do
+/-- The application of a declared symbol (or a `let`, a bound variable). With
+`cast`, an integer is cast where the symbol takes a real. -/
+def applyEntry (name : String) (e : Entry) (args : Array Node) (cast : Bool := true) : M Node := do
   match e with
-  | .term n => if args.isEmpty then return n else mkApp (.node .APPLY_UF n) args
+  | .term n =>
+    if args.isEmpty then return n
+    else if cast then mkApp (.node .APPLY_UF n) args
+    else intern (.app (.node .APPLY_UF n) args)
   | .cons _ _ op => mkApp (.node .APPLY_CONSTRUCTOR op) args
   | .sel _ _ _ op =>
     if args.size != 1 then throw s!"selector {name} applied to {args.size} arguments"
@@ -777,7 +814,7 @@ def opApp (upto : Nat) (name : String) (d : Decl) (idxs : Array Sexp) (idxTerms 
 /-- A symbol or a literal. -/
 def atom (upto : Nat) (locals : Scope) (a : String) : M Node := do
   let es ← lookup upto locals a
-  if let some (.macro _ ps _) := es.head? then
+  if let some (.macro _ ps _ _) := es.head? then
     throw s!"{a} takes {ps.length} arguments and cannot be used unapplied"
   let bound ← es.filterMapM fun e => do
     match e with
@@ -796,7 +833,9 @@ def atom (upto : Nat) (locals : Scope) (a : String) : M Node := do
       | none => pure none
     catch e => if bound.isEmpty then throw e else pure none
   if let some n := resolve (bound ++ op.toList) then return n
-  if let some n := literal a then return ← intern n
+  if let some n := literal a then
+    if (← get).realNumerals then return ← toReal intern n
+    return ← intern n
   throw s!"unknown identifier {a}"
 
 /-- Read arguments in order. cvc5's parser has created those before a `let` when
@@ -820,30 +859,33 @@ def app (upto : Nat) (locals : Scope) (f : Sexp) (argsS : List Sexp)
   match f, read with
   | .atom name, read =>
     let es ← lookup upto locals name
-    if let some (.macro upto' ps body) := es.head? then
+    if let some (.macro upto' ps real body) := es.head? then
       if argsS.length != ps.length then
         throw s!"{name} takes {ps.length} arguments but is applied to {argsS.length}"
-      let args ← args
+      let args ← ((← args).zip ps.toArray).mapM fun (a, _, real) =>
+        if real then toReal intern a else pure a
       let key := (locals.quantifier, upto', args.map Key.mk)
       if let some n := (← get).expansions[key]? then return n
       -- the body, in the scope of its definition (the global one then) with the
       -- parameters bound to the arguments
       let outer : Scope := { binders := locals.binders, quantifier := locals.quantifier }
-      let scope := (ps.zip args.toList).foldl (fun m (p, a) => m.insertArg p a) outer
+      let scope := (ps.zip args.toList).foldl (fun m ((p, _), a) => m.insertArg p a) outer
       if h : upto' < upto then
         let n ← expand upto' h scope body
+        let n ← if real then toReal intern n else pure n
         let expansions ← modifyGet fun s => (s.expansions, { s with expansions := {} })
         modify fun s => { s with expansions := expansions.insert key n }
         return n
       else throw "internal error: a definition is used before it"
     let args ← args
-    let bound ← es.filterMapM fun e => do
+    let declared (cast : Bool) : M (List Node) := es.filterMapM fun e => do
       match e with
       | .sort _ | .macro .. | .ptype .. | .sortCons .. => pure none
       | e =>
         -- (an overload that does not take these arguments is no reading)
-        try some <$> applyEntry name e args
+        try some <$> applyEntry name e args cast
         catch err => if es.length == 1 then throw err else pure none
+    let bound ← declared (es.length == 1)
     let op ← try
         match opTable[canon name]? with
         | none => pure none
@@ -861,6 +903,8 @@ def app (upto : Nat) (locals : Scope) (f : Sexp) (argsS : List Sexp)
               (idxs.attach.mapM fun ⟨x, h⟩ => read {} x (by
                 have := List.sizeOf_lt_of_mem (List.mem_of_mem_take h); simp; omega)) (args.extract d.indexArity)
       catch e => if bound.isEmpty then throw e else pure none
+    -- (an integer is cast only if no overload takes it as it is)
+    let bound ← if es.length > 1 && !(bound ++ op.toList).any isReading then declared true else pure bound
     match resolve (bound ++ op.toList) with
     | some n => return n
     | none => throw s!"unknown function {name}"
@@ -1141,8 +1185,12 @@ private def declareSort (x : String) (k : Nat) : M Unit := do
     declaredSorts := if k == 0 then st.declaredSorts.push (x, i) else st.declaredSorts }
   bind x (if k == 0 then .sort (.sort i) else .sortCons i k)
 
-/-- Read a command: a declaration or a definition. Others are ignored. A
-declared constant is returned. -/
+/-- Is `ty` the sort of the reals? (A script may declare a sort of that name.) -/
+def isReal (upto : Nat) (ty : Sexp) : M Bool :=
+  return (ty matches .atom "Real") && (← sortEntry upto {} "Real").isNone
+
+/-- Read a command: a declaration or a definition, or the logic, which tells what a
+numeral is. Others are ignored. A declared constant is returned. -/
 def command (s : Sexp) : M (Option Node) := do
   let upto := (← get).commands
   let n ← declare upto
@@ -1150,6 +1198,12 @@ def command (s : Sexp) : M (Option Node) := do
   return n
 where declare (upto : Nat) : M (Option Node) := do
   match s with
+  | .expr [.atom "set-logic", .atom l] =>
+    let real := match Preprocess.Logic.parse l with
+      | .ok l => l.arith && !l.integers
+      | .error _ => false
+    modify fun st => { st with realNumerals := real }
+    return none
   | .expr [.atom "declare-const", .atom x, ty] =>
     if (ty matches .atom "Type") && ((← get).globals.find? "Type").isNone then
       declareSort x 0
@@ -1180,14 +1234,15 @@ where declare (upto : Nat) : M (Option Node) := do
       | _ => 0
     declareDatatypes [(name, arity)] [body]
     return none
-  | .expr [.atom "define-fun", .atom f, .expr [], _, body] =>
-    bindNew f (.term (← readTerm upto {} body))
+  | .expr [.atom "define-fun", .atom f, .expr [], ret, body] =>
+    let n ← readTerm upto {} body
+    bindNew f (.term (← if ← isReal upto ret then toReal intern n else pure n))
     return none
-  | .expr [.atom "define-fun", .atom f, .expr ps, _, body] =>
+  | .expr [.atom "define-fun", .atom f, .expr ps, ret, body] =>
     let ps ← ps.mapM fun
-      | .expr [.atom p, _] => return canon (← symbol p)
+      | .expr [.atom p, ty] => return (canon (← symbol p), ← isReal upto ty)
       | p => throw s!"bad parameter {sexpText p}"
-    bindNew f (.macro upto ps body)
+    bindNew f (.macro upto ps (← isReal upto ret) body)
     return none
   | _ => return none
 
