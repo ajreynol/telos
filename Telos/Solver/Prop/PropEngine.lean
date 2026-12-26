@@ -584,7 +584,9 @@ structure BaseClause where
 /-- The clauses given to the SAT solver. -/
 def baseClauses (p : PropState) : Option (Array BaseClause) :=
   let proofs := p.eng.ee.strings.factProofs
-  let fill (j : Option SatProof.Just) : Uf.EE.PCM (Option SatProof.Just) := match j with
+  -- (without internal facts of strings, no proof has a hole)
+  let noHoles := proofs.isEmpty
+  let fill (j : Option SatProof.Just) : Uf.EE.PCM (Option SatProof.Just) := if noHoles then pure j else match j with
     | some (.theory A q) => do return (← (Uf.EE.fillHoles proofs q).run).map (SatProof.Just.theory A ·)
     | j => pure j
   let fillAux (aux : Array (Array Node × Option SatProof.Just)) : Uf.EE.PCM (Array (Array Node × Option SatProof.Just)) :=
