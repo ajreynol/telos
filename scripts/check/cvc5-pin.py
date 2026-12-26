@@ -28,6 +28,7 @@ warnings, or failures with `--strict`.
 import argparse
 import subprocess
 import sys
+import time
 import urllib.request
 from pathlib import Path
 
@@ -51,11 +52,14 @@ def cvc5_file(src, repository, rev, path):
         return cvc5pin.git_show(src, rev, path)
     owner_repo = repository.removeprefix("https://github.com/").removesuffix(".git")
     url = f"https://raw.githubusercontent.com/{owner_repo}/{rev}/{path}"
-    try:
-        with urllib.request.urlopen(url, timeout=30) as r:
-            return r.read().decode()
-    except OSError:
-        return None
+    for wait in (2, 8, None):  # (a request can fail for a moment)
+        try:
+            with urllib.request.urlopen(url, timeout=30) as r:
+                return r.read().decode()
+        except OSError:
+            if wait is None:
+                return None
+            time.sleep(wait)
 
 
 def main():
