@@ -260,21 +260,22 @@ listed with the most serious first.
     reads the file itself and compares, when telos is run through it. Lean
     proves that an answer then holds for the text of the file, so there neither
     the reader nor `Node.toEo` has to be trusted to interpret the text. What has
-    to be is [Noesis's specification](https://github.com/ajreynol/noesis/blob/c5087552d456049a4a5a9cfe9bdf5f6c699aa477/docs/frontend.md#10-what-has-to-be-trusted),
+    to be is [Noesis's specification](https://github.com/ajreynol/noesis/blob/5fe15dfbc78c29341a90b0de2c8a5727c0ab7cd2/docs/frontend.md#10-what-has-to-be-trusted),
     Logos's semantics, and the UTF-8 decoding of the file. `telos FILE` does not
     run Noesis.
 - **To close it:** prove the reader correct against Noesis's specification of
-  SMT-LIB, so that no comparison is needed. [Noesis plans this](https://github.com/ajreynol/noesis/blob/c5087552d456049a4a5a9cfe9bdf5f6c699aa477/docs/spec.md#what-comes-next).
-  Nothing in the reader's code stands in the way: it uses no `partial` function,
-  about which Lean could prove nothing (`TelosTests/ReaderTotal.lean` checks
-  this).
-  - Done: the first step, from the characters to S-expressions. `Lex.readSexps_eq`
-    ([`Core/Sexp.lean`](verification/TelosProofs/Core/Sexp.lean)) says, for every
-    text, what `readSexps` reads, as a recursive function on the characters. That
-    this is what SMT-LIB's grammar says is for Noesis to state.
-  - Left: the steps from S-expressions to the script (`prepareScript`) and to
-    terms (`Elab.lean`). Until they are proven, the theorems about answers still
-    start from the script as telos read it.
+  SMT-LIB, so that no comparison is needed.
+  - Done, in Noesis: [the reader is correct](https://github.com/ajreynol/noesis/blob/5fe15dfbc78c29341a90b0de2c8a5727c0ab7cd2/docs/spec.md#teloss-parser)
+    for texts without definitions and datatypes, and without some rarer features
+    that are listed there. The proof is about telos `70accb0`; a change of the
+    reader needs a change of the proof. telos does not depend on Noesis, so its
+    own theorems still start from the script as telos read it.
+  - The proof starts from `Lex.readSexps_eq`
+    ([`Core/Sexp.lean`](verification/TelosProofs/Core/Sexp.lean)), which says, for
+    every text, what `readSexps` reads, as a recursive function on the characters.
+  - Left: definitions, datatypes and those features. Nothing in the reader's code
+    stands in the way: it uses no `partial` function, about which Lean could prove
+    nothing (`TelosTests/ReaderTotal.lean` checks this).
 
 ### Printed models
 

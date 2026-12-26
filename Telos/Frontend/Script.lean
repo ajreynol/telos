@@ -482,7 +482,6 @@ def prepareScript (input : String) : Except String Prepared := do
   let ss ← Profile.time "frontend" (fun _ => "desugar") fun _ => desugar ss
   let mut decls := #[]
   let mut consts : Array String := #[]
-  let mut typeDeclared := false
   let mut dts : Array (String × DtDeclared) := #[]
   -- the sources of the terms read (assertions, queries, the terms of
   -- `get-value`, the declared constants), in order
@@ -553,16 +552,11 @@ def prepareScript (input : String) : Except String Prepared := do
           items := items.push (.value, sexpText t)
         cmds := cmds.push (.inr (false, is))
       | .expr [.atom "declare-const", .atom x, ty] =>
-        -- a sort (Eunoia's `(declare-const x Type)`), unless `Type` is a sort the
-        -- script declared, as Logos's parser reads it then: its constants are
-        -- numbered with the others (`constName`)
-        let isSort := (ty matches .atom "Type") && !typeDeclared
+        consts := consts.push x
         direct := direct.push (.cmd s)
-        if isSort then typeDeclared := typeDeclared || x == "Type" else consts := consts.push x
         decls := decls.push (sexpText s)
         symbols := symbols.push { names := [x], decl := sexpText (.expr [.atom "declare-fun", .atom x, .expr [], ty]) }
-        if !isSort then
-          items := items.push (.decl, x)
+        items := items.push (.decl, x)
       | .expr [.atom "declare-fun", .atom x, .expr args, ret] =>
         consts := consts.push x
         direct := direct.push (.cmd s)
@@ -573,7 +567,6 @@ def prepareScript (input : String) : Except String Prepared := do
         items := items.push (.decl, x)
       | .expr [.atom "declare-sort", .atom x, _] =>
         direct := direct.push (.cmd s)
-        typeDeclared := typeDeclared || x == "Type"
         let src := sexpText s
         decls := decls.push src
         symbols := symbols.push { names := [x], decl := src }
@@ -686,7 +679,10 @@ def readScript (input : String) (cvc5Output : Bool := false) : Except String Scr
   let p ← prepareScript input
   match Profile.time "frontend" (fun _ => "read terms") fun _ =>
       (Elab.readInputs p.inputs).run { cvc5Output } with
-  | .ok reads st => return p.build reads st
+  | .ok reads st =>
+    -- the items and the nodes are paired by their places (`Prepared.build`)
+    if reads.size != p.items.size then throw "internal error: the terms read are not those of the script"
+    return p.build reads st
   | .error e _ => throw e
 
 end Telos.Frontend

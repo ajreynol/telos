@@ -211,7 +211,7 @@ fuzzing on cvc5's traces tests.
 Suppose a script asserts `p` and `(not q)` for two Boolean constants. If a
 reader mistook `q` for `p`, the solver could correctly refute the assertions
 it received even though the script is satisfiable.
-[Noesis tests this case](https://github.com/ajreynol/noesis/blob/c5087552d456049a4a5a9cfe9bdf5f6c699aa477/probes/telos/SolverTests.lean#L204)
+[Noesis tests this case](https://github.com/ajreynol/noesis/blob/5fe15dfbc78c29341a90b0de2c8a5727c0ab7cd2/probes/telos/SolverTests.lean#L204)
 by passing in a different parsed script.
 
 Noesis reads the SMT-LIB text independently. Before preprocessing, it
@@ -222,29 +222,33 @@ call before solving. An assertion that telos could not read does too
 [`Correct.lean`](TelosProofs/Solver/Correct.lean)).
 
 For scripts with one query, Lean proves
-[two results about `Noesis.TelosTheories.solve`](https://github.com/ajreynol/noesis/blob/c5087552d456049a4a5a9cfe9bdf5f6c699aa477/probes/telos/TelosTheories.lean#L102-L107).
+[two results about `Noesis.TelosTheories.solve`](https://github.com/ajreynol/noesis/blob/5fe15dfbc78c29341a90b0de2c8a5727c0ab7cd2/probes/telos/TelosTheories.lean#L146-L151).
 
 - `sat` means some well-formed Logos model satisfies every assertion in the
   text.
 - `unsat` means every assertion in the text has a value in every such model,
   and none satisfies them all.
 
-They [cover](https://github.com/ajreynol/noesis/blob/c5087552d456049a4a5a9cfe9bdf5f6c699aa477/docs/spec.md#theories-through-logos)
+They [cover](https://github.com/ajreynol/noesis/blob/5fe15dfbc78c29341a90b0de2c8a5727c0ab7cd2/docs/spec.md#theories-through-logos)
 Booleans, integers, reals, functions, arrays, bit-vectors, strings, sequences,
 sets, tuples, datatypes and quantifiers, with the meaning that Logos gives the
 operators. For Booleans and integers alone,
-[a second pair of theorems](https://github.com/ajreynol/noesis/blob/c5087552d456049a4a5a9cfe9bdf5f6c699aa477/docs/spec.md#telos-solving) uses a
+[a second pair of theorems](https://github.com/ajreynol/noesis/blob/5fe15dfbc78c29341a90b0de2c8a5727c0ab7cd2/docs/spec.md#telos-solving) uses a
 meaning that Noesis defines itself, without Logos.
 
 An error or `unknown` gives no verdict. The theorems do not cover printed
 models or proofs. The `telos --check-proof` option checks exported proofs with
 Kairos and does not run Noesis.
 
-**How often the two agree.** On 2026-12-25, of the 2,257 problems in cvc5's
-`regress0` and `regress1` that its safe mode accepts, Noesis and telos read
-2,207 the same. Noesis gives no answer for the others: it refuses 35 of them,
-both refuse 10, telos refuses one, three are too large to compare, and one is
-read differently but with the same meaning.
+**How often the two agree.** On 2026-12-26, of the 2,263 problems in cvc5's
+`regress0` and `regress1` that its safe mode accepts, Noesis and telos `70accb0`
+read 2,208 the same. Noesis gives no answer for the others: it refuses 34 of
+them, both refuse 18, and three are too large to compare.
+
+**A theorem in place of the comparison.** Noesis also proves
+[telos's reader correct](https://github.com/ajreynol/noesis/blob/5fe15dfbc78c29341a90b0de2c8a5727c0ab7cd2/docs/spec.md#teloss-parser)
+for texts without definitions and datatypes, and without some rarer features
+that are listed there. `solve` does not use this theorem yet.
 
 **Reproducing the result.** Build `TelosFull` as below. Then, in a checkout of
 Noesis:
@@ -254,9 +258,9 @@ lake build Noesis noesis
 probes/telos/run.sh /path/to/telos/verification theories solve problem.smt2
 ```
 
-Noesis `c508755` was tested with telos `26f8a9e` and needs one change for this
-checkout: its proof of `solve_assertions_ok` follows an older version of telos's
-reader, and can use `readScript_assertions_read` instead.
+Noesis `5fe15df` was tested with telos `70accb0`. Its proof about the reader
+follows the reader's code, so it needs changes for a checkout in which that has
+changed since.
 
 ## Checking the proofs
 

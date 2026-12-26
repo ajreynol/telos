@@ -51,7 +51,7 @@ def readSexps (input : String) : Except String (List Sexp) := do
     | ';' =>
       while let some d := pos.get? do
         pos := pos.next!
-        if d == '\n' then break
+        if d == '\n' || d == '\r' then break
     | '(' =>
       parents := items :: parents
       items := []

@@ -102,6 +102,24 @@ private def numerals (logic t expected : String) : Bool :=
   read true "(= x (* (- 1) (/ (- 3) 2) (- 1.0)))" == read false "(= x (* -1/1 -3/2 -1/1))" &&
   read false "(= x (- 1))" == read false "(= x (to_real (- 1)))"
 
+-- `Type` is no sort unless the script declares it, as in cvc5; and the terms are
+-- those of the script when it does
+#guard (readScript "(declare-const x Type)(assert true)").toOption.isNone
+#guard ["(declare-datatypes ((Type 0)) (((a) (b))))", "(declare-datatype Type ((a) (b)))",
+    "(declare-sort Type 0)", "(define-sort Type () Int)"].all fun decl =>
+  nodes s!"{decl}(declare-const x Type)(declare-const p Bool)(assert (not p))(assert false)" ==
+    nodes "(declare-const p Bool)(assert (not p))(assert false)"
+
+-- A variable has the sort that its name stands for where the variable is
+-- written: before the declaration of `Int` (in a logic without integers), or after it
+#guard
+  let all (body : String) := s!"(forall ((x Int) (y Int)) {body})"
+  let last := fun s => (nodes s!"(set-logic UF){s}").getLast?
+  let expected := last s!"(declare-sort Int 0)(assert {all "(= x y)"})"
+  expected.isSome &&
+  last s!"(assert {all "(= x x)"})(declare-sort Int 0)(assert {all "(= x y)"})" == expected &&
+  last s!"(define-fun g ((p Bool)) Bool {all "(or p (= x y))"})(declare-sort Int 0)(assert (g false))(assert {all "(= x y)"})" == expected
+
 -- Shadowing alone keeps the source name, even when Logos chooses x!2.
 private def shadowing := "
 (assert (forall ((x Int) (x!1 Int)) (exists ((x Int)) (= x x!1))))

@@ -26,6 +26,11 @@ private def readerAgrees (text : String) : Bool :=
   "(|a ; ( )| \"x\"\"λ\" \"\"\"\" ||) ; end", "(\tλ) )", "((λ); )",
   "\"λ\"\"", "(|unclosed", ")", "((", "a|b|c;end"].all readerAgrees
 
+-- A comment ends at the first line feed or carriage return, as SMT-LIB says
+-- (Logos and cvc5 skip to the line feed, and `(b)` with it).
+#guard (readSexps "(a) ; c\r(b) ; d\r\n(c) ; \"|\r").toOption ==
+  some [.expr [.atom "a"], .expr [.atom "b"], .expr [.atom "c"]]
+
 -- Explicit definitions precede inferred ones, including when a dropped
 -- lemma is recovered from an instantiation earlier in the trace.
 #guard Id.run do

@@ -182,9 +182,10 @@ structure State where
   declaredSorts : Array (String × Nat) := #[]
   /-- The nodes built, so that equal nodes are shared. -/
   interned : Std.HashMap Key Node := {}
-  /-- The bound variables built, by name and sort as written (built once, as
-  `Entry.cons`). -/
-  bvars : Std.HashMap (String × String) Node := {}
+  /-- The bound variables built, by name, sort as written, and the number of
+  commands before the place where it is written: a later declaration may give the
+  sort's name another meaning (built once, as `Entry.cons`). -/
+  bvars : Std.HashMap (String × String × Nat) Node := {}
   /-- The parametric blocks. -/
   templates : Array Template := #[]
   /-- The instances of parametric datatypes built, by block, datatype and
@@ -956,7 +957,7 @@ def quant (upto : Nat) (locals : Scope) (k : Kind) (vs : List Sexp) (body : Sexp
   for v in vs do
     let .expr [.atom x, ty] := v | throw s!"bad variable {sexpText v}"
     let x ← symbol x
-    let key := (varName x, sexpText ty)
+    let key := (varName x, sexpText ty, upto)
     let bv ← match (← get).bvars[key]? with
       | some bv => pure bv
       | none => do
@@ -1205,9 +1206,6 @@ where declare (upto : Nat) : M (Option Node) := do
     modify fun st => { st with realNumerals := real }
     return none
   | .expr [.atom "declare-const", .atom x, ty] =>
-    if (ty matches .atom "Type") && ((← get).globals.find? "Type").isNone then
-      declareSort x 0
-      return none
     let n ← intern (.var x (← readSort upto {} ty))
     bind x (.term n)
     return some n

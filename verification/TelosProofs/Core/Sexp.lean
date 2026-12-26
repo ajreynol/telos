@@ -14,10 +14,10 @@ namespace Telos.Lex
 
 open String
 
-/-- What is after the line of a comment. -/
+/-- What is after the line of a comment, which ends at a line feed or a carriage return. -/
 def afterLine : List Char → List Char
   | [] => []
-  | c :: cs => if c == '\n' then cs else afterLine cs
+  | c :: cs => if c == '\n' || c == '\r' then cs else afterLine cs
 
 /-- What is up to the closing quote `q`, with it, and what is after it: `""` is no
 closing quote. -/
@@ -145,13 +145,13 @@ theorem forIn_loop {ε β : Type} (f : Unit → β → Except ε (ForInStep β))
 
 theorem line_loop {s : String} {f : Unit → s.Pos → Except String (ForInStep s.Pos)}
     (h0 : ∀ p, p.get? = none → f () p = .ok (.done p))
-    (h1 : ∀ p d, p.get? = some d → f () p = if d == '\n' then .ok (.done p.next!) else .ok (.yield p.next!)) :
+    (h1 : ∀ p d, p.get? = some d → f () p = if d == '\n' || d == '\r' then .ok (.done p.next!) else .ok (.yield p.next!)) :
     ∀ (cs : List Char) (p : s.Pos) (a : List Char), At p a cs →
       ∃ q a', forIn Lean.Loop.mk p f = .ok q ∧ At q a' (afterLine cs)
   | [], p, a, h => ⟨p, a, by rw [forIn_loop, h0 p h.get_nil], h⟩
   | c :: cs, p, a, h => by
     rw [forIn_loop, h1 p c h.get_cons, afterLine]
-    by_cases hc : (c == '\n') = true
+    by_cases hc : (c == '\n' || c == '\r') = true
     · exact ⟨p.next!, _, by simp [hc], by simpa [hc] using h.next⟩
     · simpa [hc] using line_loop h0 h1 cs _ _ h.next
 
@@ -254,7 +254,7 @@ theorem readSexps_eq (s : String) : (readSexps s).toOption = readChars [] [] s.t
       by_cases h1 : c = ';'
       · subst h1
         have ⟨q, a', hq, hq'⟩ := line_loop (s := s) (f := fun _ r => match r.get? with
-            | some d => if (d == '\n') = true then .ok (.done r.next!) else .ok (.yield r.next!)
+            | some d => if (d == '\n' || d == '\r') = true then .ok (.done r.next!) else .ok (.yield r.next!)
             | _ => .ok (.done r)) (by intro p h; simp [h]) (by intro p d h; simp [h]) cs _ _ hnx
         have : f () (ps, is, p) = .ok (.yield (ps, is, q)) := by
           rw [← hf]; simp only [h.get_cons, hw]; erw [hq]; rfl
