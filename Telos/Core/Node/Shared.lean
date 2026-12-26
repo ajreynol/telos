@@ -45,7 +45,7 @@ where
 /-- `n` rebuilt bottom up: each application `.app op cs` becomes `f op cs'` for
 its children rebuilt `cs'`; other nodes are kept. The results are interned:
 equal results are the same in memory. -/
-partial def rebuild (f : Op → Array Node → Node) (n : Node) : Node :=
+def rebuild (f : Op → Array Node → Node) (n : Node) : Node :=
   (go n).run' ({}, {})
 where
   /-- With the results by node, and the results themselves. -/
@@ -53,13 +53,15 @@ where
     match n with
     | .app op cs =>
       if let some r := (← get).1[(⟨n⟩ : Key)]? then return r
-      let r := f op (← cs.mapM go)
+      let r := f op (← cs.attach.mapM fun ⟨c, _⟩ => go c)
       let r := match (← get).2[(⟨r⟩ : Key)]? with
         | some r' => r'
         | none => r
       modify fun (m, i) => (m.insert ⟨n⟩ r, i.insert ⟨r⟩ r)
       return r
     | n => return n
+  termination_by sizeOf n
+  decreasing_by simp_wf; have := Array.sizeOf_lt_of_mem ‹_ ∈ _›; omega
 
 end Node
 

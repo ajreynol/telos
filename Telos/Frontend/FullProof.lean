@@ -614,8 +614,8 @@ def fullSteps (sc : Script) (u : Preprocess.UserOptions) (out : List Node) (r : 
   let concls := db.foldl (fun m d => m.insert d.pos (clauseNode d.lits)) {}
   return (st.steps, as.length, concls)
 
-/-- Ethos needs type ascriptions to resolve overloaded constructor names
-in testers. These ascriptions are specific to the full proof export. -/
+/-- Ethos needs type ascriptions to resolve overloaded constants, and overloaded
+constructor names in testers. These ascriptions are specific to the full proof export. -/
 private def refutationNames (sc : Script) : Eunoia.Names := Id.run do
   let mut seen : Std.HashSet String := {}
   let mut overloaded : Std.HashSet String := {}

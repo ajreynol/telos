@@ -184,7 +184,7 @@ private def renames (script expected : String) (warned : List String) : Bool :=
 (declare-fun g (Int Int) Int)
 (assert ((_ is cons) (v t)))
 (assert (= ((_ update hd) (v t) 3) (cons (g 1) (as nil L))))
-(assert (= e (as A E2) A))
+(assert (= e (as A E2)))
 (assert (= (g 1 2) (g 3)))
 "
 
@@ -223,4 +223,76 @@ private def renames (script expected : String) (warned : List String) : Bool :=
 (assert (= (val (some 1)) (val (as none (Option Int)))))
 (assert ((_ is some) ((as some (Option Bool)) true)))
 (assert (= f g))
+"
+
+/-! ## Names declared more than once
+
+As in cvc5, a use has one meaning, or is refused; and a definition means what it
+does where it is written. (Logos's parser takes the latest declaration that
+fits.) -/
+
+private def eq (a b : Node) : Node := .app (.kind .EQUAL) #[a, b]
+private def c (T : TypeNode) : Node := .var "c" T
+private def int (n : Int) : Node := .const (.integer n)
+private def real (n : Int) : Node := .const (.rational n)
+
+-- an ascription tells which constant is meant
+#guard nodes "
+(declare-const c Int) (declare-const c Real) (declare-const c Bool)
+(assert (= (as c Int) 1)) (assert (= (as c Real) 1.0)) (assert (as c Bool))
+(assert (forall ((c Bool)) c))
+" == [eq (c .integer) (int 1), eq (c .real) (real 1), c .boolean,
+  .app (.kind .FORALL) #[.app (.kind .BOUND_VAR_LIST) #[.boundVar "c" .boolean], .boundVar "c" .boolean]]
+#guard nodes "(declare-const c Int) (declare-const c Real) (assert (= c 1))" == []
+#guard nodes "(declare-datatype E ((A) (B))) (declare-datatype F ((A) (C))) (assert (= A A))" == []
+
+-- a numeral is an integer where a function takes one, whichever is declared last
+#guard ["(declare-fun f (Int) Int) (declare-fun f (Real) Int)",
+    "(declare-fun f (Real) Int) (declare-fun f (Int) Int)"].all fun ds =>
+  let f (T : TypeNode) (a : Node) : Node := .app (.node .APPLY_UF (.var "f" (.function T .integer))) #[a]
+  nodes (ds ++ "(assert (= (f 5) (f 5.0)))") == [eq (f .integer (int 5)) (f .real (real 5))]
+
+-- a later declaration does not change a definition before it
+#guard nodes "
+(declare-const c Int) (define-fun p ((x Int)) Bool (= x c)) (declare-const c Real) (assert (p 1))
+" == [eq (int 1) (c .integer)]
+#guard nodes "(define-fun p ((x Int)) Bool (= x y)) (declare-const y Int) (assert (p 1))" == []
+
+-- refused: a declaration given twice, a second definition, a definition that
+-- uses itself, a sort declared later, and instances without end
+#guard ["(declare-const c Int) (declare-const c Int)",
+    "(declare-fun f (Int) Int) (declare-fun f (Int) Real)",
+    "(declare-const c Int) (define-fun c () Real 1.0)",
+    "(define-fun f ((x Int)) Int 1) (define-fun f ((x Bool)) Int 1)",
+    "(define-fun f ((x Int)) Int 1) (declare-fun f (Bool) Int)",
+    "(declare-fun f (Int) Int) (define-fun f ((x Int)) Int (f x))",
+    "(declare-datatype A (par (X) ((a (f (B X)))))) (declare-datatype B (par (X) ((b (g (A X))) (z))))
+     (declare-const x (A Int))",
+    "(declare-datatype A (par (X) ((a (f (A (A X)))) (n)))) (declare-const x (A Int))"].all fun s =>
+  readScript s matches .error _
+
+-- a definition is read once for the same arguments and enclosing quantifier: these
+-- 40, each using the one before it twice, would not end otherwise
+#guard
+  let ds := (List.range 40).map fun i => s!"(define-fun f{i + 1} ((x Int)) Int (* (f{i} x) (f{i} x)))"
+  (nodes ("(define-fun f0 ((x Int)) Int (+ x 1))" ++ String.join ds ++
+    "(assert (forall ((y Int)) (exists ((z Int)) (= (f40 y) (f40 z)))))")).length == 1
+-- (the quantifiers tell which variables the body must not capture)
+#guard nodes "
+(define-fun p ((z Int)) Bool (exists ((x Int)) (= z x)))
+(declare-const c Int)
+(assert (and (p c) (forall ((x Int)) (and (p c) (p x))) (forall ((y Int)) (p y))))
+" == nodes "
+(declare-const c Int)
+(assert (and (exists ((x Int)) (= c x)) (forall ((x Int)) (and (exists ((x Int)) (= c x)) (exists ((x!1 Int)) (= x x!1))))
+  (forall ((y Int)) (exists ((x Int)) (= y x)))))
+"
+
+-- a numeral bound by a `let` has the type of the place it is used in
+#guard nodes "
+(declare-const n Int) (declare-const r Real)
+(assert (let ((x 5) (y (- 3))) (let ((x y) (z x)) (and (= n x z) (= r x) (exists ((x Bool)) x)))))
+" == nodes "
+(declare-const n Int) (declare-const r Real)
+(assert (and (= n (- 3) 5) (= r (- 3)) (exists ((x Bool)) x)))
 "

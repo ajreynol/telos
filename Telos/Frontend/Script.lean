@@ -181,8 +181,9 @@ SMT-LIB notations that cvc5 reads, written as what Logos's parser reads, before
 the script is read (`desugar`): `define-sort` (a sort macro, expanded),
 `define-const` (a `define-fun`), a term named by `(! t :named n)` outside
 binders (`n` is then a `define-fun` after the command), a quoted symbol `|x|`
-of a simple symbol `x` (`x`), `(as c T)` of a Boolean or a declared symbol (`c`), and cvc5's legacy
-tester `(is-C t)` of a constructor `C` (`((_ is C) t)`). -/
+of a simple symbol `x` (`x`), `(as c T)` of a Boolean or of a declared symbol
+that is not overloaded (`c`), and cvc5's legacy tester `(is-C t)` of a
+constructor `C` (`((_ is C) t)`). -/
 
 /-- A sort macro (`define-sort`): its name, its parameters and its body, in which
 the macros before it are expanded. -/
@@ -279,36 +280,35 @@ def unquote (a : String) : String :=
   else a
 
 /-- The terms named by `(! t :named n)` in `s`, outside binders. -/
-partial def namedTerms (s : Sexp) : List (String × Sexp) :=
-  match s with
+def namedTerms : Sexp → List (String × Sexp)
   | .expr [.atom "!", t, .atom ":named", .atom n] => namedTerms t ++ [(n, t)]
-  | .expr (.atom q :: _) => if ["forall", "exists", "let", "lambda"].contains q then [] else
-      match s with
-      | .expr xs => xs.flatMap namedTerms
-      | _ => []
-  | .expr xs => xs.flatMap namedTerms
+  | .expr xs =>
+    let binder := match xs.head? with
+      | some (.atom q) => ["forall", "exists", "let", "lambda"].contains q
+      | _ => false
+    if binder then [] else xs.attach.flatMap fun ⟨x, _⟩ => namedTerms x
   | _ => []
 
 /-- The term notations above, in `s`, with the constructors `cons` (a legacy
-tester `is-C` is one only if `is-C` is not a declared symbol). -/
-partial def termNotations (cons : List String) (declared : List String := []) : Sexp → Sexp
+tester `is-C` is one only if `is-C` is not a declared symbol). An ascription of
+one of the constants `declared` is dropped, which are not overloaded: that of an
+overloaded one tells which it is. -/
+def termNotations (cons : List String) (declared : String → Bool) : Sexp → Sexp
   | .atom a => .atom (unquote a)
-  | .expr [.atom "as", .atom b, .atom "Bool"] => if b == "true" || b == "false" then .atom b
-      else if declared.contains (unquote b) then .atom (unquote b)
-      else .expr [.atom "as", .atom b, .atom "Bool"]
   | .expr [.atom "as", .atom c, T] =>
-    if declared.contains (unquote c) then .atom (unquote c) else .expr [.atom "as", .atom (unquote c), T]
+    if declared (unquote c) || ((T matches .atom "Bool") && (c == "true" || c == "false")) then .atom (unquote c)
+    else .expr [.atom "as", .atom (unquote c), T]
   | .expr (.atom h :: args) =>
-    let args := args.map (termNotations cons declared)
+    let args := args.attach.map fun ⟨x, _⟩ => termNotations cons declared x
     let c := (h.drop 3).toString
     if h.startsWith "is-" && cons.contains c then
       .expr (.expr [.atom "_", .atom "is", .atom c] :: args)
     else .expr (.atom (unquote h) :: args)
-  | .expr xs => .expr (xs.map (termNotations cons declared))
+  | .expr xs => .expr (xs.attach.map fun ⟨x, _⟩ => termNotations cons declared x)
 
 /-- `s` with the atoms of `σ` replaced (under binders that do not rebind
 them). -/
-partial def substAtoms (σ : List (String × Sexp)) : Sexp → Sexp
+def substAtoms (σ : List (String × Sexp)) : Sexp → Sexp
   | .atom a => match σ.find? (·.1 == a) with
     | some (_, t) => t
     | none => .atom a
@@ -318,33 +318,35 @@ partial def substAtoms (σ : List (String × Sexp)) : Sexp → Sexp
         | .expr (.atom x :: _) => some x
         | _ => none
       let σ' := σ.filter fun (x, _) => !bound.contains x
-      let bs := if q != "let" then bs else bs.map fun
-        | .expr [x, t] => .expr [x, substAtoms σ t]
-        | b => b
+      let bs := if q != "let" then bs else bs.attach.map fun ⟨b, h⟩ => match b, h with
+        | .expr [x, t], _ => .expr [x, substAtoms σ t]
+        | b, _ => b
       .expr [.atom q, .expr bs, substAtoms σ' body]
-    else .expr [.atom q, .expr (bs.map (substAtoms σ)), substAtoms σ body]
-  | .expr xs => .expr (xs.map (substAtoms σ))
+    else .expr [.atom q, .expr (bs.attach.map fun ⟨x, _⟩ => substAtoms σ x), substAtoms σ body]
+  | .expr xs => .expr (xs.attach.map fun ⟨x, _⟩ => substAtoms σ x)
+termination_by s => sizeOf s
+decreasing_by all_goals sexp_decreasing
 
 /-- `s` without the names of its terms (`(! t :named n)`). -/
-partial def stripNames : Sexp → Sexp
+def stripNames : Sexp → Sexp
   | .expr [.atom "!", t, .atom ":named", .atom _] => stripNames t
-  | .expr xs => .expr (xs.map stripNames)
+  | .expr xs => .expr (xs.attach.map fun ⟨x, _⟩ => stripNames x)
   | a => a
 
 /-- `s` without any annotation but those of quantifiers (their patterns). -/
-partial def stripAttrs : Sexp → Sexp
+def stripAttrs : Sexp → Sexp
   | .expr [.atom q, .expr vs, .expr (.atom "!" :: t :: as)] =>
     if q == "forall" || q == "exists" then
       .expr [.atom q, .expr vs, .expr (.atom "!" :: stripAttrs t :: as)]
     else .expr [.atom q, stripAttrs (.expr vs), stripAttrs t]
   | .expr (.atom "!" :: t :: _) => stripAttrs t
-  | .expr xs => .expr (xs.map stripAttrs)
+  | .expr xs => .expr (xs.attach.map fun ⟨x, _⟩ => stripAttrs x)
   | a => a
 
 /-- The atoms of `s`, counted. -/
-partial def countAtoms (m : Std.HashMap String Nat) : Sexp → Std.HashMap String Nat
+def countAtoms (m : Std.HashMap String Nat) : Sexp → Std.HashMap String Nat
   | .atom a => m.alter a fun k => some (k.getD 0 + 1)
-  | .expr xs => xs.foldl countAtoms m
+  | .expr xs => xs.attach.foldl (fun m ⟨x, _⟩ => countAtoms m x) m
 
 /-- The constructors a datatype declaration declares. -/
 def declaredCons : Sexp → List String
@@ -370,7 +372,8 @@ def desugar (ss : List Sexp) : Except String (List Sexp) := do
   -- the symbols `is-C` the script declares (not legacy testers)
   let mut userIs : List String := []
   let mut out : Array Sexp := #[]
-  let mut declared : List String := []
+  -- the symbols, and whether each is a constant that is not overloaded
+  let mut declared : Std.HashMap String Bool := {}
   let atoms : Std.HashMap String Nat := ss.foldl countAtoms {}
   for s in ss do
     if let .expr [.atom "set-logic", .atom l] := s then sorts := sortsOf l
@@ -392,13 +395,16 @@ def desugar (ss : List Sexp) : Except String (List Sexp) := do
     | _ => pure ()
     match s with
     | .expr (.atom d :: .atom x :: _) =>
-      if d == "declare-fun" || d == "declare-const" then declared := unquote x :: declared
+      let isConst := d == "declare-fun" || d == "declare-const"
+      if isConst || d == "define-fun" || d == "define-const" then
+        declared := declared.alter (unquote x) fun k => some (isConst && k.isNone)
     | _ => pure ()
-    let s := termNotations (cons.filter (!userIs.contains ·)) declared (← expandSorts macros s)
+    let s := termNotations (cons.filter (!userIs.contains ·)) (declared.getD · false) (← expandSorts macros s)
     let s := match s with
       | .expr [.atom "define-const", n, ty, t] => .expr [.atom "define-fun", n, .expr [], ty, t]
       | s => s
     cons := cons ++ declaredCons s
+    declared := declared.insertMany ((declaredCons s).map (·, false))
     -- the named terms of a command that are used, in it or (as definitions after
     -- it) in the next ones
     let names := match s with
@@ -414,6 +420,7 @@ def desugar (ss : List Sexp) : Except String (List Sexp) := do
       | .expr [.atom "define-fun", f, args, ty, t] => .expr [.atom "define-fun", f, args, ty, stripAttrs t]
       | s => s
     out := out.push s
+    declared := declared.insertMany (names.map fun (n, _) => (n, false))
     for (n, t) in names do
       out := out.push (.expr [.atom "define-fun", .atom n, .expr [], .atom "Bool", stripAttrs t])
   return out.toList
@@ -423,10 +430,10 @@ where
 
 /-- `(and t)`, `(or t)`, `(+ t)` and `(* t)` written as `t`, as cvc5's parser
 reads them (Logos's would read `(and t true)`, which telos does not). -/
-partial def unaryOps : Sexp → Sexp
+def unaryOps : Sexp → Sexp
   | .expr [.atom op, t] =>
     if ["and", "or", "+", "*"].contains op then unaryOps t else .expr [.atom op, unaryOps t]
-  | .expr xs => .expr (xs.map unaryOps)
+  | .expr xs => .expr (xs.attach.map fun ⟨x, _⟩ => unaryOps x)
   | a => a
 
 /-! ## cvc5's numerals
@@ -479,23 +486,69 @@ def realAtom (q : Rat) : Sexp := .atom s!"{q.num}/{q.den}"
 /-- The operators whose arguments have one arithmetic type. -/
 def arithOps : List String := ["+", "-", "*", "<", "<=", ">", ">=", "=", "distinct", "abs"]
 
+/-- A declared symbol: the type of its results (`other` if overloaded with
+different ones), and the types of the arguments of each of its declarations. -/
+structure NumDecl where
+  ret : NumTy
+  args : List (List NumTy)
+
+/-- Is a numeral a real as the `i`-th of `n` arguments of the symbol? If one of
+its declarations takes an integer there, it is an integer, as cvc5 reads it. -/
+def NumDecl.realArg (d : NumDecl) (n i : Nat) : Bool :=
+  let is (T : NumTy) : Bool := d.args.any fun as => as.length == n && as[i]? == some T
+  is .real && !is .int
+
+/-- What a name is bound to: a term of some type, or a numeral (by a `let`),
+which `cvc5Numerals` puts in its places. -/
+inductive NumLocal where
+  | term (T : NumTy)
+  | numeral (t : Sexp)
+  deriving Inhabited
+
 /-- Numerical types of script declarations and the current binder scope. The
 scope is a persistent map: an input may nest thousands of `let`s (QF_BV/sage),
 whose scopes share all but their own bindings. -/
 structure NumEnv where
-  globals : Std.HashMap String NumTy := {}
-  locals : NameMap NumTy := {}
+  globals : Std.HashMap String NumDecl := {}
+  locals : NameMap NumLocal := {}
+  /-- Whether a numeral may be bound (else `numeral?` need not look for one). -/
+  numerals : Bool := false
 
 def NumEnv.lookup (e : NumEnv) (x : String) : Option NumTy :=
-  (e.locals.find? x).orElse fun _ => e.globals[x]?
+  match e.locals.find? x with
+  | some (.term T) => some T
+  | some (.numeral _) => some .int
+  | none => e.globals[x]?.map (·.ret)
 
 /-- Bind `x`, hiding an outer binding of it. -/
 def NumEnv.bindLocal (e : NumEnv) (x : String) (T : NumTy) : NumEnv :=
-  { e with locals := e.locals.insert x T }
+  { e with locals := e.locals.insert x (.term T) }
+
+/-- The numeral that a `let` binds to `x`. -/
+def NumEnv.numeral? (e : NumEnv) (x : String) : Option Sexp :=
+  if !e.numerals then none else
+  match e.locals.find? x with
+  | some (.numeral t) => some t
+  | _ => none
+
+/-- `s` with the numerals bound by `let`s in their places, where it may be a
+numeral or a rational literal (`ratLit?`) with them. -/
+def NumEnv.literal (e : NumEnv) : Sexp → Sexp
+  | .atom a => (e.numeral? a).getD (.atom a)
+  | .expr [.atom "-", a] => .expr [.atom "-", atom a]
+  | .expr [.atom "/", a, b] => .expr [.atom "/", minus a, minus b]
+  | s => s
+where
+  atom : Sexp → Sexp
+    | .atom a => (e.numeral? a).getD (.atom a)
+    | s => s
+  minus : Sexp → Sexp
+    | .expr [.atom "-", a] => .expr [.atom "-", atom a]
+    | s => atom s
 
 mutual
   /-- The arithmetic type of `s`, for the types `env` of the symbols. -/
-  partial def numTy (env : NumEnv) : Sexp → NumTy
+  def numTy (env : NumEnv) : Sexp → NumTy
     | .atom a =>
       if !a.isEmpty && a.all Char.isDigit then .int
       -- a decimal (`1.5`) or a fraction (`3/2`): digits with one `.` or `/`
@@ -517,7 +570,8 @@ mutual
         | t :: _ => numTy env t
         | _ => .other
       else if ["+", "-", "*", "abs"].contains h then
-        if args.any (numTy env · == .real) then .real else if args.isEmpty then .other else .int
+        if args.attach.any fun ⟨t, _⟩ => numTy env t == .real then .real
+        else if args.isEmpty then .other else .int
       else if h == "select" then match args with
         | a :: _ => match numTy env a with
           | .array _ e => e
@@ -528,98 +582,106 @@ mutual
         | _ => .other
       else (env.lookup h).getD .other
     | _ => .other
+  termination_by s => sizeOf s
+  decreasing_by all_goals sexp_decreasing
   /-- The symbols bound by a `let`. -/
-  partial def letEnv (env : NumEnv) (bs : List Sexp) : NumEnv :=
-    bs.foldl (fun e b => match b with
-      | .expr [.atom x, t] => e.bindLocal x (numTy env t)
-      | _ => e) env
+  def letEnv (env : NumEnv) (bs : List Sexp) : NumEnv :=
+    bs.attach.foldl (fun e ⟨b, h⟩ => match b, h with
+      | .expr [.atom x, t], _ => e.bindLocal x (numTy env t)
+      | _, _ => e) env
+  termination_by sizeOf bs
+  decreasing_by all_goals sexp_decreasing
 end
 
-/-- The key of the type of the `i`-th argument of a function. -/
-def argKey (f : String) (i : Nat) : String := s!"{f} {i}"
-
-/-- The types of the arguments of `f`, of sorts `args`, if one is `Real`. -/
-def argEnv (f : String) (args : List Sexp) : List (String × NumTy) :=
-  if args.any (· matches .atom "Real") then args.zipIdx.map fun (T, i) => (argKey f i, NumTy.ofSort T) else []
-
+/-- With the declaration of `name`, which may be overloaded. -/
 private def NumEnv.declare (e : NumEnv) (name : String) (args : List Sexp) (ret : Sexp) : NumEnv :=
-  let globals := e.globals.insert name (NumTy.ofSort ret)
-  { e with globals := (argEnv name args).foldr (fun (key, T) m => m.insert key T) globals }
+  let ret := NumTy.ofSort ret
+  let args := args.map NumTy.ofSort
+  { e with globals := e.globals.alter name fun
+      | none => some ⟨ret, [args]⟩
+      | some d => some ⟨if d.ret == ret then ret else .other, args :: d.args⟩ }
 
 /-- `s` with its numerals in positions of type `Real` written as real
 literals (SMT-LIB reads a numeral there as a real; CPC as an integer); `real`
 when `s` is in such a position. With `fold` (cvc5's output), its integer
 constants `(- n)` and rational constants `(/ a b)` are written as the literals
 they denote too. -/
-partial def cvc5Numerals (env : NumEnv) (fold real : Bool) (s : Sexp) : Sexp :=
-  let lit? : Option Rat := if fold then ratLit? s else (intLit? s).map (fun i => (i : Rat))
+def cvc5Numerals (env : NumEnv) (fold real : Bool) (s : Sexp) : Sexp :=
+  let lit := env.literal s
+  let lit? : Option Rat := if fold then ratLit? lit else (intLit? lit).map (fun i => (i : Rat))
   match lit? with
   | some q =>
     if real || q.den != 1 then realAtom q
-    else if fold then Sexp.atom (toString q.num) else s
+    else if fold then .atom (toString q.num) else lit
   | none =>
     match s with
-    | Sexp.expr (Sexp.atom h :: args) =>
-      if arithOps.contains h then
-        let realArgs := args.any (numTy env · == .real) ||
-          (real && ["+", "-", "*", "abs"].contains h)
-        Sexp.expr (Sexp.atom h :: args.map (cvc5Numerals env fold realArgs))
-      else if h == "/" then Sexp.expr (Sexp.atom h :: args.map (cvc5Numerals env fold true))
-      else if h == "to_real" then Sexp.expr (Sexp.atom h :: args.map (cvc5Numerals env fold false))
-      else if h == "select" || h == "store" then match args with
-        | a :: rest =>
-          -- the index, and the stored element, by the array's type
-          let (it, et) := match numTy env a with
-            | .array i e => (i, e)
-            | _ => (.other, .other)
-          let rest := rest.zipIdx.map fun (t, k) =>
-            cvc5Numerals env fold ((if k == 0 then it else et) == .real) t
-          Sexp.expr (Sexp.atom h :: cvc5Numerals env fold false a :: rest)
-        | [] => Sexp.expr [Sexp.atom h]
-      else if (env.lookup (argKey h 0)).isSome then
-        Sexp.expr (Sexp.atom h :: args.zipIdx.map fun (t, i) =>
-          cvc5Numerals env fold (env.lookup (argKey h i) == some .real) t)
+    | .expr (.atom h :: args) =>
+      let all (real : Bool) : List Sexp := args.attach.map fun ⟨t, _⟩ => cvc5Numerals env fold real t
+      if let some t := env.numeral? h then .expr (t :: all false)
+      else if arithOps.contains h then
+        .expr (.atom h :: all (args.any (numTy env · == .real) ||
+          (real && ["+", "-", "*", "abs"].contains h)))
+      else if h == "/" then .expr (.atom h :: all true)
+      else if h == "to_real" then .expr (.atom h :: all false)
+      else if h == "select" || h == "store" then
+        -- the index, and the stored element, by the array's type
+        let (it, et) := match args.head?.map (numTy env) with
+          | some (.array i e) => (i, e)
+          | _ => (.other, .other)
+        .expr (.atom h :: args.attach.zipIdx.map fun (⟨t, _⟩, k) =>
+          cvc5Numerals env fold (k != 0 && (if k == 1 then it else et) == .real) t)
+      else if let some d := env.globals[h]? then
+        let n := args.length
+        if d.args.any (·.contains .real) && (env.locals.find? h).isNone then
+          .expr (.atom h :: args.attach.zipIdx.map fun (⟨t, _⟩, i) =>
+            cvc5Numerals env fold (d.realArg n i) t)
+        else .expr (.atom h :: all false)
       else if h == "ite" then match args with
         | [c, t, e] =>
           let r := real || numTy env t == .real || numTy env e == .real
-          Sexp.expr [Sexp.atom h, cvc5Numerals env fold false c, cvc5Numerals env fold r t,
+          .expr [.atom h, cvc5Numerals env fold false c, cvc5Numerals env fold r t,
             cvc5Numerals env fold r e]
-        | _ => Sexp.expr (Sexp.atom h :: args.map (cvc5Numerals env fold false))
+        | _ => .expr (.atom h :: all false)
       else if h == "let" then match args with
-        | [Sexp.expr bs, body] =>
+        | [.expr bs, body] =>
           -- (a `let` that binds a name twice is left as it is, for the
-          -- elaborator to refuse: substituting would take one of the bindings)
-          let names := bs.filterMap fun b => match b with
-            | Sexp.expr [Sexp.atom x, _] => some x
+          -- elaborator to refuse: the numerals would hide one of the bindings)
+          let names := bs.filterMap fun
+            | .expr [.atom x, _] => some x
             | _ => none
-          if names.eraseDups.length != names.length then
-            Sexp.expr (Sexp.atom h :: args.map (cvc5Numerals env fold false)) else
+          if names.eraseDups.length != names.length then .expr (.atom h :: all false) else
           -- a numeral bound by the `let` is put in its places, where its type
           -- (`Int` or `Real`) is that of the place
-          let nums := bs.filterMap fun b => match b with
-            | Sexp.expr [Sexp.atom x, t] => if (intLit? t).isSome then some (x, t) else none
+          let nums := bs.filterMap fun
+            | .expr [.atom x, t] =>
+              let t := env.literal t
+              if (intLit? t).isSome then some (x, t) else none
             | _ => none
-          let bs := bs.filter fun b => match b with
-            | Sexp.expr [Sexp.atom x, _] => !nums.any (·.1 == x)
-            | _ => true
-          let body := if nums.isEmpty then body else substAtoms nums body
-          if bs.isEmpty then cvc5Numerals env fold real body else
-          let bs' := bs.map fun b => match b with
-            | Sexp.expr [Sexp.atom x, t] => Sexp.expr [Sexp.atom x, cvc5Numerals env fold false t]
-            | b => b
-          Sexp.expr [Sexp.atom h, Sexp.expr bs', cvc5Numerals (letEnv env bs) fold real body]
-        | _ => Sexp.expr (Sexp.atom h :: args.map (cvc5Numerals env fold false))
+          let bs' := bs.attach.filterMap fun ⟨b, h⟩ => match b, h with
+            | .expr [.atom x, t], _ =>
+              if nums.any (·.1 == x) then none
+              else some (.expr [.atom x, cvc5Numerals env fold false t])
+            | b, _ => some b
+          let env' := letEnv env bs
+          let env' := if nums.isEmpty then env' else { env' with
+            locals := nums.foldl (fun m (x, t) => m.insert x (.numeral t)) env'.locals
+            numerals := true }
+          let body := cvc5Numerals env' fold real body
+          if bs'.isEmpty then body else .expr [.atom h, .expr bs', body]
+        | _ => .expr (.atom h :: all false)
       else if h == "forall" || h == "exists" || h == "lambda" then match args with
-        | Sexp.expr vs :: rest =>
+        | .expr vs :: rest =>
           -- the bound variables, with their sorts
           let env' := vs.foldl (fun e v => match v with
-            | Sexp.expr [Sexp.atom x, ty] => e.bindLocal x (NumTy.ofSort ty)
+            | .expr [.atom x, ty] => e.bindLocal x (NumTy.ofSort ty)
             | _ => e) env
-          Sexp.expr (Sexp.atom h :: Sexp.expr vs :: rest.map (cvc5Numerals env' fold false))
-        | _ => Sexp.expr (Sexp.atom h :: args.map (cvc5Numerals env fold false))
-      else Sexp.expr (Sexp.atom h :: args.map (cvc5Numerals env fold false))
-    | Sexp.expr xs => Sexp.expr (xs.map (cvc5Numerals env fold false))
+          .expr (.atom h :: .expr vs :: rest.attach.map fun ⟨t, _⟩ => cvc5Numerals env' fold false t)
+        | _ => .expr (.atom h :: all false)
+      else .expr (.atom h :: all false)
+    | .expr xs => .expr (xs.attach.map fun ⟨x, _⟩ => cvc5Numerals env fold false x)
     | a => a
+termination_by sizeOf s
+decreasing_by all_goals sexp_decreasing
 
 /-- A datatype declaration as read: its constructors, each with its name and
 its selectors' names and declared types, and the names of its parameters. -/
@@ -630,6 +692,14 @@ structure DtDeclared where
 /-- The names of the constructors and selectors of a declaration. -/
 def DtDeclared.consNames (dd : DtDeclared) : List String :=
   dd.cons.toList.flatMap fun (c, ss) => c :: ss.toList.map (·.1)
+
+/-- With the constructors of a datatype, which a function may overload: a
+numeral stays an integer in a field of type `Int`. (One in a field of type `Real`
+is cast later, with the other terms there.) -/
+private def NumEnv.declareCons (e : NumEnv) (dd : DtDeclared) : NumEnv :=
+  dd.cons.foldl (fun e (c, sels) =>
+    let int := fun | (_, .atom "Int") => Sexp.atom "Int" | _ => .atom "other"
+    e.declare c (sels.toList.map int) (.atom "other")) e
 
 /-- The constructors of a datatype declaration, `((C (s T) …) …)`, or
 `(par (P …) ((C (s T) …) …))` for a parametric one. -/
@@ -662,10 +732,10 @@ def mkDtNames (dts : Array (String × DtDeclared)) (st : Elab.State) : DtNames :
 
 /-- The term has a macro with arguments as a value (not applied), or an element
 `@S_i` of a sort. -/
-partial def hasFnValue (macros : List String) : Sexp → Bool
+def hasFnValue (macros : List String) : Sexp → Bool
   | .atom a => macros.contains a || a.startsWith "@"
-  | .expr (.atom _ :: args) => args.any (hasFnValue macros)
-  | .expr xs => xs.any (hasFnValue macros)
+  | .expr (.atom _ :: args) => args.attach.any fun ⟨x, _⟩ => hasFnValue macros x
+  | .expr xs => xs.attach.any fun ⟨x, _⟩ => hasFnValue macros x
 
 /-- A script read up to its terms: its commands, and the inputs of the reader
 of terms (`Elab.readInputs`), whose results are the items (`Prepared.items`) in order. -/
@@ -828,6 +898,7 @@ def prepareScript (input : String) (cvc5Output : Bool := false) : Except String 
           match d with
           | .expr [.atom name, .atom _] =>
             let dd ← readConstructors body
+            numEnv := numEnv.declareCons dd
             dts := dts.push (name, dd)
             names := names ++ name :: dd.consNames
           | _ => throw s!"bad datatype declaration: {sexpText s}"
@@ -836,6 +907,7 @@ def prepareScript (input : String) (cvc5Output : Bool := false) : Except String 
         symbols := symbols.push { names := names, decl := src }
       | .expr [.atom "declare-datatype", .atom name, body] =>
         let dd ← readConstructors body
+        numEnv := numEnv.declareCons dd
         dts := dts.push (name, dd)
         direct := direct.push (.cmd s)
         -- As `declare-datatypes`, which Logos's parser reads.

@@ -79,28 +79,30 @@ private def arithTheories : List (String × Bool × Bool × Bool) :=
 /-- `s` without its first `n` characters. -/
 private def dropS (s : String) (n : Nat) : String := (s.drop n).toString
 
-/-- The theories after the quantifier prefix (`LogicInfo::setLogicString`). -/
-private partial def parseTheories (s : String) (l : Logic) (arithSeen : Bool) :
+/-- The theories after the quantifier prefix (`LogicInfo::setLogicString`), at
+most `n`: each has a letter of its own. -/
+private def parseTheories (n : Nat) (s : String) (l : Logic) (arithSeen : Bool) :
     Except String Logic := do
   if s.isEmpty then return l
-  if s.startsWith "UF" then return ← parseTheories (dropS s 2) { l with uf := true } arithSeen
-  if s.startsWith "BV" then return ← parseTheories (dropS s 2) { l with bv := true } arithSeen
-  if s.startsWith "DT" then return ← parseTheories (dropS s 2) { l with datatypes := true } arithSeen
-  if s.startsWith "FS" then return ← parseTheories (dropS s 2) { l with sets := true } arithSeen
+  let n + 1 := n | throw s!"cannot parse the logic {s}"
+  if s.startsWith "UF" then return ← parseTheories n (dropS s 2) { l with uf := true } arithSeen
+  if s.startsWith "BV" then return ← parseTheories n (dropS s 2) { l with bv := true } arithSeen
+  if s.startsWith "DT" then return ← parseTheories n (dropS s 2) { l with datatypes := true } arithSeen
+  if s.startsWith "FS" then return ← parseTheories n (dropS s 2) { l with sets := true } arithSeen
   if s.startsWith "FF" || s.startsWith "FP" then
-    return ← parseTheories (dropS s 2) { l with others := l.others + 1 } arithSeen
-  if s.startsWith "A" then return ← parseTheories (dropS s 1) { l with arrays := true } arithSeen
-  if s.startsWith "S" then return ← parseTheories (dropS s 1) { l with strings := true } arithSeen
-  if s.startsWith "C" then return ← parseTheories (dropS s 1) { l with others := l.others + 1 } arithSeen
+    return ← parseTheories n (dropS s 2) { l with others := l.others + 1 } arithSeen
+  if s.startsWith "A" then return ← parseTheories n (dropS s 1) { l with arrays := true } arithSeen
+  if s.startsWith "S" then return ← parseTheories n (dropS s 1) { l with strings := true } arithSeen
+  if s.startsWith "C" then return ← parseTheories n (dropS s 1) { l with others := l.others + 1 } arithSeen
   match arithTheories.find? (fun (n, _) => s.startsWith n) with
-  | some (n, i, r, lin) =>
+  | some (name, i, r, lin) =>
     if arithSeen then throw s!"more than one arithmetic theory in the logic"
-    let rest := dropS s n.length
+    let rest := dropS s name.length
     -- `NRAT`, `NIRAT`: transcendentals, outside the scope
     let (rest, o) := if !lin && rest.startsWith "T" then (dropS rest 1, 1) else (rest, 0)
     let l' : Logic := { l with arith := true, integers := i, reals := r, linear := lin,
-                               difference := n.endsWith "DL" }
-    parseTheories rest { l' with others := l.others + o } true
+                               difference := name.endsWith "DL" }
+    parseTheories n rest { l' with others := l.others + o } true
   | none => throw s!"cannot parse the logic {s}"
 
 /-- `LogicInfo::setLogicString`. -/
@@ -118,7 +120,7 @@ def Logic.parse (s : String) : Except String Logic := do
     if s.startsWith "AX" then
       if s.length != 2 then throw s!"cannot parse the logic {s}"
       return { l with arrays := true }
-    parseTheories s l false
+    parseTheories s.length s l false
 
 /-- The sorts that cvc5's parser defines in a logic (`Smt2State::setLogic`), so
 that a script may not declare them. -/

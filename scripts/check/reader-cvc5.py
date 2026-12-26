@@ -121,7 +121,7 @@ def check(path, cvc5, timeout, tmp):
         return "ok", ""
     if answer is not None and answer not in ("sat", "unknown"):
         if "Overloaded" in answer:
-            return "undecided", "telos prints an overloaded constructor without its sort"
+            return "undecided", "telos prints an overloaded constant without its sort"
         plain = [c for c in commands if not str(c[1]).startswith(("|telos ", "|type "))]
         if ask(cvc5, query, plain, "false", timeout) != "unsat":
             return "other", "cvc5 refuses it"

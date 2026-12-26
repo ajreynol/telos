@@ -48,30 +48,38 @@ def mkApp (op : Op) (cs : Array Node) : M Node := modifyGet fun ⟨shared, creat
   | some m => (m, ⟨shared, created.push m, insts⟩)
   | none => (n, ⟨shared.insert ⟨n⟩ n, created.push n, insts⟩)
 
+/-- Closes the termination goals of a recursion on the subterms of a node. -/
+local macro "node_decreasing" : tactic =>
+  `(tactic| (simp_wf; (try have := Array.sizeOf_lt_of_mem ‹_ ∈ _›); omega))
+
 /-- Share the subterms of `n`. -/
-partial def share (m : Std.HashMap Key Node) (n : Node) : Std.HashMap Key Node :=
+def share (m : Std.HashMap Key Node) (n : Node) : Std.HashMap Key Node :=
   match n with
   | .app op cs =>
     if m.contains ⟨n⟩ then m else
     let m := match op with
       | .node _ f => share m f
       | _ => m
-    cs.foldl share (m.insert ⟨n⟩ n)
+    cs.attach.foldl (fun m ⟨c, _⟩ => share m c) (m.insert ⟨n⟩ n)
   | _ => m
+termination_by sizeOf n
+decreasing_by all_goals node_decreasing
 
 /-- `t` with the variables of `σ` replaced, built from the first child to the last. -/
-partial def substitute (σ : Std.HashMap Key Node) (t : Node) : Memo Node := do
+def substitute (σ : Std.HashMap Key Node) (t : Node) : Memo Node := do
   match t with
   | .app op cs =>
     if let some r := (← get)[(⟨t⟩ : Key)]? then return r
     let op' ← match op with
       | .node k f => .node k <$> substitute σ f
       | op => pure op
-    let cs' ← cs.mapM (substitute σ)
+    let cs' ← cs.attach.mapM fun ⟨c, _⟩ => substitute σ c
     let r ← if op' == op && cs' == cs then pure t else mkApp op' cs'
     modify (·.insert ⟨t⟩ r)
     return r
   | t => return σ.getD ⟨t⟩ t
+termination_by sizeOf t
+decreasing_by all_goals node_decreasing
 
 /-- A function defined: its parameters, its body expanded, and the instances of
 functions expanded in it. -/
@@ -95,15 +103,14 @@ def onInstances (f : Node → Memo Node) (ts : Array Node) : Memo (Array Node) :
   return ts
 
 /-- `t` with the functions `fns` and the constants `consts` expanded, built from
-the last child to the first. -/
-partial def expandIn (d : Defs) (t : Node) : Memo Node := do
+the last child to the first. The body of a constant has only constants defined
+before it, so that at most `n` are expanded within each other, the number of them. -/
+def expandIn (d : Defs) (t : Node) (n : Nat := d.consts.size) : Memo Node := do
   if let some r := (← get)[(⟨t⟩ : Key)]? then return r
   let r ← match t with
     | .app op cs =>
-      let mut cs' := cs
-      for i in [0:cs.size] do
-        let j := cs.size - 1 - i
-        cs' := cs'.set! j (← expandIn d cs[j]!)
+      let cs' ← cs.attach.foldrM (fun ⟨c, _⟩ out => return out.push (← expandIn d c n)) #[]
+      let cs' := cs'.reverse
       let r ← if cs' == cs then pure t else mkApp op cs'
       match op with
       | .node .APPLY_UF f => match d.fns[(⟨f⟩ : Key)]? with
@@ -114,11 +121,14 @@ partial def expandIn (d : Defs) (t : Node) : Memo Node := do
           pure r
         | none => pure r
       | _ => pure r
-    | t => match d.consts[(⟨t⟩ : Key)]? with
-      | some b => expandIn d b
-      | none => return t
+    | t => match d.consts[(⟨t⟩ : Key)]?, n with
+      | some b, n + 1 => expandIn d b n
+      | some b, 0 => pure b
+      | none, _ => return t
   modify (·.insert ⟨t⟩ r)
   return r
+termination_by (n, sizeOf t)
+decreasing_by all_goals first | (apply Prod.Lex.left; omega) | (apply Prod.Lex.right; node_decreasing)
 
 /-- `t` with the functions expanded, and then the constants. The instances
 expanded are those of the state. -/
@@ -129,13 +139,13 @@ def expand (d : Defs) (t : Node) : M Node := do
   let ts := (← get).insts
   let (t, ts) ← (do
     let d := { d with fns := {} }
-    return (← expandIn d t, ← onInstances (expandIn d) ts) : Memo _).run' {}
+    return (← expandIn d t, ← onInstances (expandIn d ·) ts) : Memo _).run' {}
   modify fun ⟨shared, created, _⟩ => ⟨shared, created, ts⟩
   return t
 
 /-- Expand the constants in the instances of the state. -/
 def expandInstances (d : Defs) : M Unit := do
-  let ts ← (onInstances (expandIn { d with fns := {} }) (← get).insts).run' {}
+  let ts ← (onInstances (expandIn { d with fns := {} } ·) (← get).insts).run' {}
   modify fun ⟨shared, created, _⟩ => ⟨shared, created, ts⟩
 
 /-- The instances `ts` expanded with bodies as written, each once, with those of

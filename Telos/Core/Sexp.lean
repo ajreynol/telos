@@ -8,6 +8,10 @@ inductive Sexp where
   | expr (items : List Sexp)
   deriving Repr, BEq, Inhabited
 
+/-- Closes the termination goals of a recursion on the parts of an S-expression. -/
+macro "sexp_decreasing" : tactic =>
+  `(tactic| (simp_wf; (try have := List.sizeOf_lt_of_mem ‹_ ∈ _›); simp_all <;> omega))
+
 /-- The spelling of an unquoted SMT-LIB symbol, before checking for
 reserved words and literals such as `-5`. -/
 def isSimpleSymbol (s : String) : Bool :=

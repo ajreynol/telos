@@ -265,9 +265,9 @@ listed with the most serious first.
     run Noesis.
 - **To close it:** prove the reader correct against Noesis's specification of
   SMT-LIB, so that no comparison is needed. [Noesis plans this](https://github.com/ajreynol/noesis/blob/c5087552d456049a4a5a9cfe9bdf5f6c699aa477/docs/spec.md#what-comes-next).
-  Lean can prove nothing about a `partial` function, so those of the reader
-  (in `Script.lean`, `Elab.lean` and `DefinitionOrder.lean`) have to be defined
-  without it first.
+  Nothing in the reader's code stands in the way: it uses no `partial` function,
+  about which Lean could prove nothing (`TelosTests/ReaderTotal.lean` checks
+  this).
 
 ### Printed models
 

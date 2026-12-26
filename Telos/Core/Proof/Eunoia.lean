@@ -109,7 +109,11 @@ where
     if let some name := names.get? ⟨t⟩ then return out ++ name
     match t with
     | .const c => return out ++ printConst N c
-    | .var x _ => return out ++ symbol x
+    | .var x T =>
+      -- (which overloaded function is applied, its arguments tell)
+      if N.overloaded.contains (symbol x) && !(T matches .function ..) then
+        return out ++ s!"(as {symbol x} {printSort N T})"
+      return out ++ symbol x
     | .boundVar x T =>
       -- A nearer binder may hide a different variable with this name.
       if (bound.find? fun | .boundVar y _ => x == y | _ => false) == some t then

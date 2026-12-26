@@ -1,0 +1,18 @@
+; Each definition uses the one before it several times: a definition is read once
+; for the same arguments. (`TelosTests/Elab.lean` has a deeper one, which Logos's
+; parser, compared with here, would not finish.)
+(set-logic ALL)
+(declare-const c Int)
+(define-fun f0 ((x Int)) Int (+ x 1))
+(define-fun f1 ((x Int)) Int (ite (> x 1) (+ (f0 x) (f0 x)) (f0 x)))
+(define-fun f2 ((x Int)) Int (ite (> x 2) (+ (f1 x) (f1 x)) (f1 x)))
+(define-fun f3 ((x Int)) Int (ite (> x 3) (+ (f2 x) (f2 x)) (f2 x)))
+(define-fun f4 ((x Int)) Int (ite (> x 4) (+ (f3 x) (f3 x)) (f3 x)))
+(define-fun f5 ((x Int)) Int (ite (> x 5) (+ (f4 x) (f4 x)) (f4 x)))
+(define-fun f6 ((x Int)) Int (ite (> x 6) (+ (f5 x) (f5 x)) (f5 x)))
+(define-fun f7 ((x Int)) Int (ite (> x 7) (+ (f6 x) (f6 x)) (f6 x)))
+(define-fun f8 ((x Int)) Int (ite (> x 8) (+ (f7 x) (f7 x)) (f7 x)))
+(define-fun f9 ((x Int)) Int (ite (> x 9) (+ (f8 x) (f8 x)) (f8 x)))
+(assert (= c 0))
+(assert (not (= (f9 c) 1)))
+(check-sat)

@@ -11,7 +11,7 @@ script's first comment, when it has one, says what it tests.
   `unknown-reason` (an `unknown`, with `:reason-unknown`; telos says why on
   standard error), and the SMT-LIB notations read as cvc5 reads them:
   `notations`, `notations-binder`, `define-fun-numerals`, `dotted-symbols`,
-  `let-pattern`, `empty-pattern`, `overloaded-functions`, `quoted-names`, `sort-names-*`, and binders renamed so that they capture
+  `let-pattern`, `empty-pattern`, `overloaded-*`, `nested-definitions`, `quoted-names`, `sort-names-*`, and binders renamed so that they capture
   no variable of a `let` value or a macro argument (`binders`,
   `quoted-binder-rename`, `binder-rename-*`). telos rejects a `let` that binds
   a name twice (`let-repeated-numeral`).
