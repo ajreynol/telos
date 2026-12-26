@@ -77,14 +77,19 @@ the negation of its neutral element. -/
 def isZero (op : BitOp) {w : Nat} (s : Lits w) : Bool :=
   s.1 = ~~~(op.unit w) || s.2.any fun (x, b) => s.2.contains (x, !b)
 
+/-- `m` may also be a child of `n` that is left alone, as in
+`(bvand #b1 (bvand a b))`: then it is one literal, also if it is an application
+of `op`. -/
 def check (op : BitOp) (n m : Node) : Bool :=
   op != .xor && match width? n with
   | none => false
   | some w => width? m = some w &&
-    match collect op w (operands op n), collect op w (operands op m) with
-    | some s, some t =>
-      (s.1 = t.1 && s.2.all t.2.contains && t.2.all s.2.contains) || (isZero op s && isZero op t)
-    | _, _ => false
+    match collect op w (operands op n) with
+    | some s => [operands op m, [m]].any fun cs => match collect op w cs with
+      | some t =>
+        (s.1 = t.1 && s.2.all t.2.contains && t.2.all s.2.contains) || (isZero op s && isZero op t)
+      | none => false
+    | none => false
 
 def Ok (op : BitOp) (n m : Node) : Prop := check op n m = true
 

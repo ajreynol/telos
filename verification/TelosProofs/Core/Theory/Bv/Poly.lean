@@ -53,16 +53,24 @@ private theorem value_collect (a : Monomial) (p : Poly) :
   | cons b p ih =>
     rw [collect]
     split
+    · rfl
+    split
     next h => simp only [value, (h.map v).prod_eq, add_mul, add_assoc]
     next => rw [value, ih, value, value, value, add_left_comm]
 
-private theorem value_merge (p q : Poly) : value v (p.foldr collect q) = value v (p ++ q) := by
-  induction p with
+private theorem value_perm {p q : Poly} (h : p.Perm q) : value v p = value v q := by
+  induction h with
   | nil => rfl
-  | cons a p ih => rw [List.foldr_cons, value_collect, value, ih, List.cons_append, value]
+  | cons a _ ih => rw [value, ih, value]
+  | swap a b p => simp only [value, add_left_comm]
+  | trans _ _ ih ih' => exact ih.trans ih'
 
-private theorem value_fold (p : Poly) : value v (p.foldr collect []) = value v p := by
-  rw [value_merge, List.append_nil]
+private theorem value_norm (p : Poly) : value v (norm p) = value v p := by
+  have fold (q : Poly) : value v (q.foldr collect []) = value v q := by
+    induction q with
+    | nil => rfl
+    | cons a q ih => rw [List.foldr_cons, value_collect, value, ih, value]
+  rw [norm, fold, value_perm v (List.mergeSort_perm _ _)]
 
 private theorem value_zero (d : Int) (p : Poly) (h : p.all (fun a => a.2 % d == 0) = true) :
     value v p ≡ 0 [ZMOD d] := by
@@ -74,26 +82,36 @@ private theorem value_zero (d : Int) (p : Poly) (h : p.all (fun a => a.2 % d == 
     rw [value]
     simpa only [zero_mul, zero_add] using (ha.mul_right (a.1.map v).prod).add (ih h.2)
 
-private theorem value_chain (d : Int) (f : Node → Poly) (b : Bool) (xs : List Node)
+private theorem value_product (d : Int) (f : Node → Poly) (xs : List Node)
     (hx : ∀ x ∈ xs, value v (f x) ≡ v x [ZMOD d])
-    {p : Poly} (hp : chain b (xs.map f) = some p) :
-    value v p ≡ (if b then (xs.map v).prod else (xs.map v).sum) [ZMOD d] := by
+    {p : Poly} (hp : product (xs.map f) = some p) :
+    value v p ≡ (xs.map v).prod [ZMOD d] := by
   induction xs generalizing p with
-  | nil => cases b <;> simp [chain] at hp <;> subst p <;> simp [value]
+  | nil => simp [product] at hp; subst p; simp [value]
   | cons x xs ih =>
-    rw [List.map_cons, chain] at hp
-    cases he : chain b (xs.map f) with
+    rw [List.map_cons, product] at hp
+    cases he : product (xs.map f) with
     | none => simp [he] at hp
     | some q =>
       have hq := ih (fun y hy => hx y (by simp [hy])) he
       simp only [he, Option.bind_eq_bind, Option.bind_some] at hp
-      have h := hx x (by simp)
-      cases b <;> simp only [Bool.false_eq_true, ite_false, ite_true] at hp hq ⊢ <;>
-        split at hp <;> try cases hp
-      · rw [value_merge, value_append, List.map_cons, List.sum_cons]
-        exact h.add hq
-      · rw [value_mul, List.map_cons, List.prod_cons]
-        exact h.mul hq
+      split at hp <;> cases hp
+      rw [value_mul, List.map_cons, List.prod_cons]
+      exact (hx x (by simp)).mul hq
+
+private theorem value_sum (d : Int) (f : Node → Poly) (xs : List Node)
+    (hx : ∀ x ∈ xs, value v (f x) ≡ v x [ZMOD d])
+    {p : Poly} (hp : sum (xs.map f) = some p) :
+    value v p ≡ (xs.map v).sum [ZMOD d] := by
+  unfold sum at hp
+  split at hp <;> cases hp
+  rename_i hl
+  clear hl
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    rw [List.map_cons, List.flatten_cons, value_append, List.map_cons, List.sum_cons]
+    exact (hx x (by simp)).add (ih fun y hy => hx y (by simp [hy]))
 
 variable [LogosFacts] {w : Nat} (M : SmtModel) (hM : model_wf M)
 
@@ -154,11 +172,15 @@ private theorem value_expand (f : Node → Poly)
       obtain ⟨hk, hl, _, ht⟩ := h
       have ht : ∀ x ∈ cs.toList, x.smtTypeF = .BitVec w := allCheckedAs_sound ht
       simp only [smtTypeF_eq] at ht
-      cases hp : chain (k == .BITVECTOR_MULT) (cs.toList.map f) with
+      cases hp : (if k = .BITVECTOR_MULT then product else sum) (cs.toList.map f) with
       | none => simp [value_atom]
       | some p =>
-        have hv := value_chain (payload M) ((2 : Int) ^ w) f _ cs.toList
-          (fun x hx => ih x (ht x hx)) hp
+        have hv : value (payload M) p ≡ (if k = .BITVECTOR_MULT then (cs.toList.map (payload M)).prod
+            else (cs.toList.map (payload M)).sum) [ZMOD (2 : Int) ^ w] := by
+          have hx : ∀ x ∈ cs.toList, _ := fun x hx => ih x (ht x hx)
+          split at hp
+          · rw [ite_eq_left ‹_›]; exact value_product _ _ f _ hx hp
+          · rw [ite_eq_right ‹_›]; exact value_sum _ _ f _ hx hp
         have he := evalNary w M hM hk cs.toList (by simpa using hl) ht
         rw [Array.toArray_toList] at he
         apply Int.ModEq.trans _ (mod_payload M he)
@@ -168,8 +190,8 @@ private theorem value_expand (f : Node → Poly)
 /- Every table entry has the right value, regardless of the traversal
 order. A missing child contributes its own value as an atom. -/
 include hM in
-private theorem value_normalize (roots : List Node) (x : Node) (ht : x.smtType = .BitVec w) :
-    value (payload M) (lookup (normalize w roots) x) ≡ payload M x [ZMOD (2 : Int) ^ w] := by
+private theorem value_normalize (roots : List Node) (depth : Nat) (x : Node) (ht : x.smtType = .BitVec w) :
+    value (payload M) (lookup (normalize w roots depth) x) ≡ payload M x [ZMOD (2 : Int) ^ w] := by
   let Good (t : Table) := ∀ z : Node, z.smtType = .BitVec w →
     value (payload M) (lookup t z) ≡ payload M z [ZMOD (2 : Int) ^ w]
   have step (t : Table) (h : Good t) (n : Node) : Good (record w t n) := by
@@ -181,7 +203,7 @@ private theorem value_normalize (roots : List Node) (x : Node) (ht : x.smtType =
       next he =>
         have : n = z := congrArg Key.node (eq_of_beq he)
         subst z
-        rw [Option.getD_some, value_fold]
+        rw [Option.getD_some, value_norm]
         exact value_expand M hM _ h n
       next => exact h z hz
     · exact h
@@ -189,13 +211,13 @@ private theorem value_normalize (roots : List Node) (x : Node) (ht : x.smtType =
     induction xs generalizing t with
     | nil => exact ht
     | cons n ns ih => exact ih _ (step t ht n)
-  exact fold (order roots) {} (by intro z _; simp [lookup, value_atom]) x ht
+  exact fold (order depth roots) {} (by intro z _; simp [lookup, value_atom]) x ht
 
 omit [LogosFacts] in
 private theorem diff_zero {p q : Poly} (h : vanishes w (p ++ neg q) = true) :
     value v p ≡ value v q [ZMOD (2 : Int) ^ w] := by
   have hd := value_zero v _ _ h
-  rw [value_fold, value_append, value_neg, ← sub_eq_add_neg] at hd
+  rw [value_norm, value_append, value_neg, ← sub_eq_add_neg] at hd
   simpa using hd.add_right (value v q)
 
 theorem equiv {n m : Node} (h : check n m = true) : n.Equiv m := by
@@ -203,15 +225,15 @@ theorem equiv {n m : Node} (h : check n m = true) : n.Equiv m := by
   generalize hn : n.checkedWidth = W at h
   split at h
   next w =>
-    simp only [Bool.and_eq_true_iff, beq_iff_eq] at h
-    obtain ⟨⟨_, hm⟩, hz⟩ := h
+    simp only [Bool.and_eq_true_iff, beq_iff_eq, List.any_eq_true] at h
+    obtain ⟨⟨_, hm⟩, depth, _, hz⟩ := h
     have hn := checkedWidth_sound hn
     have hm := checkedWidth_sound hm
     rw [smtTypeF_eq] at hn hm
     refine (Node.equiv_iff _ _).2 ⟨by unfold Node.WellTyped; rw [hn]; simp, hn.trans hm.symm, ?_⟩
     intro M hM
-    have heq := (value_normalize M hM [n, m] n hn).symm.trans
-      ((diff_zero (payload M) hz).trans (value_normalize M hM [n, m] m hm))
+    have heq := (value_normalize M hM [n, m] depth n hn).symm.trans
+      ((diff_zero (payload M) hz).trans (value_normalize M hM [n, m] depth m hm))
     obtain ⟨en, hn'⟩ := evalPayload M hM hn
     obtain ⟨em, hm'⟩ := evalPayload M hM hm
     unfold Int.ModEq at heq
@@ -244,7 +266,7 @@ theorem eq_equiv {flip : Bool} {l r a b n m : Node} (h : EqOk w flip l r a b n m
   obtain ⟨er, mr⟩ := evalPayload M hM hr
   obtain ⟨ea, ma⟩ := evalPayload M hM ha
   obtain ⟨eb, mb⟩ := evalPayload M hM hb
-  have val := value_normalize (w := w) M hM [l, r, a, b]
+  have val := value_normalize (w := w) M hM [l, r, a, b] 65536
   have diff := ((val l hl).sub (val r hr)).symm
   have hd := diff_zero (payload M) hz
   have iff : payload M l = payload M r ↔ payload M a = payload M b := by

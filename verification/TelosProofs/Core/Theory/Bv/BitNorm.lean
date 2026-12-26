@@ -66,19 +66,21 @@ private theorem collect_sound [LogosFacts] (op : BitOp) {M : SmtModel} (hM : mod
       next => cases h
     next => cases h
 
+private theorem single_sound [LogosFacts] (op : BitOp) {M : SmtModel} (hM : model_wf M) {w : Nat}
+    {n : Node} (h : width? n = some w) :
+    __smtx_model_eval M n.toSmt = .Binary w (op.fold M w [n]).toNat :=
+  (eval_val hM h).trans (by simp [BitOp.fold, op.eval_unit])
+
 private theorem operands_sound [LogosFacts] (op : BitOp) {M : SmtModel} (hM : model_wf M) {w : Nat}
     {n : Node} (h : ∀ c ∈ operands op n, width? c = some w) :
     __smtx_model_eval M n.toSmt = .Binary w (op.fold M w (operands op n)).toNat := by
-  have single {n : Node} (h : width? n = some w) :
-      __smtx_model_eval M n.toSmt = .Binary w (op.fold M w [n]).toNat :=
-    (eval_val hM h).trans (by simp [BitOp.fold, op.eval_unit])
   revert h
   fun_cases operands op n
   case case1 cs hs =>
     intro h
     obtain ⟨rfl, hs⟩ := hs
     exact op.eval_app hs (h _ (by simp)) fun c hc => eval_val hM (h c hc)
-  all_goals exact fun h => single (h _ (by simp))
+  all_goals exact fun h => single_sound op hM (h _ (by simp))
 
 private theorem and_bit (M : SmtModel) {w : Nat} (ls : List (Node × Bool)) {i : Nat} (hi : i < w) :
     (ls.foldr (fun l a => BitOp.and.eval (litVal M w l) a) (BitOp.and.unit w)).getLsbD i = true ↔
@@ -170,16 +172,26 @@ theorem equiv [LogosFacts] {op : BitOp} {n m : Node} (h : Ok op n m) (hn : n.Wel
     obtain ⟨hm, h⟩ := h
     refine (Node.equiv_iff _ _).2 ⟨hn, (width_type hw).trans (width_type hm).symm, fun M hM => ?_⟩
     split at h
-    next s t hs ht =>
+    next s hs =>
+      obtain ⟨cs, hcs, h⟩ := List.any_eq_true.1 h
+      split at h
+      swap
+      · cases h
+      next t ht =>
       obtain ⟨hwn, hvn⟩ := collect_sound op hM hs
       obtain ⟨hwm, hvm⟩ := collect_sound op hM ht
+      have he : __smtx_model_eval M m.toSmt = .Binary w (op.fold M w cs).toNat := by
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hcs
+        rcases hcs with rfl | rfl
+        · exact operands_sound op hM hwm
+        · exact single_sound op hM hm
       have : total op M s = total op M t := by
         simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true,
           List.contains_iff_mem] at h
         rcases h with ⟨⟨hk, h₁⟩, h₂⟩ | ⟨h₁, h₂⟩
         · exact total_congr hop M hk h₁ h₂
         · rw [isZero_sound hop M h₁, isZero_sound hop M h₂]
-      rw [operands_sound op hM hwn, operands_sound op hM hwm, hvn, hvm, this]
+      rw [operands_sound op hM hwn, he, hvn, hvm, this]
       exact LogosFacts.value_rel_refl _
     next => cases h
 

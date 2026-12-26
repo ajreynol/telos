@@ -58,8 +58,9 @@ def ufCardCheck : EngineM Unit := do
 /-- `TheoryEngine::getEqualityStatus` (`SharedSolverDistributed`): by the
 shared terms database (the central equality engine), for two shared terms;
 otherwise by the theory of their type (arithmetic's model, or UF's equality
-engine, which takes the others as disequal in the model; `unknown` for the
-types whose theories do not implement it). -/
+engine, which takes the others as disequal in the model; bit-vectors' by the
+values in the assignment; `unknown` for the types whose theories do not
+implement it). -/
 def equalityStatus (a b : Node) : EngineM Arith.EqStatus := do
   let s ← get
   if s.notified.contains ⟨a⟩ && s.notified.contains ⟨b⟩ then
@@ -73,11 +74,20 @@ def equalityStatus (a b : Node) : EngineM Arith.EqStatus := do
         if let (some x, some y) := (Arith.valueIn m.byTerm a, Arith.valueIn m.byTerm b) then
           return if x == y then .trueInModel else .falseInModel
     return ← withArith (Arith.equalityStatus a b)
-  -- Without a value from the bit-blaster, BV equality is unknown. Distinct
-  -- equality-engine classes can denote the same finite bit-vector value.
   match a.typeHint with
-  | some (.set _) | some .string | some (.sequence _) | some .boolean | some (.bitVector _) =>
-    return .unknown
+  | some (.bitVector _) =>
+    -- `TheoryBV::getEqualityStatus`: distinct classes of the equality engine
+    -- can have the same value. The table of values is taken out of the state
+    -- while it grows, so that it is extended in place.
+    let some (assignment, values) := s.bvValues | return .unknown
+    modify fun s => { s with bvValues := none }
+    let s ← get
+    let (v?, values) := (do
+      return (← bvValue s assignment a, ← bvValue s assignment b) : StateM _ _).run values
+    modify fun s => { s with bvValues := some (assignment, values) }
+    let (some x, some y) := v? | return .unknown
+    return if x.veq y then .trueInModel else .falseInModel
+  | some (.set _) | some .string | some (.sequence _) | some .boolean => return .unknown
   | _ => pure ()
   if ← eeAreEqual a b then return .isTrue
   if ← eeAreDisequal a b then return .isFalse
@@ -298,9 +308,10 @@ theories (UF and datatypes: arithmetic is not parametric, its model only
 prunes their pairs), a set ordered by theory and node
 ids, each a split of the equality
 (`COMBINATION_SPLIT`, by the builtin theory, whose lemmas are cached), whose
-literal gets the preferred phase `true`. -/
-def combineTheories : EngineM Unit := do
+literal gets the preferred phase `true`. `assignment` is the SAT solver's. -/
+def combineTheories (assignment : Array Minisat.LBool) : EngineM Unit := do
   let c ← read
+  modify fun s => { s with bvValues := if assignment.isEmpty then none else some (assignment, {}) }
   let mut pairs : Array (Nat × Node × Node) := #[]
   for (a, b) in ← ufCarePairs do pairs := pairs.push (Theory.all.idxOf .THEORY_UF, a, b)
   if c.dtSolver then
@@ -311,6 +322,7 @@ def combineTheories : EngineM Unit := do
     for (a, b) in ← setsCarePairs do pairs := pairs.push (Theory.all.idxOf .THEORY_SETS, a, b)
   if c.stringsSolver then
     for (a, b) in ← stringsCarePairs do pairs := pairs.push (Theory.all.idxOf .THEORY_STRINGS, a, b)
+  modify fun s => { s with bvValues := none }
   let ids := (← get).ee.nodeIds
   -- `CarePair`: the smaller node first; the set's order
   let normal := pairs.map fun (t, a, b) => if idLt c ids b a then (t, b, a) else (t, a, b)

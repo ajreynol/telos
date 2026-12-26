@@ -324,6 +324,30 @@ def bvModelOfAssignment (e : State) (assignment : Array Minisat.LBool) : Array (
     let v := values.getD i 0
     if h : v < 2 ^ w then some (t, .bv w v h) else none
 
+/-- `TheoryBV::getValue`: the value of a bit-vector term in the assignment. That
+of an input of the circuit is given by its bits, where one without a value is 0;
+that of an operation by the values of its children. A term that the circuit does
+not have has none (it is 0 in cvc5): the model gives it an unused value later. -/
+partial def bvValue (e : State) (assignment : Array Minisat.LBool) (t : Node) :
+    StateM (Std.HashMap Key (Option MVal)) (Option MVal) := do
+  if let some v? := (← get).get? ⟨t⟩ then return v?
+  let args (cs : Array Node) := return (← cs.toList.mapM (bvValue e assignment)).mapM id
+  let v? ← do
+    if e.bvInputs.ids.contains ⟨t⟩ then
+      let w := (Bv.BitBlast.width? t).getD 0
+      let bit (i : Nat) : Bool := match Cnf.getLiteral? e.cnf (Bv.BitBlast.bit t i) with
+        | some l => assignment[l.var]? == some (if l.sign then .ff else .tt)
+        | none => false
+      pure (some (MVal.bvOfInt w ((List.range w).foldl (fun n i => if bit i then n ||| (1 <<< i) else n) 0 : Nat)))
+    else if t.getKind.theoryId != .THEORY_BV then pure none
+    else match t with
+      | .const (.bitVector w v) => pure (MVal.ofBvLiteral w v)
+      | .app (.kind k) cs => return (← args cs).bind (Model.combineBv k cs)
+      | .app (.indexed k is) cs => return (← args cs).bind (Model.combineIdx k is.toList cs)
+      | _ => pure none
+  modify (·.insert ⟨t⟩ v?)
+  return v?
+
 /-- The values of the model of the engine's state, made once. -/
 def modelThunk (s : State) (bv : Thunk (Array (Node × MVal)) := Thunk.pure #[]) :
     Thunk (Std.HashMap Nat MVal × Std.HashMap Key Rat) :=

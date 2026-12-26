@@ -166,7 +166,7 @@ def check (e : Effort) (assignment : Array Minisat.LBool := #[]) : EngineM Unit 
     let st ← get
     if e == .full && (← read).sharing && !st.factsAsserted && !(st.outputUsed || st.lemmasAdded) &&
         !st.inConflict then
-      combineTheories
+      combineTheories assignment
   -- last call, if the full check left nothing to do: arithmetic's
   -- `needsCheckLastEffort` sends the nonlinear extension's buffered lemmas,
   -- then the quantifiers engine (`QuantifiersEngine::check`)

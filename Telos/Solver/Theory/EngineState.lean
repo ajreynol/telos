@@ -310,6 +310,9 @@ structure State where
   bvAtoms : Array Node := #[]
   bvSeen : Std.HashSet Key := {}
   bvPending : Array Node := #[]
+  /-- During theory combination, the SAT solver's assignment, and the values of
+  bit-vector terms in it that were asked for (`TheoryBV::d_modelCache`). -/
+  bvValues : Option (Array Minisat.LBool × Std.HashMap Key (Option MVal)) := none
   /-- The literals the SAT solver assigned, to be asserted at the next check
   (`TheoryProxy::d_queue`). -/
   satQueue : Array Node := #[]

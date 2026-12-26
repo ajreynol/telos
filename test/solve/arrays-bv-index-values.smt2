@@ -1,0 +1,15 @@
+; Index terms shared by two arrays: the splits on their equalities follow the values
+; that the SAT assignment gives to their bits.
+(set-logic QF_ABV)
+(declare-const a (Array (_ BitVec 8) (_ BitVec 8)))
+(declare-const b (Array (_ BitVec 8) (_ BitVec 8)))
+(declare-const i (_ BitVec 8))
+(declare-const j (_ BitVec 8))
+(declare-const k (_ BitVec 8))
+(assert (bvult (select a i) (select b (bvadd j #x01))))
+(assert (bvult (select a j) (select b (bvadd k #x02))))
+(assert (bvult (select a k) (select b (bvadd i #x03))))
+(assert (= (select (store b i (select a j)) k) (bvadd (select a k) #x01)))
+(assert (bvult i j))
+(assert (bvult j k))
+(check-sat)

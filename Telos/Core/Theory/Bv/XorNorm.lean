@@ -60,13 +60,17 @@ def ofNode (w : Nat) (n : Node) : Option (Sum w) :=
   | some x => (ofXor w x).map fun (k, xs) => (~~~k, xs)
   | none => ofXor w n
 
+/-- `m` may also be a child of `n` that is left alone, as in
+`(bvxor #b0 (bvxor a b))`: then it is one term, also if it is a `bvxor`. -/
 def check (n m : Node) : Bool :=
   match width? n with
   | none => false
   | some w => width? m = some w &&
-    match ofNode w n, ofNode w m with
-    | some (k, xs), some (l, ys) => k = l && (xs.foldr toggle ys).isEmpty
-    | _, _ => false
+    match ofNode w n with
+    | some (k, xs) => [ofNode w m, leaf w m].any fun s => match s with
+      | some (l, ys) => k = l && (xs.foldr toggle ys).isEmpty
+      | none => false
+    | none => false
 
 def Ok (n m : Node) : Prop := check n m = true
 

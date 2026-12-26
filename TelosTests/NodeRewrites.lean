@@ -2197,6 +2197,11 @@ private def opp (x : Node) := mkNode .BITVECTOR_NEG #[x]
   let s := (List.range 20).foldl (fun n _ => plus n n) word
   return BvPoly.check s (bv 8 0) && !BvPoly.check s (bv 8 1)
 #guard BvPoly.check (mkNode .BITVECTOR_ADD (Array.replicate 512 word)) (bv 8 0)
+-- Like monomials are collected before the length of a sum is limited.
+#guard Id.run do
+  let vs := ((List.range 100).map fun i => Node.var s!"v{i}" (.bitVector 8)).toArray
+  return BvPoly.check (mkNode .BITVECTOR_ADD (vs ++ vs.reverse ++ vs.map opp))
+    (mkNode .BITVECTOR_ADD vs.reverse)
 #guard Id.run do
   let t := (List.range 7).foldl (fun n _ => times n n) word
   return BvPoly.lookup (BvPoly.normalize 8 [t]) t == BvPoly.atom t
@@ -2336,6 +2341,25 @@ private def band := bin .BITVECTOR_AND
 #guard staticRule "bv-nand-eliminate" (bin .BITVECTOR_NAND word other) (inv (band word other))
 #guard staticRule "bv-nor-eliminate" (bin .BITVECTOR_NOR word other) (inv (bin .BITVECTOR_OR word other))
 #guard staticRule "bv-xnor-eliminate" (bin .BITVECTOR_XNOR word other) (inv (bin .BITVECTOR_XOR word other))
+
+-- An operand that is left alone may itself be an application of the operator.
+private def bitStep {n : Node} (r : Option (Rw n)) (expected : Node) : Bool := Id.run do
+  let some r := r | return false
+  let .ok steps := Proof.emitProof r rewriterExt | return false
+  return r.1 == expected && Proof.nodeArgs steps && Proof.proves steps n expected
+private def bitRule (op : BitOp) (f : Node → Option Node) (n expected : Node) : Bool :=
+  bitStep (BvNorm.bitwiseStep op f n) expected
+private def xorRule (f : Node → Option Node) (n expected : Node) : Bool :=
+  bitStep (BvNorm.xorStep f n) expected
+#guard bitRule .and (BvNorm.andOrSimplify {} true) (band (bv 8 255) (band word other)) (band word other)
+#guard bitRule .or (BvNorm.andOrSimplify {} false) (bin .BITVECTOR_OR (bv 8 0) (bin .BITVECTOR_OR word other))
+  (bin .BITVECTOR_OR word other)
+#guard xorRule BvNorm.xorZero (bin .BITVECTOR_XOR (bv 8 0) (bin .BITVECTOR_XOR word other))
+  (bin .BITVECTOR_XOR word other)
+#guard xorRule BvNorm.xorOnes (bin .BITVECTOR_XOR (bv 8 255) (bin .BITVECTOR_XOR word other))
+  (inv (bin .BITVECTOR_XOR word other))
+#guard (BvNorm.bitwiseStep .and (fun _ => some word) (band (bv 8 255) (band word other))).isNone
+#guard (BvNorm.xorStep (fun _ => some word) (bin .BITVECTOR_XOR (bv 8 0) (bin .BITVECTOR_XOR word other))).isNone
 
 private def compareProducts (ext : Kind) (amount : Int) :=
   let product := fun v => times (extend ext amount v) (extend .BITVECTOR_SIGN_EXTEND amount word)

@@ -180,11 +180,21 @@ theorem equiv [LogosFacts] {n m : Node} (h : Ok n m) (hn : n.WellTyped) : n.Equi
     obtain ⟨hm, h⟩ := h
     refine (Node.equiv_iff _ _).2 ⟨hn, (width_type hw).trans (width_type hm).symm, fun M hM => ?_⟩
     split at h
-    next k xs l ys hx hy =>
+    next k xs hx =>
+      obtain ⟨s, hs, h⟩ := List.any_eq_true.1 h
+      split at h
+      swap
+      · cases h
+      next l ys =>
+      have hy : __smtx_model_eval M m.toSmt = .Binary w (total M (l, ys)).toNat := by
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hs
+        rcases hs with hs | hs
+        · exact ofNode_sound hM hs.symm
+        · exact leaf_sound hM hs.symm
       simp only [Bool.and_eq_true, decide_eq_true_eq, List.isEmpty_iff] at h
       obtain ⟨rfl, h⟩ := h
       have hz : xors M w xs ^^^ xors M w ys = 0#w := by rw [← xors_toggles, h]; rfl
-      rw [ofNode_sound hM hx, ofNode_sound hM hy]
+      rw [ofNode_sound hM hx, hy]
       simp only [total, BitVec.xor_eq_zero_iff.1 hz]
       exact LogosFacts.value_rel_refl _
     next => cases h

@@ -24,29 +24,38 @@ def neg (p : Poly) : Poly := p.map fun (xs, c) => (xs, -c)
 def mul (p q : Poly) : Poly :=
   p.flatMap fun (xs, a) => q.map fun (ys, b) => (xs ++ ys, a * b)
 
-/-- Combining equal monomials needs only a permutation of their factors.
-The order in which the rewriter chose to sort them is irrelevant. -/
+/-- The same for equal monomials: it does not depend on the order of the factors. -/
+def key (a : Monomial) : UInt64 := a.1.foldl (fun h n => h + n.hash) 0
+
+/-- Add a monomial to a polynomial that starts with those of the same key.
+Combining equal monomials needs only a permutation of their factors. The order
+in which the rewriter chose to sort them is irrelevant. -/
 def collect (a : Monomial) : Poly → Poly
   | [] => [a]
   | b :: ps =>
-    if a.1.Perm b.1 then (b.1, a.2 + b.2) :: ps else b :: collect a ps
+    if key a != key b then a :: b :: ps
+    else if a.1.Perm b.1 then (b.1, a.2 + b.2) :: ps else b :: collect a ps
+
+/-- Combine equal monomials. Sorting puts them next to each other, so that not
+every two monomials are compared. -/
+def norm (p : Poly) : Poly := (p.mergeSort fun a b => key a ≤ key b).foldr collect []
 
 /-- Keep repeated multiplication bounded, even for a single monomial. -/
 def small (p : Poly) : Bool :=
   p.all fun a => a.1.length ≤ 64 && a.2.natAbs.log2 ≤ 4096
 
-/-- Expand only small polynomials. In particular, check the size before
-forming a Cartesian product. For a flattened sum, count distinct terms
-after merging each summand, since many children can share a monomial. -/
-def chain (product : Bool) : List Poly → Option Poly
-  | [] => some (if product then [([], 1)] else [])
+/-- Expand only small polynomials: check the size before forming a Cartesian
+product. -/
+def product : List Poly → Option Poly
+  | [] => some [([], 1)]
   | p :: ps => do
-    let q ← chain product ps
-    if product then
-      if p.length * q.length > 128 || !small q then none else some (mul p q)
-    else
-      let sum := p.foldr collect q
-      if sum.length > 128 then none else some sum
+    let q ← product ps
+    if p.length * q.length > 128 || !small q then none else some (mul p q)
+
+/-- A sum may be long, since many of its children can share a monomial. `record`
+limits the number of distinct ones. -/
+def sum (ps : List Poly) : Option Poly :=
+  if (ps.map List.length).sum > 65536 then none else some ps.flatten
 
 def expand (w : Nat) (rec : Node → Poly) (n : Node) : Poly :=
   match n with
@@ -58,26 +67,28 @@ def expand (w : Nat) (rec : Node → Poly) (n : Node) : Poly :=
     | .BITVECTOR_SUB, [x, y] =>
       if x.checkedWidth = some w ∧ y.checkedWidth = some w then rec x ++ neg (rec y) else atom n
     | _, _ =>
-      if (k = .BITVECTOR_ADD ∨ k = .BITVECTOR_MULT) ∧ 2 ≤ cs.size ∧ cs.size ≤ 2048 ∧
+      if (k = .BITVECTOR_ADD ∨ k = .BITVECTOR_MULT) ∧ 2 ≤ cs.size ∧ cs.size ≤ 65536 ∧
           allCheckedAs (.bitVector w) cs.toList = true then
-        (chain (k == .BITVECTOR_MULT) (cs.toList.map rec)).getD (atom n)
+        ((if k = .BITVECTOR_MULT then product else sum) (cs.toList.map rec)).getD (atom n)
       else atom n
   | _ => atom n
 
-/-- Visit each shared arithmetic node once, children first. A missing child
-can safely stay opaque, so correctness is independent of this traversal. -/
-partial def order (roots : List Node) : List Node :=
-  ((roots.forM visit).run ({}, #[])).2.2.toList
+/-- Visit each shared arithmetic node once, children first, down to `depth`
+levels below the roots. A missing child can safely stay opaque, so correctness
+is independent of this traversal. -/
+partial def order (depth : Nat) (roots : List Node) : List Node :=
+  ((roots.forM (visit depth)).run ({}, #[])).2.2.toList
 where
-  visit (n : Node) : StateM (Std.HashSet Key × Array Node) Unit := do
+  visit (depth : Nat) (n : Node) : StateM (Std.HashSet Key × Array Node) Unit := do
+    if depth == 0 then return
     let (seen, _) ← get
-    if seen.size ≥ 2048 || seen.contains ⟨n⟩ then return
+    if seen.size ≥ 65536 || seen.contains ⟨n⟩ then return
     modify fun (s, ns) => (s.insert ⟨n⟩, ns)
     match n with
     | .app (.kind k) cs =>
       if (k == .BITVECTOR_MULT || k == .BITVECTOR_ADD || k == .BITVECTOR_SUB ||
-          k == .BITVECTOR_NEG) && cs.size ≤ 2048 then
-        for c in cs do visit c
+          k == .BITVECTOR_NEG) && cs.size ≤ 65536 then
+        for c in cs do visit (depth - 1) c
     | _ => pure ()
     modify fun (s, ns) => (s, ns.push n)
 
@@ -89,25 +100,26 @@ def lookup (t : Table) (n : Node) : Poly := t[Key.mk n]?.getD (atom n)
 degree and coefficient size too, since repeated squaring can double either
 even when the polynomial consists of a single monomial. -/
 def record (w : Nat) (t : Table) (n : Node) : Table :=
-  let p := expand w (lookup t) n
-  if p.length ≤ 128 && small p then
-    t.insert ⟨n⟩ (p.foldr collect [])
-  else t
+  let p := norm (expand w (lookup t) n)
+  if p.length ≤ 8192 && small p then t.insert ⟨n⟩ p else t
 
 /-- Return the table itself so compiled callers share it across all lookups. -/
-def normalize (w : Nat) (roots : List Node) : Table :=
-  (order roots).foldl (record w) {}
+def normalize (w : Nat) (roots : List Node) (depth : Nat := 65536) : Table :=
+  (order depth roots).foldl (record w) {}
 
 def vanishes (w : Nat) (p : Poly) : Bool :=
   let modulus := (2 : Int) ^ w
-  (p.foldr collect []).all fun a => a.2 % modulus == 0
+  (norm p).all fun a => a.2 % modulus == 0
 
+/-- Most rewrites change only the top of a term, which can be large: the terms
+are expanded in full only if their top levels do not suffice. -/
 def check (n m : Node) : Bool :=
   match n.checkedWidth with
   | some w =>
     0 < w && m.checkedWidth == some w &&
-      let t := normalize w [n, m]
-      vanishes w (lookup t n ++ neg (lookup t m))
+      [3, 65536].any fun depth =>
+        let t := normalize w [n, m] depth
+        vanishes w (lookup t n ++ neg (lookup t m))
   | _ => false
 
 /-- Rewriting an equality preserves the difference of its two sides,
