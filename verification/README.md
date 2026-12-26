@@ -75,7 +75,7 @@ stated with the last two, which are trusted. The first is not part of them:
 
 | Step | From → to | Code | Status |
 |---|---|---|---|
-| Reading | SMT-LIB text → telos terms (`Node`) | `Frontend.readScript` and `Frontend.inputAssertions` (`Telos/Frontend/`) | **not part of the theorems**, partly tested against Logos's parser |
+| Reading | SMT-LIB text → telos terms (`Node`) | `Frontend.readScript` and `Frontend.inputAssertions` (`Telos/Frontend/`) | **not part of the theorems**, [verified separately](#verifying-the-parser) in part |
 | Translation | telos term → Logos term | `Node.toEo` (`Telos/Core/Node/ToEo.lean`) | trusted specification |
 | Semantics | Logos term → value in a model | Logos (`Cpc/Spec.lean`, `Cpc/SmtModel.lean`) | trusted specification |
 
@@ -185,9 +185,8 @@ that telos prints. A bug outside that range can make what you see
 wrong while every theorem still holds. These gaps need more work:
 
 - **Reading the script.** A bug in telos's SMT-LIB reader (`Telos/Frontend/`)
-  could make telos solve a different problem from the one written.
-  Only its first step, from characters to S-expressions, has a theorem
-  (`Lex.readSexps_eq`, in [`Core/Sexp.lean`](TelosProofs/Core/Sexp.lean)).
+  could make telos solve a different problem from the one written. This part is
+  [verified in Noesis](#verifying-the-parser), a separate project.
 - **The text of printed models.** `runScript_model_correct` is about the model that
   telos prints, not about how it is written. CI checks the text with cvc5.
 - **Printed terms.** The rewriter's and preprocessor's theorems are about
@@ -206,61 +205,16 @@ Two other things are not proven, but they cannot make an answer wrong. telos
 may answer `unknown`, and its search may differ from cvc5's, which differential
 fuzzing on cvc5's traces tests.
 
-## What Noesis proves about the input text
+## Verifying the parser
 
-Suppose a script asserts `p` and `(not q)` for two Boolean constants. If a
-reader mistook `q` for `p`, the solver could correctly refute the assertions
-it received even though the script is satisfiable.
-[Noesis tests this case](https://github.com/ajreynol/noesis/blob/5fe15dfbc78c29341a90b0de2c8a5727c0ab7cd2/probes/telos/SolverTests.lean#L204)
-by passing in a different parsed script.
+The theorems above take the script as telos read it. That telos reads it
+correctly is verified in a separate project,
+[Noesis](https://github.com/ajreynol/noesis), which defines what an SMT-LIB text
+means and proves that telos's parser agrees with it. This is work in progress:
+the proof does not cover all inputs yet, and it is about a particular version of
+telos. Noesis's documentation says which ones.
 
-Noesis reads the SMT-LIB text independently. Before preprocessing, it
-compares the entire list of assertions, in order, with the Logos translations
-of the nodes returned by `Frontend.inputAssertions`. A mismatch stops the
-call before solving. An assertion that telos could not read does too
-(`Frontend.readScript_assertions_read`, in
-[`Correct.lean`](TelosProofs/Solver/Correct.lean)).
-
-For scripts with one query, Lean proves
-[two results about `Noesis.TelosTheories.solve`](https://github.com/ajreynol/noesis/blob/5fe15dfbc78c29341a90b0de2c8a5727c0ab7cd2/probes/telos/TelosTheories.lean#L146-L151).
-
-- `sat` means some well-formed Logos model satisfies every assertion in the
-  text.
-- `unsat` means every assertion in the text has a value in every such model,
-  and none satisfies them all.
-
-They [cover](https://github.com/ajreynol/noesis/blob/5fe15dfbc78c29341a90b0de2c8a5727c0ab7cd2/docs/spec.md#theories-through-logos)
-Booleans, integers, reals, functions, arrays, bit-vectors, strings, sequences,
-sets, tuples, datatypes and quantifiers, with the meaning that Logos gives the
-operators. For Booleans and integers alone,
-[a second pair of theorems](https://github.com/ajreynol/noesis/blob/5fe15dfbc78c29341a90b0de2c8a5727c0ab7cd2/docs/spec.md#telos-solving) uses a
-meaning that Noesis defines itself, without Logos.
-
-An error or `unknown` gives no verdict. The theorems do not cover printed
-models or proofs. The `telos --check-proof` option checks exported proofs with
-Kairos and does not run Noesis.
-
-**How often the two agree.** On 2026-12-26, of the 2,263 problems in cvc5's
-`regress0` and `regress1` that its safe mode accepts, Noesis and telos `70accb0`
-read 2,208 the same. Noesis gives no answer for the others: it refuses 34 of
-them, both refuse 18, and three are too large to compare.
-
-**A theorem in place of the comparison.** Noesis also proves
-[telos's reader correct](https://github.com/ajreynol/noesis/blob/5fe15dfbc78c29341a90b0de2c8a5727c0ab7cd2/docs/spec.md#teloss-parser)
-for texts without definitions and datatypes, and without some rarer features
-that are listed there. `solve` does not use this theorem yet.
-
-**Reproducing the result.** Build `TelosFull` as below. Then, in a checkout of
-Noesis:
-
-```sh
-lake build Noesis noesis
-probes/telos/run.sh /path/to/telos/verification theories solve problem.smt2
-```
-
-Noesis `5fe15df` was tested with telos `70accb0`. Its proof about the reader
-follows the reader's code, so it needs changes for a checkout in which that has
-changed since.
+telos does not depend on Noesis, and none of the theorems on this page use it.
 
 ## Checking the proofs
 

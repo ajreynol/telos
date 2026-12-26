@@ -7,7 +7,7 @@ theorems state, see [What telos proves](verification/README.md).
 |---|---|---|---|
 | **[Trusted](#trusted)** | The theorems rest on it. | Make the theorems mean something else, or make the program differ from what they are about. | Review. Keep it small. |
 | **[Does not need to be trusted](#does-not-need-to-be-trusted)** | The theorems hold whatever it does. | Make telos slow, answer `unknown` or differ from cvc5. It cannot make an answer wrong. | Nothing. This is not a concern. |
-| **[Not part of the theorems](#not-part-of-the-theorems)** | The theorems say nothing about it. | Make what telos reads or prints wrong, while every theorem still holds. | More work. Only tests cover it today. |
+| **[Not part of the theorems](#not-part-of-the-theorems)** | The theorems say nothing about it. | Make what telos reads or prints wrong, while every theorem still holds. | More work. Tests cover it today. |
 
 The last two are easy to confuse, because neither kind of code is proven
 correct. What separates them is whether something proven stands behind the
@@ -242,7 +242,7 @@ listed with the most serious first.
   the file. The theorems cannot notice, because their statement takes the
   assertions from this same code.
 - **Covered today by:** two comparisons with other readers, on the files in
-  `test/`, and one that can be made for any file.
+  `test/`.
   - `scripts/check/reader-cvc5.py` has telos print the assertions it read
     (`--pre-asserts`: those of the theorems, with the casts from `Int` to
     `Real`), and asks cvc5 whether each is equivalent to the one in the file.
@@ -256,26 +256,11 @@ listed with the most serious first.
     on both.
 
     These two test the files they run on. They prove nothing about others.
-  - [Noesis](verification/README.md#what-noesis-proves-about-the-input-text)
-    reads the file itself and compares, when telos is run through it. Lean
-    proves that an answer then holds for the text of the file, so there neither
-    the reader nor `Node.toEo` has to be trusted to interpret the text. What has
-    to be is [Noesis's specification](https://github.com/ajreynol/noesis/blob/5fe15dfbc78c29341a90b0de2c8a5727c0ab7cd2/docs/frontend.md#10-what-has-to-be-trusted),
-    Logos's semantics, and the UTF-8 decoding of the file. `telos FILE` does not
-    run Noesis.
-- **To close it:** prove the reader correct against Noesis's specification of
-  SMT-LIB, so that no comparison is needed.
-  - Done, in Noesis: [the reader is correct](https://github.com/ajreynol/noesis/blob/5fe15dfbc78c29341a90b0de2c8a5727c0ab7cd2/docs/spec.md#teloss-parser)
-    for texts without definitions and datatypes, and without some rarer features
-    that are listed there. The proof is about telos `70accb0`; a change of the
-    reader needs a change of the proof. telos does not depend on Noesis, so its
-    own theorems still start from the script as telos read it.
-  - The proof starts from `Lex.readSexps_eq`
-    ([`Core/Sexp.lean`](verification/TelosProofs/Core/Sexp.lean)), which says, for
-    every text, what `readSexps` reads, as a recursive function on the characters.
-  - Left: definitions, datatypes and those features. Nothing in the reader's code
-    stands in the way: it uses no `partial` function, about which Lean could prove
-    nothing (`TelosTests/ReaderTotal.lean` checks this).
+- **To close it:** prove the reader correct. This work is in a separate project,
+  [Noesis](https://github.com/ajreynol/noesis), which proves that telos's parser
+  agrees with its definition of what an SMT-LIB text means. The proof does not
+  cover all inputs yet, and it is about a particular version of telos, so the
+  tests above are still needed. telos does not depend on Noesis.
 
 ### Printed models
 

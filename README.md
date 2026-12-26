@@ -25,9 +25,10 @@ also answer [`unknown`](#when-telos-answers-unknown). The theorems rely on
 Logos's semantics, telos's translation to Logos, and Lean. The solver's search
 does not need to be trusted, because proven code checks its results.
 Reading the input file, and how models, terms and proofs are written, are
-[not part of the theorems yet](TRUSTED.md#not-part-of-the-theorems), and only
-tests cover them. See [What telos proves](verification/README.md) and the
-[trusted base](TRUSTED.md).
+[not part of these theorems](TRUSTED.md#not-part-of-the-theorems). Tests cover
+them, and a separate project, [Noesis](https://github.com/ajreynol/noesis),
+verifies telos's parser, though not yet for all inputs. See
+[What telos proves](verification/README.md) and the [trusted base](TRUSTED.md).
 
 ## Scope
 
