@@ -158,7 +158,27 @@ open Solver.SatProof
   let bad := #[Node.var "p" .integer]
   return boolTree shared && checkLearned db [#[shared], #[shared]] &&
     checkHinted db [#[p], #[p]] [#[0], #[2], #[1, 3]] &&
-    !checkLearned db [#[p], bad] && !checkHinted db [#[p], bad] [#[0], #[0, 1], #[0, 1]]
+    checkHintedFast db [#[p], #[p]] [#[0], #[2], #[1, 3]] &&
+    !checkLearned db [#[p], bad] && !checkHinted db [#[p], bad] [#[0], #[0, 1], #[0, 1]] &&
+    !checkHintedFast db [#[p], bad] [#[0], #[0, 1], #[0, 1]]
+
+-- The check over numbers: a refutation, with each clause's hint in order; then
+-- one with a missing clause in a hint, a clause that does not follow, a hint
+-- that names the clause it is for or one that does not exist, and no hint for
+-- the empty clause.
+#guard Id.run do
+  let p := Node.var "p" .boolean
+  let q := Node.var "q" .boolean
+  let r := Node.var "r" .boolean
+  let no := Node.notNode
+  let db : Array Clause := #[#[p, q], #[no p, q], #[no q, r], #[no q, no r]]
+  let check (learned : List Clause) (hints : List (Array Nat)) :=
+    Numbered.check (db.foldl Numbered.State.add {}) 1 learned hints
+  return check [#[q]] [#[0, 1], #[4, 2, 3]] && check [#[q, no q], #[q], #[r]] [#[0, 1], #[0, 1], #[5, 2], #[5, 6, 3]] &&
+    !check [#[q]] [#[0], #[4, 2, 3]] && !check [#[q]] [#[0, 1], #[4, 2]] && !check [#[p]] [#[0, 1], #[4, 2, 3]] &&
+    !check [#[p]] [#[4], #[4]] && !check [#[q]] [#[0, 1, 9], #[9]] && !check [#[q]] [#[0, 1]] &&
+    -- (a hint out of order is for `checkHinted`)
+    !check [#[q]] [#[1, 0], #[2, 3, 4]] && checkHintedFast db [#[q]] [#[1, 0], #[2, 3, 4]]
 
 -- The checked rules take native integer indices, including malformed ones.
 private def word : Node := .var "w" (.bitVector 8)

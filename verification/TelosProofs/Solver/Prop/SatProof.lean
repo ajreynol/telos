@@ -17,8 +17,9 @@ its inputs. In a well-formed model that makes every input true:
   and the clauses of linear arithmetic, whose certificates refute the negations
   of some of their literals (`arith_sat`, from `linCert_sound`);
 - a clause that follows from true clauses by unit propagation is true
-  (`rup_sound`), so each learned clause is, and so is the empty clause, which
-  is impossible (`Cert.check_sound`).
+  (`rup_sound`, or `Numbered.check_sound` for the check over numbers), so each
+  learned clause is, and so is the empty clause, which is impossible
+  (`Cert.check_sound`).
 
 The semantics of the connectives is Logos's, through the evaluation of
 connectives on Boolean values (`combine_sound_in`).
@@ -961,6 +962,300 @@ theorem checkHinted_sound {N : SmtModel} (hN : model_wf N) :
     · exact hdb d (Array.mem_toList_iff.2 hd)
     · subst hd; exact hc
 
+/-! ## The hinted check over numbers
+
+`Numbered.check`: the clauses of numbers are true in the model, as the values of
+the atoms (`State.atoms`) make their literals. -/
+
+namespace Numbered
+
+omit [LogosFacts]
+
+/-- The literal `n` is true: its atom is (`n` even), or is not (`n` odd). -/
+def LitTrue (N : SmtModel) (atoms : Array Node) (n : Nat) : Prop :=
+  ∃ a, atoms[n / 2]? = some a ∧ (TrueIn N a.toEo ↔ n % 2 = 0)
+
+/-- A clause of numbers is true: one of its literals is. -/
+def Sat (N : SmtModel) (atoms : Array Node) (d : Array Nat) : Prop := ∃ n ∈ d, LitTrue N atoms n
+
+/-- The atoms `B` extend `A`. -/
+def Ext (A B : Array Node) : Prop := ∀ (k : Nat) (a : Node), A[k]? = some a → B[k]? = some a
+
+/-- Each number of `ids` is that of its atom. -/
+def IdsOk (ids : Std.HashMap Key Nat) (atoms : Array Node) : Prop :=
+  ∀ (a : Key) (k : Nat), ids[a]? = some k → atoms[k]? = some a.node
+
+theorem ext_push (A : Array Node) (a : Node) : Ext A (A.push a) := by
+  intro k b h
+  have hk : k < A.size := by
+    rcases Nat.lt_or_ge k A.size with h' | h'
+    · exact h'
+    · rw [Array.getElem?_eq_none h'] at h; cases h
+  rw [Array.getElem?_push]
+  split
+  · omega
+  · exact h
+
+theorem Sat.ext {N : SmtModel} {A B : Array Node} (h : Ext A B) {d : Array Nat} : Sat N A d → Sat N B d :=
+  fun ⟨n, hn, a, ha, ht⟩ => ⟨n, hn, a, h _ _ ha, ht⟩
+
+theorem not_neg {N : SmtModel} {atoms : Array Node} {n : Nat} (h : LitTrue N atoms n) :
+    ¬ LitTrue N atoms (neg n) := by
+  rintro ⟨b, hb, hb'⟩
+  obtain ⟨a, ha, ha'⟩ := h
+  have e : neg n / 2 = n / 2 := by
+    unfold neg; split <;> rename_i h <;> simp only [beq_iff_eq] at h <;> omega
+  have p : neg n % 2 = 0 ↔ ¬ n % 2 = 0 := by
+    unfold neg; split <;> rename_i h <;> simp only [beq_iff_eq] at h <;> omega
+  rw [e, ha] at hb
+  cases hb
+  rw [p, ← ha'] at hb'
+  exact (iff_not_self hb')
+
+/-- The number of a true literal is true. -/
+theorem litTrue_num {N : SmtModel} {atoms : Array Node} {l a : Node} {pos : Bool} {k : Nat}
+    (hs : split l = (a, pos)) (hk : atoms[k]? = some a) (hl : TrueIn N l.toEo) :
+    LitTrue N atoms (litNum k pos) := by
+  unfold split at hs
+  have pos_case : (l, true) = (a, pos) → LitTrue N atoms (litNum k pos) := by
+    intro hs
+    cases hs
+    refine ⟨l, by simpa [litNum] using hk, ?_⟩
+    simp [litNum, hl]
+  split at hs
+  · rename_i cs
+    split at hs
+    case isFalse => exact pos_case hs
+    rename_i h1
+    have e : Node.app (.kind .NOT) cs = Node.notNode cs[0] := by
+      rcases cs with ⟨L⟩; match L, h1 with | [_], _ => rfl
+    rw [e] at hl
+    cases hs
+    refine ⟨cs[0], by simpa [litNum, show (2 * k + 1) / 2 = k by omega] using hk, ?_⟩
+    have hna : ¬ TrueIn N cs[0].toEo := by
+      intro ha
+      rw [trueIn_iff] at ha hl
+      rw [eval_notNode, ha] at hl
+      simp [__smtx_model_eval_not, native_not] at hl
+    simp only [hna, litNum, false_iff]
+    simp
+  · exact pos_case hs
+
+theorem numberFrom_spec (N : SmtModel) (t : Nat) (ht : 0 < t) (c : Clause) (i : Nat)
+    (ids : Std.HashMap Key Nat) (atoms : Array Node) (marks out : Array Nat)
+    (hi : IdsOk ids atoms) (hm : ∀ l : Nat, marks[l]! < t) :
+    IdsOk (numberFrom c i ids atoms marks out).2.1 (numberFrom c i ids atoms marks out).2.2.1 ∧
+    Ext atoms (numberFrom c i ids atoms marks out).2.2.1 ∧
+    (∀ l : Nat, (numberFrom c i ids atoms marks out).2.2.2[l]! < t) ∧
+    ((Sat N atoms out ∨ ∃ l ∈ c.toList.drop i, TrueIn N l.toEo) →
+      Sat N (numberFrom c i ids atoms marks out).2.2.1 (numberFrom c i ids atoms marks out).1) := by
+  -- one literal
+  have step : ∀ {i : Nat} (h : i < c.size) {A B : Array Node} {o : Array Nat} {a : Node} {pos : Bool} {k : Nat},
+      Ext A B → split c[i] = (a, pos) → B[k]? = some a →
+      (Sat N A o ∨ ∃ l ∈ c.toList.drop i, TrueIn N l.toEo) →
+      (Sat N B (o.push (litNum k pos)) ∨ ∃ l ∈ c.toList.drop (i + 1), TrueIn N l.toEo) := by
+    intro i h A B o a pos k he hs hk hor
+    rcases hor with hsat | ⟨l, hl, htl⟩
+    · obtain ⟨n, hn, hn'⟩ := hsat.ext he
+      exact .inl ⟨n, Array.mem_push.2 (.inl hn), hn'⟩
+    · rw [List.drop_eq_getElem_cons (by simpa using h)] at hl
+      rcases List.mem_cons.1 hl with rfl | hl
+      · exact .inl ⟨_, Array.mem_push.2 (.inr rfl), litTrue_num hs hk (by simpa using htl)⟩
+      · exact .inr ⟨l, hl, htl⟩
+  fun_induction numberFrom c i ids atoms marks out with
+  | case1 i ids atoms marks out h a pos hs k hk ih =>
+    obtain ⟨h1, h2, h3, h4⟩ := ih hi hm
+    exact ⟨h1, h2, h3, fun hor => h4 (step h (fun _ _ h => h) hs (hi _ _ hk) hor)⟩
+  | case2 i ids atoms marks out h a pos hs hk k ih =>
+    have hnew : (atoms.push a)[k]? = some a := by simp [k]
+    have hi' : IdsOk (ids.insert ⟨a⟩ k) (atoms.push a) := by
+      intro b j hj
+      rw [Std.HashMap.getElem?_insert] at hj
+      split at hj
+      · rename_i he
+        cases hj
+        rw [← eq_of_beq he]; exact hnew
+      · exact ext_push _ _ _ _ (hi _ _ hj)
+    have hm' : ∀ l : Nat, ((marks.push 0).push 0)[l]! < t := by
+      intro l
+      have := hm l
+      simp only [Array.getElem!_eq_getD, Array.getD_eq_getD_getElem?, Array.getElem?_push] at this ⊢
+      split
+      · exact ht
+      · split
+        · exact ht
+        · exact this
+    obtain ⟨h1, h2, h3, h4⟩ := ih hi' hm'
+    exact ⟨h1, fun _ _ h => h2 _ _ (ext_push _ _ _ _ h), h3,
+      fun hor => h4 (step h (ext_push _ _) hs hnew hor)⟩
+  | case3 i ids atoms marks out h =>
+    refine ⟨hi, fun _ _ h => h, hm, ?_⟩
+    rintro (h' | ⟨l, hl, -⟩)
+    · exact h'
+    · rw [List.drop_eq_nil_of_le (by simpa using h)] at hl; cases hl
+
+theorem openLit_spec (marks : Array Nat) (t : Nat) (d : Array Nat) (i o : Nat) :
+    (openLit marks t d i o = 0 → o = 0 ∧ ∀ n ∈ d.toList.drop i, marks[n]! = t) ∧
+    (∀ m, openLit marks t d i o = m + 2 →
+      (o = m + 2 ∧ ∀ n ∈ d.toList.drop i, marks[n]! = t) ∨
+      (o = 0 ∧ ∀ n ∈ d.toList.drop i, marks[n]! = t ∨ n = m)) := by
+  have cons : ∀ {i : Nat} (h : i < d.size), d.toList.drop i = d[i] :: d.toList.drop (i + 1) := by
+    intro i h; rw [List.drop_eq_getElem_cons (by simpa using h)]; simp
+  fun_induction openLit marks t d i o with
+  | case1 i o h hmk ih =>
+    have hmk := eq_of_beq hmk
+    rw [cons h]
+    refine ⟨fun h0 => ⟨(ih.1 h0).1, List.forall_mem_cons.2 ⟨hmk, (ih.1 h0).2⟩⟩, fun m hm => ?_⟩
+    rcases ih.2 m hm with ⟨ho, ha⟩ | ⟨ho, ha⟩
+    · exact .inl ⟨ho, List.forall_mem_cons.2 ⟨hmk, ha⟩⟩
+    · exact .inr ⟨ho, List.forall_mem_cons.2 ⟨.inl hmk, ha⟩⟩
+  | case2 i o h hmk ho ih =>
+    have ho := eq_of_beq ho
+    rw [cons h]
+    refine ⟨fun h0 => absurd (ih.1 h0).1 (by omega), fun m hm => .inr ⟨ho, ?_⟩⟩
+    rcases ih.2 m hm with ⟨ho', ha⟩ | ⟨ho', -⟩
+    · exact List.forall_mem_cons.2 ⟨.inr (by omega), fun n hn => .inl (ha n hn)⟩
+    · omega
+  | case3 i o h hmk ho => exact ⟨fun h0 => by simp at h0, fun m hm => by omega⟩
+  | case4 i o h =>
+    rw [List.drop_eq_nil_of_le (by simpa using h)]
+    exact ⟨fun h0 => ⟨h0, by simp⟩, fun m hm => .inl ⟨hm, by simp⟩⟩
+
+theorem get_set (marks : Array Nat) (k t l : Nat) :
+    (marks.set! k t)[l]! = t ∧ l = k ∨ (marks.set! k t)[l]! = marks[l]! := by
+  simp only [Array.getElem!_eq_getD, Array.getD_eq_getD_getElem?, Array.set!_eq_setIfInBounds,
+    Array.getElem?_setIfInBounds]
+  split
+  · rename_i h
+    split
+    · exact .inl ⟨rfl, h.symm⟩
+    · rename_i h'
+      subst h
+      rw [Array.getElem?_eq_none (by omega)]
+      exact .inr rfl
+  · exact .inr rfl
+
+theorem markAll_spec (t : Nat) (d : Array Nat) (i : Nat) (marks : Array Nat) (hm : ∀ l : Nat, marks[l]! ≤ t) :
+    (∀ l : Nat, (markAll t d i marks)[l]! ≤ t) ∧
+    ∀ l : Nat, (markAll t d i marks)[l]! = t → marks[l]! = t ∨ l ∈ d := by
+  fun_induction markAll t d i marks with
+  | case1 i marks h ih =>
+    have hm' : ∀ l : Nat, (marks.set! d[i] t)[l]! ≤ t := by
+      intro l
+      rcases get_set marks d[i] t l with ⟨h, -⟩ | h
+      · rw [h]
+      · rw [h]; exact hm l
+    refine ⟨(ih hm').1, fun l hl => ?_⟩
+    rcases (ih hm').2 l hl with h' | h'
+    · rcases get_set marks d[i] t l with ⟨-, rfl⟩ | h''
+      · exact .inr (Array.getElem_mem h)
+      · exact .inl (h'' ▸ h')
+    · exact .inr h'
+  | case2 i marks h => exact ⟨hm, fun l hl => .inl hl⟩
+
+/-- Clauses that are true give no conflict, if the marked literals are false. -/
+theorem conflict_spec {N : SmtModel} {atoms : Array Node} {db : Array (Array Nat)} (hdb : ∀ d ∈ db, Sat N atoms d)
+    (hint : Array Nat) (t i : Nat) (marks : Array Nat) (hm : ∀ l : Nat, marks[l]! ≤ t)
+    (hf : ∀ l : Nat, marks[l]! = t → ¬ LitTrue N atoms l) :
+    (conflict db hint t i marks).1 = false := by
+  fun_induction conflict db hint t i marks with
+  | case1 i marks h hd o ho =>
+    obtain ⟨n, hn, hn'⟩ := hdb _ (Array.getElem_mem hd)
+    have := ((openLit_spec marks t db[hint[i]] 0 0).1 (eq_of_beq ho)).2 n (by simpa using hn)
+    exact absurd hn' (hf n this)
+  | case2 i marks h hd o ho ho' ih => exact ih hm hf
+  | case3 i marks h hd o ho ho' ih =>
+    have ho : o ≠ 0 := by simpa using ho
+    have ho' : o ≠ 1 := by simpa using ho'
+    have htrue : LitTrue N atoms (o - 2) := by
+      obtain ⟨n, hn, hn'⟩ := hdb _ (Array.getElem_mem hd)
+      rcases (openLit_spec marks t db[hint[i]] 0 0).2 (o - 2) (by change o = _; omega) with ⟨h0, -⟩ | ⟨-, ha⟩
+      · omega
+      · rcases ha n (by simpa using hn) with h' | rfl
+        · exact absurd hn' (hf n h')
+        · exact hn'
+    refine ih (fun l => ?_) (fun l hl => ?_)
+    · rcases get_set marks (neg (o - 2)) t l with ⟨h, -⟩ | h
+      · rw [h]
+      · rw [h]; exact hm l
+    · rcases get_set marks (neg (o - 2)) t l with ⟨-, rfl⟩ | h
+      · exact not_neg htrue
+      · exact hf l (h ▸ hl)
+  | case4 i marks h hd ih => exact ih hm hf
+  | case5 i marks h => rfl
+
+/-- The marks stay at most `t`. -/
+theorem conflict_marks (db : Array (Array Nat)) (hint : Array Nat) (t i : Nat) (marks : Array Nat)
+    (hm : ∀ l : Nat, marks[l]! ≤ t) : ∀ l : Nat, (conflict db hint t i marks).2[l]! ≤ t := by
+  fun_induction conflict db hint t i marks with
+  | case1 | case5 => exact hm
+  | case2 _ _ _ _ _ _ _ ih | case4 _ _ _ _ ih => exact ih hm
+  | case3 i marks h hd o ho ho' ih =>
+    refine ih fun l => ?_
+    rcases get_set marks (neg (o - 2)) t l with ⟨h, -⟩ | h
+    · rw [h]
+    · rw [h]; exact hm l
+
+/-- The state's numbers are those of its atoms, its clauses are true, and its
+marks are of earlier steps than `t`. -/
+structure Good (N : SmtModel) (s : State) (t : Nat) : Prop where
+  ids : IdsOk s.ids s.atoms
+  db : ∀ d ∈ s.db, Sat N s.atoms d
+  marks : ∀ l : Nat, s.marks[l]! < t
+
+theorem good_add {N : SmtModel} {s : State} (h : Good N s 1) {c : Clause} (hc : SatIn N c) : Good N (s.add c) 1 := by
+  obtain ⟨h1, h2, h3, h4⟩ := numberFrom_spec N 1 (by omega) c 0 s.ids s.atoms s.marks (Array.mkEmpty c.size) h.ids h.marks
+  refine ⟨h1, fun d hd => ?_, h3⟩
+  rcases Array.mem_push.1 (show d ∈ s.db.push _ from hd) with hd | rfl
+  · exact (h.db d hd).ext h2
+  · exact h4 (.inr (by simpa [SatIn] using hc))
+
+theorem good_foldl {N : SmtModel} : ∀ (L : List Clause) (s : State), Good N s 1 → (∀ c ∈ L, SatIn N c) →
+    Good N (L.foldl State.add s) 1
+  | [], _, h, _ => h
+  | c :: L, _, h, hL => good_foldl L _ (good_add h (hL c (List.mem_cons_self ..))) fun c' h' => hL c' (List.mem_cons_of_mem _ h')
+
+theorem check_sound {N : SmtModel} : ∀ (L : List Clause) (H : List (Array Nat)) (s : State) (t : Nat),
+    0 < t → Good N s t → check s t L H = true → False
+  | [], [], _, _, _, _, h => by simp [check] at h
+  | [], [hint], s, t, _, hg, h => by
+    simp only [check] at h
+    rw [conflict_spec hg.db hint t 0 s.marks (fun l => Nat.le_of_lt (hg.marks l))
+      (fun l hl => absurd hl (Nat.ne_of_lt (hg.marks l)))] at h
+    cases h
+  | [], _ :: _ :: _, _, _, _, _, h => by simp [check] at h
+  | _ :: _, [], _, _, _, _, h => by simp [check] at h
+  | c :: L, hint :: H, s, t, ht, hg, h => by
+    simp only [check, Bool.and_eq_true] at h
+    obtain ⟨-, h⟩ := h
+    obtain ⟨h1, h2, h3, -⟩ := numberFrom_spec N t ht c 0 s.ids s.atoms s.marks (Array.mkEmpty c.size) hg.ids hg.marks
+    generalize numberFrom c 0 s.ids s.atoms s.marks (Array.mkEmpty c.size) = r at h h1 h2 h3
+    have hdb : ∀ d ∈ s.db, Sat N r.2.2.1 d := fun d hd => (hg.db d hd).ext h2
+    obtain ⟨m1, m2⟩ := markAll_spec t r.1 0 r.2.2.2 fun l => Nat.le_of_lt (h3 l)
+    refine check_sound (N := N) L H _ (t + 1) (by omega) ⟨h1, fun d hd => ?_, fun l => ?_⟩ h.2
+    · rcases Array.mem_push.1 hd with hd | rfl
+      · exact hdb d hd
+      · -- the clause of the step: were it false, there would be no conflict
+        by_contra hne
+        have := conflict_spec hdb hint t 0 _ m1 fun l hl hl' => by
+          rcases m2 l hl with h' | h'
+          · exact absurd h' (Nat.ne_of_lt (h3 l))
+          · exact hne ⟨l, h', hl'⟩
+        rw [this] at h
+        exact absurd h.1 (by simp)
+    · exact Nat.lt_succ_of_le (conflict_marks _ _ _ _ _ m1 l)
+
+end Numbered
+
+theorem checkHintedFast_sound {N : SmtModel} (hN : model_wf N) (L : List Clause) (H : List (Array Nat))
+    (db : Array Clause) (hdb : ∀ d ∈ db.toList, SatIn N d) (h : checkHintedFast db L H = true) : False := by
+  rw [checkHintedFast, Bool.or_eq_true] at h
+  rcases h with h | h
+  · rw [← Array.foldl_toList] at h
+    exact Numbered.check_sound L H _ 1 (by omega)
+      (Numbered.good_foldl db.toList {} ⟨fun a k h => by simp at h, fun d hd => by simp at hd, fun l => by simp⟩ hdb) h
+  · exact checkHinted_sound hN L H db hdb h
+
 /-- **A certificate that checks refutes its inputs**: no well-formed model
 makes them all true. -/
 theorem Cert.check_sound {inputs : Array Node} {cert : Cert} (h : cert.check inputs = true) :
@@ -977,7 +1272,7 @@ theorem Cert.check_sound {inputs : Array Node} {cert : Cert} (h : cert.check inp
     exact just_sat hN hin this.2
   split at h
   · exact checkLearned_sound hN _ _ hdb h.2
-  · exact checkHinted_sound hN _ _ _ hdb h.2
+  · exact checkHintedFast_sound hN _ _ _ hdb h.2
 
 end SatProof
 

@@ -749,6 +749,104 @@ def checkHinted (db : Array Clause) (learned : List Clause) (hints : List (Array
     c.all isBool && rupIn h db c && checkHinted (db.push c) cs hs
   | _, _ => false
 
+/-! ### The hinted check, over numbers
+
+`checkHinted` looks up terms in a hash set, and builds the negation of each
+literal to do so. Here each atom has a number `k`, and its literals `2 * k` and
+`2 * k + 1` (negated), so that a clause is an array of numbers, and the literals
+false in a step are marked in an array. A mark is the number of the step: those
+of the steps before need not be taken back. -/
+
+namespace Numbered
+
+structure State where
+  /-- The number of each atom. -/
+  ids : Std.HashMap Key Nat := {}
+  /-- The atom of each number. -/
+  atoms : Array Node := #[]
+  /-- For each literal, the last step where it was false. -/
+  marks : Array Nat := #[]
+  /-- The clauses so far. -/
+  db : Array (Array Nat) := #[]
+
+/-- The negation of a literal. -/
+@[inline] def neg (n : Nat) : Nat := if n % 2 == 0 then n + 1 else n - 1
+
+/-- The number of a literal, given that of its atom. -/
+@[inline] def litNum (k : Nat) (pos : Bool) : Nat := if pos then 2 * k else 2 * k + 1
+
+/-- The atom of a literal, and whether it is positive. -/
+@[inline] def split (l : Node) : Node × Bool :=
+  match l with
+  | .app (.kind .NOT) cs => if h : cs.size = 1 then (cs[0], false) else (l, true)
+  | _ => (l, true)
+
+/-- Number the literals of `c` from `i` on, after those in `out`. -/
+def numberFrom (c : Clause) (i : Nat) (ids : Std.HashMap Key Nat) (atoms : Array Node) (marks out : Array Nat) :
+    Array Nat × Std.HashMap Key Nat × Array Node × Array Nat :=
+  if h : i < c.size then
+    let (a, pos) := split c[i]
+    match ids.get? ⟨a⟩ with
+    | some k => numberFrom c (i + 1) ids atoms marks (out.push (litNum k pos))
+    | none =>
+      let k := atoms.size
+      numberFrom c (i + 1) (ids.insert ⟨a⟩ k) (atoms.push a) ((marks.push 0).push 0) (out.push (litNum k pos))
+  else (out, ids, atoms, marks)
+termination_by c.size - i
+
+/-- Add a clause. -/
+def State.add (s : State) (c : Clause) : State :=
+  let { ids, atoms, marks, db } := s
+  let (d, ids, atoms, marks) := numberFrom c 0 ids atoms marks (Array.mkEmpty c.size)
+  { ids, atoms, marks, db := db.push d }
+
+/-- The literals of `d` from `i` on that are not marked with `t`, after `o`: 0
+for none, `n + 2` for `n` only, 1 for more. -/
+def openLit (marks : Array Nat) (t : Nat) (d : Array Nat) (i o : Nat) : Nat :=
+  if h : i < d.size then
+    if marks[d[i]]! == t then openLit marks t d (i + 1) o
+    else if o == 0 then openLit marks t d (i + 1) (d[i] + 2)
+    else 1
+  else o
+termination_by d.size - i
+
+/-- Mark the literals of `d` from `i` on with `t`. -/
+def markAll (t : Nat) (d : Array Nat) (i : Nat) (marks : Array Nat) : Array Nat :=
+  if h : i < d.size then markAll t d (i + 1) (marks.set! d[i] t) else marks
+termination_by d.size - i
+
+/-- Propagate through the clauses of `db` that `hint` names, in order, from `i`
+on: whether one has all its literals false. -/
+def conflict (db : Array (Array Nat)) (hint : Array Nat) (t : Nat) (i : Nat) (marks : Array Nat) : Bool × Array Nat :=
+  if h : i < hint.size then
+    if hd : hint[i] < db.size then
+      let o := openLit marks t db[hint[i]] 0 0
+      if o == 0 then (true, marks)
+      else if o == 1 then conflict db hint t (i + 1) marks
+      else conflict db hint t (i + 1) (marks.set! (neg (o - 2)) t)
+    else conflict db hint t (i + 1) marks
+  else (false, marks)
+termination_by hint.size - i
+
+/-- `checkHinted` from the clauses of `s`; the marks of `s` are below `t`. -/
+def check (s : State) (t : Nat) (learned : List Clause) (hints : List (Array Nat)) : Bool :=
+  match learned, hints with
+  | [], [h] => (conflict s.db h t 0 s.marks).1
+  | c :: cs, h :: hs =>
+    c.all isBool &&
+    let { ids, atoms, marks, db } := s
+    let (d, ids, atoms, marks) := numberFrom c 0 ids atoms marks (Array.mkEmpty c.size)
+    let (ok, marks) := conflict db h t 0 (markAll t d 0 marks)
+    ok && check { ids, atoms, marks, db := db.push d } (t + 1) cs hs
+  | _, _ => false
+
+end Numbered
+
+/-- `checkHinted`, tried over numbers first (`Numbered.check`, which goes through
+each hint once: it accepts those in the order of propagation). -/
+def checkHintedFast (db : Array Clause) (learned : List Clause) (hints : List (Array Nat)) : Bool :=
+  Numbered.check (db.foldl Numbered.State.add {}) 1 learned hints || checkHinted db learned hints
+
 /-- The clauses of the formula `f` (`inputClauses`), with the place of each by
 the hashes of its literals. -/
 private def indexedClauses (f : Node) : Array (List Node) × Std.HashMap (List UInt64) Nat :=
@@ -864,11 +962,11 @@ theorem Cert.checkClauses_eq (inputs : Array Node) (cert : Cert) :
 
 /-- **A certificate checks**: its clauses' justifications check, their literals
 are formulas, and the learned clauses and then the empty clause follow by unit
-propagation (`checkLearned`, or `checkHinted` by the hints). -/
+propagation (`checkLearned`, or `checkHintedFast` by the hints). -/
 def Cert.check (inputs : Array Node) (cert : Cert) : Bool :=
   cert.checkClauses inputs &&
     if cert.hints.isEmpty then checkLearned (cert.clauses.map (·.1)) cert.learned.toList
-    else checkHinted (cert.clauses.map (·.1)) cert.learned.toList cert.hints.toList
+    else checkHintedFast (cert.clauses.map (·.1)) cert.learned.toList cert.hints.toList
 
 /-- Why a certificate does not check (for diagnosis). -/
 def Cert.why (inputs : Array Node) (cert : Cert) : String := Id.run do

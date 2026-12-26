@@ -721,7 +721,9 @@ private def certClauses (base : Array BaseClause) (used : Array Bool) :
           clauses := clauses.push (d, j)
       index := index.set! i (some (false, derived.size))
       derived := derived.push b.clause
-      derivedHints := derivedHints.push hint
+      -- (in the order of propagation: `aux` has first the clause that the others
+      -- serve, and each step before those that explain its literals)
+      derivedHints := derivedHints.push hint.reverse
     | none =>
       if let some j ← OptionT.lift b.just then
         index := index.set! i (some (true, clauses.size))
