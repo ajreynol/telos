@@ -102,7 +102,7 @@ rewrite); `cert` as in `Output.lemma`. -/
 def sendLemma (id : String) (lem : Node) (cert : Option LinCert := none) : ArithM Bool := do
   let r ← rewriteAt lem (← get).opts.order
   if (← get).lemmasSent.contains ⟨r⟩ then return false
-  modify fun s => { s with lemmasSent := s.lemmasSent.insert ⟨r⟩, outputs := s.outputs.push (.lemma id lem cert) }
+  modifyInPlace fun s => { s with lemmasSent := s.lemmasSent.insert ⟨r⟩, outputs := s.outputs.push (.lemma id lem cert) }
   return true
 
 /-- `setupAtom`. -/
@@ -314,7 +314,7 @@ def afterBound (x : Nat) (violates : State → Bool) (c : DeltaRational) : Arith
 /-- An integer variable whose bounds are now equal, for the Diophantine solver
 (`d_constantIntegerVariables`). -/
 def pushConstantInteger (x : Nat) : ArithM Unit := do
-  if (← get).isInteger x then modify fun s => { s with constantIntegers := s.constantIntegers.push x }
+  if (← get).isInteger x then modifyInPlace fun s => { s with constantIntegers := s.constantIntegers.push x }
 
 /-- `AssertLower`. -/
 def assertLower (c : Nat) : ArithM Bool := do
@@ -1086,13 +1086,14 @@ def propagateCandidateRow (r : Nat) : ArithM Unit := do
 def propagateCandidatesNew : ArithM Unit := do
   if (← get).updatedBounds.isEmpty then return
   -- `dumpUpdatedBoundsToRows`
-  let mut rows ← modifyGet fun s => (s.candidateRows, { s with candidateRows := {} })
+  let mut rows := (← get).candidateRows
+  modifyInPlace fun s => { s with candidateRows := {} }
   let s ← get
   for v in s.updatedBounds.keys do
     if s.tableau.isBasic v then rows := rows.add (s.tableau.basicToRowIndex v)
     else
       rows := s.tableau.foldCol v rows fun rows _ e => rows.add e.row
-  modify fun s => { s with updatedBounds := s.updatedBounds.purge }
+  modifyInPlace fun s => { s with updatedBounds := s.updatedBounds.purge }
   if !rows.isEmpty then processBoundsQueueTracking
   while !rows.isEmpty do
     let r := rows.back

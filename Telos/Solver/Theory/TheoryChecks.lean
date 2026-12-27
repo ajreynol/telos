@@ -56,7 +56,7 @@ def satBacktrack : EngineM Unit := do
   for i in [0:n] do
     let (atom, l) := (← get).satLiterals[n - 1 - i]!
     if l ≤ lvl then break
-    modify fun s => { s with satLiterals := s.satLiterals.set! (n - 1 - i) (atom, lvl) }
+    modifyInPlace fun s => { s with satLiterals := s.satLiterals.set! (n - 1 - i) (atom, lvl) }
     tePreRegister atom
 
 /-- The outputs of the linear solver from a literal it ensures on: the
@@ -376,7 +376,7 @@ def theoryCheck (T : Theory) (e : Effort) : EngineM Unit := do
       let s ← get
       if s.inConflict || s.dtHead ≥ s.dtFacts.size then break
       let fact := s.dtFacts[s.dtHead]!
-      modify fun s => { s with dtHead := s.dtHead + 1 }
+      modifyInPlace fun s => { s with dtHead := s.dtHead + 1 }
       withEEF (Datatypes.assertFact fact)
       dtProcess
     dtPostCheck (e == .full)
@@ -385,7 +385,7 @@ def theoryCheck (T : Theory) (e : Effort) : EngineM Unit := do
       let s ← get
       if s.inConflict || s.stringsHead ≥ s.stringsFacts.size then break
       let fact := s.stringsFacts[s.stringsHead]!
-      modify fun s => { s with stringsHead := s.stringsHead + 1 }
+      modifyInPlace fun s => { s with stringsHead := s.stringsHead + 1 }
       withEEF (Strings.assertFact fact)
     if !(← get).inConflict then stringsPostCheck (e == .full)
   if T == .THEORY_ARRAYS && (← read).arraysSolver then
@@ -393,7 +393,7 @@ def theoryCheck (T : Theory) (e : Effort) : EngineM Unit := do
       let s ← get
       if s.inConflict || s.arraysHead ≥ s.arraysFacts.size then break
       let fact := s.arraysFacts[s.arraysHead]!
-      modify fun s => { s with arraysHead := s.arraysHead + 1 }
+      modifyInPlace fun s => { s with arraysHead := s.arraysHead + 1 }
       withEEF (Arrays.assertFact fact)
     if e == .full && !(← get).inConflict then
       let ops : Arrays.Ops EngineM := { run := fun x => withEEF x }
@@ -403,7 +403,7 @@ def theoryCheck (T : Theory) (e : Effort) : EngineM Unit := do
       let s ← get
       if s.inConflict || s.setsHead ≥ s.setsFacts.size then break
       let fact := s.setsFacts[s.setsHead]!
-      modify fun s => { s with setsHead := s.setsHead + 1 }
+      modifyInPlace fun s => { s with setsHead := s.setsHead + 1 }
       withEEF (Sets.assertFact fact)
     if e == .full && !(← get).inConflict then setsPostCheck
   if T == .THEORY_ARITH && (← read).arithSolver then
@@ -417,7 +417,7 @@ def theoryCheck (T : Theory) (e : Effort) : EngineM Unit := do
       -- the theory's state, so that a check reports one conflict of a fact)
       if s.inConflict || s.arith.anyConflict || s.arithHead ≥ s.arithFacts.size then break
       let fact := s.arithFacts[s.arithHead]!
-      modify fun s => { s with arithHead := s.arithHead + 1 }
+      modifyInPlace fun s => { s with arithHead := s.arithHead + 1 }
       withArith (Arith.assertFact fact)
       -- a lemma (a disequality's split) goes to the CNF stream at once, which
       -- preregisters its atoms before the facts and the check go on
@@ -446,7 +446,7 @@ def theoryCheck (T : Theory) (e : Effort) : EngineM Unit := do
       let s ← get
       if s.inConflict || s.quantHead ≥ s.quantFacts.size then break
       let fact := s.quantFacts[s.quantHead]!
-      modify fun s => { s with quantHead := s.quantHead + 1 }
+      modifyInPlace fun s => { s with quantHead := s.quantHead + 1 }
       let (atom, pol) := atomOf fact
       quantRun (Quantifiers.assertQuantifier atom pol) flushLemmas (includeReps := false)
       flushLemmas
@@ -462,7 +462,7 @@ def theoryCheck (T : Theory) (e : Effort) : EngineM Unit := do
       let s ← get
       if s.inConflict || s.ufHead ≥ s.ufFacts.size then break
       let fact := s.ufFacts[s.ufHead]!
-      modify fun s => { s with ufHead := s.ufHead + 1 }
+      modifyInPlace fun s => { s with ufHead := s.ufHead + 1 }
       withEEF (Uf.assertFact fact)
       -- `notifyFact`: a `distinct` goes to the extension
       if (← get).inConflict then break

@@ -171,7 +171,9 @@ def computeRowBoundInfo (s : State) (r : Nat) (inQueue : Bool) : BoundsInfo :=
 
 /-- `trackRowIndex`. -/
 def trackRowIndex (r : Nat) : ArithM Unit :=
-  modify fun s => { s with btracking := s.btracking.set r (computeRowBoundInfo s r true) }
+  modify fun s =>
+    let bi := computeRowBoundInfo s r true
+    inPlace (fun s => { s with btracking := s.btracking.set r bi }) s
 
 /-- `includeBoundUpdate` (`UpdateTrackingCallback`): a change of a variable's
 bound information is added to the counts of its rows. (The counts are taken out
@@ -386,7 +388,7 @@ this round; if not, one more is counted. -/
 @[noinline] def countPivot (xi : Nat) : ArithM Bool := modifyGet fun s =>
   let n := s.pivotsInRound.count xi
   if n ≥ s.opts.pivotThreshold then (true, s)
-  else (false, { s with pivotsInRound := s.pivotsInRound.set xi (n + 1) })
+  else (false, inPlace (fun s => { s with pivotsInRound := s.pivotsInRound.set xi (n + 1) }) s)
 
 /-- `searchForFeasibleSolution`: at most `n` pivots; whether a conflict was
 found. -/

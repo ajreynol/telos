@@ -282,6 +282,11 @@ def addToBoundQueue (s : State) (v : Nat) (prev : BoundsInfo) : State :=
   { k with assertionOrder := some order, witness := some witness }
 @[noinline] def Constraint.unassert (k : Constraint) : Constraint := { k with assertionOrder := none, witness := none }
 
+-- (not inlined: `modify` has a branch, for its index, see `inPlace`)
+@[noinline] private def setAssignmentAt (vars : Array VarInfo) (x : Nat) (a : DeltaRational) (ub lb : Int) :
+    Array VarInfo :=
+  vars.modify x (VarInfo.setAssignment a ub lb)
+
 /-- `VarInfo::setAssignment`, and the bound queue. -/
 def setVarAssignment (s : State) (x : Nat) (a : DeltaRational) : State :=
   let vi := s.var x
@@ -294,7 +299,7 @@ def setVarAssignment (s : State) (x : Nat) (a : DeltaRational) : State :=
   let lbChanged := cmpLB != vi.cmpAssignmentLB && (cmpLB == 0 || vi.cmpAssignmentLB == 0)
   let ubChanged := cmpUB != vi.cmpAssignmentUB && (cmpUB == 0 || vi.cmpAssignmentUB == 0)
   let prev := vi.boundsInfo
-  let s := inPlace (fun s => { s with vars := s.vars.modify x (VarInfo.setAssignment a cmpUB cmpLB) }) s
+  let s := inPlace (fun s => { s with vars := setAssignmentAt s.vars x a cmpUB cmpLB }) s
   if lbChanged || ubChanged then s.addToBoundQueue x prev else s
 
 /-- `ArithVariables::setAssignment(x, r)`: an assignment not known to be consistent (the safe one is kept). -/
@@ -320,11 +325,11 @@ def getAssignmentSafe (s : State) (x : Nat) (safe : Bool) : DeltaRational :=
 
 /-- `clearSafeAssignments`: revert to the safe assignments, or commit. -/
 def clearSafeAssignments (s : State) (revert : Bool) : State := Id.run do
-  let mut s := if revert && !s.safeAssignment.isEmpty then { s with deltaIsSafe := false } else s
+  let mut s := if revert && !s.safeAssignment.isEmpty then inPlace (fun s => { s with deltaIsSafe := false }) s else s
   while !s.safeAssignment.isEmpty do
     let x := s.safeAssignment.back
     if revert then s := s.setVarAssignment x (s.safeAssignment.get x)
-    s := { s with safeAssignment := s.safeAssignment.popBack }
+    s := inPlace (fun s => { s with safeAssignment := s.safeAssignment.popBack }) s
   return s
 
 def revertAssignmentChanges (s : State) : State := s.clearSafeAssignments true
@@ -378,7 +383,7 @@ def processBoundsQueue (s : State) : State × Array (Nat × BoundsInfo) := Id.ru
   while !s.boundsQueue.isEmpty do
     let v := s.boundsQueue.back
     let prev := s.boundsQueue.get v
-    s := { s with boundsQueue := s.boundsQueue.popBack }
+    s := inPlace (fun s => { s with boundsQueue := s.boundsQueue.popBack }) s
     if prev != s.boundsInfo v then out := out.push (v, prev)
   return (s, out)
 
@@ -409,21 +414,27 @@ def scmFind (m : Array (DeltaRational × ValueCollection)) (v : DeltaRational) :
 def scmEnsure (s : State) (x : Nat) (v : DeltaRational) : State × Nat :=
   let (i, found) := scmFind s.scm[x]! v
   if found then (s, i) else
-    -- (`x`'s map is taken out of `scm` first, so that the insertion is in place)
-    let scm := s.scm
-    let s := { s with scm := #[] }
-    let m := scm[x]!
-    let scm := scm.set! x #[]
-    ({ s with scm := scm.set! x (m.insertIdx! i (v, {})) }, i)
+    let s := s |> inPlace fun s =>
+      -- (`x`'s map is taken out of `scm` first, so that the insertion is in place)
+      let scm := s.scm
+      let s := { s with scm := #[] }
+      let m := scm[x]!
+      let scm := scm.set! x #[]
+      { s with scm := scm.set! x (m.insertIdx! i (v, {})) }
+    (s, i)
 
 def scmAt (s : State) (x : Nat) (v : DeltaRational) : Option ValueCollection :=
   let m := s.scm[x]!
   let (i, found) := scmFind m v
   if found then some m[i]!.2 else none
 
+@[noinline] private def scmModifyAt (scm : Array (Array (DeltaRational × ValueCollection))) (x i : Nat)
+    (f : ValueCollection → ValueCollection) : Array (Array (DeltaRational × ValueCollection)) :=
+  scm.modify x fun m => m.modify i fun (k, vc) => (k, f vc)
+
 def scmModify (s : State) (x : Nat) (v : DeltaRational) (f : ValueCollection → ValueCollection) : State :=
   let (s, i) := s.scmEnsure x v
-  { s with scm := s.scm.modify x fun m => m.modify i fun (k, vc) => (k, f vc) }
+  inPlace (fun s => { s with scm := scmModifyAt s.scm x i f }) s
 
 /-- `addVariable`. -/
 def addVariableDb (s : State) : State := { s with scm := s.scm.push #[] }
@@ -570,16 +581,16 @@ def push (s : State) : State :=
 cleanups from the last element down. -/
 def pop (s : State) : State := Id.run do
   let some m := s.marks.back? | return s
-  let mut s := { s with marks := s.marks.pop }
+  let mut s := inPlace (fun s => { s with marks := s.marks.pop }) s
   -- the bounds (`popLowerBound`, `popUpperBound`)
   while s.lbRevert.size > m.lbRevert do
     let (x, old) := s.lbRevert.back!
-    s := { s with lbRevert := s.lbRevert.pop }
+    s := inPlace (fun s => { s with lbRevert := s.lbRevert.pop }) s
     s := s.setVarLowerBound x old
     s := { s with vars := s.vars.modify x VarInfo.decPush }
   while s.ubRevert.size > m.ubRevert do
     let (x, old) := s.ubRevert.back!
-    s := { s with ubRevert := s.ubRevert.pop }
+    s := inPlace (fun s => { s with ubRevert := s.ubRevert.pop }) s
     s := s.setVarUpperBound x old
     s := { s with vars := s.vars.modify x VarInfo.decPush }
   -- the watches
