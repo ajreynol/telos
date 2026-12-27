@@ -47,9 +47,16 @@ def infiniteType (f : Nat) (T : TypeNode) (seen : List TypeNode := []) : Bool :=
   | f + 1, T =>
     (consesOf T).any fun fs => fs.any fun F => F == T || seen.contains F || infiniteType f F (T :: seen)
 
+/-- An infinite type that is not a datatype: its `k`-th value (`valueAt`) is
+not nested. -/
+def flatInfinite : TypeNode → Bool
+  | .sort _ | .integer | .real | .string | .sequence _ => true
+  | _ => false
+
 /-- The `k`-th value of a type, distinct for distinct `k` (for an infinite
-type; for Booleans, `k` below 2): nesting a recursive constructor `k` times,
-or varying an infinite field. -/
+type; for Booleans, `k` below 2): varying an infinite field, or, if there is
+none but in datatypes, nesting a recursive constructor `k` times. The fuel is
+more than `k`. -/
 def valueAt : Nat → TypeNode → Nat → Option MVal
   | 0, _, _ => none
   | _ + 1, .boolean, k => if k < 2 then some (.bool (k == 1)) else none
@@ -63,6 +70,9 @@ def valueAt : Nat → TypeNode → Nat → Option MVal
     return .mkSeq T (List.replicate k (← valueAt f E 0))
   | f + 1, T, k =>
     let cs := (consesOf T).zipIdx
+    match cs.findSome? (fun (fs, i) => (fs.find? flatInfinite).map (fs, i, ·)) with
+    | some (fs, i, F) => (fieldValues f F fs (valueAt f F k)).bind (dtValue T i)
+    | none =>
     match cs.find? (fun (fs, _) => fs.contains T) with
     | some (fs, i) =>
       if k == 0 then groundValue (f + 1) T else
@@ -73,10 +83,8 @@ def valueAt : Nat → TypeNode → Nat → Option MVal
       | some (fs, i, F) =>
         -- a field of another datatype, which may be mutually recursive with it:
         -- nested `k` deep, as above (the first value may occur twice)
-        if F.isDatatype || F.isTuple then
-          if k == 0 then groundValue (f + 1) T
-          else (fieldValues f F fs (valueAt f F (k - 1))).bind (dtValue T i)
-        else (fieldValues f F fs (valueAt f F k)).bind (dtValue T i)
+        if k == 0 then groundValue (f + 1) T
+        else (fieldValues f F fs (valueAt f F (k - 1))).bind (dtValue T i)
       | none => if k == 0 then groundValue (f + 1) T else none
 where
   /-- The values of the fields `fs`: the first of type `F` is `v`, the others
@@ -86,14 +94,34 @@ where
     (fs.zipIdx.mapM fun (G, j) => if j == i then v else groundValue f G)
 
 /-- The `k`-th value of a datatype whose top constructor is `i`. -/
-def consValueAt (f : Nat) (T : TypeNode) (i k : Nat) : Option MVal :=
+def consValueAt (T : TypeNode) (i k : Nat) : Option MVal :=
   match (consesOf T)[i]? with
   | none => none
   | some fs =>
-    let vary := if fs.contains T then some T else fs.find? (infiniteType f ·)
+    let f := 16 + k
+    let vary := (fs.find? flatInfinite).orElse fun _ =>
+      if fs.contains T then some T else fs.find? (infiniteType 16 ·)
     match vary with
     | some F => (valueAt.fieldValues f F fs (valueAt f F k)).bind (dtValue T i)
     | none => if k == 0 then (fs.mapM (groundValue f)).bind (dtValue T i) else none
+
+/-- A hash of a value, for the values in use (`classValues`). -/
+def MVal.hashCode : MVal → UInt64
+  | .bool b => hash b
+  | .uval s i => mixHash 3 (mixHash (hash s) (hash i))
+  | .fn fid .. => mixHash 5 (hash fid)
+  | .dtc _ i => mixHash 7 (hash i)
+  | .app f a => mixHash f.hashCode a.hashCode
+  | .int i => mixHash 11 (hash i)
+  | .rat q => mixHash 13 (hash q)
+  | .bv w v _ => mixHash 17 (mixHash (hash w) (hash v))
+  | .sins e s => mixHash 19 (mixHash e.hashCode s.hashCode)
+  | .str w => mixHash 23 (hash w)
+  | .astore a i e => mixHash 29 (mixHash a.hashCode (mixHash i.hashCode e.hashCode))
+  | .aconst _ d => mixHash 31 d.hashCode
+  | _ => 37
+
+instance : Hashable MVal := ⟨MVal.hashCode⟩
 
 /-- The function and arguments of an application of a declared function. -/
 def ufApp? : Node → Option (String × TypeNode × Array Node)
@@ -511,7 +539,7 @@ def classValues (ee : Uf.EE.EqualityEngine) (arith : Array (Node × Rat) := #[])
     if mayDefault.contains key then continue
     let mut d := defaultValue E
     if !finiteArrIdx I then
-      for k in [0:64] do
+      for k in [0:usedDefaults.size + 1] do
         let v? : Option MVal := match E with
           | .integer => some (.int k)
           | .real => some (.rat k)
@@ -583,13 +611,15 @@ def classValues (ee : Uf.EE.EqualityEngine) (arith : Array (Node × Rat) := #[])
           if finiteSorts then (sortValues.get? r).orElse fun _ => classValue ee r
           else classValue ee r
   let reps := (List.range n).filter fun i => !ee.isInternal[i]! && find i == i
+  -- (a value nests those of other classes)
+  let depth := reps.length + 1
   let dtRep (r : Nat) := ee.nodes[r]!.typeHint.filter (fun t => t.isDatatype || t.isTuple)
   -- Atomic sequences of a given length prefer fresh values. With a finite
   -- alphabet the available words can run out even when the classes may coincide.
   let mut seqFresh : Std.HashMap Nat MVal := {}
   let seqReps := reps.filter fun r => ee.nodes[r]!.typeHint matches some (.sequence _)
   let mut usedSeq : Array (Nat × MVal) :=
-    (seqReps.filterMap fun r => (value 64 {} r).map fun v => (r, v)).toArray
+    (seqReps.filterMap fun r => (value depth {} r).map fun v => (r, v)).toArray
   let seqDisequal (r s : Nat) : Bool :=
     ee.knownDisequal ee.nodes[r]! ee.nodes[s]!
   let mut counter := 0
@@ -630,46 +660,57 @@ def classValues (ee : Uf.EE.EqualityEngine) (arith : Array (Node × Rat) := #[])
       if let some v := candidate then
         seqFresh := seqFresh.insert r v
         usedSeq := usedSeq.push (r, v)
-  -- the values that do not depend on fresh ones are taken
-  let mut used : Array MVal := #[]
-  for r in reps do
-    if let some v := value 64 seqFresh r then
-      if (dtRep r).isSome then used := used.push v
-  -- a fresh value for each class without a constructor term, which makes no
-  -- two classes equal that were not (the classes whose values depend on it,
-  -- such as `(cons x t)` for a fresh `t`, included)
-  let dtReps := reps.filter fun r => (dtRep r).isSome
-  let collisions (fresh : Std.HashMap Nat MVal) : Nat := Id.run do
-    let vs := dtReps.filterMap (value 64 fresh)
-    let mut seen : Array MVal := #[]
-    let mut k := 0
-    for v in vs do
-      if seen.contains v then k := k + 1 else seen := seen.push v
-    return k
+  -- a value for each class of a datatype without a constructor term, which
+  -- makes no two classes equal that were not. `taken`: the values in use, first
+  -- those that do not depend on such a class; `pending`: the classes whose
+  -- values do, such as `(cons x t)` for such a `t`
   let mut fresh : Std.HashMap Nat MVal := seqFresh
-  let mut base := collisions fresh
+  let mut taken : Std.HashSet MVal := {}
+  let mut pending : List Nat := []
+  let mut free : List (Nat × TypeNode) := []
   for r in reps do
-    if cons.contains r || virtual.contains r then continue
     let some T := dtRep r | continue
+    if !cons.contains r && !virtual.contains r then free := (r, T) :: free
+    else match value depth fresh r with
+      | some v => taken := taken.insert v
+      | none => pending := r :: pending
+  -- the least values of a type and constructor that may not be in use
+  let mut start : Std.HashMap (TypeNode × Nat) Nat := {}
+  for (r, T) in free.reverse do
     let ex := excluded.getD r []
     let allowed := (List.range (consesOf T).length).filter (!ex.contains ·)
-    let mut found : Option MVal := none
-    for k in [0:64] do
-      if found.isSome then break
+    let mut found := false
+    let mut k := (allowed.map fun c => start.getD (T, c) 0).min?.getD 0
+    -- (each value in use, and each pair of classes, excludes at most one)
+    while !found && k ≤ reps.length * reps.length do
+      let mut more := false
       for c in allowed do
-        if let some v := consValueAt 16 T c k then
-          if !used.contains v then
-            let n := collisions (fresh.insert r v)
-            if n ≤ base then
-              found := some v
-              base := n
-              break
-    if let some v := found then
-      fresh := fresh.insert r v
-      used := used.push v
+        let first := start.getD (T, c) 0
+        if found || k < first then
+          more := true
+          continue
+        let some v := consValueAt T c k | continue
+        more := true
+        if taken.contains v then
+          if k == first then start := start.insert (T, c) (k + 1)
+          continue
+        fresh := fresh.insert r v
+        -- the classes that have their values with this one
+        let vs := pending.filterMap (value depth fresh)
+        let mut now := taken.insert v
+        found := true
+        for u in vs do
+          if now.contains u then found := false
+          now := now.insert u
+        if found then
+          taken := now
+          if !vs.isEmpty then pending := pending.filter fun p => (value depth fresh p).isNone
+      if !more then break
+      k := k + 1
+    if !found then fresh := fresh.erase r
   let mut out : Std.HashMap Nat MVal := {}
   for r in reps do
-    if let some v := value 64 fresh r then out := out.insert r v
+    if let some v := value depth fresh r then out := out.insert r v
   return out
 
 /-- The relevant terms (`Theory::computeRelevantTerms`): the subterms of the

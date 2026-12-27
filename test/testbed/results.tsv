@@ -1751,7 +1751,7 @@ regress2/hole7.cvc.smt2	solved	0.0	unsat
 regress2/issue3687-check-models.smt2	solved	4.6	sat
 regress2/javafe.ast.StandardPrettyPrint.319_no_forall.smt2	solved	0.2	sat
 regress2/javafe.ast.WhileStmt.447_no_forall.smt2	solved	0.1	sat
-regress2/large-datatypes-cycle.smt2	cert-sat/model-false	0.1	telos: unknown [cert-sat/model-false] the model does not satisfy the input: (not (= x0 nil)) is false (with x0=nil)
+regress2/large-datatypes-cycle.smt2	solved	0.1	sat
 regress2/ooo.rf6.smt2	solved	0.1	unsat
 regress2/ooo.tag10.smt2	solved	0.5	unsat
 regress2/piVC_5581bd.smt2	solved	0.1	unsat
