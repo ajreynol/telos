@@ -62,6 +62,13 @@ def computeRowValue (s : State) (x : Nat) (useSafe : Bool) : DeltaRational :=
 def setupBasicValue (x : Nat) : ArithM Unit :=
   modify fun s => s.setAssignment2 x (computeRowValue s x true) (computeRowValue s x false)
 
+/-- Whether `notifySharedTerm` has something to do. -/
+def State.sharedNeedsSetup (s : State) (n : Node) : Bool :=
+  let n := match n with
+    | .app (.kind .TO_REAL) #[a] => a
+    | n => n
+  !s.setupNodes.contains ⟨n⟩ && (constVal? n).isNone
+
 /-- `notifySharedTerm`: the variables of a shared term are set up (`to_real`
 dropped). -/
 def notifySharedTerm (n : Node) : ArithM Unit := do
@@ -533,11 +540,29 @@ def assertFact (fact : Node) : ArithM Unit := do
   if let some c ← constraintFromFactQueue fact then
     let _ ← assertionCases c
 
+/-- `assertFact` of the facts from the `i`-th on, up to the first after which
+the theory engine has something to do: act on outputs or a conflict, or, if
+`eqStops`, give an equality to the equality engine. The next fact. -/
+def assertFactsFrom (facts : Array Node) (i : Nat) (eqStops : Bool) : ArithM Nat := do
+  let mut i := i
+  while h : i < facts.size do
+    let fact := facts[i]
+    assertFact fact
+    i := i + 1
+    let s ← get
+    if !s.outputs.isEmpty || s.anyConflict || s.unsupported.isSome || (eqStops && isEq fact) then break
+  return i
+where
+  isEq : Node → Bool
+    | .app (.kind .EQUAL) _ | .app (.kind .NOT) #[.app (.kind .EQUAL) _] => true
+    | _ => false
+
 /-- `preCheck`. -/
-def preCheck (newFacts : Bool) : ArithM Unit :=
-  modify fun s => { s with newFacts, previousStatus := s.qflraStatus,
-                           qflraStatus := if newFacts then .unknown else s.qflraStatus,
-                           hasDoneWorkSinceCut := s.hasDoneWorkSinceCut || newFacts }
+def State.preCheck (newFacts : Bool) (s : State) : State :=
+  let status := s.qflraStatus
+  let work := s.hasDoneWorkSinceCut || newFacts
+  { s with newFacts, previousStatus := status, qflraStatus := if newFacts then .unknown else status,
+           hasDoneWorkSinceCut := work }
 
 /-! ## `postCheck` -/
 

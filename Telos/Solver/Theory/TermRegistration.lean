@@ -432,9 +432,10 @@ each equality gets a SAT literal, preprocessed (`Valuation::ensureLiteral`),
 with the preferred phase `true` (`preferPhase`), and joins the theory's
 queue of decision requests. -/
 partial def arraysDecisions : EngineM Unit := do
+  let q := (← get).ee.arrays.pendingDecisions
+  if q.isEmpty then return
+  modifyInPlace fun s => { s with ee := { s.ee with arrays := { s.ee.arrays with pendingDecisions := #[] } } }
   let c ← read
-  let q ← modifyGet fun s =>
-    (s.ee.arrays.pendingDecisions, { s with ee := { s.ee with arrays := { s.ee.arrays with pendingDecisions := #[] } } })
   for eq in q do
     -- (rewritten, with cvc5's orientation, as `ensureLiteral` preprocesses it)
     let e ← engineRewrite eq
@@ -453,8 +454,9 @@ partial def flushLemmas : EngineM Unit := do
   arraysDecisions
   if (← read).satMode then
     repeat
-      let q ← modifyGet fun s => (s.satLemmaQueue, { s with satLemmaQueue := #[] })
+      let q := (← get).satLemmaQueue
       if q.isEmpty then break
+      modifyInPlace fun s => { s with satLemmaQueue := #[] }
       for (lem, isConflict, kind, proof) in q do satLemma lem isConflict kind proof
     return
   repeat

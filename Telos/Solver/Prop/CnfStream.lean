@@ -53,7 +53,7 @@ structure State where
   negations too; here `getLiteral` negates). -/
   nodeToLit : Std.HashMap Key Lit := {}
   /-- The node of each literal (`d_literalToNodeMap`, by `Lit.x`). -/
-  litToNode : Std.HashMap Nat Node := {}
+  litToNode : Array (Option Node) := #[]
   /-- The number of SAT variables, those of `true` and `false` included. -/
   nVars : Nat := 2
   /-- The requests to the SAT solver not yet given to it. -/
@@ -110,7 +110,7 @@ def getLiteral? (s : State) (n : Node) : Option Lit :=
   | _ => s.nodeToLit.get? ⟨n⟩
 
 /-- The node of a literal (`getNode`). -/
-def getNode? (s : State) (l : Lit) : Option Node := s.litToNode.get? l.x
+def getNode? (s : State) (l : Lit) : Option Node := s.litToNode[l.x]?.join
 
 /-- `assertClause`: duplicate literals dropped, the clause goes to the SAT
 solver. -/
@@ -153,8 +153,11 @@ def newLiteral (node : Node) (isTheoryAtom : Bool := false) (notifyTheory : Bool
   modifyThe State fun s =>
     let back := s.litToNode
     let s := { s with litToNode := {} }
-    let back := if back.contains lit.x then back else back.insert lit.x node
-    let back := if back.contains lit.neg.x then back else back.insert lit.neg.x (Node.notNode node)
+    let back := if back.size ≤ lit.x || back.size ≤ lit.neg.x then
+        back ++ Array.replicate (max lit.x lit.neg.x + 1 - back.size) none
+      else back
+    let back := if back[lit.x]!.isSome then back else back.set! lit.x (some node)
+    let back := if back[lit.neg.x]!.isSome then back else back.set! lit.neg.x (some (Node.notNode node))
     { s with litToNode := back }
   if notifyTheory then
     -- a lemma may be added meanwhile: the flag is restored

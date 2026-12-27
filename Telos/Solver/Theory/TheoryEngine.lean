@@ -250,6 +250,7 @@ def solve (lits : List Node) : EngineM Answer := do
   emit (.prereg 0 Node.mkTrue)
   emit (.prereg 0 Node.mkFalse)
   modify fun s => { s with registered := (s.registered.insert ⟨Node.mkTrue⟩).insert ⟨Node.mkFalse⟩ }
+  initSolvers
   let ctx ← eeCtx
   let c ← read
   modify fun s => { s with ee := { Uf.EE.init ctx with dt := { enabled := c.dtSolver }, sets := { enabled := c.setsSolver }, strings := { enabled := c.stringsSolver }, arrays := { enabled := c.arraysSolver, eagerIndex := c.arraysEagerIndex, optLinear := c.arraysOptLinear } } }
@@ -349,8 +350,7 @@ def replayInput : Input → EngineM Unit
     raiseTo k
     -- a literal of the SAT solver, or a shared equality from the shared solver,
     -- to the theory that asked for it
-    let marked := (← get).markedBuiltin
-    if marked.contains ⟨lit⟩ || marked.contains ⟨flipEq lit⟩ then
+    if (← isMarked ⟨lit, .central⟩) || (← isMarked ⟨flipEq lit, .central⟩) then
       -- telos gave it to the theory already (a shared equality); the SAT
       -- solver may still assign it
       if (← get).registered.contains ⟨(atomOf lit).1⟩ && T == (← read).theoryOf (atomOf lit).1 then
@@ -405,6 +405,7 @@ SAT solver. -/
 def replay (c : Config) (inputs : List Input) : Array Event × Nat :=
   let c := { c with replaying := true }
   let act : EngineM Unit := do
+    initSolvers
     let ctx ← eeCtx
     modify fun s => { s with ee := { Uf.EE.init ctx with dt := { enabled := c.dtSolver }, sets := { enabled := c.setsSolver }, strings := { enabled := c.stringsSolver }, arrays := { enabled := c.arraysSolver, eagerIndex := c.arraysEagerIndex, optLinear := c.arraysOptLinear } } }
     for i in inputs do replayInput i
@@ -493,11 +494,11 @@ def explainPending (s : State) (p : Pending) : Array Node × Except String (Arra
   (exp, r.run' {})
 where explainPendingC (s : State) : Pending → Array Node × Uf.EE.PCM (Except String (Array Node × EqProof))
   | .prop lit =>
-    let exp := ((Uf.EE.explainLit lit).run { congruenceKinds := Uf.congruenceKind, value := fun _ => none }
+    let exp := ((Uf.EE.explainLit lit).run { congruenceKinds := Uf.congruenceKind }
       |>.run s.ee).1
     (exp, Uf.EE.conflictOfPropagation s.ee s.asserted exp lit (negate lit))
   | .constants a b =>
-    let exp := ((Uf.EE.explainLit (Node.eqNode a b)).run { congruenceKinds := Uf.congruenceKind, value := fun _ => none }
+    let exp := ((Uf.EE.explainLit (Node.eqNode a b)).run { congruenceKinds := Uf.congruenceKind }
       |>.run s.ee).1
     (exp, Uf.EE.conflictOfConstants s.ee exp a b)
   | .dt cf => (#[], Uf.EE.conflictOfDt s.ee s.asserted cf)

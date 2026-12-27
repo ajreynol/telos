@@ -141,20 +141,55 @@ structure NlValues where
   values : Array (Node × Rat)
   byTerm : Std.HashMap Key Rat := values.foldl (fun h (n, q) => h.insert ⟨n⟩ q) {}
 
+/-- The records of the literals given to theories (`markKey`). -/
+inductive MarkRecord where
+  /-- The theories that explain by the central equality engine share one. -/
+  | central
+  | arith
+  | arrays
+  /-- The theory of the type of an equality that it does not own received it. -/
+  | ofType
+  deriving DecidableEq, Inhabited
+
+/-- A literal in one of the records. -/
+structure MarkKey where
+  lit : Node
+  record : MarkRecord
+  deriving Inhabited
+
+instance : BEq MarkKey := ⟨fun a b => a.record == b.record && a.lit == b.lit⟩
+instance : Hashable MarkKey := ⟨fun k => match k.record with
+  | .central => k.lit.hash
+  | .arith => k.lit.hash + 1
+  | .arrays => k.lit.hash + 2
+  | .ofType => k.lit.hash + 3⟩
+
 /-- An undo entry of the shared terms database and the propagation marks (cvc5's
 context-dependent maps). -/
 inductive SharedUndo where
   /-- A shared term was added to those of the atom, the last. -/
   | atomTerms (atom : Key)
   | atomNotified (atom : Key)
-  | termTheories (k : Key × Key) (old : Option Nat)
+  /-- The theories of the `i`-th shared term of the atom changed. -/
+  | termTheories (atom : Key) (i old : Nat)
   | notified (t : Key) (old : Option Nat)
-  | marked (lit : Key)
-  | markedBuiltin (lit : Key)
+  | markedBuiltin (lit : MarkKey)
   | sharedArith (lit : Key)
   | propagator (lit : Key)
   | givenByArith (lit : Key)
   deriving Inhabited
+
+/-- What the theory engine needs of a literal that it is given, made once for
+each literal of the SAT solver. -/
+structure LitInfo where
+  lit : Node
+  atom : Node
+  pol : Bool
+  /-- The theory that owns the atom. -/
+  owner : Theory
+  /-- An equality literal with its sides swapped, but none with strings: a
+  theory that was given it is not given `lit` (`assertLit`). -/
+  flipped : Option Node
 
 structure State where
   /-- The one copy of each node of the formulas sent to the SAT solver
@@ -251,24 +286,24 @@ structure State where
   /-- A theory sent a lemma, which `solve` cannot use (it has no SAT solver). -/
   lemmaSent : Bool := false
   /-- The shared terms database (`SharedTermsDatabase`): the shared terms of
-  each atom, the theories that share each, and those already notified. -/
-  atomTerms : Std.HashMap Key (Array Node) := {}
-  termTheories : Std.HashMap (Key × Key) Nat := {}
+  each atom with the theories that share them, the place of each term there, and
+  the theories already notified of each term. -/
+  atomTerms : Std.HashMap Key (Array (Node × Nat)) := {}
+  termIndex : Std.HashMap (Key × Key) Nat := {}
   /-- The atoms whose shared terms were all notified (`preNotifySharedFact`). -/
   atomNotified : Std.HashSet Key := {}
   notified : Std.HashMap Key Nat := {}
-  /-- The literals propagated to the SAT solver, and those asserted to the
-  central equality engine's theories (`d_propagationMap`, by target), each of
-  these with its time: the number of literals asserted by then, it included
+  /-- The literals asserted to the theories (`d_propagationMap`, by target),
+  each with its time: the number of literals asserted by then, it included
   (`d_propagationMapTimestamp`). -/
-  markedSat : Std.HashSet Key := {}
-  markedBuiltin : Std.HashMap Key Nat := {}
+  markedBuiltin : Std.HashMap MarkKey Nat := {}
   /-- The literals the shared solver asserted to arithmetic: the equality
   engine explains them (`d_propagationMap` has them from `THEORY_BUILTIN`). -/
   sharedArith : Std.HashSet Key := {}
-  /-- The theory that propagated each literal to the SAT solver first, which
-  explains it, and the time (`d_propagationMap`). -/
-  propagator : Std.HashMap Key (Theory × Nat) := {}
+  /-- The literals propagated to the SAT solver (`d_propagationMap`): the
+  theory that propagated each first, which explains it, and the time; `none` for
+  one that was true already (`State.propagatedBy`). -/
+  propagator : Std.HashMap Key (Option (Theory × Nat)) := {}
   /-- The equalities that arithmetic gave to the central equality engine before
   the SAT solver did, which arithmetic explains there, each with the time
   (`d_propagationMap`, from `THEORY_ARITH` to `THEORY_BUILTIN`). -/
@@ -287,6 +322,9 @@ structure State where
   the SAT solver is to assert, in order. -/
   pendingProps : Array Node := #[]
   ee : Uf.EE.EqualityEngine := default
+  /-- What the equality engine reads that the configuration decides
+  (`initSolvers`). -/
+  eeFixed : Uf.EE.FixedCtx := { congruenceKinds := fun _ => false }
   /-- The atoms assigned, in order, for backtracking the assignment. -/
   assignTrail : Array Key := #[]
   /-- The previous values of the entries of `preregVisited` set, in order. -/
@@ -315,7 +353,9 @@ structure State where
   bvValues : Option (Array Minisat.LBool × Std.HashMap Key (Option MVal)) := none
   /-- The literals the SAT solver assigned, to be asserted at the next check
   (`TheoryProxy::d_queue`). -/
-  satQueue : Array Node := #[]
+  satQueue : Array LitInfo := #[]
+  /-- The records of the SAT solver's literals made so far, by `Lit.x`. -/
+  litInfos : Array (Option LitInfo) := #[]
   /-- The theory atoms that got SAT literals, with the context level at which
   they were preregistered (`TheoryPreregistrar::d_sat_literals`). -/
   satLiterals : Array (Node × Nat) := #[]
@@ -376,6 +416,9 @@ the theory too, with the polarity of the literal (`ensureLemmaAtoms`). -/
   internal facts of strings), kept for the whole run, as cvc5 keeps its
   rewriter's cache. -/
   pcache : Uf.EE.ProofCache := {}
+
+/-- The theory that propagated a literal to the SAT solver, and the time. -/
+def State.propagatedBy (s : State) (lit : Node) : Option (Theory × Nat) := (s.propagator.get? ⟨lit⟩).join
 
 abbrev EngineM := ReaderT Config (StateM State)
 
@@ -453,49 +496,72 @@ Boolean variable, which only the SAT solver sees. -/
 def isTheoryAtom (c : Config) (atom : Node) : Bool :=
   c.theoryOf atom != .THEORY_BOOL
 
-/-- The equality engine's view of the engine. -/
-def eeCtx : EngineM Uf.EE.Ctx := do
-  let asg := (← get).assignment
-  let dt := (← read).dtSolver
-  let sets := (← read).setsSolver
-  let arrs := (← read).arraysSolver
-  let strs := (← read).stringsSolver
-  let bv := (← read).theories.contains .THEORY_BV
-  let arith := (← read).arithSolver
-  let base : Uf.EE.Ctx := { congruenceKinds := fun k => Uf.congruenceKind k || (arrs && Arrays.congruenceKind k) ||
-                                                        (dt && Datatypes.congruenceKind k) ||
-                                                        (sets && Sets.congruenceKind k) ||
-                                                        (strs && Strings.congruenceKind k) ||
-                                                        (bv && Bv.BitBlast.congruenceKind k),
-                            -- Arithmetic's `EqualitySolver::finishInit` registers NONLINEAR_MULT.
-                            congruenceTerm := fun t => arith && Arith.Nl.isNlMult t,
-                            interpretedKinds := fun k => Uf.conversionKind k || (strs && Strings.interpretedKind k),
-                            value := fun a => asg.get? ⟨a⟩, cvc5Order := (← read).cvc5Order,
-                            declOrder := (← read).declOrder, order := (← read).order }
+/-- What the equality engine reads that the configuration decides. -/
+def fixedEeCtx (c : Config) : Uf.EE.FixedCtx :=
+  let dt := c.dtSolver
+  let sets := c.setsSolver
+  let arrs := c.arraysSolver
+  let strs := c.stringsSolver
+  let bv := c.theories.contains .THEORY_BV
+  let arith := c.arithSolver
+  let base : Uf.EE.FixedCtx := {
+    congruenceKinds := fun k => Uf.congruenceKind k || (arrs && Arrays.congruenceKind k) ||
+      (dt && Datatypes.congruenceKind k) || (sets && Sets.congruenceKind k) ||
+      (strs && Strings.congruenceKind k) || (bv && Bv.BitBlast.congruenceKind k)
+    -- Arithmetic's `EqualitySolver::finishInit` registers NONLINEAR_MULT.
+    congruenceTerm := fun t => arith && Arith.Nl.isNlMult t
+    interpretedKinds := fun k => Uf.conversionKind k || (strs && Strings.interpretedKind k)
+    cvc5Order := c.cvc5Order, declOrder := c.declOrder, order := c.order
+    -- (what `processNotes` does with them)
+    notesClasses := c.eeEvents || c.finiteModelFind || c.quantSolver
+    notesMerges := c.eeEvents }
   -- UF gets merges from the central engine only with finite model finding
   -- (`TheoryUF::needsEqualityEngine`), which its `distinct` extension needs
-  let ufMerges := (← read).finiteModelFind
+  let ufMerges := c.finiteModelFind
   -- the theories' handlers, in the order of their ids
-  let onNote := fun n ee =>
+  let onNote := fun assignment n ee =>
+    let ctx : Uf.EE.Ctx := { base with assignment }
     let ee := if ufMerges then Uf.Distinct.onNote n ee else ee
-    let ee := if arrs then Arrays.onNote base n ee else ee
-    let ee := if dt then Datatypes.onNote base n ee else ee
-    let ee := if sets then Sets.onNote base n ee else ee
-    if strs then Strings.onNote base n ee else ee
-  return if ufMerges || arrs || dt || sets || strs then { base with onNote } else base
+    let ee := if arrs then Arrays.onNote ctx n ee else ee
+    let ee := if dt then Datatypes.onNote ctx n ee else ee
+    let ee := if sets then Sets.onNote ctx n ee else ee
+    if strs then Strings.onNote ctx n ee else ee
+  if ufMerges || arrs || dt || sets || strs then { base with onNote } else base
+
+/-- What the solvers' states keep of the configuration, before their first use:
+the equality engine's fixed context, and arithmetic's options. -/
+def initSolvers : EngineM Unit := do
+  let c ← read
+  modify fun s => { s with eeFixed := fixedEeCtx c, arith := { s.arith with opts := c.arith } }
+
+/-- The equality engine's view of the engine. -/
+def eeCtx : EngineM Uf.EE.Ctx := do
+  let s ← get
+  return { toFixedCtx := s.eeFixed, assignment := s.assignment }
+
+/-- Take the equality engine out of the state for a call, with the rewrite cache
+and the engine's conflict flag, which is context dependent, and so the source
+of truth. -/
+@[noinline] def State.lendEE (s : State) : Uf.EE.EqualityEngine × State :=
+  let ee := s.ee
+  let ⟨rwc, facts⟩ := s.pcache
+  let conflict := s.inConflict
+  let s := { s with ee := default, pcache := { rw := {}, facts } }
+  ({ ee with notes := #[], teConflict := conflict, rwc }, s)
+
+/-- Put it back after the call; its notes. -/
+@[noinline] def State.takeBackEE (s : State) (ee : Uf.EE.EqualityEngine) : Array Uf.EE.Note × State :=
+  let notes := ee.notes
+  let ⟨map, memo⟩ := ee.rwc
+  let ee := { ee with notes := #[], rwc := {} }
+  (notes, { s with ee, pcache := { s.pcache with rw := ⟨map, memo.bounded⟩ } })
 
 /-- Run an operation of the equality engine, and take its notes. -/
 def runEE (x : Uf.EE.EEM α) : EngineM (α × Array Uf.EE.Note) := do
   let ctx ← eeCtx
-  -- the engine's conflict flag, which is context dependent, is the source of truth
-  let (ee, inConflict) ← modifyGet fun s => ((s.ee, s.inConflict), { s with ee := default })
-  -- (the rewrite cache lent to the engine meanwhile)
-  let rwc ← takeRwCache
-  let (a, ee) := (x.run ctx).run { ee with notes := #[], teConflict := inConflict, rwc }
-  let notes := ee.notes
-  let rwc := ee.rwc
-  modify fun s => { s with ee := { ee with notes := #[], rwc := {} } }
-  putRwCache rwc
+  let ee ← modifyGet State.lendEE
+  let (a, ee) := (x.run ctx).run ee
+  let notes ← modifyGet (·.takeBackEE ee)
   return (a, notes)
 
 end Telos.Solver

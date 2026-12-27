@@ -63,7 +63,9 @@ def satBacktrack : EngineM Unit := do
 literal gets its SAT literal (the CNF stream preregisters its atoms), a phase
 is preferred (`OutputChannel::preferPhase`), and the rest as usual. -/
 def flushArithDeferred : EngineM Unit := do
-  let outs ← modifyGet fun s => (s.arithDeferred, { s with arithDeferred := #[] })
+  let outs := (← get).arithDeferred
+  if outs.isEmpty then return
+  modifyInPlace fun s => { s with arithDeferred := #[] }
   let c ← read
   for o in outs do
     match o with
@@ -83,9 +85,19 @@ def withEEF (x : Uf.EE.EEM α) : EngineM α := do
 /-- `InferenceManager::process` of the theory of datatypes, at the level of the
 engine: each pending lemma is sent, and its atoms preregistered, before the next. -/
 def dtProcess : EngineM Unit := do
+  -- (nothing is pending in most calls)
+  let s ← get
+  -- (`teConflict` can be left from a call before: a call updates it)
+  if !s.inConflict && !s.ee.teConflict && s.ee.dt.pendingLemmas.isEmpty && s.ee.dt.pendingFacts.isEmpty then
+    return
   let mut i := 0
   while ← withEEF (Datatypes.sendPendingLemma i) do i := i + 1
   withEEF Datatypes.process
+
+/-- `reset` of the counters of the theory of datatypes. -/
+def dtReset : EngineM Unit := do
+  let s ← get
+  if s.ee.dt.sentFacts != 0 || s.ee.dt.sentLemmas != 0 then withEEF Datatypes.reset
 
 /-- The theory of datatypes' `postCheck`, at the level of the engine: a lemma
 of `checkSplit` is sent, and its atoms preregistered (which may process the
@@ -368,10 +380,11 @@ equality engine, until the engine is in conflict. -/
 def theoryCheck (T : Theory) (e : Effort) : EngineM Unit := do
   emit (.check (← level) T e)
   -- UF's check is the first of a round of checks: no lemma was sent in it yet
-  if T == .THEORY_UF then withEEF (Uf.EE.modifyDt fun d => { d with lemmasAdded := false })
+  if T == .THEORY_UF && (← get).ee.dt.lemmasAdded then
+    withEEF (Uf.EE.modifyDt fun d => { d with lemmasAdded := false })
   if T == .THEORY_DATATYPES && (← read).dtSolver then
     dtProcess
-    withEEF Datatypes.reset
+    dtReset
     repeat
       let s ← get
       if s.inConflict || s.dtHead ≥ s.dtFacts.size then break
@@ -408,17 +421,19 @@ def theoryCheck (T : Theory) (e : Effort) : EngineM Unit := do
     if e == .full && !(← get).inConflict then setsPostCheck
   if T == .THEORY_ARITH && (← read).arithSolver then
     -- `Theory::check`: `preCheck`, the facts (`preNotifyFact`), `postCheck`
-    modifyInPlace fun s => { s with arithNotified := false }
-    let newFacts := (← get).arithHead < (← get).arithFacts.size
-    withArith (Arith.preCheck newFacts)
+    modifyInPlace fun s =>
+      let newFacts := s.arithHead < s.arithFacts.size
+      { s with arithNotified := false, arith := s.arith.preCheck newFacts }
+    let sharing := (← read).sharing
     repeat
       let s ← get
       -- (a conflict of the linear solver ends the loop: `raiseConflict` notifies
       -- the theory's state, so that a check reports one conflict of a fact)
       if s.inConflict || s.arith.anyConflict || s.arithHead ≥ s.arithFacts.size then break
-      let fact := s.arithFacts[s.arithHead]!
-      modifyInPlace fun s => { s with arithHead := s.arithHead + 1 }
-      withArith (Arith.assertFact fact)
+      -- (all the facts in one call, unless there is something to do after one)
+      let facts := s.arithFacts.extract s.arithHead s.arithFacts.size
+      let n ← withArith (Arith.assertFactsFrom facts 0 (eqStops := !sharing))
+      modifyInPlace fun s => { s with arithHead := s.arithHead + n }
       -- a lemma (a disequality's split) goes to the CNF stream at once, which
       -- preregisters its atoms before the facts and the check go on
       flushLemmas
@@ -426,9 +441,10 @@ def theoryCheck (T : Theory) (e : Effort) : EngineM Unit := do
       -- (`EqualitySolver::preNotifyFact`). With theory combination it is there
       -- already (`assertFact`). A conflict there ends the loop, and `postCheck`
       -- still runs, as in cvc5
-      let (atom, pol) := atomOf fact
-      if !(← read).sharing && atom.getKind == .EQUAL then
-        withEE (do let _ ← Uf.EE.assertEquality atom pol fact)
+      if !sharing && n > 0 then
+        let fact := facts[n - 1]!
+        let (atom, pol) := atomOf fact
+        if atom.getKind == .EQUAL then withEE (do let _ ← Uf.EE.assertEquality atom pol fact)
     -- (`TheoryArith::postCheck` at full effort: the buffered lemmas of the
     -- last full check are dropped)
     if e == .full then modify fun st => { st with nl := { st.nl with pending := #[], waiting := #[] } }
@@ -461,11 +477,13 @@ def theoryCheck (T : Theory) (e : Effort) : EngineM Unit := do
     repeat
       let s ← get
       if s.inConflict || s.ufHead ≥ s.ufFacts.size then break
-      let fact := s.ufFacts[s.ufHead]!
-      modifyInPlace fun s => { s with ufHead := s.ufHead + 1 }
-      withEEF (Uf.assertFact fact)
+      -- (all the facts in one call, unless there is something to do after one)
+      let facts := s.ufFacts.extract s.ufHead s.ufFacts.size
+      let n ← withEEF (Uf.assertFactsFrom facts 0)
+      modifyInPlace fun s => { s with ufHead := s.ufHead + n }
       -- `notifyFact`: a `distinct` goes to the extension
       if (← get).inConflict then break
+      let fact := facts[n - 1]!
       let (atom, pol) := atomOf fact
       if let .app (.kind .DISTINCT) _ := atom then withEEF (Uf.Distinct.assertDistinct atom pol fact)
     if e == .lastCall && !(← get).inConflict then ufRangeCheck

@@ -41,6 +41,22 @@ def assertFact (fact : Node) : EEM Unit := do
   | .app (.kind .EQUAL) _ => let _ ← assertEquality atom pol fact
   | _ => let _ ← assertPredicate atom pol fact
 
+/-- `assertFact` of the facts from the `i`-th on, up to the first after which
+the theory engine has something to do: process notes, or a `distinct`, which
+goes to its extension. The next fact. -/
+def assertFactsFrom (facts : Array Node) (i : Nat) : EEM Nat := do
+  let mut i := i
+  while h : i < facts.size do
+    let fact := facts[i]
+    assertFact fact
+    i := i + 1
+    if !(← get).notes.isEmpty || (← get).teConflict || isDistinct fact then break
+  return i
+where
+  isDistinct : Node → Bool
+    | .app (.kind .DISTINCT) _ | .app (.kind .NOT) #[.app (.kind .DISTINCT) _] => true
+    | _ => false
+
 def conversionKind (k : Kind) : Bool :=
   k == .BITVECTOR_UBV_TO_INT || k == .INT_TO_BITVECTOR
 

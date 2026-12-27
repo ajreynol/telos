@@ -1,3 +1,4 @@
+import Telos.Core.InPlace
 import Telos.Solver.Theory.OutputChannel
 
 /-!
@@ -84,19 +85,64 @@ def children : Node → Array Node
 theories `theories`. -/
 def addSharedTerm (atom term : Node) (theories : Nat) : EngineM Unit := do
   let k : Key × Key := (⟨atom⟩, ⟨term⟩)
-  let s ← get
-  match s.termTheories.get? k with
+  match (← get).termIndex.get? k with
   | none =>
-    modify fun s => { s with
-      atomTerms := s.atomTerms.alter ⟨atom⟩ fun old => some ((old.getD #[]).push term),
-      termTheories := s.termTheories.insert k theories,
-      atomNotified := s.atomNotified.erase ⟨atom⟩,
-      sharedLog := (s.sharedLog.push (.atomTerms ⟨atom⟩)).push (.termTheories k none) }
-  | some old =>
+    modifyInPlace fun s =>
+      let i := ((s.atomTerms.get? ⟨atom⟩).map (·.size)).getD 0
+      { s with
+        atomTerms := s.atomTerms.alter ⟨atom⟩ fun old => some ((old.getD #[]).push (term, theories)),
+        termIndex := s.termIndex.insert k i,
+        atomNotified := s.atomNotified.erase ⟨atom⟩,
+        sharedLog := s.sharedLog.push (.atomTerms ⟨atom⟩) }
+  | some i =>
+    let old := ((((← get).atomTerms.get? ⟨atom⟩).bind (·[i]?)).map (·.2)).getD 0
     if theories ||| old == old then return
-    modify fun s => { s with termTheories := s.termTheories.insert k (theories ||| old),
-                             atomNotified := s.atomNotified.erase ⟨atom⟩,
-                             sharedLog := s.sharedLog.push (.termTheories k (some old)) }
+    modifyInPlace fun s => { s with
+      atomTerms := s.atomTerms.alter ⟨atom⟩ (·.map (·.set! i (term, theories ||| old))),
+      atomNotified := s.atomNotified.erase ⟨atom⟩,
+      sharedLog := s.sharedLog.push (.termTheories ⟨atom⟩ i old) }
+
+/-- `Theory::addSharedTerm` and `SharedTermsDatabase::markNotified`: the
+theories `newly` are notified of the shared term `term`, after the theories
+`old`. -/
+def notifySharedTerm (term : Node) (newly : Nat) (old : Option Nat) : EngineM Unit := do
+  let c ← read
+  modifyInPlace fun s => { s with notified := s.notified.insert ⟨term⟩ (newly ||| old.getD 0),
+                                  sharedLog := s.sharedLog.push (.notified ⟨term⟩ old) }
+  -- the trigger terms still to add, for the tags in this order
+  let mut tags : Array Nat := #[]
+  -- `Theory::addSharedTerm`, of each theory: `notifySharedTerm` (arithmetic
+  -- sets the term up), then the trigger term, for the theories with an
+  -- equality engine
+  for T in Theory.all do
+    if !hasTheory newly T then continue
+    let arith := T == .THEORY_ARITH && c.arithSolver
+    if arith then
+      modifyInPlace fun s => { s with arithShared := s.arithShared.push term }
+      if (← get).arith.sharedNeedsSetup term then withArith (Arith.notifySharedTerm term)
+    let sets := T == .THEORY_SETS && c.setsSolver
+    if sets then modifyInPlace fun s => { s with setsShared := s.setsShared.push term }
+    let strs := T == .THEORY_STRINGS && c.stringsSolver
+    if strs then modifyInPlace fun s => { s with stringsShared := s.stringsShared.push term }
+    let arrs := T == .THEORY_ARRAYS && c.arraysSolver
+    if arrs then
+      addTriggerTerms term tags
+      tags := #[]
+      withEE (Arrays.notifySharedTerm term)
+    let bv := T == .THEORY_BV && c.theories.contains .THEORY_BV && (Bv.BitBlast.width? term).isSome
+    if (T == .THEORY_UF || T == .THEORY_DATATYPES || arith || sets || strs || arrs || bv) then
+      tags := tags.push T.tag
+  -- `SharedTermsDatabase::markNotified`: the trigger terms again
+  for T in Theory.all do
+    if hasTheory newly T then tags := tags.push T.tag
+  addTriggerTerms term tags
+where
+  /-- The trigger terms for the tags, in one call of the equality engine, but
+  its notes are processed before the next tag. -/
+  addTriggerTerms (term : Node) (tags : Array Nat) : EngineM Unit := do
+    let mut i := 0
+    while i < tags.size do
+      i ← withEE (Uf.EE.addTriggerTermsFrom term tags i)
 
 /-- `SharedSolver::preNotifySharedFact`: the theories sharing the terms of the
 atom, not yet notified, are notified (`Theory::addSharedTerm`, which makes them
@@ -106,37 +152,11 @@ def preNotifySharedFact (atom : Node) : EngineM Unit := do
   -- (every one of them was, since the atom was last asserted)
   if (← get).atomNotified.contains ⟨atom⟩ then return
   let some terms := (← get).atomTerms.get? ⟨atom⟩ | return
-  for term in terms do
-    let s ← get
-    let all := s.termTheories.getD (⟨atom⟩, ⟨term⟩) 0
-    let old := s.notified.get? ⟨term⟩
+  for (term, all) in terms do
+    let old := (← get).notified.get? ⟨term⟩
     let newly := all ^^^ (all &&& old.getD 0)
-    if newly == 0 then continue
-    -- `Theory::addSharedTerm`, of each theory: `notifySharedTerm` (arithmetic
-    -- sets the term up), then the trigger term, for the theories with an
-    -- equality engine
-    for T in Theory.all do
-      if !hasTheory newly T then continue
-      let arith := T == .THEORY_ARITH && (← read).arithSolver
-      if arith then
-        modify fun s => { s with arithShared := s.arithShared.push term }
-        withArith (Arith.notifySharedTerm term)
-      let sets := T == .THEORY_SETS && (← read).setsSolver
-      if sets then modify fun s => { s with setsShared := s.setsShared.push term }
-      let strs := T == .THEORY_STRINGS && (← read).stringsSolver
-      if strs then modify fun s => { s with stringsShared := s.stringsShared.push term }
-      let arrs := T == .THEORY_ARRAYS && (← read).arraysSolver
-      if arrs then withEE (Arrays.notifySharedTerm term)
-      let bv := T == .THEORY_BV && (← read).theories.contains .THEORY_BV &&
-        (Bv.BitBlast.width? term).isSome
-      if (T == .THEORY_UF || T == .THEORY_DATATYPES || arith || sets || strs || arrs || bv) then
-        withEE (Uf.EE.addTriggerTerm term T.tag)
-    -- `SharedTermsDatabase::markNotified`: the trigger terms again
-    modify fun s => { s with notified := s.notified.insert ⟨term⟩ (newly ||| old.getD 0),
-                             sharedLog := s.sharedLog.push (.notified ⟨term⟩ old) }
-    for T in Theory.all do
-      if hasTheory newly T then withEE (Uf.EE.addTriggerTerm term T.tag)
-  modify fun s => { s with atomNotified := s.atomNotified.insert ⟨atom⟩,
-                           sharedLog := s.sharedLog.push (.atomNotified ⟨atom⟩) }
+    if newly != 0 then notifySharedTerm term newly old
+  modifyInPlace fun s => { s with atomNotified := s.atomNotified.insert ⟨atom⟩,
+                                  sharedLog := s.sharedLog.push (.atomNotified ⟨atom⟩) }
 
 end Telos.Solver

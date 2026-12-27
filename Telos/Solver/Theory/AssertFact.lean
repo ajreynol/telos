@@ -12,24 +12,34 @@ decision level (`Context::push`).
 
 namespace Telos.Solver
 
+/-- The record of a literal. -/
+def LitInfo.of (c : Config) (lit : Node) : LitInfo :=
+  let (atom, pol) := atomOf lit
+  -- (with strings, telos's orientation of equalities follows cvc5's node ids
+  -- closely enough to keep an equality and the flipped one apart, as cvc5 does)
+  let flipped := if atom.getKind == .EQUAL && !c.stringsSolver then some (flipEq lit) else none
+  { lit, atom, pol, owner := c.theoryOf atom, flipped }
+
 /-- `Theory::assertFact`, via `TheoryEngine::assertFact`: the literal is given
 to the theory of its atom. -/
-partial def assertFact (lit : Node) (fromSat : Bool := true) (to : Option Theory := none) : EngineM Unit := do
-  let (atom, _) := atomOf lit
+partial def assertLit (l : LitInfo) (fromSat : Bool := true) (to : Option Theory := none) : EngineM Unit := do
+  let lit := l.lit
+  let atom := l.atom
+  let pol := l.pol
+  -- (a Boolean variable is only the SAT solver's; in conflict, nothing to do)
+  if l.owner == .THEORY_BOOL || (← get).inConflict then return
   let c ← read
-  -- (in conflict, nothing to do)
-  if !isTheoryAtom c atom || (← get).inConflict then return
-  if fromSat && c.sharing then preNotifySharedFact atom
+  let sharing := fromSat && c.sharing
+  if sharing then preNotifySharedFact atom
+  let isEq := atom.getKind == .EQUAL
   -- the literal is marked as asserted to the central equality engine's
   -- theories; a theory is not given it twice (`markPropagation`)
-  let T := to.getD (c.theoryOf atom)
-  let marked := (← get).markedBuiltin
-  -- (the flipped equality too, but with strings, where telos's orientation
-  -- of equalities follows cvc5's node ids closely enough to keep them apart,
-  -- as cvc5 does)
-  if marked.contains (markKey T lit) || (!c.stringsSolver && marked.contains (markKey T (flipEq lit))) then return
-  modifyInPlace fun s => { s with markedBuiltin := s.markedBuiltin.insert (markKey T lit) s.asserted.size,
-                                  sharedLog := s.sharedLog.push (.markedBuiltin (markKey T lit)) }
+  let T := to.getD l.owner
+  let key := markKey T lit
+  if ← isMarked key then return
+  if let some flipped := l.flipped then
+    if ← isMarked { key with lit := flipped } then return
+  markGiven key
   emit (.assert (← level) T lit)
   modifyInPlace fun s => { s with factsAsserted := true, used := addTheory s.used T }
   -- (whatever the theory: the term database reads the facts of all)
@@ -44,40 +54,37 @@ partial def assertFact (lit : Node) (fromSat : Bool := true) (to : Option Theory
   if c.satMode && T == .THEORY_BV then queueBvAtom atom
   -- BV uses the equality engine in lazy bit-blasting. Equalities participate
   -- in congruence as well as in the bit-blasted constraints.
-  if T == .THEORY_BV && atom.getKind == .EQUAL then
-    let (_, pol) := atomOf lit
+  if T == .THEORY_BV && isEq then
     withEE (do let _ ← Uf.EE.assertEquality atom pol lit)
   -- an equality goes to the shared solver too (`THEORY_BUILTIN`), unless its
   -- theory explains by the central equality engine (it is marked already):
   -- asserted to the equality engine now (`SharedTermsDatabase::assertShared`)
-  if fromSat && c.sharing && atom.getKind == .EQUAL && (T == .THEORY_ARITH || T == .THEORY_ARRAYS) then
-    let k : Key := ⟨lit⟩
-    if !(← get).markedBuiltin.contains k then
-      modifyInPlace fun s => { s with markedBuiltin := s.markedBuiltin.insert k s.asserted.size,
-                                      sharedLog := s.sharedLog.push (.markedBuiltin k) }
-      let (_, pol) := atomOf lit
+  if sharing && isEq && (T == .THEORY_ARITH || T == .THEORY_ARRAYS) then
+    let k : MarkKey := ⟨lit, .central⟩
+    if !(← isMarked k) then
+      markGiven k
       withEE (do let _ ← Uf.EE.assertEquality atom pol lit)
   -- a literal of arrays that is not an equality (a read of Booleans), which
   -- arrays may assert to the central equality engine, is the SAT solver's for
   -- `THEORY_BUILTIN` too (its explanation is the literal itself)
-  if fromSat && c.sharing && atom.getKind != .EQUAL && T == .THEORY_ARRAYS then
-    let k : Key := ⟨lit⟩
-    if !(← get).markedBuiltin.contains k then
-      modifyInPlace fun s => { s with markedBuiltin := s.markedBuiltin.insert k s.asserted.size,
-                                      sharedLog := s.sharedLog.push (.markedBuiltin k) }
+  if sharing && !isEq && T == .THEORY_ARRAYS then
+    let k : MarkKey := ⟨lit, .central⟩
+    if !(← isMarked k) then markGiven k
   -- the atoms requested on this one (`d_atomRequests`): asserted to their
   -- theories, and to the shared solver (`THEORY_BUILTIN`)
-  if fromSat && c.sharing && atom.getKind == .EQUAL then
-    let (_, pol) := atomOf lit
+  if sharing && isEq then
     for (trig, a, T') in (← get).atomRequests do
       if trig != atom then continue
       let toAssert := if pol then a else Node.notNode a
-      assertFact toAssert (fromSat := false) (to := some T')
-      let k : Key := ⟨toAssert⟩
-      if !(← get).markedBuiltin.contains k && !(← get).inConflict then
-        modifyInPlace fun s => { s with markedBuiltin := s.markedBuiltin.insert k s.asserted.size,
-                                        sharedLog := s.sharedLog.push (.markedBuiltin k) }
+      assertLit (.of c toAssert) (fromSat := false) (to := some T')
+      let k : MarkKey := ⟨toAssert, .central⟩
+      if !(← isMarked k) && !(← get).inConflict then
+        markGiven k
         withEE (do let _ ← Uf.EE.assertEquality a pol toAssert)
+
+/-- `assertLit` of a literal that is not the SAT solver's. -/
+def assertFact (lit : Node) (fromSat : Bool := true) (to : Option Theory := none) : EngineM Unit := do
+  assertLit (.of (← read) lit) fromSat to
 
 /-- The SAT solver assigns `lit` and asserts it. -/
 def assign (lit : Node) : EngineM Unit := do

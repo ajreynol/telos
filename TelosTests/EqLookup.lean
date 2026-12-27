@@ -42,7 +42,7 @@ private def lookupAgrees (steps : Nat) : Bool := Id.run do
 graph, with backtracking. After each step the path between two nodes is a path
 of the graph, and there is one exactly if they are in the same class. -/
 private def pathsAgree (n steps : Nat) : Bool := Id.run do
-  let ctx : Ctx := { congruenceKinds := fun _ => false, value := fun _ => none }
+  let ctx : Ctx := { congruenceKinds := fun _ => false }
   let node (i : Nat) : Node := .var s!"x{i}" (.sort 0)
   let mut ee := (((Array.range n).forM fun i => addTerm (node i)).run ctx |>.run (init ctx)).2
   let id (ee : EqualityEngine) (i : Nat) : Nat := ee.nodeIds.getD ⟨node i⟩ 0

@@ -10,6 +10,33 @@ the registrations return to what they were at that level (`popTo`).
 
 namespace Telos.Solver
 
+/-- Take back an entry of the log of the shared terms database and the
+propagation marks. -/
+@[noinline] def State.undo (s : State) : SharedUndo → State
+  | .atomTerms a =>
+    let last := (s.atomTerms.get? a).bind (·.back?)
+    { s with
+      atomTerms := s.atomTerms.alter a fun
+        | some ts => if ts.size ≤ 1 then none else some ts.pop
+        | none => none
+      termIndex := match last with
+        | some (term, _) => s.termIndex.erase (a, ⟨term⟩)
+        | none => s.termIndex }
+  | .atomNotified a => { s with atomNotified := s.atomNotified.erase a }
+  | .termTheories a i old =>
+    { s with atomTerms := s.atomTerms.alter a (·.map (·.modify i fun (term, _) => (term, old))) }
+  | .notified t (some v) => { s with notified := s.notified.insert t v }
+  | .notified t none => { s with notified := s.notified.erase t }
+  | .markedBuiltin l => { s with markedBuiltin := s.markedBuiltin.erase l }
+  | .sharedArith l => { s with sharedArith := s.sharedArith.erase l }
+  | .propagator l => { s with propagator := s.propagator.erase l }
+  | .givenByArith l => { s with givenByArith := s.givenByArith.erase l }
+
+/-- Take back the entries of the log from the `n`-th down to the `k`-th. -/
+def State.undoShared (s : State) (log : Array SharedUndo) (k : Nat) : Nat → State
+  | 0 => s
+  | n + 1 => if n < k then s else (s.undo log[n]!).undoShared log k n
+
 /-- Return to the SAT context level `k` (`Context::pop`), restoring what was
 saved when leaving it. -/
 def popTo (k : Nat) : EngineM Unit := do
@@ -43,34 +70,11 @@ def popTo (k : Nat) : EngineM Unit := do
     return n
   modify fun s => { s with nl := n }
   -- the shared terms database and the propagation marks
-  let (at₀, tt₀, nt₀, ms₀, mb₀, log) ← modifyGet fun s =>
-    ((s.atomTerms, s.termTheories, s.notified, s.markedSat, s.markedBuiltin, s.sharedLog),
-     { s with atomTerms := {}, termTheories := {}, notified := {}, markedSat := {}, markedBuiltin := {},
-              sharedLog := #[] })
-  let mut at₀ := at₀
-  let mut tt₀ := tt₀
-  let mut nt₀ := nt₀
-  let mut ms₀ := ms₀
-  let mut mb₀ := mb₀
-  for k' in [0:log.size - sv.sharedLog] do
-    match log[log.size - 1 - k']! with
-    | .atomTerms a => at₀ := at₀.alter a fun
-      | some ts => if ts.size ≤ 1 then none else some ts.pop
-      | none => none
-    | .atomNotified a => modify fun s => { s with atomNotified := s.atomNotified.erase a }
-    | .termTheories key old => tt₀ := match old with
-      | some v => tt₀.insert key v
-      | none => tt₀.erase key
-    | .notified t old => nt₀ := match old with
-      | some v => nt₀.insert t v
-      | none => nt₀.erase t
-    | .marked l => ms₀ := ms₀.erase l
-    | .markedBuiltin l => mb₀ := mb₀.erase l
-    | .sharedArith l => modify fun s => { s with sharedArith := s.sharedArith.erase l }
-    | .propagator l => modify fun s => { s with propagator := s.propagator.erase l }
-    | .givenByArith l => modify fun s => { s with givenByArith := s.givenByArith.erase l }
-  modify fun s => { s with atomTerms := at₀, termTheories := tt₀, notified := nt₀, markedSat := ms₀,
-                           markedBuiltin := mb₀, sharedLog := log.shrink sv.sharedLog }
+  modify fun s =>
+    let log := s.sharedLog
+    let s := { s with sharedLog := #[] }
+    let s := s.undoShared log sv.sharedLog log.size
+    { s with sharedLog := log.shrink sv.sharedLog }
   -- the atoms registered above level `k`
   let (reg, rlog) ← modifyGet fun s => ((s.registered, s.registerLog), { s with registered := {}, registerLog := #[] })
   let mut reg := reg

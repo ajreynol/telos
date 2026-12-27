@@ -62,7 +62,7 @@ def explainAllSteps (lits : Array Node) (all : Bool) (record : Bool) (recordAll 
   if !all then
     -- (the literal to explain was propagated to the SAT solver)
     if let some l := lits[0]? then
-      if let some (_, t) := (← get).propagator.get? ⟨l⟩ then todo := todo.set! 0 ⟨l, true, ofEE, t⟩
+      if let some (_, t) := (← get).propagatedBy l then todo := todo.set! 0 ⟨l, true, ofEE, t⟩
   -- (a literal is explained again for an earlier time)
   let mut seen : Std.HashMap Key Nat := {}
   let mut i := 0
@@ -83,7 +83,7 @@ def explainAllSteps (lits : Array Node) (all : Bool) (record : Bool) (recordAll 
     let given := (← get).givenByArith.get? ⟨l⟩
     let ofArith := inEE && c.arithSolver && given.any (· ≤ before)
     let late := late.contains l || before < now &&
-      ((← get).markedBuiltin.get? (if inEE then ⟨l⟩ else markKey (c.theoryOf (atomOf l).1) l)).any (· > before)
+      ((← get).markedBuiltin.get? (if inEE then ⟨l, .central⟩ else markKey (c.theoryOf (atomOf l).1) l)).any (· > before)
     if !forced && !shared && !ofArith && fromSat l && !late then
       if !out.contains l then out := out.push l
       continue
@@ -92,12 +92,12 @@ def explainAllSteps (lits : Array Node) (all : Bool) (record : Bool) (recordAll 
     | _ =>
       -- (by the theory that propagated it, `d_propagationMap`; else by the
       -- theory of its atom)
-      let byArith := match (← get).propagator.get? ⟨l⟩ with
+      let byArith := match (← get).propagatedBy l with
         | some (T, _) => T == .THEORY_ARITH
         | none => c.theoryOf (atomOf l).1 == .THEORY_ARITH
       -- (the literal to explain, if arithmetic propagated it, is arithmetic's,
       -- though the equality engine shared it back after)
-      let mine := forced && ((← get).propagator.get? ⟨l⟩).any (·.1 == .THEORY_ARITH)
+      let mine := forced && ((← get).propagatedBy l).any (·.1 == .THEORY_ARITH)
       let arithExp ← if c.arithSolver && (ofArith || byArith && (mine || !shared)) then withArith (Arith.explain l)
         else pure #[]
       -- (a literal arithmetic has no explanation of, such as one it does not

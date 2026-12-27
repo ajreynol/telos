@@ -276,19 +276,18 @@ structure EqualityEngine where
   freshIds : FreshIds := {}
   deriving Inhabited
 
-/-- What the engine reads from its owner. -/
-structure Ctx where
+/-- What the engine reads from its owner that does not change during a run
+(made once, as each call of the engine needs it). -/
+structure FixedCtx where
   /-- The kinds whose applications are congruence-closed (`addFunctionKind`). -/
   congruenceKinds : Kind → Bool
   /-- Builtin applications that share a kind in Telos, but have a separate
   congruence-closed kind in cvc5. -/
   congruenceTerm : Node → Bool := fun _ => false
-  /-- The SAT value of an atom. -/
-  value : Node → Option Bool
   /-- The theories' handling of a notification (`.newClass`, `.merge`), called
   when it happens, as cvc5's `EqualityEngineNotify` is: it reads the engine as it
-  is then, and records its outputs as notes. -/
-  onNote : Note → EqualityEngine → EqualityEngine := fun _ ee => ee
+  is then, and records its outputs as notes. It is given the SAT assignment. -/
+  onNote : Std.HashMap Key Bool → Note → EqualityEngine → EqualityEngine := fun _ _ ee => ee
   /-- Imitate cvc5's order of nodes where it only decides the form of what is
   produced (the orientation of equalities), so that the events are cvc5's
   (`Config.cvc5Order`). -/
@@ -302,6 +301,18 @@ structure Ctx where
   `interpreted`): an application whose children are all equal to constants is
   evaluated, by the rewriter, and merged with its value. -/
   interpretedKinds : Kind → Bool := fun _ => false
+  /-- Whether the owner reads the notes of new classes, and those of merges and
+  disequalities. -/
+  notesClasses : Bool := true
+  notesMerges : Bool := true
+
+/-- What the engine reads from its owner. -/
+structure Ctx extends FixedCtx where
+  /-- The SAT values of the atoms. -/
+  assignment : Std.HashMap Key Bool := {}
+
+/-- The SAT value of an atom. -/
+def Ctx.value (c : Ctx) (atom : Node) : Option Bool := c.assignment.get? ⟨atom⟩
 
 abbrev EEM := ReaderT Ctx (StateM EqualityEngine)
 
@@ -318,11 +329,15 @@ def isConstNode (n : Node) : Bool := n.isConst
 
 def note (n : Note) : EEM Unit := modify fun s => { s with notes := s.notes.push n }
 
-/-- Record a notification and let the theories handle it now. -/
+/-- Record a notification, if the owner reads its kind, and let the theories
+handle it now. -/
 def notify (n : Note) : EEM Unit := do
-  note n
-  let f := (← read).onNote
-  modify (f n)
+  let c ← read
+  let kept := match n with
+    | .newClass _ => c.notesClasses
+    | _ => c.notesMerges
+  if kept then note n
+  modify (c.onNote c.assignment n)
 
 /-- Update the state of the theory of datatypes in place. -/
 def modifyDt (f : Datatypes.State → Datatypes.State) : EEM Unit := do
@@ -1137,6 +1152,16 @@ def addTriggerTerm (t : Node) (tag : Nat) : EEM Unit := do
       new := new.push (tg, if tg == tag then id else old.get tg)
     setTermTriggers c (some new)
     let _ ← propagateTriggerTermDiseqs (tagBit tag) (some new) diseqs
+
+/-- `addTriggerTerm` of `t` for the tags from the `i`-th on, up to the first that
+gives notes, which the owner processes before the next; the next tag. -/
+def addTriggerTermsFrom (t : Node) (tags : Array Nat) (i : Nat) : EEM Nat := do
+  let mut i := i
+  while h : i < tags.size do
+    addTriggerTerm t tags[i]
+    i := i + 1
+    if !(← get).notes.isEmpty then break
+  return i
 
 /-- `getExplanation`: the reasons of the merge of `t₁` and `t₂`, appended in
 cvc5's order. The cache of pairs explained is not symmetric, as in cvc5 with

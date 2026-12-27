@@ -39,20 +39,27 @@ open Telos.Solver.Minisat
 /-- `TheoryProxy::enqueueTheoryLiteral`: the SAT solver assigned a theory
 literal; it is asserted at the next check. The engine's view of the SAT
 assignment has it at once (`PropEngine::hasValue`). -/
-def enqueueSat (lit : Node) : EngineM Unit := do
-  let (atom, pol) := atomOf lit
-  modify fun s => { s with assignment := s.assignment.insert ⟨atom⟩ pol,
-                           assignTrail := s.assignTrail.push ⟨atom⟩,
-                           satQueue := s.satQueue.push lit }
+@[noinline] def State.enqueueSat (l : LitInfo) (s : State) : State :=
+  { s with assignment := s.assignment.insert ⟨l.atom⟩ l.pol,
+           assignTrail := s.assignTrail.push ⟨l.atom⟩,
+           satQueue := s.satQueue.push l }
+
+/-- Keep the record of the literal `x`. -/
+@[noinline] def State.setLitInfo (x : Nat) (l : LitInfo) (s : State) : State :=
+  let infos := s.litInfos
+  let s := { s with litInfos := #[] }
+  let infos := if infos.size ≤ x then infos ++ Array.replicate (x + 1 - infos.size) none else infos
+  { s with litInfos := infos.set! x (some l) }
 
 /-- `TheoryProxy::theoryCheck`: the queued literals are asserted, then the
 theories are checked. -/
 def satCheck (e : Effort) (assignment : Array LBool) : EngineM Unit := do
   let q ← modifyGet fun s => (s.satQueue, { s with satQueue := #[], activatedSkDefs := false })
   let mut e := e
-  for lit in q do
-    modify fun s => { s with asserted := s.asserted.push lit }
-    assertFact lit
+  for l in q do
+    let lit := l.lit
+    modifyInPlace fun s => { s with asserted := s.asserted.push lit }
+    assertLit l
     -- (the decisions arrays requested while the literal was asserted, as cvc5
     -- requests them then)
     if (← read).arraysSolver then arraysDecisions
@@ -86,7 +93,7 @@ reasons with the literal's negation. The literals `late` are not to be reasons
 def satExplainQuiet (lit : Node) (late : Array Node := #[]) : EngineM (Array Node × BaseTag) := do
   let c ← read
   -- (the theory that propagated it explains it)
-  let byArith := match (← get).propagator.get? ⟨lit⟩ with
+  let byArith := match (← get).propagatedBy lit with
     | some (T, _) => T == .THEORY_ARITH
     | none => c.theoryOf (atomOf lit).1 == .THEORY_ARITH
   if c.arithSolver && byArith then
@@ -425,8 +432,13 @@ instance : TheoryProxy PropM where
     let id ← modifyGetThe PropState fun p => (2 * p.base.size, { p with base := p.base.push (clause, tag) })
     return (clause, id)
   enqueueTheoryLiteral l := do
-    let n ← satNode l
-    onEngine (enqueueSat n)
+    let info ← match (← getThe PropState).eng.litInfos[l.x]?.join with
+      | some info => pure info
+      | none =>
+        let info := LitInfo.of (← read) (← satNode l)
+        modifyThe PropState fun p => { p with eng := p.eng.setLitInfo l.x info }
+        pure info
+    modifyThe PropState (inPlace fun p => { p with eng := p.eng.enqueueSat info })
   contextPush := do
     onEngine pushLevel
     if (← read).decision != .internal then
@@ -512,6 +524,7 @@ def propSolve (formulas : List Node) : PropM Minisat.Solver.Result := do
   let c ← read
   Minisat.Solver.init
   onEngine do
+    initSolvers
     let ctx ← eeCtx
     modify fun s => { s with ee := { Uf.EE.init ctx with dt := { enabled := c.dtSolver }, sets := { enabled := c.setsSolver }, strings := { enabled := c.stringsSolver }, arrays := { enabled := c.arraysSolver, eagerIndex := c.arraysEagerIndex, optLinear := c.arraysOptLinear } } }
   -- `PropEngine::finishInit`: `true` and `(not false)`, at level 0

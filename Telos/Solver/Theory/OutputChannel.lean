@@ -29,21 +29,25 @@ def propagate (T : Theory) (lit : Node) : EngineM Unit := do
   modifyInPlace fun s => { s with outputUsed := true }
   if (← get).inConflict then return
   let (atom, pol) := atomOf lit
-  if (← read).sharing then
+  let sharing := (← read).sharing
+  if sharing then
     -- with sharing, only a SAT literal goes to the SAT solver, once
     if let .app (.kind .EQUAL) _ := atom then
       if !(← get).registered.contains ⟨atom⟩ then return
-    if (← get).markedSat.contains ⟨lit⟩ then return
-    modifyInPlace fun s => { s with markedSat := s.markedSat.insert ⟨lit⟩, sharedLog := s.sharedLog.push (.marked ⟨lit⟩) }
+    if (← get).propagator.contains ⟨lit⟩ then return
   match (← get).assignment.get? ⟨atom⟩ with
   | some v =>
-    if v == pol then return
+    if v == pol then
+      if sharing then record none
+      return
     modifyInPlace fun s => { s with inConflict := true }
   | none => pure ()
-  if !(← get).propagator.contains ⟨lit⟩ then
-    modifyInPlace fun s => { s with propagator := s.propagator.insert ⟨lit⟩ (T, s.asserted.size),
-                                    sharedLog := s.sharedLog.push (.propagator ⟨lit⟩) }
+  if sharing || !(← get).propagator.contains ⟨lit⟩ then record (some (T, (← get).asserted.size))
   modifyInPlace fun s => { s with propagated := s.propagated.push lit }
+where
+  record (by_ : Option (Theory × Nat)) : EngineM Unit :=
+    modifyInPlace fun s => { s with propagator := s.propagator.insert ⟨lit⟩ by_,
+                                    sharedLog := s.sharedLog.push (.propagator ⟨lit⟩) }
 
 /-- The theories `ts` and `T`. -/
 def addTheory (ts : Array Theory) (T : Theory) : Array Theory :=
@@ -52,18 +56,26 @@ def addTheory (ts : Array Theory) (T : Theory) : Array Theory :=
 /-- The key of a literal in the record of the literals given to theories
 (`markPropagation`, by `theoryExpPropagation`): the theories that explain by
 the central equality engine share one record; arithmetic and arrays, which
-explain their own (`Theory::expUsingCentralEqualityEngine`), have their own
-(their unary-`and` and unary-`or` wrappers cannot be literals). -/
-def markKey (T : Theory) (lit : Node) : Key :=
-  if T == .THEORY_ARITH then ⟨Node.mkNode .AND #[lit]⟩
-  else if T == .THEORY_ARRAYS then ⟨Node.mkNode .OR #[lit]⟩
-  else ⟨lit⟩
+explain their own (`Theory::expUsingCentralEqualityEngine`), have their own. -/
+def markKey (T : Theory) (lit : Node) : MarkKey :=
+  if T == .THEORY_ARITH then ⟨lit, .arith⟩
+  else if T == .THEORY_ARRAYS then ⟨lit, .arrays⟩
+  else ⟨lit, .central⟩
 
 /-- The key that records that the theory of the type of the equality `lit`
 received it, for a theory that explains by the central equality engine and does
-not own the equality. (An equality has one such theory, and a unary `xor`
-cannot be a literal.) -/
-def typeMarkKey (lit : Node) : Key := ⟨Node.mkNode .XOR #[lit]⟩
+not own the equality. (An equality has one such theory.) -/
+def typeMarkKey (lit : Node) : MarkKey := ⟨lit, .ofType⟩
+
+/-- Whether a literal was given to theories already, by its key. -/
+def isMarked (k : MarkKey) : EngineM Bool := return (← get).markedBuiltin.contains k
+
+/-- Record a literal as given (`markPropagation`), in this context, with the
+time. -/
+def markGiven (k : MarkKey) : EngineM Unit :=
+  modifyInPlace fun s =>
+    let now := s.asserted.size
+    { s with markedBuiltin := s.markedBuiltin.insert k now, sharedLog := s.sharedLog.push (.markedBuiltin k) }
 
 /-- An equality literal with its sides swapped. -/
 def flipEq : Node → Node
@@ -134,21 +146,20 @@ def assertShared (T : Theory) (lit : Node) : EngineM Unit := do
   if T == .THEORY_BV && (← read).satMode then queueBvAtom (atomOf norm).1
   -- (cvc5's record is keyed by the literal itself: a flipped equality is another)
   let c ← read
-  let mark (key : Node → Key) : EngineM Bool := do
-    let marked := (← get).markedBuiltin
-    if marked.contains (key norm) then return false
-    modifyInPlace fun s => { s with markedBuiltin := s.markedBuiltin.insert (key norm) s.asserted.size,
-                                    sharedLog := s.sharedLog.push (.markedBuiltin (key norm)) }
+  let mark (key : MarkKey) : EngineM Bool := do
+    if ← isMarked key then return false
+    markGiven key
     return true
-  let mut doAssert ← mark (markKey T)
+  let key := markKey T norm
+  let mut doAssert ← mark key
   -- The mark of a theory that uses the central equality engine only records
   -- whether that engine knows the literal. If the owner of the equality is not
   -- the theory of its type (`--theoryof-mode=term`), that theory gets it too.
-  if markKey T norm == ⟨norm⟩ then
+  if key.record == .central then
     let atom := (atomOf norm).1
     let typeT := (atom.getChildren[0]?.bind (·.typeHint)).map fun ty =>
       Theory.ofTheoryId (Preprocess.typeTheoryOf c.usortArrays ty)
-    if typeT == some T && c.theoryOf atom != T then doAssert ← mark typeMarkKey
+    if typeT == some T && c.theoryOf atom != T then doAssert ← mark (typeMarkKey norm)
   if !doAssert then return
   modifyInPlace fun s => { s with factsAsserted := true, used := addTheory s.used T }
   emit (.assert (← level) T norm)
@@ -419,12 +430,12 @@ def arithOutput (o : Arith.Output) : EngineM Unit := do
     let c ← read
     let (atom, pol) := atomOf lit
     if c.sharing && atom.getKind == .EQUAL && !(← get).inConflict then
-      let k : Key := ⟨lit⟩
-      if !(← get).markedBuiltin.contains k then
+      let k : MarkKey := ⟨lit, .central⟩
+      if !(← isMarked k) then
+        markGiven k
         modifyInPlace fun s =>
-          { s with markedBuiltin := s.markedBuiltin.insert k s.asserted.size,
-                   givenByArith := s.givenByArith.insert k s.asserted.size,
-                   sharedLog := (s.sharedLog.push (.markedBuiltin k)).push (.givenByArith k) }
+          { s with givenByArith := s.givenByArith.insert ⟨lit⟩ s.asserted.size,
+                   sharedLog := s.sharedLog.push (.givenByArith ⟨lit⟩) }
         withEE (do let _ ← Uf.EE.assertEquality atom pol lit)
     modifyInPlace fun s => { s with arithNotified := s.inConflict }
   | .scopePop => emit (.pop (← level))
@@ -436,10 +447,10 @@ def arithOutput (o : Arith.Output) : EngineM Unit := do
       modifyInPlace fun s => { s with arithRestart := true, outputUsed := true, lemmasAdded := true }
   | .phase .. | .ensureLiteral _ => pure ()  -- (`flushArithDeferred`)
 
-/-- The state of the linear solver with the options `opts` and the rewrite cache
-`rwc`, for a call. -/
-@[noinline] def Arith.State.lend (st : Arith.State) (opts : Arith.Options) (rwc : RwCache) : Arith.State :=
-  { st with opts, rwc }
+/-- The state of the linear solver with the numbers `fresh` of the nodes built
+and the rewrite cache `rwc`, for a call. -/
+@[noinline] def Arith.State.lend (st : Arith.State) (fresh : FreshIds) (rwc : RwCache) : Arith.State :=
+  { st with opts := { st.opts with order := { st.opts.order with fresh } }, rwc }
 
 /-- After a call: the numbers of the nodes built, the rewrite cache, the outputs,
 and the state without them. -/
@@ -458,14 +469,13 @@ ensures (`Valuation::ensureLiteral`, which needs the CNF stream) on, they are
 left to `flushArithDeferred`, which the caller (`theoryCheck`) runs next. -/
 def withArith (x : Arith.ArithM α) : EngineM α := do
   let st ← modifyGet fun s => (s.arith, { s with arith := {} })
-  let c ← read
   -- the nodes built during solving are numbered by the equality engine
   -- (`freshIds` is moved, not shared: taken out of the engine for the call,
   -- and the arithmetic state does not keep it after, so that both update it in
   -- place)
   let f ← modifyGet fun s => (s.ee.freshIds, { s with ee := { s.ee with freshIds := {} } })
   let rwc ← takeRwCache
-  let (a, st) := x.run (st.lend { c.arith with order := { c.arith.order with fresh := f } } rwc)
+  let (a, st) := x.run (st.lend f rwc)
   let unsupported := st.unsupported
   let (f, rwc, outs, st) := st.takeBack
   putRwCache rwc
