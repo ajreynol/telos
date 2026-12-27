@@ -278,6 +278,18 @@ private def renames (script expected : String) (warned : List String) : Bool :=
 (assert (= f g))
 "
 
+-- a sort has one type, whatever the order in which a block declares and uses it:
+-- `(P Int)` is a field's sort and an argument of another's, and so is `U`
+#guard ["(f (P Int)) (g (P (P Int))) (h (P U)) (k U)", "(k U) (h (P U)) (g (P (P Int))) (f (P Int))"].all fun fs =>
+  [s!"((P 1) (D 0) (U 0)) ((par (X) ((p (x X)))) ((d {fs})) ((a) (b)))",
+   s!"((D 0) (U 0) (P 1)) (((d {fs})) ((a) (b)) (par (X) ((p (x X)))))"].all fun block =>
+  let ns := nodes s!"(declare-datatypes {block}) (declare-const e D) (declare-const z (P Int))
+(assert (= z (f e))) (assert (= z (x (g e)))) (assert (= (f e) (x (g e)))) (assert (= (x (h e)) (k e) a))"
+  ns.length == 4 && ns.all (·.checkedType == some .boolean)
+-- but it does not contain itself through an argument
+#guard nodes "(declare-datatypes ((D 0) (P 1)) (((a) (d (f (P D)))) (par (X) ((p (x X))))))
+(declare-const e D) (assert (= e a))" == []
+
 /-! ## Names declared more than once
 
 As in cvc5, a use has one meaning, or is refused; and a definition means what it

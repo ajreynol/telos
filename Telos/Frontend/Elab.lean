@@ -73,7 +73,7 @@ inductive Entry where
   its first `upto` commands: those before it. With whether each parameter, and the
   result, is declared a `Real`, to which an integer is cast. -/
   | macro (upto : Nat) (params : List (String × Bool)) (real : Bool) (body : Sexp)
-  /-- Datatype `k` (of positive arity) of the parametric block `tpl`
+  /-- Datatype `k` of the parametric block `tpl`
   (`State.templates`), and its constructors and selectors: generic, each use
   is of the instance its arguments or an ascription determine. -/
   | ptype (tpl k : Nat)
@@ -448,6 +448,10 @@ def readSortIn (nest upto : Nat) (locals : Scope) (s : Sexp) : M TypeNode := do
   | .atom a =>
     match ← sortEntry upto locals a, a with
     | some (.sort T), _ => return T
+    | some (.ptype t k), _ =>
+      -- one of the block being declared, whose instance is not bound yet
+      if (((← get).templates[t]?).bind (·.members[k]?)).any (·.params.isEmpty) then instanceOf nest t k []
+      else throw s!"the sort {a} is used without arguments"
     | some _, _ => throw s!"the sort {a} is used without arguments"
     | none, "Bool" => return .boolean
     | none, "Int" => return .integer
@@ -534,7 +538,9 @@ def instanceOf (nest t k : Nat) (args : List TypeNode) : M TypeNode := do
   let component (i : Nat) : List Nat :=
     (List.range n).filter fun k => (reach.getD i []).contains k && (reach.getD k []).contains i
   let name (i : Nat) : String := ex.names.getD i ""
-  let mut built : Array (Option TypeNode) := Array.replicate n none
+  -- one built meanwhile, for the arguments of another, is not built again: a
+  -- sort must have one type
+  let mut built : Array (Option TypeNode) ← ex.keys.mapM fun (k', as) => return (← get).instances[(t, k', as)]?
   for _ in [0:n] do
     for i' in [0:n] do
       let c := component i'
@@ -557,6 +563,7 @@ def instanceOf (nest t k : Nat) (args : List TypeNode) : M TypeNode := do
           built := built.set! m (some (.datatype (name m) block))
   for j in [0:n] do
     let some (k', as) := ex.keys[j]? | break
+    if (← get).instances.contains (t, k', as) then continue
     if let some T := built.getD j none then
       modify fun st => { st with
         instances := st.instances.insert (t, k', as) T,
@@ -1162,11 +1169,12 @@ def declareDatatypes (heads : List (String × Nat)) (bodies : List Sexp) : M Uni
     return { name := ← names[i]?, params, ctors := cs }).toArray
   let t := (← get).templates.size
   modify fun st => { st with templates := st.templates.push ⟨members, upto + 1⟩ }
+  -- all names first: an instance may need any of them
+  for (m, k) in members.toList.zipIdx do bind m.name (.ptype t k)
   for (m, k) in members.toList.zipIdx do
     if m.params.isEmpty then
       bindOps m.name m.ctors (← instanceOf maxNesting t k [])
     else
-      bind m.name (.ptype t k)
       for ((c, sels), i) in m.ctors.zipIdx do
         bind c (.pcons t k i)
         for ((sel, _), j) in sels.zipIdx do
