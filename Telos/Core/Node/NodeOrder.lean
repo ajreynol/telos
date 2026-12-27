@@ -76,6 +76,10 @@ structure NodeOrder where
   /-- The other terms: of the input, in order of first occurrence, then those
   numbered after (`add`). -/
   ids : IdTable := {}
+  /-- More terms of `ids`, numbered after them one at a time (`addShared`).
+  Persistent: a certificate made in between keeps the order (see `overlay`), and
+  would keep a copy of all of `ids` alive for each of them. -/
+  added : FreshIds := {}
   /-- The number of terms of the input (the first ids). -/
   inputSize : Nat := 0
   /-- `ids` has keys of terms that contain a product (`nlKey`). -/
@@ -185,17 +189,28 @@ def isNlKey (k : Node) : Bool :=
   | .app (.kind .MULT) #[_, .boundVar "@nonlinear_mult" _] => true
   | _ => false
 
+/-- The number of a term in `ids`, or in `added`, which continues it. -/
+@[inline] def number? (o : NodeOrder) (k : HashKey) : Option Nat :=
+  match o.ids.get? k with
+  | some i => some i
+  | none => if o.added.size == 0 then none else (o.added.find? k).map (· + o.ids.size)
+
+/-- Whether `ids` or `added` has the term. -/
+@[inline] def hasNumber (o : NodeOrder) (k : HashKey) : Bool :=
+  o.ids.contains k || (o.added.size != 0 && o.added.contains k)
+
 /-- The id of a term created during solving: in `fresh`, then in `overlay`. -/
 def freshId? (o : NodeOrder) (t : Node) : Option Nat :=
+  let base := o.decl.size + o.ids.size + o.added.size
   match o.fresh.find? ⟨t⟩ with
-  | some i => some (i + o.decl.size + o.ids.size)
-  | none => (o.overlay.find? ⟨t⟩).map (· + o.decl.size + o.ids.size + o.fresh.size)
+  | some i => some (i + base)
+  | none => (o.overlay.find? ⟨t⟩).map (· + base + o.fresh.size)
 
 /-- The id of the node that the rewriter built for a term `t` of the input that
 contains a product and is not one (`nlKey`). -/
 def rebuiltId? (o : NodeOrder) (t : Node) : Option Nat :=
   let k := nlKey t
-  match o.ids.get? ⟨k⟩ with
+  match o.number? ⟨k⟩ with
   | some i => some (i + o.decl.size)
   | none => o.freshId? k
 
@@ -208,7 +223,7 @@ def isRebuilt (o : NodeOrder) (t : Node) : Bool :=
   | .app op cs =>
     cs.any (fun c => isProduct c || (c.isConst && op matches .kind .SEQ_UNIT) ||
         ((o.nl || o.overlay.nl) && (o.rebuiltId? c).isSome)) &&
-      (o.ids.get? ⟨t⟩).any (· < o.inputSize)
+      (o.number? ⟨t⟩).any (· < o.inputSize)
   | _ => false
 
 /-- The approximate id of `t`, if it is in the table: of the node cvc5's
@@ -219,14 +234,14 @@ def id? (o : NodeOrder) (t : Node) : Option Nat :=
   match t with
   | .var name _ => match o.decl.get? name with
     | some i => some i
-    | none => ((o.ids.get? ⟨t⟩).map (· + o.decl.size)) <|> o.freshId? t
+    | none => ((o.number? ⟨t⟩).map (· + o.decl.size)) <|> o.freshId? t
   | _ =>
     if let some i := o.declNodes.get? ⟨t⟩ then some i else
     -- a product: of its `NONLINEAR_MULT`, if the rewriter has built it,
     -- otherwise of the input's `MULT`
     let nl : Option Nat := if isProduct t then
         let k := nlKey t
-        match o.ids.get? ⟨k⟩ with
+        match o.number? ⟨k⟩ with
         | some i => some (i + o.decl.size)
         | none => o.freshId? k
       else none
@@ -234,8 +249,8 @@ def id? (o : NodeOrder) (t : Node) : Option Nat :=
     let nl := if o.nl || o.overlay.nl || o.fresh.nl then o.rebuiltId? t else none
     if nl.isSome then nl else
     let r := if hasIntegralRat t then
-        (o.ids.get? ⟨cvx t⟩) <|> ((o.ids.get? ⟨t⟩).filter (· < o.inputSize))
-      else o.ids.get? ⟨t⟩
+        (o.number? ⟨cvx t⟩) <|> ((o.number? ⟨t⟩).filter (· < o.inputSize))
+      else o.number? ⟨t⟩
     match r with
     | some i => some (i + o.decl.size)
     | none => o.freshId? t
@@ -290,7 +305,7 @@ partial def visit (ids : IdTable) (t : Node) (nl : Bool := false) : IdTable :=
 
 /-- Number `t`'s subterms not numbered yet (`visit`), as a node created after
 the ones numbered (by preprocessing, which creates its subterms first). `built`
-as in `extend`. -/
+as in `extend`. (Not after `addShared`.) -/
 def add (o : NodeOrder) (t : Node) (built : Bool := true) : NodeOrder :=
   { o with ids := visit o.ids t built, nl := o.nl || isNlKey t }
 
@@ -298,7 +313,7 @@ def add (o : NodeOrder) (t : Node) (built : Bool := true) : NodeOrder :=
 (`isRebuilt`), after the others. -/
 def extendRebuilt (o : NodeOrder) (t : Node) : NodeOrder :=
   let k : HashKey := ⟨nlKey t⟩
-  if o.ids.contains k || o.fresh.contains k || o.overlay.contains k then o else
+  if o.hasNumber k || o.fresh.contains k || o.overlay.contains k then o else
   let ov := o.overlay
   { o with overlay := { ov.insert k (o.fresh.size + ov.size) with nl := true } }
 
@@ -311,9 +326,9 @@ partial def numberFresh (o : NodeOrder) (fresh : FreshIds) (t : Node) : FreshIds
   let nl (m : FreshIds) (t : Node) : FreshIds :=
     if !isProduct t then m else
     let k := nlKey t
-    if m.contains ⟨k⟩ || o.ids.contains ⟨k⟩ then m else m.insert ⟨k⟩ m.size
+    if m.contains ⟨k⟩ || o.hasNumber ⟨k⟩ then m else m.insert ⟨k⟩ m.size
   let rec go (m : FreshIds) (t : Node) : FreshIds :=
-    if m.contains ⟨t⟩ || (o.ids.contains ⟨t⟩) then nl m t else
+    if m.contains ⟨t⟩ || o.hasNumber ⟨t⟩ then nl m t else
     let m := match t with
       | .app op cs =>
         let m := match op with
@@ -327,6 +342,12 @@ partial def numberFresh (o : NodeOrder) (fresh : FreshIds) (t : Node) : FreshIds
       | _ => m.insert ⟨t⟩ m.size
     nl m t
   go fresh t
+
+/-- `add`, for terms added one at a time with rewrites in between: to `added`. -/
+def addShared (o : NodeOrder) (t : Node) : NodeOrder :=
+  let m := o.added
+  let o := { o with added := {} }
+  { o with added := o.numberFresh m t, nl := o.nl || isNlKey t }
 
 /-- The nodes cvc5's arithmetic rewriter creates on the way to the rewrite of
 `t`, in order: for `(> a c)` (`c` an integer), `(<= a c)`, `(not (<= a c))`,
@@ -367,7 +388,7 @@ faster than the tables do. -/
   if o.decl.isEmpty && o.ids.isEmpty then o else
   let ov := o.overlay
   let o := { o with overlay := {} }
-  let known (k : Node) : Bool := o.ids.contains ⟨k⟩ || o.fresh.contains ⟨k⟩
+  let known (k : Node) : Bool := o.hasNumber ⟨k⟩ || o.fresh.contains ⟨k⟩
   let base := o.fresh.size
   let nl (m : FreshIds) (t : Node) : FreshIds :=
     if !built || !isProduct t then m else
@@ -407,9 +428,9 @@ def ofDecls (decls : List String) : NodeOrder :=
 
 /-- Number the subterms of `t` that are not (`visit`), as terms of the input. -/
 def parse (o : NodeOrder) (t : Node) : NodeOrder :=
-  let { decl, declNodes, ids, inputSize := _, fresh, overlay, nl, instances } := o
+  let { decl, declNodes, ids, added, inputSize := _, fresh, overlay, nl, instances } := o
   let ids := visit ids t
-  { decl, declNodes, inputSize := ids.size, ids, fresh, overlay, nl, instances }
+  { decl, declNodes, inputSize := ids.size, ids, added, fresh, overlay, nl, instances }
 
 /-- The order with the nullary constructors at their names' places: those
 declared, `cons`, and those of the input (of instances of parametric datatypes). -/

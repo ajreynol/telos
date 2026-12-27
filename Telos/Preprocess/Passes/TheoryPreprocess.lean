@@ -86,7 +86,7 @@ def TppState.number (s : TppState) (n : Node) : TppState :=
     let o := s.order
     let s := { s with order := {} }
     { s with order := { o with fresh := o.numberFresh o.fresh n } }
-  else { s with order := s.order.add n }
+  else { s with order := s.order.addShared n }
 
 /-! Updates of the state's fields take the field out before changing it, so
 that it is not shared and is updated in place (`{ s with f := s.f.insert … }`
