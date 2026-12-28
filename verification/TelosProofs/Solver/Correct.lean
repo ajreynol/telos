@@ -6,18 +6,19 @@ import TelosProofs.Solver.Theory.Quantifiers.Mbqi
 /-!
 # The solver's answers, in Logos's semantics
 
-The statements of the solver's correctness, in Logos's own notion of
-satisfiability, `eo_satisfiability t b` (`Cpc/Spec.lean`), for the input of a
-script: the conjunction of its assertions, as a Logos term by telos's
-translation. The input's meaning is the composition of
-1. the front end: Logos's SMT-LIB parser, then telos's reading of the script's
-   assertions as nodes (`Frontend.inputAssertions`; not verified);
+The statements of the solver's correctness: some well-formed model of Logos
+makes every assertion of a script true (`Script.Sat`), or none does
+(`Script.Unsat`). An assertion's meaning is the composition of
+1. telos's reading of the script's assertions as nodes
+   (`Frontend.inputAssertions`; not part of the theorems, `TRUSTED.md`);
 2. telos's translation of nodes to Logos terms (`Node.toEo`, part of the
    specification, `TRUSTED.md`);
-3. Logos's semantics: `eo_satisfiability t b` is `smt_satisfiability
-   (__eo_to_smt t) b`, Logos's translation of the term to an SMT term, which
-   is satisfiable (`b = true`: true in some well-formed model) or
-   unsatisfiable (`b = false`: false in every well-formed model).
+3. Logos's semantics: `TrueIn M t` says that the SMT term of `t`
+   (`__eo_to_smt t`) has the value true in the model `M`.
+
+This is Logos's own notion of satisfiability, `eo_satisfiability`
+(`Cpc/Spec.lean`), of the conjunction of the assertions
+(`Script.satisfiability_true_iff`, `Script.satisfiability_false_iff`).
 
 The theorems take Logos's theorems as the hypothesis `[LogosFacts]`, as the
 others of `TelosProofs` do; `TelosFull/Main.lean` discharges it.
@@ -29,17 +30,18 @@ namespace Telos
 
 namespace Frontend
 
-/-- **Logos's satisfiability of a script**: the conjunction of its assertions
-(`Preprocess.inputNode`, with `true`), translated (`Node.toEo`), is
-satisfiable (`b = true`) or unsatisfiable (`b = false`) in Logos's semantics
-(`eo_satisfiability`). -/
-def Script.satisfiability (sc : Script) (b : Bool) : Prop :=
-  ∃ as, inputAssertions sc = .ok as ∧ eo_satisfiability (Preprocess.inputNode as).toEo b
+/-- **A satisfiable script**: some model makes every assertion true. -/
+def Script.Sat (sc : Script) : Prop :=
+  ∃ as, inputAssertions sc = .ok as ∧ ∃ M, model_wf M ∧ ∀ a ∈ as, TrueIn M a.toEo
 
-/-- **`N` is a model of the script**: well formed, and it makes the conjunction of
-the script's assertions true. -/
+/-- **An unsatisfiable script**: its assertions were read, and no model makes them all
+true. -/
+def Script.Unsat (sc : Script) : Prop :=
+  ∃ as, inputAssertions sc = .ok as ∧ ¬ ∃ M, model_wf M ∧ ∀ a ∈ as, TrueIn M a.toEo
+
+/-- **`N` is a model of the script**: well formed, and it makes every assertion true. -/
 def Script.HasModel (sc : Script) (N : SmtModel) : Prop :=
-  ∃ as, inputAssertions sc = .ok as ∧ model_wf N ∧ TrueIn N (Preprocess.inputNode as).toEo
+  ∃ as, inputAssertions sc = .ok as ∧ model_wf N ∧ ∀ a ∈ as, TrueIn N a.toEo
 
 /-- What a script prints shows the model `M`: a model is `M`, as `printModel`
 writes it, and the value of a term is its value in the interpretation of `M`
@@ -155,6 +157,61 @@ theorem inputNode_true {N : SmtModel} {as : List Node} (hwf : model_wf N) (hb : 
   intro a ha
   have hsize : 2 ≤ (as ++ [Node.mkTrue, Node.mkTrue]).toArray.size := by simp
   exact (and_good hwf hsize ⟨hb, h⟩ a (by simp [ha])).2
+
+/-- A conjunction of formulas is true just if each of them is. -/
+theorem inputNode_true_iff {N : SmtModel} {as : List Node} (hwf : model_wf N)
+    (hb : ∀ a ∈ as, HasBoolType a.toEo) :
+    TrueIn N (inputNode as).toEo ↔ ∀ a ∈ as, TrueIn N a.toEo := by
+  refine ⟨inputNode_true hwf (inputNode_bool hb), fun h => ?_⟩
+  have hsize : 2 ≤ (as ++ [Node.mkTrue, Node.mkTrue]).toArray.size := by simp
+  have hall : ∀ x ∈ as ++ [Node.mkTrue, Node.mkTrue], HasBoolType x.toEo ∧ TrueIn N x.toEo := by
+    intro x hx
+    simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hx
+    rcases hx with hx | rfl | rfl
+    · exact ⟨hb x hx, h x hx⟩
+    · exact good_true N
+    · exact good_true N
+  unfold inputNode Node.mkNode
+  rw [and_true_iff _ hsize N hwf (fun i hi => (hall _ (by simp)).1)]
+  exact fun i hi => (hall _ (by simp)).2
+
+/-! ### Logos's own notion of satisfiability -/
+
+omit [LogosFacts] in
+/-- **Logos's satisfiability of a script**: the conjunction of its assertions
+(`Preprocess.inputNode`, with `true`), translated (`Node.toEo`), is
+satisfiable (`b = true`) or unsatisfiable (`b = false`) in Logos's semantics
+(`eo_satisfiability`). The theorems use `Script.Sat` and `Script.Unsat`, which say
+the same without the conjunction. -/
+def Script.satisfiability (sc : Script) (b : Bool) : Prop :=
+  ∃ as, inputAssertions sc = .ok as ∧ eo_satisfiability (inputNode as).toEo b
+
+theorem Script.satisfiability_true_iff {sc : Script} : sc.satisfiability true ↔ sc.Sat := by
+  constructor
+  · rintro ⟨as, h, hs⟩
+    cases hs with
+    | intro_true hM =>
+      obtain ⟨M, hM, hv⟩ := hM
+      exact ⟨as, h, M, hM, (inputNode_true_iff hM (inputAssertions_bool h)).1 hv⟩
+  · rintro ⟨as, h, M, hM, hv⟩
+    exact ⟨as, h, .intro_true _ ⟨M, hM, (inputNode_true_iff hM (inputAssertions_bool h)).2 hv⟩⟩
+
+theorem Script.satisfiability_false_iff {sc : Script} : sc.satisfiability false ↔ sc.Unsat := by
+  constructor
+  · rintro ⟨as, h, hs⟩
+    cases hs with
+    | intro_false hF =>
+      refine ⟨as, h, fun ⟨M, hM, hv⟩ => ?_⟩
+      have ht : __smtx_model_eval M (__eo_to_smt (inputNode as).toEo) = .Boolean true :=
+        (inputNode_true_iff hM (inputAssertions_bool h)).2 hv
+      rw [hF M hM] at ht
+      cases ht
+  · rintro ⟨as, h, hno⟩
+    refine ⟨as, h, .intro_false _ fun M hM => ?_⟩
+    obtain ⟨b, hv⟩ := LogosFacts.eval_bool M _ hM (inputNode_bool (inputAssertions_bool h))
+    cases b
+    · exact hv
+    · exact absurd ⟨M, hM, (inputNode_true_iff hM (inputAssertions_bool h)).1 hv⟩ hno
 
 /-- A model of the form of the assertions for evaluation is a model of them. -/
 theorem evalAssertions_sound {N : SmtModel} {as : List Node} (hb : ∀ a ∈ as, HasBoolType a.toEo)
@@ -311,17 +368,12 @@ theorem solveScript_ppInput {sc : Script} {u : UserOptions} {ee pp wp co vs te e
 /-- An `unsat` of `solveScript` means that the script is unsatisfiable. -/
 theorem answer_unsat {sc : Script} {u : UserOptions} {ee pp wp co vs te ev : Bool} {mo : Option Bool}
     {out : List Node} {r : Solver.Result} (h : solveScript sc u ee pp wp co vs te ev mo = .ok (out, r))
-    (ha : r.answer = .unsat) : sc.satisfiability false := by
+    (ha : r.answer = .unsat) : sc.Unsat := by
   obtain ⟨opts, as, hin⟩ := solveScript_ppInput h
   have hia := ppInput_assertions hin
   have hb := inputAssertions_bool hia
-  refine ⟨as, hia, smt_satisfiability.intro_false _ ?_⟩
-  intro M hM
-  have hno := solveScript_unsat sc u ee pp wp co vs te ev mo h ha hin hb M hM
-  obtain ⟨b, hv⟩ := LogosFacts.eval_bool M _ hM (inputNode_bool hb)
-  cases b
-  · exact hv
-  · exact absurd hv hno
+  exact ⟨as, hia, fun ⟨M, hM, hv⟩ =>
+    solveScript_unsat sc u ee pp wp co vs te ev mo h ha hin hb M hM ((inputNode_true_iff hM hb).2 hv)⟩
 
 /-- A `sat` of `solveScript` comes with a model of the script. -/
 theorem answer_model {sc : Script} {u : UserOptions} {ee pp wp co vs te ev : Bool} {mo : Option Bool}
@@ -329,30 +381,31 @@ theorem answer_model {sc : Script} {u : UserOptions} {ee pp wp co vs te ev : Boo
     (ha : r.answer = .sat) : ∃ M, r.model = some M ∧ sc.HasModel M.interp := by
   obtain ⟨opts, as, hin⟩ := solveScript_ppInput h
   have hia := ppInput_assertions hin
-  obtain ⟨M, hr, hM, hv⟩ := solveScript_sat sc u ee pp wp co vs te ev mo h ha hin (inputAssertions_bool hia)
-  exact ⟨M, hr, as, hia, hM, hv⟩
+  have hb := inputAssertions_bool hia
+  obtain ⟨M, hr, hM, hv⟩ := solveScript_sat sc u ee pp wp co vs te ev mo h ha hin hb
+  exact ⟨M, hr, as, hia, hM, (inputNode_true_iff hM hb).1 hv⟩
 
 omit [LogosFacts] in
 /-- A script with a model is satisfiable. -/
-theorem Script.HasModel.satisfiability {sc : Script} {N : SmtModel} : sc.HasModel N → sc.satisfiability true
-  | ⟨as, h, hM, hv⟩ => ⟨as, h, smt_satisfiability.intro_true _ ⟨N, hM, hv⟩⟩
+theorem Script.HasModel.sat {sc : Script} {N : SmtModel} : sc.HasModel N → sc.Sat
+  | ⟨as, h, hM, hv⟩ => ⟨as, h, N, hM, hv⟩
 
 /-- A `sat` of `solveScript` means that the script is satisfiable. -/
 theorem answer_sat {sc : Script} {u : UserOptions} {ee pp wp co vs te ev : Bool} {mo : Option Bool}
     {out : List Node} {r : Solver.Result} (h : solveScript sc u ee pp wp co vs te ev mo = .ok (out, r))
-    (ha : r.answer = .sat) : sc.satisfiability true :=
+    (ha : r.answer = .sat) : sc.Sat :=
   have ⟨_, _, h⟩ := answer_model h ha
-  h.satisfiability
+  h.sat
 
 /-- **`unsat` is correct**, in Logos's semantics. -/
 theorem solve_unsat {sc : Script} {u : UserOptions} {vs : Bool} (h : solve sc u vs = .ok .unsat) :
-    sc.satisfiability false :=
+    sc.Unsat :=
   have ⟨_, _, hs, ha⟩ := solve_ok h
   answer_unsat hs ha
 
 /-- **`sat` is correct**, in Logos's semantics. -/
 theorem solve_sat {sc : Script} {u : UserOptions} {vs : Bool} (h : solve sc u vs = .ok .sat) :
-    sc.satisfiability true :=
+    sc.Sat :=
   have ⟨_, _, hs, ha⟩ := solve_ok h
   answer_sat hs ha
 
@@ -552,14 +605,14 @@ theorem runScript_answer {o : RunOptions} {a : Solver.Answer} (h : .answer a ∈
 /-- **A printed `unsat` is correct**: if `telos FILE` answers `unsat`, the assertions
 of the script are unsatisfiable. -/
 theorem runScript_unsat {sc : Script} {o : RunOptions} (h : .answer .unsat ∈ (runScript sc o).out) :
-    sc.satisfiability false :=
+    sc.Unsat :=
   have ⟨_, _, _, hs, ha⟩ := runScript_answer h
   answer_unsat hs ha
 
 /-- **A printed `sat` is correct**: if `telos FILE` answers `sat`, the assertions of
 the script are satisfiable. -/
 theorem runScript_sat {sc : Script} {o : RunOptions} (h : .answer .sat ∈ (runScript sc o).out) :
-    sc.satisfiability true :=
+    sc.Sat :=
   have ⟨_, _, _, hs, ha⟩ := runScript_answer h
   answer_sat hs ha
 

@@ -22,12 +22,12 @@ The theorems are in [`verification/TelosFull/Main.lean`](TelosFull/Main.lean):
 | `Telos.preprocess_correct` | The preprocessed assertions are equivalent to the input assertions. |
 
 ```lean
-theorem Telos.runScript_unsat_correct (h : .answer .unsat ∈ (Frontend.runScript sc o).out) : sc.satisfiability false
-theorem Telos.runScript_sat_correct   (h : .answer .sat   ∈ (Frontend.runScript sc o).out) : sc.satisfiability true
+theorem Telos.runScript_unsat_correct (h : .answer .unsat ∈ (Frontend.runScript sc o).out) : sc.Unsat
+theorem Telos.runScript_sat_correct   (h : .answer .sat   ∈ (Frontend.runScript sc o).out) : sc.Sat
 theorem Telos.runScript_model_correct (h : .answer .sat   ∈ (Frontend.runScript sc o).out) :
     ∃ M : Solver.Model, sc.HasModel M.interp ∧ ∀ c ∈ (Frontend.runScript sc o).out, c.Shows sc M
-theorem Telos.solve_unsat_correct (h : Frontend.solve sc u vs = .ok .unsat) : sc.satisfiability false
-theorem Telos.solve_sat_correct   (h : Frontend.solve sc u vs = .ok .sat)   : sc.satisfiability true
+theorem Telos.solve_unsat_correct (h : Frontend.solve sc u vs = .ok .unsat) : sc.Unsat
+theorem Telos.solve_sat_correct   (h : Frontend.solve sc u vs = .ok .sat)   : sc.Sat
 theorem Telos.rewrite_correct (t : Node) (h : t.WellTyped) : t.Equiv (rewrite t)
 theorem Telos.preprocess_correct (as : List Node) (h : (Preprocess.inputNode as).WellTyped)
     (opts : Preprocess.PPOptions := {}) :
@@ -51,24 +51,27 @@ proof checker sound in that semantics. telos's theorems use the same
 semantics. So an `unsat` from telos establishes the same fact as a CPC
 refutation that Logos's checker accepts.
 
-**`sat` and `unsat`.** The solver's theorems conclude `sc.satisfiability b`
+**`sat` and `unsat`.** The solver's theorems conclude `sc.Sat` or `sc.Unsat`
 (`verification/TelosProofs/Solver/Correct.lean`):
 
 ```lean
 -- telos
-def Frontend.Script.satisfiability (sc : Script) (b : Bool) : Prop :=
-  ∃ as, inputAssertions sc = .ok as ∧ eo_satisfiability (Preprocess.inputNode as).toEo b
-
--- Logos (Cpc/Spec.lean, Cpc/SmtModel.lean)
-def eo_satisfiability (t : Term) (b : Bool) : Prop := smt_satisfiability (__eo_to_smt t) b
-inductive smt_satisfiability : SmtTerm → Bool → Prop
-  | intro_true  (t) : (∃ M, model_wf M ∧ __smtx_model_eval M t = .Boolean true) → smt_satisfiability t true
-  | intro_false (t) : (∀ M, model_wf M → __smtx_model_eval M t = .Boolean false) → smt_satisfiability t false
+def Frontend.Script.Sat (sc : Script) : Prop :=
+  ∃ as, inputAssertions sc = .ok as ∧ ∃ M, model_wf M ∧ ∀ a ∈ as, TrueIn M a.toEo
+def Frontend.Script.Unsat (sc : Script) : Prop :=
+  ∃ as, inputAssertions sc = .ok as ∧ ¬ ∃ M, model_wf M ∧ ∀ a ∈ as, TrueIn M a.toEo
+def TrueIn (M : SmtModel) (t : Term) : Prop := __smtx_model_eval M (__eo_to_smt t) = .Boolean true
 ```
 
-In words, telos reads the script's assertions, conjoins them, and translates
-the conjunction to a Logos term. `unsat` means that this term is false in every
-well-formed model. `sat` means that it is true in at least one.
+In words, telos reads the script's assertions and translates each one to a Logos
+term. `sat` means that some well-formed model makes all of them true. `unsat` means
+that no model does. `model_wf`, `__eo_to_smt` and `__smtx_model_eval` are Logos's
+(`Cpc/SmtModel.lean`, `Cpc/SmtTranslate.lean`).
+
+Logos has its own notion of satisfiability, `eo_satisfiability`, for a single term.
+`Script.satisfiability_true_iff` and `Script.satisfiability_false_iff` prove that
+`sc.Sat` and `sc.Unsat` are the same as that notion for the conjunction of the
+assertions.
 
 An answer's meaning therefore passes through three steps. The theorems are
 stated with the last two, which are trusted. The first is not part of them:
@@ -82,8 +85,8 @@ stated with the last two, which are trusted. The first is not part of them:
 **Models.** `runScript_model_correct` names the model `M` of a `sat`, telos's own
 data structure (`Solver.Model`), and says two things about it:
 
-- `sc.HasModel M.interp`: the conjunction of the assertions is true in `M.interp`,
-  the well-formed Logos model that `M` stands for.
+- `sc.HasModel M.interp`: every assertion is true in `M.interp`, the well-formed
+  Logos model that `M` stands for.
 - `c.Shows sc M`, for each response `c` of the run: if `c` is a model, it is `M`,
   and its text is `printModel` of `M`. If `c` holds the values of a `get-value`,
   each is equal to its term in `M.interp`, and the text is `printValues` of them.
@@ -116,10 +119,10 @@ every step from the clauses instead of taking it from the solver:
 - each clause the SAT solver learned must follow from the clauses before it by
   unit propagation, ending with the empty clause;
 - each theory conflict or lemma has its own justification. This is an equality
-  proof (`Telos/Solver/Theory/Uf/EqProof.lean`), a Farkas combination for
-  linear arithmetic (`Telos/Solver/Theory/Arith/Linear/LinCert.lean`), or a
-  CPC proof of the lemma, such as those for nonlinear arithmetic
-  (`Telos/Solver/Theory/Arith/Nl/LemmaProof.lean`). If a lemma has no proof
+  proof (`Telos/Solver/Theory/Uf/EqProof.lean`), which the lemmas of nonlinear
+  arithmetic also have (`Telos/Solver/Theory/Arith/Nl/LemmaProof.lean`), or a
+  Farkas combination for linear arithmetic
+  (`Telos/Solver/Theory/Arith/Linear/LinCert.lean`). If a lemma has no proof
   yet, as with some string lemmas, it is left out of the certificate. A
   refutation that needs it then ends in `unknown`.
 
@@ -135,19 +138,16 @@ to compute Logos's evaluation (`Solver.satisfies_sound`).
 When a certificate does not check, telos says so. It answers `unknown` with a
 reason such as `cert-unsat/missing-proof` or `cert-sat/model-false`.
 
-**Steps.** The rewriter, the preprocessor and the theory certificates justify
-each step by a rule of CPC, and Logos proves every rule sound. telos uses
-three kinds of step (`Telos/Core/Step/`):
+**Steps.** The rewriter, the preprocessor and the theory certificates are built
+from small steps. telos never checks a CPC proof to justify one. It checks a side
+condition on its own terms, and a theorem proves once what that condition implies.
+There are two kinds of basic step (`Telos/Core/Step/`):
 
-- **Replayed:** telos builds the step's CPC proof and checks it with a
-  compiled checker that is proven equivalent to Logos's. This is simple, but
-  the checker traverses terms as trees, which is slow on large shared terms.
-- **Static:** telos checks a cheap side condition. A theorem proves once that
-  the condition implies that Logos's checker would accept the step. Arithmetic
-  normalization works this way.
-- **Semantic:** telos checks a side condition. A theorem proves once that the
-  condition implies equivalence in Logos's semantics, with no CPC proof
-  involved. Substitution and Boolean propagation work this way.
+- **Static:** the condition implies that Logos's checker would accept the CPC proof
+  of the step, and Logos proves its checker sound. Arithmetic normalization works
+  this way.
+- **Semantic:** the condition implies equivalence in Logos's semantics, with no CPC
+  proof involved. Substitution and Boolean propagation work this way.
 
 The ways of combining steps, such as congruence, transitivity and rules with
 premises, are also proven once. So the rewriting and preprocessing strategies
@@ -167,8 +167,8 @@ requested, and this is proven (`simplify_output`, `postAssertsFull_output`).
   sound.
 - **telos's specification:** the translation of telos's terms and types to
   Logos terms (`Telos/Core/Node/ToEo.lean`), which must match how cvc5 prints
-  each term in CPC, and the two definitions above, `Node.Equiv` and
-  `Script.satisfiability`.
+  each term in CPC, and the definitions above: `Node.Equiv`, `Script.Sat` and
+  `Script.Unsat`, and `Script.HasModel` and `Response.Shows` for the models.
 - **Lean:** the kernel and its three standard axioms, `propext`,
   `Classical.choice` and `Quot.sound`. The proofs use no `sorry`, no declared
   axiom and no `native_decide`, and `verification/TelosProofs/Axioms.lean`

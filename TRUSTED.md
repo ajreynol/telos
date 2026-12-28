@@ -50,10 +50,12 @@ code.
 - **The statements of the theorems**:
   - `Node.Equiv`, equivalence in Logos's semantics
     (`verification/TelosProofs/Core/Spec.lean`);
-  - `Frontend.Script.satisfiability`, the satisfiability of a script's
-    assertions, and, for `runScript_model_correct` only,
-    `Frontend.Script.HasModel` and `Frontend.Response.Shows`
-    (`verification/TelosProofs/Solver/Correct.lean`).
+  - `Frontend.Script.Sat` and `Frontend.Script.Unsat`, that some model makes
+    every assertion of a script true, or that none does, and, for the theorems
+    about the model of a `sat`, `Frontend.Script.HasModel` and
+    `Frontend.Response.Shows` (`verification/TelosProofs/Solver/Correct.lean`);
+  - `TrueIn`, that a Logos term is true in a model
+    (`verification/TelosProofs/Core/LogosFacts.lean`).
 
 The translation and `Node.Equiv` use only Logos's specification. In
 particular, they do not use Logos's checker or rules, and a check in CI
